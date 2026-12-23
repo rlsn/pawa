@@ -9,8 +9,9 @@ var t0 := 0
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--scene="): scene = a.trim_prefix("--scene=")
 	seed(3); Enemies.I.rng.seed = 3
-	Game.reset_profile(); Game.settings.quality = 2; Game.settings.lang = "en"
-	for a in OS.get_cmdline_user_args(): if a.begins_with("--lang="): get_parent().ui.set_lang(a.trim_prefix("--lang="))
+	Game.reset_profile(); Game.look = Look.fix([]); Game.settings.quality = 2; Game.settings.lang = "en"
+	var lang := "en"; for a in OS.get_cmdline_user_args(): if a.begins_with("--lang="): lang = a.trim_prefix("--lang=")
+	get_parent().ui.set_lang(lang)
 	if scene == "title":
 		var m: MenuUi = get_parent().ui.menu; await wait(1.6); await snap(); m.hover = "host"; m.kb = true; m._side("settings"); await wait(0.6); await snap(); m._side("join"); await wait(0.6); await snap(); finish(); return
 	if scene == "museum":
@@ -22,17 +23,76 @@ func _ready() -> void:
 			await snap()
 		check("every monster has a portrait", m.faces.size() == EnemyDB.E.size() + BossDB.B.size())
 		var e := InputEventKey.new(); e.physical_keycode = KEY_ESCAPE; e.pressed = true; Input.parse_input_event(e); await wait(0.3); check("Esc goes back to the title", u.in_title() and not m.visible and not get_viewport().disable_3d); finish(); return
+	if scene == "looks":
+		var u: Ui = get_parent().ui; await wait(0.5); await snap(); u.open_look(); await wait(2.0); await snap()
+		var l := u.looks; l._wear(Look.OUTFIT, 5); l._go(1); await wait(1.0); l._wear(Look.HAIR, 4); l._go(2); await wait(1.0); await snap(); l._wear(Look.HAT, 0); l._go(3); await wait(1.0); await snap(); l._wear(Look.BACK, 2); l._go(4); await wait(1.0); await snap()
+		check("a thumbnail for every option", l.thumbs.size() == Look.size(4)); check("looks survive saving", Look.fix(JSON.parse_string(Game._pack()).look) == Game.look and Game.look[0] == 5)
+		check("nonsense is made safe", Look.fix([99, -4, "x", null]) == [Look.size(0) - 1, 0, 0, 0, 0, 0, 0, 0, 0])
+		u.close_look(); await wait(0.2); check("closing goes back to the title", u.in_title() and not get_viewport().disable_3d)
+		var vp := MuseumUi.room(self, Vector2i(1920, 1080)); var c: Camera3D = vp.get_node("cam"); vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; u.visible = false
+		var tr := TextureRect.new(); var cl := CanvasLayer.new(); cl.layer = 50; add_child(cl); var bg := ColorRect.new(); bg.color = Color("241d3d"); bg.set_anchors_preset(Control.PRESET_FULL_RECT); cl.add_child(bg); tr.texture = vp.get_texture(); tr.set_anchors_preset(Control.PRESET_FULL_RECT); tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; cl.add_child(tr)
+		for page in 4:
+			var row := []
+			for i in 14:
+				var lk := [i % 11, i % 12, i % 14, i % 10, i % 10, i % 6, (i * 5) % 12, i % 10, i % 8] if page % 2 == 0 else [(i * 3 + 4) % 11, (i * 7 + 2) % 12, (i + 5) % 14, (i * 3 + 1) % 10, (i + 3) % 10, (i * 3) % 10, (i * 5 + 3) % 12, (i * 3) % 10, i % 8]
+				var r := Look.hero(i, lk); vp.get_node("hall").add_child(r); r.position = Vector3((i % 7 - 3) * 1.35, 0.0 if i > 6 else 2.75, 0.0); for q in 12: r.animate(0.05, 6.0 if page > 1 else 0.0)
+				r.rotation.y = PI - 0.4 if page < 2 else 0.5; row.append(r)
+			c.look_at_from_position(Vector3(0, 2.7, 11.6), Vector3(0, 2.5, 0)); await wait(0.3); await snap(); for r in row: r.queue_free()
+		finish(); return
+	if scene in ["newgame", "rhost", "rjoin"]: await call("s_" + scene); finish(); return
 	if scene == "roofs":
 		var m := get_parent(); m.ui.menu.visible = false; m.set_process(false); m.hero.rotation.y = 0.5
-		for q in [Vector3(-56.4, 0, 154.5), Vector3(51.6, 0, 138.4), Vector3(35.3, 0, 138.3), Vector3(6.2, 0, 137.9), Vector3(-40, 0, 138), Vector3(-148.5, 0, 108.4)]:
-			for off in [Vector3(3.5, 0, -3.5), Vector3(-3.5, 0, 3.5)]:
-				var x: Vector3 = q + off; x.y = World.I.ground_ray(Vector3(x.x, 70, x.z), 0, 60); m.hero.position = x; var c := x + Vector3(1.2, 1.5, 5.0); m.tcam.look_at_from_position(c, x + Vector3(-1.2, 1.7, -2.0)); World.I.cam_pos = c; World.I.stream_props(c); await wait(0.25); await snap()
+		# where could the hero stand? A flat roof, room for the camera behind, a skyline ahead (-z, a little to the left)
+		var top := func(x: float, z: float) -> float: World.I.stream_props(Vector3(x, 0, z)); return World.I.ground_ray(Vector3(x, 120, z), 0, 150)
+		var good := []; var C := Geo.CITY
+		for ix in range(-34, 35):
+			for iz in range(-34, 35):
+				var x := C.x + ix * 4.0; var z := C.y + iz * 4.0; var h: float = top.call(x, z)
+				if h < 20.0 or h > 46.0: continue
+				var flat := true
+				for o in [Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2), Vector2(1.2, 5.2), Vector2(0.5, 3.5)]: if absf(top.call(x + o.x, z + o.y) - h) > 0.35: flat = false; break
+				if not flat: continue
+				var sc := 0.0
+				for i in 7:
+					var dir := Vector2(0, -1).rotated(-0.75 + i * 0.2)
+					for d in [9.0, 15.0, 22.0, 32.0, 45.0, 60.0, 80.0, 105.0]: var y: float = top.call(x + dir.x * d, z + dir.y * d); sc += (-3.0 if y > h - 1.0 else 0.4) if d < 25.0 else (clampf((y - h) * 0.12, 0.0, 1.6) - (2.0 if y - h > d * 0.8 else 0.0))
+				good.append([sc, Vector3(x, h, z)])
+		good.sort_custom(func(p, q): return p[0] > q[0]); var used := []
+		for q in good:
+			if used.any(func(u): return u.distance_to(q[1]) < 14.0): continue
+			used.append(q[1]); print("  roof ", q); m.hero.position = q[1]; var c: Vector3 = q[1] + Vector3(1.0, 1.55, 4.9); m.tcam.look_at_from_position(c, q[1] + Vector3(-1.75, 1.95, -2.0)); World.I.cam_pos = c; World.I.stream_props(c); await wait(0.4); await snap()
+			if used.size() >= 8: break
 		finish(); return
 	get_parent().start("solo", ""); await wait(0.4); P = Game.player; P.bot = {"x": false}; Game.stats.time = 200.0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; Game.ui.want_lock = false
 	t0 = Time.get_ticks_msec()
 	await call("s_" + scene)
 	finish()
+
+func s_ride() -> void:
+	var by := {}; for n in Game.poi.nodes.values(): if n.d.t == "station": by[n.d.n] = n.d; Game.stations[n.d.n] = true
+	var u: Ui = Game.ui
+	for pair in [[0, 3], [6, 7], [2, 1], [4, 9], [5, 8]]:
+		var a: Dictionary = by[Geo.TOWNS[pair[0]].n]; var b: Dictionary = by[Geo.TOWNS[pair[1]].n]; P.global_position = a.p + Vector3(0, 0.4, 2.6); await wait(0.3); u.open_map(true); u.map._ride(b)
+		if pair[0] == 0: await wait(0.25); await snap()
+		await wait(1.5 if pair[0] else 1.2); await snap(); await wait(1.9); await snap()
+		if pair[0] == 0: await wait(1.55); await snap()
+		var n := 0; while u.ride.visible and n < 40: await wait(0.1); n += 1
+		check("%s to %s" % [a.n, b.n], P.global_position.distance_to(b.p) < 6.0 and not Game.ui_open and not get_viewport().disable_3d)
+	P.global_position = by[Geo.TOWNS[0].n].p; await wait(0.2); u.open_map(true); u.map._ride(by[Geo.TOWNS[1].n]); await wait(0.9); var t1 := Time.get_ticks_msec(); u.ride.skip(); while u.ride.visible: await wait(0.05)
+	check("skipping takes about a second (%d ms)" % (Time.get_ticks_msec() - t1), Time.get_ticks_msec() - t1 < 1300)
+	var r := by.values().map(func(d): return d.p.distance_to(P.global_position)); P.respawn(); check("you wake up at the nearest station", P.global_position.distance_to(by[Geo.TOWNS[1].n].p) < 6.0); r.clear()
+
+func tap(k: Key) -> void:
+	for on in [true, false]: var e := InputEventKey.new(); e.keycode = k; e.physical_keycode = k; e.pressed = on; Input.parse_input_event(e); await wait(0.05)
+
+func s_music() -> void:
+	## Stand in every biome in turn and listen: the right record, at a sensible loudness, never silence.
+	P.god = true; Enemies.I.paused = true; Sfx.start_music(); var cap := AudioEffectCapture.new(); cap.buffer_length = 6.0; AudioServer.add_bus_effect(0, cap); Game.settings.vol = 0.8; Game.settings.music = 0.6; Sfx.apply_volume(); Fx.I.set_process(true)
+	for b in Geo.B.size():
+		var p: Vector2 = Geo.CITY if b == Geo.B.CITY else Geo.town(b).p; go(p.x, p.y, 1.0); await wait(5.4); cap.clear_buffer(); await wait(1.2); var f := cap.get_buffer(cap.get_frames_available()); var e := 0.0; var pk := 0.0
+		for q in f: e += q.x * q.x; pk = maxf(pk, absf(q.x))
+		e = sqrt(e / maxi(f.size(), 1)); check("%s plays %s (rms %.3f, peak %.2f)" % [Geo.BIOME_NAME[b], Sfx.TUNES[b], e, pk], Sfx.tune[Sfx.deck] == b and Sfx.gain[Sfx.deck] > 0.95 and Sfx.gain[1 - Sfx.deck] == 0.0 and e > 0.008 and pk < 0.95)
 
 func wait(s: float) -> void: await get_tree().create_timer(s).timeout
 
@@ -94,7 +154,7 @@ func s_cohost() -> void:
 	await wait(1.6); print("host still sees after the joiner took some: ", Game.drops.items.map(func(o): return o.it))
 	for i in 5: Enemies.I.spawn("riot", P.global_position + Vector3(i * 3 - 6, 0, -14), 0.0, i % 5 - 1)
 	await fight(5.0, [1.5, 4.0], false); P.bot = {"x": 1}
-	var id: int = Game.puppets.keys()[0]; print("host sees peer moved: ", Game.puppets[id].position.distance_to(P.global_position) < 40.0, "  peer build: ", Game.build_of(id), "  units ", Enemies.I.units.size())
+	var id: int = Game.puppets.keys()[0]; print("host sees peer at distance: ", snappedf(Game.puppets[id].position.distance_to(P.global_position), 0.1), "  peer build: ", Game.build_of(id), "  units ", Enemies.I.units.size())
 	print("sent %d KB, received %d KB" % [Net.bytes_out / 1024, Net.bytes_in / 1024])
 	Net.leave()          # host vanishes mid-fight
 
@@ -115,12 +175,20 @@ func s_cojoin() -> void:
 	print("after migration still simulating, kills ", Game.stats.kills, "  loot seen ", Game.drops.items.size() + Game.inv.size())
 
 func s_zoo() -> void:
-	Enemies.I.paused = true; go(0, 250); P.god = true; var i := 0; World.I.tod = 0.42
-	for k in EnemyDB.E:
-		if k == "dummy": continue
-		var e := Enemies.I.spawn(k, P.global_position + Vector3(-9 + (i % 7) * 3.1, 0.3, -4.5 - int(i / 7) * 4.6), 0.0, -1); e.def = e.def.duplicate(); e.def.ai = "none"; e.yaw = PI; i += 1
-		e.position.y = World.I.height(e.position.x, e.position.z) + (1.4 if e.flying else 0.0)
-	P.yaw = 0; P.pitch = -0.12; await wait(1.4); await snap(); P.global_position.x += 5; P.global_position.z -= 3; P.yaw = PI * 0.92; await wait(0.8); await snap()
+	## The whole bestiary, fourteen at a time.
+	Enemies.I.paused = true; go(0, 330); P.god = true; World.I.tod = 0.42; P.yaw = 0; P.pitch = -0.16; var all := EnemyDB.E.keys().filter(func(k): return k != "dummy")
+	for p in ceili(all.size() / 14.0):
+		Enemies.I.clear(); var i := 0
+		for k in all.slice(p * 14, p * 14 + 14):
+			var e := Enemies.I.spawn(k, P.global_position + Vector3(-7.8 + (i % 7) * 2.6, 0.3, -5.5 - int(i / 7) * 4.6), 0.0, -1); e.def = e.def.duplicate(); e.def.ai = "none"; e.yaw = PI - 0.35; i += 1
+			e.position.y = World.I.height(e.position.x, e.position.z) + (1.4 if e.flying else 0.0)
+		await wait(0.9); await snap()
+
+func s_biomes() -> void:
+	## A postcard from everywhere.
+	Enemies.I.paused = true; P.god = true; P.bot = {"x": 1}; World.I.tod = 0.40; Game.ui.hud.visible = false
+	for q in [[-85, 760, 2.2], [-640, 180, 0.6], [-880, 250, -0.9], [-560, -640, 0.4], [-700, -470, -2.2], [400, -330, 0.25], [250, -330, 0.6], [800, -40, -2.2], [900, 200, 1.4], [330, 380, -0.7]]:
+		go(q[0], q[1], 1.0); P.yaw = q[2]; P.pitch = 0.02; await wait(1.1); await snap()
 
 func s_build() -> void:
 	## The editor has to work on the move: real key and mouse events, monsters around, nothing paused.
@@ -199,6 +267,11 @@ func s_gridlock() -> void: await _boss("gridlock", [4.0, 6.5, 8.5], 9.0)
 func s_meltdown() -> void: await _boss("meltdown", [3.0, 5.5, 8.0], 9.0)
 func s_hermit() -> void: await _boss("hermit", [3.0, 5.5, 8.0], 9.0)
 func s_algorithm() -> void: World.I.tod = 0.85; await _boss("algorithm", [3.0, 5.5, 8.0], 9.0)
+func s_hoa() -> void: await _boss("hoa", [3.0, 5.5, 8.0], 9.0)
+func s_headhunter() -> void: World.I.tod = 0.78; await _boss("headhunter", [3.0, 5.5, 8.0], 9.0)
+func s_innerpeace() -> void: await _boss("innerpeace", [3.0, 5.5, 8.0], 9.0)
+func s_burnrate() -> void: await _boss("burnrate", [3.0, 5.5, 8.0], 9.0)
+func s_bluescreen() -> void: World.I.tod = 0.9; await _boss("bluescreen", [3.0, 5.5, 8.0], 9.0)
 
 func check(n: String, ok: bool) -> void: print("  ", "ok   " if ok else "FAIL ", n)
 
@@ -263,13 +336,13 @@ func s_practice() -> void:
 
 func s_life() -> void:
 	## A mediocre player with the starter kit, walking out of town and taking what comes.
-	Game.stats.time = 200; P.yaw = 0.3; var low := 100.0; var t := 0.0; var goal := Vector3(120, 0, 330); var taken := 0
+	Game.stats.time = 200; P.yaw = 0.3; var low := 100.0; var t := 0.0; var goal := Vector3(-60, 0, 380); var taken := 0
 	while t < 40.0:
 		var e: Node3D = Combat.I.nearest(P.global_position, 42.0, 0, {}); if e and e.is_dummy(): e = null
 		if e: face(e.center() + Vector3(randf_range(-0.6, 0.6), 0.2, 0))
 		else:
 			var d := goal - P.global_position; P.yaw = atan2(-d.x, -d.z); P.pitch = -0.1
-			if Vector2(d.x, d.z).length() < 12: goal = Vector3(randf_range(-250, 250), 0, randf_range(230, 420))
+			if Vector2(d.x, d.z).length() < 12: goal = Vector3(randf_range(-220, 40), 0, randf_range(330, 600))
 		var near: bool = e != null and e.global_position.distance_to(P.global_position) < 9.0
 		P.bot = {"fire0": e != null, "fire1": e != null, KEY_W: e == null, KEY_SHIFT: e == null, KEY_S: near, KEY_A: e != null and fmod(t, 2.4) < 1.2, KEY_D: e != null and fmod(t, 2.4) >= 1.2}
 		if near and randf() < 0.02: P.jbuf = 0.1
@@ -308,18 +381,19 @@ func s_still() -> void:
 		P.burn = 0; P.tox = 0
 
 func s_victory() -> void:
-	## Five bosses down, then the finale: gate opens, perk and victory screens both appear.
-	World.I.tod = 0.85; go(0, -10, 1.0); P.god = true; var id := -1
+	## Every other boss down, then the finale: gate opens, perk and victory screens both appear.
+	World.I.tod = 0.85; go(Geo.CITY.x, Geo.CITY.y - 10, 1.0); P.god = true; var id := -1
 	for n in Game.poi.nodes: if Game.poi.nodes[n].d.get("boss", "") == "algorithm": id = n
-	Game.bosses_down = {"oldgrowth": true, "abszero": true, "gridlock": true, "meltdown": true}; P.global_position = Game.poi.nodes[id].d.p + Vector3(0, 0.5, 3); await wait(0.3); Game.poi.use(); await wait(0.3); check("finale locked at 4/5", Game.boss == null)
-	Game.bosses_down["hermit"] = true; await wait(0.2); Game.poi.use(); await wait(0.5); check("finale opens at 5/5", Game.boss != null)
-	P.bot = {"x": 1}; go(0, 0, 1.0); await fight(6.0, [5.0], false); Game.boss.take(1e8, 0, Vector3.ZERO, 1); await wait(4.2); check("perk screen", Game.ui.over.visible); check("solo world pauses in menus", get_tree().paused); await snap()
+	Game.bosses_down = {}; for q in Geo.ARENAS: if not q.boss in ["hermit", "algorithm"]: Game.bosses_down[q.boss] = true
+	P.global_position = Game.poi.nodes[id].d.p + Vector3(0, 0.5, 3); await wait(0.3); Game.poi.use(); await wait(0.3); check("finale locked with one to go", Game.boss == null)
+	Game.bosses_down["hermit"] = true; await wait(0.2); Game.poi.use(); await wait(0.5); check("finale opens when all others are down", Game.boss != null)
+	P.bot = {"x": 1}; go(Geo.CITY.x, Geo.CITY.y, 1.0); await fight(6.0, [5.0], false); Game.boss.take(1e8, 0, Vector3.ZERO, 1); await wait(4.2); check("perk screen", Game.ui.over.visible); check("solo world pauses in menus", get_tree().paused); await snap()
 	Game.add_perk("vamp"); Game.ui._done(); await wait(4.0); check("victory screen", Game.won and Game.ui.over.visible); await snap(); Game.ui._done(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; await wait(0.3); check("world resumes", not get_tree().paused)
 
 func s_weather() -> void:
 	World.I.rain = 1.0; World.I.rain_target = 1.0; World.I.wetness = 1.0; Enemies.I.paused = true; go(20, 160); P.yaw = 0.0; P.pitch = 0.0; await wait(1.6); await snap()
-	World.I.rain = 0.0; World.I.rain_target = 0.0; go(-90, -480); P.yaw = 0.0; await wait(1.6); await snap()
-	World.I.tod = 0.9; go(-430, 300); P.yaw = 0.0; await wait(1.6); await snap(); World.I.tod = 0.4; go(440, 392); P.yaw = 0.6; await wait(1.6); await snap()
+	World.I.rain = 0.0; World.I.rain_target = 0.0; go(234, -780); P.yaw = 0.0; await wait(1.6); await snap()
+	World.I.tod = 0.9; go(-395, 400); P.yaw = 0.0; await wait(1.6); await snap(); World.I.tod = 0.4; go(59, 800); P.yaw = 0.6; await wait(1.6); await snap()
 
 func s_ui() -> void:
 	## Every screen once, for reviewing a language or a restyle.
@@ -328,7 +402,7 @@ func s_ui() -> void:
 	for k in 5: Game.pots.append(Mods.roll_potential(Enemies.I.rng, k * 1.2))
 	equip(0, ["home", "x2", "spark_t", "m_fire", "fire", "nail", "dmg", "pulse"]); equip(1, ["rocket", "add_d", "nade", "x3", "bees", "boom", "cryo"], {"always": "m_zap", "shuffle": true, "affix": Mods.AFFIX[5]})
 	Game.ui.open_build(); await wait(0.5); Game.ui.build.mouse = Vector2(1100, 170); await wait(0.3); await snap(); Game.ui.build.mouse = Vector2(1050, 620); await wait(0.3); await snap()
-	Game.perks = ["promo", "luck"]; Game.bosses_down = {"oldgrowth": true}; Game.stations = {}; for id in Game.poi.nodes: if Game.poi.nodes[id].d.t == "station" and randf() < 0.6: Game.stations[str(id)] = true
+	Game.perks = ["bogo", "luck"]; Game.bosses_down = {"oldgrowth": true}; Game.stations = {}; for id in Game.poi.nodes: if Game.poi.nodes[id].d.t == "station" and randf() < 0.6: Game.stations[Game.poi.nodes[id].d.n] = true
 	Game.ui.open_map(true); Game.ui.map.hover = "babszero"; Game.ui.map.kb = true; await wait(0.5); await snap(); Game.ui.open_pause(); Game.ui.menu._side("settings"); await wait(0.5); await snap()
 	Game.ui.close_all(); Game.banner.emit(Loc.t("MELTDOWN"), Loc.t("Reactor 4 has feelings now"), Color("8dff3a")); await wait(1.2); await snap()
 	Game.perk_offer.emit(["insure", "crit", "dash"]); await wait(1.2); await snap(); Game.ui._done(); P.down = true; P.dead_t = 3.2; await wait(0.2); await snap(); P.down = false
@@ -341,10 +415,10 @@ func s_card() -> void:
 
 func s_sigs() -> void:
 	## Every signature in a player's hands.
-	Enemies.I.paused = true; go(-40, 330); P.god = true; P.yaw = 0.6
+	Enemies.I.paused = true; go(-64, 350); P.god = true; P.yaw = 0.6
 	for k in 6: var e := Enemies.I.spawn("treant", P.global_position + Vector3(-14 + k * 3.0, 0, -15), 6.0, -1); e.def = e.def.duplicate(); e.def.ai = "none"
 	equip(1, ["dmg", "fire", "nail"])
-	for b in [["heartwood", "x3", "pulse", "pulse", "pulse"], ["sixteen", "x3", "nail", "nail", "nail"], ["rushhour"], ["halflife", "nade"], ["dnd"], ["crosspromo"]]:
+	for b in [["heartwood", "x3", "pulse", "pulse", "pulse"], ["sixteen", "x3", "nail", "nail", "nail"], ["rushhour"], ["halflife", "nade"], ["dnd"], ["crosspromo"], ["bylaw", "nail"], ["interview"], ["breath"], ["yesterday"], ["overflow", "nail"]]:
 		var h0 := 0.0; for e in Enemies.I.units: h0 += e.hp
 		for k in Enemies.I.units.size(): var e: Enemy = Enemies.I.units[k]; if not e.is_dummy(): e.hp = e.maxhp; e.burn = 0.0; e.tox = 0.0; e.position = P.global_position + Basis(Vector3.UP, 0.6) * Vector3(-7 + k * 2.4, 0, -13); e.position.y = P.global_position.y
 		face(Enemies.I.units[3].center()); await wait(0.1); h0 = 0.0; for e in Enemies.I.units: h0 += e.hp
@@ -358,7 +432,7 @@ func s_forest() -> void:
 	## Clear a stretch of forest, stay around it, and count what still turns up.
 	P.god = true; var E := Enemies.I; Engine.time_scale = 9.0; Engine.max_physics_steps_per_frame = 60
 	var wood: Array = E.camps.filter(func(q): return q.b == 1); var gaps := 0; var tot := 0; var near := 0.0
-	for x in range(-1000, 1000, 10): for z in range(-1000, 1000, 10):
+	for x in range(-1200, 1200, 10): for z in range(-1200, 1200, 10):
 		if World.I.biome(x, z) != 1 or World.I.height(x, z) < 0.4: continue
 		tot += 1; if not E.camps.any(func(q): return Vector2(q.p.x - x, q.p.z - z).length() < 75.0): gaps += 1
 	for q in wood: near += wood.map(func(o): return o.p.distance_to(q.p) if o != q else 9999.0).min()
@@ -404,3 +478,260 @@ func s_beams() -> void:
 		World.I.tod = tod; row.call(ids); P.yaw = 0.0; P.pitch = 0.1; await wait(0.8); await snap()
 	World.I.tod = 0.5; go(x, z + 25); await wait(0.6); await snap(); go(x, z)
 	row.call(["cola", "brew", "rage", "soup", "heart", {"pot": Mods.pot_base(1, 4)}]); await wait(0.8); await snap()
+
+func s_swim() -> void:
+	## Off the beach: tread water, crawl, cast while afloat, jump out, wade back.
+	P.god = true; Enemies.I.paused = true; Enemies.I.clear(); World.I.tod = 0.45; var at := Vector3.ZERO
+	for r in range(300, 990, 6): for a in 48:
+		var q := Vector3(cos(a * TAU / 48) * r, 0, sin(a * TAU / 48) * r); if World.I.height(q.x, q.z) < -2.5 and World.I.height(q.x + 14, q.z) < -2.5 and World.I.height(q.x, q.z - 14) < -2.5 and not World.I.blocked(q.x, q.z) and at == Vector3.ZERO: at = q
+	print("deep water at ", at); P.global_position = at + Vector3.UP * 6.0; P.velocity = Vector3.ZERO; World.I.cam_pos = at; World.I.stream_props(at)
+	P.yaw = 0.7; P.pitch = -0.25; await wait(0.75); await snap(); await wait(1.6); check("floats chest deep (feet at %.2f)" % P.global_position.y, P.swim and absf(P.global_position.y + 1.12) < 0.2)
+	var flick := 0; var last := P.swim
+	for i in 60: await get_tree().physics_frame; flick += int(P.swim != last); last = P.swim
+	check("no flicker between swimming and falling", flick == 0); await snap()
+	P.yaw = atan2(-at.x, -at.z); P.bot = {KEY_W: true}; await wait(0.9); check("lies flat to crawl", P.rig.crawl > 0.95 and P.rig.rotation.x < -1.2); await snap(); P.yaw += PI * 0.5; P.bot = {KEY_A: true}; await wait(0.45); await snap(); await wait(0.24); await snap(); await wait(0.24); await snap()
+	var pu := Puppet.new(); get_parent().add_child(pu); var by := PackedByteArray(); by.resize(24); var w := P.global_position + Vector3(3, 0, 0)
+	by.encode_float(0, w.x); by.encode_float(4, w.y); by.encode_float(8, w.z); by.encode_half(12, 6.0); by.encode_u8(20, 8); by.encode_u16(21, 100); by.encode_u8(23, 20); pu._ps(by); await wait(0.8); check("teammates are seen swimming", pu.rig.swim and pu.rig.crawl > 0.9); pu.queue_free()
+	P.bot = {"fire0": true}; await wait(0.6); check("sits up to cast", P.rig.crawl < 0.2); await snap()
+	P.bot = {"x": false}; P.jbuf = 0.14; var top := -9.0
+	for i in 40: await get_tree().physics_frame; top = maxf(top, P.global_position.y)
+	check("jumps out of the water (%.1f m)" % top, top > 1.2); go(0, 330); await wait(0.6); check("back on land stands up (%.2f, %s)" % [P.rig.float_k, P.rig.position], P.rig.float_k == 0.0 and P.rig.rotation.x == 0.0 and P.rig.position == Vector3.ZERO)
+
+func s_greek() -> void:
+	## The new logic modules in the real game: shelf, tooltips, a wild build and what it costs in frames.
+	P.god = true; var m := get_parent(); m.to_title(); await wait(0.4); var u: Ui = Game.ui; u.open_museum(); await wait(2.4)
+	for id in ["mu", "div10"]: u.museum._go("mod", id); await wait(0.5); await snap()
+	u.museum._go("mod", "phi"); await wait(0.3); u.museum.filter = Mods.T.META; await wait(0.5); await snap()
+	for id in Mods.order: if Mods.get_mod(id).type == Mods.T.META and not Mods.get_mod(id).get("sig", false): check("%s: sample build fires" % id, _fires(id))
+	m.start("solo", ""); await wait(0.6); P = Game.player; P.bot = {"x": false}; P.god = true; Enemies.I.paused = true; go(0, 330); P.yaw = 0.0
+	for b in [["div10", "bees"], ["div4", "dup3", "m_boom", "x4", "rocket", "nade", "fworks", "ball"], ["mu", "phi", "m_fire", "split", "big", "spark", "saw", "frost"], ["omega", "div4", "phi", "bees", "buck", "boom", "chain"]]:
+		equip(0, b, {"cap": 12, "mana": 4000, "regen": 4000}); var low := 999.0; P.bot = {"fire0": true}
+		for i in 40: await wait(0.05); low = minf(low, Engine.get_frames_per_second())
+		print("%s: %d shots in the air, at least %d fps" % [b, Combat.I.projs.size(), low]); await snap(); P.bot = {"x": false}; await wait(1.0)
+
+func _fires(id: String) -> bool:
+	var p := Power.new({"name": "t", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.1, "rech": 0.1, "mana": 900, "regen": 0, "cap": 8, "spread": 0.0, "always": "", "affix": {}}, BuildUi.sample(id)); p.other = ["fire"]
+	for i in 3: p.mana = 900; if not p.cast().is_empty(): return true
+	return false
+
+func _rich() -> void:
+	Game.reset_profile(); Game.gold = 500; Game.hearts = 3; Game.inv = {"nuke": 4}; Game.my_bosses = {"hermit": true}; Game.stats.time = 900.0; Game.powers[0].set_slots(["omega", "nuke"]); Game.color = 5
+func _poor() -> bool: return Game.gold < 40 and Game.hearts == 0 and not Game.inv.has("nuke") and Game.my_bosses.is_empty() and Game.powers[0].slots[0] == "spark"
+func _is_rich() -> bool: return Game.gold >= 500 and Game.hearts == 3 and Game.inv == {"nuke": 4.0} or Game.inv == {"nuke": 4} and Game.my_bosses.has("hermit") and Game.powers[0].slots[0] == "omega"
+
+func s_newgame() -> void:
+	## New game from the title: a second click, an untouched world, nothing left over.
+	Game.room_save = "user://rooms_test.json"; DirAccess.remove_absolute(Game.room_save); _rich(); Game.save(); var m := get_parent(); var u: Ui = m.ui; u.set_lang("en"); m.to_title(); await wait(1.0); await snap()
+	u.menu._new_game(); await wait(0.4); check("the first click only asks", _is_rich() and u.in_title()); await snap(); await wait(4.2); check("and forgets after a while", u.menu.confirm <= 0.0 and _is_rich())
+	m.start("solo", ""); await wait(0.6); P = Game.player; P.god = true; var k: Vector2i = World.I.data.props.keys()[0]; var t: String = World.I.data.props[k].keys()[0]; var was: Transform3D = World.I.prop_mm[k][t].get_instance_transform(0)
+	World.I.break_prop(k.x, k.y, t, 0, 1); Game.poi.opened[Game.poi.nodes.keys().filter(func(i): return Game.poi.nodes[i].d.t == "chest")[0]] = 1.0; Enemies.I.apply_camps([[0, 900]]); Game.drops.add(Vector3(0, 9, 330), 0, ["cola"], 9100); m.to_title(); await wait(0.4)
+	check("quitting and continuing keeps everything", _is_rich()); u.menu._new_game(); u.menu._new_game(); await wait(0.8); P = Game.player; P.god = true
+	check("a new game starts with nothing", Game.playing and _poor() and is_equal_approx(P.max_hp, 100.0) and Game.color == 5)
+	check("in an untouched world", World.I.dead_props.is_empty() and Game.poi.opened.is_empty() and Enemies.I.camp_sync().is_empty() and Game.drops.items.is_empty() and Game.bosses_down.is_empty())
+	check("broken things stand where they stood", World.I.prop_mm[k][t].get_instance_transform(0).is_equal_approx(was)); await wait(0.6); check("and are solid again", not World.I.prop_body.is_empty())
+	var solo := Game.inv.duplicate(); check("first room starts empty", not Game.enter_room_profile("AAAA") and _poor()); Game.add_mod("nuke", 1, true); Game.gold = 70; Game.leave_room_profile(); check("solo is back afterwards", Game.inv == solo and Game.gold < 40)
+	check("same room remembers", Game.enter_room_profile("AAAA") and Game.inv.has("nuke") and Game.gold == 70); Game.settings.fov = 91.0; Game.save(); Game.leave_room_profile(); check("settings carry over", Game.settings.fov == 91.0); Game.settings.fov = 78.0
+	check("another room does not", not Game.enter_room_profile("BBBB") and _poor()); Game.leave_room_profile(); check("the first one still does", Game.enter_room_profile("AAAA") and Game.gold == 70); Game.leave_room_profile()
+	for i in 9: Game.enter_room_profile("R%d" % i); Game.leave_room_profile()
+	check("only the latest rooms are kept (%d)" % Game._rooms().size(), Game._rooms().size() == 6 and Game._rooms().has("R8")); await snap()
+
+func s_rhost() -> void:
+	## Hosts through the menu's own path and waits for s_rjoin to come, go and come back.
+	Game.color = 9; Game.look = Look.fix([5, 4, 2, 1, 2, 3, 4, 5, 6]); Game.room_save = "user://rooms_h.json"; DirAccess.remove_absolute(code_file()); _rich(); Game.color = 9; Game.save(); var m := get_parent(); m.to_title(); await wait(0.3); m.start("host", ""); while not Game.playing: await wait(0.1)
+	Game.player.god = true; check("the host starts from nothing", _poor() and Game.bosses_down.is_empty()); var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close()
+	var seen := 0; var here := false; var t := 0.0; var worn := []; var changed := false
+	while t < 30.0 and not (seen == 2 and not here):
+		await wait(0.1); t += 0.1
+		if not Game.puppets.is_empty(): worn = Game.puppets.values()[0].look; changed = changed or (worn.size() > 0 and worn[0] == 10)
+		if Game.puppets.is_empty() == here: here = not here; seen += int(here)
+	check("the friend came twice", seen == 2); print("  ", Game.ui.chat.log.map(func(q): return q.text)); check("chat arrives, commands do not", Game.ui.chat.log.filter(func(q): return q.name != "").map(func(q): return q.text) == ["hello from the lake", "-_- 你好"]); check("comings and goings are in the feed", Game.ui.chat.log.filter(func(q): return q.name == "").size() == 4); check("a change of clothes shows at once", changed); m.to_title(); await wait(0.3); check("the host's solo game is back", _is_rich())
+
+func s_rjoin() -> void:
+	Game.room_save = "user://rooms_j.json"; await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.3); var code := FileAccess.get_file_as_string(code_file()); _rich(); var m := get_parent(); m.start("join", code); while not Game.playing: await wait(0.1)
+	Game.player.god = true; await wait(0.8); check("the friend starts from nothing", _poor() and Game.room_key == code); await snap()
+	var c: ChatUi = Game.ui.chat; check("sees what the host wears", Game.puppets.size() == 1 and Game.puppets.values()[0].look == [5, 4, 2, 1, 2, 3, 4, 5, 6] and Game.puppets.values()[0].color == 9 and Net.peers.values()[0].color == 9)
+	await tap(KEY_ENTER); check("Enter opens the chat", Game.typing and c.line.has_focus() and not Game.player.has_control()); c.line.text = "hello from the lake"; await wait(0.2); await snap(); await tap(KEY_ENTER); await wait(0.4)
+	check("Enter sends it and gives control back", not Game.typing and c.log.size() == 1 and c.log[0].text == "hello from the lake"); c.open(); c.line.text = "-_- 你好"; c.send(); c.open(); c.line.text = "-Ping"; c.send(); await wait(0.4); c.open(); c.line.text = "-dance"; c.send(); await wait(0.2)
+	print("  ", c.log.map(func(q): return q.text)); check("-ping answers, only here", c.log.size() == 4 and c.log[2].text == "Ping: %d ms to the room server" % Net.ping_ms and c.log[3].text.contains("-dance")); await snap()
+	for q in 3: Game.toast("Pickup %d" % q, Kit.SUN)
+	c.note(Loc.f("{0} is down! Hold F to help", ["Mango"]), Kit.RED); await wait(0.5); await snap(); await tap(KEY_TAB); check("Tab pauses", Game.ui.menu.visible and Game.ui.menu.mode == "pause"); await wait(0.4); await snap(); await tap(KEY_TAB); check("Tab goes back", not Game.ui.menu.visible and not Game.ui_open)
+	Game.color = 10; Game.look = Look.fix([10, 0, 6]); Game.ui.on_color.call(); await wait(0.4)
+	Game.add_mod("laser", 2, true); Game.gold = 66; m.to_title(); await wait(0.8); check("solo is back on the title screen", _is_rich())
+	m.start("join", code); while not Game.playing: await wait(0.1)
+	await wait(0.5); check("rejoining gives the room's things back", Game.inv.get("laser", 0) == 2 and Game.gold >= 66 and not Game.inv.has("nuke")); await snap(); m.to_title(); await wait(0.4)
+	m.start("host", ""); while not Game.playing: await wait(0.1)
+	await wait(0.3); check("a different room starts from nothing", not Game.inv.has("laser") and _poor()); m.to_title()
+
+func s_cores() -> void:
+	## Every potential icon: museum, bag, practice shelf, tooltip, on the ground, toast.
+	P.god = true; Enemies.I.paused = true; Enemies.I.clear(); var seen := {}
+	for k in 8: for r in 5: seen[Icons.svg(Icons.pot(Mods.pot_base(k, r)))] = true
+	for r in 2: seen[Icons.svg(Icons.pot(Mods.starter_potential(r == 1)))] = true
+	check("every type and grade looks different (%d)" % seen.size(), seen.size() == 42)
+	for k in 8: Game.pots.append(Mods.roll_type(Enemies.I.rng, k, k % 5))
+	go(6, 322); P.yaw = 0.0; for i in 6: var q := Vector3(6 + [-6.0, -4.0, -2.0, 1.6, 3.6, 5.6][i], 0, 315); q.y = World.I.height(q.x, q.z) + 0.3; Game.drops.add(q, 0, [Game.pack_pot(Mods.pot_base([0, 1, 2, 3, 4, 5][i], [0, 1, 2, 3, 4, 2][i]))], 9200 + i); Game.drops.items[-1].v = Vector3.ZERO; Game.drops.items[-1].p = q
+	Game.give(Game.pack_pot(Mods.pot_base(6, 2))); Game.give(Game.pack_pot(Mods.pot_base(7, 4))); await wait(0.7); await snap(); Game.ui.open_build(); await wait(0.6); await snap(); Game.ui.close_all()
+	var m := get_parent(); m.to_title(); await wait(0.3); m.ui.open_museum(); await wait(2.4); m.ui.museum._go("pot", "3:3"); await wait(0.5); await snap()
+	m.ui.practice("pot", "3:3", Mods.pot_base(3, 3)); await wait(0.6); m.ui.build.filter = BuildUi.CORES; await wait(0.5); await snap()
+
+var marks := 0
+func own(l: Array) -> void: Game.perks = l; Game.touch(); P.hp = P.max_hp; P.iframe = 0.0; P.dashes = 2.0; Combat.I.projs.clear(); Enemies.I.clear(); P.bot = {"x": false}; P.velocity = Vector3.ZERO
+func mob(type: String, off: Vector3, hp := 0.0) -> Enemy:
+	var p := P.global_position + off; p.y = World.I.height(p.x, p.z) + maxf(off.y, 0.0); var e := Enemies.I.spawn(type, p, 0.0, -1, [""]); if hp > 0.0: e.maxhp = hp; e.hp = hp
+	return e
+func enemy_shot(from: Vector3, at: Vector3, id := "spark") -> void:
+	var src: Enemy = Enemies.I.units[0]; Combat.I.cast(Combat.I.hostile_ctx(src, 1.0, 0.6, 5), [{}, [[Mods.get_mod(id).i, 0, 0.0, null]], []], from, (at - from).normalized())
+func ours() -> Array: return Combat.I.projs.filter(func(p): return p.c.team == 0)
+
+func _perk_stage() -> void:
+	Enemies.I.paused = true; Enemies.I.clear(); World.I.tod = 0.45; go(0, 330); P.yaw = 0.0; P.pitch = 0.0; Game.hitmark.connect(func(_c): marks += 1); await wait(0.8); equip(0, ["spark"], {"spread": 0.0, "delay": 0.4, "rech": 0.4}); equip(1, [])
+
+func s_perks() -> void:
+	## Every perk that changes the rules, one at a time.
+	await _perk_stage(); var g := P.global_position
+	var old: Dictionary = JSON.parse_string(Game._pack()); old.perks = ["promo", "cardio"]; Game._unpack(JSON.stringify(old)); check("an old save trades the removed perk for a new choice", Game.perks == ["cardio"] and Game.owed == 1); Game.owed = 0
+	var bare := Game.PERKS.keys().filter(func(k): return not Icons.ART.has(OverUi.icon(k))); check("all %d perks have an icon %s" % [Game.PERKS.size(), bare], bare.is_empty())
+	equip(0, ["spark"], {"spread": 0.0, "delay": 0.05, "rech": 0.05}); equip(1, [])
+	# shots
+	for on in [false, true]: own(["ads"] if on else []); mob("dummy", Vector3(4, 0, -16)); marks = 0; await wait(0.1); P.send([0, [{}, [[Mods.get_mod("pulse").i if not Mods.get_mod("pulse").is_empty() else Mods.get_mod("spark").i, 0, 0.0, null]], []], P.center(), Vector3(0, 0, -1), 5, 1.0, 1.0, 1.0, 0.0, 0.0], {}); await wait(0.9); check("Targeted Ads %s: hits %d" % [on, marks], (marks > 0) == on)
+	own(["rubber"]); var tree := [{}, [[Mods.get_mod("spark").i, 0, 0.0, null]], []]; P.send([0, tree, P.center(), Vector3(0, -1, -0.6).normalized(), 5, 1.0, 1.0, 1.0, 0.0, 0.0], {}); var q: Combat.Proj = Combat.I.projs[-1]; var d0 := q.dmg; var b0 := q.bounce; await wait(0.25); check("Bouncy Castle: %d bounces, %.1f > %.1f damage" % [b0, q.dmg, d0], q.bounce < b0 and q.dmg > d0 and not q.dead)
+	for on in [false, true]:
+		own(["bogo"] if on else []); P.fx.casts = 0; Game.powers[0].wait_cast = 0.0; var n := 0; for i in 6: P._fire(0, Game.powers[0], 0); n = ours().size()
+		check("Buy One, Get One %s: 6 casts make %d shots" % [on, n], n == (8 if on else 6))
+	own(["intern"]); mob("dummy", Vector3(0, 0, -12)); await wait(0.6); P.bot = {"fire0": true}; await wait(1.2); check("Unpaid Intern is there and shoots", P.fx.ghosts.has(P.pid) and ours().any(func(p): return is_equal_approx(p.c.dm, 0.5))); await snap()
+	own([]); equip(0, ["spark", "nail", "ball", "buck"], {"shuffle": true, "rech": 1.0}); own(["filing"]); Game.powers[0].reset(); check("Filing System: in order", Game.powers[0].deck == [0, 1, 2, 3]); for i in 4: Game.powers[0].cast()
+	check("  and recharges quicker (%.2f s)" % Game.powers[0].wait_rech, Game.powers[0].wait_rech < 0.95 and Game.powers[0].wait_rech > 0.0); equip(0, ["spark"], {"spread": 0.0, "delay": 0.4, "rech": 0.4})
+	var cnt := []
+	for on in [false, true]:
+		own(["deadline"] if on else []); P.hp = P.max_hp * (0.1 if on else 1.0); P.hurt_t = 0.0; P.fx.casts = 0; Game.powers[0].wait_cast = 0.0; Game.powers[0].wait_rech = 0.0; P.bot = {"fire0": true}; for i in 150: await get_tree().physics_frame
+		cnt.append(P.fx.casts)
+	check("Deadline: %d casts become %d" % cnt, cnt[1] >= cnt[0] * 1.7)
+	own(["allin"]); check("All In: %d HP, x%.1f damage" % [P.max_hp, Game.dmg_mult()], P.max_hp == 50.0 and Game.dmg_mult() == 2.0)
+	# kills
+	own(["commis"]); var m := mob("thug", Vector3(0, 0, -6)); for p in Game.powers: p.mana = 0.0; p.wait_rech = 5.0
+	m.take(1e6, 0, Vector3.ZERO, P.pid); await wait(0.05); check("Commission: %d mana, recharge %.1f" % [Game.powers[0].mana, Game.powers[0].wait_rech], Game.powers[0].mana >= 150.0 and Game.powers[0].wait_rech == 0.0)
+	own(["sever"]); m = mob("thug", Vector3(0, 0, -7)); var m2 := mob("thug", Vector3(2.4, 0, -7), 900.0); await wait(0.1); m.take(1e6, 0, Vector3.ZERO, P.pid); await wait(0.1); check("Severance Package: neighbour lost %d" % (900 - m2.hp), m2.hp < 899.0); await snap()
+	own(["sever"]); m = mob("thug", Vector3(0, 0, -7)); m2 = mob("thug", Vector3(2.4, 0, -7), 900.0); m.burn = 3.0; m.burn_dps = 1e5; m.credit = {P.pid: 5.0}; await wait(0.2); check("  also when it burns to death", m2.hp < 899.0)
+	own(["style"]); var gold := Game.gold; var pay := [0, 0]
+	for i in 2:
+		Game.drops.coins.clear(); own(["style"]); if i == 1: P.global_position = g + Vector3.UP * 9.0; await get_tree().physics_frame; await get_tree().physics_frame
+		m = mob("thug", Vector3(0, 0, -12)); Enemies.I._on_die(0, [m.eid, P.pid, 40, [], m.center(), 1]); for c in Game.drops.coins: pay[i] += c.n
+	check("Style Points: %d coins, %d from the air" % pay, pay[1] == pay[0] * 3); Game.drops.coins.clear(); go(0, 330)
+
+func s_perkmove() -> void:
+	await _perk_stage(); var m: Enemy
+	own(["static"]); m = mob("thug", Vector3(0, 0, -8), 900.0); P.fx.charge = 24.9; P.velocity = Vector3(9, 0, 0); await wait(0.15); check("Wool Socks: %d damage" % (900 - m.hp), m.hp < 899.0 and P.fx.charge < 10.0)
+	go(0, 330); own(["frost"]); m = mob("dummy", Vector3(0, 0, -4)); var fz := 0.0
+	for i in 90: await wait(0.1); fz += 0.1; if m.frozen: break
+	check("Air Conditioning: frozen after %.1f s" % fz, m.frozen); await snap()
+	own(["hotshoe"]); P.bot = {KEY_W: true, KEY_SHIFT: true}; await wait(1.4); check("Hot Shoes: %d flames" % Combat.I.zones.size(), Combat.I.zones.size() >= 4); P.yaw += PI; await wait(0.25); await snap(); P.yaw = 0.0; P.hurt(5.0, Mods.FIRE, Vector3.ZERO, null); check("  and you do not burn", P.burn == 0.0)
+	go(0, 330); own([]); P.yaw = 0.0; P.bot = {KEY_W: true}; await wait(0.1); var from := P.global_position; P._dash(); await wait(0.17); var plain := from.distance_to(P.global_position); go(0, 330); own(["skip"]); P.bot = {KEY_W: true}; await wait(0.1); from = P.global_position; P._dash(); var far := from.distance_to(P.global_position); check("Skip Intro: %.1f m instead of %.1f" % [far, plain], far > 9.0)
+	World.I.cam_pos = Vector3(0, 0, 470); World.I.stream_props(World.I.cam_pos); P.global_position = Vector3(0, 60, 470); await wait(0.8); var wall := _wall_spot(); check("found a wall to try", wall != Vector3.INF); if wall != Vector3.INF: P.global_position = wall; P.yaw = PI * 0.5; await wait(0.1); from = P.global_position; P.bot = {KEY_W: true}; P.dashes = 2.0; P._dash(); check("  through a building: %.1f m, ends clear" % from.distance_to(P.global_position), from.distance_to(P.global_position) > 6.0); await wait(0.3); await snap()
+	go(0, 330); P.yaw = 0.0; own(["rush"]); m = mob("thug", Vector3(0, 0, -3), 10.0); await wait(0.1); P.bot = {KEY_W: true}; P._dash(); await wait(0.3); check("Hit and Run: run over, dash back (%.1f)" % P.dashes, not is_instance_valid(m) or m.dead); check("  dash refunded", P.dashes > 1.9)
+	go(0, 330); own(["refund"]); m = mob("thug", Vector3(0, 0, -20), 900.0); P.bot = {KEY_W: true}; for z in Combat.I.zones: z.ttl = 0.0
+	await wait(0.3); m.position = P.global_position + Vector3(14, 3, 0); P.yaw = -PI * 0.5; enemy_shot(P.center() + Vector3(10, 2.5, 0), P.center() + Vector3(1.5, 0, 0)); await get_tree().physics_frame; P._dash(); var mine := []; for i in 12: await get_tree().physics_frame; mine.append_array(ours()); if not mine.is_empty(): break
+	check("Return Policy: the shot is ours now", not mine.is_empty()); check("  and nothing hit you", P.hp == P.max_hp); await snap(); await wait(1.0); check("  and hits its owner for %d" % (900 - m.hp), m.hp < 899.0)
+	go(0, 330, 14.0); own(["landing"]); mob("dummy", Vector3(0, 0, -3)); marks = 0; await wait(1.3); check("Hard Landing hits what is near (%d)" % marks, marks > 0)
+	go(0, 330, 20.0); own(["chute"]); P.bot = {KEY_SPACE: true}; await wait(1.3); var mana0: float = Game.powers[0].mana; check("Golden Parachute: falling at %.1f m/s" % P.velocity.y, P.gliding and P.velocity.y > -3.6); await snap(); P.bot = {"x": false}; await wait(0.6); check("  let go and you drop (%.1f)" % P.velocity.y, not P.gliding and P.velocity.y < -8.0); await wait(1.2)
+
+func s_perkhit() -> void:
+	await _perk_stage()
+	var got := [0, 0]
+	for i in 2:
+		go(0, 330); own(["space"] if i == 1 else []); mob("dummy", Vector3(0, 0, -25)); await wait(0.1)
+		for k in 14: P.hp = P.max_hp; P.iframe = 0.0; enemy_shot(P.center() + Vector3((k % 7 - 3) * 0.9, 0.3, -14), P.center() + Vector3((k % 7 - 3) * 0.12, 0, 0)); await wait(0.85); got[i] += int(P.hp < P.max_hp - 0.1)
+	check("Social Distancing: %d of 14 shots hit, was %d" % [got[1], got[0]], got[1] < got[0] * 0.75)
+	go(0, 330); own(["block"]); P.fx.shield_cd = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); var h1 := P.hp; P.iframe = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); check("Ad Blocker: %d HP, then %d" % [h1, P.hp], h1 == P.max_hp and P.hp < h1); await wait(0.2); await snap()
+	own(["letter"]); mob("dummy", Vector3(4, 0, -6)); marks = 0; P.fx.letter_cd = 0.0; P.hurt(10.0, 0, Vector3.ZERO, null); check("Strongly Worded Letter: %d bolts" % ours().size(), ours().size() == 8); await wait(0.15); await snap(); await wait(1.2); check("  %d hit" % marks, marks >= 4)
+	own(["copay"]); Game.gold = 100; P.hurt(30.0, 0, Vector3.ZERO, null); check("Copay: lost %d HP and %d coins" % [100 - P.hp, 100 - Game.gold], absf(P.hp - 85.0) < 0.1 and Game.gold == 70); Game.gold = 4; P.hp = 100.0; P.iframe = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); check("  short of coins: %d HP" % (100 - P.hp), absf(P.hp - 72.0) < 0.1 and Game.gold == 0)
+	# choosing
+	own([]); var offers := []; Game.perk_offer.connect(func(c): offers.append(c)); Game.owed = 1; Game._offer(); await wait(0.9); await snap(); Game.ui.over.choices = ["mystery", "second", "rubber"]; await wait(0.6); await snap(); Game.ui.over._choose(1); await wait(1.6); check("Second Opinion offers again", Game.perks == ["second"] and offers.size() == 2 and Game.ui.over.visible)
+	Game.ui.over.choices = ["mystery", "ads", "rubber"]; await wait(0.3); Game.ui.over._choose(0); check("Mystery Box: %s" % str(Game.perks), Game.perks.size() == 4 and Game.owed == 0); await wait(1.2); await snap(); check("  and then you are back in the game", not Game.ui.over.visible and not Game.ui_open)
+	own(Game.PERKS.keys()); Game.ui.open_map(false); await wait(0.6); var mp: MapUi = Game.ui.map; mp.kb = true; mp.hover = "pklanding"; await wait(0.2); await snap(); Game.ui.close_all(); P.bot = {"fire0": true}; mob("dummy", Vector3(0, 0, -12)); await wait(1.0); await snap(); own([]); Game.reset_profile(); Game.save()
+
+func _wall_spot() -> Vector3:
+	## West-facing start with a building 3 m ahead and open ground behind it.
+	for z in range(400, 540, 2): for x in range(-70, 72):
+		var a := Vector3(x, 0, z)
+		a.y = World.I.height(x, z)
+		if World.I.blocked(x, z) or World.I.blocked(x + 1.0, z) or a.y < 0.5: continue
+		if (World.I.blocked(x - 4, z) or World.I.blocked(x - 6, z)) and not World.I.blocked(x - 10, z) and not World.I.blocked(x - 11, z) and absf(World.I.height(x - 10, z) - a.y) < 1.0 and Combat.I._ray(a + Vector3(-1, 1, 0), a + Vector3(-10, 1, 0), 1): return a + Vector3.UP * 0.1
+	return Vector3.INF
+
+func s_perkui() -> void:
+	var m := get_parent(); m.to_title(); await wait(0.4); var u: Ui = Game.ui; u.open_museum(); await wait(2.4); u.museum._go("perk", "landing"); await wait(0.6); await snap(); u.museum._go("perk", "second"); await wait(0.6); await snap()
+	u.museum._go("perk", "intern"); await wait(0.3); u.museum._press(u.museum._hit("try")); await wait(0.9); P = Game.player; P.bot = {"x": 1}; var b: BuildUi = u.build; check("practice starts with the perk", Game.practice and Game.perks == ["intern"] and b.visible and b.filter == BuildUi.PERKS); await snap()
+	var at := Vector2.ZERO; for a in b.areas: if a[1] == "perk" and a[2] == "copay": at = a[0].get_center()
+	b.mouse = at; b.still = 0.0; await wait(0.25); await snap(); b._down(b._at(at)); check("a click adds one", Game.perks == ["intern", "copay"]); b._down(b._at(at)); check("another takes it off", Game.perks == ["intern"])
+	m.to_title(); await wait(0.4); check("and none come home", Game.perks.is_empty())
+
+func s_perkhost() -> void:
+	## Pairs with s_perkjoin through a running server: the joiner has the perks, the host has the monsters.
+	DirAccess.remove_absolute(code_file()); await _perk_stage(); Enemies.I.paused = true
+	Net.join("ws://localhost:8090/ws", "", "Hosty", 1); while not Net.online: await wait(0.1)
+	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); go(6, 330); P.god = true; P.yaw = 0.0
+	while Game.puppets.is_empty(): await wait(0.1)
+	var id: int = Game.puppets.keys()[0]; var t := 0.0
+	while not Game.has_perk(id, "intern") and t < 6.0: await wait(0.1); t += 0.1
+	check("host knows the joiner's perks", Game.has_perk(id, "intern")); await wait(0.5); check("host sees the joiner's ghost", P.fx.ghosts.has(id)); check("shots bend away from the joiner here too", PerkFx.repel.has(Game.puppets[id]))
+	var w := Enemies.I.spawn("dummy", Vector3(0, World.I.height(0, 322), 322), 0.0, -1, [""]); var a := Enemies.I.spawn("thug", Vector3(0, World.I.height(0, 326), 326), 0.0, -1, [""]); a.maxhp = 30.0; a.hp = 30.0
+	var top := 0; var fire := 0; var glide := false; var sh := {}
+	for i in 90:
+		await wait(0.1); top = maxi(top, Combat.I.projs.size()); fire = maxi(fire, Combat.I.zones.size()); glide = glide or P.fx.chutes.has(id)
+		if i == 12 or i == 60: await snap()
+	check("the joiner's perks killed a monster of the host's", not is_instance_valid(a) or a.dead); check("host sees the joiner's shots (%d)" % top, top > 2); check("host sees the flames (%d)" % fire, fire > 1); check("host sees the parachute", glide); w = null
+	await wait(1.0); Net.leave()
+
+func s_perkjoin() -> void:
+	await _perk_stage(); await wait(0.8)
+	while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.2); Net.join("ws://localhost:8090/ws", FileAccess.get_file_as_string(code_file()), "Joiny", 2); while not Net.online: await wait(0.1)
+	go(0, 330); P.god = true; P.yaw = 0.0; equip(0, ["spark"], {"spread": 0.0, "delay": 0.2, "rech": 0.2}); Game.perks = ["intern", "bogo", "rubber", "space", "sever", "rush", "hotshoe", "chute", "commis"]; Game.touch()
+	var t := 0.0; while Enemies.I.units.size() < 2 and t < 12.0: await wait(0.1); t += 0.1
+	check("joiner sees the monsters", Enemies.I.units.size() == 2); var k0: int = Game.stats.kills; face(Enemies.I.units[0].center()); P.bot = {KEY_W: true}; await wait(0.05); P._dash(); await wait(0.4); P.bot = {"fire0": true}
+	for i in 25: await wait(0.1); var e: Node3D = Combat.I.nearest(P.global_position, 60.0, 0, {}); if e: face(e.center())
+	check("joiner gets the kill (%d)" % (Game.stats.kills - k0), Game.stats.kills > k0); P.bot = {KEY_W: true, KEY_SHIFT: true}; P.yaw = PI; await wait(1.2); go(0, 330, 16.0); P.bot = {KEY_SPACE: true}; await wait(1.4); check("joiner glides", P.gliding); await wait(1.5); P.bot = {"x": 1}
+
+func s_statics() -> void:
+	## The nine new statics, one after the other, on real monsters.
+	await _perk_stage(); Game.settings.numbers = true
+	for id in ["brim", "venom", "short", "camp", "popcorn", "cloud", "well", "nest", "mine"]:
+		own([]); for z in Combat.I.zones: z.ttl = 0.0
+		var l := []; for q in [Vector3(-3, 0, -9), Vector3(0, 0, -10.5), Vector3(3, 0, -9)]: l.append(mob("dummy" if id != "well" else "thug", q, 9000.0)); 
+		await wait(0.1); marks = 0; var at := P.global_position + Vector3(0, 1.0, -9 if id != "mine" else -5); var n0 := (l[0].position as Vector3).distance_to(l[2].position)
+		P.send([0, [{}, [[Mods.get_mod(id).i, 0, 0.0, null]], []], at, Vector3(0, 0, -1), 5, 1.0, 1.0, 1.0, 0.0, 0.0], {})
+		if id == "mine": await wait(0.9); check("mine waits", marks == 0 and Combat.I.projs.size() == 1); mob("dummy", Vector3(0, 0, -5)); await wait(0.12); await snap(); await wait(0.2)
+		else: await wait(0.45 if id != "nest" else 1.6); await snap(); await wait(1.6)
+		if id == "well": var n1 := (l[0].position as Vector3).distance_to(l[2].position); check("well drags them together (%.1f > %.1f m)" % [n0, n1], n1 < n0 - 1.5)
+		check("%s: %d hits" % [id, marks], marks > (1 if id != "mine" else 0))
+
+func s_recoil() -> void:
+	## On the ground, in the air, straight down, and the four modifiers.
+	await _perk_stage(); var got := {}
+	var kick := func(build: Array, up: float, pitch: float) -> Vector3:
+		go(0, 330, up); own([]); equip(0, build, {"spread": 0.0, "delay": 0.05, "rech": 0.05}); P.pitch = pitch; P.yaw = 0.0; await get_tree().physics_frame; await get_tree().physics_frame; var v := P.velocity; await get_tree().process_frame; P._fire(0, Game.powers[0], 0); return P.velocity - v
+	for q in [["spark", ["spark"]], ["buck", ["buck"]], ["sedan", ["sedan"]], ["static", ["camp"]], ["up", ["rc_up", "buck"]], ["off", ["rc_off", "buck"]], ["rev", ["rc_rev", "buck"]]]:
+		got[q[0]] = await kick.call(q[1], 12.0, 0.0); print("%s pushes %s" % [q[0], got[q[0]].snapped(Vector3.ONE * 0.1)])
+	check("shots push back, big ones more", got.spark.z > 0.3 and got.buck.z > 4.0 and got.sedan.z > 12.0); check("statics do not", absf(got["static"].z) < 0.3); check("Kickback adds, Shock Absorber cancels", got.up.z > 12.0 and absf(got.off.z) < 0.3); check("Reverse Gear pulls", got.rev.z < -4.0)
+	var g: Vector3 = await kick.call(["buck"], 0.0, 0.0); await wait(0.25); check("your feet hold on the ground", P.is_on_floor()); go(0, 330); await wait(0.3); var from := P.global_position.z
+	for i in 5: P.fire_t = 9.0; Game.powers[0].wait_cast = 0.0; Game.powers[0].wait_rech = 0.0; P._fire(0, Game.powers[0], 0); await wait(0.1)
+	await wait(0.3); check("five shots slide you %.1f m" % (P.global_position.z - from), P.global_position.z - from > 0.05 and P.global_position.z - from < 4.0)
+	go(0, 330); equip(0, ["rc_up", "nail"], {"spread": 0.0, "delay": 0.1, "rech": 0.1}); P.pitch = -1.45; await wait(0.2); var top := P.global_position.y; var y0 := top; P.bot = {"fire0": true}
+	for i in 25: await wait(0.1); top = maxf(top, P.global_position.y); if i == 14: await snap()
+	check("Kickback at your feet makes you fly (%.0f m)" % (top - y0), top - y0 > 6.0); check("but not without limit (%.0f m/s)" % P.velocity.length(), P.velocity.length() < 40.0); P.bot = {"x": 1}
+	var m := get_parent(); m.to_title(); await wait(0.3); var u: Ui = Game.ui; u.open_museum(); await wait(2.2); for q in [["cloud", Mods.T.STATIC], ["sedan", Mods.T.PROJ], ["rc_dmg", Mods.T.MOD], ["refresh", Mods.T.META]]: u.museum._go("mod", q[0]); u.museum.filter = q[1]; await wait(0.5); await snap()
+	u.museum._press(u.museum._hit("try")); await wait(0.9); Game.ui.build.filter = Mods.T.STATIC; await wait(0.4); await snap()
+
+func s_family() -> void:
+	## Damage, crit and speed modifiers on a dummy that keeps score.
+	await _perk_stage(); var hits := {}; var last := [0.0]; var one := func(build: Array, pre := []) -> float:
+		own([]); await get_tree().physics_frame; var m := mob("dummy", Vector3(0, 0, -9)); await wait(0.12)
+		if not pre.is_empty(): m.wet = pre[0]; m.oil = pre[1]; m.chill = pre[2]; m.tox = pre[3]; await wait(0.05)
+		Combat.I.hits.clear(); Game.stats.best = 0.0; equip(0, build, {"spread": 0.0, "casts": 1}); face(m.center()); await wait(0.15); P._fire(0, Game.powers[0], 0); await wait(0.45); return Game.stats.best
+	seed(4)
+	for q in [["plain", ["nail"]], ["dmg2", ["dmg2", "nail"]], ["dmg3", ["dmg3", "nail"]], ["burn", ["dmgm", "nail"]], ["mach", ["mach", "nail"]], ["mach fast", ["fast2", "mach", "nail"]], ["decel", ["decel", "nail"]]]: hits[q[0]] = await one.call(q[1]); print("%s: %.0f" % [q[0], hits[q[0]]])
+	check("damage tiers add up", hits.dmg2 >= hits.plain + 20.0 and hits.dmg3 >= hits.dmg2 + 40.0); check("All-Nighter pays off", hits.burn > hits.plain + 60.0); check("Speeding Ticket likes speed", hits["mach fast"] > hits.mach + 5.0 and hits.mach > 15.0)
+	for q in [["critoil", [0.0, 5.0, 0.0, 0.0]], ["critice", [0.0, 0.0, 0.6, 0.0]], ["crittox", [0.0, 0.0, 0.0, 5.0]]]: var v: float = await one.call([q[0], "sign"], q[1]); check("%s crits (%.0f)" % [q[0], v], v >= 115.0)
+	var x: float = await one.call(["critx", "critoil", "sign"], [0.0, 5.0, 0.0, 0.0]); check("Overkill makes it 4x (%.0f)" % x, x >= 230.0)
+	var m := get_parent(); m.to_title(); await wait(0.3); var u: Ui = Game.ui; u.open_museum(); await wait(2.2); for id in ["light", "critx", "dmgm"]: u.museum._go("mod", id); u.museum.filter = Mods.T.MOD; await wait(0.5); await snap()

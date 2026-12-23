@@ -2,7 +2,7 @@ extends SceneTree
 ## Bakes the open world:  godot --headless --path game -s tools/bake_world.gd
 const N := Geo.N
 const S := Geo.STEP
-const M := 1024
+const M := 1280
 enum K { PLAIN, WINDOWS, NEON, STRIPE, SHUTTER }
 
 var rng := RandomNumberGenerator.new()
@@ -20,14 +20,6 @@ var boxes := PackedFloat32Array()
 var blk := PackedByteArray()
 var poi: Array = []
 var frame := Transform3D()
-var anchors := [
-	[0, 0, 470], [0, -170, 420], [0, 190, 250], [0, -200, 190], [0, 220, 480], [0, 0, 250], [0, -230, 620], [0, 200, 640],
-	[1, -430, 250], [1, -660, 430], [1, -480, 480], [1, -700, 200],
-	[2, -90, -520], [2, 130, -740], [2, -280, -680], [2, 330, -680], [2, -60, -800], [2, 130, -480],
-	[3, 480, -260], [3, 740, -410], [3, 640, -160], [3, 400, -80], [3, 600, -560],
-	[4, -480, -230], [4, -740, -330], [4, -620, -80], [4, -500, -480],
-	[5, 450, 330], [5, 700, 570], [5, 720, 260], [5, 450, 620],
-]
 
 func _init() -> void:
 	var t0 := Time.get_ticks_msec()
@@ -60,54 +52,57 @@ func _init() -> void:
 
 # ---------------------------------------------------------------- terrain
 func _heights() -> void:
+	var cut := Vector2.from_angle(deg_to_rad(Geo.STRAIT))
 	for j in N:
 		for i in N:
 			var x := i * S - Geo.HALF
 			var z := j * S - Geo.HALF
-			var wx := x + warp.get_noise_2d(x, z) * 90.0
-			var wz := z + warp.get_noise_2d(x + 900, z - 700) * 90.0
-			var w := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
-			var tot := 0.0
-			for a in anchors:
-				var dx: float = wx - a[1]
-				var dz: float = wz - a[2]
-				var d2 := (dx * dx + dz * dz) * 0.0001 + 0.02
-				var v := 1.0 / (d2 * d2 * d2)
-				if v > w[a[0]]:
-					tot += v - w[a[0]]
-					w[a[0]] = v
+			var w := Geo.weights(x + warp.get_noise_2d(x, z) * 60.0, z + warp.get_noise_2d(x + 900, z - 700) * 60.0)
 			var h := 0.0
 			var best := 0
-			for b in 6:
-				w[b] /= tot
+			for b in w.size():
 				if w[b] > w[best]: best = b
-				if w[b] > 0.004: h += w[b] * _bh(b, x, z)
-			var r := sqrt(x * x + z * z) + warp.get_noise_2d(x * 1.7, z * 1.7) * 90.0
-			h = lerpf(-26.0, h, smoothstep(985.0, 850.0, r))
-			H[j * N + i] = h
+				if w[b] > 0.0: h += w[b] * _bh(b, x, z)
+			var wob := warp.get_noise_2d(x * 1.7, z * 1.7)
+			var r := sqrt(x * x + z * z)
+			var land := smoothstep(1150.0, 1030.0, r + wob * 85.0) * smoothstep(140.0, 205.0, r + wob * 45.0)
+			if x * cut.x + z * cut.y > 0.0: land *= smoothstep(48.0, 112.0, absf(x * cut.y - z * cut.x) + wob * 35.0)
+			H[j * N + i] = lerpf(-26.0, h, land)
 			W[j * N + i] = best
 
 func _bh(b: int, x: float, z: float) -> float:
 	var a := n1.get_noise_2d(x, z)
 	var c := n2.get_noise_2d(x, z)
 	match b:
-		0: return 9.0 + a * 12.0 + c * 2.5
-		1:
+		Geo.B.PLAINS: return 9.0 + a * 12.0 + c * 2.5
+		Geo.B.FOREST:
 			var v := 15.0 + a * 24.0 + c * 7.0
 			return v if v > 1.0 else lerpf(v, -5.0, 0.6)
-		2:
+		Geo.B.SNOW:
 			var rg := 1.0 - absf(n1.get_noise_2d(x * 1.15 + 300, z * 1.15))
-			var pk := smoothstep(-380.0, -720.0, z)
-			return 26.0 + pk * 30.0 + pow(rg, 3.0) * (40.0 + 120.0 * pk) + c * 8.0
-		3:
+			var pk := smoothstep(330.0, 60.0, Vector2(x, z).distance_to(Vector2(493, -800)))
+			return 24.0 + pk * 34.0 + pow(rg, 3.0) * (34.0 + 116.0 * pk) + c * 8.0
+		Geo.B.DESERT:
 			var m := n1.get_noise_2d(x * 1.3 - 500, z * 1.3)
 			var mesa := smoothstep(0.16, 0.22, m) * 20.0 + smoothstep(0.32, 0.37, m) * 18.0
 			return 9.0 + mesa + absf(n2.get_noise_2d(x * 0.7, z * 1.6)) * 7.0
-		4: return 4.6 + a * 7.0 + c * 5.0
-		5:
+		Geo.B.TOXIC: return 4.6 + a * 7.0 + c * 5.0
+		Geo.B.ISLAND:
 			var isl := n1.get_noise_2d(x * 1.5 + 80, z * 1.5 - 60)
 			return -9.0 + 26.0 * smoothstep(0.0, 0.42, isl + 0.08) + c * 1.5
-	return 8.0
+		Geo.B.GRAVE: return 14.0 + a * 15.0 + c * 5.0
+		Geo.B.ZEN:            # terraced gardens with ponds between them
+			var t := (13.0 + a * 24.0 + c * 3.0) / 5.0; var f := t - floorf(t)
+			return 5.0 * (floorf(t) + smoothstep(0.5, 0.95, f)) + 0.8
+		Geo.B.LAVA:
+			var rg := 1.0 - absf(n1.get_noise_2d(x * 1.5 + 90, z * 1.5 + 400))
+			var v := maxf(10.0 + pow(rg, 4.0) * 26.0 + c * 6.0, 9.0); var cone := Vector2(x, z).distance_to(CONE)
+			v = lerpf(v, 5.2, smoothstep(-0.16, -0.26, n1.get_noise_2d(x * 1.9 + 700, z * 1.9)))
+			return v if cone > 150.0 else maxf(v, 112.0 * pow(maxf(1.0 - cone / 150.0, 0.0), 1.35) + 9.0) - 26.0 * smoothstep(26.0, 10.0, cone)
+		Geo.B.VOID: return 8.0 + 3.6 * floorf(clampf(a * 0.62 + 0.5, 0.0, 0.99) * 6.0)
+	return 12.0
+
+const CONE := Vector2(452, -372)        # the volcano
 
 func hat(x: float, z: float) -> float:
 	var fx := clampf((x + Geo.HALF) / S, 0, N - 1.001)
@@ -133,19 +128,26 @@ func _flat(p: Vector2, r: float, blend: float, h: float, b := -1) -> void:
 var flat_h := {}
 func _flats() -> void:
 	flat_h["city"] = 12.0
-	_flat(Geo.CITY, Geo.CITY_R, 90.0, 12.0, 6)
-	var th := [9.0, 14.0, 52.0, 10.0, 5.0, 4.5]
+	_flat(Geo.CITY, Geo.CITY_R, 50.0, 12.0, Geo.B.CITY)
 	for t in Geo.TOWNS:
-		flat_h[t.n] = th[t.b]
-		_flat(t.p, t.r, 60.0, th[t.b])
-	var ah := {"oldgrowth": 20.0, "abszero": 92.0, "gridlock": 12.0, "meltdown": 5.0, "hermit": 4.0}
+		flat_h[t.n] = t.h
+		_flat(t.p, t.r, 60.0, t.h, t.b)
 	for a in Geo.ARENAS:
+		flat_h[a.boss] = a.h
 		if a.boss == "algorithm": continue
-		flat_h[a.boss] = ah[a.boss]
-		_flat(a.p, a.r, 60.0, ah[a.boss], a.b)
+		if a.boss == "burnrate": _rim(a.p, a.r + 24.0, 26.0, a.h + 22.0)
+		_flat(a.p, a.r, 60.0 if a.boss != "burnrate" else 26.0, a.h, a.b)
+	_flat(Vector2(0, 330), 34.0, 40.0, hat(0, 330))        # the village green
+
+func _rim(p: Vector2, r: float, w: float, h: float) -> void:
+	## A crater wall around an arena.
+	for j in N:
+		for i in N:
+			var d := absf(Vector2(i * S - Geo.HALF, j * S - Geo.HALF).distance_to(p) - r)
+			if d < w: H[j * N + i] = maxf(H[j * N + i], lerpf(H[j * N + i], h, smoothstep(w, 0.0, d)))
 
 func _flats_final() -> void:
-	_flat(Geo.CITY, Geo.CITY_R - 6, 40.0, 12.0)
+	_flat(Geo.CITY, Geo.CITY_R - 6, 30.0, 12.0)
 	for t in Geo.TOWNS: _flat(t.p, t.r * 0.8, 24.0, flat_h[t.n])
 	for a in Geo.ARENAS:
 		if a.boss != "algorithm": _flat(a.p, a.r, 14.0, flat_h[a.boss])
@@ -157,9 +159,9 @@ func _roads() -> void:
 	var R := Geo.CITY_R - 4
 	var gate := func(q: Vector2) -> Vector2: return c + (Vector2(signf(q.x) * R, 0) if absf(q.x) > absf(q.y) else Vector2(0, signf(q.y) * R))
 	var edges := []
-	for t in T: edges.append([gate.call(t.p - c), t.p])
-	for e in [[1, 0], [2, 1], [3, 2], [4, 3], [5, 4]]: edges.append([T[e[0]].p, A[e[1]].p])
-	for e in [[0, 1], [1, 4], [4, 2], [2, 3], [3, 5], [5, 0]]: edges.append([T[e[0]].p, T[e[1]].p])
+	for k in T.size() - 1: edges.append([T[k].p, T[k + 1].p])          # the high road, one level at a time
+	edges.append([T[0].p, T[2].p]); edges.append([T[-1].p, gate.call(T[-1].p - c)]); edges.append([Geo.arena("bluescreen").p, gate.call(Geo.arena("bluescreen").p - c)])
+	for a in A: if a.boss != "algorithm": edges.append([Geo.town(a.b).p, a.p])
 	var rh := PackedFloat32Array(); rh.resize(N * N)
 	var rdist := PackedFloat32Array(); rdist.resize(N * N); rdist.fill(999.0)
 	for e in edges:
@@ -167,14 +169,14 @@ func _roads() -> void:
 		var L := p.distance_to(q)
 		var cnt := int(L / 8.0) + 2
 		var side := (q - p).orthogonal().normalized()
-		var pts := PackedVector2Array(); var hs := PackedFloat32Array()
+		var pts := PackedVector2Array(); var hs := PackedFloat32Array(); var low := PackedFloat32Array()
 		var sd := rng.randf() * 1000.0
 		for k in cnt:
 			var t := k / float(cnt - 1)
 			var o := p.lerp(q, t) + side * n1.get_noise_1d(sd + t * L * 1.2) * 95.0 * sin(t * PI)
-			pts.append(o); hs.append(maxf(hat(o.x, o.y), 2.6))
+			pts.append(o); low.append(8.5 if biome_at(o.x, o.y) == Geo.B.LAVA else 2.6); hs.append(maxf(hat(o.x, o.y), low[k]))
 		for _it in 500:
-			for k in range(1, cnt - 1): hs[k] = maxf((hs[k - 1] + hs[k] * 2 + hs[k + 1]) * 0.25, 2.6)
+			for k in range(1, cnt - 1): hs[k] = maxf((hs[k - 1] + hs[k] * 2 + hs[k + 1]) * 0.25, low[k])
 		for k in cnt - 1:
 			_raster(pts[k], pts[k + 1], hs[k], hs[k + 1], rdist, rh)
 			_raster_map(pts[k], pts[k + 1])
@@ -314,6 +316,10 @@ func house(x: float, y: float, z: float, yaw: float, b: int) -> void:
 		3: wall = pick([Color("e2b88a"), Color("d69d6c"), Color("eccfa4")]); roof = Color("b5653c")
 		4: wall = pick([Color("8b8d7a"), Color("7b7466"), Color("93886a")]); roof = Color("5a5f55")
 		5: wall = pick([Color("ffffff"), Color("a8e6e0"), Color("ffc9c0"), Color("fff0b8")]); roof = pick([Color("ff8a5c"), Color("3fa7a0")])
+		7: wall = pick([Color("6b6478"), Color("7d7486"), Color("5a5468")]); roof = pick([Color("3a2f4a"), Color("7a3f2a")])
+		8: wall = pick([Color("f6efe2"), Color("efe3d0"), Color("e4d2c0")]); roof = pick([Color("b8433a"), Color("3d5a66")])
+		9: wall = pick([Color("5a4a48"), Color("4a3f42"), Color("6e5048")]); roof = pick([Color("2b2426"), Color("a83a20")])
+		10: wall = pick([Color("2a2f5c"), Color("1f2448"), Color("3a3478")]); roof = pick([Color("3dd8f5"), Color("ff3d9a")])
 		_: wall = pick([Color("f3e2c7"), Color("c9dbe8"), Color("efc3b4"), Color("d5e3c0"), Color("e8d2ee")]); roof = pick([Color("a8483e"), Color("4a5a78"), Color("70493a"), Color("3f6b62")])
 	var h := 3.4 * fl
 	part("box", Vector3(0, -2, 0), Vector3(w + 0.6, 4.4, d + 0.6), Color("8f8c88"))
@@ -330,7 +336,7 @@ func house(x: float, y: float, z: float, yaw: float, b: int) -> void:
 	part("box", Vector3(0, 2.7, d * 0.5 + 0.9), Vector3(2.6, 0.2, 1.9), roof)
 	part("box", Vector3(0, 0.1, d * 0.5 + 1.2), Vector3(2.6, 0.3, 2.4), Color("b5aea4"))
 
-func shop(x: float, y: float, z: float, yaw: float, name: String) -> void:
+func shop(x: float, y: float, z: float, yaw: float, name: String, b: int) -> void:
 	## Open-front convenience store. Pedestals are spawned at runtime.
 	at(x, y, z, yaw)
 	var c1: Color = pick([Color("ff7a2f"), Color("2fb8ff"), Color("35d07f"), Color("ff3d81")])
@@ -343,7 +349,7 @@ func shop(x: float, y: float, z: float, yaw: float, name: String) -> void:
 	part("box", Vector3(0, 5.95, 4.05), Vector3(18.8, 0.35, 0.4), Color.WHITE, K.NEON, 1)
 	for k in 4: part("box", Vector3(-6 + k * 4, 1.4, -4.2), Vector3(3.2, 2.8, 0.7), pick(NEON), K.SHUTTER, 1)
 	part("box", Vector3(0, 4.6, 0), Vector3(14, 0.1, 0.5), Color("fff8e0"), K.NEON, 1)
-	add_poi("shop", Vector3(x, y + 0.1, z), {"yaw": yaw, "n": name})
+	add_poi("shop", Vector3(x, y + 0.1, z), {"yaw": yaw, "n": name, "b": b})
 
 func gas_station(x: float, y: float, z: float, yaw: float) -> void:
 	at(x, y, z, yaw)
@@ -422,7 +428,7 @@ func _city() -> void:
 		at(c.x + cos(a) * 55, 12, c.y + sin(a) * 55, -a)
 		part("box", Vector3(0, 0.8, 0), Vector3(3, 1.6, 6), Color("8d92a6"), 0, 0, Vector3.ZERO, true)
 		prop("oak", c.x + cos(a) * 55, c.y + sin(a) * 55, -1, 0.75, 13.5)
-	shop(c.x + 0, 12.0, c.y + 74.0 - 6, PI, "PAWA-MART FLAGSHIP")
+	shop(c.x + 0, 12.0, c.y + 74.0 - 6, PI, "PAWA-MART FLAGSHIP", Geo.B.CITY)
 	add_poi("station", Vector3(c.x + 23 + 5, 12.2, c.y + 64), {"n": "City Plaza"})
 	add_poi("station", Vector3(c.x - 24, 12.2, c.y - 161), {"n": "North Terminal"})
 	add_poi("gacha", Vector3(c.x - 26, 12.1, c.y + 58), {})
@@ -446,7 +452,7 @@ func _towns() -> void:
 		# shop on the main crossing
 		var sd := Vector2.from_angle(a0 + PI * 0.25)
 		var sp: Vector2 = c + sd * 22.0
-		shop(sp.x, h, sp.y, atan2(-sd.x, -sd.y), ["Konbini 24/8", "Bait & Ballistics", "Lodge Gift Shop", "Last Chance Fuel", "Surplus Store", "Duty Free-ish"][t.b])
+		shop(sp.x, h, sp.y, atan2(-sd.x, -sd.y), t.shop, t.b)
 		placed.append(sp); placed.append(sp + sd.orthogonal() * 8); placed.append(sp - sd.orthogonal() * 8)
 		var st: Vector2 = c - sd * 15.0
 		add_poi("station", Vector3(st.x, h, st.y), {"n": t.n})
@@ -504,11 +510,19 @@ func _arenas() -> void:
 				"gridlock":
 					for s in 1 + rng.randi() % 3: part("box", Vector3(0, 0.7 + s * 1.4, 0), Vector3(2.2, 1.3, 4.6), pick([Color("c2513f"), Color("3f7cc2"), Color("d19b3a"), Color("8a8f99")]), 0, 0, Vector3(0, rng.randf_range(-0.4, 0.4), 0), true)
 				"meltdown": part("cyl", Vector3(0, 1.4, 0), Vector3(2.4, 2.8, 2.4), Color("e8c93a"), K.STRIPE, 0, Vector3.ZERO, true)
+				"hoa":
+					part("box", Vector3(0, 0.8, 0), Vector3(1.0, 2.0, 12.0), Color("f7f9ff"), 0, 0, Vector3.ZERO, true)
+					part("box", Vector3(0, 2.0, 0), Vector3(1.3, 0.3, 12.4), Color("dfe6f2"))
+					for i in 6: part("prism", Vector3(0, 2.4, -5.0 + i * 2.0), Vector3(0.5, 0.9, 1.2), Color("f7f9ff"))
+				"headhunter": part("box", Vector3(0, hh * 0.3, 0), Vector3(3.0, hh * 0.9, 0.9), Color("77707f"), 0, 0, Vector3(rng.randf_range(-0.12, 0.12), 0, rng.randf_range(-0.12, 0.12)), true); part("cyl", Vector3(0, hh * 0.75, 0), Vector3(3.0, 0.9, 3.0), Color("77707f"), 0, 0, Vector3(PI / 2, 0, 0))
+				"innerpeace": part("cyl", Vector3(0, 0.5, 0), Vector3(2.6, 1.0, 2.6), Color("a8a49a"), 0, 0, Vector3.ZERO, true); part("sphere", Vector3(0, 1.0 + hh * 0.18, 0), Vector3(2.4, hh * 0.4, 2.4), Color("8f8b82"))
+				"burnrate": part("cone", Vector3(0, hh * 0.5, 0), Vector3(4.2, hh * 1.4, 4.2), Color("2e2628"), 0, 0, Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2)), true); part("cone", Vector3(0, hh * 0.95, 0), Vector3(1.4, hh * 0.5, 1.4), Color("ff6a1f"), K.NEON, 1)
+				"bluescreen": part("box", Vector3(0, hh * 0.5, 0), Vector3(2.2, hh, 2.2), Color("141834"), 0, 0, Vector3.ZERO, true); part("box", Vector3(0, hh + 0.15, 0), Vector3(2.4, 0.3, 2.4), pick([Color("3dd8f5"), Color("ff3d9a")]), K.NEON, 1)
 				"hermit": part("box", Vector3(0, hh * 0.4, 0), Vector3(1.0, hh, 1.0), Color("a8845c"), 0, 0, Vector3(rng.randf_range(-0.15, 0.15), 0, rng.randf_range(-0.15, 0.15)), true)
 
 func _landmarks() -> void:
 	# --- forest: the hollow giant, visible from anywhere in the biome
-	var p: Vector2 = Geo.ARENAS[0].p + Vector2(-88, 34)
+	var p: Vector2 = Geo.arena("oldgrowth").p + Vector2(-96, 40)
 	at(p.x, hat(p.x, p.y) - 2, p.y)
 	part("cyl", Vector3(0, 32, 0), Vector3(15, 68, 15), Color("5f4433"), 0, 0, Vector3.ZERO, true)
 	for k in 7:
@@ -518,27 +532,27 @@ func _landmarks() -> void:
 	part("sphere", Vector3(0, 82, 0), Vector3(42, 26, 42), Color("47a05c"))
 	# --- toxic: cooling towers and a stack
 	for k in 3:
-		var q: Vector2 = Geo.ARENAS[3].p + Vector2(-20 + k * 48, -98 + (k % 2) * 16)
+		var q: Vector2 = Geo.arena("meltdown").p + Vector2(-58 + k * 48, -100 + (k % 2) * 16)
 		at(q.x, hat(q.x, q.y) - 2, q.y)
 		part("tower", Vector3(0, 24, 0), Vector3(34, 50, 34), Color("b9b6a8"))
 		collide(Vector3(0, 24, 0), Vector3(26, 50, 26))
 		part("cyl", Vector3(0, 46, 0), Vector3(23, 0.6, 23), Color("a6ff4d"), K.NEON, 0.8)
 		add_poi("steam", Vector3(q.x, hat(q.x, q.y) + 47, q.y), {})
 	# --- snow: crashed satellite dish and a radio mast on a peak
-	p = Geo.ARENAS[1].p + Vector2(84, -30)
+	p = Geo.arena("abszero").p + Vector2(84, 30)
 	at(p.x, hat(p.x, p.y), p.y, 0.6)
 	part("cone", Vector3(0, 15, 0), Vector3(44, 12, 44), Color("e6ecf5"), 0, 0, Vector3(2.4, 0, 0.3))
 	part("cyl", Vector3(0, 6, 6), Vector3(4, 16, 4), Color("8a93a5"), 0, 0, Vector3(0.4, 0, 0), true)
 	var pk := Vector2.ZERO; var ph := 0.0
 	for k in 4000:
-		var q := Vector2(rng.randf_range(-350, 420), rng.randf_range(-820, -560))
+		var q := Vector2(493 + rng.randf_range(-220, 220), -800 + rng.randf_range(-200, 200))
 		if hat(q.x, q.y) > ph: ph = hat(q.x, q.y); pk = q
 	at(pk.x, ph - 1, pk.y)
 	part("box", Vector3(0, 22, 0), Vector3(1.6, 46, 1.6), Color("d9483b"), K.STRIPE, 0, Vector3.ZERO, true)
 	part("sphere", Vector3(0, 46, 0), Vector3.ONE * 2.2, Color("ff2d2d"), K.NEON, 1)
 	add_poi("chest", Vector3(pk.x + 3, hat(pk.x + 3, pk.y), pk.y), {"k": 2})
 	# --- desert: world's largest donut
-	p = Geo.TOWNS[3].p + Vector2(40, 72)
+	p = Geo.town(Geo.B.DESERT).p + Vector2(40, 72)
 	at(p.x, hat(p.x, p.y), p.y, 0.5)
 	part("cyl", Vector3(0, 6, 0), Vector3(1.4, 14, 1.4), Color("d8d8d8"), 0, 0, Vector3.ZERO, true)
 	for k in 18:
@@ -546,7 +560,7 @@ func _landmarks() -> void:
 		part("sphere", Vector3(cos(a) * 7, 20 + sin(a) * 7, 0), Vector3(5.4, 5.4, 5.0), Color("c98a4b"))
 		part("sphere", Vector3(cos(a) * 7, 20 + sin(a) * 7, 0.9), Vector3(4.9, 4.9, 4.4), Color("ff7ab8"), K.NEON, 0.35)
 	# --- island: lighthouse and ferris wheel
-	p = Geo.TOWNS[5].p + Vector2(62, 34)
+	p = Geo.town(Geo.B.ISLAND).p + Vector2(62, 34)
 	var ly := maxf(hat(p.x, p.y), 1.0)
 	_flat(p, 9, 14, ly)
 	at(p.x, ly - 1, p.y)
@@ -554,7 +568,7 @@ func _landmarks() -> void:
 	part("cyl", Vector3(0, 29, 0), Vector3(3.4, 3, 3.4), Color("ffe9a0"), K.NEON, 1)
 	part("cone", Vector3(0, 31.5, 0), Vector3(5, 2.4, 5), Color("e8463a"))
 	add_poi("lighthouse", Vector3(p.x, ly + 28, p.y), {})
-	p = Geo.TOWNS[5].p + Vector2(-58, 44)
+	p = Geo.town(Geo.B.ISLAND).p + Vector2(-58, 44)
 	var fy := maxf(hat(p.x, p.y), 1.0)
 	_flat(p, 10, 14, fy)
 	add_poi("ferris", Vector3(p.x, fy + 17, p.y), {})
@@ -562,10 +576,45 @@ func _landmarks() -> void:
 	for s in [-1, 1]:
 		for q in [-1, 1]: part("box", Vector3(q * 4.5, 8, s * 2.4), Vector3(0.6, 19, 0.6), Color("f2f2f2"), 0, 0, Vector3(0, 0, q * 0.5))
 	# --- plains: wind turbines
-	for q: Vector2 in [Vector2(-150, 330), Vector2(-205, 380), Vector2(150, 350), Vector2(210, 400), Vector2(245, 330), Vector2(-250, 310)]:
+	for q: Vector2 in [Vector2(-130, 330), Vector2(-165, 390), Vector2(120, 380), Vector2(150, 440), Vector2(110, 640), Vector2(135, 530)]:
 		at(q.x, hat(q.x, q.y), q.y)
 		part("cyl", Vector3(0, 17, 0), Vector3(1.8, 36, 1.8), Color("f3f6fa"), 0, 0, Vector3.ZERO, true)
 		add_poi("turbine", Vector3(q.x, hat(q.x, q.y) + 35, q.y), {"yaw": 0.4})
+	# --- graveyard: the gold watch you get for forty years of service
+	p = Geo.town(Geo.B.GRAVE).p + Vector2(-96, -60)
+	at(p.x, hat(p.x, p.y), p.y, 0.7)
+	part("box", Vector3(0, 2, 0), Vector3(16, 6, 8), Color("8a8494"), 0, 0, Vector3.ZERO, true); part("cyl", Vector3(0, 19, 0), Vector3(26, 5, 26), Color("d9a83a"), 0, 0, Vector3(PI / 2, 0, 0)); part("cyl", Vector3(0, 19, 0.4), Vector3(22, 5, 22), Color("fff6dc"), K.NEON, 0.35, Vector3(PI / 2, 0, 0))
+	part("cyl", Vector3(0, 34.5, 0), Vector3(3, 5, 3), Color("d9a83a")); collide(Vector3(0, 19, 0), Vector3(18, 24, 5))
+	for k in 12: var a := k * TAU / 12; part("box", Vector3(cos(a) * 9.2, 19 + sin(a) * 9.2, 2.9), Vector3(0.7, 1.8 if k % 3 == 0 else 1.0, 0.3), Color("2a2238"), 0, 0, Vector3(0, 0, a + PI / 2))
+	part("box", Vector3(1.6, 21.6, 3.0), Vector3(0.6, 7, 0.3), Color("2a2238"), 0, 0, Vector3(0, 0, -0.55)); part("box", Vector3(-2.4, 20.6, 3.0), Vector3(0.7, 5.4, 0.3), Color("2a2238"), 0, 0, Vector3(0, 0, 0.95))
+	# --- meadows: a gate you could fly through, and a pagoda
+	p = Geo.town(Geo.B.ZEN).p + Vector2(74, 74)
+	at(p.x, hat(p.x, p.y) - 1, p.y, PI * 0.25)
+	for s in [-1, 1]: part("cyl", Vector3(s * 11, 13, 0), Vector3(2.4, 28, 2.4), Color("d8402e"), 0, 0, Vector3.ZERO, true); part("cyl", Vector3(s * 11, 0.8, 0), Vector3(3.4, 2.6, 3.4), Color("2a2a33"))
+	part("box", Vector3(0, 27.5, 0), Vector3(33, 2.0, 3.0), Color("d8402e"), 0, 0, Vector3.ZERO, true); part("box", Vector3(0, 29.2, 0), Vector3(37, 1.4, 3.8), Color("2a2a33"), 0, 0, Vector3.ZERO, true); part("box", Vector3(0, 21.5, 0), Vector3(25, 1.6, 1.8), Color("d8402e"), 0, 0, Vector3.ZERO, true); part("box", Vector3(0, 24.4, 0), Vector3(3.0, 4.0, 0.8), Color("ffd23f"), K.NEON, 0.4)
+	p = Geo.arena("innerpeace").p + Vector2(20, 104)
+	at(p.x, hat(p.x, p.y) - 1, p.y, 0.3)
+	for k in 5:
+		var w := 17.0 - k * 2.5; part("box", Vector3(0, 3.0 + k * 6.6, 0), Vector3(w * 0.7, 6.6, w * 0.7), Color("f6efe2"), K.WINDOWS, 0.7, Vector3.ZERO, true); part("cone", Vector3(0, 7.4 + k * 6.6, 0), Vector3(w * 1.5, 3.2, w * 1.5), Color("b8433a"))
+	part("cyl", Vector3(0, 41, 0), Vector3(0.5, 9, 0.5), Color("ffd23f"), K.NEON, 0.6)
+	# --- the crunch: a mouthful of fire, smoke, and a deadline
+	at(CONE.x, hat(CONE.x, CONE.y), CONE.y); part("cyl", Vector3(0, 2.0, 0), Vector3(44, 1.0, 44), Color("ff6a1f"), K.NEON, 1)
+	add_poi("steam", Vector3(CONE.x, hat(CONE.x, CONE.y) + 20, CONE.y), {})
+	p = Geo.town(Geo.B.LAVA).p + Vector2(-84, 30)
+	at(p.x, hat(p.x, p.y) - 1, p.y, 1.9)
+	part("box", Vector3(0, 17, 0), Vector3(9, 36, 9), Color("3a2f30"), 0, 0, Vector3.ZERO, true); part("box", Vector3(0, 36.4, 0), Vector3(11, 2.0, 11), Color("2b2426"), 0, 0, Vector3.ZERO, true)
+	for s in [0.0, PI / 2, PI, -PI / 2]: at(p.x, hat(p.x, p.y) - 1, p.y, 1.9 + s); part("cyl", Vector3(0, 29, 4.4), Vector3(7, 0.6, 7), Color("ff8a3d"), K.NEON, 1, Vector3(PI / 2, 0, 0)); part("box", Vector3(0, 30.4, 4.9), Vector3(0.5, 3.0, 0.2), Color("1b1416")); part("box", Vector3(-0.7, 29.6, 4.9), Vector3(0.5, 2.0, 0.2), Color("1b1416"), 0, 0, Vector3(0, 0, 0.9))
+	# --- the flats: what you came for is not here, in letters twenty metres high
+	p = Geo.town(Geo.B.VOID).p + Vector2(96, 20)
+	at(p.x, hat(p.x, p.y), p.y, -PI * 0.5 + 0.2)
+	for g in 3:
+		var o := (g - 1) * 17.0
+		for b in ([[-4.5, 14, 2.6, 13], [4.5, 10, 2.6, 21], [0, 8.8, 11.6, 2.6]] if g != 1 else [[-4.5, 10, 2.6, 21], [4.5, 10, 2.6, 21], [0, 1.0, 11.6, 2.6], [0, 19.2, 11.6, 2.6]]):
+			part("box", Vector3(o + b[0], b[1] + 2, 0), Vector3(b[2], b[3], 2.6), Color("3dd8f5") if g != 1 else Color("ff3d9a"), K.NEON, 0.8, Vector3.ZERO, true)
+	for k in 46:          # pieces of floor that never finished loading
+		var q := Vector2.from_angle(deg_to_rad(rng.randf_range(-28, 56))) * rng.randf_range(745, 1090); var u := rng.randf_range(3, 9)
+		if biome_at(q.x, q.y) != Geo.B.VOID or q.distance_to(Geo.arena("bluescreen").p) < 80.0: continue
+		at(q.x, hat(q.x, q.y) + rng.randf_range(12, 34), q.y); part("box", Vector3.ZERO, Vector3(u, u * 0.3, u), Color("1c2148"), 0, 0, Vector3.ZERO, true); part("box", Vector3(0, u * 0.16, 0), Vector3(u * 0.94, 0.15, u * 0.94), pick([Color("3dd8f5"), Color("ff3d9a"), Color("7a5cff")]), K.NEON, 0.7)
 	# --- the broadcast tower looming over the city plaza
 	at(Geo.CITY.x, 12, Geo.CITY.y - 92)
 	part("box", Vector3(0, 70, 0), Vector3(15, 140, 15), Color("1d2033"), K.WINDOWS, 0.15, Vector3.ZERO, true)
@@ -590,6 +639,7 @@ func _g(p: Vector2) -> Vector3: return Vector3(p.x, hat(p.x, p.y), p.y)
 
 func _open(p: Vector2, margin := 0.0) -> bool:
 	if hat(p.x, p.y) < 1.2 or rd_at(p.x, p.y) < 9 + margin: return false
+	if biome_at(p.x, p.y) == Geo.B.LAVA and hat(p.x, p.y) < Geo.LAVA_Y + 1.0: return false
 	if p.distance_to(Geo.CITY) < Geo.CITY_R + 6 + margin: return false
 	for t in Geo.TOWNS: if p.distance_to(t.p) < t.r + 16 + margin: return false
 	for a in Geo.ARENAS: if p.distance_to(a.p) < a.r + 6 + margin: return false
@@ -602,15 +652,16 @@ func _wild() -> void:
 	# monster camps with guaranteed loot
 	var camps: Array[Vector2] = []
 	var tries := 0
-	while camps.size() < 52 and tries < 20000:
+	var have := {}
+	while camps.size() < 86 and tries < 60000:
 		tries += 1
-		var p := Vector2(rng.randf_range(-900, 900), rng.randf_range(-900, 900))
-		if p.length() > 900 or not _open(p, 22) or slope(p) > 3.5: continue
+		var p := Vector2(rng.randf_range(-1090, 1090), rng.randf_range(-1090, 1090))
+		if p.length() > 1090 or not _open(p, 22 if tries < 30000 else 10) or slope(p) > (3.5 if tries < 30000 else 6.0) or have.get(biome_at(p.x, p.y), 0) >= 9: continue
 		var ok := true
-		for c in camps: if c.distance_to(p) < 105: ok = false; break
+		for c in camps: if c.distance_to(p) < (105 if tries < 30000 else 84): ok = false; break
 		if not ok: continue
 		camps.append(p)
-		var b := biome_at(p.x, p.y)
+		var b := biome_at(p.x, p.y); have[b] = have.get(b, 0) + 1
 		var h := hat(p.x, p.y)
 		_flat(p, 11, 12, h)
 		add_poi("camp", Vector3(p.x, h, p.y), {"b": b})
@@ -636,20 +687,36 @@ func _wild() -> void:
 			5:
 				for k in 5:
 					var a := k * 1.26; prop("palm", p.x + cos(a) * 9, p.y + sin(a) * 9, -1, 1, h)
+			7:
+				for k in 6:
+					var a := k * 1.05; prop("grave", p.x + cos(a) * 9, p.y + sin(a) * 9, fposmod(-a + PI / 2, TAU), rng.randf_range(0.9, 1.3), h)
+				for k in 2: prop("jacko", p.x + 4 - k * 8, p.y - 3, -1, 1.2, h)
+			8:
+				for k in 4:
+					var a := k * PI / 2; prop("toro", p.x + cos(a) * 8, p.y + sin(a) * 8, -1, 1.2, h)
+				prop("cherry", p.x + 10, p.y - 6, -1, 1.2, h); prop("cherry", p.x - 10, p.y + 5, -1, 1.0, h)
+			9:
+				for k in 5:
+					var a := k * 1.26; prop("basalt", p.x + cos(a) * 9, p.y + sin(a) * 9, -1, rng.randf_range(0.8, 1.3), h - 0.2)
+				for k in 3: prop("barrel", p.x + rng.randf_range(-6, 6), p.y + rng.randf_range(4, 7), -1, 1, h)
+			10:
+				for k in 4:
+					var a := k * PI / 2 + 0.4; prop("server", p.x + cos(a) * 8, p.y + sin(a) * 8, fposmod(-a, TAU), 1.0, h)
+				prop("window", p.x + 5, p.y - 5, -1, 1.2, h)
 	# loose chests
 	var got := 0; tries = 0
-	while got < 75 and tries < 20000:
+	while got < 116 and tries < 20000:
 		tries += 1
-		var p := Vector2(rng.randf_range(-930, 930), rng.randf_range(-930, 930))
-		if p.length() > 920 or not _open(p) or slope(p) > 5.0: continue
+		var p := Vector2(rng.randf_range(-1110, 1110), rng.randf_range(-1110, 1110))
+		if p.length() > 1110 or not _open(p) or slope(p) > 5.0: continue
 		got += 1
 		add_poi("chest", _g(p), {"k": 0 if rng.randf() < 0.72 else (1 if rng.randf() < 0.75 else 2)})
 	# launch pads at the foot of cliffs
 	got = 0; tries = 0
-	while got < 34 and tries < 30000:
+	while got < 50 and tries < 30000:
 		tries += 1
-		var p := Vector2(rng.randf_range(-900, 900), rng.randf_range(-900, 900))
-		if p.length() > 900 or not _open(p) or slope(p) > 3.0: continue
+		var p := Vector2(rng.randf_range(-1090, 1090), rng.randf_range(-1090, 1090))
+		if p.length() > 1090 or not _open(p) or slope(p) > 3.0: continue
 		var bh := 0.0
 		for k in 8:
 			var q := p + Vector2.from_angle(k * TAU / 8) * 22.0
@@ -659,10 +726,10 @@ func _wild() -> void:
 		add_poi("pad", _g(p), {"v": sqrt(2 * 24.0 * (bh + 8))})
 	# vegetation by jittered grid
 	var dens := FastNoiseLite.new(); dens.seed = 99; dens.frequency = 0.015
-	for j in range(-125, 125):
-		for i in range(-125, 125):
+	for j in range(-150, 150):
+		for i in range(-150, 150):
 			var p := Vector2(i * 7.6 + rng.randf_range(-3, 3), j * 7.6 + rng.randf_range(-3, 3))
-			if p.length() > 960: continue
+			if p.length() > 1130: continue
 			var h := hat(p.x, p.y)
 			if h < 1.4: continue
 			var b := biome_at(p.x, p.y)
@@ -675,6 +742,10 @@ func _wild() -> void:
 				2: type = "snowpine" if v < 0.16 + dn * 0.4 and h < 110 else ("rock" if v < 0.22 else ("crystal" if v < 0.235 else ""))
 				3: type = "cactus" if v < 0.045 else ("rock" if v < 0.085 else ("dead" if v < 0.1 else ("drybush" if v < 0.16 else "")))
 				4: type = "dead" if v < 0.11 + dn * 0.12 else ("shroom" if v < 0.17 else ("rock" if v < 0.2 else ("barrel" if v < 0.212 else "")))
+				7: type = "maple" if v < 0.12 + dn * 0.3 else ("grave" if v < 0.24 else ("dead" if v < 0.27 else ("jacko" if v < 0.29 else ("rock" if v < 0.3 else ""))))
+				8: type = "cherry" if v < 0.13 + dn * 0.3 else ("bamboo" if v < 0.25 and dn > 0.0 else ("bush" if v < 0.3 else ("toro" if v < 0.312 else ("rock" if v < 0.33 else ""))))
+				9: type = "basalt" if v < 0.07 + dn * 0.14 else ("dead" if v < 0.13 else ("ember" if v < 0.17 else ("rock" if v < 0.2 else "")))
+				10: type = "glitch" if v < 0.075 + dn * 0.16 else ("window" if v < 0.115 else ("server" if v < 0.135 else ""))
 				5: type = "palm" if v < 0.14 + dn * 0.15 else ("bush" if v < 0.22 else ("rock" if v < 0.24 else ""))
 			if type == "" or (sl > 7.0 and type != "rock") or not _open(p): continue
 			var near := false
@@ -683,8 +754,8 @@ func _wild() -> void:
 
 func _map_image() -> void:
 	var img := Image.create(M, M, false, Image.FORMAT_RGBA8)
-	var pal := [Color("7cbf52"), Color("4c8f4a"), Color("eef5ff"), Color("e3ad68"), Color("7f8a45"), Color("8fcf62"), Color("9a9ca6")]
-	var alt := [Color("9ccf5c"), Color("5f9d47"), Color("d5e6f7"), Color("d1915a"), Color("9c8f4a"), Color("b0d66a"), Color("8f919c")]
+	var pal := [Color("7cbf52"), Color("4c8f4a"), Color("eef5ff"), Color("e3ad68"), Color("7f8a45"), Color("8fcf62"), Color("9a9ca6"), Color("8f8a4c"), Color("a3cf7a"), Color("3a2f30"), Color("161a38")]
+	var alt := [Color("9ccf5c"), Color("5f9d47"), Color("d5e6f7"), Color("d1915a"), Color("9c8f4a"), Color("b0d66a"), Color("8f919c"), Color("b07a3e"), Color("dd8fac"), Color("4a3a36"), Color("231f4a")]
 	var cols := PackedColorArray(); cols.resize(N * N)
 	for j in N:
 		for i in N:
@@ -694,8 +765,9 @@ func _map_image() -> void:
 			var h := H[j * N + i]
 			var sand := Color("f0dba0") if b != 4 else Color("6f7a3a")
 			if b == 5: c = c.lerp(sand, smoothstep(9.0, 4.0, h))
-			elif b != 2 and b != 3: c = c.lerp(sand, smoothstep(3.2, 1.8, h))
-			if h < 0: c = c.lerp(Color("5f8f7a") if b != 4 else Color("4d5a22"), clampf(-h / 8.0, 0, 1))
+			elif not b in [2, 3, 9, 10]: c = c.lerp(sand, smoothstep(3.2, 1.8, h))
+			if b == Geo.B.LAVA and h < Geo.LAVA_Y: c = Color("ff5a10")
+			elif h < 0: c = c.lerp(Color("5f8f7a") if b != 4 else Color("4d5a22"), clampf(-h / 8.0, 0, 1))
 			cols[j * N + i] = c
 	# blur biome colours so borders feather
 	for _k in 3:
@@ -729,5 +801,5 @@ func _map_image() -> void:
 	pv.save_webp("res://data/map_ui.webp", true, 0.86)
 	for p in poi:
 		var col: Color = {"chest": Color.GOLD, "station": Color.CYAN, "beacon": Color.RED, "camp": Color.ORANGE, "shop": Color.MAGENTA, "pad": Color.WHITE}.get(p.t, Color.BLACK)
-		pv.fill_rect(Rect2i(int((p.p.x + 1024) / 2) - 2, int((p.p.z + 1024) / 2) - 2, 5, 5), col)
+		pv.fill_rect(Rect2i(int((p.p.x + Geo.HALF) / 2) - 2, int((p.p.z + Geo.HALF) / 2) - 2, 5, 5), col)
 	pv.save_png(ProjectSettings.globalize_path("res://").path_join("../shots/map.png"))

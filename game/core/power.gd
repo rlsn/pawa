@@ -7,8 +7,12 @@ extends RefCounted
 ## A cast returns a shot tree:  shot = [mods:Dictionary, projectiles:Array, formation:Array]
 ##                              projectile = [module_index, trigger_kind, trigger_delay, shot|null]
 
-const MAX_PROJ := 48
-const MAX_DEPTH := 24
+const MAX_PROJ := 64
+const MAX_DEPTH := 40
+const MAX_PLAYS := 400           # modules one cast may play, copies included
+const MAX_REC := 2               # how deep copies may copy copies
+const CAPS := {"dmul": 60.0, "size": 4.0, "smul": 8.0, "lmul": 12.0, "expl": 14.0, "split": 9, "chain": 12, "steal": 0.4, "bounce": 60, "crit": 3.0, "rec": 60.0}
+const REFRESH := 0.42            # seconds Refresh takes off a recharge it could not prevent
 
 var pot: Dictionary
 var slots: Array = []            # module ids, "" = empty
@@ -21,8 +25,9 @@ var discard: Array[int] = []
 var hand: Array[int] = []
 var rng := RandomNumberGenerator.new()
 var regen_mult := 1.0
+var tidy := false                # Filing System: never shuffled, quicker to recharge
 var other: Array = []            # the other power's slots, for Cross-Promotion
-var cond := {"low": false, "air": false, "mob": false, "alt": false}
+var cond := {"low": false, "air": false, "mob": false, "alt": false, "swarm": false}
 
 # per-cast scratch
 var _rt := 0.0
@@ -32,6 +37,10 @@ var _refresh := false
 var _count := 0
 var _depth := 0
 var _starved := false
+var _purse := 0.0                # previews have endless mana, so All-Nighter counts with the real pool there
+var _plays := 0
+var _rec := 0
+var _still := false               # copying: play cards without drawing more
 var trace: Array = []            # [slot, nesting level] in play order, used by the editor preview
 var _level := 0
 
@@ -68,7 +77,7 @@ func _fill() -> void:
 	discard.clear()
 	for i in slots.size():
 		if slots[i] != "" and Mods.get_mod(slots[i]).type != Mods.T.PASSIVE: deck.append(i)
-	if pot.shuffle: _shuffle(deck)
+	if pot.shuffle and not tidy: _shuffle(deck)
 
 func _shuffle(a: Array[int]) -> void:
 	for i in range(a.size() - 1, 0, -1):
@@ -90,9 +99,9 @@ func cast() -> Array:
 	## Fires once. Returns a shot tree, or [] when nothing could be cast.
 	if deck.is_empty(): _fill()
 	if deck.is_empty(): return []
-	_rt = pot.rech
+	_rt = pot.rech * (0.7 if tidy else 1.0)
 	_wrapped = false; _cd0 = false; _refresh = false; _starved = false
-	_count = 0; _depth = 0; _level = 0
+	_count = 0; _depth = 0; _level = 0; _plays = 0; _rec = 0; _still = false
 	trace.clear()
 	cond.alt = not cond.alt
 	var shot := _new_shot()
@@ -102,54 +111,64 @@ func cast() -> Array:
 	hand.clear()
 	var cd: float = 0.0 if _cd0 else maxf(pot.delay + shot[3], 0.0)
 	wait_cast = maxf(cd, 0.016)
-	if _refresh:
-		_fill()
-		wait_rech = 0.0
-	elif deck.is_empty() or _wrapped:
+	if deck.is_empty() or _wrapped:
 		wait_rech = maxf(_rt, 0.0)
 		rech_total = maxf(wait_rech, 0.01)
 		_fill()
 	if shot[1].is_empty():
 		if _starved: wait_cast = maxf(wait_cast, 0.15)
 		return []
-	shot.resize(3)
+	shot.resize(3); _tame(shot)
 	return shot
+
+func _tame(shot: Array) -> void:
+	## Copies multiply quickly. These limits keep one cast from filling the world.
+	if int(shot[0].get("fl", 0)) & Mods.F_NEWTON: shot[0]["dmul"] = shot[0].get("dmul", 1.0) * (1.0 + 0.05 * minf(Mods.recoil(shot), 60.0))
+	for k in CAPS: if shot[0].has(k): shot[0][k] = minf(shot[0][k], CAPS[k]) if CAPS[k] is float else mini(int(shot[0][k]), CAPS[k])
+	if shot[0].has("smul"): shot[0].smul = maxf(shot[0].smul, 0.03)
+	for p in shot[1]: if p[3] != null: _tame(p[3])
 
 func _new_shot() -> Array:
 	return [{}, [], [], 0.0]     # mods, projectiles, formation, cast delay
 
 func _draw(shot: Array, can_wrap: bool) -> void:
-	## Draw one playable card, skipping any the mana pool cannot afford.
+	var i := _take(can_wrap)
+	if i >= 0: _play(shot, Mods.get_mod(slots[i]), i)
+
+func _take(can_wrap: bool) -> int:
+	## Pay for the next playable card and move it to the hand, skipping any the mana pool cannot afford.
+	## As in Noita: only a draw that finds the row already empty may wrap, never one that ran out of mana on the last card.
+	if _still: return -1
+	var skipped := false
 	while true:
 		if deck.is_empty():
-			if not can_wrap or discard.is_empty(): return
+			if skipped or not can_wrap or _refresh or discard.is_empty(): return -1      # after a Refresh the row plays once more, and no further
 			deck = discard.duplicate()
 			discard.clear()
-			if pot.shuffle: _shuffle(deck)
+			if pot.shuffle and not tidy: _shuffle(deck)
 			else: deck.sort()
 			_wrapped = true
 		var i: int = deck.pop_front()
 		var m := Mods.get_mod(slots[i])
 		if m.mana > mana:
 			_starved = true
-			discard.append(i)
-			if _wrapped and deck.is_empty(): return
+			discard.append(i); skipped = true
 			continue
 		mana = minf(mana - m.mana, pot.mana)
 		hand.append(i)
 		trace.append([i, _level])
-		_play(shot, m, i)
-		return
+		return i
+	return -1
 
 func _play(shot: Array, m: Dictionary, slot: int) -> void:
-	_depth += 1
-	if _depth > MAX_DEPTH or _count >= MAX_PROJ:
+	_depth += 1; _plays += 1
+	if _depth > MAX_DEPTH or _count >= MAX_PROJ or _plays > MAX_PLAYS:
 		_depth -= 1
 		return
 	shot[3] += m.cd
 	_rt += m.rt
 	match m.type:
-		Mods.T.PROJ:
+		Mods.T.PROJ, Mods.T.STATIC:
 			if m.get("cd0", false): _cd0 = true
 			for _n in int(m.n):
 				if _count >= MAX_PROJ: break
@@ -157,8 +176,7 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 				var kind: int = m.tk
 				var n: int = m.tn
 				if shot[0].has("_trig"):
-					if kind == 0: kind = shot[0]._trig
-					n += 1
+					if _shot_ahead(): kind = shot[0]._trig if kind == 0 else kind; n += 1      # nothing left in the row to cast, nothing to trigger
 					shot[0].erase("_trig")
 				var sub = null
 				if kind != 0 and _n == 0:
@@ -171,12 +189,14 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 				shot[1].append([m.i, kind if sub != null else 0, m.tt, sub])
 		Mods.T.MOD:
 			_merge(shot[0], m.m)
-			if m.has("trig"): shot[0]["_trig"] = m.trig
+			if m.has("rnd"): _merge(shot[0], {"dmg": float(rng.randi_range(m.rnd[0], m.rnd[1]))})
+			if m.has("burn"):
+				var b: float = minf(mana, _purse if _purse > 0.0 else mana) * m.burn; mana -= b; _merge(shot[0], {"dmg": minf(b / 3.0, 150.0)})
 			if slot >= 0: _draw(shot, true)
 		Mods.T.MULTI:
 			if m.has("m"): _merge(shot[0], m.m)
 			if m.has("form"): shot[2] = m.form
-			for _i in int(m.draw): _draw(shot, true)
+			for _i in (int(m.draw) if m.draw > 0 else deck.size()): _draw(shot, true)
 		Mods.T.META:
 			_meta(shot, m, slot)
 	_depth -= 1
@@ -188,46 +208,99 @@ func _merge(a: Dictionary, b: Dictionary) -> void:
 		else: a[k] = a.get(k, 0) + b[k]
 
 func _meta(shot: Array, m: Dictionary, slot: int) -> void:
-	if m.has("dup"):
-		_draw(shot, true)
-		if hand.is_empty(): return
-		var last: int = trace[-1][0] if not trace.is_empty() else -1
-		# replay the card drawn right after this one
-		for t in trace.size():
-			if trace[t][0] == slot and t + 1 < trace.size(): last = trace[t + 1][0]
-		if last < 0 or last == slot: return
-		var lm := Mods.get_mod(slots[last])
-		if lm.type == Mods.T.META: return
-		for _i in int(m.dup) - 1: _play(shot, lm, last if lm.type == Mods.T.PROJ or lm.type == Mods.T.MULTI else -1)
-	elif m.has("copy"):
-		var cards: Array[int] = []
-		for i in slots.size():
-			if slots[i] == "" or i == slot: continue
-			var ty: int = Mods.get_mod(slots[i]).type
-			if ty != Mods.T.META and ty != Mods.T.PASSIVE: cards.append(i)
-		if cards.is_empty(): return
-		match m.copy:
-			"first": cards = [cards[0]]
-			"last": cards = [cards[-1]]
-		for i in cards:
-			var cm := Mods.get_mod(slots[i])
-			_play(shot, cm, -1)
-			if m.copy != "all" and cm.type == Mods.T.MOD: _draw(shot, true)
+	if m.has("dup"): _divide(shot, m)
+	elif m.has("copy"): _greek(shot, m.copy, slot)
 	elif m.has("cross"):
 		for s in other:
 			var cm := Mods.get_mod(s) if s is String and s != "" else {}
 			if cm.is_empty() or cm.has("trig"): continue
 			if cm.type == Mods.T.MOD: _merge(shot[0], cm.m)
-			elif cm.type == Mods.T.PROJ: _play(shot, cm, -1)
+			elif Mods.is_shot(cm): _play(shot, cm, -1)
+	elif m.has("trig"):
+		if _still or _shot_ahead(): shot[0]["_trig"] = m.trig; if slot >= 0: _draw(shot, true)
 	elif m.has("refresh"):
-		_refresh = true
+		# as in Noita: everything goes back in order, so a multicast around it carries on from the start. A second one finds nothing left.
+		_rt -= REFRESH; discard.append_array(hand); discard.append_array(deck); hand.clear(); deck.clear()
+		if not _refresh: _refresh = true; _fill()
 	elif m.has("cond"):
-		if cond.get(m.cond, false):
-			_draw(shot, true)
-		elif not deck.is_empty():
-			# skip the gated card, then carry on drawing
-			discard.append(deck.pop_front())
-			_draw(shot, true)
+		if cond.get(m.cond, false): _drop_else()
+		else: _skip()
+		_draw(shot, true)
+	elif m.has("gate"): _draw(shot, true)
+
+func _shot_ahead() -> bool: return deck.any(func(i): return Mods.is_shot(Mods.get_mod(slots[i])))
+
+func _skip() -> void:
+	## Drops the cards a failed condition rules out: up to Otherwise or End If, or just one when neither follows.
+	var n := 1
+	for k in deck.size(): if Mods.get_mod(slots[deck[k]]).has("gate"): n = k + 1; break
+	for _k in mini(n, deck.size()): discard.append(deck.pop_front())
+
+func _drop_else() -> void:
+	## The condition holds, so its Otherwise branch leaves the row at once. Left in place it would cost an extra wrap.
+	var from := -1; var to := deck.size() - 1
+	for k in deck.size():
+		var m := Mods.get_mod(slots[deck[k]])
+		if m.has("cond"): break
+		if m.get("gate", "") == "else" and from < 0: from = k
+		if m.get("gate", "") == "end": to = k; break
+	if from >= 0: for _k in to - from + 1: discard.append(deck.pop_at(from))
+
+func _divide(shot: Array, m: Dictionary) -> void:
+	## Plays the next card several times. Divides in a row multiply, and each costs some damage.
+	var times: int = m.dup; var less: float = m.less; var i := _take(false)      # a Divide at the end of the row finds nothing
+	while i >= 0 and Mods.get_mod(slots[i]).has("dup"):
+		var d := Mods.get_mod(slots[i]); times = mini(times * int(d.dup), 100); less += d.less; shot[3] += d.cd; _rt += d.rt; i = _take(false)
+	if i < 0: return
+	var t := Mods.get_mod(slots[i])
+	_merge(shot[0], {"dmg": -less})
+	if t.has("cond") or t.has("gate") or t.has("refresh") or t.has("trig"): times = 1
+	if t.type == Mods.T.MOD: for _k in times - 1: _play(shot, t, -1)
+	elif t.type == Mods.T.META: for _k in times - 1: _copy(shot, i)
+	else: for _k in times - 1: _play(shot, t, i)
+	_play(shot, t, i)
+
+func _can_copy(i: int, by: int) -> bool:
+	if slots[i] == "" or i == by: return false
+	var m := Mods.get_mod(slots[i])
+	return m.type != Mods.T.PASSIVE and not m.has("cond") and not m.has("gate") and not m.has("refresh") and (m.type != Mods.T.META or _rec < MAX_REC)
+
+func _copy(shot: Array, i: int) -> bool:
+	## Plays a card for free without moving it. True when it was a modifier, which still wants something to modify.
+	var m := Mods.get_mod(slots[i])
+	if m.type == Mods.T.META:
+		if _rec >= MAX_REC: return false
+		_rec += 1; _play(shot, m, i); _rec -= 1; return false
+	_play(shot, m, -1)
+	return m.type == Mods.T.MOD
+
+func _greek(shot: Array, what: String, slot: int) -> void:
+	var all: Array = range(slots.size()).filter(func(i): return _can_copy(i, slot)); var pick := []; var wants := false
+	match what:
+		"first": pick = all.slice(0, 1)
+		"last": pick = all.slice(-1)
+		"next2":
+			pick = deck.filter(func(i): return _can_copy(i, slot)).slice(0, 2)
+		"rand": if not all.is_empty(): pick = [all[rng.randi() % all.size()]]
+		"rand_same": if not all.is_empty(): var c: int = all[rng.randi() % all.size()]; pick = [c, c, c]
+		"rand_mix": if not all.is_empty(): for _k in 3: pick.append(all[rng.randi() % all.size()])
+		"other":
+			var from := other.filter(func(s): return s is String and s != "" and Mods.get_mod(s).type in [Mods.T.PROJ, Mods.T.STATIC, Mods.T.MOD, Mods.T.MULTI])
+			if not from.is_empty(): var m := Mods.get_mod(from[rng.randi() % from.size()]); _play(shot, m, -1); wants = m.type == Mods.T.MOD
+			else: wants = true
+		_:
+			# these copy a whole group. The copies draw nothing themselves, or the row would be gone at once
+			match what:
+				"all": pick = all
+				"mods": pick = all.filter(func(i): return Mods.get_mod(slots[i]).type == Mods.T.MOD); wants = true
+				"shots": pick = all.filter(func(i): return Mods.get_mod(slots[i]).type == Mods.T.PROJ)
+				"still": pick = all.filter(func(i): return Mods.get_mod(slots[i]).type == Mods.T.STATIC); wants = true
+				"hand": pick = hand.duplicate().filter(func(i): return _can_copy(i, slot)); wants = true
+			var was := _still; _still = true
+			for i in pick: _copy(shot, i)
+			_still = was; pick = []
+	for i in pick: if _copy(shot, i): wants = true
+	if wants: _draw(shot, true)
 
 func passives() -> Dictionary:
 	var out := {}
@@ -241,10 +314,10 @@ func passives() -> Dictionary:
 func preview() -> Array:
 	## Simulates one full cycle with unlimited mana. Returns [{trace, delay, projs}, ...]
 	var sim := Power.new(pot, slots)
-	sim.other = other
-	sim.pot = pot.duplicate()
+	sim.other = other; sim.rng.seed = 5
+	sim.pot = pot.duplicate(); sim._purse = pot.mana
 	sim.pot.mana = 1000000
-	sim.pot.shuffle = false
+	sim.pot.shuffle = false; sim.tidy = tidy
 	sim.mana = 1000000.0
 	for k in sim.cond: sim.cond[k] = true
 	sim._fill()
@@ -265,7 +338,7 @@ static func est_damage(shot: Array) -> float:
 	var m: Dictionary = shot[0]
 	for p in shot[1]:
 		var d := Mods.at(p[0])
-		t += ((d.d + m.get("dmg", 0.0)) if d.d > 0.0 else 0.0) * m.get("dmul", 1.0) + (d.xd + m.get("xdmg", 0.0)) * m.get("dmul", 1.0)
+		t += (maxf(d.d + m.get("dmg", 0.0), 1.0) if d.d > 0.0 else 0.0) * m.get("dmul", 1.0) + maxf(d.xd + m.get("xdmg", 0.0), 0.0) * m.get("dmul", 1.0)
 		if p[3] != null: t += est_damage(p[3])
 	return t
 

@@ -4,12 +4,12 @@ var ui: Ui
 var tcam: Camera3D
 var args: PackedStringArray
 var hero: Rig                      # stands on a roof behind the title menu
-const ROOF := Vector3(-43.5, 0, 141.5)
+const ROOF := Vector3(553, 0, 277)
 
 func _ready() -> void:
 	args = OS.get_cmdline_user_args()
 	ui = Ui.new(); add_child(ui)
-	ui.on_start = start; ui.on_quit = to_title; ui.on_color = _hero
+	ui.on_start = start; ui.on_quit = to_title; ui.on_color = _restyle
 	var w := World.new(); add_child(w)
 	await w.setup(ui.progress)
 	add_child(Fx.new()); add_child(Combat.new()); add_child(Enemies.new())
@@ -34,8 +34,10 @@ func start(mode: String, code: String) -> void:
 	Net.join(Net.default_url(), code if mode == "join" else "", Game.pname, Game.color)
 
 func _joined() -> void:
-	if not Game.playing: _begin()
+	var back := false
+	if not Game.playing: back = Game.enter_room_profile(Net.room); Game.new_world(); _begin()
 	Game.enter_room()
+	if Game.room_key != "": Game.toast(Loc.t("Welcome back. You still have your things from this room.") if back else Loc.t("New room, fresh start. Your solo game is safe."), Kit.MINT)
 	Game.toast(Loc.f("Room {0}. Share the code, or copy an invite from the pause menu.", [Net.room]), Kit.SUN)
 
 func _begin() -> void:
@@ -44,7 +46,7 @@ func _begin() -> void:
 	add_child(p); p.global_position = p.spawn_point
 	Game.playing = true; Game.recompute(); p.hp = p.max_hp; p.pid = Net.my_id
 	var c := Geo.CITY; p.yaw = atan2(p.global_position.x - c.x, p.global_position.z - c.y)
-	for q in World.I.data.poi: if q.t == "station" and q.n == Geo.TOWNS[0].n: Game.stations[str(q.id)] = true
+	for q in World.I.data.poi: if q.t == "station" and q.n == Geo.TOWNS[0].n: Game.stations[q.n] = true
 	hero.visible = false; World.I.tod = 0.36
 	Enemies.I.paused = Game.practice; Game.drops.clear()
 	if Game.practice:            # face the training dummies
@@ -52,7 +54,7 @@ func _begin() -> void:
 		for q in World.I.data.poi: if q.t == "dummy": c0 += q.p; n += 1
 		c0 /= maxi(n, 1); var away := (p.spawn_point - c0) * Vector3(1, 0, 1); var at := c0 + away.normalized() * 9.0; at.y = World.I.height(at.x, at.z) + 0.3; p.global_position = at; p.yaw = atan2(at.x - c0.x, at.z - c0.z)
 	ui.enter_play()
-	Game.save()
+	Game.save(); Game.offer(2.0)
 
 func to_title() -> void:
 	if Game.playing:
@@ -60,7 +62,7 @@ func to_title() -> void:
 		for id in Game.puppets.keys(): Game.puppets[id].queue_free()
 		Game.puppets.clear(); Game.boss = null; Enemies.I.clear(); _dummies()
 		Game.player.queue_free(); Game.player = null
-	var back := Game.practice; Game.leave_practice(); Enemies.I.paused = true
+	var back := Game.practice; Game.leave_practice(); Game.leave_room_profile(); Enemies.I.paused = true
 	hero.visible = true; World.I.tod = 0.68
 	tcam.make_current(); ui.show_title()
 	if back: ui.open_museum()
@@ -76,8 +78,13 @@ func _process(dt: float) -> void:
 		var p := roof + Vector3(1.0 + sin(t * 0.23) * 0.16, 1.55 + sin(t * 0.31) * 0.06, 4.9)
 		tcam.look_at_from_position(p, roof + Vector3(-1.75 if wide else -1.2, 1.95, -2.0)); World.I.cam_pos = p; hero.animate(dt, 0.0)
 
+func _restyle() -> void:
+	_hero(); hero.visible = not Game.playing
+	if Game.player: Game.player.restyle()
+	if Net.online: Game.send_look(0)
+
 var roof := Vector3.ZERO
 func _hero() -> void:
 	if hero: hero.queue_free()
 	if roof == Vector3.ZERO: roof = ROOF; roof.y = World.I.ground_ray(Vector3(ROOF.x, 70, ROOF.z), 0.0, 60.0)
-	hero = Rig.new().build("hero", Game.HERO_COLORS[Game.color], Color("343a52"), Color("f0c8a4"), Color("9ff4ff")); add_child(hero); hero.position = roof; hero.rotation.y = 0.55
+	hero = Look.hero(Game.color, Game.look); add_child(hero); hero.position = roof; hero.rotation.y = 0.55

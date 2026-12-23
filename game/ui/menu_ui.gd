@@ -28,18 +28,27 @@ func stops() -> Array:
 	## [id, label, detail, callback]
 	if mode == "title":
 		var s: Dictionary = Game.stats; var old: bool = s.time > 60.0
-		return [["solo", "Continue" if old else "Play solo", Loc.f("{0} of 6 bosses   {1} min", [Game.my_bosses.size(), int(s.time / 60.0)]) if old else Loc.t("The whole world, just you"), func(): ui.go("solo", "")],
-			["host", "Host a co-op room", Loc.t("Up to 8 players. Your friends join with a code"), func(): ui.go("host", "")],
+		var l := [["solo", "Continue" if old else "Play solo", Loc.f("{0} of {1} bosses   {2} min", [Game.my_bosses.size(), Geo.ARENAS.size(), int(s.time / 60.0)]) if old else Loc.t("The whole world, just you"), func(): ui.go("solo", "")]]
+		if old: l.append(["new", "Click again to erase everything" if confirm > 0.0 else "New game", Loc.t("Start from nothing. This erases your solo progress"), _new_game])
+		l.append_array([
+			["host", "Host a co-op room", Loc.t("Up to 8 players with a code. Everyone starts fresh"), func(): ui.go("host", "")],
 			["join", "Join friends", Loc.t("Type the code under their radar"), func(): _side("join"); if side == "join": code_in.grab_focus.call_deferred()],
 			["museum", "Museum", Loc.t("Every monster, module and potential, up close"), func(): ui.open_museum()],
-			["settings", "Settings", Loc.t("Controls, sound, graphics, language"), func(): _side("settings")]]
+			["look", "Your look", Loc.t("Clothes, hair, hats and colours"), func(): ui.open_look()],
+			["settings", "Settings", Loc.t("Controls, sound, graphics, language"), func(): _side("settings")]])
+		return l
 	var a := [["resume", "Resume", "", func(): ui.close_all()], ["build", "Powers", Loc.t("Rearrange your modules") if Net.online else Loc.t("Rearrange your modules with time stopped"), func(): ui.open_build(true)], ["map", "World map", "", func(): ui.open_map(false)]]
 	if Net.online: a.append(["invite", "Copy invite link", Loc.f("Room {0}", [Net.room]), func(): ui.copy_invite()])
+	if not Game.practice: a.append(["look", "Your look", Loc.t("Clothes, hair, hats and colours"), func(): ui.open_look()])
 	a.append(["settings", "Settings", Loc.t("Controls, sound, graphics, language"), func(): _side("settings")])
 	a.append(["unstuck", "Unstuck", Loc.t("Back to the last safe place"), func(): ui.close_all(); Game.player.respawn()])
 	if Game.practice: a.append(["quit", "Leave the practice room", Loc.t("Back to the museum. Nothing here is saved"), func(): ui.on_quit.call()]); return a
-	a.append(["quit", "Save and quit", Loc.t("Back to the title screen"), func(): ui.on_quit.call()])
+	a.append(["quit", "Save and quit", Loc.t("Rejoin while the room is open to keep your things") if Net.online else Loc.t("Back to the title screen"), func(): ui.on_quit.call()])
 	return a
+
+func _new_game() -> void:
+	if confirm <= 0.0: side = ""; status = ""; confirm = 4.0; return
+	confirm = 0.0; Game.new_game(); ui.go("solo", "")
 
 func _side(s: String) -> void: side = "" if side == s else s; side_t = 0.0; confirm = 0.0; status = ""
 
@@ -48,7 +57,7 @@ func _draw() -> void:
 	var e := rise(); var X := 96.0
 	if mode == "pause": draw_rect(Rect2(Vector2.ZERO, S), Color(Kit.INK, 0.55 * e))
 	draw_texture_rect(shade, Rect2(0, 0, minf(S.x * 0.72, 980.0), S.y), false, Color(1, 1, 1, e))
-	var list := stops(); var gap := minf(74.0, (S.y - 400.0) / list.size()) if mode == "title" else minf(72.0, (S.y - 300.0) / list.size())
+	var list := stops(); var gap := minf(74.0, (S.y - 455.0) / list.size()) if mode == "title" else minf(72.0, (S.y - 300.0) / list.size())
 	var y0 := 338.0 if mode == "title" else 236.0
 	for i in list.size(): if list[i][0] == hover: pick = i
 	pick = mini(pick, list.size() - 1); train = lerpf(train, pick, 1.0 - exp(-dt * 16.0))
@@ -63,14 +72,14 @@ func _draw() -> void:
 		var h := hot(it[0], r, it[3]); var on: bool = side == it[0]; var lift := maxf(h, 1.0 if on else 0.0)
 		Kit.stop(self, p, 9.0 + 3.0 * lift, Kit.HOT, 0.0)
 		var tx := p.x + 42 + lift * 12.0 - (1.0 - k) * 60.0; var two: bool = it[2] != "" and gap > 52.0
-		Kit.text(self, Vector2(tx, p.y + (4 if two else 11)), Loc.t(it[1]), 31, Color(Color.WHITE.lerp(Kit.SUN, lift), k), "head", 0, 420, 8)
+		Kit.text(self, Vector2(tx, p.y + (4 if two else 11)), Loc.t(it[1]), 31, Color(Color.WHITE.lerp(Kit.SUN, lift) if it[0] != "new" or confirm <= 0.0 else Kit.RED, k), "head", 0, 420, 8)
 		if two: Kit.text(self, Vector2(tx + 1, p.y + 26), it[2], 15, Color(1, 1, 1, (0.62 + 0.38 * lift) * k), "body", 0, 430, 4)
 	# the train
 	var ty := y0 + train * gap; Kit.box(self, Rect2(X - 15, ty - 25, 30, 50), Kit.INK, Color(0, 0, 0, 0), 0, 11); Kit.box(self, Rect2(X - 11, ty - 21, 22, 42), Kit.SUN, Color(0, 0, 0, 0), 0, 8); Kit.box(self, Rect2(X - 7, ty - 16, 14, 11), Kit.INK, Color(0, 0, 0, 0), 0, 3)
 	draw_circle(Vector2(X - 4, ty + 14), 2.4, Color.WHITE); draw_circle(Vector2(X + 4, ty + 14), 2.4, Color.WHITE)
 	name_in.visible = mode == "title"; code_in.visible = side == "join"
 	if mode == "title": _card(S, e)
-	else: Kit.keys(self, Vector2(136, S.y - 46), [["Esc", Loc.t("Resume")], ["E", Loc.t("Powers")], ["M", Loc.t("World map")]], e)
+	else: Kit.keys(self, Vector2(136, S.y - 46), [["Tab", Loc.t("Resume")], ["E", Loc.t("Powers")], ["M", Loc.t("World map")]], e)
 	match side:
 		"settings": _settings(S)
 		"join": _join(S)
@@ -81,12 +90,12 @@ func _draw() -> void:
 func _card(S: Vector2, e: float) -> void:
 	## Who you are, and which language you read.
 	var y := S.y - 112.0
-	Kit.plate(self, Rect2(134, y, 500, 72), Game.HERO_COLORS[Game.color]); name_in.position = Vector2(162, y + 14); name_in.size = Vector2(196, 44)
-	for i in 8:
-		var c := Vector2(384 + i * 30, y + 36); var h := hot("c%d" % i, Rect2(c - Vector2(15, 20), Vector2(30, 40)), func(): Game.color = i; ui.on_color.call())
+	Kit.plate(self, Rect2(134, y, 516, 72), Game.HERO_COLORS[Game.color]); name_in.position = Vector2(162, y + 14); name_in.size = Vector2(196, 44)
+	for i in Game.HERO_COLORS.size():
+		var c := Vector2(378 + i * 22, y + 36); var h := hot("c%d" % i, Rect2(c - Vector2(11, 20), Vector2(22, 40)), func(): Game.color = i; ui.on_color.call())
 		var on: bool = i == Game.color
-		if on: draw_circle(c, 14, Color.WHITE, true, -1, true)
-		draw_circle(c, (10.0 if on else 9.0) + h * 2.5, Game.HERO_COLORS[i], true, -1, true)
+		if on: draw_circle(c, 11.5, Color.WHITE, true, -1, true)
+		draw_circle(c, (8.5 if on else 7.5) + h * 2.0, Game.HERO_COLORS[i], true, -1, true)
 	var x := S.x - 40.0
 	for i in range(2, -1, -1):
 		var l: Array = Loc.LANGS[i]; var w := Kit.width(l[1], 17, "bold") + 34; x -= w; pill("lang" + l[0], Rect2(x, S.y - 74, w, 38), l[1], Loc.lang == l[0], func(): ui.set_lang(l[0])); x -= 8
@@ -106,7 +115,7 @@ func _settings(S: Vector2) -> void:
 	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var st: Dictionary = Game.settings
 	var w := minf(640.0, S.x - 640.0); var hh := minf(S.y - 150.0, 690.0); var r := Rect2(S.x - w - 40 + (1.0 - k) * 60.0, (S.y - hh) * 0.5 - 20, w, hh)
 	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Settings"), 32, Color(1, 1, 1, k), "head")
-	var rows := 12; var g := (hh - 88.0) / rows; var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
+	var rows := 11; var g := (hh - 88.0) / rows; var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
 	var rowy := [y]       # boxed so the helpers below see it move
 	var lab := func(t: String) -> void: Kit.text(self, Vector2(lx, rowy[0] + g * 0.5 + 6), Loc.t(t), 18, Color(1, 1, 1, k), "bold", 0, w * 0.42 - 50)
 	var seg := func(id: String, opts: Array, cur: int, cb: Callable) -> void:
@@ -127,11 +136,6 @@ func _settings(S: Vector2) -> void:
 	lab.call("Damage numbers"); seg.call("dn", [Loc.t("On"), Loc.t("Off")], 0 if st.numbers else 1, func(i): st.numbers = i == 0)
 	lab.call("Master volume"); sld.call("vol", 0.0, 1.0, pc)
 	lab.call("Music"); sld.call("music", 0.0, 1.0, pc)
-	y = rowy[0]
-	if mode == "title":
-		lab.call("Start over"); pill("reset", Rect2(cx, y + g * 0.5 - minf(18.0, g * 0.5 - 2.0), cw, minf(36.0, g - 4.0)), Loc.t("Click again to erase everything") if confirm > 0.0 else Loc.t("Erase my progress"), confirm > 0.0, func():
-			if confirm <= 0.0: confirm = 4.0
-			else: confirm = 0.0; Game.reset_profile(); Game.save(); status = Loc.t("Progress erased. Fresh start."); status_bad = false, Kit.RED)
 
 func _set_slider(x: float, id: String, lo: float, hi: float) -> void:
 	Game.settings[id] = lerpf(lo, hi, x); if id == "vol": Sfx.apply_volume()

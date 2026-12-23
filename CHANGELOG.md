@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.2.0
+
+The world is new, so metro stations in an old solo game have to be found again. Everything else you own is kept.
+
+- A bigger world with eleven regions on eleven levels. Four are new: Retirement Acres, Mindful Meadows, The Crunch and 404 Flats. You can always walk from one level to the next without crossing a harder place.
+- Monsters get tougher with every level, and shops, chests and capsule machines get better, up to legendary modules. Place signs and the map show the level.
+- 34 new monsters, 55 in all, with new habits: some vanish and reappear, charge, mend others, pose as furniture, or only move when nobody looks.
+- Five new world bosses with their own signature modules: The Homeowners in the starting region, The Headhunter, Inner Peace, Burn Rate and Blue Screen. The Algorithm wakes when the other ten are down.
+- Your look: outfits, hair, hats, glasses, things to wear on your back, and colours for all of it, from the title screen or the pause menu. Friends see it too.
+- Every region has its own music, with its own drums when a fight starts.
+- Taking the metro is a short ride instead of a jump. Any key or click skips it.
+- Chat in co-op rooms: Enter opens it. Joining, leaving, going down and boss kills show up there too. `-ping` shows your delay to the room server.
+- Tab opens and closes the menu without leaving full screen.
+- The perk that paid a coin every second is gone. A saved game that had it gets a new choice.
+- Being knocked out brings you to the nearest metro station you know.
+- Noita's Greek modules: Tau, Zeta, Mu, Phi and Sigma join Alpha, Gamma and Omega (which used to be called First Impression, Last Laugh and Everything Everywhere).
+- Divide by 2, 3, 4 and 10. Several in a row multiply, and they work on any module. Copy-Paste and Reply All became Divide by 2 and 3.
+- More logic: Otherwise and End If, so a condition can rule over whole groups of modules, If: Crowded Sky, Echo, Random Pick, Same Again, Lucky Dip and Everyone, Now.
+- Recoil: every projectile pushes you away from your aim, big ones harder. On the ground your feet hold, in the air it can carry you. Kickback, Shock Absorber, Reverse Gear and Newton's Third Law change it or turn it into damage.
+- Statics are their own kind of module: blasts, circles and zones that stay where they are cast and have no recoil. Nine new ones: Hot Take, Gas Leak, Short Circuit, Campfire, Popcorn, Personal Raincloud, Crowd Control, Beehive and Passive Aggression.
+- Refresh works as in Noita: it puts every module back in order, so a multicast around it plays the row again, once per cast.
+- Wrapping follows Noita's rules exactly, checked against a separate model on thousands of random builds. A draw that runs out of mana on the last module no longer wraps, Everyone, Now can wrap, Divide, Tau and Add Trigger no longer reach past the end of the row, and a condition that holds drops its Otherwise branch at once.
+- 14 more damage, crit and speed modifiers: Creatine, Personal Trainer, Performance Review, All-Nighter, Road Rage, Skip Leg Day, Tunnel Vision, Overkill, Grease Trap, Cold Case, Food Critic, Express Delivery, Second Thoughts and Speeding Ticket.
+- Add Trigger, Add Timer and Last Words are logic modules now.
+- Copies can copy other copies. One cast can hold 64 projectiles, up from 48.
+- Monsters, bosses and chests drop the same amount for any number of players.
+- New game on the title screen, with a second click to confirm.
+- Every co-op room is its own run. Everyone starts from nothing, your solo game is put aside and comes back when you leave, and rejoining the same room gives you back what you had there.
+- Each type of potential has its own icon, in the colour of its rarity.
+- The practice room lists potentials from rarest to most common, like modules.
+- 24 new perks that change how you play instead of adding numbers: homing or bouncing shots, a ghost that copies you, a dash that teleports through walls, runs monsters over or sends their shots back, explosive kills, lightning from running, a freezing aura, a parachute, shockwave landings, a shield, paying for hits with coins, and more.
+- The +25% damage perk is gone. A saved game that had it gets a new choice instead.
+- Quitting before you chose a perk no longer loses it.
+- The museum has a page for perks, and in the practice room you can switch any of them on and off.
+- Monsters that burn or are poisoned to death count as kills for whoever hurt them most.
+- Swimming: front crawl on the move, treading water when you stop, with splashes and a wake. You float deeper and no longer bob in and out of the water.
+
 ## 0.1.7
 
 - The light over a dropped item shows its rarity: stronger colour, visible by day, and taller the rarer it is. Drinks count as common, hearts as rare.

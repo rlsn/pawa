@@ -13,6 +13,8 @@ Open-world co-op action shooter for the browser. Noita's wand-building, Risk of 
 node server/server.js      # http://localhost:8090  (game and co-op rooms, no npm install)
 ```
 
+The music is composed by a script rather than kept in the repository. `build.sh` runs it when needed; to work in the Godot editor, run `node game/tools/make_music.js` once first.
+
 `gd.sh` runs `$GODOT`, else the path written in an untracked `.godot-path` file, else `godot` from your PATH. Every [release](../../releases) also has the finished browser build as a zip.
 
 ## Put it on the internet
@@ -27,7 +29,7 @@ The server is only a relay. One player's browser runs the monsters; if they leav
 
 ## Controls
 
-WASD, Space (double jump), Shift (dash, hold to sprint; keep sprinting to build speed), left/right click (two powers), E build, F interact, 1-4 drinks, M map, Esc menu.
+WASD, Space (double jump), Shift (dash, hold to sprint; keep sprinting to build speed), left/right click (two powers), E build, F interact, 1-4 drinks, M map, Tab menu, Enter chat (in rooms).
 
 ## How building works
 
@@ -44,9 +46,13 @@ The dots under each row in the editor show exactly what fires together. Monsters
 
 Every monster pays coins. Modules are rarer: the chance climbs with each kill that drops nothing and resets when one drops, so hunting more pays slowly and nobody stays unlucky forever. Strong modules rarely survive the fall (`game/core/loot.gd`).
 
-In co-op, items are shared: everyone sees the same pile and the first to touch something gets it. Groups find more in total. Coins and perks are each player's own. Hearts, the only lasting way to more max HP besides perks, come from shops and chests.
+In co-op, items are shared: everyone sees the same pile and the first to touch something gets it. A kill, a boss or a chest holds the same for any number of players. Coins and perks are each player's own. Every room is its own run: everyone starts from nothing, and the solo game waits untouched. Hearts, the only lasting way to more max HP besides perks, come from shops and chests.
 
-Each of the six bosses owns a **signature module** that never appears anywhere else, and always drops it. A boss fights with three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). Their contents are shown under its health bar.
+Each of the eleven bosses owns a **signature module** that never appears anywhere else, and always drops it. A boss fights with three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). Their contents are shown under its health bar.
+
+## The world
+
+Eleven regions, each one level harder than the last, with a town, camps, a shop and a boss. They are laid out so that everything up to any given level hangs together on foot: nobody has to cross level 5 to get from 1 to 2. `tools/test_world.gd` walks the map to check this. Shops, chests and monsters scale with the level (`game/world/geo.gd`).
 
 ## Layout
 
@@ -55,9 +61,9 @@ Each of the six bosses owns a **signature module** that never appears anywhere e
 | `game/core/mods.gd` | Every module and potential, as data. Add one line to add a module. |
 | `game/core/power.gd` | The casting engine |
 | `game/combat/` | Projectiles, elements, explosions, effects |
-| `game/actors/` | Player, rigs, bestiary (`enemy_db.gd`), bosses |
+| `game/actors/` | Player, outfits (`look.gd`), rigs, bestiary (`enemy_db.gd`), bosses |
 | `game/world/` | Terrain, streaming, sky, shops and chests |
-| `game/tools/` | World baker, sound synthesiser, playtest bot |
+| `game/tools/` | World baker, sound and music synthesiser, playtest bot |
 | `game/ui/` | Interface, drawn in code. `kit.gd` has the shared look. |
 | `game/i18n/` | Translations. The English text is the key. |
 | `server/server.js` | Web and room server |
@@ -82,12 +88,13 @@ A new language is one more JSON file plus its entry in `game/core/loc.gd`.
 ```
 ./gd.sh --headless -s tools/test_cast.gd     # casting rules + 3,000 random builds
 ./gd.sh --headless -s tools/test_loot.gd     # 120 hours of drops, boss builds and signatures
+./gd.sh --headless -s tools/test_world.gd    # the map: levels, borders, every town and boss reachable
 python tools/i18n_check.py                   # translations
 node server/test.js                          # rooms, relay, host hand-off
 ./shots.sh econ life victory algorithm       # scripted playtests; contact sheets land in shots/
 ```
 
-After editing the map baker: `./gd.sh --headless -s tools/bake_world.gd`. After editing sounds: `node game/tools/make_audio.js`.
+After editing the map baker: `./gd.sh --headless -s tools/bake_world.gd`. After editing sounds or music: `node game/tools/make_audio.js`, `node game/tools/make_music.js`. The first region's tune ships with the game; `build.sh` puts the others in `music.pck`, which the page fetches in the background.
 
 ## Contributing
 

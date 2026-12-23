@@ -54,7 +54,7 @@ static func beam(r: int) -> ArrayMesh:
 
 func _visual(it) -> Node3D:
 	var n := Node3D.new()
-	var s := Sprite3D.new(); s.texture = Icons.tex("pot" if it is Dictionary else (it.substr(2) if it.begins_with("m:") else it))
+	var s := Sprite3D.new(); s.texture = Icons.tex(Icons.pot(it.pot) + ":world" if it is Dictionary else (it.substr(2) if it.begins_with("m:") else it))
 	s.pixel_size = 0.0085; s.billboard = BaseMaterial3D.BILLBOARD_ENABLED; s.shaded = false; s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD; s.position.y = 0.75; s.render_priority = 2
 	n.add_child(s)
 	var b := MeshInstance3D.new(); b.mesh = beam(rank(it)); b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(b)
