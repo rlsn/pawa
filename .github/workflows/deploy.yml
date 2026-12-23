@@ -29,7 +29,7 @@ jobs:
         run: |
           echo "$VERSION" | grep -qxE '[0-9]+\.[0-9]+\.[0-9]+'
           gh release download "v$VERSION" --pattern "pawa-web-$VERSION.zip" --output web.zip
-          unzip -q web.zip -d build/web
+          mkdir -p build/web && unzip -q web.zip -d build/web
       - name: Deploy
         working-directory: cloudflare
         env:
