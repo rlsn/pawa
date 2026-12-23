@@ -300,6 +300,7 @@ func _die() -> void:
 	if Game.stat("insure") > 0.0 and insure_cd <= 0.0:
 		insure_cd = 180.0; hp = max_hp * 0.5; iframe = 2.0
 		Game.toast(Loc.t("Life Insurance paid out"), Color("ffd23f"), "perk"); Fx.shell(center(), 5.0, Color("ffd23f"), 0.6); return
+	if not Game.practice: Count.say("down", {"l": Pois.lvl(global_position)})
 	hp = 0.0; down = true; Game.stats.deaths += 1; burn = 0.0; tox = 0.0
 	dead_t = 14.0 if not Game.puppets.is_empty() else 4.0
 	var lost := int(Game.gold * 0.3)

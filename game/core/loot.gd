@@ -36,9 +36,11 @@ static func _module(rng: RandomNumberGenerator, own: Array, tier: float) -> Stri
 		if rng.randf() < OWN_KEEP[Mods.get_mod(id).rar]: own.erase(id); return id
 	return Mods.roll(rng, tier)
 
-static func boss(rng: RandomNumberGenerator, type: String, level: int) -> Dictionary:
-	## The signature is certain. Everything else is a bonus.
-	var t := level * 0.6; return {"gold": 90 + 40 * level, "items": ["m:" + BossDB.B[type].sig, "m:" + Mods.roll(rng, 3.0 + t), "m:" + Mods.roll(rng, 3.0 + t), Game.pack_pot(Mods.roll_potential(rng, 2.5 + t * 0.8))]}
+static func boss(rng: RandomNumberGenerator, type: String, level: int, sig := true) -> Dictionary:
+	## The signature is certain, but there is one of each in a world: sig is false once somebody has it. The rest comes every time.
+	var t := level * 0.6; var out := {"gold": 90 + 40 * level, "items": ["m:" + BossDB.B[type].sig, "m:" + Mods.roll(rng, 3.0 + t), "m:" + Mods.roll(rng, 3.0 + t), Game.pack_pot(Mods.roll_potential(rng, 2.5 + t * 0.8))]}
+	if not sig: out.items.pop_front()
+	return out
 
 static func shelf(rng: RandomNumberGenerator, level: int, luck: float) -> Array:
 	## Seven things for sale. Further out the shelves hold rarer goods: the floor under every

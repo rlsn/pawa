@@ -53,7 +53,8 @@ var owed := 0                  # perks you have earned but not chosen yet
 var hearts := 0
 var stations := {}
 var bosses_down := {}          # this world's progress (the host's, in co-op)
-var my_bosses := {}            # what this profile has personally beaten
+var my_bosses := {}            # what this profile has personally beaten, and had its perk for
+var sigs := {}                 # signature modules somebody in this world has picked up (the host's, in co-op)
 var seen_mods := {}
 var fresh := {}                # new since the editor was last looked at
 var stats := {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0}
@@ -95,7 +96,7 @@ func _ready() -> void:
 		if playing and Net.online: event(Loc.t("You are now hosting the world") if Net.is_host else Loc.f("{0} is now hosting", [name_of(Net.host_id)]), Color("9fe8ff")))
 
 func reset_profile() -> void:
-	gold = 0; inv = {"dmg": 1, "x2": 1, "bounce": 1}; pots = []; perks = []; owed = 0; hearts = 0; stations = {}; bosses_down = {}; my_bosses = {}; seen_mods = {}; won = false; tut = {}
+	gold = 0; inv = {"dmg": 1, "x2": 1, "bounce": 1}; pots = []; perks = []; owed = 0; hearts = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0}
 	powers = [Power.new(Mods.starter_potential(false), ["spark", "spark"]), Power.new(Mods.starter_potential(true), ["nade"])]
@@ -148,7 +149,7 @@ func new_world() -> void:
 
 func _pack() -> String:
 	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold, "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "hearts": hearts,
-		"stations": stations, "bosses": my_bosses, "seen": seen_mods, "stats": stats, "won": won, "tut": tut, "settings": settings})
+		"stations": stations, "bosses": my_bosses, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "tut": tut, "settings": settings})
 
 func has_save() -> bool: return stats.time > 5.0
 
@@ -169,6 +170,9 @@ func _unpack(t: String) -> void:
 	for p in d.powers: powers.append(Power.new(_fix_pot(p.pot), p.slots.map(func(s): return s if s is String and (s == "" or not Mods.get_mod(s).is_empty()) else "")))
 	for k in drinks: drinks[k] = int(d.get("drinks", {}).get(k, 0))
 	stations = d.get("stations", {}); my_bosses = d.get("bosses", {}); tut = d.get("tut", {}); bosses_down = my_bosses.duplicate(); seen_mods = d.get("seen", {})
+	sigs = d.get("sigs", {})
+	if not d.has("sigs"):      # a game from before there was only one of each: what you own is yours, the others can still drop
+		for b in BossDB.B: var g: String = BossDB.B[b].sig; if inv.has(g) or powers.any(func(p): return g in p.slots): sigs[g] = true
 	for k in stats: stats[k] = d.get("stats", {}).get(k, stats[k])
 
 func _fix_pot(p: Dictionary) -> Dictionary:      # JSON turns ints into floats
@@ -322,6 +326,7 @@ func spawn_drop(pos: Vector3, g: int, items: Array, base: int, thrown := false) 
 	## Items are shared: everyone sees the same ones, and whoever touches one first has it. Coins are not
 	## worth a fight, so everybody nearby gets their own.
 	if player == null: return
+	for it in items: if it is String: sigs.erase(it.substr(2))      # thrown away: if it gets lost, the boss has it again
 	drops.add(pos, int(g * (1.0 + stat("gold"))) if player.global_position.distance_to(pos) < 95.0 else 0, items, base, thrown)
 
 func throw_item(it) -> void:
@@ -354,14 +359,27 @@ func boss_started(b: Boss) -> void:
 func boss_fled(b: Boss) -> void:
 	event(Loc.f("{0} got bored and left", [Loc.t(Geo.BOSS_NAME[b.type])]), Color("c9d1e0")); boss = null; boss_changed.emit()
 
+func sig_left(type: String) -> bool:
+	## Whether a boss still has its signature to drop: nobody picked it up yet, and it is not lying around either.
+	var g: String = BossDB.B[type].sig
+	return not sigs.has(g) and not drops.items.any(func(o): return o.it is String and o.it == "m:" + g)
+
+func modules_owned() -> int:
+	var n := 0
+	for k in inv: n += inv[k]
+	for p in powers: n += p.slots.filter(func(s): return s != "").size()
+	return n
+
 func _boss_dead(b: Boss) -> void:
 	if practice: banner.emit(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), "", Color("ffd23f")); boss = null; boss_changed.emit(); return
 	var first := not bosses_down.has(b.type)
-	bosses_down[b.type] = true; my_bosses[b.type] = true; stats.bosses += 1
+	var mine: bool = not my_bosses.has(b.type) and (first or player.global_position.distance_to(b.global_position) < 160.0)      # each boss pays everyone one perk, once
+	if mine: my_bosses[b.type] = true; Count.say("boss", {"b": b.type, "t": int(stats.time / 60.0), "mods": modules_owned()})      # how long it took and what they had by then
+	bosses_down[b.type] = true; stats.bosses += 1
 	banner.emit(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Loc.f("{0} of {1} world bosses down", [bosses_down.size(), Geo.ARENAS.size()]), Color("ffd23f"))
 	Sfx.play("victory", 0.0); if Net.online: event(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Color("ffd23f"))
 	boss = null; boss_changed.emit()
-	if player.global_position.distance_to(b.global_position) < 160.0 or first:
+	if mine:
 		owed += 2 if has("second") else 1; offer(3.5)
 	if bosses_down.size() >= Geo.ARENAS.size() and not won:
 		won = true
@@ -399,7 +417,7 @@ func _peer_in(id: int) -> void:
 	event(Loc.f("{0} joined", [name_of(id)]), Color("8dffb0"))
 	Net.send_to(id, "build", [build_of(Net.my_id), perks]); send_look(id)
 	if Net.is_host:
-		Net.send_to(id, "world", [{"tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "opened": poi.opened, "rain": World.I.rain_target, "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}])
+		Net.send_to(id, "world", [{"tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": poi.opened, "rain": World.I.rain_target, "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}])
 		Net.send_to(id, "items", [drops.items.map(func(o): return [o.p, o.it, o.id])])
 		Enemies.I.sync_to(id)
 
@@ -433,14 +451,20 @@ func _on_look(f: int, a: Array) -> void:
 func _on_world(_f: int, a: Array) -> void:
 	var d: Dictionary = a[0]
 	World.I.tod = d.tod; World.I.rain_target = d.rain
-	bosses_down = d.bosses        # play in the host's world; your own save keeps its own progress
+	sigs = d.get("sigs", {}); bosses_down = d.bosses        # play in the host's world; your own save keeps its own progress
 	World.I.apply_prop_sync(d.props)
 	poi.opened = d.opened; poi.refresh(); poi.apply_shops(d.get("shops", {})); Enemies.I.apply_camps(d.get("camps", []))
 	changed.emit(); boss_changed.emit()
 
+var _beat := 60.0
+func count_play() -> void:
+	_beat = 60.0; var before: float = _solo.get("stats", {}).get("time", 0.0) if room_key != "" else stats.time
+	Count.say("play", {"m": "practice" if practice else ("solo" if not Net.online else ("host" if Net.is_host else "join")), "old": before > 60.0})
+
 func _process(dt: float) -> void:
 	if not playing or player == null: return
-	stats.time += dt
+	stats.time += dt; _beat -= dt
+	if _beat <= 0.0: _beat = 60.0; Count.say("beat", {"m": "practice" if practice else ("coop" if Net.online else "solo")})
 	if practice: _measure(dt); player.god = immortal
 	for k in buff:
 		if buff[k] > 0.0:

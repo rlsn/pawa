@@ -27,6 +27,14 @@ The whole game is static files plus one small Node process that relays rooms.
 
 The server is only a relay. One player's browser runs the monsters; if they leave or their tab goes to sleep, another player takes over within about 2.5 seconds with the fight intact. Clients are trusted, so this suits playing with friends, not competitive play.
 
+## What is counted
+
+The game sends anonymous counts to its room server, which keeps one set of totals per day: pages opened, browsers that cannot run the game, loading time, games started (solo, host, join, practice), minutes played, most people at once, deaths by region level, and for each boss how many beat it, after how long and with how many modules.
+
+There are no names, chat, addresses, cookies or ids in them. The browser remembers the first and last day it was counted, so that nobody counts twice a day, and sends only how long ago the first day was (new, 1, 7 or 30 days, longer). The server looks at addresses to stop floods and forgets them within a minute. "Play counts" in the settings turns it all off, as does "do not track" or Global Privacy Control in the browser.
+
+The code is `game/core/count.gd`, the first script in `game/web/shell.html`, and `count()` in `server/server.js`. If you host the game yourself, totals stay in memory unless you set `PAWA_STATS=/some/where/stats.json`. `rooms/setup.sh` keeps them in `/var/lib/pawa/stats.json`.
+
 ## Controls
 
 WASD, Space (double jump), Shift (dash, hold to sprint; keep sprinting to build speed), left/right click (two powers), E build, F interact, 1-4 drinks, M map, Tab menu, Enter chat (in rooms).
@@ -48,7 +56,7 @@ Every monster pays coins. Modules are rarer: the chance climbs with each kill th
 
 In co-op, items are shared: everyone sees the same pile and the first to touch something gets it. A kill, a boss or a chest holds the same for any number of players. Coins and perks are each player's own. Every room is its own run: everyone starts from nothing, and the solo game waits untouched. Hearts, the only lasting way to more max HP besides perks, come from shops and chests.
 
-Each of the eleven bosses owns a **signature module** that never appears anywhere else, and always drops it. A boss fights with three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). Their contents are shown under its health bar.
+Each of the eleven bosses owns a **signature module** that never appears anywhere else. It drops the first time the boss falls, and there is one of each in a world, for whoever picks it up; later kills still pay coins, modules and a potential. Each boss also gives every player one perk, the first time they beat it. A boss fights with three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). Their contents are shown under its health bar.
 
 ## The world
 

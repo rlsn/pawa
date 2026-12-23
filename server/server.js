@@ -26,7 +26,43 @@ function version() {
   try { return /^config\/version="([\d.]+)"/m.exec(fs.readFileSync(path.join(__dirname, '..', 'game', 'project.godot'), 'utf8'))[1]; } catch {}
   return 'unknown';
 }
+// ---------------------------------------------------------------- play counts
+// Daily totals and nothing else: no names, no addresses, no ids. The browser itself knows whether today was already counted
+// and says so. Kept in one small file when there is a place for it (PAWA_STATS, or systemd's StateDirectory). Days are UTC.
+const STATS = process.env.PAWA_STATS || (process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY.split(':')[0], 'stats.json') : '');
+const LOADS = [5, 10, 20, 30, 45, 60, 90], MODES = { play: ['solo', 'host', 'join', 'practice'], beat: ['solo', 'coop', 'practice'] }, BACK = ['new', '1d', '7d', '30d', 'older'];
+let days = {}, dirty = false, beats = [], asks = new Map();
+if (STATS) try { days = JSON.parse(fs.readFileSync(STATS, 'utf8')).days || {}; } catch (e) { if (e.code !== 'ENOENT') { console.error('stats: starting over, the old file is kept as .bad:', e.message); try { fs.renameSync(STATS, STATS + '.bad'); } catch {} } }
+function saveStats() {
+  if (!STATS || !dirty) return;
+  try { fs.writeFileSync(STATS + '.new', JSON.stringify({ days })); fs.renameSync(STATS + '.new', STATS); dirty = false; } catch (e) { console.error('stats: cannot save:', e.message); }
+}
+setInterval(() => { asks.clear(); saveStats(); }, 60000).unref();
+const add = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; }, num = (x, max) => Number.isFinite(x) ? Math.min(Math.max(Math.round(x), 0), max) : 0;
+function count(m) {
+  const now = Date.now(), key = new Date(now).toISOString().slice(0, 10), d = Object.hasOwn(days, key) ? days[key] : {}, sub = k => d[k] ||= {};
+  switch (m.e) {
+    case 'open': case 'fail': add(d, m.e); break;                                       // page opened; browser cannot run it
+    case 'title': { add(d, 'title'); const s = num(m.ms, 6e5) / 1000, i = LOADS.findIndex(x => s < x); d.load ||= Array(LOADS.length + 1).fill(0); d.load[i < 0 ? LOADS.length : i]++; break; }
+    case 'play': if (!MODES.play.includes(m.m)) return false; add(sub('play'), m.m); if (BACK.includes(m.back)) { add(d, 'players'); add(sub('back'), m.back); } break;      // back: only with the first game of the day
+    case 'beat': if (!MODES.beat.includes(m.m)) return false; add(sub('min'), m.m); beats = beats.filter(t => now - t < 55000); beats.push(now); d.peak = Math.max(d.peak || 0, beats.length); break;      // one a minute from everyone playing
+    case 'down': if (!Number.isInteger(m.l) || m.l < 0 || m.l > 20) return false; add(sub('down'), m.l); break;
+    case 'boss': { if (!/^[a-z]{2,16}$/.test(m.b)) return false; const all = sub('boss'); if (!Object.hasOwn(all, m.b) && Object.keys(all).length >= 24) return false; const b = Object.hasOwn(all, m.b) ? all[m.b] : all[m.b] = {}; add(b, 'n'); add(b, 'min', num(m.t, 6000)); add(b, 'mods', num(m.mods, 2000)); break; }
+    default: return false;
+  }
+  days[key] = d; return dirty = true;
+}
+function onCount(q, r) {
+  if (ORIGINS.length && !ORIGINS.includes(q.headers.origin)) { r.writeHead(403).end(); return; }
+  const near = q.socket.remoteAddress || '', from = /^(::1|(::ffff:)?127\.)/.test(near) && (q.headers['x-forwarded-for'] || '').split(',').pop().trim() || near, n = (asks.get(from) || 0) + 1;      // only to stop floods, forgotten every minute
+  if (n > 60 || (n === 1 && asks.size >= 20000)) { r.writeHead(429).end(); q.resume(); return; }
+  asks.set(from, n);
+  let s = ''; q.setEncoding('utf8');
+  q.on('data', c => { if (s.length <= 300) s += c; });
+  q.on('end', () => { let m = null; if (s.length <= 300) try { m = JSON.parse(s); } catch {} r.writeHead(m && typeof m === 'object' && count(m) ? 204 : 400).end(); });
+}
 const server = http.createServer((q, r) => {
+  if (q.method === 'POST' && q.url === '/count') return onCount(q, r);
   if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405).end(); return; }
   let p; try { p = decodeURIComponent(q.url.split('?')[0]); } catch { r.writeHead(400).end(); return; }
   if (p === '/health') { r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, version: version(), rooms: rooms.size, players: [...rooms.values()].reduce((a, x) => a + x.peers.size, 0) })); return; }
@@ -138,5 +174,6 @@ server.on('upgrade', (q, s, head) => {
   s.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acc}\r\n${proto ? `Sec-WebSocket-Protocol: ${proto}\r\n` : ''}\r\n`);
   attach(new Sock(s, head));
 });
+if (require.main === module) for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { saveStats(); process.exit(0); });
 if (require.main === module) server.listen(PORT, BIND, () => console.log(`PAWA on http://localhost:${PORT}   (serving ${ROOT})`));
-module.exports = { server };
+module.exports = { server, days, saveStats };

@@ -1,7 +1,8 @@
 class_name Drops
 extends Node3D
 ## Coins and items on the ground. Coins are your own and fly to you. Items are shared: every client
-## throws them the same way, and the host decides who touched one first.
+## throws them the same way, and the host decides who touched one first. Things vanish after a while, except
+## signature modules, because a world has only one of each.
 
 var coins: Array = []          # {p, v, n, t}
 var items: Array = []          # {p, v, it, node, t, id, wait, ask}
@@ -89,12 +90,12 @@ func _physics_process(dt: float) -> void:
 		o.ask -= dt
 		if o.t > o.wait and o.ask <= 0.0 and o.p.distance_to(pl.global_position) < 2.3 and not pl.down:
 			o.ask = 1.5; Net.to_host("take", [o.id]); if not shared.has(o.id): continue      # ours already; ask again later if the host went quiet
-		if o.t > 240.0: o.node.queue_free(); shared.erase(o.id); items.remove_at(i); continue
+		if o.t > 240.0 and rank(o.it) < 5: o.node.queue_free(); shared.erase(o.id); items.remove_at(i); continue
 		i += 1
 
 func taken(id: int, by: int) -> void:
 	if not shared.has(id): return
-	var o: Dictionary = shared[id]; shared.erase(id); items.erase(o)
+	var o: Dictionary = shared[id]; shared.erase(id); items.erase(o); if o.it is String and rank(o.it) == 5: Game.sigs[o.it.substr(2)] = true
 	Fx.shell(o.p + Vector3.UP * 0.7, 1.3, rarity(o.it), 0.25); o.node.queue_free()
 	if by == Net.my_id: Game.give(o.it)
 
