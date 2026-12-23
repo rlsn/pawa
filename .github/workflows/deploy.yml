@@ -39,4 +39,4 @@ jobs:
           [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Add the Cloudflare secrets to the production environment"; exit 1; }
           node prepare.mjs ../build/web && npx --yes wrangler@4.61.1 deploy
       - name: Check it is live
-        run: curl -fsS --retry 8 --retry-delay 5 --retry-all-errors -o /dev/null https://pawa.dev/ && node cloudflare/test.js pawa.dev
+        run: curl -fsS --retry 8 --retry-delay 5 --retry-all-errors -o /dev/null https://pawa.dev/ && node cloudflare/test.js rooms.pawa.dev

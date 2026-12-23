@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2
+
+- Co-op rooms on pawa.dev moved to a dedicated server, so there is no daily play limit.
+
 ## 0.1.1
 
 - The power editor is now a panel at the side. Nothing pauses while it is open: walk, jump, dash, drink and drag the view to look around, alone or in co-op.
