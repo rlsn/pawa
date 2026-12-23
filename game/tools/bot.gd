@@ -478,3 +478,15 @@ func s_rjoin() -> void:
 	await wait(0.5); check("rejoining gives the room's things back", Game.inv.get("laser", 0) == 2 and Game.gold >= 66 and not Game.inv.has("nuke")); await snap(); m.to_title(); await wait(0.4)
 	m.start("host", ""); while not Game.playing: await wait(0.1)
 	await wait(0.3); check("a different room starts from nothing", not Game.inv.has("laser") and _poor()); m.to_title()
+
+func s_cores() -> void:
+	## Every potential icon: museum, bag, practice shelf, tooltip, on the ground, toast.
+	P.god = true; Enemies.I.paused = true; Enemies.I.clear(); var seen := {}
+	for k in 8: for r in 5: seen[Icons.svg(Icons.pot(Mods.pot_base(k, r)))] = true
+	for r in 2: seen[Icons.svg(Icons.pot(Mods.starter_potential(r == 1)))] = true
+	check("every type and grade looks different (%d)" % seen.size(), seen.size() == 42)
+	for k in 8: Game.pots.append(Mods.roll_type(Enemies.I.rng, k, k % 5))
+	go(6, 322); P.yaw = 0.0; for i in 6: var q := Vector3(6 + [-6.0, -4.0, -2.0, 1.6, 3.6, 5.6][i], 0, 315); q.y = World.I.height(q.x, q.z) + 0.3; Game.drops.add(q, 0, [Game.pack_pot(Mods.pot_base([0, 1, 2, 3, 4, 5][i], [0, 1, 2, 3, 4, 2][i]))], 9200 + i); Game.drops.items[-1].v = Vector3.ZERO; Game.drops.items[-1].p = q
+	Game.give(Game.pack_pot(Mods.pot_base(6, 2))); Game.give(Game.pack_pot(Mods.pot_base(7, 4))); await wait(0.7); await snap(); Game.ui.open_build(); await wait(0.6); await snap(); Game.ui.close_all()
+	var m := get_parent(); m.to_title(); await wait(0.3); m.ui.open_museum(); await wait(2.4); m.ui.museum._go("pot", "3:3"); await wait(0.5); await snap()
+	m.ui.practice("pot", "3:3", Mods.pot_base(3, 3)); await wait(0.6); m.ui.build.filter = BuildUi.CORES; await wait(0.5); await snap()

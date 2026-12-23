@@ -259,7 +259,7 @@ func pack_pot(p: Dictionary) -> Dictionary: return {"pot": p}
 
 func give(it, quiet := false) -> void:
 	if it is Dictionary:
-		pots.append(it.pot); toast(Loc.f("Potential: {0}", [Loc.pot(it.pot.name)]), Mods.RARITY_COLOR[it.pot.rar], "pot"); Sfx.play("pickup_rare", -4.0); changed.emit()
+		pots.append(it.pot); toast(Loc.f("Potential: {0}", [Loc.pot(it.pot.name)]), Mods.RARITY_COLOR[it.pot.rar], Icons.pot(it.pot)); Sfx.play("pickup_rare", -4.0); changed.emit()
 	elif it.begins_with("m:"): add_mod(it.substr(2), 1, quiet)
 	elif it == "heart":
 		hearts += 1; recompute(); player.hp = player.max_hp; toast(Loc.t("+25 max HP"), Color("ff6f8a"), "heart"); Sfx.play("pickup_rare", 0.0)

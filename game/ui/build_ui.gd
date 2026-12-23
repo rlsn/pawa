@@ -76,7 +76,7 @@ func _draw() -> void:
 		if not Game.tut.has("equip"): Kit.keys(self, Vector2(hx, hy + 38), [["LMB", Loc.t("Hold and drag to arrange. Drop outside to throw it to a teammate")]], a, 2, 15)
 	if _carrying():
 		var r := Rect2(mouse - Vector2(27, 27), Vector2(54, 54)); Kit.box(self, Rect2(r.position + Vector2(4, 10), r.size), Color(0, 0, 0, 0.45), Color(0, 0, 0, 0), 0, 14)
-		if drag.has("pot"): Kit.box(self, r, Color("2a1f55"), Mods.RARITY_COLOR[drag.pot.rar], 3, 14); draw_texture_rect(Icons.tex("pot"), r.grow(-8), false)
+		if drag.has("pot"): Kit.box(self, r, Color("2a1f55"), Mods.RARITY_COLOR[drag.pot.rar], 3, 14); draw_texture_rect(Icons.tex(Icons.pot(drag.pot)), r.grow(-8), false)
 		else: Kit.tile(self, r, drag.id, 1.0)
 	elif not tip.is_empty() and drag.is_empty() and (calm or still < 2.0 or Game.player.velocity.length() < 1.0): _tooltip(S, D.position.x)      # walking with an idle mouse: give the view back
 
@@ -89,7 +89,7 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 	Kit.box(self, Rect2(r.get_center().x - 24 - 6 * hh, r.position.y + 5, 48 + 12 * hh, 4), Color(1, 1, 1, 0.22 + 0.6 * hh), Color(0, 0, 0, 0), 0, 2)      # grip
 	# core
 	var ps := Rect2(r.position + Vector2(24, 12), Vector2(46, 46)); var phot := (_hot(ps) and drag.is_empty()) or (drag.has("pot") and _carrying() and inside); var ph := _hv("pot%d" % i, phot)
-	Kit.box(self, ps.grow(ph * 3), Color("241a52"), Kit.q(rc.lerp(Color.WHITE, ph)), 3, 12); draw_texture_rect(Icons.tex("pot"), ps.grow(-6), false); areas.append([ps, "potslot", i])
+	Kit.box(self, ps.grow(ph * 3), Color("241a52"), Kit.q(rc.lerp(Color.WHITE, ph)), 3, 12); draw_texture_rect(Icons.tex(Icons.pot(pot)), ps.grow(-6), false); areas.append([ps, "potslot", i])
 	if _hot(ps) and drag.is_empty(): tip = {"pot": pot}
 	Kit.key(self, ps.position + Vector2(-9, 5), "LMB" if seat == 0 else "RMB")
 	var x := r.position.x + 84; var y := r.position.y + 33; var nw := Kit.text(self, Vector2(x, y), Loc.pot(pot.name), 21, rc.lightened(0.15), "head", 0, r.size.x - 290); var bx := x + nw + 10
@@ -173,7 +173,7 @@ func _shelf(r: Rect2) -> void:
 		var q := Rect2(Vector2(r.position.x + 12 + k * (pw + 5), py + 27), Vector2(pw, 40))
 		if k >= Game.pots.size(): Kit.box(self, q, Color(1, 1, 1, 0.035), Color(0, 0, 0, 0), 0, 8); continue
 		var p: Dictionary = Game.pots[k]; var h := _hot(q) and drag.is_empty(); var hv := _hv("p%d" % k, h); Kit.box(self, q.grow(hv * 2), Color("241a52"), Kit.q(Mods.RARITY_COLOR[p.rar].lerp(Color.WHITE, hv)), 2, 8)
-		draw_texture_rect(Icons.tex("pot"), Rect2(q.get_center() - Vector2(16, 16), Vector2(32, 32)), false, Color(Mods.RARITY_COLOR[p.rar].lightened(0.4), 0.5)); Kit.text(self, q.get_center() + Vector2(0, 7), str(p.cap), 18, Color.WHITE, "num", 1, 0.0, 5); areas.append([q, "pot", k]); if h: tip = {"pot": p}
+		Kit.core(self, q, p); areas.append([q, "pot", k]); if h: tip = {"pot": p}
 	var sq := Rect2(r.position.x + 12, r.end.y - 40, r.size.x - 24, 30); var car := _carrying(); var sh := _hv("scrap", _hot(sq)); Kit.box(self, sq, Kit.q(Color(Kit.RED, 0.12 + 0.35 * sh + (0.12 if car else 0.0))), Kit.q(Color(Kit.RED, 0.4 + 0.6 * sh)), 2, 8); areas.append([sq, "scrap", 0])
 	var v := 0
 	if car: v = int(Game.price(drag.id) * 0.3) if drag.has("id") else int(Game.pot_price(drag.pot) * 0.3)
@@ -205,7 +205,7 @@ func _practice_tile(q: Rect2, it, a: float, live: bool) -> void:
 	## Free potentials to drag onto a power, or something to shoot at.
 	var h := _hot(q) and drag.is_empty() and live; var hv := _hv("x" + str(it), h)
 	if it is int:
-		var p := Mods.pot_base(it / 5, it % 5); var c: Color = Mods.RARITY_COLOR[p.rar]; Kit.box(self, q.grow(hv * 2), Kit.q(Color("241a52", a)), Kit.q(Color(c.lerp(Color.WHITE, hv), a)), 2, 9); draw_texture_rect(Icons.tex("pot"), q.grow(-4), false, Color(c.lightened(0.4), 0.5 * a)); Kit.text(self, q.get_center() + Vector2(0, 6), str(p.cap), 17, Color(1, 1, 1, a), "num", 1, 0.0, 5)
+		var p := Mods.pot_base(it / 5, it % 5); var c: Color = Mods.RARITY_COLOR[p.rar]; Kit.box(self, q.grow(hv * 2), Kit.q(Color("241a52", a)), Kit.q(Color(c.lerp(Color.WHITE, hv), a)), 2, 9); Kit.core(self, q, p, a)
 		if h: tip = {"pot": p}
 	else:
 		var b := MuseumUi._biome(it); var c: Color = Geo.BIOME_COLOR[b] if b >= 0 else Kit.DIM; Kit.box(self, q.grow(hv * 2), Kit.q(Color(c.darkened(0.7), a)), Kit.q(Color(c.lerp(Color.WHITE, hv), a)), 2, 9)
@@ -258,7 +258,7 @@ func _pot_tip(S: Vector2, dock: float, p: Dictionary) -> void:
 	if not p.affix.is_empty(): ex.append(["Bonus", Loc.t(p.affix.t)])
 	var w := 452.0; var desc := Loc.t("Shuffles its modules: they fire in random order.") if p.shuffle else Loc.t("Fires its modules in order."); var dh := Kit.wrap_h(desc, w - 44, 17, "body")
 	var h := 138 + dh + POT_ROWS.size() * 26 + ex.size() * 25 + 10; var col: Color = Mods.RARITY_COLOR[p.rar]; var o := Vector2(dock - w - 14.0, clampf(mouse.y - 40.0, 10, S.y - h - 10))
-	_tip_box(o, w, h, "pot", Loc.pot(p.name), col, [[Loc.t(Mods.RARITY_NAME[p.rar]), col], [Loc.t("Potential"), Kit.VIO]], desc)
+	_tip_box(o, w, h, Icons.pot(p), Loc.pot(p.name), col, [[Loc.t(Mods.RARITY_NAME[p.rar]), col], [Loc.t("Potential"), Kit.VIO]], desc)
 	var cx := [o.x + 218, o.x + 298, o.x + 366, o.x + w - 22]; var y := o.y + 112 + dh
 	if not base.is_empty(): Kit.text(self, Vector2(cx[1], y), Loc.t("vs. type"), 13, Kit.DIM, "bold", 2, 76)
 	for i in 2:

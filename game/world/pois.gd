@@ -118,7 +118,7 @@ func _restock(id: int) -> void:
 		var e: Dictionary = s.list[k]
 		if k < 4:
 			var m := Mods.roll(r, t, [Mods.T.PROJ, Mods.T.MOD, -1, Mods.T.MULTI][k]); e.it = "m:" + m; e.price = int(Game.price(m) * r.randf_range(0.85, 1.25)); e.s.texture = Icons.tex(m); e.s.modulate = Color.WHITE
-		elif k == 4: var p := Mods.roll_potential(r, t); e.it = Game.pack_pot(p); e.price = int(Game.pot_price(p) * r.randf_range(0.85, 1.2)); e.s.texture = Icons.tex("pot"); e.s.modulate = Mods.RARITY_COLOR[p.rar].lightened(0.35)
+		elif k == 4: var p := Mods.roll_potential(r, t); e.it = Game.pack_pot(p); e.price = int(Game.pot_price(p) * r.randf_range(0.85, 1.2)); e.s.texture = Icons.tex(Icons.pot(p) + ":world"); e.s.modulate = Color.WHITE
 		elif k == 6: e.it = "heart"; e.price = heart_price(); e.s.texture = Icons.tex("heart"); e.s.modulate = Color.WHITE
 		else: var dk: String = Game.DRINK_KEYS[r.randi() % 4]; e.it = dk; e.price = 22; e.s.texture = Icons.tex(dk); e.s.modulate = Color.WHITE
 		e.s.visible = true; e.l.text = "%d" % e.price

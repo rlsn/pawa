@@ -330,8 +330,7 @@ func _pot() -> Dictionary: var q: PackedStringArray = pick.pot.split(":"); retur
 
 func _gem(key: String, q: Rect2, rar: int, cap: int, on: bool, cb: Callable, name: String) -> void:
 	var h := hot(key, q, cb); var c: Color = Mods.RARITY_COLOR[rar]; if on: Kit.box(self, q.grow(4), Color(0, 0, 0, 0), Color.WHITE, 3, 14)
-	Kit.box(self, q.grow(h * 2), Kit.q(c.darkened(0.78).lerp(c.darkened(0.5), h)), Kit.q(Color(c.lerp(Color.WHITE, h), 0.85)), 2, 11); var m := q.get_center(); var s := minf(q.size.y - 8, 40.0)
-	draw_texture_rect(Icons.tex("pot"), Rect2(m - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(c.lightened(0.45), 0.55)); Kit.text(self, m + Vector2(0, 7), str(cap), 19, Color.WHITE, "num", 1, 0.0, 5)
+	Kit.box(self, q.grow(h * 2), Kit.q(c.darkened(0.78).lerp(c.darkened(0.5), h)), Kit.q(Color(c.lerp(Color.WHITE, h), 0.85)), 2, 11); var m := q.get_center(); Kit.core(self, q, {"name": name, "rar": rar, "cap": cap})
 	if hover == key: tip = Loc.pot(name); tip_at = Vector2(m.x, q.position.y)
 
 func _pot_list(r: Rect2) -> void:

@@ -45,7 +45,24 @@ const ART := {
 	"pot": "f 5a3fd0 M16 2l11 8v12l-11 8L5 22V10z;f a98bff M16 7l7 5v8l-7 5-7-5v-8z;f ffffff M17 10l-5 7h3l-1 5 5-7h-3z", "heart": "f ff5a7a M16 28Q3 18 5 10q4-7 11 0 7-7 11 0 2 8-11 18z;f ffc0cc M9 11q1-3 4-2-3 1-4 5z", "perk": "f ffd23f M16 2l4 9 10 1-7 7 2 10-9-5-9 5 2-10-7-7 10-1z", "coin": "c ffd23f 16 16 11;c e0a020 16 16 8;s fff2a8 M16 11v10",
 	"cola": "f ff4d5e M9 8h14v18q0 3-3 3h-8q-3 0-3-3z;f c9d1e0 M10 4h12v4H10z;s ffffff M9 21q6-7 14-6", "brew": "f 4a2f20 M9 10h14l-2 19H11z;f e8ecf4 M7 6h18v4H7z;f 4d9dff M9.800 16h12.500l-.8 7H10.600z", "rage": "f ffb02e M9 8h14v18q0 3-3 3h-8q-3 0-3-3z;f 2a2440 M10 4h12v4H10z;f ff3b3b M18 11l-6 9h4l-1 6 6-9h-4z", "soup": "f 9aa7b8 M4 14h24q0 14-12 14T4 14z;f 6b7686 M9 10h14l3 4H6z;s ffffff M10 19l4 3 5-4",
 }
+## One shape for each type of potential, painted in the colours of its rarity: D dark, M middle, L light.
+const POTS := {
+	"Rapid": "s L M2 9h6M1 16h8M2 23h6;f M M10 4L30 16 10 28 15 16z;f L M10 4L30 16H15z",
+	"Patient": "f M M8 6h16l-5.800 10L24 26H8l5.800-10z;f L M16 17l5.200 8.500H10.800zM12.300 11h7.400L16 16z;f D M5 2h22v5H5zM5 25h22v5H5z",
+	"Deep": "f D M16 1l11 16q2 14-11 14T5 17z;f M M16 8l7.500 11q1 9-7.500 9T8.500 19z;f L M16 15l4 6q.5 5-4 5t-4-5z",
+	"Restless": "f M M16 16V3Q26 4 25 11z;f L M16 16H29Q28 26 21 25z;f M M16 16V29Q6 28 7 21z;f L M16 16H3Q4 6 11 7z;c D 16 16 3",
+	"Vast": "f L M11.4 16l2.3-4h4.6l2.3 4-2.3 4h-4.6z;f M M11.4 7.2l2.3-4h4.6l2.3 4-2.3 4h-4.6z;f M M11.4 24.8l2.3-4h4.6l2.3 4-2.3 4h-4.6z;f D M3.7 11.6l2.3-4h4.6l2.3 4-2.3 4h-4.6z;f D M19.1 11.6l2.3-4h4.6l2.3 4-2.3 4h-4.6z;f D M3.7 20.4l2.3-4h4.6l2.3 4-2.3 4h-4.6z;f D M19.1 20.4l2.3-4h4.6l2.3 4-2.3 4h-4.6z",
+	"Precise": "s D M4 10V4h6M22 4h6v6M28 22v6h-6M10 28H4v-6;f M M16 3l6 13-6 13-6-13z;f L M16 3l6 13h-6z;f D M16 29l-6-13h6z",
+	"Balanced": "c D 16 16 13.5;f L M16 2.500a13.500 13.500 0 0 1 0 27a6.750 6.750 0 0 1 0-13.500a6.750 6.750 0 0 0 0-13.500z;c L 16 9.250 2.4;c D 16 22.750 2.4",
+	"Chaotic": "f D M14 2l4 8 9-6-4 11 8 5-9 2 1 9-7-6-9 6 3-10-9-2 8-5-4-9 8 5z;f M M16 9l3 5 5 1-4 4 1 5-5-3-5 2 1-5-4-4 5-1z;c L 16 16.5 2.6",
+	"Latent Spark": "f M M16 2q2 12 14 14-12 2-14 14-2-12-14-14 12-2 14-14z;c L 16 16 4",
+	"Bad Temper": "s M M13 4q1 8-9 9M19 4q-1 8 9 9M13 28q1-8-9-9M19 28q-1-8 9-9;c L 16 16 3.4",
+}
 static var cache := {}
+
+static func pot(p: Dictionary) -> String:
+	## The icon id of a potential: its type and grade, read from the name.
+	var n: String = p.name; return "pot:%s:%d" % [n if POTS.has(n) else n.get_slice(" ", 0), p.rar]
 
 static func svg(id: String) -> String:
 	var key := id; var badge := ""
@@ -53,14 +70,19 @@ static func svg(id: String) -> String:
 		for s in ["_2t", "_tm", "_t"]:
 			if id.ends_with(s): key = id.trim_suffix(s); badge = s; break
 	var o := ""
-	for tok in str(ART.get(key, "c c9d1e0 16 16 8")).split(";"):
-		var p := tok.strip_edges().split(" ", true, 2)
+	var art := str(ART.get(key, "c c9d1e0 16 16 8")); var paint := {}
+	if id.begins_with("pot:"):
+		var q := id.split(":"); var c: Color = Mods.RARITY_COLOR[int(q[2])]; art = POTS.get(q[1], ART.pot); paint = {"D": c.darkened(0.45).to_html(false), "M": c.darkened(0.06).to_html(false), "L": c.lightened(0.55).to_html(false)}
+		if q.size() > 3: o += "<g transform='translate(16 16) scale(.72) translate(-16 -16)'>"; o = "<circle cx='16' cy='16' r='15' fill='#17122b' stroke='#%s' stroke-width='1.6'/>" % paint.M + o      # out in the world, on a dark disc
+	for tok in art.split(";"):
+		var p := tok.strip_edges().split(" ", true, 2); p[1] = paint.get(p[1], p[1])
 		match p[0]:
 			"f": o += "<path d='%s' fill='#%s'/>" % [p[2], p[1]]
 			"s": o += "<path d='%s' fill='none' stroke='#%s' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/>" % [p[2], p[1]]
 			"c", "o":
 				var n := p[2].split(" ")
 				o += "<circle cx='%s' cy='%s' r='%s' %s/>" % [n[0], n[1], n[2], "fill='#%s'" % p[1] if p[0] == "c" else "fill='none' stroke='#%s' stroke-width='2.8'" % p[1]]
+	if id.begins_with("pot:") and id.count(":") > 2: o += "</g>"
 	if badge != "":
 		o += "<circle cx='25' cy='25' r='7' fill='#17122b'/><circle cx='25' cy='25' r='5.5' fill='#ffd23f'/>"
 		o += {"_t": "<path d='M25 21.500v7M22.500 26l2.500 2.500 2.500-2.500' fill='none' stroke='#17122b' stroke-width='1.8'/>", "_tm": "<path d='M25 21.500v4h3' fill='none' stroke='#17122b' stroke-width='1.8'/>", "_2t": "<path d='M23.300 22v6M26.700 22v6' stroke='#17122b' stroke-width='1.8'/>"}[badge]
