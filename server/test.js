@@ -15,5 +15,6 @@ server.listen(0, async () => {
   assert.equal(b.log.filter(m => m.t === 'host').pop()?.id, 2, 'stalled host is replaced');
   b.close(); await wait(80); assert.ok(a.log.some(m => m.t === 'out' && m.id === 2)); assert.notEqual(a.log.filter(m => m.t === 'host').pop().id, 2, 'leaving host is replaced');
   const esc = await fetch(`http://localhost:${server.address().port}/..%2f..%2fserver%2fserver.js`); assert.ok(esc.status >= 400, 'no path traversal');
+  const health = await (await fetch(`http://localhost:${server.address().port}/health`)).json(); assert.ok(health.ok); assert.match(health.version, /^\d+\.\d+\.\d+$/, 'reports its version');
   console.log('server tests passed'); process.exit(0);
 });

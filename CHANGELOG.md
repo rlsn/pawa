@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.5
+
+- The room server reports its version at `/health`.
+
 ## 0.1.4
 
 - A practice room, opened from the museum: every module and potential for free, any monster or boss as a target, and your damage per second measured. Nothing in it is saved.

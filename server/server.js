@@ -20,10 +20,16 @@ function load(file) {
   return e;
 }
 try { for (const f of fs.readdirSync(ROOT)) load(path.join(ROOT, f)); } catch {}   // warm the cache so the first visitor gets compressed files too
+function version() {
+  // The updater writes the installed release beside this file, sometimes without a restart, so it is read every time. A checkout uses the game's version.
+  try { return /^v?(\d+(?:\.\d+)+)\s*$/.exec(fs.readFileSync(path.join(__dirname, 'version'), 'utf8'))[1]; } catch {}
+  try { return /^config\/version="([\d.]+)"/m.exec(fs.readFileSync(path.join(__dirname, '..', 'game', 'project.godot'), 'utf8'))[1]; } catch {}
+  return 'unknown';
+}
 const server = http.createServer((q, r) => {
   if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405).end(); return; }
   let p; try { p = decodeURIComponent(q.url.split('?')[0]); } catch { r.writeHead(400).end(); return; }
-  if (p === '/health') { r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, rooms: rooms.size, players: [...rooms.values()].reduce((a, x) => a + x.peers.size, 0) })); return; }
+  if (p === '/health') { r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, version: version(), rooms: rooms.size, players: [...rooms.values()].reduce((a, x) => a + x.peers.size, 0) })); return; }
   if (p === '/') p = '/index.html';
   const file = path.resolve(ROOT, '.' + path.posix.normalize('/' + p));
   if (!file.startsWith(ROOT + path.sep)) { r.writeHead(403).end(); return; }
