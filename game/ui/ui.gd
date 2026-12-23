@@ -2,7 +2,7 @@ class_name Ui
 extends CanvasLayer
 ## Screen flow: loading, title, HUD, editor, map, pause, perks, victory. Owns mouse capture and language.
 
-var hud: Hud; var build: BuildUi; var map: MapUi; var menu: MenuUi; var over: OverUi; var loading: LoadUi; var museum: MuseumUi
+var hud: Hud; var build: BuildUi; var map: MapUi; var menu: MenuUi; var over: OverUi; var loading: LoadUi; var museum: MuseumUi; var chat: ChatUi; var looks: LookUi; var ride: RideUi
 var want_lock := false; var lock_t := 0.0
 var on_start: Callable            # (mode, code)
 var on_quit: Callable
@@ -20,8 +20,8 @@ func _ready() -> void:
 	layer = 5; Game.ui = self; process_mode = Node.PROCESS_MODE_ALWAYS
 	if Game.settings.lang == "": Game.settings.lang = Loc.detect()
 	Loc.set_lang(Game.settings.lang)
-	hud = Hud.new(); add_child(hud); build = BuildUi.new(); add_child(build); map = MapUi.new(); add_child(map)
-	menu = MenuUi.new(); menu.ui = self; add_child(menu); over = OverUi.new(); over.done = _done; add_child(over); museum = MuseumUi.new(); add_child(museum); loading = LoadUi.new(); add_child(loading)
+	hud = Hud.new(); add_child(hud); chat = ChatUi.new(); add_child(chat); build = BuildUi.new(); add_child(build); map = MapUi.new(); add_child(map)
+	menu = MenuUi.new(); menu.ui = self; add_child(menu); over = OverUi.new(); over.done = _done; add_child(over); museum = MuseumUi.new(); add_child(museum); looks = LookUi.new(); add_child(looks); ride = RideUi.new(); add_child(ride); loading = LoadUi.new(); add_child(loading)
 	pointer = Control.new(); pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE; pointer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); pointer.draw.connect(_draw_pointer); add_child(pointer)
 	get_window().size_changed.connect(rescale); rescale()
 	Game.perk_offer.connect(show_perks); Game.victory.connect(show_victory)
@@ -73,7 +73,7 @@ func go(mode: String, code: String) -> void:
 	Game.settings.name = n; say(Loc.t("Connecting...") if mode in ["host", "join"] else "")
 	_lock(); full(); Sfx.start_music(); on_start.call(mode, code.strip_edges())
 
-func enter_play() -> void: menu.close(); museum.close(); loading.visible = false; close_all()
+func enter_play() -> void: menu.close(); museum.close(); looks.close(); loading.visible = false; close_all()
 
 func apply_quality(q: int) -> void:
 	Game.settings.quality = q; World.I.set_quality(q); Fx.I.detail = [0.4, 0.75, 1.0][q]
@@ -95,9 +95,15 @@ func practice(what: String, id: String, pot := {}) -> void:
 		"perk": if not id in Game.META_PERKS: Game.toggle_perk(id)
 	if what == "perk": open_build(); build.filter = BuildUi.PERKS
 
+func open_look() -> void: var from := menu.mode; menu.visible = false; looks.open(from)
+func close_look() -> void: looks.close(); menu.open(looks.back)
 func close_museum() -> void: museum.close(); menu.open("title")
 
-func open_pause() -> void: close_all(false); menu.status = ""; menu.open("pause"); Game.ui_open = true; _unlock()
+func open_pause(keep := false) -> void:
+	## Tab keeps the mouse (and full screen). Esc has already cost us both by the time we hear of it.
+	chat.close(); close_all(false); menu.status = ""; menu.open("pause"); Game.ui_open = true
+	if keep: _hold(pointer.size * Vector2(0.24, 0.42))
+	else: _unlock()
 
 # ------------------------------------------------------------------ panels and mouse
 func looking() -> bool: return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (soft and want_lock)
@@ -114,7 +120,7 @@ func _hold(start: Vector2) -> void:
 	want_lock = true; at = start; var e := InputEventMouseMotion.new(); _to_panel(e)
 
 func _panel() -> Control:
-	for p in [over, build, map, menu]: if p.visible: return p
+	for p in [ride, over, looks, build, map, menu]: if p.visible: return p
 	return null
 
 func _to_panel(e: InputEventMouse) -> void:
@@ -123,7 +129,7 @@ func _to_panel(e: InputEventMouse) -> void:
 	e = e.duplicate(); e.position = at; e.global_position = at; p._gui_input(e)
 
 func _draw_pointer() -> void:
-	if not held(): return
+	if not held() or ride.visible: return
 	var pts := PackedVector2Array(); for q in [Vector2(0, 0), Vector2(0, 25), Vector2(6.5, 19.5), Vector2(11, 29), Vector2(16, 26.6), Vector2(11.6, 17.4), Vector2(19, 17)]: pts.append(at + q)
 	pointer.draw_colored_polygon(pts, Kit.SUN if build.visible and build.turning else Color.WHITE); pts.append(pts[0]); pointer.draw_polyline(pts, Kit.INK, 2.6, true)
 
@@ -142,7 +148,7 @@ func set_full(on: bool) -> void: Game.settings.full = on; full(true); Game.save(
 func in_title() -> bool: return menu.visible and menu.mode == "title"
 
 func close_all(relock := true) -> void:
-	build.close(); map.close()
+	build.close(); map.close(); looks.close(); ride.close()
 	if menu.mode == "pause":
 		if relock and menu.visible: full()       # Esc leaves full screen in most browsers, so resuming goes back
 		menu.close()
@@ -151,14 +157,21 @@ func close_all(relock := true) -> void:
 	if relock and not Game.ui_open: _lock(); Game.save()
 
 func open_build(calm := false) -> void: close_all(false); build.open(calm and not Net.online); Game.ui_open = true; _hold(Vector2(pointer.size.x - build.dock_w() * 0.5, pointer.size.y * 0.5)); Sfx.play("ui", -8.0); Game.did("build")
+func open_ride(a: Dictionary, b: Dictionary) -> void: map.close(); ride.open(a, b); Game.ui_open = true
 func open_map(travel: bool) -> void: close_all(false); map.open(travel); Game.ui_open = true; _hold(pointer.size * 0.5); Sfx.play("ui", -8.0)
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventMouse and held(): _to_panel(e); get_viewport().set_input_as_handled(); return
 	if not Game.playing or over.visible: return
+	if Game.typing:
+		if e is InputEventKey and e.pressed and e.physical_keycode in [KEY_ESCAPE, KEY_TAB]: chat.close(); get_viewport().set_input_as_handled()
+		return
+	if ride.visible: return
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
-			KEY_E, KEY_TAB:
+			KEY_ENTER, KEY_KP_ENTER:
+				if not Game.ui_open and Net.online: chat.open(); get_viewport().set_input_as_handled()
+			KEY_E:
 				if build.visible: close_all()
 				else: open_build()
 				get_viewport().set_input_as_handled()
@@ -166,9 +179,10 @@ func _input(e: InputEvent) -> void:
 				if map.visible: close_all()
 				else: open_map(false)
 				get_viewport().set_input_as_handled()
-			KEY_ESCAPE:
-				if Game.ui_open: close_all()
-				else: open_pause()
+			KEY_ESCAPE, KEY_TAB:
+				if looks.visible: close_look()
+				elif Game.ui_open: close_all()
+				else: open_pause(e.physical_keycode == KEY_TAB)
 				get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and e.pressed and not Game.ui_open and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_lock()
@@ -181,7 +195,7 @@ func _process(dt: float) -> void:
 		full_t = maxf(full_t - dt, 0.0)
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or full_t == 0.0 or soft: full()
 	elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and lock_t <= 0.0: tries = 0
-	get_tree().paused = Game.playing and Game.ui_open and not Net.online and not (build.visible and not build.calm)     # solo menus stop time; a shared world cannot, and the editor only does from the pause menu
+	get_tree().paused = Game.playing and Game.ui_open and not Net.online and not ride.visible and not (build.visible and not build.calm)     # solo menus stop time; a shared world cannot, and the editor only does from the pause menu
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: had_lock = true; soft = false
 	if Game.playing and want_lock and not had_lock and lock_t <= 0.0 and not soft: soft = true; Game.toast(Loc.t("This page blocks mouse capture. Push the cursor to the edges to turn."), Kit.SUN)
 	if Game.playing and want_lock and lock_t <= 0.0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not soft and Game.player.bot.is_empty():

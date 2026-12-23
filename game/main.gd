@@ -4,12 +4,12 @@ var ui: Ui
 var tcam: Camera3D
 var args: PackedStringArray
 var hero: Rig                      # stands on a roof behind the title menu
-const ROOF := Vector3(-43.5, 0, 141.5)
+const ROOF := Vector3(553, 0, 277)
 
 func _ready() -> void:
 	args = OS.get_cmdline_user_args()
 	ui = Ui.new(); add_child(ui)
-	ui.on_start = start; ui.on_quit = to_title; ui.on_color = _hero
+	ui.on_start = start; ui.on_quit = to_title; ui.on_color = _restyle
 	var w := World.new(); add_child(w)
 	await w.setup(ui.progress)
 	add_child(Fx.new()); add_child(Combat.new()); add_child(Enemies.new())
@@ -46,7 +46,7 @@ func _begin() -> void:
 	add_child(p); p.global_position = p.spawn_point
 	Game.playing = true; Game.recompute(); p.hp = p.max_hp; p.pid = Net.my_id
 	var c := Geo.CITY; p.yaw = atan2(p.global_position.x - c.x, p.global_position.z - c.y)
-	for q in World.I.data.poi: if q.t == "station" and q.n == Geo.TOWNS[0].n: Game.stations[str(q.id)] = true
+	for q in World.I.data.poi: if q.t == "station" and q.n == Geo.TOWNS[0].n: Game.stations[q.n] = true
 	hero.visible = false; World.I.tod = 0.36
 	Enemies.I.paused = Game.practice; Game.drops.clear()
 	if Game.practice:            # face the training dummies
@@ -78,8 +78,13 @@ func _process(dt: float) -> void:
 		var p := roof + Vector3(1.0 + sin(t * 0.23) * 0.16, 1.55 + sin(t * 0.31) * 0.06, 4.9)
 		tcam.look_at_from_position(p, roof + Vector3(-1.75 if wide else -1.2, 1.95, -2.0)); World.I.cam_pos = p; hero.animate(dt, 0.0)
 
+func _restyle() -> void:
+	_hero(); hero.visible = not Game.playing
+	if Game.player: Game.player.restyle()
+	if Net.online: Game.send_look(0)
+
 var roof := Vector3.ZERO
 func _hero() -> void:
 	if hero: hero.queue_free()
 	if roof == Vector3.ZERO: roof = ROOF; roof.y = World.I.ground_ray(Vector3(ROOF.x, 70, ROOF.z), 0.0, 60.0)
-	hero = Rig.new().build("hero", Game.HERO_COLORS[Game.color], Color("343a52"), Color("f0c8a4"), Color("9ff4ff")); add_child(hero); hero.position = roof; hero.rotation.y = 0.55
+	hero = Look.hero(Game.color, Game.look); add_child(hero); hero.position = roof; hero.rotation.y = 0.55

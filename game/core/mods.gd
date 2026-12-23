@@ -45,6 +45,8 @@ const F_CRITTOX := 2097152
 const F_CRITX := 4194304
 const F_DECEL := 8388608
 const F_SPEED := 16777216
+const F_REAP := 33554432       # more boss signatures
+const F_COPY := 67108864
 
 const TRIG_HIT := 1
 const TRIG_TIMER := 2
@@ -56,7 +58,7 @@ const OR_KEYS := ["el", "tr", "fl"]
 ## How hard one cast of each projectile pushes you back, in m/s. Statics have none.
 const RECOIL := {"spark": 0.6, "pulse": 1.5, "nail": 0.8, "buck": 5.0, "card": 0.3, "ball": 0.6, "fire": 2.5, "frost": 0.8, "zap": 1.5, "laser": 0.3, "rocket": 6.0, "nade": 2.0, "saw": 1.5, "sign": 4.0, "bees": 0.5,
 	"cat": 0.5, "acid": 1.2, "oil": 0.8, "water": 2.5, "molotov": 1.2, "slash": 1.5, "hubcap": 1.0, "bowl": 7.0, "plasma": 2.0, "hole": 4.0, "nado": 3.0, "fworks": 2.5, "meteor": 2.0, "sedan": 14.0, "orbital": 1.0,
-	"nuke": 20.0, "drone": 1.0, "saw0": 0.2, "tele": 0.8, "rushhour": 14.0}
+	"nuke": 20.0, "drone": 1.0, "saw0": 0.2, "tele": 0.8, "rushhour": 14.0, "interview": 2.5, "yesterday": 5.0}
 static func is_shot(m: Dictionary) -> bool: return m.type == T.PROJ or m.type == T.STATIC
 static func recoil(shot: Array) -> float:
 	## What a whole cast adds up to, before Reverse Gear.
@@ -302,6 +304,11 @@ static func _build() -> void:
 	_add("rushhour", "Rush Hour", P, 5, 85, "Five cars, one lane, no brakes.", {"sig": true, "d": 34.0, "s": 24.0, "l": 3.2, "r": 1.2, "g": 1.4, "p": 99, "b": 99, "n": 5, "stag": 0.16, "x": 3.6, "xd": 34.0, "v": "car", "c": Color("ffdf5c"), "kind": "roll", "k": 18.0, "cd": 0.5, "rt": 0.4})
 	_add("halflife", "Half-Life", M, 5, 30, "Every blast repeats three more times, each half as strong.", {"sig": true, "m": {"fl": F_REACT, "el": TOX, "expl": 3.2, "xdmg": 22.0}, "cd": 0.12})
 	_add("dnd", "Do Not Disturb", Z, 5, 45, "A shell that sends hostile shots back to whoever fired them.", {"sig": true, "s": 0.0, "l": 2.6, "r": 3.8, "kind": "shield", "mirror": true, "c": Color("ffe27a"), "cd": 0.05, "rt": 0.2})
+	_add("bylaw", "Lawn Enforcement", Z, 5, 40, "Plants a gnome that casts the next module at whoever comes near, six times over.", {"sig": true, "s": 0.0, "l": 4.4, "r": 24.0, "p": 99, "kind": "sentry", "tk": 3, "tn": 1, "v": "gnome", "c": Color("ff4d4d"), "cd": 0.2, "rt": 0.2})
+	_add("interview", "Exit Interview", P, 5, 42, "A scythe that comes back. Ends anything below a third of its health, and cuts bosses deeper the weaker they are.", {"sig": true, "d": 40.0, "s": 44.0, "l": 1.5, "r": 1.0, "p": 99, "fl": F_BOOMER | F_REAP, "v": "scythe", "c": Color("a58bff"), "cd": 0.2, "k": 5.0, "cr": 0.1})
+	_add("breath", "Deep Breath", Z, 5, 60, "Breathe in: everything nearby is pulled close. Breathe out: it all goes off at once.", {"sig": true, "d": 3.0, "s": 0.0, "l": 1.7, "r": 13.0, "x": 9.0, "xd": 130.0, "k": 16.0, "kind": "well", "v": "lotus", "c": Color("ff9ec4"), "cd": 0.25, "rt": 0.3})
+	_add("yesterday", "Due Yesterday", P, 5, 120, "Three meteors that are already late. They drag fire behind them.", {"sig": true, "d": 40.0, "s": 60.0, "l": 3.0, "r": 1.1, "e": FIRE, "x": 6.0, "xd": 85.0, "n": 3, "sp": 16.0, "tr": FIRE, "v": "bigorb", "c": Color("ff6a1f"), "kind": "meteor", "cd": 0.5, "rt": 0.5, "k": 12.0})
+	_add("overflow", "Stack Overflow", M, 5, 34, "Every hit copies the shot at two more enemies. The copies copy too, until something gives.", {"sig": true, "m": {"fl": F_COPY, "dmg": 3.0}, "cd": 0.08})
 	_add("crosspromo", "Cross-Promotion", L, 5, 90, "Plays every shot and modifier from your other power inside this one.", {"sig": true, "cross": true, "cd": 0.25})
 	# ---------------------------------------------------------------- passives
 	var S := T.PASSIVE

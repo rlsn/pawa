@@ -28,16 +28,18 @@ func stops() -> Array:
 	## [id, label, detail, callback]
 	if mode == "title":
 		var s: Dictionary = Game.stats; var old: bool = s.time > 60.0
-		var l := [["solo", "Continue" if old else "Play solo", Loc.f("{0} of 6 bosses   {1} min", [Game.my_bosses.size(), int(s.time / 60.0)]) if old else Loc.t("The whole world, just you"), func(): ui.go("solo", "")]]
+		var l := [["solo", "Continue" if old else "Play solo", Loc.f("{0} of {1} bosses   {2} min", [Game.my_bosses.size(), Geo.ARENAS.size(), int(s.time / 60.0)]) if old else Loc.t("The whole world, just you"), func(): ui.go("solo", "")]]
 		if old: l.append(["new", "Click again to erase everything" if confirm > 0.0 else "New game", Loc.t("Start from nothing. This erases your solo progress"), _new_game])
 		l.append_array([
 			["host", "Host a co-op room", Loc.t("Up to 8 players with a code. Everyone starts fresh"), func(): ui.go("host", "")],
 			["join", "Join friends", Loc.t("Type the code under their radar"), func(): _side("join"); if side == "join": code_in.grab_focus.call_deferred()],
 			["museum", "Museum", Loc.t("Every monster, module and potential, up close"), func(): ui.open_museum()],
+			["look", "Your look", Loc.t("Clothes, hair, hats and colours"), func(): ui.open_look()],
 			["settings", "Settings", Loc.t("Controls, sound, graphics, language"), func(): _side("settings")]])
 		return l
 	var a := [["resume", "Resume", "", func(): ui.close_all()], ["build", "Powers", Loc.t("Rearrange your modules") if Net.online else Loc.t("Rearrange your modules with time stopped"), func(): ui.open_build(true)], ["map", "World map", "", func(): ui.open_map(false)]]
 	if Net.online: a.append(["invite", "Copy invite link", Loc.f("Room {0}", [Net.room]), func(): ui.copy_invite()])
+	if not Game.practice: a.append(["look", "Your look", Loc.t("Clothes, hair, hats and colours"), func(): ui.open_look()])
 	a.append(["settings", "Settings", Loc.t("Controls, sound, graphics, language"), func(): _side("settings")])
 	a.append(["unstuck", "Unstuck", Loc.t("Back to the last safe place"), func(): ui.close_all(); Game.player.respawn()])
 	if Game.practice: a.append(["quit", "Leave the practice room", Loc.t("Back to the museum. Nothing here is saved"), func(): ui.on_quit.call()]); return a
@@ -55,7 +57,7 @@ func _draw() -> void:
 	var e := rise(); var X := 96.0
 	if mode == "pause": draw_rect(Rect2(Vector2.ZERO, S), Color(Kit.INK, 0.55 * e))
 	draw_texture_rect(shade, Rect2(0, 0, minf(S.x * 0.72, 980.0), S.y), false, Color(1, 1, 1, e))
-	var list := stops(); var gap := minf(74.0, (S.y - 400.0) / list.size()) if mode == "title" else minf(72.0, (S.y - 300.0) / list.size())
+	var list := stops(); var gap := minf(74.0, (S.y - 455.0) / list.size()) if mode == "title" else minf(72.0, (S.y - 300.0) / list.size())
 	var y0 := 338.0 if mode == "title" else 236.0
 	for i in list.size(): if list[i][0] == hover: pick = i
 	pick = mini(pick, list.size() - 1); train = lerpf(train, pick, 1.0 - exp(-dt * 16.0))
@@ -77,7 +79,7 @@ func _draw() -> void:
 	draw_circle(Vector2(X - 4, ty + 14), 2.4, Color.WHITE); draw_circle(Vector2(X + 4, ty + 14), 2.4, Color.WHITE)
 	name_in.visible = mode == "title"; code_in.visible = side == "join"
 	if mode == "title": _card(S, e)
-	else: Kit.keys(self, Vector2(136, S.y - 46), [["Esc", Loc.t("Resume")], ["E", Loc.t("Powers")], ["M", Loc.t("World map")]], e)
+	else: Kit.keys(self, Vector2(136, S.y - 46), [["Tab", Loc.t("Resume")], ["E", Loc.t("Powers")], ["M", Loc.t("World map")]], e)
 	match side:
 		"settings": _settings(S)
 		"join": _join(S)
@@ -88,12 +90,12 @@ func _draw() -> void:
 func _card(S: Vector2, e: float) -> void:
 	## Who you are, and which language you read.
 	var y := S.y - 112.0
-	Kit.plate(self, Rect2(134, y, 500, 72), Game.HERO_COLORS[Game.color]); name_in.position = Vector2(162, y + 14); name_in.size = Vector2(196, 44)
-	for i in 8:
-		var c := Vector2(384 + i * 30, y + 36); var h := hot("c%d" % i, Rect2(c - Vector2(15, 20), Vector2(30, 40)), func(): Game.color = i; ui.on_color.call())
+	Kit.plate(self, Rect2(134, y, 516, 72), Game.HERO_COLORS[Game.color]); name_in.position = Vector2(162, y + 14); name_in.size = Vector2(196, 44)
+	for i in Game.HERO_COLORS.size():
+		var c := Vector2(378 + i * 22, y + 36); var h := hot("c%d" % i, Rect2(c - Vector2(11, 20), Vector2(22, 40)), func(): Game.color = i; ui.on_color.call())
 		var on: bool = i == Game.color
-		if on: draw_circle(c, 14, Color.WHITE, true, -1, true)
-		draw_circle(c, (10.0 if on else 9.0) + h * 2.5, Game.HERO_COLORS[i], true, -1, true)
+		if on: draw_circle(c, 11.5, Color.WHITE, true, -1, true)
+		draw_circle(c, (8.5 if on else 7.5) + h * 2.0, Game.HERO_COLORS[i], true, -1, true)
 	var x := S.x - 40.0
 	for i in range(2, -1, -1):
 		var l: Array = Loc.LANGS[i]; var w := Kit.width(l[1], 17, "bold") + 34; x -= w; pill("lang" + l[0], Rect2(x, S.y - 74, w, 38), l[1], Loc.lang == l[0], func(): ui.set_lang(l[0])); x -= 8

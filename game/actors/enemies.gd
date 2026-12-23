@@ -25,6 +25,8 @@ func _ready() -> void:
 	Net.on("espawn", _on_spawn); Net.on("esnap", _on_snap); Net.on("ehit", _on_hit); Net.on("edie", _on_die); Net.on("egone", _on_gone)
 	Net.on("wind", func(_f, a): var e = by_id.get(a[0]); if e: e.rig_wind(a[1]))
 	Net.on("ecast", _on_cast)
+	Net.on("eblink", func(_f, a): var e = by_id.get(a[0]); if e: e.blinked(a[1]))
+	Net.on("emend", func(_f, a): var e = by_id.get(a[0]); var o = by_id.get(a[1]); if e and o: Fx.beam(e.center(), o.center(), Color("6dff94"), 0.22, 0.3); Fx.shell(o.center(), o.rad * 1.8, Color("6dff94"), 0.3); o.shown = 2.0)
 	Net.on("camp", func(_f, a): apply_camps([a]); if Game.player and Game.player.global_position.distance_to(camps[a[0]].p) < 90.0: Game.toast(Loc.t("Camp cleared. It will be quiet here for a while."), Color("8dffb0")))
 	Net.on("tele", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.telegraph(a[1], a[2], a[3], a[4] * e.dm, a[5], _ctx(e)))
 	Net.on("line", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.line(a[1], a[2], a[3], a[4], a[5], a[6] * e.dm, a[7], _ctx(e)))
@@ -54,7 +56,7 @@ func apply_camps(l: Array) -> void: for a in l: camps[a[0]].until = Time.get_tic
 # ------------------------------------------------------------------ spawning
 func spawn(type: String, p: Vector3, level: float, elite := -1, deck := [], camp := -1) -> Enemy:
 	## Host only.
-	if deck.is_empty(): deck = BossDB.roll(rng, type.substr(5), Game.tier()) if type.begins_with("boss:") else EnemyDB.build_deck(rng, type, level, elite)
+	if deck.is_empty(): deck = BossDB.roll(rng, type.substr(5), int(Geo.boss_level(type.substr(5)) * 0.55)) if type.begins_with("boss:") else EnemyDB.build_deck(rng, type, level, elite)
 	next_id = next_id % 60000 + 1
 	while by_id.has(next_id): next_id += 1
 	Net.cast_all("espawn", [next_id, type, p, level, elite, deck, 1.0, camp])
@@ -97,13 +99,14 @@ var dry := 999.0               # kills since the last module; the very first kil
 func kill(e: Enemy, by: int) -> void:
 	if e.dead or e.is_dummy(): return
 	e.dead = true
-	var got := Loot.boss(rng, e.type, Game.tier()) if e.boss else Loot.enemy(rng, e.def, e.level, e.elite, e.deck, dry)
+	var got := Loot.boss(rng, e.type, Geo.boss_level(e.type)) if e.boss else Loot.enemy(rng, e.def, e.level, e.elite, e.deck, dry)
 	if Game.practice: got = {"items": [], "gold": 0, "module": false}
 	var items: Array = got.items; var gold: int = got.gold
 	if not e.boss: dry = 0.0 if got.module else dry + Loot.worth(e.def)
 	if e.def.get("split", false) and e.rig.k > 0.7 and e.level >= 0:
 		for i in 2:
-			var s := spawn("slime", e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6, -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false
+			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6, -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false
+	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, e.position + Vector3.UP * 0.1 if not e.flying else Combat.I._floor(e.position), b[0], 0.75, float(b[1]), b[2]])
 	if e.camp >= 0:
 		var c: Dictionary = camps[e.camp]; c.left -= 1
 		if c.left <= 0 and c.live: Net.cast_all("camp", [e.camp, CAMP_REST])
@@ -189,7 +192,9 @@ func _on_snap(_from: int, a: Array) -> void:
 
 # ------------------------------------------------------------------ director
 func level_at(p: Vector3) -> float:
-	return Geo.BIOME_TIER[World.I.biome(p.x, p.z)] + Game.tier() * 0.85 + clampf(Vector2(p.x, p.z).distance_to(Geo.TOWNS[0].p) / 700.0, 0.0, 1.0) * 0.5
+	## 0 at home to about 10 in the city. Where you are counts, what you have beaten hardly does.
+	var b := World.I.biome(p.x, p.z)
+	return Geo.LEVEL[b] * 0.85 + Game.tier() * 0.12 + (clampf(Vector2(p.x, p.z).distance_to(Geo.TOWNS[0].p) / 300.0, 0.0, 1.0) * 0.4 if b == Geo.B.PLAINS else 0.2)
 
 func in_town(p: Vector3) -> bool:
 	for t in Geo.TOWNS: if Vector2(p.x, p.z).distance_to(t.p) < t.r + (18.0 if t.b == 0 else 2.0): return true
@@ -226,8 +231,7 @@ func _director() -> void:
 			if s != Vector3.INF and _free(s):
 				var b := World.I.biome(s.x, s.z)
 				var t := EnemyDB.pick(rng, b)
-				var n := mini(1 + rng.randi() % 3, cap - cnt)
-				if EnemyDB.E[t].ai in ["tank", "turret"]: n = 1
+				var n := clampi(EnemyDB.group(rng, t), 1, maxi(cap - cnt, 2))
 				for i in n:
 					var q := s + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4)); q.y = World.I.height(q.x, q.z)
 					if World.I.blocked(q.x, q.z) or q.y < 0.2: continue

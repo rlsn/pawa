@@ -3,7 +3,7 @@ extends Scr
 ## Full-screen moments: boss perks as punched tickets, and the finale.
 var kind := ""; var choices: Array = []; var chosen := ""; var out := 0.0
 var done: Callable
-const PERK_ICON := {"cardio": "p_shoes", "legday": "p_jump", "vits": "heart", "fiber": "p_batt", "thick": "p_hard", "vamp": "steal", "luck": "p_crit", "insure": "bubble", "dash": "p_dash", "crit": "crit", "wage": "coin"}
+const PERK_ICON := {"cardio": "p_shoes", "legday": "p_jump", "vits": "heart", "fiber": "p_batt", "thick": "p_hard", "vamp": "steal", "luck": "p_crit", "insure": "bubble", "dash": "p_dash", "crit": "crit"}
 
 static func icon(k: String) -> String: return PERK_ICON.get(k, "k_" + k)
 
@@ -54,10 +54,11 @@ func _victory(S: Vector2) -> void:
 	Kit.text(self, Vector2(c.x, c.y - 132), Loc.t("End of the line. The Algorithm recommends: a nap."), 21, Color.WHITE, "bold", 1, S.x - 120, 5)
 	var w := minf(980.0, S.x - 160.0); var x0 := c.x - w * 0.5; var y := c.y - 50.0; var go := rise(0.4, 0.55)
 	draw_line(Vector2(x0, y), Vector2(x0 + w, y), Color(1, 1, 1, 0.14), 12.0, true); draw_line(Vector2(x0, y), Vector2(x0 + w * go, y), Kit.HOT, 12.0, true)
-	for i in 6:
-		var x := x0 + w * i / 5.0; var on := go >= i / 5.0 - 0.001; Kit.stop(self, Vector2(x, y), 14.0, Kit.SUN, 1.0 if on else 0.0)
+	var nb := Geo.ARENAS.size() - 1.0
+	for i in Geo.ARENAS.size():
+		var x := x0 + w * i / nb; var on := go >= i / nb - 0.001; Kit.stop(self, Vector2(x, y), 14.0, Kit.SUN, 1.0 if on else 0.0)
 		if on: draw_polyline(PackedVector2Array([Vector2(x - 6, y), Vector2(x - 1, y + 5), Vector2(x + 7, y - 6)]), Kit.INK, 3.5, true)
-		Kit.text(self, Vector2(x, y + 42), Loc.t(Geo.BOSS_NAME[Geo.ARENAS[i].boss]), 15, Color(1, 1, 1, 1.0 if on else 0.35), "bold", 1, w / 5.0 - 12, 4)
+		Kit.text(self, Vector2(x, y + (42 if i % 2 == 0 else -26)), Loc.t(Geo.BOSS_NAME[Geo.ARENAS[i].boss]), 15, Color(1, 1, 1, 1.0 if on else 0.35), "bold", 1, w / nb * 1.9, 4)
 	var cols := [["Monsters defeated", str(int(s.kills))], ["Deaths", str(int(s.deaths))], ["Minutes played", str(int(s.time / 60.0))], ["Biggest hit", str(int(s.best))]]
 	for i in 4:
 		var x := c.x + (i - 1.5) * 230.0; Kit.text(self, Vector2(x, c.y + 98), cols[i][1], 50, Color.WHITE, "num", 1, 210, 6); Kit.text(self, Vector2(x, c.y + 126), Loc.t(cols[i][0]), 16, Kit.DIM, "bold", 1, 210)

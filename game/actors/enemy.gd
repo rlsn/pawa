@@ -55,6 +55,16 @@ var sep_t := 0
 var fx_key := -1
 var anim_skip := 0
 var lazy := 0.0
+# traits, see EnemyDB.TRAIT
+var blink_t := 2.0
+var ward_t := 1.0
+var dash_t := 2.0              # until the next charge
+var dash_w := 0.0              # lining up
+var dash_go := 0.0             # charging
+var dash_dir := Vector3.ZERO
+var dash_hit := {}
+var woken := false
+var watched := false
 
 func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> void:
 	eid = id; type = t; level = lv; elite = el; deck = dk; home = p
@@ -67,7 +77,7 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	if not boss: dm *= lerpf(0.6, 1.0, clampf(lv / 1.5, 0.0, 1.0))   # the starter area forgives
 	position = p; net_pos = p; last_pos = p
 	var r: Array = def.rig
-	rig = Rig.new().build(r[0], Color(r[1]), Color(r[2]), Color(r[3]), Color(r[4]) if el < 0 else EnemyDB.ELITE[el].c, sc)
+	rig = Rig.new().build(r[0], Color(r[1]), Color(r[2]), Color(r[3]), Color(r[4]) if el < 0 else EnemyDB.ELITE[el].c, sc * def.get("k", 1.0))
 	add_child(rig)
 	if el >= 0: aura = Color(EnemyDB.ELITE[el].c, 0.9)
 	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": def.get("delay", 0.5), "rech": def.get("rech", 1.5) * 0.72, "mana": 9999, "regen": 999, "cap": dk.size(), "spread": 3.0, "always": "", "affix": {}}, dk)
@@ -89,7 +99,12 @@ func _hitbox(r: float, hh: float) -> void:
 
 func center() -> Vector3: return global_position + Vector3.UP * half
 func title() -> String: return Loc.f("{0} {1}", [Loc.t(EnemyDB.ELITE[elite].n), Loc.t(def.n)]) if elite >= 0 else Loc.t(def.n)
-func armor_at(_p: Vector3) -> float: return 1.0
+func armor_at(p: Vector3) -> float:
+	## Asked on the shooter's own machine, so it only uses what everybody can see.
+	if winding or frozen: return 1.0
+	if def.has("guard"): var o := p - center(); return def.guard if Vector3(o.x, 0, o.z).normalized().dot(Vector3(-sin(yaw), 0, -cos(yaw))) > 0.25 else 1.0
+	if def.has("shy") and spd < 0.6: return 0.3
+	return 1.0
 func reflects(_p, _at: Vector3) -> bool: return false
 func is_dummy() -> bool: return type == "dummy"
 
@@ -129,7 +144,7 @@ func visuals(dt: float) -> void:
 func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 	if dead: return
 	if is_dummy(): hp = maxhp; rig.atk = 1.0
-	hp -= dmg
+	hp -= dmg; woken = true
 	credit[from] = credit.get(from, 0.0) + dmg
 	var heavy := 0.12 if boss else (0.45 if def.get("ai", "") == "tank" or elite >= 0 else 1.0)
 	kbv += kb * heavy
@@ -164,6 +179,7 @@ func host_tick(dt: float) -> void:
 	if hp <= 0.0: Enemies.I.kill(self, credit.keys().reduce(func(a, b): return a if credit[a] >= credit[b] else b) if not credit.is_empty() else 0); return      # burnt or poisoned: whoever did the most
 	var slow := Combat.I.slow_at(global_position) * (1.0 - chill * 0.55)
 	if frozen or stun > 0.0: _physics(Vector3.ZERO, dt); winding = false; return
+	if def.has("ward"): _ward(dt)
 	power.tick(dt * slow)
 	think(dt * slow)
 
@@ -182,6 +198,14 @@ func think(dt: float) -> void:
 	var dir := flat / maxf(dist, 0.01)
 	var want := Vector3.ZERO
 	var lo: float = def.rng[0]; var hi: float = def.rng[1]
+	if def.has("ambush") and not woken:
+		if dist < def.ambush: woken = true; Sfx.at("roar", position, -6.0)
+		_physics(Vector3.ZERO, dt); return
+	if def.has("dash") and _charge(dt, to, dist): return
+	if def.has("blink"): _blink(dt, dist)
+	if def.has("shy"):
+		watched = Game.players().any(func(p): return not p.down and _looks(p))
+		if watched and wind <= 0.0: winding = false; _physics(Vector3.ZERO, dt); return
 	if wind > 0.0:
 		wind -= dt; winding = true
 		aim_dir = aim_dir.slerp(_lead(to), clampf(dt * 5.0, 0, 1)) if aim_dir.dot(to.normalized()) > -0.95 else to.normalized()
@@ -210,6 +234,49 @@ func think(dt: float) -> void:
 		wind = def.get("wind", 0.4); aim_dir = to.normalized(); lead_skill = randf_range(0.45, 1.05)
 		Net.cast_all("wind", [eid, wind])
 	_physics(want, dt)
+
+func _looks(p: Node3D) -> bool:
+	var a: float = p.yaw if "yaw" in p else p.rig.rotation.y
+	var o: Vector3 = center() - p.center(); return o.length() < 60.0 and Vector3(o.x, 0, o.z).normalized().dot(Vector3(-sin(a), 0, -cos(a))) > 0.62
+
+func _charge(dt: float, to: Vector3, dist: float) -> bool:
+	## Lines up in a red lane, then runs down it. True while it is busy with that.
+	if dash_w > 0.0:
+		dash_w -= dt; winding = true; yaw = lerp_angle(yaw, atan2(-dash_dir.x, -dash_dir.z), clampf(dt * 14.0, 0, 1))
+		if dash_w <= 0.0: dash_go = 0.62; dash_hit.clear(); winding = false
+		_physics(Vector3.ZERO, dt); return true
+	if dash_go > 0.0:
+		dash_go -= dt; vel = dash_dir * 27.0 + (Vector3.ZERO if flying else Vector3(0, vel.y, 0)); _physics(dash_dir * 27.0, dt)
+		for p in Game.players():
+			if p.down or dash_hit.has(p.pid) or p.center().distance_to(center()) > rad + 1.0: continue
+			dash_hit[p.pid] = true; Net.send_to(p.pid, "bump", [15.0 * dm, dash_dir * 12.0 + Vector3.UP * 6.0])
+		if dash_go <= 0.0: idle_t = 0.5; vel *= 0.25
+		return true
+	dash_t -= dt
+	if dash_t > 0.0 or wind > 0.0 or not grounded and not flying or dist < 4.0 or dist > 19.0 or not _sees(): return false
+	dash_t = def.dash * randf_range(0.8, 1.3); dash_w = 0.7; dash_dir = to.normalized() if flying else Vector3(to.x, 0, to.z).normalized()
+	Net.cast_all("wind", [eid, 0.7]); Net.cast_all("line", [eid, Vector3(position.x, World.I.height(position.x, position.z) + 0.1, position.z), Vector3(to.x, 0, to.z).normalized(), 17.0, rad * 1.5, 0.7, 0.0, 0])
+	return true
+
+func _blink(dt: float, dist: float) -> void:
+	blink_t -= dt
+	if blink_t > 0.0 or wind > 0.0 or dist > 45.0: return
+	blink_t = def.blink * randf_range(0.7, 1.3)
+	for i in 8:
+		var a := randf() * TAU; var q: Vector3 = target.global_position + Vector3(cos(a), 0, sin(a)) * randf_range(maxf(def.rng[0], 5.0), def.rng[1] * 0.8); q.y = World.I.height(q.x, q.z)
+		if q.y < -0.5 or World.I.blocked(q.x, q.z) or Enemies.I.in_town(q) or absf(q.y - target.global_position.y) > 12.0: continue
+		if flying: q.y = maxf(q.y, 0.0) + def.alt
+		Net.cast_all("eblink", [eid, q]); return
+
+func blinked(q: Vector3) -> void:
+	var c := center(); Fx.shell(c, rad * 2.2, rig.glow, 0.3); position = q; net_pos = q; last_pos = q; vel = Vector3.ZERO; Fx.shell(center(), rad * 2.6, rig.glow, 0.35); Fx.beam(c, center(), rig.glow, 0.25, 0.2); Sfx.at("blink", q, -8.0)
+
+func _ward(dt: float) -> void:
+	ward_t -= dt
+	if ward_t > 0.0: return
+	ward_t = 0.8; var best: Enemy = null
+	for o: Enemy in Enemies.I.units: if o != self and not o.boss and not o.dead and o.hpf < 0.97 and not o.def.has("ward") and o.position.distance_to(position) < def.ward and (best == null or o.hpf < best.hpf): best = o
+	if best: best.hp = minf(best.hp + best.maxhp * 0.07, best.maxhp); Net.cast_all("emend", [eid, best.eid])
 
 func _lead(to: Vector3) -> Vector3:
 	var v: Vector3 = target.velocity if "velocity" in target else Vector3.ZERO

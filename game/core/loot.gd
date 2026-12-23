@@ -36,9 +36,33 @@ static func _module(rng: RandomNumberGenerator, own: Array, tier: float) -> Stri
 		if rng.randf() < OWN_KEEP[Mods.get_mod(id).rar]: own.erase(id); return id
 	return Mods.roll(rng, tier)
 
-static func boss(rng: RandomNumberGenerator, type: String, tier: int) -> Dictionary:
+static func boss(rng: RandomNumberGenerator, type: String, level: int) -> Dictionary:
 	## The signature is certain. Everything else is a bonus.
-	return {"gold": 110 + 45 * tier, "items": ["m:" + BossDB.B[type].sig, "m:" + Mods.roll(rng, 3.0 + tier), "m:" + Mods.roll(rng, 3.0 + tier), Game.pack_pot(Mods.roll_potential(rng, 2.5 + tier * 0.8))]}
+	var t := level * 0.6; return {"gold": 90 + 40 * level, "items": ["m:" + BossDB.B[type].sig, "m:" + Mods.roll(rng, 3.0 + t), "m:" + Mods.roll(rng, 3.0 + t), Game.pack_pot(Mods.roll_potential(rng, 2.5 + t * 0.8))]}
+
+static func shelf(rng: RandomNumberGenerator, level: int, luck: float) -> Array:
+	## Seven things for sale. Further out the shelves hold rarer goods: the floor under every
+	## module and potential rises with the level, and the snack makes way for a second potential.
+	var t := 0.5 + level * 0.65 + luck; var its := []; var low := level / 5; var star := mini(level / 3 + (1 if level > 0 else 0), 4)
+	for k in 4: its.append("m:" + at_least(rng, t, star if k == 0 else low, [-1, Mods.T.PROJ, Mods.T.MOD, Mods.T.MULTI][k]))
+	its.append(Game.pack_pot(pot_at_least(rng, t, mini((level + 1) / 3, 3))))
+	its.append(Game.pack_pot(pot_at_least(rng, t, mini(level / 4, 2))) if level >= 4 else ["cola", "brew", "rage", "soup"][rng.randi() % 4]); its.append("heart")
+	return its
+
+static func at_least(rng: RandomNumberGenerator, tier: float, rar: int, type := -1) -> String:
+	var best := "spark"; var br := -1
+	for i in 60:
+		var id := Mods.roll(rng, tier + i * 0.25, type); var q: int = Mods.get_mod(id).rar      # keeps looking in ever better places
+		if q >= rar: return id
+		if q > br: best = id; br = q
+	return best
+
+static func pot_at_least(rng: RandomNumberGenerator, tier: float, rar: int) -> Dictionary:
+	var p := Mods.roll_potential(rng, tier)
+	for i in 60:
+		if p.rar >= rar: break
+		p = Mods.roll_potential(rng, tier + i * 0.25)
+	return p
 
 static func chest(rng: RandomNumberGenerator, kind: int, tier: float) -> Array:
 	## Lunchbox, safe, briefcase.

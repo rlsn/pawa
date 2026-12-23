@@ -2,6 +2,19 @@
 
 ## 0.2.0
 
+The world is new, so metro stations in an old solo game have to be found again. Everything else you own is kept.
+
+- A bigger world with eleven regions on eleven levels. Four are new: Retirement Acres, Mindful Meadows, The Crunch and 404 Flats. You can always walk from one level to the next without crossing a harder place.
+- Monsters get tougher with every level, and shops, chests and capsule machines get better, up to legendary modules. Place signs and the map show the level.
+- 34 new monsters, 55 in all, with new habits: some vanish and reappear, charge, mend others, pose as furniture, or only move when nobody looks.
+- Five new world bosses with their own signature modules: The Homeowners in the starting region, The Headhunter, Inner Peace, Burn Rate and Blue Screen. The Algorithm wakes when the other ten are down.
+- Your look: outfits, hair, hats, glasses, things to wear on your back, and colours for all of it, from the title screen or the pause menu. Friends see it too.
+- Every region has its own music, with its own drums when a fight starts.
+- Taking the metro is a short ride instead of a jump. Any key or click skips it.
+- Chat in co-op rooms: Enter opens it. Joining, leaving, going down and boss kills show up there too. `-ping` shows your delay to the room server.
+- Tab opens and closes the menu without leaving full screen.
+- The perk that paid a coin every second is gone. A saved game that had it gets a new choice.
+- Being knocked out brings you to the nearest metro station you know.
 - Noita's Greek modules: Tau, Zeta, Mu, Phi and Sigma join Alpha, Gamma and Omega (which used to be called First Impression, Last Laugh and Everything Everywhere).
 - Divide by 2, 3, 4 and 10. Several in a row multiply, and they work on any module. Copy-Paste and Reply All became Divide by 2 and 3.
 - More logic: Otherwise and End If, so a condition can rule over whole groups of modules, If: Crowded Sky, Echo, Random Pick, Same Again, Lucky Dip and Everyone, Now.

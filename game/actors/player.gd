@@ -58,18 +58,21 @@ func _ready() -> void:
 	var cs := CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.38; c.height = 1.75; cs.shape = c; cs.position.y = 0.875
 	add_child(cs)
 	fx = PerkFx.new(self); add_child(fx)
-	rig = Rig.new().build("hero", Game.HERO_COLORS[Game.color], Color("343a52"), Color("f0c8a4"), Color("9ff4ff"))
-	add_child(rig)
+	rig = Look.hero(Game.color, Game.look); add_child(rig)
 	cam = Camera3D.new(); cam.far = 1500; cam.near = 0.08; cam.top_level = true; add_child(cam); cam.make_current()
 	max_hp = Game.max_hp(); hp = max_hp
 	Net.on("bump", func(_f, a): if can_be_hit(): hurt(a[0], 0, a[1], Enemies.I.boss))
 	Net.on("revive", func(f, _a): if down: _get_up(0.5); Game.toast(Loc.f("{0} picked you up", [Game.name_of(f)]), Color("8dffb0")))
 
+func restyle() -> void:
+	## New clothes, same pose.
+	var old := rig; rig = Look.hero(Game.color, Game.look); rig.rotation = old.rotation; rig.position = old.position; rig.visible = old.visible; add_child(rig); old.queue_free(); rig.animate(0.0, 0.0)
+
 func center() -> Vector3: return global_position + Vector3.UP * 0.95
 func can_be_hit() -> bool: return not down and iframe <= 0.0
 func aim_flat() -> Vector3: return Vector3(-sin(yaw), 0, -cos(yaw))
 func look_dir() -> Vector3: return Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
-func has_control() -> bool: return Game.playing and not down and (not Game.ui_open or Game.ui.build.visible)      # you can walk while you build
+func has_control() -> bool: return Game.playing and not down and not Game.typing and (not Game.ui_open or Game.ui.build.visible)      # you can walk while you build
 func turn(rel: Vector2) -> void:
 	var s: float = 0.0023 * Game.settings.sens
 	yaw -= rel.x * s
@@ -175,11 +178,10 @@ func _jump(v: float) -> void:
 func launch(v: float) -> void:
 	velocity.y = maxf(velocity.y, v); launched = true; coyote = 0.0; jumps = maxi(jumps, 1)
 
-func teleport(p: Vector3) -> void:
+func teleport(p: Vector3, quiet := false) -> void:
 	p.y = maxf(p.y, World.I.height(p.x, p.z) + 0.05)
-	Fx.shell(center(), 1.8, Color("4dffd2"), 0.3)
+	if not quiet: Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -5.0)
 	global_position = p; velocity *= 0.4; iframe = maxf(iframe, 0.2)
-	Sfx.play("blink", -5.0)
 
 # ------------------------------------------------------------------ casting
 func aim_point() -> Vector3:
@@ -288,6 +290,7 @@ func _status(dt: float) -> void:
 		return
 	wet_t = maxf(wet_t - dt, 0.0); chill = maxf(chill - dt * 0.35, 0.0)
 	if World.I.rain > 0.5 and global_position.y > 0: wet_t = maxf(wet_t, 0.5)
+	if is_on_floor() and World.I.lava(global_position.x, global_position.z) and not Game.has("hotshoe") and not god: burn = 2.0; hurt(16.0 * dt, 1, Vector3.ZERO, null, true)
 	if burn > 0.0: burn -= dt; hurt(4.5 * dt, 1, Vector3.ZERO, null, true)
 	if tox > 0.0: tox -= dt; hurt(2.6 * dt, 8, Vector3.ZERO, null, true)
 	var r := Game.stat("hps") + (max_hp * 0.05 if hurt_t > 6.0 else 0.0)
@@ -312,7 +315,7 @@ func _get_up(f: float) -> void:
 func respawn() -> void:
 	var best := spawn_point; var bd := 1e9
 	for p in World.I.data.poi:
-		if p.t == "station" and Game.stations.has(str(p.id)):
+		if p.t == "station" and Game.stations.has(p.n):
 			var d: float = p.p.distance_to(global_position)
 			if d < bd: bd = d; best = p.p + Vector3(0, 0.3, 3.0)
 	global_position = best

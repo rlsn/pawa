@@ -18,6 +18,7 @@ var host_id := 1
 var room := ""
 var peers := {}                    # id -> {name, color}
 var ping_ms := 0
+signal ponged
 var bytes_out := 0
 var bytes_in := 0
 var _h := {}
@@ -71,6 +72,9 @@ func join(url: String, code: String, pname: String, color: int) -> void:
 	if ws.connect_to_url(url + "?room=" + code.uri_encode()) != OK:      # the code is in the address so a router can find the room
 		_drop("Could not reach the server")
 
+func ping() -> void:      # answers with ponged
+	if ws and online: _ping_t = 2.0; ws.send_text(JSON.stringify({"t": "ping", "c": Time.get_ticks_msec()}))
+
 func leave() -> void:
 	if ws: ws.close()
 	ws = null
@@ -122,7 +126,7 @@ func _ctl(s: String) -> void:
 		"host":
 			host_id = int(m.id); is_host = host_id == my_id
 			host_changed.emit()
-		"pong": ping_ms = Time.get_ticks_msec() - int(m.c)
+		"pong": ping_ms = Time.get_ticks_msec() - int(m.c); ponged.emit()
 		"error":
 			var r := str(m.get("msg", "Refused"))
 			_drop(r)

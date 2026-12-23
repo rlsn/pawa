@@ -9,8 +9,9 @@ var t0 := 0
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--scene="): scene = a.trim_prefix("--scene=")
 	seed(3); Enemies.I.rng.seed = 3
-	Game.reset_profile(); Game.settings.quality = 2; Game.settings.lang = "en"
-	for a in OS.get_cmdline_user_args(): if a.begins_with("--lang="): get_parent().ui.set_lang(a.trim_prefix("--lang="))
+	Game.reset_profile(); Game.look = Look.fix([]); Game.settings.quality = 2; Game.settings.lang = "en"
+	var lang := "en"; for a in OS.get_cmdline_user_args(): if a.begins_with("--lang="): lang = a.trim_prefix("--lang=")
+	get_parent().ui.set_lang(lang)
 	if scene == "title":
 		var m: MenuUi = get_parent().ui.menu; await wait(1.6); await snap(); m.hover = "host"; m.kb = true; m._side("settings"); await wait(0.6); await snap(); m._side("join"); await wait(0.6); await snap(); finish(); return
 	if scene == "museum":
@@ -22,18 +23,76 @@ func _ready() -> void:
 			await snap()
 		check("every monster has a portrait", m.faces.size() == EnemyDB.E.size() + BossDB.B.size())
 		var e := InputEventKey.new(); e.physical_keycode = KEY_ESCAPE; e.pressed = true; Input.parse_input_event(e); await wait(0.3); check("Esc goes back to the title", u.in_title() and not m.visible and not get_viewport().disable_3d); finish(); return
+	if scene == "looks":
+		var u: Ui = get_parent().ui; await wait(0.5); await snap(); u.open_look(); await wait(2.0); await snap()
+		var l := u.looks; l._wear(Look.OUTFIT, 5); l._go(1); await wait(1.0); l._wear(Look.HAIR, 4); l._go(2); await wait(1.0); await snap(); l._wear(Look.HAT, 0); l._go(3); await wait(1.0); await snap(); l._wear(Look.BACK, 2); l._go(4); await wait(1.0); await snap()
+		check("a thumbnail for every option", l.thumbs.size() == Look.size(4)); check("looks survive saving", Look.fix(JSON.parse_string(Game._pack()).look) == Game.look and Game.look[0] == 5)
+		check("nonsense is made safe", Look.fix([99, -4, "x", null]) == [Look.size(0) - 1, 0, 0, 0, 0, 0, 0, 0, 0])
+		u.close_look(); await wait(0.2); check("closing goes back to the title", u.in_title() and not get_viewport().disable_3d)
+		var vp := MuseumUi.room(self, Vector2i(1920, 1080)); var c: Camera3D = vp.get_node("cam"); vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; u.visible = false
+		var tr := TextureRect.new(); var cl := CanvasLayer.new(); cl.layer = 50; add_child(cl); var bg := ColorRect.new(); bg.color = Color("241d3d"); bg.set_anchors_preset(Control.PRESET_FULL_RECT); cl.add_child(bg); tr.texture = vp.get_texture(); tr.set_anchors_preset(Control.PRESET_FULL_RECT); tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; cl.add_child(tr)
+		for page in 4:
+			var row := []
+			for i in 14:
+				var lk := [i % 11, i % 12, i % 14, i % 10, i % 10, i % 6, (i * 5) % 12, i % 10, i % 8] if page % 2 == 0 else [(i * 3 + 4) % 11, (i * 7 + 2) % 12, (i + 5) % 14, (i * 3 + 1) % 10, (i + 3) % 10, (i * 3) % 10, (i * 5 + 3) % 12, (i * 3) % 10, i % 8]
+				var r := Look.hero(i, lk); vp.get_node("hall").add_child(r); r.position = Vector3((i % 7 - 3) * 1.35, 0.0 if i > 6 else 2.75, 0.0); for q in 12: r.animate(0.05, 6.0 if page > 1 else 0.0)
+				r.rotation.y = PI - 0.4 if page < 2 else 0.5; row.append(r)
+			c.look_at_from_position(Vector3(0, 2.7, 11.6), Vector3(0, 2.5, 0)); await wait(0.3); await snap(); for r in row: r.queue_free()
+		finish(); return
 	if scene in ["newgame", "rhost", "rjoin"]: await call("s_" + scene); finish(); return
 	if scene == "roofs":
 		var m := get_parent(); m.ui.menu.visible = false; m.set_process(false); m.hero.rotation.y = 0.5
-		for q in [Vector3(-56.4, 0, 154.5), Vector3(51.6, 0, 138.4), Vector3(35.3, 0, 138.3), Vector3(6.2, 0, 137.9), Vector3(-40, 0, 138), Vector3(-148.5, 0, 108.4)]:
-			for off in [Vector3(3.5, 0, -3.5), Vector3(-3.5, 0, 3.5)]:
-				var x: Vector3 = q + off; x.y = World.I.ground_ray(Vector3(x.x, 70, x.z), 0, 60); m.hero.position = x; var c := x + Vector3(1.2, 1.5, 5.0); m.tcam.look_at_from_position(c, x + Vector3(-1.2, 1.7, -2.0)); World.I.cam_pos = c; World.I.stream_props(c); await wait(0.25); await snap()
+		# where could the hero stand? A flat roof, room for the camera behind, a skyline ahead (-z, a little to the left)
+		var top := func(x: float, z: float) -> float: World.I.stream_props(Vector3(x, 0, z)); return World.I.ground_ray(Vector3(x, 120, z), 0, 150)
+		var good := []; var C := Geo.CITY
+		for ix in range(-34, 35):
+			for iz in range(-34, 35):
+				var x := C.x + ix * 4.0; var z := C.y + iz * 4.0; var h: float = top.call(x, z)
+				if h < 20.0 or h > 46.0: continue
+				var flat := true
+				for o in [Vector2(2, 0), Vector2(-2, 0), Vector2(0, 2), Vector2(0, -2), Vector2(1.2, 5.2), Vector2(0.5, 3.5)]: if absf(top.call(x + o.x, z + o.y) - h) > 0.35: flat = false; break
+				if not flat: continue
+				var sc := 0.0
+				for i in 7:
+					var dir := Vector2(0, -1).rotated(-0.75 + i * 0.2)
+					for d in [9.0, 15.0, 22.0, 32.0, 45.0, 60.0, 80.0, 105.0]: var y: float = top.call(x + dir.x * d, z + dir.y * d); sc += (-3.0 if y > h - 1.0 else 0.4) if d < 25.0 else (clampf((y - h) * 0.12, 0.0, 1.6) - (2.0 if y - h > d * 0.8 else 0.0))
+				good.append([sc, Vector3(x, h, z)])
+		good.sort_custom(func(p, q): return p[0] > q[0]); var used := []
+		for q in good:
+			if used.any(func(u): return u.distance_to(q[1]) < 14.0): continue
+			used.append(q[1]); print("  roof ", q); m.hero.position = q[1]; var c: Vector3 = q[1] + Vector3(1.0, 1.55, 4.9); m.tcam.look_at_from_position(c, q[1] + Vector3(-1.75, 1.95, -2.0)); World.I.cam_pos = c; World.I.stream_props(c); await wait(0.4); await snap()
+			if used.size() >= 8: break
 		finish(); return
 	get_parent().start("solo", ""); await wait(0.4); P = Game.player; P.bot = {"x": false}; Game.stats.time = 200.0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; Game.ui.want_lock = false
 	t0 = Time.get_ticks_msec()
 	await call("s_" + scene)
 	finish()
+
+func s_ride() -> void:
+	var by := {}; for n in Game.poi.nodes.values(): if n.d.t == "station": by[n.d.n] = n.d; Game.stations[n.d.n] = true
+	var u: Ui = Game.ui
+	for pair in [[0, 3], [6, 7], [2, 1], [4, 9], [5, 8]]:
+		var a: Dictionary = by[Geo.TOWNS[pair[0]].n]; var b: Dictionary = by[Geo.TOWNS[pair[1]].n]; P.global_position = a.p + Vector3(0, 0.4, 2.6); await wait(0.3); u.open_map(true); u.map._ride(b)
+		if pair[0] == 0: await wait(0.25); await snap()
+		await wait(1.5 if pair[0] else 1.2); await snap(); await wait(1.9); await snap()
+		if pair[0] == 0: await wait(1.55); await snap()
+		var n := 0; while u.ride.visible and n < 40: await wait(0.1); n += 1
+		check("%s to %s" % [a.n, b.n], P.global_position.distance_to(b.p) < 6.0 and not Game.ui_open and not get_viewport().disable_3d)
+	P.global_position = by[Geo.TOWNS[0].n].p; await wait(0.2); u.open_map(true); u.map._ride(by[Geo.TOWNS[1].n]); await wait(0.9); var t1 := Time.get_ticks_msec(); u.ride.skip(); while u.ride.visible: await wait(0.05)
+	check("skipping takes about a second (%d ms)" % (Time.get_ticks_msec() - t1), Time.get_ticks_msec() - t1 < 1300)
+	var r := by.values().map(func(d): return d.p.distance_to(P.global_position)); P.respawn(); check("you wake up at the nearest station", P.global_position.distance_to(by[Geo.TOWNS[1].n].p) < 6.0); r.clear()
+
+func tap(k: Key) -> void:
+	for on in [true, false]: var e := InputEventKey.new(); e.keycode = k; e.physical_keycode = k; e.pressed = on; Input.parse_input_event(e); await wait(0.05)
+
+func s_music() -> void:
+	## Stand in every biome in turn and listen: the right record, at a sensible loudness, never silence.
+	P.god = true; Enemies.I.paused = true; Sfx.start_music(); var cap := AudioEffectCapture.new(); cap.buffer_length = 6.0; AudioServer.add_bus_effect(0, cap); Game.settings.vol = 0.8; Game.settings.music = 0.6; Sfx.apply_volume(); Fx.I.set_process(true)
+	for b in Geo.B.size():
+		var p: Vector2 = Geo.CITY if b == Geo.B.CITY else Geo.town(b).p; go(p.x, p.y, 1.0); await wait(5.4); cap.clear_buffer(); await wait(1.2); var f := cap.get_buffer(cap.get_frames_available()); var e := 0.0; var pk := 0.0
+		for q in f: e += q.x * q.x; pk = maxf(pk, absf(q.x))
+		e = sqrt(e / maxi(f.size(), 1)); check("%s plays %s (rms %.3f, peak %.2f)" % [Geo.BIOME_NAME[b], Sfx.TUNES[b], e, pk], Sfx.tune[Sfx.deck] == b and Sfx.gain[Sfx.deck] > 0.95 and Sfx.gain[1 - Sfx.deck] == 0.0 and e > 0.008 and pk < 0.95)
 
 func wait(s: float) -> void: await get_tree().create_timer(s).timeout
 
@@ -116,12 +175,20 @@ func s_cojoin() -> void:
 	print("after migration still simulating, kills ", Game.stats.kills, "  loot seen ", Game.drops.items.size() + Game.inv.size())
 
 func s_zoo() -> void:
-	Enemies.I.paused = true; go(0, 250); P.god = true; var i := 0; World.I.tod = 0.42
-	for k in EnemyDB.E:
-		if k == "dummy": continue
-		var e := Enemies.I.spawn(k, P.global_position + Vector3(-9 + (i % 7) * 3.1, 0.3, -4.5 - int(i / 7) * 4.6), 0.0, -1); e.def = e.def.duplicate(); e.def.ai = "none"; e.yaw = PI; i += 1
-		e.position.y = World.I.height(e.position.x, e.position.z) + (1.4 if e.flying else 0.0)
-	P.yaw = 0; P.pitch = -0.12; await wait(1.4); await snap(); P.global_position.x += 5; P.global_position.z -= 3; P.yaw = PI * 0.92; await wait(0.8); await snap()
+	## The whole bestiary, fourteen at a time.
+	Enemies.I.paused = true; go(0, 330); P.god = true; World.I.tod = 0.42; P.yaw = 0; P.pitch = -0.16; var all := EnemyDB.E.keys().filter(func(k): return k != "dummy")
+	for p in ceili(all.size() / 14.0):
+		Enemies.I.clear(); var i := 0
+		for k in all.slice(p * 14, p * 14 + 14):
+			var e := Enemies.I.spawn(k, P.global_position + Vector3(-7.8 + (i % 7) * 2.6, 0.3, -5.5 - int(i / 7) * 4.6), 0.0, -1); e.def = e.def.duplicate(); e.def.ai = "none"; e.yaw = PI - 0.35; i += 1
+			e.position.y = World.I.height(e.position.x, e.position.z) + (1.4 if e.flying else 0.0)
+		await wait(0.9); await snap()
+
+func s_biomes() -> void:
+	## A postcard from everywhere.
+	Enemies.I.paused = true; P.god = true; P.bot = {"x": 1}; World.I.tod = 0.40; Game.ui.hud.visible = false
+	for q in [[-85, 760, 2.2], [-640, 180, 0.6], [-880, 250, -0.9], [-560, -640, 0.4], [-700, -470, -2.2], [400, -330, 0.25], [250, -330, 0.6], [800, -40, -2.2], [900, 200, 1.4], [330, 380, -0.7]]:
+		go(q[0], q[1], 1.0); P.yaw = q[2]; P.pitch = 0.02; await wait(1.1); await snap()
 
 func s_build() -> void:
 	## The editor has to work on the move: real key and mouse events, monsters around, nothing paused.
@@ -200,6 +267,11 @@ func s_gridlock() -> void: await _boss("gridlock", [4.0, 6.5, 8.5], 9.0)
 func s_meltdown() -> void: await _boss("meltdown", [3.0, 5.5, 8.0], 9.0)
 func s_hermit() -> void: await _boss("hermit", [3.0, 5.5, 8.0], 9.0)
 func s_algorithm() -> void: World.I.tod = 0.85; await _boss("algorithm", [3.0, 5.5, 8.0], 9.0)
+func s_hoa() -> void: await _boss("hoa", [3.0, 5.5, 8.0], 9.0)
+func s_headhunter() -> void: World.I.tod = 0.78; await _boss("headhunter", [3.0, 5.5, 8.0], 9.0)
+func s_innerpeace() -> void: await _boss("innerpeace", [3.0, 5.5, 8.0], 9.0)
+func s_burnrate() -> void: await _boss("burnrate", [3.0, 5.5, 8.0], 9.0)
+func s_bluescreen() -> void: World.I.tod = 0.9; await _boss("bluescreen", [3.0, 5.5, 8.0], 9.0)
 
 func check(n: String, ok: bool) -> void: print("  ", "ok   " if ok else "FAIL ", n)
 
@@ -264,13 +336,13 @@ func s_practice() -> void:
 
 func s_life() -> void:
 	## A mediocre player with the starter kit, walking out of town and taking what comes.
-	Game.stats.time = 200; P.yaw = 0.3; var low := 100.0; var t := 0.0; var goal := Vector3(120, 0, 330); var taken := 0
+	Game.stats.time = 200; P.yaw = 0.3; var low := 100.0; var t := 0.0; var goal := Vector3(-60, 0, 380); var taken := 0
 	while t < 40.0:
 		var e: Node3D = Combat.I.nearest(P.global_position, 42.0, 0, {}); if e and e.is_dummy(): e = null
 		if e: face(e.center() + Vector3(randf_range(-0.6, 0.6), 0.2, 0))
 		else:
 			var d := goal - P.global_position; P.yaw = atan2(-d.x, -d.z); P.pitch = -0.1
-			if Vector2(d.x, d.z).length() < 12: goal = Vector3(randf_range(-250, 250), 0, randf_range(230, 420))
+			if Vector2(d.x, d.z).length() < 12: goal = Vector3(randf_range(-220, 40), 0, randf_range(330, 600))
 		var near: bool = e != null and e.global_position.distance_to(P.global_position) < 9.0
 		P.bot = {"fire0": e != null, "fire1": e != null, KEY_W: e == null, KEY_SHIFT: e == null, KEY_S: near, KEY_A: e != null and fmod(t, 2.4) < 1.2, KEY_D: e != null and fmod(t, 2.4) >= 1.2}
 		if near and randf() < 0.02: P.jbuf = 0.1
@@ -309,18 +381,19 @@ func s_still() -> void:
 		P.burn = 0; P.tox = 0
 
 func s_victory() -> void:
-	## Five bosses down, then the finale: gate opens, perk and victory screens both appear.
-	World.I.tod = 0.85; go(0, -10, 1.0); P.god = true; var id := -1
+	## Every other boss down, then the finale: gate opens, perk and victory screens both appear.
+	World.I.tod = 0.85; go(Geo.CITY.x, Geo.CITY.y - 10, 1.0); P.god = true; var id := -1
 	for n in Game.poi.nodes: if Game.poi.nodes[n].d.get("boss", "") == "algorithm": id = n
-	Game.bosses_down = {"oldgrowth": true, "abszero": true, "gridlock": true, "meltdown": true}; P.global_position = Game.poi.nodes[id].d.p + Vector3(0, 0.5, 3); await wait(0.3); Game.poi.use(); await wait(0.3); check("finale locked at 4/5", Game.boss == null)
-	Game.bosses_down["hermit"] = true; await wait(0.2); Game.poi.use(); await wait(0.5); check("finale opens at 5/5", Game.boss != null)
-	P.bot = {"x": 1}; go(0, 0, 1.0); await fight(6.0, [5.0], false); Game.boss.take(1e8, 0, Vector3.ZERO, 1); await wait(4.2); check("perk screen", Game.ui.over.visible); check("solo world pauses in menus", get_tree().paused); await snap()
+	Game.bosses_down = {}; for q in Geo.ARENAS: if not q.boss in ["hermit", "algorithm"]: Game.bosses_down[q.boss] = true
+	P.global_position = Game.poi.nodes[id].d.p + Vector3(0, 0.5, 3); await wait(0.3); Game.poi.use(); await wait(0.3); check("finale locked with one to go", Game.boss == null)
+	Game.bosses_down["hermit"] = true; await wait(0.2); Game.poi.use(); await wait(0.5); check("finale opens when all others are down", Game.boss != null)
+	P.bot = {"x": 1}; go(Geo.CITY.x, Geo.CITY.y, 1.0); await fight(6.0, [5.0], false); Game.boss.take(1e8, 0, Vector3.ZERO, 1); await wait(4.2); check("perk screen", Game.ui.over.visible); check("solo world pauses in menus", get_tree().paused); await snap()
 	Game.add_perk("vamp"); Game.ui._done(); await wait(4.0); check("victory screen", Game.won and Game.ui.over.visible); await snap(); Game.ui._done(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; await wait(0.3); check("world resumes", not get_tree().paused)
 
 func s_weather() -> void:
 	World.I.rain = 1.0; World.I.rain_target = 1.0; World.I.wetness = 1.0; Enemies.I.paused = true; go(20, 160); P.yaw = 0.0; P.pitch = 0.0; await wait(1.6); await snap()
-	World.I.rain = 0.0; World.I.rain_target = 0.0; go(-90, -480); P.yaw = 0.0; await wait(1.6); await snap()
-	World.I.tod = 0.9; go(-430, 300); P.yaw = 0.0; await wait(1.6); await snap(); World.I.tod = 0.4; go(440, 392); P.yaw = 0.6; await wait(1.6); await snap()
+	World.I.rain = 0.0; World.I.rain_target = 0.0; go(234, -780); P.yaw = 0.0; await wait(1.6); await snap()
+	World.I.tod = 0.9; go(-395, 400); P.yaw = 0.0; await wait(1.6); await snap(); World.I.tod = 0.4; go(59, 800); P.yaw = 0.6; await wait(1.6); await snap()
 
 func s_ui() -> void:
 	## Every screen once, for reviewing a language or a restyle.
@@ -329,7 +402,7 @@ func s_ui() -> void:
 	for k in 5: Game.pots.append(Mods.roll_potential(Enemies.I.rng, k * 1.2))
 	equip(0, ["home", "x2", "spark_t", "m_fire", "fire", "nail", "dmg", "pulse"]); equip(1, ["rocket", "add_d", "nade", "x3", "bees", "boom", "cryo"], {"always": "m_zap", "shuffle": true, "affix": Mods.AFFIX[5]})
 	Game.ui.open_build(); await wait(0.5); Game.ui.build.mouse = Vector2(1100, 170); await wait(0.3); await snap(); Game.ui.build.mouse = Vector2(1050, 620); await wait(0.3); await snap()
-	Game.perks = ["bogo", "luck"]; Game.bosses_down = {"oldgrowth": true}; Game.stations = {}; for id in Game.poi.nodes: if Game.poi.nodes[id].d.t == "station" and randf() < 0.6: Game.stations[str(id)] = true
+	Game.perks = ["bogo", "luck"]; Game.bosses_down = {"oldgrowth": true}; Game.stations = {}; for id in Game.poi.nodes: if Game.poi.nodes[id].d.t == "station" and randf() < 0.6: Game.stations[Game.poi.nodes[id].d.n] = true
 	Game.ui.open_map(true); Game.ui.map.hover = "babszero"; Game.ui.map.kb = true; await wait(0.5); await snap(); Game.ui.open_pause(); Game.ui.menu._side("settings"); await wait(0.5); await snap()
 	Game.ui.close_all(); Game.banner.emit(Loc.t("MELTDOWN"), Loc.t("Reactor 4 has feelings now"), Color("8dff3a")); await wait(1.2); await snap()
 	Game.perk_offer.emit(["insure", "crit", "dash"]); await wait(1.2); await snap(); Game.ui._done(); P.down = true; P.dead_t = 3.2; await wait(0.2); await snap(); P.down = false
@@ -342,10 +415,10 @@ func s_card() -> void:
 
 func s_sigs() -> void:
 	## Every signature in a player's hands.
-	Enemies.I.paused = true; go(-40, 330); P.god = true; P.yaw = 0.6
+	Enemies.I.paused = true; go(-64, 350); P.god = true; P.yaw = 0.6
 	for k in 6: var e := Enemies.I.spawn("treant", P.global_position + Vector3(-14 + k * 3.0, 0, -15), 6.0, -1); e.def = e.def.duplicate(); e.def.ai = "none"
 	equip(1, ["dmg", "fire", "nail"])
-	for b in [["heartwood", "x3", "pulse", "pulse", "pulse"], ["sixteen", "x3", "nail", "nail", "nail"], ["rushhour"], ["halflife", "nade"], ["dnd"], ["crosspromo"]]:
+	for b in [["heartwood", "x3", "pulse", "pulse", "pulse"], ["sixteen", "x3", "nail", "nail", "nail"], ["rushhour"], ["halflife", "nade"], ["dnd"], ["crosspromo"], ["bylaw", "nail"], ["interview"], ["breath"], ["yesterday"], ["overflow", "nail"]]:
 		var h0 := 0.0; for e in Enemies.I.units: h0 += e.hp
 		for k in Enemies.I.units.size(): var e: Enemy = Enemies.I.units[k]; if not e.is_dummy(): e.hp = e.maxhp; e.burn = 0.0; e.tox = 0.0; e.position = P.global_position + Basis(Vector3.UP, 0.6) * Vector3(-7 + k * 2.4, 0, -13); e.position.y = P.global_position.y
 		face(Enemies.I.units[3].center()); await wait(0.1); h0 = 0.0; for e in Enemies.I.units: h0 += e.hp
@@ -359,7 +432,7 @@ func s_forest() -> void:
 	## Clear a stretch of forest, stay around it, and count what still turns up.
 	P.god = true; var E := Enemies.I; Engine.time_scale = 9.0; Engine.max_physics_steps_per_frame = 60
 	var wood: Array = E.camps.filter(func(q): return q.b == 1); var gaps := 0; var tot := 0; var near := 0.0
-	for x in range(-1000, 1000, 10): for z in range(-1000, 1000, 10):
+	for x in range(-1200, 1200, 10): for z in range(-1200, 1200, 10):
 		if World.I.biome(x, z) != 1 or World.I.height(x, z) < 0.4: continue
 		tot += 1; if not E.camps.any(func(q): return Vector2(q.p.x - x, q.p.z - z).length() < 75.0): gaps += 1
 	for q in wood: near += wood.map(func(o): return o.p.distance_to(q.p) if o != q else 9999.0).min()
@@ -464,16 +537,27 @@ func s_newgame() -> void:
 
 func s_rhost() -> void:
 	## Hosts through the menu's own path and waits for s_rjoin to come, go and come back.
-	Game.room_save = "user://rooms_h.json"; DirAccess.remove_absolute(code_file()); _rich(); Game.save(); var m := get_parent(); m.to_title(); await wait(0.3); m.start("host", ""); while not Game.playing: await wait(0.1)
+	Game.color = 9; Game.look = Look.fix([5, 4, 2, 1, 2, 3, 4, 5, 6]); Game.room_save = "user://rooms_h.json"; DirAccess.remove_absolute(code_file()); _rich(); Game.color = 9; Game.save(); var m := get_parent(); m.to_title(); await wait(0.3); m.start("host", ""); while not Game.playing: await wait(0.1)
 	Game.player.god = true; check("the host starts from nothing", _poor() and Game.bosses_down.is_empty()); var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close()
-	var seen := 0; var here := false; var t := 0.0
-	while t < 26.0 and not (seen == 2 and not here): await wait(0.1); t += 0.1; if Game.puppets.is_empty() == here: here = not here; seen += int(here)
-	check("the friend came twice", seen == 2); m.to_title(); await wait(0.3); check("the host's solo game is back", _is_rich())
+	var seen := 0; var here := false; var t := 0.0; var worn := []; var changed := false
+	while t < 30.0 and not (seen == 2 and not here):
+		await wait(0.1); t += 0.1
+		if not Game.puppets.is_empty(): worn = Game.puppets.values()[0].look; changed = changed or (worn.size() > 0 and worn[0] == 10)
+		if Game.puppets.is_empty() == here: here = not here; seen += int(here)
+	check("the friend came twice", seen == 2); print("  ", Game.ui.chat.log.map(func(q): return q.text)); check("chat arrives, commands do not", Game.ui.chat.log.filter(func(q): return q.name != "").map(func(q): return q.text) == ["hello from the lake", "-_- 你好"]); check("comings and goings are in the feed", Game.ui.chat.log.filter(func(q): return q.name == "").size() == 4); check("a change of clothes shows at once", changed); m.to_title(); await wait(0.3); check("the host's solo game is back", _is_rich())
 
 func s_rjoin() -> void:
 	Game.room_save = "user://rooms_j.json"; await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.3); var code := FileAccess.get_file_as_string(code_file()); _rich(); var m := get_parent(); m.start("join", code); while not Game.playing: await wait(0.1)
-	Game.player.god = true; await wait(0.8); check("the friend starts from nothing", _poor() and Game.room_key == code); await snap(); Game.add_mod("laser", 2, true); Game.gold = 66; m.to_title(); await wait(0.8); check("solo is back on the title screen", _is_rich())
+	Game.player.god = true; await wait(0.8); check("the friend starts from nothing", _poor() and Game.room_key == code); await snap()
+	var c: ChatUi = Game.ui.chat; check("sees what the host wears", Game.puppets.size() == 1 and Game.puppets.values()[0].look == [5, 4, 2, 1, 2, 3, 4, 5, 6] and Game.puppets.values()[0].color == 9 and Net.peers.values()[0].color == 9)
+	await tap(KEY_ENTER); check("Enter opens the chat", Game.typing and c.line.has_focus() and not Game.player.has_control()); c.line.text = "hello from the lake"; await wait(0.2); await snap(); await tap(KEY_ENTER); await wait(0.4)
+	check("Enter sends it and gives control back", not Game.typing and c.log.size() == 1 and c.log[0].text == "hello from the lake"); c.open(); c.line.text = "-_- 你好"; c.send(); c.open(); c.line.text = "-Ping"; c.send(); await wait(0.4); c.open(); c.line.text = "-dance"; c.send(); await wait(0.2)
+	print("  ", c.log.map(func(q): return q.text)); check("-ping answers, only here", c.log.size() == 4 and c.log[2].text == "Ping: %d ms to the room server" % Net.ping_ms and c.log[3].text.contains("-dance")); await snap()
+	for q in 3: Game.toast("Pickup %d" % q, Kit.SUN)
+	c.note(Loc.f("{0} is down! Hold F to help", ["Mango"]), Kit.RED); await wait(0.5); await snap(); await tap(KEY_TAB); check("Tab pauses", Game.ui.menu.visible and Game.ui.menu.mode == "pause"); await wait(0.4); await snap(); await tap(KEY_TAB); check("Tab goes back", not Game.ui.menu.visible and not Game.ui_open)
+	Game.color = 10; Game.look = Look.fix([10, 0, 6]); Game.ui.on_color.call(); await wait(0.4)
+	Game.add_mod("laser", 2, true); Game.gold = 66; m.to_title(); await wait(0.8); check("solo is back on the title screen", _is_rich())
 	m.start("join", code); while not Game.playing: await wait(0.1)
 	await wait(0.5); check("rejoining gives the room's things back", Game.inv.get("laser", 0) == 2 and Game.gold >= 66 and not Game.inv.has("nuke")); await snap(); m.to_title(); await wait(0.4)
 	m.start("host", ""); while not Game.playing: await wait(0.1)

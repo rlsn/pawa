@@ -23,20 +23,20 @@ var booth: SubViewport; var bcam: Camera3D; var sitter: Node3D; var queue: Array
 
 func _ready() -> void:
 	super(); rng.randomize()
-	vp = _room(Vector2i(512, 512)); cam = vp.get_node("cam"); hall = vp.get_node("hall")
+	vp = room(self, Vector2i(512, 512)); cam = vp.get_node("cam"); hall = vp.get_node("hall")
 	base = MeshInstance3D.new(); var m := Mk.new(); m.cyl(Vector3(0, -0.12, 0), 1.0, 1.0, 0.24, Color("3a3163"), 40); m.cyl(Vector3(0, -0.34, 0), 1.12, 1.12, 0.22, Color("282148"), 40); m.torus(Vector3(0, -0.02, 0), 1.0, 0.03, Color(1, 1, 1, 0), 40, 5)
-	base.mesh = m.mesh(); base.material_override = _mat(Kit.HOT); hall.add_child(base)
-	booth = _room(Vector2i(144, 144)); bcam = booth.get_node("cam")
+	base.mesh = m.mesh(); base.material_override = mat_of(Kit.HOT); hall.add_child(base)
+	booth = room(self, Vector2i(144, 144)); bcam = booth.get_node("cam")
 
-func _room(s: Vector2i) -> SubViewport:
-	var v := SubViewport.new(); v.own_world_3d = true; v.transparent_bg = true; v.size = s; v.msaa_3d = Viewport.MSAA_4X; v.render_target_update_mode = SubViewport.UPDATE_DISABLED; add_child(v)
+static func room(owner: Node, s: Vector2i) -> SubViewport:
+	var v := SubViewport.new(); v.own_world_3d = true; v.transparent_bg = true; v.size = s; v.msaa_3d = Viewport.MSAA_4X; v.render_target_update_mode = SubViewport.UPDATE_DISABLED; owner.add_child(v)
 	var we := WorldEnvironment.new(); var env := Environment.new(); env.background_mode = Environment.BG_COLOR; env.background_color = Color(0, 0, 0, 0); env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color("8d86c8"); env.ambient_light_energy = 0.75; we.environment = env; v.add_child(we)
 	for q in [[Vector3(-0.7, -0.6, 0), Color("fff0d8"), 1.15], [Vector3(-0.25, 2.5, 0), Color("ff7fb0"), 0.5]]: var l := DirectionalLight3D.new(); l.rotation = q[0]; l.light_color = q[1]; l.light_energy = q[2]; v.add_child(l)
 	var c := Camera3D.new(); c.name = "cam"; c.fov = 28.0; c.far = 300.0; v.add_child(c); c.make_current()
 	var h := Node3D.new(); h.name = "hall"; v.add_child(h)
 	return v
 
-func _mat(glow: Color) -> ShaderMaterial: var m := ShaderMaterial.new(); m.shader = load("res://shaders/actor.gdshader"); m.set_shader_parameter("glow_col", glow); return m
+static func mat_of(glow: Color) -> ShaderMaterial: var m := ShaderMaterial.new(); m.shader = load("res://shaders/actor.gdshader"); m.set_shader_parameter("glow_col", glow); return m
 
 func open() -> void:
 	show_up(); elite = -1; tip = ""; reveal = true; get_viewport().disable_3d = true; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
@@ -54,7 +54,11 @@ func _go(t: String, id := "") -> void:
 
 func _choose(id: String) -> void: pick[tab] = id; elite = -1; rolled = {}; _show()
 
-static func _monsters() -> Array: return BossDB.B.keys() + EnemyDB.E.keys().filter(func(k): return k != "dummy") + ["dummy"]
+static func _monsters() -> Array:
+	## Bosses in the order you meet them, then monsters by the level of where they live.
+	var l := EnemyDB.E.keys().filter(func(k): return k != "dummy"); var at := {}; for i in l.size(): at[l[i]] = Geo.LEVEL[EnemyDB.E[l[i]].b[0]] * 100 + i
+	l.sort_custom(func(a, b): return at[a] < at[b])
+	return Geo.ARENAS.map(func(a): return a.boss) + l + ["dummy"]
 static func _mon_name(id: String) -> String: return Loc.t(Geo.BOSS_NAME[id]) if BossDB.B.has(id) else Loc.t(EnemyDB.E[id].n)
 static func _biome(id: String) -> int:
 	if not BossDB.B.has(id): return -1 if EnemyDB.E[id].b.is_empty() else EnemyDB.E[id].b[0]
@@ -68,23 +72,23 @@ func _build(t: String, id: String, el := -1) -> Node3D:
 		"mon":
 			if BossDB.B.has(id): var b := Boss.new(); b.name = "boss"; n.add_child(b); b.exhibit(id)
 			else:
-				var r: Array = EnemyDB.E[id].rig; var g := Rig.new().build(r[0], Color(r[1]), Color(r[2]), Color(r[3]), Color(r[4]) if el < 0 else EnemyDB.ELITE[el].c, 1.0 + (0.28 if el >= 0 else 0.0)); g.name = "rig"; n.add_child(g)
+				var r: Array = EnemyDB.E[id].rig; var g := Rig.new().build(r[0], Color(r[1]), Color(r[2]), Color(r[3]), Color(r[4]) if el < 0 else EnemyDB.ELITE[el].c, (1.0 + (0.28 if el >= 0 else 0.0)) * EnemyDB.E[id].get("k", 1.0)); g.name = "rig"; n.add_child(g)
 				if el >= 0: g.fx(0.0, Color(EnemyDB.ELITE[el].c, 0.9))
 		"mod":
 			var d := Mods.get_mod(id); var m := Mk.new(); var rc: Color = Mods.RARITY_COLOR[d.rar]; var tc: Color = Mods.TYPE_COLOR[d.type].darkened(0.62)
 			m.box(Vector3(0, 1.5, 0), Vector3(2.0, 2.0, 0.16), rc); m.box(Vector3(0, 1.5, 0), Vector3(1.82, 1.82, 0.22), tc)
-			var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = _mat(rc); n.add_child(mi)
+			var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = mat_of(rc); n.add_child(mi)
 			for s in [1, -1]: var sp := Sprite3D.new(); sp.texture = Icons.tex(id); sp.pixel_size = 1.45 / 96.0; sp.position = Vector3(0, 1.5, 0.125 * s); sp.rotation.y = 0.0 if s > 0 else PI; sp.double_sided = false; sp.shaded = false; n.add_child(sp)
 		"pot":
 			var q := id.split(":"); var kind := int(q[0]); var rar := int(q[1]); var c: Color = Mods.RARITY_COLOR[rar]; var m := Mk.new(); var sides: int = [3, 8, 6, 4, 9, 5, 7, 4, 6][kind]
 			var w: float = [0.62, 0.85, 1.05, 0.7, 1.25, 0.6, 0.85, 0.95, 0.7][kind] * (0.85 + rar * 0.07); var h: float = [1.3, 1.25, 1.0, 1.05, 0.95, 1.55, 1.15, 1.1, 1.0][kind] * (0.85 + rar * 0.07)
 			m.cyl(Vector3(0, 1.6 + h * 0.5, 0), w, 0.0, h, c.darkened(0.12), sides); m.cyl(Vector3(0, 1.6 - h * 0.5, 0), 0.0, w, h, c.darkened(0.4), sides); m.torus(Vector3(0, 1.6, 0), w * 1.02, 0.035, Color(1, 1, 1, 0), sides, 4)
 			for k in rar: var a := k * TAU / rar; m.at(Vector3(cos(a) * (w + 0.45), 1.6, sin(a) * (w + 0.45)), Vector3(0, -a, 0.35 if kind == Mods.CHAOTIC else 0.0)); m.cyl(Vector3(0, 0.14, 0), 0.1, 0.0, 0.28, c, 4); m.cyl(Vector3(0, -0.14, 0), 0.0, 0.1, 0.28, c.darkened(0.3), 4)
-			var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = _mat(c.lightened(0.4)); n.add_child(mi)
+			var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = mat_of(c.lightened(0.4)); n.add_child(mi)
 		"perk":      # a medal you can walk around
 			var m := Mk.new(); m.at(Vector3(0, 1.5, 0), Vector3(PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 1.12, 1.12, 0.16, Color("ffd23f"), 36); m.cyl(Vector3.ZERO, 0.96, 0.96, 0.22, Color("241d3d"), 36)
 			for k in 12: var a := k * TAU / 12; m.at(Vector3(cos(a) * 1.12, 1.5 + sin(a) * 1.12, 0), Vector3(0, 0, a + PI / 4)); m.box(Vector3.ZERO, Vector3(0.24, 0.24, 0.14), Color("e0a020"))
-			var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = _mat(Kit.SUN); n.add_child(mi)
+			var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = mat_of(Kit.SUN); n.add_child(mi)
 			for s in [1, -1]: var sp := Sprite3D.new(); sp.texture = Icons.tex(OverUi.icon(id)); sp.pixel_size = 1.2 / 96.0; sp.position = Vector3(0, 1.5, 0.125 * s); sp.rotation.y = 0.0 if s > 0 else PI; sp.double_sided = false; sp.shaded = false; n.add_child(sp)
 		"use":
 			var m := Mk.new(); var W := Color("f4f7ff"); var S := Color("c9d1e0")
@@ -96,7 +100,7 @@ func _build(t: String, id: String, el := -1) -> Node3D:
 				_:
 					for s in [-1, 1]: m.ball(Vector3(s * 0.44, 1.95, 0), Vector3(0.62, 0.6, 0.42), Color("ff5a7a"), 12, 8)
 					m.at(Vector3(0, 1.22, 0), Vector3.ZERO); m.ball(Vector3(0, 0.3, 0), Vector3(0.8, 0.55, 0.4), Color("ff5a7a"), 12, 8); m.cyl(Vector3(0, -0.12, 0), 0.05, 0.62, 0.9, Color("ff5a7a"), 12)
-			var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = _mat(_item(id)[2]); n.add_child(mi)
+			var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = mat_of(_item(id)[2]); n.add_child(mi)
 	return n
 
 static func _item(id: String) -> Array: return Pois.info(id)
@@ -188,7 +192,7 @@ func _draw() -> void:
 func _header(S: Vector2) -> void:
 	var w := Kit.text(self, Vector2(34, 66), Loc.t("Museum"), 44, Color.WHITE, "head"); var x0 := 34 + w + 70.0; var y := 52.0
 	var bt := Loc.t("Back"); var bx := S.x - 40.0 - Kit.width(bt, 17, "bold"); var bh := hot("back", Rect2(bx - 56, y - 22, S.x - bx + 40, 44), func(): ui_close()); var x1 := bx - 90.0
-	Kit.text(self, Vector2(bx, y + 6), bt, 17, Color.WHITE.lerp(Kit.SUN, bh), "bold"); Kit.key(self, Vector2(bx - 48, y), "Esc")
+	Kit.text(self, Vector2(bx, y + 6), bt, 17, Color.WHITE.lerp(Kit.SUN, bh), "bold"); Kit.key(self, Vector2(bx - 48, y), "Tab")
 	draw_line(Vector2(x0 - 30, y), Vector2(x1, y), Kit.HOT, 8.0, true); var step := (x1 - x0) / TABS.size(); var on := 0
 	for i in TABS.size():
 		var t: Array = TABS[i]; var p := Vector2(x0 + i * step, y); var h := hot("tab" + t[0], Rect2(p.x - 20, y - 30, step - 10, 60), func(): _go(t[0])); if tab == t[0]: on = i
@@ -250,7 +254,7 @@ func _tile(id: String, q: Rect2, key: String, on := false, a := 1.0) -> void:
 # ------------------------------------------------------------------ monsters
 func _mon_list(r: Rect2) -> void:
 	var per := maxi(int((r.size.x + 8) / 80.0), 4); var sz := (r.size.x + 8) / per - 8.0; var y := r.position.y - scroll; var all := _monsters()
-	for g in [["World bosses", all.slice(0, 6)], ["Monsters", all.slice(6)]]:
+	for g in [["World bosses", all.slice(0, BossDB.B.size())], ["Monsters", all.slice(BossDB.B.size())]]:
 		if y > r.position.y - 8: Kit.text(self, Vector2(r.position.x, y + 16), Loc.t(g[0]), 17, Kit.SUN, "head")
 		y += 28
 		for i in g[1].size():
@@ -275,13 +279,13 @@ func _mon_facts(r: Rect2) -> void:
 	if id != "dummy":
 		if el: y = _row(r, y, Loc.t("Damage"), "+25%", EnemyDB.ELITE[elite].c.lightened(0.3))
 		y = _row(r, y, Loc.t("Speed"), Loc.t("Does not move") if d.sp <= 0.0 else Loc.f("{0} m/s", ["%.1f" % d.sp]))
-		y = _row(r, y, Loc.t("Attacks from"), Loc.f("{0} m away", [str(d.rng[1])])); y = _row(r, y, Loc.t("Warning before a hit"), "%.2f s" % d.wind)
+		y = _row(r, y, Loc.t("Level"), str(Geo.LEVEL[d.b[0]] + 1)); y = _row(r, y, Loc.t("Attacks from"), Loc.f("{0} m away", [str(d.rng[1])])); y = _row(r, y, Loc.t("Warning before a hit"), "%.2f s" % d.wind)
 		var c := [0.75, 1.25].map(func(m): return maxi(int(d.gold * 0.34 * (3.0 if el else 1.0) * m), 1)); y = _row(r, y, Loc.t("Coins"), str(c[0]) if c[0] == c[1] else "%d–%d" % c, Kit.SUN)
 		y = _row(r, y, Loc.t("Seen in"), "")
 		y -= 25; var bx := r.end.x
 		for b in d.b.slice(0, 3): var w := minf(Kit.width(Loc.t(Geo.BIOME_NAME[b]), 14, "bold") + 16, r.size.x * 0.34); bx -= w; Kit.box(self, Rect2(bx, y, w, 22), Color(Geo.BIOME_COLOR[b], 0.24), Color(0, 0, 0, 0), 0, 7); Kit.text(self, Vector2(bx + w * 0.5, y + 16), Loc.t(Geo.BIOME_NAME[b]), 14, Geo.BIOME_COLOR[b].lightened(0.4), "bold", 1, w - 12); bx -= 5
 		y += 32
-	y = _head(x, y, Loc.t("Behaviour")); y += Kit.wrap(self, Vector2(x, y + 14), Loc.t(EnemyDB.HABIT[d.ai]), r.size.x, 16) + 8
+	y = _head(x, y, Loc.t("Behaviour")); y += Kit.wrap(self, Vector2(x, y + 14), (" " if Loc.lang == "en" else "").join(EnemyDB.habits(id).map(func(h): return Loc.t(h))), r.size.x, 16) + 8
 	if id == "dummy": return
 	y = _head(x, y, Loc.t("Carries one of these powers")); var decks: Array = d.decks; var left := r.end.y - y - 52.0; var ts := clampf(left / decks.size() - 8.0, 26.0, 42.0)
 	for i in decks.size():
@@ -292,7 +296,7 @@ func _mon_facts(r: Rect2) -> void:
 
 func _boss_facts(r: Rect2, id: String) -> void:
 	var x := r.position.x; var y := _head(r.position.x, r.position.y, Loc.t("Attributes")); var d: Dictionary = BossDB.B[id]; var inf: Dictionary = Boss.INFO[id]
-	y = _row(r, y, Loc.t("Health"), str(inf.hp)); y = _row(r, y, Loc.t("For each boss already beaten"), "+70%"); y = _row(r, y, Loc.t("For each extra player"), "+75%")
+	y = _row(r, y, Loc.t("Level"), str(Geo.boss_level(id) + 1)); y = _row(r, y, Loc.t("Health"), str(Boss.health(id))); y = _row(r, y, Loc.t("For each boss already beaten"), "+5%"); y = _row(r, y, Loc.t("For each extra player"), "+75%")
 	y = _row(r, y, Loc.t("Speed"), Loc.t("Hops") if inf.sp <= 0.0 else Loc.f("{0} m/s", ["%.1f" % inf.sp])); y = _row(r, y, Loc.t("Waits in"), Loc.t(Geo.BIOME_NAME[_biome(id)]), Geo.BIOME_COLOR[_biome(id)].lightened(0.3)); y += 10
 	y = _head(x, y, Loc.t("Signature module")); var m := Mods.get_mod(d.sig); _tile(d.sig, Rect2(x, y, 58, 58), "sig"); Kit.text(self, Vector2(x + 74, y + 18), Loc.t(m.name), 18, Mods.RARITY_COLOR[5], "bold", 0, r.size.x - 76); Kit.wrap(self, Vector2(x + 74, y + 39), Loc.t(m.desc), r.size.x - 76, 14, Color.WHITE); y += maxf(66.0, 32.0 + Kit.wrap_h(Loc.t(m.desc), r.size.x - 76, 14)) + 2
 	Kit.text(self, Vector2(x, y + 14), Loc.t("Always dropped when it dies."), 15, Kit.MINT, "bold", 0, r.size.x); y += 32
@@ -415,7 +419,7 @@ func _gui_input(e: InputEvent) -> void:
 	super(e)
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	if visible and e.pressed and not e.echo and e.physical_keycode == KEY_ESCAPE: get_viewport().set_input_as_handled(); ui_close(); return
+	if visible and e.pressed and not e.echo and e.physical_keycode in [KEY_ESCAPE, KEY_TAB]: get_viewport().set_input_as_handled(); ui_close(); return
 	super(e)
 	if visible and kb and e.pressed: reveal_hover()
 

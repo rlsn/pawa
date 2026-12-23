@@ -32,7 +32,7 @@ func _exit_tree() -> void:
 	repel = []
 	for d in [ghosts, chutes]: for n in d.values(): n.queue_free()
 
-func power() -> float: return Game.dmg_mult() * (1.0 + 0.45 * Game.tier())      # perks keep up with the world
+func power() -> float: return Game.dmg_mult() * (1.0 + 0.3 * Game.tier())      # perks keep up with the world
 func _ctx(dm: float, auth: bool, src: Node3D) -> Dictionary: return Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, randi(), dm, 1.0, 1.0, 0.0, Game.stat("crit") if auth else 0.0], auth, src)
 
 # ------------------------------------------------------------------ every tick

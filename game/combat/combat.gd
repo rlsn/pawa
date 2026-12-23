@@ -41,7 +41,7 @@ func _ready() -> void:
 	zone_mesh = PlaneMesh.new(); zone_mesh.size = Vector2(2, 2); zone_mesh.subdivide_width = 12; zone_mesh.subdivide_depth = 12
 	zone_sh = load("res://shaders/zone.gdshader")
 	var mt := ShaderMaterial.new(); mt.shader = load("res://shaders/proj.gdshader")
-	for v in ["bolt", "orb", "bigorb", "shard", "disc", "rocket", "ball", "bigball", "card", "sign", "bee", "cat", "wave", "hole", "nado", "car", "drone", "cloud", "well", "nest", "mine"]:
+	for v in ["bolt", "orb", "bigorb", "shard", "disc", "rocket", "ball", "bigball", "card", "sign", "bee", "cat", "wave", "hole", "nado", "car", "drone", "cloud", "well", "nest", "mine", "scythe", "lotus", "gnome"]:
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = false; mm.use_custom_data = true
 		mm.mesh = _shape(v); mm.instance_count = 420 if v == "bolt" else 160; mm.visible_instance_count = 0
 		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mt
@@ -88,6 +88,14 @@ func _shape(v: String) -> Mesh:
 		"cloud":
 			for q in [[0, 0, 0, 1.5], [1.4, -0.1, 0.3, 1.1], [-1.4, -0.15, -0.2, 1.15], [0.5, 0.1, -1.1, 1.0], [-0.4, 0.0, 1.1, 1.05], [0.3, 0.7, 0.1, 0.95]]: m.ball(Vector3(q[0], q[1], q[2]), Vector3(q[3], q[3] * 0.62, q[3]), Color("7d8aa8"), 8, 5)
 			for q in [[-0.7, 0.5], [0.8, -0.3], [0.1, -0.9]]: m.ball(Vector3(q[0], -0.75, q[1]), Vector3(0.28, 0.12, 0.28), G, 6, 3)
+		"scythe":
+			m.at(Vector3(0, 0, 0.3), Vector3(PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.06, 0.05, 1.9, Color("3a2a3a"), 6); m.at()
+			for k in 5: var a := k * 0.34; m.at(Vector3(sin(a) * 1.05, 0, -0.65 - cos(a) * 0.12 + a * 0.34), Vector3(0, -0.5 - a * 0.7, 0)); m.box(Vector3.ZERO, Vector3(0.46, 0.05, 0.34 - k * 0.055), G)
+		"gnome":
+			m.cyl(Vector3(0, 0.3, 0), 0.34, 0.24, 0.6, Color("3a6bd5"), 9); m.ball(Vector3(0, 0.74, 0), Vector3(0.26, 0.24, 0.25), Color("e8c0a0"), 8, 6); m.at(Vector3(0, 0.6, -0.2), Vector3(PI, 0, 0)); m.cyl(Vector3.ZERO, 0.23, 0.02, 0.5, Color.WHITE, 7); m.at(); m.cyl(Vector3(0, 1.2, 0), 0.31, 0.0, 0.8, Color("d8342e"), 9); m.ball(Vector3(0, 1.62, 0), Vector3.ONE * 0.12, G, 6, 4)
+		"lotus":
+			for q in 2: for k in 8: m.at(Vector3.ZERO, Vector3(0, k * TAU / 8 + q * 0.39, 0)); m.xf = m.xf * Transform3D(Basis(Vector3.RIGHT, 0.5 + q * 0.5), Vector3.ZERO); m.ball(Vector3(0, 0.12, -0.5), Vector3(0.2, 0.05, 0.42), Color("ff9ec4").lightened(q * 0.35), 6, 4)
+			m.at(); m.ball(Vector3(0, 0.12, 0), Vector3.ONE * 0.24, G, 8, 6)
 		"well":
 			for k in 3: m.at(Vector3.ZERO, Vector3(k * 1.05, k * 0.7, 0)); m.torus(Vector3.ZERO, 0.75 + k * 0.28, 0.06, G, 18, 4)
 			m.at(); m.ball(Vector3.ZERO, Vector3.ONE * 0.34, G, 8, 5)
@@ -134,7 +142,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	var dm: float = m.get("dmul", 1.0) * c.dm
 	p.dmg = maxf(d.d + m.get("dmg", 0.0), 1.0) * dm if d.d > 0.0 else 0.0
 	p.size = m.get("size", 1.0)
-	p.el = d.e | int(m.get("el", 0)); p.fl = int(m.get("fl", 0)) | int(d.get("fl", 0)); p.tr = int(m.get("tr", 0))
+	p.el = d.e | int(m.get("el", 0)); p.fl = int(m.get("fl", 0)) | int(d.get("fl", 0)); p.tr = int(m.get("tr", 0)) | int(d.get("tr", 0))
 	p.xr = d.x + (m.get("expl", 0.0) if d.x <= 0.0 else m.get("expl", 0.0) * 0.5)
 	p.xd = maxf(d.xd + m.get("xdmg", 0.0) + (m.get("dmg", 0.0) if d.d <= 0.0 else 0.0), 0.0) * dm
 	p.xr *= p.size * c.get("xr", 1.0)
@@ -170,7 +178,8 @@ func _settle(p: Proj) -> void:
 	p.vel = Vector3.ZERO; p.g = 0.0; p.home = 0.0; p.fl &= ~(Mods.F_BOOMER | Mods.F_ACCEL | Mods.F_DECEL | Mods.F_SPIRAL | Mods.F_SINE | Mods.F_AUTOAIM)
 	match p.d.kind:
 		"cloud": var h := _ray(p.pos, p.pos + Vector3.UP * 5.5, 1); p.pos = h.position - Vector3.UP * 0.8 if h else p.pos + Vector3.UP * 5.0
-		"nest", "mine": p.pos = _floor(p.pos) + Vector3.UP * (0.02 if p.d.kind == "nest" else 0.12)
+		"nest", "mine", "sentry": p.pos = _floor(p.pos) + Vector3.UP * (0.02 if p.d.kind != "mine" else 0.12)
+	if p.d.kind == "sentry": p.trig = 0; p.tick = 0.35
 	p.ppos = p.pos; p.org = p.pos; Fx.shell(p.pos, 1.4 * p.size, p.col, 0.25)
 
 var _stag := 0
@@ -389,6 +398,13 @@ func _step(p: Proj, dt: float) -> void:
 				p.tick = 0.5; var be := Mods.get_mod("bees"); var a: float = c.rng.randf() * TAU
 				_spawn(c, {"dmul": p.m.get("dmul", 1.0), "dmg": p.m.get("dmg", 0.0), "el": int(p.m.get("el", 0)), "crit": p.m.get("crit", 0.0)}, be, [be.i, 0, 0.0, null], p.pos + Vector3.UP * 1.1, Vector3(cos(a), 0.9, sin(a)).normalized(), 9)
 			p.pos += mv; return
+		"sentry":
+			p.tick -= dt
+			if p.tick <= 0.0 and p.sub != null:
+				var from := p.pos + Vector3.UP * 1.9; var t := nearest(from, p.r, c.team, {})
+				p.tick = 0.1
+				if t != null: p.tick = 0.65; p.dirv = (t.center() - from).normalized(); Fx.shell(from, 0.7, p.col, 0.2); shoot(c, p.sub, from, p.dirv, p.depth + 1)
+			p.pos += mv; return
 		"mine":
 			p.tick += dt; if fmod(p.tick, 1.0) < dt: Fx.light(p.pos + Vector3.UP * 0.4, p.col, 0.8, 3.0, 0.2)
 			if p.age > 0.5 and nearest(p.pos, 3.0 * p.size, c.team, {}) != null: Sfx.at("wind", p.pos, -4.0, 1.5); _finish(p, Vector3.UP, null)
@@ -453,7 +469,7 @@ func _step(p: Proj, dt: float) -> void:
 			_finish(p, h.normal, null); return
 	if _touch(p, p.pos, np): return
 	p.pos = np
-	if p.pos.y < -30.0 or p.pos.length() > 1500.0: p.dead = true
+	if p.pos.y < -30.0 or p.pos.length() > 2200.0: p.dead = true
 
 func _bounced(p: Proj) -> void: if p.c.get("add", {}).has("bounce"): p.dmg *= 1.25; p.xd *= 1.25      # Bouncy Castle
 
@@ -511,6 +527,7 @@ func _strike(p: Proj, e: Node3D, dir: Vector3, at: Vector3, mult := 1.0, fx := t
 	if fx: Fx.sparks(at, p.col, 6, 8.0, 0.3, 0.12, -dir)
 	if p.c.team == 1: return
 	if p.fl & Mods.F_SHATTER and p.depth < 9 and p.burst < 3 and (e.frozen or e.st & Mods.ICE): p.burst += 1; _icicles(p, at, 5)
+	if p.fl & Mods.F_COPY and p.depth < 8 and p.d.type != Mods.T.STATIC: _copy(p, e, at)
 	if p.chain > 0:
 		var seen := {e.eid: true}; var from: Vector3 = e.center()
 		for k in p.chain + (1 if p.el & Mods.ZAP and e.st & Mods.WET else 0):
@@ -533,6 +550,9 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	if iscrit: dmg *= 4.0 if fl & Mods.F_CRITX else 2.0
 	if e.frozen: dmg *= 1.6; Fx.sparks(at, Color("c8f6ff"), 10, 9.0)
 	elif el & Mods.ZAP and e.st & Mods.WET: dmg *= 1.5
+	if fl & Mods.F_REAP and not e.is_dummy():
+		if e.boss: dmg *= 1.0 + 1.5 * (1.0 - e.hpf)
+		elif e.hpf < 0.34: dmg = maxf(dmg, e.hp * 1.5 + 5.0); Fx.sparks(at, Color("a58bff"), 14, 10.0)
 	dmg *= e.armor_at(at)
 	if dmg < 0.5 and el == 0 and kb == Vector3.ZERO: return
 	hits.append([e.eid, dmg, el, kb, 1 if iscrit else 0])
@@ -569,6 +589,8 @@ func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 		Fx.p(p.pos, Vector3.ZERO, p.col, 0.16, 0.7 * p.size, 0.1)
 	element_at(p.pos, maxf(p.xr, 0.8), p.el, p)
 	if p.depth < 9:
+		if p.fl & Mods.F_COPY and c.team == 1 and p.depth < 3:
+			for k in 2: _spawn(c, _half(p, 0.6), p.d, [p.d.i, 0, 0.0, null], p.pos + n * 0.4, (Vector3(dir.x, 0.0, dir.z).bounce(n) + Vector3.UP * 0.25).rotated(Vector3.UP, 0.7 - k * 1.4).normalized(), p.depth + 3)
 		if p.fl & Mods.F_SHATTER and c.team == 1: _icicles(p, p.pos + n * 0.4, 4)
 		if p.fl & Mods.F_ROOT and teles.size() < 60:
 			var g := Vector3(dir.x, 0, dir.z).normalized() if Vector2(dir.x, dir.z).length() > 0.05 else Vector3.FORWARD.rotated(Vector3.UP, p.phase)
@@ -581,6 +603,18 @@ func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 			var v := (dir.bounce(n) if on == null else dir).rotated(Vector3.UP, (k - (p.split - 1) * 0.5) * 0.6)
 			_spawn(c, m2, p.d, [p.d.i, 0, 0.0, null], p.pos + n * 0.3, v.normalized(), 9)
 	if p.trig != 0: _trigger(p, p.pos + n * 0.25, dir.bounce(n) if on == null and n != Vector3.UP else (dir if on else dir.bounce(n)))
+
+func _half(p: Proj, k: float) -> Dictionary: var m := p.m.duplicate(); m.erase("split"); m["dmul"] = m.get("dmul", 1.0) * k; return m
+
+func _copy(p: Proj, e: Node3D, at: Vector3) -> void:
+	## Stack Overflow: two more of the same, aimed at whoever has not been hit yet.
+	var seen := p.hit.duplicate(); seen[e.eid] = true; var m := _half(p, 0.6)
+	for k in 2:
+		var t := nearest(at, 18.0, 0, seen)
+		if t == null: return
+		seen[t.eid] = true; var u: Vector3 = (t.center() - at).normalized(); var had := projs.size()
+		_spawn(p.c, m, p.d, [p.d.i, 0, 0.0, null], at + u * 0.2, u, p.depth + 3)
+		if projs.size() > had: projs[-1].hit = p.hit.duplicate(); projs[-1].hit[e.eid] = true
 
 func _icicles(p: Proj, at: Vector3, n: int) -> void:
 	var ic := Mods.get_mod("icicle"); Fx.shell(at, 1.6, Color("9ff0ff"), 0.2)
@@ -617,7 +651,7 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 
 func prop_boom(pos: Vector3, r: float, dmg: float, by: int) -> void:
 	var c := {"team": 0, "auth": by == Net.my_id, "src": null, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new()}
-	explode(pos, r, dmg * (1.0 + 0.4 * Game.tier()), Mods.FIRE, c, 11.0)
+	explode(pos, r, dmg * (1.0 + 0.22 * Pois.lvl(pos)), Mods.FIRE, c, 11.0)
 	add_zone("fire", _floor(pos), r * 0.55, 5.0, 8.0, by, c)
 	var pl: Node3D = Game.player
 	if pl and by != Net.my_id and pl.center().distance_to(pos) < r: pl.hurt(14.0, 1, Vector3.UP * 5, null)
@@ -818,11 +852,13 @@ func _draw_projs() -> void:
 		var s := p.size * clampf(p.age * 14.0, 0.25, 1.0)
 		var b: Basis
 		match v:
-			"disc": p.spin += 0.5; b = Basis(Vector3.UP, p.spin)
+			"disc", "scythe": p.spin += 0.5; b = Basis(Vector3.UP, p.spin)
 			"ball", "bigball", "bigorb", "car", "card":
 				p.spin += 0.16; b = _look(p.vel) * Basis(Vector3.RIGHT if v != "card" else Vector3.UP, -p.spin if v != "card" else p.spin * 2.0)
 			"hole", "nado": p.spin += 0.14; b = Basis(Vector3(0.2 if v == "hole" else 0.0, 1, 0).normalized(), p.spin)
 			"orb", "drone", "cloud", "nest", "mine": b = Basis()
+			"gnome": p.spin = lerp_angle(p.spin, atan2(-p.dirv.x, -p.dirv.z), 0.2); b = Basis(Vector3.UP, p.spin); s *= 1.15
+			"lotus": p.spin += 0.03; b = Basis(Vector3.UP, p.spin); s *= 1.5 + 1.6 * (1.0 - p.age / maxf(p.life, 0.01))
 			"well": p.spin += 0.09; b = Basis(Vector3(0.4, 1, 0.2).normalized(), p.spin)
 			_: b = _look(p.vel if not (p.fl & Mods.F_ORBIT) else p.pos - p.ppos)
 		if v == "wave": s *= maxf(p.d.r, 0.6)
