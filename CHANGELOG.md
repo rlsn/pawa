@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The copying modules have their own names again, and new pictures: First Impression (was Alpha), Last Laugh (Gamma), Everything Everywhere (Omega), Sneak Preview (Tau), Neighbour's Wi-Fi (Zeta), The Works (Mu), Class Reunion (Phi) and Block Party (Sigma).
+- So do the ones that multiply: Copy-Paste (was Divide by 2), Reply All (3), Mailing List (4) and Gone Viral (10). What they all do is unchanged.
+
 ## 0.2.2
 
 - Each boss gives you a perk only the first time you beat it.
