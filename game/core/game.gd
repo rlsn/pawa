@@ -15,7 +15,7 @@ const HERO_COLORS := [Color("ff5a5f"), Color("2ec8e8"), Color("ffc93d"), Color("
 const PERKS := {
 	"cardio": ["Cardio", "+20% movement speed", {"speed": 0.2}], "legday": ["Leg Day", "+1 jump", {"jumps": 1}], "promo": ["Promotion", "+25% damage", {"dmg": 0.25}],
 	"vits": ["Vitamins", "+50 max HP", {"hp": 50}], "fiber": ["Fibre Internet", "+40% mana regen", {"regen": 0.4}], "thick": ["Thick Skin", "-20% damage taken", {"armor": 0.2}],
-	"vamp": ["Night Shift", "Heal 2% of damage dealt", {"steal": 0.02}], "luck": ["Loyalty Card", "Loot rolls one tier higher", {"luck": 1.0}], "insure": ["Life Insurance", "Cheat death once every 3 minutes", {"insure": 1}],
+	"vamp": ["Night Shift", "Heal 2% of damage dealt", {"steal": 0.02}], "luck": ["Loyalty Card", "Shops, chests and gachapons roll one tier higher", {"luck": 1.0}], "insure": ["Life Insurance", "Cheat death once every 3 minutes", {"insure": 1}],
 	"dash": ["Parkour Phase", "+1 dash charge, faster recharge", {"dashes": 1, "dash": 0.25}], "crit": ["Main Quest Energy", "+15% crit chance", {"crit": 0.15}], "wage": ["Universal Income", "Earn a coin every second", {"wage": 1.0}],
 }
 const DRINKS := {

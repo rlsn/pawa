@@ -87,7 +87,23 @@ func _init() -> void:
 	p.cast()
 	ok("payload skips cast delay but not recharge", [snappedf(p.wait_cast, 0.01), snappedf(p.wait_rech, 0.01)], [0.15, 0.8])
 	p = pw(["refresh", "spark"]); p.cast()
-	ok("refresh clears recharge", p.wait_rech, 0.0)
+	ok("refresh skips the recharge", p.wait_rech, Power.MIN_LOOP)
+	p = pw(["x3", "saw0", "mana", "refresh"]); var fired := 0
+	for i in 600: p.tick(1.0 / 60.0); if p.ready() and not p.cast().is_empty(): fired += 1
+	ok("a loop stays under 12 and a half rounds a second", [fired > 100, fired <= 125], [true, true])
+	p = pw(["dup3", "omg", "spark"]); ok("copies of a multiplier add up", p.cast()[0].dmul, 7.0)
+	p = pw(["dup3", "omg", "dup3", "glass", "sedan"]); ok("two copied multipliers", snappedf(p.cast()[0].dmul, 0.01), 32.2)
+	p = pw(["glass", "glass", "spark"]); ok("two real cards still multiply", snappedf(p.cast()[0].dmul, 0.01), 4.84)
+	p = pw(["if_low", "fire"]); ok("a gated last card stays gated", [p.cast(), p.cast(), p.cast()], [[], [], []])
+	p = pw(["nail", "x2", "if_low", "fire"]); p.cast(); ok("gated inside a multicast", ids(p.cast()), ["nail"])
+	p = pw(["nail", "x2", "if_low", "fire"]); p.cond.low = true; p.cast(); ok("open inside a multicast", ids(p.cast()), ["fire", "nail"])
+	p = pw(["if_low", "fire", "spark"]); p.cast(); p.cond.low = true; ok("skipped only for that cast", ids(p.cast()), ["fire"])
+	# estimates
+	p = pw(["spark", "spark"], {"mana": 60, "regen": 10, "rech": 0.3}); var dry := p.sustained().dmg as float
+	ok("a dry pool sustains less than the ideal round", [dry > 0.0, dry < 70.0], [true, true])
+	p = pw(["heal"]); ok("healing is not damage", [p.sustained().dmg, p.sustained().heal > 0.0], [0.0, true])
+	p = pw(["drone"]); ok("a drone counts every zap", Power.estimate(p.cast()).dmg > 200.0, true)
+	p = pw(["dmg", "spark", "nail", "ball"], {"shuffle": true}); ok("shuffled estimate is stable", p.sustained().dmg, pw(["dmg", "spark", "nail", "ball"], {"shuffle": true}).sustained().dmg)
 	p = pw(["omega", "omega", "x8", "x8", "dup3", "bees", "bees", "add_t"])
 	var t0 := Time.get_ticks_usec()
 	for i in 200: p.mana = 1000; p.cast()

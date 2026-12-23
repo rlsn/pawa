@@ -33,10 +33,12 @@ const F_AUTOAIM := 512
 const F_DROP := 1024
 const F_CHAOS := 2048
 const F_BLOOD := 4096
-const F_GOLD := 8192
 const F_ROOT := 16384          # boss signatures
 const F_SHATTER := 32768
 const F_REACT := 65536
+
+const PAY_COST := 2            # Pay to Win: coins per shot, and what they buy
+const PAY_DMG := 34.0
 
 const TRIG_HIT := 1
 const TRIG_TIMER := 2
@@ -199,7 +201,7 @@ static func _build() -> void:
 	_add("critwet", "Dry Humour", M, 1, 6, "Always crits wet targets.", {"m": {"fl": F_CRITWET}})
 	_add("critburn", "Kick Them While They're Hot", M, 1, 6, "Always crits burning targets.", {"m": {"fl": F_CRITBURN}})
 	_add("blood", "Donate Plasma", M, 2, 0, "Costs 3 HP per cast. Damage x1.7.", {"m": {"dmul": 1.7, "fl": F_BLOOD}})
-	_add("gold", "Pay to Win", M, 2, 4, "Costs 2 coins per projectile. +34 damage.", {"m": {"dmg": 34.0, "fl": F_GOLD}})
+	_add("gold", "Pay to Win", M, 2, 4, "Every projectile spends 2 coins for +34 damage. No coins, no bonus.", {"m": {"pay": 1}})
 	_add("chaos", "Mystery Flavour", M, 0, 3, "Random element each cast. +7 damage.", {"m": {"dmg": 7.0, "fl": F_CHAOS}})
 	_add("glass", "Unhinged", M, 3, 20, "Damage x2.2, spread +14.", {"m": {"dmul": 2.2, "spread": 14.0}, "cd": 0.08})
 	_add("omg", "Main Character", M, 4, 35, "Damage x3, size x1.5, homing.", {"m": {"dmul": 3.0, "size": 1.5, "home": 5.0}, "cd": 0.2})
@@ -223,13 +225,13 @@ static func _build() -> void:
 
 	# ---------------------------------------------------------------- logic
 	var L := T.META
-	_add("dup2", "Copy-Paste", L, 2, 20, "Plays the next module twice.", {"dup": 2, "cd": 0.1})
-	_add("dup3", "Reply All", L, 3, 45, "Plays the next module three times.", {"dup": 3, "cd": 0.2})
+	_add("dup2", "Copy-Paste", L, 2, 20, "Plays the next module twice. Copies of a multiplier add up: ×2 becomes ×3.", {"dup": 2, "cd": 0.1})
+	_add("dup3", "Reply All", L, 3, 45, "Plays the next module three times. Copies of a multiplier add up: ×2 becomes ×4.", {"dup": 3, "cd": 0.2})
 	_add("alpha", "First Impression", L, 2, 20, "Replays the first module in this power, for free.", {"copy": "first"})
 	_add("gamma", "Last Laugh", L, 2, 20, "Replays the last module in this power, for free.", {"copy": "last"})
 	_add("omega", "Everything Everywhere", L, 4, 140, "Replays every other module in this power.", {"copy": "all", "cd": 0.4})
-	_add("refresh", "Refresh", L, 3, 20, "Instantly restarts the sequence. Recharge set to zero.", {"refresh": true})
-	_add("if_low", "If: Low HP", L, 1, 0, "Next module only fires below 50% HP. Otherwise it is skipped.", {"cond": "low"})
+	_add("refresh", "Refresh", L, 3, 20, "Restarts the sequence with no recharge, up to 12 times a second.", {"refresh": true})
+	_add("if_low", "If: Low HP", L, 1, 0, "Next module only fires below 50% HP. Otherwise it sits this cast out.", {"cond": "low"})
 	_add("if_air", "If: Airborne", L, 1, 0, "Next module only fires while you are in the air.", {"cond": "air"})
 	_add("if_mob", "If: Surrounded", L, 1, 0, "Next module only fires with 3+ enemies nearby.", {"cond": "mob"})
 	_add("if_alt", "If: Every Other", L, 1, 0, "Next module only fires every second cast.", {"cond": "alt"})

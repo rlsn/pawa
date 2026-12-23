@@ -142,12 +142,17 @@ func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int
 func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vector3, dir: Vector3, depth: int) -> void:
 	var p := Proj.new()
 	p.d = d; p.m = m; p.c = c; p.pos = origin; p.ppos = origin; p.org = origin; p.dirv = dir; p.depth = depth
-	var dm: float = m.get("dmul", 1.0) * c.dm
-	p.dmg = (d.d + m.get("dmg", 0.0)) * dm if d.d > 0.0 else 0.0
+	var dm: float = m.get("dmul", 1.0) * c.dm; var add: float = m.get("dmg", 0.0)
+	for _i in int(m.get("pay", 0)):      # paid for shot by shot: whatever the purse cannot cover simply is not added
+		if c.auth and c.team == 0:
+			if Game.gold < Mods.PAY_COST: break
+			Game.gold -= Mods.PAY_COST
+		add += Mods.PAY_DMG
+	p.dmg = (d.d + add) * dm if d.d > 0.0 else 0.0
 	p.size = m.get("size", 1.0)
 	p.el = d.e | int(m.get("el", 0)); p.fl = int(m.get("fl", 0)) | int(d.get("fl", 0)); p.tr = int(m.get("tr", 0))
 	p.xr = d.x + (m.get("expl", 0.0) if d.x <= 0.0 else m.get("expl", 0.0) * 0.5)
-	p.xd = (d.xd + m.get("xdmg", 0.0) + (m.get("dmg", 0.0) if d.d <= 0.0 else 0.0)) * dm
+	p.xd = (d.xd + m.get("xdmg", 0.0) + (add if d.d <= 0.0 else 0.0)) * dm
 	p.xr *= p.size * c.get("xr", 1.0)
 	p.r = d.r * p.size
 	p.life = maxf(d.l * m.get("lmul", 1.0), 0.02)
@@ -165,9 +170,6 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	if me != 0:
 		for b in [1, 2, 4, 8, 16]: if me & b: p.col = Mods.ELEM_COLOR[b]
 	if c.team == 1: p.col = p.col.lerp(Color("ff2038"), 0.35)
-	if p.fl & Mods.F_GOLD and c.auth and c.team == 0:
-		if Game.gold >= 2: Game.gold -= 2
-		else: p.dmg *= 0.5
 	match d.kind:
 		"zap", "laser", "orbital", "meteor", "boom", "heal", "shield", "slow", "blink", "lift": _instant(p, dir, depth)
 		_: _add(p)

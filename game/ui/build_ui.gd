@@ -95,7 +95,7 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 		for k in st.size(): var vw := Kit.text(self, Vector2(sx + k * cw, r.position.y + 78), st[k][1], 16, Color.WHITE, "num"); Kit.text(self, Vector2(sx + k * cw + vw + 2, r.position.y + 78), st[k][2], 11, Kit.DIM, "bold"); Kit.text(self, Vector2(sx + k * cw, r.position.y + 93), Loc.t(st[k][0]), 12, Kit.DIM, "body", 0, cw - 6)
 	# what it does, in one number
 	var pv := pw.preview(); var dmg := 0.0; var tm := 0.0; var mana := 0.0
-	for g in pv: dmg += g.dmg; mana += g.mana; tm += maxf(g.delay, g.get("rech", 0.0))
+	for g in pv: dmg += g.est.dmg; mana += g.mana; tm += maxf(g.delay, g.get("rech", 0.0))
 	tm = maxf(tm, 0.02); var now := dmg / tm; var up := clampf(pot.regen * tm / maxf(mana, 0.01), 0.0, 1.0)
 	if dps[i] >= 0.0 and absf(now - dps[i]) > 0.5: delta[i] = now - dps[i]; delta_t[i] = 0.0
 	dps[i] = now; var rx := r.end.x - 16
@@ -126,7 +126,7 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 			pts.append(pt); prev = t[0]; hi = maxi(hi, t[0])
 		Kit.track(self, pts, c, 5.0)
 		for t in pv[g].trace: if t[0] >= 0: Kit.stop(self, Vector2(cx.call(t[0]), ly + (7.0 if t[1] > 0 else 0.0)), 4.5, c, 0.0 if t[1] > 0 else 1.0)
-		if hi >= 0 and pv[g].dmg > 0.5: Kit.text(self, Vector2(cx.call(hi) + 15, ly + 5), str(int(pv[g].dmg)), 13, c, "num")
+		if hi >= 0 and pv[g].est.dmg > 0.5: Kit.text(self, Vector2(cx.call(hi) + 15, ly + 5), str(int(pv[g].est.dmg)), 13, c, "num")
 	if pv.size() > roll: Kit.text(self, Vector2(r.end.x - 16, ry + (roll - 1) * gy + 5), Loc.f("+{0} more casts", [pv.size() - roll]), 13, Kit.DIM, "bold", 2)
 	if pv.is_empty(): Kit.text(self, Vector2(x0, ry + 8), Loc.t("Nothing to cast yet. Drop a shot in here."), 14, Kit.RED, "bold", 0, r.size.x - 44); return
 	if not tall: return
