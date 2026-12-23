@@ -146,7 +146,7 @@ func _shelf(r: Rect2) -> void:
 		var q := Rect2(r.position.x + 12 + k * (tw + 5), r.position.y + 10, tw, 28); var on := filter == k - 1; var c: Color = Color.WHITE if k == 0 else (Mods.TYPE_COLOR[k - 1] if k < 6 else (Kit.VIO.lightened(0.2) if k == 6 else Kit.HOT)); var h := _hv("f%d" % k, _hot(q))
 		Kit.box(self, q, Kit.q(c if on else Color(c, 0.14 + 0.2 * h)), Color(0, 0, 0, 0), 0, 7); Kit.text(self, q.get_center() + Vector2(0, 5), Loc.t(TABS[k] if k < 6 else ("Potentials" if k == 6 else "Targets")), 13, Kit.INK if on else c.lightened(0.35), "bold", 1, tw - 8); areas.append([q, "filter", k - 1])
 	var ids := _sorted(); var grid := Rect2(r.position + Vector2(12, 48), Vector2(r.size.x - 30, r.size.y - 48 - (62 if Game.practice else 122))); var per := maxi(int((grid.size.x + 6) / 52.0), 1); var sz := (grid.size.x + 6) / per - 6.0
-	if filter >= CORES: ids = range(40) if filter == CORES else MuseumUi._monsters()
+	if filter >= CORES: ids = range(40).map(func(k): return (k % 8) * 5 + 4 - int(k / 8.0)) if filter == CORES else MuseumUi._monsters()
 	var maxs := maxf(ceili(ids.size() / float(per)) * (sz + 6) - 6.0 - grid.size.y, 0.0); scroll = clampf(scroll, 0, maxs)
 	for k in ids.size():
 		var q := Rect2(grid.position + Vector2((k % per) * (sz + 6), int(k / per) * (sz + 6) - scroll), Vector2(sz, sz)); var edge := minf(q.position.y - grid.position.y, grid.end.y - q.end.y)

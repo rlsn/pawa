@@ -9,6 +9,7 @@
 - Monsters, bosses and chests drop the same amount for any number of players.
 - New game on the title screen, with a second click to confirm.
 - Every co-op room is its own run. Everyone starts from nothing, your solo game is put aside and comes back when you leave, and rejoining the same room gives you back what you had there.
+- The practice room lists potentials from rarest to most common, like modules.
 - Swimming: front crawl on the move, treading water when you stop, with splashes and a wake. You float deeper and no longer bob in and out of the water.
 
 ## 0.1.7
