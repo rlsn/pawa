@@ -202,6 +202,7 @@ func visuals(dt: float) -> void:
 	var mv := position - last_pos; last_pos = position
 	spd = lerpf(spd, mv.length() / maxf(dt, 0.001), 1.0 - exp(-dt * 8.0))
 	rig.rotation.y = yaw
+	if Net.is_host and type != "gridlock" and not shown_only: rig.position = smooth.at(position) - position
 	rig.atk = move_toward(rig.atk, 0.0, dt * 1.8)
 	shell_t = maxf(shell_t - dt, 0.0)
 	var a := Color(rig.glow, 0.25 if phase == 1 else 0.6)

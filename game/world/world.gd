@@ -212,7 +212,7 @@ func _props() -> void:
 				if t == "car": col = CAR_TINT[int(src[o + 5] * 7.99)]
 				bf[w + 12] = col.r; bf[w + 13] = col.g; bf[w + 14] = col.b; bf[w + 15] = 1.0
 			var node := _mmi(meshes[t], prop_mat, bf, false, PropLib.INFO[t].far)
-			prop_nodes.append([node, PropLib.INFO[t].far])
+			prop_nodes.append([node, PropLib.INFO[t].far, PropLib.INFO[t].h > 1.4])
 			prop_mm[c][t] = node.multimesh
 
 func _atmosphere() -> void:
@@ -470,29 +470,37 @@ func _process(dt: float) -> void:
 	RenderingServer.global_shader_parameter_set("wet", wetness)
 	RenderingServer.global_shader_parameter_set("cam_pos", cam_pos)
 	dome.position = cam_pos
-	if Game.playing: _air(bi)
+	if Game.playing: _air(bi, dt)
 	for s in spinners: s[0].transform.basis = s[3] * Basis(s[1], fmod(gt * s[2], TAU))
 
-func _air(b: int) -> void:
-	## Rain, snowfall, spores and fireflies, spawned just ahead of the camera.
+var air := 0.0; var air_n := 0
+func _air(b: int, dt: float) -> void:
+	## Rain, snowfall, spores and fireflies, spawned just ahead of the camera. So many a second, whatever the frame rate.
 	if Fx.I == null: return
-	var k := Fx.I.detail; var c := cam_pos
-	if rain > 0.15 and b != Geo.B.SNOW:
-		for i in int(9 * rain * k + 0.5):
-			Fx.p(c + Vector3(randf_range(-22, 22), randf_range(8, 16), randf_range(-22, 22)), Vector3(1.5, -38, 0), Color(0.75, 0.87, 1.0, 0.6), 0.55, 0.045, 0.045, 0.0, 0.0, 0.7, 7.0)
-	if b == Geo.B.SNOW:
-		for i in int((1.4 + rain * 5.0) * k + randf()):
-			Fx.p(c + Vector3(randf_range(-24, 24), randf_range(2, 13), randf_range(-24, 24)), Vector3(randf_range(-2.5, 0.5), -2.4, randf_range(-1, 1)), Color(1, 1, 1, 0.9), 4.0, 0.07, 0.05, 0.0, 0.0, 0.4)
-	elif b == Geo.B.TOXIC and randf() < 0.5 * k:
-		Fx.p(c + Vector3(randf_range(-20, 20), randf_range(-4, 6), randf_range(-20, 20)), Vector3(randf_range(-0.6, 0.6), 0.7, randf_range(-0.6, 0.6)), Color(0.75, 1.0, 0.25, 0.8), 3.5, 0.06, 0.03)
-	elif night > 0.6 and rain < 0.2 and b in [Geo.B.FOREST, Geo.B.PLAINS] and randf() < 0.45 * k:
-		Fx.p(c + Vector3(randf_range(-18, 18), randf_range(-3, 3), randf_range(-18, 18)), Vector3(randf_range(-0.8, 0.8), randf_range(-0.1, 0.5), randf_range(-0.8, 0.8)), Color(1.0, 0.92, 0.35, 1.0), 3.0, 0.10, 0.04)
-	elif b == Geo.B.DESERT and randf() < 0.35 * k:
-		Fx.p(c + Vector3(randf_range(-20, 20), randf_range(-3, 3), randf_range(-20, 20)), Vector3(5, 0.2, 1.5), Color(1.0, 0.85, 0.6, 0.35), 2.0, 0.5, 1.4, 0.0, 0.0, 0.1, 0.0, 0.0)
+	var glowing := b == Geo.B.FOREST or b == Geo.B.PLAINS
+	var rate := 0.0
+	match b:
+		Geo.B.SNOW: rate = 84.0 + rain * 300.0
+		_ when rain > 0.15: rate = 540.0 * rain
+		Geo.B.TOXIC: rate = 30.0
+		Geo.B.DESERT: rate = 21.0
+		_ when glowing and night > 0.6: rate = 27.0
+	air = minf(air + rate * Fx.I.detail * dt, 60.0) if rate > 0.0 else 0.0
+	while air >= 1.0: air -= 1.0; air_n += 1; _mote(b)
+
+func _mote(b: int) -> void:
+	var c := cam_pos
+	if b == Geo.B.SNOW: Fx.air(c + Vector3(randf_range(-24, 24), randf_range(2, 13), randf_range(-24, 24)), Vector3(randf_range(-2.5, 0.5), -2.4, randf_range(-1, 1)), Color(1, 1, 1, 0.9), 4.0, 0.07, 0.05, 0.4)
+	elif rain > 0.15: Fx.air(c + Vector3(randf_range(-22, 22), randf_range(8, 16), randf_range(-22, 22)), Vector3(1.5, -38, 0), Color(0.75, 0.87, 1.0, 0.6), 0.55, 0.045, 0.045, 0.7, 7.0)
+	elif b == Geo.B.TOXIC: Fx.air(c + Vector3(randf_range(-20, 20), randf_range(-4, 6), randf_range(-20, 20)), Vector3(randf_range(-0.6, 0.6), 0.7, randf_range(-0.6, 0.6)), Color(0.75, 1.0, 0.25, 0.8), 3.5, 0.06, 0.03)
+	elif b == Geo.B.DESERT: Fx.air(c + Vector3(randf_range(-20, 20), randf_range(-3, 3), randf_range(-20, 20)), Vector3(5, 0.2, 1.5), Color(1.0, 0.85, 0.6, 0.35), 2.0, 0.5, 1.4, 0.1)
+	else: Fx.air(c + Vector3(randf_range(-18, 18), randf_range(-3, 3), randf_range(-18, 18)), Vector3(randf_range(-0.8, 0.8), randf_range(-0.1, 0.5), randf_range(-0.8, 0.8)), Color(1.0, 0.92, 0.35, 1.0), 3.0, 0.10, 0.04)
 
 func set_quality(q: int) -> void:
 	sun.shadow_enabled = q > 0
 	sun.directional_shadow_max_distance = [0.0, 90.0, 140.0][q]
 	env.glow_enabled = q > 0
 	_make_grass([0, 6000, 12000][q])
-	for e in prop_nodes: e[0].visibility_range_end = e[1] * [0.55, 0.8, 1.0][q]
+	for e in prop_nodes:
+		e[0].visibility_range_end = e[1] * [0.55, 0.8, 1.0][q]
+		e[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if q == 2 or e[2] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # bushes and bins are not worth a second draw

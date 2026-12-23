@@ -17,8 +17,16 @@ var glow := Color("ff4060")
 
 static func G() -> Color: return Color(1, 1, 1, 0)
 
+# A body is modelled once; everyone else who looks like it shares the meshes.
+static var molds := {}             # look -> {plan, flap, parts: [[name, mesh, position, parent name]]}
+var mold: Array = []
+
 func _p(n: String, m: Mk, pos := Vector3.ZERO, parent: Node3D = null) -> MeshInstance3D:
-	var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = mat; mi.position = pos
+	var mesh := m.mesh(); mold.append([n, mesh, pos, parts.find_key(parent)])
+	return _part(n, mesh, pos, parent)
+
+func _part(n: String, mesh: Mesh, pos: Vector3, parent: Node3D) -> MeshInstance3D:
+	var mi := MeshInstance3D.new(); mi.mesh = mesh; mi.material_override = mat; mi.position = pos
 	(parent if parent else self).add_child(mi); parts[n] = mi
 	return mi
 
@@ -26,6 +34,11 @@ func build(kind: String, c1: Color, c2: Color, c3: Color, g: Color, scl := 1.0) 
 	mat = ShaderMaterial.new(); mat.shader = load("res://shaders/actor.gdshader")
 	mat.set_shader_parameter("glow_col", g); glow = g; k = scl
 	scale = Vector3.ONE * scl
+	var look := "%s %s %s %s" % [kind, c1.to_html(), c2.to_html(), c3.to_html()]
+	if molds.has(look):
+		var o: Dictionary = molds[look]; plan = o.plan; flap = o.flap
+		for q in o.parts: _part(q[0], q[1], q[2], parts.get(q[3]))
+		return self
 	match kind:
 		"hero", "thug", "suit", "raider", "skier", "tourist", "hazmat": plan = "biped"; _human(kind, c1, c2, c3)
 		"riot", "yeti", "treant": plan = "brute"; _brute(kind, c1, c2, c3)
@@ -37,6 +50,7 @@ func build(kind: String, c1: Color, c2: Color, c3: Color, g: Color, scl := 1.0) 
 		"roomba": plan = "wheel"; _roomba(c1)
 		"spore": plan = "plant"; _spore(c1, c2)
 		"dummy": plan = "dummy"; _dummy()
+	molds[look] = {"plan": plan, "flap": flap, "parts": mold}
 	return self
 
 func _human(kind: String, top: Color, bot: Color, skin: Color) -> void:

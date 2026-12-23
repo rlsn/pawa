@@ -22,6 +22,7 @@ var winding := false
 var flash := 0.0
 var shown := 0.0               # seconds the health bar stays visible
 var rig: Rig
+var smooth := Smooth.new()
 var body: AnimatableBody3D
 var power: Power
 var aura := Color(0, 0, 0, 0)
@@ -124,6 +125,7 @@ func visuals(dt: float) -> void:
 		if anim_skip % 3 != 0: return
 		dt = lazy; lazy = 0.0
 	rig.rotation.y = yaw
+	if Net.is_host and target != null: rig.position = smooth.at(position) - position
 	if frozen: fx_key = -1; rig.fx(maxf(flash, 0.0), Color(0.5, 0.9, 1.0, 0.8), Color(0.6, 0.85, 1.1)); return
 	rig.animate(dt, spd, grounded or flying, vel.y, 0.0, 0.0)
 	if winding: rig.atk = maxf(rig.atk, 0.55)

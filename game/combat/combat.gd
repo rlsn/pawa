@@ -27,7 +27,7 @@ var teles: Array = []              # delayed blasts: {t, dur, ...}
 var rings: Array = []
 var hits: Array = []               # outgoing damage, flushed once per tick
 var vis := {}                      # visual name -> MultiMesh
-var zone_mesh: PlaneMesh
+var zone_meshes: Array[PlaneMesh] = []
 var zone_sh: Shader
 var space: PhysicsDirectSpaceState3D
 var rq := PhysicsRayQueryParameters3D.new()
@@ -38,9 +38,10 @@ var prof_n := 0
 func _init() -> void: I = self
 
 func _ready() -> void:
-	zone_mesh = PlaneMesh.new(); zone_mesh.size = Vector2(2, 2); zone_mesh.subdivide_width = 12; zone_mesh.subdivide_depth = 12
+	for n in [12, 24, 48]: var pm := PlaneMesh.new(); pm.size = Vector2(2, 2); pm.subdivide_width = n; pm.subdivide_depth = n; zone_meshes.append(pm)
 	zone_sh = load("res://shaders/zone.gdshader")
 	var mt := ShaderMaterial.new(); mt.shader = load("res://shaders/proj.gdshader")
+	var rim := ShaderMaterial.new(); rim.shader = load("res://shaders/proj_rim.gdshader"); mt.next_pass = rim
 	for v in ["bolt", "orb", "bigorb", "shard", "disc", "rocket", "ball", "bigball", "card", "sign", "bee", "cat", "wave", "hole", "nado", "car", "drone"]:
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = false; mm.use_custom_data = true
 		mm.mesh = _shape(v); mm.instance_count = PCAP; mm.visible_instance_count = 0
@@ -592,7 +593,7 @@ func add_zone(kind: String, pos: Vector3, r: float, ttl: float, dmg: float, by :
 		var sm := StandardMaterial3D.new(); sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; sm.albedo_color = Color(0.4, 0.75, 1, 0.16); sm.cull_mode = BaseMaterial3D.CULL_DISABLED; sm.rim_enabled = true
 		z.node.material_override = sm
 	else:
-		z.node.mesh = zone_mesh; mt.shader = zone_sh; z.node.material_override = mt
+		z.node.mesh = _drape(r); mt.shader = zone_sh; z.node.material_override = mt
 		mt.set_shader_parameter("col", ZCOL[kind]); mt.set_shader_parameter("seed", randf() * 50.0)
 		mt.set_shader_parameter("mode", 1 if kind == "fire" else (2 if kind in ["heal", "slow"] else 0))
 		mt.set_shader_parameter("hug", 1.0 if absf(pos.y - World.I.height(pos.x, pos.z)) < 1.4 else 0.0)
@@ -662,8 +663,11 @@ func slow_at(p: Vector3) -> float:
 	return 1.0
 
 # ------------------------------------------------------------------ telegraphs and shock rings (bosses, orbital)
+func _drape(r: float) -> PlaneMesh:      # fine enough to follow the ground at any size
+	return zone_meshes[0 if r <= 6.0 else (1 if r <= 13.0 else 2)]
+
 func _tele_node(pos: Vector3, r: float, col: Color, mode := 3) -> MeshInstance3D:
-	var n := MeshInstance3D.new(); n.mesh = zone_mesh; n.scale = Vector3(r, 1, r); n.position = pos + Vector3.UP * 0.1
+	var n := MeshInstance3D.new(); n.mesh = _drape(r); n.scale = Vector3(r, 1, r); n.position = pos + Vector3.UP * 0.1
 	var mt := ShaderMaterial.new(); mt.shader = zone_sh; mt.set_shader_parameter("mode", mode); mt.set_shader_parameter("col", col)
 	mt.set_shader_parameter("hug", 1.0 if absf(pos.y - World.I.height(pos.x, pos.z)) < 1.4 else 0.0)
 	n.material_override = mt; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.custom_aabb = AABB(Vector3(-1, -5, -1), Vector3(2, 10, 2))
@@ -679,7 +683,7 @@ func telegraph(pos: Vector3, r: float, delay: float, dmg: float, el: int, c: Dic
 func line(from: Vector3, dir: Vector3, length: float, width: float, delay: float, dmg: float, el: int, c: Dictionary) -> void:
 	var mid := from + dir * length * 0.5
 	var n := _tele_node(Vector3(mid.x, from.y, mid.z), 1.0, Color("ff3048"), 4)
-	n.basis = Basis(Vector3.UP, atan2(dir.x, dir.z)) * Basis.from_scale(Vector3(width, 1, length * 0.5))
+	n.mesh = _drape(length * 0.5); n.basis = Basis(Vector3.UP, atan2(dir.x, dir.z)) * Basis.from_scale(Vector3(width, 1, length * 0.5))
 	teles.append({"t": 0.0, "dur": delay, "node": n, "pos": from, "dir": dir, "len": length, "w": width, "dmg": dmg, "el": el, "c": c, "fx": "line"})
 
 func _step_teles(dt: float) -> void:
@@ -758,7 +762,20 @@ func hostile_ctx(src: Node3D, dm: float, sp := 0.6, seed := 0) -> Dictionary:
 	return {"team": 1, "auth": Net.is_host, "src": src, "dm": dm, "crit": 0.0, "sp": sp, "spread": 0.0, "rng": r}
 
 # ------------------------------------------------------------------ drawing
+var rehearsing := false
+func rehearse(at: Vector3) -> void:
+	## Draw one of everything behind the loading screen, so the first real cast does not wait for the graphics driver.
+	rehearsing = true; var n := 0
+	for v in vis:
+		var mm: MultiMesh = vis[v]; n += 1; mm.visible_instance_count = 1
+		mm.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3.ONE * 0.2), at + Vector3(n * 0.1, 0.5, 0))); mm.set_instance_custom_data(0, Color(1, 1, 1, 2))
+	var z := _tele_node(at, 1.5, Color.WHITE)
+	Fx.light(at + Vector3.UP, Color.WHITE, 1.0, 9.0, 0.5); Fx.sparks(at, Color.WHITE, 3, 1.0); Fx.shell(at, 1.0, Color.WHITE); Fx.shell(at, 1.0, Color.WHITE, 0.45, true); Fx.beam(at, at + Vector3.UP, Color.WHITE); Fx.debris(at, Color.WHITE, 2, 1.0)
+	for i in 3: await get_tree().process_frame
+	z.queue_free(); rehearsing = false
+
 func _draw_projs() -> void:
+	if rehearsing: return
 	var cnt := {}
 	for v in vis: cnt[v] = 0
 	for p in projs:
@@ -781,8 +798,10 @@ func _draw_projs() -> void:
 		elif v == "car" and p.d.r < 1.5: s *= 0.6
 		if p.c.team == 1 and v in ["bolt", "orb", "ball"]: s *= 1.45     # hostile shots read bigger than they are
 		mm.set_instance_transform(i, Transform3D(b.scaled(Vector3.ONE * s) if s != 1.0 else b, p.pos))
-		mm.set_instance_custom_data(i, p.col)
+		mm.set_instance_custom_data(i, _paint(p))
 	for v in vis: vis[v].visible_instance_count = cnt[v]
+
+static func _paint(p: Proj) -> Color: return Color(p.col, 2.0 if p.c.team == 1 else 1.0)      # proj_rim outlines everything above 1.5
 
 static func _look(v: Vector3) -> Basis:
 	if v.length_squared() < 0.01: return Basis()

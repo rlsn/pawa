@@ -43,6 +43,7 @@ var insure_cd := 0.0
 var kick := 0.0
 var cam_dist := 5.4
 var fov_now := 78.0
+var smooth := Smooth.new(); var seen_at := Vector3.ZERO      # where the body appears to be this frame
 var was_floor := true
 var fall_v := 0.0
 var step_acc := 0.0
@@ -338,9 +339,10 @@ func _process(dt: float) -> void:
 	var aimp := pitch + kick * 0.6
 	kick = lerpf(kick, 0.0, 1.0 - exp(-dt * 14.0))
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, aimp)
-	var focus := global_position + Vector3.UP * 1.75 + b.x * 0.95
+	seen_at = smooth.at(global_position)
+	var focus := seen_at + Vector3.UP * 1.75 + b.x * 0.95
 	var want := 5.2 + flow * 0.9 + (3.0 if Game.boss and Game.boss.position.distance_to(global_position) < 110.0 else 0.0)
-	var h := _cam_ray(global_position + Vector3.UP * 1.6, focus)
+	var h := _cam_ray(seen_at + Vector3.UP * 1.6, focus)
 	if h: focus = h.position + h.normal * 0.1
 	h = _cam_ray(focus, focus + b.z * (want + 0.3))
 	var d: float = (focus.distance_to(h.position) - 0.3) if h else want
@@ -356,15 +358,16 @@ func _process(dt: float) -> void:
 	var sp := Vector2(velocity.x, velocity.z).length()
 	fov_now = lerpf(fov_now, Game.settings.fov + clampf((sp - 9.0) * 0.95, 0.0, 15.0) + (8.0 if dash_t > 0.0 else 0.0), 1.0 - exp(-dt * 7.0)); cam.fov = fov_now
 	World.I.cam_pos = cam.global_position
-	RenderingServer.global_shader_parameter_set("hero_pos", global_position)
+	RenderingServer.global_shader_parameter_set("hero_pos", seen_at)
 	# body faces the crosshair while fighting, the run direction otherwise
 	var fl := Vector3(velocity.x, 0, velocity.z)
 	var tgt := yaw if fire_t < 1.0 or fl.length() < 1.0 else atan2(-fl.x, -fl.z)
 	face = lerp_angle(face, tgt, 1.0 - exp(-dt * 14.0)); rig.rotation.y = face
 	var side := fl.dot(Basis(Vector3.UP, face).x) / 13.0
-	if down: rig.rotation.x = lerpf(rig.rotation.x, -PI * 0.5, dt * 8.0); rig.position.y = 0.25
+	rig.position = seen_at - global_position
+	if down: rig.rotation.x = lerpf(rig.rotation.x, -PI * 0.5, dt * 8.0); rig.position.y += 0.25
 	else:
-		rig.rotation.x = 0.0; rig.position.y = 0.0
+		rig.rotation.x = 0.0
 		rig.animate(dt, sp if not swim else 4.0, is_on_floor() or swim, velocity.y, pitch if fire_t < 1.0 else 0.0, side)
 	rig.visible = cam_dist > 1.0 and not (iframe > 0.35 and fmod(Fx.I.now, 0.14) < 0.06)
 	var au := Color(0, 0, 0, 0)

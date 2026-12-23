@@ -1,4 +1,7 @@
 // Room server tests: node server/test.js
+const fs = require('fs'), path = require('path'), http = require('http'), zlib = require('zlib');
+const web = fs.mkdtempSync(path.join(require('os').tmpdir(), 'pawa-web-')), page = '<p>PAWA</p>'.repeat(4000);
+fs.writeFileSync(path.join(web, 'index.html'), page); process.env.PAWA_WEB = web; process.on('exit', () => fs.rmSync(web, { recursive: true, force: true }));
 const { server } = require('./server.js'); const assert = require('assert');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 server.listen(0, async () => {
@@ -21,5 +24,10 @@ server.listen(0, async () => {
   const r4 = await raw({ room: code, key: 'k2', back: true }), r5 = await raw({ room: code, key: 'k1', back: true }); assert.deepEqual([r4.log[0].room, r4.log[0].host, r5.log[0].host, r5.log[0].id], [code, 1, 1, 2], 'a room everyone dropped out of opens again for them');
   const r6 = await raw({ room: code, key: 'k2', back: true }); assert.equal(r6.log[0].room, code);
   const esc = await fetch(`http://localhost:${server.address().port}/..%2f..%2fserver%2fserver.js`); assert.ok(esc.status >= 400, 'no path traversal');
+  const get = enc => new Promise(res => http.get({ port: server.address().port, headers: { 'accept-encoding': enc } }, r => { const d = []; r.on('data', x => d.push(x)).on('end', () => res([r.headers, Buffer.concat(d)])); }));
+  for (const [enc, name, open] of [['gzip, deflate, br', 'br', zlib.brotliDecompressSync], ['gzip', 'gzip', zlib.gunzipSync], ['identity', undefined, x => x]]) {
+    const [h, body] = await get(enc); assert.equal(h['content-encoding'], name, 'best encoding the browser takes'); assert.equal(open(body).toString(), page);
+    if (name) assert.equal(+h['x-full-length'], page.length, 'the loading bar knows the real size');
+  }
   console.log('server tests passed'); process.exit(0);
 });

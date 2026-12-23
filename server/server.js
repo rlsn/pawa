@@ -14,9 +14,10 @@ const cache = new Map();
 function load(file) {
   const st = fs.statSync(file), hit = cache.get(file);
   if (hit && hit.m === st.mtimeMs) return hit;
-  const raw = fs.readFileSync(file), e = { m: st.mtimeMs, raw, etag: '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 20) + '"', gz: null };
+  const raw = fs.readFileSync(file), e = { m: st.mtimeMs, raw, etag: '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 20) + '"', gz: null, br: null };
   cache.set(file, e);
   if (!/\.(png|ico)$/.test(file)) zlib.gzip(raw, { level: 6 }, (er, z) => { if (!er && z.length < raw.length * 0.95) e.gz = z; });   // compressed in the background, reused forever
+  if (!/\.(png|ico)$/.test(file)) zlib.brotliCompress(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_LGWIN]: 22, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length } }, (er, z) => { if (!er && z.length < raw.length * 0.95) e.br = z; });
   return e;
 }
 try { for (const f of fs.readdirSync(ROOT)) load(path.join(ROOT, f)); } catch {}   // warm the cache so the first visitor gets compressed files too
@@ -30,8 +31,9 @@ const server = http.createServer((q, r) => {
   let e; try { if (!fs.statSync(file).isFile()) throw 0; e = load(file); } catch { r.writeHead(404, { 'content-type': 'text/plain' }).end(p === '/index.html' ? 'No web build yet. Run ./build.sh first.' : 'Not found'); return; }
   const h = { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', etag: e.etag, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', vary: 'accept-encoding' };
   if (q.headers['if-none-match'] === e.etag) { r.writeHead(304, h).end(); return; }
-  let body = e.raw;
-  if (e.gz && /\bgzip\b/.test(q.headers['accept-encoding'] || '')) { body = e.gz; h['content-encoding'] = 'gzip'; h['x-full-length'] = e.raw.length; }
+  let body = e.raw; const takes = q.headers['accept-encoding'] || '';
+  if (e.br && /\bbr\b/.test(takes)) { body = e.br; h['content-encoding'] = 'br'; h['x-full-length'] = e.raw.length; }      // browsers offer it over https
+  else if (e.gz && /\bgzip\b/.test(takes)) { body = e.gz; h['content-encoding'] = 'gzip'; h['x-full-length'] = e.raw.length; }
   h['content-length'] = body.length;
   r.writeHead(200, h); r.end(q.method === 'HEAD' ? undefined : body);
 });

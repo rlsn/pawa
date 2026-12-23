@@ -6,8 +6,10 @@ static var I: Fx
 const NP := 3000
 const NS := 72
 const NB := 160
+const NW := 1600                  # weather, so a blizzard cannot push sparks and warnings out early
 var mats: Array[ShaderMaterial] = []
 var pm: MultiMesh; var sm: MultiMesh; var bm: MultiMesh
+var wm: MultiMesh; var wi := 0
 var pi := 0; var si := 0; var bi := 0
 var now := 0.0
 var lights: Array = []
@@ -19,7 +21,7 @@ func _init() -> void: I = self
 
 func _ready() -> void:
 	var q := QuadMesh.new(); q.size = Vector2(2, 2)
-	pm = _mk(q, "fxp", NP, 5)
+	pm = _mk(q, "fxp", NP, 5); wm = _mk(q, "fxp", NW, 5)
 	var s := SphereMesh.new(); s.radius = 1; s.height = 2; s.radial_segments = 24; s.rings = 12
 	sm = _mk(s, "fxs", NS, 4)
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -62,9 +64,15 @@ static func p(pos: Vector3, vel: Vector3, col: Color, life: float, s0: float, s1
 	var f := I
 	if f == null: return
 	f.pi = (f.pi + 1) % NP
-	f.pm.set_instance_transform(f.pi, Transform3D(vel, Vector3(f.now, life, grav), Vector3(s0, s1, drag), pos))
-	f.pm.set_instance_color(f.pi, col)
-	f.pm.set_instance_custom_data(f.pi, Color(add, spin, stretch, shape))
+	f._put(f.pm, f.pi, Transform3D(vel, Vector3(f.now, life, grav), Vector3(s0, s1, drag), pos), col, Color(add, spin, stretch, shape))
+
+func _put(mm: MultiMesh, i: int, t: Transform3D, col: Color, how: Color) -> void:
+	mm.set_instance_transform(i, t); mm.set_instance_color(i, col); mm.set_instance_custom_data(i, how)
+
+static func air(pos: Vector3, vel: Vector3, col: Color, life: float, s0: float, s1: float, add := 1.0, stretch := 0.0) -> void:
+	var f := I
+	f.wi = (f.wi + 1) % NW
+	f._put(f.wm, f.wi, Transform3D(vel, Vector3(f.now, life, 0.0), Vector3(s0, s1, 0.0), pos), col, Color(add, 0.0, stretch, 0.0))
 
 static func rv() -> Vector3:
 	return Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized()

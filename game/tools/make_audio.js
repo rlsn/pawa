@@ -3,10 +3,10 @@ const fs = require('fs'), path = require('path');
 const OUT = path.join(__dirname, '..', 'audio'); fs.mkdirSync(OUT, { recursive: true });
 const SR = 22050, TAU = Math.PI * 2;
 let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, nz = () => rnd() * 2 - 1;
-function wav(name, buf, loop) {
+function wav(name, buf, sr = SR) {
   let pk = 0; for (const v of buf) pk = Math.max(pk, Math.abs(v)); const g = pk > 0 ? 0.89 / pk : 1;
   const d = Buffer.alloc(buf.length * 2); buf.forEach((v, i) => d.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(v * g * 32767))), i * 2));
-  const h = Buffer.alloc(44); h.write('RIFF', 0); h.writeUInt32LE(36 + d.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(SR, 24); h.writeUInt32LE(SR * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40);
+  const h = Buffer.alloc(44); h.write('RIFF', 0); h.writeUInt32LE(36 + d.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(sr, 24); h.writeUInt32LE(sr * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40);
   fs.writeFileSync(path.join(OUT, name + '.wav'), Buffer.concat([h, d]));
 }
 const mk = (s, f) => { const n = Math.floor(s * SR), b = new Float64Array(n); let ph = 0; for (let i = 0; i < n; i++) { const t = i / SR; b[i] = f(t, t / s, i); } return b; };
@@ -92,4 +92,18 @@ const bass = (b, at, m, v, d) => { const o = osc(), p = osc(), l = lp(); add(b, 
     for (const n of c.slice(1)) for (const k of [0, 1.5, 3]) pluck(b, t + k * BEAT, n + 12, 0.10, 0.2, 'saw', 4200); for (const n of c.slice(1, 4)) pad(b, t, n, 0.05, 4 * BEAT);
     if (bar >= 4) for (let s = 0; s < 8; s++) if ((s + bar) % 3 !== 1) pluck(b, t + s * BEAT / 2, lead[(bar * 8 + s) % 16], 0.17, 0.2, 'sq', 5200); }
   wav('mus_boss', b); }
+// ------------------------------------------------------------------ places: quiet loops at half the rate, seamless because everything wraps around
+{ const R = SR / 2, room = s => new Float64Array(Math.round(s * R));
+  const low = (b, fc, n = 1) => { const k = 1 - Math.exp(-TAU * fc / R); while (n--) { let y = 0; for (let q = 0; q < 2; q++) for (let i = 0; i < b.length; i++) { y += k * (b[i] - y); if (q) b[i] = y; } } return b; };
+  const hiss = (s, fc, n) => { const b = room(s); for (let i = 0; i < b.length; i++) b[i] = nz(); low(b, fc, n); let e = 0; for (const v of b) e += v * v; e = Math.sqrt(e / b.length); return b.map(v => v / e); };
+  const mix = (b, f) => { for (let i = 0; i < b.length; i++) b[i] = f(b[i], i / R, i / b.length, i); return b; };
+  const put = (b, at, dur, f) => { const s = Math.round(at * R), n = Math.round(dur * R); for (let i = 0; i < n; i++) b[(s + i) % b.length] += f(i / R, i / n); };
+  const chirp = (b, at, dur, f0, f1, v, trill = 0) => { let p = 0; put(b, at, dur, (t, u) => { p += (f0 + (f1 - f0) * u + trill * Math.sin(t * 190)) / R; return Math.sin(p * TAU) * Math.sin(u * Math.PI) * v; }); };
+  { const a = hiss(11, 420, 2), c = hiss(11, 1500, 1); wav('amb_wind', mix(a, (v, t, u, i) => v * (0.55 + 0.3 * Math.sin(u * TAU) + 0.15 * Math.sin(u * TAU * 3 + 1)) + c[i] * 0.16 * Math.pow(0.5 + 0.5 * Math.sin(u * TAU * 2 + 2), 2)), R); }
+  { const b = mix(hiss(12, 700, 1), v => v * 0.012); for (const [at, f, n] of [[0.6, 3100, 4], [2.9, 2300, 2], [4.4, 3600, 5], [6.8, 2600, 3], [8.1, 3250, 4], [10.2, 2150, 2]]) for (let k = 0; k < n; k++) chirp(b, at + k * (0.13 + rnd() * 0.05), 0.07 + rnd() * 0.06, f * (0.95 + rnd() * 0.2), f * (0.8 + rnd() * 0.5), 0.25 + rnd() * 0.5, n > 3 ? 260 : 0); wav('amb_birds', b, R); }
+  { const b = mix(hiss(9, 500, 1), v => v * 0.02); for (let k = 0; k < 15; k++) for (let j = 0; j < 3; j++) chirp(b, k * 0.6 + j * 0.055, 0.045, 4150, 4100, 0.4); for (let k = 0; k < 6; k++) for (let j = 0; j < 7; j++) chirp(b, 0.35 + k * 1.5 + j * 0.032, 0.026, 3300, 3350, 0.2); wav('amb_night', b, R); }
+  { const b = mix(hiss(10, 160, 2), (v, t, u) => v * (0.2 + 0.05 * Math.sin(u * TAU * 2)) + 0.05 * Math.sin(TAU * 100 * t) + 0.03 * Math.sin(TAU * 150 * t)), c = hiss(10, 650, 1); mix(b, (v, t, u, i) => v + c[i] * 0.16 * (Math.exp(-Math.pow((u - 0.28) * 9, 2)) + 0.7 * Math.exp(-Math.pow((u - 0.74) * 11, 2)))); wav('amb_city', b, R); }
+  { const b = mix(hiss(8, 200, 2), (v, t, u) => v * (0.16 + 0.05 * Math.sin(u * TAU)) + 0.06 * Math.sin(TAU * 62 * t) * (1 + Math.sin(u * TAU * 4))); for (let k = 0; k < 26; k++) { const f = 160 + rnd() * 380; chirp(b, rnd() * 8, 0.06 + rnd() * 0.1, f, f * (1.6 + rnd()), 0.15 + rnd() * 0.35); } wav('amb_tox', b, R); }
+  { const a = hiss(6, 3200, 1), c = hiss(6, 500, 1); mix(a, (v, t, u, i) => (v - c[i] * 0.4) * 0.16); for (let k = 0; k < 130; k++) { const f = 900 + rnd() * 1800; chirp(a, rnd() * 6, 0.012 + rnd() * 0.02, f * 1.5, f, 0.1 + rnd() * 0.3); } wav('amb_rain', a, R); }
+}
 console.log(fs.readdirSync(OUT).filter(f => f.endsWith('.wav')).length, 'files', (fs.readdirSync(OUT).reduce((a, f) => a + fs.statSync(path.join(OUT, f)).size, 0) / 1e6).toFixed(1) + ' MB');

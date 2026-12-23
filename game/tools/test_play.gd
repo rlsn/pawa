@@ -230,3 +230,76 @@ func s_places() -> void:
 	check("U7 a number key points at a perk but does not take it", Game.ui.over.visible and Game.perks.is_empty()); ev = InputEventKey.new(); ev.physical_keycode = KEY_ENTER; ev.pressed = true; Input.parse_input_event(ev); await wait(0.6)
 	check("U7 Enter takes it", Game.perks == ["crit"] and not Game.ui.over.visible); Game.perks = []
 	var miss := [Kit.lacks("Bob 小明"), Kit.lacks("민준"), Kit.lacks("Žofie")]; check("U9 only names in unusual letters ask for another font %s" % str(miss), miss[0].is_empty() and miss[1] == ["names_kr.woff2"])
+
+# ------------------------------------------------------------------ sight and sound
+func s_senses() -> void:
+	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4)
+	_ground_marks(); await _marks_of_war(o); _weather(); _smooth(); _molds(); await _alarms()
+
+func _ground_marks() -> void:
+	## A warning disc is drawn from the same height texture as the ground. Repeat the shader's sum on the CPU.
+	var W := World.I; var worst := 0.0; var old := 0.0
+	for i in 4000:
+		var x := randf_range(-900, 900); var z := randf_range(-900, 900); var ix := floorf(x / 4.0) * 4.0; var iz := floorf(z / 4.0) * 4.0
+		if W.height(ix, iz) < 1.0: continue
+		var a := W.height(ix, iz); var b := W.height(ix + 4, iz); var c := W.height(ix, iz + 4); var d := W.height(ix + 4, iz + 4); var u := (x - ix) / 4.0; var v := (z - iz) / 4.0
+		var now := a + (b - a) * u + (c - a) * v if u + v <= 1.0 else d + (c - d) * (1.0 - u) + (b - d) * (1.0 - v)
+		worst = maxf(worst, absf(now - W.height(x, z))); old = maxf(old, absf(lerpf(lerpf(a, b, u), lerpf(c, d, u), v) - W.height(x, z)))
+	check("V2 warnings lie on the ground (off by %.3f m, was up to %.2f)" % [worst, old], worst < 0.02 and old > 0.12)
+	var ok := true
+	for r in [2.0, 6.0, 9.0, 13.0, 20.0, 34.0]: ok = ok and r * 2.0 / (Combat.I._drape(r).subdivide_width + 1) < 1.6
+	check("V2 and big ones bend with it", ok)
+
+func _marks_of_war(o: Vector3) -> void:
+	calm()
+	mine(["spark"], o + Vector3(0, 3, 0), Vector3.FORWARD); await ticks(2); var own := []
+	for p in Combat.I.projs: own.append(Combat._paint(p).a)
+	calm(); var e := still("thug", o + Vector3(6, 0, 0)); e.position.y = World.I.height(e.position.x, e.position.z)
+	Combat.I.cast({"team": 1, "auth": true, "src": e, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new()}, tree(["spark"]), o + Vector3(0, 3, 0), Vector3.FORWARD); await ticks(2); var foe := []
+	for p in Combat.I.projs: foe.append(Combat._paint(p).a)
+	check("V1 hostile shots are marked for their outline %s %s" % [own, foe], own.size() > 0 and foe.size() > 0 and own.max() < 1.5 and foe.min() > 1.5); calm()
+
+func _weather() -> void:
+	var W := World.I; var was: float = W.rain; W.rain = 1.0; var got := []
+	for fps in [30, 60, 144, 240]:
+		W.air = 0.0; W.air_n = 0
+		for i in fps * 4: W._air(Geo.B.SNOW, 1.0 / fps)
+		got.append(W.air_n)
+	var pi: int = Fx.I.pi; for i in 300: W._air(Geo.B.SNOW, 1.0 / 144.0)
+	check("V4 four seconds of blizzard are the same at any frame rate %s" % [got], got.max() - got.min() <= 1 and got.max() < Fx.NW); check("V4 snow leaves the sparks alone", Fx.I.pi == pi); W.rain = was
+
+func _smooth() -> void:
+	## 60 steps a second shown on a 144 Hz screen: every frame must advance by about the same distance.
+	var s := Smooth.new(); var last := 0.0; var lo := 9.0; var hi := 0.0
+	for f in range(1, 300):
+		var t := f / 144.0 * 60.0; var n := int(t); var x := s.at(Vector3(n * 0.12, 0, 0), n, t - n).x
+		if f > 20: lo = minf(lo, x - last); hi = maxf(hi, x - last)
+		last = x
+	check("V5 motion is even between physics steps (%.4f–%.4f m a frame)" % [lo, hi], hi - lo < 0.0005)
+	check("V5 a teleport is not a glide", s.at(Vector3(500, 0, 0), 125, 0.1).x == 500.0)
+
+func _molds() -> void:
+	var slow := 0; var fast := 0; var same := true
+	for k in ["thug", "rat", "treant", "wasp", "drone", "wisp"]:
+		if not EnemyDB.E.has(k): continue
+		var kind: String = EnemyDB.E[k].rig[0]; var c := Color(randf(), randf(), randf()); var c2 := Color(randf(), 0.2, 0.3)
+		var t := Time.get_ticks_usec(); var a := Rig.new().build(kind, c, c2, c, c2); slow += Time.get_ticks_usec() - t; t = Time.get_ticks_usec(); var b := Rig.new().build(kind, c, c2, c, c2); fast += Time.get_ticks_usec() - t
+		same = same and a.parts.keys() == b.parts.keys() and a.plan == b.plan and a.mat != b.mat
+		for n in a.parts: same = same and a.parts[n].mesh == b.parts[n].mesh and a.parts[n].position == b.parts[n].position and (a.parts[n].get_parent() == a) == (b.parts[n].get_parent() == b)
+		a.free(); b.free()
+	check("V6 a second monster of a kind reuses the model (%d µs, then %d)" % [slow, fast], same and fast * 3 < slow)
+
+func _alarms() -> void:
+	calm(); await wait(2.2); var at := World.I.cam_pos; var right: Vector3 = P.cam.global_basis.x
+	Sfx.at("horn", at + right * 12.0, 4.0); var v: Sfx.Voice
+	for q in Sfx.alarm: if q.name == "horn" and q.power(Time.get_ticks_msec()) > 0.0: v = q
+	var ear := AudioServer.get_bus_index("Alert"); var L := -99.0; var R := -99.0; var top := -99.0
+	for i in 40:
+		for n in ["shoot", "boom", "hit", "break", "zap", "die"]: Sfx.at(n, at + Fx.rv() * 5.0, 2.0); Sfx.play(n, 0.0)
+		await get_tree().process_frame
+		L = maxf(L, AudioServer.get_bus_peak_volume_left_db(ear, 0)); R = maxf(R, AudioServer.get_bus_peak_volume_right_db(ear, 0)); top = maxf(top, maxf(AudioServer.get_bus_peak_volume_left_db(0, 0), AudioServer.get_bus_peak_volume_right_db(0, 0)))
+	check("V3 the horn plays on through a barrage", v != null and v.node.playing and v.name == "horn" and v.node.stream == Sfx.lib.horn)
+	check("V3 it comes from the right (left %.1f dB, right %.1f)" % [L, R], R > L + 3.0)
+	check("V8 the whole mix stays below clipping (%.1f dB)" % top, top <= 0.0 and top > -40.0)
+	check("V3 the fight steps back for it (%.1f dB)" % AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Sfx")), Sfx.duck > 0.9)
+	await wait(2.0); check("V3 and returns", Sfx.duck == 0.0)

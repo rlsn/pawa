@@ -19,6 +19,7 @@ func _ready() -> void:
 	tcam = Camera3D.new(); tcam.far = 1500; tcam.fov = 50; add_child(tcam); _hero()
 	ui.apply_quality(int(Game.settings.quality))
 	_dummies()
+	tcam.make_current(); _process(0.0); await Combat.I.rehearse(roof + Vector3(-1.0, 0.1, -1.0))
 	await ui.progress(1.0, "Ready")
 	Net.joined.connect(_joined)
 	to_title()
