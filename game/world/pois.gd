@@ -237,7 +237,7 @@ func use() -> void:
 			if owing.has(id): return
 			var c := _cost(d)
 			if Game.spend(c): owing[id] = [c, 0.0]; Net.to_host("open", [id, Game.stat("luck")]); Game.did("loot")
-		"gacha": if Game.spend(50 + 15 * Game.tier()): _gacha(d)
+		"gacha": if Game.spend(50 + 15 * Game.tier()): _gacha(d); Game.did("loot")
 		"arcade": Net.to_host("arcade", [id])
 		"blood":
 			var h := Game.player.max_hp * 0.4

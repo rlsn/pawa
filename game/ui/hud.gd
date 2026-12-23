@@ -15,8 +15,8 @@ var near_t := 0.0; var near_key := ""
 var move_t := 0.0
 
 const STEPS := [
-	["hit", "Shoot a training dummy", ["LMB", "RMB"]], ["kill", "Defeat 3 monsters and grab what they drop", []], ["build", "Open your powers", ["E"]],
-	["equip", "Fit a module you found into a power", ["E"]], ["loot", "Open a chest or buy something", ["F"]], ["boss", "Follow a red marker and challenge a world boss", ["M"]]]
+	["dummy", "Shoot a training dummy twice", ["LMB", "RMB"]], ["build", "Open your powers", ["build"]], ["lab", "Boost and double your sparks", ["build"]], ["test", "Close the editor and fire the new cast", ["LMB"]], ["guess", "Change the order and predict the next cast", ["build"]],
+	["kill", "Defeat 3 monsters and grab what they drop", []], ["equip", "Fit something you found into a power", ["build"]], ["loot", "Open, buy or win something", ["use"]], ["boss", "Follow a red marker and challenge a world boss", ["map"]]]
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE
@@ -43,6 +43,10 @@ func _process(dt: float) -> void:
 	if Vector2(p.velocity.x, p.velocity.z).length() > 3.0: move_t += dt
 	var b := World.I.biome(p.global_position.x, p.global_position.z)
 	if b != biome: biome = b; biome_t = 0.0
+	if step < STEPS.size():
+		var id: String = STEPS[step][0]
+		if id == "dummy" and Game.tut.has("kill"): Game.did("dummy")
+		if id == "lab" and not BuildUi.lab_ready(): for k in ["lab", "test", "guess"]: Game.did(k)      # nothing left to practise with
 	if step < STEPS.size() and Game.tut.has(STEPS[step][0]):
 		step_done += dt
 		if step_done > (0.9 if step_t > 1.0 else 0.0): step += 1; step_t = 0.0; step_done = 0.0
@@ -76,7 +80,7 @@ func _draw() -> void:
 	_prompt(S, p)
 	if p.down: _down(S, p)
 	elif move_t < 6.0 and Game.stats.time < 600.0:
-		Kit.keys(self, Vector2(S.x - 40, S.y - 190), [["W", "A", "S", "D", Loc.t("Move")], ["Space", Loc.t("Jump, twice")], ["Shift", Loc.t("Dash, hold to sprint")]], smoothstep(6.0, 4.5, move_t), 2)
+		Kit.keys(self, Vector2(S.x - 40, S.y - 190), [[Game.key_name("fwd"), Game.key_name("left"), Game.key_name("back"), Game.key_name("right"), Loc.t("Move")], [Game.key_name("jump"), Loc.t("Jump, twice")], [Game.key_name("dash"), Loc.t("Dash, hold to sprint")]], smoothstep(6.0, 4.5, move_t), 2)
 	_toasts(S); _hurt_from(S, p)
 
 func _hurt_from(S: Vector2, p: Player) -> void:
@@ -106,7 +110,7 @@ func _vitals(S: Vector2, p: Player) -> void:
 		var k: String = Game.DRINK_KEYS[i]; var n: int = Game.drinks[k]; var r := Rect2(o + Vector2(4 + i * 62, -74), Vector2(54, 54)); var act: float = Game.buff.get(k, 0.0); var c: Color = Game.DRINKS[k][2]
 		Kit.box(self, r, Kit.q(Color(Kit.INK, 0.74 if n > 0 else 0.42)), Kit.q(Color(c, 0.95 if n > 0 else 0.0)), 2, 12)
 		draw_texture_rect(Icons.tex(k), r.grow(-10), false, Color(1, 1, 1, 1.0 if n > 0 else 0.22))
-		if n > 0: Kit.key(self, r.position + Vector2(-6, 2), str(i + 1), 1.0, 12); Kit.text(self, r.end - Vector2(6, 5), str(n), 19, Color.WHITE, "num", 2, 0.0, 6)
+		if n > 0: Kit.key(self, r.position + Vector2(-6, 2), Game.key_name("d%d" % i), 1.0, 12); Kit.text(self, r.end - Vector2(6, 5), str(n), 19, Color.WHITE, "num", 2, 0.0, 6)
 		if act > 0.0: draw_arc(r.get_center(), 33, -PI * 0.5, -PI * 0.5 + TAU * act / 12.0, 28, c, 4.0, true); Kit.text(self, r.position + Vector2(27, -14), "%d" % ceili(act), 19, c, "num", 1, 0.0, 6)
 
 func _power(i: int, o: Vector2, pw: Power) -> void:
@@ -119,7 +123,7 @@ func _power(i: int, o: Vector2, pw: Power) -> void:
 	for s in ids:
 		var r := Rect2(x, o.y + 9 + (32 - sz) * 0.5, sz, sz); var md := Mods.get_mod(pw.slots[s]); var nx: bool = s == next and not pw.pot.shuffle and md.type != Mods.T.PASSIVE
 		Kit.box(self, r, Mods.TYPE_COLOR[md.type].darkened(0.62), Color.WHITE if nx else Color(0, 0, 0, 0), 2, 7); draw_texture_rect(Icons.tex(pw.slots[s]), r.grow(-3), false, Color(1, 1, 1, 1.0 if pw.wait_rech <= 0.0 else 0.45)); x += sz + 3
-	if ids.is_empty(): Kit.text(self, o + Vector2(54, 32), Loc.t("Empty. Press E to fit modules"), 16, Color.WHITE, "bold", 0, w - 70)
+	if ids.is_empty(): Kit.text(self, o + Vector2(54, 32), Loc.f("Empty. Press {0} to fit modules", [Game.key_name("build")]), 16, Color.WHITE, "bold", 0, w - 70)
 	var b := Rect2(o + Vector2(54, 47), Vector2(w - 74, 8)); Kit.box(self, b, Color(1, 1, 1, 0.13), Color(0, 0, 0, 0), 0, 4); var f := clampf(pw.mana / pw.pot.mana, 0.0, 1.0)
 	if pw.wait_rech > 0.03: Kit.box(self, Rect2(b.position, Vector2(maxf(b.size.x * (1.0 - pw.wait_rech / pw.rech_total), 8), 8)), Kit.SUN, Color(0, 0, 0, 0), 0, 4)
 	elif f > 0.02: Kit.box(self, Rect2(b.position, Vector2(maxf(b.size.x * f, 8), 8)), Color("4d9dff") if f > 0.2 else Kit.RED, Color(0, 0, 0, 0), 0, 4)
@@ -208,13 +212,14 @@ func _steps() -> float:
 	## First steps, one at a time. Returns where the party list may start.
 	if step >= STEPS.size(): return 40.0
 	var q: Array = STEPS[step]; var a := smoothstep(0.0, 0.3, step_t); var fin := step_done > 0.0; var s := Loc.t(q[1]); var kw := 0.0
-	for k in q[2]: kw += 25.0 if k in ["LMB", "RMB"] else 34.0
+	var kn: Array = q[2].map(func(k): return k if k in ["LMB", "RMB"] else Game.key_name(k))
+	for k in kn: kw += 25.0 if k in ["LMB", "RMB"] else maxf(Kit.width(k, 15, "num") + 16.0, 28.0) + 6.0
 	var w := minf(Kit.width(s, 18, "bold"), 380.0) + 66.0 + kw; var x := 36.0 - (1.0 - a) * 50.0
 	Kit.plate(self, Rect2(x, 34, w, 58), Kit.MINT if fin else Kit.SUN); Kit.text(self, Vector2(x + 26, 54), Loc.f("First steps {0} / {1}", [step + 1, STEPS.size()]), 13, Kit.MINT if fin else Kit.SUN, "bold")
 	Kit.text(self, Vector2(x + 26, 79), s, 18, Color(1, 1, 1, 0.55 if fin else 1.0), "bold", 0, 380)
 	var kx := x + w - kw - 12
 	if fin: draw_polyline(PackedVector2Array([Vector2(x + w - 34, 63), Vector2(x + w - 27, 71), Vector2(x + w - 14, 54)]), Kit.MINT, 5.0, true)
-	else: for k in q[2]: kx += Kit.key(self, Vector2(kx, 64), k) + 5
+	else: for k in kn: kx += Kit.key(self, Vector2(kx, 64), k) + 5
 	return 116.0
 
 func _party(y: float) -> void:
@@ -252,9 +257,9 @@ func _prompt(S: Vector2, p: Player) -> void:
 	if nr.text != near_key: near_key = nr.text; near_t = 0.0
 	near_t += get_process_delta_time(); var a := smoothstep(0.0, 0.1, near_t)
 	var t: String = nr.text; var cost: int = nr.get("cost", 0); var ct := str(cost); var cw := Kit.width(ct, 21, "num") + 46.0 if cost > 0 else 0.0; var sub: String = nr.get("sub", ""); var sl := Kit.lines(sub, 470.0, 16) if sub != "" else PackedStringArray()
-	var w := Kit.width(t, 22, "bold") + 78.0 + cw; for l in sl: w = maxf(w, Kit.width(l, 16) + 48.0)
+	var fk := Game.key_name("use"); var fw := maxf(Kit.width(fk, 17, "num") + 16, 28.0); var w := Kit.width(t, 22, "bold") + 50.0 + fw + cw; for l in sl: w = maxf(w, Kit.width(l, 16) + 48.0)
 	var h := 56.0 + (sl.size() * Kit.leading(16) + 12.0 if sl.size() else 0.0); var o := Vector2(S.x * 0.5 - w * 0.5, S.y * 0.64 + (1.0 - a) * 10.0); Kit.box(self, Rect2(o, Vector2(w, h)), Kit.q(Color(Kit.INK, 0.88 * a)), Color(0, 0, 0, 0), 0, 12)
-	Kit.key(self, o + Vector2(16, 29), "F", a, 17); Kit.text(self, o + Vector2(56, 36), t, 22, Color(1, 1, 1, a), "bold")
+	Kit.key(self, o + Vector2(16, 29), fk, a, 17); Kit.text(self, o + Vector2(28 + fw, 36), t, 22, Color(1, 1, 1, a), "bold")
 	if cost > 0: draw_texture_rect(Icons.tex("coin"), Rect2(o.x + w - cw + 4, o.y + 17, 22, 22), false, Color(1, 1, 1, a)); Kit.text(self, o + Vector2(w - 16, 36), ct, 21, Color(Kit.SUN if Game.gold >= cost else Kit.RED, a), "num", 2)
 	for i in sl.size(): Kit.text(self, o + Vector2(24, 72 + i * Kit.leading(16)), sl[i], 16, Color(1, 1, 1, 0.85 * a))
 	if Game.poi.hold > 0.0: Kit.box(self, Rect2(o + Vector2(0, h - 5), Vector2(w * Game.poi.hold / 1.6, 5)), Kit.MINT, Color(0, 0, 0, 0), 0, 2)

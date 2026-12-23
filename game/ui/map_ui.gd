@@ -65,7 +65,7 @@ func _draw() -> void:
 	for i in Game.perks.size():
 		var k: String = Game.perks[i]; var r := Rect2(x + i * 58, y, 50, 50); hot("pk" + k, r); Kit.box(self, r, Color("f7f5ff"), Color(0, 0, 0, 0), 0, 10); draw_circle(r.get_center(), 20, Kit.INK, true, -1, true); draw_texture_rect(Icons.tex(OverUi.PERK_ICON.get(k, "perk")), r.grow(-12), false)
 		if hover == "pk" + k: tip = {"p": r.position + Vector2(25, -4), "t": Loc.t(Game.PERKS[k][0]), "s": Loc.t(Game.PERKS[k][1])}
-	Kit.keys(self, Vector2(S.x - 36, S.y - 44), [["M", Loc.t("Close")]], 1.0, 2)
+	Kit.keys(self, Vector2(S.x - 36, S.y - 44), [[Game.key_name("map"), Loc.t("Close")]], 1.0, 2)
 	if not tip.is_empty():
 		var w := maxf(Kit.width(tip.t, 20, "bold"), Kit.width(tip.s, 15)) + 40; var q := Vector2(clampf(tip.p.x - w * 0.5, 10, S.x - w - 10), tip.p.y - 88 if tip.p.y > 110 else tip.p.y + 24)
 		Kit.box(self, Rect2(q, Vector2(w, 64)), Kit.INK, Color.WHITE, 2, 10); Kit.text(self, q + Vector2(20, 28), tip.t, 20, Color.WHITE, "bold"); Kit.text(self, q + Vector2(20, 50), tip.s, 15, Kit.SUN)

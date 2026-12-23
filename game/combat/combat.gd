@@ -491,7 +491,7 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	var col: Color = Color("ffd23f") if iscrit else (Mods.ELEM_COLOR[el] if Mods.ELEM_COLOR.has(el) and el != 0 else Color.WHITE)
 	if dmg >= 0.5: Fx.number(at, dmg, col, iscrit)
 	e.flash = 1.0
-	Game.on_hit(iscrit, dmg)
+	Game.on_hit(iscrit, dmg, e)
 	if steal > 0.0 and Game.player: Game.player.heal(dmg * steal, false)
 
 func _finish(p: Proj, n: Vector3, on: Node3D) -> void:

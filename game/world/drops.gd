@@ -66,7 +66,7 @@ func _physics_process(dt: float) -> void:
 		if o.t > 0.55 and d < 16.0 and not pl.down:
 			o.v = o.v.lerp(to / maxf(d, 0.01) * (16.0 + o.t * 14.0), 1.0 - exp(-dt * 9.0)); o.p += o.v * dt
 			if d < 1.1:
-				Game.gold += o.n; Sfx.play("coin", -14.0, randf_range(0.95, 1.2)); coins[i] = coins[-1]; coins.pop_back(); Game.changed.emit(); continue
+				Game.gold += o.n; Game.picked_up(); Sfx.play("coin", -14.0, randf_range(0.95, 1.2)); coins[i] = coins[-1]; coins.pop_back(); Game.changed.emit(); continue
 		else: _fall(o, dt, 0.25)
 		if o.t > 90.0: Game.gold += o.n; coins[i] = coins[-1]; coins.pop_back(); continue
 		i += 1

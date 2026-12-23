@@ -11,6 +11,7 @@ signal victory
 signal boss_changed
 
 const SAVE := "user://pawa_save.json"
+const STARTERS := ["spark", "nade", "dmg", "x2", "bounce"]
 const HERO_COLORS := [Color("ff5a5f"), Color("2ec8e8"), Color("ffc93d"), Color("8a6ae0"), Color("39d98a"), Color("ff8a3d"), Color("ff6fc8"), Color("e8ecf4")]
 const PERKS := {
 	"cardio": ["Cardio", "+20% movement speed", {"speed": 0.2}], "legday": ["Leg Day", "+1 jump", {"jumps": 1}], "promo": ["Promotion", "+25% damage", {"dmg": 0.25}],
@@ -58,6 +59,9 @@ var ui_open := false
 var buff := {"brew": 0.0, "rage": 0.0, "soup": 0.0}
 var peer_builds := {}
 var boss: Boss
+var finds := {}                # modules picked up this run
+var _picked := false
+var _dummy := 0
 var _wage := 0.0
 var _save_t := 20.0
 var _build_dirty := 0.0
@@ -89,8 +93,9 @@ func reset_profile() -> void:
 	gold = 0; inv = {"dmg": 1, "x2": 1, "bounce": 1}; pots = []; perks = []; hearts = 0; stations = {}; bosses_down = {}; my_bosses = {}; seen_mods = {}; won = false; tut = {}; owed = 0; rematch = {}; found = {}
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0}
-	powers = [Power.new(Mods.starter_potential(false), ["spark", "spark"]), Power.new(Mods.starter_potential(true), ["nade"])]
-	for s in ["spark", "nade", "dmg", "x2", "bounce"]: seen_mods[s] = true
+	powers = [Power.new(Mods.starter_potential(false), ["", "", "spark", "spark"]), Power.new(Mods.starter_potential(true), ["nade"])]
+	finds = {}; _picked = false; _dummy = 0
+	for s in STARTERS: seen_mods[s] = true
 
 func save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
@@ -114,6 +119,8 @@ func load_save() -> void:
 	stations = d.get("stations", {}); my_bosses = d.get("bosses", {}); tut = d.get("tut", {}); bosses_down = my_bosses.duplicate(); seen_mods = d.get("seen", {})
 	owed = int(d.get("owed", 0)); rematch = d.get("rematch", {}); found = d.get("found", {})
 	for k in stats: stats[k] = d.get("stats", {}).get(k, stats[k])
+	if tut.has("hit"): did("dummy")
+	if tut.has("equip") or tut.has("boss") or stats.time > 600.0: for k in ["dummy", "lab", "test", "guess"]: did(k)      # veterans skip the lessons added later
 
 func _fix_pot(p: Dictionary) -> Dictionary:      # JSON turns ints into floats
 	for k in ["rar", "casts", "mana", "regen", "cap"]: p[k] = int(p[k])
@@ -180,6 +187,8 @@ func build_of(id: int) -> Array: return powers.map(func(p): return p.slots.filte
 
 func toast(t: String, c := Color.WHITE, icon := "", sub := "") -> void: toast_added.emit(t, c, icon, sub)
 func did(k: String) -> void: tut[k] = true
+func is_find(id: String) -> bool: return finds.has(id) or not id in STARTERS      # picked up out there, not part of the starting kit
+func picked_up() -> void: _picked = true; if stats.kills >= 3: did("kill")
 
 # ------------------------------------------------------------------ inventory
 func add_mod(id: String, n := 1, quiet := false) -> void:
@@ -188,6 +197,7 @@ func add_mod(id: String, n := 1, quiet := false) -> void:
 	if not quiet:
 		toast(Loc.t(m.name), Mods.RARITY_COLOR[m.rar], id, "" if seen_mods.has(id) else Loc.t(m.desc))
 		Sfx.play("pickup" if m.rar < 2 else "pickup_rare", -5.0)
+	if not quiet: finds[id] = true; picked_up()
 	if not quiet and not seen_mods.has(id): fresh[id] = true
 	seen_mods[id] = true
 	changed.emit()
@@ -211,6 +221,7 @@ func spend(n: int) -> bool:
 func pack_pot(p: Dictionary) -> Dictionary: return {"pot": p}
 
 func give(it, quiet := false) -> void:
+	if not quiet: picked_up()
 	if it is Dictionary:
 		pots.append(it.pot); toast(Loc.f("Potential: {0}", [Loc.pot(it.pot.name)]), Mods.RARITY_COLOR[it.pot.rar], "pot"); Sfx.play("pickup_rare", -4.0); changed.emit()
 	elif it.begins_with("m:"): add_mod(it.substr(2), 1, quiet)
@@ -250,15 +261,15 @@ func _on_take(from: int, a: Array) -> void:       # host arbitrates shared items
 	if Net.is_host and drops.shared.has(a[0]): Net.cast_all("taken", [a[0], from])
 func _on_taken(_f: int, a: Array) -> void: drops.taken(a[0], a[1])
 
-func on_hit(crit: bool, dmg: float) -> void:
-	did("hit")
+func on_hit(crit: bool, dmg: float, e: Node3D = null) -> void:
+	if e and e.is_dummy(): _dummy += 1; if _dummy > 1: did("dummy")
+	if tut.has("lab") and not ui_open: did("test")
 	hitmark.emit(crit)
 	stats.best = maxf(stats.best, dmg)
 	if stat("steal") > 0.0 and player: player.heal(dmg * stat("steal"), false)
 
 func on_kill(e: Enemy, by: int) -> void:
-	if by == Net.my_id and stats.kills >= 2: did("kill")
-	if by == Net.my_id: stats.kills += 1; Sfx.play("kill", -9.0)
+	if by == Net.my_id: stats.kills += 1; Sfx.play("kill", -9.0); if stats.kills >= 3 and _picked: did("kill")
 	if e.boss: _boss_dead(e)
 
 # ------------------------------------------------------------------ bosses

@@ -118,6 +118,45 @@ func _crowd(o: Vector3) -> void:
 	var before: int = foe.call(); for i in 900: mine(["bees"], o + Vector3(0, 30, 0), Vector3(0, 1, 0))
 	check("B1 a swarm of your own never deletes enemy shots (%d of %d left, %d in the air)" % [foe.call(), before, Combat.I.projs.size()], foe.call() == before and before > 20 and Combat.I.projs.size() <= Combat.PCAP); calm()
 
+# ------------------------------------------------------------------ the editor and the first steps
+func s_editor() -> void:
+	Enemies.I.paused = true; Game.reset_profile(); Game.touch(); go(0, 440); await wait(0.4); calm(); var b: BuildUi = Game.ui.build
+	var key := func(k: Key) -> void: var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = true; Input.parse_input_event(e); await wait(0.06)
+	var pos := func(kind: String, data = 0) -> Vector2:
+		for a in b.areas: if a[1] == kind and str(a[2]) == str(data): return a[0].get_center()
+		return Vector2(-1, -1)
+	var pull := func(from: Vector2, to: Vector2) -> void: b.mouse = from; b._down(b._at(from)); b.mouse = to; await wait(0.06); b._up(b._at(b.mouse)); await wait(0.06)
+	var tap := func(at: Vector2) -> void: await pull.call(at, at)
+	# first steps, with nothing but the starting kit
+	var foe := still("thug", P.global_position + Vector3(4, 0, 0)); Combat.I.raw_damage(foe, 1.0, 0, Vector3.ZERO, foe.center(), {"auth": true}); Combat.I.raw_damage(foe, 1.0, 0, Vector3.ZERO, foe.center(), {"auth": true}); check("U2 hitting a monster is not hitting a dummy", not Game.tut.has("dummy"))
+	for e in Enemies.I.units: if e.is_dummy(): for k in 2: Combat.I.raw_damage(e, 1.0, 0, Vector3.ZERO, e.center(), {"auth": true}); break
+	check("U2 two hits on the dummy", Game.tut.has("dummy")); Game.ui.open_build(); await wait(0.3); var p: Power = Game.powers[0]; var one: float = p.preview()[0].est.dmg
+	await pull.call(pos.call("slot", [0, 3]), pos.call("slot", [0, 4])); check("U2 moving your own modules is not fitting a find", not Game.tut.has("equip") and p.slots[4] == "spark"); await tap.call(pos.call("undo")); check("U3 undo puts it back", p.slots[3] == "spark" and p.slots[4] == "")
+	check("U1 the lesson is open", b.coach() == "lab"); await tap.call(pos.call("inv", "dmg")); await tap.call(pos.call("inv", "x2")); await wait(0.1); var g: Dictionary = p.preview()[0]
+	check("U1 two clicks: one cast, %d shots of %d instead of 1 of %d" % [g.n, g.est.dmg / g.n, one], g.n == 2 and g.est.dmg / g.n > one * 1.9 and Game.tut.has("lab")); check("U1 not learnt before it is fired", b.coach() == "")
+	Game.ui.close_all(); Combat.I.raw_damage(foe, 1.0, 0, Vector3.ZERO, foe.center(), {"auth": true}); check("U1 firing it is the next step", Game.tut.has("test")); Game.ui.open_build(); await wait(0.3); check("U1 then you predict", b.coach() == "guess" and b.guess.stage == 0)
+	await pull.call(pos.call("slot", [0, 1]), pos.call("slot", [0, 3])); check("U1 the answer hides once the order changes", b.guess.stage == 1); var said := int(p.preview()[0].n); await wait(0.1); await tap.call(pos.call("answer", said)); check("U1 and is told after you say it (%d)" % b.guess.n, b.guess.stage == 2 and b.guess.pick == b.guess.n and Game.tut.has("guess")); await tap.call(pos.call("answer", "ok")); check("U1 lesson over", b.coach() == "")
+	# keyboard
+	b.mouse = pos.call("slot", [0, 0]); await key.call(KEY_ENTER); await key.call(KEY_RIGHT); await key.call(KEY_RIGHT); await key.call(KEY_RIGHT); await key.call(KEY_RIGHT); await key.call(KEY_ENTER); check("the arrow keys carry a module along the row %s" % [p.slots], p.slots[4] == "dmg" and b.drag.is_empty()); await key.call(KEY_Z); check("Z undoes", p.slots[0] == "dmg")
+	b.mouse = pos.call("slot", [0, 0]); await key.call(KEY_ENTER); await key.call(KEY_DOWN); await key.call(KEY_ESCAPE); check("Esc lets go before it closes", b.visible and b.drag.is_empty() and p.slots[0] == "dmg"); b.mouse = pos.call("potslot", 0); await key.call(KEY_ENTER); check("Enter on a core swaps the powers", Game.powers[1] == p); await key.call(KEY_Z); check("and undo swaps them back", Game.powers[0] == p)
+	# mistakes
+	Game.inv = {"dmg": 5, "bounce": 3}; Game.gold = 0; await wait(0.1); var want: Array = b._extra(); b.mouse = pos.call("scrap"); b._down(b._at(b.mouse)); check("U3 pressing scrap does nothing yet", Game.gold == 0); b.mouse = Vector2(300, 300); b._up(b._at(b.mouse)); check("U3 sliding off cancels it", Game.gold == 0 and Game.inv.dmg == 5)
+	await tap.call(pos.call("scrap")); check("U3 it pays what it said %s" % [want], want[0] == 4 and Game.gold == want[1] and Game.inv == {"dmg": 2, "bounce": 2}); b.undo(); check("U3 and can be undone", Game.gold == 0 and Game.inv == {"dmg": 5, "bounce": 3}); await tap.call(pos.call("scrap")); Game.gold = 0; b.undo(); check("U3 unless the coins are spent", Game.gold == 0 and Game.inv.dmg == 2)
+	await pull.call(pos.call("inv", "dmg"), Vector2(420, 300)); check("U3 letting go over nothing keeps it", Game.inv.dmg == 2); b.mouse = pos.call("inv", "dmg"); b._down(b._at(b.mouse)); b.mouse += Vector2(-60, 0); await wait(0.06); b.mouse = pos.call("throw"); b._up(b._at(b.mouse)); check("U3 the marked spot drops it", Game.inv.dmg == 1); Game.drops.clear()
+	var small := Mods.starter_potential(true); p.set_slots(["dmg", "x2", "spark", "spark", "spark"]); Game.pots = [small]; var was := p.pot; Game.touch(); b.mouse = pos.call("slot", [0, 0]); await wait(0.1); await tap.call(pos.call("pot", 0)); check("U3 a smaller core asks first", is_same(p.pot, was)); await tap.call(pos.call("pot", 0)); check("U3 then swaps, spilling two", is_same(p.pot, small) and Game.inv.get("spark", 0) == 2); Game.pots.append(Mods.starter_potential(false)); b.undo(); check("U3 undo restores core and order, keeps new loot", is_same(p.pot, was) and p.slots == ["dmg", "x2", "spark", "spark", "spark"] and Game.pots.size() == 2 and not Game.inv.has("spark"))
+	Game.ui.close_all(); check("B5 the tip knows what will not fit", b._fit(0, small)[1] == ["spark", "spark"])
+	# kills, finds, spending
+	Game.stats.kills = 2; var v := still("thug", P.global_position + Vector3(5, 0, 0)); v.take(5.0, Mods.TOX, Vector3.ZERO, Net.my_id); v.hp = 0.001; await ticks(4); check("U2 a third kill, by poison, with nothing picked up", Game.stats.kills == 3 and not Game.tut.has("kill")); Game.drops.add(P.global_position + Vector3(0, 1, 0), 5, [], -1); await wait(1.6); check("U2 coins off the ground finish it", Game.tut.has("kill"))
+	Game.tut.erase("equip"); Game.give("m:home"); var id: String = Game.finds.keys()[0]; b.place(id, [], [1, 1]); check("U2 fitting the find", Game.tut.has("equip"))
+	for i in Game.poi.nodes: if Game.poi.nodes[i].d.t == "gacha": Game.gold = 500; Game.poi.near = {"id": i, "d": Game.poi.nodes[i].d, "text": ""}; Game.poi.use(); break
+	check("U2 the gachapon counts as shopping", Game.tut.has("loot"))
+	# coins as ammunition
+	for w in [0, 1, 2, 5]:
+		calm(); Game.gold = w; var e := still("thug", P.global_position + Vector3(0, 0.1, -9)); await ticks(2); var hit := []
+		for k in 3: e.hp = e.maxhp; mine(["gold", "spark"], P.global_position + Vector3(0, 1.2, -4), (e.center() - P.global_position - Vector3(0, 1.2, -4)).normalized()); await ticks(24); hit.append(roundi(e.maxhp - e.hp))
+		var paid := int(w / 2.0); check("B8 %d coins: %s, %d left" % [w, hit, Game.gold], Game.gold == w - paid * 2 and range(3).all(func(k): return (hit[k] > 30) == (k < paid)))
+	calm(); Game.reset_profile(); Game.touch()
+
 # ------------------------------------------------------------------ runs, rescues, payments
 func s_session() -> void:
 	Enemies.I.paused = true; await wait(0.3); var main := get_parent()

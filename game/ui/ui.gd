@@ -38,7 +38,7 @@ func say(t: String, bad := false) -> void:
 func rescale() -> void:
 	## Keep small windows readable: below ~70% scale, trade space for size.
 	var w := Vector2(get_window().size); var s := minf(w.x / 1536.0, w.y / 864.0)
-	get_window().content_scale_factor = clampf(0.74 / maxf(s, 0.1), 1.0, 1.35) * [0.88, 1.0, 1.14][clampi(int(Game.settings.uisize), 0, 2)]
+	get_window().content_scale_factor = clampf(0.9 / maxf(s, 0.1), 1.0, 1.35) * [0.88, 1.0, 1.14][clampi(int(Game.settings.uisize), 0, 2)]
 
 func set_lang(l: String) -> void:
 	Game.settings.lang = l; Loc.set_lang(l); menu.relang(); Game.lang_changed.emit(); Game.save()
@@ -159,7 +159,8 @@ func _input(e: InputEvent) -> void:
 				else: open_map(false)
 				get_viewport().set_input_as_handled()
 			_: if e.physical_keycode == KEY_ESCAPE and menu.listen == "":
-				if Game.ui_open: close_all()
+				if build.visible and not build.drag.is_empty(): build.drag = {}
+				elif Game.ui_open: close_all()
 				else: open_pause()
 				get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and e.pressed and not Game.ui_open and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
