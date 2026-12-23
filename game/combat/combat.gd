@@ -279,7 +279,9 @@ func _step(p: Proj, dt: float) -> void:
 		if p.retgt <= 0.0 or not is_instance_valid(p.tgt): p.retgt = 0.2; p.tgt = nearest(p.pos, 34.0, c.team, p.hit)
 		if is_instance_valid(p.tgt):
 			var want: Vector3 = (p.tgt.center() - p.pos).normalized()
-			if p.home > 0.0: p.vel = p.vel.normalized().slerp(want, clampf(p.home * dt, 0, 1)) * p.vel.length() if absf(p.vel.normalized().dot(want)) < 0.9999 else want * p.vel.length()
+			var bend: float = p.home
+			if enemy_shot: bend = 0.0 if p.age > 1.3 else p.home * 0.4      # monsters' missiles turn lazily and soon give up, so they can be outrun
+			if bend > 0.0: p.vel = p.vel.normalized().slerp(want, clampf(bend * dt, 0, 1)) * p.vel.length() if absf(p.vel.normalized().dot(want)) < 0.9999 else want * p.vel.length()
 			if p.fl & Mods.F_AUTOAIM and p.age > 0.12: p.vel = want * p.vel.length(); p.fl &= ~Mods.F_AUTOAIM
 	if p.fl & Mods.F_BOOMER:
 		var tt := p.age / p.life

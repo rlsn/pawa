@@ -22,6 +22,7 @@ const DRINKS := {
 	"cola": ["Cherry Cola", "Restores 50% HP", Color("ff4d5e")], "brew": ["Cold Brew", "Full mana, triple regen for 8 s", Color("4d9dff")],
 	"rage": ["Berserk Energy", "+60% damage for 12 s", Color("ffb02e")], "soup": ["Stone Soup", "Half damage taken for 12 s", Color("9aa7b8")],
 }
+const HEARTS := {"heart": ["Heart", "+25 max HP for good, and heals you to full", Color("ff6f8a")]}
 const DRINK_KEYS := ["cola", "brew", "rage", "soup"]
 
 # profile
@@ -63,9 +64,10 @@ var _pas := {}
 func _ready() -> void:
 	reset_profile()
 	load_save()
-	Net.on("drop", func(_f, a): spawn_drop(a[0], a[1], a[2], a[3] if a.size() > 3 else -1))
+	Net.on("drop", func(_f, a): spawn_drop(a[0], a[1], a[2], a[3] if a.size() > 3 else -1, a.size() > 4))
 	Net.on("take", _on_take); Net.on("taken", _on_taken)
 	Net.on("toastx", func(_f, a): toast(Loc.f(a[0], a.slice(1)), Color("ff6fc8")))      # sent as keys, read in your own language
+	Net.on("items", func(_f, a): for o in a[0]: drops.add(o[0], 0, [o[1]], o[2]))      # what was already lying around when you joined
 	Net.on("build", func(f, a): peer_builds[f] = a[0])
 	Net.on("prop", func(_f, a): World.I.break_prop(a[0], a[1], a[2], a[3], a[4]))
 	Net.on("chat", func(f, a): toast("%s: %s" % [name_of(f), str(a[0]).left(120)], Color("e8ecf4")))
@@ -82,15 +84,22 @@ func reset_profile() -> void:
 	for s in ["spark", "nade", "dmg", "x2", "bounce"]: seen_mods[s] = true
 
 func save() -> void:
+	if practice: return
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
-	if f: f.store_string(JSON.stringify({"v": 1, "color": color, "gold": gold, "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "hearts": hearts,
-		"stations": stations, "bosses": my_bosses, "seen": seen_mods, "stats": stats, "won": won, "tut": tut, "settings": settings}))
+	if f: f.store_string(_pack())
+
+func _pack() -> String:
+	return JSON.stringify({"v": 1, "color": color, "gold": gold, "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "hearts": hearts,
+		"stations": stations, "bosses": my_bosses, "seen": seen_mods, "stats": stats, "won": won, "tut": tut, "settings": settings})
 
 func has_save() -> bool: return stats.time > 5.0
 
 func load_save() -> void:
 	if not FileAccess.file_exists(SAVE): return
-	var d = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
+	_unpack(FileAccess.get_file_as_string(SAVE))
+
+func _unpack(t: String) -> void:
+	var d = JSON.parse_string(t)
 	if not d is Dictionary or not d.has("powers"): return
 	for k in settings: settings[k] = d.get("settings", {}).get(k, settings[k])
 	color = int(d.get("color", 0)); gold = int(d.get("gold", 0)); perks = d.get("perks", []); hearts = int(d.get("hearts", 0)); won = d.get("won", false)
@@ -106,6 +115,43 @@ func load_save() -> void:
 func _fix_pot(p: Dictionary) -> Dictionary:      # JSON turns ints into floats
 	for k in ["rar", "casts", "mana", "regen", "cap"]: p[k] = int(p[k])
 	return p
+
+# ------------------------------------------------------------------ practice room
+## Every module and potential for free, targets on demand, and nothing you do is kept.
+var practice := false
+var immortal := true
+var _keep := {}
+var _hits: Array = []          # [time, damage] of the last seconds
+var dps_now := 0.0; var dps_best := 0.0
+
+func enter_practice() -> void:
+	save(); _keep = {"save": _pack(), "fresh": fresh.duplicate()}; practice = true; immortal = true; _hits = []; dps_now = 0.0; dps_best = 0.0
+	Mods.get_mod("spark"); inv = {}; pots = []; fresh = {}; bosses_down = {}; gold = 0
+	for id in Mods.order: if not Mods.db[id].get("hidden", false): inv[id] = 1
+	for k in drinks: drinks[k] = 9
+
+func leave_practice() -> void:
+	if not practice: return
+	practice = false; for k in buff: buff[k] = 0.0
+	var s := settings.duplicate(); var c := color; _unpack(_keep.save); settings = s; color = c; fresh = _keep.fresh; save()
+
+func target(id: String) -> void:
+	## Put something to shoot at in front of the player. Bosses get their own arena.
+	var p := player.global_position + player.aim_flat() * 13.0
+	if BossDB.B.has(id):
+		clear_targets(); for a in Geo.ARENAS: if a.boss == id: p = Vector3(a.p.x, World.I.height(a.p.x, a.p.y), a.p.y)
+		var at := p + Vector3(0, 0, 30); at.y = World.I.height(at.x, at.z) + 0.4; player.teleport(at); player.yaw = 0.0; player.pitch = 0.0; Enemies.I.spawn("boss:" + id, p, 0.0); return
+	p.y = World.I.height(p.x, p.z); if EnemyDB.E[id].ai == "fly": p.y += 4.0
+	if id == "dummy": Enemies.I.spawn("dummy", p, 0.0, -1, [""]); Fx.shell(p + Vector3.UP, 3.0, Color.WHITE, 0.3); return
+	Enemies.I.spawn(id, p, 1.5)
+
+func clear_targets() -> void: Enemies.I.clear(); boss = null; boss_changed.emit()
+
+func _measure(dt: float) -> void:
+	for h in _hits: h[0] += dt
+	_hits = _hits.filter(func(h): return h[0] < 4.0); var sum := 0.0; var old := 1.0
+	for h in _hits: sum += h[1]; old = maxf(old, h[0])
+	dps_now = sum / old; if old > 2.0: dps_best = maxf(dps_best, dps_now)
 
 # ------------------------------------------------------------------ stats
 func recompute() -> void:
@@ -142,6 +188,7 @@ func did(k: String) -> void: tut[k] = true
 
 # ------------------------------------------------------------------ inventory
 func add_mod(id: String, n := 1, quiet := false) -> void:
+	if practice: return      # there is always one more
 	inv[id] = inv.get(id, 0) + n
 	var m := Mods.get_mod(id)
 	if not quiet:
@@ -152,6 +199,7 @@ func add_mod(id: String, n := 1, quiet := false) -> void:
 	changed.emit()
 
 func remove_mod(id: String) -> bool:
+	if practice: return true
 	if inv.get(id, 0) <= 0: return false
 	inv[id] -= 1
 	if inv[id] <= 0: inv.erase(id)
@@ -182,7 +230,7 @@ func give(it, quiet := false) -> void:
 func drink(k: String) -> void:
 	if drinks.get(k, 0) <= 0 or player.down: Sfx.play("deny", -8.0); return
 	if k == "cola" and player.hp >= player.max_hp: toast(Loc.t("Already at full HP")); return
-	drinks[k] -= 1
+	if not practice: drinks[k] -= 1
 	Sfx.play("drink", -2.0)
 	match k:
 		"cola": player.heal(player.max_hp * 0.5, true)
@@ -192,16 +240,20 @@ func drink(k: String) -> void:
 	touch()
 
 # ------------------------------------------------------------------ loot
-func host_drop(pos: Vector3, _t: int, items: Array, g: int) -> void: Net.cast_all("drop", [pos, g, items])
+var _lid := randi() << 6
+func loot_id() -> int: _lid += 64; return (Net.my_id << 44) | _lid      # room for 64 items in one go
 
-func spawn_drop(pos: Vector3, g: int, items: Array, shared := -1) -> void:
-	## Loot is instanced: everybody nearby gets their own copy. Hand-dropped items (shared >= 0) are not.
-	if player == null or (shared < 0 and player.global_position.distance_to(pos) > 95.0): return
-	drops.add(pos, int(g * (1.0 + stat("gold"))), items, shared)
+func host_drop(pos: Vector3, items: Array, g: int) -> void: Net.cast_all("drop", [pos, g, items, loot_id()])
+
+func spawn_drop(pos: Vector3, g: int, items: Array, base: int, thrown := false) -> void:
+	## Items are shared: everyone sees the same ones, and whoever touches one first has it. Coins are not
+	## worth a fight, so everybody nearby gets their own.
+	if player == null: return
+	drops.add(pos, int(g * (1.0 + stat("gold"))) if player.global_position.distance_to(pos) < 95.0 else 0, items, base, thrown)
 
 func throw_item(it) -> void:
 	var p := player.center() + player.aim_flat() * 1.8
-	Net.cast_all("drop", [p, 0, [it], (Net.my_id << 20) | (randi() & 0xfffff)])
+	Net.cast_all("drop", [p, 0, [it], loot_id(), true])
 
 func _on_take(from: int, a: Array) -> void:       # host arbitrates shared items
 	if Net.is_host and drops.shared.has(a[0]): Net.cast_all("taken", [a[0], from])
@@ -209,7 +261,7 @@ func _on_taken(_f: int, a: Array) -> void: drops.taken(a[0], a[1])
 
 func on_hit(crit: bool, dmg: float) -> void:
 	did("hit")
-	hitmark.emit(crit)
+	hitmark.emit(crit); if practice: _hits.append([0.0, dmg])
 	stats.best = maxf(stats.best, dmg)
 	if stat("steal") > 0.0: player.heal(dmg * stat("steal"), false)
 
@@ -228,6 +280,7 @@ func boss_fled(b: Boss) -> void:
 	toast(Loc.f("{0} got bored and left", [Loc.t(Geo.BOSS_NAME[b.type])]), Color("c9d1e0")); boss = null; boss_changed.emit()
 
 func _boss_dead(b: Boss) -> void:
+	if practice: banner.emit(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), "", Color("ffd23f")); boss = null; boss_changed.emit(); return
 	var first := not bosses_down.has(b.type)
 	bosses_down[b.type] = true; my_bosses[b.type] = true; stats.bosses += 1
 	banner.emit(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Loc.f("{0} of 6 world bosses down", [bosses_down.size()]), Color("ffd23f"))
@@ -252,7 +305,8 @@ func _peer_in(id: int) -> void:
 	toast(Loc.f("{0} joined", [name_of(id)]), Color("8dffb0"))
 	Net.send_to(id, "build", [build_of(Net.my_id)])
 	if Net.is_host:
-		Net.send_to(id, "world", [{"tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "opened": poi.opened, "rain": World.I.rain_target}])
+		Net.send_to(id, "world", [{"tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "opened": poi.opened, "rain": World.I.rain_target, "camps": Enemies.I.camp_sync()}])
+		Net.send_to(id, "items", [drops.items.map(func(o): return [o.p, o.it, o.id])])
 		Enemies.I.sync_to(id)
 
 func _peer_out(id: int) -> void:
@@ -270,7 +324,7 @@ func enter_room() -> void:
 	for id in puppets.keys(): puppets[id].queue_free()
 	puppets.clear(); peer_builds.clear()
 	for id in Net.peers: _add_puppet(id)
-	if not Net.is_host: Enemies.I.clear()
+	if not Net.is_host: Enemies.I.clear(); drops.clear()
 	Net.send_all("build", [build_of(Net.my_id)])
 
 func _on_world(_f: int, a: Array) -> void:
@@ -278,12 +332,13 @@ func _on_world(_f: int, a: Array) -> void:
 	World.I.tod = d.tod; World.I.rain_target = d.rain
 	bosses_down = d.bosses        # play in the host's world; your own save keeps its own progress
 	World.I.apply_prop_sync(d.props)
-	poi.opened = d.opened; poi.refresh()
+	poi.opened = d.opened; poi.refresh(); Enemies.I.apply_camps(d.get("camps", []))
 	changed.emit(); boss_changed.emit()
 
 func _process(dt: float) -> void:
 	if not playing or player == null: return
 	stats.time += dt
+	if practice: _measure(dt); player.god = immortal
 	for k in buff:
 		if buff[k] > 0.0:
 			buff[k] -= dt

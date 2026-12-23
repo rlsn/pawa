@@ -1,9 +1,10 @@
 class_name Drops
 extends Node3D
-## Coins and items on the ground. Local to each client; coins fly to you, items pop when touched.
+## Coins and items on the ground. Coins are your own and fly to you. Items are shared: every client
+## throws them the same way, and the host decides who touched one first.
 
 var coins: Array = []          # {p, v, n, t}
-var items: Array = []          # {p, v, it, node, t, id}
+var items: Array = []          # {p, v, it, node, t, id, wait, ask}
 var shared := {}               # id -> item dict
 var mm: MultiMesh
 
@@ -15,17 +16,21 @@ func _ready() -> void:
 	n.custom_aabb = AABB(Vector3.ONE * -3000, Vector3.ONE * 6000); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)
 
-func add(pos: Vector3, gold: int, its: Array, sh := -1) -> void:
+func clear() -> void:
+	for o in items: o.node.queue_free()
+	items.clear(); shared.clear(); coins.clear()
+
+func add(pos: Vector3, gold: int, its: Array, base := -1, thrown := false) -> void:
 	var n := clampi(int(sqrt(gold) * 1.3), 0, 16) if gold > 0 else 0
 	for i in n:
 		if coins.size() > 210: Game.gold += maxi(gold / n, 1); continue
 		coins.append({"p": pos, "v": Vector3(randf_range(-5, 5), randf_range(5, 10), randf_range(-5, 5)), "n": gold / n + (1 if i < gold % n else 0), "t": 0.0})
 	for i in its.size():
-		var a := randf() * TAU
+		var id := base + i; if shared.has(id): continue
+		var a := fmod(float(hash(id) % 6283) / 1000.0 + i * TAU / its.size(), TAU)      # from the id, so it lands in the same place for everyone
 		var it = its[i]
-		var d := {"p": pos, "v": Vector3(cos(a) * 3.6, 8.5, sin(a) * 3.6), "it": it, "t": 0.0, "id": sh, "node": _visual(it)}
-		items.append(d)
-		if sh >= 0: shared[sh] = d
+		var d := {"p": pos, "v": Vector3(cos(a) * 3.6, 8.5, sin(a) * 3.6), "it": it, "t": 0.0, "id": id, "wait": 1.6 if thrown else 0.7, "ask": 0.0, "node": _visual(it)}
+		items.append(d); shared[id] = d
 
 func rarity(it) -> Color:
 	if it is Dictionary: return Mods.RARITY_COLOR[it.pot.rar]
@@ -34,7 +39,7 @@ func rarity(it) -> Color:
 
 func _visual(it) -> Node3D:
 	var n := Node3D.new(); var c := rarity(it)
-	var s := Sprite3D.new(); s.texture = Icons.tex("pot" if it is Dictionary else (it.substr(2) if it.begins_with("m:") else ("heart" if it == "heart" else (it if Game.DRINKS.has(it) else "cola"))))
+	var s := Sprite3D.new(); s.texture = Icons.tex("pot" if it is Dictionary else (it.substr(2) if it.begins_with("m:") else it))
 	s.pixel_size = 0.0085; s.billboard = BaseMaterial3D.BILLBOARD_ENABLED; s.shaded = false; s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD; s.position.y = 0.75; s.render_priority = 2
 	n.add_child(s)
 	var b := MeshInstance3D.new(); var q := CylinderMesh.new(); q.top_radius = 0.02; q.bottom_radius = 0.16; q.height = 5.0; q.radial_segments = 6; q.cap_top = false; b.mesh = q; b.position.y = 2.5
@@ -61,18 +66,16 @@ func _physics_process(dt: float) -> void:
 		i += 1
 	for k in mini(coins.size(), 220): mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, Fx.I.now * 4.0 + k), coins[k].p))
 	mm.visible_instance_count = mini(coins.size(), 220)
-	i = 0
+	i = 0; var alone: bool = Net.peers.is_empty()
 	while i < items.size():
 		var o: Dictionary = items[i]
 		o.t += dt; _fall(o, dt, 0.05)
 		var gap: float = o.p.distance_to(pl.global_position)
-		if o.id < 0 and o.t > 0.9 and gap < 7.0 and not pl.down: o.p = o.p.lerp(pl.global_position + Vector3.UP * 0.3, 1.0 - exp(-dt * (9.0 - gap))); o.v = Vector3.ZERO
+		if alone and o.wait < 1.0 and o.t > 0.9 and gap < 7.0 and not pl.down: o.p = o.p.lerp(pl.global_position + Vector3.UP * 0.3, 1.0 - exp(-dt * (9.0 - gap))); o.v = Vector3.ZERO
 		o.node.position = o.p + Vector3.UP * (sin(Fx.I.now * 2.5 + i) * 0.1)
-		if o.t > (0.7 if o.id < 0 else 1.6) and o.p.distance_to(pl.global_position) < 2.3 and not pl.down:
-			if o.id >= 0:
-				if not o.has("ask"): o["ask"] = true; Net.to_host("take", [o.id])
-			else:
-				Fx.shell(o.p + Vector3.UP * 0.7, 1.3, rarity(o.it), 0.25); Game.give(o.it); o.node.queue_free(); items.remove_at(i); continue
+		o.ask -= dt
+		if o.t > o.wait and o.ask <= 0.0 and o.p.distance_to(pl.global_position) < 2.3 and not pl.down:
+			o.ask = 1.5; Net.to_host("take", [o.id]); if not shared.has(o.id): continue      # ours already; ask again later if the host went quiet
 		if o.t > 240.0: o.node.queue_free(); shared.erase(o.id); items.remove_at(i); continue
 		i += 1
 

@@ -21,10 +21,11 @@ func _init() -> void: I = self
 func _ready() -> void:
 	rng.randomize()
 	for p in World.I.data.poi:
-		if p.t == "camp": camps.append({"p": p.p, "b": p.b, "id": p.id, "cd": 0.0, "live": false})
+		if p.t == "camp": camps.append({"p": p.p, "b": p.b, "id": p.id, "live": false, "left": 0, "until": 0})
 	Net.on("espawn", _on_spawn); Net.on("esnap", _on_snap); Net.on("ehit", _on_hit); Net.on("edie", _on_die); Net.on("egone", _on_gone)
 	Net.on("wind", func(_f, a): var e = by_id.get(a[0]); if e: e.rig_wind(a[1]))
 	Net.on("ecast", _on_cast)
+	Net.on("camp", func(_f, a): apply_camps([a]); if Game.player and Game.player.global_position.distance_to(camps[a[0]].p) < 90.0: Game.toast(Loc.t("Camp cleared. It will be quiet here for a while."), Color("8dffb0")))
 	Net.on("tele", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.telegraph(a[1], a[2], a[3], a[4] * e.dm, a[5], _ctx(e)))
 	Net.on("line", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.line(a[1], a[2], a[3], a[4], a[5], a[6] * e.dm, a[7], _ctx(e)))
 	Net.on("ring", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.ring(a[1], a[2], a[3], a[4] * e.dm, a[5], _ctx(e)))
@@ -33,6 +34,15 @@ func _ready() -> void:
 	Net.on("espl", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.explode(a[1], a[2], a[3] * e.dm, a[4], _ctx(e), 14.0, Color("ff5a4a")))
 
 func _ctx(e: Enemy, sd := 0) -> Dictionary: return Combat.I.hostile_ctx(e, e.dm, 0.75, sd)
+
+# ------------------------------------------------------------------ camps
+const CAMP_REST := 900          # seconds a cleared camp stays empty
+const CAMP_R := 75.0            # nobody wanders in this close to a camp
+func camp_sync() -> Array:
+	var out := []; var now := Time.get_ticks_msec()
+	for i in camps.size(): if camps[i].until > now: out.append([i, (camps[i].until - now) / 1000])
+	return out
+func apply_camps(l: Array) -> void: for a in l: camps[a[0]].until = Time.get_ticks_msec() + int(a[1]) * 1000; camps[a[0]].live = false; camps[a[0]].left = 0
 
 # ------------------------------------------------------------------ spawning
 func spawn(type: String, p: Vector3, level: float, elite := -1, deck := []) -> Enemy:
@@ -78,13 +88,17 @@ var dry := 999.0               # kills since the last module; the very first kil
 func kill(e: Enemy, by: int) -> void:
 	if e.dead or e.is_dummy(): return
 	e.dead = true
-	var got := Loot.boss(rng, e.type, Game.tier()) if e.boss else Loot.enemy(rng, e.def, e.level, e.elite, e.deck, dry, Game.players().size())
+	var got := Loot.boss(rng, e.type, Game.tier(), Game.players().size()) if e.boss else Loot.enemy(rng, e.def, e.level, e.elite, e.deck, dry, Game.players().size())
+	if Game.practice: got = {"items": [], "gold": 0, "module": false}
 	var items: Array = got.items; var gold: int = got.gold
 	if not e.boss: dry = 0.0 if got.module else dry + Loot.worth(e.def)
 	if e.def.get("split", false) and e.rig.k > 0.7 and e.level >= 0:
 		for i in 2:
 			var s := spawn("slime", e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6, -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false
-	Net.cast_all("edie", [e.eid, by, gold, items, e.center()])
+	if e.camp >= 0:
+		var c: Dictionary = camps[e.camp]; c.left -= 1
+		if c.left <= 0 and c.live: Net.cast_all("camp", [e.camp, CAMP_REST])
+	Net.cast_all("edie", [e.eid, by, gold, items, e.center(), Game.loot_id()])
 
 func _on_die(_from: int, a: Array) -> void:
 	var e: Enemy = by_id.get(a[0])
@@ -94,7 +108,7 @@ func _on_die(_from: int, a: Array) -> void:
 	Fx.sparks(a[4], c, 14, 11.0); Fx.shell(a[4], e.rad * 3.0, c, 0.35)
 	Fx.smoke(a[4], Color(0.3, 0.28, 0.33), 5, e.rad * 1.3)
 	Sfx.at("die", a[4], -4.0)
-	Game.spawn_drop(a[4], a[2], a[3])
+	Game.spawn_drop(a[4], a[2], a[3], a[5])
 	Game.on_kill(e, a[1])
 	_remove(e)
 
@@ -193,7 +207,7 @@ func _director() -> void:
 		var lv := level_at(pos)
 		var cap := int(7 + lv * 1.1 + World.I.night * 3.0)
 		if units.size() > 70: return
-		if cnt < cap and not in_town(pos) and rng.randf() < 0.55:
+		if cnt < cap and not in_town(pos) and not camps.any(func(c): return c.p.distance_to(pos) < CAMP_R) and rng.randf() < 0.3:
 			var s := _spot(pos, 34.0, 68.0)
 			if s != Vector3.INF:
 				var b := World.I.biome(s.x, s.z)
@@ -205,16 +219,18 @@ func _director() -> void:
 					if World.I.blocked(q.x, q.z) or q.y < 0.2: continue
 					if EnemyDB.E[t].ai == "fly": q.y += 8.0
 					spawn(t, q, lv, rng.randi() % 4 if lv > 0.5 and rng.randf() < 0.05 + 0.018 * lv else -1)
-	for c in camps:
-		c.cd -= 1.6
+	var now := Time.get_ticks_msec()
+	for ci in camps.size():
+		var c: Dictionary = camps[ci]
 		var d := 9999.0
 		for p in pl: d = minf(d, p.global_position.distance_to(c.p))
-		if d < 85.0 and c.cd <= 0.0 and not c.live:
-			c.live = true; c.cd = 420.0
+		if d < 85.0 and now >= c.until and not c.live:
+			c.live = true
 			var lv := level_at(c.p) + 0.4
-			for i in 4 + int(lv * 0.5) + pl.size() - 1:
+			if c.left <= 0: c.left = 4 + int(lv * 0.5) + pl.size() - 1      # else: the ones you ran away from
+			for i in c.left:
 				var q: Vector3 = c.p + Vector3(rng.randf_range(-8, 8), 0, rng.randf_range(-8, 8)); q.y = World.I.height(q.x, q.z)
 				var t := EnemyDB.pick(rng, c.b)
 				if EnemyDB.E[t].ai == "fly": q.y += 5.0
-				spawn(t, q, lv, rng.randi() % 4 if i == 0 else -1)
+				spawn(t, q, lv, rng.randi() % 4 if i == 0 else -1).camp = ci
 		elif d > 200.0: c.live = false

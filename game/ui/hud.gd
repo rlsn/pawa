@@ -57,6 +57,7 @@ func _draw() -> void:
 	if red > 0.01: draw_texture_rect(vig, Rect2(Vector2.ZERO, S), false, Color(1, 0.08, 0.16, red))
 	if p.chill > 0.1: draw_texture_rect(vig, Rect2(Vector2.ZERO, S), false, Color(0.55, 0.9, 1, p.chill * 0.6))
 	if p.flow > 0.5: draw_texture_rect(vig, Rect2(Vector2.ZERO, S), false, Color(1, 1, 1, (p.flow - 0.5) * 0.18))
+	if Game.practice and (not Game.ui_open or Game.ui.build.visible): _practice()
 	if Game.ui_open:
 		if Game.ui.build.visible: _beside(cam, S, p)
 		elif Game.ui.map.visible: _toasts(S)
@@ -89,7 +90,7 @@ func _beside(cam: Camera3D, S: Vector2, p: Player) -> void:
 	_world_marks(cam, S); S.x -= Game.ui.build.dock_w(); _vitals(S, p); var wide := S.x > 800.0
 	if wide or not Game.boss: _radar(Vector2(S.x - 122, 124), 92.0, p)
 	if Game.boss: _boss_bar(Vector2(S.x - (226.0 if wide else 0.0), S.y))
-	_party(40.0 if Game.boss == null else 130.0); _prompt(S, p)
+	_party(40.0 if Game.boss == null and not Game.practice else 130.0); _prompt(S, p)
 	if p.down: _down(S, p)
 	_toasts(S); _hurt_from(size, p)
 
@@ -103,7 +104,7 @@ func _vitals(S: Vector2, p: Player) -> void:
 	var nd := 2 + int(Game.stat("dashes"))
 	for i in nd: Kit.bar(self, Rect2(o + Vector2(1 + i * 54, 40), Vector2(46, 7)), clampf(p.dashes - i, 0, 1), Kit.ICE if p.dashes >= i + 1 else Color(0.5, 0.8, 0.9, 0.5), 3.0)
 	for i in 4:
-		var k: String = Game.DRINK_KEYS[i]; var n: int = Game.drinks[k]; var r := Rect2(o + Vector2(4 + i * 62, -74), Vector2(54, 54)); var act: float = Game.buff.get(k, 0.0); var c: Color = Game.DRINKS[k][2]
+		var k: String = Game.DRINK_KEYS[i]; var n: int = Game.drinks[k]; var r := drink_rect(S, i); var act: float = Game.buff.get(k, 0.0); var c: Color = Game.DRINKS[k][2]
 		Kit.box(self, r, Kit.q(Color(Kit.INK, 0.74 if n > 0 else 0.42)), Kit.q(Color(c, 0.95 if n > 0 else 0.0)), 2, 12)
 		draw_texture_rect(Icons.tex(k), r.grow(-10), false, Color(1, 1, 1, 1.0 if n > 0 else 0.22))
 		if n > 0: Kit.key(self, r.position + Vector2(-6, 2), str(i + 1), 1.0, 12); Kit.text(self, r.end - Vector2(6, 5), str(n), 19, Color.WHITE, "num", 2, 0.0, 6)
@@ -204,8 +205,16 @@ func _station_sign(S: Vector2) -> void:
 	draw_rect(Rect2(r.position + Vector2(0, 62), Vector2(w, 14)), Color(col, a)); Kit.stop(self, Vector2(S.x * 0.5, r.position.y + 69), 9.0, Color(Kit.HOT, a), 0.0)
 	Kit.text(self, Vector2(S.x * 0.5, r.position.y + 100), s, 17, Color(Kit.INK, 0.78 * a), "bold", 1)
 
+func _practice() -> void:
+	## What the build really does, measured on whatever you are hitting.
+	var y := 34.0 if Game.boss == null or not Game.ui_open else 130.0; Kit.plate(self, Rect2(36, y, 300, 78), Kit.VIO); Kit.text(self, Vector2(62, y + 22), Loc.t("Practice room"), 14, Kit.VIO.lightened(0.4), "bold")
+	var w := Kit.text(self, Vector2(62, y + 58), str(int(Game.dps_now)), 34, Kit.SUN, "num"); Kit.text(self, Vector2(70 + w, y + 45), Loc.t("Damage per second"), 13, Color.WHITE, "bold", 0, 250 - w); Kit.text(self, Vector2(70 + w, y + 62), Loc.f("Best {0}", [int(Game.dps_best)]), 13, Kit.DIM, "bold", 0, 250 - w)
+
+static func drink_rect(S: Vector2, i: int) -> Rect2: return Rect2(44 + i * 62, S.y - 152, 54, 54)
+
 func _steps() -> float:
 	## First steps, one at a time. Returns where the party list may start.
+	if Game.practice: return 130.0
 	if step >= STEPS.size(): return 40.0
 	var q: Array = STEPS[step]; var a := smoothstep(0.0, 0.3, step_t); var fin := step_done > 0.0; var s := Loc.t(q[1]); var kw := 0.0
 	for k in q[2]: kw += 25.0 if k in ["LMB", "RMB"] else 34.0

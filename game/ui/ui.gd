@@ -70,10 +70,10 @@ func go(mode: String, code: String) -> void:
 	if mode == "join" and code.strip_edges().length() < 3: say(Loc.t("Type the room code first."), true); return
 	var n: String = menu.name_in.text.strip_edges()
 	Game.pname = n if n != "" else Loc.t(["Yuzu", "Biscuit", "Turnip", "Mango", "Pixel", "Noodle"][randi() % 6])
-	Game.settings.name = n; say(Loc.t("Connecting...") if mode != "solo" else "")
+	Game.settings.name = n; say(Loc.t("Connecting...") if mode in ["host", "join"] else "")
 	_lock(); full(); Sfx.start_music(); on_start.call(mode, code.strip_edges())
 
-func enter_play() -> void: menu.close(); loading.visible = false; close_all()
+func enter_play() -> void: menu.close(); museum.close(); loading.visible = false; close_all()
 
 func apply_quality(q: int) -> void:
 	Game.settings.quality = q; World.I.set_quality(q); Fx.I.detail = [0.4, 0.75, 1.0][q]
@@ -85,6 +85,14 @@ func copy_invite() -> void:
 	DisplayServer.clipboard_set(u); menu.status = Loc.f("Copied: {0}", [u]); menu.status_bad = false
 
 func open_museum() -> void: menu.close(); museum.open()
+func practice(what: String, id: String, pot := {}) -> void:
+	## From an exhibit straight to trying it.
+	Game.enter_practice(); go("practice", "")
+	match what:
+		"mon": Game.target(id)
+		"mod": Game.powers[0].set_pot(Mods.pot_base(6, 3)); Game.powers[0].set_slots(BuildUi.sample(id)); Game.touch(); open_build()
+		"pot": Game.powers[0].set_pot(pot); Game.touch(); open_build()
+
 func close_museum() -> void: museum.close(); menu.open("title")
 
 func open_pause() -> void: close_all(false); menu.status = ""; menu.open("pause"); Game.ui_open = true; _unlock()

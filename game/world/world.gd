@@ -387,7 +387,7 @@ func break_prop(cx: int, cz: int, t: String, i: int, by: int) -> void:
 		Sfx.at("break", pos, -4.0)
 	if inf.has("boom"): Combat.I.prop_boom(pos + Vector3.UP * 0.6, inf.boom, inf.bd, by)
 	if inf.has("water"): Combat.I.add_zone("wet", pos, 4.0, 20.0, 0.0, by)
-	if inf.has("loot") and Net.is_host: Game.host_drop(pos + Vector3.UP, 0, ["potion"], 8)
+	if inf.has("loot") and Net.is_host: Game.host_drop(pos + Vector3.UP, [Loot.drink(Enemies.I.rng)], 8)
 
 func prop_sync() -> Array: return dead_props.keys()
 func apply_prop_sync(keys: Array) -> void:

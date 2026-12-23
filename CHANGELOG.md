@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.4
+
+- A practice room, opened from the museum: every module and potential for free, any monster or boss as a target, and your damage per second measured. Nothing in it is saved.
+- Item drops are shared in co-op. Everyone sees the same pile and the first to touch something gets it. Coins and perks are still each player's own.
+- Hearts (+25 max HP) are sold in every shop and turn up in chests, and rarely in capsule machines. Bosses no longer drop them.
+- Flying monsters are slower, weaker and attack less often. Enemy homing shots turn less and give up after a moment.
+- A cleared camp stays empty for 15 minutes, and fewer monsters wander in from nowhere.
+- Potentials drop more often.
+- Hover a drink beside the power editor to read what it does. The museum has a page for consumables.
+
 ## 0.1.3
 
 - The game goes full screen when you press Play. Turn it off on the title screen or in settings.
