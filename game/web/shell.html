@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>PAWA</title>
+<meta name="description" content="Open-world co-op action shooter. Wire your own superpowers, module by module.">
+<meta property="og:title" content="PAWA"><meta property="og:description" content="Everyone woke up with powers. Build yours out of whatever falls off them.">
+$GODOT_HEAD_INCLUDE
+<style>
+html,body,#canvas{margin:0;padding:0;border:0}body{background:#0e0b1c;color:#fff;overflow:hidden;font-family:system-ui,"Segoe UI",sans-serif;touch-action:none}
+#canvas{display:block}#canvas:focus{outline:none}
+#boot{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 38%,#2a1f55 0,#0e0b1c 65%);transition:opacity .5s}
+#boot h1{font-size:clamp(72px,15vw,190px);margin:0;font-weight:900;font-style:italic;letter-spacing:-.04em;color:#ffd23f;text-shadow:6px 6px 0 #ff3d81}
+#boot p{color:#a49fc0;margin:8px 20px 34px;font-size:18px;text-align:center}
+#track{width:min(440px,76vw);height:10px;background:#ffffff1f;transform:skewX(-14deg)}#fill{height:100%;width:0;background:#ff3d81;transition:width .15s}
+#msg{margin-top:16px;color:#a49fc0;font-size:14px;max-width:560px;text-align:center;white-space:pre-line}
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0">Your browser does not support the canvas tag.</canvas>
+<noscript>PAWA needs JavaScript.</noscript>
+<div id="boot"><h1>PAWA</h1><p>Everyone woke up with powers.</p><div id="track"><div id="fill"></div></div><div id="msg">Downloading the world</div></div>
+<script src="$GODOT_URL"></script>
+<script>
+const CONFIG = $GODOT_CONFIG, THREADS = $GODOT_THREADS_ENABLED;
+const boot = document.getElementById('boot'), fill = document.getElementById('fill'), msg = document.getElementById('msg');
+const fail = t => { boot.style.opacity = 1; boot.style.display = 'flex'; msg.style.color = '#ffb0b0'; msg.textContent = t; };
+document.addEventListener('contextmenu', e => e.preventDefault());
+window.addEventListener('keydown', e => { if (['Tab', 'Space', 'F1'].includes(e.code) || (e.ctrlKey && 'wsed'.includes(e.key.toLowerCase()))) e.preventDefault(); });
+window.addEventListener('beforeunload', e => { if (document.pointerLockElement) { e.preventDefault(); } });
+const missing = Engine.getMissingFeatures({ threads: THREADS });
+if (missing.length) fail('This browser is missing something PAWA needs:\n' + missing.join('\n'));
+else new Engine(CONFIG).startGame({ onProgress: (c, t) => { if (t > 0) { const k = Math.min(c / t, 1); fill.style.width = k * 100 + '%'; msg.textContent = k < 1 ? `Downloading the world  ${(c / 1e6).toFixed(0)} / ${(t / 1e6).toFixed(0)} MB` : 'Starting up'; } } })
+  .then(() => { boot.style.opacity = 0; setTimeout(() => boot.style.display = 'none', 500); }, e => fail(e.message || String(e)));
+</script>
+</body>
+</html>

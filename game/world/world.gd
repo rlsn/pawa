@@ -401,16 +401,16 @@ func apply_prop_sync(keys: Array) -> void:
 
 # ------------------------------------------------------------------ time and weather
 const SKY := [   # time, top, horizon, sun colour, light energy, ambient
-	[0.00, Color("0b1030"), Color("1d2550"), Color("8fa8ff"), 0.42, Color("4a5a94")],
-	[0.22, Color("141a45"), Color("4a3f78"), Color("8fa8ff"), 0.36, Color("525c98")],
+	[0.00, Color("0b1030"), Color("1d2550"), Color("aebbe6"), 0.34, Color("454e6e")],
+	[0.22, Color("141a45"), Color("4a3f78"), Color("aebbe6"), 0.32, Color("4d5474")],
 	[0.27, Color("3a5aa8"), Color("ffab7a"), Color("ffb07a"), 0.75, Color("8f86a8")],
 	[0.36, Color("3f8fe0"), Color("cfe6f5"), Color("fff0d0"), 1.15, Color("a4b8d4")],
 	[0.50, Color("2f80dd"), Color("c4e2f7"), Color("fff8ea"), 1.25, Color("adc2dc")],
 	[0.66, Color("3f86d8"), Color("e2dcc8"), Color("ffe9bd"), 1.15, Color("a8b4cc")],
 	[0.74, Color("4a4f9a"), Color("ff8a5c"), Color("ff9a5c"), 0.85, Color("9a7fa0")],
-	[0.79, Color("1f2358"), Color("8a4a80"), Color("c08ad0"), 0.42, Color("62609a")],
-	[0.86, Color("0b1030"), Color("1d2550"), Color("8fa8ff"), 0.42, Color("4a5a94")],
-	[1.00, Color("0b1030"), Color("1d2550"), Color("8fa8ff"), 0.42, Color("4a5a94")]]
+	[0.79, Color("1f2358"), Color("8a4a80"), Color("c99ac8"), 0.4, Color("5d5a80")],
+	[0.86, Color("0b1030"), Color("1d2550"), Color("aebbe6"), 0.34, Color("454e6e")],
+	[1.00, Color("0b1030"), Color("1d2550"), Color("aebbe6"), 0.34, Color("454e6e")]]
 const FOG_BIOME := [Color("ffffff"), Color("d8f0d8"), Color("f0f6ff"), Color("ffe2bc"), Color("cfe08a"), Color("e8fbff"), Color("e4e2f2")]
 
 func _process(dt: float) -> void:

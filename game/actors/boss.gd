@@ -186,7 +186,7 @@ func visuals(dt: float) -> void:
 	var a := Color(rig.glow, 0.25 if phase == 1 else 0.6)
 	if winding or mode == "charge": a = Color(1, 0.2, 0.25, 0.9)
 	elif st & 1: a = Color(1.0, 0.45, 0.1, 0.8)
-	rig.fx(flash * 0.7, a, Color(0.6, 0.85, 1.1) if frozen else Color.WHITE)
+	rig.fx(flash * 0.16, a, Color(0.6, 0.85, 1.1) if frozen else Color.WHITE)
 	root.scale = Vector3.ONE * maxf(1.0 - pow(intro / 2.2, 2.0), 0.02)
 	var g := clampf(spd / 6.0, 0, 1); var t := bt; var B: Node3D = nodes.body
 	match type:

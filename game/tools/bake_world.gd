@@ -173,7 +173,7 @@ func _roads() -> void:
 			var t := k / float(cnt - 1)
 			var o := p.lerp(q, t) + side * n1.get_noise_1d(sd + t * L * 1.2) * 95.0 * sin(t * PI)
 			pts.append(o); hs.append(maxf(hat(o.x, o.y), 2.6))
-		for _it in 60:
+		for _it in 500:
 			for k in range(1, cnt - 1): hs[k] = maxf((hs[k - 1] + hs[k] * 2 + hs[k + 1]) * 0.25, 2.6)
 		for k in cnt - 1:
 			_raster(pts[k], pts[k + 1], hs[k], hs[k + 1], rdist, rh)

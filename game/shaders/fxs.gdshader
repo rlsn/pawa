@@ -18,7 +18,7 @@ void vertex() {
 void fragment() {
 	vec3 vn = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
 	float f = 1.0 - abs(vn.z);
-	float a = mode > 0.5 ? smoothstep(0.25, 0.0, abs(lp.y)) * 0.8 : pow(f, 1.6) * 0.9 + (1.0 - smoothstep(0.0, 0.35, age)) * 0.9;
+	float a = mode > 0.5 ? smoothstep(0.25, 0.0, abs(lp.y)) * 0.8 : pow(f, 1.6) * 0.9 + (1.0 - smoothstep(0.0, 0.25, age)) * 0.4;
 	a *= (1.0 - age) * (1.0 - age);
-	ALBEDO = mix(col.rgb, vec3(1.0), (1.0 - smoothstep(0.0, 0.22, age)) * 0.7) * a * col.a; ALPHA = a * 0.35;
+	ALBEDO = mix(col.rgb, vec3(1.0), (1.0 - smoothstep(0.0, 0.18, age)) * 0.5) * a * col.a; ALPHA = a * 0.35;
 }

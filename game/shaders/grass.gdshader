@@ -17,6 +17,7 @@ void vertex() {
 	float dry = smoothstep(0.3, 0.4, m.r - m.b) * 0.35 * step(0.7, INSTANCE_CUSTOM.z);
 	float s = max(green, dry) * step(6.5, m.a * 24.0) * step(1.6, h) * smoothstep(2.6, 1.6, slope);
 	s *= smoothstep(span * 0.5, span * 0.36, dist) * (0.55 + INSTANCE_CUSTOM.z * 0.75) * step(0.3, vnoise(w * 0.12) + INSTANCE_CUSTOM.w * 0.35);
+	s *= smoothstep(1.2, 5.0, length(vec3(w.x, h, w.y) - cam_pos)) * 0.82;
 	float a = INSTANCE_CUSTOM.w * 6.283;
 	vec3 v = VERTEX * s;
 	v.xz = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * v.xz;

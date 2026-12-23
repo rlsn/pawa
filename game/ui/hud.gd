@@ -77,7 +77,7 @@ func _draw() -> void:
 		draw_circle(c, 8.5, Color(Kit.INK, 0.8)); draw_circle(c, 6.5, Kit.SUN if Game.bosses_down.has(a.boss) else Color(1, 0.25, 0.35, 0.35))
 	Kit.text(self, Vector2(S.x - 118, 254), "%d / 6 bosses" % Game.tier(), 14, Kit.DIM, "bold", 1, -1, 4)
 	if Net.online: Kit.text(self, Vector2(S.x - 118, 274), "Room %s   %d ms" % [Net.room, Net.ping_ms], 13, Kit.DIM, "bold", 1, -1, 4)
-	_compass(S, p)
+	if Game.boss == null: _compass(S, p)
 	_party(p)
 	if Game.boss: _boss_bar(S)
 	if biome_t < 4.0 and ban.is_empty() and Game.boss == null:
@@ -181,7 +181,7 @@ func _party(p: Player) -> void:
 		Kit.bar(self, Rect2(38, y + 7, 150, 7), 0.0 if q.down else q.hp / maxf(q.max_hp, 1), Color("4ade80"), 3.0); y += 40
 
 func _boss_bar(S: Vector2) -> void:
-	var b := Game.boss; var w := 720.0; var o := Vector2(S.x * 0.5 - w * 0.5, 96)
+	var b := Game.boss; var w := 720.0; var o := Vector2(S.x * 0.5 - w * 0.5, 62)
 	Kit.text(self, Vector2(S.x * 0.5, o.y - 8), Geo.BOSS_NAME[b.type], 26, Color.WHITE, "head", 1, -1, 7)
 	Kit.bar(self, Rect2(o, Vector2(w, 18)), boss_lag, Color(1, 1, 1, 0.6)); Kit.slab(self, Rect2(o, Vector2(w * b.hpf, 18)), Color("ff2f55") if b.phase == 1 else Color("ff7a1f"), 6.0)
 	draw_line(o + Vector2(w * 0.55 + 3, 0), o + Vector2(w * 0.55 - 3, 18), Color(Kit.INK, 0.9), 3.0)
