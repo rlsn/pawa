@@ -73,7 +73,7 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": def.get("delay", 0.5), "rech": def.get("rech", 1.5) * 0.72, "mana": 9999, "regen": 999, "cap": dk.size(), "spread": 3.0, "always": "", "affix": {}}, dk)
 	for m in dk:
 		var md := Mods.get_mod(m)
-		if not md.is_empty() and md.type == Mods.T.PROJ: shot_speed = maxf(md.s * 0.75, 12.0) if md.s > 0.0 else 400.0; break
+		if not md.is_empty() and Mods.is_shot(md): shot_speed = maxf(md.s * 0.75, 12.0) if md.s > 0.0 else 400.0; break
 	_hitbox(rad + 0.18, half)
 	ai_t = randf() * 0.4; idle_t = randf_range(0.4, 1.2)
 	Fx.shell(center(), rad * 2.4, Color("ff4060") if el < 0 else EnemyDB.ELITE[el].c, 0.35)

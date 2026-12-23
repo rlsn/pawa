@@ -308,8 +308,8 @@ func _mods() -> Array:
 	return a
 
 func _mod_list(r: Rect2) -> void:
-	var tw := (r.size.x - 25.0) / 6.0
-	for k in 6: pill("f%d" % k, Rect2(r.position.x + k * (tw + 5), r.position.y, tw, 30), Loc.t(BuildUi.TABS[k]), filter == k - 1, func(): filter = k - 1; scroll = 0.0, Color.WHITE if k == 0 else Mods.TYPE_COLOR[k - 1])
+	var tw := (r.size.x - 30.0) / 7.0
+	for k in 7: pill("f%d" % k, Rect2(r.position.x + k * (tw + 5), r.position.y, tw, 30), Loc.t(BuildUi.TABS[k]), filter == k - 1, func(): filter = k - 1; scroll = 0.0, Color.WHITE if k == 0 else Mods.TYPE_COLOR[k - 1])
 	var g := Rect2(r.position + Vector2(4, 46), r.size - Vector2(8, 50)); var ids := _mods(); var per := maxi(int((g.size.x + 9) / 59.0), 5); var sz := (g.size.x + 9) / per - 9.0
 	_scrolled(g, ceili(ids.size() / float(per)) * (sz + 9) - 5)
 	for i in ids.size(): var q := Rect2(g.position + Vector2((i % per) * (sz + 9), int(i / per) * (sz + 9) - scroll), Vector2(sz, sz)); var a := _seen(g, q, ids[i] == pick.mod); if a > 0.05: _tile(ids[i], q, "i" + ids[i], ids[i] == pick.mod, a)
@@ -321,7 +321,7 @@ func _mod_facts(r: Rect2) -> void:
 	for l in rows: y = _row(r, y, Loc.t(l[0]), l[1], Color.WHITE if l.size() < 3 else (Kit.MINT if l[2] > 0 else Kit.RED))
 	if m.type == Mods.T.PROJ and m.s > 0.0: y = _row(r, y, Loc.t("Speed"), Loc.f("{0} m/s", [int(m.s)]))
 	if not hid: y = _row(r, y, Loc.t("Scrap value"), str(int(Game.price(id) * 0.3)), Kit.SUN)
-	y += 10; y = _head(x, y, Loc.t("How it works")); y += Kit.wrap(self, Vector2(x, y + 14), Loc.t(["Fires when the power reaches it.", "Changes the next shot in the row.", "Casts several of the modules after it at once.", "Decides which modules play, and how often.", "Works as long as it sits in a slot. It is never cast."][m.type]), r.size.x, 15) + 10
+	y += 10; y = _head(x, y, Loc.t("How it works")); y += Kit.wrap(self, Vector2(x, y + 14), Loc.t(["Fires when the power reaches it.", "Happens right where it is cast. Put a trigger in front of it to choose the place.", "Changes the next shot in the row.", "Casts several of the modules after it at once.", "Decides which modules play, and how often.", "Works as long as it sits in a slot. It is never cast."][m.type]), r.size.x, 15) + 10
 	y = _head(x, y, Loc.t("Where to find it")); var bosses := BossDB.B.keys().filter(func(b): return BossDB.B[b].sig == id)
 	y += Kit.wrap(self, Vector2(x, y + 14), Loc.t("Only monsters can use this one. It never drops.") if hid else (Loc.f("Dropped by {0}, every time.", [_mon_name(bosses[0])]) if not bosses.is_empty() else Loc.t("Monsters, shops, chests and machines. Rarer modules show up farther out.")), r.size.x, 15) + 10
 	var who := bosses + BossDB.B.keys().filter(func(b): return id in BossDB.B[b].shots) + EnemyDB.E.keys().filter(func(k): return EnemyDB.E[k].decks.any(func(q): return id in q)); var el := EnemyDB.ELITE.filter(func(q): return q.mod == id)

@@ -8,7 +8,7 @@ const DASH_R := 2.3            # how close to your dash a shot has to be to go b
 const FROST_R := 7.0
 const REPEL_R := 5.0
 const CHARGE := 25.0           # metres of running per lightning
-const NOT_FOR_INTERNS := ["blink", "tele", "lift", "heal", "shield", "slow", "drone", "car"]
+const NOT_FOR_INTERNS := ["blink", "tele", "drone"]
 
 static var repel: Array = []   # everybody enemy shots bend away from
 
@@ -89,7 +89,7 @@ func _intern(dt: float) -> void:
 	if intern_t > 0.0 or last_tree.is_empty() or P.fire_t > 1.2 or not ghosts.has(P.pid): return
 	var at: Vector3 = ghosts[P.pid].global_position; var e := Combat.I.nearest(at, 40.0, 0, {})
 	if e == null or not Combat.I._ray(at, e.center(), 1).is_empty(): return
-	var one: Array = last_tree[1].filter(func(q): return not Mods.at(q[0]).kind in NOT_FOR_INTERNS)
+	var one: Array = last_tree[1].filter(func(q): var d := Mods.at(q[0]); return d.type == Mods.T.PROJ and not d.kind in NOT_FOR_INTERNS)
 	if one.is_empty(): return
 	intern_t = 0.8; var q: Array = one[randi() % one.size()]
 	P.send([2, [last_tree[0], [[q[0], 0, 0.0, null]], []], at, (e.center() - at).normalized(), randi(), Game.dmg_mult() * 0.5, 1.0, 1.0, 0.0, Game.stat("crit")], {})

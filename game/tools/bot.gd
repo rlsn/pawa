@@ -428,7 +428,7 @@ func s_greek() -> void:
 	## The new logic modules in the real game: shelf, tooltips, a wild build and what it costs in frames.
 	P.god = true; var m := get_parent(); m.to_title(); await wait(0.4); var u: Ui = Game.ui; u.open_museum(); await wait(2.4)
 	for id in ["mu", "div10"]: u.museum._go("mod", id); await wait(0.5); await snap()
-	u.museum._go("mod", "phi"); await wait(0.3); u.museum.filter = 3; await wait(0.5); await snap()
+	u.museum._go("mod", "phi"); await wait(0.3); u.museum.filter = Mods.T.META; await wait(0.5); await snap()
 	for id in Mods.order: if Mods.get_mod(id).type == Mods.T.META and not Mods.get_mod(id).get("sig", false): check("%s: sample build fires" % id, _fires(id))
 	m.start("solo", ""); await wait(0.6); P = Game.player; P.bot = {"x": false}; P.god = true; Enemies.I.paused = true; go(0, 330); P.yaw = 0.0
 	for b in [["div10", "bees"], ["div4", "dup3", "m_boom", "x4", "rocket", "nade", "fworks", "ball"], ["mu", "phi", "m_fire", "split", "big", "spark", "saw", "frost"], ["omega", "div4", "phi", "bees", "buck", "boom", "chain"]]:
@@ -608,3 +608,33 @@ func s_perkjoin() -> void:
 	check("joiner sees the monsters", Enemies.I.units.size() == 2); var k0: int = Game.stats.kills; face(Enemies.I.units[0].center()); P.bot = {KEY_W: true}; await wait(0.05); P._dash(); await wait(0.4); P.bot = {"fire0": true}
 	for i in 25: await wait(0.1); var e: Node3D = Combat.I.nearest(P.global_position, 60.0, 0, {}); if e: face(e.center())
 	check("joiner gets the kill (%d)" % (Game.stats.kills - k0), Game.stats.kills > k0); P.bot = {KEY_W: true, KEY_SHIFT: true}; P.yaw = PI; await wait(1.2); go(0, 330, 16.0); P.bot = {KEY_SPACE: true}; await wait(1.4); check("joiner glides", P.gliding); await wait(1.5); P.bot = {"x": 1}
+
+func s_statics() -> void:
+	## The nine new statics, one after the other, on real monsters.
+	await _perk_stage(); Game.settings.numbers = true
+	for id in ["brim", "venom", "short", "camp", "popcorn", "cloud", "well", "nest", "mine"]:
+		own([]); for z in Combat.I.zones: z.ttl = 0.0
+		var l := []; for q in [Vector3(-3, 0, -9), Vector3(0, 0, -10.5), Vector3(3, 0, -9)]: l.append(mob("dummy" if id != "well" else "thug", q, 9000.0)); 
+		await wait(0.1); marks = 0; var at := P.global_position + Vector3(0, 1.0, -9 if id != "mine" else -5); var n0 := (l[0].position as Vector3).distance_to(l[2].position)
+		P.send([0, [{}, [[Mods.get_mod(id).i, 0, 0.0, null]], []], at, Vector3(0, 0, -1), 5, 1.0, 1.0, 1.0, 0.0, 0.0], {})
+		if id == "mine": await wait(0.9); check("mine waits", marks == 0 and Combat.I.projs.size() == 1); mob("dummy", Vector3(0, 0, -5)); await wait(0.12); await snap(); await wait(0.2)
+		else: await wait(0.45 if id != "nest" else 1.6); await snap(); await wait(1.6)
+		if id == "well": var n1 := (l[0].position as Vector3).distance_to(l[2].position); check("well drags them together (%.1f > %.1f m)" % [n0, n1], n1 < n0 - 1.5)
+		check("%s: %d hits" % [id, marks], marks > (1 if id != "mine" else 0))
+
+func s_recoil() -> void:
+	## On the ground, in the air, straight down, and the four modifiers.
+	await _perk_stage(); var got := {}
+	var kick := func(build: Array, up: float, pitch: float) -> Vector3:
+		go(0, 330, up); own([]); equip(0, build, {"spread": 0.0, "delay": 0.05, "rech": 0.05}); P.pitch = pitch; P.yaw = 0.0; await get_tree().physics_frame; await get_tree().physics_frame; var v := P.velocity; await get_tree().process_frame; P._fire(0, Game.powers[0], 0); return P.velocity - v
+	for q in [["spark", ["spark"]], ["buck", ["buck"]], ["sedan", ["sedan"]], ["static", ["camp"]], ["up", ["rc_up", "buck"]], ["off", ["rc_off", "buck"]], ["rev", ["rc_rev", "buck"]]]:
+		got[q[0]] = await kick.call(q[1], 12.0, 0.0); print("%s pushes %s" % [q[0], got[q[0]].snapped(Vector3.ONE * 0.1)])
+	check("shots push back, big ones more", got.spark.z > 0.3 and got.buck.z > 4.0 and got.sedan.z > 12.0); check("statics do not", absf(got["static"].z) < 0.3); check("Kickback adds, Shock Absorber cancels", got.up.z > 12.0 and absf(got.off.z) < 0.3); check("Reverse Gear pulls", got.rev.z < -4.0)
+	var g: Vector3 = await kick.call(["buck"], 0.0, 0.0); await wait(0.25); check("your feet hold on the ground", P.is_on_floor()); go(0, 330); await wait(0.3); var from := P.global_position.z
+	for i in 5: P.fire_t = 9.0; Game.powers[0].wait_cast = 0.0; Game.powers[0].wait_rech = 0.0; P._fire(0, Game.powers[0], 0); await wait(0.1)
+	await wait(0.3); check("five shots slide you %.1f m" % (P.global_position.z - from), P.global_position.z - from > 0.05 and P.global_position.z - from < 4.0)
+	go(0, 330); equip(0, ["rc_up", "nail"], {"spread": 0.0, "delay": 0.1, "rech": 0.1}); P.pitch = -1.45; await wait(0.2); var top := P.global_position.y; var y0 := top; P.bot = {"fire0": true}
+	for i in 25: await wait(0.1); top = maxf(top, P.global_position.y); if i == 14: await snap()
+	check("Kickback at your feet makes you fly (%.0f m)" % (top - y0), top - y0 > 6.0); check("but not without limit (%.0f m/s)" % P.velocity.length(), P.velocity.length() < 40.0); P.bot = {"x": 1}
+	var m := get_parent(); m.to_title(); await wait(0.3); var u: Ui = Game.ui; u.open_museum(); await wait(2.2); for q in [["cloud", Mods.T.STATIC], ["sedan", Mods.T.PROJ], ["rc_dmg", Mods.T.MOD], ["refresh", Mods.T.META]]: u.museum._go("mod", q[0]); u.museum.filter = q[1]; await wait(0.5); await snap()
+	u.museum._press(u.museum._hit("try")); await wait(0.9); Game.ui.build.filter = Mods.T.STATIC; await wait(0.4); await snap()

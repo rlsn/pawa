@@ -219,7 +219,7 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	if dir.dot(look_dir()) < 0.3: dir = look_dir()
 	var af: Dictionary = pw.pot.affix; var k: String = af.get("k", "")
 	var pr := [i, tree, mz, dir, randi(), Game.dmg_mult(), 1.3 if k == "speed" else 1.0, 1.25 if k == "size" else 1.0, pw.pot.spread, Game.stat("crit") + (0.12 if k == "crit" else 0.0)]
-	send(pr, af); fx.shot(tree, pr, af)
+	send(pr, af); fx.shot(tree, pr, af); _recoil(tree, dir)
 	rig.arm["l" if i == 0 else "r"] = 1.0
 	var el: int = tree[1][0][0]
 	var d := Mods.at(el)
@@ -227,6 +227,15 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	kick += 0.006 + heavy * 0.018
 	Fx.light(mz, d.c, 1.2, 6.0, 0.08); Fx.p(mz, Vector3.ZERO, d.c, 0.09, 0.5 + heavy * 0.4, 0.1)
 	Sfx.at(_snd(d), mz, -7.0 + heavy * 3.0, randf_range(0.92, 1.08))
+
+const RECOIL_TOP := 24.0        # recoil alone never makes you faster than this
+func _recoil(tree: Array, dir: Vector3) -> void:
+	## Every cast pushes you away from your aim. On the ground your feet hold; in the air it can carry you.
+	var r := Mods.recoil(tree); if r <= 0.0 or down: return
+	var v := dir * (r if int(tree[0].get("fl", 0)) & Mods.F_REV else -r)
+	if is_on_floor() and v.y < 5.0: v.y = 0.0
+	var most := maxf(velocity.length(), RECOIL_TOP); velocity = (velocity + v).limit_length(most); kick += r * 0.0012
+	if v.y > 5.0: coyote = 0.0
 
 func send(pr: Array, af: Dictionary) -> void:
 	## Fire here and on every other screen.
@@ -238,7 +247,7 @@ static func _snd(d: Dictionary) -> String:
 	if d.kind == "laser": return "laser"
 	if d.e & 1 or d.x > 3.0: return "fire"
 	if d.e & 2: return "ice"
-	if d.kind in ["heal", "shield", "slow", "blink", "tele", "lift"]: return "magic"
+	if d.kind in ["heal", "shield", "slow", "blink", "tele", "lift", "zone", "well", "cloud", "nest", "mine"]: return "magic"
 	return "heavy" if d.d >= 30.0 else "shoot"
 
 static func ctx(pr: Array, auth: bool, src: Node3D, affix := {}) -> Dictionary:

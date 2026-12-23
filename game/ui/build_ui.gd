@@ -21,10 +21,10 @@ var still := 0.0              # since the mouse last moved
 var ease := {}
 var dt := 0.016
 var dps := [-1.0, -1.0]; var delta := [0.0, 0.0]; var delta_t := [9.0, 9.0]
-const TABS := ["All", "Shots", "Mods", "Multi", "Logic", "Passive"]
-const CORES := 5               # three more shelves in the practice room
-const PERKS := 6
-const TARGETS := 7
+const TABS := ["All", "Shots", "Static", "Mods", "Multi", "Logic", "Passive"]
+const CORES := 6               # three more shelves in the practice room
+const PERKS := 7
+const TARGETS := 8
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); visible = false
@@ -141,10 +141,10 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 
 func _shelf(r: Rect2) -> void:
 	Kit.box(self, r, Color(Kit.PANEL, 0.9), Color(0, 0, 0, 0), 0, 12); areas.append([r, "shelf", 0])
-	var nt := 9 if Game.practice else 6; if filter >= CORES and not Game.practice: filter = -1
-	var names := range(nt).map(func(k): return Loc.t(TABS[k] if k < 6 else ["Potentials", "Perks", "Targets"][k - 6])); var ws := names.map(func(t): return Kit.width(t, 13, "bold")); var room: float = (r.size.x - 24 - (nt - 1) * 5 - ws.reduce(func(a, b): return a + b, 0.0)) / nt; var tx := r.position.x + 12.0
+	var nt := 10 if Game.practice else 7; if filter >= CORES and not Game.practice: filter = -1
+	var names := range(nt).map(func(k): return Loc.t(TABS[k] if k < 7 else ["Potentials", "Perks", "Targets"][k - 7])); var ws := names.map(func(t): return Kit.width(t, 13, "bold")); var room: float = (r.size.x - 24 - (nt - 1) * 5 - ws.reduce(func(a, b): return a + b, 0.0)) / nt; var tx := r.position.x + 12.0
 	for k in nt:
-		var tw: float = maxf(ws[k] + room, 20.0); var q := Rect2(tx, r.position.y + 10, tw, 28); tx += tw + 5; var on := filter == k - 1; var c: Color = Color.WHITE if k == 0 else (Mods.TYPE_COLOR[k - 1] if k < 6 else [Kit.VIO.lightened(0.2), Kit.SUN, Kit.HOT][k - 6]); var h := _hv("f%d" % k, _hot(q))
+		var tw: float = maxf(ws[k] + room, 20.0); var q := Rect2(tx, r.position.y + 10, tw, 28); tx += tw + 5; var on := filter == k - 1; var c: Color = Color.WHITE if k == 0 else (Mods.TYPE_COLOR[k - 1] if k < 7 else [Kit.VIO.lightened(0.2), Kit.SUN, Kit.HOT][k - 7]); var h := _hv("f%d" % k, _hot(q))
 		Kit.box(self, q, Kit.q(c if on else Color(c, 0.14 + 0.2 * h)), Color(0, 0, 0, 0), 0, 7); Kit.text(self, q.get_center() + Vector2(0, 5), names[k], 13, Kit.INK if on else c.lightened(0.35), "bold", 1, tw - 2); areas.append([q, "filter", k - 1])
 	var ids := _sorted(); var grid := Rect2(r.position + Vector2(12, 48), Vector2(r.size.x - 30, r.size.y - 48 - (62 if Game.practice else 122))); var per := maxi(int((grid.size.x + 6) / 52.0), 1); var sz := (grid.size.x + 6) / per - 6.0
 	if filter >= CORES: ids = range(40).map(func(k): return (k % 8) * 5 + 4 - int(k / 8.0)) if filter == CORES else (MuseumUi._monsters() if filter == TARGETS else Game.PERKS.keys().filter(func(k): return not k in Game.META_PERKS))
@@ -187,10 +187,12 @@ static func mod_rows(id: String) -> Array:
 	## What a module does, in numbers: [label, value, optional good (1) or bad (-1)].
 	var m := Mods.get_mod(id); var ls := []
 	if m.type != Mods.T.PASSIVE: ls.append(["Mana", str(m.mana) if m.mana >= 0 else "+%d" % -m.mana])
-	if m.type == Mods.T.PROJ:
+	if m.has("m") and m.m.has("rec"): ls.append(["Recoil", Loc.f("{0} m/s", ["%+d" % m.m.rec])])
+	if Mods.is_shot(m):
 		if m.d > 0: ls.append(["Damage", ("%d × %d" % [m.n, m.d]) if m.n > 1 else str(int(m.d))])
 		if m.x > 0: ls.append(["Blast", Loc.f("{0} within {1} m", [int(m.xd), "%.1f" % m.x])])
 		if m.e != 0: for b in Mods.ELEM_NAME: if m.e & b: ls.append(["Element", Loc.t(Mods.ELEM_NAME[b])])
+		if m.type == Mods.T.PROJ and not m.get("hidden", false): ls.append(["Recoil", Loc.f("{0} m/s", ["%.1f" % m.rc])])
 		if m.b > 0 and m.b < 90: ls.append(["Bounces", str(m.b)])
 		if m.p > 0 and m.p < 90: ls.append(["Pierces", str(m.p)])
 	if absf(m.cd) > 0.001: ls.append(["Cast delay", "%+.2f s" % m.cd, -signf(m.cd)])
@@ -229,12 +231,14 @@ static func sample(id: String) -> Array:
 	## A small working build around one module, to try it with.
 	var m := Mods.get_mod(id); var n: int = m.get("draw", 0)
 	if n > 0: var a := [id]; for i in mini(n, 7): a.append("spark"); return a
-	if m.type == Mods.T.PROJ: return [id, "fire", "fire"] if m.tk != 0 else [id]
+	if id.begins_with("rc_"): return ["rc_up", "rc_up", id, "buck"] if id == "rc_dmg" else [id, "rc_up", "buck"] if id == "rc_rev" else [id, "buck"]
+	if Mods.is_shot(m): return [id, "fire", "fire"] if m.tk != 0 else [id]
 	if m.has("trig"): return [id, "spark", "boom"]
 	if m.has("gate"): return ["if_mob", "fire", "if_else", "spark", "if_end"]
 	var with := {"mu": ["dmg", "m_fire", id, "spark"], "sigma": ["cryo", id, "spark"], "echo": ["x3", "spark", "nail", id, "spark"], "tau": [id, "spark", "nail"], "zeta": [id], "myriad": [id, "spark", "nail", "ball"]}
 	if with.has(id): return with[id]
-	if m.has("copy") or id == "refresh": return ["spark", "nail", id]
+	if id == "refresh": return ["x3", "spark", "nail", id]
+	if m.has("copy"): return ["spark", "nail", id]
 	return [id, "spark", "spark"]
 
 func _drink_tip() -> void:

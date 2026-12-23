@@ -41,7 +41,7 @@ func _ready() -> void:
 	zone_mesh = PlaneMesh.new(); zone_mesh.size = Vector2(2, 2); zone_mesh.subdivide_width = 12; zone_mesh.subdivide_depth = 12
 	zone_sh = load("res://shaders/zone.gdshader")
 	var mt := ShaderMaterial.new(); mt.shader = load("res://shaders/proj.gdshader")
-	for v in ["bolt", "orb", "bigorb", "shard", "disc", "rocket", "ball", "bigball", "card", "sign", "bee", "cat", "wave", "hole", "nado", "car", "drone"]:
+	for v in ["bolt", "orb", "bigorb", "shard", "disc", "rocket", "ball", "bigball", "card", "sign", "bee", "cat", "wave", "hole", "nado", "car", "drone", "cloud", "well", "nest", "mine"]:
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = false; mm.use_custom_data = true
 		mm.mesh = _shape(v); mm.instance_count = 420 if v == "bolt" else 160; mm.visible_instance_count = 0
 		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mt
@@ -85,6 +85,18 @@ func _shape(v: String) -> Mesh:
 		"hole": m.ball(Vector3.ZERO, Vector3.ONE * 0.8, Color("05020c"), 12, 8); m.torus(Vector3.ZERO, 1.25, 0.1, G, 20, 4); m.torus(Vector3.ZERO, 1.6, 0.04, G, 20, 4)
 		"nado":
 			for k in 6: m.at(Vector3(sin(k * 1.7) * 0.2, k * 0.95 - 1.2, cos(k * 1.7) * 0.2)); m.torus(Vector3.ZERO, 0.5 + k * 0.36, 0.16 + k * 0.03, G if k % 2 else Color("b9d8d2"), 12, 4)
+		"cloud":
+			for q in [[0, 0, 0, 1.5], [1.4, -0.1, 0.3, 1.1], [-1.4, -0.15, -0.2, 1.15], [0.5, 0.1, -1.1, 1.0], [-0.4, 0.0, 1.1, 1.05], [0.3, 0.7, 0.1, 0.95]]: m.ball(Vector3(q[0], q[1], q[2]), Vector3(q[3], q[3] * 0.62, q[3]), Color("7d8aa8"), 8, 5)
+			for q in [[-0.7, 0.5], [0.8, -0.3], [0.1, -0.9]]: m.ball(Vector3(q[0], -0.75, q[1]), Vector3(0.28, 0.12, 0.28), G, 6, 3)
+		"well":
+			for k in 3: m.at(Vector3.ZERO, Vector3(k * 1.05, k * 0.7, 0)); m.torus(Vector3.ZERO, 0.75 + k * 0.28, 0.06, G, 18, 4)
+			m.at(); m.ball(Vector3.ZERO, Vector3.ONE * 0.34, G, 8, 5)
+		"nest":
+			for k in 5: var w := [0.3, 0.46, 0.52, 0.46, 0.3][k] as float; m.cyl(Vector3(0, 0.1 + k * 0.2, 0), w, w * 0.92, 0.19, Color("e0a83a") if k % 2 else Color("f2c04e"), 10)
+			m.ball(Vector3(0, 0.38, -0.46), Vector3(0.14, 0.14, 0.08), Color("3a2410"), 7, 4)
+		"mine":
+			m.cyl(Vector3(0, 0.0, 0), 0.5, 0.42, 0.2, Color("3a4152"), 12); m.cyl(Vector3(0, 0.13, 0), 0.26, 0.2, 0.1, G, 10)
+			for k in 4: m.at(Vector3.ZERO, Vector3(0, k * PI / 2, 0)); m.box(Vector3(0.44, 0.08, 0), Vector3(0.14, 0.12, 0.14), Color("ffc93d"))
 		"car": return PropLib.car(Color("ff4d4d"))
 		"drone":
 			m.box(Vector3.ZERO, Vector3(0.6, 0.2, 0.6), Color("e8ecf4"), 0.7); m.ball(Vector3(0, -0.12, -0.2), Vector3.ONE * 0.14, G, 6, 4)
@@ -147,16 +159,39 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 		if Game.gold >= 2: Game.gold -= 2
 		else: p.dmg *= 0.5
 	match d.kind:
-		"zap", "laser", "orbital", "meteor", "boom", "heal", "shield", "slow", "blink", "lift": _instant(p, dir, depth)
+		"zap", "laser", "orbital", "meteor", "boom", "heal", "shield", "slow", "blink", "lift", "zone", "popcorn": _instant(p, dir, depth)
 		_:
+			if d.type == Mods.T.STATIC: _settle(p)
 			if projs.size() >= PCAP: projs.pop_front()
 			projs.append(p)
+
+func _settle(p: Proj) -> void:
+	## A static that lasts: find its place, and let nothing move it.
+	p.vel = Vector3.ZERO; p.g = 0.0; p.home = 0.0; p.fl &= ~(Mods.F_BOOMER | Mods.F_ACCEL | Mods.F_SPIRAL | Mods.F_SINE | Mods.F_AUTOAIM)
+	match p.d.kind:
+		"cloud": var h := _ray(p.pos, p.pos + Vector3.UP * 5.5, 1); p.pos = h.position - Vector3.UP * 0.8 if h else p.pos + Vector3.UP * 5.0
+		"nest", "mine": p.pos = _floor(p.pos) + Vector3.UP * (0.02 if p.d.kind == "nest" else 0.12)
+	p.ppos = p.pos; p.org = p.pos; Fx.shell(p.pos, 1.4 * p.size, p.col, 0.25)
 
 var _stag := 0
 func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 	var c := p.c
 	match p.d.kind:
-		"boom": _finish(p, Vector3.UP, null)
+		"boom":
+			_finish(p, Vector3.UP, null)
+			if p.d.has("zone"): add_zone(p.d.zone, _floor(p.pos), p.r, 5.0, p.dmg, 0, c)
+			if p.d.has("arc"):
+				var seen := {}; var from := p.pos
+				for k in (p.d.arc if c.team == 0 else 0):
+					var t := nearest(from, 14.0, 0, seen)
+					if t == null: break
+					seen[t.eid] = true; Fx.bolt(from, t.center(), p.col, 0.3); from = t.center(); _damage(p, t, p.xd * 0.7, Vector3.ZERO, from)
+		"zone": add_zone(p.d.zone, _floor(p.pos), p.r, p.life, p.dmg, 0, c); _trigger(p, p.pos, dir)
+		"popcorn":
+			for k in 10:
+				var a: float = c.rng.randf() * TAU; var o: float = p.r * sqrt(c.rng.randf())
+				if teles.size() < 60: telegraph(_floor(p.pos + Vector3(cos(a) * o, 1.0, sin(a) * o)), p.xr, 0.1 + k * 0.11 if c.team == 0 else 0.6 + k * 0.11, p.xd, p.el, c, "react")
+			_trigger(p, p.pos, dir)
 		"lift":
 			explode(p.pos, p.xr, p.xd, p.el, c, p.kb, Mods.get_mod("lift").c)
 			if c.auth and c.team == 0 and depth == 0: Game.player.launch(19.0)
@@ -327,6 +362,37 @@ func _step(p: Proj, dt: float) -> void:
 					if o.length() < 11.0 * p.size:
 						if enemy_shot: t.hurt(p.dmg * 0.5, p.el, o.normalized() * 6.0, c.src)
 						elif c.auth: _damage(p, t, p.dmg, o.normalized() * 13.0, t.center())
+		"well":
+			p.tick -= dt
+			if p.tick <= 0.0:
+				p.tick = 0.25; Fx.shell(p.pos, p.r * 0.6, p.col, 0.3)
+				for t in targets(c.team):
+					var o: Vector3 = p.pos - t.center()
+					if o.length() < p.r + t.rad if not enemy_shot else o.length() < p.r:
+						if enemy_shot: t.hurt(p.dmg, p.el, o.normalized() * 5.0, c.src)
+						elif c.auth: _damage(p, t, p.dmg, o.normalized() * clampf(o.length() * 2.6, 0.0, 14.0), t.center())
+			p.pos += mv; return
+		"cloud":
+			p.tick -= dt; Fx.p(p.pos + Vector3(randf_range(-1, 1) * p.r * 0.7, -0.6, randf_range(-1, 1) * p.r * 0.7), Vector3(0, -14, 0), Color(0.55, 0.75, 1.0, 0.6), 0.45, 0.06, 0.05, 6.0, 0.0, 1.0, 2.5)
+			if p.tick <= 0.0:
+				p.tick = 0.5; var low: Array = targets(c.team).filter(func(t): var o: Vector3 = t.center() - p.pos; return o.y < 1.0 and Vector2(o.x, o.z).length() < p.r * p.size)
+				if int(p.age * 2.0) % 3 == 0: add_zone("wet", _floor(p.pos), p.r * p.size * 0.8, 2.0, 0.0, 0, c)
+				if not low.is_empty():
+					var t: Node3D = low[int(p.age * 2.0) % low.size()]; Fx.bolt(p.pos, t.center(), Color("b7a0ff"), 0.28); Sfx.at("zap", t.center(), -12.0)
+					if enemy_shot: t.hurt(p.dmg, p.el, Vector3.ZERO, c.src)
+					else: _strike(p, t, Vector3.DOWN, t.center(), 1.0, false)
+			p.pos += mv; return
+		"nest":
+			p.tick -= dt
+			if p.tick <= 0.0:
+				p.tick = 0.5; var be := Mods.get_mod("bees"); var a: float = c.rng.randf() * TAU
+				_spawn(c, {"dmul": p.m.get("dmul", 1.0), "dmg": p.m.get("dmg", 0.0), "el": int(p.m.get("el", 0)), "crit": p.m.get("crit", 0.0)}, be, [be.i, 0, 0.0, null], p.pos + Vector3.UP * 1.1, Vector3(cos(a), 0.9, sin(a)).normalized(), 9)
+			p.pos += mv; return
+		"mine":
+			p.tick += dt; if fmod(p.tick, 1.0) < dt: Fx.light(p.pos + Vector3.UP * 0.4, p.col, 0.8, 3.0, 0.2)
+			if p.age > 0.5 and nearest(p.pos, 3.0 * p.size, c.team, {}) != null: Sfx.at("wind", p.pos, -4.0, 1.5); _finish(p, Vector3.UP, null)
+			else: p.pos += mv
+			return
 		"nado":
 			p.pos.y = lerpf(p.pos.y, World.I.height(p.pos.x, p.pos.z) + 1.4, dt * 6.0); mv.y = 0
 			p.tick -= dt
@@ -754,7 +820,8 @@ func _draw_projs() -> void:
 			"ball", "bigball", "bigorb", "car", "card":
 				p.spin += 0.16; b = _look(p.vel) * Basis(Vector3.RIGHT if v != "card" else Vector3.UP, -p.spin if v != "card" else p.spin * 2.0)
 			"hole", "nado": p.spin += 0.14; b = Basis(Vector3(0.2 if v == "hole" else 0.0, 1, 0).normalized(), p.spin)
-			"orb", "drone": b = Basis()
+			"orb", "drone", "cloud", "nest", "mine": b = Basis()
+			"well": p.spin += 0.09; b = Basis(Vector3(0.4, 1, 0.2).normalized(), p.spin)
 			_: b = _look(p.vel if not (p.fl & Mods.F_ORBIT) else p.pos - p.ppos)
 		if v == "wave": s *= maxf(p.d.r, 0.6)
 		elif v == "bigball": s *= p.d.r / 0.7

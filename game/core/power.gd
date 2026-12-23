@@ -11,8 +11,8 @@ const MAX_PROJ := 64
 const MAX_DEPTH := 40
 const MAX_PLAYS := 400           # modules one cast may play, copies included
 const MAX_REC := 2               # how deep copies may copy copies
-const CAPS := {"dmul": 60.0, "size": 4.0, "smul": 8.0, "lmul": 12.0, "expl": 14.0, "split": 9, "chain": 12, "steal": 0.4, "bounce": 60, "crit": 3.0}
-const STATIC := ["boom", "heal", "shield", "slow", "lift"]      # what Sigma copies, and Phi does not
+const CAPS := {"dmul": 60.0, "size": 4.0, "smul": 8.0, "lmul": 12.0, "expl": 14.0, "split": 9, "chain": 12, "steal": 0.4, "bounce": 60, "crit": 3.0, "rec": 60.0}
+const REFRESH := 0.42            # seconds Refresh takes off a recharge it could not prevent
 
 var pot: Dictionary
 var slots: Array = []            # module ids, "" = empty
@@ -110,10 +110,7 @@ func cast() -> Array:
 	hand.clear()
 	var cd: float = 0.0 if _cd0 else maxf(pot.delay + shot[3], 0.0)
 	wait_cast = maxf(cd, 0.016)
-	if _refresh:
-		_fill()
-		wait_rech = 0.0
-	elif deck.is_empty() or _wrapped:
+	if deck.is_empty() or _wrapped:
 		wait_rech = maxf(_rt, 0.0)
 		rech_total = maxf(wait_rech, 0.01)
 		_fill()
@@ -125,6 +122,7 @@ func cast() -> Array:
 
 func _tame(shot: Array) -> void:
 	## Copies multiply quickly. These limits keep one cast from filling the world.
+	if int(shot[0].get("fl", 0)) & Mods.F_NEWTON: shot[0]["dmul"] = shot[0].get("dmul", 1.0) * (1.0 + 0.05 * minf(Mods.recoil(shot), 60.0))
 	for k in CAPS: if shot[0].has(k): shot[0][k] = minf(shot[0][k], CAPS[k]) if CAPS[k] is float else mini(int(shot[0][k]), CAPS[k])
 	if shot[0].has("smul"): shot[0].smul = maxf(shot[0].smul, 0.03)
 	for p in shot[1]: if p[3] != null: _tame(p[3])
@@ -141,7 +139,7 @@ func _take(can_wrap: bool) -> int:
 	if _still: return -1
 	while true:
 		if deck.is_empty():
-			if not can_wrap or discard.is_empty(): return -1
+			if not can_wrap or _refresh or discard.is_empty(): return -1      # after a Refresh the row plays once more, and no further
 			deck = discard.duplicate()
 			discard.clear()
 			if pot.shuffle and not tidy: _shuffle(deck)
@@ -168,7 +166,7 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 	shot[3] += m.cd
 	_rt += m.rt
 	match m.type:
-		Mods.T.PROJ:
+		Mods.T.PROJ, Mods.T.STATIC:
 			if m.get("cd0", false): _cd0 = true
 			for _n in int(m.n):
 				if _count >= MAX_PROJ: break
@@ -190,7 +188,6 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 				shot[1].append([m.i, kind if sub != null else 0, m.tt, sub])
 		Mods.T.MOD:
 			_merge(shot[0], m.m)
-			if m.has("trig"): shot[0]["_trig"] = m.trig
 			if slot >= 0: _draw(shot, true)
 		Mods.T.MULTI:
 			if m.has("m"): _merge(shot[0], m.m)
@@ -214,8 +211,14 @@ func _meta(shot: Array, m: Dictionary, slot: int) -> void:
 			var cm := Mods.get_mod(s) if s is String and s != "" else {}
 			if cm.is_empty() or cm.has("trig"): continue
 			if cm.type == Mods.T.MOD: _merge(shot[0], cm.m)
-			elif cm.type == Mods.T.PROJ: _play(shot, cm, -1)
-	elif m.has("refresh"): _refresh = true
+			elif Mods.is_shot(cm): _play(shot, cm, -1)
+	elif m.has("trig"):
+		shot[0]["_trig"] = m.trig
+		if slot >= 0: _draw(shot, true)
+	elif m.has("refresh"):
+		# as in Noita: everything goes back in order, so a multicast around it carries on from the start. A second one finds nothing left.
+		_rt -= REFRESH; discard.append_array(hand); discard.append_array(deck); hand.clear(); deck.clear()
+		if not _refresh: _refresh = true; _fill()
 	elif m.has("cond"):
 		if not cond.get(m.cond, false): _skip(true)
 		_draw(shot, true)
@@ -239,7 +242,7 @@ func _divide(shot: Array, m: Dictionary) -> void:
 	if i < 0: return
 	var t := Mods.get_mod(slots[i])
 	_merge(shot[0], {"dmg": -less})
-	if t.has("cond") or t.has("gate") or t.has("refresh"): times = 1
+	if t.has("cond") or t.has("gate") or t.has("refresh") or t.has("trig"): times = 1
 	if t.type == Mods.T.MOD: for _k in times - 1: _play(shot, t, -1)
 	elif t.type == Mods.T.META: for _k in times - 1: _copy(shot, i)
 	else: for _k in times - 1: _play(shot, t, i)
@@ -271,7 +274,7 @@ func _greek(shot: Array, what: String, slot: int) -> void:
 		"rand_same": if not all.is_empty(): var c: int = all[rng.randi() % all.size()]; pick = [c, c, c]
 		"rand_mix": if not all.is_empty(): for _k in 3: pick.append(all[rng.randi() % all.size()])
 		"other":
-			var from := other.filter(func(s): return s is String and s != "" and Mods.get_mod(s).type in [Mods.T.PROJ, Mods.T.MOD, Mods.T.MULTI])
+			var from := other.filter(func(s): return s is String and s != "" and Mods.get_mod(s).type in [Mods.T.PROJ, Mods.T.STATIC, Mods.T.MOD, Mods.T.MULTI])
 			if not from.is_empty(): var m := Mods.get_mod(from[rng.randi() % from.size()]); _play(shot, m, -1); wants = m.type == Mods.T.MOD
 			else: wants = true
 		_:
@@ -279,8 +282,8 @@ func _greek(shot: Array, what: String, slot: int) -> void:
 			match what:
 				"all": pick = all
 				"mods": pick = all.filter(func(i): return Mods.get_mod(slots[i]).type == Mods.T.MOD); wants = true
-				"shots": pick = all.filter(func(i): var m := Mods.get_mod(slots[i]); return m.type == Mods.T.PROJ and not m.kind in STATIC)
-				"still": pick = all.filter(func(i): var m := Mods.get_mod(slots[i]); return m.type == Mods.T.PROJ and m.kind in STATIC); wants = true
+				"shots": pick = all.filter(func(i): return Mods.get_mod(slots[i]).type == Mods.T.PROJ)
+				"still": pick = all.filter(func(i): return Mods.get_mod(slots[i]).type == Mods.T.STATIC); wants = true
 				"hand": pick = hand.duplicate().filter(func(i): return _can_copy(i, slot)); wants = true
 			var was := _still; _still = true
 			for i in pick: _copy(shot, i)

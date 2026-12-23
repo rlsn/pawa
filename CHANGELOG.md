@@ -5,6 +5,10 @@
 - Noita's Greek modules: Tau, Zeta, Mu, Phi and Sigma join Alpha, Gamma and Omega (which used to be called First Impression, Last Laugh and Everything Everywhere).
 - Divide by 2, 3, 4 and 10. Several in a row multiply, and they work on any module. Copy-Paste and Reply All became Divide by 2 and 3.
 - More logic: Otherwise and End If, so a condition can rule over whole groups of modules, If: Crowded Sky, Echo, Random Pick, Same Again, Lucky Dip and Everyone, Now.
+- Recoil: every projectile pushes you away from your aim, big ones harder. On the ground your feet hold, in the air it can carry you. Kickback, Shock Absorber, Reverse Gear and Newton's Third Law change it or turn it into damage.
+- Statics are their own kind of module: blasts, circles and zones that stay where they are cast and have no recoil. Nine new ones: Hot Take, Gas Leak, Short Circuit, Campfire, Popcorn, Personal Raincloud, Crowd Control, Beehive and Passive Aggression.
+- Refresh works as in Noita: it puts every module back in order, so a multicast around it plays the row again, once per cast.
+- Add Trigger, Add Timer and Last Words are logic modules now.
 - Copies can copy other copies. One cast can hold 64 projectiles, up from 48.
 - Monsters, bosses and chests drop the same amount for any number of players.
 - New game on the title screen, with a second click to confirm.
