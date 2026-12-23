@@ -206,14 +206,14 @@ func _atmosphere() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 130.0
 	sun.directional_shadow_split_1 = 0.22
-	sun.shadow_bias = 0.06; sun.shadow_normal_bias = 1.6
+	sun.shadow_bias = 0.1; sun.shadow_normal_bias = 3.0
 	sun.directional_shadow_fade_start = 0.75
 	add_child(sun)
 	env = Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
-	env.tonemap_white = 1.4
+	env.tonemap_white = 1.8
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_begin = 60.0; env.fog_depth_end = 780.0; env.fog_depth_curve = 1.35
@@ -436,9 +436,9 @@ func _process(dt: float) -> void:
 	if ld.y < 0.14: ld.y = 0.14; ld = ld.normalized()
 	sun.look_at_from_position(ld * 100.0, Vector3.ZERO, Vector3.UP)
 	sun.light_color = sc
-	sun.light_energy = lerpf(a[4], b[4], t) * (1.0 - rain * 0.45)
+	sun.light_energy = lerpf(a[4], b[4], t) * 0.92 * (1.0 - rain * 0.45)
 	env.ambient_light_color = (a[5] as Color).lerp(b[5], t)
-	env.ambient_light_energy = 0.92
+	env.ambient_light_energy = lerpf(0.46, 0.8, night)
 	env.fog_light_color = hor
 	env.fog_depth_end = lerpf(860.0, 330.0, maxf(rain * 0.7, 0.5 if bi == Geo.B.TOXIC else 0.0))
 	sky_mat.set_shader_parameter("sun_dir", sd)

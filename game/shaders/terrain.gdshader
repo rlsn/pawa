@@ -16,7 +16,7 @@ void fragment() {
 	vec3 facet = normalize(cross(dFdy(wp), dFdx(wp)));
 	if (facet.y < 0.0) facet = -facet;
 	float big = vnoise(wp.xz * 0.07), fine = vnoise(wp.xz * 0.9);
-	vec3 col = m.rgb * (0.86 + 0.2 * big + 0.1 * step(0.55, fine));
+	vec3 col = m.rgb * (0.70 + 0.17 * big + 0.05 * step(0.55, fine));
 	float snow = smoothstep(0.75, 0.9, min(m.r, m.b));
 	float sand = smoothstep(0.25, 0.4, m.r - m.b);
 	// cliffs: faceted rock with strata
@@ -24,7 +24,7 @@ void fragment() {
 	float strata = 0.85 + 0.22 * step(0.5, fract(wp.y * 0.16 + big * 0.7)) + 0.08 * step(0.5, fract(wp.y * 0.61));
 	vec3 rock = mix(mix(vec3(0.33, 0.30, 0.29), vec3(0.30, 0.34, 0.42), snow), vec3(0.62, 0.32, 0.17), sand) * strata;
 	col = mix(col, rock, cliff);
-	NORMAL = normalize((VIEW_MATRIX * vec4(mix(n, facet, cliff * 0.85 + 0.15), 0.0)).xyz);
+	NORMAL = normalize((VIEW_MATRIX * vec4(mix(n, facet, cliff * 0.9), 0.0)).xyz);
 	// roads from the baked distance field
 	float d = m.a * 24.0;
 	float road = smoothstep(5.5, 5.1, d);

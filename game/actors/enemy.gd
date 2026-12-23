@@ -1,0 +1,282 @@
+class_name Enemy
+extends Node3D
+## One monster. The host runs think(); other clients interpolate snapshots of it.
+
+var eid := 0
+var type := ""
+var def: Dictionary
+var level := 0.0
+var elite := -1
+var deck: Array = []
+var hp := 1.0
+var maxhp := 1.0
+var hpf := 1.0                 # replicated fraction
+var rad := 0.6
+var half := 1.0
+var flying := false
+var dead := false
+var boss := false
+var st := 0                    # replicated status bits
+var frozen := false
+var winding := false
+var flash := 0.0
+var shown := 0.0               # seconds the health bar stays visible
+var rig: Rig
+var body: AnimatableBody3D
+var power: Power
+var aura := Color(0, 0, 0, 0)
+var dm := 0.5
+# replication
+var net_pos := Vector3.ZERO
+var net_yaw := 0.0
+var yaw := 0.0
+var last_pos := Vector3.ZERO
+var spd := 0.0
+# host state
+var target: Node3D
+var vel := Vector3.ZERO
+var kbv := Vector3.ZERO
+var grounded := true
+var ai_t := 0.0
+var wind := 0.0
+var strafe := 1.0
+var burn := 0.0; var burn_dps := 0.0
+var tox := 0.0; var tox_dps := 0.0
+var wet := 0.0; var oil := 0.0; var chill := 0.0; var frz := 0.0; var stun := 0.0
+var aim_dir := Vector3.FORWARD
+var idle_t := 0.0
+var camp := -1
+var credit := {}               # peer id -> damage, for kill credit
+var home := Vector3.ZERO
+
+func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> void:
+	eid = id; type = t; level = lv; elite = el; deck = dk; home = p
+	def = EnemyDB.E[t]
+	var sc := 1.0 + (0.28 if el >= 0 else 0.0)
+	rad = def.r * sc; half = maxf(def.h, 0.05) * sc; flying = def.ai == "fly"
+	var players := maxi(Game.players().size(), 1)
+	maxhp = def.hp * (1.0 + 0.42 * lv) * (3.2 if el >= 0 else 1.0) * (1.0 + 0.4 * (players - 1)); hp = maxhp
+	dm = 0.55 * (1.0 + 0.16 * lv) * (1.25 if el >= 0 else 1.0)
+	position = p; net_pos = p; last_pos = p
+	var r: Array = def.rig
+	rig = Rig.new().build(r[0], Color(r[1]), Color(r[2]), Color(r[3]), Color(r[4]) if el < 0 else EnemyDB.ELITE[el].c, sc)
+	add_child(rig)
+	if el >= 0: aura = Color(EnemyDB.ELITE[el].c, 0.9)
+	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": def.get("delay", 0.5), "rech": def.get("rech", 1.5), "mana": 9999, "regen": 999, "cap": dk.size(), "spread": 3.0, "always": "", "affix": {}}, dk)
+	_hitbox(rad + 0.18, half)
+	ai_t = randf() * 0.4; idle_t = randf_range(0.4, 1.2)
+	Fx.shell(center(), rad * 2.4, Color("ff4060") if el < 0 else EnemyDB.ELITE[el].c, 0.35)
+
+func _hitbox(r: float, hh: float) -> void:
+	body = AnimatableBody3D.new(); body.sync_to_physics = false
+	body.collision_layer = 4; body.collision_mask = 0; body.set_meta("enemy", self)
+	var cs := CollisionShape3D.new()
+	if hh > r: var c := CapsuleShape3D.new(); c.radius = r; c.height = hh * 2.0 + 0.3; cs.shape = c
+	else: var s := SphereShape3D.new(); s.radius = maxf(r, hh); cs.shape = s
+	cs.position.y = half
+	body.add_child(cs); add_child(body)
+
+func center() -> Vector3: return global_position + Vector3.UP * half
+func title() -> String: return ((EnemyDB.ELITE[elite].n + " ") if elite >= 0 else "") + def.n
+func armor_at(_p: Vector3) -> float: return 1.0
+func reflects(_p, _at: Vector3) -> bool: return false
+func is_dummy() -> bool: return type == "dummy"
+
+func _process(dt: float) -> void:
+	if dead: return
+	flash = move_toward(flash, 0.0, dt * 9.0)
+	shown = maxf(shown - dt, 0.0)
+	if not Net.is_host:
+		position = position.lerp(net_pos, 1.0 - exp(-dt * 11.0)); yaw = lerp_angle(yaw, net_yaw, 1.0 - exp(-dt * 12.0))
+	visuals(dt)
+
+func visuals(dt: float) -> void:
+	var far := World.I.cam_pos.distance_to(global_position)
+	rig.visible = far < 190.0
+	if not rig.visible: return
+	var mv := position - last_pos; last_pos = position
+	spd = lerpf(spd, Vector2(mv.x, mv.z).length() / maxf(dt, 0.001), 1.0 - exp(-dt * 10.0))
+	rig.rotation.y = yaw
+	if frozen: rig.fx(maxf(flash, 0.0), Color(0.5, 0.9, 1.0, 0.8), Color(0.6, 0.85, 1.1)); return
+	rig.animate(dt, spd, grounded or flying, vel.y, 0.0, 0.0)
+	if winding: rig.atk = maxf(rig.atk, 0.55)
+	var a := aura
+	if winding: a = Color(rig.glow, 1.0 if fmod(Fx.I.now, 0.12) < 0.06 else 0.4)
+	elif st & Mods.FIRE: a = Color(1.0, 0.45, 0.1, 0.8)
+	elif st & Mods.TOX: a = Color(0.5, 0.95, 0.2, 0.6)
+	elif st & Mods.WET: a = Color(0.2, 0.5, 1.0, 0.5)
+	rig.fx(flash, a, Color(0.45, 0.4, 0.35) if st & Mods.OIL else Color.WHITE)
+	if st & Mods.FIRE and randf() < 0.3: Fx.p(center() + Fx.rv() * rad * 0.7, Vector3(0, 2.5, 0), Color("ff9a3d"), 0.45, 0.3, 0.02, -2.0)
+	if st & Mods.TOX and randf() < 0.12: Fx.p(center() + Fx.rv() * rad * 0.7, Vector3(0, 1.4, 0), Color("a6ff4d"), 0.6, 0.12, 0.2, 0.0, 0.0, 0.3, 0.0, 2.0)
+
+# ------------------------------------------------------------------ host only
+func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
+	if dead: return
+	if is_dummy(): hp = maxhp; rig.atk = 1.0
+	hp -= dmg
+	credit[from] = credit.get(from, 0.0) + dmg
+	var heavy := 0.12 if boss else (0.45 if def.get("ai", "") == "tank" or elite >= 0 else 1.0)
+	kbv += kb * heavy
+	if kbv.length() > 30.0: kbv = kbv.normalized() * 30.0
+	if el & Mods.WET: wet = 6.0; burn = 0.0; oil = 0.0
+	if el & Mods.OIL: oil = 7.0
+	if el & Mods.FIRE:
+		var mult := 1.0
+		if oil > 0.0: mult = 3.0; oil = 0.0
+		if wet > 0.0: wet = 0.0
+		else: burn = 3.5; burn_dps = clampf(maxf(burn_dps, dmg * 0.22 * mult + 2.0), 0.0, maxhp * (0.02 if boss else 0.12))
+		chill = 0.0; frz = 0.0
+	if el & Mods.TOX: tox = 5.0; tox_dps = clampf(tox_dps + dmg * 0.09 + 0.8, 0.0, maxhp * (0.012 if boss else 0.09))
+	if el & Mods.ICE:
+		chill += (0.22 + dmg / maxhp * 1.5) * (2.0 if wet > 0.0 else 1.0) * (0.12 if boss else (0.5 if elite >= 0 else 1.0))
+		if chill >= 1.0: chill = 0.0; frz = 0.8 if boss else 2.2; wind = 0.0
+	if el & Mods.ZAP and not boss: stun = maxf(stun, 0.18 if wet <= 0.0 else 0.5)
+	if target == null and Game.peer_node(from): target = Game.peer_node(from)
+	if hp <= 0.0: Enemies.I.kill(self, from)
+
+func host_tick(dt: float) -> void:
+	for n in ["burn", "tox", "wet", "oil", "frz", "stun"]: set(n, maxf(get(n) - dt, 0.0))
+	chill = maxf(chill - dt * 0.12, 0.0)
+	if burn > 0.0: hp -= burn_dps * dt
+	else: burn_dps = 0.0
+	if tox > 0.0: hp -= tox_dps * dt
+	else: tox_dps = 0.0
+	if is_dummy(): hp = maxf(hp, 1.0)
+	st = (1 if burn > 0 else 0) | (2 if chill > 0.05 else 0) | (8 if tox > 0 else 0) | (16 if wet > 0 else 0) | (32 if oil > 0 else 0)
+	frozen = frz > 0.0
+	hpf = clampf(hp / maxhp, 0, 1)
+	if hp <= 0.0: Enemies.I.kill(self, 0); return
+	var slow := Combat.I.slow_at(global_position) * (1.0 - chill * 0.55)
+	if frozen or stun > 0.0: _physics(Vector3.ZERO, dt); winding = false; return
+	power.tick(dt * slow)
+	think(dt * slow)
+
+func think(dt: float) -> void:
+	if def.ai == "none": return
+	ai_t -= dt
+	if ai_t <= 0.0:
+		ai_t = 0.35 + randf() * 0.2
+		_retarget()
+		if randf() < 0.22: strafe = -strafe
+	if not is_instance_valid(target) or target.down:
+		target = null; winding = false; wind = 0.0
+		_physics((home - position).limit_length(1.0) * def.sp * 0.3 if position.distance_to(home) > 6.0 else Vector3.ZERO, dt); return
+	var to: Vector3 = target.center() - center()
+	var flat := Vector3(to.x, 0, to.z); var dist := flat.length()
+	var dir := flat / maxf(dist, 0.01)
+	var want := Vector3.ZERO
+	var lo: float = def.rng[0]; var hi: float = def.rng[1]
+	if wind > 0.0:
+		wind -= dt; winding = true
+		aim_dir = aim_dir.slerp(_lead(to), clampf(dt * 5.0, 0, 1)) if aim_dir.dot(to.normalized()) > -0.95 else to.normalized()
+		yaw = lerp_angle(yaw, atan2(-aim_dir.x, -aim_dir.z), clampf(dt * 12.0, 0, 1))
+		if def.ai == "bomb": want = dir * def.sp * 0.8
+		if wind <= 0.0: winding = false; _fire(dist)
+		_physics(want, dt); return
+	winding = false
+	match def.ai:
+		"strafe":
+			var side := dir.cross(Vector3.UP) * strafe
+			if dist > hi: want = dir
+			elif dist < lo: want = -dir * 0.8 + side * 0.5
+			else: want = side * 0.75 + dir * 0.15
+			want *= def.sp
+		"leap", "bomb": want = dir * def.sp + dir.cross(Vector3.UP) * strafe * (1.6 if dist > 7.0 else 0.0)
+		"tank": want = dir * def.sp if dist > maxf(lo, 3.0) else Vector3.ZERO
+		"fly":
+			var alt: float = target.global_position.y + def.alt + sin(Fx.I.now * 1.3 + eid) * 1.4
+			var side := dir.cross(Vector3.UP) * strafe
+			want = (dir if dist > hi * 0.7 else (-dir if dist < maxf(lo, 5.0) else side)) * def.sp
+			want.y = clampf((alt - position.y) * 1.6, -def.sp, def.sp)
+	yaw = lerp_angle(yaw, atan2(-dir.x, -dir.z), clampf(dt * 7.0, 0, 1))
+	idle_t -= dt
+	if power.ready() and idle_t <= 0.0 and dist <= hi and dist >= 0.0 and _sees():
+		wind = def.get("wind", 0.4); aim_dir = to.normalized()
+		Net.cast_all("wind", [eid, wind])
+	_physics(want, dt)
+
+func _lead(to: Vector3) -> Vector3:
+	var v: Vector3 = target.velocity if "velocity" in target else Vector3.ZERO
+	return (to + v * clampf(to.length() / 34.0, 0.0, 0.55) * 0.55).normalized()
+
+func _sees() -> bool:
+	return Combat.I._ray(center() + Vector3.UP * 0.4, target.center(), 1).is_empty()
+
+func _retarget() -> void:
+	var best := 62.0 if target == null else 85.0; var b: Node3D = null
+	for p in Game.players():
+		if p.down: continue
+		var d: float = p.global_position.distance_to(global_position) * (0.75 if p == target else 1.0)
+		if d < best: best = d; b = p
+	target = b
+
+func _fire(dist: float) -> void:
+	idle_t = randf_range(0.1, 0.5)
+	if def.ai == "leap":
+		var d := aim_dir; d.y = 0
+		vel = d.normalized() * minf(6.0 + dist * 1.9, 17.0) + Vector3.UP * clampf(5.0 + maxf(target.global_position.y - position.y, 0.0) * 1.5, 5.0, 15.0); grounded = false
+	var tree := power.cast()
+	if tree.is_empty(): return
+	var dir := aim_dir
+	if _arc(tree): dir = _lob()
+	Net.cast_all("ecast", [eid, tree, muzzle(), dir, randi()])
+	if def.ai == "bomb": hp = 0.0; Enemies.I.kill(self, 0)
+
+func _arc(tree: Array) -> bool:
+	if tree[1].is_empty(): return false
+	var d := Mods.at(tree[1][0][0])
+	return d.g + tree[0].get("grav", 0.0) > 0.4 and d.kind != "roll"
+
+func _lob() -> Vector3:
+	## Ballistic launch direction for gravity-bound shots (speed and gravity match Combat's hostile scaling).
+	var to: Vector3 = target.center() - muzzle(); var x := Vector2(to.x, to.z).length()
+	var v := 28.0 * 0.62; var g := 24.0 * 0.9 * 0.6
+	var disc := v * v * v * v - g * (g * x * x + 2.0 * to.y * v * v)
+	var ang := PI / 4 if disc < 0.0 else atan2(v * v - sqrt(disc), g * maxf(x, 0.1))
+	return (Vector3(to.x, 0, to.z).normalized() * cos(ang) + Vector3.UP * sin(ang)).normalized()
+
+func muzzle() -> Vector3: return center() + aim_dir * (rad + 0.35) + Vector3.UP * (0.25 if not flying else -0.2)
+
+func _physics(want: Vector3, dt: float) -> void:
+	kbv = kbv.lerp(Vector3.ZERO, 1.0 - exp(-dt * 5.0))
+	if flying:
+		vel = vel.lerp(want, 1.0 - exp(-dt * 2.6))
+		if frozen: vel.y -= 20.0 * dt
+		position += (vel + kbv) * dt
+		position.y = maxf(position.y, maxf(World.I.height(position.x, position.z), 0.0) + 1.4)
+		if World.I.blocked(position.x, position.z) and position.y < World.I.height(position.x, position.z) + 12.0: position.y += 9.0 * dt
+		return
+	if grounded:
+		var h := Vector3(vel.x, 0, vel.z).lerp(Vector3(want.x, 0, want.z), 1.0 - exp(-dt * 9.0)); vel = Vector3(h.x, 0, h.z)
+	else: vel.y -= 26.0 * dt
+	if kbv.y > 5.0 and grounded and not boss: vel.y = kbv.y * 0.8; grounded = false
+	var step := Vector3(vel.x + kbv.x, 0, vel.z + kbv.z)
+	for o in Enemies.I.list:       # soft separation
+		if o == self or o.flying: continue
+		var d: Vector3 = position - o.position; d.y = 0
+		var l := d.length_squared(); var rr: float = rad + o.rad
+		if l < rr * rr and l > 0.0001: step += d / sqrt(l) * 3.5
+	step *= dt
+	var np := position + step
+	if _bad(np):
+		var ok := false
+		for a in [0.8, -0.8, 1.6, -1.6]:
+			var q := position + step.rotated(Vector3.UP, a * strafe)
+			if not _bad(q): np = q; ok = true; break
+		if not ok: np = position if not _bad(position) else np
+	var gy := World.I.height(np.x, np.z)
+	if boss or World.I.biome(np.x, np.z) == Geo.B.CITY: gy += 0.12
+	if grounded: position = Vector3(np.x, gy if absf(gy - position.y) < 3.0 else lerpf(position.y, gy, 0.3), np.z)
+	else:
+		position = Vector3(np.x, position.y + vel.y * dt, np.z)
+		if position.y <= gy: position.y = gy; grounded = true; vel.y = 0
+
+func _bad(p: Vector3) -> bool:
+	return World.I.blocked(p.x, p.z) or (World.I.height(p.x, p.z) < -0.6 and World.I.height(position.x, position.z) >= -0.6)
+
+func rig_wind(t: float) -> void:
+	winding = true
+	Sfx.at("wind", center(), -16.0)
+	if not Net.is_host: get_tree().create_timer(t + 0.1).timeout.connect(func(): if is_instance_valid(self): winding = false)
+
+func rig_fire() -> void: rig.atk = 1.0

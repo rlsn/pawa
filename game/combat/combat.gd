@@ -1,5 +1,723 @@
 class_name Combat
 extends Node3D
+## Executes shot trees. Every client simulates every cast; only the caster's client deals damage
+## to monsters (sent to the host), and each client only checks hostile shots against its own player.
+
 static var I: Combat
-func prop_boom(a, b, c, d): pass
-func add_zone(a, b, c, d, e, f): pass
+
+class Proj:
+	var d: Dictionary          # module definition
+	var m: Dictionary          # shot modifiers
+	var c: Dictionary          # cast context
+	var pos: Vector3; var vel: Vector3; var ppos: Vector3
+	var age := 0.0; var life := 1.0
+	var dmg := 0.0; var xr := 0.0; var xd := 0.0; var r := 0.25; var g := 0.0
+	var bounce := 0; var pierce := 0; var el := 0; var fl := 0; var tr := 0
+	var home := 0.0; var kb := 2.0; var crit := 0.05; var chain := 0; var split := 0; var size := 1.0
+	var trig := 0; var tt := 0.0; var sub = null
+	var hit := {}; var dead := false; var tick := 0.0; var trail := 0.0; var tgt: Node3D; var retgt := 0.0
+	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0
+
+class Zone:
+	var kind: String; var pos: Vector3; var r: float; var ttl: float; var life: float; var dmg: float; var c: Dictionary; var node: MeshInstance3D; var tick := 0.0
+
+var projs: Array[Proj] = []
+var zones: Array[Zone] = []
+var teles: Array = []              # delayed blasts: {t, dur, ...}
+var rings: Array = []
+var hits: Array = []               # outgoing damage, flushed once per tick
+var vis := {}                      # visual name -> MultiMesh
+var zone_mesh: PlaneMesh
+var zone_sh: Shader
+var space: PhysicsDirectSpaceState3D
+var rq := PhysicsRayQueryParameters3D.new()
+const PCAP := 420
+
+func _init() -> void: I = self
+
+func _ready() -> void:
+	zone_mesh = PlaneMesh.new(); zone_mesh.size = Vector2(2, 2); zone_mesh.subdivide_width = 12; zone_mesh.subdivide_depth = 12
+	zone_sh = load("res://shaders/zone.gdshader")
+	var mt := ShaderMaterial.new(); mt.shader = load("res://shaders/proj.gdshader")
+	for v in ["bolt", "orb", "bigorb", "shard", "disc", "rocket", "ball", "bigball", "card", "sign", "bee", "cat", "wave", "hole", "nado", "car", "drone"]:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = false; mm.use_custom_data = true
+		mm.mesh = _shape(v); mm.instance_count = 420 if v == "bolt" else 160; mm.visible_instance_count = 0
+		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mt
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.custom_aabb = AABB(Vector3.ONE * -5000, Vector3.ONE * 10000)
+		add_child(n); vis[v] = mm
+
+func _shape(v: String) -> Mesh:
+	var m := Mk.new(); var G := Color(1, 1, 1, 0)      # glow
+	match v:
+		"bolt": m.at(Vector3.ZERO, Vector3(-PI / 2, 0, 0)); m.cyl(Vector3(0, 0.25, 0), 0.13, 0.0, 0.5, G, 6); m.cyl(Vector3(0, -0.5, 0), 0.0, 0.13, 1.0, G, 6)
+		"orb": m.ball(Vector3.ZERO, Vector3.ONE * 0.32, G, 8, 6)
+		"bigorb": m.ball(Vector3.ZERO, Vector3.ONE * 0.75, G, 10, 7, 0.08)
+		"shard": m.at(Vector3.ZERO, Vector3(-PI / 2, 0, 0)); m.cyl(Vector3(0, 0.4, 0), 0.17, 0.0, 0.8, G, 4); m.cyl(Vector3(0, -0.25, 0), 0.0, 0.17, 0.5, G, 4)
+		"disc":
+			m.cyl(Vector3.ZERO, 0.5, 0.5, 0.06, Color("c8d0de"), 12); m.cyl(Vector3.ZERO, 0.2, 0.2, 0.1, G, 8)
+			for k in 8: m.at(Vector3.ZERO, Vector3(0, k * TAU / 8, 0)); m.tri(Vector3(0.45, 0.02, -0.16), Vector3(0.68, 0.02, 0.05), Vector3(0.45, 0.02, 0.1), G); m.tri(Vector3(0.45, -0.02, 0.1), Vector3(0.68, -0.02, 0.05), Vector3(0.45, -0.02, -0.16), G)
+		"rocket":
+			m.at(Vector3.ZERO, Vector3(-PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.16, 0.16, 0.8, Color("e8ecf4"), 8); m.cyl(Vector3(0, 0.55, 0), 0.16, 0.0, 0.32, Color("e8463a"), 8); m.cyl(Vector3(0, -0.5, 0), 0.05, 0.13, 0.25, G, 6)
+			for k in 4: m.at(Vector3.ZERO, Vector3(-PI / 2, 0, 0)); m.box(Vector3(cos(k * PI / 2) * 0.2, -0.32, sin(k * PI / 2) * 0.2), Vector3(0.16, 0.24, 0.16), Color("e8463a"), 0.4)
+		"ball": m.ball(Vector3.ZERO, Vector3.ONE * 0.3, G, 7, 5)
+		"bigball": m.ball(Vector3.ZERO, Vector3.ONE * 0.7, Color("2f3478"), 10, 7); m.ball(Vector3(0.2, 0.55, 0.3), Vector3.ONE * 0.13, G, 5, 3); m.ball(Vector3(-0.1, 0.62, 0.22), Vector3.ONE * 0.13, G, 5, 3)
+		"card": m.box(Vector3.ZERO, Vector3(0.42, 0.03, 0.62), G); m.box(Vector3(0, 0.02, 0.1), Vector3(0.28, 0.02, 0.06), Color("3a3f55"))
+		"sign":
+			m.at(Vector3(0, 0, 0.2), Vector3(-PI / 2, 0, 0)); m.cyl(Vector3(0, 0, 0), 0.06, 0.06, 2.4, Color("b8bfcc"), 6)
+			m.at(Vector3(0, 0, -1.0), Vector3(0, 0, 0)); m.cyl(Vector3.ZERO, 0.55, 0.55, 0.07, Color("ffffff"), 8); m.cyl(Vector3.ZERO, 0.48, 0.48, 0.1, G, 8)
+		"bee": m.ball(Vector3.ZERO, Vector3(0.15, 0.15, 0.22), G, 6, 4); m.box(Vector3(0, 0, 0.02), Vector3(0.32, 0.3, 0.07), Color("22201a")); m.box(Vector3(0.16, 0.2, 0), Vector3(0.26, 0.02, 0.14), Color("e8f4ff")); m.box(Vector3(-0.16, 0.2, 0), Vector3(0.26, 0.02, 0.14), Color("e8f4ff"))
+		"cat":
+			m.ball(Vector3(0, 0, 0.25), Vector3(0.3, 0.28, 0.5), G, 8, 5); m.ball(Vector3(0, 0.16, -0.38), Vector3.ONE * 0.27, G, 8, 5)
+			for s in [-0.15, 0.15]: m.at(); m.cyl(Vector3(s, 0.48, -0.38), 0.1, 0.0, 0.24, G, 4); m.ball(Vector3(s * 0.8, 0.2, -0.62), Vector3.ONE * 0.055, Color("1a1030"), 5, 3)
+			m.at(Vector3(0, 0.2, 0.75), Vector3(0.7, 0, 0)); m.cyl(Vector3(0, 0.25, 0), 0.07, 0.03, 0.7, G, 5)
+		"wave":
+			for k in 9:
+				var a := (k - 4) * 0.24; var b := a + 0.24
+				var w0 := 0.36 * cos(a * 1.25); var w1 := 0.36 * cos(b * 1.25)
+				for s in [1, -1]:
+					var p0 := Vector3(sin(a), 0, -cos(a) + 0.6); var p1 := Vector3(sin(b), 0, -cos(b) + 0.6)
+					var q0 := p0 + Vector3(0, 0, maxf(w0, 0)); var q1 := p1 + Vector3(0, 0, maxf(w1, 0))
+					if s > 0: m.quad(p0, p1, q1, q0, G)
+					else: m.quad(q0, q1, p1, p0, G)
+		"hole": m.ball(Vector3.ZERO, Vector3.ONE * 0.8, Color("05020c"), 12, 8); m.torus(Vector3.ZERO, 1.25, 0.1, G, 20, 4); m.torus(Vector3.ZERO, 1.6, 0.04, G, 20, 4)
+		"nado":
+			for k in 6: m.at(Vector3(sin(k * 1.7) * 0.2, k * 0.95 - 1.2, cos(k * 1.7) * 0.2)); m.torus(Vector3.ZERO, 0.5 + k * 0.36, 0.16 + k * 0.03, G if k % 2 else Color("b9d8d2"), 12, 4)
+		"car": return PropLib.car(Color("ff4d4d"))
+		"drone":
+			m.box(Vector3.ZERO, Vector3(0.6, 0.2, 0.6), Color("e8ecf4"), 0.7); m.ball(Vector3(0, -0.12, -0.2), Vector3.ONE * 0.14, G, 6, 4)
+			for q in [[1, 1], [-1, 1], [1, -1], [-1, -1]]: m.cyl(Vector3(q[0] * 0.45, 0.12, q[1] * 0.45), 0.26, 0.26, 0.03, G, 8)
+	return m.mesh()
+
+# ------------------------------------------------------------------ casting
+func cast(ctx: Dictionary, tree: Array, origin: Vector3, dir: Vector3) -> void:
+	if tree.is_empty(): return
+	shoot(ctx, tree, origin, dir.normalized(), 0)
+
+func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int) -> void:
+	if depth > 10: return
+	var m: Dictionary = shot[0]
+	var rng: RandomNumberGenerator = c.rng
+	var form: Array = shot[2]
+	if int(m.get("fl", 0)) & Mods.F_CHAOS:
+		m = m.duplicate(); m["el"] = m.get("el", 0) | [1, 2, 4, 8][rng.randi() % 4]
+	var up := Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT
+	var n := 0
+	for e in shot[1]:
+		var d := Mods.at(e[0])
+		var dr := dir
+		if not form.is_empty(): dr = dr.rotated(up, deg_to_rad(form[n % form.size()]))
+		var sp := deg_to_rad(clampf(d.sp + m.get("spread", 0.0) + c.spread, 0.0, 90.0))
+		if sp > 0.0:
+			var ax := dr.cross(up).normalized()
+			dr = dr.rotated(ax, rng.randf_range(-sp, sp) * 0.5).rotated(up, rng.randf_range(-sp, sp) * 0.5).normalized()
+		_spawn(c, m, d, e, origin, dr, depth)
+		n += 1
+
+func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vector3, dir: Vector3, depth: int) -> void:
+	var p := Proj.new()
+	p.d = d; p.m = m; p.c = c; p.pos = origin; p.ppos = origin; p.org = origin; p.dirv = dir; p.depth = depth
+	var dm: float = m.get("dmul", 1.0) * c.dm
+	p.dmg = (d.d + m.get("dmg", 0.0)) * dm if d.d > 0.0 else 0.0
+	p.size = m.get("size", 1.0)
+	p.el = d.e | int(m.get("el", 0)); p.fl = int(m.get("fl", 0)) | int(d.get("fl", 0)); p.tr = int(m.get("tr", 0))
+	p.xr = d.x + (m.get("expl", 0.0) if d.x <= 0.0 else m.get("expl", 0.0) * 0.5)
+	p.xd = (d.xd + m.get("xdmg", 0.0) + (m.get("dmg", 0.0) if d.d <= 0.0 else 0.0)) * dm
+	p.xr *= p.size * c.get("xr", 1.0)
+	p.r = d.r * p.size
+	p.life = maxf(d.l * m.get("lmul", 1.0), 0.02)
+	p.g = d.g + m.get("grav", 0.0)
+	p.vel = dir * d.s * m.get("smul", 1.0) * c.sp
+	p.bounce = d.b + int(m.get("bounce", 0)); p.pierce = d.p + int(m.get("pierce", 0))
+	p.home = maxf(d.home, m.get("home", 0.0)); p.kb = d.k + m.get("kb", 0.0)
+	p.crit = d.cr + m.get("crit", 0.0) + c.crit; p.chain = d.chain + int(m.get("chain", 0)); p.split = int(m.get("split", 0))
+	p.trig = e[1]; p.tt = e[2]; p.sub = e[3]
+	p.phase = c.rng.randf() * TAU
+	p.side = dir.cross(Vector3.UP).normalized() if absf(dir.y) < 0.98 else Vector3.RIGHT
+	p.col = d.c
+	var me: int = int(m.get("el", 0))
+	if me != 0:
+		for b in [1, 2, 4, 8, 16]: if me & b: p.col = Mods.ELEM_COLOR[b]
+	if c.team == 1: p.col = p.col.lerp(Color("ff2038"), 0.35)
+	if p.fl & Mods.F_GOLD and c.auth and c.team == 0:
+		if Game.gold >= 2: Game.gold -= 2
+		else: p.dmg *= 0.5
+	match d.kind:
+		"zap", "laser", "orbital", "meteor", "boom", "heal", "shield", "slow", "blink", "lift": _instant(p, dir, depth)
+		_:
+			if projs.size() >= PCAP: projs.pop_front()
+			projs.append(p)
+
+func _instant(p: Proj, dir: Vector3, depth: int) -> void:
+	var c := p.c
+	match p.d.kind:
+		"boom": _finish(p, Vector3.UP, null)
+		"lift":
+			explode(p.pos, p.xr, p.xd, p.el, c, p.kb, Mods.get_mod("lift").c)
+			if c.auth and c.team == 0 and depth == 0: Game.player.launch(19.0)
+			_trigger(p, p.pos, dir)
+		"heal": add_zone("heal", _floor(p.pos), p.r, p.life, p.dmg, 0, c); _trigger(p, p.pos, dir)
+		"shield": add_zone("shield", p.pos, p.r, p.life, 0, 0, c); _trigger(p, p.pos, dir)
+		"slow": add_zone("slow", _floor(p.pos), p.r, p.life, 0, 0, c); _trigger(p, p.pos, dir)
+		"blink":
+			var h := _ray(p.pos, p.pos + dir * p.life, 1 | 8)
+			var to: Vector3 = h.position - dir * 0.8 if h else p.pos + dir * p.life
+			Fx.beam(p.pos, to, p.col, 0.8, 0.3); Fx.shell(to, 2.0, p.col, 0.3)
+			if c.auth and c.team == 0: Game.player.teleport(to)
+			_trigger(p, to, dir)
+		"orbital", "meteor":
+			var h := _ray(p.pos, p.pos + dir * 90.0, 1 | 8 | (4 if c.team == 0 else 0))
+			var at: Vector3 = h.position if h else _floor(p.pos + dir * 60.0)
+			if p.d.kind == "orbital":
+				telegraph(at, p.xr, 1.0, p.dmg, p.el, c, "beam", p)
+			else:
+				var from := at + Vector3(c.rng.randf_range(-14, 14), 48, c.rng.randf_range(-14, 14))
+				p.pos = from; p.ppos = from; p.vel = (at - from).normalized() * 62.0 * c.sp; p.life = 4.0
+				p.fl |= Mods.F_DROP
+				projs.append(p)
+				_tele_visual(at, p.xr, (at - from).length() / p.vel.length(), p.col)
+		"zap", "laser":
+			_hitscan(p, dir)
+
+func _hitscan(p: Proj, dir: Vector3) -> void:
+	var c := p.c
+	var from := p.pos
+	var left: float = p.life * (1.0 if p.d.kind == "laser" else p.m.get("lmul", 1.0))
+	var last := from; var lastn := -dir
+	var bounces := p.bounce
+	var pierce := p.pierce
+	var excl: Array[RID] = []
+	var ended := false
+	for _i in 24:
+		var h := _ray(from, from + dir * left, (1 | 8 | 4) if c.team == 0 else (1 | 8), excl)
+		var to: Vector3 = h.position if h else from + dir * left
+		if c.team == 1 and Game.player and not ended:
+			var pc: Vector3 = Game.player.center()
+			var cp := Geometry3D.get_closest_point_to_segment(pc, from, to)
+			if cp.distance_to(pc) < 0.85: Game.player.hurt(p.dmg, p.el, dir * p.kb, c.src)
+		if h.is_empty():
+			last = to; _beam(p, from, to); ended = true; break
+		left -= from.distance_to(to); last = to; lastn = h.normal
+		if h.collider.has_meta("enemy"):
+			var en: Node3D = h.collider.get_meta("enemy")
+			_strike(p, en, dir, to)
+			excl.append(h.rid)
+			if pierce > 0:
+				pierce -= 1
+				_beam(p, from, to); from = to
+				continue
+			_beam(p, from, to); break
+		if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg)
+		_beam(p, from, to)
+		if bounces > 0 and left > 1.0:
+			bounces -= 1; dir = dir.bounce(h.normal); from = to + dir * 0.05
+			continue
+		break
+	Fx.sparks(last, p.col, 7, 9.0, 0.3)
+	if p.xr > 0.0: explode(last, p.xr, p.xd, p.el, c, p.kb, p.col)
+	element_at(last, 1.0, p.el, p)
+	p.vel = dir
+	if p.trig != 0: _trigger(p, last + lastn * 0.25, dir.bounce(lastn) if lastn != -dir else dir)
+
+func _beam(p: Proj, a: Vector3, b: Vector3) -> void:
+	if p.d.kind == "zap": Fx.bolt(a, b, p.col, 0.3 * p.size)
+	else: Fx.beam(a, b, p.col, 0.34 * p.size, 0.14)
+
+func _ray(a: Vector3, b: Vector3, mask: int, excl: Array[RID] = []) -> Dictionary:
+	if space == null: space = get_world_3d().direct_space_state
+	rq.from = a; rq.to = b; rq.collision_mask = mask; rq.exclude = excl
+	return space.intersect_ray(rq)
+
+func _floor(p: Vector3) -> Vector3:
+	var h := _ray(p + Vector3.UP * 0.5, p + Vector3.DOWN * 40, 1)
+	return h.position if h else Vector3(p.x, World.I.height(p.x, p.z), p.z)
+
+# ------------------------------------------------------------------ simulation
+func _physics_process(dt: float) -> void:
+	if World.I == null or World.I.env == null: return
+	space = get_world_3d().direct_space_state
+	var i := 0
+	while i < projs.size():
+		var p := projs[i]
+		if not p.dead: _step(p, dt)
+		if p.dead:
+			projs[i] = projs[-1]; projs.pop_back()
+		else: i += 1
+	_step_zones(dt); _step_teles(dt); _step_rings(dt)
+	if not hits.is_empty():
+		Net.to_host("ehit", [hits]); hits = []
+	_draw_projs()
+
+func _step(p: Proj, dt: float) -> void:
+	var c := p.c
+	var enemy_shot: bool = c.team == 1
+	if enemy_shot:
+		for z in zones:
+			if z.kind == "slow" and z.pos.distance_to(p.pos) < z.r: dt *= 0.25; break
+	p.age += dt
+	p.ppos = p.pos
+	var kind: String = p.d.kind
+	# timed trigger
+	if p.trig == Mods.TRIG_TIMER and p.age >= p.tt:
+		_trigger(p, p.pos, p.vel.normalized())
+	if p.age >= p.life:
+		_finish(p, Vector3.UP, null); return
+	# ---- steering
+	var sp := p.vel.length()
+	if p.g != 0.0: p.vel.y -= p.g * 24.0 * dt * (0.6 if enemy_shot else 1.0)
+	if p.fl & Mods.F_ACCEL: p.vel *= 1.0 + 1.6 * dt; if p.vel.length() > 150.0: p.vel = p.vel.normalized() * 150.0
+	if (p.home > 0.0 or p.fl & Mods.F_AUTOAIM) and sp > 0.5:
+		p.retgt -= dt
+		if p.retgt <= 0.0 or not is_instance_valid(p.tgt): p.retgt = 0.2; p.tgt = nearest(p.pos, 34.0, c.team, p.hit)
+		if is_instance_valid(p.tgt):
+			var want: Vector3 = (p.tgt.center() - p.pos).normalized()
+			if p.home > 0.0: p.vel = p.vel.normalized().slerp(want, clampf(p.home * dt, 0, 1)) * p.vel.length() if absf(p.vel.normalized().dot(want)) < 0.9999 else want * p.vel.length()
+			if p.fl & Mods.F_AUTOAIM and p.age > 0.12: p.vel = want * p.vel.length(); p.fl &= ~Mods.F_AUTOAIM
+	if p.fl & Mods.F_BOOMER:
+		var tt := p.age / p.life
+		if tt > 0.42 and is_instance_valid(c.src):
+			if not p.back: p.back = true; p.hit.clear()
+			var home: Vector3 = c.src.center() - p.pos
+			p.vel = p.vel.lerp(home.normalized() * maxf(p.d.s, 24.0), clampf(dt * 7.0, 0, 1))
+			if home.length() < 1.6: p.dead = true; if p.trig == Mods.TRIG_DEATH: _trigger(p, p.pos, p.vel.normalized()); return
+	var mv := p.vel * dt
+	if p.fl & Mods.F_SPIRAL:
+		var u := p.side.cross(p.vel.normalized())
+		mv += (p.side * cos(p.age * 16.0 + p.phase) + u * sin(p.age * 16.0 + p.phase)) * 9.0 * dt
+	if p.fl & Mods.F_SINE: mv += p.side * cos(p.age * 13.0) * 14.0 * dt
+	if p.fl & Mods.F_ORBIT and is_instance_valid(c.src):
+		var a := p.phase + p.age * clampf(p.d.s * 0.12, 2.5, 8.0)
+		mv = c.src.center() + Vector3(cos(a), 0.05, sin(a)) * (2.6 + p.size * 0.5) - p.pos
+		if p.age > dt * 1.5: p.hit = {} if fmod(p.age, 0.5) < dt else p.hit
+	match kind:
+		"plasma":
+			p.tick -= dt
+			if p.tick <= 0.0:
+				p.tick = 0.33; var k := 0
+				for t in targets(c.team):
+					if t.center().distance_to(p.pos) < 7.5 * p.size and k < 3:
+						k += 1; Fx.bolt(p.pos, t.center(), p.col, 0.2)
+						if enemy_shot: t.hurt(p.dmg, p.el, Vector3.ZERO, c.src)
+						else: _strike(p, t, (t.center() - p.pos).normalized(), t.center(), 1.0, false)
+		"hole":
+			p.tick -= dt
+			for q in projs:
+				if q.c.team != c.team and q.pos.distance_to(p.pos) < 4.5 * p.size: q.dead = true
+			if p.tick <= 0.0:
+				p.tick = 0.25
+				Fx.shell(p.pos, 5.0 * p.size, p.col, 0.3)
+				for t in targets(c.team):
+					var o: Vector3 = p.pos - t.center()
+					if o.length() < 11.0 * p.size:
+						if enemy_shot: t.hurt(p.dmg * 0.5, p.el, o.normalized() * 6.0, c.src)
+						elif c.auth: _damage(p, t, p.dmg, o.normalized() * 13.0, t.center())
+		"nado":
+			p.pos.y = lerpf(p.pos.y, World.I.height(p.pos.x, p.pos.z) + 1.4, dt * 6.0); mv.y = 0
+			p.tick -= dt
+			if p.tick <= 0.0:
+				p.tick = 0.22
+				for t in targets(c.team):
+					if Vector2(t.center().x - p.pos.x, t.center().z - p.pos.z).length() < 2.6 * p.size + t.rad and absf(t.center().y - p.pos.y) < 6.0:
+						if enemy_shot: t.hurt(p.dmg, p.el, Vector3.UP * 12, c.src)
+						elif c.auth: _damage(p, t, p.dmg, Vector3.UP * 7.0, t.center())
+		"drone":
+			if is_instance_valid(c.src): mv = (c.src.center() + Vector3(cos(p.age * 1.5 + p.phase) * 2.2, 2.1, sin(p.age * 1.5 + p.phase) * 2.2) - p.pos) * clampf(dt * 6.0, 0, 1)
+			p.tick -= dt
+			if p.tick <= 0.0:
+				p.tick = 0.45; var t := nearest(p.pos, 32.0, c.team, {})
+				if t:
+					Fx.beam(p.pos, t.center(), p.col, 0.2, 0.12)
+					if enemy_shot: t.hurt(p.dmg, p.el, Vector3.ZERO, c.src)
+					else: _strike(p, t, (t.center() - p.pos).normalized(), t.center(), 1.0, false)
+			p.pos += mv; return
+	var np := p.pos + mv
+	# ---- trails
+	p.trail -= dt
+	if p.trail <= 0.0:
+		p.trail = 0.028 if projs.size() < 120 else 0.07
+		if p.d.v != "wave" and p.d.v != "nado": Fx.p(p.pos, Fx.rv() * 0.4, Color(p.col, 0.6), 0.26, 0.17 * p.size + p.r * 0.35, 0.02)
+		if p.d.v == "rocket" or p.d.v == "car": Fx.smoke(p.pos, Color(0.5, 0.5, 0.55), 1, 0.9, 0.3)
+		if p.tr != 0:
+			var k := "fire" if p.tr & 1 else ("tox" if p.tr & 8 else "oil")
+			if fmod(p.age, 0.14) < 0.035: add_zone(k, _floor(p.pos), 1.5 * p.size, 3.0, 6.0 * c.dm, 0, c)
+	if enemy_shot:
+		for z in zones:
+			if z.kind == "shield" and z.pos.distance_to(np) < z.r: Fx.sparks(np, Color("6ab8ff"), 5, 6.0); p.dead = true; return
+	# ---- world and monster contact
+	if not (p.fl & Mods.F_PHASE):
+		var h := _ray(p.pos, np, 1 | 8)
+		if h and not (p.fl & Mods.F_DROP and p.pos.y > p.org.y + 26.0):
+			if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, maxf(p.dmg, p.xd))
+			# check monsters up to the wall first
+			if _touch(p, p.pos, h.position): return
+			if p.bounce > 0:
+				p.bounce -= 1
+				p.pos = h.position + h.normal * 0.06
+				if kind == "roll" and h.normal.y > 0.5:
+					var v := p.vel.slide(h.normal); p.vel = v + h.normal * 0.8; p.pos = h.position + h.normal * p.r * 0.95
+					p.bounce += 1
+				else:
+					p.vel = p.vel.bounce(h.normal) * (0.62 if kind == "nade" else 0.92)
+					if kind == "ball": p.dmg *= 1.2; p.size = minf(p.size * 1.07, 2.5)
+					if p.vel.length() > 3.0: Fx.sparks(p.pos, p.col, 3, 5.0, 0.25); Sfx.at("bounce", p.pos, -14.0)
+					if p.trig == Mods.TRIG_HIT: _trigger(p, p.pos, p.vel.normalized())
+				return
+			p.pos = h.position + h.normal * 0.05
+			_finish(p, h.normal, null); return
+	if _touch(p, p.pos, np): return
+	p.pos = np
+	if p.pos.y < -30.0 or p.pos.length() > 1500.0: p.dead = true
+
+func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
+	## Swept contact with whoever this shot can hurt. Returns true when the projectile is spent.
+	var c := p.c
+	if c.team == 1:
+		var pl: Node3D = Game.player
+		for t in Game.players():
+			var q: Vector3 = t.center()
+			if absf(q.x - b.x) > 6.0 or absf(q.z - b.z) > 6.0 or p.hit.has(t.get_instance_id()): continue
+			var cp := Geometry3D.get_closest_point_to_segment(q, a, b)
+			var o := cp - q; o.y *= 0.62
+			if o.length() < p.r + 0.42:
+				if t == pl:
+					if not pl.can_be_hit(): continue
+					pl.hurt(p.dmg, p.el, p.vel.normalized() * p.kb, c.src)
+				p.hit[t.get_instance_id()] = true
+				p.pos = cp
+				if p.pierce > 0: p.pierce -= 1; return false
+				_finish(p, -p.vel.normalized(), t); return true
+		return false
+	var seg := b - a; var L := seg.length()
+	for e in Enemies.I.list:
+		var q: Vector3 = e.center()
+		var reach: float = e.rad + p.r
+		var ox := q.x - a.x; var oz := q.z - a.z
+		if ox * ox + oz * oz > (reach + L) * (reach + L) or p.hit.has(e.eid) or e.dead: continue
+		var cp := q if L < 0.001 else Geometry3D.get_closest_point_to_segment(q, a, b)
+		var ov: Vector3 = cp - q
+		if L < 0.001: ov = a - q; cp = a
+		ov.y *= e.rad / maxf(e.half, 0.1)
+		if ov.length() < reach:
+			p.hit[e.eid] = true
+			_strike(p, e, p.vel.normalized() if L > 0.001 else Vector3.UP, cp)
+			if e.reflects(p, cp): p.vel = p.vel.bounce(-p.vel.normalized()); return false
+			if p.pierce > 0:
+				p.pierce -= 1
+				if p.trig == Mods.TRIG_HIT: _trigger(p, cp, p.vel.normalized())
+				continue
+			p.pos = cp
+			_finish(p, -p.vel.normalized(), e); return true
+	return false
+
+func _strike(p: Proj, e: Node3D, dir: Vector3, at: Vector3, mult := 1.0, fx := true) -> void:
+	if fx: Fx.sparks(at, p.col, 6, 8.0, 0.3, 0.12, -dir)
+	if p.c.team == 1: return
+	if p.chain > 0:
+		var seen := {e.eid: true}; var from: Vector3 = e.center()
+		for k in p.chain + (1 if p.el & Mods.ZAP and e.st & Mods.WET else 0):
+			var t := nearest(from, 13.0, 0, seen)
+			if t == null: break
+			Fx.bolt(from, t.center(), p.col, 0.22)
+			_damage(p, t, p.dmg * 0.6, Vector3.ZERO, t.center()); seen[t.eid] = true; from = t.center()
+	_damage(p, e, p.dmg * mult, dir * p.kb, at)
+
+func _damage(p: Proj, e: Node3D, dmg: float, kb: Vector3, at: Vector3) -> void:
+	if p.fl & Mods.F_FAR: dmg *= 1.0 + minf(p.age * 1.1, 1.8)
+	raw_damage(e, dmg, p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0))
+
+func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0) -> void:
+	if not c.auth or e.dead: return
+	var af: Dictionary = c.get("affix", {})
+	if not af.is_empty() and ((af.k == "fire" and el & 1) or (af.k == "ice" and el & 2) or (af.k == "zap" and el & 4) or (af.k == "tox" and el & 8)): dmg *= 1.3
+	var iscrit: bool = randf() < crit or (fl & Mods.F_CRITWET and e.st & Mods.WET) or (fl & Mods.F_CRITBURN and e.st & Mods.FIRE)
+	if iscrit: dmg *= 2.0
+	if e.frozen: dmg *= 1.6; Fx.sparks(at, Color("c8f6ff"), 10, 9.0)
+	elif el & Mods.ZAP and e.st & Mods.WET: dmg *= 1.5
+	dmg *= e.armor_at(at)
+	if dmg < 0.5 and el == 0 and kb == Vector3.ZERO: return
+	hits.append([e.eid, dmg, el, kb, 1 if iscrit else 0])
+	var col: Color = Color("ffd23f") if iscrit else (Mods.ELEM_COLOR[el] if Mods.ELEM_COLOR.has(el) and el != 0 else Color.WHITE)
+	if dmg >= 0.5: Fx.number(at, dmg, col, iscrit)
+	e.flash = 1.0
+	Game.on_hit(iscrit, dmg)
+	if steal > 0.0: Game.player.heal(dmg * steal, false)
+
+func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
+	if p.dead: return
+	p.dead = true
+	var c := p.c
+	var dir := p.vel.normalized() if p.vel.length() > 0.1 else p.dirv
+	match p.d.kind:
+		"pool":
+			var k := "tox" if p.d.e & 8 else ("oil" if p.d.e & 32 else "fire")
+			add_zone(k, _floor(p.pos), p.xr * 1.35, 6.0, maxf(p.dmg * 0.55, 3.0), 0, c)
+			Sfx.at("splash", p.pos, -6.0)
+		"tele":
+			if c.auth and c.team == 0: Game.player.teleport(p.pos + n * 0.6)
+			Fx.shell(p.pos, 2.4, p.col, 0.35)
+		"fworks":
+			var em := Mods.get_mod("ember")
+			for k in 8:
+				var q: Color = [Color("ff5ce1"), Color("5cf2ff"), Color("ffe05c"), Color("8dff4a")][k % 4]
+				var sub := Proj.new()
+				_spawn(c, {"dmul": p.m.get("dmul", 1.0), "el": p.el}, em, [em.i, 0, 0.0, null], p.pos + n * 0.2, (Vector3(cos(k * TAU / 8), 0.7, sin(k * TAU / 8))).normalized(), 9)
+				if not projs.is_empty(): projs[-1].col = q
+	if p.xr > 0.0:
+		explode(p.pos, p.xr, p.xd, p.el, c, p.kb, p.col, p.crit, p.hit if on else {}, p.fl)
+	else:
+		if on == null: Fx.sparks(p.pos, p.col, 6, 7.0, 0.3, 0.12, n)
+		Fx.p(p.pos, Vector3.ZERO, p.col, 0.16, 0.7 * p.size, 0.1)
+	element_at(p.pos, maxf(p.xr, 0.8), p.el, p)
+	if p.split > 0 and p.depth < 9:
+		for k in p.split:
+			var m2 := p.m.duplicate(); m2.erase("split"); m2["dmul"] = m2.get("dmul", 1.0) * 0.42; m2["size"] = m2.get("size", 1.0) * 0.8
+			var v := (dir.bounce(n) if on == null else dir).rotated(Vector3.UP, (k - (p.split - 1) * 0.5) * 0.6)
+			_spawn(c, m2, p.d, [p.d.i, 0, 0.0, null], p.pos + n * 0.3, v.normalized(), 9)
+	if p.trig != 0: _trigger(p, p.pos + n * 0.25, dir.bounce(n) if on == null and n != Vector3.UP else (dir if on else dir.bounce(n)))
+
+func _trigger(p: Proj, at: Vector3, dir: Vector3) -> void:
+	if p.sub == null: return
+	var s: Array = p.sub
+	p.sub = null; p.trig = 0
+	Fx.shell(at, 0.9, Color.WHITE, 0.15)
+	shoot(p.c, s, at, dir, p.depth + 1)
+
+func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8.0, col := Color("ffb35c"), crit := 0.0, skip := {}, fl := 0) -> void:
+	Fx.boom(pos, r, el, col)
+	Sfx.at("boom_big" if r > 6.5 else "boom", pos, clampf(-8.0 + r, -8.0, 4.0))
+	if c.team == 0:
+		if c.auth:
+			for e in Enemies.I.list:
+				if e.dead: continue
+				var o: Vector3 = e.center() - pos
+				var d := maxf(o.length() - e.rad, 0.0)
+				if d < r: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, e.center(), c, crit, fl)
+			var pl: Node3D = Game.player
+			var po: Vector3 = pl.center() - pos
+			if po.length() < r and kb > 5.0: pl.velocity += (po.normalized() + Vector3.UP * 0.7) * kb * 0.95
+			World.I.blast_props(pos, r * 0.85, dmg)
+	else:
+		var pl: Node3D = Game.player
+		if pl and pl.can_be_hit():
+			var po: Vector3 = pl.center() - pos
+			if po.length() < r + 0.4: pl.hurt(dmg * lerpf(1.0, 0.5, po.length() / (r + 0.4)), el, (po.normalized() + Vector3.UP * 0.5) * kb, c.src)
+		if Net.is_host and r > 3.0: World.I.blast_props(pos, r * 0.6, dmg)
+
+func prop_boom(pos: Vector3, r: float, dmg: float, by: int) -> void:
+	var c := {"team": 0, "auth": by == Net.my_id, "src": null, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new()}
+	explode(pos, r, dmg * (1.0 + 0.4 * Game.tier()), Mods.FIRE, c, 11.0)
+	add_zone("fire", _floor(pos), r * 0.55, 5.0, 8.0, by, c)
+	var pl: Node3D = Game.player
+	if pl and by != Net.my_id and pl.center().distance_to(pos) < r: pl.hurt(14.0, 1, Vector3.UP * 5, null)
+
+# ------------------------------------------------------------------ elemental zones
+const ZCOL := {"fire": Color("ff7a2f"), "tox": Color("8fe03a"), "oil": Color("4a3a1e"), "wet": Color("3f9ae8"), "ice": Color("a8ecff"), "heal": Color("6dff94"), "shield": Color("6ab8ff"), "slow": Color("b793ff")}
+func add_zone(kind: String, pos: Vector3, r: float, ttl: float, dmg: float, by := 0, c := {}) -> void:
+	for z in zones:
+		var d := z.pos.distance_to(pos)
+		if z.kind == kind and d < maxf(z.r, r) * 0.55 and kind not in ["shield", "slow", "heal"]:
+			z.ttl = maxf(z.ttl, ttl); z.life = maxf(z.life, ttl); z.r = maxf(z.r, r); return
+	if c.is_empty(): c = {"team": 0, "auth": by == Net.my_id, "src": null, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new()}
+	if zones.size() > 44: zones[0].node.queue_free(); zones.pop_front()
+	var z := Zone.new()
+	z.kind = kind; z.pos = pos; z.r = r; z.ttl = ttl; z.life = ttl; z.dmg = dmg; z.c = c
+	z.node = MeshInstance3D.new()
+	var mt := ShaderMaterial.new()
+	if kind == "shield":
+		var s := SphereMesh.new(); s.radius = 1; s.height = 2; z.node.mesh = s
+		var sm := StandardMaterial3D.new(); sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; sm.albedo_color = Color(0.4, 0.75, 1, 0.16); sm.cull_mode = BaseMaterial3D.CULL_DISABLED; sm.rim_enabled = true
+		z.node.material_override = sm
+	else:
+		z.node.mesh = zone_mesh; mt.shader = zone_sh; z.node.material_override = mt
+		mt.set_shader_parameter("col", ZCOL[kind]); mt.set_shader_parameter("seed", randf() * 50.0)
+		mt.set_shader_parameter("mode", 1 if kind == "fire" else (2 if kind in ["heal", "slow"] else 0))
+		mt.set_shader_parameter("hug", 1.0 if absf(pos.y - World.I.height(pos.x, pos.z)) < 1.4 else 0.0)
+	z.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	z.node.custom_aabb = AABB(Vector3(-1, -3, -1), Vector3(2, 6, 2))
+	add_child(z.node); z.node.position = pos + Vector3.UP * 0.08
+	zones.append(z)
+	# reactions with what is already on the floor
+	var bit: int = {"fire": 1, "ice": 2, "wet": 16}.get(kind, 0)
+	if bit != 0: _react(pos, r, bit, c)
+	if kind == "oil":
+		for q in zones: if q.kind == "fire" and q.pos.distance_to(pos) < q.r + r: _react(q.pos, q.r, 1, c); break
+
+func element_at(pos: Vector3, r: float, el: int, p: Proj) -> void:
+	if el != 0: _react(pos, r, el, p.c)
+
+func _react(pos: Vector3, r: float, el: int, c: Dictionary) -> void:
+	for z in zones:
+		if z.pos.distance_to(pos) > z.r + r: continue
+		if z.kind == "oil" and el & (Mods.FIRE | Mods.ZAP):
+			_morph(z, "fire", 7.0); z.r *= 1.25; z.dmg = 14.0 * c.dm; z.c = c
+			Fx.boom(z.pos, z.r, 1, Color("ff8a2f")); Sfx.at("boom", z.pos, -6.0)
+		elif z.kind == "wet" and el & Mods.ICE: _morph(z, "ice", 8.0)
+		elif z.kind == "fire" and el & (Mods.WET | Mods.ICE): z.ttl = minf(z.ttl, 0.2); Fx.smoke(z.pos, Color.WHITE, 6, 1.6, 4.0)
+		elif z.kind == "wet" and el & Mods.ZAP and z.tick < 1.0:
+			z.tick = 1.6
+			for k in 5: Fx.bolt(z.pos + Fx.rv() * z.r * 0.8, z.pos + Fx.rv() * z.r * 0.8, Color("b7a0ff"))
+			for e in Enemies.I.list: if e.center().distance_to(z.pos) < z.r + e.rad + 0.8: raw_damage(e, 26.0 * c.dm, Mods.ZAP, Vector3.ZERO, e.center(), c)
+
+func _morph(z: Zone, kind: String, ttl: float) -> void:
+	z.kind = kind; z.ttl = ttl; z.life = ttl
+	z.node.material_override.set_shader_parameter("col", ZCOL[kind]); z.node.material_override.set_shader_parameter("mode", 1 if kind == "fire" else 0)
+
+func _step_zones(dt: float) -> void:
+	var i := 0
+	while i < zones.size():
+		var z := zones[i]
+		z.ttl -= dt; z.tick -= dt
+		if z.ttl <= 0.0:
+			z.node.queue_free(); zones.remove_at(i); continue
+		var k := clampf(minf((z.life - z.ttl) * 6.0, z.ttl * 1.5), 0.05, 1.0)
+		z.node.scale = Vector3(z.r * k, z.r * k if z.kind == "shield" else 1.0, z.r * k)
+		if z.kind == "shield" and is_instance_valid(z.c.src): z.pos = z.c.src.center(); z.node.position = z.pos
+		if z.kind == "fire" and randf() < 0.25 * Fx.I.detail: Fx.p(z.pos + Vector3(randf_range(-1, 1), 0.1, randf_range(-1, 1)) * z.r * 0.6, Vector3(0, 3, 0), Color("ff9a3d"), 0.5, 0.3, 0.02, -2.0)
+		if z.tick <= 0.0:
+			z.tick = 0.4
+			_zone_tick(z)
+		i += 1
+
+func _zone_tick(z: Zone) -> void:
+	var el: int = {"fire": 1, "tox": 8, "wet": 16, "ice": 2, "oil": 32}.get(z.kind, 0)
+	if el != 0 and z.c.auth and z.c.team == 0:
+		for e in Enemies.I.list:
+			if e.dead or e.flying: continue
+			var o: Vector3 = e.global_position - z.pos
+			if absf(o.y) < 3.0 and Vector2(o.x, o.z).length() < z.r + e.rad * 0.5: raw_damage(e, z.dmg * 0.4, el, Vector3.ZERO, e.center(), z.c)
+	var pl: Node3D = Game.player
+	if pl == null: return
+	var o: Vector3 = pl.global_position - z.pos
+	if absf(o.y) < 2.2 and Vector2(o.x, o.z).length() < z.r:
+		if z.kind == "heal" and z.c.team == 0: pl.heal(z.dmg * 0.4, true)
+		elif z.c.team == 1 and el != 0: pl.hurt(z.dmg * 0.4, el, Vector3.ZERO, null, true)
+		elif z.kind == "wet": pl.wet_t = 3.0
+
+func slow_at(p: Vector3) -> float:
+	for z in zones: if z.kind == "slow" and z.c.team == 0 and z.pos.distance_to(p) < z.r: return 0.25
+	return 1.0
+
+# ------------------------------------------------------------------ telegraphs and shock rings (bosses, orbital)
+func _tele_node(pos: Vector3, r: float, col: Color, mode := 3) -> MeshInstance3D:
+	var n := MeshInstance3D.new(); n.mesh = zone_mesh; n.scale = Vector3(r, 1, r); n.position = pos + Vector3.UP * 0.1
+	var mt := ShaderMaterial.new(); mt.shader = zone_sh; mt.set_shader_parameter("mode", mode); mt.set_shader_parameter("col", col)
+	mt.set_shader_parameter("hug", 1.0 if absf(pos.y - World.I.height(pos.x, pos.z)) < 1.4 else 0.0)
+	n.material_override = mt; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.custom_aabb = AABB(Vector3(-1, -5, -1), Vector3(2, 10, 2))
+	add_child(n)
+	return n
+
+func _tele_visual(pos: Vector3, r: float, dur: float, col: Color) -> void:
+	teles.append({"t": 0.0, "dur": dur, "node": _tele_node(pos, r, col), "fx": "none", "pos": pos})
+
+func telegraph(pos: Vector3, r: float, delay: float, dmg: float, el: int, c: Dictionary, fx := "boom", p: Proj = null) -> void:
+	teles.append({"t": 0.0, "dur": delay, "node": _tele_node(pos, r, Color("ff3048") if c.team == 1 else Color("5cf2ff")), "pos": pos, "r": r, "dmg": dmg, "el": el, "c": c, "fx": fx, "p": p})
+
+func line(from: Vector3, dir: Vector3, length: float, width: float, delay: float, dmg: float, el: int, c: Dictionary) -> void:
+	var mid := from + dir * length * 0.5
+	var n := _tele_node(Vector3(mid.x, from.y, mid.z), 1.0, Color("ff3048"), 4)
+	n.basis = Basis(Vector3.UP, atan2(dir.x, dir.z)) * Basis.from_scale(Vector3(width, 1, length * 0.5))
+	teles.append({"t": 0.0, "dur": delay, "node": n, "pos": from, "dir": dir, "len": length, "w": width, "dmg": dmg, "el": el, "c": c, "fx": "line"})
+
+func _step_teles(dt: float) -> void:
+	var i := 0
+	while i < teles.size():
+		var t: Dictionary = teles[i]
+		t.t += dt
+		t.node.material_override.set_shader_parameter("prog", clampf(t.t / t.dur, 0, 1))
+		if t.t < t.dur: i += 1; continue
+		t.node.queue_free(); teles.remove_at(i)
+		match t.fx:
+			"none": pass
+			"beam":
+				for k in 3: Fx.beam(t.pos + Vector3.UP * 160.0, t.pos, Color("5cf2ff") if t.c.team == 0 else Color("ff5070"), t.r * (1.5 - k * 0.4), 0.5)
+				explode(t.pos, t.r, t.dmg, t.el, t.c, 14.0, Color("5cf2ff"))
+				if t.p != null: _trigger(t.p, t.pos + Vector3.UP * 0.5, Vector3.UP)
+			"line":
+				var steps := int(t.len / 4.0)
+				for k in steps:
+					var q: Vector3 = t.pos + t.dir * (k + 0.5) * 4.0
+					q.y = maxf(World.I.height(q.x, q.z), t.pos.y - 3.0)
+					Fx.debris(q, Color("7a5a40") if t.el == 0 else Mods.ELEM_COLOR[t.el], 5, 9.0); Fx.shell(q, t.w * 1.4, Mods.ELEM_COLOR.get(t.el, Color.WHITE), 0.35)
+				Sfx.at("boom", t.pos + t.dir * t.len * 0.4, 0.0)
+				var pl: Node3D = Game.player
+				if pl and pl.can_be_hit():
+					var o: Vector3 = pl.global_position - t.pos; o.y = 0
+					var al := o.dot(t.dir)
+					if al > 0 and al < t.len and (o - t.dir * al).length() < t.w + 0.4 and pl.global_position.y - t.pos.y < 5.0: pl.hurt(t.dmg, t.el, Vector3.UP * 12.0, t.c.src)
+			_: explode(t.pos, t.r, t.dmg, t.el, t.c, 12.0, Color("ff5a4a"))
+
+func ring(pos: Vector3, maxr: float, speed: float, dmg: float, el: int, c: Dictionary) -> void:
+	var n := MeshInstance3D.new(); n.mesh = TorusMesh.new(); n.mesh.inner_radius = 0.94; n.mesh.outer_radius = 1.0; n.mesh.rings = 48; n.mesh.ring_segments = 6
+	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_color = Mods.ELEM_COLOR.get(el, Color("ff6070")) * 1.3; n.material_override = m
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n); n.position = pos + Vector3.UP * 0.5
+	rings.append({"n": n, "pos": pos, "r": 1.0, "max": maxr, "sp": speed, "dmg": dmg, "el": el, "c": c, "hit": false})
+	Sfx.at("ring", pos, 0.0)
+
+func _step_rings(dt: float) -> void:
+	var i := 0
+	while i < rings.size():
+		var g: Dictionary = rings[i]
+		var r0: float = g.r
+		g.r += g.sp * dt
+		if g.r > g.max: g.n.queue_free(); rings.remove_at(i); continue
+		g.n.scale = Vector3(g.r, 14.0, g.r)
+		var pl: Node3D = Game.player
+		if pl and not g.hit:
+			var o: Vector3 = pl.global_position - g.pos; var d := Vector2(o.x, o.z).length()
+			if d > r0 - 0.7 and d < g.r + 0.5 and o.y < 1.0 and o.y > -4.0 and pl.can_be_hit():
+				g.hit = true; pl.hurt(g.dmg, g.el, Vector3(o.x, 0, o.z).normalized() * 9.0 + Vector3.UP * 7.0, g.c.src)
+		i += 1
+
+# ------------------------------------------------------------------ targeting
+func targets(team: int) -> Array:
+	return Enemies.I.list if team == 0 else ([Game.player] if Game.player and Game.player.can_be_hit() else [])
+
+func nearest(p: Vector3, r: float, team: int, skip: Dictionary) -> Node3D:
+	var best: Node3D = null; var bd := r
+	if team == 0:
+		for e in Enemies.I.list:
+			if e.dead or skip.has(e.eid): continue
+			var d: float = e.center().distance_to(p) - e.rad
+			if d < bd: bd = d; best = e
+	else:
+		for t in Game.players():
+			if t.down: continue
+			var d: float = t.center().distance_to(p)
+			if d < bd: bd = d; best = t
+	return best
+
+func hostile_ctx(src: Node3D, dm: float, sp := 0.6, seed := 0) -> Dictionary:
+	var r := RandomNumberGenerator.new(); r.seed = seed
+	return {"team": 1, "auth": Net.is_host, "src": src, "dm": dm, "crit": 0.0, "sp": sp, "spread": 0.0, "rng": r}
+
+# ------------------------------------------------------------------ drawing
+func _draw_projs() -> void:
+	var cnt := {}
+	for v in vis: cnt[v] = 0
+	for p in projs:
+		var v: String = p.d.v
+		var mm: MultiMesh = vis[v]
+		var i: int = cnt[v]
+		if i >= mm.instance_count: continue
+		cnt[v] = i + 1
+		var s := p.size * clampf(p.age * 14.0, 0.25, 1.0)
+		var b: Basis
+		match v:
+			"disc": p.spin += 0.5; b = Basis(Vector3.UP, p.spin)
+			"ball", "bigball", "bigorb", "car", "card":
+				p.spin += 0.16; b = _look(p.vel) * Basis(Vector3.RIGHT if v != "card" else Vector3.UP, -p.spin if v != "card" else p.spin * 2.0)
+			"hole", "nado": p.spin += 0.14; b = Basis(Vector3(0.2 if v == "hole" else 0.0, 1, 0).normalized(), p.spin)
+			"orb", "drone": b = Basis()
+			_: b = _look(p.vel if not (p.fl & Mods.F_ORBIT) else p.pos - p.ppos)
+		if v == "wave": s *= maxf(p.d.r, 0.6)
+		elif v == "bigball": s *= p.d.r / 0.7
+		elif v == "car" and p.d.r < 1.5: s *= 0.6
+		if p.c.team == 1 and v in ["bolt", "orb", "ball"]: s *= 1.45     # hostile shots read bigger than they are
+		mm.set_instance_transform(i, Transform3D(b.scaled(Vector3.ONE * s) if s != 1.0 else b, p.pos))
+		mm.set_instance_custom_data(i, p.col)
+	for v in vis: vis[v].visible_instance_count = cnt[v]
+
+static func _look(v: Vector3) -> Basis:
+	if v.length_squared() < 0.01: return Basis()
+	return Basis.looking_at(v, Vector3.UP if absf(v.normalized().y) < 0.99 else Vector3.RIGHT)

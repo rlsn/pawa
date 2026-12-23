@@ -11,8 +11,8 @@ boot_splash/show_image=false
 
 [autoload]
 Net="*res://core/net.gd"
-Sfx="*res://core/sfx.gd"
 Game="*res://core/game.gd"
+Sfx="*res://core/sfx.gd"
 
 [debug]
 gdscript/warnings/enable=true

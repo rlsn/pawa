@@ -207,6 +207,12 @@ func _raster_map(a: Vector2, b: Vector2) -> void:
 			var d := p.distance_to(a + ab * clampf((p - a).dot(ab) / l2, 0, 1))
 			if d < road_d[j * M + i]: road_d[j * M + i] = d
 
+func _clear_marks(c: Vector2, r: float) -> void:
+	## Keeps lane paint from smearing where several roads meet.
+	for j in range(int((c.y - r + Geo.HALF) / 2), int((c.y + r + Geo.HALF) / 2) + 1):
+		for i in range(int((c.x - r + Geo.HALF) / 2), int((c.x + r + Geo.HALF) / 2) + 1):
+			if Vector2(i * 2.0 + 1 - Geo.HALF, j * 2.0 + 1 - Geo.HALF).distance_to(c) < r and road_d[j * M + i] < 4.0: road_d[j * M + i] = maxf(road_d[j * M + i], 1.6)
+
 func rd_at(x: float, z: float) -> float:
 	return road_d[clampi(int((z + Geo.HALF) / 2), 0, M - 1) * M + clampi(int((x + Geo.HALF) / 2), 0, M - 1)]
 
@@ -403,6 +409,8 @@ func _city() -> void:
 					var along := rng.randf_range(-14, 14)
 					if rng.randf() < 0.5: prop("car", p.x + 19.6, p.y + along, 0.0 if rng.randf() < 0.5 else PI)
 					else: prop("car", p.x + along, p.y + 19.6, PI * 0.5 if rng.randf() < 0.5 else PI * 1.5)
+	for i in range(-5, 5):
+		for j in range(-5, 5): _clear_marks(c + Vector2(i + 0.5, j + 0.5) * PITCH, 8.0)
 	# plaza: The Algorithm's arena, ringed by planters
 	at(c.x, 12.0, c.y)
 	part("cyl", Vector3(0, -0.45, 0), Vector3(118, 1.0, 118), Color("5c6178"))
@@ -430,6 +438,7 @@ func _towns() -> void:
 		for q in 2:
 			var d: Vector2 = Vector2.from_angle(a0 + q * PI * 0.5) * (t.r - 6)
 			_raster_map(c - d, c + d)
+		_clear_marks(c, 17.0)
 		var placed: Array[Vector2] = []
 		var free := func(p: Vector2, r: float) -> bool:
 			for o in placed: if o.distance_to(p) < r: return false
@@ -717,6 +726,7 @@ func _map_image() -> void:
 			if c.a * 24 < 5.0 and h > 0: c = Color("4a4d57")
 			if blk[j * M + i]: c = Color("22242c")
 			pv.set_pixel(i, j, Color(c.r * sh, c.g * sh, c.b * sh))
+	pv.save_webp("res://data/map_ui.webp", true, 0.86)
 	for p in poi:
 		var col: Color = {"chest": Color.GOLD, "station": Color.CYAN, "beacon": Color.RED, "camp": Color.ORANGE, "shop": Color.MAGENTA, "pad": Color.WHITE}.get(p.t, Color.BLACK)
 		pv.fill_rect(Rect2i(int((p.p.x + 1024) / 2) - 2, int((p.p.z + 1024) / 2) - 2, 5, 5), col)

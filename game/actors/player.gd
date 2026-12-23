@@ -1,0 +1,338 @@
+class_name Player
+extends CharacterBody3D
+## The local player. Tuned for Risk of Rain-style control: instant ground response, strong air
+## control, double jump, i-frame dash, and a camera that never fights you.
+
+const WALK := 8.6
+const SPRINT := 13.6
+const FLOW := 21.0
+const JUMP := 13.0
+const GRAV := 29.0
+
+var pid := 1
+var pname := ""
+var hp := 100.0
+var max_hp := 100.0
+var down := false
+var rig: Rig
+var cam: Camera3D
+var yaw := 0.0
+var pitch := -0.12
+var face := 0.0
+var jumps := 0
+var coyote := 0.0
+var jbuf := 0.0
+var dash_t := 0.0
+var dash_dir := Vector3.ZERO
+var dashes := 2.0
+var iframe := 0.0
+var launched := false
+var hurt_t := 99.0
+var fire_t := 99.0
+var flow := 0.0
+var sprinting := false
+var burn := 0.0; var tox := 0.0; var chill := 0.0; var wet_t := 0.0
+var swim := false
+var hurt_dirs: Array = []      # [world dir, age] for the HUD
+var dead_t := 0.0
+var insure_cd := 0.0
+var kick := 0.0
+var cam_dist := 5.4
+var fov_now := 78.0
+var was_floor := true
+var fall_v := 0.0
+var step_acc := 0.0
+var send_t := 0.0
+var alt_wanted := false
+var god := false               # tests
+var bot := {}                  # scripted input for automated playtests
+var spawn_point := Vector3.ZERO
+
+func _ready() -> void:
+	pid = Net.my_id; pname = Game.pname
+	collision_layer = 2; collision_mask = 1 | 8
+	floor_max_angle = deg_to_rad(52); floor_snap_length = 0.5; safe_margin = 0.02
+	var cs := CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.38; c.height = 1.75; cs.shape = c; cs.position.y = 0.875
+	add_child(cs)
+	rig = Rig.new().build("hero", Game.HERO_COLORS[Game.color], Color("343a52"), Color("f0c8a4"), Color("9ff4ff"))
+	add_child(rig)
+	cam = Camera3D.new(); cam.far = 1500; cam.near = 0.08; cam.top_level = true; add_child(cam); cam.make_current()
+	max_hp = Game.max_hp(); hp = max_hp
+	Net.on("bump", func(_f, a): if can_be_hit(): hurt(a[0], 0, a[1], Enemies.I.boss))
+	Net.on("revive", func(f, _a): if down: _get_up(0.5); Game.toast("%s picked you up" % Game.name_of(f), Color("8dffb0")))
+
+func center() -> Vector3: return global_position + Vector3.UP * 0.95
+func can_be_hit() -> bool: return not down and iframe <= 0.0
+func aim_flat() -> Vector3: return Vector3(-sin(yaw), 0, -cos(yaw))
+func look_dir() -> Vector3: return Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
+func has_control() -> bool: return Game.playing and not Game.ui_open and not down
+
+func _unhandled_input(e: InputEvent) -> void:
+	if Game.ui_open: return
+	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var s: float = 0.0023 * Game.settings.sens
+		yaw -= e.relative.x * s
+		pitch = clampf(pitch - e.relative.y * s * (-1.0 if Game.settings.invert else 1.0), -1.45, 1.4)
+	if not has_control(): return
+	if e is InputEventKey and e.pressed and not e.echo:
+		match e.physical_keycode:
+			KEY_SPACE: jbuf = 0.14
+			KEY_SHIFT: _dash()
+			KEY_1, KEY_2, KEY_3, KEY_4: Game.drink(Game.DRINK_KEYS[e.physical_keycode - KEY_1])
+			KEY_F: Game.poi.use()
+
+func _key(k: Key) -> bool: return bot.get(k, false) or (has_control() and bot.is_empty() and Input.is_physical_key_pressed(k))
+
+func _dash() -> void:
+	if dashes < 1.0 or dash_t > 0.0 or down: return
+	dashes -= 1.0
+	var d := _wish()
+	dash_dir = d if d.length() > 0.1 else -aim_flat()
+	dash_t = 0.17; iframe = maxf(iframe, 0.26)
+	Sfx.play("dash", -6.0)
+	for i in 10: Fx.p(center() + Fx.rv() * 0.5, -dash_dir * 6.0, Game.HERO_COLORS[Game.color], 0.35, 0.3, 0.02, 0.0, 2.0)
+
+func _wish() -> Vector3:
+	var f := (1.0 if _key(KEY_W) else 0.0) - (1.0 if _key(KEY_S) else 0.0)
+	var r := (1.0 if _key(KEY_D) else 0.0) - (1.0 if _key(KEY_A) else 0.0)
+	return (aim_flat() * f + aim_flat().cross(Vector3.UP) * r).normalized()
+
+func _physics_process(dt: float) -> void:
+	if not Game.playing: return
+	iframe = maxf(iframe - dt, 0.0); hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
+	dashes = minf(dashes + dt * 0.45 * (1.0 + Game.stat("dash")), 2.0 + Game.stat("dashes"))
+	_status(dt)
+	var wish := _wish() if not down else Vector3.ZERO
+	var firing := fire_t < 0.35
+	sprinting = _key(KEY_SHIFT) and wish.dot(aim_flat()) > 0.25 and not swim
+	# uninterrupted sprinting builds into a fast travel-friendly "flow"
+	flow = move_toward(flow, 1.0 if sprinting and fire_t > 1.2 and hurt_t > 2.0 else 0.0, dt * (0.4 if sprinting and fire_t > 1.2 else 3.0))
+	var sp := (WALK if not sprinting else lerpf(SPRINT, FLOW, smoothstep(0.35, 1.0, flow))) * (1.0 + Game.stat("speed")) * (1.0 - chill * 0.45)
+	if firing: sp = minf(sp, SPRINT * 0.82 * (1.0 + Game.stat("speed")))
+	swim = global_position.y < -0.75 and World.I.height(global_position.x, global_position.z) < -0.5
+	var h := Vector3(velocity.x, 0, velocity.z)
+	var on := is_on_floor()
+	if on:
+		coyote = 0.12; jumps = 1 + int(Game.stat("jumps")); launched = false
+		if not was_floor:
+			rig.land = clampf(-fall_v / 26.0, 0.0, 1.0)
+			if fall_v < -9.0: Sfx.play("land", clampf(-20.0 - fall_v * 0.5, -18.0, -4.0)); Fx.smoke(global_position, Color(0.8, 0.77, 0.7), 5, 0.9, 0.5)
+			if jbuf <= 0.0: Fx.I.add_shake(clampf(-fall_v * 0.004, 0, 0.12))
+		h = h.move_toward(wish * sp, (95.0 if wish.length() > 0.1 else 75.0) * dt * (1.0 if h.length() < sp + 6.0 else 0.35))
+	else:
+		coyote -= dt
+		if wish.length() > 0.1: h = h.move_toward(wish * maxf(sp, minf(h.length(), 34.0)), 42.0 * dt)
+		else: h = h.move_toward(Vector3.ZERO, 7.0 * dt)
+	was_floor = on; fall_v = velocity.y
+	velocity.x = h.x; velocity.z = h.z
+	jbuf -= dt
+	if swim:
+		wet_t = 4.0; burn = 0.0
+		velocity.y = lerpf(velocity.y, (-0.55 - global_position.y) * 5.0, 1.0 - exp(-dt * 5.0)); velocity.x *= exp(-dt * 0.8); velocity.z *= exp(-dt * 0.8)
+		if jbuf > 0.0: velocity.y = JUMP; jbuf = 0.0; jumps = 1 + int(Game.stat("jumps")); Sfx.play("splash", -10.0)
+	else:
+		var g := 24.0 if launched and velocity.y > 0.0 else (GRAV * (0.72 if velocity.y > 0.0 and _key(KEY_SPACE) else 1.0))
+		velocity.y = maxf(velocity.y - g * dt, -58.0)
+		if jbuf > 0.0 and not down:
+			if coyote > 0.0: _jump(JUMP); coyote = 0.0
+			elif jumps > 0:
+				jumps -= 1; _jump(JUMP * 0.98)
+				Fx.shell(global_position, 1.3, Color.WHITE, 0.25, true); for i in 6: Fx.p(global_position, Vector3(randf_range(-3, 3), -2, randf_range(-3, 3)), Color(1, 1, 1, 0.7), 0.35, 0.22, 0.02)
+				if wish.length() > 0.1: var k := maxf(h.length(), sp); velocity.x = wish.x * k; velocity.z = wish.z * k
+	if dash_t > 0.0:
+		dash_t -= dt
+		velocity = dash_dir * 33.0; velocity.y = maxf(velocity.y, 0.5)
+		if dash_t <= 0.0: velocity = dash_dir * maxf(sp, 14.0)
+	move_and_slide()
+	if global_position.y < World.I.height(global_position.x, global_position.z) - 3.0: global_position.y = World.I.height(global_position.x, global_position.z) + 0.5; velocity.y = 0
+	var lim := Vector2(global_position.x, global_position.z)
+	if lim.length() > 1005.0: lim = lim.normalized() * 1005.0; global_position.x = lim.x; global_position.z = lim.y
+	_powers(dt)
+	_net(dt)
+
+func _jump(v: float) -> void:
+	velocity.y = v; jbuf = 0.0; launched = false; Sfx.play("jump", -12.0)
+
+func launch(v: float) -> void:
+	velocity.y = maxf(velocity.y, v); launched = true; coyote = 0.0; jumps = maxi(jumps, 1)
+
+func teleport(p: Vector3) -> void:
+	p.y = maxf(p.y, World.I.height(p.x, p.z) + 0.05)
+	Fx.shell(center(), 1.8, Color("4dffd2"), 0.3)
+	global_position = p; velocity *= 0.4; iframe = maxf(iframe, 0.2)
+	Sfx.play("blink", -5.0)
+
+# ------------------------------------------------------------------ casting
+func aim_point() -> Vector3:
+	var o := cam.global_position; var d := -cam.global_basis.z
+	var skip := maxf((center() - o).dot(d), 0.0)
+	var a := o + d * (skip + 0.3)
+	var h := Combat.I._ray(a, a + d * 260.0, 1 | 4 | 8)
+	return h.position if h else a + d * 260.0
+
+func _powers(dt: float) -> void:
+	for p in Game.powers: p.tick(dt)
+	if down or not (has_control() or not bot.is_empty()): return
+	var near := 0
+	for e in Enemies.I.units: if e.global_position.distance_to(global_position) < 18.0: near += 1
+	for i in 2:
+		var held: bool = bot.get("fire%d" % i, false) if not bot.is_empty() else (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT if i == 0 else MOUSE_BUTTON_RIGHT))
+		var pw: Power = Game.powers[i]
+		if held and pw.ready(): _fire(i, pw, near)
+
+func _fire(i: int, pw: Power, near: int) -> void:
+	pw.cond.low = hp < max_hp * 0.5; pw.cond.air = not is_on_floor(); pw.cond.mob = near >= 3
+	var before := pw.mana
+	var tree := pw.cast()
+	fire_t = 0.0
+	if tree.is_empty():
+		if pw.has_cards() or pw._starved: Sfx.play("fizzle", -14.0)
+		return
+	if pw.pot.affix.get("k", "") == "save" and randf() < 0.15: pw.mana = maxf(before, pw.mana)
+	if int(tree[0].get("fl", 0)) & Mods.F_BLOOD: hp = maxf(hp - 3.0, 1.0)
+	var side := aim_flat().cross(Vector3.UP) * (0.42 if i == 1 else -0.42)
+	var mz := center() + Vector3.UP * 0.42 + side + look_dir() * 0.55
+	var ap := aim_point()
+	var dir := (ap - mz).normalized()
+	if dir.dot(look_dir()) < 0.3: dir = look_dir()
+	var af: Dictionary = pw.pot.affix; var k: String = af.get("k", "")
+	var pr := [i, tree, mz, dir, randi(), Game.dmg_mult(), 1.3 if k == "speed" else 1.0, 1.25 if k == "size" else 1.0, pw.pot.spread, Game.stat("crit") + (0.12 if k == "crit" else 0.0)]
+	Combat.I.cast(ctx(pr, true, self, af), tree, mz, dir)
+	Net.send_all("pcast", pr)
+	rig.arm["l" if i == 0 else "r"] = 1.0
+	var el: int = tree[1][0][0]
+	var d := Mods.at(el)
+	var heavy: float = clampf((d.d + d.xd) / 60.0, 0.1, 1.2)
+	kick += 0.006 + heavy * 0.018
+	Fx.light(mz, d.c, 1.2, 6.0, 0.08); Fx.p(mz, Vector3.ZERO, d.c, 0.09, 0.5 + heavy * 0.4, 0.1)
+	Sfx.at(_snd(d), mz, -7.0 + heavy * 3.0, randf_range(0.92, 1.08))
+
+static func _snd(d: Dictionary) -> String:
+	if d.kind in ["zap", "plasma"]: return "zap"
+	if d.kind == "laser": return "laser"
+	if d.e & 1 or d.x > 3.0: return "fire"
+	if d.e & 2: return "ice"
+	if d.kind in ["heal", "shield", "slow", "blink", "tele", "lift"]: return "magic"
+	return "heavy" if d.d >= 30.0 else "shoot"
+
+static func ctx(pr: Array, auth: bool, src: Node3D, affix := {}) -> Dictionary:
+	var r := RandomNumberGenerator.new(); r.seed = pr[4]
+	return {"team": 0, "auth": auth, "src": src, "dm": pr[5], "sp": pr[6], "xr": pr[7], "spread": pr[8], "crit": pr[9], "rng": r, "affix": affix}
+
+# ------------------------------------------------------------------ damage
+func hurt(dmg: float, el: int, kb: Vector3, src, dot := false) -> void:
+	if down or god or not Game.playing: return
+	if not dot and iframe > 0.0: return
+	dmg *= maxf(1.0 - Game.stat("armor"), 0.3) * (0.5 if Game.buff.soup > 0.0 else 1.0)
+	if dmg <= 0.0: velocity += kb; return
+	hp -= dmg
+	if not dot:
+		iframe = 0.12; velocity += kb; hurt_t = 0.0; flow = 0.0
+		rig.fx(1.0, Color(0, 0, 0, 0)); Sfx.play("hurt", -6.0); Fx.I.add_shake(clampf(dmg * 0.018, 0.1, 0.6))
+		if is_instance_valid(src): hurt_dirs.append([(src.global_position - global_position).normalized(), 0.0])
+		if el & Mods.FIRE and wet_t <= 0.0: burn = 2.5
+		if el & Mods.TOX: tox = 4.0
+		if el & Mods.ICE: chill = minf(chill + 0.45, 1.0)
+		if el & Mods.WET: wet_t = 4.0; burn = 0.0
+	else: hurt_t = minf(hurt_t, 3.0)
+	if hp <= 0.0: _die()
+
+func heal(v: float, show: bool) -> void:
+	if down: return
+	var was := hp
+	hp = minf(hp + v, max_hp)
+	if show and hp - was >= 1.0: Fx.number(center() + Vector3.UP, hp - was, Color("7dff9a"), false, "+%d" % roundi(hp - was)); for i in 4: Fx.p(center() + Fx.rv() * 0.6, Vector3(0, 2.2, 0), Color("7dff9a"), 0.6, 0.2, 0.02)
+
+func _status(dt: float) -> void:
+	if down:
+		dead_t -= dt
+		if dead_t <= 0.0: respawn()
+		return
+	wet_t = maxf(wet_t - dt, 0.0); chill = maxf(chill - dt * 0.35, 0.0)
+	if World.I.rain > 0.5 and global_position.y > 0: wet_t = maxf(wet_t, 0.5)
+	if burn > 0.0: burn -= dt; hurt(4.5 * dt, 1, Vector3.ZERO, null, true)
+	if tox > 0.0: tox -= dt; hurt(2.6 * dt, 8, Vector3.ZERO, null, true)
+	var r := Game.stat("hps") + (max_hp * 0.05 if hurt_t > 6.0 else 0.0)
+	if r > 0.0 and hp > 0: hp = minf(hp + r * dt, max_hp)
+
+func _die() -> void:
+	if Game.stat("insure") > 0.0 and insure_cd <= 0.0:
+		insure_cd = 180.0; hp = max_hp * 0.5; iframe = 2.0
+		Game.toast("Life Insurance paid out", Color("ffd23f"), "perk"); Fx.shell(center(), 5.0, Color("ffd23f"), 0.6); return
+	hp = 0.0; down = true; Game.stats.deaths += 1; burn = 0.0; tox = 0.0
+	dead_t = 14.0 if not Game.puppets.is_empty() else 4.0
+	var lost := int(Game.gold * 0.3)
+	Game.gold -= lost
+	if lost > 0: Game.drops.add(center(), lost, [], -1)
+	Fx.boom(center(), 3.0, 0, Game.HERO_COLORS[Game.color]); Sfx.play("down", 0.0)
+	Net.send_all("pdown", [])
+
+func _get_up(f: float) -> void:
+	down = false; hp = max_hp * f; iframe = 2.5; velocity = Vector3.ZERO
+	Fx.shell(center(), 3.0, Color("8dffb0"), 0.5); Sfx.play("pickup_rare", -2.0)
+
+func respawn() -> void:
+	var best := spawn_point; var bd := 1e9
+	for p in World.I.data.poi:
+		if p.t == "station" and Game.stations.has(str(p.id)):
+			var d: float = p.p.distance_to(global_position)
+			if d < bd: bd = d; best = p.p + Vector3(0, 0.3, 3.0)
+	global_position = best
+	_get_up(1.0); iframe = 3.0
+	for p in Game.powers: p.mana = p.pot.mana
+
+# ------------------------------------------------------------------ camera and looks
+func _process(dt: float) -> void:
+	if cam == null: return
+	var aimp := pitch + kick * 0.6
+	kick = lerpf(kick, 0.0, 1.0 - exp(-dt * 14.0))
+	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, aimp)
+	var focus := global_position + Vector3.UP * 1.75 + b.x * 0.95
+	var want := 5.2 + flow * 0.9 + (3.0 if Game.boss and Game.boss.position.distance_to(global_position) < 110.0 else 0.0)
+	var h := Combat.I._ray(global_position + Vector3.UP * 1.6, focus, 1) if Combat.I else {}
+	if h: focus = h.position + h.normal * 0.1
+	h = Combat.I._ray(focus, focus + b.z * (want + 0.3), 1) if Combat.I else {}
+	var d: float = (focus.distance_to(h.position) - 0.3) if h else want
+	cam_dist = minf(lerpf(cam_dist, want, 1.0 - exp(-dt * 6.0)), maxf(d, 0.4))
+	var pos := focus + b.z * cam_dist
+	pos.y = maxf(pos.y, World.I.height(pos.x, pos.z) + 0.25)
+	var s: float = Fx.I.shake * Game.settings.shake
+	cam.global_transform = Transform3D(b * Basis.from_euler(Vector3(sin(Fx.I.now * 57.0), cos(Fx.I.now * 49.0), sin(Fx.I.now * 43.0)) * s * s * 0.045), pos + Fx.rv() * s * s * 0.12)
+	var sp := Vector2(velocity.x, velocity.z).length()
+	fov_now = lerpf(fov_now, Game.settings.fov + clampf((sp - 9.0) * 0.95, 0.0, 15.0) + (8.0 if dash_t > 0.0 else 0.0), 1.0 - exp(-dt * 7.0)); cam.fov = fov_now
+	World.I.cam_pos = cam.global_position
+	RenderingServer.global_shader_parameter_set("hero_pos", global_position)
+	# body faces the crosshair while fighting, the run direction otherwise
+	var fl := Vector3(velocity.x, 0, velocity.z)
+	var tgt := yaw if fire_t < 1.0 or fl.length() < 1.0 else atan2(-fl.x, -fl.z)
+	face = lerp_angle(face, tgt, 1.0 - exp(-dt * 14.0)); rig.rotation.y = face
+	var side := fl.dot(Basis(Vector3.UP, face).x) / 13.0
+	if down: rig.rotation.x = lerpf(rig.rotation.x, -PI * 0.5, dt * 8.0); rig.position.y = 0.25
+	else:
+		rig.rotation.x = 0.0; rig.position.y = 0.0
+		rig.animate(dt, sp if not swim else 4.0, is_on_floor() or swim, velocity.y, pitch if fire_t < 1.0 else 0.0, side)
+	rig.visible = cam_dist > 1.0 and not (iframe > 0.35 and fmod(Fx.I.now, 0.14) < 0.06)
+	var au := Color(0, 0, 0, 0)
+	if burn > 0: au = Color(1, 0.45, 0.1, 0.8)
+	elif tox > 0: au = Color(0.5, 0.95, 0.2, 0.6)
+	elif chill > 0.2: au = Color(0.5, 0.9, 1, 0.7)
+	elif Game.buff.rage > 0: au = Color(1, 0.7, 0.1, 0.7)
+	rig.fx(clampf(1.0 - hurt_t * 6.0, 0, 1), au)
+	if flow > 0.5 and randf() < flow * 0.5: Fx.p(center() + Fx.rv() * 2.5 + fl * 0.5, -fl * 0.4, Color(1, 1, 1, 0.35), 0.25, 0.05, 0.02, 0.0, 0.0, 1.0, 3.0)
+	step_acc += sp * dt
+	if is_on_floor() and step_acc > 2.6: step_acc = 0.0; Sfx.play("step", -22.0, randf_range(0.85, 1.15))
+	var i := hurt_dirs.size() - 1
+	while i >= 0:
+		hurt_dirs[i][1] += dt
+		if hurt_dirs[i][1] > 1.0: hurt_dirs.remove_at(i)
+		i -= 1
+
+func _net(dt: float) -> void:
+	send_t -= dt
+	if send_t > 0.0 or not Net.online or Net.peers.is_empty(): return
+	send_t = 0.066
+	var b := PackedByteArray(); b.resize(24)
+	b.encode_float(0, global_position.x); b.encode_float(4, global_position.y); b.encode_float(8, global_position.z)
+	b.encode_half(12, velocity.x); b.encode_half(14, velocity.y); b.encode_half(16, velocity.z)
+	b.encode_u8(18, int(fposmod(face, TAU) / TAU * 255)); b.encode_s8(19, int(pitch * 80)); b.encode_u8(20, (1 if is_on_floor() else 0) | (2 if down else 0) | (4 if fire_t < 1.0 else 0)); b.encode_u16(21, int(maxf(hp, 0))); b.encode_u8(23, int(clampf(max_hp / 5.0, 0, 255)))
+	Net.send_all("ps", [b])

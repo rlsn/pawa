@@ -1,0 +1,244 @@
+class_name Pois
+extends Node3D
+## Everything you press F on: chests, gacha machines, shops, arcades, blood banks, stations, beacons.
+
+const CHEST := [["Lunchbox", 25, Color("c98a4b")], ["Office Safe", 70, Color("6f8fb8")], ["Briefcase of Importance", 160, Color("ffc93d")]]
+const RESPAWN := 540.0
+var opened := {}               # poi id -> world time it was opened
+var nodes := {}                # poi id -> {node, mat, d}
+var near: Dictionary = {}      # interaction currently in reach
+var pads: Array = []
+var stock := {}                # shop id -> {epoch, items}
+var restock := {}
+var anims: Array = []
+var hold := 0.0
+var clock := 0.0
+var spawnp := Vector3(0, 10, 470)
+var music_box := {}
+
+func _ready() -> void:
+	for p in World.I.data.poi: _make(p)
+	Net.on("open", _on_open); Net.on("opened", _on_opened); Net.on("arcade", _on_arcade); Net.on("summon", _on_summon)
+
+func _mesh(m: Mk, p: Vector3, yaw := 0.0, far := 220.0, glow := Color.WHITE) -> MeshInstance3D:
+	var n := MeshInstance3D.new(); n.mesh = m.mesh(); n.position = p; n.rotation.y = yaw; n.visibility_range_end = far
+	var mt := ShaderMaterial.new(); mt.shader = load("res://shaders/actor.gdshader"); mt.set_shader_parameter("glow_col", glow); n.material_override = mt
+	add_child(n)
+	return n
+
+func _solid(p: Vector3, s: Vector3, yaw := 0.0) -> void:
+	var b := StaticBody3D.new(); b.collision_layer = 1; b.collision_mask = 0; var c := CollisionShape3D.new(); var x := BoxShape3D.new(); x.size = s; c.shape = x; c.position.y = s.y * 0.5; b.add_child(c); b.position = p; b.rotation.y = yaw; add_child(b)
+
+func _label(par: Node3D, t: String, y: float, size := 64, col := Color.WHITE) -> Label3D:
+	var l := Label3D.new(); l.text = t; l.font_size = size; l.outline_size = 16; l.pixel_size = 0.006; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.position.y = y; l.modulate = col; l.visibility_range_end = 60.0; l.no_depth_test = false; par.add_child(l)
+	return l
+
+const GL := Color(1, 1, 1, 0)
+func _make(p: Dictionary) -> void:
+	var m := Mk.new(); var id: int = p.id; var pos: Vector3 = p.p
+	var yaw := fmod(id * 2.399, TAU)
+	match p.t:
+		"chest":
+			var c: Color = CHEST[p.k][2]; var s := [0.9, 1.05, 1.0][p.k] as float
+			m.box(Vector3(0, 0.32, 0), Vector3(1.3, 0.64, 0.85) * s, c); m.box(Vector3(0, 0.7, 0), Vector3(1.36, 0.18, 0.9) * s, c.lightened(0.2)); m.box(Vector3(0, 0.55, -0.46 * s), Vector3(0.24, 0.24, 0.06), GL); m.box(Vector3(0, 0.98, 0), Vector3(0.5, 0.08, 0.12), Color("3a3f50"))
+			for q in [-0.14, 0.14]: m.box(Vector3(q * 1.6, 0.9, 0), Vector3(0.08, 0.2, 0.12), Color("3a3f50"))
+			var n := _mesh(m, pos, yaw, 200.0, Color("ffe07a"))
+			nodes[id] = {"node": n, "d": p}; _solid(pos, Vector3(1.2, 0.9, 0.8) * s, yaw)
+		"gacha":
+			m.box(Vector3(0, 0.7, 0), Vector3(1.4, 1.4, 1.2), Color("ff3d81")); m.ball(Vector3(0, 2.0, 0), Vector3(0.78, 0.75, 0.7), Color("dff6ff"), 10, 7); m.box(Vector3(0, 2.85, 0), Vector3(1.2, 0.24, 1.0), Color("ff3d81")); m.box(Vector3(0, 0.45, -0.62), Vector3(0.5, 0.36, 0.06), Color("22162e")); m.box(Vector3(0.35, 0.95, -0.64), Vector3(0.24, 0.24, 0.1), GL)
+			for k in 12: m.ball(Vector3(cos(k * 2.4) * 0.55, 1.65 + (k % 4) * 0.22, sin(k * 2.4) * 0.5 - 0.16), Vector3.ONE * 0.19, [Color("4ade80"), Color("38bdf8"), Color("c084fc"), Color("fbbf24")][k % 4], 6, 4)
+			var n := _mesh(m, pos, yaw, 260.0, Color("ffe07a")); _label(n, "GACHA", 3.5, 90, Color("ff8ac0")); nodes[id] = {"node": n, "d": p}; _solid(pos, Vector3(1.4, 2.8, 1.2), yaw)
+		"arcade":
+			m.box(Vector3(0, 1.0, 0), Vector3(1.1, 2.0, 1.0), Color("2b2350")); m.box(Vector3(0, 1.45, -0.46), Vector3(0.86, 0.7, 0.1), GL); m.box(Vector3(0, 0.98, -0.62), Vector3(1.0, 0.1, 0.4), Color("ff3d81")); m.box(Vector3(0, 2.1, -0.1), Vector3(1.1, 0.3, 1.1), Color("ffd23f")); m.ball(Vector3(-0.25, 1.12, -0.64), Vector3.ONE * 0.08, Color("ff4040"), 6, 4)
+			var n := _mesh(m, pos, yaw, 260.0, Color("5cf2ff")); _label(n, "INSERT COIN", 2.8, 70, Color("5cf2ff")); nodes[id] = {"node": n, "d": p}; _solid(pos, Vector3(1.1, 2.0, 1.0), yaw)
+		"blood":
+			m.box(Vector3(0, 0.9, 0), Vector3(1.0, 1.8, 0.8), Color("f4f6fb")); m.box(Vector3(0, 1.3, -0.42), Vector3(0.5, 0.16, 0.05), GL); m.box(Vector3(0, 1.3, -0.42), Vector3(0.16, 0.5, 0.06), GL); m.box(Vector3(0, 0.5, -0.42), Vector3(0.6, 0.3, 0.06), Color("8a1a2a"))
+			var n := _mesh(m, pos, yaw, 220.0, Color("ff2d4a")); _label(n, "BLOOD BANK", 2.4, 60, Color("ff8a9a")); nodes[id] = {"node": n, "d": p}; _solid(pos, Vector3(1.0, 1.8, 0.8), yaw)
+		"station":
+			for s in [-1, 1]: m.box(Vector3(s * 1.7, 1.6, 0), Vector3(0.35, 3.2, 0.35), Color("3a4152"))
+			m.box(Vector3(0, 3.4, 0), Vector3(4.2, 0.8, 0.6), Color("1f2a5a")); m.box(Vector3(0, 3.4, -0.32), Vector3(3.8, 0.5, 0.05), GL); m.box(Vector3(0, 3.4, 0.32), Vector3(3.8, 0.5, 0.05), GL); m.box(Vector3(0, 0.08, 0), Vector3(4.4, 0.16, 3.0), Color("8f97a8")); m.cyl(Vector3(0, 1.4, 0), 0.06, 0.06, 2.6, Color("b8bfcc"), 6); m.cyl(Vector3(0, 2.4, 0), 0.6, 0.6, 0.12, GL, 14)
+			var n := _mesh(m, pos, yaw, 420.0, Color("5cf2ff")); _label(n, "METRO  " + p.n, 4.6, 80, Color("9ff4ff")); nodes[id] = {"node": n, "d": p}
+			for s in [-1, 1]: _solid(pos + Vector3(s * 1.7, 0, 0).rotated(Vector3.UP, yaw), Vector3(0.4, 3.2, 0.4), yaw)
+		"beacon":
+			m.cyl(Vector3(0, 0.15, 0), 2.6, 2.2, 0.3, Color("2a2c3e"), 12); m.cyl(Vector3(0, 0.34, 0), 1.7, 1.7, 0.1, GL, 12); m.cyl(Vector3(0, 1.5, 0), 0.35, 0.2, 2.6, Color("4a5068"), 8); m.at(Vector3(0, 3.0, 0), Vector3(0.7, 0, 0)); m.cyl(Vector3.ZERO, 0.15, 1.3, 0.5, Color("e8ecf4"), 12); m.cyl(Vector3(0, 0.5, 0), 0.06, 0.06, 1.0, GL, 5)
+			var n := _mesh(m, pos, yaw, 500.0, Color("ff3048")); _label(n, Geo.BOSS_NAME[p.boss], 5.0, 110, Color("ff8a9a")); nodes[id] = {"node": n, "d": p}
+			_solid(pos, Vector3(0.7, 2.8, 0.7), 0)
+			var b := MeshInstance3D.new(); var q := CylinderMesh.new(); q.top_radius = 1.4; q.bottom_radius = 1.4; q.height = 400; q.radial_segments = 10; q.cap_top = false; q.cap_bottom = false; b.mesh = q; b.position = pos + Vector3.UP * 200
+			var bm := StandardMaterial3D.new(); bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; bm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; bm.albedo_color = Color(1, 0.2, 0.3, 0.13); bm.disable_fog = true; b.material_override = bm; b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(b)
+			nodes[id]["beam"] = b
+		"pad":
+			m.cyl(Vector3(0, 0.12, 0), 1.5, 1.3, 0.24, Color("3a4152"), 12); m.cyl(Vector3(0, 0.26, 0), 1.0, 1.0, 0.06, GL, 12)
+			for k in 3: m.at(Vector3(0, 0.3 + k * 0.02, 0), Vector3(0, k * TAU / 3, 0)); m.box(Vector3(0, 0, 0.5), Vector3(0.24, 0.05, 0.7), Color("e8ecf4"))
+			_mesh(m, pos, yaw, 260.0, Color("4dffd2")); pads.append({"p": pos, "v": p.v, "cd": 0.0})
+		"shop":
+			var y: float = p.yaw; var o := Transform3D(Basis(Vector3.UP, y), pos); var list := []
+			for k in 6:
+				var pm := Mk.new(); pm.cyl(Vector3(0, 0.45, 0), 0.5, 0.42, 0.9, Color("3a4152"), 10); pm.cyl(Vector3(0, 0.92, 0), 0.46, 0.46, 0.06, GL, 10)
+				var pp := o * Vector3(-6.0 + k * 2.4, 0, 0.6 if k % 2 else -0.6); var n := _mesh(pm, pp, y, 120.0, Color("ffe9b0"))
+				var s := Sprite3D.new(); s.pixel_size = 0.0085; s.billboard = BaseMaterial3D.BILLBOARD_ENABLED; s.shaded = false; s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD; s.position.y = 1.65; s.visibility_range_end = 70; n.add_child(s)
+				list.append({"p": pp, "s": s, "l": _label(n, "", 2.35, 56, Color("ffe07a")), "it": null, "price": 0})
+			var rm := Mk.new(); rm.box(Vector3(0, 0.6, 0), Vector3(0.7, 1.2, 0.5), Color("ffd23f")); rm.box(Vector3(0, 0.9, -0.26), Vector3(0.5, 0.3, 0.04), GL)
+			var rp := o * Vector3(8.0, 0, 1.6); _label(_mesh(rm, rp, y + PI, 120.0, Color("39d98a")), "RESTOCK", 1.6, 50)
+			var km := Mk.new(); var kp := o * Vector3(-7.6, 0, -2.6)
+			var keeper := Rig.new().build("tourist", Color("ff8a3d"), Color("343a52"), Color("e8c0a0"), Color("4dffb8")); keeper.position = kp; keeper.rotation.y = y + PI; add_child(keeper); anims.append(keeper); _label(keeper, p.n, 2.4, 60, Color("ffe07a"))
+			stock[id] = {"list": list, "rp": rp, "n": 0, "d": p}; _restock(id)
+		"spawn": spawnp = pos
+		"ad":
+			var ads := ["DRINK\nCOLD BREW", "LOST?\nSO ARE WE", "VOTE\nFOR RAIN", "HIRING:\nBOSS SLAYERS", "PAWA-MART\nIT'S PAWAFUL", "YOUR AD\nHERE (HELP)", "HAVE YOU TRIED\nTHE NUKE?", "6 BOSSES\n0 REFUNDS"]
+			var l := Label3D.new(); l.text = ads[id % ads.size()]; l.font_size = 150; l.pixel_size = 0.0095; l.outline_size = 0; l.modulate = [Color("ffd23f"), Color("5cf2ff"), Color("ff8ac0"), Color("8dff9a")][id % 4]; l.position = pos; l.rotation.y = p.yaw; l.visibility_range_end = 240; l.line_spacing = -20; add_child(l)
+			var l2 := l.duplicate(); l2.rotation.y += PI; l2.position -= Vector3(sin(p.yaw), 0, cos(p.yaw)) * 0.5; add_child(l2)
+
+func refresh() -> void:
+	for id in nodes:
+		if nodes[id].d.t == "chest": _show_open(id, opened.has(id))
+
+func _show_open(id: int, o: bool) -> void:
+	var n: MeshInstance3D = nodes[id].node
+	n.material_override.set_shader_parameter("tint", Color(0.35, 0.35, 0.38) if o else Color.WHITE); n.material_override.set_shader_parameter("glow_col", Color("20222c") if o else Color("ffe07a"))
+	n.scale = Vector3(1, 0.7, 1) if o else Vector3.ONE
+
+func _restock(id: int) -> void:
+	var s: Dictionary = stock[id]; var r := RandomNumberGenerator.new(); r.seed = hash([id, s.n, int(Game.stats.time / 900.0), Game.stats.kills / 40]); s.n += 1
+	var t: float = Geo.BIOME_TIER[s.d.get("b", 0)] + Game.tier() * 0.9 + 0.5 + Game.stat("luck")
+	for k in 6:
+		var e: Dictionary = s.list[k]
+		if k < 4:
+			var m := Mods.roll(r, t, [Mods.T.PROJ, Mods.T.MOD, -1, Mods.T.MULTI][k]); e.it = "m:" + m; e.price = int(Game.price(m) * r.randf_range(0.85, 1.25)); e.s.texture = Icons.tex(m); e.s.modulate = Color.WHITE
+		elif k == 4: var p := Mods.roll_potential(r, t); e.it = Game.pack_pot(p); e.price = int(Game.pot_price(p) * r.randf_range(0.85, 1.2)); e.s.texture = Icons.tex("pot"); e.s.modulate = Mods.RARITY_COLOR[p.rar].lightened(0.35)
+		else: var dk: String = Game.DRINK_KEYS[r.randi() % 4]; e.it = dk; e.price = 22; e.s.texture = Icons.tex(dk); e.s.modulate = Color.WHITE
+		e.s.visible = true; e.l.text = "%d" % e.price
+
+func it_name(it) -> String:
+	if it is Dictionary: return it.pot.name
+	return Mods.get_mod(it.substr(2)).name if it.begins_with("m:") else Game.DRINKS[it][0]
+
+func it_desc(it) -> String:
+	if it is Dictionary: var p: Dictionary = it.pot; return "%d slots, %.2fs delay, %.2fs recharge, %d mana, %d/s%s" % [p.cap, p.delay, p.rech, p.mana, p.regen, ", shuffle" if p.shuffle else ""]
+	return Mods.get_mod(it.substr(2)).desc if it.begins_with("m:") else Game.DRINKS[it][1]
+
+# ------------------------------------------------------------------ interaction
+func _process(dt: float) -> void:
+	clock += dt
+	var pl := Game.player
+	if pl == null or not Game.playing: return
+	var c := pl.global_position
+	for a in anims: if a.position.distance_to(c) < 60: a.animate(dt, 0.0); a.rotation.y = lerp_angle(a.rotation.y, atan2(a.position.x - c.x, a.position.z - c.z), dt * 3.0)
+	for p in pads:
+		p.cd -= dt
+		if p.cd <= 0.0 and Vector2(p.p.x - c.x, p.p.z - c.z).length() < 1.6 and absf(c.y - p.p.y) < 1.2:
+			p.cd = 0.8; pl.launch(p.v); Sfx.play("pad", -2.0); Fx.shell(p.p + Vector3.UP, 4.0, Color("4dffd2"), 0.4, true); Fx.sparks(p.p + Vector3.UP * 0.5, Color("4dffd2"), 18, 14.0, 0.5, 0.15, Vector3.UP * 2)
+	near = {}; var bd := 3.6
+	for id in nodes:
+		var d: Dictionary = nodes[id].d; var dist: float = d.p.distance_to(c)
+		if d.t == "station" and dist < 9.0 and not Game.stations.has(str(id)):
+			Game.stations[str(id)] = true; Game.toast("Metro unlocked: " + d.n, Color("5cf2ff")); Sfx.play("pickup_rare", -4.0)
+		var reach := 4.6 if d.t in ["station", "beacon"] else 3.4
+		if dist > reach or dist > bd + (1.0 if reach > 4 else 0.0): continue
+		var pr := _prompt(id, d)
+		if pr != "": bd = dist; near = {"id": id, "d": d, "text": pr}
+	for id in stock:
+		var s: Dictionary = stock[id]
+		if s.d.p.distance_to(c) > 16.0: continue
+		for e in s.list:
+			if e.s.visible and e.p.distance_to(c) < minf(bd, 2.5): bd = e.p.distance_to(c); near = {"buy": e, "text": "Buy %s for %d" % [it_name(e.it), e.price], "sub": it_desc(e.it), "it": e.it}
+		if s.rp.distance_to(c) < minf(bd, 2.4): bd = s.rp.distance_to(c); near = {"restock": id, "text": "Restock the shelves for 40"}
+	for q in Game.puppets.values():
+		if q.down and q.global_position.distance_to(c) < 3.2: near = {"rev": q.pid, "text": "Hold F to pick up " + q.pname}
+	if near.has("rev") and Input.is_physical_key_pressed(KEY_F) and not pl.down:
+		hold += dt
+		if hold > 1.6: hold = 0.0; Net.send_to(near.rev, "revive", [])
+	else: hold = 0.0
+	if Net.is_host and fmod(clock, 5.0) < dt:
+		for id in opened.keys(): if World.I.gt - opened[id] > RESPAWN: Net.cast_all("opened", [id, 0, [], 0, false])
+
+func _prompt(id: int, d: Dictionary) -> String:
+	match d.t:
+		"chest": return "" if opened.has(id) else "Open %s for %d" % [CHEST[d.k][0], _cost(d)]
+		"gacha": return "Pull the gacha for %d" % (50 + 15 * Game.tier())
+		"arcade": return "" if opened.has(id) else "INSERT COIN: survive the wave, win the prize"
+		"blood": return "Sell 40% of your HP for coins"
+		"station": return "Ride the metro"
+		"beacon":
+			if Game.boss: return ""
+			if d.boss == "algorithm" and Game.tier() < 5 and not Game.bosses_down.has("algorithm"): return "THE ALGORITHM ignores you. Defeat the other 5 bosses (%d/5)" % Game.tier()
+			return "Challenge " + Geo.BOSS_NAME[d.boss]
+	return ""
+
+func _cost(d: Dictionary) -> int: return int(CHEST[d.k][1] * (1.0 + 0.35 * Game.tier()))
+
+func use() -> void:
+	if near.is_empty(): return
+	if near.has("buy"):
+		var e: Dictionary = near.buy
+		if Game.spend(e.price): Game.give(e.it); e.s.visible = false; e.l.text = "SOLD"; Sfx.play("buy", -2.0); Fx.shell(e.p + Vector3.UP * 1.6, 1.4, Color("ffe07a"), 0.3)
+		return
+	if near.has("restock"):
+		if Game.spend(40): _restock(near.restock); Sfx.play("buy", -2.0)
+		return
+	if not near.has("id"): return
+	var id: int = near.id; var d: Dictionary = near.d
+	match d.t:
+		"chest": if Game.spend(_cost(d)): Net.to_host("open", [id])
+		"gacha": if Game.spend(50 + 15 * Game.tier()): _gacha(d)
+		"arcade": Net.to_host("arcade", [id])
+		"blood":
+			var h := Game.player.max_hp * 0.4
+			if Game.player.hp <= h + 1.0: Game.toast("The bank politely declines", Color("ff8a9a")); Sfx.play("deny", -6.0); return
+			Game.player.hp -= h; Game.player.hurt_t = 0; Sfx.play("hurt", -4.0); Game.drops.add(d.p + Vector3.UP * 1.5, 35 + 20 * Game.tier(), [], -1); Fx.sparks(d.p + Vector3.UP * 1.3, Color("ff2d4a"), 16, 8.0)
+		"station": Game.ui.open_map(true)
+		"beacon":
+			if d.boss == "algorithm" and Game.tier() < 5 and not Game.bosses_down.has("algorithm"): Sfx.play("deny", -4.0); return
+			Net.to_host("summon", [id])
+
+func _gacha(d: Dictionary) -> void:
+	var r := RandomNumberGenerator.new(); r.randomize()
+	var v := r.randf(); var pos: Vector3 = d.p + Vector3.UP * 1.6
+	Sfx.play("gacha", 0.0); Fx.sparks(pos, Color("ff8ac0"), 20, 9.0)
+	await get_tree().create_timer(0.9).timeout
+	var its := []; var g := 0; var t := 1.0 + Game.tier() + Game.stat("luck")
+	if v < 0.08: Game.toast("Gacha: a single coin. Thrilling.", Color("c9d1e0")); g = 1
+	elif v < 0.62: its = ["m:" + Mods.roll(r, t)]
+	elif v < 0.80: its = ["m:" + Mods.roll(r, t + 1.0), "m:" + Mods.roll(r, t)]
+	elif v < 0.93: its = [Game.pack_pot(Mods.roll_potential(r, t + 1.0))]
+	elif v < 0.985: its = ["m:" + Mods.roll(r, t + 5.0), "potion"]; Game.toast("SUPER RARE!", Color("c084fc"))
+	else: its = ["m:" + ["omg", "nuke", "omega"][r.randi() % 3]]; g = 100; Game.toast("*** JACKPOT ***", Color("fbbf24")); Sfx.play("victory", -2.0)
+	Fx.shell(pos, 3.0, Color("ff8ac0"), 0.4); Game.drops.add(pos, g, its, -1)
+
+func _on_open(from: int, a: Array) -> void:
+	if not Net.is_host or opened.has(a[0]) or not nodes.has(a[0]): return
+	var d: Dictionary = nodes[a[0]].d; var r := Enemies.I.rng; var its := []; var t: float = Enemies.I.level_at(d.p) + [0.0, 1.4, 3.2][d.k] + Game.stat("luck")
+	for i in [1, 2, 3][d.k]: its.append("m:" + Mods.roll(r, t))
+	if r.randf() < [0.12, 0.35, 0.9][d.k]: its.append(Game.pack_pot(Mods.roll_potential(r, t)))
+	if r.randf() < 0.3: its.append("potion")
+	Net.cast_all("opened", [a[0], from, its, r.randi() % 8, true])
+
+func _on_opened(_f: int, a: Array) -> void:
+	var id: int = a[0]
+	if not a[4]: opened.erase(id); if nodes[id].d.t == "chest": _show_open(id, false); return
+	opened[id] = World.I.gt
+	var d: Dictionary = nodes[id].d
+	if d.t != "chest": return
+	_show_open(id, true)
+	Fx.shell(d.p + Vector3.UP, 3.0, Color("ffe07a"), 0.35); Fx.sparks(d.p + Vector3.UP, Color("ffe07a"), 20, 10.0, 0.6, 0.15, Vector3.UP); Sfx.at("chest", d.p, 0.0)
+	Game.spawn_drop(d.p + Vector3.UP, a[3], a[2])
+
+func _on_arcade(_from: int, a: Array) -> void:
+	if not Net.is_host or opened.has(a[0]): return
+	var d: Dictionary = nodes[a[0]].d
+	Net.cast_all("opened", [a[0], 0, [], 0, true]); Net.cast_all("toastx", ["ARCADE: defeat the wave!"])
+	var lv := Enemies.I.level_at(d.p) + 0.5; var wave := []
+	for i in 6 + Game.players().size():
+		await get_tree().create_timer(0.22).timeout
+		var q := Enemies.I._spot(d.p, 7.0, 16.0)
+		if q == Vector3.INF: q = d.p + Vector3(randf_range(-6, 6), 0.2, randf_range(-6, 6))
+		var t := EnemyDB.pick(Enemies.I.rng, World.I.biome(q.x, q.z)); if EnemyDB.E[t].ai == "fly": q.y += 5
+		wave.append(Enemies.I.spawn(t, q, lv, randi() % 4 if i == 0 else -1))
+	while wave.any(func(e): return is_instance_valid(e) and not e.dead): await get_tree().create_timer(0.5).timeout
+	var its := []; for i in 3: its.append("m:" + Mods.roll(Enemies.I.rng, lv + 2.0))
+	its.append(Game.pack_pot(Mods.roll_potential(Enemies.I.rng, lv + 1.5)))
+	Net.cast_all("toastx", ["HIGH SCORE! Prize dispensed."]); Net.cast_all("drop", [d.p + Vector3.UP * 2, 60, its])
+
+func _on_summon(_from: int, a: Array) -> void:
+	if not Net.is_host or Enemies.I.boss: return
+	var d: Dictionary = nodes[a[0]].d
+	Enemies.I.spawn("boss:" + d.boss, d.p + Vector3(0, 0, 8 if d.boss != "gridlock" else 20), Game.tier())

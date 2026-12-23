@@ -28,7 +28,7 @@ void vertex() {
 	v.xz += normalize(away + 0.001) * push * 0.7 * up; v.y *= 1.0 - push * 0.55;
 	VERTEX = vec3(w.x, h, w.y) + v;
 	NORMAL = vec3(0.0, 1.0, 0.0);
-	vc = m.rgb * mix(0.80, 1.28 + INSTANCE_CUSTOM.z * 0.12, up);
+	vc = m.rgb * mix(0.66, 1.0 + INSTANCE_CUSTOM.z * 0.16, up);
 }
 void fragment() { ALBEDO = vc * (1.0 - wet * 0.25); NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz); ROUGHNESS = 1.0; }
 void light() { DIFFUSE_LIGHT += toon_light(NORMAL, LIGHT, ATTENUATION, LIGHT_COLOR); }
