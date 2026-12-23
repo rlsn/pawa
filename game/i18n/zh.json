@@ -808,5 +808,12 @@
 "Always on": "始终生效",
 "both hands add up": "两只手的效果叠加",
 "Sell 40% of your HP for {0} coins": "卖掉 40% 的生命，换 {0} 金币",
-"(low: go and fight, they will miss you)": "（价格已降，去打几只怪再来）"
+"(low: go and fight, they will miss you)": "（价格已降，去打几只怪再来）",
+"No answer from the host. Coins returned.": "房主没有回应，金币已退还。",
+"{0} hosts this world: {1} of 6 bosses down": "{0} 的世界：已击败 {1}/6 个首领",
+"Your own progress stays yours. Use a station to reach a friend.": "你自己的进度照样保留。可以搭车站去找队友。",
+"Back in room {0}": "已回到房间 {0}",
+"Trying to get back into room {0}": "正在尝试回到房间 {0}",
+"You can try room {0} again from the pause menu.": "可以在暂停菜单里再试着回到房间 {0}。",
+"Rejoin your friends": "回到队友的房间"
 }

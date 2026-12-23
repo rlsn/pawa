@@ -156,6 +156,7 @@ func _corner(S: Vector2) -> void:
 	var x0 := cx - 80; draw_line(Vector2(x0, 240), Vector2(x0 + 160, 240), Kit.INK, 11.0, true); draw_line(Vector2(x0, 240), Vector2(x0 + 160, 240), Color(1, 1, 1, 0.55), 5.0, true)
 	for i in 6: Kit.stop(self, Vector2(x0 + i * 32, 240), 7.0, Kit.SUN if Game.bosses_down.has(Geo.ARENAS[i].boss) else Kit.RED, 1.0 if Game.bosses_down.has(Geo.ARENAS[i].boss) else 0.0)
 	Kit.text(self, Vector2(cx, 272), Loc.f("World bosses {0} / 6", [Game.tier()]), 15, Color.WHITE, "bold", 1, 220, 5)
+	if Net.retrying(): Kit.text(self, Vector2(cx, 296), Loc.f("Trying to get back into room {0}", [Net.last.room]), 14, Kit.SUN, "bold", 1, 220, 5)
 	if Net.online: Kit.text(self, Vector2(cx, 296), Loc.f("Room {0}", [Net.room]), 17, Kit.SUN, "num", 1, 220, 5); Kit.text(self, Vector2(cx, 315), Loc.t("Connection is shaky") if Net.shaky() else "%d ms" % Net.ping_ms, 14, Color(1, 1, 1, 0.85), "bold", 1, 0.0, 4)
 
 func _radar(c: Vector2, r: float, p: Player) -> void:

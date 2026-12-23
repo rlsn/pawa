@@ -5,6 +5,7 @@ extends Node3D
 var coins: Array = []          # {p, v, n, t}
 var items: Array = []          # {p, v, it, node, t, id}
 var shared := {}               # id -> item dict
+var gone := {}                 # shared item id -> who got it. Everybody remembers, so any of us can take over as judge
 var mm: MultiMesh
 
 func _ready() -> void:
@@ -36,7 +37,14 @@ func bank() -> void: Game.gold += loose(); coins.clear()      # coins never get 
 
 func clear() -> void:
 	for o in items: o.node.queue_free()
-	coins.clear(); items.clear(); shared.clear(); mm.visible_instance_count = 0
+	coins.clear(); items.clear(); shared.clear(); gone.clear(); mm.visible_instance_count = 0
+
+func shared_list() -> Array: return shared.values().map(func(o): return [o.p, o.it, o.id])
+
+func keep() -> void:
+	## Things lying here when we move to somebody else's world become ours alone.
+	for o in items: o.id = -1; o.t = minf(o.t, 100.0)
+	shared.clear(); gone.clear()
 
 func rarity(it) -> Color:
 	if it is Dictionary: return Mods.RARITY_COLOR[it.pot.rar]
@@ -88,6 +96,7 @@ func _physics_process(dt: float) -> void:
 		i += 1
 
 func taken(id: int, by: int) -> void:
+	gone[id] = by
 	if not shared.has(id): return
 	var o: Dictionary = shared[id]; shared.erase(id); items.erase(o)
 	Fx.shell(o.p + Vector3.UP * 0.7, 1.3, rarity(o.it), 0.25); o.node.queue_free()

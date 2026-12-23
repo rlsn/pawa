@@ -87,13 +87,17 @@ function attach(ws) {
       if (j.t === 'ping') return ws.json({ t: 'pong', c: +j.c || 0 });
       if (j.t !== 'join' || me) return;
       let code = clean(j.room, 6).toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const back = j.back === true && code.length === 4, key = clean(j.key, 24);       // back: this player was in the room a moment ago
+      if (back && !rooms.has(code) && rooms.size < MAX_ROOMS) rooms.set(code, { code, peers: new Map(), host: 0, since: now });      // everyone lost the line at once, or we restarted: they meet again under the same code
       if (code && !rooms.has(code)) return ws.json({ t: 'error', msg: 'Room does not exist. Check the code, or host a new one' });
       if (!code) { if (rooms.size >= MAX_ROOMS) return ws.json({ t: 'error', msg: 'The server is full' }); code = newCode(); rooms.set(code, { code, peers: new Map(), host: 0, since: now }); }
       room = rooms.get(code);
+      if (key) for (const p of [...room.peers.values()]) if (p.key === key) p.ws.kill(1000);       // their old line is dead, we just had not noticed
+      rooms.set(code, room);                                  // that may have emptied it
       if (room.peers.size >= MAX_PEERS) { room = null; return ws.json({ t: 'error', msg: 'That room is full' }); }
       let id = 1; while (room.peers.has(id)) id++;
       clearTimeout(hello);
-      me = { id, ws, name: clean(j.name, 14) || 'Player', color: Math.abs(j.color | 0) % 8, last: now };
+      me = { id, ws, key, name: clean(j.name, 14) || 'Player', color: Math.abs(j.color | 0) % 8, last: now };
       if (!room.peers.size) room.host = id;
       ws.json({ t: 'welcome', id, host: room.host, room: code, peers: [...room.peers.values()].map(p => ({ id: p.id, name: p.name, color: p.color })) });
       for (const p of room.peers.values()) p.ws.json({ t: 'in', id, name: me.name, color: me.color });

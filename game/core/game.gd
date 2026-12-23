@@ -83,10 +83,17 @@ func _ready() -> void:
 	Net.on("prop", func(_f, a): World.I.break_prop(a[0], a[1], a[2], a[3], a[4]))
 	Net.on("chat", func(f, a): toast("%s: %s" % [name_of(f), str(a[0]).left(120)], Color("e8ecf4")))
 	Net.on("mark", _on_mark); Net.on("world", _on_world); Net.on("wsync", func(_f, a): if not Net.is_host: _apply_state(a[0]))
+	Net.on("ps", func(f, a): if puppets.has(f): puppets[f]._ps(a[0]))
+	Net.on("pcast", func(f, a): if puppets.has(f): puppets[f]._cast(a))
+	Net.on("pdown", func(f, _a): if puppets.has(f): toast(Loc.f("{0} is down! Hold F to help", [name_of(f)]), Color("ff7a7a")); Fx.boom(puppets[f].center(), 3.0, 0, Color("ff7a7a")))
+	Net.on("resync", func(f, _a): if Net.is_host and playing: _send_world(f, false))
 	Net.peer_in.connect(_peer_in); Net.peer_out.connect(_peer_out)
+	Net.woke.connect(func(): if playing and not Net.is_host: Net.to_host("resync", []))      # messages may have been dropped while this tab slept
 	Net.host_changed.connect(func():
-		if player: player.pid = Net.my_id
+		_renumber()
 		if playing and Net.is_host: Enemies.I.take_over()
+		elif playing and _ran_world: _old_world(); Net.to_host("resync", [])      # we were replaced while asleep: what we simulated since then never happened
+		_ran_world = Net.is_host
 		if playing and Net.online: toast(Loc.t("You are now hosting the world") if Net.is_host else Loc.f("{0} is now hosting", [name_of(Net.host_id)]), Color("9fe8ff")))
 
 func reset_profile() -> void:
@@ -303,7 +310,9 @@ func throw_item(it) -> void:
 	Net.cast_all("drop", [p, 0, [it], (Net.my_id << 20) | (randi() & 0xfffff)])
 
 func _on_take(from: int, a: Array) -> void:       # host arbitrates shared items
-	if Net.is_host and drops.shared.has(a[0]): Net.cast_all("taken", [a[0], from])
+	if not Net.is_host: return
+	if drops.gone.has(a[0]): Net.send_to(from, "taken", [a[0], drops.gone[a[0]]])      # decided before, but the answer got lost
+	else: Net.cast_all("taken", [a[0], from])
 func _on_taken(_f: int, a: Array) -> void: drops.taken(a[0], a[1])
 
 func on_hit(crit: bool, dmg: float, e: Node3D = null) -> void:
@@ -363,13 +372,34 @@ func _peer_in(id: int) -> void:
 	_add_puppet(id)
 	toast(Loc.f("{0} joined", [name_of(id)]), Color("8dffb0"))
 	Net.send_to(id, "build", [build_of(Net.my_id)])
-	if Net.is_host:
-		Net.send_to(id, "world", [{"tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "state": _state(true)}])
-		Enemies.I.sync_to(id)
+	if Net.is_host: _send_world(id, true)
+
+func _send_world(id: int, fresh: bool) -> void:
+	Net.send_to(id, "world", [{"tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "ids": Enemies.I.by_id.keys(), "loot": drops.shared_list(), "gone": drops.gone, "fresh": fresh}])
+	Enemies.I.sync_to(id)
+	Net.send_to(id, "wsync", [_state(true)])      # after the monsters: part of it belongs to the boss
+
+var _ran_world := true            # we were the host until the last change
+func _renumber() -> void:
+	## Numbers belong to a room. Whatever is filed under ours has to move when it changes.
+	if player == null or player.pid == Net.my_id: return
+	var b := Enemies.I.boss
+	if b:
+		for c in [b.credit, b.saved.get("credit", {})]:
+			var mine: bool = c.has(player.pid)
+			c.clear()
+			if mine: c[Net.my_id] = 0.0
+	player.pid = Net.my_id
+
+func _old_world() -> void:
+	## Lets go of monsters and unsettled business that belong to a world we are leaving.
+	Enemies.I.clear(); Combat.I.clear(); poi.settle(); poi.arcs = {}; drops.keep()
+	if boss: boss = null; boss_changed.emit()
 
 func _peer_out(id: int) -> void:
 	if puppets.has(id):
-		toast(Loc.f("{0} left", [puppets[id].pname]), Color("c9d1e0")); puppets[id].queue_free(); puppets.erase(id)
+		if Net.online: toast(Loc.f("{0} left", [puppets[id].pname]), Color("c9d1e0"))
+		puppets[id].queue_free(); puppets.erase(id)
 	peer_builds.erase(id)
 
 func _add_puppet(id: int) -> void:
@@ -393,16 +423,18 @@ func enter_room() -> void:
 	for id in puppets.keys(): puppets[id].queue_free()
 	puppets.clear(); peer_builds.clear()
 	for id in Net.peers: _add_puppet(id)
-	if not Net.is_host: Enemies.I.clear()
+	_renumber(); _ran_world = Net.is_host
+	if not Net.is_host: _old_world()
 	Net.send_all("build", [build_of(Net.my_id)])
-	if player: player.pid = Net.my_id
 
+var _told := ""                 # the room whose welcome we have already read
 func _on_world(_f: int, a: Array) -> void:
 	var d: Dictionary = a[0]
 	World.I.tod = d.tod
 	bosses_down = d.bosses        # play in the host's world; your own save keeps its own progress
 	World.I.apply_prop_sync(d.props)
-	_apply_state(d.state)
+	Enemies.I.keep_only(d.ids); drops.gone = d.gone; for l in d.loot: if not drops.shared.has(l[2]): drops.add(l[0], 0, [l[1]], l[2])
+	if d.fresh and _told != Net.room: _told = Net.room; toast(Loc.f("{0} hosts this world: {1} of 6 bosses down", [name_of(Net.host_id), bosses_down.size()]), Color("9fe8ff"), "", Loc.t("Your own progress stays yours. Use a station to reach a friend."))
 	changed.emit(); boss_changed.emit()
 
 func _process(dt: float) -> void:

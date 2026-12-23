@@ -808,5 +808,12 @@
 "Always on": "常時発動",
 "both hands add up": "両手の効果が重なる",
 "Sell 40% of your HP for {0} coins": "HPの40%を{0}コインで売る",
-"(low: go and fight, they will miss you)": "（値下がり中。敵を倒すと戻る）"
+"(low: go and fight, they will miss you)": "（値下がり中。敵を倒すと戻る）",
+"No answer from the host. Coins returned.": "ホストの応答なし。コインは返却されました。",
+"{0} hosts this world: {1} of 6 bosses down": "{0}の世界：ボス{1}/6体を撃破済み",
+"Your own progress stays yours. Use a station to reach a friend.": "自分の進行はそのまま残ります。駅から仲間のもとへ行けます。",
+"Back in room {0}": "ルーム{0}に復帰しました",
+"Trying to get back into room {0}": "ルーム{0}への復帰を試みています",
+"You can try room {0} again from the pause menu.": "ポーズメニューからルーム{0}にもう一度入り直せます。",
+"Rejoin your friends": "仲間のルームに戻る"
 }

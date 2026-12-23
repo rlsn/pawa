@@ -26,11 +26,19 @@ func _ready() -> void:
 	get_window().size_changed.connect(rescale); rescale()
 	Game.perk_offer.connect(show_perks); Game.victory.connect(show_victory)
 	Net.lost.connect(func(r):
-		if Game.playing: Game.toast(Loc.t(r) + "  " + Loc.t("The world continues solo."), Kit.RED)
+		if r.begins_with("Room does not exist"): _spend_invite()
+		if Game.playing: Game.toast(Loc.t(r) + "  " + Loc.t("The world continues solo."), Kit.RED, "", Loc.f("Trying to get back into room {0}", [Net.last.room]) if Net.retrying() else "")
 		else: say(Loc.t(r), true))
+	Net.gave_up.connect(func(r):
+		Game.toast(Loc.t(r), Kit.RED, "", Loc.f("You can try room {0} again from the pause menu.", [Net.last.room]))
+		if menu.visible: say(Loc.t(r), true))
 	Net.peer_in.connect(func(id): want_names(Game.name_of(id)))
-	Net.joined.connect(func(): for p in Net.peers.values(): want_names(p.name))
+	Net.joined.connect(func(): _spend_invite(); for p in Net.peers.values(): want_names(p.name))
 	want_names(Game.settings.name)
+
+func _spend_invite() -> void:
+	## An invite in the address is for one visit: used or dead, it must not come up again at the title.
+	if OS.has_feature("web"): JavaScriptBridge.eval("(u=>{if(u.searchParams.has('room')){u.searchParams.delete('room');history.replaceState(null,'',u)}})(new URL(location.href))", true)
 
 func say(t: String, bad := false) -> void:
 	menu.status = t; menu.status_bad = bad
@@ -74,6 +82,7 @@ func go(mode: String, code: String) -> void:
 	if mode == "join" and code.strip_edges().length() < 3: say(Loc.t("Type the room code first."), true); return
 	var n: String = menu.name_in.text.strip_edges()
 	Game.pname = n if n != "" else Loc.t(["Yuzu", "Biscuit", "Turnip", "Mango", "Pixel", "Noodle"][randi() % 6])
+	if mode != "join": _spend_invite()
 	Game.settings.name = n; say(Loc.t("Connecting...") if mode != "solo" else "")
 	_lock(); full(); Sfx.start_music(); on_start.call(mode, code.strip_edges())
 

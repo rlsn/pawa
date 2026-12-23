@@ -90,7 +90,7 @@ func code_file() -> String: return ProjectSettings.globalize_path("res://").path
 func s_cohost() -> void:
 	## Pairs with s_cojoin through a running server.
 	DirAccess.remove_absolute(code_file())
-	Net.join("ws://localhost:8090/ws", "", "Hosty", 1); while not Net.online: await wait(0.1)
+	Net.join(Net.default_url(), "", "Hosty", 1); while not Net.online: await wait(0.1)
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close()
 	go(120, 330); P.god = true
 	while Game.puppets.is_empty(): await wait(0.1)
@@ -107,7 +107,7 @@ func s_cojoin() -> void:
 	await wait(1.0)
 	while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.2)
-	Net.join("ws://localhost:8090/ws", FileAccess.get_file_as_string(code_file()), "Joiny", 2); while not Net.online: await wait(0.1)
+	Net.join(Net.default_url(), FileAccess.get_file_as_string(code_file()), "Joiny", 2); while not Net.online: await wait(0.1)
 	P.god = true; go(124, 334); equip(0, ["m_ice", "s3", "frost", "frost", "frost"]); print("joined, host: ", Net.is_host)
 	await wait(0.6); var h0: Vector3 = Game.puppets[Net.host_id].global_position; var far := 0.0; for i in 24: await wait(0.1); far = maxf(far, h0.distance_to(Game.puppets[Net.host_id].global_position))
 	print("joiner saw the host walk %.1f m" % far); await wait(1.0); print("joiner sees units: ", Enemies.I.units.size(), "  projectiles: ", Combat.I.projs.size())

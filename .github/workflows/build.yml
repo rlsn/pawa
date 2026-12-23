@@ -45,6 +45,8 @@ jobs:
             timeout 240 sh gd.sh --headless --audio-driver Dummy -- --play=test_play --scene=$s 2>&1 | tee play.log
             grep -q "BOT DONE scene=$s fails=0" play.log && ! grep -q "SCRIPT ERROR" play.log || exit 1
           done
+      - name: Play together
+        run: timeout 400 node tools/test_net.js "$GODOT"
       - name: Build
         run: sh build.sh
       - name: Pack

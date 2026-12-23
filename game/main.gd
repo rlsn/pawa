@@ -35,9 +35,9 @@ func start(mode: String, code: String) -> void:
 
 func _joined() -> void:
 	if not Game.playing: _begin()
-	elif Game.ui: Game.ui.close_all()
+	elif Net.by_hand: ui.close_all()
 	Game.enter_room()
-	Game.toast(Loc.f("Room {0}. Share the code, or copy an invite from the pause menu.", [Net.room]), Kit.SUN)
+	Game.toast(Loc.f("Back in room {0}", [Net.room]) if Net.retrying() else Loc.f("Room {0}. Share the code, or copy an invite from the pause menu.", [Net.room]), Kit.SUN)
 
 func _begin() -> void:
 	Game.end_session()
@@ -55,7 +55,7 @@ func _begin() -> void:
 
 func to_title() -> void:
 	if Game.playing:
-		Game.poi.settle(); Game.drops.bank(); Game.save(); Net.leave(); Game.playing = false
+		Game.poi.settle(); Game.drops.bank(); Game.save(); Net.leave(); Net.forget(); Game.playing = false
 		var p := Game.player
 		Game.player = null; Game.end_session(); p.queue_free()       # nothing from this run may reach the next one
 		Combat.I.clear(); Game.drops.clear(); Enemies.I.clear(); Game.poi.reset(); _dummies()

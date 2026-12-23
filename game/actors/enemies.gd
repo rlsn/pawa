@@ -48,8 +48,12 @@ func spawn(type: String, p: Vector3, level: float, elite := -1, deck := []) -> E
 	return by_id[next_id]
 
 func _on_spawn(_from: int, a: Array) -> void:
-	if by_id.has(a[0]): return
-	var e: Enemy; party_in = a[7]
+	var e: Enemy = by_id.get(a[0])
+	if e and ("boss:" if e.boss else "") + e.type == a[1]:      # known already: this is a correction
+		if not Net.is_host: e.hpf = a[6]; e.rescale(a[7]); e.miss = 0
+		return
+	if e: _remove(e)
+	party_in = a[7]
 	if a[1].begins_with("boss:"):
 		e = Boss.make(a[1].substr(5)); add_child(e); boss = e
 		e.setup(a[0], a[1].substr(5), a[2], a[3], -1, a[5])
@@ -61,6 +65,11 @@ func _on_spawn(_from: int, a: Array) -> void:
 	next_id = maxi(next_id, a[0])
 
 var party_in := 1               # party size for the monster being set up
+
+func keep_only(ids: Array) -> void:      # the host's full list: whatever is not on it died or left while we were not listening
+	for e in units.duplicate(): if not e.eid in ids:
+		if e.boss and Game.boss: Game.boss = null; Game.boss_changed.emit()
+		_remove(e)
 
 func sync_to(id: int) -> void: for e in units: _send(id, e)
 func _send(id: int, e: Enemy) -> void: Net.send_to(id, "espawn", [e.eid, ("boss:" if e.boss else "") + e.type, e.position, e.level, e.elite, e.deck, e.hpf, e.party])
@@ -76,11 +85,11 @@ func apply_state(d: Dictionary) -> void:
 	for q in camps:
 		var s: Array = d.camps.get(q.id, [0.0, false, [], false]); q.cd = s[0]; q.live = s[1]; q.left = s[2]; q.fail = s[3]
 	Game.poi.free = d.free
-	if boss and not d.boss.is_empty(): boss.saved = d.boss; boss.phase = d.boss.phase; boss.shell_t = maxf(boss.shell_t, d.boss.shell)
+	if boss and not d.boss.is_empty(): boss.saved = d.boss; boss.phase = d.boss.phase; boss.arena = d.boss.arena; boss.home = boss.arena; boss.shell_t = maxf(boss.shell_t, d.boss.shell)
 
 func take_over() -> void:
 	lull.clear()
-	for e in units: e.vel = Vector3.ZERO; e.hp = e.hpf * e.maxhp
+	for e in units: e.vel = Vector3.ZERO; e.target = null; e.hp = e.hpf * e.maxhp
 	if boss: boss.take_over()
 
 func _on_hit(from: int, a: Array) -> void:
@@ -188,6 +197,7 @@ func _on_snap(_from: int, a: Array) -> void:
 	if Net.is_host: return
 	var b: PackedByteArray = a[0]
 	var seen := {}; var ask := []
+	if boss: boss.p2_t += 0.1
 	for o in range(0, b.size() - 18, 19):
 		var id := b.decode_u16(o); seen[id] = true
 		var e: Enemy = by_id.get(id)

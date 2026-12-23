@@ -36,6 +36,7 @@ func stops() -> Array:
 			["keys", "Controls", Loc.t("Every key, and how to change it"), func(): _side("keys")], ["settings", "Settings", Loc.t("Mouse, sound, graphics, language"), func(): _side("settings")]]
 	var a := [["resume", "Resume", "", func(): ui.close_all()], ["build", "Powers", Loc.t("Rearrange your modules") if Net.online else Loc.t("Rearrange your modules with time stopped"), func(): ui.open_build(true)], ["map", "World map", "", func(): ui.open_map(false)]]
 	if Net.online: a.append(["invite", "Copy invite link", Loc.f("Room {0}", [Net.room]), func(): ui.copy_invite()])
+	elif not Net.last.is_empty(): a.append(["rejoin", "Rejoin your friends", Loc.f("Trying to get back into room {0}", [Net.last.room]) if Net.connecting else Loc.f("Room {0}", [Net.last.room]), func(): Net.rejoin()])
 	a.append(["keys", "Controls", Loc.t("Every key, and how to change it"), func(): _side("keys")])
 	a.append(["settings", "Settings", Loc.t("Mouse, sound, graphics, language"), func(): _side("settings")])
 	a.append(["unstuck", "Unstuck", Loc.t("A few steps to open ground"), func(): ui.close_all(); Game.player.unstuck()])

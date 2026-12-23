@@ -24,7 +24,7 @@ func _ready() -> void:
 	for p in World.I.data.poi: _make(p)
 	_relabel(); Game.lang_changed.connect(_relabel)
 	Net.on("open", _on_open); Net.on("opened", _on_opened); Net.on("arcade", _on_arcade); Net.on("summon", _on_summon)
-	Net.on("nope", func(_f, a): _refund(a[0]))
+	Net.on("nope", func(_f, a): _refund(a[0], Loc.t("Somebody else got there first. Coins returned.")))
 
 func _mesh(m: Mk, p: Vector3, yaw := 0.0, far := 220.0, glow := Color.WHITE) -> MeshInstance3D:
 	var n := MeshInstance3D.new(); n.mesh = m.mesh(); n.position = p; n.rotation.y = yaw; n.visibility_range_end = far
@@ -143,9 +143,9 @@ func reset() -> void:
 	for id in arcs: opened.erase(id)
 	arcs.clear(); refresh()
 
-func _refund(k) -> void:
+func _refund(k, why: String) -> void:
 	if not owing.has(k): return
-	Game.gold += owing[k][0]; owing.erase(k); Game.changed.emit(); Game.toast(Loc.t("Somebody else got there first. Coins returned."), Color("ffd23f"))
+	Game.gold += owing[k][0]; owing.erase(k); Game.changed.emit(); Game.toast(why, Color("ffd23f"))
 
 func open_left() -> Dictionary:
 	var d := {}
@@ -193,7 +193,7 @@ func _process(dt: float) -> void:
 	clock += dt; _beacons()
 	for k in owing.keys():
 		owing[k][1] += dt
-		if owing[k][1] > 6.0: _refund(k)
+		if owing[k][1] > 6.0: _refund(k, Loc.t("No answer from the host. Coins returned."))
 	if Net.is_host and Game.playing: _run_arcades(dt)
 	var pl := Game.player
 	if pl == null or not Game.playing: return
@@ -309,7 +309,7 @@ func _on_opened(_f: int, a: Array) -> void:
 		return
 	opened[id] = World.I.gt
 	if a[1] == Net.my_id: owing.erase(id)
-	else: _refund(id)
+	else: _refund(id, Loc.t("Somebody else got there first. Coins returned."))
 	var d: Dictionary = nodes[id].d
 	if d.t != "chest": return
 	_show_open(id, true)

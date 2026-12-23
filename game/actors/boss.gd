@@ -40,6 +40,7 @@ var since_sig := 0
 var rammed := false; var ram_t := 0.0      # the charge can hit you once
 var bump_cd := 0.0
 var cross := 0.0               # gridlock: seconds until the announced breach is over
+var p2_t := 99.0               # how long ago the second phase began, by the host's own reports
 var saved := {}                # what the old host knew about this fight
 var crew_t := 0.0; var fewer := 0
 var shown_only := false        # standing in the museum
@@ -304,7 +305,7 @@ func on_act(n: String, args: Array) -> void:
 			if mode == "charge": rammed = false; ram_t = 0.25
 		"burst": Fx.debris(args[0], Color("7a5a40"), 16, 11.0); Fx.shell(args[0], 4.5, rig.glow, 0.35, true); Fx.smoke(args[0], Color(0.5, 0.46, 0.42), 6, 1.6); Sfx.at("boom", args[0], -4.0)
 		"phase":
-			phase = args[0]; Fx.shell(center(), 24.0, rig.glow, 0.9); Fx.I.add_shake(1.0); Sfx.at("roar", position, 4.0); Game.toast(Loc.t(args[1]), rig.glow)
+			phase = args[0]; p2_t = 0.0; Fx.shell(center(), 24.0, rig.glow, 0.9); Fx.I.add_shake(1.0); Sfx.at("roar", position, 4.0); Game.toast(Loc.t(args[1]), rig.glow)
 		"roar": Sfx.at("roar", position, 2.0)
 		"horn": Sfx.at("horn", position, 4.0)
 
@@ -374,7 +375,7 @@ func _crew() -> void:
 	n = maxi(n, 1); fewer = fewer + 1 if n < party else 0
 	if n > party or fewer >= 5: fewer = 0; Net.cast_all("escale", [eid, n])
 
-func state() -> Dictionary: return {"phase": phase, "sig": since_sig, "shell": shell_t, "credit": credit}
+func state() -> Dictionary: return {"phase": phase, "arena": arena, "sig": since_sig, "shell": shell_t, "credit": credit}
 
 func take_over() -> void:
 	## The old host left mid-fight: start the next attack from a clean slate instead of a stuck one.
@@ -382,6 +383,7 @@ func take_over() -> void:
 	since_sig = saved.get("sig", 0); credit = saved.get("credit", {}).duplicate()
 	if type != "gridlock": position = Vector3(position.x, World.I.height(position.x, position.z), position.z)
 	_act("mode", [""])
+	if phase == 2 and p2_t < 2.2: _phase2(p2_t)      # helpers the old host announced but never got to send
 
 func _foresee(sp: float) -> void:
 	## Where will the head break the surface within the next second? Mark the spot, then hit exactly there.
@@ -436,13 +438,14 @@ func _move(dt: float) -> void:
 
 func _aim(p: Node3D, from: Vector3) -> Vector3: return (p.center() - from).normalized()
 
-func _phase2() -> void:
+func _phase2(done := 0.0) -> void:
 	var lv := Enemies.I.level_at(arena)
 	var kinds: Array = {"oldgrowth": ["treant", "wasp", "wasp"], "abszero": ["wisp", "wisp", "wisp"], "gridlock": ["raider", "raider", "scorp"], "meltdown": ["slime", "slime", "slime"], "hermit": ["crab", "gull", "gull"], "algorithm": ["suit", "drone", "drone", "riot"]}[type]
 	for i in kinds.size():
+		if 0.6 + i * 0.25 <= done: continue
 		var a := i * TAU / kinds.size(); var q := _gnd(arena + Vector3(cos(a), 0, sin(a)) * 20.0)
 		if EnemyDB.E[kinds[i]].ai == "fly": q.y += 6.0
-		sched(0.6 + i * 0.25, func(): Enemies.I.spawn(kinds[i], q, lv))
+		sched(0.6 + i * 0.25 - done, func(): Enemies.I.spawn(kinds[i], q, lv))
 
 func _build(k: int) -> float:
 	## Uses one of the three rolled powers: a visible wind-up, then a volley.

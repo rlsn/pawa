@@ -14,6 +14,12 @@ server.listen(0, async () => {
   const iv = setInterval(() => b.send(new Uint8Array([0, 1])), 100); await wait(5000); clearInterval(iv);
   assert.equal(b.log.filter(m => m.t === 'host').pop()?.id, 2, 'stalled host is replaced');
   b.close(); await wait(80); assert.ok(a.log.some(m => m.t === 'out' && m.id === 2)); assert.notEqual(a.log.filter(m => m.t === 'host').pop().id, 2, 'leaving host is replaced');
+  const raw = (hello, open = 'welcome') => new Promise(res => { const w = new WebSocket(url); w.log = []; w.onmessage = e => { const m = JSON.parse(e.data); w.log.push(m); if (m.t === 'welcome' || m.t === 'error') res(w); }; w.onopen = () => w.send(JSON.stringify({ t: 'join', name: 'R', color: 1, ...hello })); });
+  const r1 = await raw({ room: '', key: 'k1' }), code = r1.log[0].room, r2 = await raw({ room: code, key: 'k2' }), r3 = await raw({ room: code, key: 'k1', back: true });
+  await wait(50); assert.equal(r3.log[0].room, code); assert.equal(r3.log[0].id, 1, 'coming back replaces the dead line'); assert.equal(r3.log[0].host, 2); assert.ok(r2.log.some(m => m.t === 'out' && m.id === 1));
+  r2.close(); r3.close(); await wait(80); const lone = await raw({ room: code, key: 'k2' }); assert.match(lone.log[0].msg, /does not exist/);
+  const r4 = await raw({ room: code, key: 'k2', back: true }), r5 = await raw({ room: code, key: 'k1', back: true }); assert.deepEqual([r4.log[0].room, r4.log[0].host, r5.log[0].host, r5.log[0].id], [code, 1, 1, 2], 'a room everyone dropped out of opens again for them');
+  const r6 = await raw({ room: code, key: 'k2', back: true }); assert.equal(r6.log[0].room, code);
   const esc = await fetch(`http://localhost:${server.address().port}/..%2f..%2fserver%2fserver.js`); assert.ok(esc.status >= 400, 'no path traversal');
   console.log('server tests passed'); process.exit(0);
 });
