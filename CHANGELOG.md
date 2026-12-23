@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.2
 
 - Each boss gives you a perk only the first time you beat it.
 - There is one of each signature module in a world, shared by everyone in the room. If nobody picks it up it stays where it fell, and if it gets lost the boss drops it again. Later kills still pay coins, two modules and a potential.
