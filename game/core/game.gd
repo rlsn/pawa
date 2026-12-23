@@ -136,7 +136,7 @@ func enter_room_profile(code: String) -> bool:
 
 func leave_room_profile() -> void:
 	if room_key == "": return
-	save(); room_key = ""; _swap(JSON.stringify(_solo)); _solo = {}; fresh = {}; new_world()
+	poi.refund_all(); save(); room_key = ""; _swap(JSON.stringify(_solo)); _solo = {}; fresh = {}; new_world()
 
 func _swap(t: String) -> void:
 	## Another profile, same person: settings and colour stay.
@@ -399,7 +399,7 @@ func _peer_in(id: int) -> void:
 	event(Loc.f("{0} joined", [name_of(id)]), Color("8dffb0"))
 	Net.send_to(id, "build", [build_of(Net.my_id), perks]); send_look(id)
 	if Net.is_host:
-		Net.send_to(id, "world", [{"tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "opened": poi.opened, "rain": World.I.rain_target, "camps": Enemies.I.camp_sync()}])
+		Net.send_to(id, "world", [{"tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "opened": poi.opened, "rain": World.I.rain_target, "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}])
 		Net.send_to(id, "items", [drops.items.map(func(o): return [o.p, o.it, o.id])])
 		Enemies.I.sync_to(id)
 
@@ -435,7 +435,7 @@ func _on_world(_f: int, a: Array) -> void:
 	World.I.tod = d.tod; World.I.rain_target = d.rain
 	bosses_down = d.bosses        # play in the host's world; your own save keeps its own progress
 	World.I.apply_prop_sync(d.props)
-	poi.opened = d.opened; poi.refresh(); Enemies.I.apply_camps(d.get("camps", []))
+	poi.opened = d.opened; poi.refresh(); poi.apply_shops(d.get("shops", {})); Enemies.I.apply_camps(d.get("camps", []))
 	changed.emit(); boss_changed.emit()
 
 func _process(dt: float) -> void:
