@@ -62,11 +62,14 @@ export class Room extends DurableObject {
       if (!j || typeof j !== 'object') return;
       if (j.t === 'ping') return this.json(ws, { t: 'pong', c: +j.c || 0 });
       if (j.t !== 'join' || me.id) return;
+      const back = j.back === true, key = clean(j.key, 24);       // back: this player was in the room a moment ago
+      const old = key ? this.peers().filter(p => p.key === key) : [];
+      for (const p of old) { this.bye(p.ws); try { p.ws.close(1000); } catch { } }       // their old line is dead, we just had not noticed
       const ps = this.peers(), no = msg => { this.json(ws, { t: 'error', msg }); };
-      if (!ps.length && !me.fresh) return no('Room does not exist. Check the code, or host a new one');
+      if (!ps.length && !me.fresh && !back && !old.length) return no('Room does not exist. Check the code, or host a new one');
       if (ps.length >= MAX_PEERS) return no('That room is full');
       let id = 1; while (ps.some(p => p.id === id)) id++;
-      const a = { id, code: me.code, name: clean(j.name, 14) || 'Player', color: Math.abs(j.color | 0) % 8, host: !ps.length }; ws.serializeAttachment(a); this.last.set(id, now);
+      const a = { id, code: me.code, key, name: clean(j.name, 14) || 'Player', color: Math.abs(j.color | 0) % 8, host: !ps.length }; ws.serializeAttachment(a); this.last.set(id, now);
       if (!ps.length) { this.host = id; this.since = now; }
       this.json(ws, { t: 'welcome', id, host: this.hostId(ps.length ? ps : [a]), room: me.code, peers: ps.map(p => ({ id: p.id, name: p.name, color: p.color })) });
       for (const p of ps) this.json(p.ws, { t: 'in', id, name: a.name, color: a.color });

@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+**Fighting**
+- Instant shots hit whatever the crosshair is on, flying monsters included. Boss charges, mirrors, dodges and several hits from one blast all count the way they look.
+- Hostile shots have a dark outline, and ground warnings follow slopes instead of sinking into them.
+- Wind-ups, roars and horns come from a direction and are never drowned out. The rest of the fight gets quieter for them.
+- Leaving a run really ends it. Nothing from the old world follows you into the next one.
+
+**Powers and money**
+- The editor shows what a build really does: damage, cost, rhythm and what is wasted. You can undo changes, and it works from the keyboard.
+- Loops, draws and refunds follow one set of rules, and large builds keep their shots.
+- The blood bank pays less each time you use it in a row.
+
+**World and guidance**
+- The first minutes explain themselves, the map remembers what you found, and there are more ways into the snow.
+- Text size, damage numbers, key bindings and full screen are settings now. Chinese and Japanese are complete.
+
+**Co-op**
+- A cut line reconnects by itself, or from the pause menu with "Rejoin your friends". The room, your place and the boss fight are still there.
+- Chests, drops, arcades, weather and boss phases stay the same for everyone, also when the host leaves.
+
+**Sight and sound**
+- Music has sections and rests, and every land has its own key and its own background sound. Rain can be heard.
+- Movement is smooth on fast screens, snow and rain no longer depend on the frame rate, and far buildings and cliffs shimmer less.
+- Smaller first download.
+
 ## 0.1.3
 
 - The game goes full screen when you press Play. Turn it off on the title screen or in settings.
