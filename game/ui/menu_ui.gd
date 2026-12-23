@@ -7,6 +7,7 @@ var status := ""; var status_bad := false
 var name_in: LineEdit; var code_in: LineEdit
 var train := 0.0; var pick := 0
 var confirm := 0.0
+var counted := true
 var side_t := 0.0
 var logo: Texture2D
 var shade: GradientTexture2D
@@ -50,7 +51,7 @@ func _new_game() -> void:
 	if confirm <= 0.0: side = ""; status = ""; confirm = 4.0; return
 	confirm = 0.0; Game.new_game(); ui.go("solo", "")
 
-func _side(s: String) -> void: side = "" if side == s else s; side_t = 0.0; confirm = 0.0; status = ""
+func _side(s: String) -> void: counted = Count.on(); side = "" if side == s else s; side_t = 0.0; confirm = 0.0; status = ""
 
 func _draw() -> void:
 	hots.clear(); var S := size; side_t += dt; confirm = maxf(confirm - dt, 0.0)
@@ -115,7 +116,7 @@ func _settings(S: Vector2) -> void:
 	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var st: Dictionary = Game.settings
 	var w := minf(640.0, S.x - 640.0); var hh := minf(S.y - 150.0, 690.0); var r := Rect2(S.x - w - 40 + (1.0 - k) * 60.0, (S.y - hh) * 0.5 - 20, w, hh)
 	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Settings"), 32, Color(1, 1, 1, k), "head")
-	var rows := 11; var g := (hh - 88.0) / rows; var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
+	var web := OS.has_feature("web"); var rows := 12 if web else 11; var foot := 34.0 if web else 0.0; var g := (hh - 88.0 - foot) / rows; var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
 	var rowy := [y]       # boxed so the helpers below see it move
 	var lab := func(t: String) -> void: Kit.text(self, Vector2(lx, rowy[0] + g * 0.5 + 6), Loc.t(t), 18, Color(1, 1, 1, k), "bold", 0, w * 0.42 - 50)
 	var seg := func(id: String, opts: Array, cur: int, cb: Callable) -> void:
@@ -136,6 +137,9 @@ func _settings(S: Vector2) -> void:
 	lab.call("Damage numbers"); seg.call("dn", [Loc.t("On"), Loc.t("Off")], 0 if st.numbers else 1, func(i): st.numbers = i == 0)
 	lab.call("Master volume"); sld.call("vol", 0.0, 1.0, pc)
 	lab.call("Music"); sld.call("music", 0.0, 1.0, pc)
+	if not web: return
+	lab.call("Play counts"); seg.call("cnt", [Loc.t("On"), Loc.t("Off")], 0 if counted else 1, func(i): Count.turn(i == 0); counted = Count.on())
+	Kit.text(self, Vector2(lx, rowy[0] + 18), Loc.t("Anonymous totals: games, minutes, loading time, bosses, deaths. No names, no chat, no id."), 14, Color(Kit.DIM, k), "body", 0, w - 72)
 
 func _set_slider(x: float, id: String, lo: float, hi: float) -> void:
 	Game.settings[id] = lerpf(lo, hi, x); if id == "vol": Sfx.apply_volume()

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Each boss gives you a perk only the first time you beat it.
+- There is one of each signature module in a world, shared by everyone in the room. If nobody picks it up it stays where it fell, and if it gets lost the boss drops it again. Later kills still pay coins, two modules and a potential.
+- Anonymous play counts: how many games are played and for how long, loading time, bosses beaten and where people go down. No names, chat, addresses or ids. "Play counts" in the settings turns them off, and so does "do not track" in the browser. The README lists everything that is counted.
+
 ## 0.2.1
 
 - Monsters drop about half as many modules as before.

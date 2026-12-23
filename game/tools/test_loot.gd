@@ -31,6 +31,7 @@ func _init() -> void:
 			var r: Array = db.roll(rng, b, i % 6); spread[b][str(r)] = true
 			if r.size() != 3 or not db.B[b].sig in r[0] or db.B[b].sig in r[1] or r.any(func(d): return d.any(func(m): return Mods.get_mod(m).is_empty())): three = false
 	var four: Array = L.boss(rng, "hermit", 2).items; check("a boss drops one signature and three more items", four.count("m:" + db.B.hermit.sig) == 1 and four.size() == 4); check("bosses drop no hearts", not "heart" in four)
+	var again: Array = L.boss(rng, "hermit", 2, false).items; check("without its signature a boss still drops the other three", again.size() == 3 and not ("m:" + db.B.hermit.sig) in again and again.filter(func(q): return q is String and q.begins_with("m:")).size() == 2)
 	var hearts := [0, 0, 0]; var cores := [0, 0, 0]
 	for k in 3: for i in 4000: var its: Array = L.chest(rng, k, 2.0); hearts[k] += its.count("heart"); cores[k] += its.filter(func(q): return q is Dictionary).size()
 	print("chests, share with a heart %s, with a potential %s" % [hearts.map(func(v): return "%d%%" % roundi(v / 40.0)), cores.map(func(v): return "%d%%" % roundi(v / 40.0))]); check("better chests hold more hearts", hearts[0] > 0 and hearts[1] > hearts[0] and hearts[2] > hearts[1])

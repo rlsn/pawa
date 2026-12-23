@@ -9,6 +9,31 @@
 <meta property="og:type" content="website"><meta property="og:title" content="PAWA"><meta property="og:description" content="Everyone woke up with powers. Build yours out of whatever falls off them. Free, in your browser, up to 8 players.">
 <meta property="og:image" content="https://pawa.dev/card.jpg"><meta property="og:url" content="https://pawa.dev/"><meta name="twitter:card" content="summary_large_image">
 $GODOT_HEAD_INCLUDE
+<script>
+// Anonymous play counts: that a game was played, never by whom. No id, no cookie. This browser only remembers the first and
+// the last day it was counted, so that nobody counts twice a day. Off in the settings, or with "do not track" in the browser.
+(() => {
+  const get = k => { try { return localStorage.getItem(k); } catch { return null; } }, put = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} return get(k) === v; };
+  const url = (window.PAWA_WS || location.origin.replace(/^http/, 'ws') + '/ws').replace(/^ws/, 'http').replace(/\/ws$/, '/count');
+  window.pawaCounting = yes => {
+    if (yes !== undefined) { put('pawa_count', yes ? 'on' : 'off'); if (!yes) { put('pawa_first', null); put('pawa_last', null); } }
+    const c = get('pawa_count'); return c ? c === 'on' : !(navigator.globalPrivacyControl || navigator.doNotTrack === '1');
+  };
+  window.pawaCount = m => {
+    if (!pawaCounting()) return;
+    if (m.e === 'title') m.ms = Math.round(performance.now());
+    if (m.e === 'play') {
+      const day = Math.floor(Date.now() / 864e5), last = get('pawa_last'), first = get('pawa_first'), old = m.old; delete m.old;
+      if (last !== String(day) && put('pawa_last', String(day))) {
+        const n = first === null ? 0 : day - first; if (first === null) put('pawa_first', String(day));
+        m.back = first === null ? (old ? 'older' : 'new') : n <= 1 ? '1d' : n <= 7 ? '7d' : n <= 30 ? '30d' : 'older';
+      }
+    }
+    fetch(url, { method: 'POST', mode: 'no-cors', credentials: 'omit', keepalive: true, body: JSON.stringify(m) }).catch(() => {});
+  };
+  pawaCount({ e: 'open' });
+})();
+</script>
 <style>
 html,body,#canvas{margin:0;padding:0;border:0}body{background:#100d1e;color:#fff;overflow:hidden;font-family:system-ui,"Segoe UI","PingFang SC","Hiragino Sans","Microsoft YaHei",sans-serif;touch-action:none}
 #canvas{display:block}#canvas:focus{outline:none}
@@ -35,7 +60,7 @@ const L = { en: ['Everyone woke up with powers.', 'Downloading the world', 'Star
 const lang = /^zh/i.test(navigator.language) ? 'zh' : /^ja/i.test(navigator.language) ? 'ja' : 'en', T = L[lang];
 document.documentElement.lang = { en: 'en', zh: 'zh-Hans', ja: 'ja' }[lang]; $('tag').textContent = T[0];
 const note = matchMedia('(pointer:coarse)').matches ? '\n' + T[4] : ''; $('msg').textContent = T[1] + note;
-const fail = t => { $('boot').style.opacity = 1; $('boot').style.display = 'flex'; $('msg').style.color = '#ffb0b0'; $('msg').textContent = t; };
+const fail = t => { pawaCount({ e: 'fail' }); $('boot').style.opacity = 1; $('boot').style.display = 'flex'; $('msg').style.color = '#ffb0b0'; $('msg').textContent = t; };
 // where supported, let Esc reach the game in full screen instead of leaving it; holding Esc still leaves
 document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) navigator.keyboard?.lock?.(['Escape']).catch(() => {}); });
 document.addEventListener('contextmenu', e => e.preventDefault());
