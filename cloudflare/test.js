@@ -1,0 +1,20 @@
+// node test.js [host]   checks a running deployment (default: wrangler dev)
+const assert = require('assert'); const HOST = process.argv[2] || 'localhost:8787', S = /^(localhost|127\.)/.test(HOST) ? '' : 's';
+setTimeout(() => { console.error("timed out"); process.exit(1); }, 60000).unref();
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async f => { for (let i = 0; i < 100 && !f(); i++) await wait(50); };
+(async () => {
+  const url = `ws${S}://${HOST}/ws`;
+  const mk = (room, name) => new Promise(res => { const w = new WebSocket(url + '?room=' + room); w.binaryType = 'arraybuffer'; w.log = []; w.bin = []; w.onerror = () => { console.error("no connection to " + url); process.exit(1); }; w.onmessage = e => { if (typeof e.data === 'string') { const m = JSON.parse(e.data); w.log.push(m); if (m.t === 'welcome') { w.id = m.id; w.room = m.room; res(w); } if (m.t === 'error') res(w); } else w.bin.push(new Uint8Array(e.data)); }; w.onopen = () => w.send(JSON.stringify({ t: 'join', room, name, color: 3 })); });
+  const a = await mk('', 'Ann<script>'), b = await mk(a.room, 'Bo'), c = await mk(a.room.toLowerCase(), 'Cy');
+  assert.equal(a.room.length, 4); assert.deepEqual([a.id, b.id, c.id], [1, 2, 3]);
+  await until(() => a.log.filter(m => m.t === 'in').length === 2); assert.equal(b.log[0].peers[0].name, 'Annscript', 'names are sanitised'); assert.equal(a.log.filter(m => m.t === 'in').length, 2);
+  b.send(new Uint8Array([0, 9, 9])); b.send(new Uint8Array([1, 7])); const big = new Uint8Array(200000).fill(5); big[0] = 3; a.send(big);
+  await until(() => a.bin.length === 2 && c.bin.length === 2);
+  assert.deepEqual([...a.bin[0]], [2, 9, 9], 'broadcast carries sender'); assert.deepEqual([...a.bin[1]], [2, 7], 'direct'); assert.equal(c.bin.length, 2); assert.equal(c.bin.find(x => x.length > 9).length, 200000); assert.equal(b.bin.length, 0, 'no leaks to others');
+  const bad = await mk('ZZZZ', 'x'); assert.match(bad.log[0].msg, /does not exist/);
+  const iv = setInterval(() => b.send(new Uint8Array([0, 1])), 100); await wait(5000); await until(() => b.log.some(m => m.t === 'host')); clearInterval(iv);
+  assert.equal(b.log.filter(m => m.t === 'host').pop()?.id, 2, 'stalled host is replaced');
+  b.close(); await until(() => a.log.filter(m => m.t === 'host').pop()?.id !== 2); assert.ok(a.log.some(m => m.t === 'out' && m.id === 2)); assert.notEqual(a.log.filter(m => m.t === 'host').pop().id, 2, 'leaving host is replaced');
+  console.log(`room tests passed on ${HOST}`); process.exit(0);
+})();

@@ -1,0 +1,42 @@
+# Puts a published release on pawa.dev. Runs after each release, or by hand to roll back to an older one.
+# Needs two secrets in the "production" environment: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
+name: deploy
+on:
+  workflow_call:
+    inputs:
+      version: { type: string, required: true }
+  workflow_dispatch:
+    inputs:
+      version: { description: "Release to put live, such as 0.1.0", required: true }
+permissions:
+  contents: read
+concurrency: deploy
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: { name: production, url: "https://pawa.dev" }
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$VERSION" | grep -qxE '[0-9]+\.[0-9]+\.[0-9]+'
+          gh release download "v$VERSION" --pattern "pawa-web-$VERSION.zip" --output web.zip
+          unzip -q web.zip -d build/web
+      - name: Deploy
+        working-directory: cloudflare
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Add the Cloudflare secrets to the production environment"; exit 1; }
+          node prepare.mjs ../build/web && npx --yes wrangler@4.61.1 deploy
+      - name: Check it is live
+        run: curl -fsS --retry 8 --retry-delay 5 --retry-all-errors -o /dev/null https://pawa.dev/ && node cloudflare/test.js pawa.dev
