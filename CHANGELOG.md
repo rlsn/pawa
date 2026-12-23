@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7
+
+- The light over a dropped item shows its rarity: stronger colour, visible by day, and taller the rarer it is. Drinks count as common, hearts as rare.
+
 ## 0.1.6
 
 - Wandering monsters no longer turn up endlessly. Once a group has appeared somewhere, that area stays quiet for 10 minutes, and none appear inside a cleared camp.
