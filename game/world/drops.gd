@@ -27,6 +27,17 @@ func add(pos: Vector3, gold: int, its: Array, sh := -1) -> void:
 		items.append(d)
 		if sh >= 0: shared[sh] = d
 
+func loose() -> int:
+	var n := 0
+	for o in coins: n += o.n
+	return n
+
+func bank() -> void: Game.gold += loose(); coins.clear()      # coins never get lost: far away ones, or those left when you quit, are paid out
+
+func clear() -> void:
+	for o in items: o.node.queue_free()
+	coins.clear(); items.clear(); shared.clear(); mm.visible_instance_count = 0
+
 func rarity(it) -> Color:
 	if it is Dictionary: return Mods.RARITY_COLOR[it.pot.rar]
 	if it.begins_with("m:"): return Mods.RARITY_COLOR[Mods.get_mod(it.substr(2)).rar]
@@ -70,7 +81,7 @@ func _physics_process(dt: float) -> void:
 		o.node.position = o.p + Vector3.UP * (sin(Fx.I.now * 2.5 + i) * 0.1)
 		if o.t > (0.7 if o.id < 0 else 1.6) and o.p.distance_to(pl.global_position) < 2.3 and not pl.down:
 			if o.id >= 0:
-				if not o.has("ask"): o["ask"] = true; Net.to_host("take", [o.id])
+				if o.t > o.get("ask", 0.0): o["ask"] = o.t + 1.5; Net.to_host("take", [o.id])      # ask again if the answer got lost with a host
 			else:
 				Fx.shell(o.p + Vector3.UP * 0.7, 1.3, rarity(o.it), 0.25); Game.give(o.it); o.node.queue_free(); items.remove_at(i); continue
 		if o.t > 240.0: o.node.queue_free(); shared.erase(o.id); items.remove_at(i); continue

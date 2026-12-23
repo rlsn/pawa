@@ -23,6 +23,9 @@ const DRINKS := {
 	"rage": ["Berserk Energy", "+60% damage for 12 s", Color("ffb02e")], "soup": ["Stone Soup", "Half damage taken for 12 s", Color("9aa7b8")],
 }
 const DRINK_KEYS := ["cola", "brew", "rage", "soup"]
+const KEYS := {      # id -> [default physical key, label]. Players can change them in the settings.
+	"fwd": [KEY_W, "Forward"], "left": [KEY_A, "Left"], "back": [KEY_S, "Back"], "right": [KEY_D, "Right"], "jump": [KEY_SPACE, "Jump"], "dash": [KEY_SHIFT, "Dash"], "run": [KEY_C, "Sprint on / off"],
+	"use": [KEY_F, "Use"], "build": [KEY_E, "Powers"], "map": [KEY_M, "World map"], "ping": [KEY_G, "Signal your team"], "d0": [KEY_1, "Cherry Cola"], "d1": [KEY_2, "Cold Brew"], "d2": [KEY_3, "Berserk Energy"], "d3": [KEY_4, "Stone Soup"]}
 
 # profile
 var pname := "Player"
@@ -42,7 +45,7 @@ var fresh := {}                # new since the editor was last looked at
 var stats := {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0}
 var won := false
 var tut := {}                  # first-steps checklist, by id
-var settings := {"sens": 1.0, "vol": 0.8, "music": 0.6, "quality": 2, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "full": true}
+var settings := {"sens": 1.0, "vol": 0.8, "music": 0.6, "quality": 2, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "full": true, "keys": {}}
 
 # session
 var player: Player
@@ -59,6 +62,12 @@ var _wage := 0.0
 var _save_t := 20.0
 var _build_dirty := 0.0
 var _pas := {}
+var session := 0               # goes up whenever a run starts or ends; late callbacks check it
+var owed := 0                  # perks earned but not chosen yet
+var rematch := {}              # bosses beaten again with the world at full strength
+var found := {}                # facilities seen up close, by poi id
+var _sync_t := 0.0
+var _sync_n := 0
 
 func _ready() -> void:
 	reset_profile()
@@ -69,13 +78,15 @@ func _ready() -> void:
 	Net.on("build", func(f, a): peer_builds[f] = a[0])
 	Net.on("prop", func(_f, a): World.I.break_prop(a[0], a[1], a[2], a[3], a[4]))
 	Net.on("chat", func(f, a): toast("%s: %s" % [name_of(f), str(a[0]).left(120)], Color("e8ecf4")))
-	Net.on("world", _on_world)
+	Net.on("world", _on_world); Net.on("wsync", func(_f, a): if not Net.is_host: _apply_state(a[0]))
 	Net.peer_in.connect(_peer_in); Net.peer_out.connect(_peer_out)
 	Net.host_changed.connect(func():
+		if player: player.pid = Net.my_id
+		if playing and Net.is_host: Enemies.I.take_over()
 		if playing and Net.online: toast(Loc.t("You are now hosting the world") if Net.is_host else Loc.f("{0} is now hosting", [name_of(Net.host_id)]), Color("9fe8ff")))
 
 func reset_profile() -> void:
-	gold = 0; inv = {"dmg": 1, "x2": 1, "bounce": 1}; pots = []; perks = []; hearts = 0; stations = {}; bosses_down = {}; my_bosses = {}; seen_mods = {}; won = false; tut = {}
+	gold = 0; inv = {"dmg": 1, "x2": 1, "bounce": 1}; pots = []; perks = []; hearts = 0; stations = {}; bosses_down = {}; my_bosses = {}; seen_mods = {}; won = false; tut = {}; owed = 0; rematch = {}; found = {}
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0}
 	powers = [Power.new(Mods.starter_potential(false), ["spark", "spark"]), Power.new(Mods.starter_potential(true), ["nade"])]
@@ -83,7 +94,7 @@ func reset_profile() -> void:
 
 func save() -> void:
 	var f := FileAccess.open(SAVE, FileAccess.WRITE)
-	if f: f.store_string(JSON.stringify({"v": 1, "color": color, "gold": gold, "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "hearts": hearts,
+	if f: f.store_string(JSON.stringify({"v": 1, "color": color, "gold": gold + (drops.loose() if drops else 0) + (poi.loose() if poi else 0), "owed": owed, "rematch": rematch, "found": found, "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "hearts": hearts,
 		"stations": stations, "bosses": my_bosses, "seen": seen_mods, "stats": stats, "won": won, "tut": tut, "settings": settings}))
 
 func has_save() -> bool: return stats.time > 5.0
@@ -101,11 +112,41 @@ func load_save() -> void:
 	for p in d.powers: powers.append(Power.new(_fix_pot(p.pot), p.slots.map(func(s): return s if s is String and (s == "" or not Mods.get_mod(s).is_empty()) else "")))
 	for k in drinks: drinks[k] = int(d.get("drinks", {}).get(k, 0))
 	stations = d.get("stations", {}); my_bosses = d.get("bosses", {}); tut = d.get("tut", {}); bosses_down = my_bosses.duplicate(); seen_mods = d.get("seen", {})
+	owed = int(d.get("owed", 0)); rematch = d.get("rematch", {}); found = d.get("found", {})
 	for k in stats: stats[k] = d.get("stats", {}).get(k, stats[k])
 
 func _fix_pot(p: Dictionary) -> Dictionary:      # JSON turns ints into floats
 	for k in ["rar", "casts", "mana", "regen", "cap"]: p[k] = int(p[k])
 	return p
+
+# ------------------------------------------------------------------ keys
+func key(id: String) -> int: return int(settings.keys.get(id, KEYS[id][0]))
+func key_name(id: String) -> String:
+	## What is printed on the key, on this player's own keyboard layout.
+	var k := key(id)
+	if DisplayServer.get_name() != "headless": var l := DisplayServer.keyboard_get_label_from_physical(k as Key); if l != KEY_NONE: k = l
+	return OS.get_keycode_string(k as Key)
+func act_of(e: InputEventKey) -> String:
+	for id in KEYS: if key(id) == e.physical_keycode: return id
+	return ""
+func rebind(id: String, k: int) -> void:
+	## A key does one thing: taking one that is in use swaps the two.
+	var was := key(id)
+	for o in KEYS: if o != id and key(o) == k: settings.keys[o] = was
+	settings.keys[id] = k; save(); changed.emit()
+
+# ------------------------------------------------------------------ one run of play
+func end_session() -> void:
+	session += 1
+	for id in puppets: puppets[id].queue_free()
+	puppets.clear(); peer_builds.clear(); _wage = 0.0
+	for k in buff: buff[k] = 0.0
+	if boss: boss = null; boss_changed.emit()
+
+func later(t: float, f: Callable) -> void:
+	## Runs f after t seconds of play, unless the run it belongs to is over by then.
+	var s := session
+	get_tree().create_timer(t, false).timeout.connect(func(): if s == session and playing: f.call())
 
 # ------------------------------------------------------------------ stats
 func recompute() -> void:
@@ -174,12 +215,14 @@ func give(it, quiet := false) -> void:
 		pots.append(it.pot); toast(Loc.f("Potential: {0}", [Loc.pot(it.pot.name)]), Mods.RARITY_COLOR[it.pot.rar], "pot"); Sfx.play("pickup_rare", -4.0); changed.emit()
 	elif it.begins_with("m:"): add_mod(it.substr(2), 1, quiet)
 	elif it == "heart":
-		hearts += 1; recompute(); player.hp = player.max_hp; toast(Loc.t("+25 max HP"), Color("ff6f8a"), "heart"); Sfx.play("pickup_rare", 0.0)
+		hearts += 1; recompute(); if player: player.hp = player.max_hp
+		toast(Loc.t("+25 max HP"), Color("ff6f8a"), "heart"); Sfx.play("pickup_rare", 0.0)
 	else:
 		var k: String = it if DRINKS.has(it) else (["cola", "cola", "brew", "rage", "soup"][randi() % 5])
 		drinks[k] += 1; toast(Loc.t(DRINKS[k][0]), DRINKS[k][2], k); Sfx.play("pickup", -5.0); changed.emit()
 
 func drink(k: String) -> void:
+	if player == null: return
 	if drinks.get(k, 0) <= 0 or player.down: Sfx.play("deny", -8.0); return
 	if k == "cola" and player.hp >= player.max_hp: toast(Loc.t("Already at full HP")); return
 	drinks[k] -= 1
@@ -211,7 +254,7 @@ func on_hit(crit: bool, dmg: float) -> void:
 	did("hit")
 	hitmark.emit(crit)
 	stats.best = maxf(stats.best, dmg)
-	if stat("steal") > 0.0: player.heal(dmg * stat("steal"), false)
+	if stat("steal") > 0.0 and player: player.heal(dmg * stat("steal"), false)
 
 func on_kill(e: Enemy, by: int) -> void:
 	if by == Net.my_id and stats.kills >= 2: did("kill")
@@ -228,21 +271,33 @@ func boss_fled(b: Boss) -> void:
 	toast(Loc.f("{0} got bored and left", [Loc.t(Geo.BOSS_NAME[b.type])]), Color("c9d1e0")); boss = null; boss_changed.emit()
 
 func _boss_dead(b: Boss) -> void:
-	var first := not bosses_down.has(b.type)
-	bosses_down[b.type] = true; my_bosses[b.type] = true; stats.bosses += 1
+	## The first win pays in permanent growth, once per profile. One rematch per boss at full world strength pays again; other repeats are for gear.
+	var mine := b.credit.has(Net.my_id)
+	bosses_down[b.type] = true
+	if mine:
+		stats.bosses += 1
+		var first := not my_bosses.has(b.type)
+		if first or (b.level >= 5.0 and not rematch.has(b.type)):
+			if not first: rematch[b.type] = true; toast(Loc.t("Rematch won at full strength: permanent reward earned"), Color("ffd23f"))
+			my_bosses[b.type] = true; owed += 1; give("heart"); later(3.5, offer_perk)
+	else: toast(Loc.t("Your team won without you. Join the next fight to earn its rewards."), Color("9fe8ff"))
 	banner.emit(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Loc.f("{0} of 6 world bosses down", [bosses_down.size()]), Color("ffd23f"))
 	Sfx.play("victory", 0.0)
 	boss = null; boss_changed.emit()
-	if player.global_position.distance_to(b.global_position) < 160.0 or first:
-		var left := PERKS.keys().filter(func(k): return not k in perks)
-		left.shuffle()
-		if not left.is_empty(): get_tree().create_timer(3.5).timeout.connect(func(): perk_offer.emit(left.slice(0, 3)))
 	if bosses_down.size() >= 6 and not won:
 		won = true
-		get_tree().create_timer(6.0).timeout.connect(func(): victory.emit())
+		later(6.0, func(): victory.emit())
 	save()
 
+func offer_perk() -> void:
+	if owed <= 0: return
+	var left := PERKS.keys().filter(func(k): return not k in perks)
+	if left.is_empty(): owed = 0; return
+	left.shuffle(); perk_offer.emit(left.slice(0, 3))
+
 func add_perk(k: String) -> void:
+	owed = maxi(owed - 1, 0)
+	if owed > 0: later(2.0, offer_perk)
 	perks.append(k); toast(Loc.f("Perk: {0}", [Loc.t(PERKS[k][0])]), Color("ffd23f"), "perk"); Sfx.play("pickup_rare", 0.0); touch(); save()
 
 # ------------------------------------------------------------------ peers
@@ -252,7 +307,7 @@ func _peer_in(id: int) -> void:
 	toast(Loc.f("{0} joined", [name_of(id)]), Color("8dffb0"))
 	Net.send_to(id, "build", [build_of(Net.my_id)])
 	if Net.is_host:
-		Net.send_to(id, "world", [{"tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "opened": poi.opened, "rain": World.I.rain_target}])
+		Net.send_to(id, "world", [{"tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "state": _state(true)}])
 		Enemies.I.sync_to(id)
 
 func _peer_out(id: int) -> void:
@@ -265,6 +320,17 @@ func _add_puppet(id: int) -> void:
 	var p := Puppet.new(); p.pid = id; p.pname = Net.peers[id].name; p.color = Net.peers[id].color
 	World.I.get_parent().add_child(p); puppets[id] = p
 
+func _state(full: bool) -> Dictionary:
+	## What a guest needs to agree with the host, and to carry on if the host leaves. Times are sent as what is left, because every clock starts at a different moment.
+	var d := {"tod": World.I.tod, "rain": World.I.rain_target, "en": Enemies.I.state(), "arc": poi.arcs}
+	if full: d["open"] = poi.open_left()
+	return d
+
+func _apply_state(d: Dictionary) -> void:
+	if absf(World.I.tod - d.tod) > 0.004: World.I.tod = d.tod
+	World.I.rain_target = d.rain; Enemies.I.apply_state(d.en); poi.arcs = d.arc
+	if d.has("open"): poi.apply_open(d.open)
+
 func enter_room() -> void:
 	## Called once connected while in the world.
 	for id in puppets.keys(): puppets[id].queue_free()
@@ -272,13 +338,14 @@ func enter_room() -> void:
 	for id in Net.peers: _add_puppet(id)
 	if not Net.is_host: Enemies.I.clear()
 	Net.send_all("build", [build_of(Net.my_id)])
+	if player: player.pid = Net.my_id
 
 func _on_world(_f: int, a: Array) -> void:
 	var d: Dictionary = a[0]
-	World.I.tod = d.tod; World.I.rain_target = d.rain
+	World.I.tod = d.tod
 	bosses_down = d.bosses        # play in the host's world; your own save keeps its own progress
 	World.I.apply_prop_sync(d.props)
-	poi.opened = d.opened; poi.refresh()
+	_apply_state(d.state)
 	changed.emit(); boss_changed.emit()
 
 func _process(dt: float) -> void:
@@ -296,6 +363,9 @@ func _process(dt: float) -> void:
 	if _build_dirty > 0.0:
 		_build_dirty -= dt
 		if _build_dirty <= 0.0: Net.send_all("build", [build_of(Net.my_id)])
+	if Net.is_host and Net.online and not Net.peers.is_empty():
+		_sync_t -= dt
+		if _sync_t <= 0.0: _sync_t = 2.0; _sync_n += 1; Net.send_all("wsync", [_state(_sync_n % 5 == 0)])
 	if Net.is_host and randf() < dt / 150.0: World.I.rain_target = 1.0 if World.I.rain_target < 0.5 and randf() < 0.4 else 0.0
 
 func _notification(w: int) -> void:

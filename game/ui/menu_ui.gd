@@ -2,7 +2,8 @@ class_name MenuUi
 extends Scr
 ## Title and pause share one idea: the options are stops on a line, and a train sits at the one you mean.
 var mode := "title"             # title | pause
-var side := ""                  # "" | settings | join
+var side := ""                  # "" | settings | keys | join
+var listen := ""                # the action waiting for its new key
 var status := ""; var status_bad := false
 var name_in: LineEdit; var code_in: LineEdit
 var train := 0.0; var pick := 0
@@ -21,8 +22,8 @@ func _ready() -> void:
 
 func relang() -> void: Kit.style_edit(name_in); Kit.style_edit(code_in); code_in.add_theme_font_size_override("font_size", 30); name_in.placeholder_text = Loc.t("Your name")
 
-func open(m: String) -> void: mode = m; side = ""; confirm = 0.0; status = "" if m == "pause" else status; show_up(); relang()
-func close() -> void: visible = false; side = ""
+func open(m: String) -> void: mode = m; side = ""; listen = ""; confirm = 0.0; status = "" if m == "pause" else status; show_up(); relang()
+func close() -> void: visible = false; side = ""; listen = ""
 
 func stops() -> Array:
 	## [id, label, detail, callback]
@@ -32,15 +33,16 @@ func stops() -> Array:
 			["host", "Host a co-op room", Loc.t("Up to 8 players. Your friends join with a code"), func(): ui.go("host", "")],
 			["join", "Join friends", Loc.t("Type the code under their radar"), func(): _side("join"); if side == "join": code_in.grab_focus.call_deferred()],
 			["museum", "Museum", Loc.t("Every monster, module and potential, up close"), func(): ui.open_museum()],
-			["settings", "Settings", Loc.t("Controls, sound, graphics, language"), func(): _side("settings")]]
+			["keys", "Controls", Loc.t("Every key, and how to change it"), func(): _side("keys")], ["settings", "Settings", Loc.t("Mouse, sound, graphics, language"), func(): _side("settings")]]
 	var a := [["resume", "Resume", "", func(): ui.close_all()], ["build", "Powers", Loc.t("Rearrange your modules") if Net.online else Loc.t("Rearrange your modules with time stopped"), func(): ui.open_build(true)], ["map", "World map", "", func(): ui.open_map(false)]]
 	if Net.online: a.append(["invite", "Copy invite link", Loc.f("Room {0}", [Net.room]), func(): ui.copy_invite()])
-	a.append(["settings", "Settings", Loc.t("Controls, sound, graphics, language"), func(): _side("settings")])
-	a.append(["unstuck", "Unstuck", Loc.t("Back to the last safe place"), func(): ui.close_all(); Game.player.respawn()])
+	a.append(["keys", "Controls", Loc.t("Every key, and how to change it"), func(): _side("keys")])
+	a.append(["settings", "Settings", Loc.t("Mouse, sound, graphics, language"), func(): _side("settings")])
+	a.append(["unstuck", "Unstuck", Loc.t("A few steps to open ground"), func(): ui.close_all(); Game.player.unstuck()])
 	a.append(["quit", "Save and quit", Loc.t("Back to the title screen"), func(): ui.on_quit.call()])
 	return a
 
-func _side(s: String) -> void: side = "" if side == s else s; side_t = 0.0; confirm = 0.0; status = ""
+func _side(s: String) -> void: side = "" if side == s else s; side_t = 0.0; confirm = 0.0; status = ""; listen = ""
 
 func _draw() -> void:
 	hots.clear(); var S := size; side_t += dt; confirm = maxf(confirm - dt, 0.0)
@@ -69,9 +71,10 @@ func _draw() -> void:
 	draw_circle(Vector2(X - 4, ty + 14), 2.4, Color.WHITE); draw_circle(Vector2(X + 4, ty + 14), 2.4, Color.WHITE)
 	name_in.visible = mode == "title"; code_in.visible = side == "join"
 	if mode == "title": _card(S, e)
-	else: Kit.keys(self, Vector2(136, S.y - 46), [["Esc", Loc.t("Resume")], ["E", Loc.t("Powers")], ["M", Loc.t("World map")]], e)
+	else: Kit.keys(self, Vector2(136, S.y - 46), [["Esc", Loc.t("Resume")], [Game.key_name("build"), Loc.t("Powers")], [Game.key_name("map"), Loc.t("World map")]], e)
 	match side:
 		"settings": _settings(S)
+		"keys": _keys(S)
 		"join": _join(S)
 	if status != "": 
 		var sw := minf(Kit.width(status, 17, "bold") + 52, 640.0); var sy := S.y - 176.0
@@ -89,7 +92,7 @@ func _card(S: Vector2, e: float) -> void:
 	var x := S.x - 40.0
 	for i in range(2, -1, -1):
 		var l: Array = Loc.LANGS[i]; var w := Kit.width(l[1], 17, "bold") + 34; x -= w; pill("lang" + l[0], Rect2(x, S.y - 74, w, 38), l[1], Loc.lang == l[0], func(): ui.set_lang(l[0])); x -= 8
-	if side == "settings": return      # the panel covers what follows
+	if side in ["settings", "keys"]: return      # the panel covers what follows
 	if OS.has_feature("web"): var ft := Loc.t("Full screen"); var fw := Kit.width(ft, 17, "bold") + 34; pill("full", Rect2(S.x - 40 - fw, 34, fw, 38), ft, Game.settings.full, func(): ui.set_full(not Game.settings.full))
 	Kit.text(self, Vector2(S.x - 40, S.y - 90), "v" + str(ProjectSettings.get_setting("application/config/version", "dev")), 14, Color(1, 1, 1, 0.75 * e), "bold", 2, 0, 4)
 
@@ -131,6 +134,27 @@ func _settings(S: Vector2) -> void:
 		lab.call("Start over"); pill("reset", Rect2(cx, y + g * 0.5 - minf(18.0, g * 0.5 - 2.0), cw, minf(36.0, g - 4.0)), Loc.t("Click again to erase everything") if confirm > 0.0 else Loc.t("Erase my progress"), confirm > 0.0, func():
 			if confirm <= 0.0: confirm = 4.0
 			else: confirm = 0.0; Game.reset_profile(); Game.save(); status = Loc.t("Progress erased. Fresh start."); status_bad = false, Kit.RED)
+
+func _keys(S: Vector2) -> void:
+	## What every key does. Click one, then press the key you would rather use.
+	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var w := minf(640.0, S.x - 640.0); var hh := minf(S.y - 150.0, 690.0); var r := Rect2(S.x - w - 40 + (1.0 - k) * 60.0, (S.y - hh) * 0.5 - 20, w, hh)
+	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Controls"), 32, Color(1, 1, 1, k), "head", 0, w * 0.42)
+	pill("keysreset", Rect2(r.end.x - 36 - w * 0.42, r.position.y + 22, w * 0.42, 36), Loc.t("Back to the usual keys"), false, func(): Game.settings.keys = {}; listen = ""; Game.save(); Game.changed.emit())
+	var ids: Array = Game.KEYS.keys(); var g := (hh - 128.0) / (ids.size() + 1); var y := r.position.y + 72.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.62; var cw := w * 0.38 - 36
+	for i in ids.size():
+		var id: String = ids[i]; var info := Loc.t(Game.KEYS[id][1]); var on: bool = listen == id
+		if id.length() == 2: info += "   " + Loc.t(Game.DRINKS[Game.DRINK_KEYS[int(id[1])]][1])
+		Kit.text(self, Vector2(lx, y + g * 0.5 + 6), info, 16, Color(1, 1, 1, k), "bold", 0, w * 0.62 - 50)
+		pill("key_" + id, Rect2(cx, y + 2, cw, g - 5), Loc.t("Press a key") if on else Game.key_name(id), on, func(): listen = "" if listen == id else id)
+		y += g
+	Kit.text(self, Vector2(lx, y + g * 0.5 + 6), Loc.t("Fire your two powers"), 16, Color(1, 1, 1, k), "bold", 0, w * 0.62 - 50); Kit.text(self, Vector2(cx + cw * 0.5, y + g * 0.5 + 6), Loc.t("Left and right mouse button"), 14, Color(Kit.DIM, k), "bold", 1, cw)
+	Kit.text(self, Vector2(lx, r.end.y - 24), Loc.t("Forward twice also sprints. Dashing makes you untouchable for a moment."), 14, Color(Kit.DIM, k), "body", 0, w - 72)
+
+func _input(e: InputEvent) -> void:
+	if listen == "" or not visible: return
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.physical_keycode != KEY_ESCAPE and e.physical_keycode != KEY_NONE: Game.rebind(listen, e.physical_keycode); Sfx.play("slot", -6.0)
+		listen = ""; get_viewport().set_input_as_handled()
 
 func _set_slider(x: float, id: String, lo: float, hi: float) -> void:
 	Game.settings[id] = lerpf(lo, hi, x); if id == "vol": Sfx.apply_volume()

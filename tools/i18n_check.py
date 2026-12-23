@@ -23,6 +23,7 @@ for d in ("core", "ui", "world", "actors", "combat", "."):
         for m in re.finditer(r"_label\([^\n]*?, " + STR + r", [\d.]+", t): add(m[1], f)
         for m in re.finditer(r"_drop\((?:" + STR + r" if online else )?" + STR, t): [add(x, f) for x in m.groups() if x]
         for m in re.finditer(r"lab\.call\(" + STR, t): add(m[1], f)
+        for m in re.finditer(r'"toastx", \[' + STR + r" if [^\n]*? else " + STR, t): add(m[2], f)
 mods = read("core/mods.gd")
 for m in re.finditer(r"_add\(" + STR + ", " + STR + r", \w+, \d+, -?\d+, " + STR + "(.*)", mods):
     add(m[2], "module"); add(m[3], "module")
@@ -31,6 +32,7 @@ for x in re.findall(r'"n": ' + STR, mods) + re.findall(r'"t": ' + STR, mods) + r
 add("Chaotic", "potential"); keys.pop("%s %s", None)
 game = read("core/game.gd")
 for m in re.finditer(r'\["([A-Z][^"]*)", ' + STR + ", [{C]", game): add(m[1], "perk/drink"); add(m[2], "perk/drink")
+for x in re.findall(r"\[KEY_\w+, " + STR, re.search(r"const KEYS := \{(.*?)\n\n", game, re.S)[1]): add(x, "key")
 geo = read("world/geo.gd")
 for n in ("BIOME_NAME", "BIOME_SUB"): [add(x, "place") for x in re.findall(STR, re.search(n + r" := \[(.*?)\]", geo)[1])]
 for x in re.findall(r'"n": ' + STR, geo): add(x, "place")

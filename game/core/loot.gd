@@ -36,4 +36,4 @@ static func _module(rng: RandomNumberGenerator, own: Array, tier: float) -> Stri
 
 static func boss(rng: RandomNumberGenerator, type: String, tier: int) -> Dictionary:
 	## The signature is certain. Everything else is a bonus.
-	return {"gold": 110 + 45 * tier, "items": ["m:" + BossDB.B[type].sig, "m:" + Mods.roll(rng, 3.0 + tier), "m:" + Mods.roll(rng, 3.0 + tier), Game.pack_pot(Mods.roll_potential(rng, 2.5 + tier * 0.8)), "heart"]}
+	return {"gold": 110 + 45 * tier, "items": ["m:" + BossDB.B[type].sig, "m:" + Mods.roll(rng, 3.0 + tier), "m:" + Mods.roll(rng, 3.0 + tier), Game.pack_pot(Mods.roll_potential(rng, 2.5 + tier * 0.8)), "potion"]}

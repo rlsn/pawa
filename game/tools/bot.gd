@@ -5,6 +5,8 @@ var shots: Array[Image] = []
 var scene := "combat"
 var P: Player
 var t0 := 0
+var fails := 0
+var blind := DisplayServer.get_name() == "headless"      # no pictures and no mouse: only the logic is tested
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--scene="): scene = a.trim_prefix("--scene=")
@@ -37,16 +39,21 @@ func _ready() -> void:
 func wait(s: float) -> void: await get_tree().create_timer(s).timeout
 
 func snap() -> void:
+	if blind: await get_tree().process_frame; return      # nothing is ever drawn, so waiting for a drawn frame would never end
 	await RenderingServer.frame_post_draw
 	var i := get_viewport().get_texture().get_image(); i.convert(Image.FORMAT_RGB8); i.resize(960, 540, Image.INTERPOLATE_BILINEAR); shots.append(i)
 
 func finish() -> void:
-	if shots.is_empty(): get_tree().quit(); return
+	## The last line is the proof that a scene ran to its end; the exit code says whether it passed.
+	if shots.is_empty(): _bye(); return
 	var n := shots.size(); var cols := 1 if n == 1 else 2; var sheet := Image.create(960 * cols, 540 * ceili(n / float(cols)), false, Image.FORMAT_RGB8)
 	for i in n: sheet.blit_rect(shots[i], Rect2i(0, 0, 960, 540), Vector2i((i % cols) * 960, int(i / cols) * 540))
 	sheet.save_jpg(ProjectSettings.globalize_path("res://").path_join("../shots/%s.jpg" % (scene + ("" if Loc.lang == "en" else "_" + Loc.lang))), 0.88)
 	print("[%s] done  fps %d  draws %d  units %d  hp %d  kills %d  gold %d  inv %s" % [scene, Engine.get_frames_per_second(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), Enemies.I.units.size(), int(P.hp) if P else 0, Game.stats.kills, Game.gold, str(Game.inv)])
-	get_tree().quit()
+	_bye()
+
+func _bye() -> void:
+	print("BOT DONE scene=%s fails=%d" % [scene, fails]); get_tree().quit(mini(fails, 100))
 
 func face(p: Vector3) -> void:
 	var d := (p - P.cam.global_position).normalized(); P.yaw = atan2(-d.x, -d.z); P.pitch = asin(clampf(d.y, -1, 1))
@@ -122,7 +129,7 @@ func s_build() -> void:
 	for k in 60: Game.add_mod(Mods.roll(Enemies.I.rng, 5.0), 1, true)
 	for k in 5: Game.pots.append(Mods.roll_potential(Enemies.I.rng, k * 1.2))
 	equip(0, ["home", "x2", "spark_t", "m_fire", "fire", "nail", "dmg", "pulse"]); equip(1, ["rocket", "add_d", "nade", "x3", "bees", "boom", "cryo"], {"rar": 2, "always": "m_zap"})
-	var check := func(n: String, ok: bool): print("  ", "ok   " if ok else "FAIL ", n)
+	var check := func(n: String, ok: bool): self.check(n, ok, "mouse" in n or "captured" in n or "cursor" in n or "drag" in n or "swaps" in n or "tooltip" in n or "back again" in n or "stops turning" in n or "click" in n or "inventory went" in n)
 	var key := func(k: Key, down: bool): var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = down; Input.parse_input_event(e)
 	var b: BuildUi = Game.ui.build; var sc: float = get_window().content_scale_factor * minf(get_window().size.x / 1536.0, get_window().size.y / 864.0)
 	var ptr := func(p: Vector2, btn := 0, down := false, rel := Vector2.ZERO):
@@ -195,7 +202,10 @@ func s_meltdown() -> void: await _boss("meltdown", [3.0, 5.5, 8.0], 9.0)
 func s_hermit() -> void: await _boss("hermit", [3.0, 5.5, 8.0], 9.0)
 func s_algorithm() -> void: World.I.tod = 0.85; await _boss("algorithm", [3.0, 5.5, 8.0], 9.0)
 
-func check(n: String, ok: bool) -> void: print("  ", "ok   " if ok else "FAIL ", n)
+func check(n: String, ok: bool, mouse := false) -> void:
+	if mouse and blind: print("  skip ", n, " (needs a real mouse)"); return
+	if not ok: fails += 1
+	print("  ", "ok   " if ok else "FAIL ", n)
 
 func s_econ() -> void:
 	Enemies.I.paused = true; Game.gold = 2000; var poi := Game.poi; P.god = true

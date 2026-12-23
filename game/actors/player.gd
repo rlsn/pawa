@@ -25,7 +25,10 @@ var jbuf := 0.0
 var dash_t := 0.0
 var dash_dir := Vector3.ZERO
 var dashes := 2.0
-var iframe := 0.0
+var iframe := 0.0              # nothing can touch you: dash, revive, blink
+var grace := 0.0; var worst := 0.0; var more := 0      # one blow often lands as several hits: see hurt()
+var run := false; var run_t := 0.0; var tap := 9.0      # sprinting without spending a dash
+var stuck_cd := 0.0
 var launched := false
 var hurt_t := 99.0
 var fire_t := 99.0
@@ -34,7 +37,7 @@ var sprinting := false
 var burn := 0.0; var tox := 0.0; var chill := 0.0; var wet_t := 0.0
 var swim := false
 var hurt_dirs: Array = []      # [world dir, age] for the HUD
-var dead_t := 0.0
+var dead_t := 0.0; var dead_max := 4.0
 var insure_cd := 0.0
 var kick := 0.0
 var cam_dist := 5.4
@@ -58,7 +61,6 @@ func _ready() -> void:
 	add_child(rig)
 	cam = Camera3D.new(); cam.far = 1500; cam.near = 0.08; cam.top_level = true; add_child(cam); cam.make_current()
 	max_hp = Game.max_hp(); hp = max_hp
-	Net.on("bump", func(_f, a): if can_be_hit(): hurt(a[0], 0, a[1], Enemies.I.boss))
 	Net.on("revive", func(f, _a): if down: _get_up(0.5); Game.toast(Loc.f("{0} picked you up", [Game.name_of(f)]), Color("8dffb0")))
 
 func center() -> Vector3: return global_position + Vector3.UP * 0.95
@@ -75,13 +77,18 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Game.ui.looking() and not Game.ui_open: turn(e.relative)
 	if not has_control(): return
 	if e is InputEventKey and e.pressed and not e.echo:
-		match e.physical_keycode:
-			KEY_SPACE: jbuf = 0.14
-			KEY_SHIFT: _dash()
-			KEY_1, KEY_2, KEY_3, KEY_4: Game.drink(Game.DRINK_KEYS[e.physical_keycode - KEY_1])
-			KEY_F: Game.poi.use()
+		var a := Game.act_of(e)
+		match a:
+			"jump": jbuf = 0.14
+			"dash": _dash()
+			"run": run = not run; run_t = 0.6
+			"fwd":
+				if tap < 0.28: run = true; run_t = 0.6
+				tap = 0.0
+			"d0", "d1", "d2", "d3": Game.drink(Game.DRINK_KEYS[int(a[1])])
+			"use": Game.poi.use()
 
-func _key(k: Key) -> bool: return bot.get(k, false) or (has_control() and bot.is_empty() and Input.is_physical_key_pressed(k))
+func _key(id: String) -> bool: return bot.get(Game.KEYS[id][0], false) or (has_control() and bot.is_empty() and Input.is_physical_key_pressed(Game.key(id) as Key))
 
 func _dash() -> void:
 	if dashes < 1.0 or dash_t > 0.0 or down: return
@@ -93,18 +100,21 @@ func _dash() -> void:
 	for i in 10: Fx.p(center() + Fx.rv() * 0.5, -dash_dir * 6.0, Game.HERO_COLORS[Game.color], 0.35, 0.3, 0.02, 0.0, 2.0)
 
 func _wish() -> Vector3:
-	var f := (1.0 if _key(KEY_W) else 0.0) - (1.0 if _key(KEY_S) else 0.0)
-	var r := (1.0 if _key(KEY_D) else 0.0) - (1.0 if _key(KEY_A) else 0.0)
+	var f := (1.0 if _key("fwd") else 0.0) - (1.0 if _key("back") else 0.0)
+	var r := (1.0 if _key("right") else 0.0) - (1.0 if _key("left") else 0.0)
 	return (aim_flat() * f + aim_flat().cross(Vector3.UP) * r).normalized()
 
 func _physics_process(dt: float) -> void:
 	if not Game.playing: return
-	iframe = maxf(iframe - dt, 0.0); hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
+	iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); stuck_cd = maxf(stuck_cd - dt, 0.0); tap += dt; hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
 	dashes = minf(dashes + dt * 0.45 * (1.0 + Game.stat("dash")), 2.0 + Game.stat("dashes"))
 	_status(dt)
 	var wish := _wish() if not down else Vector3.ZERO
 	var firing := fire_t < 0.35
-	sprinting = _key(KEY_SHIFT) and wish.dot(aim_flat()) > 0.25 and not swim
+	var fwd := wish.dot(aim_flat()) > 0.25
+	run_t = 0.35 if fwd and run_t <= 0.35 else run_t - dt
+	if run_t <= 0.0 or down: run = false      # letting go of forward ends it
+	sprinting = (run or _key("dash")) and fwd and not swim
 	# uninterrupted sprinting builds into a fast travel-friendly "flow"
 	flow = move_toward(flow, 1.0 if sprinting and fire_t > 1.2 and hurt_t > 2.0 else 0.0, dt * (0.4 if sprinting and fire_t > 1.2 else 3.0))
 	var sp := (WALK if not sprinting else lerpf(SPRINT, FLOW, smoothstep(0.35, 1.0, flow))) * (1.0 + Game.stat("speed")) * (1.0 - chill * 0.45)
@@ -131,7 +141,7 @@ func _physics_process(dt: float) -> void:
 		velocity.y = lerpf(velocity.y, (-0.55 - global_position.y) * 5.0, 1.0 - exp(-dt * 5.0)); velocity.x *= exp(-dt * 0.8); velocity.z *= exp(-dt * 0.8)
 		if jbuf > 0.0: velocity.y = JUMP; jbuf = 0.0; jumps = 1 + int(Game.stat("jumps")); Sfx.play("splash", -10.0)
 	else:
-		var g := 24.0 if launched and velocity.y > 0.0 else (GRAV * (0.72 if velocity.y > 0.0 and _key(KEY_SPACE) else 1.0))
+		var g := 24.0 if launched and velocity.y > 0.0 else (GRAV * (0.72 if velocity.y > 0.0 and _key("jump") else 1.0))
 		velocity.y = maxf(velocity.y - g * dt, -58.0)
 		if jbuf > 0.0 and not down:
 			if coyote > 0.0: _jump(JUMP); coyote = 0.0
@@ -225,9 +235,16 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false) -> void:
 	if not dot and iframe > 0.0: return
 	dmg *= maxf(1.0 - Game.stat("armor"), 0.3) * (0.5 if Game.buff.soup > 0.0 else 1.0)
 	if dmg <= 0.0: velocity += kb; return
+	if not dot:
+		# A direct hit and its own blast, or a volley, land within a moment. The hardest part counts in full and the
+		# rest adds a little, in whichever order they arrive, so a direct hit is never milder than a near miss.
+		if grace > 0.0:
+			if more >= 4: return
+			more += 1; kb = Vector3.ZERO; var d := maxf(dmg - worst, 0.0) + 0.2 * minf(dmg, worst); worst = maxf(worst, dmg); dmg = d
+		else: grace = 0.12; worst = dmg; more = 0
 	hp -= dmg
 	if not dot:
-		iframe = 0.12; velocity += kb; hurt_t = 0.0; flow = 0.0
+		velocity += kb; hurt_t = 0.0; flow = 0.0
 		rig.fx(1.0, Color(0, 0, 0, 0)); Sfx.play("hurt", -6.0); Fx.I.add_shake(clampf(dmg * 0.018, 0.1, 0.6))
 		if is_instance_valid(src): hurt_dirs.append([(src.global_position - global_position).normalized(), 0.0])
 		if el & Mods.FIRE and wet_t <= 0.0: burn = 2.5
@@ -245,6 +262,7 @@ func heal(v: float, show: bool) -> void:
 
 func _status(dt: float) -> void:
 	if down:
+		if dead_t > 4.0 and Game.players().all(func(p): return p.down): dead_t = 4.0; dead_max = 4.0      # nobody left to pick you up
 		dead_t -= dt
 		if dead_t <= 0.0: respawn()
 		return
@@ -260,10 +278,10 @@ func _die() -> void:
 		insure_cd = 180.0; hp = max_hp * 0.5; iframe = 2.0
 		Game.toast(Loc.t("Life Insurance paid out"), Color("ffd23f"), "perk"); Fx.shell(center(), 5.0, Color("ffd23f"), 0.6); return
 	hp = 0.0; down = true; Game.stats.deaths += 1; burn = 0.0; tox = 0.0
-	dead_t = 14.0 if not Game.puppets.is_empty() else 4.0
+	dead_t = 14.0 if not Game.puppets.is_empty() else 4.0; dead_max = dead_t
 	var lost := int(Game.gold * 0.3)
 	Game.gold -= lost
-	if lost > 0: Game.drops.add(center(), lost, [], -1)
+	if lost > 0: Game.drops.add(center(), lost, [], -1); Game.toast(Loc.f("You dropped {0} coins where you fell", [lost]), Color("ffd23f"), "", Loc.t("Walk back and pick them up"))
 	Fx.boom(center(), 3.0, 0, Game.HERO_COLORS[Game.color]); Sfx.play("down", 0.0)
 	Net.send_all("pdown", [])
 
@@ -271,15 +289,40 @@ func _get_up(f: float) -> void:
 	down = false; hp = max_hp * f; iframe = 2.5; velocity = Vector3.ZERO
 	Fx.shell(center(), 3.0, Color("8dffb0"), 0.5); Sfx.play("pickup_rare", -2.0)
 
+func unstuck() -> void:
+	## Out of whatever you are wedged in, a few steps away. It is not a heal and not a way to travel.
+	if down or stuck_cd > 0.0: return
+	stuck_cd = 5.0; var o := global_position; var to := Vector3.INF
+	for i in 88:
+		var a := i * 2.4; var r := 2.0 + i / 8 * 1.0; var x := o.x + cos(a) * r; var z := o.z + sin(a) * r; var y := World.I.height(x, z)
+		if y < 0.0 or Vector2(x, z).length() > 1000.0 or World.I.blocked(x, z) or not Combat.I._ray(Vector3(x, y + 0.3, z), Vector3(x, y + 6.0, z), 1 | 8).is_empty(): continue
+		to = Vector3(x, y + 0.2, z); break
+	if to == Vector3.INF: to = _camp()
+	global_position = to; velocity = Vector3.ZERO; dash_t = 0.0; Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -8.0)
+
 func respawn() -> void:
+	global_position = _camp()
+	_get_up(1.0); iframe = 3.0
+	for p in Game.powers: p.mana = p.pot.mana
+
+func _camp() -> Vector3:      # the nearest station you know
 	var best := spawn_point; var bd := 1e9
 	for p in World.I.data.poi:
 		if p.t == "station" and Game.stations.has(str(p.id)):
 			var d: float = p.p.distance_to(global_position)
 			if d < bd: bd = d; best = p.p + Vector3(0, 0.3, 3.0)
-	global_position = best
-	_get_up(1.0); iframe = 3.0
-	for p in Game.powers: p.mana = p.pot.mana
+	return best
+
+func _cam_ray(a: Vector3, b: Vector3) -> Dictionary:
+	## The camera stops at walls and at things big enough to fill the screen, not at every trunk and lamp post.
+	if Combat.I == null: return {}
+	var h: Dictionary = Combat.I._ray(a, b, 1); var to: Vector3 = h.position if h else b; var from := a
+	for i in 4:
+		var p: Dictionary = Combat.I._ray(from, to, 8)
+		if p.is_empty(): return h
+		if World.I.bulky(p.collider, p.shape): return p
+		from = p.position + (to - a).normalized() * 0.05
+	return h
 
 # ------------------------------------------------------------------ camera and looks
 func _process(dt: float) -> void:
@@ -293,9 +336,9 @@ func _process(dt: float) -> void:
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, aimp)
 	var focus := global_position + Vector3.UP * 1.75 + b.x * 0.95
 	var want := 5.2 + flow * 0.9 + (3.0 if Game.boss and Game.boss.position.distance_to(global_position) < 110.0 else 0.0)
-	var h := Combat.I._ray(global_position + Vector3.UP * 1.6, focus, 1) if Combat.I else {}
+	var h := _cam_ray(global_position + Vector3.UP * 1.6, focus)
 	if h: focus = h.position + h.normal * 0.1
-	h = Combat.I._ray(focus, focus + b.z * (want + 0.3), 1) if Combat.I else {}
+	h = _cam_ray(focus, focus + b.z * (want + 0.3))
 	var d: float = (focus.distance_to(h.position) - 0.3) if h else want
 	cam_dist = minf(lerpf(cam_dist, want, 1.0 - exp(-dt * 6.0)), maxf(d, 0.4))
 	# with the editor docked on the right, slide over so you stay in the open part of the screen

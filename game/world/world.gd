@@ -34,7 +34,16 @@ var fog_tint := Color("bcd7ee")
 var grass: MultiMeshInstance3D
 var height_err := 0.0
 
+var walls: StaticBody3D; var wall_shapes := {}
+
 func _init() -> void: I = self
+func _exit_tree() -> void:
+	## Shapes made straight on the physics server are ours to free, once nothing uses them.
+	if walls: walls.free(); walls = null
+	for k in prop_body: if is_instance_valid(prop_body[k].body): prop_body[k].body.free()
+	prop_body.clear()
+	for r in wall_shapes.values() + prop_shapes.values(): PhysicsServer3D.free_rid(r)
+	wall_shapes.clear(); prop_shapes.clear()
 
 func setup(progress := Callable()) -> void:
 	data = load("res://data/world.res")
@@ -76,6 +85,10 @@ func blocked(x: float, z: float) -> bool:
 	var i := int((x + Geo.HALF) * 0.5); var j := int((z + Geo.HALF) * 0.5)
 	if i < 0 or j < 0 or i > 1023 or j > 1023: return true
 	return blk[j * 1024 + i] != 0
+
+func on_road(x: float, z: float) -> bool:
+	var i := int((x + Geo.HALF) * 0.5); var j := int((z + Geo.HALF) * 0.5)
+	return i >= 0 and j >= 0 and i < 1024 and j < 1024 and data.map.get_pixel(i, j).a < 0.25      # alpha is the distance to a road over 24 m
 
 func ground_ray(p: Vector3, up := 2.0, down := 60.0) -> float:
 	## Highest walkable surface under p (roofs included).
@@ -168,11 +181,12 @@ func _mmi(mesh: Mesh, mat: Material, bf: PackedFloat32Array, custom: bool, far: 
 func _colliders() -> void:
 	var body := StaticBody3D.new(); body.collision_layer = 1; body.collision_mask = 0
 	add_child(body)
+	walls = body
 	var b := data.boxes
 	for i in b.size() / 7:
-		var o := i * 7
-		var rid := PhysicsServer3D.box_shape_create()
-		PhysicsServer3D.shape_set_data(rid, Vector3(b[o + 3], b[o + 4], b[o + 5]) * 0.5)
+		var o := i * 7; var half := Vector3(b[o + 3], b[o + 4], b[o + 5]) * 0.5
+		if not wall_shapes.has(half): wall_shapes[half] = PhysicsServer3D.box_shape_create(); PhysicsServer3D.shape_set_data(wall_shapes[half], half)
+		var rid: RID = wall_shapes[half]
 		PhysicsServer3D.body_add_shape(body.get_rid(), rid, Transform3D(Basis(Vector3.UP, b[o + 6]), Vector3(b[o], b[o + 1], b[o + 2])))
 
 const CAR_TINT := [Color("e84a4a"), Color("4a7de8"), Color("f2f2f2"), Color("ffc93d"), Color("3fb58a"), Color("8a6ae0"), Color("4a4f5e"), Color("ff8a3d")]
@@ -343,6 +357,13 @@ func _build_prop_body(k: Vector2i) -> void:
 	prop_body[k] = {"body": body, "list": list}
 
 func _pk(k: Vector2i, t: String, i: int) -> String: return "%d,%d,%s,%d" % [k.x, k.y, t, i]
+
+func bulky(body: Object, shape: int) -> bool:
+	if not body.has_meta("props") or not prop_body.has(body.get_meta("props")): return false
+	var l: Array = prop_body[body.get_meta("props")].list
+	if shape >= l.size(): return false
+	var inf: Dictionary = PropLib.INFO[l[shape][0]]
+	return inf.r >= 0.55 and inf.h >= 1.4
 
 func hit_prop(body: Object, shape: int, dmg: float) -> void:
 	## Local player damaged a prop. Breaking it is announced to everyone.

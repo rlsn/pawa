@@ -43,7 +43,7 @@ func _ready() -> void:
 	var mt := ShaderMaterial.new(); mt.shader = load("res://shaders/proj.gdshader")
 	for v in ["bolt", "orb", "bigorb", "shard", "disc", "rocket", "ball", "bigball", "card", "sign", "bee", "cat", "wave", "hole", "nado", "car", "drone"]:
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = false; mm.use_custom_data = true
-		mm.mesh = _shape(v); mm.instance_count = 420 if v == "bolt" else 160; mm.visible_instance_count = 0
+		mm.mesh = _shape(v); mm.instance_count = PCAP; mm.visible_instance_count = 0
 		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mt
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.custom_aabb = AABB(Vector3.ONE * -5000, Vector3.ONE * 10000)
@@ -90,6 +90,29 @@ func _shape(v: String) -> Mesh:
 			m.box(Vector3.ZERO, Vector3(0.6, 0.2, 0.6), Color("e8ecf4"), 0.7); m.ball(Vector3(0, -0.12, -0.2), Vector3.ONE * 0.14, G, 6, 4)
 			for q in [[1, 1], [-1, 1], [1, -1], [-1, -1]]: m.cyl(Vector3(q[0] * 0.45, 0.12, q[1] * 0.45), 0.26, 0.26, 0.03, G, 8)
 	return m.mesh()
+
+func clear() -> void:
+	projs.clear(); hits.clear()
+	for z in zones: z.node.queue_free()
+	for t in teles: t.node.queue_free()
+	for g in rings: g.n.queue_free()
+	zones.clear(); teles.clear(); rings.clear()
+
+func _add(p: Proj) -> void:
+	## A full pool recycles a shot that has nearly run its course. Yours go first: a wild build must never delete what the enemies fired.
+	if projs.size() >= PCAP:
+		var at := randi() % PCAP; var best := -1; var age := -1.0; var seen := 0
+		for k in PCAP:
+			var q := projs[(at + k) % PCAP]
+			if q.c.team == 1: continue
+			seen += 1
+			if q.age / q.life > age: age = q.age / q.life; best = (at + k) % PCAP
+			if seen > 20: break
+		if best < 0:
+			if p.c.team == 0: return
+			best = 0
+		projs[best] = p; return
+	projs.append(p)
 
 # ------------------------------------------------------------------ casting
 func cast(ctx: Dictionary, tree: Array, origin: Vector3, dir: Vector3) -> void:
@@ -147,9 +170,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 		else: p.dmg *= 0.5
 	match d.kind:
 		"zap", "laser", "orbital", "meteor", "boom", "heal", "shield", "slow", "blink", "lift": _instant(p, dir, depth)
-		_:
-			if projs.size() >= PCAP: projs.pop_front()
-			projs.append(p)
+		_: _add(p)
 
 var _stag := 0
 func _instant(p: Proj, dir: Vector3, depth: int) -> void:
@@ -158,7 +179,7 @@ func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 		"boom": _finish(p, Vector3.UP, null)
 		"lift":
 			explode(p.pos, p.xr, p.xd, p.el, c, p.kb, Mods.get_mod("lift").c)
-			if c.auth and c.team == 0 and depth == 0: Game.player.launch(19.0)
+			if c.auth and c.team == 0 and depth == 0 and Game.player: Game.player.launch(19.0)
 			_trigger(p, p.pos, dir)
 		"heal": add_zone("heal", _floor(p.pos), p.r, p.life, p.dmg, 0, c); _trigger(p, p.pos, dir)
 		"shield":
@@ -169,7 +190,7 @@ func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 			var h := _ray(p.pos, p.pos + dir * p.life, 1 | 8)
 			var to: Vector3 = h.position - dir * 0.8 if h else p.pos + dir * p.life
 			Fx.beam(p.pos, to, p.col, 0.8, 0.3); Fx.shell(to, 2.0, p.col, 0.3)
-			if c.auth and c.team == 0: Game.player.teleport(to)
+			if c.auth and c.team == 0 and Game.player: Game.player.teleport(to)
 			_trigger(p, to, dir)
 		"orbital", "meteor":
 			var h := _ray(p.pos, p.pos + dir * 90.0, 1 | 8 | (4 if c.team == 0 else 0))
@@ -180,7 +201,7 @@ func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 				var from := at + Vector3(c.rng.randf_range(-14, 14), 48, c.rng.randf_range(-14, 14))
 				p.pos = from; p.ppos = from; p.vel = (at - from).normalized() * 62.0 * c.sp; p.life = 4.0
 				p.fl |= Mods.F_DROP
-				projs.append(p)
+				_add(p)
 				_tele_visual(at, p.xr, (at - from).length() / p.vel.length(), p.col)
 		"zap", "laser":
 			_hitscan(p, dir)
@@ -277,6 +298,8 @@ func _step(p: Proj, dt: float) -> void:
 	if (p.home > 0.0 or p.fl & Mods.F_AUTOAIM) and sp > 0.5:
 		p.retgt -= dt
 		if p.retgt <= 0.0 or not is_instance_valid(p.tgt): p.retgt = 0.2; p.tgt = nearest(p.pos, 34.0, c.team, p.hit)
+		if is_instance_valid(p.tgt):
+			if p.tgt == Game.player and p.tgt.iframe > 0.0 and p.tgt.center().distance_to(p.pos) < 4.5: _shake_off(p); p.tgt = null
 		if is_instance_valid(p.tgt):
 			var want: Vector3 = (p.tgt.center() - p.pos).normalized()
 			if p.home > 0.0: p.vel = p.vel.normalized().slerp(want, clampf(p.home * dt, 0, 1)) * p.vel.length() if absf(p.vel.normalized().dot(want)) < 0.9999 else want * p.vel.length()
@@ -387,6 +410,8 @@ func _bounce_back(p: Proj, z: Zone) -> void:
 	p.dmg *= 2.2 if z.c.team == 0 else 0.45; p.xd *= 2.2 if z.c.team == 0 else 0.45; p.c = z.c; p.hit.clear(); p.age = 0.0; p.sub = null; p.trig = 0; p.home = 0.0; p.fl &= ~(Mods.F_BOOMER | Mods.F_ORBIT)
 	p.col = Color("ffe27a") if z.c.team == 0 else Color("ff5a4a")
 
+func _shake_off(p: Proj) -> void: p.home = 0.0; p.fl &= ~Mods.F_AUTOAIM      # dodged: it flies on instead of turning around for another try
+
 func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 	## Swept contact with whoever this shot can hurt. Returns true when the projectile is spent.
 	var c := p.c
@@ -399,7 +424,9 @@ func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 			var o := cp - q; o.y *= 0.62
 			if o.length() < p.r + 0.42:
 				if t == pl:
-					if not pl.can_be_hit(): continue
+					if not pl.can_be_hit():
+						if not pl.down: p.hit[t.get_instance_id()] = true; _shake_off(p)
+						continue
 					pl.hurt(p.dmg, p.el, p.vel.normalized() * p.kb, c.src)
 				p.hit[t.get_instance_id()] = true
 				p.pos = cp
@@ -411,14 +438,15 @@ func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 		var ox := e.position.x - a.x
 		if ox > 9.0 or ox < -9.0: continue
 		var q := e.center()
-		var reach := e.rad + p.r
+		var reach := e.hr + p.r
 		ox = q.x - a.x; var oz := q.z - a.z
 		if ox * ox + oz * oz > (reach + L) * (reach + L) or p.hit.has(e.eid) or e.dead: continue
-		var cp := q if L < 0.001 else Geometry3D.get_closest_point_to_segment(q, a, b)
-		var ov: Vector3 = cp - q
-		if L < 0.001: ov = a - q; cp = a
-		ov.y *= e.rad / maxf(e.half, 0.1)
-		if ov.length() < reach:
+		var cp := a
+		if e.hs > 0.0:             # same capsule the crosshair and hitscan rays see
+			if L < 0.001: q.y = clampf(a.y, q.y - e.hs, q.y + e.hs)
+			else: var two := Geometry3D.get_closest_points_between_segments(a, b, q - Vector3.UP * e.hs, q + Vector3.UP * e.hs); cp = two[0]; q = two[1]
+		elif L >= 0.001: cp = Geometry3D.get_closest_point_to_segment(q, a, b)
+		if cp.distance_squared_to(q) < reach * reach:
 			p.hit[e.eid] = true
 			_strike(p, e, p.vel.normalized() if L > 0.001 else Vector3.UP, cp)
 			if e.reflects(p, cp): p.vel = p.vel.bounce(-p.vel.normalized()); return false
@@ -462,7 +490,7 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	if dmg >= 0.5: Fx.number(at, dmg, col, iscrit)
 	e.flash = 1.0
 	Game.on_hit(iscrit, dmg)
-	if steal > 0.0: Game.player.heal(dmg * steal, false)
+	if steal > 0.0 and Game.player: Game.player.heal(dmg * steal, false)
 
 func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 	if p.dead: return
@@ -475,7 +503,7 @@ func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 			add_zone(k, _floor(p.pos), p.xr * 1.35, 6.0, maxf(p.dmg * 0.55, 3.0), 0, c)
 			Sfx.at("splash", p.pos, -6.0)
 		"tele":
-			if c.auth and c.team == 0: Game.player.teleport(p.pos + n * 0.6)
+			if c.auth and c.team == 0 and Game.player: Game.player.teleport(p.pos + n * 0.6)
 			Fx.shell(p.pos, 2.4, p.col, 0.35)
 		"fworks":
 			var em := Mods.get_mod("ember")
@@ -527,7 +555,7 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 				var d := maxf(o.length() - e.rad, 0.0)
 				if d < r: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, e.center(), c, crit, fl)
 			var pl: Node3D = Game.player
-			var po: Vector3 = pl.center() - pos
+			var po: Vector3 = pl.center() - pos if pl else Vector3.INF
 			if po.length() < r and kb > 5.0: pl.velocity += (po.normalized() + Vector3.UP * 0.7) * kb * 0.95
 			World.I.blast_props(pos, r * 0.85, dmg)
 	else:

@@ -15,11 +15,16 @@ var hold := 0.0
 var clock := 0.0
 var spawnp := Vector3(0, 10, 470)
 var music_box := {}
+var owing := {}                # what you paid for but have not received yet: key -> [coins, seconds]
+var arcs := {}                 # arcade id -> running wave {left, t, ids, lv, fail}; shared so a new host can finish it
+var free := {}                 # camp id -> true once its monsters are beaten: the chests there cost nothing
+var _camp_of := {}
 
 func _ready() -> void:
 	for p in World.I.data.poi: _make(p)
 	_relabel(); Game.lang_changed.connect(_relabel)
 	Net.on("open", _on_open); Net.on("opened", _on_opened); Net.on("arcade", _on_arcade); Net.on("summon", _on_summon)
+	Net.on("nope", func(_f, a): _refund(a[0]))
 
 func _mesh(m: Mk, p: Vector3, yaw := 0.0, far := 220.0, glow := Color.WHITE) -> MeshInstance3D:
 	var n := MeshInstance3D.new(); n.mesh = m.mesh(); n.position = p; n.rotation.y = yaw; n.visibility_range_end = far
@@ -102,6 +107,39 @@ func refresh() -> void:
 	for id in nodes:
 		if nodes[id].d.t == "chest": _show_open(id, opened.has(id))
 
+func loose() -> int:
+	var n := 0
+	for k in owing: n += owing[k][0]
+	return n
+
+func settle() -> void: Game.gold += loose(); owing.clear()
+
+func reset() -> void:
+	settle(); near = {}; hold = 0.0; free.clear()
+	for id in arcs: opened.erase(id)
+	arcs.clear(); refresh()
+
+func _refund(k) -> void:
+	if not owing.has(k): return
+	Game.gold += owing[k][0]; owing.erase(k); Game.changed.emit(); Game.toast(Loc.t("Somebody else got there first. Coins returned."), Color("ffd23f"))
+
+func open_left() -> Dictionary:
+	var d := {}
+	for id in opened: d[id] = RESPAWN - (World.I.gt - opened[id])
+	return d
+
+func apply_open(d: Dictionary) -> void:
+	opened = {}
+	for id in d: opened[id] = World.I.gt - (RESPAWN - d[id])
+	refresh()
+
+func camp_of(id: int) -> int:
+	## The monster camp a chest belongs to, or -1.
+	if not _camp_of.has(id):
+		_camp_of[id] = -1
+		for c in Enemies.I.camps: if c.p.distance_to(nodes[id].d.p) < 26.0: _camp_of[id] = c.id
+	return _camp_of[id]
+
 func _show_open(id: int, o: bool) -> void:
 	var n: MeshInstance3D = nodes[id].node
 	n.material_override.set_shader_parameter("tint", Color(0.35, 0.35, 0.38) if o else Color.WHITE); n.material_override.set_shader_parameter("glow_col", Color("20222c") if o else Color("ffe07a"))
@@ -129,6 +167,10 @@ func it_desc(it) -> String:
 # ------------------------------------------------------------------ interaction
 func _process(dt: float) -> void:
 	clock += dt
+	for k in owing.keys():
+		owing[k][1] += dt
+		if owing[k][1] > 6.0: _refund(k)
+	if Net.is_host and Game.playing: _run_arcades(dt)
 	var pl := Game.player
 	if pl == null or not Game.playing: return
 	var c := pl.global_position
@@ -147,7 +189,7 @@ func _process(dt: float) -> void:
 		var pr := _prompt(id, d)
 		if pr != "":
 			bd = dist; near = {"id": id, "d": d, "text": pr}
-			if d.t == "chest": near["cost"] = _cost(d)
+			if d.t == "chest" and _cost(d) > 0: near["cost"] = _cost(d)
 			elif d.t == "gacha": near["cost"] = 50 + 15 * Game.tier()
 	for id in stock:
 		var s: Dictionary = stock[id]
@@ -157,7 +199,7 @@ func _process(dt: float) -> void:
 		if s.rp.distance_to(c) < minf(bd, 2.4): bd = s.rp.distance_to(c); near = {"restock": id, "text": Loc.t("Restock the shelves"), "cost": 40}
 	for q in Game.puppets.values():
 		if q.down and q.global_position.distance_to(c) < 3.2: near = {"rev": q.pid, "text": Loc.f("Hold to pick up {0}", [q.pname])}
-	if near.has("rev") and Input.is_physical_key_pressed(KEY_F) and not pl.down:
+	if near.has("rev") and pl._key("use") and not pl.down:
 		hold += dt
 		if hold > 1.6: hold = 0.0; Net.send_to(near.rev, "revive", [])
 	else: hold = 0.0
@@ -166,18 +208,18 @@ func _process(dt: float) -> void:
 
 func _prompt(id: int, d: Dictionary) -> String:
 	match d.t:
-		"chest": return "" if opened.has(id) else Loc.f("Open {0}", [Loc.t(CHEST[d.k][0])])
+		"chest": return "" if opened.has(id) or owing.has(id) else (Loc.f("Open {0}", [Loc.t(CHEST[d.k][0])]) if _cost(d) > 0 else Loc.f("Open {0}: free, the camp is yours", [Loc.t(CHEST[d.k][0])]))
 		"gacha": return Loc.t("Pull the gacha")
 		"arcade": return "" if opened.has(id) else Loc.t("Insert coin: survive the wave, win the prize")
 		"blood": return Loc.t("Sell 40% of your HP for coins")
 		"station": return Loc.t("Ride the metro")
 		"beacon":
-			if Game.boss: return ""
+			if Game.boss: return Loc.f("{0} is being fought right now. One at a time.", [Loc.t(Geo.BOSS_NAME[Game.boss.type])])
 			if d.boss == "algorithm" and Game.tier() < 5 and not Game.bosses_down.has("algorithm"): return Loc.f("THE ALGORITHM ignores you. Defeat the other bosses first: {0} of 5", [Game.tier()])
 			return Loc.f("Challenge {0}", [Loc.t(Geo.BOSS_NAME[d.boss])])
 	return ""
 
-func _cost(d: Dictionary) -> int: return int(CHEST[d.k][1] * (1.0 + 0.35 * Game.tier()))
+func _cost(d: Dictionary) -> int: return 0 if free.has(camp_of(d.id)) else int(CHEST[d.k][1] * (1.0 + 0.35 * Game.tier()))
 
 func use() -> void:
 	if near.is_empty(): return
@@ -191,7 +233,10 @@ func use() -> void:
 	if not near.has("id"): return
 	var id: int = near.id; var d: Dictionary = near.d
 	match d.t:
-		"chest": if Game.spend(_cost(d)): Net.to_host("open", [id]); Game.did("loot")
+		"chest":
+			if owing.has(id): return
+			var c := _cost(d)
+			if Game.spend(c): owing[id] = [c, 0.0]; Net.to_host("open", [id, Game.stat("luck")]); Game.did("loot")
 		"gacha": if Game.spend(50 + 15 * Game.tier()): _gacha(d)
 		"arcade": Net.to_host("arcade", [id])
 		"blood":
@@ -200,14 +245,17 @@ func use() -> void:
 			Game.player.hp -= h; Game.player.hurt_t = 0; Sfx.play("hurt", -4.0); Game.drops.add(d.p + Vector3.UP * 1.5, 22 + 11 * Game.tier(), [], -1); Fx.sparks(d.p + Vector3.UP * 1.3, Color("ff2d4a"), 16, 8.0)
 		"station": Game.ui.open_map(true)
 		"beacon":
-			if d.boss == "algorithm" and Game.tier() < 5 and not Game.bosses_down.has("algorithm"): Sfx.play("deny", -4.0); return
+			if Game.boss or (d.boss == "algorithm" and Game.tier() < 5 and not Game.bosses_down.has("algorithm")): Sfx.play("deny", -4.0); return
 			Net.to_host("summon", [id])
 
 func _gacha(d: Dictionary) -> void:
 	var r := RandomNumberGenerator.new(); r.randomize()
 	var v := r.randf(); var pos: Vector3 = d.p + Vector3.UP * 1.6
 	Sfx.play("gacha", 0.0); Fx.sparks(pos, Color("ff8ac0"), 20, 9.0)
-	await get_tree().create_timer(0.9).timeout
+	var key := "g%d" % r.randi(); owing[key] = [50 + 15 * Game.tier(), 0.0]
+	Game.later(0.9, func(): owing.erase(key); _gacha_pay(r, v, pos))
+
+func _gacha_pay(r: RandomNumberGenerator, v: float, pos: Vector3) -> void:
 	var its := []; var g := 0; var t := 1.0 + Game.tier() + Game.stat("luck")
 	if v < 0.08: Game.toast(Loc.t("Gacha: a single coin. Thrilling."), Color("c9d1e0")); g = 1
 	elif v < 0.62: its = ["m:" + Mods.roll(r, t)]
@@ -218,8 +266,9 @@ func _gacha(d: Dictionary) -> void:
 	Fx.shell(pos, 3.0, Color("ff8ac0"), 0.4); Game.drops.add(pos, g, its, -1)
 
 func _on_open(from: int, a: Array) -> void:
-	if not Net.is_host or opened.has(a[0]) or not nodes.has(a[0]): return
-	var d: Dictionary = nodes[a[0]].d; var r := Enemies.I.rng; var its := []; var t: float = Enemies.I.level_at(d.p) + [0.0, 1.4, 3.2][d.k] + Game.stat("luck")
+	if not Net.is_host or not nodes.has(a[0]): return
+	if opened.has(a[0]): Net.send_to(from, "nope", [a[0]]); return
+	var d: Dictionary = nodes[a[0]].d; var r := Enemies.I.rng; var its := []; var t: float = Enemies.I.level_at(d.p) + [0.0, 1.4, 3.2][d.k] + float(a[1] if a.size() > 1 else 0.0)      # the opener's luck, not the host's
 	for i in [1, 2, 3][d.k]: its.append("m:" + Mods.roll(r, t))
 	if r.randf() < [0.12, 0.35, 0.9][d.k]: its.append(Game.pack_pot(Mods.roll_potential(r, t)))
 	if r.randf() < 0.3: its.append("potion")
@@ -227,8 +276,13 @@ func _on_open(from: int, a: Array) -> void:
 
 func _on_opened(_f: int, a: Array) -> void:
 	var id: int = a[0]
-	if not a[4]: opened.erase(id); if nodes[id].d.t == "chest": _show_open(id, false); return
+	if not a[4]:
+		opened.erase(id)
+		if nodes[id].d.t == "chest": _show_open(id, false)
+		return
 	opened[id] = World.I.gt
+	if a[1] == Net.my_id: owing.erase(id)
+	else: _refund(id)
 	var d: Dictionary = nodes[id].d
 	if d.t != "chest": return
 	_show_open(id, true)
@@ -239,17 +293,33 @@ func _on_arcade(_from: int, a: Array) -> void:
 	if not Net.is_host or opened.has(a[0]): return
 	var d: Dictionary = nodes[a[0]].d
 	Net.cast_all("opened", [a[0], 0, [], 0, true]); Net.cast_all("toastx", ["ARCADE: defeat the wave!"])
-	var lv := Enemies.I.level_at(d.p) + 0.5; var wave := []
-	for i in 6 + Game.players().size():
-		await get_tree().create_timer(0.22).timeout
-		var q := Enemies.I._spot(d.p, 7.0, 16.0)
-		if q == Vector3.INF: q = d.p + Vector3(randf_range(-6, 6), 0.2, randf_range(-6, 6))
-		var t := EnemyDB.pick(Enemies.I.rng, World.I.biome(q.x, q.z)); if EnemyDB.E[t].ai == "fly": q.y += 5
-		wave.append(Enemies.I.spawn(t, q, lv, randi() % 4 if i == 0 else -1))
-	while wave.any(func(e): return is_instance_valid(e) and not e.dead): await get_tree().create_timer(0.5).timeout
-	var its := []; for i in 3: its.append("m:" + Mods.roll(Enemies.I.rng, lv + 2.0))
-	its.append(Game.pack_pot(Mods.roll_potential(Enemies.I.rng, lv + 1.5)))
-	Net.cast_all("toastx", ["HIGH SCORE! Prize dispensed."]); Net.cast_all("drop", [d.p + Vector3.UP * 2, 60, its])
+	arcs[a[0]] = {"left": 6 + _near(d.p), "t": 0.22, "ids": [], "lv": Enemies.I.level_at(d.p) + 0.5, "fail": false}
+
+func _near(p: Vector3) -> int: return Game.players().filter(func(q): return q.global_position.distance_to(p) < 120.0).size()
+
+func wandered(eid: int) -> void:      # an arcade monster was left behind rather than beaten
+	for id in arcs: if eid in arcs[id].ids: arcs[id].fail = true
+
+func _run_arcades(dt: float) -> void:
+	for id in arcs.keys():
+		var w: Dictionary = arcs[id]; var d: Dictionary = nodes[id].d
+		w.t -= dt
+		if w.t > 0.0: continue
+		if w.left > 0:
+			w.t = 0.22
+			var q := Enemies.I._spot(d.p, 7.0, 16.0)
+			if q == Vector3.INF: q = d.p + Vector3(randf_range(-6, 6), 0.2, randf_range(-6, 6))
+			var t := EnemyDB.pick(Enemies.I.rng, World.I.biome(q.x, q.z)); if EnemyDB.E[t].ai == "fly": q.y += 5
+			w.ids.append(Enemies.I.spawn(t, q, w.lv, randi() % 4 if w.ids.is_empty() else -1).eid); w.left -= 1
+			continue
+		w.t = 0.5
+		w.ids = w.ids.filter(func(i): return Enemies.I.by_id.has(i))
+		if not w.ids.is_empty(): continue
+		arcs.erase(id)
+		if w.fail: Net.cast_all("opened", [id, 0, [], 0, false]); Net.cast_all("toastx", ["ARCADE: the wave got away. Try again."]); continue
+		var its := []; for i in 3: its.append("m:" + Mods.roll(Enemies.I.rng, w.lv + 2.0))
+		its.append(Game.pack_pot(Mods.roll_potential(Enemies.I.rng, w.lv + 1.5)))
+		Net.cast_all("toastx", ["HIGH SCORE! Prize dispensed."]); Net.cast_all("drop", [d.p + Vector3.UP * 2, 60, its])
 
 func _on_summon(_from: int, a: Array) -> void:
 	if not Net.is_host or Enemies.I.boss: return

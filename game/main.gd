@@ -35,10 +35,12 @@ func start(mode: String, code: String) -> void:
 
 func _joined() -> void:
 	if not Game.playing: _begin()
+	elif Game.ui: Game.ui.close_all()
 	Game.enter_room()
 	Game.toast(Loc.f("Room {0}. Share the code, or copy an invite from the pause menu.", [Net.room]), Kit.SUN)
 
 func _begin() -> void:
+	Game.end_session()
 	Game.bosses_down = Game.my_bosses.duplicate()
 	var p := Player.new(); p.spawn_point = Game.poi.spawnp + Vector3(0, 0.4, 0); Game.player = p
 	add_child(p); p.global_position = p.spawn_point
@@ -49,13 +51,14 @@ func _begin() -> void:
 	Enemies.I.paused = false
 	ui.enter_play()
 	Game.save()
+	if Game.owed > 0: Game.later(4.0, Game.offer_perk)
 
 func to_title() -> void:
 	if Game.playing:
-		Game.save(); Net.leave(); Game.playing = false
-		for id in Game.puppets.keys(): Game.puppets[id].queue_free()
-		Game.puppets.clear(); Game.boss = null; Enemies.I.clear(); _dummies()
-		Game.player.queue_free(); Game.player = null
+		Game.poi.settle(); Game.drops.bank(); Game.save(); Net.leave(); Game.playing = false
+		var p := Game.player
+		Game.player = null; Game.end_session(); p.queue_free()       # nothing from this run may reach the next one
+		Combat.I.clear(); Game.drops.clear(); Enemies.I.clear(); Game.poi.reset(); _dummies()
 	Enemies.I.paused = true
 	hero.visible = true; World.I.tod = 0.68
 	tcam.make_current(); ui.show_title()

@@ -38,6 +38,13 @@ jobs:
           node server/test.js
           sh gd.sh --headless -s tools/test_cast.gd
           sh gd.sh --headless -s tools/test_loot.gd
+      - name: Play
+        run: |
+          # A scene only counts when it reached its last line without a script error.
+          for s in rules session start econ victory gridlock algorithm; do
+            timeout 240 sh gd.sh --headless --audio-driver Dummy -- --play=test_play --scene=$s 2>&1 | tee play.log
+            grep -q "BOT DONE scene=$s fails=0" play.log && ! grep -q "SCRIPT ERROR" play.log || exit 1
+          done
       - name: Build
         run: sh build.sh
       - name: Pack

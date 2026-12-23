@@ -1,0 +1,154 @@
+extends "res://tools/bot.gd"
+## The rules of play, checked in the running world. Needs no window; the bot scenes can be named here too.
+##   ./gd.sh --headless --audio-driver Dummy -- --play=test_play --scene=rules
+const POT := {"mana": 600.0, "regen": 200.0, "cap": 10}
+
+func tree(slots: Array) -> Array:
+	var p := Mods.starter_potential(false).duplicate(); p.merge(POT, true); return Power.new(p, slots).cast()
+
+func mine(slots: Array, from: Vector3, dir: Vector3, dm := 1.0) -> void:
+	var c := Player.ctx([0, [], from, dir, randi(), dm, 1.0, 1.0, 0.0, 0.0], true, P); Combat.I.cast(c, tree(slots), from, dir)
+
+func still(type: String, at: Vector3, deck := []) -> Enemy:      # a monster that only stands there
+	var e := Enemies.I.spawn(type, at, 0.0, -1, deck); e.def = e.def.duplicate(); e.def.ai = "none"; e.position = at; e.maxhp = 1e5; e.hp = 1e5; return e
+
+func ticks(n: int) -> void: for i in n: await get_tree().physics_frame
+
+func calm() -> void:
+	for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I._remove(e)
+	Combat.I.clear(); Combat.I.hits.clear(); P.bot = {"x": 1}; P.god = false; P.max_hp = 5000.0; P.hp = 5000.0; P.iframe = 0.0; P.grace = 0.0; P.burn = 0.0; P.tox = 0.0; P.velocity = Vector3.ZERO
+
+func open_ground() -> Vector3:      # level, empty grass
+	for i in 400:
+		var a := i * 2.4; var r := 60.0 + i * 0.8; var c := Vector3(20 + cos(a) * r, 0, 330 + sin(a) * r); var h := World.I.height(c.x, c.z); var ok := h > 1.0
+		for k in 24: var x := c.x + cos(k * 0.262) * 14.0; var z := c.z + sin(k * 0.262) * 14.0; ok = ok and absf(World.I.height(x, z) - h) < 1.6 and not World.I.blocked(x, z)
+		if ok and Combat.I._ray(Vector3(c.x - 14, h + 1.5, c.z), Vector3(c.x + 14, h + 1.5, c.z), 1 | 8).is_empty() and Combat.I._ray(Vector3(c.x, h + 1.5, c.z - 14), Vector3(c.x, h + 1.5, c.z + 14), 1 | 8).is_empty(): return Vector3(c.x, h, c.z)
+	return Vector3(120, World.I.height(120, 330), 330)
+
+# ------------------------------------------------------------------ fighting
+func s_rules() -> void:
+	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); print("  on open ground at ", o.snapped(Vector3.ONE)); await wait(0.4)
+	await _hitboxes(o); await _blows(o); await _dodges(o); await _boss_ram(); await _mirror(); await _payback(o); await _thrown(o); await _crowd(o)
+
+func _hitboxes(o: Vector3) -> void:
+	## What the crosshair says is a hit, is a hit; for the slow shot and for the instant one.
+	calm(); P.global_position = o + Vector3(0, 0.2, 40)
+	for t in ["thug", "wasp", "gull", "drone", "rat", "treant", "wisp"]:
+		if not EnemyDB.E.has(t): continue
+		var e := still(t, o + Vector3(0, 5, 0)); e.flying = true; await ticks(3); var wrong := []; var r: float = e.hr
+		for q in [Vector2(0, 0), Vector2(0.85, 0), Vector2(-0.85, 0), Vector2(0, 0.8), Vector2(0, -0.8), Vector2(1.9, 0), Vector2(0, 2.0)]:
+			var tall: float = e.hs + r; var aim := e.center() + Vector3(q.x * r, q.y * tall, 0); var a := aim + Vector3(0, 0, 12.0); var hit := {}
+			for k in 2:
+				e.hp = e.maxhp; mine(["spark"] if k == 0 else ["zap"], a, Vector3(0, 0, -1)); await ticks(26 if k == 0 else 3); hit[k] = e.hp < e.maxhp
+			var want := absf(q.x) < 1.0 and absf(q.y) < 1.0
+			if hit[1] != want or (want and not hit[0]) or (not want and hit[0] and q.length() * (r if q.y == 0.0 else tall) > (r if q.y == 0.0 else tall) + 0.6): wrong.append([q, hit])
+		check("C1 %s: bolt and orb agree with the model %s" % [t, wrong if wrong else ""], wrong.is_empty()); calm()
+
+func _blows(_o: Vector3) -> void:
+	var lose := func(list: Array) -> float:
+		calm()
+		for d in list: P.hurt(d, 0, Vector3.ZERO, null)
+		return 5000.0 - P.hp
+	var a: float = lose.call([20.0, 9.0]); var b: float = lose.call([9.0, 20.0]); var alone: float = lose.call([20.0]); var near: float = lose.call([9.0])
+	check("C5 the order of one blow does not matter (%.1f, %.1f)" % [a, b], absf(a - b) < 0.01); check("C5 a direct hit hurts more than a near miss", a >= alone and alone > near)
+	calm(); for i in 12: P.hurt(10.0, 0, Vector3.ZERO, null)
+	var burst := 5000.0 - P.hp; await wait(0.2); var h := P.hp; P.hurt(10.0, 0, Vector3.ZERO, null)
+	check("C5 a volley in one moment is capped (%.1f), the next blow counts in full" % burst, burst < 20.0 and absf(h - P.hp - 10.0 * maxf(1.0 - Game.stat("armor"), 0.3)) < 0.2)
+	calm(); P.iframe = 5.0; P.hurt(10.0, 0, Vector3.ZERO, null); check("C5 a dodge takes nothing", P.hp == 5000.0)
+	calm()
+
+func _dodges(o: Vector3) -> void:
+	calm(); go(o.x, o.z, 0.2); await ticks(20); var e := still("thug", o + Vector3(0, 0, -13)); await ticks(2); P.hp = 5000.0
+	var c := Enemies.I._ctx(e, 5); Combat.I.cast(c, tree(["home", "spark"]), e.center() + Vector3(0, 0, 1.2), Vector3(0, 0, 1)); var shots := Combat.I.projs.size()
+	for i in 200:
+		if Combat.I.projs.is_empty(): break
+		if Combat.I.projs[0].pos.distance_to(P.center()) < 2.5: P.iframe = maxf(P.iframe, 0.3)
+		await get_tree().physics_frame
+	check("C6 a homing shot you dodged does not come around again", shots == 1 and P.hp == 5000.0); calm()
+	# sprinting without paying a dash for it
+	go(o.x, o.z - 12, 0.2); P.yaw = PI; P.bot = {KEY_W: true}; await wait(0.6); var walk := Vector2(P.velocity.x, P.velocity.z).length(); var d := P.dashes; P.run = true; await wait(0.6); var runs := Vector2(P.velocity.x, P.velocity.z).length()
+	check("C2 sprinting costs no dash (%.1f to %.1f m/s, %.1f dashes)" % [walk, runs, P.dashes], runs > walk * 1.15 and P.dashes >= d); P.run = false; P.bot = {"x": 1}
+
+func _boss_ram() -> void:
+	calm(); for a in Geo.ARENAS: if a.boss == "oldgrowth": go(a.p.x, a.p.y, 0.3)
+	var at := P.global_position; var spot := func(dx: float, dz: float) -> Vector3: return Vector3(at.x + dx, World.I.height(at.x + dx, at.z + dz) + 0.1, at.z + dz)
+	for w in [["in the lane", 0.0, true], ["one step outside the lane", 0.0, false]]:
+		calm(); var b := Enemies.I.spawn("boss:oldgrowth", spot.call(0.0, -22.0), 0) as Boss; b.arena = at; b.intro = 0.0; b.act_cd = 99.0; P.global_position = spot.call(0.0, 0.0); await ticks(2); b.act_cd = 99.0; b.queue.clear(); P.hp = 5000.0
+		var hurts := 0; var h := P.hp; b._a_charge()
+		if not w[2]: await ticks(3); P.global_position = spot.call(b.ram_w() + 1.0, 0.0)
+		var hold := P.global_position
+		for i in 170:
+			await get_tree().physics_frame
+			if P.hp < h: hurts += 1; h = P.hp
+			if hurts == 0: P.global_position = Vector3(hold.x, P.global_position.y, hold.z)
+			b.act_cd = 99.0
+		check("C3 the charge, standing %s: %d hit(s)" % [w[0], hurts], hurts == (1 if w[2] else 0))
+	calm()
+
+func _mirror() -> void:
+	calm(); var worst := 0.0; var strongest := 0.0
+	for s in [["dup3", "omg", "dup3", "glass", "sedan"], ["x2", "spark", "spark"], ["spark_t", "omg", "nade"]]:
+		var t := tree(s); var v := Boss.peak(t); strongest = maxf(strongest, v); worst = maxf(worst, v * minf(1.0, Boss.MIRROR[1] / maxf(v, 1.0)))
+	check("C4 a copied build never lands more than %d (the original carries %d)" % [Boss.MIRROR[1], strongest], worst <= Boss.MIRROR[1] + 0.01 and strongest > Boss.MIRROR[1])
+
+func _payback(o: Vector3) -> void:
+	calm(); go(o.x, o.z); var got := {}; Net.on("edie", func(f: int, a: Array): got[a[0]] = a[1]; Enemies.I._on_die(f, a))
+	var e := still("thug", o + Vector3(6, 0, 0)); e.take(5.0, Mods.FIRE, Vector3.ZERO, 77); e.take(5.0, Mods.TOX, Vector3.ZERO, 88); e.burn = 0.0; e.hp = 0.001; await ticks(4)
+	var f := still("thug", o + Vector3(-6, 0, 0)); f.take(5.0, Mods.TOX, Vector3.ZERO, 88); f.take(5.0, Mods.FIRE, Vector3.ZERO, 77); f.hp = 0.001; await ticks(4)
+	check("C7 poison and fire each credit whoever applied them %s" % got, got.values() == [88, 77]); Net.on("edie", Enemies.I._on_die); calm()
+
+func _thrown(o: Vector3) -> void:
+	## Lobbed attacks come down on somebody who stands still, and claws come out when the leap arrives.
+	for d in [8.0, 14.0, 20.0]:
+		calm(); go(o.x, o.z, 0.1); await ticks(12); var e := still("thug", o + Vector3(0, 0.1, -d), ["nade"]); e.target = P; e.aim_dir = (P.center() - e.center()).normalized(); await ticks(2)
+		var t := e.power.cast(); if t.is_empty(): t = tree(["nade"])
+		var at := P.center(); Combat.I.cast(Enemies.I._ctx(e, 1), t, e.muzzle(), e._lob(t)); var best := 99.0
+		for i in 200:
+			if Combat.I.projs.is_empty(): break
+			best = minf(best, Combat.I.projs[0].pos.distance_to(at)); await get_tree().physics_frame
+		check("C9 thrown from %d m it lands %.1f m from you" % [d, best], best < 1.8)
+	calm(); go(o.x, o.z, 0.1); await ticks(12); var w := Enemies.I.spawn("wolf", o + Vector3(0, 0.1, -9), 0.0, -1, ["claw"]); var h := P.hp; var t := 0.0
+	while t < 6.0 and P.hp >= h: await get_tree().physics_frame; t += 1.0 / 60.0
+	check("C10 a wolf's leap reaches somebody standing still (after %.1f s, %d damage)" % [t, h - P.hp], P.hp < h and is_instance_valid(w)); calm()
+
+func _crowd(o: Vector3) -> void:
+	calm(); var e := still("thug", o + Vector3(0, 0, -30)); var c := Enemies.I._ctx(e, 1); P.god = true
+	for i in 40: Combat.I.cast(c, tree(["spark"]), o + Vector3(i - 20, 14, 0), Vector3(0, 0.01, 1))
+	var foe := func() -> int: return Combat.I.projs.filter(func(p): return p.c.team == 1 and not p.dead).size()
+	var before: int = foe.call(); for i in 900: mine(["bees"], o + Vector3(0, 30, 0), Vector3(0, 1, 0))
+	check("B1 a swarm of your own never deletes enemy shots (%d of %d left, %d in the air)" % [foe.call(), before, Combat.I.projs.size()], foe.call() == before and before > 20 and Combat.I.projs.size() <= Combat.PCAP); calm()
+
+# ------------------------------------------------------------------ runs, rescues, payments
+func s_session() -> void:
+	Enemies.I.paused = true; await wait(0.3); var main := get_parent()
+	# leaving and coming back
+	Game.gold = 100; Game.buff.rage = 9.0; Enemies.I.spawn("thug", P.global_position + Vector3(5, 0, 5), 0.0); Enemies.I.spawn("boss:oldgrowth", P.global_position + Vector3(40, 0, 0), 0); Game.drops.add(P.global_position + Vector3(30, 1, 0), 25, [], -1); var late := []; Game.later(0.4, func(): late.append(1)); await ticks(2)
+	main.to_title(); await ticks(3); check("S1 the title screen starts clean", Game.boss == null and Enemies.I.boss == null and Enemies.I.units.all(func(e): return e.is_dummy()) and Combat.I.projs.is_empty() and Game.puppets.is_empty())
+	main.start("solo", ""); await wait(0.8); P = Game.player; P.bot = {"x": 1}; Enemies.I.paused = true
+	check("S1 a new run has no old boss, buffs or late events", Game.boss == null and Game.buff.rage == 0.0 and late.is_empty() and P.hp == P.max_hp); check("S1 coins on the ground are not lost (%d)" % Game.gold, Game.gold == 125)
+	# stuck
+	var o := open_ground(); go(o.x, o.z); await ticks(4); P.hp = 40.0; P.max_hp = 100.0; var a := P.global_position; P.unstuck(); var moved := a.distance_to(P.global_position); check("S2 unstuck is a few steps (%.1f m) and no heal" % moved, moved < 14.0 and moved > 0.5 and P.hp <= 41.0)
+	a = P.global_position; P.unstuck(); check("S2 and not something to run on", a == P.global_position)
+	# down alone
+	Enemies.I.spawn("boss:oldgrowth", o + Vector3(0, 0, -30), 0); await ticks(3); Game.boss.intro = 0.0; Game.boss.arena = o; P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null); check("S2 you go down", P.down); await wait(4.4)
+	check("S2 you are back within four seconds, the boss has gone home", not P.down and Game.boss == null)
+	# a chest somebody else opened first
+	var poi := Game.poi; P.god = true; var chest := {}
+	for id in poi.nodes: if poi.nodes[id].d.t == "chest" and poi.camp_of(id) < 0 and not poi.opened.has(id): chest = poi.nodes[id].d; break
+	Game.gold = 500; var pay: int = poi._cost(chest); poi.owing[chest.id] = [pay, 0.0]; Game.gold -= pay; Net.cast_all("opened", [chest.id, 99, [], 0, true]); check("a chest lost to a friend costs nothing", Game.gold == 500 and poi.owing.is_empty())
+	# the arcade, lost and won
+	var ar := {}; for id in poi.nodes: if poi.nodes[id].d.t == "arcade": ar = poi.nodes[id].d; break
+	go(ar.p.x + 2, ar.p.z, 0.5); await wait(0.2); poi._on_arcade(1, [ar.id]); await wait(2.4); check("arcade wave runs (%d)" % poi.arcs[ar.id].ids.size(), poi.arcs.has(ar.id) and poi.opened.has(ar.id))
+	for i in poi.arcs[ar.id].ids.duplicate(): if Enemies.I.by_id.has(i): Enemies.I.despawn(Enemies.I.by_id[i])
+	await wait(0.8); check("a wave that wandered off pays nothing and can be tried again", not poi.arcs.has(ar.id) and not poi.opened.has(ar.id))
+	# a camp
+	var camp: Dictionary = {}; var box := {}
+	for id in poi.nodes: if poi.nodes[id].d.t == "chest" and poi.camp_of(id) >= 0: box = poi.nodes[id].d; break
+	for c in Enemies.I.camps: if c.id == poi.camp_of(box.id): camp = c
+	go(camp.p.x + 30, camp.p.z, 1.0); var full: int = poi._cost(box); Enemies.I._director(); check("a camp wakes up (%d) and its chest still has a price (%d)" % [camp.left.size(), full], camp.left.size() >= 4 and full > 0)
+	for i in camp.left.duplicate(): if Enemies.I.by_id.has(i): Enemies.I.by_id[i].take(1e6, 0, Vector3.ZERO, 1)
+	for i in camp.left.duplicate(): if Enemies.I.by_id.has(i): Enemies.I.by_id[i].take(1e6, 0, Vector3.ZERO, 1)
+	await wait(0.3); check("W4 beating the camp makes its chest free", poi._cost(box) == 0)
+	# keys
+	Game.rebind("jump", KEY_F); check("U4 taking a used key swaps the two", Game.key("jump") == KEY_F and Game.key("use") == KEY_SPACE); var e := InputEventKey.new(); e.physical_keycode = KEY_F; check("U4 the new key does the new thing", Game.act_of(e) == "jump")
+	Game.save(); Game.settings.keys = {}; Game.load_save(); check("U4 keys survive a restart", Game.key("jump") == KEY_F); Game.settings.keys = {}; Game.reset_profile(); Game.save()

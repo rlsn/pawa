@@ -61,7 +61,7 @@ func progress(f: float, t: String) -> void:
 	await get_tree().process_frame
 
 func show_title() -> void:
-	loading.visible = false; museum.close(); close_all(false); Game.ui_open = true; want_lock = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.status = ""; menu.open("title")
+	loading.visible = false; museum.close(); over.visible = false; close_all(false); Game.ui_open = true; want_lock = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.status = ""; menu.open("title")
 	if OS.has_feature("web"):
 		var c = JavaScriptBridge.eval("new URLSearchParams(location.search).get('room')||''", true)
 		if c: menu.code_in.text = str(c).to_upper().left(6); menu.side = "join"; say(Loc.f("You're invited to room {0}. Press Join.", [menu.code_in.text]))
@@ -147,16 +147,18 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventMouse and held(): _to_panel(e); get_viewport().set_input_as_handled(); return
 	if not Game.playing or over.visible: return
 	if e is InputEventKey and e.pressed and not e.echo:
-		match e.physical_keycode:
-			KEY_E, KEY_TAB:
+		var a := "" if get_viewport().gui_get_focus_owner() is LineEdit or menu.listen != "" else Game.act_of(e)
+		if e.physical_keycode == KEY_TAB and a == "": a = "build"
+		match a:
+			"build":
 				if build.visible: close_all()
 				else: open_build()
 				get_viewport().set_input_as_handled()
-			KEY_M:
+			"map":
 				if map.visible: close_all()
 				else: open_map(false)
 				get_viewport().set_input_as_handled()
-			KEY_ESCAPE:
+			_: if e.physical_keycode == KEY_ESCAPE and menu.listen == "":
 				if Game.ui_open: close_all()
 				else: open_pause()
 				get_viewport().set_input_as_handled()
@@ -186,5 +188,5 @@ func show_perks(ch: Array) -> void:
 	close_all(false); Game.ui_open = true; Game.player.iframe = 12.0; over.perks(ch); _hold(pointer.size * Vector2(0.5, 0.8))
 
 func show_victory() -> void:
-	if over.visible: get_tree().create_timer(1.0).timeout.connect(show_victory); return      # let them finish choosing a perk
+	if over.visible: Game.later(1.0, show_victory); return      # let them finish choosing a perk
 	close_all(false); Game.ui_open = true; over.victory(); _hold(pointer.size * Vector2(0.5, 0.6)); Sfx.play("victory", 2.0)
