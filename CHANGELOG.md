@@ -8,6 +8,8 @@
 - Recoil: every projectile pushes you away from your aim, big ones harder. On the ground your feet hold, in the air it can carry you. Kickback, Shock Absorber, Reverse Gear and Newton's Third Law change it or turn it into damage.
 - Statics are their own kind of module: blasts, circles and zones that stay where they are cast and have no recoil. Nine new ones: Hot Take, Gas Leak, Short Circuit, Campfire, Popcorn, Personal Raincloud, Crowd Control, Beehive and Passive Aggression.
 - Refresh works as in Noita: it puts every module back in order, so a multicast around it plays the row again, once per cast.
+- Wrapping follows Noita's rules exactly, checked against a separate model on thousands of random builds. A draw that runs out of mana on the last module no longer wraps, Everyone, Now can wrap, Divide, Tau and Add Trigger no longer reach past the end of the row, and a condition that holds drops its Otherwise branch at once.
+- 14 more damage, crit and speed modifiers: Creatine, Personal Trainer, Performance Review, All-Nighter, Road Rage, Skip Leg Day, Tunnel Vision, Overkill, Grease Trap, Cold Case, Food Critic, Express Delivery, Second Thoughts and Speeding Ticket.
 - Add Trigger, Add Timer and Last Words are logic modules now.
 - Copies can copy other copies. One cast can hold 64 projectiles, up from 48.
 - Monsters, bosses and chests drop the same amount for any number of players.

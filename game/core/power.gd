@@ -37,6 +37,7 @@ var _refresh := false
 var _count := 0
 var _depth := 0
 var _starved := false
+var _purse := 0.0                # previews have endless mana, so All-Nighter counts with the real pool there
 var _plays := 0
 var _rec := 0
 var _still := false               # copying: play cards without drawing more
@@ -136,10 +137,12 @@ func _draw(shot: Array, can_wrap: bool) -> void:
 
 func _take(can_wrap: bool) -> int:
 	## Pay for the next playable card and move it to the hand, skipping any the mana pool cannot afford.
+	## As in Noita: only a draw that finds the row already empty may wrap, never one that ran out of mana on the last card.
 	if _still: return -1
+	var skipped := false
 	while true:
 		if deck.is_empty():
-			if not can_wrap or _refresh or discard.is_empty(): return -1      # after a Refresh the row plays once more, and no further
+			if skipped or not can_wrap or _refresh or discard.is_empty(): return -1      # after a Refresh the row plays once more, and no further
 			deck = discard.duplicate()
 			discard.clear()
 			if pot.shuffle and not tidy: _shuffle(deck)
@@ -149,8 +152,7 @@ func _take(can_wrap: bool) -> int:
 		var m := Mods.get_mod(slots[i])
 		if m.mana > mana:
 			_starved = true
-			discard.append(i)
-			if _wrapped and deck.is_empty(): return -1
+			discard.append(i); skipped = true
 			continue
 		mana = minf(mana - m.mana, pot.mana)
 		hand.append(i)
@@ -174,8 +176,7 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 				var kind: int = m.tk
 				var n: int = m.tn
 				if shot[0].has("_trig"):
-					if kind == 0: kind = shot[0]._trig
-					n += 1
+					if _shot_ahead(): kind = shot[0]._trig if kind == 0 else kind; n += 1      # nothing left in the row to cast, nothing to trigger
 					shot[0].erase("_trig")
 				var sub = null
 				if kind != 0 and _n == 0:
@@ -188,11 +189,14 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 				shot[1].append([m.i, kind if sub != null else 0, m.tt, sub])
 		Mods.T.MOD:
 			_merge(shot[0], m.m)
+			if m.has("rnd"): _merge(shot[0], {"dmg": float(rng.randi_range(m.rnd[0], m.rnd[1]))})
+			if m.has("burn"):
+				var b: float = minf(mana, _purse if _purse > 0.0 else mana) * m.burn; mana -= b; _merge(shot[0], {"dmg": minf(b / 3.0, 150.0)})
 			if slot >= 0: _draw(shot, true)
 		Mods.T.MULTI:
 			if m.has("m"): _merge(shot[0], m.m)
 			if m.has("form"): shot[2] = m.form
-			for _i in (int(m.draw) if m.draw > 0 else deck.size()): _draw(shot, m.draw > 0)
+			for _i in (int(m.draw) if m.draw > 0 else deck.size()): _draw(shot, true)
 		Mods.T.META:
 			_meta(shot, m, slot)
 	_depth -= 1
@@ -213,32 +217,40 @@ func _meta(shot: Array, m: Dictionary, slot: int) -> void:
 			if cm.type == Mods.T.MOD: _merge(shot[0], cm.m)
 			elif Mods.is_shot(cm): _play(shot, cm, -1)
 	elif m.has("trig"):
-		shot[0]["_trig"] = m.trig
-		if slot >= 0: _draw(shot, true)
+		if _still or _shot_ahead(): shot[0]["_trig"] = m.trig; if slot >= 0: _draw(shot, true)
 	elif m.has("refresh"):
 		# as in Noita: everything goes back in order, so a multicast around it carries on from the start. A second one finds nothing left.
 		_rt -= REFRESH; discard.append_array(hand); discard.append_array(deck); hand.clear(); deck.clear()
 		if not _refresh: _refresh = true; _fill()
 	elif m.has("cond"):
-		if not cond.get(m.cond, false): _skip(true)
+		if cond.get(m.cond, false): _drop_else()
+		else: _skip()
 		_draw(shot, true)
-	elif m.has("gate"):
-		if m.gate == "else": _skip(false)      # got here through the branch that was true
-		_draw(shot, true)
+	elif m.has("gate"): _draw(shot, true)
 
-func _skip(to_else: bool) -> void:
-	## Drops the cards a condition rules out: up to Otherwise or End If, or just one when neither follows.
+func _shot_ahead() -> bool: return deck.any(func(i): return Mods.is_shot(Mods.get_mod(slots[i])))
+
+func _skip() -> void:
+	## Drops the cards a failed condition rules out: up to Otherwise or End If, or just one when neither follows.
 	var n := 1
-	for k in deck.size():
-		var g: String = Mods.get_mod(slots[deck[k]]).get("gate", "")
-		if g == "end" or (g == "else" and to_else): n = k + 1; break
+	for k in deck.size(): if Mods.get_mod(slots[deck[k]]).has("gate"): n = k + 1; break
 	for _k in mini(n, deck.size()): discard.append(deck.pop_front())
+
+func _drop_else() -> void:
+	## The condition holds, so its Otherwise branch leaves the row at once. Left in place it would cost an extra wrap.
+	var from := -1; var to := deck.size() - 1
+	for k in deck.size():
+		var m := Mods.get_mod(slots[deck[k]])
+		if m.has("cond"): break
+		if m.get("gate", "") == "else" and from < 0: from = k
+		if m.get("gate", "") == "end": to = k; break
+	if from >= 0: for _k in to - from + 1: discard.append(deck.pop_at(from))
 
 func _divide(shot: Array, m: Dictionary) -> void:
 	## Plays the next card several times. Divides in a row multiply, and each costs some damage.
-	var times: int = m.dup; var less: float = m.less; var i := _take(true)
+	var times: int = m.dup; var less: float = m.less; var i := _take(false)      # a Divide at the end of the row finds nothing
 	while i >= 0 and Mods.get_mod(slots[i]).has("dup"):
-		var d := Mods.get_mod(slots[i]); times = mini(times * int(d.dup), 100); less += d.less; shot[3] += d.cd; _rt += d.rt; i = _take(true)
+		var d := Mods.get_mod(slots[i]); times = mini(times * int(d.dup), 100); less += d.less; shot[3] += d.cd; _rt += d.rt; i = _take(false)
 	if i < 0: return
 	var t := Mods.get_mod(slots[i])
 	_merge(shot[0], {"dmg": -less})
@@ -268,8 +280,7 @@ func _greek(shot: Array, what: String, slot: int) -> void:
 		"first": pick = all.slice(0, 1)
 		"last": pick = all.slice(-1)
 		"next2":
-			var row: Array = deck.duplicate(); var used: Array = discard.duplicate(); used.sort(); row.append_array(used)
-			pick = row.filter(func(i): return _can_copy(i, slot)).slice(0, 2)
+			pick = deck.filter(func(i): return _can_copy(i, slot)).slice(0, 2)
 		"rand": if not all.is_empty(): pick = [all[rng.randi() % all.size()]]
 		"rand_same": if not all.is_empty(): var c: int = all[rng.randi() % all.size()]; pick = [c, c, c]
 		"rand_mix": if not all.is_empty(): for _k in 3: pick.append(all[rng.randi() % all.size()])
@@ -304,7 +315,7 @@ func preview() -> Array:
 	## Simulates one full cycle with unlimited mana. Returns [{trace, delay, projs}, ...]
 	var sim := Power.new(pot, slots)
 	sim.other = other; sim.rng.seed = 5
-	sim.pot = pot.duplicate()
+	sim.pot = pot.duplicate(); sim._purse = pot.mana
 	sim.pot.mana = 1000000
 	sim.pot.shuffle = false; sim.tidy = tidy
 	sim.mana = 1000000.0

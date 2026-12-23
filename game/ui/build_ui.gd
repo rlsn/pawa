@@ -188,6 +188,9 @@ static func mod_rows(id: String) -> Array:
 	var m := Mods.get_mod(id); var ls := []
 	if m.type != Mods.T.PASSIVE: ls.append(["Mana", str(m.mana) if m.mana >= 0 else "+%d" % -m.mana])
 	if m.has("m") and m.m.has("rec"): ls.append(["Recoil", Loc.f("{0} m/s", ["%+d" % m.m.rec])])
+	if m.type == Mods.T.MOD and m.m.get("dmg", 0.0) != 0.0: ls.append(["Damage", "%+d" % m.m.dmg, signf(m.m.dmg)])
+	if m.type == Mods.T.MOD and m.m.has("smul"): ls.append(["Speed", "× %s" % str(snappedf(m.m.smul, 0.01))])
+	if m.type == Mods.T.MOD and m.m.has("crit"): ls.append(["Crit chance", "+%d%%" % roundi(m.m.crit * 100)])
 	if Mods.is_shot(m):
 		if m.d > 0: ls.append(["Damage", ("%d × %d" % [m.n, m.d]) if m.n > 1 else str(int(m.d))])
 		if m.x > 0: ls.append(["Blast", Loc.f("{0} within {1} m", [int(m.xd), "%.1f" % m.x])])
@@ -235,7 +238,7 @@ static func sample(id: String) -> Array:
 	if Mods.is_shot(m): return [id, "fire", "fire"] if m.tk != 0 else [id]
 	if m.has("trig"): return [id, "spark", "boom"]
 	if m.has("gate"): return ["if_mob", "fire", "if_else", "spark", "if_end"]
-	var with := {"mu": ["dmg", "m_fire", id, "spark"], "sigma": ["cryo", id, "spark"], "echo": ["x3", "spark", "nail", id, "spark"], "tau": [id, "spark", "nail"], "zeta": [id], "myriad": [id, "spark", "nail", "ball"]}
+	var with := {"critoil": ["oil", id, "spark"], "critice": ["frost", id, "spark"], "crittox": ["acid", id, "spark"], "critwet": ["water", id, "spark"], "critburn": ["fire", id, "spark"], "critx": ["crit2", id, "pulse"], "mach": ["fast2", id, "nail"], "mu": ["dmg", "m_fire", id, "spark"], "sigma": ["cryo", id, "spark"], "echo": ["x3", "spark", "nail", id, "spark"], "tau": [id, "spark", "nail"], "zeta": [id], "myriad": [id, "spark", "nail", "ball"]}
 	if with.has(id): return with[id]
 	if id == "refresh": return ["x3", "spark", "nail", id]
 	if m.has("copy"): return ["spark", "nail", id]

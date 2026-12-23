@@ -20,6 +20,48 @@ func ok(name: String, got, want) -> void:
 		fails += 1
 		print("FAIL ", name, "\n   got  ", got, "\n   want ", want)
 
+# ---- Noita's draw rules written down once more, on their own, to compare against
+var R := {}
+func _r_take(wrap: bool) -> int:      # 1 played, 0 could not pay, -1 nothing there
+	if R.deck.is_empty():
+		if not wrap or R.stop: return -1
+		R.deck = R.gone; R.gone = []; R.deck.sort(); R.reload = true
+	if R.deck.is_empty(): return -1
+	var i: int = R.deck.pop_front(); var m := Mods.get_mod(R.row[i])
+	if m.mana > R.mana: R.gone.append(i); return 0
+	R.mana = minf(R.mana - m.mana, R.cap); R.hand.append(i); _r_play(m); return 1
+func _r_draw(n: int, wrap: bool) -> void:
+	for _i in n:
+		if _r_take(wrap) == 0: while not R.deck.is_empty(): if _r_take(wrap) == 1: break
+func _r_play(m: Dictionary) -> void:
+	var here: Array = R.out
+	if m.id == "refresh":
+		R.gone.append_array(R.hand); R.gone.append_array(R.deck); R.hand = []; R.deck = []
+		if not R.stop: R.stop = true; R.deck = R.gone; R.gone = []; R.deck.sort()
+	elif m.type == Mods.T.MOD: _r_draw(1, true)
+	elif m.id == "myriad": _r_draw(R.deck.size(), true)
+	elif m.type == Mods.T.MULTI: _r_draw(m.draw, true)
+	elif m.tk == 0: here.append(m.id)
+	else: R.out = []; _r_draw(m.tn, true); var sub: Array = R.out; R.out = here; here.append([m.id, sub] if not sub.is_empty() else m.id)
+func _r_cast(casts: int) -> Array:
+	R.out = []; R.hand = []; R.stop = false; R.reload = false; _r_draw(casts, false); R.gone.append_array(R.hand)
+	var again: bool = R.reload or R.deck.is_empty()
+	if again: R.gone.append_array(R.deck); R.deck = R.gone; R.gone = []; R.deck.sort()
+	return [R.out, again]
+
+func _model() -> void:
+	var rng := RandomNumberGenerator.new(); rng.seed = 11; var kinds := ["spark", "nail", "ball", "fire", "spark_t", "spark_2t", "spark_tm", "dmg", "crit", "mana", "x2", "x3", "x4", "myriad", "refresh"]; var bad := 0; var wraps := 0
+	for b in 4000:
+		var row := []; for k in 2 + rng.randi() % 9: row.append(kinds[rng.randi() % kinds.size()])
+		var casts := 1 + rng.randi() % 3; var full := 400.0 if b % 2 else 45.0; var p := pw(row, {"casts": casts, "mana": full, "rech": 9.0}); R = {"row": row, "deck": range(row.size()), "gone": [], "mana": full, "cap": full}
+		for c in 6:
+			if c == 3: p.mana = full; R.mana = full
+			p.wait_rech = 0.0; var got := [ids(p.cast()), p.wait_rech > 0.0]; var want := _r_cast(casts); wraps += int(R.reload)
+			if str(got) != str(want) or p.mana != R.mana:
+				bad += 1; if bad <= 3: print("differs: ", row, " casts ", casts, " mana ", full, " at cast ", c, "\n   ours  ", got, " ", p.mana, "\n   noita ", want, " ", R.mana)
+				break
+	print("compared with Noita: 4000 builds, %d wraps" % wraps); ok("4000 random builds cast exactly as in Noita (%d wraps)" % wraps, bad, 0)
+
 func _init() -> void:
 	var p := pw(["spark", "fire"])
 	ok("sequence 1", ids(p.cast()), ["spark"])
@@ -120,6 +162,22 @@ func _init() -> void:
 	p = pw(["rc_up", "boom"]); ok("kickback works on a static", Mods.recoil(p.cast()), 9.0)
 	p = pw(["spark_t", "rocket"]); ok("payloads do not kick", snappedf(Mods.recoil(p.cast()), 0.01), 0.6)
 	p = pw(["rc_up", "rc_dmg", "nail"]); ok("newton turns recoil into damage", snappedf(p.cast()[0].dmul, 0.001), 1.49)
+	# damage, crit and speed
+	p = pw(["dmgm", "spark"], {"mana": 300}); s = p.cast(); ok("all-nighter burns half", [s[0].dmg, p.mana], [50.0, 145.0])
+	p = pw(["dmgr", "spark"]); var rolls := {}; for i in 40: rolls[p.cast()[0].dmg] = true
+	ok("performance review varies within its range", [rolls.size() > 10, rolls.keys().min() >= -10.0, rolls.keys().max() <= 40.0], [true, true, true])
+	ok("all-nighter preview uses the real pool", pw(["dmgm", "spark"], {"mana": 120}).preview()[0].dmg, 30.0)
+	# wrapping, rule by rule
+	p = pw(["spark", "crit", "fire"], {"mana": 10}); p.cast(); p.mana = 10; ok("no wrap when the last card is too dear", [p.cast(), p.wait_rech > 0.0], [[], true])
+	p = pw(["ball", "myriad", "dmg", "nail"]); p.cast(); ok("everyone now can wrap", ids(p.cast()), ["nail", "ball"])
+	p = pw(["spark", "dup2"]); p.cast(); ok("divide at the end does nothing", [p.cast(), p.wait_rech > 0.0], [[], true])
+	p = pw(["spark", "tau"]); p.cast(); ok("tau at the end does nothing", p.cast(), [])
+	p = pw(["spark", "add_t", "nail"]); p.cast(); ok("no trigger without a shot after it", ids(p.cast()), ["nail"])
+	p = pw(["if_low", "fire", "if_else", "nail", "if_end"]); p.cond.low = true; ok("the other branch leaves at once", [ids(p.cast()), p.wait_rech > 0.0, ids(p.cast())], [["fire"], true, ["fire"]])
+	p = pw(["saw0", "x2", "spark"]); p.cast(); s = p.cast(); ok("the wiki's own example", [ids(s), p.wait_rech > 0.0], [["spark", "saw0"], true])
+	p = pw(["nail", "ball", "x3", "spark"]); p.cast(); p.cast(); p.cast(); ok("leftovers go back after a wrap", ids(p.cast()), ["nail"])
+	p = pw(["nail", "x2", "fire"], {"casts": 2}); ok("the potential's own draws never wrap", ids(p.cast()), ["nail", "fire"])
+	_model()
 	p = pw(["omega", "div10", "omega", "echo", "mu", "tau", "x8", "dup3", "bees", "bees", "phi", "add_t"])
 	var t0 := Time.get_ticks_usec()
 	for i in 200: p.mana = 1000; p.cast()

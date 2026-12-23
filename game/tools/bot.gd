@@ -638,3 +638,16 @@ func s_recoil() -> void:
 	check("Kickback at your feet makes you fly (%.0f m)" % (top - y0), top - y0 > 6.0); check("but not without limit (%.0f m/s)" % P.velocity.length(), P.velocity.length() < 40.0); P.bot = {"x": 1}
 	var m := get_parent(); m.to_title(); await wait(0.3); var u: Ui = Game.ui; u.open_museum(); await wait(2.2); for q in [["cloud", Mods.T.STATIC], ["sedan", Mods.T.PROJ], ["rc_dmg", Mods.T.MOD], ["refresh", Mods.T.META]]: u.museum._go("mod", q[0]); u.museum.filter = q[1]; await wait(0.5); await snap()
 	u.museum._press(u.museum._hit("try")); await wait(0.9); Game.ui.build.filter = Mods.T.STATIC; await wait(0.4); await snap()
+
+func s_family() -> void:
+	## Damage, crit and speed modifiers on a dummy that keeps score.
+	await _perk_stage(); var hits := {}; var last := [0.0]; var one := func(build: Array, pre := []) -> float:
+		own([]); await get_tree().physics_frame; var m := mob("dummy", Vector3(0, 0, -9)); await wait(0.12)
+		if not pre.is_empty(): m.wet = pre[0]; m.oil = pre[1]; m.chill = pre[2]; m.tox = pre[3]; await wait(0.05)
+		Combat.I.hits.clear(); Game.stats.best = 0.0; equip(0, build, {"spread": 0.0, "casts": 1}); face(m.center()); await wait(0.15); P._fire(0, Game.powers[0], 0); await wait(0.45); return Game.stats.best
+	seed(4)
+	for q in [["plain", ["nail"]], ["dmg2", ["dmg2", "nail"]], ["dmg3", ["dmg3", "nail"]], ["burn", ["dmgm", "nail"]], ["mach", ["mach", "nail"]], ["mach fast", ["fast2", "mach", "nail"]], ["decel", ["decel", "nail"]]]: hits[q[0]] = await one.call(q[1]); print("%s: %.0f" % [q[0], hits[q[0]]])
+	check("damage tiers add up", hits.dmg2 >= hits.plain + 20.0 and hits.dmg3 >= hits.dmg2 + 40.0); check("All-Nighter pays off", hits.burn > hits.plain + 60.0); check("Speeding Ticket likes speed", hits["mach fast"] > hits.mach + 5.0 and hits.mach > 15.0)
+	for q in [["critoil", [0.0, 5.0, 0.0, 0.0]], ["critice", [0.0, 0.0, 0.6, 0.0]], ["crittox", [0.0, 0.0, 0.0, 5.0]]]: var v: float = await one.call([q[0], "sign"], q[1]); check("%s crits (%.0f)" % [q[0], v], v >= 115.0)
+	var x: float = await one.call(["critx", "critoil", "sign"], [0.0, 5.0, 0.0, 0.0]); check("Overkill makes it 4x (%.0f)" % x, x >= 230.0)
+	var m := get_parent(); m.to_title(); await wait(0.3); var u: Ui = Game.ui; u.open_museum(); await wait(2.2); for id in ["light", "critx", "dmgm"]: u.museum._go("mod", id); u.museum.filter = Mods.T.MOD; await wait(0.5); await snap()

@@ -39,6 +39,12 @@ const F_SHATTER := 32768
 const F_REACT := 65536
 const F_REV := 131072          # recoil
 const F_NEWTON := 262144
+const F_CRITOIL := 524288
+const F_CRITICE := 1048576
+const F_CRITTOX := 2097152
+const F_CRITX := 4194304
+const F_DECEL := 8388608
+const F_SPEED := 16777216
 
 const TRIG_HIT := 1
 const TRIG_TIMER := 2
@@ -185,8 +191,19 @@ static func _build() -> void:
 	var M := T.MOD
 	_add("dmg", "Protein Shake", M, 0, 5, "+10 damage.", {"m": {"dmg": 10.0}, "cd": 0.05})
 	_add("heavy", "Dead Weight", M, 1, 8, "+28 damage, half speed, more knockback and recoil.", {"m": {"dmg": 28.0, "smul": 0.5, "kb": 6.0, "rec": 3.0}, "cd": 0.15})
+	_add("dmg2", "Creatine", M, 2, 14, "+30 damage.", {"m": {"dmg": 30.0}, "cd": 0.08})
+	_add("dmg3", "Personal Trainer", M, 3, 38, "+75 damage.", {"m": {"dmg": 75.0}, "cd": 0.15})
+	_add("dmgr", "Performance Review", M, 0, 8, "Between -10 and +40 damage, new every cast.", {"m": {}, "rnd": [-10, 40], "cd": 0.05})
+	_add("dmgm", "All-Nighter", M, 2, 0, "Burns half of your remaining mana. +1 damage for every 3 of it, up to 150.", {"m": {}, "burn": 0.5, "cd": 0.12})
+	_add("rage_m", "Road Rage", M, 1, 4, "+26 damage, 6 degrees more spread, +3 m/s recoil.", {"m": {"dmg": 26.0, "spread": 6.0, "rec": 3.0}, "cd": 0.08})
+	_add("light", "Skip Leg Day", M, 1, 4, "3x speed, tighter aim, less recoil. -6 damage.", {"m": {"dmg": -6.0, "smul": 3.0, "spread": -6.0, "rec": -2.0}, "cd": -0.05})
 	_add("crit", "Sharp Eye", M, 1, 5, "+18% critical chance.", {"m": {"crit": 0.18}})
 	_add("fast", "Tailwind", M, 0, 3, "Projectiles fly 80% faster.", {"m": {"smul": 1.8, "dmg": 2.0}})
+	_add("crit2", "Tunnel Vision", M, 2, 14, "+40% critical chance.", {"m": {"crit": 0.4}})
+	_add("critx", "Overkill", M, 3, 20, "Critical hits deal 4x damage instead of 2x.", {"m": {"fl": F_CRITX}})
+	_add("fast2", "Express Delivery", M, 1, 8, "Projectiles fly 3x as fast.", {"m": {"smul": 3.0}})
+	_add("decel", "Second Thoughts", M, 1, 8, "Leaves fast, then slows to a crawl. +8 damage, +60% lifetime.", {"m": {"fl": F_DECEL, "smul": 1.7, "dmg": 8.0, "lmul": 1.6}, "cd": -0.05})
+	_add("mach", "Speeding Ticket", M, 2, 16, "+1% damage for every m/s of speed at impact, up to +200%.", {"m": {"fl": F_SPEED}})
 	_add("lag", "Lag", M, 1, 6, "35% speed, triple lifetime, +50% damage.", {"m": {"smul": 0.35, "lmul": 3.0, "dmul": 1.5}})
 	_add("home", "Homing Instinct", M, 1, 14, "Projectiles curve toward enemies.", {"m": {"home": 7.0}})
 	_add("aim", "Aim Assist", M, 2, 18, "Snaps to the nearest enemy once, mid-flight.", {"m": {"fl": F_AUTOAIM}})
@@ -222,6 +239,9 @@ static func _build() -> void:
 	_add("mana", "Second Wind", M, 1, -30, "Refunds 30 mana.", {"m": {}, "cd": 0.1})
 	_add("critwet", "Dry Humour", M, 1, 6, "Always crits wet targets.", {"m": {"fl": F_CRITWET}})
 	_add("critburn", "Kick Them While They're Hot", M, 1, 6, "Always crits burning targets.", {"m": {"fl": F_CRITBURN}})
+	_add("critoil", "Grease Trap", M, 1, 6, "Always crits oiled targets.", {"m": {"fl": F_CRITOIL}})
+	_add("critice", "Cold Case", M, 1, 6, "Always crits chilled and frozen targets.", {"m": {"fl": F_CRITICE}})
+	_add("crittox", "Food Critic", M, 1, 6, "Always crits poisoned targets.", {"m": {"fl": F_CRITTOX}})
 	_add("blood", "Donate Plasma", M, 2, 0, "Costs 3 HP per cast. Damage x1.7.", {"m": {"dmul": 1.7, "fl": F_BLOOD}})
 	_add("gold", "Pay to Win", M, 2, 4, "Costs 2 coins per projectile. +34 damage.", {"m": {"dmg": 34.0, "fl": F_GOLD}})
 	_add("chaos", "Mystery Flavour", M, 0, 3, "Random element each cast. +7 damage.", {"m": {"dmg": 7.0, "fl": F_CHAOS}})

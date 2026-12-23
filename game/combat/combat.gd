@@ -167,7 +167,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 
 func _settle(p: Proj) -> void:
 	## A static that lasts: find its place, and let nothing move it.
-	p.vel = Vector3.ZERO; p.g = 0.0; p.home = 0.0; p.fl &= ~(Mods.F_BOOMER | Mods.F_ACCEL | Mods.F_SPIRAL | Mods.F_SINE | Mods.F_AUTOAIM)
+	p.vel = Vector3.ZERO; p.g = 0.0; p.home = 0.0; p.fl &= ~(Mods.F_BOOMER | Mods.F_ACCEL | Mods.F_DECEL | Mods.F_SPIRAL | Mods.F_SINE | Mods.F_AUTOAIM)
 	match p.d.kind:
 		"cloud": var h := _ray(p.pos, p.pos + Vector3.UP * 5.5, 1); p.pos = h.position - Vector3.UP * 0.8 if h else p.pos + Vector3.UP * 5.0
 		"nest", "mine": p.pos = _floor(p.pos) + Vector3.UP * (0.02 if p.d.kind == "nest" else 0.12)
@@ -310,6 +310,7 @@ func _step(p: Proj, dt: float) -> void:
 	var sp := p.vel.length()
 	if p.g != 0.0: p.vel.y -= p.g * 24.0 * dt * (0.6 if enemy_shot else 1.0)
 	if p.fl & Mods.F_ACCEL: p.vel *= 1.0 + 1.6 * dt; if p.vel.length() > 150.0: p.vel = p.vel.normalized() * 150.0
+	if p.fl & Mods.F_DECEL and sp > 4.0: p.vel *= maxf(exp(-3.2 * dt), 4.0 / sp)
 	if (p.home > 0.0 or p.fl & Mods.F_AUTOAIM) and sp > 0.5:
 		p.retgt -= dt
 		if p.retgt <= 0.0 or not is_instance_valid(p.tgt): p.retgt = 0.2; p.tgt = nearest(p.pos, 34.0, c.team, p.hit)
@@ -521,14 +522,15 @@ func _strike(p: Proj, e: Node3D, dir: Vector3, at: Vector3, mult := 1.0, fx := t
 
 func _damage(p: Proj, e: Node3D, dmg: float, kb: Vector3, at: Vector3) -> void:
 	if p.fl & Mods.F_FAR: dmg *= 1.0 + minf(p.age * 1.1, 1.8)
+	if p.fl & Mods.F_SPEED: dmg *= 1.0 + minf(p.vel.length(), 200.0) * 0.01
 	raw_damage(e, dmg, p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0))
 
 func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0) -> void:
 	if not c.auth or e.dead: return
 	var af: Dictionary = c.get("affix", {})
 	if not af.is_empty() and ((af.k == "fire" and el & 1) or (af.k == "ice" and el & 2) or (af.k == "zap" and el & 4) or (af.k == "tox" and el & 8)): dmg *= 1.3
-	var iscrit: bool = randf() < crit or (fl & Mods.F_CRITWET and e.st & Mods.WET) or (fl & Mods.F_CRITBURN and e.st & Mods.FIRE)
-	if iscrit: dmg *= 2.0
+	var iscrit: bool = randf() < crit or (fl & Mods.F_CRITWET and e.st & Mods.WET) or (fl & Mods.F_CRITBURN and e.st & Mods.FIRE) or (fl & Mods.F_CRITOIL and e.st & Mods.OIL) or (fl & Mods.F_CRITTOX and e.st & Mods.TOX) or (fl & Mods.F_CRITICE and (e.frozen or e.st & Mods.ICE))
+	if iscrit: dmg *= 4.0 if fl & Mods.F_CRITX else 2.0
 	if e.frozen: dmg *= 1.6; Fx.sparks(at, Color("c8f6ff"), 10, 9.0)
 	elif el & Mods.ZAP and e.st & Mods.WET: dmg *= 1.5
 	dmg *= e.armor_at(at)
