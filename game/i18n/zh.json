@@ -409,8 +409,6 @@
 "Could not reach the server": "连接不上服务器",
 "Connection lost": "连接已断开",
 "Powers": "能力",
-"Modules play left to right. Modifiers change whatever comes next.": "模块从左到右依次施放，修饰会影响它后面的模块。",
-"Equip or remove": "装备或卸下",
 "Hold and drag to arrange. Drop outside to throw it to a teammate": "按住拖动来排列，拖到外面可扔给队友",
 "Close": "关闭",
 "Shuffle": "乱序",
@@ -422,8 +420,6 @@
 "Damage: {0}": "伤害：{0}",
 "Mana: {0}": "法力：{0}",
 "Runs dry: sustains {0}%": "法力不足：只能维持 {0}%",
-"cast together": "一起施放",
-"carried by a trigger": "由触发携带",
 "Spare potentials": "备用潜能",
 "Drag onto a power to swap its core": "拖到能力上即可更换核心",
 "Drop here to scrap for {0} coins": "拖到这里分解，获得 {0} 枚硬币",
@@ -623,5 +619,7 @@
 "Plays every shot and modifier from your other power inside this one.": "在本能力中施放另一个能力的所有弹药和修饰。",
 "Nothing here yet. Monsters sometimes drop what they carry.": "这里还空着。怪物有时会掉落它们携带的模块。",
 "Monsters sometimes drop what they carry. If it hurt you, it could be yours.": "怪物有时会掉落携带的模块。能打疼你的，说不定就归你了。",
-"Every world boss carries a signature module, and always drops it.": "每个世界 Boss 都带着一个专属模块，而且必定掉落。"
+"Every world boss carries a signature module, and always drops it.": "每个世界 Boss 都带着一个专属模块，而且必定掉落。",
+"Drag the view to look around": "拖动画面转动视角",
+"Rearrange your modules with time stopped": "时间静止，慢慢调整模块"
 }

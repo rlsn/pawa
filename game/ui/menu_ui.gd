@@ -32,7 +32,7 @@ func stops() -> Array:
 			["host", "Host a co-op room", Loc.t("Up to 8 players. Your friends join with a code"), func(): ui.go("host", "")],
 			["join", "Join friends", Loc.t("Type the code under their radar"), func(): _side("join"); if side == "join": code_in.grab_focus.call_deferred()],
 			["settings", "Settings", Loc.t("Controls, sound, graphics, language"), func(): _side("settings")]]
-	var a := [["resume", "Resume", "", func(): ui.close_all()], ["build", "Powers", Loc.t("Rearrange your modules"), func(): ui.open_build()], ["map", "World map", "", func(): ui.open_map(false)]]
+	var a := [["resume", "Resume", "", func(): ui.close_all()], ["build", "Powers", Loc.t("Rearrange your modules") if Net.online else Loc.t("Rearrange your modules with time stopped"), func(): ui.open_build(true)], ["map", "World map", "", func(): ui.open_map(false)]]
 	if Net.online: a.append(["invite", "Copy invite link", Loc.f("Room {0}", [Net.room]), func(): ui.copy_invite()])
 	a.append(["settings", "Settings", Loc.t("Controls, sound, graphics, language"), func(): _side("settings")])
 	a.append(["unstuck", "Unstuck", Loc.t("Back to the last safe place"), func(): ui.close_all(); Game.player.respawn()])

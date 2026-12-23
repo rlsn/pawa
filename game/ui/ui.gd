@@ -90,7 +90,7 @@ func close_all(relock := true) -> void:
 	Game.ui_open = in_title()
 	if relock and not Game.ui_open: want_lock = true; lock_t = 0.6; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; Game.save()
 
-func open_build() -> void: close_all(false); build.open(); Game.ui_open = true; _unlock(); Sfx.play("ui", -8.0); Game.did("build")
+func open_build(calm := false) -> void: close_all(false); build.open(calm and not Net.online); Game.ui_open = true; _unlock(); Sfx.play("ui", -8.0); Game.did("build")
 func open_map(travel: bool) -> void: close_all(false); map.open(travel); Game.ui_open = true; _unlock(); Sfx.play("ui", -8.0)
 
 func _input(e: InputEvent) -> void:
@@ -115,7 +115,7 @@ func _input(e: InputEvent) -> void:
 func _process(dt: float) -> void:
 	# browsers release the pointer on Esc without telling the game
 	lock_t -= dt
-	get_tree().paused = Game.playing and Game.ui_open and not Net.online     # solo menus stop time; a shared world cannot
+	get_tree().paused = Game.playing and Game.ui_open and not Net.online and not (build.visible and not build.calm)     # solo menus stop time; a shared world cannot, and the editor only does from the pause menu
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: had_lock = true; soft = false
 	if Game.playing and want_lock and not had_lock and lock_t <= 0.0 and not soft: soft = true; Game.toast(Loc.t("This page blocks mouse capture. Push the cursor to the edges to turn."), Kit.SUN)
 	if Game.playing and want_lock and not Game.ui_open and lock_t <= 0.0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not soft and Game.player.bot.is_empty(): open_pause()

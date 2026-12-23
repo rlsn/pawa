@@ -409,8 +409,6 @@
 "Could not reach the server": "サーバーに接続できません",
 "Connection lost": "接続が切れました",
 "Powers": "能力",
-"Modules play left to right. Modifiers change whatever comes next.": "モジュールは左から順に発動。修飾は次のモジュールに効く。",
-"Equip or remove": "装備・取り外し",
 "Hold and drag to arrange. Drop outside to throw it to a teammate": "ドラッグで並べ替え。外に落とすと仲間に投げ渡す",
 "Close": "閉じる",
 "Shuffle": "シャッフル",
@@ -422,8 +420,6 @@
 "Damage: {0}": "ダメージ：{0}",
 "Mana: {0}": "マナ：{0}",
 "Runs dry: sustains {0}%": "マナ切れ：{0}%しか維持できない",
-"cast together": "同時に発動",
-"carried by a trigger": "トリガーが運ぶ",
 "Spare potentials": "予備のポテンシャル",
 "Drag onto a power to swap its core": "能力にドラッグすると核を交換",
 "Drop here to scrap for {0} coins": "ここに落として分解：{0}コイン",
@@ -623,5 +619,7 @@
 "Plays every shot and modifier from your other power inside this one.": "もう一方の能力の弾と修飾を、すべてこの能力で発動する。",
 "Nothing here yet. Monsters sometimes drop what they carry.": "まだ何もない。モンスターは持っているものを落とすことがある。",
 "Monsters sometimes drop what they carry. If it hurt you, it could be yours.": "モンスターは時々、持っているものを落とす。痛かったなら、手に入るかも。",
-"Every world boss carries a signature module, and always drops it.": "ワールドボスは専用のシグネチャーモジュールを持ち、必ず落とす。"
+"Every world boss carries a signature module, and always drops it.": "ワールドボスは専用のシグネチャーモジュールを持ち、必ず落とす。",
+"Drag the view to look around": "画面をドラッグで見回す",
+"Rearrange your modules with time stopped": "時間を止めてモジュールを組み替える"
 }

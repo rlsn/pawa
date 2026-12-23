@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1
+
+- The power editor is now a panel at the side. Nothing pauses while it is open: walk, jump, dash, drink and drag the view to look around, alone or in co-op.
+- To rearrange modules with time stopped, open Powers from the pause menu when playing solo.
+
 ## 0.1.0
 
 The first public version.

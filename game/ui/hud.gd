@@ -57,8 +57,9 @@ func _draw() -> void:
 	if red > 0.01: draw_texture_rect(vig, Rect2(Vector2.ZERO, S), false, Color(1, 0.08, 0.16, red))
 	if p.chill > 0.1: draw_texture_rect(vig, Rect2(Vector2.ZERO, S), false, Color(0.55, 0.9, 1, p.chill * 0.6))
 	if p.flow > 0.5: draw_texture_rect(vig, Rect2(Vector2.ZERO, S), false, Color(1, 1, 1, (p.flow - 0.5) * 0.18))
-	if Game.ui_open: 
-		if Game.ui.build.visible or Game.ui.map.visible: _toasts(S)
+	if Game.ui_open:
+		if Game.ui.build.visible: _beside(cam, S, p)
+		elif Game.ui.map.visible: _toasts(S)
 		return
 	_world_marks(cam, S)
 	var cine: bool = not ban.is_empty() and ban.t < 2.4 and not p.down      # let a boss have its entrance
@@ -76,10 +77,21 @@ func _draw() -> void:
 	if p.down: _down(S, p)
 	elif move_t < 6.0 and Game.stats.time < 600.0:
 		Kit.keys(self, Vector2(S.x - 40, S.y - 190), [["W", "A", "S", "D", Loc.t("Move")], ["Space", Loc.t("Jump, twice")], ["Shift", Loc.t("Dash, hold to sprint")]], smoothstep(6.0, 4.5, move_t), 2)
-	_toasts(S)
+	_toasts(S); _hurt_from(S, p)
+
+func _hurt_from(S: Vector2, p: Player) -> void:
 	for h in p.hurt_dirs:       # where that came from
 		var rel := Vector2(h[0].x, h[0].z).rotated(p.yaw); var an := rel.angle(); var c := S * 0.5
 		draw_arc(c, 116, an - 0.3, an + 0.3, 14, Color(1, 0.2, 0.3, 1.0 - h[1]), 8.0, true)
+
+func _beside(cam: Camera3D, S: Vector2, p: Player) -> void:
+	## The part of the HUD that keeps you alive, squeezed next to the power editor.
+	_world_marks(cam, S); S.x -= Game.ui.build.dock_w(); _vitals(S, p); var wide := S.x > 800.0
+	if wide or not Game.boss: _radar(Vector2(S.x - 122, 124), 92.0, p)
+	if Game.boss: _boss_bar(Vector2(S.x - (226.0 if wide else 0.0), S.y))
+	_party(40.0 if Game.boss == null else 130.0); _prompt(S, p)
+	if p.down: _down(S, p)
+	_toasts(S); _hurt_from(size, p)
 
 # ------------------------------------------------------------------ you
 func _vitals(S: Vector2, p: Player) -> void:
@@ -214,7 +226,7 @@ func _party(y: float) -> void:
 		y += 54
 
 func _boss_bar(S: Vector2) -> void:
-	var b := Game.boss; var w := minf(760.0, S.x - 620.0); var o := Vector2(S.x * 0.5 - w * 0.5, 64); var col := Color("ff2f55") if b.phase == 1 else Color("ff7a1f")
+	var b := Game.boss; var w := clampf(S.x - 620.0, minf(420.0, S.x - 60.0), 760.0); var o := Vector2(S.x * 0.5 - w * 0.5, 64); var col := Color("ff2f55") if b.phase == 1 else Color("ff7a1f")
 	Kit.text(self, Vector2(S.x * 0.5, o.y - 14), Loc.t(Geo.BOSS_NAME[b.type]), 32, Color.WHITE, "head", 1, w, 9)
 	Kit.bar(self, Rect2(o, Vector2(w, 20)), boss_lag, Color(1, 1, 1, 0.65), 8.0); Kit.slab(self, Rect2(o, Vector2(w * b.hpf, 20)), col, 8.0); Kit.slab(self, Rect2(o + Vector2(5, 0), Vector2(w * b.hpf, 6)), Color(1, 1, 1, 0.25), 2.0)
 	Kit.stop(self, o + Vector2(w * 0.55 + 4, 10), 8.0, col, 0.0 if b.phase == 1 else 1.0)

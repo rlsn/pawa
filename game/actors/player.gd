@@ -65,14 +65,14 @@ func center() -> Vector3: return global_position + Vector3.UP * 0.95
 func can_be_hit() -> bool: return not down and iframe <= 0.0
 func aim_flat() -> Vector3: return Vector3(-sin(yaw), 0, -cos(yaw))
 func look_dir() -> Vector3: return Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
-func has_control() -> bool: return Game.playing and not Game.ui_open and not down
+func has_control() -> bool: return Game.playing and not down and (not Game.ui_open or Game.ui.build.visible)      # you can walk while you build
+func turn(rel: Vector2) -> void:
+	var s: float = 0.0023 * Game.settings.sens
+	yaw -= rel.x * s
+	pitch = clampf(pitch - rel.y * s * (-1.0 if Game.settings.invert else 1.0), -1.45, 1.4)
 
 func _unhandled_input(e: InputEvent) -> void:
-	if Game.ui_open: return
-	if e is InputEventMouseMotion and Game.ui.looking():
-		var s: float = 0.0023 * Game.settings.sens
-		yaw -= e.relative.x * s
-		pitch = clampf(pitch - e.relative.y * s * (-1.0 if Game.settings.invert else 1.0), -1.45, 1.4)
+	if e is InputEventMouseMotion and Game.ui.looking() and not Game.ui_open: turn(e.relative)
 	if not has_control(): return
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
@@ -172,7 +172,7 @@ func aim_point() -> Vector3:
 
 func _powers(dt: float) -> void:
 	for p in Game.powers: p.tick(dt)
-	if down or not (has_control() or not bot.is_empty()): return
+	if down or Game.ui_open or not (has_control() or not bot.is_empty()): return
 	var near := 0
 	for e in Enemies.I.units: if e.global_position.distance_to(global_position) < 18.0: near += 1
 	for i in 2:
@@ -284,7 +284,7 @@ func respawn() -> void:
 # ------------------------------------------------------------------ camera and looks
 func _process(dt: float) -> void:
 	if cam == null: return
-	if Game.ui.soft and has_control():
+	if Game.ui.soft and has_control() and not Game.ui_open:
 		var v := get_viewport().get_visible_rect().size; var m := get_viewport().get_mouse_position() / v - Vector2(0.5, 0.5)
 		if absf(m.x) > 0.36: yaw -= signf(m.x) * (absf(m.x) - 0.36) * 16.0 * dt
 		if absf(m.y) > 0.40: pitch = clampf(pitch - signf(m.y) * (absf(m.y) - 0.40) * 9.0 * dt, -1.45, 1.4)
@@ -298,6 +298,10 @@ func _process(dt: float) -> void:
 	h = Combat.I._ray(focus, focus + b.z * (want + 0.3), 1) if Combat.I else {}
 	var d: float = (focus.distance_to(h.position) - 0.3) if h else want
 	cam_dist = minf(lerpf(cam_dist, want, 1.0 - exp(-dt * 6.0)), maxf(d, 0.4))
+	# with the editor docked on the right, slide over so you stay in the open part of the screen
+	var sh := 1.9 if Game.ui_open and Game.ui.build.visible else 0.0
+	if sh > 0.0 and Combat.I: var from := focus + b.z * cam_dist; h = Combat.I._ray(from, from + b.x * 2.2, 1); sh = minf(sh, maxf(from.distance_to(h.position) - 0.4, 0.0)) if h else sh
+	cam.h_offset = lerpf(cam.h_offset, sh, 1.0 - exp(-dt * 12.0)) if cam.h_offset > 0.01 or sh > 0.0 else 0.0
 	var pos := focus + b.z * cam_dist
 	pos.y = maxf(pos.y, World.I.height(pos.x, pos.z) + 0.25)
 	var s: float = Fx.I.shake * Game.settings.shake

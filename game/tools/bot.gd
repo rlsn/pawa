@@ -79,6 +79,8 @@ func s_cohost() -> void:
 	go(120, 330); P.god = true
 	while Game.puppets.is_empty(): await wait(0.1)
 	await wait(1.0); equip(0, ["home", "x2", "spark_t", "fire", "pulse"])
+	P.bot = {}; Game.ui.open_build(); var from := P.global_position; var ev := InputEventKey.new(); ev.physical_keycode = KEY_W; ev.pressed = true; Input.parse_input_event(ev); await wait(1.5)
+	print("host walked %.1f m with the editor open, paused: %s" % [from.distance_to(P.global_position), get_tree().paused]); ev = ev.duplicate(); ev.pressed = false; Input.parse_input_event(ev); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; P.global_position = from
 	for i in 5: Enemies.I.spawn("riot", P.global_position + Vector3(i * 3 - 6, 0, -14), 0.0, i % 5 - 1)
 	await fight(5.0, [1.5, 4.0], false); P.bot = {"x": 1}
 	var id: int = Game.puppets.keys()[0]; print("host sees peer moved: ", Game.puppets[id].position.distance_to(P.global_position) < 40.0, "  peer build: ", Game.build_of(id), "  units ", Enemies.I.units.size())
@@ -91,7 +93,8 @@ func s_cojoin() -> void:
 	await wait(0.2)
 	Net.join("ws://localhost:8090/ws", FileAccess.get_file_as_string(code_file()), "Joiny", 2); while not Net.online: await wait(0.1)
 	P.god = true; go(124, 334); equip(0, ["m_ice", "s3", "frost", "frost", "frost"]); print("joined, host: ", Net.is_host)
-	await wait(2.2); print("joiner sees units: ", Enemies.I.units.size(), "  projectiles: ", Combat.I.projs.size())
+	await wait(0.6); var h0: Vector3 = Game.puppets[Net.host_id].global_position; var far := 0.0; for i in 24: await wait(0.1); far = maxf(far, h0.distance_to(Game.puppets[Net.host_id].global_position))
+	print("joiner saw the host walk %.1f m" % far); await wait(1.0); print("joiner sees units: ", Enemies.I.units.size(), "  projectiles: ", Combat.I.projs.size())
 	await fight(2.5, [0.5, 2.0], false)
 	while Net.online and not Net.is_host: await wait(0.1)
 	var n := Enemies.I.units.size(); print("promoted to host with ", n, " monsters carried over"); await fight(3.0, [2.0], false)
@@ -106,10 +109,35 @@ func s_zoo() -> void:
 	P.yaw = 0; P.pitch = -0.12; await wait(1.4); await snap(); P.global_position.x += 5; P.global_position.z -= 3; P.yaw = PI * 0.92; await wait(0.8); await snap()
 
 func s_build() -> void:
+	## The editor has to work on the move: real key and mouse events, monsters around, nothing paused.
 	for k in 60: Game.add_mod(Mods.roll(Enemies.I.rng, 5.0), 1, true)
 	for k in 5: Game.pots.append(Mods.roll_potential(Enemies.I.rng, k * 1.2))
 	equip(0, ["home", "x2", "spark_t", "m_fire", "fire", "nail", "dmg", "pulse"]); equip(1, ["rocket", "add_d", "nade", "x3", "bees", "boom", "cryo"], {"rar": 2, "always": "m_zap"})
-	Game.ui.open_build(); await wait(0.6); await snap(); Game.ui.build.mouse = Vector2(300, 285); await wait(0.1); await snap()
+	var check := func(n: String, ok: bool): print("  ", "ok   " if ok else "FAIL ", n)
+	var key := func(k: Key, down: bool): var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = down; Input.parse_input_event(e)
+	var b: BuildUi = Game.ui.build; var sc: float = get_window().content_scale_factor * minf(get_window().size.x / 1536.0, get_window().size.y / 864.0)
+	var ptr := func(p: Vector2, btn := 0, down := false, rel := Vector2.ZERO):
+		var e: InputEventMouse = InputEventMouseMotion.new() if btn == 0 else InputEventMouseButton.new()
+		if btn == 0: e.relative = rel * sc; e.button_mask = MOUSE_BUTTON_MASK_LEFT
+		else: e.button_index = btn; e.pressed = down
+		e.position = p * sc; e.global_position = p * sc; Input.parse_input_event(e)
+	P.god = true; P.bot = {}; go(0, 440); Enemies.I.paused = true; await wait(0.8); Game.ui.open_build(); await wait(0.5); await snap()
+	check.call("solo world keeps running", not get_tree().paused); check.call("mouse is free", Input.mouse_mode == Input.MOUSE_MODE_VISIBLE)
+	var at: Vector3 = P.global_position; key.call(KEY_W, true); await wait(1.0); check.call("W walks (%.1f m)" % at.distance_to(P.global_position), at.distance_to(P.global_position) > 4.0)
+	key.call(KEY_SPACE, true); await wait(0.15); key.call(KEY_SPACE, false); check.call("Space jumps", P.velocity.y > 2.0)
+	var y0: float = P.yaw; var v := Vector2(500, 400); ptr.call(v, 1, true); await wait(0.05); ptr.call(v + Vector2(80, 0), 0, false, Vector2(80, 0)); await wait(0.05); ptr.call(v + Vector2(80, 0), 1, false); await wait(0.05)
+	check.call("dragging the view turns (%.2f)" % (P.yaw - y0), absf(P.yaw - y0) > 0.1); y0 = P.yaw; ptr.call(v, 0, false, Vector2(-80, 0)); await wait(0.05); check.call("letting go stops turning", P.yaw == y0)
+	var pos := func(kind: String, data) -> Vector2:
+		for a in b.areas: if a[1] == kind and str(a[2]) == str(data): return a[0].get_center()
+		return Vector2.ZERO
+	var s0: Vector2 = pos.call("slot", [0, 0]); var s9: Vector2 = pos.call("slot", [0, 8]); var fired: float = P.fire_t; at = P.global_position
+	ptr.call(s0); await wait(0.05); ptr.call(s0, 1, true); await wait(0.1); ptr.call((s0 + s9) * 0.5); await wait(0.2); await snap(); ptr.call(s9); await wait(0.1); ptr.call(s9, 1, false); await wait(0.1)
+	check.call("module dragged while walking", Game.powers[0].slots[0] == "" and Game.powers[0].slots[8] == "home" and at.distance_to(P.global_position) > 2.0); check.call("editor clicks do not fire", P.fire_t > fired)
+	var inv: Dictionary = Game.inv.duplicate(); var first: String = b._sorted()[0]; ptr.call(pos.call("inv", first)); await wait(0.3); await snap(); ptr.call(pos.call("inv", first), 1, true); await wait(0.05); ptr.call(pos.call("inv", first), 1, false); await wait(0.1)
+	check.call("click fits a module", Game.powers[0].slots[0] == first or Game.powers[1].slots.has(first)); key.call(KEY_W, false); check.call("inventory went down", Game.inv.get(first, 0) == inv[first] - 1)
+	key.call(KEY_E, true); await wait(0.1); key.call(KEY_E, false); check.call("E closes", not b.visible)
+	Game.ui.open_pause(); await wait(0.1); Game.ui.open_build(true); await wait(0.5); check.call("from the pause menu time stays stopped", get_tree().paused); await snap(); Game.ui.close_all()
+	Enemies.I.paused = false; P.bot = {"x": 1}; Enemies.I.spawn("boss:gridlock", P.global_position + Vector3(0, 0, -30), 1); await wait(3.0); Game.ui.open_build(); await wait(1.0); await snap(); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func s_powers() -> void:
 	Enemies.I.paused = true; go(-40, 330); P.god = true; P.yaw = 0.6
@@ -151,7 +179,7 @@ func s_econ() -> void:
 	for id in poi.stock:
 		var e: Dictionary = poi.stock[id].list[0]; P.global_position = e.p + Vector3(0, 0.3, 1.2).rotated(Vector3.UP, poi.stock[id].d.yaw); P.yaw = poi.stock[id].d.yaw; P.pitch = -0.15; break
 	await wait(0.6); check("shop prompt: " + str(poi.near.get("text", "none")), poi.near.has("buy")); await snap(); g = Game.gold; poi.use(); await wait(0.2); check("shop purchase", Game.gold < g)
-	var ga: Dictionary = find.call("gacha"); P.global_position = ga.p + Vector3(0, 0.4, 2); await wait(0.3); check("gacha prompt", str(poi.near.get("text", "")).begins_with("Pull")); g = Game.gold; poi.use(); await wait(1.5); check("gacha", Game.gold < g)
+	var ga: Dictionary = find.call("gacha"); P.global_position = ga.p + Vector3(0, 0.4, 2); await wait(0.7); check("gacha prompt", str(poi.near.get("text", "")).begins_with("Pull")); g = Game.gold; poi.use(); await wait(1.5); check("gacha", Game.gold < g)
 	var st: Dictionary = find.call("station"); P.global_position = st.p + Vector3(0, 0.4, 2); await wait(0.4); check("station unlocks", Game.stations.size() >= 1); poi.use(); await wait(0.2); check("metro map opens", Game.ui.map.visible and Game.ui.map.travel); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var bl: Dictionary = find.call("blood"); P.global_position = bl.p + Vector3(0, 0.4, 1.8); await wait(0.3); P.hp = P.max_hp; g = Game.gold; poi.use(); await wait(2.0); check("blood bank", Game.gold > g and P.hp < P.max_hp)
 	var pad: Dictionary = poi.pads[0]; P.global_position = pad.p + Vector3(0, 0.3, 0); var y: float = pad.p.y; var top := y
@@ -235,7 +263,7 @@ func s_ui() -> void:
 	for k in 40: Game.add_mod(Mods.roll(Enemies.I.rng, 5.0), 1, true)
 	for k in 5: Game.pots.append(Mods.roll_potential(Enemies.I.rng, k * 1.2))
 	equip(0, ["home", "x2", "spark_t", "m_fire", "fire", "nail", "dmg", "pulse"]); equip(1, ["rocket", "add_d", "nade", "x3", "bees", "boom", "cryo"], {"always": "m_zap", "shuffle": true, "affix": Mods.AFFIX[5]})
-	Game.ui.open_build(); await wait(0.5); Game.ui.build.mouse = Vector2(1130, 210); await wait(0.3); await snap(); Game.ui.build.mouse = Vector2(1010, 640); await wait(0.3); await snap()
+	Game.ui.open_build(); await wait(0.5); Game.ui.build.mouse = Vector2(1100, 170); await wait(0.3); await snap(); Game.ui.build.mouse = Vector2(1050, 620); await wait(0.3); await snap()
 	Game.perks = ["promo", "luck"]; Game.bosses_down = {"oldgrowth": true}; Game.stations = {}; for id in Game.poi.nodes: if Game.poi.nodes[id].d.t == "station" and randf() < 0.6: Game.stations[str(id)] = true
 	Game.ui.open_map(true); Game.ui.map.hover = "babszero"; Game.ui.map.kb = true; await wait(0.5); await snap(); Game.ui.open_pause(); Game.ui.menu._side("settings"); await wait(0.5); await snap()
 	Game.ui.close_all(); Game.banner.emit(Loc.t("MELTDOWN"), Loc.t("Reactor 4 has feelings now"), Color("8dff3a")); await wait(1.2); await snap()
