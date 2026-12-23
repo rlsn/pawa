@@ -336,8 +336,7 @@ func _world_marks(cam: Camera3D, S: Vector2) -> void:
 		if cam.is_position_behind(w): continue
 		var s := cam.unproject_position(w); Kit.text(self, s, q.pname, 17, Game.HERO_COLORS[q.color % 8].lightened(0.2), "bold", 1, 0.0, 6)
 		if q.down: Kit.text(self, s - Vector2(0, 24), Loc.t("Down"), 20, Kit.HOT, "head", 1, 0.0, 7)
-	if not Game.settings.numbers: return
 	for n in Fx.I.numbers:
-		if cam.is_position_behind(n.p): continue
+		if cam.is_position_behind(n.p) or not (Game.settings.numbers or n.word): continue      # words explain what happened, they are not numbers
 		var t: float = n.t / n.life; var q := cam.unproject_position(n.p) + Vector2(n.dx * t, -46.0 * (1.0 - pow(1.0 - t, 3.0)) + 18.0 * t * t); var pop := 1.0 + 0.7 * pow(1.0 - minf(t * 5.0, 1.0), 2.0)
 		Kit.text(self, q, n.s, int((34 if n.big else 22) * pop), Color(n.c, smoothstep(1.0, 0.6, t)), "num", 1, 0.0, 7)

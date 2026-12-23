@@ -137,4 +137,4 @@ func add_shake(v: float) -> void: shake = minf(maxf(shake, v) + v * 0.25, 1.3)
 
 static func number(pos: Vector3, amt: float, col: Color, big := false, txt := "") -> void:
 	if I.numbers.size() > 70: I.numbers.pop_front()
-	I.numbers.append({"p": pos + Vector3(randf_range(-0.4, 0.4), randf_range(0.0, 0.5), randf_range(-0.4, 0.4)), "s": txt if txt != "" else str(maxi(roundi(amt), 1)), "c": col, "big": big, "t": 0.0, "life": 0.95 if big else 0.7, "dx": randf_range(-26, 26)})
+	I.numbers.append({"p": pos + Vector3(randf_range(-0.4, 0.4), randf_range(0.0, 0.5), randf_range(-0.4, 0.4)), "s": txt if txt != "" else str(maxi(roundi(amt), 1)), "c": col, "big": big, "word": txt != "" and amt <= 0.0, "t": 0.0, "life": 0.95 if big else 0.7, "dx": randf_range(-26, 26)})
