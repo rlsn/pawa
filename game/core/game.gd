@@ -93,6 +93,7 @@ var _sync_n := 0
 func _ready() -> void:
 	reset_profile()
 	load_save()
+	if OS.has_feature("web"): _ask_caps()
 	Net.on("drop", func(_f, a): spawn_drop(a[0], a[1], a[2], a[3] if a.size() > 3 else -1, a.size() > 4))
 	Net.on("take", _on_take); Net.on("taken", _on_taken)
 	Net.on("toastx", func(_f, a): toast(Loc.f(a[0], a.slice(1)), Color("ff6fc8")))      # sent as keys, read in your own language
@@ -206,8 +207,16 @@ func key(id: String) -> int: return int(settings.keys.get(id, KEYS[id][0]))
 func key_name(id: String) -> String:
 	## What is printed on the key, on this player's own keyboard layout.
 	var k := key(id)
+	if OS.has_feature("web"): var n := OS.get_keycode_string(k as Key); return str(caps.get("Key" + n, n)).to_upper() if n.length() == 1 else n
 	if DisplayServer.get_name() != "headless": var l := DisplayServer.keyboard_get_label_from_physical(k as Key); if l != KEY_NONE: k = l
 	return OS.get_keycode_string(k as Key)
+var caps := {}      # in a browser: what each letter key types, as far as the browser tells
+func _ask_caps() -> void:
+	JavaScriptBridge.eval("navigator.keyboard?.getLayoutMap?.().then(m=>{window.PAWA_KEYS=JSON.stringify(Object.fromEntries(m))}).catch(()=>{})", true)
+	await get_tree().create_timer(1.0).timeout
+	var d = JSON.parse_string(str(JavaScriptBridge.eval("window.PAWA_KEYS||'{}'", true))); if not d is Dictionary: return
+	for k in d: if str(d[k]).length() == 1 and str(d[k]).unicode_at(0) < 128: caps[k] = d[k]      # Cyrillic and the like: the Latin letter is on the key as well
+	changed.emit()
 func act_of(e: InputEventKey) -> String:
 	for id in KEYS: if key(id) == e.physical_keycode: return id
 	return ""

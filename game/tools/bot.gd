@@ -5,7 +5,7 @@ var shots: Array[Image] = []
 var scene := "combat"
 var P: Player
 var t0 := 0
-var fails := 0
+var fails := 0; var skips := 0
 var blind := DisplayServer.get_name() == "headless"      # no pictures and no mouse: only the logic is tested
 
 func _ready() -> void:
@@ -23,12 +23,13 @@ func _ready() -> void:
 			await wait(0.5)
 			if q[0] == "pot" and q[2] >= 0: m._press(m._hit("roll")); await wait(0.5)
 			await snap()
-		check("every monster has a portrait", m.faces.size() == EnemyDB.E.size() + BossDB.B.size())
+		check("every monster stood on the small stage", m.queue.is_empty() and m.sitter == null)
+		seen("every monster has a portrait", m.faces.size() == EnemyDB.E.size() + BossDB.B.size() and m.faces.values().all(func(t): return t != null))
 		var e := InputEventKey.new(); e.physical_keycode = KEY_ESCAPE; e.pressed = true; Input.parse_input_event(e); await wait(0.3); check("Esc goes back to the title", u.in_title() and not m.visible and not get_viewport().disable_3d); finish(); return
 	if scene == "looks":
 		var u: Ui = get_parent().ui; await wait(0.5); await snap(); u.open_look(); await wait(2.0); await snap()
 		var l := u.looks; l._wear(Look.OUTFIT, 5); l._go(1); await wait(1.0); l._wear(Look.HAIR, 4); l._go(2); await wait(1.0); await snap(); l._wear(Look.HAT, 0); l._go(3); await wait(1.0); await snap(); l._wear(Look.BACK, 2); l._go(4); await wait(1.0); await snap()
-		check("a thumbnail for every option", l.thumbs.size() == Look.size(4)); check("looks survive saving", Look.fix(JSON.parse_string(Game._pack()).look) == Game.look and Game.look[0] == 5)
+		check("every option was tried on", l.queue.is_empty() and l.sitter == null); seen("a thumbnail for every option", l.thumbs.size() == Look.size(4) and l.thumbs.values().all(func(t): return t != null)); check("looks survive saving", Look.fix(JSON.parse_string(Game._pack()).look) == Game.look and Game.look[0] == 5)
 		check("nonsense is made safe", Look.fix([99, -4, "x", null]) == [Look.size(0) - 1, 0, 0, 0, 0, 0, 0, 0, 0])
 		u.close_look(); await wait(0.2); check("closing goes back to the title", u.in_title() and not get_viewport().disable_3d)
 		var vp := MuseumUi.room(self, Vector2i(1920, 1080)); var c: Camera3D = vp.get_node("cam"); vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; u.visible = false
@@ -113,7 +114,10 @@ func finish() -> void:
 	_bye()
 
 func _bye() -> void:
-	print("BOT DONE scene=%s fails=%d" % [scene, fails]); get_tree().quit(mini(fails, 100))
+	# The engine never lets go of a sound that still plays when it quits. Silence first, then anything it reports as left over is a real leak.
+	get_tree().paused = true; Sfx.set_process(false); Sfx.lib.clear()      # timers and friends may still ask for one
+	for p in Sfx.get_children(): if p.has_method("stop"): p.stop()
+	await wait(0.4); print("BOT DONE scene=%s fails=%d skips=%d" % [scene, fails, skips]); get_tree().quit(mini(fails, 100))
 
 func face(p: Vector3) -> void:
 	var d := (p - P.cam.global_position).normalized(); P.yaw = atan2(-d.x, -d.z); P.pitch = asin(clampf(d.y, -1, 1))
@@ -281,9 +285,14 @@ func s_burnrate() -> void: await _boss("burnrate", [3.0, 5.5, 8.0], 9.0)
 func s_bluescreen() -> void: World.I.tod = 0.9; await _boss("bluescreen", [3.0, 5.5, 8.0], 9.0)
 
 func check(n: String, ok: bool, mouse := false) -> void:
-	if mouse and blind: print("  skip ", n, " (needs a real mouse)"); return
+	if mouse and blind: skip(n, "a real mouse"); return
 	if not ok: fails += 1
 	print("  ", "ok   " if ok else "FAIL ", n)
+
+func seen(n: String, ok: bool) -> void:      # what only a drawn picture can show
+	if blind: skip(n, "a real picture")
+	else: check(n, ok)
+func skip(n: String, why: String) -> void: skips += 1; print("  skip ", n, " (needs ", why, ")")
 
 func s_econ() -> void:
 	Enemies.I.paused = true; Game.gold = 2000; var poi := Game.poi; P.god = true
@@ -420,7 +429,7 @@ func s_ui() -> void:
 
 func s_card() -> void:
 	## The picture shown when somebody shares the link.
-	if blind: print("  skip the card (needs a real picture)"); return
+	if blind: skip("the card", "a real picture"); return
 	get_parent().to_title(); await wait(1.6); await RenderingServer.frame_post_draw
 	var i := get_viewport().get_texture().get_image(); i.convert(Image.FORMAT_RGB8); var h := int(i.get_width() * 630.0 / 1200.0); i = i.get_region(Rect2i(0, 0, i.get_width(), h)); i.resize(1200, 630, Image.INTERPOLATE_LANCZOS); i.save_jpg(ProjectSettings.globalize_path("res://").path_join("../web-extra/card.jpg"), 0.9)
 
@@ -692,7 +701,9 @@ func s_perks() -> void:
 	for on in [false, true]:
 		own(["bogo"] if on else []); P.fx.casts = 0; Game.powers[0].wait_cast = 0.0; var n := 0; for i in 6: P._fire(0, Game.powers[0], 0); n = ours().size()
 		check("Buy One, Get One %s: 6 casts make %d shots" % [on, n], n == (8 if on else 6))
-	own(["intern"]); mob("dummy", Vector3(0, 0, -12)); await wait(0.6); P.bot = {"fire0": true}; await wait(1.2); check("Unpaid Intern is there and shoots", P.fx.ghosts.has(P.pid) and ours().any(func(p): return is_equal_approx(p.c.dm, 0.5))); await snap()
+	own(["intern"]); mob("dummy", Vector3(0, 0, -12)); await wait(0.6); P.bot = {"fire0": true}; var helped := false      # its shots are only in the air for a moment
+	for i in 180: await get_tree().process_frame; helped = helped or ours().any(func(p): return is_equal_approx(p.c.dm, 0.5)); if helped: break
+	check("Unpaid Intern is there and shoots", P.fx.ghosts.has(P.pid) and helped); await snap()
 	own([]); equip(0, ["spark", "nail", "ball", "buck"], {"shuffle": true, "rech": 1.0}); own(["filing"]); Game.powers[0].reset(); check("Filing System: in order", Game.powers[0].deck == [0, 1, 2, 3]); for i in 4: Game.powers[0].cast()
 	check("  and recharges quicker (%.2f s)" % Game.powers[0].wait_rech, Game.powers[0].wait_rech < 0.95 and Game.powers[0].wait_rech > 0.0); equip(0, ["spark"], {"spread": 0.0, "delay": 0.4, "rech": 0.4})
 	var cnt := []
@@ -762,7 +773,7 @@ func s_perkui() -> void:
 func s_perkhost() -> void:
 	## Pairs with s_perkjoin through a running server: the joiner has the perks, the host has the monsters.
 	DirAccess.remove_absolute(code_file()); await _perk_stage(); Enemies.I.paused = true
-	Net.join("ws://localhost:8090/ws", "", "Hosty", 1); while not Net.online: await wait(0.1)
+	Net.join(Net.default_url(), "", "Hosty", 1); while not Net.online: await wait(0.1)
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); go(6, 330); P.god = true; P.yaw = 0.0
 	while Game.puppets.is_empty(): await wait(0.1)
 	var id: int = Game.puppets.keys()[0]; var t := 0.0
@@ -779,7 +790,7 @@ func s_perkhost() -> void:
 func s_perkjoin() -> void:
 	await _perk_stage(); await wait(0.8)
 	while not FileAccess.file_exists(code_file()): await wait(0.1)
-	await wait(0.2); Net.join("ws://localhost:8090/ws", FileAccess.get_file_as_string(code_file()), "Joiny", 2); while not Net.online: await wait(0.1)
+	await wait(0.2); Net.join(Net.default_url(), FileAccess.get_file_as_string(code_file()), "Joiny", 2); while not Net.online: await wait(0.1)
 	go(0, 330); P.god = true; P.yaw = 0.0; equip(0, ["spark"], {"spread": 0.0, "delay": 0.2, "rech": 0.2}); Game.perks = ["intern", "bogo", "rubber", "space", "sever", "rush", "hotshoe", "chute", "commis"]; Game.touch()
 	var t := 0.0; while Enemies.I.units.size() < 2 and t < 12.0: await wait(0.1); t += 0.1
 	check("joiner sees the monsters", Enemies.I.units.size() == 2); var k0: int = Game.stats.kills; face(Enemies.I.units[0].center()); P.bot = {KEY_W: true}; await wait(0.05); P._dash(); await wait(0.4); P.bot = {"fire0": true}

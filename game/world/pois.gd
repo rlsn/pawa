@@ -342,7 +342,7 @@ func _bled() -> float: return maxf(bled - maxi(Game.stats.kills - bled_at, 0) / 
 func _on_open(from: int, a: Array) -> void:
 	if not Net.is_host: return
 	if opened.has(a[0]) or not nodes.has(a[0]): Net.send_to(from, "nodeal", ["c%d" % a[0]]); return
-	var d: Dictionary = nodes[a[0]].d; var r := Enemies.I.rng; var t: float = Enemies.I.level_at(d.p) + [0.0, 1.4, 3.2][d.k] + float(a[1])      # the opener's luck, not the host's
+	var d: Dictionary = nodes[a[0]].d; var r := Enemies.I.rng; var t: float = Enemies.I.level_at(d.p) + [0.0, 1.4, 3.2][d.k] + (float(a[1]) if a.size() > 1 else 0.0)      # the opener's luck, not the host's. A page opened before an update does not send it
 	Net.cast_all("opened", [a[0], from, Loot.chest(r, d.k, t), r.randi() % 8, true, Game.loot_id()])
 
 func _on_opened(_f: int, a: Array) -> void:

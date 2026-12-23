@@ -36,6 +36,10 @@ static func room(owner: Node, s: Vector2i) -> SubViewport:
 	var h := Node3D.new(); h.name = "hall"; v.add_child(h)
 	return v
 
+static func photo(v: SubViewport) -> Texture2D:
+	## What a stage shows right now, kept as a picture. Null when the game runs without a renderer: nothing was drawn, so there is nothing to keep.
+	return null if DisplayServer.get_name() == "headless" else ImageTexture.create_from_image(v.get_texture().get_image())
+
 static func mat_of(glow: Color) -> ShaderMaterial: var m := ShaderMaterial.new(); m.shader = load("res://shaders/actor.gdshader"); m.set_shader_parameter("glow_col", glow); return m
 
 func open() -> void:
@@ -159,7 +163,8 @@ func _frame(r: Rect2) -> void:
 func _portraits() -> void:
 	if sit > 0:
 		sit -= 1; if sit > 0: return
-		var img := booth.get_texture().get_image(); faces[sitter.get_meta("id")] = ImageTexture.create_from_image(img); sitter.queue_free(); sitter = null; booth.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		var t := photo(booth); if t: faces[sitter.get_meta("id")] = t
+		sitter.queue_free(); sitter = null; booth.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if queue.is_empty(): return
 	var id: String = queue.pop_front(); sitter = _build("mon", id); sitter.set_meta("id", id); booth.get_node("hall").add_child(sitter); _settle(sitter); sitter.rotation.y = PI + 0.55
 	var b := _measure(sitter); var c := Vector3(0, (b.lo + b.hi) * 0.5, 0); var dist: float = maxf((b.hi - b.lo) * 0.5, b.r * 0.82) * 1.12 / tan(deg_to_rad(14.0)) + b.r * 0.4

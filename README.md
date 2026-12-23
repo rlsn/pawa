@@ -97,7 +97,8 @@ A new language is one more JSON file plus its entry in `game/core/loc.gd`.
 ./gd.sh --headless -s tools/test_cast.gd     # casting rules + 3,000 random builds
 ./gd.sh --headless -s tools/test_loot.gd     # 120 hours of drops, boss builds and signatures
 ./gd.sh --headless -s tools/test_world.gd    # the map: levels, borders, every town and boss reachable
-./gd.sh --headless --audio-driver Dummy -- --play=test_play --scene=rules    # the running game; also senses, session, editor, places
+node tools/play.js rules session places      # the running game, scene by scene; any engine error or leak fails it (set GODOT to the engine)
+node tools/play.js --play=bot museum looks   # the same for the playtest bot's scenes; what needs a picture or a mouse is listed as skipped
 node tools/test_net.js                       # two real clients in one room (set GODOT to the engine)
 python tools/i18n_check.py                   # translations
 node server/test.js                          # rooms, relay, host hand-off

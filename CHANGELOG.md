@@ -17,7 +17,7 @@
 - The first minutes explain themselves, and the map remembers what you found and points at a next stop.
 - You can climb Mount Overtime: follow the sign to the launch pads. Three more rooftop chests have a way up, and the camp in the mountain hollow has a way out.
 - The edge of the map is further out, so the camps, chests and blood banks on the outer coast can be reached.
-- Text size, damage numbers, key bindings and full screen are settings now. Chinese and Japanese are complete.
+- Text size, damage numbers, key bindings and full screen are settings now, and key hints show the letters of your own keyboard where the browser tells them. Chinese and Japanese are complete.
 
 **Co-op**
 - A cut line reconnects by itself, or from the pause menu with "Rejoin your friends". The room, your place and the boss fight are still there.

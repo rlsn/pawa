@@ -1,7 +1,7 @@
 // Two players in one room, both without a window: node tools/test_net.js [godot]
 // Starts a server and two games, tells each what to do and compares what they see.
 const { spawn } = require('child_process'), http = require('http'), path = require('path'), fs = require('fs'), os = require('os');
-const { server } = require('../server/server.js');
+const { server } = require('../server/server.js'), { errors, tally } = require('./play.js');
 const root = path.join(__dirname, '..'), godot = process.argv[2] || process.env.GODOT || 'godot', only = process.argv[3];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0; const check = (name, ok, more = '') => { console.log((ok ? '  ok   ' : '  FAIL ') + name + (ok ? '' : '  ' + JSON.stringify(more))); if (!ok) fails++; };
@@ -26,7 +26,7 @@ class Player {
   do(...m) {
     return new Promise((res, rej) => { const t = setTimeout(() => rej(Error(this.name + ' never finished ' + m[0] + '\n' + this.log.slice(-3000))), 45000); this.done = v => { clearTimeout(t); res(v); }; const w = this.waiting; this.waiting = null; w.end(JSON.stringify(m)); });
   }
-  async stop() { this.waiting?.end('["end"]'); await Promise.race([new Promise(r => this.p.once('exit', r)), sleep(8000)]); if (process.platform === 'win32' && this.p.exitCode === null) spawn('taskkill', ['/T', '/F', '/PID', String(this.p.pid)], { windowsHide: true }); else this.p.kill(); this.ctl.close(); try { fs.rmSync(this.home, { recursive: true, force: true }); } catch {} }
+  async stop() { this.waiting?.end('["end"]'); await Promise.race([new Promise(r => this.p.once('close', r)), sleep(8000)]); if (process.platform === 'win32' && this.p.exitCode === null) spawn('taskkill', ['/T', '/F', '/PID', String(this.p.pid)], { windowsHide: true }); else this.p.kill(); this.ctl.close(); try { fs.rmSync(this.home, { recursive: true, force: true }); } catch {} }
 }
 
 const A = new Player('A'), B = new Player('B'); let code;
@@ -96,6 +96,6 @@ server.listen(0, async () => {
     for (const [n, f] of Object.entries(scenes)) if (!only || only.split(',').includes(n)) { console.log(n); await f(); }
   } catch (e) { err = e; console.log(String(e.stack || e)); }
   await Promise.all([A.stop(), B.stop()].map(p => p.catch(() => {})));
-  for (const p of [A, B]) { const bad = p.log.split('\n').filter(l => /SCRIPT ERROR|Parse Error|Invalid|at: .*gd:/.test(l)); check(p.name + ' ran without script errors', bad.length === 0, bad.slice(0, 12)); }
+  for (const p of [A, B]) { const bad = tally(errors(p.log)); check(p.name + ' ran and left without an error', bad.length === 0 && p.p.exitCode === 0, [p.p.exitCode, ...bad.slice(0, 12)]); }
   console.log(`net tests ${fails || err ? 'FAILED' : 'passed'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`); process.exit(fails || err ? 1 : 0);
 });
