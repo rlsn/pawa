@@ -2,11 +2,8 @@ extends Node
 ## Pooled playback, positional falloff by hand, layered adaptive music and the sound of each place.
 const DANGER := ["wind", "ring", "roar", "horn"]      # what warns you: own voices, own bus, everything else steps back
 const ROOM := 0.7                                     # how much power each side may add up to before new sounds are turned down
-const PART := 18.4615                                 # eight bars at 104 bpm
+const PART := 18.0                                    # seconds, about eight bars
 const CALM := [1.0, 0.7, 1.0, 0.5, 0.85, 1.0, 0.0]    # the theme comes and goes, and once in a while it rests
-const DRUM := [1.0, 0.8, 1.0, 0.65]
-const UNDER := [0.55, 0.15, 0.4, 0.7]
-const KEYS := {Geo.B.FOREST: 0.944, Geo.B.SNOW: 0.891, Geo.B.DESERT: 1.059, Geo.B.TOXIC: 0.841, Geo.B.ISLAND: 1.122}
 const AIRS := ["wind", "birds", "night", "city", "tox", "rain"]
 
 class Voice:
@@ -18,9 +15,11 @@ class Voice:
 var lib := {}
 var flat: Array[Voice] = []; var space: Array[Voice] = []; var alarm: Array[Voice] = []
 var last := {}
-var mus := {}; var airs := {}
-var heat := 0.0; var clock := 0.0; var tune := 1.0; var moved := 0.0
-var duck := 0.0
+var mus: Array[AudioStreamPlayer] = []      # two decks of [tune, fight layer], then the boss
+var deck := 0; var tune := [-1, -1]; var gain := [0.0, 0.0]; var boss_gain := 0.0; var stay := 0.0
+const TUNES := ["plains", "forest", "snow", "desert", "toxic", "island", "city", "grave", "zen", "lava", "void"]      # by biome
+var airs := {}; var duck := 0.0
+var heat := 0.0; var clock := 0.0; var swell := 1.0
 var started := false
 
 func _ready() -> void:
@@ -29,12 +28,13 @@ func _ready() -> void:
 		if AudioServer.get_bus_index(b) < 0: AudioServer.add_bus(); AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
 	if not OS.has_feature("web"):            # browsers play samples directly, without bus effects
 		var lim := AudioEffectHardLimiter.new(); lim.ceiling_db = -0.5; AudioServer.add_bus_effect(0, lim)
-	for f in ["shoot", "heavy", "fire", "ice", "zap", "laser", "magic", "boom", "boom_big", "bounce", "splash", "break", "hit", "crit", "kill", "die", "hurt", "down", "jump", "land", "step", "dash", "blink", "pad", "coin", "pickup", "pickup_rare", "buy", "deny", "drink", "chest", "gacha", "fizzle", "ecast", "wind", "ring", "roar", "horn", "victory", "ui", "slot"]:
+	for f in ["shoot", "heavy", "fire", "ice", "zap", "laser", "magic", "boom", "boom_big", "bounce", "splash", "break", "hit", "crit", "kill", "die", "hurt", "down", "jump", "land", "step", "dash", "blink", "pad", "coin", "pickup", "pickup_rare", "buy", "deny", "drink", "chest", "gacha", "fizzle", "ecast", "wind", "ring", "roar", "horn", "victory", "ui", "slot", "train", "doors", "chime"]:
 		lib[f] = load("res://audio/%s.wav" % f)
 	for i in 14: var p := AudioStreamPlayer.new(); p.bus = "Sfx"; flat.append(_voice(p))
 	for i in 20: space.append(_voice(_placed("Sfx")))
 	for i in 8: alarm.append(_voice(_placed("Alert")))
-	for m in ["calm", "combat", "boss"]: mus[m] = [_loop("mus_" + m, "Music"), 0.0]
+	for i in 5: var p := AudioStreamPlayer.new(); p.volume_db = -80.0; p.bus = "Music"; add_child(p); mus.append(p)
+	_stream(mus[4], "mus_boss")
 	for m in AIRS: airs[m] = [_loop("amb_" + m, "Air"), 0.0]
 	apply_volume()
 
@@ -58,7 +58,7 @@ func apply_volume() -> void: AudioServer.set_bus_volume_db(0, linear_to_db(maxf(
 func start_music() -> void:
 	if started: return
 	started = true
-	for m in mus: mus[m][0].play()
+	_spin(0, 0); mus[4].play(); _fetch()
 
 func play(n: String, db := 0.0, pitch := 1.0) -> void:
 	if lib.has(n) and _fresh(n, db): _start(flat, n, db, pitch, Vector3.INF)
@@ -99,33 +99,53 @@ func _start(from: Array[Voice], n: String, db: float, pitch: float, pos: Vector3
 	p.play()
 	return true
 
+func _stream(p: AudioStreamPlayer, n: String) -> bool:
+	var f := "res://audio/%s.wav" % n; if not ResourceLoader.exists(f): return false
+	var s: AudioStreamWAV = load(f); s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_begin = 0; s.loop_end = roundi(s.get_length() * s.mix_rate); p.stream = s; return true
+
+func _spin(d: int, b: int) -> bool:
+	## Put a biome's record on deck d, tune and fight layer starting together.
+	if not _stream(mus[d * 2], "mus_" + TUNES[b]) or not _stream(mus[d * 2 + 1], "fight_" + TUNES[b]): return false
+	tune[d] = b; mus[d * 2].play(); mus[d * 2 + 1].play(); return true
+
+func _fetch() -> void:
+	## On the web only the first tune comes with the game. The rest follows in the background, so nobody waits for it.
+	if not OS.has_feature("web") or ResourceLoader.exists("res://audio/mus_city.wav"): return
+	var h := HTTPRequest.new(); h.process_mode = Node.PROCESS_MODE_ALWAYS; h.accept_gzip = false; add_child(h)      # the browser has already unpacked it
+	h.request_completed.connect(func(res, code, _hd, body):
+		h.queue_free()
+		if res != HTTPRequest.RESULT_SUCCESS or code != 200: print("Music: no answer, staying with the first tune"); return
+		var f := FileAccess.open("/tmp/music.pck", FileAccess.WRITE)      # memory, not the player's saved files
+		if f: f.store_buffer(body); f.close()
+		print("Music: ", "all tunes are here" if f and ProjectSettings.load_resource_pack("/tmp/music.pck", false) and ResourceLoader.exists("res://audio/mus_city.wav") else "could not open the pack"))
+	h.request(str(JavaScriptBridge.eval("new URL('music.pck?v=%s',location.href).href" % ProjectSettings.get_setting("application/config/version", "dev"), true)))
+
 func _process(dt: float) -> void:
 	var now := Time.get_ticks_msec(); var loud := false
 	for v in alarm: if v.amp > 0.25 and v.power(now) > 0.004: loud = true
 	duck = move_toward(duck, 1.0 if loud else 0.0, dt * (12.0 if loud else 2.5))
 	_bus("Sfx", -4.0 * duck); _bus("Music", -3.0 * duck); _bus("Air", -6.0 * duck)
 	if not started: return
-	clock += dt * tune
-	var want := {"calm": 0.0, "combat": 0.0, "boss": 0.0}
-	var part := int(clock / PART); var key := tune; var hot := false
-	if not Game.playing: want.calm = 0.9 * maxf(CALM[part % CALM.size()], 0.4); key = 1.0
-	elif Game.boss: want.boss = 1.0
-	else:
+	var b := 0; var fight := 0.0; var boss := false
+	if Game.playing and World.I:
+		b = World.I.biome(World.I.cam_pos.x, World.I.cam_pos.z); boss = Game.boss != null; var hot := false
 		for e in Enemies.I.units:
 			if is_instance_valid(e.target) and e.global_position.distance_to(World.I.cam_pos) < 45.0: hot = true; break
-		heat = move_toward(heat, 1.0 if hot else 0.0, dt * (0.7 if hot else 0.12))
-		want.calm = lerpf(0.85 * CALM[part % CALM.size()], 0.85 * UNDER[part % UNDER.size()], heat); want.combat = heat * 0.8 * DRUM[part % DRUM.size()]
-		if World.I and World.I.env: key = KEYS.get(World.I.biome(World.I.cam_pos.x, World.I.cam_pos.z), 1.0)
-	# Another land, another key: once you have settled there, the music breathes out and returns transposed.
-	moved = moved + dt if not is_equal_approx(key, tune) and not hot and not Game.boss else 0.0
-	if moved > 7.0: want.calm = 0.0; want.combat = 0.0
-	var v: float = Game.settings.music; var top := 0.0
-	for m in mus:
-		mus[m][1] = move_toward(mus[m][1], want[m], dt * (0.8 if want[m] > mus[m][1] or Game.boss or hot else 0.3)); top = maxf(top, mus[m][1])
-		mus[m][0].volume_db = linear_to_db(maxf(mus[m][1] * v * 0.55, 0.0001))
-	if moved > 0.0 and top < 0.02:
-		tune = key; moved = 0.0
-		for m in mus: mus[m][0].pitch_scale = tune
+		heat = move_toward(heat, 1.0 if hot else 0.0, dt * (0.7 if hot else 0.12)); fight = heat
+	# change records once somebody has really settled in the next place, not on every step over the border
+	stay = stay + dt if b != tune[deck] else 0.0
+	if stay > 1.6 and gain[1 - deck] <= 0.0: stay = 0.0; if _spin(1 - deck, b): deck = 1 - deck
+	boss_gain = move_toward(boss_gain, 1.0 if boss else 0.0, dt * 0.8)
+	clock += dt; var rest: float = lerpf(maxf(CALM[int(clock / PART) % CALM.size()], 0.0 if Game.playing else 0.4), 1.0, fight)
+	swell = move_toward(swell, rest, dt * (0.8 if fight > 0.1 else 0.15))
+	var v: float = Game.settings.music * 0.55
+	for d in 2:
+		var want := (1.0 if d == deck else 0.0) * (0.0 if boss else 1.0)
+		if d == deck and gain[1 - d] > 0.35: want = 0.0      # let the last one leave first: they are in different keys
+		gain[d] = move_toward(gain[d], want, dt * 0.55)
+		if gain[d] <= 0.0 and d != deck and mus[d * 2].playing: mus[d * 2].stop(); mus[d * 2 + 1].stop()
+		mus[d * 2].volume_db = linear_to_db(maxf(gain[d] * (0.95 - fight * 0.3) * swell * v, 0.0001)); mus[d * 2 + 1].volume_db = linear_to_db(maxf(gain[d] * fight * 0.8 * v, 0.0001))
+	mus[4].volume_db = linear_to_db(maxf(boss_gain * v, 0.0001))
 	_airs(dt)
 
 func _bus(b: String, db: float) -> void: AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), db)
@@ -134,11 +154,11 @@ func _airs(dt: float) -> void:
 	var want := {}; var W := World.I; var thin := 1.0
 	if W and W.env:
 		var b := W.biome(W.cam_pos.x, W.cam_pos.z); var dark: float = clampf(W.night, 0.0, 1.0); var dry: float = 1.0 - clampf(W.rain * 1.5, 0.0, 1.0)
-		want.wind = {Geo.B.SNOW: 0.9, Geo.B.DESERT: 0.7, Geo.B.ISLAND: 0.45}.get(b, 0.15); thin = {Geo.B.SNOW: 0.9, Geo.B.DESERT: 1.15}.get(b, 1.0)
-		want.birds = {Geo.B.FOREST: 0.8, Geo.B.PLAINS: 0.55, Geo.B.ISLAND: 0.3}.get(b, 0.0) * (1.0 - dark) * dry
-		want.night = {Geo.B.FOREST: 0.8, Geo.B.PLAINS: 0.7, Geo.B.ISLAND: 0.5, Geo.B.TOXIC: 0.3}.get(b, 0.0) * dark * dry
+		want.wind = {Geo.B.SNOW: 0.9, Geo.B.DESERT: 0.7, Geo.B.ISLAND: 0.45, Geo.B.GRAVE: 0.6, Geo.B.LAVA: 0.55, Geo.B.VOID: 0.7}.get(b, 0.15); thin = {Geo.B.SNOW: 0.9, Geo.B.DESERT: 1.15, Geo.B.GRAVE: 0.85, Geo.B.LAVA: 0.75, Geo.B.VOID: 0.6}.get(b, 1.0)
+		want.birds = {Geo.B.FOREST: 0.8, Geo.B.PLAINS: 0.55, Geo.B.ISLAND: 0.3, Geo.B.ZEN: 0.7}.get(b, 0.0) * (1.0 - dark) * dry
+		want.night = {Geo.B.FOREST: 0.8, Geo.B.PLAINS: 0.7, Geo.B.ISLAND: 0.5, Geo.B.TOXIC: 0.3, Geo.B.ZEN: 0.6, Geo.B.GRAVE: 0.35}.get(b, 0.0) * dark * dry
 		want.city = 0.7 if b == Geo.B.CITY else 0.0
-		want.tox = 0.8 if b == Geo.B.TOXIC else 0.0
+		want.tox = {Geo.B.TOXIC: 0.8, Geo.B.LAVA: 0.5}.get(b, 0.0)
 		want.rain = clampf(W.rain, 0.0, 1.0) if b != Geo.B.SNOW else 0.0
 	for m in airs:
 		var a: Array = airs[m]; var p: AudioStreamPlayer = a[0]

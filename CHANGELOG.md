@@ -14,7 +14,9 @@
 - The blood bank pays less each time you use it in a row.
 
 **World and guidance**
-- The first minutes explain themselves, the map remembers what you found, and there are more ways into the snow.
+- The first minutes explain themselves, and the map remembers what you found and points at a next stop.
+- You can climb Mount Overtime: follow the sign to the launch pads. Three more rooftop chests have a way up, and the camp in the mountain hollow has a way out.
+- The edge of the map is further out, so the camps, chests and blood banks on the outer coast can be reached.
 - Text size, damage numbers, key bindings and full screen are settings now. Chinese and Japanese are complete.
 
 **Co-op**
@@ -22,10 +24,81 @@
 - Chests, drops, arcades, weather and boss phases stay the same for everyone, also when the host leaves.
 
 **Sight and sound**
-- Music has sections and rests, and every land has its own key and its own background sound. Rain can be heard.
+- Music swells and rests, and every land has its own background sound. Rain can be heard.
 - Movement is smooth on fast screens, snow and rain no longer depend on the frame rate, and far buildings and cliffs shimmer less.
 - Smaller first download.
 
+## 0.2.2
+
+- Each boss gives you a perk only the first time you beat it.
+- There is one of each signature module in a world, shared by everyone in the room. If nobody picks it up it stays where it fell, and if it gets lost the boss drops it again. Later kills still pay coins, two modules and a potential.
+- Anonymous play counts: how many games are played and for how long, loading time, bosses beaten and where people go down. No names, chat, addresses or ids. "Play counts" in the settings turns them off, and so does "do not track" in the browser. The README lists everything that is counted.
+
+## 0.2.1
+
+- Monsters drop about half as many modules as before.
+- About half as many lootboxes in the world. Every camp still has one, and it is mostly the unguarded ones that are gone.
+- Everyone in a co-op room shops from the same shelves: what one player buys is sold for all, and restocking changes the goods for all. If two players grab the same thing, the slower one gets the coins back. The same goes for opening a lootbox.
+
+## 0.2.0
+
+The world is new, so metro stations in an old solo game have to be found again. Everything else you own is kept.
+
+- A bigger world with eleven regions on eleven levels. Four are new: Retirement Acres, Mindful Meadows, The Crunch and 404 Flats. You can always walk from one level to the next without crossing a harder place.
+- Monsters get tougher with every level, and shops, chests and capsule machines get better, up to legendary modules. Place signs and the map show the level.
+- 34 new monsters, 55 in all, with new habits: some vanish and reappear, charge, mend others, pose as furniture, or only move when nobody looks.
+- Five new world bosses with their own signature modules: The Homeowners in the starting region, The Headhunter, Inner Peace, Burn Rate and Blue Screen. The Algorithm wakes when the other ten are down.
+- Your look: outfits, hair, hats, glasses, things to wear on your back, and colours for all of it, from the title screen or the pause menu. Friends see it too.
+- Every region has its own music, with its own drums when a fight starts.
+- Taking the metro is a short ride instead of a jump. Any key or click skips it.
+- Chat in co-op rooms: Enter opens it. Joining, leaving, going down and boss kills show up there too. `-ping` shows your delay to the room server.
+- Tab opens and closes the menu without leaving full screen.
+- The perk that paid a coin every second is gone. A saved game that had it gets a new choice.
+- Being knocked out brings you to the nearest metro station you know.
+- Noita's Greek modules: Tau, Zeta, Mu, Phi and Sigma join Alpha, Gamma and Omega (which used to be called First Impression, Last Laugh and Everything Everywhere).
+- Divide by 2, 3, 4 and 10. Several in a row multiply, and they work on any module. Copy-Paste and Reply All became Divide by 2 and 3.
+- More logic: Otherwise and End If, so a condition can rule over whole groups of modules, If: Crowded Sky, Echo, Random Pick, Same Again, Lucky Dip and Everyone, Now.
+- Recoil: every projectile pushes you away from your aim, big ones harder. On the ground your feet hold, in the air it can carry you. Kickback, Shock Absorber, Reverse Gear and Newton's Third Law change it or turn it into damage.
+- Statics are their own kind of module: blasts, circles and zones that stay where they are cast and have no recoil. Nine new ones: Hot Take, Gas Leak, Short Circuit, Campfire, Popcorn, Personal Raincloud, Crowd Control, Beehive and Passive Aggression.
+- Refresh works as in Noita: it puts every module back in order, so a multicast around it plays the row again, once per cast.
+- Wrapping follows Noita's rules exactly, checked against a separate model on thousands of random builds. A draw that runs out of mana on the last module no longer wraps, Everyone, Now can wrap, Divide, Tau and Add Trigger no longer reach past the end of the row, and a condition that holds drops its Otherwise branch at once.
+- 14 more damage, crit and speed modifiers: Creatine, Personal Trainer, Performance Review, All-Nighter, Road Rage, Skip Leg Day, Tunnel Vision, Overkill, Grease Trap, Cold Case, Food Critic, Express Delivery, Second Thoughts and Speeding Ticket.
+- Add Trigger, Add Timer and Last Words are logic modules now.
+- Copies can copy other copies. One cast can hold 64 projectiles, up from 48.
+- Monsters, bosses and chests drop the same amount for any number of players.
+- New game on the title screen, with a second click to confirm.
+- Every co-op room is its own run. Everyone starts from nothing, your solo game is put aside and comes back when you leave, and rejoining the same room gives you back what you had there.
+- Each type of potential has its own icon, in the colour of its rarity.
+- The practice room lists potentials from rarest to most common, like modules.
+- 24 new perks that change how you play instead of adding numbers: homing or bouncing shots, a ghost that copies you, a dash that teleports through walls, runs monsters over or sends their shots back, explosive kills, lightning from running, a freezing aura, a parachute, shockwave landings, a shield, paying for hits with coins, and more.
+- The +25% damage perk is gone. A saved game that had it gets a new choice instead.
+- Quitting before you chose a perk no longer loses it.
+- The museum has a page for perks, and in the practice room you can switch any of them on and off.
+- Monsters that burn or are poisoned to death count as kills for whoever hurt them most.
+- Swimming: front crawl on the move, treading water when you stop, with splashes and a wake. You float deeper and no longer bob in and out of the water.
+
+## 0.1.7
+
+- The light over a dropped item shows its rarity: stronger colour, visible by day, and taller the rarer it is. Drinks count as common, hearts as rare.
+
+## 0.1.6
+
+- Wandering monsters no longer turn up endlessly. Once a group has appeared somewhere, that area stays quiet for 10 minutes, and none appear inside a cleared camp.
+- When the host leaves, the camp you are fighting in no longer fills up a second time.
+
+## 0.1.5
+
+- The room server reports its version at `/health`.
+
+## 0.1.4
+
+- A practice room, opened from the museum: every module and potential for free, any monster or boss as a target, and your damage per second measured. Nothing in it is saved.
+- Item drops are shared in co-op. Everyone sees the same pile and the first to touch something gets it. Coins and perks are still each player's own.
+- Hearts (+25 max HP) are sold in every shop and turn up in chests, and rarely in capsule machines. Bosses no longer drop them.
+- Flying monsters are slower, weaker and attack less often. Enemy homing shots turn less and give up after a moment.
+- A cleared camp stays empty for 15 minutes, and fewer monsters wander in from nowhere.
+- Potentials drop more often.
+- Hover a drink beside the power editor to read what it does. The museum has a page for consumables.
 ## 0.1.3
 
 - The game goes full screen when you press Play. Turn it off on the title screen or in settings.

@@ -55,9 +55,9 @@ const scenes = {
     check('N3 both see it open', String(id) in s.a.open && String(id) in s.b.open && Math.abs(s.a.open[id] - s.b.open[id]) < 3, [s.a.open, s.b.open]);
   },
   async ground() {
-    await A.do('go', 120, 330); await B.do('go', 160, 330); await A.do('throw');
-    const s = await agree('N3 a thrown item lies there for both', (a, b) => a.ground.length > 0 && same(a.ground, b.ground)); const had = s.b.inv;
-    await B.do('grab'); await agree('N3 and only one of them picks it up', (a, b) => a.ground.length === 0 && b.ground.length === 0 && b.inv === had + 1);
+    await A.do('go', 120, 330); await B.do('go', 160, 330); const it = await A.do('throw');
+    const s = await agree('N3 a thrown item lies there for both', (a, b) => a.ground.includes(it) && same(a.ground, b.ground)); const had = s.b.inv;
+    await B.do('grab', it); await agree('N3 and only one of them picks it up', (a, b) => !a.ground.includes(it) && !b.ground.includes(it) && b.inv === had + 1);
   },
   async cut_guest() {
     const n = (await A.do('see')).ids.length; cut(B);
@@ -67,6 +67,8 @@ const scenes = {
     B.port = [...socks].map(s => s.remotePort).find(p => p !== A.port && p);
   },
   async sleeper() {
+    // The first fight is over: everybody walked away from it.
+    await A.do('boss', 'oldgrowth'); await A.do('hurt_boss', 0.4); await A.do('step_boss'); await agree('N2 both are back in a fight', (a, b) => a.boss.phase === 2 && b.boss.phase === 2); await B.do('near_boss');
     const p = A.do('sleep', 3.8); await until(async () => (await B.do('see')).host, 6000); await p;
     await agree('N2 a host that fell asleep is replaced and falls in line', (a, b) => a.online && b.online && !a.host && b.host && ids(a, b), 10000);
     await agree('N2 the fight kept its phase', (a, b) => a.boss.phase === 2 && b.boss.phase === 2 && a.boss.id === b.boss.id, 3000);
@@ -75,10 +77,10 @@ const scenes = {
     // B is the host now. An arcade wave starts, then B leaves: A has to finish it.
     await B.do('wipe'); await agree('N2 nothing left for either', (a, b) => a.ids.length === 0 && b.ids.length === 0, 9000);
     const id = await B.do('poi', 'arcade', 0); await A.do('poi', 'arcade', 0); await B.do('use', id, 1);
-    await agree('N4 both know about the wave', (a, b) => b.arcs.length === 1 && a.arcs.length === 1 && a.arcs[0][2] > 2, 9000); await A.do('throw'); await sleep(2500);
+    await agree('N4 both know about the wave', (a, b) => b.arcs.length === 1 && a.arcs.length === 1 && a.arcs[0][2] > 2, 9000); const it = await A.do('throw'); await sleep(2500);
     await B.do('leave'); await until(async () => (await A.do('see')).host, 6000);
     let a = await A.do('see'); check('N4 the wave goes on under the new host', a.arcs.length === 1 && a.ids.length > 2, a);
-    await A.do('grab'); a = await until(async () => { const v = await A.do('see'); return v.ground.length === 0 && v; }, 5000); check('N3 what lay on the ground can still be taken', !!a, a);
+    await A.do('grab', it); a = await until(async () => { const v = await A.do('see'); return !v.ground.includes(it) && v; }, 5000); check('N3 what lay on the ground can still be taken', !!a, a);
     await until(async () => { await A.do('wipe'); return (await A.do('see')).arcs.length === 0; }, 12000); a = await A.do('see'); check('N4 and can be won', a.arcs.length === 0, a.arcs);
   },
   async by_hand() {

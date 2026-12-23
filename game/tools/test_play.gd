@@ -174,7 +174,7 @@ func s_session() -> void:
 	# a chest somebody else opened first
 	var poi := Game.poi; P.god = true; var chest := {}
 	for id in poi.nodes: if poi.nodes[id].d.t == "chest" and poi.camp_of(id) < 0 and not poi.opened.has(id): chest = poi.nodes[id].d; break
-	Game.gold = 500; var pay: int = poi._cost(chest); poi.owing[chest.id] = [pay, 0.0]; Game.gold -= pay; Net.cast_all("opened", [chest.id, 99, [], 0, true]); check("a chest lost to a friend costs nothing", Game.gold == 500 and poi.owing.is_empty())
+	Game.gold = 500; var pay: int = poi._cost(chest); poi.pend["c%d" % chest.id] = [pay, 5.0]; Game.gold -= pay; Net.cast_all("opened", [chest.id, 99, [], 0, true, Game.loot_id()]); poi._on_open(Net.my_id, [chest.id, 0.0]); check("a chest lost to a friend costs nothing", Game.gold == 500 and poi.pend.is_empty())
 	# the arcade, lost and won
 	var ar := {}; for id in poi.nodes: if poi.nodes[id].d.t == "arcade": ar = poi.nodes[id].d; break
 	go(ar.p.x + 2, ar.p.z, 0.5); await wait(0.2); poi._on_arcade(1, [ar.id]); await wait(2.4); check("arcade wave runs (%d)" % poi.arcs[ar.id].ids.size(), poi.arcs.has(ar.id) and poi.opened.has(ar.id))
@@ -184,9 +184,8 @@ func s_session() -> void:
 	var camp: Dictionary = {}; var box := {}
 	for id in poi.nodes: if poi.nodes[id].d.t == "chest" and poi.camp_of(id) >= 0: box = poi.nodes[id].d; break
 	for c in Enemies.I.camps: if c.id == poi.camp_of(box.id): camp = c
-	go(camp.p.x + 30, camp.p.z, 1.0); var full: int = poi._cost(box); Enemies.I._director(); check("a camp wakes up (%d) and its chest still has a price (%d)" % [camp.left.size(), full], camp.left.size() >= 4 and full > 0)
-	for i in camp.left.duplicate(): if Enemies.I.by_id.has(i): Enemies.I.by_id[i].take(1e6, 0, Vector3.ZERO, 1)
-	for i in camp.left.duplicate(): if Enemies.I.by_id.has(i): Enemies.I.by_id[i].take(1e6, 0, Vector3.ZERO, 1)
+	go(camp.p.x + 30, camp.p.z, 1.0); var full: int = poi._cost(box); Enemies.I._director(); check("a camp wakes up (%d) and its chest still has a price (%d)" % [camp.left, full], camp.left >= 4 and full > 0)
+	for k in 2: for u in Enemies.I.units.filter(func(u): return u.camp == Enemies.I.camps.find(camp)): u.take(1e6, 0, Vector3.ZERO, 1)
 	await wait(0.3); check("W4 beating the camp makes its chest free", poi._cost(box) == 0)
 	# keys
 	Game.rebind("jump", KEY_F); check("U4 taking a used key swaps the two", Game.key("jump") == KEY_F and Game.key("use") == KEY_SPACE); var e := InputEventKey.new(); e.physical_keycode = KEY_F; check("U4 the new key does the new thing", Game.act_of(e) == "jump")
@@ -209,21 +208,23 @@ func s_places() -> void:
 	Enemies.I.paused = true; P.god = true; var poi := Game.poi; var few := not "--all" in OS.get_cmdline_user_args()
 	var at := func(p: Vector2) -> Vector3: return Vector3(p.x, World.I.height(p.x, p.y), p.y)
 	var steps: Array = [at.call(Extras.CLIMB_FOOT)]; for c in Extras.CLIMB: steps.append(c + Vector3(0, 0, 2.6))
-	var top := {}; for id in poi.nodes: var d: Dictionary = poi.nodes[id].d; if d.t == "chest" and d.p.y > 200.0 and d.p.x < 0.0: top = d
+	var top := {}; for id in poi.nodes: var d: Dictionary = poi.nodes[id].d; if d.t == "chest" and d.p.y > top.get("p", Vector3.ZERO).y: top = d
 	for i in steps.size():
 		var to: Vector3 = Extras.CLIMB[i] if i < Extras.CLIMB.size() else top.p; check("W2 climb, step %d" % (i + 1), await ride(steps[i], to, to.y + 0.5))
-	var ok := 0; var list: Array = Extras.ROOFS.slice(0, 3 if few else 99)
+	check("W2 out of the hollow", await ride(at.call(Extras.BOWL), at.call(Extras.BOWL + Vector2(-19, -3)), Extras.RIM - 3.0))
+	check("W7 nothing lies past the edge of the world", poi.nodes.values().all(func(n): return Vector2(n.d.p.x, n.d.p.z).length() < P.EDGE - 60.0))
+	var ok := 0; var list: Array = Extras.ROOFS
 	for r in list:
 		var c := {}; for id in poi.nodes: var d: Dictionary = poi.nodes[id].d; if d.get("roof", false) and absf(d.p.y - r[1]) < 0.1 and (c.is_empty() or Vector2(d.p.x, d.p.z).distance_to(r[0]) < Vector2(c.p.x, c.p.z).distance_to(r[0])): c = d
 		if await ride(at.call(r[0]), c.p, c.p.y + 0.5): ok += 1
 	check("W7 rooftops can be reached from their pads (%d of %d)" % [ok, list.size()], ok == list.size())
 	var gap := 1e9; for a in Enemies.I.camps: for b in Enemies.I.camps: if a.id < b.id: gap = minf(gap, a.p.distance_to(b.p))
-	check("W2 camps keep their distance (%.0f m)" % gap, gap > 90.0); check("W2 the snow has %d camps" % Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size(), Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size() >= 5)
+	check("W2 camps keep their distance (%.0f m)" % gap, gap > 80.0); check("W2 the snow has %d camps" % Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size(), Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size() >= 5)
 	# finding your way
 	var hide := {}; for id in poi.nodes: if poi.nodes[id].d.t == "gacha" and not Game.found.has(str(id)): hide = poi.nodes[id].d; break
 	go(hide.p.x + 2.5, hide.p.z, 0.5); await wait(0.6); check("W7 a machine seen up close is on the map from then on", Game.found.has(str(hide.id)))
 	Game.bosses_down = {}; check("W1 the finale is never suggested while it is locked", not Game.next_boss().is_empty() and Game.next_boss().boss != "algorithm" and Game.boss_locked("algorithm"))
-	for b in ["oldgrowth", "abszero", "gridlock", "meltdown", "hermit"]: Game.bosses_down[b] = true
+	for a in Geo.ARENAS: if a.boss != "algorithm": Game.bosses_down[a.boss] = true
 	check("W1 and it is once the others are down", Game.next_boss().get("boss", "") == "algorithm" and not Game.boss_locked("algorithm")); Game.bosses_down = {}
 	poi.bled = 0.0; var first := Loot.blood(0, poi._bled()); poi.bled = 1.0; poi.bled_at = Game.stats.kills; var again := Loot.blood(0, poi._bled()); Game.stats.kills += 8; check("B7 the blood bank pays less at once, and in full after a fight (%d, %d, %d)" % [first, again, Loot.blood(0, poi._bled())], again < first and Loot.blood(0, poi._bled()) == first)
 	Game.ui.show_perks(["insure", "crit", "dash"]); await wait(1.2); var ev := InputEventKey.new(); ev.physical_keycode = KEY_2; ev.pressed = true; Input.parse_input_event(ev); await wait(0.3)
@@ -280,13 +281,15 @@ func _smooth() -> void:
 
 func _molds() -> void:
 	var slow := 0; var fast := 0; var same := true
-	for k in ["thug", "rat", "treant", "wasp", "drone", "wisp"]:
-		if not EnemyDB.E.has(k): continue
+	for k in EnemyDB.E:
 		var kind: String = EnemyDB.E[k].rig[0]; var c := Color(randf(), randf(), randf()); var c2 := Color(randf(), 0.2, 0.3)
 		var t := Time.get_ticks_usec(); var a := Rig.new().build(kind, c, c2, c, c2); slow += Time.get_ticks_usec() - t; t = Time.get_ticks_usec(); var b := Rig.new().build(kind, c, c2, c, c2); fast += Time.get_ticks_usec() - t
 		same = same and a.parts.keys() == b.parts.keys() and a.plan == b.plan and a.mat != b.mat
 		for n in a.parts: same = same and a.parts[n].mesh == b.parts[n].mesh and a.parts[n].position == b.parts[n].position and (a.parts[n].get_parent() == a) == (b.parts[n].get_parent() == b)
-		a.free(); b.free()
+		for n in a.parts: same = same and a.parts[n].get_meta_list() == b.parts[n].get_meta_list()
+		a.animate(0.1, 3.0, true, 0.0, 0.0, 0.0); b.animate(0.1, 3.0, true, 0.0, 0.0, 0.0); a.free(); b.free()
+	var one: Array = Look.fix([]); var two := one.duplicate(); two[Look.OUTFIT] = (one[Look.OUTFIT] + 1) % 3; var h := Look.hero(0, one); var i := Look.hero(0, two)
+	var worn: bool = h.parts.body.mesh.get_faces() != i.parts.body.mesh.get_faces(); check("V6 friends in the same colour keep their own clothes", worn); h.free(); i.free()
 	check("V6 a second monster of a kind reuses the model (%d µs, then %d)" % [slow, fast], same and fast * 3 < slow)
 
 func _alarms() -> void:

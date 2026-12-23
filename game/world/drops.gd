@@ -1,9 +1,11 @@
 class_name Drops
 extends Node3D
-## Coins and items on the ground. Local to each client; coins fly to you, items pop when touched.
+## Coins and items on the ground. Coins are your own and fly to you. Items are shared: every client
+## throws them the same way, and the host decides who touched one first. Things vanish after a while, except
+## signature modules, because a world has only one of each.
 
 var coins: Array = []          # {p, v, n, t}
-var items: Array = []          # {p, v, it, node, t, id}
+var items: Array = []          # {p, v, it, node, t, id, wait, ask}
 var shared := {}               # id -> item dict
 var gone := {}                 # shared item id -> who got it. Everybody remembers, so any of us can take over as judge
 var mm: MultiMesh
@@ -16,17 +18,21 @@ func _ready() -> void:
 	n.custom_aabb = AABB(Vector3.ONE * -3000, Vector3.ONE * 6000); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)
 
-func add(pos: Vector3, gold: int, its: Array, sh := -1) -> void:
+func clear() -> void:
+	for o in items: o.node.queue_free()
+	items.clear(); shared.clear(); coins.clear(); gone.clear(); mm.visible_instance_count = 0
+
+func add(pos: Vector3, gold: int, its: Array, base := -1, thrown := false) -> void:
 	var n := clampi(int(sqrt(gold) * 1.3), 0, 16) if gold > 0 else 0
 	for i in n:
 		if coins.size() > 210: Game.gold += maxi(gold / n, 1); continue
 		coins.append({"p": pos, "v": Vector3(randf_range(-5, 5), randf_range(5, 10), randf_range(-5, 5)), "n": gold / n + (1 if i < gold % n else 0), "t": 0.0})
 	for i in its.size():
-		var a := randf() * TAU
+		var id := base + i; if shared.has(id) or gone.has(id): continue
+		var a := fmod(float(hash(id) % 6283) / 1000.0 + i * TAU / its.size(), TAU)      # from the id, so it lands in the same place for everyone
 		var it = its[i]
-		var d := {"p": pos, "v": Vector3(cos(a) * 3.6, 8.5, sin(a) * 3.6), "it": it, "t": 0.0, "id": sh, "node": _visual(it)}
-		items.append(d)
-		if sh >= 0: shared[sh] = d
+		var d := {"p": pos, "v": Vector3(cos(a) * 3.6, 8.5, sin(a) * 3.6), "it": it, "t": 0.0, "id": id, "wait": 1.6 if thrown else 0.7, "ask": 0.0, "node": _visual(it)}
+		items.append(d); shared[id] = d
 
 func loose() -> int:
 	var n := 0
@@ -35,30 +41,47 @@ func loose() -> int:
 
 func bank() -> void: Game.gold += loose(); coins.clear()      # coins never get lost: far away ones, or those left when you quit, are paid out
 
-func clear() -> void:
-	for o in items: o.node.queue_free()
-	coins.clear(); items.clear(); shared.clear(); gone.clear(); mm.visible_instance_count = 0
+func shared_list() -> Array: return items.map(func(o): return [o.p, o.it, o.id])
 
-func shared_list() -> Array: return shared.values().map(func(o): return [o.p, o.it, o.id])
+func keep() -> void: for o in items: o["own"] = true      # we were cut off: what fell since then is unknown to the host, so nobody else can want it
 
-func keep() -> void:
-	## Things lying here when we move to somebody else's world become ours alone.
-	for o in items: o.id = -1; o.t = minf(o.t, 100.0)
-	shared.clear(); gone.clear()
+func agree(loot: Array, taken_by: Dictionary) -> void:
+	## The host's list of what lies around. What fell while we were cut off stays ours alone.
+	gone = taken_by; var ids := {}
+	for l in loot: ids[l[2]] = true
+	for o in items.duplicate():
+		if ids.has(o.id): o.erase("own")
+		elif gone.has(o.id) or not o.has("own"): _lose(o)
+	for l in loot: if not shared.has(l[2]): add(l[0], 0, [l[1]], l[2])
 
-func rarity(it) -> Color:
-	if it is Dictionary: return Mods.RARITY_COLOR[it.pot.rar]
-	if it.begins_with("m:"): return Mods.RARITY_COLOR[Mods.get_mod(it.substr(2)).rar]
-	return Color("ff6f8a")
+func _lose(o: Dictionary) -> void: o.node.queue_free(); shared.erase(o.id); items.erase(o)
+
+## Drinks count as common, a heart as rare (it costs what a rare module does).
+func rank(it) -> int:
+	if it is Dictionary: return int(it.pot.rar)
+	if it.begins_with("m:"): return int(Mods.get_mod(it.substr(2)).rar)
+	return 2 if it == "heart" else 0
+
+func rarity(it) -> Color: return Mods.RARITY_COLOR[rank(it)]
+
+const BEAM := [[3.0, 0.13, 0.85], [5.5, 0.17, 0.95], [8.0, 0.21, 1.0], [11.0, 0.24, 1.0], [16.0, 0.28, 1.0], [20.0, 0.32, 1.0]]      # height, width, strength by rarity
+static var beams: Array = []
+static func beam(r: int) -> ArrayMesh:
+	if beams.is_empty():
+		for i in BEAM.size():
+			var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-1, 0, 0), Vector3(1, 0, 0), Vector3(1, 1, 0), Vector3(-1, 1, 0)]); a[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+			var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.custom_aabb = AABB(Vector3(-1.5, 0, -1.5), Vector3(3, BEAM[i][0], 3))
+			var t := ShaderMaterial.new(); t.shader = load("res://shaders/beam.gdshader"); t.render_priority = 1
+			t.set_shader_parameter("col", Mods.RARITY_COLOR[i]); t.set_shader_parameter("high", BEAM[i][0]); t.set_shader_parameter("wide", BEAM[i][1]); t.set_shader_parameter("power", BEAM[i][2])
+			m.surface_set_material(0, t); beams.append(m)
+	return beams[r]
 
 func _visual(it) -> Node3D:
-	var n := Node3D.new(); var c := rarity(it)
-	var s := Sprite3D.new(); s.texture = Icons.tex("pot" if it is Dictionary else (it.substr(2) if it.begins_with("m:") else ("heart" if it == "heart" else (it if Game.DRINKS.has(it) else "cola"))))
+	var n := Node3D.new()
+	var s := Sprite3D.new(); s.texture = Icons.tex(Icons.pot(it.pot) + ":world" if it is Dictionary else (it.substr(2) if it.begins_with("m:") else it))
 	s.pixel_size = 0.0085; s.billboard = BaseMaterial3D.BILLBOARD_ENABLED; s.shaded = false; s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD; s.position.y = 0.75; s.render_priority = 2
 	n.add_child(s)
-	var b := MeshInstance3D.new(); var q := CylinderMesh.new(); q.top_radius = 0.02; q.bottom_radius = 0.16; q.height = 5.0; q.radial_segments = 6; q.cap_top = false; b.mesh = q; b.position.y = 2.5
-	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; m.albedo_color = Color(c, 0.35); m.disable_fog = true; b.material_override = m
-	b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(b)
+	var b := MeshInstance3D.new(); b.mesh = beam(rank(it)); b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(b)
 	add_child(n)
 	return n
 
@@ -80,25 +103,26 @@ func _physics_process(dt: float) -> void:
 		i += 1
 	for k in mini(coins.size(), 220): mm.set_instance_transform(k, Transform3D(Basis(Vector3.UP, Fx.I.now * 4.0 + k), coins[k].p))
 	mm.visible_instance_count = mini(coins.size(), 220)
-	i = 0
+	i = 0; var alone: bool = Net.peers.is_empty()
 	while i < items.size():
 		var o: Dictionary = items[i]
 		o.t += dt; _fall(o, dt, 0.05)
 		var gap: float = o.p.distance_to(pl.global_position)
-		if o.id < 0 and o.t > 0.9 and gap < 7.0 and not pl.down: o.p = o.p.lerp(pl.global_position + Vector3.UP * 0.3, 1.0 - exp(-dt * (9.0 - gap))); o.v = Vector3.ZERO
+		if alone and o.wait < 1.0 and o.t > 0.9 and gap < 7.0 and not pl.down: o.p = o.p.lerp(pl.global_position + Vector3.UP * 0.3, 1.0 - exp(-dt * (9.0 - gap))); o.v = Vector3.ZERO
 		o.node.position = o.p + Vector3.UP * (sin(Fx.I.now * 2.5 + i) * 0.1)
-		if o.t > (0.7 if o.id < 0 else 1.6) and o.p.distance_to(pl.global_position) < 2.3 and not pl.down:
-			if o.id >= 0:
-				if o.t > o.get("ask", 0.0): o["ask"] = o.t + 1.5; Net.to_host("take", [o.id])      # ask again if the answer got lost with a host
-			else:
-				Fx.shell(o.p + Vector3.UP * 0.7, 1.3, rarity(o.it), 0.25); Game.give(o.it); o.node.queue_free(); items.remove_at(i); continue
-		if o.t > 240.0: o.node.queue_free(); shared.erase(o.id); items.remove_at(i); continue
+		o.ask -= dt
+		if o.t > o.wait and o.ask <= 0.0 and o.p.distance_to(pl.global_position) < 2.3 and not pl.down:
+			o.ask = 1.5
+			if o.has("own"): taken(o.id, Net.my_id)
+			else: Net.to_host("take", [o.id])
+			if not shared.has(o.id): continue      # ours already; ask again later if the host went quiet
+		if o.t > 240.0 and rank(o.it) < 5: o.node.queue_free(); shared.erase(o.id); items.remove_at(i); continue
 		i += 1
 
 func taken(id: int, by: int) -> void:
 	gone[id] = by
 	if not shared.has(id): return
-	var o: Dictionary = shared[id]; shared.erase(id); items.erase(o)
+	var o: Dictionary = shared[id]; shared.erase(id); items.erase(o); if o.it is String and rank(o.it) == 5: Game.sigs[o.it.substr(2)] = true
 	Fx.shell(o.p + Vector3.UP * 0.7, 1.3, rarity(o.it), 0.25); o.node.queue_free()
 	if by == Net.my_id: Game.give(o.it)
 

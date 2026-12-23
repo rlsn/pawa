@@ -5,7 +5,7 @@ render_mode specular_disabled;
 varying vec3 wp;
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	ivec2 c = ivec2(round((wp.xz + 1024.0) / 4.0));
+	ivec2 c = ivec2(round((wp.xz + 1280.0) / 4.0));
 	float h = hfetch(c);
 	VERTEX.y = h; wp.y = h;
 	NORMAL = normalize(vec3(hfetch(c - ivec2(1, 0)) - hfetch(c + ivec2(1, 0)), 8.0, hfetch(c - ivec2(0, 1)) - hfetch(c + ivec2(0, 1))));
@@ -23,6 +23,8 @@ void fragment() {
 	float cliff = smoothstep(0.80, 0.70, n.y + (big - 0.5) * 0.08);
 	float strata = mix(0.85 + 0.22 * stripes(wp.y * 0.16 + big * 0.7) + 0.08 * stripes(wp.y * 0.61), 0.92 + 0.1 * stripes(wp.y * 0.07 + big), snow);
 	vec3 rock = mix(mix(vec3(0.33, 0.30, 0.29), vec3(0.46, 0.52, 0.62), snow), vec3(0.62, 0.32, 0.17), sand) * strata;
+	float dark = smoothstep(0.38, 0.30, max(m.r, m.g)), blank = dark * smoothstep(0.05, 0.11, m.b - m.r);
+	rock = mix(rock, mix(vec3(0.10, 0.075, 0.075), vec3(0.030, 0.035, 0.095), blank) * strata, dark);
 	col = mix(col, rock, cliff);
 	NORMAL = normalize((VIEW_MATRIX * vec4(mix(n, facet, cliff * 0.9), 0.0)).xyz);
 	// roads from the baked distance field
@@ -36,5 +38,21 @@ void fragment() {
 	col = mix(col, col * 0.74, wet * (1.0 - snow));
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
+	// molten rock: dark plates drifting on something much brighter
+	float lava = smoothstep(0.55, 0.92, m.r) * smoothstep(0.56, 0.46, m.g) * smoothstep(0.3, 0.2, m.b) * (1.0 - road);
+	if (lava > 0.0) {
+		float plates = vnoise(wp.xz * 0.28 + vec2(gt * 0.05, gt * 0.03)) * 0.65 + vnoise(wp.xz * 0.9 - gt * 0.06) * 0.35;
+		vec3 hot = mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.72, 0.18), smoothstep(0.45, 0.25, plates));
+		ALBEDO = mix(col, vec3(0.10, 0.04, 0.03), lava); EMISSION = hot * lava * mix(1.15, 0.12, smoothstep(0.50, 0.62, plates));
+	}
+	// a floor that never finished loading: glowing grid lines, some tiles lit
+	if (blank > 0.0) {
+		vec2 g = abs(fract(wp.xz / 8.0) - 0.5); vec2 w = fwidth(wp.xz / 8.0);
+		float line = max(smoothstep(0.5 - 0.012 - w.x, 0.5, g.x), smoothstep(0.5 - 0.012 - w.y, 0.5, g.y));
+		vec2 id = floor(wp.xz / 8.0); float r1 = fract(sin(dot(id, vec2(12.9, 78.2))) * 43758.5);
+		float tile = step(0.965, r1) * (0.5 + 0.5 * sin(gt * 1.7 + r1 * 900.0));
+		vec3 neon = mix(vec3(0.05, 0.75, 1.0), vec3(1.0, 0.12, 0.55), step(0.985, r1));
+		EMISSION += (vec3(0.06, 0.55, 0.85) * line * 0.75 + neon * tile * 0.55) * blank * (1.0 - road);
+	}
 }
 void light() { DIFFUSE_LIGHT += toon_light(NORMAL, LIGHT, ATTENUATION, LIGHT_COLOR); }

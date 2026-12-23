@@ -1,33 +1,70 @@
 class_name Geo
 ## Shared map constants: biomes, places and bosses.
-const N := 513
+##
+## The land is a ring around a lake, two biomes deep, cut once by a strait. Levels zigzag along
+## it (even ones on the lake, odd ones on the sea), so every biome borders the one a level below
+## and nobody ever has to cross a harder place to reach the next one. tools/test_world.gd proves it.
+const N := 641
 const STEP := 4.0
-const HALF := 1024.0
+const HALF := 1280.0
 const CELL := 128.0
 
-enum B { PLAINS, FOREST, SNOW, DESERT, TOXIC, ISLAND, CITY }
-const BIOME_NAME := ["Mellow Springs", "The Whisperwood", "Mount Overtime", "Route 99", "Sector 7", "Costa Nada", "Pawa City"]
-const BIOME_SUB := ["suburb, population: nervous", "camping permitted, surviving optional", "bring a jacket", "next petrol: 400 km", "do not lick anything", "all-exclusive resort", "it never sleeps, it buffers"]
-const BIOME_TIER := [0.0, 1.0, 2.0, 2.0, 1.5, 1.0, 2.5]
-const BIOME_COLOR := [Color("7fc45a"), Color("3f8a4f"), Color("eaf4ff"), Color("e0a45c"), Color("8a9a3c"), Color("f1d79a"), Color("8c93a8")]
+enum B { PLAINS, FOREST, SNOW, DESERT, TOXIC, ISLAND, CITY, GRAVE, ZEN, LAVA, VOID }
+const BIOME_NAME := ["Mellow Springs", "The Whisperwood", "Mount Overtime", "Route 99", "Sector 7", "Costa Nada", "Pawa City", "Retirement Acres", "Mindful Meadows", "The Crunch", "404 Flats"]
+const BIOME_SUB := ["suburb, population: nervous", "camping permitted, surviving optional", "bring a jacket", "next petrol: 400 km", "do not lick anything", "all-exclusive resort", "it never sleeps, it buffers", "you have earned the rest", "inhale, exhale, reload", "everything is due yesterday", "the place you requested could not be found"]
+const LEVEL := [0, 2, 7, 4, 6, 1, 10, 3, 5, 8, 9]          # by biome; players see it counted from 1
+const BIOME_COLOR := [Color("7fc45a"), Color("3f8a4f"), Color("eaf4ff"), Color("e0a45c"), Color("8a9a3c"), Color("f1d79a"), Color("8c93a8"), Color("b48ad8"), Color("ff9ec4"), Color("ff6a35"), Color("3dd8f5")]
 
-const CITY := Vector2(0, -40)
+# the ring: degrees clockwise from the strait where one biome ends and the next begins
+const STRAIT := 62.0
+const RING := 710.0             # the lake side ends and the sea side begins
+const INNER := [[60.0, B.PLAINS], [116.0, B.FOREST], [172.0, B.DESERT], [228.0, B.TOXIC], [288.0, B.LAVA], [360.0, B.CITY]]
+const OUTER := [[76.0, B.ISLAND], [142.0, B.GRAVE], [208.0, B.ZEN], [270.0, B.SNOW], [360.0, B.VOID]]
+
+const CITY := Vector2(425, 189)
 const CITY_R := 225.0
-const TOWNS := [
-	{"n": "Mellow Springs", "p": Vector2(0, 470), "b": 0, "r": 72.0},
-	{"n": "Camp Burnout", "p": Vector2(-430, 250), "b": 1, "r": 58.0},
-	{"n": "Overtime Lodge", "p": Vector2(-90, -520), "b": 2, "r": 58.0},
-	{"n": "Route 99 Rest Stop", "p": Vector2(480, -260), "b": 3, "r": 60.0},
-	{"n": "Sector 7 Gate", "p": Vector2(-480, -230), "b": 4, "r": 60.0},
-	{"n": "Costa Nada", "p": Vector2(450, 330), "b": 5, "r": 66.0},
+const TOWNS := [                # by level
+	{"n": "Mellow Springs", "p": Vector2(0, 470), "b": 0, "r": 72.0, "shop": "Konbini 24/8", "h": 9.0},
+	{"n": "Costa Nada", "p": Vector2(59, 838), "b": 5, "r": 66.0, "shop": "Duty Free-ish", "h": 4.5},
+	{"n": "Camp Burnout", "p": Vector2(-395, 368), "b": 1, "r": 58.0, "shop": "Bait & Ballistics", "h": 14.0},
+	{"n": "Pension Point", "p": Vector2(-788, 318), "b": 7, "r": 58.0, "shop": "Everything Must Go", "h": 13.0},
+	{"n": "Route 99 Rest Stop", "p": Vector2(-512, -90), "b": 3, "r": 60.0, "shop": "Last Chance Fuel", "h": 10.0},
+	{"n": "Retreat Reception", "p": Vector2(-632, -569), "b": 8, "r": 58.0, "shop": "The Gift Shop of Letting Go", "h": 14.0},
+	{"n": "Sector 7 Gate", "p": Vector2(-202, -501), "b": 4, "r": 58.0, "shop": "Surplus Store", "h": 5.0},
+	{"n": "Overtime Lodge", "p": Vector2(234, -817), "b": 2, "r": 58.0, "shop": "Lodge Gift Shop", "h": 44.0},
+	{"n": "Burndown", "p": Vector2(313, -464), "b": 9, "r": 56.0, "shop": "Fire Sale", "h": 16.0},
+	{"n": "Null Island", "p": Vector2(847, -149), "b": 10, "r": 58.0, "shop": "Undefined Goods", "h": 14.0},
 ]
-const ARENAS := [
-	{"boss": "oldgrowth", "p": Vector2(-660, 430), "b": 1, "r": 58.0},
-	{"boss": "abszero", "p": Vector2(130, -740), "b": 2, "r": 58.0},
-	{"boss": "gridlock", "p": Vector2(740, -410), "b": 3, "r": 74.0},
-	{"boss": "meltdown", "p": Vector2(-740, -330), "b": 4, "r": 58.0},
-	{"boss": "hermit", "p": Vector2(700, 570), "b": 5, "r": 62.0},
-	{"boss": "algorithm", "p": Vector2(0, -40), "b": 6, "r": 60.0},
+const ARENAS := [               # by level; the last one opens when the others are done
+	{"boss": "hoa", "p": Vector2(-175, 612), "b": 0, "r": 50.0, "h": 10.0},
+	{"boss": "hermit", "p": Vector2(-446, 839), "b": 5, "r": 62.0, "h": 4.0},
+	{"boss": "oldgrowth", "p": Vector2(-417, 104), "b": 1, "r": 58.0, "h": 20.0},
+	{"boss": "headhunter", "p": Vector2(-963, -118), "b": 7, "r": 58.0, "h": 16.0},
+	{"boss": "gridlock", "p": Vector2(-351, -265), "b": 3, "r": 74.0, "h": 12.0},
+	{"boss": "innerpeace", "p": Vector2(-297, -913), "b": 8, "r": 60.0, "h": 18.0},
+	{"boss": "meltdown", "p": Vector2(30, -429), "b": 4, "r": 58.0, "h": 5.0},
+	{"boss": "abszero", "p": Vector2(660, -683), "b": 2, "r": 58.0, "h": 70.0},
+	{"boss": "burnrate", "p": Vector2(380, -202), "b": 9, "r": 58.0, "h": 30.0},
+	{"boss": "bluescreen", "p": Vector2(921, 335), "b": 10, "r": 60.0, "h": 20.0},
+	{"boss": "algorithm", "p": CITY, "b": 6, "r": 60.0, "h": 12.0},
 ]
-const BOSS_NAME := {"oldgrowth": "OLD GROWTH", "abszero": "ABSOLUTE ZERO", "gridlock": "THE GRIDLOCK", "meltdown": "MELTDOWN", "hermit": "HERMIT CRUISE", "algorithm": "THE ALGORITHM"}
-const BOSS_SUB := {"oldgrowth": "It remembers the paper mill", "abszero": "The office thermostat, ascended", "gridlock": "Rush hour, forever", "meltdown": "Reactor 4 has feelings now", "hermit": "The cruise nobody left", "algorithm": "It has studied your build"}
+const BOSS_NAME := {"hoa": "THE HOMEOWNERS", "hermit": "HERMIT CRUISE", "oldgrowth": "OLD GROWTH", "headhunter": "THE HEADHUNTER", "gridlock": "THE GRIDLOCK", "innerpeace": "INNER PEACE", "meltdown": "MELTDOWN", "abszero": "ABSOLUTE ZERO", "burnrate": "BURN RATE", "bluescreen": "BLUE SCREEN", "algorithm": "THE ALGORITHM"}
+const BOSS_SUB := {"hoa": "Your lawn has been noted", "hermit": "The cruise nobody left", "oldgrowth": "It remembers the paper mill", "headhunter": "It has an exciting opportunity for you", "gridlock": "Rush hour, forever", "innerpeace": "You will relax. That is not a suggestion", "meltdown": "Reactor 4 has feelings now", "abszero": "The office thermostat, ascended", "burnrate": "Eleven weeks of runway left", "bluescreen": "Do not turn off your reality", "algorithm": "It has studied your build"}
+const LAVA_Y := 6.2             # in The Crunch, anything lower than this is on fire
+
+static func town(b: int) -> Dictionary: return TOWNS.filter(func(t): return t.b == b)[0]
+static func arena(id: String) -> Dictionary: return ARENAS.filter(func(a): return a.boss == id)[0]
+static func boss_level(id: String) -> int: return LEVEL[arena(id).b]
+
+static func weights(x: float, z: float) -> Array:
+	## How much of each biome is here, fading over about 60 m at the borders. Adds up to 1.
+	var w := []; w.resize(BIOME_NAME.size()); w.fill(0.0)
+	var r := sqrt(x * x + z * z); var a := fposmod(rad_to_deg(atan2(z, x)) - STRAIT, 360.0); var arc := maxf(r, 60.0) * PI / 180.0
+	var sea := smoothstep(RING - 55.0, RING + 55.0, r)
+	for side in [[INNER, 1.0 - sea], [OUTER, sea]]:
+		if side[1] <= 0.0: continue
+		var before := 1.0
+		for s in side[0]:
+			var past := smoothstep(-50.0, 50.0, (a - s[0]) * arc) if s[0] < 360.0 else 0.0
+			w[s[1]] += (before - past) * side[1]; before = past
+	return w

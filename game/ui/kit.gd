@@ -177,6 +177,11 @@ static func ticket(c: CanvasItem, r: Rect2, bg: Color, tear: float, notch := 12.
 	var x := r.position.x + notch + 8
 	while x < r.end.x - notch - 8: c.draw_rect(Rect2(x, r.position.y + tear - 1, 8, 2), Color(1, 1, 1, 0.3 * bg.a)); x += 15
 
+static func core(c: CanvasItem, r: Rect2, p: Dictionary, a := 1.0) -> void:
+	## A potential: the shape of its type in the colour of its rarity, and how many modules it holds.
+	var s := minf(r.size.x, r.size.y); var m := r.get_center(); c.draw_texture_rect(Icons.tex(Icons.pot(p)), Rect2(m - Vector2(s, s) * 0.5 - Vector2(2, 2), Vector2(s, s)).grow(-s * 0.13), false, Color(1, 1, 1, a))
+	var t := str(p.cap); var w := 11.0 + 8.0 * t.length(); var b := Rect2(r.end - Vector2(w - 1, 17), Vector2(w, 18)); box(c, b, Color(INK, a), Color(0, 0, 0, 0), 0, 6); text(c, Vector2(b.get_center().x, b.end.y - 4), t, 13, Color(1, 1, 1, a), "num", 1)
+
 static func tile(c: CanvasItem, r: Rect2, id: String, hot := 0.0, dim := 1.0) -> void:
 	var rad := int(r.size.x * 0.2)
 	if id == "":

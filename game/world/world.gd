@@ -4,6 +4,7 @@ extends Node3D
 
 static var I: World
 const CH := 32                     # quads per terrain chunk
+const BLK := (Geo.N - 1) * 2        # 2 m cells
 const DAY_LEN := 720.0
 
 var data: WorldData
@@ -66,7 +67,7 @@ func setup(progress := Callable()) -> void:
 func height(x: float, z: float) -> float:
 	var fx := (x + Geo.HALF) * 0.25
 	var fz := (z + Geo.HALF) * 0.25
-	if fx < 0.0 or fz < 0.0 or fx >= 512.0 or fz >= 512.0: return -26.0
+	if fx < 0.0 or fz < 0.0 or fx >= Geo.N - 1.0 or fz >= Geo.N - 1.0: return -26.0
 	var i := int(fx); var j := int(fz)
 	fx -= i; fz -= j
 	var k := j * Geo.N + i
@@ -80,16 +81,18 @@ func normal(x: float, z: float) -> Vector3:
 
 func biome(x: float, z: float) -> int:
 	if Vector2(x, z).distance_to(Geo.CITY) < Geo.CITY_R + 14: return Geo.B.CITY
-	return data.biome[clampi(roundi((z + Geo.HALF) * 0.25), 0, 512) * Geo.N + clampi(roundi((x + Geo.HALF) * 0.25), 0, 512)]
+	return data.biome[clampi(roundi((z + Geo.HALF) * 0.25), 0, Geo.N - 1) * Geo.N + clampi(roundi((x + Geo.HALF) * 0.25), 0, Geo.N - 1)]
+
+func lava(x: float, z: float) -> bool: return height(x, z) < Geo.LAVA_Y and biome(x, z) == Geo.B.LAVA
 
 func blocked(x: float, z: float) -> bool:
 	var i := int((x + Geo.HALF) * 0.5); var j := int((z + Geo.HALF) * 0.5)
-	if i < 0 or j < 0 or i > 1023 or j > 1023: return true
-	return blk[j * 1024 + i] != 0
+	if i < 0 or j < 0 or i >= BLK or j >= BLK: return true
+	return blk[j * BLK + i] != 0
 
 func on_road(x: float, z: float) -> bool:
 	var i := int((x + Geo.HALF) * 0.5); var j := int((z + Geo.HALF) * 0.5)
-	return i >= 0 and j >= 0 and i < 1024 and j < 1024 and data.map.get_pixel(i, j).a < 0.25      # alpha is the distance to a road over 24 m
+	return i >= 0 and j >= 0 and i < BLK and j < BLK and data.map.get_pixel(i, j).a < 0.25      # alpha is the distance to a road over 24 m
 
 func ground_ray(p: Vector3, up := 2.0, down := 60.0) -> float:
 	## Highest walkable surface under p (roofs included).
@@ -117,8 +120,8 @@ func _terrain() -> void:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/terrain.gdshader")
-	for cz in 16:
-		for cx in 16:
+	for cz in (Geo.N - 1) / CH:
+		for cx in (Geo.N - 1) / CH:
 			var lo := 999.0; var hi := -999.0
 			for j in range(0, CH + 1, 2):
 				for i in range(0, CH + 1, 2):
@@ -245,7 +248,7 @@ func _atmosphere() -> void:
 	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	dome.custom_aabb = AABB(Vector3.ONE * -900, Vector3.ONE * 1800)
 	add_child(dome)
-	var pm := PlaneMesh.new(); pm.size = Vector2(2600, 2600); pm.subdivide_width = 60; pm.subdivide_depth = 60
+	var pm := PlaneMesh.new(); pm.size = Vector2(3400, 3400); pm.subdivide_width = 60; pm.subdivide_depth = 60
 	water = MeshInstance3D.new(); water.mesh = pm
 	var wm := ShaderMaterial.new(); wm.shader = load("res://shaders/water.gdshader")
 	water.material_override = wm; water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -409,7 +412,19 @@ func break_prop(cx: int, cz: int, t: String, i: int, by: int) -> void:
 		Sfx.at("break", pos, -4.0)
 	if inf.has("boom"): Combat.I.prop_boom(pos + Vector3.UP * 0.6, inf.boom, inf.bd, by)
 	if inf.has("water"): Combat.I.add_zone("wet", pos, 4.0, 20.0, 0.0, by)
-	if inf.has("loot") and Net.is_host: Game.host_drop(pos + Vector3.UP, 0, ["potion"], 8)
+	if inf.has("loot") and Net.is_host: Game.host_drop(pos + Vector3.UP, [Loot.drink(Enemies.I.rng)], 8)
+
+func _prop_xf(src: PackedFloat32Array, i: int) -> Transform3D:
+	var o := i * 6; return Transform3D(Basis(Vector3.UP, src[o + 3]).scaled(Vector3.ONE * src[o + 4]), Vector3(src[o], src[o + 1], src[o + 2]))
+
+func reset_props() -> void:
+	## Everything broken stands again.
+	for key in dead_props:
+		var s: PackedStringArray = key.split(","); var k := Vector2i(int(s[0]), int(s[1])); var i := int(s[3])
+		prop_mm[k][s[2]].set_instance_transform(i, _prop_xf(data.props[k][s[2]], i))
+	dead_props.clear(); prop_hp.clear()
+	for k in prop_body: prop_body[k].body.queue_free()
+	prop_body.clear()           # rebuilt around the player as they are needed
 
 func prop_sync() -> Array: return dead_props.keys()
 func apply_prop_sync(keys: Array) -> void:
@@ -433,7 +448,9 @@ const SKY := [   # time, top, horizon, sun colour, light energy, ambient
 	[0.79, Color("1f2358"), Color("8a4a80"), Color("c99ac8"), 0.4, Color("5d5a80")],
 	[0.86, Color("0b1030"), Color("1d2550"), Color("aebbe6"), 0.34, Color("454e6e")],
 	[1.00, Color("0b1030"), Color("1d2550"), Color("aebbe6"), 0.34, Color("454e6e")]]
-const FOG_BIOME := [Color("ffffff"), Color("d8f0d8"), Color("f0f6ff"), Color("ffe2bc"), Color("cfe08a"), Color("e8fbff"), Color("e4e2f2")]
+const FOG_BIOME := [Color("ffffff"), Color("d8f0d8"), Color("f0f6ff"), Color("ffe2bc"), Color("cfe08a"), Color("e8fbff"), Color("e4e2f2"), Color("d9c4ea"), Color("ffe3ef"), Color("e8956e"), Color("7f8fe0")]
+
+const FOG_NEAR := {Geo.B.TOXIC: 0.5, Geo.B.GRAVE: 0.42, Geo.B.LAVA: 0.45, Geo.B.VOID: 0.35}
 
 func _process(dt: float) -> void:
 	if env == null: return
@@ -462,7 +479,7 @@ func _process(dt: float) -> void:
 	env.ambient_light_color = (a[5] as Color).lerp(b[5], t)
 	env.ambient_light_energy = lerpf(0.46, 0.8, night)
 	env.fog_light_color = hor
-	env.fog_depth_end = lerpf(860.0, 330.0, maxf(rain * 0.7, 0.5 if bi == Geo.B.TOXIC else 0.0))
+	env.fog_depth_end = lerpf(860.0, 330.0, maxf(rain * 0.7, FOG_NEAR.get(bi, 0.0)))
 	sky_mat.set_shader_parameter("sun_dir", sd)
 	sky_mat.set_shader_parameter("top_col", top); sky_mat.set_shader_parameter("hor_col", hor); sky_mat.set_shader_parameter("sun_col", sc)
 	sky_mat.set_shader_parameter("cover", lerpf(0.46, 0.85, rain))
@@ -482,6 +499,10 @@ func _air(b: int, dt: float) -> void:
 	match b:
 		Geo.B.SNOW: rate = 84.0 + rain * 300.0
 		_ when rain > 0.15: rate = 540.0 * rain
+		Geo.B.ZEN: rate = 45.0
+		Geo.B.GRAVE: rate = 27.0
+		Geo.B.LAVA: rate = 66.0
+		Geo.B.VOID: rate = 36.0
 		Geo.B.TOXIC: rate = 30.0
 		Geo.B.DESERT: rate = 21.0
 		_ when glowing and night > 0.6: rate = 27.0
@@ -493,6 +514,12 @@ func _mote(b: int) -> void:
 	if b == Geo.B.SNOW: Fx.air(c + Vector3(randf_range(-24, 24), randf_range(2, 13), randf_range(-24, 24)), Vector3(randf_range(-2.5, 0.5), -2.4, randf_range(-1, 1)), Color(1, 1, 1, 0.9), 4.0, 0.07, 0.05, 0.4)
 	elif rain > 0.15: Fx.air(c + Vector3(randf_range(-22, 22), randf_range(8, 16), randf_range(-22, 22)), Vector3(1.5, -38, 0), Color(0.75, 0.87, 1.0, 0.6), 0.55, 0.045, 0.045, 0.7, 7.0)
 	elif b == Geo.B.TOXIC: Fx.air(c + Vector3(randf_range(-20, 20), randf_range(-4, 6), randf_range(-20, 20)), Vector3(randf_range(-0.6, 0.6), 0.7, randf_range(-0.6, 0.6)), Color(0.75, 1.0, 0.25, 0.8), 3.5, 0.06, 0.03)
+	elif b == Geo.B.ZEN: Fx.air(c + Vector3(randf_range(-20, 20), randf_range(1, 10), randf_range(-20, 20)), Vector3(randf_range(0.6, 2.2), -1.1, randf_range(-0.8, 0.8)), Color(1.0, 0.68, 0.82, 0.95), 5.0, 0.10, 0.08, 0.5)      # petals
+	elif b == Geo.B.GRAVE:                   # falling leaves, and after dark something that is not a firefly
+		if night > 0.5 and randf() < 0.4: Fx.air(c + Vector3(randf_range(-18, 18), randf_range(-3, 2), randf_range(-18, 18)), Vector3(randf_range(-0.4, 0.4), 0.7, randf_range(-0.4, 0.4)), Color(0.62, 0.5, 1.0, 0.9), 3.4, 0.16, 0.03)
+		else: Fx.air(c + Vector3(randf_range(-20, 20), randf_range(2, 10), randf_range(-20, 20)), Vector3(randf_range(0.8, 2.4), -1.5, randf_range(-0.8, 0.8)), [Color("e8862f"), Color("c9492f"), Color("e8b53a")][randi() % 3], 4.5, 0.11, 0.08, 0.5)
+	elif b == Geo.B.LAVA: Fx.air(c + Vector3(randf_range(-20, 20), randf_range(-4, 4), randf_range(-20, 20)), Vector3(randf_range(-0.8, 1.4), randf_range(1.2, 3.0), randf_range(-0.8, 0.8)), Color(1.0, randf_range(0.35, 0.7), 0.12, 1.0), 2.6, 0.08, 0.02)      # embers
+	elif b == Geo.B.VOID: Fx.air(c + Vector3(roundf(randf_range(-18, 18)), randf_range(-4, 4), roundf(randf_range(-18, 18))), Vector3(0, randf_range(1.0, 4.0), 0), Color("3dd8f5") if randf() < 0.7 else Color("ff3d9a"), 2.2, 0.09, 0.09)      # loose bits
 	elif b == Geo.B.DESERT: Fx.air(c + Vector3(randf_range(-20, 20), randf_range(-3, 3), randf_range(-20, 20)), Vector3(5, 0.2, 1.5), Color(1.0, 0.85, 0.6, 0.35), 2.0, 0.5, 1.4, 0.1)
 	else: Fx.air(c + Vector3(randf_range(-18, 18), randf_range(-3, 3), randf_range(-18, 18)), Vector3(randf_range(-0.8, 0.8), randf_range(-0.1, 0.5), randf_range(-0.8, 0.8)), Color(1.0, 0.92, 0.35, 1.0), 3.0, 0.10, 0.04)
 

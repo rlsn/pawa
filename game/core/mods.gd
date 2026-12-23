@@ -2,9 +2,9 @@ class_name Mods
 ## Module database. Everything a power can contain lives here as plain data.
 ## Player powers, enemy powers and boss powers all draw from this one table.
 
-enum T { PROJ, MOD, MULTI, META, PASSIVE }
-const TYPE_NAME := ["PROJECTILE", "MODIFIER", "MULTICAST", "LOGIC", "PASSIVE"]
-const TYPE_COLOR := [Color("ff5a5f"), Color("4d9dff"), Color("39d98a"), Color("c77dff"), Color("ffb84d")]
+enum T { PROJ, STATIC, MOD, MULTI, META, PASSIVE }
+const TYPE_NAME := ["PROJECTILE", "STATIC", "MODIFIER", "MULTICAST", "LOGIC", "PASSIVE"]
+const TYPE_COLOR := [Color("ff5a5f"), Color("2fd6c3"), Color("4d9dff"), Color("39d98a"), Color("c77dff"), Color("ffb84d")]
 const RARITY_NAME := ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "SIGNATURE"]
 const RARITY_COLOR := [Color("c9d1e0"), Color("4ade80"), Color("38bdf8"), Color("c084fc"), Color("fbbf24"), Color("ff4fa0")]
 const RARITY_PRICE := [30, 60, 120, 240, 450, 600]
@@ -36,6 +36,16 @@ const F_BLOOD := 4096
 const F_ROOT := 16384          # boss signatures
 const F_SHATTER := 32768
 const F_REACT := 65536
+const F_REV := 131072          # recoil
+const F_NEWTON := 262144
+const F_CRITOIL := 524288
+const F_CRITICE := 1048576
+const F_CRITTOX := 2097152
+const F_CRITX := 4194304
+const F_DECEL := 8388608
+const F_SPEED := 16777216
+const F_REAP := 33554432       # more boss signatures
+const F_COPY := 67108864
 
 const PAY_COST := 2            # Pay to Win: coins per shot, and what they buy
 const PAY_DMG := 34.0
@@ -46,6 +56,17 @@ const TRIG_DEATH := 3
 
 const MUL_KEYS := ["dmul", "smul", "size", "lmul", "xmul"]
 const OR_KEYS := ["el", "tr", "fl"]
+
+## How hard one cast of each projectile pushes you back, in m/s. Statics have none.
+const RECOIL := {"spark": 0.6, "pulse": 1.5, "nail": 0.8, "buck": 5.0, "card": 0.3, "ball": 0.6, "fire": 2.5, "frost": 0.8, "zap": 1.5, "laser": 0.3, "rocket": 6.0, "nade": 2.0, "saw": 1.5, "sign": 4.0, "bees": 0.5,
+	"cat": 0.5, "acid": 1.2, "oil": 0.8, "water": 2.5, "molotov": 1.2, "slash": 1.5, "hubcap": 1.0, "bowl": 7.0, "plasma": 2.0, "hole": 4.0, "nado": 3.0, "fworks": 2.5, "meteor": 2.0, "sedan": 14.0, "orbital": 1.0,
+	"nuke": 20.0, "drone": 1.0, "saw0": 0.2, "tele": 0.8, "rushhour": 14.0, "interview": 2.5, "yesterday": 5.0}
+static func is_shot(m: Dictionary) -> bool: return m.type == T.PROJ or m.type == T.STATIC
+static func recoil(shot: Array) -> float:
+	## What a whole cast adds up to, before Reverse Gear.
+	var r: float = shot[0].get("rec", 0.0)
+	for p in shot[1]: var d := at(p[0]); r += d.rc / maxf(d.n, 1.0)
+	return maxf(r, 0.0)
 
 static var db: Dictionary = {}
 static var order: Array[String] = []
@@ -87,11 +108,12 @@ static func pick_weighted(rng: RandomNumberGenerator, w: Array) -> int:
 static func _add(id: String, name: String, type: int, rar: int, mana: int, desc: String, d := {}) -> void:
 	var m := {"id": id, "name": name, "type": type, "rar": rar, "mana": mana, "desc": desc, "cd": 0.0, "rt": 0.0}
 	m.merge(d, true)
-	if type == T.PROJ:
+	if type == T.PROJ or type == T.STATIC:
 		var base := {"d": 0.0, "s": 50.0, "l": 1.5, "r": 0.25, "g": 0.0, "v": "bolt", "c": Color("ffe066"), "e": 0, "x": 0.0, "xd": 0.0,
 			"b": 0, "p": 0, "k": 2.0, "cr": 0.05, "sp": 0.0, "n": 1, "kind": "", "tk": 0, "tn": 0, "tt": 0.35, "home": 0.0, "chain": 0}
 		base.merge(m, true)
 		m = base
+		m["rc"] = RECOIL.get(id.trim_suffix("_t").trim_suffix("_tm").trim_suffix("_2t"), 0.0) if type == T.PROJ else 0.0
 	m["i"] = order.size()
 	index[id] = order.size()
 	db[id] = m
@@ -141,15 +163,25 @@ static func _build() -> void:
 	_add("nuke", "Tactical Nuke", P, 4, 200, "Please consider where you are standing.", {"d": 50.0, "s": 26.0, "l": 5.0, "r": 0.7, "g": 0.35, "x": 17.0, "xd": 420.0, "e": FIRE, "v": "rocket", "c": Color("fff200"), "cd": 1.5, "rt": 4.0, "k": 40.0})
 	_add("drone", "Desk Drone", P, 2, 60, "Deploys a hovering drone that zaps for 10 s.", {"d": 11.0, "s": 14.0, "l": 10.0, "p": 99, "v": "drone", "c": Color("5cf2ff"), "kind": "drone", "cd": 0.4, "rt": 0.4})
 	_add("saw0", "Chainsaw", P, 2, 1, "Point blank. Sets cast delay to ZERO and shortens recharge.", {"d": 9.0, "s": 30.0, "l": 0.09, "r": 0.9, "p": 99, "v": "wave", "c": Color("ffa94d"), "cd0": true, "rt": -0.17})
-	# static / utility casts
-	_add("boom", "Detonate", P, 1, 30, "Explodes exactly where it is cast. Made for triggers.", {"d": 0.0, "s": 0.0, "l": 0.0, "x": 5.0, "xd": 55.0, "kind": "boom", "c": Color("ffb35c"), "cd": 0.2, "k": 14.0})
-	_add("cryo", "Cryo Burst", P, 1, 28, "Flash-freezes everything around the cast point.", {"s": 0.0, "l": 0.0, "x": 6.0, "xd": 20.0, "e": ICE, "kind": "boom", "c": Color("8fe8ff"), "cd": 0.2})
-	_add("heal", "Healing Circle", P, 2, 55, "A warm ring that mends anyone standing in it.", {"s": 0.0, "l": 6.0, "r": 4.5, "d": 5.0, "kind": "heal", "c": Color("7dff9a"), "rt": 0.6})
-	_add("bubble", "Personal Space", P, 2, 50, "A bubble that stops hostile projectiles for 6 s.", {"s": 0.0, "l": 6.0, "r": 4.2, "kind": "shield", "c": Color("6ab8ff"), "rt": 0.6})
-	_add("stasis", "Buffering Zone", P, 2, 40, "Everything hostile inside loads at 25% speed.", {"s": 0.0, "l": 6.0, "r": 6.0, "kind": "slow", "c": Color("c7a6ff"), "rt": 0.4})
+	# ---------------------------------------------------------------- statics: they stay where they are cast, and push nobody
+	var Z := T.STATIC
+	_add("boom", "Detonate", Z, 1, 30, "Explodes exactly where it is cast. Made for triggers.", {"d": 0.0, "s": 0.0, "l": 0.0, "x": 5.0, "xd": 55.0, "kind": "boom", "c": Color("ffb35c"), "cd": 0.2, "k": 14.0})
+	_add("cryo", "Cryo Burst", Z, 1, 28, "Flash-freezes everything around the cast point.", {"s": 0.0, "l": 0.0, "x": 6.0, "xd": 20.0, "e": ICE, "kind": "boom", "c": Color("8fe8ff"), "cd": 0.2})
+	_add("heal", "Healing Circle", Z, 2, 55, "A warm ring that mends anyone standing in it.", {"s": 0.0, "l": 6.0, "r": 4.5, "d": 5.0, "kind": "heal", "c": Color("7dff9a"), "rt": 0.6})
+	_add("bubble", "Personal Space", Z, 2, 50, "A bubble that stops hostile projectiles for 6 s.", {"s": 0.0, "l": 6.0, "r": 4.2, "kind": "shield", "c": Color("6ab8ff"), "rt": 0.6})
+	_add("stasis", "Buffering Zone", Z, 2, 40, "Everything hostile inside loads at 25% speed.", {"s": 0.0, "l": 6.0, "r": 6.0, "kind": "slow", "c": Color("c7a6ff"), "rt": 0.4})
 	_add("tele", "Teleport Bolt", P, 1, 20, "You end up where it ends up.", {"d": 5.0, "s": 58.0, "l": 0.9, "g": 0.25, "v": "orb", "c": Color("4dffd2"), "kind": "tele", "cd": 0.1})
 	_add("blink", "Blink", P, 1, 14, "Skip twelve metres of your life.", {"s": 0.0, "l": 12.0, "kind": "blink", "c": Color("4dffd2"), "cd": 0.15, "rt": 0.25})
-	_add("lift", "Updraft", P, 0, 10, "Throws you skyward and scatters whoever was near.", {"s": 0.0, "l": 0.0, "x": 4.0, "xd": 8.0, "k": 14.0, "kind": "lift", "c": Color("d6fff4"), "cd": 0.1, "rt": 0.2})
+	_add("lift", "Updraft", Z, 0, 10, "Throws you skyward and scatters whoever was near.", {"s": 0.0, "l": 0.0, "x": 4.0, "xd": 8.0, "k": 14.0, "kind": "lift", "c": Color("d6fff4"), "cd": 0.1, "rt": 0.2})
+	_add("brim", "Hot Take", Z, 1, 34, "A fiery blast that leaves the ground burning.", {"d": 10.0, "s": 0.0, "l": 0.0, "r": 3.6, "x": 4.5, "xd": 42.0, "e": FIRE, "kind": "boom", "zone": "fire", "c": Color("ff7a2f"), "cd": 0.2, "k": 8.0})
+	_add("venom", "Gas Leak", Z, 1, 28, "A toxic burst that leaves a pool of acid.", {"d": 11.0, "s": 0.0, "l": 0.0, "r": 4.0, "x": 4.2, "xd": 16.0, "e": TOX, "kind": "boom", "zone": "tox", "c": Color("8dff4a"), "cd": 0.2, "k": 4.0})
+	_add("short", "Short Circuit", Z, 2, 40, "A shock blast that arcs on to four more monsters.", {"s": 0.0, "l": 0.0, "x": 5.0, "xd": 36.0, "e": ZAP, "kind": "boom", "arc": 4, "c": Color("b7a0ff"), "cd": 0.2, "k": 5.0})
+	_add("camp", "Campfire", Z, 0, 22, "A circle of fire that burns for 6 s.", {"d": 12.0, "s": 0.0, "l": 6.0, "r": 4.0, "e": FIRE, "kind": "zone", "zone": "fire", "c": Color("ff9a3d"), "cd": 0.15, "rt": 0.2})
+	_add("popcorn", "Popcorn", Z, 1, 38, "Ten small pops, all over the place.", {"s": 0.0, "l": 0.0, "r": 6.0, "x": 2.6, "xd": 17.0, "kind": "popcorn", "c": Color("fff0b8"), "cd": 0.25, "k": 4.0})
+	_add("cloud", "Personal Raincloud", Z, 2, 55, "Soaks what is below for 8 s and strikes it with lightning.", {"d": 15.0, "s": 0.0, "l": 8.0, "r": 7.0, "p": 99, "e": ZAP, "kind": "cloud", "v": "cloud", "c": Color("8fa8d8"), "cd": 0.2, "rt": 0.4})
+	_add("well", "Crowd Control", Z, 2, 45, "Drags every monster nearby into one spot for 4 s.", {"d": 3.0, "s": 0.0, "l": 4.0, "r": 10.0, "p": 99, "kind": "well", "v": "well", "c": Color("c77dff"), "cd": 0.2, "rt": 0.4})
+	_add("nest", "Beehive", Z, 2, 50, "Lets out an angry bee twice a second, for 6 s.", {"d": 6.0, "s": 0.0, "l": 6.0, "e": TOX, "p": 99, "kind": "nest", "v": "nest", "c": Color("ffcf33"), "cd": 0.2, "rt": 0.4})
+	_add("mine", "Passive Aggression", Z, 1, 26, "A mine. Says nothing until somebody comes close.", {"s": 0.0, "l": 25.0, "x": 4.8, "xd": 72.0, "p": 99, "kind": "mine", "v": "mine", "c": Color("ff5a5f"), "cd": 0.2, "k": 12.0})
 	# hidden projectiles used as sub-munitions and by monsters
 	_add("ember", "Ember", P, 0, 0, "", {"d": 8.0, "s": 24.0, "l": 0.9, "g": 0.5, "e": 0, "c": Color("ff8ae8"), "x": 1.6, "xd": 8.0, "hidden": true})
 	_add("tire", "Tire", P, 0, 0, "", {"d": 16.0, "s": 26.0, "l": 5.0, "r": 0.8, "g": 1.0, "b": 9, "v": "bigball", "c": Color("2b2b33"), "kind": "roll", "hidden": true, "k": 12.0})
@@ -162,9 +194,20 @@ static func _build() -> void:
 	# ---------------------------------------------------------------- modifiers
 	var M := T.MOD
 	_add("dmg", "Protein Shake", M, 0, 5, "+10 damage.", {"m": {"dmg": 10.0}, "cd": 0.05})
-	_add("heavy", "Dead Weight", M, 1, 8, "+28 damage, half speed, more knockback.", {"m": {"dmg": 28.0, "smul": 0.5, "kb": 6.0}, "cd": 0.15})
+	_add("heavy", "Dead Weight", M, 1, 8, "+28 damage, half speed, more knockback and recoil.", {"m": {"dmg": 28.0, "smul": 0.5, "kb": 6.0, "rec": 3.0}, "cd": 0.15})
+	_add("dmg2", "Creatine", M, 2, 14, "+30 damage.", {"m": {"dmg": 30.0}, "cd": 0.08})
+	_add("dmg3", "Personal Trainer", M, 3, 38, "+75 damage.", {"m": {"dmg": 75.0}, "cd": 0.15})
+	_add("dmgr", "Performance Review", M, 0, 8, "Between -10 and +40 damage, new every cast.", {"m": {}, "rnd": [-10, 40], "cd": 0.05})
+	_add("dmgm", "All-Nighter", M, 2, 0, "Burns half of your remaining mana. +1 damage for every 3 of it, up to 150.", {"m": {}, "burn": 0.5, "cd": 0.12})
+	_add("rage_m", "Road Rage", M, 1, 4, "+26 damage, 6 degrees more spread, +3 m/s recoil.", {"m": {"dmg": 26.0, "spread": 6.0, "rec": 3.0}, "cd": 0.08})
+	_add("light", "Skip Leg Day", M, 1, 4, "3x speed, tighter aim, less recoil. -6 damage.", {"m": {"dmg": -6.0, "smul": 3.0, "spread": -6.0, "rec": -2.0}, "cd": -0.05})
 	_add("crit", "Sharp Eye", M, 1, 5, "+18% critical chance.", {"m": {"crit": 0.18}})
 	_add("fast", "Tailwind", M, 0, 3, "Projectiles fly 80% faster.", {"m": {"smul": 1.8, "dmg": 2.0}})
+	_add("crit2", "Tunnel Vision", M, 2, 14, "+40% critical chance.", {"m": {"crit": 0.4}})
+	_add("critx", "Overkill", M, 3, 20, "Critical hits deal 4x damage instead of 2x.", {"m": {"fl": F_CRITX}})
+	_add("fast2", "Express Delivery", M, 1, 8, "Projectiles fly 3x as fast.", {"m": {"smul": 3.0}})
+	_add("decel", "Second Thoughts", M, 1, 8, "Leaves fast, then slows to a crawl. +8 damage, +60% lifetime.", {"m": {"fl": F_DECEL, "smul": 1.7, "dmg": 8.0, "lmul": 1.6}, "cd": -0.05})
+	_add("mach", "Speeding Ticket", M, 2, 16, "+1% damage for every m/s of speed at impact, up to +200%.", {"m": {"fl": F_SPEED}})
 	_add("lag", "Lag", M, 1, 6, "35% speed, triple lifetime, +50% damage.", {"m": {"smul": 0.35, "lmul": 3.0, "dmul": 1.5}})
 	_add("home", "Homing Instinct", M, 1, 14, "Projectiles curve toward enemies.", {"m": {"home": 7.0}})
 	_add("aim", "Aim Assist", M, 2, 18, "Snaps to the nearest enemy once, mid-flight.", {"m": {"fl": F_AUTOAIM}})
@@ -200,15 +243,18 @@ static func _build() -> void:
 	_add("mana", "Second Wind", M, 1, -30, "Refunds 30 mana.", {"m": {}, "cd": 0.1})
 	_add("critwet", "Dry Humour", M, 1, 6, "Always crits wet targets.", {"m": {"fl": F_CRITWET}})
 	_add("critburn", "Kick Them While They're Hot", M, 1, 6, "Always crits burning targets.", {"m": {"fl": F_CRITBURN}})
+	_add("critoil", "Grease Trap", M, 1, 6, "Always crits oiled targets.", {"m": {"fl": F_CRITOIL}})
+	_add("critice", "Cold Case", M, 1, 6, "Always crits chilled and frozen targets.", {"m": {"fl": F_CRITICE}})
+	_add("crittox", "Food Critic", M, 1, 6, "Always crits poisoned targets.", {"m": {"fl": F_CRITTOX}})
 	_add("blood", "Donate Plasma", M, 2, 0, "Costs 3 HP per cast. Damage x1.7.", {"m": {"dmul": 1.7, "fl": F_BLOOD}})
 	_add("gold", "Pay to Win", M, 2, 4, "Every projectile spends 2 coins for +34 damage. No coins, no bonus.", {"m": {"pay": 1}})
 	_add("chaos", "Mystery Flavour", M, 0, 3, "Random element each cast. +7 damage.", {"m": {"dmg": 7.0, "fl": F_CHAOS}})
 	_add("glass", "Unhinged", M, 3, 20, "Damage x2.2, spread +14.", {"m": {"dmul": 2.2, "spread": 14.0}, "cd": 0.08})
 	_add("omg", "Main Character", M, 4, 35, "Damage x3, size x1.5, homing.", {"m": {"dmul": 3.0, "size": 1.5, "home": 5.0}, "cd": 0.2})
-	# triggers as modifiers
-	_add("add_t", "Add Trigger", M, 2, 10, "The next projectile casts the module after it on hit.", {"trig": TRIG_HIT, "m": {}})
-	_add("add_tm", "Add Timer", M, 2, 12, "The next projectile casts the module after it in 0.35 s.", {"trig": TRIG_TIMER, "m": {}})
-	_add("add_d", "Last Words", M, 2, 12, "The next projectile casts the module after it when it expires.", {"trig": TRIG_DEATH, "m": {}})
+	_add("rc_up", "Kickback", M, 0, 10, "+9 m/s recoil. Aim down to fly.", {"m": {"rec": 9.0}})
+	_add("rc_off", "Shock Absorber", M, 0, 2, "-9 m/s recoil and 4 degrees less spread.", {"m": {"rec": -9.0, "spread": -4.0}})
+	_add("rc_rev", "Reverse Gear", M, 1, 4, "Recoil pulls you toward your aim instead.", {"m": {"fl": F_REV}})
+	_add("rc_dmg", "Newton's Third Law", M, 2, 14, "+5% damage for every m/s of recoil.", {"m": {"fl": F_NEWTON}})
 
 	# ---------------------------------------------------------------- multicasts
 	var X := T.MULTI
@@ -222,26 +268,49 @@ static func _build() -> void:
 	_add("trident", "Trident", X, 1, 3, "Casts 3 modules in a fan.", {"draw": 3, "form": [-18.0, 0.0, 18.0]})
 	_add("back", "Watch Your Six", X, 0, 0, "Casts 2 modules: one ahead, one behind.", {"draw": 2, "form": [0.0, 180.0]})
 	_add("penta", "Pentagram", X, 2, 5, "Casts 5 modules in every direction.", {"draw": 5, "form": [0.0, 72.0, 144.0, 216.0, 288.0]})
+	_add("myriad", "Everyone, Now", X, 3, 25, "Casts every module left in the row at once.", {"draw": -1, "cd": 0.1})
 
 	# ---------------------------------------------------------------- logic
 	var L := T.META
-	_add("dup2", "Copy-Paste", L, 2, 20, "Plays the next module twice. Copies of a multiplier add up: ×2 becomes ×3.", {"dup": 2, "cd": 0.1})
-	_add("dup3", "Reply All", L, 3, 45, "Plays the next module three times. Copies of a multiplier add up: ×2 becomes ×4.", {"dup": 3, "cd": 0.2})
-	_add("alpha", "First Impression", L, 2, 20, "Replays the first module in this power, for free.", {"copy": "first"})
-	_add("gamma", "Last Laugh", L, 2, 20, "Replays the last module in this power, for free.", {"copy": "last"})
-	_add("omega", "Everything Everywhere", L, 4, 140, "Replays every other module in this power.", {"copy": "all", "cd": 0.4})
-	_add("refresh", "Refresh", L, 3, 20, "Restarts the sequence with no recharge, up to 12 times a second.", {"refresh": true})
+	_add("dup2", "Divide by 2", L, 2, 20, "Plays the next module twice, with 2 less damage. Several in a row multiply.", {"dup": 2, "less": 2.0, "cd": 0.1})
+	_add("dup3", "Divide by 3", L, 2, 35, "Plays the next module 3 times, with 4 less damage. Several in a row multiply.", {"dup": 3, "less": 4.0, "cd": 0.15})
+	_add("div4", "Divide by 4", L, 3, 55, "Plays the next module 4 times, with 6 less damage. Several in a row multiply.", {"dup": 4, "less": 6.0, "cd": 0.2})
+	_add("div10", "Divide by 10", L, 4, 140, "Plays the next module 10 times, with 12 less damage. Several in a row multiply.", {"dup": 10, "less": 12.0, "cd": 0.4, "rt": 0.3})
+	_add("add_t", "Add Trigger", L, 2, 10, "The next projectile casts the module after it on hit.", {"trig": TRIG_HIT})
+	_add("add_tm", "Add Timer", L, 2, 12, "The next projectile casts the module after it in 0.35 s.", {"trig": TRIG_TIMER})
+	_add("add_d", "Last Words", L, 2, 12, "The next projectile casts the module after it when it expires.", {"trig": TRIG_DEATH})
+	_add("alpha", "Alpha", L, 2, 20, "Copies the first module in this power.", {"copy": "first"})
+	_add("gamma", "Gamma", L, 2, 20, "Copies the last module in this power.", {"copy": "last"})
+	_add("tau", "Tau", L, 3, 45, "Copies the next two modules, which still play afterwards.", {"copy": "next2", "cd": 0.1})
+	_add("zeta", "Zeta", L, 1, 8, "Copies a random module from your other power.", {"copy": "other"})
+	_add("mu", "Mu", L, 3, 60, "Copies every modifier in this power onto the next module.", {"copy": "mods", "cd": 0.15})
+	_add("phi", "Phi", L, 3, 60, "Copies every shot in this power, all at once.", {"copy": "shots", "cd": 0.15})
+	_add("sigma", "Sigma", L, 2, 50, "Copies every static in this power, then casts the next module.", {"copy": "still", "cd": 0.15})
+	_add("omega", "Omega", L, 4, 140, "Copies every module in this power, all at once.", {"copy": "all", "cd": 0.4})
+	_add("echo", "Echo", L, 3, 70, "Repeats everything this cast has played so far, then casts the next module.", {"copy": "hand", "cd": 0.2, "rt": 0.2})
+	_add("rand", "Random Pick", L, 1, 10, "Copies a random module from this power.", {"copy": "rand"})
+	_add("rand3", "Same Again", L, 2, 30, "Copies one random module from this power 3 times.", {"copy": "rand_same"})
+	_add("randx", "Lucky Dip", L, 2, 25, "Copies 3 random modules from this power.", {"copy": "rand_mix"})
+	_add("refresh", "Refresh", L, 3, 20, "Puts every module back and starts the row over, without the recharge. Works once per cast, up to 12 times a second.", {"refresh": true})
 	_add("if_low", "If: Low HP", L, 1, 0, "Next module only fires below 50% HP. Otherwise it sits this cast out.", {"cond": "low"})
 	_add("if_air", "If: Airborne", L, 1, 0, "Next module only fires while you are in the air.", {"cond": "air"})
 	_add("if_mob", "If: Surrounded", L, 1, 0, "Next module only fires with 3+ enemies nearby.", {"cond": "mob"})
 	_add("if_alt", "If: Every Other", L, 1, 0, "Next module only fires every second cast.", {"cond": "alt"})
+	_add("if_shots", "If: Crowded Sky", L, 1, 0, "Next module only fires with 12 or more of your shots in the air.", {"cond": "swarm"})
+	_add("if_else", "Otherwise", L, 1, 0, "What follows only plays when the condition before it failed.", {"gate": "else"})
+	_add("if_end", "End If", L, 1, 0, "Ends a condition, so it can rule over several modules instead of one.", {"gate": "end"})
 
 	# ---------------------------------------------------------------- boss signatures: never rolled, only taken
 	_add("heartwood", "Heartwood", M, 5, 18, "Impacts send thorns marching through the ground.", {"sig": true, "m": {"fl": F_ROOT, "dmg": 6.0}, "cd": 0.05})
 	_add("sixteen", "Sixteen Degrees", M, 5, 16, "Adds ice. Hitting anything chilled bursts it into icicles.", {"sig": true, "m": {"fl": F_SHATTER, "el": ICE, "dmg": 5.0}})
 	_add("rushhour", "Rush Hour", P, 5, 85, "Five cars, one lane, no brakes.", {"sig": true, "d": 34.0, "s": 24.0, "l": 3.2, "r": 1.2, "g": 1.4, "p": 99, "b": 99, "n": 5, "stag": 0.16, "x": 3.6, "xd": 34.0, "v": "car", "c": Color("ffdf5c"), "kind": "roll", "k": 18.0, "cd": 0.5, "rt": 0.4})
 	_add("halflife", "Half-Life", M, 5, 30, "Every blast repeats three more times, each half as strong.", {"sig": true, "m": {"fl": F_REACT, "el": TOX, "expl": 3.2, "xdmg": 22.0}, "cd": 0.12})
-	_add("dnd", "Do Not Disturb", P, 5, 45, "A shell that sends hostile shots back to whoever fired them.", {"sig": true, "s": 0.0, "l": 2.6, "r": 3.8, "kind": "shield", "mirror": true, "c": Color("ffe27a"), "cd": 0.05, "rt": 0.2})
+	_add("dnd", "Do Not Disturb", Z, 5, 45, "A shell that sends hostile shots back to whoever fired them.", {"sig": true, "s": 0.0, "l": 2.6, "r": 3.8, "kind": "shield", "mirror": true, "c": Color("ffe27a"), "cd": 0.05, "rt": 0.2})
+	_add("bylaw", "Lawn Enforcement", Z, 5, 40, "Plants a gnome that casts the next module at whoever comes near, six times over.", {"sig": true, "s": 0.0, "l": 4.4, "r": 24.0, "p": 99, "kind": "sentry", "tk": 3, "tn": 1, "v": "gnome", "c": Color("ff4d4d"), "cd": 0.2, "rt": 0.2})
+	_add("interview", "Exit Interview", P, 5, 42, "A scythe that comes back. Ends anything below a third of its health, and cuts bosses deeper the weaker they are.", {"sig": true, "d": 40.0, "s": 44.0, "l": 1.5, "r": 1.0, "p": 99, "fl": F_BOOMER | F_REAP, "v": "scythe", "c": Color("a58bff"), "cd": 0.2, "k": 5.0, "cr": 0.1})
+	_add("breath", "Deep Breath", Z, 5, 60, "Breathe in: everything nearby is pulled close. Breathe out: it all goes off at once.", {"sig": true, "d": 3.0, "s": 0.0, "l": 1.7, "r": 13.0, "x": 9.0, "xd": 130.0, "k": 16.0, "kind": "well", "v": "lotus", "c": Color("ff9ec4"), "cd": 0.25, "rt": 0.3})
+	_add("yesterday", "Due Yesterday", P, 5, 120, "Three meteors that are already late. They drag fire behind them.", {"sig": true, "d": 40.0, "s": 60.0, "l": 3.0, "r": 1.1, "e": FIRE, "x": 6.0, "xd": 85.0, "n": 3, "sp": 16.0, "tr": FIRE, "v": "bigorb", "c": Color("ff6a1f"), "kind": "meteor", "cd": 0.5, "rt": 0.5, "k": 12.0})
+	_add("overflow", "Stack Overflow", M, 5, 34, "Every hit copies the shot at two more enemies. The copies copy too, until something gives.", {"sig": true, "m": {"fl": F_COPY, "dmg": 3.0}, "cd": 0.08})
 	_add("crosspromo", "Cross-Promotion", L, 5, 90, "Plays every shot and modifier from your other power inside this one.", {"sig": true, "cross": true, "cd": 0.25})
 	# ---------------------------------------------------------------- passives
 	var S := T.PASSIVE

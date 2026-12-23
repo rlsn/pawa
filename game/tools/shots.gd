@@ -1,19 +1,16 @@
 extends Node3D
-var views := [
-	["town", Vector3(30, 22, 520), Vector3(0, 12, 470), 0.40], ["city", Vector3(120, 60, 220), Vector3(0, 40, -40), 0.62],
-	["plaza", Vector3(20, 15, 30), Vector3(0, 40, -120), 0.86], ["forest", Vector3(-560, 45, 380), Vector3(-740, 50, 460), 0.33],
-	["snow", Vector3(60, 130, -640), Vector3(180, 95, -770), 0.5], ["desert", Vector3(560, 40, -180), Vector3(480, 14, -280), 0.72],
-	["toxic", Vector3(-640, 35, -260), Vector3(-760, 25, -440), 0.45], ["island", Vector3(560, 35, 420), Vector3(430, 14, 340), 0.3]]
+var views := []      # one per region, over its town
 func _ready() -> void:
 	var W := World.I
 	var cam := Camera3D.new(); cam.far = 1600; cam.fov = 70; add_child(cam); cam.make_current()
 	W.set_quality(2)
+	for i in Geo.B.size(): var p: Vector2 = Geo.CITY if i == Geo.B.CITY else Geo.town(i).p; var h := W.height(p.x, p.y); views.append([Geo.B.keys()[i].to_lower(), Vector3(p.x + 60, h + 38, p.y + 110), Vector3(p.x, h + 6, p.y), 0.42])
 	# height() must agree with physics
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var worst := 0.0
 	for i in 400:
-		var x := randf_range(-800, 800); var z := randf_range(-800, 800)
+		var x := randf_range(-1000, 1000); var z := randf_range(-1000, 1000)
 		var q := PhysicsRayQueryParameters3D.create(Vector3(x, 400, z), Vector3(x, -60, z), 1)
 		var r := get_world_3d().direct_space_state.intersect_ray(q)
 		if r and r.collider.has_meta("ground"): worst = maxf(worst, absf(r.position.y - W.height(x, z)))

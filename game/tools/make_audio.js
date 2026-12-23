@@ -1,18 +1,5 @@
-// Synthesises every sound and the music. Usage: node game/tools/make_audio.js
-const fs = require('fs'), path = require('path');
-const OUT = path.join(__dirname, '..', 'audio'); fs.mkdirSync(OUT, { recursive: true });
-const SR = 22050, TAU = Math.PI * 2;
-let seed = 7; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }, nz = () => rnd() * 2 - 1;
-function wav(name, buf, sr = SR) {
-  let pk = 0; for (const v of buf) pk = Math.max(pk, Math.abs(v)); const g = pk > 0 ? 0.89 / pk : 1;
-  const d = Buffer.alloc(buf.length * 2); buf.forEach((v, i) => d.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(v * g * 32767))), i * 2));
-  const h = Buffer.alloc(44); h.write('RIFF', 0); h.writeUInt32LE(36 + d.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(sr, 24); h.writeUInt32LE(sr * 2, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40);
-  fs.writeFileSync(path.join(OUT, name + '.wav'), Buffer.concat([h, d]));
-}
-const mk = (s, f) => { const n = Math.floor(s * SR), b = new Float64Array(n); let ph = 0; for (let i = 0; i < n; i++) { const t = i / SR; b[i] = f(t, t / s, i); } return b; };
-const osc = () => { let p = 0; return (f, w = 'sin') => { p += f / SR; const x = p % 1; return w === 'sin' ? Math.sin(p * TAU) : w === 'sq' ? (x < 0.5 ? 1 : -1) : w === 'saw' ? 2 * x - 1 : Math.abs(4 * x - 2) - 1; }; };
-const lp = () => { let y = 0; return (x, fc) => (y += (1 - Math.exp(-TAU * fc / SR)) * (x - y)); };
-const env = (t, a, d) => (t < a ? t / a : Math.exp(-(t - a) / d));
+// Synthesises every sound. The music is in make_music.js. Usage: node game/tools/make_audio.js
+const { fs, path, OUT, SR, TAU, rnd, nz, wav, mk, osc, lp, env } = require('./synth.js');
 const S = {
   shoot: () => { const o = osc(), o2 = osc(); return mk(0.2, t => env(t, 0.002, 0.045) * (o(1500 * Math.exp(-t * 16) + 260, 'tri') * 0.8 + o2(700 * Math.exp(-t * 20) + 130, 'sq') * 0.25 + nz() * 0.25 * Math.exp(-t * 90))); },
   heavy: () => { const o = osc(), f = lp(); return mk(0.36, t => env(t, 0.002, 0.09) * (o(420 * Math.exp(-t * 14) + 70, 'tri') + f(nz(), 1800) * 1.2 * Math.exp(-t * 25))); },
@@ -54,44 +41,13 @@ const S = {
   horn: () => { const a = osc(), b = osc(), c = osc(); return mk(1.3, (t, u) => Math.min(1, t * 20) * Math.min(1, (1 - u) * 8) * (a(233, 'saw') + b(277, 'saw') + c(349, 'sq') * 0.5)); },
   victory: () => { const o = osc(), b = osc(), c = osc(); const n = [523, 523, 523, 698, 880, 1046]; const at = [0, 0.12, 0.24, 0.36, 0.6, 0.84]; return mk(2.4, t => { let i = 0; while (i < 5 && t >= at[i + 1]) i++; const e = env(t - at[i], 0.004, i === 5 ? 0.6 : 0.2); return e * (o(n[i], 'saw') * 0.4 + b(n[i] * 0.5, 'sq') * 0.3 + c(n[i] * 1.5, 'tri') * 0.4); }); },
   ui: () => { const o = osc(); return mk(0.06, t => env(t, 0.001, 0.014) * o(1100, 'tri')); },
+  train: () => { const f = lp(), g = lp(), o = osc(), p = osc(); return mk(4.6, (t, u) => { const e = Math.min(1, t * 3) * Math.min(1, (1 - u) * 3.5), v = 1 - 0.55 * Math.max(0, (u - 0.6) / 0.4), c = (t * 2.7 * v) % 1, k = Math.exp(-c * 26) + 0.8 * Math.exp(-Math.max(0, c - 0.16) * 30) * (c > 0.16 ? 1 : 0); return e * (f(nz(), 420) * 1.5 + g(nz(), 1700) * k * 1.6 + o(88 + 150 * Math.min(1, t * 0.8) * v, 'tri') * 0.10 + p(47) * 0.25); }); },
+  doors: () => { const f = lp(), g = lp(), o = osc(); return mk(0.6, t => { const n = nz(); return (n - f(n, 1800)) * 0.5 * Math.min(1, t * 30) * Math.exp(-t * 6) + g(nz(), 500) * 2.4 * env(Math.max(0, t - 0.34), 0.001, 0.05) * (t > 0.34 ? 1 : 0) + o(95) * (t > 0.34 ? env(t - 0.34, 0.001, 0.05) : 0); }); },
+  chime: () => { const a = osc(), b = osc(), c = osc(), d = osc(); return mk(1.6, t => env(t, 0.004, 0.35) * (a(880) + b(1760) * 0.3) * (t < 0.42 ? 1 : 0.35) + (t > 0.42 ? env(t - 0.42, 0.004, 0.5) * (c(698.5) + d(1397) * 0.3) : 0)); },
   slot: () => { const o = osc(), f = lp(); return mk(0.1, t => env(t, 0.001, 0.02) * (o(660, 'tri') + f(nz(), 2200))); },
 };
 for (const k in S) wav(k, S[k]());
 
-// ------------------------------------------------------------------ music: three loops that share tempo and key
-const BPM = 104, BEAT = 60 / BPM, BARS = 16, LEN = Math.round(BARS * 4 * BEAT * SR);
-const hz = m => 440 * Math.pow(2, (m - 69) / 12);
-const CH = [[45, 52, 57, 60, 64], [41, 53, 57, 60, 65], [48, 52, 55, 60, 67], [43, 50, 55, 59, 62]];   // Am F C G
-const CB = [[40, 52, 55, 59, 64], [36, 52, 55, 60, 64], [38, 50, 53, 57, 62], [35, 51, 54, 59, 63]];   // Em C Dm B
-function track() { return new Float64Array(LEN); }
-function add(b, at, dur, f) { const s = Math.round(at * SR), n = Math.round(dur * SR); for (let i = 0; i < n; i++) b[(s + i) % LEN] += f(i / SR, i / n); }
-const pluck = (b, at, m, v, d = 0.35, w = 'tri', cut = 2600) => { const o = osc(), o2 = osc(), l = lp(); add(b, at, d * 4, t => l(o(hz(m), w) + o2(hz(m) * 1.004, w) * 0.6, cut * Math.exp(-t * 5) + 260) * env(t, 0.004, d) * v); };
-const pad = (b, at, m, v, dur) => { const o = osc(), p = osc(), q = osc(), l = lp(); add(b, at, dur + 0.9, t => { const e = Math.min(1, t / 0.9) * Math.min(1, Math.max(0, (dur + 0.9 - t) / 0.9)); return l(o(hz(m), 'saw') + p(hz(m) * 1.006, 'saw') + q(hz(m) * 0.995, 'tri'), 620 + 260 * Math.sin(t * 0.8)) * e * v; }); };
-const kick = (b, at, v) => { const o = osc(); add(b, at, 0.32, t => o(130 * Math.exp(-t * 28) + 44) * env(t, 0.001, 0.1) * v); };
-const snare = (b, at, v) => { const o = osc(), l = lp(); add(b, at, 0.24, t => { const n = nz(); return ((n - l(n, 900)) * 0.8 * env(t, 0.001, 0.065) + o(190, 'tri') * env(t, 0.001, 0.04)) * v; }); };
-const hat = (b, at, v, d = 0.02) => { const l = lp(); add(b, at, d * 5, t => { const n = nz(); return (n - l(n, 5200)) * env(t, 0.0005, d) * v; }); };
-const bass = (b, at, m, v, d) => { const o = osc(), p = osc(), l = lp(); add(b, at, d, (t, u) => l(o(hz(m), 'saw') + p(hz(m) * 0.5, 'sq') * 0.5, 240 + 900 * Math.exp(-t * 9)) * Math.min(1, t * 200) * Math.min(1, (1 - u) * 12) * v); };
-{ // explore: warm pads and a wandering kalimba
-  const b = track(); const mel = [76, 0, 79, 81, 0, 79, 76, 72, 74, 0, 76, 0, 72, 69, 0, 0];
-  for (let bar = 0; bar < BARS; bar++) { const c = CH[Math.floor(bar / 1) % 4], t = bar * 4 * BEAT; for (const n of c.slice(1)) pad(b, t, n, 0.055, 4 * BEAT); pluck(b, t, c[0], 0.42, 0.8, 'sin'); pluck(b, t + 2.5 * BEAT, c[0], 0.22, 0.5, 'sin');
-    for (let s = 0; s < 8; s++) if ((s * 5 + bar * 3) % 4 !== 0) pluck(b, t + s * BEAT / 2, c[1 + (s * 2 + bar) % 4] + 12, 0.13, 0.22);
-    if (bar % 8 >= 2) for (let s = 0; s < 4; s++) { const m = mel[(bar * 4 + s) % 16]; if (m) { pluck(b, t + s * BEAT, m, 0.22, 0.42); pluck(b, t + s * BEAT + BEAT * 0.75, m, 0.07, 0.3); } }
-    for (let s = 0; s < 8; s++) hat(b, t + (s + 0.5) * BEAT / 2, 0.035); }
-  wav('mus_calm', b); }
-{ // combat: drums and bass that layer over the calm loop
-  const b = track(); for (let bar = 0; bar < BARS; bar++) { const c = CH[bar % 4], t = bar * 4 * BEAT;
-    for (const k of [0, 0.75, 2, 2.5]) kick(b, t + k * BEAT, 0.95); snare(b, t + BEAT, 0.6); snare(b, t + 3 * BEAT, 0.6); if (bar % 4 === 3) for (const k of [3.5, 3.75]) snare(b, t + k * BEAT, 0.4);
-    for (let s = 0; s < 16; s++) hat(b, t + s * BEAT / 4, s % 4 === 2 ? 0.2 : 0.1, s % 8 === 6 ? 0.05 : 0.015);
-    for (let s = 0; s < 8; s++) bass(b, t + s * BEAT / 2, c[0] - 12 + (s % 4 === 3 ? 12 : 0), 0.36, BEAT * 0.42);
-    for (let s = 0; s < 16; s++) if ([0, 3, 6, 10, 12, 14].includes(s)) pluck(b, t + s * BEAT / 4, c[1 + (s + bar) % 4] + 12, 0.13, 0.09, 'saw', 3600); }
-  wav('mus_combat', b); }
-{ // boss: minor, busy and rude
-  const b = track(); const lead = [76, 76, 79, 76, 83, 82, 79, 76, 74, 76, 71, 74, 75, 78, 83, 87]; for (let bar = 0; bar < BARS; bar++) { const c = CB[Math.floor(bar / 2) % 4], t = bar * 4 * BEAT;
-    for (let s = 0; s < 4; s++) { kick(b, t + s * BEAT, 1); if (s % 2) snare(b, t + s * BEAT, 0.7); } for (const k of [0.75, 2.75, 3.5]) kick(b, t + k * BEAT, 0.7);
-    for (let s = 0; s < 16; s++) { hat(b, t + s * BEAT / 4, s % 2 ? 0.09 : 0.17); bass(b, t + s * BEAT / 4, c[0] - (s % 4 === 2 ? 0 : 12) + (s === 15 ? 1 : 0), 0.34, BEAT * 0.21); }
-    for (const n of c.slice(1)) for (const k of [0, 1.5, 3]) pluck(b, t + k * BEAT, n + 12, 0.10, 0.2, 'saw', 4200); for (const n of c.slice(1, 4)) pad(b, t, n, 0.05, 4 * BEAT);
-    if (bar >= 4) for (let s = 0; s < 8; s++) if ((s + bar) % 3 !== 1) pluck(b, t + s * BEAT / 2, lead[(bar * 8 + s) % 16], 0.17, 0.2, 'sq', 5200); }
-  wav('mus_boss', b); }
 // ------------------------------------------------------------------ places: quiet loops at half the rate, seamless because everything wraps around
 { const R = SR / 2, room = s => new Float64Array(Math.round(s * R));
   const low = (b, fc, n = 1) => { const k = 1 - Math.exp(-TAU * fc / R); while (n--) { let y = 0; for (let q = 0; q < 2; q++) for (let i = 0; i < b.length; i++) { y += k * (b[i] - y); if (q) b[i] = y; } } return b; };

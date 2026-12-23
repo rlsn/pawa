@@ -35,7 +35,7 @@ func do_see() -> Dictionary:
 	return {"me": Net.my_id, "pid": P.pid, "host": Net.is_host, "online": Net.online, "room": Net.room, "retry": Net.retrying(), "peers": Net.peers.size(), "pups": Game.puppets.size(), "ids": ids, "tod": World.I.tod, "rain": World.I.rain_target, "dry": Enemies.I.dry,
 		"boss": {} if b == null else {"id": b.eid, "phase": b.phase, "arena": [snappedf(b.arena.x, 0.1), snappedf(b.arena.z, 0.1)], "hp": snappedf(b.hpf, 0.001), "party": b.party, "credit": b.credit.keys(), "saved": b.saved.get("credit", {}).keys()},
 		"arcs": Game.poi.arcs.keys().map(func(k): return [k, Game.poi.arcs[k].left, Game.poi.arcs[k].ids.size()]), "open": left, "camps": Enemies.I.camps.filter(func(c): return c.live).map(func(c): return [c.id, c.left.size()]),
-		"gold": Game.gold, "owing": Game.poi.owing.size(), "ground": Game.drops.shared.keys(), "inv": Game.inv.get("spark", 0), "said": said, "bosses": Game.bosses_down.keys()}
+		"gold": Game.gold, "owing": Game.poi.pend.size(), "ground": Game.drops.shared.keys(), "inv": Game.inv.get("spark", 0), "said": said, "bosses": Game.bosses_down.keys()}
 
 func do_boss(t: String) -> bool:
 	for a in Geo.ARENAS: if a.boss == t: go(a.p.x, a.p.y + 14)
@@ -63,9 +63,12 @@ func do_use(id: int, times: int) -> bool:
 	Game.gold = 1000
 	for i in times: Game.poi.near = {"id": id, "d": Game.poi.nodes[id].d}; Game.poi.use()
 	return true
-func do_throw() -> bool: Game.throw_item("m:spark"); return true
-func do_grab() -> bool:
-	for o in Game.drops.items: if o.id >= 0: o.t = 5.0; P.global_position = o.p; o.v = Vector3.ZERO
+func do_throw() -> int:
+	var had := Game.drops.shared.keys(); Game.throw_item("m:spark"); await wait(0.2)
+	for k in Game.drops.shared: if not had.has(k): return k
+	return -1
+func do_grab(id: int) -> bool:
+	for o in Game.drops.items: if o.id == id: o.t = 5.0; P.global_position = o.p; o.v = Vector3.ZERO
 	return true
 func do_rejoin() -> bool: Net.rejoin(); return true
 func do_back() -> bool:

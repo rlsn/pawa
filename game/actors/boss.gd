@@ -4,9 +4,12 @@ extends Enemy
 ## (telegraphed blasts, line eruptions, shock rings, real module casts, summons).
 
 const INFO := {
+	"hoa": {"hp": 2700, "r": 3.4, "h": 3.6, "sp": 5.0},
 	"oldgrowth": {"hp": 3000, "r": 3.0, "h": 4.2, "sp": 4.5}, "abszero": {"hp": 2900, "r": 3.0, "h": 6.5, "sp": 7.0},
 	"gridlock": {"hp": 3400, "r": 2.2, "h": 0.5, "sp": 21.0}, "meltdown": {"hp": 3200, "r": 3.6, "h": 3.4, "sp": 0.0},
-	"hermit": {"hp": 3400, "r": 3.6, "h": 3.6, "sp": 5.0}, "algorithm": {"hp": 5200, "r": 3.6, "h": 9.0, "sp": 6.0},
+	"headhunter": {"hp": 2900, "r": 2.4, "h": 4.4, "sp": 8.0}, "innerpeace": {"hp": 3300, "r": 3.6, "h": 5.0, "sp": 3.4},
+	"burnrate": {"hp": 3600, "r": 3.4, "h": 4.6, "sp": 4.4}, "bluescreen": {"hp": 3100, "r": 3.8, "h": 4.6, "sp": 7.0},
+	"hermit": {"hp": 2900, "r": 3.6, "h": 3.6, "sp": 5.0}, "algorithm": {"hp": 5200, "r": 3.6, "h": 9.0, "sp": 6.0},
 }
 
 class Part extends Enemy:
@@ -45,16 +48,17 @@ var saved := {}                # what the old host knew about this fight
 var crew_t := 0.0; var fewer := 0
 var shown_only := false        # standing in the museum
 
+static func health(id: String) -> int: return int(INFO[id].hp * (0.6 + 0.4 * Geo.boss_level(id)))      # the deeper the biome, the tougher the boss
 static func make(_t: String) -> Boss: return Boss.new()
 
 func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> void:
 	eid = id; type = t; level = lv; boss = true; deck = _dk
 	var inf: Dictionary = INFO[t]
 	def = {"n": Geo.BOSS_NAME[t], "ai": "boss", "sp": inf.sp, "rng": [0, 99], "gold": 0, "rig": ["", "8a8f9c"], "split": false}
-	rad = inf.r; half = inf.h; flying = t in ["abszero", "algorithm", "gridlock"]
+	rad = inf.r; half = inf.h; flying = t in ["abszero", "algorithm", "gridlock", "headhunter", "innerpeace", "bluescreen"]
 	party = Enemies.I.party_in; hr = rad
-	maxhp = inf.hp * (1.0 + 0.7 * Game.tier()) * crowd(party); hp = maxhp
-	dm = 0.85 * (1.0 + 0.14 * Game.tier())
+	maxhp = health(t) * (1.0 + 0.05 * Game.tier()) * crowd(party); hp = maxhp
+	dm = 0.85 * (1.0 + 0.075 * (Geo.boss_level(t) - 1))
 	arena = p; home = p; position = p; net_pos = p; last_pos = p
 	for a in Geo.ARENAS: if a.boss == t: arena_r = a.r
 	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.1, "rech": 0.1, "mana": 99999, "regen": 9999, "cap": 16, "spread": 2.0, "always": "", "affix": {}}, [])
@@ -195,6 +199,99 @@ func _mk_algorithm() -> void:
 		var s := Mk.new(); s.box(Vector3.ZERO, Vector3(1.7, 1.1, 0.12), Color("1a1c2e")); s.box(Vector3(0, 0, -0.08), Vector3(1.5, 0.9, 0.04), GL if k % 2 else Color("2ec8e8"))
 		_n("scr%d" % k, s)
 
+func _mk_hoa() -> void:
+	rig.glow = Color("ffd98a")
+	var wall := Color("f3e2c7"); var roof := Color("a8483e"); var m := Mk.new()          # a family home that has had enough
+	m.box(Vector3(0, 0, 0), Vector3(6.2, 4.0, 5.0), wall); m.box(Vector3(0, -2.1, 0), Vector3(6.6, 0.5, 5.4), Color("8f8c88"))
+	var a := Vector3(-3.7, 2.0, -3.1); var b2 := Vector3(3.7, 2.0, -3.1); var c := Vector3(0, 4.7, -3.1); var z := Vector3(0, 0, 6.2)
+	m.tri(a, b2, c, wall.darkened(0.08)); m.tri(b2 + z, a + z, c + z, wall.darkened(0.08)); m.quad(b2, b2 + z, c + z, c, roof); m.quad(a + z, a, c, c + z, roof.darkened(0.1)); m.quad(a, a + z, b2 + z, b2, roof.darkened(0.3))
+	m.box(Vector3(1.9, 4.1, 0.9), Vector3(0.9, 2.2, 0.9), Color("9b5a4a")); m.cyl(Vector3(0, 3.1, -3.12), 0.42, 0.42, 0.1, GL, 10)
+	for s in [-1, 1]: m.box(Vector3(s * 1.55, 0.75, -2.55), Vector3(1.5, 1.15, 0.12), Color.WHITE); m.box(Vector3(s * 1.55, 0.75, -2.6), Vector3(1.26, 0.92, 0.12), GL); m.box(Vector3(s * 1.45, 0.72, -2.68), Vector3(0.4, 0.55, 0.06), Color("2a2238")); m.at(Vector3(s * 1.55, 1.56, -2.66), Vector3(0, 0, s * 0.32)); m.box(Vector3.ZERO, Vector3(1.8, 0.26, 0.24), roof.darkened(0.25)); m.at()
+	m.box(Vector3(0, -1.05, -2.56), Vector3(4.6, 1.3, 0.14), Color("2a1a20")); for k in 8: m.box(Vector3(-1.95 + k * 0.557, -0.78, -2.68), Vector3(0.4, 0.62, 0.1), Color.WHITE, 0.7); m.at(Vector3(-1.95 + k * 0.557, -1.38, -2.68)); m.box(Vector3.ZERO, Vector3(0.4, 0.5, 0.1), Color.WHITE, 0.8); m.at()
+	var b := _n("body", m, Vector3(0, 5.0, 0))
+	for s in [-1, 1]:
+		var w := Mk.new(); w.box(Vector3(s * 0.9, -0.3, -0.5), Vector3(1.8, 0.5, 0.5), Color("8f97a8")); w.at(Vector3(s * 1.8, -0.8, -2.2), Vector3(0.5, 0, 0)); w.box(Vector3.ZERO, Vector3(0.22, 0.22, 3.4), Color("4a5068")); w.at(); w.box(Vector3(s * 1.8, -1.7, -4.0), Vector3(1.8, 0.7, 2.1), Color("d8342e")); w.box(Vector3(s * 1.8, -1.25, -4.1), Vector3(0.9, 0.5, 0.9), Color("2b2b33")); w.cyl(Vector3(s * 1.8, -2.1, -4.0), 1.3, 1.3, 0.08, Color("dfe6f2"), 14)
+		for q in [[-0.9, -3.2], [0.9, -3.2], [-0.9, -4.8], [0.9, -4.8]]: w.at(Vector3(s * 1.8 + q[0], -1.95, q[1]), Vector3(0, 0, PI / 2)); w.cyl(Vector3.ZERO, 0.4, 0.4, 0.26, Color("1b1b22"), 8)
+		_n("arm" + ("l" if s < 0 else "r"), w, Vector3(s * 3.1, -0.4, -0.6), b)
+	for q in 4: var l := Mk.new(); l.box(Vector3(0, -0.8, 0), Vector3(0.55, 1.8, 0.55), Color("ffb052"), 0.8); l.box(Vector3(0, -2.2, 0.1), Vector3(0.42, 1.4, 0.42), Color("ffa62f")); l.box(Vector3(0, -2.85, -0.4), Vector3(1.3, 0.3, 1.5), Color("e8862f"), 0.8); _n("leg%d" % q, l, Vector3(2.1 if q % 2 else -2.1, 3.0, -1.5 if q < 2 else 1.5))
+	for k in 5: var s := Mk.new(); s.box(Vector3.ZERO, Vector3(1.1, 0.75, 0.05), Color("fffdf2")); s.box(Vector3(0, 0, -0.04), Vector3(0.5, 0.2, 0.03), Color("d8342e")); _n("sh%d" % k, s)
+
+func _mk_headhunter() -> void:
+	rig.glow = Color("a58bff")
+	var robe := Color("2a2238"); var m := Mk.new()
+	m.cyl(Vector3(0, -0.4, 0), 2.1, 0.95, 4.6, robe, 11); m.cyl(Vector3(0, 2.3, 0), 1.5, 0.9, 1.1, robe.lightened(0.06), 9)
+	for k in 9: m.at(Vector3(cos(k * TAU / 9) * 1.75, -2.9, sin(k * TAU / 9) * 1.75), Vector3(PI, 0, 0)); m.cyl(Vector3.ZERO, 0.62, 0.0, 1.5, robe, 5)
+	m.at(); m.box(Vector3(0, 1.5, -1.0), Vector3(0.9, 1.9, 0.2), Color("f4f1ea"), 0.7); m.box(Vector3(0, 1.1, -1.14), Vector3(0.28, 1.8, 0.1), Color("d8344a"), 1.5); m.box(Vector3(0.75, 1.2, -1.0), Vector3(0.5, 0.36, 0.08), GL)
+	var b := _n("body", m, Vector3(0, half, 0))
+	var h := Mk.new(); h.ball(Vector3(0, 0.3, 0.12), Vector3(0.95, 1.1, 0.95), robe, 9, 7); h.ball(Vector3(0, 0.22, -0.28), Vector3(0.68, 0.8, 0.66), Color("0e0a18"), 8, 6); h.ball(Vector3(0, 0.12, -0.46), Vector3(0.48, 0.56, 0.44), Color("efe7d2"), 8, 6)
+	for s in [-1, 1]: h.ball(Vector3(s * 0.19, 0.22, -0.84), Vector3(0.13, 0.15, 0.1), Color("0e0a18"), 6, 4); h.ball(Vector3(s * 0.19, 0.22, -0.9), Vector3(0.07, 0.08, 0.06), GL, 6, 4)
+	for k in 4: h.box(Vector3(-0.15 + k * 0.1, -0.2, -0.84), Vector3(0.07, 0.14, 0.05), Color.WHITE)
+	_n("head", h, Vector3(0, 3.1, -0.1), b)
+	var a := Mk.new(); a.at(Vector3(0, -0.2, -0.9), Vector3(1.2, 0, 0)); a.cyl(Vector3.ZERO, 0.52, 0.3, 2.2, robe.lightened(0.05), 7); a.at(); a.ball(Vector3(0, -0.55, -2.0), Vector3.ONE * 0.3, Color("efe7d2"), 6, 5)
+	a.at(Vector3(0, 0.4, -2.0), Vector3.ZERO); a.cyl(Vector3.ZERO, 0.11, 0.11, 7.6, Color("5a3f2e"), 6)
+	for k in 8: var q := k * 0.21; a.at(Vector3(0, 3.9 + sin(q) * 0.7 - q * q * 0.55, -2.1 - q * 2.3), Vector3(-0.25 + q * 0.75, 0, 0)); a.box(Vector3.ZERO, Vector3(0.1, 0.95 - k * 0.1, 0.62), GL if k % 2 else Color("dfe6f2"))
+	_n("armr", a, Vector3(1.4, 2.0, -0.2), b)
+	var c := Mk.new(); c.at(Vector3(0, -0.3, -0.7), Vector3(1.0, 0, 0)); c.cyl(Vector3.ZERO, 0.52, 0.3, 2.0, robe.lightened(0.05), 7); c.at(); c.box(Vector3(0, -1.5, -1.6), Vector3(0.4, 1.3, 1.9), Color("6b4a2e")); c.box(Vector3(0, -0.8, -1.6), Vector3(0.12, 0.2, 0.7), Color("d9a83a")); c.box(Vector3(-0.22, -1.3, -1.6), Vector3(0.05, 0.3, 0.3), GL)
+	_n("arml", c, Vector3(-1.4, 2.0, -0.2), b)
+	for k in 6:
+		var s := Mk.new(); s.box(Vector3.ZERO, Vector3(1.0, 1.35, 0.05), Color("fffdf2")); s.box(Vector3(0, 0.45, -0.04), Vector3(0.7, 0.14, 0.03), GL)
+		for q in 3: s.box(Vector3(0, 0.12 - q * 0.22, -0.04), Vector3(0.74, 0.06, 0.03), Color("8a84a0"))
+		_n("sh%d" % k, s)
+
+func _mk_innerpeace() -> void:
+	rig.glow = Color("ffd86a")
+	var gold := Color("d9a83a"); var m := Mk.new()
+	m.ball(Vector3(0, -1.3, 0), Vector3(3.0, 1.1, 2.4), gold.darkened(0.12), 11, 7); for s in [-1, 1]: m.at(Vector3(s * 1.7, -1.5, -1.3), Vector3(0, s * 0.7, 0)); m.ball(Vector3.ZERO, Vector3(1.7, 0.7, 0.9), gold, 9, 6)
+	m.at(); m.cyl(Vector3(0, 0.9, 0), 1.7, 1.25, 3.4, gold, 11); m.box(Vector3(0.1, 1.0, -0.1), Vector3(1.0, 3.6, 3.1), Color("c9492f"), 0.75); m.ball(Vector3(0, 2.6, 0), Vector3(1.6, 0.7, 1.1), gold, 10, 6)
+	var b := _n("body", m, Vector3(0, half, 0))
+	var h := Mk.new(); h.ball(Vector3(0, 0.3, 0), Vector3(0.95, 1.1, 0.95), gold.lightened(0.08), 11, 8); h.ball(Vector3(0, 1.4, 0.05), Vector3(0.4, 0.4, 0.4), Color("2a2a4a"), 8, 6); h.ball(Vector3(0, 0.85, 0.08), Vector3(0.96, 0.62, 0.95), Color("2a2a4a"), 11, 6); h.ball(Vector3(0, 0.62, -0.9), Vector3.ONE * 0.13, GL, 6, 5)
+	for s in [-1, 1]: h.box(Vector3(s * 0.36, 0.28, -0.88), Vector3(0.42, 0.07, 0.1), GL); h.box(Vector3(s * 1.0, 0.0, 0), Vector3(0.2, 0.95, 0.36), gold, 0.7)
+	h.box(Vector3(0, -0.28, -0.86), Vector3(0.4, 0.07, 0.1), Color("8a3a2a")); _n("head", h, Vector3(0, 3.6, 0), b)
+	for k in 6:
+		var s := 1 if k % 2 else -1; var a := Mk.new(); a.at(Vector3(s * 0.95, 0, 0), Vector3(0, 0, -s * PI / 2)); a.cyl(Vector3.ZERO, 0.42, 0.34, 2.0, gold.darkened(0.05 * int(k / 2)), 8); a.at(Vector3(s * 2.1, 0.75, -0.2), Vector3(-0.2, 0, -s * 0.15)); a.cyl(Vector3.ZERO, 0.34, 0.26, 1.8, gold.lightened(0.05), 8); a.at(); a.ball(Vector3(s * 2.2, 1.8, -0.4), Vector3(0.34, 0.42, 0.24), gold.lightened(0.1), 7, 5)
+		if int(k / 2) == 1: a.ball(Vector3(s * 2.2, 2.7, -0.4), Vector3.ONE * 0.42, GL, 8, 6)
+		_n("arm%d" % k, a, Vector3(s * 1.1, 2.4 - int(k / 2) * 0.75, 0.1 + int(k / 2) * 0.3), b)
+	var r := Mk.new(); r.torus(Vector3.ZERO, 3.2, 0.16, GL, 30, 5); for k in 16: r.at(Vector3(cos(k * TAU / 16) * 3.7, sin(k * TAU / 16) * 3.7, 0), Vector3(0, 0, k * TAU / 16)); r.box(Vector3.ZERO, Vector3(0.7, 0.16, 0.12), gold)
+	_n("halo", r, Vector3(0, 3.4, 1.0), b)
+	for q in 2:
+		var l := Mk.new()
+		for k in 9: l.at(Vector3.ZERO, Vector3(0, k * TAU / 9, 0)); l.xf = l.xf * Transform3D(Basis(Vector3.RIGHT, 0.35 + q * 0.4), Vector3.ZERO); l.ball(Vector3(0, 0, -3.0 + q * 0.5), Vector3(0.95, 0.16, 1.5), Color("ff9ec4").lightened(q * 0.35), 7, 4)
+		_n("ring%d" % q, l, Vector3(0, half - 2.4 + q * 0.25, 0))
+
+func _mk_burnrate() -> void:
+	rig.glow = Color("ff8a2f")
+	var rock := Color("4a3a3a"); var m := Mk.new()
+	m.ball(Vector3(0, 0, 0), Vector3(3.1, 2.7, 2.4), rock, 8, 6, 0.12); m.ball(Vector3(0, 1.7, 0.2), Vector3(2.7, 1.5, 2.0), rock.lightened(0.05), 7, 5, 0.14)
+	m.box(Vector3(0, -0.1, -2.3), Vector3(2.5, 1.7, 0.7), Color("1b1416")); m.box(Vector3(0, -0.2, -2.5), Vector3(2.0, 1.1, 0.5), GL); for k in 5: m.box(Vector3(-0.95 + k * 0.475, -0.1, -2.72), Vector3(0.14, 1.7, 0.14), Color("8f97a8"))
+	for q in [[-1.8, 0.8, -1.7, 0.9, 0.5], [1.9, 0.2, -1.6, 0.6, -0.6], [1.3, 1.6, -1.7, 1.0, 0.3], [-1.2, 2.1, -1.5, 0.7, -0.4], [2.4, -0.8, -1.1, 0.8, 0.9], [-2.5, -0.7, -1.0, 0.8, -0.8]]: m.at(Vector3(q[0], q[1], q[2]), Vector3(0, 0, q[4])); m.box(Vector3.ZERO, Vector3(q[3], 0.16, 0.5), GL)
+	for s in [-1, 1]: m.at(Vector3(s * 1.9, 2.9, 0.5), Vector3(0.15, 0, -s * 0.25)); m.cyl(Vector3.ZERO, 1.05, 0.6, 1.8, rock.darkened(0.15), 8); m.cyl(Vector3(0, 0.92, 0), 0.5, 0.5, 0.08, GL, 8)
+	m.at(); for k in 6: m.box(Vector3(-1.5 + k * 0.6, 3.1 + [1.2, 0.9, 1.0, 0.55, 0.4, 0.12][k] * 0.8, 1.3), Vector3(0.42, [1.2, 0.9, 1.0, 0.55, 0.4, 0.12][k] * 2.2, 0.42), Color("d8344a"))      # the chart it carries only goes down
+	var b := _n("body", m, Vector3(0, 5.0, 0))
+	var h := Mk.new(); h.ball(Vector3(0, 0.2, -0.2), Vector3(1.0, 0.85, 0.9), rock.lightened(0.08), 7, 5, 0.1); h.box(Vector3(0, -0.25, -0.95), Vector3(1.0, 0.22, 0.3), GL); for s in [-1, 1]: h.box(Vector3(s * 0.42, 0.3, -1.0), Vector3(0.4, 0.2, 0.2), GL); h.at(Vector3(s * 0.7, 1.0, 0), Vector3(-0.3, 0, -s * 0.5)); h.cyl(Vector3.ZERO, 0.28, 0.0, 1.3, Color("2b2426"), 5); h.at()
+	_n("head", h, Vector3(0, 2.7, -1.5), b)
+	for s in [-1, 1]:
+		var a := Mk.new(); a.ball(Vector3(s * 0.4, -0.6, 0), Vector3(1.1, 1.2, 1.1), rock, 6, 5, 0.12); a.cyl(Vector3(s * 0.6, -1.8, -0.2), 0.62, 0.62, 0.5, GL, 8); a.ball(Vector3(s * 0.7, -3.2, -0.4), Vector3(1.3, 1.6, 1.3), rock.darkened(0.08), 7, 5, 0.12)
+		_n("arm" + ("l" if s < 0 else "r"), a, Vector3(s * 3.0, 1.6, 0), b)
+		var l := Mk.new(); l.ball(Vector3(0, -0.9, 0), Vector3(1.05, 1.5, 1.1), rock.darkened(0.1), 6, 5, 0.12); l.box(Vector3(0, -2.4, -0.3), Vector3(1.9, 0.9, 2.4), rock.darkened(0.2), 0.8)
+		_n("leg" + ("l" if s < 0 else "r"), l, Vector3(s * 1.5, 2.8, 0))
+
+func _mk_bluescreen() -> void:
+	rig.glow = Color("e8f4ff")
+	var blue := Color("1f5cff"); var m := Mk.new()
+	m.box(Vector3.ZERO, Vector3(8.6, 6.0, 0.9), Color("141834")); m.box(Vector3(0, 0, -0.5), Vector3(8.0, 5.4, 0.12), blue); m.box(Vector3(0, 0, 0.7), Vector3(5.0, 3.4, 0.7), Color("20254a"))
+	for y in [0.9, -0.5]: m.box(Vector3(2.4, 0.4 + y, -0.6), Vector3(0.62, 0.62, 0.1), GL)          # :(
+	for q in [[-0.55, 1.5, 0.5], [-1.0, 0.85, 0.2], [-1.12, 0.2, 0.0], [-1.0, -0.45, -0.2], [-0.55, -1.1, -0.5]]: m.at(Vector3(-q[0] - 0.5, q[1] + 0.4, -0.6), Vector3(0, 0, q[2])); m.box(Vector3.ZERO, Vector3(0.46, 0.8, 0.1), GL)
+	m.at(); for k in 4: m.box(Vector3(-1.9 - (k % 2) * 0.2, 1.4 - k * 0.45, -0.6), Vector3(3.2 - (k % 3) * 0.7, 0.16, 0.06), GL)
+	for i in 6: for j in 6: if (i * 7 + j * 5 + i * j) % 3 != 0 or (i in [0, 5] and j in [0, 5]): m.box(Vector3(-2.0 - i * 0.26, -1.9 + j * 0.26, -0.6), Vector3(0.24, 0.24, 0.06), GL)
+	m.box(Vector3(2.0, -2.0, -0.6), Vector3(3.2, 0.2, 0.06), Color("0e2a7a")); m.box(Vector3(2.9, -2.0, -0.63), Vector3(1.3, 0.2, 0.06), GL)
+	_n("body", m, Vector3(0, half, 0))
+	for k in 3: var g := Mk.new(); g.box(Vector3.ZERO, Vector3(8.6, 0.7 + k * 0.3, 0.3), [Color("ff3d9a"), Color("3dd8f5"), Color("1f5cff")][k]); _n("tear%d" % k, g)
+	for k in 9: var s := Mk.new(); s.box(Vector3.ZERO, Vector3.ONE * (0.5 + (k % 3) * 0.35), [Color("1f5cff"), Color("ff3d9a"), GL][k % 3]); _n("sh%d" % k, s)
+	for k in 4:
+		var c := Mk.new()
+		for q in 5: c.at(Vector3(sin(q * 0.9 + k) * 0.25, -0.5 - q * 0.8, 0), Vector3(0, 0, cos(q * 0.9 + k) * 0.3)); c.cyl(Vector3.ZERO, 0.16, 0.16, 0.95, Color("20254a"), 6)
+		c.at(Vector3(sin(4.5 + k) * 0.25, -4.7, 0)); c.box(Vector3.ZERO, Vector3(0.4, 0.5, 0.3), GL); _n("leg%d" % k, c, Vector3(-2.7 + k * 1.8, -2.8, 0.4), nodes.body)
+
 # ------------------------------------------------------------------ visuals (all clients)
 func visuals(dt: float) -> void:
 	bt += dt
@@ -237,6 +334,29 @@ func visuals(dt: float) -> void:
 				var ph := rig.spin + (0.0 if q in [0, 3, 4] else PI)
 				nodes["leg%d" % q].rotation = Vector3(0, sin(ph) * 0.3 * g, maxf(cos(ph), 0) * 0.25 * g * (1 if q % 2 else -1)); nodes["leg%d" % q].scale = Vector3.ONE * lerpf(1, 0.35, hide)
 			nodes.clawl.rotation = Vector3(sin(t * 1.4) * 0.1 + rig.atk * 1.0, 0.35, 0); nodes.clawr.rotation = Vector3(cos(t * 1.4) * 0.1 + rig.atk * 1.0, -0.35, 0)
+		"hoa":
+			rig.spin += dt * (2.0 + spd * 0.75); var s := sin(rig.spin); B.position.y = 5.0 + absf(cos(rig.spin)) * 0.3 * g + sin(t * 1.6) * 0.06 - rig.atk * 0.7; B.rotation = Vector3(-0.05 * g - rig.atk * 0.12, 0, s * 0.07 * g)
+			for q in 4: nodes["leg%d" % q].rotation.x = (s if q in [0, 3] else -s) * 0.6 * g
+			nodes.arml.rotation = Vector3(sin(t * 1.2) * 0.07 + rig.atk * 0.8, 0.15, 0); nodes.armr.rotation = Vector3(cos(t * 1.2) * 0.07 + rig.atk * 0.8, -0.15, 0)
+			for k in 5: var an := -t * 0.7 + k * TAU / 5; nodes["sh%d" % k].position = Vector3(cos(an) * 5.4, 6.4 + sin(t * 1.5 + k * 2.0) * 1.2, sin(an) * 5.4); nodes["sh%d" % k].rotation = Vector3(0.2, -an - PI / 2, sin(t + k) * 0.2)
+			if randf() < 0.2 and not shown_only: Fx.p(center() + Basis(Vector3.UP, yaw) * Vector3(1.9, 7.0, 0.9), Vector3(0.6, 2.4, 0), Color(0.6, 0.6, 0.65, 0.6), 1.6, 0.4, 1.4, 0.0, 0.4, 0.2)
+		"headhunter":
+			B.position.y = half + sin(t * 1.4) * 0.35; B.rotation = Vector3(-0.12 * g, sin(t * 0.7) * 0.06, 0)
+			nodes.armr.rotation = Vector3(sin(t * 1.1) * 0.08 + rig.atk * 1.5, 0.1 - rig.atk * 0.9, -0.1); nodes.arml.rotation = Vector3(sin(t * 1.3 + 1.0) * 0.1 + rig.atk * 0.3, 0, 0.08); nodes.head.rotation = Vector3(sin(t * 0.9) * 0.06, sin(t * 0.6) * 0.18, 0)
+			for k in 6: var an := t * 0.8 + k * TAU / 6; var rr := 3.8 + rig.atk * 3.0; nodes["sh%d" % k].position = Vector3(cos(an) * rr, half - 0.8 + sin(t * 1.6 + k * 1.7) * 1.4, sin(an) * rr); nodes["sh%d" % k].rotation = Vector3(sin(t + k) * 0.3, -an - PI / 2, 0.1)
+		"innerpeace":
+			B.position.y = half + sin(t * 0.9) * 0.4; nodes.head.rotation = Vector3(0.06 + sin(t * 0.8) * 0.05, 0, 0); nodes.halo.rotation.z = t * (0.35 + phase * 0.3)
+			for q in 2: nodes["ring%d" % q].rotation.y = t * (0.3 if q else -0.22); nodes["ring%d" % q].position.y = B.position.y - 2.5 + q * 0.3; nodes["ring%d" % q].scale = Vector3.ONE * (1.0 + rig.atk * 0.25)
+			for k in 6: var s := 1 if k % 2 else -1; var lift := [0.15, -0.25, 0.75][int(k / 2)] as float; nodes["arm%d" % k].rotation = Vector3(-rig.atk * 0.4, s * 0.25, s * (lift + sin(t * 1.1 + int(k / 2)) * 0.1 + rig.atk * 0.45))
+		"burnrate":
+			rig.spin += dt * (1.6 + spd * 0.55); var s := sin(rig.spin); B.position.y = 5.0 + absf(cos(rig.spin)) * 0.25 * g - rig.atk * 0.5; B.rotation = Vector3(-0.06 * g - rig.atk * 0.25, s * 0.08 * g, 0)
+			nodes.legl.rotation.x = s * 0.5 * g; nodes.legr.rotation.x = -s * 0.5 * g; nodes.arml.rotation = Vector3(-s * 0.4 * g + rig.atk * 1.9, 0, -0.12); nodes.armr.rotation = Vector3(s * 0.4 * g + rig.atk * 1.9, 0, 0.12); nodes.head.rotation = Vector3(sin(t) * 0.05, sin(t * 0.6) * 0.2, 0)
+			if randf() < 0.5 and not shown_only: Fx.p(center() + Basis(Vector3.UP, yaw) * Vector3(1.9 if randf() < 0.5 else -1.9, 4.6, 0.5), Vector3(0, 4.5, 0), Color("ff9a3d") if randf() < 0.6 else Color(0.2, 0.17, 0.17, 0.7), 1.3, 0.5, 1.5, -1.0, 0.4, 0.2)
+		"bluescreen":
+			B.position.y = half + sin(t * 1.1) * 0.4; var j := 1.0 if fmod(t, 2.3) < 0.14 or rig.atk > 0.6 else 0.0; B.position.x = j * sin(t * 90.0) * 0.4; B.rotation = Vector3(0, sin(t * 0.5) * 0.12, j * 0.06)
+			for k in 3: var n: Node3D = nodes["tear%d" % k]; n.visible = j > 0.0 or fmod(t + k * 0.7, 1.9) < 0.1; n.position = Vector3(sin(t * 40.0 + k * 9.0) * 0.8, B.position.y + sin(t * 13.0 + k * 2.0) * 2.4, -0.2)
+			for k in 9: var an := snappedf(t * 0.7, 0.12) + k * TAU / 9; var n: Node3D = nodes["sh%d" % k]; n.position = (Vector3(cos(an) * 6.2, half + sin(t * 1.3 + k * 2.1) * 3.0, sin(an) * 3.4 + 0.6) * 2.0).round() * 0.5; n.rotation = Vector3.ZERO
+			for k in 4: nodes["leg%d" % k].rotation = Vector3(sin(t * 1.5 + k) * 0.2 + spd * 0.03, 0, cos(t * 1.2 + k * 1.3) * 0.12)
 		"algorithm":
 			B.position.y = half + sin(t * 0.9) * 0.6; B.rotation = Vector3(0, sin(t * 0.4) * 0.12, sin(t * 0.7) * 0.03)
 			var pl: Node3D = Game.player
@@ -281,8 +401,6 @@ func _contact(dt: float, was: Vector3) -> void:
 		rammed = true
 		pl.hurt(30.0 * dm, 0, Vector3(-sin(yaw), 0, -cos(yaw)) * 18.0 + Vector3.UP * 13.0, self)
 
-func ram_w() -> float: return rad + 1.0      # what the red lane shows is what hits
-
 func center() -> Vector3:
 	return global_position + Vector3.UP * half
 
@@ -307,6 +425,7 @@ func on_act(n: String, args: Array) -> void:
 		"burst": Fx.debris(args[0], Color("7a5a40"), 16, 11.0); Fx.shell(args[0], 4.5, rig.glow, 0.35, true); Fx.smoke(args[0], Color(0.5, 0.46, 0.42), 6, 1.6); Sfx.at("boom", args[0], -4.0)
 		"phase":
 			phase = args[0]; p2_t = 0.0; Fx.shell(center(), 24.0, rig.glow, 0.9); Fx.I.add_shake(1.0); Sfx.at("roar", position, 4.0); Game.toast(Loc.t(args[1]), rig.glow)
+		"warp": var c := center(); Fx.shell(c, rad * 2.0, rig.glow, 0.4); position = args[0]; net_pos = position; last_pos = position; Fx.shell(center(), rad * 2.6, rig.glow, 0.4); Fx.beam(c, center(), rig.glow, 0.8, 0.3); Sfx.at("blink", position, 2.0)
 		"roar": Sfx.at("roar", position, 2.0)
 		"horn": Sfx.at("horn", position, 4.0)
 
@@ -328,13 +447,10 @@ func _alive() -> Array: return Game.players().filter(func(p): return not p.down 
 func host_tick(dt: float) -> void:
 	for n in ["burn", "tox", "wet", "oil", "frz"]: set(n, maxf(get(n) - dt, 0.0))
 	chill = maxf(chill - dt * 0.08, 0.0)
-	if burn > 0.0: hp -= burn_dps * dt
-	else: burn_dps = 0.0
-	if tox > 0.0: hp -= tox_dps * dt
-	else: tox_dps = 0.0
+	_smoulder(dt)
 	st = (1 if burn > 0 else 0) | (2 if chill > 0.05 else 0) | (8 if tox > 0 else 0) | (16 if wet > 0 else 0)
 	frozen = frz > 0.0; hpf = clampf(hp / maxhp, 0, 1)
-	if hp <= 0.0: Enemies.I.kill(self, burn_by if burn > 0.0 else tox_by); return
+	if hp <= 0.0: Enemies.I.kill(self, top_hand()); return
 	if intro > 0.0: return
 	var al := _alive()
 	crew_t -= dt
@@ -349,13 +465,13 @@ func host_tick(dt: float) -> void:
 	target = al[0]
 	for p in al: if p.global_position.distance_to(position) < target.global_position.distance_to(position): target = p
 	if phase == 1 and hpf < 0.55:
-		_act("phase", [2, {"oldgrowth": "OLD GROWTH calls the forest", "abszero": "ABSOLUTE ZERO opens every window", "gridlock": "THE GRIDLOCK: rush hour begins", "meltdown": "MELTDOWN is no longer contained", "hermit": "HERMIT CRUISE sounds the horn", "algorithm": "THE ALGORITHM has optimised itself"}[type]])
+		_act("phase", [2, {"hoa": "THE HOMEOWNERS call an emergency meeting", "oldgrowth": "OLD GROWTH calls the forest", "abszero": "ABSOLUTE ZERO opens every window", "gridlock": "THE GRIDLOCK: rush hour begins", "meltdown": "MELTDOWN is no longer contained", "hermit": "HERMIT CRUISE sounds the horn", "headhunter": "THE HEADHUNTER opens every position", "innerpeace": "INNER PEACE has lost its patience", "burnrate": "BURN RATE: the runway is on fire", "bluescreen": "BLUE SCREEN is not responding", "algorithm": "THE ALGORITHM has optimised itself"}[type]])
 		act_cd = 2.0; _phase2()
 	_move(dt * (0.4 if frozen else 1.0))
 	act_cd -= dt * (0.5 if frozen else 1.0)
 	if act_cd <= 0.0:
-		var pool: Array = {"oldgrowth": ["roots", "stomp", "seeds", "charge"], "abszero": ["spiral", "pillars", "lances", "nova"], "gridlock": ["tires", "horn", "breach"], "meltdown": ["hop", "spew", "beams", "hop"],
-			"hermit": ["slam", "boats", "spin", "hide", "scuttle"], "algorithm": ["mirror", "ads", "grid", "mark", "recommend", "mirror"]}[type]
+		var pool: Array = {"hoa": ["mow", "fines", "sprinkle", "stomp"], "oldgrowth": ["roots", "stomp", "seeds", "charge"], "abszero": ["spiral", "pillars", "lances", "nova"], "gridlock": ["tires", "horn", "breach"], "meltdown": ["hop", "spew", "beams", "hop"],
+			"hermit": ["slam", "boats", "spin", "hide", "scuttle"], "headhunter": ["reap", "offers", "ambush", "souls"], "innerpeace": ["petals", "gong", "inhale", "lotus"], "burnrate": ["meteors", "fissure", "quake", "vent"], "bluescreen": ["crash", "popups", "scan", "tiles"], "algorithm": ["mirror", "ads", "grid", "mark", "recommend", "mirror"]}[type]
 		since_sig += 1
 		if deck.size() == 3 and hop <= 0.0 and shell_t <= 0.0 and not last_act.begins_with("build") and randf() < 0.6:
 			var k := 0 if since_sig >= 4 or randf() < 0.45 else 1 + randi() % 2
@@ -428,9 +544,9 @@ func _move(dt: float) -> void:
 		return
 	yaw = lerp_angle(yaw, atan2(-dir.x, -dir.z), dt * (2.2 if type != "algorithm" else 3.5))
 	if shell_t > 0.0: return
-	var keep := {"oldgrowth": 11.0, "abszero": 17.0, "hermit": 10.0, "algorithm": 20.0}[type] as float
+	var keep := {"hoa": 10.0, "oldgrowth": 11.0, "abszero": 17.0, "hermit": 10.0, "algorithm": 20.0, "headhunter": 9.0, "innerpeace": 16.0, "burnrate": 9.0, "bluescreen": 19.0}[type] as float
 	var w := dir * signf(d - keep) * (1.0 if absf(d - keep) > 2.5 else 0.0)
-	if type in ["abszero", "algorithm"]: w = (w + dir.cross(Vector3.UP) * sin(bt * 0.35) * 0.9).limit_length(1.0)
+	if type in ["abszero", "algorithm", "headhunter", "bluescreen"]: w = (w + dir.cross(Vector3.UP) * sin(bt * 0.35) * 0.9).limit_length(1.0)
 	if type == "hermit": w = (w * 0.5 + dir.cross(Vector3.UP) * signf(sin(bt * 0.4))).limit_length(1.0)
 	vel = vel.lerp(w * def.sp, 1.0 - exp(-dt * 2.0))
 	var np := position + (vel + Vector3(kbv.x, 0, kbv.z) * 0.2) * dt; kbv *= exp(-dt * 6.0)
@@ -441,7 +557,7 @@ func _aim(p: Node3D, from: Vector3) -> Vector3: return (p.center() - from).norma
 
 func _phase2(done := 0.0) -> void:
 	var lv := Enemies.I.level_at(arena)
-	var kinds: Array = {"oldgrowth": ["treant", "wasp", "wasp"], "abszero": ["wisp", "wisp", "wisp"], "gridlock": ["raider", "raider", "scorp"], "meltdown": ["slime", "slime", "slime"], "hermit": ["crab", "gull", "gull"], "algorithm": ["suit", "drone", "drone", "riot"]}[type]
+	var kinds: Array = {"hoa": ["gnome", "gnome", "goose", "goose"], "oldgrowth": ["treant", "wasp", "wasp"], "abszero": ["wisp", "wisp", "wisp"], "gridlock": ["raider", "raider", "scorp"], "meltdown": ["slime", "slime", "slime"], "hermit": ["crab", "gull", "gull"], "headhunter": ["skel", "skel", "ghost", "zombie", "zombie"], "innerpeace": ["lantern", "monk", "monk"], "burnrate": ["imp", "imp", "clock", "salam"], "bluescreen": ["bug", "bug", "bug", "bug", "cursor"], "algorithm": ["suit", "drone", "drone", "riot"]}[type]
 	for i in kinds.size():
 		if 0.6 + i * 0.25 <= done: continue
 		var a := i * TAU / kinds.size(); var q := _gnd(arena + Vector3(cos(a), 0, sin(a)) * 20.0)
@@ -548,6 +664,108 @@ func _a_hide() -> float:
 	for k in 3: sched(0.7 + k * 0.9, func(): _ring(_gnd(position), 50.0, 20.0, 18.0, 16))
 	return 4.4
 func _a_scuttle() -> float: return _a_charge()
+# --- The Homeowners
+func _a_mow() -> float: return _a_charge()
+func _a_fines() -> float:
+	Net.cast_all("toastx", ["Your hedge is 2 cm too tall"])
+	for w in 2 + phase: sched(0.7 * w, func():
+		for p in _alive(): _tele(_gnd(p.global_position + p.velocity * 0.3), 4.4, 1.1, 24.0)
+		_cast(["s2", "card", "card"], center(), _aim(target, center())))
+	return 3.6
+func _a_sprinkle() -> float:
+	for k in 16 + phase * 5: sched(0.14 * k, func(): var a := k * 0.42; _cast(["back", "water", "water"], center() + Vector3.DOWN * 1.8, Vector3(cos(a), 0.02, sin(a))))
+	return 4.0
+# --- The Headhunter
+func _a_reap() -> float:
+	_act("roar")
+	for w in 1 + phase:          # wide swings, one way and then the other
+		for k in 7: sched(w * 1.15 + k * 0.07, func():
+			if not is_instance_valid(target): return
+			var d := target.global_position - position; d.y = 0; var s := (k - 3) * 0.24 * (1 if w % 2 else -1)
+			_line(_gnd(position), d.normalized().rotated(Vector3.UP, s), 30.0, 2.6, 0.8, 26.0))
+	return 2.6 + phase * 0.8
+func _a_offers() -> float:
+	Net.cast_all("toastx", ["Exciting opportunity: hold still"])
+	for w in 3 + phase: sched(0.55 * w, func():
+		for p in _alive(): _tele(_gnd(p.global_position + p.velocity * 0.4), 4.8, 0.95, 26.0); 
+		_cast(["s3", "card", "card", "card"], center() + Vector3.UP * 1.5, _aim(target, center())))
+	return 3.6
+func _a_ambush() -> float:
+	for w in phase: sched(w * 1.7, func():
+		if not is_instance_valid(target): return
+		var d := target.global_position - position; d.y = 0; var q := _gnd(target.global_position + d.normalized() * 7.0)
+		if q.distance_to(arena) > arena_r: q = _gnd(arena)
+		_act("warp", [q]); _tele(q, 9.5, 0.85, 30.0))
+	return 1.6 + phase * 1.4
+func _a_souls() -> float:
+	for k in 4 + phase * 2: sched(0.32 * k, func(): _cast(["home", "float", "pulse"], center() + Vector3.UP * 2.0, _aim(target, center()).rotated(Vector3.UP, (k % 3 - 1) * 0.8) + Vector3.UP * 0.4))
+	return 3.4
+# --- Inner Peace
+func _a_petals() -> float:
+	for k in 14 + phase * 5: sched(0.16 * k, func(): var a := k * 0.37 * (1 if since_sig % 2 else -1); _cast(["back", "pulse", "pulse"] if phase == 1 else ["penta", "pulse", "pulse", "pulse", "pulse", "pulse"], center() + Vector3.DOWN * 3.4, Vector3(cos(a), -0.02, sin(a))))
+	return 4.4
+func _a_gong() -> float:
+	_act("horn")
+	for k in 3 + phase: sched(0.4 + 0.62 * k, func(): _act("stomp"); _ring(_gnd(position), 58.0, 25.0 if k % 2 else 16.0, 20.0))
+	return 4.2
+func _a_inhale() -> float:
+	## Pulls everybody in, then lets go. Walk against it, or dash.
+	Net.cast_all("toastx", ["Breathe in"]); winding = true; _tele(_gnd(position), 15.0, 2.5, 38.0)
+	for k in 22: sched(0.1 * k, func():
+		for p in _alive():
+			var o: Vector3 = position - p.global_position; o.y = 0
+			if o.length() > 5.0 and o.length() < 50.0: Net.send_to(p.pid, "bump", [0.0, o.normalized() * (1.5 if phase == 1 else 1.9)]))
+	sched(2.5, func(): winding = false; Net.cast_all("toastx", ["And out"]); _ring(_gnd(position), 50.0, 26.0, 18.0))
+	return 4.4
+func _a_lotus() -> float:
+	for w in 1 + phase: sched(w * 1.05, func():
+		for p in _alive():
+			var c := _gnd(p.global_position); _tele(c, 3.6, 1.1, 26.0)
+			for k in 6: var a := k * TAU / 6 + w * 0.5; _tele(_gnd(c + Vector3(cos(a), 0, sin(a)) * 8.2), 3.9, 1.1, 24.0))
+	return 3.8
+# --- Burn Rate
+func _a_meteors() -> float:
+	_act("roar")
+	for w in 4 + phase * 2: sched(0.42 * w, func():
+		for p in _alive():
+			_tele(_gnd(p.global_position + p.velocity * 0.4), 5.4, 1.05, 28.0, 1)
+			for k in phase: _tele(_gnd(p.global_position + Vector3(randf_range(-16, 16), 0, randf_range(-16, 16))), 5.0, 1.15, 24.0, 1))
+	return 4.0
+func _a_fissure() -> float:
+	for w in 2 + phase: sched(0.8 * w, func():
+		if not is_instance_valid(target): return
+		var g := _gnd(position); var d := target.global_position - g; d.y = 0; d = d.normalized()
+		for s in ([-0.35, 0.35] if w % 2 else [-0.7, 0.0, 0.7]): _line(g, d.rotated(Vector3.UP, s), 48.0, 2.8, 1.0, 26.0, 1)
+		sched(1.0, func(): _zone("fire", _gnd(g + d * 14.0), 4.5, 6.0, 8.0)))
+	return 3.8
+func _a_quake() -> float:
+	_act("stomp"); _tele(_gnd(position), 10.0, 0.95, 32.0, 1)
+	for k in 1 + phase: sched(0.95 + k * 0.75, func(): _act("stomp"); _ring(_gnd(position), 52.0, 21.0, 21.0, 1))
+	return 3.9
+func _a_vent() -> float:
+	for k in 7 + phase * 4: sched(0.14 * k, func(): _cast(["m_fire", "s2", "spit", "nade"], center() + Vector3.UP * 4.0, _aim(target, center()) + Vector3(randf_range(-0.6, 0.6), 1.0, randf_range(-0.6, 0.6))))
+	return 3.4
+# --- Blue Screen
+func _a_crash() -> float:
+	for w in 2 + phase: sched(0.95 * w, func():
+		var a := randf() * TAU; var q := _gnd(arena + Vector3(cos(a), 0, sin(a)) * randf_range(8.0, arena_r * 0.7)); _act("warp", [q]); _ring(q, 40.0, 23.0, 20.0, 4); _tele(q, 7.0, 0.8, 26.0, 4))
+	return 2.0 + phase * 1.0
+func _a_popups() -> float:
+	for k in 6 + phase * 3: sched(0.2 * k, func(): _cast(["ad"], center() + Vector3(randf_range(-4, 4), randf_range(-2, 3), randf_range(-2, 2)), Fx.rv() + Vector3.UP * 0.6))
+	return 3.2
+func _a_scan() -> float:
+	## Bars roll across the whole floor, a step apart.
+	var a := randf() * TAU; var u := Vector3(cos(a), 0, sin(a)); var v := u.cross(Vector3.UP)
+	for w in phase: for k in 10: sched(w * 1.6 + k * 0.24, func(): _line(_gnd(arena + u * ((k - 4.5) * 11.5 * (1 if w == 0 else -1)) - v * 54.0), v, 108.0, 2.4, 1.0, 26.0, 4))
+	return 3.8 + phase * 0.8
+func _a_tiles() -> float:
+	## Half the floor is valid. Then the other half.
+	Net.cast_all("toastx", ["Checking the floor for errors"])
+	for w in 2: sched(w * 1.5, func():
+		for i in 7: for j in 7:
+			var q := Vector3((i - 3) * 14.0, 0, (j - 3) * 14.0)
+			if (i + j) % 2 == w and q.length() < arena_r - 4.0: _tele(_gnd(arena + q), 7.0, 1.25, 26.0, 4))
+	return 4.0
 # --- The Algorithm
 func _a_mirror() -> float:
 	## Casts the players' own builds back at them: their shots, their rhythm, its own damage.
@@ -555,7 +773,7 @@ func _a_mirror() -> float:
 	var b: Array = Game.build_of(p.pid)
 	if b.is_empty(): return 0.5
 	var hand := randi() % b.size()
-	var s: Array = b[hand].filter(func(x): return x != "" and not x in ["blink", "tele", "lift", "heal", "bubble", "stasis", "nuke", "p_heal", "drone", "dnd", "crosspromo"])
+	var s: Array = b[hand].filter(func(x): return x != "" and (Mods.get_mod(x).type != Mods.T.STATIC or x in ["boom", "cryo", "short"]) and not x in ["blink", "tele", "nuke", "p_heal", "drone", "dnd", "crosspromo"])
 	if s.is_empty(): s = ["home", "spark"]
 	Net.cast_all("toastx", ["THE ALGORITHM copies {0}'s right hand" if hand == 1 else "THE ALGORITHM copies {0}'s left hand", p.pname])
 	var heavy := 0.0

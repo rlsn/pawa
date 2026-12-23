@@ -20,6 +20,7 @@ var host_id := 1
 var room := ""
 var peers := {}                    # id -> {name, color}
 var ping_ms := 0
+signal ponged
 var bytes_out := 0
 var bytes_in := 0
 var _h := {}
@@ -36,7 +37,7 @@ var retry_t := 0.0
 var _key := "%08x%08x" % [randi(), randi()]     # tells the server that a returning player and a dead line are the same person
 var _seen := 0
 # only the host may say these: a host that slept through being replaced must not talk over the new one
-const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "tele", "line", "ring", "ezone", "bact", "espl", "camp", "opened", "taken", "nope", "world", "wsync"]
+const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "tele", "line", "ring", "ezone", "bact", "espl", "camp", "opened", "taken", "sold", "stock", "nodeal", "world", "wsync"]
 
 func _ready() -> void: process_mode = Node.PROCESS_MODE_ALWAYS
 
@@ -97,6 +98,9 @@ func rejoin() -> void:
 	tries = RETRY.size() - 1; by_hand = true; _retry()
 func _retry() -> void: join(last.url, last.room, last.name, last.color, true)
 func forget() -> void: last = {}; tries = -1; by_hand = false
+
+func ping() -> void:      # answers with ponged
+	if ws and online: _ping_t = 2.0; ws.send_text(JSON.stringify({"t": "ping", "c": Time.get_ticks_msec()}))
 
 func leave() -> void:
 	if ws: ws.close()
@@ -163,7 +167,7 @@ func _ctl(s: String) -> void:
 		"host":
 			host_id = int(m.id); is_host = host_id == my_id
 			host_changed.emit()
-		"pong": ping_ms = Time.get_ticks_msec() - int(m.c)
+		"pong": ping_ms = Time.get_ticks_msec() - int(m.c); ponged.emit()
 		"error":
 			var r := str(m.get("msg", "Refused"))
 			_drop(r, true)
