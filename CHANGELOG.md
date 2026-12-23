@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6
+
+- Wandering monsters no longer turn up endlessly. Once a group has appeared somewhere, that area stays quiet for 10 minutes, and none appear inside a cleared camp.
+- When the host leaves, the camp you are fighting in no longer fills up a second time.
+
 ## 0.1.5
 
 - The room server reports its version at `/health`.
