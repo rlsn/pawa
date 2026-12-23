@@ -391,3 +391,16 @@ func s_forest() -> void:
 		for e in E.units.duplicate(): if not e.is_dummy() and not seen.has(e.eid): seen[e.eid] = 1; far += 1
 	print("a 360 m walk meets %d" % far); check("walking on still finds fights", far >= 6)
 	Engine.time_scale = 1.0; await snap()
+
+func s_beams() -> void:
+	## One drop of every rarity in a row, by day, at night and from far away, then drinks and a heart.
+	P.god = true; Enemies.I.paused = true; Enemies.I.clear(); var x := 6.0; var z := 322.0; go(x, z); var ids := []
+	for r in 6:
+		ids.append("m:" + Mods.order.filter(func(q): return Mods.get_mod(q).rar == r)[0])
+	print(ids); await wait(0.5)
+	var row := func(l: Array) -> void:
+		Game.drops.clear(); for i in l.size(): var q := Vector3(x + [-7.0, -5.0, -3.2, 1.6, 3.6, 5.6][i], 0, z - 7); q.y = World.I.height(q.x, q.z) + 0.3; Game.drops.add(q, 0, [l[i]], 9000 + i); Game.drops.items[-1].v = Vector3.ZERO; Game.drops.items[-1].p = q
+	for tod in [0.5, 0.0]:
+		World.I.tod = tod; row.call(ids); P.yaw = 0.0; P.pitch = 0.1; await wait(0.8); await snap()
+	World.I.tod = 0.5; go(x, z + 25); await wait(0.6); await snap(); go(x, z)
+	row.call(["cola", "brew", "rage", "soup", "heart", {"pot": Mods.pot_base(1, 4)}]); await wait(0.8); await snap()

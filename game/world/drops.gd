@@ -32,19 +32,32 @@ func add(pos: Vector3, gold: int, its: Array, base := -1, thrown := false) -> vo
 		var d := {"p": pos, "v": Vector3(cos(a) * 3.6, 8.5, sin(a) * 3.6), "it": it, "t": 0.0, "id": id, "wait": 1.6 if thrown else 0.7, "ask": 0.0, "node": _visual(it)}
 		items.append(d); shared[id] = d
 
-func rarity(it) -> Color:
-	if it is Dictionary: return Mods.RARITY_COLOR[it.pot.rar]
-	if it.begins_with("m:"): return Mods.RARITY_COLOR[Mods.get_mod(it.substr(2)).rar]
-	return Color("ff6f8a")
+## Drinks count as common, a heart as rare (it costs what a rare module does).
+func rank(it) -> int:
+	if it is Dictionary: return int(it.pot.rar)
+	if it.begins_with("m:"): return int(Mods.get_mod(it.substr(2)).rar)
+	return 2 if it == "heart" else 0
+
+func rarity(it) -> Color: return Mods.RARITY_COLOR[rank(it)]
+
+const BEAM := [[3.0, 0.13, 0.85], [5.5, 0.17, 0.95], [8.0, 0.21, 1.0], [11.0, 0.24, 1.0], [16.0, 0.28, 1.0], [20.0, 0.32, 1.0]]      # height, width, strength by rarity
+static var beams: Array = []
+static func beam(r: int) -> ArrayMesh:
+	if beams.is_empty():
+		for i in BEAM.size():
+			var a := []; a.resize(Mesh.ARRAY_MAX); a[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-1, 0, 0), Vector3(1, 0, 0), Vector3(1, 1, 0), Vector3(-1, 1, 0)]); a[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+			var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); m.custom_aabb = AABB(Vector3(-1.5, 0, -1.5), Vector3(3, BEAM[i][0], 3))
+			var t := ShaderMaterial.new(); t.shader = load("res://shaders/beam.gdshader"); t.render_priority = 1
+			t.set_shader_parameter("col", Mods.RARITY_COLOR[i]); t.set_shader_parameter("high", BEAM[i][0]); t.set_shader_parameter("wide", BEAM[i][1]); t.set_shader_parameter("power", BEAM[i][2])
+			m.surface_set_material(0, t); beams.append(m)
+	return beams[r]
 
 func _visual(it) -> Node3D:
-	var n := Node3D.new(); var c := rarity(it)
+	var n := Node3D.new()
 	var s := Sprite3D.new(); s.texture = Icons.tex("pot" if it is Dictionary else (it.substr(2) if it.begins_with("m:") else it))
 	s.pixel_size = 0.0085; s.billboard = BaseMaterial3D.BILLBOARD_ENABLED; s.shaded = false; s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD; s.position.y = 0.75; s.render_priority = 2
 	n.add_child(s)
-	var b := MeshInstance3D.new(); var q := CylinderMesh.new(); q.top_radius = 0.02; q.bottom_radius = 0.16; q.height = 5.0; q.radial_segments = 6; q.cap_top = false; b.mesh = q; b.position.y = 2.5
-	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; m.albedo_color = Color(c, 0.35); m.disable_fog = true; b.material_override = m
-	b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(b)
+	var b := MeshInstance3D.new(); b.mesh = beam(rank(it)); b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(b)
 	add_child(n)
 	return n
 
