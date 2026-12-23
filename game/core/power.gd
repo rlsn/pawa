@@ -25,6 +25,7 @@ var discard: Array[int] = []
 var hand: Array[int] = []
 var rng := RandomNumberGenerator.new()
 var regen_mult := 1.0
+var tidy := false                # Filing System: never shuffled, quicker to recharge
 var other: Array = []            # the other power's slots, for Cross-Promotion
 var cond := {"low": false, "air": false, "mob": false, "alt": false, "swarm": false}
 
@@ -75,7 +76,7 @@ func _fill() -> void:
 	discard.clear()
 	for i in slots.size():
 		if slots[i] != "" and Mods.get_mod(slots[i]).type != Mods.T.PASSIVE: deck.append(i)
-	if pot.shuffle: _shuffle(deck)
+	if pot.shuffle and not tidy: _shuffle(deck)
 
 func _shuffle(a: Array[int]) -> void:
 	for i in range(a.size() - 1, 0, -1):
@@ -97,7 +98,7 @@ func cast() -> Array:
 	## Fires once. Returns a shot tree, or [] when nothing could be cast.
 	if deck.is_empty(): _fill()
 	if deck.is_empty(): return []
-	_rt = pot.rech
+	_rt = pot.rech * (0.7 if tidy else 1.0)
 	_wrapped = false; _cd0 = false; _refresh = false; _starved = false
 	_count = 0; _depth = 0; _level = 0; _plays = 0; _rec = 0; _still = false
 	trace.clear()
@@ -143,7 +144,7 @@ func _take(can_wrap: bool) -> int:
 			if not can_wrap or discard.is_empty(): return -1
 			deck = discard.duplicate()
 			discard.clear()
-			if pot.shuffle: _shuffle(deck)
+			if pot.shuffle and not tidy: _shuffle(deck)
 			else: deck.sort()
 			_wrapped = true
 		var i: int = deck.pop_front()
@@ -302,7 +303,7 @@ func preview() -> Array:
 	sim.other = other; sim.rng.seed = 5
 	sim.pot = pot.duplicate()
 	sim.pot.mana = 1000000
-	sim.pot.shuffle = false
+	sim.pot.shuffle = false; sim.tidy = tidy
 	sim.mana = 1000000.0
 	for k in sim.cond: sim.cond[k] = true
 	sim._fill()

@@ -103,6 +103,10 @@ func _vitals(S: Vector2, p: Player) -> void:
 	var nw := Kit.text(self, o + Vector2(14, 24), "%d" % ceili(p.hp), 27, Color.WHITE, "num", 0, 0.0, 8); Kit.text(self, o + Vector2(20 + nw, 24), "/ %d" % int(p.max_hp), 16, Color(1, 1, 1, 0.9), "bold", 0, 0.0, 5)
 	var nd := 2 + int(Game.stat("dashes"))
 	for i in nd: Kit.bar(self, Rect2(o + Vector2(1 + i * 54, 40), Vector2(46, 7)), clampf(p.dashes - i, 0, 1), Kit.ICE if p.dashes >= i + 1 else Color(0.5, 0.8, 0.9, 0.5), 3.0)
+	var px := o.x + w + 26
+	for q in [["block", p.fx.shield_cd, PerkFx.SHIELD_CD, Color("6ab8ff")], ["insure", p.insure_cd, 180.0, Kit.SUN]]:      # what will save you, and how soon
+		if not Game.has(q[0]): continue
+		var c := Vector2(px + 18, o.y + 15); draw_circle(c, 19, Kit.PLATE, true, -1, true); draw_texture_rect(Icons.tex(OverUi.icon(q[0])), Rect2(c - Vector2(12, 12), Vector2(24, 24)), false, Color(1, 1, 1, 1.0 if q[1] <= 0.0 else 0.35)); draw_arc(c, 19, -PI * 0.5, -PI * 0.5 + TAU * clampf(1.0 - q[1] / q[2], 0.0, 1.0), 32, q[3], 3.0, true); px += 46
 	for i in 4:
 		var k: String = Game.DRINK_KEYS[i]; var n: int = Game.drinks[k]; var r := drink_rect(S, i); var act: float = Game.buff.get(k, 0.0); var c: Color = Game.DRINKS[k][2]
 		Kit.box(self, r, Kit.q(Color(Kit.INK, 0.74 if n > 0 else 0.42)), Kit.q(Color(c, 0.95 if n > 0 else 0.0)), 2, 12)
@@ -118,7 +122,7 @@ func _power(i: int, o: Vector2, pw: Power) -> void:
 	for s in pw.slots.size(): if pw.slots[s] != "": ids.append(s)
 	var sz := minf(32.0, (w - 66.0) / maxf(ids.size(), 1) - 3.0); var x := o.x + 52
 	for s in ids:
-		var r := Rect2(x, o.y + 9 + (32 - sz) * 0.5, sz, sz); var md := Mods.get_mod(pw.slots[s]); var nx: bool = s == next and not pw.pot.shuffle and md.type != Mods.T.PASSIVE
+		var r := Rect2(x, o.y + 9 + (32 - sz) * 0.5, sz, sz); var md := Mods.get_mod(pw.slots[s]); var nx: bool = s == next and (pw.tidy or not pw.pot.shuffle) and md.type != Mods.T.PASSIVE
 		Kit.box(self, r, Mods.TYPE_COLOR[md.type].darkened(0.62), Color.WHITE if nx else Color(0, 0, 0, 0), 2, 7); draw_texture_rect(Icons.tex(pw.slots[s]), r.grow(-3), false, Color(1, 1, 1, 1.0 if pw.wait_rech <= 0.0 else 0.45)); x += sz + 3
 	if ids.is_empty(): Kit.text(self, o + Vector2(54, 32), Loc.t("Empty. Press E to fit modules"), 16, Color.WHITE, "bold", 0, w - 70)
 	var b := Rect2(o + Vector2(54, 47), Vector2(w - 74, 8)); Kit.box(self, b, Color(1, 1, 1, 0.13), Color(0, 0, 0, 0), 0, 4); var f := clampf(pw.mana / pw.pot.mana, 0.0, 1.0)

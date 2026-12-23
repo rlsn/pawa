@@ -117,7 +117,7 @@ func _on_die(_from: int, a: Array) -> void:
 	Fx.sparks(a[4], c, 14, 11.0); Fx.shell(a[4], e.rad * 3.0, c, 0.35)
 	Fx.smoke(a[4], Color(0.3, 0.28, 0.33), 5, e.rad * 1.3)
 	Sfx.at("die", a[4], -4.0)
-	Game.spawn_drop(a[4], a[2], a[3], a[5])
+	Game.spawn_drop(a[4], a[2] * (3 if a[1] == Net.my_id and Game.has("style") and Game.player and Game.player.fx.airborne() else 1), a[3], a[5])
 	Game.on_kill(e, a[1])
 	_remove(e)
 

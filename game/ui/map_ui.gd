@@ -62,13 +62,15 @@ func _draw() -> void:
 		Kit.text(self, Vector2(x + 42, y + 19), Loc.t("Defeated") if dn else (Loc.t("Wakes when the other five fall") if lock else Loc.f("{0}   {1} m", [Loc.t(Geo.BIOME_NAME[a.b]), int(Vector2(p.global_position.x, p.global_position.z).distance_to(a.p))])), 15, Kit.SUN if dn else Kit.DIM, "body", 0, bw - 42); y += lh
 	y += 12; Kit.text(self, Vector2(x, y), Loc.t("Perks"), 24, Color.WHITE, "head"); y += 14
 	if Game.perks.is_empty(): Kit.text(self, Vector2(x, y + 14), Loc.t("Every boss you beat grants one."), 16, Kit.DIM, "body", 0, bw)
+	var pz := 50.0; while pz > 26.0 and y + ceilf(Game.perks.size() / floorf((bw + 8) / (pz + 8))) * (pz + 8) > S.y - 66.0: pz -= 2.0
+	var per := int((bw + 8) / (pz + 8))
 	for i in Game.perks.size():
-		var k: String = Game.perks[i]; var r := Rect2(x + i * 58, y, 50, 50); hot("pk" + k, r); Kit.box(self, r, Color("f7f5ff"), Color(0, 0, 0, 0), 0, 10); draw_circle(r.get_center(), 20, Kit.INK, true, -1, true); draw_texture_rect(Icons.tex(OverUi.PERK_ICON.get(k, "perk")), r.grow(-12), false)
-		if hover == "pk" + k: tip = {"p": r.position + Vector2(25, -4), "t": Loc.t(Game.PERKS[k][0]), "s": Loc.t(Game.PERKS[k][1])}
+		var k: String = Game.perks[i]; var r := Rect2(x + (i % per) * (pz + 8), y + int(i / per) * (pz + 8), pz, pz); hot("pk" + k, r); Kit.box(self, r, Color("f7f5ff"), Color(0, 0, 0, 0), 0, 10); draw_circle(r.get_center(), pz * 0.42, Kit.INK, true, -1, true); draw_texture_rect(Icons.tex(OverUi.icon(k)), r.grow(-pz * 0.22), false)
+		if hover == "pk" + k: tip = {"p": r.position + Vector2(pz * 0.5, -4), "t": Loc.t(Game.PERKS[k][0]), "s": Loc.t(Game.PERKS[k][1])}
 	Kit.keys(self, Vector2(S.x - 36, S.y - 44), [["M", Loc.t("Close")]], 1.0, 2)
 	if not tip.is_empty():
-		var w := maxf(Kit.width(tip.t, 20, "bold"), Kit.width(tip.s, 15)) + 40; var q := Vector2(clampf(tip.p.x - w * 0.5, 10, S.x - w - 10), tip.p.y - 88 if tip.p.y > 110 else tip.p.y + 24)
-		Kit.box(self, Rect2(q, Vector2(w, 64)), Kit.INK, Color.WHITE, 2, 10); Kit.text(self, q + Vector2(20, 28), tip.t, 20, Color.WHITE, "bold"); Kit.text(self, q + Vector2(20, 50), tip.s, 15, Kit.SUN)
+		var w := minf(maxf(Kit.width(tip.t, 20, "bold"), Kit.width(tip.s, 15)) + 40, 380.0); var th := Kit.wrap_h(tip.s, w - 38, 15); var h := 44.0 + th; var q := Vector2(clampf(tip.p.x - w * 0.5, 10, S.x - w - 10), tip.p.y - h - 24 if tip.p.y > h + 46 else tip.p.y + 24)
+		Kit.box(self, Rect2(q, Vector2(w, h)), Kit.INK, Color.WHITE, 2, 10); Kit.text(self, q + Vector2(20, 28), tip.t, 20, Color.WHITE, "bold"); Kit.wrap(self, q + Vector2(20, 50), tip.s, w - 38, 15, Kit.SUN)
 
 func _mark(q: Vector2, dn: bool, k: float) -> void:
 	if dn: draw_polyline(PackedVector2Array([q + Vector2(-6, 0) * k, q + Vector2(-1, 5) * k, q + Vector2(6, -5) * k]), Kit.INK, 3.5, true)

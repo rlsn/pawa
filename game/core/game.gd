@@ -13,11 +13,25 @@ signal boss_changed
 const SAVE := "user://pawa_save.json"
 const HERO_COLORS := [Color("ff5a5f"), Color("2ec8e8"), Color("ffc93d"), Color("8a6ae0"), Color("39d98a"), Color("ff8a3d"), Color("ff6fc8"), Color("e8ecf4")]
 const PERKS := {
-	"cardio": ["Cardio", "+20% movement speed", {"speed": 0.2}], "legday": ["Leg Day", "+1 jump", {"jumps": 1}], "promo": ["Promotion", "+25% damage", {"dmg": 0.25}],
+	"cardio": ["Cardio", "+20% movement speed", {"speed": 0.2}], "legday": ["Leg Day", "+1 jump", {"jumps": 1}], 
 	"vits": ["Vitamins", "+50 max HP", {"hp": 50}], "fiber": ["Fibre Internet", "+40% mana regen", {"regen": 0.4}], "thick": ["Thick Skin", "-20% damage taken", {"armor": 0.2}],
 	"vamp": ["Night Shift", "Heal 2% of damage dealt", {"steal": 0.02}], "luck": ["Loyalty Card", "Loot rolls one tier higher", {"luck": 1.0}], "insure": ["Life Insurance", "Cheat death once every 3 minutes", {"insure": 1}],
 	"dash": ["Parkour Phase", "+1 dash charge, faster recharge", {"dashes": 1, "dash": 0.25}], "crit": ["Main Quest Energy", "+15% crit chance", {"crit": 0.15}], "wage": ["Universal Income", "Earn a coin every second", {"wage": 1.0}],
+	# the ones below change how you play. PerkFx does the work
+	"ads": ["Targeted Ads", "Your shots curve toward monsters.", {}], "rubber": ["Bouncy Castle", "Your shots bounce off walls twice more, and hit 25% harder after every bounce.", {}],
+	"bogo": ["Buy One, Get One", "Every third cast fires twice.", {}], "intern": ["Unpaid Intern", "A ghost follows you and repeats your shots for half the damage.", {}],
+	"filing": ["Filing System", "Potentials never shuffle, and they recharge 30% faster.", {}], "commis": ["Commission", "Every kill refills a quarter of your mana and ends the recharge.", {}],
+	"deadline": ["Deadline", "Below 35% HP, your powers fire twice as fast.", {}], "allin": ["All In", "You deal double damage. Your max HP is halved.", {}],
+	"sever": ["Severance Package", "Monsters you kill explode and hurt the others.", {}], "static": ["Wool Socks", "Running charges you up. Every 25 m, lightning jumps to the nearest monsters.", {}],
+	"frost": ["Air Conditioning", "Monsters within 7 m of you slowly freeze. Cold never slows you.", {}], "hotshoe": ["Hot Shoes", "Sprinting leaves a trail of fire. You can't be set on fire.", {}],
+	"skip": ["Skip Intro", "Your dash becomes a teleport: twice as far, and straight through walls.", {}], "rush": ["Hit and Run", "Dashing through monsters hurts them. A kill gives the dash back.", {}],
+	"refund": ["Return Policy", "Dash through enemy shots to send them back, harder.", {}], "landing": ["Hard Landing", "Landing from a height sends out a shockwave. The longer the fall, the bigger.", {}],
+	"chute": ["Golden Parachute", "Hold jump to glide. In the air, mana refills twice as fast.", {}], "space": ["Social Distancing", "Enemy shots bend away from you. The ones that still hit hurt 30% more.", {}],
+	"block": ["Ad Blocker", "Blocks one hit completely. Ready again 10 seconds later.", {}], "letter": ["Strongly Worded Letter", "Getting hit fires eight homing bolts at whoever is near.", {}],
+	"copay": ["Copay", "Half of every hit is paid in coins, 2 for each HP.", {}], "style": ["Style Points", "Monsters you kill while in the air drop three times the coins.", {}],
+	"second": ["Second Opinion", "Choose another perk now. Every boss gives you two from here on.", {}], "mystery": ["Mystery Box", "Gives you two random perks.", {}],
 }
+const META_PERKS := ["second", "mystery"]      # only about choosing perks, so they mean nothing in the practice room
 const DRINKS := {
 	"cola": ["Cherry Cola", "Restores 50% HP", Color("ff4d5e")], "brew": ["Cold Brew", "Full mana, triple regen for 8 s", Color("4d9dff")],
 	"rage": ["Berserk Energy", "+60% damage for 12 s", Color("ffb02e")], "soup": ["Stone Soup", "Half damage taken for 12 s", Color("9aa7b8")],
@@ -34,6 +48,7 @@ var pots: Array = []           # spare potentials
 var powers: Array[Power] = []
 var drinks := {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 var perks: Array = []
+var owed := 0                  # perks you have earned but not chosen yet
 var hearts := 0
 var stations := {}
 var bosses_down := {}          # this world's progress (the host's, in co-op)
@@ -55,6 +70,7 @@ var playing := false
 var ui_open := false
 var buff := {"brew": 0.0, "rage": 0.0, "soup": 0.0}
 var peer_builds := {}
+var peer_perks := {}
 var boss: Boss
 var _wage := 0.0
 var _save_t := 20.0
@@ -68,7 +84,7 @@ func _ready() -> void:
 	Net.on("take", _on_take); Net.on("taken", _on_taken)
 	Net.on("toastx", func(_f, a): toast(Loc.f(a[0], a.slice(1)), Color("ff6fc8")))      # sent as keys, read in your own language
 	Net.on("items", func(_f, a): for o in a[0]: drops.add(o[0], 0, [o[1]], o[2]))      # what was already lying around when you joined
-	Net.on("build", func(f, a): peer_builds[f] = a[0])
+	Net.on("build", func(f, a): peer_builds[f] = a[0]; peer_perks[f] = a[1] if a.size() > 1 else [])
 	Net.on("prop", func(_f, a): World.I.break_prop(a[0], a[1], a[2], a[3], a[4]))
 	Net.on("chat", func(f, a): toast("%s: %s" % [name_of(f), str(a[0]).left(120)], Color("e8ecf4")))
 	Net.on("world", _on_world)
@@ -77,7 +93,7 @@ func _ready() -> void:
 		if playing and Net.online: toast(Loc.t("You are now hosting the world") if Net.is_host else Loc.f("{0} is now hosting", [name_of(Net.host_id)]), Color("9fe8ff")))
 
 func reset_profile() -> void:
-	gold = 0; inv = {"dmg": 1, "x2": 1, "bounce": 1}; pots = []; perks = []; hearts = 0; stations = {}; bosses_down = {}; my_bosses = {}; seen_mods = {}; won = false; tut = {}
+	gold = 0; inv = {"dmg": 1, "x2": 1, "bounce": 1}; pots = []; perks = []; owed = 0; hearts = 0; stations = {}; bosses_down = {}; my_bosses = {}; seen_mods = {}; won = false; tut = {}
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0}
 	powers = [Power.new(Mods.starter_potential(false), ["spark", "spark"]), Power.new(Mods.starter_potential(true), ["nade"])]
@@ -129,7 +145,7 @@ func new_world() -> void:
 	bosses_down = {}; drops.clear(); poi.reset(); Enemies.I.reset(); World.I.reset_props()
 
 func _pack() -> String:
-	return JSON.stringify({"v": 1, "color": color, "gold": gold, "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "hearts": hearts,
+	return JSON.stringify({"v": 1, "color": color, "gold": gold, "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "hearts": hearts,
 		"stations": stations, "bosses": my_bosses, "seen": seen_mods, "stats": stats, "won": won, "tut": tut, "settings": settings})
 
 func has_save() -> bool: return stats.time > 5.0
@@ -142,7 +158,8 @@ func _unpack(t: String) -> void:
 	var d = JSON.parse_string(t)
 	if not d is Dictionary or not d.has("powers"): return
 	for k in settings: settings[k] = d.get("settings", {}).get(k, settings[k])
-	color = int(d.get("color", 0)); gold = int(d.get("gold", 0)); perks = d.get("perks", []); hearts = int(d.get("hearts", 0)); won = d.get("won", false)
+	color = int(d.get("color", 0)); gold = int(d.get("gold", 0)); perks = d.get("perks", []); owed = int(d.get("owed", 0)); hearts = int(d.get("hearts", 0)); won = d.get("won", false)
+	var gone := perks.filter(func(k): return not PERKS.has(k)); perks = perks.filter(func(k): return PERKS.has(k)); owed += gone.size()      # a perk that no longer exists is a new choice
 	inv = {}
 	for k in d.inv: if not Mods.get_mod(k).is_empty(): inv[k] = int(d.inv[k])
 	pots = d.get("pots", []).map(_fix_pot)
@@ -166,7 +183,7 @@ var dps_now := 0.0; var dps_best := 0.0
 
 func enter_practice() -> void:
 	save(); _keep = {"save": _pack(), "fresh": fresh.duplicate()}; practice = true; immortal = true; _hits = []; dps_now = 0.0; dps_best = 0.0
-	Mods.get_mod("spark"); inv = {}; pots = []; fresh = {}; bosses_down = {}; gold = 0
+	Mods.get_mod("spark"); inv = {}; pots = []; perks = []; owed = 0; fresh = {}; bosses_down = {}; gold = 0
 	for id in Mods.order: if not Mods.db[id].get("hidden", false): inv[id] = 1
 	for k in drinks: drinks[k] = 9
 
@@ -201,13 +218,22 @@ func recompute() -> void:
 		for k in d: _pas[k] = _pas.get(k, 0.0) + d[k]
 	for k in perks:
 		if PERKS.has(k): for s in PERKS[k][2]: _pas[s] = _pas.get(s, 0.0) + PERKS[k][2][s]
+	for p in powers: if p.tidy != has("filing"): p.tidy = has("filing"); p.reset()
 	if powers.size() == 2: powers[0].other = powers[1].slots; powers[1].other = powers[0].slots
 	for p in powers: p.regen_mult = (1.0 + stat("regen")) * (3.0 if buff.brew > 0.0 else 1.0)
 	if player: player.max_hp = max_hp(); player.hp = minf(player.hp, player.max_hp)
 
 func stat(k: String) -> float: return _pas.get(k, 0.0)
-func max_hp() -> float: return 100.0 + hearts * 25.0 + stat("hp")
-func dmg_mult() -> float: return (1.0 + stat("dmg")) * (1.6 if buff.rage > 0.0 else 1.0)
+func has(k: String) -> bool: return k in perks
+func has_perk(id: int, k: String) -> bool: return k in (perks if player and id == player.pid else peer_perks.get(id, []))
+func max_hp() -> float: return (100.0 + hearts * 25.0 + stat("hp")) * (0.5 if has("allin") else 1.0)
+func dmg_mult() -> float: return (1.0 + stat("dmg")) * (1.6 if buff.rage > 0.0 else 1.0) * (2.0 if has("allin") else 1.0)
+func shot_add() -> Dictionary:
+	## What perks do to every shot you fire. It travels with the cast, so everyone sees the same thing.
+	var a := {}
+	if has("ads"): a.home = 5.5
+	if has("rubber"): a.bounce = 2
+	return a
 func tier() -> int: return bosses_down.size()
 
 func touch() -> void:
@@ -307,7 +333,9 @@ func on_hit(crit: bool, dmg: float) -> void:
 
 func on_kill(e: Enemy, by: int) -> void:
 	if by == Net.my_id and stats.kills >= 2: did("kill")
-	if by == Net.my_id: stats.kills += 1; Sfx.play("kill", -9.0)
+	if by == Net.my_id:
+		stats.kills += 1; Sfx.play("kill", -9.0)
+		if player: player.fx.killed(e)
 	if e.boss: _boss_dead(e)
 
 # ------------------------------------------------------------------ bosses
@@ -327,23 +355,42 @@ func _boss_dead(b: Boss) -> void:
 	Sfx.play("victory", 0.0)
 	boss = null; boss_changed.emit()
 	if player.global_position.distance_to(b.global_position) < 160.0 or first:
-		var left := PERKS.keys().filter(func(k): return not k in perks)
-		left.shuffle()
-		if not left.is_empty(): get_tree().create_timer(3.5).timeout.connect(func(): perk_offer.emit(left.slice(0, 3)))
+		owed += 2 if has("second") else 1; offer(3.5)
 	if bosses_down.size() >= 6 and not won:
 		won = true
 		get_tree().create_timer(6.0).timeout.connect(func(): victory.emit())
 	save()
 
+func perks_left() -> Array: var l := PERKS.keys().filter(func(k): return not k in perks); l.shuffle(); return l
+func offer(delay: float) -> void:
+	## Shows three tickets as long as you have a choice coming.
+	if owed > 0 and playing and not practice: get_tree().create_timer(delay).timeout.connect(_offer)
+func _offer() -> void:
+	if owed <= 0 or not playing or practice or ui.over.visible: return      # closing what is open asks again
+	var l := perks_left()
+	if l.is_empty(): owed = 0
+	else: perk_offer.emit(l.slice(0, 3))
+
+func choose_perk(k: String) -> void:
+	owed = maxi(owed - 1, 0); add_perk(k)
+	if k == "second": owed += 1
+	if k == "mystery": for q in perks_left().filter(func(x): return x != "second").slice(0, 2): add_perk(q)
+	save()
+
+func toggle_perk(k: String) -> void:      # practice room
+	if k in perks: perks.erase(k)
+	else: perks.append(k)
+	touch()
+
 func add_perk(k: String) -> void:
-	perks.append(k); toast(Loc.f("Perk: {0}", [Loc.t(PERKS[k][0])]), Color("ffd23f"), "perk"); Sfx.play("pickup_rare", 0.0); touch(); save()
+	perks.append(k); toast(Loc.f("Perk: {0}", [Loc.t(PERKS[k][0])]), Color("ffd23f"), OverUi.icon(k), Loc.t(PERKS[k][1])); Sfx.play("pickup_rare", 0.0); touch(); save()
 
 # ------------------------------------------------------------------ peers
 func _peer_in(id: int) -> void:
 	if not playing: return
 	_add_puppet(id)
 	toast(Loc.f("{0} joined", [name_of(id)]), Color("8dffb0"))
-	Net.send_to(id, "build", [build_of(Net.my_id)])
+	Net.send_to(id, "build", [build_of(Net.my_id), perks])
 	if Net.is_host:
 		Net.send_to(id, "world", [{"tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "opened": poi.opened, "rain": World.I.rain_target, "camps": Enemies.I.camp_sync()}])
 		Net.send_to(id, "items", [drops.items.map(func(o): return [o.p, o.it, o.id])])
@@ -352,7 +399,7 @@ func _peer_in(id: int) -> void:
 func _peer_out(id: int) -> void:
 	if puppets.has(id):
 		toast(Loc.f("{0} left", [puppets[id].pname]), Color("c9d1e0")); puppets[id].queue_free(); puppets.erase(id)
-	peer_builds.erase(id)
+	peer_builds.erase(id); peer_perks.erase(id)
 
 func _add_puppet(id: int) -> void:
 	if puppets.has(id) or not Net.peers.has(id): return
@@ -362,10 +409,10 @@ func _add_puppet(id: int) -> void:
 func enter_room() -> void:
 	## Called once connected while in the world.
 	for id in puppets.keys(): puppets[id].queue_free()
-	puppets.clear(); peer_builds.clear()
+	puppets.clear(); peer_builds.clear(); peer_perks.clear()
 	for id in Net.peers: _add_puppet(id)
 	if not Net.is_host: Enemies.I.clear(); drops.clear()
-	Net.send_all("build", [build_of(Net.my_id)])
+	Net.send_all("build", [build_of(Net.my_id), perks])
 
 func _on_world(_f: int, a: Array) -> void:
 	var d: Dictionary = a[0]
@@ -390,7 +437,7 @@ func _process(dt: float) -> void:
 	if _save_t <= 0.0: _save_t = 20.0; save()
 	if _build_dirty > 0.0:
 		_build_dirty -= dt
-		if _build_dirty <= 0.0: Net.send_all("build", [build_of(Net.my_id)])
+		if _build_dirty <= 0.0: Net.send_all("build", [build_of(Net.my_id), perks])
 	if Net.is_host and randf() < dt / 150.0: World.I.rain_target = 1.0 if World.I.rain_target < 0.5 and randf() < 0.4 else 0.0
 
 func _notification(w: int) -> void:

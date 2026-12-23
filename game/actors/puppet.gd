@@ -15,6 +15,7 @@ var pitch := 0.0
 var ground := true
 var firing := false
 var got := false
+var gliding := false
 
 func _ready() -> void:
 	rig = Rig.new().build("hero", Game.HERO_COLORS[color % 8], Color("343a52"), Color("f0c8a4"), Color("9ff4ff"))
@@ -31,12 +32,12 @@ func _ps(b: PackedByteArray) -> void:
 	if b.size() < 24: return
 	tp = Vector3(b.decode_float(0), b.decode_float(4), b.decode_float(8)); velocity = Vector3(b.decode_half(12), b.decode_half(14), b.decode_half(16))
 	ty = b.decode_u8(18) / 255.0 * TAU; pitch = b.decode_s8(19) / 80.0
-	var f := b.decode_u8(20); ground = f & 1 != 0; down = f & 2 != 0; firing = f & 4 != 0; rig.swim = f & 8 != 0; rig.busy = firing; hp = b.decode_u16(21); max_hp = b.decode_u8(23) * 5.0
+	var f := b.decode_u8(20); ground = f & 1 != 0; down = f & 2 != 0; firing = f & 4 != 0; rig.swim = f & 8 != 0; gliding = f & 16 != 0; rig.busy = firing; hp = b.decode_u16(21); max_hp = b.decode_u8(23) * 5.0
 	if not got or position.distance_to(tp) > 25.0: position = tp; got = true; visible = true
 
 func _cast(a: Array) -> void:
 	Combat.I.cast(Player.ctx(a, false, self), a[1], a[2], a[3])
-	rig.arm["l" if a[0] == 0 else "r"] = 1.0
+	if a[0] < 2: rig.arm["l" if a[0] == 0 else "r"] = 1.0      # 2: not from a hand
 	Sfx.at(Player._snd(Mods.at(a[1][1][0][0])), a[2], -10.0)
 
 func _process(dt: float) -> void:

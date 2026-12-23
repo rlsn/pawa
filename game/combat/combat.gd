@@ -135,6 +135,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	p.home = maxf(d.home, m.get("home", 0.0)); p.kb = d.k + m.get("kb", 0.0)
 	p.crit = d.cr + m.get("crit", 0.0) + c.crit; p.chain = d.chain + int(m.get("chain", 0)); p.split = int(m.get("split", 0))
 	p.trig = e[1]; p.tt = e[2]; p.sub = e[3]
+	var add: Dictionary = c.get("add", {}); if not add.is_empty(): p.bounce += add.get("bounce", 0); p.home = maxf(p.home, add.get("home", 0.0))
 	p.phase = c.rng.randf() * TAU
 	p.side = dir.cross(Vector3.UP).normalized() if absf(dir.y) < 0.98 else Vector3.RIGHT
 	p.col = d.c
@@ -216,7 +217,7 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 		if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg)
 		_beam(p, from, to)
 		if bounces > 0 and left > 1.0:
-			bounces -= 1; dir = dir.bounce(h.normal); from = to + dir * 0.05
+			bounces -= 1; _bounced(p); dir = dir.bounce(h.normal); from = to + dir * 0.05
 			continue
 		break
 	Fx.sparks(last, p.col, 7, 9.0, 0.3)
@@ -290,6 +291,11 @@ func _step(p: Proj, dt: float) -> void:
 			var home: Vector3 = c.src.center() - p.pos
 			p.vel = p.vel.lerp(home.normalized() * maxf(p.d.s, 24.0), clampf(dt * 7.0, 0, 1))
 			if home.length() < 1.6: p.dead = true; if p.trig == Mods.TRIG_DEATH: _trigger(p, p.pos, p.vel.normalized()); return
+	if enemy_shot:
+		for q in PerkFx.repel:       # Social Distancing: a nudge sideways, stronger the closer it gets
+			if not is_instance_valid(q): continue
+			var o: Vector3 = p.pos - q.center(); var near := 1.0 - o.length() / PerkFx.REPEL_R
+			if near > 0.0 and p.vel.dot(o) < 0.0: var u := p.vel.normalized(); var off := o - u * o.dot(u); p.vel = (u + (off.normalized() if off.length() > 0.05 else p.side) * near * 0.65 * p.vel.length() * dt / PerkFx.REPEL_R).normalized() * p.vel.length()
 	var mv := p.vel * dt
 	if p.fl & Mods.F_SPIRAL:
 		var u := p.side.cross(p.vel.normalized())
@@ -365,7 +371,7 @@ func _step(p: Proj, dt: float) -> void:
 			# check monsters up to the wall first
 			if _touch(p, p.pos, h.position): return
 			if p.bounce > 0:
-				p.bounce -= 1
+				p.bounce -= 1; _bounced(p)
 				p.pos = h.position + h.normal * 0.06
 				if kind == "roll" and h.normal.y > 0.5:
 					var v := p.vel.slide(h.normal); p.vel = v + h.normal * 0.8; p.pos = h.position + h.normal * p.r * 0.95
@@ -381,6 +387,8 @@ func _step(p: Proj, dt: float) -> void:
 	if _touch(p, p.pos, np): return
 	p.pos = np
 	if p.pos.y < -30.0 or p.pos.length() > 1500.0: p.dead = true
+
+func _bounced(p: Proj) -> void: if p.c.get("add", {}).has("bounce"): p.dmg *= 1.25; p.xd *= 1.25      # Bouncy Castle
 
 func _bounce_back(p: Proj, z: Zone) -> void:
 	## Same shot, new owner, returned to sender.

@@ -92,6 +92,8 @@ func practice(what: String, id: String, pot := {}) -> void:
 		"mon": Game.target(id)
 		"mod": Game.powers[0].set_pot(Mods.pot_base(6, 3)); Game.powers[0].set_slots(BuildUi.sample(id)); Game.touch(); open_build()
 		"pot": Game.powers[0].set_pot(pot); Game.touch(); open_build()
+		"perk": if not id in Game.META_PERKS: Game.toggle_perk(id)
+	if what == "perk": open_build(); build.filter = BuildUi.PERKS
 
 func close_museum() -> void: museum.close(); menu.open("title")
 
@@ -187,7 +189,7 @@ func _process(dt: float) -> void:
 		else: open_pause()
 
 # ------------------------------------------------------------------ overlays
-func _done() -> void: over.visible = false; close_all()
+func _done() -> void: over.visible = false; close_all(); Game.offer(0.4)
 
 func show_perks(ch: Array) -> void:
 	if not Game.playing: return

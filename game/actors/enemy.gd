@@ -161,7 +161,7 @@ func host_tick(dt: float) -> void:
 	st = (1 if burn > 0 else 0) | (2 if chill > 0.05 else 0) | (8 if tox > 0 else 0) | (16 if wet > 0 else 0) | (32 if oil > 0 else 0)
 	frozen = frz > 0.0
 	hpf = clampf(hp / maxhp, 0, 1)
-	if hp <= 0.0: Enemies.I.kill(self, 0); return
+	if hp <= 0.0: Enemies.I.kill(self, credit.keys().reduce(func(a, b): return a if credit[a] >= credit[b] else b) if not credit.is_empty() else 0); return      # burnt or poisoned: whoever did the most
 	var slow := Combat.I.slow_at(global_position) * (1.0 - chill * 0.55)
 	if frozen or stun > 0.0: _physics(Vector3.ZERO, dt); winding = false; return
 	power.tick(dt * slow)

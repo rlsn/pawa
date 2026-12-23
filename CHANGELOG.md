@@ -11,6 +11,11 @@
 - Every co-op room is its own run. Everyone starts from nothing, your solo game is put aside and comes back when you leave, and rejoining the same room gives you back what you had there.
 - Each type of potential has its own icon, in the colour of its rarity.
 - The practice room lists potentials from rarest to most common, like modules.
+- 24 new perks that change how you play instead of adding numbers: homing or bouncing shots, a ghost that copies you, a dash that teleports through walls, runs monsters over or sends their shots back, explosive kills, lightning from running, a freezing aura, a parachute, shockwave landings, a shield, paying for hits with coins, and more.
+- The +25% damage perk is gone. A saved game that had it gets a new choice instead.
+- Quitting before you chose a perk no longer loses it.
+- The museum has a page for perks, and in the practice room you can switch any of them on and off.
+- Monsters that burn or are poisoned to death count as kills for whoever hurt them most.
 - Swimming: front crawl on the move, treading water when you stop, with splashes and a wake. You float deeper and no longer bob in and out of the water.
 
 ## 0.1.7

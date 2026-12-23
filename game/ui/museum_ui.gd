@@ -2,10 +2,10 @@ class_name MuseumUi
 extends Scr
 ## The museum: every monster, module and potential on a pedestal, with the same numbers the game plays by.
 ## Nothing here is written down twice. Stats, builds and odds come straight from the tables that run the fights.
-const TABS := [["mon", "Monsters"], ["mod", "Modules"], ["pot", "Potentials"], ["use", "Consumables"]]
+const TABS := [["mon", "Monsters"], ["mod", "Modules"], ["pot", "Potentials"], ["perk", "Perks"], ["use", "Consumables"]]
 
 var tab := "mon"
-var pick := {"mon": "thug", "mod": "spark", "pot": "0:0", "right": false, "use": "cola"}
+var pick := {"mon": "thug", "mod": "spark", "pot": "0:0", "right": false, "perk": "ads", "use": "cola"}
 var filter := -1                # module type
 var elite := -1
 var scroll := 0.0; var smax := 0.0; var reveal := false
@@ -81,6 +81,11 @@ func _build(t: String, id: String, el := -1) -> Node3D:
 			m.cyl(Vector3(0, 1.6 + h * 0.5, 0), w, 0.0, h, c.darkened(0.12), sides); m.cyl(Vector3(0, 1.6 - h * 0.5, 0), 0.0, w, h, c.darkened(0.4), sides); m.torus(Vector3(0, 1.6, 0), w * 1.02, 0.035, Color(1, 1, 1, 0), sides, 4)
 			for k in rar: var a := k * TAU / rar; m.at(Vector3(cos(a) * (w + 0.45), 1.6, sin(a) * (w + 0.45)), Vector3(0, -a, 0.35 if kind == Mods.CHAOTIC else 0.0)); m.cyl(Vector3(0, 0.14, 0), 0.1, 0.0, 0.28, c, 4); m.cyl(Vector3(0, -0.14, 0), 0.0, 0.1, 0.28, c.darkened(0.3), 4)
 			var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = _mat(c.lightened(0.4)); n.add_child(mi)
+		"perk":      # a medal you can walk around
+			var m := Mk.new(); m.at(Vector3(0, 1.5, 0), Vector3(PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 1.12, 1.12, 0.16, Color("ffd23f"), 36); m.cyl(Vector3.ZERO, 0.96, 0.96, 0.22, Color("241d3d"), 36)
+			for k in 12: var a := k * TAU / 12; m.at(Vector3(cos(a) * 1.12, 1.5 + sin(a) * 1.12, 0), Vector3(0, 0, a + PI / 4)); m.box(Vector3.ZERO, Vector3(0.24, 0.24, 0.14), Color("e0a020"))
+			var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = _mat(Kit.SUN); n.add_child(mi)
+			for s in [1, -1]: var sp := Sprite3D.new(); sp.texture = Icons.tex(OverUi.icon(id)); sp.pixel_size = 1.2 / 96.0; sp.position = Vector3(0, 1.5, 0.125 * s); sp.rotation.y = 0.0 if s > 0 else PI; sp.double_sided = false; sp.shaded = false; n.add_child(sp)
 		"use":
 			var m := Mk.new(); var W := Color("f4f7ff"); var S := Color("c9d1e0")
 			match id:
@@ -131,7 +136,7 @@ func _process(d: float) -> void:
 	if held != "stage": grab = -1.0; spin += d * 0.35
 	_portraits()
 	if model == null: return
-	model.rotation.y = PI - 0.6 + spin if tab == "mon" else (sin(spin * 1.6) * 0.7 if tab == "mod" else spin)
+	model.rotation.y = PI - 0.6 + spin if tab == "mon" else (sin(spin * 1.6) * 0.7 if tab in ["mod", "perk"] else spin)
 	if tab != "mon": model.position.y = sin(age * 1.7) * 0.06
 	if model.has_node("rig"):
 		walk += d; var e: Dictionary = EnemyDB.E[pick.mon]; var g: Rig = model.get_node("rig"); var beat := fmod(walk, 9.0)
@@ -176,6 +181,7 @@ func _draw() -> void:
 		"mod": _mod_list(left.grow(-16)); _mod_facts(right.grow_individual(-24, -18, -24, -16))
 		"use": _use_list(left.grow(-16)); _use_facts(right.grow_individual(-24, -18, -24, -16))
 		"pot": _pot_list(left.grow(-16)); _pot_facts(right.grow_individual(-24, -18, -24, -16))
+		"perk": _perk_list(left.grow(-16)); _perk_facts(right.grow_individual(-24, -18, -24, -16))
 	reveal = false
 	if tip != "": var tw := Kit.width(tip, 15, "bold") + 24; var p := Vector2(clampf(tip_at.x - tw * 0.5, 8, S.x - tw - 8), tip_at.y - 36); Kit.box(self, Rect2(p, Vector2(tw, 30)), Color.WHITE, Color(0, 0, 0, 0), 0, 8); Kit.text(self, p + Vector2(tw * 0.5, 21), tip, 15, Kit.INK, "bold", 1)
 
@@ -202,6 +208,7 @@ func _wall(m: Rect2) -> void:
 			var b := _biome(pick.mon); note = Loc.t(BossDB.NOTES[pick.mon] if BossDB.B.has(pick.mon) else EnemyDB.NOTES[pick.mon])
 			tags.append([Loc.t("World boss") if BossDB.B.has(pick.mon) else Loc.t("Monster"), Kit.HOT]); if b >= 0: tags.append([Loc.t(Geo.BIOME_NAME[b]), Geo.BIOME_COLOR[b]])
 		"mod": var d := Mods.get_mod(pick.mod); name = Loc.t(d.name); col = Mods.RARITY_COLOR[d.rar]; note = Loc.t(d.desc); tags = [[Loc.t(Mods.RARITY_NAME[d.rar]), col], [Loc.t(Mods.TYPE_NAME[d.type]), Mods.TYPE_COLOR[d.type]]]
+		"perk": var pk: Array = Game.PERKS[pick.perk]; name = Loc.t(pk[0]); col = Kit.SUN; note = Loc.t(pk[1]); tags = [[Loc.t("Perk"), Kit.SUN]] + ([[Loc.t("Yours"), Kit.MINT]] if Game.has(pick.perk) else [])
 		"use": var it := _item(pick.use); name = Loc.t(it[0]); col = it[2]; note = Loc.t(it[1]); tags = [[Loc.t("Consumable") if pick.use != "heart" else Loc.t("Works at once"), col]]
 		"pot":
 			var p := _pot(); name = Loc.pot(p.name); col = Mods.RARITY_COLOR[p.rar]; tags = [[Loc.t(Mods.RARITY_NAME[p.rar]), col], [Loc.t("Potential"), Kit.VIO]]
@@ -213,7 +220,7 @@ func _wall(m: Rect2) -> void:
 	Kit.plate(self, plaque, col, Color("221b42"), 12); Kit.text(self, plaque.position + Vector2(26, 38), name, 28, Color.WHITE, "head", 0, m.size.x - 46); var tx := plaque.position.x + 27
 	for t in tags: tx += Kit.text(self, Vector2(tx, plaque.position.y + 60), t[0], 14, t[1].lightened(0.3), "bold", 0, m.size.x * 0.5) + 14
 	Kit.wrap(self, plaque.position + Vector2(26, 88), note, m.size.x - 44, 17, Color.WHITE)
-	big("try", Rect2(m.position.x, m.end.y - 50, m.size.x, 46), Loc.t("Fight it in the practice room") if tab == "mon" else Loc.t("Try it in the practice room"), _try, Kit.SUN)
+	if tab != "perk" or not pick.perk in Game.META_PERKS: big("try", Rect2(m.position.x, m.end.y - 50, m.size.x, 46), Loc.t("Fight it in the practice room") if tab == "mon" else Loc.t("Try it in the practice room"), _try, Kit.SUN)
 
 func _try() -> void: Game.ui.practice(tab, pick[tab], (rolled if not rolled.is_empty() else _pot()).duplicate() if tab == "pot" else {})
 
@@ -369,6 +376,21 @@ func _pot_facts(r: Rect2) -> void:
 		if not rolled.affix.is_empty(): Kit.text(self, Vector2(x, y + 14), Loc.t(rolled.affix.t), 16, Color(Kit.SUN, pop), "bold", 0, r.size.x)
 	big("roll", Rect2(x, r.end.y - 54, r.size.x, 50), Loc.t("Roll another") if got else Loc.t("Roll an example"), func(): var q: PackedStringArray = pick.pot.split(":"); rolled = Mods.roll_type(rng, int(q[0]), int(q[1])); roll_t = 0.0, Mods.RARITY_COLOR[b.rar])
 
+# ------------------------------------------------------------------ perks
+func _perk_list(r: Rect2) -> void:
+	var ids := Game.PERKS.keys(); var g := Rect2(r.position + Vector2(4, 4), r.size - Vector2(8, 8)); var h := 58.0; _scrolled(g, ids.size() * (h + 7) - 7)
+	for i in ids.size():
+		var id: String = ids[i]; var q := Rect2(g.position.x, g.position.y + i * (h + 7) - scroll, g.size.x, h); var on: bool = pick.perk == id; var a := _seen(g, q, on); if a < 0.05: continue
+		var v := hot("k" + id, q, _choose.bind(id)); Kit.box(self, q, Kit.q(Color(Color("241a52").lerp(Kit.SUN.darkened(0.6), maxf(v, 0.6 if on else 0.0)), a)), Kit.q(Color(Color.WHITE if on else Kit.SUN, a * (1.0 if on else 0.2 + 0.8 * v))), 3 if on else 2, 12)
+		draw_texture_rect(Icons.tex(OverUi.icon(id)), Rect2(q.position + Vector2(14, h * 0.5 - 18), Vector2(36, 36)), false, Color(1, 1, 1, a)); Kit.text(self, q.position + Vector2(64, h * 0.5 + 7), Loc.t(Game.PERKS[id][0]), 19, Color(1, 1, 1, a), "head", 0, g.size.x - 112)
+		if Game.has(id): var m := q.position + Vector2(g.size.x - 24, h * 0.5); draw_polyline(PackedVector2Array([m + Vector2(-7, 0), m + Vector2(-2, 6), m + Vector2(8, -6)]), Color(Kit.MINT, a), 4.0, true)
+
+func _perk_facts(r: Rect2) -> void:
+	var x := r.position.x; var y := _head(r.position.x, r.position.y, Loc.t("How it works")); y += Kit.wrap(self, Vector2(x, y + 14), Loc.t(Game.PERKS[pick.perk][1]), r.size.x, 17) + 14
+	y = _head(x, y, Loc.t("Where to find it")); y += Kit.wrap(self, Vector2(x, y + 14), Loc.t("Every world boss lets you choose one of three. You can have each perk once, and you keep it for the whole run."), r.size.x, 15) + 14
+	y = _head(x, y, Loc.t("In co-op")); y += Kit.wrap(self, Vector2(x, y + 14), Loc.t("Perks are your own. Everybody chooses for themselves."), r.size.x, 15) + 14
+	y = _row(r, y, Loc.t("Perks you have"), "%d / %d" % [Game.perks.size(), Game.PERKS.size()], Kit.MINT)
+
 # ------------------------------------------------------------------ consumables
 func _use_list(r: Rect2) -> void:
 	smax = 0.0; scroll = 0.0; var ids := Game.DRINK_KEYS + ["heart"]; var h := minf(92.0, (r.size.y - 4 * 10.0) / 5.0)
@@ -399,6 +421,6 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 func reveal_hover() -> void:
 	## Arrow keys can walk past the edge of the list.
-	var a := _hit(hover); if a.is_empty() or not hover[0] in ["i", "m"]: return
+	var a := _hit(hover); if a.is_empty() or not hover[0] in ["i", "m", "k"]: return
 	if a[0].end.y > size.y - 60: scroll = minf(scroll + 90, smax)
 	elif a[0].position.y < 170: scroll = maxf(scroll - 90, 0.0)

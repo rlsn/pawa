@@ -3,14 +3,16 @@ extends Scr
 ## Full-screen moments: boss perks as punched tickets, and the finale.
 var kind := ""; var choices: Array = []; var chosen := ""; var out := 0.0
 var done: Callable
-const PERK_ICON := {"cardio": "p_shoes", "legday": "p_jump", "promo": "dmg", "vits": "heart", "fiber": "p_batt", "thick": "p_hard", "vamp": "steal", "luck": "p_crit", "insure": "bubble", "dash": "p_dash", "crit": "crit", "wage": "coin"}
+const PERK_ICON := {"cardio": "p_shoes", "legday": "p_jump", "vits": "heart", "fiber": "p_batt", "thick": "p_hard", "vamp": "steal", "luck": "p_crit", "insure": "bubble", "dash": "p_dash", "crit": "crit", "wage": "coin"}
+
+static func icon(k: String) -> String: return PERK_ICON.get(k, "k_" + k)
 
 func perks(c: Array) -> void: kind = "perks"; choices = c; chosen = ""; out = 0.0; show_up()
 func victory() -> void: kind = "victory"; show_up()
 
 func _choose(i: int) -> void:
 	if kind != "perks" or chosen != "" or i >= choices.size() or age < 0.5: return
-	chosen = choices[i]; Game.add_perk(chosen)
+	chosen = choices[i]; Game.choose_perk(chosen)
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if visible and e.pressed and not e.echo and e.physical_keycode in [KEY_1, KEY_2, KEY_3]: _choose(e.physical_keycode - KEY_1); return
@@ -37,11 +39,12 @@ func _perks(S: Vector2) -> void:
 		draw_set_transform(Vector2(x, cy + 20 + drop - hv * 14.0), (i - (n - 1) * 0.5) * 0.035 * (1.0 - hv) + (1.0 - t) * 0.3, Vector2.ONE * (1.0 + hv * 0.03))
 		var r := Rect2(-w * 0.5, -h * 0.5, w, h)
 		Kit.ticket(self, Rect2(r.position + Vector2(7, 9), r.size), Color(0, 0, 0, 0.45 * a), 170); Kit.ticket(self, r, Color(Color("f7f5ff").lerp(Color.WHITE, hv), a), 170)
-		draw_rect(Rect2(r.position, Vector2(w, 158)), Color(col, a)); draw_circle(Vector2(0, r.position.y + 80), 56, Color(Kit.INK, 0.9 * a), true, -1, true); draw_texture_rect(Icons.tex(PERK_ICON.get(k, "perk")), Rect2(-36, r.position.y + 44, 72, 72), false, Color(1, 1, 1, a))
+		draw_rect(Rect2(r.position, Vector2(w, 158)), Color(col, a)); draw_circle(Vector2(0, r.position.y + 80), 56, Color(Kit.INK, 0.9 * a), true, -1, true); draw_texture_rect(Icons.tex(icon(k)), Rect2(-36, r.position.y + 44, 72, 72), false, Color(1, 1, 1, a))
 		var nx := r.position.x + w - 0.0
 		for q in range(int(r.position.x) + 22, int(nx) - 18, 15): draw_rect(Rect2(q, r.position.y + 169, 8, 2), Color(Kit.INK, 0.3 * a))
 		Kit.text(self, Vector2(0, r.position.y + 218), Loc.t(pk[0]), 27, Color(Kit.INK, a), "head", 1, w - 36)
-		Kit.wrap(self, Vector2(0, r.position.y + 256), Loc.t(pk[1]), w - 52, 19, Color(Kit.INK, 0.8 * a), "bold", 1)
+		var fs := 19; while fs > 15 and Kit.wrap_h(Loc.t(pk[1]), w - 48, fs, "bold") > 96.0: fs -= 1
+		Kit.wrap(self, Vector2(0, r.position.y + 250), Loc.t(pk[1]), w - 48, fs, Color(Kit.INK, 0.8 * a), "bold", 1)
 		if a > 0.9: Kit.key(self, Vector2(-14, r.end.y - 36), str(i + 1))
 		draw_set_transform(Vector2.ZERO)
 

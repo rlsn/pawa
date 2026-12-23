@@ -329,7 +329,7 @@ func s_ui() -> void:
 	for k in 5: Game.pots.append(Mods.roll_potential(Enemies.I.rng, k * 1.2))
 	equip(0, ["home", "x2", "spark_t", "m_fire", "fire", "nail", "dmg", "pulse"]); equip(1, ["rocket", "add_d", "nade", "x3", "bees", "boom", "cryo"], {"always": "m_zap", "shuffle": true, "affix": Mods.AFFIX[5]})
 	Game.ui.open_build(); await wait(0.5); Game.ui.build.mouse = Vector2(1100, 170); await wait(0.3); await snap(); Game.ui.build.mouse = Vector2(1050, 620); await wait(0.3); await snap()
-	Game.perks = ["promo", "luck"]; Game.bosses_down = {"oldgrowth": true}; Game.stations = {}; for id in Game.poi.nodes: if Game.poi.nodes[id].d.t == "station" and randf() < 0.6: Game.stations[str(id)] = true
+	Game.perks = ["bogo", "luck"]; Game.bosses_down = {"oldgrowth": true}; Game.stations = {}; for id in Game.poi.nodes: if Game.poi.nodes[id].d.t == "station" and randf() < 0.6: Game.stations[str(id)] = true
 	Game.ui.open_map(true); Game.ui.map.hover = "babszero"; Game.ui.map.kb = true; await wait(0.5); await snap(); Game.ui.open_pause(); Game.ui.menu._side("settings"); await wait(0.5); await snap()
 	Game.ui.close_all(); Game.banner.emit(Loc.t("MELTDOWN"), Loc.t("Reactor 4 has feelings now"), Color("8dff3a")); await wait(1.2); await snap()
 	Game.perk_offer.emit(["insure", "crit", "dash"]); await wait(1.2); await snap(); Game.ui._done(); P.down = true; P.dead_t = 3.2; await wait(0.2); await snap(); P.down = false
@@ -490,3 +490,121 @@ func s_cores() -> void:
 	Game.give(Game.pack_pot(Mods.pot_base(6, 2))); Game.give(Game.pack_pot(Mods.pot_base(7, 4))); await wait(0.7); await snap(); Game.ui.open_build(); await wait(0.6); await snap(); Game.ui.close_all()
 	var m := get_parent(); m.to_title(); await wait(0.3); m.ui.open_museum(); await wait(2.4); m.ui.museum._go("pot", "3:3"); await wait(0.5); await snap()
 	m.ui.practice("pot", "3:3", Mods.pot_base(3, 3)); await wait(0.6); m.ui.build.filter = BuildUi.CORES; await wait(0.5); await snap()
+
+var marks := 0
+func own(l: Array) -> void: Game.perks = l; Game.touch(); P.hp = P.max_hp; P.iframe = 0.0; P.dashes = 2.0; Combat.I.projs.clear(); Enemies.I.clear(); P.bot = {"x": false}; P.velocity = Vector3.ZERO
+func mob(type: String, off: Vector3, hp := 0.0) -> Enemy:
+	var p := P.global_position + off; p.y = World.I.height(p.x, p.z) + maxf(off.y, 0.0); var e := Enemies.I.spawn(type, p, 0.0, -1, [""]); if hp > 0.0: e.maxhp = hp; e.hp = hp
+	return e
+func enemy_shot(from: Vector3, at: Vector3, id := "spark") -> void:
+	var src: Enemy = Enemies.I.units[0]; Combat.I.cast(Combat.I.hostile_ctx(src, 1.0, 0.6, 5), [{}, [[Mods.get_mod(id).i, 0, 0.0, null]], []], from, (at - from).normalized())
+func ours() -> Array: return Combat.I.projs.filter(func(p): return p.c.team == 0)
+
+func _perk_stage() -> void:
+	Enemies.I.paused = true; Enemies.I.clear(); World.I.tod = 0.45; go(0, 330); P.yaw = 0.0; P.pitch = 0.0; Game.hitmark.connect(func(_c): marks += 1); await wait(0.8); equip(0, ["spark"], {"spread": 0.0, "delay": 0.4, "rech": 0.4}); equip(1, [])
+
+func s_perks() -> void:
+	## Every perk that changes the rules, one at a time.
+	await _perk_stage(); var g := P.global_position
+	var old: Dictionary = JSON.parse_string(Game._pack()); old.perks = ["promo", "cardio"]; Game._unpack(JSON.stringify(old)); check("an old save trades the removed perk for a new choice", Game.perks == ["cardio"] and Game.owed == 1); Game.owed = 0
+	var bare := Game.PERKS.keys().filter(func(k): return not Icons.ART.has(OverUi.icon(k))); check("all %d perks have an icon %s" % [Game.PERKS.size(), bare], bare.is_empty())
+	equip(0, ["spark"], {"spread": 0.0, "delay": 0.05, "rech": 0.05}); equip(1, [])
+	# shots
+	for on in [false, true]: own(["ads"] if on else []); mob("dummy", Vector3(4, 0, -16)); marks = 0; await wait(0.1); P.send([0, [{}, [[Mods.get_mod("pulse").i if not Mods.get_mod("pulse").is_empty() else Mods.get_mod("spark").i, 0, 0.0, null]], []], P.center(), Vector3(0, 0, -1), 5, 1.0, 1.0, 1.0, 0.0, 0.0], {}); await wait(0.9); check("Targeted Ads %s: hits %d" % [on, marks], (marks > 0) == on)
+	own(["rubber"]); var tree := [{}, [[Mods.get_mod("spark").i, 0, 0.0, null]], []]; P.send([0, tree, P.center(), Vector3(0, -1, -0.6).normalized(), 5, 1.0, 1.0, 1.0, 0.0, 0.0], {}); var q: Combat.Proj = Combat.I.projs[-1]; var d0 := q.dmg; var b0 := q.bounce; await wait(0.25); check("Bouncy Castle: %d bounces, %.1f > %.1f damage" % [b0, q.dmg, d0], q.bounce < b0 and q.dmg > d0 and not q.dead)
+	for on in [false, true]:
+		own(["bogo"] if on else []); P.fx.casts = 0; Game.powers[0].wait_cast = 0.0; var n := 0; for i in 6: P._fire(0, Game.powers[0], 0); n = ours().size()
+		check("Buy One, Get One %s: 6 casts make %d shots" % [on, n], n == (8 if on else 6))
+	own(["intern"]); mob("dummy", Vector3(0, 0, -12)); await wait(0.6); P.bot = {"fire0": true}; await wait(1.2); check("Unpaid Intern is there and shoots", P.fx.ghosts.has(P.pid) and ours().any(func(p): return is_equal_approx(p.c.dm, 0.5))); await snap()
+	own([]); equip(0, ["spark", "nail", "ball", "buck"], {"shuffle": true, "rech": 1.0}); own(["filing"]); Game.powers[0].reset(); check("Filing System: in order", Game.powers[0].deck == [0, 1, 2, 3]); for i in 4: Game.powers[0].cast()
+	check("  and recharges quicker (%.2f s)" % Game.powers[0].wait_rech, Game.powers[0].wait_rech < 0.95 and Game.powers[0].wait_rech > 0.0); equip(0, ["spark"], {"spread": 0.0, "delay": 0.4, "rech": 0.4})
+	var cnt := []
+	for on in [false, true]:
+		own(["deadline"] if on else []); P.hp = P.max_hp * (0.1 if on else 1.0); P.hurt_t = 0.0; P.fx.casts = 0; Game.powers[0].wait_cast = 0.0; Game.powers[0].wait_rech = 0.0; P.bot = {"fire0": true}; for i in 150: await get_tree().physics_frame
+		cnt.append(P.fx.casts)
+	check("Deadline: %d casts become %d" % cnt, cnt[1] >= cnt[0] * 1.7)
+	own(["allin"]); check("All In: %d HP, x%.1f damage" % [P.max_hp, Game.dmg_mult()], P.max_hp == 50.0 and Game.dmg_mult() == 2.0)
+	# kills
+	own(["commis"]); var m := mob("thug", Vector3(0, 0, -6)); for p in Game.powers: p.mana = 0.0; p.wait_rech = 5.0
+	m.take(1e6, 0, Vector3.ZERO, P.pid); await wait(0.05); check("Commission: %d mana, recharge %.1f" % [Game.powers[0].mana, Game.powers[0].wait_rech], Game.powers[0].mana >= 150.0 and Game.powers[0].wait_rech == 0.0)
+	own(["sever"]); m = mob("thug", Vector3(0, 0, -7)); var m2 := mob("thug", Vector3(2.4, 0, -7), 900.0); await wait(0.1); m.take(1e6, 0, Vector3.ZERO, P.pid); await wait(0.1); check("Severance Package: neighbour lost %d" % (900 - m2.hp), m2.hp < 899.0); await snap()
+	own(["sever"]); m = mob("thug", Vector3(0, 0, -7)); m2 = mob("thug", Vector3(2.4, 0, -7), 900.0); m.burn = 3.0; m.burn_dps = 1e5; m.credit = {P.pid: 5.0}; await wait(0.2); check("  also when it burns to death", m2.hp < 899.0)
+	own(["style"]); var gold := Game.gold; var pay := [0, 0]
+	for i in 2:
+		Game.drops.coins.clear(); own(["style"]); if i == 1: P.global_position = g + Vector3.UP * 9.0; await get_tree().physics_frame; await get_tree().physics_frame
+		m = mob("thug", Vector3(0, 0, -12)); Enemies.I._on_die(0, [m.eid, P.pid, 40, [], m.center(), 1]); for c in Game.drops.coins: pay[i] += c.n
+	check("Style Points: %d coins, %d from the air" % pay, pay[1] == pay[0] * 3); Game.drops.coins.clear(); go(0, 330)
+
+func s_perkmove() -> void:
+	await _perk_stage(); var m: Enemy
+	own(["static"]); m = mob("thug", Vector3(0, 0, -8), 900.0); P.fx.charge = 24.9; P.velocity = Vector3(9, 0, 0); await wait(0.15); check("Wool Socks: %d damage" % (900 - m.hp), m.hp < 899.0 and P.fx.charge < 10.0)
+	go(0, 330); own(["frost"]); m = mob("dummy", Vector3(0, 0, -4)); var fz := 0.0
+	for i in 90: await wait(0.1); fz += 0.1; if m.frozen: break
+	check("Air Conditioning: frozen after %.1f s" % fz, m.frozen); await snap()
+	own(["hotshoe"]); P.bot = {KEY_W: true, KEY_SHIFT: true}; await wait(1.4); check("Hot Shoes: %d flames" % Combat.I.zones.size(), Combat.I.zones.size() >= 4); P.yaw += PI; await wait(0.25); await snap(); P.yaw = 0.0; P.hurt(5.0, Mods.FIRE, Vector3.ZERO, null); check("  and you do not burn", P.burn == 0.0)
+	go(0, 330); own([]); P.yaw = 0.0; P.bot = {KEY_W: true}; await wait(0.1); var from := P.global_position; P._dash(); await wait(0.17); var plain := from.distance_to(P.global_position); go(0, 330); own(["skip"]); P.bot = {KEY_W: true}; await wait(0.1); from = P.global_position; P._dash(); var far := from.distance_to(P.global_position); check("Skip Intro: %.1f m instead of %.1f" % [far, plain], far > 9.0)
+	World.I.cam_pos = Vector3(0, 0, 470); World.I.stream_props(World.I.cam_pos); P.global_position = Vector3(0, 60, 470); await wait(0.8); var wall := _wall_spot(); check("found a wall to try", wall != Vector3.INF); if wall != Vector3.INF: P.global_position = wall; P.yaw = PI * 0.5; await wait(0.1); from = P.global_position; P.bot = {KEY_W: true}; P.dashes = 2.0; P._dash(); check("  through a building: %.1f m, ends clear" % from.distance_to(P.global_position), from.distance_to(P.global_position) > 6.0); await wait(0.3); await snap()
+	go(0, 330); P.yaw = 0.0; own(["rush"]); m = mob("thug", Vector3(0, 0, -3), 10.0); await wait(0.1); P.bot = {KEY_W: true}; P._dash(); await wait(0.3); check("Hit and Run: run over, dash back (%.1f)" % P.dashes, not is_instance_valid(m) or m.dead); check("  dash refunded", P.dashes > 1.9)
+	go(0, 330); own(["refund"]); m = mob("thug", Vector3(0, 0, -20), 900.0); P.bot = {KEY_W: true}; for z in Combat.I.zones: z.ttl = 0.0
+	await wait(0.3); m.position = P.global_position + Vector3(14, 3, 0); P.yaw = -PI * 0.5; enemy_shot(P.center() + Vector3(10, 2.5, 0), P.center() + Vector3(1.5, 0, 0)); await get_tree().physics_frame; P._dash(); var mine := []; for i in 12: await get_tree().physics_frame; mine.append_array(ours()); if not mine.is_empty(): break
+	check("Return Policy: the shot is ours now", not mine.is_empty()); check("  and nothing hit you", P.hp == P.max_hp); await snap(); await wait(1.0); check("  and hits its owner for %d" % (900 - m.hp), m.hp < 899.0)
+	go(0, 330, 14.0); own(["landing"]); mob("dummy", Vector3(0, 0, -3)); marks = 0; await wait(1.3); check("Hard Landing hits what is near (%d)" % marks, marks > 0)
+	go(0, 330, 20.0); own(["chute"]); P.bot = {KEY_SPACE: true}; await wait(1.3); var mana0: float = Game.powers[0].mana; check("Golden Parachute: falling at %.1f m/s" % P.velocity.y, P.gliding and P.velocity.y > -3.6); await snap(); P.bot = {"x": false}; await wait(0.6); check("  let go and you drop (%.1f)" % P.velocity.y, not P.gliding and P.velocity.y < -8.0); await wait(1.2)
+
+func s_perkhit() -> void:
+	await _perk_stage()
+	var got := [0, 0]
+	for i in 2:
+		go(0, 330); own(["space"] if i == 1 else []); mob("dummy", Vector3(0, 0, -25)); await wait(0.1)
+		for k in 14: P.hp = P.max_hp; P.iframe = 0.0; enemy_shot(P.center() + Vector3((k % 7 - 3) * 0.9, 0.3, -14), P.center() + Vector3((k % 7 - 3) * 0.12, 0, 0)); await wait(0.85); got[i] += int(P.hp < P.max_hp - 0.1)
+	check("Social Distancing: %d of 14 shots hit, was %d" % [got[1], got[0]], got[1] < got[0] * 0.75)
+	go(0, 330); own(["block"]); P.fx.shield_cd = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); var h1 := P.hp; P.iframe = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); check("Ad Blocker: %d HP, then %d" % [h1, P.hp], h1 == P.max_hp and P.hp < h1); await wait(0.2); await snap()
+	own(["letter"]); mob("dummy", Vector3(4, 0, -6)); marks = 0; P.fx.letter_cd = 0.0; P.hurt(10.0, 0, Vector3.ZERO, null); check("Strongly Worded Letter: %d bolts" % ours().size(), ours().size() == 8); await wait(0.15); await snap(); await wait(1.2); check("  %d hit" % marks, marks >= 4)
+	own(["copay"]); Game.gold = 100; P.hurt(30.0, 0, Vector3.ZERO, null); check("Copay: lost %d HP and %d coins" % [100 - P.hp, 100 - Game.gold], absf(P.hp - 85.0) < 0.1 and Game.gold == 70); Game.gold = 4; P.hp = 100.0; P.iframe = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); check("  short of coins: %d HP" % (100 - P.hp), absf(P.hp - 72.0) < 0.1 and Game.gold == 0)
+	# choosing
+	own([]); var offers := []; Game.perk_offer.connect(func(c): offers.append(c)); Game.owed = 1; Game._offer(); await wait(0.9); await snap(); Game.ui.over.choices = ["mystery", "second", "rubber"]; await wait(0.6); await snap(); Game.ui.over._choose(1); await wait(1.6); check("Second Opinion offers again", Game.perks == ["second"] and offers.size() == 2 and Game.ui.over.visible)
+	Game.ui.over.choices = ["mystery", "ads", "rubber"]; await wait(0.3); Game.ui.over._choose(0); check("Mystery Box: %s" % str(Game.perks), Game.perks.size() == 4 and Game.owed == 0); await wait(1.2); await snap(); check("  and then you are back in the game", not Game.ui.over.visible and not Game.ui_open)
+	own(Game.PERKS.keys()); Game.ui.open_map(false); await wait(0.6); var mp: MapUi = Game.ui.map; mp.kb = true; mp.hover = "pklanding"; await wait(0.2); await snap(); Game.ui.close_all(); P.bot = {"fire0": true}; mob("dummy", Vector3(0, 0, -12)); await wait(1.0); await snap(); own([]); Game.reset_profile(); Game.save()
+
+func _wall_spot() -> Vector3:
+	## West-facing start with a building 3 m ahead and open ground behind it.
+	for z in range(400, 540, 2): for x in range(-70, 72):
+		var a := Vector3(x, 0, z)
+		a.y = World.I.height(x, z)
+		if World.I.blocked(x, z) or World.I.blocked(x + 1.0, z) or a.y < 0.5: continue
+		if (World.I.blocked(x - 4, z) or World.I.blocked(x - 6, z)) and not World.I.blocked(x - 10, z) and not World.I.blocked(x - 11, z) and absf(World.I.height(x - 10, z) - a.y) < 1.0 and Combat.I._ray(a + Vector3(-1, 1, 0), a + Vector3(-10, 1, 0), 1): return a + Vector3.UP * 0.1
+	return Vector3.INF
+
+func s_perkui() -> void:
+	var m := get_parent(); m.to_title(); await wait(0.4); var u: Ui = Game.ui; u.open_museum(); await wait(2.4); u.museum._go("perk", "landing"); await wait(0.6); await snap(); u.museum._go("perk", "second"); await wait(0.6); await snap()
+	u.museum._go("perk", "intern"); await wait(0.3); u.museum._press(u.museum._hit("try")); await wait(0.9); P = Game.player; P.bot = {"x": 1}; var b: BuildUi = u.build; check("practice starts with the perk", Game.practice and Game.perks == ["intern"] and b.visible and b.filter == BuildUi.PERKS); await snap()
+	var at := Vector2.ZERO; for a in b.areas: if a[1] == "perk" and a[2] == "copay": at = a[0].get_center()
+	b.mouse = at; b.still = 0.0; await wait(0.25); await snap(); b._down(b._at(at)); check("a click adds one", Game.perks == ["intern", "copay"]); b._down(b._at(at)); check("another takes it off", Game.perks == ["intern"])
+	m.to_title(); await wait(0.4); check("and none come home", Game.perks.is_empty())
+
+func s_perkhost() -> void:
+	## Pairs with s_perkjoin through a running server: the joiner has the perks, the host has the monsters.
+	DirAccess.remove_absolute(code_file()); await _perk_stage(); Enemies.I.paused = true
+	Net.join("ws://localhost:8090/ws", "", "Hosty", 1); while not Net.online: await wait(0.1)
+	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); go(6, 330); P.god = true; P.yaw = 0.0
+	while Game.puppets.is_empty(): await wait(0.1)
+	var id: int = Game.puppets.keys()[0]; var t := 0.0
+	while not Game.has_perk(id, "intern") and t < 6.0: await wait(0.1); t += 0.1
+	check("host knows the joiner's perks", Game.has_perk(id, "intern")); await wait(0.5); check("host sees the joiner's ghost", P.fx.ghosts.has(id)); check("shots bend away from the joiner here too", PerkFx.repel.has(Game.puppets[id]))
+	var w := Enemies.I.spawn("dummy", Vector3(0, World.I.height(0, 322), 322), 0.0, -1, [""]); var a := Enemies.I.spawn("thug", Vector3(0, World.I.height(0, 326), 326), 0.0, -1, [""]); a.maxhp = 30.0; a.hp = 30.0
+	var top := 0; var fire := 0; var glide := false; var sh := {}
+	for i in 90:
+		await wait(0.1); top = maxi(top, Combat.I.projs.size()); fire = maxi(fire, Combat.I.zones.size()); glide = glide or P.fx.chutes.has(id)
+		if i == 12 or i == 60: await snap()
+	check("the joiner's perks killed a monster of the host's", not is_instance_valid(a) or a.dead); check("host sees the joiner's shots (%d)" % top, top > 2); check("host sees the flames (%d)" % fire, fire > 1); check("host sees the parachute", glide); w = null
+	await wait(1.0); Net.leave()
+
+func s_perkjoin() -> void:
+	await _perk_stage(); await wait(0.8)
+	while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.2); Net.join("ws://localhost:8090/ws", FileAccess.get_file_as_string(code_file()), "Joiny", 2); while not Net.online: await wait(0.1)
+	go(0, 330); P.god = true; P.yaw = 0.0; equip(0, ["spark"], {"spread": 0.0, "delay": 0.2, "rech": 0.2}); Game.perks = ["intern", "bogo", "rubber", "space", "sever", "rush", "hotshoe", "chute", "commis"]; Game.touch()
+	var t := 0.0; while Enemies.I.units.size() < 2 and t < 12.0: await wait(0.1); t += 0.1
+	check("joiner sees the monsters", Enemies.I.units.size() == 2); var k0: int = Game.stats.kills; face(Enemies.I.units[0].center()); P.bot = {KEY_W: true}; await wait(0.05); P._dash(); await wait(0.4); P.bot = {"fire0": true}
+	for i in 25: await wait(0.1); var e: Node3D = Combat.I.nearest(P.global_position, 60.0, 0, {}); if e: face(e.center())
+	check("joiner gets the kill (%d)" % (Game.stats.kills - k0), Game.stats.kills > k0); P.bot = {KEY_W: true, KEY_SHIFT: true}; P.yaw = PI; await wait(1.2); go(0, 330, 16.0); P.bot = {KEY_SPACE: true}; await wait(1.4); check("joiner glides", P.gliding); await wait(1.5); P.bot = {"x": 1}

@@ -46,6 +46,8 @@ var step_acc := 0.0
 var send_t := 0.0
 var alt_wanted := false
 var god := false               # tests
+var fx: PerkFx
+var gliding := false
 var bot := {}                  # scripted input for automated playtests
 var spawn_point := Vector3.ZERO
 
@@ -55,6 +57,7 @@ func _ready() -> void:
 	floor_max_angle = deg_to_rad(52); floor_snap_length = 0.5; safe_margin = 0.02
 	var cs := CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.38; c.height = 1.75; cs.shape = c; cs.position.y = 0.875
 	add_child(cs)
+	fx = PerkFx.new(self); add_child(fx)
 	rig = Rig.new().build("hero", Game.HERO_COLORS[Game.color], Color("343a52"), Color("f0c8a4"), Color("9ff4ff"))
 	add_child(rig)
 	cam = Camera3D.new(); cam.far = 1500; cam.near = 0.08; cam.top_level = true; add_child(cam); cam.make_current()
@@ -89,6 +92,11 @@ func _dash() -> void:
 	dashes -= 1.0
 	var d := _wish()
 	dash_dir = d if d.length() > 0.1 else -aim_flat()
+	fx.dash_start()
+	var to := fx.blink_to(dash_dir) if Game.has("skip") else Vector3.INF
+	if to != Vector3.INF:
+		var a := center(); var v := maxf(Vector2(velocity.x, velocity.z).length(), 14.0); iframe = maxf(iframe, 0.3); global_position = to; velocity = Vector3(dash_dir.x * v, maxf(velocity.y, 0.5), dash_dir.z * v); fx.dashed(a, center())
+		Fx.beam(a, center(), Color("4dffd2"), 0.7, 0.25); Fx.shell(a, 1.4, Color("4dffd2"), 0.25); Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -6.0); return
 	dash_t = 0.17; iframe = maxf(iframe, 0.26)
 	Sfx.play("dash", -6.0)
 	for i in 10: Fx.p(center() + Fx.rv() * 0.5, -dash_dir * 6.0, Game.HERO_COLORS[Game.color], 0.35, 0.3, 0.02, 0.0, 2.0)
@@ -108,7 +116,7 @@ func _physics_process(dt: float) -> void:
 	sprinting = _key(KEY_SHIFT) and wish.dot(aim_flat()) > 0.25 and not swim
 	# uninterrupted sprinting builds into a fast travel-friendly "flow"
 	flow = move_toward(flow, 1.0 if sprinting and fire_t > 1.2 and hurt_t > 2.0 else 0.0, dt * (0.4 if sprinting and fire_t > 1.2 else 3.0))
-	var sp := (WALK if not sprinting else lerpf(SPRINT, FLOW, smoothstep(0.35, 1.0, flow))) * (1.0 + Game.stat("speed")) * (1.0 - chill * 0.45)
+	var sp := (WALK if not sprinting else lerpf(SPRINT, FLOW, smoothstep(0.35, 1.0, flow))) * (1.0 + Game.stat("speed")) * (1.0 - (0.0 if Game.has("frost") else chill) * 0.45)
 	if firing: sp = minf(sp, SPRINT * 0.82 * (1.0 + Game.stat("speed")))
 	# deep enough to float; a little slack so bobbing never flickers between swimming and falling
 	var wet_in := swim; swim = global_position.y < (-0.55 if swim else -0.8) and World.I.height(global_position.x, global_position.z) < -1.15
@@ -119,7 +127,7 @@ func _physics_process(dt: float) -> void:
 	if on:
 		coyote = 0.12; jumps = 1 + int(Game.stat("jumps")); launched = false
 		if not was_floor:
-			rig.land = clampf(-fall_v / 26.0, 0.0, 1.0)
+			rig.land = clampf(-fall_v / 26.0, 0.0, 1.0); fx.landed(fall_v)
 			if fall_v < -9.0: Sfx.play("land", clampf(-20.0 - fall_v * 0.5, -18.0, -4.0)); Fx.smoke(global_position, Color(0.8, 0.77, 0.7), 5, 0.9, 0.5)
 			if jbuf <= 0.0: Fx.I.add_shake(clampf(-fall_v * 0.004, 0, 0.12))
 		h = h.move_toward(wish * sp, (95.0 if wish.length() > 0.1 else 75.0) * dt * (1.0 if h.length() < sp + 6.0 else 0.35))
@@ -129,7 +137,7 @@ func _physics_process(dt: float) -> void:
 		else: h = h.move_toward(Vector3.ZERO, 7.0 * dt)
 	was_floor = on; fall_v = velocity.y
 	velocity.x = h.x; velocity.z = h.z
-	jbuf -= dt
+	jbuf -= dt; gliding = false
 	if swim:
 		wet_t = 4.0; burn = 0.0
 		hop -= dt
@@ -139,20 +147,25 @@ func _physics_process(dt: float) -> void:
 	else:
 		var g := 24.0 if launched and velocity.y > 0.0 else (GRAV * (0.72 if velocity.y > 0.0 and _key(KEY_SPACE) else 1.0))
 		velocity.y = maxf(velocity.y - g * dt, -58.0)
+		if velocity.y < -2.0 and not on and not down and Game.has("chute") and _key(KEY_SPACE): gliding = true; velocity.y = minf(lerpf(velocity.y, 0.2, 1.0 - exp(-dt * 9.0)), -2.0)      # settles at 3 m/s
 		if jbuf > 0.0 and not down:
 			if coyote > 0.0: _jump(JUMP); coyote = 0.0
 			elif jumps > 0:
 				jumps -= 1; _jump(JUMP * 0.98)
 				Fx.shell(global_position, 1.3, Color.WHITE, 0.25, true); for i in 6: Fx.p(global_position, Vector3(randf_range(-3, 3), -2, randf_range(-3, 3)), Color(1, 1, 1, 0.7), 0.35, 0.22, 0.02)
 				if wish.length() > 0.1: var k := maxf(h.length(), sp); velocity.x = wish.x * k; velocity.z = wish.z * k
-	if dash_t > 0.0:
+	var dashing := dash_t > 0.0
+	if dashing:
 		dash_t -= dt
 		velocity = dash_dir * 33.0; velocity.y = maxf(velocity.y, 0.5)
 		if dash_t <= 0.0: velocity = dash_dir * maxf(sp, 14.0)
+	var from := center()
 	move_and_slide()
+	if dashing: fx.dashed(from, center())
 	if global_position.y < World.I.height(global_position.x, global_position.z) - 3.0: global_position.y = World.I.height(global_position.x, global_position.z) + 0.5; velocity.y = 0
 	var lim := Vector2(global_position.x, global_position.z)
 	if lim.length() > 1005.0: lim = lim.normalized() * 1005.0; global_position.x = lim.x; global_position.z = lim.y
+	fx.step(dt)
 	_powers(dt)
 	_net(dt)
 
@@ -177,7 +190,10 @@ func aim_point() -> Vector3:
 	return h.position if h else a + d * 260.0
 
 func _powers(dt: float) -> void:
-	for p in Game.powers: p.tick(dt)
+	var hurry := 2 if Game.has("deadline") and hp < max_hp * 0.35 else 1
+	for p in Game.powers:
+		p.tick(dt)
+		if hurry > 1: p.wait_cast = maxf(p.wait_cast - dt, 0.0); p.wait_rech = maxf(p.wait_rech - dt, 0.0)
 	if down or Game.ui_open or not (has_control() or not bot.is_empty()): return
 	var near := 0
 	for e in Enemies.I.units: if e.global_position.distance_to(global_position) < 18.0: near += 1
@@ -203,8 +219,7 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	if dir.dot(look_dir()) < 0.3: dir = look_dir()
 	var af: Dictionary = pw.pot.affix; var k: String = af.get("k", "")
 	var pr := [i, tree, mz, dir, randi(), Game.dmg_mult(), 1.3 if k == "speed" else 1.0, 1.25 if k == "size" else 1.0, pw.pot.spread, Game.stat("crit") + (0.12 if k == "crit" else 0.0)]
-	Combat.I.cast(ctx(pr, true, self, af), tree, mz, dir)
-	Net.send_all("pcast", pr)
+	send(pr, af); fx.shot(tree, pr, af)
 	rig.arm["l" if i == 0 else "r"] = 1.0
 	var el: int = tree[1][0][0]
 	var d := Mods.at(el)
@@ -212,6 +227,11 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	kick += 0.006 + heavy * 0.018
 	Fx.light(mz, d.c, 1.2, 6.0, 0.08); Fx.p(mz, Vector3.ZERO, d.c, 0.09, 0.5 + heavy * 0.4, 0.1)
 	Sfx.at(_snd(d), mz, -7.0 + heavy * 3.0, randf_range(0.92, 1.08))
+
+func send(pr: Array, af: Dictionary) -> void:
+	## Fire here and on every other screen.
+	pr = pr.slice(0, 10); var add := Game.shot_add(); if not add.is_empty(): pr.append(add)
+	Combat.I.cast(ctx(pr, true, self, af), pr[1], pr[2], pr[3]); Net.send_all("pcast", pr)
 
 static func _snd(d: Dictionary) -> String:
 	if d.kind in ["zap", "plasma"]: return "zap"
@@ -223,25 +243,28 @@ static func _snd(d: Dictionary) -> String:
 
 static func ctx(pr: Array, auth: bool, src: Node3D, affix := {}) -> Dictionary:
 	var r := RandomNumberGenerator.new(); r.seed = pr[4]
-	return {"team": 0, "auth": auth, "src": src, "dm": pr[5], "sp": pr[6], "xr": pr[7], "spread": pr[8], "crit": pr[9], "rng": r, "affix": affix}
+	return {"team": 0, "auth": auth, "src": src, "dm": pr[5], "sp": pr[6], "xr": pr[7], "spread": pr[8], "crit": pr[9], "rng": r, "affix": affix, "add": pr[10] if pr.size() > 10 else {}}
 
 # ------------------------------------------------------------------ damage
 func hurt(dmg: float, el: int, kb: Vector3, src, dot := false) -> void:
 	if down or god or not Game.playing: return
-	if not dot and iframe > 0.0: return
+	if not dot and (iframe > 0.0 or (dmg > 0.0 and fx.blocks())): return
+	if not dot and Game.has("space"): dmg *= 1.3
 	dmg *= maxf(1.0 - Game.stat("armor"), 0.3) * (0.5 if Game.buff.soup > 0.0 else 1.0)
 	if dmg <= 0.0: velocity += kb; return
+	if not dot: dmg = fx.pays(dmg)
 	hp -= dmg
 	if not dot:
 		iframe = 0.12; velocity += kb; hurt_t = 0.0; flow = 0.0
 		rig.fx(1.0, Color(0, 0, 0, 0)); Sfx.play("hurt", -6.0); Fx.I.add_shake(clampf(dmg * 0.018, 0.1, 0.6))
 		if is_instance_valid(src): hurt_dirs.append([(src.global_position - global_position).normalized(), 0.0])
-		if el & Mods.FIRE and wet_t <= 0.0: burn = 2.5
+		if el & Mods.FIRE and wet_t <= 0.0 and not Game.has("hotshoe"): burn = 2.5
 		if el & Mods.TOX: tox = 4.0
 		if el & Mods.ICE: chill = minf(chill + 0.45, 1.0)
 		if el & Mods.WET: wet_t = 4.0; burn = 0.0
 	else: hurt_t = minf(hurt_t, 3.0)
 	if hp <= 0.0: _die()
+	elif not dot: fx.was_hit()
 
 func heal(v: float, show: bool) -> void:
 	if down: return
@@ -350,5 +373,5 @@ func _net(dt: float) -> void:
 	var b := PackedByteArray(); b.resize(24)
 	b.encode_float(0, global_position.x); b.encode_float(4, global_position.y); b.encode_float(8, global_position.z)
 	b.encode_half(12, velocity.x); b.encode_half(14, velocity.y); b.encode_half(16, velocity.z)
-	b.encode_u8(18, int(fposmod(face, TAU) / TAU * 255)); b.encode_s8(19, int(pitch * 80)); b.encode_u8(20, (1 if is_on_floor() else 0) | (2 if down else 0) | (4 if fire_t < 1.0 else 0) | (8 if swim else 0)); b.encode_u16(21, int(maxf(hp, 0))); b.encode_u8(23, int(clampf(max_hp / 5.0, 0, 255)))
+	b.encode_u8(18, int(fposmod(face, TAU) / TAU * 255)); b.encode_s8(19, int(pitch * 80)); b.encode_u8(20, (1 if is_on_floor() else 0) | (2 if down else 0) | (4 if fire_t < 1.0 else 0) | (8 if swim else 0) | (16 if gliding else 0)); b.encode_u16(21, int(maxf(hp, 0))); b.encode_u8(23, int(clampf(max_hp / 5.0, 0, 255)))
 	Net.send_all("ps", [b])
