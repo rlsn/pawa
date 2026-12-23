@@ -17,6 +17,7 @@ function load(file) {
   if (!/\.(png|ico)$/.test(file)) zlib.gzip(raw, { level: 6 }, (er, z) => { if (!er && z.length < raw.length * 0.95) e.gz = z; });   // compressed in the background, reused forever
   return e;
 }
+try { for (const f of fs.readdirSync(ROOT)) load(path.join(ROOT, f)); } catch {}   // warm the cache so the first visitor gets compressed files too
 const server = http.createServer((q, r) => {
   if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405).end(); return; }
   let p; try { p = decodeURIComponent(q.url.split('?')[0]); } catch { r.writeHead(400).end(); return; }
