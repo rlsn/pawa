@@ -5,5 +5,4 @@ node_modules/
 shots/
 tools-local/
 .godot-path
-/ops/
 .ci/
