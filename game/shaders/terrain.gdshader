@@ -33,7 +33,7 @@ void fragment() {
 	asphalt = mix(asphalt, vec3(0.95, 0.75, 0.25), smoothstep(0.62, 0.42, d) * step(0.45, fract((wp.x + wp.z) * 0.11)));
 	col = mix(col, col * 0.72, smoothstep(7.5, 5.5, d));
 	col = mix(col, asphalt, road);
-	col = mix(col, col * 0.62, wet * (1.0 - snow));
+	col = mix(col, col * 0.74, wet * (1.0 - snow));
 	ALBEDO = col;
 	ROUGHNESS = 1.0;
 }

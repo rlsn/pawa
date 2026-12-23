@@ -1,0 +1,6 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "pawa", "runtimeExecutable": "node", "runtimeArgs": ["server/server.js", "8090"], "port": 8090 }
+  ]
+}

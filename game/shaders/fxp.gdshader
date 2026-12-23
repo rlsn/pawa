@@ -14,7 +14,7 @@ void vertex() {
 		float it = dr > 0.01 ? (1.0 - exp(-dr * t)) / dr : t;
 		vec3 p = o + v0 * it + vec3(0.0, -0.5 * ti.z * t * t, 0.0);
 		vec3 vel = v0 * exp(-dr * t) + vec3(0.0, -ti.z * t, 0.0);
-		float s = mix(sz.x, sz.y, age);
+		float s = mix(sz.x, sz.y, age) * smoothstep(0.4, 3.5, distance(p, CAMERA_POSITION_WORLD));
 		vec3 right = INV_VIEW_MATRIX[0].xyz, upv = INV_VIEW_MATRIX[1].xyz;
 		vec2 q = VERTEX.xy;
 		if (INSTANCE_CUSTOM.z > 0.01) {

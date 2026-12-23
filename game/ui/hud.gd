@@ -201,6 +201,7 @@ func _world_marks(cam: Camera3D, S: Vector2) -> void:
 		var w: Vector3 = e.global_position + Vector3.UP * (e.half * 2.0 + 0.7); var d := cam.global_position.distance_to(w)
 		if d > 75.0 or cam.is_position_behind(w): continue
 		var q := cam.unproject_position(w); var bw := clampf(900.0 / d, 34, 78) * (1.35 if e.elite >= 0 else 1.0)
+		if q.x < -80.0 or q.y < -80.0 or q.x > S.x + 80.0 or q.y > S.y + 80.0: continue
 		if e.shown > 0.0:
 			Kit.bar(self, Rect2(q - Vector2(bw * 0.5, 0), Vector2(bw, 6)), e.hpf, Color("ff4058") if e.elite < 0 else EnemyDB.ELITE[e.elite].c, 2.0)
 		if e.elite >= 0 and d < 48.0: Kit.text(self, q - Vector2(0, 7), e.title(), 14, EnemyDB.ELITE[e.elite].c.lightened(0.3), "bold", 1, -1, 4)

@@ -26,7 +26,8 @@ func _draw() -> void:
 			if known: spots.append([q, d])
 			if h: Kit.text(self, q + Vector2(0, -16), d.n, 18, Color.WHITE, "bold", 1, -1, 6)
 		elif d.t == "beacon":
-			var dn: bool = Game.bosses_down.has(d.boss); draw_circle(q, 13, Kit.INK); draw_circle(q, 10.5, Kit.SUN if dn else Color("ff3048")); Kit.text(self, q + Vector2(0, 6), "✓" if dn else "!", 17, Kit.INK if dn else Color.WHITE, "bold", 1)
+			var dn: bool = Game.bosses_down.has(d.boss); draw_circle(q, 13, Kit.INK); draw_circle(q, 10.5, Kit.SUN if dn else Color("ff3048")); if dn: draw_polyline(PackedVector2Array([q + Vector2(-5, 0), q + Vector2(-1, 4), q + Vector2(5, -4)]), Kit.INK, 3.0, true)
+			else: Kit.text(self, q + Vector2(0, 6), "!", 17, Color.WHITE, "bold", 1)
 	for q in Game.puppets.values(): draw_circle(w2.call(q.global_position), 8, Kit.INK); draw_circle(w2.call(q.global_position), 6, Game.HERO_COLORS[q.color % 8])
 	var p := Game.player; var c: Vector2 = w2.call(p.global_position); var f := Vector2.UP.rotated(-p.yaw); var s := f.orthogonal()
 	draw_circle(c, 15 + sin(Fx.I.now * 5) * 2, Color(1, 1, 1, 0.25)); draw_colored_polygon(PackedVector2Array([c + f * 14, c - f * 9 + s * 9, c - f * 4, c - f * 9 - s * 9]), Color.WHITE)

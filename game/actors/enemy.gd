@@ -48,6 +48,13 @@ var idle_t := 0.0
 var camp := -1
 var credit := {}               # peer id -> damage, for kill credit
 var home := Vector3.ZERO
+var sep := Vector3.ZERO
+var lead_skill := 0.7            # 1 = perfect prediction, rolled per attack so dodging stays possible
+var shot_speed := 30.0
+var sep_t := 0
+var fx_key := -1
+var anim_skip := 0
+var lazy := 0.0
 
 func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> void:
 	eid = id; type = t; level = lv; elite = el; deck = dk; home = p
@@ -56,13 +63,16 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	rad = def.r * sc; half = maxf(def.h, 0.05) * sc; flying = def.ai == "fly"
 	var players := maxi(Game.players().size(), 1)
 	maxhp = def.hp * (1.0 + 0.42 * lv) * (3.2 if el >= 0 else 1.0) * (1.0 + 0.4 * (players - 1)); hp = maxhp
-	dm = 0.55 * (1.0 + 0.16 * lv) * (1.25 if el >= 0 else 1.0)
+	dm = 0.82 * (1.0 + 0.16 * lv) * (1.25 if el >= 0 else 1.0)
 	position = p; net_pos = p; last_pos = p
 	var r: Array = def.rig
 	rig = Rig.new().build(r[0], Color(r[1]), Color(r[2]), Color(r[3]), Color(r[4]) if el < 0 else EnemyDB.ELITE[el].c, sc)
 	add_child(rig)
 	if el >= 0: aura = Color(EnemyDB.ELITE[el].c, 0.9)
-	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": def.get("delay", 0.5), "rech": def.get("rech", 1.5), "mana": 9999, "regen": 999, "cap": dk.size(), "spread": 3.0, "always": "", "affix": {}}, dk)
+	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": def.get("delay", 0.5), "rech": def.get("rech", 1.5) * 0.72, "mana": 9999, "regen": 999, "cap": dk.size(), "spread": 3.0, "always": "", "affix": {}}, dk)
+	for m in dk:
+		var md := Mods.get_mod(m)
+		if not md.is_empty() and md.type == Mods.T.PROJ: shot_speed = maxf(md.s * 0.75, 12.0) if md.s > 0.0 else 400.0; break
 	_hitbox(rad + 0.18, half)
 	ai_t = randf() * 0.4; idle_t = randf_range(0.4, 1.2)
 	Fx.shell(center(), rad * 2.4, Color("ff4060") if el < 0 else EnemyDB.ELITE[el].c, 0.35)
@@ -96,8 +106,12 @@ func visuals(dt: float) -> void:
 	if not rig.visible: return
 	var mv := position - last_pos; last_pos = position
 	spd = lerpf(spd, Vector2(mv.x, mv.z).length() / maxf(dt, 0.001), 1.0 - exp(-dt * 10.0))
+	if far > 65.0:                 # distant monsters animate at a third of the rate
+		anim_skip += 1; lazy += dt
+		if anim_skip % 3 != 0: return
+		dt = lazy; lazy = 0.0
 	rig.rotation.y = yaw
-	if frozen: rig.fx(maxf(flash, 0.0), Color(0.5, 0.9, 1.0, 0.8), Color(0.6, 0.85, 1.1)); return
+	if frozen: fx_key = -1; rig.fx(maxf(flash, 0.0), Color(0.5, 0.9, 1.0, 0.8), Color(0.6, 0.85, 1.1)); return
 	rig.animate(dt, spd, grounded or flying, vel.y, 0.0, 0.0)
 	if winding: rig.atk = maxf(rig.atk, 0.55)
 	var a := aura
@@ -105,7 +119,8 @@ func visuals(dt: float) -> void:
 	elif st & Mods.FIRE: a = Color(1.0, 0.45, 0.1, 0.8)
 	elif st & Mods.TOX: a = Color(0.5, 0.95, 0.2, 0.6)
 	elif st & Mods.WET: a = Color(0.2, 0.5, 1.0, 0.5)
-	rig.fx(flash, a, Color(0.45, 0.4, 0.35) if st & Mods.OIL else Color.WHITE)
+	var key := int(flash * 8.0) | (int(a.a * 15.0) << 4) | (int(a.r * 7.0) << 8) | (st << 12)
+	if key != fx_key: fx_key = key; rig.fx(flash, a, Color(0.45, 0.4, 0.35) if st & Mods.OIL else Color.WHITE)
 	if st & Mods.FIRE and randf() < 0.3: Fx.p(center() + Fx.rv() * rad * 0.7, Vector3(0, 2.5, 0), Color("ff9a3d"), 0.45, 0.3, 0.02, -2.0)
 	if st & Mods.TOX and randf() < 0.12: Fx.p(center() + Fx.rv() * rad * 0.7, Vector3(0, 1.4, 0), Color("a6ff4d"), 0.6, 0.12, 0.2, 0.0, 0.0, 0.3, 0.0, 2.0)
 
@@ -135,7 +150,7 @@ func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 	if hp <= 0.0: Enemies.I.kill(self, from)
 
 func host_tick(dt: float) -> void:
-	for n in ["burn", "tox", "wet", "oil", "frz", "stun"]: set(n, maxf(get(n) - dt, 0.0))
+	burn = maxf(burn - dt, 0.0); tox = maxf(tox - dt, 0.0); wet = maxf(wet - dt, 0.0); oil = maxf(oil - dt, 0.0); frz = maxf(frz - dt, 0.0); stun = maxf(stun - dt, 0.0)
 	chill = maxf(chill - dt * 0.12, 0.0)
 	if burn > 0.0: hp -= burn_dps * dt
 	else: burn_dps = 0.0
@@ -191,13 +206,14 @@ func think(dt: float) -> void:
 	yaw = lerp_angle(yaw, atan2(-dir.x, -dir.z), clampf(dt * 7.0, 0, 1))
 	idle_t -= dt
 	if power.ready() and idle_t <= 0.0 and dist <= hi and dist >= 0.0 and _sees():
-		wind = def.get("wind", 0.4); aim_dir = to.normalized()
+		wind = def.get("wind", 0.4); aim_dir = to.normalized(); lead_skill = randf_range(0.45, 1.05)
 		Net.cast_all("wind", [eid, wind])
 	_physics(want, dt)
 
 func _lead(to: Vector3) -> Vector3:
 	var v: Vector3 = target.velocity if "velocity" in target else Vector3.ZERO
-	return (to + v * clampf(to.length() / 34.0, 0.0, 0.55) * 0.55).normalized()
+	v.y *= 0.3
+	return (to + v * clampf(to.length() / shot_speed, 0.0, 0.9) * lead_skill).normalized()
 
 func _sees() -> bool:
 	return Combat.I._ray(center() + Vector3.UP * 0.4, target.center(), 1).is_empty()
@@ -230,7 +246,7 @@ func _arc(tree: Array) -> bool:
 func _lob() -> Vector3:
 	## Ballistic launch direction for gravity-bound shots (speed and gravity match Combat's hostile scaling).
 	var to: Vector3 = target.center() - muzzle(); var x := Vector2(to.x, to.z).length()
-	var v := 28.0 * 0.62; var g := 24.0 * 0.9 * 0.6
+	var v := 28.0 * 0.75; var g := 24.0 * 0.9 * 0.6
 	var disc := v * v * v * v - g * (g * x * x + 2.0 * to.y * v * v)
 	var ang := PI / 4 if disc < 0.0 else atan2(v * v - sqrt(disc), g * maxf(x, 0.1))
 	return (Vector3(to.x, 0, to.z).normalized() * cos(ang) + Vector3.UP * sin(ang)).normalized()
@@ -251,11 +267,16 @@ func _physics(want: Vector3, dt: float) -> void:
 	else: vel.y -= 26.0 * dt
 	if kbv.y > 5.0 and grounded and not boss: vel.y = kbv.y * 0.8; grounded = false
 	var step := Vector3(vel.x + kbv.x, 0, vel.z + kbv.z)
-	for o in Enemies.I.list:       # soft separation
-		if o == self or o.flying: continue
-		var d: Vector3 = position - o.position; d.y = 0
-		var l := d.length_squared(); var rr: float = rad + o.rad
-		if l < rr * rr and l > 0.0001: step += d / sqrt(l) * 3.5
+	sep_t -= 1
+	if sep_t <= 0:                 # soft separation, a few times a second is plenty
+		sep_t = 6; sep = Vector3.ZERO
+		var me := position
+		for o: Enemy in Enemies.I.units:
+			if absf(o.position.x - me.x) > 3.0 or o == self or o.flying: continue
+			var d := me - o.position; d.y = 0
+			var l := d.length_squared(); var rr := rad + o.rad
+			if l < rr * rr and l > 0.0001: sep += d / sqrt(l) * 3.5
+	step += sep
 	step *= dt
 	var np := position + step
 	if _bad(np):

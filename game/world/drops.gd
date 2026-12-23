@@ -65,6 +65,8 @@ func _physics_process(dt: float) -> void:
 	while i < items.size():
 		var o: Dictionary = items[i]
 		o.t += dt; _fall(o, dt, 0.05)
+		var gap: float = o.p.distance_to(pl.global_position)
+		if o.id < 0 and o.t > 0.9 and gap < 7.0 and not pl.down: o.p = o.p.lerp(pl.global_position + Vector3.UP * 0.3, 1.0 - exp(-dt * (9.0 - gap))); o.v = Vector3.ZERO
 		o.node.position = o.p + Vector3.UP * (sin(Fx.I.now * 2.5 + i) * 0.1)
 		if o.t > (0.7 if o.id < 0 else 1.6) and o.p.distance_to(pl.global_position) < 2.3 and not pl.down:
 			if o.id >= 0:

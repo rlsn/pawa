@@ -11,9 +11,11 @@ var on_start: Callable          # (mode, code)
 var on_quit: Callable
 var room_label: Label
 var reset_armed := false
+var had_lock := false             # pointer lock has worked at least once
+var soft := false                 # lock unavailable (some embeds): look with the bare cursor
 
 func _ready() -> void:
-	layer = 5; Game.ui = self
+	layer = 5; Game.ui = self; process_mode = Node.PROCESS_MODE_ALWAYS
 	hud = Hud.new(); add_child(hud); build = BuildUi.new(); add_child(build); map = MapUi.new(); add_child(map)
 	_loading(); _title(); _pause()
 	over = _full(); over.visible = false; add_child(over)
@@ -132,6 +134,7 @@ func open_pause() -> void:
 	_unlock()
 
 # ------------------------------------------------------------------ panels and mouse
+func looking() -> bool: return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (soft and want_lock)
 func _unlock() -> void: want_lock = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func close_all(relock := true) -> void:
@@ -164,7 +167,10 @@ func _input(e: InputEvent) -> void:
 func _process(dt: float) -> void:
 	# browsers release the pointer on Esc without telling the game
 	lock_t -= dt
-	if Game.playing and want_lock and not Game.ui_open and lock_t <= 0.0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and Game.player.bot.is_empty(): open_pause()
+	get_tree().paused = Game.playing and Game.ui_open and not Net.online     # solo menus stop time; a shared world cannot
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: had_lock = true; soft = false
+	if Game.playing and want_lock and not had_lock and lock_t <= 0.0 and not soft: soft = true; Game.toast("This page blocks mouse capture. Push the cursor to the edges to turn.", Kit.SUN)
+	if Game.playing and want_lock and not Game.ui_open and lock_t <= 0.0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not soft and Game.player.bot.is_empty(): open_pause()
 
 # ------------------------------------------------------------------ overlays
 func _overlay(head: String, sub: String, col: Color) -> VBoxContainer:
@@ -178,7 +184,7 @@ func _done() -> void: over.visible = false; close_all()
 
 func show_perks(ch: Array) -> void:
 	if not Game.playing: return
-	var v := _overlay("CHOOSE A PERK", "Permanent. The world does not pause, so be quick.", Kit.SUN)
+	var v := _overlay("CHOOSE A PERK", "Permanent. " + ("Your friends are still out there, so be quick." if Net.online else "Take your time."), Kit.SUN)
 	Game.player.iframe = 12.0
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 20); h.alignment = BoxContainer.ALIGNMENT_CENTER; v.add_child(h)
 	for k in ch:
@@ -186,6 +192,7 @@ func show_perks(ch: Array) -> void:
 		b.pressed.connect(func(): Game.add_perk(k); Game.player.iframe = 1.5; _done()); h.add_child(b)
 
 func show_victory() -> void:
+	if over.visible: get_tree().create_timer(1.0).timeout.connect(show_victory); return      # let them finish choosing a perk
 	var s: Dictionary = Game.stats
 	var v := _overlay("THE WORLD IS YOURS AGAIN", "All six world bosses are down. The Algorithm recommends: a nap.", Kit.SUN)
 	var l := _lab("%d monsters defeated     %d deaths     %d min played     biggest hit %d" % [s.kills, s.deaths, int(s.time / 60.0), int(s.best)], 22, Color.WHITE, "bold"); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(l)

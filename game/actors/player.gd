@@ -69,7 +69,7 @@ func has_control() -> bool: return Game.playing and not Game.ui_open and not dow
 
 func _unhandled_input(e: InputEvent) -> void:
 	if Game.ui_open: return
-	if e is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+	if e is InputEventMouseMotion and Game.ui.looking():
 		var s: float = 0.0023 * Game.settings.sens
 		yaw -= e.relative.x * s
 		pitch = clampf(pitch - e.relative.y * s * (-1.0 if Game.settings.invert else 1.0), -1.45, 1.4)
@@ -176,7 +176,7 @@ func _powers(dt: float) -> void:
 	var near := 0
 	for e in Enemies.I.units: if e.global_position.distance_to(global_position) < 18.0: near += 1
 	for i in 2:
-		var held: bool = bot.get("fire%d" % i, false) if not bot.is_empty() else (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT if i == 0 else MOUSE_BUTTON_RIGHT))
+		var held: bool = bot.get("fire%d" % i, false) if not bot.is_empty() else (Game.ui.looking() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT if i == 0 else MOUSE_BUTTON_RIGHT))
 		var pw: Power = Game.powers[i]
 		if held and pw.ready(): _fire(i, pw, near)
 
@@ -284,6 +284,10 @@ func respawn() -> void:
 # ------------------------------------------------------------------ camera and looks
 func _process(dt: float) -> void:
 	if cam == null: return
+	if Game.ui.soft and has_control():
+		var v := get_viewport().get_visible_rect().size; var m := get_viewport().get_mouse_position() / v - Vector2(0.5, 0.5)
+		if absf(m.x) > 0.36: yaw -= signf(m.x) * (absf(m.x) - 0.36) * 16.0 * dt
+		if absf(m.y) > 0.40: pitch = clampf(pitch - signf(m.y) * (absf(m.y) - 0.40) * 9.0 * dt, -1.45, 1.4)
 	var aimp := pitch + kick * 0.6
 	kick = lerpf(kick, 0.0, 1.0 - exp(-dt * 14.0))
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, aimp)

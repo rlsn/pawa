@@ -34,6 +34,7 @@ static func wrap(c: CanvasItem, p: Vector2, s: String, w: float, size := 16, col
 	return font(kind).get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, w, size).y
 
 static func slab(c: CanvasItem, r: Rect2, col: Color, skew := 10.0) -> void:
+	if r.size.x < 0.6: return
 	c.draw_colored_polygon(PackedVector2Array([r.position + Vector2(skew, 0), Vector2(r.end.x + skew, r.position.y), r.end, Vector2(r.position.x, r.end.y)]), col)
 
 static func box(c: CanvasItem, r: Rect2, bg: Color, border := Color(0, 0, 0, 0), bw := 2, rad := 8) -> void:

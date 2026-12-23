@@ -24,6 +24,8 @@ var _h := {}
 var _hello := {}
 var _ping_t := 0.0
 
+func _ready() -> void: process_mode = Node.PROCESS_MODE_ALWAYS
+
 func on(op: String, cb: Callable) -> void: _h[op] = cb
 
 func _run(from: int, op: String, args: Array) -> void:

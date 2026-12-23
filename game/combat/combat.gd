@@ -32,6 +32,8 @@ var zone_sh: Shader
 var space: PhysicsDirectSpaceState3D
 var rq := PhysicsRayQueryParameters3D.new()
 const PCAP := 420
+var prof := 0
+var prof_n := 0
 
 func _init() -> void: I = self
 
@@ -236,6 +238,7 @@ func _floor(p: Vector3) -> Vector3:
 func _physics_process(dt: float) -> void:
 	if World.I == null or World.I.env == null: return
 	space = get_world_3d().direct_space_state
+	var _t0 := Time.get_ticks_usec()
 	var i := 0
 	while i < projs.size():
 		var p := projs[i]
@@ -247,6 +250,7 @@ func _physics_process(dt: float) -> void:
 	if not hits.is_empty():
 		Net.to_host("ehit", [hits]); hits = []
 	_draw_projs()
+	prof += Time.get_ticks_usec() - _t0; prof_n += 1
 
 func _step(p: Proj, dt: float) -> void:
 	var c := p.c
@@ -388,10 +392,12 @@ func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 				_finish(p, -p.vel.normalized(), t); return true
 		return false
 	var seg := b - a; var L := seg.length()
-	for e in Enemies.I.list:
-		var q: Vector3 = e.center()
-		var reach: float = e.rad + p.r
-		var ox := q.x - a.x; var oz := q.z - a.z
+	for e: Enemy in Enemies.I.list:
+		var ox := e.position.x - a.x
+		if ox > 9.0 or ox < -9.0: continue
+		var q := e.center()
+		var reach := e.rad + p.r
+		ox = q.x - a.x; var oz := q.z - a.z
 		if ox * ox + oz * oz > (reach + L) * (reach + L) or p.hit.has(e.eid) or e.dead: continue
 		var cp := q if L < 0.001 else Geometry3D.get_closest_point_to_segment(q, a, b)
 		var ov: Vector3 = cp - q

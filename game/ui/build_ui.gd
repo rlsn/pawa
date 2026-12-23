@@ -98,7 +98,10 @@ func _panel(i: int, r: Rect2) -> void:
 	tm = maxf(tm, 0.02); var up := clampf(pot.regen * tm / maxf(mana, 0.01), 0.0, 1.0)
 	Kit.text(self, Vector2(r.position.x + 24, fy), "%d cast%s per cycle" % [pv.size(), "" if pv.size() == 1 else "s"], 15, Kit.DIM); Kit.text(self, Vector2(r.position.x + 170, fy), "~%d damage per cycle" % int(dmg), 15, Color.WHITE, "bold"); Kit.text(self, Vector2(r.position.x + 370, fy), "~%d DPS burst" % int(dmg / tm), 15, Kit.SUN, "bold")
 	Kit.text(self, Vector2(r.position.x + 520, fy), "%d mana per cycle%s" % [int(mana), "" if up >= 1.0 else ", sustains %d%%" % int(up * 100)], 15, Kit.DIM if up > 0.6 else Color("ff9a5c"))
-	if roll > 0 and rows == 1: Kit.text(self, Vector2(r.end.x - 20, fy - 26), "● fires together   ○ carried by a trigger", 13, Kit.DIM, "body", 2)
+	if roll > 0 and rows == 1:
+		var lx := r.end.x - 300.0; var ly := fy - 26.0
+		draw_circle(Vector2(lx, ly - 5), 4.5, Kit.SUN); Kit.text(self, Vector2(lx + 11, ly), "fires together", 13, Kit.DIM)
+		draw_circle(Vector2(lx + 128, ly - 5), 5.5, Kit.SUN); draw_circle(Vector2(lx + 128, ly - 5), 3.0, Kit.INK); Kit.text(self, Vector2(lx + 140, ly), "carried by a trigger", 13, Kit.DIM)
 
 func _shelf(r: Rect2) -> void:
 	Kit.box(self, r, Color(0.09, 0.07, 0.17, 0.95), Color(1, 1, 1, 0.12), 2, 14); areas.append([r, "shelf", 0])

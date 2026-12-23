@@ -12,6 +12,8 @@ var snap_t := 0.0
 var dir_t := 2.0
 var camps: Array = []
 var boss: Boss = null
+var frame := 0
+var prof := 0                    # microseconds spent thinking, for the stress test
 var paused := false              # tests can hold the director
 
 func _init() -> void: I = self
@@ -30,7 +32,7 @@ func _ready() -> void:
 	Net.on("bact", func(_f, a): var e = by_id.get(a[0]); if e and e.boss: e.on_act(a[1], a[2]))
 	Net.on("espl", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.explode(a[1], a[2], a[3] * e.dm, a[4], _ctx(e), 14.0, Color("ff5a4a")))
 
-func _ctx(e: Enemy, sd := 0) -> Dictionary: return Combat.I.hostile_ctx(e, e.dm, 0.62, sd)
+func _ctx(e: Enemy, sd := 0) -> Dictionary: return Combat.I.hostile_ctx(e, e.dm, 0.75, sd)
 
 # ------------------------------------------------------------------ spawning
 func spawn(type: String, p: Vector3, level: float, elite := -1, deck := []) -> Enemy:
@@ -129,8 +131,14 @@ func clear() -> void:
 # ------------------------------------------------------------------ replication
 func _physics_process(dt: float) -> void:
 	if not Net.is_host or World.I.env == null: return
-	for e in units.duplicate():
-		if not e.dead: e.host_tick(dt)
+	frame += 1
+	var _t0 := Time.get_ticks_usec()
+	for e: Enemy in units.duplicate():
+		if e.dead: continue
+		if e.target == null and not e.boss:       # nobody to fight: think at 15 Hz
+			if (frame + e.eid) % 4 == 0: e.host_tick(dt * 4.0)
+		else: e.host_tick(dt)
+	prof += Time.get_ticks_usec() - _t0
 	snap_t -= dt
 	if snap_t <= 0.0:
 		snap_t = 0.1
@@ -195,7 +203,7 @@ func _director() -> void:
 		var cnt := 0
 		for e in units: if not e.is_dummy() and e.global_position.distance_to(pos) < 110.0: cnt += 1
 		var lv := level_at(pos)
-		var cap := int(5 + lv * 1.1 + World.I.night * 3.0)
+		var cap := int(7 + lv * 1.1 + World.I.night * 3.0)
 		if units.size() > 70: return
 		if cnt < cap and not in_town(pos) and rng.randf() < 0.55:
 			var s := _spot(pos, 34.0, 68.0)
