@@ -353,3 +353,41 @@ func s_sigs() -> void:
 	for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I.despawn(e)
 	P.god = false; P.hp = 100; equip(0, ["dnd"]); var foe := Enemies.I.spawn("thug", P.global_position + Vector3(0, 0, -14), 0.0, -1, ["nail"]); foe.def = foe.def.duplicate(); var fh := foe.hp; face(foe.center()); P.bot = {"fire0": true}
 	Enemies.I.paused = false; await wait(4.0); print("  reflected shots hurt the shooter: ", not is_instance_valid(foe) or foe.hp < fh, "   player hp ", int(P.hp)); P.bot = {"x": 1}
+
+func s_forest() -> void:
+	## Clear a stretch of forest, stay around it, and count what still turns up.
+	P.god = true; var E := Enemies.I; Engine.time_scale = 9.0; Engine.max_physics_steps_per_frame = 60
+	var wood: Array = E.camps.filter(func(q): return q.b == 1); var gaps := 0; var tot := 0; var near := 0.0
+	for x in range(-1000, 1000, 10): for z in range(-1000, 1000, 10):
+		if World.I.biome(x, z) != 1 or World.I.height(x, z) < 0.4: continue
+		tot += 1; if not E.camps.any(func(q): return Vector2(q.p.x - x, q.p.z - z).length() < 75.0): gaps += 1
+	for q in wood: near += wood.map(func(o): return o.p.distance_to(q.p) if o != q else 9999.0).min()
+	print("forest camps %d, nearest neighbour %.0f m, %.0f%% of the forest is over 75 m from any camp" % [wood.size(), near / wood.size(), 100.0 * gaps / tot])
+	var c: Dictionary = wood[0]; var seen := {}
+	for spot in [["inside", 20.0], ["80 m away", 80.0], ["120 m away", 120.0]]:
+		var a := 0.0; var best := -1.0
+		for i in 16:
+			var q: Vector3 = c.p + Vector3(cos(i * TAU / 16), 0, sin(i * TAU / 16)) * spot[1]; if World.I.height(q.x, q.z) < 0.5 or World.I.blocked(q.x, q.z): continue
+			var m: float = E.camps.map(func(o): return o.p.distance_to(q) if o != c else 9999.0).min(); if m > best: best = m; a = i * TAU / 16
+		var n := {"camp": 0, "wander": 0, "in a resting camp": 0}; var late := {"camp": 0, "wander": 0}; var t := 0.0
+		while t < 45.0:
+			go(c.p.x + cos(a) * spot[1], c.p.z + sin(a) * spot[1]); await wait(0.5); t += 0.5
+			for e in E.units.duplicate():
+				if e.is_dummy() or e.global_position.distance_to(P.global_position) > 130.0: continue
+				if not seen.has(e.eid):
+					var k := "camp" if e.camp >= 0 else "wander"; seen[e.eid] = 1; n[k] += 1; if t > 20.0: late[k] += 1
+					if E.camps.any(func(o): return o.until > Time.get_ticks_msec() and o.p.distance_to(e.global_position) < 75.0): n["in a resting camp"] += 1
+				else: e.take(1e6, 0, Vector3.ZERO, 1)
+		print("%s, next camp %.0f m: %s, after the first 20 s %s" % [spot[0], best, n, late])
+		check("%s it goes quiet" % spot[0], late.camp == 0 and late.wander <= 9 and n["in a resting camp"] == 0)
+		var after := 0; t = 0.0
+		while t < 40.0:
+			await wait(0.5); t += 0.5
+			for e in E.units: if not e.is_dummy() and not seen.has(e.eid): seen[e.eid] = 1; after += 1
+			for e in E.units.duplicate(): if not e.is_dummy(): e.take(1e6, 0, Vector3.ZERO, 1)
+		print("   the next 40 s: %d" % after); check("and stays quiet", after <= 3)
+	var far := 0; seen.clear(); var q0: Vector3 = wood[3].p; for i in 40:
+		go(q0.x + i * 9.0, q0.z); await wait(1.0)
+		for e in E.units.duplicate(): if not e.is_dummy() and not seen.has(e.eid): seen[e.eid] = 1; far += 1
+	print("a 360 m walk meets %d" % far); check("walking on still finds fights", far >= 6)
+	Engine.time_scale = 1.0; await snap()
