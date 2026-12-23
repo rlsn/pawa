@@ -1,0 +1,291 @@
+class_name Mods
+## Module database. Everything a power can contain lives here as plain data.
+## Player powers, enemy powers and boss powers all draw from this one table.
+
+enum T { PROJ, MOD, MULTI, META, PASSIVE }
+const TYPE_NAME := ["PROJECTILE", "MODIFIER", "MULTICAST", "LOGIC", "PASSIVE"]
+const TYPE_COLOR := [Color("ff5a5f"), Color("4d9dff"), Color("39d98a"), Color("c77dff"), Color("ffb84d")]
+const RARITY_NAME := ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"]
+const RARITY_COLOR := [Color("c9d1e0"), Color("4ade80"), Color("38bdf8"), Color("c084fc"), Color("fbbf24")]
+const RARITY_PRICE := [30, 55, 100, 180, 320]
+
+# element bits
+const FIRE := 1
+const ICE := 2
+const ZAP := 4
+const TOX := 8
+const WET := 16
+const OIL := 32
+const ELEM_COLOR := {0: Color("ffe9a8"), 1: Color("ff7a2f"), 2: Color("7fe3ff"), 4: Color("b7a0ff"), 8: Color("8dff4a"), 16: Color("4aa8ff"), 32: Color("5a4632")}
+const ELEM_NAME := {1: "Fire", 2: "Ice", 4: "Shock", 8: "Toxic", 16: "Water", 32: "Oil"}
+
+# behaviour flags
+const F_PHASE := 1
+const F_ACCEL := 2
+const F_BOOMER := 4
+const F_SPIRAL := 8
+const F_ORBIT := 16
+const F_SINE := 32
+const F_FAR := 64
+const F_CRITWET := 128
+const F_CRITBURN := 256
+const F_AUTOAIM := 512
+const F_DROP := 1024
+const F_CHAOS := 2048
+const F_BLOOD := 4096
+const F_GOLD := 8192
+
+const TRIG_HIT := 1
+const TRIG_TIMER := 2
+const TRIG_DEATH := 3
+
+const MUL_KEYS := ["dmul", "smul", "size", "lmul", "xmul"]
+const OR_KEYS := ["el", "tr", "fl"]
+
+static var db: Dictionary = {}
+static var order: Array[String] = []
+static var index: Dictionary = {}
+static var by_rarity: Array = [[], [], [], [], []]
+
+static func get_mod(id: String) -> Dictionary:
+	if db.is_empty(): _build()
+	return db.get(id, {})
+
+static func idx(id: String) -> int:
+	if db.is_empty(): _build()
+	return index.get(id, -1)
+
+static func at(i: int) -> Dictionary:
+	if db.is_empty(): _build()
+	return db[order[clampi(i, 0, order.size() - 1)]]
+
+static func roll(rng: RandomNumberGenerator, tier: float, type := -1) -> String:
+	## Tier (0..6+) shifts rarity weights the way Noita's depth does.
+	if db.is_empty(): _build()
+	var w := [maxf(1.0 - tier * 0.13, 0.12), 0.35 + tier * 0.05, 0.10 + tier * 0.06, 0.02 + tier * 0.035, 0.002 + tier * 0.012]
+	for attempt in 24:
+		var r := pick_weighted(rng, w)
+		var pool: Array = by_rarity[r]
+		var id: String = pool[rng.randi() % pool.size()]
+		if type < 0 or db[id].type == type: return id
+	return "spark"
+
+static func pick_weighted(rng: RandomNumberGenerator, w: Array) -> int:
+	var total := 0.0
+	for x in w: total += x
+	var v := rng.randf() * total
+	for i in w.size():
+		v -= w[i]
+		if v <= 0.0: return i
+	return w.size() - 1
+
+static func _add(id: String, name: String, type: int, rar: int, mana: int, desc: String, d := {}) -> void:
+	var m := {"id": id, "name": name, "type": type, "rar": rar, "mana": mana, "desc": desc, "cd": 0.0, "rt": 0.0}
+	m.merge(d, true)
+	if type == T.PROJ:
+		var base := {"d": 0.0, "s": 50.0, "l": 1.5, "r": 0.25, "g": 0.0, "v": "bolt", "c": Color("ffe066"), "e": 0, "x": 0.0, "xd": 0.0,
+			"b": 0, "p": 0, "k": 2.0, "cr": 0.05, "sp": 0.0, "n": 1, "kind": "", "tk": 0, "tn": 0, "tt": 0.35, "home": 0.0, "chain": 0}
+		base.merge(m, true)
+		m = base
+	m["i"] = order.size()
+	index[id] = order.size()
+	db[id] = m
+	order.append(id)
+	if not m.get("hidden", false): by_rarity[rar].append(id)
+
+static func _build() -> void:
+	var P := T.PROJ
+	# ---------------------------------------------------------------- projectiles
+	var spark := {"d": 10.0, "s": 62.0, "l": 1.1, "c": Color("ffe066"), "cd": 0.05, "sp": 1.0}
+	_add("spark", "Spark Bolt", P, 0, 5, "A quick, honest bolt of light. Everybody's first power.", spark)
+	_add("spark_t", "Spark Bolt + Trigger", P, 1, 10, "Casts the next module wherever it hits.", _x(spark, {"tk": 1, "tn": 1}))
+	_add("spark_tm", "Spark Bolt + Timer", P, 1, 10, "Casts the next module mid-flight, after 0.3 s.", _x(spark, {"tk": 2, "tn": 1, "tt": 0.3}))
+	_add("spark_2t", "Spark Bolt + Twin Trigger", P, 2, 15, "Casts the next TWO modules wherever it hits.", _x(spark, {"tk": 1, "tn": 2}))
+	var pulse := {"d": 24.0, "s": 54.0, "l": 1.6, "r": 0.35, "v": "orb", "c": Color("ff6ad5"), "cd": 0.08}
+	_add("pulse", "Pulse Shot", P, 1, 16, "A dense orb of intent. Hits hard, flies straight.", pulse)
+	_add("pulse_t", "Pulse Shot + Trigger", P, 2, 24, "Pulse Shot that casts the next module on impact.", _x(pulse, {"tk": 1, "tn": 1}))
+	_add("nail", "Nine Mil", P, 0, 4, "Just a bullet. Fast, cheap, slightly embarrassing next to a wizard.", {"d": 9.0, "s": 120.0, "l": 0.8, "g": 0.1, "c": Color("fff3c4"), "sp": 2.0, "cr": 0.1})
+	_add("buck", "Buckshot", P, 0, 14, "Six pellets. Persuasive up close.", {"d": 7.0, "s": 78.0, "l": 0.4, "n": 6, "sp": 9.0, "cd": 0.22, "c": Color("ffc46b"), "k": 4.0})
+	_add("card", "Business Card", P, 0, 3, "Networking, weaponised. Reduces cast delay.", {"d": 7.0, "s": 84.0, "l": 0.7, "v": "card", "c": Color("f4f7ff"), "cd": -0.05, "p": 1})
+	_add("ball", "Superball", P, 0, 6, "Bounces up to eight times and gets angrier each time.", {"d": 9.0, "s": 34.0, "l": 4.0, "g": 0.7, "b": 8, "v": "ball", "c": Color("66ffb3"), "kind": "ball"})
+	_add("fire", "Fireball", P, 1, 24, "Classic. Explodes and sets things alight.", {"d": 18.0, "s": 40.0, "l": 2.0, "r": 0.4, "g": 0.15, "e": FIRE, "x": 3.6, "xd": 24.0, "v": "orb", "c": Color("ff7a2f"), "cd": 0.18})
+	_add("fire_t", "Fireball + Trigger", P, 2, 34, "Fireball that casts the next module in the blast.", {"d": 18.0, "s": 40.0, "l": 2.0, "r": 0.4, "g": 0.15, "e": FIRE, "x": 3.6, "xd": 24.0, "v": "orb", "c": Color("ff7a2f"), "cd": 0.18, "tk": 1, "tn": 1})
+	_add("frost", "Frost Shard", P, 0, 9, "Pierces once and chills. Enough chill freezes solid.", {"d": 13.0, "s": 58.0, "l": 1.2, "e": ICE, "p": 1, "v": "shard", "c": Color("8fe8ff"), "cd": 0.06})
+	_add("zap", "Lightning", P, 2, 28, "Instant strike that jumps to two more targets. Loves wet ones.", {"d": 32.0, "s": 0.0, "l": 38.0, "e": ZAP, "kind": "zap", "chain": 2, "c": Color("b7a0ff"), "cd": 0.2})
+	_add("laser", "Laser Pointer", P, 1, 11, "Hitscan. Pierces everyone in the meeting.", {"d": 12.0, "s": 0.0, "l": 70.0, "p": 99, "kind": "laser", "c": Color("ff3b5c"), "cd": 0.03})
+	_add("rocket", "Rocket", P, 2, 50, "Starts slow. Does not stay slow.", {"d": 25.0, "s": 24.0, "l": 3.0, "r": 0.4, "x": 5.5, "xd": 60.0, "v": "rocket", "c": Color("ffb35c"), "fl": F_ACCEL, "cd": 0.4, "rt": 0.3, "k": 10.0})
+	_add("nade", "Pocket Grenade", P, 0, 20, "Bounces, thinks about it, explodes. Also launches you.", {"d": 5.0, "s": 27.0, "l": 1.4, "g": 1.0, "b": 9, "x": 4.8, "xd": 42.0, "v": "ball", "c": Color("7bd15a"), "cd": 0.3, "k": 9.0, "kind": "nade"})
+	_add("saw", "Buzzsaw", P, 1, 20, "Chews through a crowd and ricochets back for seconds.", {"d": 15.0, "s": 34.0, "l": 2.4, "r": 0.6, "p": 14, "b": 3, "v": "disc", "c": Color("d7deea"), "cd": 0.12, "cr": 0.12})
+	_add("sign", "Street Sign Javelin", P, 1, 22, "STOP. Slow to throw, very final.", {"d": 58.0, "s": 72.0, "l": 2.0, "r": 0.4, "g": 0.35, "v": "sign", "c": Color("ff4242"), "cd": 0.35, "k": 14.0, "cr": 0.15, "p": 1})
+	_add("bees", "Angry Bees", P, 1, 18, "Five bees with one grievance.", {"d": 6.0, "s": 24.0, "l": 3.5, "n": 5, "sp": 26.0, "home": 9.0, "e": TOX, "v": "bee", "c": Color("ffcf33"), "cd": 0.1})
+	_add("cat", "Ghost Cat", P, 2, 30, "Pads through walls. Finds someone to dislike.", {"d": 36.0, "s": 17.0, "l": 5.0, "r": 0.5, "home": 6.0, "fl": F_PHASE, "v": "cat", "c": Color("c9b6ff"), "cd": 0.15, "p": 2})
+	_add("acid", "Acid Flask", P, 1, 24, "Shatters into a corrosive pool.", {"d": 14.0, "s": 30.0, "l": 3.0, "g": 0.9, "e": TOX, "x": 2.5, "xd": 10.0, "v": "ball", "c": Color("8dff4a"), "kind": "pool", "cd": 0.2})
+	_add("oil", "Olive Oil", P, 0, 12, "A slippery pool. Extra virgin, extra flammable.", {"d": 4.0, "s": 30.0, "l": 3.0, "g": 0.9, "e": OIL, "x": 2.5, "xd": 2.0, "v": "ball", "c": Color("a3913b"), "kind": "pool", "cd": 0.1})
+	_add("water", "Fire Hydrant", P, 0, 6, "A gush that soaks and shoves. Wet things conduct.", {"d": 4.0, "s": 40.0, "l": 0.8, "g": 0.4, "n": 3, "sp": 7.0, "e": WET, "v": "orb", "c": Color("4aa8ff"), "k": 8.0})
+	_add("molotov", "Molotov", P, 0, 18, "A bottle, a rag, a bad evening.", {"d": 8.0, "s": 28.0, "l": 3.0, "g": 1.0, "e": FIRE, "x": 3.0, "xd": 14.0, "v": "ball", "c": Color("ff9a3d"), "kind": "pool", "cd": 0.25})
+	_add("slash", "Crescent Slash", P, 1, 12, "A wide wave, short range. Cuts through everything.", {"d": 32.0, "s": 42.0, "l": 0.3, "r": 1.6, "p": 99, "v": "wave", "c": Color("7dffea"), "cd": 0.1, "k": 6.0})
+	_add("hubcap", "Hubcap Boomerang", P, 0, 9, "Comes back. Hits both ways.", {"d": 18.0, "s": 44.0, "l": 1.8, "r": 0.5, "p": 99, "fl": F_BOOMER, "v": "disc", "c": Color("a8c0d8"), "cd": 0.12})
+	_add("bowl", "Bowling Ball", P, 1, 26, "Rolls along the ground. Heavier than your problems.", {"d": 44.0, "s": 30.0, "l": 3.0, "r": 0.7, "g": 1.4, "p": 8, "b": 99, "v": "bigball", "c": Color("3a3f8f"), "kind": "roll", "k": 16.0, "cd": 0.3})
+	_add("plasma", "Plasma Globe", P, 2, 38, "Drifts slowly, arcing into everything nearby.", {"d": 9.0, "s": 11.0, "l": 4.0, "r": 0.7, "p": 99, "e": ZAP, "v": "bigorb", "c": Color("a48bff"), "kind": "plasma", "cd": 0.25})
+	_add("hole", "Black Hole", P, 3, 95, "Eats projectiles, monsters and frame rate.", {"d": 7.0, "s": 9.0, "l": 4.5, "r": 1.0, "p": 99, "fl": F_PHASE, "v": "hole", "c": Color("7a3cff"), "kind": "hole", "cd": 0.6, "rt": 0.6})
+	_add("nado", "Tornado", P, 2, 45, "Wanders forward, lifting and shredding.", {"d": 10.0, "s": 13.0, "l": 5.0, "r": 1.8, "p": 99, "v": "nado", "c": Color("c8e6e0"), "kind": "nado", "cd": 0.35})
+	_add("fworks", "Fireworks", P, 1, 26, "Bursts into eight sparks where it ends.", {"d": 12.0, "s": 38.0, "l": 0.8, "x": 2.5, "xd": 16.0, "v": "rocket", "c": Color("ff5ce1"), "kind": "fworks", "cd": 0.2})
+	_add("meteor", "Meteor", P, 3, 90, "Calls something large down onto the point you aim at.", {"d": 40.0, "s": 60.0, "l": 3.0, "r": 1.3, "e": FIRE, "x": 7.5, "xd": 120.0, "v": "bigorb", "c": Color("ff5a1f"), "kind": "meteor", "cd": 0.6, "rt": 0.4, "k": 14.0})
+	_add("sedan", "Yeet a Sedan", P, 3, 80, "You throw a car. It explodes. Insurance declined.", {"d": 95.0, "s": 32.0, "l": 4.0, "r": 1.7, "g": 0.8, "x": 6.5, "xd": 85.0, "e": FIRE, "v": "car", "c": Color("ff4d4d"), "cd": 0.7, "rt": 0.5, "k": 22.0})
+	_add("orbital", "Orbital Strike", P, 3, 110, "Paints a target. One second later, a satellite agrees.", {"d": 210.0, "s": 0.0, "l": 90.0, "x": 5.0, "e": 0, "kind": "orbital", "c": Color("5cf2ff"), "cd": 0.8, "rt": 0.8})
+	_add("nuke", "Tactical Nuke", P, 4, 200, "Please consider where you are standing.", {"d": 50.0, "s": 26.0, "l": 5.0, "r": 0.7, "g": 0.35, "x": 17.0, "xd": 420.0, "e": FIRE, "v": "rocket", "c": Color("fff200"), "cd": 1.5, "rt": 4.0, "k": 40.0})
+	_add("drone", "Desk Drone", P, 2, 60, "Deploys a hovering drone that zaps for 10 s.", {"d": 11.0, "s": 14.0, "l": 10.0, "p": 99, "v": "drone", "c": Color("5cf2ff"), "kind": "drone", "cd": 0.4, "rt": 0.4})
+	_add("saw0", "Chainsaw", P, 2, 1, "Point blank. Sets cast delay to ZERO and shortens recharge.", {"d": 9.0, "s": 30.0, "l": 0.09, "r": 0.9, "p": 99, "v": "wave", "c": Color("ffa94d"), "cd0": true, "rt": -0.17})
+	# static / utility casts
+	_add("boom", "Detonate", P, 1, 30, "Explodes exactly where it is cast. Made for triggers.", {"d": 0.0, "s": 0.0, "l": 0.0, "x": 5.0, "xd": 55.0, "kind": "boom", "c": Color("ffb35c"), "cd": 0.2, "k": 14.0})
+	_add("cryo", "Cryo Burst", P, 1, 28, "Flash-freezes everything around the cast point.", {"s": 0.0, "l": 0.0, "x": 6.0, "xd": 20.0, "e": ICE, "kind": "boom", "c": Color("8fe8ff"), "cd": 0.2})
+	_add("heal", "Healing Circle", P, 2, 55, "A warm ring that mends anyone standing in it.", {"s": 0.0, "l": 6.0, "r": 4.5, "d": 5.0, "kind": "heal", "c": Color("7dff9a"), "rt": 0.6})
+	_add("bubble", "Personal Space", P, 2, 50, "A bubble that stops hostile projectiles for 6 s.", {"s": 0.0, "l": 6.0, "r": 4.2, "kind": "shield", "c": Color("6ab8ff"), "rt": 0.6})
+	_add("stasis", "Buffering Zone", P, 2, 40, "Everything hostile inside loads at 25% speed.", {"s": 0.0, "l": 6.0, "r": 6.0, "kind": "slow", "c": Color("c7a6ff"), "rt": 0.4})
+	_add("tele", "Teleport Bolt", P, 1, 20, "You end up where it ends up.", {"d": 5.0, "s": 58.0, "l": 0.9, "g": 0.25, "v": "orb", "c": Color("4dffd2"), "kind": "tele", "cd": 0.1})
+	_add("blink", "Blink", P, 1, 14, "Skip twelve metres of your life.", {"s": 0.0, "l": 12.0, "kind": "blink", "c": Color("4dffd2"), "cd": 0.15, "rt": 0.25})
+	_add("lift", "Updraft", P, 0, 10, "Throws you skyward and scatters whoever was near.", {"s": 0.0, "l": 0.0, "x": 4.0, "xd": 8.0, "k": 14.0, "kind": "lift", "c": Color("d6fff4"), "cd": 0.1, "rt": 0.2})
+	# hidden projectiles used as sub-munitions and by monsters
+	_add("ember", "Ember", P, 0, 0, "", {"d": 8.0, "s": 24.0, "l": 0.9, "g": 0.5, "e": 0, "c": Color("ff8ae8"), "x": 1.6, "xd": 8.0, "hidden": true})
+	_add("tire", "Tire", P, 0, 0, "", {"d": 16.0, "s": 26.0, "l": 5.0, "r": 0.8, "g": 1.0, "b": 9, "v": "bigball", "c": Color("2b2b33"), "kind": "roll", "hidden": true, "k": 12.0})
+	_add("icicle", "Icicle", P, 0, 0, "", {"d": 14.0, "s": 40.0, "l": 3.0, "r": 0.4, "e": ICE, "v": "shard", "c": Color("9ff0ff"), "hidden": true})
+	_add("spit", "Spit", P, 0, 0, "", {"d": 12.0, "s": 26.0, "l": 3.0, "r": 0.4, "g": 0.8, "e": TOX, "v": "ball", "c": Color("a6ff4d"), "hidden": true})
+	_add("claw", "Claw", P, 0, 0, "", {"d": 14.0, "s": 26.0, "l": 0.14, "r": 1.3, "p": 99, "v": "wave", "c": Color("ffd0d0"), "hidden": true, "k": 8.0})
+	_add("lifeboat", "Lifeboat", P, 0, 0, "", {"d": 22.0, "s": 30.0, "l": 6.0, "r": 1.1, "g": 0.9, "x": 5.0, "xd": 24.0, "e": WET, "v": "car", "c": Color("ff9040"), "hidden": true, "k": 14.0})
+	_add("ad", "Pop-up Ad", P, 0, 0, "", {"d": 15.0, "s": 15.0, "l": 6.0, "r": 0.9, "home": 1.4, "v": "card", "c": Color("ff4fd8"), "hidden": true})
+
+	# ---------------------------------------------------------------- modifiers
+	var M := T.MOD
+	_add("dmg", "Protein Shake", M, 0, 5, "+10 damage.", {"m": {"dmg": 10.0}, "cd": 0.05})
+	_add("heavy", "Dead Weight", M, 1, 8, "+28 damage, half speed, more knockback.", {"m": {"dmg": 28.0, "smul": 0.5, "kb": 6.0}, "cd": 0.15})
+	_add("crit", "Sharp Eye", M, 1, 5, "+18% critical chance.", {"m": {"crit": 0.18}})
+	_add("fast", "Tailwind", M, 0, 3, "Projectiles fly 80% faster.", {"m": {"smul": 1.8, "dmg": 2.0}})
+	_add("lag", "Lag", M, 1, 6, "35% speed, triple lifetime, +50% damage.", {"m": {"smul": 0.35, "lmul": 3.0, "dmul": 1.5}})
+	_add("home", "Homing Instinct", M, 1, 14, "Projectiles curve toward enemies.", {"m": {"home": 7.0}})
+	_add("aim", "Aim Assist", M, 2, 18, "Snaps to the nearest enemy once, mid-flight.", {"m": {"fl": F_AUTOAIM}})
+	_add("bounce", "Rubber Coating", M, 0, 2, "+4 bounces.", {"m": {"bounce": 4, "lmul": 1.3}})
+	_add("pierce", "Needlepoint", M, 1, 14, "Pierces 3 more enemies.", {"m": {"pierce": 3}})
+	_add("big", "Growth Spurt", M, 1, 12, "Projectiles and blasts 60% larger.", {"m": {"size": 1.6, "dmg": 4.0}, "cd": 0.05})
+	_add("long", "Overtime", M, 0, 4, "+75% lifetime.", {"m": {"lmul": 1.75}, "cd": 0.03})
+	_add("nolla", "Instant Regret", M, 1, 1, "Lifetime of almost nothing. Pairs with Last Words.", {"m": {"lmul": 0.04}, "cd": -0.1})
+	_add("grav", "Gravity", M, 0, 1, "Projectiles fall. +6 damage for the drama.", {"m": {"grav": 0.9, "dmg": 6.0}})
+	_add("float", "Anti-Gravity", M, 0, 1, "Projectiles fall upward.", {"m": {"grav": -0.7}})
+	_add("focus", "Deep Focus", M, 0, 2, "Removes 15 degrees of spread.", {"m": {"spread": -15.0, "crit": 0.04}})
+	_add("m_fire", "Ignite", M, 0, 7, "Adds fire. Burns oil, melts ice.", {"m": {"el": FIRE, "dmg": 4.0}})
+	_add("m_ice", "Cold Shoulder", M, 0, 7, "Adds ice. Chills, then freezes.", {"m": {"el": ICE, "dmg": 3.0}})
+	_add("m_zap", "Static Cling", M, 1, 9, "Adds shock. Chains between wet targets.", {"m": {"el": ZAP, "dmg": 5.0}})
+	_add("m_tox", "Expired Milk", M, 0, 7, "Adds toxic. Poison ignores armour.", {"m": {"el": TOX, "dmg": 3.0}})
+	_add("m_wet", "Humidity", M, 0, 2, "Soaks targets. Sets up shock and freeze.", {"m": {"el": WET}})
+	_add("m_boom", "Explosive Temper", M, 2, 26, "Impacts explode.", {"m": {"expl": 3.2, "xdmg": 20.0}, "cd": 0.12})
+	_add("chain", "Chain Letter", M, 2, 20, "Hits forward themselves to two more victims.", {"m": {"chain": 2}})
+	_add("split", "Mitosis", M, 2, 22, "Splits into three weaker copies on impact.", {"m": {"split": 3}})
+	_add("steal", "Blood Drive", M, 2, 16, "Heals you for 6% of damage dealt.", {"m": {"steal": 0.06}})
+	_add("orbit", "Orbit", M, 1, 6, "Projectiles circle you instead. +60% lifetime.", {"m": {"fl": F_ORBIT, "lmul": 1.6, "pierce": 1}})
+	_add("spiral", "Corkscrew", M, 0, 2, "Spiral path. +5 damage.", {"m": {"fl": F_SPIRAL, "dmg": 5.0}})
+	_add("sine", "Zigzag", M, 0, 1, "Weaves side to side. +4 damage.", {"m": {"fl": F_SINE, "dmg": 4.0}, "cd": -0.02})
+	_add("boomr", "Return to Sender", M, 1, 6, "Projectiles come back to you.", {"m": {"fl": F_BOOMER, "pierce": 1, "lmul": 1.4}})
+	_add("accel", "Momentum", M, 0, 5, "Accelerates forever. Long shots hit harder.", {"m": {"fl": F_ACCEL | F_FAR}})
+	_add("phase", "Noclip", M, 2, 12, "Passes through walls and terrain.", {"m": {"fl": F_PHASE}})
+	_add("t_fire", "Burnout", M, 1, 10, "Leaves a trail of fire.", {"m": {"tr": FIRE}})
+	_add("t_tox", "Slug Trail", M, 1, 8, "Leaves a trail of acid.", {"m": {"tr": TOX}})
+	_add("t_oil", "Leaky Tank", M, 0, 4, "Leaves a trail of oil. Now find a spark.", {"m": {"tr": OIL}})
+	_add("kb", "Rejection", M, 0, 3, "Huge knockback.", {"m": {"kb": 16.0, "dmg": 3.0}})
+	_add("quick", "Quick Hands", M, 0, 4, "-0.12 s cast delay.", {"cd": -0.12, "m": {}})
+	_add("rech", "Power Nap", M, 1, 8, "-0.35 s recharge time.", {"rt": -0.35, "cd": -0.05, "m": {}})
+	_add("mana", "Second Wind", M, 1, -30, "Refunds 30 mana.", {"m": {}, "cd": 0.1})
+	_add("critwet", "Dry Humour", M, 1, 6, "Always crits wet targets.", {"m": {"fl": F_CRITWET}})
+	_add("critburn", "Kick Them While They're Hot", M, 1, 6, "Always crits burning targets.", {"m": {"fl": F_CRITBURN}})
+	_add("blood", "Donate Plasma", M, 2, 0, "Costs 3 HP per cast. Damage x1.7.", {"m": {"dmul": 1.7, "fl": F_BLOOD}})
+	_add("gold", "Pay to Win", M, 2, 4, "Costs 2 coins per projectile. +34 damage.", {"m": {"dmg": 34.0, "fl": F_GOLD}})
+	_add("chaos", "Mystery Flavour", M, 0, 3, "Random element each cast. +7 damage.", {"m": {"dmg": 7.0, "fl": F_CHAOS}})
+	_add("glass", "Unhinged", M, 3, 20, "Damage x2.2, spread +14.", {"m": {"dmul": 2.2, "spread": 14.0}, "cd": 0.08})
+	_add("omg", "Main Character", M, 4, 35, "Damage x3, size x1.5, homing.", {"m": {"dmul": 3.0, "size": 1.5, "home": 5.0}, "cd": 0.2})
+	# triggers as modifiers
+	_add("add_t", "Add Trigger", M, 2, 10, "The next projectile casts the module after it on hit.", {"trig": TRIG_HIT, "m": {}})
+	_add("add_tm", "Add Timer", M, 2, 12, "The next projectile casts the module after it in 0.35 s.", {"trig": TRIG_TIMER, "m": {}})
+	_add("add_d", "Last Words", M, 2, 12, "The next projectile casts the module after it when it expires.", {"trig": TRIG_DEATH, "m": {}})
+
+	# ---------------------------------------------------------------- multicasts
+	var X := T.MULTI
+	_add("x2", "Double Cast", X, 0, 0, "Casts 2 modules at once. Modifiers before it apply to both.", {"draw": 2})
+	_add("x3", "Triple Cast", X, 1, 2, "Casts 3 modules at once.", {"draw": 3})
+	_add("x4", "Quad Cast", X, 2, 5, "Casts 4 modules at once.", {"draw": 4})
+	_add("x8", "Group Project", X, 3, 30, "Casts 8 modules at once. One of them does the work.", {"draw": 8})
+	_add("s2", "Double Scatter", X, 0, 0, "Casts 2 modules with +10 spread.", {"draw": 2, "m": {"spread": 10.0}})
+	_add("s3", "Triple Scatter", X, 0, 1, "Casts 3 modules with +20 spread.", {"draw": 3, "m": {"spread": 20.0}})
+	_add("fork", "Fork", X, 0, 1, "Casts 2 modules in a V.", {"draw": 2, "form": [-12.0, 12.0]})
+	_add("trident", "Trident", X, 1, 3, "Casts 3 modules in a fan.", {"draw": 3, "form": [-18.0, 0.0, 18.0]})
+	_add("back", "Watch Your Six", X, 0, 0, "Casts 2 modules: one ahead, one behind.", {"draw": 2, "form": [0.0, 180.0]})
+	_add("penta", "Pentagram", X, 2, 5, "Casts 5 modules in every direction.", {"draw": 5, "form": [0.0, 72.0, 144.0, 216.0, 288.0]})
+
+	# ---------------------------------------------------------------- logic
+	var L := T.META
+	_add("dup2", "Copy-Paste", L, 2, 20, "Plays the next module twice.", {"dup": 2, "cd": 0.1})
+	_add("dup3", "Reply All", L, 3, 45, "Plays the next module three times.", {"dup": 3, "cd": 0.2})
+	_add("alpha", "First Impression", L, 2, 20, "Replays the first module in this power, for free.", {"copy": "first"})
+	_add("gamma", "Last Laugh", L, 2, 20, "Replays the last module in this power, for free.", {"copy": "last"})
+	_add("omega", "Everything Everywhere", L, 4, 140, "Replays every other module in this power.", {"copy": "all", "cd": 0.4})
+	_add("refresh", "Refresh", L, 3, 20, "Instantly restarts the sequence. Recharge set to zero.", {"refresh": true})
+	_add("if_low", "If: Low HP", L, 1, 0, "Next module only fires below 50% HP. Otherwise it is skipped.", {"cond": "low"})
+	_add("if_air", "If: Airborne", L, 1, 0, "Next module only fires while you are in the air.", {"cond": "air"})
+	_add("if_mob", "If: Surrounded", L, 1, 0, "Next module only fires with 3+ enemies nearby.", {"cond": "mob"})
+	_add("if_alt", "If: Every Other", L, 1, 0, "Next module only fires every second cast.", {"cond": "alt"})
+
+	# ---------------------------------------------------------------- passives
+	var S := T.PASSIVE
+	_add("p_shoes", "Limited Sneakers", S, 0, 0, "+15% movement speed while equipped.", {"pas": {"speed": 0.15}})
+	_add("p_jump", "Trampoline Soles", S, 1, 0, "+1 jump while equipped.", {"pas": {"jumps": 1}})
+	_add("p_batt", "Power Bank", S, 1, 0, "+35% mana regen on both powers.", {"pas": {"regen": 0.35}})
+	_add("p_hard", "Hard Hat", S, 1, 0, "-15% damage taken.", {"pas": {"armor": 0.15}})
+	_add("p_heal", "Chicken Soup", S, 1, 0, "Regenerate 1.5 HP per second.", {"pas": {"hps": 1.5}})
+	_add("p_gold", "Side Hustle", S, 1, 0, "+30% coins.", {"pas": {"gold": 0.3}})
+	_add("p_dash", "Espresso", S, 2, 0, "Dash recharges 40% faster.", {"pas": {"dash": 0.4}})
+	_add("p_crit", "Horoscope", S, 2, 0, "+10% crit on everything. The stars insist.", {"pas": {"crit": 0.1}})
+
+static func _x(a: Dictionary, b: Dictionary) -> Dictionary:
+	var d := a.duplicate()
+	d.merge(b, true)
+	return d
+
+# -------------------------------------------------------------------- potentials
+const POT_KINDS := [
+	{"n": "Rapid", "delay": 0.45, "rech": 0.8, "mana": 0.9, "regen": 1.15, "cap": -1, "spread": 3.0},
+	{"n": "Patient", "delay": 1.5, "rech": 1.2, "mana": 1.7, "regen": 1.1, "cap": 2, "spread": -2.0},
+	{"n": "Deep", "delay": 1.1, "rech": 1.0, "mana": 2.0, "regen": 0.8, "cap": 1, "spread": 0.0},
+	{"n": "Restless", "delay": 0.8, "rech": 0.35, "mana": 0.8, "regen": 1.5, "cap": -1, "spread": 2.0},
+	{"n": "Vast", "delay": 1.2, "rech": 1.7, "mana": 1.3, "regen": 1.0, "cap": 5, "spread": 1.0},
+	{"n": "Precise", "delay": 0.95, "rech": 0.95, "mana": 1.0, "regen": 1.0, "cap": 0, "spread": -8.0},
+	{"n": "Balanced", "delay": 0.9, "rech": 0.9, "mana": 1.1, "regen": 1.1, "cap": 1, "spread": 0.0},
+]
+const POT_NOUN := ["Hunch", "Talent", "Calling", "Obsession", "Destiny"]
+const AFFIX := [
+	{"k": "fire", "t": "+30% fire damage"}, {"k": "ice", "t": "+30% ice damage"}, {"k": "zap", "t": "+30% shock damage"},
+	{"k": "tox", "t": "+30% toxic damage"}, {"k": "crit", "t": "+12% crit chance"}, {"k": "size", "t": "+25% blast radius"},
+	{"k": "speed", "t": "+30% projectile speed"}, {"k": "save", "t": "15% chance to refund mana"},
+]
+
+static func roll_potential(rng: RandomNumberGenerator, tier: float) -> Dictionary:
+	var w := [maxf(0.6 - tier * 0.12, 0.02), 0.6, 0.22 + tier * 0.08, 0.05 + tier * 0.06, 0.005 + tier * 0.025]
+	var rar := pick_weighted(rng, w)
+	var k: Dictionary = POT_KINDS[rng.randi() % POT_KINDS.size()]
+	var q := 1.0 + rar * 0.42 + rng.randf() * 0.25
+	var shuffle := rng.randf() < 0.32 - rar * 0.05
+	if shuffle: q *= 1.3
+	var casts := 1
+	if rng.randf() < 0.14 + rar * 0.05: casts = 2 + (1 if rng.randf() < 0.25 else 0)
+	var p := {
+		"name": "%s %s" % ["Chaotic" if shuffle else k.n, POT_NOUN[rar]], "rar": rar, "shuffle": shuffle, "casts": casts,
+		"delay": snappedf(clampf(rng.randf_range(0.14, 0.34) * k.delay / sqrt(q), 0.03, 1.0), 0.01),
+		"rech": snappedf(clampf(rng.randf_range(0.4, 0.95) * k.rech / sqrt(q), 0.05, 3.0), 0.01),
+		"mana": int(rng.randf_range(95, 145) * k.mana * q), "regen": int(rng.randf_range(32, 48) * k.regen * q),
+		"cap": clampi(int(3 + rar * 1.9 + rng.randi() % 3 + k.cap + (2 if shuffle else 0)), 2, 18),
+		"spread": snappedf(k.spread + rng.randf_range(-1.0, 3.0), 0.5), "always": "", "affix": {}}
+	if rar >= 2 and rng.randf() < 0.12 + rar * 0.08:
+		p.always = ["spark", "m_fire", "m_ice", "m_zap", "home", "bounce", "crit", "big", "pierce", "dmg", "steal", "chain"][rng.randi() % 12]
+	if rng.randf() < 0.2 + rar * 0.18: p.affix = AFFIX[rng.randi() % AFFIX.size()]
+	return p
+
+static func starter_potential(right: bool) -> Dictionary:
+	if right:
+		return {"name": "Bad Temper", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.3, "rech": 0.9, "mana": 90, "regen": 26, "cap": 3, "spread": 0.0, "always": "", "affix": {}}
+	return {"name": "Latent Spark", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.13, "rech": 0.32, "mana": 110, "regen": 42, "cap": 5, "spread": 1.0, "always": "", "affix": {}}
