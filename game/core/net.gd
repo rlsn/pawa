@@ -24,6 +24,7 @@ var _h := {}
 var _hello := {}
 var _ping_t := 0.0
 
+var quiet := 0.0                # seconds since anything arrived from the server
 func _ready() -> void: process_mode = Node.PROCESS_MODE_ALWAYS
 
 func on(op: String, cb: Callable) -> void: _h[op] = cb
@@ -54,6 +55,7 @@ func _tx(target: int, op: String, args: Array) -> void:
 	bytes_out += b.size()
 	ws.send(b, WebSocketPeer.WRITE_MODE_BINARY)
 
+func shaky() -> bool: return online and quiet > 5.0
 func default_url() -> String:
 	if OS.has_feature("web"):
 		var u = JavaScriptBridge.eval("(window.PAWA_WS||((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws'))", true)

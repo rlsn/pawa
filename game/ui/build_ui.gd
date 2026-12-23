@@ -198,6 +198,7 @@ static func mod_rows(id: String) -> Array:
 	## What a module does, in numbers: [label, value, optional good (1) or bad (-1)].
 	var m := Mods.get_mod(id); var ls := []
 	if m.type != Mods.T.PASSIVE: ls.append(["Mana", str(m.mana) if m.mana >= 0 else "+%d" % -m.mana])
+	else: ls.append(["Always on", Loc.t("both hands add up")])
 	if m.type == Mods.T.PROJ:
 		if m.d > 0: ls.append(["Damage", ("%d × %d" % [m.n, m.d]) if m.n > 1 else str(int(m.d))])
 		if m.x > 0: ls.append(["Blast", Loc.f("{0} within {1} m", [int(m.xd), "%.1f" % m.x])])

@@ -49,6 +49,7 @@ func setup(progress := Callable()) -> void:
 	data = load("res://data/world.res")
 	H = data.heights
 	blk = data.block
+	if not data.poi.any(func(p): return p.id >= Extras.FROM): data.poi.append_array(Extras.list(height))
 	if progress.is_valid(): await progress.call(0.15, "Unrolling the terrain")
 	_textures()
 	_terrain()

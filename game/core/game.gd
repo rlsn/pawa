@@ -82,7 +82,7 @@ func _ready() -> void:
 	Net.on("build", func(f, a): peer_builds[f] = a[0])
 	Net.on("prop", func(_f, a): World.I.break_prop(a[0], a[1], a[2], a[3], a[4]))
 	Net.on("chat", func(f, a): toast("%s: %s" % [name_of(f), str(a[0]).left(120)], Color("e8ecf4")))
-	Net.on("world", _on_world); Net.on("wsync", func(_f, a): if not Net.is_host: _apply_state(a[0]))
+	Net.on("mark", _on_mark); Net.on("world", _on_world); Net.on("wsync", func(_f, a): if not Net.is_host: _apply_state(a[0]))
 	Net.peer_in.connect(_peer_in); Net.peer_out.connect(_peer_out)
 	Net.host_changed.connect(func():
 		if player: player.pid = Net.my_id
@@ -146,7 +146,7 @@ func rebind(id: String, k: int) -> void:
 func end_session() -> void:
 	session += 1
 	for id in puppets: puppets[id].queue_free()
-	puppets.clear(); peer_builds.clear(); _wage = 0.0
+	puppets.clear(); peer_builds.clear(); marks.clear(); _wage = 0.0
 	for k in buff: buff[k] = 0.0
 	if boss: boss = null; boss_changed.emit()
 
@@ -171,6 +171,51 @@ func stat(k: String) -> float: return _pas.get(k, 0.0)
 func max_hp() -> float: return 100.0 + hearts * 25.0 + stat("hp")
 func dmg_mult() -> float: return (1.0 + stat("dmg")) * (1.6 if buff.rage > 0.0 else 1.0)
 func tier() -> int: return bosses_down.size()
+func boss_locked(k: String) -> bool: return k == "algorithm" and tier() < 5 and not bosses_down.has(k)
+
+var _next := ""
+func next_boss() -> Dictionary:
+	## The stop worth suggesting: the nearest boss that can be fought now. It sticks until another one is clearly closer, and nobody has to follow it.
+	if player == null: return {}
+	var at := Vector2(player.global_position.x, player.global_position.z); var best := {}; var bd := 1e9
+	for a in Geo.ARENAS:
+		if bosses_down.has(a.boss) or boss_locked(a.boss): continue
+		var d := at.distance_to(a.p) * (0.6 if a.boss == _next else 1.0)
+		if d < bd: bd = d; best = a
+	_next = best.get("boss", "")
+	return best
+
+func ride_with(id: int) -> String:
+	## A station you have not unlocked still opens while a teammate is near it. Returns their name.
+	var at: Vector3 = poi.nodes[id].d.p
+	for q in puppets.values(): if q.got and q.global_position.distance_to(at) < 220.0: return q.pname
+	return ""
+
+const MARK_LIFE := 25.0
+var marks := {}                # peer id -> {p, k, b, t}: where somebody signalled, and what for
+var _mark_t := -9.0
+func signal_team() -> void:
+	## One key, three meanings: down is a call for help, by a boss it says you are ready, anywhere else it gathers people where you look.
+	if player == null or stats.time - _mark_t < 1.2: return
+	_mark_t = stats.time; var p := player.center() if player.down else player.aim_point(); var k := "help" if player.down else "here"; var b := ""
+	if p.distance_to(player.global_position) > 160.0: p = player.center()
+	if k == "here":
+		for id in poi.nodes:
+			var d: Dictionary = poi.nodes[id].d
+			if d.t == "beacon" and not boss_locked(d.boss) and (d.p.distance_to(player.global_position) < 14.0 or d.p.distance_to(p) < 14.0): k = "boss"; b = d.boss; p = d.p + Vector3.UP * 3.0
+	Net.cast_all("mark", [p, k, b])
+
+func _on_mark(f: int, a: Array) -> void:
+	if not playing: return
+	marks[f] = {"p": a[0], "k": a[1], "b": a[2], "t": MARK_LIFE}; var mine := f == Net.my_id
+	Fx.shell(a[0], 2.5, HERO_COLORS[(color if mine else Net.peers.get(f, {}).get("color", 0)) % 8], 0.5); Sfx.play("horn" if a[1] == "help" and not mine else "ui", -10.0 if a[1] == "help" else -4.0, 1.4)
+	if mine: return
+	var n := name_of(f); var s := ""
+	match a[1]:
+		"help": s = Loc.f("{0} needs a hand", [n])
+		"boss": s = Loc.f("{0} is ready for {1}", [n, Loc.t(Geo.BOSS_NAME.get(a[2], ""))])
+		_: s = Loc.f("{0} wants everyone here", [n])
+	toast(s, Color("ff7a7a") if a[1] == "help" else Color("ffd23f"))
 
 func touch() -> void:
 	recompute(); changed.emit(); _build_dirty = 0.4
@@ -294,6 +339,7 @@ func _boss_dead(b: Boss) -> void:
 	else: toast(Loc.t("Your team won without you. Join the next fight to earn its rewards."), Color("9fe8ff"))
 	banner.emit(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Loc.f("{0} of 6 world bosses down", [bosses_down.size()]), Color("ffd23f"))
 	Sfx.play("victory", 0.0)
+	later(9.0, func(): if tier() < 6: toast(Loc.f("The camp near {0} got tougher and richer. It is on your map.", [Loc.t(Geo.BOSS_NAME[b.type])]), Color("ff9f5a")))
 	boss = null; boss_changed.emit()
 	if bosses_down.size() >= 6 and not won:
 		won = true
@@ -362,6 +408,9 @@ func _on_world(_f: int, a: Array) -> void:
 func _process(dt: float) -> void:
 	if not playing or player == null: return
 	stats.time += dt
+	for f in marks.keys():
+		marks[f].t -= dt
+		if marks[f].t <= 0.0: marks.erase(f)
 	for k in buff:
 		if buff[k] > 0.0:
 			buff[k] -= dt

@@ -191,3 +191,42 @@ func s_session() -> void:
 	# keys
 	Game.rebind("jump", KEY_F); check("U4 taking a used key swaps the two", Game.key("jump") == KEY_F and Game.key("use") == KEY_SPACE); var e := InputEventKey.new(); e.physical_keycode = KEY_F; check("U4 the new key does the new thing", Game.act_of(e) == "jump")
 	Game.save(); Game.settings.keys = {}; Game.load_save(); check("U4 keys survive a restart", Game.key("jump") == KEY_F); Game.settings.keys = {}; Game.reset_profile(); Game.save()
+
+# ------------------------------------------------------------------ getting around
+func ride(from: Vector3, to: Vector3, high: float) -> bool:      # stand on a pad and fly to a place: hold forward, or wait until you are above it
+	return await _ride(from, to, high, true) or await _ride(from, to, high, false)
+
+func _ride(from: Vector3, to: Vector3, high: float, early: bool) -> bool:
+	go(from.x, from.z, 0.0); P.global_position = from + Vector3.UP * 0.4; P.velocity = Vector3.ZERO; P.pitch = 0.0
+	for i in 420:
+		var d := to - P.global_position; var flat := Vector2(d.x, d.z).length(); P.yaw = atan2(-d.x, -d.z)
+		P.bot = {"x": 1, KEY_W: flat > 0.8 and (early or P.global_position.y > high)}
+		if P.is_on_floor() and P.global_position.y > high - 1.0 and flat < 9.0: return true
+		await get_tree().physics_frame
+	print("    stopped at ", P.global_position.snapped(Vector3.ONE * 0.1), " wanted ", to.snapped(Vector3.ONE * 0.1)); return false
+
+func s_places() -> void:
+	Enemies.I.paused = true; P.god = true; var poi := Game.poi; var few := not "--all" in OS.get_cmdline_user_args()
+	var at := func(p: Vector2) -> Vector3: return Vector3(p.x, World.I.height(p.x, p.y), p.y)
+	var steps: Array = [at.call(Extras.CLIMB_FOOT)]; for c in Extras.CLIMB: steps.append(c + Vector3(0, 0, 2.6))
+	var top := {}; for id in poi.nodes: var d: Dictionary = poi.nodes[id].d; if d.t == "chest" and d.p.y > 200.0 and d.p.x < 0.0: top = d
+	for i in steps.size():
+		var to: Vector3 = Extras.CLIMB[i] if i < Extras.CLIMB.size() else top.p; check("W2 climb, step %d" % (i + 1), await ride(steps[i], to, to.y + 0.5))
+	var ok := 0; var list: Array = Extras.ROOFS.slice(0, 3 if few else 99)
+	for r in list:
+		var c := {}; for id in poi.nodes: var d: Dictionary = poi.nodes[id].d; if d.get("roof", false) and absf(d.p.y - r[1]) < 0.1 and (c.is_empty() or Vector2(d.p.x, d.p.z).distance_to(r[0]) < Vector2(c.p.x, c.p.z).distance_to(r[0])): c = d
+		if await ride(at.call(r[0]), c.p, c.p.y + 0.5): ok += 1
+	check("W7 rooftops can be reached from their pads (%d of %d)" % [ok, list.size()], ok == list.size())
+	var gap := 1e9; for a in Enemies.I.camps: for b in Enemies.I.camps: if a.id < b.id: gap = minf(gap, a.p.distance_to(b.p))
+	check("W2 camps keep their distance (%.0f m)" % gap, gap > 90.0); check("W2 the snow has %d camps" % Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size(), Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size() >= 5)
+	# finding your way
+	var hide := {}; for id in poi.nodes: if poi.nodes[id].d.t == "gacha" and not Game.found.has(str(id)): hide = poi.nodes[id].d; break
+	go(hide.p.x + 2.5, hide.p.z, 0.5); await wait(0.6); check("W7 a machine seen up close is on the map from then on", Game.found.has(str(hide.id)))
+	Game.bosses_down = {}; check("W1 the finale is never suggested while it is locked", not Game.next_boss().is_empty() and Game.next_boss().boss != "algorithm" and Game.boss_locked("algorithm"))
+	for b in ["oldgrowth", "abszero", "gridlock", "meltdown", "hermit"]: Game.bosses_down[b] = true
+	check("W1 and it is once the others are down", Game.next_boss().get("boss", "") == "algorithm" and not Game.boss_locked("algorithm")); Game.bosses_down = {}
+	poi.bled = 0.0; var first := Loot.blood(0, poi._bled()); poi.bled = 1.0; poi.bled_at = Game.stats.kills; var again := Loot.blood(0, poi._bled()); Game.stats.kills += 8; check("B7 the blood bank pays less at once, and in full after a fight (%d, %d, %d)" % [first, again, Loot.blood(0, poi._bled())], again < first and Loot.blood(0, poi._bled()) == first)
+	Game.ui.show_perks(["insure", "crit", "dash"]); await wait(1.2); var ev := InputEventKey.new(); ev.physical_keycode = KEY_2; ev.pressed = true; Input.parse_input_event(ev); await wait(0.3)
+	check("U7 a number key points at a perk but does not take it", Game.ui.over.visible and Game.perks.is_empty()); ev = InputEventKey.new(); ev.physical_keycode = KEY_ENTER; ev.pressed = true; Input.parse_input_event(ev); await wait(0.6)
+	check("U7 Enter takes it", Game.perks == ["crit"] and not Game.ui.over.visible); Game.perks = []
+	var miss := [Kit.lacks("Bob 小明"), Kit.lacks("민준"), Kit.lacks("Žofie")]; check("U9 only names in unusual letters ask for another font %s" % str(miss), miss[0].is_empty() and miss[1] == ["names_kr.woff2"])

@@ -9,7 +9,7 @@ var on_quit: Callable
 var on_color := func(): pass
 var had_lock := false             # pointer lock has worked at least once
 var soft := false                 # lock unavailable (some embeds): look with the bare cursor
-var _names := false
+var _names := {}                  # name fonts asked for
 var pointer: Control              # our own cursor, for panels opened while the mouse stays captured
 var at := Vector2.ZERO            # where it is
 var tries := 0
@@ -28,8 +28,9 @@ func _ready() -> void:
 	Net.lost.connect(func(r):
 		if Game.playing: Game.toast(Loc.t(r) + "  " + Loc.t("The world continues solo."), Kit.RED)
 		else: say(Loc.t(r), true))
-	Net.peer_in.connect(func(id): if Loc.is_cjk(Game.name_of(id)): want_names())
-	Net.joined.connect(func(): for p in Net.peers.values(): if Loc.is_cjk(p.name): want_names())
+	Net.peer_in.connect(func(id): want_names(Game.name_of(id)))
+	Net.joined.connect(func(): for p in Net.peers.values(): want_names(p.name))
+	want_names(Game.settings.name)
 
 func say(t: String, bad := false) -> void:
 	menu.status = t; menu.status_bad = bad
@@ -42,17 +43,20 @@ func rescale() -> void:
 
 func set_lang(l: String) -> void:
 	Game.settings.lang = l; Loc.set_lang(l); menu.relang(); Game.lang_changed.emit(); Game.save()
-	if OS.has_feature("web"): JavaScriptBridge.eval("document.documentElement.lang='%s'" % {"en": "en", "zh": "zh-Hans", "ja": "ja"}[Loc.lang], true)
+	if OS.has_feature("web"): JavaScriptBridge.eval("document.documentElement.lang='%s';try{localStorage.setItem('pawa_lang','%s')}catch(e){}" % [{"en": "en", "zh": "zh-Hans", "ja": "ja"}[Loc.lang], Loc.lang], true)      # the loading page reads it next time
 
-func want_names() -> void:
-	## Player names can use any character, so a wide font is fetched the first time one shows up.
-	if _names or not OS.has_feature("web"): return
-	_names = true; var h := HTTPRequest.new(); add_child(h)
+func want_names(s: String) -> void:
+	## Player names can use any character, so a wider font is fetched the first time a letter is missing.
+	if OS.has_feature("web"): for n in Kit.lacks(s): _fetch_names(n)
+
+func _fetch_names(n: String) -> void:
+	if _names.has(n): return
+	_names[n] = true; var h := HTTPRequest.new(); add_child(h)
 	h.request_completed.connect(func(res, code, _hd, body):
 		h.queue_free()
-		if res == HTTPRequest.RESULT_SUCCESS and code == 200: var f := FontFile.new(); f.data = body; Loc.names_font = f; Kit.reset_fonts(); menu.relang()
-		else: _names = false)
-	h.request(str(JavaScriptBridge.eval("new URL('names.woff2',location.href).href", true)))
+		if res == HTTPRequest.RESULT_SUCCESS and code == 200: var f := FontFile.new(); f.data = body; Loc.names[n] = f; Kit.reset_fonts(); menu.relang()
+		else: _names.erase(n))
+	h.request(str(JavaScriptBridge.eval("new URL('%s',location.href).href" % n, true)))
 
 # ------------------------------------------------------------------ flow
 func progress(f: float, t: String) -> void:
@@ -87,7 +91,7 @@ func copy_invite() -> void:
 func open_museum() -> void: menu.close(); museum.open()
 func close_museum() -> void: museum.close(); menu.open("title")
 
-func open_pause() -> void: close_all(false); menu.status = ""; menu.open("pause"); Game.ui_open = true; _unlock()
+func open_pause() -> void: close_all(false); _noticed_exit(); menu.status = ""; menu.open("pause"); Game.ui_open = true; _unlock()
 
 # ------------------------------------------------------------------ panels and mouse
 func looking() -> bool: return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (soft and want_lock)
@@ -128,12 +132,17 @@ func full(toggle := false) -> void:
 		full_t = -1.0; lock_t = 0.6; tries = 3; JavaScriptBridge.eval("(()=>{const d=document;if(!d.fullscreenEnabled||d.fullscreenElement||innerHeight>=screen.height-1)return;d.documentElement.requestFullscreen({navigationUI:'hide'}).catch(()=>{})})()", true)
 	elif toggle: JavaScriptBridge.eval("document.fullscreenElement&&document.exitFullscreen().catch(()=>{})", true)
 
+func _noticed_exit() -> void:
+	## Left full screen on purpose: then that is the setting, and nothing drags the player back in.
+	if OS.has_feature("web") and Game.settings.full and JavaScriptBridge.eval("(()=>{const l=!!window.pawaLeft;window.pawaLeft=false;return l})()", true): Game.settings.full = false; Game.save()
+
 func set_full(on: bool) -> void: Game.settings.full = on; full(true); Game.save()
 func in_title() -> bool: return menu.visible and menu.mode == "title"
 
 func close_all(relock := true) -> void:
 	build.close(); map.close()
 	if menu.mode == "pause":
+		_noticed_exit()
 		if relock and menu.visible: full()       # Esc leaves full screen in most browsers, so resuming goes back
 		menu.close()
 	if over.visible: return
@@ -158,6 +167,7 @@ func _input(e: InputEvent) -> void:
 				if map.visible: close_all()
 				else: open_map(false)
 				get_viewport().set_input_as_handled()
+			"ping": if not Game.ui_open: Game.signal_team(); get_viewport().set_input_as_handled()
 			_: if e.physical_keycode == KEY_ESCAPE and menu.listen == "":
 				if build.visible and not build.drag.is_empty(): build.drag = {}
 				elif Game.ui_open: close_all()

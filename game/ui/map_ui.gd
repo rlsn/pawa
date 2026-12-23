@@ -18,7 +18,7 @@ func _draw() -> void:
 	var pw := clampf(S.x * 0.32, 400.0, 500.0); var m := minf(S.y - 80.0, S.x - pw - 100.0); var o := Vector2(40, (S.y - m) * 0.5)
 	Kit.box(self, Rect2(o - Vector2(6, 6), Vector2(m + 12, m + 12)), Color.WHITE, Color(0, 0, 0, 0), 0, 16); draw_texture_rect(tex, Rect2(o, Vector2(m, m)), false, Color(0.93, 0.93, 0.97))
 	var w2 := func(p: Vector3) -> Vector2: return o + (Vector2(p.x, p.z) + Vector2(1024, 1024)) / 2048.0 * m
-	var tip := {}
+	var tip := {}; var pl := Game.player; var here := pl.global_position; var nxt := Game.next_boss()
 	# metro lines join the towns, spurs run out to the arenas
 	var st := {}
 	for id in Game.poi.nodes: var d: Dictionary = Game.poi.nodes[id].d; if d.t == "station": st[d.n] = w2.call(d.p)
@@ -31,22 +31,26 @@ func _draw() -> void:
 	for i in 6: link.call(ring[i], ring[(i + 1) % 6], Kit.SUN)
 	link.call("Mellow Springs", "City Plaza", Kit.HOT); link.call("City Plaza", "North Terminal", Kit.HOT); link.call("North Terminal", "Overtime Lodge", Kit.HOT)
 	for a in [["Camp Burnout", "OLD GROWTH"], ["Overtime Lodge", "ABSOLUTE ZERO"], ["Route 99 Rest Stop", "THE GRIDLOCK"], ["Sector 7 Gate", "MELTDOWN"], ["Costa Nada", "HERMIT CRUISE"]]: link.call(a[0], a[1] + " Outskirts", Kit.ICE)
+	if not nxt.is_empty() and not travel:      # a suggestion, not an order
+		var a: Vector2 = w2.call(here); var b: Vector2 = w2.call(Vector3(nxt.p.x, 0, nxt.p.y)); draw_dashed_line(a, b, Color(Kit.INK, 0.8), 6.0, 13.0); draw_dashed_line(a, b, Color.WHITE, 2.6, 13.0)
+	tip = _places(w2, here, tip)
 	for id in Game.poi.stock:
 		var q: Vector2 = w2.call(Game.poi.stock[id].d.p) + Vector2(-19, 0); var h := hot("s%d" % id, Rect2(q - Vector2(12, 12), Vector2(24, 24))); Kit.box(self, Rect2(q - Vector2(10, 10), Vector2(20, 20)).grow(h * 3), Color("ff8ac0"), Kit.INK, 3, 6); draw_texture_rect(Icons.tex("coin"), Rect2(q - Vector2(6, 6), Vector2(12, 12)), false)
 		if hover == "s%d" % id: tip = {"p": q, "t": Loc.t(Game.poi.stock[id].d.n), "s": Loc.t("Shop")}
 	for id in Game.poi.nodes:
 		var d: Dictionary = Game.poi.nodes[id].d; var q: Vector2 = w2.call(d.p)
 		if d.t == "station":
-			var known: bool = Game.stations.has(str(id)); var h := hot("t%d" % id, Rect2(q - Vector2(14, 14), Vector2(28, 28)), _ride.bind(d) if known and travel else Callable()); var pulse := (0.5 + 0.5 * sin(age * 5.0)) * 4.0 if known and travel else 0.0
+			var pal := Game.ride_with(id) if not Game.stations.has(str(id)) else ""; var known: bool = Game.stations.has(str(id)) or pal != ""; var h := hot("t%d" % id, Rect2(q - Vector2(14, 14), Vector2(28, 28)), _ride.bind(d) if known and travel else Callable()); var pulse := (0.5 + 0.5 * sin(age * 5.0)) * 4.0 if known and travel else 0.0
 			if pulse > 0.0: draw_circle(q, 13 + pulse, Color(Kit.ICE, 0.35), true, -1, true)
 			Kit.stop(self, q, (8.5 if known else 6.0) + h * 4, Kit.ICE if known else Color("8b87a0"), 1.0 if known else 0.0)
-			if hover == "t%d" % id: tip = {"p": q, "t": Pois.place(d.n), "s": (Loc.t("Click to ride") if travel else Loc.t("Ride from any metro station")) if known else Loc.t("Visit this station once to unlock it")}
+			if hover == "t%d" % id: tip = {"p": q, "t": Pois.place(d.n), "s": Loc.f("{0} is there: ride to them", [pal]) if pal != "" and travel else (Loc.t("Click to ride") if travel else Loc.t("Ride from any metro station")) if known else Loc.t("Visit this station once to unlock it")}
 		elif d.t == "beacon":
-			var dn: bool = Game.bosses_down.has(d.boss); var h := hot("b" + d.boss, Rect2(q - Vector2(16, 16), Vector2(32, 32))); draw_circle(q, 15 + h * 3, Kit.INK, true, -1, true); draw_circle(q, 12 + h * 3, Kit.SUN if dn else Color("ff3048"), true, -1, true); _mark(q, dn, 1.0)
-			if hover == "b" + d.boss: tip = {"p": q, "t": Loc.t(Geo.BOSS_NAME[d.boss]), "s": Loc.t(Geo.BOSS_SUB[d.boss])}
+			var h := hot("b" + d.boss, Rect2(q - Vector2(16, 16), Vector2(32, 32))); Kit.boss(self, q, d.boss, 1.0 + h * 0.2)
+			if hover == "b" + d.boss: tip = {"p": q, "t": Loc.t(Geo.BOSS_NAME[d.boss]), "s": Loc.t("Defeated") if Game.bosses_down.has(d.boss) else (Loc.t("Wakes when the other five fall") if Game.boss_locked(d.boss) else Loc.t(Geo.BOSS_SUB[d.boss]))}
 	for i in 7:
 		var c: Vector2 = Geo.CITY if i == 6 else Geo.TOWNS[i].p; var q: Vector2 = w2.call(Vector3(c.x, 0, c.y)) + Vector2(0, 38 if i != 6 else 60); var t := Loc.t(Geo.BIOME_NAME[i]); var w := Kit.width(t, 16, "bold") + 22
 		Kit.box(self, Rect2(q.x - w * 0.5, q.y - 14, w, 27), Color(1, 1, 1, 0.94), Color(0, 0, 0, 0), 0, 6); draw_rect(Rect2(q.x - w * 0.5 + 5, q.y + 9, w - 10, 3), Geo.BIOME_COLOR[i].darkened(0.1)); Kit.text(self, q + Vector2(0, 5), t, 16, Kit.INK, "bold", 1)
+	for f in Game.marks: var v: Vector2 = w2.call(Game.marks[f].p); draw_arc(v, 10.0 + 8.0 * fmod(age, 1.0), 0, TAU, 24, Color(Kit.SUN, 1.0 - fmod(age, 1.0)), 4.0, true); Kit.diamond(self, v, 9.0, Kit.INK); Kit.diamond(self, v, 6.0, Kit.SUN)
 	for q in Game.puppets.values(): var v: Vector2 = w2.call(q.global_position); draw_circle(v, 9, Kit.INK, true, -1, true); draw_circle(v, 6.5, Game.HERO_COLORS[q.color % 8], true, -1, true); Kit.text(self, v + Vector2(0, -14), q.pname, 14, Color.WHITE, "bold", 1, 0.0, 5)
 	var p := Game.player; var c: Vector2 = w2.call(p.global_position); var f := Vector2.UP.rotated(-p.yaw); var s := f.orthogonal()
 	draw_circle(c, 20 + sin(age * 5) * 4, Color(1, 1, 1, 0.3), true, -1, true); draw_colored_polygon(PackedVector2Array([c + f * 21, c - f * 14 + s * 14, c - f * 7, c - f * 14 - s * 14]), Kit.INK); draw_colored_polygon(PackedVector2Array([c + f * 15, c - f * 9 + s * 9, c - f * 4, c - f * 9 - s * 9]), Color.WHITE)
@@ -56,9 +60,10 @@ func _draw() -> void:
 	Kit.text(self, Vector2(x, y), Loc.t("Pick a blue station and you're there.") if travel else Loc.t("Find metro stations to travel between them."), 17, Kit.SUN if travel else Kit.DIM, "bold", 0, bw); y += 54
 	var lh := clampf((S.y - 470.0) / 6.0, 46.0, 58.0); draw_line(Vector2(x + 13, y), Vector2(x + 13, y + lh * 5), Kit.HOT, 9.0)
 	for a in Geo.ARENAS:
-		var dn: bool = Game.bosses_down.has(a.boss); var lock: bool = a.boss == "algorithm" and Game.tier() < 5 and not dn; var k := "b" + str(a.boss); var on := hover == k
-		draw_circle(Vector2(x + 13, y), 15, Kit.INK, true, -1, true); draw_circle(Vector2(x + 13, y), 12, Kit.SUN if dn else (Color("6b6780") if lock else Color("ff3048")), true, -1, true); _mark(Vector2(x + 13, y), dn, 1.0)
-		Kit.text(self, Vector2(x + 42, y - 1), Loc.t(Geo.BOSS_NAME[a.boss]), 21, Kit.SUN if on else (Color.WHITE if not lock else Kit.DIM), "bold", 0, bw - 42)
+		var dn: bool = Game.bosses_down.has(a.boss); var lock := Game.boss_locked(a.boss); var k := "b" + str(a.boss); var on := hover == k
+		Kit.boss(self, Vector2(x + 13, y), a.boss); var tag := Loc.t("Next stop?") if nxt.get("boss", "") == a.boss else ""; var tw := Kit.width(tag, 14, "bold") + 18.0 if tag != "" else 0.0
+		var nw := Kit.text(self, Vector2(x + 42, y - 1), Loc.t(Geo.BOSS_NAME[a.boss]), 21, Kit.SUN if on else (Color.WHITE if not lock else Kit.DIM), "bold", 0, bw - 50 - tw)
+		if tag != "": Kit.box(self, Rect2(x + 52 + nw, y - 17, tw, 22), Color.WHITE, Color(0, 0, 0, 0), 0, 6); Kit.text(self, Vector2(x + 61 + nw, y - 1), tag, 14, Kit.INK, "bold")
 		Kit.text(self, Vector2(x + 42, y + 19), Loc.t("Defeated") if dn else (Loc.t("Wakes when the other five fall") if lock else Loc.f("{0}   {1} m", [Loc.t(Geo.BIOME_NAME[a.b]), int(Vector2(p.global_position.x, p.global_position.z).distance_to(a.p))])), 15, Kit.SUN if dn else Kit.DIM, "body", 0, bw - 42); y += lh
 	y += 12; Kit.text(self, Vector2(x, y), Loc.t("Perks"), 24, Color.WHITE, "head"); y += 14
 	if Game.perks.is_empty(): Kit.text(self, Vector2(x, y + 14), Loc.t("Every boss you beat grants one."), 16, Kit.DIM, "body", 0, bw)
@@ -70,7 +75,36 @@ func _draw() -> void:
 		var w := maxf(Kit.width(tip.t, 20, "bold"), Kit.width(tip.s, 15)) + 40; var q := Vector2(clampf(tip.p.x - w * 0.5, 10, S.x - w - 10), tip.p.y - 88 if tip.p.y > 110 else tip.p.y + 24)
 		Kit.box(self, Rect2(q, Vector2(w, 64)), Kit.INK, Color.WHITE, 2, 10); Kit.text(self, q + Vector2(20, 28), tip.t, 20, Color.WHITE, "bold"); Kit.text(self, q + Vector2(20, 50), tip.s, 15, Kit.SUN)
 
-func _mark(q: Vector2, dn: bool, k: float) -> void:
-	if dn: draw_polyline(PackedVector2Array([q + Vector2(-6, 0) * k, q + Vector2(-1, 5) * k, q + Vector2(6, -5) * k]), Kit.INK, 3.5, true)
-	else:       # a little skull
-		draw_circle(q + Vector2(0, -1.5) * k, 6.2 * k, Color.WHITE, true, -1, true); draw_rect(Rect2(q + Vector2(-3.4, 2) * k, Vector2(6.8, 5) * k), Color.WHITE); draw_circle(q + Vector2(-2.4, -1) * k, 1.8 * k, Kit.INK, true, -1, true); draw_circle(q + Vector2(2.4, -1) * k, 1.8 * k, Kit.INK, true, -1, true)
+const KINDS := {"gacha": ["Gacha", Color("ff8ac0")], "arcade": ["Arcade", Color("5cf2ff")], "blood": ["Blood bank", Color("ff6f84")], "camp": ["Monster camp", Color("ff9f5a")], "chest": ["Chest", Color("ffe07a")]}
+func _glyph(q: Vector2, t: String, k: float, a := 1.0) -> void:
+	var c: Color = Color(KINDS[t][1], a); var i := Color(Kit.INK, a)
+	match t:
+		"gacha": draw_circle(q, 6.5 * k, i, true, -1, true); draw_circle(q, 4.6 * k, c, true, -1, true)
+		"arcade": draw_rect(Rect2(q - Vector2(5, 7) * k, Vector2(10, 14) * k), i); draw_rect(Rect2(q - Vector2(3, 5) * k, Vector2(6, 5) * k), c)
+		"blood": draw_rect(Rect2(q - Vector2(7, 3.6) * k, Vector2(14, 7.2) * k), i); draw_rect(Rect2(q - Vector2(3.6, 7) * k, Vector2(7.2, 14) * k), i); draw_rect(Rect2(q - Vector2(5.4, 1.8) * k, Vector2(10.8, 3.6) * k), c); draw_rect(Rect2(q - Vector2(1.8, 5.4) * k, Vector2(3.6, 10.8) * k), c)
+		"camp": Kit.tri(self, q, 9.0 * k, -PI * 0.5, i); Kit.tri(self, q, 5.6 * k, -PI * 0.5, c)
+		"chest": draw_rect(Rect2(q - Vector2(5.5, 4) * k, Vector2(11, 8) * k), i); draw_rect(Rect2(q - Vector2(3.7, 2.2) * k, Vector2(7.4, 4.4) * k), c)
+
+func _places(w2: Callable, here: Vector3, tip: Dictionary) -> Dictionary:
+	## What you have come across so far. Nothing here gives away a place you have not seen.
+	var seen := []; var hot_c := Enemies.I.hot_camps(); var any := {}
+	for id in Game.poi.nodes:
+		var d: Dictionary = Game.poi.nodes[id].d
+		if KINDS.has(d.t) and Game.found.has(str(id)) and not (d.t == "chest" and Game.poi.opened.has(id)): seen.append([str(id), d.p, d.t, "", 0.45 if Game.poi.opened.has(id) else 1.0])
+	for c in Enemies.I.camps:
+		if hot_c.has(c.id) or Game.found.has(str(c.id)): seen.append([str(c.id), c.p, "camp", hot_c.get(c.id, ""), 1.0])
+	for e in seen:
+		var q: Vector2 = w2.call(e[1]); var id: String = "f" + e[0]; any[e[2]] = true
+		if not kb: hot(id, Rect2(q - Vector2(8, 8), Vector2(16, 16)))      # the keyboard steps between stations and bosses only
+		if e[3] != "": draw_arc(q, 12.0 + sin(age * 4.0) * 1.5, 0, TAU, 20, Kit.HOT, 3.5, true)
+		_glyph(q, e[2], 1.35 if hover == id else 1.0, e[4])
+		if hover == id:
+			var dy: float = e[1].y - here.y; var s := Loc.f("{0} m away", [int(here.distance_to(e[1]))])
+			if absf(dy) > 7.0: s += "   " + (Loc.f("{0} m above you", [int(dy)]) if dy > 0.0 else Loc.f("{0} m below you", [int(-dy)]))
+			if e[3] != "": s = Loc.f("Tougher since {0} fell, with a better prize", [Loc.t(Geo.BOSS_NAME[e[3]])]) + "   " + s
+			tip = {"p": q, "t": Loc.t(KINDS[e[2]][0]), "s": s}
+	var lx: float = w2.call(Vector3(-1000, 0, 0)).x; var ly: float = w2.call(Vector3(0, 0, 994)).y
+	for k in KINDS:
+		if not any.has(k): continue
+		var t := Loc.t(KINDS[k][0]); var w := Kit.width(t, 14, "bold") + 32.0; Kit.box(self, Rect2(lx, ly - 13, w, 26), Color(1, 1, 1, 0.94), Color(0, 0, 0, 0), 0, 6); _glyph(Vector2(lx + 13, ly), k, 1.0); Kit.text(self, Vector2(lx + 24, ly + 5), t, 14, Kit.INK, "bold"); lx += w + 6
+	return tip

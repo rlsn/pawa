@@ -34,6 +34,27 @@ static func _module(rng: RandomNumberGenerator, own: Array, tier: float) -> Stri
 		if rng.randf() < OWN_KEEP[Mods.get_mod(id).rar]: own.erase(id); return id
 	return Mods.roll(rng, tier)
 
+static func gacha(r: RandomNumberGenerator, v: float, t: float) -> Dictionary:
+	if v < 0.08: return {"gold": 1, "items": []}
+	if v < 0.62: return {"gold": 0, "items": ["m:" + Mods.roll(r, t)]}
+	if v < 0.80: return {"gold": 0, "items": ["m:" + Mods.roll(r, t + 1.0), "m:" + Mods.roll(r, t)]}
+	if v < 0.93: return {"gold": 0, "items": [Game.pack_pot(Mods.roll_potential(r, t + 1.0))]}
+	if v < 0.985: return {"gold": 0, "items": ["m:" + Mods.roll(r, t + 5.0), "potion"]}
+	return {"gold": 100, "items": ["m:" + ["omg", "nuke", "omega"][r.randi() % 3]]}
+
+static func chest(r: RandomNumberGenerator, k: int, t: float) -> Array:
+	var its := []
+	for i in k + 1: its.append("m:" + Mods.roll(r, t))
+	if r.randf() < [0.12, 0.35, 0.9][k]: its.append(Game.pack_pot(Mods.roll_potential(r, t)))
+	if r.randf() < 0.3: its.append("potion")
+	return its
+
+static func gacha_cost(tier: int) -> int: return 50 + 15 * tier
+
+static func blood(tier: int, lately: float) -> int:
+	## Coins for 40% of your health. Standing at the bank all day must not beat playing, so it pays less for each recent visit; kills bring the price back.
+	return maxi(int((22 + 11 * tier) * pow(0.55, lately)), 2)
+
 static func boss(rng: RandomNumberGenerator, type: String, tier: int) -> Dictionary:
 	## The signature is certain. Everything else is a bonus.
 	return {"gold": 110 + 45 * tier, "items": ["m:" + BossDB.B[type].sig, "m:" + Mods.roll(rng, 3.0 + tier), "m:" + Mods.roll(rng, 3.0 + tier), Game.pack_pot(Mods.roll_potential(rng, 2.5 + tier * 0.8)), "potion"]}

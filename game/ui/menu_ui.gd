@@ -16,7 +16,7 @@ var ui: Node
 func _ready() -> void:
 	super(); logo = load("res://ui/logo.svg")
 	shade = GradientTexture2D.new(); shade.width = 256; shade.height = 4; var g := Gradient.new(); g.set_color(0, Color(Kit.INK, 0.94)); g.set_color(1, Color(Kit.INK, 0.0)); g.add_point(0.45, Color(Kit.INK, 0.72)); shade.gradient = g
-	name_in = Kit.edit("", Game.settings.name, 14); add_child(name_in); name_in.text_changed.connect(func(t): Game.settings.name = t.strip_edges(); if Loc.is_cjk(t): ui.want_names())
+	name_in = Kit.edit("", Game.settings.name, 14); add_child(name_in); name_in.text_changed.connect(func(t): Game.settings.name = t.strip_edges(); ui.want_names(t))
 	code_in = Kit.edit("", "", 6); add_child(code_in); code_in.add_theme_font_size_override("font_size", 30); code_in.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	code_in.text_changed.connect(func(t): var c := code_in.caret_column; code_in.text = t.to_upper(); code_in.caret_column = c); code_in.text_submitted.connect(func(_t): ui.go("join", code_in.text))
 
@@ -49,13 +49,14 @@ func _draw() -> void:
 	var e := rise(); var X := 96.0
 	if mode == "pause": draw_rect(Rect2(Vector2.ZERO, S), Color(Kit.INK, 0.55 * e))
 	draw_texture_rect(shade, Rect2(0, 0, minf(S.x * 0.72, 980.0), S.y), false, Color(1, 1, 1, e))
-	var list := stops(); var gap := minf(74.0, (S.y - 400.0) / list.size()) if mode == "title" else minf(72.0, (S.y - 300.0) / list.size())
-	var y0 := 338.0 if mode == "title" else 236.0
+	var list := stops(); var z := clampf((S.y - 420.0) / 440.0, 0.4, 1.0)      # a short window gets a smaller heading, never stops under the card
+	var y0 := 34.0 + 201.0 * z + 33.0 + 70.0 * z if mode == "title" else 156.0 + 80.0 * z
+	var gap := minf(74.0 if mode == "title" else 72.0, (S.y - (136.0 if mode == "title" else 90.0) - (56.0 if status != "" else 0.0) - y0) / (list.size() - 0.5)); var big_fs := mini(31, int(gap * 0.8))
 	for i in list.size(): if list[i][0] == hover: pick = i
 	pick = mini(pick, list.size() - 1); train = lerpf(train, pick, 1.0 - exp(-dt * 16.0))
 	# the line
 	var top := lerpf(S.y, -10.0, e); draw_line(Vector2(X, top), Vector2(X, S.y + 10), Kit.INK, 18.0); draw_line(Vector2(X, top), Vector2(X, S.y + 10), Kit.HOT, 11.0)
-	if mode == "title": draw_texture_rect(logo, Rect2(Vector2(60 - (1.0 - e) * 80.0, 34), Vector2(520, 201)), false, Color(1, 1, 1, e)); Kit.text(self, Vector2(136, 268), Loc.t("Everyone woke up with powers."), 20, Color(1, 1, 1, 0.95 * e), "bold", 0, 520, 5)
+	if mode == "title": draw_texture_rect(logo, Rect2(Vector2(60 - (1.0 - e) * 80.0, 34), Vector2(520, 201) * z), false, Color(1, 1, 1, e)); Kit.text(self, Vector2(136, 34 + 201 * z + 33), Loc.t("Everyone woke up with powers."), 20, Color(1, 1, 1, 0.95 * e), "bold", 0, 520, 5)
 	else:
 		Kit.text(self, Vector2(136, 118), Loc.t("Paused"), 68, Color.WHITE, "head", 0, 480, 10)
 		Kit.text(self, Vector2(138, 156), Loc.f("Room {0}. The world keeps going while you read this.", [Net.room]) if Net.online else Loc.t("Time has stopped. Take a breath."), 18, Kit.SUN if Net.online else Kit.DIM, "bold", 0, 560, 4)
@@ -64,20 +65,22 @@ func _draw() -> void:
 		var h := hot(it[0], r, it[3]); var on: bool = side == it[0]; var lift := maxf(h, 1.0 if on else 0.0)
 		Kit.stop(self, p, 9.0 + 3.0 * lift, Kit.HOT, 0.0)
 		var tx := p.x + 42 + lift * 12.0 - (1.0 - k) * 60.0; var two: bool = it[2] != "" and gap > 52.0
-		Kit.text(self, Vector2(tx, p.y + (4 if two else 11)), Loc.t(it[1]), 31, Color(Color.WHITE.lerp(Kit.SUN, lift), k), "head", 0, 420, 8)
+		Kit.text(self, Vector2(tx, p.y + (4 if two else 11)), Loc.t(it[1]), big_fs, Color(Color.WHITE.lerp(Kit.SUN, lift), k), "head", 0, 420, 8)
 		if two: Kit.text(self, Vector2(tx + 1, p.y + 26), it[2], 15, Color(1, 1, 1, (0.62 + 0.38 * lift) * k), "body", 0, 430, 4)
 	# the train
 	var ty := y0 + train * gap; Kit.box(self, Rect2(X - 15, ty - 25, 30, 50), Kit.INK, Color(0, 0, 0, 0), 0, 11); Kit.box(self, Rect2(X - 11, ty - 21, 22, 42), Kit.SUN, Color(0, 0, 0, 0), 0, 8); Kit.box(self, Rect2(X - 7, ty - 16, 14, 11), Kit.INK, Color(0, 0, 0, 0), 0, 3)
 	draw_circle(Vector2(X - 4, ty + 14), 2.4, Color.WHITE); draw_circle(Vector2(X + 4, ty + 14), 2.4, Color.WHITE)
 	name_in.visible = mode == "title"; code_in.visible = side == "join"
 	if mode == "title": _card(S, e)
-	else: Kit.keys(self, Vector2(136, S.y - 46), [["Esc", Loc.t("Resume")], [Game.key_name("build"), Loc.t("Powers")], [Game.key_name("map"), Loc.t("World map")]], e)
+	else:
+		Kit.keys(self, Vector2(136, S.y - 46), [["Esc", Loc.t("Resume")], [Game.key_name("build"), Loc.t("Powers")], [Game.key_name("map"), Loc.t("World map")]], e)
+		if side == "": _full_pill(S)
 	match side:
 		"settings": _settings(S)
 		"keys": _keys(S)
 		"join": _join(S)
 	if status != "": 
-		var sw := minf(Kit.width(status, 17, "bold") + 52, 640.0); var sy := S.y - 176.0
+		var sw := minf(Kit.width(status, 17, "bold") + 52, 640.0); var sy := S.y - (176.0 if mode == "title" else 124.0)
 		Kit.plate(self, Rect2(134, sy, sw, 44), Kit.RED if status_bad else Kit.SUN); Kit.text(self, Vector2(160, sy + 28), status, 17, Color.WHITE, "bold", 0, 590)
 
 func _card(S: Vector2, e: float) -> void:
@@ -93,8 +96,11 @@ func _card(S: Vector2, e: float) -> void:
 	for i in range(2, -1, -1):
 		var l: Array = Loc.LANGS[i]; var w := Kit.width(l[1], 17, "bold") + 34; x -= w; pill("lang" + l[0], Rect2(x, S.y - 74, w, 38), l[1], Loc.lang == l[0], func(): ui.set_lang(l[0])); x -= 8
 	if side in ["settings", "keys"]: return      # the panel covers what follows
-	if OS.has_feature("web"): var ft := Loc.t("Full screen"); var fw := Kit.width(ft, 17, "bold") + 34; pill("full", Rect2(S.x - 40 - fw, 34, fw, 38), ft, Game.settings.full, func(): ui.set_full(not Game.settings.full))
+	_full_pill(S)
 	Kit.text(self, Vector2(S.x - 40, S.y - 90), "v" + str(ProjectSettings.get_setting("application/config/version", "dev")), 14, Color(1, 1, 1, 0.75 * e), "bold", 2, 0, 4)
+
+func _full_pill(S: Vector2) -> void:
+	if OS.has_feature("web"): var ft := Loc.t("Full screen"); var fw := Kit.width(ft, 17, "bold") + 34; pill("full", Rect2(S.x - 40 - fw, 34, fw, 38), ft, Game.settings.full, func(): ui.set_full(not Game.settings.full))
 
 func _join(S: Vector2) -> void:
 	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var r := Rect2(S.x - 520 + (1.0 - k) * 60.0, S.y * 0.5 - 130, 460, 236)
@@ -104,9 +110,13 @@ func _join(S: Vector2) -> void:
 	big("joingo", Rect2(r.position + Vector2(240, 100), Vector2(186, 56)), Loc.t("Join"), func(): ui.go("join", code_in.text), Kit.ICE)
 	Kit.text(self, r.position + Vector2(34, 202), Loc.t("An invite link fills this in for you."), 14, Color(Kit.DIM, k), "body", 0, 400)
 
+func _side_rect(S: Vector2, k: float) -> Rect2:
+	var w := clampf(S.x - 640.0, 480.0, 640.0); var top := 20.0 if S.y < 760.0 else 55.0; var hh := minf(S.y - top - 95.0, 690.0)      # ends above the language row
+	return Rect2(S.x - w - 40 + (1.0 - k) * 60.0, maxf(top, (S.y - hh) * 0.5 - 20), w, hh)
+
 func _settings(S: Vector2) -> void:
 	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var st: Dictionary = Game.settings
-	var w := minf(640.0, S.x - 640.0); var hh := minf(S.y - 150.0, 690.0); var r := Rect2(S.x - w - 40 + (1.0 - k) * 60.0, (S.y - hh) * 0.5 - 20, w, hh)
+	var r := _side_rect(S, k); var w := r.size.x; var hh := r.size.y
 	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Settings"), 32, Color(1, 1, 1, k), "head")
 	var rows := 12; var g := (hh - 88.0) / rows; var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
 	var rowy := [y]       # boxed so the helpers below see it move
@@ -137,7 +147,7 @@ func _settings(S: Vector2) -> void:
 
 func _keys(S: Vector2) -> void:
 	## What every key does. Click one, then press the key you would rather use.
-	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var w := minf(640.0, S.x - 640.0); var hh := minf(S.y - 150.0, 690.0); var r := Rect2(S.x - w - 40 + (1.0 - k) * 60.0, (S.y - hh) * 0.5 - 20, w, hh)
+	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var r := _side_rect(S, k); var w := r.size.x; var hh := r.size.y
 	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Controls"), 32, Color(1, 1, 1, k), "head", 0, w * 0.42)
 	pill("keysreset", Rect2(r.end.x - 36 - w * 0.42, r.position.y + 22, w * 0.42, 36), Loc.t("Back to the usual keys"), false, func(): Game.settings.keys = {}; listen = ""; Game.save(); Game.changed.emit())
 	var ids: Array = Game.KEYS.keys(); var g := (hh - 128.0) / (ids.size() + 1); var y := r.position.y + 72.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.62; var cw := w * 0.38 - 36

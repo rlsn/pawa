@@ -40,6 +40,8 @@ for n in ("BOSS_NAME", "BOSS_SUB"): [add(x, "boss") for x in re.findall(r'": ' +
 for x in re.findall(r'"n": ' + STR, read("actors/enemy_db.gd")): add(x, "monster")
 for f, n in (("enemy_db", "NOTES"), ("enemy_db", "HABIT"), ("boss_db", "NOTES")):
     for x in re.findall(r'": ' + STR, re.search(n + r" := \{(.*?)\n\}", read(f"actors/{f}.gd"), re.S)[1]): add(x, "museum")
+for x in re.findall(r'"sign": ' + STR, read("world/extras.gd")): add(x, "sign")
+for x in re.findall(r'": \[' + STR, re.search(r"const KINDS := (.*)", read("ui/map_ui.gd"))[1]): add(x, "map")
 mus = read("ui/museum_ui.gd")
 for x in re.findall(r'\["\w+", ' + STR + r"\]", re.search(r"TABS := (.*)", mus)[1]) + ["World bosses"]: add(x, "museum")
 for x in re.findall(STR, re.search(r"Loc\.t\((\[.*?\])\[m\.type\]", mus)[1]): add(x, "museum")

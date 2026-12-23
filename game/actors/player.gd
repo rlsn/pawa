@@ -37,6 +37,7 @@ var sprinting := false
 var burn := 0.0; var tox := 0.0; var chill := 0.0; var wet_t := 0.0
 var swim := false
 var hurt_dirs: Array = []      # [world dir, age] for the HUD
+const EDGE := 1005.0
 var dead_t := 0.0; var dead_max := 4.0
 var insure_cd := 0.0
 var kick := 0.0
@@ -156,7 +157,10 @@ func _physics_process(dt: float) -> void:
 	move_and_slide()
 	if global_position.y < World.I.height(global_position.x, global_position.z) - 3.0: global_position.y = World.I.height(global_position.x, global_position.z) + 0.5; velocity.y = 0
 	var lim := Vector2(global_position.x, global_position.z)
-	if lim.length() > 1005.0: lim = lim.normalized() * 1005.0; global_position.x = lim.x; global_position.z = lim.y
+	var far := lim.length()
+	if far > EDGE - 50.0:      # the last stretch slows you down instead of stopping you dead
+		var o := lim / far; var push := maxf(velocity.x * o.x + velocity.z * o.y, 0.0) * smoothstep(EDGE - 50.0, EDGE, far); velocity.x -= o.x * push; velocity.z -= o.y * push
+		if far > EDGE: global_position.x = o.x * EDGE; global_position.z = o.y * EDGE
 	_powers(dt)
 	_net(dt)
 

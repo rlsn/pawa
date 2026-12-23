@@ -13,7 +13,12 @@ func _choose(i: int) -> void:
 	chosen = choices[i]; Game.add_perk(chosen)
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	if visible and e.pressed and not e.echo and e.physical_keycode in [KEY_1, KEY_2, KEY_3]: _choose(e.physical_keycode - KEY_1); return
+	## The number keys also drink potions, so here they only point at a ticket. A permanent choice takes Enter or a click.
+	if visible and kind == "perks" and e.pressed:
+		if e.physical_keycode in [KEY_1, KEY_2, KEY_3]:
+			if not e.echo and e.physical_keycode - KEY_1 < choices.size(): kb = true; _focus("p%d" % (e.physical_keycode - KEY_1))
+			get_viewport().set_input_as_handled(); return
+		if e.physical_keycode == KEY_SPACE: get_viewport().set_input_as_handled(); return
 	super(e)
 
 func _draw() -> void:
@@ -25,6 +30,7 @@ func _perks(S: Vector2) -> void:
 	var cy := S.y * 0.5
 	Kit.text(self, Vector2(S.x * 0.5, cy - 268), Loc.t("Choose a perk"), 60, Kit.SUN, "head", 1, S.x - 80, 10)
 	Kit.text(self, Vector2(S.x * 0.5, cy - 228), Loc.t("Yours for good. Your friends are still fighting, so be quick.") if Net.online else Loc.t("Yours for good. Take your time."), 19, Color.WHITE, "bold", 1, S.x - 80, 5)
+	if chosen == "": Kit.keys(self, Vector2(S.x * 0.5, minf(cy + 272, S.y - 26)), [["1", "2", "3", Loc.t("Pick")], ["Enter", Loc.t("Confirm")], ["LMB", Loc.t("Take it")]], rise(0.5), 1)
 	if chosen != "": out += dt; if out > 0.55: done.call(); return
 	var w := 300.0; var h := 392.0; var n := choices.size()
 	for i in n:
@@ -42,6 +48,7 @@ func _perks(S: Vector2) -> void:
 		for q in range(int(r.position.x) + 22, int(nx) - 18, 15): draw_rect(Rect2(q, r.position.y + 169, 8, 2), Color(Kit.INK, 0.3 * a))
 		Kit.text(self, Vector2(0, r.position.y + 218), Loc.t(pk[0]), 27, Color(Kit.INK, a), "head", 1, w - 36)
 		Kit.wrap(self, Vector2(0, r.position.y + 256), Loc.t(pk[1]), w - 52, 19, Color(Kit.INK, 0.8 * a), "bold", 1)
+		if hover == "p%d" % i and chosen == "": draw_rect(r.grow(5), Kit.SUN, false, 5.0)
 		if a > 0.9: Kit.key(self, Vector2(-14, r.end.y - 36), str(i + 1))
 		draw_set_transform(Vector2.ZERO)
 
