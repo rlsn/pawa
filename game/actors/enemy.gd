@@ -64,6 +64,7 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	var players := maxi(Game.players().size(), 1)
 	maxhp = def.hp * (1.0 + 0.42 * lv) * (3.2 if el >= 0 else 1.0) * (1.0 + 0.4 * (players - 1)); hp = maxhp
 	dm = 0.82 * (1.0 + 0.16 * lv) * (1.25 if el >= 0 else 1.0)
+	if not boss: dm *= lerpf(0.6, 1.0, clampf(lv / 1.5, 0.0, 1.0))   # the starter area forgives
 	position = p; net_pos = p; last_pos = p
 	var r: Array = def.rig
 	rig = Rig.new().build(r[0], Color(r[1]), Color(r[2]), Color(r[3]), Color(r[4]) if el < 0 else EnemyDB.ELITE[el].c, sc)

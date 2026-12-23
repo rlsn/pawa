@@ -216,7 +216,7 @@ func _director() -> void:
 					var q := s + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4)); q.y = World.I.height(q.x, q.z)
 					if World.I.blocked(q.x, q.z) or q.y < 0.2: continue
 					if EnemyDB.E[t].ai == "fly": q.y += 8.0
-					spawn(t, q, lv, rng.randi() % 4 if rng.randf() < 0.05 + 0.018 * lv else -1)
+					spawn(t, q, lv, rng.randi() % 4 if lv > 0.5 and rng.randf() < 0.05 + 0.018 * lv else -1)
 	for c in camps:
 		c.cd -= 1.6
 		var d := 9999.0
