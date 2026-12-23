@@ -9,6 +9,14 @@ const B := {
 	"hermit": {"sig": "dnd", "shots": ["water", "saw", "lifeboat", "fworks", "hubcap"], "frames": [["x3", "S", "A", "A"], ["x4", "S", "A", "A", "B"], ["x2", "S", "A"], ["x4", "S", "A", "B", "B"]]},
 	"algorithm": {"sig": "crosspromo", "shots": ["ad", "card", "pulse", "laser", "fworks"], "frames": [["S"], ["home", "S"], ["s2", "S", "A"], ["dmg", "S"], ["split", "S"]]},
 }
+const NOTES := {
+	"oldgrowth": "A forest that got tired of being walked on, and stood up.",
+	"abszero": "The office air conditioner. Sixteen degrees, forever. Nobody can find the remote.",
+	"gridlock": "Sixteen vehicles that merged once and never let go.",
+	"meltdown": "The reactor passed its inspection. Then it ate the inspector.",
+	"hermit": "A crab that outgrew its shell and moved into a cruise ship.",
+	"algorithm": "It knows what you will do next, because it suggested it.",
+}
 const PLAIN := [["x3", "A", "A", "A"], ["trident", "A", "A", "A"], ["penta", "A", "A", "A", "A", "A"], ["add_d", "A", "B"], ["home", "x2", "A", "B"], ["big", "A"], ["split", "A"], ["fork", "A", "A"], ["chain", "x2", "A", "B"], ["s3", "A", "B", "A"], ["accel", "x2", "A", "A"]]
 const SPICE := ["dmg", "big", "fast", "home", "bounce", "spiral", "sine", "split", "m_fire", "m_ice", "m_tox", "crit"]
 

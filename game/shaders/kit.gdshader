@@ -11,7 +11,7 @@ void fragment() {
 	int kind = int(cu.x + 0.5);
 	vec3 em = vec3(0.0);
 	vec2 uv = abs(ln.x) > 0.6 ? vec2(lp.z, lp.y) : vec2(lp.x, lp.y);
-	float side = step(abs(ln.y), 0.5);
+	float side = step(abs(ln.y), 0.5); vec2 face = floor(ln.xz + 0.5);      // whole numbers: the hash below blows up the tiny differences between pixels
 	if (kind == 1) {
 		vec2 cs = vec2(2.6, 3.4);
 		float bot = uv.y + sc.y * 0.5;
@@ -20,7 +20,7 @@ void fragment() {
 		float hw = abs(ln.x) > 0.6 ? sc.z * 0.5 : sc.x * 0.5;
 		float edge = step(abs((id.x) * cs.x) + 1.1, hw) * step((id.y + 0.9) * cs.y, sc.y);
 		float win = step(0.18, f.x) * step(f.x, 0.82) * step(0.24, f.y) * step(f.y, 0.80) * side * edge;
-		float h = hash21(id + cu.y * 97.0 + ln.xz * 13.0);
+		float h = hash21(id + cu.y * 97.0 + face * 13.0);
 		float on = step(h, cu.z);
 		vec3 warm = mix(vec3(1.0, 0.78, 0.42), vec3(0.62, 0.85, 1.0), step(0.75, fract(h * 17.0)));
 		vec3 glass = mix(vec3(0.13, 0.20, 0.30), vec3(0.45, 0.66, 0.85), f.y * 0.5 + 0.35 * fract(h * 7.0)) * (1.0 - night * 0.75);

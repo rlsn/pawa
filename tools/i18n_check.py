@@ -25,9 +25,9 @@ for d in ("core", "ui", "world", "actors", "combat", "."):
         for m in re.finditer(r"lab\.call\(" + STR, t): add(m[1], f)
 mods = read("core/mods.gd")
 for m in re.finditer(r"_add\(" + STR + ", " + STR + r", \w+, \d+, -?\d+, " + STR + "(.*)", mods):
-    if "hidden" not in m[4]: add(m[2], "module"); add(m[3], "module")
+    add(m[2], "module"); add(m[3], "module")
 for name in ("TYPE_NAME", "RARITY_NAME", "ELEM_NAME", "POT_NOUN"): [add(x, name) for x in re.findall(STR, re.search(name + r" := [\[{](.*?)[\]}]", mods)[1])]
-for x in re.findall(r'"n": ' + STR, mods) + re.findall(r'"t": ' + STR, mods) + re.findall(r'"name": ' + STR, mods): add(x, "potential") if "%" != x[:1] else None
+for x in re.findall(r'"n": ' + STR, mods) + re.findall(r'"t": ' + STR, mods) + re.findall(r'"d": ' + STR, mods) + re.findall(r'"name": ' + STR, mods): add(x, "potential") if "%" != x[:1] else None
 add("Chaotic", "potential"); keys.pop("%s %s", None)
 game = read("core/game.gd")
 for m in re.finditer(r'\["([A-Z][^"]*)", ' + STR + ", [{C]", game): add(m[1], "perk/drink"); add(m[2], "perk/drink")
@@ -36,6 +36,11 @@ for n in ("BIOME_NAME", "BIOME_SUB"): [add(x, "place") for x in re.findall(STR, 
 for x in re.findall(r'"n": ' + STR, geo): add(x, "place")
 for n in ("BOSS_NAME", "BOSS_SUB"): [add(x, "boss") for x in re.findall(r'": ' + STR, re.search(n + r" := \{(.*?)\}", geo)[1])]
 for x in re.findall(r'"n": ' + STR, read("actors/enemy_db.gd")): add(x, "monster")
+for f, n in (("enemy_db", "NOTES"), ("enemy_db", "HABIT"), ("boss_db", "NOTES")):
+    for x in re.findall(r'": ' + STR, re.search(n + r" := \{(.*?)\n\}", read(f"actors/{f}.gd"), re.S)[1]): add(x, "museum")
+mus = read("ui/museum_ui.gd")
+for x in re.findall(r'\["\w+", ' + STR + r"\]", re.search(r"TABS := (.*)", mus)[1]) + ["World bosses"]: add(x, "museum")
+for x in re.findall(STR, re.search(r"Loc\.t\((\[.*?\])\[m\.type\]", mus)[1]): add(x, "museum")
 pois = read("world/pois.gd")
 for x in re.findall(STR, re.search(r"var ads := \[(.*?)\]\n", pois)[1]): add(x, "billboard")
 for x in re.findall(r'\["([^"]+)", \d+, Color', pois): add(x, "chest")

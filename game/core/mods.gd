@@ -258,15 +258,22 @@ static func _x(a: Dictionary, b: Dictionary) -> Dictionary:
 	return d
 
 # -------------------------------------------------------------------- potentials
+## A type is a kind and a grade ("Patient Talent"). Its base attributes are fixed; every drop then
+## rolls its own offsets around them, so two of the same type are rarely the same.
 const POT_KINDS := [
-	{"n": "Rapid", "delay": 0.45, "rech": 0.8, "mana": 0.9, "regen": 1.15, "cap": -1, "spread": 3.0},
-	{"n": "Patient", "delay": 1.5, "rech": 1.2, "mana": 1.7, "regen": 1.1, "cap": 2, "spread": -2.0},
-	{"n": "Deep", "delay": 1.1, "rech": 1.0, "mana": 2.0, "regen": 0.8, "cap": 1, "spread": 0.0},
-	{"n": "Restless", "delay": 0.8, "rech": 0.35, "mana": 0.8, "regen": 1.5, "cap": -1, "spread": 2.0},
-	{"n": "Vast", "delay": 1.2, "rech": 1.7, "mana": 1.3, "regen": 1.0, "cap": 5, "spread": 1.0},
-	{"n": "Precise", "delay": 0.95, "rech": 0.95, "mana": 1.0, "regen": 1.0, "cap": 0, "spread": -8.0},
-	{"n": "Balanced", "delay": 0.9, "rech": 0.9, "mana": 1.1, "regen": 1.1, "cap": 1, "spread": 0.0},
+	{"n": "Rapid", "d": "Fires fast and sprays a little. Not much room for modules.", "delay": 0.45, "rech": 0.8, "mana": 0.9, "regen": 1.15, "cap": -1, "spread": 3.0},
+	{"n": "Patient", "d": "Slow to act, with plenty of mana for heavy modules.", "delay": 1.5, "rech": 1.2, "mana": 1.7, "regen": 1.1, "cap": 2, "spread": -2.0},
+	{"n": "Deep", "d": "The biggest pool of mana there is. It refills slowly.", "delay": 1.1, "rech": 1.0, "mana": 2.0, "regen": 0.8, "cap": 1, "spread": 0.0},
+	{"n": "Restless", "d": "Barely stops to recharge. A small pool that refills quickly.", "delay": 0.8, "rech": 0.35, "mana": 0.8, "regen": 1.5, "cap": -1, "spread": 2.0},
+	{"n": "Vast", "d": "Room for far more modules, at the price of a long recharge.", "delay": 1.2, "rech": 1.7, "mana": 1.3, "regen": 1.0, "cap": 5, "spread": 1.0},
+	{"n": "Precise", "d": "Pulls every shot into a tight line.", "delay": 0.95, "rech": 0.95, "mana": 1.0, "regen": 1.0, "cap": 0, "spread": -8.0},
+	{"n": "Balanced", "d": "A little better than average at everything.", "delay": 0.9, "rech": 0.9, "mana": 1.1, "regen": 1.1, "cap": 1, "spread": 0.0},
+	{"n": "Chaotic", "d": "Plays its modules in random order, and is stronger for it.", "shuffle": true, "q": 1.3, "delay": 0.95, "rech": 0.95, "mana": 1.25, "regen": 1.1, "cap": 3, "spread": -0.5},
 ]
+const CHAOTIC := 7
+const POT_ROLL := {"delay": 0.2, "rech": 0.2, "mana": 0.15, "regen": 0.15}      # how far a drop strays from its type, as a share
+const POT_ROLL_FLAT := {"cap": 1, "spread": 2.0}                                # and in plain numbers
+const POT_ALWAYS := ["spark", "m_fire", "m_ice", "m_zap", "home", "bounce", "crit", "big", "pierce", "dmg", "steal", "chain"]
 const POT_NOUN := ["Hunch", "Talent", "Calling", "Obsession", "Destiny"]
 const AFFIX := [
 	{"k": "fire", "t": "+30% fire damage"}, {"k": "ice", "t": "+30% ice damage"}, {"k": "zap", "t": "+30% shock damage"},
@@ -274,26 +281,44 @@ const AFFIX := [
 	{"k": "speed", "t": "+30% projectile speed"}, {"k": "save", "t": "15% chance to refund mana"},
 ]
 
-static func roll_potential(rng: RandomNumberGenerator, tier: float) -> Dictionary:
-	var w := [maxf(0.6 - tier * 0.12, 0.02), 0.6, 0.22 + tier * 0.08, 0.05 + tier * 0.06, 0.005 + tier * 0.025]
-	var rar := pick_weighted(rng, w)
-	var k: Dictionary = POT_KINDS[rng.randi() % POT_KINDS.size()]
-	var q := 1.0 + rar * 0.42 + rng.randf() * 0.25
-	var shuffle := rng.randf() < 0.32 - rar * 0.05
-	if shuffle: q *= 1.3
-	var casts := 1
-	if rng.randf() < 0.14 + rar * 0.05: casts = 2 + (1 if rng.randf() < 0.25 else 0)
-	var p := {
-		"name": "%s %s" % ["Chaotic" if shuffle else k.n, POT_NOUN[rar]], "rar": rar, "shuffle": shuffle, "casts": casts,
-		"delay": snappedf(clampf(rng.randf_range(0.14, 0.34) * k.delay / sqrt(q), 0.03, 1.0), 0.01),
-		"rech": snappedf(clampf(rng.randf_range(0.4, 0.95) * k.rech / sqrt(q), 0.05, 3.0), 0.01),
-		"mana": int(rng.randf_range(95, 145) * k.mana * q), "regen": int(rng.randf_range(32, 48) * k.regen * q),
-		"cap": clampi(int(3 + rar * 1.9 + rng.randi() % 3 + k.cap + (2 if shuffle else 0)), 2, 18),
-		"spread": snappedf(k.spread + rng.randf_range(-1.0, 3.0), 0.5), "always": "", "affix": {}}
-	if rar >= 2 and rng.randf() < 0.12 + rar * 0.08:
-		p.always = ["spark", "m_fire", "m_ice", "m_zap", "home", "bounce", "crit", "big", "pierce", "dmg", "steal", "chain"][rng.randi() % 12]
-	if rng.randf() < 0.2 + rar * 0.18: p.affix = AFFIX[rng.randi() % AFFIX.size()]
+static func pot_base(kind: int, rar: int) -> Dictionary:
+	## The attributes every potential of this type starts from.
+	var k: Dictionary = POT_KINDS[kind]; var q: float = (1.125 + rar * 0.42) * k.get("q", 1.0)
+	return {"name": "%s %s" % [k.n, POT_NOUN[rar]], "rar": rar, "shuffle": k.get("shuffle", false), "casts": 1,
+		"delay": snappedf(clampf(0.24 * k.delay / sqrt(q), 0.03, 1.0), 0.01), "rech": snappedf(clampf(0.675 * k.rech / sqrt(q), 0.05, 3.0), 0.01),
+		"mana": int(snappedf(120.0 * k.mana * q, 5.0)), "regen": roundi(40.0 * k.regen * q),
+		"cap": clampi(int(4 + rar * 1.9 + k.cap), 2, 17), "spread": k.spread + 1.0, "always": "", "affix": {}}
+
+static func pot_range(b: Dictionary, a: String) -> Array:
+	## Lowest and highest value a drop of this type can have.
+	if POT_ROLL.has(a):
+		var lo: float = b[a] * (1.0 - POT_ROLL[a]); var hi: float = b[a] * (1.0 + POT_ROLL[a])
+		return [roundi(lo), roundi(hi)] if b[a] is int else [maxf(snappedf(lo, 0.01), 0.02), snappedf(hi, 0.01)]
+	if a == "cap": return [maxi(b.cap - 1, 2), b.cap + 1]
+	return [b[a] - POT_ROLL_FLAT[a], b[a] + POT_ROLL_FLAT[a]]
+
+static func pot_odds(rar: int) -> Dictionary: return {"casts": 0.14 + rar * 0.05, "always": 0.12 + rar * 0.08 if rar >= 2 else 0.0, "affix": 0.2 + rar * 0.18}
+
+static func roll_type(rng: RandomNumberGenerator, kind: int, rar: int) -> Dictionary:
+	var p := pot_base(kind, rar); var odds := pot_odds(rar)
+	for a in ["delay", "rech", "mana", "regen", "cap", "spread"]:
+		var r := pot_range(p, a)
+		if a == "spread": p[a] = snappedf(rng.randf_range(r[0], r[1]), 0.5)
+		elif p[a] is int: p[a] = rng.randi_range(r[0], r[1])
+		else: p[a] = clampf(snappedf(rng.randf_range(r[0], r[1]), 0.01), r[0], r[1])
+	if rng.randf() < odds.casts: p.casts = 2 + (1 if rng.randf() < 0.25 else 0)
+	if rng.randf() < odds.always: p.always = POT_ALWAYS[rng.randi() % POT_ALWAYS.size()]
+	if rng.randf() < odds.affix: p.affix = AFFIX[rng.randi() % AFFIX.size()]
 	return p
+
+static func roll_potential(rng: RandomNumberGenerator, tier: float) -> Dictionary:
+	var rar := pick_weighted(rng, [maxf(0.6 - tier * 0.12, 0.02), 0.6, 0.22 + tier * 0.08, 0.05 + tier * 0.06, 0.005 + tier * 0.025])
+	return roll_type(rng, CHAOTIC if rng.randf() < 0.32 - rar * 0.05 else rng.randi() % CHAOTIC, rar)
+
+static func pot_type(p: Dictionary) -> Dictionary:
+	## The base attributes behind a potential, read from its name. Empty for the two everyone starts with.
+	for k in POT_KINDS.size(): if p.name == "%s %s" % [POT_KINDS[k].n, POT_NOUN[p.rar]]: return pot_base(k, p.rar)
+	return {}
 
 static func starter_potential(right: bool) -> Dictionary:
 	if right:
