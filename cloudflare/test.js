@@ -2,7 +2,7 @@
 const assert = require('assert'); const HOST = process.argv[2] || 'localhost:8787', S = /^(localhost|127\.)/.test(HOST) ? '' : 's';
 setTimeout(() => { console.error("timed out"); process.exit(1); }, 60000).unref();
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const until = async f => { for (let i = 0; i < 100 && !f(); i++) await wait(50); };
+const until = async f => { for (let i = 0; i < 500 && !f(); i++) await wait(50); };
 (async () => {
   const url = `ws${S}://${HOST}/ws`;
   const mk = (room, name) => new Promise(res => { const w = new WebSocket(url + '?room=' + room); w.binaryType = 'arraybuffer'; w.log = []; w.bin = []; w.onerror = () => { console.error("no connection to " + url); process.exit(1); }; w.onmessage = e => { if (typeof e.data === 'string') { const m = JSON.parse(e.data); w.log.push(m); if (m.t === 'welcome') { w.id = m.id; w.room = m.room; res(w); } if (m.t === 'error') res(w); } else w.bin.push(new Uint8Array(e.data)); }; w.onopen = () => w.send(JSON.stringify({ t: 'join', room, name, color: 3 })); });

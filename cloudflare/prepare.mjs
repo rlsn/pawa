@@ -3,6 +3,10 @@ import fs from 'node:fs'; import path from 'node:path'; import zlib from 'node:z
 const src = path.resolve(process.argv[2] || '../build/web'), out = path.resolve('site');
 fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out);
 for (const f of fs.readdirSync(src)) if (f !== 'index.wasm') fs.copyFileSync(path.join(src, f), path.join(out, f));
+// Co-op rooms run on their own server. Delete this line to use the Durable Object rooms in src/worker.js instead.
+const ROOMS = 'wss://rooms.pawa.dev/ws';
+const page = path.join(out, 'index.html'), html = fs.readFileSync(page, 'utf8'); if (!html.includes('<head>')) throw new Error('no <head> in index.html');
+if (typeof ROOMS === 'string') fs.writeFileSync(page, html.replace('<head>', `<head><script>window.PAWA_WS=${JSON.stringify(ROOMS)}</script>`));
 const w = fs.readFileSync(path.join(src, 'index.wasm')), q = +(process.env.BROTLI || 11);
 fs.writeFileSync(path.join(out, 'index.wasm.gz'), zlib.gzipSync(w, { level: 9 }));
 fs.writeFileSync(path.join(out, 'index.wasm.br'), zlib.brotliCompressSync(w, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: q, [zlib.constants.BROTLI_PARAM_LGWIN]: 24, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: w.length } }));

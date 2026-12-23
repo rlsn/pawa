@@ -3,6 +3,8 @@
 'use strict';
 const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
 const PORT = +(process.argv[2] || process.env.PORT || 8090);
+const BIND = process.env.BIND || undefined;                                         // default: every address
+const ORIGINS = (process.env.PAWA_ORIGINS || '').split(',').filter(Boolean);          // sites whose pages may open rooms; empty allows all
 const ROOT = path.resolve(process.env.PAWA_WEB || path.join(__dirname, '..', 'build', 'web'));
 const MAX_PEERS = 8, MAX_ROOMS = 500, MAX_MSG = 512 * 1024, MAX_RATE = 1024 * 1024, HOST_STALL = 2500;
 
@@ -124,10 +126,11 @@ setInterval(() => { for (const room of rooms.values()) for (const p of room.peer
 server.on('upgrade', (q, s, head) => {
   const key = q.headers['sec-websocket-key'];
   if (q.url.split('?')[0] !== '/ws' || !key || (q.headers.upgrade || '').toLowerCase() !== 'websocket') { s.end('HTTP/1.1 400 Bad Request\r\n\r\n'); return; }
+  if (ORIGINS.length && q.headers.origin && !ORIGINS.includes(q.headers.origin)) { s.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
   const acc = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
   const proto = (q.headers['sec-websocket-protocol'] || '').split(',')[0].trim();
   s.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acc}\r\n${proto ? `Sec-WebSocket-Protocol: ${proto}\r\n` : ''}\r\n`);
   attach(new Sock(s, head));
 });
-if (require.main === module) server.listen(PORT, () => console.log(`PAWA on http://localhost:${PORT}   (serving ${ROOT})`));
+if (require.main === module) server.listen(PORT, BIND, () => console.log(`PAWA on http://localhost:${PORT}   (serving ${ROOT})`));
 module.exports = { server };
