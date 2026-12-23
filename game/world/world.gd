@@ -1,0 +1,458 @@
+class_name World
+extends Node3D
+## Runtime world: terrain, kitbash buildings, props, water, sky, day/night, weather.
+
+static var I: World
+const CH := 32                     # quads per terrain chunk
+const DAY_LEN := 720.0
+
+var data: WorldData
+var H: PackedFloat32Array
+var blk: PackedByteArray
+var tod := 0.36                    # 0..1, 0.5 = noon
+var night := 0.0
+var rain := 0.0
+var rain_target := 0.0
+var wetness := 0.0
+var sun: DirectionalLight3D
+var env: Environment
+var sky_mat: ShaderMaterial
+var dome: MeshInstance3D
+var water: MeshInstance3D
+var cam_pos := Vector3.ZERO
+var gt := 0.0
+var prop_mat: ShaderMaterial
+var kit_mat: ShaderMaterial
+var prop_mm := {}                  # cell -> {type: MultiMesh}
+var prop_nodes: Array = []
+var prop_body := {}                # cell -> {body, list:[[type, i]]}
+var prop_shapes := {}
+var dead_props := {}               # "cx,cz,type,i" -> true
+var prop_hp := {}
+var spinners: Array = []
+var fog_tint := Color("bcd7ee")
+var grass: MultiMeshInstance3D
+var height_err := 0.0
+
+func _init() -> void: I = self
+
+func setup(progress := Callable()) -> void:
+	data = load("res://data/world.res")
+	H = data.heights
+	blk = data.block
+	if progress.is_valid(): await progress.call(0.15, "Unrolling the terrain")
+	_textures()
+	_terrain()
+	if progress.is_valid(): await progress.call(0.35, "Pouring concrete")
+	_kit()
+	_colliders()
+	if progress.is_valid(): await progress.call(0.6, "Planting 8,000 trees")
+	_props()
+	if progress.is_valid(): await progress.call(0.8, "Hanging the sun")
+	_atmosphere()
+	_landmarks()
+
+# ------------------------------------------------------------------ queries
+func height(x: float, z: float) -> float:
+	var fx := (x + Geo.HALF) * 0.25
+	var fz := (z + Geo.HALF) * 0.25
+	if fx < 0.0 or fz < 0.0 or fx >= 512.0 or fz >= 512.0: return -26.0
+	var i := int(fx); var j := int(fz)
+	fx -= i; fz -= j
+	var k := j * Geo.N + i
+	var a := H[k]; var b := H[k + 1]; var c := H[k + Geo.N]; var d := H[k + Geo.N + 1]
+	# same diagonal as the render mesh and the physics height field
+	if fx + fz <= 1.0: return a + (b - a) * fx + (c - a) * fz
+	return d + (c - d) * (1.0 - fx) + (b - d) * (1.0 - fz)
+
+func normal(x: float, z: float) -> Vector3:
+	return Vector3(height(x - 1, z) - height(x + 1, z), 2.0, height(x, z - 1) - height(x, z + 1)).normalized()
+
+func biome(x: float, z: float) -> int:
+	if Vector2(x, z).distance_to(Geo.CITY) < Geo.CITY_R + 14: return Geo.B.CITY
+	return data.biome[clampi(roundi((z + Geo.HALF) * 0.25), 0, 512) * Geo.N + clampi(roundi((x + Geo.HALF) * 0.25), 0, 512)]
+
+func blocked(x: float, z: float) -> bool:
+	var i := int((x + Geo.HALF) * 0.5); var j := int((z + Geo.HALF) * 0.5)
+	if i < 0 or j < 0 or i > 1023 or j > 1023: return true
+	return blk[j * 1024 + i] != 0
+
+func ground_ray(p: Vector3, up := 2.0, down := 60.0) -> float:
+	## Highest walkable surface under p (roofs included).
+	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * up, p + Vector3.DOWN * down, 1)
+	var r := get_world_3d().direct_space_state.intersect_ray(q)
+	return r.position.y if r else height(p.x, p.z)
+
+# ------------------------------------------------------------------ building
+func _textures() -> void:
+	var img := Image.create_from_data(Geo.N, Geo.N, false, Image.FORMAT_RF, H.to_byte_array())
+	RenderingServer.global_shader_parameter_set("height_tex", ImageTexture.create_from_image(img))
+	RenderingServer.global_shader_parameter_set("map_tex", ImageTexture.create_from_image(data.map))
+
+func _terrain() -> void:
+	var v := PackedVector3Array(); var ix := PackedInt32Array(); var nn := PackedVector3Array()
+	for j in CH + 1:
+		for i in CH + 1:
+			v.append(Vector3(i * 4.0, 0, j * 4.0)); nn.append(Vector3.UP)
+	for j in CH:
+		for i in CH:
+			var a := j * (CH + 1) + i
+			ix.append_array([a, a + 1, a + CH + 1, a + 1, a + CH + 2, a + CH + 1])
+	var arr := []; arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = v; arr[Mesh.ARRAY_NORMAL] = nn; arr[Mesh.ARRAY_INDEX] = ix
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/terrain.gdshader")
+	for cz in 16:
+		for cx in 16:
+			var lo := 999.0; var hi := -999.0
+			for j in range(0, CH + 1, 2):
+				for i in range(0, CH + 1, 2):
+					var h := H[(cz * CH + j) * Geo.N + cx * CH + i]
+					lo = minf(lo, h); hi = maxf(hi, h)
+			if hi < -20.0: continue
+			var m := MeshInstance3D.new()
+			m.mesh = mesh; m.material_override = mat
+			m.position = Vector3(cx * 128.0 - Geo.HALF, 0, cz * 128.0 - Geo.HALF)
+			m.custom_aabb = AABB(Vector3(0, lo - 6, 0), Vector3(128, hi - lo + 12, 128))
+			add_child(m)
+	var hs := HeightMapShape3D.new()
+	hs.map_width = Geo.N; hs.map_depth = Geo.N
+	var q := PackedFloat32Array(); q.resize(H.size())
+	for i in H.size(): q[i] = H[i] * 0.25
+	hs.map_data = q
+	var body := StaticBody3D.new(); body.collision_layer = 1; body.collision_mask = 0
+	var cs := CollisionShape3D.new(); cs.shape = hs; cs.scale = Vector3.ONE * 4.0
+	body.add_child(cs); body.set_meta("ground", true)
+	add_child(body)
+
+func _unit(shape: String) -> Mesh:
+	var m := Mk.new(); var w := Color.WHITE
+	match shape:
+		"cyl": m.cyl(Vector3.ZERO, 0.5, 0.5, 1.0, w, 14)
+		"cone": m.cyl(Vector3.ZERO, 0.5, 0.0, 1.0, w, 9)
+		"sphere": m.ball(Vector3.ZERO, Vector3.ONE * 0.5, w, 10, 7, 0.03)
+		"tower":
+			for k in 6:
+				var r := func(t: float) -> float: return 0.36 + 0.34 * pow(absf(t - 0.68), 1.6)
+				m.cyl(Vector3(0, -0.5 + (k + 0.5) / 6.0, 0), r.call(k / 6.0), r.call((k + 1) / 6.0), 1.0 / 6.0, w, 18, false)
+		"prism":
+			var a := Vector3(-0.5, -0.5, -0.5); var b := Vector3(0.5, -0.5, -0.5); var c := Vector3(0, 0.5, -0.5); var z := Vector3(0, 0, 1)
+			m.tri(a, b, c, w); m.tri(b + z, a + z, c + z, w)
+			m.quad(b, b + z, c + z, c, w); m.quad(a + z, a, c, c + z, w); m.quad(a, a + z, b + z, b, w)
+		_: m.box(Vector3.ZERO, Vector3.ONE, w)
+	return m.mesh()
+
+func _kit() -> void:
+	kit_mat = ShaderMaterial.new(); kit_mat.shader = load("res://shaders/kit.gdshader")
+	var meshes := {}
+	for c in data.kit:
+		for s in data.kit[c]:
+			if not meshes.has(s): meshes[s] = _unit(s)
+			var bf: PackedFloat32Array = data.kit[c][s]
+			_mmi(meshes[s], kit_mat, bf, true, 0.0)
+
+func _mmi(mesh: Mesh, mat: Material, bf: PackedFloat32Array, custom: bool, far: float) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true; mm.use_custom_data = custom
+	mm.mesh = mesh
+	mm.instance_count = bf.size() / (20 if custom else 16)
+	mm.buffer = bf
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = mm; n.material_override = mat
+	if far > 0.0: n.visibility_range_end = far
+	add_child(n)
+	return n
+
+func _colliders() -> void:
+	var body := StaticBody3D.new(); body.collision_layer = 1; body.collision_mask = 0
+	add_child(body)
+	var b := data.boxes
+	for i in b.size() / 7:
+		var o := i * 7
+		var rid := PhysicsServer3D.box_shape_create()
+		PhysicsServer3D.shape_set_data(rid, Vector3(b[o + 3], b[o + 4], b[o + 5]) * 0.5)
+		PhysicsServer3D.body_add_shape(body.get_rid(), rid, Transform3D(Basis(Vector3.UP, b[o + 6]), Vector3(b[o], b[o + 1], b[o + 2])))
+
+const CAR_TINT := [Color("e84a4a"), Color("4a7de8"), Color("f2f2f2"), Color("ffc93d"), Color("3fb58a"), Color("8a6ae0"), Color("4a4f5e"), Color("ff8a3d")]
+func _props() -> void:
+	prop_mat = ShaderMaterial.new(); prop_mat.shader = load("res://shaders/prop.gdshader")
+	var meshes := {}
+	for c in data.props:
+		prop_mm[c] = {}
+		for t in data.props[c]:
+			if not meshes.has(t): meshes[t] = PropLib.build(t)
+			var src: PackedFloat32Array = data.props[c][t]
+			var n := src.size() / 6
+			var bf := PackedFloat32Array(); bf.resize(n * 16)
+			for i in n:
+				var o := i * 6; var w := i * 16
+				var s := src[o + 4]; var cy := cos(src[o + 3]) * s; var sy := sin(src[o + 3]) * s
+				bf[w] = cy; bf[w + 2] = sy; bf[w + 3] = src[o]
+				bf[w + 5] = s; bf[w + 7] = src[o + 1]
+				bf[w + 8] = -sy; bf[w + 10] = cy; bf[w + 11] = src[o + 2]
+				var k := 0.85 + src[o + 5] * 0.3
+				var col := Color(k, k, k * (0.94 + 0.12 * fmod(src[o + 5] * 7.0, 1.0)))
+				if t == "car": col = CAR_TINT[int(src[o + 5] * 7.99)]
+				bf[w + 12] = col.r; bf[w + 13] = col.g; bf[w + 14] = col.b; bf[w + 15] = 1.0
+			var node := _mmi(meshes[t], prop_mat, bf, false, PropLib.INFO[t].far)
+			prop_nodes.append([node, PropLib.INFO[t].far])
+			prop_mm[c][t] = node.multimesh
+
+func _atmosphere() -> void:
+	sun = DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_max_distance = 130.0
+	sun.directional_shadow_split_1 = 0.22
+	sun.shadow_bias = 0.06; sun.shadow_normal_bias = 1.6
+	sun.directional_shadow_fade_start = 0.75
+	add_child(sun)
+	env = Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_white = 1.4
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_DEPTH
+	env.fog_depth_begin = 60.0; env.fog_depth_end = 780.0; env.fog_depth_curve = 1.35
+	env.glow_enabled = true
+	env.glow_intensity = 0.7; env.glow_bloom = 0.04; env.glow_hdr_threshold = 0.95
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.adjustment_enabled = true; env.adjustment_saturation = 1.12; env.adjustment_contrast = 1.04
+	var we := WorldEnvironment.new(); we.environment = env
+	add_child(we)
+	sky_mat = ShaderMaterial.new(); sky_mat.shader = load("res://shaders/sky.gdshader")
+	sky_mat.render_priority = -100
+	var sm := SphereMesh.new(); sm.radius = 900.0; sm.height = 1800.0; sm.radial_segments = 32; sm.rings = 16
+	dome = MeshInstance3D.new(); dome.mesh = sm; dome.material_override = sky_mat
+	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dome.custom_aabb = AABB(Vector3.ONE * -900, Vector3.ONE * 1800)
+	add_child(dome)
+	var pm := PlaneMesh.new(); pm.size = Vector2(2600, 2600); pm.subdivide_width = 60; pm.subdivide_depth = 60
+	water = MeshInstance3D.new(); water.mesh = pm
+	var wm := ShaderMaterial.new(); wm.shader = load("res://shaders/water.gdshader")
+	water.material_override = wm; water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(water)
+	_make_grass(9000)
+
+func _make_grass(count: int) -> void:
+	if grass: grass.queue_free(); grass = null
+	if count <= 0: return
+	var m := Mk.new()
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 3:
+		var a := k * 2.1; var d := Vector3(cos(a), 0, sin(a)); var o := d.rotated(Vector3.UP, 1.3) * 0.16
+		for q in [[o - d * 0.08, 0.0], [o + d * 0.08, 0.0], [o * 1.9 + Vector3(0, 0.62 + 0.14 * k, 0), 1.0]]:
+			st.set_uv(Vector2(0, q[1])); st.set_normal(Vector3.UP); st.add_vertex(q[0])
+	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true
+	mm.mesh = st.commit(); mm.instance_count = count
+	var bf := PackedFloat32Array(); bf.resize(count * 16)
+	var r := RandomNumberGenerator.new(); r.seed = 5
+	for i in count:
+		var w := i * 16
+		bf[w] = 1; bf[w + 5] = 1; bf[w + 10] = 1
+		for k in 4: bf[w + 12 + k] = r.randf()
+	mm.buffer = bf
+	grass = MultiMeshInstance3D.new(); grass.multimesh = mm
+	var gm := ShaderMaterial.new(); gm.shader = load("res://shaders/grass.gdshader")
+	grass.material_override = gm; grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	grass.custom_aabb = AABB(Vector3.ONE * -4000, Vector3.ONE * 8000)
+	add_child(grass)
+
+func _landmarks() -> void:
+	for p in data.poi:
+		match p.t:
+			"turbine":
+				var m := Mk.new()
+				m.ball(Vector3.ZERO, Vector3(1.0, 1.0, 1.4), Color("e8edf5"), 7, 5)
+				for k in 3:
+					m.at(Vector3.ZERO, Vector3(0, 0, k * TAU / 3)); m.box(Vector3(0, 8, 0), Vector3(1.0, 15, 0.22), Color("ffffff"), 0.3)
+				_spinner(m.mesh(), Transform3D(Basis(Vector3.UP, p.yaw), p.p + Vector3(0, 0, 1.6).rotated(Vector3.UP, p.yaw)), Vector3(0, 0, 1), 0.9)
+			"ferris":
+				var m := Mk.new()
+				for k in 14:
+					var a := k * TAU / 14; var a2 := (k + 1) * TAU / 14
+					for s in [-1.4, 1.4]:
+						m.at(Vector3((cos(a) + cos(a2)) * 7, (sin(a) + sin(a2)) * 7, s), Vector3(0, 0, (a + a2) * 0.5)); m.box(Vector3.ZERO, Vector3(0.35, 6.4, 0.35), Color("ffffff"))
+						m.at(Vector3(cos(a) * 7, sin(a) * 7, s), Vector3(0, 0, a - PI * 0.5)); m.box(Vector3.ZERO, Vector3(0.16, 14, 0.16), Color("dfe5f0"))
+					m.at(Vector3(cos(a) * 14, sin(a) * 14, 0)); m.box(Vector3.ZERO, Vector3(2.0, 2.0, 2.0), [Color("ff3d81"), Color("3df2ff"), Color("ffd23f"), Color("8dff4a")][k % 4], 0.8)
+					m.ball(Vector3(0, 0, 1.6), Vector3.ONE * 0.4, Color(1, 0.9, 0.6, 0), 5, 3)
+				_spinner(m.mesh(), Transform3D(Basis(), p.p), Vector3(0, 0, 1), 0.12)
+			"lighthouse":
+				var m := Mk.new()
+				for s in [0.0, PI]:
+					m.at(Vector3.ZERO, Vector3(0, s, 0)); m.cyl(Vector3.ZERO, 0.6, 0.6, 0.1, Color.WHITE)
+				var beam := MeshInstance3D.new()
+				var cm := CylinderMesh.new(); cm.top_radius = 6.0; cm.bottom_radius = 0.6; cm.height = 90.0; cm.radial_segments = 12; cm.cap_top = false; cm.cap_bottom = false
+				beam.mesh = cm
+				var bm := StandardMaterial3D.new(); bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				bm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; bm.albedo_color = Color(1, 0.9, 0.6, 0.10); bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+				beam.material_override = bm; beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				beam.transform = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0, 45))
+				var piv := Node3D.new(); piv.position = p.p; piv.add_child(beam); add_child(piv)
+				spinners.append([piv, Vector3.UP, 0.5, piv.transform.basis])
+
+func _spinner(mesh: Mesh, t: Transform3D, axis: Vector3, sp: float) -> void:
+	var m := MeshInstance3D.new(); m.mesh = mesh; m.material_override = prop_mat; m.transform = t
+	add_child(m)
+	spinners.append([m, axis, sp, t.basis])
+
+# ------------------------------------------------------------------ props: streaming physics and destruction
+func stream_props(p: Vector3) -> void:
+	var c := Vector2i(floori(p.x / Geo.CELL), floori(p.z / Geo.CELL))
+	var want := {}
+	for dz in range(-1, 2):
+		for dx in range(-1, 2):
+			var k := c + Vector2i(dx, dz)
+			var ctr := Vector2((k.x + 0.5) * Geo.CELL, (k.y + 0.5) * Geo.CELL)
+			if (Vector2(p.x, p.z) - ctr).abs().x < 124 and (Vector2(p.x, p.z) - ctr).abs().y < 124: want[k] = true
+	for k in prop_body.keys():
+		if not want.has(k) and (k - c).length_squared() > 2:
+			prop_body[k].body.queue_free(); prop_body.erase(k)
+	for k in want:
+		if not prop_body.has(k) and data.props.has(k):
+			_build_prop_body(k)
+			return       # one cell per call keeps frames smooth
+
+func _build_prop_body(k: Vector2i) -> void:
+	var body := StaticBody3D.new(); body.collision_layer = 8; body.collision_mask = 0
+	var list := []
+	for t in data.props[k]:
+		var inf: Dictionary = PropLib.INFO[t]
+		if inf.r <= 0.0: continue
+		var src: PackedFloat32Array = data.props[k][t]
+		for i in src.size() / 6:
+			var o := i * 6; var s := src[o + 4]
+			var sk := "%s%.1f" % [t, s]
+			if not prop_shapes.has(sk):
+				var rid: RID
+				if t == "car":
+					rid = PhysicsServer3D.box_shape_create(); PhysicsServer3D.shape_set_data(rid, Vector3(0.95, 0.75, 2.15) * s)
+				elif t == "rock":
+					rid = PhysicsServer3D.sphere_shape_create(); PhysicsServer3D.shape_set_data(rid, 1.35 * s)
+				else:
+					rid = PhysicsServer3D.cylinder_shape_create(); PhysicsServer3D.shape_set_data(rid, {"radius": inf.r * s, "height": inf.h * s})
+				prop_shapes[sk] = rid
+			var y: float = 0.3 * s if t == "rock" else (0.75 * s if t == "car" else inf.h * s * 0.5)
+			PhysicsServer3D.body_add_shape(body.get_rid(), prop_shapes[sk], Transform3D(Basis(Vector3.UP, src[o + 3]), Vector3(src[o], src[o + 1] + y, src[o + 2])), dead_props.has(_pk(k, t, i)))
+			list.append([t, i])
+	body.set_meta("props", k)
+	add_child(body)
+	prop_body[k] = {"body": body, "list": list}
+
+func _pk(k: Vector2i, t: String, i: int) -> String: return "%d,%d,%s,%d" % [k.x, k.y, t, i]
+
+func hit_prop(body: Object, shape: int, dmg: float) -> void:
+	## Local player damaged a prop. Breaking it is announced to everyone.
+	var k: Vector2i = body.get_meta("props")
+	if not prop_body.has(k) or shape >= prop_body[k].list.size(): return
+	var e: Array = prop_body[k].list[shape]
+	_dent(k, e[0], e[1], dmg)
+
+func _dent(k: Vector2i, t: String, i: int, dmg: float) -> void:
+	var key := _pk(k, t, i)
+	if dead_props.has(key): return
+	var hp: float = prop_hp.get(key, PropLib.INFO[t].hp) - dmg
+	prop_hp[key] = hp
+	if hp <= 0.0: Net.cast_all("prop", [k.x, k.y, t, i, Net.my_id])
+
+func blast_props(p: Vector3, r: float, dmg: float) -> void:
+	for k in prop_body:
+		if absf((k.x + 0.5) * Geo.CELL - p.x) > 66 + r or absf((k.y + 0.5) * Geo.CELL - p.z) > 66 + r: continue
+		for t in data.props[k]:
+			if PropLib.INFO[t].hp == 0: continue
+			var src: PackedFloat32Array = data.props[k][t]
+			for i in range(0, src.size(), 6):
+				var dx := src[i] - p.x; var dz := src[i + 2] - p.z
+				if dx * dx + dz * dz < r * r and absf(src[i + 1] - p.y) < r + 4.0: _dent(k, t, i / 6, dmg)
+
+func break_prop(cx: int, cz: int, t: String, i: int, by: int) -> void:
+	var k := Vector2i(cx, cz)
+	var key := _pk(k, t, i)
+	if dead_props.has(key) or not data.props.has(k): return
+	dead_props[key] = true
+	var src: PackedFloat32Array = data.props[k][t]
+	var o := i * 6
+	var pos := Vector3(src[o], src[o + 1], src[o + 2])
+	prop_mm[k][t].set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), pos + Vector3.DOWN * 50))
+	if prop_body.has(k):
+		var l: Array = prop_body[k].list
+		for s in l.size():
+			if l[s][0] == t and l[s][1] == i: PhysicsServer3D.body_set_shape_disabled(prop_body[k].body.get_rid(), s, true); break
+	var inf: Dictionary = PropLib.INFO[t]
+	if cam_pos.distance_to(pos) < 260.0:
+		Fx.debris(pos + Vector3.UP * inf.h * 0.45, inf.get("fx", Color.GRAY), 14, 6.0 + inf.h)
+		Sfx.at("break", pos, -4.0)
+	if inf.has("boom"): Combat.I.prop_boom(pos + Vector3.UP * 0.6, inf.boom, inf.bd, by)
+	if inf.has("water"): Combat.I.add_zone("wet", pos, 4.0, 20.0, 0.0, by)
+	if inf.has("loot") and Net.is_host: Game.host_drop(pos + Vector3.UP, 0, ["potion"], 8)
+
+func prop_sync() -> Array: return dead_props.keys()
+func apply_prop_sync(keys: Array) -> void:
+	for key in keys:
+		if dead_props.has(key): continue
+		var s: PackedStringArray = key.split(",")
+		var k := Vector2i(int(s[0]), int(s[1]))
+		if not data.props.has(k): continue
+		dead_props[key] = true
+		prop_mm[k][s[2]].set_instance_transform(int(s[3]), Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3.DOWN * 80))
+
+# ------------------------------------------------------------------ time and weather
+const SKY := [   # time, top, horizon, sun colour, light energy, ambient
+	[0.00, Color("0b1030"), Color("1d2550"), Color("8fa8ff"), 0.42, Color("4a5a94")],
+	[0.22, Color("141a45"), Color("4a3f78"), Color("8fa8ff"), 0.36, Color("525c98")],
+	[0.27, Color("3a5aa8"), Color("ffab7a"), Color("ffb07a"), 0.75, Color("8f86a8")],
+	[0.36, Color("3f8fe0"), Color("cfe6f5"), Color("fff0d0"), 1.15, Color("a4b8d4")],
+	[0.50, Color("2f80dd"), Color("c4e2f7"), Color("fff8ea"), 1.25, Color("adc2dc")],
+	[0.66, Color("3f86d8"), Color("e2dcc8"), Color("ffe9bd"), 1.15, Color("a8b4cc")],
+	[0.74, Color("4a4f9a"), Color("ff8a5c"), Color("ff9a5c"), 0.85, Color("9a7fa0")],
+	[0.79, Color("1f2358"), Color("8a4a80"), Color("c08ad0"), 0.42, Color("62609a")],
+	[0.86, Color("0b1030"), Color("1d2550"), Color("8fa8ff"), 0.42, Color("4a5a94")],
+	[1.00, Color("0b1030"), Color("1d2550"), Color("8fa8ff"), 0.42, Color("4a5a94")]]
+const FOG_BIOME := [Color("ffffff"), Color("d8f0d8"), Color("f0f6ff"), Color("ffe2bc"), Color("cfe08a"), Color("e8fbff"), Color("e4e2f2")]
+
+func _process(dt: float) -> void:
+	if env == null: return
+	gt += dt
+	tod = fposmod(tod + dt / DAY_LEN, 1.0)
+	RenderingServer.global_shader_parameter_set("gt", fmod(gt, 3600.0))
+	var k := 0
+	while k < SKY.size() - 2 and SKY[k + 1][0] < tod: k += 1
+	var a: Array = SKY[k]; var b: Array = SKY[k + 1]
+	var t := smoothstep(a[0], b[0], tod)
+	var top: Color = a[1].lerp(b[1], t); var hor: Color = a[2].lerp(b[2], t); var sc: Color = a[3].lerp(b[3], t)
+	night = clampf(1.0 - smoothstep(0.225, 0.29, tod) + smoothstep(0.735, 0.80, tod), 0.0, 1.0)
+	rain = move_toward(rain, rain_target, dt * 0.12)
+	wetness = move_toward(wetness, 1.0 if rain > 0.3 else 0.0, dt * (0.2 if rain > 0.3 else 0.03))
+	var bi := biome(cam_pos.x, cam_pos.z)
+	fog_tint = fog_tint.lerp(FOG_BIOME[bi], 1.0 - exp(-dt * 0.8))
+	var grey := Color(0.5, 0.55, 0.62) * (1.0 - night * 0.8)
+	top = top.lerp(grey * 0.75, rain * 0.75); hor = (hor * fog_tint).lerp(grey, rain * 0.7)
+	var ang := (tod - 0.25) * TAU          # sunrise at 0.25
+	var sd := Vector3(cos(ang), sin(ang) * 0.85, 0.42).normalized()
+	var ld := sd if sd.y > 0.03 else Vector3(-sd.x, maxf(-sd.y, 0.12) + 0.3, -sd.z).normalized()
+	if ld.y < 0.14: ld.y = 0.14; ld = ld.normalized()
+	sun.look_at_from_position(ld * 100.0, Vector3.ZERO, Vector3.UP)
+	sun.light_color = sc
+	sun.light_energy = lerpf(a[4], b[4], t) * (1.0 - rain * 0.45)
+	env.ambient_light_color = (a[5] as Color).lerp(b[5], t)
+	env.ambient_light_energy = 0.92
+	env.fog_light_color = hor
+	env.fog_depth_end = lerpf(860.0, 330.0, maxf(rain * 0.7, 0.5 if bi == Geo.B.TOXIC else 0.0))
+	sky_mat.set_shader_parameter("sun_dir", sd)
+	sky_mat.set_shader_parameter("top_col", top); sky_mat.set_shader_parameter("hor_col", hor); sky_mat.set_shader_parameter("sun_col", sc)
+	sky_mat.set_shader_parameter("cover", lerpf(0.46, 0.85, rain))
+	RenderingServer.global_shader_parameter_set("night", night)
+	RenderingServer.global_shader_parameter_set("wet", wetness)
+	RenderingServer.global_shader_parameter_set("cam_pos", cam_pos)
+	dome.position = cam_pos
+	for s in spinners: s[0].transform.basis = s[3] * Basis(s[1], fmod(gt * s[2], TAU))
+
+func set_quality(q: int) -> void:
+	sun.shadow_enabled = q > 0
+	sun.directional_shadow_max_distance = [0.0, 90.0, 140.0][q]
+	env.glow_enabled = q > 0
+	_make_grass([0, 6000, 12000][q])
+	for e in prop_nodes: e[0].visibility_range_end = e[1] * [0.55, 0.8, 1.0][q]

@@ -51,3 +51,37 @@ lights_and_shadows/directional_shadow/size=2048
 lights_and_shadows/directional_shadow/size.mobile=2048
 anti_aliasing/quality/msaa_3d=1
 environment/defaults/default_clear_color=Color(0.055, 0.047, 0.09, 1)
+
+[shader_globals]
+gt={
+"type": "float",
+"value": 0.0
+}
+night={
+"type": "float",
+"value": 0.0
+}
+wet={
+"type": "float",
+"value": 0.0
+}
+cam_pos={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+hero_pos={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+height_tex={
+"type": "sampler2D",
+"filter": "nearest",
+"repeat": "disable",
+"value": ""
+}
+map_tex={
+"type": "sampler2D",
+"filter": "linear",
+"repeat": "disable",
+"value": ""
+}

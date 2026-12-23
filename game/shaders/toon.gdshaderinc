@@ -1,0 +1,16 @@
+global uniform float gt;
+global uniform float night;
+global uniform float wet;
+global uniform vec3 cam_pos;
+global uniform vec3 hero_pos;
+
+float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vnoise(vec2 p) {
+	vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
+}
+vec3 toon_light(vec3 n, vec3 l, float att, vec3 col) {
+	float nl = dot(n, l);
+	float b = smoothstep(-0.05, 0.12, nl) * 0.72 + smoothstep(0.42, 0.62, nl) * 0.28;
+	return b * att * col * 0.3183;
+}
