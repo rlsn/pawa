@@ -86,10 +86,12 @@ func s_cohost() -> void:
 	Net.join("ws://localhost:8090/ws", "", "Hosty", 1); while not Net.online: await wait(0.1)
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close()
 	go(120, 330); P.god = true
-	while Game.puppets.is_empty(): await wait(0.1)
+	Net.cast_all("drop", [P.global_position + Vector3(40, 1, 0), 0, ["m:zap", "heart"], Game.loot_id()]); while Game.puppets.is_empty(): await wait(0.1)
 	await wait(1.0); equip(0, ["home", "x2", "spark_t", "fire", "pulse"])
 	P.bot = {}; Game.ui.open_build(); var from := P.global_position; var ev := InputEventKey.new(); ev.physical_keycode = KEY_W; ev.pressed = true; Input.parse_input_event(ev); await wait(1.5)
 	print("host walked %.1f m with the editor open, paused: %s" % [from.distance_to(P.global_position), get_tree().paused]); ev = ev.duplicate(); ev.pressed = false; Input.parse_input_event(ev); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; P.global_position = from
+	var pile := P.global_position + Vector3(12, 1, 12); Net.cast_all("drop", [pile, 0, ["m:laser", "m:nuke", "cola"], Game.loot_id()]); await wait(1.6); var mine := Game.drops.items.map(func(o): return [o.it, o.p.snapped(Vector3.ONE * 0.1)]); print("host pile ", mine)
+	await wait(1.6); print("host still sees after the joiner took some: ", Game.drops.items.map(func(o): return o.it))
 	for i in 5: Enemies.I.spawn("riot", P.global_position + Vector3(i * 3 - 6, 0, -14), 0.0, i % 5 - 1)
 	await fight(5.0, [1.5, 4.0], false); P.bot = {"x": 1}
 	var id: int = Game.puppets.keys()[0]; print("host sees peer moved: ", Game.puppets[id].position.distance_to(P.global_position) < 40.0, "  peer build: ", Game.build_of(id), "  units ", Enemies.I.units.size())
@@ -103,7 +105,10 @@ func s_cojoin() -> void:
 	Net.join("ws://localhost:8090/ws", FileAccess.get_file_as_string(code_file()), "Joiny", 2); while not Net.online: await wait(0.1)
 	P.god = true; go(124, 334); equip(0, ["m_ice", "s3", "frost", "frost", "frost"]); print("joined, host: ", Net.is_host)
 	await wait(0.6); var h0: Vector3 = Game.puppets[Net.host_id].global_position; var far := 0.0; for i in 24: await wait(0.1); far = maxf(far, h0.distance_to(Game.puppets[Net.host_id].global_position))
-	print("joiner saw the host walk %.1f m" % far); await wait(1.0); print("joiner sees units: ", Enemies.I.units.size(), "  projectiles: ", Combat.I.projs.size())
+	print("joiner saw the host walk %.1f m" % far); print("joiner sees what lay there before: ", Game.drops.items.map(func(o): return o.it))
+	for i in 40: if not Game.drops.items.any(func(o): return str(o.it) == "m:laser"): await wait(0.1)
+	await wait(1.4); print("join pile ", Game.drops.items.filter(func(o): return str(o.it) in ["m:laser", "m:nuke", "cola"]).map(func(o): return [o.it, o.p.snapped(Vector3.ONE * 0.1)])); var nk: Array = Game.drops.items.filter(func(o): return str(o.it) == "m:nuke"); if not nk.is_empty(): P.global_position = nk[0].p + Vector3.UP * 0.2; await wait(0.5); print("joiner took the nuke: ", Game.inv.has("nuke")); P.global_position += Vector3(8, 0, 0)
+	await wait(0.6); print("joiner sees units: ", Enemies.I.units.size(), "  projectiles: ", Combat.I.projs.size())
 	await fight(2.5, [0.5, 2.0], false)
 	while Net.online and not Net.is_host: await wait(0.1)
 	var n := Enemies.I.units.size(); print("promoted to host with ", n, " monsters carried over"); await fight(3.0, [2.0], false)
@@ -208,6 +213,9 @@ func s_econ() -> void:
 	for id in poi.stock:
 		var e: Dictionary = poi.stock[id].list[0]; P.global_position = e.p + Vector3(0, 0.3, 1.2).rotated(Vector3.UP, poi.stock[id].d.yaw); P.yaw = poi.stock[id].d.yaw; P.pitch = -0.15; break
 	await wait(0.6); check("shop prompt: " + str(poi.near.get("text", "none")), poi.near.has("buy")); await snap(); g = Game.gold; poi.use(); await wait(0.2); check("shop purchase", Game.gold < g)
+	for id in poi.stock:
+		var e: Dictionary = poi.stock[id].list[6]; P.global_position = e.p + Vector3(0, 0.3, 1.2).rotated(Vector3.UP, poi.stock[id].d.yaw); await wait(0.4); var mh: float = P.max_hp; var pr: int = e.price; check("heart on the shelf for %d: %s" % [pr, poi.near.get("text", "none")], poi.near.get("it") is String and poi.near.it == "heart"); await snap(); poi.use(); await wait(0.2)
+		check("a bought heart adds 25 max HP and the next costs more", P.max_hp == mh + 25.0 and Pois.heart_price() == pr + 60); break
 	var ga: Dictionary = find.call("gacha"); P.global_position = ga.p + Vector3(0, 0.4, 2); for k in 30: if not str(poi.near.get("text", "")).begins_with("Pull"): await wait(0.1)
 	check("gacha prompt: " + str(poi.near.get("text", "none")), str(poi.near.get("text", "")).begins_with("Pull")); g = Game.gold; poi.use(); await wait(1.5); check("gacha", Game.gold < g)
 	var st: Dictionary = find.call("station"); P.global_position = st.p + Vector3(0, 0.4, 2); await wait(0.4); check("station unlocks", Game.stations.size() >= 1); poi.use(); await wait(0.2); check("metro map opens", Game.ui.map.visible and Game.ui.map.travel); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -218,7 +226,7 @@ func s_econ() -> void:
 	var ar: Dictionary = find.call("arcade"); P.global_position = ar.p + Vector3(0, 0.4, 2); await wait(0.3); poi.use(); await wait(2.6); var n := Enemies.I.units.filter(func(e): return not e.is_dummy()).size(); check("arcade wave spawns (%d)" % n, n >= 5); await snap()
 	var prize := []; Net.on("drop", func(_f: int, m: Array) -> void:
 		if m[1] == 60: prize.append_array(m[2])
-		Game.spawn_drop(m[0], m[1], m[2], m[3] if m.size() > 3 else -1))
+		Game.spawn_drop(m[0], m[1], m[2], m[3], m.size() > 4))
 	for e in Enemies.I.units.duplicate(): e.take(1e6, 0, Vector3.ZERO, 1)
 	await wait(1.8); for e in Enemies.I.units.duplicate(): e.take(1e6, 0, Vector3.ZERO, 1)
 	await wait(1.2)
@@ -226,6 +234,32 @@ func s_econ() -> void:
 	Game.hearts = 1; Game.perks = ["cardio"]; Game.my_bosses = {"hermit": true}; Game.recompute(); equip(0, ["zap", "", "dmg"]); Game.save(); var inv := Game.inv.duplicate(); Game.reset_profile(); Game.load_save()
 	check("save and load", Game.inv == inv and Game.hearts == 1 and Game.my_bosses.has("hermit") and Game.powers[0].slots[2] == "dmg" and Game.powers[0].slots.size() == 10); Game.reset_profile(); Game.save()
 	P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null); check("death", P.down); await wait(4.6); check("respawn", not P.down and P.hp > 0); await snap()
+
+func s_camp() -> void:
+	## A cleared camp has to stay empty.
+	Game.stats.time = 200; P.god = true; var c: Dictionary = Enemies.I.camps.filter(func(q): return q.b == 1)[0]; go(c.p.x, c.p.z + 20); await wait(3.0)
+	var mine := func() -> Array: return Enemies.I.units.filter(func(e): return not e.is_dummy() and e.global_position.distance_to(c.p) < 90.0)
+	var n: int = mine.call().size(); check("camp fills when you come close (%d)" % n, n >= 4 and c.live); await snap()
+	for k in 4: for e in mine.call(): e.take(1e6, 0, Vector3.ZERO, 1)
+	await wait(0.3); check("cleared camp goes to rest", not c.live and c.until > Time.get_ticks_msec() + 800000); await wait(14.0); check("and stays empty (%d after 14 s)" % mine.call().size(), mine.call().is_empty())
+	var o: Dictionary = Enemies.I.camps.filter(func(q): return q.p.distance_to(c.p) > 400.0 and q.b == 2)[0]; go(o.p.x, o.p.z + 20); await wait(3.0); var left := Enemies.I.units.filter(func(e): return e.camp >= 0); left[0].take(1e6, 0, Vector3.ZERO, 1); await wait(0.2); var rest: int = o.left
+	go(c.p.x, c.p.z); await wait(3.5); go(o.p.x, o.p.z + 20); await wait(3.0); check("running away does not refill it (%d left)" % rest, o.left == rest and Enemies.I.units.filter(func(e): return e.camp >= 0).size() == rest)
+
+func s_practice() -> void:
+	## Museum, practice room and back, with the real profile untouched.
+	Game.inv = {"dmg": 3}; Game.gold = 77; Game.hearts = 2; Game.pots = [Mods.pot_base(1, 1)]; Game.recompute(); equip(0, ["zap", "", "dmg"]); var m := get_parent(); m.to_title(); await wait(0.5); var u: Ui = Game.ui; u.open_museum(); await wait(2.6); u.museum._go("use", "brew"); await wait(0.4); await snap(); u.museum._go("use", "heart"); await wait(0.4); await snap()
+	u.museum._go("mod", "home"); await wait(0.4); await snap(); u.museum._press(u.museum._hit("try")); await wait(0.9); P = Game.player; P.bot = {"x": 1}; var b: BuildUi = u.build
+	check("practice starts with the module fitted", Game.practice and b.visible and Game.powers[0].slots[0] == "home"); check("every module is on the shelf (%d)" % Game.inv.size(), Game.inv.size() == Mods.order.size() - 7); await snap()
+	b.filter = BuildUi.CORES; await wait(0.3); var pos := func(kind: String, data) -> Vector2:
+		for a in b.areas: if a[1] == kind and str(a[2]) == str(data): return a[0].get_center()
+		return Vector2.ZERO
+	b.mouse = pos.call("core", 22); b.still = 0.0; await wait(0.2); await snap(); b._down(b._at(b.mouse)); b.mouse = pos.call("panel", 1); b._up(b._at(b.mouse)); check("a free potential goes onto a power", Game.powers[1].pot.name == Mods.pot_base(4, 2).name)
+	b.mouse = pos.call("drink", "rage"); b.still = 0.0; await wait(0.2); check("consumables explain themselves", b.tip.get("drink", "") == "rage"); await snap(); b.mouse = Vector2(300, 300)
+	b.filter = BuildUi.TARGETS; await wait(0.3); await snap(); b._down([Rect2(), "target", "wasp"]); await wait(0.2); check("targets appear", Enemies.I.units.any(func(e): return e.type == "wasp")); b._down([Rect2(), "sweep", 0]); await wait(0.1); check("and are swept away", Enemies.I.units.is_empty())
+	u.close_all(); Game.target("dummy"); await wait(0.2); for e in Enemies.I.units: face(e.center())
+	P.bot = {"fire0": true}; await wait(3.5); check("damage per second is measured (%d)" % int(Game.dps_now), Game.dps_now > 5.0); await snap(); P.bot = {"x": 1}
+	Game.target("hermit"); await wait(2.6); check("a boss waits in its own arena", Game.boss != null and Game.boss.position.distance_to(P.global_position) < 45.0); await snap(); Game.boss.take(1e7, 0, Vector3.ZERO, 1); await wait(0.5); check("practice kills leave nothing", Game.drops.items.is_empty() and Game.bosses_down.is_empty())
+	m.to_title(); await wait(0.4); check("back in the museum", u.museum.visible and not Game.practice); check("profile untouched", Game.inv == {"dmg": 3} and Game.gold == 77 and Game.hearts == 2 and Game.pots.size() == 1 and Game.powers[0].slots[0] == "zap"); u.close_museum(); Game.reset_profile(); Game.save()
 
 func s_life() -> void:
 	## A mediocre player with the starter kit, walking out of town and taking what comes.

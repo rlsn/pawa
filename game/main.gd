@@ -30,7 +30,7 @@ func _dummies() -> void:
 	for p in World.I.data.poi: if p.t == "dummy" and Net.is_host: Enemies.I.spawn("dummy", p.p, 0.0, -1, [""])
 
 func start(mode: String, code: String) -> void:
-	if mode == "solo": _begin(); return
+	if mode in ["solo", "practice"]: _begin(); return
 	Net.join(Net.default_url(), code if mode == "join" else "", Game.pname, Game.color)
 
 func _joined() -> void:
@@ -46,7 +46,11 @@ func _begin() -> void:
 	var c := Geo.CITY; p.yaw = atan2(p.global_position.x - c.x, p.global_position.z - c.y)
 	for q in World.I.data.poi: if q.t == "station" and q.n == Geo.TOWNS[0].n: Game.stations[str(q.id)] = true
 	hero.visible = false; World.I.tod = 0.36
-	Enemies.I.paused = false
+	Enemies.I.paused = Game.practice; Game.drops.clear()
+	if Game.practice:            # face the training dummies
+		var c0 := Vector3.ZERO; var n := 0
+		for q in World.I.data.poi: if q.t == "dummy": c0 += q.p; n += 1
+		c0 /= maxi(n, 1); var away := (p.spawn_point - c0) * Vector3(1, 0, 1); var at := c0 + away.normalized() * 9.0; at.y = World.I.height(at.x, at.z) + 0.3; p.global_position = at; p.yaw = atan2(at.x - c0.x, at.z - c0.z)
 	ui.enter_play()
 	Game.save()
 
@@ -56,9 +60,10 @@ func to_title() -> void:
 		for id in Game.puppets.keys(): Game.puppets[id].queue_free()
 		Game.puppets.clear(); Game.boss = null; Enemies.I.clear(); _dummies()
 		Game.player.queue_free(); Game.player = null
-	Enemies.I.paused = true
+	var back := Game.practice; Game.leave_practice(); Enemies.I.paused = true
 	hero.visible = true; World.I.tod = 0.68
 	tcam.make_current(); ui.show_title()
+	if back: ui.open_museum()
 
 var _st := 0.0
 func _process(dt: float) -> void:

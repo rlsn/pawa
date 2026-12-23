@@ -21,7 +21,7 @@ func _init() -> void:
 					elif it.begins_with("m:"): mods += 1; rar[Mods.get_mod(it.substr(2)).rar] += 1; if t < 0.1667: early += 1
 		var hi := float(rar[3] + rar[4]) / mods
 		print("%d player(s), per hour: %d kills, %.1f modules (common %.1f, uncommon %.1f, rare %.1f, epic %.1f, legendary %.2f), %.1f potentials, %d coins, longest dry streak %d, first 10 min %.1f" % [players, kills / HOURS, mods / float(HOURS), rar[0] / float(HOURS), rar[1] / float(HOURS), rar[2] / float(HOURS), rar[3] / float(HOURS), rar[4] / float(HOURS), pots / float(HOURS), gold / HOURS, longest, early / float(HOURS)])
-		check("every kill pays coins (least %d)" % mingold, mingold >= 1); check("modules are occasional (1 per %.1f kills)" % (kills / float(mods)), kills / float(mods) > 5.0 and kills / float(mods) < 16.0)
+		check("every kill pays coins (least %d)" % mingold, mingold >= 1); check("modules are occasional (each player one per %.1f kills)" % (kills * players / float(mods)), kills * players / float(mods) > 5.0 and kills * players / float(mods) < 16.0)
 		check("strong modules stay rare (%.1f%% epic or better)" % (hi * 100), hi < 0.06); check("no endless dry streak", longest < 75); check("signatures never drop from ordinary monsters", rar[5] == 0)
 	var db = load("res://actors/boss_db.gd"); var ok := true; var three := true; var uniq := {}; var spread := {}
 	for b in db.B:
@@ -30,6 +30,10 @@ func _init() -> void:
 			if not ("m:" + db.B[b].sig) in L.boss(rng, b, i % 6).items: ok = false
 			var r: Array = db.roll(rng, b, i % 6); spread[b][str(r)] = true
 			if r.size() != 3 or not db.B[b].sig in r[0] or db.B[b].sig in r[1] or r.any(func(d): return d.any(func(m): return Mods.get_mod(m).is_empty())): three = false
+	var four: Array = L.boss(rng, "hermit", 2, 4).items; check("a boss drops one signature for each player", four.count("m:" + db.B.hermit.sig) == 4); check("bosses drop no hearts", not "heart" in four)
+	var hearts := [0, 0, 0]; var cores := [0, 0, 0]
+	for k in 3: for i in 4000: var its: Array = L.chest(rng, k, 2.0); hearts[k] += its.count("heart"); cores[k] += its.filter(func(q): return q is Dictionary).size()
+	print("chests, share with a heart %s, with a potential %s" % [hearts.map(func(v): return "%d%%" % roundi(v / 40.0)), cores.map(func(v): return "%d%%" % roundi(v / 40.0))]); check("better chests hold more hearts", hearts[0] > 0 and hearts[1] > hearts[0] and hearts[2] > hearts[1])
 	check("bosses always drop their signature", ok); check("six different signatures", uniq.size() == 6); check("three valid builds, one with the signature", three)
 	check("builds vary between runs (fewest distinct in 300: %d)" % spread.values().map(func(x): return x.size()).min(), spread.values().all(func(x): return x.size() > 200))
 	print("loot tests: %d failures" % fails); quit(1 if fails else 0)
