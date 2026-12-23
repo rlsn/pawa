@@ -3,18 +3,20 @@ extends Node3D
 var ui: Ui
 var tcam: Camera3D
 var args: PackedStringArray
+var hero: Rig                      # stands on a roof behind the title menu
+const ROOF := Vector3(-43.5, 0, 141.5)
 
 func _ready() -> void:
 	args = OS.get_cmdline_user_args()
 	ui = Ui.new(); add_child(ui)
-	ui.on_start = start; ui.on_quit = to_title
+	ui.on_start = start; ui.on_quit = to_title; ui.on_color = _hero
 	var w := World.new(); add_child(w)
 	await w.setup(ui.progress)
 	add_child(Fx.new()); add_child(Combat.new()); add_child(Enemies.new())
 	Game.drops = Drops.new(); add_child(Game.drops)
 	await ui.progress(0.9, "Bribing the shopkeepers")
 	Game.poi = Pois.new(); add_child(Game.poi)
-	tcam = Camera3D.new(); tcam.far = 1500; tcam.fov = 65; add_child(tcam)
+	tcam = Camera3D.new(); tcam.far = 1500; tcam.fov = 50; add_child(tcam); _hero()
 	ui.apply_quality(int(Game.settings.quality))
 	_dummies()
 	await ui.progress(1.0, "Ready")
@@ -34,7 +36,7 @@ func start(mode: String, code: String) -> void:
 func _joined() -> void:
 	if not Game.playing: _begin()
 	Game.enter_room()
-	Game.toast("Room %s. Share the code, or copy an invite from the pause menu." % Net.room, Kit.SUN)
+	Game.toast(Loc.f("Room {0}. Share the code, or copy an invite from the pause menu.", [Net.room]), Kit.SUN)
 
 func _begin() -> void:
 	Game.bosses_down = Game.my_bosses.duplicate()
@@ -43,6 +45,7 @@ func _begin() -> void:
 	Game.playing = true; Game.recompute(); p.hp = p.max_hp; p.pid = Net.my_id
 	var c := Geo.CITY; p.yaw = atan2(p.global_position.x - c.x, p.global_position.z - c.y)
 	for q in World.I.data.poi: if q.t == "station" and q.n == Geo.TOWNS[0].n: Game.stations[str(q.id)] = true
+	hero.visible = false; World.I.tod = 0.36
 	Enemies.I.paused = false
 	ui.enter_play()
 	Game.save()
@@ -54,6 +57,7 @@ func to_title() -> void:
 		Game.puppets.clear(); Game.boss = null; Enemies.I.clear(); _dummies()
 		Game.player.queue_free(); Game.player = null
 	Enemies.I.paused = true
+	hero.visible = true; World.I.tod = 0.68
 	tcam.make_current(); ui.show_title()
 
 var _st := 0.0
@@ -63,6 +67,12 @@ func _process(dt: float) -> void:
 		_st -= dt
 		if _st <= 0.0: _st = 0.15; World.I.stream_props(Game.player.global_position)
 	elif tcam and tcam.current:
-		var a := World.I.gt * 0.035 + 0.6; var c := Vector3(0, 40, -40)
-		var p := Vector3(cos(a) * 330, 95 + sin(a * 2.0) * 25, sin(a) * 330 - 40)
-		tcam.look_at_from_position(p, c); World.I.cam_pos = p
+		var t := World.I.gt; var wide := get_viewport().get_visible_rect().size.aspect() > 1.3
+		var p := roof + Vector3(1.0 + sin(t * 0.23) * 0.16, 1.55 + sin(t * 0.31) * 0.06, 4.9)
+		tcam.look_at_from_position(p, roof + Vector3(-1.75 if wide else -1.2, 1.95, -2.0)); World.I.cam_pos = p; hero.animate(dt, 0.0)
+
+var roof := Vector3.ZERO
+func _hero() -> void:
+	if hero: hero.queue_free()
+	if roof == Vector3.ZERO: roof = ROOF; roof.y = World.I.ground_ray(Vector3(ROOF.x, 70, ROOF.z), 0.0, 60.0)
+	hero = Rig.new().build("hero", Game.HERO_COLORS[Game.color], Color("343a52"), Color("f0c8a4"), Color("9ff4ff")); add_child(hero); hero.position = roof; hero.rotation.y = 0.55

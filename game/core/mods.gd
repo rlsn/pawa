@@ -5,9 +5,9 @@ class_name Mods
 enum T { PROJ, MOD, MULTI, META, PASSIVE }
 const TYPE_NAME := ["PROJECTILE", "MODIFIER", "MULTICAST", "LOGIC", "PASSIVE"]
 const TYPE_COLOR := [Color("ff5a5f"), Color("4d9dff"), Color("39d98a"), Color("c77dff"), Color("ffb84d")]
-const RARITY_NAME := ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"]
-const RARITY_COLOR := [Color("c9d1e0"), Color("4ade80"), Color("38bdf8"), Color("c084fc"), Color("fbbf24")]
-const RARITY_PRICE := [30, 55, 100, 180, 320]
+const RARITY_NAME := ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "SIGNATURE"]
+const RARITY_COLOR := [Color("c9d1e0"), Color("4ade80"), Color("38bdf8"), Color("c084fc"), Color("fbbf24"), Color("ff4fa0")]
+const RARITY_PRICE := [30, 60, 120, 240, 450, 600]
 
 # element bits
 const FIRE := 1
@@ -34,6 +34,9 @@ const F_DROP := 1024
 const F_CHAOS := 2048
 const F_BLOOD := 4096
 const F_GOLD := 8192
+const F_ROOT := 16384          # boss signatures
+const F_SHATTER := 32768
+const F_REACT := 65536
 
 const TRIG_HIT := 1
 const TRIG_TIMER := 2
@@ -45,7 +48,7 @@ const OR_KEYS := ["el", "tr", "fl"]
 static var db: Dictionary = {}
 static var order: Array[String] = []
 static var index: Dictionary = {}
-static var by_rarity: Array = [[], [], [], [], []]
+static var by_rarity: Array = [[], [], [], [], [], []]
 
 static func get_mod(id: String) -> Dictionary:
 	if db.is_empty(): _build()
@@ -62,7 +65,7 @@ static func at(i: int) -> Dictionary:
 static func roll(rng: RandomNumberGenerator, tier: float, type := -1) -> String:
 	## Tier (0..6+) shifts rarity weights the way Noita's depth does.
 	if db.is_empty(): _build()
-	var w := [maxf(1.0 - tier * 0.13, 0.12), 0.35 + tier * 0.05, 0.10 + tier * 0.06, 0.02 + tier * 0.035, 0.002 + tier * 0.012]
+	var w := [maxf(1.0 - tier * 0.10, 0.28), 0.34 + tier * 0.04, 0.07 + tier * 0.028, 0.009 + tier * 0.012, 0.0008 + tier * 0.0028]
 	for attempt in 24:
 		var r := pick_weighted(rng, w)
 		var pool: Array = by_rarity[r]
@@ -91,7 +94,7 @@ static func _add(id: String, name: String, type: int, rar: int, mana: int, desc:
 	index[id] = order.size()
 	db[id] = m
 	order.append(id)
-	if not m.get("hidden", false): by_rarity[rar].append(id)
+	if not m.get("hidden", false) and not m.get("sig", false): by_rarity[rar].append(id)
 
 static func _build() -> void:
 	var P := T.PROJ
@@ -231,6 +234,13 @@ static func _build() -> void:
 	_add("if_mob", "If: Surrounded", L, 1, 0, "Next module only fires with 3+ enemies nearby.", {"cond": "mob"})
 	_add("if_alt", "If: Every Other", L, 1, 0, "Next module only fires every second cast.", {"cond": "alt"})
 
+	# ---------------------------------------------------------------- boss signatures: never rolled, only taken
+	_add("heartwood", "Heartwood", M, 5, 18, "Impacts send thorns marching through the ground.", {"sig": true, "m": {"fl": F_ROOT, "dmg": 6.0}, "cd": 0.05})
+	_add("sixteen", "Sixteen Degrees", M, 5, 16, "Adds ice. Hitting anything chilled bursts it into icicles.", {"sig": true, "m": {"fl": F_SHATTER, "el": ICE, "dmg": 5.0}})
+	_add("rushhour", "Rush Hour", P, 5, 85, "Five cars, one lane, no brakes.", {"sig": true, "d": 34.0, "s": 24.0, "l": 3.2, "r": 1.2, "g": 1.4, "p": 99, "b": 99, "n": 5, "stag": 0.16, "x": 3.6, "xd": 34.0, "v": "car", "c": Color("ffdf5c"), "kind": "roll", "k": 18.0, "cd": 0.5, "rt": 0.4})
+	_add("halflife", "Half-Life", M, 5, 30, "Every blast repeats three more times, each half as strong.", {"sig": true, "m": {"fl": F_REACT, "el": TOX, "expl": 3.2, "xdmg": 22.0}, "cd": 0.12})
+	_add("dnd", "Do Not Disturb", P, 5, 45, "A shell that sends hostile shots back to whoever fired them.", {"sig": true, "s": 0.0, "l": 2.6, "r": 3.8, "kind": "shield", "mirror": true, "c": Color("ffe27a"), "cd": 0.05, "rt": 0.2})
+	_add("crosspromo", "Cross-Promotion", L, 5, 90, "Plays every shot and modifier from your other power inside this one.", {"sig": true, "cross": true, "cd": 0.25})
 	# ---------------------------------------------------------------- passives
 	var S := T.PASSIVE
 	_add("p_shoes", "Limited Sneakers", S, 0, 0, "+15% movement speed while equipped.", {"pas": {"speed": 0.15}})

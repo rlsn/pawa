@@ -34,11 +34,14 @@ var goal := Vector3.ZERO
 var hop := 0.0
 var parts_e: Array = []
 var intro := 2.2
+var casting := -1              # which of the three builds is being used
+var cast_t := 0.0
+var since_sig := 0
 
 static func make(_t: String) -> Boss: return Boss.new()
 
 func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> void:
-	eid = id; type = t; level = lv; boss = true
+	eid = id; type = t; level = lv; boss = true; deck = _dk
 	var inf: Dictionary = INFO[t]
 	def = {"n": Geo.BOSS_NAME[t], "ai": "boss", "sp": inf.sp, "rng": [0, 99], "gold": 0, "rig": ["", "8a8f9c"], "split": false}
 	rad = inf.r; half = inf.h; flying = t in ["abszero", "algorithm", "gridlock"]
@@ -177,7 +180,7 @@ func _mk_algorithm() -> void:
 # ------------------------------------------------------------------ visuals (all clients)
 func visuals(dt: float) -> void:
 	bt += dt
-	intro = maxf(intro - dt, 0.0)
+	intro = maxf(intro - dt, 0.0); cast_t = maxf(cast_t - dt, 0.0); if cast_t <= 0.0: casting = -1
 	var mv := position - last_pos; last_pos = position
 	spd = lerpf(spd, mv.length() / maxf(dt, 0.001), 1.0 - exp(-dt * 8.0))
 	rig.rotation.y = yaw
@@ -255,10 +258,11 @@ func armor_at(_p: Vector3) -> float:
 func on_act(n: String, args: Array) -> void:
 	rig.atk = 1.0
 	match n:
+		"build": casting = args[0]; cast_t = args[1]; Fx.shell(center(), rad * 3.4, Mods.RARITY_COLOR[5] if casting == 0 else rig.glow, 0.7); Sfx.at("wind", position, 0.0)
 		"shell": shell_t = args[0]
 		"mode": mode = args[0]
 		"phase":
-			phase = args[0]; Fx.shell(center(), 24.0, rig.glow, 0.9); Fx.I.add_shake(1.0); Sfx.at("roar", position, 4.0); Game.toast(args[1], rig.glow)
+			phase = args[0]; Fx.shell(center(), 24.0, rig.glow, 0.9); Fx.I.add_shake(1.0); Sfx.at("roar", position, 4.0); Game.toast(Loc.t(args[1]), rig.glow)
 		"roar": Sfx.at("roar", position, 2.0)
 		"horn": Sfx.at("horn", position, 4.0)
 
@@ -304,6 +308,11 @@ func host_tick(dt: float) -> void:
 	if act_cd <= 0.0:
 		var pool: Array = {"oldgrowth": ["roots", "stomp", "seeds", "charge"], "abszero": ["spiral", "pillars", "lances", "nova"], "gridlock": ["tires", "horn", "breach"], "meltdown": ["hop", "spew", "beams", "hop"],
 			"hermit": ["slam", "boats", "spin", "hide", "scuttle"], "algorithm": ["mirror", "ads", "grid", "mark", "recommend", "mirror"]}[type]
+		since_sig += 1
+		if deck.size() == 3 and hop <= 0.0 and shell_t <= 0.0 and not last_act.begins_with("build") and randf() < 0.6:
+			var k := 0 if since_sig >= 4 or randf() < 0.45 else 1 + randi() % 2
+			if k == 0: since_sig = 0
+			last_act = "build%d" % k; act_cd = _build(k) * (1.0 if phase == 1 else 0.8); return
 		var a: String = pool[randi() % pool.size()]
 		if a == last_act: a = pool[randi() % pool.size()]
 		last_act = a
@@ -361,6 +370,18 @@ func _phase2() -> void:
 		if EnemyDB.E[kinds[i]].ai == "fly": q.y += 6.0
 		sched(0.6 + i * 0.25, func(): Enemies.I.spawn(kinds[i], q, lv))
 
+func _build(k: int) -> float:
+	## Uses one of the three rolled powers: a visible wind-up, then a volley.
+	var d: Array = deck[k]; var heavy := 0.0
+	for m in d: heavy += Mods.get_mod(m).mana
+	var n := clampi(int(260.0 / maxf(heavy, 26.0)), 2, 6) + phase; var gap := 0.62 if heavy > 70.0 else 0.4
+	_act("build", [k, 0.8 + n * gap]); var low: bool = "rushhour" in d or "tire" in d
+	for i in n: sched(0.8 + i * gap, func():
+		if not is_instance_valid(target): return
+		power.other = deck[1 + i % 2]; var c := center(); if low: c = _gnd(position) + Vector3.UP * 2.0
+		var lead: Vector3 = target.center() + target.velocity * clampf(c.distance_to(target.center()) / 60.0, 0.0, 0.5); var dir := (lead - c).normalized()
+		_cast(d, c + dir * rad * 0.9, dir))
+	return 1.4 + n * gap
 # --- Old Growth
 func _a_roots() -> float:
 	_act("roar")
@@ -455,9 +476,9 @@ func _a_mirror() -> float:
 	var al := _alive(); var p: Node3D = al[randi() % al.size()]
 	var b: Array = Game.build_of(p.pid)
 	if b.is_empty(): return 0.5
-	var s: Array = b[randi() % b.size()].filter(func(x): return x != "" and not x in ["blink", "tele", "lift", "heal", "bubble", "stasis", "nuke", "p_heal", "drone"])
+	var s: Array = b[randi() % b.size()].filter(func(x): return x != "" and not x in ["blink", "tele", "lift", "heal", "bubble", "stasis", "nuke", "p_heal", "drone", "dnd", "crosspromo"])
 	if s.is_empty(): s = ["home", "spark"]
-	Net.cast_all("toastx", ["THE ALGORITHM casts %s's build" % p.pname])
+	Net.cast_all("toastx", ["THE ALGORITHM casts {0}'s build", p.pname])
 	power.pot.cap = s.size(); power.set_slots(s)
 	for k in 5 + phase * 3: sched(0.6 + 0.24 * k, func():
 		power.mana = 99999; var tree := power.cast()

@@ -18,6 +18,7 @@ var music_box := {}
 
 func _ready() -> void:
 	for p in World.I.data.poi: _make(p)
+	_relabel(); Game.lang_changed.connect(_relabel)
 	Net.on("open", _on_open); Net.on("opened", _on_opened); Net.on("arcade", _on_arcade); Net.on("summon", _on_summon)
 
 func _mesh(m: Mk, p: Vector3, yaw := 0.0, far := 220.0, glow := Color.WHITE) -> MeshInstance3D:
@@ -29,8 +30,17 @@ func _mesh(m: Mk, p: Vector3, yaw := 0.0, far := 220.0, glow := Color.WHITE) -> 
 func _solid(p: Vector3, s: Vector3, yaw := 0.0) -> void:
 	var b := StaticBody3D.new(); b.collision_layer = 1; b.collision_mask = 0; var c := CollisionShape3D.new(); var x := BoxShape3D.new(); x.size = s; c.shape = x; c.position.y = s.y * 0.5; b.add_child(c); b.position = p; b.rotation.y = yaw; add_child(b)
 
-func _label(par: Node3D, t: String, y: float, size := 64, col := Color.WHITE) -> Label3D:
-	var l := Label3D.new(); l.text = t; l.font_size = size; l.outline_size = 16; l.pixel_size = 0.006; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.position.y = y; l.modulate = col; l.visibility_range_end = 60.0; l.no_depth_test = false; par.add_child(l)
+var signs: Array = []          # [Label3D, English text, format args]
+func _relabel() -> void:
+	for s in signs: s[0].font = Kit.font("bold"); s[0].text = Loc.f(s[1], s[2].map(func(a): return place(a)))
+	for id in stock: for e in stock[id].list: e.l.font = Kit.font("num"); if e.l.text != "" and not e.s.visible: e.l.text = Loc.t("SOLD")
+
+static func place(n: String) -> String:
+	return Loc.f("{0} Outskirts", [Loc.t(n.trim_suffix(" Outskirts"))]) if n.ends_with(" Outskirts") else Loc.t(n)
+
+func _label(par: Node3D, t: String, y: float, size := 64, col := Color.WHITE, args := []) -> Label3D:
+	var l := Label3D.new(); l.text = t; if t != "": signs.append([l, t, args])
+	l.font = Kit.font("bold"); l.font_size = size; l.outline_size = 16; l.pixel_size = 0.006; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.position.y = y; l.modulate = col; l.visibility_range_end = 60.0; l.no_depth_test = false; par.add_child(l)
 	return l
 
 const GL := Color(1, 1, 1, 0)
@@ -57,7 +67,7 @@ func _make(p: Dictionary) -> void:
 		"station":
 			for s in [-1, 1]: m.box(Vector3(s * 1.7, 1.6, 0), Vector3(0.35, 3.2, 0.35), Color("3a4152"))
 			m.box(Vector3(0, 3.4, 0), Vector3(4.2, 0.8, 0.6), Color("1f2a5a")); m.box(Vector3(0, 3.4, -0.32), Vector3(3.8, 0.5, 0.05), GL); m.box(Vector3(0, 3.4, 0.32), Vector3(3.8, 0.5, 0.05), GL); m.box(Vector3(0, 0.08, 0), Vector3(4.4, 0.16, 3.0), Color("8f97a8")); m.cyl(Vector3(0, 1.4, 0), 0.06, 0.06, 2.6, Color("b8bfcc"), 6); m.cyl(Vector3(0, 2.4, 0), 0.6, 0.6, 0.12, GL, 14)
-			var n := _mesh(m, pos, yaw, 420.0, Color("5cf2ff")); _label(n, "METRO  " + p.n, 4.6, 80, Color("9ff4ff")); nodes[id] = {"node": n, "d": p}
+			var n := _mesh(m, pos, yaw, 420.0, Color("5cf2ff")); _label(n, "METRO  {0}", 4.6, 80, Color("9ff4ff"), [p.n]); nodes[id] = {"node": n, "d": p}
 			for s in [-1, 1]: _solid(pos + Vector3(s * 1.7, 0, 0).rotated(Vector3.UP, yaw), Vector3(0.4, 3.2, 0.4), yaw)
 		"beacon":
 			m.cyl(Vector3(0, 0.15, 0), 2.6, 2.2, 0.3, Color("2a2c3e"), 12); m.cyl(Vector3(0, 0.34, 0), 1.7, 1.7, 0.1, GL, 12); m.cyl(Vector3(0, 1.5, 0), 0.35, 0.2, 2.6, Color("4a5068"), 8); m.at(Vector3(0, 3.0, 0), Vector3(0.7, 0, 0)); m.cyl(Vector3.ZERO, 0.15, 1.3, 0.5, Color("e8ecf4"), 12); m.cyl(Vector3(0, 0.5, 0), 0.06, 0.06, 1.0, GL, 5)
@@ -85,8 +95,8 @@ func _make(p: Dictionary) -> void:
 		"spawn": spawnp = pos
 		"ad":
 			var ads := ["DRINK\nCOLD BREW", "LOST?\nSO ARE WE", "VOTE\nFOR RAIN", "HIRING:\nBOSS SLAYERS", "PAWA-MART\nIT'S PAWAFUL", "YOUR AD\nHERE (HELP)", "HAVE YOU TRIED\nTHE NUKE?", "6 BOSSES\n0 REFUNDS"]
-			var l := Label3D.new(); l.text = ads[id % ads.size()]; l.font_size = 150; l.pixel_size = 0.0095; l.outline_size = 0; l.modulate = [Color("ffd23f"), Color("5cf2ff"), Color("ff8ac0"), Color("8dff9a")][id % 4]; l.position = pos; l.rotation.y = p.yaw; l.visibility_range_end = 240; l.line_spacing = -20; add_child(l)
-			var l2 := l.duplicate(); l2.rotation.y += PI; l2.position -= Vector3(sin(p.yaw), 0, cos(p.yaw)) * 0.5; add_child(l2)
+			var l := Label3D.new(); l.text = ads[id % ads.size()]; signs.append([l, l.text, []]); l.font_size = 150; l.pixel_size = 0.0095; l.outline_size = 0; l.modulate = [Color("ffd23f"), Color("5cf2ff"), Color("ff8ac0"), Color("8dff9a")][id % 4]; l.position = pos; l.rotation.y = p.yaw; l.visibility_range_end = 240; l.line_spacing = -20; add_child(l)
+			var l2 := l.duplicate(); l2.rotation.y += PI; l2.position -= Vector3(sin(p.yaw), 0, cos(p.yaw)) * 0.5; signs.append([l2, l.text, []]); add_child(l2)
 
 func refresh() -> void:
 	for id in nodes:
@@ -109,12 +119,12 @@ func _restock(id: int) -> void:
 		e.s.visible = true; e.l.text = "%d" % e.price
 
 func it_name(it) -> String:
-	if it is Dictionary: return it.pot.name
-	return Mods.get_mod(it.substr(2)).name if it.begins_with("m:") else Game.DRINKS[it][0]
+	if it is Dictionary: return Loc.pot(it.pot.name)
+	return Loc.t(Mods.get_mod(it.substr(2)).name if it.begins_with("m:") else Game.DRINKS[it][0])
 
 func it_desc(it) -> String:
-	if it is Dictionary: var p: Dictionary = it.pot; return "%d slots, %.2fs delay, %.2fs recharge, %d mana, %d/s%s" % [p.cap, p.delay, p.rech, p.mana, p.regen, ", shuffle" if p.shuffle else ""]
-	return Mods.get_mod(it.substr(2)).desc if it.begins_with("m:") else Game.DRINKS[it][1]
+	if it is Dictionary: var p: Dictionary = it.pot; return Loc.f("{0} slots   {1} s delay   {2} s recharge   {3} mana", [p.cap, "%.2f" % p.delay, "%.2f" % p.rech, p.mana]) + ("   " + Loc.t("Shuffle") if p.shuffle else "")
+	return Loc.t(Mods.get_mod(it.substr(2)).desc if it.begins_with("m:") else Game.DRINKS[it][1])
 
 # ------------------------------------------------------------------ interaction
 func _process(dt: float) -> void:
@@ -131,19 +141,22 @@ func _process(dt: float) -> void:
 	for id in nodes:
 		var d: Dictionary = nodes[id].d; var dist: float = d.p.distance_to(c)
 		if d.t == "station" and dist < 9.0 and not Game.stations.has(str(id)):
-			Game.stations[str(id)] = true; Game.toast("Metro unlocked: " + d.n, Color("5cf2ff")); Sfx.play("pickup_rare", -4.0)
+			Game.stations[str(id)] = true; Game.toast(Loc.f("Metro unlocked: {0}", [place(d.n)]), Color("5cf2ff")); Sfx.play("pickup_rare", -4.0)
 		var reach := 4.6 if d.t in ["station", "beacon"] else 3.4
 		if dist > reach or dist > bd + (1.0 if reach > 4 else 0.0): continue
 		var pr := _prompt(id, d)
-		if pr != "": bd = dist; near = {"id": id, "d": d, "text": pr}
+		if pr != "":
+			bd = dist; near = {"id": id, "d": d, "text": pr}
+			if d.t == "chest": near["cost"] = _cost(d)
+			elif d.t == "gacha": near["cost"] = 50 + 15 * Game.tier()
 	for id in stock:
 		var s: Dictionary = stock[id]
 		if s.d.p.distance_to(c) > 16.0: continue
 		for e in s.list:
-			if e.s.visible and e.p.distance_to(c) < minf(bd, 2.5): bd = e.p.distance_to(c); near = {"buy": e, "text": "Buy %s for %d" % [it_name(e.it), e.price], "sub": it_desc(e.it), "it": e.it}
-		if s.rp.distance_to(c) < minf(bd, 2.4): bd = s.rp.distance_to(c); near = {"restock": id, "text": "Restock the shelves for 40"}
+			if e.s.visible and e.p.distance_to(c) < minf(bd, 2.5): bd = e.p.distance_to(c); near = {"buy": e, "text": Loc.f("Buy {0}", [it_name(e.it)]), "cost": e.price, "sub": it_desc(e.it), "it": e.it}
+		if s.rp.distance_to(c) < minf(bd, 2.4): bd = s.rp.distance_to(c); near = {"restock": id, "text": Loc.t("Restock the shelves"), "cost": 40}
 	for q in Game.puppets.values():
-		if q.down and q.global_position.distance_to(c) < 3.2: near = {"rev": q.pid, "text": "Hold F to pick up " + q.pname}
+		if q.down and q.global_position.distance_to(c) < 3.2: near = {"rev": q.pid, "text": Loc.f("Hold to pick up {0}", [q.pname])}
 	if near.has("rev") and Input.is_physical_key_pressed(KEY_F) and not pl.down:
 		hold += dt
 		if hold > 1.6: hold = 0.0; Net.send_to(near.rev, "revive", [])
@@ -153,15 +166,15 @@ func _process(dt: float) -> void:
 
 func _prompt(id: int, d: Dictionary) -> String:
 	match d.t:
-		"chest": return "" if opened.has(id) else "Open %s for %d" % [CHEST[d.k][0], _cost(d)]
-		"gacha": return "Pull the gacha for %d" % (50 + 15 * Game.tier())
-		"arcade": return "" if opened.has(id) else "INSERT COIN: survive the wave, win the prize"
-		"blood": return "Sell 40% of your HP for coins"
-		"station": return "Ride the metro"
+		"chest": return "" if opened.has(id) else Loc.f("Open {0}", [Loc.t(CHEST[d.k][0])])
+		"gacha": return Loc.t("Pull the gacha")
+		"arcade": return "" if opened.has(id) else Loc.t("Insert coin: survive the wave, win the prize")
+		"blood": return Loc.t("Sell 40% of your HP for coins")
+		"station": return Loc.t("Ride the metro")
 		"beacon":
 			if Game.boss: return ""
-			if d.boss == "algorithm" and Game.tier() < 5 and not Game.bosses_down.has("algorithm"): return "THE ALGORITHM ignores you. Defeat the other 5 bosses (%d/5)" % Game.tier()
-			return "Challenge " + Geo.BOSS_NAME[d.boss]
+			if d.boss == "algorithm" and Game.tier() < 5 and not Game.bosses_down.has("algorithm"): return Loc.f("THE ALGORITHM ignores you. Defeat the other bosses first: {0} of 5", [Game.tier()])
+			return Loc.f("Challenge {0}", [Loc.t(Geo.BOSS_NAME[d.boss])])
 	return ""
 
 func _cost(d: Dictionary) -> int: return int(CHEST[d.k][1] * (1.0 + 0.35 * Game.tier()))
@@ -170,7 +183,7 @@ func use() -> void:
 	if near.is_empty(): return
 	if near.has("buy"):
 		var e: Dictionary = near.buy
-		if Game.spend(e.price): Game.give(e.it); e.s.visible = false; e.l.text = "SOLD"; Sfx.play("buy", -2.0); Fx.shell(e.p + Vector3.UP * 1.6, 1.4, Color("ffe07a"), 0.3)
+		if Game.spend(e.price): Game.give(e.it); e.s.visible = false; e.l.text = Loc.t("SOLD"); Game.did("loot"); Sfx.play("buy", -2.0); Fx.shell(e.p + Vector3.UP * 1.6, 1.4, Color("ffe07a"), 0.3)
 		return
 	if near.has("restock"):
 		if Game.spend(40): _restock(near.restock); Sfx.play("buy", -2.0)
@@ -178,13 +191,13 @@ func use() -> void:
 	if not near.has("id"): return
 	var id: int = near.id; var d: Dictionary = near.d
 	match d.t:
-		"chest": if Game.spend(_cost(d)): Net.to_host("open", [id])
+		"chest": if Game.spend(_cost(d)): Net.to_host("open", [id]); Game.did("loot")
 		"gacha": if Game.spend(50 + 15 * Game.tier()): _gacha(d)
 		"arcade": Net.to_host("arcade", [id])
 		"blood":
 			var h := Game.player.max_hp * 0.4
-			if Game.player.hp <= h + 1.0: Game.toast("The bank politely declines", Color("ff8a9a")); Sfx.play("deny", -6.0); return
-			Game.player.hp -= h; Game.player.hurt_t = 0; Sfx.play("hurt", -4.0); Game.drops.add(d.p + Vector3.UP * 1.5, 35 + 20 * Game.tier(), [], -1); Fx.sparks(d.p + Vector3.UP * 1.3, Color("ff2d4a"), 16, 8.0)
+			if Game.player.hp <= h + 1.0: Game.toast(Loc.t("The bank politely declines"), Color("ff8a9a")); Sfx.play("deny", -6.0); return
+			Game.player.hp -= h; Game.player.hurt_t = 0; Sfx.play("hurt", -4.0); Game.drops.add(d.p + Vector3.UP * 1.5, 22 + 11 * Game.tier(), [], -1); Fx.sparks(d.p + Vector3.UP * 1.3, Color("ff2d4a"), 16, 8.0)
 		"station": Game.ui.open_map(true)
 		"beacon":
 			if d.boss == "algorithm" and Game.tier() < 5 and not Game.bosses_down.has("algorithm"): Sfx.play("deny", -4.0); return
@@ -196,12 +209,12 @@ func _gacha(d: Dictionary) -> void:
 	Sfx.play("gacha", 0.0); Fx.sparks(pos, Color("ff8ac0"), 20, 9.0)
 	await get_tree().create_timer(0.9).timeout
 	var its := []; var g := 0; var t := 1.0 + Game.tier() + Game.stat("luck")
-	if v < 0.08: Game.toast("Gacha: a single coin. Thrilling.", Color("c9d1e0")); g = 1
+	if v < 0.08: Game.toast(Loc.t("Gacha: a single coin. Thrilling."), Color("c9d1e0")); g = 1
 	elif v < 0.62: its = ["m:" + Mods.roll(r, t)]
 	elif v < 0.80: its = ["m:" + Mods.roll(r, t + 1.0), "m:" + Mods.roll(r, t)]
 	elif v < 0.93: its = [Game.pack_pot(Mods.roll_potential(r, t + 1.0))]
-	elif v < 0.985: its = ["m:" + Mods.roll(r, t + 5.0), "potion"]; Game.toast("SUPER RARE!", Color("c084fc"))
-	else: its = ["m:" + ["omg", "nuke", "omega"][r.randi() % 3]]; g = 100; Game.toast("*** JACKPOT ***", Color("fbbf24")); Sfx.play("victory", -2.0)
+	elif v < 0.985: its = ["m:" + Mods.roll(r, t + 5.0), "potion"]; Game.toast(Loc.t("SUPER RARE!"), Color("c084fc"))
+	else: its = ["m:" + ["omg", "nuke", "omega"][r.randi() % 3]]; g = 100; Game.toast(Loc.t("*** JACKPOT ***"), Color("fbbf24")); Sfx.play("victory", -2.0)
 	Fx.shell(pos, 3.0, Color("ff8ac0"), 0.4); Game.drops.add(pos, g, its, -1)
 
 func _on_open(from: int, a: Array) -> void:

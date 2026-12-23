@@ -1,71 +1,180 @@
 class_name Kit
-## Shared drawing vocabulary: fonts, slanted panels, module tiles.
-const INK := Color("0e0b1c")
-const PANEL := Color(0.07, 0.055, 0.13, 0.88)
-const LINE := Color(1, 1, 1, 0.12)
+## The visual language: transit signage. Ink plates, one loud line colour, white stops.
+const INK := Color("100d1e")
+const PLATE := Color(0.063, 0.051, 0.118, 0.86)
+const PANEL := Color(0.082, 0.067, 0.153, 0.97)
 const HOT := Color("ff3d81")
 const SUN := Color("ffd23f")
-const ICE := Color("7fe8ff")
-const DIM := Color("a49fc0")
+const ICE := Color("5fd9ff")
+const MINT := Color("4ade80")
+const VIO := Color("8f6bff")
+const RED := Color("ff5a5f")
+const DIM := Color("b9b4d2")
+const LINES := [HOT, SUN, ICE, MINT, VIO]
 static var _f := {}
+static var _src := {}
 static var _sb := {}
+static var _wrap := {}
+
+# ------------------------------------------------------------------ type
+static func reset_fonts() -> void: _f.clear(); _wrap.clear()
 
 static func font(kind := "body") -> Font:
-	if _f.is_empty():
-		var base: Font = ThemeDB.fallback_font
-		var b := FontVariation.new(); b.base_font = base; b.variation_embolden = 0.35; _f["body"] = b
-		var h := FontVariation.new(); h.base_font = base; h.variation_embolden = 1.25; h.spacing_glyph = -1; h.variation_transform = Transform2D(Vector2(1, 0), Vector2(0.2, 1), Vector2.ZERO); _f["head"] = h
-		var m := FontVariation.new(); m.base_font = base; m.variation_embolden = 0.95; _f["bold"] = m
-	return _f[kind]
-
-static func text(c: CanvasItem, p: Vector2, s: String, size := 18, col := Color.WHITE, kind := "body", align := 0, width := -1.0, outline := 0) -> void:
-	## p is the baseline-left (or the centre / right edge when align is 1 / 2 with no width).
-	var f := font(kind)
-	if width < 0.0 and align > 0:
-		var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-		p.x -= w * 0.5 if align == 1 else w; align = 0
-	if outline > 0: c.draw_string_outline(f, p, s, align, width, size, outline, Color(INK, col.a))
-	c.draw_string(f, p, s, align, width, size, col)
+	if _f.has(kind): return _f[kind]
+	if _src.is_empty():
+		for k in ["latin", "sc", "jp"]: _src[k] = load("res://fonts/ui_%s.ttf" % k)
+	var wght: int = {"body": 500, "bold": 720, "num": 860, "head": 900}[kind]
+	var cut := func(base: Font) -> FontVariation:
+		var v := FontVariation.new(); v.base_font = base; v.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): wght}
+		if kind == "head": v.variation_transform = Transform2D(Vector2(1, 0), Vector2(0.17, 1), Vector2.ZERO)
+		return v
+	var top: FontVariation = cut.call(_src.latin); var fb: Array[Font] = []
+	for k in (["jp", "sc"] if Loc.lang == "ja" else ["sc", "jp"]): fb.append(cut.call(_src[k]))
+	if Loc.names_font: fb.append(Loc.names_font)
+	elif not OS.has_feature("web"): fb.append(SystemFont.new())
+	top.fallbacks = fb; _f[kind] = top
+	return top
 
 static func width(s: String, size: int, kind := "body") -> float: return font(kind).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 
-static func wrap(c: CanvasItem, p: Vector2, s: String, w: float, size := 16, col := Color.WHITE, kind := "body") -> float:
-	c.draw_multiline_string(font(kind), p, s, HORIZONTAL_ALIGNMENT_LEFT, w, size, -1, col)
-	return font(kind).get_multiline_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, w, size).y
+static func fit(s: String, size: int, maxw: float, kind := "body") -> int:
+	## Largest size up to `size` at which s fits in maxw. Translations run long or short; layouts should not care.
+	var w := width(s, size, kind)
+	return size if maxw <= 0.0 or w <= maxw else maxi(int(size * maxw / w), 9)
 
+static func text(c: CanvasItem, p: Vector2, s: String, size := 18, col := Color.WHITE, kind := "body", align := 0, maxw := 0.0, outline := 0) -> float:
+	## p is the baseline-left, or the centre / right edge when align is 1 / 2. Returns the drawn width.
+	if s == "": return 0.0
+	if maxw > 0.0: size = fit(s, size, maxw, kind)
+	var f := font(kind); var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	if align > 0: p.x -= w * 0.5 if align == 1 else w
+	if outline > 0: c.draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, outline, Color(INK, col.a))
+	c.draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
+	return w
+
+static func lines(s: String, w: float, size: int, kind := "body") -> PackedStringArray:
+	## Own line breaker: the web build ships without ICU data, so CJK text would never wrap.
+	var key := "%s|%d|%d|%s" % [s, int(w), size, kind]
+	if _wrap.has(key): return _wrap[key]
+	var out := PackedStringArray()
+	for para in s.split("\n"):
+		var toks := PackedStringArray(); var cur := ""
+		for ch in para:
+			var u := ch.unicode_at(0)
+			if u >= 0x2E80:
+				if "、。，．！？）」』】…：；ー々ぁぃぅぇぉっゃゅょァィゥェォッャュョ％".contains(ch):
+					if cur != "": cur += ch
+					elif not toks.is_empty(): toks[-1] += ch
+					else: cur = ch
+				elif cur != "" and "（「『【".contains(cur[-1]): cur += ch
+				else:
+					if cur != "": toks.append(cur)
+					cur = ch
+					if not "（「『【".contains(ch): toks.append(cur); cur = ""
+			elif ch == " ": toks.append(cur + " "); cur = ""
+			else: cur += ch
+		if cur != "": toks.append(cur)
+		var line := ""
+		for t in toks:
+			if line != "" and width((line + t).strip_edges(false), size, kind) > w: out.append(line.strip_edges(false)); line = ""
+			line += t
+		out.append(line.strip_edges(false))
+	if _wrap.size() > 600: _wrap.clear()
+	_wrap[key] = out
+	return out
+
+static func leading(size: int) -> float: return size * (1.5 if Loc.lang != "en" else 1.38)
+
+static func wrap(c: CanvasItem, p: Vector2, s: String, w: float, size := 16, col := Color.WHITE, kind := "body", align := 0, outline := 0) -> float:
+	var y := 0.0
+	for l in lines(s, w, size, kind): text(c, p + Vector2(0, y), l, size, col, kind, align, 0.0, outline); y += leading(size)
+	return y
+
+static func wrap_h(s: String, w: float, size := 16, kind := "body") -> float: return lines(s, w, size, kind).size() * leading(size)
+
+# ------------------------------------------------------------------ shapes
 static func slab(c: CanvasItem, r: Rect2, col: Color, skew := 10.0) -> void:
 	if r.size.x < 0.6: return
 	c.draw_colored_polygon(PackedVector2Array([r.position + Vector2(skew, 0), Vector2(r.end.x + skew, r.position.y), r.end, Vector2(r.position.x, r.end.y)]), col)
 
 static func box(c: CanvasItem, r: Rect2, bg: Color, border := Color(0, 0, 0, 0), bw := 2, rad := 8) -> void:
-	var k := "%s%s%d%d" % [bg.to_html(), border.to_html(), bw, rad]
+	var k := [bg, border, bw, rad]
 	if not _sb.has(k):
-		var s := StyleBoxFlat.new(); s.bg_color = bg; s.border_color = border; s.set_border_width_all(bw if border.a > 0.0 else 0); s.set_corner_radius_all(rad); s.anti_aliasing_size = 0.6; _sb[k] = s
+		if _sb.size() > 1500: _sb.clear()
+		var s := StyleBoxFlat.new(); s.bg_color = bg; s.border_color = border; s.set_border_width_all(bw if border.a > 0.0 else 0); s.set_corner_radius_all(rad); s.anti_aliasing_size = 0.7; _sb[k] = s
 	c.draw_style_box(_sb[k], r)
 
-static func tile(c: CanvasItem, r: Rect2, id: String, hot := false, dim := 1.0) -> void:
-	if id == "":
-		box(c, r, Color(1, 1, 1, 0.045 if not hot else 0.16), Color(1, 1, 1, 0.13 if not hot else 0.6), 2, 9); return
-	var m := Mods.get_mod(id); var tc: Color = Mods.TYPE_COLOR[m.type]; var rc: Color = Mods.RARITY_COLOR[m.rar]
-	box(c, r, Color(tc.darkened(0.72), 0.97 * dim), Color(rc if not hot else Color.WHITE, dim), 2, 9)
-	c.draw_rect(Rect2(r.position + Vector2(5, r.size.y - 5), Vector2(r.size.x - 10, 2.5)), Color(tc, dim))
-	c.draw_texture_rect(Icons.tex(id), r.grow(-r.size.x * 0.13).grow_individual(0, 1, 0, 0), false, Color(1, 1, 1, dim))
+static func q(c: Color) -> Color: return Color(snappedf(c.r, 0.02), snappedf(c.g, 0.02), snappedf(c.b, 0.02), snappedf(c.a, 0.02))   # keeps the stylebox cache small while things fade
+
+static func plate(c: CanvasItem, r: Rect2, band := Color(0, 0, 0, 0), bg := PLATE, rad := 10) -> void:
+	## A sign: ink board with a coloured band down its leading edge.
+	box(c, r, q(bg), Color(0, 0, 0, 0), 0, rad)
+	if band.a > 0.0: box(c, Rect2(r.position + Vector2(7, 8), Vector2(5, r.size.y - 16)), q(band), Color(0, 0, 0, 0), 0, 3)
+
+static func stop(c: CanvasItem, p: Vector2, r: float, col: Color, fill := 0.0) -> void:
+	## A station marker. fill 0 = open ring, 1 = solid.
+	c.draw_circle(p, r + 3.0, Color(INK, col.a), true, -1, true); c.draw_circle(p, r, Color(1, 1, 1, col.a), true, -1, true)
+	c.draw_circle(p, r * lerpf(0.52, 0.72, fill), Color(INK.lerp(col, fill), col.a), true, -1, true)
+
+static func track(c: CanvasItem, pts: PackedVector2Array, col: Color, w := 8.0) -> void:
+	if pts.size() < 2: return
+	c.draw_polyline(pts, col, w, true)
+	for p in pts: c.draw_circle(p, w * 0.5, col, true, -1, true)
 
 static func bar(c: CanvasItem, r: Rect2, v: float, col: Color, skew := 6.0, back := Color(0, 0, 0, 0.55)) -> void:
 	slab(c, r.grow(3), Color(INK, 0.8), skew); slab(c, r, back, skew)
 	if v > 0.001: slab(c, Rect2(r.position, Vector2(r.size.x * clampf(v, 0, 1), r.size.y)), col, skew)
 
-static func button(t: String, col := HOT) -> Button:
-	var b := Button.new(); b.text = t; b.focus_mode = Control.FOCUS_NONE; b.add_theme_font_override("font", font("bold")); b.add_theme_font_size_override("font_size", 20)
-	for s in ["normal", "hover", "pressed", "disabled"]:
-		var q := StyleBoxFlat.new(); q.bg_color = {"normal": Color(col.darkened(0.45), 0.92), "hover": col, "pressed": col.darkened(0.2), "disabled": Color(0.2, 0.2, 0.26, 0.8)}[s]; q.skew = Vector2(0.14, 0); q.set_corner_radius_all(5); q.content_margin_left = 22; q.content_margin_right = 22; q.content_margin_top = 9; q.content_margin_bottom = 9; q.border_color = col; q.border_width_bottom = 3
-		b.add_theme_stylebox_override(s, q)
-	for s in ["font_color", "font_hover_color", "font_pressed_color"]: b.add_theme_color_override(s, Color.WHITE)
-	b.mouse_entered.connect(func(): Sfx.play("ui", -18.0)); b.pressed.connect(func(): Sfx.play("slot", -8.0))
-	return b
+static func key(c: CanvasItem, p: Vector2, k: String, a := 1.0, size := 15) -> float:
+	## A keycap with its left-middle at p. "LMB" and "RMB" draw a mouse. Returns its width.
+	if k in ["LMB", "RMB"]:
+		var m := Rect2(p.x, p.y - 14, 20, 28); box(c, m, q(Color(1, 1, 1, 0.94 * a)), q(Color(INK, a)), 2, 10)
+		c.draw_rect(Rect2(p.x + (3 if k == "LMB" else 11), p.y - 11, 6.5, 10), Color(HOT, a)); return 20.0
+	var w := maxf(width(k, size, "num") + 16, 28.0)
+	box(c, Rect2(p.x, p.y - 13, w, 29), q(Color(0.62, 0.60, 0.74, a)), Color(0, 0, 0, 0), 0, 7); box(c, Rect2(p.x, p.y - 15, w, 27), q(Color(1, 1, 1, a)), Color(0, 0, 0, 0), 0, 7)
+	text(c, Vector2(p.x + w * 0.5, p.y + size * 0.36 - 1), k, size, Color(INK, a), "num", 1)
+	return w
+
+static func keys(c: CanvasItem, p: Vector2, list: Array, a := 1.0, align := 0, size := 16) -> float:
+	## [[key, ..., label], ...] in a row; the strip is centred on p when align is 1.
+	var total := 0.0
+	for it in list:
+		for i in it.size() - 1: total += (20.0 if it[i] in ["LMB", "RMB"] else maxf(width(it[i], 15, "num") + 16, 28.0)) + 5
+		total += width(it[-1], size, "bold") + 32
+	total -= 28
+	if align == 1: p.x -= total * 0.5
+	elif align == 2: p.x -= total
+	for it in list:
+		for i in it.size() - 1: p.x += key(c, p, it[i], a) + 5
+		text(c, p + Vector2(4, size * 0.36), it[-1], size, Color(1, 1, 1, a), "bold", 0, 0.0, 5); p.x += width(it[-1], size, "bold") + 32
+	return total
+
+static func ticket(c: CanvasItem, r: Rect2, bg: Color, tear: float, notch := 12.0) -> void:
+	## A ticket with a punched notch on both sides at height `tear`.
+	var pts := PackedVector2Array([r.position, Vector2(r.end.x, r.position.y)])
+	for i in 9: pts.append(Vector2(r.end.x, r.position.y + tear) + Vector2.from_angle(-PI * 0.5 - i * PI / 8) * notch)
+	pts.append(r.end); pts.append(Vector2(r.position.x, r.end.y))
+	for i in 9: pts.append(Vector2(r.position.x, r.position.y + tear) + Vector2.from_angle(PI * 0.5 - i * PI / 8) * notch)
+	c.draw_colored_polygon(pts, bg)
+	var x := r.position.x + notch + 8
+	while x < r.end.x - notch - 8: c.draw_rect(Rect2(x, r.position.y + tear - 1, 8, 2), Color(1, 1, 1, 0.3 * bg.a)); x += 15
+
+static func tile(c: CanvasItem, r: Rect2, id: String, hot := 0.0, dim := 1.0) -> void:
+	var rad := int(r.size.x * 0.2)
+	if id == "":
+		box(c, r, q(Color(1, 1, 1, 0.05 + 0.14 * hot)), q(Color(1, 1, 1, 0.14 + 0.6 * hot)), 2, rad); return
+	var m := Mods.get_mod(id); var tc: Color = Mods.TYPE_COLOR[m.type]; var rc: Color = Mods.RARITY_COLOR[m.rar]
+	r = r.grow(hot * 3.0)
+	box(c, r, q(Color(tc.darkened(0.66).lerp(tc.darkened(0.4), hot), dim)), q(Color(rc.lerp(Color.WHITE, hot), dim)), 2 if m.rar < 2 else 3, rad)
+	c.draw_texture_rect(Icons.tex(id), r.grow(-r.size.x * 0.14), false, Color(1, 1, 1, dim))
+
+static func tri(c: CanvasItem, p: Vector2, r: float, ang: float, col: Color) -> void:
+	c.draw_colored_polygon(PackedVector2Array([p + Vector2.from_angle(ang) * r, p + Vector2.from_angle(ang + 2.3) * r, p + Vector2.from_angle(ang - 2.3) * r]), col)
 
 static func edit(ph: String, t := "", maxl := 16) -> LineEdit:
-	var e := LineEdit.new(); e.placeholder_text = ph; e.text = t; e.max_length = maxl; e.add_theme_font_override("font", font("bold")); e.add_theme_font_size_override("font_size", 20); e.context_menu_enabled = false
-	var q := StyleBoxFlat.new(); q.bg_color = Color(0, 0, 0, 0.5); q.set_corner_radius_all(5); q.border_color = Color(1, 1, 1, 0.25); q.border_width_bottom = 3; q.set_content_margin_all(10); e.add_theme_stylebox_override("normal", q)
-	var h := q.duplicate(); h.border_color = ICE; e.add_theme_stylebox_override("focus", h)
+	var e := LineEdit.new(); e.placeholder_text = ph; e.text = t; e.max_length = maxl; e.context_menu_enabled = false; e.caret_blink = true; style_edit(e)
+	var a := StyleBoxFlat.new(); a.bg_color = Color(0, 0, 0, 0.45); a.set_corner_radius_all(8); a.border_color = Color(1, 1, 1, 0.3); a.border_width_bottom = 3; a.set_content_margin_all(8); a.content_margin_left = 14; e.add_theme_stylebox_override("normal", a)
+	var h := a.duplicate(); h.border_color = SUN; e.add_theme_stylebox_override("focus", h)
 	return e
+
+static func style_edit(e: LineEdit) -> void: e.add_theme_font_override("font", font("bold")); e.add_theme_font_size_override("font_size", 20)

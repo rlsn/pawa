@@ -1,3 +1,6 @@
 #!/bin/sh
 # Shortcut:  ./gd.sh <godot args>
-exec "${GODOT:-/d/Godot_v4.8-stable_win64.exe/Godot_v4.8-stable_win64_console.exe}" --path "$(dirname "$0")/game" "$@"
+# Uses $GODOT, else the path in .godot-path (not tracked), else `godot` on the PATH.
+cd "$(dirname "$0")"
+[ -z "$GODOT" ] && [ -f .godot-path ] && GODOT=$(cat .godot-path)
+exec "${GODOT:-godot}" --path game "$@"

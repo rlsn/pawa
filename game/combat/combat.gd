@@ -16,10 +16,10 @@ class Proj:
 	var home := 0.0; var kb := 2.0; var crit := 0.05; var chain := 0; var split := 0; var size := 1.0
 	var trig := 0; var tt := 0.0; var sub = null
 	var hit := {}; var dead := false; var tick := 0.0; var trail := 0.0; var tgt: Node3D; var retgt := 0.0
-	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0
+	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0
 
 class Zone:
-	var kind: String; var pos: Vector3; var r: float; var ttl: float; var life: float; var dmg: float; var c: Dictionary; var node: MeshInstance3D; var tick := 0.0
+	var kind: String; var pos: Vector3; var r: float; var ttl: float; var life: float; var dmg: float; var c: Dictionary; var node: MeshInstance3D; var tick := 0.0; var mirror := false
 
 var projs: Array[Proj] = []
 var zones: Array[Zone] = []
@@ -130,6 +130,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	p.life = maxf(d.l * m.get("lmul", 1.0), 0.02)
 	p.g = d.g + m.get("grav", 0.0)
 	p.vel = dir * d.s * m.get("smul", 1.0) * c.sp
+	if d.has("stag"): _stag += 1; p.vel *= 1.0 + d.stag * (_stag % int(d.n))
 	p.bounce = d.b + int(m.get("bounce", 0)); p.pierce = d.p + int(m.get("pierce", 0))
 	p.home = maxf(d.home, m.get("home", 0.0)); p.kb = d.k + m.get("kb", 0.0)
 	p.crit = d.cr + m.get("crit", 0.0) + c.crit; p.chain = d.chain + int(m.get("chain", 0)); p.split = int(m.get("split", 0))
@@ -150,6 +151,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 			if projs.size() >= PCAP: projs.pop_front()
 			projs.append(p)
 
+var _stag := 0
 func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 	var c := p.c
 	match p.d.kind:
@@ -159,7 +161,9 @@ func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 			if c.auth and c.team == 0 and depth == 0: Game.player.launch(19.0)
 			_trigger(p, p.pos, dir)
 		"heal": add_zone("heal", _floor(p.pos), p.r, p.life, p.dmg, 0, c); _trigger(p, p.pos, dir)
-		"shield": add_zone("shield", p.pos, p.r, p.life, 0, 0, c); _trigger(p, p.pos, dir)
+		"shield":
+			var mir: bool = p.d.get("mirror", false); add_zone("shield", p.pos, p.r * (2.3 if c.team == 1 else 1.0), p.life, 0, 0, c); _trigger(p, p.pos, dir)
+			if mir: zones[-1].mirror = true; zones[-1].node.material_override.albedo_color = Color(1.0, 0.85, 0.35, 0.22)
 		"slow": add_zone("slow", _floor(p.pos), p.r, p.life, 0, 0, c); _trigger(p, p.pos, dir)
 		"blink":
 			var h := _ray(p.pos, p.pos + dir * p.life, 1 | 8)
@@ -346,7 +350,11 @@ func _step(p: Proj, dt: float) -> void:
 			if fmod(p.age, 0.14) < 0.035: add_zone(k, _floor(p.pos), 1.5 * p.size, 3.0, 6.0 * c.dm, 0, c)
 	if enemy_shot:
 		for z in zones:
-			if z.kind == "shield" and z.pos.distance_to(np) < z.r: Fx.sparks(np, Color("6ab8ff"), 5, 6.0); p.dead = true; return
+			if z.kind == "shield" and z.c.team == 0 and z.pos.distance_to(np) < z.r:
+				if z.mirror: _bounce_back(p, z); return
+				Fx.sparks(np, Color("6ab8ff"), 5, 6.0); p.dead = true; return
+	elif not p.back and kind != "roll":
+		for z in zones: if z.mirror and z.c.team == 1 and z.pos.distance_to(np) < z.r and z.pos.distance_to(p.pos) >= z.r - 0.5: _bounce_back(p, z); return
 	# ---- world and monster contact
 	if not (p.fl & Mods.F_PHASE):
 		var h := _ray(p.pos, np, 1 | 8)
@@ -371,6 +379,13 @@ func _step(p: Proj, dt: float) -> void:
 	if _touch(p, p.pos, np): return
 	p.pos = np
 	if p.pos.y < -30.0 or p.pos.length() > 1500.0: p.dead = true
+
+func _bounce_back(p: Proj, z: Zone) -> void:
+	## Same shot, new owner, returned to sender.
+	var from = p.c.src; var sp := maxf(p.vel.length(), 18.0); Fx.sparks(p.pos, Color("ffe27a"), 8, 9.0); Sfx.at("bounce", p.pos, -6.0)
+	p.vel = ((from.center() - p.pos).normalized() if is_instance_valid(from) else -p.vel.normalized()) * sp * (1.25 if z.c.team == 0 else 0.7)
+	p.dmg *= 2.2 if z.c.team == 0 else 0.45; p.xd *= 2.2 if z.c.team == 0 else 0.45; p.c = z.c; p.hit.clear(); p.age = 0.0; p.sub = null; p.trig = 0; p.home = 0.0; p.fl &= ~(Mods.F_BOOMER | Mods.F_ORBIT)
+	p.col = Color("ffe27a") if z.c.team == 0 else Color("ff5a4a")
 
 func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 	## Swept contact with whoever this shot can hurt. Returns true when the projectile is spent.
@@ -418,6 +433,7 @@ func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 func _strike(p: Proj, e: Node3D, dir: Vector3, at: Vector3, mult := 1.0, fx := true) -> void:
 	if fx: Fx.sparks(at, p.col, 6, 8.0, 0.3, 0.12, -dir)
 	if p.c.team == 1: return
+	if p.fl & Mods.F_SHATTER and p.depth < 9 and p.burst < 3 and (e.frozen or e.st & Mods.ICE): p.burst += 1; _icicles(p, at, 5)
 	if p.chain > 0:
 		var seen := {e.eid: true}; var from: Vector3 = e.center()
 		for k in p.chain + (1 if p.el & Mods.ZAP and e.st & Mods.WET else 0):
@@ -474,12 +490,24 @@ func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 		if on == null: Fx.sparks(p.pos, p.col, 6, 7.0, 0.3, 0.12, n)
 		Fx.p(p.pos, Vector3.ZERO, p.col, 0.16, 0.7 * p.size, 0.1)
 	element_at(p.pos, maxf(p.xr, 0.8), p.el, p)
+	if p.depth < 9:
+		if p.fl & Mods.F_SHATTER and c.team == 1: _icicles(p, p.pos + n * 0.4, 4)
+		if p.fl & Mods.F_ROOT and teles.size() < 60:
+			var g := Vector3(dir.x, 0, dir.z).normalized() if Vector2(dir.x, dir.z).length() > 0.05 else Vector3.FORWARD.rotated(Vector3.UP, p.phase)
+			for k in 5: telegraph(_floor(p.pos + g * (1.2 + k * 2.5) + Vector3.UP * 1.5), 2.1 * p.size, 0.12 + k * 0.1 if c.team == 0 else 0.55 + k * 0.12, (p.dmg + p.xd) * 0.45 + 5.0 * c.dm, p.el, c, "thorn")
+		if p.fl & Mods.F_REACT and teles.size() < 60:
+			for k in 3: telegraph(p.pos, maxf(p.xr, 2.5), 0.45 * (k + 1), p.xd * pow(0.5, k + 1), p.el, c, "react")
 	if p.split > 0 and p.depth < 9:
 		for k in p.split:
 			var m2 := p.m.duplicate(); m2.erase("split"); m2["dmul"] = m2.get("dmul", 1.0) * 0.42; m2["size"] = m2.get("size", 1.0) * 0.8
 			var v := (dir.bounce(n) if on == null else dir).rotated(Vector3.UP, (k - (p.split - 1) * 0.5) * 0.6)
 			_spawn(c, m2, p.d, [p.d.i, 0, 0.0, null], p.pos + n * 0.3, v.normalized(), 9)
 	if p.trig != 0: _trigger(p, p.pos + n * 0.25, dir.bounce(n) if on == null and n != Vector3.UP else (dir if on else dir.bounce(n)))
+
+func _icicles(p: Proj, at: Vector3, n: int) -> void:
+	var ic := Mods.get_mod("icicle"); Fx.shell(at, 1.6, Color("9ff0ff"), 0.2)
+	for k in n:
+		var a := p.phase + k * TAU / n; _spawn(p.c, {"dmul": p.m.get("dmul", 1.0) * 0.75, "lmul": 0.22, "size": 0.8, "pierce": 1}, ic, [ic.i, 0, 0.0, null], at, Vector3(cos(a), 0.12, sin(a)).normalized(), 9)
 
 func _trigger(p: Proj, at: Vector3, dir: Vector3) -> void:
 	if p.sub == null: return
@@ -650,6 +678,8 @@ func _step_teles(dt: float) -> void:
 					var o: Vector3 = pl.global_position - t.pos; o.y = 0
 					var al := o.dot(t.dir)
 					if al > 0 and al < t.len and (o - t.dir * al).length() < t.w + 0.4 and pl.global_position.y - t.pos.y < 5.0: pl.hurt(t.dmg, t.el, Vector3.UP * 12.0, t.c.src)
+			"thorn": explode(t.pos, t.r, t.dmg, t.el, t.c, 4.5, Color("b8ff4a")); Fx.debris(t.pos, Color("6b4a33"), 6, 8.0)
+			"react": explode(t.pos, t.r, t.dmg, t.el, t.c, 4.5, Color("c8ff4a"))
 			_: explode(t.pos, t.r, t.dmg, t.el, t.c, 12.0, Color("ff5a4a"))
 
 func ring(pos: Vector3, maxr: float, speed: float, dmg: float, el: int, c: Dictionary) -> void:

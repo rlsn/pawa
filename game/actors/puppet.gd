@@ -21,7 +21,7 @@ func _ready() -> void:
 	add_child(rig); visible = false
 	Net.on("ps", func(f, a): if Game.puppets.has(f): Game.puppets[f]._ps(a[0]))
 	Net.on("pcast", func(f, a): if Game.puppets.has(f): Game.puppets[f]._cast(a))
-	Net.on("pdown", func(f, _a): if Game.puppets.has(f): Game.toast("%s is down! Hold F to help" % Game.name_of(f), Color("ff7a7a")); Fx.boom(Game.puppets[f].center(), 3.0, 0, Color("ff7a7a")))
+	Net.on("pdown", func(f, _a): if Game.puppets.has(f): Game.toast(Loc.f("{0} is down! Hold F to help", [Game.name_of(f)]), Color("ff7a7a")); Fx.boom(Game.puppets[f].center(), 3.0, 0, Color("ff7a7a")))
 
 func center() -> Vector3: return global_position + Vector3.UP * 0.95
 func can_be_hit() -> bool: return not down

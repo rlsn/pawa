@@ -68,7 +68,7 @@ func join(url: String, code: String, pname: String, color: int) -> void:
 	ws.outbound_buffer_size = 1 << 20
 	ws.max_queued_packets = 8192
 	connecting = true
-	if ws.connect_to_url(url) != OK:
+	if ws.connect_to_url(url + "?room=" + code.uri_encode()) != OK:      # the code is in the address so a router can find the room
 		_drop("Could not reach the server")
 
 func leave() -> void:

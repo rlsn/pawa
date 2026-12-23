@@ -88,7 +88,7 @@ func _hitbox(r: float, hh: float) -> void:
 	body.add_child(cs); add_child(body)
 
 func center() -> Vector3: return global_position + Vector3.UP * half
-func title() -> String: return ((EnemyDB.ELITE[elite].n + " ") if elite >= 0 else "") + def.n
+func title() -> String: return Loc.f("{0} {1}", [Loc.t(EnemyDB.ELITE[elite].n), Loc.t(def.n)]) if elite >= 0 else Loc.t(def.n)
 func armor_at(_p: Vector3) -> float: return 1.0
 func reflects(_p, _at: Vector3) -> bool: return false
 func is_dummy() -> bool: return type == "dummy"

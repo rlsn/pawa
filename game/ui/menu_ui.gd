@@ -1,0 +1,132 @@
+class_name MenuUi
+extends Scr
+## Title and pause share one idea: the options are stops on a line, and a train sits at the one you mean.
+var mode := "title"             # title | pause
+var side := ""                  # "" | settings | join
+var status := ""; var status_bad := false
+var name_in: LineEdit; var code_in: LineEdit
+var train := 0.0; var pick := 0
+var confirm := 0.0
+var side_t := 0.0
+var logo: Texture2D
+var shade: GradientTexture2D
+var ui: Node
+
+func _ready() -> void:
+	super(); logo = load("res://ui/logo.svg")
+	shade = GradientTexture2D.new(); shade.width = 256; shade.height = 4; var g := Gradient.new(); g.set_color(0, Color(Kit.INK, 0.94)); g.set_color(1, Color(Kit.INK, 0.0)); g.add_point(0.45, Color(Kit.INK, 0.72)); shade.gradient = g
+	name_in = Kit.edit("", Game.settings.name, 14); add_child(name_in); name_in.text_changed.connect(func(t): Game.settings.name = t.strip_edges(); if Loc.is_cjk(t): ui.want_names())
+	code_in = Kit.edit("", "", 6); add_child(code_in); code_in.add_theme_font_size_override("font_size", 30); code_in.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	code_in.text_changed.connect(func(t): var c := code_in.caret_column; code_in.text = t.to_upper(); code_in.caret_column = c); code_in.text_submitted.connect(func(_t): ui.go("join", code_in.text))
+
+func relang() -> void: Kit.style_edit(name_in); Kit.style_edit(code_in); code_in.add_theme_font_size_override("font_size", 30); name_in.placeholder_text = Loc.t("Your name")
+
+func open(m: String) -> void: mode = m; side = ""; confirm = 0.0; status = "" if m == "pause" else status; show_up(); relang()
+func close() -> void: visible = false; side = ""
+
+func stops() -> Array:
+	## [id, label, detail, callback]
+	if mode == "title":
+		var s: Dictionary = Game.stats; var old: bool = s.time > 60.0
+		return [["solo", "Continue" if old else "Play solo", Loc.f("{0} of 6 bosses   {1} min", [Game.my_bosses.size(), int(s.time / 60.0)]) if old else Loc.t("The whole world, just you"), func(): ui.go("solo", "")],
+			["host", "Host a co-op room", Loc.t("Up to 8 players. Your friends join with a code"), func(): ui.go("host", "")],
+			["join", "Join friends", Loc.t("Type the code under their radar"), func(): _side("join"); if side == "join": code_in.grab_focus.call_deferred()],
+			["settings", "Settings", Loc.t("Controls, sound, graphics, language"), func(): _side("settings")]]
+	var a := [["resume", "Resume", "", func(): ui.close_all()], ["build", "Powers", Loc.t("Rearrange your modules"), func(): ui.open_build()], ["map", "World map", "", func(): ui.open_map(false)]]
+	if Net.online: a.append(["invite", "Copy invite link", Loc.f("Room {0}", [Net.room]), func(): ui.copy_invite()])
+	a.append(["settings", "Settings", Loc.t("Controls, sound, graphics, language"), func(): _side("settings")])
+	a.append(["unstuck", "Unstuck", Loc.t("Back to the last safe place"), func(): ui.close_all(); Game.player.respawn()])
+	a.append(["quit", "Save and quit", Loc.t("Back to the title screen"), func(): ui.on_quit.call()])
+	return a
+
+func _side(s: String) -> void: side = "" if side == s else s; side_t = 0.0; confirm = 0.0; status = ""
+
+func _draw() -> void:
+	hots.clear(); var S := size; side_t += dt; confirm = maxf(confirm - dt, 0.0)
+	var e := rise(); var X := 96.0
+	if mode == "pause": draw_rect(Rect2(Vector2.ZERO, S), Color(Kit.INK, 0.55 * e))
+	draw_texture_rect(shade, Rect2(0, 0, minf(S.x * 0.72, 980.0), S.y), false, Color(1, 1, 1, e))
+	var list := stops(); var gap := minf(74.0, (S.y - 400.0) / list.size()) if mode == "title" else minf(72.0, (S.y - 300.0) / list.size())
+	var y0 := 338.0 if mode == "title" else 236.0
+	for i in list.size(): if list[i][0] == hover: pick = i
+	pick = mini(pick, list.size() - 1); train = lerpf(train, pick, 1.0 - exp(-dt * 16.0))
+	# the line
+	var top := lerpf(S.y, -10.0, e); draw_line(Vector2(X, top), Vector2(X, S.y + 10), Kit.INK, 18.0); draw_line(Vector2(X, top), Vector2(X, S.y + 10), Kit.HOT, 11.0)
+	if mode == "title": draw_texture_rect(logo, Rect2(Vector2(60 - (1.0 - e) * 80.0, 34), Vector2(520, 201)), false, Color(1, 1, 1, e)); Kit.text(self, Vector2(136, 268), Loc.t("Everyone woke up with powers."), 20, Color(1, 1, 1, 0.95 * e), "bold", 0, 520, 5)
+	else:
+		Kit.text(self, Vector2(136, 118), Loc.t("Paused"), 68, Color.WHITE, "head", 0, 480, 10)
+		Kit.text(self, Vector2(138, 156), Loc.f("Room {0}. The world keeps going while you read this.", [Net.room]) if Net.online else Loc.t("Time has stopped. Take a breath."), 18, Kit.SUN if Net.online else Kit.DIM, "bold", 0, 560, 4)
+	for i in list.size():
+		var it: Array = list[i]; var k := rise(0.05 + i * 0.045); var p := Vector2(X, y0 + i * gap); var r := Rect2(p.x + 18, p.y - gap * 0.5, 440, gap)
+		var h := hot(it[0], r, it[3]); var on: bool = side == it[0]; var lift := maxf(h, 1.0 if on else 0.0)
+		Kit.stop(self, p, 9.0 + 3.0 * lift, Kit.HOT, 0.0)
+		var tx := p.x + 42 + lift * 12.0 - (1.0 - k) * 60.0; var two: bool = it[2] != "" and gap > 52.0
+		Kit.text(self, Vector2(tx, p.y + (4 if two else 11)), Loc.t(it[1]), 31, Color(Color.WHITE.lerp(Kit.SUN, lift), k), "head", 0, 420, 8)
+		if two: Kit.text(self, Vector2(tx + 1, p.y + 26), it[2], 15, Color(1, 1, 1, (0.62 + 0.38 * lift) * k), "body", 0, 430, 4)
+	# the train
+	var ty := y0 + train * gap; Kit.box(self, Rect2(X - 15, ty - 25, 30, 50), Kit.INK, Color(0, 0, 0, 0), 0, 11); Kit.box(self, Rect2(X - 11, ty - 21, 22, 42), Kit.SUN, Color(0, 0, 0, 0), 0, 8); Kit.box(self, Rect2(X - 7, ty - 16, 14, 11), Kit.INK, Color(0, 0, 0, 0), 0, 3)
+	draw_circle(Vector2(X - 4, ty + 14), 2.4, Color.WHITE); draw_circle(Vector2(X + 4, ty + 14), 2.4, Color.WHITE)
+	name_in.visible = mode == "title"; code_in.visible = side == "join"
+	if mode == "title": _card(S, e)
+	else: Kit.keys(self, Vector2(136, S.y - 46), [["Esc", Loc.t("Resume")], ["E", Loc.t("Powers")], ["M", Loc.t("World map")]], e)
+	match side:
+		"settings": _settings(S)
+		"join": _join(S)
+	if status != "": 
+		var sw := minf(Kit.width(status, 17, "bold") + 52, 640.0); var sy := S.y - 176.0
+		Kit.plate(self, Rect2(134, sy, sw, 44), Kit.RED if status_bad else Kit.SUN); Kit.text(self, Vector2(160, sy + 28), status, 17, Color.WHITE, "bold", 0, 590)
+
+func _card(S: Vector2, e: float) -> void:
+	## Who you are, and which language you read.
+	var y := S.y - 112.0
+	Kit.plate(self, Rect2(134, y, 500, 72), Game.HERO_COLORS[Game.color]); name_in.position = Vector2(162, y + 14); name_in.size = Vector2(196, 44)
+	for i in 8:
+		var c := Vector2(384 + i * 30, y + 36); var h := hot("c%d" % i, Rect2(c - Vector2(15, 20), Vector2(30, 40)), func(): Game.color = i; ui.on_color.call())
+		var on: bool = i == Game.color
+		if on: draw_circle(c, 14, Color.WHITE, true, -1, true)
+		draw_circle(c, (10.0 if on else 9.0) + h * 2.5, Game.HERO_COLORS[i], true, -1, true)
+	var x := S.x - 40.0
+	for i in range(2, -1, -1):
+		var l: Array = Loc.LANGS[i]; var w := Kit.width(l[1], 17, "bold") + 34; x -= w; pill("lang" + l[0], Rect2(x, S.y - 74, w, 38), l[1], Loc.lang == l[0], func(): ui.set_lang(l[0])); x -= 8
+	Kit.text(self, Vector2(S.x - 40, S.y - 90), "v" + str(ProjectSettings.get_setting("application/config/version", "dev")), 14, Color(1, 1, 1, 0.75 * e), "bold", 2, 0, 4)
+
+func _join(S: Vector2) -> void:
+	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var r := Rect2(S.x - 520 + (1.0 - k) * 60.0, S.y * 0.5 - 130, 460, 236)
+	Kit.plate(self, r, Kit.ICE, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(34, 50), Loc.t("Room code"), 28, Color(1, 1, 1, k), "head", 0, 390)
+	Kit.text(self, r.position + Vector2(34, 78), Loc.t("Four characters, shown under your friend's radar."), 16, Color(Kit.DIM, k), "body", 0, 400)
+	code_in.position = r.position + Vector2(34, 100); code_in.size = Vector2(190, 60); code_in.modulate.a = k
+	big("joingo", Rect2(r.position + Vector2(240, 100), Vector2(186, 56)), Loc.t("Join"), func(): ui.go("join", code_in.text), Kit.ICE)
+	Kit.text(self, r.position + Vector2(34, 202), Loc.t("An invite link fills this in for you."), 14, Color(Kit.DIM, k), "body", 0, 400)
+
+func _settings(S: Vector2) -> void:
+	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var st: Dictionary = Game.settings
+	var w := minf(640.0, S.x - 640.0); var hh := minf(S.y - 150.0, 690.0); var r := Rect2(S.x - w - 40 + (1.0 - k) * 60.0, (S.y - hh) * 0.5 - 20, w, hh)
+	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Settings"), 32, Color(1, 1, 1, k), "head")
+	var rows := 11; var g := (hh - 88.0) / rows; var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
+	var rowy := [y]       # boxed so the helpers below see it move
+	var lab := func(t: String) -> void: Kit.text(self, Vector2(lx, rowy[0] + g * 0.5 + 6), Loc.t(t), 18, Color(1, 1, 1, k), "bold", 0, w * 0.42 - 50)
+	var seg := func(id: String, opts: Array, cur: int, cb: Callable) -> void:
+		var pw := (cw - 8.0 * (opts.size() - 1)) / opts.size()
+		for i in opts.size(): pill("%s%d" % [id, i], Rect2(cx + i * (pw + 8), rowy[0] + g * 0.5 - 18, pw, 36), opts[i], i == cur, cb.bind(i))
+		rowy[0] += g
+	var sld := func(id: String, lo: float, hi: float, fmt: Callable) -> void:
+		slider(id, Rect2(cx, rowy[0] + g * 0.5 - 4, cw - 78, 8), inverse_lerp(lo, hi, st[id]), _set_slider.bind(id, lo, hi)); Kit.text(self, Vector2(cx + cw, rowy[0] + g * 0.5 + 6), fmt.call(st[id]), 17, Kit.SUN, "num", 2); rowy[0] += g
+	var pc := func(x: float) -> String: return "%d%%" % roundi(x * 100)
+	lab.call("Language"); seg.call("sl", Loc.LANGS.map(func(l): return l[1]), ["en", "zh", "ja"].find(Loc.lang), func(i): ui.set_lang(Loc.LANGS[i][0]))
+	lab.call("Text and HUD size"); seg.call("ui", [Loc.t("Small"), Loc.t("Normal"), Loc.t("Large")], int(st.uisize), func(i): st.uisize = i; ui.rescale())
+	lab.call("Graphics"); seg.call("gfx", [Loc.t("Low"), Loc.t("Medium"), Loc.t("High")], int(st.quality), func(i): ui.apply_quality(i))
+	lab.call("Mouse sensitivity"); sld.call("sens", 0.2, 3.0, func(x): return "%.2f" % x)
+	lab.call("Vertical look"); seg.call("inv", [Loc.t("Normal"), Loc.t("Inverted")], int(st.invert), func(i): st.invert = i == 1)
+	lab.call("Field of view"); sld.call("fov", 60.0, 100.0, func(x): return "%d°" % roundi(x))
+	lab.call("Screen shake"); sld.call("shake", 0.0, 1.0, pc)
+	lab.call("Damage numbers"); seg.call("dn", [Loc.t("On"), Loc.t("Off")], 0 if st.numbers else 1, func(i): st.numbers = i == 0)
+	lab.call("Master volume"); sld.call("vol", 0.0, 1.0, pc)
+	lab.call("Music"); sld.call("music", 0.0, 1.0, pc)
+	y = rowy[0]
+	if mode == "title":
+		lab.call("Start over"); pill("reset", Rect2(cx, y + g * 0.5 - 18, cw, 36), Loc.t("Click again to erase everything") if confirm > 0.0 else Loc.t("Erase my progress"), confirm > 0.0, func():
+			if confirm <= 0.0: confirm = 4.0
+			else: confirm = 0.0; Game.reset_profile(); Game.save(); status = Loc.t("Progress erased. Fresh start."); status_bad = false, Kit.RED)
+
+func _set_slider(x: float, id: String, lo: float, hi: float) -> void:
+	Game.settings[id] = lerpf(lo, hi, x); if id == "vol": Sfx.apply_volume()

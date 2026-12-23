@@ -37,7 +37,7 @@ func _ctx(e: Enemy, sd := 0) -> Dictionary: return Combat.I.hostile_ctx(e, e.dm,
 # ------------------------------------------------------------------ spawning
 func spawn(type: String, p: Vector3, level: float, elite := -1, deck := []) -> Enemy:
 	## Host only.
-	if deck.is_empty() and not type.begins_with("boss:"): deck = EnemyDB.build_deck(rng, type, level, elite)
+	if deck.is_empty(): deck = BossDB.roll(rng, type.substr(5), Game.tier()) if type.begins_with("boss:") else EnemyDB.build_deck(rng, type, level, elite)
 	next_id = next_id % 60000 + 1
 	while by_id.has(next_id): next_id += 1
 	Net.cast_all("espawn", [next_id, type, p, level, elite, deck, 1.0])
@@ -48,7 +48,7 @@ func _on_spawn(_from: int, a: Array) -> void:
 	var e: Enemy
 	if a[1].begins_with("boss:"):
 		e = Boss.make(a[1].substr(5)); add_child(e); boss = e
-		e.setup(a[0], a[1].substr(5), a[2], a[3], -1, [])
+		e.setup(a[0], a[1].substr(5), a[2], a[3], -1, a[5])
 		Game.boss_started(e)
 	else:
 		e = Enemy.new(); add_child(e); e.setup(a[0], a[1], a[2], a[3], a[4], a[5])
@@ -74,25 +74,13 @@ func _on_cast(_from: int, a: Array) -> void:
 	Combat.I.cast(_ctx(e, a[4]), a[1], a[2], a[3])
 	Sfx.at("ecast", a[2], -9.0)
 
+var dry := 999.0               # kills since the last module; the very first kill always pays
 func kill(e: Enemy, by: int) -> void:
 	if e.dead or e.is_dummy(): return
 	e.dead = true
-	var items := []
-	var n := 1 + (1 if rng.randf() < 0.30 else 0) + (1 if rng.randf() < 0.10 else 0)
-	if e.elite >= 0: n = 2 + (1 if rng.randf() < 0.5 else 0)
-	var own := []
-	for m in e.deck:
-		if not Mods.get_mod(m).get("hidden", false) and not m in own: own.append(m)
-	own.shuffle()
-	for i in n: items.append("m:" + (own[i] if i < own.size() and rng.randf() < 0.75 else Mods.roll(rng, e.level * 0.8 + (1.0 if e.elite >= 0 else 0.0))))
-	if rng.randf() < (0.30 if e.elite >= 0 else 0.035): items.append(Game.pack_pot(Mods.roll_potential(rng, e.level * 0.8 + (1.0 if e.elite >= 0 else 0.0))))
-	if rng.randf() < 0.10: items.append("potion")
-	var gold := 0
-	if not e.boss: gold = int(e.def.gold * (1.0 + 0.3 * e.level) * (3.0 if e.elite >= 0 else 1.0) * rng.randf_range(0.8, 1.3))
-	else:
-		items = []; gold = 180 + 60 * Game.tier()
-		for i in 5: items.append("m:" + Mods.roll(rng, 4.0 + Game.tier()))
-		items.append(Game.pack_pot(Mods.roll_potential(rng, 4.0 + Game.tier()))); items.append("heart")
+	var got := Loot.boss(rng, e.type, Game.tier()) if e.boss else Loot.enemy(rng, e.def, e.level, e.elite, e.deck, dry, Game.players().size())
+	var items: Array = got.items; var gold: int = got.gold
+	if not e.boss: dry = 0.0 if got.module else dry + Loot.worth(e.def)
 	if e.def.get("split", false) and e.rig.k > 0.7 and e.level >= 0:
 		for i in 2:
 			var s := spawn("slime", e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6, -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false

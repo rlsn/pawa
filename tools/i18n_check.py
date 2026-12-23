@@ -1,0 +1,68 @@
+"""Collects every player-facing string and checks each translation against it.
+
+  python tools/i18n_check.py          report problems (exit code 1 if any)
+  python tools/i18n_check.py --list   print the English strings
+"""
+import json, os, re, sys
+ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "game")
+read = lambda p: open(os.path.join(ROOT, p), encoding="utf-8").read()
+STR = r'"((?:[^"\\]|\\.)*)"'
+keys = {}
+def add(s, src):
+    s = s.replace("\\n", "\n").replace('\\"', '"')
+    if re.search(r"[A-Za-z]", s): keys.setdefault(s, src)
+
+for d in ("core", "ui", "world", "actors", "combat", "."):
+    for f in sorted(os.listdir(os.path.join(ROOT, d))):
+        if not f.endswith(".gd"): continue
+        t = read(f"{d}/{f}")
+        for m in re.finditer(r"Loc\.[tf]\(" + STR, t): add(m[1], f)
+        for m in re.finditer(r"Loc\.t\([^\n]*?" + STR + r" if [^\n]*? else " + STR, t): add(m[1], f); add(m[2], f)
+        for m in re.finditer(r'"toastx", \[' + STR, t): add(m[1], f)
+        for m in re.finditer(r"progress(?:\.call)?\([\d.]+, " + STR, t): add(m[1], f)
+        for m in re.finditer(r"_label\([^\n]*?, " + STR + r", [\d.]+", t): add(m[1], f)
+        for m in re.finditer(r"_drop\((?:" + STR + r" if online else )?" + STR, t): [add(x, f) for x in m.groups() if x]
+        for m in re.finditer(r"lab\.call\(" + STR, t): add(m[1], f)
+mods = read("core/mods.gd")
+for m in re.finditer(r"_add\(" + STR + ", " + STR + r", \w+, \d+, -?\d+, " + STR + "(.*)", mods):
+    if "hidden" not in m[4]: add(m[2], "module"); add(m[3], "module")
+for name in ("TYPE_NAME", "RARITY_NAME", "ELEM_NAME", "POT_NOUN"): [add(x, name) for x in re.findall(STR, re.search(name + r" := [\[{](.*?)[\]}]", mods)[1])]
+for x in re.findall(r'"n": ' + STR, mods) + re.findall(r'"t": ' + STR, mods) + re.findall(r'"name": ' + STR, mods): add(x, "potential") if "%" != x[:1] else None
+add("Chaotic", "potential"); keys.pop("%s %s", None)
+game = read("core/game.gd")
+for m in re.finditer(r'\["([A-Z][^"]*)", ' + STR + ", [{C]", game): add(m[1], "perk/drink"); add(m[2], "perk/drink")
+geo = read("world/geo.gd")
+for n in ("BIOME_NAME", "BIOME_SUB"): [add(x, "place") for x in re.findall(STR, re.search(n + r" := \[(.*?)\]", geo)[1])]
+for x in re.findall(r'"n": ' + STR, geo): add(x, "place")
+for n in ("BOSS_NAME", "BOSS_SUB"): [add(x, "boss") for x in re.findall(r'": ' + STR, re.search(n + r" := \{(.*?)\}", geo)[1])]
+for x in re.findall(r'"n": ' + STR, read("actors/enemy_db.gd")): add(x, "monster")
+pois = read("world/pois.gd")
+for x in re.findall(STR, re.search(r"var ads := \[(.*?)\]\n", pois)[1]): add(x, "billboard")
+for x in re.findall(r'\["([^"]+)", \d+, Color', pois): add(x, "chest")
+for x in re.findall(r'": ' + STR, re.search(r'"phase", \[2, \{(.*?)\}', read("actors/boss.gd"))[1]): add(x, "boss")
+for x in re.findall(STR, re.search(r"TIPS := \[(.*?)\]\n", read("ui/load_ui.gd"), re.S)[1]): add(x, "tip")
+for x in re.findall(r'\["\w+", "([^"]+)", \[', read("ui/hud.gd")): add(x, "first steps")
+menu = read("ui/menu_ui.gd")
+for x in re.findall(r'\["\w+", (?:"Continue" if old else )?"([^"]+)", (?:Loc|"")', menu): add(x, "menu")
+add("Continue", "menu")
+b = read("ui/build_ui.gd")
+for x in re.findall(STR, re.search(r"TABS := \[(.*?)\]", b)[1]): add(x, "tab")
+for x in re.findall(r'\["([A-Z][a-z ]+)", ', b): add(x, "stat")
+for x in re.findall(r'\["([A-Z][a-z ]+)", str', read("ui/over_ui.gd")): add(x, "stat")
+for x in ["Yuzu", "Biscuit", "Turnip", "Mango", "Pixel", "Noodle"]: add(x, "guest name")
+for x in ["PAWA-MART FLAGSHIP", "Konbini 24/8", "Bait & Ballistics", "Lodge Gift Shop", "Last Chance Fuel", "Surplus Store", "Duty Free-ish", "City Plaza", "North Terminal"]: add(x, "place")
+for x in ["Room does not exist. Check the code, or host a new one", "The server is full", "That room is full", "N", "E", "S", "W"]: add(x, "net")
+for junk in ("{0} {1}",): pass
+
+if "--list" in sys.argv:
+    for k, v in keys.items(): print(f"{v:14} {json.dumps(k, ensure_ascii=False)}")
+    print(len(keys)); sys.exit()
+bad = 0
+for lang in ("zh", "ja"):
+    d = json.load(open(os.path.join(ROOT, "i18n", lang + ".json"), encoding="utf-8"))
+    for k, src in keys.items():
+        if k not in d: print(f"{lang}: missing [{src}] {k!r}"); bad += 1
+        elif sorted(re.findall(r"\{\d\}", k)) != sorted(re.findall(r"\{\d\}", d[k])): print(f"{lang}: placeholders differ: {k!r}"); bad += 1
+    for k in d:
+        if k not in keys and re.search(r'[A-Za-z]', re.sub(r'\{\d\}', '', k)): print(f"{lang}: unused {k!r}")
+print(f"{len(keys)} strings, {bad} problems"); sys.exit(bad > 0)

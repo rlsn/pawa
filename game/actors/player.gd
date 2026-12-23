@@ -59,7 +59,7 @@ func _ready() -> void:
 	cam = Camera3D.new(); cam.far = 1500; cam.near = 0.08; cam.top_level = true; add_child(cam); cam.make_current()
 	max_hp = Game.max_hp(); hp = max_hp
 	Net.on("bump", func(_f, a): if can_be_hit(): hurt(a[0], 0, a[1], Enemies.I.boss))
-	Net.on("revive", func(f, _a): if down: _get_up(0.5); Game.toast("%s picked you up" % Game.name_of(f), Color("8dffb0")))
+	Net.on("revive", func(f, _a): if down: _get_up(0.5); Game.toast(Loc.f("{0} picked you up", [Game.name_of(f)]), Color("8dffb0")))
 
 func center() -> Vector3: return global_position + Vector3.UP * 0.95
 func can_be_hit() -> bool: return not down and iframe <= 0.0
@@ -258,7 +258,7 @@ func _status(dt: float) -> void:
 func _die() -> void:
 	if Game.stat("insure") > 0.0 and insure_cd <= 0.0:
 		insure_cd = 180.0; hp = max_hp * 0.5; iframe = 2.0
-		Game.toast("Life Insurance paid out", Color("ffd23f"), "perk"); Fx.shell(center(), 5.0, Color("ffd23f"), 0.6); return
+		Game.toast(Loc.t("Life Insurance paid out"), Color("ffd23f"), "perk"); Fx.shell(center(), 5.0, Color("ffd23f"), 0.6); return
 	hp = 0.0; down = true; Game.stats.deaths += 1; burn = 0.0; tox = 0.0
 	dead_t = 14.0 if not Game.puppets.is_empty() else 4.0
 	var lost := int(Game.gold * 0.3)

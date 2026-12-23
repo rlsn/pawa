@@ -85,7 +85,7 @@ function attach(ws) {
       if (j.t === 'ping') return ws.json({ t: 'pong', c: +j.c || 0 });
       if (j.t !== 'join' || me) return;
       let code = clean(j.room, 6).toUpperCase().replace(/[^A-Z0-9]/g, '');
-      if (code && !rooms.has(code)) return ws.json({ t: 'error', msg: `Room ${code} does not exist. Check the code, or host a new one` });
+      if (code && !rooms.has(code)) return ws.json({ t: 'error', msg: 'Room does not exist. Check the code, or host a new one' });
       if (!code) { if (rooms.size >= MAX_ROOMS) return ws.json({ t: 'error', msg: 'The server is full' }); code = newCode(); rooms.set(code, { code, peers: new Map(), host: 0, since: now }); }
       room = rooms.get(code);
       if (room.peers.size >= MAX_PEERS) { room = null; return ws.json({ t: 'error', msg: 'That room is full' }); }

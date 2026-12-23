@@ -21,6 +21,7 @@ var discard: Array[int] = []
 var hand: Array[int] = []
 var rng := RandomNumberGenerator.new()
 var regen_mult := 1.0
+var other: Array = []            # the other power's slots, for Cross-Promotion
 var cond := {"low": false, "air": false, "mob": false, "alt": false}
 
 # per-cast scratch
@@ -212,6 +213,12 @@ func _meta(shot: Array, m: Dictionary, slot: int) -> void:
 			var cm := Mods.get_mod(slots[i])
 			_play(shot, cm, -1)
 			if m.copy != "all" and cm.type == Mods.T.MOD: _draw(shot, true)
+	elif m.has("cross"):
+		for s in other:
+			var cm := Mods.get_mod(s) if s is String and s != "" else {}
+			if cm.is_empty() or cm.has("trig"): continue
+			if cm.type == Mods.T.MOD: _merge(shot[0], cm.m)
+			elif cm.type == Mods.T.PROJ: _play(shot, cm, -1)
 	elif m.has("refresh"):
 		_refresh = true
 	elif m.has("cond"):
@@ -234,6 +241,7 @@ func passives() -> Dictionary:
 func preview() -> Array:
 	## Simulates one full cycle with unlimited mana. Returns [{trace, delay, projs}, ...]
 	var sim := Power.new(pot, slots)
+	sim.other = other
 	sim.pot = pot.duplicate()
 	sim.pot.mana = 1000000
 	sim.pot.shuffle = false

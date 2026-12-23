@@ -1,0 +1,67 @@
+# Tests and builds every change. A tag such as v0.1.0 also publishes the browser build as a GitHub release.
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GODOT: ${{ github.workspace }}/.ci/godot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: .ci
+          key: godot-${{ hashFiles('tools/ci_godot.sh') }}
+      - name: Get Godot
+        run: sh tools/ci_godot.sh "$PWD/.ci"
+      - name: Tag matches the game version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: grep -qx "config/version=\"${GITHUB_REF_NAME#v}\"" game/project.godot
+      - name: Import
+        run: sh gd.sh --headless --import
+      - name: Test
+        run: |
+          python3 tools/i18n_check.py
+          node server/test.js
+          sh gd.sh --headless -s tools/test_cast.gd
+          sh gd.sh --headless -s tools/test_loot.gd
+      - name: Build
+        run: sh build.sh
+      - name: Pack
+        run: cp LICENSE build/web/LICENSE.txt && cp game/fonts/OFL.txt build/web/FONTS-LICENSE.txt && cd build/web && zip -qr9 ../pawa-web.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pawa-web
+          path: build/pawa-web.zip
+          retention-days: 14
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: pawa-web
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${GITHUB_REF_NAME#v}; mv pawa-web.zip "pawa-web-$v.zip"
+          awk -v v="$v" '$0 ~ "^## " { on = ($2 == v); next } on' CHANGELOG.md > notes.md
+          gh release create "$GITHUB_REF_NAME" "pawa-web-$v.zip" --verify-tag --title "PAWA $v" --notes-file notes.md

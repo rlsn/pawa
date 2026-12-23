@@ -9,8 +9,16 @@ var t0 := 0
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--scene="): scene = a.trim_prefix("--scene=")
 	seed(3); Enemies.I.rng.seed = 3
-	Game.reset_profile(); Game.settings.quality = 2
-	if scene == "title": await wait(1.5); await snap(); finish(); return
+	Game.reset_profile(); Game.settings.quality = 2; Game.settings.lang = "en"
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--lang="): get_parent().ui.set_lang(a.trim_prefix("--lang="))
+	if scene == "title":
+		var m: MenuUi = get_parent().ui.menu; await wait(1.6); await snap(); m.hover = "host"; m.kb = true; m._side("settings"); await wait(0.6); await snap(); m._side("join"); await wait(0.6); await snap(); finish(); return
+	if scene == "roofs":
+		var m := get_parent(); m.ui.menu.visible = false; m.set_process(false); m.hero.rotation.y = 0.5
+		for q in [Vector3(-56.4, 0, 154.5), Vector3(51.6, 0, 138.4), Vector3(35.3, 0, 138.3), Vector3(6.2, 0, 137.9), Vector3(-40, 0, 138), Vector3(-148.5, 0, 108.4)]:
+			for off in [Vector3(3.5, 0, -3.5), Vector3(-3.5, 0, 3.5)]:
+				var x: Vector3 = q + off; x.y = World.I.ground_ray(Vector3(x.x, 70, x.z), 0, 60); m.hero.position = x; var c := x + Vector3(1.2, 1.5, 5.0); m.tcam.look_at_from_position(c, x + Vector3(-1.2, 1.7, -2.0)); World.I.cam_pos = c; World.I.stream_props(c); await wait(0.25); await snap()
+		finish(); return
 	get_parent().start("solo", ""); await wait(0.4); P = Game.player; P.bot = {"x": false}; Game.stats.time = 200.0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; Game.ui.want_lock = false
 	t0 = Time.get_ticks_msec()
@@ -27,7 +35,7 @@ func finish() -> void:
 	if shots.is_empty(): get_tree().quit(); return
 	var n := shots.size(); var cols := 1 if n == 1 else 2; var sheet := Image.create(960 * cols, 540 * ceili(n / float(cols)), false, Image.FORMAT_RGB8)
 	for i in n: sheet.blit_rect(shots[i], Rect2i(0, 0, 960, 540), Vector2i((i % cols) * 960, int(i / cols) * 540))
-	sheet.save_jpg(ProjectSettings.globalize_path("res://").path_join("../shots/%s.jpg" % scene), 0.88)
+	sheet.save_jpg(ProjectSettings.globalize_path("res://").path_join("../shots/%s.jpg" % (scene + ("" if Loc.lang == "en" else "_" + Loc.lang))), 0.88)
 	print("[%s] done  fps %d  draws %d  units %d  hp %d  kills %d  gold %d  inv %s" % [scene, Engine.get_frames_per_second(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), Enemies.I.units.size(), int(P.hp) if P else 0, Game.stats.kills, Game.gold, str(Game.inv)])
 	get_tree().quit()
 
@@ -113,10 +121,14 @@ func _boss(id: String, times: Array, dur: float) -> void:
 	for a in Geo.ARENAS: if a.boss == id: go(a.p.x, a.p.y + 26, 1.0)
 	P.god = true; equip(0, ["spark", "spark"]); await wait(0.3)
 	for n in Game.poi.nodes: if Game.poi.nodes[n].d.get("boss", "") == id: Enemies.I._director(); Game.poi._on_summon(1, [n])
-	await wait(0.1); await fight(dur, times, false)
+	await wait(0.1); print("  builds: ", Game.boss.deck if Game.boss else [])
+	await fight(dur, times.slice(0, 1), false)
+	for k in 3:          # make it use each build in turn, whatever the dice say
+		if Game.boss: Game.boss.queue.clear(); Game.boss.act_cd = Game.boss._build(k); await fight(2.6, [1.9], false)
 	var h0: float = Game.boss.hpf if Game.boss else -1.0
 	if Game.boss: Game.boss.hp = Game.boss.maxhp * 0.5; await fight(4.0, [3.0], false)
-	if Game.boss: Game.boss.take(1e7, 0, Vector3.ZERO, 1); await wait(1.2)
+	var sig: String = BossDB.B[id].sig; if Game.boss: P.global_position = Game.boss.position + Vector3(6, 1, 0); Game.boss.take(1e7, 0, Vector3.ZERO, 1); await wait(1.2)
+	print("  signature dropped: ", Game.inv.has(sig) or Game.drops.items.any(func(o): return o.it is String and o.it == "m:" + sig))
 	print("  boss ", id, " hp after fight ", snappedf(h0, 0.01), "  defeated: ", Game.bosses_down.has(id))
 	await wait(3.0); print("  perk offer visible: ", Game.ui.over.visible)
 func s_oldgrowth() -> void: await _boss("oldgrowth", [3.0, 5.5, 8.0], 9.0)
@@ -146,9 +158,13 @@ func s_econ() -> void:
 	for i in 100: await get_tree().physics_frame; top = maxf(top, P.global_position.y)
 	check("launch pad reaches its roof (%.1f m of %.1f)" % [top - y, pad.v * pad.v / 48.0 - 5.0], top - y > pad.v * pad.v / 48.0 - 5.0)
 	var ar: Dictionary = find.call("arcade"); P.global_position = ar.p + Vector3(0, 0.4, 2); await wait(0.3); poi.use(); await wait(2.6); var n := Enemies.I.units.filter(func(e): return not e.is_dummy()).size(); check("arcade wave spawns (%d)" % n, n >= 5); await snap()
+	var prize := []; Net.on("drop", func(_f: int, m: Array) -> void:
+		if m[1] == 60: prize.append_array(m[2])
+		Game.spawn_drop(m[0], m[1], m[2], m[3] if m.size() > 3 else -1))
 	for e in Enemies.I.units.duplicate(): e.take(1e6, 0, Vector3.ZERO, 1)
 	await wait(1.8); for e in Enemies.I.units.duplicate(): e.take(1e6, 0, Vector3.ZERO, 1)
-	await wait(1.2); check("arcade prize drops", Game.drops.items.size() > 3)
+	await wait(1.2)
+	check("arcade prize drops (%d)" % prize.size(), prize.size() == 4)
 	Game.hearts = 1; Game.perks = ["cardio"]; Game.my_bosses = {"hermit": true}; Game.recompute(); equip(0, ["zap", "", "dmg"]); Game.save(); var inv := Game.inv.duplicate(); Game.reset_profile(); Game.load_save()
 	check("save and load", Game.inv == inv and Game.hearts == 1 and Game.my_bosses.has("hermit") and Game.powers[0].slots[2] == "dmg" and Game.powers[0].slots.size() == 10); Game.reset_profile(); Game.save()
 	P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null); check("death", P.down); await wait(4.6); check("respawn", not P.down and P.hp > 0); await snap()
@@ -212,3 +228,36 @@ func s_weather() -> void:
 	World.I.rain = 1.0; World.I.rain_target = 1.0; World.I.wetness = 1.0; Enemies.I.paused = true; go(20, 160); P.yaw = 0.0; P.pitch = 0.0; await wait(1.6); await snap()
 	World.I.rain = 0.0; World.I.rain_target = 0.0; go(-90, -480); P.yaw = 0.0; await wait(1.6); await snap()
 	World.I.tod = 0.9; go(-430, 300); P.yaw = 0.0; await wait(1.6); await snap(); World.I.tod = 0.4; go(440, 392); P.yaw = 0.6; await wait(1.6); await snap()
+
+func s_ui() -> void:
+	## Every screen once, for reviewing a language or a restyle.
+	Enemies.I.paused = true; go(0, 440); await wait(1.2); Game.gold = 340; Game.add_mod("omega"); Game.add_mod("fork"); Game.toast(Loc.f("{0} joined", ["Mango"]), Kit.MINT); await wait(0.5); await snap()
+	for k in 40: Game.add_mod(Mods.roll(Enemies.I.rng, 5.0), 1, true)
+	for k in 5: Game.pots.append(Mods.roll_potential(Enemies.I.rng, k * 1.2))
+	equip(0, ["home", "x2", "spark_t", "m_fire", "fire", "nail", "dmg", "pulse"]); equip(1, ["rocket", "add_d", "nade", "x3", "bees", "boom", "cryo"], {"always": "m_zap", "shuffle": true, "affix": Mods.AFFIX[5]})
+	Game.ui.open_build(); await wait(0.5); Game.ui.build.mouse = Vector2(1130, 210); await wait(0.3); await snap(); Game.ui.build.mouse = Vector2(1010, 640); await wait(0.3); await snap()
+	Game.perks = ["promo", "luck"]; Game.bosses_down = {"oldgrowth": true}; Game.stations = {}; for id in Game.poi.nodes: if Game.poi.nodes[id].d.t == "station" and randf() < 0.6: Game.stations[str(id)] = true
+	Game.ui.open_map(true); Game.ui.map.hover = "babszero"; Game.ui.map.kb = true; await wait(0.5); await snap(); Game.ui.open_pause(); Game.ui.menu._side("settings"); await wait(0.5); await snap()
+	Game.ui.close_all(); Game.banner.emit(Loc.t("MELTDOWN"), Loc.t("Reactor 4 has feelings now"), Color("8dff3a")); await wait(1.2); await snap()
+	Game.perk_offer.emit(["insure", "crit", "dash"]); await wait(1.2); await snap(); Game.ui._done(); P.down = true; P.dead_t = 3.2; await wait(0.2); await snap(); P.down = false
+	Game.ui.show_victory(); await wait(2.6); await snap(); Game.ui._done(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func s_card() -> void:
+	## The picture shown when somebody shares the link.
+	get_parent().to_title(); await wait(1.6); await RenderingServer.frame_post_draw
+	var i := get_viewport().get_texture().get_image(); i.convert(Image.FORMAT_RGB8); var h := int(i.get_width() * 630.0 / 1200.0); i = i.get_region(Rect2i(0, 0, i.get_width(), h)); i.resize(1200, 630, Image.INTERPOLATE_LANCZOS); i.save_jpg(ProjectSettings.globalize_path("res://").path_join("../web-extra/card.jpg"), 0.9)
+
+func s_sigs() -> void:
+	## Every signature in a player's hands.
+	Enemies.I.paused = true; go(-40, 330); P.god = true; P.yaw = 0.6
+	for k in 6: var e := Enemies.I.spawn("treant", P.global_position + Vector3(-14 + k * 3.0, 0, -15), 6.0, -1); e.def = e.def.duplicate(); e.def.ai = "none"
+	equip(1, ["dmg", "fire", "nail"])
+	for b in [["heartwood", "x3", "pulse", "pulse", "pulse"], ["sixteen", "x3", "nail", "nail", "nail"], ["rushhour"], ["halflife", "nade"], ["dnd"], ["crosspromo"]]:
+		var h0 := 0.0; for e in Enemies.I.units: h0 += e.hp
+		for k in Enemies.I.units.size(): var e: Enemy = Enemies.I.units[k]; if not e.is_dummy(): e.hp = e.maxhp; e.burn = 0.0; e.tox = 0.0; e.position = P.global_position + Basis(Vector3.UP, 0.6) * Vector3(-7 + k * 2.4, 0, -13); e.position.y = P.global_position.y
+		face(Enemies.I.units[3].center()); await wait(0.1); h0 = 0.0; for e in Enemies.I.units: h0 += e.hp
+		equip(0, b); P.bot = {"fire0": true}; await wait(1.3); await snap(); await wait(0.6); P.bot = {"x": 1}; await wait(0.9); var h1 := 0.0; for e in Enemies.I.units: h1 += e.hp
+		print("  %-10s damage dealt %d" % [b[0] if b[0] != "dnd" else "dnd", int(h0 - h1)])
+	for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I.despawn(e)
+	P.god = false; P.hp = 100; equip(0, ["dnd"]); var foe := Enemies.I.spawn("thug", P.global_position + Vector3(0, 0, -14), 0.0, -1, ["nail"]); foe.def = foe.def.duplicate(); var fh := foe.hp; face(foe.center()); P.bot = {"fire0": true}
+	Enemies.I.paused = false; await wait(4.0); print("  reflected shots hurt the shooter: ", not is_instance_valid(foe) or foe.hp < fh, "   player hp ", int(P.hp)); P.bot = {"x": 1}
