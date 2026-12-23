@@ -98,6 +98,10 @@ func _make(p: Dictionary) -> void:
 			var l := Label3D.new(); l.text = ads[id % ads.size()]; signs.append([l, l.text, []]); l.font_size = 150; l.pixel_size = 0.0095; l.outline_size = 0; l.modulate = [Color("ffd23f"), Color("5cf2ff"), Color("ff8ac0"), Color("8dff9a")][id % 4]; l.position = pos; l.rotation.y = p.yaw; l.visibility_range_end = 240; l.line_spacing = -20; add_child(l)
 			var l2 := l.duplicate(); l2.rotation.y += PI; l2.position -= Vector3(sin(p.yaw), 0, cos(p.yaw)) * 0.5; signs.append([l2, l.text, []]); add_child(l2)
 
+func reset() -> void:
+	opened.clear(); restock.clear(); refresh()
+	for id in stock: stock[id].n = 0; _restock(id)
+
 func refresh() -> void:
 	for id in nodes:
 		if nodes[id].d.t == "chest": _show_open(id, opened.has(id))
@@ -226,7 +230,7 @@ func _gacha(d: Dictionary) -> void:
 func _on_open(from: int, a: Array) -> void:
 	if not Net.is_host or opened.has(a[0]) or not nodes.has(a[0]): return
 	var d: Dictionary = nodes[a[0]].d; var r := Enemies.I.rng; var its := []; var t: float = Enemies.I.level_at(d.p) + [0.0, 1.4, 3.2][d.k] + Game.stat("luck")
-	its = Loot.chest(r, d.k, t, Game.players().size())
+	its = Loot.chest(r, d.k, t)
 	Net.cast_all("opened", [a[0], from, its, r.randi() % 8, true, Game.loot_id()])
 
 func _on_opened(_f: int, a: Array) -> void:
@@ -251,7 +255,7 @@ func _on_arcade(_from: int, a: Array) -> void:
 		var t := EnemyDB.pick(Enemies.I.rng, World.I.biome(q.x, q.z)); if EnemyDB.E[t].ai == "fly": q.y += 5
 		wave.append(Enemies.I.spawn(t, q, lv, randi() % 4 if i == 0 else -1))
 	while wave.any(func(e): return is_instance_valid(e) and not e.dead): await get_tree().create_timer(0.5).timeout
-	var its := []; for i in 2 + Game.players().size(): its.append("m:" + Mods.roll(Enemies.I.rng, lv + 2.0))
+	var its := []; for i in 3: its.append("m:" + Mods.roll(Enemies.I.rng, lv + 2.0))
 	its.append(Game.pack_pot(Mods.roll_potential(Enemies.I.rng, lv + 1.5)))
 	Net.cast_all("toastx", ["HIGH SCORE! Prize dispensed."]); Net.cast_all("drop", [d.p + Vector3.UP * 2, 60, its, Game.loot_id()])
 

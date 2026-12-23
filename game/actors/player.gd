@@ -33,6 +33,7 @@ var flow := 0.0
 var sprinting := false
 var burn := 0.0; var tox := 0.0; var chill := 0.0; var wet_t := 0.0
 var swim := false
+var hop := 0.0                 # just jumped out of the water, so let go
 var hurt_dirs: Array = []      # [world dir, age] for the HUD
 var dead_t := 0.0
 var insure_cd := 0.0
@@ -109,7 +110,10 @@ func _physics_process(dt: float) -> void:
 	flow = move_toward(flow, 1.0 if sprinting and fire_t > 1.2 and hurt_t > 2.0 else 0.0, dt * (0.4 if sprinting and fire_t > 1.2 else 3.0))
 	var sp := (WALK if not sprinting else lerpf(SPRINT, FLOW, smoothstep(0.35, 1.0, flow))) * (1.0 + Game.stat("speed")) * (1.0 - chill * 0.45)
 	if firing: sp = minf(sp, SPRINT * 0.82 * (1.0 + Game.stat("speed")))
-	swim = global_position.y < -0.75 and World.I.height(global_position.x, global_position.z) < -0.5
+	# deep enough to float; a little slack so bobbing never flickers between swimming and falling
+	var wet_in := swim; swim = global_position.y < (-0.55 if swim else -0.8) and World.I.height(global_position.x, global_position.z) < -1.15
+	if swim and not wet_in and fall_v < -4.0: rig.splash(clampf(-fall_v / 20.0, 0.3, 1.0)); Sfx.play("splash", clampf(-20.0 - fall_v * 0.7, -16.0, -4.0))
+	elif global_position.y < -0.4: wet_t = maxf(wet_t, 2.0); burn = 0.0
 	var h := Vector3(velocity.x, 0, velocity.z)
 	var on := is_on_floor()
 	if on:
@@ -128,8 +132,10 @@ func _physics_process(dt: float) -> void:
 	jbuf -= dt
 	if swim:
 		wet_t = 4.0; burn = 0.0
-		velocity.y = lerpf(velocity.y, (-0.55 - global_position.y) * 5.0, 1.0 - exp(-dt * 5.0)); velocity.x *= exp(-dt * 0.8); velocity.z *= exp(-dt * 0.8)
-		if jbuf > 0.0: velocity.y = JUMP; jbuf = 0.0; jumps = 1 + int(Game.stat("jumps")); Sfx.play("splash", -10.0)
+		hop -= dt
+		if hop <= 0.0: velocity.y = lerpf(velocity.y, (-1.12 + sin(Fx.I.now * 1.9) * 0.05 - global_position.y) * 5.0, 1.0 - exp(-dt * 5.0))      # chest deep
+		velocity.x *= exp(-dt * 0.8); velocity.z *= exp(-dt * 0.8)
+		if jbuf > 0.0: velocity.y = JUMP; jbuf = 0.0; jumps = 1 + int(Game.stat("jumps")); Sfx.play("splash", -10.0); rig.splash(0.4); hop = 0.3
 	else:
 		var g := 24.0 if launched and velocity.y > 0.0 else (GRAV * (0.72 if velocity.y > 0.0 and _key(KEY_SPACE) else 1.0))
 		velocity.y = maxf(velocity.y - g * dt, -58.0)
@@ -181,7 +187,7 @@ func _powers(dt: float) -> void:
 		if held and pw.ready(): _fire(i, pw, near)
 
 func _fire(i: int, pw: Power, near: int) -> void:
-	pw.cond.low = hp < max_hp * 0.5; pw.cond.air = not is_on_floor(); pw.cond.mob = near >= 3
+	pw.cond.low = hp < max_hp * 0.5; pw.cond.air = not is_on_floor(); pw.cond.mob = near >= 3; pw.cond.swarm = Combat.I.projs.reduce(func(n, p): return n + int(p.c.team == 0 and p.c.auth), 0) >= 12
 	var before := pw.mana
 	var tree := pw.cast()
 	fire_t = 0.0
@@ -304,6 +310,7 @@ func _process(dt: float) -> void:
 	cam.h_offset = lerpf(cam.h_offset, sh, 1.0 - exp(-dt * 12.0)) if cam.h_offset > 0.01 or sh > 0.0 else 0.0
 	var pos := focus + b.z * cam_dist
 	pos.y = maxf(pos.y, World.I.height(pos.x, pos.z) + 0.25)
+	if swim: pos.y = maxf(pos.y, 0.3)          # keep the lens dry
 	var s: float = Fx.I.shake * Game.settings.shake
 	cam.global_transform = Transform3D(b * Basis.from_euler(Vector3(sin(Fx.I.now * 57.0), cos(Fx.I.now * 49.0), sin(Fx.I.now * 43.0)) * s * s * 0.045), pos + Fx.rv() * s * s * 0.12)
 	var sp := Vector2(velocity.x, velocity.z).length()
@@ -315,10 +322,11 @@ func _process(dt: float) -> void:
 	var tgt := yaw if fire_t < 1.0 or fl.length() < 1.0 else atan2(-fl.x, -fl.z)
 	face = lerp_angle(face, tgt, 1.0 - exp(-dt * 14.0)); rig.rotation.y = face
 	var side := fl.dot(Basis(Vector3.UP, face).x) / 13.0
-	if down: rig.rotation.x = lerpf(rig.rotation.x, -PI * 0.5, dt * 8.0); rig.position.y = 0.25
+	if down: rig.rotation.x = lerpf(rig.rotation.x, -PI * 0.5, dt * 8.0); rig.position = Vector3(0, 0.25, 0)
 	else:
-		rig.rotation.x = 0.0; rig.position.y = 0.0
-		rig.animate(dt, sp if not swim else 4.0, is_on_floor() or swim, velocity.y, pitch if fire_t < 1.0 else 0.0, side)
+		rig.rotation.x = 0.0; rig.position = Vector3.ZERO
+		rig.swim = swim; rig.busy = fire_t < 1.0
+		rig.animate(dt, sp, is_on_floor() or swim, velocity.y, pitch if fire_t < 1.0 else 0.0, side)
 	rig.visible = cam_dist > 1.0 and not (iframe > 0.35 and fmod(Fx.I.now, 0.14) < 0.06)
 	var au := Color(0, 0, 0, 0)
 	if burn > 0: au = Color(1, 0.45, 0.1, 0.8)
@@ -342,5 +350,5 @@ func _net(dt: float) -> void:
 	var b := PackedByteArray(); b.resize(24)
 	b.encode_float(0, global_position.x); b.encode_float(4, global_position.y); b.encode_float(8, global_position.z)
 	b.encode_half(12, velocity.x); b.encode_half(14, velocity.y); b.encode_half(16, velocity.z)
-	b.encode_u8(18, int(fposmod(face, TAU) / TAU * 255)); b.encode_s8(19, int(pitch * 80)); b.encode_u8(20, (1 if is_on_floor() else 0) | (2 if down else 0) | (4 if fire_t < 1.0 else 0)); b.encode_u16(21, int(maxf(hp, 0))); b.encode_u8(23, int(clampf(max_hp / 5.0, 0, 255)))
+	b.encode_u8(18, int(fposmod(face, TAU) / TAU * 255)); b.encode_s8(19, int(pitch * 80)); b.encode_u8(20, (1 if is_on_floor() else 0) | (2 if down else 0) | (4 if fire_t < 1.0 else 0) | (8 if swim else 0)); b.encode_u16(21, int(maxf(hp, 0))); b.encode_u8(23, int(clampf(max_hp / 5.0, 0, 255)))
 	Net.send_all("ps", [b])

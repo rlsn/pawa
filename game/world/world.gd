@@ -389,6 +389,18 @@ func break_prop(cx: int, cz: int, t: String, i: int, by: int) -> void:
 	if inf.has("water"): Combat.I.add_zone("wet", pos, 4.0, 20.0, 0.0, by)
 	if inf.has("loot") and Net.is_host: Game.host_drop(pos + Vector3.UP, [Loot.drink(Enemies.I.rng)], 8)
 
+func _prop_xf(src: PackedFloat32Array, i: int) -> Transform3D:
+	var o := i * 6; return Transform3D(Basis(Vector3.UP, src[o + 3]).scaled(Vector3.ONE * src[o + 4]), Vector3(src[o], src[o + 1], src[o + 2]))
+
+func reset_props() -> void:
+	## Everything broken stands again.
+	for key in dead_props:
+		var s: PackedStringArray = key.split(","); var k := Vector2i(int(s[0]), int(s[1])); var i := int(s[3])
+		prop_mm[k][s[2]].set_instance_transform(i, _prop_xf(data.props[k][s[2]], i))
+	dead_props.clear(); prop_hp.clear()
+	for k in prop_body: prop_body[k].body.queue_free()
+	prop_body.clear()           # rebuilt around the player as they are needed
+
 func prop_sync() -> Array: return dead_props.keys()
 func apply_prop_sync(keys: Array) -> void:
 	for key in keys:

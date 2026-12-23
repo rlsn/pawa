@@ -120,11 +120,11 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	var p := Proj.new()
 	p.d = d; p.m = m; p.c = c; p.pos = origin; p.ppos = origin; p.org = origin; p.dirv = dir; p.depth = depth
 	var dm: float = m.get("dmul", 1.0) * c.dm
-	p.dmg = (d.d + m.get("dmg", 0.0)) * dm if d.d > 0.0 else 0.0
+	p.dmg = maxf(d.d + m.get("dmg", 0.0), 1.0) * dm if d.d > 0.0 else 0.0
 	p.size = m.get("size", 1.0)
 	p.el = d.e | int(m.get("el", 0)); p.fl = int(m.get("fl", 0)) | int(d.get("fl", 0)); p.tr = int(m.get("tr", 0))
 	p.xr = d.x + (m.get("expl", 0.0) if d.x <= 0.0 else m.get("expl", 0.0) * 0.5)
-	p.xd = (d.xd + m.get("xdmg", 0.0) + (m.get("dmg", 0.0) if d.d <= 0.0 else 0.0)) * dm
+	p.xd = maxf(d.xd + m.get("xdmg", 0.0) + (m.get("dmg", 0.0) if d.d <= 0.0 else 0.0), 0.0) * dm
 	p.xr *= p.size * c.get("xr", 1.0)
 	p.r = d.r * p.size
 	p.life = maxf(d.l * m.get("lmul", 1.0), 0.02)

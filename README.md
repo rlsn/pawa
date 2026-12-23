@@ -44,7 +44,7 @@ The dots under each row in the editor show exactly what fires together. Monsters
 
 Every monster pays coins. Modules are rarer: the chance climbs with each kill that drops nothing and resets when one drops, so hunting more pays slowly and nobody stays unlucky forever. Strong modules rarely survive the fall (`game/core/loot.gd`).
 
-In co-op, items are shared: everyone sees the same pile and the first to touch something gets it. Groups find more in total. Coins and perks are each player's own. Hearts, the only lasting way to more max HP besides perks, come from shops and chests.
+In co-op, items are shared: everyone sees the same pile and the first to touch something gets it. A kill, a boss or a chest holds the same for any number of players. Coins and perks are each player's own. Every room is its own run: everyone starts from nothing, and the solo game waits untouched. Hearts, the only lasting way to more max HP besides perks, come from shops and chests.
 
 Each of the six bosses owns a **signature module** that never appears anywhere else, and always drops it. A boss fights with three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). Their contents are shown under its health bar.
 

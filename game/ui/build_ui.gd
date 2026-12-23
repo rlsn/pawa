@@ -225,7 +225,10 @@ static func sample(id: String) -> Array:
 	if n > 0: var a := [id]; for i in mini(n, 7): a.append("spark"); return a
 	if m.type == Mods.T.PROJ: return [id, "fire", "fire"] if m.tk != 0 else [id]
 	if m.has("trig"): return [id, "spark", "boom"]
-	if id in ["alpha", "refresh", "omega"]: return ["spark", "nail", id]
+	if m.has("gate"): return ["if_mob", "fire", "if_else", "spark", "if_end"]
+	var with := {"mu": ["dmg", "m_fire", id, "spark"], "sigma": ["cryo", id, "spark"], "echo": ["x3", "spark", "nail", id, "spark"], "tau": [id, "spark", "nail"], "zeta": [id], "myriad": [id, "spark", "nail", "ball"]}
+	if with.has(id): return with[id]
+	if m.has("copy") or id == "refresh": return ["spark", "nail", id]
 	return [id, "spark", "spark"]
 
 func _drink_tip() -> void:

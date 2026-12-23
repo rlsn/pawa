@@ -14,6 +14,11 @@ var land := 0.0
 var spin := 0.0
 var flap := 9.0
 var glow := Color("ff4060")
+var swim := false            # set by the owner: afloat
+var busy := false            # casting, so stay upright and aim instead of doing the crawl
+var float_k := 0.0           # 0 on land .. 1 afloat
+var crawl := 0.0             # 0 treading water .. 1 flat on the water
+var stroke := 0.0
 
 static func G() -> Color: return Color(1, 1, 1, 0)
 
@@ -248,6 +253,9 @@ func animate(dt: float, speed: float, grounded := true, vy := 0.0, aim := 0.0, s
 				var idle := Vector3(s * sg * (0.5 * g + 0.6 * run), 0, sg * (0.10 + (0.0 if grounded else 0.9)))
 				var kick: float = pow(maxf(maxf(arm[n], atk) - 0.75, 0.0) * 4.0, 2.0) * 0.35
 				rot("arm" + n, idle.lerp(Vector3(PI * 0.5 + aim - parts.body.rotation.x + kick, 0, -sg * 0.06), w)); rot("fore" + n, Vector3(lerpf(0.35 + 0.9 * run, 0.06, w), 0, 0))
+			float_k = move_toward(float_k, 1.0 if swim else 0.0, dt * 5.0)
+			if float_k > 0.0: _afloat(dt, speed, aim, side)
+			else: crawl = 0.0
 		"brute":
 			spin += dt * (2.0 + speed * 1.1); var s := sin(spin)
 			parts.body.position.y = 0.75 + absf(cos(spin)) * 0.08 * g; parts.body.rotation = Vector3(-0.08 * g - atk * 0.25, s * 0.12 * g, s * 0.05 * g)
@@ -284,6 +292,50 @@ func animate(dt: float, speed: float, grounded := true, vy := 0.0, aim := 0.0, s
 		"plant":
 			var q := sin(t * 1.8) * 0.04 + atk * 0.25; parts.body.scale = Vector3(1 - q * 0.4, 1 + q, 1 - q * 0.4); rot("head", Vector3(0, t * 0.3, sin(t * 1.3) * 0.06))
 		"dummy": parts.body.rotation.x = sin(t * 18.0) * atk * 0.35
+
+func _afloat(dt: float, speed: float, aim: float, side: float) -> void:
+	## Front crawl when moving, treading water when not. Blends over the walking pose already set.
+	crawl = move_toward(crawl, 1.0 if swim and speed > 1.6 and not busy else 0.0, dt * 3.2)
+	var f := smoothstep(0.0, 1.0, float_k); var c := smoothstep(0.0, 1.0, crawl) * f; var was := stroke
+	stroke += dt * lerpf(2.6, 4.2 + speed * 0.42, c); var s := sin(stroke)
+	# lie forward around the hips, just under the surface
+	rotation.x = -1.36 * c; position = Basis(Vector3.UP, rotation.y) * Vector3(0, 0.80, 0.86) * c
+	parts.body.position.y = lerpf(parts.body.position.y, 0.88, f)
+	parts.body.rotation = parts.body.rotation.lerp(Vector3(lerpf(-0.10, 0.05, c), s * 0.34 * c, -side * 0.15 + sin(stroke * 0.5) * 0.05 * (1.0 - c)), f)
+	# face the way ahead, and roll out for air every other stroke
+	var air := pow(maxf(sin(stroke * 0.5), 0.0), 6.0)
+	parts.head.rotation = parts.head.rotation.lerp(Vector3(lerpf(aim * 0.55 + 0.08, 0.95 - air * 0.35, c), -s * 0.3 * c + air * 0.85 * c, 0), f)
+	for q in [["l", -1.0], ["r", 1.0]]:
+		var n: String = q[0]; var sg: float = q[1]; var ph := stroke + (0.0 if sg > 0.0 else PI); var cast := smoothstep(0.0, 0.35, maxf(arm[n], atk))
+		# crawl: reach ahead, pull down past the hip, swing back over the water with a bent elbow
+		var turn := fposmod(ph, TAU); var over := maxf(sin(turn + PI), 0.0)
+		var pull := Vector3(PI - turn, 0, sg * (0.10 + 0.45 * over)); var bend := 0.25 + 1.15 * over
+		# treading: arms out to the sides, sculling
+		var scull := Vector3(0.55 + sin(ph * 1.3) * 0.28, sg * 0.3 * cos(ph * 1.3), sg * (1.05 + 0.18 * sin(ph * 1.3)))
+		var a: Node3D = parts["arm" + n]; var e: Node3D = parts["fore" + n]
+		if cast < 0.5:
+			var k := f * (1.0 - cast * 2.0)
+			a.quaternion = a.quaternion.slerp(Quaternion.from_euler(scull).slerp(Quaternion.from_euler(pull), c), k)
+			e.rotation = e.rotation.lerp(Vector3(lerpf(0.7, bend, c), 0, 0), k)
+		# flutter kick, or a slow eggbeater
+		var fl := sin(stroke * 3.0 + (0.0 if sg > 0.0 else PI))
+		parts["leg" + n].rotation = parts["leg" + n].rotation.lerp(Vector3(lerpf(0.45 + 0.45 * sin(ph * 1.6), fl * 0.32, c), 0, sg * 0.22 * (1.0 - c)), f)
+		parts["shin" + n].rotation = parts["shin" + n].rotation.lerp(Vector3(lerpf(-0.75 - 0.5 * cos(ph * 1.6), -0.22 - 0.2 * fl, c), 0, 0), f)
+	parts.legl.position.y = 0.88; parts.legr.position.y = 0.88
+	if not is_inside_tree() or not is_visible_in_tree(): return
+	var at := global_position; at.y = 0.06
+	if int(stroke / PI) != int(was / PI):        # a hand goes in
+		if crawl > 0.5:
+			var hand := at + global_basis.orthonormalized() * Vector3(0.35 if int(stroke / PI) % 2 else -0.35, 1.9, 0) * Vector3(1, 0, 1)
+			Fx.shell(hand, 0.55, Color(0.85, 0.96, 1.0, 0.5), 0.4, true)
+			for i in 4: Fx.p(hand, Vector3(randf_range(-1.2, 1.2), randf_range(1.4, 2.6), randf_range(-1.2, 1.2)), Color(0.85, 0.96, 1.0, 0.8), 0.4, 0.09, 0.02, 9.0)
+		else: Fx.shell(at, 1.1, Color(0.85, 0.96, 1.0, 0.35), 0.8, true)
+	if crawl > 0.5 and randf() < dt * 26.0:      # wake from the kick
+		Fx.p(at - global_basis.orthonormalized() * Vector3(0, 0.5, 0) * Vector3(1, 0, 1) + Fx.rv() * Vector3(0.25, 0, 0.25), Vector3(0, randf_range(0.8, 1.8), 0), Color(0.9, 0.98, 1.0, 0.7), 0.35, 0.12, 0.03, 7.0)
+
+func splash(k: float) -> void:
+	var at := global_position; at.y = 0.08; Fx.shell(at, 1.0 + k * 2.4, Color(0.85, 0.96, 1.0, 0.7), 0.5, true)
+	for i in int(8 + k * 18): Fx.p(at + Fx.rv() * Vector3(0.4, 0, 0.4), Vector3(randf_range(-3, 3), randf_range(3, 7), randf_range(-3, 3)) * (0.5 + k * 0.6), Color(0.85, 0.96, 1.0, 0.85), 0.6, 0.14, 0.03, 14.0)
 
 func fx(flash: float, aura: Color, tint := Color.WHITE) -> void:
 	mat.set_shader_parameter("flash", flash * 0.85); mat.set_shader_parameter("aura", aura); mat.set_shader_parameter("tint", tint)

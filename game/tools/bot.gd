@@ -22,6 +22,7 @@ func _ready() -> void:
 			await snap()
 		check("every monster has a portrait", m.faces.size() == EnemyDB.E.size() + BossDB.B.size())
 		var e := InputEventKey.new(); e.physical_keycode = KEY_ESCAPE; e.pressed = true; Input.parse_input_event(e); await wait(0.3); check("Esc goes back to the title", u.in_title() and not m.visible and not get_viewport().disable_3d); finish(); return
+	if scene in ["newgame", "rhost", "rjoin"]: await call("s_" + scene); finish(); return
 	if scene == "roofs":
 		var m := get_parent(); m.ui.menu.visible = false; m.set_process(false); m.hero.rotation.y = 0.5
 		for q in [Vector3(-56.4, 0, 154.5), Vector3(51.6, 0, 138.4), Vector3(35.3, 0, 138.3), Vector3(6.2, 0, 137.9), Vector3(-40, 0, 138), Vector3(-148.5, 0, 108.4)]:
@@ -94,7 +95,7 @@ func s_cohost() -> void:
 	await wait(1.6); print("host still sees after the joiner took some: ", Game.drops.items.map(func(o): return o.it))
 	for i in 5: Enemies.I.spawn("riot", P.global_position + Vector3(i * 3 - 6, 0, -14), 0.0, i % 5 - 1)
 	await fight(5.0, [1.5, 4.0], false); P.bot = {"x": 1}
-	var id: int = Game.puppets.keys()[0]; print("host sees peer moved: ", Game.puppets[id].position.distance_to(P.global_position) < 40.0, "  peer build: ", Game.build_of(id), "  units ", Enemies.I.units.size())
+	var id: int = Game.puppets.keys()[0]; print("host sees peer at distance: ", snappedf(Game.puppets[id].position.distance_to(P.global_position), 0.1), "  peer build: ", Game.build_of(id), "  units ", Enemies.I.units.size())
 	print("sent %d KB, received %d KB" % [Net.bytes_out / 1024, Net.bytes_in / 1024])
 	Net.leave()          # host vanishes mid-fight
 
@@ -404,3 +405,76 @@ func s_beams() -> void:
 		World.I.tod = tod; row.call(ids); P.yaw = 0.0; P.pitch = 0.1; await wait(0.8); await snap()
 	World.I.tod = 0.5; go(x, z + 25); await wait(0.6); await snap(); go(x, z)
 	row.call(["cola", "brew", "rage", "soup", "heart", {"pot": Mods.pot_base(1, 4)}]); await wait(0.8); await snap()
+
+func s_swim() -> void:
+	## Off the beach: tread water, crawl, cast while afloat, jump out, wade back.
+	P.god = true; Enemies.I.paused = true; Enemies.I.clear(); World.I.tod = 0.45; var at := Vector3.ZERO
+	for r in range(300, 990, 6): for a in 48:
+		var q := Vector3(cos(a * TAU / 48) * r, 0, sin(a * TAU / 48) * r); if World.I.height(q.x, q.z) < -2.5 and World.I.height(q.x + 14, q.z) < -2.5 and World.I.height(q.x, q.z - 14) < -2.5 and not World.I.blocked(q.x, q.z) and at == Vector3.ZERO: at = q
+	print("deep water at ", at); P.global_position = at + Vector3.UP * 6.0; P.velocity = Vector3.ZERO; World.I.cam_pos = at; World.I.stream_props(at)
+	P.yaw = 0.7; P.pitch = -0.25; await wait(0.75); await snap(); await wait(1.6); check("floats chest deep (feet at %.2f)" % P.global_position.y, P.swim and absf(P.global_position.y + 1.12) < 0.2)
+	var flick := 0; var last := P.swim
+	for i in 60: await get_tree().physics_frame; flick += int(P.swim != last); last = P.swim
+	check("no flicker between swimming and falling", flick == 0); await snap()
+	P.yaw = atan2(-at.x, -at.z); P.bot = {KEY_W: true}; await wait(0.9); check("lies flat to crawl", P.rig.crawl > 0.95 and P.rig.rotation.x < -1.2); await snap(); P.yaw += PI * 0.5; P.bot = {KEY_A: true}; await wait(0.45); await snap(); await wait(0.24); await snap(); await wait(0.24); await snap()
+	var pu := Puppet.new(); get_parent().add_child(pu); var by := PackedByteArray(); by.resize(24); var w := P.global_position + Vector3(3, 0, 0)
+	by.encode_float(0, w.x); by.encode_float(4, w.y); by.encode_float(8, w.z); by.encode_half(12, 6.0); by.encode_u8(20, 8); by.encode_u16(21, 100); by.encode_u8(23, 20); pu._ps(by); await wait(0.8); check("teammates are seen swimming", pu.rig.swim and pu.rig.crawl > 0.9); pu.queue_free()
+	P.bot = {"fire0": true}; await wait(0.6); check("sits up to cast", P.rig.crawl < 0.2); await snap()
+	P.bot = {"x": false}; P.jbuf = 0.14; var top := -9.0
+	for i in 40: await get_tree().physics_frame; top = maxf(top, P.global_position.y)
+	check("jumps out of the water (%.1f m)" % top, top > 1.2); go(0, 330); await wait(0.6); check("back on land stands up (%.2f, %s)" % [P.rig.float_k, P.rig.position], P.rig.float_k == 0.0 and P.rig.rotation.x == 0.0 and P.rig.position == Vector3.ZERO)
+
+func s_greek() -> void:
+	## The new logic modules in the real game: shelf, tooltips, a wild build and what it costs in frames.
+	P.god = true; var m := get_parent(); m.to_title(); await wait(0.4); var u: Ui = Game.ui; u.open_museum(); await wait(2.4)
+	for id in ["mu", "div10"]: u.museum._go("mod", id); await wait(0.5); await snap()
+	u.museum._go("mod", "phi"); await wait(0.3); u.museum.filter = 3; await wait(0.5); await snap()
+	for id in Mods.order: if Mods.get_mod(id).type == Mods.T.META and not Mods.get_mod(id).get("sig", false): check("%s: sample build fires" % id, _fires(id))
+	m.start("solo", ""); await wait(0.6); P = Game.player; P.bot = {"x": false}; P.god = true; Enemies.I.paused = true; go(0, 330); P.yaw = 0.0
+	for b in [["div10", "bees"], ["div4", "dup3", "m_boom", "x4", "rocket", "nade", "fworks", "ball"], ["mu", "phi", "m_fire", "split", "big", "spark", "saw", "frost"], ["omega", "div4", "phi", "bees", "buck", "boom", "chain"]]:
+		equip(0, b, {"cap": 12, "mana": 4000, "regen": 4000}); var low := 999.0; P.bot = {"fire0": true}
+		for i in 40: await wait(0.05); low = minf(low, Engine.get_frames_per_second())
+		print("%s: %d shots in the air, at least %d fps" % [b, Combat.I.projs.size(), low]); await snap(); P.bot = {"x": false}; await wait(1.0)
+
+func _fires(id: String) -> bool:
+	var p := Power.new({"name": "t", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.1, "rech": 0.1, "mana": 900, "regen": 0, "cap": 8, "spread": 0.0, "always": "", "affix": {}}, BuildUi.sample(id)); p.other = ["fire"]
+	for i in 3: p.mana = 900; if not p.cast().is_empty(): return true
+	return false
+
+func _rich() -> void:
+	Game.reset_profile(); Game.gold = 500; Game.hearts = 3; Game.inv = {"nuke": 4}; Game.my_bosses = {"hermit": true}; Game.stats.time = 900.0; Game.powers[0].set_slots(["omega", "nuke"]); Game.color = 5
+func _poor() -> bool: return Game.gold < 40 and Game.hearts == 0 and not Game.inv.has("nuke") and Game.my_bosses.is_empty() and Game.powers[0].slots[0] == "spark"
+func _is_rich() -> bool: return Game.gold >= 500 and Game.hearts == 3 and Game.inv == {"nuke": 4.0} or Game.inv == {"nuke": 4} and Game.my_bosses.has("hermit") and Game.powers[0].slots[0] == "omega"
+
+func s_newgame() -> void:
+	## New game from the title: a second click, an untouched world, nothing left over.
+	Game.room_save = "user://rooms_test.json"; DirAccess.remove_absolute(Game.room_save); _rich(); Game.save(); var m := get_parent(); var u: Ui = m.ui; u.set_lang("en"); m.to_title(); await wait(1.0); await snap()
+	u.menu._new_game(); await wait(0.4); check("the first click only asks", _is_rich() and u.in_title()); await snap(); await wait(4.2); check("and forgets after a while", u.menu.confirm <= 0.0 and _is_rich())
+	m.start("solo", ""); await wait(0.6); P = Game.player; P.god = true; var k: Vector2i = World.I.data.props.keys()[0]; var t: String = World.I.data.props[k].keys()[0]; var was: Transform3D = World.I.prop_mm[k][t].get_instance_transform(0)
+	World.I.break_prop(k.x, k.y, t, 0, 1); Game.poi.opened[Game.poi.nodes.keys().filter(func(i): return Game.poi.nodes[i].d.t == "chest")[0]] = 1.0; Enemies.I.apply_camps([[0, 900]]); Game.drops.add(Vector3(0, 9, 330), 0, ["cola"], 9100); m.to_title(); await wait(0.4)
+	check("quitting and continuing keeps everything", _is_rich()); u.menu._new_game(); u.menu._new_game(); await wait(0.8); P = Game.player; P.god = true
+	check("a new game starts with nothing", Game.playing and _poor() and is_equal_approx(P.max_hp, 100.0) and Game.color == 5)
+	check("in an untouched world", World.I.dead_props.is_empty() and Game.poi.opened.is_empty() and Enemies.I.camp_sync().is_empty() and Game.drops.items.is_empty() and Game.bosses_down.is_empty())
+	check("broken things stand where they stood", World.I.prop_mm[k][t].get_instance_transform(0).is_equal_approx(was)); await wait(0.6); check("and are solid again", not World.I.prop_body.is_empty())
+	var solo := Game.inv.duplicate(); check("first room starts empty", not Game.enter_room_profile("AAAA") and _poor()); Game.add_mod("nuke", 1, true); Game.gold = 70; Game.leave_room_profile(); check("solo is back afterwards", Game.inv == solo and Game.gold < 40)
+	check("same room remembers", Game.enter_room_profile("AAAA") and Game.inv.has("nuke") and Game.gold == 70); Game.settings.fov = 91.0; Game.save(); Game.leave_room_profile(); check("settings carry over", Game.settings.fov == 91.0); Game.settings.fov = 78.0
+	check("another room does not", not Game.enter_room_profile("BBBB") and _poor()); Game.leave_room_profile(); check("the first one still does", Game.enter_room_profile("AAAA") and Game.gold == 70); Game.leave_room_profile()
+	for i in 9: Game.enter_room_profile("R%d" % i); Game.leave_room_profile()
+	check("only the latest rooms are kept (%d)" % Game._rooms().size(), Game._rooms().size() == 6 and Game._rooms().has("R8")); await snap()
+
+func s_rhost() -> void:
+	## Hosts through the menu's own path and waits for s_rjoin to come, go and come back.
+	Game.room_save = "user://rooms_h.json"; DirAccess.remove_absolute(code_file()); _rich(); Game.save(); var m := get_parent(); m.to_title(); await wait(0.3); m.start("host", ""); while not Game.playing: await wait(0.1)
+	Game.player.god = true; check("the host starts from nothing", _poor() and Game.bosses_down.is_empty()); var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close()
+	var seen := 0; var here := false; var t := 0.0
+	while t < 26.0 and not (seen == 2 and not here): await wait(0.1); t += 0.1; if Game.puppets.is_empty() == here: here = not here; seen += int(here)
+	check("the friend came twice", seen == 2); m.to_title(); await wait(0.3); check("the host's solo game is back", _is_rich())
+
+func s_rjoin() -> void:
+	Game.room_save = "user://rooms_j.json"; await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.3); var code := FileAccess.get_file_as_string(code_file()); _rich(); var m := get_parent(); m.start("join", code); while not Game.playing: await wait(0.1)
+	Game.player.god = true; await wait(0.8); check("the friend starts from nothing", _poor() and Game.room_key == code); await snap(); Game.add_mod("laser", 2, true); Game.gold = 66; m.to_title(); await wait(0.8); check("solo is back on the title screen", _is_rich())
+	m.start("join", code); while not Game.playing: await wait(0.1)
+	await wait(0.5); check("rejoining gives the room's things back", Game.inv.get("laser", 0) == 2 and Game.gold >= 66 and not Game.inv.has("nuke")); await snap(); m.to_title(); await wait(0.4)
+	m.start("host", ""); while not Game.playing: await wait(0.1)
+	await wait(0.3); check("a different room starts from nothing", not Game.inv.has("laser") and _poor()); m.to_title()

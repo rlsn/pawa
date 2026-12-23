@@ -97,7 +97,7 @@ var dry := 999.0               # kills since the last module; the very first kil
 func kill(e: Enemy, by: int) -> void:
 	if e.dead or e.is_dummy(): return
 	e.dead = true
-	var got := Loot.boss(rng, e.type, Game.tier(), Game.players().size()) if e.boss else Loot.enemy(rng, e.def, e.level, e.elite, e.deck, dry, Game.players().size())
+	var got := Loot.boss(rng, e.type, Game.tier()) if e.boss else Loot.enemy(rng, e.def, e.level, e.elite, e.deck, dry)
 	if Game.practice: got = {"items": [], "gold": 0, "module": false}
 	var items: Array = got.items; var gold: int = got.gold
 	if not e.boss: dry = 0.0 if got.module else dry + Loot.worth(e.def)
@@ -135,6 +135,11 @@ func _remove(e: Enemy) -> void:
 	list = list.filter(func(q): return q.eid != e.eid)
 	if e == boss: boss = null
 	e.queue_free()
+
+func reset() -> void:
+	## A world nobody has been in yet.
+	roamed.clear(); dry = 999.0
+	for c in camps: c.live = false; c.left = 0; c.until = 0
 
 func clear() -> void:
 	for e in units.duplicate(): _remove(e)

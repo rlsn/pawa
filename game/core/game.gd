@@ -85,8 +85,48 @@ func reset_profile() -> void:
 
 func save() -> void:
 	if practice: return
-	var f := FileAccess.open(SAVE, FileAccess.WRITE)
-	if f: f.store_string(_pack())
+	if room_key == "": _write(SAVE, _pack()); return
+	var all := _rooms(); all[room_key] = {"t": Time.get_unix_time_from_system(), "p": JSON.parse_string(_pack())}
+	while all.size() > 6: var old: String = all.keys().reduce(func(a, b): return a if all[a].t < all[b].t else b); all.erase(old)
+	_write(room_save, JSON.stringify(all))
+	_solo.settings = settings; _solo.color = color; _write(SAVE, JSON.stringify(_solo))      # the solo game waits, only your settings move on
+
+func _write(path: String, t: String) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f: f.store_string(t)
+
+## Every room is its own run: you walk in with nothing, and your solo game is put aside until you leave.
+## Dropping out and rejoining the same room gives you back what you had there.
+var room_save := "user://rooms.json"
+const ROOM_KEEP := 86400.0      # seconds a left room is remembered, because codes get used again
+var room_key := ""
+func _rooms() -> Dictionary:
+	var d = JSON.parse_string(FileAccess.get_file_as_string(room_save)) if FileAccess.file_exists(room_save) else null; var out := {}; var now := Time.get_unix_time_from_system()
+	if d is Dictionary: for k in d: if d[k] is Dictionary and d[k].get("p") is Dictionary and now - float(d[k].get("t", 0)) < ROOM_KEEP: out[k] = d[k]
+	return out
+var _solo := {}
+
+func enter_room_profile(code: String) -> bool:
+	## True when you have been in this room before.
+	if room_key == code: return true
+	if room_key == "": save(); _solo = JSON.parse_string(_pack())
+	var steps := tut.duplicate(); var all := _rooms(); var back := all.has(code)
+	room_key = code; fresh = {}
+	if back: _swap(JSON.stringify(all[code].p))
+	else: reset_profile(); tut = steps
+	save(); return back
+
+func leave_room_profile() -> void:
+	if room_key == "": return
+	save(); room_key = ""; _swap(JSON.stringify(_solo)); _solo = {}; fresh = {}; new_world()
+
+func _swap(t: String) -> void:
+	## Another profile, same person: settings and colour stay.
+	var s := settings.duplicate(); var c := color; _unpack(t); settings = s; color = c
+
+func new_game() -> void: reset_profile(); fresh = {}; new_world(); save()
+func new_world() -> void:
+	bosses_down = {}; drops.clear(); poi.reset(); Enemies.I.reset(); World.I.reset_props()
 
 func _pack() -> String:
 	return JSON.stringify({"v": 1, "color": color, "gold": gold, "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "hearts": hearts,
@@ -133,7 +173,7 @@ func enter_practice() -> void:
 func leave_practice() -> void:
 	if not practice: return
 	practice = false; for k in buff: buff[k] = 0.0
-	var s := settings.duplicate(); var c := color; _unpack(_keep.save); settings = s; color = c; fresh = _keep.fresh; save()
+	_swap(_keep.save); fresh = _keep.fresh; save()
 
 func target(id: String) -> void:
 	## Put something to shoot at in front of the player. Bosses get their own arena.

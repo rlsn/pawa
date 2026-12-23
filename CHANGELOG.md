@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0
+
+- Noita's Greek modules: Tau, Zeta, Mu, Phi and Sigma join Alpha, Gamma and Omega (which used to be called First Impression, Last Laugh and Everything Everywhere).
+- Divide by 2, 3, 4 and 10. Several in a row multiply, and they work on any module. Copy-Paste and Reply All became Divide by 2 and 3.
+- More logic: Otherwise and End If, so a condition can rule over whole groups of modules, If: Crowded Sky, Echo, Random Pick, Same Again, Lucky Dip and Everyone, Now.
+- Copies can copy other copies. One cast can hold 64 projectiles, up from 48.
+- Monsters, bosses and chests drop the same amount for any number of players.
+- New game on the title screen, with a second click to confirm.
+- Every co-op room is its own run. Everyone starts from nothing, your solo game is put aside and comes back when you leave, and rejoining the same room gives you back what you had there.
+- Swimming: front crawl on the move, treading water when you stop, with splashes and a wake. You float deeper and no longer bob in and out of the water.
+
 ## 0.1.7
 
 - The light over a dropped item shows its rarity: stronger colour, visible by day, and taller the rarer it is. Drinks count as common, hearts as rare.

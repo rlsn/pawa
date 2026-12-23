@@ -31,7 +31,7 @@ func _ps(b: PackedByteArray) -> void:
 	if b.size() < 24: return
 	tp = Vector3(b.decode_float(0), b.decode_float(4), b.decode_float(8)); velocity = Vector3(b.decode_half(12), b.decode_half(14), b.decode_half(16))
 	ty = b.decode_u8(18) / 255.0 * TAU; pitch = b.decode_s8(19) / 80.0
-	var f := b.decode_u8(20); ground = f & 1 != 0; down = f & 2 != 0; firing = f & 4 != 0; hp = b.decode_u16(21); max_hp = b.decode_u8(23) * 5.0
+	var f := b.decode_u8(20); ground = f & 1 != 0; down = f & 2 != 0; firing = f & 4 != 0; rig.swim = f & 8 != 0; rig.busy = firing; hp = b.decode_u16(21); max_hp = b.decode_u8(23) * 5.0
 	if not got or position.distance_to(tp) > 25.0: position = tp; got = true; visible = true
 
 func _cast(a: Array) -> void:
@@ -43,5 +43,5 @@ func _process(dt: float) -> void:
 	tp += velocity * dt * 0.8
 	position = position.lerp(tp, 1.0 - exp(-dt * 14.0)); rig.rotation.y = lerp_angle(rig.rotation.y, ty, 1.0 - exp(-dt * 14.0))
 	if down: rig.rotation.x = lerpf(rig.rotation.x, -PI * 0.5, dt * 8.0); return
-	rig.rotation.x = 0.0
-	rig.animate(dt, Vector2(velocity.x, velocity.z).length(), ground, velocity.y, pitch if firing else 0.0, 0.0)
+	rig.rotation.x = 0.0; rig.position = Vector3.ZERO
+	rig.animate(dt, Vector2(velocity.x, velocity.z).length(), ground or rig.swim, velocity.y, pitch if firing else 0.0, 0.0)
