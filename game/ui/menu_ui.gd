@@ -31,6 +31,7 @@ func stops() -> Array:
 		return [["solo", "Continue" if old else "Play solo", Loc.f("{0} of 6 bosses   {1} min", [Game.my_bosses.size(), int(s.time / 60.0)]) if old else Loc.t("The whole world, just you"), func(): ui.go("solo", "")],
 			["host", "Host a co-op room", Loc.t("Up to 8 players. Your friends join with a code"), func(): ui.go("host", "")],
 			["join", "Join friends", Loc.t("Type the code under their radar"), func(): _side("join"); if side == "join": code_in.grab_focus.call_deferred()],
+			["museum", "Museum", Loc.t("Every monster, module and potential, up close"), func(): ui.open_museum()],
 			["settings", "Settings", Loc.t("Controls, sound, graphics, language"), func(): _side("settings")]]
 	var a := [["resume", "Resume", "", func(): ui.close_all()], ["build", "Powers", Loc.t("Rearrange your modules") if Net.online else Loc.t("Rearrange your modules with time stopped"), func(): ui.open_build(true)], ["map", "World map", "", func(): ui.open_map(false)]]
 	if Net.online: a.append(["invite", "Copy invite link", Loc.f("Room {0}", [Net.room]), func(): ui.copy_invite()])

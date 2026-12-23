@@ -13,6 +13,15 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--lang="): get_parent().ui.set_lang(a.trim_prefix("--lang="))
 	if scene == "title":
 		var m: MenuUi = get_parent().ui.menu; await wait(1.6); await snap(); m.hover = "host"; m.kb = true; m._side("settings"); await wait(0.6); await snap(); m._side("join"); await wait(0.6); await snap(); finish(); return
+	if scene == "museum":
+		var u: Ui = get_parent().ui; var m := u.museum; await wait(0.5); u.open_museum(); await wait(3.0); await snap()
+		for q in [["mon", "roomba", 2], ["mon", "gull", -1], ["mon", "gridlock", -1], ["mon", "hermit", -1], ["mod", "rushhour", -1], ["mod", "m_fire", -1], ["mod", "spit", -1], ["pot", "1:3", -1], ["pot", "7:4", 1], ["pot", "8:0", -1]]:
+			m._go(q[0], q[1]); if q[0] == "mon" and q[2] >= 0: m.elite = q[2]; m._show()
+			await wait(0.5)
+			if q[0] == "pot" and q[2] >= 0: m._press(m._hit("roll")); await wait(0.5)
+			await snap()
+		check("every monster has a portrait", m.faces.size() == EnemyDB.E.size() + BossDB.B.size())
+		var e := InputEventKey.new(); e.physical_keycode = KEY_ESCAPE; e.pressed = true; Input.parse_input_event(e); await wait(0.3); check("Esc goes back to the title", u.in_title() and not m.visible and not get_viewport().disable_3d); finish(); return
 	if scene == "roofs":
 		var m := get_parent(); m.ui.menu.visible = false; m.set_process(false); m.hero.rotation.y = 0.5
 		for q in [Vector3(-56.4, 0, 154.5), Vector3(51.6, 0, 138.4), Vector3(35.3, 0, 138.3), Vector3(6.2, 0, 137.9), Vector3(-40, 0, 138), Vector3(-148.5, 0, 108.4)]:
@@ -138,6 +147,7 @@ func s_build() -> void:
 	var p0: Power = Game.powers[0]; var h0: Vector2 = pos.call("head", 0) - Vector2(0, 20); var h1: Vector2 = pos.call("head", 1); ptr.call(h0); await wait(0.05); ptr.call(h0, 1, true); await wait(0.05); ptr.call(h0 + Vector2(6, 30)); await wait(0.1); ptr.call(h0 + Vector2(6, 30), 1, false); await wait(0.1); check.call("a small tug swaps nothing", Game.powers[0] == p0)
 	ptr.call(h0); await wait(0.05); ptr.call(h0, 1, true); await wait(0.05); ptr.call((h0 + h1) * 0.5 + Vector2(0, 40)); await wait(0.25); await snap(); ptr.call(h1); await wait(0.1); ptr.call(h1, 1, false); await wait(0.6); await snap(); check.call("dragging a header swaps the powers", Game.powers[1] == p0 and Game.powers.size() == 2)
 	h1 = pos.call("head", 1) - Vector2(0, 20); ptr.call(h1); await wait(0.05); ptr.call(h1, 1, true); await wait(0.05); ptr.call(pos.call("head", 0)); await wait(0.1); ptr.call(pos.call("head", 0), 1, false); await wait(0.1); check.call("and back again", Game.powers[0] == p0)
+	Game.powers[1].set_pot(Mods.roll_type(Enemies.I.rng, 4, 2)); Game.touch(); ptr.call(pos.call("pot", 1)); await wait(0.3); await snap(); check.call("bag potential shows its tooltip", b.tip.get("pot") == Game.pots[1]); ptr.call(pos.call("potslot", 1)); await wait(0.3); await snap()
 	key.call(KEY_E, true); await wait(0.1); key.call(KEY_E, false); check.call("E closes", not b.visible); check.call("mouse was never let go", Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
 	Game.ui.open_map(false); await wait(0.6); var bh: Array = Game.ui.map.hots.filter(func(a): return a[1] == "bgridlock")[0]; ptr.call(bh[0].get_center()); await wait(0.2); await snap(); check.call("map hover follows the cursor", Game.ui.map.hover == "bgridlock"); Game.ui.close_all()
 	Game.ui.show_perks(["insure", "crit", "dash"]); await wait(1.2); var ph: Array = Game.ui.over.hots[1]; ptr.call(ph[0].get_center()); await wait(0.2); await snap(); ptr.call(ph[0].get_center(), 1, true); ptr.call(ph[0].get_center(), 1, false); await wait(0.6); check.call("perk picked with the cursor", Game.perks.size() == 1 and not Game.ui.over.visible); check.call("still captured", Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
@@ -198,7 +208,8 @@ func s_econ() -> void:
 	for id in poi.stock:
 		var e: Dictionary = poi.stock[id].list[0]; P.global_position = e.p + Vector3(0, 0.3, 1.2).rotated(Vector3.UP, poi.stock[id].d.yaw); P.yaw = poi.stock[id].d.yaw; P.pitch = -0.15; break
 	await wait(0.6); check("shop prompt: " + str(poi.near.get("text", "none")), poi.near.has("buy")); await snap(); g = Game.gold; poi.use(); await wait(0.2); check("shop purchase", Game.gold < g)
-	var ga: Dictionary = find.call("gacha"); P.global_position = ga.p + Vector3(0, 0.4, 2); await wait(0.7); check("gacha prompt", str(poi.near.get("text", "")).begins_with("Pull")); g = Game.gold; poi.use(); await wait(1.5); check("gacha", Game.gold < g)
+	var ga: Dictionary = find.call("gacha"); P.global_position = ga.p + Vector3(0, 0.4, 2); for k in 30: if not str(poi.near.get("text", "")).begins_with("Pull"): await wait(0.1)
+	check("gacha prompt: " + str(poi.near.get("text", "none")), str(poi.near.get("text", "")).begins_with("Pull")); g = Game.gold; poi.use(); await wait(1.5); check("gacha", Game.gold < g)
 	var st: Dictionary = find.call("station"); P.global_position = st.p + Vector3(0, 0.4, 2); await wait(0.4); check("station unlocks", Game.stations.size() >= 1); poi.use(); await wait(0.2); check("metro map opens", Game.ui.map.visible and Game.ui.map.travel); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var bl: Dictionary = find.call("blood"); P.global_position = bl.p + Vector3(0, 0.4, 1.8); await wait(0.3); P.hp = P.max_hp; g = Game.gold; poi.use(); await wait(2.0); check("blood bank", Game.gold > g and P.hp < P.max_hp)
 	var pad: Dictionary = poi.pads[0]; P.global_position = pad.p + Vector3(0, 0.3, 0); var y: float = pad.p.y; var top := y

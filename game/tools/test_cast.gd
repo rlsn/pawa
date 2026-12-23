@@ -107,5 +107,16 @@ func _init() -> void:
 			for x in sl: want += 1 if x != "" and Mods.get_mod(x).type != Mods.T.PASSIVE else 0
 			if cards != want: ok("fuzz card conservation " + str(sl), cards, want); break
 	ok("preview groups", pw(["dmg", "spark", "nail"]).preview().map(func(c): return c.trace.map(func(t): return t[0])), [[0, 1], [2]])
+	# potentials: every drop stays inside the range of its type, and the rolls really differ
+	var bad := 0; var same := 0
+	for kind in Mods.POT_KINDS.size(): for rar in 5:
+		var b := Mods.pot_base(kind, rar); var seen := {}
+		for i in 200:
+			var pt := Mods.roll_type(rng, kind, rar); seen[str([pt.delay, pt.rech, pt.mana, pt.regen, pt.cap, pt.spread])] = true
+			for a in ["delay", "rech", "mana", "regen", "cap", "spread"]: var g := Mods.pot_range(b, a); if pt[a] < g[0] - 0.001 or pt[a] > g[1] + 0.001 or typeof(pt[a]) != typeof(b[a]): bad += 1
+			if Mods.pot_type(pt) != b: bad += 1
+		if seen.size() < 190: same += 1
+	ok("potential rolls stay in range and know their type", bad, 0); ok("same type, different rolls", same, 0)
+	ok("starters have no type", [Mods.pot_type(Mods.starter_potential(false)), Mods.pot_type(Mods.starter_potential(true))], [{}, {}])
 	print("modules: ", Mods.order.size(), "  checks: ", n, "  failures: ", fails)
 	quit(1 if fails else 0)

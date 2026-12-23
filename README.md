@@ -87,9 +87,13 @@ node server/test.js                          # rooms, relay, host hand-off
 
 After editing the map baker: `./gd.sh --headless -s tools/bake_world.gd`. After editing sounds: `node game/tools/make_audio.js`.
 
+## Contributing
+
+`main` only takes pull requests, and nobody can force-push to it. Fork the repository (or make a branch), run the tests above, and open a pull request; GitHub runs them again and builds the game. New text needs a Chinese and a Japanese line in `game/i18n/`, and it is fine to ask for help with those.
+
 ## Releasing
 
-Set `config/version` in `game/project.godot`, describe it in `CHANGELOG.md`, then push a tag such as `v0.1.0`. GitHub Actions tests it, builds it and publishes the zip. It then deploys that zip to Cloudflare from `cloudflare/`. Co-op rooms run on a small Linux server prepared by `rooms/setup.sh`, which picks up new releases on its own within about ten minutes, once nobody is playing. The Worker can also host rooms in Durable Objects; one line in `cloudflare/prepare.mjs` chooses. To roll back, run the `deploy` workflow with an older version.
+Set `config/version` in `game/project.godot`, describe it in `CHANGELOG.md`, merge that through a pull request, then push a tag such as `v0.1.0`. GitHub Actions tests it, builds it and publishes the zip. It then deploys that zip to Cloudflare from `cloudflare/`. Co-op rooms run on a small Linux server prepared by `rooms/setup.sh`, which picks up new releases on its own within about ten minutes, once nobody is playing. The Worker can also host rooms in Durable Objects; one line in `cloudflare/prepare.mjs` chooses. To roll back, run the `deploy` workflow with an older version.
 
 To host your own copy, change the name and domains in `cloudflare/wrangler.jsonc`, the room address in `cloudflare/prepare.mjs`, and add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to the repository's `production` environment.
 

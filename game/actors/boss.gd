@@ -37,6 +37,7 @@ var intro := 2.2
 var casting := -1              # which of the three builds is being used
 var cast_t := 0.0
 var since_sig := 0
+var shown_only := false        # standing in the museum
 
 static func make(_t: String) -> Boss: return Boss.new()
 
@@ -51,14 +52,24 @@ func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> v
 	arena = p; home = p; position = p; net_pos = p; last_pos = p
 	for a in Geo.ARENAS: if a.boss == t: arena_r = a.r
 	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.1, "rech": 0.1, "mana": 99999, "regen": 9999, "cap": 16, "spread": 2.0, "always": "", "affix": {}}, [])
-	rig = Rig.new(); rig.mat = ShaderMaterial.new(); rig.mat.shader = load("res://shaders/actor.gdshader"); rig.plan = "boss"
-	add_child(rig); rig.add_child(root)
-	call("_mk_" + t)
-	rig.mat.set_shader_parameter("glow_col", rig.glow)
+	_model()
 	if t != "gridlock": _hitbox(rad, half)
 	Fx.shell(center(), 14.0, rig.glow, 0.8); Fx.shell(p + Vector3.UP, 40.0, rig.glow, 1.2, true)
 	Sfx.at("roar", p, 6.0)
 	Fx.I.add_shake(0.9)
+
+func _model() -> void:
+	rig = Rig.new(); rig.mat = ShaderMaterial.new(); rig.mat.shader = load("res://shaders/actor.gdshader"); rig.plan = "boss"
+	add_child(rig); rig.add_child(root)
+	call("_mk_" + type)
+	rig.mat.set_shader_parameter("glow_col", rig.glow)
+
+func exhibit(t: String) -> void:
+	## Only the body, for the museum: no hitboxes, no roar, no fight.
+	type = t; boss = true; shown_only = true; intro = 0.0; rad = INFO[t].r; half = INFO[t].h; _model()
+	if t == "gridlock":           # the convoy chases its own tail
+		nodes.body.position = Vector3(6.0, 0, 0)
+		for i in segs.size(): var a := (i + 1) * 0.86; segs[i].visible = i < 6; segs[i].position = Vector3(cos(a), 0, sin(a)) * 6.0; segs[i].rotation.y = -a
 
 func _n(n: String, m: Mk, pos := Vector3.ZERO, par: Node3D = null) -> MeshInstance3D:
 	var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = rig.mat; mi.position = pos
@@ -119,7 +130,8 @@ func _mk_gridlock() -> void:
 		else: s.box(Vector3(0, 0.7, 0), Vector3(2.5, 1.1, 4.6) * sc, c); s.box(Vector3(0, 1.6, 0.1), Vector3(2.2, 0.9, 2.6) * sc, Color("20283a"), 0.8)
 		for q in [-1, 1]: s.box(Vector3(q * 0.9, 0.8, 2.35) * sc, Vector3(0.5, 0.3, 0.08), GL)
 		for q in [[-1.2, -1.5], [1.2, -1.5], [-1.2, 1.5], [1.2, 1.5]]: s.at(Vector3(q[0], 0.3, q[1]) * sc, Vector3(0, 0, PI / 2)); s.cyl(Vector3.ZERO, 0.5, 0.5, 0.4, Color("1b1b22"), 8)
-		var n := _n("seg%d" % i, s); n.top_level = true; segs.append(n)
+		var n := _n("seg%d" % i, s); n.top_level = not shown_only; segs.append(n)
+	if shown_only: return
 	for i in 16:
 		var p := Part.new(); p.own = self; p.eid = eid; p.type = type; p.boss = true; p.rad = 1.9; p.half = 1.2; p.def = def; p.rig = rig
 		add_child(p); p.top_level = true; p._hitbox(1.9, 1.2); parts_e.append(p)
@@ -204,11 +216,11 @@ func visuals(dt: float) -> void:
 			for k in 8:
 				var an := t * (0.9 + phase * 0.5) + k * TAU / 8; var rr := 6.0 + sin(t * 1.7 + k) * 0.8 + rig.atk * 3.0
 				nodes["sh%d" % k].position = Vector3(cos(an) * rr, B.position.y + sin(t * 2 + k * 1.3) * 1.2, sin(an) * rr); nodes["sh%d" % k].rotation = Vector3(t, an, 0)
-		"gridlock": _snake()
+		"gridlock": if not shown_only: _snake()
 		"meltdown":
 			var q := sin(t * 3.0) * 0.05 + hop * 0.25 - rig.atk * 0.22; var sz := 1.0 if phase == 1 else 0.82
 			B.scale = Vector3(1 - q * 0.6, 1 + q, 1 - q * 0.6) * sz; B.position.y = half * sz * (1 + q * 0.5)
-			if randf() < 0.3: Fx.p(center() + Vector3(randf_range(-2, 2), 3, randf_range(-2, 2)), Vector3(0, 4, 0), Color("c8ff4a"), 1.2, 0.5, 1.6, 0.0, 0.5, 0.2, 0.0, 2.0)
+			if randf() < 0.3 and not shown_only: Fx.p(center() + Vector3(randf_range(-2, 2), 3, randf_range(-2, 2)), Vector3(0, 4, 0), Color("c8ff4a"), 1.2, 0.5, 1.6, 0.0, 0.5, 0.2, 0.0, 2.0)
 		"hermit":
 			rig.spin += dt * (2.0 + spd * 1.2)
 			var hide := smoothstep(0.0, 0.4, shell_t)

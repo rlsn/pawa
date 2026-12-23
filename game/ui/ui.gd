@@ -2,7 +2,7 @@ class_name Ui
 extends CanvasLayer
 ## Screen flow: loading, title, HUD, editor, map, pause, perks, victory. Owns mouse capture and language.
 
-var hud: Hud; var build: BuildUi; var map: MapUi; var menu: MenuUi; var over: OverUi; var loading: LoadUi
+var hud: Hud; var build: BuildUi; var map: MapUi; var menu: MenuUi; var over: OverUi; var loading: LoadUi; var museum: MuseumUi
 var want_lock := false; var lock_t := 0.0
 var on_start: Callable            # (mode, code)
 var on_quit: Callable
@@ -21,7 +21,7 @@ func _ready() -> void:
 	if Game.settings.lang == "": Game.settings.lang = Loc.detect()
 	Loc.set_lang(Game.settings.lang)
 	hud = Hud.new(); add_child(hud); build = BuildUi.new(); add_child(build); map = MapUi.new(); add_child(map)
-	menu = MenuUi.new(); menu.ui = self; add_child(menu); over = OverUi.new(); over.done = _done; add_child(over); loading = LoadUi.new(); add_child(loading)
+	menu = MenuUi.new(); menu.ui = self; add_child(menu); over = OverUi.new(); over.done = _done; add_child(over); museum = MuseumUi.new(); add_child(museum); loading = LoadUi.new(); add_child(loading)
 	pointer = Control.new(); pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE; pointer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); pointer.draw.connect(_draw_pointer); add_child(pointer)
 	get_window().size_changed.connect(rescale); rescale()
 	Game.perk_offer.connect(show_perks); Game.victory.connect(show_victory)
@@ -61,7 +61,7 @@ func progress(f: float, t: String) -> void:
 	await get_tree().process_frame
 
 func show_title() -> void:
-	loading.visible = false; close_all(false); Game.ui_open = true; want_lock = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.status = ""; menu.open("title")
+	loading.visible = false; museum.close(); close_all(false); Game.ui_open = true; want_lock = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.status = ""; menu.open("title")
 	if OS.has_feature("web"):
 		var c = JavaScriptBridge.eval("new URLSearchParams(location.search).get('room')||''", true)
 		if c: menu.code_in.text = str(c).to_upper().left(6); menu.side = "join"; say(Loc.f("You're invited to room {0}. Press Join.", [menu.code_in.text]))
@@ -83,6 +83,9 @@ func copy_invite() -> void:
 	var u := Net.room
 	if OS.has_feature("web"): u = str(JavaScriptBridge.eval("location.origin+location.pathname", true)) + "?room=" + Net.room
 	DisplayServer.clipboard_set(u); menu.status = Loc.f("Copied: {0}", [u]); menu.status_bad = false
+
+func open_museum() -> void: menu.close(); museum.open()
+func close_museum() -> void: museum.close(); menu.open("title")
 
 func open_pause() -> void: close_all(false); menu.status = ""; menu.open("pause"); Game.ui_open = true; _unlock()
 

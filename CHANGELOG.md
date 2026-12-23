@@ -6,6 +6,9 @@
 - The browser's "has control of your pointer" notice no longer comes back every time you close the power editor or the map.
 - Drag a power by its header to switch it between left and right click.
 - Lit windows no longer turn into noise at night.
+- A museum on the title screen: every monster, boss, module and potential up close, with its numbers, what it carries and where to find it.
+- Potentials now come in fixed types with base attributes, and every drop rolls its own offsets around them.
+- Hovering a potential compares it with both of the ones you are using, and with the usual values for its type.
 
 ## 0.1.2
 

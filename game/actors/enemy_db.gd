@@ -37,6 +37,34 @@ const ELITE := [
 	{"n": "Blazing", "mod": "m_fire", "c": Color("ff6a1f")}, {"n": "Glacial", "mod": "m_ice", "c": Color("6fdcff")},
 	{"n": "Overclocked", "mod": "m_zap", "c": Color("a98bff")}, {"n": "Expired", "mod": "m_tox", "c": Color("8dff3a")},
 ]
+## The museum's plaques.
+const NOTES := {
+	"dummy": "Hit nine thousand times and never once complained. HR calls it a model employee.",
+	"thug": "Got powers on a Tuesday. By Wednesday, opinions.",
+	"rat": "Opens bins, windows and negotiations, all with its teeth.",
+	"roomba": "Maps your flat, learns your habits, then detonates.",
+	"suit": "Throws business cards hard enough to close a deal.",
+	"riot": "Trained on ten thousand hours of crowds. It still thinks you are one.",
+	"drone": "Your parcel has been delivered. At speed.",
+	"wolf": "Full signal, no password. Comes running when you connect.",
+	"wasp": "The other hornets have asked it to calm down.",
+	"treant": "Somebody cut down the tree. The stump has been thinking about it ever since.",
+	"yeti": "Works for exposure. On this mountain, that means frostbite.",
+	"wisp": "It has been trying to reach you about your extended warranty.",
+	"skier": "Left the marked slope in 2009. Never found the way back, or the need.",
+	"raider": "The road is free. Standing on it costs extra.",
+	"scorp": "Takes up two spaces and stings anyone who mentions it.",
+	"slime": "There was a warning sign. It ate the sign. Splits in two when it dies.",
+	"hazmat": "Put the suit on for work. Kept it on for fun.",
+	"spore": "Great at parties. Cannot leave them.",
+	"crab": "Would like to speak to whoever owns this beach.",
+	"gull": "It has seen your chips. It has air superiority.",
+	"tourist": "Paid for the whole island and intends to use it.",
+}
+const HABIT := {
+	"none": "Does not fight back.", "strafe": "Keeps its distance and circles you.", "leap": "Closes in, then leaps.", "fly": "Attacks from the air.",
+	"tank": "Walks straight at you and barely feels knockback.", "bomb": "Runs up to you and explodes.", "turret": "Rooted to the spot. Shoots whoever it can see.",
+}
 const SPICE := ["dmg", "fast", "x2", "s2", "fork", "bounce", "home", "big", "spiral", "sine", "crit", "pierce", "s3", "boomr", "accel", "split", "chain", "m_boom", "trident"]
 
 static func pick(rng: RandomNumberGenerator, biome: int) -> String:

@@ -164,36 +164,67 @@ func _shelf(r: Rect2) -> void:
 	if car: v = int(Game.price(drag.id) * 0.3) if drag.has("id") else int(Game.pot_price(drag.pot) * 0.3)
 	Kit.text(self, sq.get_center() + Vector2(0, 5), Loc.f("Drop here to scrap for {0} coins", [v]) if car else Loc.t("Scrap every copy beyond two"), 14, Color.WHITE, "bold", 1, sq.size.x - 24)
 
-func _tooltip(S: Vector2, dock: float) -> void:
-	var w := 330.0; var ls := []; var title := ""; var col := Color.WHITE; var tags := []; var desc := ""; var icon := "pot"
-	if tip.has("id"):
-		var m := Mods.get_mod(tip.id); title = Loc.t(m.name); col = Mods.RARITY_COLOR[m.rar]; tags = [[Loc.t(Mods.RARITY_NAME[m.rar]), col], [Loc.t(Mods.TYPE_NAME[m.type]), Mods.TYPE_COLOR[m.type]]]; desc = Loc.t(m.desc); icon = tip.id
-		if m.type != Mods.T.PASSIVE: ls.append(["Mana", str(m.mana) if m.mana >= 0 else "+%d" % -m.mana])
-		if m.type == Mods.T.PROJ:
-			if m.d > 0: ls.append(["Damage", ("%d × %d" % [m.n, m.d]) if m.n > 1 else str(int(m.d))])
-			if m.x > 0: ls.append(["Blast", Loc.f("{0} within {1} m", [int(m.xd), "%.1f" % m.x])])
-			if m.e != 0: for b in Mods.ELEM_NAME: if m.e & b: ls.append(["Element", Loc.t(Mods.ELEM_NAME[b])])
-			if m.b > 0 and m.b < 90: ls.append(["Bounces", str(m.b)])
-			if m.p > 0 and m.p < 90: ls.append(["Pierces", str(m.p)])
-		if absf(m.cd) > 0.001: ls.append(["Cast delay", "%+.2f s" % m.cd, -signf(m.cd)])
-		if absf(m.rt) > 0.001: ls.append(["Recharge", "%+.2f s" % m.rt, -signf(m.rt)])
-		ls.append(["Scrap value", str(int(Game.price(tip.id) * 0.3))])
-	else:
-		var p: Dictionary = tip.pot; var c: Dictionary = Game.powers[focus].pot; title = Loc.pot(p.name); col = Mods.RARITY_COLOR[p.rar]; tags = [[Loc.t(Mods.RARITY_NAME[p.rar]), col], [Loc.t("Potential"), Kit.VIO]]
-		desc = Loc.t("Shuffles its modules: they fire in random order.") if p.shuffle else Loc.t("Fires its modules in order.")
-		for q in [["Slots", "cap", "%d", 1], ["Per cast", "casts", "%d", 1], ["Cast delay", "delay", "%.2f s", -1], ["Recharge", "rech", "%.2f s", -1], ["Mana", "mana", "%d", 1], ["Regen", "regen", "%d/s", 1], ["Spread", "spread", "%+.1f°", -1]]: ls.append([q[0], q[2] % p[q[1]], 0.0 if p == c else signf(float(p[q[1]]) - float(c[q[1]])) * q[3]])
-		if p.always != "": ls.append(["Always casts", Loc.t(Mods.get_mod(p.always).name)])
-		if not p.affix.is_empty(): ls.append(["Bonus", Loc.t(p.affix.t)])
-	var dh := Kit.wrap_h(desc, w - 44, 17, "body"); var h := 100 + dh + ls.size() * 25 + 14; var o := Vector2(dock - w - 14.0, mouse.y - 40.0)          # beside the dock, never over what is being edited
-	o.y = clampf(o.y, 10, S.y - h - 10)
+## Potential attributes: label, key, how to write one, how to write a difference, and which way is better.
+const POT_ROWS := [["Slots", "cap", "%d", "%+d", 1], ["Per cast", "casts", "%d", "%+d", 1], ["Cast delay", "delay", "%.2f s", "%+.2f", -1], ["Recharge", "rech", "%.2f s", "%+.2f", -1], ["Mana", "mana", "%d", "%+d", 1], ["Regen", "regen", "%d/s", "%+d", 1], ["Spread", "spread", "%+.1f°", "%+.1f", -1]]
+
+static func mod_rows(id: String) -> Array:
+	## What a module does, in numbers: [label, value, optional good (1) or bad (-1)].
+	var m := Mods.get_mod(id); var ls := []
+	if m.type != Mods.T.PASSIVE: ls.append(["Mana", str(m.mana) if m.mana >= 0 else "+%d" % -m.mana])
+	if m.type == Mods.T.PROJ:
+		if m.d > 0: ls.append(["Damage", ("%d × %d" % [m.n, m.d]) if m.n > 1 else str(int(m.d))])
+		if m.x > 0: ls.append(["Blast", Loc.f("{0} within {1} m", [int(m.xd), "%.1f" % m.x])])
+		if m.e != 0: for b in Mods.ELEM_NAME: if m.e & b: ls.append(["Element", Loc.t(Mods.ELEM_NAME[b])])
+		if m.b > 0 and m.b < 90: ls.append(["Bounces", str(m.b)])
+		if m.p > 0 and m.p < 90: ls.append(["Pierces", str(m.p)])
+	if absf(m.cd) > 0.001: ls.append(["Cast delay", "%+.2f s" % m.cd, -signf(m.cd)])
+	if absf(m.rt) > 0.001: ls.append(["Recharge", "%+.2f s" % m.rt, -signf(m.rt)])
+	return ls
+
+static func diff(c: CanvasItem, p: Vector2, row: Array, a, b, size := 15) -> void:
+	## How a differs from b, green when that is good news. p is the baseline's right end.
+	var d: float = float(a) - float(b); if absf(d) < 0.004: Kit.text(c, p, "=", size, Color(Kit.DIM, 0.6), "bold", 2); return
+	Kit.text(c, p, row[3] % (int(d) if row[3] == "%+d" else d), size, Kit.MINT if d * row[4] > 0.0 else Kit.RED, "bold", 2)
+
+func _tip_box(o: Vector2, w: float, h: float, icon: String, title: String, col: Color, tags: Array, desc: String) -> void:
 	Kit.box(self, Rect2(o + Vector2(5, 8), Vector2(w, h)), Color(0, 0, 0, 0.5), Color(0, 0, 0, 0), 0, 14); Kit.box(self, Rect2(o, Vector2(w, h)), Color("1b1633"), Color(0, 0, 0, 0), 0, 14); Kit.box(self, Rect2(o, Vector2(w, 72)), Kit.q(col.darkened(0.62)), Color(0, 0, 0, 0), 0, 14); draw_rect(Rect2(o + Vector2(0, 56), Vector2(w, 16)), col.darkened(0.62)); draw_rect(Rect2(o + Vector2(0, 70), Vector2(w, 4)), col)
 	draw_texture_rect(Icons.tex(icon), Rect2(o + Vector2(16, 13), Vector2(46, 46)), false); Kit.text(self, o + Vector2(76, 33), title, 23, Color.WHITE, "head", 0, w - 94); var tx := o.x + 76
 	for t in tags: tx += Kit.text(self, Vector2(tx, o.y + 56), t[0], 14, t[1].lightened(0.3), "bold") + 14
-	Kit.wrap(self, o + Vector2(22, 104), desc, w - 44, 17, Color.WHITE); var y := o.y + 110 + dh
+	Kit.wrap(self, o + Vector2(22, 104), desc, w - 44, 17, Color.WHITE)
+
+func _tooltip(S: Vector2, dock: float) -> void:
+	if tip.has("pot"): _pot_tip(S, dock, tip.pot); return
+	var m := Mods.get_mod(tip.id); var ls := mod_rows(tip.id); ls.append(["Scrap value", str(int(Game.price(tip.id) * 0.3))])
+	var w := 330.0; var desc := Loc.t(m.desc); var dh := Kit.wrap_h(desc, w - 44, 17, "body"); var h := 100 + dh + ls.size() * 25 + 14
+	var o := Vector2(dock - w - 14.0, clampf(mouse.y - 40.0, 10, S.y - h - 10))          # beside the dock, never over what is being edited
+	_tip_box(o, w, h, tip.id, Loc.t(m.name), Mods.RARITY_COLOR[m.rar], [[Loc.t(Mods.RARITY_NAME[m.rar]), Mods.RARITY_COLOR[m.rar]], [Loc.t(Mods.TYPE_NAME[m.type]), Mods.TYPE_COLOR[m.type]]], desc)
+	var y := o.y + 110 + dh
 	for l in ls:
 		var s: float = l[2] if l.size() > 2 else 0.0; Kit.text(self, Vector2(o.x + 22, y), Loc.t(l[0]), 16, Kit.DIM); Kit.text(self, Vector2(o.x + w - (40 if s != 0.0 else 22), y), l[1], 16, Color.WHITE if s == 0.0 else (Kit.MINT if s > 0 else Kit.RED), "bold", 2, w - 150)
 		if s != 0.0: Kit.tri(self, Vector2(o.x + w - 26, y - 5), 6.0, -PI * 0.5 if s > 0 else PI * 0.5, Kit.MINT if s > 0 else Kit.RED)
 		y += 25
+
+func _pot_tip(S: Vector2, dock: float, p: Dictionary) -> void:
+	## The roll against its own type, then against both potentials in use.
+	var base := Mods.pot_type(p); var mine := [Game.powers[0].pot, Game.powers[1].pot]; var ex := []
+	if p.always != "": ex.append(["Always casts", Loc.t(Mods.get_mod(p.always).name)])
+	if not p.affix.is_empty(): ex.append(["Bonus", Loc.t(p.affix.t)])
+	var w := 452.0; var desc := Loc.t("Shuffles its modules: they fire in random order.") if p.shuffle else Loc.t("Fires its modules in order."); var dh := Kit.wrap_h(desc, w - 44, 17, "body")
+	var h := 138 + dh + POT_ROWS.size() * 26 + ex.size() * 25 + 10; var col: Color = Mods.RARITY_COLOR[p.rar]; var o := Vector2(dock - w - 14.0, clampf(mouse.y - 40.0, 10, S.y - h - 10))
+	_tip_box(o, w, h, "pot", Loc.pot(p.name), col, [[Loc.t(Mods.RARITY_NAME[p.rar]), col], [Loc.t("Potential"), Kit.VIO]], desc)
+	var cx := [o.x + 218, o.x + 298, o.x + 366, o.x + w - 22]; var y := o.y + 112 + dh
+	if not base.is_empty(): Kit.text(self, Vector2(cx[1], y), Loc.t("vs. type"), 13, Kit.DIM, "bold", 2, 76)
+	for i in 2:
+		Kit.box(self, Rect2(cx[2 + i] - 56, y - 21, 64, h - (y - 21 - o.y) - 12 - ex.size() * 25), Color(Kit.HOT if i == 0 else Kit.ICE, 0.1), Color(0, 0, 0, 0), 0, 8); Kit.key(self, Vector2(cx[2 + i] - 34, y - 4), "LMB" if i == 0 else "RMB")
+	y += 30
+	for l in POT_ROWS:
+		var v = p[l[1]]; Kit.text(self, Vector2(o.x + 22, y), Loc.t(l[0]), 16, Kit.DIM, "body", 0, 112); Kit.text(self, Vector2(cx[0], y), l[2] % v, 17, Color.WHITE, "bold", 2)
+		if not base.is_empty(): diff(self, Vector2(cx[1], y), l, v, base[l[1]], 14)
+		for i in 2:
+			if is_same(mine[i], p): Kit.text(self, Vector2(cx[2 + i] - 24, y), "·", 15, Kit.DIM, "bold", 1)
+			else: diff(self, Vector2(cx[2 + i], y), l, v, mine[i][l[1]])
+		y += 26
+	for l in ex: Kit.text(self, Vector2(o.x + 22, y), Loc.t(l[0]), 16, Kit.DIM); Kit.text(self, Vector2(o.x + w - 22, y), l[1], 16, Color.WHITE, "bold", 2, w - 170); y += 25
 
 # ------------------------------------------------------------------ input
 func _at(p: Vector2) -> Array:
