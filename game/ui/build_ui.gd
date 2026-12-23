@@ -5,7 +5,9 @@ extends Control
 ## It docks to the side and the world keeps going: keys still move you, dragging the open view looks around.
 
 var areas: Array = []          # [Rect2, kind, data] rebuilt every draw
-var drag := {}                 # {id | pot, from}
+var drag := {}                 # {id | pot, from} or {card}
+var slide := [0.0, 0.0]        # how far each power card is from its place
+var card_h := 0.0              # distance between the two cards
 var press := Vector2.ZERO
 var mouse := Vector2.ZERO
 var filter := -1
@@ -25,7 +27,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); visible = false
 	Game.changed.connect(queue_redraw)
 
-func open(stop_time := false) -> void: visible = true; calm = stop_time; turning = false; still = 0.0; drag = {}; open_t = 0.0; dps = [-1.0, -1.0]; delta_t = [9.0, 9.0]; queue_redraw()
+func open(stop_time := false) -> void: visible = true; calm = stop_time; turning = false; still = 0.0; drag = {}; slide = [0.0, 0.0]; open_t = 0.0; dps = [-1.0, -1.0]; delta_t = [9.0, 9.0]; queue_redraw()
 func close() -> void: visible = false; drag = {}; turning = false
 func dock_w() -> float: return clampf(size.x * 0.37, 520.0, 600.0)
 
@@ -44,7 +46,8 @@ func _sorted() -> Array:
 func _hv(id: String, on: bool) -> float:
 	var v: float = lerpf(ease.get(id, 0.0), 1.0 if on else 0.0, 1.0 - exp(-dt * 20.0)); ease[id] = v; return v
 func _hot(r: Rect2) -> bool: return r.has_point(mouse)
-func _carrying() -> bool: return not drag.is_empty() and mouse.distance_to(press) > 5.0
+func _carrying() -> bool: return not drag.is_empty() and not drag.has("card") and mouse.distance_to(press) > 5.0
+func _swapping() -> bool: return drag.has("card") and absf(slide[drag.card]) > card_h * 0.4
 
 func _draw() -> void:
 	areas.clear(); tip = {}
@@ -56,7 +59,10 @@ func _draw() -> void:
 	var gt := str(Game.gold); Kit.text(self, Vector2(cx - 58, 33), gt, 21, Kit.SUN, "num", 2); draw_texture_rect(Icons.tex("coin"), Rect2(cx - 86 - Kit.width(gt, 21, "num"), 15, 22, 22), false)
 	if calm: Kit.text(self, Vector2(x + tw + 24, 32), Loc.t("Time has stopped. Take a breath."), 14, Kit.SUN, "bold", 0, cx - 150 - x - tw)
 	var ph := clampf((S.y - 78.0 - 290.0) * 0.5, 146.0, 224.0)
-	for i in 2: _panel(i, Rect2(x, 48 + i * (ph + 8), w, ph))
+	card_h = ph + 8.0; var top: int = drag.get("card", 0); var sw := _swapping()
+	if drag.has("card"): slide[top] = clampf(mouse.y - press.y, -card_h * top, card_h * (1 - top))
+	for i in 2: if i != top or not drag.has("card"): slide[i] = lerpf(slide[i], (card_h if i == 0 else -card_h) if sw else 0.0, 1.0 - exp(-dt * 16.0))
+	for i in [1 - top, top]: _panel(i, Rect2(x, 48 + i * card_h + slide[i], w, ph), 1 - i if sw else i)
 	var sy := 48.0 + 2.0 * (ph + 8.0); _shelf(Rect2(x, sy, w, S.y - sy - 14.0))
 	draw_set_transform(Vector2.ZERO)
 	if not calm and open_t < 7.0:
@@ -69,15 +75,18 @@ func _draw() -> void:
 		else: Kit.tile(self, r, drag.id, 1.0)
 	elif not tip.is_empty() and drag.is_empty() and (calm or still < 2.0 or Game.player.velocity.length() < 1.0): _tooltip(S, D.position.x)      # walking with an idle mouse: give the view back
 
-func _panel(i: int, r: Rect2) -> void:
-	var pw: Power = Game.powers[i]; var pot: Dictionary = pw.pot; var rc: Color = Mods.RARITY_COLOR[pot.rar]; var lc: Color = Kit.HOT if i == 0 else Kit.ICE; var inside := _hot(r); var tall := r.size.y > 185.0
+func _panel(i: int, r: Rect2, seat: int) -> void:
+	var pw: Power = Game.powers[i]; var pot: Dictionary = pw.pot; var rc: Color = Mods.RARITY_COLOR[pot.rar]; var lc: Color = Kit.HOT if seat == 0 else Kit.ICE; var inside := _hot(r); var tall := r.size.y > 185.0
 	if inside: focus = i
-	Kit.plate(self, r, lc, Color(Kit.PANEL, 0.9), 12); areas.append([r, "panel", i])
+	var lifted: bool = drag.get("card", -1) == i; var head := Rect2(r.position, Vector2(r.size.x, 96.0 if tall else 62.0)); var hh := _hv("head%d" % i, lifted or (_hot(head) and drag.is_empty()))
+	if lifted: Kit.box(self, Rect2(r.position + Vector2(5, 9), r.size), Color(0, 0, 0, 0.5), Color(0, 0, 0, 0), 0, 12)
+	Kit.plate(self, r, lc, Color(Kit.PANEL.lightened(0.07 * hh), 0.9 + 0.1 * hh), 12); areas.append([r, "panel", i]); areas.append([head, "head", i])
+	Kit.box(self, Rect2(r.get_center().x - 24 - 6 * hh, r.position.y + 5, 48 + 12 * hh, 4), Color(1, 1, 1, 0.22 + 0.6 * hh), Color(0, 0, 0, 0), 0, 2)      # grip
 	# core
 	var ps := Rect2(r.position + Vector2(24, 12), Vector2(46, 46)); var phot := (_hot(ps) and drag.is_empty()) or (drag.has("pot") and _carrying() and inside); var ph := _hv("pot%d" % i, phot)
 	Kit.box(self, ps.grow(ph * 3), Color("241a52"), Kit.q(rc.lerp(Color.WHITE, ph)), 3, 12); draw_texture_rect(Icons.tex("pot"), ps.grow(-6), false); areas.append([ps, "potslot", i])
 	if _hot(ps) and drag.is_empty(): tip = {"pot": pot}
-	Kit.key(self, ps.position + Vector2(-9, 5), "LMB" if i == 0 else "RMB")
+	Kit.key(self, ps.position + Vector2(-9, 5), "LMB" if seat == 0 else "RMB")
 	var x := r.position.x + 84; var y := r.position.y + 33; var nw := Kit.text(self, Vector2(x, y), Loc.pot(pot.name), 21, rc.lightened(0.15), "head", 0, r.size.x - 290); var bx := x + nw + 10
 	if pot.shuffle: var s := Loc.t("Shuffle"); var w := Kit.width(s, 12, "bold") + 14; Kit.box(self, Rect2(bx, y - 16, w, 20), Color("ff9a5c"), Color(0, 0, 0, 0), 0, 6); Kit.text(self, Vector2(bx + w * 0.5, y - 2), s, 12, Kit.INK, "bold", 1)
 	if tall:
@@ -193,7 +202,7 @@ func _at(p: Vector2) -> Array:
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouse: mouse = e.position; still = 0.0
-	if e is InputEventMouseMotion and turning and not calm: Game.player.turn(e.relative * 1.8)
+	if e is InputEventMouseMotion and turning and not calm: Game.player.turn(e.relative * (1.0 if Game.ui.held() else 1.8))
 	if e is InputEventMouseButton:
 		if e.button_index == MOUSE_BUTTON_WHEEL_DOWN and e.pressed: scroll += 60
 		elif e.button_index == MOUSE_BUTTON_WHEEL_UP and e.pressed: scroll -= 60
@@ -201,8 +210,9 @@ func _gui_input(e: InputEvent) -> void:
 			if e.pressed: _down(_at(mouse)); turning = _at(mouse).is_empty()
 			else: turning = false; _up(_at(mouse))
 		elif e.button_index == MOUSE_BUTTON_RIGHT:
+			if not e.pressed and drag.has("card"): _up([])
 			turning = e.pressed and _at(mouse).is_empty()
-			if e.pressed and not turning: _down(_at(mouse)); if not drag.is_empty(): _quick()
+			if e.pressed and not turning: _down(_at(mouse)); if not drag.is_empty() and not drag.has("card"): _quick()
 		accept_event()
 
 func _down(a: Array) -> void:
@@ -213,21 +223,25 @@ func _down(a: Array) -> void:
 		"inv": drag = {"id": a[2], "from": []}
 		"slot": var s: String = Game.powers[a[2][0]].slots[a[2][1]]; if s != "": drag = {"id": s, "from": a[2]}
 		"pot": drag = {"pot": Game.pots[a[2]], "k": a[2]}
+		"head", "potslot": drag = {"card": a[2]}
 		"scrap": _scrap_extra()
 		"close": Game.ui.close_all()
 
 func _up(a: Array) -> void:
 	if drag.is_empty(): return
+	if drag.has("card"):
+		if _swapping(): swap()
+		drag = {}; return
 	if mouse.distance_to(press) < 6.0: _quick(); return
 	var k: String = a[1] if not a.is_empty() else ""
 	if drag.has("pot"): 
-		if k in ["potslot", "panel", "slot"]: equip_pot(a[2] if k != "slot" else a[2][0], drag.k)
+		if k in ["potslot", "panel", "head", "slot"]: equip_pot(a[2] if k != "slot" else a[2][0], drag.k)
 		elif k == "scrap": Game.gold += int(Game.pot_price(drag.pot) * 0.3); Game.pots.remove_at(drag.k); Sfx.play("coin")
 		elif k == "": Game.throw_item(Game.pack_pot(drag.pot)); Game.pots.remove_at(drag.k)
 	else:
 		match k:
 			"slot": place(drag.id, drag.from, a[2])
-			"panel", "potslot": var f := _free(a[2]); if f >= 0: place(drag.id, drag.from, [a[2], f])
+			"panel", "head", "potslot": var f := _free(a[2]); if f >= 0: place(drag.id, drag.from, [a[2], f])
 			"shelf", "inv", "filter", "pot": if not drag.from.is_empty(): unequip(drag.from)
 			"scrap": if _take(): Game.gold += int(Game.price(drag.id) * 0.3); Sfx.play("coin")
 			"": if _take(): Game.throw_item("m:" + drag.id); Sfx.play("dash", -8.0)
@@ -259,6 +273,11 @@ func place(id: String, from: Array, to: Array) -> void:
 
 func unequip(at: Array) -> void:
 	var p: Power = Game.powers[at[0]]; Game.add_mod(p.slots[at[1]], 1, true); p.slots[at[1]] = ""; p.reset(); Sfx.play("slot", -8.0, 0.8)
+
+func swap() -> void:
+	## The two powers trade places, so left click fires what right click did. Mana and recharge go along.
+	for a in [Game.powers, dps, delta, delta_t, slide]: a.reverse()
+	slide[0] += card_h; slide[1] -= card_h; Sfx.play("slot", -4.0, 0.9); Game.touch()
 
 func equip_pot(i: int, k: int) -> void:
 	var p: Power = Game.powers[i]; var old := p.pot

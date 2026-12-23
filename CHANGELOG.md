@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3
+
+- The game goes full screen when you press Play. Turn it off on the title screen or in settings.
+- The browser's "has control of your pointer" notice no longer comes back every time you close the power editor or the map.
+- Drag a power by its header to switch it between left and right click.
+- Lit windows no longer turn into noise at night.
+
 ## 0.1.2
 
 - Co-op rooms on pawa.dev moved to a dedicated server, so there is no daily play limit.

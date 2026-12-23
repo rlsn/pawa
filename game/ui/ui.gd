@@ -10,6 +10,11 @@ var on_color := func(): pass
 var had_lock := false             # pointer lock has worked at least once
 var soft := false                 # lock unavailable (some embeds): look with the bare cursor
 var _names := false
+var pointer: Control              # our own cursor, for panels opened while the mouse stays captured
+var at := Vector2.ZERO            # where it is
+var tries := 0
+var asked := -1000               # when we last asked for the mouse
+var full_t := -1.0                # waiting for the mouse before going full screen
 
 func _ready() -> void:
 	layer = 5; Game.ui = self; process_mode = Node.PROCESS_MODE_ALWAYS
@@ -17,6 +22,7 @@ func _ready() -> void:
 	Loc.set_lang(Game.settings.lang)
 	hud = Hud.new(); add_child(hud); build = BuildUi.new(); add_child(build); map = MapUi.new(); add_child(map)
 	menu = MenuUi.new(); menu.ui = self; add_child(menu); over = OverUi.new(); over.done = _done; add_child(over); loading = LoadUi.new(); add_child(loading)
+	pointer = Control.new(); pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE; pointer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); pointer.draw.connect(_draw_pointer); add_child(pointer)
 	get_window().size_changed.connect(rescale); rescale()
 	Game.perk_offer.connect(show_perks); Game.victory.connect(show_victory)
 	Net.lost.connect(func(r):
@@ -25,7 +31,9 @@ func _ready() -> void:
 	Net.peer_in.connect(func(id): if Loc.is_cjk(Game.name_of(id)): want_names())
 	Net.joined.connect(func(): for p in Net.peers.values(): if Loc.is_cjk(p.name): want_names())
 
-func say(t: String, bad := false) -> void: menu.status = t; menu.status_bad = bad
+func say(t: String, bad := false) -> void:
+	menu.status = t; menu.status_bad = bad
+	if bad and in_title(): full_t = -1.0; _unlock()      # taken when they pressed Join, and there is no game to use it in
 
 func rescale() -> void:
 	## Keep small windows readable: below ~70% scale, trade space for size.
@@ -63,7 +71,7 @@ func go(mode: String, code: String) -> void:
 	var n: String = menu.name_in.text.strip_edges()
 	Game.pname = n if n != "" else Loc.t(["Yuzu", "Biscuit", "Turnip", "Mango", "Pixel", "Noodle"][randi() % 6])
 	Game.settings.name = n; say(Loc.t("Connecting...") if mode != "solo" else "")
-	Sfx.start_music(); on_start.call(mode, code.strip_edges())
+	_lock(); full(); Sfx.start_music(); on_start.call(mode, code.strip_edges())
 
 func enter_play() -> void: menu.close(); loading.visible = false; close_all()
 
@@ -80,20 +88,60 @@ func open_pause() -> void: close_all(false); menu.status = ""; menu.open("pause"
 
 # ------------------------------------------------------------------ panels and mouse
 func looking() -> bool: return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (soft and want_lock)
-func _unlock() -> void: want_lock = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+func _unlock() -> void: want_lock = false; asked = -1000; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+func _lock() -> void:
+	want_lock = true; lock_t = 0.6; tries = 3
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and Time.get_ticks_msec() - asked > 400: asked = Time.get_ticks_msec(); Input.mouse_mode = Input.MOUSE_MODE_CAPTURED      # browsers answer late: asking twice shows their notice twice
+func held() -> bool: return Game.playing and Game.ui_open and want_lock and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+
+func _hold(start: Vector2) -> void:
+	## Browsers show a warning every time a page takes the mouse. So once we have it, panels keep it
+	## and use our own cursor instead of giving it back.
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: _unlock(); return
+	want_lock = true; at = start; var e := InputEventMouseMotion.new(); _to_panel(e)
+
+func _panel() -> Control:
+	for p in [over, build, map, menu]: if p.visible: return p
+	return null
+
+func _to_panel(e: InputEventMouse) -> void:
+	var p := _panel(); if p == null: return
+	if e is InputEventMouseMotion and not (build.visible and build.turning): at = (at + e.relative).clamp(Vector2.ZERO, pointer.size - Vector2(4, 4))
+	e = e.duplicate(); e.position = at; e.global_position = at; p._gui_input(e)
+
+func _draw_pointer() -> void:
+	if not held(): return
+	var pts := PackedVector2Array(); for q in [Vector2(0, 0), Vector2(0, 25), Vector2(6.5, 19.5), Vector2(11, 29), Vector2(16, 26.6), Vector2(11.6, 17.4), Vector2(19, 17)]: pts.append(at + q)
+	pointer.draw_colored_polygon(pts, Kit.SUN if build.visible and build.turning else Color.WHITE); pts.append(pts[0]); pointer.draw_polyline(pts, Kit.INK, 2.6, true)
+
+# ------------------------------------------------------------------ full screen
+func full(toggle := false) -> void:
+	## Needs a recent click or key press, or the browser refuses. The whole page goes full screen, not
+	## just the canvas, so that typing a name with an input method keeps working.
+	if not OS.has_feature("web"):
+		if toggle: DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if Game.settings.full else DisplayServer.WINDOW_MODE_WINDOWED)
+	elif Game.settings.full:
+		if not toggle and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and full_t < 0.0: full_t = 2.5; return      # going full screen uses up the click, and the mouse needs it too: mouse first
+		full_t = -1.0; lock_t = 0.6; tries = 3; JavaScriptBridge.eval("(()=>{const d=document;if(!d.fullscreenEnabled||d.fullscreenElement||innerHeight>=screen.height-1)return;d.documentElement.requestFullscreen({navigationUI:'hide'}).catch(()=>{})})()", true)
+	elif toggle: JavaScriptBridge.eval("document.fullscreenElement&&document.exitFullscreen().catch(()=>{})", true)
+
+func set_full(on: bool) -> void: Game.settings.full = on; full(true); Game.save()
 func in_title() -> bool: return menu.visible and menu.mode == "title"
 
 func close_all(relock := true) -> void:
 	build.close(); map.close()
-	if menu.mode == "pause": menu.close()
+	if menu.mode == "pause":
+		if relock and menu.visible: full()       # Esc leaves full screen in most browsers, so resuming goes back
+		menu.close()
 	if over.visible: return
 	Game.ui_open = in_title()
-	if relock and not Game.ui_open: want_lock = true; lock_t = 0.6; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; Game.save()
+	if relock and not Game.ui_open: _lock(); Game.save()
 
-func open_build(calm := false) -> void: close_all(false); build.open(calm and not Net.online); Game.ui_open = true; _unlock(); Sfx.play("ui", -8.0); Game.did("build")
-func open_map(travel: bool) -> void: close_all(false); map.open(travel); Game.ui_open = true; _unlock(); Sfx.play("ui", -8.0)
+func open_build(calm := false) -> void: close_all(false); build.open(calm and not Net.online); Game.ui_open = true; _hold(Vector2(pointer.size.x - build.dock_w() * 0.5, pointer.size.y * 0.5)); Sfx.play("ui", -8.0); Game.did("build")
+func open_map(travel: bool) -> void: close_all(false); map.open(travel); Game.ui_open = true; _hold(pointer.size * 0.5); Sfx.play("ui", -8.0)
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventMouse and held(): _to_panel(e); get_viewport().set_input_as_handled(); return
 	if not Game.playing or over.visible: return
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
@@ -110,23 +158,30 @@ func _input(e: InputEvent) -> void:
 				else: open_pause()
 				get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and e.pressed and not Game.ui_open and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-		want_lock = true; lock_t = 0.6; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_lock()
 
 func _process(dt: float) -> void:
 	# browsers release the pointer on Esc without telling the game
-	lock_t -= dt
+	lock_t -= dt; pointer.queue_redraw()
+	if Game.playing and want_lock and not soft and lock_t <= 0.0 and tries > 0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not Game.ui_open: tries -= 1; lock_t = 0.4; asked = Time.get_ticks_msec(); Input.mouse_mode = Input.MOUSE_MODE_CAPTURED      # going full screen can swallow the first request
+	if full_t >= 0.0:
+		full_t = maxf(full_t - dt, 0.0)
+		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or full_t == 0.0 or soft: full()
+	elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and lock_t <= 0.0: tries = 0
 	get_tree().paused = Game.playing and Game.ui_open and not Net.online and not (build.visible and not build.calm)     # solo menus stop time; a shared world cannot, and the editor only does from the pause menu
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: had_lock = true; soft = false
 	if Game.playing and want_lock and not had_lock and lock_t <= 0.0 and not soft: soft = true; Game.toast(Loc.t("This page blocks mouse capture. Push the cursor to the edges to turn."), Kit.SUN)
-	if Game.playing and want_lock and not Game.ui_open and lock_t <= 0.0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not soft and Game.player.bot.is_empty(): open_pause()
+	if Game.playing and want_lock and lock_t <= 0.0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not soft and Game.player.bot.is_empty():
+		if over.visible: want_lock = false       # finish choosing with the real cursor
+		else: open_pause()
 
 # ------------------------------------------------------------------ overlays
 func _done() -> void: over.visible = false; close_all()
 
 func show_perks(ch: Array) -> void:
 	if not Game.playing: return
-	close_all(false); Game.ui_open = true; _unlock(); Game.player.iframe = 12.0; over.perks(ch)
+	close_all(false); Game.ui_open = true; Game.player.iframe = 12.0; over.perks(ch); _hold(pointer.size * Vector2(0.5, 0.8))
 
 func show_victory() -> void:
 	if over.visible: get_tree().create_timer(1.0).timeout.connect(show_victory); return      # let them finish choosing a perk
-	close_all(false); Game.ui_open = true; _unlock(); over.victory(); Sfx.play("victory", 2.0)
+	close_all(false); Game.ui_open = true; over.victory(); _hold(pointer.size * Vector2(0.5, 0.6)); Sfx.play("victory", 2.0)

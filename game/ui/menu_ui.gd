@@ -88,6 +88,8 @@ func _card(S: Vector2, e: float) -> void:
 	var x := S.x - 40.0
 	for i in range(2, -1, -1):
 		var l: Array = Loc.LANGS[i]; var w := Kit.width(l[1], 17, "bold") + 34; x -= w; pill("lang" + l[0], Rect2(x, S.y - 74, w, 38), l[1], Loc.lang == l[0], func(): ui.set_lang(l[0])); x -= 8
+	if side == "settings": return      # the panel covers what follows
+	if OS.has_feature("web"): var ft := Loc.t("Full screen"); var fw := Kit.width(ft, 17, "bold") + 34; pill("full", Rect2(S.x - 40 - fw, 34, fw, 38), ft, Game.settings.full, func(): ui.set_full(not Game.settings.full))
 	Kit.text(self, Vector2(S.x - 40, S.y - 90), "v" + str(ProjectSettings.get_setting("application/config/version", "dev")), 14, Color(1, 1, 1, 0.75 * e), "bold", 2, 0, 4)
 
 func _join(S: Vector2) -> void:
@@ -102,18 +104,19 @@ func _settings(S: Vector2) -> void:
 	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var st: Dictionary = Game.settings
 	var w := minf(640.0, S.x - 640.0); var hh := minf(S.y - 150.0, 690.0); var r := Rect2(S.x - w - 40 + (1.0 - k) * 60.0, (S.y - hh) * 0.5 - 20, w, hh)
 	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Settings"), 32, Color(1, 1, 1, k), "head")
-	var rows := 11; var g := (hh - 88.0) / rows; var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
+	var rows := 12; var g := (hh - 88.0) / rows; var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
 	var rowy := [y]       # boxed so the helpers below see it move
 	var lab := func(t: String) -> void: Kit.text(self, Vector2(lx, rowy[0] + g * 0.5 + 6), Loc.t(t), 18, Color(1, 1, 1, k), "bold", 0, w * 0.42 - 50)
 	var seg := func(id: String, opts: Array, cur: int, cb: Callable) -> void:
 		var pw := (cw - 8.0 * (opts.size() - 1)) / opts.size()
-		for i in opts.size(): pill("%s%d" % [id, i], Rect2(cx + i * (pw + 8), rowy[0] + g * 0.5 - 18, pw, 36), opts[i], i == cur, cb.bind(i))
+		for i in opts.size(): pill("%s%d" % [id, i], Rect2(cx + i * (pw + 8), rowy[0] + g * 0.5 - minf(18.0, g * 0.5 - 2.0), pw, minf(36.0, g - 4.0)), opts[i], i == cur, cb.bind(i))
 		rowy[0] += g
 	var sld := func(id: String, lo: float, hi: float, fmt: Callable) -> void:
 		slider(id, Rect2(cx, rowy[0] + g * 0.5 - 4, cw - 78, 8), inverse_lerp(lo, hi, st[id]), _set_slider.bind(id, lo, hi)); Kit.text(self, Vector2(cx + cw, rowy[0] + g * 0.5 + 6), fmt.call(st[id]), 17, Kit.SUN, "num", 2); rowy[0] += g
 	var pc := func(x: float) -> String: return "%d%%" % roundi(x * 100)
 	lab.call("Language"); seg.call("sl", Loc.LANGS.map(func(l): return l[1]), ["en", "zh", "ja"].find(Loc.lang), func(i): ui.set_lang(Loc.LANGS[i][0]))
 	lab.call("Text and HUD size"); seg.call("ui", [Loc.t("Small"), Loc.t("Normal"), Loc.t("Large")], int(st.uisize), func(i): st.uisize = i; ui.rescale())
+	lab.call("Full screen"); seg.call("fs", [Loc.t("On"), Loc.t("Off")], 0 if st.full else 1, func(i): ui.set_full(i == 0))
 	lab.call("Graphics"); seg.call("gfx", [Loc.t("Low"), Loc.t("Medium"), Loc.t("High")], int(st.quality), func(i): ui.apply_quality(i))
 	lab.call("Mouse sensitivity"); sld.call("sens", 0.2, 3.0, func(x): return "%.2f" % x)
 	lab.call("Vertical look"); seg.call("inv", [Loc.t("Normal"), Loc.t("Inverted")], int(st.invert), func(i): st.invert = i == 1)
@@ -124,7 +127,7 @@ func _settings(S: Vector2) -> void:
 	lab.call("Music"); sld.call("music", 0.0, 1.0, pc)
 	y = rowy[0]
 	if mode == "title":
-		lab.call("Start over"); pill("reset", Rect2(cx, y + g * 0.5 - 18, cw, 36), Loc.t("Click again to erase everything") if confirm > 0.0 else Loc.t("Erase my progress"), confirm > 0.0, func():
+		lab.call("Start over"); pill("reset", Rect2(cx, y + g * 0.5 - minf(18.0, g * 0.5 - 2.0), cw, minf(36.0, g - 4.0)), Loc.t("Click again to erase everything") if confirm > 0.0 else Loc.t("Erase my progress"), confirm > 0.0, func():
 			if confirm <= 0.0: confirm = 4.0
 			else: confirm = 0.0; Game.reset_profile(); Game.save(); status = Loc.t("Progress erased. Fresh start."); status_bad = false, Kit.RED)
 

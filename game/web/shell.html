@@ -36,6 +36,8 @@ const lang = /^zh/i.test(navigator.language) ? 'zh' : /^ja/i.test(navigator.lang
 document.documentElement.lang = { en: 'en', zh: 'zh-Hans', ja: 'ja' }[lang]; $('tag').textContent = T[0];
 const note = matchMedia('(pointer:coarse)').matches ? '\n' + T[4] : ''; $('msg').textContent = T[1] + note;
 const fail = t => { $('boot').style.opacity = 1; $('boot').style.display = 'flex'; $('msg').style.color = '#ffb0b0'; $('msg').textContent = t; };
+// where supported, let Esc reach the game in full screen instead of leaving it; holding Esc still leaves
+document.addEventListener('fullscreenchange', () => { if (document.fullscreenElement) navigator.keyboard?.lock?.(['Escape']).catch(() => {}); });
 document.addEventListener('contextmenu', e => e.preventDefault());
 window.addEventListener('keydown', e => { if (['Tab', 'Space', 'F1'].includes(e.code) || (e.ctrlKey && 'wsed'.includes(e.key.toLowerCase()))) e.preventDefault(); });
 window.addEventListener('beforeunload', e => { if (document.pointerLockElement) e.preventDefault(); });
