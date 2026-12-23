@@ -13,9 +13,9 @@ static func drink(rng: RandomNumberGenerator) -> String: return ["cola", "cola",
 static func worth(def: Dictionary) -> float: return clampf(def.get("gold", 8) / 10.0, 0.5, 1.8)
 
 static func chance(def: Dictionary, elite: int, dry: float) -> float:
-	if elite >= 0: return 0.7
-	if dry >= 36.0: return 1.0          # the worst luck there is: about 70 of the smallest monsters
-	return clampf((0.012 + 0.0105 * dry) * sqrt(worth(def)), 0.0, 1.0)
+	if elite >= 0: return 0.3
+	if dry >= 60.0: return 1.0          # the worst luck there is: about 120 of the smallest monsters
+	return clampf((0.006 + 0.0035 * dry) * sqrt(worth(def)), 0.0, 1.0)
 
 static func enemy(rng: RandomNumberGenerator, def: Dictionary, level: float, elite: int, deck: Array, dry: float) -> Dictionary:
 	var out := {"items": [], "gold": 1, "module": false}; var lv := maxf(level, 0.0)

@@ -260,7 +260,10 @@ func prop(type: String, x: float, z: float, yaw := -1.0, sc := 1.0, y := INF) ->
 	bf.append_array([x, y, z, rng.randf() * TAU if yaw < 0.0 else yaw, sc, rng.randf()])
 	props[c][type] = bf
 
+const LOOSE := 0.36      # share of the unguarded lootbox spots that hold one
+var thin := RandomNumberGenerator.new()      # its own dice, so changing LOOSE moves nothing else on the map
 func add_poi(t: String, p: Vector3, extra := {}) -> void:
+	if t == "chest" and not extra.has("camp") and not extra.has("sure") and thin.randf() > LOOSE: return
 	var d := {"t": t, "p": p, "id": poi.size()}
 	d.merge(extra)
 	poi.append(d)
@@ -550,7 +553,7 @@ func _landmarks() -> void:
 	at(pk.x, ph - 1, pk.y)
 	part("box", Vector3(0, 22, 0), Vector3(1.6, 46, 1.6), Color("d9483b"), K.STRIPE, 0, Vector3.ZERO, true)
 	part("sphere", Vector3(0, 46, 0), Vector3.ONE * 2.2, Color("ff2d2d"), K.NEON, 1)
-	add_poi("chest", Vector3(pk.x + 3, hat(pk.x + 3, pk.y), pk.y), {"k": 2})
+	add_poi("chest", Vector3(pk.x + 3, hat(pk.x + 3, pk.y), pk.y), {"k": 2, "sure": true})
 	# --- desert: world's largest donut
 	p = Geo.town(Geo.B.DESERT).p + Vector2(40, 72)
 	at(p.x, hat(p.x, p.y), p.y, 0.5)
@@ -666,7 +669,7 @@ func _wild() -> void:
 		_flat(p, 11, 12, h)
 		add_poi("camp", Vector3(p.x, h, p.y), {"b": b})
 		add_poi("chest", Vector3(p.x, h, p.y), {"k": 1 if rng.randf() < 0.55 else 0, "camp": true})
-		if rng.randf() < 0.35: add_poi("chest", Vector3(p.x + 5, h, p.y + 3), {"k": 2 if rng.randf() < 0.25 else 0, "camp": true})
+		if rng.randf() < 0.35 and rng.randf() < 0.25: add_poi("chest", Vector3(p.x + 5, h, p.y + 3), {"k": 2, "camp": true})
 		if rng.randf() < 0.22: add_poi("arcade", Vector3(p.x - 7, h, p.y - 4), {})
 		if rng.randf() < 0.22: add_poi("blood", Vector3(p.x - 6, h, p.y + 6), {})
 		at(p.x, h, p.y, rng.randf() * TAU)

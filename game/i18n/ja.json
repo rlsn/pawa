@@ -489,6 +489,8 @@
 "Metro unlocked: {0}": "駅を解放：{0}",
 "Buy {0}": "{0}を買う",
 "Restock the shelves": "商品を入れ替える",
+"Everyone in the room shops from the same shelves.": "棚の商品は部屋の全員で共有しています。",
+"Too late, that is gone. You got your coins back.": "一足遅く、もうありません。コインは戻りました。",
 "Hold to pick up {0}": "長押しで{0}を助け起こす",
 "Open {0}": "{0}を開ける",
 "Pull the gacha": "ガチャを回す",

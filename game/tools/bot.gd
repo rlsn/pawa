@@ -39,7 +39,7 @@ func _ready() -> void:
 				r.rotation.y = PI - 0.4 if page < 2 else 0.5; row.append(r)
 			c.look_at_from_position(Vector3(0, 2.7, 11.6), Vector3(0, 2.5, 0)); await wait(0.3); await snap(); for r in row: r.queue_free()
 		finish(); return
-	if scene in ["newgame", "rhost", "rjoin"]: await call("s_" + scene); finish(); return
+	if scene in ["newgame", "rhost", "rjoin", "shophost", "shopjoin"]: await call("s_" + scene); finish(); return
 	if scene == "roofs":
 		var m := get_parent(); m.ui.menu.visible = false; m.set_process(false); m.hero.rotation.y = 0.5
 		# where could the hero stand? A flat roof, room for the camera behind, a skyline ahead (-z, a little to the left)
@@ -562,6 +562,40 @@ func s_rjoin() -> void:
 	await wait(0.5); check("rejoining gives the room's things back", Game.inv.get("laser", 0) == 2 and Game.gold >= 66 and not Game.inv.has("nuke")); await snap(); m.to_title(); await wait(0.4)
 	m.start("host", ""); while not Game.playing: await wait(0.1)
 	await wait(0.3); check("a different room starts from nothing", not Game.inv.has("laser") and _poor()); m.to_title()
+
+func _goods(id: int) -> String: return str(Game.poi.stock[id].list.map(func(e): return [e.it, e.price]).slice(0, 6))      # the heart costs everyone something else
+func _sold(id: int) -> Array: return range(7).filter(func(k): return not Game.poi.stock[id].list[k].s.visible)
+func _until(ok: Callable, s := 12.0) -> bool:
+	while s > 0.0 and not ok.call(): await wait(0.1); s -= 0.1
+	return ok.call()
+func _at_shop(id: int, k: int) -> void:
+	var s: Dictionary = Game.poi.stock[id]; var at: Vector3 = s.list[k].p if k < 7 else s.rp; P.global_position = at + Vector3(0, 0.3, 1.2).rotated(Vector3.UP, s.d.yaw); P.yaw = s.d.yaw; P.pitch = -0.15; await wait(0.4)
+
+func s_shophost() -> void:
+	## Pairs with s_shopjoin: one stock for the room, bought and restocked by both.
+	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; Game.gold = 5000; var poi := Game.poi; var id: int = poi.stock.keys()[0]; var other: int = poi.stock.keys()[1]
+	await _at_shop(id, 0); poi.use(); check("the host buys the first thing", _sold(id) == [0] and Game.gold < 5000 and poi.pend.is_empty())
+	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty()))
+	var inv := str(Game.inv); var g := Game.gold; check("what the friend buys is sold here too", await _until(func(): return _sold(id) == [0, 1])); check("and costs the host nothing", str(Game.inv) == inv and Game.gold == g)
+	var old := _goods(id); var far := _goods(other); check("the friend's restock changes these shelves", await _until(func(): return _goods(id) != old and _sold(id).is_empty())); check("and no other shop, at no cost", _goods(other) == far and Game.gold == g); print("  goods ", hash(_goods(id)))
+	old = _goods(id); await _at_shop(id, 7); print("  prompt: ", poi.near.get("text"), " / ", poi.near.get("sub")); await snap(); poi.use(); check("the host restocks", _goods(id) != old and Game.gold == g - 50 + 10 * (1 - Geo.LEVEL[poi.stock[id].d.b])); print("  goods ", hash(_goods(id)))
+	check("the friend leaves", await _until(func(): return Game.puppets.is_empty())); check("a race for one thing has one winner", _sold(id).size() == 1)
+
+func s_shopjoin() -> void:
+	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; Game.gold = 5000; var poi := Game.poi; var id: int = poi.stock.keys()[0]
+	check("sees what was sold before", await _until(func(): return _sold(id) == [0]))
+	var sd: int = poi.stock[id].seed; poi._pay("s%d.0.%d" % [id, sd], 300); check("paid while asking", Game.gold == 4700); Net.to_host("buy", [id, 0, sd]); check("too late: coins come back", await _until(func(): return Game.gold == 5000 and poi.pend.is_empty())); await snap()
+	await _at_shop(id, 1); var it: String = poi.stock[id].list[1].it.substr(2); var n: int = Game.inv.get(it, 0); var pr: int = poi.stock[id].list[1].price; poi.use(); poi.use(); check("buys once, even when pressed twice", await _until(func(): return _sold(id) == [0, 1]) and Game.inv.get(it, 0) == n + 1 and Game.gold == 5000 - pr); await snap()
+	await wait(0.6); var old := _goods(id); await _at_shop(id, 7); poi.use(); check("restocks for everyone", await _until(func(): return _goods(id) != old) and _sold(id).is_empty() and poi.pend.is_empty()); print("  goods ", hash(_goods(id))); old = _goods(id)
+	check("the host's restock arrives", await _until(func(): return _goods(id) != old)); print("  goods ", hash(_goods(id)))
+	var g := Game.gold; poi._pay("lost", 40); check("no answer at all: coins come back", Game.gold == g - 40 and await _until(func(): return Game.gold == g, 7.0))
+	var c: int = poi.nodes.keys().filter(func(q): return poi.nodes[q].d.t == "chest")[0]; poi._pay("c%d" % c, 25); Net.to_host("open", [c]); check("a lootbox opens", await _until(func(): return poi.opened.has(c) and poi.pend.is_empty()) and Game.gold == g - 25)
+	poi._pay("c%d" % c, 25); Net.to_host("open", [c]); check("an open one gives the coins back", await _until(func(): return poi.pend.is_empty()) and Game.gold == g - 25)
+	sd = poi.stock[id].seed; for q in 2: Net.to_host("buy", [id, 2, sd])
+	await _until(func(): return _sold(id) == [2]); await wait(0.3); get_parent().to_title(); await wait(0.5)
 
 func s_cores() -> void:
 	## Every potential icon: museum, bag, practice shelf, tooltip, on the ground, toast.

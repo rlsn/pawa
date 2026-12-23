@@ -21,8 +21,8 @@ func _init() -> void:
 					elif it.begins_with("m:"): mods += 1; rar[Mods.get_mod(it.substr(2)).rar] += 1; if t < 0.1667: early += 1
 		var hi := float(rar[3] + rar[4]) / mods
 		print("per hour: %d kills, %.1f modules (common %.1f, uncommon %.1f, rare %.1f, epic %.1f, legendary %.2f), %.1f potentials, %d coins, longest dry streak %d, first 10 min %.1f" % [kills / HOURS, mods / float(HOURS), rar[0] / float(HOURS), rar[1] / float(HOURS), rar[2] / float(HOURS), rar[3] / float(HOURS), rar[4] / float(HOURS), pots / float(HOURS), gold / HOURS, longest, early / float(HOURS)])
-		check("every kill pays coins (least %d)" % mingold, mingold >= 1); check("modules are occasional (one per %.1f kills)" % (kills / float(mods)), kills / float(mods) > 5.0 and kills / float(mods) < 16.0)
-		check("strong modules stay rare (%.1f%% epic or better)" % (hi * 100), hi < 0.06); check("no endless dry streak", longest < 75); check("signatures never drop from ordinary monsters", rar[5] == 0)
+		check("every kill pays coins (least %d)" % mingold, mingold >= 1); check("modules are occasional (one per %.1f kills)" % (kills / float(mods)), kills / float(mods) > 9.0 and kills / float(mods) < 18.0)
+		check("strong modules stay rare (%.1f%% epic or better)" % (hi * 100), hi < 0.06); check("no endless dry streak", longest < 125); check("signatures never drop from ordinary monsters", rar[5] == 0)
 	var db = load("res://actors/boss_db.gd"); var ok := true; var three := true; var uniq := {}; var spread := {}
 	for b in db.B:
 		uniq[db.B[b].sig] = true; spread[b] = {}

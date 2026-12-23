@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Monsters drop about half as many modules as before.
+- About half as many lootboxes in the world. Every camp still has one, and it is mostly the unguarded ones that are gone.
+- Everyone in a co-op room shops from the same shelves: what one player buys is sold for all, and restocking changes the goods for all. If two players grab the same thing, the slower one gets the coins back. The same goes for opening a lootbox.
+
 ## 0.2.0
 
 The world is new, so metro stations in an old solo game have to be found again. Everything else you own is kept.
