@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1
 
 - Monsters drop about half as many modules as before.
 - About half as many lootboxes in the world. Every camp still has one, and it is mostly the unguarded ones that are gone.
