@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.1
 
 - One loading screen instead of two. A single bar covers the download, the start and building the world, and it keeps moving while the first picture is prepared, which is the longest wait on a first visit. It shows the game's tips from the start, in the language you chose in the game.
 - The build page shows the weather. Hover over it to see what it does, how long it lasts, what comes next and which of your perks help.
