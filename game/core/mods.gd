@@ -85,7 +85,7 @@ static func at(i: int) -> Dictionary:
 	return db[order[clampi(i, 0, order.size() - 1)]]
 
 static func roll(rng: RandomNumberGenerator, tier: float, type := -1) -> String:
-	## Tier (0..6+) shifts rarity weights the way Noita's depth does.
+	## Tier (0..6+) shifts rarity weights towards the rarer modules.
 	if db.is_empty(): _build()
 	var w := [maxf(1.0 - tier * 0.10, 0.28), 0.34 + tier * 0.04, 0.07 + tier * 0.028, 0.009 + tier * 0.012, 0.0008 + tier * 0.0028]
 	for attempt in 24:

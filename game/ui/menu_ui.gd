@@ -2,11 +2,11 @@ class_name MenuUi
 extends Scr
 ## Title and pause share one idea: the options are stops on a line, and a train sits at the one you mean.
 var mode := "title"             # title | pause
-var side := ""                  # "" | settings | join
+var side := ""                  # "" | settings | join | host | new
 var status := ""; var status_bad := false
 var name_in: LineEdit; var code_in: LineEdit
 var train := 0.0; var pick := 0
-var confirm := 0.0
+var lobby: Lobby
 var counted := true
 var side_t := 0.0
 var logo: Texture2D
@@ -19,27 +19,28 @@ func _ready() -> void:
 	name_in = Kit.edit("", Game.settings.name, 14); add_child(name_in); name_in.text_changed.connect(func(t): Game.settings.name = t.strip_edges(); if Loc.is_cjk(t): ui.want_names())
 	code_in = Kit.edit("", "", 6); add_child(code_in); code_in.add_theme_font_size_override("font_size", 30); code_in.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	code_in.text_changed.connect(func(t): var c := code_in.caret_column; code_in.text = t.to_upper(); code_in.caret_column = c); code_in.text_submitted.connect(func(_t): ui.go("join", code_in.text))
+	lobby = Lobby.new(self); add_child(lobby)
 
-func relang() -> void: Kit.style_edit(name_in); Kit.style_edit(code_in); code_in.add_theme_font_size_override("font_size", 30); name_in.placeholder_text = Loc.t("Your name")
+func relang() -> void: lobby.relang(); Kit.style_edit(name_in); Kit.style_edit(code_in); code_in.add_theme_font_size_override("font_size", 30); name_in.placeholder_text = Loc.t("Your name")
 
-func open(m: String) -> void: mode = m; side = ""; confirm = 0.0; status = "" if m == "pause" else status; show_up(); relang()
+func open(m: String) -> void: mode = m; side = ""; status = "" if m == "pause" else status; show_up(); relang()
 func close() -> void: visible = false; side = ""
 
+func _multi() -> void: _side("" if side == "host" else "join")      # hosting is a page of the same stop
 func stops() -> Array:
 	## [id, label, detail, callback]
 	if mode == "title":
 		var s: Dictionary = Game.stats; var old: bool = s.time > 60.0
 		var l := [["solo", "Continue" if old else "Play solo", Loc.f("{0} of {1} bosses   {2} min", [Game.my_bosses.size(), Geo.ARENAS.size(), int(s.time / 60.0)]) if old else Loc.t("The whole world, just you"), func(): ui.go("solo", "")]]
-		if old: l.append(["new", "Click again to erase everything" if confirm > 0.0 else "New game", Loc.t("Start from nothing. This erases your solo progress"), _new_game])
+		l.append(["new", "New game", Loc.t("Start over at the ascension level you choose") if old else Loc.t("Choose how hard it is, from 0 to 10"), func(): _side("new")])
 		l.append_array([
-			["host", "Host a co-op room", Loc.t("Up to 8 players with a code. Everyone starts fresh"), func(): ui.go("host", "")],
-			["join", "Join friends", Loc.t("Type the code under their radar"), func(): _side("join"); if side == "join": code_in.grab_focus.call_deferred()],
+			["join", "Multiplayer", Loc.t("Find a room, open your own, or type a code"), func(): _multi()],
 			["museum", "Museum", Loc.t("Every monster, module and potential, up close"), func(): ui.open_museum()],
 			["look", "Your look", Loc.t("Clothes, hair, hats and colours"), func(): ui.open_look()],
 			["settings", "Settings", Loc.t("Controls, sound, graphics, language"), func(): _side("settings")]])
 		return l
 	var a := [["resume", "Resume", "", func(): ui.close_all()], ["build", "Powers", Loc.t("Rearrange your modules") if Net.online else Loc.t("Rearrange your modules with time stopped"), func(): ui.open_build(true)], ["map", "World map", "", func(): ui.open_map(false)]]
-	if Net.online: a.append(["invite", "Copy invite link", Loc.f("Room {0}", [Net.room]), func(): ui.copy_invite()])
+	if Net.online: a.append(["invite", "Copy invite link", Loc.f("Room {0}", [Net.room]) + "   " + Net.title, func(): ui.copy_invite()])
 	if not Game.practice: a.append(["look", "Your look", Loc.t("Clothes, hair, hats and colours"), func(): ui.open_look()])
 	a.append(["settings", "Settings", Loc.t("Controls, sound, graphics, language"), func(): _side("settings")])
 	a.append(["unstuck", "Unstuck", Loc.t("Back to the last safe place"), func(): ui.close_all(); Game.player.respawn()])
@@ -48,14 +49,10 @@ func stops() -> Array:
 	a.append(["quit", "Save and quit", Loc.t("Rejoin while the room is open to keep your things") if Net.online else Loc.t("Back to the title screen"), func(): ui.on_quit.call()])
 	return a
 
-func _new_game() -> void:
-	if confirm <= 0.0: side = ""; status = ""; confirm = 4.0; return
-	confirm = 0.0; Game.new_game(); ui.go("solo", "")
-
-func _side(s: String) -> void: counted = Count.on(); side = "" if side == s else s; side_t = 0.0; confirm = 0.0; status = ""
+func _side(s: String) -> void: counted = Count.on(); side = "" if side == s else s; side_t = 0.0; status = ""; lobby.opened(side)
 
 func _draw() -> void:
-	hots.clear(); var S := size; side_t += dt; confirm = maxf(confirm - dt, 0.0)
+	hots.clear(); var S := size; side_t += dt
 	var e := rise(); var X := 96.0
 	if mode == "pause": draw_rect(Rect2(Vector2.ZERO, S), Color(Kit.INK, 0.55 * e))
 	draw_texture_rect(shade, Rect2(0, 0, minf(S.x * 0.72, 980.0), S.y), false, Color(1, 1, 1, e))
@@ -71,22 +68,22 @@ func _draw() -> void:
 		Kit.text(self, Vector2(138, 156), Loc.f("Room {0}. The world keeps going while you read this.", [Net.room]) if Net.online else Loc.t("Time has stopped. Take a breath."), 18, Kit.SUN if Net.online else Kit.DIM, "bold", 0, 560, 4)
 	for i in list.size():
 		var it: Array = list[i]; var k := rise(0.05 + i * 0.045); var p := Vector2(X, y0 + i * gap); var r := Rect2(p.x + 18, p.y - gap * 0.5, 440, gap)
-		var h := hot(it[0], r, it[3]); var on: bool = side == it[0]; var lift := maxf(h, 1.0 if on else 0.0)
+		var h := hot(it[0], r, it[3]); var on: bool = side == it[0] or side == "host" and it[0] == "join"; var lift := maxf(h, 1.0 if on else 0.0)
 		Kit.stop(self, p, 9.0 + 3.0 * lift, Kit.HOT, 0.0)
 		var tx := p.x + 42 + lift * 12.0 - (1.0 - k) * 60.0; var two: bool = it[2] != "" and gap > 52.0
-		Kit.text(self, Vector2(tx, p.y + (4 if two else 11)), Loc.t(it[1]), 31, Color(Color.WHITE.lerp(Kit.SUN, lift) if it[0] != "new" or confirm <= 0.0 else Kit.RED, k), "head", 0, 420, 8)
+		Kit.text(self, Vector2(tx, p.y + (4 if two else 11)), Loc.t(it[1]), 31, Color(Color.WHITE.lerp(Kit.SUN, lift), k), "head", 0, 420, 8)
 		if two: Kit.text(self, Vector2(tx + 1, p.y + 26), it[2], 15, Color(1, 1, 1, (0.62 + 0.38 * lift) * k), "body", 0, 430, 4)
 	# the train
 	var ty := y0 + train * gap; Kit.box(self, Rect2(X - 15, ty - 25, 30, 50), Kit.INK, Color(0, 0, 0, 0), 0, 11); Kit.box(self, Rect2(X - 11, ty - 21, 22, 42), Kit.SUN, Color(0, 0, 0, 0), 0, 8); Kit.box(self, Rect2(X - 7, ty - 16, 14, 11), Kit.INK, Color(0, 0, 0, 0), 0, 3)
 	draw_circle(Vector2(X - 4, ty + 14), 2.4, Color.WHITE); draw_circle(Vector2(X + 4, ty + 14), 2.4, Color.WHITE)
-	name_in.visible = mode == "title"; code_in.visible = side == "join"
+	name_in.visible = mode == "title"; code_in.visible = side == "join" and lobby.ask.is_empty()
+	var pk := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); lobby.draw(S, pk); if mode == "pause" and side == "": lobby.rules(S, e)
 	if mode == "title": _card(S, e)
 	else: Kit.keys(self, Vector2(136, S.y - 46), [["Tab", Loc.t("Resume")], ["E", Loc.t("Powers")], ["M", Loc.t("World map")]], e)
 	match side:
 		"settings": _settings(S)
-		"join": _join(S)
 	if status != "": 
-		var sw := minf(Kit.width(status, 17, "bold") + 52, 640.0); var sy := S.y - 176.0
+		var sw := minf(Kit.width(status, 17, "bold") + 52, 640.0); var sy := 246.0 if mode == "title" else S.y - 176.0
 		Kit.plate(self, Rect2(134, sy, sw, 44), Kit.RED if status_bad else Kit.SUN); Kit.text(self, Vector2(160, sy + 28), status, 17, Color.WHITE, "bold", 0, 590)
 
 func _card(S: Vector2, e: float) -> void:
@@ -101,17 +98,9 @@ func _card(S: Vector2, e: float) -> void:
 	var x := S.x - 40.0
 	for i in range(2, -1, -1):
 		var l: Array = Loc.LANGS[i]; var w := Kit.width(l[1], 17, "bold") + 34; x -= w; pill("lang" + l[0], Rect2(x, S.y - 74, w, 38), l[1], Loc.lang == l[0], func(): ui.set_lang(l[0])); x -= 8
-	if side == "settings": return      # the panel covers what follows
+	if side != "": return      # the panel covers what follows
 	if OS.has_feature("web"): var ft := Loc.t("Full screen"); var fw := Kit.width(ft, 17, "bold") + 34; pill("full", Rect2(S.x - 40 - fw, 34, fw, 38), ft, Game.settings.full, func(): ui.set_full(not Game.settings.full))
 	Kit.text(self, Vector2(S.x - 40, S.y - 90), "v" + str(ProjectSettings.get_setting("application/config/version", "dev")), 14, Color(1, 1, 1, 0.75 * e), "bold", 2, 0, 4)
-
-func _join(S: Vector2) -> void:
-	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var r := Rect2(S.x - 520 + (1.0 - k) * 60.0, S.y * 0.5 - 130, 460, 236)
-	Kit.plate(self, r, Kit.ICE, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(34, 50), Loc.t("Room code"), 28, Color(1, 1, 1, k), "head", 0, 390)
-	Kit.text(self, r.position + Vector2(34, 78), Loc.t("Four characters, shown under your friend's radar."), 16, Color(Kit.DIM, k), "body", 0, 400)
-	code_in.position = r.position + Vector2(34, 100); code_in.size = Vector2(190, 60); code_in.modulate.a = k
-	big("joingo", Rect2(r.position + Vector2(240, 100), Vector2(186, 56)), Loc.t("Join"), func(): ui.go("join", code_in.text), Kit.ICE)
-	Kit.text(self, r.position + Vector2(34, 202), Loc.t("An invite link fills this in for you."), 14, Color(Kit.DIM, k), "body", 0, 400)
 
 func _settings(S: Vector2) -> void:
 	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var st: Dictionary = Game.settings
@@ -144,3 +133,7 @@ func _settings(S: Vector2) -> void:
 
 func _set_slider(x: float, id: String, lo: float, hi: float) -> void:
 	Game.settings[id] = lerpf(lo, hi, x); if id == "vol": Sfx.apply_volume()
+
+func _gui_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and side == "join" and e.button_index in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP]: lobby.scroll += 72.0 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -72.0; accept_event(); return
+	super(e)

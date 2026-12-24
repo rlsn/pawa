@@ -1,7 +1,7 @@
 class_name Power
 extends RefCounted
 ## One power: a potential (the "wand") plus an ordered row of modules.
-## The casting rules follow Noita: deck -> hand -> discard, modifiers draw the next card,
+## The casting rules: deck -> hand -> discard, modifiers draw the next card,
 ## triggers open a nested shot that draws its own cards, and drawing past the end wraps.
 ##
 ## A cast returns a shot tree:  shot = [mods:Dictionary, projectiles:Array, formation:Array]
@@ -137,7 +137,7 @@ func _draw(shot: Array, can_wrap: bool) -> void:
 
 func _take(can_wrap: bool) -> int:
 	## Pay for the next playable card and move it to the hand, skipping any the mana pool cannot afford.
-	## As in Noita: only a draw that finds the row already empty may wrap, never one that ran out of mana on the last card.
+	## Only a draw that finds the row already empty may wrap, never one that ran out of mana on the last card.
 	if _still: return -1
 	var skipped := false
 	while true:
@@ -219,7 +219,7 @@ func _meta(shot: Array, m: Dictionary, slot: int) -> void:
 	elif m.has("trig"):
 		if _still or _shot_ahead(): shot[0]["_trig"] = m.trig; if slot >= 0: _draw(shot, true)
 	elif m.has("refresh"):
-		# as in Noita: everything goes back in order, so a multicast around it carries on from the start. A second one finds nothing left.
+		# everything goes back in order, so a multicast around it carries on from the start. A second one finds nothing left.
 		_rt -= REFRESH; discard.append_array(hand); discard.append_array(deck); hand.clear(); deck.clear()
 		if not _refresh: _refresh = true; _fill()
 	elif m.has("cond"):

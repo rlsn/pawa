@@ -16,6 +16,19 @@ server.listen(0, async () => {
   const iv = setInterval(() => b.send(new Uint8Array([0, 1])), 100); await wait(5000); clearInterval(iv);
   assert.equal(b.log.filter(m => m.t === 'host').pop()?.id, 2, 'stalled host is replaced');
   b.close(); await wait(80); assert.ok(a.log.some(m => m.t === 'out' && m.id === 2)); assert.notEqual(a.log.filter(m => m.t === 'host').pop().id, 2, 'leaving host is replaced');
+  // the room list, passwords and the size limit
+  const get = async (h = {}) => { const r = await fetch(`http://localhost:${server.address().port}/rooms`, { headers: h }); return { r, l: (await r.json()).rooms }; };
+  assert.deepEqual((await get()).l, [], 'rooms from older games are not listed');
+  const go = o => new Promise(res => { const w = new WebSocket(url); w.binaryType = 'arraybuffer'; w.log = []; w.onmessage = e => { if (typeof e.data === 'string') { const m = JSON.parse(e.data); w.log.push(m); if (['welcome', 'error', 'locked'].includes(m.t)) { w.m = m; res(w); } } }; w.onopen = () => w.send(JSON.stringify({ t: 'join', ver: '1.0', ...o })); });
+  const h1 = await go({ name: 'Ann', new: { name: 'Friday <b>night', pass: '', asc: 3 } }), h2 = await go({ name: 'Bo', new: { name: 'Secret', pass: 'pw 1', asc: 99 } }); assert.equal(h1.m.name, 'Friday bnight'); assert.equal(h1.m.asc, 3); assert.equal(h2.m.asc, 10); assert.equal(h2.m.locked, true);
+  h1.send(JSON.stringify({ t: 'info', bosses: ['hoa', 'hermit', 'hoa', '<x>', 5] })); h2.send(JSON.stringify({ t: 'info', bosses: 'x' })); await wait(60);
+  const { r: lr, l } = await get({ origin: 'https://x.test' }); assert.equal(lr.headers.get('access-control-allow-origin'), 'https://x.test'); assert.equal(l.length, 2);
+  assert.deepEqual(l[0], { code: h1.m.room, name: 'Friday bnight', host: 'Ann', players: 1, max: 6, locked: false, asc: 3, bosses: ['hoa', 'hermit'], v: '1.0', min: 0 }); assert.ok(l[1].locked && !JSON.stringify(l).includes('pw 1'), 'passwords are never listed');
+  assert.equal((await go({ room: h2.m.room })).m.t, 'locked'); assert.equal((await go({ room: h2.m.room, pass: 'nope' })).m.msg, 'Wrong password'); const in2 = await go({ room: h2.m.room, pass: 'pw 1' }); assert.equal(in2.m.t, 'welcome'); assert.equal(in2.m.asc, 10);
+  in2.send(JSON.stringify({ t: 'info', bosses: ['hoa'] })); await wait(40); assert.deepEqual((await get()).l[1].bosses, [], 'only the host says what is down');
+  assert.match((await go({ room: h1.m.room, ver: '2.0' })).m.msg, /another version/);
+  for (let i = 0; i < 5; i++) assert.equal((await go({ room: h1.m.room, name: 'p' + i })).m.t, 'welcome'); assert.equal((await go({ room: h1.m.room })).m.msg, 'That room is full', 'six at most');
+  for (let i = 0; i < 8; i++) await go({ room: h2.m.room, pass: 'x' + i }); assert.match((await go({ room: h2.m.room, pass: 'pw 1' })).m.msg, /Too many/, 'guessing is slowed down');
   const esc = await fetch(`http://localhost:${server.address().port}/..%2f..%2fserver%2fserver.js`); assert.ok(esc.status >= 400, 'no path traversal');
   const health = await (await fetch(`http://localhost:${server.address().port}/health`)).json(); assert.ok(health.ok); assert.match(health.version, /^\d+\.\d+\.\d+$/, 'reports its version');
   const say = (m, h = {}) => fetch(`http://localhost:${server.address().port}/count`, { method: 'POST', body: typeof m === 'string' ? m : JSON.stringify(m), headers: h }).then(r => r.status);

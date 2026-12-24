@@ -65,6 +65,10 @@ for x in re.findall(STR, re.search(r"TABS := \[(.*?)\]", lu)[1]) + re.findall(r'
 db = read("actors/enemy_db.gd")
 for x in re.findall(r'": ' + STR, re.search(r"TRAIT := \{(.*?)\n\}", db, re.S)[1]): add(x, "museum")
 for x in ["Room does not exist. Check the code, or host a new one", "The server is full", "That room is full", "N", "E", "S", "W"]: add(x, "net")
+for n, d in re.findall(r'\{"n": ' + STR + r', "d": ' + STR, read("world/weather.gd")): add(n, "weather"); add(d, "weather")
+for x in sum(re.findall(r'\[' + STR + ", " + STR + r"\],", re.search(r"RULES := \[(.*?)\n\]", read("core/asc.gd"), re.S)[1]), ()): add(x, "ascension")
+for x in ["In many places", "Only in one place"] + re.findall(r'\["\w+", ' + STR + r", [01]\.0\]", mus): add(x, "museum")
+for x in ["Wrong password", "Too many wrong passwords. Wait a minute", "That room runs another version of the game. Reload the page and try again"]: add(x, "net")
 for junk in ("{0} {1}",): pass
 
 if "--list" in sys.argv:

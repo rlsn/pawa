@@ -13,7 +13,7 @@ func _ready() -> void:
 	var lang := "en"; for a in OS.get_cmdline_user_args(): if a.begins_with("--lang="): lang = a.trim_prefix("--lang=")
 	get_parent().ui.set_lang(lang)
 	if scene == "title":
-		var m: MenuUi = get_parent().ui.menu; await wait(1.6); await snap(); m.hover = "host"; m.kb = true; m._side("settings"); await wait(0.6); await snap(); m._side("join"); await wait(0.6); await snap(); finish(); return
+		var m: MenuUi = get_parent().ui.menu; await wait(1.6); await snap(); m.hover = "join"; m.kb = true; m._side("settings"); await wait(0.6); await snap(); m._side("join"); await wait(0.6); await snap(); finish(); return
 	if scene == "museum":
 		var u: Ui = get_parent().ui; var m := u.museum; await wait(0.5); u.open_museum(); await wait(3.0); await snap()
 		for q in [["mon", "roomba", 2], ["mon", "gull", -1], ["mon", "gridlock", -1], ["mon", "hermit", -1], ["mod", "rushhour", -1], ["mod", "m_fire", -1], ["mod", "spit", -1], ["pot", "1:3", -1], ["pot", "7:4", 1], ["pot", "8:0", -1]]:
@@ -39,7 +39,7 @@ func _ready() -> void:
 				r.rotation.y = PI - 0.4 if page < 2 else 0.5; row.append(r)
 			c.look_at_from_position(Vector3(0, 2.7, 11.6), Vector3(0, 2.5, 0)); await wait(0.3); await snap(); for r in row: r.queue_free()
 		finish(); return
-	if scene in ["newgame", "rhost", "rjoin", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin"]: await call("s_" + scene); finish(); return
+	if scene in ["newgame", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin"]: await call("s_" + scene); finish(); return
 	if scene == "roofs":
 		var m := get_parent(); m.ui.menu.visible = false; m.set_process(false); m.hero.rotation.y = 0.5
 		# where could the hero stand? A flat roof, room for the camera behind, a skyline ahead (-z, a little to the left)
@@ -436,6 +436,54 @@ func s_wxrules() -> void:
 	for b in 11: W.left[b] = 0.0
 	await wait(0.1); check("it moves on by itself", W.kind[0] != "storm" and W.left[0] > 60.0)
 
+func _entry(n: String, host: String, pl: int, lock: bool, asc: int, down: int) -> Dictionary: return {"code": "T%03d" % (n.hash() % 1000), "name": n, "host": host, "players": pl, "max": 6, "locked": lock, "asc": asc, "bosses": Geo.ARENAS.slice(0, down).map(func(a): return a.boss), "v": Net.version()}
+
+func s_lobby() -> void:
+	## The three panels on the title, with a made-up list.
+	var m := get_parent(); var u: Ui = m.ui; m.to_title(); await wait(0.6); var L := u.menu.lobby
+	u.menu._side("new"); await wait(0.5); await snap(); L.level = 7; await wait(0.3); await snap()
+	u.menu._side("host"); await wait(0.5); await snap(); L.closed = true; L.pass_in.text = "hunter2"; L.room_in.text = "Friday night"; L.level = 4; await wait(0.3); await snap()
+	u.menu._side("join"); await wait(0.4); L.next = 1e9; L.state = "ok"; L.list = [_entry("Friday night run", "Biscuit", 3, false, 0, 2), _entry("no mercy", "Turnip", 6, false, 10, 7), _entry("Miso's room", "Miso", 1, true, 4, 0), _entry("beginners welcome", "Pixel", 2, false, 0, 1), _entry("Speedrun?", "Noodle", 4, true, 10, 10), _entry("weather watchers", "Yuzu", 5, false, 7, 5), _entry("late shift", "Mango", 1, false, 2, 3), _entry("one more boss", "Kai", 2, false, 5, 9)]
+	await wait(0.4); await snap(); check("open rooms first, full ones last", not L.shown()[0].locked and L.shown()[-1].players == 6)
+	L.want = 10; check("by level", L.shown().size() == 2); L.want = -1; L.open_only = true; check("without locked ones", L.shown().size() == 6); L.open_only = false; L.find_in.text = "MISO"; check("by name or host", L.shown().size() == 1); await wait(0.3); L.pick(L.shown()[0]); await wait(0.3); check("a locked one asks for its password", L.key_in.visible and not L.ask.is_empty()); await snap()
+	L.find_in.text = ""; L.ask = {}; L.list = []; await wait(0.3); await snap()
+
+func s_roomhost() -> void:
+	## Pairs with s_roomjoin: a locked room at ascension 4, seen in the list, joined with its password.
+	Game.room_save = "user://rooms_h.json"; DirAccess.remove_absolute(Game.room_save); DirAccess.remove_absolute(code_file()); var m := get_parent(); var u: Ui = m.ui; var L := u.menu.lobby; u.menu.name_in.text = "Hosty"
+	u.menu._side("host"); L.room_in.text = "Test room"; L.closed = true; L.pass_in.text = "pw 1"; L.level = 4; L._open_room(); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); check("ascension 4", Game.asc == 4 and Net.title == "Test room"); Weather.I.change(0, "clear", 500.0)
+	Game.gold = 250; Game.stats.kills = 12; Game.stats.deaths = 1; equip(0, ["home", "x2", "spark_t", "m_fire", "fire", "nail", "dmg", "pulse"]); Game.perks = ["umbrella", "static"]; Game.touch(); Game.bosses_down = {"hoa": true, "hermit": true}; Net.tell(Game.bosses_down.keys())
+	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 25.0))
+	await wait(2.5); P.god = false; P.hp = P.max_hp; var hp := P.hp; check("friendly fire reaches the host (%.0f HP left)" % P.hp, await _until(func(): return P.hp < hp - 0.5)); P.god = true
+	check("the friend's level is the same", Game.peer_score.size() == 1); await _until(func(): return Game.puppets.is_empty(), 20.0)
+
+func s_roomjoin() -> void:
+	Game.room_save = "user://rooms_j.json"; DirAccess.remove_absolute(Game.room_save); await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.4); var m := get_parent(); var u: Ui = m.ui; var L := u.menu.lobby; u.menu.name_in.text = "Joiny"; u.menu._side("join"); check("the room is in the list", await _until(func(): return not L.list.is_empty())); var r: Dictionary = L.list.filter(func(q): return q.name == "Test room")[0]; await wait(0.3); await snap()
+	check("with host, lock, level and bosses", r.host == "Hosty" and r.locked and r.asc == 4 and r.bosses.size() == 2); u.menu.code_in.text = r.code; u.go("join", r.code); check("a code alone is not enough", await _until(func(): return not L.ask.is_empty()) and not Game.playing)
+	L.key_in.text = "wrong"; L._enter(); check("neither is a wrong password", await _until(func(): return u.menu.status == Loc.t("Wrong password"))); await snap(); L.ask = r; L.key_in.text = "pw 1"; L._enter(); check("the right one is", await _until(func(): return Game.playing))
+	P = Game.player; P.god = true; P.bot = {"x": false}; go(3, 334); check("same ascension level", Game.asc == 4); check("name card and build arrive", await _until(func(): return Game.peer_powers.size() == 1 and Game.peer_score.get(Game.puppets.keys()[0], [0])[0] == 12)); await wait(0.8); await snap()
+	var id: int = Game.puppets.keys()[0]; check("their score", Game.peer_score[id] == [12, 1, 250]); u.open_build(); await wait(0.6); var B := u.build; B.mouse = u.hud.cards[id].get_center(); B._down(B._at(B.mouse)); await wait(0.4); check("a click opens the card", B.friend == id and B.drag.is_empty())
+	for a in B.areas: if a[1] == "friendbox": B.mouse = a[0].position + Vector2(24 + 45 * 2 + 20, 46 + 48 + 20)
+	B.still = 0.0; await wait(0.3); check("modules explain themselves", B.tip.get("id", "") == "spark_t"); await snap(); B.mouse = B.mouse + Vector2(-90, -48); await wait(0.3); check("so do potentials", B.tip.has("pot")); await snap(); B._down([Rect2(), "friend", id]); check("another click closes it", B.friend == 0); u.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var pu: Puppet = Game.puppets[id]; equip(0, ["pulse"]); P.global_position = pu.global_position + Vector3(0, 0, 6); P.yaw = 0.0; P.pitch = -0.05; await wait(0.6); var h: float = pu.hp
+	for i in 12: P.send([0, [{}, [[Mods.get_mod("pulse").i, 0, 0.0, null]], []], P.center(), (pu.center() - P.center()).normalized(), i, 1.0, 1.0, 1.0, 0.0, 0.0], {}); await wait(0.25)
+	await wait(1.0); m.to_title(); await wait(0.5)
+
+func s_ascend() -> void:
+	## Every rule, compared with the world as it comes.
+	var m := get_parent(); m.start("solo", ""); await wait(0.6); P = Game.player; P.bot = {"x": false}; P.god = true; Enemies.I.paused = true; go(0, 330); var q := P.global_position + Vector3(0, 0, -12); var at := {}
+	for lv in [0, 1, 2, 7, 8, 10]:
+		Game.asc = lv; Game.recompute(); var e := Enemies.I.spawn("thug", q, 0.0); at[lv] = [e.maxhp, e.dm, P.max_hp]; Enemies.I.clear()
+	check("1: 25% more HP", is_equal_approx(at[1][0], at[0][0] * 1.25)); check("2: 20% more damage", is_equal_approx(at[2][1], at[0][1] * 1.2)); check("8: 30% less of you", is_equal_approx(at[8][2], at[0][2] * 0.7)); check("10: all of it together", is_equal_approx(at[10][0], at[0][0] * 1.25 * 1.3) and is_equal_approx(at[10][1], at[0][1] * 1.44))
+	Game.asc = 3; P.hp = 10.0; P.heal(10.0, false); check("3: healing is weaker", is_equal_approx(P.hp, 16.0)); Game.asc = 5; check("6: prices (5: %d" % Pois.heart_price() + ")", Pois.heart_price() == 120); Game.asc = 6; check("6: %d" % Pois.heart_price(), Pois.heart_price() == 180)
+	Game.asc = 4; Game.recompute(); P.god = false; P.hp = P.max_hp; P.iframe = 0.0; Combat.I.explode(P.center() + Vector3(1, 0, 0), 4.0, 400.0, 0, Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P)); check("4: your own blast hurts, but not by much (%.0f)" % P.hp, P.hp < 90.0 and P.hp >= 80.0); Game.asc = 3; P.hp = P.max_hp; P.iframe = 0.0; Combat.I.explode(P.center() + Vector3(1, 0, 0), 4.0, 400.0, 0, Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P)); check("below 4 it does not", P.hp == P.max_hp); P.god = true
+	Game.asc = 9; Weather.I.reset(); var sun := 0; for i in 300: sun += int(Weather.I._pick(i % 11, "") == "clear")
+	check("9: no clear skies", sun == 0 and not Weather.I.kind.has("clear"))
+	Game.asc = 7; Game.save(); Game.asc = 0; Game.load_save(); check("a saved game keeps its level", Game.asc == 7); Game.ui.open_pause(); await wait(0.5); await snap(); Game.ui.close_all(); await wait(0.4); await snap(); Game.enter_practice(); check("the practice room is level 0", Game.asc == 0); Game.leave_practice(); check("and gives it back", Game.asc == 7)
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; Game.ui.open_build(); Game.ui.want_lock = false; await wait(0.2); check("a late mouse still gets a cursor", Game.ui.held()); await snap(); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
 func s_wxhost() -> void:
 	## Pairs with s_wxjoin.
 	Game.room_save = "user://rooms_h.json"; DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
@@ -582,13 +630,21 @@ func _rich() -> void:
 func _poor() -> bool: return Game.gold < 40 and Game.hearts == 0 and not Game.inv.has("nuke") and Game.my_bosses.is_empty() and Game.powers[0].slots[0] == "spark"
 func _is_rich() -> bool: return Game.gold >= 500 and Game.hearts == 3 and Game.inv == {"nuke": 4.0} or Game.inv == {"nuke": 4} and Game.my_bosses.has("hermit") and Game.powers[0].slots[0] == "omega"
 
+func s_fps() -> void:
+	## The chat line without a room: commands work, talking does not, and -fps is remembered.
+	var c: ChatUi = Game.ui.chat; var say := func(t: String): c.open(); c.line.text = t; c.send()
+	Game.settings.fps = false; await wait(0.5); await tap(KEY_ENTER); check("Enter opens the line alone too", Game.typing and c.visible and c.line.has_focus()); await wait(0.2); await snap()
+	c.line.text = "-fps"; await tap(KEY_ENTER); await wait(0.3); check("-fps turns it on, without a word", Game.settings.fps and not Game.typing and c.log.is_empty()); await snap()
+	say.call("hello?"); say.call("-ping"); say.call("-dance"); await wait(0.2); print("  ", c.log.map(func(q): return q.text)); check("three answers", c.log.size() == 3); await snap()
+	Game.ui.open_build(); await wait(0.5); await snap(); Game.ui.close_all(); say.call("-FPS"); check("and off again", not Game.settings.fps); await wait(0.3); await snap()
+
 func s_newgame() -> void:
 	## New game from the title: a second click, an untouched world, nothing left over.
 	Game.room_save = "user://rooms_test.json"; DirAccess.remove_absolute(Game.room_save); _rich(); Game.save(); var m := get_parent(); var u: Ui = m.ui; u.set_lang("en"); m.to_title(); await wait(1.0); await snap()
-	u.menu._new_game(); await wait(0.4); check("the first click only asks", _is_rich() and u.in_title()); await snap(); await wait(4.2); check("and forgets after a while", u.menu.confirm <= 0.0 and _is_rich())
+	u.menu._side("new"); u.menu.lobby.level = 3; await wait(0.5); check("choosing a level changes nothing yet", _is_rich() and u.in_title() and Game.asc == 0); await snap()
 	m.start("solo", ""); await wait(0.6); P = Game.player; P.god = true; var k: Vector2i = World.I.data.props.keys()[0]; var t: String = World.I.data.props[k].keys()[0]; var was: Transform3D = World.I.prop_mm[k][t].get_instance_transform(0)
 	World.I.break_prop(k.x, k.y, t, 0, 1); Game.poi.opened[Game.poi.nodes.keys().filter(func(i): return Game.poi.nodes[i].d.t == "chest")[0]] = 1.0; Enemies.I.apply_camps([[0, 900]]); Game.drops.add(Vector3(0, 9, 330), 0, ["cola"], 9100); m.to_title(); await wait(0.4)
-	check("quitting and continuing keeps everything", _is_rich()); u.menu._new_game(); u.menu._new_game(); await wait(0.8); P = Game.player; P.god = true
+	check("quitting and continuing keeps everything", _is_rich()); u.menu._side("new"); u.menu.lobby.level = 3; await wait(0.3); u.menu._press(u.menu._hit("newgo")); check("ascension 3 it is", Game.asc == 3); await wait(0.8); P = Game.player; P.god = true
 	check("a new game starts with nothing", Game.playing and _poor() and is_equal_approx(P.max_hp, 100.0) and Game.color == 5)
 	check("in an untouched world", World.I.dead_props.is_empty() and Game.poi.opened.is_empty() and Enemies.I.camp_sync().is_empty() and Game.drops.items.is_empty() and Game.bosses_down.is_empty())
 	check("broken things stand where they stood", World.I.prop_mm[k][t].get_instance_transform(0).is_equal_approx(was)); await wait(0.6); check("and are solid again", not World.I.prop_body.is_empty())

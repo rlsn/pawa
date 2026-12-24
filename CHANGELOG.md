@@ -4,6 +4,14 @@
 
 - The copying modules have their own names again, and new pictures: First Impression (was Alpha), Last Laugh (Gamma), Everything Everywhere (Omega), Sneak Preview (Tau), Neighbour's Wi-Fi (Zeta), The Works (Mu), Class Reunion (Phi) and Block Party (Sigma).
 - So do the ones that multiply: Copy-Paste (was Divide by 2), Reply All (3), Mailing List (4) and Gone Viral (10). What they all do is unchanged.
+- Weather is part of the fight. Every region has its own, and it keeps changing: seven shared kinds, from rain and thunderstorms to heat waves and falling stars, and one of its own for each region, some of them not very natural. It works on you and on monsters. The sign next to the map says what it is now and what comes next, and the museum has a page about it.
+- Six perks against the weather, or for it: Rubber Soles, Lightning Rod, Allergy Shots, SPF 5000, Umbrella and Storm Chaser. Three new modules: Weather Report, Rain Dance and Layered Clothing.
+- Ascension: choose a level from 0 to 10 for a new world. Each level adds a harder rule and keeps the ones before it. Level 0 is the game as it was, and the level stays the same for the whole run.
+- "Multiplayer" on the title screen lists every open room with its name, host, ascension level, bosses beaten and players. Search it, filter it by ascension level, or type a code. Rooms can be open to everybody or locked with a password. Locked rooms are in the list too, so your room's name and your player name can be seen by anybody.
+- A room holds six players instead of eight.
+- Name cards show each friend's kills, deaths and coins. Click one on the build page to see their powers, and hover to read the modules.
+- `-fps` in the chat shows or hides the frame rate. Enter also opens the line when you play alone, for commands.
+- Fixed: the practice room opened the build page without a mouse cursor.
 
 ## 0.2.2
 
@@ -32,13 +40,13 @@ The world is new, so metro stations in an old solo game have to be found again. 
 - Tab opens and closes the menu without leaving full screen.
 - The perk that paid a coin every second is gone. A saved game that had it gets a new choice.
 - Being knocked out brings you to the nearest metro station you know.
-- Noita's Greek modules: Tau, Zeta, Mu, Phi and Sigma join Alpha, Gamma and Omega (which used to be called First Impression, Last Laugh and Everything Everywhere).
+- More copying modules: Tau, Zeta, Mu, Phi and Sigma join Alpha, Gamma and Omega (which used to be called First Impression, Last Laugh and Everything Everywhere).
 - Divide by 2, 3, 4 and 10. Several in a row multiply, and they work on any module. Copy-Paste and Reply All became Divide by 2 and 3.
 - More logic: Otherwise and End If, so a condition can rule over whole groups of modules, If: Crowded Sky, Echo, Random Pick, Same Again, Lucky Dip and Everyone, Now.
 - Recoil: every projectile pushes you away from your aim, big ones harder. On the ground your feet hold, in the air it can carry you. Kickback, Shock Absorber, Reverse Gear and Newton's Third Law change it or turn it into damage.
 - Statics are their own kind of module: blasts, circles and zones that stay where they are cast and have no recoil. Nine new ones: Hot Take, Gas Leak, Short Circuit, Campfire, Popcorn, Personal Raincloud, Crowd Control, Beehive and Passive Aggression.
-- Refresh works as in Noita: it puts every module back in order, so a multicast around it plays the row again, once per cast.
-- Wrapping follows Noita's rules exactly, checked against a separate model on thousands of random builds. A draw that runs out of mana on the last module no longer wraps, Everyone, Now can wrap, Divide, Tau and Add Trigger no longer reach past the end of the row, and a condition that holds drops its Otherwise branch at once.
+- Refresh puts every module back in order, so a multicast around it plays the row again, once per cast.
+- The wrapping rules are stricter, and checked against a separate model on thousands of random builds. A draw that runs out of mana on the last module no longer wraps, Everyone, Now can wrap, Divide, Tau and Add Trigger no longer reach past the end of the row, and a condition that holds drops its Otherwise branch at once.
 - 14 more damage, crit and speed modifiers: Creatine, Personal Trainer, Performance Review, All-Nighter, Road Rage, Skip Leg Day, Tunnel Vision, Overkill, Grease Trap, Cold Case, Food Critic, Express Delivery, Second Thoughts and Speeding Ticket.
 - Add Trigger, Add Timer and Last Words are logic modules now.
 - Copies can copy other copies. One cast can hold 64 projectiles, up from 48.

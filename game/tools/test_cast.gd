@@ -20,7 +20,7 @@ func ok(name: String, got, want) -> void:
 		fails += 1
 		print("FAIL ", name, "\n   got  ", got, "\n   want ", want)
 
-# ---- Noita's draw rules written down once more, on their own, to compare against
+# ---- the draw rules written down once more, on their own, to compare against
 var R := {}
 func _r_take(wrap: bool) -> int:      # 1 played, 0 could not pay, -1 nothing there
 	if R.deck.is_empty():
@@ -58,9 +58,9 @@ func _model() -> void:
 			if c == 3: p.mana = full; R.mana = full
 			p.wait_rech = 0.0; var got := [ids(p.cast()), p.wait_rech > 0.0]; var want := _r_cast(casts); wraps += int(R.reload)
 			if str(got) != str(want) or p.mana != R.mana:
-				bad += 1; if bad <= 3: print("differs: ", row, " casts ", casts, " mana ", full, " at cast ", c, "\n   ours  ", got, " ", p.mana, "\n   noita ", want, " ", R.mana)
+				bad += 1; if bad <= 3: print("differs: ", row, " casts ", casts, " mana ", full, " at cast ", c, "\n   ours  ", got, " ", p.mana, "\n   model ", want, " ", R.mana)
 				break
-	print("compared with Noita: 4000 builds, %d wraps" % wraps); ok("4000 random builds cast exactly as in Noita (%d wraps)" % wraps, bad, 0)
+	print("compared with the model: 4000 builds, %d wraps" % wraps); ok("4000 random builds cast exactly as the model does (%d wraps)" % wraps, bad, 0)
 
 func _init() -> void:
 	var p := pw(["spark", "fire"])

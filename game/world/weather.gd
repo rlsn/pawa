@@ -94,7 +94,8 @@ static func odds(b: int) -> Dictionary:
 
 # ------------------------------------------------------------------ turning
 func _pick(b: int, after: String) -> String:
-	var o := odds(b); o.erase(after); var sum := 0.0
+	var o := odds(b); o.erase(after); if Asc.on(9): o.erase("clear")
+	var sum := 0.0
 	for k in o: sum += o[k]
 	var r := rng.randf() * sum
 	for k in o:
@@ -106,7 +107,7 @@ func reset() -> void:
 	## A new day everywhere. It always starts fine at home.
 	falling.clear(); clouds.clear(); devils.clear(); ev_t.clear(); told.clear(); at_biome = -1
 	for b in kind.size():
-		kind[b] = "clear" if b == Geo.B.PLAINS or Game.practice else _pick(b, ""); next[b] = _pick(b, kind[b]); left[b] = 100.0 if b == Geo.B.PLAINS else rng.randf_range(30.0, 150.0); ang[b] = rng.randf() * TAU
+		kind[b] = "clear" if b == Geo.B.PLAINS and not Asc.on(9) or Game.practice else _pick(b, ""); next[b] = _pick(b, kind[b]); left[b] = 100.0 if b == Geo.B.PLAINS else rng.randf_range(30.0, 150.0); ang[b] = rng.randf() * TAU
 
 func change(b: int, k: String, secs := 0.0) -> void:
 	## Host only.
@@ -206,12 +207,12 @@ func _land(f: Dictionary) -> void:
 			Fx.sparks(q, c, 22, 14.0); Fx.shell(q, r, c, 0.3); Fx.light(q + Vector3.UP * 2.0, c, 7.0, 26.0, 0.3)
 			var d := World.I.cam_pos.distance_to(q); flash = maxf(flash, clampf(1.1 - d / 120.0, 0.25, 0.8)); Sfx.play("thunder", clampf(-2.0 - d * 0.12, -20.0, -2.0), randf_range(0.85, 1.15)); Fx.I.add_shake(0.35 / (1.0 + d * 0.08))
 		"star": Fx.boom(q, r, 0, c); Sfx.at("boom", q, -4.0, 1.3); Sfx.at("coin", q, 0.0); if Net.is_host: Game.host_drop(q + Vector3.UP, [], int(5 + lv * 3))
-		"bomb": Fx.boom(q, r, 1, c); Sfx.at("boom", q, 0.0); Fx.debris(q, Color("3a2420"), 10, 10.0); Combat.I.add_zone("fire", q, r * 0.7, 4.0, 9.0 + lv, 0, Combat.I.hostile_ctx(null, 1.0)); clouds.append([q, r * 0.7, clock + 4.0, 10.0 + lv * 5.0, 1])
-		"spore": Fx.shell(q, r, c, 0.5); Fx.smoke(q + Vector3.UP, c, 10, 2.6, 0.8); Sfx.at("splash", q, -8.0, 0.7); Combat.I.add_zone("tox", q, r, 6.0, 7.0 + lv, 0, Combat.I.hostile_ctx(null, 1.0)); clouds.append([q, r, clock + 6.0, 9.0 + lv * 5.0, 8]); return
+		"bomb": Fx.boom(q, r, 1, c); Sfx.at("boom", q, 0.0); Fx.debris(q, Color("3a2420"), 10, 10.0); Combat.I.add_zone("fire", q, r * 0.7, 4.0, (9.0 + lv) * Asc.weather(), 0, Combat.I.hostile_ctx(null, 1.0)); clouds.append([q, r * 0.7, clock + 4.0, 10.0 + lv * 5.0, 1])
+		"spore": Fx.shell(q, r, c, 0.5); Fx.smoke(q + Vector3.UP, c, 10, 2.6, 0.8); Sfx.at("splash", q, -8.0, 0.7); Combat.I.add_zone("tox", q, r, 6.0, (7.0 + lv) * Asc.weather(), 0, Combat.I.hostile_ctx(null, 1.0)); clouds.append([q, r, clock + 6.0, 9.0 + lv * 5.0, 8]); return
 	var p := Game.player; var o := p.center() - q
 	if o.length() < r + 0.4 and f.by == 0:
 		if f.ev == "bolt": p.fx.shocked()
-		if not Game.has("umbrella"): if p.can_be_hit(): p.hurt((17.0 if f.ev != "star" else 14.0) * (1.0 + lv * 0.09), el, (o.normalized() + Vector3.UP * 0.6) * 9.0, null)
+		if not Game.has("umbrella"): if p.can_be_hit(): p.hurt((17.0 if f.ev != "star" else 14.0) * (1.0 + lv * 0.09) * Asc.weather(), el, (o.normalized() + Vector3.UP * 0.6) * 9.0, null)
 		else: Fx.shell(p.center() + Vector3.UP * 0.6, 1.6, Color("6ab8ff"), 0.3); Sfx.play("bounce", -8.0)
 	for e in Enemies.I.units.duplicate():
 		if e.dead or e.center().distance_to(q) > r + e.rad: continue

@@ -255,6 +255,7 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 	for _i in 24:
 		var h := _ray(from, from + dir * left, (1 | 8 | 4) if c.team == 0 else (1 | 8), excl)
 		var to: Vector3 = h.position if h else from + dir * left
+		if not c.auth and Asc.on(4) and c.src is Puppet and Geometry3D.get_closest_point_to_segment(Game.player.center(), from, to).distance_to(Game.player.center()) < 0.7: Asc.friendly(c, p.dmg, dir * p.kb)
 		if c.team == 1 and Game.player and not ended:
 			var pc: Vector3 = Game.player.center()
 			var cp := Geometry3D.get_closest_point_to_segment(pc, from, to)
@@ -513,6 +514,9 @@ func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 				if p.pierce > 0: p.pierce -= 1; return false
 				_finish(p, -p.vel.normalized(), t); return true
 		return false
+	if not c.auth and Asc.on(4) and c.src is Puppet and not p.hit.has(-1):
+		var me: Vector3 = Game.player.center()
+		if Geometry3D.get_closest_point_to_segment(me, a, b).distance_to(me) < p.r + 0.42: p.hit[-1] = true; Asc.friendly(c, p.dmg, p.vel.normalized() * p.kb)
 	var seg := b - a; var L := seg.length()
 	for e: Enemy in Enemies.I.list:
 		var ox := e.position.x - a.x
@@ -648,6 +652,7 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 	Fx.boom(pos, r, el, col)
 	Sfx.at("boom_big" if r > 6.5 else "boom", pos, clampf(-8.0 + r, -8.0, 4.0))
 	if c.team == 0:
+		if Asc.on(4) and Game.player and Game.player.center().distance_to(pos) < r: Asc.friendly(c, dmg, (Game.player.center() - pos).normalized() * kb)
 		if c.auth:
 			for e in Enemies.I.list:
 				if e.dead: continue

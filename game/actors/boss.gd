@@ -51,8 +51,8 @@ func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> v
 	def = {"n": Geo.BOSS_NAME[t], "ai": "boss", "sp": inf.sp, "rng": [0, 99], "gold": 0, "rig": ["", "8a8f9c"], "split": false}
 	rad = inf.r; half = inf.h; flying = t in ["abszero", "algorithm", "gridlock", "headhunter", "innerpeace", "bluescreen"]
 	var n := maxi(Game.players().size(), 1)
-	maxhp = health(t) * (1.0 + 0.05 * Game.tier()) * (1.0 + 0.75 * (n - 1)); hp = maxhp
-	dm = 0.85 * (1.0 + 0.075 * (Geo.boss_level(t) - 1))
+	maxhp = health(t) * (1.0 + 0.05 * Game.tier()) * (1.0 + 0.75 * (n - 1)) * Asc.hp(true); hp = maxhp
+	dm = 0.85 * (1.0 + 0.075 * (Geo.boss_level(t) - 1)) * Asc.dmg()
 	arena = p; home = p; position = p; net_pos = p; last_pos = p
 	for a in Geo.ARENAS: if a.boss == t: arena_r = a.r
 	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.1, "rech": 0.1, "mana": 99999, "regen": 9999, "cap": 16, "spread": 2.0, "always": "", "affix": {}}, [])
@@ -437,7 +437,7 @@ func host_tick(dt: float) -> void:
 		_act("phase", [2, {"hoa": "THE HOMEOWNERS call an emergency meeting", "oldgrowth": "OLD GROWTH calls the forest", "abszero": "ABSOLUTE ZERO opens every window", "gridlock": "THE GRIDLOCK: rush hour begins", "meltdown": "MELTDOWN is no longer contained", "hermit": "HERMIT CRUISE sounds the horn", "headhunter": "THE HEADHUNTER opens every position", "innerpeace": "INNER PEACE has lost its patience", "burnrate": "BURN RATE: the runway is on fire", "bluescreen": "BLUE SCREEN is not responding", "algorithm": "THE ALGORITHM has optimised itself"}[type]])
 		act_cd = 2.0; _phase2()
 	_move(dt * (0.4 if frozen else 1.0))
-	act_cd -= dt * (0.5 if frozen else 1.0)
+	act_cd -= dt * (0.5 if frozen else 1.0) * (1.25 if Asc.on(7) else 1.0)
 	if act_cd <= 0.0:
 		var pool: Array = {"hoa": ["mow", "fines", "sprinkle", "stomp"], "oldgrowth": ["roots", "stomp", "seeds", "charge"], "abszero": ["spiral", "pillars", "lances", "nova"], "gridlock": ["tires", "horn", "breach"], "meltdown": ["hop", "spew", "beams", "hop"],
 			"hermit": ["slam", "boats", "spin", "hide", "scuttle"], "headhunter": ["reap", "offers", "ambush", "souls"], "innerpeace": ["petals", "gong", "inhale", "lotus"], "burnrate": ["meteors", "fissure", "quake", "vent"], "bluescreen": ["crash", "popups", "scan", "tiles"], "algorithm": ["mirror", "ads", "grid", "mark", "recommend", "mirror"]}[type]

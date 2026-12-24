@@ -72,8 +72,8 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	var sc := 1.0 + (0.28 if el >= 0 else 0.0)
 	rad = def.r * sc; half = maxf(def.h, 0.05) * sc; flying = def.ai == "fly"
 	var players := maxi(Game.players().size(), 1)
-	maxhp = def.hp * (1.0 + 0.42 * lv) * (3.2 if el >= 0 else 1.0) * (1.0 + 0.4 * (players - 1)); hp = maxhp
-	dm = 0.82 * (1.0 + 0.16 * lv) * (1.25 if el >= 0 else 1.0)
+	maxhp = def.hp * (1.0 + 0.42 * lv) * (3.2 if el >= 0 else 1.0) * (1.0 + 0.4 * (players - 1)) * Asc.hp(false); hp = maxhp
+	dm = 0.82 * (1.0 + 0.16 * lv) * (1.25 if el >= 0 else 1.0) * Asc.dmg()
 	if not boss: dm *= lerpf(0.6, 1.0, clampf(lv / 1.5, 0.0, 1.0))   # the starter area forgives
 	position = p; net_pos = p; last_pos = p
 	var r: Array = def.rig
@@ -179,7 +179,7 @@ func host_tick(dt: float) -> void:
 	frozen = frz > 0.0
 	hpf = clampf(hp / maxhp, 0, 1)
 	if hp <= 0.0: Enemies.I.kill(self, credit.keys().reduce(func(a, b): return a if credit[a] >= credit[b] else b) if not credit.is_empty() else 0); return      # burnt or poisoned: whoever did the most
-	var slow: float = Combat.I.slow_at(global_position) * (1.0 - chill * 0.55) * wx.get("rate", 1.0)
+	var slow: float = Combat.I.slow_at(global_position) * (1.0 - chill * 0.55) * wx.get("rate", 1.0) * Asc.pace()
 	if frozen or stun > 0.0: _physics(Vector3.ZERO, dt); winding = false; return
 	if def.has("ward"): _ward(dt)
 	power.tick(dt * slow)

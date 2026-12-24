@@ -64,7 +64,7 @@ func show_title() -> void:
 	loading.visible = false; museum.close(); close_all(false); Game.ui_open = true; want_lock = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.status = ""; menu.open("title")
 	if OS.has_feature("web"):
 		var c = JavaScriptBridge.eval("new URLSearchParams(location.search).get('room')||''", true)
-		if c: menu.code_in.text = str(c).to_upper().left(6); menu.side = "join"; say(Loc.f("You're invited to room {0}. Press Join.", [menu.code_in.text]))
+		if c: menu.code_in.text = str(c).to_upper().left(6); menu._side("join"); menu.lobby.key_in.text = str(JavaScriptBridge.eval("new URLSearchParams(location.hash.slice(1)).get('p')||''", true)); say(Loc.f("You're invited to room {0}. Press Join.", [menu.code_in.text]))
 
 func go(mode: String, code: String) -> void:
 	if mode == "join" and code.strip_edges().length() < 3: say(Loc.t("Type the room code first."), true); return
@@ -81,7 +81,7 @@ func apply_quality(q: int) -> void:
 
 func copy_invite() -> void:
 	var u := Net.room
-	if OS.has_feature("web"): u = str(JavaScriptBridge.eval("location.origin+location.pathname", true)) + "?room=" + Net.room
+	if OS.has_feature("web"): u = str(JavaScriptBridge.eval("location.origin+location.pathname", true)) + "?room=" + Net.room + ("#p=" + Net.pass_word.uri_encode() if Net.pass_word != "" else "")      # what comes after # never leaves the browser
 	DisplayServer.clipboard_set(u); menu.status = Loc.f("Copied: {0}", [u]); menu.status_bad = false
 
 func open_museum() -> void: menu.close(); museum.open()
@@ -171,7 +171,7 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
 			KEY_ENTER, KEY_KP_ENTER:
-				if not Game.ui_open and Net.online: chat.open(); get_viewport().set_input_as_handled()
+				if not Game.ui_open: chat.open(); get_viewport().set_input_as_handled()
 			KEY_E:
 				if build.visible: close_all()
 				else: open_build()
@@ -191,6 +191,8 @@ func _input(e: InputEvent) -> void:
 func _process(dt: float) -> void:
 	# browsers release the pointer on Esc without telling the game
 	lock_t -= dt; pointer.queue_redraw()
+	# and they grant it late: a panel may be open by the time we get it. Then it keeps the mouse and shows our cursor
+	if Game.playing and Game.ui_open and not want_lock and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _panel() != null: _hold(Vector2(pointer.size.x - build.dock_w() * 0.5, pointer.size.y * 0.5) if build.visible else pointer.size * 0.5)
 	if Game.playing and want_lock and not soft and lock_t <= 0.0 and tries > 0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not Game.ui_open: tries -= 1; lock_t = 0.4; asked = Time.get_ticks_msec(); Input.mouse_mode = Input.MOUSE_MODE_CAPTURED      # going full screen can swallow the first request
 	if full_t >= 0.0:
 		full_t = maxf(full_t - dt, 0.0)

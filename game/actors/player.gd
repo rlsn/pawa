@@ -1,6 +1,6 @@
 class_name Player
 extends CharacterBody3D
-## The local player. Tuned for Risk of Rain-style control: instant ground response, strong air
+## The local player. Tuned for quick control: instant ground response, strong air
 ## control, double jump, i-frame dash, and a camera that never fights you.
 
 const WALK := 8.6
@@ -286,7 +286,7 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false) -> void:
 func heal(v: float, show: bool) -> void:
 	if down: return
 	var was := hp
-	hp = minf(hp + v, max_hp)
+	hp = minf(hp + v * Asc.heal(), max_hp)
 	if show and hp - was >= 1.0: Fx.number(center() + Vector3.UP, hp - was, Color("7dff9a"), false, "+%d" % roundi(hp - was)); for i in 4: Fx.p(center() + Fx.rv() * 0.6, Vector3(0, 2.2, 0), Color("7dff9a"), 0.6, 0.2, 0.02)
 
 func _status(dt: float) -> void:
@@ -300,7 +300,7 @@ func _status(dt: float) -> void:
 	if burn > 0.0: burn -= dt; hurt(4.5 * dt, 1, Vector3.ZERO, null, true)
 	if tox > 0.0: tox -= dt; hurt(2.6 * dt, 8, Vector3.ZERO, null, true)
 	var r: float = Game.stat("hps") + (max_hp * 0.05 if hurt_t > 6.0 else 0.0) + max_hp * Weather.K[Weather.I.here].get("heal", 0.0)
-	if r > 0.0 and hp > 0: hp = minf(hp + r * dt, max_hp)
+	if r > 0.0 and hp > 0: hp = minf(hp + r * dt * Asc.heal(), max_hp)
 
 var roof_t := 0.0; var roofed := false; var cold := 0.0
 func _exposed(dt: float) -> void:

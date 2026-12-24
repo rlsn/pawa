@@ -1,6 +1,6 @@
 class_name ChatUi
 extends Control
-## Room chat and room news, in one feed on the left. Enter opens a line, Enter sends it.
+## Room chat and room news, in one feed on the left. Enter opens a line, Enter sends it. Alone it only takes commands.
 ## The world keeps running and so do you, on momentum. Pickup messages move up to make room, see lift.
 const KEEP := 9.0              # seconds a line stays on screen
 const MAX := 120               # characters
@@ -18,21 +18,24 @@ func _ready() -> void:
 
 func clear() -> void: log.clear(); heard.clear(); close()
 func open() -> void:
-	Game.typing = true; Kit.style_edit(line); line.placeholder_text = Loc.t("Say something"); line.text = ""; line.visible = true; line.grab_focus()
+	Game.typing = true; Kit.style_edit(line); line.placeholder_text = Loc.t("Say something") if Net.online else Loc.t("Type a command, like -fps"); line.text = ""; line.visible = true; line.grab_focus()
 func close() -> void:
 	Game.typing = false; line.release_focus(); line.visible = false
 
 func send() -> void:
 	var t := tidy(line.text); close(); get_viewport().set_input_as_handled()
-	if t == "" or not Net.online or command(t): return
+	if t == "" or command(t): return
+	if not Net.online: note(Loc.t("Nobody else is here. Type a command, like -fps")); return
 	Net.cast_all("chat", [t])
 
 func command(t: String) -> bool:
 	## "-ping" and friends are for you alone and are never sent. "-_-" is not a command, it is a face.
 	var w := t.trim_prefix("-").to_lower(); if not t.begins_with("-") or w.is_empty() or not w.is_valid_ascii_identifier() or w.begins_with("_"): return false
 	match w:
+		"fps": Game.settings.fps = not Game.settings.fps; Game.save()
+		"ping" when not Net.online: note(Loc.t("You are playing alone, so there is no ping"))
 		"ping": Net.ponged.connect(func(): note(Loc.f("Ping: {0} ms to the room server", [Net.ping_ms])), CONNECT_ONE_SHOT); Net.ping()
-		_: note(Loc.f("There is no {0} command. Try -ping", ["-" + w]))
+		_: note(Loc.f("There is no {0} command. Try -ping or -fps", ["-" + w]))
 	return true
 
 func note(t: String, col := Kit.ICE) -> void:
@@ -58,13 +61,14 @@ func heard_from(from: int, a: Array) -> void:
 	if not me: Sfx.play("ui", -4.0)
 
 func _process(_dt: float) -> void:
-	visible = Game.playing and Net.online and (Game.typing or not Game.ui_open)
+	if not Game.playing and not Net.online and not log.is_empty(): clear()
+	visible = Game.playing and (Game.typing or not Game.ui_open)
 	if Game.typing and (not visible or not line.has_focus()): close()
 	if visible: queue_redraw()
 	else: lift = 0.0
 
 func _draw() -> void:
-	var S := size; var x := 36.0; var y0 := S.y - 186.0; var y := y0; var top := minf(170.0 + Game.puppets.size() * 54.0, y0 - 170.0); var now := Time.get_ticks_msec() / 1000.0
+	var S := size; var x := 36.0; var y0 := S.y - 186.0; var y := y0; var top := minf(170.0 + Game.puppets.size() * 73.0, y0 - 170.0); var now := Time.get_ticks_msec() / 1000.0
 	if Game.typing:
 		Kit.plate(self, Rect2(x, y - 44, W, 44), Game.HERO_COLORS[Game.color]); line.position = Vector2(x + 22, y - 42); line.size = Vector2(W - 100, 40); Kit.key(self, Vector2(x + W - 66, y - 22), "Enter")
 		y -= 54.0
