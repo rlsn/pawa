@@ -89,7 +89,7 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	if not boss: dm *= lerpf(0.6, 1.0, clampf(lv / 1.5, 0.0, 1.0))   # the starter area forgives
 	position = p; net_pos = p; last_pos = p
 	var r: Array = def.rig
-	if type == "fake": rig = Look.of(_who()); rig.scale *= sc; rig.swim = p.x > 1900.0; rig.under = rig.swim
+	if type == "fake": rig = Look.of(_who()); rig.scale *= sc; rig.swim = Geo.where(p) == 3; rig.under = rig.swim
 	else: rig = Rig.new().build(r[0], Color(r[1]), Color(r[2]), Color(r[3]), Color(r[4]) if el < 0 else EnemyDB.ELITE[el].c, sc * def.get("k", 1.0))
 	add_child(rig)
 	if el >= 0: aura = Color(EnemyDB.ELITE[el].c, 0.9)
@@ -213,7 +213,7 @@ func top_hand() -> int: return credit.keys().reduce(func(a, b): return a if cred
 
 func _soak(wx: Dictionary, dt: float) -> void:
 	## The weather does not care how big you are.
-	if wx.has("wet") or position.x > 1900.0 and Geo.realm_at(position.x, position.z) == 3: wet = maxf(wet, 0.6); burn = maxf(burn - dt, 0.0)
+	if wx.has("wet") or Geo.where(position) == 3: wet = maxf(wet, 0.6); burn = maxf(burn - dt, 0.0)
 	elif wx.has("dry"): wet = 0.0; if burn > 0.0: burn += dt * 0.5
 
 func host_tick(dt: float) -> void:
@@ -310,7 +310,7 @@ func _charge(dt: float, to: Vector3, dist: float) -> bool:
 	dash_t -= dt
 	if dash_t > 0.0 or wind > 0.0 or not grounded and not flying or dist < 4.0 or dist > 19.0 or not _sees(): return false
 	dash_t = def.dash * randf_range(0.8, 1.3); dash_w = 0.7; dash_dir = to.normalized() if flying else Vector3(to.x, 0, to.z).normalized()
-	Net.cast_all("wind", [eid, 0.7]); var up := flying and position.x > 1900.0; Net.cast_all("line", [eid, center() if up else Vector3(position.x, World.I.height(position.x, position.z) + 0.1, position.z), dash_dir if up else Vector3(to.x, 0, to.z).normalized(), 17.0, ram_w() if not up else rad * 1.1, 0.7, 0.0, 0])
+	Net.cast_all("wind", [eid, 0.7]); var up := flying and Geo.where(position) > 0; Net.cast_all("line", [eid, center() if up else Vector3(position.x, World.I.height(position.x, position.z, position.y) + 0.1, position.z), dash_dir if up else Vector3(to.x, 0, to.z).normalized(), 17.0, ram_w() if not up else rad * 1.1, 0.7, 0.0, 0])
 	return true
 
 func _blink(dt: float, dist: float) -> void:
@@ -318,9 +318,9 @@ func _blink(dt: float, dist: float) -> void:
 	if blink_t > 0.0 or wind > 0.0 or dist > 45.0: return
 	blink_t = def.blink * randf_range(0.7, 1.3)
 	for i in 8:
-		var a := randf() * TAU; var q: Vector3 = target.global_position + Vector3(cos(a), 0, sin(a)) * randf_range(maxf(def.rng[0], 5.0), def.rng[1] * 0.8); q.y = World.I.height(q.x, q.z)
-		if q.y < -0.5 or World.I.blocked(q.x, q.z) or Enemies.I.in_town(q) or absf(q.y - target.global_position.y) > 12.0: continue
-		if flying: q.y = maxf(q.y, 0.0) + def.alt
+		var a := randf() * TAU; var q: Vector3 = target.global_position + Vector3(cos(a), 0, sin(a)) * randf_range(maxf(def.rng[0], 5.0), def.rng[1] * 0.8); q.y = World.I.height(q.x, q.z, q.y)
+		if World.I.sea(q.x, q.z, target.global_position.y, 0.5) or World.I.blocked(q.x, q.z, q.y) or Enemies.I.in_town(q) or absf(q.y - target.global_position.y) > 12.0: continue
+		if flying: q.y = World.I.float_y(q.x, q.z, q.y) + def.alt
 		Net.cast_all("eblink", [eid, q]); return
 
 func blinked(q: Vector3) -> void:
@@ -389,11 +389,13 @@ func _physics(want: Vector3, dt: float) -> void:
 		vel = vel.lerp(want, 1.0 - exp(-dt * 2.6))
 		if frozen: vel.y -= 20.0 * dt
 		var was := position; position += (vel + kbv) * dt
-		if position.x > 1900.0:      # the hidden places have walls and a ceiling
-			position.y = minf(position.y, World.I.roof(position.x, position.z) - 1.2)
-			if Geo.realm_at(was.x, was.z) == 2 and World.I.blocked(position.x, position.z) and not World.I.blocked(was.x, was.z): position.x = was.x; position.z = was.z
-		position.y = maxf(position.y, maxf(World.I.height(position.x, position.z), 0.0) + 1.4)
-		if World.I.blocked(position.x, position.z) and position.y < World.I.height(position.x, position.z) + 12.0: position.y += 9.0 * dt
+		var r := Geo.where(was)      # the hidden places have walls and a ceiling, and whoever lives there stays there
+		if r == 1: position.y = maxf(position.y, Geo.SKY_Y + 4.0)
+		elif r > 1 and Geo.pit(was.x, was.z) > Geo.PIT:
+			position.y = minf(position.y, World.I.roof(position.x, position.z, was.y) - 1.2)
+			if r == 2 and World.I.blocked(position.x, position.z, position.y) and not World.I.blocked(was.x, was.z, was.y): position.x = was.x; position.z = was.z
+		position.y = maxf(position.y, World.I.float_y(position.x, position.z, position.y) + 1.4)
+		if World.I.blocked(position.x, position.z, position.y) and position.y < World.I.height(position.x, position.z, position.y) + 12.0: position.y += 9.0 * dt
 		return
 	if grounded:
 		var h := Vector3(vel.x, 0, vel.z).lerp(Vector3(want.x, 0, want.z), 1.0 - exp(-dt * 9.0)); vel = Vector3(h.x, 0, h.z)
@@ -418,15 +420,15 @@ func _physics(want: Vector3, dt: float) -> void:
 			var q := position + step.rotated(Vector3.UP, a * strafe)
 			if not _bad(q): np = q; ok = true; break
 		if not ok: np = position if not _bad(position) else np
-	var gy := World.I.height(np.x, np.z)
-	if boss or World.I.biome(np.x, np.z) == Geo.B.CITY: gy += 0.12
+	var gy := World.I.height(np.x, np.z, np.y)
+	if boss or World.I.biome(np.x, np.z, np.y) == Geo.B.CITY: gy += 0.12
 	if grounded: position = Vector3(np.x, gy if absf(gy - position.y) < 3.0 else lerpf(position.y, gy, 0.3), np.z)
 	else:
 		position = Vector3(np.x, position.y + vel.y * dt, np.z)
 		if position.y <= gy: position.y = gy; grounded = true; vel.y = 0
 
 func _bad(p: Vector3) -> bool:
-	return World.I.blocked(p.x, p.z) or (World.I.height(p.x, p.z) < -0.6 and World.I.height(position.x, position.z) >= -0.6)
+	return World.I.blocked(p.x, p.z, p.y) or World.I.sea(p.x, p.z, p.y) and not World.I.sea(position.x, position.z, position.y)
 
 func rig_wind(t: float) -> void:
 	winding = true

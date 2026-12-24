@@ -55,5 +55,5 @@ func _process(dt: float) -> void:
 	rig.position = Vector3.ZERO
 	if down: Rescue.lie(self, dt); return
 	rig.rotation.x = 0.0
-	rig.under = position.x > 1900.0 and Geo.realm_at(position.x, position.z) == 3; rig.tilt = atan2(velocity.y, maxf(Vector2(velocity.x, velocity.z).length(), 1.0)) if rig.under else 0.0
+	rig.under = Geo.where(position) == 3; rig.tilt = atan2(velocity.y, maxf(Vector2(velocity.x, velocity.z).length(), 1.0)) if rig.under else 0.0
 	rig.animate(dt, velocity.length() if rig.under else Vector2(velocity.x, velocity.z).length(), ground or rig.swim, velocity.y, pitch if firing else 0.0, 0.0)

@@ -234,7 +234,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	match d.kind:
 		"wxask":
 			if c.auth and c.team == 0 and not c.has("ghost"):
-				var b := World.I.biome(origin.x, origin.z); if Weather.I.kind[b] == "storm": Fx.word(origin + Vector3.UP * 2.0, Loc.t("Already storming. It goes on for longer") if Weather.I.left[b] < Weather.CALLED else Loc.t("Already storming"), d.c)
+				var b := World.I.biome(origin.x, origin.z, origin.y); if Weather.I.kind[b] == "storm": Fx.word(origin + Vector3.UP * 2.0, Loc.t("Already storming. It goes on for longer") if Weather.I.left[b] < Weather.CALLED else Loc.t("Already storming"), d.c)
 				Net.to_host("wxask", [b, "storm"])
 			var at := _under(origin); Fx.beam(at, at + Vector3.UP * 90.0, d.c, 1.4, 0.7); Fx.shell(at, 5.0, d.c, 0.6, true); Sfx.at("thunder", at, -6.0, 0.7); _trigger(p, origin, dir)      # it strikes the ground, wherever you are
 		"zap", "laser", "orbital", "meteor", "boom", "heal", "shield", "slow", "blink", "lift", "zone", "popcorn": _instant(p, dir, depth)
@@ -295,7 +295,7 @@ func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 			if p.d.kind == "orbital":
 				telegraph(at, p.xr, 1.0, p.dmg + p.m.get("xdmg", 0.0) * p.m.get("dmul", 1.0) * c.dm, p.el, c, "beam", p)
 			else:
-				var from := at + Vector3(c.rng.randf_range(-14, 14), minf(48.0, World.I.roof(at.x, at.z) - at.y - 2.0), c.rng.randf_range(-14, 14))
+				var from := at + Vector3(c.rng.randf_range(-14, 14), minf(48.0, World.I.roof(at.x, at.z, at.y) - at.y - 2.0), c.rng.randf_range(-14, 14))
 				p.pos = from; p.ppos = from; p.vel = (at - from).normalized() * 62.0 * c.sp; p.life = 4.0
 				p.fl |= Mods.F_DROP
 				_add(p)
@@ -363,12 +363,12 @@ func _ray(a: Vector3, b: Vector3, mask: int, excl: Array[RID] = []) -> Dictionar
 
 func _floor(p: Vector3) -> Vector3:
 	var h := _ray(p + Vector3.UP * 0.5, p + Vector3.DOWN * 40, 1)
-	return h.position if h else Vector3(p.x, World.I.height(p.x, p.z), p.z)
+	return h.position if h else Vector3(p.x, World.I.height(p.x, p.z, p.y), p.z)
 
 func _under(p: Vector3) -> Vector3:
-	## The ground or the water below, however high up. Between the islands of The Cloud that is the clouds.
-	var h := _ray(p + Vector3.UP * 0.5, p + Vector3.DOWN * 400.0, 1); var y: float = h.position.y if h else World.I.height(p.x, p.z)
-	if p.x < 1900.0: y = maxf(y, 0.0)
+	## The ground or the water below, however high up.
+	var h := _ray(p + Vector3.UP * 0.5, p + Vector3.DOWN * 400.0, 1); var y: float = h.position.y if h else World.I.height(p.x, p.z, p.y)
+	if Geo.where(p) < 2 and Geo.pit(p.x, p.z) > Geo.PIT: y = maxf(y, 0.0)
 	return Vector3(p.x, y, p.z)
 
 # ------------------------------------------------------------------ simulation
@@ -504,7 +504,7 @@ func _step(p: Proj, dt: float) -> void:
 			else: p.pos += mv
 			return
 		"nado":
-			p.pos.y = lerpf(p.pos.y, World.I.height(p.pos.x, p.pos.z) + 1.4, dt * 6.0); mv.y = 0
+			p.pos.y = lerpf(p.pos.y, World.I.height(p.pos.x, p.pos.z, p.pos.y) + 1.4, dt * 6.0); mv.y = 0
 			p.tick -= dt
 			if p.tick <= 0.0:
 				p.tick = 0.22
@@ -562,7 +562,7 @@ func _step(p: Proj, dt: float) -> void:
 			_finish(p, h.normal, null); return
 	if _touch(p, p.pos, np): return
 	p.pos = np
-	if p.pos.y < -30.0 or p.pos.length() > 6000.0: p.dead = true
+	if p.pos.y < -27.0 and p.pos.y < World.I.height(p.pos.x, p.pos.z, p.pos.y) - 4.0 or p.pos.length() > 6000.0: p.dead = true
 
 static func _enters(a: Vector3, b: Vector3, z: Zone) -> Vector3:
 	## Where a straight line meets a bubble, or INF. One that starts inside meets it at once.
@@ -645,7 +645,7 @@ func _blow(p: Proj, at: Vector3) -> void:
 	if p.fl & Mods.F_REACT: _echoes(p, at)
 
 func _echoes(p: Proj, at: Vector3) -> void:      # Half-Life
-	if p.c.team == 1 and at.x < 1900.0: at = _under(at)
+	if p.c.team == 1 and Geo.where(at) == 0: at = _under(at)
 	if teles.size() < 60: for k in 3: telegraph(at, maxf(p.xr, 2.5), 0.45 * (k + 1), p.xd * pow(0.5, k + 1), p.el, p.c, "react", null, p)
 
 func _strike(p: Proj, e: Node3D, dir: Vector3, at: Vector3, mult := 1.0, fx := true) -> void:
@@ -747,7 +747,7 @@ func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 
 func _aimed(p: Proj) -> Vector3:
 	## Where a blast that comes back goes off: under whoever a monster hit in the air, but right where your own shot hit.
-	return _under(p.pos) if p.c.team == 1 and p.pos.x < 1900.0 else p.pos
+	return _under(p.pos) if p.c.team == 1 and Geo.where(p.pos) == 0 else p.pos
 
 func _half(p: Proj, k: float) -> Dictionary:
 	## The same again, weaker. It has been paid for.
@@ -838,7 +838,7 @@ func add_zone(kind: String, pos: Vector3, r: float, ttl: float, dmg: float, by :
 		z.node.mesh = _drape(r); mt.shader = zone_sh; z.node.material_override = mt
 		mt.set_shader_parameter("col", ZCOL[kind]); mt.set_shader_parameter("seed", randf() * 50.0)
 		mt.set_shader_parameter("mode", 1 if kind == "fire" else (2 if kind in ["heal", "slow"] else 0))
-		mt.set_shader_parameter("hug", 1.0 if pos.x < 1900.0 and absf(pos.y - World.I.height(pos.x, pos.z)) < 1.4 else 0.0); mt.set_shader_parameter("foe", 1.0 if c.team == 1 and kind in ["fire", "tox"] else 0.0)
+		mt.set_shader_parameter("hug", 1.0 if Geo.where(pos) == 0 and absf(pos.y - World.I.height(pos.x, pos.z, pos.y)) < 1.4 else 0.0); mt.set_shader_parameter("foe", 1.0 if c.team == 1 and kind in ["fire", "tox"] else 0.0)
 	z.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	z.node.custom_aabb = AABB(Vector3(-1, -3, -1), Vector3(2, 6, 2))
 	add_child(z.node); z.node.position = pos + Vector3.UP * 0.08
@@ -910,7 +910,7 @@ func slow_at(p: Vector3) -> float:
 func _drape(r: float) -> PlaneMesh:      # fine enough to follow the ground at any size
 	return zone_meshes[0 if r <= 6.0 else (1 if r <= 13.0 else 2)]
 
-func _open(p: Vector3) -> bool: return p.x > 1900.0 and p.y > World.I.height(p.x, p.z) + 1.6      # in the hidden places things also go off in mid-air
+func _open(p: Vector3) -> bool: return Geo.where(p) > 0 and p.y > World.I.height(p.x, p.z, p.y) + 1.6      # in the hidden places things also go off in mid-air
 func _tele_node(pos: Vector3, r: float, col: Color, mode := 3) -> MeshInstance3D:
 	if mode == 5 or mode == 3 and (_open(pos) or pos.y > _under(pos).y + 1.6):      # a flat circle only where it lies on something
 		var b := MeshInstance3D.new(); var bm := ShaderMaterial.new(); bm.shader = load("res://shaders/ball.gdshader"); bm.set_shader_parameter("col", col); b.material_override = bm; b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; b.position = pos; add_child(b)
@@ -919,7 +919,7 @@ func _tele_node(pos: Vector3, r: float, col: Color, mode := 3) -> MeshInstance3D
 		return b
 	var n := MeshInstance3D.new(); n.mesh = _drape(r); n.scale = Vector3(r, 1, r); n.position = pos + Vector3.UP * 0.1
 	var mt := ShaderMaterial.new(); mt.shader = zone_sh; mt.set_shader_parameter("mode", mode); mt.set_shader_parameter("col", col)
-	mt.set_shader_parameter("hug", 1.0 if pos.x < 1900.0 and absf(pos.y - World.I.height(pos.x, pos.z)) < 1.4 else 0.0)
+	mt.set_shader_parameter("hug", 1.0 if Geo.where(pos) == 0 and absf(pos.y - World.I.height(pos.x, pos.z, pos.y)) < 1.4 else 0.0)
 	n.material_override = mt; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.custom_aabb = AABB(Vector3(-1, -5, -1), Vector3(2, 10, 2))
 	add_child(n)
 	return n
@@ -962,7 +962,7 @@ func _step_teles(dt: float) -> void:
 				var steps := int(t.len / 4.0)
 				for k in steps:
 					var q: Vector3 = t.pos + t.dir * (k + 0.5) * 4.0
-					if not t.free: q.y = maxf(World.I.height(q.x, q.z), t.pos.y - 3.0)
+					if not t.free: q.y = maxf(World.I.height(q.x, q.z, q.y), t.pos.y - 3.0)
 					Fx.debris(q, Color("7a5a40") if t.el == 0 else Mods.ELEM_COLOR[t.el], 5, 9.0); Fx.shell(q, t.w * 1.4, Mods.ELEM_COLOR.get(t.el, Color.WHITE), 0.35)
 				Sfx.at("boom", t.pos + t.dir * t.len * 0.4, 0.0)
 				var pl: Node3D = Game.player
@@ -971,7 +971,7 @@ func _step_teles(dt: float) -> void:
 				elif pl and pl.can_be_hit():
 					var o: Vector3 = pl.global_position - t.pos; o.y = 0
 					var al := o.dot(t.dir)
-					var up: float = pl.global_position.y - maxf(World.I.height(pl.global_position.x, pl.global_position.z), t.pos.y - 3.0)      # over the lane where you are, not where it began
+					var up: float = pl.global_position.y - maxf(World.I.height(pl.global_position.x, pl.global_position.z, pl.global_position.y), t.pos.y - 3.0)      # over the lane where you are, not where it began
 					if al > 0 and al < t.len and (o - t.dir * al).length() < t.w and up < 4.0 and up > -1.5: pl.hurt(t.dmg, t.el, Vector3.UP * 12.0, t.c.src)
 			"thorn": _owned(t, 4.5, Color("b8ff4a")); Fx.debris(t.pos, Color("6b4a33"), 6, 8.0)
 			"react": _owned(t, 4.5, Color("c8ff4a"))

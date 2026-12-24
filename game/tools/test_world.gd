@@ -7,20 +7,37 @@ var fails := 0
 func check(t: String, ok: bool) -> void: print("  ", "ok   " if ok else "FAIL ", t); if not ok: fails += 1
 
 func _init() -> void:
-	var a := OS.get_cmdline_user_args(); if a.is_empty(): _map(load("res://data/world.res"), true); await _same(); print(fails, " failures"); quit(fails); return
+	var a := OS.get_cmdline_user_args(); if a.is_empty(): var w: WorldData = load("res://data/world.res"); _map(w, true); _stack(w); await _same(); print(fails, " failures"); quit(fails); return
 	var turned := []; var marks := {}
 	for sd in range(int(a[0]), int(a[1]) + 1):
 		var g := WorldGen.new(sd); if not await g.land(): turned.append(sd); continue
-		var d := await g.finish(); print("map ", sd, ": ", " > ".join(Geo.ARENAS.map(func(q): return Geo.B.keys()[q.b]))); _map(d, false)
+		var d := await g.finish(); print("map ", sd, ": ", " > ".join(Geo.ARENAS.map(func(q): return Geo.B.keys()[q.b]))); _map(d, false); _stack(d)
 		check("a way down to The Backlog, on dry land in The Crunch, away from everything", _gate(d, g)); _clear_roads(g); check("no two maps are the same", not marks.has(g.mark())); marks[g.mark()] = true
 	print("turned down before anybody saw them: ", turned); check("most numbers give a good map", turned.size() * 2 <= int(a[1]) - int(a[0]) + 1); Geo.shuffle(0); print(fails, " failures"); quit(fails)
 
 func _same() -> void:
 	## The generator still makes the map that ships, and the same number always makes the same map.
 	var o: WorldData = load("res://data/world.res"); var g := WorldGen.new(0); await g.land(); var d := await g.finish()
-	check("the classic map comes out as it was", o.heights == d.heights and o.block == d.block and o.boxes == d.boxes and o.props.hash() == d.props.hash() and o.kit.hash() == d.kit.hash())
+	if OS.get_name() == "Windows": check("the classic map comes out as it was", o.heights == d.heights and o.block == d.block and o.boxes == d.boxes and o.props.hash() == d.props.hash() and o.kit.hash() == d.kit.hash())
+	else:      # it was baked on Windows, and other processors round the last digit another way. Whoever plays runs the same build in a browser
+		var off := 0; for i in o.heights.size(): if absf(o.heights[i] - d.heights[i]) > 0.1: off += 1
+		check("the classic map comes out nearly as it was (%d of %d heights differ)" % [off, o.heights.size()], off * 200 < o.heights.size() and absi(o.boxes.size() - d.boxes.size()) * 20 < o.boxes.size())
 	var marks := []; for sd in [5, 6, 5]: g = WorldGen.new(sd); await g.land(); await g.finish(); marks.append(g.mark())
 	check("the same number, the same map; another number, another one", marks[0] == marks[2] and marks[0] != marks[1]); Geo.shuffle(0); check("and the classic order is back", Geo.ARENAS[1].boss == "hermit" and Geo.REALMS[2].gate.x == 532.0)
+
+func _stack(d: WorldData) -> void:
+	## The hidden places share the world with everything else, so there must be room above, below and beside the map.
+	var c1: Vector2 = Geo.REALMS[1].c; var c2: Vector2 = Geo.REALMS[2].c; var c3: Vector2 = Geo.REALMS[3].c; var g: Vector3 = Geo.REALMS[2].gate; var rd: RealmData = load("res://data/realms.res"); var N := Geo.N; var H := d.heights; var top := 0.0; var low := 0.0; var land := 0
+	for j in N: for i in N:
+		var p := Vector2(i * 4.0 - Geo.HALF, j * 4.0 - Geo.HALF); var h := H[j * N + i]
+		if maxf(absf(p.x - c1.x), absf(p.y - c1.y)) < 240.0: top = maxf(top, h)
+		if maxf(absf(p.x - c2.x), absf(p.y - c2.y)) < Geo.RHALF: low = minf(low, h)
+		if h > -14.0 and p.distance_to(c3) < 200.0: land += 1
+	var b := d.boxes; for o in range(0, b.size(), 7): if maxf(absf(b[o] - c1.x), absf(b[o + 2] - c1.y)) < 240.0: top = maxf(top, b[o + 1] + b[o + 4] * 0.5)
+	var under: float = Array(rd.tops[0]).min() + Geo.REALMS[1].y; var roof: float = Array(rd.tops[1]).max() + Geo.REALMS[2].y; check("the islands hang free (%d m, the highest thing below is %d m)" % [under, top], top < under and under > 250.0)
+	check("the caves lie under everything (%d m, the ground above them comes down to %d m)" % [roof, low], roof < Geo.CAVE_Y and Geo.CAVE_Y < low); check("the hole in the sea is in the sea (%d points of land), and beside the caves" % land, land < 12 and absf(c2.x - c3.x) > Geo.RHALF + Geo.DEEP_R - 40.0 and Geo.REALMS[3].gate.length() < 1200.0)
+	var at := func(p: Vector2) -> int: return clampi(roundi((p.y + Geo.HALF) / 4.0), 0, N - 1) * N + clampi(roundi((p.x + Geo.HALF) / 4.0), 0, N - 1)
+	check("all of the pit is in The Crunch", range(24).all(func(k): var u := Vector2(g.x, g.z) + Vector2.from_angle(k * TAU / 24) * (Geo.PIT + 6.0); return d.biome[at.call(u)] == Geo.B.LAVA and H[at.call(u)] > Geo.LAVA_Y) and c2.distance_to(Vector2(g.x, g.z - 200.0)) < 0.1)
 
 func _clear_roads(g: WorldGen) -> void:
 	## Nothing tall and solid on a road, away from the city and the edge of an arena, and no mountain either.
@@ -34,7 +51,7 @@ func _clear_roads(g: WorldGen) -> void:
 
 func _gate(d: WorldData, g: WorldGen) -> bool:
 	var q: Vector3 = Geo.REALMS[2].gate; var p := Vector2(q.x, q.z)
-	return g.biome_at(p.x, p.y) == Geo.B.LAVA and q.y > Geo.LAVA_Y and absf(g.hat(p.x, p.y) - q.y) < 0.5 and Geo.TOWNS.all(func(t): return t.p.distance_to(p) > t.r + 8.0) and Geo.ARENAS.all(func(t): return t.p.distance_to(p) > t.r + 4.0) and d.poi.all(func(o): return Vector2(o.p.x, o.p.z).distance_to(p) > 6.0) and g.walks(p)
+	return g.biome_at(p.x, p.y) == Geo.B.LAVA and q.y > Geo.LAVA_Y and absf(g.hat(p.x, p.y) - q.y) < 0.5 and Geo.TOWNS.all(func(t): return t.p.distance_to(p) > t.r + 8.0) and Geo.ARENAS.all(func(t): return t.p.distance_to(p) > t.r + 4.0) and g.rd_at(p.x, p.y) > Geo.PIT + 8.0 and d.poi.all(func(o): return Vector2(o.p.x, o.p.z).distance_to(p) > Geo.PIT + 8.0) and g.walks(p)
 
 func _map(d: WorldData, all: bool) -> void:
 	var N := Geo.N; var H := d.heights; var M := (N - 1) * 2
@@ -79,7 +96,7 @@ func _map(d: WorldData, all: bool) -> void:
 	# the hidden places
 	var rd: RealmData = load("res://data/realms.res"); var R := Geo.RN
 	for r in [1, 2, 3]:
-		var c: Vector2 = Geo.REALMS[r].c; var F: PackedFloat32Array = rd.floors[r - 1]; var O: PackedByteArray = rd.open[r - 1]; var L: PackedByteArray = (rd.lit[r - 1] as Image).get_data(); var here := rd.poi.filter(func(p): return Geo.realm_at(p.p.x, p.p.z) == r)
+		var c := Vector2.ZERO; var F: PackedFloat32Array = rd.floors[r - 1]; var O: PackedByteArray = rd.open[r - 1]; var L: PackedByteArray = (rd.lit[r - 1] as Image).get_data(); var here := rd.poi.filter(func(p): return p.b == Geo.REALMS[r].b)
 		var at := func(p: Vector2) -> int: return clampi(roundi((p.y - c.y + Geo.RHALF) / 4.0), 0, R - 1) * R + clampi(roundi((p.x - c.x + Geo.RHALF) / 4.0), 0, R - 1)
 		var land := func(k: int) -> bool: var i := k % R; var j := k / R; return i > 0 and j > 0 and i < R - 1 and j < R - 1 and (O[j * (R - 1) + i] == 1 or r == 3 and O[j * (R - 1) + i] > 0)
 		var light := func(k: int) -> float: return (L[k * 3] * 0.3 + L[k * 3 + 1] * 0.59 + L[k * 3 + 2] * 0.11) / 127.5

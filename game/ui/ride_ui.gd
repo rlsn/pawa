@@ -17,7 +17,7 @@ func on() -> bool: return visible
 
 func open(a: Dictionary, b: Dictionary) -> void:
 	## a and b are stations: {n, p}
-	from = {"n": a.n, "b": World.I.biome(a.p.x, a.p.z)}; to = {"n": b.n, "b": World.I.biome(b.p.x, b.p.z), "p": b.p}; t = 0.0; stage = 0; show_up(); Sfx.play("doors", -2.0)
+	from = {"n": a.n, "b": World.I.biome(a.p.x, a.p.z, a.p.y)}; to = {"n": b.n, "b": World.I.biome(b.p.x, b.p.z, b.p.y), "p": b.p}; t = 0.0; stage = 0; show_up(); Sfx.play("doors", -2.0)
 	if vp == null: _set_up()
 	_dress_up(); Game.player.iframe = END + 2.5
 

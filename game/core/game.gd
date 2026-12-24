@@ -213,7 +213,7 @@ func _restore() -> void:
 	if d.get("map") != _stamp(): for k in ["opened", "shops"]: d[k] = {}
 	if not _sane([d]): return
 	_on_world(0, [d]); bosses_down.merge(my_bosses)      # it may come from a friend's older copy
-	for o in d.items: if not (o[1] is String and o[1].begins_with("m:") and Mods.get_mod(o[1].substr(2)).is_empty()): drops.add(o[0], 0, [o[1]], o[2])
+	for o in d.items: if o[0].x < 1900.0 and not (o[1] is String and o[1].begins_with("m:") and Mods.get_mod(o[1].substr(2)).is_empty()): drops.add(o[0], 0, [o[1]], o[2])
 
 func _swap(t: String) -> void:
 	## Another profile, same person: settings and colour stay.
@@ -328,10 +328,9 @@ func target(id: String) -> void:
 	## Put something to shoot at in front of the player. Bosses get their own arena.
 	var p := player.global_position + player.aim_flat() * 13.0
 	if BossDB.B.has(id):
-		clear_targets(); var a := Geo.arena(id); if a.p.x > 1900.0: Realms.I.ensure(Geo.realm_at(a.p.x, a.p.y))
-		p = Vector3(a.p.x, World.I.height(a.p.x, a.p.y), a.p.y)
-		var at := p + Vector3(0, 0, 30); at.y = World.I.height(at.x, at.z) + 0.4; player.teleport(at); player.yaw = 0.0; player.pitch = 0.0; Enemies.I.spawn("boss:" + id, p, 0.0); return
-	p.y = World.I.height(p.x, p.z); if EnemyDB.E[id].ai == "fly": p.y += 4.0
+		clear_targets(); p = World.I.stand(Geo.arena(id)); if Geo.where(p) > 0: Realms.I.ensure(Geo.where(p))
+		var at := p + Vector3(0, 0, 30); at.y = World.I.height(at.x, at.z, at.y) + 0.4; player.teleport(at); player.yaw = 0.0; player.pitch = 0.0; Enemies.I.spawn("boss:" + id, p, 0.0); return
+	p.y = World.I.height(p.x, p.z, p.y); if EnemyDB.E[id].ai == "fly": p.y += 4.0
 	if id == "dummy": Enemies.I.spawn("dummy", p, 0.0, -1, [""]); Fx.shell(p + Vector3.UP, 3.0, Color.WHITE, 0.3); return
 	Enemies.I.spawn(id, p, 1.5)
 
@@ -341,7 +340,7 @@ func target_group() -> void:
 	## Five dummies close together, placed the way the group number in the editor assumes.
 	clear_targets(); lab_reset(); var f := player.aim_flat(); var r := f.cross(Vector3.UP).normalized()
 	for q in Power.PACK:
-		var p: Vector3 = player.global_position + f * (Power.RANGE + q.y) + r * q.x; p.y = World.I.height(p.x, p.z); group.append(Enemies.I.spawn("dummy", p, 0.0, -1, [""]))
+		var p: Vector3 = player.global_position + f * (Power.RANGE + q.y) + r * q.x; p.y = World.I.height(p.x, p.z, p.y); group.append(Enemies.I.spawn("dummy", p, 0.0, -1, [""]))
 	Fx.shell(group[0].center(), 4.0, Color.WHITE, 0.3)
 
 func lab_reset() -> void: _ends = []; _hits = []; dots = []; dot_now = 0.0; _busy = 0.0; _held = [99.0, 99.0]; _dry = [false, false]; dps_now = 0.0; dps_best = 0.0
@@ -626,7 +625,7 @@ func _boss_dead(b: Boss) -> void:
 	var mine: bool = not my_bosses.has(b.type) and (first or b.credit.has(Net.my_id) or player.global_position.distance_to(b.global_position) < 160.0)      # each boss pays everyone one perk, once
 	if mine: my_bosses[b.type] = true; Count.say("boss", {"b": b.type, "t": int(stats.time / 60.0), "mods": modules_owned()})      # how long it took and what they had by then
 	bosses_down[b.type] = true; stats.bosses += 1; Net.tell(bosses_down.keys())
-	banner.emit(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Loc.f("{0} of {1} world bosses down", [tier(), Geo.ARENAS.size()]) if Geo.arena(b.type).p.x < 1900.0 else Loc.t("Hardly anybody knows it was there"), Color("ffd23f"))
+	banner.emit(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Loc.f("{0} of {1} world bosses down", [tier(), Geo.ARENAS.size()]) if Geo.arena(b.type).b < Geo.MAIN else Loc.t("Hardly anybody knows it was there"), Color("ffd23f"))
 	if not mine: later(3.0, func(): toast(Loc.t("You already have the perk of this boss"), Color("ffd23f")))
 	Sfx.play("victory", 0.0); if Net.online: event(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Color("ffd23f"))
 	var fell := Loc.t(Geo.BOSS_NAME[b.type]); later(9.0, func(): if tier() < Geo.ARENAS.size(): toast(Loc.f("The camp near {0} got tougher and richer. It is on your map.", [fell]), Color("ff9f5a")))      # the boss itself is gone by then

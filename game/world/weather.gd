@@ -79,10 +79,10 @@ func _ready() -> void:
 	Net.on("bitten", func(_f, a): var e = Enemies.I.by_id.get(a[0]); if e: Fx.shell(e.center(), e.rad * 1.6, K.blood.c, 0.25); e.shown = 4.0; Fx.number(e.center() + Vector3.UP * e.half, a[1], K.blood.c, true, "+%d" % roundi(a[1])))
 
 # ------------------------------------------------------------------ asking about it
-func at(p: Vector3) -> Dictionary: return K[kind[World.I.biome(p.x, p.z)]]
-func name_at(p: Vector3) -> String: return kind[World.I.biome(p.x, p.z)]
+func at(p: Vector3) -> Dictionary: return K[kind[World.I.biome(p.x, p.z, p.y)]]
+func name_at(p: Vector3) -> String: return kind[World.I.biome(p.x, p.z, p.y)]
 func wind(p: Vector3) -> Vector3:
-	var b := World.I.biome(p.x, p.z); var k: float = K[kind[b]].get("wind", 0.0)
+	var b := World.I.biome(p.x, p.z, p.y); var k: float = K[kind[b]].get("wind", 0.0)
 	return Vector3(cos(ang[b]), 0, sin(ang[b])) * k if k > 0.0 else Vector3.ZERO
 static func roof(p: Vector3) -> bool: return not Combat.I._ray(p, p + Vector3.UP * 30.0, 1).is_empty()
 
@@ -164,7 +164,7 @@ func _physics_process(dt: float) -> void:
 	elif left[0] <= CALLED:
 		for b in kind.size(): left[b] -= dt
 		if left[0] <= 0.0: set_all(next[0])
-	var p := Game.player; var bi := World.I.biome(p.global_position.x, p.global_position.z); here = kind[bi]
+	var p := Game.player; var bi := World.I.biome(p.global_position.x, p.global_position.z, p.global_position.y); here = kind[bi]
 	if bi != at_biome: at_biome = bi; if here != "clear" and not Game.practice: _tell(bi)
 	_fall(dt); _devils(dt)
 	if not Net.is_host: return
@@ -202,22 +202,23 @@ func _aim(ev: String, p: Node3D) -> void:
 			var a := rng.randf() * TAU; var d := rng.randf_range(0.0, 5.0) if near else rng.randf_range(9.0, 42.0)
 			pos = p.global_position + Vector3(cos(a), 0, sin(a)) * d + ((p.velocity * rng.randf_range(0.0, 1.0)) if near else Vector3.ZERO) * Vector3(1, 0, 1)
 			if ev == "devil": break
-			y = _surface(pos.x, pos.z, FALL[ev][0]); if not is_nan(y): break
+			y = _surface(pos.x, pos.z, FALL[ev][0], pos.y); if not is_nan(y): break
 		if ev != "devil" and is_nan(y): return
-	var g := World.I.height(pos.x, pos.z)
-	if _calm(pos) or g < -20.0: return
-	if pos.x > 1900.0: if World.I.blocked(pos.x, pos.z): return
-	pos.y = y if not is_nan(y) else g if pos.x > 1900.0 else maxf(g, 0.0)
+	var g := World.I.height(pos.x, pos.z, pos.y)
+	if _calm(pos) or World.I.sea(pos.x, pos.z, pos.y, 20.0): return
+	if Geo.where(pos) > 0 and World.I.blocked(pos.x, pos.z, pos.y): return
+	pos.y = y if not is_nan(y) else World.I.float_y(pos.x, pos.z, pos.y)
 	Net.cast_all("wx", [ev, pos, by, rng.randf() * TAU, at_id])
 
-func _surface(x: float, z: float, r: float) -> float:
+func _surface(x: float, z: float, r: float, at: float) -> float:
 	## Where something falling here lands: on the ground, on the water, or on a roof that is wide enough. NAN on the tip of a
 	## pole or over an edge or a cliff, where the circle would hang in the air.
-	var g := World.I.height(x, z); var y := g if x > 1900.0 else maxf(World.I.ground_ray(Vector3(x, g, z), 60.0, 62.0), 0.0); var high := y - maxf(g, 0.0) > 1.0
+	var hid := Geo.realm_at(x, z, at) > 0; if not hid and Geo.pit(x, z) < Geo.PIT + r + 6.0: return NAN
+	var g := World.I.height(x, z, at); var y := g if hid else maxf(World.I.ground_ray(Vector3(x, g, z), 60.0, 62.0), 0.0); var high := y - maxf(g, 0.0) > 1.0
 	for k in 8:
 		var qx := x + cos(k * TAU / 8.0) * r * 0.85; var qz := z + sin(k * TAU / 8.0) * r * 0.85
-		if x > 1900.0:
-			if World.I.blocked(qx, qz) or World.I.height(qx, qz) < y - 2.0: return NAN
+		if hid:
+			if World.I.blocked(qx, qz, at) or World.I.height(qx, qz, at) < y - 2.0: return NAN
 		elif not high:
 			if maxf(World.I.height(qx, qz), 0.0) < y - 2.0: return NAN      # a cliff. Uphill the circle follows the ground
 		else:
@@ -239,7 +240,7 @@ func _fall(dt: float) -> void:
 			"bolt": if near and randf() < 0.35: var u := Fx.rv() * Vector3(2.6, 0.4, 2.6); Fx.beam(q + u, q + u + Vector3(randf_range(-0.4, 0.4), randf_range(0.6, 1.9), randf_range(-0.4, 0.4)), FALL_COL.bolt, 0.08, 0.12)
 			"spore": if near and randf() < 0.5: Fx.p(q + Fx.rv() * 1.2 * (1.0 + f.t), Vector3(0, 1.0 + f.t, 0), FALL_COL.spore, 0.7, 0.22, 0.05)
 			_:
-				var from := q + Vector3(cos(f.a) * 22.0, 62.0, sin(f.a) * 22.0) if f.ev != "rock" else Vector3(q.x, minf(World.I.roof(q.x, q.z), q.y + 60.0), q.z); if f.ev == "rock" and near and randf() < 0.6: Fx.p(from + Fx.rv() * 1.5, Vector3(0, -6, 0), Color(0.6, 0.5, 0.42, 0.8), 0.9, 0.12, 0.08, 14.0)
+				var from := q + Vector3(cos(f.a) * 22.0, 62.0, sin(f.a) * 22.0) if f.ev != "rock" else Vector3(q.x, minf(World.I.roof(q.x, q.z, q.y), q.y + 60.0), q.z); if f.ev == "rock" and near and randf() < 0.6: Fx.p(from + Fx.rv() * 1.5, Vector3(0, -6, 0), Color(0.6, 0.5, 0.42, 0.8), 0.9, 0.12, 0.08, 14.0)
 				var k: float = clampf((f.t - (f.dur - 0.75)) / 0.75, 0.0, 1.0); var k0: float = clampf(k - dt * 2.2, 0.0, 1.0)
 				if k > 0.0 and near:
 					var c: Color = FALL_COL[f.ev]; Fx.beam(from.lerp(q, k0), from.lerp(q, k), c, 0.7, 0.35); Fx.p(from.lerp(q, k), Vector3.ZERO, c, 0.4, 0.9 if f.ev == "bomb" else 0.6, 0.05)
@@ -282,7 +283,7 @@ func _devils(dt: float) -> void:
 	for i in range(devils.size() - 1, -1, -1):
 		var d: Dictionary = devils[i]; d.t += dt
 		if d.t > DEVIL_LIFE: devils.remove_at(i); continue
-		var q: Vector3 = d.p + d.d * d.t * 4.6 + d.d.cross(Vector3.UP) * sin(d.t * 0.7 + d.ph) * 7.0; q.y = maxf(World.I.height(q.x, q.z), 0.0); var k := smoothstep(0.0, 1.0, d.t) * smoothstep(DEVIL_LIFE, DEVIL_LIFE - 1.0, d.t); d.at = q
+		var q: Vector3 = d.p + d.d * d.t * 4.6 + d.d.cross(Vector3.UP) * sin(d.t * 0.7 + d.ph) * 7.0; q.y = World.I.float_y(q.x, q.z, q.y); var k := smoothstep(0.0, 1.0, d.t) * smoothstep(DEVIL_LIFE, DEVIL_LIFE - 1.0, d.t); d.at = q
 		if World.I.cam_pos.distance_to(q) < 170.0:
 			for n in int(4.0 * Fx.I.detail + randf()):
 				var h := randf(); var a := randf() * TAU; var w := (0.6 + h * 3.6) * k; var side := Vector3(-sin(a), 0, cos(a))
@@ -296,7 +297,7 @@ func _devils(dt: float) -> void:
 const BASE := {"rain": 0.0, "far": 860.0, "near": 60.0, "t": 0.0, "sun": 1.0, "cover": -1.0}
 func shade(dt: float) -> void:
 	## Called by World before it paints the sky. Eases toward the weather around the camera.
-	var c := World.I.cam_pos; var v: Dictionary = K[kind[World.I.biome(c.x, c.z)] if Game.playing else "clear"].get("v", {}); var e := 1.0 - exp(-dt * 0.9)
+	var c := World.I.cam_pos; var v: Dictionary = K[kind[World.I.biome(c.x, c.z, c.y)] if Game.playing else "clear"].get("v", {}); var e := 1.0 - exp(-dt * 0.9)
 	for k in look:
 		var to: float = v.get(k, BASE.get(k, 0.0))
 		if k == "cover" and to < 0.0: to = lerpf(0.46, 0.85, v.get("rain", 0.0))

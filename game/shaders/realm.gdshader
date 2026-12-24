@@ -5,6 +5,7 @@ render_mode specular_disabled;
 uniform float glow = 1.0;      // how strongly that light shows
 uniform float water = 0.0;     // light dancing on the sea floor
 varying vec3 wp;
+uniform float base = 0.0;       // what the heights of this place are counted from
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
 void fragment() {
 	vec3 facet = normalize(cross(dFdy(wp), dFdx(wp))); vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz); if (dot(facet, n) < 0.0) facet = -facet;
@@ -16,7 +17,7 @@ void fragment() {
 	vec3 lit = vec3(UV, UV2.x) * 2.0 * glow;
 	float shade = 0.72 + 0.28 * facet.y * COLOR.a;
 	EMISSION = col * lit * shade * 0.72;
-	if (water > 0.0) { vec2 p = wp.xz * 0.22 + gt * 0.05; float c = vnoise(p * 2.0 + gt * 0.35) * vnoise(p * 2.3 - gt * 0.3); EMISSION += vec3(0.35, 0.75, 0.85) * smoothstep(0.34, 0.5, c) * 0.16 * water * smoothstep(8.0, 70.0, wp.y) * max(facet.y, 0.0); }
+	if (water > 0.0) { vec2 p = wp.xz * 0.22 + gt * 0.05; float c = vnoise(p * 2.0 + gt * 0.35) * vnoise(p * 2.3 - gt * 0.3); EMISSION += vec3(0.35, 0.75, 0.85) * smoothstep(0.34, 0.5, c) * 0.16 * water * smoothstep(8.0, 70.0, wp.y - base) * max(facet.y, 0.0); }
 	float lava = smoothstep(0.75, 0.95, COLOR.r) * smoothstep(0.52, 0.42, COLOR.g) * smoothstep(0.3, 0.15, COLOR.b);
 	if (lava > 0.0) {
 		float plates = vnoise(wp.xz * 0.35 + vec2(gt * 0.05, gt * 0.03)) * 0.65 + vnoise(wp.xz * 0.95 - gt * 0.06) * 0.35;

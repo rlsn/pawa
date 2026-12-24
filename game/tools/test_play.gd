@@ -24,7 +24,7 @@ func calm() -> void:
 
 func open_ground() -> Vector3:      # level, empty grass
 	for i in 400:
-		var a := i * 2.4; var r := 60.0 + i * 0.8; var c := Vector3(20 + cos(a) * r, 0, 330 + sin(a) * r); var h := World.I.height(c.x, c.z); var ok := h > 1.0
+		var a := i * 2.4; var r := 60.0 + i * 0.8; var c := Vector3(20 + cos(a) * r, 0, 330 + sin(a) * r); var h := World.I.height(c.x, c.z, c.y); var ok := h > 1.0
 		for k in 24: var x := c.x + cos(k * 0.262) * 14.0; var z := c.z + sin(k * 0.262) * 14.0; ok = ok and absf(World.I.height(x, z) - h) < 1.6 and not World.I.blocked(x, z)
 		if ok and Combat.I._ray(Vector3(c.x - 14, h + 1.5, c.z), Vector3(c.x + 14, h + 1.5, c.z), 1 | 8).is_empty() and Combat.I._ray(Vector3(c.x, h + 1.5, c.z - 14), Vector3(c.x, h + 1.5, c.z + 14), 1 | 8).is_empty(): return Vector3(c.x, h, c.z)
 	return Vector3(120, World.I.height(120, 330), 330)
@@ -215,17 +215,17 @@ func s_places() -> void:
 	Enemies.I.paused = true; P.god = true; var poi := Game.poi; var few := not "--all" in OS.get_cmdline_user_args()
 	var at := func(p: Vector2) -> Vector3: return Vector3(p.x, World.I.height(p.x, p.y), p.y)
 	var steps: Array = [at.call(Extras.CLIMB_FOOT)]; for c in Extras.CLIMB: steps.append(c + Vector3(0, 0, 2.6))
-	var top := {}; for id in poi.nodes: var d: Dictionary = poi.nodes[id].d; if d.t == "chest" and d.p.y > top.get("p", Vector3.ZERO).y: top = d
+	var top := {}; for id in poi.nodes: var d: Dictionary = poi.nodes[id].d; if d.t == "chest" and Geo.where(d.p) == 0 and d.p.y > top.get("p", Vector3.ZERO).y: top = d
 	for i in steps.size():
 		var to: Vector3 = Extras.CLIMB[i] if i < Extras.CLIMB.size() else top.p; check("W2 climb, step %d" % (i + 1), await ride(steps[i], to, to.y + 0.5))
 	check("W2 out of the hollow", await ride(at.call(Extras.BOWL), at.call(Extras.BOWL + Vector2(-19, -3)), Extras.RIM - 3.0))
-	check("W7 nothing lies past the edge of the world", poi.nodes.values().all(func(n): return n.d.p.x > 1900.0 or Vector2(n.d.p.x, n.d.p.z).length() < P.EDGE - 60.0))
+	check("W7 nothing lies past the edge of the world", poi.nodes.values().all(func(n): return Geo.where(n.d.p) > 0 or Geo.deep(n.d.p.x, n.d.p.z) or Vector2(n.d.p.x, n.d.p.z).length() < P.EDGE - 60.0))
 	var ok := 0; var list: Array = Extras.ROOFS
 	for r in list:
 		var c := {}; for id in poi.nodes: var d: Dictionary = poi.nodes[id].d; if d.get("roof", false) and absf(d.p.y - r[1]) < 0.1 and (c.is_empty() or Vector2(d.p.x, d.p.z).distance_to(r[0]) < Vector2(c.p.x, c.p.z).distance_to(r[0])): c = d
 		if await ride(at.call(r[0]), c.p, c.p.y + 0.5): ok += 1
 	check("W7 rooftops can be reached from their pads (%d of %d)" % [ok, list.size()], ok == list.size())
-	var gap := 1e9; for a in Enemies.I.camps: for b in Enemies.I.camps: if a.id < b.id and a.p.x < 1900.0: gap = minf(gap, a.p.distance_to(b.p))
+	var gap := 1e9; for a in Enemies.I.camps: for b in Enemies.I.camps: if a.id < b.id and Geo.where(a.p) == Geo.where(b.p): gap = minf(gap, a.p.distance_to(b.p))
 	check("W2 camps keep their distance (%.0f m)" % gap, gap > 80.0); check("W2 the snow has %d camps" % Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size(), Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size() >= 5)
 	# finding your way
 	var hide := {}; for id in poi.nodes: if poi.nodes[id].d.t == "gacha" and not Game.found.has(str(id)): hide = poi.nodes[id].d; break
@@ -264,7 +264,7 @@ func _marks_of_war(o: Vector3) -> void:
 	calm()
 	mine(["spark"], o + Vector3(0, 3, 0), Vector3.FORWARD); await ticks(2); var own := []
 	for p in Combat.I.projs: own.append(Combat._paint(p).a)
-	calm(); var e := still("thug", o + Vector3(6, 0, 0)); e.position.y = World.I.height(e.position.x, e.position.z)
+	calm(); var e := still("thug", o + Vector3(6, 0, 0)); e.position.y = World.I.height(e.position.x, e.position.z, e.position.y)
 	Combat.I.cast({"team": 1, "auth": true, "src": e, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new()}, tree(["spark"]), o + Vector3(0, 3, 0), Vector3.FORWARD); await ticks(2); var foe := []
 	for p in Combat.I.projs: foe.append(Combat._paint(p).a)
 	check("V1 hostile shots are marked for their outline %s %s" % [own, foe], own.size() > 0 and foe.size() > 0 and own.max() < 1.5 and foe.min() > 1.5); calm()
@@ -354,7 +354,7 @@ func _words() -> void:
 func _pack(o: Vector3, n: int) -> void:
 	calm(); P.god = true; Enemies.I.clear(); go(o.x, o.z, 0.1); P.yaw = 0.0; P.pitch = 0.0; await ticks(2)
 	if n > 1: Game.target_group()
-	else: var at := o + Vector3(0, 0, -Power.RANGE); at.y = World.I.height(at.x, at.z); Game.clear_targets(); Game.lab_reset(); Enemies.I.spawn("dummy", at, 0.0, -1, [""])
+	else: var at := o + Vector3(0, 0, -Power.RANGE); at.y = World.I.height(at.x, at.z, at.y); Game.clear_targets(); Game.lab_reset(); Enemies.I.spawn("dummy", at, 0.0, -1, [""])
 	await ticks(3)
 
 var blows := 0; var healed := 0.0      # hits of the last _shoot, and what it gave back

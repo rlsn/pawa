@@ -745,15 +745,16 @@ func _summit(pk: Vector2, top: float) -> void:
 	add_poi("pad", _g(foot), {"v": sqrt(48.0 * (up.y - hat(foot.x, foot.y) + 20.0)), "sign": "TO THE SUMMIT"})
 
 func _dig() -> void:
-	## Finds a quiet corner of The Crunch for the old lift.
+	## Finds a quiet corner of The Crunch for the pit with the old lift. All of it is in there, and none of it on a road.
 	var q := Geo.sector(Geo.B.LAVA); var t: Vector2 = Geo.town(Geo.B.LAVA).p; var a: Vector2 = Geo.arena_in(Geo.B.LAVA).p
 	for k in 6000:
 		var far := 110.0 - k * 0.012; var p := Vector2.from_angle(deg_to_rad(rng.randf_range(q[0], q[1]))) * rng.randf_range(q[2], q[3])
-		if biome_at(p.x, p.y) != Geo.B.LAVA or not _open(p, 14.0 if k < 4000 else 2.0) or not walks(p) or slope(p) > 2.0 + k * 0.001 or hat(p.x, p.y) < Geo.LAVA_Y + 2.0: continue
+		if biome_at(p.x, p.y) != Geo.B.LAVA or not _open(p, 24.0 if k < 4000 else 16.0) or not walks(p) or slope(p) > 2.0 + k * 0.001 or hat(p.x, p.y) < Geo.LAVA_Y + 2.0: continue
+		if not range(8).all(func(i): var u := p + Vector2.from_angle(i * TAU / 8) * (Geo.PIT + 14.0); return biome_at(u.x, u.y) == Geo.B.LAVA and hat(u.x, u.y) > Geo.LAVA_Y + 1.0 and absf(hat(u.x, u.y) - hat(p.x, p.y)) < 6.0 + k * 0.003): continue
 		if p.distance_to(t) < far + 20.0 or p.distance_to(a) < far or p.distance_to(cone) < far: continue
 		hole = p; break
-	if hole == Vector2.INF: hole = t + (a - t).normalized() * (Geo.town(Geo.B.LAVA).r + 24.0)
-	var h := hat(hole.x, hole.y); _flat(hole, 7.0, 10.0, h); Geo.move_gate(2, Vector3(hole.x, h + 0.05, hole.y))
+	if hole == Vector2.INF: hole = t + (a - t).normalized() * (Geo.town(Geo.B.LAVA).r + 48.0)
+	hole = hole.round(); var h := hat(hole.x, hole.y); _flat(hole, Geo.PIT + 8.0, 14.0, h); Geo.move_gate(Vector3(hole.x, h + 0.05, hole.y))
 
 func walks(p: Vector2) -> bool: return classic or ok[clampi(roundi((p.y + Geo.HALF) / S), 0, N - 1) * N + clampi(roundi((p.x + Geo.HALF) / S), 0, N - 1)] == 1
 
@@ -785,7 +786,7 @@ func _walkable() -> bool:
 func _g(p: Vector2) -> Vector3: return Vector3(p.x, hat(p.x, p.y), p.y)
 
 func _open(p: Vector2, margin := 0.0) -> bool:
-	if p.distance_to(hole) < 9.0 or p.distance_to(pad_at) < 5.0: return false
+	if p.distance_to(hole) < Geo.PIT + 13.0 or p.distance_to(pad_at) < 5.0: return false
 	if hat(p.x, p.y) < 1.2 or rd_at(p.x, p.y) < 9 + margin: return false
 	if biome_at(p.x, p.y) == Geo.B.LAVA and hat(p.x, p.y) < Geo.LAVA_Y + 1.0: return false
 	if p.distance_to(Geo.CITY) < Geo.CITY_R + 6 + margin: return false
@@ -802,12 +803,13 @@ func _wild() -> void:
 	var camps: Array[Vector2] = []
 	var tries := 0
 	var have := {}
-	while camps.size() < 86 and tries < 60000:
-		tries += 1
+	var poor := func() -> bool: return range(Geo.MAIN).any(func(b): return b != Geo.B.CITY and have.get(b, 0) < 3)
+	while camps.size() < 86 and tries < 60000 or not classic and tries < 110000 and poor.call():
+		tries += 1; var last := camps.size() >= 86 or tries >= 60000      # at the end only for the regions that have hardly any, and those are not picky
 		var p := Vector2(rng.randf_range(-1090, 1090), rng.randf_range(-1090, 1090))
-		if p.length() > 1090 or not _open(p, 22 if tries < 30000 else 10) or slope(p) > (3.5 if tries < 30000 else 6.0) or have.get(biome_at(p.x, p.y), 0) >= 9 or not walks(p): continue
-		var room := p.distance_to(hole) > 60.0 and p.distance_to(pad_at) > 32.0
-		for c in camps: if c.distance_to(p) < (105 if tries < 30000 else 84): room = false; break
+		if p.length() > 1090 or not _open(p, 4 if last else 22 if tries < 30000 else 10) or slope(p) > (8.0 if last else 3.5 if tries < 30000 else 6.0) or have.get(biome_at(p.x, p.y), 0) >= (3 if last else 9) or not walks(p): continue
+		var room := p.distance_to(hole) > 70.0 and p.distance_to(pad_at) > 32.0
+		for c in camps: if c.distance_to(p) < (62 if last else 105 if tries < 30000 else 84): room = false; break
 		if not room: continue
 		camps.append(p)
 		var b := biome_at(p.x, p.y); have[b] = have.get(b, 0) + 1

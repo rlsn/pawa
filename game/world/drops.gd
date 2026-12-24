@@ -137,5 +137,6 @@ func _fall(o: Dictionary, dt: float, h: float) -> void:
 		o.v = o.v.bounce(hit.normal) * 0.38 if o.v.length() > 3.0 else Vector3.ZERO
 		if hit.normal.y < 0.5 and o.v == Vector3.ZERO: o.v = hit.normal * 2.0
 	else: o.p = np
-	var g := World.I.height(o.p.x, o.p.z)
-	if o.p.y < maxf(g, -0.4) - 0.05: o.p.y = maxf(g, -0.4) + h; o.v = Vector3.ZERO
+	var g := World.I.height(o.p.x, o.p.z, o.p.y)
+	if World.I.swims(o.p.x, o.p.z, o.p.y, 0.4): g = -0.4      # it floats
+	if o.p.y < g - 0.05: o.p.y = g + h; o.v = Vector3.ZERO

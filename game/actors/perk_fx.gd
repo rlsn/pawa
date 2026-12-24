@@ -127,10 +127,10 @@ func blink_to(d: Vector3) -> Vector3:
 	## The farthest free spot along the dash, walls or not. Vector3.INF when there is none.
 	var a := P.global_position; var sp := Combat.I.space; var c := CapsuleShape3D.new(); c.radius = 0.4; c.height = 1.7
 	for k in range(11, 1, -1):
-		var q := a + d * k; var g := World.I.height(q.x, q.z); q.y = maxf(q.y, g + 0.05)
+		var q := a + d * k; var g := World.I.height(q.x, q.z, q.y); q.y = maxf(q.y, g + 0.05)
 		var h := Combat.I._ray(q + Vector3.UP * 2.6, q + Vector3.DOWN * 0.2, 1 | 8)
 		if h: q.y = h.position.y + 0.05
-		if World.I.blocked(q.x, q.z) and q.y < g + 2.5: continue
+		if World.I.blocked(q.x, q.z, q.y) and q.y < g + 2.5: continue
 		if not Realms.inside(q): continue
 		var s := PhysicsShapeQueryParameters3D.new(); s.shape = c; s.collision_mask = 1 | 8; s.transform = Transform3D(Basis(), q + Vector3.UP * 0.95)
 		if sp.intersect_shape(s, 1).is_empty(): return q

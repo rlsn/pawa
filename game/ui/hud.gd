@@ -47,7 +47,7 @@ func _process(dt: float) -> void:
 	if Game.gold > gold_last: gold_pop = 1.0
 	gold_last = Game.gold; gold_show = move_toward(gold_show, Game.gold, maxf(absf(Game.gold - gold_show) * dt * 6.0, dt * 20.0))
 	if Vector2(p.velocity.x, p.velocity.z).length() > 3.0: move_t += dt
-	var b := World.I.biome(p.global_position.x, p.global_position.z)
+	var b := World.I.biome(p.global_position.x, p.global_position.z, p.global_position.y)
 	if b != biome: biome = b; biome_t = 0.0
 	var bn: int = Game.tier(); fell_t = 0.0 if fell >= 0 and bn > fell else fell_t + dt; fell = bn
 	deck_n = lerpf(deck_n, _boss_build().size(), 1.0 - exp(-dt * 14.0))
@@ -237,7 +237,7 @@ func _air(S: Vector2) -> void:
 
 func _radar(c: Vector2, r: float, p: Player) -> void:
 	var pts := PackedVector2Array(); var uv := PackedVector2Array(); var mp := p.global_position; const Z := 0.65     # px per metre
-	var hid := Geo.realm_at(mp.x, mp.z); var o: Vector2 = Vector2(mp.x, mp.z) - (Geo.REALMS[hid].c if hid > 0 else Vector2.ZERO); var half := Geo.RHALF if hid > 0 else Geo.HALF      # a hidden place has a map of its own
+	var hid := Geo.where(mp); var o: Vector2 = Vector2(mp.x, mp.z) - (Geo.REALMS[hid].c if hid > 0 else Vector2.ZERO); var half := Geo.RHALF if hid > 0 else Geo.HALF      # a hidden place has a map of its own
 	for k in 48:
 		var d := Vector2.from_angle(k * TAU / 48); pts.append(c + d * r); uv.append((o + d * r / Z + Vector2.ONE * half) / (half * 2.0))
 	var nxt: String = Game.next_boss().get("boss", "")
@@ -252,20 +252,22 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 			"box": draw_rect(Rect2(c + d - Vector2.ONE * (s + 1.8), Vector2.ONE * (s + 1.8) * 2.0), Kit.INK); draw_rect(Rect2(c + d - Vector2.ONE * s, Vector2.ONE * s * 2.0), col)
 			"gem": Kit.diamond(self, c + d, s + 3.0, Kit.INK); Kit.diamond(self, c + d, s, col)
 			"ring": Kit.stop(self, c + d, s, col, 0.0)
+			"pit": draw_circle(c + d, Geo.PIT * Z + 2.6, col, true, -1, true); draw_circle(c + d, Geo.PIT * Z, Color("120a10"), true, -1, true)
 			"mate": Kit.stop(self, c + d, s, col, 1.0); Kit.level(self, c + d + Vector2(11, 0), w.y - mp.y)
 			"skull": Kit.boss(self, c + d, k, 0.62)
 			"big": draw_circle(c + d, 10, Kit.INK, true, -1, true); draw_circle(c + d, 8, Color("ff3048"), true, -1, true); Kit.skull(self, c + d, 0.7)
 	for id in Game.poi.nodes:
 		var d: Dictionary = Game.poi.nodes[id].d
 		match d.t:
-			"exit": dot.call(d.p, Color("4dffd2"), 4.5, hid > 0 and Geo.realm_at(d.p.x, d.p.z) == hid, "ring", "")
+			"hatch": if hid == 0: dot.call(d.p, Color("ff8a3d"), 0.0, false, "pit", "")
+			"exit": dot.call(d.p, Color("4dffd2"), 4.5, hid > 0 and Geo.where(d.p) == hid, "ring", "")
 			"station": if Game.stations.has(d.n): dot.call(d.p, Kit.ICE, 5.0, false, "ring", "")
 			"beacon": dot.call(d.p, Color.WHITE, 0.0, d.boss == nxt or (not Game.bosses_down.has(d.boss) and not Game.boss_locked(d.boss) and d.p.distance_to(mp) < 420.0), "skull", d.boss)
 			"chest": if not Game.poi.opened.has(id) and d.p.distance_to(mp) < 75.0: dot.call(d.p, Color("ffe07a"), 2.8, false, "box", "")
 	for id in Game.poi.stock: dot.call(Game.poi.stock[id].d.p, Color("ff8ac0"), 4.2, false, "box", "")
 	for e in Enemies.I.units: if not e.is_dummy(): dot.call(e.global_position, Kit.RED if e.elite < 0 else Color("ffb02e"), 3.0 if e.elite < 0 else 5.0, e.boss, "big" if e.boss else ("dot" if e.elite < 0 else "gem"), "")
 	for f in Game.marks: if Geo.together(Game.marks[f].p, mp): dot.call(Game.marks[f].p, Kit.SUN, 6.0, true, "gem", "")
-	for q in Game.puppets.values(): if Geo.realm_at(q.global_position.x, q.global_position.z) == hid: dot.call(q.global_position, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()] if not q.down else Kit.HOT, 5.0, true, "mate", "")
+	for q in Game.puppets.values(): if Geo.where(q.global_position) == hid: dot.call(q.global_position, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()] if not q.down else Kit.HOT, 5.0, true, "mate", "")
 	var f := Vector2.UP.rotated(-p.yaw); var s := f.orthogonal()
 	draw_colored_polygon(PackedVector2Array([c + f * 15, c - f * 10 + s * 10, c - f * 5, c - f * 10 - s * 10]), Kit.INK); draw_colored_polygon(PackedVector2Array([c + f * 11, c - f * 7 + s * 7, c - f * 3, c - f * 7 - s * 7]), Color.WHITE)
 
@@ -278,7 +280,7 @@ func _compass(S: Vector2, p: Player) -> void:
 		var q: Vector2 = at.call(k * PI / 12); if q.y > 0.0 and k % 6: draw_line(Vector2(q.x, c.y - 4), Vector2(q.x, c.y + 4), Color(1, 1, 1, 0.4 * q.y), 2.0)
 	for q in [[0.0, "N"], [PI / 2, "E"], [PI, "S"], [-PI / 2, "W"]]: var v: Vector2 = at.call(q[0]); if v.y > 0.0: Kit.text(self, Vector2(v.x, c.y + 7), Loc.t(q[1]), 20, Color(1, 1, 1, v.y), "num", 1)
 	var best := {}; var bd := 1e9; var nxt := Game.next_boss()
-	var hid := Geo.realm_at(p.global_position.x, p.global_position.z)
+	var hid := Geo.where(p.global_position)
 	for a in (Geo.ARENAS if hid == 0 else [Geo.hidden(hid)]):
 		if Game.bosses_down.has(a.boss) or Game.boss_locked(a.boss): continue
 		if hid == 0 and a != nxt: continue      # one direction to go. The others are on the map and, close by, on the radar
@@ -291,7 +293,7 @@ func _compass(S: Vector2, p: Player) -> void:
 		if ad < bd: bd = ad; best = {"x": v.x, "s": Loc.t(Geo.BOSS_NAME[a.boss]), "d": int(d.length()), "a": v.y}
 	if not best.is_empty() and bd < w * 0.52 and biome_t > 4.0: Kit.text(self, Vector2(best.x, c.y + 38), best.s + "  " + Loc.f("{0} m", [best.d]), 16, Color(1, 1, 1, best.a), "bold", 1, 0.0, 5)
 	for q in Game.puppets.values():
-		if Geo.realm_at(q.global_position.x, q.global_position.z) != hid: continue
+		if Geo.where(q.global_position) != hid: continue
 		var d := Vector2(q.global_position.x, q.global_position.z) - pos; var v: Vector2 = at.call(atan2(d.x, -d.y)); if v.y > 0.0: Kit.tri(self, Vector2(v.x, c.y - 20), 9.0, PI * 0.5, Color(Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()], v.y))
 
 func _station_sign(S: Vector2) -> void:
@@ -342,7 +344,7 @@ func _arcade(S: Vector2, p: Player) -> bool:
 		Kit.plate(self, Rect2(S.x * 0.5 - tw * 0.5, y, tw, 38), Color("5cf2ff")); Kit.text(self, Vector2(S.x * 0.5 + 6, y + 26), t, 20, Color.WHITE, "bold", 1); return true
 	return false
 
-static func edge(p: Vector3) -> float: return 0.0 if Geo.realm(p.x) else smoothstep(Player.EDGE - 90.0, Player.EDGE - 20.0, Vector2(p.x, p.z).length())      # the hidden places lie far outside, and have no such edge
+static func edge(p: Vector3) -> float: return 0.0 if Geo.where(p) > 0 or Geo.deep(p.x, p.z) else smoothstep(Player.EDGE - 90.0, Player.EDGE - 20.0, Vector2(p.x, p.z).length())      # the hidden places have no such edge
 func _edge_of_world(S: Vector2, p: Player) -> void:
 	var a := edge(p.global_position)
 	if a <= 0.0: return
@@ -431,7 +433,7 @@ static func near_me(p: Vector3) -> bool: return Geo.together(p, Game.player.glob
 static func tagged() -> Array: return Game.puppets.values().filter(func(q): return q.got and near_me(q.global_position))      # friends whose name floats over their head
 static func whereabouts(q: Puppet) -> String:
 	if q.down: return Loc.t("Down")
-	var p := q.global_position; return Loc.f("{0} m", [int(p.distance_to(Game.player.global_position))]) if near_me(p) else Loc.t("On the surface") if Geo.realm_at(p.x, p.z) == 0 else Loc.t(Geo.BIOME_NAME[Geo.REALMS[Geo.realm_at(p.x, p.z)].b])
+	var p := q.global_position; return Loc.f("{0} m", [int(p.distance_to(Game.player.global_position))]) if near_me(p) else Loc.t("On the surface") if Geo.where(p) == 0 else Loc.t(Geo.BIOME_NAME[Geo.REALMS[Geo.where(p)].b])
 
 func _world_marks(cam: Camera3D, S: Vector2) -> void:
 	for e in Enemies.I.units:

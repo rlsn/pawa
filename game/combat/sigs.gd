@@ -77,7 +77,7 @@ func _physics_process(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	for d: Decoy in decoys.values():
-		d.rig.swim = d.position.x > 1900.0 and Geo.realm_at(d.position.x, d.position.z) == 3; d.rig.under = d.rig.swim; d.rig.busy = true; d.rig.animate(dt, 0.0)
+		d.rig.swim = Geo.where(d.position) == 3; d.rig.under = d.rig.swim; d.rig.busy = true; d.rig.animate(dt, 0.0)
 		var bad := fmod(Fx.I.now, 0.9) < 0.12 or d.t < 1.2 and fmod(Fx.I.now, 0.16) < 0.08; d.rig.fx(0.0, Color("ff3df2", 0.9 if bad else 0.35)); d.rig.position.x = randf_range(-0.12, 0.12) if bad else 0.0
 
 # ------------------------------------------------------------------ deepfake
@@ -94,7 +94,7 @@ func copy(p: Combat.Proj, dir: Vector3) -> void:
 		rested[id] = Fx.I.now + COPY_WAIT; if decoys.has(id): decoys[id].queue_free()
 		var d := Decoy.new(); d.pname = Game.name_of(id); d.rig = Look.of(c.src); d.add_child(d.rig); add_child(d); var f := Vector3(dir.x, 0, dir.z).normalized() if absf(dir.y) < 0.98 else Vector3.FORWARD
 		var h := Combat.I._ray(p.pos, p.pos + f * 2.6, 1 | 8); var at: Vector3 = (h.position - f * 0.5) if h else p.pos + f * 2.6; var g := Combat.I._floor(at)
-		d.global_position = g if at.y - g.y < 7.0 and Geo.realm_at(at.x, at.z) != 3 else at - Vector3.UP * 0.95; d.rig.rotation.y = atan2(-f.x, -f.z); decoys[id] = d
+		d.global_position = g if at.y - g.y < 7.0 and Geo.where(at) != 3 else at - Vector3.UP * 0.95; d.rig.rotation.y = atan2(-f.x, -f.z); decoys[id] = d
 		Fx.shell(d.center(), 2.2, Color("ff3df2"), 0.35); Sfx.at("blink", d.center(), -4.0, 1.3)
 
 func prey() -> Array:

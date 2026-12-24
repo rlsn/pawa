@@ -17,7 +17,7 @@ func _ready() -> void:
 	print("height vs physics worst error: ", worst)
 	for v in views:
 		W.tod = v[3]; W.cam_pos = v[1]
-		cam.look_at_from_position(v[1], v[2]); W.fog_tint = W.FOG_BIOME[W.biome(v[1].x, v[1].z)]
+		cam.look_at_from_position(v[1], v[2]); W.fog_tint = W.FOG_BIOME[W.biome(v[1].x, v[1].z, v[1].y)]
 		for i in 6: await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_jpg(ProjectSettings.globalize_path("res://").path_join("../shots/%s.jpg" % v[0]), 0.85)

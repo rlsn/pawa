@@ -52,6 +52,7 @@ var fov_now := 78.0
 var smooth := Smooth.new(); var seen_at := Vector3.ZERO      # where the body appears to be this frame
 var was_floor := true
 var fall_v := 0.0
+var under := 0.0               # seconds during which nothing keeps you at the surface
 var step_acc := 0.0
 var send_t := 0.0
 var alt_wanted := false
@@ -155,9 +156,11 @@ func _physics_process(dt: float) -> void:
 	if firing: sp = minf(sp, SPRINT * 0.82 * (1.0 + Game.stat("speed")))
 	sp *= (1.0 + wx.get("speed", 0.0)) * (1.15 if Game.chasing() else 1.0) * (1.0 + 0.2 * wish.dot(gale))
 	# deep enough to float; a little slack so bobbing never flickers between swimming and falling
-	var wet_in := swim; dive = global_position.x > 1900.0 and Geo.realm_at(global_position.x, global_position.z) == 3; swim = dive or global_position.y < (-0.55 if swim else -0.8) and World.I.height(global_position.x, global_position.z) < -1.15
+	var wet_in := swim; var g0 := global_position; var bowl := g0.y < 2.0 and Geo.deep(g0.x, g0.z); under = maxf(under - dt, 0.0)
+	if bowl and swim and pitch < -0.45 and _key("fwd"): under = 0.4      # over The Deep End, look down and swim
+	dive = bowl and (g0.y < (-1.7 if dive else -2.6) or under > 0.0 and g0.y < -0.5); swim = dive or g0.y < (-0.55 if swim else -0.8) and World.I.swims(g0.x, g0.z, g0.y, 1.15)
 	if swim and not wet_in and fall_v < -4.0: rig.splash(clampf(-fall_v / 20.0, 0.3, 1.0)); Sfx.play("splash", clampf(-20.0 - fall_v * 0.7, -16.0, -4.0))
-	elif swim or global_position.y < -0.4: wet_t = maxf(wet_t, 2.0); burn = 0.0
+	elif swim or global_position.y < -0.4 and World.I.swims(g0.x, g0.z, g0.y, 0.4): wet_t = maxf(wet_t, 2.0); burn = 0.0
 	var h := Vector3(velocity.x, 0, velocity.z)
 	var on := is_on_floor()
 	if dive: coyote = 0.0
@@ -201,11 +204,10 @@ func _physics_process(dt: float) -> void:
 	var from := center()
 	move_and_slide()
 	if dashing: fx.dashed(from, center())
-	if global_position.y < World.I.height(global_position.x, global_position.z) - 3.0: global_position.y = World.I.height(global_position.x, global_position.z) + 0.5; velocity.y = 0
-	var lim := Vector2(global_position.x, global_position.z)
-	if lim.x > 1900.0: var c: Vector2 = Geo.REALMS[Geo.realm_at(lim.x, lim.y)].c; lim = c + (lim - c).limit_length(250.0); global_position.x = lim.x; global_position.z = lim.y
-	var far := lim.length()
-	if lim.x < 1900.0 and far > EDGE - 50.0:      # the last stretch slows you down instead of stopping you dead
+	if global_position.y < World.I.height(global_position.x, global_position.z, global_position.y) - 3.0: global_position.y = World.I.height(global_position.x, global_position.z, global_position.y) + 0.5; velocity.y = 0
+	var lim := Vector2(global_position.x, global_position.z); var far := lim.length(); var mid: Vector2 = Geo.REALMS[3].c; bowl = lim.distance_to(mid) < Geo.DEEP_R + 12.0
+	if bowl and (dive or far > EDGE): lim = mid + (lim - mid).limit_length(Geo.DEEP_R - 2.0); global_position.x = lim.x; global_position.z = lim.y      # part of it lies past the edge of the map
+	elif far > EDGE - 50.0 and not bowl:      # the last stretch slows you down instead of stopping you dead
 		var o := lim / far; var push := maxf(velocity.x * o.x + velocity.z * o.y, 0.0) * smoothstep(EDGE - 50.0, EDGE, far); velocity.x -= o.x * push; velocity.z -= o.y * push
 		if far > EDGE: global_position.x = o.x * EDGE; global_position.z = o.y * EDGE
 	fx.step(dt)
@@ -244,7 +246,7 @@ func teleport(p: Vector3, quiet := false) -> void:
 		var from := global_position; var step := (from - p).limit_length(0.4); var n := mini(int(from.distance_to(p) / 0.4), 40)
 		while n > 0 and not Realms.inside(p): p += step; n -= 1
 		if not Realms.inside(p): p = from
-	p.y = maxf(p.y, World.I.height(p.x, p.z) + 0.05)
+	p.y = maxf(p.y, World.I.height(p.x, p.z, p.y) + 0.05)
 	if not quiet: Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -5.0)
 	global_position = p; velocity *= 0.4; iframe = maxf(iframe, 0.2)
 
@@ -396,7 +398,7 @@ func _status(dt: float) -> void:
 	for k in ails: ails[k] += dt
 	wet_t = maxf(wet_t - dt, 0.0); chill = maxf(chill - dt * 0.35, 0.0)
 	_exposed(dt)
-	if is_on_floor() and World.I.lava(global_position.x, global_position.z) and not Game.has("hotshoe") and not god: burn = 2.0; hurt(16.0 * dt, 1, Vector3.ZERO, null, true, "lava")
+	if is_on_floor() and World.I.lava(global_position.x, global_position.z, global_position.y) and not Game.has("hotshoe") and not god: burn = 2.0; hurt(16.0 * dt, 1, Vector3.ZERO, null, true, "lava")
 	if burn > 0.0: burn -= dt; hurt(4.5 * dt, 1, Vector3.ZERO, null, true, "burn")
 	if tox > 0.0: tox -= dt; hurt(2.6 * dt, 8, Vector3.ZERO, null, true, "poison")
 	var r: float = Game.stat("hps") + (max_hp * 0.05 if hurt_t > 6.0 else 0.0) + max_hp * Weather.K[Weather.I.here].get("heal", 0.0)
@@ -441,8 +443,8 @@ func unstuck() -> void:
 	if stuck_cd > 0.0: Game.toast(Loc.f("Unstuck again in {0} s", [ceili(stuck_cd)]), Color("ff8a9a")); Sfx.play("deny", -8.0); return
 	stuck_cd = 5.0; var o := global_position; var to := Vector3.INF
 	for i in 88:
-		var a := i * 2.4; var r := 2.0 + i / 8 * 1.0; var x := o.x + cos(a) * r; var z := o.z + sin(a) * r; var y := World.I.height(x, z)
-		if y < 0.0 or Vector2(x, z).length() > EDGE - 5.0 or World.I.blocked(x, z) or not Combat.I._ray(Vector3(x, y + 0.3, z), Vector3(x, y + 6.0, z), 1 | 8).is_empty(): continue
+		var a := i * 2.4; var r := 2.0 + i / 8 * 1.0; var x := o.x + cos(a) * r; var z := o.z + sin(a) * r; var y := World.I.height(x, z, o.y)
+		if World.I.sea(x, z, o.y, 0.0) or Vector2(x, z).length() > EDGE - 5.0 and Geo.where(o) == 0 or World.I.blocked(x, z, o.y) or absf(y - o.y) > 40.0 or not Combat.I._ray(Vector3(x, y + 0.3, z), Vector3(x, y + 6.0, z), 1 | 8).is_empty(): continue
 		to = Vector3(x, y + 0.2, z); break
 	if to == Vector3.INF:
 		to = _camp(); var near := {}
@@ -451,7 +453,7 @@ func unstuck() -> void:
 	global_position = to; velocity = Vector3.ZERO; dash_t = 0.0; Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -8.0)
 
 func respawn() -> void:
-	var hid := Geo.realm_at(global_position.x, global_position.z)      # getting in was hard enough, so you wake up at the way in
+	var hid := Geo.where(global_position)      # getting in was hard enough, so you wake up at the way in
 	global_position = Realms.entry(hid) if hid > 0 else _camp(); if hid > 0: Realms.I.air = 1.0
 	_get_up(1.0); iframe = 3.0
 	for p in Game.powers: p.mana = p.pot.mana
@@ -498,7 +500,7 @@ func _process(dt: float) -> void:
 	if sh > 0.0 and Combat.I: var from := focus + b.z * cam_dist; h = Combat.I._ray(from, from + b.x * 2.2, 1); sh = minf(sh, maxf(from.distance_to(h.position) - 0.4, 0.0)) if h else sh
 	cam.h_offset = lerpf(cam.h_offset, sh, 1.0 - exp(-dt * 12.0)) if cam.h_offset > 0.01 or sh > 0.0 else 0.0
 	var pos := focus + b.z * cam_dist
-	pos.y = maxf(pos.y, World.I.height(pos.x, pos.z) + 0.25)
+	var low := World.I.height(pos.x, pos.z, pos.y); if pos.y > low - 4.0: pos.y = maxf(pos.y, low + 0.25)
 	if swim and not dive: pos.y = maxf(pos.y, 0.3)          # keep the lens dry
 	var s: float = Fx.I.shake * Game.settings.shake
 	cam.global_transform = Transform3D(b * Basis.from_euler(Vector3(sin(Fx.I.now * 57.0), cos(Fx.I.now * 49.0), sin(Fx.I.now * 43.0)) * s * s * 0.045), pos + Fx.rv() * s * s * 0.12)

@@ -190,7 +190,7 @@ static func mean(key: String, b: int) -> float:
 		_mean[key + str(b)] = s / maxf(w, 0.01)
 	return _mean[key + str(b)]
 static func heft(key: String, t: String, lv: float, p := Vector3.ZERO) -> float:
-	if Geo.map == 0 or not E.has(t) or Geo.realm(p.x) or Vector2(p.x, p.z).distance_to(Geo.CITY) < Geo.CITY_R + 14.0: return 1.0      # the city and the hidden places keep their level
+	if Geo.map == 0 or not E.has(t) or Geo.where(p) > 0 or Vector2(p.x, p.z).distance_to(Geo.CITY) < Geo.CITY_R + 14.0: return 1.0      # the city and the hidden places keep their level
 	var at := -1
 	for b in E[t].b: if b < Geo.MAIN and (at < 0 or absf(Geo.LEVEL[b] * 0.85 - lv) < absf(Geo.LEVEL[at] * 0.85 - lv)): at = b      # from what everybody is told about it, so it comes out the same for all
 	return mean(key, CLASSIC[Geo.LEVEL[at]]) / mean(key, at) if at >= 0 else 1.0

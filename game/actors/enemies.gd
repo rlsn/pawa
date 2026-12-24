@@ -146,7 +146,7 @@ func kill(e: Enemy, by: int) -> void:
 	if e.def.get("split", false) and e.rig.k > 0.7 and e.level >= 0:
 		for i in 2:
 			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6, -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false
-	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, Combat.I._under(e.position) + Vector3.UP * 0.1 if e.position.x < 1900.0 else Combat.I._floor(e.position) if e.flying else e.position + Vector3.UP * 0.1, b[0], 0.75, float(b[1]), b[2]])
+	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, Combat.I._under(e.position) + Vector3.UP * 0.1 if Geo.where(e.position) == 0 else Combat.I._floor(e.position) if e.flying else e.position + Vector3.UP * 0.1, b[0], 0.75, float(b[1]), b[2]])
 	Net.cast_all("edie", [e.eid, by, gold, items, e.center(), Game.loot_id(), e.credit.keys() if e.boss else []])
 	if e.camp >= 0:
 		var c: Dictionary = camps[e.camp]; c.left -= 1
@@ -189,7 +189,7 @@ func _on_gone(_from: int, a: Array) -> void:
 		_remove(e)
 
 func despawn(e: Enemy) -> void:
-	if e.camp >= 0 and e.position.y < -20.0: camps[e.camp].left += 1; camps[e.camp].live = false      # fell out of the world: that one is owed
+	if e.camp >= 0 and camps[e.camp].p.y - e.position.y > 40.0: camps[e.camp].left += 1; camps[e.camp].live = false      # fell out of the world: that one is owed
 	Game.poi.wandered(e.eid)
 	Net.cast_all("egone", [e.eid])
 
@@ -268,10 +268,11 @@ var ask_t := 0
 # ------------------------------------------------------------------ director
 func level_at(p: Vector3) -> float:
 	## 0 at home to about 10 in the city. Where you are counts, what you have beaten hardly does.
-	var b := World.I.biome(p.x, p.z)
+	var b := World.I.biome(p.x, p.z, p.y)
 	return Geo.LEVEL[b] * 0.85 + Game.tier() * 0.12 + (clampf(Vector2(p.x, p.z).distance_to(Geo.TOWNS[0].p) / 300.0, 0.0, 1.0) * 0.4 if b == Geo.B.PLAINS else 0.2)
 
 func in_town(p: Vector3) -> bool:
+	if Geo.where(p) > 0: return false
 	for t in Geo.TOWNS: if Vector2(p.x, p.z).distance_to(t.p) < t.r + (18.0 if t.b == 0 else 2.0): return true
 	return false
 
@@ -279,8 +280,8 @@ func _spot(around: Vector3, r0: float, r1: float) -> Vector3:
 	for _i in 14:
 		var a := rng.randf() * TAU; var d := rng.randf_range(r0, r1)
 		var x := around.x + cos(a) * d; var z := around.z + sin(a) * d
-		var h := World.I.height(x, z)
-		if h < 0.4 or World.I.blocked(x, z) or in_town(Vector3(x, h, z)): continue
+		var h := World.I.height(x, z, around.y)
+		if World.I.sea(x, z, around.y, -0.4) or World.I.blocked(x, z, around.y) or in_town(Vector3(x, h, z)): continue
 		if absf(h - around.y) > 45.0: continue
 		return Vector3(x, h, z)
 	return Vector3.INF
@@ -309,7 +310,7 @@ func _director() -> void:
 		if e.boss or e.is_dummy(): continue
 		var near := 9999.0
 		for p in pl: near = minf(near, p.global_position.distance_to(e.global_position))
-		if near > 175.0 or e.position.y < -20.0: despawn(e)
+		if near > 175.0 or e.position.y < -20.0 and Geo.where(e.position) == 0: despawn(e)
 	for p in pl:
 		if p.down: continue
 		var pos: Vector3 = p.global_position
@@ -322,12 +323,12 @@ func _director() -> void:
 		if cnt < cap and not in_town(pos) and not camps.any(func(c): return c.p.distance_to(pos) < CAMP_R) and rng.randf() < 0.2:
 			var s := _spot(pos, 34.0, 68.0)
 			if s != Vector3.INF and _free(s):
-				var b := World.I.biome(s.x, s.z)
+				var b := World.I.biome(s.x, s.z, s.y)
 				var t := EnemyDB.pick(rng, b)
 				var n := clampi(EnemyDB.group(rng, t), 1, maxi(cap - cnt, 2))
 				for i in n:
-					var q := s + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4)); q.y = World.I.height(q.x, q.z)
-					if World.I.blocked(q.x, q.z) or q.y < 0.2: continue
+					var q := s + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4)); q.y = World.I.height(q.x, q.z, q.y)
+					if World.I.blocked(q.x, q.z, s.y) or World.I.sea(q.x, q.z, s.y, -0.2): continue
 					if EnemyDB.E[t].ai == "fly": q.y += 8.0
 					spawn(t, q, lv, rng.randi() % 4 if lv > 0.5 and rng.randf() < (0.05 + 0.018 * lv) * wx.get("elite", 1.0) * Asc.elites() else -1, [], WANDERER)
 	var now := Time.get_ticks_msec(); var hot := hot_camps()
@@ -343,7 +344,7 @@ func _director() -> void:
 			var lv := level_at(c.p) + (1.2 if hot.has(c.id) else 0.4)
 			if c.left <= 0: c.left = 4 + int(lv * 0.5) + pl.size() - 1      # else: the ones you ran away from
 			for i in c.left:
-				var q: Vector3 = c.p + Vector3(rng.randf_range(-8, 8), 0, rng.randf_range(-8, 8)); q.y = World.I.height(q.x, q.z)
+				var q: Vector3 = c.p + Vector3(rng.randf_range(-8, 8), 0, rng.randf_range(-8, 8)); q.y = World.I.height(q.x, q.z, q.y)
 				var t := EnemyDB.pick(rng, c.b)
 				if EnemyDB.E[t].ai == "fly": q.y += 5.0
 				spawn(t, q, lv, rng.randi() % 4 if i < (2 if hot.has(c.id) else 1) * int(Asc.elites()) else -1, [], ci)

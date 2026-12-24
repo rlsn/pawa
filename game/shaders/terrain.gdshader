@@ -3,6 +3,7 @@ render_mode specular_disabled;
 #include "toon.gdshaderinc"
 #include "height.gdshaderinc"
 varying vec3 wp;
+uniform vec3 pit = vec3(0.0);      // where the ground is open: x, z, radius
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	ivec2 c = ivec2(round((wp.xz + 1280.0) / 4.0));
@@ -11,6 +12,7 @@ void vertex() {
 	NORMAL = normalize(vec3(hfetch(c - ivec2(1, 0)) - hfetch(c + ivec2(1, 0)), 8.0, hfetch(c - ivec2(0, 1)) - hfetch(c + ivec2(0, 1))));
 }
 void fragment() {
+	if (distance(wp.xz, pit.xy) < pit.z) discard;
 	vec4 m = mapsample(wp.xz);
 	vec3 n = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec3 facet = normalize(cross(dFdy(wp), dFdx(wp)));
