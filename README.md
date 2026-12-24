@@ -159,7 +159,12 @@ After editing the map baker: `./gd.sh --headless -s tools/bake_world.gd`. After 
 
 ## Releasing
 
-Set `config/version` in `game/project.godot`, describe it in `CHANGELOG.md`, merge that through a pull request, then push a tag such as `v0.1.0`. GitHub Actions tests it, builds it and publishes the zip. It then deploys that zip to Cloudflare from `cloudflare/`. Co-op rooms run on a small Linux server prepared by `rooms/setup.sh`, which picks up new releases on its own within about ten minutes, once nobody is playing; `/health` on that server shows the version it runs. The Worker can also host rooms in Durable Objects; one line in `cloudflare/prepare.mjs` chooses. To roll back, run the `deploy` workflow with an older version.
+Merging a pull request into `main` is a release. GitHub Actions tests it, builds it, tags it, publishes the zip and deploys that to Cloudflare from `cloudflare/`. Nobody has to push a tag.
+
+- **Small steps** happen by themselves: after 0.5.0 comes 0.5.1, and the notes list the pull requests. The number in `game/project.godot` stays as it is. A merge that only touches tests or texts such as this one releases nothing.
+- **Big steps** are made by hand: set `config/version` in `game/project.godot` to a number above the latest release, such as `0.6.0`, and describe it under the same number in `CHANGELOG.md`.
+
+Co-op rooms run on a small Linux server prepared by `rooms/setup.sh`, which picks up new releases on its own within about ten minutes, once nobody is playing; `/health` on that server shows the version it runs. The Worker can also host rooms in Durable Objects; one line in `cloudflare/prepare.mjs` chooses. To roll back, run the `deploy` workflow with an older version.
 
 To host your own copy, change the name and domains in `cloudflare/wrangler.jsonc`, the room address in `cloudflare/prepare.mjs`, and add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to the repository's `production` environment.
 
