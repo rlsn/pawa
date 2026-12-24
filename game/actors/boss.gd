@@ -712,6 +712,7 @@ func _a_mirror() -> float:
 	var b: Array = Game.build_of(p.pid)
 	if b.is_empty(): return 0.5
 	var s: Array = b[randi() % b.size()].filter(func(x): return x != "" and (Mods.get_mod(x).type != Mods.T.STATIC or x in ["boom", "cryo", "short"]) and not x in ["blink", "tele", "nuke", "p_heal", "drone", "dnd", "crosspromo"])
+	s = s.map(func(x): return "slash" if Melee.swings(Mods.get_mod(x)) else x)      # it keeps its distance
 	if s.is_empty(): s = ["home", "spark"]
 	Net.cast_all("toastx", ["THE ALGORITHM casts {0}'s build", p.pname])
 	power.pot.cap = s.size(); power.set_slots(s)

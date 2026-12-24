@@ -339,6 +339,7 @@ static func est_damage(shot: Array) -> float:
 	for p in shot[1]:
 		var d := Mods.at(p[0])
 		t += (maxf(d.d + m.get("dmg", 0.0), 1.0) if d.d > 0.0 else 0.0) * m.get("dmul", 1.0) + maxf(d.xd + m.get("xdmg", 0.0), 0.0) * m.get("dmul", 1.0)
+		if d.has("hits"): t += maxf(d.d + m.get("dmg", 0.0), 1.0) * m.get("dmul", 1.0) * (d.hits - 1)
 		if p[3] != null: t += est_damage(p[3])
 	return t
 

@@ -42,6 +42,7 @@ func _ps(b: PackedByteArray) -> void:
 func _cast(a: Array) -> void:
 	Combat.I.cast(Player.ctx(a, false, self), a[1], a[2], a[3])
 	if a[0] < 2: rig.arm["l" if a[0] == 0 else "r"] = 1.0      # 2: not from a hand
+	Melee.wield(rig, a[0], a[1])
 	Sfx.at(Player._snd(Mods.at(a[1][1][0][0])), a[2], -10.0)
 
 func _process(dt: float) -> void:

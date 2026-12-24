@@ -322,7 +322,7 @@ func s_practice() -> void:
 	## Museum, practice room and back, with the real profile untouched.
 	Game.inv = {"dmg": 3}; Game.gold = 77; Game.hearts = 2; Game.pots = [Mods.pot_base(1, 1)]; Game.recompute(); equip(0, ["zap", "", "dmg"]); var m := get_parent(); m.to_title(); await wait(0.5); var u: Ui = Game.ui; u.open_museum(); await wait(2.6); u.museum._go("use", "brew"); await wait(0.4); await snap(); u.museum._go("use", "heart"); await wait(0.4); await snap()
 	u.museum._go("mod", "home"); await wait(0.4); await snap(); u.museum._press(u.museum._hit("try")); await wait(0.9); P = Game.player; P.bot = {"x": 1}; var b: BuildUi = u.build
-	check("practice starts with the module fitted", Game.practice and b.visible and Game.powers[0].slots[0] == "home"); check("every module is on the shelf (%d)" % Game.inv.size(), Game.inv.size() == Mods.order.size() - 7); await snap()
+	check("practice starts with the module fitted", Game.practice and b.visible and Game.powers[0].slots[0] == "home"); check("every module is on the shelf (%d)" % Game.inv.size(), Game.inv.size() == Mods.order.filter(func(x): return not Mods.get_mod(x).get("hidden", false)).size()); await snap()
 	b.filter = BuildUi.CORES; await wait(0.3); var pos := func(kind: String, data) -> Vector2:
 		for a in b.areas: if a[1] == kind and str(a[2]) == str(data): return a[0].get_center()
 		return Vector2.ZERO
@@ -439,6 +439,65 @@ func s_wxrules() -> void:
 	W.left[0] = 10.0; Net.to_host("wxask", [0, "storm"]); check("and again makes it stay", W.kind[0] == "storm" and W.left[0] > 44.0)
 	for b in 11: W.left[b] = 0.0
 	await wait(0.1); check("it moves on by itself", W.kind[0] != "storm" and W.left[0] > 60.0)
+
+func _mob(o: Vector3, hp := 1e5) -> Enemy:      # a monster that stands still where you put it, seen from the player
+	var e: Enemy = Enemies.I.spawn("thug", P.global_position + Basis(Vector3.UP, P.yaw) * o, 0.0); e.maxhp = hp; e.hp = hp; e.set_meta("home", e.global_position); pinned.append(e); return e
+var pinned := []
+func _pin() -> void:
+	for e in pinned: if is_instance_valid(e) and not e.dead: e.global_position = e.get_meta("home"); e.vel = Vector3.ZERO
+func _hold(sec: float) -> void:
+	while sec > 0.0: _pin(); await get_tree().physics_frame; sec -= 1.0 / 60.0
+func _swing(slots: Array, sec := 0.35) -> void:      # one cast, straight ahead
+	equip(0, slots); await _hold(0.05); P._fire(0, Game.powers[0], 0); await _hold(sec)
+func _lost(e: Enemy) -> int: var n := roundi(e.maxhp - e.hp); e.hp = e.maxhp; e.hpf = 1.0; e.st = 0; return n
+
+func s_melee() -> void:
+	## What every melee module promises.
+	Weather.I.set_all("clear"); Enemies.I.paused = true; P.god = true; Game.perks = []; Game.touch(); go(60, 330); P.yaw = 0.0; P.pitch = 0.0; await wait(0.6)
+	var a := _mob(Vector3(0, 0, -3)); var b := _mob(Vector3(-2.4, 0, -2)); var c := _mob(Vector3(0, 0, 3)); var far := _mob(Vector3(0, 0, -6.2)); await wait(0.3)
+	var at := P.global_position; await _swing(["focus", "bat"]); var h := [_lost(a), _lost(b), _lost(c), _lost(far)]; check("Bat: front %d, side %d, behind %d, out of reach %d" % h, h[0] >= 28 and h[1] >= 28 and h[2] == 0 and h[3] == 0); check("no recoil", P.global_position.distance_to(at) < 0.3)
+	far.set_meta("home", far.get_meta("home") + Vector3(0, 0, 0.9)); await _swing(["reach", "bat"]); check("Selfie Stick reaches the far one", _lost(far) >= 28); _lost(a); _lost(b)
+	await _swing(["follow", "bat"], 0.6); h = [_lost(a), _lost(far)]; check("Follow-Through: %d near, %d beyond" % h, h[0] >= 28 and h[1] >= 14); _lost(b)
+	await _swing(["chair"], 0.9); h = [_lost(a), _lost(b), _lost(c)]; check("Chair: all round, four times (%d %d %d)" % h, h.min() >= 13 * 4)
+	await _swing(["opener"]); var crit := a.maxhp - a.hp; a.hpf = 0.5; a.hp = a.maxhp; await _swing(["opener"]); check("Letter Opener: %d at full health" % crit, crit >= 115)
+	_lost(a); _lost(b); await _swing(["near", "bat"]); check("In Your Face: %d" % (a.maxhp - a.hp), a.maxhp - a.hp >= 47); _lost(a); _lost(b)
+	await _swing(["p_melee", "bat"]); check("Gym Membership: %d" % (a.maxhp - a.hp), a.maxhp - a.hp >= 37); _lost(a); _lost(b)
+	P.stamps = 0; P.stamp_t = 0.0; for i in 6: await _swing(["punch", "bat"], 0.1)
+	check("Punch Card: %d stamps" % P.stamps, P.stamps == 10); _lost(a); _lost(b); await _swing(["punch", "bat"]); check("  and %d damage" % (a.maxhp - a.hp), a.maxhp - a.hp >= 50); _lost(a); _lost(b)
+	equip(0, ["grease", "bat"], {"regen": 0}); await wait(0.05); Game.powers[0].mana = 50.0; P._fire(0, Game.powers[0], 0); await _hold(0.1); check("Elbow Grease: 50 - 5 + 8 = %d" % Game.powers[0].mana, absf(Game.powers[0].mana - 53.0) < 0.6)
+	await _swing(["p_guard", "bat"], 0.1); check("Mouthguard: 20 becomes %d" % _took(20.0, 0), is_equal_approx(_took(20.0, 0), 14.0)); P.guard_t = 0.0; _lost(a); _lost(b)
+	await _swing(["add_t", "bat", "boom"], 0.4); check("a trigger goes off at the first hit (%d)" % (a.maxhp - a.hp), a.maxhp - a.hp >= 80); _lost(a); _lost(b); _lost(c); _lost(far)
+	go(60, 330); await _hold(0.4); await _swing(["spark_t", "bat"], 0.5); check("a bolt can swing a bat where it lands (%d)" % (a.maxhp - a.hp), a.maxhp - a.hp >= 38); for e in [a, b, c, far]: _lost(e)
+	await _swing(["axe"]); h = [_lost(a)]; a.st = Mods.FIRE; await _swing(["axe"]); check("Axe: %d, burning %d" % [h[0], a.maxhp - a.hp], h[0] >= 72 and a.maxhp - a.hp >= h[0] * 1.5)
+	Enemies.I.clear(); await wait(0.1); _mob(Vector3(0, 0, -30)); enemy_shot(P.center() + Vector3(0, 0.2, -9), P.center()); await wait(0.12); var n := 0
+	for i in 30:
+		if Combat.I.projs.any(func(p): return p.c.team == 1 and p.pos.distance_to(P.center()) < 4.0): equip(0, ["pan"]); P._fire(0, Game.powers[0], 0); break
+		await wait(0.02)
+	await wait(0.05); n = Combat.I.projs.filter(func(p): return p.c.team == 0 and p.d.kind != "swing" and p.vel.z < 0.0).size(); check("Frying Pan sends it back", n >= 1); Combat.I.projs.clear()
+	a = _mob(Vector3(0, 0, -5)); b = _mob(Vector3(0.6, 0, -8)); at = P.global_position; await _swing(["lunge"], 0.5); h = [_lost(a), _lost(b)]; check("Closing Argument: %.1f m, %d and %d on the way" % [P.global_position.distance_to(at), h[0], h[1]], P.global_position.distance_to(at) > 7.0 and h.min() >= 46)
+	Enemies.I.clear(); go(60, 330); P.yaw = 0.0; await wait(0.4); a = _mob(Vector3(0, 0, -3)); await _swing(["hammer"], 0.5); var low := _lost(a); go(60, 330, 22.0); await wait(0.05); equip(0, ["hammer"]); P._fire(0, Game.powers[0], 0); var t := 0.0
+	while not P.is_on_floor() and t < 3.0: await wait(0.02); t += 0.02
+	await wait(0.2); var high := _lost(a); check("Sledgehammer: %d standing, %d from 20 m up, down in %.2f s" % [low, high, t], low >= 40 and high > low * 2.0 and t < 0.9)
+	Enemies.I.clear(); go(60, 330); P.yaw = 0.0; await wait(0.3); a = _mob(Vector3(0, 0, -3)); var q := Puppet.new(); q.pid = 99; q.pname = "Mango"; add_child(q); q.global_position = P.global_position + Vector3(1.0, 0, 0); q.tp = q.global_position; q.visible = true; Game.puppets[99] = q
+	for w in Mods.order: if Melee.swings(Mods.get_mod(w)): q._cast([0, [{"fl": Mods.F_GUST | Mods.F_PUNCH, "reach": 0.5}, [[Mods.get_mod(w).i, 0, 0.0, null]], []], q.center(), Vector3(0, 0, -1), 7, 1.0, 1.0, 1.0, 0.0, 0.0]); await _hold(0.15)
+	await _hold(0.8); check("a friend's swings show here, and only they deal the damage (%d)" % (a.maxhp - a.hp), a.hp == a.maxhp and q.rig.tool.size() == 1 and not Combat.I.projs.any(func(p): return Melee.swings(p.d))); await snap(); Game.puppets.erase(99); q.queue_free()
+	Enemies.I.clear(); _mob(Vector3(0, 0, -2.5)); await _hold(0.1); P.god = false; P.hp = P.max_hp; P.iframe = 0.0; Combat.I.cast(Combat.I.hostile_ctx(Enemies.I.units[0], 1.0), [{}, [[Mods.get_mod("bat").i, 0, 0.0, null]], []], Enemies.I.units[0].center(), Vector3(0, 0, 1)); await _hold(0.1); check("a monster could swing one too (%d HP left)" % P.hp, P.hp < P.max_hp - 20.0); P.god = true; P.hp = P.max_hp
+	Enemies.I.clear(); var crowd := []; for i in 14: crowd.append(_mob(Vector3(cos(i * 0.45) * 2.6, 0, sin(i * 0.45) * 2.6)))
+	var t0 := Time.get_ticks_usec(); await _swing(["overflow", "split", "chain", "x4", "chair", "bat", "axe", "lunge"], 0.8); check("a crowd and Stack Overflow stay in hand (%d fps, %d shots)" % [Engine.get_frames_per_second(), Combat.I.projs.size()], Combat.I.projs.size() < 200); Enemies.I.clear()
+	for w in ["spark", "slash", "saw0", "jab", "bat", "pan", "chair", "lunge", "opener", "hammer", "axe"]:      # damage per second on one target, starter potential
+		go(60, 330); P.yaw = 0.0; await wait(0.1); a = _mob(Vector3(0, 0, -2.6), 1e6); equip(0, [w], {"mana": 110, "regen": 42, "cap": 5, "delay": 0.13, "rech": 0.32}); a.maxhp = 2e6; var d0 := a.hp; P.bot = {"fire0": true}
+		for i in 40: await _hold(0.1); P.global_position = Vector3(60, P.global_position.y, 330) if w == "lunge" else P.global_position; a.hpf = 0.5
+		P.bot = {"x": 1}; print("  %s: %d damage per second" % [w, (d0 - a.hp) / 4.0]); Enemies.I.clear()
+
+func s_meleelook() -> void:
+	## Every swing halfway through, from the front and from behind.
+	Weather.I.set_all("clear"); Enemies.I.paused = true; P.god = true; go(60, 330); P.yaw = 0.4; P.pitch = -0.1; await wait(0.8); var a := _mob(Vector3(0.4, 0, -3.2)); _mob(Vector3(-2, 0, -2.4)); await wait(0.3)
+	for w in ["jab", "bat", "pan", "chair", "opener", "axe", "lunge", "hammer"]:
+		go(60, 330); await _hold(0.25); equip(0, [w]); await _hold(0.05); P._fire(0, Game.powers[0], 0); await _hold(0.12 if w != "hammer" else 0.16); await snap()
+	Game.ui.open_build(); await wait(0.4); Game.inv = {}; for m in ["jab", "bat", "pan", "chair", "opener", "axe", "lunge", "hammer", "near", "reach", "grease", "punch", "follow", "p_melee", "p_guard"]: Game.inv[m] = 1
+	Game.changed.emit(); await wait(0.4); await snap(); var b: BuildUi = Game.ui.build
+	for ar in b.areas: if ar.size() > 2 and str(ar[2]) == "punch": b.mouse = ar[0].get_center()
+	b.still = 0.0; await wait(0.4); await snap()
 
 func s_dance() -> void:
 	## Rain Dance in the practice room, cast like a player would.

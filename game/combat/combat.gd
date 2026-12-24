@@ -16,7 +16,7 @@ class Proj:
 	var home := 0.0; var kb := 2.0; var crit := 0.05; var chain := 0; var split := 0; var size := 1.0
 	var trig := 0; var tt := 0.0; var sub = null
 	var hit := {}; var wind := Vector3.ZERO; var dead := false; var tick := 0.0; var trail := 0.0; var tgt: Node3D; var retgt := 0.0
-	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0
+	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var held := false
 
 class Zone:
 	var kind: String; var pos: Vector3; var r: float; var ttl: float; var life: float; var dmg: float; var c: Dictionary; var node: MeshInstance3D; var tick := 0.0; var mirror := false
@@ -38,6 +38,7 @@ var prof_n := 0
 func _init() -> void: I = self
 
 func _ready() -> void:
+	add_child(Melee.new())
 	zone_mesh = PlaneMesh.new(); zone_mesh.size = Vector2(2, 2); zone_mesh.subdivide_width = 12; zone_mesh.subdivide_depth = 12
 	zone_sh = load("res://shaders/zone.gdshader")
 	var mt := ShaderMaterial.new(); mt.shader = load("res://shaders/proj.gdshader")
@@ -153,8 +154,9 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	p.xr = d.x + (m.get("expl", 0.0) if d.x <= 0.0 else m.get("expl", 0.0) * 0.5)
 	p.xd = maxf(d.xd + m.get("xdmg", 0.0) + (m.get("dmg", 0.0) if d.d <= 0.0 else 0.0), 0.0) * dm
 	p.xr *= p.size * c.get("xr", 1.0)
+	if d.get("melee", false) and c.auth and c.team == 0: var up: float = Melee.power(d, p.fl); p.dmg *= up; p.xd *= up
 	p.r = d.r * p.size
-	p.life = maxf(d.l * m.get("lmul", 1.0), 0.02)
+	p.life = maxf(d.l * m.get("lmul", 1.0), 0.02) * (1.0 + (m.get("reach", 0.0) if d.get("melee", false) else 0.0))
 	p.g = d.g + m.get("grav", 0.0)
 	p.vel = dir * d.s * m.get("smul", 1.0) * c.sp
 	if d.has("stag"): _stag += 1; p.vel *= 1.0 + d.stag * (_stag % int(d.n))
@@ -181,6 +183,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 			if c.auth and c.team == 0: Net.to_host("wxask", [World.I.biome(origin.x, origin.z), "storm"])
 			Fx.beam(origin, origin + Vector3.UP * 90.0, d.c, 1.4, 0.7); Fx.shell(origin, 5.0, d.c, 0.6, true); Sfx.at("thunder", origin, -6.0, 0.7); _trigger(p, origin, dir)
 		"zap", "laser", "orbital", "meteor", "boom", "heal", "shield", "slow", "blink", "lift", "zone", "popcorn": _instant(p, dir, depth)
+		"swing", "whirl", "lunge", "slam": Melee.begin(p, dir, depth)
 		_:
 			if d.type == Mods.T.STATIC: _settle(p)
 			if projs.size() >= PCAP: projs.pop_front()
@@ -324,6 +327,7 @@ func _step(p: Proj, dt: float) -> void:
 	p.age += dt
 	p.ppos = p.pos
 	var kind: String = p.d.kind
+	if kind in Melee.KINDS: Melee.step(p, dt); return
 	# timed trigger
 	if p.trig == Mods.TRIG_TIMER and p.age >= p.tt:
 		_trigger(p, p.pos, p.vel.normalized())
@@ -559,6 +563,7 @@ func _damage(p: Proj, e: Node3D, dmg: float, kb: Vector3, at: Vector3) -> void:
 	if p.fl & Mods.F_FAR: dmg *= 1.0 + minf(p.age * 1.1, 1.8)
 	if p.fl & Mods.F_SPEED: dmg *= 1.0 + minf(p.vel.length(), 200.0) * 0.01
 	raw_damage(e, dmg, p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0))
+	if p.c.auth and p.c.team == 0 and p.d.get("melee", false): Melee.landed(p)
 
 func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0) -> void:
 	if not c.auth or e.dead: return
@@ -566,10 +571,11 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	dmg *= Weather.I.boost(el, e.global_position)
 	if e.st & Mods.FIRE and Game.has("spf"): dmg *= 1.25
 	if not af.is_empty() and ((af.k == "fire" and el & 1) or (af.k == "ice" and el & 2) or (af.k == "zap" and el & 4) or (af.k == "tox" and el & 8)): dmg *= 1.3
-	var iscrit: bool = randf() < crit or (fl & Mods.F_CRITWET and e.st & Mods.WET) or (fl & Mods.F_CRITBURN and e.st & Mods.FIRE) or (fl & Mods.F_CRITOIL and e.st & Mods.OIL) or (fl & Mods.F_CRITTOX and e.st & Mods.TOX) or (fl & Mods.F_CRITICE and (e.frozen or e.st & Mods.ICE))
+	var iscrit: bool = randf() < crit or (fl & Mods.F_CRITWET and e.st & Mods.WET) or (fl & Mods.F_CRITBURN and e.st & Mods.FIRE) or (fl & Mods.F_CRITOIL and e.st & Mods.OIL) or (fl & Mods.F_CRITTOX and e.st & Mods.TOX) or (fl & Mods.F_CRITICE and (e.frozen or e.st & Mods.ICE)) or (fl & Mods.F_OPEN and e.hpf > 0.999)
 	if iscrit: dmg *= 4.0 if fl & Mods.F_CRITX else 2.0
 	if e.frozen: dmg *= 1.6; Fx.sparks(at, Color("c8f6ff"), 10, 9.0)
 	elif el & Mods.ZAP and e.st & Mods.WET: dmg *= 1.5
+	if fl & Mods.F_NEAR and is_instance_valid(c.src) and e.center().distance_to(c.src.center()) - e.rad < Melee.NEAR: dmg *= 1.7
 	if fl & Mods.F_REAP and not e.is_dummy():
 		if e.boss: dmg *= 1.0 + 1.5 * (1.0 - e.hpf)
 		elif e.hpf < 0.34: dmg = maxf(dmg, e.hp * 1.5 + 5.0); Fx.sparks(at, Color("a58bff"), 14, 10.0)
@@ -866,6 +872,7 @@ func _draw_projs() -> void:
 	for v in vis: cnt[v] = 0
 	for p in projs:
 		var v: String = p.d.v
+		if v == "none": continue
 		var mm: MultiMesh = vis[v]
 		var i: int = cnt[v]
 		if i >= mm.instance_count: continue

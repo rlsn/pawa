@@ -11,6 +11,7 @@ var t := 0.0
 var k := 1.0                 # scale
 var atk := 0.0               # attack pose, decays
 var arm := {"l": 0.0, "r": 0.0}
+var tool := {}               # hand -> [mesh, id, seconds until it is put away, swing 1..0, kind, side to swing from]
 var land := 0.0
 var spin := 0.0
 var flap := 9.0
@@ -371,6 +372,14 @@ func _dummy() -> void:
 func rot(n: String, r: Vector3) -> void:
 	if parts.has(n): parts[n].rotation = r
 
+func wield(n: String, id: String, kind: String) -> void:
+	## Hold something for a moment, and swing it.
+	if not parts.has("fore" + n): return
+	if not tool.has(n): var mi := MeshInstance3D.new(); mi.material_override = mat; mi.position = Vector3(0, -0.34, 0); mi.scale = Vector3.ONE * 1.25; parts["fore" + n].add_child(mi); tool[n] = [mi, "", 0.0, 0.0, "", 1.0]
+	var q: Array = tool[n]
+	if q[1] != id: q[1] = id; q[0].mesh = Melee.tool(id)
+	q[2] = 0.7 if kind != "slam" else 1.2; q[3] = 1.0; q[4] = kind; q[5] = -q[5]; arm[n] = 1.0
+
 func animate(dt: float, speed: float, grounded := true, vy := 0.0, aim := 0.0, side := 0.0) -> void:
 	## speed is in m/s; side in -1..1 leans the body into strafes.
 	t += dt
@@ -402,6 +411,16 @@ func animate(dt: float, speed: float, grounded := true, vy := 0.0, aim := 0.0, s
 				var idle := Vector3(s * sg * (0.5 * g + 0.6 * run), 0, sg * (0.10 + (0.0 if grounded else 0.9)))
 				var kick: float = pow(maxf(maxf(arm[n], atk) - 0.75, 0.0) * 4.0, 2.0) * 0.35
 				rot("arm" + n, idle.lerp(Vector3(PI * 0.5 + aim - parts.body.rotation.x + kick, 0, -sg * 0.06), w)); rot("fore" + n, Vector3(lerpf(0.35 + 0.9 * run, 0.06, w), 0, 0))
+			for n in tool:
+				var q: Array = tool[n]; q[2] -= dt; q[3] = move_toward(q[3], 0.0, dt * 4.5); q[0].visible = q[2] > 0.0
+				if q[2] <= 0.0 or not parts.has("arm" + n): continue
+				var u: float = 1.0 - pow(q[3], 2.0); var lift: float = PI * 0.5 + aim - parts.body.rotation.x
+				match q[4]:
+					"slam": rot("arm" + n, Vector3(lerpf(PI * 1.05, PI * 0.28, u), 0, 0))
+					"lunge": rot("arm" + n, Vector3(lift, 0, 0))
+					"whirl": rot("arm" + n, Vector3(PI * 0.5, 0, 0)); parts.body.rotation.y += u * TAU * 2.0
+					_: rot("arm" + n, Vector3(lift, lerpf(1.25, -1.25, u) * q[5], 0) if q[1] != "jab" else Vector3(lift, 0, 0)); parts.body.rotation.y += lerpf(0.35, -0.35, u) * q[5]
+				rot("fore" + n, Vector3(0.05 if q[1] != "jab" else 1.2 * q[3], 0, 0))
 			if not look.is_empty(): _flutter(dt, run, grounded, vy)
 			float_k = move_toward(float_k, 1.0 if swim else 0.0, dt * 5.0)
 			if float_k > 0.0: _afloat(dt, speed, aim, side)

@@ -5,6 +5,8 @@
 - Fixed: Rain Dance did nothing in the practice room but flash. It now brings its 45 seconds of thunderstorm there too, and then the weather you chose returns.
 - Lightning, stars and the like now fall in the practice room as well.
 - Casting Rain Dance during a thunderstorm makes the storm last longer.
+- Melee builds. Eight modules swing at whatever is next to you instead of shooting: Knuckle Sandwich, Baseball Bat, Frying Pan (sends shots back), Office Chair (hits all round), Closing Argument (a rush), Letter Opener, Sledgehammer (harder the further you fall) and In Case of Fire. Triggers go off at the first thing a swing hits.
+- Five modifiers for them, In Your Face, Selfie Stick, Elbow Grease, Punch Card and Follow-Through, and two passives, Gym Membership and Mouthguard. Chainsaw and Crescent Slash count as melee too.
 
 ## 0.3.0
 

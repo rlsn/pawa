@@ -26,6 +26,8 @@ var dash_t := 0.0
 var dash_dir := Vector3.ZERO
 var dashes := 2.0
 var iframe := 0.0
+var guard_t := 0.0             # Mouthguard
+var stamps := 0; var stamp_t := 0.0; var grease_at := -9.0
 var friend_t := 0.0            # until a teammate's shot can hurt again
 var launched := false
 var hurt_t := 99.0
@@ -112,7 +114,7 @@ func _wish() -> Vector3:
 
 func _physics_process(dt: float) -> void:
 	if not Game.playing: return
-	iframe = maxf(iframe - dt, 0.0); friend_t = maxf(friend_t - dt, 0.0); hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
+	iframe = maxf(iframe - dt, 0.0); friend_t = maxf(friend_t - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0); hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
 	dashes = minf(dashes + dt * 0.45 * (1.0 + Game.stat("dash")), 2.0 + Game.stat("dashes"))
 	_status(dt); var wx: Dictionary = Weather.K[Weather.I.here]; var gale := Weather.I.wind(global_position)
 	var wish := _wish() if not down else Vector3.ZERO
@@ -181,6 +183,14 @@ func _jump(v: float) -> void:
 func launch(v: float) -> void:
 	velocity.y = maxf(velocity.y, v); launched = true; coyote = 0.0; jumps = maxi(jumps, 1)
 
+func lunge(d: Vector3, t: float) -> void:
+	## A dash that comes with an attack. It costs no charge, and nothing can touch you at the start of it.
+	var f := Vector3(d.x, 0.0, d.z)
+	if down or f.length() < 0.05: return
+	dash_dir = f.normalized(); dash_t = maxf(dash_t, t); iframe = maxf(iframe, 0.2)
+	if d.y > 0.25: velocity.y = maxf(velocity.y, d.y * 16.0)
+	Sfx.play("dash", -8.0)
+
 func teleport(p: Vector3, quiet := false) -> void:
 	p.y = maxf(p.y, World.I.height(p.x, p.z) + 0.05)
 	if not quiet: Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -5.0)
@@ -227,7 +237,7 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	var af: Dictionary = pw.pot.affix; var k: String = af.get("k", "")
 	var pr := [i, tree, mz, dir, randi(), Game.dmg_mult(), 1.3 if k == "speed" else 1.0, 1.25 if k == "size" else 1.0, pw.pot.spread + Weather.K[Weather.I.here].get("spread", 0.0), Game.stat("crit") + (0.12 if k == "crit" else 0.0)]
 	send(pr, af); fx.shot(tree, pr, af); _recoil(tree, dir)
-	rig.arm["l" if i == 0 else "r"] = 1.0
+	rig.arm["l" if i == 0 else "r"] = 1.0; Melee.wield(rig, i, tree)
 	var el: int = tree[1][0][0]
 	var d := Mods.at(el)
 	var heavy: float = clampf((d.d + d.xd) / 60.0, 0.1, 1.2)
@@ -250,6 +260,7 @@ func send(pr: Array, af: Dictionary) -> void:
 	Combat.I.cast(ctx(pr, true, self, af), pr[1], pr[2], pr[3]); Net.send_all("pcast", pr)
 
 static func _snd(d: Dictionary) -> String:
+	if Melee.swings(d): return "swing"
 	if d.kind in ["zap", "plasma"]: return "zap"
 	if d.kind == "laser": return "laser"
 	if d.e & 1 or d.x > 3.0: return "fire"
@@ -259,7 +270,7 @@ static func _snd(d: Dictionary) -> String:
 
 static func ctx(pr: Array, auth: bool, src: Node3D, affix := {}) -> Dictionary:
 	var r := RandomNumberGenerator.new(); r.seed = pr[4]
-	return {"team": 0, "auth": auth, "src": src, "dm": pr[5], "sp": pr[6], "xr": pr[7], "spread": pr[8], "crit": pr[9], "rng": r, "affix": affix, "add": pr[10] if pr.size() > 10 else {}}
+	return {"team": 0, "auth": auth, "src": src, "dm": pr[5], "sp": pr[6], "xr": pr[7], "spread": pr[8], "crit": pr[9], "rng": r, "i": pr[0], "affix": affix, "add": pr[10] if pr.size() > 10 else {}}
 
 # ------------------------------------------------------------------ damage
 func hurt(dmg: float, el: int, kb: Vector3, src, dot := false) -> void:
@@ -267,7 +278,7 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false) -> void:
 	if not dot and (iframe > 0.0 or (dmg > 0.0 and fx.blocks())): return
 	if not dot and Game.has("space"): dmg *= 1.3
 	dmg *= Weather.I.boost(el, global_position, Game.has("umbrella")) * (1.0 - minf(Game.stat("eres"), 0.75) if el & 15 else 1.0)
-	dmg *= maxf(1.0 - Game.stat("armor"), 0.3) * (0.5 if Game.buff.soup > 0.0 else 1.0)
+	dmg *= maxf(1.0 - Game.stat("armor"), 0.3) * (0.5 if Game.buff.soup > 0.0 else 1.0) * (1.0 - minf(Game.stat("guard"), 0.6) if guard_t > 0.0 else 1.0)
 	if dmg <= 0.0: velocity += kb; return
 	if not dot: dmg = fx.pays(dmg)
 	hp -= dmg

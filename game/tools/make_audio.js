@@ -52,5 +52,8 @@ for (const k in S) wav(k, S[k]());
 const loop = (s, f) => { const x = 0.5, a = mk(s + x, f), n = Math.floor(s * SR), m = Math.floor(x * SR), b = a.slice(0, n); for (let i = 0; i < m; i++) { const u = i / m; b[i] = a[i] * Math.sqrt(u) + a[n + i] * Math.sqrt(1 - u); } return b; };
 { const f = lp(), g = lp(); wav('amb_rain', loop(3.2, () => { const n = nz(); return (n - f(n, 1100)) * 0.5 + g(nz(), 420) * 1.0 + (rnd() < 0.004 ? nz() * 0.9 : 0); })); }
 { const f = lp(), g = lp(); wav('amb_wind', loop(4.0, t => { const w = 0.5 + 0.5 * Math.sin(t * TAU / 4), v = 0.5 + 0.5 * Math.sin(t * TAU / 2 + 1); return g(f(nz(), 260 + 620 * w), 900) * (0.55 + 0.45 * v) * 3; })); }
-
+// newer sounds go last: the noise comes from one long sequence, and anything put before the others would change them all
+wav('swing', (() => { const f = lp(), g = lp(); return mk(0.24, (t, u) => Math.pow(Math.sin(u * Math.PI), 1.6) * (f(nz(), 700 + 5200 * u * u) - g(nz(), 420 + 700 * u)) * 2.2); })());
+wav('thwack', (() => { const o = osc(), f = lp(), h = lp(); return mk(0.24, t => env(t, 0.001, 0.045) * (o(210 * Math.exp(-t * 22) + 62) * 1.3 + f(nz(), 1500 * Math.exp(-t * 22) + 260) * 2.2) + env(t, 0.0005, 0.007) * (nz() - h(nz(), 1500)) * 0.7); })());
+wav('clang', (() => { const a = osc(), b = osc(), c = osc(), d = osc(); return mk(0.8, t => env(t, 0.0008, 0.19) * (a(1187) + b(1879) * 0.75 * Math.exp(-t * 3) + c(2963) * 0.5 * Math.exp(-t * 7) + d(4211) * 0.35 * Math.exp(-t * 12)) + env(t, 0.0005, 0.01) * nz()); })());
 console.log(Object.keys(S).length, 'sounds');
