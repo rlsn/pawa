@@ -15,7 +15,7 @@ class Proj:
 	var bounce := 0; var pierce := 0; var el := 0; var fl := 0; var tr := 0
 	var home := 0.0; var kb := 2.0; var crit := 0.05; var chain := 0; var split := 0; var size := 1.0
 	var trig := 0; var tt := 0.0; var sub = null
-	var hit := {}; var dead := false; var tick := 0.0; var trail := 0.0; var tgt: Node3D; var retgt := 0.0
+	var hit := {}; var wind := Vector3.ZERO; var dead := false; var tick := 0.0; var trail := 0.0; var tgt: Node3D; var retgt := 0.0
 	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0
 
 class Zone:
@@ -123,6 +123,9 @@ func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int
 	var form: Array = shot[2]
 	if int(m.get("fl", 0)) & Mods.F_CHAOS:
 		m = m.duplicate(); m["el"] = m.get("el", 0) | [1, 2, 4, 8][rng.randi() % 4]
+	if int(m.get("fl", 0)) & Mods.F_WX:      # Weather Report
+		var wk := Weather.I.at(origin); if wk.has("as"): m = m.duplicate(); m["el"] = m.get("el", 0) | int(wk.as)
+	var lossy: bool = depth == 0 and Weather.I.at(origin).has("lossy")
 	var up := Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT
 	var n := 0
 	for e in shot[1]:
@@ -133,8 +136,12 @@ func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int
 		if sp > 0.0:
 			var ax := dr.cross(up).normalized()
 			dr = dr.rotated(ax, rng.randf_range(-sp, sp) * 0.5).rotated(up, rng.randf_range(-sp, sp) * 0.5).normalized()
-		_spawn(c, m, d, e, origin, dr, depth)
 		n += 1
+		if lossy:      # everybody rolls the same dice, so it goes missing on every screen
+			var luck := rng.randf()
+			if luck < 0.18: Fx.shell(origin + dr * 1.5, 0.6, Color("ff3d9a"), 0.25); Fx.number(origin + dr * 2.0, 0, Color("3dd8f5"), false, "404"); continue
+			if luck > 0.72: _spawn(c, m, d, e, origin + dr * 0.4 + up * 0.35, dr, depth)
+		_spawn(c, m, d, e, origin, dr, depth)
 
 func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vector3, dir: Vector3, depth: int) -> void:
 	var p := Proj.new()
@@ -166,7 +173,13 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	if p.fl & Mods.F_GOLD and c.auth and c.team == 0:
 		if Game.gold >= 2: Game.gold -= 2
 		else: p.dmg *= 0.5
+	var wx := Weather.I.at(origin)
+	if wx.has("grav"): p.g *= wx.grav
+	if wx.has("wind") and d.type != Mods.T.STATIC and d.kind != "meteor": p.wind = Weather.I.wind(origin) * 11.0
 	match d.kind:
+		"wxask":
+			if c.auth and c.team == 0: Net.to_host("wxask", [World.I.biome(origin.x, origin.z), "storm"])
+			Fx.beam(origin, origin + Vector3.UP * 90.0, d.c, 1.4, 0.7); Fx.shell(origin, 5.0, d.c, 0.6, true); Sfx.at("thunder", origin, -6.0, 0.7); _trigger(p, origin, dir)
 		"zap", "laser", "orbital", "meteor", "boom", "heal", "shield", "slow", "blink", "lift", "zone", "popcorn": _instant(p, dir, depth)
 		_:
 			if d.type == Mods.T.STATIC: _settle(p)
@@ -242,6 +255,7 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 	for _i in 24:
 		var h := _ray(from, from + dir * left, (1 | 8 | 4) if c.team == 0 else (1 | 8), excl)
 		var to: Vector3 = h.position if h else from + dir * left
+		if not c.auth and Asc.on(4) and c.src is Puppet and Geometry3D.get_closest_point_to_segment(Game.player.center(), from, to).distance_to(Game.player.center()) < 0.7: Asc.friendly(c, p.dmg, dir * p.kb)
 		if c.team == 1 and Game.player and not ended:
 			var pc: Vector3 = Game.player.center()
 			var cp := Geometry3D.get_closest_point_to_segment(pc, from, to)
@@ -317,6 +331,7 @@ func _step(p: Proj, dt: float) -> void:
 		_finish(p, Vector3.UP, null); return
 	# ---- steering
 	var sp := p.vel.length()
+	if p.wind != Vector3.ZERO: p.vel += p.wind * dt
 	if p.g != 0.0: p.vel.y -= p.g * 24.0 * dt * (0.6 if enemy_shot else 1.0)
 	if p.fl & Mods.F_ACCEL: p.vel *= 1.0 + 1.6 * dt; if p.vel.length() > 150.0: p.vel = p.vel.normalized() * 150.0
 	if p.fl & Mods.F_DECEL and sp > 4.0: p.vel *= maxf(exp(-3.2 * dt), 4.0 / sp)
@@ -499,6 +514,9 @@ func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 				if p.pierce > 0: p.pierce -= 1; return false
 				_finish(p, -p.vel.normalized(), t); return true
 		return false
+	if not c.auth and Asc.on(4) and c.src is Puppet and not p.hit.has(-1):
+		var me: Vector3 = Game.player.center()
+		if Geometry3D.get_closest_point_to_segment(me, a, b).distance_to(me) < p.r + 0.42: p.hit[-1] = true; Asc.friendly(c, p.dmg, p.vel.normalized() * p.kb)
 	var seg := b - a; var L := seg.length()
 	for e: Enemy in Enemies.I.list:
 		var ox := e.position.x - a.x
@@ -545,6 +563,8 @@ func _damage(p: Proj, e: Node3D, dmg: float, kb: Vector3, at: Vector3) -> void:
 func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0) -> void:
 	if not c.auth or e.dead: return
 	var af: Dictionary = c.get("affix", {})
+	dmg *= Weather.I.boost(el, e.global_position)
+	if e.st & Mods.FIRE and Game.has("spf"): dmg *= 1.25
 	if not af.is_empty() and ((af.k == "fire" and el & 1) or (af.k == "ice" and el & 2) or (af.k == "zap" and el & 4) or (af.k == "tox" and el & 8)): dmg *= 1.3
 	var iscrit: bool = randf() < crit or (fl & Mods.F_CRITWET and e.st & Mods.WET) or (fl & Mods.F_CRITBURN and e.st & Mods.FIRE) or (fl & Mods.F_CRITOIL and e.st & Mods.OIL) or (fl & Mods.F_CRITTOX and e.st & Mods.TOX) or (fl & Mods.F_CRITICE and (e.frozen or e.st & Mods.ICE))
 	if iscrit: dmg *= 4.0 if fl & Mods.F_CRITX else 2.0
@@ -632,6 +652,7 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 	Fx.boom(pos, r, el, col)
 	Sfx.at("boom_big" if r > 6.5 else "boom", pos, clampf(-8.0 + r, -8.0, 4.0))
 	if c.team == 0:
+		if Asc.on(4) and Game.player and Game.player.center().distance_to(pos) < r: Asc.friendly(c, dmg, (Game.player.center() - pos).normalized() * kb)
 		if c.auth:
 			for e in Enemies.I.list:
 				if e.dead: continue

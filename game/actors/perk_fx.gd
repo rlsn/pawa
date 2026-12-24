@@ -140,6 +140,25 @@ func blocks() -> bool:
 	if not Game.has("block") or shield_cd > 0.0: return false
 	shield_cd = SHIELD_CD; P.iframe = 0.35; Fx.shell(P.center(), 2.2, Color("6ab8ff"), 0.4); Fx.sparks(P.center(), Color("bfe4ff"), 16, 9.0); Sfx.play("bounce", -2.0); return true
 
+var shock_t := 0.0
+func shocked() -> void:
+	## Rubber Soles: lightning is a refill.
+	if not Game.has("soles") or shock_t > Fx.I.now: return
+	shock_t = Fx.I.now + 0.4
+	for p in Game.powers: p.mana = minf(p.mana + p.pot.mana * 0.4, p.pot.mana)
+	Fx.shell(P.center(), 1.8, Color("b7a0ff"), 0.3); Fx.sparks(P.center(), Color("b7a0ff"), 12, 7.0); Sfx.play("zap", -12.0, 1.4)
+
+func immune(el: int, dmg: float, dot: bool) -> bool:
+	if el & Mods.ZAP and Game.has("soles"):
+		if dmg > 0.0 and not dot: shocked()
+	elif el & Mods.TOX and Game.has("shots"):
+		P.tox = 0.0
+		if dmg > 0.0: P.heal(dmg * 0.5, not dot)
+	elif el & Mods.FIRE and Game.has("spf"): P.burn = 0.0
+	else: return false
+	if not dot: P.iframe = maxf(P.iframe, 0.12)
+	return true
+
 func pays(dmg: float) -> float:
 	## Copay: coins cover up to half of it. Returns what is left for you.
 	if not Game.has("copay"): return dmg

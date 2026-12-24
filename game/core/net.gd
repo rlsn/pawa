@@ -4,6 +4,7 @@ extends Node
 ## Offline, this node is its own host, so solo and co-op run the same code.
 
 signal joined
+signal locked(code: String)      # that room wants a password
 signal lost(reason: String)
 signal peer_in(id: int)
 signal peer_out(id: int)
@@ -16,6 +17,9 @@ var is_host := true
 var my_id := 1
 var host_id := 1
 var room := ""
+var title := ""                    # what the room is called
+var asc := 0                       # its ascension level, fixed when it was made
+var pass_word := ""                # what we got in with, for the invite link. Never saved
 var peers := {}                    # id -> {name, color}
 var ping_ms := 0
 signal ponged
@@ -61,9 +65,13 @@ func default_url() -> String:
 		return str(u)
 	return "ws://localhost:8090/ws"
 
-func join(url: String, code: String, pname: String, color: int) -> void:
+static func version() -> String: return str(ProjectSettings.get_setting("application/config/version", "dev"))
+
+func join(url: String, code: String, pname: String, color: int, opts := {}) -> void:
+	## opts: {"pass": password} to join, {"new": {"name", "pass", "asc"}} to make a room.
 	leave()
-	_hello = {"t": "join", "room": code, "name": pname, "color": color, "v": 1}
+	_hello = {"t": "join", "room": code, "name": pname, "color": color, "v": 1, "ver": version()}; _hello.merge(opts)
+	pass_word = opts.new.get("pass", "") if opts.has("new") else opts.get("pass", "")
 	ws = WebSocketPeer.new()
 	ws.inbound_buffer_size = 1 << 20
 	ws.outbound_buffer_size = 1 << 20
@@ -72,13 +80,17 @@ func join(url: String, code: String, pname: String, color: int) -> void:
 	if ws.connect_to_url(url + "?room=" + code.uri_encode()) != OK:      # the code is in the address so a router can find the room
 		_drop("Could not reach the server")
 
+func tell(bosses: Array) -> void:
+	## For the room list. Only the host is listened to.
+	if ws and online and is_host: ws.send_text(JSON.stringify({"t": "info", "bosses": bosses}))
+
 func ping() -> void:      # answers with ponged
 	if ws and online: _ping_t = 2.0; ws.send_text(JSON.stringify({"t": "ping", "c": Time.get_ticks_msec()}))
 
 func leave() -> void:
 	if ws: ws.close()
 	ws = null
-	online = false; connecting = false; is_host = true; my_id = 1; host_id = 1; room = ""
+	online = false; connecting = false; is_host = true; my_id = 1; host_id = 1; room = ""; title = ""; asc = 0
 	peers.clear()
 
 func _drop(reason: String) -> void:
@@ -114,7 +126,8 @@ func _ctl(s: String) -> void:
 	if not m is Dictionary: return
 	match m.get("t", ""):
 		"welcome":
-			my_id = int(m.id); host_id = int(m.host); is_host = my_id == host_id; room = str(m.room)
+			if not m.has("asc"): _drop("The room server is being updated. Try again in a few minutes"); return      # it would lose the password and the ascension level
+			my_id = int(m.id); host_id = int(m.host); is_host = my_id == host_id; room = str(m.room); title = str(m.get("name", "")); asc = clampi(int(m.get("asc", 0)), 0, 10)
 			online = true; connecting = false
 			for p in m.peers: peers[int(p.id)] = {"name": str(p.name), "color": int(p.color)}
 			joined.emit()
@@ -127,6 +140,7 @@ func _ctl(s: String) -> void:
 			host_id = int(m.id); is_host = host_id == my_id
 			host_changed.emit()
 		"pong": ping_ms = Time.get_ticks_msec() - int(m.c); ponged.emit()
+		"locked": var c := str(m.get("room", "")); leave(); locked.emit(c)
 		"error":
 			var r := str(m.get("msg", "Refused"))
 			_drop(r)

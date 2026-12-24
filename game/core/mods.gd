@@ -47,6 +47,7 @@ const F_DECEL := 8388608
 const F_SPEED := 16777216
 const F_REAP := 33554432       # more boss signatures
 const F_COPY := 67108864
+const F_WX := 134217728        # takes on the weather
 
 const TRIG_HIT := 1
 const TRIG_TIMER := 2
@@ -84,7 +85,7 @@ static func at(i: int) -> Dictionary:
 	return db[order[clampi(i, 0, order.size() - 1)]]
 
 static func roll(rng: RandomNumberGenerator, tier: float, type := -1) -> String:
-	## Tier (0..6+) shifts rarity weights the way Noita's depth does.
+	## Tier (0..6+) shifts rarity weights towards the rarer modules.
 	if db.is_empty(): _build()
 	var w := [maxf(1.0 - tier * 0.10, 0.28), 0.34 + tier * 0.04, 0.07 + tier * 0.028, 0.009 + tier * 0.012, 0.0008 + tier * 0.0028]
 	for attempt in 24:
@@ -176,6 +177,7 @@ static func _build() -> void:
 	_add("short", "Short Circuit", Z, 2, 40, "A shock blast that arcs on to four more monsters.", {"s": 0.0, "l": 0.0, "x": 5.0, "xd": 36.0, "e": ZAP, "kind": "boom", "arc": 4, "c": Color("b7a0ff"), "cd": 0.2, "k": 5.0})
 	_add("camp", "Campfire", Z, 0, 22, "A circle of fire that burns for 6 s.", {"d": 12.0, "s": 0.0, "l": 6.0, "r": 4.0, "e": FIRE, "kind": "zone", "zone": "fire", "c": Color("ff9a3d"), "cd": 0.15, "rt": 0.2})
 	_add("popcorn", "Popcorn", Z, 1, 38, "Ten small pops, all over the place.", {"s": 0.0, "l": 0.0, "r": 6.0, "x": 2.6, "xd": 17.0, "kind": "popcorn", "c": Color("fff0b8"), "cd": 0.25, "k": 4.0})
+	_add("dance", "Rain Dance", Z, 3, 120, "Calls a thunderstorm over the biome you are in for 45 s. It strikes everybody.", {"kind": "wxask", "v": "cloud", "c": Color("b7a0ff"), "cd": 0.5, "rt": 1.5})
 	_add("cloud", "Personal Raincloud", Z, 2, 55, "Soaks what is below for 8 s and strikes it with lightning.", {"d": 15.0, "s": 0.0, "l": 8.0, "r": 7.0, "p": 99, "e": ZAP, "kind": "cloud", "v": "cloud", "c": Color("8fa8d8"), "cd": 0.2, "rt": 0.4})
 	_add("well", "Crowd Control", Z, 2, 45, "Drags every monster nearby into one spot for 4 s.", {"d": 3.0, "s": 0.0, "l": 4.0, "r": 10.0, "p": 99, "kind": "well", "v": "well", "c": Color("c77dff"), "cd": 0.2, "rt": 0.4})
 	_add("nest", "Beehive", Z, 2, 50, "Lets out an angry bee twice a second, for 6 s.", {"d": 6.0, "s": 0.0, "l": 6.0, "e": TOX, "p": 99, "kind": "nest", "v": "nest", "c": Color("ffcf33"), "cd": 0.2, "rt": 0.4})
@@ -247,6 +249,7 @@ static func _build() -> void:
 	_add("blood", "Donate Plasma", M, 2, 0, "Costs 3 HP per cast. Damage x1.7.", {"m": {"dmul": 1.7, "fl": F_BLOOD}})
 	_add("gold", "Pay to Win", M, 2, 4, "Costs 2 coins per projectile. +34 damage.", {"m": {"dmg": 34.0, "fl": F_GOLD}})
 	_add("chaos", "Mystery Flavour", M, 0, 3, "Random element each cast. +7 damage.", {"m": {"dmg": 7.0, "fl": F_CHAOS}})
+	_add("wxrep", "Weather Report", M, 1, 6, "+8 damage. Takes on the element of the weather around you: shock in a thunderstorm, ice in a blizzard.", {"m": {"dmg": 8.0, "fl": F_WX}})
 	_add("glass", "Unhinged", M, 3, 20, "Damage x2.2, spread +14.", {"m": {"dmul": 2.2, "spread": 14.0}, "cd": 0.08})
 	_add("omg", "Main Character", M, 4, 35, "Damage x3, size x1.5, homing.", {"m": {"dmul": 3.0, "size": 1.5, "home": 5.0}, "cd": 0.2})
 	_add("rc_up", "Kickback", M, 0, 10, "+9 m/s recoil. Aim down to fly.", {"m": {"rec": 9.0}})
@@ -270,21 +273,21 @@ static func _build() -> void:
 
 	# ---------------------------------------------------------------- logic
 	var L := T.META
-	_add("dup2", "Divide by 2", L, 2, 20, "Plays the next module twice, with 2 less damage. Several in a row multiply.", {"dup": 2, "less": 2.0, "cd": 0.1})
-	_add("dup3", "Divide by 3", L, 2, 35, "Plays the next module 3 times, with 4 less damage. Several in a row multiply.", {"dup": 3, "less": 4.0, "cd": 0.15})
-	_add("div4", "Divide by 4", L, 3, 55, "Plays the next module 4 times, with 6 less damage. Several in a row multiply.", {"dup": 4, "less": 6.0, "cd": 0.2})
-	_add("div10", "Divide by 10", L, 4, 140, "Plays the next module 10 times, with 12 less damage. Several in a row multiply.", {"dup": 10, "less": 12.0, "cd": 0.4, "rt": 0.3})
+	_add("dup2", "Copy-Paste", L, 2, 20, "Plays the next module twice, with 2 less damage. Several in a row multiply.", {"dup": 2, "less": 2.0, "cd": 0.1})
+	_add("dup3", "Reply All", L, 2, 35, "Plays the next module 3 times, with 4 less damage. Several in a row multiply.", {"dup": 3, "less": 4.0, "cd": 0.15})
+	_add("div4", "Mailing List", L, 3, 55, "Plays the next module 4 times, with 6 less damage. Several in a row multiply.", {"dup": 4, "less": 6.0, "cd": 0.2})
+	_add("div10", "Gone Viral", L, 4, 140, "Plays the next module 10 times, with 12 less damage. Several in a row multiply.", {"dup": 10, "less": 12.0, "cd": 0.4, "rt": 0.3})
 	_add("add_t", "Add Trigger", L, 2, 10, "The next projectile casts the module after it on hit.", {"trig": TRIG_HIT})
 	_add("add_tm", "Add Timer", L, 2, 12, "The next projectile casts the module after it in 0.35 s.", {"trig": TRIG_TIMER})
 	_add("add_d", "Last Words", L, 2, 12, "The next projectile casts the module after it when it expires.", {"trig": TRIG_DEATH})
-	_add("alpha", "Alpha", L, 2, 20, "Copies the first module in this power.", {"copy": "first"})
-	_add("gamma", "Gamma", L, 2, 20, "Copies the last module in this power.", {"copy": "last"})
-	_add("tau", "Tau", L, 3, 45, "Copies the next two modules, which still play afterwards.", {"copy": "next2", "cd": 0.1})
-	_add("zeta", "Zeta", L, 1, 8, "Copies a random module from your other power.", {"copy": "other"})
-	_add("mu", "Mu", L, 3, 60, "Copies every modifier in this power onto the next module.", {"copy": "mods", "cd": 0.15})
-	_add("phi", "Phi", L, 3, 60, "Copies every shot in this power, all at once.", {"copy": "shots", "cd": 0.15})
-	_add("sigma", "Sigma", L, 2, 50, "Copies every static in this power, then casts the next module.", {"copy": "still", "cd": 0.15})
-	_add("omega", "Omega", L, 4, 140, "Copies every module in this power, all at once.", {"copy": "all", "cd": 0.4})
+	_add("alpha", "First Impression", L, 2, 20, "Copies the first module in this power.", {"copy": "first"})
+	_add("gamma", "Last Laugh", L, 2, 20, "Copies the last module in this power.", {"copy": "last"})
+	_add("tau", "Sneak Preview", L, 3, 45, "Copies the next two modules, which still play afterwards.", {"copy": "next2", "cd": 0.1})
+	_add("zeta", "Neighbour's Wi-Fi", L, 1, 8, "Copies a random module from your other power.", {"copy": "other"})
+	_add("mu", "The Works", L, 3, 60, "Copies every modifier in this power onto the next module.", {"copy": "mods", "cd": 0.15})
+	_add("phi", "Class Reunion", L, 3, 60, "Copies every shot in this power, all at once.", {"copy": "shots", "cd": 0.15})
+	_add("sigma", "Block Party", L, 2, 50, "Copies every static in this power, then casts the next module.", {"copy": "still", "cd": 0.15})
+	_add("omega", "Everything Everywhere", L, 4, 140, "Copies every module in this power, all at once.", {"copy": "all", "cd": 0.4})
 	_add("echo", "Echo", L, 3, 70, "Repeats everything this cast has played so far, then casts the next module.", {"copy": "hand", "cd": 0.2, "rt": 0.2})
 	_add("rand", "Random Pick", L, 1, 10, "Copies a random module from this power.", {"copy": "rand"})
 	_add("rand3", "Same Again", L, 2, 30, "Copies one random module from this power 3 times.", {"copy": "rand_same"})
@@ -318,6 +321,7 @@ static func _build() -> void:
 	_add("p_hard", "Hard Hat", S, 1, 0, "-15% damage taken.", {"pas": {"armor": 0.15}})
 	_add("p_heal", "Chicken Soup", S, 1, 0, "Regenerate 1.5 HP per second.", {"pas": {"hps": 1.5}})
 	_add("p_gold", "Side Hustle", S, 1, 0, "+30% coins.", {"pas": {"gold": 0.3}})
+	_add("p_layer", "Layered Clothing", S, 1, 0, "35% less damage from fire, ice, shock and toxic.", {"pas": {"eres": 0.35}})
 	_add("p_dash", "Espresso", S, 2, 0, "Dash recharges 40% faster.", {"pas": {"dash": 0.4}})
 	_add("p_crit", "Horoscope", S, 2, 0, "+10% crit on everything. The stars insist.", {"pas": {"crit": 0.1}})
 

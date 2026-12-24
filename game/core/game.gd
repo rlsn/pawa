@@ -29,6 +29,9 @@ const PERKS := {
 	"chute": ["Golden Parachute", "Hold jump to glide. In the air, mana refills twice as fast.", {}], "space": ["Social Distancing", "Enemy shots bend away from you. The ones that still hit hurt 30% more.", {}],
 	"block": ["Ad Blocker", "Blocks one hit completely. Ready again 10 seconds later.", {}], "letter": ["Strongly Worded Letter", "Getting hit fires eight homing bolts at whoever is near.", {}],
 	"copay": ["Copay", "Half of every hit is paid in coins, 2 for each HP.", {}], "style": ["Style Points", "Monsters you kill while in the air drop three times the coins.", {}],
+	"soles": ["Rubber Soles", "Shock can't hurt you. Lightning that hits you, or nearly does, fills your mana instead.", {}], "rod": ["Lightning Rod", "In a thunderstorm, lightning goes for the monster nearest to you, twice as hard.", {}],
+	"shots": ["Allergy Shots", "Toxic can't hurt you. Half of what it would have done heals you.", {}], "spf": ["SPF 5000", "Fire and lava can't hurt you, and burning monsters take 25% more damage from you.", {}],
+	"umbrella": ["Umbrella", "Whatever falls from the sky bounces off: rain, acid, stars, lightning and lava. You never get wet or freeze in a blizzard.", {}], "chaser": ["Storm Chaser", "In any weather but clear skies you deal 25% more damage and run 15% faster.", {}],
 	"second": ["Second Opinion", "Choose another perk now. Every boss gives you two from here on.", {}], "mystery": ["Mystery Box", "Gives you two random perks.", {}],
 }
 const META_PERKS := ["second", "mystery"]      # only about choosing perks, so they mean nothing in the practice room
@@ -59,8 +62,9 @@ var seen_mods := {}
 var fresh := {}                # new since the editor was last looked at
 var stats := {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0}
 var won := false
+var asc := 0                   # this world's ascension level, see Asc
 var tut := {}                  # first-steps checklist, by id
-var settings := {"sens": 1.0, "vol": 0.8, "music": 0.6, "quality": 2, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "full": true}
+var settings := {"sens": 1.0, "vol": 0.8, "music": 0.6, "quality": 2, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "full": true, "fps": false}
 
 # session
 var player: Player
@@ -74,6 +78,9 @@ var typing := false            # writing in the chat: keys are letters
 var buff := {"brew": 0.0, "rage": 0.0, "soup": 0.0}
 var peer_builds := {}
 var peer_perks := {}
+var peer_powers := {}          # peer id -> [{pot, slots}, {pot, slots}], for looking at
+var peer_score := {}           # peer id -> [kills, deaths, coins]
+var _score := []; var _score_t := 0.0
 var boss: Boss
 var _save_t := 20.0
 var _build_dirty := 0.0
@@ -85,18 +92,19 @@ func _ready() -> void:
 	Net.on("drop", func(_f, a): spawn_drop(a[0], a[1], a[2], a[3] if a.size() > 3 else -1, a.size() > 4))
 	Net.on("take", _on_take); Net.on("taken", _on_taken)
 	Net.on("toastx", func(_f, a): toast(Loc.f(a[0], a.slice(1)), Color("ff6fc8")))      # sent as keys, read in your own language
-	Net.on("items", func(_f, a): for o in a[0]: drops.add(o[0], 0, [o[1]], o[2]))      # what was already lying around when you joined
+	Net.on("items", func(_f, a): if a[0] is Array: for o in a[0]: drops.add(o[0], 0, [o[1]], o[2]))      # what was already lying around when you joined
 	Net.on("look", _on_look)
-	Net.on("build", func(f, a): peer_builds[f] = a[0]; peer_perks[f] = a[1] if a.size() > 1 else [])
+	Net.on("build", _on_build); Net.on("score", _on_score)
 	Net.on("prop", func(_f, a): World.I.break_prop(a[0], a[1], a[2], a[3], a[4]))
 	Net.on("chat", func(f, a): toast("%s: %s" % [name_of(f), str(a[0]).left(120)], Color("e8ecf4")))
 	Net.on("world", _on_world)
 	Net.peer_in.connect(_peer_in); Net.peer_out.connect(_peer_out)
 	Net.host_changed.connect(func():
+		if playing and Net.online and Net.is_host: Net.tell(bosses_down.keys())
 		if playing and Net.online: event(Loc.t("You are now hosting the world") if Net.is_host else Loc.f("{0} is now hosting", [name_of(Net.host_id)]), Color("9fe8ff")))
 
 func reset_profile() -> void:
-	gold = 0; inv = {"dmg": 1, "x2": 1, "bounce": 1}; pots = []; perks = []; owed = 0; hearts = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}
+	gold = 0; inv = {"dmg": 1, "x2": 1, "bounce": 1}; pots = []; perks = []; owed = 0; hearts = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; asc = 0
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0}
 	powers = [Power.new(Mods.starter_potential(false), ["spark", "spark"]), Power.new(Mods.starter_potential(true), ["nade"])]
@@ -129,11 +137,11 @@ func enter_room_profile(code: String) -> bool:
 	## True when you have been in this room before.
 	if room_key == code: return true
 	if room_key == "": save(); _solo = JSON.parse_string(_pack())
-	var steps := tut.duplicate(); var all := _rooms(); var back := all.has(code)
+	var steps := tut.duplicate(); var all := _rooms(); var back: bool = all.has(code) and int(all[code].p.get("asc", 0)) == Net.asc      # codes get used again: another level is another room
 	room_key = code; fresh = {}
 	if back: _swap(JSON.stringify(all[code].p))
 	else: reset_profile(); tut = steps
-	save(); return back
+	asc = Net.asc; save(); return back
 
 func leave_room_profile() -> void:
 	if room_key == "": return
@@ -143,13 +151,13 @@ func _swap(t: String) -> void:
 	## Another profile, same person: settings and colour stay.
 	var s := settings.duplicate(); var c := color; var l := look; _unpack(t); settings = s; color = c; look = l
 
-func new_game() -> void: reset_profile(); fresh = {}; new_world(); save()
+func new_game(level := 0) -> void: reset_profile(); asc = clampi(level, 0, Asc.TOP); fresh = {}; new_world(); save()
 func new_world() -> void:
 	bosses_down = {}; drops.clear(); poi.reset(); Enemies.I.reset(); World.I.reset_props()
 
 func _pack() -> String:
 	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold, "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "hearts": hearts,
-		"stations": stations, "bosses": my_bosses, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "tut": tut, "settings": settings})
+		"stations": stations, "bosses": my_bosses, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "settings": settings})
 
 func has_save() -> bool: return stats.time > 5.0
 
@@ -161,7 +169,7 @@ func _unpack(t: String) -> void:
 	var d = JSON.parse_string(t)
 	if not d is Dictionary or not d.has("powers"): return
 	for k in settings: settings[k] = d.get("settings", {}).get(k, settings[k])
-	color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); gold = int(d.get("gold", 0)); perks = d.get("perks", []); owed = int(d.get("owed", 0)); hearts = int(d.get("hearts", 0)); won = d.get("won", false) and d.get("bosses", {}).size() >= Geo.ARENAS.size()
+	color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); gold = int(d.get("gold", 0)); perks = d.get("perks", []); owed = int(d.get("owed", 0)); asc = clampi(int(d.get("asc", 0)), 0, Asc.TOP); hearts = int(d.get("hearts", 0)); won = d.get("won", false) and d.get("bosses", {}).size() >= Geo.ARENAS.size()
 	var gone := perks.filter(func(k): return not PERKS.has(k)); perks = perks.filter(func(k): return PERKS.has(k)); owed += gone.size()      # a perk that no longer exists is a new choice
 	inv = {}
 	for k in d.inv: if not Mods.get_mod(k).is_empty(): inv[k] = int(d.inv[k])
@@ -189,7 +197,7 @@ var dps_now := 0.0; var dps_best := 0.0
 
 func enter_practice() -> void:
 	save(); _keep = {"save": _pack(), "fresh": fresh.duplicate()}; practice = true; immortal = true; _hits = []; dps_now = 0.0; dps_best = 0.0
-	Mods.get_mod("spark"); inv = {}; pots = []; perks = []; owed = 0; fresh = {}; bosses_down = {}; gold = 0
+	Mods.get_mod("spark"); inv = {}; pots = []; perks = []; owed = 0; fresh = {}; bosses_down = {}; gold = 0; asc = 0
 	for id in Mods.order: if not Mods.db[id].get("hidden", false): inv[id] = 1
 	for k in drinks: drinks[k] = 9
 
@@ -232,8 +240,9 @@ func recompute() -> void:
 func stat(k: String) -> float: return _pas.get(k, 0.0)
 func has(k: String) -> bool: return k in perks
 func has_perk(id: int, k: String) -> bool: return k in (perks if player and id == player.pid else peer_perks.get(id, []))
-func max_hp() -> float: return (100.0 + hearts * 25.0 + stat("hp")) * (0.5 if has("allin") else 1.0)
-func dmg_mult() -> float: return (1.0 + stat("dmg")) * (1.6 if buff.rage > 0.0 else 1.0) * (2.0 if has("allin") else 1.0)
+func max_hp() -> float: return (100.0 + hearts * 25.0 + stat("hp")) * (0.5 if has("allin") else 1.0) * Asc.body()
+func dmg_mult() -> float: return (1.0 + stat("dmg")) * (1.6 if buff.rage > 0.0 else 1.0) * (2.0 if has("allin") else 1.0) * (1.25 if chasing() else 1.0)
+func chasing() -> bool: return has("chaser") and Weather.I.here != "clear"
 func shot_add() -> Dictionary:
 	## What perks do to every shot you fire. It travels with the cast, so everyone sees the same thing.
 	var a := {}
@@ -255,6 +264,16 @@ func players() -> Array:
 func peer_node(id: int) -> Node3D: return player if id == Net.my_id else puppets.get(id)
 func name_of(id: int) -> String: return pname if id == Net.my_id else Net.peers.get(id, {"name": "Someone"}).name
 func build_of(id: int) -> Array: return powers.map(func(p): return p.slots.filter(func(s): return s != "")) if id == Net.my_id else peer_builds.get(id, [])
+func my_build() -> Array: return [build_of(Net.my_id), perks, powers.map(func(p): return {"pot": p.pot, "slots": p.slots})]
+func _on_build(f: int, a: Array) -> void:
+	## From another player, perhaps a stranger: only what fits is kept.
+	if a.size() < 2 or not a[0] is Array or not a[1] is Array: return
+	peer_builds[f] = a[0].slice(0, 2).map(_known); peer_perks[f] = a[1].slice(0, 200).filter(func(k): return k is String and PERKS.has(k)); var l := []
+	if a.size() > 2 and a[2] is Array: for q in a[2].slice(0, 2): if q is Dictionary and q.get("pot") is Dictionary and q.pot.has_all(["name", "rar", "cap", "delay", "rech", "mana", "regen", "casts", "spread", "shuffle", "always", "affix"]) and q.get("slots") is Array and _plain(q.pot): l.append({"pot": q.pot, "slots": _known(q.slots)})
+	peer_powers[f] = l
+static func _known(l) -> Array: return l.slice(0, 40).filter(func(s): return s is String and (s == "" or not Mods.get_mod(s).is_empty())) if l is Array else []
+static func _plain(p: Dictionary) -> bool: return ["rar", "cap", "delay", "rech", "mana", "regen", "casts", "spread"].all(func(k): return (p[k] is int or p[k] is float) and is_finite(p[k])) and p.name is String and p.name.length() < 60
+func _on_score(f: int, a: Array) -> void: if a.size() == 3 and a.all(func(n): return n is int): peer_score[f] = a
 
 func event(t: String, c: Color) -> void:
 	## News about the room and the people in it. It goes in the chat feed, where you can scroll back to it by opening the chat.
@@ -341,7 +360,8 @@ func on_hit(crit: bool, dmg: float) -> void:
 	did("hit")
 	hitmark.emit(crit); if practice: _hits.append([0.0, dmg])
 	stats.best = maxf(stats.best, dmg)
-	if stat("steal") > 0.0: player.heal(dmg * stat("steal"), false)
+	var st: float = stat("steal") + Weather.K[Weather.I.here].get("bite", 0.0)
+	if st > 0.0: player.heal(dmg * st, false)
 
 func on_kill(e: Enemy, by: int) -> void:
 	if by == Net.my_id and stats.kills >= 2: did("kill")
@@ -375,7 +395,7 @@ func _boss_dead(b: Boss) -> void:
 	var first := not bosses_down.has(b.type)
 	var mine: bool = not my_bosses.has(b.type) and (first or player.global_position.distance_to(b.global_position) < 160.0)      # each boss pays everyone one perk, once
 	if mine: my_bosses[b.type] = true; Count.say("boss", {"b": b.type, "t": int(stats.time / 60.0), "mods": modules_owned()})      # how long it took and what they had by then
-	bosses_down[b.type] = true; stats.bosses += 1
+	bosses_down[b.type] = true; stats.bosses += 1; Net.tell(bosses_down.keys())
 	banner.emit(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Loc.f("{0} of {1} world bosses down", [bosses_down.size(), Geo.ARENAS.size()]), Color("ffd23f"))
 	Sfx.play("victory", 0.0); if Net.online: event(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Color("ffd23f"))
 	boss = null; boss_changed.emit()
@@ -415,16 +435,16 @@ func _peer_in(id: int) -> void:
 	if not playing: return
 	_add_puppet(id)
 	event(Loc.f("{0} joined", [name_of(id)]), Color("8dffb0"))
-	Net.send_to(id, "build", [build_of(Net.my_id), perks]); send_look(id)
+	Net.send_to(id, "build", my_build()); Net.send_to(id, "score", _my_score()); send_look(id)
 	if Net.is_host:
-		Net.send_to(id, "world", [{"tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": poi.opened, "rain": World.I.rain_target, "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}])
+		Net.send_to(id, "world", [{"tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": poi.opened, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}])
 		Net.send_to(id, "items", [drops.items.map(func(o): return [o.p, o.it, o.id])])
 		Enemies.I.sync_to(id)
 
 func _peer_out(id: int) -> void:
 	if puppets.has(id):
 		event(Loc.f("{0} left", [puppets[id].pname]), Color("c9d1e0")); puppets[id].queue_free(); puppets.erase(id)
-	peer_builds.erase(id); peer_perks.erase(id)
+	for d in [peer_builds, peer_perks, peer_powers, peer_score]: d.erase(id)
 
 func _add_puppet(id: int) -> void:
 	if puppets.has(id) or not Net.peers.has(id): return
@@ -434,10 +454,12 @@ func _add_puppet(id: int) -> void:
 func enter_room() -> void:
 	## Called once connected while in the world.
 	for id in puppets.keys(): puppets[id].queue_free()
-	puppets.clear(); peer_builds.clear(); peer_perks.clear()
+	puppets.clear(); for d in [peer_builds, peer_perks, peer_powers, peer_score]: d.clear()
 	for id in Net.peers: _add_puppet(id)
 	if not Net.is_host: Enemies.I.clear(); drops.clear()
-	Net.send_all("build", [build_of(Net.my_id), perks]); send_look(0)
+	Net.send_all("build", my_build()); Net.send_all("score", _my_score()); send_look(0); Net.tell(bosses_down.keys())
+
+func _my_score() -> Array: return [int(stats.kills), int(stats.deaths), gold]
 
 func send_look(id: int) -> void:      # 0: everyone
 	if id == 0: Net.send_all("look", [color, look])
@@ -450,7 +472,7 @@ func _on_look(f: int, a: Array) -> void:
 
 func _on_world(_f: int, a: Array) -> void:
 	var d: Dictionary = a[0]
-	World.I.tod = d.tod; World.I.rain_target = d.rain
+	World.I.tod = d.tod; Weather.I.apply(d.get("wx", []))
 	sigs = d.get("sigs", {}); bosses_down = d.bosses        # play in the host's world; your own save keeps its own progress
 	World.I.apply_prop_sync(d.props)
 	poi.opened = d.opened; poi.refresh(); poi.apply_shops(d.get("shops", {})); Enemies.I.apply_camps(d.get("camps", []))
@@ -474,8 +496,11 @@ func _process(dt: float) -> void:
 	if _save_t <= 0.0: _save_t = 20.0; save()
 	if _build_dirty > 0.0:
 		_build_dirty -= dt
-		if _build_dirty <= 0.0: Net.send_all("build", [build_of(Net.my_id), perks])
-	if Net.is_host and randf() < dt / 150.0: World.I.rain_target = 1.0 if World.I.rain_target < 0.5 and randf() < 0.4 else 0.0
+		if _build_dirty <= 0.0: Net.send_all("build", my_build())
+	_score_t -= dt
+	if _score_t <= 0.0 and Net.online:      # shown on the name card
+		_score_t = 1.0; var s := _my_score()
+		if s != _score: _score = s; Net.send_all("score", s)
 
 func _notification(w: int) -> void:
 	if w == NOTIFICATION_WM_CLOSE_REQUEST and playing: save()

@@ -51,6 +51,7 @@ func _perks(S: Vector2) -> void:
 func _victory(S: Vector2) -> void:
 	var c := S * 0.5; var s: Dictionary = Game.stats
 	Kit.text(self, Vector2(c.x, c.y - 180), Loc.t("The world is yours again"), 76, Kit.SUN, "head", 1, S.x - 120, 12)
+	if Game.asc > 0: Kit.text(self, Vector2(c.x, c.y - 262), Loc.f("Ascension {0}", [Game.asc]), 30, Asc.color(Game.asc), "head", 1, S.x - 120, 8)
 	Kit.text(self, Vector2(c.x, c.y - 132), Loc.t("End of the line. The Algorithm recommends: a nap."), 21, Color.WHITE, "bold", 1, S.x - 120, 5)
 	var w := minf(980.0, S.x - 160.0); var x0 := c.x - w * 0.5; var y := c.y - 50.0; var go := rise(0.4, 0.55)
 	draw_line(Vector2(x0, y), Vector2(x0 + w, y), Color(1, 1, 1, 0.14), 12.0, true); draw_line(Vector2(x0, y), Vector2(x0 + w * go, y), Kit.HOT, 12.0, true)

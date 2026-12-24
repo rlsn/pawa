@@ -6,7 +6,8 @@ const PORT = +(process.argv[2] || process.env.PORT || 8090);
 const BIND = process.env.BIND || undefined;                                         // default: every address
 const ORIGINS = (process.env.PAWA_ORIGINS || '').split(',').filter(Boolean);          // sites whose pages may open rooms; empty allows all
 const ROOT = path.resolve(process.env.PAWA_WEB || path.join(__dirname, '..', 'build', 'web'));
-const MAX_PEERS = 8, MAX_ROOMS = 500, MAX_MSG = 512 * 1024, MAX_RATE = 1024 * 1024, HOST_STALL = 2500;
+const MAX_PEERS = 6, MAX_ROOMS = 500, MAX_MSG = 512 * 1024, MAX_RATE = 1024 * 1024, HOST_STALL = 2500;
+const MAX_SOCKETS = 4000, MAX_NEAR = 36, MAX_OWN = 6, MAX_HELLO = 8192;                // everyone; from one address: connections and rooms opened; bytes before joining
 
 // ---------------------------------------------------------------- static files
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.pck': 'application/octet-stream', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json' };
@@ -37,7 +38,7 @@ function saveStats() {
   if (!STATS || !dirty) return;
   try { fs.writeFileSync(STATS + '.new', JSON.stringify({ days })); fs.renameSync(STATS + '.new', STATS); dirty = false; } catch (e) { console.error('stats: cannot save:', e.message); }
 }
-setInterval(() => { asks.clear(); saveStats(); }, 60000).unref();
+setInterval(() => { asks.clear(); wrong.clear(); saveStats(); }, 60000).unref();
 const add = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; }, num = (x, max) => Number.isFinite(x) ? Math.min(Math.max(Math.round(x), 0), max) : 0;
 function count(m) {
   const now = Date.now(), key = new Date(now).toISOString().slice(0, 10), d = Object.hasOwn(days, key) ? days[key] : {}, sub = k => d[k] ||= {};
@@ -52,9 +53,17 @@ function count(m) {
   }
   days[key] = d; return dirty = true;
 }
+// Who is asking, as our own proxy saw it. Only to stop floods, forgotten every minute.
+// 'local' is this machine itself. One home has a whole /64 of IPv6 addresses, so those count as one.
+function address(q) {
+  let a = q.socket.remoteAddress || ''; if (/^(::1$|(::ffff:)?127\.)/.test(a)) a = String(q.headers['x-forwarded-for'] || '').split(',').pop().trim() || 'local';
+  a = a.replace(/^::ffff:(?=\d+\.)/i, ''); if (!a.includes(':')) return a;
+  const [l, r] = a.split('::').map(s => s ? s.split(':') : []), all = r ? [...l, ...Array(Math.max(8 - l.length - r.length, 0)).fill('0'), ...r] : l;
+  return all.slice(0, 4).map(x => (parseInt(x, 16) || 0).toString(16)).join(':') + '::/64';
+}
 function onCount(q, r) {
   if (ORIGINS.length && !ORIGINS.includes(q.headers.origin)) { r.writeHead(403).end(); return; }
-  const near = q.socket.remoteAddress || '', from = /^(::1|(::ffff:)?127\.)/.test(near) && (q.headers['x-forwarded-for'] || '').split(',').pop().trim() || near, n = (asks.get(from) || 0) + 1;      // only to stop floods, forgotten every minute
+  const from = address(q), n = (asks.get(from) || 0) + 1;
   if (n > 60 || (n === 1 && asks.size >= 20000)) { r.writeHead(429).end(); q.resume(); return; }
   asks.set(from, n);
   let s = ''; q.setEncoding('utf8');
@@ -66,6 +75,10 @@ const server = http.createServer((q, r) => {
   if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405).end(); return; }
   let p; try { p = decodeURIComponent(q.url.split('?')[0]); } catch { r.writeHead(400).end(); return; }
   if (p === '/health') { r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, version: version(), rooms: rooms.size, players: [...rooms.values()].reduce((a, x) => a + x.peers.size, 0) })); return; }
+  if (p === '/rooms') {
+    const o = q.headers.origin, h = { 'content-type': 'application/json', 'cache-control': 'no-store', vary: 'origin' }; if (o && (!ORIGINS.length || ORIGINS.includes(o))) h['access-control-allow-origin'] = o;
+    r.writeHead(200, h).end(JSON.stringify({ rooms: listRooms() })); return;
+  }
   if (p === '/') p = '/index.html';
   const file = path.resolve(ROOT, '.' + path.posix.normalize('/' + p));
   if (!file.startsWith(ROOT + path.sep)) { r.writeHead(403).end(); return; }
@@ -80,7 +93,7 @@ const server = http.createServer((q, r) => {
 
 // ---------------------------------------------------------------- WebSocket framing (RFC 6455)
 class Sock {
-  constructor(s, head) { this.s = s; this.buf = head && head.length ? head : Buffer.alloc(0); this.frag = null; this.fop = 0; this.open = true; this.onmsg = null; this.onclose = null; this.alive = Date.now();
+  constructor(s, head) { this.s = s; this.buf = head && head.length ? head : Buffer.alloc(0); this.max = MAX_HELLO; this.frag = null; this.fop = 0; this.fn = 0; this.open = true; this.onmsg = null; this.onclose = null; this.alive = Date.now();
     s.setNoDelay(true); s.setTimeout(0); s.on('data', d => { this.buf = this.buf.length ? Buffer.concat([this.buf, d]) : d; try { this.parse(); } catch { this.kill(1002); } }); s.on('close', () => this.gone()); s.on('error', () => this.gone());
     if (this.buf.length) setImmediate(() => { try { this.parse(); } catch { this.kill(1002); } }); }
   gone() { if (this.open) { this.open = false; this.onclose && this.onclose(); } }
@@ -89,16 +102,16 @@ class Sock {
     while (this.open && this.buf.length >= 2) {
       const b = this.buf, fin = b[0] & 128, op = b[0] & 15; let n = b[1] & 127, o = 2;
       if (!(b[1] & 128) || b[0] & 112) return this.kill(1002);                     // clients must mask, no extensions
-      if (n === 126) { if (b.length < 4) return; n = b.readUInt16BE(2); o = 4; } else if (n === 127) { if (b.length < 10) return; const big = b.readBigUInt64BE(2); if (big > BigInt(MAX_MSG)) return this.kill(1009); n = Number(big); o = 10; }
-      if (n > MAX_MSG) return this.kill(1009);
+      if (n === 126) { if (b.length < 4) return; n = b.readUInt16BE(2); o = 4; } else if (n === 127) { if (b.length < 10) return; const big = b.readBigUInt64BE(2); if (big > BigInt(this.max)) return this.kill(1009); n = Number(big); o = 10; }
+      if (n > this.max) return this.kill(1009);
       if (b.length < o + 4 + n) return;
       const k = b.subarray(o, o + 4), d = Buffer.from(b.subarray(o + 4, o + 4 + n)); for (let i = 0; i < n; i++) d[i] ^= k[i & 3];
       this.buf = b.subarray(o + 4 + n); this.alive = Date.now();
       if (op === 8) return this.kill(1000);
       if (op === 9) { this.frame(10, d); continue; }
       if (op === 10) continue;
-      if (op === 0) { if (!this.frag) return this.kill(1002); this.frag.push(d); } else { if (this.frag) return this.kill(1002); this.frag = [d]; this.fop = op; }
-      if (this.frag.reduce((a, x) => a + x.length, 0) > MAX_MSG) return this.kill(1009);
+      if (op === 0) { if (!this.frag) return this.kill(1002); this.frag.push(d); } else { if (this.frag) return this.kill(1002); this.frag = [d]; this.fop = op; this.fn = 0; }
+      if ((this.fn += n) > this.max || this.frag.length > 1024) return this.kill(1009);
       if (fin) { const m = this.frag.length === 1 ? this.frag[0] : Buffer.concat(this.frag); this.frag = null; this.onmsg && this.onmsg(m, this.fop === 1); }
     }
   }
@@ -115,31 +128,59 @@ class Sock {
 // ---------------------------------------------------------------- rooms
 const rooms = new Map(), ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const newCode = () => { for (;;) { let c = ''; for (let i = 0; i < 4; i++) c += ABC[crypto.randomInt(ABC.length)]; if (!rooms.has(c)) return c; } };
-const clean = (s, n) => String(s ?? '').replace(/[^\p{L}\p{N} _.\-!?]/gu, '').trim().slice(0, n);
+const str = x => typeof x === 'string' ? x : typeof x === 'number' ? String(x) : '';      // anything else a stranger sends is nothing
+const cut = (s, n) => [...s].slice(0, n).join('');                                        // whole characters: half of one breaks the JSON readers of everybody
+const clean = (s, n) => cut(str(s).replace(/[^\p{L}\p{N} _.\-!?'’]/gu, '').trim(), n);
+// What anybody can see before joining. A room that did not ask to be listed (an older game) is not, and passwords never leave this process.
+const wrong = new Map();      // address -> wrong passwords this minute
+const listRooms = () => [...rooms.values()].filter(r => r.listed && r.peers.size).map(r => ({ code: r.code, name: r.name, host: r.peers.get(r.host)?.name || '', players: r.peers.size, max: MAX_PEERS, locked: !!r.pass, asc: r.asc, bosses: r.bosses, v: r.v, min: Math.floor((Date.now() - r.born) / 60000) }));
+const int = (x, lo, hi) => Number.isInteger(x) ? Math.min(Math.max(x, lo), hi) : lo;
+const ver = s => typeof s === 'string' && /^[\w.\-]{1,16}$/.test(s) ? s : '';
+const near = new Map();      // address -> {n: connections, own: rooms opened}, while there are any
+let sockets = 0;
 function setHost(room, id) { room.host = id; room.since = Date.now(); for (const p of room.peers.values()) p.ws.json({ t: 'host', id }); }
 
-function attach(ws) {
+const forget = (from, a) => { if (!a.n && !a.own && near.get(from) === a) near.delete(from); };
+
+function attach(ws, from) {
   let me = null, room = null, bytes = 0, win = Date.now();
+  const here = near.get(from) || { n: 0, own: 0 }; near.set(from, here); here.n++; sockets++;
   const hello = setTimeout(() => { if (!me) ws.kill(1008); }, 8000);
   ws.onmsg = (m, text) => {
     const now = Date.now(); if (now - win > 1000) { win = now; bytes = 0; } bytes += m.length; if (bytes > MAX_RATE) return ws.kill(1008);
     if (text) {
       let j; try { j = JSON.parse(m.toString()); } catch { return; }
       if (!j || typeof j !== 'object') return;
-      if (j.t === 'ping') return ws.json({ t: 'pong', c: +j.c || 0 });
+      if (j.t === 'ping') return ws.json({ t: 'pong', c: Number.isFinite(j.c) ? j.c : 0 });
+      if (j.t === 'info') {      // the host says which bosses are down. Nobody else can
+        if (me && room.host === me.id && Array.isArray(j.bosses)) room.bosses = [...new Set(j.bosses.filter(b => typeof b === 'string' && /^[a-z]{2,16}$/.test(b)))].slice(0, 24);
+        return;
+      }
       if (j.t !== 'join' || me) return;
       let code = clean(j.room, 6).toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (code && !rooms.has(code)) return ws.json({ t: 'error', msg: 'Room does not exist. Check the code, or host a new one' });
-      if (!code) { if (rooms.size >= MAX_ROOMS) return ws.json({ t: 'error', msg: 'The server is full' }); code = newCode(); rooms.set(code, { code, peers: new Map(), host: 0, since: now }); }
-      room = rooms.get(code);
-      if (room.peers.size >= MAX_PEERS) { room = null; return ws.json({ t: 'error', msg: 'That room is full' }); }
+      const fresh = !code;
+      if (fresh) {
+        if (rooms.size >= MAX_ROOMS) return ws.json({ t: 'error', msg: 'The server is full' });
+        if (here.own >= MAX_OWN && from !== 'local') return ws.json({ t: 'error', msg: 'Too many rooms from your network. Close one first' });
+        code = newCode(); const n = j.new && typeof j.new === 'object' ? j.new : null;
+        room = { code, peers: new Map(), host: 0, since: now, born: now, listed: !!n, name: clean(n?.name, 24) || clean(j.name, 14) || 'Room', pass: cut(str(n?.pass), 32), asc: int(n?.asc, 0, 10), bosses: [], v: ver(j.ver), owner: here, from };      // listed once somebody is in it, further down
+      } else room = rooms.get(code);
+      const no = msg => { room = null; ws.json({ t: 'error', msg }); };
+      if (ver(j.ver) !== room.v) return no('That room runs another version of the game. Reload the page and try again');
+      if (room.pass && !fresh && cut(str(j.pass), 32) !== room.pass) {
+        if (!str(j.pass)) { room = null; return ws.json({ t: 'locked', room: code }); }
+        const n = (wrong.get(from) || 0) + 1; wrong.set(from, n);
+        return no(n > 8 ? 'Too many wrong passwords. Wait a minute' : 'Wrong password');
+      }
+      if (room.pass && !fresh && (wrong.get(from) || 0) > 8) return no('Too many wrong passwords. Wait a minute');
+      if (room.peers.size >= MAX_PEERS) return no('That room is full');
       let id = 1; while (room.peers.has(id)) id++;
       clearTimeout(hello);
-      me = { id, ws, name: clean(j.name, 14) || 'Player', color: Math.abs(j.color | 0) % 8, last: now };
-      if (!room.peers.size) room.host = id;
-      ws.json({ t: 'welcome', id, host: room.host, room: code, peers: [...room.peers.values()].map(p => ({ id: p.id, name: p.name, color: p.color })) });
-      for (const p of room.peers.values()) p.ws.json({ t: 'in', id, name: me.name, color: me.color });
-      room.peers.set(id, me);
+      me = { id, ws, name: clean(j.name, 14) || 'Player', color: Number.isInteger(j.color) ? Math.abs(j.color) % 12 : 0, last: now }; ws.max = MAX_MSG;
+      const others = [...room.peers.values()]; room.peers.set(id, me); if (fresh) { room.host = id; rooms.set(code, room); here.own++; }
+      ws.json({ t: 'welcome', id, host: room.host, room: code, name: room.name, asc: room.asc, locked: !!room.pass, peers: others.map(p => ({ id: p.id, name: p.name, color: p.color })) });
+      for (const p of others) p.ws.json({ t: 'in', id, name: me.name, color: me.color });
       return;
     }
     if (!me || m.length < 2) return;
@@ -148,9 +189,9 @@ function attach(ws) {
     if (to === 0) { for (const p of room.peers.values()) if (p !== me) p.ws.frame(2, m); } else { const p = room.peers.get(to); if (p) p.ws.frame(2, m); }
   };
   ws.onclose = () => {
-    clearTimeout(hello); if (!me) return;
+    clearTimeout(hello); sockets--; here.n--; forget(from, here); if (!me) return;
     room.peers.delete(me.id);
-    if (!room.peers.size) { rooms.delete(room.code); return; }
+    if (!room.peers.size) { rooms.delete(room.code); room.owner.own--; forget(room.from, room.owner); return; }
     for (const p of room.peers.values()) p.ws.json({ t: 'out', id: me.id });
     if (room.host === me.id) setHost(room, [...room.peers.values()].sort((a, b) => b.last - a.last)[0].id);
   };
@@ -166,14 +207,16 @@ setInterval(() => {     // a backgrounded browser tab stops simulating, so hand 
 setInterval(() => { for (const room of rooms.values()) for (const p of room.peers.values()) p.ws.frame(9, Buffer.alloc(0)); }, 25000).unref();
 
 server.on('upgrade', (q, s, head) => {
+  s.on('error', () => {});      // a caller who hangs up early must not take the server along
   const key = q.headers['sec-websocket-key'];
   if (q.url.split('?')[0] !== '/ws' || !key || (q.headers.upgrade || '').toLowerCase() !== 'websocket') { s.end('HTTP/1.1 400 Bad Request\r\n\r\n'); return; }
   if (ORIGINS.length && q.headers.origin && !ORIGINS.includes(q.headers.origin)) { s.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
+  const from = address(q); if (sockets >= MAX_SOCKETS || from !== 'local' && (near.get(from)?.n || 0) >= MAX_NEAR) { s.end('HTTP/1.1 429 Too Many Requests\r\n\r\n'); return; }
   const acc = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
   const proto = (q.headers['sec-websocket-protocol'] || '').split(',')[0].trim();
   s.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${acc}\r\n${proto ? `Sec-WebSocket-Protocol: ${proto}\r\n` : ''}\r\n`);
-  attach(new Sock(s, head));
+  attach(new Sock(s, head), from);
 });
 if (require.main === module) for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { saveStats(); process.exit(0); });
 if (require.main === module) server.listen(PORT, BIND, () => console.log(`PAWA on http://localhost:${PORT}   (serving ${ROOT})`));
-module.exports = { server, days, saveStats };
+module.exports = { server, days, saveStats, address, near };

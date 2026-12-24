@@ -121,6 +121,7 @@ func _shelve(id: int, sd: int, luck: float, sold: int) -> void:
 		if it is Dictionary: e.price = int(Game.pot_price(it.pot) * r.randf_range(0.85, 1.2)); e.s.texture = Icons.tex(Icons.pot(it.pot) + ":world")
 		elif it.begins_with("m:"): e.price = int(Game.price(it.substr(2)) * r.randf_range(0.85, 1.25)); e.s.texture = Icons.tex(it.substr(2))
 		else: e.price = heart_price() if it == "heart" else 22; e.s.texture = Icons.tex(it)
+		if not (it is String and it == "heart"): e.price = Asc.cost(e.price)
 		e.s.visible = true; e.l.text = "%d" % e.price
 		if sold >> k & 1: _sell(e)
 
@@ -169,8 +170,8 @@ func _on_stock(_f: int, a: Array) -> void:
 	_shelve(a[0], a[1], a[2], 0); Sfx.at("buy", stock[a[0]].rp, -2.0)
 	for e in stock[a[0]].list: Fx.shell(e.p + Vector3.UP * 1.6, 1.2, Color("39d98a"), 0.3)
 
-func _restock_cost(id: int) -> int: return 40 + 10 * Geo.LEVEL[stock[id].d.b]
-static func heart_price() -> int: return 120 + 60 * Game.hearts      # every heart you own makes the next one dearer
+func _restock_cost(id: int) -> int: return Asc.cost(40 + 10 * Geo.LEVEL[stock[id].d.b])
+static func heart_price() -> int: return Asc.cost(120 + 60 * Game.hearts)      # every heart you own makes the next one dearer
 static func info(it: String) -> Array: return Game.HEARTS[it] if it == "heart" else Game.DRINKS[it]
 
 func it_name(it) -> String:
@@ -205,7 +206,7 @@ func _process(dt: float) -> void:
 		if pr != "":
 			bd = dist; near = {"id": id, "d": d, "text": pr}
 			if d.t == "chest": near["cost"] = _cost(d)
-			elif d.t == "gacha": near["cost"] = 50 + 12 * lvl(d.p)
+			elif d.t == "gacha": near["cost"] = Asc.cost(50 + 12 * lvl(d.p))
 	for id in stock:
 		var s: Dictionary = stock[id]
 		if s.d.p.distance_to(c) > 16.0: continue
@@ -237,7 +238,7 @@ func _prompt(id: int, d: Dictionary) -> String:
 	return ""
 
 static func lvl(p: Vector3) -> int: return Geo.LEVEL[World.I.biome(p.x, p.z)]
-func _cost(d: Dictionary) -> int: return int(CHEST[d.k][1] * (1.0 + 0.22 * lvl(d.p)))
+func _cost(d: Dictionary) -> int: return Asc.cost(int(CHEST[d.k][1] * (1.0 + 0.22 * lvl(d.p))))
 
 func use() -> void:
 	if near.is_empty(): return
@@ -253,7 +254,7 @@ func use() -> void:
 	var id: int = near.id; var d: Dictionary = near.d
 	match d.t:
 		"chest": if _pay("c%d" % id, _cost(d)): Net.to_host("open", [id])
-		"gacha": if Game.spend(50 + 12 * lvl(d.p)): _gacha(d)
+		"gacha": if Game.spend(Asc.cost(50 + 12 * lvl(d.p))): _gacha(d)
 		"arcade": Net.to_host("arcade", [id])
 		"blood":
 			var h := Game.player.max_hp * 0.4

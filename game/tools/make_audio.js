@@ -1,5 +1,5 @@
 // Synthesises every sound. The music is in make_music.js. Usage: node game/tools/make_audio.js
-const { fs, path, OUT, rnd, nz, wav, mk, osc, lp, env } = require('./synth.js');
+const { fs, path, OUT, SR, TAU, rnd, nz, wav, mk, osc, lp, env } = require('./synth.js');
 const S = {
   shoot: () => { const o = osc(), o2 = osc(); return mk(0.2, t => env(t, 0.002, 0.045) * (o(1500 * Math.exp(-t * 16) + 260, 'tri') * 0.8 + o2(700 * Math.exp(-t * 20) + 130, 'sq') * 0.25 + nz() * 0.25 * Math.exp(-t * 90))); },
   heavy: () => { const o = osc(), f = lp(); return mk(0.36, t => env(t, 0.002, 0.09) * (o(420 * Math.exp(-t * 14) + 70, 'tri') + f(nz(), 1800) * 1.2 * Math.exp(-t * 25))); },
@@ -45,7 +45,12 @@ const S = {
   doors: () => { const f = lp(), g = lp(), o = osc(); return mk(0.6, t => { const n = nz(); return (n - f(n, 1800)) * 0.5 * Math.min(1, t * 30) * Math.exp(-t * 6) + g(nz(), 500) * 2.4 * env(Math.max(0, t - 0.34), 0.001, 0.05) * (t > 0.34 ? 1 : 0) + o(95) * (t > 0.34 ? env(t - 0.34, 0.001, 0.05) : 0); }); },
   chime: () => { const a = osc(), b = osc(), c = osc(), d = osc(); return mk(1.6, t => env(t, 0.004, 0.35) * (a(880) + b(1760) * 0.3) * (t < 0.42 ? 1 : 0.35) + (t > 0.42 ? env(t - 0.42, 0.004, 0.5) * (c(698.5) + d(1397) * 0.3) : 0)); },
   slot: () => { const o = osc(), f = lp(); return mk(0.1, t => env(t, 0.001, 0.02) * (o(660, 'tri') + f(nz(), 2200))); },
+  thunder: () => { const f = lp(), g = lp(), o = osc(); return mk(2.6, t => env(t, 0.002, 0.05) * nz() * 1.1 + f(nz(), 900 * Math.exp(-t * 2.4) + 90) * 2.4 * env(t, 0.004, 0.55) * (0.65 + 0.35 * Math.sin(t * 23 + Math.sin(t * 7) * 3)) + g(nz(), 130) * 3.0 * env(Math.max(0, t - 0.25), 0.1, 0.7) + o(46) * 0.4 * env(t, 0.02, 0.5)); },
 };
 for (const k in S) wav(k, S[k]());
+// weather that goes on and on: the end is faded into the beginning, so the loop has no seam
+const loop = (s, f) => { const x = 0.5, a = mk(s + x, f), n = Math.floor(s * SR), m = Math.floor(x * SR), b = a.slice(0, n); for (let i = 0; i < m; i++) { const u = i / m; b[i] = a[i] * Math.sqrt(u) + a[n + i] * Math.sqrt(1 - u); } return b; };
+{ const f = lp(), g = lp(); wav('amb_rain', loop(3.2, () => { const n = nz(); return (n - f(n, 1100)) * 0.5 + g(nz(), 420) * 1.0 + (rnd() < 0.004 ? nz() * 0.9 : 0); })); }
+{ const f = lp(), g = lp(); wav('amb_wind', loop(4.0, t => { const w = 0.5 + 0.5 * Math.sin(t * TAU / 4), v = 0.5 + 0.5 * Math.sin(t * TAU / 2 + 1); return g(f(nz(), 260 + 620 * w), 900) * (0.55 + 0.45 * v) * 3; })); }
 
 console.log(Object.keys(S).length, 'sounds');

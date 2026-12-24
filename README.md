@@ -1,6 +1,11 @@
 # PAWA
 
-Open-world co-op action shooter for the browser. Noita's wand-building, Risk of Rain's movement, Terraria's boss checklist, set in a modern world where everybody woke up with powers.
+Open-world co-op action shooter for the browser. Everybody woke up with powers. Yours are built out of whatever falls off the monsters: wire modules together, run fast, and take down eleven world bosses, alone or with up to five others.
+
+- **Build your own powers** from shots, modifiers, multicasts, triggers and logic. The order you put them in is the program.
+- **Eleven regions**, each with its own monsters, music, weather and boss, on one map you can cross on foot, by dash or by metro.
+- **Rooms for up to six players.** Browse open rooms, search, or lock yours with a password.
+- **Ascension 0 to 10** for when the world gets too friendly.
 
 **Play: [pawa.dev](https://pawa.dev)** (desktop browser, mouse and keyboard). English, 简体中文, 日本語.
 
@@ -25,23 +30,33 @@ The whole game is static files plus one small Node process that relays rooms.
 - **Container:** `./build.sh && docker build -t pawa . && docker run -p 8090:8090 pawa`. Works on any host that runs containers and allows WebSockets.
 - **Static host + separate relay:** upload `build/web` anywhere (itch.io, Pages) and set `window.PAWA_WS = "wss://your-relay/ws"` in `index.html`. Solo works with no server at all.
 
-The server is only a relay. One player's browser runs the monsters; if they leave or their tab goes to sleep, another player takes over within about 2.5 seconds with the fight intact. Clients are trusted, so this suits playing with friends, not competitive play.
+The server is only a relay. One player's browser runs the monsters; if they leave or their tab goes to sleep, another player takes over within about 2.5 seconds with the fight intact. Clients are trusted, so this suits playing together, not competitive play. `PAWA_ORIGINS` limits which sites may open and list rooms on it.
 
 ## What is counted
 
 The game sends anonymous counts to its room server, which keeps one set of totals per day: pages opened, browsers that cannot run the game, loading time, games started (solo, host, join, practice), minutes played, most people at once, deaths by region level, and for each boss how many beat it, after how long and with how many modules.
 
-There are no names, chat, addresses, cookies or ids in them. The browser remembers the first and last day it was counted, so that nobody counts twice a day, and sends only how long ago the first day was (new, 1, 7 or 30 days, longer). The server looks at addresses to stop floods and forgets them within a minute. "Play counts" in the settings turns it all off, as does "do not track" or Global Privacy Control in the browser.
+There are no names, chat, addresses, cookies or ids in them. The browser remembers the first and last day it was counted, so that nobody counts twice a day, and sends only how long ago the first day was (new, 1, 7 or 30 days, longer). The server looks at addresses to stop floods, and to limit rooms and connections from one network. It keeps them in memory only, for as long as you are connected and up to a minute after. "Play counts" in the settings turns it all off, as does "do not track" or Global Privacy Control in the browser.
 
 The code is `game/core/count.gd`, the first script in `game/web/shell.html`, and `count()` in `server/server.js`. If you host the game yourself, totals stay in memory unless you set `PAWA_STATS=/some/where/stats.json`. `rooms/setup.sh` keeps them in `/var/lib/pawa/stats.json`.
 
 ## Controls
 
-WASD, Space (double jump), Shift (dash, hold to sprint; keep sprinting to build speed), left/right click (two powers), E build, F interact, 1-4 drinks, M map, Tab menu, Enter chat (in rooms).
+WASD, Space (double jump), Shift (dash, hold to sprint; keep sprinting to build speed), left/right click (two powers), E build, F interact, 1-4 drinks, M map, Tab menu, Enter chat and commands.
+
+Commands are typed like chat and only you see the answer: `-fps` shows or hides the frame rate, `-ping` measures the delay to the room server.
+
+## Playing together
+
+**Multiplayer** on the title screen lists the rooms that are open right now, with their name, host, ascension level, bosses beaten and players. Search by room or host, filter by ascension level, hide locked rooms, or type a room's code. "Open a room" makes your own, for everybody or behind a password.
+
+Every room is in that list, locked ones too, so **anybody can see the name of your room and your player name**. The password itself is never shown, and the invite link you copy from the pause menu already contains it. The room server offers the same list as JSON at `/rooms`.
+
+Name cards show each friend's health, kills, deaths and coins. Click one while the build page is open to see their powers, and hover over a module to read what it does.
 
 ## How building works
 
-Each power is a **potential** (slots, cast delay, recharge, mana, regen, spread, shuffle, casts at once) plus a row of **modules**. The rules follow Noita:
+Each power is a **potential** (slots, cast delay, recharge, mana, regen, spread, shuffle, casts at once) plus a row of **modules**. The rules:
 
 - Modules are drawn left to right. A modifier draws the next module and applies to everything in the same shot.
 - Multicasts draw several at once, so a modifier in front of one hits them all.
@@ -62,20 +77,41 @@ Each of the eleven bosses owns a **signature module** that never appears anywher
 
 Eleven regions, each one level harder than the last, with a town, camps, a shop and a boss. They are laid out so that everything up to any given level hangs together on foot: nobody has to cross level 5 to get from 1 to 2. `tools/test_world.gd` walks the map to check this. Shops, chests and monsters scale with the level (`game/world/geo.gd`).
 
+Every region has its own **weather**, and it keeps changing. Rain, thunderstorms, fog, gales, heat waves and falling stars can turn up almost anywhere; each region also has one kind that happens nowhere else, and not all of those are natural. Weather works on everybody: a thunderstorm strengthens shock for you and for the monsters, and its lightning does not care whom it hits. There are perks and modules to be safe from it, or to use it (`game/world/weather.gd`).
+
+## Ascension
+
+A new world gets a level from 0 to 10, which stays the same for the whole run. Level 0 is the normal game. Every level adds one rule and keeps those before it (`game/core/asc.gd`):
+
+| Level | Rule |
+|---|---|
+| 1 | Monsters and bosses have 25% more HP |
+| 2 | Monsters and bosses deal 20% more damage |
+| 3 | All healing is 40% weaker |
+| 4 | Your shots hurt teammates, and your blasts hurt you too |
+| 5 | Elite monsters turn up twice as often |
+| 6 | Everything costs 50% more |
+| 7 | Bosses have another 40% more HP and act 25% sooner |
+| 8 | Everybody has 30% less max HP |
+| 9 | Clear skies are over, and the weather hurts twice as much |
+| 10 | 30% more monster HP on top, 20% more damage, and they are 20% faster |
+
 ## Layout
 
 | Path | What |
 |---|---|
 | `game/core/mods.gd` | Every module and potential, as data. Add one line to add a module. |
 | `game/core/power.gd` | The casting engine |
+| `game/core/net.gd` | The connection to a room |
+| `game/core/asc.gd` | Ascension rules |
 | `game/combat/` | Projectiles, elements, explosions, effects |
 | `game/actors/` | Player, outfits (`look.gd`), rigs, bestiary (`enemy_db.gd`), bosses |
-| `game/world/` | Terrain, streaming, sky, shops and chests |
+| `game/world/` | Terrain, streaming, sky, weather, shops and chests |
 | `game/tools/` | World baker, sound and music synthesiser, playtest bot |
-| `game/ui/` | Interface, drawn in code. `kit.gd` has the shared look. |
+| `game/ui/` | Interface, drawn in code. `kit.gd` has the shared look, `lobby.gd` the room list. |
 | `game/i18n/` | Translations. The English text is the key. |
-| `server/server.js` | Web and room server |
-| `cloudflare/` | The same room protocol for Cloudflare, and its deploy settings |
+| `server/server.js` | Web and room server, and the room list |
+| `cloudflare/` | The same room protocol for Cloudflare (without the room list), and its deploy settings |
 | `rooms/setup.sh` | Turns a fresh Ubuntu machine into a room server with HTTPS and automatic updates |
 
 All art, sound and music is generated by code in this repo. The fonts are cut from Noto Sans SC and JP.
@@ -94,11 +130,11 @@ A new language is one more JSON file plus its entry in `game/core/loc.gd`.
 ## Tests
 
 ```
-./gd.sh --headless -s tools/test_cast.gd     # casting rules + 3,000 random builds
+./gd.sh --headless -s tools/test_cast.gd     # casting rules + thousands of random builds
 ./gd.sh --headless -s tools/test_loot.gd     # 120 hours of drops, boss builds and signatures
 ./gd.sh --headless -s tools/test_world.gd    # the map: levels, borders, every town and boss reachable
 python tools/i18n_check.py                   # translations
-node server/test.js                          # rooms, relay, host hand-off
+node server/test.js                          # rooms, list, passwords, relay, host hand-off
 ./shots.sh econ life victory algorithm       # scripted playtests; contact sheets land in shots/
 ```
 

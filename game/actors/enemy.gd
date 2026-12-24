@@ -72,8 +72,8 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	var sc := 1.0 + (0.28 if el >= 0 else 0.0)
 	rad = def.r * sc; half = maxf(def.h, 0.05) * sc; flying = def.ai == "fly"
 	var players := maxi(Game.players().size(), 1)
-	maxhp = def.hp * (1.0 + 0.42 * lv) * (3.2 if el >= 0 else 1.0) * (1.0 + 0.4 * (players - 1)); hp = maxhp
-	dm = 0.82 * (1.0 + 0.16 * lv) * (1.25 if el >= 0 else 1.0)
+	maxhp = def.hp * (1.0 + 0.42 * lv) * (3.2 if el >= 0 else 1.0) * (1.0 + 0.4 * (players - 1)) * Asc.hp(false); hp = maxhp
+	dm = 0.82 * (1.0 + 0.16 * lv) * (1.25 if el >= 0 else 1.0) * Asc.dmg()
 	if not boss: dm *= lerpf(0.6, 1.0, clampf(lv / 1.5, 0.0, 1.0))   # the starter area forgives
 	position = p; net_pos = p; last_pos = p
 	var r: Array = def.rig
@@ -167,7 +167,9 @@ func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 
 func host_tick(dt: float) -> void:
 	burn = maxf(burn - dt, 0.0); tox = maxf(tox - dt, 0.0); wet = maxf(wet - dt, 0.0); oil = maxf(oil - dt, 0.0); frz = maxf(frz - dt, 0.0); stun = maxf(stun - dt, 0.0)
-	chill = maxf(chill - dt * 0.12, 0.0)
+	chill = maxf(chill - dt * 0.12, 0.0); var wx := Weather.I.at(position)
+	if wx.has("wet"): wet = maxf(wet, 0.6); burn = maxf(burn - dt, 0.0)
+	elif wx.has("dry"): wet = 0.0; if burn > 0.0: burn += dt * 0.5
 	if burn > 0.0: hp -= burn_dps * dt
 	else: burn_dps = 0.0
 	if tox > 0.0: hp -= tox_dps * dt
@@ -177,7 +179,7 @@ func host_tick(dt: float) -> void:
 	frozen = frz > 0.0
 	hpf = clampf(hp / maxhp, 0, 1)
 	if hp <= 0.0: Enemies.I.kill(self, credit.keys().reduce(func(a, b): return a if credit[a] >= credit[b] else b) if not credit.is_empty() else 0); return      # burnt or poisoned: whoever did the most
-	var slow := Combat.I.slow_at(global_position) * (1.0 - chill * 0.55)
+	var slow: float = Combat.I.slow_at(global_position) * (1.0 - chill * 0.55) * wx.get("rate", 1.0) * Asc.pace()
 	if frozen or stun > 0.0: _physics(Vector3.ZERO, dt); winding = false; return
 	if def.has("ward"): _ward(dt)
 	power.tick(dt * slow)
@@ -287,7 +289,7 @@ func _sees() -> bool:
 	return Combat.I._ray(center() + Vector3.UP * 0.4, target.center(), 1).is_empty()
 
 func _retarget() -> void:
-	var best := 62.0 if target == null else 85.0; var b: Node3D = null
+	var best: float = (62.0 if target == null else 85.0) * (Weather.I.at(position).get("see", 1.0) if not boss else 1.0); var b: Node3D = null
 	for p in Game.players():
 		if p.down: continue
 		var d: float = p.global_position.distance_to(global_position) * (0.75 if p == target else 1.0)
@@ -314,7 +316,7 @@ func _arc(tree: Array) -> bool:
 func _lob() -> Vector3:
 	## Ballistic launch direction for gravity-bound shots (speed and gravity match Combat's hostile scaling).
 	var to: Vector3 = target.center() - muzzle(); var x := Vector2(to.x, to.z).length()
-	var v := 28.0 * 0.75; var g := 24.0 * 0.9 * 0.6
+	var v := 28.0 * 0.75; var g: float = 24.0 * 0.9 * 0.6 * Weather.I.at(position).get("grav", 1.0)
 	var disc := v * v * v * v - g * (g * x * x + 2.0 * to.y * v * v)
 	var ang := PI / 4 if disc < 0.0 else atan2(v * v - sqrt(disc), g * maxf(x, 0.1))
 	return (Vector3(to.x, 0, to.z).normalized() * cos(ang) + Vector3.UP * sin(ang)).normalized()
@@ -332,7 +334,7 @@ func _physics(want: Vector3, dt: float) -> void:
 		return
 	if grounded:
 		var h := Vector3(vel.x, 0, vel.z).lerp(Vector3(want.x, 0, want.z), 1.0 - exp(-dt * 9.0)); vel = Vector3(h.x, 0, h.z)
-	else: vel.y -= 26.0 * dt
+	else: vel.y -= 26.0 * dt * Weather.I.at(position).get("grav", 1.0)
 	if kbv.y > 5.0 and grounded and not boss: vel.y = kbv.y * 0.8; grounded = false
 	var step := Vector3(vel.x + kbv.x, 0, vel.z + kbv.z)
 	sep_t -= 1

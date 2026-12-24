@@ -15,6 +15,7 @@ var scroll := 0.0
 var focus := 0
 var tip := {}
 var open_t := 0.0
+var friend := 0               # whose name card is open
 var calm := false             # opened from the pause menu: time stays stopped
 var turning := false          # dragging the open view
 var still := 0.0              # since the mouse last moved
@@ -31,7 +32,7 @@ func _ready() -> void:
 	Game.changed.connect(queue_redraw)
 
 func open(stop_time := false) -> void: visible = true; calm = stop_time; turning = false; still = 0.0; drag = {}; slide = [0.0, 0.0]; open_t = 0.0; dps = [-1.0, -1.0]; delta_t = [9.0, 9.0]; queue_redraw()
-func close() -> void: visible = false; drag = {}; turning = false
+func close() -> void: visible = false; friend = 0; drag = {}; turning = false
 func dock_w() -> float: return clampf(size.x * 0.37, 520.0, 600.0)
 
 func _process(d: float) -> void:
@@ -71,6 +72,7 @@ func _draw() -> void:
 	for i in 4:                    # the drinks sit next to the editor and explain themselves
 		var k: String = Game.DRINK_KEYS[i]; var dr := Hud.drink_rect(S, i); if dr.end.x > D.position.x: break
 		areas.append([dr, "drink", k]); if _hot(dr) and drag.is_empty(): tip = {"drink": k, "r": dr}
+	_friends(D.position.x)
 	if not calm and open_t < 7.0 and not tip.has("drink"):
 		var a := smoothstep(0.1, 0.4, open_t) * smoothstep(7.0, 6.0, open_t); var hx := D.position.x - 24.0; var hy := S.y - (72.0 if hx > 900.0 else 190.0)      # beside the health bar when there is room
 		Kit.keys(self, Vector2(hx, hy), [["W", "A", "S", "D", Loc.t("Move")], ["LMB", Loc.t("Drag the view to look around")]], a, 2, 15)
@@ -80,6 +82,35 @@ func _draw() -> void:
 		if drag.has("pot"): Kit.box(self, r, Color("2a1f55"), Mods.RARITY_COLOR[drag.pot.rar], 3, 14); draw_texture_rect(Icons.tex(Icons.pot(drag.pot)), r.grow(-8), false)
 		else: Kit.tile(self, r, drag.id, 1.0)
 	elif not tip.is_empty() and drag.is_empty() and (calm or still < 2.0 or Game.player.velocity.length() < 1.0): _tooltip(S, D.position.x)      # walking with an idle mouse: give the view back
+
+func _friends(dock: float) -> void:
+	## Name cards open into what that player carries. One at a time.
+	var cards: Dictionary = Game.ui.hud.cards
+	if friend != 0 and not (Game.puppets.has(friend) and cards.has(friend)): friend = 0
+	for id in cards:
+		if not Game.puppets.has(id): continue
+		var q: Rect2 = cards[id]; areas.append([q, "friend", id]); var h := _hv("fr%d" % id, _hot(q) and drag.is_empty()); if h > 0.02: Kit.box(self, q, Color(1, 1, 1, 0.07 * h), Color(1, 1, 1, 0.8 * h), 2, 10)
+		Kit.tri(self, Vector2(q.end.x - 14, q.end.y - 16), 6.0, PI if friend == id else 0.0, Color(1, 1, 1, 0.5 + 0.5 * h))
+	if friend == 0: return
+	var c: Rect2 = cards[friend]; var col: Color = Game.HERO_COLORS[Game.puppets[friend].color % Game.HERO_COLORS.size()]; var x := c.end.x + 10.0; var w := clampf(dock - x - 14.0, 300.0, 430.0); var per := maxi(int((w - 34.0) / 45.0), 5); var ps: Array = Game.peer_powers.get(friend, []); var pk: Array = Game.peer_perks.get(friend, []).filter(func(k): return Game.PERKS.has(k))
+	var h := 48.0; for p in ps: h += 62.0 + ceili(maxi(p.slots.size(), 1) / float(per)) * 45.0
+	if not pk.is_empty(): h += 34.0 + ceili(pk.size() / float(per + 1)) * 40.0
+	var r := Rect2(x, clampf(c.position.y, 10.0, maxf(size.y - h - 10.0, 10.0)), w, h); Kit.plate(self, r, col, Color(Kit.PANEL, 0.95), 12); areas.append([r, "friendbox", 0]); Kit.text(self, r.position + Vector2(24, 32), Loc.f("{0}'s powers", [Game.name_of(friend)]), 20, Color.WHITE, "head", 0, w - 40); var y := r.position.y + 46.0
+	for i in ps.size():
+		var pot: Dictionary = ps[i].pot; var rc: Color = Mods.RARITY_COLOR[clampi(int(pot.rar), 0, 5)]; var q := Rect2(r.position.x + 24, y, 40, 40); var on := _hot(q) and drag.is_empty(); Kit.box(self, q, Color("241a52"), Kit.q(rc.lerp(Color.WHITE, 0.7 if on else 0.0)), 2, 10); draw_texture_rect(Icons.tex(Icons.pot(pot)), q.grow(-5), false); if on: tip = {"pot": pot, "at": r}
+		Kit.key(self, q.position + Vector2(-9, 4), "LMB" if i == 0 else "RMB"); Kit.text(self, Vector2(q.end.x + 12, y + 18), Loc.pot(str(pot.name)), 17, rc.lightened(0.15), "head", 0, w - 100); Kit.text(self, Vector2(q.end.x + 12, y + 36), "%s %d   %s %d   %s %.2f s" % [Loc.t("Slots"), pot.cap, Loc.t("Mana"), pot.mana, Loc.t("Recharge"), pot.rech], 12, Kit.DIM, "bold", 0, w - 100); y += 48
+		var sl: Array = ps[i].slots
+		for k in sl.size(): var t := Rect2(r.position.x + 24 + (k % per) * 45.0, y + int(k / float(per)) * 45.0, 40, 40); var o: bool = sl[k] != "" and _hot(t) and drag.is_empty(); Kit.tile(self, t, sl[k], 1.0 if o else 0.0); if o: tip = {"id": sl[k], "at": r}
+		y += ceili(maxi(sl.size(), 1) / float(per)) * 45.0 + 14.0
+	if ps.is_empty(): Kit.text(self, r.position + Vector2(24, 60), Loc.t("Nothing to see yet."), 14, Kit.DIM, "bold")
+	if pk.is_empty(): return
+	Kit.text(self, Vector2(r.position.x + 24, y + 14), Loc.t("Perks"), 15, Kit.SUN, "head"); y += 24
+	for k in pk.size(): var t := Rect2(r.position.x + 24 + (k % (per + 1)) * 40.0, y + int(k / float(per + 1)) * 40.0, 34, 34); var o := _hot(t) and drag.is_empty(); Kit.box(self, t, Color("241a52"), Color(Kit.SUN, 1.0 if o else 0.4), 2, 9); draw_texture_rect(Icons.tex(OverUi.icon(pk[k])), t.grow(-6), false); if o: tip = {"perk": pk[k], "at": r}
+
+func _tip_at(w: float, h: float, dock: float) -> Vector2:
+	## Beside the dock, never over what is being edited; or beside a friend's card.
+	var S := size; if tip.has("at"): return Vector2(minf(tip.at.end.x + 10.0, S.x - w - 10.0), clampf(mouse.y - 40.0, 10, maxf(S.y - h - 10, 10)))
+	return Vector2(dock - w - 14.0, clampf(mouse.y - 40.0, 10, S.y - h - 10))
 
 func _panel(i: int, r: Rect2, seat: int) -> void:
 	var pw: Power = Game.powers[i]; var pot: Dictionary = pw.pot; var rc: Color = Mods.RARITY_COLOR[pot.rar]; var lc: Color = Kit.HOT if seat == 0 else Kit.ICE; var inside := _hot(r); var tall := r.size.y > 185.0
@@ -254,11 +285,11 @@ func _tooltip(S: Vector2, dock: float) -> void:
 	if tip.has("drink"): _drink_tip(); return
 	if tip.has("mon"): var t: String = MuseumUi._mon_name(tip.mon); var tw := Kit.width(t, 16, "bold") + 26; var q := Vector2(clampf(mouse.x - tw * 0.5, dock + 6, S.x - tw - 6), mouse.y - 50); Kit.box(self, Rect2(q, Vector2(tw, 32)), Color.WHITE, Color(0, 0, 0, 0), 0, 8); Kit.text(self, q + Vector2(tw * 0.5, 22), t, 16, Kit.INK, "bold", 1); return
 	if tip.has("perk"):
-		var pk: Array = Game.PERKS[tip.perk]; var pw := 340.0; var pd := Loc.t(pk[1]); var ph := 100.0 + Kit.wrap_h(pd, pw - 44, 17); var po := Vector2(dock - pw - 24 if dock - pw - 24 > 0 else dock, clampf(mouse.y - ph * 0.5, 12, S.y - ph - 12)); _tip_box(po, pw, ph, OverUi.icon(tip.perk), Loc.t(pk[0]), Kit.SUN, [[Loc.t("Perk"), Kit.SUN], [Loc.t("Click to take it off") if Game.has(tip.perk) else Loc.t("Click to try it"), Color.WHITE]], pd); return
+		var pk: Array = Game.PERKS[tip.perk]; var pw := 340.0; var pd := Loc.t(pk[1]); var ph := 100.0 + Kit.wrap_h(pd, pw - 44, 17); var po := _tip_at(pw, ph, dock) if tip.has("at") else Vector2(dock - pw - 24 if dock - pw - 24 > 0 else dock, clampf(mouse.y - ph * 0.5, 12, S.y - ph - 12)); _tip_box(po, pw, ph, OverUi.icon(tip.perk), Loc.t(pk[0]), Kit.SUN, [[Loc.t("Perk"), Kit.SUN]] + ([[Loc.t("Click to take it off") if Game.has(tip.perk) else Loc.t("Click to try it"), Color.WHITE]] if Game.practice else []), pd); return
 	if tip.has("pot"): _pot_tip(S, dock, tip.pot); return
 	var m := Mods.get_mod(tip.id); var ls := mod_rows(tip.id); ls.append(["Scrap value", str(int(Game.price(tip.id) * 0.3))])
 	var w := 330.0; var desc := Loc.t(m.desc); var dh := Kit.wrap_h(desc, w - 44, 17, "body"); var h := 100 + dh + ls.size() * 25 + 14
-	var o := Vector2(dock - w - 14.0, clampf(mouse.y - 40.0, 10, S.y - h - 10))          # beside the dock, never over what is being edited
+	var o := _tip_at(w, h, dock)
 	_tip_box(o, w, h, tip.id, Loc.t(m.name), Mods.RARITY_COLOR[m.rar], [[Loc.t(Mods.RARITY_NAME[m.rar]), Mods.RARITY_COLOR[m.rar]], [Loc.t(Mods.TYPE_NAME[m.type]), Mods.TYPE_COLOR[m.type]]], desc)
 	var y := o.y + 110 + dh
 	for l in ls:
@@ -272,7 +303,7 @@ func _pot_tip(S: Vector2, dock: float, p: Dictionary) -> void:
 	if p.always != "": ex.append(["Always casts", Loc.t(Mods.get_mod(p.always).name)])
 	if not p.affix.is_empty(): ex.append(["Bonus", Loc.t(p.affix.t)])
 	var w := 452.0; var desc := Loc.t("Shuffles its modules: they fire in random order.") if p.shuffle else Loc.t("Fires its modules in order."); var dh := Kit.wrap_h(desc, w - 44, 17, "body")
-	var h := 138 + dh + POT_ROWS.size() * 26 + ex.size() * 25 + 10; var col: Color = Mods.RARITY_COLOR[p.rar]; var o := Vector2(dock - w - 14.0, clampf(mouse.y - 40.0, 10, S.y - h - 10))
+	var h := 138 + dh + POT_ROWS.size() * 26 + ex.size() * 25 + 10; var col: Color = Mods.RARITY_COLOR[p.rar]; var o := _tip_at(w, h, dock)
 	_tip_box(o, w, h, Icons.pot(p), Loc.pot(p.name), col, [[Loc.t(Mods.RARITY_NAME[p.rar]), col], [Loc.t("Potential"), Kit.VIO]], desc)
 	var cx := [o.x + 218, o.x + 298, o.x + 366, o.x + w - 22]; var y := o.y + 112 + dh
 	if not base.is_empty(): Kit.text(self, Vector2(cx[1], y), Loc.t("vs. type"), 13, Kit.DIM, "bold", 2, 76)
@@ -323,6 +354,7 @@ func _down(a: Array) -> void:
 		"target": Game.target(a[2]); Sfx.play("slot", -6.0)
 		"sweep": Game.clear_targets(); Sfx.play("slot", -8.0, 0.8)
 		"immortal": Game.immortal = not Game.immortal; Sfx.play("ui", -8.0)
+		"friend": friend = 0 if friend == a[2] else a[2]; Sfx.play("slot", -8.0, 1.1 if friend else 0.9)
 		"close": Game.ui.close_all()
 
 func _up(a: Array) -> void:
