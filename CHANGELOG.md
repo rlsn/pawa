@@ -42,6 +42,15 @@
 - Music swells and rests, and every land has its own background sound. Rain can be heard.
 - Movement is smooth on fast screens, snow and rain no longer depend on the frame rate, and far buildings and cliffs shimmer less.
 - Smaller first download.
+
+## 0.4.1
+
+- One loading screen instead of two. A single bar covers the download, the start and building the world, and it keeps moving while the first picture is prepared, which is the longest wait on a first visit. It shows the game's tips from the start, in the language you chose in the game.
+- The build page shows the weather. Hover over it to see what it does, how long it lasts, what comes next and which of your perks help.
+- Every new game starts differently. Your two powers get random modules, and their potentials roll their own numbers, but everybody starts about as strong. The museum shows the range.
+- You start with an empty bag.
+- Fixed: Rain Dance struck in mid-air when you cast it there. It now strikes the ground below you. Lightning, stars and lava bombs no longer land on the tip of a pole or over the edge of a roof or a cliff. When a monster hits you in the air or dies there, the blast that follows goes off on the ground below.
+
 ## 0.4.0
 
 - Fixed: Rain Dance did nothing in the practice room but flash. It now brings its 45 seconds of thunderstorm there too, and then the weather you chose returns.

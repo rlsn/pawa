@@ -19,9 +19,10 @@ var full_t := -1.0                # waiting for the mouse before going full scre
 func _ready() -> void:
 	layer = 5; Game.ui = self; process_mode = Node.PROCESS_MODE_ALWAYS
 	if Game.settings.lang == "": Game.settings.lang = Loc.detect()
-	Loc.set_lang(Game.settings.lang)
+	Loc.set_lang(Game.settings.lang); _tell_page()
 	hud = Hud.new(); add_child(hud); chat = ChatUi.new(); add_child(chat); build = BuildUi.new(); add_child(build); map = MapUi.new(); add_child(map)
 	menu = MenuUi.new(); menu.ui = self; add_child(menu); over = OverUi.new(); over.done = _done; add_child(over); museum = MuseumUi.new(); add_child(museum); looks = LookUi.new(); add_child(looks); ride = RideUi.new(); add_child(ride); loading = LoadUi.new(); add_child(loading)
+	if OS.has_feature("web") and bool(JavaScriptBridge.eval("!!window.pawaBoot", true)): loading.visible = false      # the page shows its own bar until loaded()
 	pointer = Control.new(); pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE; pointer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); pointer.draw.connect(_draw_pointer); add_child(pointer)
 	get_window().size_changed.connect(rescale); rescale()
 	Game.perk_offer.connect(show_perks); Game.victory.connect(show_victory)
@@ -51,7 +52,10 @@ func rescale() -> void:
 
 func set_lang(l: String) -> void:
 	Game.settings.lang = l; Loc.set_lang(l); menu.relang(); Game.lang_changed.emit(); Game.save()
-	if OS.has_feature("web"): JavaScriptBridge.eval("document.documentElement.lang='%s';try{localStorage.setItem('pawa_lang','%s')}catch(e){}" % [{"en": "en", "zh": "zh-Hans", "ja": "ja"}[Loc.lang], Loc.lang], true)      # the loading page reads it next time
+	_tell_page()
+
+func _tell_page() -> void:
+	if OS.has_feature("web"): JavaScriptBridge.eval("window.pawaLang&&pawaLang('%s')" % Loc.lang, true)
 
 func want_names(s: String) -> void:
 	## Player names can use any character, so a wider font is fetched the first time a letter is missing.
@@ -67,10 +71,17 @@ func _fetch_names(n: String) -> void:
 	h.request(str(JavaScriptBridge.eval("new URL('%s',location.href).href" % n, true)))
 
 # ------------------------------------------------------------------ flow
-func progress(f: float, t: String) -> void:
+func progress(f: float, t: String, secs := 0.3) -> void:
+	## How far the bar goes during step t, and how long that takes when it cannot be told.
 	loading.goal = f; loading.note = Loc.t(t)
+	if OS.has_feature("web"): JavaScriptBridge.eval("window.pawaBoot&&pawaBoot(%s,%s,%s)" % [f, JSON.stringify(loading.note), secs], true)
 	await get_tree().process_frame
 	await get_tree().process_frame
+
+func loaded() -> void:
+	## The page lets go once the title has really been drawn, so the slow first picture stays behind its bar.
+	for i in 3: await get_tree().process_frame
+	if OS.has_feature("web"): JavaScriptBridge.eval("window.pawaReady&&pawaReady()", true)
 
 func show_title() -> void:
 	loading.visible = false; museum.close(); over.visible = false; close_all(false); Game.ui_open = true; want_lock = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.status = ""; menu.open("title")

@@ -52,7 +52,8 @@ func _process(dt: float) -> void:
 	if step < STEPS.size():
 		var id: String = STEPS[step][0]
 		if id == "dummy" and Game.tut.has("kill"): Game.did("dummy")
-		if id == "lab" and not BuildUi.lab_ready(): for k in ["lab", "test", "guess"]: Game.did(k)      # nothing left to practise with
+		if id == "lab" and not BuildUi.lab_ready(): for k in ["lab", "test"]: Game.did(k)      # this one needs four modules, and most start with others
+		if id == "guess" and Game.powers[0].slots.filter(func(s): return s != "").size() < 2: Game.did("guess")      # nothing to put in another order
 	if step < STEPS.size() and Game.tut.has(STEPS[step][0]):
 		step_done += dt
 		if step_done > (0.9 if step_t > 1.0 else 0.0): step += 1; step_t = 0.0; step_done = 0.0

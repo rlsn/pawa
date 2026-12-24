@@ -1,6 +1,6 @@
 {
 "Spark Bolt": "电火花",
-"A quick, honest bolt of light. Everybody's first power.": "又快又老实的一道光。每个人觉醒的第一个能力。",
+"A quick, honest bolt of light. Many people's first power.": "又快又老实的一道光。很多人觉醒的第一个能力。",
 "Spark Bolt + Trigger": "电火花·触发",
 "Spark Bolt + Timer": "电火花·定时",
 "Casts the next module mid-flight, after 0.3 s.": "飞行 0.3 秒后，在半空施放下一个模块。",
@@ -1336,6 +1336,8 @@
 "New world, fresh start. Your other worlds are safe.": "新世界，从零开始。你的其他世界不受影响。",
 "Quit": "退出",
 "The game is open in another tab, so this one no longer saves. Reload to go on here.": "游戏已在另一个标签页打开，此页不再保存。刷新即可在这里继续。",
+"Time left": "剩余时间",
+"Starts with": "开局",
 "Every key, and how to change it": "全部按键，以及如何修改",
 "Mouse, sound, graphics, language": "鼠标、声音、画面、语言",
 "A few steps to open ground": "挪几步到开阔处",

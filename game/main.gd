@@ -10,11 +10,12 @@ func _ready() -> void:
 	args = OS.get_cmdline_user_args()
 	ui = Ui.new(); add_child(ui)
 	ui.on_start = start; ui.on_quit = to_title; ui.on_color = _restyle
+	await ui.progress(0.05, "Unrolling the terrain")
 	var w := World.new(); add_child(w)
 	await w.setup(ui.progress)
 	add_child(Fx.new()); add_child(Combat.new()); add_child(Enemies.new()); add_child(Weather.new())
 	Game.drops = Drops.new(); add_child(Game.drops)
-	await ui.progress(0.9, "Bribing the shopkeepers")
+	await ui.progress(0.92, "Bribing the shopkeepers", 16.0)      # and the first picture, by far the longest wait
 	Game.poi = Pois.new(); add_child(Game.poi)
 	tcam = Camera3D.new(); tcam.far = 1500; tcam.fov = 50; add_child(tcam); _hero()
 	ui.apply_quality(int(Game.settings.quality))
@@ -22,7 +23,7 @@ func _ready() -> void:
 	tcam.make_current(); _process(0.0); await Combat.I.rehearse(roof + Vector3(-1.0, 0.1, -1.0))
 	await ui.progress(1.0, "Ready")
 	Net.joined.connect(_joined)
-	to_title(); Count.say("title")
+	to_title(); ui.loaded(); Count.say("title")
 	for a in args:
 		if a.begins_with("--play="): add_child(load("res://tools/%s.gd" % a.trim_prefix("--play=")).new())
 	if args.has("--shots"): add_child(load("res://tools/shots.gd").new())

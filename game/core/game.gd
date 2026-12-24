@@ -12,7 +12,7 @@ signal victory
 signal boss_changed
 
 const SAVE := "user://pawa_save.json"      # from before there were worlds
-const STARTERS := ["spark", "nade", "dmg", "x2", "bounce"]
+var kit := []                  # what this world started you with
 const HERO_COLORS := [Color("ff5a5f"), Color("2ec8e8"), Color("ffc93d"), Color("8a6ae0"), Color("39d98a"), Color("ff8a3d"), Color("ff6fc8"), Color("e8ecf4"), Color("3f5bd9"), Color("a8e05a"), Color("b8323f"), Color("3a3f52")]
 const PERKS := {
 	"cardio": ["Cardio", "+20% movement speed", {"speed": 0.2}], "legday": ["Leg Day", "+1 jump", {"jumps": 1}], 
@@ -130,12 +130,12 @@ func _ready() -> void:
 		if playing and Net.online: event(Loc.t("You are now hosting the world") if Net.is_host else Loc.f("{0} is now hosting", [name_of(Net.host_id)]), Color("9fe8ff")))
 
 func reset_profile() -> void:
-	gold = 0; inv = {"dmg": 1, "x2": 1, "bounce": 1}; pots = []; perks = []; owed = 0; hearts = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0
+	gold = 0; inv = {}; pots = []; perks = []; owed = 0; hearts = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0}
-	powers = [Power.new(Mods.starter_potential(false), ["", "", "spark", "spark"]), Power.new(Mods.starter_potential(true), ["nade"])]
-	finds = {}; _picked = false; _dummy = 0
-	for s in STARTERS: seen_mods[s] = true
+	var r := RandomNumberGenerator.new(); r.seed = randi(); powers = [Power.starter(false, r), Power.starter(true, r)]
+	finds = {}; _picked = false; _dummy = 0; kit = []; for p in powers: kit.append_array(p.slots)
+	for p in powers: for s in p.slots: if s != "": seen_mods[s] = true
 
 func save_me() -> void: if not practice: Worlds.write(me_file, {"v": 2, "color": color, "look": look, "settings": settings})      # what is you, whatever world you are in
 func find(id: String) -> void:
@@ -498,7 +498,7 @@ func event(t: String, c: Color) -> void:
 	else: toast(t, c)
 func toast(t: String, c := Color.WHITE, icon := "", sub := "") -> void: toast_added.emit(t, c, icon, sub)
 func did(k: String) -> void: tut[k] = true
-func is_find(id: String) -> bool: return finds.has(id) or not id in STARTERS      # picked up out there, not part of the starting kit
+func is_find(id: String) -> bool: return finds.has(id) or not id in kit      # picked up out there, not part of the starting kit
 func picked_up() -> void: _picked = true; if stats.kills >= 3: did("kill")
 
 # ------------------------------------------------------------------ inventory

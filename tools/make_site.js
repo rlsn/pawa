@@ -70,7 +70,10 @@ put('indexnow.json', JSON.stringify({ host: 'pawa.dev', key: INDEXNOW, urlList: 
 const front = path.join(OUT, 'index.html');
 if (fs.existsSync(front)) {
   const game = { '@context': 'https://schema.org', '@type': ['VideoGame', 'WebApplication'], name: 'PAWA', url: SITE + '/', description: T.en.desc, image: [SITE + '/card.jpg', ...['powers', 'snow', 'boss', 'city'].map(i => `${SITE}/${i}.jpg`)], genre: ['Action', 'Shooter', 'Open world', 'Co-op'], applicationCategory: 'GameApplication', gamePlatform: 'Web browser', operatingSystem: 'Any', browserRequirements: 'WebGL 2, mouse and keyboard', playMode: ['SinglePlayer', 'CoOp', 'MultiPlayer'], numberOfPlayers: { '@type': 'QuantitativeValue', minValue: 1, maxValue: 6 }, inLanguage: Object.values(CODE), isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, license: 'https://opensource.org/license/mit', sameAs: [REPO] };
-  const html = fs.readFileSync(front, 'utf8'); if (!html.includes('<!--LD-->') || !html.includes('<!--LINKS-->')) throw new Error('index.html has no place for the search data');
-  fs.writeFileSync(front, html.replace('<!--LD-->', () => ld(game)).replace('<!--LINKS-->', () => Object.keys(T).map(k => `<a href="/${T[k].file}" lang="${CODE[k]}" hreflang="${CODE[k]}">${{ en: 'What is PAWA?', zh: 'PAWA 是什么？', ja: 'PAWAとは？' }[k]}</a>`).join('')));
+  const html = fs.readFileSync(front, 'utf8'); for (const mark of ['<!--LD-->', '<!--LINKS-->', '/*TIPS*/']) if (!html.includes(mark)) throw new Error('index.html has no place for ' + mark);
+  // the loading screen shows the game's own tips, in the languages the game has them in
+  const from = f => fs.readFileSync(path.join(__dirname, '../game', f), 'utf8'), list = JSON.parse('[' + from('ui/load_ui.gd').match(/TIPS := \[([\s\S]*?)\]\r?\n/)[1] + ']');
+  const tips = Object.keys(T).map(k => { const d = k === 'en' ? {} : JSON.parse(from(`i18n/${k}.json`)); return `${k}: ` + JSON.stringify(list.map(s => d[s] || s)).replace(/</g, '\\u003c'); }).join(', ');
+  fs.writeFileSync(front, html.replace('/*TIPS*/', () => tips).replace('<!--LD-->', () => ld(game)).replace('<!--LINKS-->', () => Object.keys(T).map(k => `<a href="/${T[k].file}" lang="${CODE[k]}" hreflang="${CODE[k]}">${{ en: 'What is PAWA?', zh: 'PAWA 是什么？', ja: 'PAWAとは？' }[k]}</a>`).join('')));
 }
 console.log('site pages: ' + Object.values(T).map(t => t.file).join(', ') + ', sitemap.xml, robots.txt');

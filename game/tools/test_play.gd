@@ -9,6 +9,10 @@ func tree(slots: Array) -> Array:
 func mine(slots: Array, from: Vector3, dir: Vector3, dm := 1.0) -> void:
 	var c := Player.ctx([0, [], from, dir, randi(), dm, 1.0, 1.0, 0.0, 0.0], true, P); Combat.I.cast(c, tree(slots), from, dir)
 
+func _fresh() -> void:      # a new game with the modules the lesson is made for
+	Game.reset_profile(); Game.powers = [Power.new(Mods.starter_potential(false), ["", "", "spark", "spark"]), Power.new(Mods.starter_potential(true), ["nade"])]; Game.inv = {"dmg": 1, "x2": 1, "bounce": 1}; Game.kit = ["spark", "nade", "dmg", "x2", "bounce"]
+	for id in Game.kit: Game.seen_mods[id] = true
+
 func still(type: String, at: Vector3, deck := []) -> Enemy:      # a monster that only stands there
 	var e := Enemies.I.spawn(type, at, 0.0, -1, deck); e.def = e.def.duplicate(); e.def.ai = "none"; e.position = at; e.maxhp = 1e5; e.hp = 1e5; return e
 
@@ -120,7 +124,7 @@ func _crowd(o: Vector3) -> void:
 
 # ------------------------------------------------------------------ the editor and the first steps
 func s_editor() -> void:
-	Enemies.I.paused = true; Game.reset_profile(); Game.touch(); go(0, 440); await wait(0.4); calm(); var b: BuildUi = Game.ui.build
+	Enemies.I.paused = true; _fresh(); Game.touch(); go(0, 440); await wait(0.4); calm(); var b: BuildUi = Game.ui.build
 	var key := func(k: Key) -> void: var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = true; Input.parse_input_event(e); await wait(0.06)
 	var pos := func(kind: String, data = 0) -> Vector2:
 		for a in b.areas: if a[1] == kind and str(a[2]) == str(data): return a[0].get_center()
@@ -155,7 +159,7 @@ func s_editor() -> void:
 		calm(); Game.gold = w; var e := still("thug", P.global_position + Vector3(0, 0.1, -9)); await ticks(2); var hit := []
 		for k in 3: e.hp = e.maxhp; mine(["gold", "spark"], P.global_position + Vector3(0, 1.2, -4), (e.center() - P.global_position - Vector3(0, 1.2, -4)).normalized()); await ticks(24); hit.append(roundi(e.maxhp - e.hp))
 		var paid := int(w / 2.0); check("B8 %d coins: %s, %d left" % [w, hit, Game.gold], Game.gold == w - paid * 2 and range(3).all(func(k): return (hit[k] > 30) == (k < paid)))
-	calm(); Game.reset_profile(); Game.touch()
+	calm(); _fresh(); Game.touch()
 
 # ------------------------------------------------------------------ runs, rescues, payments
 func s_session() -> void:
@@ -189,7 +193,7 @@ func s_session() -> void:
 	await wait(0.3); check("W4 beating the camp makes its chest free", poi._cost(box) == 0)
 	# keys
 	Game.rebind("jump", KEY_F); check("U4 taking a used key swaps the two", Game.key("jump") == KEY_F and Game.key("use") == KEY_SPACE); var e := InputEventKey.new(); e.physical_keycode = KEY_F; check("U4 the new key does the new thing", Game.act_of(e) == "jump")
-	Game.save(); Game.settings.keys = {}; Game.load_save(); check("U4 keys survive a restart", Game.key("jump") == KEY_F); Game.settings.keys = {}; Game.reset_profile(); Game.save()
+	Game.save(); Game.settings.keys = {}; Game.load_save(); check("U4 keys survive a restart", Game.key("jump") == KEY_F); Game.settings.keys = {}; _fresh(); Game.save()
 
 # ------------------------------------------------------------------ getting around
 func ride(from: Vector3, to: Vector3, high: float) -> bool:      # stand on a pad and fly to a place: hold forward, or wait until you are above it
