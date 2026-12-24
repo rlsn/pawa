@@ -179,7 +179,7 @@ func _swap(t: String) -> void:
 	var s := settings.duplicate(); var c := color; var l := look; _unpack(t); settings = s; color = c; look = l
 
 func new_world() -> void:
-	bosses_down = {}; drops.clear(); poi.reset(); Enemies.I.reset(); World.I.reset_props()
+	bosses_down = {}; Combat.I.clear(); drops.clear(); poi.reset(); Enemies.I.reset(); World.I.reset_props()
 
 func _pack() -> String:
 	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold, "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "hearts": hearts,

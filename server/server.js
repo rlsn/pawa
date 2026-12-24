@@ -10,14 +10,14 @@ const MAX_PEERS = 6, MAX_ROOMS = 500, MAX_MSG = 512 * 1024, MAX_RATE = 1024 * 10
 const MAX_SOCKETS = 4000, MAX_NEAR = 36, MAX_OWN = 6, MAX_HELLO = 8192;                // everyone; from one address: connections and rooms opened; bytes before joining
 
 // ---------------------------------------------------------------- static files
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.pck': 'application/octet-stream', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.pck': 'application/octet-stream', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json', '.jpg': 'image/jpeg', '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8' };
 const cache = new Map();
 function load(file) {
   const st = fs.statSync(file), hit = cache.get(file);
   if (hit && hit.m === st.mtimeMs) return hit;
   const raw = fs.readFileSync(file), e = { m: st.mtimeMs, raw, etag: '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 20) + '"', gz: null };
   cache.set(file, e);
-  if (!/\.(png|ico)$/.test(file)) zlib.gzip(raw, { level: 6 }, (er, z) => { if (!er && z.length < raw.length * 0.95) e.gz = z; });   // compressed in the background, reused forever
+  if (!/\.(png|ico|jpg)$/.test(file)) zlib.gzip(raw, { level: 6 }, (er, z) => { if (!er && z.length < raw.length * 0.95) e.gz = z; });   // compressed in the background, reused forever
   return e;
 }
 try { for (const f of fs.readdirSync(ROOT)) load(path.join(ROOT, f)); } catch {}   // warm the cache so the first visitor gets compressed files too
@@ -80,6 +80,7 @@ const server = http.createServer((q, r) => {
     r.writeHead(200, h).end(JSON.stringify({ rooms: listRooms() })); return;
   }
   if (p === '/') p = '/index.html';
+  if (/^\/[\w-]+$/.test(p) && fs.existsSync(path.join(ROOT, p + '.html'))) p += '.html';      // /guide, as on the real site
   const file = path.resolve(ROOT, '.' + path.posix.normalize('/' + p));
   if (!file.startsWith(ROOT + path.sep)) { r.writeHead(403).end(); return; }
   let e; try { if (!fs.statSync(file).isFile()) throw 0; e = load(file); } catch { r.writeHead(404, { 'content-type': 'text/plain' }).end(p === '/index.html' ? 'No web build yet. Run ./build.sh first.' : 'Not found'); return; }

@@ -7,6 +7,13 @@
 - Casting Rain Dance during a thunderstorm makes the storm last longer.
 - Melee builds. Eight modules swing at whatever is next to you instead of shooting: Knuckle Sandwich, Baseball Bat, Frying Pan (sends shots back), Office Chair (hits all round), Closing Argument (a rush), Letter Opener, Sledgehammer (harder the further you fall) and In Case of Fire. Triggers go off at the first thing a swing hits.
 - Five modifiers for them, In Your Face, Selfie Stick, Elbow Grease, Punch Card and Follow-Through, and two passives, Gym Membership and Mouthguard. Chainsaw and Crescent Slash count as melee too.
+- Three places that are on no map and have no metro. One is higher than you can jump, one is under a hatch, one is where the sea turns in circles. Each has its own map, music, monsters (13 new ones), two weathers of its own and a boss at least as tough as THE ALGORITHM, with a signature module nobody has seen yet. They are optional and do not count towards the eleven.
+- New for getting around there: Glow Stick, Office Flippers and Emergency Flare.
+- Worlds save themselves. Up to three stay in your browser with everything in them: your things, bosses, chests, shops, weather and whatever lies on the ground. Go on alone or open any of them as a room, whichever way it started. "Continue" on the title screen shows them.
+- In a room, everybody has the save, not only the host. Whoever opens that world again, the others find their own things in it. With three saves in use you choose which one a new world replaces; nothing is erased by itself.
+- Your game from earlier versions becomes the first save.
+- [pawa.dev/guide](https://pawa.dev/guide) says what the game is, in English, Chinese and Japanese, for people and for search engines.
+- Fixed: a rare error when you quit while shots were still flying.
 
 ## 0.3.0
 

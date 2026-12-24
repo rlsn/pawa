@@ -60,7 +60,7 @@ func to_title() -> void:
 	if Game.playing:
 		Game.poi.refund_all(); Game.save(); Net.leave(); Game.playing = false
 		for id in Game.puppets.keys(): Game.puppets[id].queue_free()
-		Game.puppets.clear(); Game.boss = null; Enemies.I.clear(); _dummies()
+		Game.puppets.clear(); Game.boss = null; Enemies.I.clear(); Combat.I.clear(); _dummies()
 		Game.player.queue_free(); Game.player = null
 	var back := Game.practice; Game.leave_practice(); Enemies.I.paused = true
 	hero.visible = true; World.I.tod = 0.68

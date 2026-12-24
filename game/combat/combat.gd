@@ -302,6 +302,13 @@ func _floor(p: Vector3) -> Vector3:
 	var h := _ray(p + Vector3.UP * 0.5, p + Vector3.DOWN * 40, 1)
 	return h.position if h else Vector3(p.x, World.I.height(p.x, p.z), p.z)
 
+func clear() -> void:
+	## Nothing in the air and nothing burning: another world, or none.
+	for z in zones: z.node.queue_free()
+	for t in teles: t.node.queue_free()
+	for g in rings: g.n.queue_free()
+	projs.clear(); zones.clear(); teles.clear(); rings.clear(); hits.clear()
+
 # ------------------------------------------------------------------ simulation
 func _physics_process(dt: float) -> void:
 	if World.I == null or World.I.env == null: return
@@ -673,8 +680,8 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 				var d := maxf(o.length() - e.rad, 0.0)
 				if d < r: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, e.center(), c, crit, fl)
 			var pl: Node3D = Game.player
-			var po: Vector3 = pl.center() - pos
-			if po.length() < r and kb > 5.0: pl.velocity += (po.normalized() + Vector3.UP * 0.7) * kb * 0.95
+			var po: Vector3 = pl.center() - pos if pl else Vector3.INF
+			if pl and po.length() < r and kb > 5.0: pl.velocity += (po.normalized() + Vector3.UP * 0.7) * kb * 0.95
 			World.I.blast_props(pos, r * 0.85, dmg)
 	else:
 		var pl: Node3D = Game.player

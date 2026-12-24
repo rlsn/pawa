@@ -40,7 +40,7 @@ func _ready() -> void:
 				r.rotation.y = PI - 0.4 if page < 2 else 0.5; row.append(r)
 			c.look_at_from_position(Vector3(0, 2.7, 11.6), Vector3(0, 2.5, 0)); await wait(0.3); await snap(); for r in row: r.queue_free()
 		finish(); return
-	if scene in ["newgame", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin", "worldhost", "worldjoin"]: await call("s_" + scene); finish(); return
+	if scene in ["newgame", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin", "worldhost", "worldjoin", "deephost", "deepjoin"]: await call("s_" + scene); finish(); return
 	if scene == "roofs":
 		var m := get_parent(); m.ui.menu.visible = false; m.set_process(false); m.hero.rotation.y = 0.5
 		# where could the hero stand? A flat roof, room for the camera behind, a skyline ahead (-z, a little to the left)
@@ -172,7 +172,7 @@ func s_combat() -> void:
 	for q in [["thug", 0], ["wolf", 1], ["wasp", 2], ["treant", -1], ["rat", -1], ["drone", -1]]: Enemies.I.spawn(q[0], P.global_position + Vector3(randf_range(-10, 10), 1, -16 + randf_range(-4, 4)), 1.0, q[1])
 	await fight(7.0, [0.8, 1.8, 3.2, 5.0])
 
-func code_file() -> String: return ProjectSettings.globalize_path("res://").path_join("../shots/room.txt")
+func code_file() -> String: return ProjectSettings.globalize_path("res://").path_join("../shots/room%s.txt" % OS.get_environment("PAIR"))      # several pairs at once
 
 func s_cohost() -> void:
 	## Pairs with s_cojoin through a running server.
@@ -705,6 +705,29 @@ func s_ui() -> void:
 	Game.perk_offer.emit(["insure", "crit", "dash"]); await wait(1.2); await snap(); Game.ui._done(); P.down = true; P.dead_t = 3.2; await wait(0.2); await snap(); P.down = false
 	Game.ui.show_victory(); await wait(2.6); await snap(); Game.ui._done(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
+func s_site() -> void:
+	## Pictures for the web pages. --r=1 city, 2 a boss, 3 the power editor, 4 snow. Pick from shots/site*.jpg by hand.
+	var n := _r(); var c := 0; P.god = true; World.I.tod = [0.0, 0.78, 0.34, 0.4, 0.42][n]; for b in Geo.MAIN: Weather.I.change(b, "clear", 900.0)
+	match n:
+		1: go(553, 330)
+		2: for a in Geo.ARENAS: if a.boss == "hermit": go(a.p.x, a.p.y + 24, 1.0)
+		3: go(120, 330)
+		4: for a in Geo.ARENAS: if a.boss == "abszero": go(a.p.x, a.p.y + 70, 1.0)
+	for id in ["cardio", "legday"]: Game.perks.append(id)
+	Game.tut = {"move": 1, "shoot": 1, "e": 1}; Game.gold = 1240; Game.recompute(); P.hp = P.max_hp * 0.8; await wait(6.0)
+	if n == 3:
+		for k in 46: Game.add_mod(Mods.roll(Enemies.I.rng, 5.0), 1, true)
+		for k in 5: Game.pots.append(Mods.roll_potential(Enemies.I.rng, k * 1.2))
+		equip(0, ["home", "x2", "spark_t", "m_fire", "fire", "nail", "dmg", "pulse"]); equip(1, ["rocket", "add_d", "nade", "x3", "bees", "boom", "cryo"], {"rar": 3, "always": "m_zap"}); Game.ui.open_build(); await wait(4.0); Game.ui.build.mouse = Vector2(1050, 620); await wait(0.6); await _pic("%d_%d" % [n, 0]); return
+	equip(0, ["home", "x3", "spark_t", "m_fire", "fire", "pulse"], {"rech": 0.2}); equip(1, ["rocket", "nade"])
+	if n == 2: Enemies.I.spawn("boss:hermit", P.global_position + Vector3(0, 0, -20), 0.0); await wait(2.6)
+	else: for q in ([["thug", 0], ["thug", 1], ["drone", 2], ["pigeon", -1], ["roomba", 2], ["thug", -1]] if n == 1 else [["wolf", 1], ["snowman", -1], ["wolf", -1], ["snowman", 1], ["yeti", -1]]): if EnemyDB.E.has(q[0]): Enemies.I.spawn(q[0], P.global_position + Vector3(randf_range(-9, 9), 1, -13 + randf_range(-5, 4)), 3.0, q[1])
+	for k in 7: await fight(0.9, [], false); await _pic("%d_%d" % [n, c]); c += 1
+
+func _pic(tag: String) -> void:
+	await RenderingServer.frame_post_draw; var i := get_viewport().get_texture().get_image(); i.convert(Image.FORMAT_RGB8); i.resize(1280, 720, Image.INTERPOLATE_LANCZOS); i.save_jpg(ProjectSettings.globalize_path("res://").path_join("../shots/site%s.jpg" % tag), 0.82)
+	i.resize(960, 540); shots.append(i)
+
 func s_card() -> void:
 	## The picture shown when somebody shares the link.
 	get_parent().to_title(); await wait(1.6); await RenderingServer.frame_post_draw
@@ -891,6 +914,27 @@ func _at_shop(id: int, k: int) -> void:
 func _kill(id: String, d := 20.0) -> void:
 	Enemies.I.spawn("boss:" + id, P.global_position + Vector3(0, 0, -d), 0.0); await wait(0.5); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.5)
 func _lying(id: String) -> Array: return Game.drops.items.filter(func(o): return str(o.it) == "m:" + str(BossDB.B[id].sig))
+
+func s_deephost() -> void:
+	## Pairs with s_deepjoin: the host stays at home while a friend dives, wakes the boss down there and fights it.
+	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; go(0, 330); var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 25.0)); var pu: Puppet = Game.puppets.values()[0]
+	check("the friend is in the sea, here too", await _until(func(): return Geo.realm_at(pu.global_position.x, pu.global_position.z) == 3)); check("monsters turn up around them", await _until(func(): return Enemies.I.units.any(func(e): return e.position.x > 1900.0 and not e.boss), 15.0))
+	check("the friend wakes the boss", await _until(func(): return Game.boss != null, 15.0)); var h: float = Game.boss.hp; check("and hurts it", await _until(func(): return Game.boss != null and Game.boss.hp < h - 50.0, 12.0)); print("  ", h, " -> ", Game.boss.hp if Game.boss else 0.0); print("  fps ", Engine.get_frames_per_second(), "  kB/s out ", Net.bytes_out / 1024)
+	check("the copy of the friend shows here", await _until(func(): return not Sigs.I.decoys.is_empty(), 6.0))
+	await wait(3.0); if Game.boss: Game.boss.take(1e7, 0, Vector3.ZERO, 1); await wait(0.6); check("beaten for both", Game.bosses_down.has("deepfake")); check("the friend leaves", await _until(func(): return Game.puppets.is_empty(), 25.0))
+
+func s_deepjoin() -> void:
+	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; await wait(0.6); _realm(3, Vector3(-60, 10, 74)); await wait(0.5); check("dives", P.swim); check("sees monsters down there", await _until(func(): return Enemies.I.units.any(func(e): return e.position.x > 1900.0), 15.0)); await snap()
+	var a: Vector2 = Geo.HIDDEN[2].at; _realm(3, Vector3(a.x, 6.0, a.y + 24)); await wait(0.5); for n in Game.poi.nodes: if Game.poi.nodes[n].d.get("boss", "") == "deepfake": Net.to_host("summon", [n])
+	check("the boss answers", await _until(func(): return Game.boss != null, 10.0)); await wait(1.5); equip(0, ["decoy", "x2", "spark", "pulse", "rocket"], {"rech": 0.2}); P.bot = {"fire0": true}
+	for i in 60:
+		if Game.boss: face(Game.boss.center())
+		await wait(0.1); if i in [18, 40]: await snap()
+		if i % 12 == 0 and Game.boss: print("  hpf ", snappedf(Game.boss.hpf, 0.001), " at ", snappedf(P.global_position.distance_to(Game.boss.position), 0.1), " m, shots ", Combat.I.projs.size(), " mana ", int(Game.powers[0].mana))
+	P.bot = {"x": false}; check("it has lost health here too", Game.boss == null or Game.boss.hpf < 0.999); check("beaten for both", await _until(func(): return Game.bosses_down.has("deepfake"), 20.0)); await wait(1.2); check("a perk for whoever fought", Game.owed > 0 or Game.ui.over.visible); await snap(); print("  fps ", Engine.get_frames_per_second()); get_parent().to_title(); await wait(0.5)
 
 func s_worldhost() -> void:
 	## Pairs with s_worldjoin: a solo save opened as a room, played together, and then reopened by the friend.
