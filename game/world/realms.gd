@@ -220,7 +220,7 @@ func _whirl(dt: float, P: Player) -> void:
 func _lift(dt: float, P: Player) -> void:
 	var p := P.global_position; var o := Vector2(p.x, p.z) - lift(); if o.length() > LIFT_R + 0.3 or P.down: return
 	var rim: float = Geo.REALMS[2].gate.y + 4.0; if p.y > rim + 6.0 or P.velocity.y < -24.0 and p.y > lift_foot() + 14.0: return      # whoever jumps in at the top falls past
-	if p.y < rim: P.velocity.y = lerpf(P.velocity.y, 36.0, 1.0 - exp(-dt * 4.0)); P.velocity.x -= o.x * 6.0 * dt; P.velocity.z -= o.y * 6.0 * dt; P.launched = true; P.jumps = 1 + int(Game.stat("jumps"))
+	if p.y < rim: P.velocity.y = lerpf(P.velocity.y, 36.0, 1.0 - exp(-dt * 4.0)); var hold := 1.0 - exp(-dt * 7.0); P.velocity.x = lerpf(P.velocity.x, -o.x * 4.0, hold); P.velocity.z = lerpf(P.velocity.z, -o.y * 4.0, hold); P.launched = true; P.jumps = 1 + int(Game.stat("jumps"))
 	elif P.velocity.y > 0.0: P.velocity = Vector3(P.velocity.x, 11.0, 11.0)      # over the edge
 	if fmod(Fx.I.now, 0.5) < dt: Sfx.play("pad", -16.0, 0.6)
 

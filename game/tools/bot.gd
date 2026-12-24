@@ -325,10 +325,14 @@ func s_bluescreen() -> void: World.I.tod = 0.9; await _boss("bluescreen", [3.0, 
 func _r() -> int:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--r="): return int(a.trim_prefix("--r="))
 	return 1
+var way := 0
+func s_ways() -> void:
+	## All the ways in and out, one after the other.
+	for r in [2, 5, 6]: way = r; await s_realmways()
 func s_realmways() -> void:
 	## In and out of the hidden places on foot, by water and by air. --r=1 flying up, 2 ways in and out, 3 air and respawn, 4 the weather that brings monsters back.
 	Enemies.I.paused = true; for b in [Geo.B.PLAINS, Geo.B.CLOUD, Geo.B.CAVE, Geo.B.DEEP, Geo.B.LAVA]: Weather.I.change(b, "clear", 900.0)
-	match _r():
+	match way if way > 0 else _r():
 		1:
 			for q in [[["rc_up", "rc_up", "nail"], "talent"], [["rc_up", "rc_up", "rc_up", "nail"], "legend"]]:
 				P.god = true; go(0, 60); own([]); var rar: int = {"hunch": 0, "talent": 2, "legend": 4}[q[1]]; var pot: Dictionary = Mods.pot_base(0, rar); equip(0, q[0], {}); Game.powers[0].pot.merge(pot, true); Game.touch(); print("  ", q[1], " ", Game.powers[0].pot)
