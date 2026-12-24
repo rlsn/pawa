@@ -58,6 +58,11 @@ const scenes = {
     const s = await agree('N3 a thrown item lies there for both', (a, b) => a.ground.includes(it) && same(a.ground, b.ground)); const had = s.b.inv;
     await B.do('grab', it); await agree('N3 and only one of them picks it up', (a, b) => !a.ground.includes(it) && !b.ground.includes(it) && b.inv === had + 1);
   },
+  async blast() {
+    const still = await Promise.all([A.do('blast', 0, false), B.do('blast', 1.5, false)]); check('nobody flies without a blast', still.every(v => v[0] < 0.2), still);
+    const [a, b] = await Promise.all([A.do('blast', 0, true), B.do('blast', 1.5, false)]);
+    check('a blast throws a friend as it throws you, and hurts neither', a[0] > 1 && b[0] > 1 && Math.abs(a[0] - b[0]) < Math.max(a[0], b[0]) * 0.6 && a[1] === 0 && b[1] === 0, [a, b]); console.log('  flew', a, b);
+  },
   async cut_guest() {
     const n = (await A.do('see')).ids.length; cut(B);
     const g = await until(async () => { const b = await B.do('see'); return !b.online && b; }, 6000);

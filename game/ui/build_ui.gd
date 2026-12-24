@@ -304,7 +304,8 @@ func _shelf(r: Rect2) -> void:
 	for k in nt:
 		var tw: float = maxf(ws[k] + room, 20.0); var q := Rect2(tx, r.position.y + 10, tw, 28); tx += tw + 5; var on := filter == k - 1; var c: Color = Color.WHITE if k == 0 else (Mods.TYPE_COLOR[k - 1] if k < 7 else [Kit.VIO.lightened(0.2), Kit.SUN, Kit.HOT][k - 7]); var h := _hv("f%d" % k, _hot(q))
 		Kit.box(self, q, Kit.q(c if on else Color(c, 0.14 + 0.2 * h)), Color(0, 0, 0, 0), 0, 7); Kit.text(self, q.get_center() + Vector2(0, 5), names[k], 13, Kit.INK if on else c.lightened(0.35), "bold", 1, tw - 2); areas.append([q, "filter", k - 1])
-	var ids := _sorted(); var grid := Rect2(r.position + Vector2(12, 48), Vector2(r.size.x - 30, r.size.y - 48 - (62 if Game.practice else 122))); var per := maxi(int((grid.size.x + 6) / 52.0), 1); var sz := (grid.size.x + 6) / per - 6.0
+	var own := 42.0 if not Game.practice and r.size.y >= 312.0 else 0.0      # a row for your perks. In a low window they share the line of the spare potentials
+	var ids := _sorted(); var grid := Rect2(r.position + Vector2(12, 48), Vector2(r.size.x - 30, r.size.y - 48 - (62 if Game.practice else 122 + own))); var per := maxi(int((grid.size.x + 6) / 52.0), 1); var sz := (grid.size.x + 6) / per - 6.0
 	if filter >= CORES: ids = range(40).map(func(k): return (k % 8) * 5 + 4 - int(k / 8.0)) if filter == CORES else (MuseumUi._monsters() if filter == TARGETS else Game.PERKS.keys().filter(func(k): return not k in Game.META_PERKS))
 	maxs = maxf(ceili(ids.size() / float(per)) * (sz + 6) - 6.0 - grid.size.y, 0.0); scroll = clampf(scroll, 0, maxs)
 	for k in ids.size():
@@ -327,7 +328,10 @@ func _shelf(r: Rect2) -> void:
 			areas.append([q, ["pack", "sweep", "immortal"][i], 0])
 		return
 	var py := r.end.y - 116.0; draw_line(Vector2(r.position.x + 12, py), Vector2(r.end.x - 12, py), Color(1, 1, 1, 0.12), 2.0)
-	var sw := Kit.text(self, Vector2(r.position.x + 14, py + 19), Loc.t("Spare potentials"), 14, Color.WHITE, "head"); Kit.text(self, Vector2(r.position.x + 26 + sw, py + 19), Loc.t("Drag onto a power to swap its potential"), 13, Kit.DIM, "body", 0, r.size.x - sw - 44)
+	if own > 0.0: draw_line(Vector2(r.position.x + 12, py - own), Vector2(r.end.x - 12, py - own), Color(1, 1, 1, 0.12), 2.0); _own_perks(Rect2(r.position.x + 14, py - own + 5, r.size.x - 28, 32), true)
+	var sw := Kit.text(self, Vector2(r.position.x + 14, py + 19), Loc.t("Spare potentials"), 14, Color.WHITE, "head")
+	if own == 0.0 and not Game.perks.is_empty(): _own_perks(Rect2(r.position.x + 34 + sw, py + 3, r.size.x - sw - 48, 21), false)
+	else: Kit.text(self, Vector2(r.position.x + 26 + sw, py + 19), Loc.t("Drag onto a power to swap its potential"), 13, Kit.DIM, "body", 0, r.size.x - sw - 44)
 	var pw := (r.size.x - 24 - 11 * 5) / 12.0
 	for k in 12:
 		var q := Rect2(Vector2(r.position.x + 12 + k * (pw + 5), py + 27), Vector2(pw, 40))
@@ -340,6 +344,15 @@ func _shelf(r: Rect2) -> void:
 	var v := 0
 	if car: v = int(Game.price(drag.id) * 0.3) if drag.has("id") else int(Game.pot_price(drag.pot) * 0.3)
 	Kit.text(self, sq.get_center() + Vector2(0, 5), Loc.f("Drop here to scrap for {0} coins", [v]) if car else (Loc.f("Scrap {0} extra copies for {1} coins", _extra()) if _extra()[0] > 0 else Loc.t("No copies beyond two")), 14, Color(1, 1, 1, 1.0 if car or _extra()[0] > 0 else 0.45), "bold", 1, sq.size.x - 24)
+
+func _own_perks(r: Rect2, wide: bool) -> void:
+	## Every perk you have, in the order you got them. Point at one for what it does.
+	var l: Array = Game.perks.filter(func(k): return Game.PERKS.has(k)); var x := r.position.x; x += Kit.text(self, Vector2(x, r.position.y + r.size.y * 0.5 + 5), Loc.t("Perks"), 14, Kit.SUN, "head") + 12.0
+	if l.is_empty(): Kit.text(self, Vector2(x, r.position.y + r.size.y * 0.5 + 5), Loc.t("Each boss grants one, the first time you beat it."), 13, Kit.DIM, "body", 0, r.end.x - x); return
+	var gap := 6.0 if wide else 3.0; var sz := minf(r.size.y, (r.end.x - x + gap) / l.size() - gap)
+	for i in l.size():
+		var q := Rect2(x + i * (sz + gap), r.position.y + (r.size.y - sz) * 0.5, sz, sz); var on := _hot(q) and drag.is_empty(); var hv := _hv("own" + str(l[i]), on); Kit.box(self, q.grow(hv * 2), Color("241a52"), Color(Kit.SUN, 0.5 + 0.5 * hv), 2, 8 if wide else 6); draw_texture_rect(Icons.tex(OverUi.icon(l[i])), q.grow(-sz * 0.14), false); areas.append([q, "mine", l[i]])
+		if on: tip = {"perk": l[i], "mine": true}
 
 ## Potential attributes: label, key, how to write one, how to write a difference, and which way is better.
 const POT_ROWS := [["Slots", "cap", "%d", "%+d", 1], ["Per cast", "casts", "%d", "%+d", 1], ["Cast delay", "delay", "%.2f s", "%+.2f", -1], ["Recharge", "rech", "%.2f s", "%+.2f", -1], ["Mana", "mana", "%d", "%+d", 1], ["Regen", "regen", "%d/s", "%+d", 1], ["Spread", "spread", "%+.1f°", "%+.1f", -1]]
@@ -421,7 +434,7 @@ func _tooltip(S: Vector2, dock: float) -> void:
 	if tip.has("drink"): _drink_tip(); return
 	if tip.has("mon"): var t: String = MuseumUi._mon_name(tip.mon); var tw := Kit.width(t, 16, "bold") + 26; var q := Vector2(clampf(mouse.x - tw * 0.5, dock + 6, S.x - tw - 6), mouse.y - 50); Kit.box(self, Rect2(q, Vector2(tw, 32)), Color.WHITE, Color(0, 0, 0, 0), 0, 8); Kit.text(self, q + Vector2(tw * 0.5, 22), t, 16, Kit.INK, "bold", 1); return
 	if tip.has("perk"):
-		var pk: Array = Game.PERKS[tip.perk]; var pw := 340.0; var pd := Loc.t(pk[1]); var ph := 100.0 + Kit.wrap_h(pd, pw - 44, 17); var po := _tip_at(pw, ph, dock) if tip.has("by") else Vector2(dock - pw - 24 if dock - pw - 24 > 0 else dock, clampf(mouse.y - ph * 0.5, 12, S.y - ph - 12)); _tip_box(po, pw, ph, OverUi.icon(tip.perk), Loc.t(pk[0]), Kit.SUN, [[Loc.t("Perk"), Kit.SUN]] + ([[Loc.t("Click to take it off") if Game.has(tip.perk) else Loc.t("Click to try it"), Color.WHITE]] if Game.practice else []), pd); return
+		var pk: Array = Game.PERKS[tip.perk]; var pw := 340.0; var pd := Loc.t(pk[1]); var ph := 100.0 + Kit.wrap_h(pd, pw - 44, 17); var po := _tip_at(pw, ph, dock) if tip.has("by") or tip.has("mine") else Vector2(dock - pw - 24 if dock - pw - 24 > 0 else dock, clampf(mouse.y - ph * 0.5, 12, S.y - ph - 12)); _tip_box(po, pw, ph, OverUi.icon(tip.perk), Loc.t(pk[0]), Kit.SUN, [[Loc.t("Perk"), Kit.SUN]] + ([[Loc.t("Click to take it off") if Game.has(tip.perk) else Loc.t("Click to try it"), Color.WHITE]] if Game.practice else []), pd); return
 	if tip.has("pot"): _pot_tip(S, dock, tip.pot); return
 	if tip.has("wx"): _wx_tip(dock); return
 	var m := Mods.get_mod(tip.id); var ls := mod_rows(tip.id)
@@ -575,7 +588,7 @@ func undo() -> void:
 	Sfx.play("slot", -5.0, 0.75); Game.touch()
 
 # ------------------------------------------------------------------ input
-const NAV := ["slot", "potslot", "inv", "pot", "filter", "scrap", "undo", "close", "throw", "answer", "core", "perk", "target", "sweep", "pack", "immortal", "why", "whypage"]
+const NAV := ["slot", "potslot", "inv", "pot", "filter", "scrap", "undo", "close", "throw", "answer", "core", "perk", "mine", "target", "sweep", "pack", "immortal", "why", "whypage"]
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not visible or not e.pressed or Game.act_of(e) != "": return
@@ -683,7 +696,7 @@ func _up(a: Array) -> void:
 		match k:
 			"slot": place(drag.id, drag.from, a[2])
 			"panel", "head", "potslot": var f := _free(a[2]); if f >= 0: place(drag.id, drag.from, [a[2], f])
-			"shelf", "inv", "filter", "pot", "core", "target", "perk", "sweep", "pack", "immortal": if not drag.from.is_empty(): unequip(drag.from)
+			"shelf", "inv", "filter", "pot", "core", "target", "perk", "mine", "sweep", "pack", "immortal": if not drag.from.is_empty(): unequip(drag.from)
 			"scrap": if _take(): _scrapped(Loc.t(Mods.get_mod(drag.id).name), int(Game.price(drag.id) * 0.3))
 			"throw": if _take() and not Game.practice: Game.throw_item("m:" + drag.id); Sfx.play("dash", -8.0); undos.clear(); b = _snap()
 	drag = {}; Game.touch(); _keep(b)

@@ -793,10 +793,11 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 				var o: Vector3 = e.center() - pos
 				var d := maxf(o.length() - e.rad, 0.0)
 				if d < r: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, e.center(), c, crit, fl, steal, own)
-			var pl: Node3D = Game.player
-			var po: Vector3 = pl.center() - pos if pl else Vector3.INF
-			if pl and po.length() < r and kb > 5.0: pl.velocity += (po.normalized() + Vector3.UP * 0.7) * kb * 0.95
 			World.I.blast_props(pos, r * 0.85, dmg)
+		# It throws you, whoever of you set it off. Everybody works this out for themselves, so it happens where you see yourself.
+		var pl: Player = Game.player
+		var po: Vector3 = pl.center() - pos if pl else Vector3.INF
+		if pl and not pl.down and po.length() < r and kb > 5.0: pl.velocity += (po.normalized() + Vector3.UP * 0.7) * kb * 0.95
 	else:
 		var pl: Node3D = Game.player
 		if pl and pl.can_be_hit():
@@ -809,7 +810,7 @@ func prop_boom(pos: Vector3, r: float, dmg: float, by: int) -> void:
 	explode(pos, r, dmg, Mods.FIRE, c, 11.0)
 	add_zone("fire", _floor(pos), r * 0.55, 5.0, 8.0, by, c)
 	var pl: Node3D = Game.player
-	if pl and by != Net.my_id and pl.center().distance_to(pos) < r: pl.hurt(14.0, 1, Vector3.UP * 5, null)
+	if pl and by != Net.my_id and pl.center().distance_to(pos) < r: pl.hurt(14.0, 1, Vector3.ZERO, null)
 
 # ------------------------------------------------------------------ elemental zones
 const LEFT := 0.75             # see world()

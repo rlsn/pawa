@@ -3,6 +3,8 @@
 ## 0.5.2
 
 - Fixed: the delay and recharge shown on a power left out what its modules add or take off. Now they are the real waits, green when shorter than the potential alone and orange when longer. The arc at the crosshair also shows long delays, not only the recharge.
+- Your perks are on the build page, above the spare potentials. Point at one to read what it does.
+- Explosions throw your friends into the air the same way they throw you, without hurting them.
 - Fixed: when you sent THE ALGORITHM's copy of your build back at it, the embers of Fireworks and the icicles of Sixteen Degrees hit it far too hard. Lasers and lightning sent back by a mirror shield now count like every other shot sent back.
 - Fixed: burning or poisoned ground from monsters could hurt more than it should where two patches met, and weather was too weak at high Ascension.
 - Fixed: a hit from a friend no longer makes you safe from monsters for a moment.
