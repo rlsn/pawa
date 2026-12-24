@@ -105,6 +105,13 @@ const scenes = {
     const [a, b] = await Promise.all([A.do('loot'), B.do('loot')]); const at = new Map(a[0].map(o => [o[0], o])); const far = Math.max(...b[0].map(o => at.has(o[0]) ? Math.hypot(o[1] - at.get(o[0])[1], o[2] - at.get(o[0])[2]) : 1e9));
     check('the loot lies in the same place for both', a[0].length > 0 && a[0].length === b[0].length && far < 3, [a, b]); check('and B still gets coins for the fight', b[1] > had, [had, b[1]]); console.log('  items', a[0].length, 'apart at most', far, 'coins', had, '->', b[1]);
   },
+  async maps() {
+    // A opens a room on a random map, and B, who has the classic one, comes in while things are happening there.
+    const [room, map] = await A.do('open_map'); check('a room on a random map', map > 0, map); await A.do('go', 10, 440); await A.do('spawn', 4);
+    const got = B.do('join_map', room); await sleep(1500); await A.do('spawn', 2); check('B builds the same map', await got === map);
+    const [a, b] = await Promise.all([A.do('land'), B.do('land')]); check('to the last stone', same(a, b), [a, b]);
+    await agree('and sees what happened while it was being built', (a, b) => a.ids.length > 5 && ids(a, b) && a.pups === 1 && b.pups === 1 && b.room === room);
+  },
 };
 
 server.listen(0, async () => {

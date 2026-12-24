@@ -1,12 +1,26 @@
 extends SceneTree
-## Can everyone get everywhere?  godot --headless --path game -s tools/test_world.gd
+## Can everyone get everywhere?  godot --headless --path game -s tools/test_world.gd [-- first last]
+## With numbers: on the random maps from the first to the last, instead of the classic one.
 ## Floods dry, walkable ground from the first town, letting in one level at a time: every biome,
 ## its town, its boss and its camps must be reachable without setting foot in a harder place.
 var fails := 0
 func check(t: String, ok: bool) -> void: print("  ", "ok   " if ok else "FAIL ", t); if not ok: fails += 1
 
 func _init() -> void:
-	var d: WorldData = load("res://data/world.res"); var N := Geo.N; var H := d.heights; var M := (N - 1) * 2
+	var a := OS.get_cmdline_user_args(); if a.is_empty(): _map(load("res://data/world.res"), true); print(fails, " failures"); quit(fails); return
+	var turned := []; var marks := {}
+	for sd in range(int(a[0]), int(a[1]) + 1):
+		var g := WorldGen.new(sd); if not await g.land(): turned.append(sd); continue
+		var d := await g.finish(); print("map ", sd, ": ", " > ".join(Geo.ARENAS.map(func(q): return Geo.B.keys()[q.b]))); _map(d, false)
+		check("a way down to The Backlog, on dry land in The Crunch, away from everything", _gate(d, g)); check("no two maps are the same", not marks.has(g.mark())); marks[g.mark()] = true
+	print("turned down before anybody saw them: ", turned); check("most numbers give a good map", turned.size() * 2 <= int(a[1]) - int(a[0]) + 1); Geo.shuffle(0); print(fails, " failures"); quit(fails)
+
+func _gate(d: WorldData, g: WorldGen) -> bool:
+	var q: Vector3 = Geo.REALMS[2].gate; var p := Vector2(q.x, q.z)
+	return g.biome_at(p.x, p.y) == Geo.B.LAVA and q.y > Geo.LAVA_Y and absf(g.hat(p.x, p.y) - q.y) < 0.5 and Geo.TOWNS.all(func(t): return t.p.distance_to(p) > t.r + 8.0) and Geo.ARENAS.all(func(t): return t.p.distance_to(p) > t.r + 4.0) and d.poi.all(func(o): return Vector2(o.p.x, o.p.z).distance_to(p) > 6.0) and g.walks(p)
+
+func _map(d: WorldData, all: bool) -> void:
+	var N := Geo.N; var H := d.heights; var M := (N - 1) * 2
 	var ix := func(p: Vector2) -> int: return clampi(roundi((p.y + Geo.HALF) / 4.0), 0, N - 1) * N + clampi(roundi((p.x + Geo.HALF) / 4.0), 0, N - 1)
 	var lv := func(k: int) -> int: return Geo.LEVEL[d.biome[k]]
 	var order := range(Geo.MAIN); order.sort_custom(func(a, b): return Geo.LEVEL[a] < Geo.LEVEL[b])
@@ -44,6 +58,7 @@ func _init() -> void:
 		check("level %d, %s: on foot without anything harder (%d%% of it, %d camps, %d cut off)" % [top + 1, Geo.BIOME_NAME[b], 100 * got / maxi(tot, 1), camps.size(), lost], miss.is_empty() and got > tot * 0.4 and (camps.size() > 1 or top == 10) and (lost * 4 <= camps.size() or b == Geo.B.ISLAND))      # the resort's camps may take a short swim
 	var names := {}; for p in d.poi: if p.t == "station": names[p.n] = names.get(p.n, 0) + 1
 	check("station names are unique (%d)" % names.size(), names.values().all(func(n): return n == 1))
+	if not all: return
 	# the hidden places
 	var rd: RealmData = load("res://data/realms.res"); var R := Geo.RN
 	for r in [1, 2, 3]:
@@ -62,4 +77,3 @@ func _init() -> void:
 		var arena := []; var rest := []; for k in been: (arena if Vector2(k % R * 4.0 - Geo.RHALF, k / R * 4.0 - Geo.RHALF).distance_to(Geo.hidden(r).at) < Geo.hidden(r).r - 4.0 else rest).append(light.call(k))
 		print("  light in the arena %.2f to %.2f, elsewhere %d%% is dark" % [arena.min(), arena.max(), 100 * rest.filter(func(v): return v < 0.22).size() / rest.size()])
 		check("  the boss is never in the dark", arena.min() > 0.3); check("  other parts are", rest.filter(func(v): return v < 0.22).size() > rest.size() / 5)
-	print(fails, " failures"); quit(fails)

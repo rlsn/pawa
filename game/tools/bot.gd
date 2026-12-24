@@ -44,7 +44,7 @@ func _ready() -> void:
 				r.rotation.y = PI - 0.4 if page < 2 else 0.5; row.append(r)
 			c.look_at_from_position(Vector3(0, 2.7, 11.6), Vector3(0, 2.5, 0)); await wait(0.3); await snap(); for r in row: r.queue_free()
 		finish(); return
-	if scene in ["newgame", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin", "worldhost", "worldjoin", "deephost", "deepjoin"]: await call("s_" + scene); finish(); return
+	if scene in ["maps", "newgame", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin", "worldhost", "worldjoin", "deephost", "deepjoin"]: await call("s_" + scene); finish(); return
 	if scene == "roofs":
 		var m := get_parent(); m.ui.menu.visible = false; m.set_process(false); m.hero.rotation.y = 0.5
 		# where could the hero stand? A flat roof, room for the camera behind, a skyline ahead (-z, a little to the left)
@@ -974,6 +974,28 @@ func s_fps() -> void:
 	c.line.text = "-fps"; await tap(KEY_ENTER); await wait(0.3); check("-fps turns it on, without a word", Game.settings.fps and not Game.typing and c.log.is_empty()); await snap()
 	say.call("hello?"); say.call("-ping"); say.call("-dance"); await wait(0.2); print("  ", c.log.map(func(q): return q.text)); check("three answers", c.log.size() == 3); await snap()
 	Game.ui.open_build(); await wait(0.5); await snap(); Game.ui.close_all(); say.call("-FPS"); check("and off again", not Game.settings.fps); await wait(0.3); await snap()
+
+func _begun(sec := 40.0) -> bool: var ok: bool = await _until(func(): return Game.playing and not get_parent()._busy, sec); P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; await wait(0.5); return ok
+func s_maps() -> void:
+	## A new world on a random map, from the title: it is another one, it works, a save finds it again, and the classic one is still there.
+	var m := get_parent(); var u: Ui = m.ui; var L := u.menu.lobby; m.to_title(); await wait(0.5); var old: int = Game._stamp(); var n0: int = Game.poi.nodes.size(); var dummies: int = Enemies.I.units.size()
+	check("ids tell the map", Worlds.map_of("0123456789abcdef") == 0 and Worlds.map_of("roomxyz1") == 0 and Worlds.map_of("x0000002a00112233") == 42 and Worlds.map_of("x0000002a00112233a10") == 42 and Worlds.map_of("xylophones1234567") == 0 and Worlds.map_of(Worlds.new_id()) == 0 and Worlds.map_of(Worlds.new_id(true)) > 0 and Worlds.map_of(Worlds.on_map(42, PackedByteArray([1, 2, 3, 4]))) == 42)
+	u.menu._side("new"); await wait(0.4); u.menu._press(u.menu._hit("map1")); check("the choice", L.fresh_map); await wait(0.2); await snap(); var t := Time.get_ticks_msec(); u.menu._press(u.menu._hit("newgo")); await wait(0.6); check("the loading screen is up", u.loading.visible and not Game.playing); await snap()
+	var up := await _begun(); check("a random map in %.1f s" % ((Time.get_ticks_msec() - t) / 1000.0 - 0.5), up and not u.loading.visible); var id := Game.world; var sd: int = Geo.map; var mark: int = Game._stamp()
+	check("it is another one", sd > 0 and Worlds.map_of(id) == sd and mark != old and Geo.ARENAS.map(func(a): return a.boss).slice(1, 10) != ["hermit", "oldgrowth", "headhunter", "gridlock", "innerpeace", "meltdown", "abszero", "burnrate", "bluescreen"]); print("  ", Geo.ARENAS.map(func(a): return a.boss))
+	check("you stand in the first town, by the dummies", P.is_on_floor() and P.global_position.distance_to(Vector3(0, P.global_position.y, 470)) < 5.0 and Enemies.I.units.size() == dummies and World.I.biome(P.global_position.x, P.global_position.z) == Geo.B.PLAINS); await wait(1.0); await snap()
+	check("every camp, station and beacon is on dry land", Game.poi.nodes.values().all(func(q): return not q.d.t in ["station", "beacon"] or q.d.p.x > 1900.0 or q.d.p.y > 0.6) and Enemies.I.camps.size() > 60)
+	for l in [1, 4, 8]:      # its bosses are where the map says, as strong as their level asks for
+		var a: Dictionary = Geo.ARENAS[l]; go(a.p.x, a.p.y + 20.0); P.yaw = 0.0; await wait(0.8); check("level %d: %s in %s" % [l + 1, Geo.BOSS_NAME[a.boss], Geo.BIOME_NAME[a.b]], World.I.biome(a.p.x, a.p.y) == a.b and Geo.LEVEL[a.b] == l and absf(World.I.height(a.p.x, a.p.y) - a.h) < 1.5 and Boss.health(a.boss) == int(Boss.INFO[a.boss].hp * 1.33 * Enemy.ramp(l)))
+		var c := Vector3(a.p.x, 200.0, a.p.y); check("  and there is ground to stand on", absf(World.I.ground_ray(c, 0.0, 250.0) - World.I.height(a.p.x, a.p.y)) < 3.5); await snap()
+	Game.ui.open_map(false); await wait(0.8); await snap(); Game.ui.close_all(); check("the first boss to go for is still the first", Game.next_boss().boss == "hoa")
+	var g: Vector3 = Geo.REALMS[2].gate; P.global_position = g + Vector3(0, 0.6, 3); P.velocity = Vector3.ZERO; P.yaw = 0.0; await wait(1.0); check("the old lift stands in The Crunch", World.I.biome(g.x, g.z) == Geo.B.LAVA and Game.poi.near.get("text", "") != ""); await snap(); Game.poi.use(); check("  and goes down", await _until(func(): return P.global_position.x > 1900.0, 4.0)); await wait(1.2)
+	Realms.I.go(0); check("  and comes back up", await _until(func(): return P.global_position.x < 1900.0, 4.0) and P.global_position.distance_to(g) < 12.0)
+	var pad = Game.poi.pads.filter(func(q): return Vector2(q.p.x, q.p.z).distance_to(Vector2(Geo.town(Geo.B.SNOW).p)) < 700.0 and q.v > 45.0); print("  strong pads near the mountain: ", pad.size())
+	Game.gold = 4242; Game.stats.time = 200.0; Game.poi.opened[Game.poi.nodes.keys()[3]] = World.I.gt; Enemies.I.apply_camps([[2, 900]]); m.to_title(); await wait(0.5); check("the title stands on the same roof", m.hero.position.y > 20.0); await snap()
+	u.menu._side("saves"); await wait(0.4); await snap(); Game.new_game(0); m.start("solo", ""); check("a classic world after it", await _begun() and Geo.map == 0 and Game._stamp() == old and Game.poi.nodes.size() == n0 and Geo.ARENAS[1].boss == "hermit"); await wait(0.5); await snap()
+	m.to_title(); await wait(0.4); Game.open_world(id); m.start("solo", ""); check("the save goes on where it was", await _begun() and Geo.map == sd and Game._stamp() == mark and Game.gold >= 4242); check("  with its camps and chests", Enemies.I.camp_sync().size() == 1 and Game.poi.opened.size() == 1)
+	m.to_title(); await wait(0.4)
 
 func s_newgame() -> void:
 	## New game from the title, what a save remembers, and what happens when all three are in use.

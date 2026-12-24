@@ -21,6 +21,14 @@ func do_host() -> String:
 func do_join(code: String) -> int:
 	Net.join(Net.default_url(), code, "Joiny", 2); while not Net.online: await wait(0.1)
 	return Net.my_id
+func do_open_map() -> Array:
+	## Back to the title, and a room on a random map from there.
+	var m := get_parent(); m.to_title(); await wait(0.3); m.ui.menu.lobby.fresh_map = true; m.ui.menu.lobby.from = ""; m.start("host", ""); await _in(); return [Net.room, Geo.map]
+func do_join_map(code: String) -> int: var m := get_parent(); m.to_title(); await wait(0.3); m.start("join", code); await _in(); return Geo.map
+func _in() -> void:
+	while not (Net.online and Game.playing and not get_parent()._busy): await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": 1}; Enemies.I.paused = true; await wait(1.0)
+func do_land() -> Array: return [Geo.map, hash([World.I.H.to_byte_array(), World.I.blk, World.I.data.boxes.to_byte_array()]), Game._stamp(), Geo.LEVEL, Net.held, Enemies.I.camps.size()]
 func do_wait(t: float) -> bool: await wait(t); return true
 func do_go(x: float, z: float) -> bool: go(x, z); await wait(0.5); return true
 func do_leave() -> bool: Net.leave(); return true

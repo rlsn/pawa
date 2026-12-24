@@ -46,13 +46,17 @@ func _exit_tree() -> void:
 	for r in wall_shapes.values() + prop_shapes.values(): PhysicsServer3D.free_rid(r)
 	wall_shapes.clear(); prop_shapes.clear()
 
-func setup(progress := Callable()) -> void:
-	data = load("res://data/world.res")
+var picture: Texture2D              # the map as the map page and the radar show it
+
+func setup(progress := Callable(), made: WorldData = null) -> void:
+	## The classic world is a file. For any other, the result of WorldGen comes in.
+	data = made if made else ResourceLoader.load("res://data/world.res", "", ResourceLoader.CACHE_MODE_IGNORE)      # not from the cache: the hidden places write into it
 	H = data.heights; realms = Realms.new(); realms.setup(data)
 	blk = data.block
-	if not data.poi.any(func(p): return p.id >= Extras.FROM): data.poi.append_array(Extras.list(height))
+	if not made: data.poi.append_array(Extras.list(height))
 	if progress.is_valid(): await progress.call(0.08, "Unrolling the terrain")
-	_textures()
+	_textures(); if made: _draw_picture()
+	else: picture = load("res://data/map_ui.webp")
 	_terrain()
 	if progress.is_valid(): await progress.call(0.12, "Pouring concrete")
 	_kit()
@@ -107,8 +111,16 @@ func ground_ray(p: Vector3, up := 2.0, down := 60.0) -> float:
 # ------------------------------------------------------------------ building
 func _textures() -> void:
 	var img := Image.create_from_data(Geo.N, Geo.N, false, Image.FORMAT_RF, H.to_byte_array())
-	RenderingServer.global_shader_parameter_set("height_tex", ImageTexture.create_from_image(img))
-	RenderingServer.global_shader_parameter_set("map_tex", ImageTexture.create_from_image(data.map))
+	high = ImageTexture.create_from_image(img); ground = ImageTexture.create_from_image(data.map)
+	RenderingServer.global_shader_parameter_set("height_tex", high)
+	RenderingServer.global_shader_parameter_set("map_tex", ground)
+
+var high: ImageTexture; var ground: ImageTexture
+func _draw_picture() -> void:
+	## The graphics card is far quicker at this, and nothing in the game depends on what it says.
+	var v := SubViewport.new(); v.size = Vector2i(BLK, BLK); v.render_target_update_mode = SubViewport.UPDATE_ONCE; v.disable_3d = true; add_child(v)
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/mapview.gdshader"); m.set_shader_parameter("ground", ground); m.set_shader_parameter("high", high); m.set_shader_parameter("walls", ImageTexture.create_from_image(Image.create_from_data(BLK, BLK, false, Image.FORMAT_L8, blk)))
+	var r := ColorRect.new(); r.size = Vector2(BLK, BLK); r.material = m; v.add_child(r); picture = v.get_texture()
 
 func _terrain() -> void:
 	var v := PackedVector3Array(); var ix := PackedInt32Array(); var nn := PackedVector3Array()

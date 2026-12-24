@@ -191,7 +191,7 @@ func _state(saving := false) -> Dictionary:
 	if saving: d.map = _stamp(); d.items = drops.items.map(func(o): return [o.p, o.it, o.id])
 	return d
 
-var _map := 0
+var _map := 0      # 0: not worked out yet for the map that is loaded
 func _stamp() -> int:      # places are saved by number, which only means something on the same map
 	if _map == 0: _map = hash([World.I.data.poi.map(func(p): return [p.t, p.p]), World.I.data.props.keys().map(func(k): return World.I.data.props[k].keys()), Enemies.I.camps.size()])
 	return _map

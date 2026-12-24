@@ -45,6 +45,8 @@ var _seen := 0
 # only the host may say these: a host that slept through being replaced must not talk over the new one
 const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "tele", "line", "ring", "ezone", "edot", "bitten", "espeak", "emend", "eblink", "bact", "espl", "camp", "opened", "taken", "sold", "stock", "nodeal", "world", "wsync", "weather", "wx"]
 
+var held := false              # somebody is still building the world: what the others say waits in line
+
 func _ready() -> void: process_mode = Node.PROCESS_MODE_ALWAYS
 
 func on(op: String, cb: Callable) -> void: _h[op] = cb
@@ -122,7 +124,7 @@ func ping() -> void:      # answers with ponged
 func leave() -> void:
 	if ws: ws.close()
 	ws = null
-	online = false; connecting = false; is_host = true; my_id = 1; host_id = 1; room = ""; title = ""; world = ""; asc = 0; quiet = 0.0; _hello = {}
+	held = false; online = false; connecting = false; is_host = true; my_id = 1; host_id = 1; room = ""; title = ""; world = ""; asc = 0; quiet = 0.0; _hello = {}
 	peers.clear()
 
 func _drop(reason: String, refused := false) -> void:
@@ -145,12 +147,12 @@ func _process(dt: float) -> void:
 			retry_t -= dt
 			if retry_t <= 0.0: _retry()
 		return
-	ws.poll(); quiet += minf(dt, 0.5)      # one long frame is us being asleep, not the server
+	ws.poll(); quiet += minf(dt, 0.5) if not held else 0.0      # one long frame is us being asleep, not the server
 	var st := ws.get_ready_state()
 	if st == WebSocketPeer.STATE_OPEN:
 		if not _hello.is_empty():
 			ws.send_text(JSON.stringify(_hello)); _hello = {}
-		while ws and ws.get_available_packet_count() > 0:
+		while ws and not held and ws.get_available_packet_count() > 0:
 			quiet = 0.0
 			var p := ws.get_packet()
 			bytes_in += p.size()

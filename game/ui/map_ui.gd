@@ -2,10 +2,10 @@ class_name MapUi
 extends Scr
 ## World map, boss line and metro travel.
 var travel := false
-var tex: Texture2D
+var tex: Texture2D:
+	get: return World.I.picture
 var zoom := 1.0
 
-func _ready() -> void: super(); tex = load("res://data/map_ui.webp")
 func open(t: bool) -> void: travel = t; show_up()
 func close() -> void: visible = false
 

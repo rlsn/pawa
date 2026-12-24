@@ -7,7 +7,6 @@ var ban := {}                  # boss banner
 var hit_t := 9.0; var crit_t := 9.0; var touch_t := 9.0; var touch_c := Color.WHITE
 var hp_lag := 1.0; var boss_lag := 1.0
 var biome := -1; var biome_t := 9.0
-var map_tex: Texture2D
 var vig: GradientTexture2D
 var gold_show := 0.0; var gold_pop := 0.0; var gold_last := 0
 var step := 0; var step_t := 0.0; var step_done := 0.0
@@ -22,7 +21,6 @@ const STEPS := [
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE
-	map_tex = load("res://data/map_ui.webp")
 	vig = GradientTexture2D.new(); vig.fill = GradientTexture2D.FILL_RADIAL; vig.fill_from = Vector2(0.5, 0.5); vig.fill_to = Vector2(1.0, 0.9); vig.width = 256; vig.height = 256
 	var g := Gradient.new(); g.set_color(0, Color(1, 1, 1, 0)); g.set_color(1, Color.WHITE); g.add_point(0.55, Color(1, 1, 1, 0)); vig.gradient = g
 	Game.toast_added.connect(func(t, c, i, s): toasts.append({"t": 0.0, "s": t, "c": c, "i": i, "sub": s, "life": 6.5 if s != "" else 4.2}); if toasts.size() > 7: toasts.pop_front())
@@ -243,7 +241,7 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 	for k in 48:
 		var d := Vector2.from_angle(k * TAU / 48); pts.append(c + d * r); uv.append((o + d * r / Z + Vector2.ONE * half) / (half * 2.0))
 	var nxt: String = Game.next_boss().get("boss", "")
-	draw_circle(c, r + 8, Kit.INK, true, -1, true); draw_circle(c, r + 4, Color.WHITE, true, -1, true); draw_colored_polygon(pts, Color(0.88, 0.88, 0.93), uv, Realms.I.tex[hid] if hid > 0 else map_tex)
+	draw_circle(c, r + 8, Kit.INK, true, -1, true); draw_circle(c, r + 4, Color.WHITE, true, -1, true); draw_colored_polygon(pts, Color(0.88, 0.88, 0.93), uv, Realms.I.tex[hid] if hid > 0 else World.I.picture)
 	var dot := func(w: Vector3, col: Color, s: float, clampit: bool, shape: String, k: String) -> void:
 		var d := Vector2(w.x - mp.x, w.z - mp.z) * Z
 		if d.length() > r - 5:

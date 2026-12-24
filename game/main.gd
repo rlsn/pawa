@@ -32,12 +32,48 @@ func _dummies() -> void:
 	for p in World.I.data.poi: if p.t == "dummy" and Net.is_host: Enemies.I.spawn("dummy", p.p, 0.0, -1, [""])
 
 func start(mode: String, code: String) -> void:
-	if mode in ["solo", "practice"]: Net.leave(); _begin(); return      # a room may still be answering
-	Net.join(Net.default_url(), code if mode == "join" else "", Game.pname, Game.color, ui.menu.lobby.opts(mode, code))
+	if _busy: return
+	if mode == "practice": Net.leave(); _begin(); return      # a room may still be answering. On whatever map is there
+	if mode == "solo": Net.leave(); Game.world = await _ground(Game.world, Game.worlds.all.has(Game.world)); _begin(); return
+	var o: Dictionary = ui.menu.lobby.opts(mode, code)
+	if o.has("new"): o.new.world = await _ground(o.new.world, Game.worlds.all.has(o.new.world))
+	Net.join(Net.default_url(), code if mode == "join" else "", Game.pname, Game.color, o)
+
+var _busy := false
+func _ground(id: String, known: bool) -> String:
+	## Sees to it that the right map is there for a world, which may take some seconds. A new one gets another number when its paths
+	## turn out to be blocked, so it is asked before anybody else hears of it. Returns the id it has in the end.
+	if Worlds.map_of(id) == Geo.map: return id
+	_busy = true; ui.wait_for(true); await ui.progress(0.02, "Moving the regions around" if Worlds.map_of(id) else "Unrolling the terrain")
+	var made: WorldData = null
+	if Worlds.map_of(id) == 0: Geo.shuffle(0)
+	else:
+		var g: WorldGen
+		while true:
+			g = WorldGen.new(Worlds.map_of(id)); g.tick = func(f: float): ui.loading.goal = f * 0.7; await get_tree().process_frame
+			if await g.land() or known: break
+			id = Worlds.on_map(Worlds.map_of(id) + 1, OS.get_entropy(4))
+		made = await g.finish()
+	await _rebuild(made); _busy = false; ui.wait_for(false)
+	return id
+
+func _rebuild(made: WorldData) -> void:
+	## Takes the world down and puts another one in its place. Only from the title.
+	var away := [Combat.I, Enemies.I, Weather.I, Game.drops, Fx.I]; for n in away: n.process_mode = Node.PROCESS_MODE_DISABLED
+	Combat.I.clear(); Game.drops.clear(); Enemies.I.clear(); Game.poi.free(); Game.poi = null; World.I.free(); Game._map = 0
+	var w := World.new(); add_child(w); move_child(w, 1)
+	var p := func(f: float, t: String): await ui.progress(0.7 + f, t)
+	await w.setup(p, made); Enemies.I.settle(); await ui.progress(0.95, "Bribing the shopkeepers")
+	Game.poi = Pois.new(); add_child(Game.poi); for n in away: n.process_mode = Node.PROCESS_MODE_INHERIT
+	ui.apply_quality(int(Game.settings.quality)); await get_tree().physics_frame; roof = Vector3.ZERO; _hero(); _dummies()
 
 func _joined() -> void:
 	var back := false
-	if not Game.playing: back = Game.enter_room_world(Net.world); _begin()
+	if not Game.playing:
+		if Worlds.map_of(Net.world) != Geo.map:      # the others are playing already. What they say meanwhile waits
+			var w := Net.world; Net.held = true; await _ground(w, true); Net.held = false
+			if not Net.online or Net.world != w: ui.show_title(); ui.say(Loc.t("Connection lost"), true); return
+		back = Game.enter_room_world(Net.world); _begin()
 	elif Net.by_hand: ui.close_all()
 	Game.enter_room()
 	if Net.retrying(): Game.toast(Loc.f("Back in room {0}", [Net.room]), Kit.SUN); return

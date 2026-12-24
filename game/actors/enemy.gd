@@ -84,7 +84,7 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	var sc := 1.0 + (0.28 if el >= 0 else 0.0)
 	rad = def.r * sc; half = maxf(def.h, 0.05) * sc; flying = def.ai == "fly"
 	party = Enemies.I.party_in
-	tough = ramp(lv); maxhp = def.hp * tough * (3.2 if el >= 0 else 1.0) * crowd(party) * Asc.hp(false); hp = maxhp
+	tough = ramp(lv); maxhp = def.hp * EnemyDB.heft("hp", t, lv) * tough * (3.2 if el >= 0 else 1.0) * crowd(party) * Asc.hp(false); hp = maxhp
 	dm = 0.85 * (1.0 + 0.24 * lv) * (1.25 if el >= 0 else 1.0) * Asc.dmg()
 	if not boss: dm *= lerpf(0.6, 1.0, clampf(lv / 1.5, 0.0, 1.0))   # the starter area forgives
 	position = p; net_pos = p; last_pos = p

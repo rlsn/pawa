@@ -1704,5 +1704,13 @@
 "A module and what it leads to are paid together. When mana is short, the whole group is skipped.": "一个模块和它带着的模块一起付法力。不够就整组跳过。",
 "Waits for its condition": "等待条件",
 "On the surface": "在地面上",
-"The loot lies where the boss fell": "战利品在首领倒下的地方"
+"The loot lies where the boss fell": "战利品在首领倒下的地方",
+"Moving the regions around": "正在打乱各个区域",
+"Map": "地图",
+"Classic": "经典",
+"Random": "随机",
+"Regions, levels and bosses in a new order": "区域、等级和首领都换了顺序",
+"The world everybody knows": "大家熟悉的那个世界",
+"Solo world, random map": "单人世界，随机地图",
+"Random map": "随机地图"
 }

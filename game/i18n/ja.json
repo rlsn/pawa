@@ -1704,5 +1704,13 @@
 "A module and what it leads to are paid together. When mana is short, the whole group is skipped.": "モジュールと、それが導くもののマナはまとめて払う。足りなければ組ごと飛ばす。",
 "Waits for its condition": "条件待ち",
 "On the surface": "地上",
-"The loot lies where the boss fell": "戦利品はボスが倒れた場所にある"
+"The loot lies where the boss fell": "戦利品はボスが倒れた場所にある",
+"Moving the regions around": "地域を並べ替え中",
+"Map": "マップ",
+"Classic": "クラシック",
+"Random": "ランダム",
+"Regions, levels and bosses in a new order": "地域、レベル、ボスの順番が変わる",
+"The world everybody knows": "みんなが知っている世界",
+"Solo world, random map": "ソロの世界、ランダムマップ",
+"Random map": "ランダムマップ"
 }
