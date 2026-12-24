@@ -138,7 +138,7 @@ func _wish() -> Vector3:
 func _physics_process(dt: float) -> void:
 	if not Game.playing: return
 	if Game.ui.over.visible and Game.ui.over.kind == "perks": iframe = maxf(iframe, 1.0)      # choosing a perk is not a fight
-	no_dash += dt; dodge_t = maxf(dodge_t - dt, 0.0); iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); friend_t = maxf(friend_t - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0); stuck_cd = maxf(stuck_cd - dt, 0.0); tap += dt; hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
+	no_dash += dt; dodge_t = maxf(dodge_t - dt, 0.0); iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); shaken = maxf(shaken - dt, 0.0); friend_t = maxf(friend_t - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0); stuck_cd = maxf(stuck_cd - dt, 0.0); tap += dt; hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
 	dashes = minf(dashes + dt * 0.45 * (1.0 + Game.stat("dash")), 2.0 + Game.stat("dashes"))
 	_status(dt); var wx: Dictionary = Weather.K[Weather.I.here]; var gale := Weather.I.wind(global_position)
 	var wish := _wish() if not down else Vector3.ZERO
@@ -311,10 +311,10 @@ func _recoil(tree: Array, dir: Vector3) -> void:
 static func _bloody(shot: Array) -> int:      # how often this cast asks for blood. A trigger's load is part of it
 	return int(shot[0].get("blood", 0)) + shot[1].reduce(func(n, p): return n + (_bloody(p[3]) if p[3] != null else 0), 0)
 
-func send(pr: Array, af: Dictionary) -> void:
+func send(pr: Array, af: Dictionary, perk := false) -> void:
 	## Fire here and on every other screen.
 	pr = pr.slice(0, 10); var add := Game.shot_add(); if not add.is_empty(): pr.append(add)
-	Combat.I.cast(ctx(pr, true, self, af), pr[1], pr[2], pr[3]); Net.send_all("pcast", pr)
+	var c := ctx(pr, true, self, af); Combat.I.cast(Combat.world(c) if perk else c, pr[1], pr[2], pr[3]); Net.send_all("pcast", pr)
 
 static func _snd(d: Dictionary) -> String:
 	if Melee.swings(d): return "swing"
@@ -330,6 +330,8 @@ static func ctx(pr: Array, auth: bool, src: Node3D, affix := {}) -> Dictionary:
 	return {"team": 0, "auth": auth, "src": src, "dm": pr[5], "sp": pr[6], "xr": pr[7], "spread": pr[8], "crit": pr[9], "rng": r, "i": pr[0], "affix": affix, "add": pr[10] if pr.size() > 10 else {}}
 
 # ------------------------------------------------------------------ damage
+const MOST := 0.55              # of your max HP in one hit, everything that lands with it included. Nobody dies of a single mistake, but the second one may do it
+var shaken := 0.0; var volley := 0.0
 var ails := {}                 # what is eating at you without hitting you -> seconds since the last time
 func ail(k: String) -> void: ails[k] = 0.0
 func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "") -> void:
@@ -337,10 +339,12 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "") -> void
 	if not dot and iframe > 0.0:
 		if dmg > 0.0: _dodged()
 		return
+	if not dot and dmg > 0.0 and shaken > 0.0 and grace <= 0.0: return      # a moment to breathe after a hit, longer after a big one
 	if not dot and dmg > 0.0 and fx.blocks(): return
 	if dot and by != "": ail(by)
 	if not dot and Game.has("space"): dmg *= 1.3
-	dmg *= Weather.I.boost(el, global_position, Game.has("umbrella")) * (1.0 - minf(Game.stat("eres"), 0.75) if el & 15 else 1.0)
+	dmg *= Weather.I.boost(el, global_position, Game.has("umbrella")); if not dot: dmg = minf(dmg, max_hp * MOST)
+	dmg *= (1.0 - minf(Game.stat("eres"), 0.75) if el & 15 else 1.0)
 	dmg *= maxf(1.0 - Game.stat("armor"), 0.3) * (0.5 if Game.buff.soup > 0.0 else 1.0) * (1.0 - minf(Game.stat("guard"), 0.6) if guard_t > 0.0 else 1.0)
 	if dmg <= 0.0: velocity += kb; return
 	if not dot:
@@ -349,7 +353,8 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "") -> void
 		if grace > 0.0:
 			if more >= 4: return
 			more += 1; kb = Vector3.ZERO; var d := maxf(dmg - worst, 0.0) + 0.2 * minf(dmg, worst); worst = maxf(worst, dmg); dmg = d
-		else: grace = 0.12; worst = dmg; more = 0
+		else: grace = 0.12; worst = dmg; more = 0; volley = 0.0
+		shaken = maxf(shaken, grace + 0.8 * worst / max_hp); dmg = clampf(max_hp * MOST - volley, 0.0, dmg); volley += dmg; if dmg <= 0.0: return
 		dmg = fx.pays(dmg)
 	hp -= dmg
 	if not dot:
@@ -365,10 +370,13 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "") -> void
 	if hp <= 0.0: _die()
 	elif not dot: fx.was_hit()
 
+const LEECH := 0.1              # damage can heal you by this part of your max HP every second, no matter how much you deal
+var leech_left := 0.0
 var _sipped := 0.0; var _sip_at := -9.0
 func sip(v: float) -> void:
 	## Healing that comes in with the damage: many drops, one number.
-	var was := hp; heal(v, false); _sipped += hp - was
+	v = minf(v, minf(leech_left, max_hp - hp)); if v <= 0.0: return
+	leech_left -= v; var was := hp; heal(v, false); _sipped += hp - was
 	if _sipped >= 1.0 and Fx.I.now - _sip_at > 0.6: _sip_at = Fx.I.now; Fx.number(center() + Vector3.UP, _sipped, Color("7dff9a"), false, "+%d" % roundi(_sipped)); _sipped = 0.0
 func heal(v: float, show: bool) -> void:
 	if down: return
@@ -382,6 +390,7 @@ func _status(dt: float) -> void:
 		dead_t -= dt
 		if dead_t <= 0.0: respawn()
 		return
+	leech_left = minf(leech_left + max_hp * LEECH * dt, max_hp * LEECH)
 	for k in ails: ails[k] += dt
 	wet_t = maxf(wet_t - dt, 0.0); chill = maxf(chill - dt * 0.35, 0.0)
 	_exposed(dt)

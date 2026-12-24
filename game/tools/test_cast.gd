@@ -175,7 +175,7 @@ func _init() -> void:
 	ok("passives never drawn", [ids(p.cast()), p.passives()], [["spark"], {"speed": 0.15}])
 	p = pw(["saw0"])
 	p.cast()
-	ok("chainsaw zero delay", [p.wait_cast < 0.02, snappedf(p.wait_rech, 0.01)], [true, 0.33])
+	ok("chainsaw zero delay", [is_equal_approx(p.wait_cast, Power.FASTEST), snappedf(p.wait_rech, 0.01)], [true, 0.33])
 	p = pw(["spark_t", "rocket"])
 	p.cast()
 	ok("payload skips cast delay but not recharge", [snappedf(p.wait_cast, 0.01), snappedf(p.wait_rech, 0.01)], [0.15, 0.8])

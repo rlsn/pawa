@@ -530,7 +530,7 @@ func _step(p: Proj, dt: float) -> void:
 		if p.d.v == "rocket" or p.d.v == "car": Fx.smoke(p.pos, Color(0.5, 0.5, 0.55), 1, 0.9, 0.3)
 		if p.tr != 0:
 			var k := "fire" if p.tr & 1 else ("tox" if p.tr & 8 else "oil")
-			if fmod(p.age, 0.14) < 0.035: add_zone(k, _floor(p.pos), 1.5 * p.size, 3.0, 6.0 * c.dm, 0, c, p.m.get("steal", 0.0))
+			if fmod(p.age, 0.14) < 0.035: add_zone(k, _floor(p.pos), 1.5 * p.size, 3.0, 6.0 * c.dm, 0, world(c, LEFT), p.m.get("steal", 0.0))
 	if enemy_shot:
 		for z in zones:
 			if z.kind == "shield" and z.c.team == 0 and z.pos.distance_to(np) < z.r:
@@ -577,7 +577,11 @@ func _bounce_back(p: Proj, z: Zone) -> void:
 	## Same shot, new owner, returned to sender.
 	var from = p.c.src; var sp := maxf(p.vel.length(), 18.0); Fx.sparks(p.pos, Color("ffe27a"), 8, 9.0); Sfx.at("bounce", p.pos, -6.0)
 	p.vel = ((from.center() - p.pos).normalized() if is_instance_valid(from) else -p.vel.normalized()) * sp * (1.25 if z.c.team == 0 else 0.7)
-	p.dmg *= 2.2 if z.c.team == 0 else 0.45; p.xd *= 2.2 if z.c.team == 0 else 0.45; p.c = z.c; p.look = Vector3.ZERO; p.start = Vector3.ZERO; p.hit.clear(); p.age = 0.0; p.sub = null; p.trig = 0; p.home = 0.0; p.fl &= ~(Mods.F_BOOMER | Mods.F_ORBIT)
+	if z.c.team == 0:      # the last boss shoots your own build at you, so what one cast can do is limited, however many shots it has
+		var k: float = maxf(p.c.dm, 0.1); var most: float = 100.0 / p.c.get("copy", 1); var f: float = 1.6 / k * minf(1.0, most * k / maxf(p.dmg + p.xd, 0.01)); p.dmg *= f; p.xd *= f
+		if p.c.has("copy"): p.split = 0; p.fl &= ~Mods.F_COPY
+	else: p.dmg *= 0.45; p.xd *= 0.45
+	p.c = world(z.c); p.look = Vector3.ZERO; p.start = Vector3.ZERO; p.hit.clear(); p.age = 0.0; p.sub = null; p.trig = 0; p.home = 0.0; p.fl &= ~(Mods.F_BOOMER | Mods.F_ORBIT)
 	p.col = Color("ffe27a") if z.c.team == 0 else Color("ff5a4a")
 
 func _shake_off(p: Proj) -> void: p.home = 0.0; p.fl &= ~Mods.F_AUTOAIM      # dodged: it flies on instead of turning around for another try
@@ -662,11 +666,14 @@ func _strike(p: Proj, e: Node3D, dir: Vector3, at: Vector3, mult := 1.0, fx := t
 func _damage(p: Proj, e: Node3D, dmg: float, kb: Vector3, at: Vector3) -> void:
 	if p.fl & Mods.F_FAR: dmg *= 1.0 + minf(p.age * 1.1, 1.8)
 	if p.fl & Mods.F_SPEED: dmg *= 1.0 + minf(p.vel.length(), 200.0) * 0.01
-	p.did = true; raw_damage(e, dmg, p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0))
+	p.did = true
+	raw_damage(e, dmg, p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0), maxf(p.d.d, p.d.xd))
 	if p.c.auth and p.c.team == 0 and p.d.get("melee", false): Melee.landed(p)
 
+## Not a shot of yours, so it grows with whoever it hits: all the way, or less for what powers leave lying around, since those come in numbers.
+static func world(c: Dictionary, k := 1.0) -> Dictionary: return c.merged({"world": k}, true)
 var _clank := -9.0
-func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0) -> void:
+func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0, own := 0.0) -> void:
 	if not c.auth or e.dead: return
 	var af: Dictionary = c.get("affix", {})
 	dmg *= Weather.I.boost(el, e.global_position)
@@ -677,6 +684,7 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	if e.frozen: dmg *= 1.6; Fx.sparks(at, Color("c8f6ff"), 10, 9.0)
 	elif el & Mods.ZAP and e.st & Mods.WET: dmg *= 1.5
 	if fl & Mods.F_NEAR and is_instance_valid(c.src) and e.center().distance_to(c.src.center()) - e.rad < Melee.NEAR: dmg *= 1.7
+	dmg = dmg * pow(e.tough, c.world) if c.has("world") else Power.soft(dmg, own)
 	if fl & Mods.F_REAP and e.boss: dmg *= 1.0 + 1.5 * (1.0 - e.hpf)
 	var plate: float = e.armor_at(at); dmg *= plate
 	if fl & Mods.F_REAP and not e.boss and not e.is_dummy() and e.hpf < 0.34: dmg = maxf(dmg, e.hp * 1.5 + 5.0); plate = 1.0; Fx.sparks(at, Color("a58bff"), 14, 10.0)      # the end is the end, armour or not
@@ -771,9 +779,9 @@ func _trigger(p: Proj, at: Vector3, dir: Vector3) -> void:
 
 func burst(p: Proj, pos: Vector3, r: float, dmg: float, kb: float, col: Color) -> void:
 	## A blast that belongs to a shot has the shot's critical chance and heals like it does.
-	explode(pos, r, dmg, p.el, p.c, kb, col, p.crit, p.fl, p.m.get("steal", 0.0))
+	explode(pos, r, dmg, p.el, p.c, kb, col, p.crit, p.fl, p.m.get("steal", 0.0), maxf(p.d.d, p.d.xd))
 
-func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8.0, col := Color("ffb35c"), crit := 0.0, fl := 0, steal := 0.0) -> void:
+func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8.0, col := Color("ffb35c"), crit := 0.0, fl := 0, steal := 0.0, own := 0.0) -> void:
 	r *= Weather.I.at(pos).get("blast", 1.0)
 	Fx.boom(pos, r, el, col)
 	Sfx.at("boom_big" if r > 6.5 else "boom", pos, clampf(-8.0 + r, -8.0, 4.0))
@@ -784,7 +792,7 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 				if e.dead: continue
 				var o: Vector3 = e.center() - pos
 				var d := maxf(o.length() - e.rad, 0.0)
-				if d < r: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, e.center(), c, crit, fl, steal)
+				if d < r: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, e.center(), c, crit, fl, steal, own)
 			var pl: Node3D = Game.player
 			var po: Vector3 = pl.center() - pos if pl else Vector3.INF
 			if pl and po.length() < r and kb > 5.0: pl.velocity += (po.normalized() + Vector3.UP * 0.7) * kb * 0.95
@@ -797,20 +805,22 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 		if Net.is_host and r > 3.0: World.I.blast_props(pos, r * 0.6, dmg)
 
 func prop_boom(pos: Vector3, r: float, dmg: float, by: int) -> void:
-	var c := {"team": 0, "auth": by == Net.my_id, "src": null, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new()}
-	explode(pos, r, dmg * (1.0 + 0.22 * Pois.lvl(pos)), Mods.FIRE, c, 11.0)
+	var c := {"team": 0, "auth": by == Net.my_id, "src": null, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new(), "world": 1.0}
+	explode(pos, r, dmg, Mods.FIRE, c, 11.0)
 	add_zone("fire", _floor(pos), r * 0.55, 5.0, 8.0, by, c)
 	var pl: Node3D = Game.player
 	if pl and by != Net.my_id and pl.center().distance_to(pos) < r: pl.hurt(14.0, 1, Vector3.UP * 5, null)
 
 # ------------------------------------------------------------------ elemental zones
+const LEFT := 0.75             # see world()
 const ZCOL := {"fire": Color("ff7a2f"), "tox": Color("8fe03a"), "oil": Color("4a3a1e"), "wet": Color("3f9ae8"), "ice": Color("a8ecff"), "heal": Color("6dff94"), "shield": Color("6ab8ff"), "slow": Color("b793ff")}
 func add_zone(kind: String, pos: Vector3, r: float, ttl: float, dmg: float, by := 0, c := {}, steal := 0.0) -> void:
 	for z in zones:
 		var d := z.pos.distance_to(pos)
-		if z.kind == kind and d < maxf(z.r, r) * 0.55 and kind not in ["shield", "slow", "heal"] and z.c.get("team", 0) == c.get("team", 0) and z.c.get("src") == c.get("src"):      # never mine with theirs
+		if z.kind == kind and d < maxf(z.r, r) * 0.55 and kind not in ["shield", "slow", "heal"] and z.c.get("team", 0) == c.get("team", 0) and z.c.get("src") == c.get("src") and z.c.has("world") == c.has("world"):      # never mine with theirs, and see world()
 			z.dmg = maxf(z.dmg, dmg); z.ttl = maxf(z.ttl, ttl); z.life = maxf(z.life, ttl); z.r = maxf(z.r, r); z.steal = maxf(z.steal, steal); return
 	if c.is_empty(): c = {"team": 0, "auth": by == Net.my_id, "src": null, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new()}
+	if c.team == 1: dmg = minf(dmg, 20.0 * c.dm)      # it gets past the limit on single hits
 	if zones.size() > 44: zones[0].node.queue_free(); zones.pop_front()
 	var z := Zone.new()
 	z.kind = kind; z.pos = pos; z.r = r; z.ttl = ttl; z.life = ttl; z.dmg = dmg; z.c = c; z.steal = steal
@@ -842,14 +852,15 @@ func _react(pos: Vector3, r: float, el: int, c: Dictionary) -> void:
 	for z in zones:
 		if z.pos.distance_to(pos) > z.r + r: continue
 		if z.kind == "oil" and el & (Mods.FIRE | Mods.ZAP):
-			_morph(z, "fire", 7.0); z.r *= 1.25; z.dmg = 14.0 * c.dm; z.c = c
+			_morph(z, "fire", 7.0); z.r *= 1.25; z.dmg = 14.0 * c.dm; z.c = world(c, LEFT)
+			for q in zones: if q != z and q.kind == "fire" and q.c.has("world") and q.pos.distance_to(z.pos) < maxf(q.r, z.r) * 0.55: q.ttl = minf(q.ttl, 0.2)      # one blaze in one place
 			Fx.boom(z.pos, z.r, 1, Color("ff8a2f")); Sfx.at("boom", z.pos, -6.0)
 		elif z.kind == "wet" and el & Mods.ICE: _morph(z, "ice", 8.0)
 		elif z.kind == "fire" and el & (Mods.WET | Mods.ICE): z.ttl = minf(z.ttl, 0.2); Fx.smoke(z.pos, Color.WHITE, 6, 1.6, 4.0)
 		elif z.kind == "wet" and el & Mods.ZAP and z.tick < 1.0:
 			z.tick = 1.6
 			for k in 5: Fx.bolt(z.pos + Fx.rv() * z.r * 0.8, z.pos + Fx.rv() * z.r * 0.8, Color("b7a0ff"))
-			for e in Enemies.I.list: if e.center().distance_to(z.pos) < z.r + e.rad + 0.8: raw_damage(e, 26.0 * c.dm, Mods.ZAP, Vector3.ZERO, e.center(), c)
+			if c.team == 0: for e in Enemies.I.list: if e.center().distance_to(z.pos) < z.r + e.rad + 0.8: raw_damage(e, 26.0 * c.dm, Mods.ZAP, Vector3.ZERO, e.center(), world(c, LEFT))
 
 func _morph(z: Zone, kind: String, ttl: float) -> void:
 	z.kind = kind; z.ttl = ttl; z.life = ttl

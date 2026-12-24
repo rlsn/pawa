@@ -10,6 +10,7 @@ var elite := -1
 var deck: Array = []
 var hp := 1.0
 var maxhp := 1.0
+var tough := 1.0               # see ramp()
 var hpf := 1.0                 # replicated fraction
 var rad := 0.6
 var half := 1.0
@@ -72,14 +73,19 @@ var woken := false
 var watched := false
 var restored := false          # has died once already, see Weather "backup"
 
+## How much more health things have, by level counted from 0. What players can build grows by multiplying, so this does too:
+## tools/balance.gd plays whole runs to find out how fast. Whatever hurts monsters but is not somebody's own shot (perks,
+## barrels, burning oil, the weather) is multiplied by it as well, so it is worth the same everywhere.
+static func ramp(lv: float) -> float: lv = clampf(lv, 0.0, 11.0); return (1.0 + 0.35 * lv) * pow(1.39, lv)
+
 func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> void:
 	eid = id; type = t; level = lv; elite = el; deck = dk; home = p
 	def = EnemyDB.E[t]
 	var sc := 1.0 + (0.28 if el >= 0 else 0.0)
 	rad = def.r * sc; half = maxf(def.h, 0.05) * sc; flying = def.ai == "fly"
 	party = Enemies.I.party_in
-	maxhp = def.hp * (1.0 + 0.42 * lv) * (3.2 if el >= 0 else 1.0) * crowd(party) * Asc.hp(false); hp = maxhp
-	dm = 0.82 * (1.0 + 0.16 * lv) * (1.25 if el >= 0 else 1.0) * Asc.dmg()
+	tough = ramp(lv); maxhp = def.hp * tough * (3.2 if el >= 0 else 1.0) * crowd(party) * Asc.hp(false); hp = maxhp
+	dm = 0.85 * (1.0 + 0.24 * lv) * (1.25 if el >= 0 else 1.0) * Asc.dmg()
 	if not boss: dm *= lerpf(0.6, 1.0, clampf(lv / 1.5, 0.0, 1.0))   # the starter area forgives
 	position = p; net_pos = p; last_pos = p
 	var r: Array = def.rig
@@ -174,9 +180,9 @@ func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 		var mult := 1.0
 		if oil > 0.0: mult = 3.0; oil = 0.0
 		if wet > 0.0: wet = 0.0
-		else: burn = 3.5; burn_by = from; burn_dps = clampf(maxf(burn_dps, dmg * 0.22 * mult + 2.0), 0.0, maxhp * (0.02 if boss else 0.12))
+		else: burn = 3.5; burn_by = from; burn_dps = clampf(maxf(burn_dps, dmg * 0.22 * mult + 2.0 * sqrt(tough)), 0.0, maxhp * (0.012 if boss else 0.12))
 		chill = 0.0; frz = 0.0
-	if el & Mods.TOX: tox = 5.0; tox_by = from; tox_dps = clampf(tox_dps + dmg * 0.09 + 0.8, 0.0, maxhp * (0.012 if boss else 0.09))
+	if el & Mods.TOX: tox = 5.0; tox_by = from; tox_dps = clampf(tox_dps + dmg * 0.09 + 0.8 * sqrt(tough), 0.0, maxhp * (0.008 if boss else 0.09))
 	if el & Mods.ICE:
 		chill += (0.22 + dmg / maxhp * 1.5) * (2.0 if wet > 0.0 else 1.0) * (0.12 if boss else (0.5 if elite >= 0 else 1.0))
 		if chill >= 1.0: chill = 0.0; frz = 0.8 if boss else 2.2; wind = 0.0

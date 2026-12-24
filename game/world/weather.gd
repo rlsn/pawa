@@ -27,7 +27,7 @@ const K := {
 	"acid": {"n": "Acid Rain", "s": "Damage taken +30% outside", "d": "Armour melts: everybody in the open takes 30% more damage from everything. A roof keeps you dry.", "c": Color("b8f03a"), "all": 1.3, "wet": true, "as": 8, "v": {"rain": 0.9, "drop": Color(0.72, 1.0, 0.25, 0.7), "far": 300.0, "top": Color("5a6a2a"), "hor": Color("a8b84a"), "t": 0.75}},
 	"happy": {"n": "Happy Hour", "s": "Mana x2, shots spread", "d": "Your mana refills twice as fast. Nobody can shoot straight.", "c": Color("ff9ed8"), "mana": 1.0, "spread": 11.0, "as": 16, "v": {"bubbles": 1.0, "far": 700.0, "top": Color("ff7fb0"), "hor": Color("ffd08a"), "t": 0.6, "cover": 0.5}},
 	"clock": {"n": "Overclocked", "s": "Casting +30%, all faster", "d": "The whole city runs hot: everybody moves faster and fires 30% faster.", "c": Color("3df2ff"), "rate": 1.3, "speed": 0.15, "as": 4, "v": {"data": 1.0, "far": 520.0, "top": Color("1a1a5e"), "hor": Color("c05ae0"), "t": 0.6, "cover": 0.3}},
-	"blood": {"n": "Blood Moon", "s": "Hits heal, both ways", "d": "You heal 4% of the damage you deal. A monster heals by everything its hits take from you, up to 200 a hit, so don't get hit. They come in greater numbers and carry more coins.", "c": Color("ff3b4e"), "bite": 0.04, "gold": 1.5, "elite": 2.0, "more": 3, "as": 1, "v": {"far": 260.0, "near": 25.0, "top": Color("2a0512"), "hor": Color("86182a"), "t": 0.9, "sun": 0.7, "suncol": Color("ff6a5a"), "moon": 1.0, "cover": 0.3, "motes": 1.0}},
+	"blood": {"n": "Blood Moon", "s": "Hits heal, both ways", "d": "You heal 4% of the damage you deal, up to 10% of your max HP a second. A monster heals whenever it hurts you, the stronger ones more, so don't get hit. They come in greater numbers and carry more coins.", "c": Color("ff3b4e"), "bite": 0.04, "gold": 1.5, "elite": 2.0, "more": 3, "as": 1, "v": {"far": 260.0, "near": 25.0, "top": Color("2a0512"), "hor": Color("86182a"), "t": 0.9, "sun": 0.7, "suncol": Color("ff6a5a"), "moon": 1.0, "cover": 0.3, "motes": 1.0}},
 	"float": {"n": "Letting Go", "s": "Low gravity", "d": "Gravity takes a break. Everybody jumps far higher, falls slowly, and lobbed shots fly on and on.", "c": Color("ffb8d8"), "grav": 0.4, "as": 15, "v": {"up": 1.0, "far": 640.0, "top": Color("a890e8"), "hor": Color("ffd6ea"), "t": 0.65}},
 	"ash": {"n": "Eruption", "s": "Fire +40%, lava bombs", "d": "Fire deals 40% more damage. Lava bombs rain down and leave the ground burning.", "c": Color("ff5a24"), "el": {1: 1.4}, "ev": ["bomb", 2.4, 1.0], "as": 1, "v": {"ash": 1.0, "far": 220.0, "near": 18.0, "top": Color("2e1a1a"), "hor": Color("a8482a"), "t": 0.8, "sun": 0.7}},
 	"packet": {"n": "Packet Loss", "s": "Shots vanish or double", "d": "Every shot may get lost on the way, or arrive twice. Yours and theirs.", "c": Color("3dd8f5"), "lossy": true, "as": 15, "v": {"glitch": 1.0, "far": 420.0, "top": Color("10204a"), "hor": Color("4a6ae0"), "t": 0.5, "cover": 0.4}},
@@ -75,7 +75,7 @@ func _init() -> void:
 func _ready() -> void:
 	Net.on("weather", _on_weather); Net.on("wx", _on_event)
 	Net.on("wxask", _on_ask)
-	Net.on("bite", func(_f, a): var e = Enemies.I.by_id.get(a[0]); if Net.is_host and e and not e.dead: var had: float = e.hp; e.hp = minf(e.hp + clampf(a[1], 0.0, 200.0), e.maxhp); if e.hp - had >= 1.0: Net.cast_all("bitten", [a[0], e.hp - had]))
+	Net.on("bite", func(_f, a): var e = Enemies.I.by_id.get(a[0]); if Net.is_host and e and not e.dead: var had: float = e.hp; e.hp = minf(e.hp + clampf(a[1], 0.0, 200.0) * e.tough / maxf(e.dm, 1.0), e.maxhp); if e.hp - had >= 1.0: Net.cast_all("bitten", [a[0], e.hp - had]))
 	Net.on("bitten", func(_f, a): var e = Enemies.I.by_id.get(a[0]); if e: Fx.shell(e.center(), e.rad * 1.6, K.blood.c, 0.25); e.shown = 4.0; Fx.number(e.center() + Vector3.UP * e.half, a[1], K.blood.c, true, "+%d" % roundi(a[1])))
 
 # ------------------------------------------------------------------ asking about it
@@ -173,7 +173,7 @@ func _physics_process(dt: float) -> void:
 		var c: Array = clouds[i]
 		if clock > c[2]: clouds.remove_at(i); continue
 		if fmod(clock, 0.5) >= dt: continue
-		for e in Enemies.I.units: if not e.dead and not e.flying and e.position.distance_to(c[0]) < c[1] + e.rad * 0.5: e.take(c[3] * 0.5 * boost(c[4], e.position), c[4], Vector3.ZERO, 0)
+		for e in Enemies.I.units: if not e.dead and not e.flying and e.position.distance_to(c[0]) < c[1] + e.rad * 0.5: e.take(c[3] * 0.5 * e.tough * boost(c[4], e.position), c[4], Vector3.ZERO, 0)
 
 # ------------------------------------------------------------------ things that fall
 const FALL := {"bolt": [3.4, 1.15, 4], "star": [3.2, 1.35, 0], "spore": [4.2, 1.5, 8], "bomb": [3.8, 1.6, 1], "rock": [3.0, 1.3, 0]}      # radius, warning, element
@@ -262,16 +262,16 @@ func _land(f: Dictionary) -> void:
 			var d := World.I.cam_pos.distance_to(q); flash = maxf(flash, clampf(1.1 - d / 120.0, 0.25, 0.8)); Sfx.play("thunder", clampf(-2.0 - d * 0.12, -20.0, -2.0), randf_range(0.85, 1.15)); Fx.I.add_shake(0.35 / (1.0 + d * 0.08))
 		"star": Fx.boom(q, r, 0, c); Sfx.at("boom", q, -4.0, 1.3); Sfx.at("coin", q, 0.0); if Net.is_host: Game.host_drop(q + Vector3.UP, [], int(5 + lv * 3))
 		"rock": Fx.boom(q, r, 0, c); Sfx.at("break", q, 2.0, 0.7); Fx.debris(q, Color("5a4c5e"), 14, 10.0); Fx.I.add_shake(0.25 / (1.0 + World.I.cam_pos.distance_to(q) * 0.08))
-		"bomb": Fx.boom(q, r, 1, c); Sfx.at("boom", q, 0.0); Fx.debris(q, Color("3a2420"), 10, 10.0); Combat.I.add_zone("fire", q, r * 0.7, 4.0, (9.0 + lv) * Asc.weather(), 0, Combat.I.hostile_ctx(null, 1.0)); clouds.append([q, r * 0.7, clock + 4.0, 10.0 + lv * 5.0, 1])
-		"spore": Fx.shell(q, r, c, 0.5); Fx.smoke(q + Vector3.UP, c, 10, 2.6, 0.8); Sfx.at("splash", q, -8.0, 0.7); Combat.I.add_zone("tox", q, r, 6.0, (7.0 + lv) * Asc.weather(), 0, Combat.I.hostile_ctx(null, 1.0)); clouds.append([q, r, clock + 6.0, 9.0 + lv * 5.0, 8]); return
+		"bomb": Fx.boom(q, r, 1, c); Sfx.at("boom", q, 0.0); Fx.debris(q, Color("3a2420"), 10, 10.0); Combat.I.add_zone("fire", q, r * 0.7, 4.0, (9.0 + lv) * Asc.weather(), 0, Combat.I.hostile_ctx(null, 1.0)); clouds.append([q, r * 0.7, clock + 4.0, 10.0, 1])
+		"spore": Fx.shell(q, r, c, 0.5); Fx.smoke(q + Vector3.UP, c, 10, 2.6, 0.8); Sfx.at("splash", q, -8.0, 0.7); Combat.I.add_zone("tox", q, r, 6.0, (7.0 + lv) * Asc.weather(), 0, Combat.I.hostile_ctx(null, 1.0)); clouds.append([q, r, clock + 6.0, 9.0, 8]); return
 	var p := Game.player; var o := p.center() - q
 	if o.length() < r + 0.4 and f.by == 0:
 		if f.ev == "bolt": p.fx.shocked()
-		if not Game.has("umbrella"): if p.can_be_hit(): p.hurt((17.0 if f.ev != "star" else 14.0) * (1.0 + lv * 0.09) * Asc.weather(), el, (o.normalized() + Vector3.UP * 0.6) * 9.0, null)
+		if not Game.has("umbrella"): if p.can_be_hit(): p.hurt((17.0 if f.ev != "star" else 14.0) * (1.0 + lv * 0.18) * Asc.weather(), el, (o.normalized() + Vector3.UP * 0.6) * 9.0, null)
 		else: Fx.shell(p.center() + Vector3.UP * 0.6, 1.6, Color("6ab8ff"), 0.3); Sfx.play("bounce", -8.0); Fx.word(p.center() + Vector3.UP * 1.3, Loc.t("Blocked. Now get off the fire") if f.ev == "bomb" else Loc.t("Blocked"), Color("6ab8ff"), true)
 	for e in Enemies.I.units.duplicate():
 		if e.dead or e.center().distance_to(q) > r + e.rad: continue
-		var dmg: float = 34.0 * (1.0 + 0.42 * lv) * (2.0 if f.by != 0 else 1.0) * boost(el, e.position)
+		var dmg: float = 34.0 * e.tough * (2.0 if f.by != 0 else 1.0) * boost(el, e.position)
 		Fx.number(e.center() + Vector3.UP, dmg, c, f.by != 0); e.flash = 1.0; e.shown = 4.0
 		if Net.is_host: e.take(dmg, el, (e.center() - q).normalized() * 7.0 + Vector3.UP * 5.0, f.by)
 

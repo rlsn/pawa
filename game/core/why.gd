@@ -27,7 +27,7 @@ const SAYS := {
 	"no_shot": ["mod", "There is no shot in this cast for it to change."], "deaf": ["mod", "Does nothing for {0}: that one does not fly or hit in this way."], "deaf_part": ["mod", "Only part of it works on {0}."], "dup": ["mod", "Another module already does this. Twice changes nothing."],
 	"less": ["mod", "Costs {0} damage a round against one target."], "crowd": ["mod", "Nothing extra against one target, but {0} more a round against a group of five."],
 	"cap": ["limit", "{0} is already at its limit of {1}."], "cap_part": ["limit", "Only part of it counts: {0} stops at {1}."], "crit_full": ["limit", "Critical chance is already at 100%."], "floor": ["limit", "A round never gets shorter than {0} s."],
-	"many_shots": ["limit", "One cast stops at {0} shots. The rest is dropped."], "many_plays": ["limit", "One cast stops at {0} modules, copies included."], "deep": ["limit", "Copies of copies stop after {0} levels."], "div_cap": ["limit", "Multiplying stops at {0} times."],
+	"many_shots": ["limit", "One cast stops at {0} shots. The rest is dropped."], "thin": ["limit", "This cast has {0} shots. With more than 10, every one of them gets weaker: {1}% here."], "many_plays": ["limit", "One cast stops at {0} modules, copies included."], "deep": ["limit", "Copies of copies stop after {0} levels."], "div_cap": ["limit", "Multiplying stops at {0} times."],
 	"times": ["copy", "Plays {1} {0} times."], "div_end": ["copy", "There is nothing else in the row to multiply."], "div_mana": ["mana", "What follows it cannot be paid, so there is nothing to multiply."], "div_one": ["copy", "{0} cannot be multiplied and plays once."],
 	"copies": ["copy", "Copies {0} modules."], "copies_one": ["copy", "Copies {0}."], "copy_none": ["copy", "Finds nothing to copy."], "again": ["copy", "The row was already put back once in this cast."],
 	"trig_none": ["trig", "No shot follows, so there is nothing to set off."], "load_none": ["trig", "Nothing is left for it to set off. It flies as a plain shot."], "load_mana": ["mana", "What it should set off cannot be paid, so it flies as a plain shot."], "loads": ["trig", "Each one takes its own from the row:\n{0}"], "loads_empty": ["trig", "Nothing to set off:\n{0}"], "loads_some": ["trig", "{0}% of the time:\n{1}"], "load": ["trig", "Set off by {0}. Modifiers in front of that one do not reach it."],
@@ -205,6 +205,7 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 	# worth knowing
 	if s.has("borrow") and s.borrow[1] >= 0: why.append(now.call("borrow", ["borrow", s.borrow[1]]))
 	for c in ["cd_free", "rt_free"]: if often.call(c) > 0.99: why.append([c, s[c][1], s[c][2]])
+	if s.has("thin"): why.append(["thin", s.thin[1], s.thin[2]])
 	if s.has("times"): why.append(["times", s.times[1], s.times[2]])
 	if s.has("copies"): why.append(["copies_one", s.copies[2]] if s.copies[2] >= 0 else ["copies", s.copies[1]])
 	if s.has("lent") and s.lent[1] >= 0: why.append(now.call("lent", ["lent", s.lent[1]]))

@@ -146,7 +146,7 @@ func cast() -> Array:
 	hand.clear(); _skipped.clear()
 	if deck.all(func(i): return Mods.get_mod(slots[i]).has("gate")): discard.append_array(deck); deck.clear()      # a mark at the end is not worth a cast of its own
 	var cd: float = 0.0 if _cd0 else maxf(pot.delay + shot[3], 0.0)
-	wait_cast = maxf(cd, 0.016)
+	wait_cast = maxf(cd, FASTEST)
 	if deck.is_empty() or _wrapped:
 		_rt += _early; _early = 0.0; wait_rech = maxf(_rt, 0.0)
 		rech_total = maxf(wait_rech, 0.01)
@@ -162,8 +162,19 @@ func cast() -> Array:
 	if shot[1].is_empty():
 		if _starved: wait_cast = maxf(wait_cast, 0.15)
 		return []
-	shot.resize(3); _tame(shot)
+	shot.resize(3); _slim = pow(_count / crowd[0], -crowd[1]) if _count > crowd[0] else 1.0; _tame(shot)
+	if _slim < 1.0: _say("thin", _full, _count, 100.0 * _slim)
 	return shot
+
+## Diminishing returns. Copies of copies multiply each other, and without these the best builds end up a thousand times
+## stronger than good ones.
+const FASTEST := 0.0499              # twenty casts a second. A hair under 0.05, or rounding makes it wait one step longer
+static var crowd := [10.0, 0.7]      # beyond this many shots in one cast, pellets included, each is a little weaker
+static var _slim := 1.0               # what that leaves of each, for the cast made last
+var _full := -1                      # whose shot was the first beyond it
+static var heavy := [500.0, 0.4]     # beyond this much damage in one hit, only this power of the excess counts
+## What is heavy by nature may go to five times its own damage first.
+static func soft(d: float, own := 0.0) -> float: var h := maxf(heavy[0], own * 5.0); return d if d <= h else h * pow(d / h, heavy[1])
 
 func _timing(delay: float, last: bool) -> void:
 	## Whose delay or recharge did not change how long you wait. Both run at once after the last cast, so the shorter one is free.
@@ -193,6 +204,7 @@ static func _limit(m: Dictionary, shot: Array) -> Dictionary:
 	if int(m.get("fl", 0)) & Mods.F_NEWTON: m["dmul"] = m.get("dmul", 1.0) * (1.0 + 0.05 * minf(Mods.recoil([m, shot[1]]), 60.0))
 	cap(m)
 	if m.has("smul"): m.smul = maxf(m.smul, 0.03)
+	if _slim < 1.0: m["dmul"] = m.get("dmul", 1.0) * _slim
 	return m
 
 func _new_shot() -> Array:
@@ -343,7 +355,7 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 			if m.get("cd0", false): _cd0 = true
 			for _n in int(m.n):
 				if _count >= MAX_PROJ: _say("many_shots", _by, MAX_PROJ); break
-				_count += 1
+				_count += 1; if _count == int(crowd[0]) + 1: _full = _by
 				var kind: int = m.tk
 				var n: int = m.tn
 				if shot[0].has("_trig"):
@@ -624,6 +636,10 @@ static func _blast(r: float) -> float:
 	return n
 static func _within(r: float) -> float: return maxf(range(PACK.size()).filter(func(k): return _away(k) < r).size(), 1.0)
 
+static func _worth(x: float, own: float, k: float, cr: float, big: float) -> float:
+	## What is left of a hit after soft(), which the game applies last: k and the criticals come on top of this number later.
+	return (soft(x * k, own) * (1.0 - cr) + soft(x * k * big, own) * cr) / (k * (1.0 + cr * (big - 1.0))) if x > 0.0 else 0.0
+
 static func estimate(shot: Array, b := {}, af := {}) -> Dictionary:
 	## dmg: to one target that every part reaches, crits averaged in. pack: to a crowd of five together. heal in HP, ctrl in seconds.
 	## tags: what it also does and no number here counts. Checked against real shots in tools/test_play.gd.
@@ -642,7 +658,10 @@ static func estimate(shot: Array, b := {}, af := {}) -> Dictionary:
 		elif d.kind in ["shield", "slow"]: out.ctrl += life; out.tags["shield" if d.kind == "shield" else "slow"] = true
 		else:
 			var speed: float = d.s * m.get("smul", 1.0) * (1.3 if ak == "speed" else 1.0); var here: bool = d.type == Mods.T.STATIC; var ray: bool = d.kind in ["zap", "laser"]
-			var pierce: int = d.p + int(m.get("pierce", 0)); var one := hit; var all := hit; var ends := here or ray or fist or pierce == 0; var ends_all := here or ray or fist or pierce < LINE      # does it stop at a target, to split or send out thorns there?
+			var pierce: int = d.p + int(m.get("pierce", 0)); var far: bool = not here and not ray and not fist
+			var kk := (1.0 + minf(speed, 200.0) * 0.01 if fl & Mods.F_SPEED and far else 1.0) * (1.0 + minf(RANGE / maxf(speed, 1.0) * 1.1, 1.8) if fl & Mods.F_FAR and far else 1.0) * (1.7 if fl & Mods.F_NEAR and fist else 1.0); var cr := clampf(d.cr + m.get("crit", 0.0) + luck, 0.0, 1.0); var big := 4.0 if fl & Mods.F_CRITX else 2.0
+			hit = _worth(hit, d.d, kk, cr, big); boom = _worth(boom, d.xd, kk, cr, big)
+			var one := hit; var all := hit; var ends := here or ray or fist or pierce == 0; var ends_all := here or ray or fist or pierce < LINE      # does it stop at a target, to split or send out thorns there?
 			if ray and pierce > 0: ends = false; ends_all = pierce < LINE
 			var fly := func(r: float) -> float: return maxf(minf(life, r * size / maxf(speed, 0.1)), 0.0)
 			match d.kind:      # things that keep hitting, for as long as they stay in reach of one target
@@ -660,7 +679,7 @@ static func estimate(shot: Array, b := {}, af := {}) -> Dictionary:
 				"lunge": all = hit * PACK.filter(func(q): return absf(q.x) < d.reach * size * (1.0 + m.get("reach", 0.0)) + 0.6).size()
 				"slam": xr *= 1.0 + m.get("reach", 0.0)
 				"flare": one = hit + maxf(hit * 0.5, 3.0) * 2.0; all = hit + maxf(hit * 0.5, 3.0) * 2.0 * _within(1.8)      # two seconds where it burns
-				"fworks": one = hit + 8.0 * (maxf(8.0 + more * SPARK, 1.0) + 8.0) * mul; all = one
+				"fworks": one = hit + 8.0 * (_worth(maxf(8.0 + more * SPARK, 1.0) * mul, 8.0, kk, cr, big) + _worth(8.0 * mul, 8.0, kk, cr, big)); all = one
 				"orbital": hit += m.get("xdmg", 0.0) * mul; one = hit; all = hit * _blast(xr)
 				_:
 					if here: pass
@@ -679,7 +698,7 @@ static func estimate(shot: Array, b := {}, af := {}) -> Dictionary:
 			if parts > 0 and bursts:
 				if ends: one *= 1.0 + parts * 0.42
 				if ends_all: all *= 1.0 + parts * 0.42
-			if fl & Mods.F_ROOT and bursts: var thorn: float = (hit + boom) * 0.45 + 5.0 * b.get("dm", 1.0); one += thorn if ends else 0.0; all += thorn * 4.0 if ends_all else 0.0
+			if fl & Mods.F_ROOT and bursts: var thorn: float = _worth((hit + boom) * 0.45 + 5.0 * b.get("dm", 1.0), maxf(d.d, d.xd), kk, 0.0, big); one += thorn if ends else 0.0; all += thorn * 4.0 if ends_all else 0.0
 			var links: int = d.chain + int(m.get("chain", 0))
 			if links > 0 and (not here or d.kind == "cloud"): all += all * minf(links, PACK.size() - 1) * 0.6 if d.kind != "zap" or boom <= 0.0 else hit * minf(links, PACK.size() - 1) * 0.6
 			if fl & Mods.F_COPY and not here: all += hit * 4.4

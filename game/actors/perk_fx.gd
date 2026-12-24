@@ -32,8 +32,8 @@ func _exit_tree() -> void:
 	repel = []
 	for d in [ghosts, chutes]: for n in d.values(): n.queue_free()
 
-func power() -> float: return Game.dmg_mult() * (1.0 + 0.3 * Game.tier())      # perks keep up with the world
-func _ctx(dm: float, auth: bool, src: Node3D) -> Dictionary: return Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, randi(), dm, 1.0, 1.0, 0.0, Game.stat("crit") if auth else 0.0], auth, src)
+func power() -> float: return Game.dmg_mult()
+func _ctx(dm: float, auth: bool, src: Node3D) -> Dictionary: return Combat.world(Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, randi(), dm, 1.0, 1.0, 0.0, Game.stat("crit") if auth else 0.0], auth, src))
 
 # ------------------------------------------------------------------ every tick
 func step(dt: float) -> void:
@@ -171,7 +171,7 @@ func was_hit() -> void:
 	if not Game.has("letter") or letter_cd > 0.0: return
 	letter_cd = 1.0; var i: int = Mods.get_mod("spark").i; var l := []; var form := []
 	for k in 8: l.append([i, 0, 0.0, null]); form.append(k * 45.0)
-	P.send([2, [{"home": 9.0, "size": 1.3, "lmul": 3.0}, l, form], P.center(), (P.aim_flat() + Vector3.UP * 0.12).normalized(), randi(), 2.2 * power(), 0.45, 1.0, 0.0, Game.stat("crit")], {})
+	P.send([2, [{"home": 9.0, "size": 1.3, "lmul": 3.0}, l, form], P.center(), (P.aim_flat() + Vector3.UP * 0.12).normalized(), randi(), 2.2 * power(), 0.45, 1.0, 0.0, Game.stat("crit")], {}, true)
 	Sfx.play("shoot", -4.0, 0.7)
 
 # ------------------------------------------------------------------ killing
@@ -179,7 +179,7 @@ func killed(e: Enemy) -> void:
 	if Game.has("commis"):
 		for p in Game.powers: p.mana = minf(p.mana + p.pot.mana * 0.25, p.pot.mana); p.wait_rech = 0.0
 	if Game.has("rush") and Fx.I.now - dash_at < 1.0: P.dashes = minf(P.dashes + 1.0, 2.0 + Game.stat("dashes"))
-	if Game.has("sever"): blast(e.center(), 4.0 + e.rad, (20.0 + minf(e.maxhp, 4000.0) * 0.3) * Game.dmg_mult(), 0, 7.0, e.rig.glow)
+	if Game.has("sever"): blast(e.center(), 4.0 + e.rad, (20.0 + minf(e.maxhp / e.tough, 800.0) * 0.3) * Game.dmg_mult(), 0, 7.0, e.rig.glow)
 
 func airborne() -> bool: return not P.is_on_floor() and not P.swim and not P.down
 

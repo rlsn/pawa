@@ -126,7 +126,7 @@ func _on_cast(_from: int, a: Array) -> void:
 	if e == null: return
 	e.rig_fire()
 	var c := _ctx(e, a[4])
-	if a.size() > 5: c.dm *= a[5]
+	if a.size() > 5: c.dm *= a[5]; c["copy"] = maxi(Sigs._shots(a[1]), 1)      # somebody's own build
 	Combat.I.cast(c, a[1], a[2], a[3])
 	Sfx.at("ecast", a[2], -9.0)
 
