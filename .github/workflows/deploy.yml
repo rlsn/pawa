@@ -40,3 +40,6 @@ jobs:
           node prepare.mjs ../build/web && npx --yes wrangler@4.61.1 deploy
       - name: Check it is live
         run: curl -fsS --retry 8 --retry-delay 5 --retry-all-errors -o /dev/null https://pawa.dev/ && node cloudflare/test.js rooms.pawa.dev
+      - name: Tell search engines
+        continue-on-error: true
+        run: "[ ! -f build/web/indexnow.json ] || curl -sS -m 20 -w '%{http_code}\\n' -H 'Content-Type: application/json; charset=utf-8' -d @build/web/indexnow.json https://api.indexnow.org/indexnow"

@@ -65,6 +65,7 @@ var dash_dir := Vector3.ZERO
 var dash_hit := {}
 var woken := false
 var watched := false
+var restored := false          # has died once already, see Weather "backup"
 
 func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> void:
 	eid = id; type = t; level = lv; elite = el; deck = dk; home = p
@@ -77,7 +78,8 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	if not boss: dm *= lerpf(0.6, 1.0, clampf(lv / 1.5, 0.0, 1.0))   # the starter area forgives
 	position = p; net_pos = p; last_pos = p
 	var r: Array = def.rig
-	rig = Rig.new().build(r[0], Color(r[1]), Color(r[2]), Color(r[3]), Color(r[4]) if el < 0 else EnemyDB.ELITE[el].c, sc * def.get("k", 1.0))
+	if type == "fake": rig = Look.of(_who()); rig.scale *= sc; rig.swim = p.x > 1900.0; rig.under = rig.swim
+	else: rig = Rig.new().build(r[0], Color(r[1]), Color(r[2]), Color(r[3]), Color(r[4]) if el < 0 else EnemyDB.ELITE[el].c, sc * def.get("k", 1.0))
 	add_child(rig)
 	if el >= 0: aura = Color(EnemyDB.ELITE[el].c, 0.9)
 	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": def.get("delay", 0.5), "rech": def.get("rech", 1.5) * 0.72, "mana": 9999, "regen": 999, "cap": dk.size(), "spread": 3.0, "always": "", "affix": {}}, dk)
@@ -87,6 +89,10 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	_hitbox(rad + 0.18, half)
 	ai_t = randf() * 0.4; idle_t = randf_range(0.4, 1.2)
 	Fx.shell(center(), rad * 2.4, Color("ff4060") if el < 0 else EnemyDB.ELITE[el].c, 0.35)
+
+func _who() -> Node3D:
+	## The same friend on every screen.
+	var l := Game.players(); l.sort_custom(func(a, b): return a.pid < b.pid); return l[eid % l.size()] if not l.is_empty() else null
 
 func _hitbox(r: float, hh: float) -> void:
 	body = AnimatableBody3D.new(); body.sync_to_physics = false
@@ -168,7 +174,7 @@ func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 func host_tick(dt: float) -> void:
 	burn = maxf(burn - dt, 0.0); tox = maxf(tox - dt, 0.0); wet = maxf(wet - dt, 0.0); oil = maxf(oil - dt, 0.0); frz = maxf(frz - dt, 0.0); stun = maxf(stun - dt, 0.0)
 	chill = maxf(chill - dt * 0.12, 0.0); var wx := Weather.I.at(position)
-	if wx.has("wet"): wet = maxf(wet, 0.6); burn = maxf(burn - dt, 0.0)
+	if wx.has("wet") or position.x > 1900.0 and Geo.realm_at(position.x, position.z) == 3: wet = maxf(wet, 0.6); burn = maxf(burn - dt, 0.0)
 	elif wx.has("dry"): wet = 0.0; if burn > 0.0: burn += dt * 0.5
 	if burn > 0.0: hp -= burn_dps * dt
 	else: burn_dps = 0.0
@@ -257,7 +263,7 @@ func _charge(dt: float, to: Vector3, dist: float) -> bool:
 	dash_t -= dt
 	if dash_t > 0.0 or wind > 0.0 or not grounded and not flying or dist < 4.0 or dist > 19.0 or not _sees(): return false
 	dash_t = def.dash * randf_range(0.8, 1.3); dash_w = 0.7; dash_dir = to.normalized() if flying else Vector3(to.x, 0, to.z).normalized()
-	Net.cast_all("wind", [eid, 0.7]); Net.cast_all("line", [eid, Vector3(position.x, World.I.height(position.x, position.z) + 0.1, position.z), Vector3(to.x, 0, to.z).normalized(), 17.0, rad * 1.5, 0.7, 0.0, 0])
+	Net.cast_all("wind", [eid, 0.7]); var up := flying and position.x > 1900.0; Net.cast_all("line", [eid, center() if up else Vector3(position.x, World.I.height(position.x, position.z) + 0.1, position.z), dash_dir if up else Vector3(to.x, 0, to.z).normalized(), 17.0, rad * (1.5 if not up else 1.1), 0.7, 0.0, 0])
 	return true
 
 func _blink(dt: float, dist: float) -> void:
@@ -290,7 +296,7 @@ func _sees() -> bool:
 
 func _retarget() -> void:
 	var best: float = (62.0 if target == null else 85.0) * (Weather.I.at(position).get("see", 1.0) if not boss else 1.0); var b: Node3D = null
-	for p in Game.players():
+	for p in Sigs.I.prey():
 		if p.down: continue
 		var d: float = p.global_position.distance_to(global_position) * (0.75 if p == target else 1.0)
 		if d < best: best = d; b = p
@@ -328,7 +334,10 @@ func _physics(want: Vector3, dt: float) -> void:
 	if flying:
 		vel = vel.lerp(want, 1.0 - exp(-dt * 2.6))
 		if frozen: vel.y -= 20.0 * dt
-		position += (vel + kbv) * dt
+		var was := position; position += (vel + kbv) * dt
+		if position.x > 1900.0:      # the hidden places have walls and a ceiling
+			position.y = minf(position.y, World.I.roof(position.x, position.z) - 1.2)
+			if Geo.realm_at(was.x, was.z) == 2 and World.I.blocked(position.x, position.z) and not World.I.blocked(was.x, was.z): position.x = was.x; position.z = was.z
 		position.y = maxf(position.y, maxf(World.I.height(position.x, position.z), 0.0) + 1.4)
 		if World.I.blocked(position.x, position.z) and position.y < World.I.height(position.x, position.z) + 12.0: position.y += 9.0 * dt
 		return

@@ -32,6 +32,7 @@ add("Chaotic", "potential"); keys.pop("%s %s", None)
 game = read("core/game.gd")
 for m in re.finditer(r'\["([A-Z][^"]*)", ' + STR + ", [{C]", game): add(m[1], "perk/drink"); add(m[2], "perk/drink")
 geo = read("world/geo.gd")
+for x in re.findall(STR, re.search(r"HINT := \[(.*?)\]\n", read("world/realms.gd"))[1]) + re.findall(STR, " ".join(re.findall(r'\["", ("(?:Log out|LOG OUT)[^\]]*)\]', read("world/pois.gd")))): add(x, "hidden place")
 for n in ("BIOME_NAME", "BIOME_SUB"): [add(x, "place") for x in re.findall(STR, re.search(n + r" := \[(.*?)\]", geo)[1])]
 for x in re.findall(r'"n": ' + STR, geo): add(x, "place")
 for n in ("BOSS_NAME", "BOSS_SUB"): [add(x, "boss") for x in re.findall(r'": ' + STR, re.search(n + r" := \{(.*?)\}", geo)[1])]
@@ -51,7 +52,8 @@ for x in re.findall(STR, re.search(r"TIPS := \[(.*?)\]\n", read("ui/load_ui.gd")
 for x in re.findall(r'\["\w+", "([^"]+)", \[', read("ui/hud.gd")): add(x, "first steps")
 menu = read("ui/menu_ui.gd")
 for x in re.findall(r'\["\w+", (?:"Continue" if old else )?"([^"]+)", (?:Loc|"")', menu): add(x, "menu")
-add("Continue", "menu"); add("New game", "menu"); add("Click again to erase everything", "menu")
+for x in ["Continue", "New game", "Save this world", "Quit", "Save and quit"]: add(x, "menu")
+for x in ["saves", "join"]: keys.pop(x, None)      # names of pages, caught by the pattern above
 b = read("ui/build_ui.gd")
 for x in re.findall(STR, re.search(r"TABS := \[(.*?)\]", b)[1]): add(x, "tab")
 for x in re.findall(r'\["([A-Z][a-z ]+)", ', b): add(x, "stat")

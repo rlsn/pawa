@@ -31,9 +31,18 @@ const K := {
 	"float": {"n": "Letting Go", "d": "Gravity takes a break. Everybody jumps far higher, falls slowly, and lobbed shots fly on and on.", "c": Color("ffb8d8"), "grav": 0.4, "as": 15, "v": {"up": 1.0, "far": 640.0, "top": Color("a890e8"), "hor": Color("ffd6ea"), "t": 0.65}},
 	"ash": {"n": "Eruption", "d": "Fire deals 40% more damage. Lava bombs rain down and leave the ground burning.", "c": Color("ff5a24"), "el": {1: 1.4}, "ev": ["bomb", 2.4, 1.0], "as": 1, "v": {"ash": 1.0, "far": 220.0, "near": 18.0, "top": Color("2e1a1a"), "hor": Color("a8482a"), "t": 0.8, "sun": 0.7}},
 	"packet": {"n": "Packet Loss", "d": "Every shot may get lost on the way, or arrive twice. Yours and theirs.", "c": Color("3dd8f5"), "lossy": true, "as": 15, "v": {"glitch": 1.0, "far": 420.0, "top": Color("10204a"), "hor": Color("4a6ae0"), "t": 0.5, "cover": 0.4}},
+	# the hidden places have two each: one that nature would do, and one that it would not
+	"jet": {"n": "Jet Stream", "d": "A river of wind runs through the islands and everybody weighs less. Jump with it and you cross any gap.", "c": Color("9fd8ff"), "wind": 1.5, "grav": 0.55, "as": 2, "v": {"wind": 1.0, "far": 640.0, "top": Color("5f9fe8"), "hor": Color("eaf6ff"), "t": 0.4, "cover": 0.55}},
+	"backup": {"n": "Automatic Backup", "d": "Everything is saved. Half of the monsters that die are restored a moment later, and what they drop the second time is worth double.", "c": Color("7fa8ff"), "restore": 0.5, "as": 15, "v": {"data": 1.0, "glitch": 0.35, "far": 560.0, "top": Color("3d4fa8"), "hor": Color("c9d4ff"), "t": 0.55, "cover": 0.4}},
+	"tremor": {"n": "Tremors", "d": "The mountain turns over in its sleep. Rocks come down where the dust trickles, on you and on them.", "c": Color("d8a070"), "ev": ["rock", 2.0, 0.8], "as": 16, "v": {"ash": 0.5, "far": 200.0, "top": Color("000000"), "hor": Color("4a3626"), "t": 0.5}},
+	"lights": {"n": "Somebody Found the Switch", "d": "Every lamp in the caves comes on at once. You see everything. Everything sees you, from much further away.", "c": Color("ffe9a0"), "see": 1.8, "lit": 1.0, "as": 4, "v": {"lit": 1.0, "far": 330.0, "top": Color("6a6050"), "hor": Color("8a7c64"), "t": 0.6}},
+	"undertow": {"n": "Undertow", "d": "The water is going somewhere and takes you along. Swim with it, or hold on to something.", "c": Color("4ab0d8"), "wind": 1.0, "as": 16, "v": {"wind": 0.2, "dust": 0.0, "far": 120.0, "top": Color("0a3a5a"), "hor": Color("1f6a8a"), "t": 0.5}},
+	"fizz": {"n": "Sparkling Water", "d": "Somebody opened the sea. There is air to breathe everywhere, mana refills faster, and explosions reach 30% further.", "c": Color("c8f8ff"), "air": true, "mana": 0.6, "blast": 1.3, "as": 1, "v": {"bubbles": 1.0, "lit": 0.6, "far": 170.0, "top": Color("5ad0e0"), "hor": Color("7fe0ea"), "t": 0.6}},
 }
 const SHARED := {"clear": 7.0, "rain": 2.0, "storm": 2.4, "fog": 1.4, "gale": 1.6, "heat": 1.6, "stars": 1.2}
-const OWN := ["rainbow", "spores", "blizzard", "devils", "acid", "happy", "clock", "blood", "float", "ash", "packet"]
+const OWN := ["rainbow", "spores", "blizzard", "devils", "acid", "happy", "clock", "blood", "float", "ash", "packet", "jet", "tremor", "undertow"]
+const ALSO := {Geo.B.CLOUD: "backup", Geo.B.CAVE: "lights", Geo.B.DEEP: "fizz"}      # the second one of a hidden place
+static func home(id: String) -> int: return ALSO.find_key(id) if id in ALSO.values() else OWN.find(id)
 const OWN_WEIGHT := 5.0
 const COUNTER := {"rain": ["umbrella"], "storm": ["soles", "rod", "umbrella"], "heat": ["spf"], "stars": ["umbrella"], "spores": ["shots"], "blizzard": ["umbrella", "frost"], "acid": ["umbrella"], "ash": ["spf", "umbrella"], "devils": ["chute", "landing"], "float": ["chute"]}      # perks that turn it around
 const SECS := [80.0, 150.0]
@@ -55,7 +64,7 @@ var clock := 0.0
 var flash := 0.0
 var rng := RandomNumberGenerator.new()
 # what the sky eases toward
-var look := {"rain": 0.0, "far": 860.0, "near": 60.0, "t": 0.0, "sun": 1.0, "cover": 0.46, "wind": 0.0, "stars": 0.0, "bow": 0.0, "moon": 0.0, "glitch": 0.0, "snow": 0.0, "dust": 0.0, "bubbles": 0.0, "data": 0.0, "up": 0.0, "ash": 0.0, "motes": 0.0}
+var look := {"rain": 0.0, "far": 860.0, "near": 60.0, "t": 0.0, "sun": 1.0, "cover": 0.46, "wind": 0.0, "stars": 0.0, "bow": 0.0, "moon": 0.0, "glitch": 0.0, "snow": 0.0, "dust": 0.0, "bubbles": 0.0, "data": 0.0, "up": 0.0, "ash": 0.0, "motes": 0.0, "lit": 0.0}
 var top := Color.WHITE; var hor := Color.WHITE; var drop := Color(0.75, 0.87, 1.0, 0.6); var suncol := Color.WHITE; var sunk := 0.0
 var amb: Array[AudioStreamPlayer] = []
 
@@ -65,7 +74,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	Net.on("weather", _on_weather); Net.on("wx", _on_event)
-	Net.on("wxask", func(_f, a): if Net.is_host and not Game.practice and K.has(a[1]) and a[0] >= 0 and a[0] < kind.size() and kind[a[0]] != a[1]: change(a[0], a[1], 45.0))
+	Net.on("wxask", _on_ask)
 	Net.on("bite", func(_f, a): var e = Enemies.I.by_id.get(a[0]); if Net.is_host and e and not e.dead: e.hp = minf(e.hp + clampf(a[1], 0.0, 200.0), e.maxhp); Fx.shell(e.center(), e.rad * 1.6, K.blood.c, 0.25))
 	for f in ["amb_rain", "amb_wind"]:
 		var p := AudioStreamPlayer.new(); p.volume_db = -80.0; add_child(p); amb.append(p); Sfx._stream(p, f)
@@ -88,6 +97,7 @@ func boost(el: int, p: Vector3, dry := false) -> float:
 
 static func odds(b: int) -> Dictionary:
 	## Every kind that happens in a biome, and how likely.
+	if ALSO.has(b): return {OWN[b]: OWN_WEIGHT, ALSO[b]: OWN_WEIGHT, "clear": 4.0}
 	var o := {OWN[b]: OWN_WEIGHT}
 	for k in SHARED: if not k in NEVER.get(b, []): o[k] = SHARED[k]
 	return o
@@ -113,18 +123,27 @@ func change(b: int, k: String, secs := 0.0) -> void:
 	## Host only.
 	Net.cast_all("weather", [b, k, secs if secs > 0.0 else rng.randf_range(SECS[0], SECS[1]), _pick(b, k), rng.randf() * TAU])
 
+const CALLED := 45.0
+func _on_ask(_f: int, a: Array) -> void:
+	## Somebody calls for weather. If it is here already, it stays longer.
+	if not Net.is_host or not K.has(a[1]) or a[0] < 0 or a[0] >= kind.size() or kind[a[0]] == a[1] and left[a[0]] > CALLED - 3.0: return
+	if not Game.practice: change(a[0], a[1], CALLED); return
+	var back: String = next[0] if left[0] <= CALLED else kind[0]      # in the practice room it covers everything, and then what you chose returns
+	set_all(a[1]); left.fill(CALLED); next.fill(back)
+
 func set_all(k: String) -> void:      # practice room and tests
 	here = k      # the game stands still behind the pause menu
 	for b in kind.size(): _on_weather(0, [b, k, 1e6, k, ang[b]])
 
 func _on_weather(_f: int, a: Array) -> void:
 	if not K.has(a[1]) or not K.has(a[3]): return
-	kind[a[0]] = a[1]; left[a[0]] = a[2]; next[a[0]] = a[3]; ang[a[0]] = a[4]
-	if Game.player and a[0] == at_biome: _tell(a[0])
+	var news: bool = kind[a[0]] != a[1]; kind[a[0]] = a[1]; left[a[0]] = a[2]; next[a[0]] = a[3]; ang[a[0]] = a[4]
+	if news and Game.player and a[0] == at_biome: _tell(a[0])
 
 func sync() -> Array: return [kind, next, left, ang]
 func apply(a: Array) -> void:
 	if a.size() < 4 or a[0].size() != kind.size() or not a[0].all(func(k): return K.has(k)): return
+	if [1, 2, 3].any(func(i): return not a[i] is Array or a[i].size() != kind.size()) or not a[1].all(func(k): return K.has(k)): return
 	kind = a[0].duplicate(); next = a[1].duplicate(); left = a[2].duplicate(); ang = a[3].duplicate(); at_biome = -1
 
 func _tell(b: int) -> void:
@@ -142,6 +161,9 @@ func _physics_process(dt: float) -> void:
 		for b in kind.size():
 			left[b] -= dt
 			if left[b] <= 0.0 and Net.is_host: change(b, next[b])
+	elif left[0] <= CALLED:
+		for b in kind.size(): left[b] -= dt
+		if left[0] <= 0.0: set_all(next[0])
 	var p := Game.player; var bi := World.I.biome(p.global_position.x, p.global_position.z); here = kind[bi]
 	if bi != at_biome: at_biome = bi; if here != "clear" and not Game.practice: _tell(bi)
 	_fall(dt); _devils(dt)
@@ -154,14 +176,15 @@ func _physics_process(dt: float) -> void:
 		for e in Enemies.I.units: if not e.dead and not e.flying and e.position.distance_to(c[0]) < c[1] + e.rad * 0.5: e.take(c[3] * 0.5 * boost(c[4], e.position), c[4], Vector3.ZERO, 0)
 
 # ------------------------------------------------------------------ things that fall
-const FALL := {"bolt": [3.4, 1.15, 4], "star": [3.2, 1.35, 0], "spore": [4.2, 1.5, 8], "bomb": [3.8, 1.6, 1]}      # radius, warning, element
-const FALL_COL := {"bolt": Color("b7a0ff"), "star": Color("ffe9a8"), "spore": Color("a6e04a"), "bomb": Color("ff7a2f")}
+const FALL := {"bolt": [3.4, 1.15, 4], "star": [3.2, 1.35, 0], "spore": [4.2, 1.5, 8], "bomb": [3.8, 1.6, 1], "rock": [3.0, 1.3, 0]}      # radius, warning, element
+const FALL_COL := {"bolt": Color("b7a0ff"), "star": Color("ffe9a8"), "spore": Color("a6e04a"), "bomb": Color("ff7a2f"), "rock": Color("d8a070")}
 
+func _calm(p: Vector3) -> bool: return Enemies.I.in_town(p) and not Game.practice      # nothing falls on towns, except the one you practise in
 func _make(dt: float) -> void:
 	var all := Game.players().filter(func(p): return not p.down)
 	for i in all.size():
 		var p: Node3D = all[i]; var pos: Vector3 = p.global_position; var k := at(pos)
-		if not k.has("ev") or Enemies.I.in_town(pos) or all.slice(0, i).any(func(q): return q.global_position.distance_to(pos) < 30.0): continue      # friends share their bad weather
+		if not k.has("ev") or _calm(pos) or all.slice(0, i).any(func(q): return q.global_position.distance_to(pos) < 30.0): continue      # friends share their bad weather
 		var t: float = ev_t.get(p.pid, 1.5) - dt; ev_t[p.pid] = t
 		if t > 0.0: continue
 		ev_t[p.pid] = k.ev[1] + rng.randf_range(-k.ev[2], k.ev[2]); _aim(k.ev[0], p)
@@ -177,8 +200,9 @@ func _aim(ev: String, p: Node3D) -> void:
 		var near := rng.randf() < 0.36; var a := rng.randf() * TAU; var d := rng.randf_range(0.0, 5.0) if near else rng.randf_range(9.0, 42.0)
 		pos += Vector3(cos(a), 0, sin(a)) * d + ((p.velocity * rng.randf_range(0.0, 1.0)) if near else Vector3.ZERO) * Vector3(1, 0, 1)
 	var g := World.I.height(pos.x, pos.z)
-	if Enemies.I.in_town(Vector3(pos.x, g, pos.z)) or g < -20.0: return
-	pos.y = maxf(World.I.ground_ray(Vector3(pos.x, g, pos.z), 60.0, 62.0), 0.0) if ev != "devil" else maxf(g, 0.0)      # roofs catch what falls
+	if _calm(pos) or g < -20.0: return
+	if pos.x > 1900.0: if World.I.blocked(pos.x, pos.z): return
+	pos.y = g if pos.x > 1900.0 else maxf(World.I.ground_ray(Vector3(pos.x, g, pos.z), 60.0, 62.0), 0.0) if ev != "devil" else maxf(g, 0.0)      # roofs catch what falls
 	Net.cast_all("wx", [ev, pos, by, rng.randf() * TAU, at_id])
 
 func _on_event(_f: int, a: Array) -> void:
@@ -196,7 +220,8 @@ func _fall(dt: float) -> void:
 			"bolt": if near and randf() < 0.35: var u := Fx.rv() * Vector3(2.6, 0.4, 2.6); Fx.beam(q + u, q + u + Vector3(randf_range(-0.4, 0.4), randf_range(0.6, 1.9), randf_range(-0.4, 0.4)), FALL_COL.bolt, 0.08, 0.12)
 			"spore": if near and randf() < 0.5: Fx.p(q + Fx.rv() * 1.2 * (1.0 + f.t), Vector3(0, 1.0 + f.t, 0), FALL_COL.spore, 0.7, 0.22, 0.05)
 			_:
-				var from := q + Vector3(cos(f.a) * 22.0, 62.0, sin(f.a) * 22.0); var k: float = clampf((f.t - (f.dur - 0.75)) / 0.75, 0.0, 1.0); var k0: float = clampf(k - dt * 2.2, 0.0, 1.0)
+				var from := q + Vector3(cos(f.a) * 22.0, 62.0, sin(f.a) * 22.0) if f.ev != "rock" else Vector3(q.x, minf(World.I.roof(q.x, q.z), q.y + 60.0), q.z); if f.ev == "rock" and near and randf() < 0.6: Fx.p(from + Fx.rv() * 1.5, Vector3(0, -6, 0), Color(0.6, 0.5, 0.42, 0.8), 0.9, 0.12, 0.08, 14.0)
+				var k: float = clampf((f.t - (f.dur - 0.75)) / 0.75, 0.0, 1.0); var k0: float = clampf(k - dt * 2.2, 0.0, 1.0)
 				if k > 0.0 and near:
 					var c: Color = FALL_COL[f.ev]; Fx.beam(from.lerp(q, k0), from.lerp(q, k), c, 0.7, 0.35); Fx.p(from.lerp(q, k), Vector3.ZERO, c, 0.4, 0.9 if f.ev == "bomb" else 0.6, 0.05)
 					if f.ev == "bomb": Fx.p(from.lerp(q, k) + Fx.rv() * 0.4, Vector3.UP, Color(0.25, 0.2, 0.2, 0.6), 0.9, 0.5, 1.2, 0.0, 1.0, 0.0, 0.0, 2.0)
@@ -211,6 +236,7 @@ func _land(f: Dictionary) -> void:
 			Fx.sparks(q, c, 22, 14.0); Fx.shell(q, r, c, 0.3); Fx.light(q + Vector3.UP * 2.0, c, 7.0, 26.0, 0.3)
 			var d := World.I.cam_pos.distance_to(q); flash = maxf(flash, clampf(1.1 - d / 120.0, 0.25, 0.8)); Sfx.play("thunder", clampf(-2.0 - d * 0.12, -20.0, -2.0), randf_range(0.85, 1.15)); Fx.I.add_shake(0.35 / (1.0 + d * 0.08))
 		"star": Fx.boom(q, r, 0, c); Sfx.at("boom", q, -4.0, 1.3); Sfx.at("coin", q, 0.0); if Net.is_host: Game.host_drop(q + Vector3.UP, [], int(5 + lv * 3))
+		"rock": Fx.boom(q, r, 0, c); Sfx.at("break", q, 2.0, 0.7); Fx.debris(q, Color("5a4c5e"), 14, 10.0); Fx.I.add_shake(0.25 / (1.0 + World.I.cam_pos.distance_to(q) * 0.08))
 		"bomb": Fx.boom(q, r, 1, c); Sfx.at("boom", q, 0.0); Fx.debris(q, Color("3a2420"), 10, 10.0); Combat.I.add_zone("fire", q, r * 0.7, 4.0, (9.0 + lv) * Asc.weather(), 0, Combat.I.hostile_ctx(null, 1.0)); clouds.append([q, r * 0.7, clock + 4.0, 10.0 + lv * 5.0, 1])
 		"spore": Fx.shell(q, r, c, 0.5); Fx.smoke(q + Vector3.UP, c, 10, 2.6, 0.8); Sfx.at("splash", q, -8.0, 0.7); Combat.I.add_zone("tox", q, r, 6.0, (7.0 + lv) * Asc.weather(), 0, Combat.I.hostile_ctx(null, 1.0)); clouds.append([q, r, clock + 6.0, 9.0 + lv * 5.0, 8]); return
 	var p := Game.player; var o := p.center() - q
