@@ -511,6 +511,9 @@ func host_tick(dt: float) -> void:
 	while i < queue.size():
 		if queue[i][0] <= bt: var f: Callable = queue[i][1]; queue.remove_at(i); f.call()
 		else: i += 1
+	if queue.is_empty():      # a new host has the state but not what was to end it
+		winding = false
+		if mode == "tape": _act("mode", [""])
 	if al.is_empty(): return
 	target = al[0]
 	for p in al: if p.global_position.distance_to(position) < target.global_position.distance_to(position): target = p

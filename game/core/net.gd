@@ -131,7 +131,7 @@ func _ctl(s: String) -> void:
 		"welcome":
 			if not m.has("asc"): _drop("The room server is being updated. Try again in a few minutes"); return      # it would lose the password and the ascension level
 			my_id = int(m.id); host_id = int(m.host); is_host = my_id == host_id; room = str(m.room); title = str(m.get("name", "")); asc = clampi(int(m.get("asc", 0)), 0, 10); world = str(m.get("world", ""))
-			if world == "": world = _mine if _mine != "" else "r" + room.to_lower()      # an older server
+			if world == "": world = _mine if _mine != "" else "room" + room.to_lower()      # an older server
 			online = true; connecting = false
 			for p in m.peers: peers[int(p.id)] = {"name": str(p.name), "color": int(p.color)}
 			joined.emit()

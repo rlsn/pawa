@@ -12,8 +12,9 @@
 - Worlds save themselves. Up to three stay in your browser with everything in them: your things, bosses, chests, shops, weather and whatever lies on the ground. Go on alone or open any of them as a room, whichever way it started. "Continue" on the title screen shows them.
 - In a room, everybody has the save, not only the host. Whoever opens that world again, the others find their own things in it. With three saves in use you choose which one a new world replaces; nothing is erased by itself.
 - Your game from earlier versions becomes the first save.
+- With the game open in two tabs, only the newer one saves, so they cannot overwrite each other.
 - [pawa.dev/guide](https://pawa.dev/guide) says what the game is, in English, Chinese and Japanese, for people and for search engines.
-- Fixed: a rare error when you quit while shots were still flying.
+- Fixed: a rare error when you quit while shots were still flying, coins that vanished from view in one direction, and bosses that could not touch you after you lost the connection.
 
 ## 0.3.0
 

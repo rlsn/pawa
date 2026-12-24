@@ -121,10 +121,12 @@ func cast() -> Array:
 	shot.resize(3); _tame(shot)
 	return shot
 
+static func cap(m: Dictionary) -> void:
+	for k in CAPS: if m.has(k): m[k] = minf(m[k], CAPS[k]) if CAPS[k] is float else mini(int(m[k]), CAPS[k])
 func _tame(shot: Array) -> void:
 	## Copies multiply quickly. These limits keep one cast from filling the world.
 	if int(shot[0].get("fl", 0)) & Mods.F_NEWTON: shot[0]["dmul"] = shot[0].get("dmul", 1.0) * (1.0 + 0.05 * minf(Mods.recoil(shot), 60.0))
-	for k in CAPS: if shot[0].has(k): shot[0][k] = minf(shot[0][k], CAPS[k]) if CAPS[k] is float else mini(int(shot[0][k]), CAPS[k])
+	cap(shot[0])
 	if shot[0].has("smul"): shot[0].smul = maxf(shot[0].smul, 0.03)
 	for p in shot[1]: if p[3] != null: _tame(p[3])
 

@@ -8,7 +8,7 @@ const DASH_R := 2.3            # how close to your dash a shot has to be to go b
 const FROST_R := 7.0
 const REPEL_R := 5.0
 const CHARGE := 25.0           # metres of running per lightning
-const NOT_FOR_INTERNS := ["blink", "tele", "drone", "swing", "whirl", "lunge", "slam"]
+const NOT_FOR_INTERNS := ["blink", "tele", "drone", "swing", "whirl", "lunge", "slam", "again"]
 
 static var repel: Array = []   # everybody enemy shots bend away from
 
@@ -131,6 +131,7 @@ func blink_to(d: Vector3) -> Vector3:
 		var h := Combat.I._ray(q + Vector3.UP * 2.6, q + Vector3.DOWN * 0.2, 1 | 8)
 		if h: q.y = h.position.y + 0.05
 		if World.I.blocked(q.x, q.z) and q.y < g + 2.5: continue
+		if not Realms.inside(q): continue
 		var s := PhysicsShapeQueryParameters3D.new(); s.shape = c; s.collision_mask = 1 | 8; s.transform = Transform3D(Basis(), q + Vector3.UP * 0.95)
 		if sp.intersect_shape(s, 1).is_empty(): return q
 	return Vector3.INF

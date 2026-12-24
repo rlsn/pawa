@@ -49,7 +49,7 @@ func _ready() -> void:
 	isle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; isle_mat.vertex_color_use_as_albedo = true; isle_mat.vertex_color_is_srgb = true
 	var n := MeshInstance3D.new(); n.mesh = m.mesh(); n.material_override = isle_mat; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; isle.add_child(n)
 	for k in 9: var l := OmniLight3D.new(); l.visible = false; l.light_specular = 0.0; l.omni_attenuation = 1.1; add_child(l); lamps.append(l)
-	var cl := CanvasLayer.new(); cl.layer = 40; add_child(cl); cl.add_child(veil); veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); veil.mouse_filter = Control.MOUSE_FILTER_IGNORE; veil.color = Color(0, 0, 0, 0); veil.visible = false
+	var cl := CanvasLayer.new(); cl.layer = 4; add_child(cl); cl.add_child(veil); veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); veil.mouse_filter = Control.MOUSE_FILTER_IGNORE; veil.color = Color(0, 0, 0, 0); veil.visible = false
 
 func _sheet(mode: int, p: Vector3, size: float, sub: int, a: Color, b: Color) -> MeshInstance3D:
 	var q := PlaneMesh.new(); q.size = Vector2(size, size); q.subdivide_width = sub; q.subdivide_depth = sub; var n := MeshInstance3D.new(); n.mesh = q; n.position = p; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -67,6 +67,10 @@ func _mix(H: PackedFloat32Array, k: int, fx: float, fz: float) -> float:
 func blocked(x: float, z: float) -> bool:
 	var r := Geo.realm_at(x, z); var c: Vector2 = Geo.REALMS[r].c; var i := int((x - c.x + Geo.RHALF) * 0.25); var j := int((z - c.y + Geo.RHALF) * 0.25)
 	return i < 0 or j < 0 or i >= N - 1 or j >= N - 1 or data.open[r - 1][j * (N - 1) + i] != 1
+static func inside(p: Vector3) -> bool:
+	## Room for a whole body, and not in the rock around the caves.
+	if Geo.realm_at(p.x, p.z) != 2: return true
+	return not World.I.blocked(p.x, p.z) and maxf(p.y, World.I.height(p.x, p.z)) + 1.85 < World.I.roof(p.x, p.z)
 func roof(x: float, z: float) -> float:
 	## As high as anything can fly here.
 	var r := Geo.realm_at(x, z); if r != 2: return Geo.SURFACE if r == 3 else 1e9

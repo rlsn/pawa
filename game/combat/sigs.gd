@@ -10,6 +10,8 @@ const AGAIN_K := 0.7
 const COPY_T := 7.0            # how long a copy of you lasts
 const COPY_WAIT := 11.0        # from one copy to the next
 
+const RUNS := 128              # shots that all copies of Legacy Code in one cast may bring back
+
 class Decoy extends Node3D:
 	var pid := -1              # it is nobody, so nothing that hits it is sent to anybody
 	var pname := ""; var rig: Rig; var velocity := Vector3.ZERO; var down := false; var t := COPY_T; var spd := 0.0
@@ -41,12 +43,16 @@ func note(c: Dictionary, tree: Array, origin: Vector3, dir: Vector3) -> void:
 	var c2 := c.duplicate(); c2.dm = c.dm * 0.5; c2.src = d; c2["ghost"] = true; c2.rng = RandomNumberGenerator.new(); c2.rng.seed = c.rng.seed + 1
 	d.rig.arm["l" if c.get("i", 0) == 0 else "r"] = 1.0; d.rig.rotation.y = atan2(-u.x, -u.z); Combat.I.shoot(c2, tree, from, u, 0)
 
+static func _shots(tree: Array) -> int: return tree[1].reduce(func(n, e): return n + 1 + (_shots(e[3]) if e[3] != null else 0), 0)
+
 func again(p: Combat.Proj, dir: Vector3, depth: int) -> void:
 	## Legacy Code. What it runs never contains itself, so this ends.
 	var l: Array = past.get(_key(p.c), []); Fx.shell(p.pos, 1.1, p.col, 0.2)
 	if l.is_empty(): l = [[{}, [[Mods.idx("pulse"), 0, 0.0, null]], []]]
 	for t in l:
-		var s: Array = t.duplicate(); s[0] = Mods.merge(t[0].duplicate(), p.m); s[0]["dmul"] = s[0].get("dmul", 1.0) * AGAIN_K
+		if p.c.get("ran", 0) >= RUNS: return
+		p.c["ran"] = p.c.get("ran", 0) + _shots(t)
+		var s: Array = t.duplicate(); s[0] = Mods.merge(t[0].duplicate(), p.m); s[0]["dmul"] = s[0].get("dmul", 1.0) * AGAIN_K; Power.cap(s[0])
 		Combat.I.shoot(p.c, s, p.pos, dir, depth + 1)
 
 # ------------------------------------------------------------------ fine print

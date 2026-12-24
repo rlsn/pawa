@@ -37,7 +37,7 @@ static func begin(p: Combat.Proj, dir: Vector3, depth: int) -> void:
 		"swing":
 			p.life = 0.22; _hit(p, dir, p.d.cone, true)
 			if p.d.get("parry", false): _parry(p); Combat.I.projs.append(p)
-		"whirl": p.life = 0.62; p.tick = 0.0; Combat.I.projs.append(p); step(p, 0.0)
+		"whirl": p.life = 0.6; p.tick = 0.0; Combat.I.projs.append(p); step(p, 0.0)
 		"lunge":
 			p.life = 0.27; p.vel = dir * RUSH; p.r = 1.1 * p.size * (1.0 + p.m.get("reach", 0.0)); Combat.I.projs.append(p); I.arc(p, dir, 1.3, 2.6, 0.27)
 			if p.held and c.auth and c.team == 0: Game.player.lunge(dir, p.life)

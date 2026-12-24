@@ -97,9 +97,11 @@ func _ready() -> void:
 	Net.on("build", _on_build); Net.on("score", _on_score)
 	Net.on("prop", func(_f, a): World.I.break_prop(a[0], a[1], a[2], a[3], a[4]))
 	Net.on("chat", func(f, a): toast("%s: %s" % [name_of(f), str(a[0]).left(120)], Color("e8ecf4")))
-	Net.on("world", _on_world)
+	Net.on("world", func(f, a): if f == _host and f != Net.my_id and _sane(a): _host = -1; _wait = false; _on_world(f, a))      # once, from whoever was host when we came: anybody can send anything
 	Net.peer_in.connect(_peer_in); Net.peer_out.connect(_peer_out)
 	Net.host_changed.connect(func():
+		if playing and not Net.online and player: player.pid = Net.my_id
+		if playing and _wait and Net.is_host: _wait = false; _restore()      # the host never got to tell us, and now it is ours
 		if playing and Net.online and Net.is_host: Net.tell(bosses_down.keys())
 		if playing and Net.online: event(Loc.t("You are now hosting the world") if Net.is_host else Loc.f("{0} is now hosting", [name_of(Net.host_id)]), Color("9fe8ff")))
 
@@ -114,7 +116,8 @@ func save() -> void:
 	if practice: return
 	Worlds.write(me_file, {"v": 2, "color": color, "look": look, "settings": settings})
 	if world == "" or not playing: return
-	var d := {"asc": asc, "t": Worlds.now(), "bosses": bosses_down.keys(), "p": JSON.parse_string(_pack()), "w": Marshalls.variant_to_base64(_state(true))}
+	var d := {"asc": asc, "t": Worlds.now(), "p": JSON.parse_string(_pack())}
+	if not _wait: var down := bosses_down.duplicate(); down.merge(my_bosses); d.bosses = down.keys(); d.w = Marshalls.variant_to_base64(_state(true))      # before the host has told us about its world, what we had stays
 	if Net.online:
 		d.name = Net.title; d.code = Net.room
 	worlds.put(world, d)
@@ -127,6 +130,8 @@ var world := ""                # the one you are in, or were in last
 var me_file := "user://me.json"
 var swap := ""                 # the save the next new world takes the place of
 var _told := false
+var _host := -1                # who still has to tell us about their world
+var _wait := false             # nobody has told us yet, and this is not our own
 func unsaved() -> bool: return world != "" and stats.time > Worlds.WORTH and not worlds.all.get(world, {}).get("kept", false)
 
 func open_world(id: String) -> void:
@@ -149,11 +154,11 @@ func erase_world(id: String) -> void:
 	worlds.erase(id); save()
 	if id == world: world = ""; reset_profile()
 
-func _state(ages := false) -> Dictionary:
-	## What everybody shares. In a save, times are ages and whatever lies around comes along.
-	var d := {"tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": poi.opened, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}
-	if ages: d.map = _stamp(); d.opened = {}; for id in poi.opened: d.opened[id] = World.I.gt - poi.opened[id]
-	if ages: d.items = drops.items.map(func(o): return [o.p, o.it, o.id])
+func _state(saving := false) -> Dictionary:
+	## What everybody shares. Every clock is different, so times are ages. A save also has whatever lies around.
+	var d := {"tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": {}, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}
+	for id in poi.opened: d.opened[id] = World.I.gt - poi.opened[id]
+	if saving: d.map = _stamp(); d.items = drops.items.map(func(o): return [o.p, o.it, o.id])
 	return d
 
 var _map := 0
@@ -165,13 +170,18 @@ func begin_world() -> void:
 	## Called with an untouched world, before anything else happens in it.
 	if swap != "" and swap != world: worlds.erase(swap)
 	swap = ""; bosses_down = my_bosses.duplicate(); if world == "": world = Worlds.new_id()
-	if Net.online and not Net.is_host: return      # the host will tell
+	_host = -1; _wait = Net.online and not Net.is_host
+	if _wait: _host = Net.host_id      # they will tell
+	else: _restore()
+
+func _restore() -> void:
+	## The world as this save remembers it.
 	var w: String = worlds.all.get(world, {}).get("w", ""); var d = Marshalls.base64_to_variant(w) if w != "" else null
 	if not d is Dictionary or not d.has_all(["tod", "bosses", "sigs", "props", "opened", "wx", "camps", "shops", "items"]): return
 	if d.get("map") != _stamp(): for k in ["props", "camps"]: d[k] = []
 	if d.get("map") != _stamp(): for k in ["opened", "shops"]: d[k] = {}
-	for id in d.opened: d.opened[id] = World.I.gt - d.opened[id]
-	_on_world(0, [d])
+	if not _sane([d]): return
+	_on_world(0, [d]); bosses_down.merge(my_bosses)      # it may come from a friend's older copy
 	for o in d.items: if not (o[1] is String and o[1].begins_with("m:") and Mods.get_mod(o[1].substr(2)).is_empty()): drops.add(o[0], 0, [o[1]], o[2])
 
 func _swap(t: String) -> void:
@@ -475,6 +485,7 @@ func _peer_in(id: int) -> void:
 		Enemies.I.sync_to(id)
 
 func _peer_out(id: int) -> void:
+	if id == _host: _host = -1      # the next one with this number is somebody else
 	if puppets.has(id):
 		event(Loc.f("{0} left", [puppets[id].pname]), Color("c9d1e0")); puppets[id].queue_free(); puppets.erase(id)
 	for d in [peer_builds, peer_perks, peer_powers, peer_score]: d.erase(id)
@@ -504,12 +515,18 @@ func _on_look(f: int, a: Array) -> void:
 	var c := posmod(int(a[0]), HERO_COLORS.size()); var l := Look.fix(a[1]); Net.peers[f].color = c; Net.peers[f].look = l
 	if puppets.has(f): puppets[f].restyle(c, l)
 
+static func _sane(a: Array) -> bool:
+	if a.is_empty() or not a[0] is Dictionary or not a[0].get("tod") is float or not is_finite(a[0].tod): return false
+	for k in ["bosses", "sigs", "opened", "shops"]: if not a[0].get(k) is Dictionary: return false
+	return a[0].get("props") is Array and a[0].get("camps") is Array and a[0].get("wx") is Array
+
 func _on_world(_f: int, a: Array) -> void:
 	var d: Dictionary = a[0]
 	World.I.tod = d.tod; Weather.I.apply(d.get("wx", []))
 	sigs = d.get("sigs", {}); bosses_down = d.bosses        # play in the host's world; your own save keeps its own progress
 	World.I.apply_prop_sync(d.props)
-	poi.opened = d.opened; poi.refresh(); poi.apply_shops(d.get("shops", {})); Enemies.I.apply_camps(d.get("camps", []))
+	poi.opened = {}; for id in d.opened: poi.opened[id] = World.I.gt - maxf(float(d.opened[id]), 0.0)
+	poi.refresh(); poi.apply_shops(d.get("shops", {})); Enemies.I.apply_camps(d.get("camps", []))
 	changed.emit(); boss_changed.emit()
 
 var _beat := 60.0
@@ -517,7 +534,19 @@ func count_play() -> void:
 	_beat = 60.0
 	Count.say("play", {"m": "practice" if practice else ("solo" if not Net.online else ("host" if Net.is_host else "join")), "old": not worlds.saves().is_empty()})
 
+var _tab_t := 1.0
+func _tabs(dt: float) -> void:
+	## Every tab keeps all saves in memory and writes them over the others', so only the newest one may write.
+	_tab_t -= dt
+	if _tab_t > 0.0 or Worlds.stale: return
+	_tab_t = 0.5; var ago := float(JavaScriptBridge.eval("window.PAWA_OLD?Date.now()-window.PAWA_OLD:-1", true)); if ago < 0.0: return
+	if ago < 1500.0: save()      # the new tab has not read them yet
+	Worlds.stale = true; var t := Loc.t("The game is open in another tab, so this one no longer saves. Reload to go on here.")
+	if playing: toast(t, Color("ff8a9a"), "door")
+	else: ui.say(t, true)
+
 func _process(dt: float) -> void:
+	if OS.has_feature("web"): _tabs(dt)
 	if not playing or player == null: return
 	stats.time += dt; _beat -= dt
 	if _beat <= 0.0: _beat = 60.0; Count.say("beat", {"m": "practice" if practice else ("coop" if Net.online else "solo")})

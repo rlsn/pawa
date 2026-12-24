@@ -8,6 +8,7 @@ const VISITS := 6
 const VISIT_KEEP := 86400.0
 const WORTH := 60.0            # seconds played before a world is worth a save
 
+static var stale := false       # a newer tab has the saves now, see Game._tabs
 var dir := "user://worlds/"
 var all := {}                  # id -> world
 
@@ -17,6 +18,7 @@ static func read(path: String) -> Dictionary:
 	var d = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
 	return d if d is Dictionary else {}
 static func write(path: String, d: Dictionary) -> void:
+	if stale: return
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f: f.store_string(JSON.stringify(d))
 static func played(d: Dictionary) -> float: return float(d.p.get("stats", {}).get("time", 0.0))
@@ -40,7 +42,7 @@ func put(id: String, d: Dictionary) -> void:
 	write(dir + id + ".json", o); _tidy(id)
 
 func erase(id: String) -> void:
-	if all.erase(id): DirAccess.remove_absolute(dir + id + ".json")
+	if all.erase(id) and not stale: DirAccess.remove_absolute(dir + id + ".json")
 
 func _tidy(but: String) -> void:
 	var l := all.values().filter(func(d): return not d.kept and d.id != but); l.sort_custom(func(a, b): return a.t > b.t)

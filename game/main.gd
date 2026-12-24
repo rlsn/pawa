@@ -30,7 +30,7 @@ func _dummies() -> void:
 	for p in World.I.data.poi: if p.t == "dummy" and Net.is_host: Enemies.I.spawn("dummy", p.p, 0.0, -1, [""])
 
 func start(mode: String, code: String) -> void:
-	if mode in ["solo", "practice"]: _begin(); return
+	if mode in ["solo", "practice"]: Net.leave(); _begin(); return      # a room may still be answering
 	Net.join(Net.default_url(), code if mode == "join" else "", Game.pname, Game.color, ui.menu.lobby.opts(mode, code))
 
 func _joined() -> void:

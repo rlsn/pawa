@@ -325,6 +325,13 @@ func s_realmways() -> void:
 		2:
 			P.god = true; go(0, 300); P.global_position = Geo.REALMS[2].gate + Vector3(0, 0.6, 3); P.velocity = Vector3.ZERO; await wait(0.8); print("  prompt: ", Game.poi.near.get("text")); Game.poi.use(); check("the hatch goes down", await _until(func(): return Geo.realm_at(P.global_position.x, P.global_position.z) == 2, 3.0)); await wait(1.4); check("on the cave floor", P.is_on_floor())
 			await _leave(2); check("the lift comes back up", P.global_position.distance_to(Geo.REALMS[2].gate) < 12.0); await wait(1.0); check("and you stand", P.is_on_floor()); await snap()
+		7:      # through the roof of a cave, and through its walls
+			P.god = true; _realm(2); await wait(0.3); var bad := 0; var n := 0; var out := 0; var tries := 0; var R := RandomNumberGenerator.new(); R.seed = 5
+			while n < 260 and tries < 9000:
+				tries += 1; var q := Realms.spot(2, Vector3(R.randf_range(-230, 230), 0.1, R.randf_range(-230, 230))); if not Realms.inside(q): continue
+				n += 1; P.global_position = q; P.teleport(Vector3(q.x, World.I.roof(q.x, q.z) - 0.6, q.z), true); if not Realms.inside(P.global_position) or P.global_position.y + 1.8 > World.I.roof(q.x, q.z): bad += 1
+				P.global_position = q + Vector3(0, minf(R.randf_range(0, 6), World.I.roof(q.x, q.z) - q.y - 2.0), 0); var a := R.randf() * TAU; var b := P.fx.blink_to(Vector3(cos(a), 0, sin(a))); if b != Vector3.INF and not Realms.inside(b): out += 1
+			check("%d teleports into the ceiling stay below it (%d wrong)" % [n, bad], n > 200 and bad == 0); check("%d dashes through walls stay in the caves (%d wrong)" % [n, out], out == 0); _realm(3); Realms.I.air = 0.0; P._get_up(0.5); check("helped up with a breath of air", Realms.I.air >= 0.5)
 		5:
 			P.god = true; var g: Vector3 = Geo.REALMS[3].gate; P.global_position = Vector3(g.x + 24, -0.8, g.z); P.velocity = Vector3.ZERO; for k in 14: await wait(0.4); print("  ", snappedf(Vector2(P.global_position.x - g.x, P.global_position.z - g.z).length(), 0.1), " swim ", P.swim, " v ", P.velocity.snapped(Vector3.ONE * 0.1))
 			check("the whirlpool pulls you in", await _until(func(): return Geo.realm_at(P.global_position.x, P.global_position.z) == 3, 10.0)); await wait(1.2); check("swimming down there", P.swim); await snap()
@@ -360,13 +367,14 @@ func s_realmsigs() -> void:
 	S.past.clear(); Combat.I.projs.clear(); cast.call(["pulse"]); cast.call(["nail"]); Combat.I.projs.clear(); cast.call(["legacycode"]); var ran := Combat.I.projs.map(func(p): return p.d.id); check("Legacy Code runs the last two: %s" % [ran], ran.has("pulse") and ran.has("nail") and ran.size() == 2)
 	check("at 70%% damage (%s)" % [Combat.I.projs.map(func(p): return snappedf(p.dmg / p.d.d, 0.01))], Combat.I.projs.all(func(p): return is_equal_approx(p.dmg, p.d.d * 0.7)))
 	Combat.I.projs.clear(); cast.call(["dmg", "legacycode"]); check("modifiers in front of it count", Combat.I.projs.all(func(p): return p.dmg > p.d.d * 0.75)); Combat.I.projs.clear(); cast.call(["legacycode"]); check("it never runs itself", Combat.I.projs.size() == 2)
+	Combat.I.projs.clear(); cast.call(["div10", "dup3", "spark"]); var one := Combat.I.projs.size(); cast.call(["div10", "dup3", "nail"]); Combat.I.projs.clear(); var t0 := Time.get_ticks_usec(); cast.call(["div10", "dup3", "legacycode"]); check("many copies of it stay in hand: %d shots out of casts of %d, %.1f ms" % [Combat.I.projs.size(), one, (Time.get_ticks_usec() - t0) / 1000.0], Combat.I.projs.size() < 128 + 64 and Combat.I.projs.size() >= 100); Combat.I.projs.clear()
 	# deepfake
 	Combat.I.projs.clear(); Enemies.I.clear(); pinned.clear(); S.rested.clear(); cast.call(["decoy"]); check("a copy stands there", S.decoys.has(P.pid)); var m := _mob(Vector3(-6, 0, -12)); m._retarget(); check("monsters go for the copy", m.target is Sigs.Decoy)
 	cast.call(["pulse"]); check("it repeats your shot at half damage", Combat.I.projs.size() == 2 and is_equal_approx(Combat.I.projs[0].dmg, Combat.I.projs[1].dmg * 0.5)); await _hold(0.3); await snap(); cast.call(["decoy"]); check("the next one has to wait", S.rested[P.pid] < Fx.I.now + Sigs.COPY_WAIT - 0.2)
 	var y := P.global_position; cast.call(["blink"]); await _hold(0.1); check("a copied Blink moves only you, once (%.0f m)" % P.global_position.distance_to(y), P.global_position.distance_to(y) < 13.5)
 	await _hold(7.2); check("after 7 s it is gone", S.decoys.is_empty()); m._retarget(); check("and they turn back to you", m.target == P); Enemies.I.clear(); pinned.clear()
 	# light and flippers
-	_realm(2, Vector3(-16, 0, 122)); await wait(0.6); check("it is dark here", Realms.I.dark(P.global_position)); await snap(); var l0: float = Realms.I.lamps[0].omni_range; cast.call(["flare"]); await wait(1.6); check("the flare burns", Realms.I.flares.size() == 1); await snap()
+	Weather.I.change(Geo.B.CAVE, "clear", 900.0); _realm(2, Vector3(-16, 0, 122)); await wait(0.6); check("it is dark here (%s)" % Weather.I.kind[Geo.B.CAVE], Realms.I.dark(P.global_position)); await snap(); var l0: float = Realms.I.lamps[0].omni_range; cast.call(["flare"]); await wait(1.6); check("the flare burns", Realms.I.flares.size() == 1); await snap()
 	equip(1, ["p_glow"]); await wait(0.2); check("Glow Stick: %.0f m becomes %.0f m" % [l0, Realms.I.lamps[0].omni_range], Realms.I.lamps[0].omni_range > l0 + 10.0); await snap()
 
 func _tree(ids: Array) -> Array: var w := Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.1, "rech": 0.1, "mana": 9999, "regen": 999, "cap": 12, "spread": 0.0, "always": "", "affix": {}}, ids); return w.cast()
@@ -872,6 +880,14 @@ func s_newgame() -> void:
 	u.menu._side("saves"); await wait(0.3); u.menu._press(u.menu._hit("svx0")); await wait(0.2); check("erasing asks first", Game.worlds.all.has("abcd1234")); u.menu._press(u.menu._hit("svx0")); await wait(0.2); check("then does it", not Game.worlds.all.has("abcd1234") and not FileAccess.file_exists(Game.worlds.dir + "abcd1234.json"))
 	for i in 9: Game.enter_room_world("visit%04d" % i); Game.playing = true; Game.save(); Game.playing = false
 	check("only the latest visits are kept", Game.worlds.all.size() == 2 + Worlds.VISITS)
+	# strangers, sleeping hosts and a slow connection
+	for q in Game.worlds.all.keys(): Game.worlds.erase(q)
+	_rich(); Game.world = "feedbeef"; m.start("solo", ""); await wait(0.4); P = Game.player; P.god = true; Enemies.I.paused = true; Game.bosses_down["oldgrowth"] = true; Game.poi.opened[ch] = World.I.gt - 40.0; Game.save(); var evil := {"tod": 0.5, "bosses": {}, "sigs": {"omega": true}, "props": [], "opened": {}, "wx": [], "camps": [], "shops": {}}
+	Net._run(3, "world", [evil]); check("a stranger cannot change the world", Game.bosses_down.size() == 2 and not Game.sigs.has("omega")); m.to_title(); await wait(0.3); var w0: String = Game.worlds.all.feedbeef.w
+	Net.online = true; Net.is_host = false; Net.host_id = 2; Net.my_id = 3; Net.world = "feedbeef"; check("coming back as a guest", Game.enter_room_world("feedbeef")); m._begin(); P = Game.player; P.god = true; Game.save(); check("until the host speaks, the save keeps its world", Game.worlds.all.feedbeef.w == w0 and Game.bosses_down.size() == 1)
+	Net._run(3, "world", [evil]); Net._run(2, "world", [{"tod": NAN, "bosses": {}}]); check("only the host, and only sense", Game._wait); Net.is_host = true; Net.host_id = 3; Net.host_changed.emit(); check("the host never spoke: our own world is back", Game.bosses_down.size() == 2 and Game.poi.opened.has(ch)); Net._run(2, "world", [evil]); check("the first host wakes up late: once", not Game.bosses_down.has("oldgrowth")); evil.bosses = {"hoa": true}; Net._run(2, "world", [evil]); check("and only once", not Game.bosses_down.has("hoa"))
+	Game.save(); check("the card still knows what you did", "hermit" in Game.worlds.all.feedbeef.bosses); Net.online = false; Net._drop("x"); check("connection lost: you are number one again", P.pid == Net.my_id); m.to_title(); await wait(0.3); Game.open_world("feedbeef"); m.start("solo", ""); await wait(0.3); check("an older copy does not undo your bosses", Game.bosses_down.has("hermit")); m.to_title(); await wait(0.3)
+	Worlds.stale = true; var tm: float = Game.worlds.all.feedbeef.t; Game.worlds.put("feedbeef", {"t": 5.0}); Worlds.stale = false; Game.worlds.open(Game.worlds.dir); check("an old tab writes nothing", absf(Game.worlds.all.feedbeef.t - tm) < 1.0)
 	var old: Dictionary = JSON.parse_string(Game._pack()); old.stats.time = 4000.0; var W := Worlds.new(); W.open("user://test_import/"); for q in W.all.keys(): W.erase(q)
 	W.import(old, {"ABCD": {"t": 50.0, "p": old}, "EFGH": {"t": 90.0, "p": old}, "IJKL": {"t": 70.0, "p": old}}); check("games from before become saves", W.saves().size() == 3 and W.saves()[0].name == "" and W.saves()[1].name == "EFGH")
 

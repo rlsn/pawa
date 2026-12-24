@@ -14,6 +14,7 @@ $GODOT_HEAD_INCLUDE
 <script>
 // Anonymous play counts: that a game was played, never by whom. No id, no cookie. This browser only remembers the first and
 // the last day it was counted, so that nobody counts twice a day. Off in the settings, or with "do not track" in the browser.
+try { const tab = new BroadcastChannel('pawa'); tab.onmessage = () => { window.PAWA_OLD ||= Date.now(); }; tab.postMessage('new'); } catch {}      // only the newest tab may save, see Game._tabs
 (() => {
   const get = k => { try { return localStorage.getItem(k); } catch { return null; } }, put = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} return get(k) === v; };
   const url = (window.PAWA_WS || location.origin.replace(/^http/, 'ws') + '/ws').replace(/^ws/, 'http').replace(/\/ws$/, '/count');

@@ -209,6 +209,10 @@ func lunge(d: Vector3, t: float) -> void:
 	Sfx.play("dash", -8.0)
 
 func teleport(p: Vector3, quiet := false) -> void:
+	if not Realms.inside(p):      # through a ceiling: as far as it goes
+		var from := global_position; var step := (from - p).limit_length(0.4); var n := mini(int(from.distance_to(p) / 0.4), 40)
+		while n > 0 and not Realms.inside(p): p += step; n -= 1
+		if not Realms.inside(p): p = from
 	p.y = maxf(p.y, World.I.height(p.x, p.z) + 0.05)
 	if not quiet: Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -5.0)
 	global_position = p; velocity *= 0.4; iframe = maxf(iframe, 0.2)
@@ -361,7 +365,7 @@ func _die() -> void:
 	Net.send_all("pdown", [])
 
 func _get_up(f: float) -> void:
-	down = false; hp = max_hp * f; iframe = 2.5; velocity = Vector3.ZERO
+	down = false; hp = max_hp * f; iframe = 2.5; Realms.I.air = maxf(Realms.I.air, 0.5); velocity = Vector3.ZERO
 	Fx.shell(center(), 3.0, Color("8dffb0"), 0.5); Sfx.play("pickup_rare", -2.0)
 
 func respawn() -> void:

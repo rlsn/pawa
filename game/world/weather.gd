@@ -143,6 +143,7 @@ func _on_weather(_f: int, a: Array) -> void:
 func sync() -> Array: return [kind, next, left, ang]
 func apply(a: Array) -> void:
 	if a.size() < 4 or a[0].size() != kind.size() or not a[0].all(func(k): return K.has(k)): return
+	if [1, 2, 3].any(func(i): return not a[i] is Array or a[i].size() != kind.size()) or not a[1].all(func(k): return K.has(k)): return
 	kind = a[0].duplicate(); next = a[1].duplicate(); left = a[2].duplicate(); ang = a[3].duplicate(); at_biome = -1
 
 func _tell(b: int) -> void:
