@@ -79,7 +79,8 @@ func _hidden(r: int) -> void:
 			"exit": Kit.stop(self, q, 9.0, Color("4dffd2"), 1.0); Kit.text(self, q + Vector2(0, 26), Loc.t("Way out"), 15, Color.WHITE, "bold", 1, 0.0, 5)
 			"beacon": Kit.boss(self, q, d.boss, 1.1)
 			"gacha": draw_circle(q, 7, Kit.INK, true, -1, true); draw_circle(q, 5, Color("ff8ac0"), true, -1, true)
-			"chest": if not Game.poi.opened.has(id) and Vector2(d.p.x - Game.player.global_position.x, d.p.z - Game.player.global_position.z).length() < 75.0: draw_circle(q, 6, Kit.INK, true, -1, true); draw_circle(q, 4, Color("ffe07a"), true, -1, true)
+			"chest": if not Game.poi.opened.has(id) and (Game.found.has(str(id)) or Vector2(d.p.x - Game.player.global_position.x, d.p.z - Game.player.global_position.z).length() < 75.0): draw_circle(q, 6, Kit.INK, true, -1, true); draw_circle(q, 4, Color("ffe07a"), true, -1, true)
+	for c in Enemies.I.camps: if Game.found.has(str(c.id)) and Geo.where(c.p + Vector3.UP) == r: var q: Vector2 = w2.call(c.p); if _seen(q): _glyph(q, "camp", 1.0)
 	if r == 3: for v in Realms.I.vents.filter(func(u): return _seen(w2.call(u))): var q: Vector2 = w2.call(v); draw_circle(q, 7, Color("8fe8ff", 0.35), true, -1, true); draw_circle(q, 4, Color("d8fbff"), true, -1, true)
 	for q in Game.puppets.values(): if Geo.where(q.global_position) == r: _mate(w2.call(q.global_position), q)
 	for f in Game.marks: if Geo.where(Game.marks[f].p) == r: _ping(w2.call(Game.marks[f].p))
@@ -193,9 +194,9 @@ func _places(w2: Callable, here: Vector3, tip: Dictionary) -> Dictionary:
 	var seen := []; var hot_c := Enemies.I.hot_camps(); var any := {}
 	for id in Game.poi.nodes:
 		var d: Dictionary = Game.poi.nodes[id].d
-		if KINDS.has(d.t) and Game.found.has(str(id)) and not (d.t == "chest" and Game.poi.opened.has(id)): seen.append([str(id), d.p, d.t, "", 0.45 if Game.poi.opened.has(id) else 1.0])
+		if KINDS.has(d.t) and Geo.where(d.p + Vector3.UP) == 0 and Game.found.has(str(id)) and not (d.t == "chest" and Game.poi.opened.has(id)): seen.append([str(id), d.p, d.t, "", 0.45 if Game.poi.opened.has(id) else 1.0])
 	for c in Enemies.I.camps:
-		if hot_c.has(c.id) or Game.found.has(str(c.id)): seen.append([str(c.id), c.p, "camp", hot_c.get(c.id, ""), 1.0])
+		if Geo.where(c.p + Vector3.UP) == 0 and (hot_c.has(c.id) or Game.found.has(str(c.id))): seen.append([str(c.id), c.p, "camp", hot_c.get(c.id, ""), 1.0])
 	for e in seen:
 		var q: Vector2 = w2.call(e[1]); var id: String = "f" + e[0]; any[e[2]] = true; if not _seen(q): continue
 		if not kb: hot(id, Rect2(q - Vector2(8, 8), Vector2(16, 16)))      # the keyboard steps between stations and bosses only

@@ -115,6 +115,17 @@ func open(r: int, x: float, z: float) -> int:
 func lid(r: int, x: float, z: float) -> float:
 	## The ceiling of the cave, or the underside of an island.
 	var c: Vector2 = Geo.REALMS[r].c; var fx := clampf((x - c.x + Geo.RHALF) * 0.25, 0.0, N - 1.01); var fz := clampf((z - c.y + Geo.RHALF) * 0.25, 0.0, N - 1.01); return _mix(data.tops[r - 1], int(fz) * N + int(fx), fx - int(fx), fz - int(fz)) + Geo.REALMS[r].y
+static func walled(a: Vector3, b: Vector3) -> bool:
+	## From within the pit there is rock on all sides, however free the hillside may be that lies above it.
+	return Geo.pit(a.x, a.z) < Geo.PIT + 0.5 and a.y < Geo.REALMS[2].gate.y and a.y > Geo.CAVE_Y and Geo.pit(b.x, b.z) >= Geo.PIT - 0.6
+func ashore(p: Vector3) -> Vector3:
+	## Over a gap of The Cloud: a spot on the nearest island. Everybody works out the same one.
+	if Geo.where(p) != 1 or open(1, p.x, p.z) > 0 and p.y > lid(1, p.x, p.z): return p
+	var c: Vector2 = Geo.REALMS[1].c; var at := Vector2(p.x, p.z) - c; var isle: Array = ISLES[0]; var bd := 1e9
+	for q in ISLES: var d: float = at.distance_to(Vector2(q[0], q[1])) - q[2]; if d < bd: bd = d; isle = q
+	var m := Vector2(isle[0], isle[1]); var u := (at - m).normalized(); var r := minf(at.distance_to(m), isle[2] - 5.0)
+	while r > 0.0 and open(1, c.x + m.x + u.x * r, c.y + m.y + u.y * r) != 1: r -= 2.0
+	var to := c + m + u * maxf(r, 0.0); return Vector3(to.x, height(1, to.x, to.y) + 1.5, to.y)
 static func inside(p: Vector3) -> bool:
 	## Room for a whole body, and not in the rock around the caves.
 	if Geo.pit(p.x, p.z) < Geo.PIT + 0.5 and p.y < Geo.REALMS[2].gate.y: return Geo.pit(p.x, p.z) < Geo.PIT - 0.6
@@ -249,6 +260,8 @@ func shade(W: World, dt: float, top_c: Color, hor_c: Color) -> void:
 			var g: float = Geo.REALMS[2].gate.y; var k := smoothstep(g + 2.0, g - 75.0, cy) if cy > Geo.CAVE_Y else 1.0; var on: float = L.lit * k
 			W.sun.light_energy *= 1.0 - k; W.sun.visible = k < 0.98; E.ambient_light_color = E.ambient_light_color.lerp(Color(0.075, 0.065, 0.10) + amb * 0.62 + Color(0.62, 0.60, 0.52) * on + Color(1, 1, 1) * f, k); E.ambient_light_energy = lerpf(E.ambient_light_energy, 1.0, k)
 			var h := (Color(0.020, 0.014, 0.028) + amb * 0.10).lerp(Color(0.34, 0.31, 0.27), on * 0.8).lerp(Weather.I.hor, L.t * 0.18 * k); E.fog_light_color = was.lerp(h, k); E.fog_depth_begin = lerpf(E.fog_depth_begin, 12.0, k); E.fog_depth_end = lerpf(far, lerpf(190.0, 330.0, on), k); ground[1].set_shader_parameter("glow", 1.0 + on)
+			if cy < Geo.CAVE_Y:      # no daylight through the cracks
+				var dark := smoothstep(30.0, 45.0, Geo.pit(W.cam_pos.x, W.cam_pos.z)); for q in ["top_col", "hor_col", "sun_col"]: var was_q: Color = W.sky_mat.get_shader_parameter(q); W.sky_mat.set_shader_parameter(q, was_q.lerp(h, dark))
 			RenderingServer.global_shader_parameter_set("night", lerpf(W.night, 1.0, k)); RenderingServer.global_shader_parameter_set("wet", W.wetness * (1.0 - k))
 		3:
 			var k := smoothstep(-84.0, -4.0, cy) * (1.0 - W.night * 0.55); W.sun.light_energy *= 0.55 * k; W.sun.light_color = Color("8fdcff"); E.ambient_light_color = Color(0.10, 0.20, 0.32).lerp(Color(0.36, 0.62, 0.78), k) + amb * 0.42 + Color(0.25, 0.5, 0.45) * L.lit; E.ambient_light_energy = 1.0
@@ -261,14 +274,15 @@ static func view(c: Vector3) -> int:
 	## Like Geo.realm_at, for the picture: it starts to change on the way there, and under water as soon as the camera is.
 	if c.y > Geo.SKY_Y - 80.0: return 1 if Geo._in(1, c.x, c.z) else 0
 	if Geo.pit(c.x, c.z) < Geo.PIT + 0.5 and c.y < Geo.REALMS[2].gate.y + 2.0 or c.y < Geo.CAVE_Y and Geo._in(2, c.x, c.z) and not Geo.deep(c.x, c.z): return 2
-	return 3 if c.y < -0.15 and Geo.deep(c.x, c.z) else 0
+	var diver := Game.player != null and Game.player.dive      # at the rim the camera is outside while you are not
+	return 3 if c.y < -0.15 and (Geo.deep(c.x, c.z) or diver and Geo.REALMS[3].c.distance_to(Vector2(c.x, c.z)) < Geo.DEEP_R + 10.0) else 0
 
 func _process(dt: float) -> void:
 	if not jobs.is_empty() and Engine.get_process_frames() % 3 == 0 and World.I.env: _chunk(jobs.pop_front())
 	var c := World.I.cam_pos; here = view(c); var buried := here == 2 and c.y < Geo.CAVE_Y; var near := Geo.pit(c.x, c.z); var sky := not buried or near < 45.0      # from the middle of the first hall you can see the sky
 	whirl.visible = here != 3 and c.distance_to(whirl.position) < 700.0; top.visible = here == 3; land[1].visible = sky and here != 3; land[2].visible = here == 2 or near < 150.0; land[3].visible = here == 3
 	World.I.surface.visible = sky; World.I.water.visible = not buried and here != 3; if World.I.grass: World.I.grass.visible = sky and here != 3 and c.y < 200.0
-	shaft.visible = sky and here != 3; draft.visible = near < 320.0 and shaft.visible
+	shaft.visible = here != 3 and (sky or near < 150.0); draft.visible = near < 320.0 and shaft.visible
 	puff_mat.albedo_color = Color(1.35, 1.38, 1.45).lerp(Color(0.30, 0.34, 0.55), World.I.night)
 	Fx.gain = 2.2 if buried or here == 3 else 1.0; ink = maxf(ink - dt, 0.0); _glow(dt)
 	if not Game.playing: return

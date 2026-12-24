@@ -131,7 +131,7 @@ func blink_to(d: Vector3) -> Vector3:
 		var h := Combat.I._ray(q + Vector3.UP * 2.6, q + Vector3.DOWN * 0.2, 1 | 8)
 		if h: q.y = h.position.y + 0.05
 		if World.I.blocked(q.x, q.z, q.y) and q.y < g + 2.5: continue
-		if not Realms.inside(q): continue
+		if not Realms.inside(q) or Realms.walled(a, q): continue
 		var s := PhysicsShapeQueryParameters3D.new(); s.shape = c; s.collision_mask = 1 | 8; s.transform = Transform3D(Basis(), q + Vector3.UP * 0.95)
 		if sp.intersect_shape(s, 1).is_empty(): return q
 	return Vector3.INF

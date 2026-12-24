@@ -130,13 +130,15 @@ func taken(id: int, by: int) -> void:
 func _fall(o: Dictionary, dt: float, h: float) -> void:
 	if o.v == Vector3.ZERO: return
 	o.v.y -= 24.0 * dt
-	var np: Vector3 = o.p + o.v * dt
+	var np: Vector3 = o.p + o.v * dt; var R := World.I.realms; var was: Vector3 = o.p
+	var isle: bool = o.p.y > Geo.SKY_Y and R.open(1, o.p.x, o.p.z) > 0 and o.p.y > R.lid(1, o.p.x, o.p.z)
 	var hit := Combat.I._ray(o.p + Vector3.UP * 0.1, np, 1)
 	if hit:
 		o.p = hit.position + hit.normal * h
 		o.v = o.v.bounce(hit.normal) * 0.38 if o.v.length() > 3.0 else Vector3.ZERO
 		if hit.normal.y < 0.5 and o.v == Vector3.ZERO: o.v = hit.normal * 2.0
 	else: o.p = np
-	var g := World.I.height(o.p.x, o.p.z, o.p.y)
+	if isle and R.open(1, o.p.x, o.p.z) == 0: o.p.x = was.x; o.p.z = was.z; o.v.x = 0.0; o.v.z = 0.0      # it stops at the edge of an island
+	var g := R.height(1, o.p.x, o.p.z) if isle else World.I.height(o.p.x, o.p.z, o.p.y)
 	if World.I.swims(o.p.x, o.p.z, o.p.y, 0.4): g = -0.4      # it floats
 	if o.p.y < g - 0.05: o.p.y = g + h; o.v = Vector3.ZERO

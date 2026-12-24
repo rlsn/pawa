@@ -72,7 +72,7 @@ func setup(progress := Callable(), made: WorldData = null) -> void:
 func height(x: float, z: float, y := 0.0) -> float:
 	## The ground at this spot, for somebody at height y: there may be an island above and a cave below. In the pit it is the floor of the cave.
 	if y > Geo.SKY_Y: return realms.height(1, x, z) if realms.open(1, x, z) > 0 and y > realms.lid(1, x, z) else ground(x, z)
-	if Geo.deep(x, z): return maxf(ground(x, z), realms.height(3, x, z))
+	if Geo.deep(x, z): var h := realms.height(3, x, z); return h if maxf(absf(x), absf(z)) >= Geo.HALF - Geo.STEP else maxf(ground(x, z), h)      # half of it lies past the edge of the map, where ground() knows nothing
 	return realms.height(2, x, z) if Geo.pit(x, z) < Geo.PIT + 0.5 or y < Geo.CAVE_Y and Geo._in(2, x, z) else ground(x, z)
 
 func float_y(x: float, z: float, y := 0.0) -> float:
@@ -102,7 +102,7 @@ func biome(x: float, z: float, y := 0.0) -> int:
 	if Vector2(x, z).distance_to(Geo.CITY) < Geo.CITY_R + 14: return Geo.B.CITY
 	return data.biome[clampi(roundi((z + Geo.HALF) * 0.25), 0, Geo.N - 1) * Geo.N + clampi(roundi((x + Geo.HALF) * 0.25), 0, Geo.N - 1)]
 
-func lava(x: float, z: float, y := 0.0) -> bool: var b := biome(x, z, y); return b in [Geo.B.LAVA, Geo.B.CAVE] and height(x, z, y) - (Geo.REALMS[2].y if b == Geo.B.CAVE else 0.0) < Geo.LAVA_Y
+func lava(x: float, z: float, y := 0.0) -> bool: var b := biome(x, z, y); return ground(x, z) < Geo.LAVA_Y if b == Geo.B.LAVA else b == Geo.B.CAVE and height(x, z, y) - Geo.REALMS[2].y < Geo.LAVA_Y      # on the rim of the pit, what counts is the hill and not the cave far below
 func roof(x: float, z: float, y := 0.0) -> float:      # nothing flies higher than this
 	var r := Geo.realm_at(x, z, y); return 1e9 if r < 2 or r == 2 and Geo.pit(x, z) < Geo.PIT else realms.lid(2, x, z) if r == 2 else Geo.DIVE_Y + 0.5
 
@@ -283,7 +283,7 @@ func _atmosphere() -> void:
 	add_child(dome)
 	var pm := PlaneMesh.new(); pm.size = Vector2(3400, 3400); pm.subdivide_width = 60; pm.subdivide_depth = 60
 	water = MeshInstance3D.new(); water.mesh = pm
-	var wm := ShaderMaterial.new(); wm.shader = load("res://shaders/water.gdshader")
+	var wm := ShaderMaterial.new(); wm.shader = load("res://shaders/water.gdshader"); wm.set_shader_parameter("pit", pit_at())
 	water.material_override = wm; water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
 	_make_grass(9000)

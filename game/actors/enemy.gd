@@ -315,11 +315,11 @@ func _charge(dt: float, to: Vector3, dist: float) -> bool:
 
 func _blink(dt: float, dist: float) -> void:
 	blink_t -= dt
-	if blink_t > 0.0 or wind > 0.0 or dist > 45.0: return
+	if blink_t > 0.0 or wind > 0.0 or dist > 45.0 or not Geo.together(position, target.global_position): return      # nobody blinks through the ground
 	blink_t = def.blink * randf_range(0.7, 1.3)
 	for i in 8:
 		var a := randf() * TAU; var q: Vector3 = target.global_position + Vector3(cos(a), 0, sin(a)) * randf_range(maxf(def.rng[0], 5.0), def.rng[1] * 0.8); q.y = World.I.height(q.x, q.z, q.y)
-		if World.I.sea(q.x, q.z, target.global_position.y, 0.5) or World.I.blocked(q.x, q.z, q.y) or Enemies.I.in_town(q) or absf(q.y - target.global_position.y) > 12.0: continue
+		if World.I.sea(q.x, q.z, target.global_position.y, 0.5) or World.I.blocked(q.x, q.z, q.y) or Enemies.I.in_town(q) or absf(q.y - target.global_position.y) > 12.0 or Geo.where(q) != Geo.where(position): continue
 		if flying: q.y = World.I.float_y(q.x, q.z, q.y) + def.alt
 		Net.cast_all("eblink", [eid, q]); return
 
@@ -383,14 +383,21 @@ func _lob(tree: Array) -> Vector3:
 
 func muzzle() -> Vector3: return center() + aim_dir * (rad + 0.35) + Vector3.UP * (0.25 if not flying else -0.2)
 
+func _dry(p: Vector3) -> bool: return not Geo.deep(p.x, p.z) or World.I.height(p.x, p.z, Geo.DIVE_Y - 1.0) > -5.5      # no place for a fish
 func _physics(want: Vector3, dt: float) -> void:
 	kbv = kbv.lerp(Vector3.ZERO, 1.0 - exp(-dt * 5.0))
 	if flying:
 		vel = vel.lerp(want, 1.0 - exp(-dt * 2.6))
 		if frozen: vel.y -= 20.0 * dt
 		var was := position; position += (vel + kbv) * dt
-		var r := Geo.where(was)      # the hidden places have walls and a ceiling, and whoever lives there stays there
+		var r := Geo.where(was); if r == 0 and Geo.deep(was.x, was.z) and Geo.where(home) == 3: r = 3
+		# the hidden places have walls and a ceiling, and whoever lives there stays there
 		if r == 1: position.y = maxf(position.y, Geo.SKY_Y + 4.0)
+		elif r == 3:
+			if _dry(position):
+				position.x = was.x; position.z = was.z
+				if _dry(was): var c: Vector2 = Geo.REALMS[3].c; position = position.move_toward(Vector3(c.x, position.y, c.y), 4.0 * dt)
+			position.y = minf(position.y, Geo.DIVE_Y - 0.7)
 		elif r > 1 and Geo.pit(was.x, was.z) > Geo.PIT:
 			position.y = minf(position.y, World.I.roof(position.x, position.z, was.y) - 1.2)
 			if r == 2 and World.I.blocked(position.x, position.z, position.y) and not World.I.blocked(was.x, was.z, was.y): position.x = was.x; position.z = was.z

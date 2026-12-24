@@ -3,6 +3,7 @@ render_mode specular_disabled, cull_disabled, depth_draw_always;
 #include "toon.gdshaderinc"
 #include "height.gdshaderinc"
 varying vec3 wp;
+uniform vec3 pit = vec3(0.0, 0.0, -1.0);      // x, z, radius of the way down: no sea in there
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	VERTEX.y += (sin(wp.x * 0.09 + gt * 0.9) + cos(wp.z * 0.11 + gt * 0.7)) * 0.12;
@@ -17,6 +18,7 @@ float web(vec2 p) {
 	return smoothstep(0.09, 0.02, d2 - d1);
 }
 void fragment() {
+	if (distance(wp.xz, pit.xy) < pit.z) discard;
 	bool inside = max(abs(wp.x), abs(wp.z)) < 1020.0;
 	float depth = inside ? -hsample(wp.xz) : 26.0;
 	vec3 bed = inside ? mapsample(wp.xz).rgb : vec3(0.1, 0.3, 0.4);

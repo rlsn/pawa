@@ -205,11 +205,13 @@ func _physics_process(dt: float) -> void:
 	move_and_slide()
 	if dashing: fx.dashed(from, center())
 	if global_position.y < World.I.height(global_position.x, global_position.z, global_position.y) - 3.0: global_position.y = World.I.height(global_position.x, global_position.z, global_position.y) + 0.5; velocity.y = 0
-	var lim := Vector2(global_position.x, global_position.z); var far := lim.length(); var mid: Vector2 = Geo.REALMS[3].c; bowl = lim.distance_to(mid) < Geo.DEEP_R + 12.0
-	if bowl and (dive or far > EDGE): lim = mid + (lim - mid).limit_length(Geo.DEEP_R - 2.0); global_position.x = lim.x; global_position.z = lim.y      # part of it lies past the edge of the map
-	elif far > EDGE - 50.0 and not bowl:      # the last stretch slows you down instead of stopping you dead
+	var lim := Vector2(global_position.x, global_position.z); var far := lim.length(); var mid: Vector2 = Geo.REALMS[3].c; var rim := mid + (lim - mid).limit_length(Geo.DEEP_R - 2.0)      # part of The Deep End lies past the edge of the map
+	if dive: global_position.x = rim.x; global_position.z = rim.y
+	elif far > EDGE - 50.0 and rim != lim and Geo.where(global_position) == 0:      # the last stretch slows you down instead of stopping you dead
 		var o := lim / far; var push := maxf(velocity.x * o.x + velocity.z * o.y, 0.0) * smoothstep(EDGE - 50.0, EDGE, far); velocity.x -= o.x * push; velocity.z -= o.y * push
-		if far > EDGE: global_position.x = o.x * EDGE; global_position.z = o.y * EDGE
+		if far > EDGE:
+			var to := o * EDGE; if rim.distance_to(lim) < to.distance_to(lim): to = rim
+			global_position.x = to.x; global_position.z = to.y
 	fx.step(dt)
 	_powers(dt)
 	_net(dt)
@@ -242,10 +244,11 @@ func lunge(d: Vector3, t: float) -> void:
 	Sfx.play("dash", -8.0)
 
 func teleport(p: Vector3, quiet := false) -> void:
-	if not Realms.inside(p):      # through a ceiling: as far as it goes
-		var from := global_position; var step := (from - p).limit_length(0.4); var n := mini(int(from.distance_to(p) / 0.4), 40)
-		while n > 0 and not Realms.inside(p): p += step; n -= 1
-		if not Realms.inside(p): p = from
+	var from := global_position; var ok := func(q: Vector3) -> bool: return Realms.inside(q) and not Realms.walled(from, q)
+	if not ok.call(p):      # through a ceiling: as far as it goes
+		var step := (from - p).limit_length(0.4); var n := mini(int(from.distance_to(p) / 0.4), 40)
+		while n > 0 and not ok.call(p): p += step; n -= 1
+		if not ok.call(p): p = from
 	p.y = maxf(p.y, World.I.height(p.x, p.z, p.y) + 0.05)
 	if not quiet: Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -5.0)
 	global_position = p; velocity *= 0.4; iframe = maxf(iframe, 0.2)
@@ -425,7 +428,7 @@ func _die() -> void:
 		insure_cd = 180.0; hp = max_hp * 0.5; iframe = 2.0
 		Game.toast(Loc.t("Life Insurance paid out"), Color("ffd23f"), "perk"); Fx.shell(center(), 5.0, Color("ffd23f"), 0.6); return
 	if not Game.practice: Count.say("down", {"l": Pois.lvl(global_position)})
-	hp = 0.0; down = true; Game.stats.deaths += 1; burn = 0.0; tox = 0.0
+	hp = 0.0; down = true; fell_in = Geo.where(global_position); Game.stats.deaths += 1; burn = 0.0; tox = 0.0
 	dead_t = 14.0 if not Game.puppets.is_empty() else 4.0; dead_max = dead_t
 	var lost := int(Game.gold * 0.3)
 	Game.gold -= lost
@@ -452,8 +455,9 @@ func unstuck() -> void:
 		Game.toast(Loc.f("No open ground nearby. You are back at {0}", [Pois.place(near.n)]), Color("4dffd2"))
 	global_position = to; velocity = Vector3.ZERO; dash_t = 0.0; Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -8.0)
 
+var fell_in := 0               # which of the hidden places you went down in. The body may drift out of it
 func respawn() -> void:
-	var hid := Geo.where(global_position)      # getting in was hard enough, so you wake up at the way in
+	var hid := fell_in      # getting in was hard enough, so you wake up at the way in
 	global_position = Realms.entry(hid) if hid > 0 else _camp(); if hid > 0: Realms.I.air = 1.0
 	_get_up(1.0); iframe = 3.0
 	for p in Game.powers: p.mana = p.pot.mana

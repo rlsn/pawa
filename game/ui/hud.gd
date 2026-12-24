@@ -429,7 +429,7 @@ func _pin(cam: Camera3D, S: Vector2, w: Vector3) -> Array:
 func _pointer(e: Array, col: Color, a: float) -> void:
 	if e[1]: Kit.tri(self, e[0] + e[2] * 25.0, 9.0, e[2].angle(), Color(Kit.INK, a)); Kit.tri(self, e[0] + e[2] * 25.0, 5.5, e[2].angle(), Color(col, a))
 
-static func near_me(p: Vector3) -> bool: return Geo.together(p, Game.player.global_position)
+static func near_me(p: Vector3) -> bool: var me := Game.player.global_position; return Geo.together(p, me) or p.distance_to(me) < 40.0      # the surface of the sea is no wall
 static func tagged() -> Array: return Game.puppets.values().filter(func(q): return q.got and near_me(q.global_position))      # friends whose name floats over their head
 static func whereabouts(q: Puppet) -> String:
 	if q.down: return Loc.t("Down")

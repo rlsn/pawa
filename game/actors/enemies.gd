@@ -65,6 +65,7 @@ func apply_camps(l: Array) -> void: for a in l: camps[a[0]].until = Time.get_tic
 func spawn(type: String, p: Vector3, level: float, elite := -1, deck := [], camp := -1) -> Enemy:
 	## Host only.
 	if deck.is_empty(): deck = BossDB.roll(rng, type.substr(5), int(Geo.boss_level(type.substr(5)) * 0.55)) if type.begins_with("boss:") else EnemyDB.build_deck(rng, type, level, elite)
+	if Geo.deep(p.x, p.z) and p.y < 1.0: p.y = minf(p.y, Geo.DIVE_Y - 1.5)      # whoever lives in the sea starts in it
 	next_id = next_id % 60000 + 1
 	while by_id.has(next_id): next_id += 1
 	var party := 0             # health follows who is here to fight it, not who is in the room
@@ -167,7 +168,7 @@ func _on_die(_from: int, a: Array) -> void:
 	Fx.sparks(a[4], c, 14, 11.0); Fx.shell(a[4], e.rad * 3.0, c, 0.35)
 	Fx.smoke(a[4], Color(0.3, 0.28, 0.33), 5, e.rad * 1.3)
 	Sfx.at("die", a[4], -4.0)
-	var at: Vector3 = a[4]
+	var at := World.I.realms.ashore(a[4]); if e.boss and at != a[4]: at = World.I.stand(Geo.arena(e.type)) + Vector3.UP * 1.5
 	if e.boss:
 		e.credit = {}
 		for i in a[6]: e.credit[i] = true
@@ -189,7 +190,7 @@ func _on_gone(_from: int, a: Array) -> void:
 		_remove(e)
 
 func despawn(e: Enemy) -> void:
-	if e.camp >= 0 and camps[e.camp].p.y - e.position.y > 40.0: camps[e.camp].left += 1; camps[e.camp].live = false      # fell out of the world: that one is owed
+	if e.camp >= 0 and Geo.where(e.position) != Geo.where(camps[e.camp].p): camps[e.camp].live = false      # fell out of its world. It was never counted as beaten, so it will be back
 	Game.poi.wandered(e.eid)
 	Net.cast_all("egone", [e.eid])
 
@@ -293,6 +294,7 @@ func hot_camps() -> Dictionary:
 		if p.t != "beacon" or not Game.bosses_down.has(p.boss): continue
 		var best := 1e9; var id := -1
 		for c in camps:
+			if not Geo.together(c.p + Vector3.UP, p.p + Vector3.UP): continue      # not one in the caves below
 			var q: float = c.p.distance_to(p.p)
 			if q < best and not d.has(c.id): best = q; id = c.id
 		if id >= 0: d[id] = p.boss
@@ -330,6 +332,7 @@ func _director() -> void:
 					var q := s + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4)); q.y = World.I.height(q.x, q.z, q.y)
 					if World.I.blocked(q.x, q.z, s.y) or World.I.sea(q.x, q.z, s.y, -0.2): continue
 					if EnemyDB.E[t].ai == "fly": q.y += 8.0
+					if Geo.where(s) == 3: q.y = minf(q.y, Geo.DIVE_Y - 1.5)
 					spawn(t, q, lv, rng.randi() % 4 if lv > 0.5 and rng.randf() < (0.05 + 0.018 * lv) * wx.get("elite", 1.0) * Asc.elites() else -1, [], WANDERER)
 	var now := Time.get_ticks_msec(); var hot := hot_camps()
 	for ci in camps.size():
@@ -342,7 +345,7 @@ func _director() -> void:
 			var here := units.filter(func(e): return e.camp == ci).size()
 			if here > 0: c.left = here; continue      # taken over from a host who left
 			var lv := level_at(c.p) + (1.2 if hot.has(c.id) else 0.4)
-			if c.left <= 0: c.left = 4 + int(lv * 0.5) + pl.size() - 1      # else: the ones you ran away from
+			var full := 4 + int(lv * 0.5) + pl.size() - 1; c.left = full if c.left <= 0 else mini(c.left, full)      # else: the ones you ran away from
 			for i in c.left:
 				var q: Vector3 = c.p + Vector3(rng.randf_range(-8, 8), 0, rng.randf_range(-8, 8)); q.y = World.I.height(q.x, q.z, q.y)
 				var t := EnemyDB.pick(rng, c.b)
