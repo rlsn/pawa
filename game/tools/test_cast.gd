@@ -308,7 +308,7 @@ func _why() -> void:
 	_tells("a modifier waits together with its shot", ["pierce", "fire"], 0, Why.PARTLY, "mana_group"); _tells("and so does the shot", ["pierce", "fire"], 1, Why.PARTLY, "mana_group"); _tells("a group beyond the pool", ["omg", "omg", "omg", "fire"], 3, Why.NOT, "mana_big_group"); _tells("more than the pool holds", ["nuke", "spark"], 0, Why.NOT, "mana_big")
 	# small number, good module
 	_tells("bounce", ["bounce", "spark", "spark"], 0, Why.WORKS, "does"); ok("why: what bounce does", Why.look(_at(["bounce", "spark", "spark"]))[0].why[0], ["does", "bounce"]); _tells("pierce", ["pierce", "spark", "spark"], 0, Why.WORKS, "crowd")
-	var l := _at(["laser", "laser"]).sustained(); ok("why: a laser goes through three of the group", [snappedf(l.dmg, 0.1), snappedf(l.pack / l.dmg, 0.1)], [50.4, 3.0])
+	var l := _at(["laser", "laser"]).sustained(); ok("why: a laser goes through three of the group", [snappedf(l.dmg, 0.1), snappedf(l.pack / l.dmg, 0.1)], [63.0, 3.0])
 	var sp: Dictionary = Power.estimate(pw(["split", "spark"]).cast()); ok("why: splitting hits again", snappedf(sp.dmg / 10.5, 0.01), 2.26)
 	# modules that do nothing where they are
 	_tells("faster than the recharge", ["quick", "spark"], 0, Why.NOT, "cd_lost"); ok("why: less recharge from anywhere", [["rech", "spark", "spark"], ["spark", "rech", "spark"]].map(func(s): var p := _at(s, RICH); return [Why.look(p)[s.find("rech")].st, snappedf(p.sustained().time, 0.01)]), [[Why.WORKS, 0.32], [Why.WORKS, 0.32]])

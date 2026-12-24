@@ -16,6 +16,8 @@ const MAX_PLAYS := 400           # modules one cast may play, copies included
 const MAX_REC := 2               # how deep copies may copy copies
 const CAPS := {"dmul": 60.0, "size": 4.0, "smul": 8.0, "lmul": 12.0, "expl": 14.0, "split": 9, "chain": 12, "steal": 0.4, "bounce": 60, "crit": 3.0, "rec": 60.0}
 const REFRESH := 0.42            # seconds Refresh takes off a recharge it could not prevent
+const REST_AFTER := 1.0          # a power left alone for this many seconds...
+const REST := 2.0                # ...gets its mana back this many times as fast
 const MIN_LOOP := 0.08           # the shortest a whole sequence can take, however hard it is refreshed
 
 var pot: Dictionary
@@ -117,8 +119,10 @@ func _shuffle(a: Array[int]) -> void:
 
 func said_no() -> bool: return slots.any(func(s): return s != "" and Mods.get_mod(s).has("cond"))      # an empty cast is most likely a condition that did not hold
 
+var idle := 0.0                  # time since the trigger last did anything
+func resting() -> bool: return idle > REST_AFTER
 func tick(dt: float) -> void:
-	mana = minf(mana + pot.regen * regen_mult * dt, pot.mana)
+	idle += dt; mana = minf(mana + pot.regen * regen_mult * (dt + (REST - 1.0) * clampf(idle - REST_AFTER, 0.0, dt)), pot.mana)
 	wait_cast = maxf(wait_cast - dt, 0.0)
 	wait_rech = maxf(wait_rech - dt, 0.0)
 	_since += dt
@@ -131,6 +135,7 @@ func has_cards() -> bool:
 
 func cast() -> Array:
 	## Fires once. Returns a shot tree, or [] when nothing could be cast.
+	idle = 0.0
 	if deck.is_empty(): _fill()
 	if deck.is_empty(): return []
 	if _fresh: _since = 0.0; _fresh = false
@@ -598,17 +603,27 @@ func sustained(secs := 20.0) -> Dictionary:
 	_su = out; _su_key = _key()
 	return out
 
+static func _crowded(there: Dictionary, more: Array, t: float) -> Array:
+	## Only so many of a kind can stand around (see "most"). What the oldest would still have done is lost.
+	var gone := [0.0, 0.0]
+	for q in more:
+		var l: Array = there.get_or_add(q[0], []); while not l.is_empty() and l[0][0] <= t: l.pop_front()
+		l.append([t + q[1], q[1], q[2], q[3]])
+		if l.size() > Mods.at(q[0]).most: var o: Array = l.pop_front(); var left := clampf((o[0] - t) / maxf(o[1], 0.01), 0.0, 1.0); gone[0] += o[2] * left; gone[1] += o[3] * left
+	return gone
+
 const SUMS := ["dmg", "pack", "heal", "ctrl"]
 static func _run(sim: Power, secs: float, free: bool) -> Dictionary:
 	## Holds the trigger. free: mana never runs out. burst is what the first round does, lasts is when mana first falls short.
-	var out := {"dmg": 0.0, "pack": 0.0, "heal": 0.0, "ctrl": 0.0, "burst": 0.0, "lasts": INF, "tags": {}, "mana": 0.0, "waits": []}; var t := 0.0; var cast := [INF, 0.0]; var rech := [INF, 0.0]; var work := 0; var rounds := 0; var end := 0.0; var full := {}      # whole rounds only, or the same modules in another order would differ by what the last one cut off
+	var out := {"dmg": 0.0, "pack": 0.0, "heal": 0.0, "ctrl": 0.0, "burst": 0.0, "lasts": INF, "tags": {}, "mana": 0.0, "waits": []}; var t := 0.0; var there := {}; var cast := [INF, 0.0]; var rech := [INF, 0.0]; var work := 0; var rounds := 0; var end := 0.0; var full := {}      # whole rounds only, or the same modules in another order would differ by what the last one cut off
 	if free: sim._purse = sim.pot.mana; sim.pot = sim.pot.duplicate(); sim.pot.mana = 1000000; sim.mana = 1000000.0
 	while t < secs and work < 2500:
 		var before := sim.mana; var tree := sim.cast()
 		if tree.is_empty() and not sim.has_cards(): break
 		work += sim.trace.size() + sim._count + 4; out.mana += before - sim.mana
 		if sim._starved and out.lasts == INF: out.lasts = t
-		if not tree.is_empty(): var e := sim.est(tree); out.tags.merge(e.tags); for k in SUMS: out[k] += e[k]
+		var e := {}; if not tree.is_empty(): e = sim.est(tree); out.tags.merge(e.tags); for k in SUMS: out[k] += e[k]
+		if not tree.is_empty() and not e.stay.is_empty(): var gone := _crowded(there, e.stay, t); out.dmg -= gone[0]; out.pack -= gone[1]
 		if not tree.is_empty(): cast = [minf(cast[0], sim.wait_cast), maxf(cast[1], sim.wait_cast)]
 		if sim._fresh or sim._refresh: var r := sim.wait_rech if sim._fresh else 0.0; rech = [minf(rech[0], r), maxf(rech[1], r)]      # Refresh starts over without one
 		if rounds == 0: out.burst = out.dmg
@@ -634,6 +649,7 @@ const FIST := ["swing", "whirl", "lunge", "slam"]
 static func _arc(r: float, cone: float) -> float:
 	## How many of the crowd one swing reaches when the first of them stands two metres in front of you.
 	return maxf(PACK.filter(func(q): var at := Vector2(q.x, q.y + 2.0); return at.length() - 0.6 <= r and (cone >= 360.0 or absf(at.angle_to(Vector2(0, 1))) < deg_to_rad(cone * 0.5) + asin(0.6 / at.length()))).size(), 1.0)
+const STAY := 2.0                # what hits again and again cannot be made to last longer than this many times its own life
 const SPARK := 0.25              # what each of the eight sparks of Fireworks takes of the added damage
 const LINE := 3                  # how many of them one straight shot can go through
 static func _away(k: int) -> float: return maxf(Vector2(PACK[k].x, PACK[k].y + 0.8).length() - 0.6, 0.0)      # from where the first one is hit
@@ -648,18 +664,18 @@ static func _worth(x: float, own: float, k: float, cr: float, big: float) -> flo
 	## What is left of a hit after soft(), which the game applies last: k and the criticals come on top of this number later.
 	return (soft(x * k, own) * (1.0 - cr) + soft(x * k * big, own) * cr) / (k * (1.0 + cr * (big - 1.0))) if x > 0.0 else 0.0
 
-static func estimate(shot: Array, b := {}, af := {}) -> Dictionary:
+static func estimate(shot: Array, b := {}, af := {}, bred := false) -> Dictionary:
 	## dmg: to one target that every part reaches, crits averaged in. pack: to a crowd of five together. heal in HP, ctrl in seconds.
 	## soft: the limit a hit went past, see soft(). tags: what it also does and no number here counts. Checked against real shots in tools/test_play.gd.
-	var out := {"dmg": 0.0, "pack": 0.0, "heal": 0.0, "ctrl": 0.0, "tags": {}, "soft": 0.0}
+	var out := {"dmg": 0.0, "pack": 0.0, "heal": 0.0, "ctrl": 0.0, "tags": {}, "soft": 0.0, "stay": []}
 	if shot.is_empty(): return out
 	var m: Dictionary = shot[0]; var mul: float = m.get("dmul", 1.0) * b.get("dm", 1.0); var add: float = m.get("dmg", 0.0) + int(m.get("pay", 0)) * Mods.PAY_DMG; var size: float = m.get("size", 1.0)
 	var ak: String = af.get("k", ""); var luck: float = b.get("crit", 0.0) + (0.12 if ak == "crit" else 0.0)
 	for p in shot[1]:
 		mul = m.get("dmul", 1.0) * b.get("dm", 1.0)
-		var d := Mods.at(p[0]); var fl := int(m.get("fl", 0)) | int(d.get("fl", 0)); var life: float = d.l * m.get("lmul", 1.0); var fist: bool = d.kind in FIST
+		var d := Mods.at(p[0]); var fl := int(m.get("fl", 0)) | int(d.get("fl", 0)); var life: float = d.l * (minf(m.get("lmul", 1.0), STAY) if d.share < 1.0 else m.get("lmul", 1.0)); var fist: bool = d.kind in FIST
 		if d.get("melee", false): mul *= 1.0 + b.get("melee", 0.0)
-		var more: float = add - (p[4] if p.size() > 4 else 0.0); var hit: float = maxf(d.d + more, 1.0) * mul if d.d > 0.0 else 0.0; var el := int(m.get("el", 0)) | int(d.e)
+		var more: float = (add - (p[4] if p.size() > 4 else 0.0)) * d.share; var hit: float = maxf(d.d + more, 1.0) * mul if d.d > 0.0 else 0.0; var el := int(m.get("el", 0)) | int(d.e)
 		var xr: float = (d.x + m.get("expl", 0.0) * (1.0 if d.x <= 0.0 else 0.5)) * size * (1.25 if ak == "size" else 1.0); var boom: float = maxf(d.xd + m.get("xdmg", 0.0) + (more if d.d <= 0.0 else 0.0), 0.0) * mul if xr > 0.0 else 0.0
 		if d.kind == "heal": out.heal += hit * life
 		elif d.kind in ["decoy", "again"]: out.tags[d.kind] = true
@@ -693,7 +709,7 @@ static func estimate(shot: Array, b := {}, af := {}) -> Dictionary:
 				"lunge": all = hit * PACK.filter(func(q): return absf(q.x) < d.reach * size * (1.0 + m.get("reach", 0.0)) + 0.6).size()
 				"slam": xr *= 1.0 + m.get("reach", 0.0)
 				"flare": var n: float = ticks.call(maxf(hit0 * 0.5, 3.0)); one = hit + n; all = hit + n * _within(1.8)      # two seconds where it burns
-				"fworks": one = hit + 8.0 * (_worth(maxf(8.0 + more * SPARK, 1.0) * mul, 8.0, kk, cr, big) + _worth(8.0 * mul, 8.0, kk, cr, big)); all = one
+				"fworks": one = hit + 8.0 * (_worth(maxf(6.0 + more * SPARK, 1.0) * mul, 6.0, kk, cr, big) + _worth(5.0 * mul, 6.0, kk, cr, big)); all = one
 				"orbital": one = hit; all = hit * _blast(xr)
 				_:
 					if here: pass
@@ -725,10 +741,14 @@ static func estimate(shot: Array, b := {}, af := {}) -> Dictionary:
 			if (ak == "fire" and el & 1) or (ak == "ice" and el & 2) or (ak == "zap" and el & 4) or (ak == "tox" and el & 8): k2 *= 1.3
 			k2 *= 1.0 + clampf(d.cr + m.get("crit", 0.0) + luck, 0.0, 1.0) * (3.0 if fl & Mods.F_CRITX else 1.0)
 			out.dmg += one * k2; out.pack += maxf(all, one) * k2
+			if d.most > 0 and d.kind != "sentry": out.stay.append([d.i, life, one * k2, maxf(all, one) * k2])
 			_tag(out.tags, m, d, el, fl, here, ray)
 		if p[3] != null:
-			var sub := estimate(p[3], b, af); out.tags.merge(sub.tags); out.soft = maxf(out.soft, sub.soft)
-			for k in SUMS: out[k] += sub[k] * (6.0 if d.kind == "sentry" else 1.0)
+			var sub := estimate(p[3], b, af, bred or d.kind == "sentry"); out.tags.merge(sub.tags); out.soft = maxf(out.soft, sub.soft)
+			var times := 6 if d.kind == "sentry" and not bred else 1      # a gnome out of a gnome throws once
+			for k in SUMS: out[k] += sub[k] * times
+			for _k in times: out.stay.append_array(sub.stay)
+			if d.kind == "sentry" and not bred: out.stay.append([d.i, life, (sub.dmg - sub.stay.reduce(func(n, q): return n + q[2], 0.0)) * times, (sub.pack - sub.stay.reduce(func(n, q): return n + q[3], 0.0)) * times])
 	return out
 
 static func _tag(t: Dictionary, m: Dictionary, d: Dictionary, el: int, fl: int, here: bool, ray: bool) -> void:

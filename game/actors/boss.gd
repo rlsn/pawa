@@ -46,7 +46,7 @@ var since_sig := 0
 var rammed := false; var ram_t := 0.0      # the charge can hit you once
 var bump_cd := 0.0
 var cross := 0.0               # gridlock: seconds until the announced breach is over
-var p2_t := 99.0               # how long ago the second phase began, by the host's own reports
+var wave := 0; var wave_t := 99.0      # helpers called so far, and how long ago the last of them were, by the host's own reports
 var saved := {}                # what the old host knew about this fight
 var crew_t := 0.0; var fewer := 0
 var shown_only := false        # standing in the museum
@@ -503,7 +503,10 @@ func on_act(n: String, args: Array) -> void:
 			if mode == "charge": rammed = false; ram_t = 0.25
 		"burst": Fx.debris(args[0], Color("7a5a40"), 16, 11.0); Fx.shell(args[0], 4.5, rig.glow, 0.35, true); Fx.smoke(args[0], Color(0.5, 0.46, 0.42), 6, 1.6); Sfx.at("boom", args[0], -4.0)
 		"phase":
-			phase = args[0]; p2_t = 0.0; Fx.shell(center(), 24.0, rig.glow, 0.9); Fx.I.add_shake(1.0); Sfx.at("roar", position, 4.0); Game.toast(Loc.t(args[1]), rig.glow)
+			phase = args[0]; Fx.shell(center(), 24.0, rig.glow, 0.9); Fx.I.add_shake(1.0); Sfx.at("roar", position, 4.0); Game.toast(Loc.t(args[1]), rig.glow)
+		"wave": wave = args[0]; wave_t = 0.0; Fx.shell(center(), rad * 5.0, rig.glow, 0.6); Sfx.at("horn", position, 0.0)
+		"brace": Fx.shell(center(), rad * 2.4, Color("dfe8ff"), 0.35); Fx.word(center() + Vector3.UP * (half + 0.6), Loc.t("BRACED"), Color("dfe8ff"))
+		"purge": Fx.shell(args[0], args[1], rig.glow, 0.6); Combat.I.sweep(args[0], args[1]); Sfx.at("boom_big", args[0], -2.0)
 		"warp": var c := center(); Fx.shell(c, rad * 2.0, rig.glow, 0.4); position = args[0]; net_pos = position; last_pos = position; Fx.shell(center(), rad * 2.6, rig.glow, 0.4); Fx.beam(c, center(), rig.glow, 0.8, 0.3); Sfx.at("blink", position, 2.0)
 		"roar": Sfx.at("roar", position, 2.0)
 		"horn": Sfx.at("horn", position, 4.0)
@@ -514,7 +517,7 @@ func on_act(n: String, args: Array) -> void:
 func sched(delay: float, f: Callable) -> void: queue.append([bt + delay, f])
 func _act(n: String, args := []) -> void: Net.cast_all("bact", [eid, n, args])
 func _tele(p: Vector3, r: float, d: float, dmg: float, el := 0) -> void: Net.cast_all("tele", [eid, p, r, d, dmg, el])
-func _line(p: Vector3, dir: Vector3, l: float, w: float, d: float, dmg: float, el := 0) -> void: Net.cast_all("line", [eid, p, dir.normalized(), l, w, d, dmg, el])
+func _line(p: Vector3, dir: Vector3, l: float, w: float, d: float, dmg: float, el := 0, sky := false) -> void: Net.cast_all("line", [eid, p, dir.normalized(), l, w, d, dmg, el, sky])
 func _ring(p: Vector3, r: float, sp: float, dmg: float, el := 0) -> void: Net.cast_all("ring", [eid, p, r, sp, dmg, el])
 func _zone(k: String, p: Vector3, r: float, ttl: float, dmg: float) -> void: Net.cast_all("ezone", [eid, k, p, r, ttl, dmg])
 func _cast(slots: Array, from: Vector3, dir: Vector3) -> void:
@@ -548,16 +551,23 @@ func host_tick(dt: float) -> void:
 	if al.is_empty(): return
 	target = al[0]
 	for p in al: if p.global_position.distance_to(position) < target.global_position.distance_to(position): target = p
-	if phase == 1 and hpf < 0.55:
+	eyed -= dt; if eyed > 0.0 and is_instance_valid(eye) and eye in al: target = eye
+	_watch(al, dt)
+	if wave < WAVES.size() and hpf < WAVES[wave] and wave != 1: var k := wave; guard = 1.2; _act("wave", [k + 1]); _wave(k)
+	if phase == 1 and hpf < WAVES[1]:
 		_act("phase", [2, {"hoa": "THE HOMEOWNERS call an emergency meeting", "oldgrowth": "OLD GROWTH calls the forest", "abszero": "ABSOLUTE ZERO opens every window", "gridlock": "THE GRIDLOCK: rush hour begins", "meltdown": "MELTDOWN is no longer contained", "hermit": "HERMIT CRUISE sounds the horn", "headhunter": "THE HEADHUNTER opens every position", "innerpeace": "INNER PEACE has lost its patience", "burnrate": "BURN RATE: the runway is on fire", "bluescreen": "BLUE SCREEN is not responding", "algorithm": "THE ALGORITHM has optimised itself", "terms": "TERMS OF SERVICE have been updated", "legacy": "LEGACY SYSTEM switches to manual override", "deepfake": "DEEPFAKE stops pretending"}[type]])
-		act_cd = 2.0; _phase2()
+		act_cd = 2.0; guard = 1.2; _act("wave", [2]); _wave(1)
 	_move(dt * (0.4 if frozen else 1.0))
+	heat *= exp(-dt / HEAT_T); guard = maxf(guard - dt, 0.0); braced = maxf(braced - dt, 0.0)
 	act_cd -= dt * (0.5 if frozen else 1.0) * (1.25 if Asc.on(7) else 1.0)
 	if act_cd <= 0.0:
-		var pool: Array = {"hoa": ["mow", "fines", "sprinkle", "stomp"], "oldgrowth": ["roots", "stomp", "seeds", "charge"], "abszero": ["spiral", "pillars", "lances", "nova"], "gridlock": ["tires", "horn", "breach"], "meltdown": ["hop", "spew", "beams", "hop"],
+		var pool: Array = {"hoa": ["mow", "fines", "sprinkle", "stomp"], "oldgrowth": ["roots", "stomp", "seeds", "charge"], "abszero": ["spiral", "pillars", "lances", "nova"], "gridlock": ["tires", "horn", "breach"], "meltdown": ["hop", "spew", "waste", "hop"],
 			"hermit": ["slam", "boats", "spin", "hide", "scuttle"], "headhunter": ["reap", "offers", "ambush", "souls"], "innerpeace": ["petals", "gong", "inhale", "lotus"], "burnrate": ["meteors", "fissure", "quake", "vent"], "bluescreen": ["crash", "popups", "scan", "tiles"], "algorithm": ["mirror", "ads", "grid", "mark", "recommend", "mirror"],
 			"terms": ["clauses", "sign", "renewal", "dive"], "legacy": ["cards", "dump", "batch", "stack", "rollback"], "deepfake": ["chomp", "fakes", "ink", "gulp", "sonar"]}[type]
 		since_sig += 1
+		if al.size() > 1 and randf() < 0.4: eye = al[randi() % al.size()]; eyed = 5.0; target = eye      # nobody in a team is safe because somebody else stands closer
+		var answer := _counter() if hop <= 0.0 and shell_t <= 0.0 else ""
+		if answer != "": last_act = answer; act_cd = call("_a_" + answer) * (1.0 if phase == 1 else 0.72); return
 		if deck.size() == 3 and hop <= 0.0 and shell_t <= 0.0 and not last_act.begins_with("build") and randf() < 0.6:
 			var k := 0 if since_sig >= 4 or randf() < 0.45 else 1 + randi() % 2
 			if k == 0: since_sig = 0
@@ -577,7 +587,7 @@ func _crew() -> void:
 	n = maxi(n, 1); fewer = fewer + 1 if n < party else 0
 	if n > party or fewer >= 5: fewer = 0; Net.cast_all("escale", [eid, n])
 
-func state() -> Dictionary: return {"phase": phase, "arena": arena, "sig": since_sig, "shell": shell_t, "credit": credit}
+func state() -> Dictionary: return {"phase": phase, "wave": wave, "arena": arena, "sig": since_sig, "shell": shell_t, "credit": credit}
 
 func take_over() -> void:
 	## The old host left mid-fight: start the next attack from a clean slate instead of a stuck one.
@@ -585,7 +595,7 @@ func take_over() -> void:
 	since_sig = saved.get("sig", 0); credit = saved.get("credit", {}).duplicate()
 	if type != "gridlock": position = Vector3(position.x, World.I.height(position.x, position.z, position.y), position.z)
 	_act("mode", [""])
-	if phase == 2 and p2_t < 2.2: _phase2(p2_t)      # helpers the old host announced but never got to send
+	if wave > 0 and wave_t < 2.2: _wave(wave - 1, wave_t)      # helpers the old host announced but never got to send
 
 func _foresee(sp: float) -> void:
 	## Where will the head break the surface within the next second? Mark the spot, then hit exactly there.
@@ -663,14 +673,181 @@ func _prowl(dt: float) -> void:
 
 func _aim(p: Node3D, from: Vector3) -> Vector3: return (p.center() - from).normalized()
 
-func _phase2(done := 0.0) -> void:
-	var lv := Enemies.I.level_at(arena)
-	var kinds: Array = {"hoa": ["gnome", "gnome", "goose", "goose"], "oldgrowth": ["treant", "wasp", "wasp"], "abszero": ["wisp", "wisp", "wisp"], "gridlock": ["raider", "raider", "scorp"], "meltdown": ["slime", "slime", "slime"], "hermit": ["crab", "gull", "gull"], "headhunter": ["skel", "skel", "ghost", "zombie", "zombie"], "innerpeace": ["lantern", "monk", "monk"], "burnrate": ["imp", "imp", "clock", "salam"], "bluescreen": ["bug", "bug", "bug", "bug", "cursor"], "algorithm": ["suit", "drone", "drone", "riot"], "terms": ["plane", "plane", "plane", "angel"], "legacy": ["canary", "canary", "canary", "geode", "mole"], "deepfake": ["fake", "fake", "shark", "squid"]}[type]
-	for i in kinds.size():
-		if 0.6 + i * 0.25 <= done: continue
-		var a := i * TAU / kinds.size(); var q := _gnd(arena + Vector3(cos(a), 0, sin(a)) * 20.0)
-		if EnemyDB.E[kinds[i]].ai == "fly": q.y += 6.0
-		sched(0.6 + i * 0.25 - done, func(): Enemies.I.spawn(kinds[i], q, lv))
+# ------------------------------------------------------------------ helpers
+const WAVES := [0.8, 0.55, 0.3]      # health at which help comes. Three times, and never again: nobody has to fight for ever
+## Who comes, and what for: something fast at your heels first, then what shoots or flies, then something heavy or a healer. "!" is an elite.
+const CREW := {
+	"hoa": [["goose", "goose", "gnome"], ["gnome", "gnome", "goose", "goose"], ["roomba", "roomba", "thug!"]],
+	"oldgrowth": [["wolf", "wolf", "owl"], ["treant", "wasp", "wasp"], ["bear", "owl", "gnome!"]],
+	"abszero": [["penguin", "penguin", "skier"], ["wisp", "wisp", "wisp"], ["yeti", "wisp", "skier!"]],
+	"gridlock": [["tumble", "tumble", "raider"], ["raider", "raider", "scorp"], ["vulture", "vulture", "scorp!"]],
+	"meltdown": [["roach", "roach", "hazmat"], ["slime", "slime", "slime"], ["barrel", "barrel", "hazmat!"]],
+	"hermit": [["gull", "gull", "tourist"], ["crab", "gull", "gull"], ["jelly", "pirate", "pirate!"]],
+	"headhunter": [["zombie", "zombie", "skel"], ["skel", "skel", "ghost", "zombie", "zombie"], ["jacko", "jacko", "ghost!"]],
+	"innerpeace": [["monk", "koi"], ["lantern", "monk", "monk"], ["lantern", "koi", "statue"]],
+	"burnrate": [["imp", "imp", "salam"], ["imp", "imp", "clock", "salam"], ["rock", "clock", "hottake!"]],
+	"bluescreen": [["bug", "bug", "cursor"], ["bug", "bug", "bug", "bug", "cursor"], ["captcha", "cursor", "glitch!"]],
+	"algorithm": [["drone", "drone", "suit"], ["suit", "drone", "drone", "riot"], ["lantern", "cam", "riot!"]],
+	"terms": [["plane", "plane"], ["plane", "plane", "plane", "angel"], ["cumulus", "angel"]],
+	"legacy": [["mole", "canary", "canary"], ["canary", "canary", "canary", "geode", "mole"], ["gaslight", "geode"]],
+	"deepfake": [["phish", "phish", "phish"], ["fake", "fake", "shark", "squid"], ["shark", "phish!"]],
+}
+const ROOM := 6                      # helpers on their feet at once, and one more for every extra player
+static func crew_for(t: String, k: int, players: int, there: int, hurt: bool) -> Array:
+	## Whoever fights in a team meets more of them. Whoever is nearly beaten meets half.
+	var l: Array = CREW[t][k].duplicate(); var own := l.size()
+	for i in (players - 1): l.append(l[i % own].trim_suffix("!"))
+	if hurt: l = l.slice(0, ceili(l.size() * 0.5))
+	return l.slice(0, maxi(ROOM + players - 1 - there, 0))
+
+func _wave(k: int, done := 0.0) -> void:
+	var lv := Enemies.I.level_at(arena); var al := _alive(); var there := Enemies.I.units.filter(func(e): return not e.boss and e.position.distance_to(arena) < arena_r + 20.0).size()
+	var hurt: bool = al.is_empty() or al.reduce(func(n, p): return n + (p.hp / maxf(p.max_hp, 1.0) if "max_hp" in p else 1.0), 0.0) / al.size() < 0.35
+	var who := crew_for(type, k, maxi(party, 1), there, hurt); var turn := randf() * TAU
+	for i in who.size():
+		if 0.9 + i * 0.25 <= done: continue
+		var t: String = who[i].trim_suffix("!"); var elite := randi() % 4 if who[i].ends_with("!") else -1
+		var a := turn + i * TAU / who.size(); var q := _gnd(arena + Vector3(cos(a), 0, sin(a)) * 22.0)
+		_tele(q, 2.4, 0.9 + i * 0.25 - done, 0.0)      # a mark where each of them is about to stand
+		if type == "deepfake": q.y += randf_range(3.0, 9.0)
+		elif EnemyDB.E[t].ai == "fly": q.y += 6.0
+		sched(0.9 + i * 0.25 - done, func(): Enemies.I.spawn(t, q, lv, elite))
+
+# ------------------------------------------------------------------ standing up to a burst
+## The first tenth or so of its health goes at full price. What comes faster than that counts for less and less, so a strong power still
+## wins sooner, but not before the fight has begun.
+const HEAT_T := 3.0; const HEAT_FREE := 0.12; const HEAT_POW := 0.7
+var heat := 0.0; var guard := 0.0; var braced := 0.0
+static func dulled(from: float, more: float) -> float:
+	## What is left of a hit worth that share of its health, after so much in the last seconds.
+	var sum := func(x: float) -> float: return x if x <= HEAT_FREE else HEAT_FREE * (1.0 + (pow(x / HEAT_FREE, 1.0 - HEAT_POW) - 1.0) / (1.0 - HEAT_POW))
+	return sum.call(from + more) - sum.call(from)
+func withstand(dmg: float) -> float:
+	if Game.practice: return dmg      # there you want to see what a power does
+	var x := dmg / maxf(maxhp, 1.0); var left := dulled(heat, x) * (0.15 if guard > 0.0 else 1.0); heat += x
+	if x > 0.001 and left < x * 0.4 and braced <= 0.0: braced = 2.5; _act("brace")
+	if wave < WAVES.size(): left = minf(left, maxf(hp / maxhp - WAVES[wave] + 0.02, 0.0))      # nobody skips a wave with a single blow
+	return left * maxhp
+
+# ------------------------------------------------------------------ answers to how you fight
+## What each boss does about players who stay in the air, keep far away, or let things they have put up do the work.
+const COUNTER := {
+	"hoa": {"air": "leaves", "far": "mow", "built": "inspect"}, "oldgrowth": {"air": "vines", "far": "charge"}, "abszero": {"air": "hail", "far": "lances"},
+	"gridlock": {"air": "leap", "far": "breach"}, "meltdown": {"air": "geyser", "far": "hop"}, "hermit": {"air": "broadside", "far": "scuttle"},
+	"headhunter": {"air": "hook", "far": "ambush"}, "innerpeace": {"air": "gravity", "far": "inhale"}, "burnrate": {"air": "eruption", "far": "fissure"},
+	"bluescreen": {"air": "firewall", "far": "crash", "built": "inspect"}, "algorithm": {"air": "nofly", "far": "snipe", "built": "inspect"},
+	"terms": {"air": "beams", "far": "dive"}, "legacy": {"air": "tape_up", "far": "stack", "built": "inspect"}, "deepfake": {"far": "chomp"},
+}
+const HIGH := 3.5                    # metres above the ground from which you count as airborne. A plain jump stays below
+var habits := {}                     # pid -> {air, far}: seconds, and they fade when you stop
+var answered := -9.0; var eye: Node3D; var eyed := 0.0
+func _up(p: Node3D) -> float: return p.global_position.y - _gnd(p.global_position).y
+func _watch(al: Array, dt: float) -> void:
+	for p in al:
+		var h: Dictionary = habits.get_or_add(p.pid, {"air": 0.0, "far": 0.0}); var o: Vector3 = p.global_position - position; o.y = 0.0
+		h.air = clampf(h.air + (dt if _up(p) > HIGH else -dt * 1.2), 0.0, 6.0); h.far = clampf(h.far + (dt if o.length() > 36.0 else -dt), 0.0, 8.0)
+func _counter() -> String:
+	## Not every time, never twice in a row, and only against a habit: whoever just jumps away from something is left alone.
+	if bt - answered < 6.0 or randf() < 0.25: return ""
+	var c: Dictionary = COUNTER[type]; var h: Dictionary = habits.get(target.pid, {}); var act := ""
+	if h.get("air", 0.0) > 1.8 and c.has("air"): act = c.air; h.air = 0.9
+	elif h.get("far", 0.0) > 4.0 and c.has("far"): act = c.far; h.far = 0.0
+	elif c.has("built") and Combat.I.projs.filter(func(p): return Combat.built(p) and p.pos.distance_to(position) < 30.0).size() >= 5: act = c.built
+	if act != "": answered = bt
+	return act
+
+# what they are made of. Every one of them shows for at least 0.9 s, and none follows you once it does
+func _ahead(p: Node3D, t: float) -> Vector3:
+	## Where somebody will be if they go on just like this. Whoever turns, stops, dashes or lets go in time is missed.
+	var v: Vector3 = p.velocity; v.y *= 0.5; var q: Vector3 = p.center() + v.limit_length(26.0) * t; q.y = maxf(q.y, _gnd(q).y + 1.0); return q
+func _flak(p: Node3D, r: float, d: float, el := 0, off := Vector3.ZERO) -> void: _tele(_ahead(p, d) + off, r, d, 24.0, el)
+func _spear(from: Vector3, p: Node3D, w: float, d: float, el := 0) -> void: _line(from, _ahead(p, d) - from, 80.0, w, d, 24.0, el, true)
+func _spout(at: Vector3, w: float, d: float, el := 0) -> void: _line(_gnd(at), Vector3.UP, 45.0, w, d, 24.0, el, true); _tele(_gnd(at), w, d, 0.0, el)
+func _reel(p: Node3D, k: float) -> void: if is_instance_valid(p) and not p.down and _up(p) > 2.5: Net.send_to(p.pid, "bump", [0.0, Vector3.DOWN * k, eid])
+func _high() -> Array: return _alive().filter(func(p): return _up(p) > 2.0)
+
+func _a_leaves() -> float:      # a leaf blower, and a fine for whoever hangs over the lawn
+	Net.cast_all("toastx", ["No flying over the lawn"])
+	for k in 2 + phase: sched(0.75 * k, func():
+		for p in _high(): _flak(p, 4.6, 1.0)
+		if is_instance_valid(target): _cast(["s3", "card", "card", "card"], center() + Vector3.UP * 2.0, (_ahead(target, 0.4) - center()).normalized()))
+	return 3.4
+func _a_vines() -> float:       # roots shoot up and drag you down to them
+	_act("roar")
+	for k in 2 + phase: sched(0.7 * k, func(): for p in _high(): _spout(_ahead(p, 1.0), 2.6, 1.0))
+	sched(1.0, func(): for p in _high(): _reel(p, 16.0))
+	return 3.4
+func _a_hail() -> float:        # icicles out of the sky: the way out is sideways
+	for k in 3 + phase: sched(0.55 * k, func():
+		for p in _high():
+			var q := _ahead(p, 1.0); _tele(q, 3.8, 1.0, 22.0, 2)
+			for i in 3: var a := i * TAU / 3 + k; _cast(["icicle"], q + Vector3(cos(a) * 2.2, 26.0, sin(a) * 2.2), Vector3.DOWN))
+	return 3.8
+func _a_leap() -> float:        # the whole convoy jumps for you
+	for k in phase: sched(1.9 * k, func():
+		if not is_instance_valid(target): return
+		var q := _ahead(target, 0.9); _act("horn"); _line(position + Vector3.UP, q - position, position.distance_to(q) + 10.0, 2.6, 1.0, 0.0, 0, true)
+		sched(1.0, func(): var u := (q - position).normalized(); vel = u * def.sp; goal = q + u * 9.0; mode_t = 1.4; hop = 1.0))      # right through the place, not up to it
+	return 1.8 + phase * 1.6
+func _a_geyser() -> float:      # columns of waste, one under you and more around it
+	for k in 2 + phase: sched(0.7 * k, func():
+		for p in _high():
+			var q := _ahead(p, 1.05); _spout(q, 2.8, 1.05, 8)
+			for i in phase: var a := randf() * TAU; _spout(q + Vector3(cos(a), 0, sin(a)) * 8.5, 2.6, 1.15, 8))
+	return 3.4
+func _a_broadside() -> float:   # the ship's guns: airbursts in a row, each where you were going
+	_act("horn")
+	for k in 3 + phase * 2: sched(0.42 * k, func(): for p in _high(): _flak(p, 4.4, 1.05, 0, Vector3(randf_range(-2.0, 2.0), randf_range(-1.5, 1.5), randf_range(-2.0, 2.0))))
+	return 3.4
+func _a_hook() -> float:        # a scythe on a chain
+	for k in phase: sched(1.5 * k, func():
+		if not is_instance_valid(target): return
+		var p := target; _act("roar"); _spear(center(), p, 2.0, 1.0); sched(1.05, func(): _reel(p, 22.0)))
+	return 1.6 + phase * 1.4
+func _a_gravity() -> float:     # everybody becomes heavy, and then the ground rings
+	Net.cast_all("toastx", ["Come back down to earth"]); winding = true
+	for k in 14: sched(0.4 + 0.1 * k, func(): for p in _high(): _reel(p, 5.0))
+	for k in 1 + phase: sched(0.5 + 0.7 * k, func(): for p in _high(): _flak(p, 4.8, 1.05))      # what is let go up there comes back as well
+	sched(2.2, func(): winding = false; _ring(_gnd(position), 50.0, 19.0, 20.0))
+	if phase == 2: sched(2.9, func(): _ring(_gnd(position), 50.0, 19.0, 20.0))
+	return 3.8
+func _a_eruption() -> float:    # burning rocks all around where you hang, with gaps between them
+	_act("stomp")
+	for w in 1 + phase: sched(1.1 * w, func():
+		for p in _high():
+			_flak(p, 4.4, 1.1, 1)
+			for i in 4: var a := i * TAU / 4 + w * 0.8; _flak(p, 3.6, 1.25, 1, Vector3(cos(a) * 9.5, randf_range(-4.0, 3.0), sin(a) * 9.5)))
+	return 3.4
+func _a_firewall() -> float:    # one storey of the air is closed, half of it at a time. Go up, go down or find a free tile
+	Net.cast_all("toastx", ["This altitude is blocked by your firewall"])
+	for w in 1 + phase: sched(1.35 * w, func():
+		if not is_instance_valid(target): return
+		var c := _ahead(target, 0.8)
+		for i in 5: for j in 5: if (i + j + w) % 2 == 0: _tele(c + Vector3((i - 2) * 8.5, 0, (j - 2) * 8.5), 4.6, 1.25, 23.0, 4))
+	return 2.4 + phase * 1.3
+func _a_nofly() -> float:       # three beams that cross where you are heading
+	Net.cast_all("toastx", ["You are leaving your recommended area"])
+	for w in 1 + phase: sched(1.1 * w, func():
+		for p in _high():
+			var q := _ahead(p, 1.05); var a0 := randf() * TAU
+			for i in 3: var d := Vector3(cos(a0 + i * PI / 3), randf_range(-0.25, 0.25), sin(a0 + i * PI / 3)).normalized(); _line(q - d * 30.0, d, 60.0, 1.5, 1.05, 24.0, 4, true))
+	return 3.2
+func _a_snipe() -> float:       # for whoever watches from the far end
+	for k in 1 + phase: sched(0.95 * k, func(): if is_instance_valid(target): _line(center(), _ahead(target, 0.9) - center(), 130.0, 1.5, 1.1, 26.0, 4, true))
+	return 2.0 + phase * 0.9
+func _a_beams() -> float:
+	for k in 3 + phase: sched(0.6 * k, func(): if is_instance_valid(target): _spear(segs[(k * 3) % segs.size()].global_position + Vector3.UP, target, 1.5, 1.0))      # every page has something to say
+	return 3.6
+func _a_tape_up() -> float:     # a fence of tape across the way you fly
+	for w in 1 + phase: sched(1.1 * w, func():
+		for p in _high():
+			var v: Vector3 = p.velocity; v.y = 0.0; v = v.normalized() if v.length() > 2.0 else (p.global_position - position).normalized(); var s := v.cross(Vector3.UP).normalized(); var gap := randi() % 5
+			for i in 5: if i != gap: _spout(p.global_position + v * 6.0 + s * (i - 2) * 5.6, 2.3, 1.1, 4))
+	return 3.2
+func _a_inspect() -> float:     # clears away what stands around it
+	Net.cast_all("toastx", [{"hoa": "Unapproved structures will be removed", "bluescreen": "Ending background tasks", "algorithm": "Ad blocker detected", "legacy": "Cleaning up temporary files"}[type]])
+	var q := _gnd(position); _tele(q, 24.0, 1.6, 0.0); _tele(q, 8.0, 1.6, 24.0); sched(1.6, func(): _act("purge", [q, 24.0]))
+	return 2.6
 
 func _build(k: int) -> float:
 	## Uses one of the three rolled powers: a visible wind-up, then a volley.
@@ -749,7 +926,7 @@ func _a_hop() -> float:
 func _a_spew() -> float:
 	for k in 7 + phase * 4: sched(0.12 * k, func(): _cast(["s2", "spit", "spit"], center() + Vector3.UP * 3.4, (_aim(target, center()) + Vector3(randf_range(-0.5, 0.5), 0.9, randf_range(-0.5, 0.5)))))
 	return 3.0
-func _a_beams() -> float:
+func _a_waste() -> float:
 	var n := 5 + phase * 2; var a0 := randf() * TAU
 	for w in phase: sched(w * 0.9, func(): for k in n: _line(_gnd(position), Vector3.FORWARD.rotated(Vector3.UP, a0 + w * 0.25 + k * TAU / n), 50.0, 1.8, 1.15, 24.0, 8))
 	return 3.2

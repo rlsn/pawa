@@ -23,6 +23,7 @@ for d in ("core", "ui", "world", "actors", "combat", "."):
         for m in re.finditer(r"_label\([^\n]*?, " + STR + r", [\d.]+", t): add(m[1], f)
         for m in re.finditer(r"_drop\((?:" + STR + r" if online else )?" + STR, t): [add(x, f) for x in m.groups() if x]
         for m in re.finditer(r"lab\.call\(" + STR, t): add(m[1], f)
+        for m in re.finditer(r'"toastx", \[\{(.*?)\}\[type\]', t): [add(x, f) for x in re.findall(r'": ' + STR, m[1])]
         for m in re.finditer(r'"toastx", \[' + STR + r" if [^\n]*? else " + STR, t): add(m[2], f)
 mods = read("core/mods.gd")
 for m in re.finditer(r"_add\(" + STR + ", " + STR + r", \w+, \d+, -?\d+, " + STR + "(.*)", mods):

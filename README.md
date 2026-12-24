@@ -141,6 +141,7 @@ A new language is one more JSON file plus its entry in `game/core/loc.gd`.
 
 ```
 ./gd.sh --headless -s tools/test_cast.gd     # casting rules + thousands of random builds
+./gd.sh --headless -s tools/test_balance.gd # mana, stacking, modules and bosses stay within the limits they were tuned to
 ./gd.sh --headless -s tools/test_loot.gd     # 120 hours of drops, boss builds and signatures
 ./gd.sh --headless -s tools/test_world.gd    # the map: levels, borders, every town and boss reachable
 node tools/play.js rules explain modules      # the running game, scene by scene; any engine error or leak fails it (set GODOT to the engine)
@@ -150,6 +151,8 @@ python tools/i18n_check.py                   # translations
 node server/test.js                          # rooms, list, passwords, relay, host hand-off
 ./shots.sh econ life victory algorithm       # scripted playtests; contact sheets land in shots/
 ```
+
+For tuning, not pass or fail: `./gd.sh --headless -s tools/builds.gd` forecasts eleven kinds of build at three stages of a run (`-- --mods=1`: every module), `tools/balance.gd` plays whole simulated runs, and the bot's scenes `ramp` and `sky` fight real bosses. A forecast assumes that every shot hits, so trust the fights more.
 
 After editing the map baker: `./gd.sh --headless -s tools/bake_world.gd`. After editing sounds or music: `node game/tools/make_audio.js`, `node game/tools/make_music.js`. The first region's tune ships with the game; `build.sh` puts the others in `music.pck`, which the page fetches in the background.
 

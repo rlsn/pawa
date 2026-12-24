@@ -3,9 +3,13 @@ extends CharacterBody3D
 ## The local player. Tuned for quick control: instant ground response, strong air
 ## control, double jump, i-frame dash, and a camera that never fights you.
 
-const WALK := 8.6
-const SPRINT := 13.6
-const FLOW := 21.0
+# Walking is for fights, sprinting for getting out of one, flow for the next hill, and the metro for the next biome. Whoever wants to
+# be faster than that builds for it: sneakers, Cardio, recoil, a dash that comes back sooner.
+const WALK := 8.0
+const SPRINT := 12.0
+const FLOW := 16.0
+const SWIM := 8.6              # currents and whirlpools were made for this one
+const FIRING := 9.4            # as fast as it gets while you shoot
 const JUMP := 13.0
 const GRAV := 29.0
 
@@ -152,8 +156,8 @@ func _physics_process(dt: float) -> void:
 	sprinting = (run or _key("dash")) and fwd and not swim
 	# uninterrupted sprinting builds into a fast travel-friendly "flow"
 	flow = move_toward(flow, 1.0 if sprinting and fire_t > 1.2 and hurt_t > 2.0 else 0.0, dt * (0.4 if sprinting and fire_t > 1.2 else 3.0))
-	var sp := (WALK if not sprinting else lerpf(SPRINT, FLOW, smoothstep(0.35, 1.0, flow))) * (1.0 + Game.stat("speed")) * (1.0 - (0.0 if Game.has("frost") else chill) * 0.45)
-	if firing: sp = minf(sp, SPRINT * 0.82 * (1.0 + Game.stat("speed")))
+	var sp := ((SWIM if swim else WALK) if not sprinting else lerpf(SPRINT, FLOW, smoothstep(0.35, 1.0, flow))) * (1.0 + Game.stat("speed")) * (1.0 - (0.0 if Game.has("frost") else chill) * 0.45)
+	if firing: sp = minf(sp, FIRING * (1.0 + Game.stat("speed")))
 	sp *= (1.0 + wx.get("speed", 0.0)) * (1.15 if Game.chasing() else 1.0) * (1.0 + 0.2 * wish.dot(gale))
 	# deep enough to float; a little slack so bobbing never flickers between swimming and falling
 	var wet_in := swim; var g0 := global_position; var bowl := g0.y < 2.0 and Geo.deep(g0.x, g0.z); under = maxf(under - dt, 0.0)

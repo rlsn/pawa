@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.7.0
+
+**Big builds can be played**
+- Triggers, multicasts and heavy shots cost about 30% less mana, a few up to about half. Slow, big potentials (Patient, Vast, Deep, Precise, Balanced) come with more mana regen. Potentials you already own keep their numbers.
+- Leave a power alone for a second and its mana comes back twice as fast, until you use it again.
+- THE ALGORITHM has 265,000 HP instead of 604,000, and the bosses before it came down as well: the big numbers are harder to reach now.
+
+**Fewer free wins**
+- What hits many times (Plasma Orb, Black Hole, Tornado, drones, clouds, hives, wells, campfires, breath) takes 35% of added damage with each hit. Longer lifetimes at most double how long these things stay.
+- There is a limit to how many drones, clouds, hives, mines, wells and the like you have standing at once. The oldest makes room. The build page shows both rules.
+- Gnomes that come out of gnomes throw only once.
+- Weak modules got better: Buzzsaw, Black Hole, Tornado, Laser Pointer, Lightning, Office Cat, Campfire, Sixteen Degrees, Short Circuit and others hit harder, and many cost less.
+
+**Bosses think about you**
+- Every boss has its own answer to somebody who stays in the air, to somebody who only shoots from far away, and to a crowd of drones and hives. All of it is announced, and all of it misses whoever moves out of the mark. A jump sets nothing off.
+- Every boss calls helpers three times, at 80%, 55% and 30% health. Each time they are different ones, more of them for a team, fewer when you are nearly beaten, and never more than six at once.
+- Very large damage in a short time counts for less, and no single blow skips a call for help.
+- In a team, bosses no longer look only at the nearest player. They gain 65% health for each extra player instead of 75%.
+
+**Getting around**
+- Walking is 8 m/s instead of 8.6, sprinting 12 instead of 13.6, and the most you reach by running on is 16 instead of 21. The metro is worth its stop again. Swimming is as fast as before.
+
 ## 0.6.0
 
 **One world**

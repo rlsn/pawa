@@ -76,7 +76,7 @@ var restored := false          # has died once already, see Weather "backup"
 ## How much more health things have, by level counted from 0. What players can build grows by multiplying, so this does too:
 ## tools/balance.gd plays whole runs to find out how fast. Whatever hurts monsters but is not somebody's own shot (perks,
 ## barrels, burning oil, the weather) is multiplied by it as well, so it is worth the same everywhere.
-static func ramp(lv: float) -> float: lv = clampf(lv, 0.0, 11.0); return (1.0 + 0.35 * lv) * pow(1.39, lv)
+static func ramp(lv: float) -> float: lv = clampf(lv, 0.0, 11.0); return (1.0 + 0.35 * lv) * pow(1.28, lv)
 
 func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> void:
 	eid = id; type = t; level = lv; elite = el; deck = dk; home = p
@@ -101,7 +101,7 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	ai_t = randf() * 0.4; idle_t = randf_range(0.4, 1.2)
 	Fx.shell(center(), rad * 2.4, Color("ff4060") if el < 0 else EnemyDB.ELITE[el].c, 0.35)
 
-func crowd(n: int) -> float: return 1.0 + (0.75 if boss else 0.4) * (n - 1)
+func crowd(n: int) -> float: return 1.0 + (0.65 if boss else 0.4) * (n - 1)
 
 func rescale(n: int) -> void:
 	## Players joined or left the fight: same share of health left, different total.
@@ -166,6 +166,8 @@ func visuals(dt: float) -> void:
 	if st & Mods.TOX and randf() < 0.12: Fx.p(center() + Fx.rv() * rad * 0.7, Vector3(0, 1.4, 0), Color("a6ff4d"), 0.6, 0.12, 0.2, 0.0, 0.0, 0.3, 0.0, 2.0)
 
 # ------------------------------------------------------------------ host only
+func withstand(dmg: float) -> float: return dmg      # what is left of a hit by a player, see Boss
+
 func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 	if dead: return
 	if is_dummy(): hp = maxhp; rig.atk = 1.0

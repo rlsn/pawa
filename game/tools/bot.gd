@@ -585,9 +585,9 @@ func s_practice() -> void:
 
 func s_ramp() -> void:
 	## A build out of tools/balance.gd against a pack from the biome of its level, then against the boss there. The player walks in
-	## circles and never dodges, and is healed at once, so what it prints is what a careless player would take.
+	## circles (PAWA_ASC=10: at that Ascension) and never dodges, and is healed at once, so what it prints is what a careless player would take.
 	var l := FileAccess.get_file_as_string(OS.get_environment("PAWA_BUILDS")).split("\n", false); var q: Dictionary = JSON.parse_string(l[_r() % l.size()].trim_prefix("BUILD ")); var lv := int(q.lv)
-	var ar: Dictionary = Geo.ARENAS.filter(func(a): return Geo.LEVEL[a.b] == lv)[0]; Enemies.I.paused = true; Game.hearts = int(q.hearts); Weather.I.change(ar.b, "clear", 900.0); go(ar.p.x, ar.p.y + 16.0, 1.0); Game.recompute(); await wait(0.5)
+	var ar: Dictionary = Geo.ARENAS.filter(func(a): return Geo.LEVEL[a.b] == lv)[0]; Enemies.I.paused = true; Game.hearts = int(q.hearts); Game.asc = int(OS.get_environment("PAWA_ASC")); Weather.I.change(ar.b, "clear", 900.0); go(ar.p.x, ar.p.y + 16.0, 1.0); Game.recompute(); await wait(0.5)
 	for i in 2: Game.powers[i] = Power.new(q.ps[i][0], q.ps[i][1])
 	Game.touch(); P.god = false; P.hp = P.max_hp; var el := lv * 0.97 + 0.2; var ks := EnemyDB.E.keys().filter(func(k): return ar.b in EnemyDB.E[k].b and not k in ["fake", "dummy"])
 	Enemies.I.clear(); for i in 5: Enemies.I.spawn(ks[i % ks.size()], P.global_position + Vector3((i - 2) * 5.0, 1.0, -15.0), el, 0 if i == 4 else -1)
@@ -604,6 +604,105 @@ func s_ramp() -> void:
 		if Enemies.I.units.is_empty(): left = 0.0
 		print("RAMP lv %d %s dps %d hp %d | " % [lv + 1, q.skill, q.dps, int(P.max_hp)], "%s %s hp %d in %.0f s%s, hits x%d, biggest %d%%, a life every %.0f s" % ["pack" if part == 0 else ar.boss, "dead" if left == 0.0 else "%d%% left" % int(left * 100), int(hp0), t, "" if left == 0.0 or left > 0.98 else " (~%.0f)" % (t / (1.0 - left)), hits, int(top / P.max_hp * 100), t / maxf(took / P.max_hp, 0.01)], "  left: ", Enemies.I.units.map(func(e): return "%s %d%% at %d m" % [e.type, int(e.hpf * 100), int(e.position.distance_to(P.position))]), "  clock ", Time.get_ticks_msec() / 1000)
 	P.bot = {"x": 1}
+
+func _haste(k: int) -> void: Engine.time_scale = k; Engine.physics_ticks_per_second = 60 * k      # the same steps, only more of them a second
+
+func s_sky() -> void:
+	## How much each boss does to somebody who fights in one particular way for a while. PAWA_WAY: hover, dodge (in the air, out of every
+	## mark it can see), ground, far. PAWA_BOSSES: which ones. Nobody shoots, so only what the boss does by itself is counted.
+	seed(int(OS.get_environment("PAWA_SEED"))); Enemies.I.rng.seed = int(OS.get_environment("PAWA_SEED")); var way := OS.get_environment("PAWA_WAY"); var who := OS.get_environment("PAWA_BOSSES").split(",", false); Enemies.I.paused = true; Game.hearts = 6; Game.recompute()
+	for ar in Geo.ARENAS:
+		if not who.is_empty() and not ar.boss in who: continue
+		Weather.I.change(ar.b, "clear", 900.0); Enemies.I.clear(); go(ar.p.x, ar.p.y + 20.0, 1.0); await wait(0.3); var c := Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y)
+		var b: Boss = Enemies.I.spawn("boss:" + ar.boss, c, Geo.LEVEL[ar.b]); await wait(2.3); _haste(3)
+		var t := 0.0; var a := 0.0; var took := 0.0; var hits := 0; var acts := {}; var was := P.hp; var v := Vector3.ZERO; var pos := P.global_position; var high := 9.0 if way in ["hover", "dodge"] else 0.0; var r := 46.0 if way == "far" else 16.0
+		while t < 36.0 and is_instance_valid(b):
+			await get_tree().physics_frame; var dt := 1.0 / 60.0; t += dt; a += dt * 8.0 / r
+			var to := b.position if way != "far" else c; var want := to + Vector3(cos(a) * r, 0, sin(a) * r); var u := want - pos; u.y = 0.0; var w := u.limit_length(1.0) * 8.0
+			if way == "dodge":      # away from the middle of every mark that reaches here
+				for m in Combat.I.teles:
+					if m.fx == "none" or m.c.team == 0: continue
+					var near: Vector3 = m.pos if not m.has("dir") else Geometry3D.get_closest_point_to_segment(pos, m.pos, m.pos + m.dir * m.len); var o := pos + Vector3.UP - near; var reach: float = (m.w if m.has("dir") else m.r) + 2.2
+					if o.length() < reach: o.y *= 0.4; w = (o + Vector3(0.01, 0, 0)).normalized() * 9.0
+			v = v.move_toward(w, 42.0 * dt); pos += v * dt; var g := World.I.height(pos.x, pos.z, pos.y); pos.y = maxf(move_toward(pos.y, g + high, 8.0 * dt), g)
+			P.global_position = pos; P.velocity = v; if b.last_act != "": acts[b.last_act] = true
+			if P.hp < was - 3.0: took += was - P.hp; hits += 1
+			P.hp = P.max_hp; P.down = false; was = P.hp; b.hp = b.maxhp
+		_haste(1); print("SKY %s %-11s hits %2d  lives/min %.2f  %s" % [way, ar.boss, hits, took / P.max_hp / t * 60.0, acts.keys()])
+
+func s_answers() -> void:
+	## What bosses do about habits: everybody who hangs in the air can be hit, everybody who sees it coming can get out of the way, and a jump is no habit.
+	## The Gridlock is a body, not a mark: where it breaks the surface was always announced half a second ahead, so it is only printed here.
+	Enemies.I.paused = true; Game.hearts = 6; Game.recompute(); var early := []; var harmless := []; var unfair := []; var quiet := []
+	for ar in Geo.ARENAS:
+		_haste(1)
+		var c := Vector3(ar.p.x, 0, ar.p.y)
+		Weather.I.change(ar.b, "clear", 900.0); Enemies.I.clear(); go(ar.p.x, ar.p.y + 20.0, 1.0); await wait(0.2); c.y = World.I.height(c.x, c.z)
+		var b: Boss = Enemies.I.spawn("boss:" + ar.boss, c, Geo.LEVEL[ar.b]); await wait(2.4); _haste(3); b.deck = []; var act: String = Boss.COUNTER[ar.boss].air; var out := []
+		for way in ["hang", "dodge"]:
+			var took := 0.0; var seen := 99.0
+			for turn in 2:
+				b.queue.clear(); b.act_cd = 99.0; b.phase = 1 + turn; Combat.I.clear(); b.target = P; b.call("_act", "mode", [""]); await get_tree().physics_frame
+				var pos := c + Vector3(16, 10, 0); pos.y = World.I.height(pos.x, pos.z) + 10.0; P.global_position = pos; P.velocity = Vector3.ZERO; P.hp = P.max_hp; var v := Vector3.ZERO; b.call("_a_" + act); var t := 0.0; var known := {}
+				while t < 5.0:
+					await get_tree().physics_frame; var dt := 1.0 / 60.0; t += dt; var w := Vector3.ZERO
+					for m in Combat.I.teles:
+						if m.fx == "none" or m.c.team == 0: continue
+						if not known.has(m): known[m] = true; seen = minf(seen, m.dur)
+						if way == "hang": continue
+						var near: Vector3 = m.pos if not m.has("dir") else Geometry3D.get_closest_point_to_segment(pos + Vector3.UP, m.pos, m.pos + m.dir * m.len); var o := pos + Vector3.UP - near; var reach: float = (m.w if m.has("dir") else m.r) + 1.6
+						if o.length() < reach: w += (o + Vector3(0.3, 0, 0.1)).normalized()
+					v = v.move_toward(w.limit_length(1.0) * Player.WALK, 42.0 * dt); pos += v * dt; P.global_position = pos; P.velocity = v; b.act_cd = 99.0
+					if P.hp < P.max_hp - 3.0: took += P.max_hp - P.hp
+					P.hp = P.max_hp; P.down = false
+			out.append(took / P.max_hp); if seen < 0.89 and act != "leap": early.append([act, seen])
+		print("  %-11s %-10s hangs there: %.2f lives, gets out of the way: %.2f" % [ar.boss, act, out[0], out[1]])
+		if out[0] < 0.05 and not act in ["leap", "gravity"]: harmless.append(act)
+		if out[1] > maxf(out[0] * 0.67, 0.12) and act != "leap": unfair.append([act, out])
+		b.habits.clear(); b.answered = -9.0
+		for i in 60: b._watch([P], 1.0 / 60.0)
+		b.target = P; var one := false; for i in 20: one = one or b._counter() != ""
+		b.answered = -9.0; for i in 120: b._watch([P], 1.0 / 60.0)
+		var habit := false; for i in 20: habit = habit or b._counter() == act
+		if one or not habit: quiet.append([ar.boss, one, habit])
+	_haste(1); check("every answer can be seen for 0.9 s %s" % str(early), early.is_empty()); check("and hits whoever just hangs there %s" % str(harmless), harmless.is_empty())
+	check("whoever moves gets out of it %s" % str(unfair), unfair.is_empty()); check("it takes a habit, not a jump %s" % str(quiet), quiet.is_empty())
+	Enemies.I.clear(); Combat.I.clear()
+
+func s_waves() -> void:
+	## Help comes three times, within limits, and nobody skips it with one blow.
+	Enemies.I.paused = true; P.god = true
+	for id in ["hoa", "algorithm"]:
+		var ar: Dictionary = Geo.ARENAS.filter(func(a): return a.boss == id)[0]; Enemies.I.clear(); go(ar.p.x, ar.p.y + 20.0, 1.0); await wait(0.3); var b: Boss = Enemies.I.spawn("boss:" + id, Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y), Geo.LEVEL[ar.b]); await wait(2.4); b.deck = []; var n := []
+		for k in 3:
+			b.act_cd = 99.0; Net.to_host("ehit", [[[b.eid, 9e5, 0, Vector3.ZERO, 0]]]); await wait(0.1)
+			var h := b.hp / b.maxhp; check("%s: a huge blow stops at wave %d (%.2f)" % [id, k + 1, h], not b.dead and h > Boss.WAVES[k] - 0.03 and h <= Boss.WAVES[k] + 0.001 and b.wave == k + 1)
+			await wait(2.6); var there := Enemies.I.units.filter(func(e): return not e.boss); n.append(there.size()); check("helpers %s" % str(there.map(func(e): return e.type)), there.size() >= 2 and there.size() <= Boss.ROOM); if k == 1: await snap()
+			for e in there: e.take(1e7, 0, Vector3.ZERO, 1)
+			await wait(0.2); b.queue.clear()
+		await wait(3.0); check("and no more after that", Enemies.I.units.size() == 1)
+		for i in 12:
+			if not is_instance_valid(b) or b.dead: break
+			b.act_cd = 99.0; b.heat = 0.0; Net.to_host("ehit", [[[b.eid, b.maxhp * 0.12, 0, Vector3.ZERO, 0]]]); await wait(0.15)
+		check("it can be beaten", not is_instance_valid(b) or b.dead); await wait(1.5); Game.owed = 0; Game.ui.close_all()
+	Enemies.I.clear(); await wait(0.3)
+	# things a player put up are swept away
+	equip(0, ["x3", "drone", "nest", "mine"], {"mana": 900}); go(60, 330); await wait(0.2); for i in 9: P._fire(0, Game.powers[0], 0); await wait(0.05); Game.powers[0].mana = 900.0; Game.powers[0].wait_cast = 0.0; Game.powers[0].wait_rech = 0.0
+	await wait(0.3); var of := func(id: String) -> int: return Combat.I.projs.filter(func(p): return not p.dead and p.d.id == id).size()
+	check("never more than %d drones and %d hives (%d, %d)" % [Mods.get_mod("drone").most, Mods.get_mod("nest").most, of.call("drone"), of.call("nest")], of.call("drone") == Mods.get_mod("drone").most and of.call("nest") == Mods.get_mod("nest").most)
+	var gone := Combat.I.sweep(P.global_position, 40.0); await wait(0.1); check("an inspection clears them away (%d)" % gone, gone > 5 and of.call("drone") == 0)
+
+func s_travel() -> void:
+	## How long it really takes to get about, on foot and by metro.
+	Enemies.I.paused = true; P.god = true; var out := {}; go(0, 620); await wait(0.5); var spots := [Vector2(-60, 640), Vector2(60, 330)]
+	for way in ["walk", "sprint"]:
+		var best := 0.0
+		for q in spots:
+			go(q.x, q.y, 0.0); P.yaw = PI * 0.5; P.flow = 0.0; P.bot = {KEY_W: true, KEY_SHIFT: way == "sprint"}; await wait(0.6 if way == "walk" else 0.5); best = maxf(best, Vector2(P.velocity.x, P.velocity.z).length()); if way == "sprint": await wait(3.2); out["flow"] = maxf(out.get("flow", 0.0), Vector2(P.velocity.x, P.velocity.z).length())
+		out[way] = best
+	P.bot = {"x": 1}; print("  m/s ", out); check("walking, sprinting, flow: each clearly faster", out.sprint > out.walk * 1.3 and out.flow > out.sprint * 1.15 and out.flow < Player.FLOW * 1.1)
+	var t: Array = Geo.TOWNS.map(func(a): return Vector2(a.p.x, a.p.y)); var legs := []; for i in range(1, t.size()): legs.append(t[i].distance_to(t[i - 1]))
+	var mean: float = legs.reduce(func(a, b): return a + b, 0.0) / legs.size(); print("  town to town on average %d m: %.0f s at full flow, in a straight line. The metro: %.1f s" % [mean, mean / Player.FLOW, RideUi.END]); check("the metro is worth it from one town to the next", mean / Player.FLOW > RideUi.END * 3.0)
 
 func s_parry() -> void:
 	## The last boss shoots your own build at you, and you send it back. Then the limits on what lies on the ground.
@@ -1019,7 +1118,7 @@ func s_forest() -> void:
 		go(q0.x + i * 9.0, q0.z); await wait(1.0)
 		for e in E.units.duplicate(): if not e.is_dummy() and not seen.has(e.eid): seen[e.eid] = 1; far += 1
 	print("a 360 m walk meets %d" % far); check("walking on still finds fights", far >= 6)
-	Engine.time_scale = 1.0; await snap()
+	_haste(1); await snap()
 
 func s_beams() -> void:
 	## One drop of every rarity in a row, by day, at night and from far away, then drinks and a heart.

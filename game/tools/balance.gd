@@ -1,7 +1,7 @@
 extends SceneTree
 ## How strong do players get? Plays whole runs with the real loot, prices and casting rules, lets players of different skill
 ## put together the best powers they can find in their bag before every boss, and sets the result against the health of what they meet.
-##   ./gd.sh --headless -s tools/balance.gd -- --runs=6 --seed=1 [--evals=60,300,1200] [--levels=0,4,10] [--show=1]
+##   ./gd.sh --headless -s tools/balance.gd -- --runs=6 --seed=1 [--evals=60,300,1200] [--levels=0,4,10] [--show=1] [--ban=bylaw,omg]
 ## --show prints the builds as well. Saved to a file, the scene "ramp" in bot.gd fights with them: PAWA_BUILDS=<file> --scene=ramp --r=<line>
 const SKILL := ["casual", "good", "expert"]
 const KILLS := 60              # a biome's camps, and who is on the road between them
@@ -10,6 +10,7 @@ const AIM := 0.7               # share of the shots that hit something
 var rng := RandomNumberGenerator.new()
 var L
 var mult := 1.0                # from perks
+var ban := []                  # modules nobody has, to see what the rest is worth
 
 func arg(k: String, d: String) -> String:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--%s=" % k): return a.get_slice("=", 1)
@@ -48,11 +49,11 @@ func tune(ps: Array, inv: Dictionary, pots: Array, evals: int, crit: float) -> A
 
 func give(it, inv: Dictionary, pots: Array) -> void:
 	if it is Dictionary: pots.append(it.pot)
-	elif it.begins_with("m:"): inv[it.substr(2)] = inv.get(it.substr(2), 0) + 1
+	elif it.begins_with("m:") and not it.substr(2) in ban: inv[it.substr(2)] = inv.get(it.substr(2), 0) + 1
 
 func _init() -> void:
 	await process_frame
-	L = load("res://core/loot.gd"); rng.seed = int(arg("seed", "1")); var evals := Array(arg("evals", "60,600,4000").split(",")).map(func(x): return int(x)); var runs := int(arg("runs", "4")); var only := arg("levels", "0,2,4,6,8,9,10").split(","); var show := arg("show", "") != ""; if arg("soft", "") != "": var q := Array(arg("soft", "").split(",")).map(func(x): return float(x)); Power.heavy = [q[0], q[1]]; Power.crowd = [q[2], q[3]]
+	L = load("res://core/loot.gd"); rng.seed = int(arg("seed", "1")); var evals := Array(arg("evals", "60,600,4000").split(",")).map(func(x): return int(x)); var runs := int(arg("runs", "4")); var only := arg("levels", "0,2,4,6,8,9,10").split(","); var show := arg("show", "") != ""; ban = arg("ban", "").split(",", false); if arg("soft", "") != "": var q := Array(arg("soft", "").split(",")).map(func(x): return float(x)); Power.heavy = [q[0], q[1]]; Power.crowd = [q[2], q[3]]
 	for run in runs:
 		var inv := {}; var pots := []; var gold := 0; var dry := 0.0; var luck := 0.0; mult = 1.0; var crit := 0.0; var starts := [Power.starter(false, rng), Power.starter(true, rng)]; var hearts := 0; var perks := [2.0, 1.33, 1.5, 1.0, 1.2]
 		var ps := []; for k in 3: ps.append([Power.new(starts[0].pot, starts[0].slots), Power.new(starts[1].pot, starts[1].slots)])

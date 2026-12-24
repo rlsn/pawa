@@ -16,7 +16,7 @@ class Proj:
 	var home := 0.0; var kb := 2.0; var crit := 0.05; var chain := 0; var split := 0; var size := 1.0
 	var trig := 0; var tt := 0.0; var sub = null
 	var hit := {}; var wind := Vector3.ZERO; var dead := false; var tick := 0.0; var trail := 0.0; var tgt: Node3D; var retgt := 0.0
-	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var held := false; var less := 0.0; var paid := 0; var did := false; var blown := false
+	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var held := false; var less := 0.0; var paid := 0; var did := false; var bred := false; var blown := false
 	var look := Vector3.ZERO; var start := Vector3.ZERO      # where it is drawn, next to where it is: copies would hide each other
 
 class Zone:
@@ -121,6 +121,21 @@ func clear() -> void:
 	for g in rings: g.n.queue_free()
 	zones.clear(); teles.clear(); rings.clear()
 
+func _make_room(p: Proj) -> void:
+	## Only so many of one kind stand around for each player. The oldest makes way, without going off.
+	var old: Proj = null; var n := 0
+	for q in projs:
+		if q.dead or q.d.i != p.d.i or q.bred and p.d.kind == "sentry" or q.c.get("src") != p.c.get("src"): continue
+		n += 1; if old == null or q.age > old.age: old = q
+	if n >= p.d.most: old.dead = true; Fx.p(old.pos, Vector3.UP, old.col, 0.3, 0.8, 0.1)
+
+static func built(p: Proj) -> bool: return p.c.team == 0 and not p.dead and (p.d.most > 0 or p.d.type == Mods.T.STATIC)
+func sweep(at: Vector3, r: float) -> int:
+	## Clears away what players have put up around here.
+	var n := 0
+	for p in projs: if built(p) and p.pos.distance_to(at) < r: p.dead = true; p.trig = 0; n += 1; Fx.shell(p.pos, 1.2, p.col, 0.25); Fx.p(p.pos, Vector3.UP * 2.0, p.col, 0.4, 0.6, 0.1)
+	return n
+
 func _add(p: Proj) -> void:
 	## A full pool recycles a shot that has nearly run its course. Yours go first: a wild build must never delete what the enemies fired.
 	if projs.size() >= PCAP:
@@ -195,15 +210,15 @@ static func seen_at(p: Proj) -> Vector3: return p.pos + p.look * minf(p.age * 8.
 
 func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vector3, dir: Vector3, depth: int, start := Vector3.ZERO, k := 0, of := 1) -> void:
 	var p := Proj.new(); p.start = start
-	p.d = d; p.m = m; p.c = c; p.pos = origin; p.ppos = origin; p.org = origin; p.dirv = dir; p.depth = depth
-	p.less = e[4] if e.size() > 4 else 0.0; var dm: float = m.get("dmul", 1.0) * c.dm; var plus: float = m.get("dmg", 0.0) - p.less
+	p.d = d; p.m = m; p.c = c; p.pos = origin; p.ppos = origin; p.org = origin; p.dirv = dir; p.depth = depth; p.bred = _bred
+	p.less = e[4] if e.size() > 4 else 0.0; var dm: float = m.get("dmul", 1.0) * c.dm; var plus: float = (m.get("dmg", 0.0) - p.less) * d.share
 	for _i in (int(m.get("pay", 0)) if d.d > 0.0 or d.xd > 0.0 or m.has("xdmg") else 0):      # paid for shot by shot: whatever the purse cannot cover simply is not added
 		if c.auth and c.team == 0:
 			if Game.gold < Mods.PAY_COST:
 				if Fx.I.now - _broke > 1.5: _broke = Fx.I.now; Fx.word(origin + dir * 1.5, Loc.t("No coins, no bonus"), Kit.SUN)
 				break
 			Game.gold -= Mods.PAY_COST
-		p.paid += 1; plus += Mods.PAY_DMG
+		p.paid += 1; plus += Mods.PAY_DMG * d.share
 	p.dmg = maxf(d.d + plus, 1.0) * dm if d.d > 0.0 else 0.0
 	p.size = m.get("size", 1.0)
 	p.el = d.e | int(m.get("el", 0)); p.fl = int(m.get("fl", 0)) | int(d.get("fl", 0)); p.tr = int(m.get("tr", 0)) | int(d.get("tr", 0))
@@ -212,7 +227,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	p.xr *= p.size * c.get("xr", 1.0)
 	if d.get("melee", false) and c.auth and c.team == 0: var up: float = Melee.power(d, p.fl); p.dmg *= up; p.xd *= up
 	p.r = d.r * p.size
-	p.life = maxf(d.l * m.get("lmul", 1.0), 0.02) * (1.0 + (m.get("reach", 0.0) if d.get("melee", false) else 0.0))
+	p.life = maxf(d.l * (minf(m.get("lmul", 1.0), Power.STAY) if d.share < 1.0 else m.get("lmul", 1.0)), 0.02) * (1.0 + (m.get("reach", 0.0) if d.get("melee", false) else 0.0))
 	p.g = d.g + m.get("grav", 0.0)
 	p.vel = dir * d.s * m.get("smul", 1.0) * c.sp
 	if d.has("stag"): _stag += 1; p.vel *= 1.0 + d.stag * (_stag % int(d.n))
@@ -243,6 +258,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 		"decoy": Sigs.I.copy(p, dir); _trigger(p, origin, dir)
 		_:
 			if d.type == Mods.T.STATIC: _settle(p)
+			if d.most > 0 and c.team == 0 and not (p.bred and d.kind == "sentry"): _make_room(p)
 			_add(p)
 
 func _settle(p: Proj) -> void:
@@ -251,7 +267,7 @@ func _settle(p: Proj) -> void:
 	match p.d.kind:
 		"cloud": var h := _ray(p.pos, p.pos + Vector3.UP * 5.5, 1); p.pos = h.position - Vector3.UP * 0.8 if h else p.pos + Vector3.UP * 5.0
 		"nest", "mine", "sentry": p.pos = _floor(p.pos) + Vector3.UP * (0.02 if p.d.kind != "mine" else 0.12)
-	if p.d.kind == "sentry": p.trig = 0; p.tick = 0.35
+	if p.d.kind == "sentry": p.trig = 0; p.tick = 0.35; p.burst = 5 if _bred else 0; p.life = minf(p.life, 1.6) if _bred else p.life      # a gnome out of a gnome throws once, or they would multiply without end
 	p.ppos = p.pos; p.org = p.pos; Fx.shell(p.pos + p.look, 1.4 * p.size, p.col, 0.25)
 
 var _stag := 0
@@ -488,7 +504,7 @@ func _step(p: Proj, dt: float) -> void:
 			p.tick -= dt
 			if p.tick <= 0.0:
 				p.tick = 0.5; var be := Mods.get_mod("bees"); var a: float = c.rng.randf() * TAU
-				_spawn(c, {"dmul": p.m.get("dmul", 1.0), "dmg": p.m.get("dmg", 0.0), "el": int(p.m.get("el", 0)), "crit": p.m.get("crit", 0.0), "steal": p.m.get("steal", 0.0)}, be, [be.i, 0, 0.0, null], p.pos + Vector3.UP * 1.1, Vector3(cos(a), 0.9, sin(a)).normalized(), 9)
+				_spawn(c, {"dmul": p.m.get("dmul", 1.0), "dmg": p.m.get("dmg", 0.0) * p.d.share, "el": int(p.m.get("el", 0)), "crit": p.m.get("crit", 0.0), "steal": p.m.get("steal", 0.0)}, be, [be.i, 0, 0.0, null], p.pos + Vector3.UP * 1.1, Vector3(cos(a), 0.9, sin(a)).normalized(), 9)
 			p.pos += mv; return
 		"sentry":
 			p.tick -= dt
@@ -496,7 +512,7 @@ func _step(p: Proj, dt: float) -> void:
 			if p.tick <= 0.0 and p.sub != null and p.burst < 6:
 				var from := p.pos + Vector3.UP * 1.9; var t := nearest(from, p.r, c.team, {})
 				p.tick = 0.1
-				if t != null: p.burst += 1; p.tick = 0.65; p.dirv = (t.center() - from).normalized(); var eye := from + p.look; Fx.shell(eye, 0.7, p.col, 0.2); Fx.beam(eye, eye + p.dirv * 1.8, Mods.at(p.sub[1][0][0]).c, 0.16, 0.14); shoot(c, p.sub, from, p.dirv, p.depth + 1, p.look)
+				if t != null: p.burst += 1; p.tick = 0.65; p.dirv = (t.center() - from).normalized(); var eye := from + p.look; Fx.shell(eye, 0.7, p.col, 0.2); Fx.beam(eye, eye + p.dirv * 1.8, Mods.at(p.sub[1][0][0]).c, 0.16, 0.14); _nested(p, true, p.sub, from, p.dirv, p.look)
 			p.pos += mv; return
 		"mine":
 			p.tick += dt; if fmod(p.tick, 1.0) < dt: Fx.light(p.pos + Vector3.UP * 0.4, p.col, 0.8, 3.0, 0.2)
@@ -776,7 +792,11 @@ func _trigger(p: Proj, at: Vector3, dir: Vector3) -> void:
 	p.sub = null; p.trig = 0
 	var off := seen_at(p) - p.pos + p.look * 1.4; var to: Color = Mods.at(s[1][0][0]).c if not s[1].is_empty() else Color.WHITE      # copies go off side by side, each in the colour of what comes out
 	Fx.shell(at + off, 0.9 if p.look == Vector3.ZERO else 0.6, to.lightened(0.5), 0.2); if projs.size() < 200: Fx.sparks(at + off, to, 5, 6.0, 0.3, 0.1)
-	shoot(p.c, s, at, dir, p.depth + 1, off)
+	_nested(p, p.bred, s, at, dir, off)
+
+var _bred := false               # what is being cast right now comes out of a gnome
+func _nested(p: Proj, bred: bool, s: Array, at: Vector3, dir: Vector3, look: Vector3) -> void:
+	var was := _bred; _bred = bred; shoot(p.c, s, at, dir, p.depth + 1, look); _bred = was
 
 func burst(p: Proj, pos: Vector3, r: float, dmg: float, kb: float, col: Color) -> void:
 	## A blast that belongs to a shot has the shot's critical chance and heals like it does.
@@ -932,8 +952,9 @@ func telegraph(pos: Vector3, r: float, delay: float, dmg: float, el: int, c: Dic
 	## p goes off there in person and sets off what it carries; by only owns the blast.
 	teles.append({"t": 0.0, "dur": delay, "node": _tele_node(pos, r, Color("ff3048") if c.team == 1 else Color("5cf2ff")), "pos": pos, "r": r, "dmg": dmg, "el": el, "c": c, "fx": fx, "p": p, "by": by})
 
-func line(from: Vector3, dir: Vector3, length: float, width: float, delay: float, dmg: float, el: int, c: Dictionary) -> void:
-	var mid := from + dir * length * 0.5; var free := _open(from)
+func line(from: Vector3, dir: Vector3, length: float, width: float, delay: float, dmg: float, el: int, c: Dictionary, sky := false) -> void:
+	## sky: a beam through the air instead of a lane on the ground.
+	var mid := from + dir * length * 0.5; var free := sky or _open(from)
 	var n := _tele_node(Vector3(mid.x, from.y, mid.z) if not free else mid, 1.0, Color("ff3048"), 5 if free else 4)
 	if not free: n.mesh = _drape(length * 0.5)
 	n.basis = _look(dir) * Basis.from_scale(Vector3(width, width, length * 0.5)) if free else Basis(Vector3.UP, atan2(dir.x, dir.z)) * Basis.from_scale(Vector3(width, 1, length * 0.5))
