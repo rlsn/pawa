@@ -173,7 +173,7 @@ func s_session() -> void:
 	var o := open_ground(); go(o.x, o.z); await ticks(4); P.hp = 40.0; P.max_hp = 100.0; var a := P.global_position; P.unstuck(); var moved := a.distance_to(P.global_position); check("S2 unstuck is a few steps (%.1f m) and no heal" % moved, moved < 14.0 and moved > 0.5 and P.hp <= 41.0)
 	a = P.global_position; P.unstuck(); check("S2 and not something to run on", a == P.global_position)
 	# down alone
-	Enemies.I.spawn("boss:oldgrowth", o + Vector3(0, 0, -30), 0); await ticks(3); Game.boss.intro = 0.0; Game.boss.arena = o; P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null); check("S2 you go down", P.down); await wait(4.4)
+	Enemies.I.spawn("boss:oldgrowth", o + Vector3(0, 0, -30), 0); await ticks(3); Game.boss.intro = 0.0; Game.boss.arena = o; P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null, true); check("S2 you go down", P.down); await wait(4.4)
 	check("S2 you are back within four seconds, the boss has gone home", not P.down and Game.boss == null)
 	# a chest somebody else opened first
 	var poi := Game.poi; P.god = true; var chest := {}

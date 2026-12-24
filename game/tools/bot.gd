@@ -448,7 +448,7 @@ func s_econ() -> void:
 	check("arcade prize drops (%d)" % prize.size(), prize.size() == 4)
 	Game.hearts = 1; Game.perks = ["cardio"]; Game.my_bosses = {"hermit": true}; Game.recompute(); equip(0, ["zap", "", "dmg"]); Game.save(); var inv := Game.inv.duplicate(); Game.reset_profile(); Game.load_save()
 	check("save and load", Game.inv == inv and Game.hearts == 1 and Game.my_bosses.has("hermit") and Game.powers[0].slots[2] == "dmg" and Game.powers[0].slots.size() == 10); Game.reset_profile(); Game.save()
-	P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null); check("death", P.down); await wait(4.6); check("respawn", not P.down and P.hp > 0); await snap()
+	P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null, true); check("death", P.down); await wait(4.6); check("respawn", not P.down and P.hp > 0); await snap()
 
 func s_camp() -> void:
 	## A cleared camp has to stay empty.
@@ -1151,8 +1151,8 @@ func s_counts() -> void:
 	for k in 2:
 		Enemies.I.spawn("boss:hermit", P.global_position + Vector3(0, 0, -20), 0.0); await wait(0.4); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.4)
 		var bs: Array = take.call(); check("a boss is counted once" if k else "a boss with time and modules: %s" % str(bs), bs.is_empty() if k else bs == [{"b": "hermit", "t": 12, "mods": n, "e": "boss"}])
-	go(0, 330); P.god = false; P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); await wait(0.2); check("going down, with the region's level", P.down and take.call() == [{"l": Pois.lvl(P.global_position), "e": "down"}])
-	get_parent().to_title(); await wait(0.3); got.clear(); Game.enter_practice(); get_parent().start("practice", ""); await wait(0.3); P = Game.player; P.bot = {"x": 1}; Game.target("hermit"); await wait(0.4); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.3); Game.immortal = false; await wait(0.1); P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); await wait(0.2)
+	go(0, 330); P.god = false; P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.2); check("going down, with the region's level", P.down and take.call() == [{"l": Pois.lvl(P.global_position), "e": "down"}])
+	get_parent().to_title(); await wait(0.3); got.clear(); Game.enter_practice(); get_parent().start("practice", ""); await wait(0.3); P = Game.player; P.bot = {"x": 1}; Game.target("hermit"); await wait(0.4); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.3); Game.immortal = false; await wait(0.1); P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.2)
 	var pr: Array = take.call(); check("practice is a game, its bosses and falls are not: %s" % str(pr), pr.size() == 1 and pr[0].m == "practice"); Count.tap = Callable()
 
 func s_cores() -> void:
