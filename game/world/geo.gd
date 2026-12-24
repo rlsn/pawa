@@ -70,6 +70,7 @@ const SURFACE := 90.0           # of the water in The Deep End
 const SKY_GATE := 270.0         # this high above the lake, the clouds let you in. Nothing on the map is taller than 252 m
 static func realm(x: float) -> bool: return x > 1900.0
 static func realm_at(x: float, z: float) -> int: return 0 if x < 1900.0 else (1 if z < -1200.0 else (2 if z < 1200.0 else 3))
+static func together(a: Vector3, b: Vector3) -> bool: return realm_at(a.x, a.z) == realm_at(b.x, b.z)      # on the same map. The hidden places lie far off to the side, so directions and distances between maps mean nothing
 static func hidden(r: int) -> Dictionary: return HIDDEN[r - 1]
 static func boss_level(id: String) -> int: return LEVEL[arena(id).b]
 

@@ -10,6 +10,7 @@
 - Fixed: when you sent THE ALGORITHM's copy of your build back at it, the embers of Fireworks and the icicles of Sixteen Degrees hit it far too hard. Lasers and lightning sent back by a mirror shield now count like every other shot sent back.
 - Fixed: burning or poisoned ground from monsters could hurt more than it should where two patches met, and weather was too weak at high Ascension.
 - Fixed: a hit from a friend no longer makes you safe from monsters for a moment.
+- Fixed: while a friend was in a hidden place, their name floated somewhere over the main map. Now names and pings only show on the map you are both on, and the list of friends says which place somebody is in.
 - Legacy Code follows the rule for more than 10 shots as well.
 - The power editor is more precise for very heavy hits, and says when a hit is so big that more damage adds less and less.
 

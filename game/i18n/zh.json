@@ -1702,5 +1702,6 @@
 "A modifier changes the module behind it and every shot of the same cast, nothing later.": "修饰作用于它后面的模块，以及同一次施放里的所有弹药，不影响之后的。",
 "At the end the row recharges and starts over. A modifier that stands last takes the first module along.": "一排放完就冷却，然后从头再来。排在最后的修饰会接上开头的模块。",
 "A module and what it leads to are paid together. When mana is short, the whole group is skipped.": "一个模块和它带着的模块一起付法力。不够就整组跳过。",
-"Waits for its condition": "等待条件"
+"Waits for its condition": "等待条件",
+"On the surface": "在地面上"
 }

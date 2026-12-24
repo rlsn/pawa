@@ -266,7 +266,7 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 			"chest": if not Game.poi.opened.has(id) and d.p.distance_to(mp) < 75.0: dot.call(d.p, Color("ffe07a"), 2.8, false, "box", "")
 	for id in Game.poi.stock: dot.call(Game.poi.stock[id].d.p, Color("ff8ac0"), 4.2, false, "box", "")
 	for e in Enemies.I.units: if not e.is_dummy(): dot.call(e.global_position, Kit.RED if e.elite < 0 else Color("ffb02e"), 3.0 if e.elite < 0 else 5.0, e.boss, "big" if e.boss else ("dot" if e.elite < 0 else "gem"), "")
-	for f in Game.marks: dot.call(Game.marks[f].p, Kit.SUN, 6.0, true, "gem", "")
+	for f in Game.marks: if Geo.together(Game.marks[f].p, mp): dot.call(Game.marks[f].p, Kit.SUN, 6.0, true, "gem", "")
 	for q in Game.puppets.values(): if Geo.realm_at(q.global_position.x, q.global_position.z) == hid: dot.call(q.global_position, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()] if not q.down else Kit.HOT, 5.0, true, "mate", "")
 	var f := Vector2.UP.rotated(-p.yaw); var s := f.orthogonal()
 	draw_colored_polygon(PackedVector2Array([c + f * 15, c - f * 10 + s * 10, c - f * 5, c - f * 10 - s * 10]), Kit.INK); draw_colored_polygon(PackedVector2Array([c + f * 11, c - f * 7 + s * 7, c - f * 3, c - f * 7 - s * 7]), Color.WHITE)
@@ -354,7 +354,7 @@ func _party(y: float) -> float:
 	cards.clear()
 	for q in Game.puppets.values():
 		var c: Color = Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()]; cards[q.pid] = Rect2(36, y, 234, 66); var sel: bool = Game.ui.build.visible and Game.ui.build.friend == q.pid; Kit.plate(self, Rect2(36, y, 234, 66), c, Kit.PLATE if not sel else Color(c.darkened(0.6), 0.95))
-		var ds := Loc.t("Down") if q.down else Loc.f("{0} m", [int(q.global_position.distance_to(Game.player.global_position))]); var dw := Kit.text(self, Vector2(256, y + 21), ds, 15, Kit.HOT if q.down else Color(1, 1, 1, 0.8), "bold", 2); Kit.text(self, Vector2(60, y + 21), q.pname, 16, Color.WHITE, "bold", 0, 186 - dw)
+		var ds := whereabouts(q); var dw := Kit.text(self, Vector2(256, y + 21), ds, 15, Kit.HOT if q.down else Color(1, 1, 1, 0.8), "bold", 2); Kit.text(self, Vector2(60, y + 21), q.pname, 16, Color.WHITE, "bold", 0, 186 - dw)
 		var f: float = 0.0 if q.down else clampf(q.hp / maxf(q.max_hp, 1), 0.0, 1.0); Kit.box(self, Rect2(60, y + 28, 196, 7), Color(1, 1, 1, 0.15), Color(0, 0, 0, 0), 0, 4)
 		if f > 0.03: Kit.box(self, Rect2(60, y + 28, maxf(196 * f, 8), 7), Kit.MINT if f > 0.35 else Kit.RED, Color(0, 0, 0, 0), 0, 4)
 		var s: Array = Game.peer_score.get(q.pid, [0, 0, 0])
@@ -428,6 +428,12 @@ func _pin(cam: Camera3D, S: Vector2, w: Vector3) -> Array:
 func _pointer(e: Array, col: Color, a: float) -> void:
 	if e[1]: Kit.tri(self, e[0] + e[2] * 25.0, 9.0, e[2].angle(), Color(Kit.INK, a)); Kit.tri(self, e[0] + e[2] * 25.0, 5.5, e[2].angle(), Color(col, a))
 
+static func near_me(p: Vector3) -> bool: return Geo.together(p, Game.player.global_position)
+static func tagged() -> Array: return Game.puppets.values().filter(func(q): return q.got and near_me(q.global_position))      # friends whose name floats over their head
+static func whereabouts(q: Puppet) -> String:
+	if q.down: return Loc.t("Down")
+	var p := q.global_position; return Loc.f("{0} m", [int(p.distance_to(Game.player.global_position))]) if near_me(p) else Loc.t("On the surface") if Geo.realm_at(p.x, p.z) == 0 else Loc.t(Geo.BIOME_NAME[Geo.REALMS[Geo.realm_at(p.x, p.z)].b])
+
 func _world_marks(cam: Camera3D, S: Vector2) -> void:
 	for e in Enemies.I.units:
 		if e.boss or e.dead or (e.shown <= 0.0 and e.elite < 0): continue
@@ -439,10 +445,11 @@ func _world_marks(cam: Camera3D, S: Vector2) -> void:
 		if e.shown > 0.0 and d < 45.0: _states(e, q - Vector2(0, 5 if e.elite < 0 or d >= 48.0 else 28), 19.0)
 		if e.elite >= 0 and d < 48.0: Kit.text(self, q - Vector2(0, 9), e.title(), 16, EnemyDB.ELITE[e.elite].c.lightened(0.35), "bold", 1, 0.0, 6)
 	for f in Game.marks:
+		if not near_me(Game.marks[f].p): continue
 		var m: Dictionary = Game.marks[f]; var e := _pin(cam, S, m.p); var a := smoothstep(0.0, 2.0, m.t); var col := Kit.HOT if m.k == "help" else Kit.SUN; var up := Vector2(0, -7.0 * absf(sin(m.t * 4.0)))
 		Kit.diamond(self, e[0] + up, 15.0, Color(Kit.INK, a)); Kit.diamond(self, e[0] + up, 10.5, Color(col, a)); _pointer(e, col, a)
 		Kit.text(self, e[0] + Vector2(0, 32), (Loc.t("You") if f == Net.my_id else Game.name_of(f)) + "  " + Loc.f("{0} m", [int(m.p.distance_to(Game.player.global_position))]), 15, Color(1, 1, 1, a), "bold", 1, 0.0, 6)
-	for q in Game.puppets.values():
+	for q in tagged():
 		var w: Vector3 = q.global_position + Vector3.UP * 2.4; var e := _pin(cam, S, w)
 		if q.down and e[1]: Kit.stop(self, e[0], 13.0, Kit.HOT, 1.0); _pointer(e, Kit.HOT, 1.0); Kit.text(self, e[0] + Vector2(0, 32), q.pname + "  " + Loc.t("Down"), 16, Color.WHITE, "bold", 1, 0.0, 6)
 		if cam.is_position_behind(w): continue
