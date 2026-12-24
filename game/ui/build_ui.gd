@@ -129,9 +129,11 @@ func _friends(dock: float) -> void:
 	if not pk.is_empty(): h += 34.0 + ceili(pk.size() / float(per + 1)) * 40.0
 	var r := Rect2(x, clampf(c.position.y, 10.0, maxf(size.y - h - 10.0, 10.0)), w, h); Kit.plate(self, r, col, Color(Kit.PANEL, 0.95), 12); areas.append([r, "friendbox", 0]); Kit.text(self, r.position + Vector2(24, 32), Loc.f("{0}'s powers", [Game.name_of(friend)]), 20, Color.WHITE, "head", 0, w - 40); var y := r.position.y + 46.0
 	for i in ps.size():
-		if not ps[i].has("rech"): ps[i]["rech"] = Power.new(ps[i].pot, ps[i].slots).clock()[2]
+		if not ps[i].has("rech"):
+			var fp := Power.new(ps[i].pot, ps[i].slots); fp.tidy = pk.has("filing"); if ps.size() == 2: fp.other = ps[1 - i].slots
+			ps[i]["rech"] = _span(fp.clock().slice(2))
 		var pot: Dictionary = ps[i].pot; var rc: Color = Mods.RARITY_COLOR[clampi(int(pot.rar), 0, 5)]; var q := Rect2(r.position.x + 24, y, 40, 40); var on := _hot(q) and drag.is_empty(); Kit.box(self, q, Color("241a52"), Kit.q(rc.lerp(Color.WHITE, 0.7 if on else 0.0)), 2, 10); draw_texture_rect(Icons.tex(Icons.pot(pot)), q.grow(-5), false); if on: tip = {"pot": pot, "by": r}
-		Kit.key(self, q.position + Vector2(-9, 4), "LMB" if i == 0 else "RMB"); Kit.text(self, Vector2(q.end.x + 12, y + 18), Loc.pot(str(pot.name)), 17, rc.lightened(0.15), "head", 0, w - 100); Kit.text(self, Vector2(q.end.x + 12, y + 36), "%s %d   %s %d   %s %.2f s" % [Loc.t("Slots"), pot.cap, Loc.t("Mana"), pot.mana, Loc.t("Recharge"), ps[i].rech], 12, Kit.DIM, "bold", 0, w - 100); y += 48
+		Kit.key(self, q.position + Vector2(-9, 4), "LMB" if i == 0 else "RMB"); Kit.text(self, Vector2(q.end.x + 12, y + 18), Loc.pot(str(pot.name)), 17, rc.lightened(0.15), "head", 0, w - 100); Kit.text(self, Vector2(q.end.x + 12, y + 36), "%s %d   %s %d   %s %s" % [Loc.t("Slots"), pot.cap, Loc.t("Mana"), pot.mana, Loc.t("Recharge"), ps[i].rech], 12, Kit.DIM, "bold", 0, w - 100); y += 48
 		var sl: Array = ps[i].slots
 		for k in sl.size(): var t := Rect2(r.position.x + 24 + (k % per) * 45.0, y + int(k / float(per)) * 45.0, 40, 40); var o: bool = sl[k] != "" and _hot(t) and drag.is_empty(); Kit.tile(self, t, sl[k], 1.0 if o else 0.0); if o: tip = {"id": sl[k], "by": r}
 		y += ceili(maxi(sl.size(), 1) / float(per)) * 45.0 + 14.0
@@ -233,10 +235,12 @@ func _more(i: int, r: Rect2) -> void:
 	var on: bool = Game.settings.explain and about == i; var t := Loc.t("Hide") if on else Loc.t("Details"); var tw := minf(Kit.width(t, 14, "bold"), 74.0); var b := Rect2(r.end.x - tw - 54, r.end.y - 31, tw + 46, 25); var h := _hv("why%d" % i, _hot(b) and drag.is_empty())
 	Kit.box(self, b, Kit.q(Color(Kit.VIO, 0.12 + 0.4 * h + (0.2 if on else 0.0))), Color(0, 0, 0, 0), 0, 7); Kit.key(self, b.position + Vector2(5, 12.5), "H", 1.0, 12); Kit.text(self, b.position + Vector2(38, 18), t, 14, Color.WHITE, "bold", 0, tw); areas.append([b, "why", i])
 
+static func _span(a: Array) -> String: return "%.2f s" % a[1] if a[1] - a[0] < 0.005 else "%.2f-%.2f s" % a
+
 func _attributes(pw: Power, p: Vector2, room: float) -> void:
 	## The numbers you plan around, the waits with everything the modules add or take off: green when shorter than the potential alone, orange when longer. The potential's own are on its card.
 	var pot := pw.pot; var x := p.x; var t := pw.clock(); var tint := func(lo: float, hi: float, own: float) -> Color: return Color("ffb37a") if hi > own + 0.005 else (Kit.MINT if lo < own - 0.005 else Color.WHITE)
-	var l := [["Mana", str(pot.mana), Color.WHITE], ["Regen", str(pot.regen), Color.WHITE], ["Cast delay", ("%.2f s" % t[0]) if t[1] - t[0] < 0.005 else "%.2f-%.2f s" % [t[0], t[1]], tint.call(t[0], t[1], pot.delay)], ["Recharge", "%.2f s" % t[2], tint.call(t[2], t[2], pot.rech)]]
+	var l := [["Mana", str(pot.mana), Color.WHITE], ["Regen", str(pot.regen), Color.WHITE], ["Cast delay", _span(t.slice(0, 2)), tint.call(t[0], t[1], pot.delay)], ["Recharge", _span(t.slice(2)), tint.call(t[2], t[3], pot.rech)]]
 	var small := 0; while small < 3 and l.reduce(func(n, q): return n + Kit.width(Loc.t(q[0]), 13 - small, "bold") + Kit.width(q[1], 15 - small, "num") + 14.0, 0.0) > room: small += 1
 	for q in l: x += Kit.text(self, Vector2(x, p.y), Loc.t(q[0]), 13 - small, Kit.DIM, "bold") + 4.0; x += Kit.text(self, Vector2(x, p.y), q[1], 15 - small, q[2], "num") + 10.0
 
@@ -349,8 +353,13 @@ func _own_perks(r: Rect2, wide: bool) -> void:
 	## Every perk you have, in the order you got them. Point at one for what it does.
 	var l: Array = Game.perks.filter(func(k): return Game.PERKS.has(k)); var x := r.position.x; x += Kit.text(self, Vector2(x, r.position.y + r.size.y * 0.5 + 5), Loc.t("Perks"), 14, Kit.SUN, "head") + 12.0
 	if l.is_empty(): Kit.text(self, Vector2(x, r.position.y + r.size.y * 0.5 + 5), Loc.t("Each boss grants one, the first time you beat it."), 13, Kit.DIM, "body", 0, r.end.x - x); return
-	var gap := 6.0 if wide else 3.0; var sz := minf(r.size.y, (r.end.x - x + gap) / l.size() - gap)
-	for i in l.size():
+	var gap := 6.0 if wide else 3.0; var sz := minf(r.size.y, (r.end.x - x + gap) / l.size() - gap); var n := l.size(); var least := 21.0 if wide else 18.0
+	if sz < least:      # rather not all of them than too small to make out
+		sz = least; gap = 3.0; var fit := int((r.end.x - x + gap) / (sz + gap)); if fit < n: n = fit - 1
+	if n < l.size():
+		var q := Rect2(x + n * (sz + gap), r.position.y + (r.size.y - sz) * 0.5, r.end.x - x - n * (sz + gap), sz); var on := _hot(q) and drag.is_empty(); Kit.box(self, q, Color("241a52"), Color(Kit.SUN, 1.0 if on else 0.5), 2, 6); Kit.text(self, q.get_center() + Vector2(0, 5), "+%d" % (l.size() - n), 12, Kit.SUN, "num", 1); areas.append([q, "mine", ""])
+		if on: tip = {"perks": l.slice(n)}
+	for i in n:
 		var q := Rect2(x + i * (sz + gap), r.position.y + (r.size.y - sz) * 0.5, sz, sz); var on := _hot(q) and drag.is_empty(); var hv := _hv("own" + str(l[i]), on); Kit.box(self, q.grow(hv * 2), Color("241a52"), Color(Kit.SUN, 0.5 + 0.5 * hv), 2, 8 if wide else 6); draw_texture_rect(Icons.tex(OverUi.icon(l[i])), q.grow(-sz * 0.14), false); areas.append([q, "mine", l[i]])
 		if on: tip = {"perk": l[i], "mine": true}
 
@@ -436,6 +445,7 @@ func _tooltip(S: Vector2, dock: float) -> void:
 	if tip.has("perk"):
 		var pk: Array = Game.PERKS[tip.perk]; var pw := 340.0; var pd := Loc.t(pk[1]); var ph := 100.0 + Kit.wrap_h(pd, pw - 44, 17); var po := _tip_at(pw, ph, dock) if tip.has("by") or tip.has("mine") else Vector2(dock - pw - 24 if dock - pw - 24 > 0 else dock, clampf(mouse.y - ph * 0.5, 12, S.y - ph - 12)); _tip_box(po, pw, ph, OverUi.icon(tip.perk), Loc.t(pk[0]), Kit.SUN, [[Loc.t("Perk"), Kit.SUN]] + ([[Loc.t("Click to take it off") if Game.has(tip.perk) else Loc.t("Click to try it"), Color.WHITE]] if Game.practice else []), pd); return
 	if tip.has("pot"): _pot_tip(S, dock, tip.pot); return
+	if tip.has("perks"): _rest_tip(dock); return
 	if tip.has("wx"): _wx_tip(dock); return
 	var m := Mods.get_mod(tip.id); var ls := mod_rows(tip.id)
 	if Game.settings.explain: ls.append(["Scrap value", str(int(Game.price(tip.id) * 0.3))])
@@ -450,6 +460,11 @@ func _tooltip(S: Vector2, dock: float) -> void:
 		var s: float = l[2] if l.size() > 2 else 0.0; Kit.text(self, Vector2(o.x + 22, y), Loc.t(l[0]), 16, Kit.DIM); Kit.text(self, Vector2(o.x + w - (40 if s != 0.0 else 22), y), l[1], 16, Color.WHITE if s == 0.0 else (Kit.MINT if s > 0 else Kit.RED), "bold", 2, w - 150)
 		if s != 0.0: Kit.tri(self, Vector2(o.x + w - 26, y - 5), 6.0, -PI * 0.5 if s > 0 else PI * 0.5, Kit.MINT if s > 0 else Kit.RED)
 		y += 25
+
+func _rest_tip(dock: float) -> void:
+	## The perks there was no room for.
+	var l: Array = tip.perks; var w := 300.0; var h := 24.0 + l.size() * 32.0; var o := _tip_at(w, h, dock); Kit.box(self, Rect2(o, Vector2(w, h)), Color("1b1633"), Kit.q(Kit.SUN), 2, 14)
+	for i in l.size(): draw_texture_rect(Icons.tex(OverUi.icon(l[i])), Rect2(o + Vector2(16, 15 + i * 32), Vector2(24, 24)), false); Kit.text(self, o + Vector2(52, 33 + i * 32), Loc.t(Game.PERKS[l[i]][0]), 16, Color.WHITE, "bold", 0, w - 66)
 
 func _wx_tip(dock: float) -> void:
 	## What the weather does, for how long, and which perks help. The ones you have are lit.

@@ -191,13 +191,15 @@ func _init() -> void:
 	p = pw(["spark", "spark"], {"mana": 60, "regen": 10, "rech": 0.3}); var dry := p.sustained().dmg as float
 	ok("a dry pool sustains less than the ideal round", [dry > 0.0, dry < 70.0], [true, true])
 	# the waits the panel shows are the ones you get, modules included
-	for row in [["spark"], ["nuke"], ["quick", "spark"], ["fire", "nail", "saw"], ["x2", "spark", "nail", "rocket"]]:
-		p = pw(row); var waits := []; var last := 0.0; var told := p.clock(); var q := pw(row)
-		for _k in 12:
+	for row in [["spark"], ["nuke"], ["quick", "spark"], ["fire", "nail", "saw"], ["x2", "spark", "nail", "rocket"], ["spark", "refresh"], ["x2", "spark", "refresh"], ["spark", "nail", "spark", "nail", "spark", "nail", "spark", "nail", "spark", "nail", "spark", "nail", "spark", "nuke"]]:
+		p = pw(row, {"cap": 16}); var waits := []; var last := 0.0; var told := p.clock(); var q := pw(row, {"cap": 16})
+		for _k in 20:
 			q.cast(); waits.append(q.wait_cast); last = q.wait_rech
 			if q._fresh: break
 			q.tick(9.0)
-		ok("the waits shown are the real ones: %s" % [row], told, [waits.min(), waits.max(), last])
+		ok("the waits shown are the real ones: %s" % [row], told, [waits.min(), waits.max(), last, last])
+	var luck := pw(["nuke", "spark", "dmg"], {"shuffle": true}).clock(); ok("a shuffling potential shows a span", luck[3] > luck[2] + 1.0, true)
+	ok("what waits for its condition is not counted", pw(["if_low", "nuke", "spark"]).clock()[3] < 1.0, true)
 	ok("a module that takes long shows", pw(["nuke"]).clock()[1] > 0.11 or pw(["nuke"]).clock()[2] > 0.51, true)
 	p = pw(["heal"]); ok("healing is not damage", [p.sustained().dmg, p.sustained().heal > 0.0], [0.0, true])
 	p = pw(["drone"]); ok("a drone counts every zap", Power.estimate(p.cast()).dmg > 200.0, true)

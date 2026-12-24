@@ -18,6 +18,8 @@ var firing := false
 var got := false
 var age := 0.0                 # seconds since they last said where they are
 var gliding := false
+var help_id := 0               # whom, so the count starts over with the next one
+var help_t := 0.0              # how long they have been getting somebody up
 
 func _ready() -> void:
 	rig = Look.hero(color, look); add_child(rig); visible = false
@@ -33,9 +35,10 @@ func _ps(b: PackedByteArray) -> void:
 	if b.size() < 24: return
 	tp = Vector3(b.decode_float(0), b.decode_float(4), b.decode_float(8)); velocity = Vector3(b.decode_half(12), b.decode_half(14), b.decode_half(16))
 	ty = b.decode_u8(18) / 255.0 * TAU; pitch = b.decode_s8(19) / 80.0
-	var f := b.decode_u8(20); if down and f & 2 == 0: Game.event(Loc.f("{0} is back up", [pname]), Color("8dffb0"))
-	age = 0.0; ground = f & 1 != 0; down = f & 2 != 0; firing = f & 4 != 0; rig.swim = f & 8 != 0; gliding = f & 16 != 0; rig.busy = firing; hp = b.decode_u16(21); max_hp = b.decode_u8(23) * 5.0
+	var f := b.decode_u8(20); var back := down and f & 2 == 0; if back: Game.event(Loc.f("{0} is back up", [pname]), Color("8dffb0"))
+	age = 0.0; ground = f & 1 != 0; down = f & 2 != 0; firing = f & 4 != 0; rig.swim = f & 8 != 0; gliding = f & 16 != 0; rig.helping = f & 32 != 0; rig.busy = firing; hp = b.decode_u16(21); max_hp = b.decode_u8(23) * 5.0
 	if not got or position.distance_to(tp) > 25.0: position = tp; got = true; visible = true
+	if back: Rescue.up(self)
 
 func _cast(a: Array) -> void:
 	Combat.I.cast(Player.ctx(a, false, self), a[1], a[2], a[3])
@@ -47,7 +50,10 @@ func _process(dt: float) -> void:
 	age += dt
 	if age < 0.6: tp += velocity * dt * 0.8      # nothing new from them: stop guessing where they went
 	position = position.lerp(tp, 1.0 - exp(-dt * 14.0)); rig.rotation.y = lerp_angle(rig.rotation.y, ty, 1.0 - exp(-dt * 14.0))
-	if down: rig.rotation.x = lerpf(rig.rotation.x, -PI * 0.5, dt * 8.0); return
-	rig.rotation.x = 0.0; rig.position = Vector3.ZERO
+	help_t = help_t + dt if rig.helping and not down and age < 1.0 else 0.0; var pal: Node3D = Rescue.target(self) if help_t > 0.0 else null; var whom: int = pal.get_instance_id() if pal else 0
+	if whom != help_id: help_id = whom; help_t = minf(help_t, dt)
+	rig.position = Vector3.ZERO
+	if down: Rescue.lie(self, dt); return
+	rig.rotation.x = 0.0
 	rig.under = position.x > 1900.0 and Geo.realm_at(position.x, position.z) == 3; rig.tilt = atan2(velocity.y, maxf(Vector2(velocity.x, velocity.z).length(), 1.0)) if rig.under else 0.0
 	rig.animate(dt, velocity.length() if rig.under else Vector2(velocity.x, velocity.z).length(), ground or rig.swim, velocity.y, pitch if firing else 0.0, 0.0)

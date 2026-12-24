@@ -63,6 +63,14 @@ const scenes = {
     const [a, b] = await Promise.all([A.do('blast', 0, true), B.do('blast', 1.5, false)]);
     check('a blast throws a friend as it throws you, and hurts neither', a[0] > 1 && b[0] > 1 && Math.abs(a[0] - b[0]) < Math.max(a[0], b[0]) * 0.6 && a[1] === 0 && b[1] === 0, [a, b]); console.log('  flew', a, b);
   },
+  async updraft() {
+    const [a, b] = await Promise.all([A.do('blast', 0, true, 'lift', 1.4), B.do('blast', 1.5, false)]);
+    check('Updraft takes a friend up as well', a[0] > 4 && b[0] > 4, [a, b]); console.log('  flew', a, b);
+  },
+  async revive() {
+    check('B goes down', await B.do('fall', 0)); const [a, b] = await Promise.all([A.do('help', 1.4), B.do('lie')]);
+    check('the helper sees it: kneeling, progress, back up with a hop', a[0] > 0.9 && a[1] > 0.8 && a[2], a); check('and so does the one who is down', b[0] > 0.9 && b[1] > 0.8 && b[2] && b[3], b); console.log('  helper', a, 'helped', b);
+  },
   async cut_guest() {
     const n = (await A.do('see')).ids.length; cut(B);
     const g = await until(async () => { const b = await B.do('see'); return !b.online && b; }, 6000);

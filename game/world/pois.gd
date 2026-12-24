@@ -285,12 +285,13 @@ func _process(dt: float) -> void:
 			if e.s.visible and e.it is String and e.it == "heart" and e.price != heart_price(): e.price = heart_price(); e.l.text = str(e.price)
 			if e.s.visible and e.p.distance_to(c) < minf(bd, 2.5): bd = e.p.distance_to(c); near = {"buy": e, "shop": id, "k": k, "text": Loc.f("Buy {0}", [it_name(e.it)]), "cost": e.price, "sub": it_desc(e.it), "it": e.it}
 		if s.rp.distance_to(c) < minf(bd, 2.4): bd = s.rp.distance_to(c); near = {"restock": id, "text": Loc.t("Restock the shelves"), "cost": _restock_cost(id), "sub": Loc.t("Everyone in the room shops from the same shelves.") if Net.online else ""}
-	for q in Game.puppets.values():
-		if q.down and q.global_position.distance_to(c) < 3.2: near = {"rev": q.pid, "text": Loc.f("Hold to pick up {0}", [q.pname])}
+	var pal := Rescue.target(pl)      # the nearest one, the same that everybody sees you kneel beside
+	if pal and pal.global_position.distance_to(c) < Rescue.REACH: near = {"rev": pal.pid, "text": Loc.f("Hold to pick up {0}", [pal.pname])}
 	if near.has("rev") and not Game.typing and pl._key("use") and not pl.down:
 		hold += dt
-		if hold > 1.6: hold = 0.0; Net.send_to(near.rev, "revive", [])
+		if hold > Rescue.T: hold = 0.0; Net.send_to(near.rev, "revive", [])
 	else: hold = 0.0
+	pl.help_t = hold
 	if Net.is_host and fmod(clock, 5.0) < dt:
 		for id in opened.keys(): if World.I.gt - opened[id] > RESPAWN: Net.cast_all("opened", [id, 0, [], 0, false])
 

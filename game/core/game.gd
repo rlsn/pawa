@@ -425,17 +425,10 @@ static func main_count(d: Dictionary) -> int: return Geo.ARENAS.reduce(func(n, a
 func finale_locked() -> bool: return tier() < Geo.ARENAS.size() - 1 and not bosses_down.has("algorithm")
 func boss_locked(k: String) -> bool: return k == "algorithm" and finale_locked()
 
-var _next := ""
 func next_boss() -> Dictionary:
-	## The stop worth suggesting: the nearest boss that can be fought now. It sticks until another one is clearly closer, and nobody has to follow it.
-	if player == null: return {}
-	var at := Vector2(player.global_position.x, player.global_position.z); var best := {}; var bd := 1e9
-	for a in Geo.ARENAS:
-		if bosses_down.has(a.boss) or boss_locked(a.boss): continue
-		var d := at.distance_to(a.p) * (0.6 if a.boss == _next else 1.0)
-		if d < bd: bd = d; best = a
-	_next = best.get("boss", "")
-	return best
+	## The stop worth suggesting: the lowest level that still has its boss. Nobody has to follow it.
+	for a in Geo.ARENAS: if not bosses_down.has(a.boss) and not boss_locked(a.boss): return a      # they are listed by level
+	return {}
 
 func ride_with(id: int) -> String:
 	## A station you have not unlocked still opens while a teammate is near it. Returns their name.
@@ -486,9 +479,13 @@ func _on_build(f: int, a: Array) -> void:
 	## From another player, perhaps a stranger: only what fits is kept.
 	if a.size() < 2 or not a[0] is Array or not a[1] is Array: return
 	peer_builds[f] = a[0].slice(0, 2).map(_known); peer_perks[f] = a[1].slice(0, 200).filter(func(k): return k is String and PERKS.has(k)); var l := []
-	if a.size() > 2 and a[2] is Array: for q in a[2].slice(0, 2): if q is Dictionary and q.get("pot") is Dictionary and q.pot.has_all(["name", "rar", "cap", "delay", "rech", "mana", "regen", "casts", "spread", "shuffle", "always", "affix"]) and q.get("slots") is Array and _plain(q.pot): l.append({"pot": q.pot, "slots": _known(q.slots)})
+	if a.size() > 2 and a[2] is Array: for q in a[2].slice(0, 2): if q is Dictionary and q.get("pot") is Dictionary and q.pot.has_all(["name", "rar", "cap", "delay", "rech", "mana", "regen", "casts", "spread", "shuffle", "always", "affix"]) and q.get("slots") is Array and _plain(q.pot): l.append({"pot": _safe(q.pot), "slots": _known(q.slots)})
 	peer_powers[f] = l
 static func _known(l) -> Array: return l.slice(0, 40).filter(func(s): return s is String and (s == "" or not Mods.get_mod(s).is_empty())) if l is Array else []
+static func _safe(p: Dictionary) -> Dictionary:
+	## Only what a real potential can have, for the game counts with it.
+	var fx: Array = Mods.AFFIX.filter(func(a): return p.affix is Dictionary and str(p.affix.get("k", "")) == a.k); var al: String = p.always if p.always is String and not Mods.get_mod(p.always).is_empty() else ""
+	return {"name": p.name, "rar": clampi(int(p.rar), 0, 5), "shuffle": p.shuffle is bool and p.shuffle, "casts": clampi(int(p.casts), 1, 9), "delay": clampf(p.delay, 0.0, 10.0), "rech": clampf(p.rech, 0.0, 10.0), "mana": clampi(int(p.mana), 1, 100000), "regen": clampi(int(p.regen), 0, 100000), "cap": clampi(int(p.cap), 1, 40), "spread": clampf(p.spread, -90.0, 90.0), "always": al, "affix": fx[0] if not fx.is_empty() else {}}
 static func _plain(p: Dictionary) -> bool: return ["rar", "cap", "delay", "rech", "mana", "regen", "casts", "spread"].all(func(k): return (p[k] is int or p[k] is float) and is_finite(p[k])) and p.name is String and p.name.length() < 60
 func _on_score(f: int, a: Array) -> void: if a.size() == 3 and a.all(func(n): return n is int): peer_score[f] = a
 

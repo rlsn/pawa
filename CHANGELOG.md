@@ -2,9 +2,11 @@
 
 ## 0.5.2
 
-- Fixed: the delay and recharge shown on a power left out what its modules add or take off. Now they are the real waits, green when shorter than the potential alone and orange when longer. The arc at the crosshair also shows long delays, not only the recharge.
+- Fixed: the delay and recharge shown on a power left out what its modules add or take off. Now they are the waits you really get, green when shorter than the potential alone and orange when longer. The arc at the crosshair also shows long delays, not only the recharge.
 - Your perks are on the build page, above the spare potentials. Point at one to read what it does.
-- Explosions throw your friends into the air the same way they throw you, without hurting them.
+- Explosions throw your friends into the air the same way they throw you, without hurting them. Updraft takes the friends beside you up with you. However many blasts go off at once, together they throw no harder than one strong one.
+- Reviving looks like it: you kneel beside your friend with your hands on them, a green ring closes around them, and they get back on their feet with a hop. Everybody in the room sees it, and whoever is down sees who is helping.
+- The boss marker on the compass, the small map and the big map goes by level: always the lowest one you have not beaten yet, not the nearest.
 - Fixed: when you sent THE ALGORITHM's copy of your build back at it, the embers of Fireworks and the icicles of Sixteen Degrees hit it far too hard. Lasers and lightning sent back by a mirror shield now count like every other shot sent back.
 - Fixed: burning or poisoned ground from monsters could hurt more than it should where two patches met, and weather was too weak at high Ascension.
 - Fixed: a hit from a friend no longer makes you safe from monsters for a moment.

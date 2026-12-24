@@ -199,6 +199,10 @@ func _cross(S: Vector2, p: Player) -> void:
 func _down(S: Vector2, p: Player) -> void:
 	draw_rect(Rect2(Vector2.ZERO, S), Color(Kit.INK, 0.35)); var c := S * 0.5
 	Kit.text(self, c + Vector2(0, -16), Loc.t("Down"), 96, Kit.HOT, "head", 1, S.x - 80, 14)
+	var pal := Rescue.helper(p)      # the ring turns green and fills while somebody helps
+	if pal:
+		Kit.text(self, c + Vector2(0, 28), Loc.f("{0} is helping you up", [pal.pname]), 20, Rescue.C, "bold", 1, S.x - 80, 6)
+		draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, PI * 1.5, 40, Color(1, 1, 1, 0.25), 5.0, true); draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, -PI * 0.5 + TAU * clampf(p.rig.helped, 0.01, 1.0), 40, Rescue.C, 7.0, true); return
 	Kit.text(self, c + Vector2(0, 28), Loc.f("A teammate can pick you up. {0} calls for help.", [Game.key_name("ping")]) if not Game.puppets.is_empty() else Loc.t("Your coins and modules are safe"), 20, Color.WHITE, "bold", 1, S.x - 80, 6)
 	draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, -PI * 0.5 + TAU * clampf(p.dead_t / p.dead_max, 0, 1), 32, Kit.SUN, 5.0, true); Kit.text(self, c + Vector2(0, 95), "%d" % ceili(p.dead_t), 26, Color.WHITE, "num", 1, 0.0, 6)
 
@@ -395,7 +399,7 @@ func _prompt(S: Vector2, p: Player) -> void:
 	Kit.key(self, o + Vector2(16, 29), fk, a, 17); Kit.text(self, o + Vector2(28 + fw, 36), t, 22, Color(1, 1, 1, a), "bold")
 	if cost > 0: draw_texture_rect(Icons.tex("coin"), Rect2(o.x + w - cw + 4, o.y + 17, 22, 22), false, Color(1, 1, 1, a)); Kit.text(self, o + Vector2(w - 16, 36), ct, 21, Color(Kit.SUN if Game.gold >= cost else Kit.RED, a), "num", 2)
 	for i in sl.size(): Kit.text(self, o + Vector2(24, 72 + i * Kit.leading(16)), sl[i], 16, Color(1, 1, 1, 0.85 * a))
-	if Game.poi.hold > 0.0: Kit.box(self, Rect2(o + Vector2(0, h - 5), Vector2(w * Game.poi.hold / 1.6, 5)), Kit.MINT, Color(0, 0, 0, 0), 0, 2)
+	if Game.poi.hold > 0.0: Kit.box(self, Rect2(o + Vector2(0, h - 5), Vector2(w * Game.poi.hold / Rescue.T, 5)), Kit.MINT, Color(0, 0, 0, 0), 0, 2)
 
 func _toasts(S: Vector2, top := 130.0) -> void:
 	var y: float = S.y - 186.0 - Game.ui.chat.lift

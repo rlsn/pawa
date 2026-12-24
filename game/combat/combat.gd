@@ -275,7 +275,8 @@ func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 			_trigger(p, p.pos, dir)
 		"lift":
 			burst(p, p.pos, p.xr, p.xd, p.kb, Mods.get_mod("lift").c); if p.fl & Mods.F_REACT: _echoes(p, p.pos)
-			if c.auth and c.team == 0 and depth == 0 and Game.player and not c.has("ghost"): Game.player.launch(19.0)
+			var pl: Player = Game.player      # friends beside you go up as well
+			if c.team == 0 and depth == 0 and pl and not c.has("ghost") and (c.auth or pl.tossable(false) and pl.center().distance_to(p.pos) < p.xr * Weather.I.at(p.pos).get("blast", 1.0)): pl.launch(19.0)
 			_trigger(p, p.pos, dir)
 		"heal": add_zone("heal", _floor(p.pos), p.r, p.life, p.dmg, 0, c); _trigger(p, p.pos, dir)
 		"shield":
@@ -797,7 +798,9 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 		# It throws you, whoever of you set it off. Everybody works this out for themselves, so it happens where you see yourself.
 		var pl: Player = Game.player
 		var po: Vector3 = pl.center() - pos if pl else Vector3.INF
-		if pl and not pl.down and po.length() < r and kb > 5.0: pl.velocity += (po.normalized() + Vector3.UP * 0.7) * kb * 0.95
+		if pl and po.length() < r and kb > 5.0 and pl.tossable(c.auth):
+			var push := (po.normalized() + Vector3.UP * 0.7) * kb * 0.95      # a volley throws no harder than recoil does, or than its strongest blast
+			pl.velocity = (pl.velocity + push).limit_length(maxf(maxf(pl.velocity.length(), push.length()), Player.RECOIL_TOP))
 	else:
 		var pl: Node3D = Game.player
 		if pl and pl.can_be_hit():

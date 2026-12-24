@@ -70,12 +70,24 @@ func do_throw() -> int:
 func do_grab(id: int) -> bool:
 	for o in Game.drops.items: if o.id == id: o.t = 5.0; P.global_position = o.p; o.v = Vector3.ZERO
 	return true
-func do_blast(side: float, mine_too: bool) -> Array:
+func do_blast(side: float, mine_too: bool, id := "boom", high := 0.1) -> Array:
 	## Sets off a blast on the ground beside you, or only stands there. Returns how high you flew and what it cost you.
 	var o := open_ground(); go(o.x + side, o.z); await wait(1.2); P.god = false; P.iframe = 0.0; P.shaken = 0.0; P.hp = P.max_hp; var y := P.global_position.y; var top := 0.0; var t := 0.0
-	if mine_too: var p: Power = Game.powers[1]; p.set_slots(["boom"]); P.send([1, p.cast(), P.global_position + Vector3(0.75, 0.1, 0), Vector3.UP, 7, 1.0, 1.0, 1.0, 0.0, 0.0], {})
+	if mine_too: var p: Power = Game.powers[1]; p.set_slots([id]); P.send([1, p.cast(), P.global_position + Vector3(0.75, high, 0), Vector3.UP, 7, 1.0, 1.0, 1.0, 0.0, 0.0], {})
 	while t < 2.5: await get_tree().physics_frame; t += get_physics_process_delta_time(); top = maxf(top, P.global_position.y - y)
 	P.god = true; return [snappedf(top, 0.01), P.max_hp - P.hp]
+func do_fall(side: float) -> bool:
+	var o := open_ground(); go(o.x + side, o.z); await wait(1.0); P.god = false; P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.3); return P.down
+func do_help(side: float) -> Array:
+	## Holds the key beside somebody who is down. Returns how it looked here: [own kneel, their progress, whether they got up with a hop].
+	var o := open_ground(); go(o.x + side, o.z); await wait(0.6); var q: Puppet = Game.puppets.values()[0]; var got := [0.0, 0.0, false]; var t := 0.0; P.bot = {Game.KEYS["use"][0]: true}
+	while t < 3.5: await get_tree().process_frame; t += get_process_delta_time(); got = [maxf(got[0], P.rig.kneel), maxf(got[1], q.rig.helped), got[2] or q.rig.rise > 0.0]
+	P.bot = {"x": 1}; return got
+func do_lie() -> Array:
+	## The same from below: [the friend's kneel, own progress, own hop, on your feet].
+	var q: Puppet = Game.puppets.values()[0]; var got := [0.0, 0.0, false, false]; var t := 0.0
+	while t < 4.0: await get_tree().process_frame; t += get_process_delta_time(); got = [maxf(got[0], q.rig.kneel), maxf(got[1], P.rig.helped), got[2] or P.rig.rise > 0.0, not P.down]
+	P.god = true; return got
 func do_rejoin() -> bool: Net.rejoin(); return true
 func do_back() -> bool:
 	for i in 200:

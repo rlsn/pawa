@@ -231,6 +231,8 @@ func s_places() -> void:
 	var hide := {}; for id in poi.nodes: if poi.nodes[id].d.t == "gacha" and not Game.found.has(str(id)): hide = poi.nodes[id].d; break
 	go(hide.p.x + 2.5, hide.p.z, 0.5); await wait(0.6); check("W7 a machine seen up close is on the map from then on", Game.found.has(str(hide.id)))
 	Game.bosses_down = {}; check("W1 the finale is never suggested while it is locked", not Game.next_boss().is_empty() and Game.next_boss().boss != "algorithm" and Game.boss_locked("algorithm"))
+	var order := []; for a in Geo.ARENAS: go(Geo.ARENAS[-1 - order.size()].p.x, Geo.ARENAS[-1 - order.size()].p.y); order.append(Geo.LEVEL[Game.next_boss().b]); Game.bosses_down[Game.next_boss().boss] = true
+	check("W1 bosses are suggested by level, wherever you are %s" % [order], order == range(Geo.ARENAS.size())); Game.bosses_down = {}
 	for a in Geo.ARENAS: if a.boss != "algorithm": Game.bosses_down[a.boss] = true
 	check("W1 and it is once the others are down", Game.next_boss().get("boss", "") == "algorithm" and not Game.boss_locked("algorithm")); Game.bosses_down = {}
 	poi.bled = 0.0; var first := Loot.blood(0, poi._bled()); poi.bled = 1.0; poi.bled_at = Game.stats.kills; var again := Loot.blood(0, poi._bled()); Game.stats.kills += 8; check("B7 the blood bank pays less at once, and in full after a fight (%d, %d, %d)" % [first, again, Loot.blood(0, poi._bled())], again < first and Loot.blood(0, poi._bled()) == first)

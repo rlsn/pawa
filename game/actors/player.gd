@@ -43,6 +43,7 @@ var dive := false              # under water in every direction, see _swim
 var hop := 0.0                 # just jumped out of the water, so let go
 var hurt_dirs: Array = []      # [world dir, age] for the HUD
 const EDGE := 1200.0
+var help_t := 0.0              # how long you have been getting somebody up, set by Pois
 var dead_t := 0.0; var dead_max := 4.0
 var insure_cd := 0.0
 var kick := 0.0
@@ -84,6 +85,7 @@ func restyle() -> void:
 
 func center() -> Vector3: return global_position + Vector3.UP * 0.95
 func can_be_hit() -> bool: return not down and iframe <= 0.0
+func tossable(own: bool) -> bool: return not down and (own or not (Game.ui.over.visible and Game.ui.over.kind == "perks"))      # nobody else's blast moves you while you choose a perk
 func aim_flat() -> Vector3: return Vector3(-sin(yaw), 0, -cos(yaw))
 func look_dir() -> Vector3: return Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
 func has_control() -> bool: return Game.playing and not down and not Game.typing and (not Game.ui_open or Game.ui.build.visible)      # you can walk while you build
@@ -431,7 +433,7 @@ func _die() -> void:
 
 func _get_up(f: float) -> void:
 	down = false; hp = max_hp * f; iframe = 2.5; Realms.I.air = maxf(Realms.I.air, 0.5); velocity = Vector3.ZERO
-	Fx.shell(center(), 3.0, Color("8dffb0"), 0.5); Sfx.play("pickup_rare", -2.0)
+	Rescue.up(self); Sfx.play("pickup_rare", -2.0)
 
 func unstuck() -> void:
 	## Out of whatever you are wedged in, a few steps away. It is not a heal and not a way to travel.
@@ -507,19 +509,21 @@ func _process(dt: float) -> void:
 	# body faces the crosshair while fighting, the run direction otherwise
 	var fl := Vector3(velocity.x, 0, velocity.z)
 	var tgt := yaw if fire_t < 1.0 or fl.length() < 1.0 else atan2(-fl.x, -fl.z)
+	if help_t > 0.0 and fire_t >= 1.0: var pal := Rescue.target(self); if pal: var to := pal.global_position - global_position; tgt = atan2(-to.x, -to.z)
 	face = lerp_angle(face, tgt, 1.0 - exp(-dt * 14.0)); rig.rotation.y = face
 	var side := fl.dot(Basis(Vector3.UP, face).x) / 13.0
 	rig.position = seen_at - global_position
-	if down: rig.rotation.x = lerpf(rig.rotation.x, -PI * 0.5, dt * 8.0); rig.position.y += 0.25
+	if down: Rescue.lie(self, dt)
 	else:
-		rig.rotation.x = 0.0
+		rig.rotation.x = 0.0; rig.helping = help_t > 0.0
 		rig.swim = swim; rig.under = dive; rig.tilt = atan2(velocity.y, maxf(sp, 1.0)) if dive else 0.0; if dive: sp = velocity.length()
 		rig.busy = fire_t < 1.0
 		rig.animate(dt, sp, is_on_floor() or swim, velocity.y, pitch if fire_t < 1.0 else 0.0, side)
-	rig.visible = cam_dist > 1.0 and not (iframe > 0.35 and fmod(Fx.I.now, 0.14) < 0.06)
+	rig.visible = cam_dist > 1.0 and not (iframe > 0.35 and rig.rise <= 0.0 and fmod(Fx.I.now, 0.14) < 0.06)
 	var au := Color(0, 0, 0, 0)
 	if burn > 0: au = Color(1, 0.45, 0.1, 0.8)
 	elif tox > 0: au = Color(0.5, 0.95, 0.2, 0.6)
+	elif rig.helped > 0.0: au = Color(Rescue.C, 0.75 * rig.helped)
 	elif chill > 0.2: au = Color(0.5, 0.9, 1, 0.7)
 	elif Game.buff.rage > 0: au = Color(1, 0.7, 0.1, 0.7)
 	rig.fx(clampf(1.0 - hurt_t * 6.0, 0, 1), au)
@@ -539,5 +543,5 @@ func _net(dt: float) -> void:
 	var b := PackedByteArray(); b.resize(24)
 	b.encode_float(0, global_position.x); b.encode_float(4, global_position.y); b.encode_float(8, global_position.z)
 	b.encode_half(12, velocity.x); b.encode_half(14, velocity.y); b.encode_half(16, velocity.z)
-	b.encode_u8(18, int(fposmod(face, TAU) / TAU * 255)); b.encode_s8(19, int(pitch * 80)); b.encode_u8(20, (1 if is_on_floor() else 0) | (2 if down else 0) | (4 if fire_t < 1.0 else 0) | (8 if swim else 0) | (16 if gliding else 0)); b.encode_u16(21, int(maxf(hp, 0))); b.encode_u8(23, int(clampf(max_hp / 5.0, 0, 255)))
+	b.encode_u8(18, int(fposmod(face, TAU) / TAU * 255)); b.encode_s8(19, int(pitch * 80)); b.encode_u8(20, (1 if is_on_floor() else 0) | (2 if down else 0) | (4 if fire_t < 1.0 else 0) | (8 if swim else 0) | (16 if gliding else 0) | (32 if help_t > 0.0 else 0)); b.encode_u16(21, int(maxf(hp, 0))); b.encode_u8(23, int(clampf(max_hp / 5.0, 0, 255)))
 	Net.send_all("ps", [b])

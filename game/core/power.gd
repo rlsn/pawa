@@ -581,9 +581,9 @@ func preview() -> Array:
 	return out
 
 func clock() -> Array:
-	## The waits as you feel them, modules included: [shortest delay after a cast, longest, recharge].
-	var pv := preview(); var l: Array = pv.map(func(g): return g.delay)
-	return [l.min(), l.max(), pv[-1].get("rech", pot.rech)] if not l.is_empty() else [pot.delay, pot.delay, pot.rech]
+	## The waits you get while the trigger is held and mana lasts, modules, conditions and shuffling included: [shortest delay after a cast, longest, shortest recharge, longest].
+	var w: Array = sustained().waits
+	return w if not w.is_empty() else [pot.delay, pot.delay, pot.rech, pot.rech]
 
 func sustained(secs := 20.0) -> Dictionary:
 	## What holding the trigger gives per second, from a full pool: real mana, real order, conditions as they are in plain play.
@@ -592,7 +592,7 @@ func sustained(secs := 20.0) -> Dictionary:
 	real = _sim(); real.tell = true; var out := _run(real, secs, false)
 	var free := out.duplicate() if out.lasts == INF and not slots.any(func(s): return s != "" and Mods.get_mod(s).has("burn")) else _run(_sim(), secs, true)      # mana that never runs short is as good as endless
 	if free.dmg < 0.01 and out.dmg > 0.01: free = out.duplicate()      # with mana to spare the row takes another way
-	out["time"] = free.time; out["round"] = free.dmg * free.time; out["keep"] = out.dmg / free.dmg if free.dmg > 0.01 else 1.0; out["tags"] = free.tags
+	out["time"] = free.time; out["round"] = free.dmg * free.time; out["keep"] = out.dmg / free.dmg if free.dmg > 0.01 else 1.0; out["tags"] = free.tags; out["waits"] = free.waits
 	var drain: float = free.mana - pot.regen * regen_mult; out["spend"] = free.mana; out["big"] = real.said.values().any(func(s): return s.has("mana") and s.mana[1] > pot.mana)
 	if out.lasts == INF and drain > 0.01: out.lasts = maxf(pot.mana / drain, secs)
 	_su = out; _su_key = _key()
@@ -601,7 +601,7 @@ func sustained(secs := 20.0) -> Dictionary:
 const SUMS := ["dmg", "pack", "heal", "ctrl"]
 static func _run(sim: Power, secs: float, free: bool) -> Dictionary:
 	## Holds the trigger. free: mana never runs out. burst is what the first round does, lasts is when mana first falls short.
-	var out := {"dmg": 0.0, "pack": 0.0, "heal": 0.0, "ctrl": 0.0, "burst": 0.0, "lasts": INF, "tags": {}, "mana": 0.0}; var t := 0.0; var work := 0; var rounds := 0; var end := 0.0; var full := {}      # whole rounds only, or the same modules in another order would differ by what the last one cut off
+	var out := {"dmg": 0.0, "pack": 0.0, "heal": 0.0, "ctrl": 0.0, "burst": 0.0, "lasts": INF, "tags": {}, "mana": 0.0, "waits": []}; var t := 0.0; var cast := [INF, 0.0]; var rech := [INF, 0.0]; var work := 0; var rounds := 0; var end := 0.0; var full := {}      # whole rounds only, or the same modules in another order would differ by what the last one cut off
 	if free: sim._purse = sim.pot.mana; sim.pot = sim.pot.duplicate(); sim.pot.mana = 1000000; sim.mana = 1000000.0
 	while t < secs and work < 2500:
 		var before := sim.mana; var tree := sim.cast()
@@ -609,12 +609,14 @@ static func _run(sim: Power, secs: float, free: bool) -> Dictionary:
 		work += sim.trace.size() + sim._count + 4; out.mana += before - sim.mana
 		if sim._starved and out.lasts == INF: out.lasts = t
 		if not tree.is_empty(): var e := sim.est(tree); out.tags.merge(e.tags); for k in SUMS: out[k] += e[k]
+		if not tree.is_empty(): cast = [minf(cast[0], sim.wait_cast), maxf(cast[1], sim.wait_cast)]
+		if sim._fresh or sim._refresh: var r := sim.wait_rech if sim._fresh else 0.0; rech = [minf(rech[0], r), maxf(rech[1], r)]      # Refresh starts over without one
 		if rounds == 0: out.burst = out.dmg
 		var dt := ceilf(maxf(sim.wait_cast, sim.wait_rech) * 60.0 - 0.01) / 60.0     # the trigger is read once per physics step
 		sim.tick(dt); t += dt; if free: sim.mana = 1000000.0
 		if sim._fresh or sim._refresh: rounds += 1; end = t; for k in SUMS + ["mana"]: full[k] = out[k]
 	for k in SUMS + ["mana"]: out[k] = full[k] / maxf(end, 0.02) if rounds > 0 else out[k] / maxf(t, 0.02)
-	sim.rounds = rounds
+	sim.rounds = rounds; if rech[0] < INF and cast[0] < INF: out.waits = cast + rech
 	out["time"] = end / rounds if rounds > 0 else maxf(t, 0.02)
 	return out
 

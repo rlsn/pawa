@@ -18,6 +18,10 @@ var flap := 9.0
 var glow := Color("ff4060")
 var swim := false            # set by the owner: afloat
 var busy := false            # casting, so stay upright and aim instead of doing the crawl
+var helping := false          # set by the owner: getting a friend back up
+var kneel := 0.0
+var helped := 0.0             # lying down: how far along somebody is with getting this one up
+var rise := 0.0               # 1 .. 0 while getting to your feet
 var float_k := 0.0           # 0 on land .. 1 afloat
 var crawl := 0.0             # 0 treading water .. 1 flat on the water
 var stroke := 0.0
@@ -473,7 +477,7 @@ func animate(dt: float, speed: float, grounded := true, vy := 0.0, aim := 0.0, s
 					rot("leg" + q[0], Vector3(ph * amp * 1.05 + land * 0.7, 0, 0)); rot("shin" + q[0], Vector3(-maxf(cc, 0.0) * amp * 1.7 - 0.08 * g - land * 1.3, 0, 0))
 				parts.legl.position.y = 0.88 + bob * 0.6 - land * 0.22; parts.legr.position.y = parts.legl.position.y
 			else:
-				var u := clampf(vy * 0.05, -1, 1)
+				var u := clampf(vy * 0.05, -1, 1); parts.legl.position.y = 0.88; parts.legr.position.y = 0.88
 				rot("legl", Vector3(0.75 + u * 0.3, 0, 0)); rot("shinl", Vector3(-1.2 + u * 0.4, 0, 0)); rot("legr", Vector3(-0.25 - u * 0.25, 0, 0)); rot("shinr", Vector3(-0.55, 0, 0))
 			for q in [["l", -1.0], ["r", 1.0]]:
 				var n: String = q[0]; var sg: float = q[1]
@@ -491,6 +495,9 @@ func animate(dt: float, speed: float, grounded := true, vy := 0.0, aim := 0.0, s
 					"whirl": rot("arm" + n, Vector3(PI * 0.5, 0, 0)); parts.body.rotation.y += u * TAU * 2.0
 					_: rot("arm" + n, Vector3(lift, lerpf(1.25, -1.25, u) * q[5], 0) if q[1] != "jab" else Vector3(lift, 0, 0)); parts.body.rotation.y += lerpf(0.35, -0.35, u) * q[5]
 				rot("fore" + n, Vector3(0.05 if q[1] != "jab" else 1.2 * q[3], 0, 0))
+			kneel = move_toward(kneel, 1.0 if helping and grounded and not swim and not busy and speed < 1.5 else 0.0, dt * 5.0)
+			if kneel > 0.0: _kneel(smoothstep(0.0, 1.0, kneel))
+			if rise > 0.0: rise = move_toward(rise, 0.0, dt * (1.15 + speed * 0.4)); _rise(1.0 - rise)
 			if not look.is_empty(): _flutter(dt, run, grounded, vy)
 			float_k = move_toward(float_k, 1.0 if swim else 0.0, dt * 5.0)
 			if float_k > 0.0: _afloat(dt, speed, aim, side)
@@ -541,6 +548,26 @@ func animate(dt: float, speed: float, grounded := true, vy := 0.0, aim := 0.0, s
 			if parts.has("wave"): rot("wave", Vector3(-0.35 - 0.5 * (0.5 + 0.5 * sin(t * 4.0)), 0, 0))
 			var q := sin(t * 1.8) * 0.04 + atk * 0.25; parts.body.scale = Vector3(1 - q * 0.4, 1 + q, 1 - q * 0.4); rot("head", Vector3(0, t * 0.3 if not parts.body.has_meta("faces") else sin(t * 0.8) * 0.2, sin(t * 1.3) * 0.06))
 		"dummy": parts.body.rotation.x = sin(t * 18.0) * atk * 0.35
+
+func _to(n: String, r: Vector3, k: float) -> void: parts[n].rotation = parts[n].rotation.lerp(r, k)
+func _low(hip: float, k: float) -> void:
+	parts.body.position.y = lerpf(parts.body.position.y, hip, k); parts.legl.position.y = lerpf(parts.legl.position.y, hip, k); parts.legr.position.y = parts.legl.position.y
+
+func _kneel(k: float) -> void:
+	## On one knee, both hands on a friend.
+	var u := sin(t * 11.0) * 0.13; _low(0.5 + u * 0.12, k)
+	_to("body", Vector3(-0.55 + u * 0.4, 0, 0), k); _to("head", Vector3(-0.25, 0, 0), k)
+	_to("legl", Vector3(1.45, 0, 0), k); _to("shinl", Vector3(-1.45, 0, 0), k); _to("legr", Vector3(-0.05, 0, 0), k); _to("shinr", Vector3(-1.5, 0, 0), k)
+	for q in [["l", 1.0], ["r", -1.0]]: _to("arm" + q[0], Vector3(1.4 + u, 0, q[1] * 0.16), k); _to("fore" + q[0], Vector3(0.12 - u, 0, 0), k)
+
+func _rise(u: float) -> void:
+	## From the back over a crouch to your feet, with a small hop and a fist in the air.
+	var flat := 1.0 - smoothstep(0.0, 0.5, u); var low := 1.0 - smoothstep(0.35, 0.7, u); var hop := sin(clampf((u - 0.55) / 0.45, 0.0, 1.0) * PI)
+	rotation.x = -PI * 0.5 * flat; position.y += 0.25 * flat + 0.22 * hop
+	if low > 0.0:
+		_low(0.5, low); _to("body", Vector3(-0.45 * (1.0 - flat), 0, 0), low)
+		for q in ["l", "r"]: _to("leg" + q, Vector3(1.75, 0, 0), low); _to("shin" + q, Vector3(-1.95, 0, 0), low); _to("arm" + q, Vector3(1.5, 0, 0), low)
+	if hop > 0.0: _to("armr", Vector3(PI * 0.96, 0, 0.12), smoothstep(0.0, 0.5, hop)); _to("forer", Vector3(0.1, 0, 0), hop)
 
 var wind := 0.0
 func _flutter(dt: float, run: float, grounded: bool, vy: float) -> void:
