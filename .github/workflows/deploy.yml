@@ -1,10 +1,7 @@
-# Puts a published release on pawa.dev. Runs after each release, or by hand to roll back to an older one.
+# Puts a published release on pawa.dev. The build workflow starts it after each release. Start it by hand to roll back to an older one.
 # Needs two secrets in the "production" environment: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
 name: deploy
 on:
-  workflow_call:
-    inputs:
-      version: { type: string, required: true }
   workflow_dispatch:
     inputs:
       version: { description: "Release to put live, such as 0.1.0", required: true }

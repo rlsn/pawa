@@ -1,23 +1,27 @@
-# Tests and builds every change. A tag such as v0.1.0 also publishes the browser build as a GitHub release.
+# Tests and builds every change. What reaches main is also published as a GitHub release and put live:
+# tools/next_version.sh picks the number, and nothing is published when players would get nothing new.
 name: build
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
 permissions:
   contents: read
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}      # never stop halfway through a release
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       GODOT: ${{ github.workspace }}/.ci/godot
+    outputs:
+      version: ${{ steps.version.outputs.number }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0      # the version is counted from the tags
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -27,13 +31,17 @@ jobs:
           key: godot-${{ hashFiles('tools/ci_godot.sh') }}
       - name: Get Godot
         run: sh tools/ci_godot.sh "$PWD/.ci"
-      - name: Tag matches the game version
-        if: startsWith(github.ref, 'refs/tags/')
-        run: grep -qx "config/version=\"${GITHUB_REF_NAME#v}\"" game/project.godot
+      - name: Pick the version
+        id: version
+        if: github.ref == 'refs/heads/main'
+        run: |
+          v=$(sh tools/next_version.sh); echo "number=$v" >> "$GITHUB_OUTPUT"; echo "Release: ${v:-none, nothing new for players}"
+          [ -z "$v" ] || sed -i "s/^config\/version=.*/config\/version=\"$v\"/" game/project.godot
       - name: Import
         run: node game/tools/make_music.js && sh gd.sh --headless --import
       - name: Test
         run: |
+          sh tools/test_next_version.sh
           python3 tools/i18n_check.py
           node server/test.js
           node tools/play.js --script test_cast test_loot test_world
@@ -55,35 +63,25 @@ jobs:
           path: build/pawa-web.zip
           retention-days: 14
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: needs.build.outputs.version != ''
     needs: build
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.build.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: pawa-web
       - name: Publish the release
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          v=${GITHUB_REF_NAME#v}; mv pawa-web.zip "pawa-web-$v.zip"
-          awk -v v="$v" '$0 ~ "^## " { on = ($2 == v); next } on' CHANGELOG.md > notes.md
-          gh release create "$GITHUB_REF_NAME" "pawa-web-$v.zip" --verify-tag --title "PAWA $v" --notes-file notes.md
-  version:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: release
-    runs-on: ubuntu-24.04
-    outputs:
-      number: ${{ steps.v.outputs.number }}
-    steps:
-      - id: v
-        run: echo "number=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-  deploy:
-    needs: version
-    uses: ./.github/workflows/deploy.yml
-    with:
-      version: ${{ needs.version.outputs.number }}
-    secrets: inherit
+          mv pawa-web.zip "pawa-web-$VERSION.zip"
+          awk -v v="$VERSION" '$0 ~ "^## " { on = ($2 == v); next } on' CHANGELOG.md > notes.md
+          if grep -q . notes.md; then notes="--notes-file notes.md"; else notes=--generate-notes; fi      # a small step lists its pull requests
+          gh release create "v$VERSION" "pawa-web-$VERSION.zip" --target "$GITHUB_SHA" --title "PAWA $VERSION" $notes
+      - name: Put it live
+        run: gh workflow run deploy.yml --ref "v$VERSION" -f version="$VERSION"      # a tag made here starts no workflow by itself
