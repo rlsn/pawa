@@ -24,8 +24,16 @@ var stroke := 0.0
 
 static func G() -> Color: return Color(1, 1, 1, 0)
 
+# A body is modelled once; everyone else who looks like it shares the meshes.
+static var molds := {}             # look -> {plan, flap, notes, parts: [[name, mesh, position, parent name]]}
+var mold: Array = []
+
 func _p(n: String, m: Mk, pos := Vector3.ZERO, parent: Node3D = null) -> MeshInstance3D:
-	var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = mat; mi.position = pos
+	var mesh := m.mesh(); mold.append([n, mesh, pos, parts.find_key(parent)])
+	return _part(n, mesh, pos, parent)
+
+func _part(n: String, mesh: Mesh, pos: Vector3, parent: Node3D) -> MeshInstance3D:
+	var mi := MeshInstance3D.new(); mi.mesh = mesh; mi.material_override = mat; mi.position = pos
 	(parent if parent else self).add_child(mi); parts[n] = mi
 	return mi
 
@@ -33,6 +41,12 @@ func build(kind: String, c1: Color, c2: Color, c3: Color, g: Color, scl := 1.0) 
 	mat = ShaderMaterial.new(); mat.shader = load("res://shaders/actor.gdshader")
 	mat.set_shader_parameter("glow_col", g); glow = g; k = scl
 	scale = Vector3.ONE * scl
+	var id := "%s %s %s %s" % [kind, c1.to_html(), c2.to_html(), c3.to_html()]
+	if not kind in ["hero", "fake"] and molds.has(id):      # heroes also differ in what they wear
+		var o: Dictionary = molds[id]; plan = o.plan; flap = o.flap
+		for q in o.parts: _part(q[0], q[1], q[2], parts.get(q[3]))
+		for n in o.notes: parts.body.set_meta(n, o.notes[n])
+		return self
 	match kind:
 		"hero": plan = "biped"; Look.dress(self, c1, c2, c3)
 		"fake": plan = "biped"; look = Look.fix(Game.look); Look.dress(self, Game.HERO_COLORS[Game.color], Look.col(look, Look.LEGS), Look.col(look, Look.SKIN)); mat.set_shader_parameter("glow_col", Look.col(look, Look.GLOW)); glow = Look.col(look, Look.GLOW)
@@ -51,6 +65,9 @@ func build(kind: String, c1: Color, c2: Color, c3: Color, g: Color, scl := 1.0) 
 		"cactus", "snowman", "cat", "captcha", "urchin": plan = "plant"; _rooted(kind, c1, c2)
 		"jacko": plan = "blob"; _jacko(c1)
 		"dummy": plan = "dummy"; _dummy()
+	if kind in ["hero", "fake"]: return self
+	var notes := {}; if parts.has("body"): for n in parts.body.get_meta_list(): notes[n] = parts.body.get_meta(n)
+	molds[id] = {"plan": plan, "flap": flap, "notes": notes, "parts": mold}
 	return self
 
 func _human(kind: String, top: Color, bot: Color, skin: Color) -> void:

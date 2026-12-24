@@ -1,0 +1,563 @@
+extends "res://tools/bot.gd"
+## The rules of play, checked in the running world. Needs no window; the bot scenes can be named here too.
+##   ./gd.sh --headless --audio-driver Dummy -- --play=test_play --scene=rules
+const POT := {"mana": 600.0, "regen": 200.0, "cap": 10}
+
+func tree(slots: Array) -> Array:
+	var p := Mods.starter_potential(false).duplicate(); p.merge(POT, true); return Power.new(p, slots).cast()
+
+func mine(slots: Array, from: Vector3, dir: Vector3, dm := 1.0) -> void:
+	var c := Player.ctx([0, [], from, dir, randi(), dm, 1.0, 1.0, 0.0, 0.0], true, P); Combat.I.cast(c, tree(slots), from, dir)
+
+func _fresh() -> void:      # a new game with the modules the lesson is made for
+	Game.reset_profile(); Game.powers = [Power.new(Mods.starter_potential(false), ["", "", "spark", "spark"]), Power.new(Mods.starter_potential(true), ["nade"])]; Game.inv = {"dmg": 1, "x2": 1, "bounce": 1}; Game.kit = ["spark", "nade", "dmg", "x2", "bounce"]
+	for id in Game.kit: Game.seen_mods[id] = true
+
+func still(type: String, at: Vector3, deck := []) -> Enemy:      # a monster that only stands there
+	var e := Enemies.I.spawn(type, at, 0.0, -1, deck); e.def = e.def.duplicate(); e.def.ai = "none"; e.position = at; e.maxhp = 1e5; e.hp = 1e5; return e
+
+func ticks(n: int) -> void: for i in n: await get_tree().physics_frame
+
+func calm() -> void:
+	for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I._remove(e)
+	Combat.I.clear(); Combat.I.hits.clear(); P.bot = {"x": 1}; P.god = false; P.max_hp = 5000.0; P.hp = 5000.0; P.iframe = 0.0; P.grace = 0.0; P.burn = 0.0; P.tox = 0.0; P.velocity = Vector3.ZERO
+
+func open_ground() -> Vector3:      # level, empty grass
+	for i in 400:
+		var a := i * 2.4; var r := 60.0 + i * 0.8; var c := Vector3(20 + cos(a) * r, 0, 330 + sin(a) * r); var h := World.I.height(c.x, c.z); var ok := h > 1.0
+		for k in 24: var x := c.x + cos(k * 0.262) * 14.0; var z := c.z + sin(k * 0.262) * 14.0; ok = ok and absf(World.I.height(x, z) - h) < 1.6 and not World.I.blocked(x, z)
+		if ok and Combat.I._ray(Vector3(c.x - 14, h + 1.5, c.z), Vector3(c.x + 14, h + 1.5, c.z), 1 | 8).is_empty() and Combat.I._ray(Vector3(c.x, h + 1.5, c.z - 14), Vector3(c.x, h + 1.5, c.z + 14), 1 | 8).is_empty(): return Vector3(c.x, h, c.z)
+	return Vector3(120, World.I.height(120, 330), 330)
+
+# ------------------------------------------------------------------ fighting
+func s_rules() -> void:
+	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); print("  on open ground at ", o.snapped(Vector3.ONE)); await wait(0.4)
+	await _hitboxes(o); await _blows(o); await _dodges(o); await _boss_ram(); await _mirror(); await _payback(o); await _thrown(o); await _crowd(o)
+
+func _hitboxes(o: Vector3) -> void:
+	## What the crosshair says is a hit, is a hit; for the slow shot and for the instant one.
+	calm(); P.global_position = o + Vector3(0, 0.2, 40)
+	for t in ["thug", "wasp", "gull", "drone", "rat", "treant", "wisp"]:
+		if not EnemyDB.E.has(t): continue
+		var e := still(t, o + Vector3(0, 5, 0)); e.flying = true; await ticks(3); var wrong := []; var r: float = e.hr
+		for q in [Vector2(0, 0), Vector2(0.85, 0), Vector2(-0.85, 0), Vector2(0, 0.8), Vector2(0, -0.8), Vector2(1.9, 0), Vector2(0, 2.0)]:
+			var tall: float = e.hs + r; var aim := e.center() + Vector3(q.x * r, q.y * tall, 0); var a := aim + Vector3(0, 0, 12.0); var hit := {}
+			for k in 2:
+				e.hp = e.maxhp; mine(["spark"] if k == 0 else ["zap"], a, Vector3(0, 0, -1)); await ticks(26 if k == 0 else 3); hit[k] = e.hp < e.maxhp
+			var want := absf(q.x) < 1.0 and absf(q.y) < 1.0
+			if hit[1] != want or (want and not hit[0]) or (not want and hit[0] and q.length() * (r if q.y == 0.0 else tall) > (r if q.y == 0.0 else tall) + 0.6): wrong.append([q, hit])
+		check("C1 %s: bolt and orb agree with the model %s" % [t, wrong if wrong else ""], wrong.is_empty()); calm()
+
+func _blows(_o: Vector3) -> void:
+	var lose := func(list: Array) -> float:
+		calm()
+		for d in list: P.hurt(d, 0, Vector3.ZERO, null)
+		return 5000.0 - P.hp
+	var a: float = lose.call([20.0, 9.0]); var b: float = lose.call([9.0, 20.0]); var alone: float = lose.call([20.0]); var near: float = lose.call([9.0])
+	check("C5 the order of one blow does not matter (%.1f, %.1f)" % [a, b], absf(a - b) < 0.01); check("C5 a direct hit hurts more than a near miss", a >= alone and alone > near)
+	calm(); for i in 12: P.hurt(10.0, 0, Vector3.ZERO, null)
+	var burst := 5000.0 - P.hp; await wait(0.2); var h := P.hp; P.hurt(10.0, 0, Vector3.ZERO, null)
+	check("C5 a volley in one moment is capped (%.1f), the next blow counts in full" % burst, burst < 20.0 and absf(h - P.hp - 10.0 * maxf(1.0 - Game.stat("armor"), 0.3)) < 0.2)
+	calm(); P.iframe = 5.0; P.hurt(10.0, 0, Vector3.ZERO, null); check("C5 a dodge takes nothing", P.hp == 5000.0)
+	calm()
+
+func _dodges(o: Vector3) -> void:
+	calm(); go(o.x, o.z, 0.2); await ticks(20); var e := still("thug", o + Vector3(0, 0, -13)); await ticks(2); P.hp = 5000.0
+	var c := Enemies.I._ctx(e, 5); Combat.I.cast(c, tree(["home", "spark"]), e.center() + Vector3(0, 0, 1.2), Vector3(0, 0, 1)); var shots := Combat.I.projs.size()
+	for i in 200:
+		if Combat.I.projs.is_empty(): break
+		if Combat.I.projs[0].pos.distance_to(P.center()) < 2.5: P.iframe = maxf(P.iframe, 0.3)
+		await get_tree().physics_frame
+	check("C6 a homing shot you dodged does not come around again", shots == 1 and P.hp == 5000.0); calm()
+	# sprinting without paying a dash for it
+	go(o.x, o.z - 12, 0.2); P.yaw = PI; P.bot = {KEY_W: true}; await wait(0.6); var walk := Vector2(P.velocity.x, P.velocity.z).length(); var d := P.dashes; P.run = true; await wait(0.6); var runs := Vector2(P.velocity.x, P.velocity.z).length()
+	check("C2 sprinting costs no dash (%.1f to %.1f m/s, %.1f dashes)" % [walk, runs, P.dashes], runs > walk * 1.15 and P.dashes >= d); P.run = false; P.bot = {"x": 1}
+
+func _boss_ram() -> void:
+	calm(); for a in Geo.ARENAS: if a.boss == "oldgrowth": go(a.p.x, a.p.y, 0.3)
+	var at := P.global_position; var spot := func(dx: float, dz: float) -> Vector3: return Vector3(at.x + dx, World.I.height(at.x + dx, at.z + dz) + 0.1, at.z + dz)
+	for w in [["in the lane", 0.0, true], ["one step outside the lane", 0.0, false]]:
+		calm(); var b := Enemies.I.spawn("boss:oldgrowth", spot.call(0.0, -22.0), 0) as Boss; b.arena = at; b.intro = 0.0; b.act_cd = 99.0; P.global_position = spot.call(0.0, 0.0); await ticks(2); b.act_cd = 99.0; b.queue.clear(); P.hp = 5000.0
+		var hurts := 0; var h := P.hp; b._a_charge()
+		if not w[2]: await ticks(3); P.global_position = spot.call(b.ram_w() + 1.0, 0.0)
+		var hold := P.global_position
+		for i in 170:
+			await get_tree().physics_frame
+			if P.hp < h: hurts += 1; h = P.hp
+			if hurts == 0: P.global_position = Vector3(hold.x, P.global_position.y, hold.z)
+			b.act_cd = 99.0
+		check("C3 the charge, standing %s: %d hit(s)" % [w[0], hurts], hurts == (1 if w[2] else 0))
+	calm()
+
+func _mirror() -> void:
+	calm(); var worst := 0.0; var strongest := 0.0
+	for s in [["dup3", "omg", "dup3", "glass", "sedan"], ["x2", "spark", "spark"], ["spark_t", "omg", "nade"]]:
+		var t := tree(s); var v := Boss.peak(t); strongest = maxf(strongest, v); worst = maxf(worst, v * minf(1.0, Boss.MIRROR[1] / maxf(v, 1.0)))
+	check("C4 a copied build never lands more than %d (the original carries %d)" % [Boss.MIRROR[1], strongest], worst <= Boss.MIRROR[1] + 0.01 and strongest > Boss.MIRROR[1])
+
+func _payback(o: Vector3) -> void:
+	calm(); go(o.x, o.z); var got := {}; Net.on("edie", func(f: int, a: Array): got[a[0]] = a[1]; Enemies.I._on_die(f, a))
+	var e := still("thug", o + Vector3(6, 0, 0)); e.take(5.0, Mods.FIRE, Vector3.ZERO, 77); e.take(5.0, Mods.TOX, Vector3.ZERO, 88); e.burn = 0.0; e.hp = 0.001; await ticks(4)
+	var f := still("thug", o + Vector3(-6, 0, 0)); f.take(5.0, Mods.TOX, Vector3.ZERO, 88); f.take(5.0, Mods.FIRE, Vector3.ZERO, 77); f.hp = 0.001; await ticks(4)
+	check("C7 poison and fire each credit whoever applied them %s" % got, got.values() == [88, 77]); Net.on("edie", Enemies.I._on_die); calm()
+
+func _thrown(o: Vector3) -> void:
+	## Lobbed attacks come down on somebody who stands still, and claws come out when the leap arrives.
+	for d in [8.0, 14.0, 20.0]:
+		calm(); go(o.x, o.z, 0.1); await ticks(12); var e := still("thug", o + Vector3(0, 0.1, -d), ["nade"]); e.target = P; e.aim_dir = (P.center() - e.center()).normalized(); await ticks(2)
+		var t := e.power.cast(); if t.is_empty(): t = tree(["nade"])
+		var at := P.center(); Combat.I.cast(Enemies.I._ctx(e, 1), t, e.muzzle(), e._lob(t)); var best := 99.0
+		for i in 200:
+			if Combat.I.projs.is_empty(): break
+			best = minf(best, Combat.I.projs[0].pos.distance_to(at)); await get_tree().physics_frame
+		check("C9 thrown from %d m it lands %.1f m from you" % [d, best], best < 1.8)
+	calm(); go(o.x, o.z, 0.1); await ticks(12); var w := Enemies.I.spawn("wolf", o + Vector3(0, 0.1, -9), 0.0, -1, ["claw"]); var h := P.hp; var t := 0.0
+	while t < 6.0 and P.hp >= h: await get_tree().physics_frame; t += 1.0 / 60.0
+	check("C10 a wolf's leap reaches somebody standing still (after %.1f s, %d damage)" % [t, h - P.hp], P.hp < h and is_instance_valid(w)); calm()
+
+func _crowd(o: Vector3) -> void:
+	calm(); var e := still("thug", o + Vector3(0, 0, -30)); var c := Enemies.I._ctx(e, 1); P.god = true
+	for i in 40: Combat.I.cast(c, tree(["spark"]), o + Vector3(i - 20, 14, 0), Vector3(0, 0.01, 1))
+	var foe := func() -> int: return Combat.I.projs.filter(func(p): return p.c.team == 1 and not p.dead).size()
+	var before: int = foe.call(); for i in 900: mine(["bees"], o + Vector3(0, 30, 0), Vector3(0, 1, 0))
+	check("B1 a swarm of your own never deletes enemy shots (%d of %d left, %d in the air)" % [foe.call(), before, Combat.I.projs.size()], foe.call() == before and before > 20 and Combat.I.projs.size() <= Combat.PCAP); calm()
+
+# ------------------------------------------------------------------ the editor and the first steps
+func s_editor() -> void:
+	Enemies.I.paused = true; _fresh(); Game.touch(); go(0, 440); await wait(0.4); calm(); var b: BuildUi = Game.ui.build
+	var key := func(k: Key) -> void: var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = true; Input.parse_input_event(e); await wait(0.06)
+	var pos := func(kind: String, data = 0) -> Vector2:
+		for a in b.areas: if a[1] == kind and str(a[2]) == str(data): return a[0].get_center()
+		return Vector2(-1, -1)
+	var pull := func(from: Vector2, to: Vector2) -> void: b.mouse = from; b._down(b._at(from)); b.mouse = to; await wait(0.06); b._up(b._at(b.mouse)); await wait(0.06)
+	var tap := func(at: Vector2) -> void: await pull.call(at, at)
+	# first steps, with nothing but the starting kit
+	var foe := still("thug", P.global_position + Vector3(4, 0, 0)); Combat.I.raw_damage(foe, 1.0, 0, Vector3.ZERO, foe.center(), {"auth": true}); Combat.I.raw_damage(foe, 1.0, 0, Vector3.ZERO, foe.center(), {"auth": true}); check("U2 hitting a monster is not hitting a dummy", not Game.tut.has("dummy"))
+	for e in Enemies.I.units: if e.is_dummy(): for k in 2: Combat.I.raw_damage(e, 1.0, 0, Vector3.ZERO, e.center(), {"auth": true}); break
+	check("U2 two hits on the dummy", Game.tut.has("dummy")); Game.ui.open_build(); await wait(0.3); var p: Power = Game.powers[0]; var one: float = p.preview()[0].est.dmg
+	await pull.call(pos.call("slot", [0, 3]), pos.call("slot", [0, 4])); check("U2 moving your own modules is not fitting a find", not Game.tut.has("equip") and p.slots[4] == "spark"); await tap.call(pos.call("undo")); check("U3 undo puts it back", p.slots[3] == "spark" and p.slots[4] == "")
+	check("U1 the lesson is open", b.coach() == "lab"); await tap.call(pos.call("inv", "dmg")); await tap.call(pos.call("inv", "x2")); await wait(0.1); var g: Dictionary = p.preview()[0]
+	check("U1 two clicks: one cast, %d shots of %d instead of 1 of %d" % [g.n, g.est.dmg / g.n, one], g.n == 2 and g.est.dmg / g.n > one * 1.9 and Game.tut.has("lab")); check("U1 not learnt before it is fired", b.coach() == "")
+	Game.ui.close_all(); Combat.I.raw_damage(foe, 1.0, 0, Vector3.ZERO, foe.center(), {"auth": true}); check("U1 firing it is the next step", Game.tut.has("test")); Game.ui.open_build(); await wait(0.3); check("U1 then you predict", b.coach() == "guess" and b.guess.stage == 0)
+	await pull.call(pos.call("slot", [0, 1]), pos.call("slot", [0, 3])); check("U1 the answer hides once the order changes", b.guess.stage == 1); var said := int(p.preview()[0].n); await wait(0.1); await tap.call(pos.call("answer", said)); check("U1 and is told after you say it (%d)" % b.guess.n, b.guess.stage == 2 and b.guess.pick == b.guess.n and Game.tut.has("guess")); await tap.call(pos.call("answer", "ok")); check("U1 lesson over", b.coach() == "")
+	# keyboard
+	b.mouse = pos.call("slot", [0, 0]); await key.call(KEY_ENTER); await key.call(KEY_RIGHT); await key.call(KEY_RIGHT); await key.call(KEY_RIGHT); await key.call(KEY_RIGHT); await key.call(KEY_ENTER); check("the arrow keys carry a module along the row %s" % [p.slots], p.slots[4] == "dmg" and b.drag.is_empty()); await key.call(KEY_Z); check("Z undoes", p.slots[0] == "dmg")
+	b.mouse = pos.call("slot", [0, 0]); await key.call(KEY_ENTER); await key.call(KEY_DOWN); await key.call(KEY_ESCAPE); check("Esc lets go before it closes", b.visible and b.drag.is_empty() and p.slots[0] == "dmg"); b.mouse = pos.call("potslot", 0); await key.call(KEY_ENTER); check("Enter on a core swaps the powers", Game.powers[1] == p); await key.call(KEY_Z); check("and undo swaps them back", Game.powers[0] == p)
+	# mistakes
+	Game.inv = {"dmg": 5, "bounce": 3}; Game.gold = 0; await wait(0.1); var want: Array = b._extra(); b.mouse = pos.call("scrap"); b._down(b._at(b.mouse)); check("U3 pressing scrap does nothing yet", Game.gold == 0); b.mouse = Vector2(300, 300); b._up(b._at(b.mouse)); check("U3 sliding off cancels it", Game.gold == 0 and Game.inv.dmg == 5)
+	await tap.call(pos.call("scrap")); check("U3 it pays what it said %s" % [want], want[0] == 4 and Game.gold == want[1] and Game.inv == {"dmg": 2, "bounce": 2}); b.undo(); check("U3 and can be undone", Game.gold == 0 and Game.inv == {"dmg": 5, "bounce": 3}); await tap.call(pos.call("scrap")); Game.gold = 0; b.undo(); check("U3 unless the coins are spent", Game.gold == 0 and Game.inv.dmg == 2)
+	await pull.call(pos.call("inv", "dmg"), Vector2(420, 300)); check("U3 letting go over nothing keeps it", Game.inv.dmg == 2); b.mouse = pos.call("inv", "dmg"); b._down(b._at(b.mouse)); b.mouse += Vector2(-60, 0); await wait(0.06); b.mouse = pos.call("throw"); b._up(b._at(b.mouse)); check("U3 the marked spot drops it", Game.inv.dmg == 1); Game.drops.clear()
+	var small := Mods.starter_potential(true); p.set_slots(["dmg", "x2", "spark", "spark", "spark"]); Game.pots = [small]; var was := p.pot; Game.touch(); b.mouse = pos.call("slot", [0, 0]); await wait(0.1); await tap.call(pos.call("pot", 0)); check("U3 a smaller core asks first", is_same(p.pot, was)); await tap.call(pos.call("pot", 0)); check("U3 then swaps, spilling two", is_same(p.pot, small) and Game.inv.get("spark", 0) == 2); Game.pots.append(Mods.starter_potential(false)); b.undo(); check("U3 undo restores core and order, keeps new loot", is_same(p.pot, was) and p.slots == ["dmg", "x2", "spark", "spark", "spark"] and Game.pots.size() == 2 and not Game.inv.has("spark"))
+	Game.ui.close_all(); check("B5 the tip knows what will not fit", b._fit(0, small)[1] == ["spark", "spark"])
+	# kills, finds, spending
+	Game.stats.kills = 2; var v := still("thug", P.global_position + Vector3(5, 0, 0)); v.take(5.0, Mods.TOX, Vector3.ZERO, Net.my_id); v.hp = 0.001; await ticks(4); check("U2 a third kill, by poison, with nothing picked up", Game.stats.kills == 3 and not Game.tut.has("kill")); Game.drops.add(P.global_position + Vector3(0, 1, 0), 5, [], -1); await wait(1.6); check("U2 coins off the ground finish it", Game.tut.has("kill"))
+	Game.tut.erase("equip"); Game.give("m:home"); var id: String = Game.finds.keys()[0]; b.place(id, [], [1, 1]); check("U2 fitting the find", Game.tut.has("equip"))
+	for i in Game.poi.nodes: if Game.poi.nodes[i].d.t == "gacha": Game.gold = 500; Game.poi.near = {"id": i, "d": Game.poi.nodes[i].d, "text": ""}; Game.poi.use(); break
+	check("U2 the gachapon counts as shopping", Game.tut.has("loot"))
+	# coins as ammunition
+	for w in [0, 1, 2, 5]:
+		calm(); Game.gold = w; var e := still("thug", P.global_position + Vector3(0, 0.1, -9)); await ticks(2); var hit := []
+		for k in 3: e.hp = e.maxhp; mine(["gold", "spark"], P.global_position + Vector3(0, 1.2, -4), (e.center() - P.global_position - Vector3(0, 1.2, -4)).normalized()); await ticks(24); hit.append(roundi(e.maxhp - e.hp))
+		var paid := int(w / 2.0); check("B8 %d coins: %s, %d left" % [w, hit, Game.gold], Game.gold == w - paid * 2 and range(3).all(func(k): return (hit[k] > 30) == (k < paid)))
+	calm(); _fresh(); Game.inv = {}; Game.tut = {}; Game.touch(); check("U1 no lesson without its modules", b.coach() == ""); _fresh(); Game.touch()
+
+# ------------------------------------------------------------------ runs, rescues, payments
+func s_session() -> void:
+	Enemies.I.paused = true; await wait(0.3); var main := get_parent()
+	# leaving and coming back
+	Game.gold = 100; Game.buff.rage = 9.0; Enemies.I.spawn("thug", P.global_position + Vector3(5, 0, 5), 0.0); Enemies.I.spawn("boss:oldgrowth", P.global_position + Vector3(40, 0, 0), 0); Game.drops.add(P.global_position + Vector3(30, 1, 0), 25, [], -1); var late := []; Game.later(0.4, func(): late.append(1)); await ticks(2)
+	main.to_title(); await ticks(3); check("S1 the title screen starts clean", Game.boss == null and Enemies.I.boss == null and Enemies.I.units.all(func(e): return e.is_dummy()) and Combat.I.projs.is_empty() and Game.puppets.is_empty())
+	main.start("solo", ""); await wait(0.8); P = Game.player; P.bot = {"x": 1}; Enemies.I.paused = true
+	check("S1 a new run has no old boss, buffs or late events", Game.boss == null and Game.buff.rage == 0.0 and late.is_empty() and P.hp == P.max_hp); check("S1 coins on the ground are not lost (%d)" % Game.gold, Game.gold == 125)
+	# stuck
+	var o := open_ground(); go(o.x, o.z); await ticks(4); P.hp = 40.0; P.max_hp = 100.0; var a := P.global_position; P.unstuck(); var moved := a.distance_to(P.global_position); check("S2 unstuck is a few steps (%.1f m) and no heal" % moved, moved < 14.0 and moved > 0.5 and P.hp <= 41.0)
+	a = P.global_position; P.unstuck(); check("S2 and not something to run on", a == P.global_position)
+	# down alone
+	Enemies.I.spawn("boss:oldgrowth", o + Vector3(0, 0, -30), 0); await ticks(3); Game.boss.intro = 0.0; Game.boss.arena = o; P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null); check("S2 you go down", P.down); await wait(4.4)
+	check("S2 you are back within four seconds, the boss has gone home", not P.down and Game.boss == null)
+	# a chest somebody else opened first
+	var poi := Game.poi; P.god = true; var chest := {}
+	for id in poi.nodes: if poi.nodes[id].d.t == "chest" and poi.camp_of(id) < 0 and not poi.opened.has(id): chest = poi.nodes[id].d; break
+	Game.gold = 500; var pay: int = poi._cost(chest); poi.pend["c%d" % chest.id] = [pay, 5.0]; Game.gold -= pay; Net.cast_all("opened", [chest.id, 99, [], 0, true, Game.loot_id()]); poi._on_open(Net.my_id, [chest.id, 0.0]); check("a chest lost to a friend costs nothing", Game.gold == 500 and poi.pend.is_empty())
+	# the arcade, lost and won
+	var ar := {}; for id in poi.nodes: if poi.nodes[id].d.t == "arcade": ar = poi.nodes[id].d; break
+	go(ar.p.x + 2, ar.p.z, 0.5); await wait(0.2); poi._on_arcade(1, [ar.id]); await wait(2.4); check("arcade wave runs (%d)" % poi.arcs[ar.id].ids.size(), poi.arcs.has(ar.id) and poi.opened.has(ar.id))
+	for i in poi.arcs[ar.id].ids.duplicate(): if Enemies.I.by_id.has(i): Enemies.I.despawn(Enemies.I.by_id[i])
+	await wait(0.8); check("a wave that wandered off pays nothing and can be tried again", not poi.arcs.has(ar.id) and not poi.opened.has(ar.id))
+	# a camp
+	var camp: Dictionary = {}; var box := {}
+	for id in poi.nodes: if poi.nodes[id].d.t == "chest" and poi.camp_of(id) >= 0: box = poi.nodes[id].d; break
+	for c in Enemies.I.camps: if c.id == poi.camp_of(box.id): camp = c
+	go(camp.p.x + 30, camp.p.z, 1.0); var full: int = poi._cost(box); Enemies.I._director(); check("a camp wakes up (%d) and its chest still has a price (%d)" % [camp.left, full], camp.left >= 4 and full > 0)
+	for k in 2: for u in Enemies.I.units.filter(func(u): return u.camp == Enemies.I.camps.find(camp)): u.take(1e6, 0, Vector3.ZERO, 1)
+	await wait(0.3); check("W4 beating the camp makes its chest free", poi._cost(box) == 0)
+	# keys
+	Game.rebind("jump", KEY_F); check("U4 taking a used key swaps the two", Game.key("jump") == KEY_F and Game.key("use") == KEY_SPACE); var e := InputEventKey.new(); e.physical_keycode = KEY_F; check("U4 the new key does the new thing", Game.act_of(e) == "jump")
+	Game.save(); Game.settings.keys = {}; Game.load_save(); check("U4 keys survive a restart", Game.key("jump") == KEY_F); Game.settings.keys = {}; _fresh(); Game.save()
+
+# ------------------------------------------------------------------ getting around
+func ride(from: Vector3, to: Vector3, high: float) -> bool:      # stand on a pad and fly to a place: hold forward, or wait until you are above it
+	return await _ride(from, to, high, true) or await _ride(from, to, high, false)
+
+func _ride(from: Vector3, to: Vector3, high: float, early: bool) -> bool:
+	go(from.x, from.z, 0.0); P.global_position = from + Vector3.UP * 0.4; P.velocity = Vector3.ZERO; P.pitch = 0.0
+	for i in 420:
+		var d := to - P.global_position; var flat := Vector2(d.x, d.z).length(); P.yaw = atan2(-d.x, -d.z)
+		P.bot = {"x": 1, KEY_W: flat > 0.8 and (early or P.global_position.y > high)}
+		if P.is_on_floor() and P.global_position.y > high - 1.0 and flat < 9.0: return true
+		await get_tree().physics_frame
+	print("    stopped at ", P.global_position.snapped(Vector3.ONE * 0.1), " wanted ", to.snapped(Vector3.ONE * 0.1)); return false
+
+func s_places() -> void:
+	Enemies.I.paused = true; P.god = true; var poi := Game.poi; var few := not "--all" in OS.get_cmdline_user_args()
+	var at := func(p: Vector2) -> Vector3: return Vector3(p.x, World.I.height(p.x, p.y), p.y)
+	var steps: Array = [at.call(Extras.CLIMB_FOOT)]; for c in Extras.CLIMB: steps.append(c + Vector3(0, 0, 2.6))
+	var top := {}; for id in poi.nodes: var d: Dictionary = poi.nodes[id].d; if d.t == "chest" and d.p.y > top.get("p", Vector3.ZERO).y: top = d
+	for i in steps.size():
+		var to: Vector3 = Extras.CLIMB[i] if i < Extras.CLIMB.size() else top.p; check("W2 climb, step %d" % (i + 1), await ride(steps[i], to, to.y + 0.5))
+	check("W2 out of the hollow", await ride(at.call(Extras.BOWL), at.call(Extras.BOWL + Vector2(-19, -3)), Extras.RIM - 3.0))
+	check("W7 nothing lies past the edge of the world", poi.nodes.values().all(func(n): return n.d.p.x > 1900.0 or Vector2(n.d.p.x, n.d.p.z).length() < P.EDGE - 60.0))
+	var ok := 0; var list: Array = Extras.ROOFS
+	for r in list:
+		var c := {}; for id in poi.nodes: var d: Dictionary = poi.nodes[id].d; if d.get("roof", false) and absf(d.p.y - r[1]) < 0.1 and (c.is_empty() or Vector2(d.p.x, d.p.z).distance_to(r[0]) < Vector2(c.p.x, c.p.z).distance_to(r[0])): c = d
+		if await ride(at.call(r[0]), c.p, c.p.y + 0.5): ok += 1
+	check("W7 rooftops can be reached from their pads (%d of %d)" % [ok, list.size()], ok == list.size())
+	var gap := 1e9; for a in Enemies.I.camps: for b in Enemies.I.camps: if a.id < b.id and a.p.x < 1900.0: gap = minf(gap, a.p.distance_to(b.p))
+	check("W2 camps keep their distance (%.0f m)" % gap, gap > 80.0); check("W2 the snow has %d camps" % Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size(), Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size() >= 5)
+	# finding your way
+	var hide := {}; for id in poi.nodes: if poi.nodes[id].d.t == "gacha" and not Game.found.has(str(id)): hide = poi.nodes[id].d; break
+	go(hide.p.x + 2.5, hide.p.z, 0.5); await wait(0.6); check("W7 a machine seen up close is on the map from then on", Game.found.has(str(hide.id)))
+	Game.bosses_down = {}; check("W1 the finale is never suggested while it is locked", not Game.next_boss().is_empty() and Game.next_boss().boss != "algorithm" and Game.boss_locked("algorithm"))
+	for a in Geo.ARENAS: if a.boss != "algorithm": Game.bosses_down[a.boss] = true
+	check("W1 and it is once the others are down", Game.next_boss().get("boss", "") == "algorithm" and not Game.boss_locked("algorithm")); Game.bosses_down = {}
+	poi.bled = 0.0; var first := Loot.blood(0, poi._bled()); poi.bled = 1.0; poi.bled_at = Game.stats.kills; var again := Loot.blood(0, poi._bled()); Game.stats.kills += 8; check("B7 the blood bank pays less at once, and in full after a fight (%d, %d, %d)" % [first, again, Loot.blood(0, poi._bled())], again < first and Loot.blood(0, poi._bled()) == first)
+	Game.ui.show_perks(["insure", "crit", "dash"]); await wait(1.2); var ev := InputEventKey.new(); ev.physical_keycode = KEY_2; ev.pressed = true; Input.parse_input_event(ev); await wait(0.3)
+	check("U7 a number key points at a perk but does not take it", Game.ui.over.visible and Game.perks.is_empty()); ev = InputEventKey.new(); ev.physical_keycode = KEY_ENTER; ev.pressed = true; Input.parse_input_event(ev); await wait(0.6)
+	check("U7 Enter takes it", Game.perks == ["crit"] and not Game.ui.over.visible); Game.perks = []
+	var miss := [Kit.lacks("Bob 小明"), Kit.lacks("민준"), Kit.lacks("Žofie")]; check("U9 only names in unusual letters ask for another font %s" % str(miss), miss[0].is_empty() and miss[1] == ["names_kr.woff2"])
+
+# ------------------------------------------------------------------ sight and sound
+func s_senses() -> void:
+	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4)
+	_ground_marks(); await _marks_of_war(o); _weather(); _smooth(); _molds(); await _alarms()
+
+func _ground_marks() -> void:
+	## A warning disc is drawn from the same height texture as the ground. Repeat the shader's sum on the CPU.
+	var W := World.I; var worst := 0.0; var old := 0.0
+	for i in 4000:
+		var x := randf_range(-900, 900); var z := randf_range(-900, 900); var ix := floorf(x / 4.0) * 4.0; var iz := floorf(z / 4.0) * 4.0
+		if W.height(ix, iz) < 1.0: continue
+		var a := W.height(ix, iz); var b := W.height(ix + 4, iz); var c := W.height(ix, iz + 4); var d := W.height(ix + 4, iz + 4); var u := (x - ix) / 4.0; var v := (z - iz) / 4.0
+		var now := a + (b - a) * u + (c - a) * v if u + v <= 1.0 else d + (c - d) * (1.0 - u) + (b - d) * (1.0 - v)
+		worst = maxf(worst, absf(now - W.height(x, z))); old = maxf(old, absf(lerpf(lerpf(a, b, u), lerpf(c, d, u), v) - W.height(x, z)))
+	check("V2 warnings lie on the ground (off by %.3f m, was up to %.2f)" % [worst, old], worst < 0.02 and old > 0.12)
+	var ok := true
+	for r in [2.0, 6.0, 9.0, 13.0, 20.0, 34.0]: ok = ok and r * 2.0 / (Combat.I._drape(r).subdivide_width + 1) < 1.6
+	check("V2 and big ones bend with it", ok)
+
+func _marks_of_war(o: Vector3) -> void:
+	calm()
+	mine(["spark"], o + Vector3(0, 3, 0), Vector3.FORWARD); await ticks(2); var own := []
+	for p in Combat.I.projs: own.append(Combat._paint(p).a)
+	calm(); var e := still("thug", o + Vector3(6, 0, 0)); e.position.y = World.I.height(e.position.x, e.position.z)
+	Combat.I.cast({"team": 1, "auth": true, "src": e, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new()}, tree(["spark"]), o + Vector3(0, 3, 0), Vector3.FORWARD); await ticks(2); var foe := []
+	for p in Combat.I.projs: foe.append(Combat._paint(p).a)
+	check("V1 hostile shots are marked for their outline %s %s" % [own, foe], own.size() > 0 and foe.size() > 0 and own.max() < 1.5 and foe.min() > 1.5); calm()
+
+func _weather() -> void:
+	var W := World.I; var was: float = W.rain; W.rain = 1.0; var got := []
+	for fps in [30, 60, 144, 240]:
+		W.air = 0.0; W.air_n = 0
+		for i in fps * 4: W._air(Geo.B.SNOW, 1.0 / fps)
+		got.append(W.air_n)
+	var pi: int = Fx.I.pi; for i in 300: W._air(Geo.B.SNOW, 1.0 / 144.0)
+	check("V4 four seconds of blizzard are the same at any frame rate %s" % [got], got.max() - got.min() <= 1 and got.max() < Fx.NW); check("V4 snow leaves the sparks alone", Fx.I.pi == pi); W.rain = was
+
+func _smooth() -> void:
+	## 60 steps a second shown on a 144 Hz screen: every frame must advance by about the same distance.
+	var s := Smooth.new(); var last := 0.0; var lo := 9.0; var hi := 0.0
+	for f in range(1, 300):
+		var t := f / 144.0 * 60.0; var n := int(t); var x := s.at(Vector3(n * 0.12, 0, 0), n, t - n).x
+		if f > 20: lo = minf(lo, x - last); hi = maxf(hi, x - last)
+		last = x
+	check("V5 motion is even between physics steps (%.4f–%.4f m a frame)" % [lo, hi], hi - lo < 0.0005)
+	check("V5 a teleport is not a glide", s.at(Vector3(500, 0, 0), 125, 0.1).x == 500.0)
+
+func _molds() -> void:
+	var slow := 0; var fast := 0; var same := true
+	for k in EnemyDB.E:
+		if k == "fake": continue      # it wears what its victim wears
+		var kind: String = EnemyDB.E[k].rig[0]; var c := Color(randf(), randf(), randf()); var c2 := Color(randf(), 0.2, 0.3)
+		var t := Time.get_ticks_usec(); var a := Rig.new().build(kind, c, c2, c, c2); slow += Time.get_ticks_usec() - t; t = Time.get_ticks_usec(); var b := Rig.new().build(kind, c, c2, c, c2); fast += Time.get_ticks_usec() - t
+		same = same and a.parts.keys() == b.parts.keys() and a.plan == b.plan and a.mat != b.mat
+		for n in a.parts: same = same and a.parts[n].mesh == b.parts[n].mesh and a.parts[n].position == b.parts[n].position and (a.parts[n].get_parent() == a) == (b.parts[n].get_parent() == b)
+		for n in a.parts: same = same and a.parts[n].get_meta_list() == b.parts[n].get_meta_list()
+		a.animate(0.1, 3.0, true, 0.0, 0.0, 0.0); b.animate(0.1, 3.0, true, 0.0, 0.0, 0.0); a.free(); b.free()
+	var one: Array = Look.fix([]); var two := one.duplicate(); two[Look.OUTFIT] = (one[Look.OUTFIT] + 1) % 3; var h := Look.hero(0, one); var i := Look.hero(0, two)
+	var worn: bool = h.parts.body.mesh.get_faces() != i.parts.body.mesh.get_faces(); check("V6 friends in the same colour keep their own clothes", worn); h.free(); i.free()
+	check("V6 a second monster of a kind reuses the model (%d µs, then %d)" % [slow, fast], same and fast * 3 < slow)
+
+func _alarms() -> void:
+	calm(); await wait(2.2); var at := World.I.cam_pos; var right: Vector3 = P.cam.global_basis.x
+	Sfx.at("horn", at + right * 12.0, 4.0); var v: Sfx.Voice
+	for q in Sfx.alarm: if q.name == "horn" and q.power(Time.get_ticks_msec()) > 0.0: v = q
+	var ear := AudioServer.get_bus_index("Alert"); var L := -99.0; var R := -99.0; var top := -99.0
+	for i in 40:
+		for n in ["shoot", "boom", "hit", "break", "zap", "die"]: Sfx.at(n, at + Fx.rv() * 5.0, 2.0); Sfx.play(n, 0.0)
+		await get_tree().process_frame
+		L = maxf(L, AudioServer.get_bus_peak_volume_left_db(ear, 0)); R = maxf(R, AudioServer.get_bus_peak_volume_right_db(ear, 0)); top = maxf(top, maxf(AudioServer.get_bus_peak_volume_left_db(0, 0), AudioServer.get_bus_peak_volume_right_db(0, 0)))
+	check("V3 the horn plays on through a barrage", v != null and v.node.playing and v.name == "horn" and v.node.stream == Sfx.lib.horn)
+	check("V3 it comes from the right (left %.1f dB, right %.1f)" % [L, R], R > L + 3.0)
+	check("V8 the whole mix stays below clipping (%.1f dB)" % top, top <= 0.0 and top > -40.0)
+	check("V3 the fight steps back for it (%.1f dB)" % AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Sfx")), Sfx.duck > 0.9)
+	await wait(2.0); check("V3 and returns", Sfx.duck == 0.0)
+
+# ------------------------------------------------------------------ what the editor says about a build, against what happens
+func s_explain() -> void:
+	Enemies.I.paused = true; for k in ["dummy", "build", "lab", "test", "guess", "hit"]: Game.did(k)
+	await _words(); Game.ui.close_all(); get_parent().to_title(); await wait(0.4); Game.ui.practice("mod", "spark"); await wait(0.9); P = Game.player; Game.ui.close_all(); var o := open_ground(); go(o.x, o.z); await wait(0.3)
+	Engine.physics_ticks_per_second = 240; Engine.time_scale = 4.0; Engine.max_physics_steps_per_frame = 16      # the same steps, four times as fast
+	await _deaf(o); await _promise(o)
+	Engine.physics_ticks_per_second = 60; Engine.time_scale = 1.0; Engine.max_physics_steps_per_frame = 8; await _gaps(o)
+
+func _words() -> void:
+	## Every sentence in every language is complete, and the panel obeys the keyboard.
+	var b: BuildUi = Game.ui.build; var p: Power = Game.powers[0]; Game.ui.open_build(); await wait(0.3); var bad := []; var n := 0
+	for l in ["en", "zh", "ja"]:
+		get_parent().ui.set_lang(l); await wait(0.1)
+		for row in [["spark", "spark", "dmg"], ["spark", "spark", "fire", "fire"], ["pierce", "fire"], ["quick", "spark", "dup3"], ["if_low", "dmg", "spark"], ["fast", "boom", "nuke"], ["dup3", "spark_t", "rech", "nail"], ["omg", "omg", "omg", "omg", "spark"], ["bounce", "spark", "sigma"], ["dup3", "bylaw", "spark", "nail"], ["div10", "spark_t", "nail"], ["add_t", "dup3", "nail", "fire"], ["omega", "spark_t", "nail", "x2"]]:
+			p.set_slots(row); Game.touch(); await wait(0.05); var look := Why.look(p)
+			for i in look: for w in look[i].why: var t := WhyUi._line(p, w); n += 1; if t.contains("{") or t.contains("?") or t.strip_edges() == "" or (l != "en" and t == Why.SAYS[w[0]][1]): bad.append([l, w, t])
+	check("E1 %d sentences read well in three languages %s" % [n, bad.slice(0, 3)], bad.is_empty() and n > 60); get_parent().ui.set_lang("en")
+	var told := func(row: Array) -> Array: p.set_slots(row); return Array(WhyUi.loads(p, Why.look(p)[1].why.filter(func(q): return q[0].begins_with("loads"))[0][-1]))
+	var pot0 := p.pot; p.set_pot(Mods.pot_base(6, 3)); var gn: Array = told.call(["dup3", "bylaw", "spark", "nail"]); print("  ", gn)
+	check("E6 every gnome, what it took, and why the last has nothing", gn == ["Lawn Enforcement no. 1: Spark Bolt", "Lawn Enforcement no. 2: " + str(Mods.get_mod("nail").name), "Lawn Enforcement no. 3: nothing, the first 2 took all that was left"])
+	gn = told.call(["div10", "spark_t", "nail"]); check("E6 those without share a line", gn.size() == 2 and gn[1] == "Spark Bolt + Trigger no. 2 to 10: nothing, the first one took all that was left"); p.set_pot(pot0)
+	p.set_slots(["spark", "spark", "fire"]); Game.touch(); await wait(0.1); p.set_slots(["spark", "spark", "fire", "fire"]); Game.touch(); await wait(0.1); var c: Array = b.change[0]
+	check("E2 the last edit is taken apart: %s" % ["; ".join(WhyUi.moved(c[0]).map(func(q): return WhyUi.cause(q) + " " + WhyUi.signed(q[3])))], c.size() == 3 and WhyUi.moved(c[0]).size() == 3 and absf(c[0].reduce(func(a, q): return a + q[3], 0.0) - c[1]) < 0.01 and c[1] < 0.0)
+	b.swap(); check("E2 and moves along when the powers trade places", b.change[1] == c); b.swap()
+	var key := func(k: Key) -> void: var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = true; Input.parse_input_event(e); await wait(0.08)
+	Game.settings.why = true; var w0 := b.why_w(); await key.call(KEY_H); if Game.settings.why: await key.call(KEY_H)
+	check("E5 H puts the explanation away and brings it back", w0 > 200.0 and b.why_w() == 0.0); await key.call(KEY_H); check("E5 and it is remembered", Game.settings.why and JSON.parse_string(Game._pack()).settings.why)
+	b.mouse = Vector2.ZERO; for a in b.areas: if a[1] == "slot" and a[2] == [0, 3]: b.mouse = a[0].get_center()
+	b.still = 0.0; await wait(0.1); check("E1 pointing at a module shows its receipt", b.tip.get("at", []) == [0, 3]); var hit := false; b.mouse = b.why_rect(b.size.x - b.dock_w(), b.size).position + Vector2(200, 60)
+	for i in 6: await key.call(KEY_UP); hit = hit or b._at(b.mouse).size() > 1 and b._at(b.mouse)[1] == "why"
+	check("E5 the arrow keys reach its button", hit)
+
+func _pack(o: Vector3, n: int) -> void:
+	calm(); P.god = true; Enemies.I.clear(); go(o.x, o.z, 0.1); P.yaw = 0.0; P.pitch = 0.0; await ticks(2)
+	if n > 1: Game.target_group()
+	else: var at := o + Vector3(0, 0, -Power.RANGE); at.y = World.I.height(at.x, at.z); Game.clear_targets(); Game.lab_reset(); Enemies.I.spawn("dummy", at, 0.0, -1, [""])
+	await ticks(3)
+
+var blows := 0; var healed := 0.0      # hits of the last _shoot, and what it gave back
+func _shoot(o: Vector3, row: Array, times: int, crit := -9.0) -> float:
+	## Average damage of one cast at what stands there. Nobody is lucky here: no criticals, unless asked for.
+	var got := [0.0]; blows = 0; healed = 0.0; P.max_hp = 90000.0; P.hp = 1000.0; P.hurt_t = 0.0
+	var count := func(f: int, a: Array) -> void:
+		for h in a[0]: got[0] += h[1]; blows += 1
+		Enemies.I._on_hit(f, a)
+	Net.on("ehit", count)
+	for i in times:
+		var from := o + Vector3(0, 1.4, -0.55); var c := Player.ctx([0, [], from, Vector3.FORWARD, i, 1.0, 1.0, 1.0, 0.0, crit], true, P); Combat.I.cast(c, tree(row), from, (Enemies.I.units[0].center() - from).normalized())
+		for w in 420:
+			P.velocity = Vector3.ZERO; P.global_position = o + Vector3(0, 0.1, 0); P.hurt_t = 0.0; await get_tree().physics_frame      # no healing by itself
+			if w > 12 and Combat.I.projs.is_empty() and Combat.I.zones.is_empty() and Combat.I.teles.is_empty(): break
+		for e in Enemies.I.units: e.frz = 0.0; e.chill = 0.0; e.wet = 0.0; e.frozen = false
+		Combat.I.clear()
+	Net.on("ehit", Enemies.I._on_hit); healed = P.hp - 1000.0; return got[0] / times
+
+func _deaf(o: Vector3) -> void:
+	## What the editor calls useless really changes nothing, and what it does not call useless does.
+	var wrong := []
+	for q in [["bounce", "boom"], ["pierce", "boom"], ["home", "boom"], ["fast2", "boom"], ["chain", "boom"], ["split", "zap"], ["home", "zap"], ["float", "laser"], ["split", "laser"], ["pierce", "orbital"]]:
+		var row: Array = ["spark_t", q[0], q[1]] if q[1] == "boom" else [q[0], q[1]]; var plain: Array = ["spark_t", q[1]] if q[1] == "boom" else [q[1]]; await _pack(o, 5); var a := await _shoot(o, row, 2); await _pack(o, 5); var b := await _shoot(o, plain, 2)
+		if absf(a - b) > maxf(b, 1.0) * 0.06: wrong.append([q, a, b])
+	check("E1 modules called useless change nothing in a fight %s" % [wrong if wrong else ""], wrong.is_empty())
+	await _pack(o, 5); var with := await _shoot(o, ["chain", "zap"], 2); await _pack(o, 5); var none := await _shoot(o, ["zap"], 2); check("E1 and one that helps a crowd does (%d instead of %d)" % [with, none], with > none * 1.2)
+
+func _promise(o: Vector3) -> void:
+	## Estimates per cast against real shots, one target and the group of five.
+	var off := []; var table := []
+	for row in [["spark"], ["bounce", "spark"], ["split", "spark"], ["pierce", "spark"], ["chain", "spark"], ["m_boom", "spark"], ["fire"], ["split", "fire"], ["pierce", "fire"], ["pierce", "rocket"], ["m_boom", "laser"], ["halflife", "laser"], ["laser"], ["zap"], ["saw"], ["hubcap"], ["boomr", "spark"], ["rocket"], ["fworks"], ["plasma"], ["nado"], ["orbital"], ["overflow", "spark"], ["spark_t", "boom"], ["spark_t", "short"]]:
+		var e := Power.estimate(tree(row), {"dm": 1.0, "crit": -9.0}); await _pack(o, 1); var one := await _shoot(o, row, 3); await _pack(o, 5); var five := await _shoot(o, row, 3); table.append("%s %d/%d %d/%d" % ["+".join(row), e.dmg, one, e.pack, five])
+		if absf(one - e.dmg) > maxf(e.dmg, one) * 0.25 + 1.0: off.append([row, "one", e.dmg, one])
+		if absf(five - e.pack) > maxf(e.pack, five) * 0.35 + 1.0: off.append([row, "five", e.pack, five])
+	print("  promised/real for one and for five: ", ", ".join(table)); check("E3 the numbers hold in a fight %s" % [off if off else ""], off.is_empty())
+
+func _volley(row: Array, secs: float, at: Vector3 = Vector3.INF) -> void:
+	Game.powers[1].set_slots([]); var p: Power = Game.powers[0]; p.set_pot(Mods.starter_potential(false)); p.set_slots(row); p.mana = p.pot.mana; Game.touch(); Game.lab_reset(); P.bot = {"fire0": true}; var g := P.global_position
+	for i in int(secs * 60.0): Game.ui.want_lock = false; Game.ui.soft = false; face(at if at.is_finite() else Enemies.I.units[0].center()); P.velocity = Vector3.ZERO; P.global_position = g; await get_tree().physics_frame
+	P.bot = {"x": 1}
+
+func _gaps(o: Vector3) -> void:
+	for q in [[["spark", "spark"], 1], [["pierce", "spark", "spark"], 5], [["spark", "spark", "fire", "fire"], 1]]:
+		await _pack(o, q[1]); await _volley(q[0], 9.0); var r: float = Game.dps_now / maxf(Game.expected(), 1.0); check("E4 holding %s at %d: promised %d, measured %d (%s)" % ["+".join(q[0]), q[1], Game.expected(), Game.dps_now, Game.gap()], r > 0.65 and r < 1.4 and (Game.gap() == "" or Hud.GAP.has(Game.gap())))
+	await _pack(o, 1); await _volley(["slash"], 6.0); var near := Game.gap(); Enemies.I.units[0].position.z -= 12.0; await _volley(["slash"], 6.0); check("E4 out of range is called out (%s, then %s)" % [near, Game.gap()], Game.gap() == "range")
+	await _pack(o, 1); await _volley(["spark"], 6.0, P.center() + Vector3(30, 6, -10)); check("E4 so is missing (%s)" % Game.gap(), Game.gap() == "miss")
+	Weather.I.set_all("heat"); await _pack(o, 1); await _volley(["fire"], 6.0); check("E4 and the weather (%s, %.2f)" % [Game.gap(), Game.dps_now / maxf(Game.expected(), 1.0)], Game.gap() == "sky"); Weather.I.set_all("clear")
+	await _pack(o, 5); check("E4 and are counted as a group", Game.in_group() and Game.group.size() == Power.PACK.size())
+
+# ------------------------------------------------------------------ does each module do what its text says?
+func s_modules() -> void:
+	Enemies.I.paused = true; for k in ["dummy", "build", "lab", "test", "guess", "hit"]: Game.did(k)
+	get_parent().to_title(); await wait(0.4); Game.ui.practice("mod", "spark"); await wait(0.9); P = Game.player; Game.ui.close_all(); var o := open_ground(); go(o.x, o.z); await wait(0.3)
+	Engine.physics_ticks_per_second = 240; Engine.time_scale = 4.0; Engine.max_physics_steps_per_frame = 16
+	await _heals(o); await _crits(o); await _counts(o); await _blast_once(o); await _prices(o)
+	await _side_by_side(o)
+	Engine.physics_ticks_per_second = 60; Engine.time_scale = 1.0; Engine.max_physics_steps_per_frame = 8
+
+const AT_FEET := ["boom", "cryo", "brim", "venom", "short", "camp", "popcorn", "lift", "cloud", "well", "nest", "mine", "breath"]      # go off where they are cast, so a spark carries them over
+func _with(mod: Array, id: String) -> Array: return (["spark_t"] if id in AT_FEET else []) + mod + [id]
+
+func _side_by_side(o: Vector3) -> void:
+	## Copies on one path are drawn next to each other and counted out loud, and fly exactly where a single one flies.
+	Weather.I.set_all("clear"); calm(); P.god = true; Fx.I.numbers.clear(); Combat.I._called.clear(); var at := o + Vector3(0, 6, 0); var dir := Vector3(0, 0, -1)
+	var gap := func(l: Array) -> float:
+		var least := 99.0
+		for i in l.size(): for j in i: least = minf(least, Combat.seen_at(l[i]).distance_to(Combat.seen_at(l[j])))
+		return least
+	mine(["dup3", "spark"], at, dir); await ticks(20); var l: Array = Combat.I.projs.duplicate()
+	check("three copies keep to the line from the muzzle, drawn %.2f m apart" % gap.call(l), l.size() == 3 and l.all(func(p): return p.pos.distance_to(at + p.dirv * p.vel.length() * p.age) < 0.05) and gap.call(l) > 0.3 and l.all(func(p): return Combat.seen_at(p).distance_to(p.pos) < 1.0))
+	check("the muzzle says how many", Fx.I.numbers.filter(func(n): return n.s == "×3" and n.word).size() == 1); Combat.I.clear(); Fx.I.numbers.clear(); Combat.I._called.clear(); mine(["spark"], at, dir); mine(["dup2", "buck"], at, dir); check("two rounds of buckshot are two, not twelve", Fx.I.numbers.map(func(n): return n.s) == ["×2"]); Combat.I.clear()
+	mine(["dup3", "bylaw", "spark", "nail"], o + Vector3(0, 1, 0), dir); await ticks(30); l = Combat.I.projs.filter(func(p): return p.d.id == "bylaw"); check("three gnomes stand side by side (%.1f m)" % gap.call(l), l.size() == 3 and l[0].pos.is_equal_approx(l[2].pos) and gap.call(l) > 1.2)
+	Combat.I.clear(); await _pack(o, 1); var a := await _shoot(o, ["spark"], 2); await _pack(o, 1); var b := await _shoot(o, ["dup3", "spark"], 2); check("and hit as before (%.1f, three times less 4: %.1f)" % [a, b], absf(b - (a - 4.0) * 3.0) < 0.5); calm()
+
+func _heals(o: Vector3) -> void:
+	## "Heals you for 6% of damage dealt": of all of it, however it is dealt.
+	var off := []
+	for id in ["spark", "fire", "laser", "zap", "rocket", "orbital", "plasma", "hole", "nado", "drone", "fworks", "acid", "boom", "brim", "camp", "popcorn", "lift", "nest", "cloud", "mine", "short"]:
+		await _pack(o, 5); var row := _with(["steal"], id); var dmg := await _shoot(o, row, 2); var part := healed / maxf(dmg * 2.0, 1.0); var own := 10.0 * 2.0 if id in AT_FEET else 0.0      # the carrying spark is not under the modifier
+		if absf(healed - (dmg * 2.0 - own) * 0.06) > maxf(dmg * 2.0 * 0.06 * 0.2, 0.7): off.append([id, dmg, snappedf(healed, 0.1), snappedf(part, 0.001)])
+	check("R6 Blood Drive gives back 6%% of everything %s" % [off if off else ""], off.is_empty())
+
+func _crits(o: Vector3) -> void:
+	## A shot that always crits deals double, blast included. Fire and acid on the ground never crit.
+	var off := []
+	for id in ["spark", "fire", "laser", "zap", "rocket", "orbital", "plasma", "nado", "boom", "popcorn", "lift", "nest", "mine", "short"]:
+		var row := _with([], id); await _pack(o, 1); var a := await _shoot(o, row, 2); await _pack(o, 1); var b := await _shoot(o, row, 2, 9.0)
+		if absf(b / maxf(a, 0.1) - 2.0) > (0.45 if id == "popcorn" else 0.12): off.append([id, a, b])
+	await _pack(o, 1); var x := await _shoot(o, ["m_boom", "laser"], 1); await _pack(o, 1); var y := await _shoot(o, ["m_boom", "laser"], 1, 9.0); if absf(y / x - 2.0) > 0.1: off.append(["m_boom laser", x, y])
+	check("R3 critical hits double everything a shot does %s" % [off if off else ""], off.is_empty())
+
+func _counts(o: Vector3) -> void:
+	var off := []
+	for q in [["bylaw", ["bylaw", "laser"], 6, 0, "six times"], ["nest", ["spark_t", "nest"], 12, 1, "twice a second for 6 s"], ["buck", ["buck"], 6, 0, "six pellets"], ["zap", ["zap"], 3, 0, "one and two more"], ["split", ["split", "laser"], 1, 0, "a laser does not split"]]:
+		await _pack(o, 5 if q[0] == "zap" else 1); await _shoot(o, q[1], 1); var n: int = blows - q[3]
+		if q[0] == "split": continue
+		if absf(n - q[2]) > (1.0 if q[0] in ["nest", "buck"] else 0.0): off.append([q[0], q[4], n])
+	for q in [["fworks", 8], ["popcorn", 10]]:
+		await _pack(o, 1); calm(); P.god = true; var t := tree([q[0]]); var c := Player.ctx([0, [], o, Vector3.UP, 1, 1.0, 1.0, 1.0, 0.0, -9.0], true, P); var most := 0
+		Combat.I.cast(c, t, o + Vector3(0, 30, 0), Vector3.UP)
+		for w in 120: await get_tree().physics_frame; most = maxi(most, Combat.I.teles.size() if q[0] == "popcorn" else Combat.I.projs.filter(func(p): return p.d.id == "ember").size())
+		if most != q[1]: off.append([q[0], most])
+	check("R0 as many as the text says %s" % [off if off else ""], off.is_empty())
+	# every blast repeats three times, each half as strong: 1 + 1/2 + 1/4 + 1/8
+	off = []
+	for id in ["spark", "fire", "laser", "zap", "boom", "lift"]:
+		await _pack(o, 1); var a := await _shoot(o, _with(["m_boom"], id), 1); var once := blows; await _pack(o, 1); await _shoot(o, _with(["halflife"], id), 1); if blows != once + 3: off.append([id, once, blows, a])
+	check("R4 Half-Life repeats every blast three times %s" % [off if off else ""], off.is_empty())
+
+func _blast_once(o: Vector3) -> void:
+	var off := []
+	for row in [["pierce", "fire"], ["pierce", "rocket"], ["pierce", "pierce", "m_boom", "spark"], ["m_boom", "hubcap"], ["m_boom", "laser"]]:
+		await _pack(o, 5); var c := Player.ctx([0, [], o, Vector3.FORWARD, 1, 1.0, 1.0, 1.0, 0.0, -9.0], true, P); var from := o + Vector3(0, 1.4, -0.55); Combat.I.cast(c, tree(row), from, (Enemies.I.units[0].center() - from).normalized()); var p: Combat.Proj = Combat.I.projs[-1] if not Combat.I.projs.is_empty() else null; var first := -1.0
+		for w in 400:
+			await get_tree().physics_frame
+			if p and p.blown and first < 0.0: first = p.pos.distance_to(Enemies.I.units[0].center())
+			if Combat.I.projs.is_empty(): break
+		if p and (first < 0.0 or first > 2.5): off.append([row, "burst at", first])
+		await _pack(o, 1); var both := await _shoot(o, row, 2); var e := Power.estimate(tree(row), {"dm": 1.0, "crit": -9.0}).dmg as float; if absf(both - e) > e * 0.12: off.append([row, both, e])
+	check("Rc a piercing shot bursts once, at the first one it hits %s" % [off if off else ""], off.is_empty())
+
+func _prices(o: Vector3) -> void:
+	## Donate Plasma costs 3 HP each, wherever in the cast it sits.
+	var off := []
+	for row in [["blood", "spark"], ["spark_t", "blood", "nail"], ["blood", "blood", "spark"]]:
+		await _pack(o, 1); Game.powers[1].set_slots([]); var p: Power = Game.powers[0]; p.set_pot(Mods.starter_potential(false)); p.set_slots(row); p.mana = p.pot.mana; P.max_hp = 5000.0; P.hp = 1000.0; P.hurt_t = 0.0; P._fire(0, p, 0); if absf(P.hp - (1000.0 - 3.0 * row.count("blood"))) > 0.01: off.append([row, 1000.0 - P.hp])
+	check("R5 Donate Plasma always asks its price %s" % [off if off else ""], off.is_empty())
+
+# ------------------------------------------------------------------ what everybody would expect
+func _foe(at: Vector3) -> Dictionary: var e := still("thug", at); return Combat.I.hostile_ctx(e, 1.0, 1.0, 7)
+func _told() -> Array: return Fx.I.numbers.filter(func(n): return n.word).map(func(n): return n.s)
+
+func s_common() -> void:
+	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4)
+	await _shots_do(o); await _marks_show(o); await _says(o); await _bosses_too(o)
+
+func _shots_do(o: Vector3) -> void:
+	var from := o + Vector3(0, 1.4, 0); var far := P.global_position
+	calm(); P.global_position = o + Vector3(0, 0.2, 12); var e := still("thug", o + Vector3(0, 0, -1.6)); await ticks(3); mine(["nolla", "zap"], e.center() + Vector3(0, 0, 1.2 + e.rad), Vector3(0, 0, -1)); await ticks(3); check("B1 a lightning's lifetime counts once", e.hp < e.maxhp)
+	calm(); e = still("thug", o + Vector3(4.5, 0, 0)); await ticks(3); mine(["cryo"], from, Vector3.UP); await ticks(4); check("B2 Cryo Burst freezes at once, near the rim too", e.frz > 1.5)
+	calm(); e = still("captcha", o + Vector3(0, 0, -5)); e.def.guard = 0.25; e.yaw = PI; e.hp = e.maxhp * 0.2; e.hpf = 0.2; await ticks(3); Combat.I.hits.clear(); var c := Player.ctx([0, [], from, Vector3.FORWARD, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P)
+	Combat.I.raw_damage(e, 40.0, 0, Vector3.ZERO, e.center() + Vector3(0, 0, 2), c, 0.0, Mods.F_REAP); check("B3 the scythe ends it, armour or not (%d of %d)" % [Combat.I.hits[-1][1], e.hp], Combat.I.hits[-1][1] >= e.hp)
+	for q in [["", 1], ["bubble", 0], ["dnd", 0]]:
+		calm(); P.global_position = o + Vector3(0, 0.2, 0); P.velocity = Vector3.ZERO; await ticks(4); if q[0] != "": mine([q[0]], P.center(), Vector3.UP); await ticks(8)
+		var f := _foe(o + Vector3(0, 0, -11)); await ticks(3); P.hp = 5000.0; P.grace = 0.0; var at: Vector3 = f.src.center() + Vector3(0, 0, 1.2); Combat.I.cast(f, tree(["zap"]), at, (P.center() - at).normalized()); await ticks(3)
+		check("B4 lightning against %s: %d HP lost" % [q[0] if q[0] != "" else "nothing", 5000.0 - P.hp], (P.hp < 4999.0) == (q[1] == 1)); if q[0] == "dnd": check("B4 and the shell sends it back", f.src.hp < f.src.maxhp)
+	calm(); Game.gold = 100; mine(["gold", "bubble"], from, Vector3.UP); check("B5 what does no damage costs nothing", Game.gold == 100); e = still("thug", o + Vector3(0, 0, -6)); await ticks(3); mine(["gold", "split", "spark"], from, (e.center() - from).normalized()); await ticks(20); check("B5 nor do the pieces of a paid shot (%d)" % Game.gold, Game.gold == 98)
+	Game.gold = 0; Fx.I.numbers.clear(); mine(["gold", "spark"], from, Vector3.UP); check("B5 an empty purse says so", "No coins, no bonus" in _told())
+	calm(); var two := [still("thug", o + Vector3(0, 0, -5)), still("thug", o + Vector3(5, 0, -8)), still("thug", o + Vector3(10, 0, -5))]; await ticks(3); for t in two: t.st = Mods.WET; t.wet = 9.0
+	mine(["m_zap", "spark"], from, (two[0].center() - from).normalized()); await ticks(14); check("B6 shock runs from one wet monster to the next %s" % [two.map(func(t): return roundi(t.maxhp - t.hp))], two.all(func(t): return t.hp < t.maxhp))
+	calm(); mine(["split", "spark"], from, Vector3.UP); await wait(1.5); check("3 nothing splits in mid-air (%d)" % Combat.I.projs.size(), Combat.I.projs.is_empty())
+	calm(); e = still("thug", o + Vector3(0, 0, -3)); await ticks(3); Combat.I.hits.clear(); mine(["short"], from + Vector3(0, 0, -2), Vector3.UP); check("7 one monster takes one shock, not the arc as well (%d)" % Combat.I.hits.size(), Combat.I.hits.size() == 1)
+	P.global_position = far
+
+func _marks_show(o: Vector3) -> void:
+	calm(); go(o.x, o.z, 0.2); await ticks(10); var f := _foe(o + Vector3(0, 0, -20)); P.velocity = Vector3.ZERO
+	Net.send_to(Net.my_id, "bump", [12.0, Vector3(8, 0, 0), f.src.eid]); check("01 being rammed hurts and shoves, once (%.0f)" % (5000.0 - P.hp), P.hp < 5000.0 and P.hp > 4980.0 and P.velocity.x > 6.0); calm(); f = _foe(o + Vector3(0, 0, -20))
+	Net.send_to(Net.my_id, "bump", [0.0, Vector3(0, 0, -5), f.src.eid]); check("01 a pull pulls and does nothing else", P.hp == 5000.0 and P.velocity.z < -4.0 and P.ails.pull < 0.1); P.velocity = Vector3.ZERO; P.iframe = 0.3; Net.send_to(Net.my_id, "bump", [12.0, Vector3(8, 0, 0), f.src.eid]); check("01 a dodge avoids it", P.hp == 5000.0 and P.velocity.x == 0.0)
+	calm(); f = _foe(o + Vector3(0, 0, -20)); Net.cast_all("tele", [f.src.eid, P.global_position, 4.0, 0.1, 0.0, 8]); Net.cast_all("line", [f.src.eid, P.global_position + Vector3(0, 0, 4), Vector3(0, 0, -1), 12.0, 2.0, 0.1, 0.0, 0]); await ticks(12); check("02 a mark on the ground pushes nobody (%s)" % P.velocity, Vector2(P.velocity.x, P.velocity.z).length() < 0.5 and Combat.I.teles.is_empty())
+	for mine_first in [true, false]:
+		calm(); P.iframe = 0.0; f = _foe(o + Vector3(0, 0, -20)); var c := Player.ctx([0, [], o, Vector3.UP, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P); var q := P.global_position
+		for m in [mine_first, not mine_first]: Combat.I.add_zone("tox", q, 3.0, 3.0, 10.0, 0, c if m else f)
+		await ticks(3); check("03 their poison hurts whoever poured first (mine first: %s)" % mine_first, P.hp < 5000.0 and Combat.I.zones.size() == 2)
+	check("04 the edge of what burns is there from the first moment", Combat.I.zones.all(func(z): return is_equal_approx(z.node.scale.x, z.r)))
+	for q in [[Vector3(1.8, 0, 0), true], [Vector3(2.25, 0, 0), false], [Vector3(0, -8, 0), false], [Vector3(0, 7, 0), false]]:
+		calm(); f = _foe(o + Vector3(0, 0, -20)); P.global_position = o + q[0]; Combat.I.teles.clear(); var t := {"t": 1.0, "dur": 0.5, "node": Combat.I._tele_node(o, 1.0, Color.RED), "pos": o + Vector3(0, 0, 8), "dir": Vector3(0, 0, -1), "len": 16.0, "w": 2.0, "dmg": 10.0, "el": 0, "c": f, "fx": "line", "free": false}; Combat.I.teles.append(t); Combat.I._step_teles(0.1)
+		check("05 a lane hits inside its lines only: %s" % q[0], (P.hp < 5000.0) == q[1])
+	go(o.x, o.z, 0.2); calm(); P.global_position = o + Vector3(0, 0.2, 0); mine(["dup3", "bylaw", "spark"], P.center(), Vector3(0, 0, -1)); var g := Combat.I.projs.filter(func(p): return p.d.kind == "sentry"); check("06 three gnomes, and you can tell which one is loaded", g.size() == 3 and g.filter(func(p): return Combat.idle(p)).size() == 2 and "1 loaded, 2 empty" in _told() and g[0].look != g[1].look)
+	calm(); var p := P; p.dashes = 0.0; p._dash(); check("12 a dash that is not ready is refused in sight", p.no_dash == 0.0 and p.dash_t <= 0.0); p.dashes = 2.0; p._dash(); Fx.I.numbers.clear(); p.hurt(10.0, 0, Vector3.ZERO, null); check("12 and one that saves you says so", p.dodge_t > 0.2 and "Dodged" in _told())
+	await wait(0.5); calm(); f = _foe(o + Vector3(0, 0, -20)); Combat.I.add_zone("fire", P.global_position, 3.0, 3.0, 10.0, 0, f); await ticks(3); check("11 you are told what you stand in", P.ails.get("ground", 9.0) < 0.2); calm()
+
+func _says(o: Vector3) -> void:
+	calm(); var e := still("thug", o + Vector3(0, 0, -6)); await ticks(3); var c := Player.ctx([0, [], o, Vector3.FORWARD, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P); var h: Hud = Game.ui.hud; var got := [0, 0]
+	var hm := func(_c): got[0] += 1
+	var tm := func(_e): got[1] += 1
+	Game.hitmark.connect(hm); Game.touched.connect(tm); await wait(0.2)
+	Combat.I.raw_damage(e, 0.0, Mods.WET, Vector3.ZERO, e.center(), c); check("08 a splash is not a hit %s" % [got], got == [0, 1]); Game.hitmark.disconnect(hm); Game.touched.disconnect(tm)
+	Game.hitmark.emit(true); Game.hitmark.emit(false); check("09 a hit does not wipe out the critical before it", h.crit_t == 0.0)
+	e.st = Mods.WET | Mods.TOX | Mods.ICE; e.frozen = false; check("10 every state has its own mark %s" % [Hud.states(e)], Hud.states(e) == ["m_ice", "m_wet", "m_tox"]); e.frozen = true; check("10 frozen is not chilled", Hud.states(e)[0] == "cryo"); e.frozen = false; e.st = 0
+	Fx.I.numbers.clear(); for i in 5: Fx.damage(e.eid, e.center(), 10.0, Color.WHITE, false)
+	Fx.damage(e.eid, e.center(), 30.0, Color.WHITE, true); check("24 a volley is one number, a critical its own %s" % [Fx.I.numbers.map(func(n): return n.s)], Fx.I.numbers.map(func(n): return n.s) == ["50", "30"])
+	Fx.I.numbers.clear(); Game.perks = ["soles"]; Game.recompute(); P.fx._told = -9.0; P.hurt(10.0, Mods.ZAP | Mods.FIRE, Vector3.ZERO, null); check("15 soles say that they did it", "Immune" in _told()); Game.perks = []; Game.recompute()
+	var pw: Power = Game.powers[0]; var was := pw.slots.duplicate(); pw.set_slots(["fire"]); pw.mana = 1.0; P._fire(0, pw, 0); check("07 no mana is given as the reason", P.trouble[0].k == "mana" and h._mood(0, pw)[0] == "Not enough mana"); pw.mana = pw.pot.mana; pw.wait_cast = 0.0; P._fire(0, pw, 0); check("07 and forgotten once it works", P.trouble[0].k == ""); pw.set_slots(was); pw.mana = pw.pot.mana
+	Game.drinks.brew = 1; Game.drink("brew"); check("16 a fresh drink is a full ring", Game.drinks.brew == 0 and is_equal_approx(Game.buff.brew / Game.BUFF_T.brew, 1.0)); Game.buff.brew = 0.0; Game.recompute()
+	Sfx.last.clear(); var a := World.I.cam_pos + Vector3(20, 0, 0); var b := World.I.cam_pos - Vector3(20, 0, 0); Sfx.at("wind", a); Sfx.at("wind", b); Sfx.at("wind", a); check("22 two warnings from two sides are two", Sfx.last.keys().filter(func(k): return str(k).begins_with("wind")).size() == 2)
+	Weather.I.set_all("storm"); calm(); e = still("thug", o + Vector3(0, 0, -8)); await ticks(3); Weather.I._on_event(0, ["bolt", e.global_position, P.pid, 0.0, e.eid]); e.position += Vector3(6, 0, 0); await ticks(3); var mark: Node3D = Weather.I.falling[-1].mark.node; check("19 the mark of a guided bolt goes with its target", Vector2(mark.position.x - e.position.x, mark.position.z - e.position.z).length() < 0.3); Weather.I.falling.clear()
+	Weather.I.set_all("blood"); Fx.I.numbers.clear(); e.hp = e.maxhp - 500.0; Net.to_host("bite", [e.eid, 60.0]); check("21 a monster that heals from you shows how much", Fx.I.numbers.any(func(q): return q.s == "+60")); Weather.I.set_all("clear"); calm()
+
+func _bosses_too(_o: Vector3) -> void:
+	calm(); var at := Geo.ARENAS[1].p as Vector2; Weather.I.set_all("rain"); go(at.x, at.y + 30.0, 0.5); Enemies.I.spawn("boss:hermit", Vector3(at.x, World.I.height(at.x, at.y), at.y), 0.0); var b: Boss = Enemies.I.boss; check("a boss to look at", b != null); if b == null: return
+	Enemies.I.paused = false; await ticks(6); Enemies.I.paused = true; check("20 rain soaks a boss like everybody else", b.wet > 0.0)
+	b.shell_t = 3.0; Fx.I.numbers.clear(); b.bump_cd = 0.0; mine(["laser"], b.center() + Vector3(0, 0, b.rad + 6.0), Vector3(0, 0, -1)); check("13 a laser on the shell says why it did so little %s" % [_told()], "SHELL" in _told()); b.bump_cd = 0.0; Fx.I.numbers.clear(); mine(["spark"], b.center() + Vector3(0, 0, b.rad + 3.0), Vector3(0, 0, -1)); await ticks(12); check("13 and a bolt that it was turned away", "DEFLECTED" in _told())
+	Weather.I.set_all("clear"); Enemies.I.despawn(b); calm()
+
+func s_manners() -> void:
+	## Everything around the fighting says what it does, and does what it says.
+	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4); calm(); var m: MenuUi = Game.ui.menu; var said: Array = []
+	Game.toast_added.connect(func(t, _c, _i, s): said.append([t, s]))
+	var heard := func(part: String) -> bool: return said.any(func(q): return part in q[0] or part in q[1])
+	Game.gold = 1000; P._die(); check("#1 what you drop comes back by itself, and you are told", Game.gold == 700 and heard.call("They come back by themselves")); P.global_position = o + Vector3(300, 0, 0); P.dead_t = 99.0
+	for q in Game.drops.coins: q.t = 91.0
+	await ticks(3); check("#1 and it does (%d)" % Game.gold, Game.gold == 1000); P._get_up(1.0); go(o.x, o.z)
+	said.clear(); Enemies.I.spawn("boss:hermit", o + Vector3(0, 0, -30), 0.0); var b: Boss = Enemies.I.boss; Game.my_bosses = {"hermit": true}; Game.bosses_down = {"hermit": true}; Enemies.I.kill(b, Net.my_id); await wait(3.4); check("#7 no second perk, and why", Game.owed == 0 and heard.call("already have the perk")); await wait(6.4); check("#2 the camp near it is announced", heard.call("got tougher and richer"))
+	calm(); m._set_slider(0.13, "vol", 0.0, 1.0); m._settle(); check("#3 a setting is written down at once", absf(Worlds.read(Game.me_file).settings.vol - 0.13) < 0.001); m._set_slider(0.0, "vol", 0.0, 1.0); m._settle()
+	said.clear(); var bu: BuildUi = Game.ui.build; Game.inv = {"dmg": 2}; Game.touch(); var g := Game.gold; bu.drag = {"id": "dmg", "from": []}; bu.press = Vector2.ZERO; bu.mouse = Vector2(400, 400); bu._up([Rect2(), "scrap", 0]); check("#4 scrapping says what it paid", Game.gold > g and heard.call("Scrapped Protein Shake")); check("#4 and can be undone", bu.can_undo()); bu.undo(); check("#4 all of it", Game.gold == g and Game.inv.dmg == 2)
+	said.clear(); P.stuck_cd = 0.0; P.unstuck(); var at := P.global_position; P.unstuck(); check("#5 not ready yet is said, not swallowed", P.global_position == at and heard.call("Unstuck again in 5 s"))
+	said.clear(); Game.drinks.soup = 0; Game.drink("soup"); check("#9 an empty slot says so", heard.call("No Stone Soup left")); Game.poi.pend["x"] = [50, -1.0]; g = Game.gold; await ticks(3); check("#11 no answer is not too late", Game.gold == g + 50 and heard.call("No answer from the host"))
+	Game.drops.clear(); for i in 220: Game.drops.coins.append({"p": o + Vector3(200, 0, 0), "v": Vector3.ZERO, "n": 1, "t": 0.0})
+	g = Game.gold; Game.drops.add(o + Vector3(200, 0, 0), 7, [], -1); check("#13 no coin is lost or made up", Game.gold == g + 7); Game.drops.clear()
+	Game.found = {}; Game._on_found(2, [["12", 5, "a name that is far too long"]]); check("#16 friends' finds arrive, nonsense does not %s" % [Game.found], Game.found == {"12": 1})
+	Game.tut = {"dummy": true, "build": true}; Game.ui.hud.begin(); check("#18 the first steps can be seen again", Game.tut.is_empty() and Game.ui.hud.step == 0)
+	Game.ui.offer(["luck", "crit", "cardio"]) if Game.ui.has_method("offer") else Game.ui.over.perks(["luck", "crit", "cardio"]); P.iframe = 0.0; await ticks(3); check("#15 nothing hurts you while you choose", P.iframe > 0.5); Game.ui.over.visible = false; calm()

@@ -1,0 +1,100 @@
+// Two players in one room, both without a window: node tools/test_net.js [godot]
+// Starts a server and two games, tells each what to do and compares what they see.
+const { spawn } = require('child_process'), http = require('http'), path = require('path'), fs = require('fs'), os = require('os');
+const { server } = require('../server/server.js'), { errors, tally } = require('./play.js');
+const root = path.join(__dirname, '..'), godot = process.argv[2] || process.env.GODOT || 'godot', only = process.argv[3];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let fails = 0; const check = (name, ok, more = '') => { console.log((ok ? '  ok   ' : '  FAIL ') + name + (ok ? '' : '  ' + JSON.stringify(more))); if (!ok) fails++; };
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const until = async (f, ms = 12000) => { const t = Date.now(); let v; while (Date.now() - t < ms) { v = await f(); if (v) return v; await sleep(250); } return v; };
+
+const socks = new Set(); server.on('connection', s => { socks.add(s); s.on('close', () => socks.delete(s)); });
+class Player {
+  constructor(name) {
+    this.name = name; this.log = ''; this.said = [];
+    this.ctl = http.createServer((q, r) => { let b = ''; q.on('data', d => b += d).on('end', () => { const done = this.done; this.done = null; if (done) done(JSON.parse(b)[0]); this.waiting = r; this.ready?.(); }); });
+    this.up = new Promise(r => this.ready = r);
+  }
+  async start(ws) {
+    await new Promise(r => this.ctl.listen(0, '127.0.0.1', r)); const home = fs.mkdtempSync(path.join(os.tmpdir(), 'pawa-net-'));
+    this.p = spawn(godot, ['--headless', '--audio-driver', 'Dummy', '--max-fps', '60', '--path', path.join(root, 'game'), '--', '--play=test_net', '--scene=net', '--lang=en', '--ws=' + ws, '--ctl=http://127.0.0.1:' + this.ctl.address().port + '/'],
+      { windowsHide: true, env: { ...process.env, APPDATA: home, LOCALAPPDATA: home, HOME: home, XDG_DATA_HOME: home, XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home } });
+    for (const s of [this.p.stdout, this.p.stderr]) s.on('data', d => this.log += d);
+    this.home = home; await Promise.race([this.up, sleep(60000).then(() => { throw Error(this.name + ' did not start\n' + this.log); })]);
+  }
+  do(...m) {
+    return new Promise((res, rej) => { const t = setTimeout(() => rej(Error(this.name + ' never finished ' + m[0] + '\n' + this.log.slice(-3000))), 45000); this.done = v => { clearTimeout(t); res(v); }; const w = this.waiting; this.waiting = null; w.end(JSON.stringify(m)); });
+  }
+  async stop() { this.waiting?.end('["end"]'); await Promise.race([new Promise(r => this.p.once('close', r)), sleep(8000)]); if (process.platform === 'win32' && this.p.exitCode === null) spawn('taskkill', ['/T', '/F', '/PID', String(this.p.pid)], { windowsHide: true }); else this.p.kill(); this.ctl.close(); try { fs.rmSync(this.home, { recursive: true, force: true }); } catch {} }
+}
+
+const A = new Player('A'), B = new Player('B'); let code;
+const see = async () => { const [a, b] = await Promise.all([A.do('see'), B.do('see')]); A.said.push(...a.said); B.said.push(...b.said); return { a, b }; };
+const agree = async (what, f, ms) => { let s; await until(async () => { s = await see(); return f(s.a, s.b); }, ms); check(what, f(s.a, s.b), s); return s; };
+const cut = who => { for (const s of socks) if (s.remotePort === who.port) s.destroy(); };
+const newest = async (who, f) => { const before = new Set([...socks].map(s => s.remotePort)); const v = await f(); who.port = [...socks].map(s => s.remotePort).find(p => !before.has(p)); return v; };
+const ids = (a, b) => same(a.ids, b.ids);
+
+const scenes = {
+  async joining() {
+    await A.do('boss', 'oldgrowth'); await A.do('spawn', 3); await A.do('weather', 0.8, 'storm'); await A.do('hurt_boss', 0.4); await A.do('step_boss');
+    await newest(B, () => B.do('join', code));
+    const s = await agree('N1 N4 someone who joins in phase two sees the same fight', (a, b) => ids(a, b) && a.boss.phase === 2 && b.boss.phase === 2 && same(a.boss.arena, b.boss.arena) && Math.abs(a.boss.hp - b.boss.hp) < 0.02);
+    check('N3 the same hour and the same weather', Math.abs(s.a.tod - s.b.tod) < 0.02 && s.b.rain === 'storm', [s.a.tod, s.b.tod, s.b.rain]);
+    check('N7 the newcomer is told whose world this is', B.said.some(t => t.includes('Hosty hosts this world')), B.said);
+  },
+  async losses() {
+    const gone = await B.do('forget_one'); await agree('N2 a monster whose arrival was lost shows up again', (a, b) => ids(a, b) && b.ids.includes(gone), 9000);
+    await B.do('ghost'); await agree('N2 a monster whose death was lost goes away', ids, 9000);
+  },
+  async chests() {
+    const id = await A.do('poi', 'chest', 0); await B.do('poi', 'chest', 0); await sleep(400);
+    await Promise.all([A.do('use', id, 1), B.do('use', id, 3)]);
+    const s = await agree('N3 two people pay for one chest, one of them gets it back', (a, b) => a.owing + b.owing === 0 && [a.gold, b.gold].filter(g => g >= 1000).length === 1 && [a.gold, b.gold].filter(g => g < 1000).length === 1);
+    check('N3 both see it open', String(id) in s.a.open && String(id) in s.b.open && Math.abs(s.a.open[id] - s.b.open[id]) < 3, [s.a.open, s.b.open]);
+  },
+  async ground() {
+    await A.do('go', 120, 330); await B.do('go', 160, 330); const it = await A.do('throw');
+    const s = await agree('N3 a thrown item lies there for both', (a, b) => a.ground.includes(it) && same(a.ground, b.ground)); const had = s.b.inv;
+    await B.do('grab', it); await agree('N3 and only one of them picks it up', (a, b) => !a.ground.includes(it) && !b.ground.includes(it) && b.inv === had + 1);
+  },
+  async cut_guest() {
+    const n = (await A.do('see')).ids.length; cut(B);
+    const g = await until(async () => { const b = await B.do('see'); return !b.online && b; }, 6000);
+    check('N1 a cut line leaves the guest playing on alone', g && g.host && g.pid === 1 && g.me === 1 && g.retry, g);
+    await agree('N1 and it finds its own way back', (a, b) => b.online && b.room === code && !b.host && a.pups === 1 && b.pups === 1 && ids(a, b) && b.pid === b.me && a.ids.length >= n, 15000);
+    B.port = [...socks].map(s => s.remotePort).find(p => p !== A.port && p);
+  },
+  async sleeper() {
+    // The first fight is over: everybody walked away from it.
+    await A.do('boss', 'oldgrowth'); await A.do('hurt_boss', 0.4); await A.do('step_boss'); await agree('N2 both are back in a fight', (a, b) => a.boss.phase === 2 && b.boss.phase === 2); await B.do('near_boss');
+    const p = A.do('sleep', 3.8); await until(async () => (await B.do('see')).host, 6000); await p;
+    await agree('N2 a host that fell asleep is replaced and falls in line', (a, b) => a.online && b.online && !a.host && b.host && ids(a, b), 10000);
+    await agree('N2 the fight kept its phase', (a, b) => a.boss.phase === 2 && b.boss.phase === 2 && a.boss.id === b.boss.id, 3000);
+  },
+  async handover() {
+    // B is the host now. An arcade wave starts, then B leaves: A has to finish it.
+    await B.do('wipe'); await agree('N2 nothing left for either', (a, b) => a.ids.length === 0 && b.ids.length === 0, 9000);
+    const id = await B.do('poi', 'arcade', 0); await A.do('poi', 'arcade', 0); await B.do('use', id, 1);
+    await agree('N4 both know about the wave', (a, b) => b.arcs.length === 1 && a.arcs.length === 1 && a.arcs[0][2] > 2, 9000); const it = await A.do('throw'); await sleep(2500);
+    await B.do('leave'); await until(async () => (await A.do('see')).host, 6000);
+    let a = await A.do('see'); check('N4 the wave goes on under the new host', a.arcs.length === 1 && a.ids.length > 2, a);
+    await A.do('grab', it); a = await until(async () => { const v = await A.do('see'); return !v.ground.includes(it) && v; }, 5000); check('N3 what lay on the ground can still be taken', !!a, a);
+    await until(async () => { await A.do('wipe'); return (await A.do('see')).arcs.length === 0; }, 12000); a = await A.do('see'); check('N4 and can be won', a.arcs.length === 0, a.arcs);
+  },
+  async by_hand() {
+    await B.do('rejoin'); await B.do('back'); await agree('N1 back in through the pause menu', (a, b) => b.online && b.room === code && !b.host && ids(a, b), 8000); check('N1 and is told so', B.said.some(t => t.includes('Back in room ' + code)), B.said);
+  },
+};
+
+server.listen(0, async () => {
+  const t0 = Date.now(); let err;
+  try {
+    const url = `ws://127.0.0.1:${server.address().port}/ws`; await A.start(url); await B.start(url);
+    code = await newest(A, () => A.do('host'));
+    for (const [n, f] of Object.entries(scenes)) if (!only || only.split(',').includes(n)) { console.log(n); await f(); }
+  } catch (e) { err = e; console.log(String(e.stack || e)); }
+  await Promise.all([A.stop(), B.stop()].map(p => p.catch(() => {})));
+  for (const p of [A, B]) { const bad = tally(errors(p.log)); check(p.name + ' ran and left without an error', bad.length === 0 && p.p.exitCode === 0, [p.p.exitCode, ...bad.slice(0, 12)]); }
+  console.log(`net tests ${fails || err ? 'FAILED' : 'passed'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`); process.exit(fails || err ? 1 : 0);
+});

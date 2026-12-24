@@ -7,6 +7,7 @@ extends Node3D
 var coins: Array = []          # {p, v, n, t}
 var items: Array = []          # {p, v, it, node, t, id, wait, ask}
 var shared := {}               # id -> item dict
+var gone := {}                 # shared item id -> who got it. Everybody remembers, so any of us can take over as judge
 var mm: MultiMesh
 
 func _ready() -> void:
@@ -19,19 +20,41 @@ func _ready() -> void:
 
 func clear() -> void:
 	for o in items: o.node.queue_free()
-	items.clear(); shared.clear(); coins.clear()
+	items.clear(); shared.clear(); coins.clear(); gone.clear(); mm.visible_instance_count = 0
 
 func add(pos: Vector3, gold: int, its: Array, base := -1, thrown := false) -> void:
 	var n := clampi(int(sqrt(gold) * 1.3), 0, 16) if gold > 0 else 0
 	for i in n:
-		if coins.size() > 210: Game.gold += maxi(gold / n, 1); continue
+		if coins.size() > 210: Game.gold += gold / n + (1 if i < gold % n else 0); continue
 		coins.append({"p": pos, "v": Vector3(randf_range(-5, 5), randf_range(5, 10), randf_range(-5, 5)), "n": gold / n + (1 if i < gold % n else 0), "t": 0.0})
 	for i in its.size():
-		var id := base + i; if shared.has(id): continue
+		var id := base + i; if shared.has(id) or gone.has(id): continue
 		var a := fmod(float(hash(id) % 6283) / 1000.0 + i * TAU / its.size(), TAU)      # from the id, so it lands in the same place for everyone
 		var it = its[i]
 		var d := {"p": pos, "v": Vector3(cos(a) * 3.6, 8.5, sin(a) * 3.6), "it": it, "t": 0.0, "id": id, "wait": 1.6 if thrown else 0.7, "ask": 0.0, "node": _visual(it)}
 		items.append(d); shared[id] = d
+
+func loose() -> int:
+	var n := 0
+	for o in coins: n += o.n
+	return n
+
+func bank() -> void: Game.gold += loose(); coins.clear()      # coins never get lost: far away ones, or those left when you quit, are paid out
+
+func shared_list() -> Array: return items.map(func(o): return [o.p, o.it, o.id])
+
+func keep() -> void: for o in items: o["own"] = true      # we were cut off: what fell since then is unknown to the host, so nobody else can want it
+
+func agree(loot: Array, taken_by: Dictionary) -> void:
+	## The host's list of what lies around. What fell while we were cut off stays ours alone.
+	gone = taken_by; var ids := {}
+	for l in loot: ids[l[2]] = true
+	for o in items.duplicate():
+		if ids.has(o.id): o.erase("own")
+		elif gone.has(o.id) or not o.has("own"): _lose(o)
+	for l in loot: if not shared.has(l[2]): add(l[0], 0, [l[1]], l[2])
+
+func _lose(o: Dictionary) -> void: o.node.queue_free(); shared.erase(o.id); items.erase(o)
 
 ## Drinks count as common, a heart as rare (it costs what a rare module does).
 func rank(it) -> int:
@@ -74,7 +97,7 @@ func _physics_process(dt: float) -> void:
 		if o.t > 0.55 and d < 16.0 and not pl.down:
 			o.v = o.v.lerp(to / maxf(d, 0.01) * (16.0 + o.t * 14.0), 1.0 - exp(-dt * 9.0)); o.p += o.v * dt
 			if d < 1.1:
-				Game.gold += o.n; Sfx.play("coin", -14.0, randf_range(0.95, 1.2)); coins[i] = coins[-1]; coins.pop_back(); Game.changed.emit(); continue
+				Game.gold += o.n; Game.picked_up(); Sfx.play("coin", -14.0, randf_range(0.95, 1.2)); coins[i] = coins[-1]; coins.pop_back(); Game.changed.emit(); continue
 		else: _fall(o, dt, 0.25)
 		if o.t > 90.0: Game.gold += o.n; coins[i] = coins[-1]; coins.pop_back(); continue
 		i += 1
@@ -89,11 +112,16 @@ func _physics_process(dt: float) -> void:
 		o.node.position = o.p + Vector3.UP * (sin(Fx.I.now * 2.5 + i) * 0.1)
 		o.ask -= dt
 		if o.t > o.wait and o.ask <= 0.0 and o.p.distance_to(pl.global_position) < 2.3 and not pl.down:
-			o.ask = 1.5; Net.to_host("take", [o.id]); if not shared.has(o.id): continue      # ours already; ask again later if the host went quiet
+			o.ask = 1.5
+			if o.has("own"): taken(o.id, Net.my_id)
+			else: Net.to_host("take", [o.id])
+			if not shared.has(o.id): continue      # ours already; ask again later if the host went quiet
+		o.node.visible = o.t < 210.0 or rank(o.it) >= 5 or fmod(o.t, 0.8 if o.t < 230.0 else 0.3) < (0.6 if o.t < 230.0 else 0.2)      # about to go
 		if o.t > 240.0 and rank(o.it) < 5: o.node.queue_free(); shared.erase(o.id); items.remove_at(i); continue
 		i += 1
 
 func taken(id: int, by: int) -> void:
+	gone[id] = by
 	if not shared.has(id): return
 	var o: Dictionary = shared[id]; shared.erase(id); items.erase(o); if o.it is String and rank(o.it) == 5: Game.sigs[o.it.substr(2)] = true
 	Fx.shell(o.p + Vector3.UP * 0.7, 1.3, rarity(o.it), 0.25); o.node.queue_free()

@@ -9,6 +9,8 @@ signal lost(reason: String)
 signal peer_in(id: int)
 signal peer_out(id: int)
 signal host_changed
+signal woke                        # we were asleep (a hidden tab) and are awake again
+signal gave_up(reason: String)     # could not get back into the room
 
 var ws: WebSocketPeer
 var online := false
@@ -30,6 +32,18 @@ var _h := {}
 var _hello := {}
 var _mine := ""                    # the world we want to open
 var _ping_t := 0.0
+
+var quiet := 0.0                # seconds since anything arrived from the server
+const SILENCE := 12.0          # a line can die without telling anyone: after this long it counts as cut
+const RETRY := [2.0, 4.0, 9.0]
+var last := {}                 # the room we were in, so a cut line can be picked up again
+var tries := -1                # which attempt to get back this is, or -1
+var by_hand := false           # the player asked for this attempt
+var retry_t := 0.0
+var _key := "%08x%08x" % [randi(), randi()]     # tells the server that a returning player and a dead line are the same person
+var _seen := 0
+# only the host may say these: a host that slept through being replaced must not talk over the new one
+const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "tele", "line", "ring", "ezone", "edot", "bitten", "espeak", "emend", "eblink", "bact", "espl", "camp", "opened", "taken", "sold", "stock", "nodeal", "world", "wsync", "weather", "wx"]
 
 func _ready() -> void: process_mode = Node.PROCESS_MODE_ALWAYS
 
@@ -62,19 +76,24 @@ func _tx(target: int, op: String, args: Array) -> void:
 	bytes_out += b.size()
 	ws.send(b, WebSocketPeer.WRITE_MODE_BINARY)
 
+func retrying() -> bool: return tries >= 0
+func shaky() -> bool: return online and quiet > 5.0
 func default_url() -> String:
 	if OS.has_feature("web"):
 		var u = JavaScriptBridge.eval("(window.PAWA_WS||((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws'))", true)
 		return str(u)
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--ws="): return a.trim_prefix("--ws=")
 	return "ws://localhost:8090/ws"
 
 static func version() -> String: return str(ProjectSettings.get_setting("application/config/version", "dev"))
 
-func join(url: String, code: String, pname: String, color: int, opts := {}) -> void:
+func join(url: String, code: String, pname: String, color: int, opts := {}, back := false) -> void:
 	## opts: {"pass": password} to join, {"new": {"name", "pass", "asc", "world"}} to make a room.
 	leave()
-	_hello = {"t": "join", "room": code, "name": pname, "color": color, "v": 1, "ver": version()}; _hello.merge(opts)
+	if not back: forget()
 	pass_word = opts.new.get("pass", "") if opts.has("new") else opts.get("pass", "")
+	_join = {"url": url, "name": pname, "color": color, "pass": pass_word}
+	_hello = {"t": "join", "room": code, "name": pname, "color": color, "v": 1, "ver": version(), "key": _key, "back": back}; _hello.merge(opts)
 	_mine = opts.new.world if opts.has("new") else ""; ws = WebSocketPeer.new()
 	ws.inbound_buffer_size = 1 << 20
 	ws.outbound_buffer_size = 1 << 20
@@ -82,6 +101,16 @@ func join(url: String, code: String, pname: String, color: int, opts := {}) -> v
 	connecting = true
 	if ws.connect_to_url(url + "?room=" + code.uri_encode()) != OK:      # the code is in the address so a router can find the room
 		_drop("Could not reach the server")
+
+var _join := {}
+func rejoin() -> void:
+	## Back into the last room, asked for from the pause menu.
+	if last.is_empty() or online: return
+	tries = RETRY.size() - 1; by_hand = true; _retry()
+func _retry() -> void:
+	## With what the room was like: when everybody lost the line at once, the first one back opens it again.
+	join(last.url, last.room, last.name, last.color, {"pass": last.pass, "new": {"name": last.title, "pass": last.pass, "asc": last.asc, "world": last.world}}, true)
+func forget() -> void: last = {}; tries = -1; by_hand = false
 
 func tell(bosses: Array) -> void:
 	## For the room list. Only the host is listened to.
@@ -93,36 +122,50 @@ func ping() -> void:      # answers with ponged
 func leave() -> void:
 	if ws: ws.close()
 	ws = null
-	online = false; connecting = false; is_host = true; my_id = 1; host_id = 1; room = ""; title = ""; world = ""; asc = 0
+	online = false; connecting = false; is_host = true; my_id = 1; host_id = 1; room = ""; title = ""; world = ""; asc = 0; quiet = 0.0; _hello = {}
 	peers.clear()
 
-func _drop(reason: String) -> void:
-	var gone := peers.keys()
+func _drop(reason: String, refused := false) -> void:
+	var gone := peers.keys(); var was := online
 	leave()
+	if was and not last.is_empty(): tries = 0; retry_t = RETRY[0]; by_hand = false
+	elif tries >= 0:                  # an attempt to get back failed; the world has been running solo all along
+		tries += 1
+		if refused or tries >= RETRY.size(): tries = -1; by_hand = false; gave_up.emit(reason)
+		else: retry_t = RETRY[tries]
+		return
 	for id in gone: peer_out.emit(id)
 	host_changed.emit()
 	lost.emit(reason)
 
 func _process(dt: float) -> void:
-	if ws == null: return
-	ws.poll()
+	var now := Time.get_ticks_msec(); var slept := now - _seen > 2500 and _seen > 0; _seen = now
+	if ws == null:
+		if tries >= 0:
+			retry_t -= dt
+			if retry_t <= 0.0: _retry()
+		return
+	ws.poll(); quiet += minf(dt, 0.5)      # one long frame is us being asleep, not the server
 	var st := ws.get_ready_state()
 	if st == WebSocketPeer.STATE_OPEN:
 		if not _hello.is_empty():
 			ws.send_text(JSON.stringify(_hello)); _hello = {}
 		while ws and ws.get_available_packet_count() > 0:
+			quiet = 0.0
 			var p := ws.get_packet()
 			bytes_in += p.size()
 			if ws.was_string_packet(): _ctl(p.get_string_from_utf8())
 			elif p.size() > 5:
 				var m = bytes_to_var(p.slice(1))
-				if m is Array and m.size() == 2 and m[0] is String and m[1] is Array: _run(p[0], m[0], m[1])
+				if m is Array and m.size() == 2 and m[0] is String and m[1] is Array and (p[0] == host_id or not m[0] in HOST_OPS): _run(p[0], m[0], m[1])
 		_ping_t -= dt
 		if ws and online and _ping_t <= 0.0:
 			_ping_t = 2.0
 			ws.send_text(JSON.stringify({"t": "ping", "c": Time.get_ticks_msec()}))
+		if ws and online and slept: woke.emit()
 	elif st == WebSocketPeer.STATE_CLOSED:
-		_drop("Connection lost" if online else "Could not reach the server")
+		_drop("Connection lost" if online else "Could not reach the server"); return
+	if ws and quiet > (SILENCE if online else 10.0): _drop("Connection lost" if online else "Could not reach the server")
 
 func _ctl(s: String) -> void:
 	var m = JSON.parse_string(s)
@@ -132,9 +175,9 @@ func _ctl(s: String) -> void:
 			if not m.has("asc"): _drop("The room server is being updated. Try again in a few minutes"); return      # it would lose the password and the ascension level
 			my_id = int(m.id); host_id = int(m.host); is_host = my_id == host_id; room = str(m.room); title = str(m.get("name", "")); asc = clampi(int(m.get("asc", 0)), 0, 10); world = str(m.get("world", ""))
 			if world == "": world = _mine if _mine != "" else "room" + room.to_lower()      # an older server
-			online = true; connecting = false
+			online = true; connecting = false; last = _join.duplicate(); last.merge({"room": room, "title": title, "asc": asc, "world": world})
 			for p in m.peers: peers[int(p.id)] = {"name": str(p.name), "color": int(p.color)}
-			joined.emit()
+			joined.emit(); tries = -1; by_hand = false
 		"in":
 			peers[int(m.id)] = {"name": str(m.name), "color": int(m.color)}
 			peer_in.emit(int(m.id))
@@ -144,7 +187,9 @@ func _ctl(s: String) -> void:
 			host_id = int(m.id); is_host = host_id == my_id
 			host_changed.emit()
 		"pong": ping_ms = Time.get_ticks_msec() - int(m.c); ponged.emit()
-		"locked": var c := str(m.get("room", "")); leave(); locked.emit(c)
+		"locked":
+			if tries >= 0: _drop("That room has a password.", true); return      # somebody else has opened that code since
+			var c := str(m.get("room", "")); leave(); locked.emit(c)
 		"error":
 			var r := str(m.get("msg", "Refused"))
-			_drop(r)
+			_drop(r, true)

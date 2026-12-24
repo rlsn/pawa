@@ -36,6 +36,21 @@ static func _module(rng: RandomNumberGenerator, own: Array, tier: float) -> Stri
 		if rng.randf() < OWN_KEEP[Mods.get_mod(id).rar]: own.erase(id); return id
 	return Mods.roll(rng, tier)
 
+static func gacha(r: RandomNumberGenerator, v: float, t: float) -> Dictionary:
+	if v < 0.08: return {"gold": 1, "items": []}
+	if v < 0.62: return {"gold": 0, "items": ["m:" + Mods.roll(r, t)]}
+	if v < 0.80: return {"gold": 0, "items": ["m:" + Mods.roll(r, t + 1.0), "m:" + Mods.roll(r, t)]}
+	if v < 0.93: return {"gold": 0, "items": [Game.pack_pot(Mods.roll_potential(r, t + 1.0))]}
+	if v < 0.965: return {"gold": 0, "items": ["heart"]}
+	if v < 0.985: return {"gold": 0, "items": ["m:" + Mods.roll(r, t + 5.0), drink(r)]}
+	return {"gold": 100, "items": ["m:" + ["omg", "nuke", "omega"][r.randi() % 3]]}
+
+static func gacha_cost(level: int) -> int: return 50 + 12 * level
+
+static func blood(level: int, lately: float) -> int:
+	## Coins for 40% of your health. Standing at the bank all day must not beat playing, so it pays less for each recent visit; kills bring the price back.
+	return maxi(int((22 + 8 * level) * pow(0.55, lately)), 2)
+
 static func boss(rng: RandomNumberGenerator, type: String, level: int, sig := true) -> Dictionary:
 	## The signature is certain, but there is one of each in a world: sig is false once somebody has it. The rest comes every time.
 	var t := level * 0.6; var out := {"gold": 90 + 40 * level, "items": ["m:" + BossDB.B[type].sig, "m:" + Mods.roll(rng, 3.0 + t), "m:" + Mods.roll(rng, 3.0 + t), Game.pack_pot(Mods.roll_potential(rng, 2.5 + t * 0.8))]}

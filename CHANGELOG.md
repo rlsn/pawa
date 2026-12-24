@@ -1,5 +1,48 @@
 # Changelog
 
+## Unreleased
+
+**Fighting**
+- Instant shots hit whatever the crosshair is on, flying monsters included. Boss charges, mirrors, dodges and several hits from one blast all count the way they look.
+- Hostile shots have a dark outline, and ground warnings follow slopes instead of sinking into them.
+- Wind-ups, roars and horns come from a direction and are never drowned out. The rest of the fight gets quieter for them.
+- Being rammed hurts again and being pulled in pulls. Marks on the ground push nobody, a lane hits inside its lines only, and what burns shows its true edge from the first moment to the last, in red when it is theirs. Your fire and theirs no longer cancel each other out.
+- You can see why: no mana, recharging or a condition for each hand, a ring while a dash protects you, a mark for each state on monsters and bosses, armour, blocks and immunity in a word, what is eating at you when nothing hits you, one number for a volley and one a second for burning and poison.
+- Rain soaks bosses too. A guided lightning bolt takes its mark along. The weather says in a few words what it does, all the time.
+- Leaving a run really ends it. Nothing from the old world follows you into the next one.
+
+**Powers and money**
+- The editor explains itself. Every module is marked as working, working in part or doing nothing, with the reason and the rule behind it, straight from the engine that casts it. The four basic rules stay on screen.
+- After each change it says why the damage went up or down: damage a round, how long a round takes, and whether the mana keeps up.
+- More than one number: one target, a group of five, the first round, and how long the mana lasts. Splitting, returning and exploding shots are counted properly now.
+- Several of the same shot at once can be told apart: the number appears at the muzzle, they are drawn side by side while flying exactly as before, and every trigger goes off visibly. The lines in the editor branch for each copy, and the reasons say which copy took which module along.
+- The practice room shows predicted next to measured damage, says why they differ, and can line up a group of five dummies.
+- You can undo changes, and the editor works from the keyboard.
+- Loops, draws and refunds follow one set of rules, and large builds keep their shots.
+- The rules now work the way most people expect. A module and all it leads to are paid together or skipped together, triggers and their loads included, and a condition that fails takes the whole group out. Recharge counts from anywhere in the row, longer as well as shorter. What stands last goes on at the start of the row, copies and added triggers too, but Everyone, Now stays inside it. Copies only weaken themselves. "Every Other" takes turns only when it is really asked. A piercing shot that explodes does so at the first target it hits, once, and flies on. Nothing splits or grows thorns in mid-air any more.
+- Modules do what they say: Cryo Burst freezes at once, Exit Interview ends what it should through armour, Personal Space and Do Not Disturb stop lasers and lightning, shock runs on through wet monsters, Short Circuit jumps to others only, Pay to Win charges once and only for shots that do damage, Homing adds up, and lightning no longer counts its lifetime twice.
+- The editor lists what no damage number counts, shows how often mana and conditions allow a cast, and tells you when something costs more than the pool holds. A shuffled power promises the same wherever its modules lie.
+- Fixed: a condition could swallow the block of the condition after it. Refresh ignored its limit of 12 times a second. Blood Drive did not heal from blasts, fire on the ground or bees. Blasts of lasers, lightning, Updraft, Popcorn and Orbital Strike never crit and ignored Half-Life. Donate Plasma was free inside a trigger. The gnome of Lawn Enforcement fired seven times instead of six.
+- The blood bank pays less each time you use it in a row, and says how many HP it takes.
+- Texts and rules agree: coins you drop when you go down come back by themselves, bosses give their perk once, and arcades are free. Scrapping, an empty drink slot, Unstuck while it is not ready and a shop that does not answer all say what happened.
+- Settings changed on the title screen are kept. The first steps can be shown again under Controls. Things on the ground blink before they vanish.
+
+**World and guidance**
+- The first minutes explain themselves, and the map remembers what you found and points at a next stop.
+- You can climb Mount Overtime: follow the sign to the launch pads. Three more rooftop chests have a way up, and the camp in the mountain hollow has a way out.
+- The edge of the map is further out, so the camps, chests and blood banks on the outer coast can be reached.
+- Text size, damage numbers, key bindings and full screen are settings now, and key hints show the letters of your own keyboard where the browser tells them. Chinese and Japanese are complete.
+
+**Co-op**
+- A cut line reconnects by itself, or from the pause menu with "Rejoin your friends". The room, your place and the boss fight are still there.
+- What a friend has found is on your map too, and friends who stopped answering fade on it.
+- Chests, drops, arcades, weather and boss phases stay the same for everyone, also when the host leaves.
+
+**Sight and sound**
+- Music swells and rests, and every land has its own background sound. Rain can be heard.
+- Movement is smooth on fast screens, snow and rain no longer depend on the frame rate, and far buildings and cliffs shimmer less.
+- Smaller first download.
+
 ## 0.4.1
 
 - One loading screen instead of two. A single bar covers the download, the start and building the world, and it keeps moving while the first picture is prepared, which is the longest wait on a first visit. It shows the game's tips from the start, in the language you chose in the game.
@@ -109,7 +152,6 @@ The world is new, so metro stations in an old solo game have to be found again. 
 - A cleared camp stays empty for 15 minutes, and fewer monsters wander in from nowhere.
 - Potentials drop more often.
 - Hover a drink beside the power editor to read what it does. The museum has a page for consumables.
-
 ## 0.1.3
 
 - The game goes full screen when you press Play. Turn it off on the title screen or in settings.

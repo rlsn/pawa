@@ -9,7 +9,7 @@ var on_quit: Callable
 var on_color := func(): pass
 var had_lock := false             # pointer lock has worked at least once
 var soft := false                 # lock unavailable (some embeds): look with the bare cursor
-var _names := false
+var _names := {}                  # name fonts asked for
 var pointer: Control              # our own cursor, for panels opened while the mouse stays captured
 var at := Vector2.ZERO            # where it is
 var tries := 0
@@ -27,10 +27,19 @@ func _ready() -> void:
 	get_window().size_changed.connect(rescale); rescale()
 	Game.perk_offer.connect(show_perks); Game.victory.connect(show_victory)
 	Net.lost.connect(func(r):
-		if Game.playing: Game.toast(Loc.t(r) + "  " + Loc.t("The world continues solo."), Kit.RED)
+		if r.begins_with("Room does not exist"): _spend_invite()
+		if Game.playing: Game.toast(Loc.t(r) + "  " + Loc.t("The world continues solo."), Kit.RED, "", Loc.f("Trying to get back into room {0}", [Net.last.room]) if Net.retrying() else "")
 		else: menu.lobby.refused(r); say(Loc.t(r), true))
-	Net.peer_in.connect(func(id): if Loc.is_cjk(Game.name_of(id)): want_names())
-	Net.joined.connect(func(): for p in Net.peers.values(): if Loc.is_cjk(p.name): want_names())
+	Net.gave_up.connect(func(r):
+		Game.toast(Loc.t(r), Kit.RED, "", Loc.f("You can try room {0} again from the pause menu.", [Net.last.room]))
+		if menu.visible: say(Loc.t(r), true))
+	Net.peer_in.connect(func(id): want_names(Game.name_of(id)))
+	Net.joined.connect(func(): _spend_invite(); for p in Net.peers.values(): want_names(p.name))
+	want_names(Game.settings.name)
+
+func _spend_invite() -> void:
+	## An invite in the address is for one visit: used or dead, it must not come up again at the title.
+	if OS.has_feature("web"): JavaScriptBridge.eval("(u=>{if(u.searchParams.has('room')){u.searchParams.delete('room');history.replaceState(null,'',u)}})(new URL(location.href))", true)
 
 func say(t: String, bad := false) -> void:
 	menu.status = t; menu.status_bad = bad
@@ -39,7 +48,7 @@ func say(t: String, bad := false) -> void:
 func rescale() -> void:
 	## Keep small windows readable: below ~70% scale, trade space for size.
 	var w := Vector2(get_window().size); var s := minf(w.x / 1536.0, w.y / 864.0)
-	get_window().content_scale_factor = clampf(0.74 / maxf(s, 0.1), 1.0, 1.35) * [0.88, 1.0, 1.14][clampi(int(Game.settings.uisize), 0, 2)]
+	get_window().content_scale_factor = clampf(0.9 / maxf(s, 0.1), 1.0, 1.35) * [0.88, 1.0, 1.14][clampi(int(Game.settings.uisize), 0, 2)]
 
 func set_lang(l: String) -> void:
 	Game.settings.lang = l; Loc.set_lang(l); menu.relang(); Game.lang_changed.emit(); Game.save()
@@ -48,15 +57,18 @@ func set_lang(l: String) -> void:
 func _tell_page() -> void:
 	if OS.has_feature("web"): JavaScriptBridge.eval("window.pawaLang&&pawaLang('%s')" % Loc.lang, true)
 
-func want_names() -> void:
-	## Player names can use any character, so a wide font is fetched the first time one shows up.
-	if _names or not OS.has_feature("web"): return
-	_names = true; var h := HTTPRequest.new(); add_child(h)
+func want_names(s: String) -> void:
+	## Player names can use any character, so a wider font is fetched the first time a letter is missing.
+	if OS.has_feature("web"): for n in Kit.lacks(s): _fetch_names(n)
+
+func _fetch_names(n: String) -> void:
+	if _names.has(n): return
+	_names[n] = true; var h := HTTPRequest.new(); add_child(h)
 	h.request_completed.connect(func(res, code, _hd, body):
 		h.queue_free()
-		if res == HTTPRequest.RESULT_SUCCESS and code == 200: var f := FontFile.new(); f.data = body; Loc.names_font = f; Kit.reset_fonts(); menu.relang()
-		else: _names = false)
-	h.request(str(JavaScriptBridge.eval("new URL('names.woff2',location.href).href", true)))
+		if res == HTTPRequest.RESULT_SUCCESS and code == 200: var f := FontFile.new(); f.data = body; Loc.names[n] = f; Kit.reset_fonts(); menu.relang()
+		else: _names.erase(n))
+	h.request(str(JavaScriptBridge.eval("new URL('%s',location.href).href" % n, true)))
 
 # ------------------------------------------------------------------ flow
 func progress(f: float, t: String, secs := 0.3) -> void:
@@ -72,7 +84,7 @@ func loaded() -> void:
 	if OS.has_feature("web"): JavaScriptBridge.eval("window.pawaReady&&pawaReady()", true)
 
 func show_title() -> void:
-	loading.visible = false; museum.close(); close_all(false); Game.ui_open = true; want_lock = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.status = ""; menu.open("title")
+	loading.visible = false; museum.close(); over.visible = false; close_all(false); Game.ui_open = true; want_lock = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.status = ""; menu.open("title")
 	if OS.has_feature("web"):
 		var c = JavaScriptBridge.eval("new URLSearchParams(location.search).get('room')||''", true)
 		if c: menu.code_in.text = str(c).to_upper().left(6); menu._side("join"); menu.lobby.link = [menu.code_in.text, str(JavaScriptBridge.eval("new URLSearchParams(location.hash.slice(1)).get('p')||''", true))]; say(Loc.f("You're invited to room {0}. Press Join.", [menu.code_in.text]))
@@ -81,6 +93,7 @@ func go(mode: String, code: String) -> void:
 	if mode == "join" and code.strip_edges().length() < 3: say(Loc.t("Type the room code first."), true); return
 	var n: String = menu.name_in.text.strip_edges()
 	Game.pname = n if n != "" else Loc.t(["Yuzu", "Biscuit", "Turnip", "Mango", "Pixel", "Noodle"][randi() % 6])
+	if mode != "join": _spend_invite()
 	Game.settings.name = n; say(Loc.t("Connecting...") if mode in ["host", "join"] else "")
 	_lock(); full(); Sfx.start_music(); on_start.call(mode, code.strip_edges())
 
@@ -113,7 +126,7 @@ func close_museum() -> void: museum.close(); menu.open("title")
 
 func open_pause(keep := false) -> void:
 	## Tab keeps the mouse (and full screen). Esc has already cost us both by the time we hear of it.
-	chat.close(); close_all(false); menu.status = ""; menu.open("pause"); Game.ui_open = true
+	chat.close(); close_all(false); _noticed_exit(); menu.status = ""; menu.open("pause"); Game.ui_open = true
 	if keep: _hold(pointer.size * Vector2(0.24, 0.42))
 	else: _unlock()
 
@@ -156,12 +169,17 @@ func full(toggle := false) -> void:
 		full_t = -1.0; lock_t = 0.6; tries = 3; JavaScriptBridge.eval("(()=>{const d=document;if(!d.fullscreenEnabled||d.fullscreenElement||innerHeight>=screen.height-1)return;d.documentElement.requestFullscreen({navigationUI:'hide'}).catch(()=>{})})()", true)
 	elif toggle: JavaScriptBridge.eval("document.fullscreenElement&&document.exitFullscreen().catch(()=>{})", true)
 
+func _noticed_exit() -> void:
+	## Left full screen on purpose: then that is the setting, and nothing drags the player back in.
+	if OS.has_feature("web") and Game.settings.full and JavaScriptBridge.eval("(()=>{const l=!!window.pawaLeft;window.pawaLeft=false;return l})()", true): Game.settings.full = false; Game.save()
+
 func set_full(on: bool) -> void: Game.settings.full = on; full(true); Game.save()
 func in_title() -> bool: return menu.visible and menu.mode == "title"
 
 func close_all(relock := true) -> void:
 	build.close(); map.close(); looks.close(); ride.close()
 	if menu.mode == "pause":
+		_noticed_exit()
 		if relock and menu.visible: full()       # Esc leaves full screen in most browsers, so resuming goes back
 		menu.close()
 	if over.visible: return
@@ -180,22 +198,26 @@ func _input(e: InputEvent) -> void:
 		return
 	if ride.visible: return
 	if e is InputEventKey and e.pressed and not e.echo:
-		match e.physical_keycode:
-			KEY_ENTER, KEY_KP_ENTER:
-				if not Game.ui_open: chat.open(); get_viewport().set_input_as_handled()
-			KEY_E:
+		var a := "" if get_viewport().gui_get_focus_owner() is LineEdit or menu.listen != "" else Game.act_of(e)
+		match a:
+			"build":
 				if build.visible: close_all()
 				else: open_build()
 				get_viewport().set_input_as_handled()
-			KEY_M:
+			"map":
 				if map.visible: close_all()
 				else: open_map(false)
 				get_viewport().set_input_as_handled()
-			KEY_ESCAPE, KEY_TAB:
-				if looks.visible: close_look()
-				elif Game.ui_open: close_all()
-				else: open_pause(e.physical_keycode == KEY_TAB)
-				get_viewport().set_input_as_handled()
+			"ping": if not Game.ui_open: Game.signal_team(); get_viewport().set_input_as_handled()
+			"":
+				if e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]:
+					if not Game.ui_open: chat.open(); get_viewport().set_input_as_handled()
+				elif e.physical_keycode in [KEY_ESCAPE, KEY_TAB] and menu.listen == "":
+					if build.visible and not build.drag.is_empty(): build.drag = {}
+					elif looks.visible: close_look()
+					elif Game.ui_open: close_all()
+					else: open_pause(e.physical_keycode == KEY_TAB)
+					get_viewport().set_input_as_handled()
 	elif e is InputEventMouseButton and e.pressed and not Game.ui_open and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		_lock()
 
@@ -221,8 +243,8 @@ func _done() -> void: over.visible = false; close_all(); Game.offer(0.4)
 
 func show_perks(ch: Array) -> void:
 	if not Game.playing: return
-	close_all(false); Game.ui_open = true; Game.player.iframe = 12.0; over.perks(ch); _hold(pointer.size * Vector2(0.5, 0.8))
+	close_all(false); Game.ui_open = true; Game.player.iframe = 1.0; over.perks(ch); _hold(pointer.size * Vector2(0.5, 0.8))
 
 func show_victory() -> void:
-	if over.visible: get_tree().create_timer(1.0).timeout.connect(show_victory); return      # let them finish choosing a perk
+	if over.visible: Game.later(1.0, show_victory); return      # let them finish choosing a perk
 	close_all(false); Game.ui_open = true; over.victory(); _hold(pointer.size * Vector2(0.5, 0.6)); Sfx.play("victory", 2.0)

@@ -5,7 +5,7 @@ const LANGS := [["en", "English"], ["zh", "简体中文"], ["ja", "日本語"]]
 static var lang := "en"
 static var dict := {}
 static var missing := {}
-static var names_font: Font          # wide coverage, fetched only when a player name needs it
+static var names := {}              # file -> Font: wide coverage, fetched only when a player's name needs it
 
 static func t(s: String) -> String:
 	if lang == "en" or s == "": return s
@@ -31,6 +31,4 @@ static func set_lang(l: String) -> void:
 	dict = {} if lang == "en" else JSON.parse_string(FileAccess.get_file_as_string("res://i18n/%s.json" % lang))
 	Kit.reset_fonts()
 
-static func is_cjk(s: String) -> bool:
-	for c in s: if c.unicode_at(0) >= 0x2E80: return true
-	return false
+static func names_file(c: int) -> String: return "names_kr.woff2" if (c >= 0x1100 and c < 0x1200) or (c >= 0x3130 and c < 0x3190) or (c >= 0xAC00 and c < 0xD7B0) else "names.woff2"

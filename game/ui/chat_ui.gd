@@ -13,7 +13,7 @@ var heard := {}                # sender -> times of the latest messages, so nobo
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE
 	line = Kit.edit("", "", MAX); line.visible = false; add_child(line); line.text_submitted.connect(func(_t): send())
-	line.text_changed.connect(func(t): if Loc.is_cjk(t): Game.ui.want_names())
+	line.text_changed.connect(func(t): Game.ui.want_names(t))
 	Net.on("chat", heard_from); Net.joined.connect(clear)
 
 func clear() -> void: log.clear(); heard.clear(); close()
@@ -41,7 +41,7 @@ func command(t: String) -> bool:
 func note(t: String, col := Kit.ICE) -> void:
 	log.append({"name": "", "col": col, "text": t, "t": Time.get_ticks_msec() / 1000.0})
 	if log.size() > 40: log.pop_front()
-	if Loc.is_cjk(t): Game.ui.want_names()
+	Game.ui.want_names(t)
 
 static func tidy(t: String) -> String:
 	var out := ""
@@ -54,7 +54,7 @@ func heard_from(from: int, a: Array) -> void:
 	if l.size() >= 6: return
 	l.append(now); heard[from] = l
 	var t := tidy(a[0]); if t == "": return
-	if Loc.is_cjk(t): Game.ui.want_names()
+	Game.ui.want_names(t)
 	var me := from == Net.my_id
 	log.append({"name": Game.pname if me else Game.name_of(from), "col": Game.HERO_COLORS[(Game.color if me else int(Net.peers.get(from, {}).get("color", 0))) % Game.HERO_COLORS.size()], "text": t, "t": now})
 	if log.size() > 40: log.pop_front()

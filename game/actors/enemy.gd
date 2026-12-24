@@ -22,6 +22,7 @@ var winding := false
 var flash := 0.0
 var shown := 0.0               # seconds the health bar stays visible
 var rig: Rig
+var smooth := Smooth.new()
 var body: AnimatableBody3D
 var power: Power
 var aura := Color(0, 0, 0, 0)
@@ -40,8 +41,8 @@ var grounded := true
 var ai_t := 0.0
 var wind := 0.0
 var strafe := 1.0
-var burn := 0.0; var burn_dps := 0.0
-var tox := 0.0; var tox_dps := 0.0
+var burn := 0.0; var burn_dps := 0.0; var burn_by := 0
+var tox := 0.0; var tox_dps := 0.0; var tox_by := 0
 var wet := 0.0; var oil := 0.0; var chill := 0.0; var frz := 0.0; var stun := 0.0
 var aim_dir := Vector3.FORWARD
 var idle_t := 0.0
@@ -55,6 +56,10 @@ var sep_t := 0
 var fx_key := -1
 var anim_skip := 0
 var lazy := 0.0
+var pounce := false; var pounce_t := 0.0
+var party := 1                 # how many players its health was made for
+var miss := 0                  # snapshots in a row that did not mention it
+var hr := 0.6; var hs := 0.0   # shots hit a capsule: this radius, this far up and down from the middle
 # traits, see EnemyDB.TRAIT
 var blink_t := 2.0
 var ward_t := 1.0
@@ -72,8 +77,8 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	def = EnemyDB.E[t]
 	var sc := 1.0 + (0.28 if el >= 0 else 0.0)
 	rad = def.r * sc; half = maxf(def.h, 0.05) * sc; flying = def.ai == "fly"
-	var players := maxi(Game.players().size(), 1)
-	maxhp = def.hp * (1.0 + 0.42 * lv) * (3.2 if el >= 0 else 1.0) * (1.0 + 0.4 * (players - 1)) * Asc.hp(false); hp = maxhp
+	party = Enemies.I.party_in
+	maxhp = def.hp * (1.0 + 0.42 * lv) * (3.2 if el >= 0 else 1.0) * crowd(party) * Asc.hp(false); hp = maxhp
 	dm = 0.82 * (1.0 + 0.16 * lv) * (1.25 if el >= 0 else 1.0) * Asc.dmg()
 	if not boss: dm *= lerpf(0.6, 1.0, clampf(lv / 1.5, 0.0, 1.0))   # the starter area forgives
 	position = p; net_pos = p; last_pos = p
@@ -90,11 +95,18 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	ai_t = randf() * 0.4; idle_t = randf_range(0.4, 1.2)
 	Fx.shell(center(), rad * 2.4, Color("ff4060") if el < 0 else EnemyDB.ELITE[el].c, 0.35)
 
+func crowd(n: int) -> float: return 1.0 + (0.75 if boss else 0.4) * (n - 1)
+
+func rescale(n: int) -> void:
+	## Players joined or left the fight: same share of health left, different total.
+	maxhp *= crowd(n) / crowd(party); party = n; hp = hpf * maxhp
+
 func _who() -> Node3D:
 	## The same friend on every screen.
 	var l := Game.players(); l.sort_custom(func(a, b): return a.pid < b.pid); return l[eid % l.size()] if not l.is_empty() else null
 
 func _hitbox(r: float, hh: float) -> void:
+	hr = r if hh > r else maxf(r, hh); hs = maxf(hh + 0.15 - r, 0.0) if hh > r else 0.0
 	body = AnimatableBody3D.new(); body.sync_to_physics = false
 	body.collision_layer = 4; body.collision_mask = 0; body.set_meta("enemy", self)
 	var cs := CollisionShape3D.new()
@@ -133,6 +145,7 @@ func visuals(dt: float) -> void:
 		if anim_skip % 3 != 0: return
 		dt = lazy; lazy = 0.0
 	rig.rotation.y = yaw
+	if Net.is_host and target != null: rig.position = smooth.at(position) - position
 	if frozen: fx_key = -1; rig.fx(maxf(flash, 0.0), Color(0.5, 0.9, 1.0, 0.8), Color(0.6, 0.85, 1.1)); return
 	rig.animate(dt, spd, grounded or flying, vel.y, 0.0, 0.0)
 	if winding: rig.atk = maxf(rig.atk, 0.55)
@@ -161,9 +174,9 @@ func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 		var mult := 1.0
 		if oil > 0.0: mult = 3.0; oil = 0.0
 		if wet > 0.0: wet = 0.0
-		else: burn = 3.5; burn_dps = clampf(maxf(burn_dps, dmg * 0.22 * mult + 2.0), 0.0, maxhp * (0.02 if boss else 0.12))
+		else: burn = 3.5; burn_by = from; burn_dps = clampf(maxf(burn_dps, dmg * 0.22 * mult + 2.0), 0.0, maxhp * (0.02 if boss else 0.12))
 		chill = 0.0; frz = 0.0
-	if el & Mods.TOX: tox = 5.0; tox_dps = clampf(tox_dps + dmg * 0.09 + 0.8, 0.0, maxhp * (0.012 if boss else 0.09))
+	if el & Mods.TOX: tox = 5.0; tox_by = from; tox_dps = clampf(tox_dps + dmg * 0.09 + 0.8, 0.0, maxhp * (0.012 if boss else 0.09))
 	if el & Mods.ICE:
 		chill += (0.22 + dmg / maxhp * 1.5) * (2.0 if wet > 0.0 else 1.0) * (0.12 if boss else (0.5 if elite >= 0 else 1.0))
 		if chill >= 1.0: chill = 0.0; frz = 0.8 if boss else 2.2; wind = 0.0
@@ -171,20 +184,42 @@ func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 	if target == null and Game.peer_node(from): target = Game.peer_node(from)
 	if hp <= 0.0: Enemies.I.kill(self, from)
 
+func freeze() -> void: if not boss and not dead: chill = 0.0; frz = 2.2; wind = 0.0; burn = 0.0
+
+func _smoulder(dt: float) -> void:
+	## Fire and poison keep working for whoever applied them last.
+	dot_t += dt; if dot_t >= 1.0: dot_t = 0.0; _tell_dots()
+	if burn > 0.0: _drain(burn_dps * dt, burn_by, 1)
+	else: burn_dps = 0.0
+	if tox > 0.0: _drain(tox_dps * dt, tox_by, 8)
+	else: tox_dps = 0.0
+
+var dot_t := 0.0; var dots := {}      # who -> [damage since they were last told, its element]
+func _tell_dots() -> void:
+	for by in dots: if dots[by][0] >= 1.0: Net.send_to(by, "edot", [eid, dots[by][0], dots[by][1]])
+	dots.clear()
+
+func _drain(d: float, by: int, el: int) -> void:
+	hp -= d; if by != 0: var q: Array = dots.get_or_add(by, [0.0, 0]); q[0] += d; q[1] |= el
+	if by != 0: credit[by] = credit.get(by, 0.0) + d      # fire without an owner never takes the kill
+
+func top_hand() -> int: return credit.keys().reduce(func(a, b): return a if credit[a] >= credit[b] else b) if not credit.is_empty() else 0
+
+func _soak(wx: Dictionary, dt: float) -> void:
+	## The weather does not care how big you are.
+	if wx.has("wet") or position.x > 1900.0 and Geo.realm_at(position.x, position.z) == 3: wet = maxf(wet, 0.6); burn = maxf(burn - dt, 0.0)
+	elif wx.has("dry"): wet = 0.0; if burn > 0.0: burn += dt * 0.5
+
 func host_tick(dt: float) -> void:
 	burn = maxf(burn - dt, 0.0); tox = maxf(tox - dt, 0.0); wet = maxf(wet - dt, 0.0); oil = maxf(oil - dt, 0.0); frz = maxf(frz - dt, 0.0); stun = maxf(stun - dt, 0.0)
 	chill = maxf(chill - dt * 0.12, 0.0); var wx := Weather.I.at(position)
-	if wx.has("wet") or position.x > 1900.0 and Geo.realm_at(position.x, position.z) == 3: wet = maxf(wet, 0.6); burn = maxf(burn - dt, 0.0)
-	elif wx.has("dry"): wet = 0.0; if burn > 0.0: burn += dt * 0.5
-	if burn > 0.0: hp -= burn_dps * dt
-	else: burn_dps = 0.0
-	if tox > 0.0: hp -= tox_dps * dt
-	else: tox_dps = 0.0
+	_soak(wx, dt)
+	_smoulder(dt)
 	if is_dummy(): hp = maxf(hp, 1.0)
 	st = (1 if burn > 0 else 0) | (2 if chill > 0.05 else 0) | (8 if tox > 0 else 0) | (16 if wet > 0 else 0) | (32 if oil > 0 else 0)
 	frozen = frz > 0.0
 	hpf = clampf(hp / maxhp, 0, 1)
-	if hp <= 0.0: Enemies.I.kill(self, credit.keys().reduce(func(a, b): return a if credit[a] >= credit[b] else b) if not credit.is_empty() else 0); return      # burnt or poisoned: whoever did the most
+	if hp <= 0.0: Enemies.I.kill(self, top_hand()); return      # burnt or poisoned: whoever did the most
 	var slow: float = Combat.I.slow_at(global_position) * (1.0 - chill * 0.55) * wx.get("rate", 1.0) * Asc.pace()
 	if frozen or stun > 0.0: _physics(Vector3.ZERO, dt); winding = false; return
 	if def.has("ward"): _ward(dt)
@@ -199,7 +234,7 @@ func think(dt: float) -> void:
 		_retarget()
 		if randf() < 0.22: strafe = -strafe
 	if not is_instance_valid(target) or target.down:
-		target = null; winding = false; wind = 0.0
+		target = null; winding = false; wind = 0.0; pounce = false
 		_physics((home - position).limit_length(1.0) * def.sp * 0.3 if position.distance_to(home) > 6.0 else Vector3.ZERO, dt); return
 	var to: Vector3 = target.center() - center()
 	var flat := Vector3(to.x, 0, to.z); var dist := flat.length()
@@ -222,6 +257,10 @@ func think(dt: float) -> void:
 		if wind <= 0.0: winding = false; _fire(dist)
 		_physics(want, dt); return
 	winding = false
+	if pounce:
+		pounce_t -= dt; aim_dir = to.normalized(); yaw = lerp_angle(yaw, atan2(-dir.x, -dir.z), clampf(dt * 12.0, 0, 1))
+		if grounded or pounce_t <= 0.0 or to.length() < rad + 1.7: _fire(dist)
+		_physics(Vector3.ZERO, dt); return
 	match def.ai:
 		"strafe":
 			var side := dir.cross(Vector3.UP) * strafe
@@ -247,6 +286,8 @@ func _looks(p: Node3D) -> bool:
 	var a: float = p.yaw if "yaw" in p else p.rig.rotation.y
 	var o: Vector3 = center() - p.center(); return o.length() < 60.0 and Vector3(o.x, 0, o.z).normalized().dot(Vector3(-sin(a), 0, -cos(a))) > 0.62
 
+func ram_w() -> float: return rad + 1.0      # what the red lane shows is what hits
+
 func _charge(dt: float, to: Vector3, dist: float) -> bool:
 	## Lines up in a red lane, then runs down it. True while it is busy with that.
 	if dash_w > 0.0:
@@ -256,14 +297,14 @@ func _charge(dt: float, to: Vector3, dist: float) -> bool:
 	if dash_go > 0.0:
 		dash_go -= dt; vel = dash_dir * 27.0 + (Vector3.ZERO if flying else Vector3(0, vel.y, 0)); _physics(dash_dir * 27.0, dt)
 		for p in Game.players():
-			if p.down or dash_hit.has(p.pid) or p.center().distance_to(center()) > rad + 1.0: continue
-			dash_hit[p.pid] = true; Net.send_to(p.pid, "bump", [15.0 * dm, dash_dir * 12.0 + Vector3.UP * 6.0])
+			if p.down or dash_hit.has(p.pid) or p.center().distance_to(center()) > ram_w(): continue
+			dash_hit[p.pid] = true; Net.send_to(p.pid, "bump", [15.0 * dm, dash_dir * 12.0 + Vector3.UP * 6.0, eid])
 		if dash_go <= 0.0: idle_t = 0.5; vel *= 0.25
 		return true
 	dash_t -= dt
 	if dash_t > 0.0 or wind > 0.0 or not grounded and not flying or dist < 4.0 or dist > 19.0 or not _sees(): return false
 	dash_t = def.dash * randf_range(0.8, 1.3); dash_w = 0.7; dash_dir = to.normalized() if flying else Vector3(to.x, 0, to.z).normalized()
-	Net.cast_all("wind", [eid, 0.7]); var up := flying and position.x > 1900.0; Net.cast_all("line", [eid, center() if up else Vector3(position.x, World.I.height(position.x, position.z) + 0.1, position.z), dash_dir if up else Vector3(to.x, 0, to.z).normalized(), 17.0, rad * (1.5 if not up else 1.1), 0.7, 0.0, 0])
+	Net.cast_all("wind", [eid, 0.7]); var up := flying and position.x > 1900.0; Net.cast_all("line", [eid, center() if up else Vector3(position.x, World.I.height(position.x, position.z) + 0.1, position.z), dash_dir if up else Vector3(to.x, 0, to.z).normalized(), 17.0, ram_w() if not up else rad * 1.1, 0.7, 0.0, 0])
 	return true
 
 func _blink(dt: float, dist: float) -> void:
@@ -304,13 +345,18 @@ func _retarget() -> void:
 
 func _fire(dist: float) -> void:
 	idle_t = randf_range(0.1, 0.5)
-	if def.ai == "leap":
+	if def.ai == "leap" and not pounce and "claw" in deck:
 		var d := aim_dir; d.y = 0
 		vel = d.normalized() * minf(6.0 + dist * 1.9, 17.0) + Vector3.UP * clampf(5.0 + maxf(target.global_position.y - position.y, 0.0) * 1.5, 5.0, 15.0); grounded = false
+		pounce = true; pounce_t = 1.4; return      # the claws come out on contact, not on take-off
+	elif def.ai == "leap" and not pounce:
+		var d := aim_dir; d.y = 0
+		vel = d.normalized() * minf(6.0 + dist * 1.9, 17.0) + Vector3.UP * 5.0; grounded = false
+	pounce = false
 	var tree := power.cast()
 	if tree.is_empty(): return
 	var dir := aim_dir
-	if _arc(tree): dir = _lob()
+	if _arc(tree): dir = _lob(tree)
 	Net.cast_all("ecast", [eid, tree, muzzle(), dir, randi()])
 	if def.ai == "bomb": hp = 0.0; Enemies.I.kill(self, 0)
 
@@ -319,10 +365,12 @@ func _arc(tree: Array) -> bool:
 	var d := Mods.at(tree[1][0][0])
 	return d.g + tree[0].get("grav", 0.0) > 0.4 and d.kind != "roll"
 
-func _lob() -> Vector3:
-	## Ballistic launch direction for gravity-bound shots (speed and gravity match Combat's hostile scaling).
+func _lob(tree: Array) -> Vector3:
+	## Ballistic launch direction for gravity-bound shots, from the very numbers Combat will fly them with.
+	var d := Mods.at(tree[1][0][0]); var m: Dictionary = tree[0]
 	var to: Vector3 = target.center() - muzzle(); var x := Vector2(to.x, to.z).length()
-	var v := 28.0 * 0.75; var g: float = 24.0 * 0.9 * 0.6 * Weather.I.at(position).get("grav", 1.0)
+	var v: float = maxf(d.s * m.get("smul", 1.0) * 0.75, 1.0); var g: float = (d.g + m.get("grav", 0.0)) * 24.0 * 0.6 * Weather.I.at(position).get("grav", 1.0)
+	if int(m.get("fl", 0)) & Mods.F_ACCEL: v *= 1.0 + 0.8 * minf(x / v, 1.0)      # average speed on the way there
 	var disc := v * v * v * v - g * (g * x * x + 2.0 * to.y * v * v)
 	var ang := PI / 4 if disc < 0.0 else atan2(v * v - sqrt(disc), g * maxf(x, 0.1))
 	return (Vector3(to.x, 0, to.z).normalized() * cos(ang) + Vector3.UP * sin(ang)).normalized()
