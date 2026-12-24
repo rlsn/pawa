@@ -25,8 +25,9 @@ function run(args, done, secs) {
     const p = spawn(godot, ['--headless', '--audio-driver', 'Dummy', '--max-fps', '60', '--path', path.join(root, 'game'), ...args],
       { windowsHide: true, env: { ...process.env, APPDATA: home, LOCALAPPDATA: home, HOME: home, XDG_DATA_HOME: home, XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home } });
     try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
-    const t = setTimeout(() => { late = true; if (process.platform === 'win32') spawn('taskkill', ['/T', '/F', '/PID', String(p.pid)], { windowsHide: true }); else p.kill('SIGKILL'); }, secs * 1000);
-    for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', d => log += d);
+    const stop = () => { late = true; if (process.platform === 'win32') spawn('taskkill', ['/T', '/F', '/PID', String(p.pid)], { windowsHide: true }); else p.kill('SIGKILL'); };
+    let t = setTimeout(stop, secs * 1000);
+    for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', d => { log += d; if (/Failed to load script "res:\/\/tools\//.test(d)) { clearTimeout(t); t = setTimeout(stop, 2000); } });      // a test that does not compile never ends
     const end = code => { clearTimeout(t); try { fs.rmSync(home, { recursive: true, force: true }); } catch {} res({ log, code, late, done }); };
     p.on('error', e => { log += '\nERROR: ' + e.message; end(-1); }).on('close', end);
   });

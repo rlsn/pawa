@@ -16,10 +16,10 @@ class Proj:
 	var home := 0.0; var kb := 2.0; var crit := 0.05; var chain := 0; var split := 0; var size := 1.0
 	var trig := 0; var tt := 0.0; var sub = null
 	var hit := {}; var dead := false; var tick := 0.0; var trail := 0.0; var tgt: Node3D; var retgt := 0.0
-	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var did := false
+	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var did := false; var blown := false
 
 class Zone:
-	var kind: String; var pos: Vector3; var r: float; var ttl: float; var life: float; var dmg: float; var c: Dictionary; var node: MeshInstance3D; var tick := 0.0; var mirror := false
+	var kind: String; var pos: Vector3; var r: float; var ttl: float; var life: float; var dmg: float; var c: Dictionary; var node: MeshInstance3D; var tick := 0.0; var mirror := false; var steal := 0.0
 
 var projs: Array[Proj] = []
 var zones: Array[Zone] = []
@@ -213,21 +213,21 @@ func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 	match p.d.kind:
 		"boom":
 			_finish(p, Vector3.UP, null)
-			if p.d.has("zone"): add_zone(p.d.zone, _floor(p.pos), p.r, 5.0, p.dmg, 0, c)
+			if p.d.has("zone"): add_zone(p.d.zone, _floor(p.pos), p.r, 5.0, p.dmg, 0, c, p.m.get("steal", 0.0))
 			if p.d.has("arc"):
 				var seen := {}; var from := p.pos
 				for k in (p.d.arc if c.team == 0 else 0):
 					var t := nearest(from, 14.0, 0, seen)
 					if t == null: break
 					seen[t.eid] = true; Fx.bolt(from, t.center(), p.col, 0.3); from = t.center(); _damage(p, t, p.xd * 0.7, Vector3.ZERO, from)
-		"zone": add_zone(p.d.zone, _floor(p.pos), p.r, p.life, p.dmg, 0, c); _trigger(p, p.pos, dir)
+		"zone": add_zone(p.d.zone, _floor(p.pos), p.r, p.life, p.dmg, 0, c, p.m.get("steal", 0.0)); _trigger(p, p.pos, dir)
 		"popcorn":
 			for k in 10:
 				var a: float = c.rng.randf() * TAU; var o: float = p.r * sqrt(c.rng.randf())
-				if teles.size() < 60: telegraph(_floor(p.pos + Vector3(cos(a) * o, 1.0, sin(a) * o)), p.xr, 0.1 + k * 0.11 if c.team == 0 else 0.6 + k * 0.11, p.xd, p.el, c, "react")
+				if teles.size() < 60: telegraph(_floor(p.pos + Vector3(cos(a) * o, 1.0, sin(a) * o)), p.xr, 0.1 + k * 0.11 if c.team == 0 else 0.6 + k * 0.11, p.xd, p.el, c, "react", null, p)
 			_trigger(p, p.pos, dir)
 		"lift":
-			explode(p.pos, p.xr, p.xd, p.el, c, p.kb, Mods.get_mod("lift").c)
+			burst(p, p.pos, p.xr, p.xd, p.kb, Mods.get_mod("lift").c); if p.fl & Mods.F_REACT: _echoes(p, p.pos)
 			if c.auth and c.team == 0 and depth == 0 and Game.player: Game.player.launch(19.0)
 			_trigger(p, p.pos, dir)
 		"heal": add_zone("heal", _floor(p.pos), p.r, p.life, p.dmg, 0, c); _trigger(p, p.pos, dir)
@@ -279,7 +279,7 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 			_strike(p, en, dir, to)
 			excl.append(h.rid)
 			if pierce > 0:
-				pierce -= 1
+				pierce -= 1; _blow(p, to)
 				_beam(p, from, to); from = to
 				continue
 			_beam(p, from, to); break
@@ -290,7 +290,7 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 			continue
 		break
 	Fx.sparks(last, p.col, 7, 9.0, 0.3)
-	if p.xr > 0.0: explode(last, p.xr, p.xd, p.el, c, p.kb, p.col)
+	if p.xr > 0.0 and not p.blown: burst(p, last, p.xr, p.xd, p.kb, p.col); if p.fl & Mods.F_REACT: _echoes(p, last)
 	element_at(last, 1.0, p.el, p)
 	if Game.practice and c.team == 0: Game.lab_end(p.did or hits.size() > had, p.org, last if ended else Vector3.INF)
 	p.vel = dir
@@ -424,14 +424,14 @@ func _step(p: Proj, dt: float) -> void:
 			p.tick -= dt
 			if p.tick <= 0.0:
 				p.tick = 0.5; var be := Mods.get_mod("bees"); var a: float = c.rng.randf() * TAU
-				_spawn(c, {"dmul": p.m.get("dmul", 1.0), "dmg": p.m.get("dmg", 0.0), "el": int(p.m.get("el", 0)), "crit": p.m.get("crit", 0.0)}, be, [be.i, 0, 0.0, null], p.pos + Vector3.UP * 1.1, Vector3(cos(a), 0.9, sin(a)).normalized(), 9)
+				_spawn(c, {"dmul": p.m.get("dmul", 1.0), "dmg": p.m.get("dmg", 0.0), "el": int(p.m.get("el", 0)), "crit": p.m.get("crit", 0.0), "steal": p.m.get("steal", 0.0)}, be, [be.i, 0, 0.0, null], p.pos + Vector3.UP * 1.1, Vector3(cos(a), 0.9, sin(a)).normalized(), 9)
 			p.pos += mv; return
 		"sentry":
 			p.tick -= dt
-			if p.tick <= 0.0 and p.sub != null:
+			if p.tick <= 0.0 and p.sub != null and p.burst < 6:
 				var from := p.pos + Vector3.UP * 1.9; var t := nearest(from, p.r, c.team, {})
 				p.tick = 0.1
-				if t != null: p.tick = 0.65; p.dirv = (t.center() - from).normalized(); Fx.shell(from, 0.7, p.col, 0.2); shoot(c, p.sub, from, p.dirv, p.depth + 1)
+				if t != null: p.burst += 1; p.tick = 0.65; p.dirv = (t.center() - from).normalized(); Fx.shell(from, 0.7, p.col, 0.2); shoot(c, p.sub, from, p.dirv, p.depth + 1)
 			p.pos += mv; return
 		"mine":
 			p.tick += dt; if fmod(p.tick, 1.0) < dt: Fx.light(p.pos + Vector3.UP * 0.4, p.col, 0.8, 3.0, 0.2)
@@ -466,7 +466,7 @@ func _step(p: Proj, dt: float) -> void:
 		if p.d.v == "rocket" or p.d.v == "car": Fx.smoke(p.pos, Color(0.5, 0.5, 0.55), 1, 0.9, 0.3)
 		if p.tr != 0:
 			var k := "fire" if p.tr & 1 else ("tox" if p.tr & 8 else "oil")
-			if fmod(p.age, 0.14) < 0.035: add_zone(k, _floor(p.pos), 1.5 * p.size, 3.0, 6.0 * c.dm, 0, c)
+			if fmod(p.age, 0.14) < 0.035: add_zone(k, _floor(p.pos), 1.5 * p.size, 3.0, 6.0 * c.dm, 0, c, p.m.get("steal", 0.0))
 	if enemy_shot:
 		for z in zones:
 			if z.kind == "shield" and z.c.team == 0 and z.pos.distance_to(np) < z.r:
@@ -549,12 +549,21 @@ func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 			_strike(p, e, p.vel.normalized() if L > 0.001 else Vector3.UP, cp)
 			if e.reflects(p, cp): p.vel = p.vel.bounce(-p.vel.normalized()); return false
 			if p.pierce > 0:
-				p.pierce -= 1
+				p.pierce -= 1; _blow(p, cp)
 				if p.trig == Mods.TRIG_HIT: _trigger(p, cp, p.vel.normalized())
 				continue
 			p.pos = cp
 			_finish(p, -p.vel.normalized(), e); return true
 	return false
+
+func _blow(p: Proj, at: Vector3) -> void:
+	## A shot that goes through people bursts at the first one and flies on. One blast per shot: where it stops nothing is left to explode.
+	if p.xr <= 0.0 or p.blown or p.c.team == 1: return
+	p.blown = true; burst(p, at, p.xr, p.xd, p.kb, p.col); element_at(at, p.xr, p.el, p)
+	if p.fl & Mods.F_REACT: _echoes(p, at)
+
+func _echoes(p: Proj, at: Vector3) -> void:      # Half-Life
+	if teles.size() < 60: for k in 3: telegraph(at, maxf(p.xr, 2.5), 0.45 * (k + 1), p.xd * pow(0.5, k + 1), p.el, p.c, "react", null, p)
 
 func _strike(p: Proj, e: Node3D, dir: Vector3, at: Vector3, mult := 1.0, fx := true) -> void:
 	if fx: Fx.sparks(at, p.col, 6, 8.0, 0.3, 0.12, -dir)
@@ -604,7 +613,7 @@ func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 	match p.d.kind:
 		"pool":
 			var k := "tox" if p.d.e & 8 else ("oil" if p.d.e & 32 else "fire")
-			add_zone(k, _floor(p.pos), p.xr * 1.35, 6.0, maxf(p.dmg * 0.55, 3.0), 0, c)
+			add_zone(k, _floor(p.pos), p.xr * 1.35, 6.0, maxf(p.dmg * 0.55, 3.0), 0, c, p.m.get("steal", 0.0))
 			Sfx.at("splash", p.pos, -6.0)
 		"tele":
 			if c.auth and c.team == 0 and Game.player: Game.player.teleport(p.pos + n * 0.6)
@@ -614,10 +623,10 @@ func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 			for k in 8:
 				var q: Color = [Color("ff5ce1"), Color("5cf2ff"), Color("ffe05c"), Color("8dff4a")][k % 4]
 				var sub := Proj.new()
-				_spawn(c, {"dmul": p.m.get("dmul", 1.0), "el": p.el}, em, [em.i, 0, 0.0, null], p.pos + n * 0.2, (Vector3(cos(k * TAU / 8), 0.7, sin(k * TAU / 8))).normalized(), 9)
+				_spawn(c, {"dmul": p.m.get("dmul", 1.0), "el": p.el, "steal": p.m.get("steal", 0.0)}, em, [em.i, 0, 0.0, null], p.pos + n * 0.2, (Vector3(cos(k * TAU / 8), 0.7, sin(k * TAU / 8))).normalized(), 9)
 				if not projs.is_empty(): projs[-1].col = q
-	if p.xr > 0.0:
-		explode(p.pos, p.xr, p.xd, p.el, c, p.kb, p.col, p.crit, p.hit if on else {}, p.fl)
+	if p.xr > 0.0 and not p.blown:
+		burst(p, p.pos, p.xr, p.xd, p.kb, p.col)
 	else:
 		if on == null: Fx.sparks(p.pos, p.col, 6, 7.0, 0.3, 0.12, n)
 		Fx.p(p.pos, Vector3.ZERO, p.col, 0.16, 0.7 * p.size, 0.1)
@@ -628,9 +637,8 @@ func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 		if p.fl & Mods.F_SHATTER and c.team == 1: _icicles(p, p.pos + n * 0.4, 4)
 		if p.fl & Mods.F_ROOT and teles.size() < 60:
 			var g := Vector3(dir.x, 0, dir.z).normalized() if Vector2(dir.x, dir.z).length() > 0.05 else Vector3.FORWARD.rotated(Vector3.UP, p.phase)
-			for k in 5: telegraph(_floor(p.pos + g * (1.2 + k * 2.5) + Vector3.UP * 1.5), 2.1 * p.size, 0.12 + k * 0.1 if c.team == 0 else 0.55 + k * 0.12, (p.dmg + p.xd) * 0.45 + 5.0 * c.dm, p.el, c, "thorn")
-		if p.fl & Mods.F_REACT and teles.size() < 60:
-			for k in 3: telegraph(p.pos, maxf(p.xr, 2.5), 0.45 * (k + 1), p.xd * pow(0.5, k + 1), p.el, c, "react")
+			for k in 5: telegraph(_floor(p.pos + g * (1.2 + k * 2.5) + Vector3.UP * 1.5), 2.1 * p.size, 0.12 + k * 0.1 if c.team == 0 else 0.55 + k * 0.12, (p.dmg + p.xd) * 0.45 + 5.0 * c.dm, p.el, c, "thorn", null, p)
+		if p.fl & Mods.F_REACT and not p.blown: _echoes(p, p.pos)
 	if p.split > 0 and p.depth < 9:
 		for k in p.split:
 			var m2 := p.m.duplicate(); m2.erase("split"); m2["dmul"] = m2.get("dmul", 1.0) * 0.42; m2["size"] = m2.get("size", 1.0) * 0.8
@@ -663,7 +671,11 @@ func _trigger(p: Proj, at: Vector3, dir: Vector3) -> void:
 	Fx.shell(at, 0.9, Color.WHITE, 0.15)
 	shoot(p.c, s, at, dir, p.depth + 1)
 
-func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8.0, col := Color("ffb35c"), crit := 0.0, skip := {}, fl := 0) -> void:
+func burst(p: Proj, pos: Vector3, r: float, dmg: float, kb: float, col: Color) -> void:
+	## A blast that belongs to a shot has the shot's critical chance and heals like it does.
+	explode(pos, r, dmg, p.el, p.c, kb, col, p.crit, p.fl, p.m.get("steal", 0.0))
+
+func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8.0, col := Color("ffb35c"), crit := 0.0, fl := 0, steal := 0.0) -> void:
 	Fx.boom(pos, r, el, col)
 	Sfx.at("boom_big" if r > 6.5 else "boom", pos, clampf(-8.0 + r, -8.0, 4.0))
 	if c.team == 0:
@@ -672,7 +684,7 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 				if e.dead: continue
 				var o: Vector3 = e.center() - pos
 				var d := maxf(o.length() - e.rad, 0.0)
-				if d < r: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, e.center(), c, crit, fl)
+				if d < r: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, e.center(), c, crit, fl, steal)
 			var pl: Node3D = Game.player
 			var po: Vector3 = pl.center() - pos if pl else Vector3.INF
 			if po.length() < r and kb > 5.0: pl.velocity += (po.normalized() + Vector3.UP * 0.7) * kb * 0.95
@@ -693,15 +705,15 @@ func prop_boom(pos: Vector3, r: float, dmg: float, by: int) -> void:
 
 # ------------------------------------------------------------------ elemental zones
 const ZCOL := {"fire": Color("ff7a2f"), "tox": Color("8fe03a"), "oil": Color("4a3a1e"), "wet": Color("3f9ae8"), "ice": Color("a8ecff"), "heal": Color("6dff94"), "shield": Color("6ab8ff"), "slow": Color("b793ff")}
-func add_zone(kind: String, pos: Vector3, r: float, ttl: float, dmg: float, by := 0, c := {}) -> void:
+func add_zone(kind: String, pos: Vector3, r: float, ttl: float, dmg: float, by := 0, c := {}, steal := 0.0) -> void:
 	for z in zones:
 		var d := z.pos.distance_to(pos)
 		if z.kind == kind and d < maxf(z.r, r) * 0.55 and kind not in ["shield", "slow", "heal"]:
-			z.ttl = maxf(z.ttl, ttl); z.life = maxf(z.life, ttl); z.r = maxf(z.r, r); return
+			z.ttl = maxf(z.ttl, ttl); z.life = maxf(z.life, ttl); z.r = maxf(z.r, r); z.steal = maxf(z.steal, steal); return
 	if c.is_empty(): c = {"team": 0, "auth": by == Net.my_id, "src": null, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new()}
 	if zones.size() > 44: zones[0].node.queue_free(); zones.pop_front()
 	var z := Zone.new()
-	z.kind = kind; z.pos = pos; z.r = r; z.ttl = ttl; z.life = ttl; z.dmg = dmg; z.c = c
+	z.kind = kind; z.pos = pos; z.r = r; z.ttl = ttl; z.life = ttl; z.dmg = dmg; z.c = c; z.steal = steal
 	z.node = MeshInstance3D.new()
 	var mt := ShaderMaterial.new()
 	if kind == "shield":
@@ -765,7 +777,7 @@ func _zone_tick(z: Zone) -> void:
 		for e in Enemies.I.list:
 			if e.dead or e.flying: continue
 			var o: Vector3 = e.global_position - z.pos
-			if absf(o.y) < 3.0 and Vector2(o.x, o.z).length() < z.r + e.rad * 0.5: raw_damage(e, z.dmg * 0.4, el, Vector3.ZERO, e.center(), z.c)
+			if absf(o.y) < 3.0 and Vector2(o.x, o.z).length() < z.r + e.rad * 0.5: raw_damage(e, z.dmg * 0.4, el, Vector3.ZERO, e.center(), z.c, 0.0, 0, z.steal)
 	var pl: Node3D = Game.player
 	if pl == null: return
 	var o: Vector3 = pl.global_position - z.pos
@@ -793,14 +805,19 @@ func _tele_node(pos: Vector3, r: float, col: Color, mode := 3) -> MeshInstance3D
 func _tele_visual(pos: Vector3, r: float, dur: float, col: Color) -> void:
 	teles.append({"t": 0.0, "dur": dur, "node": _tele_node(pos, r, col), "fx": "none", "pos": pos})
 
-func telegraph(pos: Vector3, r: float, delay: float, dmg: float, el: int, c: Dictionary, fx := "boom", p: Proj = null) -> void:
-	teles.append({"t": 0.0, "dur": delay, "node": _tele_node(pos, r, Color("ff3048") if c.team == 1 else Color("5cf2ff")), "pos": pos, "r": r, "dmg": dmg, "el": el, "c": c, "fx": fx, "p": p})
+func telegraph(pos: Vector3, r: float, delay: float, dmg: float, el: int, c: Dictionary, fx := "boom", p: Proj = null, by: Proj = null) -> void:
+	## p goes off there in person and sets off what it carries; by only owns the blast.
+	teles.append({"t": 0.0, "dur": delay, "node": _tele_node(pos, r, Color("ff3048") if c.team == 1 else Color("5cf2ff")), "pos": pos, "r": r, "dmg": dmg, "el": el, "c": c, "fx": fx, "p": p, "by": by})
 
 func line(from: Vector3, dir: Vector3, length: float, width: float, delay: float, dmg: float, el: int, c: Dictionary) -> void:
 	var mid := from + dir * length * 0.5
 	var n := _tele_node(Vector3(mid.x, from.y, mid.z), 1.0, Color("ff3048"), 4)
 	n.mesh = _drape(length * 0.5); n.basis = Basis(Vector3.UP, atan2(dir.x, dir.z)) * Basis.from_scale(Vector3(width, 1, length * 0.5))
 	teles.append({"t": 0.0, "dur": delay, "node": n, "pos": from, "dir": dir, "len": length, "w": width, "dmg": dmg, "el": el, "c": c, "fx": "line"})
+
+func _owned(t: Dictionary, kb: float, col: Color) -> void:
+	if t.get("by") != null: burst(t.by, t.pos, t.r, t.dmg, kb, col)
+	else: explode(t.pos, t.r, t.dmg, t.el, t.c, kb, col)
 
 func _step_teles(dt: float) -> void:
 	var i := 0
@@ -814,7 +831,8 @@ func _step_teles(dt: float) -> void:
 			"none": pass
 			"beam":
 				for k in 3: Fx.beam(t.pos + Vector3.UP * 160.0, t.pos, Color("5cf2ff") if t.c.team == 0 else Color("ff5070"), t.r * (1.5 - k * 0.4), 0.5)
-				explode(t.pos, t.r, t.dmg, t.el, t.c, 14.0, Color("5cf2ff"))
+				if t.p == null: explode(t.pos, t.r, t.dmg, t.el, t.c, 14.0, Color("5cf2ff"))
+				else: burst(t.p, t.pos, t.r, t.dmg, 14.0, Color("5cf2ff")); if t.p.fl & Mods.F_REACT: _echoes(t.p, t.pos)
 				if t.p != null: _trigger(t.p, t.pos + Vector3.UP * 0.5, Vector3.UP)
 			"line":
 				var steps := int(t.len / 4.0)
@@ -828,8 +846,8 @@ func _step_teles(dt: float) -> void:
 					var o: Vector3 = pl.global_position - t.pos; o.y = 0
 					var al := o.dot(t.dir)
 					if al > 0 and al < t.len and (o - t.dir * al).length() < t.w + 0.4 and pl.global_position.y - t.pos.y < 5.0: pl.hurt(t.dmg, t.el, Vector3.UP * 12.0, t.c.src)
-			"thorn": explode(t.pos, t.r, t.dmg, t.el, t.c, 4.5, Color("b8ff4a")); Fx.debris(t.pos, Color("6b4a33"), 6, 8.0)
-			"react": explode(t.pos, t.r, t.dmg, t.el, t.c, 4.5, Color("c8ff4a"))
+			"thorn": _owned(t, 4.5, Color("b8ff4a")); Fx.debris(t.pos, Color("6b4a33"), 6, 8.0)
+			"react": _owned(t, 4.5, Color("c8ff4a"))
 			_: explode(t.pos, t.r, t.dmg, t.el, t.c, 12.0, Color("ff5a4a"))
 
 func ring(pos: Vector3, maxr: float, speed: float, dmg: float, el: int, c: Dictionary) -> void:

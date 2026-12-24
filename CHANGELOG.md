@@ -15,6 +15,8 @@
 - The practice room shows predicted next to measured damage, says why they differ, and can line up a group of five dummies.
 - You can undo changes, and the editor works from the keyboard.
 - Loops, draws and refunds follow one set of rules, and large builds keep their shots.
+- Three rules now work the way most people expect. Modules that shorten the recharge do so from anywhere in the row. A modifier whose shot you cannot pay for is skipped together with it and costs nothing. A piercing shot that explodes does so at the first target it hits, once, and flies on.
+- Fixed: a condition could swallow the block of the condition after it. Refresh ignored its limit of 12 times a second. Blood Drive did not heal from blasts, fire on the ground or bees. Blasts of lasers, lightning, Updraft, Popcorn and Orbital Strike never crit and ignored Half-Life. Donate Plasma was free inside a trigger. The gnome of Lawn Enforcement fired seven times instead of six.
 - The blood bank pays less each time you use it in a row.
 
 **World and guidance**

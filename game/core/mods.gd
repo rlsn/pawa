@@ -88,9 +88,10 @@ static func deaf(d: Dictionary) -> Array:
 		if k in ["boom", "lift", "popcorn"]: out.append("lmul"); fl |= F_FAR
 		if k in ["heal", "shield", "slow"]: out.append_array(["crit", "expl", "xdmg", "steal", "kb", "el"]); fl |= F_FAR | F_CRITX | F_SHATTER
 		if k in ["shield", "slow"]: out.append_array(["dmg", "dmul"])
-		if k in ["heal", "shield", "slow", "zone", "lift", "popcorn"]: out.append("split"); fl |= F_ROOT | F_REACT
+		if k in ["heal", "shield", "slow", "zone", "lift", "popcorn"]: out.append("split"); fl |= F_ROOT | (F_REACT if k != "lift" else 0)
+		if k == "zone": out.append_array(["crit", "expl", "xdmg"]); fl |= F_CRITX
 		return [out, fl]
-	if k in ["zap", "laser"]: return [["smul", "home", "grav", "tr", "split"], FLYING | F_FAR | F_ROOT | F_REACT]
+	if k in ["zap", "laser"]: return [["smul", "home", "grav", "tr", "split"], FLYING | F_FAR | F_ROOT]
 	if k == "orbital": return [["smul", "home", "grav", "bounce", "pierce", "chain", "tr", "lmul", "split"], FLYING | F_FAR | F_ROOT | F_COPY]
 	if k == "meteor": return [["smul", "lmul"], 0]
 	return [[], 0]

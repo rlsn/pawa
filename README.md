@@ -48,6 +48,8 @@ Each power is a **potential** (slots, cast delay, recharge, mana, regen, spread,
 - Triggers carry the modules after them and cast those on impact, on a timer, or on expiry. Carried modules skip cast delay but still add recharge.
 - Drawing past the end wraps to the start and forces a recharge. Unaffordable modules are skipped.
 
+Three things are deliberately different from Noita: a modifier and the shot it leads to are paid together or skipped together, a module that shortens the recharge works from anywhere in the row, and a piercing shot that explodes does so at the first target it hits, once.
+
 The dots under each row in the editor show exactly what fires together. Monsters run on the same engine and drop what they carry.
 
 ## Loot and bosses
@@ -97,7 +99,7 @@ A new language is one more JSON file plus its entry in `game/core/loc.gd`.
 ./gd.sh --headless -s tools/test_cast.gd     # casting rules + 3,000 random builds
 ./gd.sh --headless -s tools/test_loot.gd     # 120 hours of drops, boss builds and signatures
 ./gd.sh --headless -s tools/test_world.gd    # the map: levels, borders, every town and boss reachable
-node tools/play.js rules explain places      # the running game, scene by scene; any engine error or leak fails it (set GODOT to the engine)
+node tools/play.js rules explain modules      # the running game, scene by scene; any engine error or leak fails it (set GODOT to the engine)
 node tools/play.js --play=bot museum looks   # the same for the playtest bot's scenes; what needs a picture or a mouse is listed as skipped
 node tools/test_net.js                       # two real clients in one room (set GODOT to the engine)
 python tools/i18n_check.py                   # translations

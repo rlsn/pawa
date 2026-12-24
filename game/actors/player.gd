@@ -228,7 +228,7 @@ func _fire(i: int, pw: Power, near: int) -> void:
 		if pw.has_cards() or pw._starved: Sfx.play("fizzle", -14.0)
 		return
 	if pw.pot.affix.get("k", "") == "save" and randf() < 0.15: pw.mana = maxf(before, pw.mana)
-	if int(tree[0].get("fl", 0)) & Mods.F_BLOOD: hp = maxf(hp - 3.0, 1.0)
+	if _bloody(tree): hp = maxf(hp - 3.0, 1.0)
 	var side := aim_flat().cross(Vector3.UP) * (0.42 if i == 1 else -0.42)
 	var mz := center() + Vector3.UP * 0.42 + side + look_dir() * 0.55
 	var ap := aim_point()
@@ -253,6 +253,9 @@ func _recoil(tree: Array, dir: Vector3) -> void:
 	if is_on_floor() and v.y < 5.0: v.y = 0.0
 	var most := maxf(velocity.length(), RECOIL_TOP); velocity = (velocity + v).limit_length(most); kick += r * 0.0012
 	if v.y > 5.0: coyote = 0.0
+
+static func _bloody(shot: Array) -> bool:      # a trigger's load is part of the cast and asks its price as well
+	return int(shot[0].get("fl", 0)) & Mods.F_BLOOD or shot[1].any(func(p): return p[3] != null and _bloody(p[3]))
 
 func send(pr: Array, af: Dictionary) -> void:
 	## Fire here and on every other screen.

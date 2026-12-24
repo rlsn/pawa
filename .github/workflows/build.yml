@@ -39,7 +39,7 @@ jobs:
           node tools/play.js --script test_cast test_loot test_world
       - name: Play
         run: |
-          node tools/play.js rules senses editor explain session start econ victory gridlock algorithm places
+          node tools/play.js rules senses editor explain modules session start econ victory gridlock algorithm places
           node tools/play.js --play=bot museum looks practice
       - name: Play together
         run: |

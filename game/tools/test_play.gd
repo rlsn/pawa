@@ -341,21 +341,22 @@ func _pack(o: Vector3, n: int) -> void:
 	else: var at := o + Vector3(0, 0, -Power.RANGE); at.y = World.I.height(at.x, at.z); Game.clear_targets(); Game.lab_reset(); Enemies.I.spawn("dummy", at, 0.0, -1, [""])
 	await ticks(3)
 
-func _shoot(o: Vector3, row: Array, times: int) -> float:
-	## Average damage of one cast at what stands there. Nobody is lucky here: no criticals.
-	var got := [0.0]
+var blows := 0; var healed := 0.0      # hits of the last _shoot, and what it gave back
+func _shoot(o: Vector3, row: Array, times: int, crit := -9.0) -> float:
+	## Average damage of one cast at what stands there. Nobody is lucky here: no criticals, unless asked for.
+	var got := [0.0]; blows = 0; healed = 0.0; P.max_hp = 90000.0; P.hp = 1000.0; P.hurt_t = 0.0
 	var count := func(f: int, a: Array) -> void:
-		for h in a[0]: got[0] += h[1]
+		for h in a[0]: got[0] += h[1]; blows += 1
 		Enemies.I._on_hit(f, a)
 	Net.on("ehit", count)
 	for i in times:
-		var from := o + Vector3(0, 1.4, -0.55); var c := Player.ctx([0, [], from, Vector3.FORWARD, i, 1.0, 1.0, 1.0, 0.0, -9.0], true, P); Combat.I.cast(c, tree(row), from, (Enemies.I.units[0].center() - from).normalized())
+		var from := o + Vector3(0, 1.4, -0.55); var c := Player.ctx([0, [], from, Vector3.FORWARD, i, 1.0, 1.0, 1.0, 0.0, crit], true, P); Combat.I.cast(c, tree(row), from, (Enemies.I.units[0].center() - from).normalized())
 		for w in 420:
-			P.velocity = Vector3.ZERO; P.global_position = o + Vector3(0, 0.1, 0); await get_tree().physics_frame
+			P.velocity = Vector3.ZERO; P.global_position = o + Vector3(0, 0.1, 0); P.hurt_t = 0.0; await get_tree().physics_frame      # no healing by itself
 			if w > 12 and Combat.I.projs.is_empty() and Combat.I.zones.is_empty() and Combat.I.teles.is_empty(): break
 		for e in Enemies.I.units: e.frz = 0.0; e.chill = 0.0; e.wet = 0.0; e.frozen = false
 		Combat.I.clear()
-	Net.on("ehit", Enemies.I._on_hit); return got[0] / times
+	Net.on("ehit", Enemies.I._on_hit); healed = P.hp - 1000.0; return got[0] / times
 
 func _deaf(o: Vector3) -> void:
 	## What the editor calls useless really changes nothing, and what it does not call useless does.
@@ -369,7 +370,7 @@ func _deaf(o: Vector3) -> void:
 func _promise(o: Vector3) -> void:
 	## Estimates per cast against real shots, one target and the group of five.
 	var off := []; var table := []
-	for row in [["spark"], ["bounce", "spark"], ["split", "spark"], ["pierce", "spark"], ["chain", "spark"], ["m_boom", "spark"], ["fire"], ["split", "fire"], ["pierce", "fire"], ["laser"], ["zap"], ["saw"], ["hubcap"], ["boomr", "spark"], ["rocket"], ["fworks"], ["plasma"], ["nado"], ["orbital"], ["overflow", "spark"], ["spark_t", "boom"], ["spark_t", "short"]]:
+	for row in [["spark"], ["bounce", "spark"], ["split", "spark"], ["pierce", "spark"], ["chain", "spark"], ["m_boom", "spark"], ["fire"], ["split", "fire"], ["pierce", "fire"], ["pierce", "rocket"], ["m_boom", "laser"], ["halflife", "laser"], ["laser"], ["zap"], ["saw"], ["hubcap"], ["boomr", "spark"], ["rocket"], ["fworks"], ["plasma"], ["nado"], ["orbital"], ["overflow", "spark"], ["spark_t", "boom"], ["spark_t", "short"]]:
 		var e := Power.estimate(tree(row), {"dm": 1.0, "crit": -9.0}); await _pack(o, 1); var one := await _shoot(o, row, 3); await _pack(o, 5); var five := await _shoot(o, row, 3); table.append("%s %d/%d %d/%d" % ["+".join(row), e.dmg, one, e.pack, five])
 		if absf(one - e.dmg) > maxf(e.dmg, one) * 0.25 + 1.0: off.append([row, "one", e.dmg, one])
 		if absf(five - e.pack) > maxf(e.pack, five) * 0.35 + 1.0: off.append([row, "five", e.pack, five])
@@ -386,3 +387,68 @@ func _gaps(o: Vector3) -> void:
 	await _pack(o, 1); await _hold(["slash"], 6.0); var near := Game.gap(); Enemies.I.units[0].position.z -= 12.0; await _hold(["slash"], 6.0); check("E4 out of range is called out (%s, then %s)" % [near, Game.gap()], Game.gap() == "range")
 	await _pack(o, 1); await _hold(["spark"], 6.0, P.center() + Vector3(30, 6, -10)); check("E4 so is missing (%s)" % Game.gap(), Game.gap() == "miss")
 	await _pack(o, 5); check("E4 and are counted as a group", Game.in_group() and Game.group.size() == Power.PACK.size())
+
+# ------------------------------------------------------------------ does each module do what its text says?
+func s_modules() -> void:
+	Enemies.I.paused = true; for k in ["dummy", "build", "lab", "test", "guess", "hit"]: Game.did(k)
+	get_parent().to_title(); await wait(0.4); Game.ui.practice("mod", "spark"); await wait(0.9); P = Game.player; Game.ui.close_all(); var o := open_ground(); go(o.x, o.z); await wait(0.3)
+	Engine.physics_ticks_per_second = 240; Engine.time_scale = 4.0; Engine.max_physics_steps_per_frame = 16
+	await _heals(o); await _crits(o); await _counts(o); await _blast_once(o); await _prices(o)
+	Engine.physics_ticks_per_second = 60; Engine.time_scale = 1.0; Engine.max_physics_steps_per_frame = 8
+
+const AT_FEET := ["boom", "cryo", "brim", "venom", "short", "camp", "popcorn", "lift", "cloud", "well", "nest", "mine", "breath"]      # go off where they are cast, so a spark carries them over
+func _with(mod: Array, id: String) -> Array: return (["spark_t"] if id in AT_FEET else []) + mod + [id]
+
+func _heals(o: Vector3) -> void:
+	## "Heals you for 6% of damage dealt": of all of it, however it is dealt.
+	var off := []
+	for id in ["spark", "fire", "laser", "zap", "rocket", "orbital", "plasma", "hole", "nado", "drone", "fworks", "acid", "boom", "brim", "camp", "popcorn", "lift", "nest", "cloud", "mine", "short"]:
+		await _pack(o, 5); var row := _with(["steal"], id); var dmg := await _shoot(o, row, 2); var part := healed / maxf(dmg * 2.0, 1.0); var own := 10.0 * 2.0 if id in AT_FEET else 0.0      # the carrying spark is not under the modifier
+		if absf(healed - (dmg * 2.0 - own) * 0.06) > maxf(dmg * 2.0 * 0.06 * 0.2, 0.7): off.append([id, dmg, snappedf(healed, 0.1), snappedf(part, 0.001)])
+	check("R6 Blood Drive gives back 6%% of everything %s" % [off if off else ""], off.is_empty())
+
+func _crits(o: Vector3) -> void:
+	## A shot that always crits deals double, blast included. Fire and acid on the ground never crit.
+	var off := []
+	for id in ["spark", "fire", "laser", "zap", "rocket", "orbital", "plasma", "nado", "boom", "popcorn", "lift", "nest", "mine", "short"]:
+		var row := _with([], id); await _pack(o, 1); var a := await _shoot(o, row, 2); await _pack(o, 1); var b := await _shoot(o, row, 2, 9.0)
+		if absf(b / maxf(a, 0.1) - 2.0) > (0.45 if id == "popcorn" else 0.12): off.append([id, a, b])
+	await _pack(o, 1); var x := await _shoot(o, ["m_boom", "laser"], 1); await _pack(o, 1); var y := await _shoot(o, ["m_boom", "laser"], 1, 9.0); if absf(y / x - 2.0) > 0.1: off.append(["m_boom laser", x, y])
+	check("R3 critical hits double everything a shot does %s" % [off if off else ""], off.is_empty())
+
+func _counts(o: Vector3) -> void:
+	var off := []
+	for q in [["bylaw", ["bylaw", "laser"], 6, 0, "six times"], ["nest", ["spark_t", "nest"], 12, 1, "twice a second for 6 s"], ["buck", ["buck"], 6, 0, "six pellets"], ["zap", ["zap"], 3, 0, "one and two more"], ["split", ["split", "laser"], 1, 0, "a laser does not split"]]:
+		await _pack(o, 5 if q[0] == "zap" else 1); await _shoot(o, q[1], 1); var n: int = blows - q[3]
+		if q[0] == "split": continue
+		if absf(n - q[2]) > (1.0 if q[0] in ["nest", "buck"] else 0.0): off.append([q[0], q[4], n])
+	for q in [["fworks", 8], ["popcorn", 10]]:
+		await _pack(o, 1); calm(); P.god = true; var t := tree([q[0]]); var c := Player.ctx([0, [], o, Vector3.UP, 1, 1.0, 1.0, 1.0, 0.0, -9.0], true, P); var most := 0
+		Combat.I.cast(c, t, o + Vector3(0, 30, 0), Vector3.UP)
+		for w in 120: await get_tree().physics_frame; most = maxi(most, Combat.I.teles.size() if q[0] == "popcorn" else Combat.I.projs.filter(func(p): return p.d.id == "ember").size())
+		if most != q[1]: off.append([q[0], most])
+	check("R0 as many as the text says %s" % [off if off else ""], off.is_empty())
+	# every blast repeats three times, each half as strong: 1 + 1/2 + 1/4 + 1/8
+	off = []
+	for id in ["spark", "fire", "laser", "zap", "boom", "lift"]:
+		await _pack(o, 1); var a := await _shoot(o, _with(["m_boom"], id), 1); var once := blows; await _pack(o, 1); await _shoot(o, _with(["halflife"], id), 1); if blows != once + 3: off.append([id, once, blows, a])
+	check("R4 Half-Life repeats every blast three times %s" % [off if off else ""], off.is_empty())
+
+func _blast_once(o: Vector3) -> void:
+	var off := []
+	for row in [["pierce", "fire"], ["pierce", "rocket"], ["pierce", "pierce", "m_boom", "spark"], ["m_boom", "hubcap"], ["m_boom", "laser"]]:
+		await _pack(o, 5); var c := Player.ctx([0, [], o, Vector3.FORWARD, 1, 1.0, 1.0, 1.0, 0.0, -9.0], true, P); var from := o + Vector3(0, 1.4, -0.55); Combat.I.cast(c, tree(row), from, (Enemies.I.units[0].center() - from).normalized()); var p: Combat.Proj = Combat.I.projs[-1] if not Combat.I.projs.is_empty() else null; var first := -1.0
+		for w in 400:
+			await get_tree().physics_frame
+			if p and p.blown and first < 0.0: first = p.pos.distance_to(Enemies.I.units[0].center())
+			if Combat.I.projs.is_empty(): break
+		if p and (first < 0.0 or first > 2.5): off.append([row, "burst at", first])
+		await _pack(o, 1); var both := await _shoot(o, row, 2); var e := Power.estimate(tree(row), {"dm": 1.0, "crit": -9.0}).dmg as float; if absf(both - e) > e * 0.12: off.append([row, both, e])
+	check("Rc a piercing shot bursts once, at the first one it hits %s" % [off if off else ""], off.is_empty())
+
+func _prices(o: Vector3) -> void:
+	## Donate Plasma costs 3 HP a cast, wherever in the cast it sits.
+	var off := []
+	for row in [["blood", "spark"], ["spark_t", "blood", "nail"], ["blood", "blood", "spark"]]:
+		await _pack(o, 1); Game.powers[1].set_slots([]); var p: Power = Game.powers[0]; p.set_pot(Mods.starter_potential(false)); p.set_slots(row); p.mana = p.pot.mana; P.max_hp = 5000.0; P.hp = 1000.0; P.hurt_t = 0.0; P._fire(0, p, 0); if absf(P.hp - 997.0) > 0.01: off.append([row, 1000.0 - P.hp])
+	check("R5 Donate Plasma always asks its price %s" % [off if off else ""], off.is_empty())

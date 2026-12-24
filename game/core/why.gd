@@ -7,25 +7,25 @@ enum { WORKS, PARTLY, NOT }
 const RULES := [
 	["mod", "Modifiers", "A modifier plays the next module too and changes every shot of the same cast, nothing after it."],
 	["multi", "Multicast", "Double, Triple and the like put that many modules into one cast."],
-	["cycle", "Recharge", "At the end the row starts over and recharges. The last cast delay runs at the same time: only the longer one counts."],
-	["mana", "Mana", "A module you cannot pay for is skipped. The row goes on without it."],
+	["cycle", "Recharge", "At the end the row starts over and recharges. Saving recharge works from anywhere in the row. The last cast delay runs at the same time: only the longer one counts."],
+	["mana", "Mana", "A module you cannot pay for is skipped, and so are the modifiers in front of it. Nothing is paid then, and the row goes on."],
 ]
 const MORE := {"cond": "Conditions", "copy": "Copies", "trig": "Triggers", "limit": "Limits", "shot": "Shots", "": ""}
 
 ## code -> [rule, sentence]. The engine decides which one applies, never the editor.
 const SAYS := {
 	"ok": ["", "Plays every round."], "passive": ["", "Always on, wherever it sits."], "gate": ["cond", "Marks where a condition stops."],
-	"mana": ["mana", "Skipped {0}% of the time: it costs {1} and the pool is too low by then."], "mana_never": ["mana", "Never plays: it costs {0} and the mana is always spent before that."], "mana_big": ["mana", "Never plays: it costs {0}, the pool only holds {1}."],
-	"short_some": ["mana", "Sometimes plays fewer modules: the next ones cannot be paid."], "short_mana": ["mana", "Takes its own mana, but the module after it cannot be paid. Then nothing comes out."], "full": ["mana", "The pool is already full, so the mana it returns is lost."],
+	"mana": ["mana", "Skipped {0}% of the time: it costs {1} and the pool is too low by then."], "mana_group": ["mana", "Skipped {0}% of the time: together with what belongs to it, it costs {1}, and the pool is too low by then."], "mana_never_group": ["mana", "Never plays: together with what belongs to it, it costs {0}, and the mana is always spent before that."], "mana_big_group": ["mana", "Never plays: together with what belongs to it, it costs {0}, the pool only holds {1}."], "mana_never": ["mana", "Never plays: it costs {0} and the mana is always spent before that."], "mana_big": ["mana", "Never plays: it costs {0}, the pool only holds {1}."],
+	"short_some": ["mana", "Sometimes plays fewer modules: the next ones cannot be paid."], "short_mana": ["mana", "What follows it cannot be paid. Then it does nothing and costs nothing."], "full": ["mana", "The pool is already full, so the mana it returns is lost."],
 	"cond": ["cond", "Waits for {0}. Until then it sits out."], "cond_some": ["cond", "Plays {0}% of the time, when {1} allows it."], "else": ["cond", "Plays while the condition fails, and leaves the row when it holds."],
 	"cut": ["copy", "{0} starts the row over before its turn comes."], "never": ["cycle", "Its turn never comes."],
 	"borrow": ["cycle", "Last in the row, so it starts over and plays {0} once more."], "lent": ["cycle", "Plays once more at the end, for {0}."],
 	"cd_free": ["cycle", "Its {0} s of delay cost nothing here: the recharge of {1} s takes longer."], "cd_lost": ["cycle", "Being {0} s faster does nothing here: the recharge of {1} s takes longer."], "cd_zero": ["limit", "The delay is already at zero."],
 	"rt_free": ["cycle", "Its {0} s of recharge cost nothing here: the last delay of {1} s takes longer."], "rt_lost": ["cycle", "{0} s less recharge do nothing here: the last delay of {1} s takes longer."],
-	"rt_early": ["cycle", "Recharge only counts in the cast that ends the row. This one is earlier: put it in front of the last shot."], "rt_skip": ["cycle", "Its {0} s of recharge are not charged: only the cast that ends the row counts."],
+	"rt_skip": ["cycle", "Its {0} s of recharge cost nothing here: extra recharge only counts in the cast that ends the row."],
 	"short": ["cycle", "Nothing is left in the row for it to play."], "short_once": ["cycle", "After Refresh the row does not start over again, so it finds nothing."],
 	"no_shot": ["mod", "There is no shot in this cast for it to change."], "deaf": ["mod", "Does nothing for {0}: that one does not fly or hit in this way."], "deaf_part": ["mod", "Only part of it works on {0}."], "dup": ["mod", "Another module already does this. Twice changes nothing."],
-	"less": ["mod", "Costs {0} damage a round against one target."], "crowd": ["mod", "Nothing extra against one target, but {0} more a round against a group of five."], "blast_late": ["mod", "A piercing shot only bursts where it stops, so a single target misses the blast."],
+	"less": ["mod", "Costs {0} damage a round against one target."], "crowd": ["mod", "Nothing extra against one target, but {0} more a round against a group of five."],
 	"cap": ["limit", "{0} is already at its limit of {1}."], "cap_part": ["limit", "Only part of it counts: {0} stops at {1}."], "crit_full": ["limit", "Critical chance is already at 100%."], "floor": ["limit", "A round never gets shorter than {0} s."],
 	"many_shots": ["limit", "One cast stops at {0} shots. The rest is dropped."], "many_plays": ["limit", "One cast stops at {0} modules, copies included."], "deep": ["limit", "Copies of copies stop after {0} levels."], "div_cap": ["limit", "Multiplying stops at {0} times."],
 	"times": ["copy", "Plays {1} {0} times."], "div_end": ["copy", "Nothing follows to multiply. It never goes back to the start of the row."], "div_mana": ["mana", "What follows it cannot be paid, so there is nothing to multiply."], "div_one": ["copy", "{0} cannot be multiplied and plays once."],
@@ -68,7 +68,7 @@ static func _weigh(sim: Power, tree: Array, gain: Dictionary) -> void:
 	var full := {} if tree.is_empty() else sim.est(tree); var done := []
 	for l in sim._led:
 		if l[1] < 0 or done.any(func(q): return q[0] == l[1] and is_same(q[1], l[0])): continue
-		done.append([l[1], l[0]]); var shot: Array = l[0]; if not gain.has(l[1]): gain[l[1]] = {"n": 0, "dmg": 0.0, "pack": 0.0, "none": 0, "same": 0, "cap": [], "part": [], "deaf": 0, "halfdeaf": 0, "on": -1, "tags": {}, "full": 0, "late": 0, "heal": 0.0}
+		done.append([l[1], l[0]]); var shot: Array = l[0]; if not gain.has(l[1]): gain[l[1]] = {"n": 0, "dmg": 0.0, "pack": 0.0, "none": 0, "same": 0, "cap": [], "part": [], "deaf": 0, "halfdeaf": 0, "on": -1, "tags": {}, "full": 0, "heal": 0.0}
 		var g: Dictionary = gain[l[1]]; g.n += 1
 		if tree.is_empty() or shot[1].is_empty(): g.none += 1; continue
 		var mine := {}; var rest := {}; var all := {}; var before := {}; var upto := {}; var seen := false      # with the others, with all, with those in front, and those plus this one
@@ -95,7 +95,6 @@ static func _weigh(sim: Power, tree: Array, gain: Dictionary) -> void:
 			elif least + base.get("crit", 0.0) > 1.001: g.part = ["crit", 1.0]
 		shot[0] = base; var more := sim.est(tree) if base != now else full; shot[0] = alt; var less := sim.est(tree); shot[0] = now
 		var d: float = more.dmg - less.dmg; g.dmg += d; g.pack += more.pack - less.pack; g.heal += more.heal - less.heal
-		if d < -0.05 and mine.has("pierce"): g.late += 1
 		for t in more.tags: if not less.tags.has(t): g.tags[t] = true
 
 static func _alike(keys: Dictionary, a: Dictionary, b: Dictionary) -> bool: return keys.keys().all(func(k): var none := 1.0 if k in Mods.MUL_KEYS else 0.0; return _eq(a.get(k, none), b.get(k, none)))
@@ -117,13 +116,13 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 	var often := func(c: String) -> float: return float(s[c][0]) / maxf(n, 1) if s.has(c) else 0.0
 	if n == 0:
 		var b: Dictionary = best.said.get(i, {})
-		if s.has("mana") and idle == 0: return {"st": NOT, "why": [["mana_big", m.mana, pw.pot.mana] if m.mana > pw.pot.mana else ["mana_never", m.mana]]}
+		if s.has("mana") and idle == 0: var g2 := "_group" if s.mana[1] > maxf(m.mana, 0.0) else ""; return {"st": NOT, "why": [["mana_big" + g2, s.mana[1], pw.pot.mana] if s.mana[1] > pw.pot.mana else ["mana_never" + g2, s.mana[1]]]}
 		if s.has("cond"): return {"st": PARTLY, "why": [["cond", s.cond[1]]]}
 		if s.has("cut"): return {"st": NOT, "why": [["cut", s.cut[1]]]}
 		if b.has("drawn"): return {"st": PARTLY, "why": [["never"]]}
 		return {"st": NOT, "why": [["never"]]}
 	# what goes wrong
-	if dry > 0: st = PARTLY; why.append(["mana", clampi(roundi(100.0 * dry / (n + dry)), 1, 99), m.mana])
+	if dry > 0: st = PARTLY; why.append(["mana_group" if s.mana[1] > maxf(m.mana, 0.0) else "mana", clampi(roundi(100.0 * dry / (n + dry)), 1, 99), s.mana[1]])
 	if s.has("else"): st = PARTLY; why.append(["else"])
 	if idle > 0: st = PARTLY; why.append(["cond_some", clampi(roundi(100.0 * n / (n + idle)), 1, 99), s.cond[1]])
 	for c in ["div_end", "div_mana", "div_one", "copy_none", "trig_none", "again", "short", "short_mana", "short_once"]:
@@ -147,8 +146,7 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 		else:
 			if not g.part.is_empty(): st = maxi(st, PARTLY); why.append(["cap_part", g.part[0], g.part[1]])
 			if g.halfdeaf == gn: st = maxi(st, PARTLY); why.append(["deaf_part", g.on])
-			if g.late > 0: st = maxi(st, PARTLY); why.append(["blast_late"])
-			elif g.dmg < -0.05: why.append(["less", g.dmg])
+			if g.dmg < -0.05: why.append(["less", g.dmg])
 			elif g.dmg < 0.05 and g.pack > 0.05: why.append(["crowd", g.pack])
 			elif g.dmg < 0.05 and g.heal < 0.05: why.append(["does", g.tags.keys()[0]] if not g.tags.is_empty() else ["fly"])
 	elif Mods.is_shot(m):
@@ -156,7 +154,7 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 		if e.dmg < 0.5: why.append(["does", "heal" if e.heal > 0.0 else (e.tags.keys()[0] if not e.tags.is_empty() else "move")])
 	# time
 	for c in ["cd_lost", "cd_zero", "rt_lost", "floor"]: if often.call(c) > 0.99 and (c != "cd_zero" or m.cd < 0.0): why.append([c, absf(s[c][1]), s[c][2]])
-	if often.call("rt_early") > 0.99: why.append(["rt_early" if m.rt < 0.0 else "rt_skip", m.rt])
+	if often.call("rt_skip") > 0.99: why.append(["rt_skip", m.rt])
 	if only_time and m.mana >= 0 and st != NOT:
 		var used: bool = s.has("cd") or s.has("rt"); if not used: st = NOT
 		elif why.size() > 0 and (m.cd == 0.0 or m.rt == 0.0 or not (s.has("cd") and s.has("rt"))): st = maxi(st, PARTLY)
