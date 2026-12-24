@@ -102,6 +102,8 @@ func _ready() -> void:
 	Net.host_changed.connect(func():
 		if playing and not Net.online and player: player.pid = Net.my_id
 		if playing and _wait and Net.is_host: _wait = false; _restore()      # the host never got to tell us, and now it is ours
+		if playing and _wait and not Net.is_host: _host = Net.host_id      # then the next one will
+		if playing and Net.online and Net.is_host: Net.send_all("world", [_state()])      # for whoever is still waiting. The others do not listen
 		if playing and Net.online and Net.is_host: Net.tell(bosses_down.keys())
 		if playing and Net.online: event(Loc.t("You are now hosting the world") if Net.is_host else Loc.f("{0} is now hosting", [name_of(Net.host_id)]), Color("9fe8ff")))
 
@@ -170,6 +172,7 @@ func begin_world() -> void:
 	## Called with an untouched world, before anything else happens in it.
 	if swap != "" and swap != world: worlds.erase(swap)
 	swap = ""; bosses_down = my_bosses.duplicate(); if world == "": world = Worlds.new_id()
+	if _told_tab != "": toast(_told_tab, Color("ff8a9a"), "door")      # said on the title, where it is easily missed
 	_host = -1; _wait = Net.online and not Net.is_host
 	if _wait: _host = Net.host_id      # they will tell
 	else: _restore()
@@ -534,7 +537,7 @@ func count_play() -> void:
 	_beat = 60.0
 	Count.say("play", {"m": "practice" if practice else ("solo" if not Net.online else ("host" if Net.is_host else "join")), "old": not worlds.saves().is_empty()})
 
-var _tab_t := 1.0
+var _tab_t := 1.0; var _told_tab := ""
 func _tabs(dt: float) -> void:
 	## Every tab keeps all saves in memory and writes them over the others', so only the newest one may write.
 	_tab_t -= dt
@@ -543,7 +546,7 @@ func _tabs(dt: float) -> void:
 	if ago < 1500.0: save()      # the new tab has not read them yet
 	Worlds.stale = true; var t := Loc.t("The game is open in another tab, so this one no longer saves. Reload to go on here.")
 	if playing: toast(t, Color("ff8a9a"), "door")
-	else: ui.say(t, true)
+	else: ui.say(t, true); _told_tab = t
 
 func _process(dt: float) -> void:
 	if OS.has_feature("web"): _tabs(dt)
