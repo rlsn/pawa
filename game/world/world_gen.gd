@@ -210,6 +210,10 @@ func _flats_final() -> void:
 	for t in Geo.TOWNS: _flat(t.p, t.r * 0.8, 24.0, flat_h[t.n])
 	for a in Geo.ARENAS:
 		if a.boss != "algorithm": _flat(a.p, a.r, 14.0, flat_h[a.boss])
+		if classic or a.boss == "algorithm": continue
+		var s := _stop_at(a); if hat(s.x, s.y) < 2.0: _flat(s, 9.0, 14.0, 2.4)      # its station may lie past the beach of a small island
+
+func _stop_at(a: Dictionary) -> Vector2: return a.p + (Geo.CITY - a.p).normalized() * (a.r + 18)      # the station of an arena
 
 func _edges() -> Array:
 	## From where to where the roads run.
@@ -575,8 +579,8 @@ func _arenas() -> void:
 		var p: Vector2 = a.p
 		add_poi("beacon", Vector3(p.x, h, p.y), {"boss": a.boss, "r": a.r})
 		if a.boss == "algorithm": continue
-		var d := (Geo.CITY - p).normalized()
-		add_poi("station", Vector3(p.x + d.x * (a.r + 18), hat(p.x + d.x * (a.r + 18), p.y + d.y * (a.r + 18)), p.y + d.y * (a.r + 18)), {"n": Geo.BOSS_NAME[a.boss] + " Outskirts"})
+		var st := _stop_at(a)
+		add_poi("station", Vector3(st.x, hat(st.x, st.y), st.y), {"n": Geo.BOSS_NAME[a.boss] + " Outskirts"})
 		for k in 14:
 			var an := k * TAU / 14 + 0.2
 			var q: Vector2 = p + Vector2.from_angle(an) * (a.r - 3)

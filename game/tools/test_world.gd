@@ -32,7 +32,7 @@ func _stack(d: WorldData) -> void:
 		var p := Vector2(i * 4.0 - Geo.HALF, j * 4.0 - Geo.HALF); var h := H[j * N + i]
 		if maxf(absf(p.x - c1.x), absf(p.y - c1.y)) < 240.0: top = maxf(top, h)
 		if maxf(absf(p.x - c2.x), absf(p.y - c2.y)) < Geo.RHALF: low = minf(low, h)
-		if h > -14.0 and p.distance_to(c3) < 200.0: land += 1
+		if h > -1.0 and p.distance_to(c3) < 200.0: land += 1      # the sea bed makes room, see Realms.carve
 	var b := d.boxes; for o in range(0, b.size(), 7): if maxf(absf(b[o] - c1.x), absf(b[o + 2] - c1.y)) < 240.0: top = maxf(top, b[o + 1] + b[o + 4] * 0.5)
 	var under: float = Array(rd.tops[0]).min() + Geo.REALMS[1].y; var roof: float = Array(rd.tops[1]).max() + Geo.REALMS[2].y; check("the islands hang free (%d m, the highest thing below is %d m)" % [under, top], top < under and under > 250.0)
 	check("the caves lie under everything (%d m, the ground above them comes down to %d m)" % [roof, low], roof < Geo.CAVE_Y and Geo.CAVE_Y < low); check("the hole in the sea is in the sea (%d points of land), and beside the caves" % land, land < 12 and absf(c2.x - c3.x) > Geo.RHALF + Geo.DEEP_R - 40.0 and Geo.REALMS[3].gate.length() < 1200.0)
@@ -91,6 +91,7 @@ func _map(d: WorldData, all: bool) -> void:
 		var miss := goals.filter(func(g): return not near.call(g[1])).map(func(g): return g[0]); var lost := camps.filter(func(c): return not near.call(Vector2(c.p.x, c.p.z))).size()
 		check("level %d, %s: on foot without anything harder (%d%% of it, %d camps, %d cut off)" % [top + 1, Geo.BIOME_NAME[b], 100 * got / maxi(tot, 1), camps.size(), lost], miss.is_empty() and got > tot * 0.4 and (camps.size() > 1 or top == 10) and (lost * 4 <= camps.size() or b == Geo.B.ISLAND))      # the resort's camps may take a short swim
 	var names := {}; for p in d.poi: if p.t == "station": names[p.n] = names.get(p.n, 0) + 1
+	var low: float = d.poi.filter(func(p): return p.t in ["station", "beacon"]).map(func(p): return p.p.y).min(); check("no station and no boss stands in the water (the lowest at %.1f m)" % low, low > 0.6)
 	check("station names are unique (%d)" % names.size(), names.values().all(func(n): return n == 1))
 	if not all: return
 	# the hidden places
