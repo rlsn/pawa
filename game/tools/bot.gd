@@ -1355,6 +1355,7 @@ func s_shophost() -> void:
 	## Pairs with s_shopjoin: one stock for the room, bought and restocked by both.
 	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; Game.gold = 5000; var poi := Game.poi; var id: int = poi.stock.keys()[0]; var other: int = poi.stock.keys()[1]
+	for b in Geo.LEVEL.size(): Weather.I.change(b, "clear", 900.0)      # some weathers rain coins, and every coin is counted here
 	await _at_shop(id, 0); poi.use(); check("the host buys the first thing", _sold(id) == [0] and Game.gold < 5000 and poi.pend.is_empty())
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty()))
 	var inv := str(Game.inv); var g := Game.gold; check("what the friend buys is sold here too", await _until(func(): return _sold(id) == [0, 1])); check("and costs the host nothing", str(Game.inv) == inv and Game.gold == g)
