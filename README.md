@@ -159,7 +159,7 @@ After editing the map baker: `./gd.sh --headless -s tools/bake_world.gd`. After 
 
 ## Releasing
 
-Merging a pull request into `main` is a release. GitHub Actions tests it, builds it, tags it, publishes the zip and deploys that to Cloudflare from `cloudflare/`. Nobody has to push a tag.
+Merging a pull request into `main` is a release. GitHub Actions runs the quick tests, builds it, tags it, publishes the zip and deploys that to Cloudflare from `cloudflare/`. Nobody has to push a tag. The long playtests run beside it in the `play` workflow and hold nothing up, so look there when one turns red.
 
 - **Small steps** happen by themselves: after 0.5.0 comes 0.5.1, and the notes list the pull requests. The number in `game/project.godot` stays as it is. A merge that only touches tests or texts such as this one releases nothing.
 - **Big steps** are made by hand: set `config/version` in `game/project.godot` to a number above the latest release, such as `0.6.0`, and describe it under the same number in `CHANGELOG.md`.
