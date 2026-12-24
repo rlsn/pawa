@@ -3,21 +3,20 @@ class_name Why
 ## this turns those notes into a verdict and one sentence per module, and splits a change in damage into its causes.
 enum { WORKS, PARTLY, NOT }
 
-## The four rules everything else follows from. They stay on screen, and every sentence names the one it comes from.
+## The four rules everything else follows from: [id, name, in one or two sentences].
 const RULES := [
-	["mod", "Modifiers", "A modifier plays the next module too and changes every shot of the same cast, nothing after it. Factors on damage, speed and size multiply."],
+	["mod", "Modifiers", "A modifier changes the module behind it and every shot of the same cast, nothing later."],
 	["multi", "Multicast", "Double, Triple and the like put that many modules into one cast."],
-	["cycle", "Recharge", "At the end the row starts over and recharges, and what stands last takes the first module along. Every module's recharge counts, wherever it stands. The last cast delay runs at the same time: only the longer one counts."],
-	["mana", "Mana", "A module and what it leads to are paid together. When mana is short, all of it is skipped, nothing is paid, and the row goes on."],
+	["cycle", "Recharge", "At the end the row recharges and starts over. A modifier that stands last takes the first module along."],
+	["mana", "Mana", "A module and what it leads to are paid together. When mana is short, the whole group is skipped."],
 ]
-const MORE := {"cond": "Conditions", "copy": "Copies", "trig": "Triggers", "limit": "Limits", "shot": "Shots", "": ""}
 
-## code -> [rule, sentence]. The engine decides which one applies, never the editor.
+## code -> [subject, sentence]. The engine decides which one applies, never the editor.
 const SAYS := {
 	"ok": ["", "Plays every round."], "passive": ["", "Always on, wherever it sits."], "gate": ["cond", "Marks where a condition stops."], "gate_else": ["cond", "What follows plays when the condition before it fails."], "stray": ["cond", "There is no condition in front of it, so it marks nothing."],
 	"some": ["", "{0}% of the time: {1}"], "more": ["mod", "Adds {0} damage a round on one target and {1} on five, with mana to spare."], "ground": ["shot", "Fire and pools on the ground never crit, only the hit does."], "direct": ["shot", "Counts for the direct hit, not for the blast."],
 	"own": ["trig", "{0} hits with what it casts, not by itself. Put this behind it instead."], "load_does": ["trig", "Its damage is that of the module it casts."],
-	"mana": ["mana", "Skipped {0}% of the time: it costs {1} and the pool is too low by then."], "mana_group": ["mana", "Skipped {0}% of the time: together with what belongs to it, it costs {1}, and the pool is too low by then."], "mana_never_group": ["mana", "Never plays: together with what belongs to it, it costs {0}, and the mana is always spent before that."], "mana_big_group": ["mana", "Never plays: together with what belongs to it, it costs {0}, the pool only holds {1}."], "mana_never": ["mana", "Never plays: it costs {0} and the mana is always spent before that."], "mana_big": ["mana", "Never plays: it costs {0}, the pool only holds {1}."],
+	"mana": ["mana", "Costs {1} mana, and {0}% of the time there is not enough."], "mana_group": ["mana", "Its group costs {1} mana, and {0}% of the time there is not enough."], "mana_never_group": ["mana", "Never fires: its group costs {0} mana, and it is always spent before that."], "mana_big_group": ["mana", "Never fires: its group costs {0} mana, the pool only holds {1}."], "mana_never": ["mana", "Never fires: it costs {0} mana, and it is always spent before that."], "mana_big": ["mana", "Never fires: it costs {0} mana, the pool only holds {1}."],
 	"short_some": ["mana", "Sometimes plays fewer modules: the next ones cannot be paid."], "short_mana": ["mana", "What follows it cannot be paid. Then it does nothing and costs nothing."], "full": ["mana", "The pool is already full, so the mana it returns is lost."],
 	"cond": ["cond", "Waits for {0}. Until then it sits out."], "cond_some": ["cond", "Plays {0}% of the time, when {1} allows it."], "else": ["cond", "Plays while the condition fails, and leaves the row when it holds."],
 	"cut": ["copy", "{0} starts the row over before its turn comes."], "never": ["cycle", "Its turn never comes."],
@@ -55,6 +54,38 @@ static func look(pw: Power) -> Dictionary:
 	for i in pw.slots.size(): if pw.slots[i] != "": out[i] = _card(pw, i, real, best, gain.get(i, {}))
 	_kept[key] = out
 	return out
+
+const PAID := ["mana", "mana_group"]; const UNPAID := ["mana_never", "mana_never_group", "mana_big", "mana_big_group"]
+static func kind(d: Dictionary) -> String:
+	## What sort of trouble a card is in: "" none, "mana", "after" (something behind it cannot be paid), "wait" for a condition, "idle", or "part".
+	if d.st == WORKS: return ""
+	var w: Array = d.why[0]; if w[0] == "some": w = w[2]
+	if w[0] in PAID or w[0] in UNPAID: return "mana"
+	if w[0] in ["short_some", "short_mana", "div_mana", "load_mana"]: return "after"
+	if w[0] in ["cond", "cond_some", "else"]: return "wait"
+	return "idle" if d.st == NOT else "part"
+
+static func groups(pw: Power) -> Array:
+	## Modules with the same trouble for the same reason, together, worst first: [{k, slots, why, and for mana: pct skipped, cost}, ...].
+	var l := look(pw); var out := []; var by := {}
+	for i in l:
+		var k := kind(l[i]); if k == "": continue
+		var w: Array = l[i].why[0]; var id := str([k, w])
+		if by.has(id): by[id].slots.append(i); continue
+		var g := {"k": k, "slots": [i], "why": w}
+		if k == "mana": g.pct = float(w[1]) if w[0] in PAID else 100.0; g.cost = float(w[2] if w[0] in PAID else w[1]); if g.pct < 5.0: continue      # hardly ever
+		by[id] = g; out.append(g)
+	if out.any(func(g): return g.k == "mana"): out = out.filter(func(g): return g.k != "after")      # the same shortage, seen from in front
+	else: for g in out: if g.k == "after": g.k = "part"
+	const RANK := {"mana": 0, "idle": 1, "part": 2, "wait": 3}
+	out.sort_custom(func(a, b): return a.slots[0] < b.slots[0] if a.k == b.k and a.get("pct", 0.0) == b.get("pct", 0.0) else (a.get("pct", 0.0) > b.get("pct", 0.0) if a.k == b.k else RANK[a.k] < RANK[b.k]))
+	return out
+
+static func sum(pw: Power) -> Dictionary:
+	## The one thing to say about a power first: {k: big, mana, idle, part, wait or fine, n: how many modules, cost}.
+	var gs := groups(pw); if gs.is_empty(): return {"k": "fine", "n": 0}
+	for g in gs: if g.why[0] in ["mana_big", "mana_big_group"]: return {"k": "big", "n": g.slots.size(), "cost": g.cost}
+	var k: String = gs[0].k; return {"k": k, "n": gs.reduce(func(n, g): return n + (g.slots.size() if g.k == k else 0), 0)}
 
 static func _round(pw: Power, on: bool, gain: Dictionary) -> Power:
 	var sim := pw._sim(); sim.tell = true; sim.pot = pw.pot.duplicate(); sim.pot.mana = 1000000; sim.pot.shuffle = false; sim.mana = 1000000.0; sim._purse = pw.pot.mana

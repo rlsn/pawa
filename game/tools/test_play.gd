@@ -327,7 +327,7 @@ func _words() -> void:
 		get_parent().ui.set_lang(l); await wait(0.1)
 		for row in [["spark", "spark", "dmg"], ["spark", "spark", "fire", "fire"], ["pierce", "fire"], ["quick", "spark", "dup3"], ["if_low", "dmg", "spark"], ["fast", "boom", "nuke"], ["dup3", "spark_t", "rech", "nail"], ["omg", "omg", "omg", "omg", "spark"], ["bounce", "spark", "sigma"], ["dup3", "bylaw", "spark", "nail"], ["div10", "spark_t", "nail"], ["add_t", "dup3", "nail", "fire"], ["omega", "spark_t", "nail", "x2"]]:
 			p.set_slots(row); Game.touch(); await wait(0.05); var look := Why.look(p)
-			for i in look: for w in look[i].why: var t := WhyUi._line(p, w); n += 1; if t.contains("{") or t.contains("?") or t.strip_edges() == "" or (l != "en" and t == Why.SAYS[w[0]][1]): bad.append([l, w, t])
+			for i in look: for w in look[i].why: var t := WhyUi.say(p, w); n += 1; if t.contains("{") or t.contains("?") or t.strip_edges() == "" or (l != "en" and t == Why.SAYS[w[0]][1]): bad.append([l, w, t])
 	check("E1 %d sentences read well in three languages %s" % [n, bad.slice(0, 3)], bad.is_empty() and n > 60); get_parent().ui.set_lang("en")
 	var told := func(row: Array) -> Array: p.set_slots(row); return Array(WhyUi.loads(p, Why.look(p)[1].why.filter(func(q): return q[0].begins_with("loads"))[0][-1]))
 	var pot0 := p.pot; p.set_pot(Mods.pot_base(6, 3)); var gn: Array = told.call(["dup3", "bylaw", "spark", "nail"]); print("  ", gn)
@@ -337,12 +337,14 @@ func _words() -> void:
 	check("E2 the last edit is taken apart: %s" % ["; ".join(WhyUi.moved(c[0]).map(func(q): return WhyUi.cause(q) + " " + WhyUi.signed(q[3])))], c.size() == 3 and WhyUi.moved(c[0]).size() == 3 and absf(c[0].reduce(func(a, q): return a + q[3], 0.0) - c[1]) < 0.01 and c[1] < 0.0)
 	b.swap(); check("E2 and moves along when the powers trade places", b.change[1] == c); b.swap()
 	var key := func(k: Key) -> void: var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = true; Input.parse_input_event(e); await wait(0.08)
-	Game.settings.why = true; var w0 := b.why_w(); await key.call(KEY_H); if Game.settings.why: await key.call(KEY_H)
-	check("E5 H puts the explanation away and brings it back", w0 > 200.0 and b.why_w() == 0.0); await key.call(KEY_H); check("E5 and it is remembered", Game.settings.why and JSON.parse_string(Game._pack()).settings.why)
+	Game.settings.explain = true; var w0 := b.why_w(); await key.call(KEY_H); if Game.settings.explain: await key.call(KEY_H)
+	check("E5 H puts the explanation away and brings it back", w0 > 200.0 and b.why_w() == 0.0); await key.call(KEY_H); check("E5 and it is remembered", Game.settings.explain and JSON.parse_string(Game._pack()).settings.explain)
 	b.mouse = Vector2.ZERO; for a in b.areas: if a[1] == "slot" and a[2] == [0, 3]: b.mouse = a[0].get_center()
-	b.still = 0.0; await wait(0.1); check("E1 pointing at a module shows its receipt", b.tip.get("at", []) == [0, 3]); var hit := false; b.mouse = b.why_rect(b.size.x - b.dock_w(), b.size).position + Vector2(200, 60)
-	for i in 6: await key.call(KEY_UP); hit = hit or b._at(b.mouse).size() > 1 and b._at(b.mouse)[1] == "why"
+	b.still = 0.0; await wait(0.1); check("E1 pointing at a module shows its receipt", b.tip.get("at", []) == [0, 3]); var hit := false; for k in [KEY_RIGHT, KEY_DOWN]:
+		for i in 8: await key.call(k); hit = hit or b._at(b.mouse).size() > 1 and b._at(b.mouse)[1] == "why"
 	check("E5 the arrow keys reach its button", hit)
+	b.about = 0; Game.settings.explain = true; b._toggle_why(1); check("E5 the button of the other power moves it there", Game.settings.explain and b.about == 1); b._toggle_why(1); check("E5 and puts it away", not Game.settings.explain)
+	p.set_pot(Mods.pot_base(1, 1)); p.set_slots(["spark_t", "m_fire", "fire"]); p.pot.mana = 30; p.pot.regen = 5; Game.touch(); var gs := Why.groups(p); check("E7 what mana does not reach is one group with one reason %s" % [gs], gs[0].k == "mana" and gs[0].slots == [0, 1, 2]); p.mana = 1.0; p.set_slots(["fire"]); var nc := p.next_cost(); check("E7 the mark on the mana bar is the price of the next cast (%d)" % nc, nc == Mods.get_mod("fire").mana); p.set_pot(pot0)
 
 func _pack(o: Vector3, n: int) -> void:
 	calm(); P.god = true; Enemies.I.clear(); go(o.x, o.z, 0.1); P.yaw = 0.0; P.pitch = 0.0; await ticks(2)
@@ -531,7 +533,7 @@ func _says(o: Vector3) -> void:
 	Fx.I.numbers.clear(); for i in 5: Fx.damage(e.eid, e.center(), 10.0, Color.WHITE, false)
 	Fx.damage(e.eid, e.center(), 30.0, Color.WHITE, true); check("24 a volley is one number, a critical its own %s" % [Fx.I.numbers.map(func(n): return n.s)], Fx.I.numbers.map(func(n): return n.s) == ["50", "30"])
 	Fx.I.numbers.clear(); Game.perks = ["soles"]; Game.recompute(); P.fx._told = -9.0; P.hurt(10.0, Mods.ZAP | Mods.FIRE, Vector3.ZERO, null); check("15 soles say that they did it", "Immune" in _told()); Game.perks = []; Game.recompute()
-	var pw: Power = Game.powers[0]; var was := pw.slots.duplicate(); pw.set_slots(["fire"]); pw.mana = 1.0; P._fire(0, pw, 0); check("07 no mana is given as the reason", P.trouble[0].k == "mana" and h._mood(0, pw)[0] == "Not enough mana"); pw.mana = pw.pot.mana; pw.wait_cast = 0.0; P._fire(0, pw, 0); check("07 and forgotten once it works", P.trouble[0].k == ""); pw.set_slots(was); pw.mana = pw.pot.mana
+	var pw: Power = Game.powers[0]; var was := pw.slots.duplicate(); pw.set_slots(["fire"]); pw.mana = 1.0; P._fire(0, pw, 0); check("07 no mana is given as the reason", P.trouble[0].k == "mana" and h._mood(0)[0] == "Not enough mana"); pw.mana = pw.pot.mana; pw.wait_cast = 0.0; P._fire(0, pw, 0); check("07 and forgotten once it works", P.trouble[0].k == ""); pw.set_slots(was); pw.mana = pw.pot.mana
 	Game.drinks.brew = 1; Game.drink("brew"); check("16 a fresh drink is a full ring", Game.drinks.brew == 0 and is_equal_approx(Game.buff.brew / Game.BUFF_T.brew, 1.0)); Game.buff.brew = 0.0; Game.recompute()
 	Sfx.last.clear(); var a := World.I.cam_pos + Vector3(20, 0, 0); var b := World.I.cam_pos - Vector3(20, 0, 0); Sfx.at("wind", a); Sfx.at("wind", b); Sfx.at("wind", a); check("22 two warnings from two sides are two", Sfx.last.keys().filter(func(k): return str(k).begins_with("wind")).size() == 2)
 	Weather.I.set_all("storm"); calm(); e = still("thug", o + Vector3(0, 0, -8)); await ticks(3); Weather.I._on_event(0, ["bolt", e.global_position, P.pid, 0.0, e.eid]); e.position += Vector3(6, 0, 0); await ticks(3); var mark: Node3D = Weather.I.falling[-1].mark.node; check("19 the mark of a guided bolt goes with its target", Vector2(mark.position.x - e.position.x, mark.position.z - e.position.z).length() < 0.3); Weather.I.falling.clear()

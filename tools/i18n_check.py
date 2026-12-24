@@ -77,9 +77,9 @@ for x in ["Room does not exist. Check the code, or host a new one", "The server 
 why = read("core/why.gd"); table = lambda n, t: re.search(r"const " + n + r" := [\[{](.*?)\n?[\]}]\n", t, re.S)[1]
 for x in re.findall(r'": \["\w*", ' + STR, table("SAYS", why)): add(x, "reason")
 for a, b2 in re.findall(r'\["\w+", ' + STR + ", " + STR + r"\]", table("RULES", why)): add(a, "rule"); add(b2, "rule")
-for n in ("MORE", "TAGS", "CAP_NAME", "LOADS"): [add(x, n) for x in re.findall(r'": ' + STR, table(n, why))]
+for n in ("TAGS", "CAP_NAME", "LOADS"): [add(x, n) for x in re.findall(r'": ' + STR, table(n, why))]
 wu = read("ui/why_ui.gd")
-for x in re.findall(STR, table("VERDICT", wu)) + re.findall(r'\["([A-Z][^"]*)", "?[%s]', wu) + re.findall(r'\["([A-Z][^"]*)", (?:str|Loc)', wu): add(x, "verdict")
+for x in re.findall(STR, table("VERDICT", wu)) + re.findall(r'\["([A-Z][^"]*)", "?[%s]', wu): add(x, "verdict")
 for x in re.findall(r'": ' + STR, table("GAP", read("ui/hud.gd"))): add(x, "practice")
 add("Nothing hurts you: on", "practice"); add("Nothing hurts you: off", "practice"); add("Remove all targets", "practice")
 for n, s, d in re.findall(r'\{"n": ' + STR + r'(?:, "s": ' + STR + r')?, "d": ' + STR, read("world/weather.gd")): [add(x, "weather") for x in (n, s, d) if x]
