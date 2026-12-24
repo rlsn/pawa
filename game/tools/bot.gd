@@ -1054,7 +1054,7 @@ func s_counts() -> void:
 	var take := func() -> Array:
 		var g := got.duplicate(); got.clear(); return g
 	P.god = true; Enemies.I.paused = true; Game.my_bosses = {}; Game.bosses_down = {}; Game._beat = 0.05; await wait(0.2); check("a minute of solo play", take.call() == [{"m": "solo", "e": "beat"}]); await wait(0.5); check("one message a minute", take.call().is_empty())
-	Game.count_play(); check("a game started", take.call() == [{"m": "solo", "old": true, "e": "play"}]); Game.stats.time = 754.0; var n := Game.modules_owned()
+	Game.count_play(); check("a game started, and nothing was saved before it", take.call() == [{"m": "solo", "old": false, "e": "play"}]); Game.stats.time = 754.0; var n := Game.modules_owned()
 	for k in 2:
 		Enemies.I.spawn("boss:hermit", P.global_position + Vector3(0, 0, -20), 0.0); await wait(0.4); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.4)
 		var bs: Array = take.call(); check("a boss is counted once" if k else "a boss with time and modules: %s" % str(bs), bs.is_empty() if k else bs == [{"b": "hermit", "t": 12, "mods": n, "e": "boss"}])
