@@ -109,7 +109,7 @@ func _ready() -> void:
 	Net.on("look", _on_look)
 	Net.on("build", _on_build); Net.on("score", _on_score)
 	Net.on("prop", func(_f, a): World.I.break_prop(a[0], a[1], a[2], a[3], a[4]))
-	Net.on("mark", _on_mark); Net.on("world", func(f, a): if f != Net.my_id and (f == _host or not Net.is_host and f == Net.host_id) and _sane(a): _host = -1; _wait = false; _on_world(f, a)); Net.on("wsync", func(_f, a): if not Net.is_host: _apply_state(a[0]))
+	Net.on("mark", _on_mark); Net.on("world", func(f, a): if f != Net.my_id and _sane(a) and (f == _host or not Net.is_host and f == Net.host_id and a[0].has("ids")): _host = -1; _wait = false; _on_world(f, a)); Net.on("wsync", func(_f, a): if not Net.is_host: _apply_state(a[0]))
 	Net.on("ps", func(f, a): if puppets.has(f): puppets[f]._ps(a[0]))
 	Net.on("pcast", func(f, a): if puppets.has(f): puppets[f]._cast(a))
 	Net.on("pdown", func(f, _a): if puppets.has(f): event(Loc.f("{0} is down! Hold {1} to help", [name_of(f), key_name("use")]), Color("ff7a7a")); Fx.boom(puppets[f].center(), 3.0, 0, Color("ff7a7a")))
@@ -124,6 +124,8 @@ func _ready() -> void:
 		if playing and Net.is_host: Enemies.I.take_over()
 		elif playing and _ran_world: _old_world(); Net.to_host("resync", [])      # we were replaced while asleep: what we simulated since then never happened
 		_ran_world = Net.is_host
+		if playing and _wait and not Net.is_host: _host = Net.host_id      # then the next one will
+		if playing and Net.online and Net.is_host: Net.send_all("world", [_state()])      # for whoever is still waiting. The others do not listen
 		if playing and Net.online and Net.is_host: Net.tell(bosses_down.keys())
 		if playing and Net.online: event(Loc.t("You are now hosting the world") if Net.is_host else Loc.f("{0} is now hosting", [name_of(Net.host_id)]), Color("9fe8ff")))
 
@@ -198,6 +200,7 @@ func begin_world() -> void:
 	## Called with an untouched world, before anything else happens in it.
 	if swap != "" and swap != world: worlds.erase(swap)
 	swap = ""; bosses_down = my_bosses.duplicate(); if world == "": world = Worlds.new_id()
+	if _told_tab != "": toast(_told_tab, Color("ff8a9a"), "door")      # said on the title, where it is easily missed
 	_host = -1; _wait = Net.online and not Net.is_host
 	if _wait: _host = Net.host_id      # they will tell
 	else: _restore()
@@ -759,7 +762,7 @@ func count_play() -> void:
 	_beat = 60.0
 	Count.say("play", {"m": "practice" if practice else ("solo" if not Net.online else ("host" if Net.is_host else "join")), "old": not worlds.saves().is_empty()})
 
-var _tab_t := 1.0
+var _tab_t := 1.0; var _told_tab := ""
 func _tabs(dt: float) -> void:
 	## Every tab keeps all saves in memory and writes them over the others', so only the newest one may write.
 	_tab_t -= dt
@@ -768,7 +771,7 @@ func _tabs(dt: float) -> void:
 	if ago < 1500.0: save()      # the new tab has not read them yet
 	Worlds.stale = true; var t := Loc.t("The game is open in another tab, so this one no longer saves. Reload to go on here.")
 	if playing: toast(t, Color("ff8a9a"), "door")
-	else: ui.say(t, true)
+	else: ui.say(t, true); _told_tab = t
 
 func _process(dt: float) -> void:
 	if OS.has_feature("web"): _tabs(dt)
