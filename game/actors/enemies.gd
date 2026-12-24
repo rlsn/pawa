@@ -37,7 +37,7 @@ func _ready() -> void:
 	Net.on("bact", func(_f, a): var e = by_id.get(a[0]); if e and e.boss: e.on_act(a[1], a[2]))
 	Net.on("espl", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.explode(a[1], a[2], a[3] * e.dm, a[4], _ctx(e), 14.0, Color("ff5a4a")))
 
-func _ctx(e: Enemy, sd := 0) -> Dictionary: return Combat.I.hostile_ctx(e, e.dm, 0.75, sd)
+func _ctx(e: Enemy, sd := 0) -> Dictionary: var c := Combat.I.hostile_ctx(e, e.dm, 0.75, sd); c.spread = Weather.I.at(e.global_position).get("spread", 0.0); return c
 
 # ------------------------------------------------------------------ camps
 const CAMP_REST := 900          # seconds a cleared camp stays empty
@@ -112,7 +112,7 @@ func take_over() -> void:
 	if boss: boss.take_over()
 
 func _on_hit(from: int, a: Array) -> void:
-	if not Net.is_host: return
+	if not Net.is_host or not a[0] is Array: return
 	for h in a[0]:
 		var e: Enemy = by_id.get(h[0])
 		if e:
@@ -134,7 +134,7 @@ func kill(e: Enemy, by: int) -> void:
 	e.dead = true
 	var got := Loot.boss(rng, e.type, Geo.boss_level(e.type), Game.sig_left(e.type)) if e.boss else Loot.enemy(rng, e.def, e.level, e.elite, e.deck, dry)
 	if Game.practice: got = {"items": [], "gold": 0, "module": false}
-	var items: Array = got.items; var gold: int = got.gold
+	var items: Array = got.items; var gold := int(got.gold * Weather.I.at(e.global_position).get("gold", 1.0))
 	if not e.boss: dry = 0.0 if got.module else dry + Loot.worth(e.def)
 	if e.def.get("split", false) and e.rig.k > 0.7 and e.level >= 0:
 		for i in 2:
@@ -295,7 +295,7 @@ func _director() -> void:
 		var cnt := 0
 		for e in units: if not e.is_dummy() and e.global_position.distance_to(pos) < 110.0: cnt += 1
 		var lv := level_at(pos)
-		var cap := int(7 + lv * 1.1 + World.I.night * 3.0)
+		var wx := Weather.I.at(pos); var cap := int(7 + lv * 1.1 + World.I.night * 3.0) + int(wx.get("more", 0))
 		if units.size() > 70: return
 		if cnt < cap and not in_town(pos) and not camps.any(func(c): return c.p.distance_to(pos) < CAMP_R) and rng.randf() < 0.2:
 			var s := _spot(pos, 34.0, 68.0)
@@ -307,7 +307,7 @@ func _director() -> void:
 					var q := s + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4)); q.y = World.I.height(q.x, q.z)
 					if World.I.blocked(q.x, q.z) or q.y < 0.2: continue
 					if EnemyDB.E[t].ai == "fly": q.y += 8.0
-					spawn(t, q, lv, rng.randi() % 4 if lv > 0.5 and rng.randf() < 0.05 + 0.018 * lv else -1, [], WANDERER)
+					spawn(t, q, lv, rng.randi() % 4 if lv > 0.5 and rng.randf() < (0.05 + 0.018 * lv) * wx.get("elite", 1.0) * Asc.elites() else -1, [], WANDERER)
 	var now := Time.get_ticks_msec(); var hot := hot_camps()
 	for ci in camps.size():
 		var c: Dictionary = camps[ci]
@@ -324,5 +324,5 @@ func _director() -> void:
 				var q: Vector3 = c.p + Vector3(rng.randf_range(-8, 8), 0, rng.randf_range(-8, 8)); q.y = World.I.height(q.x, q.z)
 				var t := EnemyDB.pick(rng, c.b)
 				if EnemyDB.E[t].ai == "fly": q.y += 5.0
-				spawn(t, q, lv, rng.randi() % 4 if i < (2 if hot.has(c.id) else 1) else -1, [], ci)
+				spawn(t, q, lv, rng.randi() % 4 if i < (2 if hot.has(c.id) else 1) * int(Asc.elites()) else -1, [], ci)
 		elif d > 200.0: c.live = false

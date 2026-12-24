@@ -28,7 +28,7 @@ func _ready() -> void:
 		if AudioServer.get_bus_index(b) < 0: AudioServer.add_bus(); AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
 	if not OS.has_feature("web"):            # browsers play samples directly, without bus effects
 		var lim := AudioEffectHardLimiter.new(); lim.ceiling_db = -0.5; AudioServer.add_bus_effect(0, lim)
-	for f in ["shoot", "heavy", "fire", "ice", "zap", "laser", "magic", "boom", "boom_big", "bounce", "splash", "break", "hit", "crit", "kill", "die", "hurt", "down", "jump", "land", "step", "dash", "blink", "pad", "coin", "pickup", "pickup_rare", "buy", "deny", "drink", "chest", "gacha", "fizzle", "ecast", "wind", "ring", "roar", "horn", "victory", "ui", "slot", "train", "doors", "chime"]:
+	for f in ["thunder", "shoot", "heavy", "fire", "ice", "zap", "laser", "magic", "boom", "boom_big", "bounce", "splash", "break", "hit", "crit", "kill", "die", "hurt", "down", "jump", "land", "step", "dash", "blink", "pad", "coin", "pickup", "pickup_rare", "buy", "deny", "drink", "chest", "gacha", "fizzle", "ecast", "wind", "ring", "roar", "horn", "victory", "ui", "slot", "train", "doors", "chime"]:
 		lib[f] = load("res://audio/%s.wav" % f)
 	for i in 14: var p := AudioStreamPlayer.new(); p.bus = "Sfx"; flat.append(_voice(p))
 	for i in 20: space.append(_voice(_placed("Sfx")))
@@ -160,6 +160,9 @@ func _airs(dt: float) -> void:
 		want.city = 0.7 if b == Geo.B.CITY else 0.0
 		want.tox = {Geo.B.TOXIC: 0.8, Geo.B.LAVA: 0.5}.get(b, 0.0)
 		want.rain = clampf(W.rain, 0.0, 1.0) if b != Geo.B.SNOW else 0.0
+		var wx := Weather.I
+		if wx and Game.playing:      # a storm drowns the breeze that is always there, and a roof muffles both
+			want.wind = maxf(want.wind, maxf(wx.look.wind, wx.look.snow)) * (0.4 if wx.inside else 1.0); want.rain *= 0.4 if wx.inside else 1.0
 	for m in airs:
 		var a: Array = airs[m]; var p: AudioStreamPlayer = a[0]
 		a[1] = move_toward(a[1], want.get(m, 0.0), dt * 0.4)

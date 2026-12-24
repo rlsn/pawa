@@ -2,10 +2,10 @@ class_name MuseumUi
 extends Scr
 ## The museum: every monster, module and potential on a pedestal, with the same numbers the game plays by.
 ## Nothing here is written down twice. Stats, builds and odds come straight from the tables that run the fights.
-const TABS := [["mon", "Monsters"], ["mod", "Modules"], ["pot", "Potentials"], ["perk", "Perks"], ["use", "Consumables"]]
+const TABS := [["mon", "Monsters"], ["mod", "Modules"], ["pot", "Potentials"], ["perk", "Perks"], ["wx", "Weather"], ["use", "Consumables"]]
 
 var tab := "mon"
-var pick := {"mon": "thug", "mod": "spark", "pot": "0:0", "right": false, "perk": "ads", "use": "cola"}
+var pick := {"mon": "thug", "mod": "spark", "pot": "0:0", "right": false, "perk": "ads", "wx": "storm", "use": "cola"}
 var filter := -1                # module type
 var elite := -1
 var scroll := 0.0; var smax := 0.0; var reveal := false
@@ -94,6 +94,32 @@ func _build(t: String, id: String, el := -1) -> Node3D:
 			for k in 12: var a := k * TAU / 12; m.at(Vector3(cos(a) * 1.12, 1.5 + sin(a) * 1.12, 0), Vector3(0, 0, a + PI / 4)); m.box(Vector3.ZERO, Vector3(0.24, 0.24, 0.14), Color("e0a020"))
 			var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = mat_of(Kit.SUN); n.add_child(mi)
 			for s in [1, -1]: var sp := Sprite3D.new(); sp.texture = Icons.tex(OverUi.icon(id)); sp.pixel_size = 1.2 / 96.0; sp.position = Vector3(0, 1.5, 0.125 * s); sp.rotation.y = 0.0 if s > 0 else PI; sp.double_sided = false; sp.shaded = false; n.add_child(sp)
+		"wx":      # a piece of country under a glass bell of its own
+			var m := Mk.new(); var d: Dictionary = Weather.K[id]; var c: Color = d.c; var own := Weather.OWN.find(id); var land: Color = Geo.BIOME_COLOR[own] if own >= 0 else Color("7fc45a")
+			m.cyl(Vector3(0, 0.42, 0), 1.25, 1.2, 0.2, land, 28); m.cyl(Vector3(0, 0.2, 0), 1.2, 0.8, 0.26, Color("7a5a40"), 28)
+			var tc := Color("3f8a4f") if own < 0 or own < 2 else land.darkened(0.35)
+			for q in [[-0.6, 0.25, 1.0], [0.72, -0.2, 0.8], [0.1, -0.75, 0.65]]: m.cyl(Vector3(q[0], 0.52 + 0.16 * q[2], q[1]), 0.05, 0.05, 0.32 * q[2], Color("6b4a33"), 6); m.cyl(Vector3(q[0], 0.52 + 0.55 * q[2], q[1]), 0.26 * q[2], 0.02, 0.6 * q[2], tc, 7)
+			m.box(Vector3(0.12, 0.68, 0.3), Vector3(0.42, 0.32, 0.36), Color("f4e6d0")); m.box(Vector3(0.12, 0.88, 0.3), Vector3(0.52, 0.1, 0.46), Color("d8574a")); m.box(Vector3(0.12, 0.66, 0.49), Vector3(0.1, 0.14, 0.02), Color(1, 1, 1, 0))
+			var puff := {"rain": "a8b4cc", "storm": "5a648c", "acid": "8a9a44", "blizzard": "e4f0fa", "gale": "f0f4f8", "ash": "4a3a3a", "fog": "d4dee8", "clock": "3a3f8f", "packet": "3a5ac8", "rainbow": "ffffff"}
+			if puff.has(id):
+				var pc := Color(puff[id]); var low := 0.75 if id == "fog" else 2.2
+				for q in [[-0.6, 0, 0, 0.42], [0, 0.14, 0.1, 0.56], [0.6, 0, -0.05, 0.44], [0.15, -0.05, -0.4, 0.4]]: m.ball(Vector3(q[0], low + q[1], q[2]) * Vector3(1, 1, 1), Vector3(q[3], q[3] * 0.66, q[3]), pc, 9, 6)
+			var r := RandomNumberGenerator.new(); r.seed = 4; var glow := Color(1, 1, 1, 0)
+			match id:
+				"clear", "heat": m.ball(Vector3(0.1, 2.2, 0), Vector3.ONE * (0.42 if id == "clear" else 0.56), glow, 12, 8); for k in 10: var a := k * TAU / 10; m.at(Vector3(0.1 + cos(a) * 0.82, 2.2 + sin(a) * 0.82, 0), Vector3(0, 0, a)); m.box(Vector3.ZERO, Vector3(0.24, 0.07, 0.07), glow)
+				"rain", "acid", "blizzard", "ash":
+					for k in 26: m.at(Vector3(r.randf_range(-0.9, 0.9), r.randf_range(0.8, 1.85), r.randf_range(-0.6, 0.6)), Vector3(0, 0, 0.12 if id != "blizzard" else 0.9)); m.box(Vector3.ZERO, Vector3(0.025, 0.2, 0.025) if id in ["rain", "acid"] else Vector3.ONE * 0.07, Color.WHITE if id == "blizzard" else glow)
+				"storm": for q in [[-0.35, 0.2], [0.5, -0.25]]: m.at(Vector3(q[0], 1.62, q[1]), Vector3(0, 0, 0.35)); m.box(Vector3.ZERO, Vector3(0.09, 0.5, 0.05), glow); m.at(Vector3(q[0] + 0.02, 1.22, q[1]), Vector3(0, 0, -0.45)); m.box(Vector3.ZERO, Vector3(0.08, 0.42, 0.05), glow); m.at(Vector3(q[0] + 0.02, 0.84, q[1]), Vector3(0, 0, 0.35)); m.box(Vector3.ZERO, Vector3(0.05, 0.45, 0.04), glow)
+				"gale": for k in 5: m.at(Vector3(r.randf_range(-0.3, 0.3), 1.0 + k * 0.2, r.randf_range(-0.7, 0.7)), Vector3.ZERO); m.box(Vector3.ZERO, Vector3(1.5, 0.03, 0.03), glow)
+				"stars": for k in 5: var p := Vector3(r.randf_range(-0.8, 0.8), 1.1 + k * 0.34, r.randf_range(-0.5, 0.5)); m.at(p, Vector3(0, 0, PI / 4)); m.box(Vector3.ZERO, Vector3.ONE * 0.17, glow); m.at(p + Vector3(0.24, 0.24, 0), Vector3(0, 0, PI / 4)); m.box(Vector3.ZERO, Vector3(0.5, 0.05, 0.05), Color("fff3c8"))
+				"rainbow": for k in 5: for s in 16: var a := (s + 0.5) * PI / 16; var w := 1.32 - k * 0.09; m.at(Vector3(cos(a) * w, 0.55 + sin(a) * w * 1.2, -0.15), Vector3(0, 0, a)); m.box(Vector3.ZERO, Vector3(0.09, 0.32, 0.1), [Color("ff5a5f"), Color("ff9a3d"), Color("ffd23f"), Color("39d98a"), Color("4d9dff")][k])
+				"spores": for k in 14: m.ball(Vector3(r.randf_range(-1, 1), r.randf_range(0.9, 2.4), r.randf_range(-0.8, 0.8)), Vector3.ONE * r.randf_range(0.05, 0.16), glow if k % 2 else c, 7, 5)
+				"devils": for k in 11: m.torus(Vector3(sin(k * 0.8) * 0.08, 0.6 + k * 0.17, cos(k * 0.8) * 0.08), 0.1 + k * 0.062, 0.045, c.lightened(0.05 * (k % 3)), 18, 5)
+				"happy": m.at(Vector3(0, 1.9, 0), Vector3(0, 0, 0.14)); m.cyl(Vector3.ZERO, 0.04, 0.62, 0.62, c, 20); m.cyl(Vector3(0, -0.55, 0), 0.04, 0.04, 0.6, Color("fff2f8"), 8); m.cyl(Vector3(0, -0.86, 0), 0.3, 0.3, 0.05, Color("fff2f8"), 18); m.ball(Vector3(0.3, 0.42, 0), Vector3.ONE * 0.15, glow, 8, 6)
+				"clock", "packet": for k in 18: var s := r.randf_range(0.06, 0.2); m.at(Vector3(snappedf(r.randf_range(-1, 1), 0.2), r.randf_range(0.8, 1.9), snappedf(r.randf_range(-0.7, 0.7), 0.2)), Vector3.ZERO); m.box(Vector3.ZERO, Vector3(s, s, s) if id == "packet" else Vector3(0.04, s * 3.0, 0.04), glow if k % 3 else Color("ff3d9a"))
+				"blood": m.ball(Vector3(0.1, 2.15, -0.1), Vector3.ONE * 0.62, glow, 16, 11); m.ball(Vector3(-0.1, 2.35, 0.42), Vector3(0.14, 0.14, 0.06), Color("8a1424"), 7, 5); m.ball(Vector3(0.32, 2.0, 0.42), Vector3(0.18, 0.18, 0.07), Color("8a1424"), 7, 5)
+				"float": for k in 7: var p := Vector3(r.randf_range(-0.9, 0.9), 1.1 + k * 0.22, r.randf_range(-0.6, 0.6)); m.at(p, Vector3(r.randf(), r.randf(), r.randf())); m.box(Vector3.ZERO, Vector3.ONE * r.randf_range(0.1, 0.24), [c, Color("b8a0ff"), Color("7fc45a")][k % 3])
+			var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = mat_of(c); n.add_child(mi)
 		"use":
 			var m := Mk.new(); var W := Color("f4f7ff"); var S := Color("c9d1e0")
 			match id:
@@ -191,6 +217,7 @@ func _draw() -> void:
 		"use": _use_list(left.grow(-16)); _use_facts(right.grow_individual(-24, -18, -24, -16))
 		"pot": _pot_list(left.grow(-16)); _pot_facts(right.grow_individual(-24, -18, -24, -16))
 		"perk": _perk_list(left.grow(-16)); _perk_facts(right.grow_individual(-24, -18, -24, -16))
+		"wx": _wx_list(left.grow(-16)); _wx_facts(right.grow_individual(-24, -18, -24, -16))
 	reveal = false
 	if tip != "": var tw := Kit.width(tip, 15, "bold") + 24; var p := Vector2(clampf(tip_at.x - tw * 0.5, 8, S.x - tw - 8), tip_at.y - 36); Kit.box(self, Rect2(p, Vector2(tw, 30)), Color.WHITE, Color(0, 0, 0, 0), 0, 8); Kit.text(self, p + Vector2(tw * 0.5, 21), tip, 15, Kit.INK, "bold", 1)
 
@@ -218,6 +245,7 @@ func _wall(m: Rect2) -> void:
 			tags.append([Loc.t("World boss") if BossDB.B.has(pick.mon) else Loc.t("Monster"), Kit.HOT]); if b >= 0: tags.append([Loc.t(Geo.BIOME_NAME[b]), Geo.BIOME_COLOR[b]])
 		"mod": var d := Mods.get_mod(pick.mod); name = Loc.t(d.name); col = Mods.RARITY_COLOR[d.rar]; note = Loc.t(d.desc); tags = [[Loc.t(Mods.RARITY_NAME[d.rar]), col], [Loc.t(Mods.TYPE_NAME[d.type]), Mods.TYPE_COLOR[d.type]]]
 		"perk": var pk: Array = Game.PERKS[pick.perk]; name = Loc.t(pk[0]); col = Kit.SUN; note = Loc.t(pk[1]); tags = [[Loc.t("Perk"), Kit.SUN]] + ([[Loc.t("Yours"), Kit.MINT]] if Game.has(pick.perk) else [])
+		"wx": var wk: Dictionary = Weather.K[pick.wx]; var own := Weather.OWN.find(pick.wx); name = Loc.t(wk.n); col = wk.c; note = Loc.t(wk.d); tags = [[Loc.t("Weather"), col], [Loc.t(Geo.BIOME_NAME[own]), Geo.BIOME_COLOR[own]] if own >= 0 else [Loc.t("Shared"), Color.WHITE]]
 		"use": var it := _item(pick.use); name = Loc.t(it[0]); col = it[2]; note = Loc.t(it[1]); tags = [[Loc.t("Consumable") if pick.use != "heart" else Loc.t("Works at once"), col]]
 		"pot":
 			var p := _pot(); name = Loc.pot(p.name); col = Mods.RARITY_COLOR[p.rar]; tags = [[Loc.t(Mods.RARITY_NAME[p.rar]), col], [Loc.t("Potential"), Kit.VIO]]
@@ -399,6 +427,35 @@ func _perk_facts(r: Rect2) -> void:
 	y = _head(x, y, Loc.t("Where to find it")); y += Kit.wrap(self, Vector2(x, y + 14), Loc.t("Every world boss lets you choose one of three. You can have each perk once, and you keep it for the whole run."), r.size.x, 15) + 14
 	y = _head(x, y, Loc.t("In co-op")); y += Kit.wrap(self, Vector2(x, y + 14), Loc.t("Perks are your own. Everybody chooses for themselves."), r.size.x, 15) + 14
 	y = _row(r, y, Loc.t("Perks you have"), "%d / %d" % [Game.perks.size(), Game.PERKS.size()], Kit.MINT)
+
+# ------------------------------------------------------------------ weather
+func _wx_list(r: Rect2) -> void:
+	var g := Rect2(r.position + Vector2(4, 4), r.size - Vector2(8, 8)); var h := 50.0; var y := g.position.y - scroll
+	for s in [["In many places", Weather.SHARED.keys()], ["Only in one place", Weather.OWN]]:
+		if y > g.position.y - 12: Kit.text(self, Vector2(g.position.x, y + 16), Loc.t(s[0]), 17, Kit.SUN, "head")
+		y += 27
+		for id in s[1]:
+			var q := Rect2(g.position.x, y, g.size.x, h); y += h + 6; var on: bool = pick.wx == id; var a := _seen(g, q, on); if a < 0.05: continue
+			var c: Color = Weather.K[id].c; var v := hot("k" + id, q, _choose.bind(id)); Kit.box(self, q, Kit.q(Color(Color("241a52").lerp(c.darkened(0.6), maxf(v, 0.6 if on else 0.0)), a)), Kit.q(Color(Color.WHITE if on else c, a * (1.0 if on else 0.25 + 0.75 * v))), 3 if on else 2, 12)
+			draw_texture_rect(Icons.tex("w_" + id), Rect2(q.position + Vector2(13, h * 0.5 - 16), Vector2(32, 32)), false, Color(1, 1, 1, a)); Kit.text(self, q.position + Vector2(58, h * 0.5 + 7), Loc.t(Weather.K[id].n), 18, Color(1, 1, 1, a), "head", 0, g.size.x - 74)
+		y += 8
+	_scrolled(g, y + scroll - g.position.y - 14)
+
+func _wx_facts(r: Rect2) -> void:
+	var id: String = pick.wx; var k: Dictionary = Weather.K[id]; var x := r.position.x; var y := _head(r.position.x, r.position.y, Loc.t("Attributes")); y = _row(r, y, Loc.t("Lasts"), Loc.f("{0} s", ["%d–%d" % Weather.SECS]))
+	for b in k.get("el", {}): y = _row(r, y, Loc.f("{0} damage", [Loc.t(Mods.ELEM_NAME[b])]), "%+d%%" % roundi((k.el[b] - 1.0) * 100.0), Mods.ELEM_COLOR[b].lightened(0.25))
+	for q in [["all", "All damage", 1.0], ["rate", "Rate of fire", 1.0], ["speed", "Speed", 0.0], ["mana", "Mana regen", 0.0], ["gold", "Coins", 1.0], ["see", "Monsters notice you from", 1.0], ["grav", "Gravity", 1.0]]: if k.has(q[0]): y = _row(r, y, Loc.t(q[1]), "%+d%%" % roundi((k[q[0]] - q[2]) * 100.0), Kit.SUN)
+	y = _head(x, y + 10, Loc.t("Where it happens")); var bx := x
+	for b in Geo.BIOME_NAME.size():
+		var o := Weather.odds(b); if not o.has(id): continue
+		var sum := 0.0; for v in o.values(): sum += v
+		var t := "%s %d%%" % [Loc.t(Geo.BIOME_NAME[b]), roundi(o[id] / sum * 100.0)]; var w := Kit.width(t, 14, "bold") + 18; if bx + w > r.end.x: bx = x; y += 28
+		Kit.box(self, Rect2(bx, y, w, 23), Color(Geo.BIOME_COLOR[b], 0.24), Color(0, 0, 0, 0), 0, 7); Kit.text(self, Vector2(bx + w * 0.5, y + 16), t, 14, Geo.BIOME_COLOR[b].lightened(0.4), "bold", 1); bx += w + 5
+	y += 40; if id == "clear": return
+	y = _head(x, y, Loc.t("Perks that turn it around"))
+	for pk in Weather.COUNTER.get(id, []) + ["chaser"]:
+		var q := Rect2(x, y, r.size.x, 40); var v := hot("wp" + pk, q, func(): _go("perk", pk)); Kit.box(self, q, Color("241a52").lerp(Kit.SUN.darkened(0.6), v), Color(Kit.SUN, 0.2 + 0.8 * v), 2, 10); draw_texture_rect(Icons.tex(OverUi.icon(pk)), Rect2(x + 10, y + 7, 26, 26), false); Kit.text(self, Vector2(x + 48, y + 26), Loc.t(Game.PERKS[pk][0]), 16, Color.WHITE, "bold", 0, r.size.x - 60); y += 46
+		if y + 40 > r.end.y: break
 
 # ------------------------------------------------------------------ consumables
 func _use_list(r: Rect2) -> void:

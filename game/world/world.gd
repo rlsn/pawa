@@ -13,7 +13,6 @@ var blk: PackedByteArray
 var tod := 0.36                    # 0..1, 0.5 = noon
 var night := 0.0
 var rain := 0.0
-var rain_target := 0.0
 var wetness := 0.0
 var sun: DirectionalLight3D
 var env: Environment
@@ -463,26 +462,29 @@ func _process(dt: float) -> void:
 	var t := smoothstep(a[0], b[0], tod)
 	var top: Color = a[1].lerp(b[1], t); var hor: Color = a[2].lerp(b[2], t); var sc: Color = a[3].lerp(b[3], t)
 	night = clampf(1.0 - smoothstep(0.225, 0.29, tod) + smoothstep(0.735, 0.80, tod), 0.0, 1.0)
-	rain = move_toward(rain, rain_target, dt * 0.12)
+	var W := Weather.I; if W == null: return
+	W.shade(dt); var L := W.look; rain = L.rain
 	wetness = move_toward(wetness, 1.0 if rain > 0.3 else 0.0, dt * (0.2 if rain > 0.3 else 0.03))
 	var bi := biome(cam_pos.x, cam_pos.z)
 	fog_tint = fog_tint.lerp(FOG_BIOME[bi], 1.0 - exp(-dt * 0.8))
-	var grey := Color(0.5, 0.55, 0.62) * (1.0 - night * 0.8)
-	top = top.lerp(grey * 0.75, rain * 0.75); hor = (hor * fog_tint).lerp(grey, rain * 0.7)
+	var dark := 1.0 - night * (0.78 if L.moon < 0.5 else 0.35)
+	top = top.lerp(W.top * dark, L.t); hor = (hor * fog_tint).lerp(W.hor * dark, L.t); sc = sc.lerp(W.suncol, W.sunk)
 	var ang := (tod - 0.25) * TAU          # sunrise at 0.25
 	var sd := Vector3(cos(ang), sin(ang) * 0.85, 0.42).normalized()
 	var ld := sd if sd.y > 0.03 else Vector3(-sd.x, maxf(-sd.y, 0.12) + 0.3, -sd.z).normalized()
 	if ld.y < 0.14: ld.y = 0.14; ld = ld.normalized()
 	sun.look_at_from_position(ld * 100.0, Vector3.ZERO, Vector3.UP)
 	sun.light_color = sc
-	sun.light_energy = lerpf(a[4], b[4], t) * 0.92 * (1.0 - rain * 0.45)
+	sun.light_energy = lerpf(a[4], b[4], t) * 0.92 * (1.0 - rain * 0.45) * L.sun + W.flash * 1.4
 	env.ambient_light_color = (a[5] as Color).lerp(b[5], t)
-	env.ambient_light_energy = lerpf(0.46, 0.8, night)
+	env.ambient_light_energy = lerpf(0.46, 0.8, night) + W.flash * 0.9
 	env.fog_light_color = hor
-	env.fog_depth_end = lerpf(860.0, 330.0, maxf(rain * 0.7, FOG_NEAR.get(bi, 0.0)))
+	env.fog_depth_end = minf(lerpf(860.0, 330.0, FOG_NEAR.get(bi, 0.0)), L.far); env.fog_depth_begin = minf(L.near, env.fog_depth_end * 0.4)
 	sky_mat.set_shader_parameter("sun_dir", sd)
 	sky_mat.set_shader_parameter("top_col", top); sky_mat.set_shader_parameter("hor_col", hor); sky_mat.set_shader_parameter("sun_col", sc)
-	sky_mat.set_shader_parameter("cover", lerpf(0.46, 0.85, rain))
+	sky_mat.set_shader_parameter("cover", L.cover)
+	for q in ["stars", "bow", "moon", "glitch"]: sky_mat.set_shader_parameter(q, L[q])
+	sky_mat.set_shader_parameter("gloom", smoothstep(0.35, 0.8, L.t) * 0.85); sky_mat.set_shader_parameter("flash", W.flash)
 	RenderingServer.global_shader_parameter_set("night", night)
 	RenderingServer.global_shader_parameter_set("wet", wetness)
 	RenderingServer.global_shader_parameter_set("cam_pos", cam_pos)
@@ -492,27 +494,26 @@ func _process(dt: float) -> void:
 
 var air := 0.0; var air_n := 0
 func _air(b: int, dt: float) -> void:
-	## Rain, snowfall, spores and fireflies, spawned just ahead of the camera. So many a second, whatever the frame rate.
+	## Snowfall, spores and fireflies, spawned just ahead of the camera. So many a second, whatever the frame rate.
 	if Fx.I == null: return
+	Weather.I.air(cam_pos, dt)
 	var glowing := b == Geo.B.FOREST or b == Geo.B.PLAINS
 	var rate := 0.0
 	match b:
-		Geo.B.SNOW: rate = 84.0 + rain * 300.0
-		_ when rain > 0.15: rate = 540.0 * rain
+		Geo.B.SNOW: rate = 84.0
 		Geo.B.ZEN: rate = 45.0
 		Geo.B.GRAVE: rate = 27.0
 		Geo.B.LAVA: rate = 66.0
 		Geo.B.VOID: rate = 36.0
 		Geo.B.TOXIC: rate = 30.0
 		Geo.B.DESERT: rate = 21.0
-		_ when glowing and night > 0.6: rate = 27.0
+		_ when glowing and night > 0.6 and rain < 0.2: rate = 27.0
 	air = minf(air + rate * Fx.I.detail * dt, 60.0) if rate > 0.0 else 0.0
 	while air >= 1.0: air -= 1.0; air_n += 1; _mote(b)
 
 func _mote(b: int) -> void:
 	var c := cam_pos
 	if b == Geo.B.SNOW: Fx.air(c + Vector3(randf_range(-24, 24), randf_range(2, 13), randf_range(-24, 24)), Vector3(randf_range(-2.5, 0.5), -2.4, randf_range(-1, 1)), Color(1, 1, 1, 0.9), 4.0, 0.07, 0.05, 0.4)
-	elif rain > 0.15: Fx.air(c + Vector3(randf_range(-22, 22), randf_range(8, 16), randf_range(-22, 22)), Vector3(1.5, -38, 0), Color(0.75, 0.87, 1.0, 0.6), 0.55, 0.045, 0.045, 0.7, 7.0)
 	elif b == Geo.B.TOXIC: Fx.air(c + Vector3(randf_range(-20, 20), randf_range(-4, 6), randf_range(-20, 20)), Vector3(randf_range(-0.6, 0.6), 0.7, randf_range(-0.6, 0.6)), Color(0.75, 1.0, 0.25, 0.8), 3.5, 0.06, 0.03)
 	elif b == Geo.B.ZEN: Fx.air(c + Vector3(randf_range(-20, 20), randf_range(1, 10), randf_range(-20, 20)), Vector3(randf_range(0.6, 2.2), -1.1, randf_range(-0.8, 0.8)), Color(1.0, 0.68, 0.82, 0.95), 5.0, 0.10, 0.08, 0.5)      # petals
 	elif b == Geo.B.GRAVE:                   # falling leaves, and after dark something that is not a firefly

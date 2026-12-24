@@ -1,7 +1,7 @@
 class_name Power
 extends RefCounted
 ## One power: a potential (the "wand") plus an ordered row of modules.
-## The casting rules follow Noita: deck -> hand -> discard, modifiers draw the next card,
+## The casting rules: deck -> hand -> discard, modifiers draw the next card,
 ## triggers open a nested shot that draws its own cards, and drawing past the end wraps.
 ## On purpose not like Noita: a modifier and what it leads to are paid together or not at all (_fits), and a module that
 ## shortens the recharge does so from anywhere in the row (_early).
@@ -192,7 +192,7 @@ func _draw(shot: Array, can_wrap: bool) -> void:
 
 func _take(can_wrap: bool) -> int:
 	## Pay for the next playable card and move it to the hand, skipping any the mana pool cannot afford. A skipped modifier takes its group along.
-	## As in Noita: only a draw that finds the row already empty may wrap, never one that ran out of mana on the last card.
+	## Only a draw that finds the row already empty may wrap, never one that ran out of mana on the last card.
 	if _still: return -1
 	var skipped := false
 	while true:
@@ -351,7 +351,7 @@ func _meta(shot: Array, m: Dictionary, slot: int) -> void:
 	elif m.has("refresh"):
 		if _refresh: _say("again", _by)
 		else: for i in deck: _say("cut", i, _by)
-		# as in Noita: everything goes back in order, so a multicast around it carries on from the start. A second one finds nothing left.
+		# everything goes back in order, so a multicast around it carries on from the start. A second one finds nothing left.
 		_rt -= REFRESH; discard.append_array(hand); discard.append_array(deck); hand.clear(); deck.clear(); discard.append_array(_skipped); _skipped.clear()
 		if not _refresh: _refresh = true; _fill()
 	elif m.has("cond"):
@@ -608,6 +608,8 @@ static func _tag(t: Dictionary, m: Dictionary, d: Dictionary, el: int, fl: int, 
 	if m.get("kb", 0.0) > 0.0 or d.k >= 8.0: t["push"] = true
 	if m.get("steal", 0.0) > 0.0: t["steal"] = true
 	if d.kind in ["blink", "tele", "lift"]: t["move"] = true
+	if d.kind == "wxask": t["storm"] = true
+	if fl & Mods.F_WX: t["weather"] = true
 	if d.kind in ["well", "hole"]: t["pull"] = true
 	if m.get("tr", 0) and not here and not ray: t["trail"] = true
 	if fl & Mods.F_PHASE and not here and not ray: t["phase"] = true

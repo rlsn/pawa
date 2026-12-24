@@ -28,7 +28,7 @@ func _ready() -> void:
 	Net.lost.connect(func(r):
 		if r.begins_with("Room does not exist"): _spend_invite()
 		if Game.playing: Game.toast(Loc.t(r) + "  " + Loc.t("The world continues solo."), Kit.RED, "", Loc.f("Trying to get back into room {0}", [Net.last.room]) if Net.retrying() else "")
-		else: say(Loc.t(r), true))
+		else: menu.lobby.refused(r); say(Loc.t(r), true))
 	Net.gave_up.connect(func(r):
 		Game.toast(Loc.t(r), Kit.RED, "", Loc.f("You can try room {0} again from the pause menu.", [Net.last.room]))
 		if menu.visible: say(Loc.t(r), true))
@@ -76,7 +76,7 @@ func show_title() -> void:
 	loading.visible = false; museum.close(); over.visible = false; close_all(false); Game.ui_open = true; want_lock = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.status = ""; menu.open("title")
 	if OS.has_feature("web"):
 		var c = JavaScriptBridge.eval("new URLSearchParams(location.search).get('room')||''", true)
-		if c: menu.code_in.text = str(c).to_upper().left(6); menu.side = "join"; say(Loc.f("You're invited to room {0}. Press Join.", [menu.code_in.text]))
+		if c: menu.code_in.text = str(c).to_upper().left(6); menu._side("join"); menu.lobby.link = [menu.code_in.text, str(JavaScriptBridge.eval("new URLSearchParams(location.hash.slice(1)).get('p')||''", true))]; say(Loc.f("You're invited to room {0}. Press Join.", [menu.code_in.text]))
 
 func go(mode: String, code: String) -> void:
 	if mode == "join" and code.strip_edges().length() < 3: say(Loc.t("Type the room code first."), true); return
@@ -94,7 +94,7 @@ func apply_quality(q: int) -> void:
 
 func copy_invite() -> void:
 	var u := Net.room
-	if OS.has_feature("web"): u = str(JavaScriptBridge.eval("location.origin+location.pathname", true)) + "?room=" + Net.room
+	if OS.has_feature("web"): u = str(JavaScriptBridge.eval("location.origin+location.pathname", true)) + "?room=" + Net.room + ("#p=" + Net.pass_word.uri_encode() if Net.pass_word != "" else "")      # what comes after # never leaves the browser
 	DisplayServer.clipboard_set(u); menu.status = Loc.f("Copied: {0}", [u]); menu.status_bad = false
 
 func open_museum() -> void: menu.close(); museum.open()
@@ -106,6 +106,7 @@ func practice(what: String, id: String, pot := {}) -> void:
 		"mod": Game.powers[0].set_pot(Mods.pot_base(6, 3)); Game.powers[0].set_slots(BuildUi.sample(id)); Game.touch(); open_build()
 		"pot": Game.powers[0].set_pot(pot); Game.touch(); open_build()
 		"perk": if not id in Game.META_PERKS: Game.toggle_perk(id)
+		"wx": Weather.I.set_all(id); Game.target("thug")
 	if what == "perk": open_build(); build.filter = BuildUi.PERKS
 
 func open_look() -> void: var from := menu.mode; menu.visible = false; looks.open(from)
@@ -199,7 +200,7 @@ func _input(e: InputEvent) -> void:
 			"ping": if not Game.ui_open: Game.signal_team(); get_viewport().set_input_as_handled()
 			"":
 				if e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]:
-					if not Game.ui_open and Net.online: chat.open(); get_viewport().set_input_as_handled()
+					if not Game.ui_open: chat.open(); get_viewport().set_input_as_handled()
 				elif e.physical_keycode in [KEY_ESCAPE, KEY_TAB] and menu.listen == "":
 					if build.visible and not build.drag.is_empty(): build.drag = {}
 					elif looks.visible: close_look()
@@ -212,6 +213,8 @@ func _input(e: InputEvent) -> void:
 func _process(dt: float) -> void:
 	# browsers release the pointer on Esc without telling the game
 	lock_t -= dt; pointer.queue_redraw()
+	# and they grant it late: a panel may be open by the time we get it. Then it keeps the mouse and shows our cursor
+	if Game.playing and Game.ui_open and not want_lock and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _panel() != null: _hold(Vector2(pointer.size.x - build.dock_w() * 0.5, pointer.size.y * 0.5) if build.visible else pointer.size * 0.5)
 	if Game.playing and want_lock and not soft and lock_t <= 0.0 and tries > 0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not Game.ui_open: tries -= 1; lock_t = 0.4; asked = Time.get_ticks_msec(); Input.mouse_mode = Input.MOUSE_MODE_CAPTURED      # going full screen can swallow the first request
 	if full_t >= 0.0:
 		full_t = maxf(full_t - dt, 0.0)

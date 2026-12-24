@@ -172,6 +172,7 @@ func _shelve(id: int, sd: int, luck: float, sold: int) -> void:
 		if it is Dictionary: e.price = int(Game.pot_price(it.pot) * r.randf_range(0.85, 1.2)); e.s.texture = Icons.tex(Icons.pot(it.pot) + ":world")
 		elif it.begins_with("m:"): e.price = int(Game.price(it.substr(2)) * r.randf_range(0.85, 1.25)); e.s.texture = Icons.tex(it.substr(2))
 		else: e.price = heart_price() if it == "heart" else 22; e.s.texture = Icons.tex(it)
+		if not (it is String and it == "heart"): e.price = Asc.cost(e.price)
 		e.s.visible = true; e.l.text = "%d" % e.price
 		if sold >> k & 1: _sell(e)
 
@@ -220,8 +221,8 @@ func _on_stock(_f: int, a: Array) -> void:
 	_shelve(a[0], a[1], a[2], 0); Sfx.at("buy", stock[a[0]].rp, -2.0)
 	for e in stock[a[0]].list: Fx.shell(e.p + Vector3.UP * 1.6, 1.2, Color("39d98a"), 0.3)
 
-func _restock_cost(id: int) -> int: return 40 + 10 * Geo.LEVEL[stock[id].d.b]
-static func heart_price() -> int: return 120 + 60 * Game.hearts      # every heart you own makes the next one dearer
+func _restock_cost(id: int) -> int: return Asc.cost(40 + 10 * Geo.LEVEL[stock[id].d.b])
+static func heart_price() -> int: return Asc.cost(120 + 60 * Game.hearts)      # every heart you own makes the next one dearer
 static func info(it: String) -> Array: return Game.HEARTS[it] if it == "heart" else Game.DRINKS[it]
 
 func it_name(it) -> String:
@@ -261,7 +262,7 @@ func _process(dt: float) -> void:
 		if pr != "":
 			bd = dist; near = {"id": id, "d": d, "text": pr}
 			if d.t == "chest" and _cost(d) > 0: near["cost"] = _cost(d)
-			elif d.t == "gacha": near["cost"] = Loot.gacha_cost(lvl(d.p))
+			elif d.t == "gacha": near["cost"] = _gacha_cost(d.p)
 	if fmod(clock, 1.0) < dt:
 		for q in Enemies.I.camps: if q.p.distance_to(c) < 45.0: Game.found[str(q.id)] = 1
 	for id in stock:
@@ -295,7 +296,8 @@ func _prompt(id: int, d: Dictionary) -> String:
 	return ""
 
 static func lvl(p: Vector3) -> int: return Geo.LEVEL[World.I.biome(p.x, p.z)]
-func _cost(d: Dictionary) -> int: return 0 if Enemies.I.quiet(camp_of(d.id)) else int(CHEST[d.k][1] * (1.0 + 0.22 * lvl(d.p)))      # beat its guards and the chest is free
+func _cost(d: Dictionary) -> int: return 0 if Enemies.I.quiet(camp_of(d.id)) else Asc.cost(int(CHEST[d.k][1] * (1.0 + 0.22 * lvl(d.p))))      # beat its guards and the chest is free
+func _gacha_cost(p: Vector3) -> int: return Asc.cost(Loot.gacha_cost(lvl(p)))
 
 func use() -> void:
 	if near.is_empty(): return
@@ -311,7 +313,7 @@ func use() -> void:
 	var id: int = near.id; var d: Dictionary = near.d
 	match d.t:
 		"chest": if _pay("c%d" % id, _cost(d)): Net.to_host("open", [id, Game.stat("luck")])
-		"gacha": if Game.spend(Loot.gacha_cost(lvl(d.p))): _gacha(d); Game.did("loot")
+		"gacha": if Game.spend(_gacha_cost(d.p)): _gacha(d); Game.did("loot")
 		"arcade": Net.to_host("arcade", [id])
 		"blood":
 			var h := Game.player.max_hp * 0.4
@@ -326,7 +328,7 @@ func _gacha(d: Dictionary) -> void:
 	var r := RandomNumberGenerator.new(); r.randomize()
 	var v := r.randf(); var pos: Vector3 = d.p + Vector3.UP * 1.6
 	Sfx.play("gacha", 0.0); Fx.sparks(pos, Color("ff8ac0"), 20, 9.0)
-	var key := "g%d" % r.randi(); pend[key] = [Loot.gacha_cost(lvl(d.p)), 5.0]
+	var key := "g%d" % r.randi(); pend[key] = [_gacha_cost(d.p), 5.0]
 	Game.later(0.9, func(): pend.erase(key); _gacha_pay(r, v, pos, 1.0 + lvl(d.p) * 0.7 + Game.stat("luck")))
 
 func _gacha_pay(r: RandomNumberGenerator, v: float, pos: Vector3, t: float) -> void:

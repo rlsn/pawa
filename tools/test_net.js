@@ -19,7 +19,6 @@ class Player {
     await new Promise(r => this.ctl.listen(0, '127.0.0.1', r)); const home = fs.mkdtempSync(path.join(os.tmpdir(), 'pawa-net-'));
     this.p = spawn(godot, ['--headless', '--audio-driver', 'Dummy', '--max-fps', '60', '--path', path.join(root, 'game'), '--', '--play=test_net', '--scene=net', '--lang=en', '--ws=' + ws, '--ctl=http://127.0.0.1:' + this.ctl.address().port + '/'],
       { windowsHide: true, env: { ...process.env, APPDATA: home, LOCALAPPDATA: home, HOME: home, XDG_DATA_HOME: home, XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home } });
-    try { os.setPriority(this.p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
     for (const s of [this.p.stdout, this.p.stderr]) s.on('data', d => this.log += d);
     this.home = home; await Promise.race([this.up, sleep(60000).then(() => { throw Error(this.name + ' did not start\n' + this.log); })]);
   }
@@ -38,10 +37,10 @@ const ids = (a, b) => same(a.ids, b.ids);
 
 const scenes = {
   async joining() {
-    await A.do('boss', 'oldgrowth'); await A.do('spawn', 3); await A.do('weather', 0.8, 1); await A.do('hurt_boss', 0.4); await A.do('step_boss');
+    await A.do('boss', 'oldgrowth'); await A.do('spawn', 3); await A.do('weather', 0.8, 'storm'); await A.do('hurt_boss', 0.4); await A.do('step_boss');
     await newest(B, () => B.do('join', code));
     const s = await agree('N1 N4 someone who joins in phase two sees the same fight', (a, b) => ids(a, b) && a.boss.phase === 2 && b.boss.phase === 2 && same(a.boss.arena, b.boss.arena) && Math.abs(a.boss.hp - b.boss.hp) < 0.02);
-    check('N3 the same hour and the same rain', Math.abs(s.a.tod - s.b.tod) < 0.02 && s.b.rain === 1, [s.a.tod, s.b.tod, s.b.rain]);
+    check('N3 the same hour and the same weather', Math.abs(s.a.tod - s.b.tod) < 0.02 && s.b.rain === 'storm', [s.a.tod, s.b.tod, s.b.rain]);
     check('N7 the newcomer is told whose world this is', B.said.some(t => t.includes('Hosty hosts this world')), B.said);
   },
   async losses() {

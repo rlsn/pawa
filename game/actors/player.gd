@@ -1,6 +1,6 @@
 class_name Player
 extends CharacterBody3D
-## The local player. Tuned for Risk of Rain-style control: instant ground response, strong air
+## The local player. Tuned for quick control: instant ground response, strong air
 ## control, double jump, i-frame dash, and a camera that never fights you.
 
 const WALK := 8.6
@@ -29,6 +29,7 @@ var iframe := 0.0              # nothing can touch you: dash, revive, blink
 var grace := 0.0; var worst := 0.0; var more := 0      # one blow often lands as several hits: see hurt()
 var run := false; var run_t := 0.0; var tap := 9.0      # sprinting without spending a dash
 var stuck_cd := 0.0
+var friend_t := 0.0            # until a teammate's shot can hurt again
 var launched := false
 var hurt_t := 99.0
 var fire_t := 99.0
@@ -120,9 +121,9 @@ func _wish() -> Vector3:
 
 func _physics_process(dt: float) -> void:
 	if not Game.playing: return
-	iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); stuck_cd = maxf(stuck_cd - dt, 0.0); tap += dt; hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
+	iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); friend_t = maxf(friend_t - dt, 0.0); stuck_cd = maxf(stuck_cd - dt, 0.0); tap += dt; hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
 	dashes = minf(dashes + dt * 0.45 * (1.0 + Game.stat("dash")), 2.0 + Game.stat("dashes"))
-	_status(dt)
+	_status(dt); var wx: Dictionary = Weather.K[Weather.I.here]; var gale := Weather.I.wind(global_position)
 	var wish := _wish() if not down else Vector3.ZERO
 	var firing := fire_t < 0.35
 	var fwd := wish.dot(aim_flat()) > 0.25
@@ -133,6 +134,7 @@ func _physics_process(dt: float) -> void:
 	flow = move_toward(flow, 1.0 if sprinting and fire_t > 1.2 and hurt_t > 2.0 else 0.0, dt * (0.4 if sprinting and fire_t > 1.2 else 3.0))
 	var sp := (WALK if not sprinting else lerpf(SPRINT, FLOW, smoothstep(0.35, 1.0, flow))) * (1.0 + Game.stat("speed")) * (1.0 - (0.0 if Game.has("frost") else chill) * 0.45)
 	if firing: sp = minf(sp, SPRINT * 0.82 * (1.0 + Game.stat("speed")))
+	sp *= (1.0 + wx.get("speed", 0.0)) * (1.15 if Game.chasing() else 1.0) * (1.0 + 0.2 * wish.dot(gale))
 	# deep enough to float; a little slack so bobbing never flickers between swimming and falling
 	var wet_in := swim; swim = global_position.y < (-0.55 if swim else -0.8) and World.I.height(global_position.x, global_position.z) < -1.15
 	if swim and not wet_in and fall_v < -4.0: rig.splash(clampf(-fall_v / 20.0, 0.3, 1.0)); Sfx.play("splash", clampf(-20.0 - fall_v * 0.7, -16.0, -4.0))
@@ -150,6 +152,7 @@ func _physics_process(dt: float) -> void:
 		coyote -= dt
 		if wish.length() > 0.1: h = h.move_toward(wish * maxf(sp, minf(h.length(), 34.0)), 42.0 * dt)
 		else: h = h.move_toward(Vector3.ZERO, 7.0 * dt)
+		h += gale * 13.0 * dt
 	was_floor = on; fall_v = velocity.y
 	velocity.x = h.x; velocity.z = h.z
 	jbuf -= dt; gliding = false
@@ -161,7 +164,7 @@ func _physics_process(dt: float) -> void:
 		if jbuf > 0.0: velocity.y = JUMP; jbuf = 0.0; jumps = 1 + int(Game.stat("jumps")); Sfx.play("splash", -10.0); rig.splash(0.4); hop = 0.3
 	else:
 		var g := 24.0 if launched and velocity.y > 0.0 else (GRAV * (0.72 if velocity.y > 0.0 and _key("jump") else 1.0))
-		velocity.y = maxf(velocity.y - g * dt, -58.0)
+		g *= wx.get("grav", 1.0); velocity.y = maxf(velocity.y - g * dt, -58.0)
 		if velocity.y < -2.0 and not on and not down and Game.has("chute") and _key("jump"): gliding = true; velocity.y = minf(lerpf(velocity.y, 0.2, 1.0 - exp(-dt * 9.0)), -2.0)      # settles at 3 m/s
 		if jbuf > 0.0 and not down:
 			if coyote > 0.0: _jump(JUMP); coyote = 0.0
@@ -208,8 +211,10 @@ func aim_point() -> Vector3:
 
 func _powers(dt: float) -> void:
 	var hurry := 2 if Game.has("deadline") and hp < max_hp * 0.35 else 1
+	var wx: Dictionary = Weather.K[Weather.I.here]
 	for p in Game.powers:
-		p.tick(dt)
+		p.tick(dt * wx.get("rate", 1.0))
+		if wx.has("mana"): p.mana = minf(p.mana + p.pot.regen * p.regen_mult * wx.mana * dt, p.pot.mana)
 		if hurry > 1: p.wait_cast = maxf(p.wait_cast - dt, 0.0); p.wait_rech = maxf(p.wait_rech - dt, 0.0)
 	if down or Game.ui_open or not (has_control() or not bot.is_empty()): return
 	var near := 0
@@ -235,7 +240,7 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	var dir := (ap - mz).normalized()
 	if dir.dot(look_dir()) < 0.3: dir = look_dir()
 	var af: Dictionary = pw.pot.affix; var k: String = af.get("k", "")
-	var pr := [i, tree, mz, dir, randi(), Game.dmg_mult(), 1.3 if k == "speed" else 1.0, 1.25 if k == "size" else 1.0, pw.pot.spread, Game.stat("crit") + (0.12 if k == "crit" else 0.0)]
+	var pr := [i, tree, mz, dir, randi(), Game.dmg_mult(), 1.3 if k == "speed" else 1.0, 1.25 if k == "size" else 1.0, pw.pot.spread + Weather.K[Weather.I.here].get("spread", 0.0), Game.stat("crit") + (0.12 if k == "crit" else 0.0)]
 	send(pr, af); fx.shot(tree, pr, af); _recoil(tree, dir)
 	rig.arm["l" if i == 0 else "r"] = 1.0
 	var el: int = tree[1][0][0]
@@ -276,9 +281,10 @@ static func ctx(pr: Array, auth: bool, src: Node3D, affix := {}) -> Dictionary:
 
 # ------------------------------------------------------------------ damage
 func hurt(dmg: float, el: int, kb: Vector3, src, dot := false) -> void:
-	if down or god or not Game.playing: return
+	if down or god or not Game.playing or (el != 0 and fx.immune(el, dmg, dot)): return
 	if not dot and (iframe > 0.0 or (dmg > 0.0 and fx.blocks())): return
 	if not dot and Game.has("space"): dmg *= 1.3
+	dmg *= Weather.I.boost(el, global_position, Game.has("umbrella")) * (1.0 - minf(Game.stat("eres"), 0.75) if el & 15 else 1.0)
 	dmg *= maxf(1.0 - Game.stat("armor"), 0.3) * (0.5 if Game.buff.soup > 0.0 else 1.0)
 	if dmg <= 0.0: velocity += kb; return
 	if not dot:
@@ -294,18 +300,19 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false) -> void:
 		velocity += kb; hurt_t = 0.0; flow = 0.0
 		rig.fx(1.0, Color(0, 0, 0, 0)); Sfx.play("hurt", -6.0); Fx.I.add_shake(clampf(dmg * 0.018, 0.1, 0.6))
 		if is_instance_valid(src): hurt_dirs.append([(src.global_position - global_position).normalized(), 0.0])
-		if el & Mods.FIRE and wet_t <= 0.0 and not Game.has("hotshoe"): burn = 2.5
+		if el & Mods.FIRE and wet_t <= 0.0 and not Game.has("hotshoe"): burn = 2.5 / Weather.K[Weather.I.here].get("burn", 1.0)
 		if el & Mods.TOX: tox = 4.0
 		if el & Mods.ICE: chill = minf(chill + 0.45, 1.0)
 		if el & Mods.WET: wet_t = 4.0; burn = 0.0
 	else: hurt_t = minf(hurt_t, 3.0)
+	if Weather.I.here == "blood" and not dot and is_instance_valid(src) and src is Enemy: Net.to_host("bite", [src.eid, dmg])
 	if hp <= 0.0: _die()
 	elif not dot: fx.was_hit()
 
 func heal(v: float, show: bool) -> void:
 	if down: return
 	var was := hp
-	hp = minf(hp + v, max_hp)
+	hp = minf(hp + v * Asc.heal(), max_hp)
 	if show and hp - was >= 1.0: Fx.number(center() + Vector3.UP, hp - was, Color("7dff9a"), false, "+%d" % roundi(hp - was)); for i in 4: Fx.p(center() + Fx.rv() * 0.6, Vector3(0, 2.2, 0), Color("7dff9a"), 0.6, 0.2, 0.02)
 
 func _status(dt: float) -> void:
@@ -315,12 +322,28 @@ func _status(dt: float) -> void:
 		if dead_t <= 0.0: respawn()
 		return
 	wet_t = maxf(wet_t - dt, 0.0); chill = maxf(chill - dt * 0.35, 0.0)
-	if World.I.rain > 0.5 and global_position.y > 0: wet_t = maxf(wet_t, 0.5)
+	_exposed(dt)
 	if is_on_floor() and World.I.lava(global_position.x, global_position.z) and not Game.has("hotshoe") and not god: burn = 2.0; hurt(16.0 * dt, 1, Vector3.ZERO, null, true)
 	if burn > 0.0: burn -= dt; hurt(4.5 * dt, 1, Vector3.ZERO, null, true)
 	if tox > 0.0: tox -= dt; hurt(2.6 * dt, 8, Vector3.ZERO, null, true)
-	var r := Game.stat("hps") + (max_hp * 0.05 if hurt_t > 6.0 else 0.0)
-	if r > 0.0 and hp > 0: hp = minf(hp + r * dt, max_hp)
+	var r: float = Game.stat("hps") + (max_hp * 0.05 if hurt_t > 6.0 else 0.0) + max_hp * Weather.K[Weather.I.here].get("heal", 0.0)
+	if r > 0.0 and hp > 0: hp = minf(hp + r * dt * Asc.heal(), max_hp)
+
+var roof_t := 0.0; var roofed := false; var cold := 0.0
+func _exposed(dt: float) -> void:
+	## Being out in it.
+	var w: Dictionary = Weather.K[Weather.I.here]
+	if w.get("dry", false): wet_t = 0.0
+	if not w.has("wet") and not w.has("cold"): cold = maxf(cold - dt, 0.0); return
+	roof_t -= dt
+	if roof_t <= 0.0: roof_t = 0.3; roofed = Weather.roof(center() + Vector3.UP)
+	if roofed or Game.has("umbrella") or Enemies.I.in_town(global_position) and w.has("cold"): cold = maxf(cold - dt * 2.0, 0.0); return
+	if w.has("wet"): wet_t = maxf(wet_t, 0.5); burn = 0.0
+	if not w.has("cold"): return
+	var warm := burn > 0.0 or Combat.I.zones.any(func(z): return z.kind == "fire" and z.pos.distance_to(global_position) < z.r + 4.0)
+	cold = clampf(cold + dt * (-1.5 if warm else (1.0 if Vector2(velocity.x, velocity.z).length() < 5.0 else -0.6)), 0.0, 5.0)
+	if cold > 1.0 and not Game.has("frost"): chill = maxf(chill, minf((cold - 1.0) / 2.5, 1.0))
+	if cold > 3.5 and not god: hurt(4.0 * Asc.weather() * dt, 2, Vector3.ZERO, null, true)
 
 func _die() -> void:
 	if Game.stat("insure") > 0.0 and insure_cd <= 0.0:

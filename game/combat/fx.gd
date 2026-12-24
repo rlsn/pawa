@@ -69,10 +69,10 @@ static func p(pos: Vector3, vel: Vector3, col: Color, life: float, s0: float, s1
 func _put(mm: MultiMesh, i: int, t: Transform3D, col: Color, how: Color) -> void:
 	mm.set_instance_transform(i, t); mm.set_instance_color(i, col); mm.set_instance_custom_data(i, how)
 
-static func air(pos: Vector3, vel: Vector3, col: Color, life: float, s0: float, s1: float, add := 1.0, stretch := 0.0) -> void:
+static func air(pos: Vector3, vel: Vector3, col: Color, life: float, s0: float, s1: float, add := 1.0, stretch := 0.0, shape := 0.0, spin := 0.0) -> void:
 	var f := I
 	f.wi = (f.wi + 1) % NW
-	f._put(f.wm, f.wi, Transform3D(vel, Vector3(f.now, life, 0.0), Vector3(s0, s1, 0.0), pos), col, Color(add, 0.0, stretch, 0.0))
+	f._put(f.wm, f.wi, Transform3D(vel, Vector3(f.now, life, 0.0), Vector3(s0, s1, 0.0), pos), col, Color(add, spin, stretch, shape))
 
 static func rv() -> Vector3:
 	return Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized()

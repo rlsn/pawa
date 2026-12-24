@@ -32,7 +32,7 @@ func do_see() -> Dictionary:
 	var open: Dictionary = Game.poi.open_left()
 	for k in open: left[str(k)] = snappedf(open[k], 0.1)
 	var said := notes; notes = []
-	return {"me": Net.my_id, "pid": P.pid, "host": Net.is_host, "online": Net.online, "room": Net.room, "retry": Net.retrying(), "peers": Net.peers.size(), "pups": Game.puppets.size(), "ids": ids, "tod": World.I.tod, "rain": World.I.rain_target, "dry": Enemies.I.dry,
+	return {"me": Net.my_id, "pid": P.pid, "host": Net.is_host, "online": Net.online, "room": Net.room, "retry": Net.retrying(), "peers": Net.peers.size(), "pups": Game.puppets.size(), "ids": ids, "tod": World.I.tod, "rain": Weather.I.kind[0], "dry": Enemies.I.dry,
 		"boss": {} if b == null else {"id": b.eid, "phase": b.phase, "arena": [snappedf(b.arena.x, 0.1), snappedf(b.arena.z, 0.1)], "hp": snappedf(b.hpf, 0.001), "party": b.party, "credit": b.credit.keys(), "saved": b.saved.get("credit", {}).keys()},
 		"arcs": Game.poi.arcs.keys().map(func(k): return [k, Game.poi.arcs[k].left, Game.poi.arcs[k].ids.size()]), "open": left, "camps": Enemies.I.camps.filter(func(c): return c.live).map(func(c): return [c.id, c.left.size()]),
 		"gold": Game.gold, "owing": Game.poi.pend.size(), "ground": Game.drops.shared.keys(), "inv": Game.inv.get("spark", 0), "said": said, "bosses": Game.bosses_down.keys()}
@@ -53,7 +53,7 @@ func do_ghost() -> bool: var e := Enemy.new(); Enemies.I.add_child(e); Enemies.I
 func do_wipe() -> bool:
 	for e in Enemies.I.units.duplicate(): Enemies.I.despawn(e)
 	return true
-func do_weather(tod: float, rain: float) -> bool: World.I.tod = tod; World.I.rain_target = rain; World.I.gt += 3600.0; return true      # this one has been playing for an hour longer
+func do_weather(tod: float, k: String) -> bool: World.I.tod = tod; Weather.I.kind[0] = k; Weather.I.left[0] = 500.0; World.I.gt += 3600.0; return true      # this one has been playing for an hour longer
 func do_poi(t: String, k: int) -> int:
 	for id in Game.poi.nodes:
 		var d: Dictionary = Game.poi.nodes[id].d

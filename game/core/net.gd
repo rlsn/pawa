@@ -4,6 +4,7 @@ extends Node
 ## Offline, this node is its own host, so solo and co-op run the same code.
 
 signal joined
+signal locked(code: String)      # that room wants a password
 signal lost(reason: String)
 signal peer_in(id: int)
 signal peer_out(id: int)
@@ -18,6 +19,9 @@ var is_host := true
 var my_id := 1
 var host_id := 1
 var room := ""
+var title := ""                    # what the room is called
+var asc := 0                       # its ascension level, fixed when it was made
+var pass_word := ""                # what we got in with, for the invite link. Never saved
 var peers := {}                    # id -> {name, color}
 var ping_ms := 0
 signal ponged
@@ -37,7 +41,7 @@ var retry_t := 0.0
 var _key := "%08x%08x" % [randi(), randi()]     # tells the server that a returning player and a dead line are the same person
 var _seen := 0
 # only the host may say these: a host that slept through being replaced must not talk over the new one
-const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "tele", "line", "ring", "ezone", "bact", "espl", "camp", "opened", "taken", "sold", "stock", "nodeal", "world", "wsync"]
+const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "tele", "line", "ring", "ezone", "bact", "espl", "camp", "opened", "taken", "sold", "stock", "nodeal", "world", "wsync", "weather", "wx"]
 
 func _ready() -> void: process_mode = Node.PROCESS_MODE_ALWAYS
 
@@ -78,11 +82,15 @@ func default_url() -> String:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--ws="): return a.trim_prefix("--ws=")
 	return "ws://localhost:8090/ws"
 
-func join(url: String, code: String, pname: String, color: int, back := false) -> void:
+static func version() -> String: return str(ProjectSettings.get_setting("application/config/version", "dev"))
+
+func join(url: String, code: String, pname: String, color: int, opts := {}, back := false) -> void:
+	## opts: {"pass": password} to join, {"new": {"name", "pass", "asc"}} to make a room.
 	leave()
 	if not back: forget()
-	_join = {"url": url, "name": pname, "color": color}
-	_hello = {"t": "join", "room": code, "name": pname, "color": color, "v": 1, "key": _key, "back": back}
+	pass_word = opts.new.get("pass", "") if opts.has("new") else opts.get("pass", "")
+	_join = {"url": url, "name": pname, "color": color, "pass": pass_word}
+	_hello = {"t": "join", "room": code, "name": pname, "color": color, "v": 1, "ver": version(), "key": _key, "back": back}; _hello.merge(opts)
 	ws = WebSocketPeer.new()
 	ws.inbound_buffer_size = 1 << 20
 	ws.outbound_buffer_size = 1 << 20
@@ -96,8 +104,14 @@ func rejoin() -> void:
 	## Back into the last room, asked for from the pause menu.
 	if last.is_empty() or online: return
 	tries = RETRY.size() - 1; by_hand = true; _retry()
-func _retry() -> void: join(last.url, last.room, last.name, last.color, true)
+func _retry() -> void:
+	## With what the room was like: when everybody lost the line at once, the first one back opens it again.
+	join(last.url, last.room, last.name, last.color, {"pass": last.pass, "new": {"name": last.title, "pass": last.pass, "asc": last.asc}}, true)
 func forget() -> void: last = {}; tries = -1; by_hand = false
+
+func tell(bosses: Array) -> void:
+	## For the room list. Only the host is listened to.
+	if ws and online and is_host: ws.send_text(JSON.stringify({"t": "info", "bosses": bosses}))
 
 func ping() -> void:      # answers with ponged
 	if ws and online: _ping_t = 2.0; ws.send_text(JSON.stringify({"t": "ping", "c": Time.get_ticks_msec()}))
@@ -105,7 +119,7 @@ func ping() -> void:      # answers with ponged
 func leave() -> void:
 	if ws: ws.close()
 	ws = null
-	online = false; connecting = false; is_host = true; my_id = 1; host_id = 1; room = ""; quiet = 0.0; _hello = {}
+	online = false; connecting = false; is_host = true; my_id = 1; host_id = 1; room = ""; title = ""; asc = 0; quiet = 0.0; _hello = {}
 	peers.clear()
 
 func _drop(reason: String, refused := false) -> void:
@@ -155,8 +169,9 @@ func _ctl(s: String) -> void:
 	if not m is Dictionary: return
 	match m.get("t", ""):
 		"welcome":
-			my_id = int(m.id); host_id = int(m.host); is_host = my_id == host_id; room = str(m.room)
-			online = true; connecting = false; last = _join.duplicate(); last["room"] = room
+			if not m.has("asc"): _drop("The room server is being updated. Try again in a few minutes"); return      # it would lose the password and the ascension level
+			my_id = int(m.id); host_id = int(m.host); is_host = my_id == host_id; room = str(m.room); title = str(m.get("name", "")); asc = clampi(int(m.get("asc", 0)), 0, 10)
+			online = true; connecting = false; last = _join.duplicate(); last.merge({"room": room, "title": title, "asc": asc})
 			for p in m.peers: peers[int(p.id)] = {"name": str(p.name), "color": int(p.color)}
 			joined.emit(); tries = -1; by_hand = false
 		"in":
@@ -168,6 +183,9 @@ func _ctl(s: String) -> void:
 			host_id = int(m.id); is_host = host_id == my_id
 			host_changed.emit()
 		"pong": ping_ms = Time.get_ticks_msec() - int(m.c); ponged.emit()
+		"locked":
+			if tries >= 0: _drop("That room has a password.", true); return      # somebody else has opened that code since
+			var c := str(m.get("room", "")); leave(); locked.emit(c)
 		"error":
 			var r := str(m.get("msg", "Refused"))
 			_drop(r, true)

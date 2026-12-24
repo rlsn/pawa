@@ -45,6 +45,7 @@ const S = {
   doors: () => { const f = lp(), g = lp(), o = osc(); return mk(0.6, t => { const n = nz(); return (n - f(n, 1800)) * 0.5 * Math.min(1, t * 30) * Math.exp(-t * 6) + g(nz(), 500) * 2.4 * env(Math.max(0, t - 0.34), 0.001, 0.05) * (t > 0.34 ? 1 : 0) + o(95) * (t > 0.34 ? env(t - 0.34, 0.001, 0.05) : 0); }); },
   chime: () => { const a = osc(), b = osc(), c = osc(), d = osc(); return mk(1.6, t => env(t, 0.004, 0.35) * (a(880) + b(1760) * 0.3) * (t < 0.42 ? 1 : 0.35) + (t > 0.42 ? env(t - 0.42, 0.004, 0.5) * (c(698.5) + d(1397) * 0.3) : 0)); },
   slot: () => { const o = osc(), f = lp(); return mk(0.1, t => env(t, 0.001, 0.02) * (o(660, 'tri') + f(nz(), 2200))); },
+  thunder: () => { const f = lp(), g = lp(), o = osc(); return mk(2.6, t => env(t, 0.002, 0.05) * nz() * 1.1 + f(nz(), 900 * Math.exp(-t * 2.4) + 90) * 2.4 * env(t, 0.004, 0.55) * (0.65 + 0.35 * Math.sin(t * 23 + Math.sin(t * 7) * 3)) + g(nz(), 130) * 3.0 * env(Math.max(0, t - 0.25), 0.1, 0.7) + o(46) * 0.4 * env(t, 0.02, 0.5)); },
 };
 for (const k in S) wav(k, S[k]());
 

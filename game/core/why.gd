@@ -34,7 +34,7 @@ const SAYS := {
 	"does": ["shot", "Not in the damage numbers: {0}."], "fly": ["shot", "Changes how shots fly, not how hard they hit."],
 }
 ## What a build also does and no damage number counts.
-const TAGS := {"burn": "burns", "chill": "chills and freezes", "poison": "poisons", "wet": "soaks", "oil": "spreads oil", "bounce": "bounces off walls and ground, never off monsters", "home": "finds its target", "push": "knocks back", "steal": "heals you per hit",
+const TAGS := {"storm": "calls a thunderstorm", "weather": "takes on the element of the weather", "burn": "burns", "chill": "chills and freezes", "poison": "poisons", "wet": "soaks", "oil": "spreads oil", "bounce": "bounces off walls and ground, never off monsters", "home": "finds its target", "push": "knocks back", "steal": "heals you per hit",
 	"move": "moves you", "pull": "pulls them together", "trail": "leaves a trail", "phase": "goes through walls", "critif": "crits when the target is prepared", "sometimes": "pays off on weak or frozen targets", "near": "only reaches what is close", "shield": "blocks shots", "slow": "slows them", "heal": "heals"}
 const CAP_NAME := {"dmul": "Damage", "size": "Size", "smul": "Speed", "lmul": "Lifetime", "expl": "Blast", "split": "Splitting", "chain": "Chaining", "steal": "Healing per hit", "bounce": "Bounces", "crit": "Crit chance", "rec": "Recoil"}
 

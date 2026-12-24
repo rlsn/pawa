@@ -386,6 +386,7 @@ func _gaps(o: Vector3) -> void:
 		await _pack(o, q[1]); await _hold(q[0], 9.0); var r: float = Game.dps_now / maxf(Game.expected(), 1.0); check("E4 holding %s at %d: promised %d, measured %d (%s)" % ["+".join(q[0]), q[1], Game.expected(), Game.dps_now, Game.gap()], r > 0.65 and r < 1.4 and (Game.gap() == "" or Hud.GAP.has(Game.gap())))
 	await _pack(o, 1); await _hold(["slash"], 6.0); var near := Game.gap(); Enemies.I.units[0].position.z -= 12.0; await _hold(["slash"], 6.0); check("E4 out of range is called out (%s, then %s)" % [near, Game.gap()], Game.gap() == "range")
 	await _pack(o, 1); await _hold(["spark"], 6.0, P.center() + Vector3(30, 6, -10)); check("E4 so is missing (%s)" % Game.gap(), Game.gap() == "miss")
+	Weather.I.set_all("heat"); await _pack(o, 1); await _hold(["fire"], 6.0); check("E4 and the weather (%s, %.2f)" % [Game.gap(), Game.dps_now / maxf(Game.expected(), 1.0)], Game.gap() == "sky"); Weather.I.set_all("clear")
 	await _pack(o, 5); check("E4 and are counted as a group", Game.in_group() and Game.group.size() == Power.PACK.size())
 
 # ------------------------------------------------------------------ does each module do what its text says?

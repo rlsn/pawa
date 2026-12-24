@@ -77,6 +77,10 @@ wu = read("ui/why_ui.gd")
 for x in re.findall(STR, table("VERDICT", wu)) + re.findall(r'\["([A-Z][^"]*)", "?[%s]', wu) + re.findall(r'\["([A-Z][^"]*)", (?:str|Loc)', wu): add(x, "verdict")
 for x in re.findall(r'": ' + STR, table("GAP", read("ui/hud.gd"))): add(x, "practice")
 add("Nothing hurts you: on", "practice"); add("Nothing hurts you: off", "practice"); add("Remove all targets", "practice")
+for n, d in re.findall(r'\{"n": ' + STR + r', "d": ' + STR, read("world/weather.gd")): add(n, "weather"); add(d, "weather")
+for x in sum(re.findall(r'\[' + STR + ", " + STR + r"\],", re.search(r"RULES := \[(.*?)\n\]", read("core/asc.gd"), re.S)[1]), ()): add(x, "ascension")
+for x in ["In many places", "Only in one place"] + re.findall(r'\["\w+", ' + STR + r", [01]\.0\]", mus): add(x, "museum")
+for x in ["Wrong password", "Too many wrong passwords. Wait a minute", "That room runs another version of the game. Reload the page and try again", "Too many rooms from your network. Close one first", "The room server is being updated. Try again in a few minutes"]: add(x, "net")
 for junk in ("{0} {1}",): pass
 
 if "--list" in sys.argv:

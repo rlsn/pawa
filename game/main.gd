@@ -12,7 +12,7 @@ func _ready() -> void:
 	ui.on_start = start; ui.on_quit = to_title; ui.on_color = _restyle
 	var w := World.new(); add_child(w)
 	await w.setup(ui.progress)
-	add_child(Fx.new()); add_child(Combat.new()); add_child(Enemies.new())
+	add_child(Fx.new()); add_child(Combat.new()); add_child(Enemies.new()); add_child(Weather.new())
 	Game.drops = Drops.new(); add_child(Game.drops)
 	await ui.progress(0.9, "Bribing the shopkeepers")
 	Game.poi = Pois.new(); add_child(Game.poi)
@@ -32,7 +32,7 @@ func _dummies() -> void:
 
 func start(mode: String, code: String) -> void:
 	if mode in ["solo", "practice"]: _begin(); return
-	Net.join(Net.default_url(), code if mode == "join" else "", Game.pname, Game.color)
+	Net.join(Net.default_url(), code if mode == "join" else "", Game.pname, Game.color, ui.menu.lobby.opts(mode, code))
 
 func _joined() -> void:
 	var back := false
@@ -52,7 +52,7 @@ func _begin() -> void:
 	var c := Geo.CITY; p.yaw = atan2(p.global_position.x - c.x, p.global_position.z - c.y)
 	for q in World.I.data.poi: if q.t == "station" and q.n == Geo.TOWNS[0].n: Game.stations[q.n] = true
 	hero.visible = false; World.I.tod = 0.36
-	Enemies.I.paused = Game.practice; Game.drops.clear()
+	Enemies.I.paused = Game.practice; Game.drops.clear(); Weather.I.reset()
 	if Game.practice:            # face the training dummies
 		var c0 := Vector3.ZERO; var n := 0
 		for q in World.I.data.poi: if q.t == "dummy": c0 += q.p; n += 1
