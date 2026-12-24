@@ -58,12 +58,11 @@ static func _monsters() -> Array:
 	## Bosses in the order you meet them, then monsters by the level of where they live.
 	var l := EnemyDB.E.keys().filter(func(k): return k != "dummy"); var at := {}; for i in l.size(): at[l[i]] = Geo.LEVEL[EnemyDB.E[l[i]].b[0]] * 100 + i
 	l.sort_custom(func(a, b): return at[a] < at[b])
-	return Geo.ARENAS.map(func(a): return a.boss) + l + ["dummy"]
+	return (Geo.ARENAS + Geo.HIDDEN).map(func(a): return a.boss) + l + ["dummy"]
 static func _mon_name(id: String) -> String: return Loc.t(Geo.BOSS_NAME[id]) if BossDB.B.has(id) else Loc.t(EnemyDB.E[id].n)
 static func _biome(id: String) -> int:
 	if not BossDB.B.has(id): return -1 if EnemyDB.E[id].b.is_empty() else EnemyDB.E[id].b[0]
-	for a in Geo.ARENAS: if a.boss == id: return a.b
-	return -1
+	return Geo.arena(id).b
 
 # ------------------------------------------------------------------ stage
 func _build(t: String, id: String, el := -1) -> Node3D:
@@ -91,7 +90,7 @@ func _build(t: String, id: String, el := -1) -> Node3D:
 			var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = mat_of(Kit.SUN); n.add_child(mi)
 			for s in [1, -1]: var sp := Sprite3D.new(); sp.texture = Icons.tex(OverUi.icon(id)); sp.pixel_size = 1.2 / 96.0; sp.position = Vector3(0, 1.5, 0.125 * s); sp.rotation.y = 0.0 if s > 0 else PI; sp.double_sided = false; sp.shaded = false; n.add_child(sp)
 		"wx":      # a piece of country under a glass bell of its own
-			var m := Mk.new(); var d: Dictionary = Weather.K[id]; var c: Color = d.c; var own := Weather.OWN.find(id); var land: Color = Geo.BIOME_COLOR[own] if own >= 0 else Color("7fc45a")
+			var m := Mk.new(); var d: Dictionary = Weather.K[id]; var c: Color = d.c; var own := Weather.home(id); var land: Color = Geo.BIOME_COLOR[own] if own >= 0 else Color("7fc45a")
 			m.cyl(Vector3(0, 0.42, 0), 1.25, 1.2, 0.2, land, 28); m.cyl(Vector3(0, 0.2, 0), 1.2, 0.8, 0.26, Color("7a5a40"), 28)
 			var tc := Color("3f8a4f") if own < 0 or own < 2 else land.darkened(0.35)
 			for q in [[-0.6, 0.25, 1.0], [0.72, -0.2, 0.8], [0.1, -0.75, 0.65]]: m.cyl(Vector3(q[0], 0.52 + 0.16 * q[2], q[1]), 0.05, 0.05, 0.32 * q[2], Color("6b4a33"), 6); m.cyl(Vector3(q[0], 0.52 + 0.55 * q[2], q[1]), 0.26 * q[2], 0.02, 0.6 * q[2], tc, 7)
@@ -240,7 +239,7 @@ func _wall(m: Rect2) -> void:
 			tags.append([Loc.t("World boss") if BossDB.B.has(pick.mon) else Loc.t("Monster"), Kit.HOT]); if b >= 0: tags.append([Loc.t(Geo.BIOME_NAME[b]), Geo.BIOME_COLOR[b]])
 		"mod": var d := Mods.get_mod(pick.mod); name = Loc.t(d.name); col = Mods.RARITY_COLOR[d.rar]; note = Loc.t(d.desc); tags = [[Loc.t(Mods.RARITY_NAME[d.rar]), col], [Loc.t(Mods.TYPE_NAME[d.type]), Mods.TYPE_COLOR[d.type]]] + ([[Loc.t("MELEE"), Kit.SUN]] if Mods.melee(d) else [])
 		"perk": var pk: Array = Game.PERKS[pick.perk]; name = Loc.t(pk[0]); col = Kit.SUN; note = Loc.t(pk[1]); tags = [[Loc.t("Perk"), Kit.SUN]] + ([[Loc.t("Yours"), Kit.MINT]] if Game.has(pick.perk) else [])
-		"wx": var wk: Dictionary = Weather.K[pick.wx]; var own := Weather.OWN.find(pick.wx); name = Loc.t(wk.n); col = wk.c; note = Loc.t(wk.d); tags = [[Loc.t("Weather"), col], [Loc.t(Geo.BIOME_NAME[own]), Geo.BIOME_COLOR[own]] if own >= 0 else [Loc.t("Shared"), Color.WHITE]]
+		"wx": var wk: Dictionary = Weather.K[pick.wx]; var own := Weather.home(pick.wx); name = Loc.t(wk.n); col = wk.c; note = Loc.t(wk.d); tags = [[Loc.t("Weather"), col], [Loc.t(Geo.BIOME_NAME[own]), Geo.BIOME_COLOR[own]] if own >= 0 else [Loc.t("Shared"), Color.WHITE]]
 		"use": var it := _item(pick.use); name = Loc.t(it[0]); col = it[2]; note = Loc.t(it[1]); tags = [[Loc.t("Consumable") if pick.use != "heart" else Loc.t("Works at once"), col]]
 		"pot":
 			var p := _pot(); name = Loc.pot(p.name); col = Mods.RARITY_COLOR[p.rar]; tags = [[Loc.t(Mods.RARITY_NAME[p.rar]), col], [Loc.t("Potential"), Kit.VIO]]

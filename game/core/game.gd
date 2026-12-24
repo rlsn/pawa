@@ -169,7 +169,7 @@ func _unpack(t: String) -> void:
 	var d = JSON.parse_string(t)
 	if not d is Dictionary or not d.has("powers"): return
 	for k in settings: settings[k] = d.get("settings", {}).get(k, settings[k])
-	color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); gold = int(d.get("gold", 0)); perks = d.get("perks", []); owed = int(d.get("owed", 0)); asc = clampi(int(d.get("asc", 0)), 0, Asc.TOP); hearts = int(d.get("hearts", 0)); won = d.get("won", false) and d.get("bosses", {}).size() >= Geo.ARENAS.size()
+	color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); gold = int(d.get("gold", 0)); perks = d.get("perks", []); owed = int(d.get("owed", 0)); asc = clampi(int(d.get("asc", 0)), 0, Asc.TOP); hearts = int(d.get("hearts", 0)); won = d.get("won", false) and main_count(d.get("bosses", {})) >= Geo.ARENAS.size()
 	var gone := perks.filter(func(k): return not PERKS.has(k)); perks = perks.filter(func(k): return PERKS.has(k)); owed += gone.size()      # a perk that no longer exists is a new choice
 	inv = {}
 	for k in d.inv: if not Mods.get_mod(k).is_empty(): inv[k] = int(d.inv[k])
@@ -210,7 +210,8 @@ func target(id: String) -> void:
 	## Put something to shoot at in front of the player. Bosses get their own arena.
 	var p := player.global_position + player.aim_flat() * 13.0
 	if BossDB.B.has(id):
-		clear_targets(); for a in Geo.ARENAS: if a.boss == id: p = Vector3(a.p.x, World.I.height(a.p.x, a.p.y), a.p.y)
+		clear_targets(); var a := Geo.arena(id); if a.p.x > 1900.0: Realms.I.ensure(Geo.realm_at(a.p.x, a.p.y))
+		p = Vector3(a.p.x, World.I.height(a.p.x, a.p.y), a.p.y)
 		var at := p + Vector3(0, 0, 30); at.y = World.I.height(at.x, at.z) + 0.4; player.teleport(at); player.yaw = 0.0; player.pitch = 0.0; Enemies.I.spawn("boss:" + id, p, 0.0); return
 	p.y = World.I.height(p.x, p.z); if EnemyDB.E[id].ai == "fly": p.y += 4.0
 	if id == "dummy": Enemies.I.spawn("dummy", p, 0.0, -1, [""]); Fx.shell(p + Vector3.UP, 3.0, Color.WHITE, 0.3); return
@@ -249,8 +250,9 @@ func shot_add() -> Dictionary:
 	if has("ads"): a.home = 5.5
 	if has("rubber"): a.bounce = 2
 	return a
-func tier() -> int: return bosses_down.size()
-func finale_locked() -> bool: return bosses_down.size() < Geo.ARENAS.size() - 1 and not bosses_down.has("algorithm")
+func tier() -> int: return main_count(bosses_down)
+static func main_count(d: Dictionary) -> int: return Geo.ARENAS.reduce(func(n, a): return n + int(d.has(a.boss)), 0)      # the hidden ones do not count
+func finale_locked() -> bool: return tier() < Geo.ARENAS.size() - 1 and not bosses_down.has("algorithm")
 
 func touch() -> void:
 	recompute(); changed.emit(); _build_dirty = 0.4
@@ -396,12 +398,12 @@ func _boss_dead(b: Boss) -> void:
 	var mine: bool = not my_bosses.has(b.type) and (first or player.global_position.distance_to(b.global_position) < 160.0)      # each boss pays everyone one perk, once
 	if mine: my_bosses[b.type] = true; Count.say("boss", {"b": b.type, "t": int(stats.time / 60.0), "mods": modules_owned()})      # how long it took and what they had by then
 	bosses_down[b.type] = true; stats.bosses += 1; Net.tell(bosses_down.keys())
-	banner.emit(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Loc.f("{0} of {1} world bosses down", [bosses_down.size(), Geo.ARENAS.size()]), Color("ffd23f"))
+	banner.emit(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Loc.f("{0} of {1} world bosses down", [tier(), Geo.ARENAS.size()]) if Geo.arena(b.type).p.x < 1900.0 else Loc.t("Hardly anybody knows it was there"), Color("ffd23f"))
 	Sfx.play("victory", 0.0); if Net.online: event(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Color("ffd23f"))
 	boss = null; boss_changed.emit()
 	if mine:
 		owed += 2 if has("second") else 1; offer(3.5)
-	if bosses_down.size() >= Geo.ARENAS.size() and not won:
+	if tier() >= Geo.ARENAS.size() and not won:
 		won = true
 		get_tree().create_timer(6.0).timeout.connect(func(): victory.emit())
 	save()

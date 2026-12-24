@@ -54,7 +54,7 @@ func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> v
 	maxhp = health(t) * (1.0 + 0.05 * Game.tier()) * (1.0 + 0.75 * (n - 1)) * Asc.hp(true); hp = maxhp
 	dm = 0.85 * (1.0 + 0.075 * (Geo.boss_level(t) - 1)) * Asc.dmg()
 	arena = p; home = p; position = p; net_pos = p; last_pos = p
-	for a in Geo.ARENAS: if a.boss == t: arena_r = a.r
+	arena_r = Geo.arena(t).r
 	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.1, "rech": 0.1, "mana": 99999, "regen": 9999, "cap": 16, "spread": 2.0, "always": "", "affix": {}}, [])
 	_model()
 	if t != "gridlock": _hitbox(rad, half)

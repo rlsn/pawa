@@ -31,7 +31,7 @@ func stops() -> Array:
 	## [id, label, detail, callback]
 	if mode == "title":
 		var s: Dictionary = Game.stats; var old: bool = s.time > 60.0
-		var l := [["solo", "Continue" if old else "Play solo", Loc.f("{0} of {1} bosses   {2} min", [Game.my_bosses.size(), Geo.ARENAS.size(), int(s.time / 60.0)]) if old else Loc.t("The whole world, just you"), func(): ui.go("solo", "")]]
+		var l := [["solo", "Continue" if old else "Play solo", Loc.f("{0} of {1} bosses   {2} min", [Game.main_count(Game.my_bosses), Geo.ARENAS.size(), int(s.time / 60.0)]) if old else Loc.t("The whole world, just you"), func(): ui.go("solo", "")]]
 		l.append(["new", "New game", Loc.t("Start over at the ascension level you choose") if old else Loc.t("Choose how hard it is, from 0 to 10"), func(): _side("new")])
 		l.append_array([
 			["join", "Multiplayer", Loc.t("Find a room, open your own, or type a code"), func(): _multi()],

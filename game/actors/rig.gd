@@ -484,13 +484,15 @@ func _flutter(dt: float, run: float, grounded: bool, vy: float) -> void:
 		rot("featherl", Vector3(0, -0.45 + 0.2 * f, -f)); rot("featherr", Vector3(0, 0.45 - 0.2 * f, f))
 	if parts.has("balloon"): rot("balloon", Vector3(0.12 + 0.75 * wind + sin(t * 1.3) * 0.05 - parts.body.rotation.x, 0, sin(t * 1.7) * 0.07))
 
+var under := false             # below the surface, with room above and below
+var tilt := 0.0
 func _afloat(dt: float, speed: float, aim: float, side: float) -> void:
 	## Front crawl when moving, treading water when not. Blends over the walking pose already set.
 	crawl = move_toward(crawl, 1.0 if swim and speed > 1.6 and not busy else 0.0, dt * 3.2)
 	var f := smoothstep(0.0, 1.0, float_k); var c := smoothstep(0.0, 1.0, crawl) * f; var was := stroke
 	stroke += dt * lerpf(2.6, 4.2 + speed * 0.42, c); var s := sin(stroke)
 	# lie forward around the hips, just under the surface
-	rotation.x = -1.36 * c; position = Basis(Vector3.UP, rotation.y) * Vector3(0, 0.80, 0.86) * c
+	rotation.x = (-1.36 + tilt) * c; position = Basis(Vector3.UP, rotation.y) * Vector3(0, 0.80, 0.86) * c
 	parts.body.position.y = lerpf(parts.body.position.y, 0.88, f)
 	parts.body.rotation = parts.body.rotation.lerp(Vector3(lerpf(-0.10, 0.05, c), s * 0.34 * c, -side * 0.15 + sin(stroke * 0.5) * 0.05 * (1.0 - c)), f)
 	# face the way ahead, and roll out for air every other stroke
@@ -514,6 +516,9 @@ func _afloat(dt: float, speed: float, aim: float, side: float) -> void:
 		parts["shin" + n].rotation = parts["shin" + n].rotation.lerp(Vector3(lerpf(-0.75 - 0.5 * cos(ph * 1.6), -0.22 - 0.2 * fl, c), 0, 0), f)
 	parts.legl.position.y = 0.88; parts.legr.position.y = 0.88
 	if not is_inside_tree() or not is_visible_in_tree(): return
+	if under:
+		if randf() < dt * (3.0 + speed): Fx.p(global_position + Vector3.UP * 1.2 + Fx.rv() * 0.5, Vector3(randf_range(-0.4, 0.4), randf_range(1.5, 3.0), randf_range(-0.4, 0.4)), Color(0.8, 0.97, 1.0, 0.8), 1.4, randf_range(0.06, 0.16), 0.05)
+		return
 	var at := global_position; at.y = 0.06
 	if int(stroke / PI) != int(was / PI):        # a hand goes in
 		if crawl > 0.5:

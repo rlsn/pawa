@@ -488,7 +488,7 @@ func _step(p: Proj, dt: float) -> void:
 			_finish(p, h.normal, null); return
 	if _touch(p, p.pos, np): return
 	p.pos = np
-	if p.pos.y < -30.0 or p.pos.length() > 2200.0: p.dead = true
+	if p.pos.y < -30.0 or p.pos.length() > 6000.0: p.dead = true
 
 func _bounced(p: Proj) -> void: if p.c.get("add", {}).has("bounce"): p.dmg *= 1.25; p.xd *= 1.25      # Bouncy Castle
 
@@ -704,7 +704,7 @@ func add_zone(kind: String, pos: Vector3, r: float, ttl: float, dmg: float, by :
 		z.node.mesh = zone_mesh; mt.shader = zone_sh; z.node.material_override = mt
 		mt.set_shader_parameter("col", ZCOL[kind]); mt.set_shader_parameter("seed", randf() * 50.0)
 		mt.set_shader_parameter("mode", 1 if kind == "fire" else (2 if kind in ["heal", "slow"] else 0))
-		mt.set_shader_parameter("hug", 1.0 if absf(pos.y - World.I.height(pos.x, pos.z)) < 1.4 else 0.0)
+		mt.set_shader_parameter("hug", 1.0 if pos.x < 1900.0 and absf(pos.y - World.I.height(pos.x, pos.z)) < 1.4 else 0.0)
 	z.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	z.node.custom_aabb = AABB(Vector3(-1, -3, -1), Vector3(2, 6, 2))
 	add_child(z.node); z.node.position = pos + Vector3.UP * 0.08
@@ -774,7 +774,7 @@ func slow_at(p: Vector3) -> float:
 func _tele_node(pos: Vector3, r: float, col: Color, mode := 3) -> MeshInstance3D:
 	var n := MeshInstance3D.new(); n.mesh = zone_mesh; n.scale = Vector3(r, 1, r); n.position = pos + Vector3.UP * 0.1
 	var mt := ShaderMaterial.new(); mt.shader = zone_sh; mt.set_shader_parameter("mode", mode); mt.set_shader_parameter("col", col)
-	mt.set_shader_parameter("hug", 1.0 if absf(pos.y - World.I.height(pos.x, pos.z)) < 1.4 else 0.0)
+	mt.set_shader_parameter("hug", 1.0 if pos.x < 1900.0 and absf(pos.y - World.I.height(pos.x, pos.z)) < 1.4 else 0.0)
 	n.material_override = mt; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.custom_aabb = AABB(Vector3(-1, -5, -1), Vector3(2, 10, 2))
 	add_child(n)
 	return n

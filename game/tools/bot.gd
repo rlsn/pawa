@@ -69,6 +69,20 @@ func _ready() -> void:
 	await call("s_" + scene)
 	finish()
 
+func _realm(r: int, at := Vector3.INF, yaw := 0.0) -> void:
+	Realms.I.ensure(r); P.global_position = Realms.entry(r) if at == Vector3.INF else Realms.spot(r, at); P.velocity = Vector3.ZERO; P.yaw = yaw; P.pitch = -0.08; World.I.cam_pos = P.global_position; for i in 9: World.I.stream_props(P.global_position)
+
+func s_realmlook() -> void:
+	## What the three hidden places look like.
+	P.god = true; Enemies.I.paused = true; var r := 0; for a in OS.get_cmdline_user_args(): if a.begins_with("--r="): r = int(a.trim_prefix("--r="))
+	Weather.I.change([Geo.B.PLAINS, Geo.B.CLOUD, Geo.B.CAVE, Geo.B.DEEP][r], "clear", 900.0); await wait(0.5)
+	if r == 0:
+		go(0, 300); P.global_position = Vector3(40, 14, 320); P.yaw = 0.15; P.pitch = 0.62; await wait(0.6); await snap(); P.global_position = Vector3(376, 26, 660); P.yaw = PI; P.pitch = -0.5; await wait(0.25); await snap(); go(466, -350); P.global_position = Vector3(466, 44, -352); P.yaw = 0.0; await wait(0.8); await snap(); return
+	for q in {1: [[Vector3(0, 0, 204), 0.0], [Vector3(0, 0, -30), 0.0], [Vector3(-122, 0, 96), -0.9]], 2: [[Vector3(0, 0, 206), 0.0], [Vector3(-16, 0, 122), 0.4], [Vector3(0, 0, -40), 0.0], [Vector3(-100, 0, 66), 1.4]], 3: [[Vector3(0, 22, 186), 0.0], [Vector3(0, 8, -40), 0.0], [Vector3(-60, 10, 70), 0.3], [Vector3(30, 5, 45), 1.2]]}[r]:
+		_realm(r, q[0], q[1]); await wait(0.9); await snap()
+	print("  fps ", Engine.get_frames_per_second(), " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+	Game.ui.open_map(false); await wait(0.5); await snap()
+
 func s_ride() -> void:
 	var by := {}; for n in Game.poi.nodes.values(): if n.d.t == "station": by[n.d.n] = n.d; Game.stations[n.d.n] = true
 	var u: Ui = Game.ui
@@ -100,11 +114,15 @@ func snap() -> void:
 	await RenderingServer.frame_post_draw
 	var i := get_viewport().get_texture().get_image(); i.convert(Image.FORMAT_RGB8); i.resize(960, 540, Image.INTERPOLATE_BILINEAR); shots.append(i)
 
+func _tag() -> String:
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--r="): return a.trim_prefix("--r=")
+	return ""
+
 func finish() -> void:
 	if shots.is_empty(): get_tree().quit(); return
 	var n := shots.size(); var cols := 1 if n == 1 else 2; var sheet := Image.create(960 * cols, 540 * ceili(n / float(cols)), false, Image.FORMAT_RGB8)
 	for i in n: sheet.blit_rect(shots[i], Rect2i(0, 0, 960, 540), Vector2i((i % cols) * 960, int(i / cols) * 540))
-	sheet.save_jpg(ProjectSettings.globalize_path("res://").path_join("../shots/%s.jpg" % (scene + ("" if Loc.lang == "en" else "_" + Loc.lang))), 0.88)
+	sheet.save_jpg(ProjectSettings.globalize_path("res://").path_join("../shots/%s.jpg" % (scene + _tag() + ("" if Loc.lang == "en" else "_" + Loc.lang))), 0.88)
 	print("[%s] done  fps %d  draws %d  units %d  hp %d  kills %d  gold %d  inv %s" % [scene, Engine.get_frames_per_second(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), Enemies.I.units.size(), int(P.hp) if P else 0, Game.stats.kills, Game.gold, str(Game.inv)])
 	get_tree().quit()
 

@@ -50,4 +50,5 @@ func _process(dt: float) -> void:
 	position = position.lerp(tp, 1.0 - exp(-dt * 14.0)); rig.rotation.y = lerp_angle(rig.rotation.y, ty, 1.0 - exp(-dt * 14.0))
 	if down: rig.rotation.x = lerpf(rig.rotation.x, -PI * 0.5, dt * 8.0); return
 	rig.rotation.x = 0.0; rig.position = Vector3.ZERO
-	rig.animate(dt, Vector2(velocity.x, velocity.z).length(), ground or rig.swim, velocity.y, pitch if firing else 0.0, 0.0)
+	rig.under = position.x > 1900.0 and Geo.realm_at(position.x, position.z) == 3; rig.tilt = atan2(velocity.y, maxf(Vector2(velocity.x, velocity.z).length(), 1.0)) if rig.under else 0.0
+	rig.animate(dt, velocity.length() if rig.under else Vector2(velocity.x, velocity.z).length(), ground or rig.swim, velocity.y, pitch if firing else 0.0, 0.0)
