@@ -31,7 +31,7 @@ func _hidden(r: int) -> void:
 			"gacha": draw_circle(q, 7, Kit.INK, true, -1, true); draw_circle(q, 5, Color("ff8ac0"), true, -1, true)
 			"chest": if not Game.poi.opened.has(id) and Vector2(d.p.x - Game.player.global_position.x, d.p.z - Game.player.global_position.z).length() < 75.0: draw_circle(q, 6, Kit.INK, true, -1, true); draw_circle(q, 4, Color("ffe07a"), true, -1, true)
 	if r == 3: for v in Realms.I.vents: var q: Vector2 = w2.call(v); draw_circle(q, 7, Color("8fe8ff", 0.35), true, -1, true); draw_circle(q, 4, Color("d8fbff"), true, -1, true)
-	for q in Game.puppets.values(): if Geo.realm_at(q.global_position.x, q.global_position.z) == r: var v: Vector2 = w2.call(q.global_position); draw_circle(v, 9, Kit.INK, true, -1, true); draw_circle(v, 6.5, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()], true, -1, true); Kit.text(self, v + Vector2(0, -14), q.pname, 14, Color.WHITE, "bold", 1, 0.0, 5)
+	for q in Game.puppets.values(): if Geo.realm_at(q.global_position.x, q.global_position.z) == r: _mate(w2.call(q.global_position), q)
 	_me(w2.call(Game.player.global_position))
 	var x := o.x + m + 52; var y := o.y + 44.0; var bw := S.x - x - 36.0; Kit.text(self, Vector2(x, y), Loc.t(Geo.BIOME_NAME[b]), 46, Color.WHITE, "head", 0, bw); y += 32
 	Kit.text(self, Vector2(x, y), Loc.f("Level {0}", [Geo.LEVEL[b] + 1]) + "   " + Loc.t(Geo.BIOME_SUB[b]), 17, col.lightened(0.35), "bold", 0, bw); y += 44
@@ -39,6 +39,11 @@ func _hidden(r: int) -> void:
 	var wk: String = Weather.I.kind[b]; var wd: Dictionary = Weather.K[wk]; draw_circle(Vector2(x + 13, y), 15, Color("2a2440"), true, -1, true); draw_texture_rect(Icons.tex("w_" + wk), Rect2(x + 3, y - 10, 20, 20), false); Kit.text(self, Vector2(x + 40, y + 6), Loc.t(wd.n), 20, wd.c.lightened(0.3), "bold", 0, bw - 42); y += 38
 	y += Kit.wrap(self, Vector2(x, y), Loc.t(wd.d), bw, 16, Color(1, 1, 1, 0.85)) + 24; Kit.wrap(self, Vector2(x, y), Loc.t(Realms.HINT[r]), bw, 16, Kit.SUN)
 	Kit.keys(self, Vector2(S.x - 36, S.y - 44), [[Game.key_name("map"), Loc.t("Close")]], 1.0, 2)
+
+func _mate(v: Vector2, q: Puppet) -> void:
+	## A friend, faded once they have not been heard of for a while.
+	var a := 1.0 if q.age < 3.0 else 0.4; draw_circle(v, 9, Color(Kit.INK, a), true, -1, true); draw_circle(v, 6.5, Color(Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()], a), true, -1, true)
+	Kit.text(self, v + Vector2(0, -14), q.pname + ("" if a == 1.0 else "  " + Loc.f("{0} s ago", [int(q.age)])), 14, Color(1, 1, 1, maxf(a, 0.7)), "bold", 1, 0.0, 5)
 
 func _me(c: Vector2) -> void:
 	var f := Vector2.UP.rotated(-Game.player.yaw); var s := f.orthogonal(); draw_circle(c, 20 + sin(age * 5) * 4, Color(1, 1, 1, 0.3), true, -1, true); draw_colored_polygon(PackedVector2Array([c + f * 21, c - f * 14 + s * 14, c - f * 7, c - f * 14 - s * 14]), Kit.INK); draw_colored_polygon(PackedVector2Array([c + f * 15, c - f * 9 + s * 9, c - f * 4, c - f * 9 - s * 9]), Color.WHITE)
@@ -87,7 +92,7 @@ func _draw() -> void:
 		var wk: String = Weather.I.kind[i]; var wd: Dictionary = Weather.K[wk]; var wc := Vector2(q.x + w * 0.5 + 8, q.y); draw_circle(wc, 14, Kit.INK, true, -1, true); draw_texture_rect(Icons.tex("w_" + wk), Rect2(wc - Vector2(9, 9), Vector2(18, 18)), false)
 		if hot("bio%d" % i, Rect2(q.x - w * 0.5, q.y - 13, w, 26)) > 0.0 and hover == "bio%d" % i: tip = {"p": q + Vector2(0, -8), "t": t, "s": Loc.f("Level {0}", [Geo.LEVEL[i] + 1]) + "   " + Loc.t(Geo.BIOME_SUB[i]) + "\n" + Loc.f("{0}, then {1}", [Loc.t(wd.n), Loc.t(Weather.K[Weather.I.next[i]].n)]) + "\n" + Loc.t(wd.d)}
 	for f in Game.marks: var v: Vector2 = w2.call(Game.marks[f].p); draw_arc(v, 10.0 + 8.0 * fmod(age, 1.0), 0, TAU, 24, Color(Kit.SUN, 1.0 - fmod(age, 1.0)), 4.0, true); Kit.diamond(self, v, 9.0, Kit.INK); Kit.diamond(self, v, 6.0, Kit.SUN)
-	for q in Game.puppets.values(): if q.global_position.x < 1900.0: var v: Vector2 = w2.call(q.global_position); draw_circle(v, 9, Kit.INK, true, -1, true); draw_circle(v, 6.5, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()], true, -1, true); Kit.text(self, v + Vector2(0, -14), q.pname, 14, Color.WHITE, "bold", 1, 0.0, 5)
+	for q in Game.puppets.values(): if q.global_position.x < 1900.0: _mate(w2.call(q.global_position), q)
 	var p := Game.player; _me(w2.call(p.global_position))
 	# side board
 	var x := o.x + m + 52; var y := o.y + 44.0; var bw := S.x - x - 36.0
@@ -101,7 +106,7 @@ func _draw() -> void:
 		if tag != "": Kit.box(self, Rect2(x + 50 + nw, y - 14, tw, 20), Color.WHITE, Color(0, 0, 0, 0), 0, 6); Kit.text(self, Vector2(x + 59 + nw, y + 1), tag, 14, Kit.INK, "bold")
 		Kit.text(self, Vector2(x + 40, y + 16), Loc.t("Defeated") if dn else (Loc.t("Wakes when all the others have fallen") if lock else Loc.f("Level {0}   {1}   {2} m", [Geo.LEVEL[a.b] + 1, Loc.t(Geo.BIOME_NAME[a.b]), int(Vector2(p.global_position.x, p.global_position.z).distance_to(a.p))])), 14, Kit.SUN if dn else Kit.DIM, "body", 0, bw - 42); y += lh
 	y += 12; Kit.text(self, Vector2(x, y), Loc.t("Perks"), 24, Color.WHITE, "head"); y += 14
-	if Game.perks.is_empty(): Kit.text(self, Vector2(x, y + 14), Loc.t("Every boss you beat grants one."), 16, Kit.DIM, "body", 0, bw)
+	if Game.perks.is_empty(): Kit.text(self, Vector2(x, y + 14), Loc.t("Each boss grants one, the first time you beat it."), 16, Kit.DIM, "body", 0, bw)
 	var pz := 50.0; while pz > 26.0 and y + ceilf(Game.perks.size() / floorf((bw + 8) / (pz + 8))) * (pz + 8) > S.y - 66.0: pz -= 2.0
 	var per := int((bw + 8) / (pz + 8))
 	for i in Game.perks.size():

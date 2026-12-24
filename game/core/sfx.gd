@@ -68,7 +68,7 @@ func at(n: String, pos: Vector3, db := 0.0, pitch := 1.0) -> void:
 	var d := World.I.cam_pos.distance_to(pos)
 	if d > 140.0: return
 	db -= d * 0.16 + (6.0 if d > 40.0 else 0.0)
-	if not _fresh(n, db): return
+	if not _fresh(n if not n in DANGER else "%s %s" % [n, (pos / 8.0).round()], db): return      # a warning from over there is not this one
 	pitch *= randf_range(0.95, 1.05)
 	if n in DANGER and _start(alarm, n, db, pitch, pos): return
 	_start(space, n, db, pitch, pos)

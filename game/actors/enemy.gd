@@ -184,24 +184,36 @@ func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 	if target == null and Game.peer_node(from): target = Game.peer_node(from)
 	if hp <= 0.0: Enemies.I.kill(self, from)
 
+func freeze() -> void: if not boss and not dead: chill = 0.0; frz = 2.2; wind = 0.0; burn = 0.0
+
 func _smoulder(dt: float) -> void:
 	## Fire and poison keep working for whoever applied them last.
-	if burn > 0.0: _drain(burn_dps * dt, burn_by)
+	dot_t += dt; if dot_t >= 1.0: dot_t = 0.0; _tell_dots()
+	if burn > 0.0: _drain(burn_dps * dt, burn_by, 1)
 	else: burn_dps = 0.0
-	if tox > 0.0: _drain(tox_dps * dt, tox_by)
+	if tox > 0.0: _drain(tox_dps * dt, tox_by, 8)
 	else: tox_dps = 0.0
 
-func _drain(d: float, by: int) -> void:
-	hp -= d
+var dot_t := 0.0; var dots := {}      # who -> [damage since they were last told, its element]
+func _tell_dots() -> void:
+	for by in dots: if dots[by][0] >= 1.0: Net.send_to(by, "edot", [eid, dots[by][0], dots[by][1]])
+	dots.clear()
+
+func _drain(d: float, by: int, el: int) -> void:
+	hp -= d; if by != 0: var q: Array = dots.get_or_add(by, [0.0, 0]); q[0] += d; q[1] |= el
 	if by != 0: credit[by] = credit.get(by, 0.0) + d      # fire without an owner never takes the kill
 
 func top_hand() -> int: return credit.keys().reduce(func(a, b): return a if credit[a] >= credit[b] else b) if not credit.is_empty() else 0
 
+func _soak(wx: Dictionary, dt: float) -> void:
+	## The weather does not care how big you are.
+	if wx.has("wet") or position.x > 1900.0 and Geo.realm_at(position.x, position.z) == 3: wet = maxf(wet, 0.6); burn = maxf(burn - dt, 0.0)
+	elif wx.has("dry"): wet = 0.0; if burn > 0.0: burn += dt * 0.5
+
 func host_tick(dt: float) -> void:
 	burn = maxf(burn - dt, 0.0); tox = maxf(tox - dt, 0.0); wet = maxf(wet - dt, 0.0); oil = maxf(oil - dt, 0.0); frz = maxf(frz - dt, 0.0); stun = maxf(stun - dt, 0.0)
 	chill = maxf(chill - dt * 0.12, 0.0); var wx := Weather.I.at(position)
-	if wx.has("wet") or position.x > 1900.0 and Geo.realm_at(position.x, position.z) == 3: wet = maxf(wet, 0.6); burn = maxf(burn - dt, 0.0)
-	elif wx.has("dry"): wet = 0.0; if burn > 0.0: burn += dt * 0.5
+	_soak(wx, dt)
 	_smoulder(dt)
 	if is_dummy(): hp = maxf(hp, 1.0)
 	st = (1 if burn > 0 else 0) | (2 if chill > 0.05 else 0) | (8 if tox > 0 else 0) | (16 if wet > 0 else 0) | (32 if oil > 0 else 0)
@@ -286,7 +298,7 @@ func _charge(dt: float, to: Vector3, dist: float) -> bool:
 		dash_go -= dt; vel = dash_dir * 27.0 + (Vector3.ZERO if flying else Vector3(0, vel.y, 0)); _physics(dash_dir * 27.0, dt)
 		for p in Game.players():
 			if p.down or dash_hit.has(p.pid) or p.center().distance_to(center()) > ram_w(): continue
-			dash_hit[p.pid] = true; Net.send_to(p.pid, "bump", [15.0 * dm, dash_dir * 12.0 + Vector3.UP * 6.0])
+			dash_hit[p.pid] = true; Net.send_to(p.pid, "bump", [15.0 * dm, dash_dir * 12.0 + Vector3.UP * 6.0, eid])
 		if dash_go <= 0.0: idle_t = 0.5; vel *= 0.25
 		return true
 	dash_t -= dt

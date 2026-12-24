@@ -467,8 +467,93 @@ func _blast_once(o: Vector3) -> void:
 	check("Rc a piercing shot bursts once, at the first one it hits %s" % [off if off else ""], off.is_empty())
 
 func _prices(o: Vector3) -> void:
-	## Donate Plasma costs 3 HP a cast, wherever in the cast it sits.
+	## Donate Plasma costs 3 HP each, wherever in the cast it sits.
 	var off := []
 	for row in [["blood", "spark"], ["spark_t", "blood", "nail"], ["blood", "blood", "spark"]]:
-		await _pack(o, 1); Game.powers[1].set_slots([]); var p: Power = Game.powers[0]; p.set_pot(Mods.starter_potential(false)); p.set_slots(row); p.mana = p.pot.mana; P.max_hp = 5000.0; P.hp = 1000.0; P.hurt_t = 0.0; P._fire(0, p, 0); if absf(P.hp - 997.0) > 0.01: off.append([row, 1000.0 - P.hp])
+		await _pack(o, 1); Game.powers[1].set_slots([]); var p: Power = Game.powers[0]; p.set_pot(Mods.starter_potential(false)); p.set_slots(row); p.mana = p.pot.mana; P.max_hp = 5000.0; P.hp = 1000.0; P.hurt_t = 0.0; P._fire(0, p, 0); if absf(P.hp - (1000.0 - 3.0 * row.count("blood"))) > 0.01: off.append([row, 1000.0 - P.hp])
 	check("R5 Donate Plasma always asks its price %s" % [off if off else ""], off.is_empty())
+
+# ------------------------------------------------------------------ what everybody would expect
+func _foe(at: Vector3) -> Dictionary: var e := still("thug", at); return Combat.I.hostile_ctx(e, 1.0, 1.0, 7)
+func _told() -> Array: return Fx.I.numbers.filter(func(n): return n.word).map(func(n): return n.s)
+
+func s_common() -> void:
+	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4)
+	await _shots_do(o); await _marks_show(o); await _says(o); await _bosses_too(o)
+
+func _shots_do(o: Vector3) -> void:
+	var from := o + Vector3(0, 1.4, 0); var far := P.global_position
+	calm(); P.global_position = o + Vector3(0, 0.2, 12); var e := still("thug", o + Vector3(0, 0, -1.6)); await ticks(3); mine(["nolla", "zap"], e.center() + Vector3(0, 0, 1.2 + e.rad), Vector3(0, 0, -1)); await ticks(3); check("B1 a lightning's lifetime counts once", e.hp < e.maxhp)
+	calm(); e = still("thug", o + Vector3(4.5, 0, 0)); await ticks(3); mine(["cryo"], from, Vector3.UP); await ticks(4); check("B2 Cryo Burst freezes at once, near the rim too", e.frz > 1.5)
+	calm(); e = still("captcha", o + Vector3(0, 0, -5)); e.def.guard = 0.25; e.yaw = PI; e.hp = e.maxhp * 0.2; e.hpf = 0.2; await ticks(3); Combat.I.hits.clear(); var c := Player.ctx([0, [], from, Vector3.FORWARD, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P)
+	Combat.I.raw_damage(e, 40.0, 0, Vector3.ZERO, e.center() + Vector3(0, 0, 2), c, 0.0, Mods.F_REAP); check("B3 the scythe ends it, armour or not (%d of %d)" % [Combat.I.hits[-1][1], e.hp], Combat.I.hits[-1][1] >= e.hp)
+	for q in [["", 1], ["bubble", 0], ["dnd", 0]]:
+		calm(); P.global_position = o + Vector3(0, 0.2, 0); P.velocity = Vector3.ZERO; await ticks(4); if q[0] != "": mine([q[0]], P.center(), Vector3.UP); await ticks(8)
+		var f := _foe(o + Vector3(0, 0, -11)); await ticks(3); P.hp = 5000.0; P.grace = 0.0; var at: Vector3 = f.src.center() + Vector3(0, 0, 1.2); Combat.I.cast(f, tree(["zap"]), at, (P.center() - at).normalized()); await ticks(3)
+		check("B4 lightning against %s: %d HP lost" % [q[0] if q[0] != "" else "nothing", 5000.0 - P.hp], (P.hp < 4999.0) == (q[1] == 1)); if q[0] == "dnd": check("B4 and the shell sends it back", f.src.hp < f.src.maxhp)
+	calm(); Game.gold = 100; mine(["gold", "bubble"], from, Vector3.UP); check("B5 what does no damage costs nothing", Game.gold == 100); e = still("thug", o + Vector3(0, 0, -6)); await ticks(3); mine(["gold", "split", "spark"], from, (e.center() - from).normalized()); await ticks(20); check("B5 nor do the pieces of a paid shot (%d)" % Game.gold, Game.gold == 98)
+	Game.gold = 0; Fx.I.numbers.clear(); mine(["gold", "spark"], from, Vector3.UP); check("B5 an empty purse says so", "No coins, no bonus" in _told())
+	calm(); var two := [still("thug", o + Vector3(0, 0, -5)), still("thug", o + Vector3(5, 0, -8)), still("thug", o + Vector3(10, 0, -5))]; await ticks(3); for t in two: t.st = Mods.WET; t.wet = 9.0
+	mine(["m_zap", "spark"], from, (two[0].center() - from).normalized()); await ticks(14); check("B6 shock runs from one wet monster to the next %s" % [two.map(func(t): return roundi(t.maxhp - t.hp))], two.all(func(t): return t.hp < t.maxhp))
+	calm(); mine(["split", "spark"], from, Vector3.UP); await wait(1.5); check("3 nothing splits in mid-air (%d)" % Combat.I.projs.size(), Combat.I.projs.is_empty())
+	calm(); e = still("thug", o + Vector3(0, 0, -3)); await ticks(3); Combat.I.hits.clear(); mine(["short"], from + Vector3(0, 0, -2), Vector3.UP); check("7 one monster takes one shock, not the arc as well (%d)" % Combat.I.hits.size(), Combat.I.hits.size() == 1)
+	P.global_position = far
+
+func _marks_show(o: Vector3) -> void:
+	calm(); go(o.x, o.z, 0.2); await ticks(10); var f := _foe(o + Vector3(0, 0, -20)); P.velocity = Vector3.ZERO
+	Net.send_to(Net.my_id, "bump", [12.0, Vector3(8, 0, 0), f.src.eid]); check("01 being rammed hurts and shoves, once (%.0f)" % (5000.0 - P.hp), P.hp < 5000.0 and P.hp > 4980.0 and P.velocity.x > 6.0); calm(); f = _foe(o + Vector3(0, 0, -20))
+	Net.send_to(Net.my_id, "bump", [0.0, Vector3(0, 0, -5), f.src.eid]); check("01 a pull pulls and does nothing else", P.hp == 5000.0 and P.velocity.z < -4.0 and P.ails.pull < 0.1); P.velocity = Vector3.ZERO; P.iframe = 0.3; Net.send_to(Net.my_id, "bump", [12.0, Vector3(8, 0, 0), f.src.eid]); check("01 a dodge avoids it", P.hp == 5000.0 and P.velocity.x == 0.0)
+	calm(); f = _foe(o + Vector3(0, 0, -20)); Net.cast_all("tele", [f.src.eid, P.global_position, 4.0, 0.1, 0.0, 8]); Net.cast_all("line", [f.src.eid, P.global_position + Vector3(0, 0, 4), Vector3(0, 0, -1), 12.0, 2.0, 0.1, 0.0, 0]); await ticks(12); check("02 a mark on the ground pushes nobody (%s)" % P.velocity, Vector2(P.velocity.x, P.velocity.z).length() < 0.5 and Combat.I.teles.is_empty())
+	for mine_first in [true, false]:
+		calm(); P.iframe = 0.0; f = _foe(o + Vector3(0, 0, -20)); var c := Player.ctx([0, [], o, Vector3.UP, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P); var q := P.global_position
+		for m in [mine_first, not mine_first]: Combat.I.add_zone("tox", q, 3.0, 3.0, 10.0, 0, c if m else f)
+		await ticks(3); check("03 their poison hurts whoever poured first (mine first: %s)" % mine_first, P.hp < 5000.0 and Combat.I.zones.size() == 2)
+	check("04 the edge of what burns is there from the first moment", Combat.I.zones.all(func(z): return is_equal_approx(z.node.scale.x, z.r)))
+	for q in [[Vector3(1.8, 0, 0), true], [Vector3(2.25, 0, 0), false], [Vector3(0, -8, 0), false], [Vector3(0, 7, 0), false]]:
+		calm(); f = _foe(o + Vector3(0, 0, -20)); P.global_position = o + q[0]; Combat.I.teles.clear(); var t := {"t": 1.0, "dur": 0.5, "node": Combat.I._tele_node(o, 1.0, Color.RED), "pos": o + Vector3(0, 0, 8), "dir": Vector3(0, 0, -1), "len": 16.0, "w": 2.0, "dmg": 10.0, "el": 0, "c": f, "fx": "line", "free": false}; Combat.I.teles.append(t); Combat.I._step_teles(0.1)
+		check("05 a lane hits inside its lines only: %s" % q[0], (P.hp < 5000.0) == q[1])
+	go(o.x, o.z, 0.2); calm(); P.global_position = o + Vector3(0, 0.2, 0); mine(["dup3", "bylaw", "spark"], P.center(), Vector3(0, 0, -1)); var g := Combat.I.projs.filter(func(p): return p.d.kind == "sentry"); check("06 three gnomes, and you can tell which one is loaded", g.size() == 3 and g.filter(func(p): return Combat.idle(p)).size() == 2 and "1 loaded, 2 empty" in _told() and g[0].look != g[1].look)
+	calm(); var p := P; p.dashes = 0.0; p._dash(); check("12 a dash that is not ready is refused in sight", p.no_dash == 0.0 and p.dash_t <= 0.0); p.dashes = 2.0; p._dash(); Fx.I.numbers.clear(); p.hurt(10.0, 0, Vector3.ZERO, null); check("12 and one that saves you says so", p.dodge_t > 0.2 and "Dodged" in _told())
+	await wait(0.5); calm(); f = _foe(o + Vector3(0, 0, -20)); Combat.I.add_zone("fire", P.global_position, 3.0, 3.0, 10.0, 0, f); await ticks(3); check("11 you are told what you stand in", P.ails.get("ground", 9.0) < 0.2); calm()
+
+func _says(o: Vector3) -> void:
+	calm(); var e := still("thug", o + Vector3(0, 0, -6)); await ticks(3); var c := Player.ctx([0, [], o, Vector3.FORWARD, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P); var h: Hud = Game.ui.hud; var got := [0, 0]
+	var hm := func(_c): got[0] += 1
+	var tm := func(_e): got[1] += 1
+	Game.hitmark.connect(hm); Game.touched.connect(tm); await wait(0.2)
+	Combat.I.raw_damage(e, 0.0, Mods.WET, Vector3.ZERO, e.center(), c); check("08 a splash is not a hit %s" % [got], got == [0, 1]); Game.hitmark.disconnect(hm); Game.touched.disconnect(tm)
+	Game.hitmark.emit(true); Game.hitmark.emit(false); check("09 a hit does not wipe out the critical before it", h.crit_t == 0.0)
+	e.st = Mods.WET | Mods.TOX | Mods.ICE; e.frozen = false; check("10 every state has its own mark %s" % [Hud.states(e)], Hud.states(e) == ["m_ice", "m_wet", "m_tox"]); e.frozen = true; check("10 frozen is not chilled", Hud.states(e)[0] == "cryo"); e.frozen = false; e.st = 0
+	Fx.I.numbers.clear(); for i in 5: Fx.damage(e.eid, e.center(), 10.0, Color.WHITE, false)
+	Fx.damage(e.eid, e.center(), 30.0, Color.WHITE, true); check("24 a volley is one number, a critical its own %s" % [Fx.I.numbers.map(func(n): return n.s)], Fx.I.numbers.map(func(n): return n.s) == ["50", "30"])
+	Fx.I.numbers.clear(); Game.perks = ["soles"]; Game.recompute(); P.fx._told = -9.0; P.hurt(10.0, Mods.ZAP | Mods.FIRE, Vector3.ZERO, null); check("15 soles say that they did it", "Immune" in _told()); Game.perks = []; Game.recompute()
+	var pw: Power = Game.powers[0]; var was := pw.slots.duplicate(); pw.set_slots(["fire"]); pw.mana = 1.0; P._fire(0, pw, 0); check("07 no mana is given as the reason", P.trouble[0].k == "mana" and h._mood(0, pw)[0] == "Not enough mana"); pw.mana = pw.pot.mana; pw.wait_cast = 0.0; P._fire(0, pw, 0); check("07 and forgotten once it works", P.trouble[0].k == ""); pw.set_slots(was); pw.mana = pw.pot.mana
+	Game.drinks.brew = 1; Game.drink("brew"); check("16 a fresh drink is a full ring", Game.drinks.brew == 0 and is_equal_approx(Game.buff.brew / Game.BUFF_T.brew, 1.0)); Game.buff.brew = 0.0; Game.recompute()
+	Sfx.last.clear(); var a := World.I.cam_pos + Vector3(20, 0, 0); var b := World.I.cam_pos - Vector3(20, 0, 0); Sfx.at("wind", a); Sfx.at("wind", b); Sfx.at("wind", a); check("22 two warnings from two sides are two", Sfx.last.keys().filter(func(k): return str(k).begins_with("wind")).size() == 2)
+	Weather.I.set_all("storm"); calm(); e = still("thug", o + Vector3(0, 0, -8)); await ticks(3); Weather.I._on_event(0, ["bolt", e.global_position, P.pid, 0.0, e.eid]); e.position += Vector3(6, 0, 0); await ticks(3); var mark: Node3D = Weather.I.falling[-1].mark.node; check("19 the mark of a guided bolt goes with its target", Vector2(mark.position.x - e.position.x, mark.position.z - e.position.z).length() < 0.3); Weather.I.falling.clear()
+	Weather.I.set_all("blood"); Fx.I.numbers.clear(); e.hp = e.maxhp - 500.0; Net.to_host("bite", [e.eid, 60.0]); check("21 a monster that heals from you shows how much", Fx.I.numbers.any(func(q): return q.s == "+60")); Weather.I.set_all("clear"); calm()
+
+func _bosses_too(_o: Vector3) -> void:
+	calm(); var at := Geo.ARENAS[1].p as Vector2; Weather.I.set_all("rain"); go(at.x, at.y + 30.0, 0.5); Enemies.I.spawn("boss:hermit", Vector3(at.x, World.I.height(at.x, at.y), at.y), 0.0); var b: Boss = Enemies.I.boss; check("a boss to look at", b != null); if b == null: return
+	Enemies.I.paused = false; await ticks(6); Enemies.I.paused = true; check("20 rain soaks a boss like everybody else", b.wet > 0.0)
+	b.shell_t = 3.0; Fx.I.numbers.clear(); b.bump_cd = 0.0; mine(["laser"], b.center() + Vector3(0, 0, b.rad + 6.0), Vector3(0, 0, -1)); check("13 a laser on the shell says why it did so little %s" % [_told()], "SHELL" in _told()); b.bump_cd = 0.0; Fx.I.numbers.clear(); mine(["spark"], b.center() + Vector3(0, 0, b.rad + 3.0), Vector3(0, 0, -1)); await ticks(12); check("13 and a bolt that it was turned away", "DEFLECTED" in _told())
+	Weather.I.set_all("clear"); Enemies.I.despawn(b); calm()
+
+func s_manners() -> void:
+	## Everything around the fighting says what it does, and does what it says.
+	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4); calm(); var m: MenuUi = Game.ui.menu; var said: Array = []
+	Game.toast_added.connect(func(t, _c, _i, s): said.append([t, s]))
+	var heard := func(part: String) -> bool: return said.any(func(q): return part in q[0] or part in q[1])
+	Game.gold = 1000; P._die(); check("#1 what you drop comes back by itself, and you are told", Game.gold == 700 and heard.call("They come back by themselves")); P.global_position = o + Vector3(300, 0, 0); P.dead_t = 99.0
+	for q in Game.drops.coins: q.t = 91.0
+	await ticks(3); check("#1 and it does (%d)" % Game.gold, Game.gold == 1000); P._get_up(1.0); go(o.x, o.z)
+	said.clear(); Enemies.I.spawn("boss:hermit", o + Vector3(0, 0, -30), 0.0); var b: Boss = Enemies.I.boss; Game.my_bosses = {"hermit": true}; Game.bosses_down = {"hermit": true}; Enemies.I.kill(b, Net.my_id); await wait(3.4); check("#7 no second perk, and why", Game.owed == 0 and heard.call("already have the perk")); await wait(6.4); check("#2 the camp near it is announced", heard.call("got tougher and richer"))
+	calm(); m._set_slider(0.13, "vol", 0.0, 1.0); m._settle(); check("#3 a setting is written down at once", absf(Worlds.read(Game.me_file).settings.vol - 0.13) < 0.001); m._set_slider(0.0, "vol", 0.0, 1.0); m._settle()
+	said.clear(); var bu: BuildUi = Game.ui.build; Game.inv = {"dmg": 2}; Game.touch(); var g := Game.gold; bu.drag = {"id": "dmg", "from": []}; bu.press = Vector2.ZERO; bu.mouse = Vector2(400, 400); bu._up([Rect2(), "scrap", 0]); check("#4 scrapping says what it paid", Game.gold > g and heard.call("Scrapped Protein Shake")); check("#4 and can be undone", bu.can_undo()); bu.undo(); check("#4 all of it", Game.gold == g and Game.inv.dmg == 2)
+	said.clear(); P.stuck_cd = 0.0; P.unstuck(); var at := P.global_position; P.unstuck(); check("#5 not ready yet is said, not swallowed", P.global_position == at and heard.call("Unstuck again in 5 s"))
+	said.clear(); Game.drinks.soup = 0; Game.drink("soup"); check("#9 an empty slot says so", heard.call("No Stone Soup left")); Game.poi.pend["x"] = [50, -1.0]; g = Game.gold; await ticks(3); check("#11 no answer is not too late", Game.gold == g + 50 and heard.call("No answer from the host"))
+	Game.drops.clear(); for i in 220: Game.drops.coins.append({"p": o + Vector3(200, 0, 0), "v": Vector3.ZERO, "n": 1, "t": 0.0})
+	g = Game.gold; Game.drops.add(o + Vector3(200, 0, 0), 7, [], -1); check("#13 no coin is lost or made up", Game.gold == g + 7); Game.drops.clear()
+	Game.found = {}; Game._on_found(2, [["12", 5, "a name that is far too long"]]); check("#16 friends' finds arrive, nonsense does not %s" % [Game.found], Game.found == {"12": 1})
+	Game.tut = {"dummy": true, "build": true}; Game.ui.hud.begin(); check("#18 the first steps can be seen again", Game.tut.is_empty() and Game.ui.hud.step == 0)
+	Game.ui.offer(["luck", "crit", "cardio"]) if Game.ui.has_method("offer") else Game.ui.over.perks(["luck", "crit", "cardio"]); P.iframe = 0.0; await ticks(3); check("#15 nothing hurts you while you choose", P.iframe > 0.5); Game.ui.over.visible = false; calm()

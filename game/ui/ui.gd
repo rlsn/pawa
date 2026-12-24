@@ -232,7 +232,7 @@ func _done() -> void: over.visible = false; close_all(); Game.offer(0.4)
 
 func show_perks(ch: Array) -> void:
 	if not Game.playing: return
-	close_all(false); Game.ui_open = true; Game.player.iframe = 12.0; over.perks(ch); _hold(pointer.size * Vector2(0.5, 0.8))
+	close_all(false); Game.ui_open = true; Game.player.iframe = 1.0; over.perks(ch); _hold(pointer.size * Vector2(0.5, 0.8))
 
 func show_victory() -> void:
 	if over.visible: Game.later(1.0, show_victory); return      # let them finish choosing a perk

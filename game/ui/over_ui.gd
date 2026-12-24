@@ -31,7 +31,7 @@ func _draw() -> void:
 func _perks(S: Vector2) -> void:
 	var cy := S.y * 0.5
 	Kit.text(self, Vector2(S.x * 0.5, cy - 268), Loc.t("Choose a perk"), 60, Kit.SUN, "head", 1, S.x - 80, 10)
-	Kit.text(self, Vector2(S.x * 0.5, cy - 228), Loc.t("Yours for good. Your friends are still fighting, so be quick.") if Net.online else Loc.t("Yours for good. Take your time."), 19, Color.WHITE, "bold", 1, S.x - 80, 5)
+	Kit.text(self, Vector2(S.x * 0.5, cy - 228), Loc.t("Yours for good. Nothing can hurt you while you choose.") if Net.online else Loc.t("Yours for good. Take your time."), 19, Color.WHITE, "bold", 1, S.x - 80, 5)
 	if chosen == "": Kit.keys(self, Vector2(S.x * 0.5, minf(cy + 272, S.y - 26)), [["1", "2", "3", Loc.t("Pick")], ["Enter", Loc.t("Confirm")], ["LMB", Loc.t("Take it")]], rise(0.5), 1)
 	if chosen != "": out += dt; if out > 0.55: done.call(); return
 	var w := 300.0; var h := 392.0; var n := choices.size()

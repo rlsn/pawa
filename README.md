@@ -63,8 +63,15 @@ Each power is a **potential** (slots, cast delay, recharge, mana, regen, spread,
 - Multicasts draw several at once, so a modifier in front of one hits them all.
 - Triggers carry the modules after them and cast those on impact, on a timer, or on expiry. Carried modules skip cast delay but still add recharge.
 - Drawing past the end wraps to the start and forces a recharge. Unaffordable modules are skipped.
+- Copying modules play the next one several times. Each copy of a trigger takes a load of its own from the row, and a copy that finds nothing left goes without.
 
-Three things are deliberately different from Noita: a modifier and the shot it leads to are paid together or skipped together, a module that shortens the recharge works from anywhere in the row, and a piercing shot that explodes does so at the first target it hits, once.
+Some things are deliberately different from Noita, because this is what most people expect:
+
+- A module and everything it leads to are one group: a modifier with its shot, a multicast with what it draws, a trigger with its load. The group is paid together or skipped together, and a condition that fails takes all of it out.
+- Every module's recharge counts, longer or shorter, wherever it stands in the row.
+- Whatever stands last goes on at the start of the row, copies and added triggers included. Only Everyone, Now stays inside the row.
+- The damage a copying module takes away is taken from its copies, not from everything in the cast.
+- A piercing shot that explodes does so at the first target it hits, once. Shots split and send out thorns when they hit something, not when they run out.
 
 The dots under each row in the editor show exactly what fires together. Monsters run on the same engine and drop what they carry.
 

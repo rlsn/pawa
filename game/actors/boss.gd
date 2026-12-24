@@ -486,7 +486,7 @@ func center() -> Vector3:
 func reflects(p, at: Vector3) -> bool:
 	if type == "hermit" and shell_t > 0.0:
 		Fx.sparks(at, Color.WHITE, 8, 10.0); Sfx.at("bounce", at, -6.0)
-		if bump_cd <= 0.0: bump_cd = 0.5; Fx.number(at, 0.0, Color("ffe27a"), false, Loc.t("REFLECTED"))
+		if bump_cd <= 0.0: bump_cd = 0.5; Fx.word(at, Loc.t("DEFLECTED") if p else Loc.t("SHELL"), Color("ffe27a"))      # what is instant only loses its force
 		return true
 	return false
 
@@ -527,7 +527,7 @@ func _alive() -> Array: return Sigs.I.prey().filter(func(p): return not p.down a
 
 func host_tick(dt: float) -> void:
 	for n in ["burn", "tox", "wet", "oil", "frz"]: set(n, maxf(get(n) - dt, 0.0))
-	chill = maxf(chill - dt * 0.08, 0.0)
+	chill = maxf(chill - dt * 0.08, 0.0); _soak(Weather.I.at(position), dt)
 	_smoulder(dt)
 	st = (1 if burn > 0 else 0) | (2 if chill > 0.05 else 0) | (8 if tox > 0 else 0) | (16 if wet > 0 else 0)
 	frozen = frz > 0.0; hpf = clampf(hp / maxhp, 0, 1)
@@ -606,7 +606,7 @@ func _move(dt: float) -> void:
 		var sp: float = def.sp * (1.2 if phase == 2 else 1.0) * (1.45 if mode_t > 0.0 else 1.0); vel = (vel.normalized() if vel.length() > 0.1 else dir).slerp((goal - position).normalized(), clampf(dt * 2.0, 0, 1)) * sp; position += vel * dt; position.y = maxf(position.y, arena.y + 1.2)
 		for p in _alive():
 			for s in range(0, segs.size(), 2):
-				if p.center().distance_to(parts_e[s].global_position + Vector3.UP * 0.4) < 2.5: Net.send_to(p.pid, "bump", [15.0 * dm, (p.center() - parts_e[s].global_position).normalized() * 14.0 + Vector3.UP * 8.0]); break
+				if p.center().distance_to(parts_e[s].global_position + Vector3.UP * 0.4) < 2.5: Net.send_to(p.pid, "bump", [15.0 * dm, (p.center() - parts_e[s].global_position).normalized() * 14.0 + Vector3.UP * 8.0, eid]); break
 		return
 	if type == "deepfake": _prowl(dt); return
 	if mode == "tape": yaw = lerp_angle(yaw, atan2(-dir.x, -dir.z), dt); return
@@ -653,7 +653,7 @@ func _prowl(dt: float) -> void:
 	var o: Vector3 = target.center() - center(); var d := o.length(); var u := o / maxf(d, 0.01); var np := position
 	if mode == "charge":
 		np += goal * 36.0 * dt
-		for p in _alive(): if p.center().distance_to(center()) < rad + 1.0: Net.send_to(p.pid, "bump", [32.0 * dm, goal * 22.0])
+		for p in _alive(): if p.center().distance_to(center()) < rad + 1.0: Net.send_to(p.pid, "bump", [32.0 * dm, goal * 22.0, eid])
 		if mode_t <= 0.0: _act("mode", [""])
 	else:
 		yaw = lerp_angle(yaw, atan2(-u.x, -u.z), dt * 2.6); var w := u * signf(d - 17.0) * (1.0 if absf(d - 17.0) > 2.5 else 0.0) + Vector3(u.z, 0, -u.x) * sin(bt * 0.35) * 0.8 + Vector3.UP * sin(bt * 0.6) * 0.35
@@ -768,7 +768,7 @@ func _a_spin() -> float:
 	for k in 26: sched(0.1 * k, func(): var a := k * 0.5 * (1 if phase == 1 else -1); _cast(["back", "water", "saw"] if k % 4 == 0 else ["back", "water", "water"], center(), Vector3(cos(a), -0.05, sin(a))))
 	return 4.2
 func _a_hide() -> float:
-	_act("shell", [3.6]); Net.cast_all("toastx", ["DO NOT DISTURB: it reflects shots"])
+	_act("shell", [3.6]); Net.cast_all("toastx", ["DO NOT DISTURB: the shell turns shots away and takes little damage"])
 	for k in 3: sched(0.7 + k * 0.9, func(): _ring(_gnd(position), 50.0, 20.0, 18.0, 16))
 	return 4.4
 func _a_scuttle() -> float: return _a_charge()
@@ -822,7 +822,7 @@ func _a_inhale() -> float:
 	for k in 22: sched(0.1 * k, func():
 		for p in _alive():
 			var o: Vector3 = position - p.global_position; o.y = 0
-			if o.length() > 5.0 and o.length() < 50.0: Net.send_to(p.pid, "bump", [0.0, o.normalized() * (1.5 if phase == 1 else 1.9)]))
+			if o.length() > 5.0 and o.length() < 50.0: Net.send_to(p.pid, "bump", [0.0, o.normalized() * (1.5 if phase == 1 else 1.9), eid]))
 	sched(2.5, func(): winding = false; Net.cast_all("toastx", ["And out"]); _ring(_gnd(position), 50.0, 26.0, 18.0))
 	return 4.4
 func _a_lotus() -> float:
@@ -947,7 +947,7 @@ func _a_ink() -> float:
 	return 4.6
 func _a_gulp() -> float:
 	winding = true; _tele(center(), 14.0, 2.4, 40.0)
-	for k in 22: sched(0.1 * k, func(): for p in _alive(): var o: Vector3 = center() - p.center(); if o.length() > 4.0 and o.length() < 48.0: Net.send_to(p.pid, "bump", [0.0, o.normalized() * (1.9 if phase == 1 else 2.4)]))
+	for k in 22: sched(0.1 * k, func(): for p in _alive(): var o: Vector3 = center() - p.center(); if o.length() > 4.0 and o.length() < 48.0: Net.send_to(p.pid, "bump", [0.0, o.normalized() * (1.9 if phase == 1 else 2.4), eid]))
 	sched(2.4, func(): winding = false)
 	return 3.6
 func _a_sonar() -> float:

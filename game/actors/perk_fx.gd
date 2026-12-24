@@ -102,7 +102,7 @@ func dashed(a: Vector3, b: Vector3) -> void:
 	## You just dashed from a to b.
 	if Game.has("refund"):
 		var n := _send_back(a, b, power(), true, P)
-		if n > 0: Net.send_all("pfx", ["back", a, b]); Fx.I.add_shake(0.12); Fx.number(b + Vector3.UP * 1.4, n, Kit.SUN, true, Loc.t("Returned!"))
+		if n > 0: Net.send_all("pfx", ["back", a, b]); Fx.I.add_shake(0.12); Fx.word(b + Vector3.UP * 1.4, Loc.t("Returned!"), Kit.SUN, true)
 	if not Game.has("rush"): return
 	for e in Enemies.I.list:
 		if e.dead or rushed.has(e.eid): continue
@@ -139,7 +139,7 @@ func blink_to(d: Vector3) -> Vector3:
 # ------------------------------------------------------------------ being hit
 func blocks() -> bool:
 	if not Game.has("block") or shield_cd > 0.0: return false
-	shield_cd = SHIELD_CD; P.iframe = 0.35; Fx.shell(P.center(), 2.2, Color("6ab8ff"), 0.4); Fx.sparks(P.center(), Color("bfe4ff"), 16, 9.0); Sfx.play("bounce", -2.0); return true
+	shield_cd = SHIELD_CD; P.iframe = 0.35; Fx.shell(P.center(), 2.2, Color("6ab8ff"), 0.4); Fx.sparks(P.center(), Color("bfe4ff"), 16, 9.0); Sfx.play("bounce", -2.0); Fx.word(P.center() + Vector3.UP * 1.3, Loc.t("Blocked"), Color("6ab8ff"), true); return true
 
 var shock_t := 0.0; var sip_t := 0.0
 func shocked() -> void:
@@ -149,6 +149,7 @@ func shocked() -> void:
 	for p in Game.powers: p.mana = minf(p.mana + p.pot.mana * 0.4, p.pot.mana)
 	Fx.shell(P.center(), 1.8, Color("b7a0ff"), 0.3); Fx.sparks(P.center(), Color("b7a0ff"), 12, 7.0); Sfx.play("zap", -12.0, 1.4)
 
+var _told := -9.0
 func immune(el: int, dmg: float, dot: bool) -> bool:
 	if el & Mods.ZAP and Game.has("soles"):
 		if dmg > 0.0 and not dot: shocked()
@@ -157,6 +158,7 @@ func immune(el: int, dmg: float, dot: bool) -> bool:
 		if dmg > 0.0 and (dot or sip_t <= Fx.I.now): P.heal(dmg * 0.5, not dot); if not dot: sip_t = Fx.I.now + 0.12      # a volley is one sip
 	elif el & Mods.FIRE and Game.has("spf"): P.burn = 0.0
 	else: return false
+	if not dot and Fx.I.now - _told > 1.0: _told = Fx.I.now; Fx.word(P.center() + Vector3.UP * 1.3, Loc.t("Immune"), Color("bfe4ff"))
 	return true
 
 func pays(dmg: float) -> float:

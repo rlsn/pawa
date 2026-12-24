@@ -70,7 +70,12 @@ func _ready() -> void:
 	rig = Look.hero(Game.color, Game.look); add_child(rig)
 	cam = Camera3D.new(); cam.far = 1500; cam.near = 0.08; cam.top_level = true; add_child(cam); cam.make_current()
 	max_hp = Game.max_hp(); hp = max_hp
-	Net.on("bump", func(_f, a): if can_be_hit(): hurt(a[0], 0, a[1], Enemies.I.boss))
+	Net.on("bump", func(_f, a):
+		var by = Enemies.I.by_id.get(a[2]) if a.size() > 2 else Enemies.I.boss
+		if not can_be_hit(): _dodged()
+		elif a[0] > 0.0: hurt(a[0], 0, a[1], by)
+		else:      # a pull or a push and nothing else
+			velocity += a[1]; ail("pull"); for i in 3: Fx.p(center() - a[1].normalized() * randf_range(1.0, 3.0) + Fx.rv() * 0.8, a[1].normalized() * 14.0, Color(1, 1, 1, 0.6), 0.25, 0.1, 0.03, 0.0, 6.0))
 	Net.on("revive", func(f, _a): if down: _get_up(0.5); Game.toast(Loc.f("{0} picked you up", [Game.name_of(f)]), Color("8dffb0")))
 
 func restyle() -> void:
@@ -104,9 +109,16 @@ func _unhandled_input(e: InputEvent) -> void:
 
 func _key(id: String) -> bool: return bot.get(Game.KEYS[id][0], false) or (has_control() and bot.is_empty() and Input.is_physical_key_pressed(Game.key(id) as Key))
 
+var no_dash := 9.0             # seconds since a dash was refused
+var dodge_t := 0.0             # the untouchable part of a dash
+func _dodged() -> void: if dodge_t > 0.0 and Fx.I.now - _dodge_at > 0.35: _dodge_at = Fx.I.now; Fx.word(center() + Vector3.UP * 1.3, Loc.t("Dodged"), Color("bfe4ff"))
+var _dodge_at := -9.0
 func _dash() -> void:
-	if dashes < 1.0 or dash_t > 0.0 or down: return
-	dashes -= 1.0
+	if dash_t > 0.0 or down: return
+	if dashes < 1.0:
+		if no_dash > 0.4: Sfx.play("deny", -14.0)
+		no_dash = 0.0; return
+	dashes -= 1.0; dodge_t = 0.26
 	var d := _dive_wish().normalized() if dive else _wish()
 	dash_dir = d if d.length() > 0.1 else (look_dir() if dive else -aim_flat())
 	fx.dash_start()
@@ -125,7 +137,8 @@ func _wish() -> Vector3:
 
 func _physics_process(dt: float) -> void:
 	if not Game.playing: return
-	iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); friend_t = maxf(friend_t - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0); stuck_cd = maxf(stuck_cd - dt, 0.0); tap += dt; hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
+	if Game.ui.over.visible and Game.ui.over.kind == "perks": iframe = maxf(iframe, 1.0)      # choosing a perk is not a fight
+	no_dash += dt; dodge_t = maxf(dodge_t - dt, 0.0); iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); friend_t = maxf(friend_t - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0); stuck_cd = maxf(stuck_cd - dt, 0.0); tap += dt; hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
 	dashes = minf(dashes + dt * 0.45 * (1.0 + Game.stat("dash")), 2.0 + Game.stat("dashes"))
 	_status(dt); var wx: Dictionary = Weather.K[Weather.I.here]; var gale := Weather.I.wind(global_position)
 	var wish := _wish() if not down else Vector3.ZERO
@@ -255,17 +268,21 @@ func _powers(dt: float) -> void:
 		var held: bool = bot.get("fire%d" % i, false) if not bot.is_empty() else (Game.ui.looking() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT if i == 0 else MOUSE_BUTTON_RIGHT))
 		var pw: Power = Game.powers[i]
 		if held and pw.ready(): _fire(i, pw, near)
+		elif held and trouble[i].t < 9.0: trouble[i].t += dt
 
+var trouble := [{"k": "", "t": 9.0}, {"k": "", "t": 9.0}]      # for each hand: why the last pull of the trigger brought nothing, and how long ago
 func _fire(i: int, pw: Power, near: int) -> void:
 	pw.cond.low = hp < max_hp * 0.5; pw.cond.air = not is_on_floor(); pw.cond.mob = near >= 3; pw.cond.swarm = Combat.I.projs.reduce(func(n, p): return n + int(p.c.team == 0 and p.c.auth), 0) >= 12
 	var before := pw.mana
 	var tree := pw.cast()
 	fire_t = 0.0; if Game.practice: Game.lab_cast(i, pw)
 	if tree.is_empty():
-		if pw.has_cards() or pw._starved: Sfx.play("fizzle", -14.0)
-		return
-	if pw.pot.affix.get("k", "") == "save" and randf() < 0.15: pw.mana = maxf(before, pw.mana)
-	if _bloody(tree): hp = maxf(hp - 3.0, 1.0)
+		var k := "mana" if pw._starved else ("cond" if pw.said_no() else "none")
+		if pw.has_cards() or pw._starved: if trouble[i].k != k or trouble[i].t > 0.7: Sfx.play("fizzle", -14.0)
+		trouble[i] = {"k": k, "t": 0.0}; return
+	trouble[i] = {"k": "", "t": 9.0}
+	if pw.pot.affix.get("k", "") == "save" and randf() < 0.15: if before > pw.mana: pw.mana = before; Fx.word(center() + Vector3.UP * 1.4, Loc.t("Free cast"), Color("6fb4ff"))
+	var toll := _bloody(tree); if toll > 0: hp = maxf(hp - 3.0 * toll, 1.0)
 	var side := aim_flat().cross(Vector3.UP) * (0.42 if i == 1 else -0.42)
 	var mz := center() + Vector3.UP * 0.42 + side + look_dir() * 0.55
 	var ap := aim_point()
@@ -291,8 +308,8 @@ func _recoil(tree: Array, dir: Vector3) -> void:
 	var most := maxf(velocity.length(), RECOIL_TOP); velocity = (velocity + v).limit_length(most); kick += r * 0.0012
 	if v.y > 5.0: coyote = 0.0
 
-static func _bloody(shot: Array) -> bool:      # a trigger's load is part of the cast and asks its price as well
-	return int(shot[0].get("fl", 0)) & Mods.F_BLOOD or shot[1].any(func(p): return p[3] != null and _bloody(p[3]))
+static func _bloody(shot: Array) -> int:      # how often this cast asks for blood. A trigger's load is part of it
+	return int(shot[0].get("blood", 0)) + shot[1].reduce(func(n, p): return n + (_bloody(p[3]) if p[3] != null else 0), 0)
 
 func send(pr: Array, af: Dictionary) -> void:
 	## Fire here and on every other screen.
@@ -313,9 +330,15 @@ static func ctx(pr: Array, auth: bool, src: Node3D, affix := {}) -> Dictionary:
 	return {"team": 0, "auth": auth, "src": src, "dm": pr[5], "sp": pr[6], "xr": pr[7], "spread": pr[8], "crit": pr[9], "rng": r, "i": pr[0], "affix": affix, "add": pr[10] if pr.size() > 10 else {}}
 
 # ------------------------------------------------------------------ damage
-func hurt(dmg: float, el: int, kb: Vector3, src, dot := false) -> void:
+var ails := {}                 # what is eating at you without hitting you -> seconds since the last time
+func ail(k: String) -> void: ails[k] = 0.0
+func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "") -> void:
 	if down or god or not Game.playing or (el != 0 and fx.immune(el, dmg, dot)): return
-	if not dot and (iframe > 0.0 or (dmg > 0.0 and fx.blocks())): return
+	if not dot and iframe > 0.0:
+		if dmg > 0.0: _dodged()
+		return
+	if not dot and dmg > 0.0 and fx.blocks(): return
+	if dot and by != "": ail(by)
 	if not dot and Game.has("space"): dmg *= 1.3
 	dmg *= Weather.I.boost(el, global_position, Game.has("umbrella")) * (1.0 - minf(Game.stat("eres"), 0.75) if el & 15 else 1.0)
 	dmg *= maxf(1.0 - Game.stat("armor"), 0.3) * (0.5 if Game.buff.soup > 0.0 else 1.0) * (1.0 - minf(Game.stat("guard"), 0.6) if guard_t > 0.0 else 1.0)
@@ -342,6 +365,11 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false) -> void:
 	if hp <= 0.0: _die()
 	elif not dot: fx.was_hit()
 
+var _sipped := 0.0; var _sip_at := -9.0
+func sip(v: float) -> void:
+	## Healing that comes in with the damage: many drops, one number.
+	var was := hp; heal(v, false); _sipped += hp - was
+	if _sipped >= 1.0 and Fx.I.now - _sip_at > 0.6: _sip_at = Fx.I.now; Fx.number(center() + Vector3.UP, _sipped, Color("7dff9a"), false, "+%d" % roundi(_sipped)); _sipped = 0.0
 func heal(v: float, show: bool) -> void:
 	if down: return
 	var was := hp
@@ -354,11 +382,12 @@ func _status(dt: float) -> void:
 		dead_t -= dt
 		if dead_t <= 0.0: respawn()
 		return
+	for k in ails: ails[k] += dt
 	wet_t = maxf(wet_t - dt, 0.0); chill = maxf(chill - dt * 0.35, 0.0)
 	_exposed(dt)
-	if is_on_floor() and World.I.lava(global_position.x, global_position.z) and not Game.has("hotshoe") and not god: burn = 2.0; hurt(16.0 * dt, 1, Vector3.ZERO, null, true)
-	if burn > 0.0: burn -= dt; hurt(4.5 * dt, 1, Vector3.ZERO, null, true)
-	if tox > 0.0: tox -= dt; hurt(2.6 * dt, 8, Vector3.ZERO, null, true)
+	if is_on_floor() and World.I.lava(global_position.x, global_position.z) and not Game.has("hotshoe") and not god: burn = 2.0; hurt(16.0 * dt, 1, Vector3.ZERO, null, true, "lava")
+	if burn > 0.0: burn -= dt; hurt(4.5 * dt, 1, Vector3.ZERO, null, true, "burn")
+	if tox > 0.0: tox -= dt; hurt(2.6 * dt, 8, Vector3.ZERO, null, true, "poison")
 	var r: float = Game.stat("hps") + (max_hp * 0.05 if hurt_t > 6.0 else 0.0) + max_hp * Weather.K[Weather.I.here].get("heal", 0.0)
 	if r > 0.0 and hp > 0: hp = minf(hp + r * dt * Asc.heal(), max_hp)
 
@@ -376,7 +405,7 @@ func _exposed(dt: float) -> void:
 	var warm := burn > 0.0 or Combat.I.zones.any(func(z): return z.kind == "fire" and z.pos.distance_to(global_position) < z.r + 4.0)
 	cold = clampf(cold + dt * (-1.5 if warm else (1.0 if Vector2(velocity.x, velocity.z).length() < 5.0 else -0.6)), 0.0, 5.0)
 	if cold > 1.0 and not Game.has("frost"): chill = maxf(chill, minf((cold - 1.0) / 2.5, 1.0))
-	if cold > 3.5 and not god: hurt(4.0 * Asc.weather() * dt, 2, Vector3.ZERO, null, true)
+	if cold > 3.5 and not god: hurt(4.0 * Asc.weather() * dt, 2, Vector3.ZERO, null, true, "cold")
 
 func _die() -> void:
 	if Game.stat("insure") > 0.0 and insure_cd <= 0.0:
@@ -387,7 +416,7 @@ func _die() -> void:
 	dead_t = 14.0 if not Game.puppets.is_empty() else 4.0; dead_max = dead_t
 	var lost := int(Game.gold * 0.3)
 	Game.gold -= lost
-	if lost > 0: Game.drops.add(center(), lost, [], -1); Game.toast(Loc.f("You dropped {0} coins where you fell", [lost]), Color("ffd23f"), "", Loc.t("Walk back and pick them up"))
+	if lost > 0: Game.drops.add(center(), lost, [], -1); Game.toast(Loc.f("You dropped {0} coins", [lost]), Color("ffd23f"), "", Loc.t("They come back by themselves within 90 seconds, or at once if you walk over them"))
 	Fx.boom(center(), 3.0, 0, Game.HERO_COLORS[Game.color]); Sfx.play("down", 0.0)
 	Net.send_all("pdown", [])
 
@@ -397,13 +426,17 @@ func _get_up(f: float) -> void:
 
 func unstuck() -> void:
 	## Out of whatever you are wedged in, a few steps away. It is not a heal and not a way to travel.
-	if down or stuck_cd > 0.0: return
+	if down: return
+	if stuck_cd > 0.0: Game.toast(Loc.f("Unstuck again in {0} s", [ceili(stuck_cd)]), Color("ff8a9a")); Sfx.play("deny", -8.0); return
 	stuck_cd = 5.0; var o := global_position; var to := Vector3.INF
 	for i in 88:
 		var a := i * 2.4; var r := 2.0 + i / 8 * 1.0; var x := o.x + cos(a) * r; var z := o.z + sin(a) * r; var y := World.I.height(x, z)
 		if y < 0.0 or Vector2(x, z).length() > EDGE - 5.0 or World.I.blocked(x, z) or not Combat.I._ray(Vector3(x, y + 0.3, z), Vector3(x, y + 6.0, z), 1 | 8).is_empty(): continue
 		to = Vector3(x, y + 0.2, z); break
-	if to == Vector3.INF: to = _camp()
+	if to == Vector3.INF:
+		to = _camp(); var near := {}
+		for p in World.I.data.poi: if p.t == "station" and (near.is_empty() or p.p.distance_to(to) < near.p.distance_to(to)): near = p
+		Game.toast(Loc.f("No open ground nearby. You are back at {0}", [Pois.place(near.n)]), Color("4dffd2"))
 	global_position = to; velocity = Vector3.ZERO; dash_t = 0.0; Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -8.0)
 
 func respawn() -> void:

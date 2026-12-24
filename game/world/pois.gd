@@ -65,7 +65,7 @@ func _make(p: Dictionary) -> void:
 			var n := _mesh(m, pos, yaw, 260.0, Color("ffe07a")); _label(n, "GACHA", 3.5, 90, Color("ff8ac0")); nodes[id] = {"node": n, "d": p}; _solid(pos, Vector3(1.4, 2.8, 1.2), yaw)
 		"arcade":
 			m.box(Vector3(0, 1.0, 0), Vector3(1.1, 2.0, 1.0), Color("2b2350")); m.box(Vector3(0, 1.45, -0.46), Vector3(0.86, 0.7, 0.1), GL); m.box(Vector3(0, 0.98, -0.62), Vector3(1.0, 0.1, 0.4), Color("ff3d81")); m.box(Vector3(0, 2.1, -0.1), Vector3(1.1, 0.3, 1.1), Color("ffd23f")); m.ball(Vector3(-0.25, 1.12, -0.64), Vector3.ONE * 0.08, Color("ff4040"), 6, 4)
-			var n := _mesh(m, pos, yaw, 260.0, Color("5cf2ff")); _label(n, "INSERT COIN", 2.8, 70, Color("5cf2ff")); nodes[id] = {"node": n, "d": p}; _solid(pos, Vector3(1.1, 2.0, 1.0), yaw)
+			var n := _mesh(m, pos, yaw, 260.0, Color("5cf2ff")); _label(n, "FREE PLAY", 2.8, 70, Color("5cf2ff")); nodes[id] = {"node": n, "d": p}; _solid(pos, Vector3(1.1, 2.0, 1.0), yaw)
 		"blood":
 			m.box(Vector3(0, 0.9, 0), Vector3(1.0, 1.8, 0.8), Color("f4f6fb")); m.box(Vector3(0, 1.3, -0.42), Vector3(0.5, 0.16, 0.05), GL); m.box(Vector3(0, 1.3, -0.42), Vector3(0.16, 0.5, 0.06), GL); m.box(Vector3(0, 0.5, -0.42), Vector3(0.6, 0.3, 0.06), Color("8a1a2a"))
 			var n := _mesh(m, pos, yaw, 220.0, Color("ff2d4a")); _label(n, "BLOOD BANK", 2.4, 60, Color("ff8a9a")); nodes[id] = {"node": n, "d": p}; _solid(pos, Vector3(1.0, 1.8, 0.8), yaw)
@@ -202,10 +202,10 @@ func _pay(key: String, n: int) -> bool:
 	if pend.has(key) or not Game.spend(n): return false
 	pend[key] = [n, 5.0]; return true
 
-func refund(key: String, quiet := false) -> void:
+func refund(key: String, quiet := false, late := false) -> void:
 	if not pend.has(key): return
 	Game.gold += pend[key][0]; pend.erase(key); Game.changed.emit()
-	if not quiet: Game.toast(Loc.t("Too late, that is gone. You got your coins back."), Color("ff8a9a")); Sfx.play("deny", -6.0)
+	if not quiet: Game.toast(Loc.t("No answer from the host. You got your coins back, so try again.") if late else Loc.t("Too late, that is gone. You got your coins back."), Color("ff8a9a")); Sfx.play("deny", -6.0)
 
 func refund_all() -> void: for k in pend.keys(): refund(k, true)
 
@@ -261,13 +261,13 @@ func _process(dt: float) -> void:
 		if p.cd <= 0.0 and Vector2(p.p.x - c.x, p.p.z - c.z).length() < 1.6 and absf(c.y - p.p.y) < 1.2:
 			p.cd = 0.8; pl.launch(p.v); Sfx.play("pad", -2.0); Fx.shell(p.p + Vector3.UP, 4.0, Color("4dffd2"), 0.4, true); Fx.sparks(p.p + Vector3.UP * 0.5, Color("4dffd2"), 18, 14.0, 0.5, 0.15, Vector3.UP * 2)
 	for k in pend.keys():
-		pend[k][1] -= dt; if pend[k][1] <= 0.0: refund(k)
+		pend[k][1] -= dt; if pend[k][1] <= 0.0: refund(k, false, true)
 	near = {}; var bd := 3.6
 	for id in nodes:
 		var d: Dictionary = nodes[id].d; var dist: float = d.p.distance_to(c)
 		if d.t == "station" and dist < 9.0 and not Game.stations.has(d.n):
 			Game.stations[d.n] = true; Game.toast(Loc.f("Metro unlocked: {0}", [place(d.n)]), Color("5cf2ff")); Sfx.play("pickup_rare", -4.0)
-		if dist < 28.0 and d.t in NOTE and not Game.found.has(str(id)): Game.found[str(id)] = 1
+		if dist < 28.0 and d.t in NOTE and not Game.found.has(str(id)): Game.find(str(id))
 		var reach := 4.6 if d.t in ["station", "beacon"] else 3.4
 		if dist > reach or dist > bd + (1.0 if reach > 4 else 0.0): continue
 		var pr := _prompt(id, d)
@@ -276,7 +276,7 @@ func _process(dt: float) -> void:
 			if d.t == "chest" and _cost(d) > 0: near["cost"] = _cost(d)
 			elif d.t == "gacha": near["cost"] = _gacha_cost(d.p)
 	if fmod(clock, 1.0) < dt:
-		for q in Enemies.I.camps: if q.p.distance_to(c) < 45.0: Game.found[str(q.id)] = 1
+		for q in Enemies.I.camps: if q.p.distance_to(c) < 45.0 and not Game.found.has(str(q.id)): Game.find(str(q.id))
 	for id in stock:
 		var s: Dictionary = stock[id]
 		if s.d.p.distance_to(c) > 16.0: continue
@@ -298,8 +298,8 @@ func _prompt(id: int, d: Dictionary) -> String:
 	match d.t:
 		"chest": return "" if opened.has(id) or pend.has("c%d" % id) else (Loc.f("Open {0}", [Loc.t(CHEST[d.k][0])]) if _cost(d) > 0 else Loc.f("Open {0}: free, the camp is yours", [Loc.t(CHEST[d.k][0])]))
 		"gacha": return Loc.t("Pull the gacha")
-		"arcade": return "" if opened.has(id) else Loc.t("Insert coin: survive the wave, win the prize")
-		"blood": return Loc.f("Sell 40% of your HP for {0} coins", [Loot.blood(lvl(d.p), _bled())]) + ("" if _bled() < 0.5 else "  " + Loc.t("(low: go and fight, they will miss you)"))
+		"arcade": return "" if opened.has(id) else Loc.t("Play for free: survive the wave, win the prize")
+		"blood": return Loc.f("Sell {0} HP, 40% of your maximum, for {1} coins", [_pint(), Loot.blood(lvl(d.p), _bled())]) + ("" if _bled() < 0.5 else "  " + Loc.t("(low: go and fight, they will miss you)"))
 		"station": return Loc.t("Ride the metro")
 		"hatch": return Loc.t("Climb down the shaft")
 		"exit": return Loc.t(["", "Log out: drop back to the lake", "Take the lift back up", "Follow the rope to the surface"][Geo.realm_at(d.p.x, d.p.z)])
@@ -309,6 +309,7 @@ func _prompt(id: int, d: Dictionary) -> String:
 			return Loc.f("Challenge {0}", [Loc.t(Geo.BOSS_NAME[d.boss])])
 	return ""
 
+static func _pint() -> int: return roundi(Game.player.max_hp * 0.4)
 static func lvl(p: Vector3) -> int: return Geo.LEVEL[World.I.biome(p.x, p.z)]
 func _cost(d: Dictionary) -> int: return 0 if Enemies.I.quiet(camp_of(d.id)) else Asc.cost(int(CHEST[d.k][1] * (1.0 + 0.22 * lvl(d.p))))      # beat its guards and the chest is free
 func _gacha_cost(p: Vector3) -> int: return Asc.cost(Loot.gacha_cost(lvl(p)))
@@ -331,7 +332,7 @@ func use() -> void:
 		"arcade": Net.to_host("arcade", [id])
 		"blood":
 			var h := Game.player.max_hp * 0.4
-			if Game.player.hp <= h + 1.0: Game.toast(Loc.t("The bank politely declines"), Color("ff8a9a")); Sfx.play("deny", -6.0); return
+			if Game.player.hp <= h + 1.0: Game.toast(Loc.t("The bank politely declines"), Color("ff8a9a"), "", Loc.f("You need more than {0} HP for that", [_pint() + 1])); Sfx.play("deny", -6.0); return
 			Game.player.hp -= h; Game.player.hurt_t = 0; Sfx.play("hurt", -4.0); Game.drops.add(d.p + Vector3.UP * 1.5, Loot.blood(lvl(d.p), _bled()), [], -1); bled = _bled() + 1.0; bled_at = Game.stats.kills; Fx.sparks(d.p + Vector3.UP * 1.3, Color("ff2d4a"), 16, 8.0)
 		"station": Game.ui.open_map(true)
 		"hatch", "exit": Realms.I.go(d.to)

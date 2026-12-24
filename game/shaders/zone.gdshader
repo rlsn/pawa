@@ -6,6 +6,7 @@ uniform vec4 col : source_color = vec4(1.0);
 uniform int mode = 0;      // 0 pool, 1 fire, 2 ring/field, 3 telegraph, 4 beam-line telegraph
 uniform float prog = 0.0;
 uniform float seed = 0.0;
+uniform float foe = 0.0;   // 1 = it hurts you, so its true edge is always there
 uniform float hug = 1.0;   // 1 = drape over terrain
 varying vec2 u; varying vec3 w;
 void vertex() {
@@ -32,6 +33,10 @@ void fragment() {
 		float sweep = mode == 4 ? step(abs(u.y), prog) : step(r, prog); float inb = mode == 4 ? 1.0 : smoothstep(1.0, 0.985, r);
 		float rim = mode == 4 ? smoothstep(0.9, 0.96, max(abs(u.x), abs(u.y))) : smoothstep(0.93, 0.97, r);
 		a = inb * (0.16 + 0.26 * sweep + rim * 0.8); add = 0.35;
+	}
+	if (mode < 3) {
+		a *= prog; float ring = smoothstep(0.935, 0.95, r) * smoothstep(1.0, 0.99, r) * mix(0.3, 0.95, foe);
+		c = mix(c, mix(c, vec3(1.0, 0.16, 0.22), foe), step(a, ring)); a = max(a, ring); add = mix(add, 0.3, step(a, ring + 0.001));
 	}
 	a *= col.a;
 	ALBEDO = c * a; ALPHA = a * (1.0 - add);

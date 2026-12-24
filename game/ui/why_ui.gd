@@ -17,9 +17,11 @@ static func say(pw: Power, w: Array) -> String:
 		"cond", "cut", "borrow", "lent", "load", "div_one", "copies_one": a = [name.call(w[1])]
 		"cond_some": a = [w[1], name.call(w[2])]
 		"times": a = [w[1], name.call(w[2])]
-		"cd_free", "cd_lost", "rt_free", "rt_lost", "rt_skip", "floor": a = w.slice(1).map(sec)
+		"cd_free", "cd_lost", "rt_free", "rt_lost", "floor": a = w.slice(1).map(sec)
 		"less", "crowd": a = [maxi(roundi(absf(w[1])), 1)]
-		"deaf", "deaf_part": a = [Loc.t(Mods.at(w[1]).name)]
+		"more": a = [maxi(roundi(w[1]), 1), maxi(roundi(w[2]), 1)]
+		"some": a = [w[1], say(pw, w[2])]
+		"deaf", "deaf_part", "own": a = [Loc.t(Mods.at(w[1]).name)]
 		"cap", "cap_part": a = [Loc.t(Why.CAP_NAME[w[1]]), ("%d%%" % roundi(w[2] * 100)) if w[1] in ["steal", "crit"] else str(snappedf(w[2], 0.1)).trim_suffix(".0")]
 		"does": a = [Loc.t(Why.TAGS[w[1]])]
 		"loads", "loads_empty": a = ["\n".join(loads(pw, w[1]))]
@@ -60,10 +62,10 @@ static func mark(c: CanvasItem, p: Vector2, st: int, k := 1.0) -> void:
 			c.draw_colored_polygon(pts, Kit.INK)
 		_: for s in [1.0, -1.0]: c.draw_line(p - Vector2(3.4, 3.4 * s) * k, p + Vector2(3.4, 3.4 * s) * k, Kit.INK, 2.6 * k, true)
 
-static func lasts(ss: Dictionary) -> String: return Loc.t("Mana never runs out") if ss.lasts == INF else Loc.f("Mana lasts {0} s", [str(roundi(ss.lasts)) if ss.lasts >= 10.0 else "%.1f" % ss.lasts])
+static func lasts(ss: Dictionary) -> String: return Loc.t("Something costs more than the pool holds") if ss.big else Loc.t("Mana never runs out") if ss.lasts == INF else Loc.f("Mana lasts {0} s", [str(roundi(ss.lasts)) if ss.lasts >= 10.0 else "%.1f" % ss.lasts])
 
 static func _line(pw: Power, w: Array) -> String:
-	var r := rule(w[0]); return (r + ": " if r != "" else "") + say(pw, w)
+	var r := rule(w[0] if w[0] != "some" else w[2][0]); return (r + ": " if r != "" else "") + say(pw, w)
 
 static func card_h(pw: Power, card: Dictionary, w: float) -> float:
 	var h := 46.0
@@ -90,11 +92,13 @@ static func panel(c: CanvasItem, r: Rect2, pw: Power, i: int, ch: Array, page :=
 	Kit.key(c, Vector2(x, y + 21), "LMB" if i == 0 else "RMB"); Kit.text(c, Vector2(x + 30, y + 28), Loc.t("Why it does what it does") if page != 1 else Loc.t("Rules"), 18, Color.WHITE, "head", 0, w - 30)
 	if page == 1: _rules(c, r, r.size.y - 46.0, {}); return
 	# the numbers
-	var cells := [["One target", "%d/s" % roundi(ss.dmg), Kit.SUN], ["Group of five", "%d/s" % roundi(ss.pack), Kit.SUN], ["First round", str(roundi(ss.burst)), Color.WHITE], ["Mana lasts", Loc.t("Enough") if ss.lasts == INF else ("%.0f s" % ss.lasts if ss.lasts >= 10.0 else "%.1f s" % ss.lasts), Color.WHITE if ss.lasts > 8.0 else COL[1]]]
+	var cells := [["One target", "%d/s" % roundi(ss.dmg), Kit.SUN], ["Group of five", "%d/s" % roundi(ss.pack), Kit.SUN], ["First round", str(roundi(ss.burst)), Color.WHITE], ["Mana lasts", Loc.t("Too dear") if ss.big else Loc.t("Enough") if ss.lasts == INF else ("%.0f s" % ss.lasts if ss.lasts >= 10.0 else "%.1f s" % ss.lasts), Color.WHITE if ss.lasts > 8.0 and not ss.big else COL[1]]]
 	for k in 4: var q := Vector2(x + k * w / 4.0, y + 62); Kit.text(c, q, cells[k][1], 22, cells[k][2], "num", 0, w / 4.0 - 8); Kit.text(c, q + Vector2(0, 17), Loc.t(cells[k][0]), 13, Kit.DIM, "bold", 0, w / 4.0 - 8)
 	y += 101.0
 	var also := PackedStringArray(); for t in ss.tags: also.append(Loc.t(Why.TAGS[t]))
 	y += Kit.wrap(c, Vector2(x, y), Loc.f("{0} a round ÷ {1} s × {2}% on real mana = {3} a second", [roundi(ss.round), "%.2f" % ss.time, roundi(ss.keep * 100.0), roundi(ss.dmg)]), w, 14, Color.WHITE, "bold") + 2.0
+	y += Kit.wrap(c, Vector2(x, y), Loc.f("Uses {0} mana a second, {1} come back", [roundi(ss.spend), roundi(pw.pot.regen * pw.regen_mult)]), w, 14, Kit.DIM if ss.keep > 0.97 else COL[1], "bold") + 2.0
+	if not also.is_empty(): y += Kit.wrap(c, Vector2(x, y), Loc.f("Also, in no number here: {0}", [", ".join(also)]), w, 14, Kit.ICE, "bold") + 2.0
 	# what the last edit did
 	if not ch.is_empty():
 		var d: float = ch[1]; var col := Kit.MINT if d > 0.05 else (Kit.RED if d < -0.05 else Kit.DIM); c.draw_rect(Rect2(x - 6, y - 10, 3, 19.0 * (1 + moved(ch[0]).size())), col)
@@ -104,13 +108,13 @@ static func panel(c: CanvasItem, r: Rect2, pw: Power, i: int, ch: Array, page :=
 	# the modules that need a word, worst first
 	var rh := rules_h(r.size.x) if page < 0 else 0.0; var end := r.end.y - rh - 6.0; var fine := 0; var list := []; var lit := {}
 	for k in look:
-		if look[k].why[0][0] in ["ok", "passive", "gate"]: fine += 1
+		if look[k].st == Why.WORKS and look[k].why[0][0] in ["ok", "passive", "gate", "gate_else", "more"]: fine += 1
 		else: list.append(k)
 	list.sort_custom(func(a, b): return look[a].st > look[b].st or (look[a].st == look[b].st and a < b)); var left := list.size() + int(fine > 0)
 	for k in list:
 		var t := _line(pw, look[k].why[0]); var th := maxf(Kit.wrap_h(t, w - 58, 14, "bold"), 24.0)
 		if y + th > end - (18.0 if left > 1 else 0.0): break
-		Kit.tile(c, Rect2(x, y - 6, 24, 24), pw.slots[k]); mark(c, Vector2(x + 40, y + 6), look[k].st, 0.9); Kit.wrap(c, Vector2(x + 56, y + 8), t, w - 58, 14, Color.WHITE, "bold"); y += th + 6.0; left -= 1; lit[Why.SAYS[look[k].why[0][0]][0]] = true
+		Kit.tile(c, Rect2(x, y - 6, 24, 24), pw.slots[k]); mark(c, Vector2(x + 40, y + 6), look[k].st, 0.9); Kit.wrap(c, Vector2(x + 56, y + 8), t, w - 58, 14, Color.WHITE, "bold"); y += th + 6.0; left -= 1; lit[Why.SAYS[look[k].why[0][0] if look[k].why[0][0] != "some" else look[k].why[0][2][0]][0]] = true
 	if left > int(fine > 0): Kit.text(c, Vector2(x, y + 8), Loc.f("{0} more: point at a module", [left - int(fine > 0)]), 14, Kit.DIM, "bold", 0, w)
 	elif fine > 0 and y + 12.0 < end: mark(c, Vector2(x + 40, y + 6), Why.WORKS, 0.9); Kit.text(c, Vector2(x + 56, y + 11), Loc.f("{0} more work every round", [fine]) if not list.is_empty() else Loc.t("Every module works every round"), 14, Kit.DIM, "bold", 0, w - 58)
 	if page < 0: _rules(c, r, rh, lit)

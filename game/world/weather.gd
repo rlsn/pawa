@@ -13,31 +13,31 @@ static var I: Weather
 ## as: the element the Weather Report module takes on.   v: what it looks like
 const K := {
 	"clear": {"n": "Clear Skies", "d": "Nothing falls, nothing blows. Enjoy it while it lasts.", "c": Color("ffd23f")},
-	"rain": {"n": "Rain", "d": "Everybody in the open is soaked. Shock hits soaked monsters harder, ice freezes them faster, and fire is weak and goes out.", "c": Color("4aa8ff"), "el": {1: 0.7}, "wet": true, "as": 16, "v": {"rain": 0.8, "far": 520.0, "top": Color("58657a"), "hor": Color("8b98a8"), "t": 0.6}},
-	"storm": {"n": "Thunderstorm", "d": "Shock deals 50% more damage, yours and theirs. Lightning strikes where the ground crackles, and everybody is soaked.", "c": Color("b7a0ff"), "el": {4: 1.5, 1: 0.7}, "wet": true, "as": 4, "ev": ["bolt", 2.1, 0.9], "v": {"rain": 1.0, "far": 380.0, "top": Color("2b2f4a"), "hor": Color("5a6078"), "t": 0.82, "wind": 0.35}},
-	"fog": {"n": "Thick Fog", "d": "You can't see far, and neither can they. Monsters notice you at less than half the distance.", "c": Color("c9d6e4"), "see": 0.4, "as": 16, "v": {"far": 74.0, "near": 5.0, "top": Color("b6c2cf"), "hor": Color("c5d0da"), "t": 0.85}},
-	"gale": {"n": "Gale", "d": "The wind bends every shot and carries whoever jumps. Running with it is faster, against it slower.", "c": Color("8fe0c8"), "wind": 1.0, "as": 2, "v": {"wind": 1.0, "far": 640.0, "top": Color("6f8fae"), "hor": Color("c8d6d8"), "t": 0.4, "cover": 0.7}},
-	"heat": {"n": "Heat Wave", "d": "Fire deals 40% more damage and burns twice as long. Ice is weak, and nothing stays wet.", "c": Color("ff8a3d"), "el": {1: 1.4, 2: 0.7}, "burn": 0.5, "dry": true, "as": 1, "v": {"far": 420.0, "top": Color("e0904a"), "hor": Color("ffcf8a"), "t": 0.6, "sun": 1.22, "cover": 0.2}},
-	"stars": {"n": "Star Shower", "d": "Stars fall out of the sky. They hurt whoever is underneath, and leave coins.", "c": Color("ffe9a8"), "ev": ["star", 2.6, 1.0], "as": 4, "v": {"far": 700.0, "top": Color("0d1240"), "hor": Color("3a3f86"), "t": 0.75, "sun": 0.55, "stars": 1.0, "cover": 0.25}},
+	"rain": {"n": "Rain", "s": "Soaked, fire -30%", "d": "Everybody in the open is soaked. Shock hits soaked monsters harder, ice freezes them faster, and fire is weak and goes out.", "c": Color("4aa8ff"), "el": {1: 0.7}, "wet": true, "as": 16, "v": {"rain": 0.8, "far": 520.0, "top": Color("58657a"), "hor": Color("8b98a8"), "t": 0.6}},
+	"storm": {"n": "Thunderstorm", "s": "Shock +50%, lightning", "d": "Shock deals 50% more damage, yours and theirs. Lightning strikes where the ground crackles, and everybody is soaked.", "c": Color("b7a0ff"), "el": {4: 1.5, 1: 0.7}, "wet": true, "as": 4, "ev": ["bolt", 2.1, 0.9], "v": {"rain": 1.0, "far": 380.0, "top": Color("2b2f4a"), "hor": Color("5a6078"), "t": 0.82, "wind": 0.35}},
+	"fog": {"n": "Thick Fog", "s": "Nobody sees far", "d": "You can't see far, and neither can they. Monsters notice you at less than half the distance.", "c": Color("c9d6e4"), "see": 0.4, "as": 16, "v": {"far": 74.0, "near": 5.0, "top": Color("b6c2cf"), "hor": Color("c5d0da"), "t": 0.85}},
+	"gale": {"n": "Gale", "s": "Wind bends shots", "d": "The wind bends every shot and carries whoever jumps. Running with it is faster, against it slower.", "c": Color("8fe0c8"), "wind": 1.0, "as": 2, "v": {"wind": 1.0, "far": 640.0, "top": Color("6f8fae"), "hor": Color("c8d6d8"), "t": 0.4, "cover": 0.7}},
+	"heat": {"n": "Heat Wave", "s": "Fire +40%, ice -30%", "d": "Fire deals 40% more damage and burns twice as long. Ice is weak, and nothing stays wet.", "c": Color("ff8a3d"), "el": {1: 1.4, 2: 0.7}, "burn": 0.5, "dry": true, "as": 1, "v": {"far": 420.0, "top": Color("e0904a"), "hor": Color("ffcf8a"), "t": 0.6, "sun": 1.22, "cover": 0.2}},
+	"stars": {"n": "Star Shower", "s": "Falling stars hurt", "d": "Stars fall out of the sky. They hurt whoever is underneath, and leave coins.", "c": Color("ffe9a8"), "ev": ["star", 2.6, 1.0], "as": 4, "v": {"far": 700.0, "top": Color("0d1240"), "hor": Color("3a3f86"), "t": 0.75, "sun": 0.55, "stars": 1.0, "cover": 0.25}},
 	# one for every biome, in the order of Geo.B
-	"rainbow": {"n": "Double Rainbow", "d": "Monsters drop twice the coins, and you slowly heal. Nobody knows what it means.", "c": Color("ff8ac0"), "gold": 2.0, "heal": 0.015, "as": 15, "v": {"rain": 0.12, "far": 800.0, "top": Color("5fa8f0"), "hor": Color("ffe6f0"), "t": 0.4, "sun": 1.1, "bow": 1.0, "cover": 0.35}},
-	"spores": {"n": "Pollen Season", "d": "Toxic deals 50% more damage. Puffballs burst into clouds that poison everybody inside.", "c": Color("a6e04a"), "el": {8: 1.5}, "ev": ["spore", 2.8, 1.0], "as": 8, "v": {"far": 240.0, "near": 20.0, "top": Color("8fae4a"), "hor": Color("d8e08a"), "t": 0.6}},
-	"blizzard": {"n": "Blizzard", "d": "Ice deals 50% more damage. Stand still in the open and you freeze, so keep moving or find a fire or a roof.", "c": Color("bfeeff"), "el": {2: 1.5}, "wind": 0.6, "cold": true, "as": 2, "v": {"snow": 1.0, "wind": 0.9, "far": 120.0, "near": 8.0, "top": Color("a8bccf"), "hor": Color("dfeaf4"), "t": 0.85}},
-	"devils": {"n": "Dust Devils", "d": "Whirlwinds wander the desert and throw everybody they touch into the air. Good view up there.", "c": Color("e0b070"), "ev": ["devil", 4.5, 1.5], "as": 2, "v": {"wind": 0.6, "dust": 1.0, "far": 260.0, "near": 25.0, "top": Color("c89a5c"), "hor": Color("eec890"), "t": 0.7}},
-	"acid": {"n": "Acid Rain", "d": "Armour melts: everybody in the open takes 30% more damage from everything. A roof keeps you dry.", "c": Color("b8f03a"), "all": 1.3, "wet": true, "as": 8, "v": {"rain": 0.9, "drop": Color(0.72, 1.0, 0.25, 0.7), "far": 300.0, "top": Color("5a6a2a"), "hor": Color("a8b84a"), "t": 0.75}},
-	"happy": {"n": "Happy Hour", "d": "Your mana refills twice as fast. Nobody can shoot straight.", "c": Color("ff9ed8"), "mana": 1.0, "spread": 11.0, "as": 16, "v": {"bubbles": 1.0, "far": 700.0, "top": Color("ff7fb0"), "hor": Color("ffd08a"), "t": 0.6, "cover": 0.5}},
-	"clock": {"n": "Overclocked", "d": "The whole city runs hot: everybody moves faster and fires 30% faster.", "c": Color("3df2ff"), "rate": 1.3, "speed": 0.15, "as": 4, "v": {"data": 1.0, "far": 520.0, "top": Color("1a1a5e"), "hor": Color("c05ae0"), "t": 0.6, "cover": 0.3}},
-	"blood": {"n": "Blood Moon", "d": "Whoever deals damage heals from it, you and them. Monsters come in greater numbers and carry more coins.", "c": Color("ff3b4e"), "bite": 0.04, "gold": 1.5, "elite": 2.0, "more": 3, "as": 1, "v": {"far": 260.0, "near": 25.0, "top": Color("2a0512"), "hor": Color("86182a"), "t": 0.9, "sun": 0.7, "suncol": Color("ff6a5a"), "moon": 1.0, "cover": 0.3, "motes": 1.0}},
-	"float": {"n": "Letting Go", "d": "Gravity takes a break. Everybody jumps far higher, falls slowly, and lobbed shots fly on and on.", "c": Color("ffb8d8"), "grav": 0.4, "as": 15, "v": {"up": 1.0, "far": 640.0, "top": Color("a890e8"), "hor": Color("ffd6ea"), "t": 0.65}},
-	"ash": {"n": "Eruption", "d": "Fire deals 40% more damage. Lava bombs rain down and leave the ground burning.", "c": Color("ff5a24"), "el": {1: 1.4}, "ev": ["bomb", 2.4, 1.0], "as": 1, "v": {"ash": 1.0, "far": 220.0, "near": 18.0, "top": Color("2e1a1a"), "hor": Color("a8482a"), "t": 0.8, "sun": 0.7}},
-	"packet": {"n": "Packet Loss", "d": "Every shot may get lost on the way, or arrive twice. Yours and theirs.", "c": Color("3dd8f5"), "lossy": true, "as": 15, "v": {"glitch": 1.0, "far": 420.0, "top": Color("10204a"), "hor": Color("4a6ae0"), "t": 0.5, "cover": 0.4}},
+	"rainbow": {"n": "Double Rainbow", "s": "Coins x2, slow healing", "d": "Monsters drop twice the coins, and you slowly heal. Nobody knows what it means.", "c": Color("ff8ac0"), "gold": 2.0, "heal": 0.015, "as": 15, "v": {"rain": 0.12, "far": 800.0, "top": Color("5fa8f0"), "hor": Color("ffe6f0"), "t": 0.4, "sun": 1.1, "bow": 1.0, "cover": 0.35}},
+	"spores": {"n": "Pollen Season", "s": "Toxic +50%, poison clouds", "d": "Toxic deals 50% more damage. Puffballs burst into clouds that poison everybody inside.", "c": Color("a6e04a"), "el": {8: 1.5}, "ev": ["spore", 2.8, 1.0], "as": 8, "v": {"far": 240.0, "near": 20.0, "top": Color("8fae4a"), "hor": Color("d8e08a"), "t": 0.6}},
+	"blizzard": {"n": "Blizzard", "s": "Ice +50%, keep moving", "d": "Ice deals 50% more damage. Stand still in the open and you freeze, so keep moving or find a fire or a roof.", "c": Color("bfeeff"), "el": {2: 1.5}, "wind": 0.6, "cold": true, "as": 2, "v": {"snow": 1.0, "wind": 0.9, "far": 120.0, "near": 8.0, "top": Color("a8bccf"), "hor": Color("dfeaf4"), "t": 0.85}},
+	"devils": {"n": "Dust Devils", "s": "Whirlwinds throw you", "d": "Whirlwinds wander the desert and throw everybody they touch into the air. Good view up there.", "c": Color("e0b070"), "ev": ["devil", 4.5, 1.5], "as": 2, "v": {"wind": 0.6, "dust": 1.0, "far": 260.0, "near": 25.0, "top": Color("c89a5c"), "hor": Color("eec890"), "t": 0.7}},
+	"acid": {"n": "Acid Rain", "s": "Damage taken +30% outside", "d": "Armour melts: everybody in the open takes 30% more damage from everything. A roof keeps you dry.", "c": Color("b8f03a"), "all": 1.3, "wet": true, "as": 8, "v": {"rain": 0.9, "drop": Color(0.72, 1.0, 0.25, 0.7), "far": 300.0, "top": Color("5a6a2a"), "hor": Color("a8b84a"), "t": 0.75}},
+	"happy": {"n": "Happy Hour", "s": "Mana x2, shots spread", "d": "Your mana refills twice as fast. Nobody can shoot straight.", "c": Color("ff9ed8"), "mana": 1.0, "spread": 11.0, "as": 16, "v": {"bubbles": 1.0, "far": 700.0, "top": Color("ff7fb0"), "hor": Color("ffd08a"), "t": 0.6, "cover": 0.5}},
+	"clock": {"n": "Overclocked", "s": "Casting +30%, all faster", "d": "The whole city runs hot: everybody moves faster and fires 30% faster.", "c": Color("3df2ff"), "rate": 1.3, "speed": 0.15, "as": 4, "v": {"data": 1.0, "far": 520.0, "top": Color("1a1a5e"), "hor": Color("c05ae0"), "t": 0.6, "cover": 0.3}},
+	"blood": {"n": "Blood Moon", "s": "Hits heal, both ways", "d": "You heal 4% of the damage you deal. A monster heals by everything its hits take from you, up to 200 a hit, so don't get hit. They come in greater numbers and carry more coins.", "c": Color("ff3b4e"), "bite": 0.04, "gold": 1.5, "elite": 2.0, "more": 3, "as": 1, "v": {"far": 260.0, "near": 25.0, "top": Color("2a0512"), "hor": Color("86182a"), "t": 0.9, "sun": 0.7, "suncol": Color("ff6a5a"), "moon": 1.0, "cover": 0.3, "motes": 1.0}},
+	"float": {"n": "Letting Go", "s": "Low gravity", "d": "Gravity takes a break. Everybody jumps far higher, falls slowly, and lobbed shots fly on and on.", "c": Color("ffb8d8"), "grav": 0.4, "as": 15, "v": {"up": 1.0, "far": 640.0, "top": Color("a890e8"), "hor": Color("ffd6ea"), "t": 0.65}},
+	"ash": {"n": "Eruption", "s": "Fire +40%, lava bombs", "d": "Fire deals 40% more damage. Lava bombs rain down and leave the ground burning.", "c": Color("ff5a24"), "el": {1: 1.4}, "ev": ["bomb", 2.4, 1.0], "as": 1, "v": {"ash": 1.0, "far": 220.0, "near": 18.0, "top": Color("2e1a1a"), "hor": Color("a8482a"), "t": 0.8, "sun": 0.7}},
+	"packet": {"n": "Packet Loss", "s": "Shots vanish or double", "d": "Every shot may get lost on the way, or arrive twice. Yours and theirs.", "c": Color("3dd8f5"), "lossy": true, "as": 15, "v": {"glitch": 1.0, "far": 420.0, "top": Color("10204a"), "hor": Color("4a6ae0"), "t": 0.5, "cover": 0.4}},
 	# the hidden places have two each: one that nature would do, and one that it would not
-	"jet": {"n": "Jet Stream", "d": "A river of wind runs through the islands and everybody weighs less. Jump with it and you cross any gap.", "c": Color("9fd8ff"), "wind": 1.5, "grav": 0.55, "as": 2, "v": {"wind": 1.0, "far": 640.0, "top": Color("5f9fe8"), "hor": Color("eaf6ff"), "t": 0.4, "cover": 0.55}},
-	"backup": {"n": "Automatic Backup", "d": "Everything is saved. Half of the monsters that die are restored a moment later, and what they drop the second time is worth double.", "c": Color("7fa8ff"), "restore": 0.5, "as": 15, "v": {"data": 1.0, "glitch": 0.35, "far": 560.0, "top": Color("3d4fa8"), "hor": Color("c9d4ff"), "t": 0.55, "cover": 0.4}},
-	"tremor": {"n": "Tremors", "d": "The mountain turns over in its sleep. Rocks come down where the dust trickles, on you and on them.", "c": Color("d8a070"), "ev": ["rock", 2.0, 0.8], "as": 16, "v": {"ash": 0.5, "far": 200.0, "top": Color("000000"), "hor": Color("4a3626"), "t": 0.5}},
-	"lights": {"n": "Somebody Found the Switch", "d": "Every lamp in the caves comes on at once. You see everything. Everything sees you, from much further away.", "c": Color("ffe9a0"), "see": 1.8, "lit": 1.0, "as": 4, "v": {"lit": 1.0, "far": 330.0, "top": Color("6a6050"), "hor": Color("8a7c64"), "t": 0.6}},
-	"undertow": {"n": "Undertow", "d": "The water is going somewhere and takes you along. Swim with it, or hold on to something.", "c": Color("4ab0d8"), "wind": 1.0, "as": 16, "v": {"wind": 0.2, "dust": 0.0, "far": 120.0, "top": Color("0a3a5a"), "hor": Color("1f6a8a"), "t": 0.5}},
-	"fizz": {"n": "Sparkling Water", "d": "Somebody opened the sea. There is air to breathe everywhere, mana refills faster, and explosions reach 30% further.", "c": Color("c8f8ff"), "air": true, "mana": 0.6, "blast": 1.3, "as": 1, "v": {"bubbles": 1.0, "lit": 0.6, "far": 170.0, "top": Color("5ad0e0"), "hor": Color("7fe0ea"), "t": 0.6}},
+	"jet": {"n": "Jet Stream", "s": "Strong wind, low gravity", "d": "A river of wind runs through the islands and everybody weighs less. Jump with it and you cross any gap.", "c": Color("9fd8ff"), "wind": 1.5, "grav": 0.55, "as": 2, "v": {"wind": 1.0, "far": 640.0, "top": Color("5f9fe8"), "hor": Color("eaf6ff"), "t": 0.4, "cover": 0.55}},
+	"backup": {"n": "Automatic Backup", "s": "Monsters may come back", "d": "Everything is saved. Half of the monsters that die are restored a moment later, and what they drop the second time is worth double.", "c": Color("7fa8ff"), "restore": 0.5, "as": 15, "v": {"data": 1.0, "glitch": 0.35, "far": 560.0, "top": Color("3d4fa8"), "hor": Color("c9d4ff"), "t": 0.55, "cover": 0.4}},
+	"tremor": {"n": "Tremors", "s": "Falling rocks", "d": "The mountain turns over in its sleep. Rocks come down where the dust trickles, on you and on them.", "c": Color("d8a070"), "ev": ["rock", 2.0, 0.8], "as": 16, "v": {"ash": 0.5, "far": 200.0, "top": Color("000000"), "hor": Color("4a3626"), "t": 0.5}},
+	"lights": {"n": "Somebody Found the Switch", "s": "Monsters see you from afar", "d": "Every lamp in the caves comes on at once. You see everything. Everything sees you, from much further away.", "c": Color("ffe9a0"), "see": 1.8, "lit": 1.0, "as": 4, "v": {"lit": 1.0, "far": 330.0, "top": Color("6a6050"), "hor": Color("8a7c64"), "t": 0.6}},
+	"undertow": {"n": "Undertow", "s": "The current drags you", "d": "The water is going somewhere and takes you along. Swim with it, or hold on to something.", "c": Color("4ab0d8"), "wind": 1.0, "as": 16, "v": {"wind": 0.2, "dust": 0.0, "far": 120.0, "top": Color("0a3a5a"), "hor": Color("1f6a8a"), "t": 0.5}},
+	"fizz": {"n": "Sparkling Water", "s": "Air everywhere, blasts +30%", "d": "Somebody opened the sea. There is air to breathe everywhere, mana refills faster, and explosions reach 30% further.", "c": Color("c8f8ff"), "air": true, "mana": 0.6, "blast": 1.3, "as": 1, "v": {"bubbles": 1.0, "lit": 0.6, "far": 170.0, "top": Color("5ad0e0"), "hor": Color("7fe0ea"), "t": 0.6}},
 }
 const SHARED := {"clear": 7.0, "rain": 2.0, "storm": 2.4, "fog": 1.4, "gale": 1.6, "heat": 1.6, "stars": 1.2}
 const OWN := ["rainbow", "spores", "blizzard", "devils", "acid", "happy", "clock", "blood", "float", "ash", "packet", "jet", "tremor", "undertow"]
@@ -75,7 +75,8 @@ func _init() -> void:
 func _ready() -> void:
 	Net.on("weather", _on_weather); Net.on("wx", _on_event)
 	Net.on("wxask", _on_ask)
-	Net.on("bite", func(_f, a): var e = Enemies.I.by_id.get(a[0]); if Net.is_host and e and not e.dead: e.hp = minf(e.hp + clampf(a[1], 0.0, 200.0), e.maxhp); Fx.shell(e.center(), e.rad * 1.6, K.blood.c, 0.25))
+	Net.on("bite", func(_f, a): var e = Enemies.I.by_id.get(a[0]); if Net.is_host and e and not e.dead: var had: float = e.hp; e.hp = minf(e.hp + clampf(a[1], 0.0, 200.0), e.maxhp); if e.hp - had >= 1.0: Net.cast_all("bitten", [a[0], e.hp - had]))
+	Net.on("bitten", func(_f, a): var e = Enemies.I.by_id.get(a[0]); if e: Fx.shell(e.center(), e.rad * 1.6, K.blood.c, 0.25); e.shown = 4.0; Fx.number(e.center() + Vector3.UP * e.half, a[1], K.blood.c, true, "+%d" % roundi(a[1])))
 
 # ------------------------------------------------------------------ asking about it
 func at(p: Vector3) -> Dictionary: return K[kind[World.I.biome(p.x, p.z)]]
@@ -209,8 +210,8 @@ func _on_event(_f: int, a: Array) -> void:
 		if devils.size() < 7: devils.append({"p": a[1], "d": Vector3(cos(a[3]), 0, sin(a[3])), "t": 0.0, "ph": a[3]})
 		return
 	if not FALL.has(a[0]) or falling.size() > 40: return
-	var f: Array = FALL[a[0]]; Combat.I._tele_visual(a[1], f[0], f[1], FALL_COL[a[0]])
-	falling.append({"t": 0.0, "dur": f[1], "ev": a[0], "pos": a[1], "by": a[2], "a": a[3], "id": a[4] if a.size() > 4 else -1})
+	var f: Array = FALL[a[0]]; var mark: Dictionary = Combat.I._tele_visual(a[1], f[0], f[1], FALL_COL[a[0]] if a[2] == 0 else Color("5cf2ff"))
+	falling.append({"mark": mark, "t": 0.0, "dur": f[1], "ev": a[0], "pos": a[1], "by": a[2], "a": a[3], "id": a[4] if a.size() > 4 else -1})
 
 func _fall(dt: float) -> void:
 	for i in range(falling.size() - 1, -1, -1):
@@ -224,10 +225,16 @@ func _fall(dt: float) -> void:
 				if k > 0.0 and near:
 					var c: Color = FALL_COL[f.ev]; Fx.beam(from.lerp(q, k0), from.lerp(q, k), c, 0.7, 0.35); Fx.p(from.lerp(q, k), Vector3.ZERO, c, 0.4, 0.9 if f.ev == "bomb" else 0.6, 0.05)
 					if f.ev == "bomb": Fx.p(from.lerp(q, k) + Fx.rv() * 0.4, Vector3.UP, Color(0.25, 0.2, 0.2, 0.6), 0.9, 0.5, 1.2, 0.0, 1.0, 0.0, 0.0, 2.0)
+		var aim = _prey(f); if aim and is_instance_valid(f.mark.node): f.mark.node.position = Combat.I._floor(aim.center()) + Vector3.UP * 0.1      # the mark goes with whom it is meant for
+		elif f.id >= 0 and is_instance_valid(f.mark.node): f.mark.node.position = f.pos + Vector3.UP * 0.1
 		if f.t >= f.dur: falling.remove_at(i); _land(f)
 
+func _prey(f: Dictionary) -> Node3D:
+	## The monster a lightning rod has chosen, as long as it stays near.
+	var e = Enemies.I.by_id.get(f.id) if f.id >= 0 else null; return e if e and not e.dead and e.center().distance_to(f.pos) < 24.0 else null
+
 func _land(f: Dictionary) -> void:
-	var aim = Enemies.I.by_id.get(f.id); if aim and not aim.dead and aim.center().distance_to(f.pos) < 24.0: f.pos = aim.center()      # a rod does not miss what flies or runs
+	var aim = _prey(f); if aim: f.pos = aim.center()      # a rod does not miss what flies or runs
 	var q: Vector3 = f.pos; var r: float = FALL[f.ev][0]; var el: int = FALL[f.ev][2]; var lv: float = Pois.lvl(q); var c: Color = FALL_COL[f.ev]
 	match f.ev:
 		"bolt":
@@ -242,7 +249,7 @@ func _land(f: Dictionary) -> void:
 	if o.length() < r + 0.4 and f.by == 0:
 		if f.ev == "bolt": p.fx.shocked()
 		if not Game.has("umbrella"): if p.can_be_hit(): p.hurt((17.0 if f.ev != "star" else 14.0) * (1.0 + lv * 0.09) * Asc.weather(), el, (o.normalized() + Vector3.UP * 0.6) * 9.0, null)
-		else: Fx.shell(p.center() + Vector3.UP * 0.6, 1.6, Color("6ab8ff"), 0.3); Sfx.play("bounce", -8.0)
+		else: Fx.shell(p.center() + Vector3.UP * 0.6, 1.6, Color("6ab8ff"), 0.3); Sfx.play("bounce", -8.0); Fx.word(p.center() + Vector3.UP * 1.3, Loc.t("Blocked. Now get off the fire") if f.ev == "bomb" else Loc.t("Blocked"), Color("6ab8ff"), true)
 	for e in Enemies.I.units.duplicate():
 		if e.dead or e.center().distance_to(q) > r + e.rad: continue
 		var dmg: float = 34.0 * (1.0 + 0.42 * lv) * (2.0 if f.by != 0 else 1.0) * boost(el, e.position)

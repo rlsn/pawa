@@ -6,6 +6,9 @@
 - Instant shots hit whatever the crosshair is on, flying monsters included. Boss charges, mirrors, dodges and several hits from one blast all count the way they look.
 - Hostile shots have a dark outline, and ground warnings follow slopes instead of sinking into them.
 - Wind-ups, roars and horns come from a direction and are never drowned out. The rest of the fight gets quieter for them.
+- Being rammed hurts again and being pulled in pulls. Marks on the ground push nobody, a lane hits inside its lines only, and what burns shows its true edge from the first moment to the last, in red when it is theirs. Your fire and theirs no longer cancel each other out.
+- You can see why: no mana, recharging or a condition for each hand, a ring while a dash protects you, a mark for each state on monsters and bosses, armour, blocks and immunity in a word, what is eating at you when nothing hits you, one number for a volley and one a second for burning and poison.
+- Rain soaks bosses too. A guided lightning bolt takes its mark along. The weather says in a few words what it does, all the time.
 - Leaving a run really ends it. Nothing from the old world follows you into the next one.
 
 **Powers and money**
@@ -16,9 +19,13 @@
 - The practice room shows predicted next to measured damage, says why they differ, and can line up a group of five dummies.
 - You can undo changes, and the editor works from the keyboard.
 - Loops, draws and refunds follow one set of rules, and large builds keep their shots.
-- Three rules now work the way most people expect. Modules that shorten the recharge do so from anywhere in the row. A modifier whose shot you cannot pay for is skipped together with it and costs nothing. A piercing shot that explodes does so at the first target it hits, once, and flies on.
+- The rules now work the way most people expect. A module and all it leads to are paid together or skipped together, triggers and their loads included, and a condition that fails takes the whole group out. Recharge counts from anywhere in the row, longer as well as shorter. What stands last goes on at the start of the row, copies and added triggers too, but Everyone, Now stays inside it. Copies only weaken themselves. "Every Other" takes turns only when it is really asked. A piercing shot that explodes does so at the first target it hits, once, and flies on. Nothing splits or grows thorns in mid-air any more.
+- Modules do what they say: Cryo Burst freezes at once, Exit Interview ends what it should through armour, Personal Space and Do Not Disturb stop lasers and lightning, shock runs on through wet monsters, Short Circuit jumps to others only, Pay to Win charges once and only for shots that do damage, Homing adds up, and lightning no longer counts its lifetime twice.
+- The editor lists what no damage number counts, shows how often mana and conditions allow a cast, and tells you when something costs more than the pool holds. A shuffled power promises the same wherever its modules lie.
 - Fixed: a condition could swallow the block of the condition after it. Refresh ignored its limit of 12 times a second. Blood Drive did not heal from blasts, fire on the ground or bees. Blasts of lasers, lightning, Updraft, Popcorn and Orbital Strike never crit and ignored Half-Life. Donate Plasma was free inside a trigger. The gnome of Lawn Enforcement fired seven times instead of six.
-- The blood bank pays less each time you use it in a row.
+- The blood bank pays less each time you use it in a row, and says how many HP it takes.
+- Texts and rules agree: coins you drop when you go down come back by themselves, bosses give their perk once, and arcades are free. Scrapping, an empty drink slot, Unstuck while it is not ready and a shop that does not answer all say what happened.
+- Settings changed on the title screen are kept. The first steps can be shown again under Controls. Things on the ground blink before they vanish.
 
 **World and guidance**
 - The first minutes explain themselves, and the map remembers what you found and points at a next stop.
@@ -28,6 +35,7 @@
 
 **Co-op**
 - A cut line reconnects by itself, or from the pause menu with "Rejoin your friends". The room, your place and the boss fight are still there.
+- What a friend has found is on your map too, and friends who stopped answering fade on it.
 - Chests, drops, arcades, weather and boss phases stay the same for everyone, also when the host leaves.
 
 **Sight and sound**

@@ -17,7 +17,7 @@ var ui: Node
 func _ready() -> void:
 	super(); logo = load("res://ui/logo.svg")
 	shade = GradientTexture2D.new(); shade.width = 256; shade.height = 4; var g := Gradient.new(); g.set_color(0, Color(Kit.INK, 0.94)); g.set_color(1, Color(Kit.INK, 0.0)); g.add_point(0.45, Color(Kit.INK, 0.72)); shade.gradient = g
-	name_in = Kit.edit("", Game.settings.name, 14); add_child(name_in); name_in.text_changed.connect(func(t): Game.settings.name = t.strip_edges(); ui.want_names(t))
+	name_in = Kit.edit("", Game.settings.name, 14); add_child(name_in); name_in.text_changed.connect(func(t): dirty = 0.5; Game.settings.name = t.strip_edges(); ui.want_names(t))
 	code_in = Kit.edit("", "", 6); add_child(code_in); code_in.add_theme_font_size_override("font_size", 30); code_in.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	code_in.text_changed.connect(func(t): var c := code_in.caret_column; code_in.text = t.to_upper(); code_in.caret_column = c); code_in.text_submitted.connect(func(_t): ui.go("join", code_in.text))
 	lobby = Lobby.new(self); add_child(lobby)
@@ -25,7 +25,12 @@ func _ready() -> void:
 func relang() -> void: lobby.relang(); Kit.style_edit(name_in); Kit.style_edit(code_in); code_in.add_theme_font_size_override("font_size", 30); name_in.placeholder_text = Loc.t("Your name")
 
 func open(m: String) -> void: mode = m; side = ""; listen = ""; status = "" if m == "pause" else status; show_up(); relang()
-func close() -> void: visible = false; side = ""; listen = ""
+func _unstuck() -> void:
+	if Game.player.stuck_cd <= 0.0: ui.close_all()
+	Game.player.unstuck()
+func close() -> void: _settle(); visible = false; side = ""; listen = ""
+var dirty := 0.0               # seconds until a changed setting is written down
+func _settle() -> void: if dirty > 0.0: dirty = 0.0; Game.save_me()
 
 func _multi() -> void: _side("" if side == "host" and lobby.from == "" else "join")      # hosting is a page of the same stop
 func stops() -> Array:
@@ -46,17 +51,18 @@ func stops() -> Array:
 	if not Game.practice: a.append(["look", "Your look", Loc.t("Clothes, hair, hats and colours"), func(): ui.open_look()])
 	a.append(["keys", "Controls", Loc.t("Every key, and how to change it"), func(): _side("keys")])
 	a.append(["settings", "Settings", Loc.t("Mouse, sound, graphics, language"), func(): _side("settings")])
-	a.append(["unstuck", "Unstuck", Loc.t("A few steps to open ground"), func(): ui.close_all(); Game.player.unstuck()])
+	a.append(["unstuck", "Unstuck", Loc.t("A few steps to open ground") if Game.player == null or Game.player.stuck_cd <= 0.0 else Loc.f("Unstuck again in {0} s", [ceili(Game.player.stuck_cd)]), _unstuck])
 	if Game.practice: a.append(["wx", "Change the weather", Loc.f("Now: {0}", [Loc.t(Weather.K[Weather.I.here].n)]), func(): var l := Weather.K.keys(); Weather.I.set_all(l[(l.find(Weather.I.here) + 1) % l.size()])])
 	if Game.practice: a.append(["quit", "Leave the practice room", Loc.t("Back to the museum. Nothing here is saved"), func(): ui.on_quit.call()]); return a
 	if Game.unsaved(): a.append(["keep", "Save this world", Loc.t("All 3 saves are in use. Choose one to replace"), func(): _side("keep")])
 	a.append(["quit", "Quit" if Game.unsaved() else "Save and quit", (Loc.t("Not saved. Your things wait for a day, if the room stays open") if Game.unsaved() else Loc.t("Continue later, alone or with friends")) if Net.online else Loc.t("Back to the title screen"), func(): ui.on_quit.call()])
 	return a
 
-func _side(s: String) -> void: counted = Count.on(); side = "" if side == s else s; side_t = 0.0; status = ""; listen = ""; lobby.opened(side)
+func _side(s: String) -> void: _settle(); counted = Count.on(); side = "" if side == s else s; side_t = 0.0; status = ""; listen = ""; lobby.opened(side)
 
 func _draw() -> void:
 	hots.clear(); var S := size; side_t += dt
+	if dirty > 0.0: dirty -= dt; if dirty <= 0.0: Game.save_me()
 	var e := rise(); var X := 96.0
 	if mode == "pause": draw_rect(Rect2(Vector2.ZERO, S), Color(Kit.INK, 0.55 * e))
 	draw_texture_rect(shade, Rect2(0, 0, minf(S.x * 0.72, 980.0), S.y), false, Color(1, 1, 1, e))
@@ -99,7 +105,7 @@ func _card(S: Vector2, e: float) -> void:
 	var y := S.y - 112.0
 	Kit.plate(self, Rect2(134, y, 516, 72), Game.HERO_COLORS[Game.color]); name_in.position = Vector2(162, y + 14); name_in.size = Vector2(196, 44)
 	for i in Game.HERO_COLORS.size():
-		var c := Vector2(378 + i * 22, y + 36); var h := hot("c%d" % i, Rect2(c - Vector2(11, 20), Vector2(22, 40)), func(): Game.color = i; ui.on_color.call())
+		var c := Vector2(378 + i * 22, y + 36); var h := hot("c%d" % i, Rect2(c - Vector2(11, 20), Vector2(22, 40)), func(): dirty = 0.5; Game.color = i; ui.on_color.call())
 		var on: bool = i == Game.color
 		if on: draw_circle(c, 11.5, Color.WHITE, true, -1, true)
 		draw_circle(c, (8.5 if on else 7.5) + h * 2.0, Game.HERO_COLORS[i], true, -1, true)
@@ -132,14 +138,14 @@ func _settings(S: Vector2) -> void:
 		slider(id, Rect2(cx, rowy[0] + g * 0.5 - 4, cw - 78, 8), inverse_lerp(lo, hi, st[id]), _set_slider.bind(id, lo, hi)); Kit.text(self, Vector2(cx + cw, rowy[0] + g * 0.5 + 6), fmt.call(st[id]), 17, Kit.SUN, "num", 2); rowy[0] += g
 	var pc := func(x: float) -> String: return "%d%%" % roundi(x * 100)
 	lab.call("Language"); seg.call("sl", Loc.LANGS.map(func(l): return l[1]), ["en", "zh", "ja"].find(Loc.lang), func(i): ui.set_lang(Loc.LANGS[i][0]))
-	lab.call("Text and HUD size"); seg.call("ui", [Loc.t("Small"), Loc.t("Normal"), Loc.t("Large")], int(st.uisize), func(i): st.uisize = i; ui.rescale())
+	lab.call("Text and HUD size"); seg.call("ui", [Loc.t("Small"), Loc.t("Normal"), Loc.t("Large")], int(st.uisize), func(i): dirty = 0.5; st.uisize = i; ui.rescale())
 	lab.call("Full screen"); seg.call("fs", [Loc.t("On"), Loc.t("Off")], 0 if st.full else 1, func(i): ui.set_full(i == 0))
-	lab.call("Graphics"); seg.call("gfx", [Loc.t("Low"), Loc.t("Medium"), Loc.t("High")], int(st.quality), func(i): ui.apply_quality(i))
+	lab.call("Graphics"); seg.call("gfx", [Loc.t("Low"), Loc.t("Medium"), Loc.t("High")], int(st.quality), func(i): dirty = 0.5; ui.apply_quality(i))
 	lab.call("Mouse sensitivity"); sld.call("sens", 0.2, 3.0, func(x): return "%.2f" % x)
-	lab.call("Vertical look"); seg.call("inv", [Loc.t("Normal"), Loc.t("Inverted")], int(st.invert), func(i): st.invert = i == 1)
+	lab.call("Vertical look"); seg.call("inv", [Loc.t("Normal"), Loc.t("Inverted")], int(st.invert), func(i): dirty = 0.5; st.invert = i == 1)
 	lab.call("Field of view"); sld.call("fov", 60.0, 100.0, func(x): return "%d°" % roundi(x))
 	lab.call("Screen shake"); sld.call("shake", 0.0, 1.0, pc)
-	lab.call("Damage numbers"); seg.call("dn", [Loc.t("On"), Loc.t("Off")], 0 if st.numbers else 1, func(i): st.numbers = i == 0)
+	lab.call("Damage numbers"); seg.call("dn", [Loc.t("On"), Loc.t("Off")], 0 if st.numbers else 1, func(i): dirty = 0.5; st.numbers = i == 0)
 	lab.call("Master volume"); sld.call("vol", 0.0, 1.0, pc)
 	lab.call("Music"); sld.call("music", 0.0, 1.0, pc)
 	if not web: return
@@ -150,7 +156,7 @@ func _keys(S: Vector2) -> void:
 	## What every key does. Click one, then press the key you would rather use.
 	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var r := _side_rect(S, k); var w := r.size.x; var hh := r.size.y
 	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Controls"), 32, Color(1, 1, 1, k), "head", 0, w * 0.42)
-	pill("keysreset", Rect2(r.end.x - 36 - w * 0.42, r.position.y + 22, w * 0.42, 36), Loc.t("Back to the usual keys"), false, func(): Game.settings.keys = {}; listen = ""; Game.save(); Game.changed.emit())
+	pill("keysreset", Rect2(r.end.x - 36 - w * 0.42 * (0.5 if mode == "pause" and not Game.practice else 1.0), r.position.y + 22, w * 0.42 * (0.5 if mode == "pause" and not Game.practice else 1.0), 36), Loc.t("Back to the usual keys"), false, func(): Game.settings.keys = {}; listen = ""; Game.save(); Game.changed.emit())
 	var ids: Array = Game.KEYS.keys(); var g := (hh - 146.0) / (ids.size() + 1); var y := r.position.y + 72.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.62; var cw := w * 0.38 - 36
 	for i in ids.size():
 		var id: String = ids[i]; var info := Loc.t(Game.KEYS[id][1]); var on: bool = listen == id
@@ -159,6 +165,7 @@ func _keys(S: Vector2) -> void:
 		pill("key_" + id, Rect2(cx, y + 2, cw, g - 5), Loc.t("Press a key") if on else Game.key_name(id), on, func(): listen = "" if listen == id else id)
 		y += g
 	Kit.text(self, Vector2(lx, y + g * 0.5 + 6), Loc.t("Fire your two powers"), 16, Color(1, 1, 1, k), "bold", 0, w * 0.62 - 50); Kit.text(self, Vector2(cx + cw * 0.5, y + g * 0.5 + 6), Loc.t("Left and right mouse button"), 14, Color(Kit.DIM, k), "bold", 1, cw)
+	if mode == "pause" and not Game.practice: pill("again", Rect2(r.end.x - 36 - w * 0.42, r.position.y + 22, w * 0.42 * 0.48, 36), Loc.t("First steps again"), false, func(): Game.ui.hud.begin(); ui.close_all())
 	Kit.text(self, Vector2(lx, r.end.y - 42), Loc.t("Tab opens this menu. Enter opens the chat when you play together."), 14, Color(Kit.DIM, k), "body", 0, w - 72)
 	Kit.text(self, Vector2(lx, r.end.y - 21), Loc.t("Forward twice also sprints. Dashing makes you untouchable for a moment."), 14, Color(Kit.DIM, k), "body", 0, w - 72)
 
@@ -170,7 +177,7 @@ func _input(e: InputEvent) -> void:
 		listen = ""; get_viewport().set_input_as_handled()
 
 func _set_slider(x: float, id: String, lo: float, hi: float) -> void:
-	Game.settings[id] = lerpf(lo, hi, x); if id == "vol": Sfx.apply_volume()
+	dirty = 0.5; Game.settings[id] = lerpf(lo, hi, x); if id == "vol": Sfx.apply_volume()
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed and side == "join" and e.button_index in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP]: lobby.scroll += 72.0 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -72.0; accept_event(); return

@@ -43,7 +43,7 @@ var retry_t := 0.0
 var _key := "%08x%08x" % [randi(), randi()]     # tells the server that a returning player and a dead line are the same person
 var _seen := 0
 # only the host may say these: a host that slept through being replaced must not talk over the new one
-const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "tele", "line", "ring", "ezone", "bact", "espl", "camp", "opened", "taken", "sold", "stock", "nodeal", "world", "wsync", "weather", "wx"]
+const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "tele", "line", "ring", "ezone", "edot", "bitten", "espeak", "emend", "eblink", "bact", "espl", "camp", "opened", "taken", "sold", "stock", "nodeal", "world", "wsync", "weather", "wx"]
 
 func _ready() -> void: process_mode = Node.PROCESS_MODE_ALWAYS
 

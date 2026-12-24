@@ -6,6 +6,7 @@ signal toast_added(text: String, col: Color, icon: String, sub: String)
 signal lang_changed
 signal banner(title: String, sub: String, col: Color)
 signal hitmark(crit: bool)
+signal touched(el: int)        # it took on an element or was pushed, but it was not hurt
 signal perk_offer(choices: Array)
 signal victory
 signal boss_changed
@@ -30,16 +31,17 @@ const PERKS := {
 	"chute": ["Golden Parachute", "Hold jump to glide. In the air, mana refills twice as fast.", {}], "space": ["Social Distancing", "Enemy shots bend away from you. The ones that still hit hurt 30% more.", {}],
 	"block": ["Ad Blocker", "Blocks one hit completely. Ready again 10 seconds later.", {}], "letter": ["Strongly Worded Letter", "Getting hit fires eight homing bolts at whoever is near.", {}],
 	"copay": ["Copay", "Half of every hit is paid in coins, 2 for each HP.", {}], "style": ["Style Points", "Monsters you kill while in the air drop three times the coins.", {}],
-	"soles": ["Rubber Soles", "Shock can't hurt you. Lightning that hits you, or nearly does, fills your mana instead.", {}], "rod": ["Lightning Rod", "In a thunderstorm, lightning goes for the monster nearest to you, twice as hard.", {}],
+	"soles": ["Rubber Soles", "A hit with shock in it can't hurt you, whatever else is in it. Lightning that hits you, or nearly does, fills your mana instead.", {}], "rod": ["Lightning Rod", "In a thunderstorm, lightning goes for the monster nearest to you, twice as hard.", {}],
 	"shots": ["Allergy Shots", "Toxic can't hurt you. Half of what it would have done heals you.", {}], "spf": ["SPF 5000", "Fire and lava can't hurt you, and burning monsters take 25% more damage from you.", {}],
-	"umbrella": ["Umbrella", "Whatever falls from the sky bounces off: rain, acid, stars, lightning and lava. You never get wet or freeze in a blizzard.", {}], "chaser": ["Storm Chaser", "In any weather but clear skies you deal 25% more damage and run 15% faster.", {}],
+	"umbrella": ["Umbrella", "Whatever falls from the sky bounces off: rain, acid, stars, lightning and lava. What it leaves on the ground still hurts. You never get wet or freeze in a blizzard.", {}], "chaser": ["Storm Chaser", "In any weather but clear skies you deal 25% more damage and run 15% faster.", {}],
 	"second": ["Second Opinion", "Choose another perk now. Every boss gives you two from here on.", {}], "mystery": ["Mystery Box", "Gives you two random perks.", {}],
 }
 const META_PERKS := ["second", "mystery"]      # only about choosing perks, so they mean nothing in the practice room
 const DRINKS := {
-	"cola": ["Cherry Cola", "Restores 50% HP", Color("ff4d5e")], "brew": ["Cold Brew", "Full mana, triple regen for 8 s", Color("4d9dff")],
+	"cola": ["Cherry Cola", "Restores 50% HP", Color("ff4d5e")], "brew": ["Cold Brew", "Full mana and recharge done at once, then triple regen for 8 s", Color("4d9dff")],
 	"rage": ["Berserk Energy", "+60% damage for 12 s", Color("ffb02e")], "soup": ["Stone Soup", "Half damage taken for 12 s", Color("9aa7b8")],
 }
+const BUFF_T := {"brew": 8.0, "rage": 12.0, "soup": 12.0}
 const HEARTS := {"heart": ["Heart", "+25 max HP for good, and heals you to full", Color("ff6f8a")]}
 const DRINK_KEYS := ["cola", "brew", "rage", "soup"]
 const KEYS := {      # id -> [default physical key, label]. Players can change them in the settings.
@@ -111,6 +113,8 @@ func _ready() -> void:
 	Net.on("ps", func(f, a): if puppets.has(f): puppets[f]._ps(a[0]))
 	Net.on("pcast", func(f, a): if puppets.has(f): puppets[f]._cast(a))
 	Net.on("pdown", func(f, _a): if puppets.has(f): event(Loc.f("{0} is down! Hold {1} to help", [name_of(f), key_name("use")]), Color("ff7a7a")); Fx.boom(puppets[f].center(), 3.0, 0, Color("ff7a7a")))
+	Net.on("found", _on_found)
+	Net.on("edot", func(f, a): if f == Net.host_id or f == Net.my_id: on_dot(a))
 	Net.on("resync", func(f, _a): if Net.is_host and playing: _send_world(f, false))
 	Net.peer_in.connect(_peer_in); Net.peer_out.connect(_peer_out)
 	Net.woke.connect(func(): if playing and not Net.is_host: Net.to_host("resync", []))      # messages may have been dropped while this tab slept
@@ -131,9 +135,14 @@ func reset_profile() -> void:
 	finds = {}; _picked = false; _dummy = 0
 	for s in STARTERS: seen_mods[s] = true
 
+func save_me() -> void: if not practice: Worlds.write(me_file, {"v": 2, "color": color, "look": look, "settings": settings})      # what is you, whatever world you are in
+func find(id: String) -> void:
+	## You have seen it, so your friends can find it on their maps as well.
+	found[id] = 1; if Net.online and not practice: Net.send_all("found", [[id]])
+func _on_found(_f: int, a: Array) -> void: if playing and not practice and a[0] is Array: for id in a[0].slice(0, 400): if id is String and id.length() < 12: found[id] = 1
 func save() -> void:
 	if practice: return
-	Worlds.write(me_file, {"v": 2, "color": color, "look": look, "settings": settings})
+	save_me()
 	if world == "" or not playing: return
 	var d := {"asc": asc, "t": Worlds.now(), "p": JSON.parse_string(_pack())}
 	if not _wait: var down := bosses_down.duplicate(); down.merge(my_bosses); d.bosses = down.keys(); d.w = Marshalls.variant_to_base64(_state(true))      # before the host has told us about its world, what we had stays
@@ -293,7 +302,8 @@ var practice := false
 var immortal := true
 var _keep := {}
 var _hits: Array = []          # [time, damage] of the last seconds
-var dps_now := 0.0; var dps_best := 0.0
+var dps_now := 0.0; var dps_best := 0.0; var dot_now := 0.0
+var _live_t := 0.0
 var _ends: Array = []          # [age, hit something, fell short of the target] for every shot that ended lately
 var _held := [99.0, 99.0]      # since each power was last fired
 var _busy := 0.0               # seconds of holding the trigger without a break
@@ -331,7 +341,7 @@ func target_group() -> void:
 		var p: Vector3 = player.global_position + f * (Power.RANGE + q.y) + r * q.x; p.y = World.I.height(p.x, p.z); group.append(Enemies.I.spawn("dummy", p, 0.0, -1, [""]))
 	Fx.shell(group[0].center(), 4.0, Color.WHITE, 0.3)
 
-func lab_reset() -> void: _ends = []; _hits = []; _busy = 0.0; _held = [99.0, 99.0]; _dry = [false, false]; dps_now = 0.0; dps_best = 0.0
+func lab_reset() -> void: _ends = []; _hits = []; dots = []; dot_now = 0.0; _busy = 0.0; _held = [99.0, 99.0]; _dry = [false, false]; dps_now = 0.0; dps_best = 0.0
 func lab_end(hit: bool, from: Vector3, faded: Vector3) -> void:
 	## faded: where a shot ran out, if it did. Short of the nearest target means out of range, past it means a miss.
 	var t := Combat.I.nearest(from, 200.0, 0, {}) if not hit and faded.is_finite() else null
@@ -356,11 +366,14 @@ func gap() -> String:
 		if sky: return "sky"
 		if off > 0.25: return "miss"
 		if boss or Enemies.I.units.any(func(e): return not e.is_dummy()): return "armor"
+		for i in 2: if _held[i] < 2.5 and "bylaw" in powers[i].slots: return "gnome"
+		for i in 2: if _held[i] < 2.5 and not powers[i].live.is_empty(): return "cond"
 		return "apart" if in_group() else "luck"
 	if sky: return "sky"
 	if Enemies.I.units.any(func(e): return e.frozen or e.st & (Mods.WET | Mods.ICE)): return "combo"
 	for i in 2: if _held[i] < 2.5 and not _dry[i] and powers[i].sustained().keep < 0.9: return "fresh"
 	if Combat.I.zones.any(func(z): return z.c.team == 0 and z.kind in ["fire", "tox"]): return "ground"
+	for i in 2: if _held[i] < 2.5 and not powers[i].live.is_empty(): return "cond"
 	return "near" if Enemies.I.units.size() > 1 and not in_group() else "luck"
 
 func _measure(dt: float) -> void:
@@ -369,6 +382,13 @@ func _measure(dt: float) -> void:
 	for q in _ends: q[0] += dt
 	_ends = _ends.filter(func(q): return q[0] < 4.0)
 	for h in _hits: h[0] += dt
+	for h in dots: h[0] += dt
+	dots = dots.filter(func(h): return h[0] < 4.0); dot_now = dots.reduce(func(n, h): return n + h[1], 0.0) / 4.0
+	_live_t -= dt; if _live_t <= 0.0:      # the forecast goes by the conditions as they are
+		_live_t = 0.5
+		for p in powers:
+			var l := {}; for s in p.slots: if s != "" and Mods.get_mod(s).get("cond", "alt") != "alt": l[Mods.get_mod(s).cond] = p.cond[Mods.get_mod(s).cond]
+			if p.live != l: p.live = l
 	_hits = _hits.filter(func(h): return h[0] < 4.0); var sum := 0.0; var old := 1.0
 	for h in _hits: sum += h[1]; old = maxf(old, h[0])
 	dps_now = sum / old; if old > 2.0: dps_best = maxf(dps_best, dps_now)
@@ -524,14 +544,15 @@ func give(it, quiet := false) -> void:
 
 func drink(k: String) -> void:
 	if player == null: return
-	if drinks.get(k, 0) <= 0 or player.down: Sfx.play("deny", -8.0); return
+	if player.down: toast(Loc.t("Not while you are down")); Sfx.play("deny", -8.0); return
+	if drinks.get(k, 0) <= 0: toast(Loc.f("No {0} left", [Loc.t(DRINKS[k][0])]), DRINKS[k][2], k); Sfx.play("deny", -8.0); return
 	if k == "cola" and player.hp >= player.max_hp: toast(Loc.t("Already at full HP")); return
 	if not practice: drinks[k] -= 1
 	Sfx.play("drink", -2.0)
 	match k:
 		"cola": player.heal(player.max_hp * 0.5, true)
-		"brew": buff.brew = 8.0; for p in powers: p.mana = p.pot.mana; p.wait_rech = 0.0
-		_: buff[k] = 12.0
+		"brew": buff.brew = BUFF_T.brew; for p in powers: p.mana = p.pot.mana; p.wait_rech = 0.0
+		_: buff[k] = BUFF_T[k]
 	Fx.shell(player.center(), 2.4, DRINKS[k][2], 0.4)
 	touch()
 
@@ -564,7 +585,14 @@ func on_hit(crit: bool, dmg: float, e: Node3D = null) -> void:
 	hitmark.emit(crit); if practice: _hits.append([0.0, dmg])
 	stats.best = maxf(stats.best, dmg)
 	var st: float = stat("steal") + Weather.K[Weather.I.here].get("bite", 0.0)
-	if st > 0.0: player.heal(dmg * st, false)
+	if st > 0.0: player.sip(dmg * st)
+
+var _touch_at := -9.0
+func on_touch(el: int) -> void: if Fx.I.now - _touch_at > 0.15: _touch_at = Fx.I.now; touched.emit(el)
+var dots := []                 # practice: [age, damage] from burning and poison, which no number counts
+func on_dot(a: Array) -> void:
+	var e = Enemies.I.by_id.get(a[0]); if e == null: return
+	Fx.number(e.center() + Vector3.UP * e.half, a[1], Mods.ELEM_COLOR[1] if int(a[2]) & 1 else Mods.ELEM_COLOR[8]); if practice: dots.append([0.0, a[1]])
 
 func on_kill(e: Enemy, by: int) -> void:
 	if by == Net.my_id:
@@ -599,8 +627,9 @@ func _boss_dead(b: Boss) -> void:
 	if mine: my_bosses[b.type] = true; Count.say("boss", {"b": b.type, "t": int(stats.time / 60.0), "mods": modules_owned()})      # how long it took and what they had by then
 	bosses_down[b.type] = true; stats.bosses += 1; Net.tell(bosses_down.keys())
 	banner.emit(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Loc.f("{0} of {1} world bosses down", [tier(), Geo.ARENAS.size()]) if Geo.arena(b.type).p.x < 1900.0 else Loc.t("Hardly anybody knows it was there"), Color("ffd23f"))
+	if not mine: later(3.0, func(): toast(Loc.t("You already have the perk of this boss"), Color("ffd23f")))
 	Sfx.play("victory", 0.0); if Net.online: event(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Color("ffd23f"))
-	later(9.0, func(): if tier() < Geo.ARENAS.size(): toast(Loc.f("The camp near {0} got tougher and richer. It is on your map.", [Loc.t(Geo.BOSS_NAME[b.type])]), Color("ff9f5a")))
+	var fell := Loc.t(Geo.BOSS_NAME[b.type]); later(9.0, func(): if tier() < Geo.ARENAS.size(): toast(Loc.f("The camp near {0} got tougher and richer. It is on your map.", [fell]), Color("ff9f5a")))      # the boss itself is gone by then
 	boss = null; boss_changed.emit()
 	if mine:
 		owed += 2 if has("second") else 1; offer(3.5)
@@ -641,7 +670,7 @@ func _peer_in(id: int) -> void:
 	if Net.is_host: _send_world(id, true)
 
 func _send_world(id: int, fresh: bool) -> void:
-	Net.send_to(id, "world", [_state().merged({"ids": Enemies.I.by_id.keys(), "loot": drops.shared_list(), "gone": drops.gone, "fresh": fresh})])
+	Net.send_to(id, "world", [_state().merged({"ids": Enemies.I.by_id.keys(), "loot": drops.shared_list(), "gone": drops.gone, "fresh": fresh, "found": found.keys()})])
 	Enemies.I.sync_to(id)
 	Net.send_to(id, "wsync", [_pulse(true)])      # after the monsters: part of it belongs to the boss
 
@@ -720,6 +749,7 @@ func _on_world(_f: int, a: Array) -> void:
 	poi.opened = {}; for id in d.opened: poi.opened[id] = World.I.gt - maxf(float(d.opened[id]), 0.0)
 	poi.refresh(); poi.apply_shops(d.shops); Enemies.I.apply_camps(d.camps)
 	if not d.has("ids"): Weather.I.apply(d.wx); changed.emit(); boss_changed.emit(); return      # from a save
+	_on_found(0, [d.get("found", [])]); if not found.is_empty(): Net.send_all("found", [found.keys()])
 	Enemies.I.keep_only(d.ids); drops.agree(d.loot, d.gone)
 	if d.fresh and _greeted != Net.room: _greeted = Net.room; toast(Loc.f("{0} hosts this world: {1} of {2} bosses down", [name_of(Net.host_id), tier(), Geo.ARENAS.size()]), Color("9fe8ff"), "", Loc.t("Use a station to reach a friend."))
 	changed.emit(); boss_changed.emit()

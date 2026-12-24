@@ -185,17 +185,26 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 		var g: Dictionary = pv[shown]; var c: Color = Kit.LINES[shown % 5]; var more := _lanes(g); var gap := clampf((ry + room - ly - 2.0) / maxf(more, 1), 3.0, 7.0)
 		if shown > 0 and ly + more * gap > ry + room: break      # branches take the room of the casts below
 		var hi := _route(g, c, ly, gap, cx)
-		if hi >= 0 and g.est.dmg > 0.5: Kit.text(self, Vector2(cx.call(hi) + 15, ly + 5), str(int(g.est.dmg)), 13, c, "num")
+		if hi >= 0 and g.est.dmg > 0.5: Kit.text(self, Vector2(cx.call(hi) + 15, ly + 5), str(int(g.est.dmg)) + ("" if _odds(pw, g) > 98 else " · %d%%" % _odds(pw, g)), 13, c, "num")
 		for q in g.fan: if q[3]:      # how often, on the module itself
 			var t := "×%d" % q[2]; var w := Kit.width(t, 13, "num") + 8.0; var at := Vector2(cx.call(q[1][0]) + sz * 0.5 + 3.0 - w, y0 + sz - 14.0); Kit.box(self, Rect2(at, Vector2(w, 17)), Kit.q(Kit.INK), Kit.q(c), 2, 6); Kit.text(self, at + Vector2(w * 0.5, 13), t, 13, Color.WHITE, "num", 1)
 		ly += gy + more * gap; shown += 1
-	if pv.size() > shown: Kit.text(self, Vector2(r.end.x - 16, ry + 5), Loc.f("+{0} more casts", [pv.size() - shown]), 13, Kit.DIM, "bold", 2)
+	var ideal: bool = pv.any(func(g): return _odds(pw, g) <= 98)      # the lines show every cast at its best
+	if pv.size() > shown or ideal: Kit.text(self, Vector2(r.end.x - 16, y0 - 3), (Loc.f("+{0} more casts", [pv.size() - shown]) if pv.size() > shown else "") + ("   " if pv.size() > shown and ideal else "") + (Loc.t("%: how often mana and conditions allow it") if ideal else ""), 13, Kit.DIM, "bold", 2)
 	if pv.is_empty(): Kit.text(self, Vector2(x0, ry + 8), Loc.t("Nothing to cast yet. Drop a shot in here."), 14, Kit.RED, "bold", 0, r.size.x - 44); return
 	if not tall: return
 	var fx := x0; fx += Kit.text(self, Vector2(fx, fy), Loc.f("One round: {0}", [roundi(ss.round)]), 13, Color.WHITE, "bold") + 16; fx += Kit.text(self, Vector2(fx, fy), Loc.f("Group of five: {0}/s", [roundi(ss.pack)]), 13, Kit.SUN, "bold") + 16
 	if not heals and ss.heal > 0.05: fx += Kit.text(self, Vector2(fx, fy), Loc.f("Heals {0}/s", ["%.1f" % ss.heal]), 13, Kit.MINT, "bold") + 16
 	if ss.ctrl > 0.05: fx += Kit.text(self, Vector2(fx, fy), Loc.t("Control"), 13, Kit.ICE, "bold") + 16
 	Kit.text(self, Vector2(fx, fy), WhyUi.lasts(ss), 13, Kit.DIM if ss.lasts > 8.0 else Color("ff9a5c"), "bold", 0, r.end.x - 16 - fx)
+
+static func _odds(pw: Power, g: Dictionary) -> int:
+	## Of a hundred turns this cast gets, how many it can take on real mana and with the conditions as they are.
+	var least := 1.0
+	for t in g.trace:
+		var s: Dictionary = pw.real.said.get(t[0], {}) if pw.real and t[1] == 0 else {}; var n: float = s.get("drawn", [0])[0]; var no: float = s.get("mana", [0])[0] + s.get("cond", [0])[0]
+		if n + no > 0.0: least = minf(least, n / (n + no))
+	return roundi(least * 100.0)
 
 static func _lanes(g: Dictionary) -> int:
 	## Rows a cast needs below its own line: one for each copy, four at most, and one for a whole copied group.
@@ -619,16 +628,18 @@ func _up(a: Array) -> void:
 	if drag.has("pot"): 
 		if k in ["potslot", "panel", "head", "slot"]: equip_pot(a[2] if k != "slot" else a[2][0], drag.k)
 		elif drag.k < 0: pass          # practice potentials come from nowhere and go back there
-		elif k == "scrap": Game.gold += int(Game.pot_price(drag.pot) * 0.3); Game.pots.remove_at(drag.k); Sfx.play("coin")
+		elif k == "scrap": Game.pots.remove_at(drag.k); _scrapped(Loc.pot(drag.pot.name), int(Game.pot_price(drag.pot) * 0.3))
 		elif k == "throw": Game.throw_item(Game.pack_pot(drag.pot)); Game.pots.remove_at(drag.k); undos.clear(); b = _snap()
 	else:
 		match k:
 			"slot": place(drag.id, drag.from, a[2])
 			"panel", "head", "potslot": var f := _free(a[2]); if f >= 0: place(drag.id, drag.from, [a[2], f])
 			"shelf", "inv", "filter", "pot", "core", "target", "perk", "sweep", "pack", "immortal": if not drag.from.is_empty(): unequip(drag.from)
-			"scrap": if _take(): Game.gold += int(Game.price(drag.id) * 0.3); Sfx.play("coin")
+			"scrap": if _take(): _scrapped(Loc.t(Mods.get_mod(drag.id).name), int(Game.price(drag.id) * 0.3))
 			"throw": if _take() and not Game.practice: Game.throw_item("m:" + drag.id); Sfx.play("dash", -8.0); undos.clear(); b = _snap()
 	drag = {}; Game.touch(); _keep(b)
+
+func _scrapped(what: String, n: int) -> void: Game.gold += n; Game.toast(Loc.f("Scrapped {0} for {1} coins", [what, n]), Kit.SUN, "coin"); Sfx.play("coin")
 
 func _take() -> bool:
 	if drag.from.is_empty(): return Game.remove_mod(drag.id)

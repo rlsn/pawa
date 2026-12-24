@@ -137,6 +137,14 @@ static func boom(pos: Vector3, r: float, el: int, col: Color) -> void:
 
 func add_shake(v: float) -> void: shake = minf(maxf(shake, v) + v * 0.25, 1.3)
 
+static func word(pos: Vector3, txt: String, col: Color, big := false) -> void: number(pos, 0.0, col, big, txt)      # says what happened, so it stays when damage numbers are off
+static func damage(id: int, pos: Vector3, amt: float, col: Color, crit: bool) -> void:
+	## Hits on the same target within a moment add up to one number. Criticals keep their own.
+	if not crit:
+		for k in range(I.numbers.size() - 1, maxi(I.numbers.size() - 14, -1), -1):
+			var n: Dictionary = I.numbers[k]
+			if n.get("id", -1) == id and n.t < 0.12: n.sum += amt; n.s = str(maxi(roundi(n.sum), 1)); n.c = col; return
+	number(pos, amt, col, crit); if not crit: I.numbers[-1]["id"] = id; I.numbers[-1]["sum"] = amt
 static func number(pos: Vector3, amt: float, col: Color, big := false, txt := "") -> void:
 	if I.numbers.size() > 70: I.numbers.pop_front()
 	I.numbers.append({"p": pos + Vector3(randf_range(-0.4, 0.4), randf_range(0.0, 0.5), randf_range(-0.4, 0.4)), "s": txt if txt != "" else str(maxi(roundi(amt), 1)), "c": col, "big": big, "word": txt != "" and amt <= 0.0, "t": 0.0, "life": 0.95 if big else 0.7, "dx": randf_range(-26, 26)})

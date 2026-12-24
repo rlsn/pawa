@@ -25,7 +25,7 @@ func clear() -> void:
 func add(pos: Vector3, gold: int, its: Array, base := -1, thrown := false) -> void:
 	var n := clampi(int(sqrt(gold) * 1.3), 0, 16) if gold > 0 else 0
 	for i in n:
-		if coins.size() > 210: Game.gold += maxi(gold / n, 1); continue
+		if coins.size() > 210: Game.gold += gold / n + (1 if i < gold % n else 0); continue
 		coins.append({"p": pos, "v": Vector3(randf_range(-5, 5), randf_range(5, 10), randf_range(-5, 5)), "n": gold / n + (1 if i < gold % n else 0), "t": 0.0})
 	for i in its.size():
 		var id := base + i; if shared.has(id) or gone.has(id): continue
@@ -116,6 +116,7 @@ func _physics_process(dt: float) -> void:
 			if o.has("own"): taken(o.id, Net.my_id)
 			else: Net.to_host("take", [o.id])
 			if not shared.has(o.id): continue      # ours already; ask again later if the host went quiet
+		o.node.visible = o.t < 210.0 or rank(o.it) >= 5 or fmod(o.t, 0.8 if o.t < 230.0 else 0.3) < (0.6 if o.t < 230.0 else 0.2)      # about to go
 		if o.t > 240.0 and rank(o.it) < 5: o.node.queue_free(); shared.erase(o.id); items.remove_at(i); continue
 		i += 1
 

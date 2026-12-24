@@ -4,7 +4,7 @@ extends Control
 
 var toasts: Array = []
 var ban := {}                  # boss banner
-var hit_t := 9.0; var hit_crit := false
+var hit_t := 9.0; var crit_t := 9.0; var touch_t := 9.0; var touch_c := Color.WHITE
 var hp_lag := 1.0; var boss_lag := 1.0
 var biome := -1; var biome_t := 9.0
 var map_tex: Texture2D
@@ -25,7 +25,13 @@ func _ready() -> void:
 	var g := Gradient.new(); g.set_color(0, Color(1, 1, 1, 0)); g.set_color(1, Color.WHITE); g.add_point(0.55, Color(1, 1, 1, 0)); vig.gradient = g
 	Game.toast_added.connect(func(t, c, i, s): toasts.append({"t": 0.0, "s": t, "c": c, "i": i, "sub": s, "life": 6.5 if s != "" else 4.2}); if toasts.size() > 7: toasts.pop_front())
 	Game.banner.connect(func(t, s, c): ban = {"t": 0.0, "s": t, "sub": s, "c": c})
-	Game.hitmark.connect(func(c): hit_t = 0.0; hit_crit = c; Sfx.play("crit" if c else "hit", -10.0 if c else -13.0, randf_range(0.9, 1.1)))
+	Game.touched.connect(func(el): touch_t = 0.0; touch_c = _elem(el); Sfx.play("magic", -26.0, 1.6))
+	Game.hitmark.connect(func(c): hit_t = 0.0; crit_t = 0.0 if c else crit_t; Sfx.play("crit" if c else "hit", -10.0 if c else -13.0, randf_range(0.9, 1.1)))
+
+func begin() -> void:
+	## The first steps once more, from the top.
+	for s in STEPS: Game.tut.erase(s[0])
+	step = 0; step_t = 0.0; step_done = 0.0
 
 func _process(dt: float) -> void:
 	visible = Game.playing
@@ -33,7 +39,7 @@ func _process(dt: float) -> void:
 	for t in toasts: t.t += dt
 	toasts = toasts.filter(func(t): return t.t < t.life)
 	if not ban.is_empty(): ban.t += dt; if ban.t > 4.8: ban = {}
-	hit_t += dt; biome_t += dt; step_t += dt; gold_pop = maxf(gold_pop - dt * 4.0, 0.0)
+	hit_t += dt; crit_t += dt; touch_t += dt; biome_t += dt; step_t += dt; gold_pop = maxf(gold_pop - dt * 4.0, 0.0)
 	var p := Game.player
 	hp_lag = lerpf(hp_lag, p.hp / p.max_hp, dt * 4.0)
 	if Game.boss: boss_lag = lerpf(boss_lag, Game.boss.hpf, dt * 3.0)
@@ -109,7 +115,8 @@ func _vitals(S: Vector2, p: Player) -> void:
 	for k in range(1, int(p.max_hp / 25.0)): var x := o.x + w * k * 25.0 / p.max_hp; draw_line(Vector2(x + 7, o.y), Vector2(x, o.y + 30), Color(Kit.INK, 0.45), 2.0, true)
 	var nw := Kit.text(self, o + Vector2(14, 24), "%d" % ceili(p.hp), 27, Color.WHITE, "num", 0, 0.0, 8); Kit.text(self, o + Vector2(20 + nw, 24), "/ %d" % int(p.max_hp), 16, Color(1, 1, 1, 0.9), "bold", 0, 0.0, 5)
 	var nd := 2 + int(Game.stat("dashes"))
-	for i in nd: Kit.bar(self, Rect2(o + Vector2(1 + i * 54, 40), Vector2(46, 7)), clampf(p.dashes - i, 0, 1), Kit.ICE if p.dashes >= i + 1 else Color(0.5, 0.8, 0.9, 0.5), 3.0)
+	for i in nd: Kit.bar(self, Rect2(o + Vector2(1 + i * 54, 40), Vector2(46, 7)), clampf(p.dashes - i, 0, 1), (Kit.ICE if p.dashes >= i + 1 else Color(0.5, 0.8, 0.9, 0.5)) if p.no_dash > 0.4 or fmod(p.no_dash, 0.2) > 0.1 else Kit.RED, 3.0)
+	_ails(o + Vector2(0, -20 if not (p.dive and Realms.I.air < 0.995) else -150), p)
 	var px := o.x + w + 26
 	for q in [["block", p.fx.shield_cd, PerkFx.SHIELD_CD, Color("6ab8ff")], ["insure", p.insure_cd, 180.0, Kit.SUN]]:      # what will save you, and how soon
 		if not Game.has(q[0]): continue
@@ -117,9 +124,40 @@ func _vitals(S: Vector2, p: Player) -> void:
 	for i in 4:
 		var k: String = Game.DRINK_KEYS[i]; var n: int = Game.drinks[k]; var r := drink_rect(S, i); var act: float = Game.buff.get(k, 0.0); var c: Color = Game.DRINKS[k][2]
 		Kit.box(self, r, Kit.q(Color(Kit.INK, 0.74 if n > 0 else 0.42)), Kit.q(Color(c, 0.95 if n > 0 else 0.0)), 2, 12)
-		draw_texture_rect(Icons.tex(k), r.grow(-10), false, Color(1, 1, 1, 1.0 if n > 0 else 0.22))
+		draw_texture_rect(Icons.tex(k), r.grow(-10), false, Color(1, 1, 1, 1.0 if n > 0 or act > 0.0 else 0.22))
 		if n > 0: Kit.key(self, r.position + Vector2(-6, 2), Game.key_name("d%d" % i), 1.0, 14); Kit.text(self, r.end - Vector2(6, 5), str(n), 19, Color.WHITE, "num", 2, 0.0, 6)
-		if act > 0.0: draw_arc(r.get_center(), 33, -PI * 0.5, -PI * 0.5 + TAU * act / 12.0, 28, c, 4.0, true); Kit.text(self, r.position + Vector2(27, -14), "%d" % ceili(act), 19, c, "num", 1, 0.0, 6)
+		if act > 0.0: draw_arc(r.get_center(), 33, -PI * 0.5, -PI * 0.5 + TAU * clampf(act / Game.BUFF_T[k], 0.0, 1.0), 28, c, 4.0, true); Kit.text(self, r.position + Vector2(27, -14), "%d" % ceili(act), 19, c, "num", 1, 0.0, 6)
+
+## What eats at you without hitting you, and what to do about it.
+const AILS := {"ground": ["Standing in it", "Step off the ground effect", Color("ff5a4a")], "lava": ["Lava", "Get off it", Color("ff7a2f")], "burn": ["Burning", "Water puts it out", Color("ff9a3d")], "poison": ["Poisoned", "It wears off", Color("8dff4a")], "cold": ["Freezing", "Keep moving, or find a fire or a roof", Color("8fe8ff")], "pull": ["Being pulled in", "Dash against it", Color("e8ecf4")]}
+func _ails(o: Vector2, p: Player) -> void:
+	var x := o.x
+	for k in AILS:
+		var t: float = p.ails.get(k, 9.0); if t > 0.6: continue
+		var a := smoothstep(0.6, 0.4, t); var s := Loc.t(AILS[k][0]) + ": " + Loc.t(AILS[k][1]); var w := Kit.width(s, 15, "bold") + 26.0
+		Kit.box(self, Rect2(x, o.y - 18, w, 25), Kit.q(Color(Kit.INK, 0.8 * a)), Kit.q(Color(AILS[k][2], a)), 2, 8); Kit.text(self, Vector2(x + 13, o.y), s, 15, Color(AILS[k][2].lightened(0.3), a), "bold"); x += w + 8.0; if x > 560.0: return
+
+static func _elem(el: int) -> Color:
+	for b in [Mods.ICE, Mods.WET, Mods.OIL, Mods.TOX, Mods.FIRE, Mods.ZAP]: if el & b: return Mods.ELEM_COLOR[b].lightened(0.2)
+	return Color.WHITE
+
+## What is on somebody, side by side, each with its own picture.
+static func states(e: Enemy) -> Array:
+	var l := ["cryo"] if e.frozen else (["m_ice"] if e.st & Mods.ICE else [])
+	for q in [[Mods.FIRE, "m_fire"], [Mods.WET, "m_wet"], [Mods.OIL, "t_oil"], [Mods.TOX, "m_tox"]]: if e.st & q[0]: l.append(q[1])
+	return l
+func _states(e: Enemy, at: Vector2, sz: float) -> void:
+	var l := states(e); var x := at.x - (l.size() * (sz + 3.0) - 3.0) * 0.5
+	for id in l: var r := Rect2(x, at.y - sz, sz, sz); Kit.box(self, r, Color(Kit.INK, 0.9), Color.WHITE if id == "cryo" else Color(0, 0, 0, 0), 2, 5); draw_texture_rect(Icons.tex(id), r.grow(-2), false); x += sz + 3.0
+
+const TROUBLE := {"mana": ["Not enough mana", Color("ff8a5c")], "cond": ["Its condition does not hold", Color("c77dff")], "none": ["No shot in this cast", Color("ff8a5c")]}
+func _mood(i: int, pw: Power) -> Array:
+	## In a word, what this hand is doing: [text, colour].
+	var q: Dictionary = Game.player.trouble[i]
+	if q.k != "" and q.t < 0.9: return [Loc.t(TROUBLE[q.k][0]), TROUBLE[q.k][1]]
+	if pw.wait_rech > 0.15: return [Loc.f("Recharging {0} s", ["%.1f" % pw.wait_rech]), Kit.SUN]
+	if pw.wait_cast > 0.25: return [Loc.f("Cast delay {0} s", ["%.1f" % pw.wait_cast]), Color.WHITE]
+	return []
 
 func _power(i: int, o: Vector2, pw: Power) -> void:
 	var w := 392.0; Kit.box(self, Rect2(o, Vector2(w, 64)), Kit.PLATE, Color(0, 0, 0, 0), 0, 12)
@@ -133,17 +171,21 @@ func _power(i: int, o: Vector2, pw: Power) -> void:
 		Kit.box(self, r, Mods.TYPE_COLOR[md.type].darkened(0.62), Color.WHITE if nx else Color(0, 0, 0, 0), 2, 7); draw_texture_rect(Icons.tex(pw.slots[s]), r.grow(-3), false, Color(1, 1, 1, 1.0 if pw.wait_rech <= 0.0 else 0.45)); x += sz + 3
 	if ids.is_empty(): Kit.text(self, o + Vector2(54, 32), Loc.f("Empty. Press {0} to fit modules", [Game.key_name("build")]), 16, Color.WHITE, "bold", 0, w - 70)
 	var b := Rect2(o + Vector2(54, 47), Vector2(w - 74, 8)); Kit.box(self, b, Color(1, 1, 1, 0.13), Color(0, 0, 0, 0), 0, 4); var f := clampf(pw.mana / pw.pot.mana, 0.0, 1.0)
-	if pw.wait_rech > 0.03: Kit.box(self, Rect2(b.position, Vector2(maxf(b.size.x * (1.0 - pw.wait_rech / pw.rech_total), 8), 8)), Kit.SUN, Color(0, 0, 0, 0), 0, 4)
-	elif f > 0.02: Kit.box(self, Rect2(b.position, Vector2(maxf(b.size.x * f, 8), 8)), Color("4d9dff") if f > 0.2 else Kit.RED, Color(0, 0, 0, 0), 0, 4)
+	if f > 0.02: Kit.box(self, Rect2(b.position, Vector2(maxf(b.size.x * f, 8), 8)), Color("4d9dff") if f > 0.2 else Kit.RED, Color(0, 0, 0, 0), 0, 4)
+	if pw.wait_rech > 0.03: draw_line(b.position + Vector2(2, 11), b.position + Vector2(2 + (b.size.x - 4) * (1.0 - pw.wait_rech / pw.rech_total), 11), Kit.SUN, 3.0)      # under the mana, so both can be read
+	var mood := _mood(i, pw); if not mood.is_empty(): var mw := Kit.width(mood[0], 14, "bold") + 18.0; Kit.box(self, Rect2(o.x + w - mw - 8, o.y - 9, mw, 21), Kit.INK, Kit.q(mood[1]), 2, 7); Kit.text(self, Vector2(o.x + w - 8 - mw * 0.5, o.y + 6), mood[0], 14, mood[1], "bold", 1)
 
 func _cross(S: Vector2, p: Player) -> void:
 	var c := S * 0.5; var g := 7.0 + p.kick * 260.0 + clampf(Vector2(p.velocity.x, p.velocity.z).length() * 0.18, 0, 5)
 	for d in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
 		draw_line(c + d * (g - 1), c + d * (g + 9), Color(Kit.INK, 0.7), 5.5); draw_line(c + d * g, c + d * (g + 8), Color.WHITE, 2.8)
 	draw_circle(c, 2.8, Color(Kit.INK, 0.7)); draw_circle(c, 1.9, Color.WHITE)
-	if hit_t < 0.16:
-		var k := 1.0 - hit_t / 0.16; var col := Kit.SUN if hit_crit else Color.WHITE; var r := 9.0 + k * (8.0 if hit_crit else 4.0)
+	var crit := crit_t < 0.28      # one critical in a hail of hits still shows
+	if crit or hit_t < 0.16:
+		var k := 1.0 - (crit_t / 0.28 if crit else hit_t / 0.16); var col := Kit.SUN if crit else Color.WHITE; var r := 9.0 + k * (8.0 if crit else 4.0)
 		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]: draw_line(c + d * r * 0.72, c + d * (r * 0.72 + 7), Color(col, k), 3.2, true)
+	if touch_t < 0.25 and hit_t > 0.16: draw_arc(c, 15.0, 0, TAU, 28, Color(touch_c, 1.0 - touch_t / 0.25), 2.6, true)      # soaked, oiled or pushed, not hurt
+	if p.dodge_t > 0.0: draw_arc(c, 23.0, 0, TAU, 40, Color(Kit.ICE, 0.95), 3.0, true)      # nothing can hit you for as long as this is there
 	for i in 2:       # recharge arcs hug the crosshair
 		var pw: Power = Game.powers[i]
 		if pw.wait_rech > 0.05:
@@ -171,12 +213,14 @@ func _corner(S: Vector2) -> void:
 
 func _weather(S: Vector2) -> void:
 	## What it is doing now, how long it will last and what comes after.
-	var W := Weather.I; var b := W.at_biome; if b < 0 or S.x < 900.0: return
+	var W := Weather.I; var b := W.at_biome; if b < 0: return
 	var k: String = W.kind[b]; var d: Dictionary = Weather.K[k]; var c := Vector2(S.x - 256, 100); var s: float = W.left[b]; var pop := 1.0 + 0.25 * maxf(1.0 - (W.clock - W.said_at) * 1.5, 0.0)
 	draw_circle(c, 21, Kit.PLATE, true, -1, true); var t := 26.0 * pop; draw_texture_rect(Icons.tex("w_" + k), Rect2(c - Vector2(t, t) * 0.5, Vector2(t, t)), false)
 	Kit.text(self, c + Vector2(-30, 0 if s < 1e5 else 6), Loc.t(d.n), 17, Color.WHITE if k == "clear" else d.c.lightened(0.35), "bold", 2, 220, 5)
+	var tiny := S.x < 900.0; if d.has("s"): Kit.text(self, c + Vector2(-30, (36 if s < 1e5 else 24) if not tiny else 24), Loc.t(d.s), 14, d.c.lightened(0.45), "bold", 2, 250 if not tiny else minf(S.x - 300.0, 250.0), 5)      # what it does to you, for whoever missed the news
 	if s > 1e5: return      # the practice room keeps what you chose
 	draw_arc(c, 21, -PI * 0.5, -PI * 0.5 + TAU * clampf(s / 120.0, 0.0, 1.0), 32, d.c, 3.0, true)
+	if tiny: return
 	var n: String = W.next[b]; var txt := Loc.f("then {0}", [Loc.t(Weather.K[n].n)]); var w := minf(Kit.width(txt, 13, "bold"), 200.0); Kit.text(self, c + Vector2(-30, 18), txt, 13, Color(1, 1, 1, 0.8), "bold", 2, 200, 4); draw_texture_rect(Icons.tex("w_" + n), Rect2(c + Vector2(-30 - w - 20, 6), Vector2(15, 15)), false)
 
 func _air(S: Vector2) -> void:
@@ -254,14 +298,15 @@ func _station_sign(S: Vector2) -> void:
 
 func _practice() -> void:
 	## What the build really does, measured on whatever you are hitting.
-	var y := 34.0 if Game.boss == null or not Game.ui_open else 130.0; var want := Game.expected(); var why: String = Loc.t(GAP[Game.gap()]) if Game.gap() != "" else ""; var h := 82.0 + (Kit.wrap_h(why, 256, 14, "bold") + 4.0 if why != "" else 0.0)
+	var y := 34.0 if Game.boss == null or not Game.ui_open else 130.0; var want := Game.expected(); var why: String = Loc.t(GAP[Game.gap()]) if Game.gap() != "" else ""; var h := 82.0 + (Kit.wrap_h(why, 256, 14, "bold") + 4.0 if why != "" else 0.0); var dot := Loc.f("Burning and poison: +{0} a second, in neither number", [roundi(Game.dot_now)]) if Game.dot_now > 0.5 else ""; if dot != "": h += 20.0
 	Kit.plate(self, Rect2(36, y, 300, h), Kit.VIO); Kit.text(self, Vector2(62, y + 22), Loc.t("Practice room") + ("  ·  " + Loc.t("Group of five") if Game.in_group() else ""), 14, Kit.VIO.lightened(0.4), "bold", 0, 190); Kit.text(self, Vector2(322, y + 22), Loc.f("Best {0}", [int(Game.dps_best)]), 14, Kit.DIM, "bold", 2, 80)
 	Kit.text(self, Vector2(62, y + 54), str(int(Game.dps_now)), 30, Kit.SUN, "num", 0, 120); Kit.text(self, Vector2(62, y + 72), Loc.t("Measured per second"), 13, Color.WHITE, "bold", 0, 124)
 	Kit.text(self, Vector2(196, y + 54), str(roundi(want)) if want >= 0.5 else "-", 30, Color.WHITE, "num", 0, 120); Kit.text(self, Vector2(196, y + 72), Loc.t("Predicted"), 13, Kit.DIM, "bold", 0, 124)
 	if why != "": Kit.wrap(self, Vector2(62, y + 92), why, 256, 14, Color("ffb02e"), "bold")
+	if dot != "": Kit.text(self, Vector2(62, y + h - 8), dot, 14, Color("ff9a3d"), "bold", 0, 256)
 ## Why the measured number is off, by what Game.gap saw.
 const GAP := {"sky": "The weather changes what shots do. The prediction is for clear skies.", "range": "Your shots end before they reach the target. Go closer.", "miss": "Many shots miss.", "armor": "Real monsters dodge and wear armour. Dummies do not.", "apart": "Not every shot reaches all five.", "luck": "Chance: criticals and spread even out over time.",
-	"combo": "Wet or frozen targets take more. The prediction leaves that out.", "fresh": "Your mana is still full. It drops once the pool is empty.", "ground": "They stand in what you left on the ground for longer than the two seconds counted.", "near": "More than one target is being hit."}
+	"combo": "Wet or frozen targets take more. The prediction leaves that out.", "fresh": "Your mana is still full. It drops once the pool is empty.", "ground": "They stand in what you left on the ground for longer than the two seconds counted.", "near": "More than one target is being hit.", "gnome": "Gnomes take four seconds to fire everything they have. Give them time.", "cond": "Conditions came and went while you were firing."}
 
 static func drink_rect(S: Vector2, i: int) -> Rect2: return Rect2(44 + i * 62, S.y - 152, 54, 54)
 
@@ -312,6 +357,8 @@ func _boss_bar(S: Vector2) -> void:
 	Kit.text(self, Vector2(S.x * 0.5, o.y - 14), Loc.t(Geo.BOSS_NAME[b.type]), 32, Color.WHITE, "head", 1, w, 9)
 	Kit.bar(self, Rect2(o, Vector2(w, 20)), boss_lag, Color(1, 1, 1, 0.65), 8.0); Kit.slab(self, Rect2(o, Vector2(w * b.hpf, 20)), col, 8.0); Kit.slab(self, Rect2(o + Vector2(5, 0), Vector2(w * b.hpf, 6)), Color(1, 1, 1, 0.25), 2.0)
 	Kit.stop(self, o + Vector2(w * 0.55 + 4, 10), 8.0, col, 0.0 if b.phase == 1 else 1.0)
+	_states(b, Vector2(o.x + w + 16 + states(b).size() * 12.5, o.y + 22), 22.0)
+	if b.shell_t > 0.0: var sh := Loc.t("Shell: shots are turned away, damage down to 12%"); var sw := Kit.width(sh, 15, "bold") + 24.0; Kit.box(self, Rect2(S.x * 0.5 - sw * 0.5, o.y - 1, sw, 23), Kit.INK, Color("ffe27a"), 2, 7); Kit.text(self, Vector2(S.x * 0.5, o.y + 16), sh, 15, Color("ffe27a"), "bold", 1)
 	# its three builds, so you can read what is coming and what you stand to win
 	if b.deck.size() != 3: return
 	var tw := 0.0; for d in b.deck: tw += d.size() * 27.0 + 34.0
@@ -373,6 +420,7 @@ func _world_marks(cam: Camera3D, S: Vector2) -> void:
 		var q := cam.unproject_position(w); var bw := clampf(900.0 / d, 38, 84) * (1.35 if e.elite >= 0 else 1.0)
 		if q.x < -80.0 or q.y < -80.0 or q.x > S.x + 80.0 or q.y > S.y + 80.0: continue
 		if e.shown > 0.0: Kit.bar(self, Rect2(q - Vector2(bw * 0.5, 0), Vector2(bw, 7)), e.hpf, Color("ff4058") if e.elite < 0 else EnemyDB.ELITE[e.elite].c, 2.0)
+		if e.shown > 0.0 and d < 45.0: _states(e, q - Vector2(0, 5 if e.elite < 0 or d >= 48.0 else 28), 19.0)
 		if e.elite >= 0 and d < 48.0: Kit.text(self, q - Vector2(0, 9), e.title(), 16, EnemyDB.ELITE[e.elite].c.lightened(0.35), "bold", 1, 0.0, 6)
 	for f in Game.marks:
 		var m: Dictionary = Game.marks[f]; var e := _pin(cam, S, m.p); var a := smoothstep(0.0, 2.0, m.t); var col := Kit.HOT if m.k == "help" else Kit.SUN; var up := Vector2(0, -7.0 * absf(sin(m.t * 4.0)))

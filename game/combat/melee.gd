@@ -134,7 +134,7 @@ static func _parry(p: Combat.Proj) -> void:
 		Combat.I._bounce_back(q, z); q.dmg *= p.c.dm; q.xd *= p.c.dm; n += 1
 	if n == 0: return
 	Sfx.at("clang", p.pos, -3.0, randf_range(0.95, 1.08))
-	if p.c.auth: Fx.I.add_shake(0.1); Fx.number(p.pos + Vector3.UP * 1.4, n, Color("ffd23f"), true, Loc.t("Returned!"))
+	if p.c.auth: Fx.I.add_shake(0.1); Fx.word(p.pos + Vector3.UP * 1.4, Loc.t("Returned!"), Color("ffd23f"), true)
 
 # ------------------------------------------------------------------ what hitting somebody up close gives you
 static func power(d: Dictionary, fl: int) -> float:
