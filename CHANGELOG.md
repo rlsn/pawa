@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - Fixed: Rain Dance did nothing in the practice room but flash. It now brings its 45 seconds of thunderstorm there too, and then the weather you chose returns.
 - Lightning, stars and the like now fall in the practice room as well.
