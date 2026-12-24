@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- One loading screen instead of two. A single bar covers the download, the start and building the world, and it keeps moving while the first picture is prepared, which is the longest wait on a first visit. It shows the game's tips from the start, in the language you chose in the game.
+- The build page shows the weather. Hover over it to see what it does, how long it lasts, what comes next and which of your perks help.
+
 ## 0.4.0
 
 - Fixed: Rain Dance did nothing in the practice room but flash. It now brings its 45 seconds of thunderstorm there too, and then the weather you chose returns.

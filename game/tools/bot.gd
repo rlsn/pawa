@@ -700,6 +700,16 @@ func s_wxmuseum() -> void:
 	u.museum._go("perk", "umbrella"); await wait(0.4); await snap(); u.museum._go("wx", "storm"); u.museum._try(); await wait(3.0); await snap(); u.open_pause(); await wait(0.5); await snap(); m.to_title(); u.close_museum()
 	m.start("solo", ""); await wait(0.6); P = Game.player; P.bot = {"x": false}; go(0, 330); Weather.I.change(0, "gale"); await wait(1.0); await snap(); u.open_map(false); u.map.hover = "bio0"; u.map.kb = true; await wait(0.5); await snap(); u.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
+func s_wxbuild() -> void:
+	## The weather on the build page: the chip, its popup for every kind, and that it follows the player. --r=1 Chinese, 2 Japanese.
+	Enemies.I.paused = true; P.god = true; Game.ui.set_lang(["en", "zh", "ja"][_r()]); go(0, 330); Game.perks = ["umbrella"]; Game.gold = 12345; var B: BuildUi = Game.ui.build; await wait(0.4)
+	Weather.I.change(0, "storm", 90.0); await wait(0.5); Game.ui.open_build(); await wait(0.6); var S := B.size; var at := Vector2(S.x - B.dock_w() + 14 + 6 + Kit.width(Loc.t("Powers"), 28, "head") + 40, 24); var look := func(): B.mouse = at; B.still = 0.0; await wait(0.25)
+	await snap(); await look.call(); check("the chip opens a popup", B.tip.get("wx", "") == "storm"); check("with the time that is left", B.tip.left < 90.0 and B.tip.left > 80.0); await snap()
+	for k in Weather.K: Weather.I.change(0, k, 100.0); await look.call(); check("%s explains itself" % k, B.tip.get("wx", "") == k); if k in ["lights", "blizzard", "clear", "blood", "clock"]: await snap()
+	Weather.I.change(Geo.B.FOREST, "spores", 100.0); go(-700, -200); var there := World.I.biome(P.global_position.x, P.global_position.z); await look.call(); check("elsewhere it shows the weather there", B.tip.get("wx", "") == Weather.I.kind[there])
+	Game.ui.close_all(); await wait(0.2); go(0, 330); Weather.I.change(0, "acid", 60.0); Game.ui.open_build(true); await wait(0.6); await look.call(); check("from the pause menu too", B.tip.get("wx", "") == "acid"); await snap(); Game.ui.close_all()
+	get_window().size = Vector2i(1024, 640); await wait(0.5); Weather.I.change(0, "lights", 60.0); Game.ui.open_build(); await wait(0.6); await snap(); Game.ui.close_all()
+
 func s_ui() -> void:
 	## Every screen once, for reviewing a language or a restyle.
 	Enemies.I.paused = true; go(0, 440); await wait(1.2); Game.gold = 340; Game.add_mod("omega"); Game.add_mod("fork"); Game.toast(Loc.f("{0} joined", ["Mango"]), Kit.MINT); await wait(0.5); await snap()

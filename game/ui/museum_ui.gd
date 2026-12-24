@@ -435,10 +435,16 @@ func _wx_list(r: Rect2) -> void:
 		y += 8
 	_scrolled(g, y + scroll - g.position.y - 14)
 
+static func wx_rows(id: String) -> Array:
+	## What a kind of weather changes, in numbers: [label, value, colour]. The power editor shows them too.
+	var k: Dictionary = Weather.K[id]; var a := []
+	for b in k.get("el", {}): a.append([Loc.f("{0} damage", [Loc.t(Mods.ELEM_NAME[b])]), "%+d%%" % roundi((k.el[b] - 1.0) * 100.0), Mods.ELEM_COLOR[b].lightened(0.25)])
+	for q in [["all", "All damage", 1.0], ["rate", "Rate of fire", 1.0], ["speed", "Speed", 0.0], ["mana", "Mana regen", 0.0], ["gold", "Coins", 1.0], ["see", "Monsters notice you from", 1.0], ["grav", "Gravity", 1.0]]: if k.has(q[0]): a.append([Loc.t(q[1]), "%+d%%" % roundi((k[q[0]] - q[2]) * 100.0), Kit.SUN])
+	return a
+
 func _wx_facts(r: Rect2) -> void:
 	var id: String = pick.wx; var k: Dictionary = Weather.K[id]; var x := r.position.x; var y := _head(r.position.x, r.position.y, Loc.t("Attributes")); y = _row(r, y, Loc.t("Lasts"), Loc.f("{0} s", ["%d–%d" % Weather.SECS]))
-	for b in k.get("el", {}): y = _row(r, y, Loc.f("{0} damage", [Loc.t(Mods.ELEM_NAME[b])]), "%+d%%" % roundi((k.el[b] - 1.0) * 100.0), Mods.ELEM_COLOR[b].lightened(0.25))
-	for q in [["all", "All damage", 1.0], ["rate", "Rate of fire", 1.0], ["speed", "Speed", 0.0], ["mana", "Mana regen", 0.0], ["gold", "Coins", 1.0], ["see", "Monsters notice you from", 1.0], ["grav", "Gravity", 1.0]]: if k.has(q[0]): y = _row(r, y, Loc.t(q[1]), "%+d%%" % roundi((k[q[0]] - q[2]) * 100.0), Kit.SUN)
+	for q in wx_rows(id): y = _row(r, y, q[0], q[1], q[2])
 	y = _head(x, y + 10, Loc.t("Where it happens")); var bx := x
 	for b in Geo.BIOME_NAME.size():
 		var o := Weather.odds(b); if not o.has(id): continue

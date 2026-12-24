@@ -1396,5 +1396,6 @@
 "Welcome back. Everything of yours in this world is still here.": "おかえりなさい。このワールドの持ち物はすべてそのままです。",
 "New world, fresh start. Your other worlds are safe.": "新しいワールド、最初からスタート。ほかのワールドは無事です。",
 "Quit": "やめる",
-"The game is open in another tab, so this one no longer saves. Reload to go on here.": "別のタブでゲームが開かれたため、このタブではもう保存されません。ここで続けるには再読み込みしてください。"
+"The game is open in another tab, so this one no longer saves. Reload to go on here.": "別のタブでゲームが開かれたため、このタブではもう保存されません。ここで続けるには再読み込みしてください。",
+"Time left": "残り時間"
 }
