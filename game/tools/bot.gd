@@ -868,9 +868,10 @@ func s_melee() -> void:
 		await wait(0.02)
 	await wait(0.05); n = Combat.I.projs.filter(func(p): return p.c.team == 0 and p.d.kind != "swing" and p.vel.z < 0.0).size(); check("Frying Pan sends it back", n >= 1); Combat.I.projs.clear()
 	a = _mob(Vector3(0, 0, -5)); b = _mob(Vector3(0.6, 0, -8)); at = P.global_position; await _swing(["lunge"], 0.5); h = [_lost(a), _lost(b)]; check("Closing Argument: %.1f m, %d and %d on the way" % [P.global_position.distance_to(at), h[0], h[1]], P.global_position.distance_to(at) > 7.0 and h.min() >= 46)
-	Enemies.I.clear(); go(60, 330); P.yaw = 0.0; await wait(0.4); a = _mob(Vector3(0, 0, -3)); await _swing(["hammer"], 0.5); var low := _lost(a); go(60, 330, 22.0); await wait(0.05); equip(0, ["hammer"]); P._fire(0, Game.powers[0], 0); var t := 0.0
+	# two blows are compared, so neither may be a lucky one
+	Enemies.I.clear(); go(60, 330); P.yaw = 0.0; await wait(0.4); a = _mob(Vector3(0, 0, -3)); var hm := Mods.get_mod("hammer"); var cr: float = hm.cr; hm.cr = 0.0; await _swing(["hammer"], 0.5); var low := _lost(a); go(60, 330, 22.0); await wait(0.05); equip(0, ["hammer"]); P._fire(0, Game.powers[0], 0); var t := 0.0
 	while not P.is_on_floor() and t < 3.0: await wait(0.02); t += 0.02
-	await wait(0.2); var high := _lost(a); check("Sledgehammer: %d standing, %d from 20 m up, down in %.2f s" % [low, high, t], low >= 40 and high > low * 2.0 and t < 0.9)
+	await wait(0.2); hm.cr = cr; var high := _lost(a); check("Sledgehammer: %d standing, %d from 20 m up, down in %.2f s" % [low, high, t], low >= 40 and high > low * 2.0 and t < 0.9)
 	Enemies.I.clear(); go(60, 330); P.yaw = 0.0; await wait(0.3); a = _mob(Vector3(0, 0, -3)); var q := Puppet.new(); q.pid = 99; q.pname = "Mango"; add_child(q); q.global_position = P.global_position + Vector3(1.0, 0, 0); q.tp = q.global_position; q.visible = true; Game.puppets[99] = q
 	for w in Mods.order: if Melee.swings(Mods.get_mod(w)): q._cast([0, [{"fl": Mods.F_GUST | Mods.F_PUNCH, "reach": 0.5}, [[Mods.get_mod(w).i, 0, 0.0, null]], []], q.center(), Vector3(0, 0, -1), 7, 1.0, 1.0, 1.0, 0.0, 0.0]); await _hold(0.15)
 	await _hold(0.8); check("a friend's swings show here, and only they deal the damage (%d)" % (a.maxhp - a.hp), a.hp == a.maxhp and q.rig.tool.size() == 1 and not Combat.I.projs.any(func(p): return Melee.swings(p.d))); await snap()
