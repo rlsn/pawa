@@ -175,6 +175,8 @@ func _timing(delay: float, last: bool) -> void:
 			elif absf(wait.call(delay, _rt - rt) - now) > 0.001: _say("rt", i, rt)
 			else: _say("rt_free" if rt > 0.0 else "rt_lost", i, rt, maxf(delay, 0.0))
 
+static func cap(m: Dictionary) -> void:
+	for k in CAPS: if m.has(k): m[k] = minf(m[k], CAPS[k]) if CAPS[k] is float else mini(int(m[k]), CAPS[k])
 func _tame(shot: Array) -> void:
 	shot[0] = _limit(shot[0], shot)
 	for p in shot[1]: if p[3] != null: _tame(p[3])
@@ -182,7 +184,7 @@ func _tame(shot: Array) -> void:
 static func _limit(m: Dictionary, shot: Array) -> Dictionary:
 	## Copies multiply quickly. These limits keep one cast from filling the world.
 	if int(m.get("fl", 0)) & Mods.F_NEWTON: m["dmul"] = m.get("dmul", 1.0) * (1.0 + 0.05 * minf(Mods.recoil([m, shot[1]]), 60.0))
-	for k in CAPS: if m.has(k): m[k] = minf(m[k], CAPS[k]) if CAPS[k] is float else mini(int(m[k]), CAPS[k])
+	cap(m)
 	if m.has("smul"): m.smul = maxf(m.smul, 0.03)
 	return m
 
@@ -548,6 +550,10 @@ func est(tree: Array) -> Dictionary: return estimate(tree, boost, pot.affix)
 const RANGE := 13.0              # metres to the targets
 ## The crowd: x to the side, y further back. The practice room sets up its group of dummies the same way.
 const PACK := [Vector2(0, 0), Vector2(-2.4, 1.2), Vector2(2.4, 1.2), Vector2(0, 2.6), Vector2(0, 5.2)]
+const FIST := ["swing", "whirl", "lunge", "slam"]
+static func _arc(r: float, cone: float) -> float:
+	## How many of the crowd one swing reaches when the first of them stands two metres in front of you.
+	return maxf(PACK.filter(func(q): var at := Vector2(q.x, q.y + 2.0); return at.length() - 0.6 <= r and (cone >= 360.0 or absf(at.angle_to(Vector2(0, 1))) < deg_to_rad(cone * 0.5) + asin(0.6 / at.length()))).size(), 1.0)
 const LINE := 3                  # how many of them one straight shot can go through
 static func _away(k: int) -> float: return maxf(Vector2(PACK[k].x, PACK[k].y + 0.8).length() - 0.6, 0.0)      # from where the first one is hit
 static func _blast(r: float) -> float:
@@ -565,13 +571,17 @@ static func estimate(shot: Array, b := {}, af := {}) -> Dictionary:
 	var m: Dictionary = shot[0]; var mul: float = m.get("dmul", 1.0) * b.get("dm", 1.0); var add: float = m.get("dmg", 0.0) + int(m.get("pay", 0)) * Mods.PAY_DMG; var size: float = m.get("size", 1.0)
 	var ak: String = af.get("k", ""); var luck: float = b.get("crit", 0.0) + (0.12 if ak == "crit" else 0.0)
 	for p in shot[1]:
-		var d := Mods.at(p[0]); var fl := int(m.get("fl", 0)) | int(d.get("fl", 0)); var life: float = d.l * m.get("lmul", 1.0); var hit: float = maxf(d.d + add, 1.0) * mul if d.d > 0.0 else 0.0; var el := int(m.get("el", 0)) | int(d.e)
+		mul = m.get("dmul", 1.0) * b.get("dm", 1.0)
+		var d := Mods.at(p[0]); var fl := int(m.get("fl", 0)) | int(d.get("fl", 0)); var life: float = d.l * m.get("lmul", 1.0); var fist: bool = d.kind in FIST
+		if d.get("melee", false): mul *= 1.0 + b.get("melee", 0.0)
+		var hit: float = maxf(d.d + add, 1.0) * mul if d.d > 0.0 else 0.0; var el := int(m.get("el", 0)) | int(d.e)
 		var xr: float = (d.x + m.get("expl", 0.0) * (1.0 if d.x <= 0.0 else 0.5)) * size * (1.25 if ak == "size" else 1.0); var boom: float = maxf(d.xd + m.get("xdmg", 0.0) + (add if d.d <= 0.0 else 0.0), 0.0) * mul if xr > 0.0 else 0.0
 		if d.kind == "heal": out.heal += hit * life
+		elif d.kind in ["decoy", "again"]: out.tags[d.kind] = true
 		elif d.kind in ["shield", "slow"]: out.ctrl += life; out.tags["shield" if d.kind == "shield" else "slow"] = true
 		else:
 			var speed: float = d.s * m.get("smul", 1.0) * (1.3 if ak == "speed" else 1.0); var here: bool = d.type == Mods.T.STATIC; var ray: bool = d.kind in ["zap", "laser"]
-			var pierce: int = d.p + int(m.get("pierce", 0)); var one := hit; var all := hit; var ends := here or ray or pierce == 0; var ends_all := here or ray or pierce < LINE      # does it stop at a target, to split or send out thorns there?
+			var pierce: int = d.p + int(m.get("pierce", 0)); var one := hit; var all := hit; var ends := here or ray or fist or pierce == 0; var ends_all := here or ray or fist or pierce < LINE      # does it stop at a target, to split or send out thorns there?
 			if ray and pierce > 0: ends = false; ends_all = pierce < LINE
 			var fly := func(r: float) -> float: return maxf(minf(life, r * size / maxf(speed, 0.1)), 0.0)
 			match d.kind:      # things that keep hitting, for as long as they stay in reach of one target
@@ -584,6 +594,11 @@ static func estimate(shot: Array, b := {}, af := {}) -> Dictionary:
 				"cloud": one = hit * life / 0.5 * 1.5; all = one                                                      # it soaks them first
 				"well": one = hit * life / 0.25; all = one * _within(d.r * size)
 				"nest": one = hit * life / 0.5; all = one
+				"swing": all = hit * _arc(d.reach * size * (1.0 + m.get("reach", 0.0)), d.cone)
+				"whirl": one = hit * d.hits; all = one * _arc(d.reach * size * (1.0 + m.get("reach", 0.0)), 360.0)
+				"lunge": all = hit * PACK.filter(func(q): return absf(q.x) < d.reach * size * (1.0 + m.get("reach", 0.0)) + 0.6).size()
+				"slam": xr *= 1.0 + m.get("reach", 0.0)
+				"flare": one = hit + maxf(hit * 0.5, 3.0) * 2.0; all = hit + maxf(hit * 0.5, 3.0) * 2.0 * _within(1.8)      # two seconds where it burns
 				"fworks": one = hit + 8.0 * 16.0 * mul; all = one
 				"orbital": all = hit * _blast(xr)
 				_:
@@ -596,8 +611,9 @@ static func estimate(shot: Array, b := {}, af := {}) -> Dictionary:
 			elif d.kind != "zone":
 				var k := 1.875 if fl & Mods.F_REACT else 1.0
 				one += boom * k; all += boom * k * _blast(xr)      # at the first target, whether it goes on or not
+			if fl & Mods.F_GUST and d.kind in ["swing", "whirl"]: one += hit * 0.5 * d.get("hits", 1); all += hit * 0.5 * d.get("hits", 1) * LINE
 			if d.has("arc"): one += boom * 0.7; all += boom * 0.7 * minf(d.arc, PACK.size())
-			var bursts: bool = not ray and d.kind in ["", "ball", "nade", "roll", "boom", "tele", "fworks", "pool", "mine", "meteor"]
+			var bursts: bool = not ray and d.kind in ["", "ball", "nade", "roll", "boom", "tele", "fworks", "pool", "mine", "meteor", "flare"] or fist
 			var parts := int(m.get("split", 0))
 			if parts > 0 and bursts:
 				if ends: one *= 1.0 + parts * 0.42
@@ -607,8 +623,10 @@ static func estimate(shot: Array, b := {}, af := {}) -> Dictionary:
 			if links > 0 and (not here or d.kind == "cloud"): all += all * minf(links, PACK.size() - 1) * 0.6 if d.kind != "zap" or boom <= 0.0 else hit * minf(links, PACK.size() - 1) * 0.6
 			if fl & Mods.F_COPY and not here: all += hit * 4.4
 			var k2 := 1.0
-			if fl & Mods.F_SPEED and not here and not ray: k2 *= 1.0 + minf(speed, 200.0) * 0.01
-			if fl & Mods.F_FAR and not here and not ray: k2 *= 1.0 + minf(RANGE / maxf(speed, 1.0) * 1.1, 1.8)
+			if fl & Mods.F_SPEED and not here and not ray and not fist: k2 *= 1.0 + minf(speed, 200.0) * 0.01
+			if fl & Mods.F_FAR and not here and not ray and not fist: k2 *= 1.0 + minf(RANGE / maxf(speed, 1.0) * 1.1, 1.8)
+			if fl & Mods.F_NEAR and fist: k2 *= 1.7
+			if fl & Mods.F_PRINT: k2 *= 1.0 + 0.4
 			if (ak == "fire" and el & 1) or (ak == "ice" and el & 2) or (ak == "zap" and el & 4) or (ak == "tox" and el & 8): k2 *= 1.3
 			k2 *= 1.0 + clampf(d.cr + m.get("crit", 0.0) + luck, 0.0, 1.0) * (3.0 if fl & Mods.F_CRITX else 1.0)
 			out.dmg += one * k2; out.pack += maxf(all, one) * k2
@@ -620,19 +638,25 @@ static func estimate(shot: Array, b := {}, af := {}) -> Dictionary:
 
 static func _tag(t: Dictionary, m: Dictionary, d: Dictionary, el: int, fl: int, here: bool, ray: bool) -> void:
 	for q in [[Mods.FIRE, "burn"], [Mods.ICE, "chill"], [Mods.TOX, "poison"], [Mods.WET, "wet"], [Mods.OIL, "oil"]]: if el & q[0]: t[q[1]] = true
-	if d.b + int(m.get("bounce", 0)) > 0 and not here: t["bounce"] = true
-	if not here and not ray and (d.home > 0.0 or m.get("home", 0.0) > 0.0 or fl & Mods.F_AUTOAIM): t["home"] = true
+	var fist: bool = d.kind in FIST
+	if d.b + int(m.get("bounce", 0)) > 0 and not here and not fist: t["bounce"] = true
+	if not here and not ray and not fist and (d.home > 0.0 or m.get("home", 0.0) > 0.0 or fl & Mods.F_AUTOAIM): t["home"] = true
 	if m.get("kb", 0.0) > 0.0 or d.k >= 8.0: t["push"] = true
 	if m.get("steal", 0.0) > 0.0: t["steal"] = true
-	if d.kind in ["blink", "tele", "lift"]: t["move"] = true
+	if d.kind in ["blink", "tele", "lift", "lunge"]: t["move"] = true
+	if d.kind == "flare": t["light"] = true
+	if d.get("parry", false): t["parry"] = true
+	if fl & Mods.F_NEAR and not fist: t["close"] = true
+	if fl & Mods.F_PUNCH and d.get("melee", false): t["stamps"] = true
+	if fl & Mods.F_GREASE and d.get("melee", false): t["manaback"] = true
 	if d.kind == "wxask": t["storm"] = true
 	if fl & Mods.F_WX: t["weather"] = true
 	if d.kind in ["well", "hole"]: t["pull"] = true
-	if m.get("tr", 0) and not here and not ray: t["trail"] = true
-	if fl & Mods.F_PHASE and not here and not ray: t["phase"] = true
+	if m.get("tr", 0) and not here and not ray and not fist: t["trail"] = true
+	if fl & Mods.F_PHASE and not here and not ray and not fist: t["phase"] = true
 	if fl & (Mods.F_CRITWET | Mods.F_CRITBURN | Mods.F_CRITOIL | Mods.F_CRITICE | Mods.F_CRITTOX): t["critif"] = true
-	if fl & (Mods.F_REAP | Mods.F_SHATTER): t["sometimes"] = true
-	if fl & Mods.F_ORBIT or (not here and not ray and d.type == Mods.T.PROJ and d.s * m.get("smul", 1.0) * d.l * m.get("lmul", 1.0) < 9.0): t["near"] = true
+	if fl & (Mods.F_REAP | Mods.F_SHATTER | Mods.F_OPEN): t["sometimes"] = true
+	if fist or fl & Mods.F_ORBIT or (not here and not ray and d.type == Mods.T.PROJ and d.s * m.get("smul", 1.0) * d.l * m.get("lmul", 1.0) < 9.0): t["near"] = true
 
 func to_save() -> Dictionary:
 	return {"pot": pot, "slots": slots}

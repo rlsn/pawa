@@ -29,6 +29,7 @@ func _ready() -> void:
 	Net.on("ecast", _on_cast)
 	Net.on("eblink", func(_f, a): var e = by_id.get(a[0]); if e: e.blinked(a[1]))
 	Net.on("emend", func(_f, a): var e = by_id.get(a[0]); var o = by_id.get(a[1]); if e and o: Fx.beam(e.center(), o.center(), Color("6dff94"), 0.22, 0.3); Fx.shell(o.center(), o.rad * 1.8, Color("6dff94"), 0.3); o.shown = 2.0)
+	Net.on("espeak", func(_f, a): var e = by_id.get(a[0]); if e: Fx.number(e.center() + Vector3.UP * (e.half + 0.8), 0, Weather.K.backup.c, true, Loc.t(a[1])))
 	Net.on("camp", func(_f, a): apply_camps([a]); if Game.player and Game.player.global_position.distance_to(camps[a[0]].p) < 95.0: Game.toast(Loc.t("Camp cleared. It will be quiet here for a while."), Color("8dffb0"), "", Loc.t("Its chest is free for you now")); Sfx.play("pickup_rare", -2.0))
 	Net.on("tele", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.telegraph(a[1], a[2], a[3], a[4] * e.dm, a[5], _ctx(e)))
 	Net.on("line", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.line(a[1], a[2], a[3], a[4], a[5], a[6] * e.dm, a[7], _ctx(e)))
@@ -134,7 +135,8 @@ func kill(e: Enemy, by: int) -> void:
 	e.dead = true
 	var got := Loot.boss(rng, e.type, Geo.boss_level(e.type), Game.sig_left(e.type)) if e.boss else Loot.enemy(rng, e.def, e.level, e.elite, e.deck, dry)
 	if Game.practice: got = {"items": [], "gold": 0, "module": false}
-	var items: Array = got.items; var gold := int(got.gold * Weather.I.at(e.global_position).get("gold", 1.0))
+	var wx := Weather.I.at(e.global_position); var items: Array = got.items; var gold := int(got.gold * wx.get("gold", 1.0)) * (2 if e.restored else 1)
+	if wx.has("restore") and not e.boss and not e.restored and e.def.ai != "bomb" and randf() < wx.restore: _restore(e)
 	if not e.boss: dry = 0.0 if got.module else dry + Loot.worth(e.def)
 	if e.def.get("split", false) and e.rig.k > 0.7 and e.level >= 0:
 		for i in 2:
@@ -144,6 +146,13 @@ func kill(e: Enemy, by: int) -> void:
 	if e.camp >= 0:
 		var c: Dictionary = camps[e.camp]; c.left -= 1
 		if c.left <= 0 and c.live: Net.cast_all("camp", [e.camp, CAMP_REST]); if not Game.practice: _camp_prize(c)
+
+func _restore(e: Enemy) -> void:
+	## Automatic Backup: it comes back once, as it was a moment ago.
+	var q := e.position; var t := e.type; var lv := e.level; var el := e.elite; var dk := e.deck; var w := epoch
+	get_tree().create_timer(1.6).timeout.connect(func():
+		if not Net.is_host or not Game.playing or epoch != w or units.size() > 70: return
+		var o := spawn(t, q, lv, el, dk); o.restored = true; o.hp *= 0.6; Net.cast_all("eblink", [o.eid, q]); Net.cast_all("espeak", [o.eid, "RESTORED"]))
 
 func _on_die(_from: int, a: Array) -> void:
 	var e: Enemy = by_id.get(a[0])
@@ -185,7 +194,9 @@ func reset() -> void:
 	roamed.clear(); dry = 999.0
 	for c in camps: c.live = false; c.left = 0; c.until = 0
 
+var epoch := 0
 func clear() -> void:
+	epoch += 1; if Sigs.I: Sigs.I.clear()
 	for e in units.duplicate(): _remove(e)
 
 # ------------------------------------------------------------------ replication

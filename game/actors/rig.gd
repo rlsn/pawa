@@ -11,6 +11,7 @@ var t := 0.0
 var k := 1.0                 # scale
 var atk := 0.0               # attack pose, decays
 var arm := {"l": 0.0, "r": 0.0}
+var tool := {}               # hand -> [mesh, id, seconds until it is put away, swing 1..0, kind, side to swing from]
 var land := 0.0
 var spin := 0.0
 var flap := 9.0
@@ -40,32 +41,33 @@ func build(kind: String, c1: Color, c2: Color, c3: Color, g: Color, scl := 1.0) 
 	mat = ShaderMaterial.new(); mat.shader = load("res://shaders/actor.gdshader")
 	mat.set_shader_parameter("glow_col", g); glow = g; k = scl
 	scale = Vector3.ONE * scl
-	var look := "%s %s %s %s" % [kind, c1.to_html(), c2.to_html(), c3.to_html()]
-	if kind != "hero" and molds.has(look):      # heroes also differ in what they wear
-		var o: Dictionary = molds[look]; plan = o.plan; flap = o.flap
+	var id := "%s %s %s %s" % [kind, c1.to_html(), c2.to_html(), c3.to_html()]
+	if not kind in ["hero", "fake"] and molds.has(id):      # heroes also differ in what they wear
+		var o: Dictionary = molds[id]; plan = o.plan; flap = o.flap
 		for q in o.parts: _part(q[0], q[1], q[2], parts.get(q[3]))
 		for n in o.notes: parts.body.set_meta(n, o.notes[n])
 		return self
 	match kind:
 		"hero": plan = "biped"; Look.dress(self, c1, c2, c3)
+		"fake": plan = "biped"; look = Look.fix(Game.look); Look.dress(self, Game.HERO_COLORS[Game.color], Look.col(look, Look.LEGS), Look.col(look, Look.SKIN)); mat.set_shader_parameter("glow_col", Look.col(look, Look.GLOW)); glow = Look.col(look, Look.GLOW)
 		"thug", "suit", "raider", "skier", "tourist", "hazmat", "pirate", "skel", "zombie", "monk", "imp", "glitch": plan = "biped"; _human(kind, c1, c2, c3)
-		"riot", "yeti", "treant", "rock", "statue": plan = "brute"; _brute(kind, c1, c2, c3)
-		"rat", "wolf", "bear", "salam": plan = "quad"; _quad(kind, c1, c2)
+		"riot", "yeti", "treant", "rock", "statue", "geode": plan = "brute"; _brute(kind, c1, c2, c3)
+		"rat", "wolf", "bear", "salam", "mole": plan = "quad"; _quad(kind, c1, c2)
 		"scorp", "crab", "roach", "bug": plan = "spider"; _spider(kind, c1, c2)
-		"drone", "wasp", "gull", "owl", "vulture", "bat", "koi", "cursor", "cam": plan = "flyer"; _flyer(kind, c1, c2)
+		"drone", "wasp", "gull", "owl", "vulture", "bat", "koi", "cursor", "cam", "plane", "angel", "canary", "shark", "phish": plan = "flyer"; _flyer(kind, c1, c2)
 		"wisp": plan = "wisp"; _wisp(c1)
 		"slime": plan = "blob"; _blob(c1)
 		"roomba": plan = "wheel"; _roomba(c1)
 		"spore": plan = "plant"; _spore(c1, c2)
 		"goose", "penguin", "gnome", "mimic", "clock": plan = "walker"; _walker(kind, c1, c2, c3)
-		"jelly", "ghost", "lantern": plan = "float"; _float(kind, c1, c2)
+		"jelly", "ghost", "lantern", "cumulus", "balloon", "gaslight", "squid": plan = "float"; _float(kind, c1, c2)
 		"tumble", "cube": plan = "roll"; _roll(kind, c1, c2)
-		"cactus", "snowman", "cat", "captcha": plan = "plant"; _rooted(kind, c1, c2)
+		"cactus", "snowman", "cat", "captcha", "urchin": plan = "plant"; _rooted(kind, c1, c2)
 		"jacko": plan = "blob"; _jacko(c1)
 		"dummy": plan = "dummy"; _dummy()
-	if kind == "hero": return self
+	if kind in ["hero", "fake"]: return self
 	var notes := {}; if parts.has("body"): for n in parts.body.get_meta_list(): notes[n] = parts.body.get_meta(n)
-	molds[look] = {"plan": plan, "flap": flap, "notes": notes, "parts": mold}
+	molds[id] = {"plan": plan, "flap": flap, "notes": notes, "parts": mold}
 	return self
 
 func _human(kind: String, top: Color, bot: Color, skin: Color) -> void:
@@ -132,6 +134,11 @@ func _brute(kind: String, c1: Color, c2: Color, c3: Color) -> void:
 			m.ball(Vector3(0, 0.5, 0), Vector3(0.95, 0.8, 0.72), c1, 6, 5, 0.16); m.ball(Vector3(0.5, 0.95, 0.15), Vector3(0.5, 0.4, 0.45), c1.lightened(0.07), 5, 4, 0.16)
 			for q in [[-0.3, 0.6, 0.3], [0.15, 0.35, 0.2], [0.4, 0.7, 0.24], [-0.1, 0.9, 0.2]]: m.box(Vector3(q[0], q[1], -0.66), Vector3(q[2], 0.08, 0.14), G())
 			h.ball(Vector3(0, 0.1, -0.1), Vector3(0.34, 0.28, 0.32), c1.lightened(0.05), 5, 4, 0.12); h.box(Vector3(0, 0.12, -0.4), Vector3(0.36, 0.09, 0.05), G())
+		"geode":      # it has a stage name
+			m.ball(Vector3(0, 0.5, 0), Vector3(0.95, 0.85, 0.75), c1, 7, 6, 0.12); m.ball(Vector3(0, 0.5, -0.34), Vector3(0.62, 0.56, 0.44), c2.darkened(0.45), 8, 5)
+			for q in 9: var a := q * 0.7; m.at(Vector3(cos(a) * 0.34 * (q % 3) * 0.6, 0.5 + sin(a) * 0.3 * (q % 3) * 0.6, -0.66), Vector3(-PI / 2 + sin(a) * 0.5, 0, cos(a) * 0.5)); m.cyl(Vector3(0, 0.12, 0), 0.1, 0.0, 0.42, G() if q % 2 else c2, 5)
+			m.at(); h.ball(Vector3(0, 0.12, -0.05), Vector3(0.36, 0.34, 0.34), c1.lightened(0.08), 6, 5, 0.1); for s in [-1, 1]: h.box(Vector3(s * 0.16, 0.16, -0.36), Vector3(0.28, 0.18, 0.06), G()); h.box(Vector3(s * 0.16, 0.16, -0.38), Vector3(0.2, 0.1, 0.05), Color("11131c"))
+			for q in 5: h.at(Vector3(0, 0.42, -0.24 + q * 0.13), Vector3(0.25 - q * 0.12, 0, 0)); h.cyl(Vector3(0, 0.12, 0), 0.08, 0.0, 0.5 - absf(q - 2) * 0.08, G() if q % 2 else c2, 5)
 		"statue":
 			m.box(Vector3(0, 0.45, 0), Vector3(1.0, 1.1, 0.7), c1, 0.86); m.box(Vector3(0, 0.0, 0), Vector3(1.1, 0.3, 0.8), c1.darkened(0.12)); m.box(Vector3(0, 0.62, -0.36), Vector3(0.6, 0.12, 0.05), c2); m.ball(Vector3(0.4, 1.0, 0.1), Vector3(0.24, 0.12, 0.24), Color("6f9a58"), 6, 4)
 			h.box(Vector3(0, 0.2, 0), Vector3(0.52, 0.56, 0.5), c1.lightened(0.05), 0.85); h.ball(Vector3(0, 0.52, 0), Vector3(0.16, 0.14, 0.16), c1, 6, 4); h.box(Vector3(0, 0.08, -0.26), Vector3(0.24, 0.04, 0.03), c2)
@@ -147,12 +154,12 @@ func _brute(kind: String, c1: Color, c2: Color, c3: Color) -> void:
 		match kind:
 			"riot": a.box(Vector3(0, -0.05, 0), Vector3(0.36, 0.36, 0.42), c2); a.box(Vector3(0, -0.5, 0), Vector3(0.28, 0.6, 0.32), c1); a.cyl(Vector3(0, -0.9, 0), 0.16, 0.2, 0.3, Color("20222c"), 8); a.cyl(Vector3(0, -1.04, 0), 0.1, 0.12, 0.06, G(), 8)
 			"yeti": a.ball(Vector3(0, -0.4, 0), Vector3(0.26, 0.6, 0.28), c1, 7, 5, 0.06); a.ball(Vector3(0, -0.95, -0.03), Vector3(0.25, 0.22, 0.25), c2, 6, 4)
-			"rock": a.ball(Vector3(0, -0.2, 0), Vector3(0.34, 0.34, 0.34), c1, 5, 4, 0.14); a.ball(Vector3(0, -0.8, 0), Vector3(0.36, 0.46, 0.38), c1.darkened(0.1), 5, 4, 0.14); a.box(Vector3(0, -0.48, 0), Vector3(0.24, 0.14, 0.24), G())
+			"rock", "geode": a.ball(Vector3(0, -0.2, 0), Vector3(0.34, 0.34, 0.34), c1, 5, 4, 0.14); a.ball(Vector3(0, -0.8, 0), Vector3(0.36, 0.46, 0.38), c1.darkened(0.1), 5, 4, 0.14); a.box(Vector3(0, -0.48, 0), Vector3(0.24, 0.14, 0.24), G())
 			"statue": a.box(Vector3(0, -0.4, 0), Vector3(0.32, 1.0, 0.36), c1, 0.9); a.box(Vector3(0, -0.98, 0), Vector3(0.36, 0.26, 0.4), c1.lightened(0.04))
 			"treant": a.cyl(Vector3(0, -0.45, 0), 0.24, 0.16, 1.1, c1, 6); a.cyl(Vector3(0.1 * s, -1.1, 0), 0.02, 0.2, 0.4, c1, 5); a.ball(Vector3(0, 0.05, 0), Vector3.ONE * 0.3, c2, 6, 4, 0.1)
 		_p("arm" + n, a, Vector3(s * (0.78 if kind != "treant" else 0.68), 0.75, 0), body)
 		var l := Mk.new()
-		if kind == "rock": l.ball(Vector3(0, -0.4, 0), Vector3(0.36, 0.44, 0.38), c1.darkened(0.12), 5, 4, 0.14)
+		if kind in ["rock", "geode"]: l.ball(Vector3(0, -0.4, 0), Vector3(0.36, 0.44, 0.38), c1.darkened(0.12), 5, 4, 0.14)
 		elif kind == "statue": l.box(Vector3(0, -0.36, 0), Vector3(0.42, 0.8, 0.46), c1.darkened(0.08), 0.92)
 		elif kind == "riot": l.box(Vector3(0, -0.3, 0), Vector3(0.34, 0.6, 0.4), c1.darkened(0.15)); l.box(Vector3(0, -0.66, -0.06), Vector3(0.42, 0.18, 0.6), c2)
 		elif kind == "yeti": l.ball(Vector3(0, -0.32, 0), Vector3(0.28, 0.45, 0.3), c1, 6, 4, 0.05); l.box(Vector3(0, -0.68, -0.1), Vector3(0.34, 0.14, 0.5), c2)
@@ -165,11 +172,16 @@ func _quad(kind: String, c1: Color, c2: Color) -> void:
 	m.box(Vector3(0, 0, 0), Vector3(0.42, 0.42, L), c1, 0.85); m.box(Vector3(0, 0.06, -L * 0.35), Vector3(0.5, 0.48, 0.4), c1.lightened(0.06), 0.85)
 	if kind == "wolf": for q in 4: m.at(Vector3(0, 0.3, -0.35 + q * 0.24), Vector3(0.4, 0, 0)); m.cyl(Vector3.ZERO, 0.09, 0.0, 0.3, G(), 4)
 	elif kind == "bear": m.ball(Vector3(0, 0.12, 0.05), Vector3(0.36, 0.34, 0.6), c1, 7, 5, 0.05); m.box(Vector3(0, 0.02, -0.62), Vector3(0.09, 0.3, 0.05), Color("d8344a")); m.box(Vector3(0, 0.18, -0.6), Vector3(0.34, 0.08, 0.08), Color.WHITE)
+	elif kind == "mole": m.ball(Vector3(0, 0.02, 0.08), Vector3(0.38, 0.34, 0.62), c1, 8, 6, 0.04); m.box(Vector3(0, -0.02, -0.56), Vector3(0.1, 0.34, 0.05), Color("d8344a")); m.box(Vector3(0, 0.16, -0.55), Vector3(0.36, 0.09, 0.08), Color.WHITE)
 	elif kind == "salam": for q in 5: m.at(Vector3(0, 0.26, -0.42 + q * 0.22), Vector3(0.5, 0, 0)); m.cyl(Vector3.ZERO, 0.1, 0.0, 0.34 - absf(q - 2) * 0.04, G(), 4)
 	else: for q in 3: m.box(Vector3(0, 0.02, -0.15 + q * 0.22), Vector3(0.46, 0.44, 0.08), c2)
 	h.box(Vector3(0, 0.05, -0.1), Vector3(0.36, 0.34, 0.36), c1, 0.9); h.box(Vector3(0, -0.02, -0.36), Vector3(0.2, 0.17, 0.26), c2)
 	h.box(Vector3(-0.1, 0.12, -0.285), Vector3(0.08, 0.07, 0.02), G()); h.box(Vector3(0.1, 0.12, -0.285), Vector3(0.08, 0.07, 0.02), G())
-	for s in [-1, 1]: h.at(Vector3(s * 0.13, 0.28, 0)); h.cyl(Vector3.ZERO, 0.08, 0.0, 0.22, c1.darkened(0.2), 4)
+	if kind == "mole":      # a helmet with a lamp, dark glasses, and hands made for one thing
+		h.ball(Vector3(0, 0.2, -0.06), Vector3(0.26, 0.16, 0.26), Color("ffc93d"), 9, 5); h.box(Vector3(0, 0.26, -0.31), Vector3(0.14, 0.12, 0.08), G()); h.ball(Vector3(0, 0.0, -0.52), Vector3.ONE * 0.09, Color("ff8aa8"), 6, 4)
+		for s in [-1, 1]: h.box(Vector3(s * 0.1, 0.11, -0.3), Vector3(0.16, 0.1, 0.03), Color("11131c")); m.at(Vector3(s * 0.36, -0.2, -0.5), Vector3(0.2, -s * 0.3, 0)); m.box(Vector3.ZERO, Vector3(0.26, 0.09, 0.36), c2); m.at()
+	else:
+		for s in [-1, 1]: h.at(Vector3(s * 0.13, 0.28, 0)); h.cyl(Vector3.ZERO, 0.08, 0.0, 0.22, c1.darkened(0.2), 4)
 	var body := _p("body", m, Vector3(0, 0.62, 0))
 	_p("head", h, Vector3(0, 0.18, -L * 0.5 - 0.08), body)
 	var tl := Mk.new()
@@ -243,6 +255,26 @@ func _flyer(kind: String, c1: Color, c2: Color) -> void:
 		"cam":
 			m.box(Vector3(0, 0, 0.05), Vector3(0.5, 0.42, 1.0), c1); m.cyl(Vector3(0, 0.34, 0.1), 0.12, 0.12, 0.3, c2, 7); m.cyl(Vector3(0, 0.5, 0.1), 0.8, 0.8, 0.04, Color(0.85, 0.9, 1.0), 14); m.box(Vector3(0, 0.27, -0.2), Vector3(0.56, 0.08, 0.7), c1.darkened(0.25))
 			m.at(Vector3(0, 0, -0.55), Vector3(PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.22, 0.22, 0.24, c2, 12); m.cyl(Vector3(0, -0.13, 0), 0.16, 0.16, 0.04, G(), 12); m.at(); m.box(Vector3(0.18, 0.14, -0.47), Vector3(0.06, 0.06, 0.04), Color("ff2d2d"))
+		"plane":      # folded from a resignation letter
+			flap = 0.0; var pts := [Vector3(0, 0, -1.15), Vector3(-0.8, 0.14, 0.75), Vector3(-0.12, 0.1, 0.75), Vector3(0, -0.34, 0.7), Vector3(0.12, 0.1, 0.75), Vector3(0.8, 0.14, 0.75)]
+			for q in [[0, 1, 2, c1], [0, 2, 3, c1.darkened(0.12)], [0, 3, 4, c1.darkened(0.2)], [0, 4, 5, c1.darkened(0.04)]]: m.tri(pts[q[0]], pts[q[1]], pts[q[2]], q[3]); m.tri(pts[q[0]], pts[q[2]], pts[q[1]], q[3])
+			for q in 3: m.box(Vector3(0.36, 0.13, 0.1 + q * 0.18), Vector3(0.34 + q * 0.06, 0.02, 0.05), c2); m.box(Vector3(-0.36, 0.13, 0.1 + q * 0.18), Vector3(0.34 + q * 0.06, 0.02, 0.05), c2)
+			for s in [-1, 1]: m.box(Vector3(s * 0.1, 0.03, -0.62), Vector3(0.1, 0.07, 0.12), G())
+		"angel":
+			flap = 6.0; m.box(Vector3(0, 0.0, 0), Vector3(0.5, 0.66, 0.34), c1, 0.86); m.cyl(Vector3(0, -0.52, 0), 0.34, 0.2, 0.6, c1.darkened(0.1), 7); m.box(Vector3(0, 0.08, -0.17), Vector3(0.18, 0.44, 0.03), Color.WHITE); m.box(Vector3(0, 0.04, -0.19), Vector3(0.07, 0.4, 0.02), Color("ffc93d"))
+			m.box(Vector3(0, 0.55, 0), Vector3(0.36, 0.38, 0.36), Color("e8c0a0"), 0.94); m.box(Vector3(0, 0.74, 0.03), Vector3(0.4, 0.12, 0.38), Color("d8dce8")); m.torus(Vector3(0, 0.98, 0), 0.24, 0.04, G(), 14, 4); for s in [-1, 1]: m.box(Vector3(s * 0.09, 0.57, -0.185), Vector3(0.1, 0.06, 0.03), G()); m.box(Vector3(s * 0.34, -0.05, -0.08), Vector3(0.14, 0.5, 0.17), c1)
+			m.box(Vector3(0.34, -0.45, -0.1), Vector3(0.12, 0.32, 0.46), Color("6b4a2e")); m.box(Vector3(0.34, -0.26, -0.1), Vector3(0.05, 0.08, 0.16), Color("ffc93d"))
+		"canary":
+			flap = 16.0; m.ball(Vector3(0, 0, 0), Vector3(0.3, 0.3, 0.4), c1, 8, 6); m.ball(Vector3(0, 0.26, -0.26), Vector3.ONE * 0.22, c1.lightened(0.08), 8, 6); m.at(Vector3(0, 0.22, -0.52), Vector3(-PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.08, 0.0, 0.2, Color("ff8a2f"), 5); m.at()
+			m.ball(Vector3(0, 0.38, -0.24), Vector3(0.23, 0.15, 0.24), c2, 8, 5); m.box(Vector3(0, 0.42, -0.46), Vector3(0.12, 0.1, 0.07), G()); m.box(Vector3(0, 0.02, 0.48), Vector3(0.2, 0.05, 0.34), c1.darkened(0.12)); for s in [-1, 1]: m.box(Vector3(s * 0.13, 0.28, -0.42), Vector3(0.05, 0.07, 0.07), Color("11131c"))
+		"shark":
+			flap = 2.4; m.ball(Vector3(0, 0, 0), Vector3(0.52, 0.48, 1.35), c1, 10, 8); m.ball(Vector3(0, -0.14, -0.1), Vector3(0.44, 0.38, 1.15), c2, 9, 6); m.at(Vector3(0, 0.6, 0.1), Vector3(0.5, 0, 0)); m.box(Vector3.ZERO, Vector3(0.08, 0.6, 0.5), c1.darkened(0.1), 0.35)
+			for s in [-1, 1]: m.at(Vector3(0, s * 0.32, 1.5), Vector3(-s * 0.7, 0, 0)); m.box(Vector3.ZERO, Vector3(0.07, 0.8, 0.34), c1.darkened(0.1), 0.5 if s > 0 else 1.0); m.at(); m.ball(Vector3(s * 0.34, 0.14, -0.9), Vector3(0.08, 0.09, 0.09), G(), 6, 4)
+			m.box(Vector3(0, -0.24, -1.02), Vector3(0.6, 0.16, 0.3), Color("2a1020")); for q in 6: m.box(Vector3(-0.25 + q * 0.1, -0.19, -1.16), Vector3(0.06, 0.11, 0.05), Color.WHITE, 0.3)
+			m.box(Vector3(0, -0.46, -0.62), Vector3(0.12, 0.3, 0.4), Color("d8344a")); m.cyl(Vector3(0, 0.5, -0.72), 0.36, 0.36, 0.04, Color("22242c"), 10); m.cyl(Vector3(0, 0.66, -0.72), 0.22, 0.22, 0.3, Color("22242c"), 10)
+		"phish":
+			flap = 9.0; m.ball(Vector3(0, 0, 0), Vector3(0.24, 0.3, 0.56), c1, 8, 6); m.ball(Vector3(0, 0.02, -0.34), Vector3(0.2, 0.22, 0.24), c2, 7, 5); for s in [-1, 1]: m.ball(Vector3(s * 0.17, 0.08, -0.44), Vector3(0.08, 0.1, 0.08), G(), 6, 4)
+			m.at(Vector3(0, 0, 0.68), Vector3.ZERO); m.box(Vector3.ZERO, Vector3(0.05, 0.5, 0.34), c2, 0.5); m.at(Vector3(0, 0.46, -0.6), Vector3(0.9, 0, 0)); m.cyl(Vector3.ZERO, 0.02, 0.03, 0.6, Color("c9ced8"), 4); m.at(); m.box(Vector3(0, 0.28, -0.9), Vector3(0.34, 0.24, 0.03), Color("fffdf2")); m.box(Vector3(0, 0.3, -0.92), Vector3(0.1, 0.1, 0.02), Color("ff3b4e"))
 		"gull":
 			m.ball(Vector3(0, 0, 0), Vector3(0.28, 0.26, 0.55), c1, 7, 5); m.ball(Vector3(0, 0.2, -0.48), Vector3.ONE * 0.2, c1, 7, 5); m.at(Vector3(0, 0.17, -0.74), Vector3(-PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.08, 0.0, 0.3, Color("ffa62f"), 5); m.at()
 			for s in [-1, 1]: m.box(Vector3(s * 0.13, 0.26, -0.6), Vector3(0.05, 0.08, 0.08), G())
@@ -252,10 +284,11 @@ func _flyer(kind: String, c1: Color, c2: Color) -> void:
 		for q in 4:
 			var r := Mk.new(); r.cyl(Vector3.ZERO, 0.05, 0.05, 0.1, c2, 5); r.box(Vector3(0, 0.05, 0), Vector3(0.75, 0.02, 0.09), c2)
 			_p("rot%d" % q, r, Vector3(0.52 if q % 2 else -0.52, 0.2, -0.45 if q < 2 else 0.45), parts.body)
-	elif not kind in ["cursor", "cam"]:
+	elif not kind in ["cursor", "cam", "plane"]:
 		for s in [-1, 1]:
 			var w := Mk.new(); var wc := Color("dcefff") if kind == "wasp" else c1.darkened(0.06)
-			var span := {"vulture": 1.7, "owl": 1.1, "bat": 0.95, "koi": 0.5}.get(kind, 1.0) as float; if kind in ["bat", "koi"]: wc = c2
+			var span := {"vulture": 1.7, "owl": 1.1, "bat": 0.95, "koi": 0.5, "angel": 1.35, "canary": 0.6, "shark": 0.95, "phish": 0.34}.get(kind, 1.0) as float; if kind in ["bat", "koi", "phish"]: wc = c2
+			if kind == "angel": wc = Color("fbfcff"); for q in 4: w.box(Vector3(s * (0.3 + q * 0.3), -0.02, 0.36), Vector3(0.24, 0.03, 0.3), wc.darkened(0.05 * q))
 			w.box(Vector3(s * span * 0.5, 0, 0), Vector3(span, 0.04, {"wasp": 0.4, "vulture": 0.7, "owl": 0.6}.get(kind, 0.5)), wc, 0.95)
 			if kind == "bat": for q in 3: w.box(Vector3(s * (0.25 + q * 0.3), 0, 0.3), Vector3(0.2, 0.03, 0.2), c2)
 			if kind == "vulture": for q in 4: w.box(Vector3(s * (1.0 + q * 0.2), 0, 0.42), Vector3(0.14, 0.03, 0.34), c1.darkened(0.25))
@@ -304,11 +337,28 @@ func _float(kind: String, c1: Color, c2: Color) -> void:
 			for q in 6: var w := [0.3, 0.5, 0.58, 0.58, 0.5, 0.3][q] as float; m.cyl(Vector3(0, -0.45 + q * 0.18, 0), w, w * 0.96, 0.17, c1 if q % 2 else G(), 10)
 			m.cyl(Vector3(0, 0.6, 0), 0.3, 0.3, 0.1, Color("2a2a33"), 10); m.cyl(Vector3(0, -0.6, 0), 0.26, 0.26, 0.1, Color("2a2a33"), 10); m.torus(Vector3(0, 0.74, 0), 0.1, 0.03, Color("2a2a33"), 8, 4); for s in [-1, 1]: m.box(Vector3(s * 0.17, 0.06, -0.57), Vector3(0.1, 0.03, 0.05), Color("4a1a20"))
 			m.box(Vector3(0, -0.08, -0.58), Vector3(0.16, 0.04, 0.04), Color("4a1a20"))
+		"cumulus":
+			for q in [[0, 0.1, 0, 0.72], [0.62, -0.02, 0.05, 0.5], [-0.62, 0.0, -0.02, 0.52], [0.25, 0.42, 0.1, 0.46], [-0.3, 0.36, 0.12, 0.42]]: m.ball(Vector3(q[0], q[1], q[2]), Vector3(q[3], q[3] * 0.76, q[3]), c1, 9, 6)
+			m.box(Vector3(0, -0.36, 0), Vector3(1.5, 0.1, 0.8), c2, 0.8); for s in [-1, 1]: m.box(Vector3(s * 0.24, 0.12, -0.7), Vector3(0.15, 0.13, 0.06), G()); m.at(Vector3(s * 0.25, 0.28, -0.72), Vector3(0, 0, s * 0.4)); m.box(Vector3.ZERO, Vector3(0.34, 0.09, 0.08), c2.darkened(0.45)); m.at()
+			m.box(Vector3(0, -0.12, -0.7), Vector3(0.3, 0.06, 0.06), c2.darkened(0.45))
+		"balloon":
+			m.ball(Vector3(0, 0.75, 0), Vector3(0.92, 1.0, 0.92), c1, 12, 8); for q in 6: m.at(Vector3(0, 0.75, 0), Vector3(0, q * TAU / 6, 0)); m.ball(Vector3(0, 0, -0.5), Vector3(0.24, 0.98, 0.48), c2, 6, 8)
+			m.at(); m.cyl(Vector3(0, -0.3, 0), 0.3, 0.5, 0.22, c2, 10); m.cyl(Vector3(0, -0.52, 0), 0.16, 0.2, 0.16, G(), 8); m.box(Vector3(0, -1.0, 0), Vector3(0.6, 0.44, 0.6), Color("a8784a"), 1.1); m.box(Vector3(0, -0.76, 0), Vector3(0.7, 0.08, 0.7), Color("7a5230"))
+			for q in 4: m.cyl(Vector3(0.28 if q % 2 else -0.28, -0.6, 0.28 if q < 2 else -0.28), 0.02, 0.02, 0.5, Color("5a4030"), 4)
+			for s in [-1, 1]: m.box(Vector3(s * 0.3, 0.85, -0.9), Vector3(0.22, 0.26, 0.08), G()); m.box(Vector3(s * 0.28, 0.83, -0.96), Vector3(0.1, 0.13, 0.05), Color("11131c"))
+		"gaslight":      # the lamp was always this bright. You are imagining things
+			m.cyl(Vector3(0, 0.0, 0), 0.26, 0.42, 0.66, G(), 6); for q in 6: m.at(Vector3.ZERO, Vector3(0, (q + 0.5) * TAU / 6, 0)); m.box(Vector3(0, 0, -0.34), Vector3(0.05, 0.7, 0.05), c1)
+			m.at(); m.cyl(Vector3(0, 0.5, 0), 0.56, 0.12, 0.34, c1, 6); m.ball(Vector3(0, 0.74, 0), Vector3.ONE * 0.09, c2, 6, 4); m.cyl(Vector3(0, -0.4, 0), 0.2, 0.3, 0.14, c1, 6); m.cyl(Vector3(0, -1.0, 0), 0.05, 0.08, 1.1, c1, 6)
+			for s in [-1, 1]: m.box(Vector3(s * 0.13, 0.08, -0.36), Vector3(0.11, 0.15, 0.06), Color("1a0f06")); m.box(Vector3(s * 0.3, -0.66, 0), Vector3(0.5, 0.07, 0.07), c1)
+			m.box(Vector3(0, -0.14, -0.32), Vector3(0.26, 0.05, 0.06), Color("1a0f06"))
+		"squid":
+			m.ball(Vector3(0, 0.55, 0.1), Vector3(0.46, 0.8, 0.46), c1, 10, 8); m.box(Vector3(0, 0.95, 0.1), Vector3(1.1, 0.4, 0.1), c2, 0.3); m.box(Vector3(0, 0.45, -0.38), Vector3(0.44, 0.3, 0.06), Color("f4f1ea")); m.box(Vector3(0, 0.5, -0.42), Vector3(0.3, 0.05, 0.03), c2); m.box(Vector3(0, 0.4, -0.42), Vector3(0.3, 0.05, 0.03), Color("ff5ce1"))
+			for s in [-1, 1]: m.ball(Vector3(s * 0.3, 0.12, -0.3), Vector3(0.13, 0.15, 0.11), G(), 7, 5); m.ball(Vector3(s * 0.31, 0.12, -0.39), Vector3(0.05, 0.09, 0.04), Color("11131c"), 5, 4)
 	_p("body", m)
-	for q in (6 if kind == "jelly" else (3 if kind == "lantern" else 0)):
-		var t2 := Mk.new(); var n := 5 if kind == "jelly" else 2
+	for q in (6 if kind in ["jelly", "squid"] else (3 if kind == "lantern" else 0)):
+		var t2 := Mk.new(); var n := 5 if kind in ["jelly", "squid"] else 2
 		for i in n: t2.box(Vector3(sin(i * 0.9 + q) * 0.05, -0.12 - i * 0.22, 0), Vector3(0.09, 0.22, 0.09) * (1.0 - i * 0.12), c2 if (i + q) % 2 else c1.lightened(0.15))
-		_p("t%d" % q, t2, Vector3(cos(q * TAU / 6) * 0.42, 0.05, sin(q * TAU / 6) * 0.42) if kind == "jelly" else Vector3((q - 1) * 0.12, -0.62, 0), parts.body)
+		_p("t%d" % q, t2, Vector3(cos(q * TAU / 6) * 0.42, 0.05, sin(q * TAU / 6) * 0.42) * (1.0 if kind == "jelly" else 0.62) if kind in ["jelly", "squid"] else Vector3((q - 1) * 0.12, -0.62, 0), parts.body)
 
 func _roll(kind: String, c1: Color, c2: Color) -> void:
 	var m := Mk.new()
@@ -338,6 +388,10 @@ func _rooted(kind: String, c1: Color, c2: Color) -> void:
 			h.ball(Vector3(0, 0.34, 0), Vector3(0.58, 0.46, 0.5), c1, 10, 7); for s in [-1, 1]: h.at(Vector3(s * 0.34, 0.82, 0), Vector3(0, 0, -s * 0.25)); h.cyl(Vector3.ZERO, 0.17, 0.0, 0.32, c2, 4); h.at(); h.box(Vector3(s * 0.2, 0.4, -0.47), Vector3(0.18, 0.05, 0.05), G()); h.box(Vector3(s * 0.3, 0.24, -0.46), Vector3(0.22, 0.02, 0.03), Color("4a3a36"))
 			h.ball(Vector3(0, 0.28, -0.5), Vector3(0.05, 0.04, 0.04), Color("ff6fa8"), 5, 3); y = 1.12
 			var a := Mk.new(); a.cyl(Vector3(0, 0.3, 0), 0.17, 0.15, 0.7, c1, 8); a.ball(Vector3(0, 0.7, -0.04), Vector3(0.2, 0.2, 0.18), c1, 7, 5); _p("wave", a, Vector3(0.62, 0.9, 0))
+		"urchin":
+			m.ball(Vector3(0, 0.62, 0), Vector3(0.62, 0.56, 0.62), c1, 10, 7); y = 0.62
+			for q in 34: var u := Vector3(sin(q * 2.4) * sqrt(1.0 - pow(1.0 - q / 17.0, 2.0)), maxf(1.0 - q / 17.0, -0.55), cos(q * 2.4) * sqrt(1.0 - pow(1.0 - q / 17.0, 2.0))).normalized(); m.xf = Transform3D(Basis(Quaternion(Vector3.UP, u)) if u.y < 0.999 else Basis(), Vector3(0, 0.62, 0) + u * 0.5); m.cyl(Vector3(0, 0.4, 0), 0.07, 0.0, 0.8 + 0.25 * (q % 3), c1.darkened(0.25) if q % 2 else c2, 4)
+			m.at(); for s in [-1, 1]: h.ball(Vector3(s * 0.2, 0.06, -0.58), Vector3(0.13, 0.11, 0.09), G(), 7, 5); h.at(Vector3(s * 0.21, 0.22, -0.62), Vector3(0, 0, s * 0.45)); h.box(Vector3.ZERO, Vector3(0.3, 0.07, 0.08), Color("11131c")); h.at()
 		"captcha":
 			m.box(Vector3(0, 0.25, 0.1), Vector3(1.3, 0.5, 0.9), Color("1c2148")); m.box(Vector3(0, 1.5, 0), Vector3(2.0, 2.2, 0.3), c1); m.box(Vector3(0, 2.42, -0.17), Vector3(1.8, 0.26, 0.04), Color("3d7bff"))
 			for q in 9: m.box(Vector3(-0.6 + (q % 3) * 0.6, 0.86 + int(q / 3) * 0.55, -0.17), Vector3(0.54, 0.49, 0.05), G() if q in [2, 3, 7] else c2.darkened(0.12 * (q % 4)))
@@ -388,6 +442,14 @@ func _dummy() -> void:
 func rot(n: String, r: Vector3) -> void:
 	if parts.has(n): parts[n].rotation = r
 
+func wield(n: String, id: String, kind: String) -> void:
+	## Hold something for a moment, and swing it.
+	if not parts.has("fore" + n): return
+	if not tool.has(n): var mi := MeshInstance3D.new(); mi.material_override = mat; mi.position = Vector3(0, -0.34, 0); mi.scale = Vector3.ONE * 1.25; parts["fore" + n].add_child(mi); tool[n] = [mi, "", 0.0, 0.0, "", 1.0]
+	var q: Array = tool[n]
+	if q[1] != id: q[1] = id; q[0].mesh = Melee.tool(id)
+	q[2] = 0.7 if kind != "slam" else 1.2; q[3] = 1.0; q[4] = kind; q[5] = -q[5]; arm[n] = 1.0
+
 func animate(dt: float, speed: float, grounded := true, vy := 0.0, aim := 0.0, side := 0.0) -> void:
 	## speed is in m/s; side in -1..1 leans the body into strafes.
 	t += dt
@@ -419,6 +481,16 @@ func animate(dt: float, speed: float, grounded := true, vy := 0.0, aim := 0.0, s
 				var idle := Vector3(s * sg * (0.5 * g + 0.6 * run), 0, sg * (0.10 + (0.0 if grounded else 0.9)))
 				var kick: float = pow(maxf(maxf(arm[n], atk) - 0.75, 0.0) * 4.0, 2.0) * 0.35
 				rot("arm" + n, idle.lerp(Vector3(PI * 0.5 + aim - parts.body.rotation.x + kick, 0, -sg * 0.06), w)); rot("fore" + n, Vector3(lerpf(0.35 + 0.9 * run, 0.06, w), 0, 0))
+			for n in tool:
+				var q: Array = tool[n]; q[2] -= dt; q[3] = move_toward(q[3], 0.0, dt * 4.5); q[0].visible = q[2] > 0.0
+				if q[2] <= 0.0 or not parts.has("arm" + n): continue
+				var u: float = 1.0 - pow(q[3], 2.0); var lift: float = PI * 0.5 + aim - parts.body.rotation.x
+				match q[4]:
+					"slam": rot("arm" + n, Vector3(lerpf(PI * 1.05, PI * 0.28, u), 0, 0))
+					"lunge": rot("arm" + n, Vector3(lift, 0, 0))
+					"whirl": rot("arm" + n, Vector3(PI * 0.5, 0, 0)); parts.body.rotation.y += u * TAU * 2.0
+					_: rot("arm" + n, Vector3(lift, lerpf(1.25, -1.25, u) * q[5], 0) if q[1] != "jab" else Vector3(lift, 0, 0)); parts.body.rotation.y += lerpf(0.35, -0.35, u) * q[5]
+				rot("fore" + n, Vector3(0.05 if q[1] != "jab" else 1.2 * q[3], 0, 0))
 			if not look.is_empty(): _flutter(dt, run, grounded, vy)
 			float_k = move_toward(float_k, 1.0 if swim else 0.0, dt * 5.0)
 			if float_k > 0.0: _afloat(dt, speed, aim, side)
@@ -482,13 +554,15 @@ func _flutter(dt: float, run: float, grounded: bool, vy: float) -> void:
 		rot("featherl", Vector3(0, -0.45 + 0.2 * f, -f)); rot("featherr", Vector3(0, 0.45 - 0.2 * f, f))
 	if parts.has("balloon"): rot("balloon", Vector3(0.12 + 0.75 * wind + sin(t * 1.3) * 0.05 - parts.body.rotation.x, 0, sin(t * 1.7) * 0.07))
 
+var under := false             # below the surface, with room above and below
+var tilt := 0.0
 func _afloat(dt: float, speed: float, aim: float, side: float) -> void:
 	## Front crawl when moving, treading water when not. Blends over the walking pose already set.
 	crawl = move_toward(crawl, 1.0 if swim and speed > 1.6 and not busy else 0.0, dt * 3.2)
 	var f := smoothstep(0.0, 1.0, float_k); var c := smoothstep(0.0, 1.0, crawl) * f; var was := stroke
 	stroke += dt * lerpf(2.6, 4.2 + speed * 0.42, c); var s := sin(stroke)
 	# lie forward around the hips, just under the surface
-	rotation.x = -1.36 * c; position = Basis(Vector3.UP, rotation.y) * Vector3(0, 0.80, 0.86) * c
+	rotation.x = (-1.36 + tilt) * c; position = Basis(Vector3.UP, rotation.y) * Vector3(0, 0.80, 0.86) * c
 	parts.body.position.y = lerpf(parts.body.position.y, 0.88, f)
 	parts.body.rotation = parts.body.rotation.lerp(Vector3(lerpf(-0.10, 0.05, c), s * 0.34 * c, -side * 0.15 + sin(stroke * 0.5) * 0.05 * (1.0 - c)), f)
 	# face the way ahead, and roll out for air every other stroke
@@ -512,6 +586,9 @@ func _afloat(dt: float, speed: float, aim: float, side: float) -> void:
 		parts["shin" + n].rotation = parts["shin" + n].rotation.lerp(Vector3(lerpf(-0.75 - 0.5 * cos(ph * 1.6), -0.22 - 0.2 * fl, c), 0, 0), f)
 	parts.legl.position.y = 0.88; parts.legr.position.y = 0.88
 	if not is_inside_tree() or not is_visible_in_tree(): return
+	if under:
+		if randf() < dt * (3.0 + speed): Fx.p(global_position + Vector3.UP * 1.2 + Fx.rv() * 0.5, Vector3(randf_range(-0.4, 0.4), randf_range(1.5, 3.0), randf_range(-0.4, 0.4)), Color(0.8, 0.97, 1.0, 0.8), 1.4, randf_range(0.06, 0.16), 0.05)
+		return
 	var at := global_position; at.y = 0.06
 	if int(stroke / PI) != int(was / PI):        # a hand goes in
 		if crawl > 0.5:

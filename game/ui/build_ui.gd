@@ -310,10 +310,11 @@ static func mod_rows(id: String) -> Array:
 	if m.type == Mods.T.MOD and m.m.has("smul"): ls.append(["Speed", "× %s" % str(snappedf(m.m.smul, 0.01))])
 	if m.type == Mods.T.MOD and m.m.has("crit"): ls.append(["Crit chance", "+%d%%" % roundi(m.m.crit * 100)])
 	if Mods.is_shot(m):
-		if m.d > 0: ls.append(["Damage", ("%d × %d" % [m.n, m.d]) if m.n > 1 else str(int(m.d))])
+		if m.d > 0: ls.append(["Damage", ("%d × %d" % [m.get("hits", m.n), m.d]) if m.get("hits", m.n) > 1 else str(int(m.d))])
 		if m.x > 0: ls.append(["Blast", Loc.f("{0} within {1} m", [int(m.xd), "%.1f" % m.x])])
 		if m.e != 0: for b in Mods.ELEM_NAME: if m.e & b: ls.append(["Element", Loc.t(Mods.ELEM_NAME[b])])
-		if m.type == Mods.T.PROJ and not m.get("hidden", false): ls.append(["Recoil", Loc.f("{0} m/s", ["%.1f" % m.rc])])
+		if m.has("reach"): ls.append(["Reach", Loc.f("{0} m", ["%.1f" % (m.reach if m.kind != "lunge" else 9.0)])])
+		elif m.type == Mods.T.PROJ and not m.get("hidden", false): ls.append(["Recoil", Loc.f("{0} m/s", ["%.1f" % m.rc])])
 		if m.b > 0 and m.b < 90: ls.append(["Bounces", str(m.b)])
 		if m.p > 0 and m.p < 90: ls.append(["Pierces", str(m.p)])
 	if absf(m.cd) > 0.001: ls.append(["Cast delay", "%+.2f s" % m.cd, -signf(m.cd)])
@@ -359,6 +360,9 @@ static func sample(id: String) -> Array:
 	if m.has("gate"): return ["if_mob", "fire", "if_else", "spark", "if_end"]
 	var with := {"critoil": ["oil", id, "spark"], "critice": ["frost", id, "spark"], "crittox": ["acid", id, "spark"], "critwet": ["water", id, "spark"], "critburn": ["fire", id, "spark"], "critx": ["crit2", id, "pulse"], "mach": ["fast2", id, "nail"], "mu": ["dmg", "m_fire", id, "spark"], "sigma": ["cryo", id, "spark"], "echo": ["x3", "spark", "nail", id, "spark"], "tau": [id, "spark", "nail"], "zeta": [id], "myriad": [id, "spark", "nail", "ball"]}
 	if with.has(id): return with[id]
+	if id in ["reach", "grease", "punch", "follow", "near"]: return [id, "bat"]
+	if id == "p_melee" or id == "p_guard": return [id, "bat"]
+	if id == "legacycode": return ["pulse", "nade", id]
 	if id == "refresh": return ["x3", "spark", "nail", id]
 	if m.has("copy"): return ["spark", "nail", id]
 	return [id, "spark", "spark"]
@@ -379,7 +383,7 @@ func _tooltip(S: Vector2, dock: float) -> void:
 	var w := 330.0; var desc := Loc.t(m.desc); var dh := Kit.wrap_h(desc, w - 44, 17, "body"); var card: Dictionary = Why.look(Game.powers[tip.at[0]]).get(tip.at[1], {}) if tip.has("at") else {}; var ch := WhyUi.card_h(Game.powers[tip.at[0]], card, w - 44) if not card.is_empty() else 0.0; var h := 100 + dh + ch + ls.size() * 25 + 14
 	while h > S.y - 20.0 and ls.size() > 1: ls.pop_back(); h -= 25      # a small window keeps the reasons and drops the small print
 	var o := _tip_at(w, h, dock)
-	_tip_box(o, w, h, tip.id, Loc.t(m.name), Mods.RARITY_COLOR[m.rar], [[Loc.t(Mods.RARITY_NAME[m.rar]), Mods.RARITY_COLOR[m.rar]], [Loc.t(Mods.TYPE_NAME[m.type]), Mods.TYPE_COLOR[m.type]]], desc)
+	_tip_box(o, w, h, tip.id, Loc.t(m.name), Mods.RARITY_COLOR[m.rar], [[Loc.t(Mods.RARITY_NAME[m.rar]), Mods.RARITY_COLOR[m.rar]], [Loc.t(Mods.TYPE_NAME[m.type]), Mods.TYPE_COLOR[m.type]]] + ([[Loc.t("MELEE"), Kit.SUN]] if Mods.melee(m) else []), desc)
 	if not card.is_empty(): WhyUi.card(self, o + Vector2(22, 100 + dh), Game.powers[tip.at[0]], card, w - 44)
 	var y := o.y + 110 + dh + ch
 	for l in ls:

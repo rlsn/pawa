@@ -17,7 +17,7 @@ var flat: Array[Voice] = []; var space: Array[Voice] = []; var alarm: Array[Voic
 var last := {}
 var mus: Array[AudioStreamPlayer] = []      # two decks of [tune, fight layer], then the boss
 var deck := 0; var tune := [-1, -1]; var gain := [0.0, 0.0]; var boss_gain := 0.0; var stay := 0.0
-const TUNES := ["plains", "forest", "snow", "desert", "toxic", "island", "city", "grave", "zen", "lava", "void"]      # by biome
+const TUNES := ["plains", "forest", "snow", "desert", "toxic", "island", "city", "grave", "zen", "lava", "void", "cloud", "cave", "deep"]      # by biome
 var airs := {}; var duck := 0.0
 var heat := 0.0; var clock := 0.0; var swell := 1.0
 var started := false
@@ -28,7 +28,7 @@ func _ready() -> void:
 		if AudioServer.get_bus_index(b) < 0: AudioServer.add_bus(); AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
 	if not OS.has_feature("web"):            # browsers play samples directly, without bus effects
 		var lim := AudioEffectHardLimiter.new(); lim.ceiling_db = -0.5; AudioServer.add_bus_effect(0, lim)
-	for f in ["thunder", "shoot", "heavy", "fire", "ice", "zap", "laser", "magic", "boom", "boom_big", "bounce", "splash", "break", "hit", "crit", "kill", "die", "hurt", "down", "jump", "land", "step", "dash", "blink", "pad", "coin", "pickup", "pickup_rare", "buy", "deny", "drink", "chest", "gacha", "fizzle", "ecast", "wind", "ring", "roar", "horn", "victory", "ui", "slot", "train", "doors", "chime"]:
+	for f in ["thunder", "swing", "thwack", "clang", "shoot", "heavy", "fire", "ice", "zap", "laser", "magic", "boom", "boom_big", "bounce", "splash", "break", "hit", "crit", "kill", "die", "hurt", "down", "jump", "land", "step", "dash", "blink", "pad", "coin", "pickup", "pickup_rare", "buy", "deny", "drink", "chest", "gacha", "fizzle", "ecast", "wind", "ring", "roar", "horn", "victory", "ui", "slot", "train", "doors", "chime"]:
 		lib[f] = load("res://audio/%s.wav" % f)
 	for i in 14: var p := AudioStreamPlayer.new(); p.bus = "Sfx"; flat.append(_voice(p))
 	for i in 20: space.append(_voice(_placed("Sfx")))

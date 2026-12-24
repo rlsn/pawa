@@ -16,7 +16,7 @@ class Proj:
 	var home := 0.0; var kb := 2.0; var crit := 0.05; var chain := 0; var split := 0; var size := 1.0
 	var trig := 0; var tt := 0.0; var sub = null
 	var hit := {}; var wind := Vector3.ZERO; var dead := false; var tick := 0.0; var trail := 0.0; var tgt: Node3D; var retgt := 0.0
-	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var did := false; var blown := false
+	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var held := false; var did := false; var blown := false
 	var look := Vector3.ZERO; var start := Vector3.ZERO      # where it is drawn, next to where it is: copies would hide each other
 
 class Zone:
@@ -39,6 +39,7 @@ var prof_n := 0
 func _init() -> void: I = self
 
 func _ready() -> void:
+	add_child(Melee.new()); add_child(Sigs.new())
 	for n in [12, 24, 48]: var pm := PlaneMesh.new(); pm.size = Vector2(2, 2); pm.subdivide_width = n; pm.subdivide_depth = n; zone_meshes.append(pm)
 	zone_sh = load("res://shaders/zone.gdshader")
 	var mt := ShaderMaterial.new(); mt.shader = load("res://shaders/proj.gdshader")
@@ -139,7 +140,7 @@ func _add(p: Proj) -> void:
 # ------------------------------------------------------------------ casting
 func cast(ctx: Dictionary, tree: Array, origin: Vector3, dir: Vector3) -> void:
 	if tree.is_empty(): return
-	shoot(ctx, tree, origin, dir.normalized(), 0)
+	dir = dir.normalized(); Sigs.I.note(ctx, tree, origin, dir); shoot(ctx, tree, origin, dir, 0)
 
 func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int, look := Vector3.ZERO) -> void:
 	if depth > 10: return
@@ -205,8 +206,9 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	p.xr = d.x + (m.get("expl", 0.0) if d.x <= 0.0 else m.get("expl", 0.0) * 0.5)
 	p.xd = maxf(d.xd + m.get("xdmg", 0.0) + (plus if d.d <= 0.0 else 0.0), 0.0) * dm
 	p.xr *= p.size * c.get("xr", 1.0)
+	if d.get("melee", false) and c.auth and c.team == 0: var up: float = Melee.power(d, p.fl); p.dmg *= up; p.xd *= up
 	p.r = d.r * p.size
-	p.life = maxf(d.l * m.get("lmul", 1.0), 0.02)
+	p.life = maxf(d.l * m.get("lmul", 1.0), 0.02) * (1.0 + (m.get("reach", 0.0) if d.get("melee", false) else 0.0))
 	p.g = d.g + m.get("grav", 0.0)
 	p.vel = dir * d.s * m.get("smul", 1.0) * c.sp
 	if d.has("stag"): _stag += 1; p.vel *= 1.0 + d.stag * (_stag % int(d.n))
@@ -227,11 +229,14 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	if wx.has("wind") and d.type != Mods.T.STATIC and d.kind != "meteor": p.wind = Weather.I.wind(origin) * 11.0
 	match d.kind:
 		"wxask":
-			if c.auth and c.team == 0: Net.to_host("wxask", [World.I.biome(origin.x, origin.z), "storm"])
+			if c.auth and c.team == 0 and not c.has("ghost"): Net.to_host("wxask", [World.I.biome(origin.x, origin.z), "storm"])
 			Fx.beam(origin, origin + Vector3.UP * 90.0, d.c, 1.4, 0.7); Fx.shell(origin, 5.0, d.c, 0.6, true); Sfx.at("thunder", origin, -6.0, 0.7); _trigger(p, origin, dir)
 		"zap", "laser", "orbital", "meteor", "boom", "heal", "shield", "slow", "blink", "lift", "zone", "popcorn":
 			if of > 1: Fx.shell(p.pos + p.look, 0.7 * p.size, p.col, 0.3, true)
 			_instant(p, dir, depth)
+		"swing", "whirl", "lunge", "slam": Melee.begin(p, dir, depth)
+		"again": Sigs.I.again(p, dir, depth); _trigger(p, origin, dir)
+		"decoy": Sigs.I.copy(p, dir); _trigger(p, origin, dir)
 		_:
 			if d.type == Mods.T.STATIC: _settle(p)
 			_add(p)
@@ -266,7 +271,7 @@ func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 			_trigger(p, p.pos, dir)
 		"lift":
 			burst(p, p.pos, p.xr, p.xd, p.kb, Mods.get_mod("lift").c); if p.fl & Mods.F_REACT: _echoes(p, p.pos)
-			if c.auth and c.team == 0 and depth == 0 and Game.player: Game.player.launch(19.0)
+			if c.auth and c.team == 0 and depth == 0 and Game.player and not c.has("ghost"): Game.player.launch(19.0)
 			_trigger(p, p.pos, dir)
 		"heal": add_zone("heal", _floor(p.pos), p.r, p.life, p.dmg, 0, c); _trigger(p, p.pos, dir)
 		"shield":
@@ -277,7 +282,7 @@ func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 			var h := _ray(p.pos, p.pos + dir * p.life, 1 | 8)
 			var to: Vector3 = h.position - dir * 0.8 if h else p.pos + dir * p.life
 			Fx.beam(p.pos, to, p.col, 0.8, 0.3); Fx.shell(to, 2.0, p.col, 0.3)
-			if c.auth and c.team == 0 and Game.player: Game.player.teleport(to)
+			if c.auth and c.team == 0 and Game.player and not c.has("ghost"): Game.player.teleport(to)
 			_trigger(p, to, dir)
 		"orbital", "meteor":
 			var h := _ray(p.pos, p.pos + dir * 90.0, 1 | 8 | (4 if c.team == 0 else 0))
@@ -285,7 +290,7 @@ func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 			if p.d.kind == "orbital":
 				telegraph(at, p.xr, 1.0, p.dmg, p.el, c, "beam", p)
 			else:
-				var from := at + Vector3(c.rng.randf_range(-14, 14), 48, c.rng.randf_range(-14, 14))
+				var from := at + Vector3(c.rng.randf_range(-14, 14), minf(48.0, World.I.roof(at.x, at.z) - at.y - 2.0), c.rng.randf_range(-14, 14))
 				p.pos = from; p.ppos = from; p.vel = (at - from).normalized() * 62.0 * c.sp; p.life = 4.0
 				p.fl |= Mods.F_DROP
 				_add(p)
@@ -376,6 +381,7 @@ func _step(p: Proj, dt: float) -> void:
 	p.age += dt
 	p.ppos = p.pos
 	var kind: String = p.d.kind
+	if kind in Melee.KINDS: Melee.step(p, dt); return
 	# timed trigger
 	if p.trig == Mods.TRIG_TIMER and p.age >= p.tt:
 		_trigger(p, p.pos, p.vel.normalized())
@@ -538,7 +544,7 @@ func _step(p: Proj, dt: float) -> void:
 			_finish(p, h.normal, null); return
 	if _touch(p, p.pos, np): return
 	p.pos = np
-	if p.pos.y < -30.0 or p.pos.length() > 2200.0: p.dead = true
+	if p.pos.y < -30.0 or p.pos.length() > 6000.0: p.dead = true
 
 func _bounced(p: Proj) -> void: if p.c.get("add", {}).has("bounce"): p.dmg *= 1.25; p.xd *= 1.25      # Bouncy Castle
 
@@ -571,6 +577,8 @@ func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 				p.pos = cp
 				if p.pierce > 0: p.pierce -= 1; return false
 				_finish(p, -p.vel.normalized(), t); return true
+		for t in Sigs.I.decoys.values():
+			if Geometry3D.get_closest_point_to_segment(t.center(), a, b).distance_to(t.center()) < p.r + 0.6: p.pos = t.center(); _finish(p, -p.vel.normalized(), t); return true
 		return false
 	if not c.auth and Asc.on(4) and c.src is Puppet and not p.hit.has(-1):
 		var me: Vector3 = Game.player.center()
@@ -627,6 +635,7 @@ func _damage(p: Proj, e: Node3D, dmg: float, kb: Vector3, at: Vector3) -> void:
 	if p.fl & Mods.F_FAR: dmg *= 1.0 + minf(p.age * 1.1, 1.8)
 	if p.fl & Mods.F_SPEED: dmg *= 1.0 + minf(p.vel.length(), 200.0) * 0.01
 	p.did = true; raw_damage(e, dmg, p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0))
+	if p.c.auth and p.c.team == 0 and p.d.get("melee", false): Melee.landed(p)
 
 func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0) -> void:
 	if not c.auth or e.dead: return
@@ -634,16 +643,17 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	dmg *= Weather.I.boost(el, e.global_position)
 	if e.st & Mods.FIRE and Game.has("spf"): dmg *= 1.25
 	if not af.is_empty() and ((af.k == "fire" and el & 1) or (af.k == "ice" and el & 2) or (af.k == "zap" and el & 4) or (af.k == "tox" and el & 8)): dmg *= 1.3
-	var iscrit: bool = randf() < crit or (fl & Mods.F_CRITWET and e.st & Mods.WET) or (fl & Mods.F_CRITBURN and e.st & Mods.FIRE) or (fl & Mods.F_CRITOIL and e.st & Mods.OIL) or (fl & Mods.F_CRITTOX and e.st & Mods.TOX) or (fl & Mods.F_CRITICE and (e.frozen or e.st & Mods.ICE))
+	var iscrit: bool = randf() < crit or (fl & Mods.F_CRITWET and e.st & Mods.WET) or (fl & Mods.F_CRITBURN and e.st & Mods.FIRE) or (fl & Mods.F_CRITOIL and e.st & Mods.OIL) or (fl & Mods.F_CRITTOX and e.st & Mods.TOX) or (fl & Mods.F_CRITICE and (e.frozen or e.st & Mods.ICE)) or (fl & Mods.F_OPEN and e.hpf > 0.999)
 	if iscrit: dmg *= 4.0 if fl & Mods.F_CRITX else 2.0
 	if e.frozen: dmg *= 1.6; Fx.sparks(at, Color("c8f6ff"), 10, 9.0)
 	elif el & Mods.ZAP and e.st & Mods.WET: dmg *= 1.5
+	if fl & Mods.F_NEAR and is_instance_valid(c.src) and e.center().distance_to(c.src.center()) - e.rad < Melee.NEAR: dmg *= 1.7
 	if fl & Mods.F_REAP and not e.is_dummy():
 		if e.boss: dmg *= 1.0 + 1.5 * (1.0 - e.hpf)
 		elif e.hpf < 0.34: dmg = maxf(dmg, e.hp * 1.5 + 5.0); Fx.sparks(at, Color("a58bff"), 14, 10.0)
 	dmg *= e.armor_at(at)
 	if dmg < 0.5 and el == 0 and kb == Vector3.ZERO: return
-	hits.append([e.eid, dmg, el, kb, 1 if iscrit else 0])
+	hits.append([e.eid, dmg, el, kb, 1 if iscrit else 0]); Sigs.I.tally(e, dmg, fl)
 	var col: Color = Color("ffd23f") if iscrit else (Mods.ELEM_COLOR[el] if Mods.ELEM_COLOR.has(el) and el != 0 else Color.WHITE)
 	if dmg >= 0.5: Fx.number(at, dmg, col, iscrit)
 	e.flash = 1.0
@@ -662,8 +672,9 @@ func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 			add_zone(k, _floor(p.pos), p.xr * 1.35, 6.0, maxf(p.dmg * 0.55, 3.0), 0, c, p.m.get("steal", 0.0))
 			Sfx.at("splash", p.pos, -6.0)
 		"tele":
-			if c.auth and c.team == 0 and Game.player: Game.player.teleport(p.pos + n * 0.6)
+			if c.auth and c.team == 0 and Game.player and not c.has("ghost"): Game.player.teleport(p.pos + n * 0.6)
 			Fx.shell(p.pos, 2.4, p.col, 0.35)
+		"flare": Realms.I.flare(p.pos + n * 0.8, p.col.lerp(Color.WHITE, 0.35), 14.0); add_zone("fire", _floor(p.pos), 1.8, 7.0, maxf(p.dmg * 0.5, 3.0), 0, c)
 		"fworks":
 			var em := Mods.get_mod("ember")
 			for k in 8:
@@ -680,6 +691,7 @@ func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 	if p.depth < 9:
 		if p.fl & Mods.F_COPY and c.team == 1 and p.depth < 3:
 			for k in 2: _spawn(c, _half(p, 0.6), p.d, [p.d.i, 0, 0.0, null], p.pos + n * 0.4, (Vector3(dir.x, 0.0, dir.z).bounce(n) + Vector3.UP * 0.25).rotated(Vector3.UP, 0.7 - k * 1.4).normalized(), p.depth + 3)
+		if p.fl & Mods.F_PRINT and c.team == 1 and teles.size() < 60: telegraph(p.pos, 3.2 * p.size, 1.3, (p.dmg + p.xd) * 0.6 + 6.0 * c.dm, p.el, c, "react")
 		if p.fl & Mods.F_SHATTER and c.team == 1: _icicles(p, p.pos + n * 0.4, 4)
 		if p.fl & Mods.F_ROOT and teles.size() < 60:
 			var g := Vector3(dir.x, 0, dir.z).normalized() if Vector2(dir.x, dir.z).length() > 0.05 else Vector3.FORWARD.rotated(Vector3.UP, p.phase)
@@ -723,6 +735,7 @@ func burst(p: Proj, pos: Vector3, r: float, dmg: float, kb: float, col: Color) -
 	explode(pos, r, dmg, p.el, p.c, kb, col, p.crit, p.fl, p.m.get("steal", 0.0))
 
 func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8.0, col := Color("ffb35c"), crit := 0.0, fl := 0, steal := 0.0) -> void:
+	r *= Weather.I.at(pos).get("blast", 1.0)
 	Fx.boom(pos, r, el, col)
 	Sfx.at("boom_big" if r > 6.5 else "boom", pos, clampf(-8.0 + r, -8.0, 4.0))
 	if c.team == 0:
@@ -735,7 +748,7 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 				if d < r: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, e.center(), c, crit, fl, steal)
 			var pl: Node3D = Game.player
 			var po: Vector3 = pl.center() - pos if pl else Vector3.INF
-			if po.length() < r and kb > 5.0: pl.velocity += (po.normalized() + Vector3.UP * 0.7) * kb * 0.95
+			if pl and po.length() < r and kb > 5.0: pl.velocity += (po.normalized() + Vector3.UP * 0.7) * kb * 0.95
 			World.I.blast_props(pos, r * 0.85, dmg)
 	else:
 		var pl: Node3D = Game.player
@@ -772,7 +785,7 @@ func add_zone(kind: String, pos: Vector3, r: float, ttl: float, dmg: float, by :
 		z.node.mesh = _drape(r); mt.shader = zone_sh; z.node.material_override = mt
 		mt.set_shader_parameter("col", ZCOL[kind]); mt.set_shader_parameter("seed", randf() * 50.0)
 		mt.set_shader_parameter("mode", 1 if kind == "fire" else (2 if kind in ["heal", "slow"] else 0))
-		mt.set_shader_parameter("hug", 1.0 if absf(pos.y - World.I.height(pos.x, pos.z)) < 1.4 else 0.0)
+		mt.set_shader_parameter("hug", 1.0 if pos.x < 1900.0 and absf(pos.y - World.I.height(pos.x, pos.z)) < 1.4 else 0.0)
 	z.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	z.node.custom_aabb = AABB(Vector3(-1, -3, -1), Vector3(2, 6, 2))
 	add_child(z.node); z.node.position = pos + Vector3.UP * 0.08
@@ -842,10 +855,16 @@ func slow_at(p: Vector3) -> float:
 func _drape(r: float) -> PlaneMesh:      # fine enough to follow the ground at any size
 	return zone_meshes[0 if r <= 6.0 else (1 if r <= 13.0 else 2)]
 
+func _open(p: Vector3) -> bool: return p.x > 1900.0 and p.y > World.I.height(p.x, p.z) + 1.6      # in the hidden places things also go off in mid-air
 func _tele_node(pos: Vector3, r: float, col: Color, mode := 3) -> MeshInstance3D:
+	if mode == 5 or mode == 3 and _open(pos):
+		var b := MeshInstance3D.new(); var bm := ShaderMaterial.new(); bm.shader = load("res://shaders/ball.gdshader"); bm.set_shader_parameter("col", col); b.material_override = bm; b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; b.position = pos; add_child(b)
+		if mode == 5: b.mesh = BoxMesh.new(); b.mesh.size = Vector3.ONE * 2.0; bm.set_shader_parameter("along", 1.0)
+		else: b.mesh = SphereMesh.new(); b.mesh.radius = 1.0; b.mesh.height = 2.0; b.mesh.radial_segments = 32; b.mesh.rings = 16; b.scale = Vector3.ONE * r
+		return b
 	var n := MeshInstance3D.new(); n.mesh = _drape(r); n.scale = Vector3(r, 1, r); n.position = pos + Vector3.UP * 0.1
 	var mt := ShaderMaterial.new(); mt.shader = zone_sh; mt.set_shader_parameter("mode", mode); mt.set_shader_parameter("col", col)
-	mt.set_shader_parameter("hug", 1.0 if absf(pos.y - World.I.height(pos.x, pos.z)) < 1.4 else 0.0)
+	mt.set_shader_parameter("hug", 1.0 if pos.x < 1900.0 and absf(pos.y - World.I.height(pos.x, pos.z)) < 1.4 else 0.0)
 	n.material_override = mt; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.custom_aabb = AABB(Vector3(-1, -5, -1), Vector3(2, 10, 2))
 	add_child(n)
 	return n
@@ -858,10 +877,11 @@ func telegraph(pos: Vector3, r: float, delay: float, dmg: float, el: int, c: Dic
 	teles.append({"t": 0.0, "dur": delay, "node": _tele_node(pos, r, Color("ff3048") if c.team == 1 else Color("5cf2ff")), "pos": pos, "r": r, "dmg": dmg, "el": el, "c": c, "fx": fx, "p": p, "by": by})
 
 func line(from: Vector3, dir: Vector3, length: float, width: float, delay: float, dmg: float, el: int, c: Dictionary) -> void:
-	var mid := from + dir * length * 0.5
-	var n := _tele_node(Vector3(mid.x, from.y, mid.z), 1.0, Color("ff3048"), 4)
-	n.mesh = _drape(length * 0.5); n.basis = Basis(Vector3.UP, atan2(dir.x, dir.z)) * Basis.from_scale(Vector3(width, 1, length * 0.5))
-	teles.append({"t": 0.0, "dur": delay, "node": n, "pos": from, "dir": dir, "len": length, "w": width, "dmg": dmg, "el": el, "c": c, "fx": "line"})
+	var mid := from + dir * length * 0.5; var free := _open(from)
+	var n := _tele_node(Vector3(mid.x, from.y, mid.z) if not free else mid, 1.0, Color("ff3048"), 5 if free else 4)
+	if not free: n.mesh = _drape(length * 0.5)
+	n.basis = _look(dir) * Basis.from_scale(Vector3(width, width, length * 0.5)) if free else Basis(Vector3.UP, atan2(dir.x, dir.z)) * Basis.from_scale(Vector3(width, 1, length * 0.5))
+	teles.append({"t": 0.0, "dur": delay, "node": n, "pos": from, "dir": dir, "len": length, "w": width, "dmg": dmg, "el": el, "c": c, "fx": "line", "free": free})
 
 func _owned(t: Dictionary, kb: float, col: Color) -> void:
 	if t.get("by") != null: burst(t.by, t.pos, t.r, t.dmg, kb, col)
@@ -886,11 +906,13 @@ func _step_teles(dt: float) -> void:
 				var steps := int(t.len / 4.0)
 				for k in steps:
 					var q: Vector3 = t.pos + t.dir * (k + 0.5) * 4.0
-					q.y = maxf(World.I.height(q.x, q.z), t.pos.y - 3.0)
+					if not t.free: q.y = maxf(World.I.height(q.x, q.z), t.pos.y - 3.0)
 					Fx.debris(q, Color("7a5a40") if t.el == 0 else Mods.ELEM_COLOR[t.el], 5, 9.0); Fx.shell(q, t.w * 1.4, Mods.ELEM_COLOR.get(t.el, Color.WHITE), 0.35)
 				Sfx.at("boom", t.pos + t.dir * t.len * 0.4, 0.0)
 				var pl: Node3D = Game.player
-				if pl and pl.can_be_hit():
+				if t.free:
+					if pl and t.dmg > 0.0 and pl.can_be_hit() and Geometry3D.get_closest_point_to_segment(pl.center(), t.pos, t.pos + t.dir * t.len).distance_to(pl.center()) < t.w + 0.6: pl.hurt(t.dmg, t.el, t.dir * 12.0, t.c.src)
+				elif pl and pl.can_be_hit():
 					var o: Vector3 = pl.global_position - t.pos; o.y = 0
 					var al := o.dot(t.dir)
 					if al > 0 and al < t.len and (o - t.dir * al).length() < t.w + 0.4 and pl.global_position.y - t.pos.y < 5.0: pl.hurt(t.dmg, t.el, Vector3.UP * 12.0, t.c.src)
@@ -962,6 +984,7 @@ func _draw_projs() -> void:
 	for v in vis: cnt[v] = 0
 	for p in projs:
 		var v: String = p.d.v
+		if v == "none": continue
 		var mm: MultiMesh = vis[v]
 		var i: int = cnt[v]
 		if i >= mm.instance_count: continue

@@ -9,7 +9,7 @@ func _init() -> void:
 	var d: WorldData = load("res://data/world.res"); var N := Geo.N; var H := d.heights; var M := (N - 1) * 2
 	var ix := func(p: Vector2) -> int: return clampi(roundi((p.y + Geo.HALF) / 4.0), 0, N - 1) * N + clampi(roundi((p.x + Geo.HALF) / 4.0), 0, N - 1)
 	var lv := func(k: int) -> int: return Geo.LEVEL[d.biome[k]]
-	var order := range(Geo.LEVEL.size()); order.sort_custom(func(a, b): return Geo.LEVEL[a] < Geo.LEVEL[b])
+	var order := range(Geo.MAIN); order.sort_custom(func(a, b): return Geo.LEVEL[a] < Geo.LEVEL[b])
 	check("eleven biomes on eleven different levels", order.map(func(b): return Geo.LEVEL[b]) == range(11))
 	# who touches whom, in metres of shared border on dry land
 	var touch := {}
@@ -44,4 +44,22 @@ func _init() -> void:
 		check("level %d, %s: on foot without anything harder (%d%% of it, %d camps, %d cut off)" % [top + 1, Geo.BIOME_NAME[b], 100 * got / maxi(tot, 1), camps.size(), lost], miss.is_empty() and got > tot * 0.4 and (camps.size() > 1 or top == 10) and (lost * 4 <= camps.size() or b == Geo.B.ISLAND))      # the resort's camps may take a short swim
 	var names := {}; for p in d.poi: if p.t == "station": names[p.n] = names.get(p.n, 0) + 1
 	check("station names are unique (%d)" % names.size(), names.values().all(func(n): return n == 1))
+	# the hidden places
+	var rd: RealmData = load("res://data/realms.res"); var R := Geo.RN
+	for r in [1, 2, 3]:
+		var c: Vector2 = Geo.REALMS[r].c; var F: PackedFloat32Array = rd.floors[r - 1]; var O: PackedByteArray = rd.open[r - 1]; var L: PackedByteArray = (rd.lit[r - 1] as Image).get_data(); var here := rd.poi.filter(func(p): return Geo.realm_at(p.p.x, p.p.z) == r)
+		var at := func(p: Vector2) -> int: return clampi(roundi((p.y - c.y + Geo.RHALF) / 4.0), 0, R - 1) * R + clampi(roundi((p.x - c.x + Geo.RHALF) / 4.0), 0, R - 1)
+		var land := func(k: int) -> bool: var i := k % R; var j := k / R; return i > 0 and j > 0 and i < R - 1 and j < R - 1 and (O[j * (R - 1) + i] == 1 or r == 3 and O[j * (R - 1) + i] > 0)
+		var light := func(k: int) -> float: return (L[k * 3] * 0.3 + L[k * 3 + 1] * 0.59 + L[k * 3 + 2] * 0.11) / 127.5
+		check("%s has a way out, a boss, chests and camps, all on solid ground" % Geo.BIOME_NAME[Geo.REALMS[r].b], ["exit", "beacon", "chest", "camp"].all(func(t): return here.any(func(p): return p.t == t)) and here.all(func(p): return p.t in ["pad", "vent"] or land.call(at.call(Vector2(p.p.x, p.p.z))) or r == 3))
+		if r == 1: continue
+		# on foot in the cave, along the bottom in the sea
+		var been := {}; var todo := [at.call(c + Vector2(Geo.REALMS[r].in.x, Geo.REALMS[r].in.z))]; been[todo[0]] = true
+		while not todo.is_empty():
+			var k: int = todo.pop_back()
+			for q in [k + 1, k - 1, k + R, k - R]: if not been.has(q) and land.call(q) and (r == 3 or absf(F[q] - F[k]) < 4.4 and F[q] > Geo.LAVA_Y): been[q] = true; todo.append(q)
+		var lost := here.filter(func(p): var k: int = at.call(Vector2(p.p.x, p.p.z)); return not [k, k + 1, k - 1, k + R, k - R].any(func(q): return been.has(q))); check("  everything in it can be reached (%d places)" % here.size(), lost.is_empty())
+		var arena := []; var rest := []; for k in been: (arena if Vector2(k % R * 4.0 - Geo.RHALF, k / R * 4.0 - Geo.RHALF).distance_to(Geo.hidden(r).at) < Geo.hidden(r).r - 4.0 else rest).append(light.call(k))
+		print("  light in the arena %.2f to %.2f, elsewhere %d%% is dark" % [arena.min(), arena.max(), 100 * rest.filter(func(v): return v < 0.22).size() / rest.size()])
+		check("  the boss is never in the dark", arena.min() > 0.3); check("  other parts are", rest.filter(func(v): return v < 0.22).size() > rest.size() / 5)
 	print(fails, " failures"); quit(fails)

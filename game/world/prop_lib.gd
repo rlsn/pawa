@@ -17,6 +17,8 @@ const INFO := {
 	"basalt": {"r": 1.5, "h": 3.6, "hp": 170, "far": 340.0, "fx": Color("4a3f42")}, "ember": {"r": 0.0, "h": 0.8, "hp": 0, "far": 200.0},
 	"glitch": {"r": 1.0, "h": 4.2, "hp": 50, "far": 340.0, "fx": Color("3dd8f5")}, "window": {"r": 0.9, "h": 2.6, "hp": 20, "far": 260.0, "fx": Color("dfe6ff")},
 	"server": {"r": 0.8, "h": 2.6, "hp": 50, "far": 260.0, "fx": Color("2a2f5c"), "loot": true},
+	"puff": {"r": 0.0, "h": 1.4, "hp": 0, "far": 320.0}, "stalag": {"r": 0.7, "h": 3.0, "hp": 90, "far": 260.0, "fx": Color("6a5a68")}, "gem": {"r": 0.7, "h": 1.8, "hp": 45, "far": 260.0, "fx": Color("d8a0ff")},
+	"coral": {"r": 0.6, "h": 2.0, "hp": 30, "far": 260.0, "fx": Color("ff8ab0")}, "kelp": {"r": 0.0, "h": 8.0, "hp": 0, "far": 260.0},
 	"tent": {"r": 1.4, "h": 1.8, "hp": 30, "far": 260.0, "fx": Color("ff8a4a")},
 }
 
@@ -144,6 +146,21 @@ static func build(t: String) -> ArrayMesh:
 		"server":
 			m.box(Vector3(0, 1.3, 0), Vector3(1.2, 2.6, 1.0), Color("20254a"))
 			for k in 6: m.box(Vector3(0, 0.35 + k * 0.4, -0.51), Vector3(1.0, 0.28, 0.04), Color("11152e")); m.box(Vector3(-0.32 + (k % 3) * 0.12, 0.35 + k * 0.4, -0.54), Vector3(0.1, 0.08, 0.03), E.call(Color("4dffb8") if k % 2 else Color("ffc93d"))); m.box(Vector3(0.25, 0.35 + k * 0.4, -0.54), Vector3(0.4, 0.05, 0.03), E.call(Color("3dd8f5")))
+		"puff":
+			for q in [[0, 0.5, 0, 1.5], [1.3, 0.3, 0.3, 1.0], [-1.2, 0.35, -0.2, 1.1], [0.3, 0.3, 1.1, 0.9]]: m.ball(Vector3(q[0], q[1], q[2]), Vector3(q[3], q[3] * 0.7, q[3]), Color("fbfcff"), 8, 5, 0.04)
+		"stalag":
+			m.cyl(Vector3(0, 1.4, 0), 0.75, 0.08, 3.0, Color("6a5a68"), 6); m.cyl(Vector3(0.7, 0.7, 0.3), 0.42, 0.04, 1.6, Color("5c4d5c"), 5); m.cyl(Vector3(-0.5, 0.5, -0.5), 0.38, 0.04, 1.2, Color("75636e"), 5)
+		"gem":
+			m.ball(Vector3(0, 0.15, 0), Vector3(0.9, 0.35, 0.9), Color("4a3f4e"), 6, 4, 0.15)
+			for k in 5: m.at(Vector3(cos(k * 1.3) * 0.35, 0.1, sin(k * 1.3) * 0.35), Vector3(sin(k * 1.3) * 0.5, 0, -cos(k * 1.3) * 0.5)); m.cyl(Vector3(0, 0.6, 0), 0.16, 0.2, 1.1 - k * 0.12, E.call([Color("d8a0ff"), Color("ffc46b")][k % 2]), 5); m.cyl(Vector3(0, 1.28 - k * 0.12, 0), 0.2, 0.0, 0.3, E.call(Color("f4e0ff")), 5)
+		"coral":
+			var c1 := [Color("ff7aa8"), Color("ffa05a"), Color("b98aff")]
+			for k in 6: var a := k * 1.1; var h := 1.0 + fmod(k * 0.7, 1.1); m.at(Vector3(cos(a) * 0.45, 0, sin(a) * 0.45), Vector3(sin(a) * 0.45, 0, -cos(a) * 0.45)); m.cyl(Vector3(0, h * 0.5, 0), 0.17, 0.12, h, c1[k % 3], 6); m.ball(Vector3(0, h, 0), Vector3.ONE * 0.2, E.call(c1[k % 3].lightened(0.35)), 6, 4)
+			m.at(); m.ball(Vector3(0, 0.2, 0), Vector3(0.7, 0.4, 0.7), Color("c86a8a"), 7, 5, 0.1)
+		"kelp":
+			for q in 3:
+				var o := Vector3(cos(q * 2.1) * 0.5, 0, sin(q * 2.1) * 0.5); var n := 7 - q
+				for k in n: m.at(o + Vector3(sin(k * 0.8 + q) * 0.25, k * 1.05, cos(k * 0.7 + q) * 0.25), Vector3(0, k * 1.2 + q, 0.12 if k % 2 else -0.12)); m.box(Vector3(0, 0.55, 0), Vector3(0.5, 1.2, 0.07), L.call(Color("3f8a5a").lightened(k * 0.035), 1.0 - k * 0.1), 0.7)
 		"tent":
 			var c1 := Color("ff8a4a"); var c2 := Color("f4e3c0")
 			m.quad(Vector3(-1.5, 0, -1.6), Vector3(0, 1.9, -1.6), Vector3(0, 1.9, 1.6), Vector3(-1.5, 0, 1.6), c1); m.quad(Vector3(1.5, 0, 1.6), Vector3(0, 1.9, 1.6), Vector3(0, 1.9, -1.6), Vector3(1.5, 0, -1.6), c1.darkened(0.1))

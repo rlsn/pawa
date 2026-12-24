@@ -29,6 +29,8 @@ var iframe := 0.0              # nothing can touch you: dash, revive, blink
 var grace := 0.0; var worst := 0.0; var more := 0      # one blow often lands as several hits: see hurt()
 var run := false; var run_t := 0.0; var tap := 9.0      # sprinting without spending a dash
 var stuck_cd := 0.0
+var guard_t := 0.0             # Mouthguard
+var stamps := 0; var stamp_t := 0.0; var grease_at := -9.0
 var friend_t := 0.0            # until a teammate's shot can hurt again
 var launched := false
 var hurt_t := 99.0
@@ -37,6 +39,7 @@ var flow := 0.0
 var sprinting := false
 var burn := 0.0; var tox := 0.0; var chill := 0.0; var wet_t := 0.0
 var swim := false
+var dive := false              # under water in every direction, see _swim
 var hop := 0.0                 # just jumped out of the water, so let go
 var hurt_dirs: Array = []      # [world dir, age] for the HUD
 const EDGE := 1200.0
@@ -67,6 +70,7 @@ func _ready() -> void:
 	rig = Look.hero(Game.color, Game.look); add_child(rig)
 	cam = Camera3D.new(); cam.far = 1500; cam.near = 0.08; cam.top_level = true; add_child(cam); cam.make_current()
 	max_hp = Game.max_hp(); hp = max_hp
+	Net.on("bump", func(_f, a): if can_be_hit(): hurt(a[0], 0, a[1], Enemies.I.boss))
 	Net.on("revive", func(f, _a): if down: _get_up(0.5); Game.toast(Loc.f("{0} picked you up", [Game.name_of(f)]), Color("8dffb0")))
 
 func restyle() -> void:
@@ -103,8 +107,8 @@ func _key(id: String) -> bool: return bot.get(Game.KEYS[id][0], false) or (has_c
 func _dash() -> void:
 	if dashes < 1.0 or dash_t > 0.0 or down: return
 	dashes -= 1.0
-	var d := _wish()
-	dash_dir = d if d.length() > 0.1 else -aim_flat()
+	var d := _dive_wish().normalized() if dive else _wish()
+	dash_dir = d if d.length() > 0.1 else (look_dir() if dive else -aim_flat())
 	fx.dash_start()
 	var to := fx.blink_to(dash_dir) if Game.has("skip") else Vector3.INF
 	if to != Vector3.INF:
@@ -121,7 +125,7 @@ func _wish() -> Vector3:
 
 func _physics_process(dt: float) -> void:
 	if not Game.playing: return
-	iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); friend_t = maxf(friend_t - dt, 0.0); stuck_cd = maxf(stuck_cd - dt, 0.0); tap += dt; hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
+	iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); friend_t = maxf(friend_t - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0); stuck_cd = maxf(stuck_cd - dt, 0.0); tap += dt; hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
 	dashes = minf(dashes + dt * 0.45 * (1.0 + Game.stat("dash")), 2.0 + Game.stat("dashes"))
 	_status(dt); var wx: Dictionary = Weather.K[Weather.I.here]; var gale := Weather.I.wind(global_position)
 	var wish := _wish() if not down else Vector3.ZERO
@@ -136,12 +140,13 @@ func _physics_process(dt: float) -> void:
 	if firing: sp = minf(sp, SPRINT * 0.82 * (1.0 + Game.stat("speed")))
 	sp *= (1.0 + wx.get("speed", 0.0)) * (1.15 if Game.chasing() else 1.0) * (1.0 + 0.2 * wish.dot(gale))
 	# deep enough to float; a little slack so bobbing never flickers between swimming and falling
-	var wet_in := swim; swim = global_position.y < (-0.55 if swim else -0.8) and World.I.height(global_position.x, global_position.z) < -1.15
+	var wet_in := swim; dive = global_position.x > 1900.0 and Geo.realm_at(global_position.x, global_position.z) == 3; swim = dive or global_position.y < (-0.55 if swim else -0.8) and World.I.height(global_position.x, global_position.z) < -1.15
 	if swim and not wet_in and fall_v < -4.0: rig.splash(clampf(-fall_v / 20.0, 0.3, 1.0)); Sfx.play("splash", clampf(-20.0 - fall_v * 0.7, -16.0, -4.0))
-	elif global_position.y < -0.4: wet_t = maxf(wet_t, 2.0); burn = 0.0
+	elif swim or global_position.y < -0.4: wet_t = maxf(wet_t, 2.0); burn = 0.0
 	var h := Vector3(velocity.x, 0, velocity.z)
 	var on := is_on_floor()
-	if on:
+	if dive: coyote = 0.0
+	elif on:
 		coyote = 0.12; jumps = 1 + int(Game.stat("jumps")); launched = false
 		if not was_floor:
 			rig.land = clampf(-fall_v / 26.0, 0.0, 1.0); fx.landed(fall_v)
@@ -156,7 +161,8 @@ func _physics_process(dt: float) -> void:
 	was_floor = on; fall_v = velocity.y
 	velocity.x = h.x; velocity.z = h.z
 	jbuf -= dt; gliding = false
-	if swim:
+	if dive: _swim(dt, sp, gale)
+	elif swim:
 		wet_t = 4.0; burn = 0.0
 		hop -= dt
 		if hop <= 0.0: velocity.y = lerpf(velocity.y, (-1.12 + sin(Fx.I.now * 1.9) * 0.05 - global_position.y) * 5.0, 1.0 - exp(-dt * 5.0))      # chest deep
@@ -175,20 +181,34 @@ func _physics_process(dt: float) -> void:
 	var dashing := dash_t > 0.0
 	if dashing:
 		dash_t -= dt
-		velocity = dash_dir * 33.0; velocity.y = maxf(velocity.y, 0.5)
+		velocity = dash_dir * 33.0; if not dive: velocity.y = maxf(velocity.y, 0.5)
 		if dash_t <= 0.0: velocity = dash_dir * maxf(sp, 14.0)
 	var from := center()
 	move_and_slide()
 	if dashing: fx.dashed(from, center())
 	if global_position.y < World.I.height(global_position.x, global_position.z) - 3.0: global_position.y = World.I.height(global_position.x, global_position.z) + 0.5; velocity.y = 0
 	var lim := Vector2(global_position.x, global_position.z)
+	if lim.x > 1900.0: var c: Vector2 = Geo.REALMS[Geo.realm_at(lim.x, lim.y)].c; lim = c + (lim - c).limit_length(250.0); global_position.x = lim.x; global_position.z = lim.y
 	var far := lim.length()
-	if far > EDGE - 50.0:      # the last stretch slows you down instead of stopping you dead
+	if lim.x < 1900.0 and far > EDGE - 50.0:      # the last stretch slows you down instead of stopping you dead
 		var o := lim / far; var push := maxf(velocity.x * o.x + velocity.z * o.y, 0.0) * smoothstep(EDGE - 50.0, EDGE, far); velocity.x -= o.x * push; velocity.z -= o.y * push
 		if far > EDGE: global_position.x = o.x * EDGE; global_position.z = o.y * EDGE
 	fx.step(dt)
 	_powers(dt)
 	_net(dt)
+
+func _swim(dt: float, sp: float, gale: Vector3) -> void:
+	## Under water you go where you look. Recoil and dashes carry you further than your legs do.
+	wet_t = 4.0; burn = 0.0; jbuf = 0.0; jumps = 1 + int(Game.stat("jumps")); launched = false; fall_v = 0.0
+	var d := _dive_wish() if not down else Vector3.ZERO; var s := 0.95 * sp * (1.0 + Game.stat("fins")) * (1.35 if _key("dash") and fire_t > 0.35 else 1.0); var v := velocity
+	if d.length() > 0.1: v = v.move_toward(d * maxf(s, minf(v.length(), 40.0)), 34.0 * dt)
+	else: v = v.move_toward(Vector3(0, -0.5 if not down else 1.0, 0), 9.0 * dt)
+	if v.length() > s: v *= exp(-dt * 0.9)
+	velocity = v + gale * 11.0 * dt
+
+func _dive_wish() -> Vector3:
+	var f := (1.0 if _key("fwd") else 0.0) - (1.0 if _key("back") else 0.0); var r := (1.0 if _key("right") else 0.0) - (1.0 if _key("left") else 0.0)
+	return (look_dir() * f + aim_flat().cross(Vector3.UP) * r + Vector3.UP * (1.0 if _key("jump") else 0.0)).limit_length(1.0)
 
 func _jump(v: float) -> void:
 	velocity.y = v; jbuf = 0.0; launched = false; Sfx.play("jump", -12.0)
@@ -196,7 +216,19 @@ func _jump(v: float) -> void:
 func launch(v: float) -> void:
 	velocity.y = maxf(velocity.y, v); launched = true; coyote = 0.0; jumps = maxi(jumps, 1)
 
+func lunge(d: Vector3, t: float) -> void:
+	## A dash that comes with an attack. It costs no charge, and nothing can touch you at the start of it.
+	var f := Vector3(d.x, 0.0, d.z)
+	if down or f.length() < 0.05: return
+	dash_dir = f.normalized(); dash_t = maxf(dash_t, t); iframe = maxf(iframe, 0.2)
+	if d.y > 0.25: velocity.y = maxf(velocity.y, d.y * 16.0)
+	Sfx.play("dash", -8.0)
+
 func teleport(p: Vector3, quiet := false) -> void:
+	if not Realms.inside(p):      # through a ceiling: as far as it goes
+		var from := global_position; var step := (from - p).limit_length(0.4); var n := mini(int(from.distance_to(p) / 0.4), 40)
+		while n > 0 and not Realms.inside(p): p += step; n -= 1
+		if not Realms.inside(p): p = from
 	p.y = maxf(p.y, World.I.height(p.x, p.z) + 0.05)
 	if not quiet: Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -5.0)
 	global_position = p; velocity *= 0.4; iframe = maxf(iframe, 0.2)
@@ -242,7 +274,7 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	var af: Dictionary = pw.pot.affix; var k: String = af.get("k", "")
 	var pr := [i, tree, mz, dir, randi(), Game.dmg_mult(), 1.3 if k == "speed" else 1.0, 1.25 if k == "size" else 1.0, pw.pot.spread + Weather.K[Weather.I.here].get("spread", 0.0), Game.stat("crit") + (0.12 if k == "crit" else 0.0)]
 	send(pr, af); fx.shot(tree, pr, af); _recoil(tree, dir)
-	rig.arm["l" if i == 0 else "r"] = 1.0
+	rig.arm["l" if i == 0 else "r"] = 1.0; Melee.wield(rig, i, tree)
 	var el: int = tree[1][0][0]
 	var d := Mods.at(el)
 	var heavy: float = clampf((d.d + d.xd) / 60.0, 0.1, 1.2)
@@ -268,6 +300,7 @@ func send(pr: Array, af: Dictionary) -> void:
 	Combat.I.cast(ctx(pr, true, self, af), pr[1], pr[2], pr[3]); Net.send_all("pcast", pr)
 
 static func _snd(d: Dictionary) -> String:
+	if Melee.swings(d): return "swing"
 	if d.kind in ["zap", "plasma"]: return "zap"
 	if d.kind == "laser": return "laser"
 	if d.e & 1 or d.x > 3.0: return "fire"
@@ -277,7 +310,7 @@ static func _snd(d: Dictionary) -> String:
 
 static func ctx(pr: Array, auth: bool, src: Node3D, affix := {}) -> Dictionary:
 	var r := RandomNumberGenerator.new(); r.seed = pr[4]
-	return {"team": 0, "auth": auth, "src": src, "dm": pr[5], "sp": pr[6], "xr": pr[7], "spread": pr[8], "crit": pr[9], "rng": r, "affix": affix, "add": pr[10] if pr.size() > 10 else {}}
+	return {"team": 0, "auth": auth, "src": src, "dm": pr[5], "sp": pr[6], "xr": pr[7], "spread": pr[8], "crit": pr[9], "rng": r, "i": pr[0], "affix": affix, "add": pr[10] if pr.size() > 10 else {}}
 
 # ------------------------------------------------------------------ damage
 func hurt(dmg: float, el: int, kb: Vector3, src, dot := false) -> void:
@@ -285,7 +318,7 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false) -> void:
 	if not dot and (iframe > 0.0 or (dmg > 0.0 and fx.blocks())): return
 	if not dot and Game.has("space"): dmg *= 1.3
 	dmg *= Weather.I.boost(el, global_position, Game.has("umbrella")) * (1.0 - minf(Game.stat("eres"), 0.75) if el & 15 else 1.0)
-	dmg *= maxf(1.0 - Game.stat("armor"), 0.3) * (0.5 if Game.buff.soup > 0.0 else 1.0)
+	dmg *= maxf(1.0 - Game.stat("armor"), 0.3) * (0.5 if Game.buff.soup > 0.0 else 1.0) * (1.0 - minf(Game.stat("guard"), 0.6) if guard_t > 0.0 else 1.0)
 	if dmg <= 0.0: velocity += kb; return
 	if not dot:
 		# A direct hit and its own blast, or a volley, land within a moment. The hardest part counts in full and the
@@ -359,7 +392,7 @@ func _die() -> void:
 	Net.send_all("pdown", [])
 
 func _get_up(f: float) -> void:
-	down = false; hp = max_hp * f; iframe = 2.5; velocity = Vector3.ZERO
+	down = false; hp = max_hp * f; iframe = 2.5; Realms.I.air = maxf(Realms.I.air, 0.5); velocity = Vector3.ZERO
 	Fx.shell(center(), 3.0, Color("8dffb0"), 0.5); Sfx.play("pickup_rare", -2.0)
 
 func unstuck() -> void:
@@ -374,7 +407,8 @@ func unstuck() -> void:
 	global_position = to; velocity = Vector3.ZERO; dash_t = 0.0; Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -8.0)
 
 func respawn() -> void:
-	global_position = _camp()
+	var hid := Geo.realm_at(global_position.x, global_position.z)      # getting in was hard enough, so you wake up at the way in
+	global_position = Realms.entry(hid) if hid > 0 else _camp(); if hid > 0: Realms.I.air = 1.0
 	_get_up(1.0); iframe = 3.0
 	for p in Game.powers: p.mana = p.pot.mana
 
@@ -421,7 +455,7 @@ func _process(dt: float) -> void:
 	cam.h_offset = lerpf(cam.h_offset, sh, 1.0 - exp(-dt * 12.0)) if cam.h_offset > 0.01 or sh > 0.0 else 0.0
 	var pos := focus + b.z * cam_dist
 	pos.y = maxf(pos.y, World.I.height(pos.x, pos.z) + 0.25)
-	if swim: pos.y = maxf(pos.y, 0.3)          # keep the lens dry
+	if swim and not dive: pos.y = maxf(pos.y, 0.3)          # keep the lens dry
 	var s: float = Fx.I.shake * Game.settings.shake
 	cam.global_transform = Transform3D(b * Basis.from_euler(Vector3(sin(Fx.I.now * 57.0), cos(Fx.I.now * 49.0), sin(Fx.I.now * 43.0)) * s * s * 0.045), pos + Fx.rv() * s * s * 0.12)
 	var sp := Vector2(velocity.x, velocity.z).length()
@@ -437,7 +471,8 @@ func _process(dt: float) -> void:
 	if down: rig.rotation.x = lerpf(rig.rotation.x, -PI * 0.5, dt * 8.0); rig.position.y += 0.25
 	else:
 		rig.rotation.x = 0.0
-		rig.swim = swim; rig.busy = fire_t < 1.0
+		rig.swim = swim; rig.under = dive; rig.tilt = atan2(velocity.y, maxf(sp, 1.0)) if dive else 0.0; if dive: sp = velocity.length()
+		rig.busy = fire_t < 1.0
 		rig.animate(dt, sp, is_on_floor() or swim, velocity.y, pitch if fire_t < 1.0 else 0.0, side)
 	rig.visible = cam_dist > 1.0 and not (iframe > 0.35 and fmod(Fx.I.now, 0.14) < 0.06)
 	var au := Color(0, 0, 0, 0)

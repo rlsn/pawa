@@ -78,7 +78,7 @@ func _make(p: Dictionary) -> void:
 			m.cyl(Vector3(0, 0.15, 0), 2.6, 2.2, 0.3, Color("2a2c3e"), 12); m.cyl(Vector3(0, 0.34, 0), 1.7, 1.7, 0.1, GL, 12); m.cyl(Vector3(0, 1.5, 0), 0.35, 0.2, 2.6, Color("4a5068"), 8); m.at(Vector3(0, 3.0, 0), Vector3(0.7, 0, 0)); m.cyl(Vector3.ZERO, 0.15, 1.3, 0.5, Color("e8ecf4"), 12); m.cyl(Vector3(0, 0.5, 0), 0.06, 0.06, 1.0, GL, 5)
 			var n := _mesh(m, pos, yaw, 500.0, Color("ff3048")); nodes[id] = {"node": n, "d": p, "l": _label(n, Geo.BOSS_NAME[p.boss], 5.0, 110, Color("ff8a9a"))}
 			_solid(pos, Vector3(0.7, 2.8, 0.7), 0)
-			var b := MeshInstance3D.new(); var q := CylinderMesh.new(); q.top_radius = 1.4; q.bottom_radius = 1.4; q.height = 400; q.radial_segments = 10; q.cap_top = false; q.cap_bottom = false; b.mesh = q; b.position = pos + Vector3.UP * 200
+			var b := MeshInstance3D.new(); var q := CylinderMesh.new(); q.top_radius = 1.4; q.bottom_radius = 1.4; q.height = 400 if Geo.realm_at(pos.x, pos.z) < 2 else 30; q.radial_segments = 10; q.cap_top = false; q.cap_bottom = false; b.mesh = q; b.position = pos + Vector3.UP * q.height * 0.5
 			var bm := StandardMaterial3D.new(); bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; bm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; bm.albedo_color = Color(1, 0.2, 0.3, 0.13); bm.disable_fog = true; b.material_override = bm; b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(b)
 			nodes[id]["beam"] = b; nodes[id]["bm"] = bm
 		"pad":
@@ -103,6 +103,17 @@ func _make(p: Dictionary) -> void:
 			var keeper := Rig.new().build("tourist", Color("ff8a3d"), Color("343a52"), Color("e8c0a0"), Color("4dffb8")); keeper.position = kp; keeper.rotation.y = y + PI; add_child(keeper); anims.append(keeper); _label(keeper, p.n, 2.4, 60, Color("ffe07a"))
 			stock[id] = {"list": list, "rp": rp, "d": p}; _shelve(id, randi(), 0.0, 0)
 		"spawn": spawnp = pos
+		"hatch":      # nobody has used this lift in years
+			m.box(Vector3(0, 0.15, 0), Vector3(4.2, 0.3, 4.2), Color("4a4450")); m.box(Vector3(0, 0.32, 0), Vector3(2.6, 0.06, 2.6), Color("0a070c")); for s in [-1, 1]: m.box(Vector3(s * 1.7, 1.6, -1.7), Vector3(0.24, 3.0, 0.24), Color("8a5a3c")); m.box(Vector3(s * 1.7, 1.6, 1.7), Vector3(0.24, 3.0, 0.24), Color("8a5a3c"))
+			m.box(Vector3(0, 3.2, 0), Vector3(4.0, 0.3, 4.0), Color("6b4a33")); m.cyl(Vector3(0, 1.8, 0), 0.05, 0.05, 2.8, Color("c9ced8"), 5); m.box(Vector3(0, 2.5, -1.84), Vector3(1.5, 0.5, 0.08), GL)
+			var n := _mesh(m, pos, yaw, 160.0, Color("ffb84a")); _label(n, "OUT OF ORDER", 2.75, 40, Color("ffb84a")); nodes[id] = {"node": n, "d": p}
+		"vent":
+			m.cyl(Vector3(0, 0.35, 0), 2.6, 1.5, 0.9, Color("4f6470"), 9); m.cyl(Vector3(0, 0.82, 0), 1.35, 1.35, 0.08, GL, 9); for k in 5: m.ball(Vector3(cos(k * 1.26) * 2.3, 0.2, sin(k * 1.26) * 2.3), Vector3(0.7, 0.5, 0.7), Color("3f525e"), 6, 4, 0.12)
+			_mesh(m, pos, yaw, 200.0, Color("7ff0ff"))
+		"exit":
+			var e := Geo.realm_at(pos.x, pos.z); m.cyl(Vector3(0, 0.12, 0), 2.0, 1.8, 0.24, [Color.WHITE, Color("eef1fb"), Color("6b4a33"), Color("8fa09c")][e], 12); m.cyl(Vector3(0, 0.26, 0), 1.4, 1.4, 0.06, GL, 12); for s in [-1, 1]: m.box(Vector3(s * 1.6, 1.6, 0), Vector3(0.2, 3.2, 0.2), [Color.WHITE, Color("c5cff0"), Color("8a5a3c"), Color("6f7f7a")][e])
+			m.box(Vector3(0, 3.2, 0), Vector3(3.6, 0.36, 0.3), [Color.WHITE, Color("c5cff0"), Color("8a5a3c"), Color("6f7f7a")][e]); if e > 1: m.cyl(Vector3(0, 9.0, 0), 0.06, 0.06, 17.0, Color("e8dcc0"), 5)
+			var n := _mesh(m, pos, 0.0, 260.0, Color("4dffd2")); _label(n, ["", "LOG OUT", "LIFT UP", "WAY UP"][e], 3.9, 70, Color("8dffe0")); nodes[id] = {"node": n, "d": p}
 		"ad":
 			var ads := ["DRINK\nCOLD BREW", "LOST?\nSO ARE WE", "VOTE\nFOR RAIN", "HIRING:\nBOSS SLAYERS", "PAWA-MART\nIT'S PAWAFUL", "YOUR AD\nHERE (HELP)", "HAVE YOU TRIED\nTHE NUKE?", "11 BOSSES\n0 REFUNDS"]
 			var l := Label3D.new(); l.text = ads[id % ads.size()]; signs.append([l, l.text, []]); l.font_size = 150; l.pixel_size = 0.0095; l.outline_size = 0; l.modulate = [Color("ffd23f"), Color("5cf2ff"), Color("ff8ac0"), Color("8dff9a")][id % 4]; l.position = pos; l.rotation.y = p.yaw; l.visibility_range_end = 240; l.line_spacing = -20; add_child(l)
@@ -243,6 +254,7 @@ func _process(dt: float) -> void:
 	for l in big:      # a big name right in your face only hides the view
 		var a := smoothstep(6.0, 13.0, l.global_position.distance_to(eye))
 		if l.modulate.a != a: l.modulate.a = a; l.outline_modulate.a = a
+	if c.x > 1900.0 and Realms.I.jobs.size() > 0: Realms.I.ensure(Geo.realm_at(c.x, c.z))
 	for a in anims: if a.position.distance_to(c) < 60: a.animate(dt, 0.0); a.rotation.y = lerp_angle(a.rotation.y, atan2(a.position.x - c.x, a.position.z - c.z), dt * 3.0)
 	for p in pads:
 		p.cd -= dt
@@ -289,6 +301,8 @@ func _prompt(id: int, d: Dictionary) -> String:
 		"arcade": return "" if opened.has(id) else Loc.t("Insert coin: survive the wave, win the prize")
 		"blood": return Loc.f("Sell 40% of your HP for {0} coins", [Loot.blood(lvl(d.p), _bled())]) + ("" if _bled() < 0.5 else "  " + Loc.t("(low: go and fight, they will miss you)"))
 		"station": return Loc.t("Ride the metro")
+		"hatch": return Loc.t("Climb down the shaft")
+		"exit": return Loc.t(["", "Log out: drop back to the lake", "Take the lift back up", "Follow the rope to the surface"][Geo.realm_at(d.p.x, d.p.z)])
 		"beacon":
 			if Game.boss: return Loc.f("{0} is being fought right now. One at a time.", [Loc.t(Geo.BOSS_NAME[Game.boss.type])])
 			if Game.boss_locked(d.boss): return Loc.f("THE ALGORITHM ignores you. Defeat the other bosses first: {0} of {1}", [Game.tier(), Geo.ARENAS.size() - 1])
@@ -320,6 +334,7 @@ func use() -> void:
 			if Game.player.hp <= h + 1.0: Game.toast(Loc.t("The bank politely declines"), Color("ff8a9a")); Sfx.play("deny", -6.0); return
 			Game.player.hp -= h; Game.player.hurt_t = 0; Sfx.play("hurt", -4.0); Game.drops.add(d.p + Vector3.UP * 1.5, Loot.blood(lvl(d.p), _bled()), [], -1); bled = _bled() + 1.0; bled_at = Game.stats.kills; Fx.sparks(d.p + Vector3.UP * 1.3, Color("ff2d4a"), 16, 8.0)
 		"station": Game.ui.open_map(true)
+		"hatch", "exit": Realms.I.go(d.to)
 		"beacon":
 			if Game.boss or Game.boss_locked(d.boss): Sfx.play("deny", -4.0); return
 			Net.to_host("summon", [id])

@@ -110,7 +110,9 @@ static func bolt(a: Vector3, b: Vector3, col: Color, w := 0.22) -> void:
 		if i < n and randf() < 0.3: beam(q, q + (rv() + (b - a).normalized()) * 1.4, col, w * 0.5, 0.14)
 		last = q
 
+static var gain := 1.0      # flashes reach further in the dark places
 static func light(pos: Vector3, col: Color, e: float, rng: float, life := 0.25) -> void:
+	e *= gain; rng *= sqrt(gain)
 	var best := 0
 	for i in I.lights.size():
 		if I.lights[i][1] < I.lights[best][1]: best = i

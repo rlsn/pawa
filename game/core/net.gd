@@ -20,6 +20,7 @@ var my_id := 1
 var host_id := 1
 var room := ""
 var title := ""                    # what the room is called
+var world := ""                    # which world is played there, see Game.world
 var asc := 0                       # its ascension level, fixed when it was made
 var pass_word := ""                # what we got in with, for the invite link. Never saved
 var peers := {}                    # id -> {name, color}
@@ -29,6 +30,7 @@ var bytes_out := 0
 var bytes_in := 0
 var _h := {}
 var _hello := {}
+var _mine := ""                    # the world we want to open
 var _ping_t := 0.0
 
 var quiet := 0.0                # seconds since anything arrived from the server
@@ -59,6 +61,7 @@ func send_all(op: String, args: Array) -> void:
 	if online and not peers.is_empty(): _tx(0, op, args)
 
 func send_to(id: int, op: String, args: Array) -> void:
+	if id < 0: return      # a copy of somebody
 	if id == my_id: _run(my_id, op, args)
 	elif online: _tx(id, op, args)
 
@@ -85,13 +88,13 @@ func default_url() -> String:
 static func version() -> String: return str(ProjectSettings.get_setting("application/config/version", "dev"))
 
 func join(url: String, code: String, pname: String, color: int, opts := {}, back := false) -> void:
-	## opts: {"pass": password} to join, {"new": {"name", "pass", "asc"}} to make a room.
+	## opts: {"pass": password} to join, {"new": {"name", "pass", "asc", "world"}} to make a room.
 	leave()
 	if not back: forget()
 	pass_word = opts.new.get("pass", "") if opts.has("new") else opts.get("pass", "")
 	_join = {"url": url, "name": pname, "color": color, "pass": pass_word}
 	_hello = {"t": "join", "room": code, "name": pname, "color": color, "v": 1, "ver": version(), "key": _key, "back": back}; _hello.merge(opts)
-	ws = WebSocketPeer.new()
+	_mine = opts.new.world if opts.has("new") else ""; ws = WebSocketPeer.new()
 	ws.inbound_buffer_size = 1 << 20
 	ws.outbound_buffer_size = 1 << 20
 	ws.max_queued_packets = 8192
@@ -106,7 +109,7 @@ func rejoin() -> void:
 	tries = RETRY.size() - 1; by_hand = true; _retry()
 func _retry() -> void:
 	## With what the room was like: when everybody lost the line at once, the first one back opens it again.
-	join(last.url, last.room, last.name, last.color, {"pass": last.pass, "new": {"name": last.title, "pass": last.pass, "asc": last.asc}}, true)
+	join(last.url, last.room, last.name, last.color, {"pass": last.pass, "new": {"name": last.title, "pass": last.pass, "asc": last.asc, "world": last.world}}, true)
 func forget() -> void: last = {}; tries = -1; by_hand = false
 
 func tell(bosses: Array) -> void:
@@ -119,7 +122,7 @@ func ping() -> void:      # answers with ponged
 func leave() -> void:
 	if ws: ws.close()
 	ws = null
-	online = false; connecting = false; is_host = true; my_id = 1; host_id = 1; room = ""; title = ""; asc = 0; quiet = 0.0; _hello = {}
+	online = false; connecting = false; is_host = true; my_id = 1; host_id = 1; room = ""; title = ""; world = ""; asc = 0; quiet = 0.0; _hello = {}
 	peers.clear()
 
 func _drop(reason: String, refused := false) -> void:
@@ -170,8 +173,9 @@ func _ctl(s: String) -> void:
 	match m.get("t", ""):
 		"welcome":
 			if not m.has("asc"): _drop("The room server is being updated. Try again in a few minutes"); return      # it would lose the password and the ascension level
-			my_id = int(m.id); host_id = int(m.host); is_host = my_id == host_id; room = str(m.room); title = str(m.get("name", "")); asc = clampi(int(m.get("asc", 0)), 0, 10)
-			online = true; connecting = false; last = _join.duplicate(); last.merge({"room": room, "title": title, "asc": asc})
+			my_id = int(m.id); host_id = int(m.host); is_host = my_id == host_id; room = str(m.room); title = str(m.get("name", "")); asc = clampi(int(m.get("asc", 0)), 0, 10); world = str(m.get("world", ""))
+			if world == "": world = _mine if _mine != "" else "room" + room.to_lower()      # an older server
+			online = true; connecting = false; last = _join.duplicate(); last.merge({"room": room, "title": title, "asc": asc, "world": world})
 			for p in m.peers: peers[int(p.id)] = {"name": str(p.name), "color": int(p.color)}
 			joined.emit(); tries = -1; by_hand = false
 		"in":

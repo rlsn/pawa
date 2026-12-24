@@ -212,13 +212,13 @@ func s_places() -> void:
 	for i in steps.size():
 		var to: Vector3 = Extras.CLIMB[i] if i < Extras.CLIMB.size() else top.p; check("W2 climb, step %d" % (i + 1), await ride(steps[i], to, to.y + 0.5))
 	check("W2 out of the hollow", await ride(at.call(Extras.BOWL), at.call(Extras.BOWL + Vector2(-19, -3)), Extras.RIM - 3.0))
-	check("W7 nothing lies past the edge of the world", poi.nodes.values().all(func(n): return Vector2(n.d.p.x, n.d.p.z).length() < P.EDGE - 60.0))
+	check("W7 nothing lies past the edge of the world", poi.nodes.values().all(func(n): return n.d.p.x > 1900.0 or Vector2(n.d.p.x, n.d.p.z).length() < P.EDGE - 60.0))
 	var ok := 0; var list: Array = Extras.ROOFS
 	for r in list:
 		var c := {}; for id in poi.nodes: var d: Dictionary = poi.nodes[id].d; if d.get("roof", false) and absf(d.p.y - r[1]) < 0.1 and (c.is_empty() or Vector2(d.p.x, d.p.z).distance_to(r[0]) < Vector2(c.p.x, c.p.z).distance_to(r[0])): c = d
 		if await ride(at.call(r[0]), c.p, c.p.y + 0.5): ok += 1
 	check("W7 rooftops can be reached from their pads (%d of %d)" % [ok, list.size()], ok == list.size())
-	var gap := 1e9; for a in Enemies.I.camps: for b in Enemies.I.camps: if a.id < b.id: gap = minf(gap, a.p.distance_to(b.p))
+	var gap := 1e9; for a in Enemies.I.camps: for b in Enemies.I.camps: if a.id < b.id and a.p.x < 1900.0: gap = minf(gap, a.p.distance_to(b.p))
 	check("W2 camps keep their distance (%.0f m)" % gap, gap > 80.0); check("W2 the snow has %d camps" % Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size(), Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size() >= 5)
 	# finding your way
 	var hide := {}; for id in poi.nodes: if poi.nodes[id].d.t == "gacha" and not Game.found.has(str(id)): hide = poi.nodes[id].d; break
@@ -282,6 +282,7 @@ func _smooth() -> void:
 func _molds() -> void:
 	var slow := 0; var fast := 0; var same := true
 	for k in EnemyDB.E:
+		if k == "fake": continue      # it wears what its victim wears
 		var kind: String = EnemyDB.E[k].rig[0]; var c := Color(randf(), randf(), randf()); var c2 := Color(randf(), 0.2, 0.3)
 		var t := Time.get_ticks_usec(); var a := Rig.new().build(kind, c, c2, c, c2); slow += Time.get_ticks_usec() - t; t = Time.get_ticks_usec(); var b := Rig.new().build(kind, c, c2, c, c2); fast += Time.get_ticks_usec() - t
 		same = same and a.parts.keys() == b.parts.keys() and a.plan == b.plan and a.mat != b.mat
@@ -380,17 +381,17 @@ func _promise(o: Vector3) -> void:
 		if absf(five - e.pack) > maxf(e.pack, five) * 0.35 + 1.0: off.append([row, "five", e.pack, five])
 	print("  promised/real for one and for five: ", ", ".join(table)); check("E3 the numbers hold in a fight %s" % [off if off else ""], off.is_empty())
 
-func _hold(row: Array, secs: float, at: Vector3 = Vector3.INF) -> void:
+func _volley(row: Array, secs: float, at: Vector3 = Vector3.INF) -> void:
 	Game.powers[1].set_slots([]); var p: Power = Game.powers[0]; p.set_pot(Mods.starter_potential(false)); p.set_slots(row); p.mana = p.pot.mana; Game.touch(); Game.lab_reset(); P.bot = {"fire0": true}; var g := P.global_position
 	for i in int(secs * 60.0): Game.ui.want_lock = false; Game.ui.soft = false; face(at if at.is_finite() else Enemies.I.units[0].center()); P.velocity = Vector3.ZERO; P.global_position = g; await get_tree().physics_frame
 	P.bot = {"x": 1}
 
 func _gaps(o: Vector3) -> void:
 	for q in [[["spark", "spark"], 1], [["pierce", "spark", "spark"], 5], [["spark", "spark", "fire", "fire"], 1]]:
-		await _pack(o, q[1]); await _hold(q[0], 9.0); var r: float = Game.dps_now / maxf(Game.expected(), 1.0); check("E4 holding %s at %d: promised %d, measured %d (%s)" % ["+".join(q[0]), q[1], Game.expected(), Game.dps_now, Game.gap()], r > 0.65 and r < 1.4 and (Game.gap() == "" or Hud.GAP.has(Game.gap())))
-	await _pack(o, 1); await _hold(["slash"], 6.0); var near := Game.gap(); Enemies.I.units[0].position.z -= 12.0; await _hold(["slash"], 6.0); check("E4 out of range is called out (%s, then %s)" % [near, Game.gap()], Game.gap() == "range")
-	await _pack(o, 1); await _hold(["spark"], 6.0, P.center() + Vector3(30, 6, -10)); check("E4 so is missing (%s)" % Game.gap(), Game.gap() == "miss")
-	Weather.I.set_all("heat"); await _pack(o, 1); await _hold(["fire"], 6.0); check("E4 and the weather (%s, %.2f)" % [Game.gap(), Game.dps_now / maxf(Game.expected(), 1.0)], Game.gap() == "sky"); Weather.I.set_all("clear")
+		await _pack(o, q[1]); await _volley(q[0], 9.0); var r: float = Game.dps_now / maxf(Game.expected(), 1.0); check("E4 holding %s at %d: promised %d, measured %d (%s)" % ["+".join(q[0]), q[1], Game.expected(), Game.dps_now, Game.gap()], r > 0.65 and r < 1.4 and (Game.gap() == "" or Hud.GAP.has(Game.gap())))
+	await _pack(o, 1); await _volley(["slash"], 6.0); var near := Game.gap(); Enemies.I.units[0].position.z -= 12.0; await _volley(["slash"], 6.0); check("E4 out of range is called out (%s, then %s)" % [near, Game.gap()], Game.gap() == "range")
+	await _pack(o, 1); await _volley(["spark"], 6.0, P.center() + Vector3(30, 6, -10)); check("E4 so is missing (%s)" % Game.gap(), Game.gap() == "miss")
+	Weather.I.set_all("heat"); await _pack(o, 1); await _volley(["fire"], 6.0); check("E4 and the weather (%s, %.2f)" % [Game.gap(), Game.dps_now / maxf(Game.expected(), 1.0)], Game.gap() == "sky"); Weather.I.set_all("clear")
 	await _pack(o, 5); check("E4 and are counted as a group", Game.in_group() and Game.group.size() == Power.PACK.size())
 
 # ------------------------------------------------------------------ does each module do what its text says?

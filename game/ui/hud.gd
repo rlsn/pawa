@@ -72,6 +72,7 @@ func _draw() -> void:
 	_cross(S, p)
 	if cine: _banner(S); _vitals(S, p); _hurt_from(S, p); return      # the entrance never hides how you are doing
 	_vitals(S, p)
+	if p.dive and (Realms.I.air < 0.995 or p.down): _air(S)
 	for i in 2: _power(i, Vector2(S.x - 432, S.y - 162 + i * 72), Game.powers[i])
 	_radar(Vector2(S.x - 122, 124), 92.0, p); _corner(S)
 	if Game.boss: _boss_bar(S)
@@ -173,17 +174,23 @@ func _weather(S: Vector2) -> void:
 	var W := Weather.I; var b := W.at_biome; if b < 0 or S.x < 900.0: return
 	var k: String = W.kind[b]; var d: Dictionary = Weather.K[k]; var c := Vector2(S.x - 256, 100); var s: float = W.left[b]; var pop := 1.0 + 0.25 * maxf(1.0 - (W.clock - W.said_at) * 1.5, 0.0)
 	draw_circle(c, 21, Kit.PLATE, true, -1, true); var t := 26.0 * pop; draw_texture_rect(Icons.tex("w_" + k), Rect2(c - Vector2(t, t) * 0.5, Vector2(t, t)), false)
-	Kit.text(self, c + Vector2(-30, 0 if not Game.practice else 6), Loc.t(d.n), 17, Color.WHITE if k == "clear" else d.c.lightened(0.35), "bold", 2, 220, 5)
-	if Game.practice: return
+	Kit.text(self, c + Vector2(-30, 0 if s < 1e5 else 6), Loc.t(d.n), 17, Color.WHITE if k == "clear" else d.c.lightened(0.35), "bold", 2, 220, 5)
+	if s > 1e5: return      # the practice room keeps what you chose
 	draw_arc(c, 21, -PI * 0.5, -PI * 0.5 + TAU * clampf(s / 120.0, 0.0, 1.0), 32, d.c, 3.0, true)
 	var n: String = W.next[b]; var txt := Loc.f("then {0}", [Loc.t(Weather.K[n].n)]); var w := minf(Kit.width(txt, 13, "bold"), 200.0); Kit.text(self, c + Vector2(-30, 18), txt, 13, Color(1, 1, 1, 0.8), "bold", 2, 200, 4); draw_texture_rect(Icons.tex("w_" + n), Rect2(c + Vector2(-30 - w - 20, 6), Vector2(15, 15)), false)
 
+func _air(S: Vector2) -> void:
+	## A row of bubbles over the health bar, bursting from the right.
+	var a := Realms.I.air; var n := 10; var y := S.y - 196.0; var c := Color("8fe8ff") if a > 0.3 or fmod(Fx.I.now, 0.4) < 0.2 else Kit.RED
+	for i in n: var k := clampf(a * n - i, 0.0, 1.0); var q := Vector2(54 + i * 23, y + sin(Fx.I.now * 2.0 + i) * 2.0); draw_circle(q, 9.0, Color(Kit.INK, 0.55), true, -1, true); if k > 0.0: draw_circle(q, 7.0 * (0.4 + 0.6 * k), c, true, -1, true); draw_circle(q + Vector2(-2, -2) * k, 2.0 * k, Color.WHITE, true, -1, true)
+
 func _radar(c: Vector2, r: float, p: Player) -> void:
 	var pts := PackedVector2Array(); var uv := PackedVector2Array(); var mp := p.global_position; const Z := 0.65     # px per metre
+	var hid := Geo.realm_at(mp.x, mp.z); var o: Vector2 = Vector2(mp.x, mp.z) - (Geo.REALMS[hid].c if hid > 0 else Vector2.ZERO); var half := Geo.RHALF if hid > 0 else Geo.HALF      # a hidden place has a map of its own
 	for k in 48:
-		var d := Vector2.from_angle(k * TAU / 48); pts.append(c + d * r); uv.append((Vector2(mp.x, mp.z) + d * r / Z + Vector2.ONE * Geo.HALF) / (Geo.HALF * 2.0))
+		var d := Vector2.from_angle(k * TAU / 48); pts.append(c + d * r); uv.append((o + d * r / Z + Vector2.ONE * half) / (half * 2.0))
 	var nxt: String = Game.next_boss().get("boss", "")
-	draw_circle(c, r + 8, Kit.INK, true, -1, true); draw_circle(c, r + 4, Color.WHITE, true, -1, true); draw_colored_polygon(pts, Color(0.88, 0.88, 0.93), uv, map_tex)
+	draw_circle(c, r + 8, Kit.INK, true, -1, true); draw_circle(c, r + 4, Color.WHITE, true, -1, true); draw_colored_polygon(pts, Color(0.88, 0.88, 0.93), uv, Realms.I.tex[hid] if hid > 0 else map_tex)
 	var dot := func(w: Vector3, col: Color, s: float, clampit: bool, shape: String, k: String) -> void:
 		var d := Vector2(w.x - mp.x, w.z - mp.z) * Z
 		if d.length() > r - 5:
@@ -200,13 +207,14 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 	for id in Game.poi.nodes:
 		var d: Dictionary = Game.poi.nodes[id].d
 		match d.t:
+			"exit": dot.call(d.p, Color("4dffd2"), 4.5, hid > 0 and Geo.realm_at(d.p.x, d.p.z) == hid, "ring", "")
 			"station": if Game.stations.has(d.n): dot.call(d.p, Kit.ICE, 5.0, false, "ring", "")
 			"beacon": dot.call(d.p, Color.WHITE, 0.0, d.boss == nxt or (not Game.bosses_down.has(d.boss) and not Game.boss_locked(d.boss) and d.p.distance_to(mp) < 420.0), "skull", d.boss)
 			"chest": if not Game.poi.opened.has(id) and d.p.distance_to(mp) < 75.0: dot.call(d.p, Color("ffe07a"), 2.8, false, "box", "")
 	for id in Game.poi.stock: dot.call(Game.poi.stock[id].d.p, Color("ff8ac0"), 4.2, false, "box", "")
 	for e in Enemies.I.units: if not e.is_dummy(): dot.call(e.global_position, Kit.RED if e.elite < 0 else Color("ffb02e"), 3.0 if e.elite < 0 else 5.0, e.boss, "big" if e.boss else ("dot" if e.elite < 0 else "gem"), "")
 	for f in Game.marks: dot.call(Game.marks[f].p, Kit.SUN, 6.0, true, "gem", "")
-	for q in Game.puppets.values(): dot.call(q.global_position, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()] if not q.down else Kit.HOT, 5.0, true, "mate", "")
+	for q in Game.puppets.values(): if Geo.realm_at(q.global_position.x, q.global_position.z) == hid: dot.call(q.global_position, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()] if not q.down else Kit.HOT, 5.0, true, "mate", "")
 	var f := Vector2.UP.rotated(-p.yaw); var s := f.orthogonal()
 	draw_colored_polygon(PackedVector2Array([c + f * 15, c - f * 10 + s * 10, c - f * 5, c - f * 10 - s * 10]), Kit.INK); draw_colored_polygon(PackedVector2Array([c + f * 11, c - f * 7 + s * 7, c - f * 3, c - f * 7 - s * 7]), Color.WHITE)
 
@@ -219,7 +227,8 @@ func _compass(S: Vector2, p: Player) -> void:
 		var q: Vector2 = at.call(k * PI / 12); if q.y > 0.0 and k % 6: draw_line(Vector2(q.x, c.y - 4), Vector2(q.x, c.y + 4), Color(1, 1, 1, 0.4 * q.y), 2.0)
 	for q in [[0.0, "N"], [PI / 2, "E"], [PI, "S"], [-PI / 2, "W"]]: var v: Vector2 = at.call(q[0]); if v.y > 0.0: Kit.text(self, Vector2(v.x, c.y + 7), Loc.t(q[1]), 20, Color(1, 1, 1, v.y), "num", 1)
 	var best := {}; var bd := 1e9; var nxt := Game.next_boss()
-	for a in Geo.ARENAS:
+	var hid := Geo.realm_at(p.global_position.x, p.global_position.z)
+	for a in (Geo.ARENAS if hid == 0 else [Geo.hidden(hid)]):
 		if Game.bosses_down.has(a.boss) or Game.boss_locked(a.boss): continue
 		var d: Vector2 = a.p - pos; var v: Vector2 = at.call(atan2(d.x, -d.y)); var ad := absf(v.x - c.x)
 		var sg: bool = a == nxt
@@ -231,6 +240,7 @@ func _compass(S: Vector2, p: Player) -> void:
 		if ad < bd: bd = ad; best = {"x": v.x, "s": Loc.t(Geo.BOSS_NAME[a.boss]), "d": int(d.length()), "a": v.y}
 	if not best.is_empty() and bd < w * 0.52 and biome_t > 4.0: Kit.text(self, Vector2(best.x, c.y + 38), best.s + "  " + Loc.f("{0} m", [best.d]), 16, Color(1, 1, 1, best.a), "bold", 1, 0.0, 5)
 	for q in Game.puppets.values():
+		if Geo.realm_at(q.global_position.x, q.global_position.z) != hid: continue
 		var d := Vector2(q.global_position.x, q.global_position.z) - pos; var v: Vector2 = at.call(atan2(d.x, -d.y)); if v.y > 0.0: Kit.tri(self, Vector2(v.x, c.y - 20), 9.0, PI * 0.5, Color(Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()], v.y))
 
 func _station_sign(S: Vector2) -> void:

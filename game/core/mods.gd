@@ -47,6 +47,12 @@ const F_SPEED := 16777216
 const F_REAP := 33554432       # more boss signatures
 const F_COPY := 67108864
 const F_WX := 134217728        # takes on the weather
+const F_NEAR := 1 << 28        # close combat, see Melee
+const F_OPEN := 1 << 29
+const F_PUNCH := 1 << 30
+const F_GREASE := 1 << 31
+const F_GUST := 1 << 32
+const F_PRINT := 1 << 33       # fine print, see Sigs
 
 const PAY_COST := 2            # Pay to Win: coins per shot, and what they buy
 const PAY_DMG := 34.0
@@ -61,7 +67,15 @@ const OR_KEYS := ["el", "tr", "fl"]
 ## How hard one cast of each projectile pushes you back, in m/s. Statics have none.
 const RECOIL := {"spark": 0.6, "pulse": 1.5, "nail": 0.8, "buck": 5.0, "card": 0.3, "ball": 0.6, "fire": 2.5, "frost": 0.8, "zap": 1.5, "laser": 0.3, "rocket": 6.0, "nade": 2.0, "saw": 1.5, "sign": 4.0, "bees": 0.5,
 	"cat": 0.5, "acid": 1.2, "oil": 0.8, "water": 2.5, "molotov": 1.2, "slash": 1.5, "hubcap": 1.0, "bowl": 7.0, "plasma": 2.0, "hole": 4.0, "nado": 3.0, "fworks": 2.5, "meteor": 2.0, "sedan": 14.0, "orbital": 1.0,
-	"nuke": 20.0, "drone": 1.0, "saw0": 0.2, "tele": 0.8, "rushhour": 14.0, "interview": 2.5, "yesterday": 5.0}
+	"nuke": 20.0, "drone": 1.0, "saw0": 0.2, "tele": 0.8, "rushhour": 14.0, "interview": 2.5, "yesterday": 5.0, "flare": 1.0}
+const MEL := {"melee": true, "kind": "swing", "v": "none", "s": 0.0, "l": 0.2, "p": 99, "r": 1.0}      # what all swings share
+static func melee(m: Dictionary) -> bool: return m.get("melee", false) or m.id in ["reach", "grease", "punch", "follow", "p_melee", "p_guard"]
+static func merge(a: Dictionary, b: Dictionary) -> Dictionary:
+	for k in b:
+		if k in MUL_KEYS: a[k] = a.get(k, 1.0) * b[k]
+		elif k in OR_KEYS: a[k] = a.get(k, 0) | b[k]
+		else: a[k] = a.get(k, 0) + b[k]
+	return a
 static func is_shot(m: Dictionary) -> bool: return m.type == T.PROJ or m.type == T.STATIC
 static func recoil(shot: Array) -> float:
 	## What a whole cast adds up to, before Reverse Gear.
@@ -80,8 +94,15 @@ static func get_mod(id: String) -> Dictionary:
 
 ## What a modifier cannot change, by the kind of shot: numbers it has no use for, and ways of flying it never takes. Follows Combat._settle, _instant and _hitscan.
 const FLYING := F_PHASE | F_ACCEL | F_BOOMER | F_SPIRAL | F_ORBIT | F_SINE | F_AUTOAIM | F_DECEL | F_SPEED
+const CLOSE := F_PUNCH | F_GREASE | F_GUST
 static func deaf(d: Dictionary) -> Array:
-	var k: String = d.kind
+	var k: String = d.kind; var out := _deaf(d, k); if k == "again": return [[], 0]
+	if not d.get("melee", false): out[0].append("reach"); out[1] |= CLOSE
+	elif not k in ["swing", "whirl"]: out[1] |= F_GUST
+	return out
+static func _deaf(d: Dictionary, k: String) -> Array:
+	if k in ["swing", "whirl", "lunge", "slam"]: return [["smul", "home", "grav", "bounce", "pierce", "tr", "lmul"], (FLYING & ~F_SPEED) | F_FAR]
+	if k == "decoy": return [["dmg", "dmul", "crit", "smul", "size", "home", "grav", "bounce", "pierce", "chain", "split", "expl", "xdmg", "steal", "kb", "tr", "el", "lmul", "spread"], ~0]
 	if k == "blink": return [["dmg", "dmul", "crit", "smul", "size", "home", "grav", "bounce", "pierce", "chain", "split", "expl", "xdmg", "steal", "kb", "tr", "el"], FLYING | F_FAR | F_ROOT | F_REACT | F_COPY | F_SHATTER | F_CRITX]
 	if d.type == T.STATIC:
 		var out := ["smul", "home", "grav", "bounce", "pierce", "tr", "spread"]; var fl := FLYING | F_COPY
@@ -169,8 +190,9 @@ static func _build() -> void:
 	_add("acid", "Acid Flask", P, 1, 24, "Shatters into a corrosive pool.", {"d": 14.0, "s": 30.0, "l": 3.0, "g": 0.9, "e": TOX, "x": 2.5, "xd": 10.0, "v": "ball", "c": Color("8dff4a"), "kind": "pool", "cd": 0.2})
 	_add("oil", "Olive Oil", P, 0, 12, "A slippery pool. Extra virgin, extra flammable.", {"d": 4.0, "s": 30.0, "l": 3.0, "g": 0.9, "e": OIL, "x": 2.5, "xd": 2.0, "v": "ball", "c": Color("a3913b"), "kind": "pool", "cd": 0.1})
 	_add("water", "Fire Hydrant", P, 0, 6, "A gush that soaks and shoves. Wet things conduct.", {"d": 4.0, "s": 40.0, "l": 0.8, "g": 0.4, "n": 3, "sp": 7.0, "e": WET, "v": "orb", "c": Color("4aa8ff"), "k": 8.0})
+	_add("flare", "Emergency Flare", P, 1, 14, "Burns where it lands, and lights up the dark around it for 14 s.", {"d": 16.0, "s": 42.0, "l": 2.4, "g": 0.55, "e": FIRE, "v": "orb", "c": Color("ff6a4a"), "kind": "flare", "cd": 0.12, "rt": 0.1})
 	_add("molotov", "Molotov", P, 0, 18, "A bottle, a rag, a bad evening.", {"d": 8.0, "s": 28.0, "l": 3.0, "g": 1.0, "e": FIRE, "x": 3.0, "xd": 14.0, "v": "ball", "c": Color("ff9a3d"), "kind": "pool", "cd": 0.25})
-	_add("slash", "Crescent Slash", P, 1, 12, "A wide wave, short range. Cuts through everything.", {"d": 32.0, "s": 42.0, "l": 0.3, "r": 1.6, "p": 99, "v": "wave", "c": Color("7dffea"), "cd": 0.1, "k": 6.0})
+	_add("slash", "Crescent Slash", P, 1, 12, "A wide wave, short range. Cuts through everything.", {"d": 32.0, "s": 42.0, "l": 0.3, "r": 1.6, "p": 99, "v": "wave", "c": Color("7dffea"), "cd": 0.1, "k": 6.0, "melee": true})
 	_add("hubcap", "Hubcap Boomerang", P, 0, 9, "Comes back. Hits both ways.", {"d": 18.0, "s": 44.0, "l": 1.8, "r": 0.5, "p": 99, "fl": F_BOOMER, "v": "disc", "c": Color("a8c0d8"), "cd": 0.12})
 	_add("bowl", "Bowling Ball", P, 1, 26, "Rolls along the ground. Heavier than your problems.", {"d": 44.0, "s": 30.0, "l": 3.0, "r": 0.7, "g": 1.4, "p": 8, "b": 99, "v": "bigball", "c": Color("3a3f8f"), "kind": "roll", "k": 16.0, "cd": 0.3})
 	_add("plasma", "Plasma Globe", P, 2, 38, "Drifts slowly, arcing into everything nearby.", {"d": 9.0, "s": 11.0, "l": 4.0, "r": 0.7, "p": 99, "e": ZAP, "v": "bigorb", "c": Color("a48bff"), "kind": "plasma", "cd": 0.25})
@@ -182,7 +204,16 @@ static func _build() -> void:
 	_add("orbital", "Orbital Strike", P, 3, 110, "Paints a target. One second later, a satellite agrees.", {"d": 210.0, "s": 0.0, "l": 90.0, "x": 5.0, "e": 0, "kind": "orbital", "c": Color("5cf2ff"), "cd": 0.8, "rt": 0.8})
 	_add("nuke", "Tactical Nuke", P, 4, 200, "Please consider where you are standing.", {"d": 50.0, "s": 26.0, "l": 5.0, "r": 0.7, "g": 0.35, "x": 17.0, "xd": 420.0, "e": FIRE, "v": "rocket", "c": Color("fff200"), "cd": 1.5, "rt": 4.0, "k": 40.0})
 	_add("drone", "Desk Drone", P, 2, 60, "Deploys a hovering drone that zaps for 10 s.", {"d": 11.0, "s": 14.0, "l": 10.0, "p": 99, "v": "drone", "c": Color("5cf2ff"), "kind": "drone", "cd": 0.4, "rt": 0.4})
-	_add("saw0", "Chainsaw", P, 2, 1, "Point blank. Sets cast delay to ZERO and shortens recharge.", {"d": 9.0, "s": 30.0, "l": 0.09, "r": 0.9, "p": 99, "v": "wave", "c": Color("ffa94d"), "cd0": true, "rt": -0.17})
+	_add("saw0", "Chainsaw", P, 2, 1, "Point blank. Sets cast delay to ZERO and shortens recharge.", {"d": 9.0, "s": 30.0, "l": 0.09, "r": 0.9, "p": 99, "v": "wave", "c": Color("ffa94d"), "cd0": true, "rt": -0.17, "melee": true})
+	# close combat: no recoil, no flight. Melee does the work
+	_add("jab", "Knuckle Sandwich", P, 0, 2, "A quick jab. Hardly any delay before the next one.", _x(MEL, {"d": 16.0, "reach": 3.0, "cone": 55.0, "cd": -0.07, "k": 3.0, "c": Color("ff5a5f"), "cr": 0.1}))
+	_add("bat", "Baseball Bat", P, 0, 5, "A wide swing that sends whatever it hits flying.", _x(MEL, {"d": 28.0, "reach": 3.8, "cone": 130.0, "cd": 0.12, "k": 13.0, "c": Color("ffa62e")}))
+	_add("pan", "Frying Pan", P, 1, 10, "A solid swing that bats enemy shots back at whoever fired them.", _x(MEL, {"d": 38.0, "reach": 3.4, "cone": 100.0, "cd": 0.14, "k": 8.0, "parry": true, "c": Color("7d8cff")}))
+	_add("chair", "Office Chair", P, 1, 18, "Spins you around with it. Hits everybody near you four times.", _x(MEL, {"d": 13.0, "reach": 3.7, "cone": 360.0, "cd": 0.25, "k": 4.0, "kind": "whirl", "hits": 4, "c": Color("2fc8f0")}))
+	_add("lunge", "Closing Argument", P, 1, 14, "Rush nine metres forward and hit everybody on the way.", _x(MEL, {"d": 46.0, "reach": 1.1, "cone": 0.0, "p": 999, "cd": 0.2, "rt": 0.15, "k": 9.0, "kind": "lunge", "c": Color("ffb84d")}))
+	_add("opener", "Letter Opener", P, 2, 13, "A long, thin blade. Always crits a monster at full health.", _x(MEL, {"d": 58.0, "reach": 4.8, "cone": 60.0, "cd": 0.13, "k": 2.0, "cr": 0.15, "fl": F_OPEN, "c": Color("e8ecff")}))
+	_add("hammer", "Sledgehammer", P, 2, 26, "Slams the ground. In the air you drop with it, and the longer the fall, the bigger the blast.", _x(MEL, {"reach": 4.0, "cone": 0.0, "x": 5.0, "xd": 85.0, "cd": 0.45, "rt": 0.1, "k": 5.0, "kind": "slam", "c": Color("ffc46b")}))
+	_add("axe", "In Case of Fire", P, 3, 30, "A fire axe. Sets everything it hits alight, and always crits what is burning.", _x(MEL, {"d": 72.0, "reach": 4.4, "cone": 140.0, "e": FIRE, "cd": 0.35, "k": 9.0, "fl": F_CRITBURN, "c": Color("ff5a24")}))
 	# ---------------------------------------------------------------- statics: they stay where they are cast, and push nobody
 	var Z := T.STATIC
 	_add("boom", "Detonate", Z, 1, 30, "Explodes exactly where it is cast. Made for triggers.", {"d": 0.0, "s": 0.0, "l": 0.0, "x": 5.0, "xd": 55.0, "kind": "boom", "c": Color("ffb35c"), "cd": 0.2, "k": 14.0})
@@ -208,6 +239,7 @@ static func _build() -> void:
 	_add("tire", "Tire", P, 0, 0, "", {"d": 16.0, "s": 26.0, "l": 5.0, "r": 0.8, "g": 1.0, "b": 9, "v": "bigball", "c": Color("2b2b33"), "kind": "roll", "hidden": true, "k": 12.0})
 	_add("icicle", "Icicle", P, 0, 0, "", {"d": 14.0, "s": 40.0, "l": 3.0, "r": 0.4, "e": ICE, "v": "shard", "c": Color("9ff0ff"), "hidden": true})
 	_add("spit", "Spit", P, 0, 0, "", {"d": 12.0, "s": 26.0, "l": 3.0, "r": 0.4, "g": 0.8, "e": TOX, "v": "ball", "c": Color("a6ff4d"), "hidden": true})
+	_add("gust", "Blade of Air", P, 0, 0, "", {"d": 1.0, "s": 38.0, "l": 0.4, "r": 1.5, "p": 99, "v": "wave", "c": Color("ffffff"), "hidden": true, "k": 3.0})
 	_add("claw", "Claw", P, 0, 0, "", {"d": 14.0, "s": 26.0, "l": 0.14, "r": 1.3, "p": 99, "v": "wave", "c": Color("ffd0d0"), "hidden": true, "k": 8.0})
 	_add("lifeboat", "Lifeboat", P, 0, 0, "", {"d": 22.0, "s": 30.0, "l": 6.0, "r": 1.1, "g": 0.9, "x": 5.0, "xd": 24.0, "e": WET, "v": "car", "c": Color("ff9040"), "hidden": true, "k": 14.0})
 	_add("ad", "Pop-up Ad", P, 0, 0, "", {"d": 15.0, "s": 15.0, "l": 6.0, "r": 0.9, "home": 1.4, "v": "card", "c": Color("ff4fd8"), "hidden": true})
@@ -273,6 +305,11 @@ static func _build() -> void:
 	_add("wxrep", "Weather Report", M, 1, 6, "+8 damage. Takes on the element of the weather around you: shock in a thunderstorm, ice in a blizzard.", {"m": {"dmg": 8.0, "fl": F_WX}})
 	_add("glass", "Unhinged", M, 3, 20, "Damage x2.2, spread +14.", {"m": {"dmul": 2.2, "spread": 14.0}, "cd": 0.08})
 	_add("omg", "Main Character", M, 4, 35, "Damage x3, size x1.5, homing.", {"m": {"dmul": 3.0, "size": 1.5, "home": 5.0}, "cd": 0.2})
+	_add("near", "In Your Face", M, 1, 6, "+70% damage to monsters within 5 m of you.", {"m": {"fl": F_NEAR}, "cd": 0.03})
+	_add("reach", "Selfie Stick", M, 1, 4, "Melee reaches 50% further.", {"m": {"reach": 0.5}})
+	_add("grease", "Elbow Grease", M, 1, 0, "Melee hits give back 8 mana, up to five times a second.", {"m": {"fl": F_GREASE}})
+	_add("punch", "Punch Card", M, 2, 8, "Every melee hit stamps the card: +8% melee damage per stamp for 3 s, up to 10 stamps.", {"m": {"fl": F_PUNCH}})
+	_add("follow", "Follow-Through", M, 2, 12, "Swings also send out a blade of air that does half the damage.", {"m": {"fl": F_GUST}, "cd": 0.05})
 	_add("rc_up", "Kickback", M, 0, 10, "+9 m/s recoil. Aim down to fly.", {"m": {"rec": 9.0}})
 	_add("rc_off", "Shock Absorber", M, 0, 2, "-9 m/s recoil and 4 degrees less spread.", {"m": {"rec": -9.0, "spread": -4.0}})
 	_add("rc_rev", "Reverse Gear", M, 1, 4, "Recoil pulls you toward your aim instead.", {"m": {"fl": F_REV}})
@@ -334,6 +371,9 @@ static func _build() -> void:
 	_add("yesterday", "Due Yesterday", P, 5, 120, "Three meteors that are already late. They drag fire behind them.", {"sig": true, "d": 40.0, "s": 60.0, "l": 3.0, "r": 1.1, "e": FIRE, "x": 6.0, "xd": 85.0, "n": 3, "sp": 16.0, "tr": FIRE, "v": "bigorb", "c": Color("ff6a1f"), "kind": "meteor", "cd": 0.5, "rt": 0.5, "k": 12.0})
 	_add("overflow", "Stack Overflow", M, 5, 34, "Every hit copies the shot at two more enemies. The copies copy too, until something gives.", {"sig": true, "m": {"fl": F_COPY, "dmg": 3.0}, "cd": 0.08})
 	_add("crosspromo", "Cross-Promotion", L, 5, 90, "Plays every shot and modifier from your other power inside this one.", {"sig": true, "cross": true, "cd": 0.25})
+	_add("fineprint", "Fine Print", M, 5, 26, "Whatever it hits has signed something. Three seconds later it is charged another 40% of all the damage you did to it in that time.", {"sig": true, "m": {"fl": F_PRINT, "dmg": 4.0}, "cd": 0.05})
+	_add("legacycode", "Legacy Code", P, 5, 70, "Runs your last two casts again, at 70% damage and with no extra mana. Nobody knows how it works, so nobody touches it.", {"sig": true, "s": 0.0, "kind": "again", "v": "none", "c": Color("7dff9a"), "cd": 0.45, "rt": 0.6})
+	_add("decoy", "Deepfake", Z, 5, 60, "A copy of you, for 7 s. Monsters and bosses go for it instead, and it repeats your shots at half damage. Takes a moment to render the next one.", {"sig": true, "s": 0.0, "l": 0.0, "kind": "decoy", "v": "none", "c": Color("ff3df2"), "cd": 0.2, "rt": 0.3})
 	# ---------------------------------------------------------------- passives
 	var S := T.PASSIVE
 	_add("p_shoes", "Limited Sneakers", S, 0, 0, "+15% movement speed while equipped.", {"pas": {"speed": 0.15}})
@@ -343,6 +383,10 @@ static func _build() -> void:
 	_add("p_heal", "Chicken Soup", S, 1, 0, "Regenerate 1.5 HP per second.", {"pas": {"hps": 1.5}})
 	_add("p_gold", "Side Hustle", S, 1, 0, "+30% coins.", {"pas": {"gold": 0.3}})
 	_add("p_layer", "Layered Clothing", S, 1, 0, "35% less damage from fire, ice, shock and toxic.", {"pas": {"eres": 0.35}})
+	_add("p_melee", "Gym Membership", S, 1, 0, "+35% melee damage.", {"pas": {"melee": 0.35}})
+	_add("p_guard", "Mouthguard", S, 2, 0, "Every melee hit cuts the damage you take by 30% for 2 s.", {"pas": {"guard": 0.3}})
+	_add("p_glow", "Glow Stick", S, 1, 0, "You light up the dark around you, much further than usual.", {"pas": {"glow": 1.0}})
+	_add("p_fins", "Office Flippers", S, 1, 0, "Swim 60% faster, and your air lasts 60% longer.", {"pas": {"fins": 0.6}})
 	_add("p_dash", "Espresso", S, 2, 0, "Dash recharges 40% faster.", {"pas": {"dash": 0.4}})
 	_add("p_crit", "Horoscope", S, 2, 0, "+10% crit on everything. The stars insist.", {"pas": {"crit": 0.1}})
 

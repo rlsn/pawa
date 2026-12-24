@@ -35,7 +35,7 @@ const SAYS := {
 }
 ## What a build also does and no damage number counts.
 const TAGS := {"storm": "calls a thunderstorm", "weather": "takes on the element of the weather", "burn": "burns", "chill": "chills and freezes", "poison": "poisons", "wet": "soaks", "oil": "spreads oil", "bounce": "bounces off walls and ground, never off monsters", "home": "finds its target", "push": "knocks back", "steal": "heals you per hit",
-	"move": "moves you", "pull": "pulls them together", "trail": "leaves a trail", "phase": "goes through walls", "critif": "crits when the target is prepared", "sometimes": "pays off on weak or frozen targets", "near": "only reaches what is close", "shield": "blocks shots", "slow": "slows them", "heal": "heals"}
+	"move": "moves you", "pull": "pulls them together", "trail": "leaves a trail", "phase": "goes through walls", "critif": "crits when the target is prepared", "sometimes": "pays off on weak or frozen targets", "near": "only reaches what is close", "shield": "blocks shots", "slow": "slows them", "decoy": "makes a copy of you that draws fire", "again": "runs your last two casts again", "light": "lights up the dark", "parry": "bats shots back", "close": "hits harder within 5 m of you", "stamps": "builds up with every melee hit", "manaback": "gives back mana when it hits", "heal": "heals"}
 ## What each of several shots with a trigger got, one line for each: Power.loads in words.
 const LOADS := {"nth": "{0} no. {1}", "range": "{0} no. {1} to {2}", "again": "{0} (from the start of the row)", "gone_one": "nothing, the first one took all that was left", "gone": "nothing, the first {0} took all that was left", "none": "nothing, the row has no more modules",
 	"mana": "nothing, not enough mana for the next module", "still": "nothing, modules copied as a group take nothing from the row", "limit": "nothing, this cast is at its limit", "no_shot": "only {0}, and no shot", "bare": "no trigger, only the first one got it"}
@@ -108,7 +108,7 @@ static func _hears(m: Dictionary, shots: Array) -> Array:
 	var used := 0; var parts := 0; var odd: int = shots[0][0]
 	for k in m:
 		if k == "fl":
-			for b in 28: if m.fl & (1 << b): parts += 1; var ok := shots.any(func(p): return not Mods.deaf(Mods.at(p[0]))[1] & (1 << b)); used += int(ok); if not ok: odd = shots[0][0]
+			for b in 34: if m.fl & (1 << b): parts += 1; var ok := shots.any(func(p): return not Mods.deaf(Mods.at(p[0]))[1] & (1 << b)); used += int(ok); if not ok: odd = shots[0][0]
 		else: parts += 1; var ok := shots.any(func(p): return not k in Mods.deaf(Mods.at(p[0]))[0]); used += int(ok)
 	return [used, odd, used < parts]
 

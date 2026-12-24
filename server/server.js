@@ -10,15 +10,15 @@ const MAX_PEERS = 6, MAX_ROOMS = 500, MAX_MSG = 512 * 1024, MAX_RATE = 1024 * 10
 const MAX_SOCKETS = 4000, MAX_NEAR = 36, MAX_OWN = 6, MAX_HELLO = 8192;                // everyone; from one address: connections and rooms opened; bytes before joining
 
 // ---------------------------------------------------------------- static files
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.pck': 'application/octet-stream', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.wasm': 'application/wasm', '.pck': 'application/octet-stream', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json', '.jpg': 'image/jpeg', '.xml': 'application/xml', '.txt': 'text/plain; charset=utf-8' };
 const cache = new Map();
 function load(file) {
   const st = fs.statSync(file), hit = cache.get(file);
   if (hit && hit.m === st.mtimeMs) return hit;
   const raw = fs.readFileSync(file), e = { m: st.mtimeMs, raw, etag: '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 20) + '"', gz: null, br: null };
   cache.set(file, e);
-  if (!/\.(png|ico)$/.test(file)) zlib.gzip(raw, { level: 6 }, (er, z) => { if (!er && z.length < raw.length * 0.95) e.gz = z; });   // compressed in the background, reused forever
-  if (!/\.(png|ico)$/.test(file)) zlib.brotliCompress(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_LGWIN]: 22, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length } }, (er, z) => { if (!er && z.length < raw.length * 0.95) e.br = z; });
+  if (!/\.(png|ico|jpg)$/.test(file)) zlib.gzip(raw, { level: 6 }, (er, z) => { if (!er && z.length < raw.length * 0.95) e.gz = z; });   // compressed in the background, reused forever
+  if (!/\.(png|ico|jpg)$/.test(file)) zlib.brotliCompress(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_LGWIN]: 22, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length } }, (er, z) => { if (!er && z.length < raw.length * 0.95) e.br = z; });
   return e;
 }
 try { for (const f of fs.readdirSync(ROOT)) load(path.join(ROOT, f)); } catch {}   // warm the cache so the first visitor gets compressed files too
@@ -81,6 +81,7 @@ const server = http.createServer((q, r) => {
     r.writeHead(200, h).end(JSON.stringify({ rooms: listRooms() })); return;
   }
   if (p === '/') p = '/index.html';
+  if (/^\/[\w-]+$/.test(p) && fs.existsSync(path.join(ROOT, p + '.html'))) p += '.html';      // /guide, as on the real site
   const file = path.resolve(ROOT, '.' + path.posix.normalize('/' + p));
   if (!file.startsWith(ROOT + path.sep)) { r.writeHead(403).end(); return; }
   let e; try { if (!fs.statSync(file).isFile()) throw 0; e = load(file); } catch { r.writeHead(404, { 'content-type': 'text/plain' }).end(p === '/index.html' ? 'No web build yet. Run ./build.sh first.' : 'Not found'); return; }
@@ -138,6 +139,7 @@ const wrong = new Map();      // address -> wrong passwords this minute
 const listRooms = () => [...rooms.values()].filter(r => r.listed && r.peers.size).map(r => ({ code: r.code, name: r.name, host: r.peers.get(r.host)?.name || '', players: r.peers.size, max: MAX_PEERS, locked: !!r.pass, asc: r.asc, bosses: r.bosses, v: r.v, min: Math.floor((Date.now() - r.born) / 60000) }));
 const int = (x, lo, hi) => Number.isInteger(x) ? Math.min(Math.max(x, lo), hi) : lo;
 const ver = s => typeof s === 'string' && /^[\w.\-]{1,16}$/.test(s) ? s : '';
+const worldId = s => typeof s === 'string' && /^[a-z0-9]{8,24}$/.test(s) ? s : crypto.randomBytes(8).toString('hex');      // which world is played: the game saves by it. Told to those who join, not in the list
 const near = new Map();      // address -> {n: connections, own: rooms opened}, while there are any
 let sockets = 0;
 function setHost(room, id) { room.host = id; room.since = Date.now(); for (const p of room.peers.values()) p.ws.json({ t: 'host', id }); }
@@ -169,7 +171,7 @@ function attach(ws, from) {
         if (here.own >= MAX_OWN && from !== 'local') return ws.json({ t: 'error', msg: 'Too many rooms from your network. Close one first' });
         if (!again) code = newCode();
         const n = j.new && typeof j.new === 'object' ? j.new : null;
-        room = { code, peers: new Map(), host: 0, since: now, born: now, listed: !!n, name: clean(n?.name, 24) || clean(j.name, 14) || 'Room', pass: cut(str(n?.pass), 32), asc: int(n?.asc, 0, 10), bosses: [], v: ver(j.ver), owner: here, from };      // listed once somebody is in it, further down
+        room = { code, peers: new Map(), host: 0, since: now, born: now, listed: !!n, name: clean(n?.name, 24) || clean(j.name, 14) || 'Room', pass: cut(str(n?.pass), 32), asc: int(n?.asc, 0, 10), world: worldId(n?.world), bosses: [], v: ver(j.ver), owner: here, from };      // listed once somebody is in it, further down
       } else room = rooms.get(code);
       const no = msg => { room = null; ws.json({ t: 'error', msg }); };
       if (ver(j.ver) !== room.v) return no('That room runs another version of the game. Reload the page and try again');
@@ -186,7 +188,7 @@ function attach(ws, from) {
       clearTimeout(hello);
       me = { id, ws, key, name: clean(j.name, 14) || 'Player', color: Number.isInteger(j.color) ? Math.abs(j.color) % 12 : 0, last: now }; ws.max = MAX_MSG;
       const others = [...room.peers.values()]; if (!others.length) { room.host = id; room.since = now; } room.peers.set(id, me);
-      ws.json({ t: 'welcome', id, host: room.host, room: code, name: room.name, asc: room.asc, locked: !!room.pass, peers: others.map(p => ({ id: p.id, name: p.name, color: p.color })) });
+      ws.json({ t: 'welcome', id, host: room.host, room: code, name: room.name, asc: room.asc, world: room.world, locked: !!room.pass, peers: others.map(p => ({ id: p.id, name: p.name, color: p.color })) });
       for (const p of others) p.ws.json({ t: 'in', id, name: me.name, color: me.color });
       return;
     }

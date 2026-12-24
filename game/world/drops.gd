@@ -15,7 +15,7 @@ func _ready() -> void:
 	var m := Mk.new(); m.at(Vector3.ZERO, Vector3(PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.22, 0.22, 0.07, Color(1, 1, 1, 0), 10)
 	mm.mesh = m.mesh(); mm.instance_count = 220; mm.visible_instance_count = 0
 	var n := MultiMeshInstance3D.new(); n.multimesh = mm; var mt := ShaderMaterial.new(); mt.shader = load("res://shaders/actor.gdshader"); mt.set_shader_parameter("glow_col", Color("ffc93d")); n.material_override = mt
-	n.custom_aabb = AABB(Vector3.ONE * -3000, Vector3.ONE * 6000); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.custom_aabb = AABB(Vector3.ONE * -5000, Vector3.ONE * 10000); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)
 
 func clear() -> void:

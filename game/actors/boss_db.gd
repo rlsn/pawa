@@ -13,6 +13,9 @@ const B := {
 	"burnrate": {"sig": "yesterday", "shots": ["fire", "rocket", "molotov", "nade", "bowl"], "frames": [["S"], ["x2", "S", "A"], ["m_boom", "S"], ["fork", "S", "A"]]},
 	"bluescreen": {"sig": "overflow", "shots": ["card", "pulse", "ad", "zap", "saw"], "frames": [["S", "x3", "A", "A", "A"], ["S", "penta", "A", "A", "A", "A", "A"], ["S", "home", "x2", "A", "B"], ["S", "s3", "A", "B", "A"], ["chaos", "S", "x2", "A", "A"]]},
 	"algorithm": {"sig": "crosspromo", "shots": ["ad", "card", "pulse", "laser", "fworks"], "frames": [["S"], ["home", "S"], ["s2", "S", "A"], ["dmg", "S"], ["split", "S"]]},
+	"terms": {"sig": "fineprint", "shots": ["card", "pulse", "nail", "laser", "ad"], "frames": [["S", "x3", "A", "A", "A"], ["S", "penta", "A", "A", "A", "A", "A"], ["S", "home", "x2", "A", "B"], ["S", "split", "A"]]},
+	"legacy": {"sig": "legacycode", "shots": ["saw", "bowl", "hubcap", "nail", "sign"], "frames": [["S"], ["S", "A"], ["big", "S"], ["fork", "S", "A"], ["s2", "S", "B"]]},
+	"deepfake": {"sig": "decoy", "shots": ["pulse", "frost", "spit", "bees", "cat"], "frames": [["x3", "S", "A", "A"], ["x4", "S", "A", "A", "B"], ["x4", "S", "A", "B", "B"]]},
 }
 const NOTES := {
 	"hoa": "Forty years of complaints about the neighbours, load-bearing. The house got up to deal with it in person.",
@@ -26,6 +29,9 @@ const NOTES := {
 	"burnrate": "Eats money, breathes fire, reports to nobody.",
 	"bluescreen": "Your reality ran into a problem and needs to restart. It is just collecting some teeth.",
 	"algorithm": "It knows what you will do next, because it suggested it.",
+	"terms": "Ninety-seven paragraphs, two wings, no way to decline. Lives higher up than anybody has ever scrolled.",
+	"legacy": "Everything still runs on it. Nobody remembers why, and the last person who asked is down there with it.",
+	"deepfake": "It looks like somebody you know, waving from the dark water. The rest of it is behind the lamp.",
 }
 const PLAIN := [["x3", "A", "A", "A"], ["trident", "A", "A", "A"], ["penta", "A", "A", "A", "A", "A"], ["add_d", "A", "B"], ["home", "x2", "A", "B"], ["big", "A"], ["split", "A"], ["fork", "A", "A"], ["chain", "x2", "A", "B"], ["s3", "A", "B", "A"], ["accel", "x2", "A", "A"]]
 const SPICE := ["dmg", "big", "fast", "home", "bounce", "spiral", "sine", "split", "m_fire", "m_ice", "m_tox", "crit"]

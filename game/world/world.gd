@@ -8,6 +8,7 @@ const BLK := (Geo.N - 1) * 2        # 2 m cells
 const DAY_LEN := 720.0
 
 var data: WorldData
+var realms: Realms
 var H: PackedFloat32Array
 var blk: PackedByteArray
 var tod := 0.36                    # 0..1, 0.5 = noon
@@ -47,7 +48,7 @@ func _exit_tree() -> void:
 
 func setup(progress := Callable()) -> void:
 	data = load("res://data/world.res")
-	H = data.heights
+	H = data.heights; realms = Realms.new(); realms.setup(data)
 	blk = data.block
 	if not data.poi.any(func(p): return p.id >= Extras.FROM): data.poi.append_array(Extras.list(height))
 	if progress.is_valid(): await progress.call(0.15, "Unrolling the terrain")
@@ -59,11 +60,12 @@ func setup(progress := Callable()) -> void:
 	if progress.is_valid(): await progress.call(0.6, "Planting 8,000 trees")
 	_props()
 	if progress.is_valid(): await progress.call(0.8, "Hanging the sun")
-	_atmosphere()
+	_atmosphere(); add_child(realms)
 	_landmarks()
 
 # ------------------------------------------------------------------ queries
 func height(x: float, z: float) -> float:
+	if x > 1900.0: return realms.height(x, z)
 	var fx := (x + Geo.HALF) * 0.25
 	var fz := (z + Geo.HALF) * 0.25
 	if fx < 0.0 or fz < 0.0 or fx >= Geo.N - 1.0 or fz >= Geo.N - 1.0: return -26.0
@@ -79,12 +81,15 @@ func normal(x: float, z: float) -> Vector3:
 	return Vector3(height(x - 1, z) - height(x + 1, z), 2.0, height(x, z - 1) - height(x, z + 1)).normalized()
 
 func biome(x: float, z: float) -> int:
+	if x > 1900.0: return Geo.REALMS[Geo.realm_at(x, z)].b
 	if Vector2(x, z).distance_to(Geo.CITY) < Geo.CITY_R + 14: return Geo.B.CITY
 	return data.biome[clampi(roundi((z + Geo.HALF) * 0.25), 0, Geo.N - 1) * Geo.N + clampi(roundi((x + Geo.HALF) * 0.25), 0, Geo.N - 1)]
 
-func lava(x: float, z: float) -> bool: return height(x, z) < Geo.LAVA_Y and biome(x, z) == Geo.B.LAVA
+func lava(x: float, z: float) -> bool: return height(x, z) < Geo.LAVA_Y and biome(x, z) in [Geo.B.LAVA, Geo.B.CAVE]
+func roof(x: float, z: float) -> float: return realms.roof(x, z) if x > 1900.0 else 1e9      # nothing flies higher than this
 
 func blocked(x: float, z: float) -> bool:
+	if x > 1900.0: return realms.blocked(x, z)
 	var i := int((x + Geo.HALF) * 0.5); var j := int((z + Geo.HALF) * 0.5)
 	if i < 0 or j < 0 or i >= BLK or j >= BLK: return true
 	return blk[j * BLK + i] != 0
@@ -447,7 +452,7 @@ const SKY := [   # time, top, horizon, sun colour, light energy, ambient
 	[0.79, Color("1f2358"), Color("8a4a80"), Color("c99ac8"), 0.4, Color("5d5a80")],
 	[0.86, Color("0b1030"), Color("1d2550"), Color("aebbe6"), 0.34, Color("454e6e")],
 	[1.00, Color("0b1030"), Color("1d2550"), Color("aebbe6"), 0.34, Color("454e6e")]]
-const FOG_BIOME := [Color("ffffff"), Color("d8f0d8"), Color("f0f6ff"), Color("ffe2bc"), Color("cfe08a"), Color("e8fbff"), Color("e4e2f2"), Color("d9c4ea"), Color("ffe3ef"), Color("e8956e"), Color("7f8fe0")]
+const FOG_BIOME := [Color("ffffff"), Color("d8f0d8"), Color("f0f6ff"), Color("ffe2bc"), Color("cfe08a"), Color("e8fbff"), Color("e4e2f2"), Color("d9c4ea"), Color("ffe3ef"), Color("e8956e"), Color("7f8fe0"), Color("ffffff"), Color("6a5a58"), Color("7fc8e0")]
 
 const FOG_NEAR := {Geo.B.TOXIC: 0.5, Geo.B.GRAVE: 0.42, Geo.B.LAVA: 0.45, Geo.B.VOID: 0.35}
 
@@ -474,7 +479,7 @@ func _process(dt: float) -> void:
 	var ld := sd if sd.y > 0.03 else Vector3(-sd.x, maxf(-sd.y, 0.12) + 0.3, -sd.z).normalized()
 	if ld.y < 0.14: ld.y = 0.14; ld = ld.normalized()
 	sun.look_at_from_position(ld * 100.0, Vector3.ZERO, Vector3.UP)
-	sun.light_color = sc
+	sun.light_color = sc; sun.visible = true
 	sun.light_energy = lerpf(a[4], b[4], t) * 0.92 * (1.0 - rain * 0.45) * L.sun + W.flash * 1.4
 	env.ambient_light_color = (a[5] as Color).lerp(b[5], t)
 	env.ambient_light_energy = lerpf(0.46, 0.8, night) + W.flash * 0.9
@@ -488,7 +493,8 @@ func _process(dt: float) -> void:
 	RenderingServer.global_shader_parameter_set("night", night)
 	RenderingServer.global_shader_parameter_set("wet", wetness)
 	RenderingServer.global_shader_parameter_set("cam_pos", cam_pos)
-	dome.position = cam_pos
+	dome.position = cam_pos; water.visible = realms.here == 0; if grass: grass.visible = realms.here == 0
+	if realms.here > 0: realms.shade(self, dt, top, hor)
 	if Game.playing: _air(bi, dt)
 	for s in spinners: s[0].transform.basis = s[3] * Basis(s[1], fmod(gt * s[2], TAU))
 
