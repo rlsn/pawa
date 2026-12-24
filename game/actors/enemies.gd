@@ -108,7 +108,7 @@ func kill(e: Enemy, by: int) -> void:
 	if e.def.get("split", false) and e.rig.k > 0.7 and e.level >= 0:
 		for i in 2:
 			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6, -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false
-	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, e.position + Vector3.UP * 0.1 if not e.flying else Combat.I._floor(e.position), b[0], 0.75, float(b[1]), b[2]])
+	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, Combat.I._under(e.position) + Vector3.UP * 0.1 if e.position.x < 1900.0 else Combat.I._floor(e.position) if e.flying else e.position + Vector3.UP * 0.1, b[0], 0.75, float(b[1]), b[2]])
 	if e.camp >= 0:
 		var c: Dictionary = camps[e.camp]; c.left -= 1
 		if c.left <= 0 and c.live: Net.cast_all("camp", [e.camp, CAMP_REST])

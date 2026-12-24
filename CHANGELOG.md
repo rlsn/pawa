@@ -6,7 +6,7 @@
 - The build page shows the weather. Hover over it to see what it does, how long it lasts, what comes next and which of your perks help.
 - Every new game starts differently. Your two powers get random modules, and their potentials roll their own numbers, but everybody starts about as strong. The museum shows the range.
 - You start with an empty bag.
-- Fixed: Rain Dance struck in mid-air when you cast it there. It now strikes the ground below you. Lightning, stars and lava bombs no longer land on the tip of a pole or over the edge of a roof.
+- Fixed: Rain Dance struck in mid-air when you cast it there. It now strikes the ground below you. Lightning, stars and lava bombs no longer land on the tip of a pole or over the edge of a roof or a cliff. When a monster hits you in the air or dies there, the blast that follows goes off on the ground below.
 
 ## 0.4.0
 

@@ -356,8 +356,9 @@ const FIRST_DPS := [40.0, 52.0]      # left, right: everybody starts about as st
 const FIRST_OFF := 0.12
 ## The left one always reaches far. The right one is slower and heavier, and may be for close up.
 const FIRST_SHOTS := [["spark", "nail", "card", "ball", "frost", "laser", "hubcap", "flare"], ["nade", "buck", "fire", "sign", "bowl", "bees", "slash", "bat", "pan", "chair", "lunge"]]
-const FIRST_MODS := ["dmg", "crit", "m_fire", "m_ice", "m_tox"]          # good with anything
-const FIRST_FLY := ["fast", "home", "bounce", "pierce", "big", "spiral", "sine", "m_wet"]      # only with something that flies
+const FIRST_MODS := ["dmg", "crit"]                                     # good with anything
+const FIRST_ELEMS := ["m_fire", "m_ice", "m_tox"]                       # only without an element of its own: water and ice put out a fire
+const FIRST_FLY := ["fast", "home", "bounce", "pierce", "big"]          # only with something that flies. Nothing that makes it miss
 
 static func starter(right: bool, rng: RandomNumberGenerator) -> Power:
 	## A small power nobody else has: its own potential, one kind of shot and perhaps something that changes it.
@@ -365,7 +366,7 @@ static func starter(right: bool, rng: RandomNumberGenerator) -> Power:
 	for shot_try in 12:
 		var s: String = FIRST_SHOTS[i][rng.randi() % FIRST_SHOTS[i].size()]; var m := Mods.get_mod(s); var flies: bool = m.kind != "laser" and not Mods.melee(m)
 		for fill in 24:
-			var sl := []; var more: Array = FIRST_MODS + (FIRST_FLY if flies else [])
+			var sl := []; var more: Array = FIRST_MODS + (FIRST_FLY if flies else []) + (FIRST_ELEMS if m.e == 0 else [])
 			if rng.randf() < 0.5: sl.append(more[rng.randi() % more.size()])
 			for k in rng.randi_range(1, most - sl.size()): sl.append(s if k == 0 or right or rng.randf() < 0.65 else FIRST_SHOTS[0][rng.randi() % FIRST_SHOTS[0].size()])
 			var p := Power.new(Mods.roll_starter(rng, right), sl); var r := p.rate()

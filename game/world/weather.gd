@@ -212,13 +212,14 @@ func _aim(ev: String, p: Node3D) -> void:
 
 func _surface(x: float, z: float, r: float) -> float:
 	## Where something falling here lands: on the ground, on the water, or on a roof that is wide enough. NAN on the tip of a
-	## pole or over an edge, where the circle would hang in the air.
+	## pole or over an edge or a cliff, where the circle would hang in the air.
 	var g := World.I.height(x, z); var y := g if x > 1900.0 else maxf(World.I.ground_ray(Vector3(x, g, z), 60.0, 62.0), 0.0); var high := y - maxf(g, 0.0) > 1.0
-	if x < 1900.0 and not high: return y
-	for k in 6:
-		var qx := x + cos(k * TAU / 6.0) * r * 0.85; var qz := z + sin(k * TAU / 6.0) * r * 0.85
+	for k in 8:
+		var qx := x + cos(k * TAU / 8.0) * r * 0.85; var qz := z + sin(k * TAU / 8.0) * r * 0.85
 		if x > 1900.0:
-			if World.I.blocked(qx, qz): return NAN
+			if World.I.blocked(qx, qz) or World.I.height(qx, qz) < y - 2.0: return NAN
+		elif not high:
+			if maxf(World.I.height(qx, qz), 0.0) < y - 2.0: return NAN      # a cliff. Uphill the circle follows the ground
 		else:
 			var h := World.I.height(qx, qz); if absf(maxf(World.I.ground_ray(Vector3(qx, h, qz), 60.0, 62.0), 0.0) - y) > 1.2: return NAN
 	return y

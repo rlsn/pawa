@@ -717,7 +717,7 @@ func s_starters() -> void:
 func s_wxground() -> void:
 	## Whatever falls lands on something, however high the player is, and the whole circle lies on it. So does a Rain Dance.
 	Enemies.I.paused = true; P.god = true; var W := Weather.I; W.set_all("storm"); P.set_physics_process(false); await wait(0.3)
-	var tot := 0; var air := 0; var hang := 0; var roofs := 0; var few := 0; var top := func(x: float, z: float) -> float: return maxf(World.I.ground_ray(Vector3(x, World.I.height(x, z), z), 60.0, 62.0), 0.0)
+	var tot := 0; var air := 0; var hang := 0; var cliff := 0; var roofs := 0; var few := 0; var top := func(x: float, z: float) -> float: return maxf(World.I.ground_ray(Vector3(x, World.I.height(x, z), z), 60.0, 62.0), 0.0)
 	var at := []; for q in World.I.data.poi: if q.p.x < 1900.0: at.append(q.p)
 	for i in 60: at.append(Vector3(randf_range(-1200, 1200), 0, randf_range(-1200, 1200)))
 	for k in at.size():
@@ -726,11 +726,17 @@ func s_wxground() -> void:
 		W.falling.clear(); for i in 6: W._aim("bolt", P)
 		if W.falling.size() < 3 and not W._calm(P.global_position): few += 1
 		for f in W.falling:
+			if range(6).any(func(n): return top.call(f.pos.x + cos(n * TAU / 6) * 2.89, f.pos.z + sin(n * TAU / 6) * 2.89) < f.pos.y - 2.3): cliff += 1
 			var y: float = top.call(f.pos.x, f.pos.z); tot += 1; if absf(f.pos.y - y) > 0.3: air += 1
 			if y - maxf(World.I.height(f.pos.x, f.pos.z), 0.0) > 1.0: roofs += 1; if range(8).any(func(n): return absf(top.call(f.pos.x + cos(n * TAU / 8) * 2.6, f.pos.z + sin(n * TAU / 8) * 2.6) - y) > 2.0): hang += 1
-	check("%d strikes, %d on roofs: none in the air (%d), none over an edge (%d)" % [tot, roofs, air, hang], tot > 200 and air == 0 and hang == 0); check("nearly everywhere finds a spot (%d of %d do not)" % [few, at.size()], few < at.size() * 0.08)
+	check("%d strikes, %d on roofs: none in the air (%d), none over an edge (%d) or a cliff (%d)" % [tot, roofs, air, hang, cliff], tot > 200 and air == 0 and hang == 0 and cliff == 0); check("nearly everywhere finds a spot (%d of %d do not)" % [few, at.size()], few < at.size() * 0.08)
 	W.falling.clear(); W.set_all("clear"); go(0, 330); var g := World.I.height(0, 330)
 	for up in [0.0, 12.0, 90.0]: var u := Combat.I._under(Vector3(0, g + up + 1.0, 330)); check("Rain Dance from %d m up strikes the ground" % up, absf(u.y - g) < 0.4)
+	var cl: Vector2 = Geo.REALMS[1].c; var gap := Vector3.ZERO
+	for i in 400: var q := Vector3(cl.x + randf_range(-150, 150), 70, cl.y + randf_range(-150, 150)); if World.I.blocked(q.x, q.z): gap = q; break
+	check("between the islands it strikes the clouds", gap != Vector3.ZERO and absf(Combat.I._under(gap).y - Geo.BED) < 1.0)
+	Combat.I.clear(); Enemies.I.spawn("bug", Vector3(6, g + 5.0, 330), -1.6, -1, ["spit"]); await wait(0.1); var bug: Enemy = Enemies.I.units[-1]; bug.position = Vector3(6, World.I.height(6, 330) + 5.0, 330); bug.take(9999.0, 0, Vector3.ZERO, 0); await wait(0.1)
+	check("a bug shot in mid-leap bursts on the ground (%d)" % Combat.I.teles.size(), Combat.I.teles.size() == 1 and absf(Combat.I.teles[0].pos.y - World.I.height(6, 330)) < 0.5); Combat.I.clear()
 	check("over the sea it strikes the water", Combat.I._under(Vector3(1270, 60, 1270)).y >= 0.0); P.global_position = Vector3(0, g + 9.0, 330); P.velocity = Vector3.ZERO; equip(0, ["dance"], {"mana": 400}); Game.ui.close_all(); P.pitch = -0.35; await wait(0.2); await snap()
 	P.set_physics_process(true); P.bot = {"fire0": true}; P.velocity = Vector3.UP * 14.0; await wait(0.22); await snap(); P.bot = {"x": false}; await wait(1.0); await snap()
 
