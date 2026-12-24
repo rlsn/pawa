@@ -9,26 +9,28 @@
 - The weather is spelled out when it changes, then only its picture stays. The compass points at one boss, the next one. World boss progress appears when one falls and is always on the map. A boss shows the build it is casting instead of all three. Empty drink slots are gone, and what you pick up in a fight takes one line.
 - Chinese uses one word for one thing: 核心 for potentials, 冷却 for recharge, 出手间隔 for cast delay.
 
+## 0.4.2
+
 **Fighting**
 - Instant shots hit whatever the crosshair is on, flying monsters included. Boss charges, mirrors, dodges and several hits from one blast all count the way they look.
 - Hostile shots have a dark outline, and ground warnings follow slopes instead of sinking into them.
 - Wind-ups, roars and horns come from a direction and are never drowned out. The rest of the fight gets quieter for them.
 - Being rammed hurts again and being pulled in pulls. Marks on the ground push nobody, a lane hits inside its lines only, and what burns shows its true edge from the first moment to the last, in red when it is theirs. Your fire and theirs no longer cancel each other out.
-- You can see why: no mana or a failed condition for each hand, a ring while a dash protects you, a mark for each state on monsters and bosses, armour, blocks and immunity in a word, what is eating at you when nothing hits you, one number for a volley and one a second for burning and poison.
-- Rain soaks bosses too. A guided lightning bolt takes its mark along.
+- You can see why: no mana, recharging or a condition for each hand, a ring while a dash protects you, a mark for each state on monsters and bosses, armour, blocks and immunity in a word, what is eating at you when nothing hits you, one number for a volley and one a second for burning and poison.
+- Rain soaks bosses too. A guided lightning bolt takes its mark along. The weather says in a few words what it does, all the time.
 - Leaving a run really ends it. Nothing from the old world follows you into the next one.
 
 **Powers and money**
-- The editor explains itself. Point at a module to read whether it works, works in part or does nothing, and why, straight from the engine that casts it.
+- The editor explains itself. Every module is marked as working, working in part or doing nothing, with the reason and the rule behind it, straight from the engine that casts it. The four basic rules stay on screen.
 - After each change it says why the damage went up or down: damage a round, how long a round takes, and whether the mana keeps up.
-- More than one number: one target, a group of five, and how long the mana lasts. Splitting, returning and exploding shots are counted properly now.
+- More than one number: one target, a group of five, the first round, and how long the mana lasts. Splitting, returning and exploding shots are counted properly now.
 - Several of the same shot at once can be told apart: the number appears at the muzzle, they are drawn side by side while flying exactly as before, and every trigger goes off visibly. The lines in the editor branch for each copy, and the reasons say which copy took which module along.
 - The practice room shows predicted next to measured damage, says why they differ, and can line up a group of five dummies.
 - You can undo changes, and the editor works from the keyboard.
 - Loops, draws and refunds follow one set of rules, and large builds keep their shots.
 - The rules now work the way most people expect. A module and all it leads to are paid together or skipped together, triggers and their loads included, and a condition that fails takes the whole group out. Recharge counts from anywhere in the row, longer as well as shorter. What stands last goes on at the start of the row, copies and added triggers too, but Everyone, Now stays inside it. Copies only weaken themselves. "Every Other" takes turns only when it is really asked. A piercing shot that explodes does so at the first target it hits, once, and flies on. Nothing splits or grows thorns in mid-air any more.
 - Modules do what they say: Cryo Burst freezes at once, Exit Interview ends what it should through armour, Personal Space and Do Not Disturb stop lasers and lightning, shock runs on through wet monsters, Short Circuit jumps to others only, Pay to Win charges once and only for shots that do damage, Homing adds up, and lightning no longer counts its lifetime twice.
-- The editor lists what no damage number counts, says how often mana fails a module, and tells you when something costs more than the pool holds. A shuffled power promises the same wherever its modules lie.
+- The editor lists what no damage number counts, shows how often mana and conditions allow a cast, and tells you when something costs more than the pool holds. A shuffled power promises the same wherever its modules lie.
 - Fixed: a condition could swallow the block of the condition after it. Refresh ignored its limit of 12 times a second. Blood Drive did not heal from blasts, fire on the ground or bees. Blasts of lasers, lightning, Updraft, Popcorn and Orbital Strike never crit and ignored Half-Life. Donate Plasma was free inside a trigger. The gnome of Lawn Enforcement fired seven times instead of six.
 - The blood bank pays less each time you use it in a row, and says how many HP it takes.
 - Texts and rules agree: coins you drop when you go down come back by themselves, bosses give their perk once, and arcades are free. Scrapping, an empty drink slot, Unstuck while it is not ready and a shop that does not answer all say what happened.
