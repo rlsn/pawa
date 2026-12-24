@@ -32,6 +32,7 @@ add("Chaotic", "potential"); keys.pop("%s %s", None)
 game = read("core/game.gd")
 for m in re.finditer(r'\["([A-Z][^"]*)", ' + STR + ", [{C]", game): add(m[1], "perk/drink"); add(m[2], "perk/drink")
 geo = read("world/geo.gd")
+for x in re.findall(STR, re.search(r"HINT := \[(.*?)\]\n", read("world/realms.gd"))[1]) + re.findall(STR, " ".join(re.findall(r'\["", ("(?:Log out|LOG OUT)[^\]]*)\]', read("world/pois.gd")))): add(x, "hidden place")
 for n in ("BIOME_NAME", "BIOME_SUB"): [add(x, "place") for x in re.findall(STR, re.search(n + r" := \[(.*?)\]", geo)[1])]
 for x in re.findall(r'"n": ' + STR, geo): add(x, "place")
 for n in ("BOSS_NAME", "BOSS_SUB"): [add(x, "boss") for x in re.findall(r'": ' + STR, re.search(n + r" := \{(.*?)\}", geo)[1])]

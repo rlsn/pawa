@@ -82,7 +82,8 @@ func copy(p: Combat.Proj, dir: Vector3) -> void:
 		return
 	if not "pid" in c.src or c.src.pid < 0: return
 	var id: int = c.src.pid
-	if Fx.I.now < rested.get(id, -1.0): if c.auth: Fx.number(p.pos, 0, Color("ff8af4"), false, Loc.t("Still rendering"))
+	if Fx.I.now < rested.get(id, -1.0):
+		if c.auth: Fx.number(p.pos, 0, Color("ff8af4"), false, Loc.t("Still rendering"))
 	else:
 		rested[id] = Fx.I.now + COPY_WAIT; if decoys.has(id): decoys[id].queue_free()
 		var d := Decoy.new(); d.pname = Game.name_of(id); d.rig = Look.of(c.src); d.add_child(d.rig); add_child(d); var f := Vector3(dir.x, 0, dir.z).normalized() if absf(dir.y) < 0.98 else Vector3.FORWARD

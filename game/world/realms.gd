@@ -113,7 +113,7 @@ func _arrive() -> void:
 	var P := Game.player; var from := Geo.realm_at(P.global_position.x, P.global_position.z); var to := going; var v := P.velocity; calm = 4.0; air = 1.0
 	if to > 0:
 		ensure(to); P.global_position = entry(to); P.yaw = 0.0; P.velocity = [Vector3.ZERO, Vector3(0, 14, -6), Vector3.ZERO, Vector3(0, -7, -4)][to]; P.pitch = -0.1
-		if not Game.tut.has("realm%d" % to): Game.did("realm%d" % to); Game.save(); Game.toast(Loc.t(["", "You found a place that is on no map", "You found a place that is on no map", "You found a place that is on no map"][to]), Geo.BIOME_COLOR[Geo.REALMS[to].b], "map", Loc.t(HINT[to]))
+		if not Game.tut.has("realm%d" % to): Game.did("realm%d" % to); Game.save(); Game.toast(Loc.t("You found a place that is on no map"), Geo.BIOME_COLOR[Geo.REALMS[to].b], "map", Loc.t(HINT[to]))
 	else:
 		var g: Vector3 = Geo.REALMS[from].gate
 		match from:
@@ -205,7 +205,7 @@ func _glow(dt: float) -> void:
 	var who := Game.players(); var i := 0
 	for p in who:
 		if i >= 6: break
-		var g := glows(p); var l: OmniLight3D = lamps[i]; l.visible = true; l.position = p.global_position + Vector3(0, 2.3, 0); l.omni_range = 13.0 + 21.0 * g; l.light_energy = 0.75 + 1.15 * g; l.light_color = Color("ffe2b8"); i += 1
+		var g := glows(p); var l: OmniLight3D = lamps[i]; l.visible = true; l.position = p.global_position + Vector3(0, 2.3, 0); l.omni_range = 15.0 + 23.0 * g; l.light_energy = 0.8 + 1.9 * g; l.light_color = Color("ffe2b8"); i += 1
 	while i < 6: lamps[i].visible = false; i += 1
 	var pr := Combat.I.projs; var k := 0; var n := pr.size()
 	for j in range(n - 1, maxi(n - 24, -1), -1):

@@ -115,8 +115,11 @@ func tap(k: Key) -> void:
 func s_music() -> void:
 	## Stand in every biome in turn and listen: the right record, at a sensible loudness, never silence.
 	P.god = true; Enemies.I.paused = true; Sfx.start_music(); var cap := AudioEffectCapture.new(); cap.buffer_length = 6.0; AudioServer.add_bus_effect(0, cap); Game.settings.vol = 0.8; Game.settings.music = 0.6; Sfx.apply_volume(); Fx.I.set_process(true)
-	for b in Geo.B.size():
-		var p: Vector2 = Geo.CITY if b == Geo.B.CITY else Geo.town(b).p; go(p.x, p.y, 1.0); await wait(5.4); cap.clear_buffer(); await wait(1.2); var f := cap.get_buffer(cap.get_frames_available()); var e := 0.0; var pk := 0.0
+	var part := 0; for a in OS.get_cmdline_user_args(): if a.begins_with("--r="): part = int(a.trim_prefix("--r="))      # three parts, to listen to at the same time
+	for b in range(part * 5, mini(part * 5 + 5, Geo.B.size())):
+		if b >= Geo.MAIN: _realm(b - Geo.MAIN + 1)
+		else: var p: Vector2 = Geo.CITY if b == Geo.B.CITY else Geo.town(b).p; go(p.x, p.y, 1.0)
+		await wait(5.4); cap.clear_buffer(); await wait(1.2); var f := cap.get_buffer(cap.get_frames_available()); var e := 0.0; var pk := 0.0
 		for q in f: e += q.x * q.x; pk = maxf(pk, absf(q.x))
 		e = sqrt(e / maxi(f.size(), 1)); check("%s plays %s (rms %.3f, peak %.2f)" % [Geo.BIOME_NAME[b], Sfx.TUNES[b], e, pk], Sfx.tune[Sfx.deck] == b and Sfx.gain[Sfx.deck] > 0.95 and Sfx.gain[1 - Sfx.deck] == 0.0 and e > 0.008 and pk < 0.95)
 
@@ -303,6 +306,30 @@ func s_headhunter() -> void: World.I.tod = 0.78; await _boss("headhunter", [3.0,
 func s_innerpeace() -> void: await _boss("innerpeace", [3.0, 5.5, 8.0], 9.0)
 func s_burnrate() -> void: await _boss("burnrate", [3.0, 5.5, 8.0], 9.0)
 func s_bluescreen() -> void: World.I.tod = 0.9; await _boss("bluescreen", [3.0, 5.5, 8.0], 9.0)
+
+func s_realmsigs() -> void:
+	## What the three hidden bosses leave behind, and what helps you to get to them.
+	Enemies.I.paused = true; P.god = true; go(-40, 330); P.yaw = 0.0; P.pitch = -0.08; P.bot = {"x": 1}; await wait(0.3); var S := Sigs.I
+	var goal := [null]; var cast := func(id: Array) -> void: var o := P.center() + Vector3.UP * 0.4; P.send([0, _tree(id), o, P.look_dir() if goal[0] == null else (goal[0].center() - o).normalized(), randi(), 1.0, 1.0, 1.0, 0.0, 0.0], {})
+	# fine print
+	var a := _mob(Vector3(0, 0, -9)); a.maxhp = 1e5; a.hp = 1e5; goal[0] = a; await wait(0.05)
+	cast.call(["fineprint", "laser"]); await _hold(0.2); var d1 := a.maxhp - a.hp; cast.call(["laser"]); cast.call(["laser"]); await _hold(0.4); var d2 := a.maxhp - a.hp; await _hold(1.6); check("nothing is charged early", is_equal_approx(a.maxhp - a.hp, d2)); await _hold(1.3)
+	check("Fine Print: %d, then %d in all, and the bill makes it %d" % [d1, d2, a.maxhp - a.hp], absf((a.maxhp - a.hp) - d2 * 1.4) < 2.5 or d2 * 1.4 - (a.maxhp - a.hp) < 0.0); await _hold(3.4); var d3 := a.maxhp - a.hp; await _hold(0.5); check("one contract at a time, and it ends", is_equal_approx(d3, a.maxhp - a.hp)); await snap()
+	# legacy code
+	goal[0] = null
+	S.past.clear(); Combat.I.projs.clear(); cast.call(["pulse"]); cast.call(["nail"]); Combat.I.projs.clear(); cast.call(["legacycode"]); var ran := Combat.I.projs.map(func(p): return p.d.id); check("Legacy Code runs the last two: %s" % [ran], ran.has("pulse") and ran.has("nail") and ran.size() == 2)
+	check("at 70%% damage (%s)" % [Combat.I.projs.map(func(p): return snappedf(p.dmg / p.d.d, 0.01))], Combat.I.projs.all(func(p): return is_equal_approx(p.dmg, p.d.d * 0.7)))
+	Combat.I.projs.clear(); cast.call(["dmg", "legacycode"]); check("modifiers in front of it count", Combat.I.projs.all(func(p): return p.dmg > p.d.d * 0.75)); Combat.I.projs.clear(); cast.call(["legacycode"]); check("it never runs itself", Combat.I.projs.size() == 2)
+	# deepfake
+	Combat.I.projs.clear(); Enemies.I.clear(); pinned.clear(); S.rested.clear(); cast.call(["decoy"]); check("a copy stands there", S.decoys.has(P.pid)); var m := _mob(Vector3(-6, 0, -12)); m._retarget(); check("monsters go for the copy", m.target is Sigs.Decoy)
+	cast.call(["pulse"]); check("it repeats your shot at half damage", Combat.I.projs.size() == 2 and is_equal_approx(Combat.I.projs[0].dmg, Combat.I.projs[1].dmg * 0.5)); await _hold(0.3); await snap(); cast.call(["decoy"]); check("the next one has to wait", S.rested[P.pid] < Fx.I.now + Sigs.COPY_WAIT - 0.2)
+	var y := P.global_position; cast.call(["blink"]); await _hold(0.1); check("a copied Blink moves only you, once (%.0f m)" % P.global_position.distance_to(y), P.global_position.distance_to(y) < 13.5)
+	await _hold(7.2); check("after 7 s it is gone", S.decoys.is_empty()); m._retarget(); check("and they turn back to you", m.target == P); Enemies.I.clear(); pinned.clear()
+	# light and flippers
+	_realm(2, Vector3(-16, 0, 122)); await wait(0.6); check("it is dark here", Realms.I.dark(P.global_position)); await snap(); var l0: float = Realms.I.lamps[0].omni_range; cast.call(["flare"]); await wait(1.6); check("the flare burns", Realms.I.flares.size() == 1); await snap()
+	equip(1, ["p_glow"]); await wait(0.2); check("Glow Stick: %.0f m becomes %.0f m" % [l0, Realms.I.lamps[0].omni_range], Realms.I.lamps[0].omni_range > l0 + 10.0); await snap()
+
+func _tree(ids: Array) -> Array: var w := Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.1, "rech": 0.1, "mana": 9999, "regen": 999, "cap": 12, "spread": 0.0, "always": "", "affix": {}}, ids); return w.cast()
 
 func s_terms() -> void: await _boss("terms", [3.0, 5.5, 8.0], 9.0)
 func s_legacy() -> void: await _boss("legacy", [3.0, 5.5, 8.0], 9.0)

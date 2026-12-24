@@ -6,7 +6,7 @@ var pi := 0
 var last := {}
 var mus: Array[AudioStreamPlayer] = []      # two decks of [tune, fight layer], then the boss
 var deck := 0; var tune := [-1, -1]; var gain := [0.0, 0.0]; var boss_gain := 0.0; var stay := 0.0
-const TUNES := ["plains", "forest", "snow", "desert", "toxic", "island", "city", "grave", "zen", "lava", "void"]      # by biome
+const TUNES := ["plains", "forest", "snow", "desert", "toxic", "island", "city", "grave", "zen", "lava", "void", "cloud", "cave", "deep"]      # by biome
 var heat := 0.0
 var started := false
 

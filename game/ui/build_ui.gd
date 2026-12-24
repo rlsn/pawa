@@ -274,6 +274,7 @@ static func sample(id: String) -> Array:
 	if with.has(id): return with[id]
 	if id in ["reach", "grease", "punch", "follow", "near"]: return [id, "bat"]
 	if id == "p_melee" or id == "p_guard": return [id, "bat"]
+	if id == "legacycode": return ["pulse", "nade", id]
 	if id == "refresh": return ["x3", "spark", "nail", id]
 	if m.has("copy"): return ["spark", "nail", id]
 	return [id, "spark", "spark"]
