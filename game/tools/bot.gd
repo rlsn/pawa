@@ -398,6 +398,7 @@ func _borders() -> void:
 		P.global_position = Vector3(g.x + cos(k) * 5.0, g.y - 30.0 - k, g.z + sin(k) * 5.0); var d := Vector3(cos(k * 1.7), 0, sin(k * 1.7)); var b := P.fx.blink_to(d); n += 1; out += int(b != Vector3.INF and Geo.pit(b.x, b.z) > Geo.PIT)
 		var was := P.global_position; P.teleport(was + d * 25.0, true); out += int(P.global_position.y > was.y + 3.0 or Geo.pit(P.global_position.x, P.global_position.z) > Geo.PIT)
 	check("no blink out of the shaft (%d of %d did)" % [out, n * 2], out == 0)
+	P.global_position = Vector3(g.x - 8.0, g.y - 6.0, g.z); var hill := Vector3(g.x + 36.0, World.I.ground(g.x + 36.0, g.z) + 9.0, g.z); P.teleport(hill, true); check("but a bolt shot out of its mouth takes you along", P.global_position.distance_to(hill) < 1.0)
 	go(g.x + Geo.PIT + 4.0, g.z); await wait(0.3); var foot := Realms.spot(2, Vector3(0, 0.2, 190)); var m := Enemies.I.spawn("mole", foot, 5.0); m.target = P; for k in 30: m.blink_t = 0.0; m._blink(0.1, 5.0)
 	check("a mole does not blink up to you", Geo.where(m.position) == 2); Enemies.I.despawn(m)
 	var a3 := Geo.hidden(3); var mid := Vector3(a3.p.x, 0, a3.p.y - 20.0); check("the sea floor is where it is past the edge of the map too (%.0f m)" % World.I.height(mid.x, mid.z, -40.0), World.I.height(mid.x, mid.z, -40.0) < -60.0)
@@ -406,7 +407,7 @@ func _borders() -> void:
 	for k in 12:
 		var u := Vector2.from_angle(k * TAU / 12); var q := c + u * 226.0; if World.I.height(q.x, q.y, -5.0) > -7.0: continue
 		var e := Enemies.I.spawn("shark", Vector3(q.x, -5.0, q.y), 5.0); dn += 1; for t in 200: e._physics(Vector3(u.x, 0.6, u.y) * 9.0, 0.05); if e.position.y > Geo.DIVE_Y or not Geo.deep(e.position.x, e.position.z): bad += 1; break
-	check("fish stay in the sea (%d of %d left it)" % [bad, dn], bad == 0 and dn > 5); Enemies.I.clear(); var f := Enemies.I.spawn("fake", Vector3(c.x, 2.0 - 3.0, c.y), 5.0); check("and start in it", f.position.y < Geo.DIVE_Y); Enemies.I.clear()
+	check("fish stay in the sea (%d of %d left it)" % [bad, dn], bad == 0 and dn > 5); Enemies.I.clear(); var f := Enemies.I.spawn("fake", Vector3(c.x, 3.0, c.y), 5.0); check("and start in it", f.position.y < Geo.DIVE_Y); Enemies.I.clear()
 	var far := c.normalized() * Player.EDGE; var thrown := 0.0
 	for s in [-1.0, 1.0]: for k in 30:
 		var q := far.rotated(s * k * 0.012); P.global_position = Vector3(q.x, -1.0, q.y); P.velocity = Vector3(q.x, 0, q.y).normalized() * 9.0; var o := P.global_position; await get_tree().physics_frame; await get_tree().physics_frame; thrown = maxf(thrown, o.distance_to(P.global_position))
@@ -879,7 +880,7 @@ func s_wxground() -> void:
 		W.falling.clear(); for i in 6: W._aim("bolt", P)
 		if W.falling.size() < 3 and not W._calm(P.global_position): few += 1
 		for f in W.falling:
-			if range(6).any(func(n): return top.call(f.pos.x + cos(n * TAU / 6) * 2.89, f.pos.z + sin(n * TAU / 6) * 2.89) < f.pos.y - 2.3): cliff += 1
+			if range(6).any(func(n): return top.call(f.pos.x + cos(n * TAU / 6) * 2.89, f.pos.z + sin(n * TAU / 6) * 2.89) < f.pos.y - 2.3): cliff += 1; print("  over a cliff: ", f.pos, ", the pit ", int(Geo.pit(f.pos.x, f.pos.z)), " m away, around it ", range(6).map(func(n): return snappedf(top.call(f.pos.x + cos(n * TAU / 6) * 2.89, f.pos.z + sin(n * TAU / 6) * 2.89) - f.pos.y, 0.1)))
 			var y: float = top.call(f.pos.x, f.pos.z); tot += 1; if absf(f.pos.y - y) > 0.3: air += 1
 			if y - maxf(World.I.height(f.pos.x, f.pos.z, f.pos.y), 0.0) > 1.0: roofs += 1; if range(8).any(func(n): return absf(top.call(f.pos.x + cos(n * TAU / 8) * 2.6, f.pos.z + sin(n * TAU / 8) * 2.6) - y) > 2.0): hang += 1
 	check("%d strikes, %d on roofs: none in the air (%d), none over an edge (%d) or a cliff (%d)" % [tot, roofs, air, hang, cliff], tot > 200 and air == 0 and hang == 0 and cliff == 0); check("nearly everywhere finds a spot (%d of %d do not)" % [few, at.size()], few < at.size() * 0.08)

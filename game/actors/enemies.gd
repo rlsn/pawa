@@ -65,7 +65,7 @@ func apply_camps(l: Array) -> void: for a in l: camps[a[0]].until = Time.get_tic
 func spawn(type: String, p: Vector3, level: float, elite := -1, deck := [], camp := -1) -> Enemy:
 	## Host only.
 	if deck.is_empty(): deck = BossDB.roll(rng, type.substr(5), int(Geo.boss_level(type.substr(5)) * 0.55)) if type.begins_with("boss:") else EnemyDB.build_deck(rng, type, level, elite)
-	if Geo.deep(p.x, p.z) and p.y < 1.0: p.y = minf(p.y, Geo.DIVE_Y - 1.5)      # whoever lives in the sea starts in it
+	if Geo.deep(p.x, p.z) and (p.y < 1.0 or type == "fake"): p.y = minf(p.y, Geo.DIVE_Y - 1.5)      # whoever lives in the sea starts in it
 	next_id = next_id % 60000 + 1
 	while by_id.has(next_id): next_id += 1
 	var party := 0             # health follows who is here to fight it, not who is in the room

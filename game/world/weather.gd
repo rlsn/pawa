@@ -215,8 +215,8 @@ func _surface(x: float, z: float, r: float, at: float) -> float:
 	## pole or over an edge or a cliff, where the circle would hang in the air.
 	var hid := Geo.realm_at(x, z, at) > 0; if not hid and Geo.pit(x, z) < Geo.PIT + r + 6.0: return NAN
 	var g := World.I.height(x, z, at); var y := g if hid else maxf(World.I.ground_ray(Vector3(x, g, z), 60.0, 62.0), 0.0); var high := y - maxf(g, 0.0) > 1.0
-	for k in 8:
-		var qx := x + cos(k * TAU / 8.0) * r * 0.85; var qz := z + sin(k * TAU / 8.0) * r * 0.85
+	for k in 24:
+		var qx := x + cos(k * TAU / 24.0) * r * 0.85; var qz := z + sin(k * TAU / 24.0) * r * 0.85
 		if hid:
 			if World.I.blocked(qx, qz, at) or World.I.height(qx, qz, at) < y - 2.0: return NAN
 		elif not high:
