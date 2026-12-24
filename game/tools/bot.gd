@@ -39,7 +39,7 @@ func _ready() -> void:
 				r.rotation.y = PI - 0.4 if page < 2 else 0.5; row.append(r)
 			c.look_at_from_position(Vector3(0, 2.7, 11.6), Vector3(0, 2.5, 0)); await wait(0.3); await snap(); for r in row: r.queue_free()
 		finish(); return
-	if scene in ["newgame", "rhost", "rjoin", "shophost", "shopjoin", "bosshost", "bossjoin"]: await call("s_" + scene); finish(); return
+	if scene in ["newgame", "rhost", "rjoin", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin"]: await call("s_" + scene); finish(); return
 	if scene == "roofs":
 		var m := get_parent(); m.ui.menu.visible = false; m.set_process(false); m.hero.rotation.y = 0.5
 		# where could the hero stand? A flat roof, room for the camera behind, a skyline ahead (-z, a little to the left)
@@ -391,9 +391,72 @@ func s_victory() -> void:
 	Game.add_perk("vamp"); Game.ui._done(); await wait(4.0); check("victory screen", Game.won and Game.ui.over.visible); await snap(); Game.ui._done(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; await wait(0.3); check("world resumes", not get_tree().paused)
 
 func s_weather() -> void:
-	World.I.rain = 1.0; World.I.rain_target = 1.0; World.I.wetness = 1.0; Enemies.I.paused = true; go(20, 160); P.yaw = 0.0; P.pitch = 0.0; await wait(1.6); await snap()
-	World.I.rain = 0.0; World.I.rain_target = 0.0; go(234, -780); P.yaw = 0.0; await wait(1.6); await snap()
-	World.I.tod = 0.9; go(-395, 400); P.yaw = 0.0; await wait(1.6); await snap(); World.I.tod = 0.4; go(59, 800); P.yaw = 0.6; await wait(1.6); await snap()
+	## Every kind of weather where it belongs, once.
+	Enemies.I.paused = true; P.god = true; var spots := {"rainbow": [0, 330], "spores": [-300, 300], "blizzard": [330, -760], "devils": [-560, -30], "acid": [-130, -560], "happy": [90, 760], "clock": [425, 330], "blood": [-740, 400], "float": [-560, -640], "ash": [360, -330], "packet": [800, 0]}
+	for k in Weather.K:
+		var at: Array = spots.get(k, [0, 330]); World.I.tod = 0.4; go(at[0], at[1]); Weather.I.set_all(k); P.yaw = 0.4 if k != "blood" else 0.5; P.pitch = 0.05; if k == "rainbow": P.yaw = 1.7; P.pitch = 0.25
+		if k in ["storm", "ash", "stars", "spores", "devils"]: for i in 3: Weather.I._aim(Weather.K[k].ev[0], P)
+		var low := 999.0; for i in 45: await wait(0.1); low = minf(low, Engine.get_frames_per_second())
+		print("%s: at least %d fps" % [k, low]); await snap()
+
+func _took(dmg: float, el: int) -> float:
+	P.god = false; P.hp = P.max_hp; P.iframe = 0.0; P.hurt_t = 0.0; P.hurt(dmg, el, Vector3.ZERO, null); P.god = true; P.burn = 0.0; P.tox = 0.0; return P.max_hp - P.hp
+
+func _wx(k: String) -> void: Weather.I.set_all(k); await wait(0.15)
+
+func s_wxrules() -> void:
+	## What each kind of weather promises, and the perks against it.
+	Enemies.I.paused = true; P.god = true; Game.perks = []; go(0, 330); await wait(0.5); var W := Weather.I
+	for k in Weather.K: check("%s has an icon and words" % k, Icons.ART.has("w_" + k) and Weather.K[k].d != "")
+	for b in 11: check("%s: its own weather, and clear skies" % Geo.BIOME_NAME[b], Weather.odds(b).has(Weather.OWN[b]) and Weather.odds(b).has("clear"))
+	await _wx("clear"); check("clear: shock does 20", is_equal_approx(_took(20.0, 4), 20.0))
+	await _wx("storm"); check("storm: the same shock does 30", is_equal_approx(_took(20.0, 4), 30.0)); check("storm: plain damage is the same", is_equal_approx(_took(20.0, 0), 20.0))
+	var e := Enemies.I.spawn("dummy", P.global_position + Vector3(0, 0, -8), 0.0, -1, [""]); await wait(0.6); check("monsters are soaked", e.st & Mods.WET != 0 and P.wet_t > 0.0)
+	Game.perks = ["soles"]; Game.touch(); Game.powers[0].mana = 0.0; check("Rubber Soles: no damage, mana back", _took(20.0, 4) == 0.0 and Game.powers[0].mana > 10.0); Game.perks = []; Game.touch()
+	W._on_event(0, ["bolt", P.global_position, 0, 0.0]); P.god = false; P.hp = P.max_hp; await wait(1.4); check("lightning hurts (%d HP left)" % P.hp, P.hp < P.max_hp - 15.0); P.god = true
+	Game.perks = ["umbrella"]; Game.touch(); W._on_event(0, ["bolt", P.global_position, 0, 0.0]); P.god = false; P.hp = P.max_hp; await wait(1.4); check("Umbrella: it bounces off", P.hp >= P.max_hp - 0.5); P.god = true
+	Game.perks = ["rod"]; Game.touch(); var th := Enemies.I.spawn("thug", P.global_position + Vector3(6, 0, -6), 0.0); W._aim("bolt", P); check("Lightning Rod: it goes for the monster", W.falling[-1].by == P.pid and W.falling[-1].pos.distance_to(th.global_position) < 6.0 or W.falling[-1].pos.distance_to(e.global_position) < 6.0); await wait(1.4); Game.perks = []; Game.touch()
+	await _wx("acid"); check("acid: 20 becomes 26", is_equal_approx(_took(20.0, 0), 26.0)); Game.perks = ["shots"]; Game.touch(); P.hp = 50.0; P.god = false; P.iframe = 0.0; P.hurt(20.0, 8, Vector3.ZERO, null); P.god = true; check("Allergy Shots: poison heals", P.hp > 55.0); Game.perks = []; Game.touch()
+	await _wx("heat"); check("heat: fire does 40% more", is_equal_approx(_took(20.0, 1), 28.0)); Game.perks = ["spf"]; Game.touch(); check("SPF 5000: none", _took(20.0, 1) == 0.0); Game.perks = ["chaser"]; Game.touch(); check("Storm Chaser: +25%", is_equal_approx(Game.dmg_mult(), 1.25)); await _wx("clear"); check("Storm Chaser rests in the sun", is_equal_approx(Game.dmg_mult(), 1.0)); Game.perks = []; Game.touch()
+	var tops := []
+	for k in ["clear", "float"]:
+		await _wx(k); await wait(0.6); var y := P.global_position.y; var most := 0.0; P.jbuf = 0.14
+		for i in 25: await wait(0.05); most = maxf(most, P.global_position.y - y)
+		tops.append(most); await wait(1.6)
+	check("Letting Go: jump %.1f m, usually %.1f" % [tops[1], tops[0]], tops[1] > tops[0] * 1.8)
+	await _wx("gale"); W.ang.fill(0.0); await wait(0.3); var x := P.global_position.x; P.jbuf = 0.14; await wait(0.9); check("gale: a jump drifts %.1f m" % (P.global_position.x - x), P.global_position.x - x > 1.0)
+	equip(0, ["spark"], {"spread": 0.0}); Combat.I.projs.clear(); P.send([2, [{}, [[Mods.get_mod("spark").i, 0, 0.0, null]], []], P.center() + Vector3.UP * 4.0, Vector3(0, 0, -1), 5, 1.0, 1.0, 1.0, 0.0, 0.0], {}); await wait(0.5); check("gale: shots drift", Combat.I.projs.is_empty() or Combat.I.projs[0].vel.x > 3.0)
+	await _wx("packet"); Combat.I.projs.clear(); var n := 0; for i in 200: Combat.I.projs.clear(); Combat.I.cast(Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, i, 1.0, 1.0, 1.0, 0.0, 0.0], false, P), [{}, [[Mods.get_mod("spark").i, 0, 0.0, null]], []], P.center(), Vector3.UP); n += 1 if Combat.I.projs.size() == 1 else (100 if Combat.I.projs.size() == 2 else 10000)
+	check("packet loss: %d lost, %d doubled of 200" % [n / 10000, n % 10000 / 100], n / 10000 > 20 and n % 10000 / 100 > 35)
+	await _wx("blizzard"); P.god = false; P.hp = P.max_hp; P.cold = 0.0; await wait(4.4); check("blizzard: standing still freezes (chill %.2f, %d HP)" % [P.chill, P.hp], P.chill > 0.7 and P.hp < P.max_hp); Combat.I.add_zone("fire", P.global_position + Vector3(5, 0, 0), 2.0, 6.0, 0.0); await wait(3.4); check("a fire warms you up (cold %.1f)" % P.cold, P.cold < 1.0); P.god = true
+	await _wx("blood"); P.hp = 50.0; Game.on_hit(false, 100.0); check("blood moon: dealing damage heals", P.hp >= 53.9); th = Enemies.I.spawn("thug", P.global_position + Vector3(9, 0, 0), 0.0); th.hp = 5.0; P.god = false; P.iframe = 0.0; P.hurt(10.0, 0, Vector3.ZERO, th); P.god = true; check("blood moon: so does being a monster", th.hp > 10.0)
+	await _wx("devils"); P.velocity = Vector3.ZERO; W._on_event(0, ["devil", P.global_position - Vector3(5, 0, 4), 0, 0.0]); var hi := P.global_position.y; var top := hi; for i in 40: await wait(0.06); top = maxf(top, P.global_position.y)
+	check("whirlwind: up %.1f m" % (top - hi), top - hi > 6.0)
+	await _wx("clear"); W.at_biome = 0; Net.to_host("wxask", [0, "storm"]); check("Rain Dance brings a storm", W.kind[0] == "storm" and W.left[0] <= 45.0)
+	for b in 11: W.left[b] = 0.0
+	await wait(0.1); check("it moves on by itself", W.kind[0] != "storm" and W.left[0] > 60.0)
+
+func s_wxhost() -> void:
+	## Pairs with s_wxjoin.
+	Game.room_save = "user://rooms_h.json"; DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); Weather.I.change(0, "storm", 60.0)
+	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty())); await wait(6.0)
+	Weather.I.change(3, "devils", 50.0); await wait(1.0); Net.leave()
+
+func s_wxjoin() -> void:
+	Game.room_save = "user://rooms_j.json"; await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; go(4, 334); check("the friend walks into the same storm", await _until(func(): return Weather.I.here == "storm")); check("with the same time left (%d s)" % Weather.I.left[0], Weather.I.left[0] < 60.0 and Weather.I.left[0] > 40.0)
+	check("lightning falls here too", await _until(func(): return not Weather.I.falling.is_empty())); await snap(); check("a change arrives", await _until(func(): return Weather.I.kind[3] == "devils"))
+	check("the host leaves, we carry on", await _until(func(): return Net.is_host)); Weather.I.left[0] = 0.0; await wait(0.2); check("and the weather still turns", Weather.I.kind[0] != "storm")
+
+func s_wxmuseum() -> void:
+	## Every weather on its pedestal, then the HUD, the map and the practice room.
+	var m := get_parent(); m.to_title(); await wait(0.4); var u: Ui = Game.ui; u.open_museum(); await wait(1.0); var ks := Weather.K.keys(); var from := 0 if OS.get_environment("HALF") != "2" else 9
+	for id in ks.slice(from, from + 9): u.museum._go("wx", id); await wait(0.45); await snap()
+	if from > 0: return
+	u.museum._go("perk", "umbrella"); await wait(0.4); await snap(); u.museum._go("wx", "storm"); u.museum._try(); await wait(3.0); await snap(); u.open_pause(); await wait(0.5); await snap(); m.to_title(); u.close_museum()
+	m.start("solo", ""); await wait(0.6); P = Game.player; P.bot = {"x": false}; go(0, 330); Weather.I.change(0, "gale"); await wait(1.0); await snap(); u.open_map(false); u.map.hover = "bio0"; u.map.kb = true; await wait(0.5); await snap(); u.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func s_ui() -> void:
 	## Every screen once, for reviewing a language or a restyle.

@@ -43,6 +43,7 @@ func stops() -> Array:
 	if not Game.practice: a.append(["look", "Your look", Loc.t("Clothes, hair, hats and colours"), func(): ui.open_look()])
 	a.append(["settings", "Settings", Loc.t("Controls, sound, graphics, language"), func(): _side("settings")])
 	a.append(["unstuck", "Unstuck", Loc.t("Back to the last safe place"), func(): ui.close_all(); Game.player.respawn()])
+	if Game.practice: a.append(["wx", "Change the weather", Loc.f("Now: {0}", [Loc.t(Weather.K[Weather.I.here].n)]), func(): var l := Weather.K.keys(); Weather.I.set_all(l[(l.find(Weather.I.here) + 1) % l.size()])])
 	if Game.practice: a.append(["quit", "Leave the practice room", Loc.t("Back to the museum. Nothing here is saved"), func(): ui.on_quit.call()]); return a
 	a.append(["quit", "Save and quit", Loc.t("Rejoin while the room is open to keep your things") if Net.online else Loc.t("Back to the title screen"), func(): ui.on_quit.call()])
 	return a

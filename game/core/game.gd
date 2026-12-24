@@ -29,6 +29,9 @@ const PERKS := {
 	"chute": ["Golden Parachute", "Hold jump to glide. In the air, mana refills twice as fast.", {}], "space": ["Social Distancing", "Enemy shots bend away from you. The ones that still hit hurt 30% more.", {}],
 	"block": ["Ad Blocker", "Blocks one hit completely. Ready again 10 seconds later.", {}], "letter": ["Strongly Worded Letter", "Getting hit fires eight homing bolts at whoever is near.", {}],
 	"copay": ["Copay", "Half of every hit is paid in coins, 2 for each HP.", {}], "style": ["Style Points", "Monsters you kill while in the air drop three times the coins.", {}],
+	"soles": ["Rubber Soles", "Shock can't hurt you. Lightning that hits you, or nearly does, fills your mana instead.", {}], "rod": ["Lightning Rod", "In a thunderstorm, lightning goes for the monster nearest to you, twice as hard.", {}],
+	"shots": ["Allergy Shots", "Toxic can't hurt you. Half of what it would have done heals you.", {}], "spf": ["SPF 5000", "Fire and lava can't hurt you, and burning monsters take 25% more damage from you.", {}],
+	"umbrella": ["Umbrella", "Whatever falls from the sky bounces off: rain, acid, stars, lightning and lava. You never get wet or freeze in a blizzard.", {}], "chaser": ["Storm Chaser", "In any weather but clear skies you deal 25% more damage and run 15% faster.", {}],
 	"second": ["Second Opinion", "Choose another perk now. Every boss gives you two from here on.", {}], "mystery": ["Mystery Box", "Gives you two random perks.", {}],
 }
 const META_PERKS := ["second", "mystery"]      # only about choosing perks, so they mean nothing in the practice room
@@ -233,7 +236,8 @@ func stat(k: String) -> float: return _pas.get(k, 0.0)
 func has(k: String) -> bool: return k in perks
 func has_perk(id: int, k: String) -> bool: return k in (perks if player and id == player.pid else peer_perks.get(id, []))
 func max_hp() -> float: return (100.0 + hearts * 25.0 + stat("hp")) * (0.5 if has("allin") else 1.0)
-func dmg_mult() -> float: return (1.0 + stat("dmg")) * (1.6 if buff.rage > 0.0 else 1.0) * (2.0 if has("allin") else 1.0)
+func dmg_mult() -> float: return (1.0 + stat("dmg")) * (1.6 if buff.rage > 0.0 else 1.0) * (2.0 if has("allin") else 1.0) * (1.25 if chasing() else 1.0)
+func chasing() -> bool: return has("chaser") and Weather.I.here != "clear"
 func shot_add() -> Dictionary:
 	## What perks do to every shot you fire. It travels with the cast, so everyone sees the same thing.
 	var a := {}
@@ -341,7 +345,8 @@ func on_hit(crit: bool, dmg: float) -> void:
 	did("hit")
 	hitmark.emit(crit); if practice: _hits.append([0.0, dmg])
 	stats.best = maxf(stats.best, dmg)
-	if stat("steal") > 0.0: player.heal(dmg * stat("steal"), false)
+	var st: float = stat("steal") + Weather.K[Weather.I.here].get("bite", 0.0)
+	if st > 0.0: player.heal(dmg * st, false)
 
 func on_kill(e: Enemy, by: int) -> void:
 	if by == Net.my_id and stats.kills >= 2: did("kill")
@@ -417,7 +422,7 @@ func _peer_in(id: int) -> void:
 	event(Loc.f("{0} joined", [name_of(id)]), Color("8dffb0"))
 	Net.send_to(id, "build", [build_of(Net.my_id), perks]); send_look(id)
 	if Net.is_host:
-		Net.send_to(id, "world", [{"tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": poi.opened, "rain": World.I.rain_target, "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}])
+		Net.send_to(id, "world", [{"tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": poi.opened, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}])
 		Net.send_to(id, "items", [drops.items.map(func(o): return [o.p, o.it, o.id])])
 		Enemies.I.sync_to(id)
 
@@ -450,7 +455,7 @@ func _on_look(f: int, a: Array) -> void:
 
 func _on_world(_f: int, a: Array) -> void:
 	var d: Dictionary = a[0]
-	World.I.tod = d.tod; World.I.rain_target = d.rain
+	World.I.tod = d.tod; Weather.I.apply(d.get("wx", []))
 	sigs = d.get("sigs", {}); bosses_down = d.bosses        # play in the host's world; your own save keeps its own progress
 	World.I.apply_prop_sync(d.props)
 	poi.opened = d.opened; poi.refresh(); poi.apply_shops(d.get("shops", {})); Enemies.I.apply_camps(d.get("camps", []))
@@ -475,7 +480,6 @@ func _process(dt: float) -> void:
 	if _build_dirty > 0.0:
 		_build_dirty -= dt
 		if _build_dirty <= 0.0: Net.send_all("build", [build_of(Net.my_id), perks])
-	if Net.is_host and randf() < dt / 150.0: World.I.rain_target = 1.0 if World.I.rain_target < 0.5 and randf() < 0.4 else 0.0
 
 func _notification(w: int) -> void:
 	if w == NOTIFICATION_WM_CLOSE_REQUEST and playing: save()

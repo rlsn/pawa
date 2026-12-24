@@ -93,6 +93,7 @@ func practice(what: String, id: String, pot := {}) -> void:
 		"mod": Game.powers[0].set_pot(Mods.pot_base(6, 3)); Game.powers[0].set_slots(BuildUi.sample(id)); Game.touch(); open_build()
 		"pot": Game.powers[0].set_pot(pot); Game.touch(); open_build()
 		"perk": if not id in Game.META_PERKS: Game.toggle_perk(id)
+		"wx": Weather.I.set_all(id); Game.target("thug")
 	if what == "perk": open_build(); build.filter = BuildUi.PERKS
 
 func open_look() -> void: var from := menu.mode; menu.visible = false; looks.open(from)

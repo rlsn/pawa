@@ -47,6 +47,7 @@ const F_DECEL := 8388608
 const F_SPEED := 16777216
 const F_REAP := 33554432       # more boss signatures
 const F_COPY := 67108864
+const F_WX := 134217728        # takes on the weather
 
 const TRIG_HIT := 1
 const TRIG_TIMER := 2
@@ -176,6 +177,7 @@ static func _build() -> void:
 	_add("short", "Short Circuit", Z, 2, 40, "A shock blast that arcs on to four more monsters.", {"s": 0.0, "l": 0.0, "x": 5.0, "xd": 36.0, "e": ZAP, "kind": "boom", "arc": 4, "c": Color("b7a0ff"), "cd": 0.2, "k": 5.0})
 	_add("camp", "Campfire", Z, 0, 22, "A circle of fire that burns for 6 s.", {"d": 12.0, "s": 0.0, "l": 6.0, "r": 4.0, "e": FIRE, "kind": "zone", "zone": "fire", "c": Color("ff9a3d"), "cd": 0.15, "rt": 0.2})
 	_add("popcorn", "Popcorn", Z, 1, 38, "Ten small pops, all over the place.", {"s": 0.0, "l": 0.0, "r": 6.0, "x": 2.6, "xd": 17.0, "kind": "popcorn", "c": Color("fff0b8"), "cd": 0.25, "k": 4.0})
+	_add("dance", "Rain Dance", Z, 3, 120, "Calls a thunderstorm over the biome you are in for 45 s. It strikes everybody.", {"kind": "wxask", "v": "cloud", "c": Color("b7a0ff"), "cd": 0.5, "rt": 1.5})
 	_add("cloud", "Personal Raincloud", Z, 2, 55, "Soaks what is below for 8 s and strikes it with lightning.", {"d": 15.0, "s": 0.0, "l": 8.0, "r": 7.0, "p": 99, "e": ZAP, "kind": "cloud", "v": "cloud", "c": Color("8fa8d8"), "cd": 0.2, "rt": 0.4})
 	_add("well", "Crowd Control", Z, 2, 45, "Drags every monster nearby into one spot for 4 s.", {"d": 3.0, "s": 0.0, "l": 4.0, "r": 10.0, "p": 99, "kind": "well", "v": "well", "c": Color("c77dff"), "cd": 0.2, "rt": 0.4})
 	_add("nest", "Beehive", Z, 2, 50, "Lets out an angry bee twice a second, for 6 s.", {"d": 6.0, "s": 0.0, "l": 6.0, "e": TOX, "p": 99, "kind": "nest", "v": "nest", "c": Color("ffcf33"), "cd": 0.2, "rt": 0.4})
@@ -247,6 +249,7 @@ static func _build() -> void:
 	_add("blood", "Donate Plasma", M, 2, 0, "Costs 3 HP per cast. Damage x1.7.", {"m": {"dmul": 1.7, "fl": F_BLOOD}})
 	_add("gold", "Pay to Win", M, 2, 4, "Costs 2 coins per projectile. +34 damage.", {"m": {"dmg": 34.0, "fl": F_GOLD}})
 	_add("chaos", "Mystery Flavour", M, 0, 3, "Random element each cast. +7 damage.", {"m": {"dmg": 7.0, "fl": F_CHAOS}})
+	_add("wxrep", "Weather Report", M, 1, 6, "+8 damage. Takes on the element of the weather around you: shock in a thunderstorm, ice in a blizzard.", {"m": {"dmg": 8.0, "fl": F_WX}})
 	_add("glass", "Unhinged", M, 3, 20, "Damage x2.2, spread +14.", {"m": {"dmul": 2.2, "spread": 14.0}, "cd": 0.08})
 	_add("omg", "Main Character", M, 4, 35, "Damage x3, size x1.5, homing.", {"m": {"dmul": 3.0, "size": 1.5, "home": 5.0}, "cd": 0.2})
 	_add("rc_up", "Kickback", M, 0, 10, "+9 m/s recoil. Aim down to fly.", {"m": {"rec": 9.0}})
@@ -318,6 +321,7 @@ static func _build() -> void:
 	_add("p_hard", "Hard Hat", S, 1, 0, "-15% damage taken.", {"pas": {"armor": 0.15}})
 	_add("p_heal", "Chicken Soup", S, 1, 0, "Regenerate 1.5 HP per second.", {"pas": {"hps": 1.5}})
 	_add("p_gold", "Side Hustle", S, 1, 0, "+30% coins.", {"pas": {"gold": 0.3}})
+	_add("p_layer", "Layered Clothing", S, 1, 0, "35% less damage from fire, ice, shock and toxic.", {"pas": {"eres": 0.35}})
 	_add("p_dash", "Espresso", S, 2, 0, "Dash recharges 40% faster.", {"pas": {"dash": 0.4}})
 	_add("p_crit", "Horoscope", S, 2, 0, "+10% crit on everything. The stars insist.", {"pas": {"crit": 0.1}})
 
