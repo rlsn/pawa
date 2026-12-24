@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+
+**Random maps**
+- When you start a new world you choose its map: Classic, the one everybody knows, or Random. On a random map the nine regions between Mellow Springs and Pawa City trade places, and with the place each one gets its level. So the bosses come in another order every time, and any region can be the second stop or the last one before the city.
+- Land, roads, camps, lootboxes and launch pads are new as well. Landmarks move along with their region, and so does the way down to the hidden cave. Pawa City itself always looks the same.
+- Monsters keep their nature but fit the level they live at. Every region can be reached without crossing a harder one.
+- Friends who join play on the same map, saves remember theirs, and the room list says which rooms are on a random map. Worlds you already have stay as they are.
+
 ## 0.5.2
 
 - Fixed: the delay and recharge shown on a power left out what its modules add or take off. Now they are the waits you really get, green when shorter than the potential alone and orange when longer. The arc at the crosshair also shows long delays, not only the recharge.

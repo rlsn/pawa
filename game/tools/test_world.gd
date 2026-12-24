@@ -7,13 +7,20 @@ var fails := 0
 func check(t: String, ok: bool) -> void: print("  ", "ok   " if ok else "FAIL ", t); if not ok: fails += 1
 
 func _init() -> void:
-	var a := OS.get_cmdline_user_args(); if a.is_empty(): _map(load("res://data/world.res"), true); print(fails, " failures"); quit(fails); return
+	var a := OS.get_cmdline_user_args(); if a.is_empty(): _map(load("res://data/world.res"), true); await _same(); print(fails, " failures"); quit(fails); return
 	var turned := []; var marks := {}
 	for sd in range(int(a[0]), int(a[1]) + 1):
 		var g := WorldGen.new(sd); if not await g.land(): turned.append(sd); continue
 		var d := await g.finish(); print("map ", sd, ": ", " > ".join(Geo.ARENAS.map(func(q): return Geo.B.keys()[q.b]))); _map(d, false)
 		check("a way down to The Backlog, on dry land in The Crunch, away from everything", _gate(d, g)); check("no two maps are the same", not marks.has(g.mark())); marks[g.mark()] = true
 	print("turned down before anybody saw them: ", turned); check("most numbers give a good map", turned.size() * 2 <= int(a[1]) - int(a[0]) + 1); Geo.shuffle(0); print(fails, " failures"); quit(fails)
+
+func _same() -> void:
+	## The generator still makes the map that ships, and the same number always makes the same map.
+	var o: WorldData = load("res://data/world.res"); var g := WorldGen.new(0); await g.land(); var d := await g.finish()
+	check("the classic map comes out as it was", o.heights == d.heights and o.block == d.block and o.boxes == d.boxes and o.props.hash() == d.props.hash() and o.kit.hash() == d.kit.hash())
+	var marks := []; for sd in [5, 6, 5]: g = WorldGen.new(sd); await g.land(); await g.finish(); marks.append(g.mark())
+	check("the same number, the same map; another number, another one", marks[0] == marks[2] and marks[0] != marks[1]); Geo.shuffle(0); check("and the classic order is back", Geo.ARENAS[1].boss == "hermit" and Geo.REALMS[2].gate.x == 532.0)
 
 func _gate(d: WorldData, g: WorldGen) -> bool:
 	var q: Vector3 = Geo.REALMS[2].gate; var p := Vector2(q.x, q.z)
