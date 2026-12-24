@@ -16,7 +16,7 @@ class Proj:
 	var home := 0.0; var kb := 2.0; var crit := 0.05; var chain := 0; var split := 0; var size := 1.0
 	var trig := 0; var tt := 0.0; var sub = null
 	var hit := {}; var dead := false; var tick := 0.0; var trail := 0.0; var tgt: Node3D; var retgt := 0.0
-	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0
+	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var did := false
 
 class Zone:
 	var kind: String; var pos: Vector3; var r: float; var ttl: float; var life: float; var dmg: float; var c: Dictionary; var node: MeshInstance3D; var tick := 0.0; var mirror := false
@@ -262,7 +262,7 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 	var last := from; var lastn := -dir
 	var bounces := p.bounce
 	var pierce := p.pierce
-	var excl: Array[RID] = []
+	var excl: Array[RID] = []; var had := hits.size()
 	var ended := false
 	for _i in 24:
 		var h := _ray(from, from + dir * left, (1 | 8 | 4) if c.team == 0 else (1 | 8), excl)
@@ -292,6 +292,7 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 	Fx.sparks(last, p.col, 7, 9.0, 0.3)
 	if p.xr > 0.0: explode(last, p.xr, p.xd, p.el, c, p.kb, p.col)
 	element_at(last, 1.0, p.el, p)
+	if Game.practice and c.team == 0: Game.lab_end(p.did or hits.size() > had, p.org, last if ended else Vector3.INF)
 	p.vel = dir
 	if p.trig != 0: _trigger(p, last + lastn * 0.25, dir.bounce(lastn) if lastn != -dir else dir)
 
@@ -572,7 +573,7 @@ func _strike(p: Proj, e: Node3D, dir: Vector3, at: Vector3, mult := 1.0, fx := t
 func _damage(p: Proj, e: Node3D, dmg: float, kb: Vector3, at: Vector3) -> void:
 	if p.fl & Mods.F_FAR: dmg *= 1.0 + minf(p.age * 1.1, 1.8)
 	if p.fl & Mods.F_SPEED: dmg *= 1.0 + minf(p.vel.length(), 200.0) * 0.01
-	raw_damage(e, dmg, p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0))
+	p.did = true; raw_damage(e, dmg, p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0))
 
 func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0) -> void:
 	if not c.auth or e.dead: return
@@ -597,7 +598,7 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 
 func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 	if p.dead: return
-	p.dead = true
+	p.dead = true; var had := hits.size()
 	var c := p.c
 	var dir := p.vel.normalized() if p.vel.length() > 0.1 else p.dirv
 	match p.d.kind:
@@ -635,6 +636,7 @@ func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 			var m2 := p.m.duplicate(); m2.erase("split"); m2["dmul"] = m2.get("dmul", 1.0) * 0.42; m2["size"] = m2.get("size", 1.0) * 0.8
 			var v := (dir.bounce(n) if on == null else dir).rotated(Vector3.UP, (k - (p.split - 1) * 0.5) * 0.6)
 			_spawn(c, m2, p.d, [p.d.i, 0, 0.0, null], p.pos + n * 0.3, v.normalized(), 9)
+	if Game.practice and c.team == 0 and p.depth < 3: Game.lab_end(p.did or hits.size() > had, p.org, p.pos if p.age >= p.life else Vector3.INF)
 	if p.trig != 0: _trigger(p, p.pos + n * 0.25, dir.bounce(n) if on == null and n != Vector3.UP else (dir if on else dir.bounce(n)))
 
 func _half(p: Proj, k: float) -> Dictionary: var m := p.m.duplicate(); m.erase("split"); m["dmul"] = m.get("dmul", 1.0) * k; return m

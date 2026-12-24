@@ -223,7 +223,7 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	pw.cond.low = hp < max_hp * 0.5; pw.cond.air = not is_on_floor(); pw.cond.mob = near >= 3; pw.cond.swarm = Combat.I.projs.reduce(func(n, p): return n + int(p.c.team == 0 and p.c.auth), 0) >= 12
 	var before := pw.mana
 	var tree := pw.cast()
-	fire_t = 0.0
+	fire_t = 0.0; if Game.practice: Game.lab_cast(i, pw)
 	if tree.is_empty():
 		if pw.has_cards() or pw._starved: Sfx.play("fizzle", -14.0)
 		return

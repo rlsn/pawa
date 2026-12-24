@@ -221,5 +221,55 @@ func _init() -> void:
 		if seen.size() < 190: same += 1
 	ok("potential rolls stay in range and know their type", bad, 0); ok("same type, different rolls", same, 0)
 	ok("starters have no type", [Mods.pot_type(Mods.starter_potential(false)), Mods.pot_type(Mods.starter_potential(true))], [{}, {}])
+	_why()
 	print("modules: ", Mods.order.size(), "  checks: ", n, "  failures: ", fails)
 	quit(1 if fails else 0)
+
+# ---- what the editor tells you about a build
+func _at(slots: Array, o := {}) -> Power: var p := Mods.starter_potential(false).duplicate(); p.merge(o, true); return Power.new(p, slots)
+func _codes(p: Power, i: int) -> Array: return Why.look(p)[i].why.map(func(w): return w[0])
+func _tells(name: String, slots: Array, i: int, st: int, code: String, o := {}) -> void:
+	var p := _at(slots, o); var l: Dictionary = Why.look(p)[i]; ok("why: %s (%s)" % [name, l], [l.st, code in _codes(p, i)], [st, true])
+
+func _why() -> void:
+	const RICH := {"mana": 2000, "regen": 900, "cap": 12}
+	# order matters, and why
+	ok("why: three orders of the same modules", [["dmg", "spark", "spark"], ["spark", "dmg", "spark"], ["spark", "spark", "dmg"]].map(func(s): return snappedf(_at(s).sustained().dmg, 0.1)), [56.0, 61.0, 60.0])
+	_tells("the last delay hides behind the recharge", ["dmg", "spark", "spark"], 2, Why.WORKS, "cd_free"); ok("why: the first cast pays for its delay", _codes(_at(["dmg", "spark", "spark"]), 0), ["ok"])
+	_tells("a modifier at the end borrows the first shot", ["spark", "spark", "dmg"], 2, Why.WORKS, "borrow"); ok("why: and says which", Why.look(_at(["spark", "spark", "dmg"]))[2].why[0], ["borrow", 0]); _tells("the borrowed one plays twice", ["spark", "spark", "dmg"], 0, Why.WORKS, "lent")
+	# more modules, less damage
+	var a := _at(["spark", "spark", "fire"]).sustained(); var b := _at(["spark", "spark", "fire", "fire"]).sustained(); var parts := Why.split(a, b); var sum: float = parts.reduce(func(n, q): return n + q[3], 0.0)
+	ok("why: a second fireball costs damage", [snappedf(a.dmg, 0.1), snappedf(b.dmg, 0.1)], [88.7, 87.9]); ok("why: the causes add up", absf(sum - (b.dmg - a.dmg)) < 0.001, true)
+	ok("why: more a round, but slower and short of mana", parts.map(func(q): return [q[0], int(signf(q[3]))]), [["round", 1], ["time", -1], ["keep", -1]])
+	for k in [2, 3]: _tells("a fireball that cannot be paid", ["spark", "spark", "fire", "fire"], k, Why.PARTLY, "mana")
+	_tells("a modifier that starves its own shot", ["pierce", "fire"], 0, Why.PARTLY, "short_mana"); _tells("more than the pool holds", ["nuke", "spark"], 0, Why.NOT, "mana_big")
+	# small number, good module
+	_tells("bounce", ["bounce", "spark", "spark"], 0, Why.WORKS, "does"); ok("why: what bounce does", Why.look(_at(["bounce", "spark", "spark"]))[0].why[0], ["does", "bounce"]); _tells("pierce", ["pierce", "spark", "spark"], 0, Why.WORKS, "crowd")
+	var l := _at(["laser", "laser"]).sustained(); ok("why: a laser goes through three of the group", [snappedf(l.dmg, 0.1), snappedf(l.pack / l.dmg, 0.1)], [50.4, 3.0])
+	var sp: Dictionary = Power.estimate(pw(["split", "spark"]).cast()); ok("why: splitting hits again", snappedf(sp.dmg / 10.5, 0.01), 2.26)
+	# modules that do nothing where they are
+	_tells("faster than the recharge", ["quick", "spark"], 0, Why.NOT, "cd_lost"); _tells("recharge in an early cast", ["rech", "spark", "spark"], 0, Why.PARTLY, "rt_early", RICH); ok("why: recharge in the last cast", _codes(_at(["spark", "rech", "spark"], RICH), 1), ["ok"])
+	_tells("divide at the end", ["spark", "dup3"], 1, Why.NOT, "div_end", RICH); _tells("nothing to copy", ["spark", "sigma"], 1, Why.NOT, "copy_none", RICH); _tells("trigger without a shot", ["spark", "add_t"], 1, Why.NOT, "trig_none", RICH); _tells("trigger with nothing to set off", ["spark_t"], 0, Why.PARTLY, "load_none", RICH)
+	_tells("a condition that does not hold", ["if_low", "dmg", "spark"], 1, Why.PARTLY, "cond"); _tells("every other cast", ["if_alt", "dmg", "spark"], 1, Why.PARTLY, "cond_some", RICH); _tells("cut off by Refresh", ["x2", "spark", "refresh", "nail"], 3, Why.NOT, "cut", RICH)
+	_tells("the same thing twice", ["phase", "phase", "spark"], 1, Why.NOT, "dup", RICH); _tells("but once is fine", ["phase", "phase", "spark"], 0, Why.WORKS, "does", RICH); _tells("homing on a laser", ["home", "laser"], 0, Why.NOT, "deaf", RICH); _tells("speed on a blast", ["fast", "boom"], 0, Why.PARTLY, "deaf_part", RICH)
+	_tells("past the limit in part", ["omg", "omg", "omg", "omg", "spark"], 3, Why.PARTLY, "cap_part", RICH); _tells("past the limit", ["omg", "omg", "omg", "omg", "glass", "spark"], 4, Why.NOT, "cap", RICH); _tells("critical beyond certain", ["crit2", "crit2", "crit2", "crit", "spark"], 3, Why.NOT, "crit_full", RICH); _tells("critical up to certain", ["crit2", "crit2", "crit2", "spark"], 2, Why.PARTLY, "cap_part", RICH)
+	_tells("64 shots", ["div10", "div10", "spark"], 2, Why.PARTLY, "many_shots", RICH); _tells("dividing past 100", ["div10", "div10", "dup2", "spark"], 2, Why.PARTLY, "div_cap", RICH); _tells("the other branch", ["if_alt", "dmg", "if_else", "nail", "if_end", "spark"], 3, Why.PARTLY, "else", RICH)
+	for q in [["copies of copies", ["omega", "omega", "omega", "spark"], "deep"], ["400 modules", ["div10", "div10", "omega", "dmg", "dmg", "dmg", "dmg", "dmg", "dmg", "dmg", "dmg", "spark"], "many_plays"]]: var p := _at(q[1], RICH); ok("why: " + q[0], range(q[1].size()).any(func(i): return q[2] in _codes(p, i)), true)
+	_tells("a blast that comes late", ["pierce", "fire"], 0, Why.PARTLY, "blast_late", RICH); _tells("full pool", ["mana", "spark"], 0, Why.NOT, "full", RICH)
+	# telling changes nothing, and never runs out of words
+	var rng := RandomNumberGenerator.new(); rng.seed = 5; var all := Mods.order.filter(func(id): return not Mods.db[id].get("hidden", false)); var bad := []; var seen := {}
+	for n2 in 700:
+		var row := []; for k in 1 + rng.randi() % 9: row.append(all[rng.randi() % all.size()])
+		var o := {"mana": 60 + rng.randi() % 900, "regen": 10 + rng.randi() % 300, "cap": 10, "casts": 1 + rng.randi() % 2, "shuffle": rng.randf() < 0.2}; var p := _at(row, o); p.other = ["spark", "dmg", "boom"]
+		var q := [p._sim(), p._sim()]; q[1].tell = true
+		for c in 6:
+			var t := [str(q[0].cast()), str(q[1].cast())]; if t[0] != t[1] or q[0].mana != q[1].mana or q[0].wait_cast != q[1].wait_cast or q[0].wait_rech != q[1].wait_rech: bad.append(["differs", row])
+			for s in q: s.tick(maxf(s.wait_cast, s.wait_rech))
+		var s := p.sustained(); if absf(s.round / s.time * s.keep - s.dmg) > 0.01 * maxf(s.dmg, 1.0) and s.round > 0.01: bad.append(["does not add up", row])
+		if s.pack < s.dmg - 0.01: bad.append(["a group takes less than one", row, s.pack, s.dmg])
+		var w := Why.look(p)
+		for i in row.size():
+			if not w.has(i) or w[i].why.is_empty(): bad.append(["no word on", row, i]); continue
+			for r in w[i].why: seen[r[0]] = true; if not Why.SAYS.has(r[0]): bad.append(["unknown", r])
+			if w[i].st != Why.WORKS and w[i].why[0][0] == "ok": bad.append(["no reason", row, i])
+	ok("why: 700 random builds", bad.slice(0, 4), []); print("reasons met: %d of %d, not met: %s" % [seen.size(), Why.SAYS.size(), Why.SAYS.keys().filter(func(k): return not seen.has(k))])

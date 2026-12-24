@@ -64,7 +64,7 @@ var fresh := {}                # new since the editor was last looked at
 var stats := {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0}
 var won := false
 var tut := {}                  # first-steps checklist, by id
-var settings := {"sens": 1.0, "vol": 0.8, "music": 0.6, "quality": 2, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "full": true, "keys": {}}
+var settings := {"sens": 1.0, "vol": 0.8, "music": 0.6, "quality": 2, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "why": true, "full": true, "keys": {}}
 
 # session
 var player: Player
@@ -246,9 +246,14 @@ var immortal := true
 var _keep := {}
 var _hits: Array = []          # [time, damage] of the last seconds
 var dps_now := 0.0; var dps_best := 0.0
+var _ends: Array = []          # [age, hit something, fell short of the target] for every shot that ended lately
+var _held := [99.0, 99.0]      # since each power was last fired
+var _busy := 0.0               # seconds of holding the trigger without a break
+var _dry := [false, false]     # has it run out of mana since then
+var group: Array = []          # the five dummies standing together
 
 func enter_practice() -> void:
-	poi.refund_all(); drops.bank(); save(); _keep = {"save": _pack(), "fresh": fresh.duplicate()}; practice = true; immortal = true; _hits = []; dps_now = 0.0; dps_best = 0.0
+	poi.refund_all(); drops.bank(); save(); _keep = {"save": _pack(), "fresh": fresh.duplicate()}; practice = true; immortal = true; _hits = []; dps_now = 0.0; dps_best = 0.0; lab_reset()
 	Mods.get_mod("spark"); inv = {}; pots = []; perks = []; owed = 0; fresh = {}; bosses_down = {}; gold = 0
 	for id in Mods.order: if not Mods.db[id].get("hidden", false): inv[id] = 1
 	for k in drinks: drinks[k] = 9
@@ -268,9 +273,49 @@ func target(id: String) -> void:
 	if id == "dummy": Enemies.I.spawn("dummy", p, 0.0, -1, [""]); Fx.shell(p + Vector3.UP, 3.0, Color.WHITE, 0.3); return
 	Enemies.I.spawn(id, p, 1.5)
 
-func clear_targets() -> void: Enemies.I.clear(); boss = null; boss_changed.emit()
+func clear_targets() -> void: Enemies.I.clear(); group = []; boss = null; boss_changed.emit()
+
+func target_group() -> void:
+	## Five dummies close together, placed the way the group number in the editor assumes.
+	clear_targets(); lab_reset(); var f := player.aim_flat(); var r := f.cross(Vector3.UP).normalized()
+	for q in Power.PACK:
+		var p: Vector3 = player.global_position + f * (Power.RANGE + q.y) + r * q.x; p.y = World.I.height(p.x, p.z); group.append(Enemies.I.spawn("dummy", p, 0.0, -1, [""]))
+	Fx.shell(group[0].center(), 4.0, Color.WHITE, 0.3)
+
+func lab_reset() -> void: _ends = []; _hits = []; _busy = 0.0; _held = [99.0, 99.0]; _dry = [false, false]; dps_now = 0.0; dps_best = 0.0
+func lab_end(hit: bool, from: Vector3, faded: Vector3) -> void:
+	## faded: where a shot ran out, if it did. Short of the nearest target means out of range, past it means a miss.
+	var t := Combat.I.nearest(from, 200.0, 0, {}) if not hit and faded.is_finite() else null
+	_ends.append([0.0, hit, t != null and from.distance_to(faded) < from.distance_to(t.center()) - 1.0])
+func lab_cast(i: int, pw: Power) -> void: _held[i] = 0.0; _dry[i] = _dry[i] or pw._starved
+
+func in_group() -> bool: return group.size() == Power.PACK.size() and group.all(func(e): return is_instance_valid(e) and not e.dead)
+func expected() -> float:
+	## What the editor promises for the powers you are firing, against what stands there.
+	var n := 0.0
+	for i in 2: if _held[i] < 2.5: var s: Dictionary = powers[i].sustained(); n += s.pack if in_group() else s.dmg
+	return n
+
+func gap() -> String:
+	## Why the measured number is not the promised one, or nothing. Only says what was seen happening.
+	var want := expected(); if want < 1.0 or _busy < 3.0: return ""
+	var r := dps_now / want; if r > 0.8 and r < 1.25: return ""
+	var shots := maxf(_ends.size(), 1.0); var far := _ends.filter(func(q): return q[2]).size() / shots; var off := _ends.filter(func(q): return not q[1]).size() / shots
+	if r <= 0.8:
+		if far > 0.25: return "range"
+		if off > 0.25: return "miss"
+		if boss or Enemies.I.units.any(func(e): return not e.is_dummy()): return "armor"
+		return "apart" if in_group() else "luck"
+	if Enemies.I.units.any(func(e): return e.frozen or e.st & (Mods.WET | Mods.ICE)): return "combo"
+	for i in 2: if _held[i] < 2.5 and not _dry[i] and powers[i].sustained().keep < 0.9: return "fresh"
+	if Combat.I.zones.any(func(z): return z.c.team == 0 and z.kind in ["fire", "tox"]): return "ground"
+	return "near" if Enemies.I.units.size() > 1 and not in_group() else "luck"
 
 func _measure(dt: float) -> void:
+	for i in 2: _held[i] += dt; if _held[i] > 2.5: _dry[i] = false
+	_busy = _busy + dt if minf(_held[0], _held[1]) < 2.5 and not ui_open else 0.0
+	for q in _ends: q[0] += dt
+	_ends = _ends.filter(func(q): return q[0] < 4.0)
 	for h in _hits: h[0] += dt
 	_hits = _hits.filter(func(h): return h[0] < 4.0); var sum := 0.0; var old := 1.0
 	for h in _hits: sum += h[1]; old = maxf(old, h[0])
@@ -285,7 +330,7 @@ func recompute() -> void:
 		if PERKS.has(k): for s in PERKS[k][2]: _pas[s] = _pas.get(s, 0.0) + PERKS[k][2][s]
 	for p in powers: if p.tidy != has("filing"): p.tidy = has("filing"); p.reset()
 	if powers.size() == 2: powers[0].other = powers[1].slots; powers[1].other = powers[0].slots
-	for p in powers: p.regen_mult = (1.0 + stat("regen")) * (3.0 if buff.brew > 0.0 else 1.0)
+	for p in powers: p.regen_mult = (1.0 + stat("regen")) * (3.0 if buff.brew > 0.0 else 1.0); p.boost = {"dm": dmg_mult(), "crit": stat("crit")}
 	if player: player.max_hp = max_hp(); player.hp = minf(player.hp, player.max_hp)
 
 func stat(k: String) -> float: return _pas.get(k, 0.0)

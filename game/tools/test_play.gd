@@ -306,3 +306,83 @@ func _alarms() -> void:
 	check("V8 the whole mix stays below clipping (%.1f dB)" % top, top <= 0.0 and top > -40.0)
 	check("V3 the fight steps back for it (%.1f dB)" % AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Sfx")), Sfx.duck > 0.9)
 	await wait(2.0); check("V3 and returns", Sfx.duck == 0.0)
+
+# ------------------------------------------------------------------ what the editor says about a build, against what happens
+func s_explain() -> void:
+	Enemies.I.paused = true; for k in ["dummy", "build", "lab", "test", "guess", "hit"]: Game.did(k)
+	await _words(); Game.ui.close_all(); get_parent().to_title(); await wait(0.4); Game.ui.practice("mod", "spark"); await wait(0.9); P = Game.player; Game.ui.close_all(); var o := open_ground(); go(o.x, o.z); await wait(0.3)
+	Engine.physics_ticks_per_second = 240; Engine.time_scale = 4.0; Engine.max_physics_steps_per_frame = 16      # the same steps, four times as fast
+	await _deaf(o); await _promise(o)
+	Engine.physics_ticks_per_second = 60; Engine.time_scale = 1.0; Engine.max_physics_steps_per_frame = 8; await _gaps(o)
+
+func _words() -> void:
+	## Every sentence in every language is complete, and the panel obeys the keyboard.
+	var b: BuildUi = Game.ui.build; var p: Power = Game.powers[0]; Game.ui.open_build(); await wait(0.3); var bad := []; var n := 0
+	for l in ["en", "zh", "ja"]:
+		get_parent().ui.set_lang(l); await wait(0.1)
+		for row in [["spark", "spark", "dmg"], ["spark", "spark", "fire", "fire"], ["pierce", "fire"], ["quick", "spark", "dup3"], ["if_low", "dmg", "spark"], ["fast", "boom", "nuke"], ["dup3", "spark_t", "rech", "nail"], ["omg", "omg", "omg", "omg", "spark"], ["bounce", "spark", "sigma"]]:
+			p.set_slots(row); Game.touch(); await wait(0.05); var look := Why.look(p)
+			for i in look: for w in look[i].why: var t := WhyUi._line(p, w); n += 1; if t.contains("{") or t.contains("?") or t.strip_edges() == "" or (l != "en" and t == Why.SAYS[w[0]][1]): bad.append([l, w, t])
+	check("E1 %d sentences read well in three languages %s" % [n, bad.slice(0, 3)], bad.is_empty() and n > 60); get_parent().ui.set_lang("en")
+	p.set_slots(["spark", "spark", "fire"]); Game.touch(); await wait(0.1); p.set_slots(["spark", "spark", "fire", "fire"]); Game.touch(); await wait(0.1); var c: Array = b.change[0]
+	check("E2 the last edit is taken apart: %s" % ["; ".join(WhyUi.moved(c[0]).map(func(q): return WhyUi.cause(q) + " " + WhyUi.signed(q[3])))], c.size() == 3 and WhyUi.moved(c[0]).size() == 3 and absf(c[0].reduce(func(a, q): return a + q[3], 0.0) - c[1]) < 0.01 and c[1] < 0.0)
+	b.swap(); check("E2 and moves along when the powers trade places", b.change[1] == c); b.swap()
+	var key := func(k: Key) -> void: var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = true; Input.parse_input_event(e); await wait(0.08)
+	Game.settings.why = true; var w0 := b.why_w(); await key.call(KEY_H); if Game.settings.why: await key.call(KEY_H)
+	check("E5 H puts the explanation away and brings it back", w0 > 200.0 and b.why_w() == 0.0); await key.call(KEY_H); check("E5 and it is remembered", Game.settings.why and JSON.parse_string(Game._pack()).settings.why)
+	b.mouse = Vector2.ZERO; for a in b.areas: if a[1] == "slot" and a[2] == [0, 3]: b.mouse = a[0].get_center()
+	b.still = 0.0; await wait(0.1); check("E1 pointing at a module shows its receipt", b.tip.get("at", []) == [0, 3]); var hit := false; b.mouse = b.why_rect(b.size.x - b.dock_w(), b.size).position + Vector2(200, 60)
+	for i in 6: await key.call(KEY_UP); hit = hit or b._at(b.mouse).size() > 1 and b._at(b.mouse)[1] == "why"
+	check("E5 the arrow keys reach its button", hit)
+
+func _pack(o: Vector3, n: int) -> void:
+	calm(); P.god = true; Enemies.I.clear(); go(o.x, o.z, 0.1); P.yaw = 0.0; P.pitch = 0.0; await ticks(2)
+	if n > 1: Game.target_group()
+	else: var at := o + Vector3(0, 0, -Power.RANGE); at.y = World.I.height(at.x, at.z); Game.clear_targets(); Game.lab_reset(); Enemies.I.spawn("dummy", at, 0.0, -1, [""])
+	await ticks(3)
+
+func _shoot(o: Vector3, row: Array, times: int) -> float:
+	## Average damage of one cast at what stands there. Nobody is lucky here: no criticals.
+	var got := [0.0]
+	var count := func(f: int, a: Array) -> void:
+		for h in a[0]: got[0] += h[1]
+		Enemies.I._on_hit(f, a)
+	Net.on("ehit", count)
+	for i in times:
+		var from := o + Vector3(0, 1.4, -0.55); var c := Player.ctx([0, [], from, Vector3.FORWARD, i, 1.0, 1.0, 1.0, 0.0, -9.0], true, P); Combat.I.cast(c, tree(row), from, (Enemies.I.units[0].center() - from).normalized())
+		for w in 420:
+			P.velocity = Vector3.ZERO; P.global_position = o + Vector3(0, 0.1, 0); await get_tree().physics_frame
+			if w > 12 and Combat.I.projs.is_empty() and Combat.I.zones.is_empty() and Combat.I.teles.is_empty(): break
+		for e in Enemies.I.units: e.frz = 0.0; e.chill = 0.0; e.wet = 0.0; e.frozen = false
+		Combat.I.clear()
+	Net.on("ehit", Enemies.I._on_hit); return got[0] / times
+
+func _deaf(o: Vector3) -> void:
+	## What the editor calls useless really changes nothing, and what it does not call useless does.
+	var wrong := []
+	for q in [["bounce", "boom"], ["pierce", "boom"], ["home", "boom"], ["fast2", "boom"], ["chain", "boom"], ["split", "zap"], ["home", "zap"], ["float", "laser"], ["split", "laser"], ["pierce", "orbital"]]:
+		var row: Array = ["spark_t", q[0], q[1]] if q[1] == "boom" else [q[0], q[1]]; var plain: Array = ["spark_t", q[1]] if q[1] == "boom" else [q[1]]; await _pack(o, 5); var a := await _shoot(o, row, 2); await _pack(o, 5); var b := await _shoot(o, plain, 2)
+		if absf(a - b) > maxf(b, 1.0) * 0.06: wrong.append([q, a, b])
+	check("E1 modules called useless change nothing in a fight %s" % [wrong if wrong else ""], wrong.is_empty())
+	await _pack(o, 5); var with := await _shoot(o, ["chain", "zap"], 2); await _pack(o, 5); var none := await _shoot(o, ["zap"], 2); check("E1 and one that helps a crowd does (%d instead of %d)" % [with, none], with > none * 1.2)
+
+func _promise(o: Vector3) -> void:
+	## Estimates per cast against real shots, one target and the group of five.
+	var off := []; var table := []
+	for row in [["spark"], ["bounce", "spark"], ["split", "spark"], ["pierce", "spark"], ["chain", "spark"], ["m_boom", "spark"], ["fire"], ["split", "fire"], ["pierce", "fire"], ["laser"], ["zap"], ["saw"], ["hubcap"], ["boomr", "spark"], ["rocket"], ["fworks"], ["plasma"], ["nado"], ["orbital"], ["overflow", "spark"], ["spark_t", "boom"], ["spark_t", "short"]]:
+		var e := Power.estimate(tree(row), {"dm": 1.0, "crit": -9.0}); await _pack(o, 1); var one := await _shoot(o, row, 3); await _pack(o, 5); var five := await _shoot(o, row, 3); table.append("%s %d/%d %d/%d" % ["+".join(row), e.dmg, one, e.pack, five])
+		if absf(one - e.dmg) > maxf(e.dmg, one) * 0.25 + 1.0: off.append([row, "one", e.dmg, one])
+		if absf(five - e.pack) > maxf(e.pack, five) * 0.35 + 1.0: off.append([row, "five", e.pack, five])
+	print("  promised/real for one and for five: ", ", ".join(table)); check("E3 the numbers hold in a fight %s" % [off if off else ""], off.is_empty())
+
+func _hold(row: Array, secs: float, at: Vector3 = Vector3.INF) -> void:
+	Game.powers[1].set_slots([]); var p: Power = Game.powers[0]; p.set_pot(Mods.starter_potential(false)); p.set_slots(row); p.mana = p.pot.mana; Game.touch(); Game.lab_reset(); P.bot = {"fire0": true}; var g := P.global_position
+	for i in int(secs * 60.0): Game.ui.want_lock = false; Game.ui.soft = false; face(at if at.is_finite() else Enemies.I.units[0].center()); P.velocity = Vector3.ZERO; P.global_position = g; await get_tree().physics_frame
+	P.bot = {"x": 1}
+
+func _gaps(o: Vector3) -> void:
+	for q in [[["spark", "spark"], 1], [["pierce", "spark", "spark"], 5], [["spark", "spark", "fire", "fire"], 1]]:
+		await _pack(o, q[1]); await _hold(q[0], 9.0); var r: float = Game.dps_now / maxf(Game.expected(), 1.0); check("E4 holding %s at %d: promised %d, measured %d (%s)" % ["+".join(q[0]), q[1], Game.expected(), Game.dps_now, Game.gap()], r > 0.65 and r < 1.4 and (Game.gap() == "" or Hud.GAP.has(Game.gap())))
+	await _pack(o, 1); await _hold(["slash"], 6.0); var near := Game.gap(); Enemies.I.units[0].position.z -= 12.0; await _hold(["slash"], 6.0); check("E4 out of range is called out (%s, then %s)" % [near, Game.gap()], Game.gap() == "range")
+	await _pack(o, 1); await _hold(["spark"], 6.0, P.center() + Vector3(30, 6, -10)); check("E4 so is missing (%s)" % Game.gap(), Game.gap() == "miss")
+	await _pack(o, 5); check("E4 and are counted as a group", Game.in_group() and Game.group.size() == Power.PACK.size())

@@ -77,6 +77,24 @@ static func get_mod(id: String) -> Dictionary:
 	if db.is_empty(): _build()
 	return db.get(id, {})
 
+## What a modifier cannot change, by the kind of shot: numbers it has no use for, and ways of flying it never takes. Follows Combat._settle, _instant and _hitscan.
+const FLYING := F_PHASE | F_ACCEL | F_BOOMER | F_SPIRAL | F_ORBIT | F_SINE | F_AUTOAIM | F_DECEL | F_SPEED
+static func deaf(d: Dictionary) -> Array:
+	var k: String = d.kind
+	if k == "blink": return [["dmg", "dmul", "crit", "smul", "size", "home", "grav", "bounce", "pierce", "chain", "split", "expl", "xdmg", "steal", "kb", "tr", "el"], FLYING | F_FAR | F_ROOT | F_REACT | F_COPY | F_SHATTER | F_CRITX]
+	if d.type == T.STATIC:
+		var out := ["smul", "home", "grav", "bounce", "pierce", "tr", "spread"]; var fl := FLYING | F_COPY
+		if k != "cloud": out.append("chain")
+		if k in ["boom", "lift", "popcorn"]: out.append("lmul"); fl |= F_FAR
+		if k in ["heal", "shield", "slow"]: out.append_array(["crit", "expl", "xdmg", "steal", "kb", "el"]); fl |= F_FAR | F_CRITX | F_SHATTER
+		if k in ["shield", "slow"]: out.append_array(["dmg", "dmul"])
+		if k in ["heal", "shield", "slow", "zone", "lift", "popcorn"]: out.append("split"); fl |= F_ROOT | F_REACT
+		return [out, fl]
+	if k in ["zap", "laser"]: return [["smul", "home", "grav", "tr", "split"], FLYING | F_FAR | F_ROOT | F_REACT]
+	if k == "orbital": return [["smul", "home", "grav", "bounce", "pierce", "chain", "tr", "lmul", "split"], FLYING | F_FAR | F_ROOT | F_COPY]
+	if k == "meteor": return [["smul", "lmul"], 0]
+	return [[], 0]
+
 static func idx(id: String) -> int:
 	if db.is_empty(): _build()
 	return index.get(id, -1)

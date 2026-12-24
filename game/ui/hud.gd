@@ -61,7 +61,7 @@ func _draw() -> void:
 	if red > 0.01: draw_texture_rect(vig, Rect2(Vector2.ZERO, S), false, Color(1, 0.08, 0.16, red))
 	if p.chill > 0.1: draw_texture_rect(vig, Rect2(Vector2.ZERO, S), false, Color(0.55, 0.9, 1, p.chill * 0.6))
 	if p.flow > 0.5: draw_texture_rect(vig, Rect2(Vector2.ZERO, S), false, Color(1, 1, 1, (p.flow - 0.5) * 0.18))
-	if Game.practice and (not Game.ui_open or Game.ui.build.visible): _practice()
+	if Game.practice and (not Game.ui_open or (Game.ui.build.visible and (Game.ui.build.why_w() == 0.0 or Game.ui.build.why_rect(S.x - Game.ui.build.dock_w(), S).position.x > 345.0))): _practice()
 	if Game.ui_open:
 		if Game.ui.build.visible: _beside(cam, S, p)
 		elif Game.ui.map.visible: _toasts(S)
@@ -92,10 +92,10 @@ func _hurt_from(S: Vector2, p: Player) -> void:
 
 func _beside(cam: Camera3D, S: Vector2, p: Player) -> void:
 	## The part of the HUD that keeps you alive, squeezed next to the power editor.
-	_world_marks(cam, S); S.x -= Game.ui.build.dock_w(); _vitals(S, p); var wide := S.x > 800.0
-	if wide or not Game.boss: _radar(Vector2(S.x - 122, 124), 92.0, p)
+	_world_marks(cam, S); S.x -= Game.ui.build.dock_w(); _vitals(S, p); S.x = maxf(S.x - Game.ui.build.why_w(), 330.0); var wide := S.x > 800.0
+	if wide or (not Game.boss and S.x > 380.0): _radar(Vector2(S.x - 122, 124), 92.0, p)
 	if Game.boss: _boss_bar(Vector2(S.x - (226.0 if wide else 0.0), S.y))
-	var top := _party(40.0 if Game.boss == null and not Game.practice else 130.0); _prompt(S, p)
+	var top := _party(40.0 if Game.boss == null and not Game.practice else (212.0 if Game.practice else 130.0)); _prompt(S, p)
 	if p.down: _down(S, p)
 	_toasts(S, top); _hurt_from(size, p)
 
@@ -231,14 +231,20 @@ func _station_sign(S: Vector2) -> void:
 
 func _practice() -> void:
 	## What the build really does, measured on whatever you are hitting.
-	var y := 34.0 if Game.boss == null or not Game.ui_open else 130.0; Kit.plate(self, Rect2(36, y, 300, 78), Kit.VIO); Kit.text(self, Vector2(62, y + 22), Loc.t("Practice room"), 14, Kit.VIO.lightened(0.4), "bold")
-	var w := Kit.text(self, Vector2(62, y + 58), str(int(Game.dps_now)), 34, Kit.SUN, "num"); Kit.text(self, Vector2(70 + w, y + 45), Loc.t("Damage per second"), 14, Color.WHITE, "bold", 0, 250 - w); Kit.text(self, Vector2(70 + w, y + 62), Loc.f("Best {0}", [int(Game.dps_best)]), 14, Kit.DIM, "bold", 0, 250 - w)
+	var y := 34.0 if Game.boss == null or not Game.ui_open else 130.0; var want := Game.expected(); var why: String = Loc.t(GAP[Game.gap()]) if Game.gap() != "" else ""; var h := 82.0 + (Kit.wrap_h(why, 256, 14, "bold") + 4.0 if why != "" else 0.0)
+	Kit.plate(self, Rect2(36, y, 300, h), Kit.VIO); Kit.text(self, Vector2(62, y + 22), Loc.t("Practice room") + ("  ·  " + Loc.t("Group of five") if Game.in_group() else ""), 14, Kit.VIO.lightened(0.4), "bold", 0, 190); Kit.text(self, Vector2(322, y + 22), Loc.f("Best {0}", [int(Game.dps_best)]), 14, Kit.DIM, "bold", 2, 80)
+	Kit.text(self, Vector2(62, y + 54), str(int(Game.dps_now)), 30, Kit.SUN, "num", 0, 120); Kit.text(self, Vector2(62, y + 72), Loc.t("Measured per second"), 13, Color.WHITE, "bold", 0, 124)
+	Kit.text(self, Vector2(196, y + 54), str(roundi(want)) if want >= 0.5 else "-", 30, Color.WHITE, "num", 0, 120); Kit.text(self, Vector2(196, y + 72), Loc.t("Predicted"), 13, Kit.DIM, "bold", 0, 124)
+	if why != "": Kit.wrap(self, Vector2(62, y + 92), why, 256, 14, Color("ffb02e"), "bold")
+## Why the measured number is off, by what Game.gap saw.
+const GAP := {"range": "Your shots end before they reach the target. Go closer.", "miss": "Many shots miss.", "armor": "Real monsters dodge and wear armour. Dummies do not.", "apart": "Not every shot reaches all five.", "luck": "Chance: criticals and spread even out over time.",
+	"combo": "Wet or frozen targets take more. The prediction leaves that out.", "fresh": "Your mana is still full. It drops once the pool is empty.", "ground": "They stand in what you left on the ground for longer than the two seconds counted.", "near": "More than one target is being hit."}
 
 static func drink_rect(S: Vector2, i: int) -> Rect2: return Rect2(44 + i * 62, S.y - 152, 54, 54)
 
 func _steps() -> float:
 	## First steps, one at a time. Returns where the party list may start.
-	if Game.practice: return 130.0
+	if Game.practice: return 212.0
 	if step >= STEPS.size(): return 40.0
 	var q: Array = STEPS[step]; var a := smoothstep(0.0, 0.3, step_t); var fin := step_done > 0.0; var s := Loc.t(q[1]); var kw := 0.0
 	var kn: Array = q[2].map(func(k): return k if k in ["LMB", "RMB"] else Game.key_name(k))
