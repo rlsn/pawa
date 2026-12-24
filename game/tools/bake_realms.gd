@@ -64,7 +64,7 @@ func scatter(t: String, n: int, margin: float, sc: Vector2, ok := Callable()) ->
 	for _i in n * 6:
 		if n <= 0: return
 		var p := Vector2(rng.randf_range(-H, H), rng.randf_range(-H, H))
-		if not _wide(p, margin) or p.distance_to(Geo.hidden(r).at) < Geo.hidden(r).r - 2.0 or (ok.is_valid() and not ok.call(p)): continue
+		if not _wide(p, margin) or p.distance_to(Vector2(0, Geo.REALMS[r].in.z + 6.0)) < 15.0 or p.distance_to(Geo.hidden(r).at) < Geo.hidden(r).r - 2.0 or (ok.is_valid() and not ok.call(p)): continue
 		prop(t, p, rng.randf_range(sc.x, sc.y), 0.1); n -= 1
 
 func _light(p: Vector2) -> Color:
@@ -99,9 +99,9 @@ func _cloud() -> void:
 	_squares(func(k): return d[k] < 1.0)
 	for k in N * N:
 		var deep: float = 0.0 if _rim(k) else C[k] * 0.62 * pow(maxf(1.0 - d[k], 0.0), 0.62) * (1.0 + 0.35 * n2.get_noise_2d(_xz(k).x * 2.0, _xz(k).y * 2.0)); C[k] = F[k] - maxf(deep, 0.0)
-		var t := clampf(n1.get_noise_2d(_xz(k).x * 1.7, _xz(k).y * 1.7) + 0.5, 0, 1); col[k] = Color("8fd8b4").lerp(Color("c8efd2"), t).lerp(Color("f4f7ff"), smoothstep(0.72, 0.95, d[k]))
+		var t := clampf(n1.get_noise_2d(_xz(k).x * 1.7, _xz(k).y * 1.7) + 0.5, 0, 1); col[k] = Color("66b892").lerp(Color("93d0a4"), t).lerp(Color("cfd8f0"), smoothstep(0.74, 0.97, d[k]))
 	var A: Vector2 = Geo.hidden(1).at
-	for k in N * N: var q := _xz(k).distance_to(A); if q < 60.0: col[k] = col[k].lerp(Color("e8ecff") if int(q / 7.5) % 2 else Color("cdd6ff"), smoothstep(60.0, 55.0, q))
+	for k in N * N: var q := _xz(k).distance_to(A); if q < 60.0: col[k] = col[k].lerp(Color("a9b6e2") if int(q / 7.5) % 2 else Color("8f9dd4"), smoothstep(60.0, 55.0, q))
 	poi("exit", Vector2(0, 212), {"to": 0}); poi("beacon", A, {"boss": Geo.hidden(1).boss, "r": 60.0})
 	for k in 12:      # columns of the archive, each a stack of drawers
 		var a := k * TAU / 12; var p := A + Vector2.from_angle(a) * 63.0; at(p, -a); var h := rng.randf_range(7, 14)
@@ -117,7 +117,7 @@ func _cloud() -> void:
 	scatter("puff", 46, 3.0, Vector2(0.8, 1.7)); scatter("cherry", 26, 5.0, Vector2(0.8, 1.2)); scatter("server", 16, 4.0, Vector2(0.9, 1.3)); scatter("crystal", 12, 4.0, Vector2(0.6, 1.1)); scatter("birch", 16, 5.0, Vector2(0.8, 1.2))
 
 # ------------------------------------------------------------------ The Backlog: halls and tunnels under the volcano. Some are lit
-const HALLS := [[0, 200, 30, 30, 20], [-16, 112, 36, 22, 24], [-124, 66, 42, 26, 30], [114, 74, 40, 18, 27], [-156, -56, 34, 34, 22], [156, -40, 36, 28, 24], [0, -84, 78, 14, 48], [-96, -198, 32, 22, 20], [112, -186, 36, 30, 27]]
+const HALLS := [[0, 200, 30, 30, 20], [-16, 112, 36, 22, 24], [-124, 66, 42, 26, 30], [114, 74, 40, 18, 27], [-156, -56, 34, 34, 22], [156, -40, 36, 28, 24], [0, -84, 78, 8.8, 50], [-96, -198, 32, 22, 20], [112, -186, 36, 30, 27]]
 const WAYS := [[0, 1], [1, 2], [1, 3], [2, 4], [3, 5], [4, 6], [5, 6], [4, 7], [5, 8], [7, 6], [8, 6]]
 func _cave() -> void:
 	var u := PackedFloat32Array(); u.resize(N * N); var A: Vector2 = Geo.hidden(2).at; var gap := PackedFloat32Array(); gap.resize(N * N)
@@ -131,17 +131,17 @@ func _cave() -> void:
 		u[k] = best; F[k] = (f / ws if ws > 0.0001 else nf) + n2.get_noise_2d(p.x * 2.0 + 40.0, p.y * 2.0) * 1.6 * smoothstep(20.0, 70.0, p.distance_to(A)); gap[k] = g
 	for q in 6:      # pools of lava around the arena, and one in the far corner
 		var c := A + Vector2.from_angle(q * TAU / 6 + 0.3) * 53.0
-		for k in N * N: var d := _xz(k).distance_to(c) + n2.get_noise_2d(_xz(k).x * 2.0, _xz(k).y * 2.0) * 3.0; F[k] = lerpf(4.4, F[k], smoothstep(5.5, 10.0, d))
-		lamps.append([c, Color(1.0, 0.42, 0.13), 34.0, 1.1])
-	lamps.append([A, Color(1.0, 0.62, 0.34), 60.0, 0.75])
+		for k in N * N: var d := _xz(k).distance_to(c) + n2.get_noise_2d(_xz(k).x * 2.0, _xz(k).y * 2.0) * 3.0; F[k] = lerpf(5.2, F[k], smoothstep(5.5, 10.5, d))
+		lamps.append([c, Color(1.0, 0.60, 0.32), 20.0, 1.0])
+	lamps.append([A, Color(1.0, 0.86, 0.72), 64.0, 0.85])
 	_squares(func(k): return u[k] < 1.0)
 	for k in N * N:
 		var p := _xz(k); var rim := _rim(k); if not rim: F[k] += pow(u[k], 6.0) * 2.0
 		C[k] = F[k] if rim else F[k] + maxf(gap[k] * (1.0 + 0.16 * n2.get_noise_2d(p.x * 1.5 - 90.0, p.y * 1.5)), 3.4)
 		var t := clampf(n1.get_noise_2d(p.x * 2.0, p.y * 2.0) + 0.5, 0, 1); col[k] = Color("5a4c5e").lerp(Color("7a665c"), t); if p.distance_to(Vector2(114, 74)) < 50.0: col[k] = col[k].lerp(Color("4c6a4a"), 0.6)
-		if p.distance_to(A) < 80.0: col[k] = col[k].lerp(Color("4a3a3a"), 0.6); if F[k] < Geo.LAVA_Y: col[k] = Color("ff5a10")
-	lamps.append_array([[Vector2(0, 200), Color(1.0, 0.82, 0.55), 30.0, 0.95], [Vector2(-124, 66), Color(0.4, 0.75, 1.0), 40.0, 0.8], [Vector2(156, -40), Color(1.0, 0.8, 0.5), 32.0, 0.8], [Vector2(112, -186), Color(0.8, 0.5, 1.0), 30.0, 0.7]])
-	poi("exit", Vector2(0, 210), {"to": 0}); poi("beacon", A, {"boss": Geo.hidden(2).boss, "r": 60.0})
+		if p.distance_to(A) < 80.0: col[k] = col[k].lerp(Color("5c5150"), 0.6); if F[k] < Geo.LAVA_Y: col[k] = Color("ff5a10")
+	lamps.append_array([[Vector2(0, 200), Color(1.0, 0.82, 0.55), 30.0, 0.95], [Vector2(-124, 66), Color(0.45, 0.78, 1.0), 42.0, 1.25], [Vector2(156, -40), Color(1.0, 0.8, 0.5), 32.0, 0.8], [Vector2(112, -186), Color(0.8, 0.5, 1.0), 30.0, 0.7]])
+	poi("exit", Vector2(0, 219), {"to": 0}); poi("beacon", A, {"boss": Geo.hidden(2).boss, "r": 60.0})
 	for k in 14:      # shelves of the backlog: what nobody got round to
 		var a := k * TAU / 14 + 0.12; var p := A + Vector2.from_angle(a) * 66.0; if not _free(p): continue
 		at(p, -a); var h := rng.randf_range(6, 12); part("box", Vector3(0, h * 0.5, 0), Vector3(1.6, h, 5.0), Color("4a4152"), 0, 0, Vector3.ZERO, true)

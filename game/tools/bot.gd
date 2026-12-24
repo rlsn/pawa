@@ -72,12 +72,24 @@ func _ready() -> void:
 func _realm(r: int, at := Vector3.INF, yaw := 0.0) -> void:
 	Realms.I.ensure(r); P.global_position = Realms.entry(r) if at == Vector3.INF else Realms.spot(r, at); P.velocity = Vector3.ZERO; P.yaw = yaw; P.pitch = -0.08; World.I.cam_pos = P.global_position; for i in 9: World.I.stream_props(P.global_position)
 
+func s_realmzoo() -> void:
+	## Everybody who lives in a hidden place, in a row, and then a fight with them.
+	var r := 1; for a in OS.get_cmdline_user_args(): if a.begins_with("--r="): r = int(a.trim_prefix("--r="))
+	P.god = true; Enemies.I.paused = true; var b: int = Geo.REALMS[r].b; Weather.I.change(b, "clear" if r != 2 else "lights", 900.0)
+	_realm(r, [Vector3.ZERO, Vector3(0, 0, -30), Vector3(0, 0, -50), Vector3(0, 7, -50)][r]); await wait(0.5)
+	var ks := EnemyDB.E.keys().filter(func(k): return b in EnemyDB.E[k].b); var es := []
+	for i in ks.size(): var e: Enemy = Enemies.I.spawn(ks[i], P.global_position + Vector3((i - (ks.size() - 1) * 0.5) * 3.2, 0.9 if EnemyDB.E[ks[i]].ai == "fly" and ks[i] != "fake" else 0.0, -9.0), 0.0); e.def = e.def.duplicate(); e.def.ai = "none"; e.yaw = PI; es.append(e)
+	await wait(0.8); await snap(); for e in es: print("  ", e.title())
+	Enemies.I.clear(); P.god = false; P.max_hp = 1e5; P.hp = 1e5
+	for i in ks.size(): Enemies.I.spawn(ks[i], P.global_position + Vector3((i - (ks.size() - 1) * 0.5) * 5.0, 0.5, -16.0), Enemies.I.level_at(P.global_position))
+	await wait(2.5); await snap(); await wait(6.0); await snap(); print("  damage taken in 9 s: ", int(1e5 - P.hp), "  left ", Enemies.I.units.map(func(e): return e.type))
+
 func s_realmlook() -> void:
 	## What the three hidden places look like.
 	P.god = true; Enemies.I.paused = true; var r := 0; for a in OS.get_cmdline_user_args(): if a.begins_with("--r="): r = int(a.trim_prefix("--r="))
 	Weather.I.change([Geo.B.PLAINS, Geo.B.CLOUD, Geo.B.CAVE, Geo.B.DEEP][r], "clear", 900.0); await wait(0.5)
 	if r == 0:
-		go(0, 300); P.global_position = Vector3(40, 14, 320); P.yaw = 0.15; P.pitch = 0.62; await wait(0.6); await snap(); P.global_position = Vector3(376, 26, 660); P.yaw = PI; P.pitch = -0.5; await wait(0.25); await snap(); go(466, -350); P.global_position = Vector3(466, 44, -352); P.yaw = 0.0; await wait(0.8); await snap(); return
+		go(0, 300); P.global_position = Vector3(40, 14, 320); P.yaw = 0.15; P.pitch = 0.62; await wait(0.6); await snap(); P.global_position = Vector3(376, 26, 660); P.yaw = PI; P.pitch = -0.5; await wait(0.25); await snap(); go(466, -350); P.global_position = Geo.REALMS[2].gate + Vector3(0, 1, 7); P.velocity = Vector3.ZERO; P.yaw = 0.0; P.pitch = -0.2; await wait(0.7); await snap(); print("  hatch: standing at ", P.global_position, " gate ", Geo.REALMS[2].gate); P.global_position = Geo.REALMS[2].gate + Vector3(-9, 9, 9); P.yaw = -PI / 4; P.pitch = -0.6; await wait(0.12); await snap(); return
 	for q in {1: [[Vector3(0, 0, 204), 0.0], [Vector3(0, 0, -30), 0.0], [Vector3(-122, 0, 96), -0.9]], 2: [[Vector3(0, 0, 206), 0.0], [Vector3(-16, 0, 122), 0.4], [Vector3(0, 0, -40), 0.0], [Vector3(-100, 0, 66), 1.4]], 3: [[Vector3(0, 22, 186), 0.0], [Vector3(0, 8, -40), 0.0], [Vector3(-60, 10, 70), 0.3], [Vector3(30, 5, 45), 1.2]]}[r]:
 		_realm(r, q[0], q[1]); await wait(0.9); await snap()
 	print("  fps ", Engine.get_frames_per_second(), " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
@@ -267,10 +279,11 @@ func s_powers() -> void:
 
 func _boss(id: String, times: Array, dur: float) -> void:
 	for a in Geo.ARENAS: if a.boss == id: go(a.p.x, a.p.y + 26, 1.0)
+	for i in 3: if Geo.HIDDEN[i].boss == id: _realm(i + 1, Vector3(Geo.HIDDEN[i].at.x, 6.0 if i == 2 else 0.0, Geo.HIDDEN[i].at.y + 26)); Weather.I.change(Geo.HIDDEN[i].b, "clear", 900.0)
 	P.god = true; equip(0, ["spark", "spark"]); await wait(0.3)
 	for n in Game.poi.nodes: if Game.poi.nodes[n].d.get("boss", "") == id: Enemies.I._director(); Game.poi._on_summon(1, [n])
 	await wait(0.1); print("  builds: ", Game.boss.deck if Game.boss else [])
-	await fight(dur, times.slice(0, 1), false)
+	await fight(dur, times.slice(0, 1), false); print("  fps ", Engine.get_frames_per_second(), " draws ", Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 	for k in 3:          # make it use each build in turn, whatever the dice say
 		if Game.boss: Game.boss.queue.clear(); Game.boss.act_cd = Game.boss._build(k); await fight(2.6, [1.9], false)
 	var h0: float = Game.boss.hpf if Game.boss else -1.0
@@ -290,6 +303,22 @@ func s_headhunter() -> void: World.I.tod = 0.78; await _boss("headhunter", [3.0,
 func s_innerpeace() -> void: await _boss("innerpeace", [3.0, 5.5, 8.0], 9.0)
 func s_burnrate() -> void: await _boss("burnrate", [3.0, 5.5, 8.0], 9.0)
 func s_bluescreen() -> void: World.I.tod = 0.9; await _boss("bluescreen", [3.0, 5.5, 8.0], 9.0)
+
+func s_terms() -> void: await _boss("terms", [3.0, 5.5, 8.0], 9.0)
+func s_legacy() -> void: await _boss("legacy", [3.0, 5.5, 8.0], 9.0)
+func s_deepfake() -> void: await _boss("deepfake", [3.0, 5.5, 8.0], 9.0)
+func s_realmacts() -> void:
+	## Every attack of a hidden boss, one after the other, while standing still. What does each one cost?
+	var r := 1; for a in OS.get_cmdline_user_args(): if a.begins_with("--r="): r = int(a.trim_prefix("--r="))
+	var id: String = Geo.HIDDEN[r - 1].boss; Enemies.I.paused = true; _realm(r, Vector3(Geo.HIDDEN[r - 1].at.x, 6.0 if r == 3 else 0.0, Geo.HIDDEN[r - 1].at.y + 20)); Weather.I.change(Geo.HIDDEN[r - 1].b, "clear", 900.0); await wait(0.3)
+	var b: Boss = Enemies.I.spawn("boss:" + id, Geo.hidden(r).p.x * Vector3.RIGHT + Geo.hidden(r).p.y * Vector3.BACK + Vector3.UP * World.I.height(Geo.hidden(r).p.x, Geo.hidden(r).p.y), 12.0); P.max_hp = 1e6; P.hp = 1e6; await wait(2.4)
+	print("  health ", int(b.maxhp), " (the last boss has ", Boss.health("algorithm"), ")  hits for x", snappedf(b.dm, 0.01)); b.hp = b.maxhp * 0.8
+	for ph in [1, 2]:
+		b.phase = ph
+		for a in {1: ["clauses", "sign", "renewal", "dive"], 2: ["cards", "dump", "batch", "stack", "rollback"], 3: ["chomp", "fakes", "ink", "gulp", "sonar"]}[r]:
+			P.hp = 1e6; Realms.I.air = 1.0; b.queue.clear(); var t: float = b.call("_a_" + a); b.act_cd = 99.0; await wait(minf(t * 0.55, 2.2)); if ph == 2: await snap()
+			await wait(maxf(t * 0.9 - 2.2, 0.8)); print("  ", a, " ", ph, ": ", int(1e6 - P.hp), " in ", snappedf(t, 0.1), " s")
+		Enemies.I.units.filter(func(e): return not e.boss).map(func(e): Enemies.I.despawn(e))
 
 func check(n: String, ok: bool) -> void: print("  ", "ok   " if ok else "FAIL ", n)
 

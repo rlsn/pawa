@@ -175,7 +175,7 @@ func _weather(S: Vector2) -> void:
 
 func _air(S: Vector2) -> void:
 	## A row of bubbles over the health bar, bursting from the right.
-	var a := Realms.I.air; var n := 10; var y := S.y - 148.0; var c := Color("8fe8ff") if a > 0.3 or fmod(Fx.I.now, 0.4) < 0.2 else Kit.RED
+	var a := Realms.I.air; var n := 10; var y := S.y - 196.0; var c := Color("8fe8ff") if a > 0.3 or fmod(Fx.I.now, 0.4) < 0.2 else Kit.RED
 	for i in n: var k := clampf(a * n - i, 0.0, 1.0); var q := Vector2(54 + i * 23, y + sin(Fx.I.now * 2.0 + i) * 2.0); draw_circle(q, 9.0, Color(Kit.INK, 0.55), true, -1, true); if k > 0.0: draw_circle(q, 7.0 * (0.4 + 0.6 * k), c, true, -1, true); draw_circle(q + Vector2(-2, -2) * k, 2.0 * k, Color.WHITE, true, -1, true)
 
 func _radar(c: Vector2, r: float, p: Player) -> void:

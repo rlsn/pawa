@@ -59,10 +59,10 @@ static func arena(id: String) -> Dictionary: return (ARENAS + HIDDEN).filter(fun
 # The hidden places. Each is a square of its own far off the edge of the world, with a way in that is on no map.
 const RN := 129
 const RHALF := 256.0
-const REALMS := [{}, {"b": B.CLOUD, "c": Vector2(3200, -2400), "in": Vector3(0, 14, 190), "gate": Vector3(0, 285, 0)}, {"b": B.CAVE, "c": Vector2(3200, 0), "in": Vector3(0, 0.4, 200), "gate": Vector3(466, 42, -366)}, {"b": B.DEEP, "c": Vector2(3200, 2400), "in": Vector3(0, 22, 186), "gate": Vector3(376, 0, 706)}]
+const REALMS := [{}, {"b": B.CLOUD, "c": Vector2(3200, -2400), "in": Vector3(0, 14, 190), "gate": Vector3(0, 285, 0)}, {"b": B.CAVE, "c": Vector2(3200, 0), "in": Vector3(0, 0.4, 200), "gate": Vector3(532, 40.7, -332)}, {"b": B.DEEP, "c": Vector2(3200, 2400), "in": Vector3(0, 22, 186), "gate": Vector3(376, 0, 706)}]
 const HIDDEN := [               # nobody has to beat these. "at" is within the realm
 	{"boss": "terms", "p": Vector2(3200, -2466), "at": Vector2(0, -66), "b": B.CLOUD, "r": 60.0, "h": 52.0},
-	{"boss": "legacy", "p": Vector2(3200, -84), "at": Vector2(0, -84), "b": B.CAVE, "r": 60.0, "h": 14.0},
+	{"boss": "legacy", "p": Vector2(3200, -84), "at": Vector2(0, -84), "b": B.CAVE, "r": 60.0, "h": 8.8},
 	{"boss": "deepfake", "p": Vector2(3200, 2310), "at": Vector2(0, -90), "b": B.DEEP, "r": 62.0, "h": 12.0},
 ]
 const BED := 24.0               # the clouds below the islands of The Cloud

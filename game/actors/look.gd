@@ -31,6 +31,10 @@ static func hero(color: int, look: Array) -> Rig:
 	var l := fix(look); var r := Rig.new(); r.look = l
 	return r.build("hero", Game.HERO_COLORS[posmod(color, Game.HERO_COLORS.size())], col(l, LEGS), col(l, SKIN), col(l, GLOW))
 
+static func of(p: Node3D) -> Rig:
+	## Somebody who looks exactly like this player.
+	return hero(p.color, p.look) if p is Puppet else hero(Game.color, Game.look)
+
 const W := Color("f2f4fa")
 const INK := Color("2b2f42")
 const STEEL := Color("b8c2d0")

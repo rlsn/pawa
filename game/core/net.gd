@@ -45,6 +45,7 @@ func send_all(op: String, args: Array) -> void:
 	if online and not peers.is_empty(): _tx(0, op, args)
 
 func send_to(id: int, op: String, args: Array) -> void:
+	if id < 0: return      # a copy of somebody
 	if id == my_id: _run(my_id, op, args)
 	elif online: _tx(id, op, args)
 

@@ -22,7 +22,7 @@ var air := 1.0; var gasp := 0.0; var warned := false
 var amb := Color.BLACK
 var lamps: Array = []          # one for every player, then a few that ride on shots
 var flares: Array = []         # [light, seconds left]
-var whirl: MeshInstance3D; var isle: Node3D; var bed: MeshInstance3D; var top: MeshInstance3D
+var whirl: MeshInstance3D; var isle: Node3D; var isle_mat := StandardMaterial3D.new(); var bed: MeshInstance3D; var top: MeshInstance3D
 var veil := ColorRect.new()
 
 func _init() -> void: I = self
@@ -43,9 +43,11 @@ func _ready() -> void:
 	bed = _sheet(0, Vector3(3200, Geo.BED, -2400), 2300.0, 90, Color("c3d8f2"), Color("ffffff")); top = _sheet(1, Vector3(3200, Geo.SURFACE, 2400), 900.0, 1, Color("3f9fc4"), Color("d8fbff"))
 	whirl = _sheet(2, Geo.REALMS[3].gate + Vector3(0, 0.28, 0), WHIRL * 2.0, 1, Color("1f7fb0"), Color("e8fbff"))
 	isle = Node3D.new(); isle.position = Geo.REALMS[1].gate; add_child(isle); var m := Mk.new(); var r := RandomNumberGenerator.new(); r.seed = 4      # what you can see of it from the ground
-	m.cyl(Vector3(0, -16, 0), 4.0, 46.0, 34.0, Color("8f86a8"), 11); m.cyl(Vector3(0, 2, 0), 46.0, 43.0, 3.0, Color("8fd8b4"), 11); for k in 6: m.cyl(Vector3(r.randf_range(-26, 26), 9, r.randf_range(-26, 26)), 2.4, 1.6, r.randf_range(8, 20), Color("eef1fb"), 5)
+	m.cyl(Vector3(0, -16, 0), 4.0, 46.0, 34.0, Color("a79fc4"), 11); m.cyl(Vector3(0, 2, 0), 46.0, 43.0, 3.0, Color("8fd8b4"), 11); for k in 6: m.cyl(Vector3(r.randf_range(-26, 26), 9, r.randf_range(-26, 26)), 2.4, 1.6, r.randf_range(8, 20), Color("eef1fb"), 5)
 	for k in 34: var a := r.randf() * TAU; var d := r.randf_range(38, 96); var s := r.randf_range(12, 26); m.ball(Vector3(cos(a) * d, r.randf_range(-24, -8), sin(a) * d), Vector3(s, s * 0.42, s), Color("fbfcff"), 8, 5, 0.05)
-	var n := MeshInstance3D.new(); n.mesh = m.mesh(); n.material_override = World.I.prop_mat; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; isle.add_child(n)
+	for k in m.c.size(): m.c[k] = m.c[k] * (0.86 + 0.14 * m.n[k].y); m.c[k].a = 1.0
+	isle_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; isle_mat.vertex_color_use_as_albedo = true; isle_mat.vertex_color_is_srgb = true
+	var n := MeshInstance3D.new(); n.mesh = m.mesh(); n.material_override = isle_mat; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; isle.add_child(n)
 	for k in 9: var l := OmniLight3D.new(); l.visible = false; l.light_specular = 0.0; l.omni_attenuation = 1.1; add_child(l); lamps.append(l)
 	var cl := CanvasLayer.new(); cl.layer = 40; add_child(cl); cl.add_child(veil); veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); veil.mouse_filter = Control.MOUSE_FILTER_IGNORE; veil.color = Color(0, 0, 0, 0); veil.visible = false
 
@@ -90,7 +92,8 @@ func _chunk(q: Array) -> void:
 		for j in W: for i in W:
 			var x: int = q[1] * C + i; var z: int = q[2] * C + j; var k := z * N + x; v.append(Vector3(i * 4.0, A[k], j * 4.0))
 			var d := Vector3(A[z * N + maxi(x - 1, 0)] - A[z * N + mini(x + 1, N - 1)], 8.0, A[maxi(z - 1, 0) * N + x] - A[mini(z + 1, N - 1) * N + x]).normalized(); n.append(d if l == 0 else -d)
-			var s := 1.0 if l == 0 else (0.72 if r == 2 else 0.62); var t := Color(cb[k * 3] / 255.0 * s, cb[k * 3 + 1] / 255.0 * s, cb[k * 3 + 2] / 255.0 * s, 1.0 - l); c.append(t if r != 1 or l == 0 else Color(0.50, 0.46, 0.62, 0.0)); u.append(Vector2(lb[k * 3] / 255.0, lb[k * 3 + 1] / 255.0)); w.append(Vector2(lb[k * 3 + 2] / 255.0, 0))
+			var s := 1.0 if l == 0 else (0.72 if r == 2 else 0.62); var t := Color(cb[k * 3] / 255.0 * s, cb[k * 3 + 1] / 255.0 * s, cb[k * 3 + 2] / 255.0 * s, 1.0 - l); c.append(t if r != 1 or l == 0 else Color(0.50, 0.46, 0.62, 0.0)); if l == 1 and cb[k * 3] > 240: c[-1] = Color(0.27, 0.21, 0.21, 0.0)
+			u.append(Vector2(lb[k * 3] / 255.0, lb[k * 3 + 1] / 255.0)); w.append(Vector2(lb[k * 3 + 2] / 255.0, 0))
 		var b := l * W * W
 		for j in C: for i in C:
 			if O[(q[2] * C + j) * (N - 1) + q[1] * C + i] == 0: continue
@@ -176,13 +179,14 @@ func shade(W: World, dt: float, top_c: Color, hor_c: Color) -> void:
 			var k := smoothstep(6.0, 86.0, W.cam_pos.y) * (1.0 - W.night * 0.55); W.sun.light_energy *= 0.55 * k; W.sun.light_color = Color("8fdcff"); E.ambient_light_color = Color(0.10, 0.20, 0.32).lerp(Color(0.36, 0.62, 0.78), k) + amb * 0.42 + Color(0.25, 0.5, 0.45) * L.lit; E.ambient_light_energy = 1.0
 			var h := Color("04182c").lerp(Color("2b86ac"), k).lerp(Weather.I.hor, L.t * 0.45); E.fog_light_color = h; E.fog_depth_begin = 3.0; E.fog_depth_end = minf(lerpf(70.0, 150.0, k) * (1.0 + 0.6 * L.lit), L.far); ground[2].set_shader_parameter("water", 0.4 + k)
 			for q in ["top_col", "hor_col", "sun_col"]: W.sky_mat.set_shader_parameter(q, h)
+	if here == 3 and ink > 0.0: var i := clampf(ink, 0.0, 1.0); E.fog_depth_end = lerpf(E.fog_depth_end, 24.0, i); E.fog_light_color = E.fog_light_color.lerp(Color("0a0416"), i * 0.9); E.fog_depth_begin = lerpf(E.fog_depth_begin, 1.0, i)
 	if here > 1: RenderingServer.global_shader_parameter_set("night", 1.0); RenderingServer.global_shader_parameter_set("wet", 0.0)
 
 func _process(dt: float) -> void:
 	if not jobs.is_empty() and Engine.get_process_frames() % 3 == 0 and World.I.env: _chunk(jobs.pop_front())
 	var c := World.I.cam_pos; here = Geo.realm_at(c.x, c.z); whirl.visible = here == 0 and c.distance_to(whirl.position) < 700.0; isle.visible = here == 0; bed.visible = here == 1; top.visible = here == 3
-	isle.position.y = Geo.REALMS[1].gate.y + sin(World.I.gt * 0.3) * 1.5; isle.rotation.y = World.I.gt * 0.01
-	Fx.gain = 1.0 if here < 2 else 2.2; _glow(dt)
+	isle.position.y = Geo.REALMS[1].gate.y + sin(World.I.gt * 0.3) * 1.5; isle.rotation.y = World.I.gt * 0.01; isle_mat.albedo_color = Color.WHITE.lerp(Color(0.30, 0.34, 0.55), World.I.night)
+	Fx.gain = 1.0 if here < 2 else 2.2; ink = maxf(ink - dt, 0.0); _glow(dt)
 	if not Game.playing: return
 	if here == 0 and whirl.visible and randf() < 0.5: var a := randf() * TAU; var d := randf_range(6, 26); var o := Vector3(cos(a), 0, sin(a)); Fx.p(whirl.position + o * d, o.cross(Vector3.UP) * -12.0 - o * 4.0, Color(0.9, 1, 1, 0.8), 0.7, 0.25, 0.1)
 	if here == 3:
@@ -215,6 +219,7 @@ static func glows(p: Node3D) -> float:
 	var n := 0.0; for w in Game.peer_powers.get(p.pid, []): n += w.slots.count("p_glow")
 	return minf(n, 2.0)
 
+var ink := 0.0                 # seconds of ink in the water
 func flare(p: Vector3, col: Color, secs: float) -> void:
 	if here < 2 and Geo.realm_at(p.x, p.z) < 2: return
 	if flares.size() > 5: flares[0][0].queue_free(); flares.pop_front()

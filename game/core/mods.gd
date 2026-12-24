@@ -53,6 +53,7 @@ const F_OPEN := 1 << 29
 const F_PUNCH := 1 << 30
 const F_GREASE := 1 << 31
 const F_GUST := 1 << 32
+const F_PRINT := 1 << 33       # fine print, see Sigs
 
 const TRIG_HIT := 1
 const TRIG_TIMER := 2
@@ -67,6 +68,12 @@ const RECOIL := {"spark": 0.6, "pulse": 1.5, "nail": 0.8, "buck": 5.0, "card": 0
 	"nuke": 20.0, "drone": 1.0, "saw0": 0.2, "tele": 0.8, "rushhour": 14.0, "interview": 2.5, "yesterday": 5.0}
 const MEL := {"melee": true, "kind": "swing", "v": "none", "s": 0.0, "l": 0.2, "p": 99, "r": 1.0}      # what all swings share
 static func melee(m: Dictionary) -> bool: return m.get("melee", false) or m.id in ["reach", "grease", "punch", "follow", "p_melee", "p_guard"]
+static func merge(a: Dictionary, b: Dictionary) -> Dictionary:
+	for k in b:
+		if k in MUL_KEYS: a[k] = a.get(k, 1.0) * b[k]
+		elif k in OR_KEYS: a[k] = a.get(k, 0) | b[k]
+		else: a[k] = a.get(k, 0) + b[k]
+	return a
 static func is_shot(m: Dictionary) -> bool: return m.type == T.PROJ or m.type == T.STATIC
 static func recoil(shot: Array) -> float:
 	## What a whole cast adds up to, before Reverse Gear.
@@ -155,6 +162,7 @@ static func _build() -> void:
 	_add("acid", "Acid Flask", P, 1, 24, "Shatters into a corrosive pool.", {"d": 14.0, "s": 30.0, "l": 3.0, "g": 0.9, "e": TOX, "x": 2.5, "xd": 10.0, "v": "ball", "c": Color("8dff4a"), "kind": "pool", "cd": 0.2})
 	_add("oil", "Olive Oil", P, 0, 12, "A slippery pool. Extra virgin, extra flammable.", {"d": 4.0, "s": 30.0, "l": 3.0, "g": 0.9, "e": OIL, "x": 2.5, "xd": 2.0, "v": "ball", "c": Color("a3913b"), "kind": "pool", "cd": 0.1})
 	_add("water", "Fire Hydrant", P, 0, 6, "A gush that soaks and shoves. Wet things conduct.", {"d": 4.0, "s": 40.0, "l": 0.8, "g": 0.4, "n": 3, "sp": 7.0, "e": WET, "v": "orb", "c": Color("4aa8ff"), "k": 8.0})
+	_add("flare", "Emergency Flare", P, 1, 14, "Burns where it lands, and lights up the dark around it for 14 s.", {"d": 16.0, "s": 42.0, "l": 2.4, "g": 0.55, "e": FIRE, "v": "orb", "c": Color("ff6a4a"), "kind": "flare", "cd": 0.12, "rt": 0.1})
 	_add("molotov", "Molotov", P, 0, 18, "A bottle, a rag, a bad evening.", {"d": 8.0, "s": 28.0, "l": 3.0, "g": 1.0, "e": FIRE, "x": 3.0, "xd": 14.0, "v": "ball", "c": Color("ff9a3d"), "kind": "pool", "cd": 0.25})
 	_add("slash", "Crescent Slash", P, 1, 12, "A wide wave, short range. Cuts through everything.", {"d": 32.0, "s": 42.0, "l": 0.3, "r": 1.6, "p": 99, "v": "wave", "c": Color("7dffea"), "cd": 0.1, "k": 6.0, "melee": true})
 	_add("hubcap", "Hubcap Boomerang", P, 0, 9, "Comes back. Hits both ways.", {"d": 18.0, "s": 44.0, "l": 1.8, "r": 0.5, "p": 99, "fl": F_BOOMER, "v": "disc", "c": Color("a8c0d8"), "cd": 0.12})
@@ -335,6 +343,9 @@ static func _build() -> void:
 	_add("yesterday", "Due Yesterday", P, 5, 120, "Three meteors that are already late. They drag fire behind them.", {"sig": true, "d": 40.0, "s": 60.0, "l": 3.0, "r": 1.1, "e": FIRE, "x": 6.0, "xd": 85.0, "n": 3, "sp": 16.0, "tr": FIRE, "v": "bigorb", "c": Color("ff6a1f"), "kind": "meteor", "cd": 0.5, "rt": 0.5, "k": 12.0})
 	_add("overflow", "Stack Overflow", M, 5, 34, "Every hit copies the shot at two more enemies. The copies copy too, until something gives.", {"sig": true, "m": {"fl": F_COPY, "dmg": 3.0}, "cd": 0.08})
 	_add("crosspromo", "Cross-Promotion", L, 5, 90, "Plays every shot and modifier from your other power inside this one.", {"sig": true, "cross": true, "cd": 0.25})
+	_add("fineprint", "Fine Print", M, 5, 26, "Whatever it hits has signed something. Three seconds later it is charged another 40% of all the damage you did to it in that time.", {"sig": true, "m": {"fl": F_PRINT, "dmg": 4.0}, "cd": 0.05})
+	_add("legacycode", "Legacy Code", P, 5, 70, "Runs your last two casts again, at 70% damage and with no extra mana. Nobody knows how it works, so nobody touches it.", {"sig": true, "s": 0.0, "kind": "again", "v": "none", "c": Color("7dff9a"), "cd": 0.45, "rt": 0.6})
+	_add("decoy", "Deepfake", Z, 5, 60, "A copy of you, for 7 s. Monsters and bosses go for it instead, and it repeats your shots at half damage. Takes a moment to render the next one.", {"sig": true, "s": 0.0, "l": 0.0, "kind": "decoy", "v": "none", "c": Color("ff3df2"), "cd": 0.2, "rt": 0.3})
 	# ---------------------------------------------------------------- passives
 	var S := T.PASSIVE
 	_add("p_shoes", "Limited Sneakers", S, 0, 0, "+15% movement speed while equipped.", {"pas": {"speed": 0.15}})
@@ -346,6 +357,8 @@ static func _build() -> void:
 	_add("p_layer", "Layered Clothing", S, 1, 0, "35% less damage from fire, ice, shock and toxic.", {"pas": {"eres": 0.35}})
 	_add("p_melee", "Gym Membership", S, 1, 0, "+35% melee damage.", {"pas": {"melee": 0.35}})
 	_add("p_guard", "Mouthguard", S, 2, 0, "Every melee hit cuts the damage you take by 30% for 2 s.", {"pas": {"guard": 0.3}})
+	_add("p_glow", "Glow Stick", S, 1, 0, "You light up the dark around you, much further than usual.", {"pas": {"glow": 1.0}})
+	_add("p_fins", "Office Flippers", S, 1, 0, "Swim 60% faster, and your air lasts 60% longer.", {"pas": {"fins": 0.6}})
 	_add("p_dash", "Espresso", S, 2, 0, "Dash recharges 40% faster.", {"pas": {"dash": 0.4}})
 	_add("p_crit", "Horoscope", S, 2, 0, "+10% crit on everything. The stars insist.", {"pas": {"crit": 0.1}})
 
