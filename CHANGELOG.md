@@ -15,8 +15,7 @@
 - Monsters keep their nature but fit the level they live at. Every region can be reached without crossing a harder one.
 - Friends who join play on the same map, saves remember theirs, and the room list says which rooms are on a random map. Worlds you already have stay as they are.
 
-## 0.5.2
-
+**Also new, and fixed**
 - Fixed: the delay and recharge shown on a power left out what its modules add or take off. Now they are the waits you really get, green when shorter than the potential alone and orange when longer. The arc at the crosshair also shows long delays, not only the recharge.
 - Your perks are on the build page, above the spare potentials. Point at one to read what it does.
 - Explosions throw your friends into the air the same way they throw you, without hurting them. Updraft takes the friends beside you up with you. However many blasts go off at once, together they throw no harder than one strong one.
