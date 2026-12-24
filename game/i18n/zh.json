@@ -1446,5 +1446,20 @@
 "What follows it cannot be paid. Then it does nothing and costs nothing.": "它后面的模块付不起法力，这时它不起作用，也不扣法力。",
 "The weather changes what shots do. The prediction is for clear skies.": "天气会改变弹药的效果，预测按晴天计算。",
 "calls a thunderstorm": "召来雷暴",
-"takes on the element of the weather": "带上当前天气的元素"
+"takes on the element of the weather": "带上当前天气的元素",
+"What it should set off cannot be paid, so it flies as a plain shot.": "法力不够施放它要触发的模块，所以只当普通弹药飞出去。",
+"Each one takes its own from the row:\n{0}": "每个都各自从后面拿一份：\n{0}",
+"Nothing to set off:\n{0}": "没有可触发的模块：\n{0}",
+"{0}% of the time:\n{1}": "有 {0}% 的时候：\n{1}",
+"{0} no. {1}": "第 {1} 个{0}",
+"{0} no. {1} to {2}": "第 {1} 到 {2} 个{0}",
+"{0} (from the start of the row)": "{0}（从开头拿的）",
+"nothing, the first one took all that was left": "没拿到，后面的模块已被第 1 个带走",
+"nothing, the first {0} took all that was left": "没拿到，后面的模块已被前 {0} 个带走",
+"nothing, the row has no more modules": "没拿到，这一排已经没有模块了",
+"nothing, not enough mana for the next module": "没拿到，法力不够施放下一个模块",
+"nothing, modules copied as a group take nothing from the row": "没拿到，整组复制出来的不会再从后面拿模块",
+"nothing, this cast is at its limit": "没拿到，这次施放已达到上限",
+"only {0}, and no shot": "只拿到{0}，没有弹药",
+"no trigger, only the first one got it": "没有触发，加上的触发只给了第 1 个"
 }

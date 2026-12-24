@@ -12,6 +12,7 @@
 - The editor explains itself. Every module is marked as working, working in part or doing nothing, with the reason and the rule behind it, straight from the engine that casts it. The four basic rules stay on screen.
 - After each change it says why the damage went up or down: damage a round, how long a round takes, and whether the mana keeps up.
 - More than one number: one target, a group of five, the first round, and how long the mana lasts. Splitting, returning and exploding shots are counted properly now.
+- Several of the same shot at once can be told apart: the number appears at the muzzle, they are drawn side by side while flying exactly as before, and every trigger goes off visibly. The lines in the editor branch for each copy, and the reasons say which copy took which module along.
 - The practice room shows predicted next to measured damage, says why they differ, and can line up a group of five dummies.
 - You can undo changes, and the editor works from the keyboard.
 - Loops, draws and refunds follow one set of rules, and large builds keep their shots.

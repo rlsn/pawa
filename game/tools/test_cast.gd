@@ -287,6 +287,16 @@ func _why() -> void:
 	_tells("64 shots", ["div10", "div10", "spark"], 2, Why.PARTLY, "many_shots", RICH); _tells("dividing past 100", ["div10", "div10", "dup2", "spark"], 2, Why.PARTLY, "div_cap", RICH); _tells("the other branch", ["if_alt", "dmg", "if_else", "nail", "if_end", "spark"], 3, Why.PARTLY, "else", RICH)
 	for q in [["copies of copies", ["omega", "omega", "omega", "spark"], "deep"], ["400 modules", ["div10", "div10", "omega", "dmg", "dmg", "dmg", "dmg", "dmg", "dmg", "dmg", "dmg", "spark"], "many_plays"]]: var p := _at(q[1], RICH); ok("why: " + q[0], range(q[1].size()).any(func(i): return q[2] in _codes(p, i)), true)
 	_tells("piercing keeps the blast", ["pierce", "fire"], 0, Why.WORKS, "crowd", RICH); _tells("full pool", ["mana", "spark"], 0, Why.NOT, "full", RICH)
+	# several shots with a trigger: what each of them took along
+	var got := func(slots: Array, o: Dictionary, i: int) -> Array: var w: Array = Why.look(_at(slots, o))[i].why.filter(func(q): return q[0].begins_with("load") and q[-1] is Array); return [] if w.is_empty() else w[0][-1].map(func(e): return [e[1], e[2], e[3]])
+	const GNOMES := ["dup3", "bylaw", "spark", "nail"]
+	ok("copies of a trigger still draw one each", ids(pw(GNOMES).cast()), [["bylaw", ["spark"]], ["bylaw", ["nail"]], "bylaw"])
+	ok("why: each gnome and its module", got.call(GNOMES, RICH, 1), [[[2], false, ""], [[3], false, ""], [[], false, "gone"]]); _tells("one gnome too many", GNOMES, 1, Why.PARTLY, "loads", RICH); _tells("two gnomes, two modules", ["dup2", "bylaw", "spark", "nail"], 1, Why.WORKS, "loads", RICH)
+	ok("why: the second takes from the start", got.call(["spark", "dup3", "bylaw", "nail"], RICH, 2), [[[3], false, ""], [[0], true, ""], [[], false, "gone"]]); ok("why: a modifier goes along", got.call(["dup2", "spark_t", "dmg", "fire", "nail"], RICH, 1), [[[2, 3], false, ""], [[4], false, ""]])
+	ok("why: an added trigger is for the first", got.call(["add_t", "dup3", "nail", "fire"], RICH, 2), [[[3], false, ""], [[], false, "bare"], [[], false, "bare"]]); ok("why: a copied group takes nothing", got.call(["omega", "spark_t", "nail", "x2"], RICH, 0), [[[], false, "still"]])
+	_tells("what it sets off is too dear", ["spark_t", "nuke"], 0, Why.PARTLY, "load_mana")
+	var map: Dictionary = _at(GNOMES, RICH).preview()[0]; ok("line map: a branch for each copy", [map.fan, map.lanes[1]], [[[0, [1], 3, true]], [[2, 1], [3, 1], [4, 0]]]); ok("line map: a copied group", _at(["omega", "spark", "nail"], RICH).preview()[0].fan, [[0, [1, 2], 1, false]])
+	ok("why: copying a Divide does not spoil its own turn", Why.look(_at(["omega", "spark", "dup2", "nail"], RICH))[2].st, Why.WORKS)
 	# telling changes nothing, and never runs out of words
 	var rng := RandomNumberGenerator.new(); rng.seed = 5; var all := Mods.order.filter(func(id): return not Mods.db[id].get("hidden", false)); var bad := []; var seen := {}
 	for n2 in 700:

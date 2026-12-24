@@ -180,24 +180,63 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 	if hide: Kit.text(self, Vector2(x0, y0 + sz + 30), Loc.t("How many shots will the first cast fire?"), 15, Kit.SUN, "bold", 0, r.size.x - 44); return
 	# lines
 	var ry := y0 + sz + 12; var fy := r.end.y - 12; var room := (fy - 18 if tall else r.end.y - 14) - ry; var roll := mini(pv.size(), clampi(int(room / 15.0) + 1, 1, 4)); var gy := minf(20.0, (room - 5.0) / maxf(roll - 1, 1)); var cx := func(s: int) -> float: return x0 + s * (sz + gapx) + sz * 0.5
-	for g in roll:
-		var c: Color = Kit.LINES[g % 5]; var ly := ry + g * gy; var pts := PackedVector2Array(); var hi := -1; var prev := -1
-		for t in pv[g].trace:
-			if t[0] < 0: continue
-			var pt := Vector2(cx.call(t[0]), ly + (7.0 if t[1] > 0 else 0.0))
-			if t[0] <= prev: Kit.track(self, pts, c, 5.0); pts = PackedVector2Array()
-			elif not pts.is_empty() and pts[-1].y != pt.y: pts.append(Vector2(pts[-1].x + 14, pts[-1].y) if pt.y > pts[-1].y else Vector2(pt.x - 14, pts[-1].y)); pts.append(Vector2(pts[-1].x + 9, pt.y))
-			pts.append(pt); prev = t[0]; hi = maxi(hi, t[0])
-		Kit.track(self, pts, c, 5.0)
-		for t in pv[g].trace: if t[0] >= 0: Kit.stop(self, Vector2(cx.call(t[0]), ly + (7.0 if t[1] > 0 else 0.0)), 4.5, c, 0.0 if t[1] > 0 else 1.0)
-		if hi >= 0 and pv[g].est.dmg > 0.5: Kit.text(self, Vector2(cx.call(hi) + 15, ly + 5), str(int(pv[g].est.dmg)), 13, c, "num")
-	if pv.size() > roll: Kit.text(self, Vector2(r.end.x - 16, ry + (roll - 1) * gy + 5), Loc.f("+{0} more casts", [pv.size() - roll]), 13, Kit.DIM, "bold", 2)
+	var ly := ry; var shown := 0
+	while shown < roll:
+		var g: Dictionary = pv[shown]; var c: Color = Kit.LINES[shown % 5]; var more := _lanes(g); var gap := clampf((ry + room - ly - 2.0) / maxf(more, 1), 3.0, 7.0)
+		if shown > 0 and ly + more * gap > ry + room: break      # branches take the room of the casts below
+		var hi := _route(g, c, ly, gap, cx)
+		if hi >= 0 and g.est.dmg > 0.5: Kit.text(self, Vector2(cx.call(hi) + 15, ly + 5), str(int(g.est.dmg)), 13, c, "num")
+		for q in g.fan: if q[3]:      # how often, on the module itself
+			var t := "×%d" % q[2]; var w := Kit.width(t, 13, "num") + 8.0; var at := Vector2(cx.call(q[1][0]) + sz * 0.5 + 3.0 - w, y0 + sz - 14.0); Kit.box(self, Rect2(at, Vector2(w, 17)), Kit.q(Kit.INK), Kit.q(c), 2, 6); Kit.text(self, at + Vector2(w * 0.5, 13), t, 13, Color.WHITE, "num", 1)
+		ly += gy + more * gap; shown += 1
+	if pv.size() > shown: Kit.text(self, Vector2(r.end.x - 16, ry + 5), Loc.f("+{0} more casts", [pv.size() - shown]), 13, Kit.DIM, "bold", 2)
 	if pv.is_empty(): Kit.text(self, Vector2(x0, ry + 8), Loc.t("Nothing to cast yet. Drop a shot in here."), 14, Kit.RED, "bold", 0, r.size.x - 44); return
 	if not tall: return
 	var fx := x0; fx += Kit.text(self, Vector2(fx, fy), Loc.f("One round: {0}", [roundi(ss.round)]), 13, Color.WHITE, "bold") + 16; fx += Kit.text(self, Vector2(fx, fy), Loc.f("Group of five: {0}/s", [roundi(ss.pack)]), 13, Kit.SUN, "bold") + 16
 	if not heals and ss.heal > 0.05: fx += Kit.text(self, Vector2(fx, fy), Loc.f("Heals {0}/s", ["%.1f" % ss.heal]), 13, Kit.MINT, "bold") + 16
 	if ss.ctrl > 0.05: fx += Kit.text(self, Vector2(fx, fy), Loc.t("Control"), 13, Kit.ICE, "bold") + 16
 	Kit.text(self, Vector2(fx, fy), WhyUi.lasts(ss), 13, Kit.DIM if ss.lasts > 8.0 else Color("ff9a5c"), "bold", 0, r.end.x - 16 - fx)
+
+static func _lanes(g: Dictionary) -> int:
+	## Rows a cast needs below its own line: one for each copy, four at most, and one for a whole copied group.
+	return g.fan.reduce(func(a, q): return maxi(a, mini(q[2], 4) - 1 if q[3] else 1), 0)
+
+func _route(g: Dictionary, c: Color, ly: float, gap: float, cx: Callable) -> int:
+	## The line of one cast. Where a module is multiplied it branches: a row for each copy, with what that copy takes along. Returns the last slot reached.
+	var own := {}; var hi := -1
+	for q in g.fan: if q[3]: for l in g.lanes.get(q[1][0], []): for k in l[1]: own[l[0] + k] = true
+	var main := range(g.trace.size()).filter(func(k): return not own.has(k)).map(func(k): return g.trace[k]); var stops := []
+	for t in g.trace: hi = maxi(hi, t[0])
+	_rail(main, c, ly, 7.0, cx, stops)
+	for q in g.fan:
+		var from := Vector2(cx.call(q[0]), ly)
+		if not q[3]:
+			var xs: Array = q[1].map(func(s): return cx.call(s)); xs.append(from.x + 6.0); xs.sort(); var y := ly + gap
+			Kit.track(self, PackedVector2Array([from, Vector2(from.x + 6.0, y)]), Color(c, 0.6), 3.0); Kit.track(self, PackedVector2Array([Vector2(xs[0], y), Vector2(xs[-1], y)]), Color(c, 0.6), 3.0)
+			for s in q[1]: stops.append([Vector2(cx.call(s), y), 0.0, 3.0])
+			continue
+		var s: int = q[1][0]; var x: float = cx.call(s); var ls: Array = g.lanes.get(s, []); var cs: Array = g.cargo.get(s, [])
+		for k in mini(q[2], 4):
+			var y := ly + k * gap
+			if k > 0: Kit.track(self, PackedVector2Array([from, Vector2(minf(from.x + 8.0, x), y), Vector2(x, y)]), c, 3.0)
+			if k < ls.size() and ls[k][1] > 0: _rail(g.trace.slice(ls[k][0], ls[k][0] + ls[k][1]), c, y, 0.0, cx, stops, Vector2(x, y), 3.0)
+			if k > 0 or k < cs.size() and cs[k][3] != "": stops.append([Vector2(x, y), 1.0 if k >= cs.size() or cs[k][3] == "" else -1.0, 3.5])
+	for q in stops:
+		if q[1] >= 0.0: Kit.stop(self, q[0], q[2], c, q[1])
+		else: WhyUi.mark(self, q[0], Why.NOT, 0.62)      # this one came away with nothing
+	return hi
+
+func _rail(l: Array, c: Color, y: float, drop: float, cx: Callable, stops: Array, from := Vector2.INF, w := 5.0) -> void:
+	## Stops in the order they are played. The line starts anew where the row does.
+	var pts := PackedVector2Array(); var prev := -1
+	if from.is_finite(): pts.append(from)
+	for t in l:
+		if t[0] < 0: continue
+		var pt := Vector2(cx.call(t[0]), y + (drop if t[1] > 0 else 0.0))
+		if t[0] <= prev or (prev < 0 and not pts.is_empty() and pt.x < pts[-1].x): Kit.track(self, pts, c, w); pts = PackedVector2Array()
+		elif not pts.is_empty() and pts[-1].y != pt.y: pts.append(Vector2(pts[-1].x + 14, pts[-1].y) if pt.y > pts[-1].y else Vector2(pt.x - 14, pts[-1].y)); pts.append(Vector2(pts[-1].x + 9, pt.y))
+		pts.append(pt); prev = t[0]; stops.append([pt, 0.0 if t[1] > 0 else 1.0, 4.5 if w > 4.0 else 3.5])
+	Kit.track(self, pts, c, w)
 
 # ------------------------------------------------------------------ why it does what it does
 func why_w() -> float:

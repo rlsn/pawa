@@ -320,10 +320,14 @@ func _words() -> void:
 	var b: BuildUi = Game.ui.build; var p: Power = Game.powers[0]; Game.ui.open_build(); await wait(0.3); var bad := []; var n := 0
 	for l in ["en", "zh", "ja"]:
 		get_parent().ui.set_lang(l); await wait(0.1)
-		for row in [["spark", "spark", "dmg"], ["spark", "spark", "fire", "fire"], ["pierce", "fire"], ["quick", "spark", "dup3"], ["if_low", "dmg", "spark"], ["fast", "boom", "nuke"], ["dup3", "spark_t", "rech", "nail"], ["omg", "omg", "omg", "omg", "spark"], ["bounce", "spark", "sigma"]]:
+		for row in [["spark", "spark", "dmg"], ["spark", "spark", "fire", "fire"], ["pierce", "fire"], ["quick", "spark", "dup3"], ["if_low", "dmg", "spark"], ["fast", "boom", "nuke"], ["dup3", "spark_t", "rech", "nail"], ["omg", "omg", "omg", "omg", "spark"], ["bounce", "spark", "sigma"], ["dup3", "bylaw", "spark", "nail"], ["div10", "spark_t", "nail"], ["add_t", "dup3", "nail", "fire"], ["omega", "spark_t", "nail", "x2"]]:
 			p.set_slots(row); Game.touch(); await wait(0.05); var look := Why.look(p)
 			for i in look: for w in look[i].why: var t := WhyUi._line(p, w); n += 1; if t.contains("{") or t.contains("?") or t.strip_edges() == "" or (l != "en" and t == Why.SAYS[w[0]][1]): bad.append([l, w, t])
 	check("E1 %d sentences read well in three languages %s" % [n, bad.slice(0, 3)], bad.is_empty() and n > 60); get_parent().ui.set_lang("en")
+	var told := func(row: Array) -> Array: p.set_slots(row); return Array(WhyUi.loads(p, Why.look(p)[1].why.filter(func(q): return q[0].begins_with("loads"))[0][-1]))
+	var pot0 := p.pot; p.set_pot(Mods.pot_base(6, 3)); var gn: Array = told.call(["dup3", "bylaw", "spark", "nail"]); print("  ", gn)
+	check("E6 every gnome, what it took, and why the last has nothing", gn == ["Lawn Enforcement no. 1: Spark Bolt", "Lawn Enforcement no. 2: " + str(Mods.get_mod("nail").name), "Lawn Enforcement no. 3: nothing, the first 2 took all that was left"])
+	gn = told.call(["div10", "spark_t", "nail"]); check("E6 those without share a line", gn.size() == 2 and gn[1] == "Spark Bolt + Trigger no. 2 to 10: nothing, the first one took all that was left"); p.set_pot(pot0)
 	p.set_slots(["spark", "spark", "fire"]); Game.touch(); await wait(0.1); p.set_slots(["spark", "spark", "fire", "fire"]); Game.touch(); await wait(0.1); var c: Array = b.change[0]
 	check("E2 the last edit is taken apart: %s" % ["; ".join(WhyUi.moved(c[0]).map(func(q): return WhyUi.cause(q) + " " + WhyUi.signed(q[3])))], c.size() == 3 and WhyUi.moved(c[0]).size() == 3 and absf(c[0].reduce(func(a, q): return a + q[3], 0.0) - c[1]) < 0.01 and c[1] < 0.0)
 	b.swap(); check("E2 and moves along when the powers trade places", b.change[1] == c); b.swap()
@@ -395,10 +399,24 @@ func s_modules() -> void:
 	get_parent().to_title(); await wait(0.4); Game.ui.practice("mod", "spark"); await wait(0.9); P = Game.player; Game.ui.close_all(); var o := open_ground(); go(o.x, o.z); await wait(0.3)
 	Engine.physics_ticks_per_second = 240; Engine.time_scale = 4.0; Engine.max_physics_steps_per_frame = 16
 	await _heals(o); await _crits(o); await _counts(o); await _blast_once(o); await _prices(o)
+	await _side_by_side(o)
 	Engine.physics_ticks_per_second = 60; Engine.time_scale = 1.0; Engine.max_physics_steps_per_frame = 8
 
 const AT_FEET := ["boom", "cryo", "brim", "venom", "short", "camp", "popcorn", "lift", "cloud", "well", "nest", "mine", "breath"]      # go off where they are cast, so a spark carries them over
 func _with(mod: Array, id: String) -> Array: return (["spark_t"] if id in AT_FEET else []) + mod + [id]
+
+func _side_by_side(o: Vector3) -> void:
+	## Copies on one path are drawn next to each other and counted out loud, and fly exactly where a single one flies.
+	Weather.I.set_all("clear"); calm(); P.god = true; Fx.I.numbers.clear(); Combat.I._called.clear(); var at := o + Vector3(0, 6, 0); var dir := Vector3(0, 0, -1)
+	var gap := func(l: Array) -> float:
+		var least := 99.0
+		for i in l.size(): for j in i: least = minf(least, Combat.seen_at(l[i]).distance_to(Combat.seen_at(l[j])))
+		return least
+	mine(["dup3", "spark"], at, dir); await ticks(20); var l: Array = Combat.I.projs.duplicate()
+	check("three copies keep to the line from the muzzle, drawn %.2f m apart" % gap.call(l), l.size() == 3 and l.all(func(p): return p.pos.distance_to(at + p.dirv * p.vel.length() * p.age) < 0.05) and gap.call(l) > 0.3 and l.all(func(p): return Combat.seen_at(p).distance_to(p.pos) < 1.0))
+	check("the muzzle says how many", Fx.I.numbers.filter(func(n): return n.s == "×3" and n.word).size() == 1); Combat.I.clear(); Fx.I.numbers.clear(); Combat.I._called.clear(); mine(["spark"], at, dir); mine(["dup2", "buck"], at, dir); check("two rounds of buckshot are two, not twelve", Fx.I.numbers.map(func(n): return n.s) == ["×2"]); Combat.I.clear()
+	mine(["dup3", "bylaw", "spark", "nail"], o + Vector3(0, 1, 0), dir); await ticks(30); l = Combat.I.projs.filter(func(p): return p.d.id == "bylaw"); check("three gnomes stand side by side (%.1f m)" % gap.call(l), l.size() == 3 and l[0].pos.is_equal_approx(l[2].pos) and gap.call(l) > 1.2)
+	Combat.I.clear(); await _pack(o, 1); var a := await _shoot(o, ["spark"], 2); await _pack(o, 1); var b := await _shoot(o, ["dup3", "spark"], 2); check("and hit as before (%.1f, three times less 4: %.1f)" % [a, b], absf(b - (a - 4.0) * 3.0) < 0.5); calm()
 
 func _heals(o: Vector3) -> void:
 	## "Heals you for 6% of damage dealt": of all of it, however it is dealt.

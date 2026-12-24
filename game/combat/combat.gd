@@ -17,6 +17,7 @@ class Proj:
 	var trig := 0; var tt := 0.0; var sub = null
 	var hit := {}; var wind := Vector3.ZERO; var dead := false; var tick := 0.0; var trail := 0.0; var tgt: Node3D; var retgt := 0.0
 	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var did := false; var blown := false
+	var look := Vector3.ZERO; var start := Vector3.ZERO      # where it is drawn, next to where it is: copies would hide each other
 
 class Zone:
 	var kind: String; var pos: Vector3; var r: float; var ttl: float; var life: float; var dmg: float; var c: Dictionary; var node: MeshInstance3D; var tick := 0.0; var mirror := false; var steal := 0.0
@@ -140,7 +141,7 @@ func cast(ctx: Dictionary, tree: Array, origin: Vector3, dir: Vector3) -> void:
 	if tree.is_empty(): return
 	shoot(ctx, tree, origin, dir.normalized(), 0)
 
-func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int) -> void:
+func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int, look := Vector3.ZERO) -> void:
 	if depth > 10: return
 	var m: Dictionary = shot[0]
 	var rng: RandomNumberGenerator = c.rng
@@ -151,9 +152,13 @@ func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int
 		var wk := Weather.I.at(origin); if wk.has("as"): m = m.duplicate(); m["el"] = m.get("el", 0) | int(wk.as)
 	var lossy: bool = depth == 0 and Weather.I.at(origin).has("lossy")
 	var up := Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT
-	var n := 0
+	var n := 0; var same := {}; var put := {}      # how many of a kind leave together, and how many in the very same direction
+	if c.team == 0 and shot[1].size() > 1:
+		for k in shot[1].size(): var e: Array = shot[1][k]; var way := [e[0], k % maxi(form.size(), 1)]; same[e[0]] = same.get(e[0], 0) + 1; put[way] = put.get(way, 0) + 1
+		_count_out(c, same, origin + look, dir)
+	var gone := {}
 	for e in shot[1]:
-		var d := Mods.at(e[0])
+		var d := Mods.at(e[0]); var way := [e[0], n % maxi(form.size(), 1)]; var k: int = gone.get(way, 0); gone[way] = k + 1; var of: int = put.get(way, 1) if d.n == 1 else 1
 		var dr := dir
 		if not form.is_empty(): dr = dr.rotated(up, deg_to_rad(form[n % form.size()]))
 		var sp := deg_to_rad(clampf(d.sp + m.get("spread", 0.0) + c.spread, 0.0, 90.0))
@@ -165,10 +170,28 @@ func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int
 			var luck := rng.randf()
 			if luck < 0.18: Fx.shell(origin + dr * 1.5, 0.6, Color("ff3d9a"), 0.25); Fx.number(origin + dr * 2.0, 0, Color("3dd8f5"), false, "404"); continue
 			if luck > 0.72: _spawn(c, m, d, e, origin + dr * 0.4 + up * 0.35, dr, depth)
-		_spawn(c, m, d, e, origin, dr, depth)
+		_spawn(c, m, d, e, origin, dr, depth, look, k, of)
 
-func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vector3, dir: Vector3, depth: int) -> void:
-	var p := Proj.new()
+var _called := {}                # module -> [when, how many], so that quick powers do not fill the screen with it
+func _count_out(c: Dictionary, same: Dictionary, at: Vector3, dir: Vector3) -> void:
+	## "x3" at the muzzle when several of a kind leave at once.
+	if not c.auth or not c.src is Player: return
+	var row := 0
+	for id in same:
+		var d := Mods.at(id); var k: int = same[id] / int(d.n); var was: Array = _called.get(id, [-9.0, 0])
+		if k < 2 or row > 2 or (was[1] == k and Fx.I.now - was[0] < 0.6): continue
+		_called[id] = [Fx.I.now, k]; Fx.number(at + dir * 1.5 + Vector3.UP * (0.5 + row * 0.6), 0.0, (d.c as Color).lightened(0.25), true, "×%d" % k); row += 1
+
+func _beside(p: Proj, k: int, of: int) -> Vector3:
+	## A place of its own for each of several shots on the same path. Only for the eye: what it hits is decided at p.pos.
+	var a := k * TAU / of if of < 7 else k * 2.4; var far := 1.0 if of < 7 else 0.5 * sqrt(k + 1.0)
+	if p.d.type == Mods.T.STATIC: return (p.side * cos(a) + p.side.cross(Vector3.UP) * sin(a)) * minf(1.05 * p.size * far, 3.0)
+	return (p.side * cos(a) + p.side.cross(p.dirv) * sin(a)) * minf(clampf(0.2 + p.r * 0.7, 0.28, 0.8) * far, 1.6)
+
+static func seen_at(p: Proj) -> Vector3: return p.pos + p.look * minf(p.age * 8.0, 1.0) + p.start * exp(-6.0 * p.age)
+
+func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vector3, dir: Vector3, depth: int, start := Vector3.ZERO, k := 0, of := 1) -> void:
+	var p := Proj.new(); p.start = start
 	p.d = d; p.m = m; p.c = c; p.pos = origin; p.ppos = origin; p.org = origin; p.dirv = dir; p.depth = depth
 	var dm: float = m.get("dmul", 1.0) * c.dm; var plus: float = m.get("dmg", 0.0)
 	for _i in int(m.get("pay", 0)):      # paid for shot by shot: whatever the purse cannot cover simply is not added
@@ -194,7 +217,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	var add: Dictionary = c.get("add", {}); if not add.is_empty(): p.bounce += add.get("bounce", 0); p.home = maxf(p.home, add.get("home", 0.0))
 	p.phase = c.rng.randf() * TAU
 	p.side = dir.cross(Vector3.UP).normalized() if absf(dir.y) < 0.98 else Vector3.RIGHT
-	p.col = d.c
+	p.col = d.c; if of > 1: p.look = _beside(p, k, of)
 	var me: int = int(m.get("el", 0))
 	if me != 0:
 		for b in [1, 2, 4, 8, 16]: if me & b: p.col = Mods.ELEM_COLOR[b]
@@ -206,7 +229,9 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 		"wxask":
 			if c.auth and c.team == 0: Net.to_host("wxask", [World.I.biome(origin.x, origin.z), "storm"])
 			Fx.beam(origin, origin + Vector3.UP * 90.0, d.c, 1.4, 0.7); Fx.shell(origin, 5.0, d.c, 0.6, true); Sfx.at("thunder", origin, -6.0, 0.7); _trigger(p, origin, dir)
-		"zap", "laser", "orbital", "meteor", "boom", "heal", "shield", "slow", "blink", "lift", "zone", "popcorn": _instant(p, dir, depth)
+		"zap", "laser", "orbital", "meteor", "boom", "heal", "shield", "slow", "blink", "lift", "zone", "popcorn":
+			if of > 1: Fx.shell(p.pos + p.look, 0.7 * p.size, p.col, 0.3, true)
+			_instant(p, dir, depth)
 		_:
 			if d.type == Mods.T.STATIC: _settle(p)
 			_add(p)
@@ -218,7 +243,7 @@ func _settle(p: Proj) -> void:
 		"cloud": var h := _ray(p.pos, p.pos + Vector3.UP * 5.5, 1); p.pos = h.position - Vector3.UP * 0.8 if h else p.pos + Vector3.UP * 5.0
 		"nest", "mine", "sentry": p.pos = _floor(p.pos) + Vector3.UP * (0.02 if p.d.kind != "mine" else 0.12)
 	if p.d.kind == "sentry": p.trig = 0; p.tick = 0.35
-	p.ppos = p.pos; p.org = p.pos; Fx.shell(p.pos, 1.4 * p.size, p.col, 0.25)
+	p.ppos = p.pos; p.org = p.pos; Fx.shell(p.pos + p.look, 1.4 * p.size, p.col, 0.25)
 
 var _stag := 0
 func _instant(p: Proj, dir: Vector3, depth: int) -> void:
@@ -311,6 +336,7 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 	if p.trig != 0: _trigger(p, last + lastn * 0.25, dir.bounce(lastn) if lastn != -dir else dir)
 
 func _beam(p: Proj, a: Vector3, b: Vector3) -> void:
+	a += p.look + p.start; b += p.look * 0.5
 	if p.d.kind == "zap": Fx.bolt(a, b, p.col, 0.3 * p.size)
 	else: Fx.beam(a, b, p.col, 0.34 * p.size, 0.14)
 
@@ -446,7 +472,7 @@ func _step(p: Proj, dt: float) -> void:
 			if p.tick <= 0.0 and p.sub != null and p.burst < 6:
 				var from := p.pos + Vector3.UP * 1.9; var t := nearest(from, p.r, c.team, {})
 				p.tick = 0.1
-				if t != null: p.burst += 1; p.tick = 0.65; p.dirv = (t.center() - from).normalized(); Fx.shell(from, 0.7, p.col, 0.2); shoot(c, p.sub, from, p.dirv, p.depth + 1)
+				if t != null: p.burst += 1; p.tick = 0.65; p.dirv = (t.center() - from).normalized(); var eye := from + p.look; Fx.shell(eye, 0.7, p.col, 0.2); Fx.beam(eye, eye + p.dirv * 1.8, Mods.at(p.sub[1][0][0]).c, 0.16, 0.14); shoot(c, p.sub, from, p.dirv, p.depth + 1, p.look)
 			p.pos += mv; return
 		"mine":
 			p.tick += dt; if fmod(p.tick, 1.0) < dt: Fx.light(p.pos + Vector3.UP * 0.4, p.col, 0.8, 3.0, 0.2)
@@ -477,7 +503,7 @@ func _step(p: Proj, dt: float) -> void:
 	p.trail -= dt
 	if p.trail <= 0.0:
 		p.trail = 0.028 if projs.size() < 120 else 0.07
-		if p.d.v != "wave" and p.d.v != "nado": Fx.p(p.pos, Fx.rv() * 0.4, Color(p.col, 0.6), 0.26, 0.17 * p.size + p.r * 0.35, 0.02)
+		if p.d.v != "wave" and p.d.v != "nado": Fx.p(seen_at(p), Fx.rv() * 0.4, Color(p.col, 0.6), 0.26, 0.17 * p.size + p.r * 0.35, 0.02)
 		if p.d.v == "rocket" or p.d.v == "car": Fx.smoke(p.pos, Color(0.5, 0.5, 0.55), 1, 0.9, 0.3)
 		if p.tr != 0:
 			var k := "fire" if p.tr & 1 else ("tox" if p.tr & 8 else "oil")
@@ -520,7 +546,7 @@ func _bounce_back(p: Proj, z: Zone) -> void:
 	## Same shot, new owner, returned to sender.
 	var from = p.c.src; var sp := maxf(p.vel.length(), 18.0); Fx.sparks(p.pos, Color("ffe27a"), 8, 9.0); Sfx.at("bounce", p.pos, -6.0)
 	p.vel = ((from.center() - p.pos).normalized() if is_instance_valid(from) else -p.vel.normalized()) * sp * (1.25 if z.c.team == 0 else 0.7)
-	p.dmg *= 2.2 if z.c.team == 0 else 0.45; p.xd *= 2.2 if z.c.team == 0 else 0.45; p.c = z.c; p.hit.clear(); p.age = 0.0; p.sub = null; p.trig = 0; p.home = 0.0; p.fl &= ~(Mods.F_BOOMER | Mods.F_ORBIT)
+	p.dmg *= 2.2 if z.c.team == 0 else 0.45; p.xd *= 2.2 if z.c.team == 0 else 0.45; p.c = z.c; p.look = Vector3.ZERO; p.start = Vector3.ZERO; p.hit.clear(); p.age = 0.0; p.sub = null; p.trig = 0; p.home = 0.0; p.fl &= ~(Mods.F_BOOMER | Mods.F_ORBIT)
 	p.col = Color("ffe27a") if z.c.team == 0 else Color("ff5a4a")
 
 func _shake_off(p: Proj) -> void: p.home = 0.0; p.fl &= ~Mods.F_AUTOAIM      # dodged: it flies on instead of turning around for another try
@@ -688,8 +714,9 @@ func _trigger(p: Proj, at: Vector3, dir: Vector3) -> void:
 	if p.sub == null: return
 	var s: Array = p.sub
 	p.sub = null; p.trig = 0
-	Fx.shell(at, 0.9, Color.WHITE, 0.15)
-	shoot(p.c, s, at, dir, p.depth + 1)
+	var off := seen_at(p) - p.pos + p.look * 1.4; var to: Color = Mods.at(s[1][0][0]).c if not s[1].is_empty() else Color.WHITE      # copies go off side by side, each in the colour of what comes out
+	Fx.shell(at + off, 0.9 if p.look == Vector3.ZERO else 0.6, to.lightened(0.5), 0.2); if projs.size() < 200: Fx.sparks(at + off, to, 5, 6.0, 0.3, 0.1)
+	shoot(p.c, s, at, dir, p.depth + 1, off)
 
 func burst(p: Proj, pos: Vector3, r: float, dmg: float, kb: float, col: Color) -> void:
 	## A blast that belongs to a shot has the shot's critical chance and heals like it does.
@@ -955,7 +982,7 @@ func _draw_projs() -> void:
 		elif v == "bigball": s *= p.d.r / 0.7
 		elif v == "car" and p.d.r < 1.5: s *= 0.6
 		if p.c.team == 1 and v in ["bolt", "orb", "ball"]: s *= 1.45     # hostile shots read bigger than they are
-		mm.set_instance_transform(i, Transform3D(b.scaled(Vector3.ONE * s) if s != 1.0 else b, p.pos))
+		mm.set_instance_transform(i, Transform3D(b.scaled(Vector3.ONE * s) if s != 1.0 else b, seen_at(p)))
 		mm.set_instance_custom_data(i, _paint(p))
 	for v in vis: vis[v].visible_instance_count = cnt[v]
 

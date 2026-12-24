@@ -22,8 +22,29 @@ static func say(pw: Power, w: Array) -> String:
 		"deaf", "deaf_part": a = [Loc.t(Mods.at(w[1]).name)]
 		"cap", "cap_part": a = [Loc.t(Why.CAP_NAME[w[1]]), ("%d%%" % roundi(w[2] * 100)) if w[1] in ["steal", "crit"] else str(snappedf(w[2], 0.1)).trim_suffix(".0")]
 		"does": a = [Loc.t(Why.TAGS[w[1]])]
+		"loads", "loads_empty": a = ["\n".join(loads(pw, w[1]))]
+		"loads_some": a = [w[1], "\n".join(loads(pw, w[2]))]
 	return Loc.f(Why.SAYS[c][1], a) if not a.is_empty() else Loc.t(Why.SAYS[c][1])
 
+static func loads(pw: Power, l: Array) -> PackedStringArray:
+	## One line for every shot with a trigger: what it took along. Those that came away with nothing for the same reason share one.
+	var out := PackedStringArray(); var no := {}; var i := 0
+	var word := func(k: String, a := []) -> String: return Loc.f(Why.LOADS[k], a) if not a.is_empty() else Loc.t(Why.LOADS[k])
+	while i < l.size():
+		var e: Array = l[i]; var k: int = no.get(e[0], 0) + 1; var last := 0; var to := k
+		while i + 1 < l.size() and e[3] != "" and l[i + 1][0] == e[0] and l[i + 1][3] == e[3] and l[i + 1][1] == e[1]: i += 1; to += 1
+		no[e[0]] = to; i += 1
+		var same := l.filter(func(q): return q[0] == e[0])
+		for j in k - 1: if not same[j][1].is_empty(): last = j + 1
+		var name := Loc.t(Mods.at(e[0]).name); var who: String = name if same.size() == 1 else (word.call("nth", [name, k]) if to == k else word.call("range", [name, k, to]))
+		var took := " + ".join(e[1].map(func(s): return Loc.t(Mods.get_mod(pw.slots[s]).name))); var what := ""
+		match e[3]:
+			"": what = word.call("again", [took]) if e[2] else took
+			"gone": what = word.call("none") if last == 0 else (word.call("gone_one") if last == 1 else word.call("gone", [last]))
+			"no_shot": what = word.call("no_shot", [took])
+			_: what = word.call(e[3])
+		out.append(who + ": " + what)
+	return out
 
 # ------------------------------------------------------------------ pictures
 const COL := [Kit.MINT, Color("ffb02e"), Kit.RED]

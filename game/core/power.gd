@@ -59,6 +59,10 @@ var _by := -1                    # the slot whose doing this is
 var _led: Array = []             # [shot, slot, what it added], this cast
 var _clock: Array = []           # [slot, cast delay, recharge], this cast
 var _soon: Array = []            # the same for recharge saved by the earlier casts of this round
+var _cargo := {}                 # slot -> one [module, slots it took along, whether from the start of the row, why it took none] for each shot with a trigger, this cast
+var _lanes := {}                 # slot -> where in the trace each of them drew: [first, how many]
+var _fan: Array = []             # who copied what, this cast: [by, slots, times, whether these are repeats of one module]
+var loads := {}                  # slot -> {the same as text: [how often, that part of _cargo]}
 
 func _say(code: String, slot: int, a = 0.0, b = 0.0) -> void:
 	if not tell or slot < 0: return
@@ -125,11 +129,12 @@ func cast() -> Array:
 	_rt = pot.rech * (0.7 if tidy else 1.0); _cut = 0.0; _next.clear()
 	_wrapped = false; _cd0 = false; _refresh = false; _starved = false
 	_count = 0; _depth = 0; _level = 0; _plays = 0; _rec = 0; _still = false
-	trace.clear(); _by = -1; _led.clear(); _clock.clear()
+	trace.clear(); _by = -1; _led.clear(); _clock.clear(); _cargo.clear(); _lanes.clear(); _fan.clear()
 	cond.alt = not cond.alt
 	var shot := _new_shot()
 	if pot.always != "": _play(shot, Mods.get_mod(pot.always), -1)
 	for i in int(pot.casts): _draw(shot, false)
+	for k in _cargo: var all: Dictionary = loads.get_or_add(k, {}); var had: Array = all.get_or_add(str(_cargo[k]), [0, _cargo[k].duplicate()]); had[0] += 1
 	discard.append_array(hand); discard.append_array(_skipped)
 	hand.clear(); _skipped.clear()
 	var cd: float = 0.0 if _cd0 else maxf(pot.delay + shot[3], 0.0)
@@ -306,11 +311,13 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 				var sub = null
 				if kind != 0 and _n == 0:
 					sub = _new_shot()
-					var gun := _gun; _gun = _by; _level += 1
+					var gun := _gun; _gun = _by; _level += 1; var at := trace.size(); var dry := _starved; _starved = false; var again := _wrapped or deck.is_empty()
 					for _i in n: _draw(sub, true)
-					_level -= 1; _gun = gun
+					if tell: _load(m.i, at, again, sub[1].is_empty())
+					_level -= 1; _gun = gun; _starved = _starved or dry
 					sub.resize(3)
-					if sub[1].is_empty(): sub = null; _say("load_none", _by)
+					if sub[1].is_empty(): sub = null
+				elif tell and _n == 0 and _cargo.get(_by, []).any(func(q): return q[0] == m.i): _cargo[_by].append([m.i, [], false, "bare"]); _lanes[_by].append([0, 0])
 				shot[1].append([m.i, kind if sub != null else 0, m.tt, sub])
 		Mods.T.MOD:
 			_mix(shot, m.m)
@@ -325,6 +332,13 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 		Mods.T.META:
 			_meta(shot, m, slot)
 	_depth -= 1; _by = was
+
+func _load(what: int, at: int, again: bool, empty: bool) -> void:
+	## Writes down what a shot with a trigger took along, or why it flies without.
+	if _by < 0: return
+	var took := trace.slice(at).filter(func(t): return t[1] == _level).map(func(t): return t[0]); var why := ""
+	if empty: why = "still" if _still else ("limit" if _count >= MAX_PROJ or _plays > MAX_PLAYS else ("no_shot" if not took.is_empty() else ("mana" if _starved else "gone")))
+	_cargo.get_or_add(_by, []).append([what, took, again and not took.is_empty(), why]); _lanes.get_or_add(_by, []).append([at, trace.size() - at])
 
 func _mix(shot: Array, add: Dictionary) -> void:
 	_merge(shot[0], add); if tell and not add.is_empty(): _led.append([shot, _by, add])
@@ -392,13 +406,14 @@ func _divide(shot: Array, m: Dictionary) -> void:
 		var d := Mods.get_mod(slots[i]); row.append(i); if times * int(d.dup) > 100: _say("div_cap", i, 100)
 		if tell: played[i] = played.get(i, 0) + 1; _clock.append([i, d.cd, d.rt])
 		times = mini(times * int(d.dup), 100); less += d.less; shot[3] += d.cd; _rt += d.rt; _cut += minf(d.rt, 0.0); i = _take(false)
-	if i < 0:
+	if i < 0 and not _still:      # a copied Divide draws nothing, which says nothing about the one in the row
 		for k in row: _say("div_mana" if _starved else "div_end", k)
 	_starved = _starved or dry; if i < 0: return
 	var t := Mods.get_mod(slots[i])
 	_mix(shot, {"dmg": -less})
 	if t.has("cond") or t.has("gate") or t.has("refresh") or t.has("trig"): times = 1
 	for k in row: _say("times" if times > 1 else "div_one", k, times, i)
+	if tell and times > 1: _fan.append([row[-1], [i], times, true])
 	if t.type == Mods.T.MOD: for _k in times - 1: _play(shot, t, -1)
 	elif t.type == Mods.T.META: for _k in times - 1: _copy(shot, i)
 	else: for _k in times - 1: _play(shot, t, i)
@@ -443,10 +458,12 @@ func _greek(shot: Array, what: String, slot: int) -> void:
 				"still": pick = all.filter(func(i): return Mods.get_mod(slots[i]).type == Mods.T.STATIC); wants = true
 				"hand": pick = hand.duplicate().filter(func(i): return _can_copy(i, slot)); wants = true
 			_say("copies" if not pick.is_empty() else "copy_none", _by, pick.size())
+			if tell and _rec == 0 and not pick.is_empty(): _fan.append([_by, pick.duplicate(), 1, false])
 			var was := _still; _still = true
 			for i in pick: _copy(shot, i)
 			_still = was; pick = []
 	if what in ["first", "last", "next2", "rand", "rand_same", "rand_mix"]: _say("copies" if not pick.is_empty() else "copy_none", _by, pick.size(), pick[0] if not pick.is_empty() and (pick.size() == 1 or what == "rand_same") else -1)
+	if tell and _rec == 0 and not pick.is_empty(): _fan.append([_by, pick.duplicate(), 1, false])
 	for i in pick: if _copy(shot, i): wants = true
 	if wants: _draw(shot, true)
 
@@ -475,14 +492,14 @@ func preview() -> Array:
 	var sim := _sim()
 	sim.pot = pot.duplicate(); sim.pot.mana = 1000000; sim.pot.shuffle = false; sim.mana = 1000000.0; sim._purse = pot.mana
 	for k in sim.cond: sim.cond[k] = true
-	sim._fill()
+	sim._fill(); sim.tell = true
 	var out: Array = []
 	for _i in 12:
 		if sim.deck.is_empty(): break
 		sim.cond.alt = false     # flipped to true by the cast
 		var before := sim.mana
 		var tree := sim.cast()
-		out.append({"trace": sim.trace.duplicate(), "delay": sim.wait_cast, "mana": before - sim.mana, "est": est(tree), "n": tree[1].size() if not tree.is_empty() else 0})
+		out.append({"trace": sim.trace.duplicate(), "delay": sim.wait_cast, "mana": before - sim.mana, "est": est(tree), "n": tree[1].size() if not tree.is_empty() else 0, "fan": sim._fan.duplicate(true), "lanes": sim._lanes.duplicate(true), "cargo": sim._cargo.duplicate(true)})
 		if sim._fresh:
 			out[-1]["rech"] = sim.wait_rech
 			break

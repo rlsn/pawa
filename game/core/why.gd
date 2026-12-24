@@ -30,12 +30,15 @@ const SAYS := {
 	"many_shots": ["limit", "One cast stops at {0} shots. The rest is dropped."], "many_plays": ["limit", "One cast stops at {0} modules, copies included."], "deep": ["limit", "Copies of copies stop after {0} levels."], "div_cap": ["limit", "Multiplying stops at {0} times."],
 	"times": ["copy", "Plays {1} {0} times."], "div_end": ["copy", "Nothing follows to multiply. It never goes back to the start of the row."], "div_mana": ["mana", "What follows it cannot be paid, so there is nothing to multiply."], "div_one": ["copy", "{0} cannot be multiplied and plays once."],
 	"copies": ["copy", "Copies {0} modules."], "copies_one": ["copy", "Copies {0}."], "copy_none": ["copy", "Finds nothing to copy."], "again": ["copy", "The row was already put back once in this cast."],
-	"trig_none": ["trig", "No shot follows, so there is nothing to set off."], "load_none": ["trig", "Nothing is left for it to set off. It flies as a plain shot."], "load": ["trig", "Set off by {0}. Modifiers in front of that one do not reach it."],
+	"trig_none": ["trig", "No shot follows, so there is nothing to set off."], "load_none": ["trig", "Nothing is left for it to set off. It flies as a plain shot."], "load_mana": ["mana", "What it should set off cannot be paid, so it flies as a plain shot."], "loads": ["trig", "Each one takes its own from the row:\n{0}"], "loads_empty": ["trig", "Nothing to set off:\n{0}"], "loads_some": ["trig", "{0}% of the time:\n{1}"], "load": ["trig", "Set off by {0}. Modifiers in front of that one do not reach it."],
 	"does": ["shot", "Not in the damage numbers: {0}."], "fly": ["shot", "Changes how shots fly, not how hard they hit."],
 }
 ## What a build also does and no damage number counts.
 const TAGS := {"storm": "calls a thunderstorm", "weather": "takes on the element of the weather", "burn": "burns", "chill": "chills and freezes", "poison": "poisons", "wet": "soaks", "oil": "spreads oil", "bounce": "bounces off walls and ground, never off monsters", "home": "finds its target", "push": "knocks back", "steal": "heals you per hit",
 	"move": "moves you", "pull": "pulls them together", "trail": "leaves a trail", "phase": "goes through walls", "critif": "crits when the target is prepared", "sometimes": "pays off on weak or frozen targets", "near": "only reaches what is close", "shield": "blocks shots", "slow": "slows them", "heal": "heals"}
+## What each of several shots with a trigger got, one line for each: Power.loads in words.
+const LOADS := {"nth": "{0} no. {1}", "range": "{0} no. {1} to {2}", "again": "{0} (from the start of the row)", "gone_one": "nothing, the first one took all that was left", "gone": "nothing, the first {0} took all that was left", "none": "nothing, the row has no more modules",
+	"mana": "nothing, not enough mana for the next module", "still": "nothing, modules copied as a group take nothing from the row", "limit": "nothing, this cast is at its limit", "no_shot": "only {0}, and no shot", "bare": "no trigger, only the first one got it"}
 const CAP_NAME := {"dmul": "Damage", "size": "Size", "smul": "Speed", "lmul": "Lifetime", "expl": "Blast", "split": "Splitting", "chain": "Chaining", "steal": "Healing per hit", "bounce": "Bounces", "crit": "Crit chance", "rec": "Recoil"}
 
 static var _kept := {}
@@ -105,7 +108,7 @@ static func _hears(m: Dictionary, shots: Array) -> Array:
 	var used := 0; var parts := 0; var odd: int = shots[0][0]
 	for k in m:
 		if k == "fl":
-			for b in 27: if m.fl & (1 << b): parts += 1; var ok := shots.any(func(p): return not Mods.deaf(Mods.at(p[0]))[1] & (1 << b)); used += int(ok); if not ok: odd = shots[0][0]
+			for b in 28: if m.fl & (1 << b): parts += 1; var ok := shots.any(func(p): return not Mods.deaf(Mods.at(p[0]))[1] & (1 << b)); used += int(ok); if not ok: odd = shots[0][0]
 		else: parts += 1; var ok := shots.any(func(p): return not k in Mods.deaf(Mods.at(p[0]))[0]); used += int(ok)
 	return [used, odd, used < parts]
 
@@ -131,7 +134,8 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 		var q: Array = [c, s[c][2]] if c == "div_one" else (["short_some"] if c == "short_mana" and m.type != Mods.T.MOD else [c])
 		if bad == NOT: why.push_front(q)      # what makes it useless comes before what makes it rare
 		else: why.append(q)
-	for c in ["load_none", "many_shots", "many_plays", "deep", "div_cap"]: if s.has(c): st = maxi(st, PARTLY); why.append([c, s[c][1]])
+	for q in _loads(real.loads.get(i, {}), n): why.append(q); if q[0] in ["load_none", "load_mana"] or _bare(q[-1]) > 0: st = maxi(st, PARTLY)
+	for c in ["many_shots", "many_plays", "deep", "div_cap"]: if s.has(c): st = maxi(st, PARTLY); why.append([c, s[c][1]])
 	# what it adds
 	var only_time: bool = m.type == Mods.T.MOD and m.m.is_empty() and not m.has("rnd") and not m.has("burn")
 	if m.type == Mods.T.MOD and not only_time and st != NOT and g.get("n", 0) > 0:
@@ -169,6 +173,19 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 	if m.has("gate"): why.append(["gate"])
 	if why.is_empty(): why.append(["ok"])
 	return {"st": st, "why": why}
+
+static func _bare(l: Array) -> int: return l.filter(func(e): return e[3] != "").size()
+static func _loads(all: Dictionary, casts: int) -> Array:
+	## What the shots with a trigger usually get, and the worst case when that is another one.
+	if all.is_empty(): return []
+	var l: Array = all.values(); var usual: Array = l.reduce(func(a, b): return b if b[0] > a[0] else a); var worst: Array = l.reduce(func(a, b): return b if _bare(b[1]) > _bare(a[1]) else a); var out := []
+	for q in [usual] if _bare(worst[1]) == _bare(usual[1]) else [usual, worst]:
+		var e: Array = q[1]; var first: bool = q == usual
+		if e.size() == 1 and e[0][3] != "still":
+			if e[0][3] != "": out.append(["load_mana" if e[0][3] == "mana" else "load_none"])
+		elif not first: out.append(["loads_some", clampi(roundi(100.0 * q[0] / maxf(casts, 1)), 1, 99), e])
+		else: out.append(["loads" if e.any(func(x): return not x[1].is_empty()) else "loads_empty", e])
+	return out
 
 # ------------------------------------------------------------------ what changed
 static func split(a: Dictionary, b: Dictionary) -> Array:

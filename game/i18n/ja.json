@@ -1446,5 +1446,20 @@
 "What follows it cannot be paid. Then it does nothing and costs nothing.": "次のモジュールのマナが足りない。そのときは何もせず、マナも減らない。",
 "The weather changes what shots do. The prediction is for clear skies.": "天気が弾の効果を変えています。予測は晴れのときの値です。",
 "calls a thunderstorm": "雷雨を呼ぶ",
-"takes on the element of the weather": "天気の属性を帯びる"
+"takes on the element of the weather": "天気の属性を帯びる",
+"What it should set off cannot be paid, so it flies as a plain shot.": "起こすはずのモジュールのマナが足りず、ただの弾として飛ぶ。",
+"Each one takes its own from the row:\n{0}": "それぞれが列から自分の分を取る：\n{0}",
+"Nothing to set off:\n{0}": "起こすものがない：\n{0}",
+"{0}% of the time:\n{1}": "{0}%の場合：\n{1}",
+"{0} no. {1}": "{0} {1}個目",
+"{0} no. {1} to {2}": "{0} {1}〜{2}個目",
+"{0} (from the start of the row)": "{0}（列の先頭から）",
+"nothing, the first one took all that was left": "なし。残りは1個目が持っていった",
+"nothing, the first {0} took all that was left": "なし。残りは先の{0}個が持っていった",
+"nothing, the row has no more modules": "なし。列にもうモジュールがない",
+"nothing, not enough mana for the next module": "なし。次のモジュールのマナが足りない",
+"nothing, modules copied as a group take nothing from the row": "なし。まとめてコピーされたものは列から何も取らない",
+"nothing, this cast is at its limit": "なし。この発動は上限に達している",
+"only {0}, and no shot": "{0}だけで、弾がない",
+"no trigger, only the first one got it": "トリガーなし。付いたのは1個目だけ"
 }
