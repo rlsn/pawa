@@ -116,7 +116,7 @@ func _vitals(S: Vector2, p: Player) -> void:
 	var nw := Kit.text(self, o + Vector2(14, 24), "%d" % ceili(p.hp), 27, Color.WHITE, "num", 0, 0.0, 8); Kit.text(self, o + Vector2(20 + nw, 24), "/ %d" % int(p.max_hp), 16, Color(1, 1, 1, 0.9), "bold", 0, 0.0, 5)
 	var nd := 2 + int(Game.stat("dashes"))
 	for i in nd: Kit.bar(self, Rect2(o + Vector2(1 + i * 54, 40), Vector2(46, 7)), clampf(p.dashes - i, 0, 1), (Kit.ICE if p.dashes >= i + 1 else Color(0.5, 0.8, 0.9, 0.5)) if p.no_dash > 0.4 or fmod(p.no_dash, 0.2) > 0.1 else Kit.RED, 3.0)
-	_ails(o + Vector2(0, -20 if not (p.dive and Realms.I.air < 0.995) else -150), p)
+	_ails(o + Vector2(0, -96 if not (p.dive and Realms.I.air < 0.995) else -146), p)      # over the drinks, and over the bubbles
 	var px := o.x + w + 26
 	for q in [["block", p.fx.shield_cd, PerkFx.SHIELD_CD, Color("6ab8ff")], ["insure", p.insure_cd, 180.0, Kit.SUN]]:      # what will save you, and how soon
 		if not Game.has(q[0]): continue
@@ -155,8 +155,8 @@ func _mood(i: int, pw: Power) -> Array:
 	## In a word, what this hand is doing: [text, colour].
 	var q: Dictionary = Game.player.trouble[i]
 	if q.k != "" and q.t < 0.9: return [Loc.t(TROUBLE[q.k][0]), TROUBLE[q.k][1]]
-	if pw.wait_rech > 0.15: return [Loc.f("Recharging {0} s", ["%.1f" % pw.wait_rech]), Kit.SUN]
-	if pw.wait_cast > 0.25: return [Loc.f("Cast delay {0} s", ["%.1f" % pw.wait_cast]), Color.WHITE]
+	if pw.wait_rech > 0.15 and pw.rech_total > 0.7: return [Loc.f("Recharging {0} s", ["%.1f" % pw.wait_rech]), Kit.SUN]
+	if pw.wait_cast > 0.35: return [Loc.f("Cast delay {0} s", ["%.1f" % pw.wait_cast]), Color.WHITE]
 	return []
 
 func _power(i: int, o: Vector2, pw: Power) -> void:

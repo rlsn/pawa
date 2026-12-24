@@ -190,13 +190,14 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 			var t := "×%d" % q[2]; var w := Kit.width(t, 13, "num") + 8.0; var at := Vector2(cx.call(q[1][0]) + sz * 0.5 + 3.0 - w, y0 + sz - 14.0); Kit.box(self, Rect2(at, Vector2(w, 17)), Kit.q(Kit.INK), Kit.q(c), 2, 6); Kit.text(self, at + Vector2(w * 0.5, 13), t, 13, Color.WHITE, "num", 1)
 		ly += gy + more * gap; shown += 1
 	var ideal: bool = pv.any(func(g): return _odds(pw, g) <= 98)      # the lines show every cast at its best
-	if pv.size() > shown or ideal: Kit.text(self, Vector2(r.end.x - 16, y0 - 3), (Loc.f("+{0} more casts", [pv.size() - shown]) if pv.size() > shown else "") + ("   " if pv.size() > shown and ideal else "") + (Loc.t("%: how often mana and conditions allow it") if ideal else ""), 13, Kit.DIM, "bold", 2)
+	if pv.size() > shown: Kit.text(self, Vector2(r.end.x - 16, ry + 5), Loc.f("+{0} more casts", [pv.size() - shown]), 13, Kit.DIM, "bold", 2)
+	if ideal: Kit.text(self, Vector2(r.end.x - 16, ry + (5 if pv.size() <= shown else 21)), Loc.t("%: how often it can be cast"), 13, Kit.DIM, "bold", 2, 150)
 	if pv.is_empty(): Kit.text(self, Vector2(x0, ry + 8), Loc.t("Nothing to cast yet. Drop a shot in here."), 14, Kit.RED, "bold", 0, r.size.x - 44); return
 	if not tall: return
 	var fx := x0; fx += Kit.text(self, Vector2(fx, fy), Loc.f("One round: {0}", [roundi(ss.round)]), 13, Color.WHITE, "bold") + 16; fx += Kit.text(self, Vector2(fx, fy), Loc.f("Group of five: {0}/s", [roundi(ss.pack)]), 13, Kit.SUN, "bold") + 16
 	if not heals and ss.heal > 0.05: fx += Kit.text(self, Vector2(fx, fy), Loc.f("Heals {0}/s", ["%.1f" % ss.heal]), 13, Kit.MINT, "bold") + 16
 	if ss.ctrl > 0.05: fx += Kit.text(self, Vector2(fx, fy), Loc.t("Control"), 13, Kit.ICE, "bold") + 16
-	Kit.text(self, Vector2(fx, fy), WhyUi.lasts(ss), 13, Kit.DIM if ss.lasts > 8.0 else Color("ff9a5c"), "bold", 0, r.end.x - 16 - fx)
+	Kit.text(self, Vector2(fx, fy), WhyUi.lasts(ss), 13, Kit.DIM if ss.lasts > 8.0 and not ss.big else Color("ff9a5c"), "bold", 0, r.end.x - 16 - fx)
 
 static func _odds(pw: Power, g: Dictionary) -> int:
 	## Of a hundred turns this cast gets, how many it can take on real mana and with the conditions as they are.

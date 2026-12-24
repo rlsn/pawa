@@ -1644,7 +1644,6 @@
 "Too dear": "高すぎる",
 "Uses {0} mana a second, {1} come back": "毎秒マナ{0}消費、{1}回復",
 "Also, in no number here: {0}": "ほかに（上の数字には含まれない）：{0}",
-"%: how often mana and conditions allow it": "%：マナと条件から実際に放てる割合",
 "No coins, no bonus": "コインがないので効果なし",
 "Already storming": "もう雷雨だ",
 "Already storming. It goes on for longer": "もう雷雨だ。もっと長く続く",
@@ -1699,5 +1698,6 @@
 "First steps again": "最初の手順をもう一度",
 "Scrapped {0} for {1} coins": "{0}を分解して{1}コインを得た",
 "Yours for good. Nothing can hurt you while you choose.": "ずっと有効。選んでいる間はダメージを受けない。",
-"{0} s ago": "{0}秒前"
+"{0} s ago": "{0}秒前",
+"%: how often it can be cast": "%：実際に放てる割合"
 }
