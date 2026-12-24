@@ -21,7 +21,7 @@ var air := 1.0; var gasp := 0.0; var warned := false
 var amb := Color.BLACK
 var lamps: Array = []          # one for every player, then a few that ride on shots
 var flares: Array = []         # [light, seconds left]
-var whirl: MeshInstance3D; var top: MeshInstance3D; var puffs: MeshInstance3D; var puff_mat := StandardMaterial3D.new(); var draft: MeshInstance3D
+var whirl: MeshInstance3D; var top: MeshInstance3D; var puffs: MultiMeshInstance3D; var puff_mat := StandardMaterial3D.new(); var draft: MeshInstance3D
 var land: Array = [null]       # everything that belongs to one of them, so it can be left out of the picture
 
 func _init() -> void:
@@ -88,10 +88,12 @@ func carve(H: PackedFloat32Array) -> PackedFloat32Array:
 func _ready() -> void:
 	top = _sheet(1, Vector3(Geo.REALMS[3].c.x, 0, Geo.REALMS[3].c.y), 900.0, 1, Color("3f9fc4"), Color("d8fbff")); whirl = _sheet(2, Geo.REALMS[3].gate + Vector3(0, 0.28, 0), WHIRL * 2.0, 1, Color("1f7fb0"), Color("e8fbff"))
 	var m := Mk.new(); var r := RandomNumberGenerator.new(); r.seed = 4      # clouds that hang on to the islands. You fall right through them
-	for q in ISLES: for k in 9: var a := k * TAU / 9 + r.randf(); var d: float = q[2] * r.randf_range(0.7, 1.25); var s := r.randf_range(7, 15); m.ball(Vector3(q[0] + cos(a) * d, q[3] - r.randf_range(9, 20), q[1] + sin(a) * d), Vector3(s, s * 0.5, s), Color("fbfcff"), 9, 6, 0.05)
+	m.ball(Vector3.ZERO, Vector3(1.0, 0.5, 1.0), Color("fbfcff"), 9, 6, 0.05); var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; var at := []
+	for q in ISLES: for k in 9: var a := k * TAU / 9 + r.randf(); var d: float = q[2] * r.randf_range(0.7, 1.25); at.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(7, 15)), Vector3(q[0] + cos(a) * d, q[3] - r.randf_range(9, 20), q[1] + sin(a) * d)))
 	for k in m.c.size(): m.c[k] = m.c[k] * (0.86 + 0.14 * m.n[k].y); m.c[k].a = 1.0
 	puff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; puff_mat.vertex_color_use_as_albedo = true; puff_mat.vertex_color_is_srgb = true
-	puffs = MeshInstance3D.new(); puffs.mesh = m.mesh(); puffs.material_override = puff_mat; puffs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; puffs.position = _origin(1); land[1].add_child(puffs)
+	mm.mesh = m.mesh(); mm.instance_count = at.size(); for k in at.size(): mm.set_instance_transform(k, at[k])
+	puffs = MultiMeshInstance3D.new(); puffs.multimesh = mm; puffs.material_override = puff_mat; puffs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; puffs.position = _origin(1); land[1].add_child(puffs)
 	_shaft()
 	for k in 9: var l := OmniLight3D.new(); l.visible = false; l.light_specular = 0.0; l.omni_attenuation = 1.1; add_child(l); lamps.append(l)
 

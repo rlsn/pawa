@@ -257,15 +257,15 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 			"skull": Kit.boss(self, c + d, k, 0.62)
 			"big": draw_circle(c + d, 10, Kit.INK, true, -1, true); draw_circle(c + d, 8, Color("ff3048"), true, -1, true); Kit.skull(self, c + d, 0.7)
 	for id in Game.poi.nodes:
-		var d: Dictionary = Game.poi.nodes[id].d
+		var d: Dictionary = Game.poi.nodes[id].d; if Geo.where(d.p) != hid: continue      # it may be right above you or below, on another map
 		match d.t:
-			"hatch": if hid == 0: dot.call(d.p, Color("ff8a3d"), 0.0, false, "pit", "")
-			"exit": dot.call(d.p, Color("4dffd2"), 4.5, hid > 0 and Geo.where(d.p) == hid, "ring", "")
+			"hatch": dot.call(d.p, Color("ff8a3d"), 0.0, false, "pit", "")
+			"exit": dot.call(d.p, Color("4dffd2"), 4.5, true, "ring", "")
 			"station": if Game.stations.has(d.n): dot.call(d.p, Kit.ICE, 5.0, false, "ring", "")
 			"beacon": dot.call(d.p, Color.WHITE, 0.0, d.boss == nxt or (not Game.bosses_down.has(d.boss) and not Game.boss_locked(d.boss) and d.p.distance_to(mp) < 420.0), "skull", d.boss)
 			"chest": if not Game.poi.opened.has(id) and d.p.distance_to(mp) < 75.0: dot.call(d.p, Color("ffe07a"), 2.8, false, "box", "")
-	for id in Game.poi.stock: dot.call(Game.poi.stock[id].d.p, Color("ff8ac0"), 4.2, false, "box", "")
-	for e in Enemies.I.units: if not e.is_dummy(): dot.call(e.global_position, Kit.RED if e.elite < 0 else Color("ffb02e"), 3.0 if e.elite < 0 else 5.0, e.boss, "big" if e.boss else ("dot" if e.elite < 0 else "gem"), "")
+	if hid == 0: for id in Game.poi.stock: dot.call(Game.poi.stock[id].d.p, Color("ff8ac0"), 4.2, false, "box", "")
+	for e in Enemies.I.units: if not e.is_dummy() and Geo.where(e.global_position) == hid: dot.call(e.global_position, Kit.RED if e.elite < 0 else Color("ffb02e"), 3.0 if e.elite < 0 else 5.0, e.boss, "big" if e.boss else ("dot" if e.elite < 0 else "gem"), "")
 	for f in Game.marks: if Geo.together(Game.marks[f].p, mp): dot.call(Game.marks[f].p, Kit.SUN, 6.0, true, "gem", "")
 	for q in Game.puppets.values(): if Geo.where(q.global_position) == hid: dot.call(q.global_position, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()] if not q.down else Kit.HOT, 5.0, true, "mate", "")
 	var f := Vector2.UP.rotated(-p.yaw); var s := f.orthogonal()
