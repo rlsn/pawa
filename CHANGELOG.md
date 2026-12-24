@@ -2,9 +2,16 @@
 
 ## 0.6.0
 
+**One world**
+- The three hidden places are now part of the world. Nothing moves you there any more, you go: The Cloud hangs over the lake and you can see it from below, The Backlog lies under The Crunch, and The Deep End is a hole in the sea off the north coast. Each still shows its own map while you are in it.
+- Between the islands of The Cloud there is only air. Step off the edge and you fall all the way down to the ground.
+- The way into The Backlog is an open mine shaft, 24 m wide, with a tall wooden tower over it and a glow you can see from far away. It is always in The Crunch, and it is on the map. Jump in. Hot air on one side takes you back up.
+- Over The Deep End you can dive anywhere: look down and swim. Swim up and you are back on the surface. The whirlpool still pulls you under.
+- The map page has a zoom: mouse wheel, the buttons on the map or the plus and minus keys. Drag to move the map.
+
 **Random maps**
 - When you start a new world you choose its map: Classic, the one everybody knows, or Random. On a random map the nine regions between Mellow Springs and Pawa City trade places, and with the place each one gets its level. So the bosses come in another order every time, and any region can be the second stop or the last one before the city.
-- Land, roads, camps, lootboxes and launch pads are new as well. Landmarks move along with their region, and so does the way down to the hidden cave. Pawa City itself always looks the same.
+- Land, roads, camps, lootboxes and launch pads are new as well. Landmarks move along with their region, and so does the old mine in The Crunch. Pawa City itself always looks the same.
 - Monsters keep their nature but fit the level they live at. Every region can be reached without crossing a harder one.
 - Friends who join play on the same map, saves remember theirs, and the room list says which rooms are on a random map. Worlds you already have stay as they are.
 

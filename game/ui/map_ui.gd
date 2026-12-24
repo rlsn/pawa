@@ -32,9 +32,9 @@ func _process(d: float) -> void:
 	super(d); if drag: mouse_default_cursor_shape = CURSOR_DRAG
 func _keep() -> void: tl = tl.clamp(Vector2.ZERO, Vector2.ONE * (1.0 - 1.0 / zoom))
 func _gui_input(e: InputEvent) -> void:
-	if e is InputEventMouseButton and e.pressed and area.has_point(e.position) and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-		var f: float = e.factor if e.factor > 0.0 else 1.0; closer(pow(1.25 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 0.8, f), _uv(e.position)); accept_event(); return
-	if e is InputEventMagnifyGesture and area.has_point(e.position): closer(e.factor, _uv(e.position)); accept_event(); return
+	if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:      # beside the map it is about you
+		var f: float = e.factor if e.factor > 0.0 else 1.0; closer(pow(1.25 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 0.8, f), _uv(e.position) if area.has_point(e.position) else Vector2.INF); accept_event(); return
+	if e is InputEventMagnifyGesture: closer(e.factor, _uv(e.position) if area.has_point(e.position) else Vector2.INF); accept_event(); return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT: drag = e.pressed and zoom > 1.0 and area.has_point(e.position) and not hots.any(func(a): return a[0].has_point(e.position) and a[2].is_valid())
 	elif e is InputEventMouseMotion and drag: tl -= (e.position - mouse) / (area.size.x * zoom); goal = zoom; _keep()
 	super(e)

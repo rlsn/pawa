@@ -225,7 +225,7 @@ func s_places() -> void:
 		var c := {}; for id in poi.nodes: var d: Dictionary = poi.nodes[id].d; if d.get("roof", false) and absf(d.p.y - r[1]) < 0.1 and (c.is_empty() or Vector2(d.p.x, d.p.z).distance_to(r[0]) < Vector2(c.p.x, c.p.z).distance_to(r[0])): c = d
 		if await ride(at.call(r[0]), c.p, c.p.y + 0.5): ok += 1
 	check("W7 rooftops can be reached from their pads (%d of %d)" % [ok, list.size()], ok == list.size())
-	var gap := 1e9; for a in Enemies.I.camps: for b in Enemies.I.camps: if a.id < b.id and Geo.where(a.p) == Geo.where(b.p): gap = minf(gap, a.p.distance_to(b.p))
+	var gap := 1e9; for a in Enemies.I.camps: for b in Enemies.I.camps: if a.id < b.id and Geo.where(a.p) + Geo.where(b.p) == 0: gap = minf(gap, a.p.distance_to(b.p))
 	check("W2 camps keep their distance (%.0f m)" % gap, gap > 80.0); check("W2 the snow has %d camps" % Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size(), Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size() >= 5)
 	# finding your way
 	var hide := {}; for id in poi.nodes: if poi.nodes[id].d.t == "gacha" and not Game.found.has(str(id)): hide = poi.nodes[id].d; break
