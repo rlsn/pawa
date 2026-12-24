@@ -585,7 +585,7 @@ func s_weather() -> void:
 		print("%s: at least %d fps" % [k, low]); await snap()
 
 func _took(dmg: float, el: int) -> float:
-	P.god = false; P.hp = P.max_hp; P.iframe = 0.0; P.grace = 0.0; P.hurt_t = 0.0; P.hurt(dmg, el, Vector3.ZERO, null); P.god = true; P.burn = 0.0; P.tox = 0.0; return P.max_hp - P.hp
+	P.god = false; P.hp = P.max_hp; P.iframe = 0.0; P.grace = 0.0; P.shaken = 0.0; P.hurt_t = 0.0; P.hurt(dmg, el, Vector3.ZERO, null); P.god = true; P.burn = 0.0; P.tox = 0.0; return P.max_hp - P.hp
 
 func _wx(k: String) -> void: Weather.I.set_all(k); await wait(0.15)
 
@@ -1237,8 +1237,8 @@ func s_perkhit() -> void:
 		for k in 14: P.hp = P.max_hp; P.iframe = 0.0; enemy_shot(P.center() + Vector3((k % 7 - 3) * 0.9, 0.3, -14), P.center() + Vector3((k % 7 - 3) * 0.12, 0, 0)); await wait(0.85); got[i] += int(P.hp < P.max_hp - 0.1)
 	check("Social Distancing: %d of 14 shots hit, was %d" % [got[1], got[0]], got[1] < got[0] * 0.75)
 	go(0, 330); own(["block"]); P.fx.shield_cd = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); var h1 := P.hp; P.iframe = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); check("Ad Blocker: %d HP, then %d" % [h1, P.hp], h1 == P.max_hp and P.hp < h1); await wait(0.2); await snap()
-	own(["letter"]); mob("dummy", Vector3(4, 0, -6)); marks = 0; P.fx.letter_cd = 0.0; P.hurt(10.0, 0, Vector3.ZERO, null); check("Strongly Worded Letter: %d bolts" % ours().size(), ours().size() == 8); await wait(0.15); await snap(); await wait(1.2); check("  %d hit" % marks, marks >= 4)
-	own(["copay"]); Game.gold = 100; P.hurt(30.0, 0, Vector3.ZERO, null); check("Copay: lost %d HP and %d coins" % [100 - P.hp, 100 - Game.gold], absf(P.hp - 85.0) < 0.1 and Game.gold == 70); Game.gold = 4; P.hp = 100.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); check("  short of coins: %d HP" % (100 - P.hp), absf(P.hp - 72.0) < 0.1 and Game.gold == 0)
+	own(["letter"]); mob("dummy", Vector3(4, 0, -6)); marks = 0; P.fx.letter_cd = 0.0; P.shaken = 0.0; P.hurt(10.0, 0, Vector3.ZERO, null); check("Strongly Worded Letter: %d bolts" % ours().size(), ours().size() == 8); await wait(0.15); await snap(); await wait(1.2); check("  %d hit" % marks, marks >= 4)
+	own(["copay"]); Game.gold = 100; P.hurt(30.0, 0, Vector3.ZERO, null); check("Copay: lost %d HP and %d coins" % [100 - P.hp, 100 - Game.gold], absf(P.hp - 85.0) < 0.1 and Game.gold == 70); Game.gold = 4; P.hp = 100.0; P.iframe = 0.0; P.grace = 0.0; P.shaken = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); check("  short of coins: %d HP" % (100 - P.hp), absf(P.hp - 72.0) < 0.1 and Game.gold == 0)
 	# choosing
 	own([]); var offers := []; Game.perk_offer.connect(func(c): offers.append(c)); Game.owed = 1; Game._offer(); await wait(0.9); await snap(); Game.ui.over.choices = ["mystery", "second", "rubber"]; await wait(0.6); await snap(); Game.ui.over._choose(1); await wait(1.6); check("Second Opinion offers again", Game.perks == ["second"] and offers.size() == 2 and Game.ui.over.visible)
 	Game.ui.over.choices = ["mystery", "ads", "rubber"]; await wait(0.3); Game.ui.over._choose(0); check("Mystery Box: %s" % str(Game.perks), Game.perks.size() == 4 and Game.owed == 0); await wait(1.2); await snap(); check("  and then you are back in the game", not Game.ui.over.visible and not Game.ui_open)
