@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.2
 
 **Fighting**
 - Instant shots hit whatever the crosshair is on, flying monsters included. Boss charges, mirrors, dodges and several hits from one blast all count the way they look.
