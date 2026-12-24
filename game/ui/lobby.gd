@@ -4,6 +4,8 @@ extends Node
 ## Drawn onto the title menu, which lends it its buttons.
 const LEVELS := Asc.TOP + 1
 var m: MenuUi
+var link := ["", ""]           # the room of an invite link, and its password
+var tried := ""                # the code we last asked for
 var room_in: LineEdit; var pass_in: LineEdit; var find_in: LineEdit; var key_in: LineEdit
 var level := 0                   # for the world about to be made
 var closed := false              # behind a password
@@ -27,9 +29,12 @@ func _edit(n: int) -> LineEdit:
 	var e := Kit.edit("", "", n); m.add_child(e); e.visible = false; e.text_changed.connect(func(t): scroll = 0.0; if Loc.is_cjk(t): m.ui.want_names()); return e
 func edits() -> Array: return [room_in, pass_in, find_in, key_in]
 func relang() -> void: for e in edits(): Kit.style_edit(e)
-func opts(mode: String) -> Dictionary:
+func opts(mode: String, code := "") -> Dictionary:
 	if mode == "host": var n := room_in.text.strip_edges(); return {"new": {"name": n if n != "" else _default_name(), "pass": pass_in.text if closed else "", "asc": level}}
-	return {"pass": key_in.text} if mode == "join" and key_in.text != "" else {}
+	if mode != "join": return {}
+	tried = code.to_upper(); var p: String = key_in.text if not ask.is_empty() and str(ask.code) == tried else (link[1] if link[0] == tried else "")
+	return {"pass": p} if p != "" else {}
+func refused(why: String) -> void: if why == "Wrong password" and m.side == "join" and ask.is_empty(): _locked(tried)      # an old link: let them type the new one
 func _default_name() -> String: var n: String = m.name_in.text.strip_edges(); return Loc.f("{0}'s room", [n if n != "" else Game.pname])
 
 func opened(side: String) -> void:
@@ -48,7 +53,7 @@ func _process(dt: float) -> void:
 func _got(res: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
 	var d = JSON.parse_string(body.get_string_from_utf8()) if res == HTTPRequest.RESULT_SUCCESS and code == 200 else null
 	if not d is Dictionary or not d.get("rooms") is Array: state = "none"; list = []; return
-	state = "ok"; list = d.rooms.filter(func(r): return r is Dictionary and r.has_all(["code", "name", "host", "players", "max", "locked", "asc", "bosses", "v"]) and r.v == Net.version())
+	state = "ok"; list = d.rooms.filter(func(r): return r is Dictionary and r.has_all(["code", "name", "host", "players", "max", "locked", "asc", "bosses", "v"]) and r.v is String and r.v == Net.version())
 	if list.any(func(r): return Loc.is_cjk(str(r.name) + str(r.host))): m.ui.want_names()
 
 func shown() -> Array:

@@ -1239,5 +1239,7 @@
 "Type a command, like -fps": "输入指令，例如 -fps",
 "Nobody else is here. Type a command, like -fps": "这里没有别人。可以输入指令，例如 -fps",
 "You are playing alone, so there is no ping": "你在单人游戏，没有延迟可测",
-"There is no {0} command. Try -ping or -fps": "没有 {0} 这个命令。试试 -ping 或 -fps"
+"There is no {0} command. Try -ping or -fps": "没有 {0} 这个命令。试试 -ping 或 -fps",
+"Too many rooms from your network. Close one first": "你的网络开的房间太多了，请先关掉一个",
+"The room server is being updated. Try again in a few minutes": "房间服务器正在更新，请过几分钟再试"
 }

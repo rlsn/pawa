@@ -3,7 +3,8 @@
 import { DurableObject } from 'cloudflare:workers';
 
 const MAX_PEERS = 6, MAX_MSG = 512 * 1024, MAX_RATE = 1024 * 1024, HOST_STALL = 2500, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-const clean = (s, n) => String(s ?? '').replace(/[^\p{L}\p{N} _.\-!?]/gu, '').trim().slice(0, n);
+const str = x => typeof x === 'string' ? x : typeof x === 'number' ? String(x) : '', cut = (s, n) => [...s].slice(0, n).join('');
+const clean = (s, n) => cut(str(s).replace(/[^\p{L}\p{N} _.\-!?'’]/gu, '').trim(), n);
 const newCode = () => [...crypto.getRandomValues(new Uint32Array(4))].map(v => ABC[v % ABC.length]).join('');
 
 export default {
@@ -60,16 +61,16 @@ export class Room extends DurableObject {
     if (text) {
       let j; try { j = JSON.parse(m); } catch { return; }
       if (!j || typeof j !== 'object') return;
-      if (j.t === 'ping') return this.json(ws, { t: 'pong', c: +j.c || 0 });
+      if (j.t === 'ping') return this.json(ws, { t: 'pong', c: Number.isFinite(j.c) ? j.c : 0 });
       if (j.t !== 'join' || me.id) return;
       const ps = this.peers(), no = msg => { this.json(ws, { t: 'error', msg }); };
       if (!ps.length && !me.fresh) return no('Room does not exist. Check the code, or host a new one');
       // Rooms here know nothing of each other, so there is no list of them. Name, password and level work the same.
-      const old = ps.find(p => p.info)?.info, info = old || { name: clean(j.new?.name, 24) || clean(j.name, 14) || 'Room', pass: String(j.new?.pass ?? '').slice(0, 32), asc: Math.min(Math.max(Number.isInteger(j.new?.asc) ? j.new.asc : 0, 0), 10) };
-      if (old?.pass && String(j.pass ?? '') !== old.pass) return j.pass ? no('Wrong password') : this.json(ws, { t: 'locked', room: me.code });
+      const old = ps.find(p => p.info)?.info, info = old || { name: clean(j.new?.name, 24) || clean(j.name, 14) || 'Room', pass: cut(str(j.new?.pass), 32), asc: Math.min(Math.max(Number.isInteger(j.new?.asc) ? j.new.asc : 0, 0), 10) };
+      if (old?.pass && cut(str(j.pass), 32) !== old.pass) return str(j.pass) ? no('Wrong password') : this.json(ws, { t: 'locked', room: me.code });
       if (ps.length >= MAX_PEERS) return no('That room is full');
       let id = 1; while (ps.some(p => p.id === id)) id++;
-      const a = { id, info, code: me.code, name: clean(j.name, 14) || 'Player', color: Math.abs(j.color | 0) % 12, host: !ps.length }; ws.serializeAttachment(a); this.last.set(id, now);
+      const a = { id, info, code: me.code, name: clean(j.name, 14) || 'Player', color: Number.isInteger(j.color) ? Math.abs(j.color) % 12 : 0, host: !ps.length }; ws.serializeAttachment(a); this.last.set(id, now);
       if (!ps.length) { this.host = id; this.since = now; }
       this.json(ws, { t: 'welcome', id, host: this.hostId(ps.length ? ps : [a]), room: me.code, name: info.name, asc: info.asc, locked: !!info.pass, peers: ps.map(p => ({ id: p.id, name: p.name, color: p.color })) });
       for (const p of ps) this.json(p.ws, { t: 'in', id, name: a.name, color: a.color });

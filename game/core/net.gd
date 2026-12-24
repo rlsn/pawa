@@ -126,6 +126,7 @@ func _ctl(s: String) -> void:
 	if not m is Dictionary: return
 	match m.get("t", ""):
 		"welcome":
+			if not m.has("asc"): _drop("The room server is being updated. Try again in a few minutes"); return      # it would lose the password and the ascension level
 			my_id = int(m.id); host_id = int(m.host); is_host = my_id == host_id; room = str(m.room); title = str(m.get("name", "")); asc = clampi(int(m.get("asc", 0)), 0, 10)
 			online = true; connecting = false
 			for p in m.peers: peers[int(p.id)] = {"name": str(p.name), "color": int(p.color)}

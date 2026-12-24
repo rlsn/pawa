@@ -26,6 +26,7 @@ var dash_t := 0.0
 var dash_dir := Vector3.ZERO
 var dashes := 2.0
 var iframe := 0.0
+var friend_t := 0.0            # until a teammate's shot can hurt again
 var launched := false
 var hurt_t := 99.0
 var fire_t := 99.0
@@ -111,7 +112,7 @@ func _wish() -> Vector3:
 
 func _physics_process(dt: float) -> void:
 	if not Game.playing: return
-	iframe = maxf(iframe - dt, 0.0); hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
+	iframe = maxf(iframe - dt, 0.0); friend_t = maxf(friend_t - dt, 0.0); hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
 	dashes = minf(dashes + dt * 0.45 * (1.0 + Game.stat("dash")), 2.0 + Game.stat("dashes"))
 	_status(dt); var wx: Dictionary = Weather.K[Weather.I.here]; var gale := Weather.I.wind(global_position)
 	var wish := _wish() if not down else Vector3.ZERO
@@ -265,7 +266,7 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false) -> void:
 	if down or god or not Game.playing or (el != 0 and fx.immune(el, dmg, dot)): return
 	if not dot and (iframe > 0.0 or (dmg > 0.0 and fx.blocks())): return
 	if not dot and Game.has("space"): dmg *= 1.3
-	dmg *= Weather.I.boost(el, global_position) * (1.0 - minf(Game.stat("eres"), 0.75) if el & 15 else 1.0)
+	dmg *= Weather.I.boost(el, global_position, Game.has("umbrella")) * (1.0 - minf(Game.stat("eres"), 0.75) if el & 15 else 1.0)
 	dmg *= maxf(1.0 - Game.stat("armor"), 0.3) * (0.5 if Game.buff.soup > 0.0 else 1.0)
 	if dmg <= 0.0: velocity += kb; return
 	if not dot: dmg = fx.pays(dmg)
@@ -279,7 +280,7 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false) -> void:
 		if el & Mods.ICE: chill = minf(chill + 0.45, 1.0)
 		if el & Mods.WET: wet_t = 4.0; burn = 0.0
 	else: hurt_t = minf(hurt_t, 3.0)
-	if Weather.I.here == "blood" and src is Enemy and not dot: Net.to_host("bite", [src.eid, dmg])
+	if Weather.I.here == "blood" and not dot and is_instance_valid(src) and src is Enemy: Net.to_host("bite", [src.eid, dmg])
 	if hp <= 0.0: _die()
 	elif not dot: fx.was_hit()
 
@@ -316,7 +317,7 @@ func _exposed(dt: float) -> void:
 	var warm := burn > 0.0 or Combat.I.zones.any(func(z): return z.kind == "fire" and z.pos.distance_to(global_position) < z.r + 4.0)
 	cold = clampf(cold + dt * (-1.5 if warm else (1.0 if Vector2(velocity.x, velocity.z).length() < 5.0 else -0.6)), 0.0, 5.0)
 	if cold > 1.0 and not Game.has("frost"): chill = maxf(chill, minf((cold - 1.0) / 2.5, 1.0))
-	if cold > 3.5 and not god: hurt(4.0 * dt, 2, Vector3.ZERO, null, true)
+	if cold > 3.5 and not god: hurt(4.0 * Asc.weather() * dt, 2, Vector3.ZERO, null, true)
 
 func _die() -> void:
 	if Game.stat("insure") > 0.0 and insure_cd <= 0.0:

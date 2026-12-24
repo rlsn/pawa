@@ -92,9 +92,9 @@ func _ready() -> void:
 	Net.on("drop", func(_f, a): spawn_drop(a[0], a[1], a[2], a[3] if a.size() > 3 else -1, a.size() > 4))
 	Net.on("take", _on_take); Net.on("taken", _on_taken)
 	Net.on("toastx", func(_f, a): toast(Loc.f(a[0], a.slice(1)), Color("ff6fc8")))      # sent as keys, read in your own language
-	Net.on("items", func(_f, a): for o in a[0]: drops.add(o[0], 0, [o[1]], o[2]))      # what was already lying around when you joined
+	Net.on("items", func(_f, a): if a[0] is Array: for o in a[0]: drops.add(o[0], 0, [o[1]], o[2]))      # what was already lying around when you joined
 	Net.on("look", _on_look)
-	Net.on("build", _on_build); Net.on("score", func(f, a): peer_score[f] = a)
+	Net.on("build", _on_build); Net.on("score", _on_score)
 	Net.on("prop", func(_f, a): World.I.break_prop(a[0], a[1], a[2], a[3], a[4]))
 	Net.on("chat", func(f, a): toast("%s: %s" % [name_of(f), str(a[0]).left(120)], Color("e8ecf4")))
 	Net.on("world", _on_world)
@@ -266,9 +266,14 @@ func name_of(id: int) -> String: return pname if id == Net.my_id else Net.peers.
 func build_of(id: int) -> Array: return powers.map(func(p): return p.slots.filter(func(s): return s != "")) if id == Net.my_id else peer_builds.get(id, [])
 func my_build() -> Array: return [build_of(Net.my_id), perks, powers.map(func(p): return {"pot": p.pot, "slots": p.slots})]
 func _on_build(f: int, a: Array) -> void:
-	peer_builds[f] = a[0]; peer_perks[f] = a[1] if a.size() > 1 else []; var l := []
-	if a.size() > 2: for q in a[2]: if q is Dictionary and q.get("pot") is Dictionary and q.pot.has_all(["name", "rar", "cap", "delay", "rech", "mana", "regen", "casts", "spread", "shuffle", "always", "affix"]) and q.get("slots") is Array: l.append({"pot": q.pot, "slots": q.slots.filter(func(s): return s is String and (s == "" or not Mods.get_mod(s).is_empty()))})
+	## From another player, perhaps a stranger: only what fits is kept.
+	if a.size() < 2 or not a[0] is Array or not a[1] is Array: return
+	peer_builds[f] = a[0].slice(0, 2).map(_known); peer_perks[f] = a[1].slice(0, 200).filter(func(k): return k is String and PERKS.has(k)); var l := []
+	if a.size() > 2 and a[2] is Array: for q in a[2].slice(0, 2): if q is Dictionary and q.get("pot") is Dictionary and q.pot.has_all(["name", "rar", "cap", "delay", "rech", "mana", "regen", "casts", "spread", "shuffle", "always", "affix"]) and q.get("slots") is Array and _plain(q.pot): l.append({"pot": q.pot, "slots": _known(q.slots)})
 	peer_powers[f] = l
+static func _known(l) -> Array: return l.slice(0, 40).filter(func(s): return s is String and (s == "" or not Mods.get_mod(s).is_empty())) if l is Array else []
+static func _plain(p: Dictionary) -> bool: return ["rar", "cap", "delay", "rech", "mana", "regen", "casts", "spread"].all(func(k): return (p[k] is int or p[k] is float) and is_finite(p[k])) and p.name is String and p.name.length() < 60
+func _on_score(f: int, a: Array) -> void: if a.size() == 3 and a.all(func(n): return n is int): peer_score[f] = a
 
 func event(t: String, c: Color) -> void:
 	## News about the room and the people in it. It goes in the chat feed, where you can scroll back to it by opening the chat.

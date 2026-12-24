@@ -31,7 +31,7 @@ func _dummies() -> void:
 
 func start(mode: String, code: String) -> void:
 	if mode in ["solo", "practice"]: _begin(); return
-	Net.join(Net.default_url(), code if mode == "join" else "", Game.pname, Game.color, ui.menu.lobby.opts(mode))
+	Net.join(Net.default_url(), code if mode == "join" else "", Game.pname, Game.color, ui.menu.lobby.opts(mode, code))
 
 func _joined() -> void:
 	var back := false

@@ -81,7 +81,7 @@ func sync_to(id: int) -> void:
 	for e in units: Net.send_to(id, "espawn", [e.eid, ("boss:" if e.boss else "") + e.type, e.position, e.level, e.elite, e.deck, e.hpf, e.camp])
 
 func _on_hit(from: int, a: Array) -> void:
-	if not Net.is_host: return
+	if not Net.is_host or not a[0] is Array: return
 	for h in a[0]:
 		var e: Enemy = by_id.get(h[0])
 		if e:

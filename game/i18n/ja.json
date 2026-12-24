@@ -1239,5 +1239,7 @@
 "Type a command, like -fps": "コマンドを入力（例：-fps）",
 "Nobody else is here. Type a command, like -fps": "ほかに誰もいない。-fps のようなコマンドは使える",
 "You are playing alone, so there is no ping": "ひとりで遊んでいるので ping はない",
-"There is no {0} command. Try -ping or -fps": "{0} というコマンドはない。-ping か -fps を試そう"
+"There is no {0} command. Try -ping or -fps": "{0} というコマンドはない。-ping か -fps を試そう",
+"Too many rooms from your network. Close one first": "同じネットワークのルームが多すぎます。先にひとつ閉じてください",
+"The room server is being updated. Try again in a few minutes": "ルームサーバーを更新中です。数分後にもう一度お試しください"
 }

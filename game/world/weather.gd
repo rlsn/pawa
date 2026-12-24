@@ -78,12 +78,12 @@ func wind(p: Vector3) -> Vector3:
 	return Vector3(cos(ang[b]), 0, sin(ang[b])) * k if k > 0.0 else Vector3.ZERO
 static func roof(p: Vector3) -> bool: return not Combat.I._ray(p, p + Vector3.UP * 30.0, 1).is_empty()
 
-func boost(el: int, p: Vector3) -> float:
+func boost(el: int, p: Vector3, dry := false) -> float:
 	## What the weather does to damage of this element at this place.
 	var k := at(p); var m := 1.0
 	if k.has("el"):
 		for b in k.el: if el & b and absf(k.el[b] - 1.0) > absf(m - 1.0): m = k.el[b]
-	if k.has("all") and not roof(p): m *= k.all
+	if k.has("all") and not dry and not roof(p + Vector3.UP): m *= k.all      # from the knees: the ground is no roof
 	return m
 
 static func odds(b: int) -> Dictionary:
@@ -114,6 +114,7 @@ func change(b: int, k: String, secs := 0.0) -> void:
 	Net.cast_all("weather", [b, k, secs if secs > 0.0 else rng.randf_range(SECS[0], SECS[1]), _pick(b, k), rng.randf() * TAU])
 
 func set_all(k: String) -> void:      # practice room and tests
+	here = k      # the game stands still behind the pause menu
 	for b in kind.size(): _on_weather(0, [b, k, 1e6, k, ang[b]])
 
 func _on_weather(_f: int, a: Array) -> void:
@@ -166,17 +167,19 @@ func _make(dt: float) -> void:
 		ev_t[p.pid] = k.ev[1] + rng.randf_range(-k.ev[2], k.ev[2]); _aim(k.ev[0], p)
 
 func _aim(ev: String, p: Node3D) -> void:
-	var pos: Vector3 = p.global_position; var by := 0
-	if ev == "bolt" and Game.has_perk(p.pid, "rod"):
-		var e := Combat.I.nearest(p.center(), 45.0, 0, {})
-		if e: by = p.pid; pos = e.global_position
+	var pos: Vector3 = p.global_position; var by := 0; var at_id := -1
+	if ev == "bolt":      # friends nearby share this weather, so any of them may hold the rod
+		var rods := Game.players().filter(func(q): return not q.down and Game.has_perk(q.pid, "rod") and q.global_position.distance_to(p.global_position) < 30.0)
+		if not rods.is_empty():
+			var q: Node3D = rods[rng.randi() % rods.size()]; var e := Combat.I.nearest(q.center(), 45.0, 0, {})
+			if e: by = q.pid; pos = e.global_position; at_id = e.eid
 	if by == 0:
 		var near := rng.randf() < 0.36; var a := rng.randf() * TAU; var d := rng.randf_range(0.0, 5.0) if near else rng.randf_range(9.0, 42.0)
 		pos += Vector3(cos(a), 0, sin(a)) * d + ((p.velocity * rng.randf_range(0.0, 1.0)) if near else Vector3.ZERO) * Vector3(1, 0, 1)
 	var g := World.I.height(pos.x, pos.z)
 	if Enemies.I.in_town(Vector3(pos.x, g, pos.z)) or g < -20.0: return
 	pos.y = maxf(World.I.ground_ray(Vector3(pos.x, g, pos.z), 60.0, 62.0), 0.0) if ev != "devil" else maxf(g, 0.0)      # roofs catch what falls
-	Net.cast_all("wx", [ev, pos, by, rng.randf() * TAU])
+	Net.cast_all("wx", [ev, pos, by, rng.randf() * TAU, at_id])
 
 func _on_event(_f: int, a: Array) -> void:
 	if a[0] == "devil":
@@ -184,7 +187,7 @@ func _on_event(_f: int, a: Array) -> void:
 		return
 	if not FALL.has(a[0]) or falling.size() > 40: return
 	var f: Array = FALL[a[0]]; Combat.I._tele_visual(a[1], f[0], f[1], FALL_COL[a[0]])
-	falling.append({"t": 0.0, "dur": f[1], "ev": a[0], "pos": a[1], "by": a[2], "a": a[3]})
+	falling.append({"t": 0.0, "dur": f[1], "ev": a[0], "pos": a[1], "by": a[2], "a": a[3], "id": a[4] if a.size() > 4 else -1})
 
 func _fall(dt: float) -> void:
 	for i in range(falling.size() - 1, -1, -1):
@@ -200,6 +203,7 @@ func _fall(dt: float) -> void:
 		if f.t >= f.dur: falling.remove_at(i); _land(f)
 
 func _land(f: Dictionary) -> void:
+	var aim = Enemies.I.by_id.get(f.id); if aim and not aim.dead and aim.center().distance_to(f.pos) < 24.0: f.pos = aim.center()      # a rod does not miss what flies or runs
 	var q: Vector3 = f.pos; var r: float = FALL[f.ev][0]; var el: int = FALL[f.ev][2]; var lv: float = Pois.lvl(q); var c: Color = FALL_COL[f.ev]
 	match f.ev:
 		"bolt":

@@ -27,7 +27,7 @@ func _ready() -> void:
 	Game.perk_offer.connect(show_perks); Game.victory.connect(show_victory)
 	Net.lost.connect(func(r):
 		if Game.playing: Game.toast(Loc.t(r) + "  " + Loc.t("The world continues solo."), Kit.RED)
-		else: say(Loc.t(r), true))
+		else: menu.lobby.refused(r); say(Loc.t(r), true))
 	Net.peer_in.connect(func(id): if Loc.is_cjk(Game.name_of(id)): want_names())
 	Net.joined.connect(func(): for p in Net.peers.values(): if Loc.is_cjk(p.name): want_names())
 
@@ -64,7 +64,7 @@ func show_title() -> void:
 	loading.visible = false; museum.close(); close_all(false); Game.ui_open = true; want_lock = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.status = ""; menu.open("title")
 	if OS.has_feature("web"):
 		var c = JavaScriptBridge.eval("new URLSearchParams(location.search).get('room')||''", true)
-		if c: menu.code_in.text = str(c).to_upper().left(6); menu._side("join"); menu.lobby.key_in.text = str(JavaScriptBridge.eval("new URLSearchParams(location.hash.slice(1)).get('p')||''", true)); say(Loc.f("You're invited to room {0}. Press Join.", [menu.code_in.text]))
+		if c: menu.code_in.text = str(c).to_upper().left(6); menu._side("join"); menu.lobby.link = [menu.code_in.text, str(JavaScriptBridge.eval("new URLSearchParams(location.hash.slice(1)).get('p')||''", true))]; say(Loc.f("You're invited to room {0}. Press Join.", [menu.code_in.text]))
 
 func go(mode: String, code: String) -> void:
 	if mode == "join" and code.strip_edges().length() < 3: say(Loc.t("Type the room code first."), true); return

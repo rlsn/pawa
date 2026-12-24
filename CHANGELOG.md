@@ -11,6 +11,7 @@
 - A room holds six players instead of eight.
 - Name cards show each friend's kills, deaths and coins. Click one on the build page to see their powers, and hover to read the modules.
 - `-fps` in the chat shows or hides the frame rate. Enter also opens the line when you play alone, for commands.
+- One network can hold up to 36 connections and open up to six rooms at a time, so nobody can fill the server alone.
 - Fixed: the practice room opened the build page without a mouse cursor.
 
 ## 0.2.2

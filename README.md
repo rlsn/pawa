@@ -36,7 +36,7 @@ The server is only a relay. One player's browser runs the monsters; if they leav
 
 The game sends anonymous counts to its room server, which keeps one set of totals per day: pages opened, browsers that cannot run the game, loading time, games started (solo, host, join, practice), minutes played, most people at once, deaths by region level, and for each boss how many beat it, after how long and with how many modules.
 
-There are no names, chat, addresses, cookies or ids in them. The browser remembers the first and last day it was counted, so that nobody counts twice a day, and sends only how long ago the first day was (new, 1, 7 or 30 days, longer). The server looks at addresses to stop floods and forgets them within a minute. "Play counts" in the settings turns it all off, as does "do not track" or Global Privacy Control in the browser.
+There are no names, chat, addresses, cookies or ids in them. The browser remembers the first and last day it was counted, so that nobody counts twice a day, and sends only how long ago the first day was (new, 1, 7 or 30 days, longer). The server looks at addresses to stop floods, and to limit rooms and connections from one network. It keeps them in memory only, for as long as you are connected and up to a minute after. "Play counts" in the settings turns it all off, as does "do not track" or Global Privacy Control in the browser.
 
 The code is `game/core/count.gd`, the first script in `game/web/shell.html`, and `count()` in `server/server.js`. If you host the game yourself, totals stay in memory unless you set `PAWA_STATS=/some/where/stats.json`. `rooms/setup.sh` keeps them in `/var/lib/pawa/stats.json`.
 
