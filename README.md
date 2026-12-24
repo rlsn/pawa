@@ -63,8 +63,17 @@ Each power is a **potential** (slots, cast delay, recharge, mana, regen, spread,
 - Multicasts draw several at once, so a modifier in front of one hits them all.
 - Triggers carry the modules after them and cast those on impact, on a timer, or on expiry. Carried modules skip cast delay but still add recharge.
 - Drawing past the end wraps to the start and forces a recharge. Unaffordable modules are skipped.
+- Copying modules play the next one several times. Each copy of a trigger takes a load of its own from the row, and a copy that finds nothing left goes without.
 
-The dots under each row in the editor show exactly what fires together. Monsters run on the same engine and drop what they carry.
+Some things are deliberately different from Noita, because this is what most people expect:
+
+- A module and everything it leads to are one group: a modifier with its shot, a multicast with what it draws, a trigger with its load. The group is paid together or skipped together, and a condition that fails takes all of it out.
+- Every module's recharge counts, longer or shorter, wherever it stands in the row.
+- Whatever stands last goes on at the start of the row, copies and added triggers included. Only Everyone, Now stays inside the row.
+- The damage a copying module takes away is taken from its copies, not from everything in the cast.
+- A piercing shot that explodes does so at the first target it hits, once. Shots split and send out thorns when they hit something, not when they run out.
+
+Point at a power in the editor, and the lines under its row show exactly what fires together. Monsters run on the same engine and drop what they carry.
 
 ## Loot and bosses
 
@@ -72,7 +81,7 @@ Every monster pays coins. Modules are rarer: the chance climbs with each kill th
 
 In co-op, items are shared: everyone sees the same pile and the first to touch something gets it. A kill, a boss or a chest holds the same for any number of players. Coins and perks are each player's own. Every world is its own run: everyone starts from nothing in a new one. Worlds save themselves in the browser of everybody who plays in them, up to three each, and any save goes on alone or as a room. The world's id travels through the room server, so your things wait for you whoever opens it again. Hearts, the only lasting way to more max HP besides perks, come from shops and chests.
 
-Each of the eleven bosses owns a **signature module** that never appears anywhere else. It drops the first time the boss falls, and there is one of each in a world, for whoever picks it up; later kills still pay coins, modules and a potential. Each boss also gives every player one perk, the first time they beat it. A boss fights with three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). Their contents are shown under its health bar.
+Each of the eleven bosses owns a **signature module** that never appears anywhere else. It drops the first time the boss falls, and there is one of each in a world, for whoever picks it up; later kills still pay coins, modules and a potential. Each boss also gives every player one perk, the first time they beat it. A boss fights with three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). The one it is casting is shown under its health bar.
 
 ## The world
 
@@ -134,6 +143,9 @@ A new language is one more JSON file plus its entry in `game/core/loc.gd`.
 ./gd.sh --headless -s tools/test_cast.gd     # casting rules + thousands of random builds
 ./gd.sh --headless -s tools/test_loot.gd     # 120 hours of drops, boss builds and signatures
 ./gd.sh --headless -s tools/test_world.gd    # the map: levels, borders, every town and boss reachable
+node tools/play.js rules explain modules      # the running game, scene by scene; any engine error or leak fails it (set GODOT to the engine)
+node tools/play.js --play=bot museum looks   # the same for the playtest bot's scenes; what needs a picture or a mouse is listed as skipped
+node tools/test_net.js                       # two real clients in one room (set GODOT to the engine)
 python tools/i18n_check.py                   # translations
 node server/test.js                          # rooms, list, passwords, relay, host hand-off
 ./shots.sh econ life victory algorithm       # scripted playtests; contact sheets land in shots/
@@ -147,7 +159,12 @@ After editing the map baker: `./gd.sh --headless -s tools/bake_world.gd`. After 
 
 ## Releasing
 
-Set `config/version` in `game/project.godot`, describe it in `CHANGELOG.md`, merge that through a pull request, then push a tag such as `v0.1.0`. GitHub Actions tests it, builds it and publishes the zip. It then deploys that zip to Cloudflare from `cloudflare/`. Co-op rooms run on a small Linux server prepared by `rooms/setup.sh`, which picks up new releases on its own within about ten minutes, once nobody is playing; `/health` on that server shows the version it runs. The Worker can also host rooms in Durable Objects; one line in `cloudflare/prepare.mjs` chooses. To roll back, run the `deploy` workflow with an older version.
+Merging a pull request into `main` is a release. GitHub Actions runs the quick tests, builds it, tags it, publishes the zip and deploys that to Cloudflare from `cloudflare/`. Nobody has to push a tag. The long playtests run beside it in the `play` workflow and hold nothing up, so look there when one turns red.
+
+- **Small steps** happen by themselves: after 0.5.0 comes 0.5.1, and the notes list the pull requests. The number in `game/project.godot` stays as it is. A merge that only touches tests or texts such as this one releases nothing.
+- **Big steps** are made by hand: set `config/version` in `game/project.godot` to a number above the latest release, such as `0.6.0`, and describe it under the same number in `CHANGELOG.md`.
+
+Co-op rooms run on a small Linux server prepared by `rooms/setup.sh`, which picks up new releases on its own within about ten minutes, once nobody is playing; `/health` on that server shows the version it runs. The Worker can also host rooms in Durable Objects; one line in `cloudflare/prepare.mjs` chooses. To roll back, run the `deploy` workflow with an older version.
 
 To host your own copy, change the name and domains in `cloudflare/wrangler.jsonc`, the room address in `cloudflare/prepare.mjs`, and add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to the repository's `production` environment.
 

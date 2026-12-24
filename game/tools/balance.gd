@@ -15,32 +15,9 @@ func arg(k: String, d: String) -> String:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--%s=" % k): return a.get_slice("=", 1)
 	return d
 
-func tree(shot: Array, crit: float) -> float:
-	## Expected damage of a cast on one target.
-	var t := 0.0; var m: Dictionary = shot[0]; var fl: int = m.get("fl", 0)
-	for p in shot[1]:
-		var d := Mods.at(p[0]); var f := fl | int(d.get("fl", 0)); var cr := minf(d.cr + m.get("crit", 0.0) + crit, 1.0); var k: float = m.get("dmul", 1.0) * mult; var big := 4.0 if f & Mods.F_CRITX else 2.0
-		if f & Mods.F_SPEED: k *= 1.0 + minf(d.s * m.get("smul", 1.0), 200.0) * 0.01
-		if f & Mods.F_FAR: k *= 1.35
-		var hit: float = maxf(d.d + m.get("dmg", 0.0), 1.0) if d.d > 0.0 else 0.0; var blast: float = maxf(d.xd + m.get("xdmg", 0.0) + (m.get("dmg", 0.0) if d.d <= 0.0 else 0.0), 0.0) if d.x > 0.0 or m.get("expl", 0.0) > 0.0 else 0.0
-		var one := Power.hit(hit * k, d.d) * (1.0 - cr) + Power.hit(hit * k * big, d.d) * cr; var bl := Power.hit(blast * k, d.xd) * (1.0 - cr) + Power.hit(blast * k * big, d.xd) * cr
-		t += (one * d.get("hits", 1) + bl * (1.5 if f & Mods.F_REACT else 1.0)) * (1.0 + 0.42 * 0.3 * mini(int(m.get("split", 0)), 9))
-		if p[3] != null: t += tree(p[3], crit)
-	return t
-
 func dps(p: Power, crit: float) -> float:
-	## Over a 12 second fight that starts with a full pool of mana.
-	if p.pot.shuffle: var a := 0.0; for k in 3: a += _dps(p, crit, k + 1); return a / 3.0
-	return _dps(p, crit, 5)
-
-func _dps(p: Power, crit: float, sd: int) -> float:
-	var sim := Power.new(p.pot, p.slots); sim.other = p.other; sim.rng.seed = sd; sim.pot = p.pot.duplicate(); sim._purse = p.pot.mana; sim.pot.mana = 1000000; sim.mana = 1e6; sim._fill()
-	var d := 0.0; var t := 0.0; var m := 0.0
-	for i in 12:
-		if sim.deck.is_empty(): break
-		var c := sim.cast(); m += 1e6 - sim.mana; t += maxf(sim.wait_cast, sim.wait_rech); sim.mana = 1e6; if not c.is_empty(): d += tree(c, crit)
-		if sim.wait_rech > 0.0 or sim._refresh: break
-	t = maxf(t, 0.02); return d / t * clampf((p.pot.mana + p.pot.regen * 12.0) * t / (12.0 * maxf(m, 0.01)), 0.0, 1.0)
+	## A 12 second fight that starts with a full pool of mana, by the same forecast the editor shows.
+	p.boost = {"dm": mult, "crit": crit}; return Power._run(p._sim(), 12.0, false).dmg
 
 func total(ps: Array, crit: float) -> float:
 	ps[0].other = ps[1].slots; ps[1].other = ps[0].slots; return dps(ps[0], crit) + dps(ps[1], crit)

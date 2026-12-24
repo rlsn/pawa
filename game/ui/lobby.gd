@@ -29,7 +29,7 @@ func _ready() -> void:
 	Net.locked.connect(_locked)
 
 func _edit(n: int) -> LineEdit:
-	var e := Kit.edit("", "", n); m.add_child(e); e.visible = false; e.text_changed.connect(func(t): scroll = 0.0; if Loc.is_cjk(t): m.ui.want_names()); return e
+	var e := Kit.edit("", "", n); m.add_child(e); e.visible = false; e.text_changed.connect(func(t): scroll = 0.0; m.ui.want_names(t)); return e
 func edits() -> Array: return [room_in, pass_in, find_in, key_in]
 func relang() -> void: for e in edits(): Kit.style_edit(e)
 func opts(mode: String, code := "") -> Dictionary:
@@ -58,7 +58,7 @@ func _got(res: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> 
 	var d = JSON.parse_string(body.get_string_from_utf8()) if res == HTTPRequest.RESULT_SUCCESS and code == 200 else null
 	if not d is Dictionary or not d.get("rooms") is Array: state = "none"; list = []; return
 	state = "ok"; list = d.rooms.filter(func(r): return r is Dictionary and r.has_all(["code", "name", "host", "players", "max", "locked", "asc", "bosses", "v"]) and r.v is String and r.v == Net.version())
-	if list.any(func(r): return Loc.is_cjk(str(r.name) + str(r.host))): m.ui.want_names()
+	for r in list: m.ui.want_names(str(r.name) + str(r.host))
 
 func shown() -> Array:
 	## What the search leaves, with rooms you can walk into first.
@@ -104,9 +104,11 @@ func _levels(r: Rect2, k: float) -> void:
 	for i in LEVELS: m.pill("asc%d" % i, Rect2(r.position.x + i * (w + g), r.position.y + 28, w, 38), str(i), i == level, func(): if from == "": level = i, Asc.color(i))
 	var y := r.position.y + 80.0; var rh := minf((r.end.y - y) / Asc.TOP, 38.0)
 	if level == 0: Kit.text(m, Vector2(r.position.x, y + 14), Loc.t("The world as it comes. Each level adds a rule and keeps those before it."), 14, Color(Kit.DIM, k), "body", 0, r.size.x)
+	if level == 0: y += 24.0; rh = minf((r.end.y - y) / Asc.TOP, 38.0)
+	var one := rh < 14.0; if one: rh = 24.0      # no room for the whole list: only what the chosen level adds
 	for i in Asc.TOP:
-		if level == 0 and i == 0: y += 24.0; rh = minf((r.end.y - y) / Asc.TOP, 38.0)
-		var on := i < level; var q := y + i * rh + rh * 0.5; var c := Asc.color(i + 1); m.draw_circle(Vector2(r.position.x + 12, q), 11, Color(c if on else Color.WHITE, k * (1.0 if on else 0.13)), true, -1, true); Kit.text(m, Vector2(r.position.x + 12, q + 5), str(i + 1), 13, Color(Kit.INK if on else Color.WHITE, k * (1.0 if on else 0.5)), "num", 1)
+		if one and i != maxi(level, 1) - 1: continue
+		var on := i < level; var q := y + (0 if one else i) * rh + rh * 0.5; var c := Asc.color(i + 1); m.draw_circle(Vector2(r.position.x + 12, q), 11, Color(c if on else Color.WHITE, k * (1.0 if on else 0.13)), true, -1, true); Kit.text(m, Vector2(r.position.x + 12, q + 5), str(i + 1), 13, Color(Kit.INK if on else Color.WHITE, k * (1.0 if on else 0.5)), "num", 1)
 		var nw := Kit.text(m, Vector2(r.position.x + 34, q + 6), Loc.t(Asc.RULES[i][0]), 16, Color(1, 1, 1, k * (1.0 if on else 0.42)), "bold", 0, 190); var dx := r.position.x + maxf(34 + nw + 14, 196.0); Kit.text(m, Vector2(dx, q + 6), Loc.t(Asc.RULES[i][1]), 14, Color(Kit.DIM.lerp(Color.WHITE, 0.4 if on else 0.0), k * (1.0 if on else 0.55)), "body", 0, r.end.x - dx)
 
 func _new(S: Vector2, k: float) -> void:
@@ -207,7 +209,7 @@ func _row(q: Rect2, r: Dictionary, a: float, i: int) -> void:
 	var nb := Geo.ARENAS.size(); var bw := 16.0; var bx := rx - 88 - nb * bw; var n := 0
 	for b in nb: var dn: bool = Geo.ARENAS[b].boss in r.bosses; n += int(dn); Kit.stop(m, Vector2(bx + b * bw + 8, q.position.y + 23), 6.0, Color(Kit.SUN if dn else Color("6b6780"), al), 1.0 if dn else 0.0)
 	Kit.text(m, Vector2(bx, q.position.y + 50), Loc.f("Bosses {0} / {1}", [n, nb]), 13, Color(Kit.DIM, al), "bold")
-	var lv := int(r.asc); var ac := Asc.color(lv); var ax := bx - 62; Kit.box(m, Rect2(ax, q.position.y + 10, 42, 26), Kit.q(Color(ac, al)), Color(0, 0, 0, 0), 0, 8); Kit.text(m, Vector2(ax + 21, q.position.y + 30), str(lv), 18, Color(Kit.INK, al), "num", 1); Kit.text(m, Vector2(ax + 21, q.position.y + 50), Loc.t("Ascension"), 11, Color(Kit.DIM, al), "bold", 1, 70)
+	var lv := int(r.asc); var ac := Asc.color(lv); var ax := bx - 62; Kit.box(m, Rect2(ax, q.position.y + 10, 42, 26), Kit.q(Color(ac, al)), Color(0, 0, 0, 0), 0, 8); Kit.text(m, Vector2(ax + 21, q.position.y + 30), str(lv), 18, Color(Kit.INK, al), "num", 1); Kit.text(m, Vector2(ax + 21, q.position.y + 50), Loc.t("Ascension"), 13, Color(Kit.DIM, al), "bold", 1, 70)
 	Kit.text(m, q.position + Vector2(60, 29), str(r.name), 19, Color(1, 1, 1, al), "bold", 0, ax - q.position.x - 84); Kit.text(m, q.position + Vector2(60, 51), Loc.f("Host: {0}", [r.host]), 14, Color(Kit.DIM, al), "body", 0, ax - q.position.x - 84)
 
 func rules(S: Vector2, k: float) -> void:

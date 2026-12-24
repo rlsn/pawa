@@ -1,0 +1,78 @@
+extends "res://tools/test_play.gd"
+## One player of a room, played by tools/test_net.js: it asks for orders over HTTP, carries them out and answers.
+var ctl := ""
+var notes: Array = []
+
+func s_net() -> void:
+	Enemies.I.paused = true; P.god = true
+	for a in OS.get_cmdline_user_args(): if a.begins_with("--ctl="): ctl = a.trim_prefix("--ctl=")
+	Game.toast_added.connect(func(t, _c, _i, s): notes.append(t + (" / " + s if s != "" else "")))
+	var h := HTTPRequest.new(); add_child(h); var out = null
+	while true:
+		h.request(ctl, [], HTTPClient.METHOD_POST, JSON.stringify([out])); var r: Array = await h.request_completed
+		if r[1] != 200: print("  the director is gone"); return
+		var m = JSON.parse_string(r[3].get_string_from_utf8())
+		if m[0] == "end": return
+		out = await callv("do_" + m[0], m.slice(1))
+
+func do_host() -> String:
+	Net.join(Net.default_url(), "", "Hosty", 1); while not Net.online: await wait(0.1)
+	return Net.room
+func do_join(code: String) -> int:
+	Net.join(Net.default_url(), code, "Joiny", 2); while not Net.online: await wait(0.1)
+	return Net.my_id
+func do_wait(t: float) -> bool: await wait(t); return true
+func do_go(x: float, z: float) -> bool: go(x, z); await wait(0.5); return true
+func do_leave() -> bool: Net.leave(); return true
+func do_sleep(t: float) -> bool: OS.delay_msec(int(t * 1000)); return true      # what a hidden browser tab does
+
+func do_see() -> Dictionary:
+	## Everything two players should agree on.
+	var ids := Enemies.I.by_id.keys(); ids.sort(); var b := Enemies.I.boss; var left := {}
+	var open: Dictionary = Game.poi.open_left()
+	for k in open: left[str(k)] = snappedf(open[k], 0.1)
+	var said := notes; notes = []
+	return {"me": Net.my_id, "pid": P.pid, "host": Net.is_host, "online": Net.online, "room": Net.room, "retry": Net.retrying(), "peers": Net.peers.size(), "pups": Game.puppets.size(), "ids": ids, "tod": World.I.tod, "rain": Weather.I.kind[0], "dry": Enemies.I.dry,
+		"boss": {} if b == null else {"id": b.eid, "phase": b.phase, "arena": [snappedf(b.arena.x, 0.1), snappedf(b.arena.z, 0.1)], "hp": snappedf(b.hpf, 0.001), "party": b.party, "credit": b.credit.keys(), "saved": b.saved.get("credit", {}).keys()},
+		"arcs": Game.poi.arcs.keys().map(func(k): return [k, Game.poi.arcs[k].left, Game.poi.arcs[k].ids.size()]), "open": left, "camps": Enemies.I.camps.filter(func(c): return c.live).map(func(c): return [c.id, c.left.size()]),
+		"gold": Game.gold, "owing": Game.poi.pend.size(), "ground": Game.drops.shared.keys(), "inv": Game.inv.get("spark", 0), "said": said, "bosses": Game.bosses_down.keys()}
+
+func do_boss(t: String) -> bool:
+	for a in Geo.ARENAS: if a.boss == t: go(a.p.x, a.p.y + 14)
+	var b := Enemies.I.spawn("boss:" + t, P.global_position + Vector3(0, 0, -14), 0) as Boss; b.intro = 0.0; b.act_cd = 999.0; return true
+func do_near_boss() -> bool: P.global_position = Enemies.I.boss.arena + Vector3(4, 3, 6); await wait(1.3); return true
+func do_hurt_boss(f: float) -> bool:
+	Enemies.I.boss.hp = Enemies.I.boss.maxhp * f; await wait(0.4)
+	return true
+func do_step_boss() -> bool: var b := Enemies.I.boss; b.position += Vector3(9, 0, 9); b.act_cd = 999.0; return true
+func do_spawn(n: int) -> bool:
+	for i in n: still("thug", P.global_position + Vector3(i * 2 - 5, 0, -12))
+	return true
+func do_forget_one() -> int: var e: Enemy = Enemies.I.units[-1]; var id := e.eid; Enemies.I._remove(e); return id      # as if its arrival had been lost
+func do_ghost() -> bool: var e := Enemy.new(); Enemies.I.add_child(e); Enemies.I.party_in = 1; e.setup(59000, "thug", P.global_position + Vector3(0, 0, -20), 0.0, -1, [""]); Enemies.I.by_id[59000] = e; Enemies.I.units.append(e); Enemies.I.list.append(e); return true      # as if its death had been lost
+func do_wipe() -> bool:
+	for e in Enemies.I.units.duplicate(): Enemies.I.despawn(e)
+	return true
+func do_weather(tod: float, k: String) -> bool: World.I.tod = tod; Weather.I.kind[0] = k; Weather.I.left[0] = 500.0; World.I.gt += 3600.0; return true      # this one has been playing for an hour longer
+func do_poi(t: String, k: int) -> int:
+	for id in Game.poi.nodes:
+		var d: Dictionary = Game.poi.nodes[id].d
+		if d.t == t and (t != "chest" or (d.k == k and Game.poi.camp_of(id) < 0)): go(d.p.x + 1.0, d.p.z + 1.0); return id
+	return -1
+func do_use(id: int, times: int) -> bool:
+	Game.gold = 1000
+	for i in times: Game.poi.near = {"id": id, "d": Game.poi.nodes[id].d}; Game.poi.use()
+	return true
+func do_throw() -> int:
+	var had := Game.drops.shared.keys(); Game.throw_item("m:spark"); await wait(0.2)
+	for k in Game.drops.shared: if not had.has(k): return k
+	return -1
+func do_grab(id: int) -> bool:
+	for o in Game.drops.items: if o.id == id: o.t = 5.0; P.global_position = o.p; o.v = Vector3.ZERO
+	return true
+func do_rejoin() -> bool: Net.rejoin(); return true
+func do_back() -> bool:
+	for i in 200:
+		if Net.online: break
+		await wait(0.1)
+	await wait(0.6); return Net.online

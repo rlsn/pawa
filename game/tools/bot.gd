@@ -5,6 +5,8 @@ var shots: Array[Image] = []
 var scene := "combat"
 var P: Player
 var t0 := 0
+var fails := 0; var skips := 0
+var blind := DisplayServer.get_name() == "headless"      # no pictures and no mouse: only the logic is tested
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--scene="): scene = a.trim_prefix("--scene=")
@@ -23,12 +25,13 @@ func _ready() -> void:
 			await wait(0.5)
 			if q[0] == "pot" and q[2] >= 0: m._press(m._hit("roll")); await wait(0.5)
 			await snap()
-		check("every monster has a portrait", m.faces.size() == EnemyDB.E.size() + BossDB.B.size())
+		check("every monster stood on the small stage", m.queue.is_empty() and m.sitter == null)
+		seen("every monster has a portrait", m.faces.size() == EnemyDB.E.size() + BossDB.B.size() and m.faces.values().all(func(t): return t != null))
 		var e := InputEventKey.new(); e.physical_keycode = KEY_ESCAPE; e.pressed = true; Input.parse_input_event(e); await wait(0.3); check("Esc goes back to the title", u.in_title() and not m.visible and not get_viewport().disable_3d); finish(); return
 	if scene == "looks":
 		var u: Ui = get_parent().ui; await wait(0.5); await snap(); u.open_look(); await wait(2.0); await snap()
 		var l := u.looks; l._wear(Look.OUTFIT, 5); l._go(1); await wait(1.0); l._wear(Look.HAIR, 4); l._go(2); await wait(1.0); await snap(); l._wear(Look.HAT, 0); l._go(3); await wait(1.0); await snap(); l._wear(Look.BACK, 2); l._go(4); await wait(1.0); await snap()
-		check("a thumbnail for every option", l.thumbs.size() == Look.size(4)); check("looks survive saving", Look.fix(JSON.parse_string(Game._pack()).look) == Game.look and Game.look[0] == 5)
+		check("every option was tried on", l.queue.is_empty() and l.sitter == null); seen("a thumbnail for every option", l.thumbs.size() == Look.size(4) and l.thumbs.values().all(func(t): return t != null)); check("looks survive saving", Look.fix(JSON.parse_string(Game._pack()).look) == Game.look and Game.look[0] == 5)
 		check("nonsense is made safe", Look.fix([99, -4, "x", null]) == [Look.size(0) - 1, 0, 0, 0, 0, 0, 0, 0, 0])
 		u.close_look(); await wait(0.2); check("closing goes back to the title", u.in_title() and not get_viewport().disable_3d)
 		var vp := MuseumUi.room(self, Vector2i(1920, 1080)); var c: Camera3D = vp.get_node("cam"); vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; u.visible = false
@@ -66,7 +69,7 @@ func _ready() -> void:
 			if used.size() >= 8: break
 		finish(); return
 	get_parent().start("solo", ""); await wait(0.4); P = Game.player; P.bot = {"x": false}; Game.stats.time = 200.0
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; Game.ui.want_lock = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; Game.ui.want_lock = false; Weather.I.set_all("clear")      # scenes about the weather bring their own
 	t0 = Time.get_ticks_msec()
 	await call("s_" + scene)
 	finish()
@@ -128,6 +131,7 @@ func s_music() -> void:
 func wait(s: float) -> void: await get_tree().create_timer(s).timeout
 
 func snap() -> void:
+	if blind: await get_tree().process_frame; return      # nothing is ever drawn, so waiting for a drawn frame would never end
 	await RenderingServer.frame_post_draw
 	var i := get_viewport().get_texture().get_image(); i.convert(Image.FORMAT_RGB8); i.resize(960, 540, Image.INTERPOLATE_BILINEAR); shots.append(i)
 
@@ -136,12 +140,19 @@ func _tag() -> String:
 	return ""
 
 func finish() -> void:
-	if shots.is_empty(): get_tree().quit(); return
+	## The last line is the proof that a scene ran to its end; the exit code says whether it passed.
+	if shots.is_empty(): _bye(); return
 	var n := shots.size(); var cols := 1 if n == 1 else 2; var sheet := Image.create(960 * cols, 540 * ceili(n / float(cols)), false, Image.FORMAT_RGB8)
 	for i in n: sheet.blit_rect(shots[i], Rect2i(0, 0, 960, 540), Vector2i((i % cols) * 960, int(i / cols) * 540))
 	sheet.save_jpg(ProjectSettings.globalize_path("res://").path_join("../shots/%s.jpg" % (scene + _tag() + ("" if Loc.lang == "en" else "_" + Loc.lang))), 0.88)
 	print("[%s] done  fps %d  draws %d  units %d  hp %d  kills %d  gold %d  inv %s" % [scene, Engine.get_frames_per_second(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), Enemies.I.units.size(), int(P.hp) if P else 0, Game.stats.kills, Game.gold, str(Game.inv)])
-	get_tree().quit()
+	_bye()
+
+func _bye() -> void:
+	# The engine never lets go of a sound that still plays when it quits. Silence first, then anything it reports as left over is a real leak.
+	get_tree().paused = true; Sfx.set_process(false); Sfx.lib.clear()      # timers and friends may still ask for one
+	for p in Sfx.get_children(): if p.has_method("stop"): p.stop()
+	await wait(0.4); print("BOT DONE scene=%s fails=%d skips=%d" % [scene, fails, skips]); get_tree().quit(mini(fails, 100))
 
 func face(p: Vector3) -> void:
 	var d := (p - P.cam.global_position).normalized(); P.yaw = atan2(-d.x, -d.z); P.pitch = asin(clampf(d.y, -1, 1))
@@ -173,12 +184,12 @@ func s_combat() -> void:
 	for q in [["thug", 0], ["wolf", 1], ["wasp", 2], ["treant", -1], ["rat", -1], ["drone", -1]]: Enemies.I.spawn(q[0], P.global_position + Vector3(randf_range(-10, 10), 1, -16 + randf_range(-4, 4)), 1.0, q[1])
 	await fight(7.0, [0.8, 1.8, 3.2, 5.0])
 
-func code_file() -> String: return ProjectSettings.globalize_path("res://").path_join("../shots/room%s.txt" % OS.get_environment("PAIR"))      # several pairs at once
+func code_file() -> String: return OS.get_environment("PAWA_ROOM_FILE") if OS.has_environment("PAWA_ROOM_FILE") else ProjectSettings.globalize_path("res://").path_join("../shots/room%s.txt" % OS.get_environment("PAIR"))      # several pairs at once
 
 func s_cohost() -> void:
 	## Pairs with s_cojoin through a running server.
 	DirAccess.remove_absolute(code_file())
-	Net.join("ws://localhost:8090/ws", "", "Hosty", 1); while not Net.online: await wait(0.1)
+	Net.join(Net.default_url(), "", "Hosty", 1); while not Net.online: await wait(0.1)
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close()
 	go(120, 330); P.god = true
 	Net.cast_all("drop", [P.global_position + Vector3(40, 1, 0), 0, ["m:zap", "heart"], Game.loot_id()]); while Game.puppets.is_empty(): await wait(0.1)
@@ -197,7 +208,7 @@ func s_cojoin() -> void:
 	await wait(1.0)
 	while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.2)
-	Net.join("ws://localhost:8090/ws", FileAccess.get_file_as_string(code_file()), "Joiny", 2); while not Net.online: await wait(0.1)
+	Net.join(Net.default_url(), FileAccess.get_file_as_string(code_file()), "Joiny", 2); while not Net.online: await wait(0.1)
 	P.god = true; go(124, 334); equip(0, ["m_ice", "s3", "frost", "frost", "frost"]); print("joined, host: ", Net.is_host)
 	await wait(0.6); var h0: Vector3 = Game.puppets[Net.host_id].global_position; var far := 0.0; for i in 24: await wait(0.1); far = maxf(far, h0.distance_to(Game.puppets[Net.host_id].global_position))
 	print("joiner saw the host walk %.1f m" % far); print("joiner sees what lay there before: ", Game.drops.items.map(func(o): return o.it))
@@ -230,7 +241,7 @@ func s_build() -> void:
 	for k in 60: Game.add_mod(Mods.roll(Enemies.I.rng, 5.0), 1, true)
 	for k in 5: Game.pots.append(Mods.roll_potential(Enemies.I.rng, k * 1.2))
 	equip(0, ["home", "x2", "spark_t", "m_fire", "fire", "nail", "dmg", "pulse"]); equip(1, ["rocket", "add_d", "nade", "x3", "bees", "boom", "cryo"], {"rar": 2, "always": "m_zap"})
-	var check := func(n: String, ok: bool): print("  ", "ok   " if ok else "FAIL ", n)
+	var check := func(n: String, ok: bool): self.check(n, ok, "mouse" in n or "captured" in n or "cursor" in n or "drag" in n or "swaps" in n or "tooltip" in n or "back again" in n or "stops turning" in n or "click" in n or "inventory went" in n)
 	var key := func(k: Key, down: bool): var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = down; Input.parse_input_event(e)
 	var b: BuildUi = Game.ui.build; var sc: float = get_window().content_scale_factor * minf(get_window().size.x / 1536.0, get_window().size.y / 864.0)
 	var ptr := func(p: Vector2, btn := 0, down := false, rel := Vector2.ZERO):
@@ -396,7 +407,15 @@ func s_realmacts() -> void:
 			await wait(maxf(t * 0.9 - 2.2, 0.8)); print("  ", a, " ", ph, ": ", int(1e6 - P.hp), " in ", snappedf(t, 0.1), " s")
 		Enemies.I.units.filter(func(e): return not e.boss).map(func(e): Enemies.I.despawn(e))
 
-func check(n: String, ok: bool) -> void: print("  ", "ok   " if ok else "FAIL ", n)
+func check(n: String, ok: bool, mouse := false) -> void:
+	if mouse and blind: skip(n, "a real mouse"); return
+	if not ok: fails += 1
+	print("  ", "ok   " if ok else "FAIL ", n)
+
+func seen(n: String, ok: bool) -> void:      # what only a drawn picture can show
+	if blind: skip(n, "a real picture")
+	else: check(n, ok)
+func skip(n: String, why: String) -> void: skips += 1; print("  skip ", n, " (needs ", why, ")")
 
 func s_econ() -> void:
 	Enemies.I.paused = true; Game.gold = 2000; var poi := Game.poi; P.god = true
@@ -566,7 +585,7 @@ func s_weather() -> void:
 		print("%s: at least %d fps" % [k, low]); await snap()
 
 func _took(dmg: float, el: int) -> float:
-	P.god = false; P.hp = P.max_hp; P.iframe = 0.0; P.hurt_t = 0.0; P.hurt(dmg, el, Vector3.ZERO, null); P.god = true; P.burn = 0.0; P.tox = 0.0; return P.max_hp - P.hp
+	P.god = false; P.hp = P.max_hp; P.iframe = 0.0; P.grace = 0.0; P.hurt_t = 0.0; P.hurt(dmg, el, Vector3.ZERO, null); P.god = true; P.burn = 0.0; P.tox = 0.0; return P.max_hp - P.hp
 
 func _wx(k: String) -> void: Weather.I.set_all(k); await wait(0.15)
 
@@ -601,6 +620,7 @@ func s_wxrules() -> void:
 	Game._on_build(77, [3000000000, 5]); Game._on_build(77, [[], [], 1 << 62]); Game._on_build(77, [[["spark", 5, "nope"]], ["rod", 7, "nope"], [{"pot": {}}, 9]]); check("nonsense from strangers is dropped", Game.peer_builds[77] == [["spark"]] and Game.peer_perks[77] == ["rod"] and Game.peer_powers[77] == []); Game.peer_builds.erase(77); Game.peer_perks.erase(77); Game.peer_powers.erase(77)
 	await _wx("devils"); P.velocity = Vector3.ZERO; W._on_event(0, ["devil", P.global_position - Vector3(5, 0, 4), 0, 0.0]); var hi := P.global_position.y; var top := hi; for i in 40: await wait(0.06); top = maxf(top, P.global_position.y)
 	check("whirlwind: up %.1f m" % (top - hi), top - hi > 6.0)
+	W.apply(W.sync().duplicate(true)); check("the host repeating itself is no news", W.at_biome >= 0); W.apply([W.kind.map(func(_k): return "fog"), W.next, W.left, W.ang]); check("a change that got lost is", W.at_biome < 0 and W.kind[0] == "fog")
 	await _wx("clear"); W.at_biome = 0; Net.to_host("wxask", [0, "storm"]); check("Rain Dance brings a storm", W.kind[0] == "storm" and W.left[0] <= 45.0)
 	W.left[0] = 10.0; Net.to_host("wxask", [0, "storm"]); check("and again makes it stay", W.kind[0] == "storm" and W.left[0] > 44.0)
 	for b in 11: W.left[b] = 0.0
@@ -720,7 +740,7 @@ func s_ascend() -> void:
 	Game.asc = 9; Weather.I.reset(); var sun := 0; for i in 300: sun += int(Weather.I._pick(i % 11, "") == "clear")
 	check("9: no clear skies", sun == 0 and not Weather.I.kind.has("clear"))
 	Game.asc = 7; Game.save(); Game.asc = 0; Game.open_world(Game.world); check("a saved game keeps its level", Game.asc == 7); Game.ui.open_pause(); await wait(0.5); await snap(); Game.ui.close_all(); await wait(0.4); await snap(); Game.enter_practice(); check("the practice room is level 0", Game.asc == 0); Game.leave_practice(); check("and gives it back", Game.asc == 7)
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; Game.ui.open_build(); Game.ui.want_lock = false; await wait(0.2); check("a late mouse still gets a cursor", Game.ui.held()); await snap(); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED; Game.ui.open_build(); Game.ui.want_lock = false; await wait(0.2); seen("a late mouse still gets a cursor", Game.ui.held()); await snap(); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func s_wxhost() -> void:
 	## Pairs with s_wxjoin.
@@ -831,6 +851,7 @@ func _pic(tag: String) -> void:
 
 func s_card() -> void:
 	## The picture shown when somebody shares the link.
+	if blind: skip("the card", "a real picture"); return
 	get_parent().to_title(); await wait(1.6); await RenderingServer.frame_post_draw
 	var i := get_viewport().get_texture().get_image(); i.convert(Image.FORMAT_RGB8); var h := int(i.get_width() * 630.0 / 1200.0); i = i.get_region(Rect2i(0, 0, i.get_width(), h)); i.resize(1200, 630, Image.INTERPOLATE_LANCZOS); i.save_jpg(ProjectSettings.globalize_path("res://").path_join("../web-extra/card.jpg"), 0.9)
 
@@ -1126,7 +1147,7 @@ func s_counts() -> void:
 	var take := func() -> Array:
 		var g := got.duplicate(); got.clear(); return g
 	P.god = true; Enemies.I.paused = true; Game.my_bosses = {}; Game.bosses_down = {}; Game._beat = 0.05; await wait(0.2); check("a minute of solo play", take.call() == [{"m": "solo", "e": "beat"}]); await wait(0.5); check("one message a minute", take.call().is_empty())
-	Game.count_play(); check("a game started", take.call() == [{"m": "solo", "old": true, "e": "play"}]); Game.stats.time = 754.0; var n := Game.modules_owned()
+	Game.count_play(); check("a game started, and nothing was saved before it", take.call() == [{"m": "solo", "old": false, "e": "play"}]); Game.stats.time = 754.0; var n := Game.modules_owned()
 	for k in 2:
 		Enemies.I.spawn("boss:hermit", P.global_position + Vector3(0, 0, -20), 0.0); await wait(0.4); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.4)
 		var bs: Array = take.call(); check("a boss is counted once" if k else "a boss with time and modules: %s" % str(bs), bs.is_empty() if k else bs == [{"b": "hermit", "t": 12, "mods": n, "e": "boss"}])
@@ -1170,7 +1191,9 @@ func s_perks() -> void:
 	for on in [false, true]:
 		own(["bogo"] if on else []); P.fx.casts = 0; Game.powers[0].wait_cast = 0.0; var n := 0; for i in 6: P._fire(0, Game.powers[0], 0); n = ours().size()
 		check("Buy One, Get One %s: 6 casts make %d shots" % [on, n], n == (8 if on else 6))
-	own(["intern"]); mob("dummy", Vector3(0, 0, -12)); await wait(0.6); P.bot = {"fire0": true}; await wait(1.2); check("Unpaid Intern is there and shoots", P.fx.ghosts.has(P.pid) and ours().any(func(p): return is_equal_approx(p.c.dm, 0.5))); await snap()
+	own(["intern"]); mob("dummy", Vector3(0, 0, -12)); await wait(0.6); P.bot = {"fire0": true}; var helped := false      # its shots are only in the air for a moment
+	for i in 180: await get_tree().process_frame; helped = helped or ours().any(func(p): return is_equal_approx(p.c.dm, 0.5)); if helped: break
+	check("Unpaid Intern is there and shoots", P.fx.ghosts.has(P.pid) and helped); await snap()
 	own([]); equip(0, ["spark", "nail", "ball", "buck"], {"shuffle": true, "rech": 1.0}); own(["filing"]); Game.powers[0].reset(); check("Filing System: in order", Game.powers[0].deck == [0, 1, 2, 3]); for i in 4: Game.powers[0].cast()
 	check("  and recharges quicker (%.2f s)" % Game.powers[0].wait_rech, Game.powers[0].wait_rech < 0.95 and Game.powers[0].wait_rech > 0.0); equip(0, ["spark"], {"spread": 0.0, "delay": 0.4, "rech": 0.4})
 	var cnt := []
@@ -1197,7 +1220,7 @@ func s_perkmove() -> void:
 	for i in 90: await wait(0.1); fz += 0.1; if m.frozen: break
 	check("Air Conditioning: frozen after %.1f s" % fz, m.frozen); await snap()
 	own(["hotshoe"]); P.bot = {KEY_W: true, KEY_SHIFT: true}; await wait(1.4); check("Hot Shoes: %d flames" % Combat.I.zones.size(), Combat.I.zones.size() >= 4); P.yaw += PI; await wait(0.25); await snap(); P.yaw = 0.0; P.hurt(5.0, Mods.FIRE, Vector3.ZERO, null); check("  and you do not burn", P.burn == 0.0)
-	go(0, 330); own([]); P.yaw = 0.0; P.bot = {KEY_W: true}; await wait(0.1); var from := P.global_position; P._dash(); await wait(0.17); var plain := from.distance_to(P.global_position); go(0, 330); own(["skip"]); P.bot = {KEY_W: true}; await wait(0.1); from = P.global_position; P._dash(); var far := from.distance_to(P.global_position); check("Skip Intro: %.1f m instead of %.1f" % [far, plain], far > 9.0)
+	go(0, 330); own([]); P.yaw = 0.0; P.bot = {KEY_W: true}; await wait(0.1); var from := P.global_position; P._dash(); await wait(0.17); var plain := from.distance_to(P.global_position); go(0, 330); own(["skip"]); P.bot = {KEY_W: true}; await wait(0.1); from = P.global_position; P._dash(); var far := from.distance_to(P.global_position); check("Skip Intro: %.1f m instead of %.1f" % [far, plain], far > plain * 1.5)      # a cone stands in the way of the last two metres
 	World.I.cam_pos = Vector3(0, 0, 470); World.I.stream_props(World.I.cam_pos); P.global_position = Vector3(0, 60, 470); await wait(0.8); var wall := _wall_spot(); check("found a wall to try", wall != Vector3.INF); if wall != Vector3.INF: P.global_position = wall; P.yaw = PI * 0.5; await wait(0.1); from = P.global_position; P.bot = {KEY_W: true}; P.dashes = 2.0; P._dash(); check("  through a building: %.1f m, ends clear" % from.distance_to(P.global_position), from.distance_to(P.global_position) > 6.0); await wait(0.3); await snap()
 	go(0, 330); P.yaw = 0.0; own(["rush"]); m = mob("thug", Vector3(0, 0, -3), 10.0); await wait(0.1); P.bot = {KEY_W: true}; P._dash(); await wait(0.3); check("Hit and Run: run over, dash back (%.1f)" % P.dashes, not is_instance_valid(m) or m.dead); check("  dash refunded", P.dashes > 1.9)
 	go(0, 330); own(["refund"]); m = mob("thug", Vector3(0, 0, -20), 900.0); P.bot = {KEY_W: true}; for z in Combat.I.zones: z.ttl = 0.0
@@ -1215,7 +1238,7 @@ func s_perkhit() -> void:
 	check("Social Distancing: %d of 14 shots hit, was %d" % [got[1], got[0]], got[1] < got[0] * 0.75)
 	go(0, 330); own(["block"]); P.fx.shield_cd = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); var h1 := P.hp; P.iframe = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); check("Ad Blocker: %d HP, then %d" % [h1, P.hp], h1 == P.max_hp and P.hp < h1); await wait(0.2); await snap()
 	own(["letter"]); mob("dummy", Vector3(4, 0, -6)); marks = 0; P.fx.letter_cd = 0.0; P.hurt(10.0, 0, Vector3.ZERO, null); check("Strongly Worded Letter: %d bolts" % ours().size(), ours().size() == 8); await wait(0.15); await snap(); await wait(1.2); check("  %d hit" % marks, marks >= 4)
-	own(["copay"]); Game.gold = 100; P.hurt(30.0, 0, Vector3.ZERO, null); check("Copay: lost %d HP and %d coins" % [100 - P.hp, 100 - Game.gold], absf(P.hp - 85.0) < 0.1 and Game.gold == 70); Game.gold = 4; P.hp = 100.0; P.iframe = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); check("  short of coins: %d HP" % (100 - P.hp), absf(P.hp - 72.0) < 0.1 and Game.gold == 0)
+	own(["copay"]); Game.gold = 100; P.hurt(30.0, 0, Vector3.ZERO, null); check("Copay: lost %d HP and %d coins" % [100 - P.hp, 100 - Game.gold], absf(P.hp - 85.0) < 0.1 and Game.gold == 70); Game.gold = 4; P.hp = 100.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); check("  short of coins: %d HP" % (100 - P.hp), absf(P.hp - 72.0) < 0.1 and Game.gold == 0)
 	# choosing
 	own([]); var offers := []; Game.perk_offer.connect(func(c): offers.append(c)); Game.owed = 1; Game._offer(); await wait(0.9); await snap(); Game.ui.over.choices = ["mystery", "second", "rubber"]; await wait(0.6); await snap(); Game.ui.over._choose(1); await wait(1.6); check("Second Opinion offers again", Game.perks == ["second"] and offers.size() == 2 and Game.ui.over.visible)
 	Game.ui.over.choices = ["mystery", "ads", "rubber"]; await wait(0.3); Game.ui.over._choose(0); check("Mystery Box: %s" % str(Game.perks), Game.perks.size() == 4 and Game.owed == 0); await wait(1.2); await snap(); check("  and then you are back in the game", not Game.ui.over.visible and not Game.ui_open)
@@ -1240,7 +1263,7 @@ func s_perkui() -> void:
 func s_perkhost() -> void:
 	## Pairs with s_perkjoin through a running server: the joiner has the perks, the host has the monsters.
 	DirAccess.remove_absolute(code_file()); await _perk_stage(); Enemies.I.paused = true
-	Net.join("ws://localhost:8090/ws", "", "Hosty", 1); while not Net.online: await wait(0.1)
+	Net.join(Net.default_url(), "", "Hosty", 1); while not Net.online: await wait(0.1)
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); go(6, 330); P.god = true; P.yaw = 0.0
 	while Game.puppets.is_empty(): await wait(0.1)
 	var id: int = Game.puppets.keys()[0]; var t := 0.0
@@ -1257,7 +1280,7 @@ func s_perkhost() -> void:
 func s_perkjoin() -> void:
 	await _perk_stage(); await wait(0.8)
 	while not FileAccess.file_exists(code_file()): await wait(0.1)
-	await wait(0.2); Net.join("ws://localhost:8090/ws", FileAccess.get_file_as_string(code_file()), "Joiny", 2); while not Net.online: await wait(0.1)
+	await wait(0.2); Net.join(Net.default_url(), FileAccess.get_file_as_string(code_file()), "Joiny", 2); while not Net.online: await wait(0.1)
 	go(0, 330); P.god = true; P.yaw = 0.0; equip(0, ["spark"], {"spread": 0.0, "delay": 0.2, "rech": 0.2}); Game.perks = ["intern", "bogo", "rubber", "space", "sever", "rush", "hotshoe", "chute", "commis"]; Game.touch()
 	var t := 0.0; while Enemies.I.units.size() < 2 and t < 12.0: await wait(0.1); t += 0.1
 	check("joiner sees the monsters", Enemies.I.units.size() == 2); var k0: int = Game.stats.kills; face(Enemies.I.units[0].center()); P.bot = {KEY_W: true}; await wait(0.05); P._dash(); await wait(0.4); P.bot = {"fire0": true}

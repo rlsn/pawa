@@ -57,7 +57,8 @@ func _booth() -> void:
 		if sitter: sitter.queue_free(); sitter = null
 	if sit > 0:
 		sit -= 1; if sit > 0: return
-		thumbs[sitter.get_meta("i")] = ImageTexture.create_from_image(booth.get_texture().get_image()); sitter.queue_free(); sitter = null; booth.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		var t := MuseumUi.photo(booth); if t: thumbs[sitter.get_meta("i")] = t
+		sitter.queue_free(); sitter = null; booth.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if queue.is_empty(): return
 	var i: int = queue.pop_front(); l[tab] = i; sitter = Look.hero(Game.color, l); sitter.set_meta("i", i); booth.get_node("hall").add_child(sitter); sitter.animate(0.016, 5.0 if tab == Look.BACK else 0.0); sitter.rotation.y = 0.55 if tab == Look.BACK else PI - 0.5
 	var c: Vector3 = [Vector3(0, 0.98, 4.6), Vector3(0, 1.72, 2.9), Vector3(0, 1.86, 3.0), Vector3(0, 1.70, 2.5), Vector3(0, 1.25, 4.4)][tab]

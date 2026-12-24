@@ -23,6 +23,7 @@ for d in ("core", "ui", "world", "actors", "combat", "."):
         for m in re.finditer(r"_label\([^\n]*?, " + STR + r", [\d.]+", t): add(m[1], f)
         for m in re.finditer(r"_drop\((?:" + STR + r" if online else )?" + STR, t): [add(x, f) for x in m.groups() if x]
         for m in re.finditer(r"lab\.call\(" + STR, t): add(m[1], f)
+        for m in re.finditer(r'"toastx", \[' + STR + r" if [^\n]*? else " + STR, t): add(m[2], f)
 mods = read("core/mods.gd")
 for m in re.finditer(r"_add\(" + STR + ", " + STR + r", \w+, \d+, -?\d+, " + STR + "(.*)", mods):
     add(m[2], "module"); add(m[3], "module")
@@ -31,6 +32,7 @@ for x in re.findall(r'"n": ' + STR, mods) + re.findall(r'"t": ' + STR, mods) + r
 add("Chaotic", "potential"); keys.pop("%s %s", None)
 game = read("core/game.gd")
 for m in re.finditer(r'\["([A-Z][^"]*)", ' + STR + ", [{C]", game): add(m[1], "perk/drink"); add(m[2], "perk/drink")
+for x in re.findall(r"\[KEY_\w+, " + STR, re.search(r"const KEYS := \{(.*?)\n\n", game, re.S)[1]): add(x, "key")
 geo = read("world/geo.gd")
 for x in re.findall(STR, re.search(r"HINT := \[(.*?)\]\n", read("world/realms.gd"))[1]) + re.findall(STR, " ".join(re.findall(r'\["", ("(?:Log out|LOG OUT)[^\]]*)\]', read("world/pois.gd")))): add(x, "hidden place")
 for n in ("BIOME_NAME", "BIOME_SUB"): [add(x, "place") for x in re.findall(STR, re.search(n + r" := \[(.*?)\]", geo)[1])]
@@ -39,10 +41,15 @@ for n in ("BOSS_NAME", "BOSS_SUB"): [add(x, "boss") for x in re.findall(r'": ' +
 for x in re.findall(r'"n": ' + STR, read("actors/enemy_db.gd")): add(x, "monster")
 for f, n in (("enemy_db", "NOTES"), ("enemy_db", "HABIT"), ("boss_db", "NOTES")):
     for x in re.findall(r'": ' + STR, re.search(n + r" := \{(.*?)\n\}", read(f"actors/{f}.gd"), re.S)[1]): add(x, "museum")
+for x in re.findall(r'"sign": ' + STR, read("world/extras.gd")): add(x, "sign")
+for x in re.findall(r'": \[' + STR, re.search(r"const KINDS := (.*)", read("ui/map_ui.gd"))[1]): add(x, "map")
 mus = read("ui/museum_ui.gd")
 for x in re.findall(r'\["\w+", ' + STR + r"\]", re.search(r"TABS := (.*)", mus)[1]) + ["World bosses"]: add(x, "museum")
 for x in re.findall(STR, re.search(r"Loc\.t\((\[.*?\])\[m\.type\]", mus)[1]): add(x, "museum")
 for x in re.findall(r'": ' + STR, re.search(r"Loc\.t\((\{.*?\})\[id\]", mus)[1]): add(x, "museum")
+hud = read("ui/hud.gd")
+for x in re.findall(r'": \[' + STR + ", " + STR, re.search(r"const AILS := (.*)", hud)[1]): add(x[0], "hud"); add(x[1], "hud")
+for x in re.findall(r'": \[' + STR, re.search(r"const TROUBLE := (.*)", hud)[1]): add(x, "hud")
 add("Targets", "tab"); add("Leave the practice room", "menu")
 pois = read("world/pois.gd")
 for x in re.findall(STR, re.search(r"var ads := \[(.*?)\]\n", pois)[1]): add(x, "billboard")
@@ -67,7 +74,15 @@ for x in re.findall(STR, re.search(r"TABS := \[(.*?)\]", lu)[1]) + re.findall(r'
 db = read("actors/enemy_db.gd")
 for x in re.findall(r'": ' + STR, re.search(r"TRAIT := \{(.*?)\n\}", db, re.S)[1]): add(x, "museum")
 for x in ["Room does not exist. Check the code, or host a new one", "The server is full", "That room is full", "N", "E", "S", "W"]: add(x, "net")
-for n, d in re.findall(r'\{"n": ' + STR + r', "d": ' + STR, read("world/weather.gd")): add(n, "weather"); add(d, "weather")
+why = read("core/why.gd"); table = lambda n, t: re.search(r"const " + n + r" := [\[{](.*?)\n?[\]}]\n", t, re.S)[1]
+for x in re.findall(r'": \["\w*", ' + STR, table("SAYS", why)): add(x, "reason")
+for a, b2 in re.findall(r'\["\w+", ' + STR + ", " + STR + r"\]", table("RULES", why)): add(a, "rule"); add(b2, "rule")
+for n in ("TAGS", "CAP_NAME", "LOADS"): [add(x, n) for x in re.findall(r'": ' + STR, table(n, why))]
+wu = read("ui/why_ui.gd")
+for x in re.findall(STR, table("VERDICT", wu)) + re.findall(r'\["([A-Z][^"]*)", "?[%s]', wu): add(x, "verdict")
+for x in re.findall(r'": ' + STR, table("GAP", read("ui/hud.gd"))): add(x, "practice")
+add("Nothing hurts you: on", "practice"); add("Nothing hurts you: off", "practice"); add("Remove all targets", "practice")
+for n, s, d in re.findall(r'\{"n": ' + STR + r'(?:, "s": ' + STR + r')?, "d": ' + STR, read("world/weather.gd")): [add(x, "weather") for x in (n, s, d) if x]
 for x in sum(re.findall(r'\[' + STR + ", " + STR + r"\],", re.search(r"RULES := \[(.*?)\n\]", read("core/asc.gd"), re.S)[1]), ()): add(x, "ascension")
 for x in ["In many places", "Only in one place"] + re.findall(r'\["\w+", ' + STR + r", [01]\.0\]", mus): add(x, "museum")
 for x in ["Wrong password", "Too many wrong passwords. Wait a minute", "That room runs another version of the game. Reload the page and try again", "Too many rooms from your network. Close one first", "The room server is being updated. Try again in a few minutes"]: add(x, "net")

@@ -43,6 +43,12 @@ var intro := 2.2
 var casting := -1              # which of the three builds is being used
 var cast_t := 0.0
 var since_sig := 0
+var rammed := false; var ram_t := 0.0      # the charge can hit you once
+var bump_cd := 0.0
+var cross := 0.0               # gridlock: seconds until the announced breach is over
+var p2_t := 99.0               # how long ago the second phase began, by the host's own reports
+var saved := {}                # what the old host knew about this fight
+var crew_t := 0.0; var fewer := 0
 var shown_only := false        # standing in the museum
 
 static func health(id: String) -> int: return int(INFO[id].hp * 1.33 * ramp(Geo.boss_level(id)))      # the deeper the biome, the tougher the boss
@@ -53,8 +59,8 @@ func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> v
 	var inf: Dictionary = INFO[t]
 	def = {"n": Geo.BOSS_NAME[t], "ai": "boss", "sp": inf.sp, "rng": [0, 99], "gold": 0, "rig": ["", "8a8f9c"], "split": false}
 	rad = inf.r; half = inf.h; flying = t in ["abszero", "algorithm", "gridlock", "headhunter", "innerpeace", "bluescreen", "terms", "legacy", "deepfake"]
-	var n := maxi(Game.players().size(), 1)
-	tough = ramp(Geo.boss_level(t)); maxhp = health(t) * (1.0 + 0.75 * (n - 1)) * Asc.hp(true); hp = maxhp
+	party = Enemies.I.party_in; hr = rad
+	tough = ramp(Geo.boss_level(t)); maxhp = health(t) * crowd(party) * Asc.hp(true); hp = maxhp
 	dm = 0.95 * (1.0 + 0.17 * minf(Geo.boss_level(t), 11.0)) * Asc.dmg()
 	arena = p; home = p; position = p; net_pos = p; last_pos = p
 	arena_r = Geo.arena(t).r
@@ -361,11 +367,13 @@ func visuals(dt: float) -> void:
 	var mv := position - last_pos; last_pos = position
 	spd = lerpf(spd, mv.length() / maxf(dt, 0.001), 1.0 - exp(-dt * 8.0))
 	rig.rotation.y = yaw
+	if Net.is_host and type != "gridlock" and not shown_only: rig.position = smooth.at(position) - position
 	rig.atk = move_toward(rig.atk, 0.0, dt * 1.8)
 	shell_t = maxf(shell_t - dt, 0.0)
 	var a := Color(rig.glow, 0.25 if phase == 1 else 0.6)
 	if winding or mode == "charge": a = Color(1, 0.2, 0.25, 0.9)
 	elif st & 1: a = Color(1.0, 0.45, 0.1, 0.8)
+	if not shown_only: _contact(dt, position - mv)
 	rig.fx(flash * 0.16, a, Color(0.6, 0.85, 1.1) if frozen else Color.WHITE)
 	root.scale = Vector3.ONE * maxf(1.0 - pow(intro / 2.2, 2.0), 0.02)
 	var g := clampf(spd / 6.0, 0, 1); var t := bt; var B: Node3D = nodes.body
@@ -448,11 +456,29 @@ func _snake() -> void:
 		while acc + d >= want and idx < segs.size():
 			var p := prev.lerp(q, (want - acc) / maxf(d, 0.001))
 			var s: Node3D = segs[idx]
-			s.global_position = p; s.global_basis = Combat._look(prev - q); parts_e[idx + 1].global_position = p - Vector3.UP * 0.4
+			var f: float = parts_e[idx + 1].flash; parts_e[idx + 1].flash = move_toward(f, 0.0, get_process_delta_time() * 7.0)
+			s.global_position = p; s.global_basis = Combat._look(prev - q).scaled(Vector3.ONE * (1.0 + f * 0.13)); parts_e[idx + 1].global_position = p - Vector3.UP * 0.4
 			idx += 1; want += (4.7 if idx < 11 else 3.8) if type == "gridlock" else step
 		acc += d; prev = q
 	while idx < segs.size(): segs[idx].global_position = trail[-1] + Vector3.DOWN * 9; parts_e[idx + 1].global_position = trail[-1] + Vector3.DOWN * 9; idx += 1
 	parts_e[0].global_position = hp3
+
+func _contact(dt: float, was: Vector3) -> void:
+	## Being run over is judged by the one who is run over, like every other hit.
+	bump_cd = maxf(bump_cd - dt, 0.0)
+	var pl: Node3D = Game.player
+	if pl == null or pl.down: return
+	if type == "gridlock":
+		if bump_cd > 0.0 or intro > 0.0: return
+		for q in parts_e:
+			var o: Vector3 = pl.center() - q.global_position
+			if (o - Vector3.UP).length() < 2.7: bump_cd = 0.8; pl.hurt(14.0 * dm, 0, o.normalized() * 14.0 + Vector3.UP * 8.0, self); return
+	elif ram_t > 0.0:
+		if mode != "charge": ram_t -= dt
+		var a := Vector2(was.x, was.z); var b := Vector2(position.x, position.z); var p := Vector2(pl.global_position.x, pl.global_position.z)
+		if rammed or absf(pl.global_position.y - position.y) > half + 2.5 or Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) > ram_w(): return
+		rammed = true
+		pl.hurt(30.0 * dm, 0, Vector3(-sin(yaw), 0, -cos(yaw)) * 18.0 + Vector3.UP * 13.0, self)
 
 func center() -> Vector3:
 	return global_position + Vector3.UP * half
@@ -460,6 +486,7 @@ func center() -> Vector3:
 func reflects(p, at: Vector3) -> bool:
 	if type == "hermit" and shell_t > 0.0:
 		Fx.sparks(at, Color.WHITE, 8, 10.0); Sfx.at("bounce", at, -6.0)
+		if bump_cd <= 0.0: bump_cd = 0.5; Fx.word(at, Loc.t("DEFLECTED") if p else Loc.t("SHELL"), Color("ffe27a"))      # what is instant only loses its force
 		return true
 	return false
 
@@ -471,9 +498,12 @@ func on_act(n: String, args: Array) -> void:
 	match n:
 		"build": casting = args[0]; cast_t = args[1]; Fx.shell(center(), rad * 3.4, Mods.RARITY_COLOR[5] if casting == 0 else rig.glow, 0.7); Sfx.at("wind", position, 0.0)
 		"shell": shell_t = args[0]
-		"mode": mode = args[0]
+		"mode":
+			mode = args[0]
+			if mode == "charge": rammed = false; ram_t = 0.25
+		"burst": Fx.debris(args[0], Color("7a5a40"), 16, 11.0); Fx.shell(args[0], 4.5, rig.glow, 0.35, true); Fx.smoke(args[0], Color(0.5, 0.46, 0.42), 6, 1.6); Sfx.at("boom", args[0], -4.0)
 		"phase":
-			phase = args[0]; Fx.shell(center(), 24.0, rig.glow, 0.9); Fx.I.add_shake(1.0); Sfx.at("roar", position, 4.0); Game.toast(Loc.t(args[1]), rig.glow)
+			phase = args[0]; p2_t = 0.0; Fx.shell(center(), 24.0, rig.glow, 0.9); Fx.I.add_shake(1.0); Sfx.at("roar", position, 4.0); Game.toast(Loc.t(args[1]), rig.glow)
 		"warp": var c := center(); Fx.shell(c, rad * 2.0, rig.glow, 0.4); position = args[0]; net_pos = position; last_pos = position; Fx.shell(center(), rad * 2.6, rig.glow, 0.4); Fx.beam(c, center(), rig.glow, 0.8, 0.3); Sfx.at("blink", position, 2.0)
 		"roar": Sfx.at("roar", position, 2.0)
 		"horn": Sfx.at("horn", position, 4.0)
@@ -497,16 +527,17 @@ func _alive() -> Array: return Sigs.I.prey().filter(func(p): return not p.down a
 
 func host_tick(dt: float) -> void:
 	for n in ["burn", "tox", "wet", "oil", "frz"]: set(n, maxf(get(n) - dt, 0.0))
-	chill = maxf(chill - dt * 0.08, 0.0)
-	if burn > 0.0: hp -= burn_dps * dt
-	if tox > 0.0: hp -= tox_dps * dt
+	chill = maxf(chill - dt * 0.08, 0.0); _soak(Weather.I.at(position), dt)
+	_smoulder(dt)
 	st = (1 if burn > 0 else 0) | (2 if chill > 0.05 else 0) | (8 if tox > 0 else 0) | (16 if wet > 0 else 0)
 	frozen = frz > 0.0; hpf = clampf(hp / maxhp, 0, 1)
-	if hp <= 0.0: Enemies.I.kill(self, 0); return
+	if hp <= 0.0: Enemies.I.kill(self, top_hand()); return
 	if intro > 0.0: return
 	var al := _alive()
+	crew_t -= dt
+	if crew_t <= 0.0: crew_t = 1.0; _crew()
 	away = 0.0 if not al.is_empty() else away + dt
-	if away > 7.0: Enemies.I.despawn(self); return
+	if away > (2.5 if Game.players().all(func(p): return p.down) else 7.0): Enemies.I.despawn(self); return      # a wipe ends it at once, so the rematch can start
 	var i := 0
 	while i < queue.size():
 		if queue[i][0] <= bt: var f: Callable = queue[i][1]; queue.remove_at(i); f.call()
@@ -536,6 +567,36 @@ func host_tick(dt: float) -> void:
 		last_act = a
 		act_cd = call("_a_" + a) * (1.0 if phase == 1 else 0.72)
 
+func _crew() -> void:
+	## Everyone who fights here shares the reward, and the health bar follows the number of fighters.
+	var n := 0
+	for p in Game.players():
+		var d: float = p.global_position.distance_to(arena)
+		if d < arena_r + 60.0: n += 1
+		if d < arena_r + 8.0 and not p.down: credit.get_or_add(p.pid, 0.0)
+	n = maxi(n, 1); fewer = fewer + 1 if n < party else 0
+	if n > party or fewer >= 5: fewer = 0; Net.cast_all("escale", [eid, n])
+
+func state() -> Dictionary: return {"phase": phase, "arena": arena, "sig": since_sig, "shell": shell_t, "credit": credit}
+
+func take_over() -> void:
+	## The old host left mid-fight: start the next attack from a clean slate instead of a stuck one.
+	queue.clear(); winding = false; hop = 0.0; goal = Vector3.ZERO; cross = 0.0; act_cd = 2.0; away = 0.0; home = arena
+	since_sig = saved.get("sig", 0); credit = saved.get("credit", {}).duplicate()
+	if type != "gridlock": position = Vector3(position.x, World.I.height(position.x, position.z), position.z)
+	_act("mode", [""])
+	if phase == 2 and p2_t < 2.2: _phase2(p2_t)      # helpers the old host announced but never got to send
+
+func _foresee(sp: float) -> void:
+	## Where will the head break the surface within the next second? Mark the spot, then hit exactly there.
+	var q := position; var v := vel; var side := signf(q.y - World.I.height(q.x, q.z))
+	for k in 10:
+		if q.distance_to(goal) < 7.0: return
+		v = v.normalized().slerp((goal - q).normalized(), 0.17) * sp; q += v * 0.1
+		if signf(q.y - World.I.height(q.x, q.z)) == side: continue
+		if k >= 4: var t := (k + 1) * 0.1; cross = t + 0.4; _tele(_gnd(q), 4.5, t, 16.0)
+		return
+
 func _move(dt: float) -> void:
 	var to := target.global_position - position; to.y = 0; var d := to.length(); var dir := to / maxf(d, 0.01)
 	mode_t = maxf(mode_t - dt, 0.0)
@@ -545,7 +606,7 @@ func _move(dt: float) -> void:
 		var sp: float = def.sp * (1.2 if phase == 2 else 1.0) * (1.45 if mode_t > 0.0 else 1.0); vel = (vel.normalized() if vel.length() > 0.1 else dir).slerp((goal - position).normalized(), clampf(dt * 2.0, 0, 1)) * sp; position += vel * dt; position.y = maxf(position.y, arena.y + 1.2)
 		for p in _alive():
 			for s in range(0, segs.size(), 2):
-				if p.center().distance_to(parts_e[s].global_position + Vector3.UP * 0.4) < 2.5: Net.send_to(p.pid, "bump", [15.0 * dm, (p.center() - parts_e[s].global_position).normalized() * 14.0 + Vector3.UP * 8.0]); break
+				if p.center().distance_to(parts_e[s].global_position + Vector3.UP * 0.4) < 2.5: Net.send_to(p.pid, "bump", [15.0 * dm, (p.center() - parts_e[s].global_position).normalized() * 14.0 + Vector3.UP * 8.0, eid]); break
 		return
 	if type == "deepfake": _prowl(dt); return
 	if mode == "tape": yaw = lerp_angle(yaw, atan2(-dir.x, -dir.z), dt); return
@@ -561,10 +622,9 @@ func _move(dt: float) -> void:
 		var was := position.y - World.I.height(position.x, position.z)
 		position += vel * dt
 		var now := position.y - World.I.height(position.x, position.z)
-		if signf(was) != signf(now): Net.cast_all("espl", [eid, _gnd(position), 4.5, 16.0, 0])
-		for p in _alive(): 
-			for s in range(0, 15, 2):
-				if p.center().distance_to(parts_e[s].global_position + Vector3.UP) < 2.7: Net.send_to(p.pid, "bump", [14.0 * dm, (p.center() - parts_e[s].global_position).normalized() * 14.0 + Vector3.UP * 8.0]); break
+		cross = maxf(cross - dt, 0.0)
+		if signf(was) != signf(now): _act("burst", [_gnd(position)])
+		elif cross <= 0.0: _foresee(sp)
 		return
 	if type == "meltdown":
 		if hop > 0.0:
@@ -572,9 +632,9 @@ func _move(dt: float) -> void:
 			position = home.lerp(goal, k); position.y = lerpf(home.y, goal.y, k) + sin(k * PI) * 13.0
 			if hop <= 0.0: position = goal; hop = 0.0; _ring(position, 34.0, 19.0, 22.0, 8); Net.cast_all("espl", [eid, position, 6.5, 26.0, 8]); _zone("tox", position, 6.5, 9.0, 12.0)
 		yaw = lerp_angle(yaw, atan2(-dir.x, -dir.z), dt * 3.0); return
+	if mode == "brace": return     # the lane is drawn from here, so stay here
 	if mode == "charge":
 		position += goal * 30.0 * dt; position.y = World.I.height(position.x, position.z)
-		for p in _alive(): if p.global_position.distance_to(position) < rad + 1.6: Net.send_to(p.pid, "bump", [30.0 * dm, goal * 18.0 + Vector3.UP * 13.0])
 		if mode_t <= 0.0 or position.distance_to(arena) > arena_r + 4.0: _act("mode", [""])
 		return
 	yaw = lerp_angle(yaw, atan2(-dir.x, -dir.z), dt * (2.2 if type != "algorithm" else 3.5))
@@ -593,7 +653,7 @@ func _prowl(dt: float) -> void:
 	var o: Vector3 = target.center() - center(); var d := o.length(); var u := o / maxf(d, 0.01); var np := position
 	if mode == "charge":
 		np += goal * 36.0 * dt
-		for p in _alive(): if p.center().distance_to(center()) < rad + 1.0: Net.send_to(p.pid, "bump", [32.0 * dm, goal * 22.0])
+		for p in _alive(): if p.center().distance_to(center()) < rad + 1.0: Net.send_to(p.pid, "bump", [32.0 * dm, goal * 22.0, eid])
 		if mode_t <= 0.0: _act("mode", [""])
 	else:
 		yaw = lerp_angle(yaw, atan2(-u.x, -u.z), dt * 2.6); var w := u * signf(d - 17.0) * (1.0 if absf(d - 17.0) > 2.5 else 0.0) + Vector3(u.z, 0, -u.x) * sin(bt * 0.35) * 0.8 + Vector3.UP * sin(bt * 0.6) * 0.35
@@ -603,13 +663,14 @@ func _prowl(dt: float) -> void:
 
 func _aim(p: Node3D, from: Vector3) -> Vector3: return (p.center() - from).normalized()
 
-func _phase2() -> void:
+func _phase2(done := 0.0) -> void:
 	var lv := Enemies.I.level_at(arena)
 	var kinds: Array = {"hoa": ["gnome", "gnome", "goose", "goose"], "oldgrowth": ["treant", "wasp", "wasp"], "abszero": ["wisp", "wisp", "wisp"], "gridlock": ["raider", "raider", "scorp"], "meltdown": ["slime", "slime", "slime"], "hermit": ["crab", "gull", "gull"], "headhunter": ["skel", "skel", "ghost", "zombie", "zombie"], "innerpeace": ["lantern", "monk", "monk"], "burnrate": ["imp", "imp", "clock", "salam"], "bluescreen": ["bug", "bug", "bug", "bug", "cursor"], "algorithm": ["suit", "drone", "drone", "riot"], "terms": ["plane", "plane", "plane", "angel"], "legacy": ["canary", "canary", "canary", "geode", "mole"], "deepfake": ["fake", "fake", "shark", "squid"]}[type]
 	for i in kinds.size():
+		if 0.6 + i * 0.25 <= done: continue
 		var a := i * TAU / kinds.size(); var q := _gnd(arena + Vector3(cos(a), 0, sin(a)) * 20.0)
 		if EnemyDB.E[kinds[i]].ai == "fly": q.y += 6.0
-		sched(0.6 + i * 0.25, func(): Enemies.I.spawn(kinds[i], q, lv))
+		sched(0.6 + i * 0.25 - done, func(): Enemies.I.spawn(kinds[i], q, lv))
 
 func _build(k: int) -> float:
 	## Uses one of the three rolled powers: a visible wind-up, then a volley.
@@ -641,7 +702,7 @@ func _a_seeds() -> float:
 	return 3.6
 func _a_charge() -> float:
 	var d := target.global_position - position; d.y = 0; d = d.normalized()
-	_act("roar"); _line(_gnd(position), d, 52.0, 3.6, 1.05, 0.0)
+	_act("roar"); _act("mode", ["brace"]); vel = Vector3.ZERO; yaw = atan2(-d.x, -d.z); _line(_gnd(position), d, 52.0, ram_w(), 1.05, 0.0)
 	sched(1.05, func(): goal = d; mode_t = 1.6; yaw = atan2(-d.x, -d.z); _act("mode", ["charge"]))
 	return 4.2
 # --- Absolute Zero
@@ -707,7 +768,7 @@ func _a_spin() -> float:
 	for k in 26: sched(0.1 * k, func(): var a := k * 0.5 * (1 if phase == 1 else -1); _cast(["back", "water", "saw"] if k % 4 == 0 else ["back", "water", "water"], center(), Vector3(cos(a), -0.05, sin(a))))
 	return 4.2
 func _a_hide() -> float:
-	_act("shell", [3.6]); Net.cast_all("toastx", ["DO NOT DISTURB: it reflects shots"])
+	_act("shell", [3.6]); Net.cast_all("toastx", ["DO NOT DISTURB: the shell turns shots away and takes little damage"])
 	for k in 3: sched(0.7 + k * 0.9, func(): _ring(_gnd(position), 50.0, 20.0, 18.0, 16))
 	return 4.4
 func _a_scuttle() -> float: return _a_charge()
@@ -761,7 +822,7 @@ func _a_inhale() -> float:
 	for k in 22: sched(0.1 * k, func():
 		for p in _alive():
 			var o: Vector3 = position - p.global_position; o.y = 0
-			if o.length() > 5.0 and o.length() < 50.0: Net.send_to(p.pid, "bump", [0.0, o.normalized() * (1.5 if phase == 1 else 1.9)]))
+			if o.length() > 5.0 and o.length() < 50.0: Net.send_to(p.pid, "bump", [0.0, o.normalized() * (1.5 if phase == 1 else 1.9), eid]))
 	sched(2.5, func(): winding = false; Net.cast_all("toastx", ["And out"]); _ring(_gnd(position), 50.0, 26.0, 18.0))
 	return 4.4
 func _a_lotus() -> float:
@@ -886,7 +947,7 @@ func _a_ink() -> float:
 	return 4.6
 func _a_gulp() -> float:
 	winding = true; _tele(center(), 14.0, 2.4, 40.0)
-	for k in 22: sched(0.1 * k, func(): for p in _alive(): var o: Vector3 = center() - p.center(); if o.length() > 4.0 and o.length() < 48.0: Net.send_to(p.pid, "bump", [0.0, o.normalized() * (1.9 if phase == 1 else 2.4)]))
+	for k in 22: sched(0.1 * k, func(): for p in _alive(): var o: Vector3 = center() - p.center(); if o.length() > 4.0 and o.length() < 48.0: Net.send_to(p.pid, "bump", [0.0, o.normalized() * (1.9 if phase == 1 else 2.4), eid]))
 	sched(2.4, func(): winding = false)
 	return 3.6
 func _a_sonar() -> float:
@@ -896,25 +957,37 @@ func _a_sonar() -> float:
 		var c := center(); for k in n: var y := 1.0 - 2.0 * (k + 0.5) / n; var a := k * 2.4 + w * 0.7; var d := Vector3(cos(a) * sqrt(1.0 - y * y), y, sin(a) * sqrt(1.0 - y * y)); _cast(["pulse"], c + d * rad, d))
 	return 3.0 + phase * 0.7
 # --- The Algorithm
-static func _tone(tree: Array) -> void:
-	## Your build, but not your numbers: they are made for something with six digits of health.
-	if tree.is_empty(): return
-	for k in [["dmg", 25.0], ["xdmg", 25.0], ["dmul", 1.2]]: if tree[0].has(k[0]): tree[0][k[0]] = minf(tree[0][k[0]], k[1])
-	for p in tree[1]: if p[3] != null: _tone(p[3])
 func _a_mirror() -> float:
-	## Casts the players' own builds back at them.
+	## Casts the players' own builds back at them: their shots, their rhythm, its own damage.
 	var al := _alive(); var p: Node3D = al[randi() % al.size()]
 	var b: Array = Game.build_of(p.pid)
 	if b.is_empty(): return 0.5
-	var s: Array = b[randi() % b.size()].filter(func(x): return x != "" and (Mods.get_mod(x).type != Mods.T.STATIC or x in ["boom", "cryo", "short"]) and not x in ["blink", "tele", "nuke", "p_heal", "drone", "dnd", "crosspromo"])
+	var hand := randi() % b.size()
+	var s: Array = b[hand].filter(func(x): return x != "" and (Mods.get_mod(x).type != Mods.T.STATIC or x in ["boom", "cryo", "short"]) and not x in ["blink", "tele", "nuke", "p_heal", "drone", "dnd", "crosspromo"])
 	s = s.map(func(x): return "slash" if Melee.swings(Mods.get_mod(x)) else x)      # it keeps its distance
 	if s.is_empty(): s = ["home", "spark"]
-	Net.cast_all("toastx", ["THE ALGORITHM casts {0}'s build", p.pname])
-	power.pot.cap = s.size(); power.set_slots(s)
-	for k in 5 + phase * 3: sched(0.6 + 0.24 * k, func():
-		power.mana = 99999; var tree := power.cast(); _tone(tree)
-		if not tree.is_empty() and is_instance_valid(p): Net.cast_all("ecast", [eid, tree, center() + Vector3(0, 0, 0) + _aim(p, center()) * 3.0, _aim(p, center()), randi()]))
-	return 4.4
+	Net.cast_all("toastx", ["THE ALGORITHM copies {0}'s right hand" if hand == 1 else "THE ALGORITHM copies {0}'s left hand", p.pname])
+	var heavy := 0.0
+	for m in s: heavy += Mods.get_mod(m).mana
+	var n := clampi(int(260.0 / maxf(heavy, 26.0)), 2, 6) + phase; var gap := 0.62 if heavy > 70.0 else 0.4
+	_act("roar"); winding = true
+	for k in n: sched(1.0 + gap * k, func():
+		winding = false
+		power.pot.cap = maxi(s.size(), 1); power.set_slots(s); power.mana = 99999; var tree := power.cast()
+		if not tree.is_empty() and is_instance_valid(p): Net.cast_all("ecast", [eid, tree, center() + _aim(p, center()) * 3.0, _aim(p, center()), randi(), minf(1.0, MIRROR[phase - 1] / maxf(peak(tree) * dm, 1.0))]))
+	return 1.6 + gap * n
+
+const MIRROR := [50.0, 60.0]   # the hardest single hit a copied build may land
+static func peak(shot: Array) -> float:
+	## Damage of the hardest hit in a cast, counting everything its payloads carry.
+	var m: Dictionary = shot[0]; var v := 0.0; var k: float = m.get("dmul", 1.0)
+	for e in shot[1]:
+		var d := Mods.at(e[0])
+		var a: float = (d.d + m.get("dmg", 0.0)) * k if d.d > 0.0 else 0.0
+		var b: float = (d.xd + m.get("xdmg", 0.0) + (m.get("dmg", 0.0) if d.d <= 0.0 else 0.0)) * k if d.x + m.get("expl", 0.0) > 0.0 else 0.0
+		v = maxf(v, maxf(a, b) + 0.2 * minf(a, b))
+		if e[3] != null and not e[3].is_empty(): v = maxf(v, peak(e[3]))
+	return v
 func _a_ads() -> float:
 	for k in 6 + phase * 3: sched(0.2 * k, func(): _cast(["ad"], center() + Vector3(randf_range(-4, 4), randf_range(-2, 4), randf_range(-4, 4)), Fx.rv() + Vector3.UP * 0.6))
 	return 3.2

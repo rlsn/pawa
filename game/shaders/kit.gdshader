@@ -11,6 +11,7 @@ void fragment() {
 	int kind = int(cu.x + 0.5);
 	vec3 em = vec3(0.0);
 	vec2 uv = abs(ln.x) > 0.6 ? vec2(lp.z, lp.y) : vec2(lp.x, lp.y);
+	vec2 uw = fwidth(uv);
 	float side = step(abs(ln.y), 0.5); vec2 face = floor(ln.xz + 0.5);      // whole numbers: the hash below blows up the tiny differences between pixels
 	if (kind == 1) {
 		vec2 cs = vec2(2.6, 3.4);
@@ -19,19 +20,22 @@ void fragment() {
 		vec2 id = floor(g), f = fract(g);
 		float hw = abs(ln.x) > 0.6 ? sc.z * 0.5 : sc.x * 0.5;
 		float edge = step(abs((id.x) * cs.x) + 1.1, hw) * step((id.y + 0.9) * cs.y, sc.y);
-		float win = step(0.18, f.x) * step(f.x, 0.82) * step(0.24, f.y) * step(f.y, 0.80) * side * edge;
+		// far away a window is smaller than a pixel: settle on the wall's average instead of twinkling
+		vec2 px = uw / cs; float far = smoothstep(0.3, 0.9, max(px.x, px.y)); vec2 a = px * 0.5 + 1e-4;
+		float win = smoothstep(0.18 - a.x, 0.18 + a.x, f.x) * (1.0 - smoothstep(0.82 - a.x, 0.82 + a.x, f.x)) * smoothstep(0.24 - a.y, 0.24 + a.y, f.y) * (1.0 - smoothstep(0.80 - a.y, 0.80 + a.y, f.y));
+		win = mix(win, 0.36, far) * side * edge;
 		float h = hash21(id + cu.y * 97.0 + face * 13.0);
-		float on = step(h, cu.z);
-		vec3 warm = mix(vec3(1.0, 0.78, 0.42), vec3(0.62, 0.85, 1.0), step(0.75, fract(h * 17.0)));
-		vec3 glass = mix(vec3(0.13, 0.20, 0.30), vec3(0.45, 0.66, 0.85), f.y * 0.5 + 0.35 * fract(h * 7.0)) * (1.0 - night * 0.75);
-		col = mix(col * (0.93 + 0.07 * step(0.92, f.y)), glass, win);
+		float on = mix(step(h, cu.z), cu.z, far);
+		vec3 warm = mix(vec3(1.0, 0.78, 0.42), vec3(0.62, 0.85, 1.0), mix(step(0.75, fract(h * 17.0)), 0.25, far));
+		vec3 glass = mix(vec3(0.13, 0.20, 0.30), vec3(0.45, 0.66, 0.85), mix(f.y * 0.5 + 0.35 * fract(h * 7.0), 0.43, far)) * (1.0 - night * 0.75);
+		col = mix(col * (0.93 + 0.07 * mix(step(0.92, f.y), 0.08, far)), glass, win);
 		em = warm * win * on * night * 1.25;
 		col *= mix(0.72, 1.0, clamp(bot / 9.0, 0.0, 1.0));
 	} else if (kind == 2) {
 		em = col * mix(0.35, 1.0, cu.z) * (0.55 + 0.75 * night) * (0.93 + 0.07 * sin(gt * 9.0 + cu.y * 40.0));
 		col *= 0.6;
 	} else if (kind == 3) {
-		float s = step(0.5, fract(sc.y > 3.0 || sc.y < 1.0 ? (sc.y > 8.0 ? lp.y * 0.18 : uv.x * 0.5) : uv.x * 1.2));
+		float s = stripes(sc.y > 3.0 || sc.y < 1.0 ? (sc.y > 8.0 ? lp.y * 0.18 : uv.x * 0.5) : uv.x * 1.2);
 		col = mix(col, sc.y < 1.0 || sc.y > 8.0 ? vec3(0.95) : col * 0.72, s * 0.9);
 	} else if (kind == 4) {
 		// stocked shelves

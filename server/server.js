@@ -15,9 +15,10 @@ const cache = new Map();
 function load(file) {
   const st = fs.statSync(file), hit = cache.get(file);
   if (hit && hit.m === st.mtimeMs) return hit;
-  const raw = fs.readFileSync(file), e = { m: st.mtimeMs, raw, etag: '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 20) + '"', gz: null };
+  const raw = fs.readFileSync(file), e = { m: st.mtimeMs, raw, etag: '"' + crypto.createHash('sha1').update(raw).digest('hex').slice(0, 20) + '"', gz: null, br: null };
   cache.set(file, e);
   if (!/\.(png|ico|jpg)$/.test(file)) zlib.gzip(raw, { level: 6 }, (er, z) => { if (!er && z.length < raw.length * 0.95) e.gz = z; });   // compressed in the background, reused forever
+  if (!/\.(png|ico|jpg)$/.test(file)) zlib.brotliCompress(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_LGWIN]: 22, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length } }, (er, z) => { if (!er && z.length < raw.length * 0.95) e.br = z; });
   return e;
 }
 try { for (const f of fs.readdirSync(ROOT)) load(path.join(ROOT, f)); } catch {}   // warm the cache so the first visitor gets compressed files too
@@ -86,8 +87,9 @@ const server = http.createServer((q, r) => {
   let e; try { if (!fs.statSync(file).isFile()) throw 0; e = load(file); } catch { r.writeHead(404, { 'content-type': 'text/plain' }).end(p === '/index.html' ? 'No web build yet. Run ./build.sh first.' : 'Not found'); return; }
   const h = { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', etag: e.etag, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', vary: 'accept-encoding' };
   if (q.headers['if-none-match'] === e.etag) { r.writeHead(304, h).end(); return; }
-  let body = e.raw;
-  if (e.gz && /\bgzip\b/.test(q.headers['accept-encoding'] || '')) { body = e.gz; h['content-encoding'] = 'gzip'; h['x-full-length'] = e.raw.length; }
+  let body = e.raw; const takes = q.headers['accept-encoding'] || '';
+  if (e.br && /\bbr\b/.test(takes)) { body = e.br; h['content-encoding'] = 'br'; h['x-full-length'] = e.raw.length; }      // browsers offer it over https
+  else if (e.gz && /\bgzip\b/.test(takes)) { body = e.gz; h['content-encoding'] = 'gzip'; h['x-full-length'] = e.raw.length; }
   h['content-length'] = body.length;
   r.writeHead(200, h); r.end(q.method === 'HEAD' ? undefined : body);
 });
@@ -160,12 +162,15 @@ function attach(ws, from) {
       }
       if (j.t !== 'join' || me) return;
       let code = clean(j.room, 6).toUpperCase().replace(/[^A-Z0-9]/g, '');
-      if (code && !rooms.has(code)) return ws.json({ t: 'error', msg: 'Room does not exist. Check the code, or host a new one' });
-      const fresh = !code;
+      const back = j.back === true && code.length === 4, key = clean(j.key, 24);       // back: this player was in the room a moment ago
+      if (code && !back && !rooms.has(code)) return ws.json({ t: 'error', msg: 'Room does not exist. Check the code, or host a new one' });
+      // everyone lost the line at once, or we restarted: they meet again under the same code, and the first one says what the room was
+      const again = back && !rooms.has(code), fresh = !code || again;
       if (fresh) {
         if (rooms.size >= MAX_ROOMS) return ws.json({ t: 'error', msg: 'The server is full' });
         if (here.own >= MAX_OWN && from !== 'local') return ws.json({ t: 'error', msg: 'Too many rooms from your network. Close one first' });
-        code = newCode(); const n = j.new && typeof j.new === 'object' ? j.new : null;
+        if (!again) code = newCode();
+        const n = j.new && typeof j.new === 'object' ? j.new : null;
         room = { code, peers: new Map(), host: 0, since: now, born: now, listed: !!n, name: clean(n?.name, 24) || clean(j.name, 14) || 'Room', pass: cut(str(n?.pass), 32), asc: int(n?.asc, 0, 10), world: worldId(n?.world), bosses: [], v: ver(j.ver), owner: here, from };      // listed once somebody is in it, further down
       } else room = rooms.get(code);
       const no = msg => { room = null; ws.json({ t: 'error', msg }); };
@@ -176,11 +181,13 @@ function attach(ws, from) {
         return no(n > 8 ? 'Too many wrong passwords. Wait a minute' : 'Wrong password');
       }
       if (room.pass && !fresh && (wrong.get(from) || 0) > 8) return no('Too many wrong passwords. Wait a minute');
+      if (key) for (const p of [...room.peers.values()]) if (p.key === key) p.ws.kill(1000);       // their old line is dead, we just had not noticed
       if (room.peers.size >= MAX_PEERS) return no('That room is full');
+      if (rooms.get(code) !== room) { rooms.set(code, room); room.owner = here; room.from = from; here.own++; }      // new, or that has just emptied it
       let id = 1; while (room.peers.has(id)) id++;
       clearTimeout(hello);
-      me = { id, ws, name: clean(j.name, 14) || 'Player', color: Number.isInteger(j.color) ? Math.abs(j.color) % 12 : 0, last: now }; ws.max = MAX_MSG;
-      const others = [...room.peers.values()]; room.peers.set(id, me); if (fresh) { room.host = id; rooms.set(code, room); here.own++; }
+      me = { id, ws, key, name: clean(j.name, 14) || 'Player', color: Number.isInteger(j.color) ? Math.abs(j.color) % 12 : 0, last: now }; ws.max = MAX_MSG;
+      const others = [...room.peers.values()]; if (!others.length) { room.host = id; room.since = now; } room.peers.set(id, me);
       ws.json({ t: 'welcome', id, host: room.host, room: code, name: room.name, asc: room.asc, world: room.world, locked: !!room.pass, peers: others.map(p => ({ id: p.id, name: p.name, color: p.color })) });
       for (const p of others) p.ws.json({ t: 'in', id, name: me.name, color: me.color });
       return;

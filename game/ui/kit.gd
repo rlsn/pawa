@@ -30,27 +30,45 @@ static func font(kind := "body") -> Font:
 		return v
 	var top: FontVariation = cut.call(_src.latin); var fb: Array[Font] = []
 	for k in (["jp", "sc"] if Loc.lang == "ja" else ["sc", "jp"]): fb.append(cut.call(_src[k]))
-	if Loc.names_font: fb.append(Loc.names_font)
-	elif not OS.has_feature("web"): fb.append(SystemFont.new())
+	fb.append_array(Loc.names.values())
+	if not OS.has_feature("web"): fb.append(SystemFont.new())
 	top.fallbacks = fb; _f[kind] = top
 	return top
+
+static func lacks(s: String) -> Array:
+	## The name fonts still to fetch before every letter of this can be drawn.
+	var out := []; font()
+	for ch in s:
+		var c := ch.unicode_at(0); if c <= 32 or (_src.values() + Loc.names.values()).any(func(f): return f.has_char(c)): continue
+		var n := Loc.names_file(c); if not Loc.names.has(n) and not out.has(n): out.append(n)
+	return out
 
 static func width(s: String, size: int, kind := "body") -> float: return font(kind).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 
 static func fit(s: String, size: int, maxw: float, kind := "body") -> int:
 	## Largest size up to `size` at which s fits in maxw. Translations run long or short; layouts should not care.
 	var w := width(s, size, kind)
-	return size if maxw <= 0.0 or w <= maxw else maxi(int(size * maxw / w), 9)
+	return size if maxw <= 0.0 or w <= maxw else maxi(int(size * maxw / w), mini(size, 11))
 
 static func text(c: CanvasItem, p: Vector2, s: String, size := 18, col := Color.WHITE, kind := "body", align := 0, maxw := 0.0, outline := 0) -> float:
 	## p is the baseline-left, or the centre / right edge when align is 1 / 2. Returns the drawn width.
 	if s == "": return 0.0
 	if maxw > 0.0: size = fit(s, size, maxw, kind)
 	var f := font(kind); var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	if maxw > 0.0 and w > maxw + 1.0:       # still too long at the smallest readable size
+		s = _clip(s, size, maxw, kind); w = f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	if align > 0: p.x -= w * 0.5 if align == 1 else w
 	if outline > 0: c.draw_string_outline(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, outline, Color(INK, col.a))
 	c.draw_string(f, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, col)
 	return w
+
+static func _clip(s: String, size: int, maxw: float, kind: String) -> String:
+	var key := "clip|%s|%d|%d|%s" % [s, int(maxw), size, kind]
+	if _wrap.has(key): return _wrap[key][0]
+	var n := s.length()
+	while n > 1 and width(s.left(n) + "…", size, kind) > maxw: n -= 1
+	_wrap[key] = PackedStringArray([s.left(n) + "…"])
+	return _wrap[key][0]
 
 static func lines(s: String, w: float, size: int, kind := "body") -> PackedStringArray:
 	## Own line breaker: the web build ships without ICU data, so CJK text would never wrap.
@@ -172,6 +190,29 @@ static func tile(c: CanvasItem, r: Rect2, id: String, hot := 0.0, dim := 1.0) ->
 	r = r.grow(hot * 3.0)
 	box(c, r, q(Color(tc.darkened(0.66).lerp(tc.darkened(0.4), hot), dim)), q(Color(rc.lerp(Color.WHITE, hot), dim)), 2 if m.rar < 2 else 3, rad)
 	c.draw_texture_rect(Icons.tex(id), r.grow(-r.size.x * 0.14), false, Color(1, 1, 1, dim))
+
+static func skull(c: CanvasItem, p: Vector2, k := 1.0, col := Color.WHITE) -> void:
+	c.draw_circle(p + Vector2(0, -1.5) * k, 6.2 * k, col, true, -1, true); c.draw_rect(Rect2(p + Vector2(-3.4, 2) * k, Vector2(6.8, 5) * k), col)
+	for x in [-2.4, 2.4]: c.draw_circle(p + Vector2(x, -1) * k, 1.8 * k, INK, true, -1, true)
+
+static func tick(c: CanvasItem, p: Vector2, k := 1.0, col := INK) -> void: c.draw_polyline(PackedVector2Array([p + Vector2(-6, 0) * k, p + Vector2(-1, 5) * k, p + Vector2(6, -5) * k]), col, 3.5 * k, true)
+
+static func padlock(c: CanvasItem, p: Vector2, k := 1.0, col := Color.WHITE) -> void:
+	c.draw_arc(p + Vector2(0, -2) * k, 3.6 * k, PI, TAU, 12, col, 2.2 * k, true); c.draw_rect(Rect2(p + Vector2(-5.5, -2) * k, Vector2(11, 8.5) * k), col); c.draw_circle(p + Vector2(0, 2) * k, 1.6 * k, INK, true, -1, true)
+
+static func boss(c: CanvasItem, p: Vector2, id: String, k := 1.0) -> void:
+	## The same three states on every map, radar and list: skull to fight, padlock for later, tick when done.
+	var dn: bool = Game.bosses_down.has(id); var lock := Game.boss_locked(id)
+	c.draw_circle(p, 15 * k, INK, true, -1, true); c.draw_circle(p, 12 * k, SUN if dn else (Color("6b6780") if lock else Color("ff3048")), true, -1, true)
+	if dn: tick(c, p, k)
+	elif lock: padlock(c, p, k)
+	else: skull(c, p, k)
+
+static func diamond(c: CanvasItem, p: Vector2, r: float, col: Color) -> void: c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)]), col)
+
+static func level(c: CanvasItem, p: Vector2, dy: float, col := Color.WHITE) -> void:
+	## A small arrow when something is well above or below you.
+	if absf(dy) > 7.0: tri(c, p + Vector2(0, 2.0 * signf(dy)), 5.5, -PI * 0.5 if dy > 0.0 else PI * 0.5, INK); tri(c, p + Vector2(0, 1.5 * signf(dy)), 3.6, -PI * 0.5 if dy > 0.0 else PI * 0.5, col)
 
 static func tri(c: CanvasItem, p: Vector2, r: float, ang: float, col: Color) -> void:
 	c.draw_colored_polygon(PackedVector2Array([p + Vector2.from_angle(ang) * r, p + Vector2.from_angle(ang + 2.3) * r, p + Vector2.from_angle(ang - 2.3) * r]), col)

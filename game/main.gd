@@ -20,6 +20,7 @@ func _ready() -> void:
 	tcam = Camera3D.new(); tcam.far = 1500; tcam.fov = 50; add_child(tcam); _hero()
 	ui.apply_quality(int(Game.settings.quality))
 	_dummies()
+	tcam.make_current(); _process(0.0); await Combat.I.rehearse(roof + Vector3(-1.0, 0.1, -1.0))
 	await ui.progress(1.0, "Ready")
 	Net.joined.connect(_joined)
 	to_title(); ui.loaded(); Count.say("title")
@@ -37,12 +38,14 @@ func start(mode: String, code: String) -> void:
 func _joined() -> void:
 	var back := false
 	if not Game.playing: back = Game.enter_room_world(Net.world); _begin()
+	elif Net.by_hand: ui.close_all()
 	Game.enter_room()
+	if Net.retrying(): Game.toast(Loc.f("Back in room {0}", [Net.room]), Kit.SUN); return
 	Game.toast(Loc.t("Welcome back. Everything of yours in this world is still here.") if back else Loc.t("New world, fresh start. Your other worlds are safe."), Kit.MINT)
 	Game.toast(Loc.f("Room {0}. Share the code, or copy an invite from the pause menu.", [Net.room]), Kit.SUN)
 
 func _begin() -> void:
-	Game.new_world()
+	Game.end_session(); Game.new_world()
 	var p := Player.new(); p.spawn_point = Game.poi.spawnp + Vector3(0, 0.4, 0); Game.player = p
 	add_child(p); p.global_position = p.spawn_point
 	Game.playing = true; Game.recompute(); p.hp = p.max_hp; p.pid = Net.my_id
@@ -59,10 +62,10 @@ func _begin() -> void:
 
 func to_title() -> void:
 	if Game.playing:
-		Game.poi.refund_all(); Game.save(); Net.leave(); Game.playing = false
-		for id in Game.puppets.keys(): Game.puppets[id].queue_free()
-		Game.puppets.clear(); Game.boss = null; Enemies.I.clear(); Combat.I.clear(); _dummies()
-		Game.player.queue_free(); Game.player = null
+		Game.poi.halt(); Game.drops.bank(); Game.save(); Net.leave(); Net.forget(); Game.playing = false
+		var p := Game.player
+		Game.player = null; Game.end_session(); p.queue_free()       # nothing from this run may reach the next one
+		Combat.I.clear(); Game.drops.clear(); Enemies.I.clear(); _dummies()
 	var back := Game.practice; Game.leave_practice(); Enemies.I.paused = true
 	hero.visible = true; World.I.tod = 0.68
 	tcam.make_current(); ui.show_title()

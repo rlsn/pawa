@@ -48,12 +48,23 @@ const S = {
   thunder: () => { const f = lp(), g = lp(), o = osc(); return mk(2.6, t => env(t, 0.002, 0.05) * nz() * 1.1 + f(nz(), 900 * Math.exp(-t * 2.4) + 90) * 2.4 * env(t, 0.004, 0.55) * (0.65 + 0.35 * Math.sin(t * 23 + Math.sin(t * 7) * 3)) + g(nz(), 130) * 3.0 * env(Math.max(0, t - 0.25), 0.1, 0.7) + o(46) * 0.4 * env(t, 0.02, 0.5)); },
 };
 for (const k in S) wav(k, S[k]());
-// weather that goes on and on: the end is faded into the beginning, so the loop has no seam
-const loop = (s, f) => { const x = 0.5, a = mk(s + x, f), n = Math.floor(s * SR), m = Math.floor(x * SR), b = a.slice(0, n); for (let i = 0; i < m; i++) { const u = i / m; b[i] = a[i] * Math.sqrt(u) + a[n + i] * Math.sqrt(1 - u); } return b; };
-{ const f = lp(), g = lp(); wav('amb_rain', loop(3.2, () => { const n = nz(); return (n - f(n, 1100)) * 0.5 + g(nz(), 420) * 1.0 + (rnd() < 0.004 ? nz() * 0.9 : 0); })); }
-{ const f = lp(), g = lp(); wav('amb_wind', loop(4.0, t => { const w = 0.5 + 0.5 * Math.sin(t * TAU / 4), v = 0.5 + 0.5 * Math.sin(t * TAU / 2 + 1); return g(f(nz(), 260 + 620 * w), 900) * (0.55 + 0.45 * v) * 3; })); }
+
+// ------------------------------------------------------------------ places: quiet loops at half the rate, seamless because everything wraps around
+{ const R = SR / 2, room = s => new Float64Array(Math.round(s * R));
+  const low = (b, fc, n = 1) => { const k = 1 - Math.exp(-TAU * fc / R); while (n--) { let y = 0; for (let q = 0; q < 2; q++) for (let i = 0; i < b.length; i++) { y += k * (b[i] - y); if (q) b[i] = y; } } return b; };
+  const hiss = (s, fc, n) => { const b = room(s); for (let i = 0; i < b.length; i++) b[i] = nz(); low(b, fc, n); let e = 0; for (const v of b) e += v * v; e = Math.sqrt(e / b.length); return b.map(v => v / e); };
+  const mix = (b, f) => { for (let i = 0; i < b.length; i++) b[i] = f(b[i], i / R, i / b.length, i); return b; };
+  const put = (b, at, dur, f) => { const s = Math.round(at * R), n = Math.round(dur * R); for (let i = 0; i < n; i++) b[(s + i) % b.length] += f(i / R, i / n); };
+  const chirp = (b, at, dur, f0, f1, v, trill = 0) => { let p = 0; put(b, at, dur, (t, u) => { p += (f0 + (f1 - f0) * u + trill * Math.sin(t * 190)) / R; return Math.sin(p * TAU) * Math.sin(u * Math.PI) * v; }); };
+  { const a = hiss(11, 420, 2), c = hiss(11, 1500, 1); wav('amb_wind', mix(a, (v, t, u, i) => v * (0.55 + 0.3 * Math.sin(u * TAU) + 0.15 * Math.sin(u * TAU * 3 + 1)) + c[i] * 0.16 * Math.pow(0.5 + 0.5 * Math.sin(u * TAU * 2 + 2), 2)), R); }
+  { const b = mix(hiss(12, 700, 1), v => v * 0.012); for (const [at, f, n] of [[0.6, 3100, 4], [2.9, 2300, 2], [4.4, 3600, 5], [6.8, 2600, 3], [8.1, 3250, 4], [10.2, 2150, 2]]) for (let k = 0; k < n; k++) chirp(b, at + k * (0.13 + rnd() * 0.05), 0.07 + rnd() * 0.06, f * (0.95 + rnd() * 0.2), f * (0.8 + rnd() * 0.5), 0.25 + rnd() * 0.5, n > 3 ? 260 : 0); wav('amb_birds', b, R); }
+  { const b = mix(hiss(9, 500, 1), v => v * 0.02); for (let k = 0; k < 15; k++) for (let j = 0; j < 3; j++) chirp(b, k * 0.6 + j * 0.055, 0.045, 4150, 4100, 0.4); for (let k = 0; k < 6; k++) for (let j = 0; j < 7; j++) chirp(b, 0.35 + k * 1.5 + j * 0.032, 0.026, 3300, 3350, 0.2); wav('amb_night', b, R); }
+  { const b = mix(hiss(10, 160, 2), (v, t, u) => v * (0.2 + 0.05 * Math.sin(u * TAU * 2)) + 0.05 * Math.sin(TAU * 100 * t) + 0.03 * Math.sin(TAU * 150 * t)), c = hiss(10, 650, 1); mix(b, (v, t, u, i) => v + c[i] * 0.16 * (Math.exp(-Math.pow((u - 0.28) * 9, 2)) + 0.7 * Math.exp(-Math.pow((u - 0.74) * 11, 2)))); wav('amb_city', b, R); }
+  { const b = mix(hiss(8, 200, 2), (v, t, u) => v * (0.16 + 0.05 * Math.sin(u * TAU)) + 0.06 * Math.sin(TAU * 62 * t) * (1 + Math.sin(u * TAU * 4))); for (let k = 0; k < 26; k++) { const f = 160 + rnd() * 380; chirp(b, rnd() * 8, 0.06 + rnd() * 0.1, f, f * (1.6 + rnd()), 0.15 + rnd() * 0.35); } wav('amb_tox', b, R); }
+  { const a = hiss(6, 3200, 1), c = hiss(6, 500, 1); mix(a, (v, t, u, i) => (v - c[i] * 0.4) * 0.16); for (let k = 0; k < 130; k++) { const f = 900 + rnd() * 1800; chirp(a, rnd() * 6, 0.012 + rnd() * 0.02, f * 1.5, f, 0.1 + rnd() * 0.3); } wav('amb_rain', a, R); }
+}
 // newer sounds go last: the noise comes from one long sequence, and anything put before the others would change them all
 wav('swing', (() => { const f = lp(), g = lp(); return mk(0.24, (t, u) => Math.pow(Math.sin(u * Math.PI), 1.6) * (f(nz(), 700 + 5200 * u * u) - g(nz(), 420 + 700 * u)) * 2.2); })());
 wav('thwack', (() => { const o = osc(), f = lp(), h = lp(); return mk(0.24, t => env(t, 0.001, 0.045) * (o(210 * Math.exp(-t * 22) + 62) * 1.3 + f(nz(), 1500 * Math.exp(-t * 22) + 260) * 2.2) + env(t, 0.0005, 0.007) * (nz() - h(nz(), 1500)) * 0.7); })());
 wav('clang', (() => { const a = osc(), b = osc(), c = osc(), d = osc(); return mk(0.8, t => env(t, 0.0008, 0.19) * (a(1187) + b(1879) * 0.75 * Math.exp(-t * 3) + c(2963) * 0.5 * Math.exp(-t * 7) + d(4211) * 0.35 * Math.exp(-t * 12)) + env(t, 0.0005, 0.01) * nz()); })());
-console.log(Object.keys(S).length, 'sounds');
+console.log(fs.readdirSync(OUT).filter(f => f.endsWith('.wav')).length, 'files', (fs.readdirSync(OUT).reduce((a, f) => a + fs.statSync(path.join(OUT, f)).size, 0) / 1e6).toFixed(1) + ' MB');

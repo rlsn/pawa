@@ -15,6 +15,8 @@ var hold := 0.0
 var clock := 0.0
 var spawnp := Vector3(0, 10, 470)
 var music_box := {}
+var arcs := {}                 # arcade id -> running wave {left, t, ids, lv, fail}; shared so a new host can finish it
+var _camp_of := {}
 
 func _ready() -> void:
 	for p in World.I.data.poi: _make(p)
@@ -39,9 +41,11 @@ func _relabel() -> void:
 static func place(n: String) -> String:
 	return Loc.f("{0} Outskirts", [Loc.t(n.trim_suffix(" Outskirts"))]) if n.ends_with(" Outskirts") else Loc.t(n)
 
+var big: Array = []            # large signs that fade out when the camera is right under them
 func _label(par: Node3D, t: String, y: float, size := 64, col := Color.WHITE, args := []) -> Label3D:
 	var l := Label3D.new(); l.text = t; if t != "": signs.append([l, t, args])
 	l.font = Kit.font("bold"); l.font_size = size; l.outline_size = 16; l.pixel_size = 0.006; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.position.y = y; l.modulate = col; l.visibility_range_end = 60.0; l.no_depth_test = false; par.add_child(l)
+	if size >= 80: big.append(l)
 	return l
 
 const GL := Color(1, 1, 1, 0)
@@ -61,7 +65,7 @@ func _make(p: Dictionary) -> void:
 			var n := _mesh(m, pos, yaw, 260.0, Color("ffe07a")); _label(n, "GACHA", 3.5, 90, Color("ff8ac0")); nodes[id] = {"node": n, "d": p}; _solid(pos, Vector3(1.4, 2.8, 1.2), yaw)
 		"arcade":
 			m.box(Vector3(0, 1.0, 0), Vector3(1.1, 2.0, 1.0), Color("2b2350")); m.box(Vector3(0, 1.45, -0.46), Vector3(0.86, 0.7, 0.1), GL); m.box(Vector3(0, 0.98, -0.62), Vector3(1.0, 0.1, 0.4), Color("ff3d81")); m.box(Vector3(0, 2.1, -0.1), Vector3(1.1, 0.3, 1.1), Color("ffd23f")); m.ball(Vector3(-0.25, 1.12, -0.64), Vector3.ONE * 0.08, Color("ff4040"), 6, 4)
-			var n := _mesh(m, pos, yaw, 260.0, Color("5cf2ff")); _label(n, "INSERT COIN", 2.8, 70, Color("5cf2ff")); nodes[id] = {"node": n, "d": p}; _solid(pos, Vector3(1.1, 2.0, 1.0), yaw)
+			var n := _mesh(m, pos, yaw, 260.0, Color("5cf2ff")); _label(n, "FREE PLAY", 2.8, 70, Color("5cf2ff")); nodes[id] = {"node": n, "d": p}; _solid(pos, Vector3(1.1, 2.0, 1.0), yaw)
 		"blood":
 			m.box(Vector3(0, 0.9, 0), Vector3(1.0, 1.8, 0.8), Color("f4f6fb")); m.box(Vector3(0, 1.3, -0.42), Vector3(0.5, 0.16, 0.05), GL); m.box(Vector3(0, 1.3, -0.42), Vector3(0.16, 0.5, 0.06), GL); m.box(Vector3(0, 0.5, -0.42), Vector3(0.6, 0.3, 0.06), Color("8a1a2a"))
 			var n := _mesh(m, pos, yaw, 220.0, Color("ff2d4a")); _label(n, "BLOOD BANK", 2.4, 60, Color("ff8a9a")); nodes[id] = {"node": n, "d": p}; _solid(pos, Vector3(1.0, 1.8, 0.8), yaw)
@@ -72,15 +76,20 @@ func _make(p: Dictionary) -> void:
 			for s in [-1, 1]: _solid(pos + Vector3(s * 1.7, 0, 0).rotated(Vector3.UP, yaw), Vector3(0.4, 3.2, 0.4), yaw)
 		"beacon":
 			m.cyl(Vector3(0, 0.15, 0), 2.6, 2.2, 0.3, Color("2a2c3e"), 12); m.cyl(Vector3(0, 0.34, 0), 1.7, 1.7, 0.1, GL, 12); m.cyl(Vector3(0, 1.5, 0), 0.35, 0.2, 2.6, Color("4a5068"), 8); m.at(Vector3(0, 3.0, 0), Vector3(0.7, 0, 0)); m.cyl(Vector3.ZERO, 0.15, 1.3, 0.5, Color("e8ecf4"), 12); m.cyl(Vector3(0, 0.5, 0), 0.06, 0.06, 1.0, GL, 5)
-			var n := _mesh(m, pos, yaw, 500.0, Color("ff3048")); _label(n, Geo.BOSS_NAME[p.boss], 5.0, 110, Color("ff8a9a")); nodes[id] = {"node": n, "d": p}
+			var n := _mesh(m, pos, yaw, 500.0, Color("ff3048")); nodes[id] = {"node": n, "d": p, "l": _label(n, Geo.BOSS_NAME[p.boss], 5.0, 110, Color("ff8a9a"))}
 			_solid(pos, Vector3(0.7, 2.8, 0.7), 0)
 			var b := MeshInstance3D.new(); var q := CylinderMesh.new(); q.top_radius = 1.4; q.bottom_radius = 1.4; q.height = 400 if Geo.realm_at(pos.x, pos.z) < 2 else 30; q.radial_segments = 10; q.cap_top = false; q.cap_bottom = false; b.mesh = q; b.position = pos + Vector3.UP * q.height * 0.5
 			var bm := StandardMaterial3D.new(); bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; bm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; bm.albedo_color = Color(1, 0.2, 0.3, 0.13); bm.disable_fog = true; b.material_override = bm; b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(b)
-			nodes[id]["beam"] = b
+			nodes[id]["beam"] = b; nodes[id]["bm"] = bm
 		"pad":
 			m.cyl(Vector3(0, 0.12, 0), 1.5, 1.3, 0.24, Color("3a4152"), 12); m.cyl(Vector3(0, 0.26, 0), 1.0, 1.0, 0.06, GL, 12)
 			for k in 3: m.at(Vector3(0, 0.3 + k * 0.02, 0), Vector3(0, k * TAU / 3, 0)); m.box(Vector3(0, 0, 0.5), Vector3(0.24, 0.05, 0.7), Color("e8ecf4"))
-			_mesh(m, pos, yaw, 260.0, Color("4dffd2")); pads.append({"p": pos, "v": p.v, "cd": 0.0})
+			var n := _mesh(m, pos, yaw, 260.0, Color("4dffd2")); pads.append({"p": pos, "v": p.v, "cd": 0.0})
+			if p.has("sign"): _label(n, p.sign, 3.0, 76, Color("4dffd2"))
+		"ledge":      # a platform bolted to a cliff
+			m.box(Vector3(0, -0.4, 0), Vector3(8, 0.8, 8), Color("8a5f3c")); m.box(Vector3(0, -0.05, 3.9), Vector3(8, 0.12, 0.3), GL)
+			for k in [-1, 1]: m.box(Vector3(k * 3.4, -3.2, 1.6), Vector3(0.5, 6.0, 0.5), Color("5a5f70")); m.box(Vector3(k * 3.9, 0.6, -0.6), Vector3(0.16, 1.2, 6.0), Color("d9483b"))
+			_mesh(m, pos, 0.0, 420.0, Color("4dffd2")); _solid(pos - Vector3(0, 0.8, 0), Vector3(8, 0.8, 8))
 		"shop":
 			var y: float = p.yaw; var o := Transform3D(Basis(Vector3.UP, y), pos); var list := []
 			for k in 7:
@@ -110,13 +119,55 @@ func _make(p: Dictionary) -> void:
 			var l := Label3D.new(); l.text = ads[id % ads.size()]; signs.append([l, l.text, []]); l.font_size = 150; l.pixel_size = 0.0095; l.outline_size = 0; l.modulate = [Color("ffd23f"), Color("5cf2ff"), Color("ff8ac0"), Color("8dff9a")][id % 4]; l.position = pos; l.rotation.y = p.yaw; l.visibility_range_end = 240; l.line_spacing = -20; add_child(l)
 			var l2 := l.duplicate(); l2.rotation.y += PI; l2.position -= Vector3(sin(p.yaw), 0, cos(p.yaw)) * 0.5; signs.append([l2, l.text, []]); add_child(l2)
 
-func reset() -> void:
-	opened.clear(); pend.clear(); refresh()
-	for id in stock: _shelve(id, randi(), 0.0, 0)
+var _lit := ""
+func _beacons() -> void:
+	## Red burns, gold is done, grey and faint is still asleep.
+	var sig := str(Game.bosses_down.keys())
+	if sig == _lit: return
+	_lit = sig
+	for id in nodes:
+		var n: Dictionary = nodes[id]
+		if n.d.t != "beacon": continue
+		var dn: bool = Game.bosses_down.has(n.d.boss); var lock := Game.boss_locked(n.d.boss)
+		n.bm.albedo_color = Color(1, 0.8, 0.25, 0.10) if dn else (Color(0.55, 0.55, 0.7, 0.035) if lock else Color(1, 0.2, 0.3, 0.13)); n.node.material_override.set_shader_parameter("glow_col", Color("ffd23f") if dn else (Color("5a5870") if lock else Color("ff3048")))
+		n.l.modulate = Color("ffd23f") if dn else (Color("a9a6bb") if lock else Color("ff8a9a"))
 
+const NOTE := ["gacha", "arcade", "blood", "chest"]
 func refresh() -> void:
 	for id in nodes:
 		if nodes[id].d.t == "chest": _show_open(id, opened.has(id))
+
+func loose() -> int:
+	var n := 0
+	for k in pend: n += pend[k][0]
+	return n
+
+func halt() -> void:
+	## Play stops here: money under way comes back, a running arcade wave is off.
+	refund_all(); near = {}; hold = 0.0
+	for id in arcs: opened.erase(id)
+	arcs.clear()
+
+func reset() -> void:
+	halt(); opened.clear(); bled = 0.0; bled_at = 0; refresh()
+	for id in stock: _shelve(id, randi(), 0.0, 0)
+
+func open_left() -> Dictionary:
+	var d := {}
+	for id in opened: d[id] = RESPAWN - (World.I.gt - opened[id])
+	return d
+
+func apply_open(d: Dictionary) -> void:
+	opened = {}
+	for id in d: opened[id] = World.I.gt - (RESPAWN - d[id])
+	refresh()
+
+func camp_of(id: int) -> int:
+	## The monster camp a chest belongs to, or -1.
+	if not _camp_of.has(id):
+		_camp_of[id] = -1
+		for c in Enemies.I.camps: if c.p.distance_to(nodes[id].d.p) < 26.0: _camp_of[id] = c.id
+	return _camp_of[id]
 
 func _show_open(id: int, o: bool) -> void:
 	var n: MeshInstance3D = nodes[id].node
@@ -151,10 +202,10 @@ func _pay(key: String, n: int) -> bool:
 	if pend.has(key) or not Game.spend(n): return false
 	pend[key] = [n, 5.0]; return true
 
-func refund(key: String, quiet := false) -> void:
+func refund(key: String, quiet := false, late := false) -> void:
 	if not pend.has(key): return
 	Game.gold += pend[key][0]; pend.erase(key); Game.changed.emit()
-	if not quiet: Game.toast(Loc.t("Too late, that is gone. You got your coins back."), Color("ff8a9a")); Sfx.play("deny", -6.0)
+	if not quiet: Game.toast(Loc.t("No answer from the host. You got your coins back, so try again.") if late else Loc.t("Too late, that is gone. You got your coins back."), Color("ff8a9a")); Sfx.play("deny", -6.0)
 
 func refund_all() -> void: for k in pend.keys(): refund(k, true)
 
@@ -195,10 +246,14 @@ func it_desc(it) -> String:
 
 # ------------------------------------------------------------------ interaction
 func _process(dt: float) -> void:
-	clock += dt
+	clock += dt; _beacons()
+	if Net.is_host and Game.playing: _run_arcades(dt)
 	var pl := Game.player
 	if pl == null or not Game.playing: return
-	var c := pl.global_position
+	var c := pl.global_position; var eye := pl.cam.global_position
+	for l in big:      # a big name right in your face only hides the view
+		var a := smoothstep(6.0, 13.0, l.global_position.distance_to(eye))
+		if l.modulate.a != a: l.modulate.a = a; l.outline_modulate.a = a
 	if c.x > 1900.0 and Realms.I.jobs.size() > 0: Realms.I.ensure(Geo.realm_at(c.x, c.z))
 	for a in anims: if a.position.distance_to(c) < 60: a.animate(dt, 0.0); a.rotation.y = lerp_angle(a.rotation.y, atan2(a.position.x - c.x, a.position.z - c.z), dt * 3.0)
 	for p in pads:
@@ -206,19 +261,22 @@ func _process(dt: float) -> void:
 		if p.cd <= 0.0 and Vector2(p.p.x - c.x, p.p.z - c.z).length() < 1.6 and absf(c.y - p.p.y) < 1.2:
 			p.cd = 0.8; pl.launch(p.v); Sfx.play("pad", -2.0); Fx.shell(p.p + Vector3.UP, 4.0, Color("4dffd2"), 0.4, true); Fx.sparks(p.p + Vector3.UP * 0.5, Color("4dffd2"), 18, 14.0, 0.5, 0.15, Vector3.UP * 2)
 	for k in pend.keys():
-		pend[k][1] -= dt; if pend[k][1] <= 0.0: refund(k)
+		pend[k][1] -= dt; if pend[k][1] <= 0.0: refund(k, false, true)
 	near = {}; var bd := 3.6
 	for id in nodes:
 		var d: Dictionary = nodes[id].d; var dist: float = d.p.distance_to(c)
 		if d.t == "station" and dist < 9.0 and not Game.stations.has(d.n):
 			Game.stations[d.n] = true; Game.toast(Loc.f("Metro unlocked: {0}", [place(d.n)]), Color("5cf2ff")); Sfx.play("pickup_rare", -4.0)
+		if dist < 28.0 and d.t in NOTE and not Game.found.has(str(id)): Game.find(str(id))
 		var reach := 4.6 if d.t in ["station", "beacon"] else 3.4
 		if dist > reach or dist > bd + (1.0 if reach > 4 else 0.0): continue
 		var pr := _prompt(id, d)
 		if pr != "":
 			bd = dist; near = {"id": id, "d": d, "text": pr}
-			if d.t == "chest": near["cost"] = _cost(d)
-			elif d.t == "gacha": near["cost"] = Asc.cost(50 + 12 * lvl(d.p))
+			if d.t == "chest" and _cost(d) > 0: near["cost"] = _cost(d)
+			elif d.t == "gacha": near["cost"] = _gacha_cost(d.p)
+	if fmod(clock, 1.0) < dt:
+		for q in Enemies.I.camps: if q.p.distance_to(c) < 45.0 and not Game.found.has(str(q.id)): Game.find(str(q.id))
 	for id in stock:
 		var s: Dictionary = stock[id]
 		if s.d.p.distance_to(c) > 16.0: continue
@@ -229,7 +287,7 @@ func _process(dt: float) -> void:
 		if s.rp.distance_to(c) < minf(bd, 2.4): bd = s.rp.distance_to(c); near = {"restock": id, "text": Loc.t("Restock the shelves"), "cost": _restock_cost(id), "sub": Loc.t("Everyone in the room shops from the same shelves.") if Net.online else ""}
 	for q in Game.puppets.values():
 		if q.down and q.global_position.distance_to(c) < 3.2: near = {"rev": q.pid, "text": Loc.f("Hold to pick up {0}", [q.pname])}
-	if near.has("rev") and not Game.typing and Input.is_physical_key_pressed(KEY_F) and not pl.down:
+	if near.has("rev") and not Game.typing and pl._key("use") and not pl.down:
 		hold += dt
 		if hold > 1.6: hold = 0.0; Net.send_to(near.rev, "revive", [])
 	else: hold = 0.0
@@ -238,21 +296,23 @@ func _process(dt: float) -> void:
 
 func _prompt(id: int, d: Dictionary) -> String:
 	match d.t:
-		"chest": return "" if opened.has(id) else Loc.f("Open {0}", [Loc.t(CHEST[d.k][0])])
+		"chest": return "" if opened.has(id) or pend.has("c%d" % id) else (Loc.f("Open {0}", [Loc.t(CHEST[d.k][0])]) if _cost(d) > 0 else Loc.f("Open {0}: free, the camp is yours", [Loc.t(CHEST[d.k][0])]))
 		"gacha": return Loc.t("Pull the gacha")
-		"arcade": return "" if opened.has(id) else Loc.t("Insert coin: survive the wave, win the prize")
-		"blood": return Loc.t("Sell 40% of your HP for coins")
+		"arcade": return "" if opened.has(id) else Loc.t("Play for free: survive the wave, win the prize")
+		"blood": return Loc.f("Sell {0} HP, 40% of your maximum, for {1} coins", [_pint(), Loot.blood(lvl(d.p), _bled())]) + ("" if _bled() < 0.5 else "  " + Loc.t("(low: go and fight, they will miss you)"))
 		"station": return Loc.t("Ride the metro")
 		"hatch": return Loc.t("Climb down the shaft")
 		"exit": return Loc.t(["", "Log out: drop back to the lake", "Take the lift back up", "Follow the rope to the surface"][Geo.realm_at(d.p.x, d.p.z)])
 		"beacon":
-			if Game.boss: return ""
-			if d.boss == "algorithm" and Game.finale_locked(): return Loc.f("THE ALGORITHM ignores you. Defeat the other bosses first: {0} of {1}", [Game.tier(), Geo.ARENAS.size() - 1])
+			if Game.boss: return Loc.f("{0} is being fought right now. One at a time.", [Loc.t(Geo.BOSS_NAME[Game.boss.type])])
+			if Game.boss_locked(d.boss): return Loc.f("THE ALGORITHM ignores you. Defeat the other bosses first: {0} of {1}", [Game.tier(), Geo.ARENAS.size() - 1])
 			return Loc.f("Challenge {0}", [Loc.t(Geo.BOSS_NAME[d.boss])])
 	return ""
 
+static func _pint() -> int: return roundi(Game.player.max_hp * 0.4)
 static func lvl(p: Vector3) -> int: return Geo.LEVEL[World.I.biome(p.x, p.z)]
-func _cost(d: Dictionary) -> int: return Asc.cost(int(CHEST[d.k][1] * (1.0 + 0.22 * lvl(d.p))))
+func _cost(d: Dictionary) -> int: return 0 if Enemies.I.quiet(camp_of(d.id)) else Asc.cost(int(CHEST[d.k][1] * (1.0 + 0.22 * lvl(d.p))))      # beat its guards and the chest is free
+func _gacha_cost(p: Vector3) -> int: return Asc.cost(Loot.gacha_cost(lvl(p)))
 
 func use() -> void:
 	if near.is_empty(): return
@@ -267,44 +327,48 @@ func use() -> void:
 	if not near.has("id"): return
 	var id: int = near.id; var d: Dictionary = near.d
 	match d.t:
-		"chest": if _pay("c%d" % id, _cost(d)): Net.to_host("open", [id])
-		"gacha": if Game.spend(Asc.cost(50 + 12 * lvl(d.p))): _gacha(d)
+		"chest": if _pay("c%d" % id, _cost(d)): Net.to_host("open", [id, Game.stat("luck")])
+		"gacha": if Game.spend(_gacha_cost(d.p)): _gacha(d); Game.did("loot")
 		"arcade": Net.to_host("arcade", [id])
 		"blood":
 			var h := Game.player.max_hp * 0.4
-			if Game.player.hp <= h + 1.0: Game.toast(Loc.t("The bank politely declines"), Color("ff8a9a")); Sfx.play("deny", -6.0); return
-			Game.player.hp -= h; Game.player.hurt_t = 0; Sfx.play("hurt", -4.0); Game.drops.add(d.p + Vector3.UP * 1.5, 22 + 8 * lvl(d.p), [], -1); Fx.sparks(d.p + Vector3.UP * 1.3, Color("ff2d4a"), 16, 8.0)
+			if Game.player.hp <= h + 1.0: Game.toast(Loc.t("The bank politely declines"), Color("ff8a9a"), "", Loc.f("You need more than {0} HP for that", [_pint() + 1])); Sfx.play("deny", -6.0); return
+			Game.player.hp -= h; Game.player.hurt_t = 0; Sfx.play("hurt", -4.0); Game.drops.add(d.p + Vector3.UP * 1.5, Loot.blood(lvl(d.p), _bled()), [], -1); bled = _bled() + 1.0; bled_at = Game.stats.kills; Fx.sparks(d.p + Vector3.UP * 1.3, Color("ff2d4a"), 16, 8.0)
 		"station": Game.ui.open_map(true)
 		"hatch", "exit": Realms.I.go(d.to)
 		"beacon":
-			if d.boss == "algorithm" and Game.finale_locked(): Sfx.play("deny", -4.0); return
+			if Game.boss or Game.boss_locked(d.boss): Sfx.play("deny", -4.0); return
 			Net.to_host("summon", [id])
 
 func _gacha(d: Dictionary) -> void:
 	var r := RandomNumberGenerator.new(); r.randomize()
 	var v := r.randf(); var pos: Vector3 = d.p + Vector3.UP * 1.6
 	Sfx.play("gacha", 0.0); Fx.sparks(pos, Color("ff8ac0"), 20, 9.0)
-	await get_tree().create_timer(0.9).timeout
-	var its := []; var g := 0; var t := 1.0 + lvl(d.p) * 0.7 + Game.stat("luck")
-	if v < 0.08: Game.toast(Loc.t("Gacha: a single coin. Thrilling."), Color("c9d1e0")); g = 1
-	elif v < 0.62: its = ["m:" + Mods.roll(r, t)]
-	elif v < 0.80: its = ["m:" + Mods.roll(r, t + 1.0), "m:" + Mods.roll(r, t)]
-	elif v < 0.93: its = [Game.pack_pot(Mods.roll_potential(r, t + 1.0))]
-	elif v < 0.965: its = ["heart"]
-	elif v < 0.985: its = ["m:" + Mods.roll(r, t + 5.0), Loot.drink(r)]; Game.toast(Loc.t("SUPER RARE!"), Color("c084fc"))
-	else: its = ["m:" + ["omg", "nuke", "omega"][r.randi() % 3]]; g = 100; Game.toast(Loc.t("*** JACKPOT ***"), Color("fbbf24")); Sfx.play("victory", -2.0)
-	Fx.shell(pos, 3.0, Color("ff8ac0"), 0.4); Net.cast_all("drop", [pos, g, its, Game.loot_id()])
+	var key := "g%d" % r.randi(); pend[key] = [_gacha_cost(d.p), 5.0]
+	Game.later(0.9, func(): pend.erase(key); _gacha_pay(r, v, pos, 1.0 + lvl(d.p) * 0.7 + Game.stat("luck")))
+
+func _gacha_pay(r: RandomNumberGenerator, v: float, pos: Vector3, t: float) -> void:
+	var w := Loot.gacha(r, v, t)
+	if v < 0.08: Game.toast(Loc.t("Gacha: a single coin. Thrilling."), Color("c9d1e0"))
+	elif v >= 0.985: Game.toast(Loc.t("*** JACKPOT ***"), Color("fbbf24")); Sfx.play("victory", -2.0)
+	elif v >= 0.965: Game.toast(Loc.t("SUPER RARE!"), Color("c084fc"))
+	Fx.shell(pos, 3.0, Color("ff8ac0"), 0.4); Net.cast_all("drop", [pos, w.gold, w.items, Game.loot_id()])
+
+var bled := 0.0; var bled_at := 0      # recent visits to a blood bank, and the kill count at the last one
+func _bled() -> float: return maxf(bled - maxi(Game.stats.kills - bled_at, 0) / 8.0, 0.0)
 
 func _on_open(from: int, a: Array) -> void:
 	if not Net.is_host: return
 	if opened.has(a[0]) or not nodes.has(a[0]): Net.send_to(from, "nodeal", ["c%d" % a[0]]); return
-	var d: Dictionary = nodes[a[0]].d; var r := Enemies.I.rng; var its := []; var t: float = Enemies.I.level_at(d.p) + [0.0, 1.4, 3.2][d.k] + Game.stat("luck")
-	its = Loot.chest(r, d.k, t)
-	Net.cast_all("opened", [a[0], from, its, r.randi() % 8, true, Game.loot_id()])
+	var d: Dictionary = nodes[a[0]].d; var r := Enemies.I.rng; var t: float = Enemies.I.level_at(d.p) + [0.0, 1.4, 3.2][d.k] + (float(a[1]) if a.size() > 1 else 0.0)      # the opener's luck, not the host's. A page opened before an update does not send it
+	Net.cast_all("opened", [a[0], from, Loot.chest(r, d.k, t), r.randi() % 8, true, Game.loot_id()])
 
 func _on_opened(_f: int, a: Array) -> void:
 	var id: int = a[0]
-	if not a[4]: opened.erase(id); if nodes[id].d.t == "chest": _show_open(id, false); return
+	if not a[4]:
+		opened.erase(id)
+		if nodes[id].d.t == "chest": _show_open(id, false)
+		return
 	opened[id] = World.I.gt
 	var d: Dictionary = nodes[id].d
 	if d.t != "chest": return
@@ -317,17 +381,33 @@ func _on_arcade(_from: int, a: Array) -> void:
 	if not Net.is_host or opened.has(a[0]): return
 	var d: Dictionary = nodes[a[0]].d
 	Net.cast_all("opened", [a[0], 0, [], 0, true]); Net.cast_all("toastx", ["ARCADE: defeat the wave!"])
-	var lv := Enemies.I.level_at(d.p) + 0.5; var wave := []
-	for i in 6 + Game.players().size():
-		await get_tree().create_timer(0.22).timeout
-		var q := Enemies.I._spot(d.p, 7.0, 16.0)
-		if q == Vector3.INF: q = d.p + Vector3(randf_range(-6, 6), 0.2, randf_range(-6, 6))
-		var t := EnemyDB.pick(Enemies.I.rng, World.I.biome(q.x, q.z)); if EnemyDB.E[t].ai == "fly": q.y += 5
-		wave.append(Enemies.I.spawn(t, q, lv, randi() % 4 if i == 0 else -1))
-	while wave.any(func(e): return is_instance_valid(e) and not e.dead): await get_tree().create_timer(0.5).timeout
-	var its := []; for i in 3: its.append("m:" + Mods.roll(Enemies.I.rng, lv + 2.0))
-	its.append(Game.pack_pot(Mods.roll_potential(Enemies.I.rng, lv + 1.5)))
-	Net.cast_all("toastx", ["HIGH SCORE! Prize dispensed."]); Net.cast_all("drop", [d.p + Vector3.UP * 2, 60, its, Game.loot_id()])
+	arcs[a[0]] = {"left": 6 + _near(d.p), "t": 0.22, "ids": [], "lv": Enemies.I.level_at(d.p) + 0.5, "fail": false}
+
+func _near(p: Vector3) -> int: return Game.players().filter(func(q): return q.global_position.distance_to(p) < 120.0).size()
+
+func wandered(eid: int) -> void:      # an arcade monster was left behind rather than beaten
+	for id in arcs: if eid in arcs[id].ids: arcs[id].fail = true
+
+func _run_arcades(dt: float) -> void:
+	for id in arcs.keys():
+		var w: Dictionary = arcs[id]; var d: Dictionary = nodes[id].d
+		w.t -= dt
+		if w.t > 0.0: continue
+		if w.left > 0:
+			w.t = 0.22
+			var q := Enemies.I._spot(d.p, 7.0, 16.0)
+			if q == Vector3.INF: q = d.p + Vector3(randf_range(-6, 6), 0.2, randf_range(-6, 6))
+			var t := EnemyDB.pick(Enemies.I.rng, World.I.biome(q.x, q.z)); if EnemyDB.E[t].ai == "fly": q.y += 5
+			w.ids.append(Enemies.I.spawn(t, q, w.lv, randi() % 4 if w.ids.is_empty() else -1).eid); w.left -= 1
+			continue
+		w.t = 0.5
+		w.ids = w.ids.filter(func(i): return Enemies.I.by_id.has(i))
+		if not w.ids.is_empty(): continue
+		arcs.erase(id)
+		if w.fail: Net.cast_all("opened", [id, 0, [], 0, false]); Net.cast_all("toastx", ["ARCADE: the wave got away. Try again."]); continue
+		var its := []; for i in 3: its.append("m:" + Mods.roll(Enemies.I.rng, w.lv + 2.0))
+		its.append(Game.pack_pot(Mods.roll_potential(Enemies.I.rng, w.lv + 1.5)))
+		Game.did("loot"); Net.cast_all("toastx", ["HIGH SCORE! Prize dispensed."]); Net.cast_all("drop", [d.p + Vector3.UP * 2, 60, its, Game.loot_id()])
 
 func _on_summon(_from: int, a: Array) -> void:
 	if not Net.is_host or Enemies.I.boss: return

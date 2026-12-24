@@ -35,12 +35,22 @@ var fog_tint := Color("bcd7ee")
 var grass: MultiMeshInstance3D
 var height_err := 0.0
 
+var walls: StaticBody3D; var wall_shapes := {}
+
 func _init() -> void: I = self
+func _exit_tree() -> void:
+	## Shapes made straight on the physics server are ours to free, once nothing uses them.
+	if walls: walls.free(); walls = null
+	for k in prop_body: if is_instance_valid(prop_body[k].body): prop_body[k].body.free()
+	prop_body.clear()
+	for r in wall_shapes.values() + prop_shapes.values(): PhysicsServer3D.free_rid(r)
+	wall_shapes.clear(); prop_shapes.clear()
 
 func setup(progress := Callable()) -> void:
 	data = load("res://data/world.res")
 	H = data.heights; realms = Realms.new(); realms.setup(data)
 	blk = data.block
+	if not data.poi.any(func(p): return p.id >= Extras.FROM): data.poi.append_array(Extras.list(height))
 	if progress.is_valid(): await progress.call(0.08, "Unrolling the terrain")
 	_textures()
 	_terrain()
@@ -83,6 +93,10 @@ func blocked(x: float, z: float) -> bool:
 	var i := int((x + Geo.HALF) * 0.5); var j := int((z + Geo.HALF) * 0.5)
 	if i < 0 or j < 0 or i >= BLK or j >= BLK: return true
 	return blk[j * BLK + i] != 0
+
+func on_road(x: float, z: float) -> bool:
+	var i := int((x + Geo.HALF) * 0.5); var j := int((z + Geo.HALF) * 0.5)
+	return i >= 0 and j >= 0 and i < BLK and j < BLK and data.map.get_pixel(i, j).a < 0.25      # alpha is the distance to a road over 24 m
 
 func ground_ray(p: Vector3, up := 2.0, down := 60.0) -> float:
 	## Highest walkable surface under p (roofs included).
@@ -175,11 +189,12 @@ func _mmi(mesh: Mesh, mat: Material, bf: PackedFloat32Array, custom: bool, far: 
 func _colliders() -> void:
 	var body := StaticBody3D.new(); body.collision_layer = 1; body.collision_mask = 0
 	add_child(body)
+	walls = body
 	var b := data.boxes
 	for i in b.size() / 7:
-		var o := i * 7
-		var rid := PhysicsServer3D.box_shape_create()
-		PhysicsServer3D.shape_set_data(rid, Vector3(b[o + 3], b[o + 4], b[o + 5]) * 0.5)
+		var o := i * 7; var half := Vector3(b[o + 3], b[o + 4], b[o + 5]) * 0.5
+		if not wall_shapes.has(half): wall_shapes[half] = PhysicsServer3D.box_shape_create(); PhysicsServer3D.shape_set_data(wall_shapes[half], half)
+		var rid: RID = wall_shapes[half]
 		PhysicsServer3D.body_add_shape(body.get_rid(), rid, Transform3D(Basis(Vector3.UP, b[o + 6]), Vector3(b[o], b[o + 1], b[o + 2])))
 
 const CAR_TINT := [Color("e84a4a"), Color("4a7de8"), Color("f2f2f2"), Color("ffc93d"), Color("3fb58a"), Color("8a6ae0"), Color("4a4f5e"), Color("ff8a3d")]
@@ -204,7 +219,7 @@ func _props() -> void:
 				if t == "car": col = CAR_TINT[int(src[o + 5] * 7.99)]
 				bf[w + 12] = col.r; bf[w + 13] = col.g; bf[w + 14] = col.b; bf[w + 15] = 1.0
 			var node := _mmi(meshes[t], prop_mat, bf, false, PropLib.INFO[t].far)
-			prop_nodes.append([node, PropLib.INFO[t].far])
+			prop_nodes.append([node, PropLib.INFO[t].far, PropLib.INFO[t].h > 1.4])
 			prop_mm[c][t] = node.multimesh
 
 func _atmosphere() -> void:
@@ -351,6 +366,13 @@ func _build_prop_body(k: Vector2i) -> void:
 
 func _pk(k: Vector2i, t: String, i: int) -> String: return "%d,%d,%s,%d" % [k.x, k.y, t, i]
 
+func bulky(body: Object, shape: int) -> bool:
+	if not body.has_meta("props") or not prop_body.has(body.get_meta("props")): return false
+	var l: Array = prop_body[body.get_meta("props")].list
+	if shape >= l.size(): return false
+	var inf: Dictionary = PropLib.INFO[l[shape][0]]
+	return inf.r >= 0.55 and inf.h >= 1.4
+
 func hit_prop(body: Object, shape: int, dmg: float) -> void:
 	## Local player damaged a prop. Breaking it is announced to everyone.
 	var k: Vector2i = body.get_meta("props")
@@ -473,35 +495,46 @@ func _process(dt: float) -> void:
 	RenderingServer.global_shader_parameter_set("cam_pos", cam_pos)
 	dome.position = cam_pos; water.visible = realms.here == 0; if grass: grass.visible = realms.here == 0
 	if realms.here > 0: realms.shade(self, dt, top, hor)
-	if Game.playing: _air(bi)
+	if Game.playing: _air(bi, dt)
 	for s in spinners: s[0].transform.basis = s[3] * Basis(s[1], fmod(gt * s[2], TAU))
 
-func _air(b: int) -> void:
-	## Snowfall, spores and fireflies, spawned just ahead of the camera.
+var air := 0.0; var air_n := 0
+func _air(b: int, dt: float) -> void:
+	## Snowfall, spores and fireflies, spawned just ahead of the camera. So many a second, whatever the frame rate.
 	if Fx.I == null: return
-	var k := Fx.I.detail; var c := cam_pos; Weather.I.air(c)
-	if b == Geo.B.SNOW:
-		for i in int(1.4 * k + randf()):
-			Fx.p(c + Vector3(randf_range(-24, 24), randf_range(2, 13), randf_range(-24, 24)), Vector3(randf_range(-2.5, 0.5), -2.4, randf_range(-1, 1)), Color(1, 1, 1, 0.9), 4.0, 0.07, 0.05, 0.0, 0.0, 0.4)
-	elif b == Geo.B.TOXIC and randf() < 0.5 * k:
-		Fx.p(c + Vector3(randf_range(-20, 20), randf_range(-4, 6), randf_range(-20, 20)), Vector3(randf_range(-0.6, 0.6), 0.7, randf_range(-0.6, 0.6)), Color(0.75, 1.0, 0.25, 0.8), 3.5, 0.06, 0.03)
-	elif night > 0.6 and rain < 0.2 and b in [Geo.B.FOREST, Geo.B.PLAINS] and randf() < 0.45 * k:
-		Fx.p(c + Vector3(randf_range(-18, 18), randf_range(-3, 3), randf_range(-18, 18)), Vector3(randf_range(-0.8, 0.8), randf_range(-0.1, 0.5), randf_range(-0.8, 0.8)), Color(1.0, 0.92, 0.35, 1.0), 3.0, 0.10, 0.04)
-	elif b == Geo.B.ZEN and randf() < 0.75 * k:       # petals
-		Fx.p(c + Vector3(randf_range(-20, 20), randf_range(1, 10), randf_range(-20, 20)), Vector3(randf_range(0.6, 2.2), -1.1, randf_range(-0.8, 0.8)), Color(1.0, 0.68, 0.82, 0.95), 5.0, 0.10, 0.08, 0.0, 0.0, 0.5)
-	elif b == Geo.B.GRAVE and randf() < 0.45 * k:     # falling leaves, and after dark something that is not a firefly
-		if night > 0.5 and randf() < 0.4: Fx.p(c + Vector3(randf_range(-18, 18), randf_range(-3, 2), randf_range(-18, 18)), Vector3(randf_range(-0.4, 0.4), 0.7, randf_range(-0.4, 0.4)), Color(0.62, 0.5, 1.0, 0.9), 3.4, 0.16, 0.03)
-		else: Fx.p(c + Vector3(randf_range(-20, 20), randf_range(2, 10), randf_range(-20, 20)), Vector3(randf_range(0.8, 2.4), -1.5, randf_range(-0.8, 0.8)), [Color("e8862f"), Color("c9492f"), Color("e8b53a")][randi() % 3], 4.5, 0.11, 0.08, 0.0, 0.0, 0.5)
-	elif b == Geo.B.LAVA and randf() < 1.1 * k:       # embers
-		Fx.p(c + Vector3(randf_range(-20, 20), randf_range(-4, 4), randf_range(-20, 20)), Vector3(randf_range(-0.8, 1.4), randf_range(1.2, 3.0), randf_range(-0.8, 0.8)), Color(1.0, randf_range(0.35, 0.7), 0.12, 1.0), 2.6, 0.08, 0.02)
-	elif b == Geo.B.VOID and randf() < 0.6 * k:       # loose bits
-		Fx.p(c + Vector3(roundf(randf_range(-18, 18)), randf_range(-4, 4), roundf(randf_range(-18, 18))), Vector3(0, randf_range(1.0, 4.0), 0), Color("3dd8f5") if randf() < 0.7 else Color("ff3d9a"), 2.2, 0.09, 0.09)
-	elif b == Geo.B.DESERT and randf() < 0.35 * k:
-		Fx.p(c + Vector3(randf_range(-20, 20), randf_range(-3, 3), randf_range(-20, 20)), Vector3(5, 0.2, 1.5), Color(1.0, 0.85, 0.6, 0.35), 2.0, 0.5, 1.4, 0.0, 0.0, 0.1, 0.0, 0.0)
+	Weather.I.air(cam_pos, dt)
+	var glowing := b == Geo.B.FOREST or b == Geo.B.PLAINS
+	var rate := 0.0
+	match b:
+		Geo.B.SNOW: rate = 84.0
+		Geo.B.ZEN: rate = 45.0
+		Geo.B.GRAVE: rate = 27.0
+		Geo.B.LAVA: rate = 66.0
+		Geo.B.VOID: rate = 36.0
+		Geo.B.TOXIC: rate = 30.0
+		Geo.B.DESERT: rate = 21.0
+		_ when glowing and night > 0.6 and rain < 0.2: rate = 27.0
+	air = minf(air + rate * Fx.I.detail * dt, 60.0) if rate > 0.0 else 0.0
+	while air >= 1.0: air -= 1.0; air_n += 1; _mote(b)
+
+func _mote(b: int) -> void:
+	var c := cam_pos
+	if b == Geo.B.SNOW: Fx.air(c + Vector3(randf_range(-24, 24), randf_range(2, 13), randf_range(-24, 24)), Vector3(randf_range(-2.5, 0.5), -2.4, randf_range(-1, 1)), Color(1, 1, 1, 0.9), 4.0, 0.07, 0.05, 0.4)
+	elif b == Geo.B.TOXIC: Fx.air(c + Vector3(randf_range(-20, 20), randf_range(-4, 6), randf_range(-20, 20)), Vector3(randf_range(-0.6, 0.6), 0.7, randf_range(-0.6, 0.6)), Color(0.75, 1.0, 0.25, 0.8), 3.5, 0.06, 0.03)
+	elif b == Geo.B.ZEN: Fx.air(c + Vector3(randf_range(-20, 20), randf_range(1, 10), randf_range(-20, 20)), Vector3(randf_range(0.6, 2.2), -1.1, randf_range(-0.8, 0.8)), Color(1.0, 0.68, 0.82, 0.95), 5.0, 0.10, 0.08, 0.5)      # petals
+	elif b == Geo.B.GRAVE:                   # falling leaves, and after dark something that is not a firefly
+		if night > 0.5 and randf() < 0.4: Fx.air(c + Vector3(randf_range(-18, 18), randf_range(-3, 2), randf_range(-18, 18)), Vector3(randf_range(-0.4, 0.4), 0.7, randf_range(-0.4, 0.4)), Color(0.62, 0.5, 1.0, 0.9), 3.4, 0.16, 0.03)
+		else: Fx.air(c + Vector3(randf_range(-20, 20), randf_range(2, 10), randf_range(-20, 20)), Vector3(randf_range(0.8, 2.4), -1.5, randf_range(-0.8, 0.8)), [Color("e8862f"), Color("c9492f"), Color("e8b53a")][randi() % 3], 4.5, 0.11, 0.08, 0.5)
+	elif b == Geo.B.LAVA: Fx.air(c + Vector3(randf_range(-20, 20), randf_range(-4, 4), randf_range(-20, 20)), Vector3(randf_range(-0.8, 1.4), randf_range(1.2, 3.0), randf_range(-0.8, 0.8)), Color(1.0, randf_range(0.35, 0.7), 0.12, 1.0), 2.6, 0.08, 0.02)      # embers
+	elif b == Geo.B.VOID: Fx.air(c + Vector3(roundf(randf_range(-18, 18)), randf_range(-4, 4), roundf(randf_range(-18, 18))), Vector3(0, randf_range(1.0, 4.0), 0), Color("3dd8f5") if randf() < 0.7 else Color("ff3d9a"), 2.2, 0.09, 0.09)      # loose bits
+	elif b == Geo.B.DESERT: Fx.air(c + Vector3(randf_range(-20, 20), randf_range(-3, 3), randf_range(-20, 20)), Vector3(5, 0.2, 1.5), Color(1.0, 0.85, 0.6, 0.35), 2.0, 0.5, 1.4, 0.1)
+	else: Fx.air(c + Vector3(randf_range(-18, 18), randf_range(-3, 3), randf_range(-18, 18)), Vector3(randf_range(-0.8, 0.8), randf_range(-0.1, 0.5), randf_range(-0.8, 0.8)), Color(1.0, 0.92, 0.35, 1.0), 3.0, 0.10, 0.04)
 
 func set_quality(q: int) -> void:
 	sun.shadow_enabled = q > 0
 	sun.directional_shadow_max_distance = [0.0, 90.0, 140.0][q]
 	env.glow_enabled = q > 0
 	_make_grass([0, 6000, 12000][q])
-	for e in prop_nodes: e[0].visibility_range_end = e[1] * [0.55, 0.8, 1.0][q]
+	for e in prop_nodes:
+		e[0].visibility_range_end = e[1] * [0.55, 0.8, 1.0][q]
+		e[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if q == 2 or e[2] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # bushes and bins are not worth a second draw

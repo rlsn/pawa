@@ -36,12 +36,12 @@ static func begin(p: Combat.Proj, dir: Vector3, depth: int) -> void:
 	match p.d.kind:
 		"swing":
 			p.life = 0.22; _hit(p, dir, p.d.cone, true)
-			if p.d.get("parry", false): _parry(p); Combat.I.projs.append(p)
-		"whirl": p.life = 0.6; p.tick = 0.0; Combat.I.projs.append(p); step(p, 0.0)
+			if p.d.get("parry", false): _parry(p); Combat.I._add(p)
+		"whirl": p.life = 0.6; p.tick = 0.0; Combat.I._add(p); step(p, 0.0)
 		"lunge":
-			p.life = 0.27; p.vel = dir * RUSH; p.r = 1.1 * p.size * (1.0 + p.m.get("reach", 0.0)); Combat.I.projs.append(p); I.arc(p, dir, 1.3, 2.6, 0.27)
+			p.life = 0.27; p.vel = dir * RUSH; p.r = 1.1 * p.size * (1.0 + p.m.get("reach", 0.0)); Combat.I._add(p); I.arc(p, dir, 1.3, 2.6, 0.27)
 			if p.held and c.auth and c.team == 0: Game.player.lunge(dir, p.life)
-		"slam": p.life = 3.0; Combat.I.projs.append(p)
+		"slam": p.life = 3.0; Combat.I._add(p)
 
 static func step(p: Combat.Proj, dt: float) -> void:
 	var c := p.c; var C := Combat.I; if p.held and not is_instance_valid(c.src): p.dead = true; return
@@ -134,7 +134,7 @@ static func _parry(p: Combat.Proj) -> void:
 		Combat.I._bounce_back(q, z); q.dmg *= p.c.dm; q.xd *= p.c.dm; n += 1
 	if n == 0: return
 	Sfx.at("clang", p.pos, -3.0, randf_range(0.95, 1.08))
-	if p.c.auth: Fx.I.add_shake(0.1); Fx.number(p.pos + Vector3.UP * 1.4, n, Color("ffd23f"), true, Loc.t("Returned!"))
+	if p.c.auth: Fx.I.add_shake(0.1); Fx.word(p.pos + Vector3.UP * 1.4, Loc.t("Returned!"), Color("ffd23f"), true)
 
 # ------------------------------------------------------------------ what hitting somebody up close gives you
 static func power(d: Dictionary, fl: int) -> float:
@@ -161,8 +161,8 @@ func arc(p: Combat.Proj, dir: Vector3, r: float, cone: float, life: float) -> vo
 	var n := MeshInstance3D.new(); var mt := ShaderMaterial.new(); mt.shader = preload("res://shaders/swing.gdshader"); n.mesh = mesh; n.material_override = mt; flip = -flip
 	for q in [["col", Vector3(p.col.r, p.col.g, p.col.b)], ["cone", cone], ["len", r], ["flip", flip], ["prog", 0.0]]: mt.set_shader_parameter(q[0], q[1])
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.custom_aabb = AABB(Vector3.ONE * -r, Vector3.ONE * 2.0 * r); add_child(n)
-	n.position = p.pos; n.basis = Combat._look(dir) * Basis(Vector3.BACK, (0.2 if cone < 6.0 else 0.13) * flip) * Basis(Vector3.RIGHT, 0.4 if cone < 6.0 else 0.0)      # tilted, or you would only see its edge from behind
-	arcs.append({"n": n, "t": 0.0, "life": life, "src": p.c.src if p.held else null, "off": p.pos - p.c.src.global_position if p.held else Vector3.ZERO})
+	n.position = p.pos + p.look; n.basis = Combat._look(dir) * Basis(Vector3.BACK, (0.2 if cone < 6.0 else 0.13) * flip) * Basis(Vector3.RIGHT, 0.4 if cone < 6.0 else 0.0)      # tilted, or you would only see its edge from behind
+	arcs.append({"n": n, "t": 0.0, "life": life, "src": p.c.src if p.held else null, "off": p.pos + p.look - p.c.src.global_position if p.held else Vector3.ZERO})
 
 func _process(dt: float) -> void:
 	for i in range(arcs.size() - 1, -1, -1):
