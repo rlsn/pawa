@@ -117,7 +117,7 @@ func reset() -> void:
 	## A new day everywhere. It always starts fine at home.
 	falling.clear(); clouds.clear(); devils.clear(); ev_t.clear(); told.clear(); at_biome = -1
 	for b in kind.size():
-		kind[b] = "clear" if b == Geo.B.PLAINS and not Asc.on(9) or Game.practice else _pick(b, ""); next[b] = _pick(b, kind[b]); left[b] = 100.0 if b == Geo.B.PLAINS else rng.randf_range(30.0, 150.0); ang[b] = rng.randf() * TAU
+		kind[b] = "clear" if b == Geo.B.PLAINS and not Asc.on(9) or Game.practice else _pick(b, ""); next[b] = _pick(b, kind[b]); left[b] = 1e6 if Game.practice else 100.0 if b == Geo.B.PLAINS else rng.randf_range(30.0, 150.0); ang[b] = rng.randf() * TAU
 
 func change(b: int, k: String, secs := 0.0) -> void:
 	## Host only.

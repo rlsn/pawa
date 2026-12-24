@@ -62,7 +62,9 @@ func _draw() -> void:
 	Kit.text(self, Vector2(cx, 31), ct, 15, Color.WHITE, "bold"); Kit.key(self, Vector2(cx - 34, 26), "E"); areas.append([Rect2(cx - 38, 6, D.end.x - cx + 30, 38), "close", 0])
 	var gt := str(Game.gold); Kit.text(self, Vector2(cx - 58, 33), gt, 21, Kit.SUN, "num", 2); draw_texture_rect(Icons.tex("coin"), Rect2(cx - 86 - Kit.width(gt, 21, "num"), 15, 22, 22), false)
 	var wx := x + tw + 24.0; var wend := cx - 102.0 - Kit.width(gt, 21, "num"); wx += _weather(Vector2(wx, 6), wend - wx) + 10.0
-	if calm: var ts := Loc.t("Time has stopped. Take a breath."); var one := Kit.width(ts, 14, "bold") <= wend - wx; Kit.wrap(self, Vector2(wx, 32 if one else 21), ts, wend - wx, 14 if one else 13, Kit.SUN, "bold")
+	var ts := Loc.t("Time has stopped. Take a breath."); var room := maxf(wend - wx, 1.0); var one := Kit.width(ts, 14, "bold") <= room
+	if calm and not one and room > 60.0 and Kit.lines(ts, room, 13, "bold").size() == 2: Kit.wrap(self, Vector2(wx, 21), ts, room, 13, Kit.SUN, "bold")
+	elif calm and one: Kit.text(self, Vector2(wx, 32), ts, 14, Kit.SUN, "bold")
 	var ph := clampf((S.y - 78.0 - 290.0) * 0.5, 146.0, 224.0)
 	card_h = ph + 8.0; var top: int = drag.get("card", 0); var sw := _swapping()
 	if drag.has("card"): slide[top] = clampf(mouse.y - press.y, -card_h * top, card_h * (1 - top))
@@ -270,7 +272,7 @@ static func sz_pad(q: Rect2) -> float: return q.size.x * 0.17
 func _tip_box(o: Vector2, w: float, h: float, icon: String, title: String, col: Color, tags: Array, desc: String) -> void:
 	Kit.box(self, Rect2(o + Vector2(5, 8), Vector2(w, h)), Color(0, 0, 0, 0.5), Color(0, 0, 0, 0), 0, 14); Kit.box(self, Rect2(o, Vector2(w, h)), Color("1b1633"), Color(0, 0, 0, 0), 0, 14); Kit.box(self, Rect2(o, Vector2(w, 72)), Kit.q(col.darkened(0.62)), Color(0, 0, 0, 0), 0, 14); draw_rect(Rect2(o + Vector2(0, 56), Vector2(w, 16)), col.darkened(0.62)); draw_rect(Rect2(o + Vector2(0, 70), Vector2(w, 4)), col)
 	draw_texture_rect(Icons.tex(icon), Rect2(o + Vector2(16, 13), Vector2(46, 46)), false); Kit.text(self, o + Vector2(76, 33), title, 23, Color.WHITE, "head", 0, w - 94); var tx := o.x + 76
-	for t in tags: tx += Kit.text(self, Vector2(tx, o.y + 56), t[0], 14, t[1].lightened(0.3), "bold") + 14
+	for t in tags: tx += Kit.text(self, Vector2(tx, o.y + 56), t[0], 14, t[1].lightened(0.3), "bold", 0, maxf(o.x + w - 16 - tx, 20.0)) + 14
 	Kit.wrap(self, o + Vector2(22, 104), desc, w - 44, 17, Color.WHITE)
 
 static func sample(id: String) -> Array:

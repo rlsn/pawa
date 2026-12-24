@@ -10,7 +10,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--scene="): scene = a.trim_prefix("--scene=")
 	seed(3); Enemies.I.rng.seed = 3
 	Game.me_file = "user://test_%s_me.json" % scene; Game.world = ""; Game.worlds.open("user://test_%s/" % scene); for id in Game.worlds.all.keys(): Game.worlds.erase(id)      # never the worlds of whoever sits here
-	Game.reset_profile(); Game.look = Look.fix([]); Game.settings.quality = 2; Game.settings.lang = "en"
+	Game.reset_profile(); if scene != "starters": Game.powers = [Power.classic(false), Power.classic(true)]      # the scenes count on these
+	Game.look = Look.fix([]); Game.settings.quality = 2; Game.settings.lang = "en"
 	var lang := "en"; for a in OS.get_cmdline_user_args(): if a.begins_with("--lang="): lang = a.trim_prefix("--lang=")
 	get_parent().ui.set_lang(lang)
 	if scene == "title":
@@ -700,6 +701,19 @@ func s_wxmuseum() -> void:
 	u.museum._go("perk", "umbrella"); await wait(0.4); await snap(); u.museum._go("wx", "storm"); u.museum._try(); await wait(3.0); await snap(); u.open_pause(); await wait(0.5); await snap(); m.to_title(); u.close_museum()
 	m.start("solo", ""); await wait(0.6); P = Game.player; P.bot = {"x": false}; go(0, 330); Weather.I.change(0, "gale"); await wait(1.0); await snap(); u.open_map(false); u.map.hover = "bio0"; u.map.kb = true; await wait(0.5); await snap(); u.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
+func s_starters() -> void:
+	## New games one after another: an empty bag, other powers every time, and both of them hurt something.
+	var m := get_parent(); var seen := {}; Game.hitmark.connect(func(_c): marks += 1)
+	for i in 5:
+		m.to_title(); await wait(0.2); Game.new_game(); m.start("solo", ""); await wait(0.5); P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); await wait(0.3)
+		check("the bag is empty", Game.inv.is_empty() and Game.pots.is_empty()); seen[str([Game.powers[0].to_save(), Game.powers[1].to_save()])] = true; var now := [Game.powers[0].slots, Game.powers[1].slots]; Game.ui.open_build(); await wait(0.5)
+		if i == 4: Game.ui.build.mouse = Vector2(Game.ui.build.size.x - Game.ui.build.dock_w() + 14 + 40, 90); Game.ui.build.still = 0.0; await wait(0.3)
+		await snap(); Game.ui.close_all()
+		for b in 2: var dummy := mob("dummy", Vector3(0, 0, -2.4)); marks = 0; P.yaw = 0.0; P.pitch = -0.1; P.bot = {"fire%d" % b: true}; await wait(1.6); P.bot = {"x": false}; check("%s hurts" % str(now[b].filter(func(s): return s != "")), marks > 0); Enemies.I.clear(); await wait(0.1)
+		if i == 0: var was := [Game.powers[0].to_save(), Game.powers[1].to_save()]; Game.save(); Game.open_world(Game.world); check("a save keeps them", range(2).all(func(k): return was[k].slots == Game.powers[k].slots and ["delay", "rech", "mana", "regen", "spread", "cap"].all(func(a): return is_equal_approx(was[k].pot[a], Game.powers[k].pot[a]))))
+	check("five different starts", seen.size() == 5)
+	m.to_title(); await wait(0.3); Game.ui.open_museum(); await wait(0.6); Game.ui.museum._go("pot", "8:0"); await wait(0.5); await snap()
+
 func s_wxbuild() -> void:
 	## The weather on the build page: the chip, its popup for every kind, and that it follows the player. --r=1 Chinese, 2 Japanese.
 	Enemies.I.paused = true; P.god = true; Game.ui.set_lang(["en", "zh", "ja"][_r()]); go(0, 330); Game.perks = ["umbrella"]; Game.gold = 12345; var B: BuildUi = Game.ui.build; await wait(0.4)
@@ -854,7 +868,7 @@ func _fires(id: String) -> bool:
 
 func _rich() -> void:
 	Game.reset_profile(); Game.gold = 500; Game.hearts = 3; Game.inv = {"nuke": 4}; Game.my_bosses = {"hermit": true}; Game.stats.time = 900.0; Game.powers[0].set_slots(["omega", "nuke"]); Game.color = 5
-func _poor() -> bool: return Game.gold < 40 and Game.hearts == 0 and not Game.inv.has("nuke") and Game.my_bosses.is_empty() and Game.powers[0].slots[0] == "spark"
+func _poor() -> bool: return Game.gold < 40 and Game.hearts == 0 and Game.inv.is_empty() and Game.my_bosses.is_empty() and Game.powers[0].pot.name == "Latent Spark" and not "nuke" in Game.powers[0].slots
 func _is_rich() -> bool: return Game.gold >= 500 and Game.hearts == 3 and Game.inv == {"nuke": 4.0} or Game.inv == {"nuke": 4} and Game.my_bosses.has("hermit") and Game.powers[0].slots[0] == "omega"
 
 func s_fps() -> void:

@@ -137,7 +137,7 @@ static func _build() -> void:
 	var P := T.PROJ
 	# ---------------------------------------------------------------- projectiles
 	var spark := {"d": 10.0, "s": 62.0, "l": 1.1, "c": Color("ffe066"), "cd": 0.05, "sp": 1.0}
-	_add("spark", "Spark Bolt", P, 0, 5, "A quick, honest bolt of light. Everybody's first power.", spark)
+	_add("spark", "Spark Bolt", P, 0, 5, "A quick, honest bolt of light. Many people's first power.", spark)
 	_add("spark_t", "Spark Bolt + Trigger", P, 1, 10, "Casts the next module wherever it hits.", _x(spark, {"tk": 1, "tn": 1}))
 	_add("spark_tm", "Spark Bolt + Timer", P, 1, 10, "Casts the next module mid-flight, after 0.3 s.", _x(spark, {"tk": 2, "tn": 1, "tt": 0.3}))
 	_add("spark_2t", "Spark Bolt + Twin Trigger", P, 2, 15, "Casts the next TWO modules wherever it hits.", _x(spark, {"tk": 1, "tn": 2}))
@@ -411,11 +411,7 @@ static func pot_odds(rar: int) -> Dictionary: return {"casts": 0.14 + rar * 0.05
 
 static func roll_type(rng: RandomNumberGenerator, kind: int, rar: int) -> Dictionary:
 	var p := pot_base(kind, rar); var odds := pot_odds(rar)
-	for a in ["delay", "rech", "mana", "regen", "cap", "spread"]:
-		var r := pot_range(p, a)
-		if a == "spread": p[a] = snappedf(rng.randf_range(r[0], r[1]), 0.5)
-		elif p[a] is int: p[a] = rng.randi_range(r[0], r[1])
-		else: p[a] = clampf(snappedf(rng.randf_range(r[0], r[1]), 0.01), r[0], r[1])
+	for a in ["delay", "rech", "mana", "regen", "cap", "spread"]: _stray(rng, p, a)
 	if rng.randf() < odds.casts: p.casts = 2 + (1 if rng.randf() < 0.25 else 0)
 	if rng.randf() < odds.always: p.always = POT_ALWAYS[rng.randi() % POT_ALWAYS.size()]
 	if rng.randf() < odds.affix: p.affix = AFFIX[rng.randi() % AFFIX.size()]
@@ -426,11 +422,25 @@ static func roll_potential(rng: RandomNumberGenerator, tier: float) -> Dictionar
 	return roll_type(rng, CHAOTIC if rng.randf() < 0.32 - rar * 0.05 else rng.randi() % CHAOTIC, rar)
 
 static func pot_type(p: Dictionary) -> Dictionary:
-	## The base attributes behind a potential, read from its name. Empty for the two everyone starts with.
+	## The base attributes behind a potential, read from its name.
+	for right in [false, true]: var s := starter_potential(right); if p.name == s.name: return s
 	for k in POT_KINDS.size(): if p.name == "%s %s" % [POT_KINDS[k].n, POT_NOUN[p.rar]]: return pot_base(k, p.rar)
 	return {}
 
+static func roll_starter(rng: RandomNumberGenerator, right: bool) -> Dictionary:
+	## The potential somebody wakes up with: as far from its base as a drop from its type, but always with the same slots.
+	var p := starter_potential(right)
+	for a in ["delay", "rech", "mana", "regen", "spread"]: _stray(rng, p, a)
+	return p
+
+static func _stray(rng: RandomNumberGenerator, p: Dictionary, a: String) -> void:
+	var r := pot_range(p, a)
+	if a == "spread": p[a] = snappedf(rng.randf_range(r[0], r[1]), 0.5)
+	elif p[a] is int: p[a] = rng.randi_range(r[0], r[1])
+	else: p[a] = clampf(snappedf(rng.randf_range(r[0], r[1]), 0.01), r[0], r[1])
+
 static func starter_potential(right: bool) -> Dictionary:
+	## The base of the two everyone starts with.
 	if right:
 		return {"name": "Bad Temper", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.3, "rech": 0.9, "mana": 90, "regen": 26, "cap": 3, "spread": 0.0, "always": "", "affix": {}}
 	return {"name": "Latent Spark", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.13, "rech": 0.32, "mana": 110, "regen": 42, "cap": 5, "spread": 1.0, "always": "", "affix": {}}

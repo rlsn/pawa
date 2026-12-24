@@ -1,6 +1,6 @@
 {
 "Spark Bolt": "电火花",
-"A quick, honest bolt of light. Everybody's first power.": "又快又老实的一道光。每个人觉醒的第一个能力。",
+"A quick, honest bolt of light. Many people's first power.": "又快又老实的一道光。很多人觉醒的第一个能力。",
 "Spark Bolt + Trigger": "电火花·触发",
 "Casts the next module wherever it hits.": "命中之处，释放下一个模块。",
 "Spark Bolt + Timer": "电火花·定时",
@@ -1397,5 +1397,6 @@
 "New world, fresh start. Your other worlds are safe.": "新世界，从零开始。你的其他世界不受影响。",
 "Quit": "退出",
 "The game is open in another tab, so this one no longer saves. Reload to go on here.": "游戏已在另一个标签页打开，此页不再保存。刷新即可在这里继续。",
-"Time left": "剩余时间"
+"Time left": "剩余时间",
+"Starts with": "开局"
 }

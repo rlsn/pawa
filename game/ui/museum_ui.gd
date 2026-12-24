@@ -384,14 +384,14 @@ func _pot_list(r: Rect2) -> void:
 
 func _pot_facts(r: Rect2) -> void:
 	var b := _pot(); var x := r.position.x; var y := r.position.y; var st := _starter(); var got := not rolled.is_empty(); var c1 := x + r.size.x * (0.52 if got else 0.62); var c2 := x + r.size.x * 0.78
-	Kit.text(self, Vector2(x, y + 15), Loc.t("Attributes"), 17, Kit.SUN, "head", 0, r.size.x * 0.34); Kit.text(self, Vector2(c1 if not st else r.end.x, y + 15), Loc.t("Base"), 14, Kit.DIM, "bold", 2, 80)
-	if not st: Kit.text(self, Vector2(c2 if got else r.end.x, y + 15), Loc.t("Drops with"), 14, Kit.DIM, "bold", 2, 96)
+	Kit.text(self, Vector2(x, y + 15), Loc.t("Attributes"), 17, Kit.SUN, "head", 0, r.size.x * 0.34); Kit.text(self, Vector2(c1, y + 15), Loc.t("Base"), 14, Kit.DIM, "bold", 2, 80)
+	Kit.text(self, Vector2(c2 if got else r.end.x, y + 15), Loc.t("Starts with") if st else Loc.t("Drops with"), 14, Kit.DIM, "bold", 2, 96)
 	if got: Kit.text(self, Vector2(r.end.x, y + 15), Loc.t("This one"), 14, Mods.RARITY_COLOR[b.rar], "bold", 2, 84)
 	y += 32; var pop := 1.0 - pow(1.0 - clampf(roll_t * 4.0, 0, 1), 3.0)
 	for l in BuildUi.POT_ROWS:
-		if l[1] == "casts" and not st and not got: continue
-		Kit.text(self, Vector2(x, y + 16), Loc.t(l[0]), 16, Kit.DIM, "body", 0, r.size.x * 0.34); Kit.text(self, Vector2(c1 if not st else r.end.x, y + 16), l[2] % b[l[1]], 16, Color.WHITE, "bold", 2, 86)
-		if not st and l[1] != "casts":
+		if l[1] == "casts" and not got: continue
+		Kit.text(self, Vector2(x, y + 16), Loc.t(l[0]), 16, Kit.DIM, "body", 0, r.size.x * 0.34); Kit.text(self, Vector2(c1, y + 16), l[2] % b[l[1]], 16, Color.WHITE, "bold", 2, 86)
+		if l[1] != "casts" and not (st and l[1] == "cap"):
 			var g := Mods.pot_range(b, l[1]); var f: String = l[2].get_slice(" ", 0).replace("/s", "").replace("°", ""); Kit.text(self, Vector2(c2 if got else r.end.x, y + 16), "%s – %s" % [f % g[0], f % g[1]], 15, Kit.DIM, "bold", 2, r.size.x * 0.25 if got else 130.0)
 		if got:
 			var v = rolled[l[1]]; var d: float = (float(v) - float(b[l[1]])) * l[4]; Kit.text(self, Vector2(r.end.x + (1.0 - pop) * 16.0, y + 16), l[2] % v, 17, Color(Color.WHITE if absf(d) < 0.004 else (Kit.MINT if d > 0 else Kit.RED), pop), "bold", 2, r.size.x * 0.21)

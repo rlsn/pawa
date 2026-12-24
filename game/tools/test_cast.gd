@@ -207,6 +207,20 @@ func _init() -> void:
 			if Mods.pot_type(pt) != b: bad += 1
 		if seen.size() < 190: same += 1
 	ok("potential rolls stay in range and know their type", bad, 0); ok("same type, different rolls", same, 0)
-	ok("starters have no type", [Mods.pot_type(Mods.starter_potential(false)), Mods.pot_type(Mods.starter_potential(true))], [{}, {}])
+	_starters()
 	print("modules: ", Mods.order.size(), "  checks: ", n, "  failures: ", fails)
 	quit(1 if fails else 0)
+
+func _starters() -> void:
+	var rng := RandomNumberGenerator.new(); rng.seed = 11
+	# starting powers: different for everybody, about equally strong, with modules anybody may own
+	for right in [false, true]:
+		var want: float = Power.FIRST_DPS[int(right)]; var kinds := {}; var builds := {}; var off := 0; var lo := 1e9; var hi := 0.0; var fell := 0; var base := Mods.starter_potential(right); var t1 := Time.get_ticks_usec()
+		for i in 400:
+			var w := Power.starter(right, rng); var r := w.rate(); lo = minf(lo, r[0]); hi = maxf(hi, r[0]); builds[str(w.slots)] = true
+			if absf(r[0] / want - 1.0) > Power.FIRST_OFF + 0.001 or r[1] < 0.9 or w.pot.cap != base.cap or Mods.pot_type(w.pot) != base: off += 1
+			if w.pot == base: fell += 1
+			for a in ["delay", "rech", "mana", "regen", "spread"]: var g := Mods.pot_range(base, a); if w.pot[a] < g[0] - 0.001 or w.pot[a] > g[1] + 0.001: off += 1
+			for s in w.slots: if s != "": kinds[s] = kinds.get(s, 0) + 1; if Mods.get_mod(s).rar > 1 or Mods.get_mod(s).get("hidden", false): off += 1
+		print("starters ", "right" if right else "left", ": %d builds, %d-%d damage per second, %d fell back, %d us each  " % [builds.size(), lo, hi, fell, (Time.get_ticks_usec() - t1) / 400], kinds)
+		ok("starters are fair", off, 0); ok("starters differ", builds.size() > 30 and fell < 4, true); ok("every first shot turns up", Power.FIRST_SHOTS[int(right)].filter(func(s): return not kinds.has(s)), [])
