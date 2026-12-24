@@ -140,7 +140,7 @@ func kill(e: Enemy, by: int) -> void:
 	e.dead = true
 	var got := Loot.boss(rng, e.type, Geo.boss_level(e.type), Game.sig_left(e.type)) if e.boss else Loot.enemy(rng, e.def, e.level, e.elite, e.deck, dry)
 	if Game.practice: got = {"items": [], "gold": 0, "module": false}
-	var wx := Weather.I.at(e.global_position); var items: Array = got.items; var gold := int(got.gold * wx.get("gold", 1.0) * (1.0 if e.boss else EnemyDB.heft("gold", e.type, e.level))) * (2 if e.restored else 1)
+	var wx := Weather.I.at(e.global_position); var items: Array = got.items; var gold := int(got.gold * wx.get("gold", 1.0) * (1.0 if e.boss else EnemyDB.heft("gold", e.type, e.level, e.home))) * (2 if e.restored else 1)
 	if wx.has("restore") and not e.boss and not e.restored and e.def.ai != "bomb" and randf() < wx.restore: _restore(e)
 	if not e.boss: dry = 0.0 if got.module else dry + Loot.worth(e.def)
 	if e.def.get("split", false) and e.rig.k > 0.7 and e.level >= 0:

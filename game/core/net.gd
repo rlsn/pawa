@@ -128,6 +128,7 @@ func leave() -> void:
 	peers.clear()
 
 func _drop(reason: String, refused := false) -> void:
+	if held: forget()      # still building the world: there is nothing to come back to
 	var gone := peers.keys(); var was := online
 	leave()
 	if was and not last.is_empty(): tries = 0; retry_t = RETRY[0]; by_hand = false

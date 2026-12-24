@@ -107,6 +107,8 @@ const scenes = {
   },
   async maps() {
     // A opens a room on a random map, and B, who has the classic one, comes in while things are happening there.
+    // First B loses the line in the middle of building, and must end up at the title, with nothing pulling it back later.
+    const [first] = await A.do('open_map'); await newest(B, () => B.do('try_map', first)); cut(B); const e = await B.do('after'); check('a line lost while building leads back to the title for good', same(e, [false, false, false, true, true, false]), e);
     const [room, map] = await A.do('open_map'); check('a room on a random map', map > 0, map); await A.do('go', 10, 440); await A.do('spawn', 4);
     const got = B.do('join_map', room); await sleep(1500); await A.do('spawn', 2); check('B builds the same map', await got === map);
     const [a, b] = await Promise.all([A.do('land'), B.do('land')]); check('to the last stone', same(a, b), [a, b]);

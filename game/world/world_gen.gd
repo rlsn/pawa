@@ -30,6 +30,7 @@ var poi: Array = []
 var frame := Transform3D()
 var cone := Vector2(452, -372)         # the volcano
 var peak := Vector2(493, -800)         # the middle of Mount Overtime
+var pad_at := Vector2.INF              # the foot of the way up Mount Overtime, there as well
 var hole := Vector2.INF                # the way down to The Backlog, on a map that is not the classic one
 var ok := PackedByteArray()            # ground that can be walked to without crossing a harder region
 var share := {}                        # region -> how much of it that is
@@ -83,11 +84,12 @@ func mark() -> int:
 
 func _roomy(b: int) -> Vector2:
 	## The spot in a region with the most space around it, for a mountain.
-	var q := Geo.sector(b); var best := Vector2.ZERO; var bd := -1e9; var t: Vector2 = Geo.town(b).p; var a: Vector2 = Geo.arena_in(b).p
+	var lines := _edges(); var q := Geo.sector(b); var best := Vector2.ZERO; var bd := -1e9; var t: Vector2 = Geo.town(b).p; var a: Vector2 = Geo.arena_in(b).p
 	for i in range(1, 24):
 		for j in range(1, 8):
 			var an := deg_to_rad(lerpf(q[0], q[1], i / 24.0)); var r := lerpf(q[2], q[3], j / 8.0); var p := Vector2(cos(an), sin(an)) * r
 			var d := minf(minf(p.distance_to(t), p.distance_to(a)), minf(minf(i, 24 - i) / 24.0 * deg_to_rad(q[1] - q[0]) * r, minf(r - q[2], q[3] - r) + 70.0) * 1.5); d = minf(d, p.distance_to(Geo.CITY) - Geo.CITY_R)
+			for e in lines: d = minf(d, p.distance_to(Geometry2D.get_closest_point_to_segment(p, e[0], e[1])))
 			if d > bd: bd = d; best = p
 	return best
 
@@ -209,7 +211,8 @@ func _flats_final() -> void:
 	for a in Geo.ARENAS:
 		if a.boss != "algorithm": _flat(a.p, a.r, 14.0, flat_h[a.boss])
 
-func _roads() -> void:
+func _edges() -> Array:
+	## From where to where the roads run.
 	var T := Geo.TOWNS
 	var A := Geo.ARENAS
 	var c := Geo.CITY
@@ -219,6 +222,10 @@ func _roads() -> void:
 	for k in T.size() - 1: edges.append([T[k].p, T[k + 1].p])          # the high road, one level at a time
 	edges.append([T[0].p, T[2].p]); edges.append([T[-1].p, gate.call(T[-1].p - c)]); edges.append([A[-2].p, gate.call(A[-2].p - c)])
 	for a in A: if a.boss != "algorithm": edges.append([Geo.town(a.b).p, a.p])
+	return edges
+
+func _roads() -> void:
+	var edges := _edges()
 	var rh := PackedFloat32Array(); rh.resize(N * N)
 	var rdist := PackedFloat32Array(); rdist.resize(N * N); rdist.fill(999.0)
 	for e in edges:
@@ -517,6 +524,11 @@ func _towns() -> void:
 			return true
 		# shop on the main crossing
 		var sd := Vector2.from_angle(a0 + PI * 0.25)
+		if not classic:      # the corner that the roads out of town leave free
+			var bd := -1.0; var way := sd
+			for q in 4:
+				var e := way.rotated(q * PI * 0.5); var w := e.orthogonal() * 8.0; var d := [e * 22.0, e * 22.0 + w, e * 22.0 - w, e * 27.0].map(func(o): return rd_at(c.x + o.x, c.y + o.y)).min() as float
+				if d > bd: bd = d; sd = e
 		var sp: Vector2 = c + sd * 22.0
 		shop(sp.x, h, sp.y, atan2(-sd.x, -sd.y), t.shop, t.b)
 		placed.append(sp); placed.append(sp + sd.orthogonal() * 8); placed.append(sp - sd.orthogonal() * 8)
@@ -586,9 +598,22 @@ func _arenas() -> void:
 				"bluescreen": part("box", Vector3(0, hh * 0.5, 0), Vector3(2.2, hh, 2.2), Color("141834"), 0, 0, Vector3.ZERO, true); part("box", Vector3(0, hh + 0.15, 0), Vector3(2.4, 0.3, 2.4), pick([Color("3dd8f5"), Color("ff3d9a")]), K.NEON, 1)
 				"hermit": part("box", Vector3(0, hh * 0.4, 0), Vector3(1.0, hh, 1.0), Color("a8845c"), 0, 0, Vector3(rng.randf_range(-0.15, 0.15), 0, rng.randf_range(-0.15, 0.15)), true)
 
+func _aside(c: Vector2, off: Vector2, r: float, around := [Vector2.ZERO]) -> Vector2:
+	## Landmarks were placed by hand beside their town or arena on the classic map. Elsewhere the roads leave in other directions, so
+	## they walk around it until nothing is in the way. Returns how far they had to move. around: other parts that need room too.
+	if classic: return Vector2.ZERO
+	for k in 36:
+		var o := off.rotated((k + 1) / 2 * (1 if k % 2 else -1) * TAU / 36.0)
+		if around.all(func(q): return _spare(c + o + q, r)): return o - off
+	return Vector2.ZERO
+func _spare(p: Vector2, r: float) -> bool:
+	if rd_at(p.x, p.y) < r + 9.0 or hat(p.x, p.y) < 1.2 or p.distance_to(Geo.CITY) < Geo.CITY_R + r: return false
+	if blk[clampi(int((p.y + Geo.HALF) / 2), 0, M - 1) * M + clampi(int((p.x + Geo.HALF) / 2), 0, M - 1)]: return false
+	return Geo.TOWNS.all(func(t): return p.distance_to(t.p) > t.r + 2.0) and Geo.ARENAS.all(func(a): return p.distance_to(a.p) > a.r + r)
+
 func _landmarks() -> void:
 	# --- forest: the hollow giant, visible from anywhere in the biome
-	var p: Vector2 = Geo.arena("oldgrowth").p + Vector2(-96, 40)
+	var p: Vector2 = Geo.arena("oldgrowth").p + Vector2(-96, 40); p += _aside(Geo.arena("oldgrowth").p, Vector2(-96, 40), 12.0)
 	at(p.x, hat(p.x, p.y) - 2, p.y)
 	part("cyl", Vector3(0, 32, 0), Vector3(15, 68, 15), Color("5f4433"), 0, 0, Vector3.ZERO, true)
 	for k in 7:
@@ -597,15 +622,16 @@ func _landmarks() -> void:
 		part("sphere", Vector3(cos(a) * 21, 60 + (k % 3) * 9, sin(a) * 21), Vector3(33, 21, 33), Color("2f7a4a").lightened(0.05 * (k % 3)))
 	part("sphere", Vector3(0, 82, 0), Vector3(42, 26, 42), Color("47a05c"))
 	# --- toxic: cooling towers and a stack
+	var by := _aside(Geo.arena("meltdown").p, Vector2(-10, -92), 14.0, [Vector2(-48, -8), Vector2(0, 8), Vector2(48, -8)])
 	for k in 3:
-		var q: Vector2 = Geo.arena("meltdown").p + Vector2(-58 + k * 48, -100 + (k % 2) * 16)
+		var q: Vector2 = Geo.arena("meltdown").p + Vector2(-58 + k * 48, -100 + (k % 2) * 16) + by
 		at(q.x, hat(q.x, q.y) - 2, q.y)
 		part("tower", Vector3(0, 24, 0), Vector3(34, 50, 34), Color("b9b6a8"))
 		collide(Vector3(0, 24, 0), Vector3(26, 50, 26))
 		part("cyl", Vector3(0, 46, 0), Vector3(23, 0.6, 23), Color("a6ff4d"), K.NEON, 0.8)
 		add_poi("steam", Vector3(q.x, hat(q.x, q.y) + 47, q.y), {})
 	# --- snow: crashed satellite dish and a radio mast on a peak
-	p = Geo.arena("abszero").p + Vector2(84, 30)
+	p = Geo.arena("abszero").p + Vector2(84, 30); p += _aside(Geo.arena("abszero").p, Vector2(84, 30), 14.0)
 	at(p.x, hat(p.x, p.y), p.y, 0.6)
 	part("cone", Vector3(0, 15, 0), Vector3(44, 12, 44), Color("e6ecf5"), 0, 0, Vector3(2.4, 0, 0.3))
 	part("cyl", Vector3(0, 6, 6), Vector3(4, 16, 4), Color("8a93a5"), 0, 0, Vector3(0.4, 0, 0), true)
@@ -619,7 +645,7 @@ func _landmarks() -> void:
 	if classic: add_poi("chest", Vector3(pk.x + 3, hat(pk.x + 3, pk.y), pk.y), {"k": 2, "sure": true})
 	else: _summit(pk, ph)
 	# --- desert: world's largest donut
-	p = Geo.town(Geo.B.DESERT).p + Vector2(40, 72)
+	p = Geo.town(Geo.B.DESERT).p + Vector2(40, 72); p += _aside(Geo.town(Geo.B.DESERT).p, Vector2(40, 72), 6.0)
 	at(p.x, hat(p.x, p.y), p.y, 0.5)
 	part("cyl", Vector3(0, 6, 0), Vector3(1.4, 14, 1.4), Color("d8d8d8"), 0, 0, Vector3.ZERO, true)
 	for k in 18:
@@ -627,7 +653,7 @@ func _landmarks() -> void:
 		part("sphere", Vector3(cos(a) * 7, 20 + sin(a) * 7, 0), Vector3(5.4, 5.4, 5.0), Color("c98a4b"))
 		part("sphere", Vector3(cos(a) * 7, 20 + sin(a) * 7, 0.9), Vector3(4.9, 4.9, 4.4), Color("ff7ab8"), K.NEON, 0.35)
 	# --- island: lighthouse and ferris wheel
-	p = Geo.town(Geo.B.ISLAND).p + Vector2(62, 34)
+	p = Geo.town(Geo.B.ISLAND).p + Vector2(62, 34); p += _aside(Geo.town(Geo.B.ISLAND).p, Vector2(62, 34), 5.0)
 	var ly := maxf(hat(p.x, p.y), 1.0)
 	_flat(p, 9, 14, ly)
 	at(p.x, ly - 1, p.y)
@@ -635,7 +661,7 @@ func _landmarks() -> void:
 	part("cyl", Vector3(0, 29, 0), Vector3(3.4, 3, 3.4), Color("ffe9a0"), K.NEON, 1)
 	part("cone", Vector3(0, 31.5, 0), Vector3(5, 2.4, 5), Color("e8463a"))
 	add_poi("lighthouse", Vector3(p.x, ly + 28, p.y), {})
-	p = Geo.town(Geo.B.ISLAND).p + Vector2(-58, 44)
+	p = Geo.town(Geo.B.ISLAND).p + Vector2(-58, 44); p += _aside(Geo.town(Geo.B.ISLAND).p, Vector2(-58, 44), 8.0)
 	var fy := maxf(hat(p.x, p.y), 1.0)
 	_flat(p, 10, 14, fy)
 	add_poi("ferris", Vector3(p.x, fy + 17, p.y), {})
@@ -644,22 +670,23 @@ func _landmarks() -> void:
 		for q in [-1, 1]: part("box", Vector3(q * 4.5, 8, s * 2.4), Vector3(0.6, 19, 0.6), Color("f2f2f2"), 0, 0, Vector3(0, 0, q * 0.5))
 	# --- plains: wind turbines
 	for q: Vector2 in [Vector2(-130, 330), Vector2(-165, 390), Vector2(120, 380), Vector2(150, 440), Vector2(110, 640), Vector2(135, 530)]:
+		q += _aside(Geo.TOWNS[0].p, q - Geo.TOWNS[0].p, 4.0)
 		at(q.x, hat(q.x, q.y), q.y)
 		part("cyl", Vector3(0, 17, 0), Vector3(1.8, 36, 1.8), Color("f3f6fa"), 0, 0, Vector3.ZERO, true)
 		add_poi("turbine", Vector3(q.x, hat(q.x, q.y) + 35, q.y), {"yaw": 0.4})
 	# --- graveyard: the gold watch you get for forty years of service
-	p = Geo.town(Geo.B.GRAVE).p + Vector2(-96, -60)
+	p = Geo.town(Geo.B.GRAVE).p + Vector2(-96, -60); p += _aside(Geo.town(Geo.B.GRAVE).p, Vector2(-96, -60), 12.0)
 	at(p.x, hat(p.x, p.y), p.y, 0.7)
 	part("box", Vector3(0, 2, 0), Vector3(16, 6, 8), Color("8a8494"), 0, 0, Vector3.ZERO, true); part("cyl", Vector3(0, 19, 0), Vector3(26, 5, 26), Color("d9a83a"), 0, 0, Vector3(PI / 2, 0, 0)); part("cyl", Vector3(0, 19, 0.4), Vector3(22, 5, 22), Color("fff6dc"), K.NEON, 0.35, Vector3(PI / 2, 0, 0))
 	part("cyl", Vector3(0, 34.5, 0), Vector3(3, 5, 3), Color("d9a83a")); collide(Vector3(0, 19, 0), Vector3(18, 24, 5))
 	for k in 12: var a := k * TAU / 12; part("box", Vector3(cos(a) * 9.2, 19 + sin(a) * 9.2, 2.9), Vector3(0.7, 1.8 if k % 3 == 0 else 1.0, 0.3), Color("2a2238"), 0, 0, Vector3(0, 0, a + PI / 2))
 	part("box", Vector3(1.6, 21.6, 3.0), Vector3(0.6, 7, 0.3), Color("2a2238"), 0, 0, Vector3(0, 0, -0.55)); part("box", Vector3(-2.4, 20.6, 3.0), Vector3(0.7, 5.4, 0.3), Color("2a2238"), 0, 0, Vector3(0, 0, 0.95))
 	# --- meadows: a gate you could fly through, and a pagoda
-	p = Geo.town(Geo.B.ZEN).p + Vector2(74, 74)
+	p = Geo.town(Geo.B.ZEN).p + Vector2(74, 74); p += _aside(Geo.town(Geo.B.ZEN).p, Vector2(74, 74), 4.0, [Vector2(-7.8, 7.8), Vector2.ZERO, Vector2(7.8, -7.8)])
 	at(p.x, hat(p.x, p.y) - 1, p.y, PI * 0.25)
 	for s in [-1, 1]: part("cyl", Vector3(s * 11, 13, 0), Vector3(2.4, 28, 2.4), Color("d8402e"), 0, 0, Vector3.ZERO, true); part("cyl", Vector3(s * 11, 0.8, 0), Vector3(3.4, 2.6, 3.4), Color("2a2a33"))
 	part("box", Vector3(0, 27.5, 0), Vector3(33, 2.0, 3.0), Color("d8402e"), 0, 0, Vector3.ZERO, true); part("box", Vector3(0, 29.2, 0), Vector3(37, 1.4, 3.8), Color("2a2a33"), 0, 0, Vector3.ZERO, true); part("box", Vector3(0, 21.5, 0), Vector3(25, 1.6, 1.8), Color("d8402e"), 0, 0, Vector3.ZERO, true); part("box", Vector3(0, 24.4, 0), Vector3(3.0, 4.0, 0.8), Color("ffd23f"), K.NEON, 0.4)
-	p = Geo.arena("innerpeace").p + Vector2(20, 104)
+	p = Geo.arena("innerpeace").p + Vector2(20, 104); p += _aside(Geo.arena("innerpeace").p, Vector2(20, 104), 8.0)
 	at(p.x, hat(p.x, p.y) - 1, p.y, 0.3)
 	for k in 5:
 		var w := 17.0 - k * 2.5; part("box", Vector3(0, 3.0 + k * 6.6, 0), Vector3(w * 0.7, 6.6, w * 0.7), Color("f6efe2"), K.WINDOWS, 0.7, Vector3.ZERO, true); part("cone", Vector3(0, 7.4 + k * 6.6, 0), Vector3(w * 1.5, 3.2, w * 1.5), Color("b8433a"))
@@ -667,12 +694,12 @@ func _landmarks() -> void:
 	# --- the crunch: a mouthful of fire, smoke, and a deadline
 	at(cone.x, hat(cone.x, cone.y), cone.y); part("cyl", Vector3(0, 2.0, 0), Vector3(44, 1.0, 44), Color("ff6a1f"), K.NEON, 1)
 	add_poi("steam", Vector3(cone.x, hat(cone.x, cone.y) + 20, cone.y), {})
-	p = Geo.town(Geo.B.LAVA).p + Vector2(-84, 30)
+	p = Geo.town(Geo.B.LAVA).p + Vector2(-84, 30); p += _aside(Geo.town(Geo.B.LAVA).p, Vector2(-84, 30), 7.0)
 	at(p.x, hat(p.x, p.y) - 1, p.y, 1.9)
 	part("box", Vector3(0, 17, 0), Vector3(9, 36, 9), Color("3a2f30"), 0, 0, Vector3.ZERO, true); part("box", Vector3(0, 36.4, 0), Vector3(11, 2.0, 11), Color("2b2426"), 0, 0, Vector3.ZERO, true)
 	for s in [0.0, PI / 2, PI, -PI / 2]: at(p.x, hat(p.x, p.y) - 1, p.y, 1.9 + s); part("cyl", Vector3(0, 29, 4.4), Vector3(7, 0.6, 7), Color("ff8a3d"), K.NEON, 1, Vector3(PI / 2, 0, 0)); part("box", Vector3(0, 30.4, 4.9), Vector3(0.5, 3.0, 0.2), Color("1b1416")); part("box", Vector3(-0.7, 29.6, 4.9), Vector3(0.5, 2.0, 0.2), Color("1b1416"), 0, 0, Vector3(0, 0, 0.9))
 	# --- the flats: what you came for is not here, in letters twenty metres high
-	p = Geo.town(Geo.B.VOID).p + Vector2(96, 20)
+	p = Geo.town(Geo.B.VOID).p + Vector2(96, 20); p += _aside(Geo.town(Geo.B.VOID).p, Vector2(96, 20), 6.0, range(-2, 3).map(func(k): return Vector2(0, k * 11.0).rotated(-0.2)))
 	at(p.x, hat(p.x, p.y), p.y, -PI * 0.5 + 0.2)
 	for g in 3:
 		var o := (g - 1) * 17.0
@@ -696,7 +723,8 @@ func _landmarks() -> void:
 		if o.distance_to(Geo.CITY) < Geo.CITY_R + 12 or r[3] < 75 or r[4] < 75: continue
 		var v := rng.randf()
 		var side := 1.0 if rng.randf() < 0.5 else -1.0
-		if v < 0.10: billboard(o.x + n.x * 15 * side, o.y + n.y * 15 * side, atan2(-n.x * side, -n.y * side) + 0.5)
+		if v < 0.10 and not classic and rd_at(o.x + n.x * 15 * side, o.y + n.y * 15 * side) < 12.0: pass      # another road runs there
+		elif v < 0.10: billboard(o.x + n.x * 15 * side, o.y + n.y * 15 * side, atan2(-n.x * side, -n.y * side) + 0.5)
 		elif v < 0.5: lamp(o.x + n.x * 6.6 * side, o.y + n.y * 6.6 * side, atan2(-n.x * side, -n.y * side))
 		elif v < 0.72: prop("car", o.x + n.x * 2.4 * side, o.y + n.y * 2.4 * side, fposmod(atan2(d.x, d.y) + rng.randf_range(-0.5, 0.5), TAU))
 		elif v < 0.78: 
@@ -712,6 +740,7 @@ func _summit(pk: Vector2, top: float) -> void:
 		var d := q.distance_to(pk) + (top - h) * 0.25
 		if d < bd: bd = d; foot = q
 	if foot == Vector2.INF: return
+	pad_at = foot
 	var up := Vector3(pk.x + 5.0, top + 3.0, pk.y); add_poi("ledge", up, {}); add_poi("chest", up + Vector3(2.0, 0, 0), {"k": 2, "sure": true})
 	add_poi("pad", _g(foot), {"v": sqrt(48.0 * (up.y - hat(foot.x, foot.y) + 20.0)), "sign": "TO THE SUMMIT"})
 
@@ -756,6 +785,7 @@ func _walkable() -> bool:
 func _g(p: Vector2) -> Vector3: return Vector3(p.x, hat(p.x, p.y), p.y)
 
 func _open(p: Vector2, margin := 0.0) -> bool:
+	if p.distance_to(hole) < 9.0 or p.distance_to(pad_at) < 5.0: return false
 	if hat(p.x, p.y) < 1.2 or rd_at(p.x, p.y) < 9 + margin: return false
 	if biome_at(p.x, p.y) == Geo.B.LAVA and hat(p.x, p.y) < Geo.LAVA_Y + 1.0: return false
 	if p.distance_to(Geo.CITY) < Geo.CITY_R + 6 + margin: return false
@@ -776,7 +806,7 @@ func _wild() -> void:
 		tries += 1
 		var p := Vector2(rng.randf_range(-1090, 1090), rng.randf_range(-1090, 1090))
 		if p.length() > 1090 or not _open(p, 22 if tries < 30000 else 10) or slope(p) > (3.5 if tries < 30000 else 6.0) or have.get(biome_at(p.x, p.y), 0) >= 9 or not walks(p): continue
-		var room := p.distance_to(hole) > 60.0
+		var room := p.distance_to(hole) > 60.0 and p.distance_to(pad_at) > 32.0
 		for c in camps: if c.distance_to(p) < (105 if tries < 30000 else 84): room = false; break
 		if not room: continue
 		camps.append(p)
@@ -867,7 +897,7 @@ func _wild() -> void:
 				10: type = "glitch" if v < 0.075 + dn * 0.16 else ("window" if v < 0.115 else ("server" if v < 0.135 else ""))
 				5: type = "palm" if v < 0.14 + dn * 0.15 else ("bush" if v < 0.22 else ("rock" if v < 0.24 else ""))
 			if type == "" or (sl > 7.0 and type != "rock") or not _open(p): continue
-			var near := p.distance_to(hole) < 9.0
+			var near := false
 			for c in camps: if c.distance_to(p) < 14: near = true; break
 			if not near: prop(type, p.x, p.y, -1, sc * (1.5 if type == "rock" and rng.randf() < 0.2 else 1.0), h - 0.15)
 

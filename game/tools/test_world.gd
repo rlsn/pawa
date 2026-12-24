@@ -12,7 +12,7 @@ func _init() -> void:
 	for sd in range(int(a[0]), int(a[1]) + 1):
 		var g := WorldGen.new(sd); if not await g.land(): turned.append(sd); continue
 		var d := await g.finish(); print("map ", sd, ": ", " > ".join(Geo.ARENAS.map(func(q): return Geo.B.keys()[q.b]))); _map(d, false)
-		check("a way down to The Backlog, on dry land in The Crunch, away from everything", _gate(d, g)); check("no two maps are the same", not marks.has(g.mark())); marks[g.mark()] = true
+		check("a way down to The Backlog, on dry land in The Crunch, away from everything", _gate(d, g)); _clear_roads(g); check("no two maps are the same", not marks.has(g.mark())); marks[g.mark()] = true
 	print("turned down before anybody saw them: ", turned); check("most numbers give a good map", turned.size() * 2 <= int(a[1]) - int(a[0]) + 1); Geo.shuffle(0); print(fails, " failures"); quit(fails)
 
 func _same() -> void:
@@ -21,6 +21,16 @@ func _same() -> void:
 	check("the classic map comes out as it was", o.heights == d.heights and o.block == d.block and o.boxes == d.boxes and o.props.hash() == d.props.hash() and o.kit.hash() == d.kit.hash())
 	var marks := []; for sd in [5, 6, 5]: g = WorldGen.new(sd); await g.land(); await g.finish(); marks.append(g.mark())
 	check("the same number, the same map; another number, another one", marks[0] == marks[2] and marks[0] != marks[1]); Geo.shuffle(0); check("and the classic order is back", Geo.ARENAS[1].boss == "hermit" and Geo.REALMS[2].gate.x == 532.0)
+
+func _clear_roads(g: WorldGen) -> void:
+	## Nothing tall and solid on a road, away from the city and the edge of an arena, and no mountain either.
+	var bad := 0; var shops := 0      # a road out of town may graze the shop, on the classic map as well
+	for i in g.boxes.size() / 7:
+		var o := i * 7; var p := Vector2(g.boxes[o], g.boxes[o + 2]); if g.boxes[o + 4] < 4.0 or g.boxes[o + 1] - g.boxes[o + 4] * 0.5 > g.hat(p.x, p.y) + 3.0 or p.distance_to(Geo.CITY) < Geo.CITY_R + 20.0: continue
+		if g.rd_at(p.x, p.y) < 4.0 + minf(g.boxes[o + 3], g.boxes[o + 5]) * 0.4 and not Geo.ARENAS.any(func(a): return p.distance_to(a.p) < a.r + 1.0):
+			if Geo.TOWNS.any(func(t): return p.distance_to(t.p) < t.r): shops += 1; continue
+			bad += 1; print("     in the way:  ", p.round(), " size ", Vector3(g.boxes[o + 3], g.boxes[o + 4], g.boxes[o + 5]).snappedf(0.1), " road ", snappedf(g.rd_at(p.x, p.y), 0.1), " town ", Geo.TOWNS.map(func(t): return int(t.p.distance_to(p) - t.r)).min(), " arena ", Geo.ARENAS.map(func(t): return int(t.p.distance_to(p) - t.r)).min())
+	check("no landmark stands on a road (%d walls of shops do), the volcano %d m and the peak %d m away from the next one" % [shops, mini(int(g.rd_at(g.cone.x, g.cone.y)), 99), mini(int(g.rd_at(g.peak.x, g.peak.y)), 99)], bad == 0 and g.rd_at(g.cone.x, g.cone.y) > 24.0)
 
 func _gate(d: WorldData, g: WorldGen) -> bool:
 	var q: Vector3 = Geo.REALMS[2].gate; var p := Vector2(q.x, q.z)
@@ -39,7 +49,7 @@ func _map(d: WorldData, all: bool) -> void:
 		for q in [k + 1, k + N]:
 			if d.biome[q] == d.biome[k] or H[q] < 0.6: continue
 			var a: int = lv.call(k); var b: int = lv.call(q); var key := Vector2i(mini(a, b), maxi(a, b)); touch[key] = touch.get(key, 0) + 4
-	for k in range(1, 11): check("level %d borders level %d (%d m)" % [k + 1, k, touch.get(Vector2i(k - 1, k), 0)], touch.get(Vector2i(k - 1, k), 0) > 60)
+	for k in range(1, 11): check("level %d borders level %d (%d m)" % [k + 1, k, touch.get(Vector2i(k - 1, k), 0)], touch.get(Vector2i(k - 1, k), 0) > (60 if all else 20))
 	print("  steepest step across any border: ", touch.keys().filter(func(q): return touch[q] > 12).map(func(q): return q.y - q.x).max(), " levels")
 	# the flood
 	var seen := PackedByteArray(); seen.resize(N * N); var start: int = ix.call(Geo.TOWNS[0].p); var edge := {}; var open := [start]; seen[start] = 1

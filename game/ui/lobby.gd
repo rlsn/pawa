@@ -217,7 +217,7 @@ func _row(q: Rect2, r: Dictionary, a: float, i: int) -> void:
 	# which bosses are down, in the order you meet them
 	var nb := Geo.ARENAS.size(); var bw := 16.0; var bx := rx - 88 - nb * bw; var n := 0
 	for b in nb: n += int(Geo.ARENAS[b].boss in r.bosses)
-	for b in nb: var dn: bool = Geo.ARENAS[b].boss in r.bosses if not r.get("rnd", false) else b < n; Kit.stop(m, Vector2(bx + b * bw + 8, q.position.y + 23), 6.0, Color(Kit.SUN if dn else Color("6b6780"), al), 1.0 if dn else 0.0)
+	for b in nb: var dn: bool = Geo.ARENAS[b].boss in r.bosses if Geo.map == 0 and not r.get("rnd", false) else b < n; Kit.stop(m, Vector2(bx + b * bw + 8, q.position.y + 23), 6.0, Color(Kit.SUN if dn else Color("6b6780"), al), 1.0 if dn else 0.0)
 	Kit.text(m, Vector2(bx, q.position.y + 50), Loc.f("Bosses {0} / {1}", [n, nb]), 13, Color(Kit.DIM, al), "bold")
 	var lv := int(r.asc); var ac := Asc.color(lv); var ax := bx - 62; Kit.box(m, Rect2(ax, q.position.y + 10, 42, 26), Kit.q(Color(ac, al)), Color(0, 0, 0, 0), 0, 8); Kit.text(m, Vector2(ax + 21, q.position.y + 30), str(lv), 18, Color(Kit.INK, al), "num", 1); Kit.text(m, Vector2(ax + 21, q.position.y + 50), Loc.t("Ascension"), 13, Color(Kit.DIM, al), "bold", 1, 70)
 	Kit.text(m, q.position + Vector2(60, 29), str(r.name), 19, Color(1, 1, 1, al), "bold", 0, ax - q.position.x - 84); Kit.text(m, q.position + Vector2(60, 51), Loc.f("Host: {0}", [r.host]) + ("   " + Loc.t("Random map") if r.get("rnd", false) else ""), 14, Color(Kit.DIM, al), "body", 0, ax - q.position.x - 84)

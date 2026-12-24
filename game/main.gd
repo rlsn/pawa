@@ -33,8 +33,9 @@ func _dummies() -> void:
 
 func start(mode: String, code: String) -> void:
 	if _busy: return
-	if mode == "practice": Net.leave(); _begin(); return      # a room may still be answering. On whatever map is there
-	if mode == "solo": Net.leave(); Game.world = await _ground(Game.world, Game.worlds.all.has(Game.world)); _begin(); return
+	Net.leave(); Net.forget()      # a room may still be answering
+	if mode == "practice": _begin(); return      # on whatever map is there
+	if mode == "solo": Game.world = await _ground(Game.world, Game.worlds.all.has(Game.world)); _begin(); return
 	var o: Dictionary = ui.menu.lobby.opts(mode, code)
 	if o.has("new"): o.new.world = await _ground(o.new.world, Game.worlds.all.has(o.new.world))
 	Net.join(Net.default_url(), code if mode == "join" else "", Game.pname, Game.color, o)
@@ -72,7 +73,7 @@ func _joined() -> void:
 	if not Game.playing:
 		if Worlds.map_of(Net.world) != Geo.map:      # the others are playing already. What they say meanwhile waits
 			var w := Net.world; Net.held = true; await _ground(w, true); Net.held = false
-			if not Net.online or Net.world != w: ui.show_title(); ui.say(Loc.t("Connection lost"), true); return
+			if not Net.online or Net.world != w: Net.leave(); Net.forget(); ui.show_title(); ui.say(Loc.t("Connection lost"), true); return
 		back = Game.enter_room_world(Net.world); _begin()
 	elif Net.by_hand: ui.close_all()
 	Game.enter_room()

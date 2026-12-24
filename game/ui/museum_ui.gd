@@ -307,12 +307,12 @@ func _mon_facts(r: Rect2) -> void:
 			y += 36
 		y += 6
 	y = _head(x, y, Loc.t("Attributes"))
-	y = _row(r, y, Loc.t("Health"), Loc.t("Endless") if id == "dummy" else str(int(d.hp * Enemy.ramp(Geo.LEVEL[d.b[0]] * 0.85 + 0.2) * (3.2 if el else 1.0))), EnemyDB.ELITE[elite].c.lightened(0.3) if el else Color.WHITE)
+	y = _row(r, y, Loc.t("Health"), Loc.t("Endless") if id == "dummy" else str(int(d.hp * EnemyDB.heft("hp", id, Geo.LEVEL[d.b[0]] * 0.85 + 0.2) * Enemy.ramp(Geo.LEVEL[d.b[0]] * 0.85 + 0.2) * (3.2 if el else 1.0))), EnemyDB.ELITE[elite].c.lightened(0.3) if el else Color.WHITE)
 	if id != "dummy":
 		if el: y = _row(r, y, Loc.t("Damage"), "+25%", EnemyDB.ELITE[elite].c.lightened(0.3))
 		y = _row(r, y, Loc.t("Speed"), Loc.t("Does not move") if d.sp <= 0.0 else Loc.f("{0} m/s", ["%.1f" % d.sp]))
 		y = _row(r, y, Loc.t("Level"), str(Geo.LEVEL[d.b[0]] + 1)); y = _row(r, y, Loc.t("Attacks from"), Loc.f("{0} m away", [str(d.rng[1])])); y = _row(r, y, Loc.t("Warning before a hit"), "%.2f s" % d.wind)
-		var c := [0.75, 1.25].map(func(m): return maxi(int(d.gold * 0.34 * (3.0 if el else 1.0) * m), 1)); y = _row(r, y, Loc.t("Coins"), str(c[0]) if c[0] == c[1] else "%d–%d" % c, Kit.SUN)
+		var c := [0.75, 1.25].map(func(m): return maxi(int(d.gold * EnemyDB.heft("gold", id, Geo.LEVEL[d.b[0]] * 0.85 + 0.2) * 0.34 * (3.0 if el else 1.0) * m), 1)); y = _row(r, y, Loc.t("Coins"), str(c[0]) if c[0] == c[1] else "%d–%d" % c, Kit.SUN)
 		y = _row(r, y, Loc.t("Seen in"), "")
 		y -= 25; var bx := r.end.x
 		for b in d.b.slice(0, 3): var w := minf(Kit.width(Loc.t(Geo.BIOME_NAME[b]), 14, "bold") + 16, r.size.x * 0.34); bx -= w; Kit.box(self, Rect2(bx, y, w, 22), Color(Geo.BIOME_COLOR[b], 0.24), Color(0, 0, 0, 0), 0, 7); Kit.text(self, Vector2(bx + w * 0.5, y + 16), Loc.t(Geo.BIOME_NAME[b]), 14, Geo.BIOME_COLOR[b].lightened(0.4), "bold", 1, w - 12); bx -= 5

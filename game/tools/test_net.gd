@@ -24,6 +24,8 @@ func do_join(code: String) -> int:
 func do_open_map() -> Array:
 	## Back to the title, and a room on a random map from there.
 	var m := get_parent(); m.to_title(); await wait(0.3); m.ui.menu.lobby.fresh_map = true; m.ui.menu.lobby.from = ""; m.start("host", ""); await _in(); return [Net.room, Geo.map]
+func do_try_map(code: String) -> bool: var m := get_parent(); m.to_title(); await wait(0.3); m.start("join", code); return await _until(func(): return m._busy)
+func do_after() -> Array: await wait(1.0); await _until(func(): return not get_parent()._busy); await wait(3.5); return [Game.playing, Net.online, Net.retrying(), Net.last.is_empty(), get_parent().ui.in_title(), get_parent().ui.loading.visible]
 func do_join_map(code: String) -> int: var m := get_parent(); m.to_title(); await wait(0.3); m.start("join", code); await _in(); return Geo.map
 func _in() -> void:
 	while not (Net.online and Game.playing and not get_parent()._busy): await wait(0.1)
