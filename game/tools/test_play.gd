@@ -159,7 +159,7 @@ func s_editor() -> void:
 		calm(); Game.gold = w; var e := still("thug", P.global_position + Vector3(0, 0.1, -9)); await ticks(2); var hit := []
 		for k in 3: e.hp = e.maxhp; mine(["gold", "spark"], P.global_position + Vector3(0, 1.2, -4), (e.center() - P.global_position - Vector3(0, 1.2, -4)).normalized()); await ticks(24); hit.append(roundi(e.maxhp - e.hp))
 		var paid := int(w / 2.0); check("B8 %d coins: %s, %d left" % [w, hit, Game.gold], Game.gold == w - paid * 2 and range(3).all(func(k): return (hit[k] > 30) == (k < paid)))
-	calm(); _fresh(); Game.touch()
+	calm(); _fresh(); Game.inv = {}; Game.tut = {}; Game.touch(); check("U1 no lesson without its modules", b.coach() == ""); _fresh(); Game.touch()
 
 # ------------------------------------------------------------------ runs, rescues, payments
 func s_session() -> void:

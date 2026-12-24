@@ -469,7 +469,7 @@ func _fit(i: int, p: Dictionary) -> Array:
 func coach() -> String:
 	## Which lesson is on the table: arrange four modules you start with, then predict what a new order does.
 	if Game.practice: return ""
-	if not Game.tut.has("lab"): return "lab"
+	if not Game.tut.has("lab"): return "lab" if lab_ready() else ""      # never a lesson with modules you do not have
 	return "guess" if Game.tut.has("test") and not Game.tut.has("guess") or guess.get("stage", 0) == 2 else ""
 
 static func lab_ready() -> bool:
