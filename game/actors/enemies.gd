@@ -19,9 +19,7 @@ var paused := false              # tests can hold the director
 func _init() -> void: I = self
 
 func _ready() -> void:
-	rng.randomize()
-	for p in World.I.data.poi:
-		if p.t == "camp": camps.append({"p": p.p, "b": p.b, "id": p.id, "live": false, "left": 0, "until": 0})
+	rng.randomize(); settle()
 	Net.on("eask", func(f, a): if Net.is_host: for i in a[0]: if by_id.has(i): _send(f, by_id[i]))
 	Net.on("escale", func(_f, a): var e = by_id.get(a[0]); if e: e.rescale(a[1]))
 	Net.on("espawn", _on_spawn); Net.on("esnap", _on_snap); Net.on("ehit", _on_hit); Net.on("edie", _on_die); Net.on("egone", _on_gone)
@@ -37,6 +35,12 @@ func _ready() -> void:
 	Net.on("ezone", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.add_zone(a[1], a[2], a[3], a[4], a[5] * e.dm, 0, _ctx(e)))
 	Net.on("bact", func(_f, a): var e = by_id.get(a[0]); if e and e.boss: e.on_act(a[1], a[2]))
 	Net.on("espl", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.explode(a[1], a[2], a[3] * e.dm, a[4], _ctx(e), 14.0, Color("ff5a4a")))
+
+func settle() -> void:
+	## Finds the camps of the map that is there now.
+	camps = []; roamed = []
+	for p in World.I.data.poi:
+		if p.t == "camp": camps.append({"p": p.p, "b": p.b, "id": p.id, "live": false, "left": 0, "until": 0})
 
 func _ctx(e: Enemy, sd := 0) -> Dictionary: var c := Combat.I.hostile_ctx(e, e.dm, 0.75, sd); c.spread = Weather.I.at(e.global_position).get("spread", 0.0); return c
 
@@ -61,6 +65,7 @@ func apply_camps(l: Array) -> void: for a in l: camps[a[0]].until = Time.get_tic
 func spawn(type: String, p: Vector3, level: float, elite := -1, deck := [], camp := -1) -> Enemy:
 	## Host only.
 	if deck.is_empty(): deck = BossDB.roll(rng, type.substr(5), int(Geo.boss_level(type.substr(5)) * 0.55)) if type.begins_with("boss:") else EnemyDB.build_deck(rng, type, level, elite)
+	if Geo.deep(p.x, p.z) and (p.y < 1.0 or type == "fake"): p.y = minf(p.y, Geo.DIVE_Y - 1.5)      # whoever lives in the sea starts in it
 	next_id = next_id % 60000 + 1
 	while by_id.has(next_id): next_id += 1
 	var party := 0             # health follows who is here to fight it, not who is in the room
@@ -136,13 +141,13 @@ func kill(e: Enemy, by: int) -> void:
 	e.dead = true
 	var got := Loot.boss(rng, e.type, Geo.boss_level(e.type), Game.sig_left(e.type)) if e.boss else Loot.enemy(rng, e.def, e.level, e.elite, e.deck, dry)
 	if Game.practice: got = {"items": [], "gold": 0, "module": false}
-	var wx := Weather.I.at(e.global_position); var items: Array = got.items; var gold := int(got.gold * wx.get("gold", 1.0)) * (2 if e.restored else 1)
+	var wx := Weather.I.at(e.global_position); var items: Array = got.items; var gold := int(got.gold * wx.get("gold", 1.0) * (1.0 if e.boss else EnemyDB.heft("gold", e.type, e.level, e.home))) * (2 if e.restored else 1)
 	if wx.has("restore") and not e.boss and not e.restored and e.def.ai != "bomb" and randf() < wx.restore: _restore(e)
 	if not e.boss: dry = 0.0 if got.module else dry + Loot.worth(e.def)
 	if e.def.get("split", false) and e.rig.k > 0.7 and e.level >= 0:
 		for i in 2:
 			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6, -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false
-	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, Combat.I._under(e.position) + Vector3.UP * 0.1 if e.position.x < 1900.0 else Combat.I._floor(e.position) if e.flying else e.position + Vector3.UP * 0.1, b[0], 0.75, float(b[1]), b[2]])
+	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, Combat.I._under(e.position) + Vector3.UP * 0.1 if Geo.where(e.position) == 0 else Combat.I._floor(e.position) if e.flying else e.position + Vector3.UP * 0.1, b[0], 0.75, float(b[1]), b[2]])
 	Net.cast_all("edie", [e.eid, by, gold, items, e.center(), Game.loot_id(), e.credit.keys() if e.boss else []])
 	if e.camp >= 0:
 		var c: Dictionary = camps[e.camp]; c.left -= 1
@@ -163,12 +168,18 @@ func _on_die(_from: int, a: Array) -> void:
 	Fx.sparks(a[4], c, 14, 11.0); Fx.shell(a[4], e.rad * 3.0, c, 0.35)
 	Fx.smoke(a[4], Color(0.3, 0.28, 0.33), 5, e.rad * 1.3)
 	Sfx.at("die", a[4], -4.0)
-	var at: Vector3 = a[4]
+	var at := World.I.realms.ashore(a[4]); if e.boss and at != a[4]: at = World.I.stand(Geo.arena(e.type)) + Vector3.UP * 1.5
 	if e.boss:
 		e.credit = {}
 		for i in a[6]: e.credit[i] = true
-		if Game.player and e.credit.has(Net.my_id) and Game.player.global_position.distance_to(at) > 90.0: at = Game.player.center() + Vector3.UP * 2.0      # you fought and got carried off: the loot follows
-	Game.spawn_drop(at, a[2] * (3 if a[1] == Net.my_id and Game.has("style") and Game.player and Game.player.fx.airborne() else 1), a[3], a[5])
+	var worth: int = a[2] * (3 if a[1] == Net.my_id and Game.has("style") and Game.player and Game.player.fx.airborne() else 1)
+	if e.boss and Game.player and e.credit.has(Net.my_id) and Game.player.global_position.distance_to(at) > 90.0:      # you fought and got carried off, or died: your coins follow
+		var to := Game.player.center() + Vector3.UP * 2.0
+		if Net.peers.is_empty(): at = to      # and with nobody else around, so does the rest
+		else:
+			Game.spawn_drop(to, worth, [], -1); worth = 0      # everybody has to see the same items in the same place
+			if not a[3].is_empty(): Game.toast(Loc.t("The loot lies where the boss fell"), Color("ffd23f"))
+	Game.spawn_drop(at, worth, a[3], a[5])
 	Game.on_kill(e, a[1])
 	_remove(e)
 
@@ -179,7 +190,7 @@ func _on_gone(_from: int, a: Array) -> void:
 		_remove(e)
 
 func despawn(e: Enemy) -> void:
-	if e.camp >= 0 and e.position.y < -20.0: camps[e.camp].left += 1; camps[e.camp].live = false      # fell out of the world: that one is owed
+	if e.camp >= 0 and Geo.where(e.position) != Geo.where(camps[e.camp].p): camps[e.camp].live = false      # fell out of its world. It was never counted as beaten, so it will be back
 	Game.poi.wandered(e.eid)
 	Net.cast_all("egone", [e.eid])
 
@@ -258,10 +269,11 @@ var ask_t := 0
 # ------------------------------------------------------------------ director
 func level_at(p: Vector3) -> float:
 	## 0 at home to about 10 in the city. Where you are counts, what you have beaten hardly does.
-	var b := World.I.biome(p.x, p.z)
+	var b := World.I.biome(p.x, p.z, p.y)
 	return Geo.LEVEL[b] * 0.85 + Game.tier() * 0.12 + (clampf(Vector2(p.x, p.z).distance_to(Geo.TOWNS[0].p) / 300.0, 0.0, 1.0) * 0.4 if b == Geo.B.PLAINS else 0.2)
 
 func in_town(p: Vector3) -> bool:
+	if Geo.where(p) > 0: return false
 	for t in Geo.TOWNS: if Vector2(p.x, p.z).distance_to(t.p) < t.r + (18.0 if t.b == 0 else 2.0): return true
 	return false
 
@@ -269,8 +281,8 @@ func _spot(around: Vector3, r0: float, r1: float) -> Vector3:
 	for _i in 14:
 		var a := rng.randf() * TAU; var d := rng.randf_range(r0, r1)
 		var x := around.x + cos(a) * d; var z := around.z + sin(a) * d
-		var h := World.I.height(x, z)
-		if h < 0.4 or World.I.blocked(x, z) or in_town(Vector3(x, h, z)): continue
+		var h := World.I.height(x, z, around.y)
+		if World.I.sea(x, z, around.y, -0.4) or World.I.blocked(x, z, around.y) or in_town(Vector3(x, h, z)): continue
 		if absf(h - around.y) > 45.0: continue
 		return Vector3(x, h, z)
 	return Vector3.INF
@@ -282,6 +294,7 @@ func hot_camps() -> Dictionary:
 		if p.t != "beacon" or not Game.bosses_down.has(p.boss): continue
 		var best := 1e9; var id := -1
 		for c in camps:
+			if not Geo.together(c.p + Vector3.UP, p.p + Vector3.UP): continue      # not one in the caves below
 			var q: float = c.p.distance_to(p.p)
 			if q < best and not d.has(c.id): best = q; id = c.id
 		if id >= 0: d[id] = p.boss
@@ -299,7 +312,7 @@ func _director() -> void:
 		if e.boss or e.is_dummy(): continue
 		var near := 9999.0
 		for p in pl: near = minf(near, p.global_position.distance_to(e.global_position))
-		if near > 175.0 or e.position.y < -20.0: despawn(e)
+		if near > 175.0 or e.position.y < -20.0 and Geo.where(e.position) == 0: despawn(e)
 	for p in pl:
 		if p.down: continue
 		var pos: Vector3 = p.global_position
@@ -312,13 +325,14 @@ func _director() -> void:
 		if cnt < cap and not in_town(pos) and not camps.any(func(c): return c.p.distance_to(pos) < CAMP_R) and rng.randf() < 0.2:
 			var s := _spot(pos, 34.0, 68.0)
 			if s != Vector3.INF and _free(s):
-				var b := World.I.biome(s.x, s.z)
+				var b := World.I.biome(s.x, s.z, s.y)
 				var t := EnemyDB.pick(rng, b)
 				var n := clampi(EnemyDB.group(rng, t), 1, maxi(cap - cnt, 2))
 				for i in n:
-					var q := s + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4)); q.y = World.I.height(q.x, q.z)
-					if World.I.blocked(q.x, q.z) or q.y < 0.2: continue
+					var q := s + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4)); q.y = World.I.height(q.x, q.z, q.y)
+					if World.I.blocked(q.x, q.z, s.y) or World.I.sea(q.x, q.z, s.y, -0.2): continue
 					if EnemyDB.E[t].ai == "fly": q.y += 8.0
+					if Geo.where(s) == 3: q.y = minf(q.y, Geo.DIVE_Y - 1.5)
 					spawn(t, q, lv, rng.randi() % 4 if lv > 0.5 and rng.randf() < (0.05 + 0.018 * lv) * wx.get("elite", 1.0) * Asc.elites() else -1, [], WANDERER)
 	var now := Time.get_ticks_msec(); var hot := hot_camps()
 	for ci in camps.size():
@@ -331,9 +345,9 @@ func _director() -> void:
 			var here := units.filter(func(e): return e.camp == ci).size()
 			if here > 0: c.left = here; continue      # taken over from a host who left
 			var lv := level_at(c.p) + (1.2 if hot.has(c.id) else 0.4)
-			if c.left <= 0: c.left = 4 + int(lv * 0.5) + pl.size() - 1      # else: the ones you ran away from
+			var full := 4 + int(lv * 0.5) + pl.size() - 1; c.left = full if c.left <= 0 else mini(c.left, full)      # else: the ones you ran away from
 			for i in c.left:
-				var q: Vector3 = c.p + Vector3(rng.randf_range(-8, 8), 0, rng.randf_range(-8, 8)); q.y = World.I.height(q.x, q.z)
+				var q: Vector3 = c.p + Vector3(rng.randf_range(-8, 8), 0, rng.randf_range(-8, 8)); q.y = World.I.height(q.x, q.z, q.y)
 				var t := EnemyDB.pick(rng, c.b)
 				if EnemyDB.E[t].ai == "fly": q.y += 5.0
 				spawn(t, q, lv, rng.randi() % 4 if i < (2 if hot.has(c.id) else 1) * int(Asc.elites()) else -1, [], ci)

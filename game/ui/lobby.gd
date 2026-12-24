@@ -8,6 +8,7 @@ var link := ["", ""]           # the room of an invite link, and its password
 var tried := ""                # the code we last asked for
 var room_in: LineEdit; var pass_in: LineEdit; var find_in: LineEdit; var key_in: LineEdit
 var level := 0                   # for the world about to be made
+var fresh_map := false           # on a map nobody has seen, instead of the classic one
 var closed := false              # behind a password
 var list: Array = []             # what the server sent, see listRooms() in server.js
 var state := "wait"              # wait | ok | none
@@ -33,7 +34,7 @@ func _edit(n: int) -> LineEdit:
 func edits() -> Array: return [room_in, pass_in, find_in, key_in]
 func relang() -> void: for e in edits(): Kit.style_edit(e)
 func opts(mode: String, code := "") -> Dictionary:
-	if mode == "host": var n := room_in.text.strip_edges(); return {"new": {"name": n if n != "" else _default_name(), "pass": pass_in.text if closed else "", "asc": int(Game.worlds.all[from].asc) if from != "" else level, "world": from if from != "" else Worlds.new_id()}}
+	if mode == "host": var n := room_in.text.strip_edges(); return {"new": {"name": n if n != "" else _default_name(), "pass": pass_in.text if closed else "", "asc": int(Game.worlds.all[from].asc) if from != "" else level, "world": from if from != "" else Worlds.new_id(fresh_map)}}
 	if mode != "join": return {}
 	tried = code.to_upper(); var p: String = key_in.text if not ask.is_empty() and str(ask.code) == tried else (link[1] if link[0] == tried else "")
 	return {"pass": p} if p != "" else {}
@@ -111,12 +112,20 @@ func _levels(r: Rect2, k: float) -> void:
 		var on := i < level; var q := y + (0 if one else i) * rh + rh * 0.5; var c := Asc.color(i + 1); m.draw_circle(Vector2(r.position.x + 12, q), 11, Color(c if on else Color.WHITE, k * (1.0 if on else 0.13)), true, -1, true); Kit.text(m, Vector2(r.position.x + 12, q + 5), str(i + 1), 13, Color(Kit.INK if on else Color.WHITE, k * (1.0 if on else 0.5)), "num", 1)
 		var nw := Kit.text(m, Vector2(r.position.x + 34, q + 6), Loc.t(Asc.RULES[i][0]), 16, Color(1, 1, 1, k * (1.0 if on else 0.42)), "bold", 0, 190); var dx := r.position.x + maxf(34 + nw + 14, 196.0); Kit.text(m, Vector2(dx, q + 6), Loc.t(Asc.RULES[i][1]), 14, Color(Kit.DIM.lerp(Color.WHITE, 0.4 if on else 0.0), k * (1.0 if on else 0.55)), "body", 0, r.end.x - dx)
 
+func _maps(at: Vector2, w: float, k: float) -> float:
+	## Which map the new world gets. Says how much room it took.
+	if from != "": fresh_map = Worlds.map_of(from) != 0
+	var pw := (w * 0.5 - 28.0) * 0.5; Kit.text(m, at + Vector2(0, 16), Loc.t("Map"), 20, Color(1, 1, 1, k), "head"); var x := at.x + w * 0.5 + 20.0
+	for i in 2: m.pill("map%d" % i, Rect2(x + i * (pw + 8), at.y - 6, pw, 38), Loc.t(["Classic", "Random"][i]), fresh_map == (i == 1), func(): if from == "": fresh_map = i == 1, [Kit.MINT, Kit.HOT][i])
+	var tx := at.x + Kit.width(Loc.t("Map"), 20, "head") + 16.0; Kit.text(m, Vector2(tx, at.y + 16), Loc.t("Regions, levels and bosses in a new order") if fresh_map else Loc.t("The world everybody knows"), 14, Color(Kit.DIM, k), "body", 0, x - tx - 12.0)
+	return 54.0
+
 func _new(S: Vector2, k: float) -> void:
 	var r := panel(S, 780.0, 640.0, k); Kit.plate(m, r, Kit.SUN, Color(Kit.PANEL, k)); var x := r.position.x + 36; var w := r.size.x - 72; Kit.text(m, r.position + Vector2(36, 48), Loc.t("New game"), 30, Color(1, 1, 1, k), "head")
 	Kit.text(m, r.position + Vector2(36, 76), Loc.t("The whole world, just you. Friends can join later: open the save as a room"), 16, Color(Kit.DIM, k), "bold", 0, w)
-	var sl := _slots(Rect2(x, r.end.y - 88, w, 0), k); _levels(Rect2(x, r.position.y + 100, w, r.size.y - 188 - sl), k)
+	var sl := _slots(Rect2(x, r.end.y - 88, w, 0), k); var mh := _maps(Vector2(x, r.position.y + 102), w, k); _levels(Rect2(x, r.position.y + 100 + mh, w, r.size.y - 188 - sl - mh), k)
 	m.big("newgo", Rect2(x, r.end.y - 74, w, 52), Loc.t("Erase and start") if swap != "" else Loc.t("Start"), _start_new, Kit.RED if swap != "" else Kit.SUN)
-func _start_new() -> void: if _placed(): Game.new_game(level); m.ui.go("solo", "")
+func _start_new() -> void: if _placed(): Game.new_game(level, Worlds.new_id(fresh_map)); m.ui.go("solo", "")
 
 func _placed() -> bool:
 	## Is there room for a new world?
@@ -132,7 +141,7 @@ func _slots(r: Rect2, k: float) -> float:
 	return 80.0
 
 # ------------------------------------------------------------------ saves
-static func title_of(d: Dictionary) -> String: return str(d.name) if str(d.name) != "" else Loc.t("Solo world")
+static func title_of(d: Dictionary) -> String: return str(d.name) if str(d.name) != "" else (Loc.t("Solo world") if Worlds.map_of(d.id) == 0 else Loc.t("Solo world, random map"))
 static func _down(d: Dictionary) -> int: return Geo.ARENAS.reduce(func(n, a): return n + int(a.boss in d.bosses), 0)
 static func progress(d: Dictionary) -> String: return Loc.f("{0} of {1} bosses   {2} min", [_down(d), Geo.ARENAS.size(), int(Worlds.played(d) / 60.0)])
 static func ago(t: float) -> String:
@@ -157,7 +166,7 @@ func _saves(S: Vector2, k: float) -> void:
 		var d: Dictionary = l[i]; var c := Asc.color(int(d.asc)); Kit.box(m, q, Color(Color("241a52"), k), Color(c, 0.45 * k), 2, 12)
 		Kit.box(m, Rect2(q.position + Vector2(18, 16), Vector2(46, 34)), Color(c, k), Color(0, 0, 0, 0), 0, 9); Kit.text(m, q.position + Vector2(41, 41), str(int(d.asc)), 21, Color(Kit.INK, k), "num", 1); Kit.text(m, q.position + Vector2(41, 66), Loc.t("Ascension"), 11, Color(Kit.DIM, k), "bold", 1, 76)
 		var nb := Geo.ARENAS.size(); var bw := 16.0; var bx := q.end.x - 22 - nb * bw
-		for b in nb: var dn: bool = Geo.ARENAS[b].boss in d.bosses; Kit.stop(m, Vector2(bx + b * bw + 8, q.position.y + 27), 6.0, Color(Kit.SUN if dn else Color("6b6780"), k), 1.0 if dn else 0.0)
+		for b in nb: var dn: bool = Geo.ARENAS[b].boss in d.bosses if Worlds.map_of(d.id) == Geo.map else b < _down(d); Kit.stop(m, Vector2(bx + b * bw + 8, q.position.y + 27), 6.0, Color(Kit.SUN if dn else Color("6b6780"), k), 1.0 if dn else 0.0)
 		Kit.text(m, Vector2(q.end.x - 22, q.position.y + 55), Loc.f("Bosses {0} / {1}", [_down(d), nb]), 13, Color(Kit.DIM, k), "bold", 2)
 		var tw := bx - q.position.x - 104; Kit.text(m, q.position + Vector2(86, 36), title_of(d), 21, Color(1, 1, 1, k), "bold", 0, tw)
 		var line := Loc.f("{0} min played, last {1}", [int(Worlds.played(d) / 60.0), ago(d.t)]); Kit.text(m, q.position + Vector2(86, 58), line, 14, Color(Kit.DIM, k), "body", 0, tw)
@@ -177,7 +186,7 @@ func _host(S: Vector2, k: float) -> void:
 	var x2 := x + hw + 20; Kit.text(m, Vector2(x2, y + 16), Loc.t("Who can come in"), 16, Color(1, 1, 1, k), "bold"); var pw := (hw - 8) * 0.5
 	m.pill("pub", Rect2(x2, y + 25, pw, 40), Loc.t("Everybody"), not closed, func(): closed = false, Kit.MINT); m.pill("prv", Rect2(x2 + pw + 8, y + 25, pw, 40), Loc.t("With a password"), closed, func(): closed = true; pass_in.grab_focus.call_deferred(), Kit.SUN)
 	y += 78; Kit.text(m, Vector2(x, y + 26 if closed else y + 14), Loc.t("Everybody sees it in the list. To get in, they need:") if closed else Loc.t("Your room appears in the list, and anybody can join you."), 14, Color(Kit.DIM, k), "body", 0, hw if closed else w); pass_in.position = Vector2(x2, y); pass_in.size = Vector2(hw, 42)
-	var ly := y + (54.0 if closed else 28.0); _levels(Rect2(x, ly, w, r.end.y - 88 - ly - _slots(Rect2(x, r.end.y - 88, w, 0), k)), k)
+	var ly := y + (58.0 if closed else 32.0); ly += _maps(Vector2(x, ly), w, k); _levels(Rect2(x, ly, w, r.end.y - 88 - ly - _slots(Rect2(x, r.end.y - 88, w, 0), k)), k)
 	m.big("hostgo", Rect2(x, r.end.y - 72, w, 52), Loc.t("Erase and open the room") if swap != "" else Loc.t("Open the room"), _open_room, Kit.RED if swap != "" else Kit.ICE)
 
 func _rooms(S: Vector2, k: float) -> void:
@@ -207,10 +216,11 @@ func _row(q: Rect2, r: Dictionary, a: float, i: int) -> void:
 	var rx := q.end.x - 18; Kit.text(m, Vector2(rx, q.position.y + 29), "%d / %d" % [r.players, r.max], 20, Color(Kit.RED if full else Color.WHITE, al), "num", 2); Kit.text(m, Vector2(rx, q.position.y + 50), Loc.t("Full") if full else Loc.t("players"), 13, Color(Kit.DIM, al), "bold", 2)
 	# which bosses are down, in the order you meet them
 	var nb := Geo.ARENAS.size(); var bw := 16.0; var bx := rx - 88 - nb * bw; var n := 0
-	for b in nb: var dn: bool = Geo.ARENAS[b].boss in r.bosses; n += int(dn); Kit.stop(m, Vector2(bx + b * bw + 8, q.position.y + 23), 6.0, Color(Kit.SUN if dn else Color("6b6780"), al), 1.0 if dn else 0.0)
+	for b in nb: n += int(Geo.ARENAS[b].boss in r.bosses)
+	for b in nb: var dn: bool = Geo.ARENAS[b].boss in r.bosses if Geo.map == 0 and not r.get("rnd", false) else b < n; Kit.stop(m, Vector2(bx + b * bw + 8, q.position.y + 23), 6.0, Color(Kit.SUN if dn else Color("6b6780"), al), 1.0 if dn else 0.0)
 	Kit.text(m, Vector2(bx, q.position.y + 50), Loc.f("Bosses {0} / {1}", [n, nb]), 13, Color(Kit.DIM, al), "bold")
 	var lv := int(r.asc); var ac := Asc.color(lv); var ax := bx - 62; Kit.box(m, Rect2(ax, q.position.y + 10, 42, 26), Kit.q(Color(ac, al)), Color(0, 0, 0, 0), 0, 8); Kit.text(m, Vector2(ax + 21, q.position.y + 30), str(lv), 18, Color(Kit.INK, al), "num", 1); Kit.text(m, Vector2(ax + 21, q.position.y + 50), Loc.t("Ascension"), 13, Color(Kit.DIM, al), "bold", 1, 70)
-	Kit.text(m, q.position + Vector2(60, 29), str(r.name), 19, Color(1, 1, 1, al), "bold", 0, ax - q.position.x - 84); Kit.text(m, q.position + Vector2(60, 51), Loc.f("Host: {0}", [r.host]), 14, Color(Kit.DIM, al), "body", 0, ax - q.position.x - 84)
+	Kit.text(m, q.position + Vector2(60, 29), str(r.name), 19, Color(1, 1, 1, al), "bold", 0, ax - q.position.x - 84); Kit.text(m, q.position + Vector2(60, 51), Loc.f("Host: {0}", [r.host]) + ("   " + Loc.t("Random map") if r.get("rnd", false) else ""), 14, Color(Kit.DIM, al), "body", 0, ax - q.position.x - 84)
 
 func rules(S: Vector2, k: float) -> void:
 	## In the pause menu: what this world is like.

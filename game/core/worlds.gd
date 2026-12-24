@@ -12,7 +12,12 @@ static var stale := false       # a newer tab has the saves now, see Game._tabs
 var dir := "user://worlds/"
 var all := {}                  # id -> world
 
-static func new_id() -> String: return OS.get_entropy(8).hex_encode()
+static func new_id(random := false) -> String:
+	## The name of a new world. On a random map it also says which one: an x, then the number the map is made of. So whoever
+	## has the id has the map: a save, a friend who joins, and the room server, which only passes it on.
+	return on_map(OS.get_entropy(4).decode_u32(0), OS.get_entropy(4)) if random else OS.get_entropy(8).hex_encode()
+static func on_map(sd: int, rest: PackedByteArray) -> String: return "x%08x%s" % [maxi(sd & 0x3fffffff, 1), rest.hex_encode()]
+static func map_of(id: String) -> int: return maxi(id.substr(1, 8).hex_to_int() & 0x3fffffff, 1) if id.length() >= 17 and id[0] == "x" and id.substr(1, 8).is_valid_hex_number() else 0
 static func now() -> float: return Time.get_unix_time_from_system()
 static func read(path: String) -> Dictionary:
 	var d = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null

@@ -4,6 +4,7 @@ render_mode cull_disabled, specular_disabled, shadows_disabled;
 #include "height.gdshaderinc"
 // One draw call of tufts that wraps around the camera. All placement happens here.
 uniform float span = 96.0;
+uniform vec3 pit = vec3(0.0);
 varying vec3 vc; varying float up;
 void vertex() {
 	vec2 cell = INSTANCE_CUSTOM.xy * span;
@@ -19,6 +20,7 @@ void vertex() {
 	float s = max(green, dry) * step(6.5, m.a * 24.0) * step(1.6, h) * smoothstep(2.6, 1.6, slope);
 	s *= smoothstep(span * 0.5, span * 0.36, dist) * (0.55 + INSTANCE_CUSTOM.z * 0.75) * step(0.3, vnoise(w * 0.12) + INSTANCE_CUSTOM.w * 0.35);
 	s *= smoothstep(1.2, 5.0, length(vec3(w.x, h, w.y) - cam_pos)) * 0.82;
+	s *= step(pit.z + 9.0, distance(w, pit.xy));
 	float a = INSTANCE_CUSTOM.w * 6.283;
 	vec3 v = VERTEX * s;
 	v.xz = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * v.xz;

@@ -24,7 +24,7 @@ func calm() -> void:
 
 func open_ground() -> Vector3:      # level, empty grass
 	for i in 400:
-		var a := i * 2.4; var r := 60.0 + i * 0.8; var c := Vector3(20 + cos(a) * r, 0, 330 + sin(a) * r); var h := World.I.height(c.x, c.z); var ok := h > 1.0
+		var a := i * 2.4; var r := 60.0 + i * 0.8; var c := Vector3(20 + cos(a) * r, 0, 330 + sin(a) * r); var h := World.I.height(c.x, c.z, c.y); var ok := h > 1.0
 		for k in 24: var x := c.x + cos(k * 0.262) * 14.0; var z := c.z + sin(k * 0.262) * 14.0; ok = ok and absf(World.I.height(x, z) - h) < 1.6 and not World.I.blocked(x, z)
 		if ok and Combat.I._ray(Vector3(c.x - 14, h + 1.5, c.z), Vector3(c.x + 14, h + 1.5, c.z), 1 | 8).is_empty() and Combat.I._ray(Vector3(c.x, h + 1.5, c.z - 14), Vector3(c.x, h + 1.5, c.z + 14), 1 | 8).is_empty(): return Vector3(c.x, h, c.z)
 	return Vector3(120, World.I.height(120, 330), 330)
@@ -148,6 +148,9 @@ func s_editor() -> void:
 	await tap.call(pos.call("scrap")); check("U3 it pays what it said %s" % [want], want[0] == 4 and Game.gold == want[1] and Game.inv == {"dmg": 2, "bounce": 2}); b.undo(); check("U3 and can be undone", Game.gold == 0 and Game.inv == {"dmg": 5, "bounce": 3}); await tap.call(pos.call("scrap")); Game.gold = 0; b.undo(); check("U3 unless the coins are spent", Game.gold == 0 and Game.inv.dmg == 2)
 	await pull.call(pos.call("inv", "dmg"), Vector2(420, 300)); check("U3 letting go over nothing keeps it", Game.inv.dmg == 2); b.mouse = pos.call("inv", "dmg"); b._down(b._at(b.mouse)); b.mouse += Vector2(-60, 0); await wait(0.06); b.mouse = pos.call("throw"); b._up(b._at(b.mouse)); check("U3 the marked spot drops it", Game.inv.dmg == 1); Game.drops.clear()
 	var small := Mods.starter_potential(true); p.set_slots(["dmg", "x2", "spark", "spark", "spark"]); Game.pots = [small]; var was := p.pot; Game.touch(); b.mouse = pos.call("slot", [0, 0]); await wait(0.1); await tap.call(pos.call("pot", 0)); check("U3 a smaller core asks first", is_same(p.pot, was)); await tap.call(pos.call("pot", 0)); check("U3 then swaps, spilling two", is_same(p.pot, small) and Game.inv.get("spark", 0) == 2); Game.pots.append(Mods.starter_potential(false)); b.undo(); check("U3 undo restores core and order, keeps new loot", is_same(p.pot, was) and p.slots == ["dmg", "x2", "spark", "spark", "spark"] and Game.pots.size() == 2 and not Game.inv.has("spark"))
+	# your perks
+	Game.perks = ["block", "hotshoe"]; Game.touch(); await wait(0.1); b.mouse = pos.call("mine", "hotshoe"); b.still = 0.0; await wait(0.1); check("your perks are on the page and explain themselves", b.areas.filter(func(a): return a[1] == "mine").size() == 2 and b.tip.get("perk", "") == "hotshoe")
+	await tap.call(b.mouse); check("a click does not take them away", Game.perks == ["block", "hotshoe"]); var bag: int = Game.inv.get("spark", 0); await pull.call(pos.call("slot", [0, 4]), pos.call("mine", "block")); check("a module let go on them lands in the bag", Game.inv.get("spark", 0) == bag + 1); b.undo(); Game.perks = []; Game.touch()
 	Game.ui.close_all(); check("B5 the tip knows what will not fit", b._fit(0, small)[1] == ["spark", "spark"])
 	# kills, finds, spending
 	Game.stats.kills = 2; var v := still("thug", P.global_position + Vector3(5, 0, 0)); v.take(5.0, Mods.TOX, Vector3.ZERO, Net.my_id); v.hp = 0.001; await ticks(4); check("U2 a third kill, by poison, with nothing picked up", Game.stats.kills == 3 and not Game.tut.has("kill")); Game.drops.add(P.global_position + Vector3(0, 1, 0), 5, [], -1); await wait(1.6); check("U2 coins off the ground finish it", Game.tut.has("kill"))
@@ -212,22 +215,24 @@ func s_places() -> void:
 	Enemies.I.paused = true; P.god = true; var poi := Game.poi; var few := not "--all" in OS.get_cmdline_user_args()
 	var at := func(p: Vector2) -> Vector3: return Vector3(p.x, World.I.height(p.x, p.y), p.y)
 	var steps: Array = [at.call(Extras.CLIMB_FOOT)]; for c in Extras.CLIMB: steps.append(c + Vector3(0, 0, 2.6))
-	var top := {}; for id in poi.nodes: var d: Dictionary = poi.nodes[id].d; if d.t == "chest" and d.p.y > top.get("p", Vector3.ZERO).y: top = d
+	var top := {}; for id in poi.nodes: var d: Dictionary = poi.nodes[id].d; if d.t == "chest" and Geo.where(d.p) == 0 and d.p.y > top.get("p", Vector3.ZERO).y: top = d
 	for i in steps.size():
 		var to: Vector3 = Extras.CLIMB[i] if i < Extras.CLIMB.size() else top.p; check("W2 climb, step %d" % (i + 1), await ride(steps[i], to, to.y + 0.5))
 	check("W2 out of the hollow", await ride(at.call(Extras.BOWL), at.call(Extras.BOWL + Vector2(-19, -3)), Extras.RIM - 3.0))
-	check("W7 nothing lies past the edge of the world", poi.nodes.values().all(func(n): return n.d.p.x > 1900.0 or Vector2(n.d.p.x, n.d.p.z).length() < P.EDGE - 60.0))
+	check("W7 nothing lies past the edge of the world", poi.nodes.values().all(func(n): return Geo.where(n.d.p) > 0 or Geo.deep(n.d.p.x, n.d.p.z) or Vector2(n.d.p.x, n.d.p.z).length() < P.EDGE - 60.0))
 	var ok := 0; var list: Array = Extras.ROOFS
 	for r in list:
 		var c := {}; for id in poi.nodes: var d: Dictionary = poi.nodes[id].d; if d.get("roof", false) and absf(d.p.y - r[1]) < 0.1 and (c.is_empty() or Vector2(d.p.x, d.p.z).distance_to(r[0]) < Vector2(c.p.x, c.p.z).distance_to(r[0])): c = d
 		if await ride(at.call(r[0]), c.p, c.p.y + 0.5): ok += 1
 	check("W7 rooftops can be reached from their pads (%d of %d)" % [ok, list.size()], ok == list.size())
-	var gap := 1e9; for a in Enemies.I.camps: for b in Enemies.I.camps: if a.id < b.id and a.p.x < 1900.0: gap = minf(gap, a.p.distance_to(b.p))
+	var gap := 1e9; for a in Enemies.I.camps: for b in Enemies.I.camps: if a.id < b.id and Geo.where(a.p) + Geo.where(b.p) == 0: gap = minf(gap, a.p.distance_to(b.p))
 	check("W2 camps keep their distance (%.0f m)" % gap, gap > 80.0); check("W2 the snow has %d camps" % Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size(), Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size() >= 5)
 	# finding your way
 	var hide := {}; for id in poi.nodes: if poi.nodes[id].d.t == "gacha" and not Game.found.has(str(id)): hide = poi.nodes[id].d; break
 	go(hide.p.x + 2.5, hide.p.z, 0.5); await wait(0.6); check("W7 a machine seen up close is on the map from then on", Game.found.has(str(hide.id)))
 	Game.bosses_down = {}; check("W1 the finale is never suggested while it is locked", not Game.next_boss().is_empty() and Game.next_boss().boss != "algorithm" and Game.boss_locked("algorithm"))
+	var order := []; for a in Geo.ARENAS: go(Geo.ARENAS[-1 - order.size()].p.x, Geo.ARENAS[-1 - order.size()].p.y); order.append(Geo.LEVEL[Game.next_boss().b]); Game.bosses_down[Game.next_boss().boss] = true
+	check("W1 bosses are suggested by level, wherever you are %s" % [order], order == range(Geo.ARENAS.size())); Game.bosses_down = {}
 	for a in Geo.ARENAS: if a.boss != "algorithm": Game.bosses_down[a.boss] = true
 	check("W1 and it is once the others are down", Game.next_boss().get("boss", "") == "algorithm" and not Game.boss_locked("algorithm")); Game.bosses_down = {}
 	poi.bled = 0.0; var first := Loot.blood(0, poi._bled()); poi.bled = 1.0; poi.bled_at = Game.stats.kills; var again := Loot.blood(0, poi._bled()); Game.stats.kills += 8; check("B7 the blood bank pays less at once, and in full after a fight (%d, %d, %d)" % [first, again, Loot.blood(0, poi._bled())], again < first and Loot.blood(0, poi._bled()) == first)
@@ -259,7 +264,7 @@ func _marks_of_war(o: Vector3) -> void:
 	calm()
 	mine(["spark"], o + Vector3(0, 3, 0), Vector3.FORWARD); await ticks(2); var own := []
 	for p in Combat.I.projs: own.append(Combat._paint(p).a)
-	calm(); var e := still("thug", o + Vector3(6, 0, 0)); e.position.y = World.I.height(e.position.x, e.position.z)
+	calm(); var e := still("thug", o + Vector3(6, 0, 0)); e.position.y = World.I.height(e.position.x, e.position.z, e.position.y)
 	Combat.I.cast({"team": 1, "auth": true, "src": e, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new()}, tree(["spark"]), o + Vector3(0, 3, 0), Vector3.FORWARD); await ticks(2); var foe := []
 	for p in Combat.I.projs: foe.append(Combat._paint(p).a)
 	check("V1 hostile shots are marked for their outline %s %s" % [own, foe], own.size() > 0 and foe.size() > 0 and own.max() < 1.5 and foe.min() > 1.5); calm()
@@ -349,11 +354,11 @@ func _words() -> void:
 func _pack(o: Vector3, n: int) -> void:
 	calm(); P.god = true; Enemies.I.clear(); go(o.x, o.z, 0.1); P.yaw = 0.0; P.pitch = 0.0; await ticks(2)
 	if n > 1: Game.target_group()
-	else: var at := o + Vector3(0, 0, -Power.RANGE); at.y = World.I.height(at.x, at.z); Game.clear_targets(); Game.lab_reset(); Enemies.I.spawn("dummy", at, 0.0, -1, [""])
+	else: var at := o + Vector3(0, 0, -Power.RANGE); at.y = World.I.height(at.x, at.z, at.y); Game.clear_targets(); Game.lab_reset(); Enemies.I.spawn("dummy", at, 0.0, -1, [""])
 	await ticks(3)
 
 var blows := 0; var healed := 0.0      # hits of the last _shoot, and what it gave back
-func _shoot(o: Vector3, row: Array, times: int, crit := -9.0) -> float:
+func _shoot(o: Vector3, row: Array, times: int, crit := -9.0, dm := 1.0) -> float:
 	## Average damage of one cast at what stands there. Nobody is lucky here: no criticals, unless asked for.
 	var got := [0.0]; blows = 0; healed = 0.0; P.max_hp = 90000.0; P.hp = 1000.0; P.hurt_t = 0.0
 	var count := func(f: int, a: Array) -> void:
@@ -361,7 +366,7 @@ func _shoot(o: Vector3, row: Array, times: int, crit := -9.0) -> float:
 		Enemies.I._on_hit(f, a)
 	Net.on("ehit", count)
 	for i in times:
-		var from := o + Vector3(0, 1.4, -0.55); var c := Player.ctx([0, [], from, Vector3.FORWARD, i, 1.0, 1.0, 1.0, 0.0, crit], true, P); Combat.I.cast(c, tree(row), from, (Enemies.I.units[0].center() - from).normalized())
+		var from := o + Vector3(0, 1.4, -0.55); var c := Player.ctx([0, [], from, Vector3.FORWARD, i, dm, 1.0, 1.0, 0.0, crit], true, P); Combat.I.cast(c, tree(row), from, (Enemies.I.units[0].center() - from).normalized())
 		for w in 420:
 			P.velocity = Vector3.ZERO; P.global_position = o + Vector3(0, 0.1, 0); P.hurt_t = 0.0; await get_tree().physics_frame      # no healing by itself
 			if w > 12 and Combat.I.projs.is_empty() and Combat.I.zones.is_empty() and Combat.I.teles.is_empty(): break
@@ -386,6 +391,14 @@ func _promise(o: Vector3) -> void:
 		if absf(one - e.dmg) > maxf(e.dmg, one) * 0.25 + 1.0: off.append([row, "one", e.dmg, one])
 		if absf(five - e.pack) > maxf(e.pack, five) * 0.35 + 1.0: off.append([row, "five", e.pack, five])
 	print("  promised/real for one and for five: ", ", ".join(table)); check("E3 the numbers hold in a fight %s" % [off if off else ""], off.is_empty())
+
+func _heavy(o: Vector3) -> void:
+	## The same for hits far above the limit, where every part of a shot meets it on its own.
+	var off := []; var table := []
+	for row in [["rocket"], ["split", "rocket"], ["halflife", "fire"], ["heartwood", "fire"], ["nuke"], ["orbital"], ["m_boom", "orbital"], ["halflife", "orbital"], ["chain", "spark"]]:
+		var e := Power.estimate(tree(row), {"dm": 20.0, "crit": -9.0}); await _pack(o, 1); var one := await _shoot(o, row, 2, -9.0, 20.0); table.append("%s %d/%d" % ["+".join(row), e.dmg, one])
+		if absf(one - e.dmg) > maxf(e.dmg, one) * 0.25: off.append([row, e.dmg, one])
+	print("  promised/real when it is heavy: ", ", ".join(table)); check("E3 and for very heavy hits %s" % [off if off else ""], off.is_empty())
 
 func _volley(row: Array, secs: float, at: Vector3 = Vector3.INF) -> void:
 	Game.powers[1].set_slots([]); var p: Power = Game.powers[0]; p.set_pot(Mods.starter_potential(false)); p.set_slots(row); p.mana = p.pot.mana; Game.touch(); Game.lab_reset(); P.bot = {"fire0": true}; var g := P.global_position
@@ -485,7 +498,7 @@ func _told() -> Array: return Fx.I.numbers.filter(func(n): return n.word).map(fu
 
 func s_common() -> void:
 	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4)
-	await _shots_do(o); await _marks_show(o); await _says(o); await _bosses_too(o)
+	await _shots_do(o); await _marks_show(o); await _says(o); await _bosses_too(o); await _heavy(o)
 
 func _shots_do(o: Vector3) -> void:
 	var from := o + Vector3(0, 1.4, 0); var far := P.global_position

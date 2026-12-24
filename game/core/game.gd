@@ -96,11 +96,12 @@ var _build_dirty := 0.0
 var _pas := {}
 var session := 0               # goes up whenever a run starts or ends; late callbacks check it
 var found := {}                # facilities seen up close, by poi id
+var fog := Fog.new()           # and where nobody has been yet
 var _sync_t := 0.0
 var _sync_n := 0
 
 func _ready() -> void:
-	reset_profile()
+	add_child(fog); reset_profile()
 	load_save()
 	if OS.has_feature("web"): _ask_caps()
 	Net.on("drop", func(_f, a): spawn_drop(a[0], a[1], a[2], a[3] if a.size() > 3 else -1, a.size() > 4))
@@ -113,7 +114,7 @@ func _ready() -> void:
 	Net.on("ps", func(f, a): if puppets.has(f): puppets[f]._ps(a[0]))
 	Net.on("pcast", func(f, a): if puppets.has(f): puppets[f]._cast(a))
 	Net.on("pdown", func(f, _a): if puppets.has(f): event(Loc.f("{0} is down! Hold {1} to help", [name_of(f), key_name("use")]), Color("ff7a7a")); Fx.boom(puppets[f].center(), 3.0, 0, Color("ff7a7a")))
-	Net.on("found", _on_found)
+	Net.on("found", _on_found); Net.on("fog", func(_f, a): if playing and not practice and not a.is_empty(): fog.merge(a[0]))
 	Net.on("edot", func(f, a): if f == Net.host_id or f == Net.my_id: on_dot(a))
 	Net.on("resync", func(f, _a): if Net.is_host and playing: _send_world(f, false))
 	Net.peer_in.connect(_peer_in); Net.peer_out.connect(_peer_out)
@@ -126,11 +127,12 @@ func _ready() -> void:
 		_ran_world = Net.is_host
 		if playing and _wait and not Net.is_host: _host = Net.host_id      # then the next one will
 		if playing and Net.online and Net.is_host: Net.send_all("world", [_state()])      # for whoever is still waiting. The others do not listen
+		if playing and not practice and Net.online: Net.send_all("found", [found.keys()]); Net.send_all("fog", [fog.pages()])      # whoever came in just now has heard from nobody
 		if playing and Net.online and Net.is_host: Net.tell(bosses_down.keys())
 		if playing and Net.online: event(Loc.t("You are now hosting the world") if Net.is_host else Loc.f("{0} is now hosting", [name_of(Net.host_id)]), Color("9fe8ff")))
 
 func reset_profile() -> void:
-	gold = 0; inv = {}; pots = []; perks = []; owed = 0; hearts = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0
+	gold = 0; inv = {}; pots = []; perks = []; owed = 0; hearts = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; fog.clear()
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0}
 	var r := RandomNumberGenerator.new(); r.seed = randi(); powers = [Power.starter(false, r), Power.starter(true, r)]
@@ -191,7 +193,7 @@ func _state(saving := false) -> Dictionary:
 	if saving: d.map = _stamp(); d.items = drops.items.map(func(o): return [o.p, o.it, o.id])
 	return d
 
-var _map := 0
+var _map := 0      # 0: not worked out yet for the map that is loaded
 func _stamp() -> int:      # places are saved by number, which only means something on the same map
 	if _map == 0: _map = hash([World.I.data.poi.map(func(p): return [p.t, p.p]), World.I.data.props.keys().map(func(k): return World.I.data.props[k].keys()), Enemies.I.camps.size()])
 	return _map
@@ -213,7 +215,7 @@ func _restore() -> void:
 	if d.get("map") != _stamp(): for k in ["opened", "shops"]: d[k] = {}
 	if not _sane([d]): return
 	_on_world(0, [d]); bosses_down.merge(my_bosses)      # it may come from a friend's older copy
-	for o in d.items: if not (o[1] is String and o[1].begins_with("m:") and Mods.get_mod(o[1].substr(2)).is_empty()): drops.add(o[0], 0, [o[1]], o[2])
+	for o in d.items: if o[0].x < 1900.0 and not (o[1] is String and o[1].begins_with("m:") and Mods.get_mod(o[1].substr(2)).is_empty()): drops.add(o[0], 0, [o[1]], o[2])
 
 func _swap(t: String) -> void:
 	## Another profile, same person: settings and colour stay.
@@ -224,7 +226,7 @@ func new_world() -> void:
 
 func _pack() -> String:
 	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold + (drops.loose() if drops else 0) + (poi.loose() if poi else 0), "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "hearts": hearts,
-		"stations": stations, "bosses": my_bosses, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "found": found, "settings": settings})
+		"stations": stations, "bosses": my_bosses, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
 
 func load_save() -> void:
 	var m := Worlds.read(me_file); worlds.open(worlds.dir)
@@ -250,7 +252,7 @@ func _unpack(t: String) -> void:
 	for p in d.powers: powers.append(Power.new(_fix_pot(p.pot), p.slots.map(func(s): return s if s is String and (s == "" or not Mods.get_mod(s).is_empty()) else "")))
 	for k in drinks: drinks[k] = int(d.get("drinks", {}).get(k, 0))
 	stations = d.get("stations", {}); my_bosses = d.get("bosses", {}); tut = d.get("tut", {}); bosses_down = my_bosses.duplicate(); seen_mods = d.get("seen", {})
-	found = d.get("found", {})
+	found = d.get("found", {}); fog.unpack(d.get("fog"))
 	sigs = d.get("sigs", {})
 	if not d.has("sigs"):      # a game from before there was only one of each: what you own is yours, the others can still drop
 		for b in BossDB.B: var g: String = BossDB.B[b].sig; if inv.has(g) or powers.any(func(p): return g in p.slots): sigs[g] = true
@@ -328,10 +330,9 @@ func target(id: String) -> void:
 	## Put something to shoot at in front of the player. Bosses get their own arena.
 	var p := player.global_position + player.aim_flat() * 13.0
 	if BossDB.B.has(id):
-		clear_targets(); var a := Geo.arena(id); if a.p.x > 1900.0: Realms.I.ensure(Geo.realm_at(a.p.x, a.p.y))
-		p = Vector3(a.p.x, World.I.height(a.p.x, a.p.y), a.p.y)
-		var at := p + Vector3(0, 0, 30); at.y = World.I.height(at.x, at.z) + 0.4; player.teleport(at); player.yaw = 0.0; player.pitch = 0.0; Enemies.I.spawn("boss:" + id, p, 0.0); return
-	p.y = World.I.height(p.x, p.z); if EnemyDB.E[id].ai == "fly": p.y += 4.0
+		clear_targets(); p = World.I.stand(Geo.arena(id)); if Geo.where(p) > 0: Realms.I.ensure(Geo.where(p))
+		var at := p + Vector3(0, 0, 30); at.y = World.I.height(at.x, at.z, at.y) + 0.4; player.teleport(at); player.yaw = 0.0; player.pitch = 0.0; Enemies.I.spawn("boss:" + id, p, 0.0); return
+	p.y = World.I.height(p.x, p.z, p.y); if EnemyDB.E[id].ai == "fly": p.y += 4.0
 	if id == "dummy": Enemies.I.spawn("dummy", p, 0.0, -1, [""]); Fx.shell(p + Vector3.UP, 3.0, Color.WHITE, 0.3); return
 	Enemies.I.spawn(id, p, 1.5)
 
@@ -341,7 +342,7 @@ func target_group() -> void:
 	## Five dummies close together, placed the way the group number in the editor assumes.
 	clear_targets(); lab_reset(); var f := player.aim_flat(); var r := f.cross(Vector3.UP).normalized()
 	for q in Power.PACK:
-		var p: Vector3 = player.global_position + f * (Power.RANGE + q.y) + r * q.x; p.y = World.I.height(p.x, p.z); group.append(Enemies.I.spawn("dummy", p, 0.0, -1, [""]))
+		var p: Vector3 = player.global_position + f * (Power.RANGE + q.y) + r * q.x; p.y = World.I.height(p.x, p.z, p.y); group.append(Enemies.I.spawn("dummy", p, 0.0, -1, [""]))
 	Fx.shell(group[0].center(), 4.0, Color.WHITE, 0.3)
 
 func lab_reset() -> void: _ends = []; _hits = []; dots = []; dot_now = 0.0; _busy = 0.0; _held = [99.0, 99.0]; _dry = [false, false]; dps_now = 0.0; dps_best = 0.0
@@ -425,17 +426,10 @@ static func main_count(d: Dictionary) -> int: return Geo.ARENAS.reduce(func(n, a
 func finale_locked() -> bool: return tier() < Geo.ARENAS.size() - 1 and not bosses_down.has("algorithm")
 func boss_locked(k: String) -> bool: return k == "algorithm" and finale_locked()
 
-var _next := ""
 func next_boss() -> Dictionary:
-	## The stop worth suggesting: the nearest boss that can be fought now. It sticks until another one is clearly closer, and nobody has to follow it.
-	if player == null: return {}
-	var at := Vector2(player.global_position.x, player.global_position.z); var best := {}; var bd := 1e9
-	for a in Geo.ARENAS:
-		if bosses_down.has(a.boss) or boss_locked(a.boss): continue
-		var d := at.distance_to(a.p) * (0.6 if a.boss == _next else 1.0)
-		if d < bd: bd = d; best = a
-	_next = best.get("boss", "")
-	return best
+	## The stop worth suggesting: the lowest level that still has its boss. Nobody has to follow it.
+	for a in Geo.ARENAS: if not bosses_down.has(a.boss) and not boss_locked(a.boss): return a      # they are listed by level
+	return {}
 
 func ride_with(id: int) -> String:
 	## A station you have not unlocked still opens while a teammate is near it. Returns their name.
@@ -486,9 +480,13 @@ func _on_build(f: int, a: Array) -> void:
 	## From another player, perhaps a stranger: only what fits is kept.
 	if a.size() < 2 or not a[0] is Array or not a[1] is Array: return
 	peer_builds[f] = a[0].slice(0, 2).map(_known); peer_perks[f] = a[1].slice(0, 200).filter(func(k): return k is String and PERKS.has(k)); var l := []
-	if a.size() > 2 and a[2] is Array: for q in a[2].slice(0, 2): if q is Dictionary and q.get("pot") is Dictionary and q.pot.has_all(["name", "rar", "cap", "delay", "rech", "mana", "regen", "casts", "spread", "shuffle", "always", "affix"]) and q.get("slots") is Array and _plain(q.pot): l.append({"pot": q.pot, "slots": _known(q.slots)})
+	if a.size() > 2 and a[2] is Array: for q in a[2].slice(0, 2): if q is Dictionary and q.get("pot") is Dictionary and q.pot.has_all(["name", "rar", "cap", "delay", "rech", "mana", "regen", "casts", "spread", "shuffle", "always", "affix"]) and q.get("slots") is Array and _plain(q.pot): l.append({"pot": _safe(q.pot), "slots": _known(q.slots)})
 	peer_powers[f] = l
 static func _known(l) -> Array: return l.slice(0, 40).filter(func(s): return s is String and (s == "" or not Mods.get_mod(s).is_empty())) if l is Array else []
+static func _safe(p: Dictionary) -> Dictionary:
+	## Only what a real potential can have, for the game counts with it.
+	var fx: Array = Mods.AFFIX.filter(func(a): return p.affix is Dictionary and str(p.affix.get("k", "")) == a.k); var al: String = p.always if p.always is String and not Mods.get_mod(p.always).is_empty() else ""
+	return {"name": p.name, "rar": clampi(int(p.rar), 0, 5), "shuffle": p.shuffle is bool and p.shuffle, "casts": clampi(int(p.casts), 1, 9), "delay": clampf(p.delay, 0.0, 10.0), "rech": clampf(p.rech, 0.0, 10.0), "mana": clampi(int(p.mana), 1, 100000), "regen": clampi(int(p.regen), 0, 100000), "cap": clampi(int(p.cap), 1, 40), "spread": clampf(p.spread, -90.0, 90.0), "always": al, "affix": fx[0] if not fx.is_empty() else {}}
 static func _plain(p: Dictionary) -> bool: return ["rar", "cap", "delay", "rech", "mana", "regen", "casts", "spread"].all(func(k): return (p[k] is int or p[k] is float) and is_finite(p[k])) and p.name is String and p.name.length() < 60
 func _on_score(f: int, a: Array) -> void: if a.size() == 3 and a.all(func(n): return n is int): peer_score[f] = a
 
@@ -629,7 +627,7 @@ func _boss_dead(b: Boss) -> void:
 	var mine: bool = not my_bosses.has(b.type) and (first or b.credit.has(Net.my_id) or player.global_position.distance_to(b.global_position) < 160.0)      # each boss pays everyone one perk, once
 	if mine: my_bosses[b.type] = true; Count.say("boss", {"b": b.type, "t": int(stats.time / 60.0), "mods": modules_owned()})      # how long it took and what they had by then
 	bosses_down[b.type] = true; stats.bosses += 1; Net.tell(bosses_down.keys())
-	banner.emit(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Loc.f("{0} of {1} world bosses down", [tier(), Geo.ARENAS.size()]) if Geo.arena(b.type).p.x < 1900.0 else Loc.t("Hardly anybody knows it was there"), Color("ffd23f"))
+	banner.emit(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Loc.f("{0} of {1} world bosses down", [tier(), Geo.ARENAS.size()]) if Geo.arena(b.type).b < Geo.MAIN else Loc.t("Hardly anybody knows it was there"), Color("ffd23f"))
 	if not mine: later(3.0, func(): toast(Loc.t("You already have the perk of this boss"), Color("ffd23f")))
 	Sfx.play("victory", 0.0); if Net.online: event(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Color("ffd23f"))
 	var fell := Loc.t(Geo.BOSS_NAME[b.type]); later(9.0, func(): if tier() < Geo.ARENAS.size(): toast(Loc.f("The camp near {0} got tougher and richer. It is on your map.", [fell]), Color("ff9f5a")))      # the boss itself is gone by then
@@ -673,7 +671,7 @@ func _peer_in(id: int) -> void:
 	if Net.is_host: _send_world(id, true)
 
 func _send_world(id: int, fresh: bool) -> void:
-	Net.send_to(id, "world", [_state().merged({"ids": Enemies.I.by_id.keys(), "loot": drops.shared_list(), "gone": drops.gone, "fresh": fresh, "found": found.keys()})])
+	Net.send_to(id, "world", [_state().merged({"ids": Enemies.I.by_id.keys(), "loot": drops.shared_list(), "gone": drops.gone, "fresh": fresh, "found": found.keys(), "fog": fog.pages()})])
 	Enemies.I.sync_to(id)
 	Net.send_to(id, "wsync", [_pulse(true)])      # after the monsters: part of it belongs to the boss
 
@@ -753,6 +751,7 @@ func _on_world(_f: int, a: Array) -> void:
 	poi.refresh(); poi.apply_shops(d.shops); Enemies.I.apply_camps(d.camps)
 	if not d.has("ids"): Weather.I.apply(d.wx); changed.emit(); boss_changed.emit(); return      # from a save
 	_on_found(0, [d.get("found", [])]); if not found.is_empty(): Net.send_all("found", [found.keys()])
+	fog.merge(d.get("fog")); Net.send_all("fog", [fog.pages()])
 	Enemies.I.keep_only(d.ids); drops.agree(d.loot, d.gone)
 	if d.fresh and _greeted != Net.room: _greeted = Net.room; toast(Loc.f("{0} hosts this world: {1} of {2} bosses down", [name_of(Net.host_id), tier(), Geo.ARENAS.size()]), Color("9fe8ff"), "", Loc.t("Use a station to reach a friend."))
 	changed.emit(); boss_changed.emit()
@@ -776,7 +775,7 @@ func _tabs(dt: float) -> void:
 func _process(dt: float) -> void:
 	if OS.has_feature("web"): _tabs(dt)
 	if not playing or player == null: return
-	stats.time += dt; _beat -= dt
+	stats.time += dt; _beat -= dt; fog.step(dt)
 	if _beat <= 0.0: _beat = 60.0; Count.say("beat", {"m": "practice" if practice else ("coop" if Net.online else "solo")})
 	if practice: _measure(dt); player.god = immortal
 	for f in marks.keys():

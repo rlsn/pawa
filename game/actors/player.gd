@@ -43,6 +43,7 @@ var dive := false              # under water in every direction, see _swim
 var hop := 0.0                 # just jumped out of the water, so let go
 var hurt_dirs: Array = []      # [world dir, age] for the HUD
 const EDGE := 1200.0
+var help_t := 0.0              # how long you have been getting somebody up, set by Pois
 var dead_t := 0.0; var dead_max := 4.0
 var insure_cd := 0.0
 var kick := 0.0
@@ -51,6 +52,7 @@ var fov_now := 78.0
 var smooth := Smooth.new(); var seen_at := Vector3.ZERO      # where the body appears to be this frame
 var was_floor := true
 var fall_v := 0.0
+var under := 0.0               # seconds during which nothing keeps you at the surface
 var step_acc := 0.0
 var send_t := 0.0
 var alt_wanted := false
@@ -84,6 +86,7 @@ func restyle() -> void:
 
 func center() -> Vector3: return global_position + Vector3.UP * 0.95
 func can_be_hit() -> bool: return not down and iframe <= 0.0
+func tossable(own: bool) -> bool: return not down and (own or not (Game.ui.over.visible and Game.ui.over.kind == "perks"))      # nobody else's blast moves you while you choose a perk
 func aim_flat() -> Vector3: return Vector3(-sin(yaw), 0, -cos(yaw))
 func look_dir() -> Vector3: return Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
 func has_control() -> bool: return Game.playing and not down and not Game.typing and (not Game.ui_open or Game.ui.build.visible)      # you can walk while you build
@@ -153,9 +156,11 @@ func _physics_process(dt: float) -> void:
 	if firing: sp = minf(sp, SPRINT * 0.82 * (1.0 + Game.stat("speed")))
 	sp *= (1.0 + wx.get("speed", 0.0)) * (1.15 if Game.chasing() else 1.0) * (1.0 + 0.2 * wish.dot(gale))
 	# deep enough to float; a little slack so bobbing never flickers between swimming and falling
-	var wet_in := swim; dive = global_position.x > 1900.0 and Geo.realm_at(global_position.x, global_position.z) == 3; swim = dive or global_position.y < (-0.55 if swim else -0.8) and World.I.height(global_position.x, global_position.z) < -1.15
+	var wet_in := swim; var g0 := global_position; var bowl := g0.y < 2.0 and Geo.deep(g0.x, g0.z); under = maxf(under - dt, 0.0)
+	if bowl and swim and pitch < -0.45 and _key("fwd"): under = 0.4      # over The Deep End, look down and swim
+	dive = bowl and (g0.y < (-1.7 if dive else -2.6) or under > 0.0 and g0.y < -0.5); swim = dive or g0.y < (-0.55 if swim else -0.8) and World.I.swims(g0.x, g0.z, g0.y, 1.15)
 	if swim and not wet_in and fall_v < -4.0: rig.splash(clampf(-fall_v / 20.0, 0.3, 1.0)); Sfx.play("splash", clampf(-20.0 - fall_v * 0.7, -16.0, -4.0))
-	elif swim or global_position.y < -0.4: wet_t = maxf(wet_t, 2.0); burn = 0.0
+	elif swim or global_position.y < -0.4 and World.I.swims(g0.x, g0.z, g0.y, 0.4): wet_t = maxf(wet_t, 2.0); burn = 0.0
 	var h := Vector3(velocity.x, 0, velocity.z)
 	var on := is_on_floor()
 	if dive: coyote = 0.0
@@ -199,13 +204,14 @@ func _physics_process(dt: float) -> void:
 	var from := center()
 	move_and_slide()
 	if dashing: fx.dashed(from, center())
-	if global_position.y < World.I.height(global_position.x, global_position.z) - 3.0: global_position.y = World.I.height(global_position.x, global_position.z) + 0.5; velocity.y = 0
-	var lim := Vector2(global_position.x, global_position.z)
-	if lim.x > 1900.0: var c: Vector2 = Geo.REALMS[Geo.realm_at(lim.x, lim.y)].c; lim = c + (lim - c).limit_length(250.0); global_position.x = lim.x; global_position.z = lim.y
-	var far := lim.length()
-	if lim.x < 1900.0 and far > EDGE - 50.0:      # the last stretch slows you down instead of stopping you dead
+	if global_position.y < World.I.height(global_position.x, global_position.z, global_position.y) - 3.0: global_position.y = World.I.height(global_position.x, global_position.z, global_position.y) + 0.5; velocity.y = 0
+	var lim := Vector2(global_position.x, global_position.z); var far := lim.length(); var mid: Vector2 = Geo.REALMS[3].c; var rim := mid + (lim - mid).limit_length(Geo.DEEP_R - 2.0)      # part of The Deep End lies past the edge of the map
+	if dive: global_position.x = rim.x; global_position.z = rim.y
+	elif far > EDGE - 50.0 and rim != lim and Geo.where(global_position) == 0:      # the last stretch slows you down instead of stopping you dead
 		var o := lim / far; var push := maxf(velocity.x * o.x + velocity.z * o.y, 0.0) * smoothstep(EDGE - 50.0, EDGE, far); velocity.x -= o.x * push; velocity.z -= o.y * push
-		if far > EDGE: global_position.x = o.x * EDGE; global_position.z = o.y * EDGE
+		if far > EDGE:
+			var to := o * EDGE; if rim.distance_to(lim) < to.distance_to(lim): to = rim
+			global_position.x = to.x; global_position.z = to.y
 	fx.step(dt)
 	_powers(dt)
 	_net(dt)
@@ -238,11 +244,12 @@ func lunge(d: Vector3, t: float) -> void:
 	Sfx.play("dash", -8.0)
 
 func teleport(p: Vector3, quiet := false) -> void:
-	if not Realms.inside(p):      # through a ceiling: as far as it goes
-		var from := global_position; var step := (from - p).limit_length(0.4); var n := mini(int(from.distance_to(p) / 0.4), 40)
-		while n > 0 and not Realms.inside(p): p += step; n -= 1
-		if not Realms.inside(p): p = from
-	p.y = maxf(p.y, World.I.height(p.x, p.z) + 0.05)
+	var from := global_position; var ok := func(q: Vector3) -> bool: return Realms.inside(q) and not (Realms.walled(from, q) and q.y < World.I.ground(q.x, q.z))      # out of the pit's mouth and over the hill is fine
+	if not ok.call(p):      # through a ceiling: as far as it goes
+		var step := (from - p).limit_length(0.4); var n := mini(int(from.distance_to(p) / 0.4), 40)
+		while n > 0 and not ok.call(p): p += step; n -= 1
+		if not ok.call(p): p = from
+	p.y = maxf(p.y, World.I.height(p.x, p.z, p.y) + 0.05)
 	if not quiet: Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -5.0)
 	global_position = p; velocity *= 0.4; iframe = maxf(iframe, 0.2)
 
@@ -394,7 +401,7 @@ func _status(dt: float) -> void:
 	for k in ails: ails[k] += dt
 	wet_t = maxf(wet_t - dt, 0.0); chill = maxf(chill - dt * 0.35, 0.0)
 	_exposed(dt)
-	if is_on_floor() and World.I.lava(global_position.x, global_position.z) and not Game.has("hotshoe") and not god: burn = 2.0; hurt(16.0 * dt, 1, Vector3.ZERO, null, true, "lava")
+	if is_on_floor() and World.I.lava(global_position.x, global_position.z, global_position.y) and not Game.has("hotshoe") and not god: burn = 2.0; hurt(16.0 * dt, 1, Vector3.ZERO, null, true, "lava")
 	if burn > 0.0: burn -= dt; hurt(4.5 * dt, 1, Vector3.ZERO, null, true, "burn")
 	if tox > 0.0: tox -= dt; hurt(2.6 * dt, 8, Vector3.ZERO, null, true, "poison")
 	var r: float = Game.stat("hps") + (max_hp * 0.05 if hurt_t > 6.0 else 0.0) + max_hp * Weather.K[Weather.I.here].get("heal", 0.0)
@@ -421,7 +428,7 @@ func _die() -> void:
 		insure_cd = 180.0; hp = max_hp * 0.5; iframe = 2.0
 		Game.toast(Loc.t("Life Insurance paid out"), Color("ffd23f"), "perk"); Fx.shell(center(), 5.0, Color("ffd23f"), 0.6); return
 	if not Game.practice: Count.say("down", {"l": Pois.lvl(global_position)})
-	hp = 0.0; down = true; Game.stats.deaths += 1; burn = 0.0; tox = 0.0
+	hp = 0.0; down = true; fell_in = Geo.where(global_position); Game.stats.deaths += 1; burn = 0.0; tox = 0.0
 	dead_t = 14.0 if not Game.puppets.is_empty() else 4.0; dead_max = dead_t
 	var lost := int(Game.gold * 0.3)
 	Game.gold -= lost
@@ -431,7 +438,7 @@ func _die() -> void:
 
 func _get_up(f: float) -> void:
 	down = false; hp = max_hp * f; iframe = 2.5; Realms.I.air = maxf(Realms.I.air, 0.5); velocity = Vector3.ZERO
-	Fx.shell(center(), 3.0, Color("8dffb0"), 0.5); Sfx.play("pickup_rare", -2.0)
+	Rescue.up(self); Sfx.play("pickup_rare", -2.0)
 
 func unstuck() -> void:
 	## Out of whatever you are wedged in, a few steps away. It is not a heal and not a way to travel.
@@ -439,8 +446,8 @@ func unstuck() -> void:
 	if stuck_cd > 0.0: Game.toast(Loc.f("Unstuck again in {0} s", [ceili(stuck_cd)]), Color("ff8a9a")); Sfx.play("deny", -8.0); return
 	stuck_cd = 5.0; var o := global_position; var to := Vector3.INF
 	for i in 88:
-		var a := i * 2.4; var r := 2.0 + i / 8 * 1.0; var x := o.x + cos(a) * r; var z := o.z + sin(a) * r; var y := World.I.height(x, z)
-		if y < 0.0 or Vector2(x, z).length() > EDGE - 5.0 or World.I.blocked(x, z) or not Combat.I._ray(Vector3(x, y + 0.3, z), Vector3(x, y + 6.0, z), 1 | 8).is_empty(): continue
+		var a := i * 2.4; var r := 2.0 + i / 8 * 1.0; var x := o.x + cos(a) * r; var z := o.z + sin(a) * r; var y := World.I.height(x, z, o.y)
+		if World.I.sea(x, z, o.y, 0.0) or Vector2(x, z).length() > EDGE - 5.0 and Geo.where(o) == 0 or World.I.blocked(x, z, o.y) or absf(y - o.y) > 40.0 or not Combat.I._ray(Vector3(x, y + 0.3, z), Vector3(x, y + 6.0, z), 1 | 8).is_empty(): continue
 		to = Vector3(x, y + 0.2, z); break
 	if to == Vector3.INF:
 		to = _camp(); var near := {}
@@ -448,8 +455,9 @@ func unstuck() -> void:
 		Game.toast(Loc.f("No open ground nearby. You are back at {0}", [Pois.place(near.n)]), Color("4dffd2"))
 	global_position = to; velocity = Vector3.ZERO; dash_t = 0.0; Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -8.0)
 
+var fell_in := 0               # which of the hidden places you went down in. The body may drift out of it
 func respawn() -> void:
-	var hid := Geo.realm_at(global_position.x, global_position.z)      # getting in was hard enough, so you wake up at the way in
+	var hid := fell_in      # getting in was hard enough, so you wake up at the way in
 	global_position = Realms.entry(hid) if hid > 0 else _camp(); if hid > 0: Realms.I.air = 1.0
 	_get_up(1.0); iframe = 3.0
 	for p in Game.powers: p.mana = p.pot.mana
@@ -496,7 +504,7 @@ func _process(dt: float) -> void:
 	if sh > 0.0 and Combat.I: var from := focus + b.z * cam_dist; h = Combat.I._ray(from, from + b.x * 2.2, 1); sh = minf(sh, maxf(from.distance_to(h.position) - 0.4, 0.0)) if h else sh
 	cam.h_offset = lerpf(cam.h_offset, sh, 1.0 - exp(-dt * 12.0)) if cam.h_offset > 0.01 or sh > 0.0 else 0.0
 	var pos := focus + b.z * cam_dist
-	pos.y = maxf(pos.y, World.I.height(pos.x, pos.z) + 0.25)
+	var low := World.I.height(pos.x, pos.z, pos.y); if pos.y > low - 4.0: pos.y = maxf(pos.y, low + 0.25)
 	if swim and not dive: pos.y = maxf(pos.y, 0.3)          # keep the lens dry
 	var s: float = Fx.I.shake * Game.settings.shake
 	cam.global_transform = Transform3D(b * Basis.from_euler(Vector3(sin(Fx.I.now * 57.0), cos(Fx.I.now * 49.0), sin(Fx.I.now * 43.0)) * s * s * 0.045), pos + Fx.rv() * s * s * 0.12)
@@ -507,19 +515,21 @@ func _process(dt: float) -> void:
 	# body faces the crosshair while fighting, the run direction otherwise
 	var fl := Vector3(velocity.x, 0, velocity.z)
 	var tgt := yaw if fire_t < 1.0 or fl.length() < 1.0 else atan2(-fl.x, -fl.z)
+	if help_t > 0.0 and fire_t >= 1.0: var pal := Rescue.target(self); if pal: var to := pal.global_position - global_position; tgt = atan2(-to.x, -to.z)
 	face = lerp_angle(face, tgt, 1.0 - exp(-dt * 14.0)); rig.rotation.y = face
 	var side := fl.dot(Basis(Vector3.UP, face).x) / 13.0
 	rig.position = seen_at - global_position
-	if down: rig.rotation.x = lerpf(rig.rotation.x, -PI * 0.5, dt * 8.0); rig.position.y += 0.25
+	if down: Rescue.lie(self, dt)
 	else:
-		rig.rotation.x = 0.0
+		rig.rotation.x = 0.0; rig.helping = help_t > 0.0
 		rig.swim = swim; rig.under = dive; rig.tilt = atan2(velocity.y, maxf(sp, 1.0)) if dive else 0.0; if dive: sp = velocity.length()
 		rig.busy = fire_t < 1.0
 		rig.animate(dt, sp, is_on_floor() or swim, velocity.y, pitch if fire_t < 1.0 else 0.0, side)
-	rig.visible = cam_dist > 1.0 and not (iframe > 0.35 and fmod(Fx.I.now, 0.14) < 0.06)
+	rig.visible = cam_dist > 1.0 and not (iframe > 0.35 and rig.rise <= 0.0 and fmod(Fx.I.now, 0.14) < 0.06)
 	var au := Color(0, 0, 0, 0)
 	if burn > 0: au = Color(1, 0.45, 0.1, 0.8)
 	elif tox > 0: au = Color(0.5, 0.95, 0.2, 0.6)
+	elif rig.helped > 0.0: au = Color(Rescue.C, 0.75 * rig.helped)
 	elif chill > 0.2: au = Color(0.5, 0.9, 1, 0.7)
 	elif Game.buff.rage > 0: au = Color(1, 0.7, 0.1, 0.7)
 	rig.fx(clampf(1.0 - hurt_t * 6.0, 0, 1), au)
@@ -539,5 +549,5 @@ func _net(dt: float) -> void:
 	var b := PackedByteArray(); b.resize(24)
 	b.encode_float(0, global_position.x); b.encode_float(4, global_position.y); b.encode_float(8, global_position.z)
 	b.encode_half(12, velocity.x); b.encode_half(14, velocity.y); b.encode_half(16, velocity.z)
-	b.encode_u8(18, int(fposmod(face, TAU) / TAU * 255)); b.encode_s8(19, int(pitch * 80)); b.encode_u8(20, (1 if is_on_floor() else 0) | (2 if down else 0) | (4 if fire_t < 1.0 else 0) | (8 if swim else 0) | (16 if gliding else 0)); b.encode_u16(21, int(maxf(hp, 0))); b.encode_u8(23, int(clampf(max_hp / 5.0, 0, 255)))
+	b.encode_u8(18, int(fposmod(face, TAU) / TAU * 255)); b.encode_s8(19, int(pitch * 80)); b.encode_u8(20, (1 if is_on_floor() else 0) | (2 if down else 0) | (4 if fire_t < 1.0 else 0) | (8 if swim else 0) | (16 if gliding else 0) | (32 if help_t > 0.0 else 0)); b.encode_u16(21, int(maxf(hp, 0))); b.encode_u8(23, int(clampf(max_hp / 5.0, 0, 255)))
 	Net.send_all("ps", [b])

@@ -85,7 +85,7 @@ Each of the eleven bosses owns a **signature module** that never appears anywher
 
 ## The world
 
-Eleven regions, each one level harder than the last, with a town, camps, a shop and a boss. They are laid out so that everything up to any given level hangs together on foot: nobody has to cross level 5 to get from 1 to 2. `tools/test_world.gd` walks the map to check this. Shops, chests and monsters scale with the level (`game/world/geo.gd`).
+Eleven regions, each one level harder than the last, with a town, camps, a shop and a boss. They are laid out so that everything up to any given level hangs together on foot: nobody has to cross level 5 to get from 1 to 2. `tools/test_world.gd` walks the map to check this. A new world can also have a random map: the nine regions between the first town and the city trade places and levels, on new land (`game/world/world_gen.gd`). Shops, chests and monsters scale with the level (`game/world/geo.gd`).
 
 Every region has its own **weather**, and it keeps changing. Rain, thunderstorms, fog, gales, heat waves and falling stars can turn up almost anywhere; each region also has one kind that happens nowhere else, and not all of those are natural. Weather works on everybody: a thunderstorm strengthens shock for you and for the monsters, and its lightning does not care whom it hits. There are perks and modules to be safe from it, or to use it (`game/world/weather.gd`).
 

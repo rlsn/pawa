@@ -23,7 +23,7 @@ var slots: Array = []            # module ids, "" = empty
 var mana := 0.0
 var wait_cast := 0.0
 var wait_rech := 0.0
-var rech_total := 1.0
+var wait_all := 1.0              # how long the last cast keeps you waiting in all, for the arc at the crosshair
 var deck: Array[int] = []
 var discard: Array[int] = []
 var hand: Array[int] = []
@@ -149,7 +149,6 @@ func cast() -> Array:
 	wait_cast = maxf(cd, FASTEST)
 	if deck.is_empty() or _wrapped:
 		_rt += _early; _early = 0.0; wait_rech = maxf(_rt, 0.0)
-		rech_total = maxf(wait_rech, 0.01)
 		if wait_rech < MIN_LOOP - _since:
 			if tell and wait_cast < MIN_LOOP - _since: for c in _clock: if c[1] < 0.0 or c[2] < 0.0 or (c[0] >= 0 and Mods.get_mod(slots[c[0]]).has("refresh")): _say("floor", c[0], MIN_LOOP)
 			wait_cast = maxf(wait_cast, MIN_LOOP - _since)
@@ -159,10 +158,11 @@ func cast() -> Array:
 		if _refresh: wait_cast = maxf(wait_cast, MIN_LOOP); if tell: for c in _clock: if c[0] >= 0 and Mods.get_mod(slots[c[0]]).has("refresh"): _say("floor", c[0], MIN_LOOP)      # starting over is no way around the shortest round
 		_early += _cut
 		if tell: _timing(pot.delay + shot[3], false)
+	if shot[1].is_empty() and _starved: wait_cast = maxf(wait_cast, 0.15)
+	wait_all = maxf(maxf(wait_cast, wait_rech), 0.01)
 	if shot[1].is_empty():
-		if _starved: wait_cast = maxf(wait_cast, 0.15)
 		return []
-	shot.resize(3); _slim = pow(_count / crowd[0], -crowd[1]) if _count > crowd[0] else 1.0; _tame(shot)
+	shot.resize(3); _slim = thin(_count); _tame(shot)
 	if _slim < 1.0: _say("thin", _full, _count, 100.0 * _slim)
 	return shot
 
@@ -171,6 +171,7 @@ func cast() -> Array:
 const FASTEST := 0.0499              # twenty casts a second. A hair under 0.05, or rounding makes it wait one step longer
 static var crowd := [10.0, 0.7]      # beyond this many shots in one cast, pellets included, each is a little weaker
 static var _slim := 1.0               # what that leaves of each, for the cast made last
+static func thin(n: int) -> float: return pow(n / crowd[0], -crowd[1]) if n > crowd[0] else 1.0
 var _full := -1                      # whose shot was the first beyond it
 static var heavy := [500.0, 0.4]     # beyond this much damage in one hit, only this power of the excess counts
 ## What is heavy by nature may go to five times its own damage first.
@@ -178,7 +179,7 @@ static func soft(d: float, own := 0.0) -> float: var h := maxf(heavy[0], own * 5
 
 func _timing(delay: float, last: bool) -> void:
 	## Whose delay or recharge did not change how long you wait. Both run at once after the last cast, so the shorter one is free.
-	var wait := func(cd: float, rt: float) -> float: return maxf(0.0 if _cd0 else maxf(cd, 0.0), maxf(rt, 0.0) if last else 0.0)
+	var wait := func(cd: float, rt: float) -> float: return maxf(FASTEST if _cd0 else maxf(cd, FASTEST), maxf(rt, 0.0) if last else 0.0)
 	var now: float = wait.call(delay, _rt); var sum := {}
 	for c in _clock + (_soon if last else []): var s: Array = sum.get(c[0], [0.0, 0.0]); s[0] += c[1]; s[1] += c[2]; sum[c[0]] = s
 	if last: _soon.clear()
@@ -579,6 +580,11 @@ func preview() -> Array:
 	_pv = out; _pv_key = _key()
 	return out
 
+func clock() -> Array:
+	## The waits you get while the trigger is held and mana lasts, modules, conditions and shuffling included: [shortest delay after a cast, longest, shortest recharge, longest].
+	var w: Array = sustained().waits
+	return w if not w.is_empty() else [pot.delay, pot.delay, pot.rech, pot.rech]
+
 func sustained(secs := 20.0) -> Dictionary:
 	## What holding the trigger gives per second, from a full pool: real mana, real order, conditions as they are in plain play.
 	## The number is always  round / time * keep: damage in one round with mana to spare, how long a round takes, and what is left of that on real mana.
@@ -586,7 +592,7 @@ func sustained(secs := 20.0) -> Dictionary:
 	real = _sim(); real.tell = true; var out := _run(real, secs, false)
 	var free := out.duplicate() if out.lasts == INF and not slots.any(func(s): return s != "" and Mods.get_mod(s).has("burn")) else _run(_sim(), secs, true)      # mana that never runs short is as good as endless
 	if free.dmg < 0.01 and out.dmg > 0.01: free = out.duplicate()      # with mana to spare the row takes another way
-	out["time"] = free.time; out["round"] = free.dmg * free.time; out["keep"] = out.dmg / free.dmg if free.dmg > 0.01 else 1.0; out["tags"] = free.tags
+	out["time"] = free.time; out["round"] = free.dmg * free.time; out["keep"] = out.dmg / free.dmg if free.dmg > 0.01 else 1.0; out["tags"] = free.tags; out["waits"] = free.waits
 	var drain: float = free.mana - pot.regen * regen_mult; out["spend"] = free.mana; out["big"] = real.said.values().any(func(s): return s.has("mana") and s.mana[1] > pot.mana)
 	if out.lasts == INF and drain > 0.01: out.lasts = maxf(pot.mana / drain, secs)
 	_su = out; _su_key = _key()
@@ -595,7 +601,7 @@ func sustained(secs := 20.0) -> Dictionary:
 const SUMS := ["dmg", "pack", "heal", "ctrl"]
 static func _run(sim: Power, secs: float, free: bool) -> Dictionary:
 	## Holds the trigger. free: mana never runs out. burst is what the first round does, lasts is when mana first falls short.
-	var out := {"dmg": 0.0, "pack": 0.0, "heal": 0.0, "ctrl": 0.0, "burst": 0.0, "lasts": INF, "tags": {}, "mana": 0.0}; var t := 0.0; var work := 0; var rounds := 0; var end := 0.0; var full := {}      # whole rounds only, or the same modules in another order would differ by what the last one cut off
+	var out := {"dmg": 0.0, "pack": 0.0, "heal": 0.0, "ctrl": 0.0, "burst": 0.0, "lasts": INF, "tags": {}, "mana": 0.0, "waits": []}; var t := 0.0; var cast := [INF, 0.0]; var rech := [INF, 0.0]; var work := 0; var rounds := 0; var end := 0.0; var full := {}      # whole rounds only, or the same modules in another order would differ by what the last one cut off
 	if free: sim._purse = sim.pot.mana; sim.pot = sim.pot.duplicate(); sim.pot.mana = 1000000; sim.mana = 1000000.0
 	while t < secs and work < 2500:
 		var before := sim.mana; var tree := sim.cast()
@@ -603,12 +609,14 @@ static func _run(sim: Power, secs: float, free: bool) -> Dictionary:
 		work += sim.trace.size() + sim._count + 4; out.mana += before - sim.mana
 		if sim._starved and out.lasts == INF: out.lasts = t
 		if not tree.is_empty(): var e := sim.est(tree); out.tags.merge(e.tags); for k in SUMS: out[k] += e[k]
+		if not tree.is_empty(): cast = [minf(cast[0], sim.wait_cast), maxf(cast[1], sim.wait_cast)]
+		if sim._fresh or sim._refresh: var r := sim.wait_rech if sim._fresh else 0.0; rech = [minf(rech[0], r), maxf(rech[1], r)]      # Refresh starts over without one
 		if rounds == 0: out.burst = out.dmg
 		var dt := ceilf(maxf(sim.wait_cast, sim.wait_rech) * 60.0 - 0.01) / 60.0     # the trigger is read once per physics step
 		sim.tick(dt); t += dt; if free: sim.mana = 1000000.0
 		if sim._fresh or sim._refresh: rounds += 1; end = t; for k in SUMS + ["mana"]: full[k] = out[k]
 	for k in SUMS + ["mana"]: out[k] = full[k] / maxf(end, 0.02) if rounds > 0 else out[k] / maxf(t, 0.02)
-	sim.rounds = rounds
+	sim.rounds = rounds; if rech[0] < INF and cast[0] < INF: out.waits = cast + rech
 	out["time"] = end / rounds if rounds > 0 else maxf(t, 0.02)
 	return out
 
@@ -642,8 +650,8 @@ static func _worth(x: float, own: float, k: float, cr: float, big: float) -> flo
 
 static func estimate(shot: Array, b := {}, af := {}) -> Dictionary:
 	## dmg: to one target that every part reaches, crits averaged in. pack: to a crowd of five together. heal in HP, ctrl in seconds.
-	## tags: what it also does and no number here counts. Checked against real shots in tools/test_play.gd.
-	var out := {"dmg": 0.0, "pack": 0.0, "heal": 0.0, "ctrl": 0.0, "tags": {}}
+	## soft: the limit a hit went past, see soft(). tags: what it also does and no number here counts. Checked against real shots in tools/test_play.gd.
+	var out := {"dmg": 0.0, "pack": 0.0, "heal": 0.0, "ctrl": 0.0, "tags": {}, "soft": 0.0}
 	if shot.is_empty(): return out
 	var m: Dictionary = shot[0]; var mul: float = m.get("dmul", 1.0) * b.get("dm", 1.0); var add: float = m.get("dmg", 0.0) + int(m.get("pay", 0)) * Mods.PAY_DMG; var size: float = m.get("size", 1.0)
 	var ak: String = af.get("k", ""); var luck: float = b.get("crit", 0.0) + (0.12 if ak == "crit" else 0.0)
@@ -660,7 +668,13 @@ static func estimate(shot: Array, b := {}, af := {}) -> Dictionary:
 			var speed: float = d.s * m.get("smul", 1.0) * (1.3 if ak == "speed" else 1.0); var here: bool = d.type == Mods.T.STATIC; var ray: bool = d.kind in ["zap", "laser"]
 			var pierce: int = d.p + int(m.get("pierce", 0)); var far: bool = not here and not ray and not fist
 			var kk := (1.0 + minf(speed, 200.0) * 0.01 if fl & Mods.F_SPEED and far else 1.0) * (1.0 + minf(RANGE / maxf(speed, 1.0) * 1.1, 1.8) if fl & Mods.F_FAR and far else 1.0) * (1.7 if fl & Mods.F_NEAR and fist else 1.0); var cr := clampf(d.cr + m.get("crit", 0.0) + luck, 0.0, 1.0); var big := 4.0 if fl & Mods.F_CRITX else 2.0
-			hit = _worth(hit, d.d, kk, cr, big); boom = _worth(boom, d.xd, kk, cr, big)
+			if (ak == "fire" and el & 1) or (ak == "ice" and el & 2) or (ak == "zap" and el & 4) or (ak == "tox" and el & 8): kk *= 1.3
+			if d.kind == "orbital": hit += m.get("xdmg", 0.0) * mul
+			var own := maxf(d.d, d.xd); var hit0 := hit; var boom0 := boom      # before the limit: a share of a hit meets the limit on its own
+			var part := func(x: float) -> float: return _worth(x, own, kk, cr, big)
+			var ticks := func(x: float) -> float: return 5.0 * _worth(x * 0.4, 0.0, kk, cr, big)      # two seconds on burning or poisoned ground
+			hit = part.call(hit0); boom = part.call(boom0)
+			if hit + boom < (hit0 + boom0) * 0.99: out.soft = maxf(out.soft, maxf(heavy[0], own * 5.0))
 			var one := hit; var all := hit; var ends := here or ray or fist or pierce == 0; var ends_all := here or ray or fist or pierce < LINE      # does it stop at a target, to split or send out thorns there?
 			if ray and pierce > 0: ends = false; ends_all = pierce < LINE
 			var fly := func(r: float) -> float: return maxf(minf(life, r * size / maxf(speed, 0.1)), 0.0)
@@ -669,8 +683,8 @@ static func estimate(shot: Array, b := {}, af := {}) -> Dictionary:
 				"plasma": var n: float = maxf(fly.call(15.0) / 0.33, 1.0); one = hit * (n + 1.0); all = hit * (n + 1.0) * 3.0
 				"hole": var n: float = maxf(fly.call(22.0) / 0.25, 1.0); one = hit * (n + 1.0); all = one * PACK.size()
 				"nado": var n: float = maxf(fly.call(6.2) / 0.22, 1.0); one = hit * (n + 1.0); all = one * PACK.size()
-				"pool": var n := maxf(hit * 0.55, 3.0) * 2.0; one = hit + n; all = hit + n * _within(xr * 1.35)      # two seconds in the puddle
-				"zone", "boom": one = hit * 2.0; all = one * _within(d.r * size)                                      # two seconds in the fire
+				"pool": var n: float = ticks.call(maxf(hit0 * 0.55, 3.0)); one = hit + n; all = hit + n * _within(xr * 1.35)      # two seconds in the puddle
+				"zone", "boom": one = ticks.call(hit0); all = one * _within(d.r * size)                                      # two seconds in the fire
 				"cloud": one = hit * life / 0.5 * 1.5; all = one                                                      # it soaks them first
 				"well": one = hit * life / 0.25; all = one * _within(d.r * size)
 				"nest": one = hit * life / 0.5; all = one
@@ -678,30 +692,31 @@ static func estimate(shot: Array, b := {}, af := {}) -> Dictionary:
 				"whirl": one = hit * d.hits; all = one * _arc(d.reach * size * (1.0 + m.get("reach", 0.0)), 360.0)
 				"lunge": all = hit * PACK.filter(func(q): return absf(q.x) < d.reach * size * (1.0 + m.get("reach", 0.0)) + 0.6).size()
 				"slam": xr *= 1.0 + m.get("reach", 0.0)
-				"flare": one = hit + maxf(hit * 0.5, 3.0) * 2.0; all = hit + maxf(hit * 0.5, 3.0) * 2.0 * _within(1.8)      # two seconds where it burns
+				"flare": var n: float = ticks.call(maxf(hit0 * 0.5, 3.0)); one = hit + n; all = hit + n * _within(1.8)      # two seconds where it burns
 				"fworks": one = hit + 8.0 * (_worth(maxf(8.0 + more * SPARK, 1.0) * mul, 8.0, kk, cr, big) + _worth(8.0 * mul, 8.0, kk, cr, big)); all = one
-				"orbital": hit += m.get("xdmg", 0.0) * mul; one = hit; all = hit * _blast(xr)
+				"orbital": one = hit; all = hit * _blast(xr)
 				_:
 					if here: pass
 					elif fl & Mods.F_ORBIT: one = hit * minf(1.0 + pierce, maxf(life / 0.5, 1.0)); all = one
 					else: var ways := 2.0 if fl & Mods.F_BOOMER else 1.0; one = hit * minf(1.0 + pierce, ways); all = hit * minf(1.0 + pierce, LINE * ways)      # out and back share what it can go through
+			var echo: float = part.call(boom0 * 0.5) + part.call(boom0 * 0.25) + part.call(boom0 * 0.125) if fl & Mods.F_REACT else 0.0
 			if d.kind == "popcorn": one += boom * 2.0; all += boom * 6.0
 			elif d.kind == "orbital":
-				if fl & Mods.F_REACT: one += boom * 0.875; all += boom * 0.875 * _blast(xr)
+				one += echo; all += echo * _blast(xr)
 			elif d.kind != "zone":
-				var k := 1.875 if fl & Mods.F_REACT else 1.0
-				one += boom * k; all += boom * k * _blast(xr)      # at the first target, whether it goes on or not
-			if fl & Mods.F_GUST and d.kind in ["swing", "whirl"]: one += hit * 0.5 * d.get("hits", 1); all += hit * 0.5 * d.get("hits", 1) * LINE
-			if d.has("arc"): all += boom * 0.7 * minf(d.arc, PACK.size() - 1)
+				one += boom + echo; all += (boom + echo) * _blast(xr)      # at the first target, whether it goes on or not
+			if fl & Mods.F_GUST and d.kind in ["swing", "whirl"]: var gust: float = part.call(hit0 * 0.5) * d.get("hits", 1); one += gust; all += gust * LINE
+			if d.has("arc"): all += part.call(boom0 * 0.7) * minf(d.arc, PACK.size() - 1)
 			var bursts: bool = not ray and d.kind in ["", "ball", "nade", "roll", "boom", "tele", "fworks", "pool", "mine", "meteor", "flare"] or fist
 			var parts := int(m.get("split", 0))
 			if parts > 0 and bursts:
-				if ends: one *= 1.0 + parts * 0.42
-				if ends_all: all *= 1.0 + parts * 0.42
-			if fl & Mods.F_ROOT and bursts: var thorn: float = _worth((hit + boom) * 0.45 + 5.0 * b.get("dm", 1.0), maxf(d.d, d.xd), kk, 0.0, big); one += thorn if ends else 0.0; all += thorn * 4.0 if ends_all else 0.0
+				var cut: float = (part.call(hit0 * 0.42) + part.call(boom0 * 0.42)) / maxf(hit + boom, 0.001)
+				if ends: one *= 1.0 + parts * cut
+				if ends_all: all *= 1.0 + parts * cut
+			if fl & Mods.F_ROOT and bursts: var thorn: float = _worth((hit0 + boom0) * 0.45 + 5.0 * b.get("dm", 1.0), own, kk, 0.0, big); one += thorn if ends else 0.0; all += thorn * 4.0 if ends_all else 0.0
 			var links: int = d.chain + int(m.get("chain", 0))
-			if links > 0 and (not here or d.kind == "cloud"): all += all * minf(links, PACK.size() - 1) * 0.6 if d.kind != "zap" or boom <= 0.0 else hit * minf(links, PACK.size() - 1) * 0.6
-			if fl & Mods.F_COPY and not here: all += hit * 4.4
+			if links > 0 and (not here or d.kind == "cloud"): var jump: float = (part.call(hit0 * 0.6) / hit if hit > 0.0 else 0.6) * minf(links, PACK.size() - 1); all += (all if d.kind != "zap" or boom <= 0.0 else hit) * jump
+			if fl & Mods.F_COPY and not here: all += part.call(hit0 * 0.5) * 8.8
 			var k2 := 1.0
 			if fl & Mods.F_SPEED and not here and not ray and not fist: k2 *= 1.0 + minf(speed, 200.0) * 0.01
 			if fl & Mods.F_FAR and not here and not ray and not fist: k2 *= 1.0 + minf(RANGE / maxf(speed, 1.0) * 1.1, 1.8)
@@ -712,7 +727,7 @@ static func estimate(shot: Array, b := {}, af := {}) -> Dictionary:
 			out.dmg += one * k2; out.pack += maxf(all, one) * k2
 			_tag(out.tags, m, d, el, fl, here, ray)
 		if p[3] != null:
-			var sub := estimate(p[3], b, af); out.tags.merge(sub.tags)
+			var sub := estimate(p[3], b, af); out.tags.merge(sub.tags); out.soft = maxf(out.soft, sub.soft)
 			for k in SUMS: out[k] += sub[k] * (6.0 if d.kind == "sentry" else 1.0)
 	return out
 

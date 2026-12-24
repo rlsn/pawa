@@ -74,14 +74,21 @@ func _fetch_names(n: String) -> void:
 func progress(f: float, t: String, secs := 0.3) -> void:
 	## How far the bar goes during step t, and how long that takes when it cannot be told.
 	loading.goal = f; loading.note = Loc.t(t)
-	if OS.has_feature("web"): JavaScriptBridge.eval("window.pawaBoot&&pawaBoot(%s,%s,%s)" % [f, JSON.stringify(loading.note), secs], true)
+	if OS.has_feature("web") and not _open: JavaScriptBridge.eval("window.pawaBoot&&pawaBoot(%s,%s,%s)" % [f, JSON.stringify(loading.note), secs], true)
 	await get_tree().process_frame
 	await get_tree().process_frame
 
+var _open := false                # the page has let go of its own bar
 func loaded() -> void:
 	## The page lets go once the title has really been drawn, so the slow first picture stays behind its bar.
 	for i in 3: await get_tree().process_frame
 	if OS.has_feature("web"): JavaScriptBridge.eval("window.pawaReady&&pawaReady()", true)
+	_open = true
+
+func wait_for(on: bool) -> void:
+	## The loading screen, for a map that has to be made first.
+	if on: loading.at = 0.0; loading.goal = 0.0; loading.tip = randi() % LoadUi.TIPS.size(); loading.show_up()
+	else: loading.visible = false
 
 func show_title() -> void:
 	loading.visible = false; museum.close(); over.visible = false; close_all(false); Game.ui_open = true; want_lock = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.status = ""; menu.open("title")

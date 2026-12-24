@@ -9,6 +9,7 @@ const DAY_LEN := 720.0
 
 var data: WorldData
 var realms: Realms
+var surface := Node3D.new()         # what stands on the open world, to leave it out of the picture down in the caves
 var H: PackedFloat32Array
 var blk: PackedByteArray
 var tod := 0.36                    # 0..1, 0.5 = noon
@@ -46,13 +47,17 @@ func _exit_tree() -> void:
 	for r in wall_shapes.values() + prop_shapes.values(): PhysicsServer3D.free_rid(r)
 	wall_shapes.clear(); prop_shapes.clear()
 
-func setup(progress := Callable()) -> void:
-	data = load("res://data/world.res")
-	H = data.heights; realms = Realms.new(); realms.setup(data)
+var picture: Texture2D              # the map as the map page and the radar show it
+
+func setup(progress := Callable(), made: WorldData = null) -> void:
+	## The classic world is a file. For any other, the result of WorldGen comes in.
+	data = made if made else ResourceLoader.load("res://data/world.res", "", ResourceLoader.CACHE_MODE_IGNORE)      # not from the cache: the hidden places write into it
+	realms = Realms.new(); realms.setup(data); H = realms.carve(data.heights); add_child(surface)
 	blk = data.block
-	if not data.poi.any(func(p): return p.id >= Extras.FROM): data.poi.append_array(Extras.list(height))
+	if not made: data.poi.append_array(Extras.list(ground))
 	if progress.is_valid(): await progress.call(0.08, "Unrolling the terrain")
-	_textures()
+	_textures(); if made: _draw_picture()
+	else: picture = load("res://data/map_ui.webp")
 	_terrain()
 	if progress.is_valid(): await progress.call(0.12, "Pouring concrete")
 	_kit()
@@ -64,8 +69,23 @@ func setup(progress := Callable()) -> void:
 	_landmarks()
 
 # ------------------------------------------------------------------ queries
-func height(x: float, z: float) -> float:
-	if x > 1900.0: return realms.height(x, z)
+func height(x: float, z: float, y := 0.0) -> float:
+	## The ground at this spot, for somebody at height y: there may be an island above and a cave below. In the pit it is the floor of the cave.
+	if y > Geo.SKY_Y: return realms.height(1, x, z) if realms.open(1, x, z) > 0 and y > realms.lid(1, x, z) else ground(x, z)
+	if Geo.deep(x, z): var h := realms.height(3, x, z); return h if maxf(absf(x), absf(z)) >= Geo.HALF - Geo.STEP else maxf(ground(x, z), h)      # half of it lies past the edge of the map, where ground() knows nothing
+	return realms.height(2, x, z) if Geo.pit(x, z) < Geo.PIT + 0.5 or y < Geo.CAVE_Y and Geo._in(2, x, z) else ground(x, z)
+
+func float_y(x: float, z: float, y := 0.0) -> float:
+	## The ground or the water on it, whichever is higher.
+	var h := height(x, z, y); return h if y < Geo.DIVE_Y and Geo.realm_at(x, z, y) > 0 or Geo.pit(x, z) < Geo.PIT + 0.5 else maxf(h, 0.0)
+func stand(a: Dictionary) -> Vector3: return Vector3(a.p.x, height(a.p.x, a.p.y, a.get("y", 0.0)), a.p.y)      # the middle of an arena
+func sea(x: float, z: float, y := 0.0, d := 0.6) -> bool:
+	## Open water, at least d deep, or no ground at all.
+	return Geo.realm_at(x, z, y) == 0 and height(x, z, y) < -d
+
+func swims(x: float, z: float, y: float, d: float) -> bool: return sea(x, z, y, d) and Geo.pit(x, z) > Geo.PIT + 0.5      # that you could swim in
+
+func ground(x: float, z: float) -> float:
 	var fx := (x + Geo.HALF) * 0.25
 	var fz := (z + Geo.HALF) * 0.25
 	if fx < 0.0 or fz < 0.0 or fx >= Geo.N - 1.0 or fz >= Geo.N - 1.0: return -26.0
@@ -77,19 +97,17 @@ func height(x: float, z: float) -> float:
 	if fx + fz <= 1.0: return a + (b - a) * fx + (c - a) * fz
 	return d + (c - d) * (1.0 - fx) + (b - d) * (1.0 - fz)
 
-func normal(x: float, z: float) -> Vector3:
-	return Vector3(height(x - 1, z) - height(x + 1, z), 2.0, height(x, z - 1) - height(x, z + 1)).normalized()
-
-func biome(x: float, z: float) -> int:
-	if x > 1900.0: return Geo.REALMS[Geo.realm_at(x, z)].b
+func biome(x: float, z: float, y := 0.0) -> int:
+	var r := Geo.realm_at(x, z, y); if r > 0: return Geo.REALMS[r].b
 	if Vector2(x, z).distance_to(Geo.CITY) < Geo.CITY_R + 14: return Geo.B.CITY
 	return data.biome[clampi(roundi((z + Geo.HALF) * 0.25), 0, Geo.N - 1) * Geo.N + clampi(roundi((x + Geo.HALF) * 0.25), 0, Geo.N - 1)]
 
-func lava(x: float, z: float) -> bool: return height(x, z) < Geo.LAVA_Y and biome(x, z) in [Geo.B.LAVA, Geo.B.CAVE]
-func roof(x: float, z: float) -> float: return realms.roof(x, z) if x > 1900.0 else 1e9      # nothing flies higher than this
+func lava(x: float, z: float, y := 0.0) -> bool: var b := biome(x, z, y); return ground(x, z) < Geo.LAVA_Y if b == Geo.B.LAVA else b == Geo.B.CAVE and height(x, z, y) - Geo.REALMS[2].y < Geo.LAVA_Y      # on the rim of the pit, what counts is the hill and not the cave far below
+func roof(x: float, z: float, y := 0.0) -> float:      # nothing flies higher than this
+	var r := Geo.realm_at(x, z, y); return 1e9 if r < 2 or r == 2 and Geo.pit(x, z) < Geo.PIT else realms.lid(2, x, z) if r == 2 else Geo.DIVE_Y + 0.5
 
-func blocked(x: float, z: float) -> bool:
-	if x > 1900.0: return realms.blocked(x, z)
+func blocked(x: float, z: float, y := 0.0) -> bool:
+	var r := Geo.realm_at(x, z, y); if r > 0: return realms.open(r, x, z) != 1
 	var i := int((x + Geo.HALF) * 0.5); var j := int((z + Geo.HALF) * 0.5)
 	if i < 0 or j < 0 or i >= BLK or j >= BLK: return true
 	return blk[j * BLK + i] != 0
@@ -102,13 +120,22 @@ func ground_ray(p: Vector3, up := 2.0, down := 60.0) -> float:
 	## Highest walkable surface under p (roofs included).
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * up, p + Vector3.DOWN * down, 1)
 	var r := get_world_3d().direct_space_state.intersect_ray(q)
-	return r.position.y if r else height(p.x, p.z)
+	return r.position.y if r else height(p.x, p.z, p.y)
 
 # ------------------------------------------------------------------ building
 func _textures() -> void:
 	var img := Image.create_from_data(Geo.N, Geo.N, false, Image.FORMAT_RF, H.to_byte_array())
-	RenderingServer.global_shader_parameter_set("height_tex", ImageTexture.create_from_image(img))
-	RenderingServer.global_shader_parameter_set("map_tex", ImageTexture.create_from_image(data.map))
+	high = ImageTexture.create_from_image(img); paint = ImageTexture.create_from_image(data.map)
+	RenderingServer.global_shader_parameter_set("height_tex", high)
+	RenderingServer.global_shader_parameter_set("map_tex", paint)
+
+static func pit_at() -> Vector3: var g: Vector3 = Geo.REALMS[2].gate; return Vector3(g.x, g.z, Geo.PIT + 1.0)
+var high: ImageTexture; var paint: ImageTexture
+func _draw_picture() -> void:
+	## The graphics card is far quicker at this, and nothing in the game depends on what it says.
+	var v := SubViewport.new(); v.size = Vector2i(BLK, BLK); v.render_target_update_mode = SubViewport.UPDATE_ONCE; v.disable_3d = true; add_child(v)
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/mapview.gdshader"); m.set_shader_parameter("ground", paint); m.set_shader_parameter("high", high); m.set_shader_parameter("walls", ImageTexture.create_from_image(Image.create_from_data(BLK, BLK, false, Image.FORMAT_L8, blk)))
+	var r := ColorRect.new(); r.size = Vector2(BLK, BLK); r.material = m; v.add_child(r); picture = v.get_texture()
 
 func _terrain() -> void:
 	var v := PackedVector3Array(); var ix := PackedInt32Array(); var nn := PackedVector3Array()
@@ -123,7 +150,7 @@ func _terrain() -> void:
 	arr[Mesh.ARRAY_VERTEX] = v; arr[Mesh.ARRAY_NORMAL] = nn; arr[Mesh.ARRAY_INDEX] = ix
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/terrain.gdshader")
+	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/terrain.gdshader"); mat.set_shader_parameter("pit", pit_at())
 	for cz in (Geo.N - 1) / CH:
 		for cx in (Geo.N - 1) / CH:
 			var lo := 999.0; var hi := -999.0
@@ -136,11 +163,13 @@ func _terrain() -> void:
 			m.mesh = mesh; m.material_override = mat
 			m.position = Vector3(cx * 128.0 - Geo.HALF, 0, cz * 128.0 - Geo.HALF)
 			m.custom_aabb = AABB(Vector3(0, lo - 6, 0), Vector3(128, hi - lo + 12, 128))
-			add_child(m)
+			surface.add_child(m)
 	var hs := HeightMapShape3D.new()
 	hs.map_width = Geo.N; hs.map_depth = Geo.N
 	var q := PackedFloat32Array(); q.resize(H.size())
 	for i in H.size(): q[i] = H[i] * 0.25
+	var g: Vector3 = Geo.REALMS[2].gate; var gi := roundi((g.x + Geo.HALF) * 0.25); var gj := roundi((g.z + Geo.HALF) * 0.25)      # a hole where the pit is. The wall around it covers the ragged edge
+	for j in range(gj - 5, gj + 6): for i in range(gi - 5, gi + 6): if Geo.pit(i * 4.0 - Geo.HALF, j * 4.0 - Geo.HALF) < Geo.PIT + 0.6: q[j * Geo.N + i] = NAN
 	hs.map_data = q
 	var body := StaticBody3D.new(); body.collision_layer = 1; body.collision_mask = 0
 	var cs := CollisionShape3D.new(); cs.shape = hs; cs.scale = Vector3.ONE * 4.0
@@ -171,9 +200,9 @@ func _kit() -> void:
 		for s in data.kit[c]:
 			if not meshes.has(s): meshes[s] = _unit(s)
 			var bf: PackedFloat32Array = data.kit[c][s]
-			_mmi(meshes[s], kit_mat, bf, true, 0.0)
+			_mmi(meshes[s], kit_mat, bf, true, 0.0, c)
 
-func _mmi(mesh: Mesh, mat: Material, bf: PackedFloat32Array, custom: bool, far: float) -> MultiMeshInstance3D:
+func _mmi(mesh: Mesh, mat: Material, bf: PackedFloat32Array, custom: bool, far: float, cell: Vector2i) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true; mm.use_custom_data = custom
@@ -183,7 +212,7 @@ func _mmi(mesh: Mesh, mat: Material, bf: PackedFloat32Array, custom: bool, far: 
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = mm; n.material_override = mat
 	if far > 0.0: n.visibility_range_end = far
-	add_child(n)
+	var r := Realms.layer(cell); (realms.land[r] if r > 0 else surface).add_child(n)
 	return n
 
 func _colliders() -> void:
@@ -218,7 +247,7 @@ func _props() -> void:
 				var col := Color(k, k, k * (0.94 + 0.12 * fmod(src[o + 5] * 7.0, 1.0)))
 				if t == "car": col = CAR_TINT[int(src[o + 5] * 7.99)]
 				bf[w + 12] = col.r; bf[w + 13] = col.g; bf[w + 14] = col.b; bf[w + 15] = 1.0
-			var node := _mmi(meshes[t], prop_mat, bf, false, PropLib.INFO[t].far)
+			var node := _mmi(meshes[t], prop_mat, bf, false, PropLib.INFO[t].far, c)
 			prop_nodes.append([node, PropLib.INFO[t].far, PropLib.INFO[t].h > 1.4])
 			prop_mm[c][t] = node.multimesh
 
@@ -254,7 +283,7 @@ func _atmosphere() -> void:
 	add_child(dome)
 	var pm := PlaneMesh.new(); pm.size = Vector2(3400, 3400); pm.subdivide_width = 60; pm.subdivide_depth = 60
 	water = MeshInstance3D.new(); water.mesh = pm
-	var wm := ShaderMaterial.new(); wm.shader = load("res://shaders/water.gdshader")
+	var wm := ShaderMaterial.new(); wm.shader = load("res://shaders/water.gdshader"); wm.set_shader_parameter("pit", pit_at())
 	water.material_override = wm; water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
 	_make_grass(9000)
@@ -278,7 +307,7 @@ func _make_grass(count: int) -> void:
 		for k in 4: bf[w + 12 + k] = r.randf()
 	mm.buffer = bf
 	grass = MultiMeshInstance3D.new(); grass.multimesh = mm
-	var gm := ShaderMaterial.new(); gm.shader = load("res://shaders/grass.gdshader")
+	var gm := ShaderMaterial.new(); gm.shader = load("res://shaders/grass.gdshader"); gm.set_shader_parameter("pit", pit_at())
 	grass.material_override = gm; grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	grass.custom_aabb = AABB(Vector3.ONE * -4000, Vector3.ONE * 8000)
 	add_child(grass)
@@ -323,15 +352,16 @@ func _spinner(mesh: Mesh, t: Transform3D, axis: Vector3, sp: float) -> void:
 
 # ------------------------------------------------------------------ props: streaming physics and destruction
 func stream_props(p: Vector3) -> void:
-	var c := Vector2i(floori(p.x / Geo.CELL), floori(p.z / Geo.CELL))
+	var c := Realms.cell(0, p.x, p.z); var near := [p.y > Geo.CAVE_Y, p.y > Geo.SKY_Y - 60.0, p.y < Geo.CAVE_Y + 60.0, p.y < 10.0]      # which of the places above and below each other are within reach
 	var want := {}
-	for dz in range(-1, 2):
-		for dx in range(-1, 2):
-			var k := c + Vector2i(dx, dz)
-			var ctr := Vector2((k.x + 0.5) * Geo.CELL, (k.y + 0.5) * Geo.CELL)
-			if (Vector2(p.x, p.z) - ctr).abs().x < 124 and (Vector2(p.x, p.z) - ctr).abs().y < 124: want[k] = true
+	for r in 4:
+		if not near[r]: continue
+		for dz in range(-1, 2):
+			for dx in range(-1, 2):
+				var k := c + Vector2i(dx + r * Realms.LAYER, dz); var ctr := Realms.corner(k) + Vector2.ONE * Geo.CELL * 0.5
+				if (Vector2(p.x, p.z) - ctr).abs().x < 124 and (Vector2(p.x, p.z) - ctr).abs().y < 124: want[k] = true
 	for k in prop_body.keys():
-		if not want.has(k) and (k - c).length_squared() > 2:
+		if not want.has(k) and (not near[Realms.layer(k)] or (k - Vector2i(Realms.layer(k) * Realms.LAYER, 0) - c).length_squared() > 2):
 			prop_body[k].body.queue_free(); prop_body.erase(k)
 	for k in want:
 		if not prop_body.has(k) and data.props.has(k):
@@ -389,7 +419,7 @@ func _dent(k: Vector2i, t: String, i: int, dmg: float) -> void:
 
 func blast_props(p: Vector3, r: float, dmg: float) -> void:
 	for k in prop_body:
-		if absf((k.x + 0.5) * Geo.CELL - p.x) > 66 + r or absf((k.y + 0.5) * Geo.CELL - p.z) > 66 + r: continue
+		var o := Realms.corner(k); if absf(o.x + 0.5 * Geo.CELL - p.x) > 66 + r or absf(o.y + 0.5 * Geo.CELL - p.z) > 66 + r: continue
 		for t in data.props[k]:
 			if PropLib.INFO[t].hp == 0: continue
 			var src: PackedFloat32Array = data.props[k][t]
@@ -405,7 +435,7 @@ func break_prop(cx: int, cz: int, t: String, i: int, by: int) -> void:
 	var src: PackedFloat32Array = data.props[k][t]
 	var o := i * 6
 	var pos := Vector3(src[o], src[o + 1], src[o + 2])
-	prop_mm[k][t].set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), pos + Vector3.DOWN * 50))
+	prop_mm[k][t].set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), pos))
 	if prop_body.has(k):
 		var l: Array = prop_body[k].list
 		for s in l.size():
@@ -470,7 +500,7 @@ func _process(dt: float) -> void:
 	var W := Weather.I; if W == null: return
 	W.shade(dt); var L := W.look; rain = L.rain
 	wetness = move_toward(wetness, 1.0 if rain > 0.3 else 0.0, dt * (0.2 if rain > 0.3 else 0.03))
-	var bi := biome(cam_pos.x, cam_pos.z)
+	var bi := biome(cam_pos.x, cam_pos.z, cam_pos.y)
 	fog_tint = fog_tint.lerp(FOG_BIOME[bi], 1.0 - exp(-dt * 0.8))
 	var dark := 1.0 - night * (0.78 if L.moon < 0.5 else 0.35)
 	top = top.lerp(W.top * dark, L.t); hor = (hor * fog_tint).lerp(W.hor * dark, L.t); sc = sc.lerp(W.suncol, W.sunk)
@@ -493,7 +523,7 @@ func _process(dt: float) -> void:
 	RenderingServer.global_shader_parameter_set("night", night)
 	RenderingServer.global_shader_parameter_set("wet", wetness)
 	RenderingServer.global_shader_parameter_set("cam_pos", cam_pos)
-	dome.position = cam_pos; water.visible = realms.here == 0; if grass: grass.visible = realms.here == 0
+	dome.position = cam_pos
 	if realms.here > 0: realms.shade(self, dt, top, hor)
 	if Game.playing: _air(bi, dt)
 	for s in spinners: s[0].transform.basis = s[3] * Basis(s[1], fmod(gt * s[2], TAU))

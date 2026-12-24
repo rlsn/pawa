@@ -179,6 +179,22 @@ static func group(rng: RandomNumberGenerator, id: String) -> int:
 	return 1 if E[id].ai in ["tank", "turret"] else 1 + rng.randi() % 3
 const SPICE := ["dmg", "fast", "x2", "s2", "fork", "bounce", "home", "big", "spiral", "sine", "crit", "pierce", "s3", "boomr", "accel", "split", "chain", "m_boom", "trident"]
 
+## On a random map any region can come early or late. Its monsters keep their nature, but on average they are as big, and pay as
+## much, as those who live at that level on the classic map. 1 there.
+const CLASSIC := [0, 5, 1, 7, 3, 8, 4, 2, 9, 10, 6]      # region by level
+static var _mean := {}
+static func mean(key: String, b: int) -> float:
+	if not _mean.has(key + str(b)):
+		var s := 0.0; var w := 0.0
+		for k in E: if b in E[k].b: s += float(E[k][key]) * E[k].w; w += E[k].w
+		_mean[key + str(b)] = s / maxf(w, 0.01)
+	return _mean[key + str(b)]
+static func heft(key: String, t: String, lv: float, p := Vector3.ZERO) -> float:
+	if Geo.map == 0 or not E.has(t) or Geo.where(p) > 0 or Vector2(p.x, p.z).distance_to(Geo.CITY) < Geo.CITY_R + 14.0: return 1.0      # the city and the hidden places keep their level
+	var at := -1
+	for b in E[t].b: if b < Geo.MAIN and (at < 0 or absf(Geo.LEVEL[b] * 0.85 - lv) < absf(Geo.LEVEL[at] * 0.85 - lv)): at = b      # from what everybody is told about it, so it comes out the same for all
+	return mean(key, CLASSIC[Geo.LEVEL[at]]) / mean(key, at) if at >= 0 else 1.0
+
 static func pick(rng: RandomNumberGenerator, biome: int) -> String:
 	var tot := 0.0
 	var c := []

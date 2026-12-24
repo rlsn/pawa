@@ -21,13 +21,13 @@ const SAYS := {
 	"cond": ["cond", "Waits for {0}. Until then it sits out."], "cond_some": ["cond", "Plays {0}% of the time, when {1} allows it."], "else": ["cond", "Plays while the condition fails, and leaves the row when it holds."],
 	"cut": ["copy", "{0} starts the row over before its turn comes."], "never": ["cycle", "Its turn never comes."],
 	"borrow": ["cycle", "Last in the row, so it starts over and plays {0} once more."], "lent": ["cycle", "Plays once more at the end, for {0}."],
-	"cd_free": ["cycle", "Its {0} s of delay cost nothing here: the recharge of {1} s takes longer."], "cd_lost": ["cycle", "Being {0} s faster does nothing here: the recharge of {1} s takes longer."], "cd_zero": ["limit", "The delay is already at zero."],
+	"cd_free": ["cycle", "Its {0} s of delay cost nothing here: the recharge of {1} s takes longer."], "cd_lost": ["cycle", "Being {0} s faster does nothing here: the recharge of {1} s takes longer."], "cd_zero": ["limit", "The delay is already as short as it gets."],
 	"rt_free": ["cycle", "Its {0} s of recharge cost nothing here: the last delay of {1} s takes longer."], "rt_lost": ["cycle", "{0} s less recharge do nothing here: the last delay of {1} s takes longer."],
 	"short": ["cycle", "Nothing is left in the row for it to play."], "short_once": ["cycle", "After Refresh the row does not start over again, so it finds nothing."],
 	"no_shot": ["mod", "There is no shot in this cast for it to change."], "deaf": ["mod", "Does nothing for {0}: that one does not fly or hit in this way."], "deaf_part": ["mod", "Only part of it works on {0}."], "dup": ["mod", "Another module already does this. Twice changes nothing."],
 	"less": ["mod", "Costs {0} damage a round against one target."], "crowd": ["mod", "Nothing extra against one target, but {0} more a round against a group of five."],
 	"cap": ["limit", "{0} is already at its limit of {1}."], "cap_part": ["limit", "Only part of it counts: {0} stops at {1}."], "crit_full": ["limit", "Critical chance is already at 100%."], "floor": ["limit", "A round never gets shorter than {0} s."],
-	"many_shots": ["limit", "One cast stops at {0} shots. The rest is dropped."], "thin": ["limit", "This cast has {0} shots. With more than 10, every one of them gets weaker: {1}% here."], "many_plays": ["limit", "One cast stops at {0} modules, copies included."], "deep": ["limit", "Copies of copies stop after {0} levels."], "div_cap": ["limit", "Multiplying stops at {0} times."],
+	"many_shots": ["limit", "One cast stops at {0} shots. The rest is dropped."], "thin": ["limit", "This cast has {0} shots. With more than 10, every one of them gets weaker: {1}% here."], "soft": ["limit", "Hits above {0} damage gain less and less."], "many_plays": ["limit", "One cast stops at {0} modules, copies included."], "deep": ["limit", "Copies of copies stop after {0} levels."], "div_cap": ["limit", "Multiplying stops at {0} times."],
 	"times": ["copy", "Plays {1} {0} times."], "div_end": ["copy", "There is nothing else in the row to multiply."], "div_mana": ["mana", "What follows it cannot be paid, so there is nothing to multiply."], "div_one": ["copy", "{0} cannot be multiplied and plays once."],
 	"copies": ["copy", "Copies {0} modules."], "copies_one": ["copy", "Copies {0}."], "copy_none": ["copy", "Finds nothing to copy."], "again": ["copy", "The row was already put back once in this cast."],
 	"trig_none": ["trig", "No shot follows, so there is nothing to set off."], "load_none": ["trig", "Nothing is left for it to set off. It flies as a plain shot."], "load_mana": ["mana", "What it should set off cannot be paid, so it flies as a plain shot."], "loads": ["trig", "Each one takes its own from the row:\n{0}"], "loads_empty": ["trig", "Nothing to set off:\n{0}"], "loads_some": ["trig", "{0}% of the time:\n{1}"], "load": ["trig", "Set off by {0}. Modifiers in front of that one do not reach it."],
@@ -103,7 +103,7 @@ static func _weigh(sim: Power, tree: Array, gain: Dictionary) -> void:
 	var full := {} if tree.is_empty() else sim.est(tree); var done := []
 	for l in sim._led:
 		if l[1] < 0 or done.any(func(q): return q[0] == l[1] and is_same(q[1], l[0])): continue
-		done.append([l[1], l[0]]); var shot: Array = l[0]; if not gain.has(l[1]): gain[l[1]] = {"n": 0, "dmg": 0.0, "pack": 0.0, "none": 0, "same": 0, "cap": [], "part": [], "deaf": 0, "halfdeaf": 0, "on": -1, "tags": {}, "full": 0, "heal": 0.0, "ground": false, "direct": false}
+		done.append([l[1], l[0]]); var shot: Array = l[0]; if not gain.has(l[1]): gain[l[1]] = {"n": 0, "dmg": 0.0, "pack": 0.0, "none": 0, "same": 0, "cap": [], "part": [], "deaf": 0, "halfdeaf": 0, "on": -1, "tags": {}, "full": 0, "heal": 0.0, "ground": false, "direct": false, "soft": 0.0}
 		var g: Dictionary = gain[l[1]]; g.n += 1
 		if tree.is_empty() or shot[1].is_empty(): g.none += 1; continue
 		var mine := {}; var rest := {}; var all := {}; var before := {}; var upto := {}; var seen := false      # with the others, with all, with those in front, and those plus this one
@@ -132,6 +132,7 @@ static func _weigh(sim: Power, tree: Array, gain: Dictionary) -> void:
 			elif least + base.get("crit", 0.0) > 1.001: g.part = ["crit", 1.0]
 		shot[0] = base; var more := sim.est(tree) if base != now else full; shot[0] = alt; var less := sim.est(tree); shot[0] = now
 		var d: float = more.dmg - less.dmg; g.dmg += d; g.pack += more.pack - less.pack; g.heal += more.heal - less.heal
+		if ["dmg", "dmul", "xdmg"].any(func(k): return mine.has(k)): g.soft = maxf(g.soft, more.soft)
 		for t in more.tags: if not less.tags.has(t): g.tags[t] = true
 
 static func _alike(keys: Dictionary, a: Dictionary, b: Dictionary) -> bool: return keys.keys().all(func(k): var none := 1.0 if k in Mods.MUL_KEYS else 0.0; return _eq(a.get(k, none), b.get(k, none)))
@@ -205,7 +206,8 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 	# worth knowing
 	if s.has("borrow") and s.borrow[1] >= 0: why.append(now.call("borrow", ["borrow", s.borrow[1]]))
 	for c in ["cd_free", "rt_free"]: if often.call(c) > 0.99: why.append([c, s[c][1], s[c][2]])
-	if s.has("thin"): why.append(["thin", s.thin[1], s.thin[2]])
+	if s.has("thin"): why.append(now.call("thin", ["thin", s.thin[1], s.thin[2]]))
+	if g.get("soft", 0.0) > 0.0 and st != NOT: why.append(["soft", g.soft])
 	if s.has("times"): why.append(["times", s.times[1], s.times[2]])
 	if s.has("copies"): why.append(["copies_one", s.copies[2]] if s.copies[2] >= 0 else ["copies", s.copies[1]])
 	if s.has("lent") and s.lent[1] >= 0: why.append(now.call("lent", ["lent", s.lent[1]]))

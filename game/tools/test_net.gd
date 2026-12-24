@@ -21,8 +21,20 @@ func do_host() -> String:
 func do_join(code: String) -> int:
 	Net.join(Net.default_url(), code, "Joiny", 2); while not Net.online: await wait(0.1)
 	return Net.my_id
+func do_open_map() -> Array:
+	## Back to the title, and a room on a random map from there.
+	var m := get_parent(); m.to_title(); await wait(0.3); m.ui.menu.lobby.fresh_map = true; m.ui.menu.lobby.from = ""; m.start("host", ""); await _in(); return [Net.room, Geo.map]
+func do_try_map(code: String) -> bool: var m := get_parent(); m.to_title(); await wait(0.3); m.start("join", code); return await _until(func(): return m._busy)
+func do_after() -> Array: await wait(1.0); await _until(func(): return not get_parent()._busy); await wait(3.5); return [Game.playing, Net.online, Net.retrying(), Net.last.is_empty(), get_parent().ui.in_title(), get_parent().ui.loading.visible]
+func do_join_map(code: String) -> int: var m := get_parent(); m.to_title(); await wait(0.3); m.start("join", code); await _in(); return Geo.map
+func _in() -> void:
+	while not (Net.online and Game.playing and not get_parent()._busy): await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": 1}; Enemies.I.paused = true; await wait(1.0)
+func do_land() -> Array: return [Geo.map, hash([World.I.H.to_byte_array(), World.I.blk, World.I.data.boxes.to_byte_array()]), Game._stamp(), Geo.LEVEL, Net.held, Enemies.I.camps.size()]
 func do_wait(t: float) -> bool: await wait(t); return true
 func do_go(x: float, z: float) -> bool: go(x, z); await wait(0.5); return true
+func do_scout(x: float, z: float) -> bool: Game.fog.reveal(0, x, z, 60.0); return true
+func do_map(x: float, z: float) -> bool: return Game.fog.known(0, x, z)
 func do_leave() -> bool: Net.leave(); return true
 func do_sleep(t: float) -> bool: OS.delay_msec(int(t * 1000)); return true      # what a hidden browser tab does
 
@@ -70,6 +82,32 @@ func do_throw() -> int:
 func do_grab(id: int) -> bool:
 	for o in Game.drops.items: if o.id == id: o.t = 5.0; P.global_position = o.p; o.v = Vector3.ZERO
 	return true
+func do_blast(side: float, mine_too: bool, id := "boom", high := 0.1) -> Array:
+	## Sets off a blast on the ground beside you, or only stands there. Returns how high you flew and what it cost you.
+	var o := open_ground(); go(o.x + side, o.z); await wait(1.2); P.god = false; P.iframe = 0.0; P.shaken = 0.0; P.hp = P.max_hp; var y := P.global_position.y; var top := 0.0; var t := 0.0
+	if mine_too: var p: Power = Game.powers[1]; p.set_slots([id]); P.send([1, p.cast(), P.global_position + Vector3(0.75, high, 0), Vector3.UP, 7, 1.0, 1.0, 1.0, 0.0, 0.0], {})
+	while t < 2.5: await get_tree().physics_frame; t += get_physics_process_delta_time(); top = maxf(top, P.global_position.y - y)
+	P.god = true; return [snappedf(top, 0.01), P.max_hp - P.hp]
+func do_fall(side: float) -> bool:
+	var o := open_ground(); go(o.x + side, o.z); await wait(1.0); P.god = false; P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.3); return P.down
+func do_cave(k: float) -> Array:
+	## Into The Backlog: 0 is beside its boss, 1 at the way in. Returns your coins.
+	var a: Dictionary = Geo.hidden(2); Realms.I.ensure(2); P.global_position = World.I.stand(a) + Vector3(5, 1.5, 0) if k == 0.0 else Realms.entry(2); P.velocity = Vector3.ZERO; await wait(1.0); return [Game.gold + Game.drops.loose(), snappedf(P.global_position.distance_to(Vector3(a.p.x, P.global_position.y, a.p.y)), 1.0)]
+func do_cave_boss() -> bool: var a: Dictionary = Geo.hidden(2); var b := Enemies.I.spawn("boss:" + a.boss, World.I.stand(a), 0) as Boss; b.intro = 0.0; b.act_cd = 999.0; await wait(1.0); return true
+func do_beat() -> bool: var b := Enemies.I.boss; b.shell_t = 0.0; b.take(1e12, 0, Vector3.ZERO, Net.my_id); await wait(0.1); return Enemies.I.boss == null
+func do_loot() -> Array:
+	## What lies in the hidden places, and where: [id, x, z]. Then your coins.
+	await wait(2.0); return [Game.drops.items.filter(func(o): return Geo.where(o.p) > 0).map(func(o): return [str(o.id), snappedf(o.p.x, 0.1), snappedf(o.p.z, 0.1)]), Game.gold + Game.drops.loose()]
+func do_help(side: float) -> Array:
+	## Holds the key beside somebody who is down. Returns how it looked here: [own kneel, their progress, whether they got up with a hop].
+	var o := open_ground(); go(o.x + side, o.z); await wait(0.6); var q: Puppet = Game.puppets.values()[0]; var got := [0.0, 0.0, false]; var t := 0.0; P.bot = {Game.KEYS["use"][0]: true}
+	while t < 3.5: await get_tree().process_frame; t += get_process_delta_time(); got = [maxf(got[0], P.rig.kneel), maxf(got[1], q.rig.helped), got[2] or q.rig.rise > 0.0]
+	P.bot = {"x": 1}; return got
+func do_lie() -> Array:
+	## The same from below: [the friend's kneel, own progress, own hop, on your feet].
+	var q: Puppet = Game.puppets.values()[0]; var got := [0.0, 0.0, false, false]; var t := 0.0
+	while t < 4.0: await get_tree().process_frame; t += get_process_delta_time(); got = [maxf(got[0], q.rig.kneel), maxf(got[1], P.rig.helped), got[2] or P.rig.rise > 0.0, not P.down]
+	P.god = true; return got
 func do_rejoin() -> bool: Net.rejoin(); return true
 func do_back() -> bool:
 	for i in 200:

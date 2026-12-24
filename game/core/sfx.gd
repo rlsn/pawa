@@ -128,7 +128,7 @@ func _process(dt: float) -> void:
 	if not started: return
 	var b := 0; var fight := 0.0; var boss := false
 	if Game.playing and World.I:
-		b = World.I.biome(World.I.cam_pos.x, World.I.cam_pos.z); boss = Game.boss != null; var hot := false
+		b = World.I.biome(World.I.cam_pos.x, World.I.cam_pos.z, World.I.cam_pos.y); boss = Game.boss != null; var hot := false
 		for e in Enemies.I.units:
 			if is_instance_valid(e.target) and e.global_position.distance_to(World.I.cam_pos) < 45.0: hot = true; break
 		heat = move_toward(heat, 1.0 if hot else 0.0, dt * (0.7 if hot else 0.12)); fight = heat
@@ -153,7 +153,7 @@ func _bus(b: String, db: float) -> void: AudioServer.set_bus_volume_db(AudioServ
 func _airs(dt: float) -> void:
 	var want := {}; var W := World.I; var thin := 1.0
 	if W and W.env:
-		var b := W.biome(W.cam_pos.x, W.cam_pos.z); var dark: float = clampf(W.night, 0.0, 1.0); var dry: float = 1.0 - clampf(W.rain * 1.5, 0.0, 1.0)
+		var b := W.biome(W.cam_pos.x, W.cam_pos.z, W.cam_pos.y); var dark: float = clampf(W.night, 0.0, 1.0); var dry: float = 1.0 - clampf(W.rain * 1.5, 0.0, 1.0)
 		want.wind = {Geo.B.SNOW: 0.9, Geo.B.DESERT: 0.7, Geo.B.ISLAND: 0.45, Geo.B.GRAVE: 0.6, Geo.B.LAVA: 0.55, Geo.B.VOID: 0.7}.get(b, 0.15); thin = {Geo.B.SNOW: 0.9, Geo.B.DESERT: 1.15, Geo.B.GRAVE: 0.85, Geo.B.LAVA: 0.75, Geo.B.VOID: 0.6}.get(b, 1.0)
 		want.birds = {Geo.B.FOREST: 0.8, Geo.B.PLAINS: 0.55, Geo.B.ISLAND: 0.3, Geo.B.ZEN: 0.7}.get(b, 0.0) * (1.0 - dark) * dry
 		want.night = {Geo.B.FOREST: 0.8, Geo.B.PLAINS: 0.7, Geo.B.ISLAND: 0.5, Geo.B.TOXIC: 0.3, Geo.B.ZEN: 0.6, Geo.B.GRAVE: 0.35}.get(b, 0.0) * dark * dry

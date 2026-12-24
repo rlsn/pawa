@@ -7,7 +7,6 @@ var ban := {}                  # boss banner
 var hit_t := 9.0; var crit_t := 9.0; var touch_t := 9.0; var touch_c := Color.WHITE
 var hp_lag := 1.0; var boss_lag := 1.0
 var biome := -1; var biome_t := 9.0
-var map_tex: Texture2D
 var vig: GradientTexture2D
 var gold_show := 0.0; var gold_pop := 0.0; var gold_last := 0
 var step := 0; var step_t := 0.0; var step_done := 0.0
@@ -22,7 +21,6 @@ const STEPS := [
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE
-	map_tex = load("res://data/map_ui.webp")
 	vig = GradientTexture2D.new(); vig.fill = GradientTexture2D.FILL_RADIAL; vig.fill_from = Vector2(0.5, 0.5); vig.fill_to = Vector2(1.0, 0.9); vig.width = 256; vig.height = 256
 	var g := Gradient.new(); g.set_color(0, Color(1, 1, 1, 0)); g.set_color(1, Color.WHITE); g.add_point(0.55, Color(1, 1, 1, 0)); vig.gradient = g
 	Game.toast_added.connect(func(t, c, i, s): toasts.append({"t": 0.0, "s": t, "c": c, "i": i, "sub": s, "life": 6.5 if s != "" else 4.2}); if toasts.size() > 7: toasts.pop_front())
@@ -49,7 +47,7 @@ func _process(dt: float) -> void:
 	if Game.gold > gold_last: gold_pop = 1.0
 	gold_last = Game.gold; gold_show = move_toward(gold_show, Game.gold, maxf(absf(Game.gold - gold_show) * dt * 6.0, dt * 20.0))
 	if Vector2(p.velocity.x, p.velocity.z).length() > 3.0: move_t += dt
-	var b := World.I.biome(p.global_position.x, p.global_position.z)
+	var b := World.I.biome(p.global_position.x, p.global_position.z, p.global_position.y)
 	if b != biome: biome = b; biome_t = 0.0
 	var bn: int = Game.tier(); fell_t = 0.0 if fell >= 0 and bn > fell else fell_t + dt; fell = bn
 	deck_n = lerpf(deck_n, _boss_build().size(), 1.0 - exp(-dt * 14.0))
@@ -190,15 +188,19 @@ func _cross(S: Vector2, p: Player) -> void:
 		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]: draw_line(c + d * r * 0.72, c + d * (r * 0.72 + 7), Color(col, k), 3.2, true)
 	if touch_t < 0.25 and hit_t > 0.16: draw_arc(c, 15.0, 0, TAU, 28, Color(touch_c, 1.0 - touch_t / 0.25), 2.6, true)      # soaked, oiled or pushed, not hurt
 	if p.dodge_t > 0.0: draw_arc(c, 23.0, 0, TAU, 40, Color(Kit.ICE, 0.95), 3.0, true)      # nothing can hit you for as long as this is there
-	for i in 2:       # recharge arcs hug the crosshair
-		var pw: Power = Game.powers[i]
-		if pw.wait_rech > 0.05:
-			var f := 1.0 - pw.wait_rech / pw.rech_total; var a0 := PI * 0.5 if i == 0 else -PI * 0.5
+	for i in 2:       # arcs hug the crosshair until the power is ready: while it recharges, or after a cast with a long delay
+		var pw: Power = Game.powers[i]; var left := maxf(pw.wait_cast, pw.wait_rech)
+		if pw.wait_rech > 0.05 or left > 0.05 and pw.wait_all >= 0.4:
+			var f := 1.0 - left / pw.wait_all; var a0 := PI * 0.5 if i == 0 else -PI * 0.5
 			draw_arc(c, 31, a0 + 0.3, a0 + 0.3 + (PI - 0.6) * f, 18, Color(Kit.SUN, 0.85), 3.4, true)
 
 func _down(S: Vector2, p: Player) -> void:
 	draw_rect(Rect2(Vector2.ZERO, S), Color(Kit.INK, 0.35)); var c := S * 0.5
 	Kit.text(self, c + Vector2(0, -16), Loc.t("Down"), 96, Kit.HOT, "head", 1, S.x - 80, 14)
+	var pal := Rescue.helper(p)      # the ring turns green and fills while somebody helps
+	if pal:
+		Kit.text(self, c + Vector2(0, 28), Loc.f("{0} is helping you up", [pal.pname]), 20, Rescue.C, "bold", 1, S.x - 80, 6)
+		draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, PI * 1.5, 40, Color(1, 1, 1, 0.25), 5.0, true); draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, -PI * 0.5 + TAU * clampf(p.rig.helped, 0.01, 1.0), 40, Rescue.C, 7.0, true); return
 	Kit.text(self, c + Vector2(0, 28), Loc.f("A teammate can pick you up. {0} calls for help.", [Game.key_name("ping")]) if not Game.puppets.is_empty() else Loc.t("Your coins and modules are safe"), 20, Color.WHITE, "bold", 1, S.x - 80, 6)
 	draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, -PI * 0.5 + TAU * clampf(p.dead_t / p.dead_max, 0, 1), 32, Kit.SUN, 5.0, true); Kit.text(self, c + Vector2(0, 95), "%d" % ceili(p.dead_t), 26, Color.WHITE, "num", 1, 0.0, 6)
 
@@ -235,11 +237,12 @@ func _air(S: Vector2) -> void:
 
 func _radar(c: Vector2, r: float, p: Player) -> void:
 	var pts := PackedVector2Array(); var uv := PackedVector2Array(); var mp := p.global_position; const Z := 0.65     # px per metre
-	var hid := Geo.realm_at(mp.x, mp.z); var o: Vector2 = Vector2(mp.x, mp.z) - (Geo.REALMS[hid].c if hid > 0 else Vector2.ZERO); var half := Geo.RHALF if hid > 0 else Geo.HALF      # a hidden place has a map of its own
+	var hid := Geo.where(mp); var o: Vector2 = Vector2(mp.x, mp.z) - (Geo.REALMS[hid].c if hid > 0 else Vector2.ZERO); var half := Geo.RHALF if hid > 0 else Geo.HALF      # a hidden place has a map of its own
 	for k in 48:
 		var d := Vector2.from_angle(k * TAU / 48); pts.append(c + d * r); uv.append((o + d * r / Z + Vector2.ONE * half) / (half * 2.0))
 	var nxt: String = Game.next_boss().get("boss", "")
-	draw_circle(c, r + 8, Kit.INK, true, -1, true); draw_circle(c, r + 4, Color.WHITE, true, -1, true); draw_colored_polygon(pts, Color(0.88, 0.88, 0.93), uv, Realms.I.tex[hid] if hid > 0 else map_tex)
+	draw_circle(c, r + 8, Kit.INK, true, -1, true); draw_circle(c, r + 4, Color.WHITE, true, -1, true); draw_colored_polygon(pts, Color(0.88, 0.88, 0.93), uv, Realms.I.tex[hid] if hid > 0 else World.I.picture)
+	if hid > 0 and not Game.practice: draw_colored_polygon(pts, Color.WHITE, uv, Game.fog.tex(hid))      # out in the open you see further than this
 	var dot := func(w: Vector3, col: Color, s: float, clampit: bool, shape: String, k: String) -> void:
 		var d := Vector2(w.x - mp.x, w.z - mp.z) * Z
 		if d.length() > r - 5:
@@ -250,20 +253,22 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 			"box": draw_rect(Rect2(c + d - Vector2.ONE * (s + 1.8), Vector2.ONE * (s + 1.8) * 2.0), Kit.INK); draw_rect(Rect2(c + d - Vector2.ONE * s, Vector2.ONE * s * 2.0), col)
 			"gem": Kit.diamond(self, c + d, s + 3.0, Kit.INK); Kit.diamond(self, c + d, s, col)
 			"ring": Kit.stop(self, c + d, s, col, 0.0)
+			"pit": draw_circle(c + d, Geo.PIT * Z + 2.6, col, true, -1, true); draw_circle(c + d, Geo.PIT * Z, Color("120a10"), true, -1, true)
 			"mate": Kit.stop(self, c + d, s, col, 1.0); Kit.level(self, c + d + Vector2(11, 0), w.y - mp.y)
 			"skull": Kit.boss(self, c + d, k, 0.62)
 			"big": draw_circle(c + d, 10, Kit.INK, true, -1, true); draw_circle(c + d, 8, Color("ff3048"), true, -1, true); Kit.skull(self, c + d, 0.7)
 	for id in Game.poi.nodes:
-		var d: Dictionary = Game.poi.nodes[id].d
+		var d: Dictionary = Game.poi.nodes[id].d; if Geo.where(d.p) != hid: continue      # it may be right above you or below, on another map
 		match d.t:
-			"exit": dot.call(d.p, Color("4dffd2"), 4.5, hid > 0 and Geo.realm_at(d.p.x, d.p.z) == hid, "ring", "")
+			"hatch": dot.call(d.p, Color("ff8a3d"), 0.0, false, "pit", "")
+			"exit": dot.call(d.p, Color("4dffd2"), 4.5, true, "ring", "")
 			"station": if Game.stations.has(d.n): dot.call(d.p, Kit.ICE, 5.0, false, "ring", "")
 			"beacon": dot.call(d.p, Color.WHITE, 0.0, d.boss == nxt or (not Game.bosses_down.has(d.boss) and not Game.boss_locked(d.boss) and d.p.distance_to(mp) < 420.0), "skull", d.boss)
 			"chest": if not Game.poi.opened.has(id) and d.p.distance_to(mp) < 75.0: dot.call(d.p, Color("ffe07a"), 2.8, false, "box", "")
-	for id in Game.poi.stock: dot.call(Game.poi.stock[id].d.p, Color("ff8ac0"), 4.2, false, "box", "")
-	for e in Enemies.I.units: if not e.is_dummy(): dot.call(e.global_position, Kit.RED if e.elite < 0 else Color("ffb02e"), 3.0 if e.elite < 0 else 5.0, e.boss, "big" if e.boss else ("dot" if e.elite < 0 else "gem"), "")
-	for f in Game.marks: dot.call(Game.marks[f].p, Kit.SUN, 6.0, true, "gem", "")
-	for q in Game.puppets.values(): if Geo.realm_at(q.global_position.x, q.global_position.z) == hid: dot.call(q.global_position, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()] if not q.down else Kit.HOT, 5.0, true, "mate", "")
+	if hid == 0: for id in Game.poi.stock: dot.call(Game.poi.stock[id].d.p, Color("ff8ac0"), 4.2, false, "box", "")
+	for e in Enemies.I.units: if not e.is_dummy() and Geo.where(e.global_position) == hid: dot.call(e.global_position, Kit.RED if e.elite < 0 else Color("ffb02e"), 3.0 if e.elite < 0 else 5.0, e.boss, "big" if e.boss else ("dot" if e.elite < 0 else "gem"), "")
+	for f in Game.marks: if Geo.together(Game.marks[f].p, mp): dot.call(Game.marks[f].p, Kit.SUN, 6.0, true, "gem", "")
+	for q in Game.puppets.values(): if Geo.where(q.global_position) == hid: dot.call(q.global_position, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()] if not q.down else Kit.HOT, 5.0, true, "mate", "")
 	var f := Vector2.UP.rotated(-p.yaw); var s := f.orthogonal()
 	draw_colored_polygon(PackedVector2Array([c + f * 15, c - f * 10 + s * 10, c - f * 5, c - f * 10 - s * 10]), Kit.INK); draw_colored_polygon(PackedVector2Array([c + f * 11, c - f * 7 + s * 7, c - f * 3, c - f * 7 - s * 7]), Color.WHITE)
 
@@ -276,7 +281,7 @@ func _compass(S: Vector2, p: Player) -> void:
 		var q: Vector2 = at.call(k * PI / 12); if q.y > 0.0 and k % 6: draw_line(Vector2(q.x, c.y - 4), Vector2(q.x, c.y + 4), Color(1, 1, 1, 0.4 * q.y), 2.0)
 	for q in [[0.0, "N"], [PI / 2, "E"], [PI, "S"], [-PI / 2, "W"]]: var v: Vector2 = at.call(q[0]); if v.y > 0.0: Kit.text(self, Vector2(v.x, c.y + 7), Loc.t(q[1]), 20, Color(1, 1, 1, v.y), "num", 1)
 	var best := {}; var bd := 1e9; var nxt := Game.next_boss()
-	var hid := Geo.realm_at(p.global_position.x, p.global_position.z)
+	var hid := Geo.where(p.global_position)
 	for a in (Geo.ARENAS if hid == 0 else [Geo.hidden(hid)]):
 		if Game.bosses_down.has(a.boss) or Game.boss_locked(a.boss): continue
 		if hid == 0 and a != nxt: continue      # one direction to go. The others are on the map and, close by, on the radar
@@ -289,7 +294,7 @@ func _compass(S: Vector2, p: Player) -> void:
 		if ad < bd: bd = ad; best = {"x": v.x, "s": Loc.t(Geo.BOSS_NAME[a.boss]), "d": int(d.length()), "a": v.y}
 	if not best.is_empty() and bd < w * 0.52 and biome_t > 4.0: Kit.text(self, Vector2(best.x, c.y + 38), best.s + "  " + Loc.f("{0} m", [best.d]), 16, Color(1, 1, 1, best.a), "bold", 1, 0.0, 5)
 	for q in Game.puppets.values():
-		if Geo.realm_at(q.global_position.x, q.global_position.z) != hid: continue
+		if Geo.where(q.global_position) != hid: continue
 		var d := Vector2(q.global_position.x, q.global_position.z) - pos; var v: Vector2 = at.call(atan2(d.x, -d.y)); if v.y > 0.0: Kit.tri(self, Vector2(v.x, c.y - 20), 9.0, PI * 0.5, Color(Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()], v.y))
 
 func _station_sign(S: Vector2) -> void:
@@ -340,8 +345,9 @@ func _arcade(S: Vector2, p: Player) -> bool:
 		Kit.plate(self, Rect2(S.x * 0.5 - tw * 0.5, y, tw, 38), Color("5cf2ff")); Kit.text(self, Vector2(S.x * 0.5 + 6, y + 26), t, 20, Color.WHITE, "bold", 1); return true
 	return false
 
+static func edge(p: Vector3) -> float: return 0.0 if Geo.where(p) > 0 or Geo.deep(p.x, p.z) else smoothstep(Player.EDGE - 90.0, Player.EDGE - 20.0, Vector2(p.x, p.z).length())      # the hidden places have no such edge
 func _edge_of_world(S: Vector2, p: Player) -> void:
-	var left := Player.EDGE - Vector2(p.global_position.x, p.global_position.z).length(); var a := smoothstep(90.0, 20.0, left)
+	var a := edge(p.global_position)
 	if a <= 0.0: return
 	draw_texture_rect(vig, Rect2(Vector2.ZERO, S), false, Color(0.5, 0.85, 1.0, 0.55 * a)); Kit.text(self, Vector2(S.x * 0.5, S.y * 0.3), Loc.t("Edge of the map. The current pushes you back."), 22, Color(1, 1, 1, a), "bold", 1, S.x - 80, 7)
 
@@ -350,7 +356,7 @@ func _party(y: float) -> float:
 	cards.clear()
 	for q in Game.puppets.values():
 		var c: Color = Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()]; cards[q.pid] = Rect2(36, y, 234, 66); var sel: bool = Game.ui.build.visible and Game.ui.build.friend == q.pid; Kit.plate(self, Rect2(36, y, 234, 66), c, Kit.PLATE if not sel else Color(c.darkened(0.6), 0.95))
-		var ds := Loc.t("Down") if q.down else Loc.f("{0} m", [int(q.global_position.distance_to(Game.player.global_position))]); var dw := Kit.text(self, Vector2(256, y + 21), ds, 15, Kit.HOT if q.down else Color(1, 1, 1, 0.8), "bold", 2); Kit.text(self, Vector2(60, y + 21), q.pname, 16, Color.WHITE, "bold", 0, 186 - dw)
+		var ds := whereabouts(q); var dw := Kit.text(self, Vector2(256, y + 21), ds, 15, Kit.HOT if q.down else Color(1, 1, 1, 0.8), "bold", 2); Kit.text(self, Vector2(60, y + 21), q.pname, 16, Color.WHITE, "bold", 0, 186 - dw)
 		var f: float = 0.0 if q.down else clampf(q.hp / maxf(q.max_hp, 1), 0.0, 1.0); Kit.box(self, Rect2(60, y + 28, 196, 7), Color(1, 1, 1, 0.15), Color(0, 0, 0, 0), 0, 4)
 		if f > 0.03: Kit.box(self, Rect2(60, y + 28, maxf(196 * f, 8), 7), Kit.MINT if f > 0.35 else Kit.RED, Color(0, 0, 0, 0), 0, 4)
 		var s: Array = Game.peer_score.get(q.pid, [0, 0, 0])
@@ -395,7 +401,7 @@ func _prompt(S: Vector2, p: Player) -> void:
 	Kit.key(self, o + Vector2(16, 29), fk, a, 17); Kit.text(self, o + Vector2(28 + fw, 36), t, 22, Color(1, 1, 1, a), "bold")
 	if cost > 0: draw_texture_rect(Icons.tex("coin"), Rect2(o.x + w - cw + 4, o.y + 17, 22, 22), false, Color(1, 1, 1, a)); Kit.text(self, o + Vector2(w - 16, 36), ct, 21, Color(Kit.SUN if Game.gold >= cost else Kit.RED, a), "num", 2)
 	for i in sl.size(): Kit.text(self, o + Vector2(24, 72 + i * Kit.leading(16)), sl[i], 16, Color(1, 1, 1, 0.85 * a))
-	if Game.poi.hold > 0.0: Kit.box(self, Rect2(o + Vector2(0, h - 5), Vector2(w * Game.poi.hold / 1.6, 5)), Kit.MINT, Color(0, 0, 0, 0), 0, 2)
+	if Game.poi.hold > 0.0: Kit.box(self, Rect2(o + Vector2(0, h - 5), Vector2(w * Game.poi.hold / Rescue.T, 5)), Kit.MINT, Color(0, 0, 0, 0), 0, 2)
 
 func _toasts(S: Vector2, top := 130.0) -> void:
 	var y: float = S.y - 186.0 - Game.ui.chat.lift
@@ -424,6 +430,12 @@ func _pin(cam: Camera3D, S: Vector2, w: Vector3) -> Array:
 func _pointer(e: Array, col: Color, a: float) -> void:
 	if e[1]: Kit.tri(self, e[0] + e[2] * 25.0, 9.0, e[2].angle(), Color(Kit.INK, a)); Kit.tri(self, e[0] + e[2] * 25.0, 5.5, e[2].angle(), Color(col, a))
 
+static func near_me(p: Vector3) -> bool: var me := Game.player.global_position; return Geo.together(p, me) or p.distance_to(me) < 40.0      # the surface of the sea is no wall
+static func tagged() -> Array: return Game.puppets.values().filter(func(q): return q.got and near_me(q.global_position))      # friends whose name floats over their head
+static func whereabouts(q: Puppet) -> String:
+	if q.down: return Loc.t("Down")
+	var p := q.global_position; return Loc.f("{0} m", [int(p.distance_to(Game.player.global_position))]) if near_me(p) else Loc.t("On the surface") if Geo.where(p) == 0 else Loc.t(Geo.BIOME_NAME[Geo.REALMS[Geo.where(p)].b])
+
 func _world_marks(cam: Camera3D, S: Vector2) -> void:
 	for e in Enemies.I.units:
 		if e.boss or e.dead or (e.shown <= 0.0 and e.elite < 0): continue
@@ -435,10 +447,11 @@ func _world_marks(cam: Camera3D, S: Vector2) -> void:
 		if e.shown > 0.0 and d < 45.0: _states(e, q - Vector2(0, 5 if e.elite < 0 or d >= 48.0 else 28), 19.0)
 		if e.elite >= 0 and d < 48.0: Kit.text(self, q - Vector2(0, 9), e.title(), 16, EnemyDB.ELITE[e.elite].c.lightened(0.35), "bold", 1, 0.0, 6)
 	for f in Game.marks:
+		if not near_me(Game.marks[f].p): continue
 		var m: Dictionary = Game.marks[f]; var e := _pin(cam, S, m.p); var a := smoothstep(0.0, 2.0, m.t); var col := Kit.HOT if m.k == "help" else Kit.SUN; var up := Vector2(0, -7.0 * absf(sin(m.t * 4.0)))
 		Kit.diamond(self, e[0] + up, 15.0, Color(Kit.INK, a)); Kit.diamond(self, e[0] + up, 10.5, Color(col, a)); _pointer(e, col, a)
 		Kit.text(self, e[0] + Vector2(0, 32), (Loc.t("You") if f == Net.my_id else Game.name_of(f)) + "  " + Loc.f("{0} m", [int(m.p.distance_to(Game.player.global_position))]), 15, Color(1, 1, 1, a), "bold", 1, 0.0, 6)
-	for q in Game.puppets.values():
+	for q in tagged():
 		var w: Vector3 = q.global_position + Vector3.UP * 2.4; var e := _pin(cam, S, w)
 		if q.down and e[1]: Kit.stop(self, e[0], 13.0, Kit.HOT, 1.0); _pointer(e, Kit.HOT, 1.0); Kit.text(self, e[0] + Vector2(0, 32), q.pname + "  " + Loc.t("Down"), 16, Color.WHITE, "bold", 1, 0.0, 6)
 		if cam.is_position_behind(w): continue

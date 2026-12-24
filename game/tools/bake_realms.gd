@@ -1,6 +1,6 @@
 extends SceneTree
 ## Bakes the three hidden places:  godot --headless --path game -s tools/bake_realms.gd
-## They lie far off the edge of the world, each on its own 512 m square, so everything that asks "what is here?" just works.
+## Each is a 512 m square with (0, 0, 0) in its middle. Realms.setup() moves it to where Geo.REALMS says it belongs in the world.
 const N := Geo.RN
 const S := 4.0
 const H := Geo.RHALF
@@ -12,16 +12,16 @@ var n2 := FastNoiseLite.new()
 var F := PackedFloat32Array(); var C := PackedFloat32Array(); var O := PackedByteArray()
 var col := PackedColorArray(); var lamps := []      # [Vector2, colour, range, strength]
 var r := 0                     # which realm is being made
-var data := RealmData.new()
+var data := RealmData.new(); var walls := PackedFloat32Array()
 var frame := Transform3D()
 
 func _init() -> void:
 	rng.seed = 777
 	for a in [[n1, 5, 0.012], [n2, 9, 0.035]]: a[0].seed = a[1]; a[0].frequency = a[2]; a[0].noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH; a[0].fractal_octaves = 3
 	for f in [_cloud, _cave, _deep]:
-		r += 1; F.resize(N * N); C.resize(N * N); O.resize((N - 1) * (N - 1)); col.resize(N * N); F.fill(0.0); C.fill(0.0); O.fill(0); lamps = []
+		r += 1; F.resize(N * N); C.resize(N * N); O.resize((N - 1) * (N - 1)); col.resize(N * N); F.fill(0.0); C.fill(0.0); O.fill(0); lamps = []; walls.clear(); data.props.append({}); data.kit.append({})
 		f.call(); _store()
-	print("saved ", ResourceSaver.save(data, "res://data/realms.res", ResourceSaver.FLAG_COMPRESS), "  props ", data.props.keys().size(), " cells  colliders ", data.boxes.size() / 7, "  poi ", data.poi.size())
+	print("saved ", ResourceSaver.save(data, "res://data/realms.res", ResourceSaver.FLAG_COMPRESS), "  colliders ", data.boxes.map(func(b): return b.size() / 7), "  poi ", data.poi.size())
 	quit()
 
 # ------------------------------------------------------------------ helpers
@@ -31,7 +31,7 @@ func _at(p: Vector2, a: PackedFloat32Array) -> float:
 	return lerpf(lerpf(a[j * N + i], a[j * N + i + 1], x), lerpf(a[(j + 1) * N + i], a[(j + 1) * N + i + 1], x), z)
 func _free(p: Vector2) -> bool: var i := int((p.x + H) / S); var j := int((p.y + H) / S); return i >= 0 and j >= 0 and i < N - 1 and j < N - 1 and O[j * (N - 1) + i] == 1
 func _wide(p: Vector2, m: float) -> bool: return range(8).all(func(k): return _free(p + Vector2.from_angle(k * TAU / 8) * m)) and _free(p)
-func _world(p: Vector2, y: float) -> Vector3: var c: Vector2 = Geo.REALMS[r].c; return Vector3(c.x + p.x, y, c.y + p.y)
+func _world(p: Vector2, y: float) -> Vector3: return Vector3(p.x, y, p.y)
 func _cell(p: Vector3) -> Vector2i: return Vector2i(floori(p.x / Geo.CELL), floori(p.z / Geo.CELL))
 func _squares(ok: Callable) -> void:      # a square is ground when all four corners are
 	for j in N - 1: for i in N - 1: var k := j * N + i; O[j * (N - 1) + i] = 1 if ok.call(k) and ok.call(k + 1) and ok.call(k + N) and ok.call(k + N + 1) else 0
@@ -42,22 +42,22 @@ func _rim(k: int) -> bool:      # a corner that also belongs to a square that is
 
 func prop(t: String, p: Vector2, sc := 1.0, sink := 0.0) -> void:
 	var w := _world(p, _at(p, F) - sink); var c := _cell(w)
-	if not data.props.has(c): data.props[c] = {}
-	if not data.props[c].has(t): data.props[c][t] = PackedFloat32Array()
-	var bf: PackedFloat32Array = data.props[c][t]; bf.append_array([w.x, w.y, w.z, rng.randf() * TAU, sc, rng.randf()]); data.props[c][t] = bf
+	var P: Dictionary = data.props[r - 1]; if not P.has(c): P[c] = {}
+	if not P[c].has(t): P[c][t] = PackedFloat32Array()
+	var bf: PackedFloat32Array = P[c][t]; bf.append_array([w.x, w.y, w.z, rng.randf() * TAU, sc, rng.randf()]); P[c][t] = bf
 
 func poi(t: String, p: Vector2, extra := {}, up := 0.0) -> void: var d := {"t": t, "p": _world(p, _at(p, F) + up), "b": Geo.REALMS[r].b}; d.merge(extra); data.poi.append(d)
 func at(p: Vector2, yaw := 0.0, y := INF) -> void: frame = Transform3D(Basis(Vector3.UP, yaw), _world(p, _at(p, F) if y == INF else y))
 func part(shape: String, pos: Vector3, size: Vector3, c: Color, kind := 0, lit := 0.4, rot := Vector3.ZERO, solid := false) -> void:
 	var t := frame * Transform3D(Basis.from_euler(rot) * Basis.from_scale(size), pos); var q := _cell(frame.origin)
-	if not data.kit.has(q): data.kit[q] = {}
-	if not data.kit[q].has(shape): data.kit[q][shape] = PackedFloat32Array()
-	var bf: PackedFloat32Array = data.kit[q][shape]; var o := t.origin; var B := t.basis
-	bf.append_array([B.x.x, B.y.x, B.z.x, o.x, B.x.y, B.y.y, B.z.y, o.y, B.x.z, B.y.z, B.z.z, o.z, c.r, c.g, c.b, 1.0, float(kind), rng.randf(), lit, 0.0]); data.kit[q][shape] = bf
+	var P: Dictionary = data.kit[r - 1]; if not P.has(q): P[q] = {}
+	if not P[q].has(shape): P[q][shape] = PackedFloat32Array()
+	var bf: PackedFloat32Array = P[q][shape]; var o := t.origin; var B := t.basis
+	bf.append_array([B.x.x, B.y.x, B.z.x, o.x, B.x.y, B.y.y, B.z.y, o.y, B.x.z, B.y.z, B.z.z, o.z, c.r, c.g, c.b, 1.0, float(kind), rng.randf(), lit, 0.0]); P[q][shape] = bf
 	if not solid: return
-	var w := frame * pos; data.boxes.append_array([w.x, w.y, w.z, size.x, size.y, size.z, frame.basis.get_euler().y])
+	var w := frame * pos; walls.append_array([w.x, w.y, w.z, size.x, size.y, size.z, frame.basis.get_euler().y])
 	if size.y < 2.0 or pos.y - size.y * 0.5 > 3.0: return
-	var m: Vector2 = Vector2(w.x, w.z) - Geo.REALMS[r].c; var i := int((m.x + H) / S); var j := int((m.y + H) / S)
+	var m := Vector2(w.x, w.z); var i := int((m.x + H) / S); var j := int((m.y + H) / S)
 	if i >= 0 and j >= 0 and i < N - 1 and j < N - 1 and O[j * (N - 1) + i] == 1: O[j * (N - 1) + i] = 2
 
 func scatter(t: String, n: int, margin: float, sc: Vector2, ok := Callable()) -> void:
@@ -84,11 +84,11 @@ func _store() -> void:
 		if r == 2: var l := _light(p); c = Color(c.r * (0.55 + l.r), c.g * (0.55 + l.g), c.b * (0.55 + l.b)).lerp(Color("6a5d78"), 0.25)
 		if r == 3: c = c.lerp(Color("0f4a72"), clampf(1.0 - _at(p, F) / 60.0, 0.0, 0.8))
 		mp.set_pixel(x, y, Color(c.r * sh, c.g * sh, c.b * sh))
-	data.floors.append(F.duplicate()); data.tops.append(C.duplicate()); data.open.append(O.duplicate()); data.col.append(ci); data.lit.append(li); data.map.append(mp)
+	data.floors.append(F.duplicate()); data.tops.append(C.duplicate()); data.open.append(O.duplicate()); data.col.append(ci); data.lit.append(li); data.map.append(mp); data.boxes.append(walls.duplicate())
 	mp.save_png("res://../shots/realm%d.png" % r); var a := 0; for q in O: a += int(q > 0)
 	print(Geo.BIOME_NAME[Geo.REALMS[r].b], ": ", a * 16, " m2 of ground, heights ", snappedf(Array(F).min(), 0.1), " to ", snappedf(Array(F).max(), 0.1))
 
-# ------------------------------------------------------------------ The Cloud: islands on a bed of cloud that throws you back up
+# ------------------------------------------------------------------ The Cloud: islands high over the lake. Next to them there is nothing but air
 const ISLES := [[0, 196, 28, 44], [0, -66, 73, 52], [-60, 142, 20, 52], [58, 140, 23, 41], [-122, 88, 32, 47], [118, 90, 30, 57], [-168, 6, 27, 60], [164, 6, 32, 45], [-150, -88, 25, 50], [152, -96, 27, 62], [-112, -172, 30, 45], [104, -180, 26, 53], [0, -196, 32, 66], [-26, 74, 17, 58], [40, 44, 15, 47]]
 func _cloud() -> void:
 	var d := PackedFloat32Array(); d.resize(N * N)
@@ -102,7 +102,7 @@ func _cloud() -> void:
 		var t := clampf(n1.get_noise_2d(_xz(k).x * 1.7, _xz(k).y * 1.7) + 0.5, 0, 1); col[k] = Color("66b892").lerp(Color("93d0a4"), t).lerp(Color("cfd8f0"), smoothstep(0.74, 0.97, d[k]))
 	var A: Vector2 = Geo.hidden(1).at
 	for k in N * N: var q := _xz(k).distance_to(A); if q < 60.0: col[k] = col[k].lerp(Color("a9b6e2") if int(q / 7.5) % 2 else Color("8f9dd4"), smoothstep(60.0, 55.0, q))
-	poi("exit", Vector2(0, 212), {"to": 0}); poi("beacon", A, {"boss": Geo.hidden(1).boss, "r": 60.0})
+	poi("exit", Vector2(0, 212)); poi("beacon", A, {"boss": Geo.hidden(1).boss, "r": 60.0})
 	for k in 12:      # columns of the archive, each a stack of drawers
 		var a := k * TAU / 12; var p := A + Vector2.from_angle(a) * 63.0; at(p, -a); var h := rng.randf_range(7, 14)
 		part("box", Vector3(0, h * 0.5, 0), Vector3(2.6, h, 2.6), Color("eef1fb"), 0, 0, Vector3.ZERO, true); part("box", Vector3(0, h + 0.3, 0), Vector3(3.2, 0.6, 3.2), Color("c5cff0")); for q in int(h / 1.4): part("box", Vector3(-1.34, 0.9 + q * 1.4, 0), Vector3(0.08, 0.9, 1.9), Color("5cc8ff") if q % 3 else Color("ff8ac0"), K.NEON, 0.7)
@@ -141,7 +141,7 @@ func _cave() -> void:
 		var t := clampf(n1.get_noise_2d(p.x * 2.0, p.y * 2.0) + 0.5, 0, 1); col[k] = Color("5a4c5e").lerp(Color("7a665c"), t); if p.distance_to(Vector2(114, 74)) < 50.0: col[k] = col[k].lerp(Color("4c6a4a"), 0.6)
 		if p.distance_to(A) < 80.0: col[k] = col[k].lerp(Color("5c5150"), 0.6); if F[k] < Geo.LAVA_Y: col[k] = Color("ff5a10")
 	lamps.append_array([[Vector2(0, 200), Color(1.0, 0.82, 0.55), 30.0, 0.95], [Vector2(-124, 66), Color(0.45, 0.78, 1.0), 42.0, 1.25], [Vector2(156, -40), Color(1.0, 0.8, 0.5), 32.0, 0.8], [Vector2(112, -186), Color(0.8, 0.5, 1.0), 30.0, 0.7]])
-	poi("exit", Vector2(0, 219), {"to": 0}); poi("beacon", A, {"boss": Geo.hidden(2).boss, "r": 60.0})
+	poi("exit", Vector2(0, 208)); poi("beacon", A, {"boss": Geo.hidden(2).boss, "r": 60.0})
 	for k in 14:      # shelves of the backlog: what nobody got round to
 		var a := k * TAU / 14 + 0.12; var p := A + Vector2.from_angle(a) * 66.0; if not _free(p): continue
 		at(p, -a); var h := rng.randf_range(6, 12); part("box", Vector3(0, h * 0.5, 0), Vector3(1.6, h, 5.0), Color("4a4152"), 0, 0, Vector3.ZERO, true)
@@ -149,7 +149,7 @@ func _cave() -> void:
 	for q in [[0, 200], [156, -40]]: for k in 6: var a := k * TAU / 6 + 0.5; at(Vector2(q[0], q[1]) + Vector2.from_angle(a) * 21.0, -a); part("box", Vector3(0, 2.4, 0), Vector3(0.4, 4.8, 0.4), Color("6b4a33"), 0, 0, Vector3.ZERO, false); part("box", Vector3(-0.9, 4.5, 0), Vector3(2.0, 0.3, 0.3), Color("6b4a33")); part("box", Vector3(-1.7, 3.9, 0), Vector3(0.5, 0.7, 0.5), Color("ffd98a"), K.NEON, 1.0)
 	for q in [[-124, 66, 1], [114, 74, 2], [-156, -56, 1], [156, -40, 1], [-96, -198, 2], [-104, -190, 2], [112, -186, 2], [-16, 112, 1]]: poi("chest", Vector2(q[0], q[1]) + Vector2(9, 5), {"k": q[2]})
 	for q in [[-16, 112], [-124, 66], [114, 74], [-156, -56], [156, -40], [112, -186], [-96, -198]]: poi("camp", Vector2(q[0], q[1]))
-	poi("blood", Vector2(8, 192)); poi("gacha", Vector2(150, -52))
+	poi("blood", Vector2(17, 189)); poi("gacha", Vector2(150, -52))
 	scatter("stalag", 90, 3.0, Vector2(0.7, 1.7)); scatter("rock", 40, 3.0, Vector2(0.7, 1.4)); scatter("barrel", 12, 3.0, Vector2(0.9, 1.1)); scatter("basalt", 14, 4.0, Vector2(0.6, 1.0), func(p): return p.distance_to(A) < 95.0)
 	scatter("shroom", 34, 3.0, Vector2(0.8, 1.8), func(p): return p.distance_to(Vector2(114, 74)) < 46.0); scatter("gem", 16, 3.0, Vector2(0.8, 1.6), func(p): return p.distance_to(Vector2(112, -186)) < 40.0); scatter("crystal", 18, 3.0, Vector2(0.7, 1.4), func(p): return p.distance_to(Vector2(-124, 66)) < 46.0); scatter("gem", 12, 3.0, Vector2(0.4, 0.8))
 	scatter("shroom", 10, 3.0, Vector2(0.5, 0.9), func(p): return p.distance_to(Vector2(-16, 112)) < 40.0)
@@ -161,12 +161,12 @@ func _deep() -> void:
 	for k in N * N:
 		var p := _xz(k); var a := n1.get_noise_2d(p.x, p.y); var ridge := 1.0 - absf(n1.get_noise_2d(p.x * 1.2 + 300.0, p.y * 1.2)); var h := 24.0 + a * 22.0 + pow(ridge, 5.0) * 20.0 + n2.get_noise_2d(p.x, p.y) * 3.0
 		h = lerpf(10.0, h, smoothstep(10.0, 34.0, absf(p.x * 0.6 + p.y * 0.35 + sin(p.y * 0.02) * 60.0 - 40.0)))      # a trench, the darkest part
-		h = lerpf(12.0, h, smoothstep(62.0, 92.0, p.distance_to(A))); h = lerpf(46.0, h, smoothstep(20.0, 60.0, p.distance_to(Vector2(0, 190)))); h = maxf(h, 7.0); F[k] = lerpf(h, 98.0, smoothstep(206.0, 250.0, p.length() + a * 12.0)); C[k] = F[k]
+		h = lerpf(12.0, h, smoothstep(62.0, 92.0, p.distance_to(A))); h = lerpf(46.0, h, smoothstep(20.0, 60.0, p.distance_to(Vector2(0, 190)))); h = maxf(h, 7.0); F[k] = lerpf(h, 84.0, smoothstep(202.0, 238.0, p.length() + a * 6.0)); C[k] = F[k]
 		var t := clampf(n2.get_noise_2d(p.x * 0.8, p.y * 0.8) + 0.5, 0, 1); col[k] = Color("b9a67e").lerp(Color("8fa08a"), t).lerp(Color("4f6470"), smoothstep(40.0, 70.0, F[k])).lerp(Color("37485e"), smoothstep(16.0, 8.0, F[k]) * smoothstep(70.0, 90.0, p.distance_to(A)))
-	O.fill(1)
+	_squares(func(k): return _xz(k).length() < 250.0)      # the rim stops just under the surface
 	for v in VENTS: poi("vent", Vector2(v[0], v[1])); lamps.append([Vector2(v[0], v[1]), Color(0.45, 0.95, 1.0), 20.0, 0.6])
 	lamps.append([A, Color(0.5, 0.8, 1.0), 62.0, 0.85])
-	poi("exit", Vector2(0, 196), {"to": 0}); poi("beacon", A, {"boss": Geo.hidden(3).boss, "r": 60.0})
+	poi("exit", Vector2(26, 172)); poi("beacon", A, {"boss": Geo.hidden(3).boss, "r": 60.0})
 	for k in 16:      # the columns of whatever stood here before the water came
 		var a := k * TAU / 16; var p := A + Vector2.from_angle(a) * 64.0; at(p, -a); var h := rng.randf_range(4, 13)
 		part("cyl", Vector3(0, h * 0.5, 0), Vector3(2.4, h, 2.4), Color("a9b8b4"), 0, 0, Vector3.ZERO, true); part("cyl", Vector3(0, 0.4, 0), Vector3(3.6, 0.8, 3.6), Color("8fa09c")); if h > 9.0: part("box", Vector3(0, h + 0.4, 0), Vector3(3.4, 0.8, 3.4), Color("c0cdc8"))

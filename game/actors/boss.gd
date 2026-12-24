@@ -522,7 +522,7 @@ func _cast(slots: Array, from: Vector3, dir: Vector3) -> void:
 	var tree := power.cast()
 	if not tree.is_empty(): Net.cast_all("ecast", [eid, tree, from, dir.normalized(), randi()])
 
-func _gnd(p: Vector3) -> Vector3: return Vector3(p.x, World.I.height(p.x, p.z) + (0.15 if type == "algorithm" else 0.0), p.z)
+func _gnd(p: Vector3) -> Vector3: return Vector3(p.x, World.I.height(p.x, p.z, p.y) + (0.15 if type == "algorithm" else 0.0), p.z)
 func _alive() -> Array: return Sigs.I.prey().filter(func(p): return not p.down and p.global_position.distance_to(arena) < arena_r + 60.0)
 
 func host_tick(dt: float) -> void:
@@ -583,17 +583,17 @@ func take_over() -> void:
 	## The old host left mid-fight: start the next attack from a clean slate instead of a stuck one.
 	queue.clear(); winding = false; hop = 0.0; goal = Vector3.ZERO; cross = 0.0; act_cd = 2.0; away = 0.0; home = arena
 	since_sig = saved.get("sig", 0); credit = saved.get("credit", {}).duplicate()
-	if type != "gridlock": position = Vector3(position.x, World.I.height(position.x, position.z), position.z)
+	if type != "gridlock": position = Vector3(position.x, World.I.height(position.x, position.z, position.y), position.z)
 	_act("mode", [""])
 	if phase == 2 and p2_t < 2.2: _phase2(p2_t)      # helpers the old host announced but never got to send
 
 func _foresee(sp: float) -> void:
 	## Where will the head break the surface within the next second? Mark the spot, then hit exactly there.
-	var q := position; var v := vel; var side := signf(q.y - World.I.height(q.x, q.z))
+	var q := position; var v := vel; var side := signf(q.y - World.I.height(q.x, q.z, q.y))
 	for k in 10:
 		if q.distance_to(goal) < 7.0: return
 		v = v.normalized().slerp((goal - q).normalized(), 0.17) * sp; q += v * 0.1
-		if signf(q.y - World.I.height(q.x, q.z)) == side: continue
+		if signf(q.y - World.I.height(q.x, q.z, q.y)) == side: continue
 		if k >= 4: var t := (k + 1) * 0.1; cross = t + 0.4; _tele(_gnd(q), 4.5, t, 16.0)
 		return
 
@@ -616,12 +616,12 @@ func _move(dt: float) -> void:
 			var c := target.global_position if randf() < 0.55 else arena
 			var a := randf() * TAU
 			goal = c + Vector3(cos(a), 0, sin(a)) * randf_range(4, 30)
-			goal.y = World.I.height(goal.x, goal.z) + (randf_range(3, 12) if hop <= 0.0 else -7.0); hop = 1.0 if hop <= 0.0 else 0.0
+			goal.y = World.I.height(goal.x, goal.z, goal.y) + (randf_range(3, 12) if hop <= 0.0 else -7.0); hop = 1.0 if hop <= 0.0 else 0.0
 		var sp: float = def.sp * (1.25 if phase == 2 else 1.0) * (1.5 if mode_t > 0.0 else 1.0)
 		vel = (vel.normalized() if vel.length() > 0.1 else dir).slerp((goal - position).normalized(), clampf(dt * 1.9, 0, 1)) * sp
-		var was := position.y - World.I.height(position.x, position.z)
+		var was := position.y - World.I.height(position.x, position.z, position.y)
 		position += vel * dt
-		var now := position.y - World.I.height(position.x, position.z)
+		var now := position.y - World.I.height(position.x, position.z, position.y)
 		cross = maxf(cross - dt, 0.0)
 		if signf(was) != signf(now): _act("burst", [_gnd(position)])
 		elif cross <= 0.0: _foresee(sp)
@@ -634,7 +634,7 @@ func _move(dt: float) -> void:
 		yaw = lerp_angle(yaw, atan2(-dir.x, -dir.z), dt * 3.0); return
 	if mode == "brace": return     # the lane is drawn from here, so stay here
 	if mode == "charge":
-		position += goal * 30.0 * dt; position.y = World.I.height(position.x, position.z)
+		position += goal * 30.0 * dt; position.y = World.I.height(position.x, position.z, position.y)
 		if mode_t <= 0.0 or position.distance_to(arena) > arena_r + 4.0: _act("mode", [""])
 		return
 	yaw = lerp_angle(yaw, atan2(-dir.x, -dir.z), dt * (2.2 if type != "algorithm" else 3.5))
@@ -646,7 +646,7 @@ func _move(dt: float) -> void:
 	vel = vel.lerp(w * def.sp, 1.0 - exp(-dt * 2.0))
 	var np := position + (vel + Vector3(kbv.x, 0, kbv.z) * 0.2) * dt; kbv *= exp(-dt * 6.0)
 	if np.distance_to(arena) > arena_r - 4.0: np = np.lerp(arena, dt)
-	np.y = lerpf(position.y, World.I.height(np.x, np.z), clampf(dt * 5.0, 0, 1)); position = np
+	np.y = lerpf(position.y, World.I.height(np.x, np.z, np.y), clampf(dt * 5.0, 0, 1)); position = np
 
 func _prowl(dt: float) -> void:
 	## It swims, so it comes from above and below as well.
@@ -659,7 +659,7 @@ func _prowl(dt: float) -> void:
 		yaw = lerp_angle(yaw, atan2(-u.x, -u.z), dt * 2.6); var w := u * signf(d - 17.0) * (1.0 if absf(d - 17.0) > 2.5 else 0.0) + Vector3(u.z, 0, -u.x) * sin(bt * 0.35) * 0.8 + Vector3.UP * sin(bt * 0.6) * 0.35
 		if winding: w = Vector3.ZERO
 		vel = vel.lerp(w.limit_length(1.0) * def.sp, 1.0 - exp(-dt * 1.8)); np += (vel + kbv * 0.2) * dt; kbv *= exp(-dt * 6.0)
-	var f := Vector2(np.x - arena.x, np.z - arena.z).limit_length(arena_r - 2.0); np.x = arena.x + f.x; np.z = arena.z + f.y; np.y = clampf(np.y, World.I.height(np.x, np.z) + 0.6, Geo.SURFACE - 14.0); position = np
+	var f := Vector2(np.x - arena.x, np.z - arena.z).limit_length(arena_r - 2.0); np.x = arena.x + f.x; np.z = arena.z + f.y; np.y = clampf(np.y, World.I.height(np.x, np.z, np.y) + 0.6, -14.0); position = np
 
 func _aim(p: Node3D, from: Vector3) -> Vector3: return (p.center() - from).normalized()
 

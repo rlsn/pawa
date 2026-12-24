@@ -33,6 +33,7 @@ static func friendly(c: Dictionary, dmg: float, kb: Vector3) -> void:
 	var p := Game.player
 	if not on(4) or p == null or not p.can_be_hit() or p.friend_t > 0.0 or dmg < 1.0 or c.team != 0 or not is_instance_valid(c.src): return
 	if not (c.src is Puppet or c.src == p): return
-	p.hurt(minf(dmg * FRIENDLY, FRIENDLY_MOST), 0, kb * 0.4, c.src if c.src != p else null); p.friend_t = 0.5      # twice a second at most, and it does not shield you from anybody else
+	var s: float = p.shaken
+	p.hurt(minf(dmg * FRIENDLY, FRIENDLY_MOST), 0, kb * 0.4, c.src if c.src != p else null); p.shaken = s; p.friend_t = 0.5      # twice a second at most, and it does not shield you from anybody else
 
 static func color(n: int) -> Color: return Color("8dffb0").lerp(Color("ffd23f"), clampf(n / 4.0, 0.0, 1.0)).lerp(Color("ff3b4e"), clampf((n - 4) / 5.0, 0.0, 1.0))

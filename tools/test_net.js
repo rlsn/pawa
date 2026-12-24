@@ -58,6 +58,19 @@ const scenes = {
     const s = await agree('N3 a thrown item lies there for both', (a, b) => a.ground.includes(it) && same(a.ground, b.ground)); const had = s.b.inv;
     await B.do('grab', it); await agree('N3 and only one of them picks it up', (a, b) => !a.ground.includes(it) && !b.ground.includes(it) && b.inv === had + 1);
   },
+  async blast() {
+    const still = await Promise.all([A.do('blast', 0, false), B.do('blast', 1.5, false)]); check('nobody flies without a blast', still.every(v => v[0] < 0.2), still);
+    const [a, b] = await Promise.all([A.do('blast', 0, true), B.do('blast', 1.5, false)]);
+    check('a blast throws a friend as it throws you, and hurts neither', a[0] > 1 && b[0] > 1 && Math.abs(a[0] - b[0]) < Math.max(a[0], b[0]) * 0.6 && a[1] === 0 && b[1] === 0, [a, b]); console.log('  flew', a, b);
+  },
+  async updraft() {
+    const [a, b] = await Promise.all([A.do('blast', 0, true, 'lift', 1.4), B.do('blast', 1.5, false)]);
+    check('Updraft takes a friend up as well', a[0] > 4 && b[0] > 4, [a, b]); console.log('  flew', a, b);
+  },
+  async revive() {
+    check('B goes down', await B.do('fall', 0)); const [a, b] = await Promise.all([A.do('help', 1.4), B.do('lie')]);
+    check('the helper sees it: kneeling, progress, back up with a hop', a[0] > 0.9 && a[1] > 0.8 && a[2], a); check('and so does the one who is down', b[0] > 0.9 && b[1] > 0.8 && b[2] && b[3], b); console.log('  helper', a, 'helped', b);
+  },
   async cut_guest() {
     const n = (await A.do('see')).ids.length; cut(B);
     const g = await until(async () => { const b = await B.do('see'); return !b.online && b; }, 6000);
@@ -68,9 +81,11 @@ const scenes = {
   async sleeper() {
     // The first fight is over: everybody walked away from it.
     await A.do('boss', 'oldgrowth'); await A.do('hurt_boss', 0.4); await A.do('step_boss'); await agree('N2 both are back in a fight', (a, b) => a.boss.phase === 2 && b.boss.phase === 2); await B.do('near_boss');
+    await A.do('scout', -900, 100); await B.do('scout', 900, 100); check('N2 each has been somewhere the other knows nothing of', !(await A.do('map', 900, 100)) && !(await B.do('map', -900, 100)));
     const p = A.do('sleep', 3.8); await until(async () => (await B.do('see')).host, 6000); await p;
     await agree('N2 a host that fell asleep is replaced and falls in line', (a, b) => a.online && b.online && !a.host && b.host && ids(a, b), 10000);
     await agree('N2 the fight kept its phase', (a, b) => a.boss.phase === 2 && b.boss.phase === 2 && a.boss.id === b.boss.id, 3000);
+    check('N2 and with a new host everybody hears what the others have seen', await until(async () => await A.do('map', 900, 100) && await B.do('map', -900, 100), 5000));
   },
   async handover() {
     // B is the host now. An arcade wave starts, then B leaves: A has to finish it.
@@ -84,6 +99,22 @@ const scenes = {
   },
   async by_hand() {
     await B.do('rejoin'); await B.do('back'); await agree('N1 back in through the pause menu', (a, b) => b.online && b.room === code && !b.host && ids(a, b), 8000); check('N1 and is told so', B.said.some(t => t.includes('Back in room ' + code)), B.said);
+  },
+  async spoils() {
+    // One of them dies to the boss of the cave and wakes up at the way in. Then the other beats it.
+    await Promise.all([A.do('cave', 0), B.do('cave', 0)]); await A.do('cave_boss'); await sleep(1500);
+    const [had, off] = await B.do('cave', 1); check('B is far from the fight', off > 95, off); check('A beats the boss', await A.do('beat'));
+    const [a, b] = await Promise.all([A.do('loot'), B.do('loot')]); const at = new Map(a[0].map(o => [o[0], o])); const far = Math.max(...b[0].map(o => at.has(o[0]) ? Math.hypot(o[1] - at.get(o[0])[1], o[2] - at.get(o[0])[2]) : 1e9));
+    check('the loot lies in the same place for both', a[0].length > 0 && a[0].length === b[0].length && far < 3, [a, b]); check('and B still gets coins for the fight', b[1] > had, [had, b[1]]); console.log('  items', a[0].length, 'apart at most', far, 'coins', had, '->', b[1]);
+  },
+  async maps() {
+    // A opens a room on a random map, and B, who has the classic one, comes in while things are happening there.
+    // First B loses the line in the middle of building, and must end up at the title, with nothing pulling it back later.
+    const [first] = await A.do('open_map'); await newest(B, () => B.do('try_map', first)); cut(B); const e = await B.do('after'); check('a line lost while building leads back to the title for good', same(e, [false, false, false, true, true, false]), e);
+    const [room, map] = await A.do('open_map'); check('a room on a random map', map > 0, map); await A.do('go', 10, 440); await A.do('spawn', 4);
+    const got = B.do('join_map', room); await sleep(1500); await A.do('spawn', 2); check('B builds the same map', await got === map);
+    const [a, b] = await Promise.all([A.do('land'), B.do('land')]); check('to the last stone', same(a, b), [a, b]);
+    await agree('and sees what happened while it was being built', (a, b) => a.ids.length > 5 && ids(a, b) && a.pups === 1 && b.pups === 1 && b.room === room);
   },
 };
 

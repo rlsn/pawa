@@ -136,7 +136,7 @@ const cut = (s, n) => [...s].slice(0, n).join('');                              
 const clean = (s, n) => cut(str(s).replace(/[^\p{L}\p{N} _.\-!?'’]/gu, '').trim(), n);
 // What anybody can see before joining. A room that did not ask to be listed (an older game) is not, and passwords never leave this process.
 const wrong = new Map();      // address -> wrong passwords this minute
-const listRooms = () => [...rooms.values()].filter(r => r.listed && r.peers.size).map(r => ({ code: r.code, name: r.name, host: r.peers.get(r.host)?.name || '', players: r.peers.size, max: MAX_PEERS, locked: !!r.pass, asc: r.asc, bosses: r.bosses, v: r.v, min: Math.floor((Date.now() - r.born) / 60000) }));
+const listRooms = () => [...rooms.values()].filter(r => r.listed && r.peers.size).map(r => ({ code: r.code, name: r.name, host: r.peers.get(r.host)?.name || '', players: r.peers.size, max: MAX_PEERS, locked: !!r.pass, asc: r.asc, rnd: r.world[0] === 'x', bosses: r.bosses, v: r.v, min: Math.floor((Date.now() - r.born) / 60000) }));
 const int = (x, lo, hi) => Number.isInteger(x) ? Math.min(Math.max(x, lo), hi) : lo;
 const ver = s => typeof s === 'string' && /^[\w.\-]{1,16}$/.test(s) ? s : '';
 const worldId = s => typeof s === 'string' && /^[a-z0-9]{8,24}$/.test(s) ? s : crypto.randomBytes(8).toString('hex');      // which world is played: the game saves by it. Told to those who join, not in the list

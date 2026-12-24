@@ -1,12 +1,60 @@
 extends SceneTree
-## Can everyone get everywhere?  godot --headless --path game -s tools/test_world.gd
+## Can everyone get everywhere?  godot --headless --path game -s tools/test_world.gd [-- first last]
+## With numbers: on the random maps from the first to the last, instead of the classic one.
 ## Floods dry, walkable ground from the first town, letting in one level at a time: every biome,
 ## its town, its boss and its camps must be reachable without setting foot in a harder place.
 var fails := 0
 func check(t: String, ok: bool) -> void: print("  ", "ok   " if ok else "FAIL ", t); if not ok: fails += 1
 
 func _init() -> void:
-	var d: WorldData = load("res://data/world.res"); var N := Geo.N; var H := d.heights; var M := (N - 1) * 2
+	var a := OS.get_cmdline_user_args(); if a.is_empty(): var w: WorldData = load("res://data/world.res"); _map(w, true); _stack(w); await _same(); print(fails, " failures"); quit(fails); return
+	var turned := []; var marks := {}
+	for sd in range(int(a[0]), int(a[1]) + 1):
+		var g := WorldGen.new(sd); if not await g.land(): turned.append(sd); continue
+		var d := await g.finish(); print("map ", sd, ": ", " > ".join(Geo.ARENAS.map(func(q): return Geo.B.keys()[q.b]))); _map(d, false); _stack(d)
+		check("a way down to The Backlog, on dry land in The Crunch, away from everything", _gate(d, g)); _clear_roads(g); check("no two maps are the same", not marks.has(g.mark())); marks[g.mark()] = true
+	print("turned down before anybody saw them: ", turned); check("most numbers give a good map", turned.size() * 2 <= int(a[1]) - int(a[0]) + 1); Geo.shuffle(0); print(fails, " failures"); quit(fails)
+
+func _same() -> void:
+	## The generator still makes the map that ships, and the same number always makes the same map.
+	var o: WorldData = load("res://data/world.res"); var g := WorldGen.new(0); await g.land(); var d := await g.finish()
+	if OS.get_name() == "Windows": check("the classic map comes out as it was", o.heights == d.heights and o.block == d.block and o.boxes == d.boxes and o.props.hash() == d.props.hash() and o.kit.hash() == d.kit.hash())
+	else:      # it was baked on Windows, and other processors round the last digit another way. Whoever plays runs the same build in a browser
+		var off := 0; for i in o.heights.size(): if absf(o.heights[i] - d.heights[i]) > 0.1: off += 1
+		check("the classic map comes out nearly as it was (%d of %d heights differ)" % [off, o.heights.size()], off * 200 < o.heights.size() and absi(o.boxes.size() - d.boxes.size()) * 20 < o.boxes.size())
+	var marks := []; for sd in [5, 6, 5]: g = WorldGen.new(sd); await g.land(); await g.finish(); marks.append(g.mark())
+	check("the same number, the same map; another number, another one", marks[0] == marks[2] and marks[0] != marks[1]); Geo.shuffle(0); check("and the classic order is back", Geo.ARENAS[1].boss == "hermit" and Geo.REALMS[2].gate.x == 532.0)
+
+func _stack(d: WorldData) -> void:
+	## The hidden places share the world with everything else, so there must be room above, below and beside the map.
+	var c1: Vector2 = Geo.REALMS[1].c; var c2: Vector2 = Geo.REALMS[2].c; var c3: Vector2 = Geo.REALMS[3].c; var g: Vector3 = Geo.REALMS[2].gate; var rd: RealmData = load("res://data/realms.res"); var N := Geo.N; var H := d.heights; var top := 0.0; var low := 0.0; var land := 0
+	for j in N: for i in N:
+		var p := Vector2(i * 4.0 - Geo.HALF, j * 4.0 - Geo.HALF); var h := H[j * N + i]
+		if maxf(absf(p.x - c1.x), absf(p.y - c1.y)) < 240.0: top = maxf(top, h)
+		if maxf(absf(p.x - c2.x), absf(p.y - c2.y)) < Geo.RHALF: low = minf(low, h)
+		if h > -1.0 and p.distance_to(c3) < 200.0: land += 1      # the sea bed makes room, see Realms.carve
+	var b := d.boxes; for o in range(0, b.size(), 7): if maxf(absf(b[o] - c1.x), absf(b[o + 2] - c1.y)) < 240.0: top = maxf(top, b[o + 1] + b[o + 4] * 0.5)
+	var under: float = Array(rd.tops[0]).min() + Geo.REALMS[1].y; var roof: float = Array(rd.tops[1]).max() + Geo.REALMS[2].y; check("the islands hang free (%d m, the highest thing below is %d m)" % [under, top], top < under and under > 250.0)
+	check("the caves lie under everything (%d m, the ground above them comes down to %d m)" % [roof, low], roof < Geo.CAVE_Y and Geo.CAVE_Y < low); check("the hole in the sea is in the sea (%d points of land), and beside the caves" % land, land < 12 and absf(c2.x - c3.x) > Geo.RHALF + Geo.DEEP_R - 40.0 and Geo.REALMS[3].gate.length() < 1200.0)
+	var at := func(p: Vector2) -> int: return clampi(roundi((p.y + Geo.HALF) / 4.0), 0, N - 1) * N + clampi(roundi((p.x + Geo.HALF) / 4.0), 0, N - 1)
+	check("all of the pit is in The Crunch", range(24).all(func(k): var u := Vector2(g.x, g.z) + Vector2.from_angle(k * TAU / 24) * (Geo.PIT + 6.0); return d.biome[at.call(u)] == Geo.B.LAVA and H[at.call(u)] > Geo.LAVA_Y) and c2.distance_to(Vector2(g.x, g.z - 200.0)) < 0.1)
+
+func _clear_roads(g: WorldGen) -> void:
+	## Nothing tall and solid on a road, away from the city and the edge of an arena, and no mountain either.
+	var bad := 0; var shops := 0      # a road out of town may graze the shop, on the classic map as well
+	for i in g.boxes.size() / 7:
+		var o := i * 7; var p := Vector2(g.boxes[o], g.boxes[o + 2]); if g.boxes[o + 4] < 4.0 or g.boxes[o + 1] - g.boxes[o + 4] * 0.5 > g.hat(p.x, p.y) + 3.0 or p.distance_to(Geo.CITY) < Geo.CITY_R + 20.0: continue
+		if g.rd_at(p.x, p.y) < 4.0 + minf(g.boxes[o + 3], g.boxes[o + 5]) * 0.4 and not Geo.ARENAS.any(func(a): return p.distance_to(a.p) < a.r + 1.0):
+			if Geo.TOWNS.any(func(t): return p.distance_to(t.p) < t.r): shops += 1; continue
+			bad += 1; print("     in the way:  ", p.round(), " size ", Vector3(g.boxes[o + 3], g.boxes[o + 4], g.boxes[o + 5]).snappedf(0.1), " road ", snappedf(g.rd_at(p.x, p.y), 0.1), " town ", Geo.TOWNS.map(func(t): return int(t.p.distance_to(p) - t.r)).min(), " arena ", Geo.ARENAS.map(func(t): return int(t.p.distance_to(p) - t.r)).min())
+	check("no landmark stands on a road (%d walls of shops do), the volcano %d m and the peak %d m away from the next one" % [shops, mini(int(g.rd_at(g.cone.x, g.cone.y)), 99), mini(int(g.rd_at(g.peak.x, g.peak.y)), 99)], bad == 0 and g.rd_at(g.cone.x, g.cone.y) > 24.0)
+
+func _gate(d: WorldData, g: WorldGen) -> bool:
+	var q: Vector3 = Geo.REALMS[2].gate; var p := Vector2(q.x, q.z)
+	return g.biome_at(p.x, p.y) == Geo.B.LAVA and q.y > Geo.LAVA_Y and absf(g.hat(p.x, p.y) - q.y) < 0.5 and Geo.TOWNS.all(func(t): return t.p.distance_to(p) > t.r + 8.0) and Geo.ARENAS.all(func(t): return t.p.distance_to(p) > t.r + 4.0) and g.rd_at(p.x, p.y) > Geo.PIT + 8.0 and d.poi.all(func(o): return Vector2(o.p.x, o.p.z).distance_to(p) > Geo.PIT + 8.0) and g.walks(p)
+
+func _map(d: WorldData, all: bool) -> void:
+	var N := Geo.N; var H := d.heights; var M := (N - 1) * 2
 	var ix := func(p: Vector2) -> int: return clampi(roundi((p.y + Geo.HALF) / 4.0), 0, N - 1) * N + clampi(roundi((p.x + Geo.HALF) / 4.0), 0, N - 1)
 	var lv := func(k: int) -> int: return Geo.LEVEL[d.biome[k]]
 	var order := range(Geo.MAIN); order.sort_custom(func(a, b): return Geo.LEVEL[a] < Geo.LEVEL[b])
@@ -18,7 +66,7 @@ func _init() -> void:
 		for q in [k + 1, k + N]:
 			if d.biome[q] == d.biome[k] or H[q] < 0.6: continue
 			var a: int = lv.call(k); var b: int = lv.call(q); var key := Vector2i(mini(a, b), maxi(a, b)); touch[key] = touch.get(key, 0) + 4
-	for k in range(1, 11): check("level %d borders level %d (%d m)" % [k + 1, k, touch.get(Vector2i(k - 1, k), 0)], touch.get(Vector2i(k - 1, k), 0) > 60)
+	for k in range(1, 11): check("level %d borders level %d (%d m)" % [k + 1, k, touch.get(Vector2i(k - 1, k), 0)], touch.get(Vector2i(k - 1, k), 0) > (60 if all else 20))
 	print("  steepest step across any border: ", touch.keys().filter(func(q): return touch[q] > 12).map(func(q): return q.y - q.x).max(), " levels")
 	# the flood
 	var seen := PackedByteArray(); seen.resize(N * N); var start: int = ix.call(Geo.TOWNS[0].p); var edge := {}; var open := [start]; seen[start] = 1
@@ -43,11 +91,13 @@ func _init() -> void:
 		var miss := goals.filter(func(g): return not near.call(g[1])).map(func(g): return g[0]); var lost := camps.filter(func(c): return not near.call(Vector2(c.p.x, c.p.z))).size()
 		check("level %d, %s: on foot without anything harder (%d%% of it, %d camps, %d cut off)" % [top + 1, Geo.BIOME_NAME[b], 100 * got / maxi(tot, 1), camps.size(), lost], miss.is_empty() and got > tot * 0.4 and (camps.size() > 1 or top == 10) and (lost * 4 <= camps.size() or b == Geo.B.ISLAND))      # the resort's camps may take a short swim
 	var names := {}; for p in d.poi: if p.t == "station": names[p.n] = names.get(p.n, 0) + 1
+	var low: float = d.poi.filter(func(p): return p.t in ["station", "beacon"]).map(func(p): return p.p.y).min(); check("no station and no boss stands in the water (the lowest at %.1f m)" % low, low > 0.6)
 	check("station names are unique (%d)" % names.size(), names.values().all(func(n): return n == 1))
+	if not all: return
 	# the hidden places
 	var rd: RealmData = load("res://data/realms.res"); var R := Geo.RN
 	for r in [1, 2, 3]:
-		var c: Vector2 = Geo.REALMS[r].c; var F: PackedFloat32Array = rd.floors[r - 1]; var O: PackedByteArray = rd.open[r - 1]; var L: PackedByteArray = (rd.lit[r - 1] as Image).get_data(); var here := rd.poi.filter(func(p): return Geo.realm_at(p.p.x, p.p.z) == r)
+		var c := Vector2.ZERO; var F: PackedFloat32Array = rd.floors[r - 1]; var O: PackedByteArray = rd.open[r - 1]; var L: PackedByteArray = (rd.lit[r - 1] as Image).get_data(); var here := rd.poi.filter(func(p): return p.b == Geo.REALMS[r].b)
 		var at := func(p: Vector2) -> int: return clampi(roundi((p.y - c.y + Geo.RHALF) / 4.0), 0, R - 1) * R + clampi(roundi((p.x - c.x + Geo.RHALF) / 4.0), 0, R - 1)
 		var land := func(k: int) -> bool: var i := k % R; var j := k / R; return i > 0 and j > 0 and i < R - 1 and j < R - 1 and (O[j * (R - 1) + i] == 1 or r == 3 and O[j * (R - 1) + i] > 0)
 		var light := func(k: int) -> float: return (L[k * 3] * 0.3 + L[k * 3 + 1] * 0.59 + L[k * 3 + 2] * 0.11) / 127.5
@@ -62,4 +112,3 @@ func _init() -> void:
 		var arena := []; var rest := []; for k in been: (arena if Vector2(k % R * 4.0 - Geo.RHALF, k / R * 4.0 - Geo.RHALF).distance_to(Geo.hidden(r).at) < Geo.hidden(r).r - 4.0 else rest).append(light.call(k))
 		print("  light in the arena %.2f to %.2f, elsewhere %d%% is dark" % [arena.min(), arena.max(), 100 * rest.filter(func(v): return v < 0.22).size() / rest.size()])
 		check("  the boss is never in the dark", arena.min() > 0.3); check("  other parts are", rest.filter(func(v): return v < 0.22).size() > rest.size() / 5)
-	print(fails, " failures"); quit(fails)

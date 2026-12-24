@@ -8,7 +8,7 @@ static func say(pw: Power, w: Array) -> String:
 	var name := func(i) -> String: return Loc.t(Mods.get_mod(pw.slots[int(i)]).name) if int(i) >= 0 and int(i) < pw.slots.size() and pw.slots[int(i)] != "" else "?"
 	var sec := func(v) -> String: return "%.2f" % absf(v)
 	match c:
-		"mana", "mana_never", "mana_big", "mana_group", "mana_never_group", "mana_big_group", "many_shots", "many_plays", "thin", "deep", "div_cap", "copies": a = w.slice(1).map(func(v): return roundi(v))
+		"mana", "mana_never", "mana_big", "mana_group", "mana_never_group", "mana_big_group", "many_shots", "many_plays", "thin", "soft", "deep", "div_cap", "copies": a = w.slice(1).map(func(v): return roundi(v))
 		"cond", "cut", "borrow", "lent", "load", "div_one", "copies_one": a = [name.call(w[1])]
 		"cond_some": a = [w[1], name.call(w[2])]
 		"times": a = [w[1], name.call(w[2])]

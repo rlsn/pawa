@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.6.0
+
+**One world**
+- The three hidden places are now part of the world. Nothing moves you there any more, you go: The Cloud hangs over the lake and you can see it from below, The Backlog lies under The Crunch, and The Deep End is a hole in the sea off the north coast. Each still shows its own map while you are in it.
+- Between the islands of The Cloud there is only air. Step off the edge and you fall all the way down to the ground.
+- The way into The Backlog is an open mine shaft, 24 m wide, with a tall wooden tower over it and a glow you can see from far away. It is always in The Crunch, and it is on the map. Jump in. Hot air on one side takes you back up.
+- Over The Deep End you can dive anywhere: look down and swim. Swim up and you are back on the surface. The whirlpool still pulls you under.
+- The map page has a zoom: mouse wheel, the buttons on the map or the plus and minus keys. Drag to move the map.
+- Fog covers what nobody in the world has been near yet, and with it the stations, shops, bosses and names that lie there. Only the next boss is always marked. You clear it by going there, and from high up you see further. Friends clear it for each other. It is saved with the world, and in worlds you already have, the places where you found something are clear.
+
+**Random maps**
+- When you start a new world you choose its map: Classic, the one everybody knows, or Random. On a random map the nine regions between Mellow Springs and Pawa City trade places, and with the place each one gets its level. So the bosses come in another order every time, and any region can be the second stop or the last one before the city.
+- Land, roads, camps, lootboxes and launch pads are new as well. Landmarks move along with their region, and so does the old mine in The Crunch. Pawa City itself always looks the same.
+- Monsters keep their nature but fit the level they live at. Every region can be reached without crossing a harder one.
+- Friends who join play on the same map, saves remember theirs, and the room list says which rooms are on a random map. Worlds you already have stay as they are.
+
+**Also new, and fixed**
+- Fixed: the delay and recharge shown on a power left out what its modules add or take off. Now they are the waits you really get, green when shorter than the potential alone and orange when longer. The arc at the crosshair also shows long delays, not only the recharge.
+- Your perks are on the build page, above the spare potentials. Point at one to read what it does.
+- Explosions throw your friends into the air the same way they throw you, without hurting them. Updraft takes the friends beside you up with you. However many blasts go off at once, together they throw no harder than one strong one.
+- Reviving looks like it: you kneel beside your friend with your hands on them, a green ring closes around them, and they get back on their feet with a hop. Everybody in the room sees it, and whoever is down sees who is helping.
+- The boss marker on the compass, the small map and the big map goes by level: always the lowest one you have not beaten yet, not the nearest.
+- Fixed: when you sent THE ALGORITHM's copy of your build back at it, the embers of Fireworks and the icicles of Sixteen Degrees hit it far too hard. Lasers and lightning sent back by a mirror shield now count like every other shot sent back.
+- Fixed: burning or poisoned ground from monsters could hurt more than it should where two patches met, and weather was too weak at high Ascension.
+- Fixed: a hit from a friend no longer makes you safe from monsters for a moment.
+- Fixed: while a friend was in a hidden place, their name floated somewhere over the main map. Now names and pings only show on the map you are both on, and the list of friends says which place somebody is in.
+- Fixed: when you died to a boss and a friend beat it, your screen showed the loot beside you, where it vanished once your friend picked it up. Items now lie where the boss fell, for everybody. Your coins still come to you.
+- Fixed: "Edge of the map" was on the screen all the time in the hidden places.
+- Legacy Code follows the rule for more than 10 shots as well.
+- The power editor is more precise for very heavy hits, and says when a hit is so big that more damage adds less and less.
+
 ## 0.5.1
 
 - The world keeps up with you. What you can build grows by multiplying, but monsters and bosses only grew by adding, so late fights were over in seconds. Their health now rises steeply with every level. Monsters in the first region are much as before, bosses are tougher from the start. THE ALGORITHM has about 600,000 HP instead of about 36,000. An excellent build can still end a fight in one go, but you will not see many of those.
