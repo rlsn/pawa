@@ -33,6 +33,8 @@ func _in() -> void:
 func do_land() -> Array: return [Geo.map, hash([World.I.H.to_byte_array(), World.I.blk, World.I.data.boxes.to_byte_array()]), Game._stamp(), Geo.LEVEL, Net.held, Enemies.I.camps.size()]
 func do_wait(t: float) -> bool: await wait(t); return true
 func do_go(x: float, z: float) -> bool: go(x, z); await wait(0.5); return true
+func do_scout(x: float, z: float) -> bool: Game.fog.reveal(0, x, z, 60.0); return true
+func do_map(x: float, z: float) -> bool: return Game.fog.known(0, x, z)
 func do_leave() -> bool: Net.leave(); return true
 func do_sleep(t: float) -> bool: OS.delay_msec(int(t * 1000)); return true      # what a hidden browser tab does
 

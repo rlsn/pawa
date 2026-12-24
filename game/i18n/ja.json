@@ -841,6 +841,7 @@
 "Surprise me": "おまかせ",
 "You are already here": "もうここにいる",
 "Wakes when all the others have fallen": "他のボスを全部倒すと目覚める",
+"Level {0}   {1}   not explored yet": "レベル {0}   {1}   未探索",
 "Level {0}   {1}   {2} m": "レベル {0}   {1}   {2} m",
 "{0} of {1} bosses   {2} min": "ボス {0} / {1}   {2}分",
 "Clothes, hair, hats and colours": "服・髪型・帽子・色",

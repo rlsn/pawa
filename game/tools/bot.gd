@@ -280,7 +280,7 @@ func s_build() -> void:
 	h1 = pos.call("head", 1) - Vector2(0, 20); ptr.call(h1); await wait(0.05); ptr.call(h1, 1, true); await wait(0.05); ptr.call(pos.call("head", 0)); await wait(0.1); ptr.call(pos.call("head", 0), 1, false); await wait(0.1); check.call("and back again", Game.powers[0] == p0)
 	Game.powers[1].set_pot(Mods.roll_type(Enemies.I.rng, 4, 2)); Game.touch(); ptr.call(pos.call("pot", 1)); await wait(0.3); await snap(); check.call("bag potential shows its tooltip", b.tip.get("pot") == Game.pots[1]); ptr.call(pos.call("potslot", 1)); await wait(0.3); await snap()
 	key.call(KEY_E, true); await wait(0.1); key.call(KEY_E, false); check.call("E closes", not b.visible); check.call("mouse was never let go", Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
-	Game.ui.open_map(false); await wait(0.6); var bh: Array = Game.ui.map.hots.filter(func(a): return a[1] == "bgridlock")[0]; ptr.call(bh[0].get_center()); await wait(0.2); await snap(); check.call("map hover follows the cursor", Game.ui.map.hover == "bgridlock"); Game.ui.close_all()
+	Game.fog.reveal(0, 0, 0, 4000.0); Game.ui.open_map(false); await wait(0.6); var bh: Array = Game.ui.map.hots.filter(func(a): return a[1] == "bgridlock")[0]; ptr.call(bh[0].get_center()); await wait(0.2); await snap(); check.call("map hover follows the cursor", Game.ui.map.hover == "bgridlock"); Game.ui.close_all()
 	Game.ui.show_perks(["insure", "crit", "dash"]); await wait(1.2); var ph: Array = Game.ui.over.hots[1]; ptr.call(ph[0].get_center()); await wait(0.2); await snap(); ptr.call(ph[0].get_center(), 1, true); ptr.call(ph[0].get_center(), 1, false); await wait(0.6); check.call("perk picked with the cursor", Game.perks.size() == 1 and not Game.ui.over.visible); check.call("still captured", Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
 	Game.ui.open_pause(); await wait(0.1); check.call("pause gives the mouse back", Input.mouse_mode == Input.MOUSE_MODE_VISIBLE); Game.ui.open_build(true); await wait(0.5); check.call("from the pause menu time stays stopped", get_tree().paused); await snap(); Game.ui.close_all()
 	Enemies.I.paused = false; P.bot = {"x": 1}; Enemies.I.spawn("boss:gridlock", P.global_position + Vector3(0, 0, -30), 1); await wait(3.0); Game.ui.open_build(); await wait(1.0); await snap(); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -428,13 +428,35 @@ func _borders() -> void:
 	var hot := Enemies.I.hot_camps(); check("a fallen boss changes a camp of its own place", hot.size() > 10 and hot.keys().all(func(id): var q: Dictionary = Enemies.I.camps.filter(func(z): return z.id == id)[0]; return (Geo.where(q.p + Vector3.UP) == 0) == not Geo.HIDDEN.any(func(z): return z.boss == hot[id])))
 	Game.bosses_down.clear(); var under := {}; for id in Game.poi.nodes: Game.found[str(id)] = true; if Geo.where(Game.poi.nodes[id].d.p + Vector3.UP) > 0: under["f" + str(id)] = true
 	for z in Enemies.I.camps: Game.found[str(z.id)] = true; if Geo.where(z.p + Vector3.UP) > 0: under["f" + str(z.id)] = true
-	go(0, 330); await wait(0.3); Game.ui.open_map(false); await wait(0.5); var hots: Array = Game.ui.map.hots.map(func(h): return h[1]); check("the map of the surface shows nothing of what is hidden (%d places)" % under.size(), hots.size() > 60 and not hots.any(func(h): return under.has(h))); await snap(); Game.ui.close_all()
+	go(0, 330); Game.fog.reveal(0, 0, 0, 4000.0); await wait(0.3); Game.ui.open_map(false); await wait(0.5); var hots: Array = Game.ui.map.hots.map(func(h): return h[1]); check("the map of the surface shows nothing of what is hidden (%d places)" % under.size(), hots.size() > 60 and not hots.any(func(h): return under.has(h))); await snap(); Game.ui.close_all()
 
 var step_max := 0.0; var _was := Vector3.INF      # the furthest the player got from one physics frame to the next
 func _physics_process(_dt: float) -> void:
 	if P == null or not is_instance_valid(P): return
 	if _was != Vector3.INF: step_max = maxf(step_max, _was.distance_to(P.global_position))
 	_was = P.global_position
+
+func _share(r: int) -> float:      # how much of a page is known
+	var n := 0
+	for b in Game.fog._bits[r]: for k in 8: n += b >> k & 1
+	return float(n) / (Fog.SIDE[r] * Fog.SIDE[r])
+func s_fog() -> void:
+	## Nobody knows what lies where nobody has been: on the map page, in the save, and for friends.
+	Enemies.I.paused = true; P.god = true; P.bot = {"x": 1}; var F := Game.fog; Game.reset_profile(); Game.bosses_down = {}; var m: MapUi = Game.ui.map
+	check("a new world is unknown", _share(0) == 0.0 and not F.old); var t := Geo.TOWNS[0].p as Vector2; go(t.x, t.y); await wait(0.6); check("but not where you stand (%.1f%%)" % (_share(0) * 100.0), F.known(0, t.x, t.y) and F.known(0, t.x + 140.0, t.y) and not F.known(0, t.x, t.y - 200.0) and _share(0) < 0.03)
+	Game.ui.open_map(false); await wait(0.6); await snap(); var ids := func(c: String) -> Array: return m.hots.map(func(h): return h[1]).filter(func(k): return k.begins_with(c) and k.substr(1).is_valid_int() if c in ["t", "s"] else k.begins_with(c))
+	check("the map keeps quiet: stations %d, shops %d, names %d" % [ids.call("t").size(), ids.call("s").size(), ids.call("bio").size()], ids.call("t").size() in [1, 2] and ids.call("s").size() == 1 and ids.call("bio").size() == 1); var bosses: Array = Geo.ARENAS.map(func(a): return "b" + a.boss)
+	check("only the next boss is on it", m.hots.filter(func(h): return h[1] in bosses).size() == 1 and m._hit("bhoa").size() > 0 and m._hit("pit").is_empty()); Game.ui.close_all()
+	var a: Dictionary = Geo.ARENAS[2]; go(a.p.x, a.p.y); await wait(0.6); Game.ui.open_map(false); await wait(0.5); await snap(); check("once you were at one, it stays", m.hots.filter(func(h): return h[1] in bosses).size() == 2); Game.ui.close_all()
+	var o := Geo.ARENAS[7].p as Vector2; var low: float = _share(0); P.global_position = Vector3(-300, 255, 300); await wait(0.6); check("from high up you see further (%.1f%% more)" % ((_share(0) - low) * 100.0), F.known(0, -300, 300 + 280)); P.velocity = Vector3.ZERO
+	_realm(2); await wait(0.6); var here := P.global_position; check("a hidden place has its own", F.known(2, here.x, here.z) and _share(2) < 0.2 and _share(3) == 0.0); Game.ui.open_map(false); await wait(0.6); await snap(); Game.ui.close_all(); await wait(0.2); await snap(); go(t.x, t.y)
+	var had := [_share(0), _share(2)]; var us := Time.get_ticks_usec(); var txt := JSON.stringify(F.pack()); var ms := (Time.get_ticks_usec() - us) / 1000.0; F.clear(); F.unpack(JSON.parse_string(txt)); check("a save keeps it (%d letters, %.2f ms)" % [txt.length(), ms], [_share(0), _share(2)] == had and not F.old and txt.length() < 9000)
+	var whole: Dictionary = JSON.parse_string(Game._pack()); check("  together with your things", whole.fog is Array and whole.fog.size() == 4); var mine := F.pages(); F.clear(); F.reveal(0, 900, 0, 100); var n: float = _share(0); F.merge(mine); check("what a friend knows is added to it", F.known(0, 900, 0) and is_equal_approx(_share(0), n + had[0]))
+	var was: float = _share(0); for bad in [null, 5, [], [1, 2, 3, 4], ["", "", "", ""], [PackedByteArray([255]), null, {}, "x"]]: F.merge(bad)
+	check("nonsense is not", _share(0) == was); F.unpack(null); check("a save from before the fog", F.old); var c: Dictionary = Enemies.I.camps.filter(func(q): return Geo.where(q.p + Vector3.UP) == 0)[-1]; Game.found = {str(c.id): 1}; Game.stations = {Geo.TOWNS[4].n: true}; Game.bosses_down = {"burnrate": true, "legacy": true}; F.merge(F.pages()); check("  what it remembers goes to friends right away", not F.old and F.known(0, c.p.x, c.p.z)); await wait(0.6)
+	var br := Geo.arena("burnrate").p as Vector2; var t4 := Geo.TOWNS[4].p as Vector2; check("  knows the places where you found something", not F.old and F.known(0, c.p.x, c.p.z) and F.known(0, t4.x, t4.y) and F.known(0, br.x, br.y) and not F.known(0, o.x, o.y)); var hc := Enemies.I.hot_camps(); Game.ui.open_map(false); await wait(0.6); await snap(); check("the camp that got tougher is on it, fog or not", hc.size() == 2 and m._hit("f" + str(hc.find_key("burnrate"))).size() > 0); Game.ui.close_all()
+	us = Time.get_ticks_usec(); for i in 20: F.clear(); F.reveal(0, 0, 0, 300.0)
+	print("  the widest look around takes %.2f ms" % ((Time.get_ticks_usec() - us) / 20000.0)); F.reveal(0, 0, 0, 4000.0); check("and in the end you know it all", _share(0) == 1.0); Game.bosses_down = {}; Game.ui.open_map(false); await wait(0.6); await snap(); check("  with everything on the map", m.hots.filter(func(h): return h[1] in bosses).size() == Geo.ARENAS.size() and m._hit("pit").size() > 0 and ids.call("bio").size() == Geo.MAIN); Game.ui.close_all()
 
 func s_mapzoom() -> void:
 	## The map page: wheel, buttons, keys and dragging, on the world map and on the one of a hidden place.
@@ -1161,8 +1183,8 @@ func _lying(id: String) -> Array: return Game.drops.items.filter(func(o): return
 func s_deephost() -> void:
 	## Pairs with s_deepjoin: the host stays at home while a friend dives, wakes the boss down there and fights it.
 	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
-	P = Game.player; P.god = true; P.bot = {"x": false}; go(0, 330); var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 25.0)); var pu: Puppet = Game.puppets.values()[0]
-	check("the friend is in the sea, here too", await _until(func(): return Geo.where(pu.global_position) == 3)); check("monsters turn up around them", await _until(func(): return Enemies.I.units.any(func(e): return Geo.where(e.position) == 3 and not e.boss), 15.0))
+	P = Game.player; P.god = true; P.bot = {"x": false}; go(0, 330); Game.fog.reveal(0, 900, 100, 90.0); var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 25.0)); var pu: Puppet = Game.puppets.values()[0]
+	check("the friend is in the sea, here too", await _until(func(): return Geo.where(pu.global_position) == 3)); check("and clears the fog for both", await _until(func(): return Game.fog.knows(pu.global_position) and Geo.where(pu.global_position) == 3)); check("  as on their way before", Game.fog.known(0, -900, 100)); check("monsters turn up around them", await _until(func(): return Enemies.I.units.any(func(e): return Geo.where(e.position) == 3 and not e.boss), 15.0))
 	check("the friend wakes the boss", await _until(func(): return Game.boss != null, 15.0)); var h: float = Game.boss.hp; check("and hurts it", await _until(func(): return Game.boss != null and Game.boss.hp < h - 50.0, 12.0)); print("  ", h, " -> ", Game.boss.hp if Game.boss else 0.0); print("  fps ", Engine.get_frames_per_second(), "  kB/s out ", Net.bytes_out / 1024)
 	check("the copy of the friend shows here", await _until(func(): return not Sigs.I.decoys.is_empty(), 6.0))
 	await wait(3.0); if Game.boss: Game.boss.take(1e7, 0, Vector3.ZERO, 1); await wait(0.6); check("beaten for both", Game.bosses_down.has("deepfake")); check("the friend leaves", await _until(func(): return Game.puppets.is_empty(), 25.0))
@@ -1170,7 +1192,7 @@ func s_deephost() -> void:
 func s_deepjoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
-	P = Game.player; P.god = true; P.bot = {"x": false}; await wait(0.6); _realm(3, Vector3(-60, 10, 74)); await wait(0.5); check("dives", P.swim); check("sees monsters down there", await _until(func(): return Enemies.I.units.any(func(e): return Geo.where(e.position) == 3), 15.0)); await snap()
+	P = Game.player; P.god = true; P.bot = {"x": false}; await wait(0.6); check("knows what the host has seen", Game.fog.known(0, 900, 100) and not Game.fog.known(0, 900, -500)); Game.fog.reveal(0, -900, 100, 90.0); Net.send_all("fog", [Game.fog.pages()]); _realm(3, Vector3(-60, 10, 74)); await wait(0.5); check("dives", P.swim); check("sees monsters down there", await _until(func(): return Enemies.I.units.any(func(e): return Geo.where(e.position) == 3), 15.0)); await snap()
 	var a: Vector2 = Geo.HIDDEN[2].at; _realm(3, Vector3(a.x, 6.0, a.y + 24)); await wait(0.5); for n in Game.poi.nodes: if Game.poi.nodes[n].d.get("boss", "") == "deepfake": Net.to_host("summon", [n])
 	check("the boss answers", await _until(func(): return Game.boss != null, 10.0)); await wait(1.5); equip(0, ["decoy", "x2", "spark", "pulse", "rocket"], {"rech": 0.2}); P.bot = {"fire0": true}; var here := P.global_position
 	for i in 60:

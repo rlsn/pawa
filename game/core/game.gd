@@ -96,11 +96,12 @@ var _build_dirty := 0.0
 var _pas := {}
 var session := 0               # goes up whenever a run starts or ends; late callbacks check it
 var found := {}                # facilities seen up close, by poi id
+var fog := Fog.new()           # and where nobody has been yet
 var _sync_t := 0.0
 var _sync_n := 0
 
 func _ready() -> void:
-	reset_profile()
+	add_child(fog); reset_profile()
 	load_save()
 	if OS.has_feature("web"): _ask_caps()
 	Net.on("drop", func(_f, a): spawn_drop(a[0], a[1], a[2], a[3] if a.size() > 3 else -1, a.size() > 4))
@@ -113,7 +114,7 @@ func _ready() -> void:
 	Net.on("ps", func(f, a): if puppets.has(f): puppets[f]._ps(a[0]))
 	Net.on("pcast", func(f, a): if puppets.has(f): puppets[f]._cast(a))
 	Net.on("pdown", func(f, _a): if puppets.has(f): event(Loc.f("{0} is down! Hold {1} to help", [name_of(f), key_name("use")]), Color("ff7a7a")); Fx.boom(puppets[f].center(), 3.0, 0, Color("ff7a7a")))
-	Net.on("found", _on_found)
+	Net.on("found", _on_found); Net.on("fog", func(_f, a): if playing and not practice and not a.is_empty(): fog.merge(a[0]))
 	Net.on("edot", func(f, a): if f == Net.host_id or f == Net.my_id: on_dot(a))
 	Net.on("resync", func(f, _a): if Net.is_host and playing: _send_world(f, false))
 	Net.peer_in.connect(_peer_in); Net.peer_out.connect(_peer_out)
@@ -126,11 +127,12 @@ func _ready() -> void:
 		_ran_world = Net.is_host
 		if playing and _wait and not Net.is_host: _host = Net.host_id      # then the next one will
 		if playing and Net.online and Net.is_host: Net.send_all("world", [_state()])      # for whoever is still waiting. The others do not listen
+		if playing and not practice and Net.online: Net.send_all("found", [found.keys()]); Net.send_all("fog", [fog.pages()])      # whoever came in just now has heard from nobody
 		if playing and Net.online and Net.is_host: Net.tell(bosses_down.keys())
 		if playing and Net.online: event(Loc.t("You are now hosting the world") if Net.is_host else Loc.f("{0} is now hosting", [name_of(Net.host_id)]), Color("9fe8ff")))
 
 func reset_profile() -> void:
-	gold = 0; inv = {}; pots = []; perks = []; owed = 0; hearts = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0
+	gold = 0; inv = {}; pots = []; perks = []; owed = 0; hearts = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; fog.clear()
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0}
 	var r := RandomNumberGenerator.new(); r.seed = randi(); powers = [Power.starter(false, r), Power.starter(true, r)]
@@ -224,7 +226,7 @@ func new_world() -> void:
 
 func _pack() -> String:
 	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold + (drops.loose() if drops else 0) + (poi.loose() if poi else 0), "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "hearts": hearts,
-		"stations": stations, "bosses": my_bosses, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "found": found, "settings": settings})
+		"stations": stations, "bosses": my_bosses, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
 
 func load_save() -> void:
 	var m := Worlds.read(me_file); worlds.open(worlds.dir)
@@ -250,7 +252,7 @@ func _unpack(t: String) -> void:
 	for p in d.powers: powers.append(Power.new(_fix_pot(p.pot), p.slots.map(func(s): return s if s is String and (s == "" or not Mods.get_mod(s).is_empty()) else "")))
 	for k in drinks: drinks[k] = int(d.get("drinks", {}).get(k, 0))
 	stations = d.get("stations", {}); my_bosses = d.get("bosses", {}); tut = d.get("tut", {}); bosses_down = my_bosses.duplicate(); seen_mods = d.get("seen", {})
-	found = d.get("found", {})
+	found = d.get("found", {}); fog.unpack(d.get("fog"))
 	sigs = d.get("sigs", {})
 	if not d.has("sigs"):      # a game from before there was only one of each: what you own is yours, the others can still drop
 		for b in BossDB.B: var g: String = BossDB.B[b].sig; if inv.has(g) or powers.any(func(p): return g in p.slots): sigs[g] = true
@@ -669,7 +671,7 @@ func _peer_in(id: int) -> void:
 	if Net.is_host: _send_world(id, true)
 
 func _send_world(id: int, fresh: bool) -> void:
-	Net.send_to(id, "world", [_state().merged({"ids": Enemies.I.by_id.keys(), "loot": drops.shared_list(), "gone": drops.gone, "fresh": fresh, "found": found.keys()})])
+	Net.send_to(id, "world", [_state().merged({"ids": Enemies.I.by_id.keys(), "loot": drops.shared_list(), "gone": drops.gone, "fresh": fresh, "found": found.keys(), "fog": fog.pages()})])
 	Enemies.I.sync_to(id)
 	Net.send_to(id, "wsync", [_pulse(true)])      # after the monsters: part of it belongs to the boss
 
@@ -749,6 +751,7 @@ func _on_world(_f: int, a: Array) -> void:
 	poi.refresh(); poi.apply_shops(d.shops); Enemies.I.apply_camps(d.camps)
 	if not d.has("ids"): Weather.I.apply(d.wx); changed.emit(); boss_changed.emit(); return      # from a save
 	_on_found(0, [d.get("found", [])]); if not found.is_empty(): Net.send_all("found", [found.keys()])
+	fog.merge(d.get("fog")); Net.send_all("fog", [fog.pages()])
 	Enemies.I.keep_only(d.ids); drops.agree(d.loot, d.gone)
 	if d.fresh and _greeted != Net.room: _greeted = Net.room; toast(Loc.f("{0} hosts this world: {1} of {2} bosses down", [name_of(Net.host_id), tier(), Geo.ARENAS.size()]), Color("9fe8ff"), "", Loc.t("Use a station to reach a friend."))
 	changed.emit(); boss_changed.emit()
@@ -772,7 +775,7 @@ func _tabs(dt: float) -> void:
 func _process(dt: float) -> void:
 	if OS.has_feature("web"): _tabs(dt)
 	if not playing or player == null: return
-	stats.time += dt; _beat -= dt
+	stats.time += dt; _beat -= dt; fog.step(dt)
 	if _beat <= 0.0: _beat = 60.0; Count.say("beat", {"m": "practice" if practice else ("coop" if Net.online else "solo")})
 	if practice: _measure(dt); player.god = immortal
 	for f in marks.keys():

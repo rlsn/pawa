@@ -242,6 +242,7 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 		var d := Vector2.from_angle(k * TAU / 48); pts.append(c + d * r); uv.append((o + d * r / Z + Vector2.ONE * half) / (half * 2.0))
 	var nxt: String = Game.next_boss().get("boss", "")
 	draw_circle(c, r + 8, Kit.INK, true, -1, true); draw_circle(c, r + 4, Color.WHITE, true, -1, true); draw_colored_polygon(pts, Color(0.88, 0.88, 0.93), uv, Realms.I.tex[hid] if hid > 0 else World.I.picture)
+	if hid > 0 and not Game.practice: draw_colored_polygon(pts, Color.WHITE, uv, Game.fog.tex(hid))      # out in the open you see further than this
 	var dot := func(w: Vector3, col: Color, s: float, clampit: bool, shape: String, k: String) -> void:
 		var d := Vector2(w.x - mp.x, w.z - mp.z) * Z
 		if d.length() > r - 5:

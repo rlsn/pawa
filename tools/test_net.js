@@ -81,9 +81,11 @@ const scenes = {
   async sleeper() {
     // The first fight is over: everybody walked away from it.
     await A.do('boss', 'oldgrowth'); await A.do('hurt_boss', 0.4); await A.do('step_boss'); await agree('N2 both are back in a fight', (a, b) => a.boss.phase === 2 && b.boss.phase === 2); await B.do('near_boss');
+    await A.do('scout', -900, 100); await B.do('scout', 900, 100); check('N2 each has been somewhere the other knows nothing of', !(await A.do('map', 900, 100)) && !(await B.do('map', -900, 100)));
     const p = A.do('sleep', 3.8); await until(async () => (await B.do('see')).host, 6000); await p;
     await agree('N2 a host that fell asleep is replaced and falls in line', (a, b) => a.online && b.online && !a.host && b.host && ids(a, b), 10000);
     await agree('N2 the fight kept its phase', (a, b) => a.boss.phase === 2 && b.boss.phase === 2 && a.boss.id === b.boss.id, 3000);
+    check('N2 and with a new host everybody hears what the others have seen', await until(async () => await A.do('map', 900, 100) && await B.do('map', -900, 100), 5000));
   },
   async handover() {
     // B is the host now. An arcade wave starts, then B leaves: A has to finish it.

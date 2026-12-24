@@ -8,6 +8,7 @@
 - The way into The Backlog is an open mine shaft, 24 m wide, with a tall wooden tower over it and a glow you can see from far away. It is always in The Crunch, and it is on the map. Jump in. Hot air on one side takes you back up.
 - Over The Deep End you can dive anywhere: look down and swim. Swim up and you are back on the surface. The whirlpool still pulls you under.
 - The map page has a zoom: mouse wheel, the buttons on the map or the plus and minus keys. Drag to move the map.
+- Fog covers what nobody in the world has been near yet, and with it the stations, shops, bosses and names that lie there. Only the next boss is always marked. You clear it by going there, and from high up you see further. Friends clear it for each other. It is saved with the world, and in worlds you already have, the places where you found something are clear.
 
 **Random maps**
 - When you start a new world you choose its map: Classic, the one everybody knows, or Random. On a random map the nine regions between Mellow Springs and Pawa City trade places, and with the place each one gets its level. So the bosses come in another order every time, and any region can be the second stop or the last one before the city.
