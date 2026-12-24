@@ -265,6 +265,14 @@ func _group(row: Array) -> Array:
 	_pq = was[0]; _pc = was[1]; _pm = was[2]; _pk = was[3]; _edge = was[4]; _pt = was[5]; _pn = was[6]; _flat = was[7]
 	return out
 
+func next_cost() -> float:
+	## The mana the next cast needs before anything comes out. Zero when nobody can know, because the row is shuffled.
+	if deck.is_empty() or pot.shuffle and not tidy: return 0.0
+	var was := [_pq, _pc, _pm, _pk, _edge, _pt, _pn, _flat]; var back: Array = discard.duplicate(); back.sort()
+	_pq = deck.duplicate(); _edge = _pq.size(); _pq.append_array(back); _pc = []; _pm = 1e9; _pk = 0.0; _pt = false; _pn = 1; _flat = false; _probe(); var out := _pk
+	_pq = was[0]; _pc = was[1]; _pm = was[2]; _pk = was[3]; _edge = was[4]; _pt = was[5]; _pn = was[6]; _flat = was[7]
+	return out
+
 func _several(n: int, can: bool) -> int:
 	## The same for a module that draws several: it can go ahead when at least one of them can be paid, or none is there.
 	var got := false; var bad := false; var asked := _pk; var least := INF

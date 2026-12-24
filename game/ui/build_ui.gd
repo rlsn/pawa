@@ -12,7 +12,8 @@ var press := Vector2.ZERO
 var mouse := Vector2.ZERO
 var filter := -1
 var scroll := 0.0
-var focus := 0
+var focus := 0                 # the power under the mouse: a click in the bag goes there
+var about := 0                 # the power the explanation talks about. It only changes on a click, so it can be read
 var tip := {}
 var open_t := 0.0
 var friend := 0               # whose name card is open
@@ -70,12 +71,11 @@ func _draw() -> void:
 	var ek := Game.key_name("build"); cx -= maxf(Kit.width(ek, 15, "num") - 12.0, 0.0); Kit.text(self, Vector2(D.end.x - 20.0, 31), ct, 15, Color.WHITE, "bold", 2); Kit.key(self, Vector2(cx - 34, 26), ek); areas.append([Rect2(cx - 38, 6, D.end.x - cx + 30, 38), "close", 0])
 	var gt := str(Game.gold); Kit.text(self, Vector2(cx - 58, 33), gt, 21, Kit.SUN, "num", 2); draw_texture_rect(Icons.tex("coin"), Rect2(cx - 86 - Kit.width(gt, 21, "num"), 15, 22, 22), false)
 	var wx := x + tw + 24.0; var wend := cx - 102.0 - Kit.width(gt, 21, "num"); wx += _weather(Vector2(wx, 6), wend - wx) + 10.0
-	var st := Loc.t("Paused") if calm else Loc.t("World is running"); var stw := minf(Kit.width(st, 14, "bold"), wend - wx - 40.0); var sc: Color = Kit.SUN if calm else Kit.HOT
-	if stw > 12.0:      # the weather goes first
-		Kit.box(self, Rect2(wx, 13, stw + 36, 26), Color(sc, 0.2), sc, 2, 13)
-		if calm: for k in 2: draw_rect(Rect2(wx + 10 + k * 6, 20, 3.5, 12), sc)
-		else: Kit.tri(self, Vector2(wx + 14, 26), 6.5, 0.0, sc)
-		Kit.text(self, Vector2(wx + 26, 31), st, 14, Color.WHITE, "bold", 0, stw)
+	if calm:
+		var st := Loc.t("Paused"); var stw := minf(Kit.width(st, 14, "bold"), wend - wx - 40.0)
+		if stw > 12.0:      # the weather goes first
+			Kit.box(self, Rect2(wx, 13, stw + 36, 26), Color(Kit.SUN, 0.2), Kit.SUN, 2, 13); for k in 2: draw_rect(Rect2(wx + 10 + k * 6, 20, 3.5, 12), Kit.SUN)
+			Kit.text(self, Vector2(wx + 26, 31), st, 14, Color.WHITE, "bold", 0, stw)
 	var ph := clampf((S.y - 78.0 - 290.0) * 0.5, 146.0, 224.0)
 	card_h = ph + 8.0; var top: int = drag.get("card", 0); var sw := _swapping()
 	if drag.has("card"): slide[top] = clampf(mouse.y - press.y, -card_h * top, card_h * (1 - top))
@@ -85,6 +85,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	for i in 4:                    # the drinks sit next to the editor and explain themselves
 		var k: String = Game.DRINK_KEYS[i]; var dr := Hud.drink_rect(S, i); if dr.end.x > D.position.x: break
+		if not Hud.has_drink(k): continue
 		areas.append([dr, "drink", k]); if _hot(dr) and drag.is_empty(): tip = {"drink": k, "r": dr}
 	_friends(D.position.x)
 	if not calm and open_t < 7.0 and not tip.has("drink"):
@@ -141,7 +142,8 @@ func _friends(dock: float) -> void:
 func _tip_at(w: float, h: float, dock: float) -> Vector2:
 	## Beside the dock, never over what is being edited; or beside a friend's card.
 	var S := size; if tip.has("by"): return Vector2(minf(tip.by.end.x + 10.0, S.x - w - 10.0), clampf(mouse.y - 40.0, 10, maxf(S.y - h - 10, 10)))
-	return Vector2(dock - w - 14.0, clampf(mouse.y - 40.0, 10, S.y - h - 10))
+	var x := dock - w - 14.0 - why_w(); if x < 10.0: x = dock - w - 14.0      # nor over the explanation, if there is room
+	return Vector2(x, clampf(mouse.y - 40.0, 10, S.y - h - 10))
 
 func _panel(i: int, r: Rect2, seat: int) -> void:
 	var pw: Power = Game.powers[i]; var pot: Dictionary = pw.pot; var rc: Color = Mods.RARITY_COLOR[pot.rar]; var lc: Color = Kit.HOT if seat == 0 else Kit.ICE; var inside := _hot(r); var tall := r.size.y > 185.0
@@ -155,12 +157,8 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 	Kit.box(self, ps.grow(ph * 3), Color("241a52"), Kit.q(rc.lerp(Color.WHITE, ph)), 3, 12); draw_texture_rect(Icons.tex(Icons.pot(pot)), ps.grow(-6), false); areas.append([ps, "potslot", i])
 	if _hot(ps) and drag.is_empty(): tip = {"pot": pot}
 	Kit.key(self, ps.position + Vector2(-9, 5), "LMB" if seat == 0 else "RMB")
-	var x := r.position.x + 84; var y := r.position.y + 33; var nw := Kit.text(self, Vector2(x, y), Loc.pot(pot.name), 21, rc.lightened(0.15), "head", 0, r.size.x - 290); var bx := x + nw + 10
-	if pot.shuffle and not Game.has("filing"): var s := Loc.t("Shuffle"); var w := Kit.width(s, 12, "bold") + 14; Kit.box(self, Rect2(bx, y - 16, w, 20), Color("ff9a5c"), Color(0, 0, 0, 0), 0, 6); Kit.text(self, Vector2(bx + w * 0.5, y - 2), s, 12, Kit.INK, "bold", 1)
-	if tall:
-		var st := [["Cast delay", "%.2f" % pot.delay, "s"], ["Recharge", "%.2f" % pot.rech, "s"], ["Mana", str(pot.mana), ""], ["Regen", str(pot.regen), "/s"], ["Per cast", str(pot.casts), ""], ["Spread", "%+d°" % roundi(pot.spread), ""], ["Slots", str(pot.cap), ""]]
-		var cw := (r.size.x - 40.0) / 7.0; var sx := r.position.x + 24
-		for k in st.size(): var vw := Kit.text(self, Vector2(sx + k * cw, r.position.y + 78), st[k][1], 16, Color.WHITE, "num"); Kit.text(self, Vector2(sx + k * cw + vw + 2, r.position.y + 78), st[k][2], 13, Kit.DIM, "bold"); Kit.text(self, Vector2(sx + k * cw, r.position.y + 93), Loc.t(st[k][0]), 13, Kit.DIM, "body", 0, cw - 6)
+	var x := r.position.x + 84; var y := r.position.y + 33; var nw := Kit.text(self, Vector2(x, y), Loc.pot(pot.name), 21, rc.lightened(0.15), "head", 0, r.size.x - (290 if pot.casts < 2 else 350)); var bx := x + nw + 10
+	for s in ([Loc.t("Shuffle")] if pot.shuffle and not Game.has("filing") else []) + ([Loc.t("Per cast") + " %d" % pot.casts] if pot.casts > 1 else []): var w := Kit.width(s, 12, "bold") + 14; Kit.box(self, Rect2(bx, y - 16, w, 20), Color("ff9a5c"), Color(0, 0, 0, 0), 0, 6); Kit.text(self, Vector2(bx + w * 0.5, y - 2), s, 12, Kit.INK, "bold", 1); bx += w + 6
 	# what it does, in one number
 	var hide: bool = i == 0 and guess.get("stage", 0) == 1
 	var pv := pw.preview(); var ss := pw.sustained(); var heals: bool = ss.dmg < 0.5 and ss.heal > 0.05; var now: float = ss.heal if heals else ss.dmg
@@ -177,9 +175,16 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 	var ex := PackedStringArray()
 	if pot.always != "": ex.append(Loc.f("Always casts {0}", [Loc.t(Mods.get_mod(pot.always).name)]))
 	if not pot.affix.is_empty(): ex.append(Loc.t(pot.affix.t))
-	if not ex.is_empty(): Kit.text(self, Vector2(x, y + 21), "   ".join(ex), 13, Kit.SUN, "bold", 0, r.size.x - 236)
+	# what to know about it, in one line
+	var hd: Array = [] if hide else (WhyUi.head(pw) if not pv.is_empty() else [Loc.t("Nothing to cast yet. Drop a shot in here."), "", WhyUi.COL[Why.NOT], true])
+	if tall or hd.is_empty() or (not ex.is_empty() and not hd[3]): Kit.text(self, Vector2(x, y + 21), "   ".join(ex), 13, Kit.SUN, "bold", 0, r.size.x - 236)
+	else: Kit.text(self, Vector2(x, y + 21), hd[0], 14, hd[2], "bold", 0, r.size.x - 236)
+	if tall and not hd.is_empty():
+		var q := Rect2(r.position + Vector2(24, 63), Vector2(r.size.x - 40, 36))
+		if hd[3]: Kit.box(self, q, Color(hd[2], 0.14), Color(hd[2], 0.6), 2, 8); Kit.text(self, q.position + Vector2(12, 16 if hd[1] != "" else 24), hd[0], 15 if hd[1] != "" else 16, hd[2], "bold", 0, q.size.x - 24); Kit.text(self, q.position + Vector2(12, 31), hd[1], 13, Color.WHITE, "bold", 0, q.size.x - 24)
+		else: WhyUi.mark(self, q.position + Vector2(9, 18), Why.WORKS if hd[2] == WhyUi.COL[Why.WORKS] else WhyUi.WAIT); Kit.text(self, q.position + Vector2(25, 24), hd[0], 16, hd[2], "bold", 0, q.size.x - 30)
 	# slots
-	var look := Why.look(pw) if not hide else {}; var n: int = pot.cap; var gapx := 5.0; var sz := minf(48.0, (r.size.x - 40.0 + gapx) / n - gapx); var y0 := r.position.y + (102.0 if tall else 66.0); var x0 := r.position.x + 24
+	var n: int = pot.cap; var gapx := 5.0; var sz := minf(48.0, (r.size.x - 40.0 + gapx) / n - gapx); var y0 := r.position.y + (106.0 if tall else 66.0); var x0 := r.position.x + 24
 	for k in n:
 		var q := Rect2(Vector2(x0 + k * (sz + gapx), y0), Vector2(sz, sz)); var h := _hot(q); var car := drag.has("id") and _carrying(); var src: bool = drag.get("from", []) == [i, k]; var id: String = pw.slots[k]
 		var hv := _hv("s%d_%d" % [i, k], h and (car or id != "")); if car and id == "": hv = maxf(hv, 0.35 + 0.15 * sin(open_t * 7.0))
@@ -188,36 +193,50 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 		if out: Kit.box(self, q.grow(2), Color(0, 0, 0, 0), Kit.RED, 3, 10); draw_line(q.position + Vector2(8, 8), q.end - Vector2(8, 8), Kit.RED, 4.0, true)
 		if id == "": Kit.text(self, q.get_center() + Vector2(0, 5), str(k + 1), 14, Color(1, 1, 1, 0.28), "num", 1)
 		elif h and drag.is_empty(): tip = {"id": id, "at": [i, k]} if not hide else {"id": id}
-		if look.has(k) and not (src and car): WhyUi.mark(self, q.position + Vector2(sz - 5, 5), look[k].st)
 	if hide: Kit.text(self, Vector2(x0, y0 + sz + 30), Loc.t("How many shots will the first cast fire?"), 15, Kit.SUN, "bold", 0, r.size.x - 44); return
-	# lines
-	var ry := y0 + sz + 12; var fy := r.end.y - 12; var room := (fy - 18 if tall else r.end.y - 14) - ry; var roll := mini(pv.size(), clampi(int(room / 15.0) + 1, 1, 4)); var gy := minf(20.0, (room - 5.0) / maxf(roll - 1, 1)); var cx := func(s: int) -> float: return x0 + s * (sz + gapx) + sz * 0.5
+	# only what needs a look is marked: a frame around what mana does not reach, a sign on the rest
+	var cx := func(s: int) -> float: return x0 + s * (sz + gapx) + sz * 0.5
+	var gs := Why.groups(pw) if not _carrying() else []
+	for g in gs:
+		if g.k == "mana" and g.pct < 20.0 and not is_same(g, gs[0]): continue      # hardly worth a look next to the others
+		elif g.k == "mana": for q in _runs(pw, g.slots): Kit.box(self, Rect2(cx.call(q[0]) - sz * 0.5, y0, (q[1] - q[0]) * (sz + gapx) + sz, sz).grow(3), Color(0, 0, 0, 0), WhyUi.COL[Why.NOT if g.pct >= 100.0 else Why.PARTLY], 3, 11)
+		else: for k in g.slots: WhyUi.mark(self, Vector2(cx.call(k) + sz * 0.5 - 5, y0 + 5), WhyUi.WAIT if g.k == "wait" else (Why.NOT if g.k == "idle" else Why.PARTLY))
+	_more(i, r)
+	var roomy := r.size.y > 212.0; if roomy: _attributes(pw, Vector2(x0, r.end.y - 14), r.size.x - 124.0)
+	# the reason in a sentence, or the lines of every cast for whoever is working on it
+	if tall and not gs.is_empty() and gs[0].k != "wait" and not (inside or kb or not drag.is_empty() or coach() != ""):
+		var g: Dictionary = gs[0]; var s := WhyUi.short(g) if g.k == "mana" else WhyUi.say(pw, g.why); var w := minf(Kit.width(s, 14, "bold"), r.size.x - 44.0); var col: Color = WhyUi.COL[Why.NOT if g.k == "idle" or g.get("pct", 0.0) >= 100.0 else Why.PARTLY]
+		Kit.text(self, Vector2(minf(cx.call(g.slots[0]) - sz * 0.5, r.end.x - (20.0 if roomy else 124.0) - w), y0 + sz + 23), s.get_slice("\n", 0), 14, col, "bold", 0, w); return
+	var ry := y0 + sz + 13; var room := (r.end.y - (34 if roomy else 14)) - ry; var roll := mini(pv.size(), clampi(int(room / 15.0) + 1, 1, 4)); var gy := minf(20.0, (room - 5.0) / maxf(roll - 1, 1))
 	var ly := ry; var shown := 0
 	while shown < roll:
 		var g: Dictionary = pv[shown]; var c: Color = Kit.LINES[shown % 5]; var more := _lanes(g); var gap := clampf((ry + room - ly - 2.0) / maxf(more, 1), 3.0, 7.0)
 		if shown > 0 and ly + more * gap > ry + room: break      # branches take the room of the casts below
 		var hi := _route(g, c, ly, gap, cx)
-		if hi >= 0 and g.est.dmg > 0.5: Kit.text(self, Vector2(cx.call(hi) + 15, ly + 5), str(int(g.est.dmg)) + ("" if _odds(pw, g) > 98 else " · %d%%" % _odds(pw, g)), 13, c, "num")
+		if hi >= 0 and g.est.dmg > 0.5: var t := str(int(g.est.dmg)); Kit.text(self, Vector2(minf(cx.call(hi) + 15, r.end.x - 5 - Kit.width(t, 13, "num")), ly + 5), t, 13, c, "num")
 		for q in g.fan: if q[3]:      # how often, on the module itself
 			var t := "×%d" % q[2]; var w := Kit.width(t, 13, "num") + 8.0; var at := Vector2(cx.call(q[1][0]) + sz * 0.5 + 3.0 - w, y0 + sz - 14.0); Kit.box(self, Rect2(at, Vector2(w, 17)), Kit.q(Kit.INK), Kit.q(c), 2, 6); Kit.text(self, at + Vector2(w * 0.5, 13), t, 13, Color.WHITE, "num", 1)
 		ly += gy + more * gap; shown += 1
-	var ideal: bool = pv.any(func(g): return _odds(pw, g) <= 98)      # the lines show every cast at its best
-	if pv.size() > shown: Kit.text(self, Vector2(r.end.x - 16, ry + 5), Loc.f("+{0} more casts", [pv.size() - shown]), 13, Kit.DIM, "bold", 2)
-	if ideal: Kit.text(self, Vector2(r.end.x - 16, ry + (5 if pv.size() <= shown else 21)), Loc.t("%: how often it can be cast"), 13, Kit.DIM, "bold", 2, 150)
-	if pv.is_empty(): Kit.text(self, Vector2(x0, ry + 8), Loc.t("Nothing to cast yet. Drop a shot in here."), 14, Kit.RED, "bold", 0, r.size.x - 44); return
-	if not tall: return
-	var fx := x0; fx += Kit.text(self, Vector2(fx, fy), Loc.f("One round: {0}", [roundi(ss.round)]), 13, Color.WHITE, "bold") + 16; fx += Kit.text(self, Vector2(fx, fy), Loc.f("Group of five: {0}/s", [roundi(ss.pack)]), 13, Kit.SUN, "bold") + 16
-	if not heals and ss.heal > 0.05: fx += Kit.text(self, Vector2(fx, fy), Loc.f("Heals {0}/s", ["%.1f" % ss.heal]), 13, Kit.MINT, "bold") + 16
-	if ss.ctrl > 0.05: fx += Kit.text(self, Vector2(fx, fy), Loc.t("Control"), 13, Kit.ICE, "bold") + 16
-	Kit.text(self, Vector2(fx, fy), WhyUi.lasts(ss), 13, Kit.DIM if ss.lasts > 8.0 and not ss.big else Color("ff9a5c"), "bold", 0, r.end.x - 16 - fx)
+	if pv.size() > shown: Kit.text(self, Vector2(r.end.x - (16 if roomy else 124), ry + 5), Loc.f("+{0} more casts", [pv.size() - shown]), 13, Kit.DIM, "bold", 2)
 
-static func _odds(pw: Power, g: Dictionary) -> int:
-	## Of a hundred turns this cast gets, how many it can take on real mana and with the conditions as they are.
-	var least := 1.0
-	for t in g.trace:
-		var s: Dictionary = pw.real.said.get(t[0], {}) if pw.real and t[1] == 0 else {}; var n: float = s.get("drawn", [0])[0]; var no: float = s.get("mana", [0])[0] + s.get("cond", [0])[0]
-		if n + no > 0.0: least = minf(least, n / (n + no))
-	return roundi(least * 100.0)
+static func _runs(pw: Power, l: Array) -> Array:
+	## Slots that stand next to each other, as [first, last]. Empty ones in between do not count.
+	var out := []
+	for k in l:
+		if not out.is_empty() and range(out[-1][1] + 1, k).all(func(s): return pw.slots[s] == ""): out[-1][1] = k
+		else: out.append([k, k])
+	return out
+
+func _more(i: int, r: Rect2) -> void:
+	## Opens the explanation for this power.
+	var on: bool = Game.settings.explain and about == i; var t := Loc.t("Hide") if on else Loc.t("Details"); var tw := minf(Kit.width(t, 14, "bold"), 74.0); var b := Rect2(r.end.x - tw - 54, r.end.y - 31, tw + 46, 25); var h := _hv("why%d" % i, _hot(b) and drag.is_empty())
+	Kit.box(self, b, Kit.q(Color(Kit.VIO, 0.12 + 0.4 * h + (0.2 if on else 0.0))), Color(0, 0, 0, 0), 0, 7); Kit.key(self, b.position + Vector2(5, 12.5), "H", 1.0, 12); Kit.text(self, b.position + Vector2(38, 18), t, 14, Color.WHITE, "bold", 0, tw); areas.append([b, "why", i])
+
+func _attributes(pw: Power, p: Vector2, room: float) -> void:
+	## The numbers of the potential that you plan around. The rest is on its own card.
+	var pot := pw.pot; var x := p.x; var l := [["Mana", str(pot.mana)], ["Regen", str(pot.regen)], ["Cast delay", "%.2f s" % pot.delay], ["Recharge", "%.2f s" % pot.rech]]
+	var small := 0; while small < 3 and l.reduce(func(n, q): return n + Kit.width(Loc.t(q[0]), 13 - small, "bold") + Kit.width(q[1], 15 - small, "num") + 14.0, 0.0) > room: small += 1
+	for q in l: x += Kit.text(self, Vector2(x, p.y), Loc.t(q[0]), 13 - small, Kit.DIM, "bold") + 4.0; x += Kit.text(self, Vector2(x, p.y), q[1], 15 - small, Color.WHITE, "num") + 10.0
 
 static func _lanes(g: Dictionary) -> int:
 	## Rows a cast needs below its own line: one for each copy, four at most, and one for a whole copied group.
@@ -263,17 +282,18 @@ func _rail(l: Array, c: Color, y: float, drop: float, cx: Callable, stops: Array
 # ------------------------------------------------------------------ why it does what it does
 func why_w() -> float:
 	## How much room the explanation takes beside the dock.
-	return why_rect(size.x - dock_w(), size).size.x + 14.0 if visible and Game.settings.why else 0.0
+	return why_rect(size.x - dock_w(), size).size.x + 14.0 if visible and Game.settings.explain else 0.0
 func why_rect(dock: float, S: Vector2) -> Rect2:
+	## The most it may take. It is drawn only as tall as what it has to say.
 	var w := minf(430.0, dock - 28.0); var x := dock - 14.0 - w; var low := S.y - (430.0 if coach() != "" and dock >= 430.0 else (84.0 if x > 360.0 else 176.0))
-	var top := 48.0; for c: Rect2 in Game.ui.hud.cards.values(): if c.end.x > x: top = maxf(top, c.end.y + 8.0)      # no room beside the name cards: below them
+	var top := 14.0; for c: Rect2 in Game.ui.hud.cards.values(): if c.end.x > x: top = maxf(top, c.end.y + 8.0)      # no room beside the name cards: below them
 	return Rect2(x, top, w, low - top)
 
 func _why(dock: float, S: Vector2) -> void:
-	var r := why_rect(dock, S); var hh := _hv("why", _hot(Rect2(r.end.x - 92, 10, 92, 30))); var on: bool = Game.settings.why; var b := Rect2(r.end.x - 92, 10, 92, 30)
-	Kit.box(self, b, Kit.q(Color(Kit.INK, 0.8).lerp(Kit.VIO, 0.5 * hh)), Kit.q(Color(Kit.VIO.lightened(0.3), 0.5 + 0.5 * hh)), 2, 8); areas.append([b, "why", 0]); var kw := Kit.key(self, b.position + Vector2(7, 15), "H", 1.0, 13); Kit.text(self, b.position + Vector2(kw + 14, 20), (Loc.t("Rules") if _tight(r) and why_page == 0 else Loc.t("Hide")) if on else Loc.t("Why?"), 14, Color.WHITE, "bold", 0, 92 - kw - 20)
-	if not on or r.size.y < 150.0 or (guess.get("stage", 0) == 1 and focus == 0): return      # no spoilers while you predict
-	WhyUi.panel(self, r, Game.powers[focus], focus, change[focus], (why_page if _tight(r) else -1)); areas.append([r, "whybox", 0])
+	var r := why_rect(dock, S); if not Game.settings.explain or r.size.y < 150.0 or (guess.get("stage", 0) == 1 and about == 0): return      # no spoilers while you predict
+	var q := WhyUi.panel(self, r, Game.powers[about], about, change[about], why_page); areas.append([q[0], "whybox", 0])
+	var b: Rect2 = q[1]; var h := _hv("whypage", _hot(b)); var t := Loc.t("How casting works") if why_page == 0 else Loc.t("Back to the numbers"); Kit.box(self, b, Kit.q(Color(1, 1, 1, 0.07 + 0.16 * h)), Color(0, 0, 0, 0), 0, 7); areas.append([b, "whypage", 0])
+	var tx := b.position.x + (12.0 if why_page == 0 else 28.0); var tw := Kit.text(self, Vector2(tx, b.position.y + 20), t, 14, Color.WHITE, "bold", 0, b.size.x - 44); Kit.tri(self, Vector2(tx + tw + 12 if why_page == 0 else b.position.x + 15, b.position.y + 15), 5.0, 0.0 if why_page == 0 else PI, Color.WHITE)
 
 func _shelf(r: Rect2) -> void:
 	Kit.box(self, r, Color(Kit.PANEL, 0.9), Color(0, 0, 0, 0), 0, 12); areas.append([r, "shelf", 0])
@@ -305,7 +325,7 @@ func _shelf(r: Rect2) -> void:
 			areas.append([q, ["pack", "sweep", "immortal"][i], 0])
 		return
 	var py := r.end.y - 116.0; draw_line(Vector2(r.position.x + 12, py), Vector2(r.end.x - 12, py), Color(1, 1, 1, 0.12), 2.0)
-	var sw := Kit.text(self, Vector2(r.position.x + 14, py + 19), Loc.t("Spare potentials"), 14, Color.WHITE, "head"); Kit.text(self, Vector2(r.position.x + 26 + sw, py + 19), Loc.t("Drag onto a power to swap its core"), 13, Kit.DIM, "body", 0, r.size.x - sw - 44)
+	var sw := Kit.text(self, Vector2(r.position.x + 14, py + 19), Loc.t("Spare potentials"), 14, Color.WHITE, "head"); Kit.text(self, Vector2(r.position.x + 26 + sw, py + 19), Loc.t("Drag onto a power to swap its potential"), 13, Kit.DIM, "body", 0, r.size.x - sw - 44)
 	var pw := (r.size.x - 24 - 11 * 5) / 12.0
 	for k in 12:
 		var q := Rect2(Vector2(r.position.x + 12 + k * (pw + 5), py + 27), Vector2(pw, 40))
@@ -402,7 +422,9 @@ func _tooltip(S: Vector2, dock: float) -> void:
 		var pk: Array = Game.PERKS[tip.perk]; var pw := 340.0; var pd := Loc.t(pk[1]); var ph := 100.0 + Kit.wrap_h(pd, pw - 44, 17); var po := _tip_at(pw, ph, dock) if tip.has("by") else Vector2(dock - pw - 24 if dock - pw - 24 > 0 else dock, clampf(mouse.y - ph * 0.5, 12, S.y - ph - 12)); _tip_box(po, pw, ph, OverUi.icon(tip.perk), Loc.t(pk[0]), Kit.SUN, [[Loc.t("Perk"), Kit.SUN]] + ([[Loc.t("Click to take it off") if Game.has(tip.perk) else Loc.t("Click to try it"), Color.WHITE]] if Game.practice else []), pd); return
 	if tip.has("pot"): _pot_tip(S, dock, tip.pot); return
 	if tip.has("wx"): _wx_tip(dock); return
-	var m := Mods.get_mod(tip.id); var ls := mod_rows(tip.id); ls.append(["Scrap value", str(int(Game.price(tip.id) * 0.3))])
+	var m := Mods.get_mod(tip.id); var ls := mod_rows(tip.id)
+	if Game.settings.explain: ls.append(["Scrap value", str(int(Game.price(tip.id) * 0.3))])
+	else: ls = ls.filter(func(l): return l[0] != "Recoil")      # the small print comes with the details
 	var w := 330.0; var desc := Loc.t(m.desc); var dh := Kit.wrap_h(desc, w - 44, 17, "body"); var card: Dictionary = Why.look(Game.powers[tip.at[0]]).get(tip.at[1], {}) if tip.has("at") else {}; var ch := WhyUi.card_h(Game.powers[tip.at[0]], card, w - 44) if not card.is_empty() else 0.0; var h := 100 + dh + ch + ls.size() * 25 + 14
 	while h > S.y - 20.0 and ls.size() > 1: ls.pop_back(); h -= 25      # a small window keeps the reasons and drops the small print
 	var o := _tip_at(w, h, dock)
@@ -551,7 +573,7 @@ func undo() -> void:
 	Sfx.play("slot", -5.0, 0.75); Game.touch()
 
 # ------------------------------------------------------------------ input
-const NAV := ["slot", "potslot", "inv", "pot", "filter", "scrap", "undo", "close", "throw", "answer", "core", "perk", "target", "sweep", "pack", "immortal", "why"]
+const NAV := ["slot", "potslot", "inv", "pot", "filter", "scrap", "undo", "close", "throw", "answer", "core", "perk", "target", "sweep", "pack", "immortal", "why", "whypage"]
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not visible or not e.pressed or Game.act_of(e) != "": return
@@ -559,7 +581,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if d != Vector2.ZERO: _nav(d)
 	elif e.echo: return
 	elif e.physical_keycode == KEY_Z: undo()
-	elif e.physical_keycode == KEY_H: _toggle_why()
+	elif e.physical_keycode == KEY_H: _toggle_why(focus)
 	elif e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]: _enter()
 	else: return
 	still = 0.0; get_viewport().set_input_as_handled()
@@ -607,6 +629,7 @@ func _gui_input(e: InputEvent) -> void:
 func _down(a: Array) -> void:
 	press = mouse; drag = {}
 	if a.is_empty(): return
+	if a[1] in ["panel", "head", "potslot", "slot"]: about = a[2][0] if a[1] == "slot" else a[2]
 	match a[1]:
 		"filter": filter = a[2]; scroll = 0; Sfx.play("ui", -10.0)
 		"inv": drag = {"id": a[2], "from": []}
@@ -619,17 +642,16 @@ func _down(a: Array) -> void:
 		"target": Game.target(a[2]); Sfx.play("slot", -6.0)
 		"sweep": Game.clear_targets(); Sfx.play("slot", -8.0, 0.8)
 		"pack": Game.target_group(); Sfx.play("slot", -6.0)
-		"why": _toggle_why()
+		"why": _toggle_why(a[2])
+		"whypage": why_page = 1 - why_page; Sfx.play("ui", -10.0)
 		"immortal": Game.immortal = not Game.immortal; Sfx.play("ui", -8.0)
 		"friend": friend = 0 if friend == a[2] else a[2]; Sfx.play("slot", -8.0, 1.1 if friend else 0.9)
 		"close": Game.ui.close_all()
 
-var why_page := 0            # a small window shows the reasons first and the rules on a second page
-func _tight(r: Rect2) -> bool: return r.size.y < 330.0 + WhyUi.rules_h(r.size.x)
-func _toggle_why() -> void:
-	Sfx.play("ui", -10.0)
-	if Game.settings.why and why_page == 0 and _tight(why_rect(size.x - dock_w(), size)): why_page = 1; return
-	Game.settings.why = not Game.settings.why; why_page = 0
+var why_page := 0            # 1: the rules, with pictures
+func _toggle_why(i: int) -> void:
+	## H, or the button on a power. On the other power it moves the explanation there.
+	Sfx.play("ui", -10.0); Game.settings.explain = not Game.settings.explain or about != i; about = i; why_page = 0
 
 func _up(a: Array) -> void:
 	if drag.is_empty(): return
@@ -699,6 +721,7 @@ func unequip(at: Array) -> void:
 
 func swap() -> void:
 	## The two powers trade places, so left click fires what right click did. Mana and recharge go along.
+	about = 1 - about
 	for a in [Game.powers, dps, delta, delta_t, was, change, slide]: a.reverse()
 	slide[0] += card_h; slide[1] -= card_h; Sfx.play("slot", -4.0, 0.9); Game.touch()
 

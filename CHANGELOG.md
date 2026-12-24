@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0
+
+**A calmer screen**
+- The power editor says the most important thing about each power in one line: short of mana, a module that does nothing, or everything works. Only modules that need a look are marked, and a frame shows which ones mana does not reach together.
+- Details are one key away. H, or the button on each power, opens what is behind the number: with enough mana against in practice, up to three reasons, and what your last change did. It starts closed, stays on the power you clicked, and is only as tall as what it has to say. The four rules have their own page, with pictures.
+- While you play, the powers at the bottom right take less room. A mark on the mana bar shows what the next cast costs, and the bar turns red below it. Recharging is the arc at the crosshair.
+- The weather is spelled out when it changes, then only its picture stays. The compass points at one boss, the next one. World boss progress appears when one falls and is always on the map. A boss shows the build it is casting instead of all three. Empty drink slots are gone, and what you pick up in a fight takes one line.
+- Chinese uses one word for one thing: 核心 for potentials, 冷却 for recharge, 出手间隔 for cast delay.
+
 ## 0.4.2
 
 **Fighting**
