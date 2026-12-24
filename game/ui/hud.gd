@@ -344,8 +344,9 @@ func _arcade(S: Vector2, p: Player) -> bool:
 		Kit.plate(self, Rect2(S.x * 0.5 - tw * 0.5, y, tw, 38), Color("5cf2ff")); Kit.text(self, Vector2(S.x * 0.5 + 6, y + 26), t, 20, Color.WHITE, "bold", 1); return true
 	return false
 
+static func edge(p: Vector3) -> float: return 0.0 if Geo.realm(p.x) else smoothstep(Player.EDGE - 90.0, Player.EDGE - 20.0, Vector2(p.x, p.z).length())      # the hidden places lie far outside, and have no such edge
 func _edge_of_world(S: Vector2, p: Player) -> void:
-	var left := Player.EDGE - Vector2(p.global_position.x, p.global_position.z).length(); var a := smoothstep(90.0, 20.0, left)
+	var a := edge(p.global_position)
 	if a <= 0.0: return
 	draw_texture_rect(vig, Rect2(Vector2.ZERO, S), false, Color(0.5, 0.85, 1.0, 0.55 * a)); Kit.text(self, Vector2(S.x * 0.5, S.y * 0.3), Loc.t("Edge of the map. The current pushes you back."), 22, Color(1, 1, 1, a), "bold", 1, S.x - 80, 7)
 

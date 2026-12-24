@@ -98,6 +98,13 @@ const scenes = {
   async by_hand() {
     await B.do('rejoin'); await B.do('back'); await agree('N1 back in through the pause menu', (a, b) => b.online && b.room === code && !b.host && ids(a, b), 8000); check('N1 and is told so', B.said.some(t => t.includes('Back in room ' + code)), B.said);
   },
+  async spoils() {
+    // One of them dies to the boss of the cave and wakes up at the way in. Then the other beats it.
+    await Promise.all([A.do('cave', 0), B.do('cave', 0)]); await A.do('cave_boss'); await sleep(1500);
+    const [had, off] = await B.do('cave', 1); check('B is far from the fight', off > 95, off); check('A beats the boss', await A.do('beat'));
+    const [a, b] = await Promise.all([A.do('loot'), B.do('loot')]); const at = new Map(a[0].map(o => [o[0], o])); const far = Math.max(...b[0].map(o => at.has(o[0]) ? Math.hypot(o[1] - at.get(o[0])[1], o[2] - at.get(o[0])[2]) : 1e9));
+    check('the loot lies in the same place for both', a[0].length > 0 && a[0].length === b[0].length && far < 3, [a, b]); check('and B still gets coins for the fight', b[1] > had, [had, b[1]]); console.log('  items', a[0].length, 'apart at most', far, 'coins', had, '->', b[1]);
+  },
 };
 
 server.listen(0, async () => {

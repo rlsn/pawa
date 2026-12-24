@@ -11,6 +11,8 @@
 - Fixed: burning or poisoned ground from monsters could hurt more than it should where two patches met, and weather was too weak at high Ascension.
 - Fixed: a hit from a friend no longer makes you safe from monsters for a moment.
 - Fixed: while a friend was in a hidden place, their name floated somewhere over the main map. Now names and pings only show on the map you are both on, and the list of friends says which place somebody is in.
+- Fixed: when you died to a boss and a friend beat it, your screen showed the loot beside you, where it vanished once your friend picked it up. Items now lie where the boss fell, for everybody. Your coins still come to you.
+- Fixed: "Edge of the map" was on the screen all the time in the hidden places.
 - Legacy Code follows the rule for more than 10 shots as well.
 - The power editor is more precise for very heavy hits, and says when a hit is so big that more damage adds less and less.
 

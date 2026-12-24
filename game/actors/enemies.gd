@@ -167,8 +167,14 @@ func _on_die(_from: int, a: Array) -> void:
 	if e.boss:
 		e.credit = {}
 		for i in a[6]: e.credit[i] = true
-		if Game.player and e.credit.has(Net.my_id) and Game.player.global_position.distance_to(at) > 90.0: at = Game.player.center() + Vector3.UP * 2.0      # you fought and got carried off: the loot follows
-	Game.spawn_drop(at, a[2] * (3 if a[1] == Net.my_id and Game.has("style") and Game.player and Game.player.fx.airborne() else 1), a[3], a[5])
+	var worth: int = a[2] * (3 if a[1] == Net.my_id and Game.has("style") and Game.player and Game.player.fx.airborne() else 1)
+	if e.boss and Game.player and e.credit.has(Net.my_id) and Game.player.global_position.distance_to(at) > 90.0:      # you fought and got carried off, or died: your coins follow
+		var to := Game.player.center() + Vector3.UP * 2.0
+		if Net.peers.is_empty(): at = to      # and with nobody else around, so does the rest
+		else:
+			Game.spawn_drop(to, worth, [], -1); worth = 0      # everybody has to see the same items in the same place
+			if not a[3].is_empty(): Game.toast(Loc.t("The loot lies where the boss fell"), Color("ffd23f"))
+	Game.spawn_drop(at, worth, a[3], a[5])
 	Game.on_kill(e, a[1])
 	_remove(e)
 

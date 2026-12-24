@@ -1703,5 +1703,6 @@
 "At the end the row recharges and starts over. A modifier that stands last takes the first module along.": "最後まで行くとリチャージして最初に戻る。最後の修飾は先頭のモジュールを連れていく。",
 "A module and what it leads to are paid together. When mana is short, the whole group is skipped.": "モジュールと、それが導くもののマナはまとめて払う。足りなければ組ごと飛ばす。",
 "Waits for its condition": "条件待ち",
-"On the surface": "地上"
+"On the surface": "地上",
+"The loot lies where the boss fell": "戦利品はボスが倒れた場所にある"
 }
