@@ -65,7 +65,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	Net.on("weather", _on_weather); Net.on("wx", _on_event)
-	Net.on("wxask", func(_f, a): if Net.is_host and not Game.practice and K.has(a[1]) and a[0] >= 0 and a[0] < kind.size() and kind[a[0]] != a[1]: change(a[0], a[1], 45.0))
+	Net.on("wxask", _on_ask)
 	Net.on("bite", func(_f, a): var e = Enemies.I.by_id.get(a[0]); if Net.is_host and e and not e.dead: e.hp = minf(e.hp + clampf(a[1], 0.0, 200.0), e.maxhp); Fx.shell(e.center(), e.rad * 1.6, K.blood.c, 0.25))
 	for f in ["amb_rain", "amb_wind"]:
 		var p := AudioStreamPlayer.new(); p.volume_db = -80.0; add_child(p); amb.append(p); Sfx._stream(p, f)
@@ -113,14 +113,22 @@ func change(b: int, k: String, secs := 0.0) -> void:
 	## Host only.
 	Net.cast_all("weather", [b, k, secs if secs > 0.0 else rng.randf_range(SECS[0], SECS[1]), _pick(b, k), rng.randf() * TAU])
 
+const CALLED := 45.0
+func _on_ask(_f: int, a: Array) -> void:
+	## Somebody calls for weather. If it is here already, it stays longer.
+	if not Net.is_host or not K.has(a[1]) or a[0] < 0 or a[0] >= kind.size() or kind[a[0]] == a[1] and left[a[0]] > CALLED - 3.0: return
+	if not Game.practice: change(a[0], a[1], CALLED); return
+	var back: String = next[0] if left[0] <= CALLED else kind[0]      # in the practice room it covers everything, and then what you chose returns
+	set_all(a[1]); left.fill(CALLED); next.fill(back)
+
 func set_all(k: String) -> void:      # practice room and tests
 	here = k      # the game stands still behind the pause menu
 	for b in kind.size(): _on_weather(0, [b, k, 1e6, k, ang[b]])
 
 func _on_weather(_f: int, a: Array) -> void:
 	if not K.has(a[1]) or not K.has(a[3]): return
-	kind[a[0]] = a[1]; left[a[0]] = a[2]; next[a[0]] = a[3]; ang[a[0]] = a[4]
-	if Game.player and a[0] == at_biome: _tell(a[0])
+	var news: bool = kind[a[0]] != a[1]; kind[a[0]] = a[1]; left[a[0]] = a[2]; next[a[0]] = a[3]; ang[a[0]] = a[4]
+	if news and Game.player and a[0] == at_biome: _tell(a[0])
 
 func sync() -> Array: return [kind, next, left, ang]
 func apply(a: Array) -> void:
@@ -142,6 +150,9 @@ func _physics_process(dt: float) -> void:
 		for b in kind.size():
 			left[b] -= dt
 			if left[b] <= 0.0 and Net.is_host: change(b, next[b])
+	elif left[0] <= CALLED:
+		for b in kind.size(): left[b] -= dt
+		if left[0] <= 0.0: set_all(next[0])
 	var p := Game.player; var bi := World.I.biome(p.global_position.x, p.global_position.z); here = kind[bi]
 	if bi != at_biome: at_biome = bi; if here != "clear" and not Game.practice: _tell(bi)
 	_fall(dt); _devils(dt)
@@ -157,11 +168,12 @@ func _physics_process(dt: float) -> void:
 const FALL := {"bolt": [3.4, 1.15, 4], "star": [3.2, 1.35, 0], "spore": [4.2, 1.5, 8], "bomb": [3.8, 1.6, 1]}      # radius, warning, element
 const FALL_COL := {"bolt": Color("b7a0ff"), "star": Color("ffe9a8"), "spore": Color("a6e04a"), "bomb": Color("ff7a2f")}
 
+func _calm(p: Vector3) -> bool: return Enemies.I.in_town(p) and not Game.practice      # nothing falls on towns, except the one you practise in
 func _make(dt: float) -> void:
 	var all := Game.players().filter(func(p): return not p.down)
 	for i in all.size():
 		var p: Node3D = all[i]; var pos: Vector3 = p.global_position; var k := at(pos)
-		if not k.has("ev") or Enemies.I.in_town(pos) or all.slice(0, i).any(func(q): return q.global_position.distance_to(pos) < 30.0): continue      # friends share their bad weather
+		if not k.has("ev") or _calm(pos) or all.slice(0, i).any(func(q): return q.global_position.distance_to(pos) < 30.0): continue      # friends share their bad weather
 		var t: float = ev_t.get(p.pid, 1.5) - dt; ev_t[p.pid] = t
 		if t > 0.0: continue
 		ev_t[p.pid] = k.ev[1] + rng.randf_range(-k.ev[2], k.ev[2]); _aim(k.ev[0], p)
@@ -177,7 +189,7 @@ func _aim(ev: String, p: Node3D) -> void:
 		var near := rng.randf() < 0.36; var a := rng.randf() * TAU; var d := rng.randf_range(0.0, 5.0) if near else rng.randf_range(9.0, 42.0)
 		pos += Vector3(cos(a), 0, sin(a)) * d + ((p.velocity * rng.randf_range(0.0, 1.0)) if near else Vector3.ZERO) * Vector3(1, 0, 1)
 	var g := World.I.height(pos.x, pos.z)
-	if Enemies.I.in_town(Vector3(pos.x, g, pos.z)) or g < -20.0: return
+	if _calm(pos) or g < -20.0: return
 	pos.y = maxf(World.I.ground_ray(Vector3(pos.x, g, pos.z), 60.0, 62.0), 0.0) if ev != "devil" else maxf(g, 0.0)      # roofs catch what falls
 	Net.cast_all("wx", [ev, pos, by, rng.randf() * TAU, at_id])
 

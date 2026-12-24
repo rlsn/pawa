@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: Rain Dance did nothing in the practice room but flash. It now brings its 45 seconds of thunderstorm there too, and then the weather you chose returns.
+- Lightning, stars and the like now fall in the practice room as well.
+- Casting Rain Dance during a thunderstorm makes the storm last longer.
+
 ## 0.3.0
 
 - The copying modules have their own names again, and new pictures: First Impression (was Alpha), Last Laugh (Gamma), Everything Everywhere (Omega), Sneak Preview (Tau), Neighbour's Wi-Fi (Zeta), The Works (Mu), Class Reunion (Phi) and Block Party (Sigma).

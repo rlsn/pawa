@@ -167,8 +167,8 @@ func _weather(S: Vector2) -> void:
 	var W := Weather.I; var b := W.at_biome; if b < 0 or S.x < 900.0: return
 	var k: String = W.kind[b]; var d: Dictionary = Weather.K[k]; var c := Vector2(S.x - 256, 100); var s: float = W.left[b]; var pop := 1.0 + 0.25 * maxf(1.0 - (W.clock - W.said_at) * 1.5, 0.0)
 	draw_circle(c, 21, Kit.PLATE, true, -1, true); var t := 26.0 * pop; draw_texture_rect(Icons.tex("w_" + k), Rect2(c - Vector2(t, t) * 0.5, Vector2(t, t)), false)
-	Kit.text(self, c + Vector2(-30, 0 if not Game.practice else 6), Loc.t(d.n), 17, Color.WHITE if k == "clear" else d.c.lightened(0.35), "bold", 2, 220, 5)
-	if Game.practice: return
+	Kit.text(self, c + Vector2(-30, 0 if s < 1e5 else 6), Loc.t(d.n), 17, Color.WHITE if k == "clear" else d.c.lightened(0.35), "bold", 2, 220, 5)
+	if s > 1e5: return      # the practice room keeps what you chose
 	draw_arc(c, 21, -PI * 0.5, -PI * 0.5 + TAU * clampf(s / 120.0, 0.0, 1.0), 32, d.c, 3.0, true)
 	var n: String = W.next[b]; var txt := Loc.f("then {0}", [Loc.t(Weather.K[n].n)]); var w := minf(Kit.width(txt, 13, "bold"), 200.0); Kit.text(self, c + Vector2(-30, 18), txt, 13, Color(1, 1, 1, 0.8), "bold", 2, 200, 4); draw_texture_rect(Icons.tex("w_" + n), Rect2(c + Vector2(-30 - w - 20, 6), Vector2(15, 15)), false)
 

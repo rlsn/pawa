@@ -436,8 +436,18 @@ func s_wxrules() -> void:
 	await _wx("devils"); P.velocity = Vector3.ZERO; W._on_event(0, ["devil", P.global_position - Vector3(5, 0, 4), 0, 0.0]); var hi := P.global_position.y; var top := hi; for i in 40: await wait(0.06); top = maxf(top, P.global_position.y)
 	check("whirlwind: up %.1f m" % (top - hi), top - hi > 6.0)
 	await _wx("clear"); W.at_biome = 0; Net.to_host("wxask", [0, "storm"]); check("Rain Dance brings a storm", W.kind[0] == "storm" and W.left[0] <= 45.0)
+	W.left[0] = 10.0; Net.to_host("wxask", [0, "storm"]); check("and again makes it stay", W.kind[0] == "storm" and W.left[0] > 44.0)
 	for b in 11: W.left[b] = 0.0
 	await wait(0.1); check("it moves on by itself", W.kind[0] != "storm" and W.left[0] > 60.0)
+
+func s_dance() -> void:
+	## Rain Dance in the practice room, cast like a player would.
+	var m := get_parent(); m.to_title(); await wait(0.3); Game.enter_practice(); m.start("practice", ""); await wait(0.6); Game.ui.close_all(); P = Game.player; P.bot = {"x": 1}; var W := Weather.I
+	W.set_all("fog"); equip(0, ["dance"], {"mana": 500}); await wait(0.3); P.bot = {"fire0": true}; await wait(0.4); P.bot = {"x": 1}; check("it starts to storm", W.here == "storm" and W.left[0] > 40.0); await snap()
+	var n := 0; var seen := 0
+	for i in 100: await wait(0.1); n += int(W.falling.size() > seen); seen = W.falling.size()
+	check("lightning falls, even here (%d in 10 s)" % n, n >= 2); await snap()
+	W.left.fill(0.3); await wait(0.5); check("then the fog you chose is back, to stay", W.here == "fog" and W.left[0] > 1e5); await wait(0.5); await snap()
 
 func _entry(n: String, host: String, pl: int, lock: bool, asc: int, down: int) -> Dictionary: return {"code": "T%03d" % (n.hash() % 1000), "name": n, "host": host, "players": pl, "max": 6, "locked": lock, "asc": asc, "bosses": Geo.ARENAS.slice(0, down).map(func(a): return a.boss), "v": Net.version()}
 
