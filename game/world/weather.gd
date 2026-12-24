@@ -75,7 +75,7 @@ func _init() -> void:
 func _ready() -> void:
 	Net.on("weather", _on_weather); Net.on("wx", _on_event)
 	Net.on("wxask", _on_ask)
-	Net.on("bite", func(_f, a): var e = Enemies.I.by_id.get(a[0]); if Net.is_host and e and not e.dead: e.hp = minf(e.hp + clampf(a[1], 0.0, 200.0), e.maxhp); Fx.shell(e.center(), e.rad * 1.6, K.blood.c, 0.25))
+	Net.on("bite", func(_f, a): var e = Enemies.I.by_id.get(a[0]); if Net.is_host and e and not e.dead: e.hp = minf(e.hp + clampf(a[1], 0.0, 200.0) * e.tough / maxf(e.dm, 1.0), e.maxhp); Fx.shell(e.center(), e.rad * 1.6, K.blood.c, 0.25))
 	for f in ["amb_rain", "amb_wind"]:
 		var p := AudioStreamPlayer.new(); p.volume_db = -80.0; add_child(p); amb.append(p); Sfx._stream(p, f)
 
@@ -173,7 +173,7 @@ func _physics_process(dt: float) -> void:
 		var c: Array = clouds[i]
 		if clock > c[2]: clouds.remove_at(i); continue
 		if fmod(clock, 0.5) >= dt: continue
-		for e in Enemies.I.units: if not e.dead and not e.flying and e.position.distance_to(c[0]) < c[1] + e.rad * 0.5: e.take(c[3] * 0.5 * boost(c[4], e.position), c[4], Vector3.ZERO, 0)
+		for e in Enemies.I.units: if not e.dead and not e.flying and e.position.distance_to(c[0]) < c[1] + e.rad * 0.5: e.take(c[3] * 0.5 * e.tough * boost(c[4], e.position), c[4], Vector3.ZERO, 0)
 
 # ------------------------------------------------------------------ things that fall
 const FALL := {"bolt": [3.4, 1.15, 4], "star": [3.2, 1.35, 0], "spore": [4.2, 1.5, 8], "bomb": [3.8, 1.6, 1], "rock": [3.0, 1.3, 0]}      # radius, warning, element
@@ -256,16 +256,16 @@ func _land(f: Dictionary) -> void:
 			var d := World.I.cam_pos.distance_to(q); flash = maxf(flash, clampf(1.1 - d / 120.0, 0.25, 0.8)); Sfx.play("thunder", clampf(-2.0 - d * 0.12, -20.0, -2.0), randf_range(0.85, 1.15)); Fx.I.add_shake(0.35 / (1.0 + d * 0.08))
 		"star": Fx.boom(q, r, 0, c); Sfx.at("boom", q, -4.0, 1.3); Sfx.at("coin", q, 0.0); if Net.is_host: Game.host_drop(q + Vector3.UP, [], int(5 + lv * 3))
 		"rock": Fx.boom(q, r, 0, c); Sfx.at("break", q, 2.0, 0.7); Fx.debris(q, Color("5a4c5e"), 14, 10.0); Fx.I.add_shake(0.25 / (1.0 + World.I.cam_pos.distance_to(q) * 0.08))
-		"bomb": Fx.boom(q, r, 1, c); Sfx.at("boom", q, 0.0); Fx.debris(q, Color("3a2420"), 10, 10.0); Combat.I.add_zone("fire", q, r * 0.7, 4.0, (9.0 + lv) * Asc.weather(), 0, Combat.I.hostile_ctx(null, 1.0)); clouds.append([q, r * 0.7, clock + 4.0, 10.0 + lv * 5.0, 1])
-		"spore": Fx.shell(q, r, c, 0.5); Fx.smoke(q + Vector3.UP, c, 10, 2.6, 0.8); Sfx.at("splash", q, -8.0, 0.7); Combat.I.add_zone("tox", q, r, 6.0, (7.0 + lv) * Asc.weather(), 0, Combat.I.hostile_ctx(null, 1.0)); clouds.append([q, r, clock + 6.0, 9.0 + lv * 5.0, 8]); return
+		"bomb": Fx.boom(q, r, 1, c); Sfx.at("boom", q, 0.0); Fx.debris(q, Color("3a2420"), 10, 10.0); Combat.I.add_zone("fire", q, r * 0.7, 4.0, (9.0 + lv) * Asc.weather(), 0, Combat.I.hostile_ctx(null, 1.0)); clouds.append([q, r * 0.7, clock + 4.0, 10.0, 1])
+		"spore": Fx.shell(q, r, c, 0.5); Fx.smoke(q + Vector3.UP, c, 10, 2.6, 0.8); Sfx.at("splash", q, -8.0, 0.7); Combat.I.add_zone("tox", q, r, 6.0, (7.0 + lv) * Asc.weather(), 0, Combat.I.hostile_ctx(null, 1.0)); clouds.append([q, r, clock + 6.0, 9.0, 8]); return
 	var p := Game.player; var o := p.center() - q
 	if o.length() < r + 0.4 and f.by == 0:
 		if f.ev == "bolt": p.fx.shocked()
-		if not Game.has("umbrella"): if p.can_be_hit(): p.hurt((17.0 if f.ev != "star" else 14.0) * (1.0 + lv * 0.09) * Asc.weather(), el, (o.normalized() + Vector3.UP * 0.6) * 9.0, null)
+		if not Game.has("umbrella"): if p.can_be_hit(): p.hurt((17.0 if f.ev != "star" else 14.0) * (1.0 + lv * 0.18) * Asc.weather(), el, (o.normalized() + Vector3.UP * 0.6) * 9.0, null)
 		else: Fx.shell(p.center() + Vector3.UP * 0.6, 1.6, Color("6ab8ff"), 0.3); Sfx.play("bounce", -8.0)
 	for e in Enemies.I.units.duplicate():
 		if e.dead or e.center().distance_to(q) > r + e.rad: continue
-		var dmg: float = 34.0 * (1.0 + 0.42 * lv) * (2.0 if f.by != 0 else 1.0) * boost(el, e.position)
+		var dmg: float = 34.0 * e.tough * (2.0 if f.by != 0 else 1.0) * boost(el, e.position)
 		Fx.number(e.center() + Vector3.UP, dmg, c, f.by != 0); e.flash = 1.0; e.shown = 4.0
 		if Net.is_host: e.take(dmg, el, (e.center() - q).normalized() * 7.0 + Vector3.UP * 5.0, f.by)
 

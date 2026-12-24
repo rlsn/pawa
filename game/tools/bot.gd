@@ -457,6 +457,49 @@ func s_practice() -> void:
 	Game.target("hermit"); await wait(2.6); check("a boss waits in its own arena", Game.boss != null and Game.boss.position.distance_to(P.global_position) < 45.0); await snap(); Game.boss.take(1e7, 0, Vector3.ZERO, 1); await wait(0.5); check("practice kills leave nothing", Game.drops.items.is_empty() and Game.bosses_down.is_empty())
 	m.to_title(); await wait(0.4); check("back in the museum", u.museum.visible and not Game.practice); check("profile untouched", Game.inv == {"dmg": 3} and Game.gold == 77 and Game.hearts == 2 and Game.pots.size() == 1 and Game.powers[0].slots[0] == "zap"); u.close_museum(); Game.reset_profile(); Game.save()
 
+func s_ramp() -> void:
+	## A build out of tools/balance.gd against a pack from the biome of its level, then against the boss there. The player walks in
+	## circles and never dodges, and is healed at once, so what it prints is what a careless player would take.
+	var l := FileAccess.get_file_as_string(OS.get_environment("PAWA_BUILDS")).split("\n", false); var q: Dictionary = JSON.parse_string(l[_r() % l.size()].trim_prefix("BUILD ")); var lv := int(q.lv)
+	var ar: Dictionary = Geo.ARENAS.filter(func(a): return Geo.LEVEL[a.b] == lv)[0]; Enemies.I.paused = true; Game.hearts = int(q.hearts); Weather.I.change(ar.b, "clear", 900.0); go(ar.p.x, ar.p.y + 16.0, 1.0); Game.recompute(); await wait(0.5)
+	for i in 2: Game.powers[i] = Power.new(q.ps[i][0], q.ps[i][1])
+	Game.touch(); P.god = false; P.hp = P.max_hp; var el := lv * 0.97 + 0.2; var ks := EnemyDB.E.keys().filter(func(k): return ar.b in EnemyDB.E[k].b and not k in ["fake", "dummy"])
+	Enemies.I.clear(); for i in 5: Enemies.I.spawn(ks[i % ks.size()], P.global_position + Vector3((i - 2) * 5.0, 1.0, -15.0), el, 0 if i == 4 else -1)
+	for part in ([1] if OS.has_environment("PAWA_BOSS") else [0, 1]):      # PAWA_BOSS=1: skip the pack
+		if part == 1: Enemies.I.clear(); Enemies.I.spawn("boss:" + ar.boss, Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y), lv); await wait(2.4)
+		var hp0: float = Enemies.I.units.reduce(func(n, e): return n + e.maxhp, 0.0); for e in Enemies.I.units: e.hp /= q.mult
+		var t := 0.0; var took := 0.0; var top := 0.0; var hits := 0; var most := 30.0 if part == 1 else 10.0; var left := 1.0
+		while t < most and not Enemies.I.units.is_empty():
+			var e: Node3D = Combat.I.nearest(P.global_position, 120.0, 0, {}); if e: face(e.center())
+			var far: bool = e != null and e.global_position.distance_to(P.global_position) > 11.0 + e.rad; P.bot = {"fire0": true, "fire1": true, KEY_W: far, KEY_A: fmod(t, 5.0) < 2.5, KEY_D: fmod(t, 5.0) >= 2.5}
+			await get_tree().process_frame; t += get_process_delta_time(); var d := P.max_hp - P.hp; took += d; if d > 4.0: hits += 1; top = maxf(top, d)
+			P.hp = P.max_hp; P.down = false; left = Enemies.I.units.reduce(func(n, e): return n + maxf(e.hp, 0.0), 0.0) * q.mult / hp0
+			if absf(t - 6.0) < 0.009 and DisplayServer.get_name() != "headless": await snap()
+		if Enemies.I.units.is_empty(): left = 0.0
+		print("RAMP lv %d %s dps %d hp %d | " % [lv + 1, q.skill, q.dps, int(P.max_hp)], "%s %s hp %d in %.0f s%s, hits x%d, biggest %d%%, a life every %.0f s" % ["pack" if part == 0 else ar.boss, "dead" if left == 0.0 else "%d%% left" % int(left * 100), int(hp0), t, "" if left == 0.0 or left > 0.98 else " (~%.0f)" % (t / (1.0 - left)), hits, int(top / P.max_hp * 100), t / maxf(took / P.max_hp, 0.01)], "  left: ", Enemies.I.units.map(func(e): return "%s %d%% at %d m" % [e.type, int(e.hpf * 100), int(e.position.distance_to(P.position))]), "  clock ", Time.get_ticks_msec() / 1000)
+	P.bot = {"x": 1}
+
+func s_parry() -> void:
+	## The last boss shoots your own build at you, and you send it back. Then the limits on what lies on the ground.
+	Enemies.I.paused = true; Enemies.I.clear(); var ar: Dictionary = Geo.ARENAS.filter(func(a): return a.boss == "algorithm")[0]; Weather.I.change(ar.b, "clear", 900.0); go(ar.p.x, ar.p.y + 16.0, 1.0); await wait(0.4)
+	equip(0, ["dmg", "dmg", "dmg", "dmg2", "dmg3", "pulse"]); equip(1, ["dmg", "dmg", "dmg", "dmg2", "dmg3", "pulse"]); P.god = true
+	var b: Boss = Enemies.I.spawn("boss:algorithm", Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y), 10.0); await wait(2.4)
+	for sh in [false, true]:
+		b.queue.clear(); b.act_cd = 99.0; b.hp = b.maxhp; Combat.I.projs.clear(); b._a_mirror(); b.act_cd = 99.0; var t := 0.0; var back := 0; var seen := {}
+		while t < 4.6:
+			if sh and Combat.I.zones.filter(func(z): return z.mirror).is_empty() and t > 0.4: var c := Player.ctx([0, [], P.center(), Vector3.UP, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P); Combat.I.add_zone("shield", P.center(), 3.0, 5.0, 0, 0, c); Combat.I.zones[-1].mirror = true
+			for p in Combat.I.projs: if p.c.team == 0 and not seen.has(p): seen[p] = true; back += 1
+			b.act_cd = 99.0; await get_tree().process_frame; t += get_process_delta_time()
+		var lost := (b.maxhp - b.hp) / b.maxhp; print("  sent back %d, the boss lost %.1f%%" % [back, lost * 100]); if sh: check("a parried volley hurts, but does not end the fight", back > 3 and lost > 0.02 and lost < 0.4)
+		if sh: await snap()
+		for z in Combat.I.zones: z.ttl = 0.0
+	Enemies.I.clear(); await wait(0.4); var c := Player.ctx([0, [], P.center(), Vector3.UP, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P); var at := P.global_position + Vector3(0, 0, -14)
+	for i in 12: Combat.I.add_zone("oil", at, 3.0, 9.0, 0.0, 0, c); Combat.I._react(at, 1.0, Mods.FIRE, c); await wait(0.05)
+	await wait(0.4); var n: int = Combat.I.zones.filter(func(z): return z.kind == "fire").size(); check("twelve flasks of oil, one blaze (%d)" % n, n == 1)
+	for z in Combat.I.zones: z.ttl = 0.0
+	await wait(0.2); Combat.I.add_zone("wet", at, 4.0, 9.0, 0.0, 0, c); var e := Enemies.I.spawn("thug", at, 9.0); e.def = e.def.duplicate(); e.def.ai = "none"; await wait(0.2); var h0 := e.hp
+	Combat.I._react(at, 1.0, Mods.ZAP, Combat.I.hostile_ctx(null, 2.5)); await wait(0.3); check("their lightning leaves them alone", e.hp == h0); Combat.I.zones[-1].tick = 0.0; Combat.I._react(at, 1.0, Mods.ZAP, c); await wait(0.3); check("yours does not (%d of %d)" % [int(h0 - e.hp), int(h0)], e.hp < h0)
+
 func s_life() -> void:
 	## A mediocre player with the starter kit, walking out of town and taking what comes.
 	Game.stats.time = 200; P.yaw = 0.3; var low := 100.0; var t := 0.0; var goal := Vector3(-60, 0, 380); var taken := 0

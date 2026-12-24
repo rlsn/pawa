@@ -252,7 +252,7 @@ static func _build() -> void:
 	_add("m_boom", "Explosive Temper", M, 2, 26, "Impacts explode.", {"m": {"expl": 3.2, "xdmg": 20.0}, "cd": 0.12})
 	_add("chain", "Chain Letter", M, 2, 20, "Hits forward themselves to two more victims.", {"m": {"chain": 2}})
 	_add("split", "Mitosis", M, 2, 22, "Splits into three weaker copies on impact.", {"m": {"split": 3}})
-	_add("steal", "Blood Drive", M, 2, 16, "Heals you for 6% of damage dealt.", {"m": {"steal": 0.06}})
+	_add("steal", "Blood Drive", M, 2, 16, "Heals you for 6% of damage dealt, up to 10% of your max HP a second.", {"m": {"steal": 0.06}})
 	_add("orbit", "Orbit", M, 1, 6, "Projectiles circle you instead. +60% lifetime.", {"m": {"fl": F_ORBIT, "lmul": 1.6, "pierce": 1}})
 	_add("spiral", "Corkscrew", M, 0, 2, "Spiral path. +5 damage.", {"m": {"fl": F_SPIRAL, "dmg": 5.0}})
 	_add("sine", "Zigzag", M, 0, 1, "Weaves side to side. +4 damage.", {"m": {"fl": F_SINE, "dmg": 4.0}, "cd": -0.02})

@@ -110,7 +110,7 @@ func cast() -> Array:
 	discard.append_array(hand)
 	hand.clear()
 	var cd: float = 0.0 if _cd0 else maxf(pot.delay + shot[3], 0.0)
-	wait_cast = maxf(cd, 0.016)
+	wait_cast = maxf(cd, FASTEST)
 	if deck.is_empty() or _wrapped:
 		wait_rech = maxf(_rt, 0.0)
 		rech_total = maxf(wait_rech, 0.01)
@@ -118,8 +118,20 @@ func cast() -> Array:
 	if shot[1].is_empty():
 		if _starved: wait_cast = maxf(wait_cast, 0.15)
 		return []
-	shot.resize(3); _tame(shot)
+	shot.resize(3); _tame(shot); if _count > crowd[0]: _thin(shot, pow(_count / crowd[0], -crowd[1]))
 	return shot
+
+static func _thin(shot: Array, k: float) -> void:
+	shot[0]["dmul"] = shot[0].get("dmul", 1.0) * k
+	for p in shot[1]: if p[3] != null: _thin(p[3], k)
+
+## Diminishing returns. Copies of copies multiply each other, and without these the best builds end up a thousand times
+## stronger than good ones.
+const FASTEST := 0.0499              # twenty casts a second. A hair under 0.05, or rounding makes it wait one step longer
+static var crowd := [10.0, 0.7]      # beyond this many shots in one cast, pellets included, each is a little weaker
+static var heavy := [500.0, 0.4]     # beyond this much damage in one hit, only this power of the excess counts
+## What is heavy by nature may go to five times its own damage first.
+static func hit(d: float, own := 0.0) -> float: var h := maxf(heavy[0], own * 5.0); return d if d <= h else h * pow(d / h, heavy[1])
 
 static func cap(m: Dictionary) -> void:
 	for k in CAPS: if m.has(k): m[k] = minf(m[k], CAPS[k]) if CAPS[k] is float else mini(int(m[k]), CAPS[k])
@@ -337,11 +349,10 @@ func preview() -> Array:
 
 static func est_damage(shot: Array) -> float:
 	var t := 0.0
-	var m: Dictionary = shot[0]
+	var m: Dictionary = shot[0]; var k: float = m.get("dmul", 1.0)
 	for p in shot[1]:
-		var d := Mods.at(p[0])
-		t += (maxf(d.d + m.get("dmg", 0.0), 1.0) if d.d > 0.0 else 0.0) * m.get("dmul", 1.0) + maxf(d.xd + m.get("xdmg", 0.0), 0.0) * m.get("dmul", 1.0)
-		if d.has("hits"): t += maxf(d.d + m.get("dmg", 0.0), 1.0) * m.get("dmul", 1.0) * (d.hits - 1)
+		var d := Mods.at(p[0]); var one := hit(maxf(d.d + m.get("dmg", 0.0), 1.0) * k, d.d) if d.d > 0.0 else 0.0
+		t += one * d.get("hits", 1) + hit(maxf(d.xd + m.get("xdmg", 0.0), 0.0) * k, d.xd)
 		if p[3] != null: t += est_damage(p[3])
 	return t
 

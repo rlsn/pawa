@@ -302,7 +302,7 @@ func _mon_facts(r: Rect2) -> void:
 			y += 36
 		y += 6
 	y = _head(x, y, Loc.t("Attributes"))
-	y = _row(r, y, Loc.t("Health"), Loc.t("Endless") if id == "dummy" else str(int(d.hp * (3.2 if el else 1.0))), EnemyDB.ELITE[elite].c.lightened(0.3) if el else Color.WHITE)
+	y = _row(r, y, Loc.t("Health"), Loc.t("Endless") if id == "dummy" else str(int(d.hp * Enemy.ramp(Geo.LEVEL[d.b[0]] * 0.85 + 0.2) * (3.2 if el else 1.0))), EnemyDB.ELITE[elite].c.lightened(0.3) if el else Color.WHITE)
 	if id != "dummy":
 		if el: y = _row(r, y, Loc.t("Damage"), "+25%", EnemyDB.ELITE[elite].c.lightened(0.3))
 		y = _row(r, y, Loc.t("Speed"), Loc.t("Does not move") if d.sp <= 0.0 else Loc.f("{0} m/s", ["%.1f" % d.sp]))
@@ -323,7 +323,7 @@ func _mon_facts(r: Rect2) -> void:
 
 func _boss_facts(r: Rect2, id: String) -> void:
 	var x := r.position.x; var y := _head(r.position.x, r.position.y, Loc.t("Attributes")); var d: Dictionary = BossDB.B[id]; var inf: Dictionary = Boss.INFO[id]
-	y = _row(r, y, Loc.t("Level"), str(Geo.boss_level(id) + 1)); y = _row(r, y, Loc.t("Health"), str(Boss.health(id))); y = _row(r, y, Loc.t("For each boss already beaten"), "+5%"); y = _row(r, y, Loc.t("For each extra player"), "+75%")
+	y = _row(r, y, Loc.t("Level"), str(Geo.boss_level(id) + 1)); y = _row(r, y, Loc.t("Health"), str(Boss.health(id))); y = _row(r, y, Loc.t("For each extra player"), "+75%")
 	y = _row(r, y, Loc.t("Speed"), Loc.t("Hops") if inf.sp <= 0.0 else Loc.f("{0} m/s", ["%.1f" % inf.sp])); y = _row(r, y, Loc.t("Waits in"), Loc.t(Geo.BIOME_NAME[_biome(id)]), Geo.BIOME_COLOR[_biome(id)].lightened(0.3)); y += 10
 	y = _head(x, y, Loc.t("Signature module")); var m := Mods.get_mod(d.sig); _tile(d.sig, Rect2(x, y, 58, 58), "sig"); Kit.text(self, Vector2(x + 74, y + 18), Loc.t(m.name), 18, Mods.RARITY_COLOR[5], "bold", 0, r.size.x - 76); Kit.wrap(self, Vector2(x + 74, y + 39), Loc.t(m.desc), r.size.x - 76, 14, Color.WHITE); y += maxf(66.0, 32.0 + Kit.wrap_h(Loc.t(m.desc), r.size.x - 76, 14)) + 2
 	Kit.text(self, Vector2(x, y + 14), Loc.t("Always dropped when it dies."), 15, Kit.MINT, "bold", 0, r.size.x); y += 32

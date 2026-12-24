@@ -9,9 +9,9 @@ const INFO := {
 	"gridlock": {"hp": 3400, "r": 2.2, "h": 0.5, "sp": 21.0}, "meltdown": {"hp": 3200, "r": 3.6, "h": 3.4, "sp": 0.0},
 	"headhunter": {"hp": 2900, "r": 2.4, "h": 4.4, "sp": 8.0}, "innerpeace": {"hp": 3300, "r": 3.6, "h": 5.0, "sp": 3.4},
 	"burnrate": {"hp": 3600, "r": 3.4, "h": 4.6, "sp": 4.4}, "bluescreen": {"hp": 3100, "r": 3.8, "h": 4.6, "sp": 7.0},
-	"hermit": {"hp": 2900, "r": 3.6, "h": 3.6, "sp": 5.0}, "algorithm": {"hp": 5200, "r": 3.6, "h": 9.0, "sp": 6.0},
+	"hermit": {"hp": 2900, "r": 3.6, "h": 3.6, "sp": 5.0}, "algorithm": {"hp": 3750, "r": 3.6, "h": 9.0, "sp": 6.0},
 	# nobody has to find these three. Whoever does gets a fight at least as hard as the last one
-	"legacy": {"hp": 5400, "r": 3.8, "h": 6.0, "sp": 4.6}, "deepfake": {"hp": 5100, "r": 4.2, "h": 3.6, "sp": 9.0}, "terms": {"hp": 4900, "r": 2.4, "h": 0.6, "sp": 20.0},
+	"legacy": {"hp": 4000, "r": 3.8, "h": 6.0, "sp": 4.6}, "deepfake": {"hp": 3500, "r": 4.2, "h": 3.6, "sp": 9.0}, "terms": {"hp": 3400, "r": 2.4, "h": 0.6, "sp": 20.0},
 }
 const SNAKES := ["gridlock", "terms"]      # a head, and a body that follows it
 
@@ -45,7 +45,7 @@ var cast_t := 0.0
 var since_sig := 0
 var shown_only := false        # standing in the museum
 
-static func health(id: String) -> int: return int(INFO[id].hp * (0.6 + 0.4 * Geo.boss_level(id)))      # the deeper the biome, the tougher the boss
+static func health(id: String) -> int: return int(INFO[id].hp * 1.33 * ramp(Geo.boss_level(id)))      # the deeper the biome, the tougher the boss
 static func make(_t: String) -> Boss: return Boss.new()
 
 func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> void:
@@ -54,8 +54,8 @@ func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> v
 	def = {"n": Geo.BOSS_NAME[t], "ai": "boss", "sp": inf.sp, "rng": [0, 99], "gold": 0, "rig": ["", "8a8f9c"], "split": false}
 	rad = inf.r; half = inf.h; flying = t in ["abszero", "algorithm", "gridlock", "headhunter", "innerpeace", "bluescreen", "terms", "legacy", "deepfake"]
 	var n := maxi(Game.players().size(), 1)
-	maxhp = health(t) * (1.0 + 0.05 * Game.tier()) * (1.0 + 0.75 * (n - 1)) * Asc.hp(true); hp = maxhp
-	dm = 0.85 * (1.0 + 0.075 * (Geo.boss_level(t) - 1)) * Asc.dmg()
+	tough = ramp(Geo.boss_level(t)); maxhp = health(t) * (1.0 + 0.75 * (n - 1)) * Asc.hp(true); hp = maxhp
+	dm = 0.95 * (1.0 + 0.17 * minf(Geo.boss_level(t), 11.0)) * Asc.dmg()
 	arena = p; home = p; position = p; net_pos = p; last_pos = p
 	arena_r = Geo.arena(t).r
 	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.1, "rech": 0.1, "mana": 99999, "regen": 9999, "cap": 16, "spread": 2.0, "always": "", "affix": {}}, [])
@@ -144,7 +144,7 @@ func _tail() -> void:
 	## Every piece of a snake can be hit.
 	if shown_only: return
 	for i in segs.size() + 1:
-		var p := Part.new(); p.own = self; p.eid = eid; p.type = type; p.boss = true; p.rad = 1.9; p.half = 1.2; p.def = def; p.rig = rig
+		var p := Part.new(); p.own = self; p.eid = eid; p.type = type; p.boss = true; p.tough = tough; p.rad = 1.9; p.half = 1.2; p.def = def; p.rig = rig
 		add_child(p); p.top_level = true; p._hitbox(1.9, 1.2); parts_e.append(p)
 		if i > 0: Enemies.I.list.append(p)
 	trail.append(position)
@@ -864,7 +864,7 @@ func _a_rollback() -> float:
 	for k in 3: sched(0.6 + k * 1.1, func(): _ring(_gnd(position), 40.0, 18.0, 16.0))
 	sched(4.0, func():
 		_act("mode", [""])
-		if h0 - hp > maxhp * 0.03: Net.cast_all("toastx", ["The tape snapped"]); act_cd = 2.6; frz = 0.0; stun = 1.0
+		if h0 - hp > maxhp * 0.01: Net.cast_all("toastx", ["The tape snapped"]); act_cd = 2.6; frz = 0.0; stun = 1.0
 		else: hp = minf(hp + maxhp * 0.07, maxhp); _act("healed"))
 	return 4.8
 # --- Deepfake
@@ -896,6 +896,11 @@ func _a_sonar() -> float:
 		var c := center(); for k in n: var y := 1.0 - 2.0 * (k + 0.5) / n; var a := k * 2.4 + w * 0.7; var d := Vector3(cos(a) * sqrt(1.0 - y * y), y, sin(a) * sqrt(1.0 - y * y)); _cast(["pulse"], c + d * rad, d))
 	return 3.0 + phase * 0.7
 # --- The Algorithm
+static func _tone(tree: Array) -> void:
+	## Your build, but not your numbers: they are made for something with six digits of health.
+	if tree.is_empty(): return
+	for k in [["dmg", 25.0], ["xdmg", 25.0], ["dmul", 1.2]]: if tree[0].has(k[0]): tree[0][k[0]] = minf(tree[0][k[0]], k[1])
+	for p in tree[1]: if p[3] != null: _tone(p[3])
 func _a_mirror() -> float:
 	## Casts the players' own builds back at them.
 	var al := _alive(); var p: Node3D = al[randi() % al.size()]
@@ -907,7 +912,7 @@ func _a_mirror() -> float:
 	Net.cast_all("toastx", ["THE ALGORITHM casts {0}'s build", p.pname])
 	power.pot.cap = s.size(); power.set_slots(s)
 	for k in 5 + phase * 3: sched(0.6 + 0.24 * k, func():
-		power.mana = 99999; var tree := power.cast()
+		power.mana = 99999; var tree := power.cast(); _tone(tree)
 		if not tree.is_empty() and is_instance_valid(p): Net.cast_all("ecast", [eid, tree, center() + Vector3(0, 0, 0) + _aim(p, center()) * 3.0, _aim(p, center()), randi()]))
 	return 4.4
 func _a_ads() -> float:

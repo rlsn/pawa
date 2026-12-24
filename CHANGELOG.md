@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- The world keeps up with you. What you can build grows by multiplying, but monsters and bosses only grew by adding, so late fights were over in seconds. Their health now rises steeply with every level. Monsters in the first region are much as before, bosses are tougher from the start. THE ALGORITHM has about 600,000 HP instead of about 36,000. An excellent build can still end a fight in one go, but you will not see many of those.
+- Late monsters and bosses hit harder. A few careless hits in a row can kill you. No single hit takes more than 55% of your max HP, and after a big one you are safe for a moment longer.
+- Powers have diminishing returns. A hit above 500 damage (or five times the module's own, if that is more) and every shot of a cast with more than 10 of them, pellets included, gain less than before. No power casts more than 20 times a second, or 40 with Deadline.
+- Healing from damage you deal (Night Shift, Blood Drive, Blood Moon) stops at 10% of your max HP a second.
+- Damage from perks, barrels, burning oil, puddles and the weather grows with the monsters, so it stays useful to the end.
+- Poison and burning take a smaller share of a boss's health.
+- THE ALGORITHM still shoots your own build at you, but with less of your damage bonuses. Sending a whole volley back takes a good bite out of it.
+- Fixed: burning oil stacked without limit on one spot, and monsters that shot lightning into a puddle hurt each other.
+- Bosses no longer get tougher with each boss already beaten, only with the level of their region.
+
 ## 0.4.1
 
 - One loading screen instead of two. A single bar covers the download, the start and building the world, and it keeps moving while the first picture is prepared, which is the longest wait on a first visit. It shows the game's tips from the start, in the language you chose in the game.

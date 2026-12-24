@@ -275,10 +275,10 @@ func _recoil(tree: Array, dir: Vector3) -> void:
 	var most := maxf(velocity.length(), RECOIL_TOP); velocity = (velocity + v).limit_length(most); kick += r * 0.0012
 	if v.y > 5.0: coyote = 0.0
 
-func send(pr: Array, af: Dictionary) -> void:
+func send(pr: Array, af: Dictionary, perk := false) -> void:
 	## Fire here and on every other screen.
 	pr = pr.slice(0, 10); var add := Game.shot_add(); if not add.is_empty(): pr.append(add)
-	Combat.I.cast(ctx(pr, true, self, af), pr[1], pr[2], pr[3]); Net.send_all("pcast", pr)
+	var c := ctx(pr, true, self, af); Combat.I.cast(Combat.world(c) if perk else c, pr[1], pr[2], pr[3]); Net.send_all("pcast", pr)
 
 static func _snd(d: Dictionary) -> String:
 	if Melee.swings(d): return "swing"
@@ -294,17 +294,19 @@ static func ctx(pr: Array, auth: bool, src: Node3D, affix := {}) -> Dictionary:
 	return {"team": 0, "auth": auth, "src": src, "dm": pr[5], "sp": pr[6], "xr": pr[7], "spread": pr[8], "crit": pr[9], "rng": r, "i": pr[0], "affix": affix, "add": pr[10] if pr.size() > 10 else {}}
 
 # ------------------------------------------------------------------ damage
+const MOST := 0.55              # of your max HP in one hit. Nobody dies of a single mistake, but the second one may do it
 func hurt(dmg: float, el: int, kb: Vector3, src, dot := false) -> void:
 	if down or god or not Game.playing or (el != 0 and fx.immune(el, dmg, dot)): return
 	if not dot and (iframe > 0.0 or (dmg > 0.0 and fx.blocks())): return
 	if not dot and Game.has("space"): dmg *= 1.3
-	dmg *= Weather.I.boost(el, global_position, Game.has("umbrella")) * (1.0 - minf(Game.stat("eres"), 0.75) if el & 15 else 1.0)
+	dmg *= Weather.I.boost(el, global_position, Game.has("umbrella")); if not dot: dmg = minf(dmg, max_hp * MOST)
+	dmg *= (1.0 - minf(Game.stat("eres"), 0.75) if el & 15 else 1.0)
 	dmg *= maxf(1.0 - Game.stat("armor"), 0.3) * (0.5 if Game.buff.soup > 0.0 else 1.0) * (1.0 - minf(Game.stat("guard"), 0.6) if guard_t > 0.0 else 1.0)
 	if dmg <= 0.0: velocity += kb; return
 	if not dot: dmg = fx.pays(dmg)
 	hp -= dmg
 	if not dot:
-		iframe = 0.12; velocity += kb; hurt_t = 0.0; flow = 0.0
+		iframe = 0.12 + 0.8 * dmg / max_hp; velocity += kb; hurt_t = 0.0; flow = 0.0
 		rig.fx(1.0, Color(0, 0, 0, 0)); Sfx.play("hurt", -6.0); Fx.I.add_shake(clampf(dmg * 0.018, 0.1, 0.6))
 		if is_instance_valid(src): hurt_dirs.append([(src.global_position - global_position).normalized(), 0.0])
 		if el & Mods.FIRE and wet_t <= 0.0 and not Game.has("hotshoe"): burn = 2.5 / Weather.K[Weather.I.here].get("burn", 1.0)
@@ -315,6 +317,10 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false) -> void:
 	if Weather.I.here == "blood" and not dot and is_instance_valid(src) and src is Enemy: Net.to_host("bite", [src.eid, dmg])
 	if hp <= 0.0: _die()
 	elif not dot: fx.was_hit()
+
+const LEECH := 0.1              # damage can heal you by this part of your max HP every second, no matter how much you deal
+var leech_left := 0.0
+func leech(v: float) -> void: v = minf(v, minf(leech_left, max_hp - hp)); if v > 0.0: leech_left -= v; heal(v, false)
 
 func heal(v: float, show: bool) -> void:
 	if down: return
@@ -327,7 +333,7 @@ func _status(dt: float) -> void:
 		dead_t -= dt
 		if dead_t <= 0.0: respawn()
 		return
-	wet_t = maxf(wet_t - dt, 0.0); chill = maxf(chill - dt * 0.35, 0.0)
+	leech_left = minf(leech_left + max_hp * LEECH * dt, max_hp * LEECH); wet_t = maxf(wet_t - dt, 0.0); chill = maxf(chill - dt * 0.35, 0.0)
 	_exposed(dt)
 	if is_on_floor() and World.I.lava(global_position.x, global_position.z) and not Game.has("hotshoe") and not god: burn = 2.0; hurt(16.0 * dt, 1, Vector3.ZERO, null, true)
 	if burn > 0.0: burn -= dt; hurt(4.5 * dt, 1, Vector3.ZERO, null, true)

@@ -15,7 +15,7 @@ const HERO_COLORS := [Color("ff5a5f"), Color("2ec8e8"), Color("ffc93d"), Color("
 const PERKS := {
 	"cardio": ["Cardio", "+20% movement speed", {"speed": 0.2}], "legday": ["Leg Day", "+1 jump", {"jumps": 1}], 
 	"vits": ["Vitamins", "+50 max HP", {"hp": 50}], "fiber": ["Fibre Internet", "+40% mana regen", {"regen": 0.4}], "thick": ["Thick Skin", "-20% damage taken", {"armor": 0.2}],
-	"vamp": ["Night Shift", "Heal 2% of damage dealt", {"steal": 0.02}], "luck": ["Loyalty Card", "Loot rolls one tier higher", {"luck": 1.0}], "insure": ["Life Insurance", "Cheat death once every 3 minutes", {"insure": 1}],
+	"vamp": ["Night Shift", "Heal 2% of damage dealt, up to 10% of your max HP a second", {"steal": 0.02}], "luck": ["Loyalty Card", "Loot rolls one tier higher", {"luck": 1.0}], "insure": ["Life Insurance", "Cheat death once every 3 minutes", {"insure": 1}],
 	"dash": ["Parkour Phase", "+1 dash charge, faster recharge", {"dashes": 1, "dash": 0.25}], "crit": ["Main Quest Energy", "+15% crit chance", {"crit": 0.15}],
 	# the ones below change how you play. PerkFx does the work
 	"ads": ["Targeted Ads", "Your shots curve toward monsters.", {}], "rubber": ["Bouncy Castle", "Your shots bounce off walls twice more, and hit 25% harder after every bounce.", {}],
@@ -407,7 +407,7 @@ func on_hit(crit: bool, dmg: float) -> void:
 	hitmark.emit(crit); if practice: _hits.append([0.0, dmg])
 	stats.best = maxf(stats.best, dmg)
 	var st: float = stat("steal") + Weather.K[Weather.I.here].get("bite", 0.0)
-	if st > 0.0: player.heal(dmg * st, false)
+	if st > 0.0: player.leech(dmg * st)
 
 func on_kill(e: Enemy, by: int) -> void:
 	if by == Net.my_id and stats.kills >= 2: did("kill")
