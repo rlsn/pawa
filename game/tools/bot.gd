@@ -448,7 +448,7 @@ func s_econ() -> void:
 	check("arcade prize drops (%d)" % prize.size(), prize.size() == 4)
 	Game.hearts = 1; Game.perks = ["cardio"]; Game.my_bosses = {"hermit": true}; Game.recompute(); equip(0, ["zap", "", "dmg"]); Game.save(); var inv := Game.inv.duplicate(); Game.reset_profile(); Game.load_save()
 	check("save and load", Game.inv == inv and Game.hearts == 1 and Game.my_bosses.has("hermit") and Game.powers[0].slots[2] == "dmg" and Game.powers[0].slots.size() == 10); Game.reset_profile(); Game.save()
-	P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null); check("death", P.down); await wait(4.6); check("respawn", not P.down and P.hp > 0); await snap()
+	P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null, true); check("death", P.down); await wait(4.6); check("respawn", not P.down and P.hp > 0); await snap()
 
 func s_camp() -> void:
 	## A cleared camp has to stay empty.
@@ -585,7 +585,7 @@ func s_weather() -> void:
 		print("%s: at least %d fps" % [k, low]); await snap()
 
 func _took(dmg: float, el: int) -> float:
-	P.god = false; P.hp = P.max_hp; P.iframe = 0.0; P.grace = 0.0; P.hurt_t = 0.0; P.hurt(dmg, el, Vector3.ZERO, null); P.god = true; P.burn = 0.0; P.tox = 0.0; return P.max_hp - P.hp
+	P.god = false; P.hp = P.max_hp; P.iframe = 0.0; P.grace = 0.0; P.shaken = 0.0; P.hurt_t = 0.0; P.hurt(dmg, el, Vector3.ZERO, null); P.god = true; P.burn = 0.0; P.tox = 0.0; return P.max_hp - P.hp
 
 func _wx(k: String) -> void: Weather.I.set_all(k); await wait(0.15)
 
@@ -601,7 +601,7 @@ func s_wxrules() -> void:
 	W._on_event(0, ["bolt", P.global_position, 0, 0.0]); P.god = false; P.hp = P.max_hp; await wait(1.4); check("lightning hurts (%d HP left)" % P.hp, P.hp < P.max_hp - 15.0); P.god = true
 	Game.perks = ["umbrella"]; Game.touch(); W._on_event(0, ["bolt", P.global_position, 0, 0.0]); P.god = false; P.hp = P.max_hp; await wait(1.4); check("Umbrella: it bounces off", P.hp >= P.max_hp - 0.5); P.god = true
 	Game.perks = ["rod"]; Game.touch(); var th := Enemies.I.spawn("thug", P.global_position + Vector3(6, 0, -6), 0.0); W._aim("bolt", P); check("Lightning Rod: it goes for the monster", W.falling[-1].by == P.pid and W.falling[-1].pos.distance_to(th.global_position) < 6.0 or W.falling[-1].pos.distance_to(e.global_position) < 6.0); await wait(1.4); Game.perks = []; Game.touch()
-	await _wx("acid"); check("acid: 20 becomes 26", is_equal_approx(_took(20.0, 0), 26.0)); Game.perks = ["shots"]; Game.touch(); P.hp = 50.0; P.god = false; P.iframe = 0.0; P.hurt(20.0, 8, Vector3.ZERO, null); P.god = true; check("Allergy Shots: poison heals", P.hp > 55.0); Game.perks = []; Game.touch()
+	await _wx("acid"); check("acid: 20 becomes 26", is_equal_approx(_took(20.0, 0), 26.0)); Game.perks = ["shots"]; Game.touch(); P.hp = 50.0; P.god = false; P.iframe = 0.0; P.shaken = 0.0; P.hurt(20.0, 8, Vector3.ZERO, null); P.god = true; check("Allergy Shots: poison heals", P.hp > 55.0); Game.perks = []; Game.touch()
 	await _wx("heat"); check("heat: fire does 40% more", is_equal_approx(_took(20.0, 1), 28.0)); Game.perks = ["spf"]; Game.touch(); check("SPF 5000: none", _took(20.0, 1) == 0.0); Game.perks = ["chaser"]; Game.touch(); check("Storm Chaser: +25%", is_equal_approx(Game.dmg_mult(), 1.25)); await _wx("clear"); check("Storm Chaser rests in the sun", is_equal_approx(Game.dmg_mult(), 1.0)); Game.perks = []; Game.touch()
 	var tops := []
 	for k in ["clear", "float"]:
@@ -614,9 +614,9 @@ func s_wxrules() -> void:
 	await _wx("packet"); Combat.I.projs.clear(); var n := 0; for i in 200: Combat.I.projs.clear(); Combat.I.cast(Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, i, 1.0, 1.0, 1.0, 0.0, 0.0], false, P), [{}, [[Mods.get_mod("spark").i, 0, 0.0, null]], []], P.center(), Vector3.UP); n += 1 if Combat.I.projs.size() == 1 else (100 if Combat.I.projs.size() == 2 else 10000)
 	check("packet loss: %d lost, %d doubled of 200" % [n / 10000, n % 10000 / 100], n / 10000 > 20 and n % 10000 / 100 > 35)
 	await _wx("blizzard"); P.god = false; P.hp = P.max_hp; P.cold = 0.0; await wait(4.4); check("blizzard: standing still freezes (chill %.2f, %d HP)" % [P.chill, P.hp], P.chill > 0.7 and P.hp < P.max_hp); Combat.I.add_zone("fire", P.global_position + Vector3(5, 0, 0), 2.0, 6.0, 0.0); await wait(3.4); check("a fire warms you up (cold %.1f)" % P.cold, P.cold < 1.0); P.god = true
-	await _wx("blood"); P.hp = 50.0; Game.on_hit(false, 100.0); check("blood moon: dealing damage heals", P.hp >= 53.9); th = Enemies.I.spawn("thug", P.global_position + Vector3(9, 0, 0), 0.0); th.hp = 5.0; P.god = false; P.iframe = 0.0; P.hurt(10.0, 0, Vector3.ZERO, th); P.god = true; check("blood moon: so does being a monster", th.hp > 10.0)
+	await _wx("blood"); P.hp = 50.0; Game.on_hit(false, 100.0); check("blood moon: dealing damage heals", P.hp >= 53.9); th = Enemies.I.spawn("thug", P.global_position + Vector3(9, 0, 0), 0.0); th.hp = 5.0; P.god = false; P.iframe = 0.0; P.shaken = 0.0; P.hurt(10.0, 0, Vector3.ZERO, th); P.god = true; check("blood moon: so does being a monster", th.hp > 10.0)
 	await _wx("acid"); Game.perks = ["umbrella"]; Game.touch(); check("an umbrella keeps acid off", is_equal_approx(_took(20.0, 0), 20.0)); Game.perks = []; Game.touch()
-	await _wx("blood"); var gone := Enemy.new(); gone.free(); P.god = false; P.hp = 5.0; P.iframe = 0.0; P.hurt(50.0, 0, Vector3.ZERO, gone); check("a dead monster's last shot still counts", P.down); P._get_up(1.0); P.god = true
+	await _wx("blood"); var gone := Enemy.new(); gone.free(); P.god = false; P.hp = 5.0; P.iframe = 0.0; P.shaken = 0.0; P.hurt(50.0, 0, Vector3.ZERO, gone); check("a dead monster's last shot still counts", P.down); P._get_up(1.0); P.god = true
 	Game._on_build(77, [3000000000, 5]); Game._on_build(77, [[], [], 1 << 62]); Game._on_build(77, [[["spark", 5, "nope"]], ["rod", 7, "nope"], [{"pot": {}}, 9]]); check("nonsense from strangers is dropped", Game.peer_builds[77] == [["spark"]] and Game.peer_perks[77] == ["rod"] and Game.peer_powers[77] == []); Game.peer_builds.erase(77); Game.peer_perks.erase(77); Game.peer_powers.erase(77)
 	await _wx("devils"); P.velocity = Vector3.ZERO; W._on_event(0, ["devil", P.global_position - Vector3(5, 0, 4), 0, 0.0]); var hi := P.global_position.y; var top := hi; for i in 40: await wait(0.06); top = maxf(top, P.global_position.y)
 	check("whirlwind: up %.1f m" % (top - hi), top - hi > 6.0)
@@ -1151,8 +1151,8 @@ func s_counts() -> void:
 	for k in 2:
 		Enemies.I.spawn("boss:hermit", P.global_position + Vector3(0, 0, -20), 0.0); await wait(0.4); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.4)
 		var bs: Array = take.call(); check("a boss is counted once" if k else "a boss with time and modules: %s" % str(bs), bs.is_empty() if k else bs == [{"b": "hermit", "t": 12, "mods": n, "e": "boss"}])
-	go(0, 330); P.god = false; P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); await wait(0.2); check("going down, with the region's level", P.down and take.call() == [{"l": Pois.lvl(P.global_position), "e": "down"}])
-	get_parent().to_title(); await wait(0.3); got.clear(); Game.enter_practice(); get_parent().start("practice", ""); await wait(0.3); P = Game.player; P.bot = {"x": 1}; Game.target("hermit"); await wait(0.4); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.3); Game.immortal = false; await wait(0.1); P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); await wait(0.2)
+	go(0, 330); P.god = false; P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.2); check("going down, with the region's level", P.down and take.call() == [{"l": Pois.lvl(P.global_position), "e": "down"}])
+	get_parent().to_title(); await wait(0.3); got.clear(); Game.enter_practice(); get_parent().start("practice", ""); await wait(0.3); P = Game.player; P.bot = {"x": 1}; Game.target("hermit"); await wait(0.4); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.3); Game.immortal = false; await wait(0.1); P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.2)
 	var pr: Array = take.call(); check("practice is a game, its bosses and falls are not: %s" % str(pr), pr.size() == 1 and pr[0].m == "practice"); Count.tap = Callable()
 
 func s_cores() -> void:
@@ -1237,8 +1237,8 @@ func s_perkhit() -> void:
 		for k in 14: P.hp = P.max_hp; P.iframe = 0.0; enemy_shot(P.center() + Vector3((k % 7 - 3) * 0.9, 0.3, -14), P.center() + Vector3((k % 7 - 3) * 0.12, 0, 0)); await wait(0.85); got[i] += int(P.hp < P.max_hp - 0.1)
 	check("Social Distancing: %d of 14 shots hit, was %d" % [got[1], got[0]], got[1] < got[0] * 0.75)
 	go(0, 330); own(["block"]); P.fx.shield_cd = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); var h1 := P.hp; P.iframe = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); check("Ad Blocker: %d HP, then %d" % [h1, P.hp], h1 == P.max_hp and P.hp < h1); await wait(0.2); await snap()
-	own(["letter"]); mob("dummy", Vector3(4, 0, -6)); marks = 0; P.fx.letter_cd = 0.0; P.hurt(10.0, 0, Vector3.ZERO, null); check("Strongly Worded Letter: %d bolts" % ours().size(), ours().size() == 8); await wait(0.15); await snap(); await wait(1.2); check("  %d hit" % marks, marks >= 4)
-	own(["copay"]); Game.gold = 100; P.hurt(30.0, 0, Vector3.ZERO, null); check("Copay: lost %d HP and %d coins" % [100 - P.hp, 100 - Game.gold], absf(P.hp - 85.0) < 0.1 and Game.gold == 70); Game.gold = 4; P.hp = 100.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); check("  short of coins: %d HP" % (100 - P.hp), absf(P.hp - 72.0) < 0.1 and Game.gold == 0)
+	own(["letter"]); mob("dummy", Vector3(4, 0, -6)); marks = 0; P.fx.letter_cd = 0.0; P.shaken = 0.0; P.hurt(10.0, 0, Vector3.ZERO, null); check("Strongly Worded Letter: %d bolts" % ours().size(), ours().size() == 8); await wait(0.15); await snap(); await wait(1.2); check("  %d hit" % marks, marks >= 4)
+	own(["copay"]); Game.gold = 100; P.hurt(30.0, 0, Vector3.ZERO, null); check("Copay: lost %d HP and %d coins" % [100 - P.hp, 100 - Game.gold], absf(P.hp - 85.0) < 0.1 and Game.gold == 70); Game.gold = 4; P.hp = 100.0; P.iframe = 0.0; P.grace = 0.0; P.shaken = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); check("  short of coins: %d HP" % (100 - P.hp), absf(P.hp - 72.0) < 0.1 and Game.gold == 0)
 	# choosing
 	own([]); var offers := []; Game.perk_offer.connect(func(c): offers.append(c)); Game.owed = 1; Game._offer(); await wait(0.9); await snap(); Game.ui.over.choices = ["mystery", "second", "rubber"]; await wait(0.6); await snap(); Game.ui.over._choose(1); await wait(1.6); check("Second Opinion offers again", Game.perks == ["second"] and offers.size() == 2 and Game.ui.over.visible)
 	Game.ui.over.choices = ["mystery", "ads", "rubber"]; await wait(0.3); Game.ui.over._choose(0); check("Mystery Box: %s" % str(Game.perks), Game.perks.size() == 4 and Game.owed == 0); await wait(1.2); await snap(); check("  and then you are back in the game", not Game.ui.over.visible and not Game.ui_open)

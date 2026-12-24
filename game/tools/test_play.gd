@@ -20,7 +20,7 @@ func ticks(n: int) -> void: for i in n: await get_tree().physics_frame
 
 func calm() -> void:
 	for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I._remove(e)
-	Combat.I.clear(); Combat.I.hits.clear(); P.bot = {"x": 1}; P.god = false; P.max_hp = 5000.0; P.hp = 5000.0; P.iframe = 0.0; P.grace = 0.0; P.burn = 0.0; P.tox = 0.0; P.velocity = Vector3.ZERO
+	Combat.I.clear(); Combat.I.hits.clear(); P.bot = {"x": 1}; P.god = false; P.max_hp = 5000.0; P.hp = 5000.0; P.iframe = 0.0; P.grace = 0.0; P.shaken = 0.0; P.burn = 0.0; P.tox = 0.0; P.velocity = Vector3.ZERO
 
 func open_ground() -> Vector3:      # level, empty grass
 	for i in 400:
@@ -173,7 +173,7 @@ func s_session() -> void:
 	var o := open_ground(); go(o.x, o.z); await ticks(4); P.hp = 40.0; P.max_hp = 100.0; var a := P.global_position; P.unstuck(); var moved := a.distance_to(P.global_position); check("S2 unstuck is a few steps (%.1f m) and no heal" % moved, moved < 14.0 and moved > 0.5 and P.hp <= 41.0)
 	a = P.global_position; P.unstuck(); check("S2 and not something to run on", a == P.global_position)
 	# down alone
-	Enemies.I.spawn("boss:oldgrowth", o + Vector3(0, 0, -30), 0); await ticks(3); Game.boss.intro = 0.0; Game.boss.arena = o; P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null); check("S2 you go down", P.down); await wait(4.4)
+	Enemies.I.spawn("boss:oldgrowth", o + Vector3(0, 0, -30), 0); await ticks(3); Game.boss.intro = 0.0; Game.boss.arena = o; P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null, true); check("S2 you go down", P.down); await wait(4.4)
 	check("S2 you are back within four seconds, the boss has gone home", not P.down and Game.boss == null)
 	# a chest somebody else opened first
 	var poi := Game.poi; P.god = true; var chest := {}
@@ -495,7 +495,7 @@ func _shots_do(o: Vector3) -> void:
 	Combat.I.raw_damage(e, 40.0, 0, Vector3.ZERO, e.center() + Vector3(0, 0, 2), c, 0.0, Mods.F_REAP); check("B3 the scythe ends it, armour or not (%d of %d)" % [Combat.I.hits[-1][1], e.hp], Combat.I.hits[-1][1] >= e.hp)
 	for q in [["", 1], ["bubble", 0], ["dnd", 0]]:
 		calm(); P.global_position = o + Vector3(0, 0.2, 0); P.velocity = Vector3.ZERO; await ticks(4); if q[0] != "": mine([q[0]], P.center(), Vector3.UP); await ticks(8)
-		var f := _foe(o + Vector3(0, 0, -11)); await ticks(3); P.hp = 5000.0; P.grace = 0.0; var at: Vector3 = f.src.center() + Vector3(0, 0, 1.2); Combat.I.cast(f, tree(["zap"]), at, (P.center() - at).normalized()); await ticks(3)
+		var f := _foe(o + Vector3(0, 0, -11)); await ticks(3); P.hp = 5000.0; P.grace = 0.0; P.shaken = 0.0; var at: Vector3 = f.src.center() + Vector3(0, 0, 1.2); Combat.I.cast(f, tree(["zap"]), at, (P.center() - at).normalized()); await ticks(3)
 		check("B4 lightning against %s: %d HP lost" % [q[0] if q[0] != "" else "nothing", 5000.0 - P.hp], (P.hp < 4999.0) == (q[1] == 1)); if q[0] == "dnd": check("B4 and the shell sends it back", f.src.hp < f.src.maxhp)
 	calm(); Game.gold = 100; mine(["gold", "bubble"], from, Vector3.UP); check("B5 what does no damage costs nothing", Game.gold == 100); e = still("thug", o + Vector3(0, 0, -6)); await ticks(3); mine(["gold", "split", "spark"], from, (e.center() - from).normalized()); await ticks(20); check("B5 nor do the pieces of a paid shot (%d)" % Game.gold, Game.gold == 98)
 	Game.gold = 0; Fx.I.numbers.clear(); mine(["gold", "spark"], from, Vector3.UP); check("B5 an empty purse says so", "No coins, no bonus" in _told())
