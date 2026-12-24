@@ -117,7 +117,7 @@ func reset() -> void:
 	## A new day everywhere. It always starts fine at home.
 	falling.clear(); clouds.clear(); devils.clear(); ev_t.clear(); told.clear(); at_biome = -1
 	for b in kind.size():
-		kind[b] = "clear" if b == Geo.B.PLAINS and not Asc.on(9) or Game.practice else _pick(b, ""); next[b] = _pick(b, kind[b]); left[b] = 100.0 if b == Geo.B.PLAINS else rng.randf_range(30.0, 150.0); ang[b] = rng.randf() * TAU
+		kind[b] = "clear" if b == Geo.B.PLAINS and not Asc.on(9) or Game.practice else _pick(b, ""); next[b] = _pick(b, kind[b]); left[b] = 1e6 if Game.practice else 100.0 if b == Geo.B.PLAINS else rng.randf_range(30.0, 150.0); ang[b] = rng.randf() * TAU
 
 func change(b: int, k: String, secs := 0.0) -> void:
 	## Host only.
@@ -190,20 +190,39 @@ func _make(dt: float) -> void:
 		ev_t[p.pid] = k.ev[1] + rng.randf_range(-k.ev[2], k.ev[2]); _aim(k.ev[0], p)
 
 func _aim(ev: String, p: Node3D) -> void:
-	var pos: Vector3 = p.global_position; var by := 0; var at_id := -1
+	var pos: Vector3 = p.global_position; var by := 0; var at_id := -1; var y := NAN
 	if ev == "bolt":      # friends nearby share this weather, so any of them may hold the rod
 		var rods := Game.players().filter(func(q): return not q.down and Game.has_perk(q.pid, "rod") and q.global_position.distance_to(p.global_position) < 30.0)
 		if not rods.is_empty():
 			var q: Node3D = rods[rng.randi() % rods.size()]; var e := Combat.I.nearest(q.center(), 45.0, 0, {})
 			if e: by = q.pid; pos = e.global_position; at_id = e.eid
 	if by == 0:
-		var near := rng.randf() < 0.36; var a := rng.randf() * TAU; var d := rng.randf_range(0.0, 5.0) if near else rng.randf_range(9.0, 42.0)
-		pos += Vector3(cos(a), 0, sin(a)) * d + ((p.velocity * rng.randf_range(0.0, 1.0)) if near else Vector3.ZERO) * Vector3(1, 0, 1)
+		var near := rng.randf() < 0.36
+		for k in 6:
+			var a := rng.randf() * TAU; var d := rng.randf_range(0.0, 5.0) if near else rng.randf_range(9.0, 42.0)
+			pos = p.global_position + Vector3(cos(a), 0, sin(a)) * d + ((p.velocity * rng.randf_range(0.0, 1.0)) if near else Vector3.ZERO) * Vector3(1, 0, 1)
+			if ev == "devil": break
+			y = _surface(pos.x, pos.z, FALL[ev][0]); if not is_nan(y): break
+		if ev != "devil" and is_nan(y): return
 	var g := World.I.height(pos.x, pos.z)
 	if _calm(pos) or g < -20.0: return
 	if pos.x > 1900.0: if World.I.blocked(pos.x, pos.z): return
-	pos.y = g if pos.x > 1900.0 else maxf(World.I.ground_ray(Vector3(pos.x, g, pos.z), 60.0, 62.0), 0.0) if ev != "devil" else maxf(g, 0.0)      # roofs catch what falls
+	pos.y = y if not is_nan(y) else g if pos.x > 1900.0 else maxf(g, 0.0)
 	Net.cast_all("wx", [ev, pos, by, rng.randf() * TAU, at_id])
+
+func _surface(x: float, z: float, r: float) -> float:
+	## Where something falling here lands: on the ground, on the water, or on a roof that is wide enough. NAN on the tip of a
+	## pole or over an edge or a cliff, where the circle would hang in the air.
+	var g := World.I.height(x, z); var y := g if x > 1900.0 else maxf(World.I.ground_ray(Vector3(x, g, z), 60.0, 62.0), 0.0); var high := y - maxf(g, 0.0) > 1.0
+	for k in 8:
+		var qx := x + cos(k * TAU / 8.0) * r * 0.85; var qz := z + sin(k * TAU / 8.0) * r * 0.85
+		if x > 1900.0:
+			if World.I.blocked(qx, qz) or World.I.height(qx, qz) < y - 2.0: return NAN
+		elif not high:
+			if maxf(World.I.height(qx, qz), 0.0) < y - 2.0: return NAN      # a cliff. Uphill the circle follows the ground
+		else:
+			var h := World.I.height(qx, qz); if absf(maxf(World.I.ground_ray(Vector3(qx, h, qz), 60.0, 62.0), 0.0) - y) > 1.2: return NAN
+	return y
 
 func _on_event(_f: int, a: Array) -> void:
 	if a[0] == "devil":

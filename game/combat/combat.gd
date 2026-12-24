@@ -181,7 +181,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	match d.kind:
 		"wxask":
 			if c.auth and c.team == 0 and not c.has("ghost"): Net.to_host("wxask", [World.I.biome(origin.x, origin.z), "storm"])
-			Fx.beam(origin, origin + Vector3.UP * 90.0, d.c, 1.4, 0.7); Fx.shell(origin, 5.0, d.c, 0.6, true); Sfx.at("thunder", origin, -6.0, 0.7); _trigger(p, origin, dir)
+			var at := _under(origin); Fx.beam(at, at + Vector3.UP * 90.0, d.c, 1.4, 0.7); Fx.shell(at, 5.0, d.c, 0.6, true); Sfx.at("thunder", at, -6.0, 0.7); _trigger(p, origin, dir)      # it strikes the ground, wherever you are
 		"zap", "laser", "orbital", "meteor", "boom", "heal", "shield", "slow", "blink", "lift", "zone", "popcorn": _instant(p, dir, depth)
 		"swing", "whirl", "lunge", "slam": Melee.begin(p, dir, depth)
 		"again": Sigs.I.again(p, dir, depth); _trigger(p, origin, dir)
@@ -301,6 +301,12 @@ func _ray(a: Vector3, b: Vector3, mask: int, excl: Array[RID] = []) -> Dictionar
 func _floor(p: Vector3) -> Vector3:
 	var h := _ray(p + Vector3.UP * 0.5, p + Vector3.DOWN * 40, 1)
 	return h.position if h else Vector3(p.x, World.I.height(p.x, p.z), p.z)
+
+func _under(p: Vector3) -> Vector3:
+	## The ground or the water below, however high up. Between the islands of The Cloud that is the clouds.
+	var h := _ray(p + Vector3.UP * 0.5, p + Vector3.DOWN * 400.0, 1); var y: float = h.position.y if h else World.I.height(p.x, p.z)
+	if p.x < 1900.0: y = maxf(y, 0.0)
+	return Vector3(p.x, y, p.z)
 
 func clear() -> void:
 	## Nothing in the air and nothing burning: another world, or none.
@@ -629,19 +635,23 @@ func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 	if p.depth < 9:
 		if p.fl & Mods.F_COPY and c.team == 1 and p.depth < 3:
 			for k in 2: _spawn(c, _half(p, 0.6), p.d, [p.d.i, 0, 0.0, null], p.pos + n * 0.4, (Vector3(dir.x, 0.0, dir.z).bounce(n) + Vector3.UP * 0.25).rotated(Vector3.UP, 0.7 - k * 1.4).normalized(), p.depth + 3)
-		if p.fl & Mods.F_PRINT and c.team == 1 and teles.size() < 60: telegraph(p.pos, 3.2 * p.size, 1.3, (p.dmg + p.xd) * 0.6 + 6.0 * c.dm, p.el, c, "react")
+		if p.fl & Mods.F_PRINT and c.team == 1 and teles.size() < 60: telegraph(_aimed(p), 3.2 * p.size, 1.3, (p.dmg + p.xd) * 0.6 + 6.0 * c.dm, p.el, c, "react")
 		if p.fl & Mods.F_SHATTER and c.team == 1: _icicles(p, p.pos + n * 0.4, 4)
 		if p.fl & Mods.F_ROOT and teles.size() < 60:
 			var g := Vector3(dir.x, 0, dir.z).normalized() if Vector2(dir.x, dir.z).length() > 0.05 else Vector3.FORWARD.rotated(Vector3.UP, p.phase)
 			for k in 5: telegraph(_floor(p.pos + g * (1.2 + k * 2.5) + Vector3.UP * 1.5), 2.1 * p.size, 0.12 + k * 0.1 if c.team == 0 else 0.55 + k * 0.12, (p.dmg + p.xd) * 0.45 + 5.0 * c.dm, p.el, c, "thorn")
 		if p.fl & Mods.F_REACT and teles.size() < 60:
-			for k in 3: telegraph(p.pos, maxf(p.xr, 2.5), 0.45 * (k + 1), p.xd * pow(0.5, k + 1), p.el, c, "react")
+			for k in 3: telegraph(_aimed(p), maxf(p.xr, 2.5), 0.45 * (k + 1), p.xd * pow(0.5, k + 1), p.el, c, "react")
 	if p.split > 0 and p.depth < 9:
 		for k in p.split:
 			var m2 := p.m.duplicate(); m2.erase("split"); m2["dmul"] = m2.get("dmul", 1.0) * 0.42; m2["size"] = m2.get("size", 1.0) * 0.8
 			var v := (dir.bounce(n) if on == null else dir).rotated(Vector3.UP, (k - (p.split - 1) * 0.5) * 0.6)
 			_spawn(c, m2, p.d, [p.d.i, 0, 0.0, null], p.pos + n * 0.3, v.normalized(), 9)
 	if p.trig != 0: _trigger(p, p.pos + n * 0.25, dir.bounce(n) if on == null and n != Vector3.UP else (dir if on else dir.bounce(n)))
+
+func _aimed(p: Proj) -> Vector3:
+	## Where a blast that comes back goes off: under whoever a monster hit in the air, but right where your own shot hit.
+	return _under(p.pos) if p.c.team == 1 and p.pos.x < 1900.0 else p.pos
 
 func _half(p: Proj, k: float) -> Dictionary: var m := p.m.duplicate(); m.erase("split"); m["dmul"] = m.get("dmul", 1.0) * k; return m
 
@@ -787,7 +797,7 @@ func slow_at(p: Vector3) -> float:
 # ------------------------------------------------------------------ telegraphs and shock rings (bosses, orbital)
 func _open(p: Vector3) -> bool: return p.x > 1900.0 and p.y > World.I.height(p.x, p.z) + 1.6      # in the hidden places things also go off in mid-air
 func _tele_node(pos: Vector3, r: float, col: Color, mode := 3) -> MeshInstance3D:
-	if mode == 5 or mode == 3 and _open(pos):
+	if mode == 5 or mode == 3 and (_open(pos) or pos.y > _under(pos).y + 1.6):      # a flat circle only where it lies on something
 		var b := MeshInstance3D.new(); var bm := ShaderMaterial.new(); bm.shader = load("res://shaders/ball.gdshader"); bm.set_shader_parameter("col", col); b.material_override = bm; b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; b.position = pos; add_child(b)
 		if mode == 5: b.mesh = BoxMesh.new(); b.mesh.size = Vector3.ONE * 2.0; bm.set_shader_parameter("along", 1.0)
 		else: b.mesh = SphereMesh.new(); b.mesh.radius = 1.0; b.mesh.height = 2.0; b.mesh.radial_segments = 32; b.mesh.rings = 16; b.scale = Vector3.ONE * r

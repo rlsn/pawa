@@ -1,6 +1,6 @@
 {
 "Spark Bolt": "スパークボルト",
-"A quick, honest bolt of light. Everybody's first power.": "速くて素直な光の矢。誰もが最初に目覚める能力。",
+"A quick, honest bolt of light. Many people's first power.": "速くて素直な光の矢。最初に目覚める人が多い能力。",
 "Spark Bolt + Trigger": "スパークボルト+トリガー",
 "Casts the next module wherever it hits.": "命中した場所で次のモジュールを発動する。",
 "Spark Bolt + Timer": "スパークボルト+タイマー",
@@ -1396,5 +1396,7 @@
 "Welcome back. Everything of yours in this world is still here.": "おかえりなさい。このワールドの持ち物はすべてそのままです。",
 "New world, fresh start. Your other worlds are safe.": "新しいワールド、最初からスタート。ほかのワールドは無事です。",
 "Quit": "やめる",
-"The game is open in another tab, so this one no longer saves. Reload to go on here.": "別のタブでゲームが開かれたため、このタブではもう保存されません。ここで続けるには再読み込みしてください。"
+"The game is open in another tab, so this one no longer saves. Reload to go on here.": "別のタブでゲームが開かれたため、このタブではもう保存されません。ここで続けるには再読み込みしてください。",
+"Time left": "残り時間",
+"Starts with": "開始時"
 }

@@ -61,7 +61,10 @@ func _draw() -> void:
 	var tw := Kit.text(self, Vector2(x + 6, 35), Loc.t("Powers"), 28, Color.WHITE, "head"); var ct := Loc.t("Close"); var cx := D.end.x - 20.0 - Kit.width(ct, 15, "bold")
 	Kit.text(self, Vector2(cx, 31), ct, 15, Color.WHITE, "bold"); Kit.key(self, Vector2(cx - 34, 26), "E"); areas.append([Rect2(cx - 38, 6, D.end.x - cx + 30, 38), "close", 0])
 	var gt := str(Game.gold); Kit.text(self, Vector2(cx - 58, 33), gt, 21, Kit.SUN, "num", 2); draw_texture_rect(Icons.tex("coin"), Rect2(cx - 86 - Kit.width(gt, 21, "num"), 15, 22, 22), false)
-	if calm: Kit.text(self, Vector2(x + tw + 24, 32), Loc.t("Time has stopped. Take a breath."), 14, Kit.SUN, "bold", 0, cx - 150 - x - tw)
+	var wx := x + tw + 24.0; var wend := cx - 102.0 - Kit.width(gt, 21, "num"); wx += _weather(Vector2(wx, 6), wend - wx) + 10.0
+	var ts := Loc.t("Time has stopped. Take a breath."); var room := maxf(wend - wx, 1.0); var one := Kit.width(ts, 14, "bold") <= room
+	if calm and not one and room > 60.0 and Kit.lines(ts, room, 13, "bold").size() == 2: Kit.wrap(self, Vector2(wx, 21), ts, room, 13, Kit.SUN, "bold")
+	elif calm and one: Kit.text(self, Vector2(wx, 32), ts, 14, Kit.SUN, "bold")
 	var ph := clampf((S.y - 78.0 - 290.0) * 0.5, 146.0, 224.0)
 	card_h = ph + 8.0; var top: int = drag.get("card", 0); var sw := _swapping()
 	if drag.has("card"): slide[top] = clampf(mouse.y - press.y, -card_h * top, card_h * (1 - top))
@@ -82,6 +85,16 @@ func _draw() -> void:
 		if drag.has("pot"): Kit.box(self, r, Color("2a1f55"), Mods.RARITY_COLOR[drag.pot.rar], 3, 14); draw_texture_rect(Icons.tex(Icons.pot(drag.pot)), r.grow(-8), false)
 		else: Kit.tile(self, r, drag.id, 1.0)
 	elif not tip.is_empty() and drag.is_empty() and (calm or still < 2.0 or Game.player.velocity.length() < 1.0): _tooltip(S, D.position.x)      # walking with an idle mouse: give the view back
+
+func _weather(p: Vector2, room: float) -> float:
+	## The weather outside, with the ring running down. Hover for what it does. Returns its width.
+	var W := Weather.I; var b := W.at_biome; if b < 0: return 0.0
+	var k: String = W.kind[b]; var d: Dictionary = Weather.K[k]; var n := Loc.t(d.n); var w := 40.0 if calm or Kit.width(n, 12, "bold") > room - 52.0 else minf(52.0 + Kit.width(n, 15, "bold"), room); var q := Rect2(p, Vector2(w, 36)); var on := _hot(q) and drag.is_empty(); var h := _hv("wx", on); var c := p + Vector2(19, 18)
+	Kit.box(self, q, Kit.q(Color(Color("241a52").lerp(d.c.darkened(0.6), h), 0.9)), Kit.q(Color(d.c, 0.25 + 0.75 * h)), 2, 18); draw_texture_rect(Icons.tex("w_" + k), Rect2(c - Vector2(11, 11), Vector2(22, 22)), false)
+	if W.left[b] < 1e5: draw_arc(c, 15, -PI * 0.5, -PI * 0.5 + TAU * clampf(W.left[b] / 120.0, 0.0, 1.0), 32, d.c, 2.5, true)      # the practice room keeps what you chose
+	if w > 41.0: Kit.text(self, p + Vector2(40, 23), n, 15, d.c.lightened(0.35), "bold", 0, w - 52.0)
+	if on: tip = {"wx": k, "left": W.left[b], "next": W.next[b]}
+	return w
 
 func _friends(dock: float) -> void:
 	## Name cards open into what that player carries. One at a time.
@@ -259,7 +272,7 @@ static func sz_pad(q: Rect2) -> float: return q.size.x * 0.17
 func _tip_box(o: Vector2, w: float, h: float, icon: String, title: String, col: Color, tags: Array, desc: String) -> void:
 	Kit.box(self, Rect2(o + Vector2(5, 8), Vector2(w, h)), Color(0, 0, 0, 0.5), Color(0, 0, 0, 0), 0, 14); Kit.box(self, Rect2(o, Vector2(w, h)), Color("1b1633"), Color(0, 0, 0, 0), 0, 14); Kit.box(self, Rect2(o, Vector2(w, 72)), Kit.q(col.darkened(0.62)), Color(0, 0, 0, 0), 0, 14); draw_rect(Rect2(o + Vector2(0, 56), Vector2(w, 16)), col.darkened(0.62)); draw_rect(Rect2(o + Vector2(0, 70), Vector2(w, 4)), col)
 	draw_texture_rect(Icons.tex(icon), Rect2(o + Vector2(16, 13), Vector2(46, 46)), false); Kit.text(self, o + Vector2(76, 33), title, 23, Color.WHITE, "head", 0, w - 94); var tx := o.x + 76
-	for t in tags: tx += Kit.text(self, Vector2(tx, o.y + 56), t[0], 14, t[1].lightened(0.3), "bold") + 14
+	for t in tags: tx += Kit.text(self, Vector2(tx, o.y + 56), t[0], 14, t[1].lightened(0.3), "bold", 0, maxf(o.x + w - 16 - tx, 20.0)) + 14
 	Kit.wrap(self, o + Vector2(22, 104), desc, w - 44, 17, Color.WHITE)
 
 static func sample(id: String) -> Array:
@@ -291,6 +304,7 @@ func _tooltip(S: Vector2, dock: float) -> void:
 	if tip.has("perk"):
 		var pk: Array = Game.PERKS[tip.perk]; var pw := 340.0; var pd := Loc.t(pk[1]); var ph := 100.0 + Kit.wrap_h(pd, pw - 44, 17); var po := _tip_at(pw, ph, dock) if tip.has("at") else Vector2(dock - pw - 24 if dock - pw - 24 > 0 else dock, clampf(mouse.y - ph * 0.5, 12, S.y - ph - 12)); _tip_box(po, pw, ph, OverUi.icon(tip.perk), Loc.t(pk[0]), Kit.SUN, [[Loc.t("Perk"), Kit.SUN]] + ([[Loc.t("Click to take it off") if Game.has(tip.perk) else Loc.t("Click to try it"), Color.WHITE]] if Game.practice else []), pd); return
 	if tip.has("pot"): _pot_tip(S, dock, tip.pot); return
+	if tip.has("wx"): _wx_tip(dock); return
 	var m := Mods.get_mod(tip.id); var ls := mod_rows(tip.id); ls.append(["Scrap value", str(int(Game.price(tip.id) * 0.3))])
 	var w := 330.0; var desc := Loc.t(m.desc); var dh := Kit.wrap_h(desc, w - 44, 17, "body"); var h := 100 + dh + ls.size() * 25 + 14
 	var o := _tip_at(w, h, dock)
@@ -300,6 +314,17 @@ func _tooltip(S: Vector2, dock: float) -> void:
 		var s: float = l[2] if l.size() > 2 else 0.0; Kit.text(self, Vector2(o.x + 22, y), Loc.t(l[0]), 16, Kit.DIM); Kit.text(self, Vector2(o.x + w - (40 if s != 0.0 else 22), y), l[1], 16, Color.WHITE if s == 0.0 else (Kit.MINT if s > 0 else Kit.RED), "bold", 2, w - 150)
 		if s != 0.0: Kit.tri(self, Vector2(o.x + w - 26, y - 5), 6.0, -PI * 0.5 if s > 0 else PI * 0.5, Kit.MINT if s > 0 else Kit.RED)
 		y += 25
+
+func _wx_tip(dock: float) -> void:
+	## What the weather does, for how long, and which perks help. The ones you have are lit.
+	var d: Dictionary = Weather.K[tip.wx]; var timed: bool = tip.left < 1e5; var ls := MuseumUi.wx_rows(tip.wx); if timed: ls.append([Loc.t("Time left"), Loc.f("{0} s", [ceili(tip.left)]), Color.WHITE])
+	var pk: Array = [] if tip.wx == "clear" else Weather.COUNTER.get(tip.wx, []) + ["chaser"]; var w := 350.0; var desc := Loc.t(d.d); var dh := Kit.wrap_h(desc, w - 44, 17); var h := 100.0 + dh + ls.size() * 25.0 + (0.0 if pk.is_empty() else 34.0 + pk.size() * 34.0) + (14.0 if not ls.is_empty() or not pk.is_empty() else 0.0); var o := _tip_at(w, h, dock)
+	_tip_box(o, w, h, "w_" + tip.wx, Loc.t(d.n), d.c, [[Loc.t("Weather"), d.c]] + ([[Loc.f("then {0}", [Loc.t(Weather.K[tip.next].n)]), Color.WHITE]] if timed else []), desc); var y := o.y + 110.0 + dh
+	for l in ls: Kit.text(self, Vector2(o.x + 22, y), l[0], 16, Kit.DIM, "body", 0, w - 130); Kit.text(self, Vector2(o.x + w - 22, y), l[1], 16, l[2], "bold", 2); y += 25.0
+	if pk.is_empty(): return
+	Kit.text(self, Vector2(o.x + 22, y + 8), Loc.t("Perks that turn it around"), 15, Kit.SUN, "head", 0, w - 44); y += 20.0
+	for k in pk:
+		var have := Game.has(k); var a := 1.0 if have else 0.45; draw_texture_rect(Icons.tex(OverUi.icon(k)), Rect2(o.x + 22, y, 24, 24), false, Color(1, 1, 1, a)); Kit.text(self, Vector2(o.x + 56, y + 18), Loc.t(Game.PERKS[k][0]), 16, Kit.MINT if have else Color(1, 1, 1, a), "bold", 0, w - 78); y += 34.0
 
 func _pot_tip(S: Vector2, dock: float, p: Dictionary) -> void:
 	## The roll against its own type, then against both potentials in use.

@@ -10,7 +10,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--scene="): scene = a.trim_prefix("--scene=")
 	seed(3); Enemies.I.rng.seed = 3
 	Game.me_file = "user://test_%s_me.json" % scene; Game.world = ""; Game.worlds.open("user://test_%s/" % scene); for id in Game.worlds.all.keys(): Game.worlds.erase(id)      # never the worlds of whoever sits here
-	Game.reset_profile(); Game.look = Look.fix([]); Game.settings.quality = 2; Game.settings.lang = "en"
+	Game.reset_profile(); if scene != "starters": Game.powers = [Power.classic(false), Power.classic(true)]      # the scenes count on these
+	Game.look = Look.fix([]); Game.settings.quality = 2; Game.settings.lang = "en"
 	var lang := "en"; for a in OS.get_cmdline_user_args(): if a.begins_with("--lang="): lang = a.trim_prefix("--lang=")
 	get_parent().ui.set_lang(lang)
 	if scene == "title":
@@ -700,6 +701,55 @@ func s_wxmuseum() -> void:
 	u.museum._go("perk", "umbrella"); await wait(0.4); await snap(); u.museum._go("wx", "storm"); u.museum._try(); await wait(3.0); await snap(); u.open_pause(); await wait(0.5); await snap(); m.to_title(); u.close_museum()
 	m.start("solo", ""); await wait(0.6); P = Game.player; P.bot = {"x": false}; go(0, 330); Weather.I.change(0, "gale"); await wait(1.0); await snap(); u.open_map(false); u.map.hover = "bio0"; u.map.kb = true; await wait(0.5); await snap(); u.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
+func s_starters() -> void:
+	## New games one after another: an empty bag, other powers every time, and both of them hurt something.
+	var m := get_parent(); var seen := {}; Game.hitmark.connect(func(_c): marks += 1)
+	for i in 5:
+		m.to_title(); await wait(0.2); Game.new_game(); m.start("solo", ""); await wait(0.5); P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); await wait(0.3)
+		check("the bag is empty", Game.inv.is_empty() and Game.pots.is_empty()); seen[str([Game.powers[0].to_save(), Game.powers[1].to_save()])] = true; var now := [Game.powers[0].slots, Game.powers[1].slots]; Game.ui.open_build(); await wait(0.5)
+		if i == 4: Game.ui.build.mouse = Vector2(Game.ui.build.size.x - Game.ui.build.dock_w() + 14 + 40, 90); Game.ui.build.still = 0.0; await wait(0.3)
+		await snap(); Game.ui.close_all()
+		for b in 2: var dummy := mob("dummy", Vector3(0, 0, -2.4)); marks = 0; P.yaw = 0.0; P.pitch = -0.1; P.bot = {"fire%d" % b: true}; await wait(1.6); P.bot = {"x": false}; check("%s hurts" % str(now[b].filter(func(s): return s != "")), marks > 0); Enemies.I.clear(); await wait(0.1)
+		if i == 0: var was := [Game.powers[0].to_save(), Game.powers[1].to_save()]; Game.save(); Game.open_world(Game.world); check("a save keeps them", range(2).all(func(k): return was[k].slots == Game.powers[k].slots and ["delay", "rech", "mana", "regen", "spread", "cap"].all(func(a): return is_equal_approx(was[k].pot[a], Game.powers[k].pot[a]))))
+	check("five different starts", seen.size() == 5)
+	m.to_title(); await wait(0.3); Game.ui.open_museum(); await wait(0.6); Game.ui.museum._go("pot", "8:0"); await wait(0.5); await snap()
+
+func s_wxground() -> void:
+	## Whatever falls lands on something, however high the player is, and the whole circle lies on it. So does a Rain Dance.
+	Enemies.I.paused = true; P.god = true; var W := Weather.I; W.set_all("storm"); P.set_physics_process(false); await wait(0.3)
+	var tot := 0; var air := 0; var hang := 0; var cliff := 0; var roofs := 0; var few := 0; var top := func(x: float, z: float) -> float: return maxf(World.I.ground_ray(Vector3(x, World.I.height(x, z), z), 60.0, 62.0), 0.0)
+	var at := []; for q in World.I.data.poi: if q.p.x < 1900.0: at.append(q.p)
+	for i in 60: at.append(Vector3(randf_range(-1200, 1200), 0, randf_range(-1200, 1200)))
+	for k in at.size():
+		var q: Vector3 = at[k]; if World.I.height(q.x, q.z) < -12.0: continue
+		P.global_position = Vector3(q.x, maxf(World.I.height(q.x, q.z), 0.0) + [0.0, 7.0, 22.0, 55.0][k % 4], q.z); P.velocity = Vector3(5, 3, 2); if k % 8 == 0: await get_tree().physics_frame
+		W.falling.clear(); for i in 6: W._aim("bolt", P)
+		if W.falling.size() < 3 and not W._calm(P.global_position): few += 1
+		for f in W.falling:
+			if range(6).any(func(n): return top.call(f.pos.x + cos(n * TAU / 6) * 2.89, f.pos.z + sin(n * TAU / 6) * 2.89) < f.pos.y - 2.3): cliff += 1
+			var y: float = top.call(f.pos.x, f.pos.z); tot += 1; if absf(f.pos.y - y) > 0.3: air += 1
+			if y - maxf(World.I.height(f.pos.x, f.pos.z), 0.0) > 1.0: roofs += 1; if range(8).any(func(n): return absf(top.call(f.pos.x + cos(n * TAU / 8) * 2.6, f.pos.z + sin(n * TAU / 8) * 2.6) - y) > 2.0): hang += 1
+	check("%d strikes, %d on roofs: none in the air (%d), none over an edge (%d) or a cliff (%d)" % [tot, roofs, air, hang, cliff], tot > 200 and air == 0 and hang == 0 and cliff == 0); check("nearly everywhere finds a spot (%d of %d do not)" % [few, at.size()], few < at.size() * 0.08)
+	W.falling.clear(); W.set_all("clear"); go(0, 330); var g := World.I.height(0, 330)
+	for up in [0.0, 12.0, 90.0]: var u := Combat.I._under(Vector3(0, g + up + 1.0, 330)); check("Rain Dance from %d m up strikes the ground" % up, absf(u.y - g) < 0.4)
+	var cl: Vector2 = Geo.REALMS[1].c; var gap := Vector3.ZERO
+	for i in 400: var q := Vector3(cl.x + randf_range(-150, 150), 70, cl.y + randf_range(-150, 150)); if World.I.blocked(q.x, q.z): gap = q; break
+	check("between the islands it strikes the clouds", gap != Vector3.ZERO and absf(Combat.I._under(gap).y - Geo.BED) < 1.0)
+	Combat.I.clear(); Enemies.I.spawn("bug", Vector3(6, g + 5.0, 330), -1.6, -1, ["spit"]); await wait(0.1); var bug: Enemy = Enemies.I.units[-1]; bug.position = Vector3(6, World.I.height(6, 330) + 5.0, 330); bug.take(9999.0, 0, Vector3.ZERO, 0); await wait(0.1)
+	check("a bug shot in mid-leap bursts on the ground (%d)" % Combat.I.teles.size(), Combat.I.teles.size() == 1 and absf(Combat.I.teles[0].pos.y - World.I.height(6, 330)) < 0.5); Combat.I.clear()
+	check("over the sea it strikes the water", Combat.I._under(Vector3(1270, 60, 1270)).y >= 0.0); P.global_position = Vector3(0, g + 9.0, 330); P.velocity = Vector3.ZERO; equip(0, ["dance"], {"mana": 400}); Game.ui.close_all(); P.pitch = -0.35; await wait(0.2); await snap()
+	P.set_physics_process(true); P.bot = {"fire0": true}; P.velocity = Vector3.UP * 14.0; await wait(0.22); await snap(); P.bot = {"x": false}; await wait(1.0); await snap()
+
+func s_wxbuild() -> void:
+	## The weather on the build page: the chip, its popup for every kind, and that it follows the player. --r=1 Chinese, 2 Japanese.
+	Enemies.I.paused = true; P.god = true; Game.ui.set_lang(["en", "zh", "ja"][_r()]); go(0, 330); Game.perks = ["umbrella"]; Game.gold = 12345; var B: BuildUi = Game.ui.build; await wait(0.4)
+	Weather.I.change(0, "storm", 90.0); await wait(0.5); Game.ui.open_build(); await wait(0.6); var S := B.size; var at := Vector2(S.x - B.dock_w() + 14 + 6 + Kit.width(Loc.t("Powers"), 28, "head") + 40, 24); var look := func(): B.mouse = at; B.still = 0.0; await wait(0.25)
+	await snap(); await look.call(); check("the chip opens a popup", B.tip.get("wx", "") == "storm"); check("with the time that is left", B.tip.left < 90.0 and B.tip.left > 80.0); await snap()
+	for k in Weather.K: Weather.I.change(0, k, 100.0); await look.call(); check("%s explains itself" % k, B.tip.get("wx", "") == k); if k in ["lights", "blizzard", "clear", "blood", "clock"]: await snap()
+	Weather.I.change(Geo.B.FOREST, "spores", 100.0); go(-700, -200); var there := World.I.biome(P.global_position.x, P.global_position.z); await look.call(); check("elsewhere it shows the weather there", B.tip.get("wx", "") == Weather.I.kind[there])
+	Game.ui.close_all(); await wait(0.2); go(0, 330); Weather.I.change(0, "acid", 60.0); Game.ui.open_build(true); await wait(0.6); await look.call(); check("from the pause menu too", B.tip.get("wx", "") == "acid"); await snap(); Game.ui.close_all()
+	get_window().size = Vector2i(1024, 640); await wait(0.5); Weather.I.change(0, "lights", 60.0); Game.ui.open_build(); await wait(0.6); await snap(); Game.ui.close_all()
+
 func s_ui() -> void:
 	## Every screen once, for reviewing a language or a restyle.
 	Enemies.I.paused = true; go(0, 440); await wait(1.2); Game.gold = 340; Game.add_mod("omega"); Game.add_mod("fork"); Game.toast(Loc.f("{0} joined", ["Mango"]), Kit.MINT); await wait(0.5); await snap()
@@ -844,7 +894,7 @@ func _fires(id: String) -> bool:
 
 func _rich() -> void:
 	Game.reset_profile(); Game.gold = 500; Game.hearts = 3; Game.inv = {"nuke": 4}; Game.my_bosses = {"hermit": true}; Game.stats.time = 900.0; Game.powers[0].set_slots(["omega", "nuke"]); Game.color = 5
-func _poor() -> bool: return Game.gold < 40 and Game.hearts == 0 and not Game.inv.has("nuke") and Game.my_bosses.is_empty() and Game.powers[0].slots[0] == "spark"
+func _poor() -> bool: return Game.gold < 40 and Game.hearts == 0 and Game.inv.is_empty() and Game.my_bosses.is_empty() and Game.powers[0].pot.name == "Latent Spark" and not "nuke" in Game.powers[0].slots
 func _is_rich() -> bool: return Game.gold >= 500 and Game.hearts == 3 and Game.inv == {"nuke": 4.0} or Game.inv == {"nuke": 4} and Game.my_bosses.has("hermit") and Game.powers[0].slots[0] == "omega"
 
 func s_fps() -> void:
