@@ -11,6 +11,15 @@ const RULES := [
 	["mana", "Mana", "A module and what it leads to are paid together. When mana is short, the whole group is skipped."],
 ]
 
+## The same for the plain rules of the practice room.
+const PLAIN_RULES := [
+	["mod", "Modifiers", "A modifier changes every shot to its right in the same cast. Shots to its left stay as they are."],
+	["multi", "Multicast", "Double, Triple and the like put that many modules into one cast."],
+	["cycle", "Cooldown", "Every cast is followed by one cooldown: that of the core plus that of each module played. At the end the row starts over from the left."],
+	["copy", "Copies", "Copies take no extra time. The next shot comes out several times, each with part of its damage."],
+	["mana", "Mana", "A module and what it leads to are paid together. When mana is short, the whole group is skipped."],
+]
+
 ## code -> [subject, sentence]. The engine decides which one applies, never the editor.
 const SAYS := {
 	"ok": ["", "Plays every round."], "passive": ["", "Always on, wherever it sits."], "gate": ["cond", "Marks where a condition stops."], "gate_else": ["cond", "What follows plays when the condition before it fails."], "stray": ["cond", "There is no condition in front of it, so it marks nothing."],
@@ -23,6 +32,7 @@ const SAYS := {
 	"borrow": ["cycle", "Last in the row, so it starts over and plays {0} once more."], "lent": ["cycle", "Plays once more at the end, for {0}."],
 	"cd_free": ["cycle", "Its {0} s of delay cost nothing here: the recharge of {1} s takes longer."], "cd_lost": ["cycle", "Being {0} s faster does nothing here: the recharge of {1} s takes longer."], "cd_zero": ["limit", "The delay is already at zero."],
 	"rt_free": ["cycle", "Its {0} s of recharge cost nothing here: the last delay of {1} s takes longer."], "rt_lost": ["cycle", "{0} s less recharge do nothing here: the last delay of {1} s takes longer."],
+	"tail": ["cycle", "No shot stands to its right, so it is left out."], "cool_min": ["limit", "The cooldown never gets shorter than {0} s."],
 	"short": ["cycle", "Nothing is left in the row for it to play."], "short_once": ["cycle", "After Refresh the row does not start over again, so it finds nothing."],
 	"no_shot": ["mod", "There is no shot in this cast for it to change."], "deaf": ["mod", "Does nothing for {0}: that one does not fly or hit in this way."], "deaf_part": ["mod", "Only part of it works on {0}."], "dup": ["mod", "Another module already does this. Twice changes nothing."],
 	"less": ["mod", "Costs {0} damage a round against one target."], "crowd": ["mod", "Nothing extra against one target, but {0} more a round against a group of five."],
@@ -105,19 +115,23 @@ static func _weigh(sim: Power, tree: Array, gain: Dictionary) -> void:
 		if l[1] < 0 or done.any(func(q): return q[0] == l[1] and is_same(q[1], l[0])): continue
 		done.append([l[1], l[0]]); var shot: Array = l[0]; if not gain.has(l[1]): gain[l[1]] = {"n": 0, "dmg": 0.0, "pack": 0.0, "none": 0, "same": 0, "cap": [], "part": [], "deaf": 0, "halfdeaf": 0, "on": -1, "tags": {}, "full": 0, "heal": 0.0, "ground": false, "direct": false}
 		var g: Dictionary = gain[l[1]]; g.n += 1
-		if tree.is_empty() or shot[1].is_empty(): g.none += 1; continue
+		# whose modifiers they are: [holder, key, how many shots were there before it]. Usually the cast has one set for all, with the plain rules every shot has its own
+		var shots: Array = shot[1]; var parts := [[shot, 0, 1 << 30]]
+		if sim.plain: shots = shots.slice(l[3]); parts = []; for k in range(l[3], shot[1].size()): if not parts.any(func(q): return is_same(q[0], shot[1][k])): parts.append([shot[1][k], 5, k])
+		if tree.is_empty() or shots.is_empty(): g.none += 1; continue
 		var mine := {}; var rest := {}; var all := {}; var before := {}; var upto := {}; var seen := false      # with the others, with all, with those in front, and those plus this one
 		for q in sim._led:
 			if not is_same(q[0], shot): continue
 			var own: bool = q[1] == l[1]; seen = seen or own; sim._merge(all, q[2]); sim._merge(mine if own else rest, q[2])
 			if not seen: sim._merge(before, q[2])
 		sim._merge(upto, before); sim._merge(upto, mine)
-		var hears := _hears(mine, shot[1])
-		if mine.has("crit") or int(mine.get("fl", 0)) & (Mods.F_CRITX | Mods.F_CRITWET | Mods.F_CRITBURN | Mods.F_CRITOIL | Mods.F_CRITICE | Mods.F_CRITTOX): g.ground = g.ground or shot[1].any(func(p): var d := Mods.at(p[0]); return d.kind in ["pool", "flare"] or d.has("zone") and d.kind != "zone")
-		if int(mine.get("fl", 0)) & (Mods.F_SPEED | Mods.F_FAR): g.direct = g.direct or shot[1].any(func(p): return Mods.at(p[0]).xd > 0.0)
+		var hears := _hears(mine, shots)
+		if mine.has("crit") or int(mine.get("fl", 0)) & (Mods.F_CRITX | Mods.F_CRITWET | Mods.F_CRITBURN | Mods.F_CRITOIL | Mods.F_CRITICE | Mods.F_CRITTOX): g.ground = g.ground or shots.any(func(p): var d := Mods.at(p[0]); return d.kind in ["pool", "flare"] or d.has("zone") and d.kind != "zone")
+		if int(mine.get("fl", 0)) & (Mods.F_SPEED | Mods.F_FAR): g.direct = g.direct or shots.any(func(p): return Mods.at(p[0]).xd > 0.0)
 		if hears[0] == 0: g.deaf += 1; g.on = hears[1]; continue
 		if hears[2]: g.halfdeaf += 1; g.on = hears[1]
-		var now: Dictionary = shot[0]; var alt: Dictionary = Power._limit(rest, shot)
+		var now: Dictionary = parts[-1][0][parts[-1][1]]; var share: float = parts[-1][0][6] if sim.plain else 1.0; if share < 1.0: for q in [rest, before, upto]: q["dmul"] = q.get("dmul", 1.0) * share
+		var alt: Dictionary = Power._limit(rest, shot)
 		var over := ""; var by := 0.0      # past a limit, or the same thing twice: then the ones in front count and the later ones do not
 		for k in mine: if Power.CAPS.has(k) and k != "crit" and all.get(k, 0) > Power.CAPS[k] * maxf(by, 1.0): over = k; by = all[k] / float(Power.CAPS[k])
 		var base := now
@@ -127,12 +141,30 @@ static func _weigh(sim: Power, tree: Array, gain: Dictionary) -> void:
 			if over != "" and before_raw >= Power.CAPS[over]: g.cap = [over, Power.CAPS[over]]
 			elif over != "" and upto.get(over, 0) > Power.CAPS[over]: g.part = [over, Power.CAPS[over]]
 		if mine.has("crit"):
-			var least: float = shot[1].map(func(p): return Mods.at(p[0]).cr).min() + sim.boost.crit
+			var least: float = shots.map(func(p): return Mods.at(p[0]).cr).min() + sim.boost.crit
 			if least + alt.get("crit", 0.0) >= 1.0: g.full += 1
 			elif least + base.get("crit", 0.0) > 1.001: g.part = ["crit", 1.0]
-		shot[0] = base; var more := sim.est(tree) if base != now else full; shot[0] = alt; var less := sim.est(tree); shot[0] = now
+		var more := full; var less := {}
+		if sim.plain: var r := _apart(sim, tree, shot, l[1], parts, base != now); less = r[0]; more = r[1]
+		else: shot[0] = base; more = sim.est(tree) if base != now else full; shot[0] = alt; less = sim.est(tree); shot[0] = now
 		var d: float = more.dmg - less.dmg; g.dmg += d; g.pack += more.pack - less.pack; g.heal += more.heal - less.heal
 		for t in more.tags: if not less.tags.has(t): g.tags[t] = true
+
+static func _apart(sim: Power, tree: Array, shot: Array, slot: int, parts: Array, over: bool) -> Array:
+	## Plain rules: the cast without the modifier in this slot, and with it. over: something is past its limit, so the later ones do not count.
+	var was := parts.map(func(q): return q[0][5]); var out := []
+	for with in 2:
+		for q in parts:
+			var m := {"dmul": q[0][6]}; var seen := false
+			for u in sim._led:
+				if not is_same(u[0], shot) or u[3] > q[2]: continue
+				var own: bool = u[1] == slot; seen = seen or own
+				if own and with == 0 or not own and seen and over: continue
+				sim._merge(m, u[2])
+			q[0][5] = Power._limit(m, shot)
+		out.append(sim.est(tree))
+	for k in parts.size(): parts[k][0][5] = was[k]
+	return out
 
 static func _alike(keys: Dictionary, a: Dictionary, b: Dictionary) -> bool: return keys.keys().all(func(k): var none := 1.0 if k in Mods.MUL_KEYS else 0.0; return _eq(a.get(k, none), b.get(k, none)))
 static func _eq(a, b) -> bool: return absf(float(a) - float(b)) < 0.0001
@@ -158,6 +190,7 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 		var b: Dictionary = best.said.get(i, {})
 		if s.has("mana") and idle == 0: var g2 := "_group" if s.mana[1] > maxf(m.mana, 0.0) else ""; return {"st": NOT, "why": [["mana_big" + g2, s.mana[1], pw.pot.mana] if s.mana[1] > pw.pot.mana else ["mana_never" + g2, s.mana[1]]]}
 		if s.has("cond"): return {"st": PARTLY, "why": [["cond", s.cond[1]]]}
+		if s.has("tail"): return {"st": NOT, "why": [["tail"]]}
 		if s.has("cut"): return {"st": NOT, "why": [["cut", s.cut[1]]]}
 		if b.has("drawn"): return {"st": PARTLY, "why": [["never"]]}
 		return {"st": NOT, "why": [["never"]]}
@@ -197,10 +230,10 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 		if m.kind == "sentry": why.append(["load_does"])
 		elif e.dmg < 0.5: why.append(["does", "heal" if e.heal > 0.0 else (e.tags.keys()[0] if not e.tags.is_empty() else "move")])
 	# time
-	for c in ["cd_lost", "cd_zero", "rt_lost", "floor"]: if often.call(c) > 0.99 and (c != "cd_zero" or m.cd < 0.0): why.append([c, absf(s[c][1]), s[c][2]])
+	for c in ["cd_lost", "cd_zero", "rt_lost", "floor", "cool_min"]: if often.call(c) > 0.99 and (c != "cd_zero" or m.cd < 0.0): why.append([c, absf(s[c][1]), s[c][2]])
 	if only_time and m.mana >= 0 and st != NOT:
 		var used: bool = s.has("cd") or s.has("rt"); if not used: st = NOT
-		elif why.size() > 0 and (m.cd == 0.0 or m.rt == 0.0 or not (s.has("cd") and s.has("rt"))): st = maxi(st, PARTLY)
+		elif why.size() > 0 and (pw.plain or m.cd == 0.0 or m.rt == 0.0 or not (s.has("cd") and s.has("rt"))): st = maxi(st, PARTLY)
 	if s.has("full"): why.append(["full"]); st = maxi(st, NOT if often.call("full") > 0.99 and only_time else PARTLY if often.call("full") > 0.3 else st)
 	# worth knowing
 	if s.has("borrow") and s.borrow[1] >= 0: why.append(now.call("borrow", ["borrow", s.borrow[1]]))

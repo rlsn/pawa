@@ -12,7 +12,7 @@ static func say(pw: Power, w: Array) -> String:
 		"cond", "cut", "borrow", "lent", "load", "div_one", "copies_one": a = [name.call(w[1])]
 		"cond_some": a = [w[1], name.call(w[2])]
 		"times": a = [w[1], name.call(w[2])]
-		"cd_free", "cd_lost", "rt_free", "rt_lost", "floor": a = w.slice(1).map(sec)
+		"cd_free", "cd_lost", "rt_free", "rt_lost", "floor", "cool_min": a = w.slice(1).map(sec)
 		"less", "crowd": a = [maxi(roundi(absf(w[1])), 1)]
 		"more": a = [maxi(roundi(w[1]), 1), maxi(roundi(w[2]), 1)]
 		"some": a = [w[1], say(pw, w[2])]
@@ -99,7 +99,7 @@ static func card(c: CanvasItem, o: Vector2, pw: Power, d: Dictionary, w: float) 
 
 static func panel(c: CanvasItem, r: Rect2, pw: Power, i: int, ch: Array, page := 0) -> Array:
 	## Behind the number: what is lost, why, and which modules it concerns. Only as tall as what there is to say. Returns its place and that of the button to the other page.
-	var x := r.position.x + 24.0; var w := r.size.x - 42.0; var rows := _rule_rows(c, x, w) if page == 1 else _rows(c, x, w, pw, ch)
+	var x := r.position.x + 24.0; var w := r.size.x - 42.0; var rows := _rule_rows(c, x, w, pw.plain) if page == 1 else _rows(c, x, w, pw, ch)
 	var most := r.size.y - 48.0 - 46.0; var h := 0.0; var n := 0
 	for q in rows:
 		if h + q[0] > most: break
@@ -140,10 +140,11 @@ static func _rows(c: CanvasItem, x: float, w: float, pw: Power, ch: Array) -> Ar
 
 ## Each rule with a small row of modules that shows it: [rule, modules, first and last one the line joins].
 const SHOWN := [["mod", ["dmg", "spark", "spark"], 0, 1], ["multi", ["x2", "spark", "nail"], 0, 2], ["cycle", ["spark", "nail", "dmg"], 2, 0], ["mana", ["spark_t", "fire", "nail"], 0, 1]]
-static func _rule_rows(c: CanvasItem, x: float, w: float) -> Array:
+const PLAIN_SHOWN := [["mod", ["spark", "dmg", "spark"], 1, 2], ["multi", ["x2", "spark", "nail"], 0, 2], ["cycle", ["spark", "nail", "fire"], 0, 2], ["copy", ["dup2", "spark", "nail"], 0, 1], ["mana", ["spark_t", "fire", "nail"], 0, 1]]
+static func _rule_rows(c: CanvasItem, x: float, w: float, plain := false) -> Array:
 	var out := []
-	for q in SHOWN:
-		var rule: Array = Why.RULES.filter(func(u): return u[0] == q[0])[0]; var s := Loc.t(rule[2]); var tx := 122.0
+	for q in PLAIN_SHOWN if plain else SHOWN:
+		var rule: Array = (Why.PLAIN_RULES if plain else Why.RULES).filter(func(u): return u[0] == q[0])[0]; var s := Loc.t(rule[2]); var tx := 122.0
 		out.append([maxf(Kit.wrap_h(s, w - tx, 14, "bold") + 24.0, 62.0) + 8.0, func(y: float) -> void:
 			for k in 3: Kit.tile(c, Rect2(x + k * 36, y + 2, 32, 32), q[1][k], 0.0, 1.0 if k >= mini(q[2], q[3]) and k <= maxi(q[2], q[3]) else 0.4)
 			var a := Vector2(x + q[2] * 36 + 16, y + 44); var b := Vector2(x + q[3] * 36 + 16, y + 44); var col: Color = COL[1] if q[0] == "mana" else Kit.HOT

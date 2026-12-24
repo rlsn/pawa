@@ -303,6 +303,7 @@ func later(t: float, f: Callable) -> void:
 ## Every module and potential for free, targets on demand, and nothing you do is kept.
 var practice := false
 var immortal := true
+var plain := false             # try the plain rules, see Power. Only ever in here
 var _keep := {}
 var _hits: Array = []          # [time, damage] of the last seconds
 var dps_now := 0.0; var dps_best := 0.0; var dot_now := 0.0
@@ -314,15 +315,17 @@ var _dry := [false, false]     # has it run out of mana since then
 var group: Array = []          # the five dummies standing together
 
 func enter_practice() -> void:
-	poi.refund_all(); drops.bank(); save(); _keep = {"save": _pack(), "fresh": fresh.duplicate()}; practice = true; immortal = true; _hits = []; dps_now = 0.0; dps_best = 0.0; lab_reset()
+	poi.refund_all(); drops.bank(); save(); _keep = {"save": _pack(), "fresh": fresh.duplicate()}; practice = true; plain = false; immortal = true; _hits = []; dps_now = 0.0; dps_best = 0.0; lab_reset()
 	Mods.get_mod("spark"); inv = {}; pots = []; perks = []; owed = 0; fresh = {}; bosses_down = {}; gold = 0; asc = 0
 	for id in Mods.order: if not Mods.db[id].get("hidden", false): inv[id] = 1
 	for k in drinks: drinks[k] = 9
 
 func leave_practice() -> void:
 	if not practice: return
-	practice = false; for k in buff: buff[k] = 0.0
+	practice = false; plain = false; for k in buff: buff[k] = 0.0
 	_swap(_keep.save); fresh = _keep.fresh; save()
+
+func swap_rules() -> void: plain = practice and not plain; lab_reset(); touch()
 
 func target(id: String) -> void:
 	## Put something to shoot at in front of the player. Bosses get their own arena.
@@ -404,6 +407,7 @@ func recompute() -> void:
 	for k in perks:
 		if PERKS.has(k): for s in PERKS[k][2]: _pas[s] = _pas.get(s, 0.0) + PERKS[k][2][s]
 	for p in powers: if p.tidy != has("filing"): p.tidy = has("filing"); p.reset()
+	for p in powers: if p.plain != (practice and plain): p.plain = practice and plain; p.wait_cast = 0.0; p.wait_rech = 0.0; p.reset()
 	if powers.size() == 2: powers[0].other = powers[1].slots; powers[1].other = powers[0].slots
 	for p in powers: p.regen_mult = (1.0 + stat("regen")) * (3.0 if buff.brew > 0.0 else 1.0); p.boost = {"dm": dmg_mult(), "crit": stat("crit"), "melee": stat("melee")}
 	if player: player.max_hp = max_hp(); player.hp = minf(player.hp, player.max_hp)

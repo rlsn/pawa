@@ -273,7 +273,7 @@ func _init() -> void:
 		if seen.size() < 190: same += 1
 	ok("potential rolls stay in range and know their type", bad, 0); ok("same type, different rolls", same, 0)
 	_starters()
-	_why(); _laws(); _branches()
+	_why(); _laws(); _branches(); _plain_rules()
 	print("modules: ", Mods.order.size(), "  checks: ", n, "  failures: ", fails)
 	quit(1 if fails else 0)
 
@@ -442,3 +442,50 @@ func _starters() -> void:
 			for s in w.slots: if s != "": kinds[s] = kinds.get(s, 0) + 1; if Mods.get_mod(s).rar > 1 or Mods.get_mod(s).get("hidden", false): off += 1
 		print("starters ", "right" if right else "left", ": %d builds, %d-%d damage per second, %d fell back, %d us each  " % [builds.size(), lo, hi, fell, (Time.get_ticks_usec() - t1) / 400], kinds)
 		ok("starters are fair", off, 0); ok("starters differ", builds.size() > 30 and fell < 4, true); ok("every first shot turns up", Power.FIRST_SHOTS[int(right)].filter(func(s): return not kinds.has(s)), [])
+
+# ---- the plain rules of the practice room
+func plain(slots: Array, o := {}) -> Power: var p := pw(slots, o); p.plain = true; p.reset(); return p
+func sees(t: Array) -> Array: return [] if t.is_empty() else t[1].map(func(e): return [Mods.at(e[0]).id, Power.mods_of(t, e).get("dmg", 0.0)])      # every shot with the damage added to it
+
+func _plain_rules() -> void:
+	var core := Power.cool(0.1, 0.5); var cool := func(id: String) -> float: return Power.mod_cool(Mods.get_mod(id))
+	ok("plain: a modifier reaches what stands to its right", sees(plain(["x3", "spark", "dmg", "spark", "nail"]).cast()), [["spark", 0.0], ["spark", 10.0], ["nail", 10.0]])
+	ok("plain: and ends with the cast", plain(["dmg", "spark", "spark"]).preview().map(func(g): return g.trace.size()), [2, 1])
+	var p := plain(["spark", "dmg"]); p.cast(); ok("plain: the row never goes back for a shot", [p.trace, p.mana, p._fresh], [[[0, 0]], 1000.0 - Mods.get_mod("spark").mana, true])
+	p = plain(["dmg"]); ok("plain: without a shot nothing is cast and nothing is paid", [p.cast(), p.mana], [[], 1000.0])
+	p = plain(["quick", "spark", "fire"]); p.cast(); var a := p.wait_rech; p.cast(); ok("plain: one cooldown after every cast", [snappedf(a, 0.001), snappedf(p.wait_rech, 0.001)], [snappedf(core + cool.call("quick") + cool.call("spark"), 0.001), snappedf(core + cool.call("fire"), 0.001)])
+	p = plain(["dup3", "spark"]); var t := p.cast(); ok("plain: copies share the damage and take no time", [t[1].size(), snappedf(Power.mods_of(t, t[1][0]).dmul, 0.001), snappedf(p.wait_rech, 0.001)], [3, 0.65, snappedf(core + cool.call("dup3") + cool.call("spark"), 0.001)])
+	t = plain(["dup2", "dmg", "spark_t", "fire", "nail"]).cast(); ok("plain: a copy carries its load along", ids(t), [["spark_t", ["fire"]], ["spark_t", ["fire"]]]); ok("plain: which pays its share too", snappedf(Power.mods_of(t[1][0][3], t[1][0][3][1][0]).dmul, 0.001), 0.75)
+	t = plain(["div10", "div10", "spark"]).cast(); ok("plain: a cast still ends at its limit", t[1].size(), Power.MAX_PROJ)
+	p = plain(["refresh", "spark", "fire"]); ok("plain: Refresh starts the row over after its cast", [ids(p.cast()), ids(p.cast())], [["spark"], ["spark"]])
+	ok("plain: what fails a condition leaves the rest alone", ids(plain(["if_low", "dmg", "spark", "fire"]).cast()), ["fire"])
+	var w := Why.look(plain(["dmg", "spark", "dmg"])); ok("plain: the editor says so", [w[0].st, w[1].st, w[2].st, w[2].why[0][0]], [Why.WORKS, Why.WORKS, Why.NOT, "tail"])
+	ok("plain: other potentials are forecast by the same rules", plain(["spark"]).with_pot(pw([]).pot)[0].plain, true); ok("the old rules stay the default", pw(["spark"]).plain, false)
+	# for any build
+	var rng := RandomNumberGenerator.new(); rng.seed = 8; var all := Mods.order.filter(func(id): return not Mods.db[id].get("hidden", false)); var easy := all.filter(func(id): return _plain(Mods.db[id]) and not Mods.db[id].has("dup")); var broke := {}; var casts := 0
+	for b in 3000:
+		var from: Array = easy if b % 2 else all; var row := []; for k in 1 + rng.randi() % 12: row.append(from[rng.randi() % from.size()] if rng.randf() < 0.75 else ["spark", "dmg", "x2", "fire", "quick"][rng.randi() % 5])
+		var full: int = [35, 90, 250, 100000][rng.randi() % 4]; p = plain(row, {"mana": full, "casts": 1 + rng.randi() % 3, "shuffle": rng.randf() < 0.25}); p.other = ["spark", "dmg", "boom", "x2"]; p.rng.seed = b; p.reset(); p.mana = full
+		var cards: Array = range(row.size()).filter(func(i): return Mods.get_mod(row[i]).type != Mods.T.PASSIVE)
+		for c in (6 if not cards.is_empty() else 0):
+			for k in p.cond: p.cond[k] = rng.randf() < 0.5
+			if c % 3 == 0: p.mana = full * rng.randf_range(0.2, 1.0)
+			var had := p.mana; t = p.cast(); casts += 1; var what := [row, c, p.trace]
+			var now: Array = p.deck + p.discard + p.hand + p._skipped; now.sort(); if now != cards: broke["no module is lost or doubled"] = what
+			if p.mana < -0.001 or p.mana > full + 0.001: broke["mana stays between empty and full"] = what
+			if t.is_empty() and absf(p.mana - had) > 0.001: broke["no shot, no cost"] = what
+			var got := p.trace.map(func(q): return q[0]); if got.any(func(i): return got.count(i) > 1): broke["nothing is drawn twice"] = what
+			if not t.is_empty() and p.wait_rech < Power.MIN_LOOP - 0.0001: broke["the cooldown has a floor"] = what
+			if b % 2 and not t.is_empty() and not p._starved:
+				var sum := 0.0; var time := core; var want := []      # read once from left to right, the way the rules say it
+				for q in p.trace: var m := Mods.get_mod(row[q[0]]); time += Power.mod_cool(m)
+				if absf(p.wait_rech - maxf(time, Power.MIN_LOOP)) > 0.001: broke["the cooldown is that of the core and of every module played"] = [what, time, p.wait_rech]
+				if not row.has("dmgr") and not row.has("dmgm"):
+					for q in p.trace:
+						var m := Mods.get_mod(row[q[0]]); if q[1] > 0: continue
+						if m.get("m", {}).has("dmg"): sum += m.m.dmg
+						if Mods.is_shot(m): for _k in int(m.n): want.append([m.id, sum])
+					if str(want) != str(sees(t)): broke["modifiers reach what is to their right and nothing else"] = [what, want, sees(t)]
+			p.wait_cast = 0.0; p.wait_rech = 0.0
+	for k in broke: print("broken plain law: ", k, "  ", broke[k])
+	ok("plain rules hold for every build (%d casts)" % casts, broke.keys(), [])

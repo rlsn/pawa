@@ -92,7 +92,7 @@ func _intern(dt: float) -> void:
 	var one: Array = last_tree[1].filter(func(q): var d := Mods.at(q[0]); return d.type == Mods.T.PROJ and not d.kind in NOT_FOR_INTERNS)
 	if one.is_empty(): return
 	intern_t = 0.8; var q: Array = one[randi() % one.size()]
-	P.send([2, [last_tree[0], [[q[0], 0, 0.0, null]], []], at, (e.center() - at).normalized(), randi(), Game.dmg_mult() * 0.5, 1.0, 1.0, 0.0, Game.stat("crit")], {})
+	P.send([2, [Power.mods_of(last_tree, q), [[q[0], 0, 0.0, null]], []], at, (e.center() - at).normalized(), randi(), Game.dmg_mult() * 0.5, 1.0, 1.0, 0.0, Game.stat("crit")], {})
 	Sfx.at("shoot", at, -14.0, 1.3)
 
 # ------------------------------------------------------------------ moving

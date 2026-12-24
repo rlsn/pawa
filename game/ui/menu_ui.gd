@@ -53,6 +53,7 @@ func stops() -> Array:
 	a.append(["settings", "Settings", Loc.t("Mouse, sound, graphics, language"), func(): _side("settings")])
 	a.append(["unstuck", "Unstuck", Loc.t("A few steps to open ground") if Game.player == null or Game.player.stuck_cd <= 0.0 else Loc.f("Unstuck again in {0} s", [ceili(Game.player.stuck_cd)]), _unstuck])
 	if Game.practice: a.append(["wx", "Change the weather", Loc.f("Now: {0}", [Loc.t(Weather.K[Weather.I.here].n)]), func(): var l := Weather.K.keys(); Weather.I.set_all(l[(l.find(Weather.I.here) + 1) % l.size()])])
+	if Game.practice: a.append(["rules", "Swap the casting rules", Loc.t("Now: simplified rules (trial)") if Game.plain else Loc.t("Now: normal rules"), func(): Game.swap_rules()])
 	if Game.practice: a.append(["quit", "Leave the practice room", Loc.t("Back to the museum. Nothing here is saved"), func(): ui.on_quit.call()]); return a
 	if Game.unsaved(): a.append(["keep", "Save this world", Loc.t("All 3 saves are in use. Choose one to replace"), func(): _side("keep")])
 	a.append(["quit", "Quit" if Game.unsaved() else "Save and quit", (Loc.t("Not saved. Your things wait for a day, if the room stays open") if Game.unsaved() else Loc.t("Continue later, alone or with friends")) if Net.online else Loc.t("Back to the title screen"), func(): ui.on_quit.call()])

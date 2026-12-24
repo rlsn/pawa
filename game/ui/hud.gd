@@ -171,7 +171,7 @@ func _power(i: int, o: Vector2, pw: Power) -> void:
 	var sz := minf(30.0, (w - 66.0) / maxf(ids.size(), 1) - 3.0); var x := o.x + 52
 	for s in ids:
 		var r := Rect2(x, o.y + 8 + (30 - sz) * 0.5, sz, sz); var md := Mods.get_mod(pw.slots[s]); var nx: bool = s == next and (pw.tidy or not pw.pot.shuffle) and md.type != Mods.T.PASSIVE
-		Kit.box(self, r, Mods.TYPE_COLOR[md.type].darkened(0.62), Color.WHITE if nx else Color(0, 0, 0, 0), 2, 7); draw_texture_rect(Icons.tex(pw.slots[s]), r.grow(-3), false, Color(1, 1, 1, 1.0 if pw.wait_rech <= 0.0 else 0.45)); x += sz + 3
+		Kit.box(self, r, Mods.TYPE_COLOR[md.type].darkened(0.62), Color.WHITE if nx else Color(0, 0, 0, 0), 2, 7); draw_texture_rect(Icons.tex(pw.slots[s]), r.grow(-3), false, Color(1, 1, 1, 1.0 if pw.wait_rech <= 0.0 or pw.plain else 0.45)); x += sz + 3
 	if ids.is_empty(): Kit.text(self, o + Vector2(54, 32), Loc.f("Empty. Press {0} to fit modules", [Game.key_name("build")]), 16, Color.WHITE, "bold", 0, w - 70)
 	# the mark on the mana bar is what the next cast costs: below it, the bar is red
 	var b := Rect2(o + Vector2(52, 44), Vector2(w - 66, 11)); Kit.box(self, b, Color(1, 1, 1, 0.15), Color(0, 0, 0, 0), 0, 5); var f := clampf(pw.mana / pw.pot.mana, 0.0, 1.0); var cost := pw.next_cost(); var enough: bool = pw.mana >= cost if cost > 0.0 else f > 0.2
@@ -304,7 +304,7 @@ func _station_sign(S: Vector2) -> void:
 func _practice() -> void:
 	## What the build really does, measured on whatever you are hitting.
 	var y := 34.0 if Game.boss == null or not Game.ui_open else 130.0; var want := Game.expected(); var why: String = Loc.t(GAP[Game.gap()]) if Game.gap() != "" else ""; var h := 82.0 + (Kit.wrap_h(why, 256, 14, "bold") + 4.0 if why != "" else 0.0); var dot := Loc.f("Burning and poison: +{0} a second, in neither number", [roundi(Game.dot_now)]) if Game.dot_now > 0.5 else ""; if dot != "": h += 20.0
-	Kit.plate(self, Rect2(36, y, 300, h), Kit.VIO); Kit.text(self, Vector2(62, y + 22), Loc.t("Practice room") + ("  ·  " + Loc.t("Group of five") if Game.in_group() else ""), 14, Kit.VIO.lightened(0.4), "bold", 0, 190); Kit.text(self, Vector2(322, y + 22), Loc.f("Best {0}", [int(Game.dps_best)]), 14, Kit.DIM, "bold", 2, 80)
+	Kit.plate(self, Rect2(36, y, 300, h), Kit.VIO); Kit.text(self, Vector2(62, y + 22), Loc.t("Practice room") + ("  ·  " + Loc.t("Simplified rules") if Game.plain else "") + ("  ·  " + Loc.t("Group of five") if Game.in_group() else ""), 14, Kit.VIO.lightened(0.4), "bold", 0, 190); Kit.text(self, Vector2(322, y + 22), Loc.f("Best {0}", [int(Game.dps_best)]), 14, Kit.DIM, "bold", 2, 80)
 	Kit.text(self, Vector2(62, y + 54), str(int(Game.dps_now)), 30, Kit.SUN, "num", 0, 120); Kit.text(self, Vector2(62, y + 72), Loc.t("Measured per second"), 13, Color.WHITE, "bold", 0, 124)
 	Kit.text(self, Vector2(196, y + 54), str(roundi(want)) if want >= 0.5 else "-", 30, Color.WHITE, "num", 0, 120); Kit.text(self, Vector2(196, y + 72), Loc.t("Predicted"), 13, Kit.DIM, "bold", 0, 124)
 	if why != "": Kit.wrap(self, Vector2(62, y + 92), why, 256, 14, Color("ffb02e"), "bold")

@@ -158,8 +158,10 @@ func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int
 	if c.team == 0 and shot[1].size() > 1:
 		for k in shot[1].size(): var e: Array = shot[1][k]; var way := [e[0], k % maxi(form.size(), 1)]; same[e[0]] = same.get(e[0], 0) + 1; put[way] = put.get(way, 0) + 1
 		_count_out(c, same, origin + look, dir, full)
-	var gone := {}
+	var gone := {}; var whole := m; var bolt: int = [1, 2, 4, 8][rng.randi() % 4] if shot[1].any(func(e): return e.size() > 5 and int(e[5].get("fl", 0)) & Mods.F_CHAOS) else 0
 	for e in shot[1]:
+		m = whole if e.size() < 6 else e[5]      # plain rules: modifiers of its own
+		if e.size() > 5 and int(m.get("fl", 0)) & (Mods.F_CHAOS | Mods.F_WX): m = m.duplicate(); m["el"] = m.get("el", 0) | (bolt if int(m.fl) & Mods.F_CHAOS else 0) | (int(Weather.I.at(origin).get("as", 0)) if int(m.fl) & Mods.F_WX else 0)
 		var d := Mods.at(e[0]); var way := [e[0], n % maxi(form.size(), 1)]; var k: int = gone.get(way, 0); gone[way] = k + 1; var of: int = put.get(way, 1) if d.n == 1 else 1
 		var dr := dir
 		if not form.is_empty(): dr = dr.rotated(up, deg_to_rad(form[n % form.size()]))

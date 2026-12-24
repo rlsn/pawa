@@ -53,6 +53,8 @@ func again(p: Combat.Proj, dir: Vector3, depth: int) -> void:
 		if p.c.get("ran", 0) >= RUNS: return
 		p.c["ran"] = p.c.get("ran", 0) + _shots(t)
 		var s: Array = t.duplicate(); s[0] = Mods.merge(t[0].duplicate(), p.m); s[0]["dmul"] = s[0].get("dmul", 1.0) * AGAIN_K; Power.cap(s[0])
+		s[1] = s[1].duplicate()
+		for i in s[1].size(): if s[1][i].size() > 5: var e: Array = s[1][i].duplicate(); e[5] = Mods.merge(e[5].duplicate(), p.m); e[5]["dmul"] = e[5].get("dmul", 1.0) * AGAIN_K; Power.cap(e[5]); s[1][i] = e
 		Combat.I.shoot(p.c, s, p.pos, dir, depth + 1)
 
 # ------------------------------------------------------------------ fine print

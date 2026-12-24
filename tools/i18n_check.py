@@ -76,7 +76,8 @@ for x in re.findall(r'": ' + STR, re.search(r"TRAIT := \{(.*?)\n\}", db, re.S)[1
 for x in ["Room does not exist. Check the code, or host a new one", "The server is full", "That room is full", "N", "E", "S", "W"]: add(x, "net")
 why = read("core/why.gd"); table = lambda n, t: re.search(r"const " + n + r" := [\[{](.*?)\n?[\]}]\n", t, re.S)[1]
 for x in re.findall(r'": \["\w*", ' + STR, table("SAYS", why)): add(x, "reason")
-for a, b2 in re.findall(r'\["\w+", ' + STR + ", " + STR + r"\]", table("RULES", why)): add(a, "rule"); add(b2, "rule")
+for a, b2 in re.findall(r'\["\w+", ' + STR + ", " + STR + r"\]", table("RULES", why)) + re.findall(r'\["\w+", ' + STR + ", " + STR + r"\]", table("PLAIN_RULES", why)): add(a, "rule"); add(b2, "rule")
+for x in re.findall(r'"\w+": ' + STR, table("PLAIN_DESC", mods)): add(x, "module")
 for n in ("TAGS", "CAP_NAME", "LOADS"): [add(x, n) for x in re.findall(r'": ' + STR, table(n, why))]
 wu = read("ui/why_ui.gd")
 for x in re.findall(STR, table("VERDICT", wu)) + re.findall(r'\["([A-Z][^"]*)", "?[%s]', wu): add(x, "verdict")

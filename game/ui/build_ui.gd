@@ -235,6 +235,7 @@ func _more(i: int, r: Rect2) -> void:
 func _attributes(pw: Power, p: Vector2, room: float) -> void:
 	## The numbers of the potential that you plan around. The rest is on its own card.
 	var pot := pw.pot; var x := p.x; var l := [["Mana", str(pot.mana)], ["Regen", str(pot.regen)], ["Cast delay", "%.2f s" % pot.delay], ["Recharge", "%.2f s" % pot.rech]]
+	if pw.plain: l = l.slice(0, 2) + [["Cooldown", "%.2f s" % Power.cool(pot.delay, pot.rech)]]
 	var small := 0; while small < 3 and l.reduce(func(n, q): return n + Kit.width(Loc.t(q[0]), 13 - small, "bold") + Kit.width(q[1], 15 - small, "num") + 14.0, 0.0) > room: small += 1
 	for q in l: x += Kit.text(self, Vector2(x, p.y), Loc.t(q[0]), 13 - small, Kit.DIM, "bold") + 4.0; x += Kit.text(self, Vector2(x, p.y), q[1], 15 - small, Color.WHITE, "num") + 10.0
 
@@ -318,11 +319,11 @@ func _shelf(r: Rect2) -> void:
 	if ids.is_empty() and not Game.practice: Kit.wrap(self, grid.position + Vector2(6, 24), Loc.t("Nothing here yet. Monsters sometimes drop what they carry."), grid.size.x - 12, 15, Kit.DIM, "bold")
 	if maxs > 0.0: var bh := maxf(grid.size.y * grid.size.y / (grid.size.y + maxs), 30.0); Kit.box(self, Rect2(r.end.x - 11, grid.position.y + scroll / maxs * (grid.size.y - bh), 5, bh), Color(1, 1, 1, 0.4), Color(0, 0, 0, 0), 0, 3)
 	if Game.practice:
-		var bw := (r.size.x - 40) / 3.0; var by := r.end.y - 48.0
-		for i in 3:
-			var q := Rect2(r.position.x + 12 + i * (bw + 8), by, bw, 34); var h := _hv("pb%d" % i, _hot(q)); var on: bool = i == 2 and Game.immortal or i == 0 and Game.in_group(); var c: Color = [Kit.SUN, Kit.RED, Kit.MINT][i]; Kit.box(self, q, Kit.q(c if on else Color(c, 0.16 + 0.3 * h)), Kit.q(Color(c, 0.5 + 0.5 * h)), 2, 9)
-			Kit.text(self, q.get_center() + Vector2(0, 5), [Loc.t("Group of five dummies"), Loc.t("Remove all targets"), Loc.t("Nothing hurts you: on") if on else Loc.t("Nothing hurts you: off")][i], 14, Kit.INK if on else Color.WHITE, "bold", 1, bw - 12)
-			areas.append([q, ["pack", "sweep", "immortal"][i], 0])
+		var bw := (r.size.x - 48) / 4.0; var by := r.end.y - 48.0
+		for i in 4:
+			var q := Rect2(r.position.x + 12 + i * (bw + 8), by, bw, 34); var h := _hv("pb%d" % i, _hot(q)); var on: bool = [Game.in_group(), false, Game.immortal, Game.plain][i]; var c: Color = [Kit.SUN, Kit.RED, Kit.MINT, Kit.ICE][i]; Kit.box(self, q, Kit.q(c if on else Color(c, 0.16 + 0.3 * h)), Kit.q(Color(c, 0.5 + 0.5 * h)), 2, 9)
+			Kit.text(self, q.get_center() + Vector2(0, 5), [Loc.t("Group of five dummies"), Loc.t("Remove all targets"), Loc.t("Nothing hurts you: on") if on else Loc.t("Nothing hurts you: off"), Loc.t("Rules: simplified") if on else Loc.t("Rules: normal")][i], 14, Kit.INK if on else Color.WHITE, "bold", 1, bw - 12)
+			areas.append([q, ["pack", "sweep", "immortal", "rules"][i], 0])
 		return
 	var py := r.end.y - 116.0; draw_line(Vector2(r.position.x + 12, py), Vector2(r.end.x - 12, py), Color(1, 1, 1, 0.12), 2.0)
 	var sw := Kit.text(self, Vector2(r.position.x + 14, py + 19), Loc.t("Spare potentials"), 14, Color.WHITE, "head"); Kit.text(self, Vector2(r.position.x + 26 + sw, py + 19), Loc.t("Drag onto a power to swap its potential"), 13, Kit.DIM, "body", 0, r.size.x - sw - 44)
@@ -341,6 +342,10 @@ func _shelf(r: Rect2) -> void:
 
 ## Potential attributes: label, key, how to write one, how to write a difference, and which way is better.
 const POT_ROWS := [["Slots", "cap", "%d", "%+d", 1], ["Per cast", "casts", "%d", "%+d", 1], ["Cast delay", "delay", "%.2f s", "%+.2f", -1], ["Recharge", "rech", "%.2f s", "%+.2f", -1], ["Mana", "mana", "%d", "%+d", 1], ["Regen", "regen", "%d/s", "%+d", 1], ["Spread", "spread", "%+.1f°", "%+.1f", -1]]
+static func pot_rows() -> Array:
+	## With the plain rules of the practice room, one cooldown stands for delay and recharge.
+	return POT_ROWS if not Game.plain else POT_ROWS.slice(0, 2) + [["Cooldown", "cool", "%.2f s", "%+.2f", -1]] + POT_ROWS.slice(4)
+static func pot_value(p: Dictionary, k: String): return Power.cool(p.delay, p.rech) if k == "cool" else p[k]
 
 static func mod_rows(id: String) -> Array:
 	## What a module does, in numbers: [label, value, optional good (1) or bad (-1)].
@@ -359,6 +364,8 @@ static func mod_rows(id: String) -> Array:
 		elif m.type == Mods.T.PROJ and not m.get("hidden", false): ls.append(["Recoil", Loc.f("{0} m/s", ["%.1f" % m.rc])])
 		if m.b > 0 and m.b < 90: ls.append(["Bounces", str(m.b)])
 		if m.p > 0 and m.p < 90: ls.append(["Pierces", str(m.p)])
+	if Game.plain: var cool := Power.mod_cool(m); if absf(cool) > 0.001: ls.append(["Cooldown", "%+.2f s" % cool, -signf(cool)])
+	if Game.plain: return ls
 	if absf(m.cd) > 0.001: ls.append(["Cast delay", "%+.2f s" % m.cd, -signf(m.cd)])
 	if absf(m.rt) > 0.001: ls.append(["Recharge", "%+.2f s" % m.rt, -signf(m.rt)])
 	return ls
@@ -425,7 +432,7 @@ func _tooltip(S: Vector2, dock: float) -> void:
 	var m := Mods.get_mod(tip.id); var ls := mod_rows(tip.id)
 	if Game.settings.explain: ls.append(["Scrap value", str(int(Game.price(tip.id) * 0.3))])
 	else: ls = ls.filter(func(l): return l[0] != "Recoil")      # the small print comes with the details
-	var w := 330.0; var desc := Loc.t(m.desc); var dh := Kit.wrap_h(desc, w - 44, 17, "body"); var card: Dictionary = Why.look(Game.powers[tip.at[0]]).get(tip.at[1], {}) if tip.has("at") else {}; var ch := WhyUi.card_h(Game.powers[tip.at[0]], card, w - 44) if not card.is_empty() else 0.0; var h := 100 + dh + ch + ls.size() * 25 + 14
+	var w := 330.0; var desc := Loc.t(Mods.desc(tip.id, Game.plain)); var dh := Kit.wrap_h(desc, w - 44, 17, "body"); var card: Dictionary = Why.look(Game.powers[tip.at[0]]).get(tip.at[1], {}) if tip.has("at") else {}; var ch := WhyUi.card_h(Game.powers[tip.at[0]], card, w - 44) if not card.is_empty() else 0.0; var h := 100 + dh + ch + ls.size() * 25 + 14
 	while h > S.y - 20.0 and ls.size() > 1: ls.pop_back(); h -= 25      # a small window keeps the reasons and drops the small print
 	var o := _tip_at(w, h, dock)
 	_tip_box(o, w, h, tip.id, Loc.t(m.name), Mods.RARITY_COLOR[m.rar], [[Loc.t(Mods.RARITY_NAME[m.rar]), Mods.RARITY_COLOR[m.rar]], [Loc.t(Mods.TYPE_NAME[m.type]), Mods.TYPE_COLOR[m.type]]] + ([[Loc.t("MELEE"), Kit.SUN]] if Mods.melee(m) else []), desc)
@@ -454,19 +461,19 @@ func _pot_tip(S: Vector2, dock: float, p: Dictionary) -> void:
 	if not p.affix.is_empty(): ex.append(["Bonus", Loc.t(p.affix.t)])
 	var w := 452.0; var desc := Loc.t("Shuffles its modules: they fire in random order.") if p.shuffle else Loc.t("Fires its modules in order."); var dh := Kit.wrap_h(desc, w - 44, 17, "body")
 	var fit := [_fit(0, p), _fit(1, p)]; var spill: int = maxi(fit[0][1].size() if not is_same(mine[0], p) else 0, fit[1][1].size() if not is_same(mine[1], p) else 0); var sh := 28 + (24 + 26 * ceili(spill / 2.0) if spill else 0)
-	var h := 138 + dh + POT_ROWS.size() * 26 + ex.size() * 25 + 10 + sh; var col: Color = Mods.RARITY_COLOR[p.rar]; var o := _tip_at(w, h, dock)
+	var h := 138 + dh + pot_rows().size() * 26 + ex.size() * 25 + 10 + sh; var col: Color = Mods.RARITY_COLOR[p.rar]; var o := _tip_at(w, h, dock)
 	_tip_box(o, w, h, Icons.pot(p), Loc.pot(p.name), col, [[Loc.t(Mods.RARITY_NAME[p.rar]), col], [Loc.t("Potential"), Kit.VIO]], desc)
 	var cx := [o.x + 218, o.x + 298, o.x + 366, o.x + w - 22]; var y := o.y + 112 + dh
 	if not base.is_empty(): Kit.text(self, Vector2(cx[1], y), Loc.t("vs. type"), 13, Kit.DIM, "bold", 2, 76)
 	for i in 2:
 		Kit.box(self, Rect2(cx[2 + i] - 56, y - 21, 64, h - (y - 21 - o.y) - 12 - ex.size() * 25), Color(Kit.HOT if i == 0 else Kit.ICE, 0.1), Color(0, 0, 0, 0), 0, 8); Kit.key(self, Vector2(cx[2 + i] - 34, y - 4), "LMB" if i == 0 else "RMB")
 	y += 30
-	for l in POT_ROWS:
-		var v = p[l[1]]; Kit.text(self, Vector2(o.x + 22, y), Loc.t(l[0]), 16, Kit.DIM, "body", 0, 112); Kit.text(self, Vector2(cx[0], y), l[2] % v, 17, Color.WHITE, "bold", 2)
-		if not base.is_empty(): diff(self, Vector2(cx[1], y), l, v, base[l[1]], 14)
+	for l in pot_rows():
+		var v = pot_value(p, l[1]); Kit.text(self, Vector2(o.x + 22, y), Loc.t(l[0]), 16, Kit.DIM, "body", 0, 112); Kit.text(self, Vector2(cx[0], y), l[2] % v, 17, Color.WHITE, "bold", 2)
+		if not base.is_empty(): diff(self, Vector2(cx[1], y), l, v, pot_value(base, l[1]), 14)
 		for i in 2:
 			if is_same(mine[i], p): Kit.text(self, Vector2(cx[2 + i] - 24, y), "·", 15, Kit.DIM, "bold", 1)
-			else: diff(self, Vector2(cx[2 + i], y), l, v, mine[i][l[1]])
+			else: diff(self, Vector2(cx[2 + i], y), l, v, pot_value(mine[i], l[1]))
 		y += 26
 	Kit.text(self, Vector2(o.x + 22, y), Loc.t("With your modules, per second"), 16, Kit.SUN, "bold", 0, 270)
 	for i in 2:
@@ -573,7 +580,7 @@ func undo() -> void:
 	Sfx.play("slot", -5.0, 0.75); Game.touch()
 
 # ------------------------------------------------------------------ input
-const NAV := ["slot", "potslot", "inv", "pot", "filter", "scrap", "undo", "close", "throw", "answer", "core", "perk", "target", "sweep", "pack", "immortal", "why", "whypage"]
+const NAV := ["slot", "potslot", "inv", "pot", "filter", "scrap", "undo", "close", "throw", "answer", "core", "perk", "target", "sweep", "pack", "immortal", "rules", "why", "whypage"]
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not visible or not e.pressed or Game.act_of(e) != "": return
@@ -645,6 +652,7 @@ func _down(a: Array) -> void:
 		"why": _toggle_why(a[2])
 		"whypage": why_page = 1 - why_page; Sfx.play("ui", -10.0)
 		"immortal": Game.immortal = not Game.immortal; Sfx.play("ui", -8.0)
+		"rules": Game.swap_rules(); Sfx.play("slot", -6.0, 1.2 if Game.plain else 0.8)
 		"friend": friend = 0 if friend == a[2] else a[2]; Sfx.play("slot", -8.0, 1.1 if friend else 0.9)
 		"close": Game.ui.close_all()
 
@@ -681,7 +689,7 @@ func _up(a: Array) -> void:
 		match k:
 			"slot": place(drag.id, drag.from, a[2])
 			"panel", "head", "potslot": var f := _free(a[2]); if f >= 0: place(drag.id, drag.from, [a[2], f])
-			"shelf", "inv", "filter", "pot", "core", "target", "perk", "sweep", "pack", "immortal": if not drag.from.is_empty(): unequip(drag.from)
+			"shelf", "inv", "filter", "pot", "core", "target", "perk", "sweep", "pack", "immortal", "rules": if not drag.from.is_empty(): unequip(drag.from)
 			"scrap": if _take(): _scrapped(Loc.t(Mods.get_mod(drag.id).name), int(Game.price(drag.id) * 0.3))
 			"throw": if _take() and not Game.practice: Game.throw_item("m:" + drag.id); Sfx.play("dash", -8.0); undos.clear(); b = _snap()
 	drag = {}; Game.touch(); _keep(b)

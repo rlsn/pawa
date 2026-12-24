@@ -685,6 +685,24 @@ func s_meleelook() -> void:
 	for ar in b.areas: if ar.size() > 2 and str(ar[2]) == "punch": b.mouse = ar[0].get_center()
 	b.still = 0.0; await wait(0.4); await snap()
 
+func s_rules() -> void:
+	## The plain casting rules: only in the practice room, only when asked, and what they forecast is what happens.
+	var m := get_parent(); m.to_title(); await wait(0.3); Game.enter_practice(); m.start("practice", ""); await wait(0.6); var u: Ui = Game.ui; P = Game.player; P.bot = {"x": 1}; var b: BuildUi = u.build
+	check("practice starts with the normal rules", not Game.plain and not Game.powers.any(func(p): return p.plain))
+	equip(0, ["dup2", "spark", "dmg", "x2", "fire", "nail", "dmg"], {"mana": 5000, "regen": 500, "cap": 8, "spread": 0.0}); u.open_build(); await wait(0.6); await snap(); var was: float = Game.powers[0].sustained().dmg
+	b._down([Rect2(), "rules", 0]); await wait(0.6); check("a button swaps them", Game.plain and Game.powers.all(func(p): return p.plain) and absf(Game.powers[0].sustained().dmg - was) > 0.5); await snap()
+	for id in ["dup2", "slot"]:
+		for a in b.areas: if a.size() > 2 and (a[1] == "slot" and str(a[2]) == ("[0, 0]" if id == "dup2" else "[0, 6]")): b.mouse = a[0].get_center()
+		b.still = 0.0; await wait(0.4); await snap()
+	b.mouse = Vector2(300, 300); b.filter = BuildUi.CORES; await wait(0.3)
+	for a in b.areas: if a[1] == "core" and str(a[2]) == "22": b.mouse = a[0].get_center()
+	b.still = 0.0; await wait(0.3); await snap(); b.mouse = Vector2(300, 300); Game.settings.explain = true; b.why_page = 1; await wait(0.4); await snap(); Game.settings.explain = false; b.why_page = 0
+	u.close_all(); Game.clear_targets(); Game.target("dummy"); await wait(0.3); Game.lab_reset(); P.bot = {"fire0": true}
+	var g := P.global_position      # held in place, or the recoil walks the camera into a wall
+	for i in 240: face(Enemies.I.units[0].center()); P.velocity = Vector3.ZERO; P.global_position = g; await get_tree().physics_frame
+	check("what is measured fits the forecast (%d, %d)" % [int(Game.dps_now), int(Game.expected())], absf(Game.dps_now / Game.expected() - 1.0) < 0.2); await snap(); P.bot = {"x": 1}
+	Game.leave_practice(); check("outside the old rules hold", not Game.plain and not Game.powers.any(func(p): return p.plain)); m.to_title(); await wait(0.3); Game.reset_profile(); Game.save()
+
 func s_dance() -> void:
 	## Rain Dance in the practice room, cast like a player would.
 	var m := get_parent(); m.to_title(); await wait(0.3); Game.enter_practice(); m.start("practice", ""); await wait(0.6); Game.ui.close_all(); P = Game.player; P.bot = {"x": 1}; var W := Weather.I

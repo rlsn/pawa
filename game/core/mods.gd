@@ -84,6 +84,17 @@ static func recoil(shot: Array) -> float:
 	for p in shot[1]: var d := at(p[0]); r += d.rc / maxf(d.n, 1.0)
 	return maxf(r, 0.0)
 
+## What modules say under the plain rules of the practice room, where it differs.
+const PLAIN_DESC := {
+	"card": "Networking, weaponised. Shortens the cooldown.", "saw0": "Point blank. Shortens the cooldown a lot.", "quick": "-0.12 s cooldown.", "rech": "-0.19 s cooldown.",
+	"x2": "Casts 2 modules at once. A modifier reaches every shot to its right.",
+	"dup2": "The next shot comes out twice, each with 75% of its damage and everything it sets off. No extra time.", "dup3": "The next shot comes out 3 times, each with 65% of its damage and everything it sets off. No extra time.",
+	"div4": "The next shot comes out 4 times, each with 55% of its damage and everything it sets off. No extra time.", "div10": "The next shot comes out 10 times, each with 35% of its damage and everything it sets off. No extra time.",
+	"mu": "Copies every modifier in this power. They reach every shot to its right.", "refresh": "0.42 s less cooldown. After this cast the row starts over from the left.",
+	"myriad": "Casts every module left in the row at once.",
+}
+static func desc(id: String, plain: bool) -> String: return PLAIN_DESC.get(id, get_mod(id).desc) if plain else get_mod(id).desc
+
 static var db: Dictionary = {}
 static var order: Array[String] = []
 static var index: Dictionary = {}
