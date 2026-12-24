@@ -181,7 +181,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	match d.kind:
 		"wxask":
 			if c.auth and c.team == 0 and not c.has("ghost"): Net.to_host("wxask", [World.I.biome(origin.x, origin.z), "storm"])
-			Fx.beam(origin, origin + Vector3.UP * 90.0, d.c, 1.4, 0.7); Fx.shell(origin, 5.0, d.c, 0.6, true); Sfx.at("thunder", origin, -6.0, 0.7); _trigger(p, origin, dir)
+			var at := _under(origin); Fx.beam(at, at + Vector3.UP * 90.0, d.c, 1.4, 0.7); Fx.shell(at, 5.0, d.c, 0.6, true); Sfx.at("thunder", at, -6.0, 0.7); _trigger(p, origin, dir)      # it strikes the ground, wherever you are
 		"zap", "laser", "orbital", "meteor", "boom", "heal", "shield", "slow", "blink", "lift", "zone", "popcorn": _instant(p, dir, depth)
 		"swing", "whirl", "lunge", "slam": Melee.begin(p, dir, depth)
 		"again": Sigs.I.again(p, dir, depth); _trigger(p, origin, dir)
@@ -301,6 +301,13 @@ func _ray(a: Vector3, b: Vector3, mask: int, excl: Array[RID] = []) -> Dictionar
 func _floor(p: Vector3) -> Vector3:
 	var h := _ray(p + Vector3.UP * 0.5, p + Vector3.DOWN * 40, 1)
 	return h.position if h else Vector3(p.x, World.I.height(p.x, p.z), p.z)
+
+func _under(p: Vector3) -> Vector3:
+	## The ground or the water below, however high up. Over a bottomless drop there is none.
+	var h := _ray(p + Vector3.UP * 0.5, p + Vector3.DOWN * 400.0, 1); var y: float = h.position.y if h else World.I.height(p.x, p.z)
+	if p.x < 1900.0: y = maxf(y, 0.0)
+	elif not h and World.I.blocked(p.x, p.z): y = p.y
+	return Vector3(p.x, y, p.z)
 
 func clear() -> void:
 	## Nothing in the air and nothing burning: another world, or none.

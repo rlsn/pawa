@@ -714,6 +714,26 @@ func s_starters() -> void:
 	check("five different starts", seen.size() == 5)
 	m.to_title(); await wait(0.3); Game.ui.open_museum(); await wait(0.6); Game.ui.museum._go("pot", "8:0"); await wait(0.5); await snap()
 
+func s_wxground() -> void:
+	## Whatever falls lands on something, however high the player is, and the whole circle lies on it. So does a Rain Dance.
+	Enemies.I.paused = true; P.god = true; var W := Weather.I; W.set_all("storm"); P.set_physics_process(false); await wait(0.3)
+	var tot := 0; var air := 0; var hang := 0; var roofs := 0; var few := 0; var top := func(x: float, z: float) -> float: return maxf(World.I.ground_ray(Vector3(x, World.I.height(x, z), z), 60.0, 62.0), 0.0)
+	var at := []; for q in World.I.data.poi: if q.p.x < 1900.0: at.append(q.p)
+	for i in 60: at.append(Vector3(randf_range(-1200, 1200), 0, randf_range(-1200, 1200)))
+	for k in at.size():
+		var q: Vector3 = at[k]; if World.I.height(q.x, q.z) < -12.0: continue
+		P.global_position = Vector3(q.x, maxf(World.I.height(q.x, q.z), 0.0) + [0.0, 7.0, 22.0, 55.0][k % 4], q.z); P.velocity = Vector3(5, 3, 2); if k % 8 == 0: await get_tree().physics_frame
+		W.falling.clear(); for i in 6: W._aim("bolt", P)
+		if W.falling.size() < 3 and not W._calm(P.global_position): few += 1
+		for f in W.falling:
+			var y: float = top.call(f.pos.x, f.pos.z); tot += 1; if absf(f.pos.y - y) > 0.3: air += 1
+			if y - maxf(World.I.height(f.pos.x, f.pos.z), 0.0) > 1.0: roofs += 1; if range(8).any(func(n): return absf(top.call(f.pos.x + cos(n * TAU / 8) * 2.6, f.pos.z + sin(n * TAU / 8) * 2.6) - y) > 2.0): hang += 1
+	check("%d strikes, %d on roofs: none in the air (%d), none over an edge (%d)" % [tot, roofs, air, hang], tot > 200 and air == 0 and hang == 0); check("nearly everywhere finds a spot (%d of %d do not)" % [few, at.size()], few < at.size() * 0.08)
+	W.falling.clear(); W.set_all("clear"); go(0, 330); var g := World.I.height(0, 330)
+	for up in [0.0, 12.0, 90.0]: var u := Combat.I._under(Vector3(0, g + up + 1.0, 330)); check("Rain Dance from %d m up strikes the ground" % up, absf(u.y - g) < 0.4)
+	check("over the sea it strikes the water", Combat.I._under(Vector3(1270, 60, 1270)).y >= 0.0); P.global_position = Vector3(0, g + 9.0, 330); P.velocity = Vector3.ZERO; equip(0, ["dance"], {"mana": 400}); Game.ui.close_all(); P.pitch = -0.35; await wait(0.2); await snap()
+	P.set_physics_process(true); P.bot = {"fire0": true}; P.velocity = Vector3.UP * 14.0; await wait(0.22); await snap(); P.bot = {"x": false}; await wait(1.0); await snap()
+
 func s_wxbuild() -> void:
 	## The weather on the build page: the chip, its popup for every kind, and that it follows the player. --r=1 Chinese, 2 Japanese.
 	Enemies.I.paused = true; P.god = true; Game.ui.set_lang(["en", "zh", "ja"][_r()]); go(0, 330); Game.perks = ["umbrella"]; Game.gold = 12345; var B: BuildUi = Game.ui.build; await wait(0.4)
