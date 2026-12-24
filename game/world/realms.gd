@@ -139,7 +139,11 @@ func _physics_process(dt: float) -> void:
 		var o := Vector2(p.x, p.z) - Vector2(Geo.REALMS[1].gate.x, Geo.REALMS[1].gate.z)
 		if p.y > Geo.SKY_GATE and o.length() < 100.0: go(1); return
 		var g: Vector3 = Geo.REALMS[3].gate - p; g.y = 0.0; var d := g.length()
-		if P.swim and d < WHIRL: P.velocity += (g.normalized() * 1.5 + g.normalized().cross(Vector3.UP) * 0.8) * (1.0 - d / WHIRL + 0.35) * 34.0 * dt; if d < 6.0: go(3)
+		if P.swim and d < WHIRL:
+			var i := g.normalized(); var k := 1.0 - d / WHIRL
+			P.velocity += (i * 1.5 + i.cross(Vector3.UP) * 0.8) * (k + 0.35) * 16.0 * dt                      # at the edge you can still swim away
+			if d < 18.0: var y := P.velocity.y; P.velocity = P.velocity.lerp(i * 9.0 + i.cross(Vector3.UP) * d * 0.9, 1.0 - exp(-dt * 7.0 * k)); P.velocity.y = y      # further in it has you, and the circles get smaller
+			if d < 6.0: go(3)
 		return
 	if r == 1 and p.y < Geo.BED + 0.6 and P.velocity.y <= 0.0:
 		if P.down: P.global_position.y = Geo.BED + 0.6; P.velocity.y = 0.0

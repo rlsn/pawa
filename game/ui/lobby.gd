@@ -15,6 +15,9 @@ var ask := {}                    # the room that wants a password
 var want := -1                   # only this ascension level
 var open_only := false
 var scroll := 0.0; var smax := 0.0
+var from := ""                   # the save about to be opened as a room
+var swap := ""                   # the save a new world replaces, when all are in use
+var sure := ""                   # the save somebody wants to erase: asks twice
 var http: HTTPRequest; var next := 0.0
 
 func _init(menu: MenuUi) -> void: m = menu
@@ -30,7 +33,7 @@ func _edit(n: int) -> LineEdit:
 func edits() -> Array: return [room_in, pass_in, find_in, key_in]
 func relang() -> void: for e in edits(): Kit.style_edit(e)
 func opts(mode: String, code := "") -> Dictionary:
-	if mode == "host": var n := room_in.text.strip_edges(); return {"new": {"name": n if n != "" else _default_name(), "pass": pass_in.text if closed else "", "asc": level}}
+	if mode == "host": var n := room_in.text.strip_edges(); return {"new": {"name": n if n != "" else _default_name(), "pass": pass_in.text if closed else "", "asc": int(Game.worlds.all[from].asc) if from != "" else level, "world": from if from != "" else Worlds.new_id()}}
 	if mode != "join": return {}
 	tried = code.to_upper(); var p: String = key_in.text if not ask.is_empty() and str(ask.code) == tried else (link[1] if link[0] == tried else "")
 	return {"pass": p} if p != "" else {}
@@ -38,15 +41,16 @@ func refused(why: String) -> void: if why == "Wrong password" and m.side == "joi
 func _default_name() -> String: var n: String = m.name_in.text.strip_edges(); return Loc.f("{0}'s room", [n if n != "" else Game.pname])
 
 func opened(side: String) -> void:
-	ask = {}; level = 0; scroll = 0.0
-	if side == "join": next = 0.0; key_in.text = ""
+	ask = {}; level = 0; scroll = 0.0; from = ""; swap = ""; sure = ""; Game.swap = ""
+	if side == "join": key_in.text = ""
+	if side in ["join", "saves"]: next = 0.0
 	if side == "host": room_in.placeholder_text = _default_name()
 
 # ------------------------------------------------------------------ the list
 static func address() -> String: var u := Net.default_url().replace("wss://", "https://").replace("ws://", "http://"); return u.trim_suffix("/ws") + "/rooms"
 
 func _process(dt: float) -> void:
-	if not m.visible or m.side != "join": return
+	if not m.visible or not (m.side == "join" or m.side == "saves"): return
 	next -= dt
 	if next <= 0.0 and http.get_http_client_status() == HTTPClient.STATUS_DISCONNECTED: next = 5.0; if http.request(address()) != OK: state = "none"
 
@@ -69,6 +73,7 @@ func pick(r: Dictionary) -> void:
 	else: ask = {}; m.ui.go("join", str(r.code))
 func _enter() -> void: if not ask.is_empty() and key_in.text != "": m.ui.go("join", str(ask.code))
 func _open_room() -> void:
+	if not _placed(): return
 	if closed and pass_in.text == "": m.ui.say(Loc.t("Type a password first."), true); return
 	m.ui.go("host", "")
 
@@ -88,13 +93,15 @@ func draw(S: Vector2, k: float) -> void:
 		"host": _host(S, k)
 		"new": _new(S, k)
 		"join": _rooms(S, k)
+		"saves", "keep": _saves(S, k)
 	room_in.visible = m.side == "host"; pass_in.visible = m.side == "host" and closed; find_in.visible = m.side == "join"; key_in.visible = m.side == "join" and not ask.is_empty()
 
 func _levels(r: Rect2, k: float) -> void:
 	## Eleven stops, and what each one adds.
+	if from != "": level = int(Game.worlds.all[from].asc)
 	Kit.text(m, r.position + Vector2(0, 16), Loc.t("Ascension"), 20, Color(1, 1, 1, k), "head"); Kit.text(m, Vector2(r.end.x, r.position.y + 16), Loc.t("Stays the same for the whole run"), 14, Color(Kit.DIM, k), "body", 2)
 	var g := 6.0; var w := (r.size.x - g * (LEVELS - 1)) / LEVELS
-	for i in LEVELS: m.pill("asc%d" % i, Rect2(r.position.x + i * (w + g), r.position.y + 28, w, 38), str(i), i == level, func(): level = i, Asc.color(i))
+	for i in LEVELS: m.pill("asc%d" % i, Rect2(r.position.x + i * (w + g), r.position.y + 28, w, 38), str(i), i == level, func(): if from == "": level = i, Asc.color(i))
 	var y := r.position.y + 80.0; var rh := minf((r.end.y - y) / Asc.TOP, 38.0)
 	if level == 0: Kit.text(m, Vector2(r.position.x, y + 14), Loc.t("The world as it comes. Each level adds a rule and keeps those before it."), 14, Color(Kit.DIM, k), "body", 0, r.size.x)
 	for i in Asc.TOP:
@@ -104,18 +111,72 @@ func _levels(r: Rect2, k: float) -> void:
 
 func _new(S: Vector2, k: float) -> void:
 	var r := panel(S, 780.0, 640.0, k); Kit.plate(m, r, Kit.SUN, Color(Kit.PANEL, k)); var x := r.position.x + 36; var w := r.size.x - 72; Kit.text(m, r.position + Vector2(36, 48), Loc.t("New game"), 30, Color(1, 1, 1, k), "head")
-	var old: bool = Game.stats.time > 60.0; Kit.text(m, r.position + Vector2(36, 76), Loc.t("Start from nothing. This erases your solo progress") if old else Loc.t("The whole world, just you"), 16, Color(Kit.RED.lightened(0.2) if old else Kit.DIM, k), "bold", 0, w)
-	_levels(Rect2(x, r.position.y + 100, w, r.size.y - 188), k)
-	m.big("newgo", Rect2(x, r.end.y - 74, w, 52), Loc.t("Erase and start") if old else Loc.t("Start"), func(): Game.new_game(level); m.ui.go("solo", ""), Kit.RED if old else Kit.SUN)
+	Kit.text(m, r.position + Vector2(36, 76), Loc.t("The whole world, just you. Friends can join later: open the save as a room"), 16, Color(Kit.DIM, k), "bold", 0, w)
+	var sl := _slots(Rect2(x, r.end.y - 88, w, 0), k); _levels(Rect2(x, r.position.y + 100, w, r.size.y - 188 - sl), k)
+	m.big("newgo", Rect2(x, r.end.y - 74, w, 52), Loc.t("Erase and start") if swap != "" else Loc.t("Start"), _start_new, Kit.RED if swap != "" else Kit.SUN)
+func _start_new() -> void: if _placed(): Game.new_game(level); m.ui.go("solo", "")
+
+func _placed() -> bool:
+	## Is there room for a new world?
+	if from == "" and Game.worlds.full() and swap == "": m.ui.say(Loc.t("Choose the save it replaces first."), true); return false
+	Game.swap = swap if from == "" else ""; return true
+
+func _slots(r: Rect2, k: float) -> float:
+	## With every save in use, a new world needs the place of an old one. Draws upwards from r and says how much it took.
+	if from != "" or not Game.worlds.full(): return 0.0
+	var l: Array = Game.worlds.saves(); var pw := (r.size.x - 8.0 * (l.size() - 1)) / l.size(); var y := r.position.y - 74.0
+	Kit.text(m, Vector2(r.position.x, y + 16), Loc.t("All 3 saves are in use. Which one does this world replace?"), 16, Color(Kit.SUN, k), "bold", 0, r.size.x)
+	for i in l.size(): m.pill("swap%d" % i, Rect2(r.position.x + i * (pw + 8), y + 26, pw, 38), title_of(l[i]) + "  " + Loc.f("{0} min", [int(Worlds.played(l[i]) / 60.0)]), swap == l[i].id, func(): swap = "" if swap == l[i].id else str(l[i].id), Kit.RED)
+	return 80.0
+
+# ------------------------------------------------------------------ saves
+static func title_of(d: Dictionary) -> String: return str(d.name) if str(d.name) != "" else Loc.t("Solo world")
+static func _down(d: Dictionary) -> int: return Geo.ARENAS.reduce(func(n, a): return n + int(a.boss in d.bosses), 0)
+static func progress(d: Dictionary) -> String: return Loc.f("{0} of {1} bosses   {2} min", [_down(d), Geo.ARENAS.size(), int(Worlds.played(d) / 60.0)])
+static func ago(t: float) -> String:
+	var s := maxf(Worlds.now() - t, 0.0)
+	return Loc.t("just now") if s < 120.0 else (Loc.f("{0} min ago", [int(s / 60.0)]) if s < 7200.0 else (Loc.f("{0} hours ago", [int(s / 3600.0)]) if s < 172800.0 else Loc.f("{0} days ago", [int(s / 86400.0)])))
+func _still_open(d: Dictionary) -> Dictionary:
+	for r in list: if d.code != "" and r.code == d.code and r.name == d.name and int(r.asc) == int(d.asc): return r
+	return {}
+func _as_room(d: Dictionary) -> void: m._side("host"); from = d.id; room_in.text = d.name
+func _erase(id: String) -> void:
+	if sure != id: sure = id; return
+	sure = ""; Game.erase_world(id); if Game.worlds.saves().is_empty(): m._side("saves")
+
+func _saves(S: Vector2, k: float) -> void:
+	## On the title: go on with one. In the pause menu: which one makes way for the world you are in.
+	var keep := m.side == "keep"; var r := panel(S, 800.0, 680.0, k); Kit.plate(m, r, Kit.SUN, Color(Kit.PANEL, k)); var x := r.position.x + 32; var w := r.size.x - 64; var l: Array = Game.worlds.saves()
+	Kit.text(m, r.position + Vector2(32, 46), Loc.t("Save this world") if keep else Loc.t("Your worlds"), 30, Color(1, 1, 1, k), "head"); Kit.text(m, r.position + Vector2(32, 74), Loc.t("Choose the save it replaces. That one is gone for good") if keep else Loc.t("Saved in this browser while you play. Each goes on alone or with friends"), 15, Color(Kit.DIM, k), "body", 0, w)
+	var g := 14.0; var h := (r.size.y - 118.0 - g * (Worlds.KEEP - 1)) / Worlds.KEEP
+	for i in Worlds.KEEP:
+		var q := Rect2(x, r.position.y + 92 + i * (h + g), w, h)
+		if i >= l.size(): Kit.box(m, q, Color(1, 1, 1, 0.03 * k), Color(1, 1, 1, 0.12 * k), 2, 12); Kit.text(m, q.get_center() + Vector2(0, 6), Loc.t("Empty"), 17, Color(Kit.DIM, 0.7 * k), "bold", 1); continue
+		var d: Dictionary = l[i]; var c := Asc.color(int(d.asc)); Kit.box(m, q, Color(Color("241a52"), k), Color(c, 0.45 * k), 2, 12)
+		Kit.box(m, Rect2(q.position + Vector2(18, 16), Vector2(46, 34)), Color(c, k), Color(0, 0, 0, 0), 0, 9); Kit.text(m, q.position + Vector2(41, 41), str(int(d.asc)), 21, Color(Kit.INK, k), "num", 1); Kit.text(m, q.position + Vector2(41, 66), Loc.t("Ascension"), 11, Color(Kit.DIM, k), "bold", 1, 76)
+		var nb := Geo.ARENAS.size(); var bw := 16.0; var bx := q.end.x - 22 - nb * bw
+		for b in nb: var dn: bool = Geo.ARENAS[b].boss in d.bosses; Kit.stop(m, Vector2(bx + b * bw + 8, q.position.y + 27), 6.0, Color(Kit.SUN if dn else Color("6b6780"), k), 1.0 if dn else 0.0)
+		Kit.text(m, Vector2(q.end.x - 22, q.position.y + 55), Loc.f("Bosses {0} / {1}", [_down(d), nb]), 13, Color(Kit.DIM, k), "bold", 2)
+		var tw := bx - q.position.x - 104; Kit.text(m, q.position + Vector2(86, 36), title_of(d), 21, Color(1, 1, 1, k), "bold", 0, tw)
+		var line := Loc.f("{0} min played, last {1}", [int(Worlds.played(d) / 60.0), ago(d.t)]); Kit.text(m, q.position + Vector2(86, 58), line, 14, Color(Kit.DIM, k), "body", 0, tw)
+		if not d.pals.is_empty(): Kit.text(m, q.position + Vector2(86, 80), Loc.f("With {0}", [", ".join(d.pals)]), 14, Color(Kit.ICE, k), "body", 0, w - 110)
+		var bt := q.end.y - 54.0; var open := {} if keep else _still_open(d); var ops := []
+		if keep: ops = [[Loc.t("Replace this one"), func(): Game.keep_instead(d.id); m._side("keep"), Kit.RED]]
+		else:
+			if not open.is_empty(): ops.append([Loc.t("Rejoin"), func(): m._side("join"); pick(open), Kit.MINT])
+			ops.append_array([[Loc.t("Continue alone"), func(): Game.open_world(d.id); m.ui.go("solo", ""), Kit.SUN], [Loc.t("Open as a room"), _as_room.bind(d), Kit.ICE]])
+		var ew := 0.0 if keep else 130.0; var pw := (w - 36.0 - ew - 10.0 * (ops.size() - (1 if keep else 0))) / ops.size()
+		for j in ops.size(): m.big("sv%d%d" % [i, j], Rect2(q.position.x + 18 + j * (pw + 10), bt, pw, 40), ops[j][0], ops[j][1], ops[j][2])
+		if not keep: m.pill("svx%d" % i, Rect2(q.end.x - 18 - ew, bt, ew, 40), Loc.t("Sure? Erase") if sure == d.id else Loc.t("Erase"), sure == d.id, _erase.bind(d.id), Kit.RED)
 
 func _host(S: Vector2, k: float) -> void:
-	var r := panel(S, 780.0, 700.0, k); Kit.plate(m, r, Kit.ICE, Color(Kit.PANEL, k)); var x := r.position.x + 36; var w := r.size.x - 72; var hw := (w - 20) * 0.5; Kit.text(m, r.position + Vector2(36, 46), Loc.t("Open a room"), 30, Color(1, 1, 1, k), "head"); var bt := Loc.t("Back"); var bw := Kit.width(bt, 16, "bold") + 40; m.pill("hostback", Rect2(r.end.x - 36 - bw, r.position.y + 20, bw, 36), bt, false, func(): m._side("join")); Kit.text(m, Vector2(r.end.x - 50 - bw, r.position.y + 43), Loc.t("Up to 6 players. Everyone starts fresh"), 15, Color(Kit.DIM, k), "body", 2, w * 0.5)
+	var r := panel(S, 780.0, 700.0, k); Kit.plate(m, r, Kit.ICE, Color(Kit.PANEL, k)); var x := r.position.x + 36; var w := r.size.x - 72; var hw := (w - 20) * 0.5; Kit.text(m, r.position + Vector2(36, 46), Loc.t("Open a room"), 30, Color(1, 1, 1, k), "head"); var bt := Loc.t("Back"); var bw := Kit.width(bt, 16, "bold") + 40; m.pill("hostback", Rect2(r.end.x - 36 - bw, r.position.y + 20, bw, 36), bt, false, func(): m._side("saves" if from != "" else "join")); Kit.text(m, Vector2(r.end.x - 50 - bw, r.position.y + 43), Loc.t("Up to 6 players. Everyone keeps what they had in this world") if from != "" else Loc.t("Up to 6 players. Everyone starts fresh"), 15, Color(Kit.DIM, k), "body", 2, w * 0.5)
 	var y := r.position.y + 66; Kit.text(m, Vector2(x, y + 16), Loc.t("Room name"), 16, Color(1, 1, 1, k), "bold"); room_in.position = Vector2(x, y + 24); room_in.size = Vector2(hw, 42)
 	var x2 := x + hw + 20; Kit.text(m, Vector2(x2, y + 16), Loc.t("Who can come in"), 16, Color(1, 1, 1, k), "bold"); var pw := (hw - 8) * 0.5
 	m.pill("pub", Rect2(x2, y + 25, pw, 40), Loc.t("Everybody"), not closed, func(): closed = false, Kit.MINT); m.pill("prv", Rect2(x2 + pw + 8, y + 25, pw, 40), Loc.t("With a password"), closed, func(): closed = true; pass_in.grab_focus.call_deferred(), Kit.SUN)
 	y += 78; Kit.text(m, Vector2(x, y + 26 if closed else y + 14), Loc.t("Everybody sees it in the list. To get in, they need:") if closed else Loc.t("Your room appears in the list, and anybody can join you."), 14, Color(Kit.DIM, k), "body", 0, hw if closed else w); pass_in.position = Vector2(x2, y); pass_in.size = Vector2(hw, 42)
-	var ly := y + (54.0 if closed else 28.0); _levels(Rect2(x, ly, w, r.end.y - 88 - ly), k)
-	m.big("hostgo", Rect2(x, r.end.y - 72, w, 52), Loc.t("Open the room"), _open_room, Kit.ICE)
+	var ly := y + (54.0 if closed else 28.0); _levels(Rect2(x, ly, w, r.end.y - 88 - ly - _slots(Rect2(x, r.end.y - 88, w, 0), k)), k)
+	m.big("hostgo", Rect2(x, r.end.y - 72, w, 52), Loc.t("Erase and open the room") if swap != "" else Loc.t("Open the room"), _open_room, Kit.RED if swap != "" else Kit.ICE)
 
 func _rooms(S: Vector2, k: float) -> void:
 	var r := panel(S, 900.0, 720.0, k); Kit.plate(m, r, Kit.ICE, Color(Kit.PANEL, k)); var x := r.position.x + 32; var w := r.size.x - 60; Kit.text(m, r.position + Vector2(32, 46), Loc.t("Find a room"), 30, Color(1, 1, 1, k), "head"); var nt := Loc.t("Open a room"); var nw := Kit.width(nt, 22, "head") + 44; m.big("newroom", Rect2(r.end.x - 28 - nw, r.position.y + 14, nw, 40), nt, func(): m._side("host"), Kit.SUN)

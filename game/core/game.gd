@@ -10,7 +10,7 @@ signal perk_offer(choices: Array)
 signal victory
 signal boss_changed
 
-const SAVE := "user://pawa_save.json"
+const SAVE := "user://pawa_save.json"      # from before there were worlds
 const HERO_COLORS := [Color("ff5a5f"), Color("2ec8e8"), Color("ffc93d"), Color("8a6ae0"), Color("39d98a"), Color("ff8a3d"), Color("ff6fc8"), Color("e8ecf4"), Color("3f5bd9"), Color("a8e05a"), Color("b8323f"), Color("3a3f52")]
 const PERKS := {
 	"cardio": ["Cardio", "+20% movement speed", {"speed": 0.2}], "legday": ["Leg Day", "+1 jump", {"jumps": 1}], 
@@ -112,46 +112,72 @@ func reset_profile() -> void:
 
 func save() -> void:
 	if practice: return
-	if room_key == "": _write(SAVE, _pack()); return
-	var all := _rooms(); all[room_key] = {"t": Time.get_unix_time_from_system(), "p": JSON.parse_string(_pack())}
-	while all.size() > 6: var old: String = all.keys().reduce(func(a, b): return a if all[a].t < all[b].t else b); all.erase(old)
-	_write(room_save, JSON.stringify(all))
-	_solo.settings = settings; _solo.color = color; _solo.look = look; _write(SAVE, JSON.stringify(_solo))      # the solo game waits, only your settings move on
+	Worlds.write(me_file, {"v": 2, "color": color, "look": look, "settings": settings})
+	if world == "" or not playing: return
+	var d := {"asc": asc, "t": Worlds.now(), "bosses": bosses_down.keys(), "p": JSON.parse_string(_pack()), "w": Marshalls.variant_to_base64(_state(true))}
+	if Net.online:
+		d.name = Net.title; d.code = Net.room
+	worlds.put(world, d)
+	if unsaved() and not _told: _told = true; toast(Loc.t("All 3 saves are in use, so this world is not saved"), Color("ff8a9a"), "door", Loc.t("Choose one to replace in the pause menu"))
 
-func _write(path: String, t: String) -> void:
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f: f.store_string(t)
+## Every world is its own run: you walk into a new one with nothing. The world has an id, which the room server hands to everybody
+## who joins, so your things wait for you whoever opens it again, and any save goes on alone or with friends.
+var worlds := Worlds.new()
+var world := ""                # the one you are in, or were in last
+var me_file := "user://me.json"
+var swap := ""                 # the save the next new world takes the place of
+var _told := false
+func unsaved() -> bool: return world != "" and stats.time > Worlds.WORTH and not worlds.all.get(world, {}).get("kept", false)
 
-## Every room is its own run: you walk in with nothing, and your solo game is put aside until you leave.
-## Dropping out and rejoining the same room gives you back what you had there.
-var room_save := "user://rooms.json"
-const ROOM_KEEP := 86400.0      # seconds a left room is remembered, because codes get used again
-var room_key := ""
-func _rooms() -> Dictionary:
-	var d = JSON.parse_string(FileAccess.get_file_as_string(room_save)) if FileAccess.file_exists(room_save) else null; var out := {}; var now := Time.get_unix_time_from_system()
-	if d is Dictionary: for k in d: if d[k] is Dictionary and d[k].get("p") is Dictionary and now - float(d[k].get("t", 0)) < ROOM_KEEP: out[k] = d[k]
-	return out
-var _solo := {}
+func open_world(id: String) -> void:
+	world = id; fresh = {}; _told = false; _swap(JSON.stringify(worlds.all[id].p)); asc = int(worlds.all[id].asc)
 
-func enter_room_profile(code: String) -> bool:
-	## True when you have been in this room before.
-	if room_key == code: return true
-	if room_key == "": save(); _solo = JSON.parse_string(_pack())
-	var steps := tut.duplicate(); var all := _rooms(); var back: bool = all.has(code) and int(all[code].p.get("asc", 0)) == Net.asc      # codes get used again: another level is another room
-	room_key = code; fresh = {}
-	if back: _swap(JSON.stringify(all[code].p))
-	else: reset_profile(); tut = steps
-	asc = Net.asc; save(); return back
+func new_game(level := 0, id := "") -> void:
+	reset_profile(); asc = clampi(level, 0, Asc.TOP); fresh = {}; world = id if id != "" else Worlds.new_id(); _told = false
 
-func leave_room_profile() -> void:
-	if room_key == "": return
-	poi.refund_all(); save(); room_key = ""; _swap(JSON.stringify(_solo)); _solo = {}; fresh = {}; new_world()
+func enter_room_world(id: String) -> bool:
+	## True when you have been in this world before.
+	if worlds.all.has(id) and int(worlds.all[id].asc) != Net.asc: id += "a%d" % Net.asc      # cannot be the same one
+	if worlds.all.has(id): open_world(id); return true
+	var steps := tut; new_game(Net.asc, id); tut = steps; return false
+
+func keep_instead(id: String) -> void:
+	## This world takes the place of a save.
+	worlds.erase(id); save(); toast(Loc.t("This world is saved now"), Color("8dffb0"), "door")
+
+func erase_world(id: String) -> void:
+	worlds.erase(id); save()
+	if id == world: world = ""; reset_profile()
+
+func _state(ages := false) -> Dictionary:
+	## What everybody shares. In a save, times are ages and whatever lies around comes along.
+	var d := {"tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": poi.opened, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}
+	if ages: d.map = _stamp(); d.opened = {}; for id in poi.opened: d.opened[id] = World.I.gt - poi.opened[id]
+	if ages: d.items = drops.items.map(func(o): return [o.p, o.it, o.id])
+	return d
+
+var _map := 0
+func _stamp() -> int:      # places are saved by number, which only means something on the same map
+	if _map == 0: _map = hash([World.I.data.poi.map(func(p): return [p.t, p.p]), World.I.data.props.keys().map(func(k): return World.I.data.props[k].keys()), Enemies.I.camps.size()])
+	return _map
+
+func begin_world() -> void:
+	## Called with an untouched world, before anything else happens in it.
+	if swap != "" and swap != world: worlds.erase(swap)
+	swap = ""; bosses_down = my_bosses.duplicate(); if world == "": world = Worlds.new_id()
+	if Net.online and not Net.is_host: return      # the host will tell
+	var w: String = worlds.all.get(world, {}).get("w", ""); var d = Marshalls.base64_to_variant(w) if w != "" else null
+	if not d is Dictionary or not d.has_all(["tod", "bosses", "sigs", "props", "opened", "wx", "camps", "shops", "items"]): return
+	if d.get("map") != _stamp(): for k in ["props", "camps"]: d[k] = []
+	if d.get("map") != _stamp(): for k in ["opened", "shops"]: d[k] = {}
+	for id in d.opened: d.opened[id] = World.I.gt - d.opened[id]
+	_on_world(0, [d])
+	for o in d.items: if not (o[1] is String and o[1].begins_with("m:") and Mods.get_mod(o[1].substr(2)).is_empty()): drops.add(o[0], 0, [o[1]], o[2])
 
 func _swap(t: String) -> void:
 	## Another profile, same person: settings and colour stay.
 	var s := settings.duplicate(); var c := color; var l := look; _unpack(t); settings = s; color = c; look = l
 
-func new_game(level := 0) -> void: reset_profile(); asc = clampi(level, 0, Asc.TOP); fresh = {}; new_world(); save()
 func new_world() -> void:
 	bosses_down = {}; drops.clear(); poi.reset(); Enemies.I.reset(); World.I.reset_props()
 
@@ -159,11 +185,16 @@ func _pack() -> String:
 	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold, "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "hearts": hearts,
 		"stations": stations, "bosses": my_bosses, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "settings": settings})
 
-func has_save() -> bool: return stats.time > 5.0
-
 func load_save() -> void:
-	if not FileAccess.file_exists(SAVE): return
-	_unpack(FileAccess.get_file_as_string(SAVE))
+	var m := Worlds.read(me_file); worlds.open(worlds.dir)
+	if m.is_empty():      # a game from before 0.4.0. Its files are read once and left as they are
+		var old := Worlds.read(SAVE); _person(old); if worlds.all.is_empty(): worlds.import(old, Worlds.read("user://rooms.json"))
+	else: _person(m)
+	var l := worlds.saves(); if not l.is_empty(): open_world(l[0].id)
+
+func _person(d: Dictionary) -> void:      # what is you, in every world
+	if d.get("settings") is Dictionary: for k in settings: settings[k] = d.settings.get(k, settings[k])
+	color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", []))
 
 func _unpack(t: String) -> void:
 	var d = JSON.parse_string(t)
@@ -439,7 +470,7 @@ func _peer_in(id: int) -> void:
 	event(Loc.f("{0} joined", [name_of(id)]), Color("8dffb0"))
 	Net.send_to(id, "build", my_build()); Net.send_to(id, "score", _my_score()); send_look(id)
 	if Net.is_host:
-		Net.send_to(id, "world", [{"tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": poi.opened, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}])
+		Net.send_to(id, "world", [_state()])
 		Net.send_to(id, "items", [drops.items.map(func(o): return [o.p, o.it, o.id])])
 		Enemies.I.sync_to(id)
 
@@ -450,6 +481,7 @@ func _peer_out(id: int) -> void:
 
 func _add_puppet(id: int) -> void:
 	if puppets.has(id) or not Net.peers.has(id): return
+	if worlds.all.has(world): var w: Dictionary = worlds.all[world]; w.pals = ([Net.peers[id].name] + w.pals.filter(func(n): return n != Net.peers[id].name)).slice(0, 5)      # shown on the save
 	var p := Puppet.new(); p.pid = id; p.pname = Net.peers[id].name; p.color = Net.peers[id].color; p.look = Net.peers[id].get("look", [])
 	World.I.get_parent().add_child(p); puppets[id] = p
 
@@ -482,8 +514,8 @@ func _on_world(_f: int, a: Array) -> void:
 
 var _beat := 60.0
 func count_play() -> void:
-	_beat = 60.0; var before: float = _solo.get("stats", {}).get("time", 0.0) if room_key != "" else stats.time
-	Count.say("play", {"m": "practice" if practice else ("solo" if not Net.online else ("host" if Net.is_host else "join")), "old": before > 60.0})
+	_beat = 60.0
+	Count.say("play", {"m": "practice" if practice else ("solo" if not Net.online else ("host" if Net.is_host else "join")), "old": not worlds.saves().is_empty()})
 
 func _process(dt: float) -> void:
 	if not playing or player == null: return

@@ -1,0 +1,53 @@
+class_name Worlds
+extends RefCounted
+## The worlds this player has been in, one small file each. Up to KEEP of them are saves: they stay until somebody picks
+## them to be replaced. Any others are visits, for coming back to the same room within a day.
+##   {id, name, asc, t: last played, kept, code: its last room, pals: names met there, bosses: beaten here, p: your things, w: the state of the world}
+const KEEP := 3
+const VISITS := 6
+const VISIT_KEEP := 86400.0
+const WORTH := 60.0            # seconds played before a world is worth a save
+
+var dir := "user://worlds/"
+var all := {}                  # id -> world
+
+static func new_id() -> String: return OS.get_entropy(8).hex_encode()
+static func now() -> float: return Time.get_unix_time_from_system()
+static func read(path: String) -> Dictionary:
+	var d = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+	return d if d is Dictionary else {}
+static func write(path: String, d: Dictionary) -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f: f.store_string(JSON.stringify(d))
+static func played(d: Dictionary) -> float: return float(d.p.get("stats", {}).get("time", 0.0))
+
+func open(at := dir) -> void:
+	dir = at; all = {}; DirAccess.make_dir_recursive_absolute(dir)
+	for f in DirAccess.get_files_at(dir):
+		if not f.ends_with(".json"): continue
+		var d := read(dir + f); var id := f.trim_suffix(".json")
+		if id.is_valid_filename() and d.get("p") is Dictionary and d.p.has("powers"): all[id] = {"id": id, "name": str(d.get("name", "")), "asc": int(d.get("asc", 0)), "t": float(d.get("t", 0)), "kept": d.get("kept") == true, "code": str(d.get("code", "")), "pals": d.pals if d.get("pals") is Array else [], "bosses": d.bosses if d.get("bosses") is Array else [], "p": d.p, "w": str(d.get("w", ""))}
+
+func saves() -> Array:
+	## The kept ones, latest first.
+	var l := all.values().filter(func(d): return d.kept); l.sort_custom(func(a, b): return a.t > b.t); return l
+func full() -> bool: return saves().size() >= KEEP
+
+func put(id: String, d: Dictionary) -> void:
+	## Writes one world. It becomes a save by itself once it is worth it and there is room.
+	var o: Dictionary = all.get(id, {"id": id, "name": "", "asc": 0, "t": 0.0, "kept": false, "code": "", "pals": [], "bosses": [], "p": {}, "w": ""}); o.merge(d, true); all[id] = o
+	if not o.kept and played(o) > WORTH and not full(): o.kept = true
+	write(dir + id + ".json", o); _tidy(id)
+
+func erase(id: String) -> void:
+	if all.erase(id): DirAccess.remove_absolute(dir + id + ".json")
+
+func _tidy(but: String) -> void:
+	var l := all.values().filter(func(d): return not d.kept and d.id != but); l.sort_custom(func(a, b): return a.t > b.t)
+	for i in l.size(): if i >= VISITS - 1 or now() - l[i].t > VISIT_KEEP: erase(l[i].id)
+
+func import(solo: Dictionary, rooms: Dictionary) -> void:
+	## From before there were worlds: one solo game, and the rooms of the last day.
+	if solo.has("powers") and played({"p": solo}) > WORTH: put(new_id(), {"asc": int(solo.get("asc", 0)), "t": now(), "bosses": solo.get("bosses", {}).keys(), "p": solo})
+	var l := rooms.keys().filter(func(k): return rooms[k] is Dictionary and rooms[k].get("p") is Dictionary and rooms[k].p.has("powers")); l.sort_custom(func(a, b): return float(rooms[a].get("t", 0)) > float(rooms[b].get("t", 0)))
+	for k in l: if played(rooms[k]) > WORTH and not full(): put(new_id(), {"name": str(k), "asc": int(rooms[k].p.get("asc", 0)), "t": float(rooms[k].get("t", 0)), "code": str(k), "bosses": rooms[k].p.get("bosses", {}).keys(), "p": rooms[k].p})

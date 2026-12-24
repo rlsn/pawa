@@ -136,6 +136,7 @@ const wrong = new Map();      // address -> wrong passwords this minute
 const listRooms = () => [...rooms.values()].filter(r => r.listed && r.peers.size).map(r => ({ code: r.code, name: r.name, host: r.peers.get(r.host)?.name || '', players: r.peers.size, max: MAX_PEERS, locked: !!r.pass, asc: r.asc, bosses: r.bosses, v: r.v, min: Math.floor((Date.now() - r.born) / 60000) }));
 const int = (x, lo, hi) => Number.isInteger(x) ? Math.min(Math.max(x, lo), hi) : lo;
 const ver = s => typeof s === 'string' && /^[\w.\-]{1,16}$/.test(s) ? s : '';
+const worldId = s => typeof s === 'string' && /^[a-z0-9]{8,24}$/.test(s) ? s : crypto.randomBytes(8).toString('hex');      // which world is played: the game saves by it. Told to those who join, not in the list
 const near = new Map();      // address -> {n: connections, own: rooms opened}, while there are any
 let sockets = 0;
 function setHost(room, id) { room.host = id; room.since = Date.now(); for (const p of room.peers.values()) p.ws.json({ t: 'host', id }); }
@@ -164,7 +165,7 @@ function attach(ws, from) {
         if (rooms.size >= MAX_ROOMS) return ws.json({ t: 'error', msg: 'The server is full' });
         if (here.own >= MAX_OWN && from !== 'local') return ws.json({ t: 'error', msg: 'Too many rooms from your network. Close one first' });
         code = newCode(); const n = j.new && typeof j.new === 'object' ? j.new : null;
-        room = { code, peers: new Map(), host: 0, since: now, born: now, listed: !!n, name: clean(n?.name, 24) || clean(j.name, 14) || 'Room', pass: cut(str(n?.pass), 32), asc: int(n?.asc, 0, 10), bosses: [], v: ver(j.ver), owner: here, from };      // listed once somebody is in it, further down
+        room = { code, peers: new Map(), host: 0, since: now, born: now, listed: !!n, name: clean(n?.name, 24) || clean(j.name, 14) || 'Room', pass: cut(str(n?.pass), 32), asc: int(n?.asc, 0, 10), world: worldId(n?.world), bosses: [], v: ver(j.ver), owner: here, from };      // listed once somebody is in it, further down
       } else room = rooms.get(code);
       const no = msg => { room = null; ws.json({ t: 'error', msg }); };
       if (ver(j.ver) !== room.v) return no('That room runs another version of the game. Reload the page and try again');
@@ -179,7 +180,7 @@ function attach(ws, from) {
       clearTimeout(hello);
       me = { id, ws, name: clean(j.name, 14) || 'Player', color: Number.isInteger(j.color) ? Math.abs(j.color) % 12 : 0, last: now }; ws.max = MAX_MSG;
       const others = [...room.peers.values()]; room.peers.set(id, me); if (fresh) { room.host = id; rooms.set(code, room); here.own++; }
-      ws.json({ t: 'welcome', id, host: room.host, room: code, name: room.name, asc: room.asc, locked: !!room.pass, peers: others.map(p => ({ id: p.id, name: p.name, color: p.color })) });
+      ws.json({ t: 'welcome', id, host: room.host, room: code, name: room.name, asc: room.asc, world: room.world, locked: !!room.pass, peers: others.map(p => ({ id: p.id, name: p.name, color: p.color })) });
       for (const p of others) p.ws.json({ t: 'in', id, name: me.name, color: me.color });
       return;
     }

@@ -2,7 +2,7 @@ class_name MenuUi
 extends Scr
 ## Title and pause share one idea: the options are stops on a line, and a train sits at the one you mean.
 var mode := "title"             # title | pause
-var side := ""                  # "" | settings | join | host | new
+var side := ""                  # "" | saves | settings | join | host | new | keep
 var status := ""; var status_bad := false
 var name_in: LineEdit; var code_in: LineEdit
 var train := 0.0; var pick := 0
@@ -26,13 +26,13 @@ func relang() -> void: lobby.relang(); Kit.style_edit(name_in); Kit.style_edit(c
 func open(m: String) -> void: mode = m; side = ""; status = "" if m == "pause" else status; show_up(); relang()
 func close() -> void: visible = false; side = ""
 
-func _multi() -> void: _side("" if side == "host" else "join")      # hosting is a page of the same stop
+func _multi() -> void: _side("" if side == "host" and lobby.from == "" else "join")      # hosting is a page of the same stop
 func stops() -> Array:
 	## [id, label, detail, callback]
 	if mode == "title":
-		var s: Dictionary = Game.stats; var old: bool = s.time > 60.0
-		var l := [["solo", "Continue" if old else "Play solo", Loc.f("{0} of {1} bosses   {2} min", [Game.main_count(Game.my_bosses), Geo.ARENAS.size(), int(s.time / 60.0)]) if old else Loc.t("The whole world, just you"), func(): ui.go("solo", "")]]
-		l.append(["new", "New game", Loc.t("Start over at the ascension level you choose") if old else Loc.t("Choose how hard it is, from 0 to 10"), func(): _side("new")])
+		var sv: Array = Game.worlds.saves(); var old := not sv.is_empty()
+		var l := [["saves", "Continue", Lobby.title_of(sv[0]) + "   " + Lobby.progress(sv[0]), func(): _side("saves")] if old else ["solo", "Play solo", Loc.t("The whole world, just you"), func(): Game.new_game(); ui.go("solo", "")]]
+		l.append(["new", "New game", Loc.t("Choose how hard it is, from 0 to 10"), func(): _side("new")])
 		l.append_array([
 			["join", "Multiplayer", Loc.t("Find a room, open your own, or type a code"), func(): _multi()],
 			["museum", "Museum", Loc.t("Every monster, module and potential, up close"), func(): ui.open_museum()],
@@ -46,7 +46,8 @@ func stops() -> Array:
 	a.append(["unstuck", "Unstuck", Loc.t("Back to the last safe place"), func(): ui.close_all(); Game.player.respawn()])
 	if Game.practice: a.append(["wx", "Change the weather", Loc.f("Now: {0}", [Loc.t(Weather.K[Weather.I.here].n)]), func(): var l := Weather.K.keys(); Weather.I.set_all(l[(l.find(Weather.I.here) + 1) % l.size()])])
 	if Game.practice: a.append(["quit", "Leave the practice room", Loc.t("Back to the museum. Nothing here is saved"), func(): ui.on_quit.call()]); return a
-	a.append(["quit", "Save and quit", Loc.t("Rejoin while the room is open to keep your things") if Net.online else Loc.t("Back to the title screen"), func(): ui.on_quit.call()])
+	if Game.unsaved(): a.append(["keep", "Save this world", Loc.t("All 3 saves are in use. Choose one to replace"), func(): _side("keep")])
+	a.append(["quit", "Quit" if Game.unsaved() else "Save and quit", (Loc.t("Not saved. Your things wait for a day, if the room stays open") if Game.unsaved() else Loc.t("Continue later, alone or with friends")) if Net.online else Loc.t("Back to the title screen"), func(): ui.on_quit.call()])
 	return a
 
 func _side(s: String) -> void: counted = Count.on(); side = "" if side == s else s; side_t = 0.0; status = ""; lobby.opened(side)
@@ -68,7 +69,7 @@ func _draw() -> void:
 		Kit.text(self, Vector2(138, 156), Loc.f("Room {0}. The world keeps going while you read this.", [Net.room]) if Net.online else Loc.t("Time has stopped. Take a breath."), 18, Kit.SUN if Net.online else Kit.DIM, "bold", 0, 560, 4)
 	for i in list.size():
 		var it: Array = list[i]; var k := rise(0.05 + i * 0.045); var p := Vector2(X, y0 + i * gap); var r := Rect2(p.x + 18, p.y - gap * 0.5, 440, gap)
-		var h := hot(it[0], r, it[3]); var on: bool = side == it[0] or side == "host" and it[0] == "join"; var lift := maxf(h, 1.0 if on else 0.0)
+		var h := hot(it[0], r, it[3]); var on: bool = side == it[0] or side == "host" and it[0] == ("saves" if lobby.from != "" else "join"); var lift := maxf(h, 1.0 if on else 0.0)
 		Kit.stop(self, p, 9.0 + 3.0 * lift, Kit.HOT, 0.0)
 		var tx := p.x + 42 + lift * 12.0 - (1.0 - k) * 60.0; var two: bool = it[2] != "" and gap > 52.0
 		Kit.text(self, Vector2(tx, p.y + (4 if two else 11)), Loc.t(it[1]), 31, Color(Color.WHITE.lerp(Kit.SUN, lift), k), "head", 0, 420, 8)
