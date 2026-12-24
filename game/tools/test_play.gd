@@ -353,7 +353,7 @@ func _pack(o: Vector3, n: int) -> void:
 	await ticks(3)
 
 var blows := 0; var healed := 0.0      # hits of the last _shoot, and what it gave back
-func _shoot(o: Vector3, row: Array, times: int, crit := -9.0) -> float:
+func _shoot(o: Vector3, row: Array, times: int, crit := -9.0, dm := 1.0) -> float:
 	## Average damage of one cast at what stands there. Nobody is lucky here: no criticals, unless asked for.
 	var got := [0.0]; blows = 0; healed = 0.0; P.max_hp = 90000.0; P.hp = 1000.0; P.hurt_t = 0.0
 	var count := func(f: int, a: Array) -> void:
@@ -361,7 +361,7 @@ func _shoot(o: Vector3, row: Array, times: int, crit := -9.0) -> float:
 		Enemies.I._on_hit(f, a)
 	Net.on("ehit", count)
 	for i in times:
-		var from := o + Vector3(0, 1.4, -0.55); var c := Player.ctx([0, [], from, Vector3.FORWARD, i, 1.0, 1.0, 1.0, 0.0, crit], true, P); Combat.I.cast(c, tree(row), from, (Enemies.I.units[0].center() - from).normalized())
+		var from := o + Vector3(0, 1.4, -0.55); var c := Player.ctx([0, [], from, Vector3.FORWARD, i, dm, 1.0, 1.0, 0.0, crit], true, P); Combat.I.cast(c, tree(row), from, (Enemies.I.units[0].center() - from).normalized())
 		for w in 420:
 			P.velocity = Vector3.ZERO; P.global_position = o + Vector3(0, 0.1, 0); P.hurt_t = 0.0; await get_tree().physics_frame      # no healing by itself
 			if w > 12 and Combat.I.projs.is_empty() and Combat.I.zones.is_empty() and Combat.I.teles.is_empty(): break
@@ -386,6 +386,14 @@ func _promise(o: Vector3) -> void:
 		if absf(one - e.dmg) > maxf(e.dmg, one) * 0.25 + 1.0: off.append([row, "one", e.dmg, one])
 		if absf(five - e.pack) > maxf(e.pack, five) * 0.35 + 1.0: off.append([row, "five", e.pack, five])
 	print("  promised/real for one and for five: ", ", ".join(table)); check("E3 the numbers hold in a fight %s" % [off if off else ""], off.is_empty())
+
+func _heavy(o: Vector3) -> void:
+	## The same for hits far above the limit, where every part of a shot meets it on its own.
+	var off := []; var table := []
+	for row in [["rocket"], ["split", "rocket"], ["halflife", "fire"], ["heartwood", "fire"], ["nuke"], ["orbital"], ["m_boom", "orbital"], ["halflife", "orbital"], ["chain", "spark"]]:
+		var e := Power.estimate(tree(row), {"dm": 20.0, "crit": -9.0}); await _pack(o, 1); var one := await _shoot(o, row, 2, -9.0, 20.0); table.append("%s %d/%d" % ["+".join(row), e.dmg, one])
+		if absf(one - e.dmg) > maxf(e.dmg, one) * 0.25: off.append([row, e.dmg, one])
+	print("  promised/real when it is heavy: ", ", ".join(table)); check("E3 and for very heavy hits %s" % [off if off else ""], off.is_empty())
 
 func _volley(row: Array, secs: float, at: Vector3 = Vector3.INF) -> void:
 	Game.powers[1].set_slots([]); var p: Power = Game.powers[0]; p.set_pot(Mods.starter_potential(false)); p.set_slots(row); p.mana = p.pot.mana; Game.touch(); Game.lab_reset(); P.bot = {"fire0": true}; var g := P.global_position
@@ -485,7 +493,7 @@ func _told() -> Array: return Fx.I.numbers.filter(func(n): return n.word).map(fu
 
 func s_common() -> void:
 	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4)
-	await _shots_do(o); await _marks_show(o); await _says(o); await _bosses_too(o)
+	await _shots_do(o); await _marks_show(o); await _says(o); await _bosses_too(o); await _heavy(o)
 
 func _shots_do(o: Vector3) -> void:
 	var from := o + Vector3(0, 1.4, 0); var far := P.global_position

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.2
+
+- Fixed: the delay and recharge shown on a power left out what its modules add or take off. Now they are the real waits, green when shorter than the potential alone and orange when longer. The arc at the crosshair also shows long delays, not only the recharge.
+- Fixed: when you sent THE ALGORITHM's copy of your build back at it, the embers of Fireworks and the icicles of Sixteen Degrees hit it far too hard. Lasers and lightning sent back by a mirror shield now count like every other shot sent back.
+- Fixed: burning or poisoned ground from monsters could hurt more than it should where two patches met, and weather was too weak at high Ascension.
+- Fixed: a hit from a friend no longer makes you safe from monsters for a moment.
+- Legacy Code follows the rule for more than 10 shots as well.
+- The power editor is more precise for very heavy hits, and says when a hit is so big that more damage adds less and less.
+
 ## 0.5.1
 
 - The world keeps up with you. What you can build grows by multiplying, but monsters and bosses only grew by adding, so late fights were over in seconds. Their health now rises steeply with every level. Monsters in the first region are much as before, bosses are tougher from the start. THE ALGORITHM has about 600,000 HP instead of about 36,000. An excellent build can still end a fight in one go, but you will not see many of those.

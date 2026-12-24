@@ -190,6 +190,15 @@ func _init() -> void:
 	# estimates
 	p = pw(["spark", "spark"], {"mana": 60, "regen": 10, "rech": 0.3}); var dry := p.sustained().dmg as float
 	ok("a dry pool sustains less than the ideal round", [dry > 0.0, dry < 70.0], [true, true])
+	# the waits the panel shows are the ones you get, modules included
+	for row in [["spark"], ["nuke"], ["quick", "spark"], ["fire", "nail", "saw"], ["x2", "spark", "nail", "rocket"]]:
+		p = pw(row); var waits := []; var last := 0.0; var told := p.clock(); var q := pw(row)
+		for _k in 12:
+			q.cast(); waits.append(q.wait_cast); last = q.wait_rech
+			if q._fresh: break
+			q.tick(9.0)
+		ok("the waits shown are the real ones: %s" % [row], told, [waits.min(), waits.max(), last])
+	ok("a module that takes long shows", pw(["nuke"]).clock()[1] > 0.11 or pw(["nuke"]).clock()[2] > 0.51, true)
 	p = pw(["heal"]); ok("healing is not damage", [p.sustained().dmg, p.sustained().heal > 0.0], [0.0, true])
 	p = pw(["drone"]); ok("a drone counts every zap", Power.estimate(p.cast()).dmg > 200.0, true)
 	p = pw(["dmg", "spark", "nail", "ball"], {"shuffle": true}); ok("shuffled estimate is stable", p.sustained().dmg, pw(["dmg", "spark", "nail", "ball"], {"shuffle": true}).sustained().dmg)

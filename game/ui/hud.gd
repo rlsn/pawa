@@ -190,10 +190,10 @@ func _cross(S: Vector2, p: Player) -> void:
 		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]: draw_line(c + d * r * 0.72, c + d * (r * 0.72 + 7), Color(col, k), 3.2, true)
 	if touch_t < 0.25 and hit_t > 0.16: draw_arc(c, 15.0, 0, TAU, 28, Color(touch_c, 1.0 - touch_t / 0.25), 2.6, true)      # soaked, oiled or pushed, not hurt
 	if p.dodge_t > 0.0: draw_arc(c, 23.0, 0, TAU, 40, Color(Kit.ICE, 0.95), 3.0, true)      # nothing can hit you for as long as this is there
-	for i in 2:       # recharge arcs hug the crosshair
-		var pw: Power = Game.powers[i]
-		if pw.wait_rech > 0.05:
-			var f := 1.0 - pw.wait_rech / pw.rech_total; var a0 := PI * 0.5 if i == 0 else -PI * 0.5
+	for i in 2:       # arcs hug the crosshair until the power is ready: while it recharges, or after a cast with a long delay
+		var pw: Power = Game.powers[i]; var left := maxf(pw.wait_cast, pw.wait_rech)
+		if pw.wait_rech > 0.05 or left > 0.05 and pw.wait_all >= 0.4:
+			var f := 1.0 - left / pw.wait_all; var a0 := PI * 0.5 if i == 0 else -PI * 0.5
 			draw_arc(c, 31, a0 + 0.3, a0 + 0.3 + (PI - 0.6) * f, 18, Color(Kit.SUN, 0.85), 3.4, true)
 
 func _down(S: Vector2, p: Player) -> void:

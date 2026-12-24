@@ -129,8 +129,9 @@ func _friends(dock: float) -> void:
 	if not pk.is_empty(): h += 34.0 + ceili(pk.size() / float(per + 1)) * 40.0
 	var r := Rect2(x, clampf(c.position.y, 10.0, maxf(size.y - h - 10.0, 10.0)), w, h); Kit.plate(self, r, col, Color(Kit.PANEL, 0.95), 12); areas.append([r, "friendbox", 0]); Kit.text(self, r.position + Vector2(24, 32), Loc.f("{0}'s powers", [Game.name_of(friend)]), 20, Color.WHITE, "head", 0, w - 40); var y := r.position.y + 46.0
 	for i in ps.size():
+		if not ps[i].has("rech"): ps[i]["rech"] = Power.new(ps[i].pot, ps[i].slots).clock()[2]
 		var pot: Dictionary = ps[i].pot; var rc: Color = Mods.RARITY_COLOR[clampi(int(pot.rar), 0, 5)]; var q := Rect2(r.position.x + 24, y, 40, 40); var on := _hot(q) and drag.is_empty(); Kit.box(self, q, Color("241a52"), Kit.q(rc.lerp(Color.WHITE, 0.7 if on else 0.0)), 2, 10); draw_texture_rect(Icons.tex(Icons.pot(pot)), q.grow(-5), false); if on: tip = {"pot": pot, "by": r}
-		Kit.key(self, q.position + Vector2(-9, 4), "LMB" if i == 0 else "RMB"); Kit.text(self, Vector2(q.end.x + 12, y + 18), Loc.pot(str(pot.name)), 17, rc.lightened(0.15), "head", 0, w - 100); Kit.text(self, Vector2(q.end.x + 12, y + 36), "%s %d   %s %d   %s %.2f s" % [Loc.t("Slots"), pot.cap, Loc.t("Mana"), pot.mana, Loc.t("Recharge"), pot.rech], 12, Kit.DIM, "bold", 0, w - 100); y += 48
+		Kit.key(self, q.position + Vector2(-9, 4), "LMB" if i == 0 else "RMB"); Kit.text(self, Vector2(q.end.x + 12, y + 18), Loc.pot(str(pot.name)), 17, rc.lightened(0.15), "head", 0, w - 100); Kit.text(self, Vector2(q.end.x + 12, y + 36), "%s %d   %s %d   %s %.2f s" % [Loc.t("Slots"), pot.cap, Loc.t("Mana"), pot.mana, Loc.t("Recharge"), ps[i].rech], 12, Kit.DIM, "bold", 0, w - 100); y += 48
 		var sl: Array = ps[i].slots
 		for k in sl.size(): var t := Rect2(r.position.x + 24 + (k % per) * 45.0, y + int(k / float(per)) * 45.0, 40, 40); var o: bool = sl[k] != "" and _hot(t) and drag.is_empty(); Kit.tile(self, t, sl[k], 1.0 if o else 0.0); if o: tip = {"id": sl[k], "by": r}
 		y += ceili(maxi(sl.size(), 1) / float(per)) * 45.0 + 14.0
@@ -233,10 +234,11 @@ func _more(i: int, r: Rect2) -> void:
 	Kit.box(self, b, Kit.q(Color(Kit.VIO, 0.12 + 0.4 * h + (0.2 if on else 0.0))), Color(0, 0, 0, 0), 0, 7); Kit.key(self, b.position + Vector2(5, 12.5), "H", 1.0, 12); Kit.text(self, b.position + Vector2(38, 18), t, 14, Color.WHITE, "bold", 0, tw); areas.append([b, "why", i])
 
 func _attributes(pw: Power, p: Vector2, room: float) -> void:
-	## The numbers of the potential that you plan around. The rest is on its own card.
-	var pot := pw.pot; var x := p.x; var l := [["Mana", str(pot.mana)], ["Regen", str(pot.regen)], ["Cast delay", "%.2f s" % pot.delay], ["Recharge", "%.2f s" % pot.rech]]
+	## The numbers you plan around, the waits with everything the modules add or take off: green when shorter than the potential alone, orange when longer. The potential's own are on its card.
+	var pot := pw.pot; var x := p.x; var t := pw.clock(); var tint := func(lo: float, hi: float, own: float) -> Color: return Color("ffb37a") if hi > own + 0.005 else (Kit.MINT if lo < own - 0.005 else Color.WHITE)
+	var l := [["Mana", str(pot.mana), Color.WHITE], ["Regen", str(pot.regen), Color.WHITE], ["Cast delay", ("%.2f s" % t[0]) if t[1] - t[0] < 0.005 else "%.2f-%.2f s" % [t[0], t[1]], tint.call(t[0], t[1], pot.delay)], ["Recharge", "%.2f s" % t[2], tint.call(t[2], t[2], pot.rech)]]
 	var small := 0; while small < 3 and l.reduce(func(n, q): return n + Kit.width(Loc.t(q[0]), 13 - small, "bold") + Kit.width(q[1], 15 - small, "num") + 14.0, 0.0) > room: small += 1
-	for q in l: x += Kit.text(self, Vector2(x, p.y), Loc.t(q[0]), 13 - small, Kit.DIM, "bold") + 4.0; x += Kit.text(self, Vector2(x, p.y), q[1], 15 - small, Color.WHITE, "num") + 10.0
+	for q in l: x += Kit.text(self, Vector2(x, p.y), Loc.t(q[0]), 13 - small, Kit.DIM, "bold") + 4.0; x += Kit.text(self, Vector2(x, p.y), q[1], 15 - small, q[2], "num") + 10.0
 
 static func _lanes(g: Dictionary) -> int:
 	## Rows a cast needs below its own line: one for each copy, four at most, and one for a whole copied group.

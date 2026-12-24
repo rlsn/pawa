@@ -323,7 +323,7 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 			if cp.distance_to(pc) < 0.85: Game.player.hurt(p.dmg, p.el, dir * p.kb, c.src)
 		if wall:
 			last = to; _beam(p, from, to); _stopped(to, wall)
-			if wall.mirror and is_instance_valid(c.src): Fx.beam(to, c.src.center(), Color("ffe27a"), 0.34, 0.16); if c.src is Enemy: raw_damage(c.src, p.dmg * 2.2, p.el, (c.src.center() - to).normalized() * p.kb, c.src.center(), wall.c)
+			if wall.mirror and is_instance_valid(c.src): Fx.beam(to, c.src.center(), Color("ffe27a"), 0.34, 0.16); if c.src is Enemy: raw_damage(c.src, minf(p.dmg / maxf(c.dm, 0.1) * 1.6, 160.0 / c.get("copy", 1)), p.el, (c.src.center() - to).normalized() * p.kb, c.src.center(), world(wall.c))      # like _bounce_back()
 			return
 		if h.is_empty():
 			last = to; _beam(p, from, to); ended = true; break
@@ -579,7 +579,7 @@ func _bounce_back(p: Proj, z: Zone) -> void:
 	p.vel = ((from.center() - p.pos).normalized() if is_instance_valid(from) else -p.vel.normalized()) * sp * (1.25 if z.c.team == 0 else 0.7)
 	if z.c.team == 0:      # the last boss shoots your own build at you, so what one cast can do is limited, however many shots it has
 		var k: float = maxf(p.c.dm, 0.1); var most: float = 100.0 / p.c.get("copy", 1); var f: float = 1.6 / k * minf(1.0, most * k / maxf(p.dmg + p.xd, 0.01)); p.dmg *= f; p.xd *= f
-		if p.c.has("copy"): p.split = 0; p.fl &= ~Mods.F_COPY
+		if p.c.has("copy"): p.split = 0; p.fl &= ~(Mods.F_COPY | Mods.F_ROOT); p.m = p.m.duplicate(); p.m["dmul"] = p.m.get("dmul", 1.0) * f * k * 0.12      # its embers and icicles are many, and come on top
 	else: p.dmg *= 0.45; p.xd *= 0.45
 	p.c = world(z.c); p.look = Vector3.ZERO; p.start = Vector3.ZERO; p.hit.clear(); p.age = 0.0; p.sub = null; p.trig = 0; p.home = 0.0; p.fl &= ~(Mods.F_BOOMER | Mods.F_ORBIT)
 	p.col = Color("ffe27a") if z.c.team == 0 else Color("ff5a4a")
@@ -815,12 +815,12 @@ func prop_boom(pos: Vector3, r: float, dmg: float, by: int) -> void:
 const LEFT := 0.75             # see world()
 const ZCOL := {"fire": Color("ff7a2f"), "tox": Color("8fe03a"), "oil": Color("4a3a1e"), "wet": Color("3f9ae8"), "ice": Color("a8ecff"), "heal": Color("6dff94"), "shield": Color("6ab8ff"), "slow": Color("b793ff")}
 func add_zone(kind: String, pos: Vector3, r: float, ttl: float, dmg: float, by := 0, c := {}, steal := 0.0) -> void:
+	if c.get("team", 0) == 1 and c.get("src") != null: dmg = minf(dmg, 20.0 * c.dm)      # it gets past the limit on single hits. Weather keeps its own strength
 	for z in zones:
 		var d := z.pos.distance_to(pos)
-		if z.kind == kind and d < maxf(z.r, r) * 0.55 and kind not in ["shield", "slow", "heal"] and z.c.get("team", 0) == c.get("team", 0) and z.c.get("src") == c.get("src") and z.c.has("world") == c.has("world"):      # never mine with theirs, and see world()
+		if z.kind == kind and d < maxf(z.r, r) * 0.55 and kind not in ["shield", "slow", "heal"] and z.c.get("team", 0) == c.get("team", 0) and z.c.get("src") == c.get("src") and z.c.get("world", 0.0) == c.get("world", 0.0):      # never mine with theirs, and see world()
 			z.dmg = maxf(z.dmg, dmg); z.ttl = maxf(z.ttl, ttl); z.life = maxf(z.life, ttl); z.r = maxf(z.r, r); z.steal = maxf(z.steal, steal); return
 	if c.is_empty(): c = {"team": 0, "auth": by == Net.my_id, "src": null, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new()}
-	if c.team == 1: dmg = minf(dmg, 20.0 * c.dm)      # it gets past the limit on single hits
 	if zones.size() > 44: zones[0].node.queue_free(); zones.pop_front()
 	var z := Zone.new()
 	z.kind = kind; z.pos = pos; z.r = r; z.ttl = ttl; z.life = ttl; z.dmg = dmg; z.c = c; z.steal = steal

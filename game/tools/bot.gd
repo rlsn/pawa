@@ -501,15 +501,16 @@ func s_ramp() -> void:
 func s_parry() -> void:
 	## The last boss shoots your own build at you, and you send it back. Then the limits on what lies on the ground.
 	Enemies.I.paused = true; Enemies.I.clear(); var ar: Dictionary = Geo.ARENAS.filter(func(a): return a.boss == "algorithm")[0]; Weather.I.change(ar.b, "clear", 900.0); go(ar.p.x, ar.p.y + 16.0, 1.0); await wait(0.4)
-	equip(0, ["dmg", "dmg", "dmg", "dmg2", "dmg3", "pulse"]); equip(1, ["dmg", "dmg", "dmg", "dmg2", "dmg3", "pulse"]); P.god = true
+	P.god = true
 	var b: Boss = Enemies.I.spawn("boss:algorithm", Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y), 10.0); await wait(2.4)
-	for sh in [false, true]:
+	for row in [[], ["pulse"], ["sixteen", "heartwood", "fworks"], ["laser"]]:
+		var sh: bool = not row.is_empty(); for k in 2: equip(k, ["dmg", "dmg", "dmg", "dmg2", "dmg3"] + (row if sh else ["pulse"]))
 		b.queue.clear(); b.act_cd = 99.0; b.hp = b.maxhp; Combat.I.projs.clear(); b._a_mirror(); b.act_cd = 99.0; var t := 0.0; var back := 0; var seen := {}
 		while t < 4.6:
 			if sh and Combat.I.zones.filter(func(z): return z.mirror).is_empty() and t > 0.4: var c := Player.ctx([0, [], P.center(), Vector3.UP, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P); Combat.I.add_zone("shield", P.center(), 3.0, 5.0, 0, 0, c); Combat.I.zones[-1].mirror = true
 			for p in Combat.I.projs: if p.c.team == 0 and not seen.has(p): seen[p] = true; back += 1
 			b.act_cd = 99.0; await get_tree().process_frame; t += get_process_delta_time()
-		var lost := (b.maxhp - b.hp) / b.maxhp; print("  sent back %d, the boss lost %.1f%%" % [back, lost * 100]); if sh: check("a parried volley hurts, but does not end the fight", back > 3 and lost > 0.02 and lost < 0.4)
+		var lost := (b.maxhp - b.hp) / b.maxhp; print("  %s: sent back %d, the boss lost %.1f%%" % [row, back, lost * 100]); if sh: check("a parried volley of %s hurts, but does not end the fight (%.1f%%)" % [row[-1], lost * 100], (back > 3 or row[-1] == "laser") and lost > 0.02 and lost < 0.4)
 		if sh: await snap()
 		for z in Combat.I.zones: z.ttl = 0.0
 	Enemies.I.clear(); await wait(0.4); var c := Player.ctx([0, [], P.center(), Vector3.UP, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P); var at := P.global_position + Vector3(0, 0, -14)
