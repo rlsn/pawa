@@ -90,11 +90,11 @@ func _draw() -> void:
 	var ct := Loc.t("Close"); var cx := D.end.x - 20.0 - Kit.width(ct, 15, "bold")
 	var ek := Game.key_name("build"); cx -= maxf(Kit.width(ek, 15, "num") - 12.0, 0.0); Kit.text(self, Vector2(D.end.x - 20.0, 31), ct, 15, Color.WHITE, "bold", 2); Kit.key(self, Vector2(cx - 34, 26), ek); areas.append([Rect2(cx - 38, 6, D.end.x - cx + 30, 38), "close", 0])
 	cx = _more(cx - 56.0)
-	if _carrying() and not Game.practice: var gt := Kit.num(Game.gold); var gw := Kit.text(self, Vector2(cx, 33), gt, 21, Kit.SUN, "num", 2); draw_texture_rect(Icons.tex("coin"), Rect2(cx - 28 - gw, 15, 22, 22), false); cx -= gw + 44.0      # what scrapping it would add to
-	var wx := x + 4.0; wx += _weather(Vector2(wx, 6)) + 10.0
+	var gt := Kit.num(Game.gold); var gw := Kit.text(self, Vector2(cx, 33), gt, 21, Kit.SUN, "num", 2); draw_texture_rect(Icons.tex("coin"), Rect2(cx - 28 - gw, 15, 22, 22), false); cx -= gw + 44.0
+	var wx := x + 4.0; wx += _weather(Vector2(wx, 6), cx - wx) + 10.0
 	if calm:
 		var st := Loc.t("Paused"); var stw := minf(Kit.width(st, 14, "bold"), cx - wx - 40.0)
-		if stw > 12.0:
+		if stw > 12.0:      # the weather goes first
 			Kit.box(self, Rect2(wx, 13, stw + 36, 26), Color(Kit.SUN, 0.2), Kit.SUN, 2, 13); for k in 2: draw_rect(Rect2(wx + 10 + k * 6, 20, 3.5, 12), Kit.SUN)
 			Kit.text(self, Vector2(wx + 26, 31), st, 14, Color.WHITE, "bold", 0, stw)
 	var ph := clampf((S.y - 78.0 - 290.0) * 0.5, 146.0, 224.0 if Game.settings.explain else 176.0)
@@ -135,14 +135,15 @@ func _draw() -> void:
 		else: Kit.tile(self, r, drag.id, 1.0)
 	elif not tip.is_empty() and drag.is_empty() and (calm or still < 2.0 or Game.player.velocity.length() < 1.0): _tooltip(S, D.position.x)      # walking with an idle mouse: give the view back
 
-func _weather(p: Vector2) -> float:
-	## The weather outside, with the ring running down. Hover for what it does. A clear sky changes nothing about a build. Returns its width.
-	var W := Weather.I; var b := W.at_biome; if b < 0 or W.kind[b] == "clear": return 0.0
-	var k: String = W.kind[b]; var d: Dictionary = Weather.K[k]; var q := Rect2(p, Vector2(40, 36)); var on := _hot(q) and drag.is_empty(); var h := _hv("wx", on); var c := q.get_center()
+func _weather(p: Vector2, room: float) -> float:
+	## The weather outside, with the ring running down. Hover for what it does. Returns its width.
+	var W := Weather.I; var b := W.at_biome; if b < 0: return 0.0
+	var k: String = W.kind[b]; var d: Dictionary = Weather.K[k]; var n := Loc.t(d.n); var w := 40.0 if calm or Kit.width(n, 12, "bold") > room - 52.0 else minf(52.0 + Kit.width(n, 15, "bold"), room); var q := Rect2(p, Vector2(w, 36)); var on := _hot(q) and drag.is_empty(); var h := _hv("wx", on); var c := p + Vector2(19, 18)
 	Kit.box(self, q, Kit.q(Color(Color("241a52").lerp(d.c.darkened(0.6), h), 0.9)), Kit.q(Color(d.c, 0.25 + 0.75 * h)), 2, 18); draw_texture_rect(Icons.tex("w_" + k), Rect2(c - Vector2(11, 11), Vector2(22, 22)), false)
 	if W.left[b] < 1e5: draw_arc(c, 15, -PI * 0.5, -PI * 0.5 + TAU * clampf(W.left[b] / 120.0, 0.0, 1.0), 32, d.c, 2.5, true)      # the practice room keeps what you chose
+	if w > 41.0: Kit.text(self, p + Vector2(40, 23), n, 15, d.c.lightened(0.35), "bold", 0, w - 52.0)
 	if on: tip = {"wx": k, "left": W.left[b], "next": W.next[b]}
-	return q.size.x
+	return w
 
 func _friends(dock: float) -> void:
 	## Name cards open into what that player carries. One at a time.
@@ -439,16 +440,14 @@ func _why(dock: float, S: Vector2) -> void:
 
 func _shelf(r: Rect2) -> void:
 	Kit.box(self, r, Color(Kit.PANEL, 0.9), Color(0, 0, 0, 0), 0, 12); areas.append([r, "shelf", 0])
-	var tabs := Game.practice; var nt := 10 if tabs else 0; if not tabs: filter = -1      # the bag lies there sorted and whole. All there is in the practice room does not
-	var top := 48.0 if tabs else 12.0
+	var nt := 10 if Game.practice else 8; if filter > CORES and not Game.practice: filter = -1
 	var names := range(nt).map(func(k): return Loc.t(TABS[k] if k < 7 else ["Potentials", "Perks", "Targets"][k - 7])); var ws := names.map(func(t): return Kit.width(t, 13, "bold")); var room: float = (r.size.x - 24 - 35 - (nt - 1) * 5 - ws.reduce(func(a, b): return a + b, 0.0)) / nt; var tx := r.position.x + 12.0
 	for k in nt:
 		var tw: float = maxf(ws[k] + room, 20.0); var q := Rect2(tx, r.position.y + 10, tw, 28); tx += tw + 5; var on := filter == k - 1; var c: Color = Color.WHITE if k == 0 else (Mods.TYPE_COLOR[k - 1] if k < 7 else [Kit.VIO.lightened(0.2), Kit.SUN, Kit.HOT][k - 7]); var h := _hv("f%d" % k, _hot(q))
 		Kit.box(self, q, Kit.q(c if on else Color(c, 0.14 + 0.2 * h)), Color(0, 0, 0, 0), 0, 7); Kit.text(self, q.get_center() + Vector2(0, 5), names[k], 13, Kit.INK if on else c.lightened(0.35), "bold", 1, tw - 2); areas.append([q, "filter", k - 1])
-	if tabs: var lens := Rect2(r.end.x - 42, r.position.y + 10, 30, 28); seek.button(self, lens, _hv("lens", _hot(lens))); areas.append([lens, "lens", 0])
-	var low := 0.0
-	if seek.on: var sf := Rect2(r.position + Vector2(12, top - 2), Vector2(r.size.x - 24, 30)); seek.put(sf); areas.append([sf, "seek", 0]); low = 38.0
-	var tight := Game.bag_used() >= Game.BAG; var full := Rect2(r.position + Vector2(12, top), Vector2(r.size.x - 30, r.size.y - top - (62.0 if Game.practice else (74.0 if tight else 52.0)))); var grid := full.grow_individual(0, -low, 0, 0); var per := maxi(int((grid.size.x + 6) / 52.0), 1); var sz := (grid.size.x + 6) / per - 6.0; var step := Vector2(sz + 6, sz + 6)
+	var lens := Rect2(r.end.x - 42, r.position.y + 10, 30, 28); seek.button(self, lens, _hv("lens", _hot(lens))); areas.append([lens, "lens", 0]); var low := 0.0
+	if seek.on: var sf := Rect2(r.position + Vector2(12, 46), Vector2(r.size.x - 24, 30)); seek.put(sf); areas.append([sf, "seek", 0]); low = 38.0
+	var tight := Game.bag_used() >= Game.BAG; var full := Rect2(r.position + Vector2(12, 48), Vector2(r.size.x - 30, r.size.y - 48 - (62.0 if Game.practice else (74.0 if tight else 52.0)))); var grid := full.grow_individual(0, -low, 0, 0); var per := maxi(int((grid.size.x + 6) / 52.0), 1); var sz := (grid.size.x + 6) / per - 6.0; var step := Vector2(sz + 6, sz + 6)
 	if not Game.practice:      # every place of the bag in view, as large as that allows. In a very low window it scrolls
 		var best := 0.0
 		for k in range(8, 15): var q := minf((full.size.x + 6) / k, (full.size.y + 6) / ceili(Game.BAG / float(k))) - 6.0; if q > best + 0.5: best = q; per = k
@@ -481,15 +480,15 @@ func _shelf(r: Rect2) -> void:
 			areas.append([q, ["pack", "sweep", "immortal"][i], 0])
 		return
 	if tight: Kit.text(self, Vector2(r.position.x + 14 + Kit.text(self, Vector2(r.position.x + 14, r.end.y - 50), "%d / %d" % [Game.bag_used(), Game.BAG], 15, Kit.RED, "num") + 10.0, r.end.y - 50), Loc.t("Full. New finds stay on the ground."), 13, Kit.RED.lightened(0.3), "body", 0, r.size.x - 100)
-	# only what can be done right now
-	if can_undo():
+	var can := can_undo()
+	if can:
 		var uq := Rect2(r.end.x - 12 - 128, r.end.y - 40, 128, 30); var uh := _hv("undo", _hot(uq)); Kit.box(self, uq, Color(1, 1, 1, 0.06 + 0.16 * uh), Kit.q(Color(1, 1, 1, 0.3 + 0.6 * uh)), 2, 8); areas.append([uq, "undo", 0])
 		var uk := Kit.key(self, uq.position + Vector2(8, 15), "Z", 1.0, 13); Kit.text(self, Vector2(uq.position.x + uk + 16, uq.position.y + 20), Loc.t("Undo"), 14, Color.WHITE, "bold", 0, 128 - uk - 24)
-	var car := _carrying(); var ex := _extra(); if not car and ex[0] == 0: return
-	var sq := Rect2(r.position.x + 12, r.end.y - 40, r.size.x - 24 - 136, 30); var sh := _hv("scrap", _hot(sq)); Kit.box(self, sq, Kit.q(Color(Kit.RED, 0.12 + 0.35 * sh + (0.12 if car else 0.0))), Kit.q(Color(Kit.RED, 0.4 + 0.6 * sh)), 2, 8); areas.append([sq, "scrap", 0])
+	var car := _carrying(); var ex := _extra()
+	var sq := Rect2(r.position.x + 12, r.end.y - 40, r.size.x - 24 - (136 if can else 0), 30); var sh := _hv("scrap", _hot(sq)); Kit.box(self, sq, Kit.q(Color(Kit.RED, 0.12 + 0.35 * sh + (0.12 if car else 0.0))), Kit.q(Color(Kit.RED, 0.4 + 0.6 * sh)), 2, 8); areas.append([sq, "scrap", 0])
 	var v := 0
 	if car: v = int(Game.pot_price(drag.pot) * 0.3) if drag.has("pot") else _worth(_group() if drag.has("cast") else [drag.id])
-	Kit.text(self, sq.get_center() + Vector2(0, 5), Loc.f("Drop here to scrap for {0} coins", [v]) if car else Loc.f("Scrap {0} extra copies for {1} coins", ex), 14, Color.WHITE, "bold", 1, sq.size.x - 24)
+	Kit.text(self, sq.get_center() + Vector2(0, 5), Loc.f("Drop here to scrap for {0} coins", [v]) if car else (Loc.f("Drag here to scrap, or click for {0} extra copies: {1} coins", ex) if ex[0] > 0 else Loc.t("Drag here to scrap for coins")), 14, Color.WHITE, "bold", 1, sq.size.x - 24)
 
 const PERK_ROW := 7
 const PERK_ROWS := 4
@@ -614,8 +613,8 @@ func _tooltip(S: Vector2, dock: float) -> void:
 	if tip.has("wx"): _wx_tip(dock); return
 	var word: String = tip.get("word", Game.grow.get(tip.id, tip.id)); var m := Mods.get_mod(word); var ls := mod_rows(word)
 	var inside := Mods.tally(m.get("own_ids", [])); if inside.size() in [1, 2]: ls.push_front(["Built in", ", ".join(inside.map(func(q): return _bonus([Mods.get_mod(q[0]).name, q[1]])))]); inside = []
-	if Game.settings.explain: ls.append(["Scrap value", str(int(Game.price(tip.id) * 0.3))])
-	else: ls = ls.filter(func(l): return l[0] != "Recoil")      # the small print comes with the details
+	if not Game.practice: ls.append(["Scrap value", str(int(Game.price(tip.id) * 0.3))])
+	if not Game.settings.explain: ls = ls.filter(func(l): return l[0] != "Recoil")      # the small print comes with the details
 	var w := 330.0; var desc := Loc.t(m.desc); var dh := Kit.wrap_h(desc, w - 44, 17, "body"); var card: Dictionary = Why.look(Game.powers[tip.at[0]]).get(tip.at[1], {}) if tip.has("at") else {}; if not Game.settings.explain and not card.is_empty() and WhyUi.state(card) == Why.WORKS: card = {}      # only what is wrong with it is news
 	var ch := WhyUi.card_h(Game.powers[tip.at[0]], card, w - 44) if not card.is_empty() else 0.0; var h := 100 + dh + ch + ls.size() * 25 + 14 + _strip_h(inside, w)
 	while h > S.y - 20.0 and ls.size() > 1: ls.pop_back(); h -= 25      # a small window keeps the reasons and drops the small print

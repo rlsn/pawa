@@ -6,7 +6,8 @@
 - At rest it is the two powers with their damage and mana, the modules in their order, and your bag. The layout is the same as before.
 - Mana is one bar and one number: what is missing each second, or what is left over.
 - Order, reach and what a module does show up when you point at it. A module that does nothing is still marked without pointing.
-- Undo, scrapping, coins and the count of your bag appear when they matter: after a change, while you carry something or have copies to spare, and when the bag is full. The search opens with "/". The tabs by type are gone from a run and stay in the practice room, where every module is on the shelf.
+- The place to scrap things is always there and says so: drag a module onto it for coins, or click it to scrap spare copies. The card of a module names its scrap value.
+- Undo shows up after a change, the count of your bag when it is full.
 - H opens the numbers as before: cast delay, recharge, damage of each cast, slot numbers and the explanation. The game remembers which one you like.
 
 ## 0.10.2
