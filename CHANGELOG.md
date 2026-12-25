@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.10.2
+
+**The forecast counts what a build does for itself**
+- The damage per second on the build page left out stamps on the Punch Card, the certain criticals of the fire axe and the condition modules on a target your own shots have prepared, the opening of a Letter Opener, lightning on what you have soaked, and mana from Elbow Grease. A build around chainsaw, axe and Punch Card really did about three times what the page said, and adding the Punch Card looked like a loss. The number now agrees with what the practice room measures.
+
+**Short of mana, a power waits instead of skipping**
+- It used to leave out what it could not pay and go on with the next module. Cheap modules in front then ate the mana again and again, and the expensive shot behind them hardly ever fired. Taking a module out could make that worse. Now a power waits until the whole next cast is paid, so the row always plays as it is shown. Only what costs more than the pool holds is left out.
+- So mana is a plain choice: when it is short, what counts is damage for mana, and taking out what costs more than it adds makes the build stronger.
+
+**The build page answers "why"**
+- Every power shows its mana budget: how much it uses a second while you hold the button, how much comes back, and what is left over. When it is short, you see how much of the damage remains.
+- "Last change" takes a change apart into factors that multiply: damage a round, how long a round takes, and how far the mana goes. A chainsaw may make a build 4.7 times as fast and still only double its damage, because the mana does not keep up.
+- Modules that take time off say for whom: everything in one cast shares one wait, so a chainsaw speeds up the axe it is cast with. In a cast of its own it does not. The help has a rule about it.
+- Less on the page: what is wrong with a module is marked on the module and no longer in a box as well, and attributes that are nothing special are left out.
+
+**Shuffled powers**
+- A potential that shuffles has a badge on its icon, wherever you see it.
+- Modules are no longer marked as working only in part because of the order chance gives them. You cannot arrange that away. Their card says what they get on average.
+- Resting the mouse on a shuffled power plays a round again, one order after another, with the number of its cast on each module.
+- A multicast that gets fewer groups than it wants says how many.
+
+**Text**
+- Some Chinese and Japanese characters were missing from the fonts of the game and are back.
+
 ## 0.10.1
 
 **Inviting friends no longer costs the room its progress**

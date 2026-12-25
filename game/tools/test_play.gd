@@ -373,7 +373,7 @@ func s_explain() -> void:
 	await _words(); Game.ui.close_all(); get_parent().to_title(); await wait(0.4); Game.ui.practice("mod", "spark"); await wait(0.9); P = Game.player; Game.ui.close_all(); var o := open_ground(); go(o.x, o.z); await wait(0.3)
 	Engine.physics_ticks_per_second = 240; Engine.time_scale = 4.0; Engine.max_physics_steps_per_frame = 16      # the same steps, four times as fast
 	await _deaf(o); await _promise(o)
-	Engine.physics_ticks_per_second = 60; Engine.time_scale = 1.0; Engine.max_physics_steps_per_frame = 8; await _gaps(o)
+	Engine.physics_ticks_per_second = 60; Engine.time_scale = 1.0; Engine.max_physics_steps_per_frame = 8; await _builds_up(o); await _gaps(o)
 
 func _words() -> void:
 	## Every sentence in every language is complete, and the panel obeys the keyboard.
@@ -453,6 +453,15 @@ func _volley(row: Array, secs: float, at: Vector3 = Vector3.INF) -> void:
 	Game.powers[1].set_slots([]); var p: Power = Game.powers[0]; p.set_pot(Mods.starter_potential(false)); p.set_slots(row); p.mana = p.pot.mana; Game.touch(); Game.lab_reset(); P.bot = {"fire0": true}; var g := P.global_position
 	for i in int(secs * 60.0): Game.ui.want_lock = false; Game.ui.soft = false; face(at if at.is_finite() else Enemies.I.units[0].center()); P.velocity = Vector3.ZERO; P.global_position = g; await get_tree().physics_frame
 	P.bot = {"x": 1}
+
+func _builds_up(o: Vector3) -> void:
+	## What a build does for itself, stamps and burning targets, and what a small pool makes of it: held for real against the forecast.
+	for row in [["punch", "saw0", "axe"], ["quick", "m_fire", "m_zap", "punch", "saw0", "axe"]]:
+		await _pack(o, 1); var e: Enemy = Enemies.I.units[0]; var at := o + Vector3(0, 0, -2.2); at.y = World.I.height(at.x, at.z, at.y); e.position = at; await ticks(2)      # it is held there, a push would take it out of reach
+		var got := [0.0]; var count := func(_f: int, a: Array) -> void: for h in a[0]: got[0] += h[1]
+		Game.powers[1].set_slots([]); var p: Power = Game.powers[0]; p.set_pot(Mods.starter_potential(false).merged({"casts": 5, "regen": 155.0, "mana": 200.0, "delay": 0.36, "rech": 0.19, "cap": 10}, true)); p.set_slots(row); p.mana = 0.0; Game.touch(); Game.lab_reset(); P.stamps = 0; P.bot = {"fire0": true}; var g := P.global_position; Net.on("ehit", func(f: int, a: Array) -> void: count.call(f, a); Enemies.I._on_hit(f, a))
+		for i in 480: Game.ui.want_lock = false; Game.ui.soft = false; e.position = at; face(e.center()); P.velocity = Vector3.ZERO; P.global_position = g; await get_tree().physics_frame
+		Net.on("ehit", Enemies.I._on_hit); P.bot = {"x": 1}; var r: float = got[0] / 8.0 / p.sustained().dmg; check("E4 %s up close, short of mana: promised %d, measured %d" % ["+".join(row), p.sustained().dmg, got[0] / 8.0], r > 0.75 and r < 1.3)
 
 func _gaps(o: Vector3) -> void:
 	for q in [[["spark", "spark"], 1], [["pierce", "spark", "spark"], 5], [["spark", "spark", "fire", "fire"], 1]]:

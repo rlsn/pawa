@@ -73,7 +73,12 @@ func _r_play(m: Dictionary) -> void:
 	elif m.tk == 0: here.append(m.id); R.shots += 1
 	else: R.shots += 1; R.out = []; _r_draw(m.tn); var sub: Array = R.out; R.out = here; here.append([m.id, sub] if not sub.is_empty() else m.id)
 func _r_cast(casts: int) -> Array:
-	if R.new: _r_fill(); R.new = false; R.any = false
+	if R.new: _r_fill()
+	var e := 0; for _i in casts: e = _r_end(R.deck, e)      # it waits for the mana of everything it is about to draw, or for a full pool
+	var next: Array = R.deck.slice(0, e); var cut := range(next.size()).filter(func(k): return R.row[next[k]] == "refresh"); if not cut.is_empty(): next = next.slice(0, cut[0] + 1)
+	var need := 0.0; next.reverse(); for k in next: need = maxf(need + Mods.get_mod(R.row[k]).mana, 0.0)
+	if R.mana < minf(need, R.cap): return [[], false]
+	if R.new: R.new = false; R.any = false
 	var had: float = R.mana; R.shots = 0; R.dry = false; R.out = []; R.hand = []; R.stop = false; _r_draw(casts); R.gone.append_array(R.hand)
 	if R.shots == 0: R.mana = had
 	R.mana = minf(R.mana, R.cap)      # within a cast there may be more than the pool holds
@@ -86,7 +91,7 @@ func _model() -> void:
 		var row := []; for k in 2 + rng.randi() % 9: row.append(kinds[rng.randi() % kinds.size()])
 		var casts := 1 + rng.randi() % 3; var full := 400.0 if b % 2 else 45.0; var p := pw(row, {"casts": casts, "mana": full, "rech": 9.0}); R = {"row": row, "deck": [], "gone": [], "mana": full, "cap": full, "new": true, "any": false}
 		for c in 6:
-			if c == 3: p.mana = full; R.mana = full
+			if c == 3 or p.waiting: p.mana = full; R.mana = full
 			p.wait_rech = 0.0; var got := [ids(p.cast()), p.wait_rech > 0.0]; var want := _r_cast(casts); rounds += int(R.new)
 			if str(got) != str(want) or p.mana != R.mana:
 				bad += 1; if bad <= 3: print("differs: ", row, " casts ", casts, " mana ", full, " at cast ", c, "\n   ours  ", got, " ", p.mana, "\n   model ", want, " ", R.mana)
@@ -270,7 +275,7 @@ func _rules() -> void:
 	# recharge counts from anywhere in the row
 	for row in [["nuke", "spark"], ["spark", "nuke"]]: p = pw(row); p.cast(); p.cast(); ok("a nuke recharges just as long in front: %s" % [row], gap(p), 4.7)
 	p = pw(["if_alt", "nuke", "spark"]); var turns := []; for i in 6: p.mana = 60 if i < 2 else 1000; turns.append(ids(p.cast())); p.wait_rech = 0.0
-	ok("every other: a cast without the mana does not count as a turn", turns, [["spark"], ["spark"], ["nuke"], ["spark"], ["spark"], ["nuke"]])
+	ok("every other: a cast that waits for its mana does not count as a turn", turns, [[], [], ["nuke"], ["spark"], ["spark"], ["nuke"]])
 	p = pw(["spark", "refresh", "pulse"]); p.cast(); ok("Refresh goes on with the row at once", ids(p.cast()), ["spark"]); p = pw(["dup2", "refresh", "spark"]); ok("even inside a copy", ids(p.cast()), ["spark"])
 	var mixed := {"shuffle": true, "regen": 60, "mana": 200}; ok("a shuffled power promises the same wherever its modules lie", snappedf(pw(["dmg", "spark", "fire", "nail"], mixed).sustained().dmg, 0.001), snappedf(pw(["nail", "fire", "dmg", "spark"], mixed).sustained().dmg, 0.001))
 	var turn := pw(["spark", "refresh"]).sustained(); ok("a row that never ends still has rounds (%.2f s)" % turn.time, turn.time < 0.5, true)
@@ -367,13 +372,14 @@ func _why() -> void:
 	_tells("a modifier with no shot to its right", ["spark", "spark", "dmg"], 2, Why.NOT, "tail")
 	# more modules, less damage
 	const POOR := {"regen": 18}; var a := _at(["spark", "spark", "fire"], POOR).sustained(); var b := _at(["spark", "spark", "fire", "fire"], POOR).sustained(); var parts := Why.split(a, b); var sum: float = parts.reduce(func(n, q): return n + q[3], 0.0)
-	ok("why: a second fireball that nobody can pay adds nothing", [snappedf(a.dmg, 0.1), snappedf(b.dmg, 0.1)], [46.5, 47.0]); ok("why: the causes add up", absf(sum - (b.dmg - a.dmg)) < 0.001, true)
+	ok("why: a second fireball that nobody can pay adds nothing", b.dmg < a.dmg * 1.02, true); ok("why: the causes add up", absf(sum - (b.dmg - a.dmg)) < 0.001, true)
 	ok("why: more a round, but slower and short of mana", parts.map(func(q): return [q[0], int(signf(q[3]))]), [["round", 1], ["time", -1], ["keep", -1]])
-	for k in [2, 3]: _tells("a fireball that cannot be paid", ["spark", "spark", "fire", "fire"], k, Why.PARTLY, "mana", POOR)
-	_tells("a modifier waits together with its shot", ["pierce", "fire"], 0, Why.PARTLY, "mana_group"); _tells("and so does the shot", ["pierce", "fire"], 1, Why.PARTLY, "mana_group"); _tells("a group beyond the pool", ["omg", "omg", "omg", "fire"], 3, Why.NOT, "mana_big_group"); _tells("more than the pool holds", ["nuke", "spark"], 0, Why.NOT, "mana_big")
+	for k in [2, 3]: _tells("a fireball that has to wait for its mana works all the same", ["spark", "spark", "fire", "fire"], k, Why.WORKS, "ok", POOR)
+	ok("why: it is the power that is short of mana", Why.sum(_at(["spark", "spark", "fire", "fire"], POOR)).k, "mana")
+	_tells("a cast of more than the pool holds plays what fits", ["fire", "fire", "fire"], 2, Why.NOT, "mana_never", {"casts": 3, "mana": 50}); _tells("a group beyond the pool", ["omg", "omg", "omg", "fire"], 3, Why.NOT, "mana_big_group"); _tells("more than the pool holds", ["nuke", "spark"], 0, Why.NOT, "mana_big")
 	# small number, good module
 	_tells("bounce", ["bounce", "spark", "spark"], 0, Why.WORKS, "does"); ok("why: what bounce does", Why.look(_at(["bounce", "spark", "spark"]))[0].why[0], ["does", "bounce"]); _tells("pierce", ["pierce", "spark", "spark"], 0, Why.WORKS, "crowd")
-	var l := _at(["laser", "laser"]).sustained(); ok("why: a laser goes through three of the group", [snappedf(l.dmg, 0.1), snappedf(l.pack / l.dmg, 0.1)], [66.7, 3.0])
+	var l := _at(["laser", "laser"]).sustained(); ok("why: a laser goes through three of the group", [snappedf(l.dmg, 0.1), snappedf(l.pack / l.dmg, 0.1)], [66.9, 3.0])
 	var sp: Dictionary = Power.estimate(pw(["split", "spark"]).cast()); ok("why: splitting hits again", snappedf(sp.dmg / 10.5, 0.01), 2.26)
 	# modules that do nothing where they are
 	ok("why: quicker is always quicker", Why.look(_at(["quick", "spark"]))[0].st, Why.WORKS); ok("why: less recharge from anywhere", [["rech", "spark", "spark"], ["spark", "rech", "spark"]].map(func(s): var p := _at(s, RICH); return [Why.look(p)[s.find("rech")].st, p.sustained().time < _at(["spark", "spark"], RICH).sustained().time - 0.1]), [[Why.WORKS, true], [Why.WORKS, true]])
@@ -411,6 +417,18 @@ func _why() -> void:
 	_tells("nothing left to shorten", ["rech", "rech", "rech", "rech", "spark"], 3, Why.NOT, "late", {"mana": 2000, "regen": 900, "rech": 0.35}); _tells("while the first one works", ["rech", "rech", "spark"], 0, Why.WORKS, "ok", {"mana": 2000, "regen": 900, "rech": 0.35})
 	_tells("a door that turns", ["spark", "x3", "p_loop"], 2, Why.WORKS, "loops", RICH); _tells("what goes round says so", ["spark", "nail", "x2", "p_loop"], 2, Why.WORKS, "wrap", RICH); _tells("not enough even so", ["spark", "x3", "p_loop"], 1, Why.PARTLY, "short_round", RICH); _tells("a door that does not", ["spark", "spark", "p_loop"], 2, Why.NOT, "loops_not", RICH); _tells("a highlighter with nobody to its right", ["marker", "spark"], 0, Why.PARTLY, "gives_none", RICH)
 	ok("what the next cast is", [_at(["dmg", "x2", "spark", "nail", "fire"], RICH).upcoming()[1], _at(["if_low", "nuke", "spark"], RICH).upcoming()[1]], [[0, 1, 2, 3], [0, 2]])
+	var fan := ["m_wet", "dmg", "m_ice", "trident", "slash", "frost", "frost"]; _tells("no warning about what chance leaves to a shuffled fan", fan, 3, Why.WORKS, "short_mixed", RICH.merged({"shuffle": true})); _tells("in order it does", fan, 3, Why.WORKS, "ok", RICH); _tells("two for three", ["trident", "spark", "nail"], 0, Why.PARTLY, "short_part", RICH)
+	_tells("unless the row does not hold enough", ["trident", "spark", "nail"], 0, Why.PARTLY, "short_part", RICH.merged({"shuffle": true})); _tells("a chainsaw speeds up what it is cast with", ["x2", "saw0", "axe"], 1, Why.WORKS, "faster", RICH.merged({"delay": 0.3})); _tells("and nobody in a cast of its own", ["saw0", "axe"], 0, Why.WORKS, "faster_alone", RICH.merged({"delay": 0.3}))
+	var hungry := _at(["x2", "saw0", "axe"], {"mana": 154, "regen": 60}); var purse := Why.purse(hungry); ok("what the mana allows: more used than comes back", [purse[0] > purse[1], purse[2]], [true, 1]); ok("and to spare", Why.purse(_at(["spark"], RICH))[2], 0)
+	# short of mana: the row waits, in order, and what costs nothing much does not eat the mana of what is dear
+	var dry := pw(["spark", "axe"], {"mana": 200, "regen": 100, "rech": 0.0}); dry.mana = 12.0; var seq := [ids(dry.cast())]; dry.tick(0.1); seq.append([ids(dry.cast()), dry.waiting, snappedf(dry.lack, 0.01)]); dry.tick(0.5); seq.append(ids(dry.cast())); ok("a cast waits for its mana, and nothing cheaper goes first", seq, [["spark"], [[], true, 0.13], ["axe"]])
+	var big := pw(["nuke", "spark"], {"mana": 100, "regen": 100}); big.mana = 50.0; big.cast(); var held := big.waiting; big.mana = 100.0; ok("what the pool cannot hold is left out once it is full", [held, ids(big.cast())], [true, ["spark"]])
+	var kit := ["quick", "m_fire", "m_zap", "punch", "saw0", "axe"]; var tight := {"casts": 5, "delay": 0.36, "rech": 0.19, "mana": 469, "regen": 155, "cap": 10}; var full := pw(kit, tight).sustained().dmg as float; ok("a build short of mana gets stronger without what only costs", pw(kit.slice(3), tight).sustained().dmg > full * 1.15, true)
+	# what a build does for itself is in the forecast
+	var calm := {"mana": 5000, "regen": 900, "delay": 0.5}; var hit := func(row: Array) -> float: return pw(row, calm).sustained().round
+	ok("a fire axe crits what it has set alight", snappedf(hit.call(["axe"]) / (72.0 * 1.05), 0.1), 1.9); ok("stamps are on the card after a few swings", hit.call(["punch", "bat"]) / hit.call(["bat"]) > 1.5, true); ok("an opening is there for the others", hit.call(["opener", "bat"]) > hit.call(["opener"]) + hit.call(["bat"]) * 1.3, true); ok("water before lightning", hit.call(["water", "zap"]) > hit.call(["water"]) + hit.call(["zap"]) * 1.3, true); ok("grease brings mana back", pw(["grease", "bat"], calm).sustained().kept > 5.0, true)
+	var mix := _at(fan, RICH.merged({"shuffle": true})); var deals := {}; for k in 12: var d := mix.deal(k); deals[str(d.map(func(g): return g.trace))] = true; ok("a deal plays every module once", range(fan.size()).all(func(s): return d.any(func(g): return g.trace.any(func(t): return t[0] == s))), true)
+	ok("and the next one has another order", deals.size() > 6, true); ok("the same deal looks the same again", str(mix.deal(3)), str(_at(fan, RICH.merged({"shuffle": true})).deal(3)))
 	# telling changes nothing, and never runs out of words
 	var rng := RandomNumberGenerator.new(); rng.seed = 5; var all := Mods.order.filter(func(id): return not Mods.db[id].get("hidden", false)); var bad := []; var seen := {}
 	for n2 in 700:
@@ -447,6 +465,10 @@ func _laws() -> void:
 			if rng.randf() < 0.3: p._alt.clear()
 			if c % 3 == 0: p.mana = full * rng.randf_range(0.2, 1.0)
 			var had := p.mana; var burns: bool = row.has("dmgm"); p.said.clear(); var tree := p.cast(); var name := [row, "mana %d" % full, "cast %d" % c, p.trace.map(func(t): return t[0])]
+			if p.waiting:      # nothing happened, and it is over as soon as the pool is full
+				if not tree.is_empty() or p.mana != had or not p.trace.is_empty(): fail.call("waiting for mana changes nothing", name)
+				if had >= full: fail.call("a full pool never waits", name)
+				p.mana = full; p.wait_cast = 0.0; continue
 			if p.mana < -0.001 or p.mana > full + 0.001: fail.call("mana stays between empty and full", [name, p.mana])
 			var paid: float = 0.0 if tree.is_empty() else p.trace.reduce(func(n, t): return n + Mods.get_mod(row[t[0]]).mana, 0.0)      # nothing came out: nothing to pay
 			if not burns and not row.has("mana") and (had - p.mana > paid + 0.01 or (not p._starved and paid - had + p.mana > 0.01)): fail.call("every module drawn is paid, nothing else is", [name, had, p.mana, paid])

@@ -714,6 +714,7 @@ func s_answers() -> void:
 		print("  %-11s %-10s hangs there: %.2f lives, gets out of the way: %.2f" % [ar.boss, act, out[0], out[1]])
 		if out[0] < 0.05 and not act in ["leap", "gravity"]: harmless.append(act)
 		if out[1] > maxf(out[0] * 0.67, 0.12) and act != "leap": unfair.append([act, out])
+		var up := c + Vector3(16, 0, 0); up.y = World.I.height(up.x, up.z) + 10.0; P.global_position = up      # getting out of the way may have ended near the ground, where nobody hangs in the air
 		b.habits.clear(); b.answered = -9.0
 		for i in 60: b._watch([P], 1.0 / 60.0)
 		b.target = P; var one := false; for i in 20: one = one or b._counter() != ""
@@ -1393,10 +1394,10 @@ func s_frames() -> void:
 	equip(1, ["dmg", "crit", "x2", "nail", "nail", "spark", "", "fire", "home"], {"cap": 9}); Game.ui.open_build(); var b: BuildUi = Game.ui.build
 	var slot := func(k: int) -> Vector2: return b.areas.filter(func(a): return a[1] == "slot" and a[2] == [0, k])[0][0].get_center()
 	var head := func() -> Vector2: return b.areas.filter(func(a): return a[1] == "head" and a[2] == 0)[0][0].get_center()
-	for q in [["trigger", ["dmg", "spark_t", "x2", "boom", "fire", "nail"], {"cap": 8}, 0], ["wrap", ["spark", "nail", "p_guard", "dmg"], {"cap": 5}, 3], ["copies", ["dup3", "bylaw", "spark", "nail", "add_tm", "spark", "fire"], {}, 1], ["shuffled", ["dmg", "spark", "x2", "nail", "fire"], {"shuffle": true}, 0], ["dry", ["dmg", "nail", "spark_t", "nuke", "spark"], {"mana": 60, "regen": 10}, 3], ["long", ["dmg", "x2", "spark", "nail", "spark_t", "fire", "nail", "nail", "spark", "crit", "nail", "spark", "nail", "spark", "nail", "spark", "dmg", "fire", "nail", "spark", "nail"], {"cap": 24}, 0]]:
+	for q in [["trigger", ["dmg", "spark_t", "x2", "boom", "fire", "nail"], {"cap": 8}, 0], ["wrap", ["spark", "nail", "p_guard", "dmg"], {"cap": 5}, 3], ["copies", ["dup3", "bylaw", "spark", "nail", "add_tm", "spark", "fire"], {}, 1], ["shuffled", ["dmg", "spark", "x2", "nail", "fire"], {"shuffle": true}, 0], ["saw", ["saw0", "axe"], {"casts": 2, "mana": 154, "regen": 60}, 0], ["dry", ["dmg", "nail", "spark_t", "nuke", "spark"], {"mana": 60, "regen": 10}, 3], ["long", ["dmg", "x2", "spark", "nail", "spark_t", "fire", "nail", "nail", "spark", "crit", "nail", "spark", "nail", "spark", "nail", "spark", "dmg", "fire", "nail", "spark", "nail"], {"cap": 24}, 0]]:
 		b.mouse = Vector2(300, 300); equip(0, q[1], q[2]); await wait(0.5); await snap()
 		b.mouse = slot.call(q[3]); await wait(0.3); await snap(); var fl := BuildUi.reel(Game.powers[0].preview()); check(q[0] + ": a round takes no longer than 8 s to watch", fl[1] <= 8.01)
-		b.mouse = head.call(); await wait(0.7); await snap(); await wait(0.45); check(q[0] + ": the film runs", (b.film[0][0] > 0.0) == (q[0] != "shuffled")); await snap()
+		b.mouse = head.call(); await wait(0.7); await snap(); await wait(0.45); check(q[0] + ": the film runs", b.film[0][0] > 0.0); await snap()
 	b.mouse = Vector2(300, 300); equip(0, ["dmg", "spark_t", "x2", "boom", "fire", "nail"], {"cap": 8}); get_window().size = Vector2i(1280, 720); await wait(0.5); await snap(); b.mouse = slot.call(1); await wait(0.3); await snap()
 	b.mouse = Vector2(300, 300); get_window().size = Vector2i(1100, 560); await wait(0.4); await snap(); b.mouse = slot.call(1); await wait(0.3); await snap(); Game.ui.close_all()
 

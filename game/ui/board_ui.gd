@@ -88,7 +88,7 @@ func _run(r: Rect2) -> void:
 		g -= 2.0
 	var per := maxi(int(r.size.x / g), 1); var u := g - 6.0
 	for i in p.powers.size():
-		var pot: Dictionary = p.powers[i].pot; var rc: Color = Mods.RARITY_COLOR[pot.rar]; var q := Rect2(r.position.x, y, 48, 48); var on := q.has_point(mouse); Kit.box(self, q, Color("241a52"), Kit.q(rc.lerp(Color.WHITE, 0.7 if on else 0.0)), 2, 11); draw_texture_rect(Icons.tex(Icons.pot(pot)), q.grow(-6), false)
+		var pot: Dictionary = p.powers[i].pot; var rc: Color = Mods.RARITY_COLOR[pot.rar]; var q := Rect2(r.position.x, y, 48, 48); var on := q.has_point(mouse); Kit.box(self, q, Color("241a52"), Kit.q(rc.lerp(Color.WHITE, 0.7 if on else 0.0)), 2, 11); draw_texture_rect(Icons.tex(Icons.pot(pot)), q.grow(-6), false); if pot.get("shuffle", false): Kit.mixed(self, Vector2(q.end.x - 3, q.position.y + 3))
 		if on: tip = {"title": Loc.pot(pot.name), "icon": Icons.pot(pot), "col": rc, "tags": [[Loc.t(Mods.RARITY_NAME[pot.rar]), rc], [Loc.t("Potential"), Kit.VIO]], "text": _pot_text(pot), "at": q}
 		Kit.key(self, q.position + Vector2(-9, 4), "LMB" if i == 0 else "RMB"); Kit.text(self, Vector2(q.end.x + 14, y + 21), Loc.pot(pot.name), 20, rc.lightened(0.15), "head", 0, r.size.x - 80)
 		Kit.stats(self, Vector2(q.end.x + 14, y + 43), BuildUi.attrs(pot, p.powers[i].rech) + [["regen", Kit.num(pot.regen), Color.WHITE], ["speed", "×%.2f" % pot.speed, Color.WHITE]], r.size.x - 80, 15); y += 60.0

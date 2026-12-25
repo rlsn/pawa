@@ -13,6 +13,8 @@ static func say(pw: Power, w: Array) -> String:
 		"cond_some": a = [w[1], name.call(w[2])]
 		"times": a = [w[1], name.call(w[2])]
 		"late_part": a = [w[1]]
+		"faster": a = ["%.2f" % w[1], "%.2f" % w[2]]
+		"short_part", "short_mixed": a = [w[1], String.num(w[2], 1).trim_suffix(".0")]
 		"less", "crowd": a = [maxi(roundi(absf(w[1])), 1)]
 		"more": a = [maxi(roundi(w[1]), 1), maxi(roundi(w[2]), 1)]
 		"some": a = [w[1], say(pw, w[2])]
@@ -82,6 +84,26 @@ static func head(pw: Power) -> Array:
 		"wait": return [Loc.t("All fine. Some of it waits for a condition"), "", COL[WAIT], false]
 	return [Loc.t("Everything works"), "", COL[0], false]
 
+static func purse(pw: Power) -> Array:
+	## The same with its verdict in a few words: [used, coming back, words, how bad].
+	var p := Why.purse(pw); var ss := pw.sustained()
+	return [p[0], p[1], Loc.f("Short: {0}% of the damage", [roundi(ss.keep * 100.0)]) if p[2] > 0 else (Loc.f("Lasts {0} s", [secs(ss.lasts)]) if p[0] > p[1] and ss.lasts < INF else Loc.f("{0}/s to spare", [roundi(maxf(p[1] - p[0], 0.0))])), p[2]]
+
+static func budget(c: CanvasItem, q: Rect2, pw: Power) -> void:
+	## Mana used against mana coming back, both on one scale. Red is what is missing.
+	var p := purse(pw); var most := maxf(maxf(p[0], p[1]), 0.1); var x := q.position.x; var y := q.position.y + 17.0; var bad: bool = p[3] > 0; var col := Kit.RED.lightened(0.25) if bad else Kit.MINT
+	c.draw_texture_rect(Icons.tex("a_mana"), Rect2(x, y - 14, 17, 17), false); var vw := Kit.text(c, Vector2(q.end.x, y), p[2], 15, col, "bold", 2, q.size.x * 0.5)
+	Kit.text(c, Vector2(x + 22, y), Loc.f("Uses {0}/s, {1}/s come back", [Kit.num(roundf(p[0])), Kit.num(roundf(p[1]))]), 15, Color.WHITE, "bold", 0, q.size.x - 34 - vw)
+	if q.size.y < 30.0: return      # a low card has room for the words only
+	var b := Rect2(x, y + 8, q.size.x, 7); Kit.box(c, b, Color(1, 1, 1, 0.12), Color(0, 0, 0, 0), 0, 3)
+	if bad: Kit.box(c, b, Color(Kit.RED, 0.75), Color(0, 0, 0, 0), 0, 3)
+	Kit.box(c, Rect2(b.position, Vector2(maxf(b.size.x * minf(p[0], p[1]) / most, 3.0), 7)), Color("6f8cff"), Color(0, 0, 0, 0), 0, 3)
+
+static func times(q: Array) -> String:
+	## What a cause did to the damage per second, as a factor.
+	var a: float = q[2] if q[0] == "time" else q[1]; var b: float = q[1] if q[0] == "time" else q[2]
+	return "" if a < 0.01 or b < 0.01 else "  ×%.2f" % (b / a)
+
 static func short(g: Dictionary) -> String:
 	## A group that mana does not reach, in one line.
 	var n := clampi(roundi(g.pct / 10.0), 1, 9); var one: bool = g.slots.size() == 1
@@ -111,7 +133,7 @@ static func panel(c: CanvasItem, r: Rect2, pw: Power, i: int, ch: Array, page :=
 		if h + q[0] > most: break
 		h += q[0]; n += 1
 	var box := Rect2(r.position, Vector2(r.size.x, h + 94.0)); Kit.plate(c, box, Kit.VIO, Color(Kit.INK, 0.94), 12)
-	Kit.key(c, Vector2(x, box.position.y + 25), "LMB" if i == 0 else "RMB"); Kit.text(c, Vector2(x + 30, box.position.y + 32), Loc.t("Behind the number") if page == 0 else Loc.t("How casting works" if page == 1 else "Triggers and damage"), 19, Color.WHITE, "head", 0, w - 30)
+	Kit.key(c, Vector2(x, box.position.y + 25), "LMB" if i == 0 else "RMB"); Kit.text(c, Vector2(x + 30, box.position.y + 32), Loc.t("Behind the number") if page == 0 else Loc.t("How casting works" if page == 1 else "Waits, triggers and damage"), 19, Color.WHITE, "head", 0, w - 30)
 	var y := box.position.y + 48.0
 	for q in rows.slice(0, n): q[1].call(y); y += q[0]
 	return [box, Rect2(x - 6, box.end.y - 40.0, w + 12, 30)]
@@ -127,7 +149,6 @@ static func _rows(c: CanvasItem, x: float, w: float, pw: Power, ch: Array) -> Ar
 		else: out.append([28.0, func(y: float) -> void: _bar(c, x, y, w, Loc.t("One target"), ss.dmg, maxf(ss.pack, ss.dmg), Kit.SUN)])
 		if ss.keep >= 0.97 or ss.pack > ss.dmg * 1.05: out.append([34.0, func(y: float) -> void: _bar(c, x, y, w, Loc.t("Group of five"), ss.pack, maxf(ss.pack, ss.dmg / ss.keep), Color("d89b3a"))])
 	var hd := head(pw); line.call(hd[0], hd[2], 18, "head")
-	if ss.keep < 0.97 or ss.big: line.call(Loc.f("Uses {0} mana a second, {1} come back", [roundi(ss.spend), roundi(pw.pot.regen * pw.regen_mult)]), Color.WHITE)
 	out.append([6.0, func(_y: float) -> void: pass])
 	for g in gs.slice(0, 3):
 		var s := short(g) if g.k == "mana" else say(pw, g.why); var ic: Array = g.slots.slice(0, 3); var tw := 31.0 * 3 + 8.0; var th := maxf(Kit.wrap_h(s, w - tw, 15, "bold"), 28.0) + 10.0; var st: int = WAIT if g.k == "wait" else (Why.NOT if g.k == "idle" or g.get("pct", 0.0) >= 100.0 else Why.PARTLY)
@@ -137,15 +158,15 @@ static func _rows(c: CanvasItem, x: float, w: float, pw: Power, ch: Array) -> Ar
 	if gs.size() > 3: line.call(Loc.f("{0} more: point at a module", [gs.size() - 3]), Kit.DIM, 14)
 	if ss.dmg >= 0.5 and ss.heal > 0.05: line.call(Loc.f("Heals {0}/s", ["%.1f" % ss.heal]), Kit.MINT, 14)
 	if not ch.is_empty():
-		var d: float = ch[1]; var col := Kit.MINT if d > 0.05 else (Kit.RED if d < -0.05 else Kit.DIM); var why: Array = moved(ch[0]); why.sort_custom(func(a, b): return absf(a[3]) > absf(b[3]))
+		var d: float = ch[1]; var g: float = ch[2]; var col := Kit.SUN if d * g < 0.0 and minf(absf(d), absf(g)) > 0.05 else (Kit.MINT if d > 0.05 else (Kit.RED if d < -0.05 else Kit.DIM)); var why: Array = moved(ch[0]); why.sort_custom(func(a, b): return absf(a[3]) > absf(b[3]))
 		line.call(Loc.f("Last change: {0} on one target, {1} on a group", [signed(d), signed(ch[2])]), col, 14)
-		if not why.is_empty(): line.call(cause(why[0]), Kit.DIM, 14)
+		for q in why: line.call(cause(q) + times(q), Kit.DIM, 14)      # they multiply: much faster is worth little when the mana does not keep up
 	var also := PackedStringArray(); for t in ss.tags: also.append(Loc.t(Why.TAGS[t]))
 	if not also.is_empty(): line.call(Loc.f("Also, in no number here: {0}", [Loc.t(", ").join(also)]), Kit.ICE, 14)
 	return out
 
 ## Each rule with a small row of modules that shows it: [rule, modules, first and last one the line joins].
-const SHOWN := [["mod", ["dmg", "spark", "spark"], 0, 1], ["multi", ["x2", "spark", "nail"], 0, 2], ["cycle", ["spark", "nail", "ball"], 0, 2], ["copy", ["dup2", "fire", "nail"], 0, 1], ["mana", ["spark_t", "fire", "nail"], 0, 1], ["trig", ["spark_t", "fire", "nail"], 0, 1], ["boost", ["steal", "lag", "spark"], 0, 2]]
+const SHOWN := [["mod", ["dmg", "spark", "spark"], 0, 1], ["multi", ["x2", "spark", "nail"], 0, 2], ["cycle", ["spark", "nail", "ball"], 0, 2], ["copy", ["dup2", "fire", "nail"], 0, 1], ["mana", ["spark_t", "fire", "nail"], 0, 1], ["time", ["saw0", "axe", "nail"], 0, 1], ["trig", ["spark_t", "fire", "nail"], 0, 1], ["boost", ["steal", "lag", "spark"], 0, 2]]
 const PAGE := 5                  # so many fit on the first page
 static func _rule_rows(c: CanvasItem, x: float, w: float, page: int) -> Array:
 	var out := []

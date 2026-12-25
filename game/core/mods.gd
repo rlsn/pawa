@@ -158,6 +158,10 @@ static func with_own(m: Dictionary, d: Dictionary) -> Dictionary:
 
 ## What a modifier cannot change, by the kind of shot: numbers it has no use for, and ways of flying it never takes. Follows Combat._settle, _instant and _hitscan.
 const FLYING := F_PHASE | F_ACCEL | F_BOOMER | F_SPIRAL | F_ORBIT | F_SINE | F_AUTOAIM | F_DECEL | F_SPEED
+const STAMPS := 10             # on a Punch Card,
+const STAMP := 0.08            # what each is worth in melee damage,
+const STAMP_T := 3.0           # and how long they last
+const GREASE := 8.0            # mana Elbow Grease brings back
 const CLOSE := F_PUNCH | F_GREASE | F_GUST
 static func deaf(d: Dictionary) -> Array:
 	var k: String = d.kind; var out := _deaf(d, k); if k == "again": return [[], 0]
@@ -275,7 +279,7 @@ static func _build() -> void:
 	_add("orbital", "Orbital Strike", P, 3, 78, "Paints a target. One second later, a satellite agrees.", {"d": 210.0, "s": 0.0, "l": 90.0, "x": 5.0, "e": 0, "kind": "orbital", "c": Color("5cf2ff"), "rt": 1.0})
 	_add("nuke", "Tactical Nuke", P, 4, 150, "Please consider where you are standing.", {"d": 50.0, "s": 26.0, "l": 5.0, "r": 0.7, "g": 0.35, "x": 17.0, "xd": 420.0, "e": FIRE, "v": "rocket", "c": Color("fff200"), "rt": 4.2, "k": 40.0})
 	_add("drone", "Desk Drone", P, 2, 48, "Deploys a hovering drone that zaps for 10 s.", {"d": 7.0, "s": 14.0, "l": 10.0, "p": 99, "e": ZAP, "v": "drone", "c": Color("5cf2ff"), "kind": "drone", "rt": 0.5, "share": 0.35})
-	_add("saw0", "Chainsaw", P, 2, 1, "Point blank. 0.6 s less cast delay and 0.17 s less recharge.", {"d": 9.0, "s": 30.0, "l": 0.09, "r": 0.9, "p": 99, "v": "wave", "c": Color("ffa94d"), "cd": -0.6, "rt": -0.17, "melee": true})
+	_add("saw0", "Chainsaw", P, 2, 1, "Point blank. 0.6 s less delay for everything cast with it, and 0.17 s less recharge.", {"d": 9.0, "s": 30.0, "l": 0.09, "r": 0.9, "p": 99, "v": "wave", "c": Color("ffa94d"), "cd": -0.6, "rt": -0.17, "melee": true})
 	_add("stapler", "Stapler", P, 0, 2, "Short range. 0.15 s less recharge.", {"d": 7.0, "s": 70.0, "l": 0.13, "c": Color("dfe6f2"), "rt": -0.15, "k": 1.0})
 	_add("marker", "Highlighter", P, 1, 3, "Weak on its own, but every shot to its right in the same cast gets +8% critical chance.", {"d": 4.0, "s": 70.0, "l": 1.0, "c": Color("d8ff5a"), "gives": {"crit": 0.08}})
 	_add("gossip", "Office Gossip", P, 1, 16, "It gets around: jumps from monster to monster, up to six times.", {"d": 18.0, "s": 56.0, "l": 1.4, "r": 0.35, "v": "orb", "c": Color("ff9ed8"), "cd": 0.1, "hop": 6})
