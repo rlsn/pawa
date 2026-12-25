@@ -16,7 +16,7 @@ class Proj:
 	var home := 0.0; var kb := 2.0; var crit := 0.05; var chain := 0; var split := 0; var size := 1.0
 	var trig := 0; var tt := 0.0; var sub = null
 	var hit := {}; var wind := Vector3.ZERO; var dead := false; var tick := 0.0; var trail := 0.0; var tgt: Node3D; var retgt := 0.0
-	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var held := false; var less := 0.0; var paid := 0; var did := false; var bred := false; var blown := false
+	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var held := false; var paid := 0; var did := false; var bred := false; var blown := false
 	var acts := false; var melee := false; var pose := 0      # looked up once, see ACTS and POSE
 	var look := Vector3.ZERO; var start := Vector3.ZERO      # where it is drawn, next to where it is: copies would hide each other
 
@@ -160,15 +160,10 @@ func cast(ctx: Dictionary, tree: Array, origin: Vector3, dir: Vector3) -> void:
 
 func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int, look := Vector3.ZERO) -> void:
 	if depth >= STAGE * Power.MAX_DEPTH: return      # a cast tree is never this deep, see Power._play. depth: how often it was set off by another shot, in hundreds, and which generation of splinters it is
-	var m: Dictionary = shot[0]
 	var rng: RandomNumberGenerator = c.rng
 	var form: Array = shot[2]
-	if int(m.get("fl", 0)) & Mods.F_CHAOS:
-		m = m.duplicate(); m["el"] = m.get("el", 0) | [1, 2, 4, 8][rng.randi() % 4]
-	if int(m.get("fl", 0)) & Mods.F_WX:      # Weather Report
-		var wk := Weather.I.at(origin); if wk.has("as"): m = m.duplicate(); m["el"] = m.get("el", 0) | int(wk.as)
-	if _bred: m = m.duplicate(); m["dmul"] = m.get("dmul", 1.0) * Power.THROWN      # out of the hand of a gnome
 	if shot[1].size() > AGAIN: shot = Sigs.few(shot)
+	var bolt: int = [1, 2, 4, 8][rng.randi() % 4] if shot[1].any(func(e): return int(Power.mods_of(shot, e).get("fl", 0)) & Mods.F_CHAOS) else 0; var main := _here(shot[0], bolt, origin); var last: Dictionary = shot[0]; var m := main
 	var lossy: bool = depth == 0 and Weather.I.at(origin).has("lossy")
 	var up := Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT
 	var n := 0; var same := {}; var put := {}      # how many of a kind leave together, and how many in the very same direction
@@ -178,6 +173,7 @@ func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int
 		_count_out(c, same, origin + look, dir, full)
 	var gone := {}
 	for e in shot[1]:
+		var own := Power.mods_of(shot, e); if not is_same(own, last): last = own; m = _here(own, bolt, origin)
 		var d := Mods.at(e[0]); var way := [e[0], n % maxi(form.size(), 1)]; var k: int = gone.get(way, 0); gone[way] = k + 1; var of: int = put.get(way, 1) if d.n == 1 else 1
 		var dr := dir
 		if not form.is_empty(): dr = dr.rotated(up, deg_to_rad(form[n % form.size()]))
@@ -186,15 +182,24 @@ func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int
 			var ax := dr.cross(up).normalized()
 			dr = dr.rotated(ax, rng.randf_range(-sp, sp) * 0.5).rotated(up, rng.randf_range(-sp, sp) * 0.5).normalized()
 		n += 1; var mw := Mods.with_own(m, d)
-		if e.size() > 5:      # it stands for several
+		if e.size() > 5:      # a copy, or one that stands for several
 			mw = mw.duplicate()
-			if d.kind == "again": mw["times"] = e[5]
-			else: mw["dmul"] = mw.get("dmul", 1.0) * e[5]
+			if d.kind == "again": mw["times"] = e[4] * e[5]
+			else: mw["dmul"] = mw.get("dmul", 1.0) * e[4] * e[5]
 		if lossy:      # everybody rolls the same dice, so it goes missing on every screen
 			var luck := rng.randf()
 			if luck < 0.18: Fx.shell(origin + dr * 1.5, 0.6, Color("ff3d9a"), 0.25); Fx.number(origin + dr * 2.0, 0, Color("3dd8f5"), false, "404"); continue
 			if luck > 0.72: _spawn(c, mw, d, e, origin + dr * 0.4 + up * 0.35, dr, depth)
 		_spawn(c, mw, d, e, origin, dr, depth, look, k, of)
+
+func _here(m: Dictionary, bolt: int, at: Vector3) -> Dictionary:
+	## Modifiers with what is only known when the shot leaves: this cast's random element, the weather, and whether a gnome throws it.
+	var fl := int(m.get("fl", 0))
+	if fl & Mods.F_CHAOS: m = m.duplicate(); m["el"] = m.get("el", 0) | bolt
+	if fl & Mods.F_WX:      # Weather Report
+		var wk := Weather.I.at(at); if wk.has("as"): m = m.duplicate(); m["el"] = m.get("el", 0) | int(wk.as)
+	if _bred: m = m.duplicate(); m["dmul"] = m.get("dmul", 1.0) * Power.THROWN      # out of the hand of a gnome
+	return m
 
 var _called := {}                # module -> [when, how many], so that quick powers do not fill the screen with it
 func _count_out(c: Dictionary, same: Dictionary, at: Vector3, dir: Vector3, full := {}) -> void:
@@ -218,7 +223,7 @@ static func seen_at(p: Proj) -> Vector3: return p.pos + p.look * minf(p.age * 8.
 func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vector3, dir: Vector3, depth: int, start := Vector3.ZERO, k := 0, of := 1) -> void:
 	var p := Proj.new(); p.start = start
 	p.d = d; p.m = m; p.c = c; p.pos = origin; p.ppos = origin; p.org = origin; p.dirv = dir; p.depth = depth; p.bred = _bred
-	p.less = e[4] if e.size() > 4 else 0.0; var dm: float = m.get("dmul", 1.0) * c.dm; var plus: float = (m.get("dmg", 0.0) - p.less) * d.share
+	var dm: float = m.get("dmul", 1.0) * c.dm; var plus: float = m.get("dmg", 0.0) * d.share
 	for _i in (int(m.get("pay", 0)) if d.d > 0.0 or d.xd > 0.0 or m.has("xdmg") else 0):      # paid for shot by shot: whatever the purse cannot cover simply is not added
 		if c.auth and c.team == 0:
 			var price := Mods.PAY_COST * maxi(roundi(e[5]) if e.size() > 5 else 1, 1)
@@ -818,7 +823,7 @@ func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 			for k in 8:
 				var q: Color = [Color("ff5ce1"), Color("5cf2ff"), Color("ffe05c"), Color("8dff4a")][k % 4]
 				var sub := Proj.new()
-				_spawn(c, {"dmul": p.m.get("dmul", 1.0), "dmg": (p.m.get("dmg", 0.0) - p.less + p.paid * Mods.PAY_DMG) * Power.SPARK, "crit": p.m.get("crit", 0.0), "el": p.el, "steal": p.m.get("steal", 0.0)}, em, [em.i, 0, 0.0, null], p.pos + n * 0.2, (Vector3(cos(k * TAU / 8), 0.7, sin(k * TAU / 8))).normalized(), 9)
+				_spawn(c, {"dmul": p.m.get("dmul", 1.0), "dmg": (p.m.get("dmg", 0.0) + p.paid * Mods.PAY_DMG) * Power.SPARK, "crit": p.m.get("crit", 0.0), "el": p.el, "steal": p.m.get("steal", 0.0)}, em, [em.i, 0, 0.0, null], p.pos + n * 0.2, (Vector3(cos(k * TAU / 8), 0.7, sin(k * TAU / 8))).normalized(), 9)
 				if not projs.is_empty(): projs[-1].col = q
 	if p.xr > 0.0 and not p.blown:
 		burst(p, p.pos, p.xr, p.xd, p.kb, p.col)
@@ -840,7 +845,7 @@ func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 		for k in fly:
 			var m2 := _half(p, 0.42 * p.split / fly); m2["size"] = m2.get("size", 1.0) * 0.8
 			var v := (dir.bounce(n) if on == null else dir).rotated(Vector3.UP, (k - (fly - 1) * 0.5) * 0.6)
-			_spawn(c, m2, p.d, [p.d.i, 0, 0.0, null, p.less], p.pos + n * 0.3, v.normalized(), 9)
+			_spawn(c, m2, p.d, [p.d.i, 0, 0.0, null], p.pos + n * 0.3, v.normalized(), 9)
 	if Game.practice and c.team == 0 and p.depth < 3: Game.lab_end(p.did or hits.size() > had, p.org, p.pos if p.age >= p.life else Vector3.INF)
 	if p.trig != 0: _trigger(p, p.pos + n * 0.25, dir.bounce(n) if on == null and n != Vector3.UP else (dir if on else dir.bounce(n)))
 
