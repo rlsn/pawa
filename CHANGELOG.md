@@ -24,6 +24,11 @@
 - Leave a power alone for a second and its mana comes back twice as fast, until you use it again.
 - THE ALGORITHM has 265,000 HP instead of 604,000, and the bosses before it came down as well: the big numbers are harder to reach now.
 
+**Big fights run smoothly**
+- With crowds of monsters around a very strong build the game runs at about twice the frame rate in the browser, and chains of explosions no longer make it stutter. Every shot still hits what it hit before.
+- When more sparks and damage numbers are asked for than fit on the screen, bursts get thinner and critical hits on the same monster add up to one number.
+- A lightning chain through a whole crowd may take a few hundredths of a second longer to land on all of them.
+
 **No more lids on a build**
 - Nothing cuts a build off any more. Gone are the ceilings on damage (60 times), size, speed, lifetime, splitting, chaining and critical chance, the rule that hits above 500 count for less, the one that weakens casts of more than 10 shots, the 64 shots and 20 casts a second, and the limits on fire, poison and homing.
 - Damage bonuses add up instead of multiplying: "+300% damage" twice is +600%, in any order. Each one always adds as much as its card says.
