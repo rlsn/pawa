@@ -16,7 +16,7 @@ func _init() -> void:
 		var st: String = K.Q.keys()[s]; var r: Dictionary = K.on(k[2 + s], Mods.pot_base(k[1], K.Q[st][0])); held[k[0] + " " + st] = r
 	var dry := held.keys().filter(func(k): return held[k].keep < 0.55)
 	check("every kind of build keeps more than half its strength while the trigger is held %s" % str(dry), dry.is_empty())
-	check("and the dear ones still have to stop now and then", ["frequency late", "multicast late", "multicast mid"].all(func(k): return held[k].keep < 0.95))
+	check("and the dear ones spend all that comes back", ["frequency late", "multicast late", "multicast mid", "trigger late"].all(func(k): return held[k].spend > held[k].back * 0.9))
 	for st in ["mid", "late"]:
 		var cheap: float = held["frequency " + st].held; var better := held.keys().filter(func(k): return k.ends_with(st) and maxf(held[k].held, held[k].pack * 0.5) > cheap)
 		check("%s: small and cheap is not the best there is (%d of 10 beat it)" % [st, better.size()], better.size() >= 3)

@@ -146,10 +146,10 @@ func _shuffle(a: Array[int]) -> void:
 
 func said_no() -> bool: return slots.any(func(s): return s != "" and Mods.get_mod(s).has("cond"))      # an empty cast is most likely a condition that did not hold
 
-var idle := 0.0                  # time since the trigger last did anything
+var idle := 0.0                  # how long it could have fired and was not asked to
 func resting() -> bool: return idle > REST_AFTER
 func tick(dt: float) -> void:
-	idle += dt; mana = minf(mana + pot.regen * regen_mult * (dt + (REST - 1.0) * clampf(idle - REST_AFTER, 0.0, dt)), pot.mana)
+	idle += maxf(dt - maxf(wait_cast, wait_rech), 0.0); mana = minf(mana + pot.regen * regen_mult * (dt + (REST - 1.0) * clampf(idle - REST_AFTER, 0.0, dt)), pot.mana)
 	wait_cast = maxf(wait_cast - dt, 0.0)
 	wait_rech = maxf(wait_rech - dt, 0.0)
 	_since += dt

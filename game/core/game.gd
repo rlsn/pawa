@@ -276,7 +276,7 @@ func _unpack(t: String) -> void:
 	if tut.has("equip") or tut.has("boss") or stats.time > 600.0: for k in ["dummy", "lab", "test", "guess"]: did(k)      # veterans skip the lessons added later
 
 func _fix_pot(p: Dictionary) -> Dictionary:      # JSON turns ints into floats
-	if not p.has("v"): p["v"] = 2; p.delay = snappedf(maxf(p.delay * 0.5, 0.01), 0.01); p.rech = snappedf(maxf(p.rech * 0.8, 0.02), 0.01)      # from when delay and recharge ran at the same time
+	if not p.has("v"): p["v"] = 2; p.delay = snappedf(maxf(p.delay * 0.5, 0.01), 0.01); p.rech = snappedf(maxf(p.rech * 0.8, 0.02), 0.01); p.regen = roundi(p.regen * 0.9)      # from when delay and recharge ran at the same time
 	for k in ["rar", "casts", "mana", "regen", "cap", "up", "knows"]: if p.has(k): p[k] = int(p[k])
 	return p
 

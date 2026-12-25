@@ -280,9 +280,9 @@ static func _build() -> void:
 	_add("slash", "Crescent Slash", P, 1, 12, "A wide wave, short range. Cuts through everything.", {"d": 32.0, "s": 42.0, "l": 0.3, "r": 1.6, "p": 99, "v": "wave", "c": Color("7dffea"), "cd": 0.1, "k": 6.0, "melee": true})
 	_add("hubcap", "Hubcap Boomerang", P, 0, 9, "Comes back. Hits both ways.", {"d": 18.0, "s": 44.0, "l": 1.8, "r": 0.5, "p": 99, "fl": F_BOOMER, "v": "disc", "c": Color("a8c0d8"), "cd": 0.12})
 	_add("bowl", "Bowling Ball", P, 1, 26, "Rolls along the ground. Heavier than your problems.", {"d": 44.0, "s": 30.0, "l": 3.0, "r": 0.7, "g": 1.4, "p": 8, "b": 99, "v": "bigball", "c": Color("3a3f8f"), "kind": "roll", "k": 16.0, "cd": 0.3})
-	_add("plasma", "Plasma Globe", P, 2, 30, "Drifts slowly, arcing into everything nearby.", {"d": 11.0, "s": 11.0, "l": 4.0, "r": 0.7, "p": 99, "e": ZAP, "v": "bigorb", "c": Color("a48bff"), "kind": "plasma", "share": 0.75, "cd": 0.25})
+	_add("plasma", "Plasma Globe", P, 2, 30, "Drifts slowly, arcing into everything nearby.", {"d": 11.0, "s": 11.0, "l": 4.0, "r": 0.7, "p": 99, "e": ZAP, "v": "bigorb", "c": Color("a48bff"), "kind": "plasma", "share": 0.65, "cd": 0.25})
 	_add("hole", "Black Hole", P, 3, 70, "Eats projectiles, monsters and frame rate.", {"d": 11.0, "s": 9.0, "l": 4.5, "r": 1.0, "p": 99, "fl": F_PHASE, "v": "hole", "c": Color("7a3cff"), "kind": "hole", "rt": 0.75, "share": 0.55})
-	_add("nado", "Tornado", P, 2, 36, "Wanders forward, lifting and shredding.", {"d": 14.0, "s": 13.0, "l": 5.0, "r": 1.8, "p": 99, "v": "nado", "c": Color("c8e6e0"), "kind": "nado", "cd": 0.35})
+	_add("nado", "Tornado", P, 2, 36, "Wanders forward, lifting and shredding.", {"d": 14.0, "s": 13.0, "l": 5.0, "r": 1.8, "p": 99, "v": "nado", "c": Color("c8e6e0"), "kind": "nado", "share": 0.85, "cd": 0.35})
 	_add("fworks", "Fireworks", P, 1, 26, "Bursts into eight sparks where it ends. Each takes a quarter of the added damage.", {"d": 12.0, "s": 38.0, "l": 0.8, "x": 2.5, "xd": 16.0, "v": "rocket", "c": Color("ff5ce1"), "kind": "fworks", "cd": 0.2})
 	_add("meteor", "Meteor", P, 3, 64, "Calls something large down onto the point you aim at.", {"d": 40.0, "s": 60.0, "l": 3.0, "r": 1.3, "e": FIRE, "x": 7.5, "xd": 120.0, "v": "bigorb", "c": Color("ff5a1f"), "kind": "meteor", "rt": 0.55, "k": 14.0})
 	_add("sedan", "Yeet a Sedan", P, 3, 58, "You throw a car. It explodes. Insurance declined.", {"d": 95.0, "s": 32.0, "l": 4.0, "r": 1.7, "g": 0.8, "x": 6.5, "xd": 85.0, "e": FIRE, "v": "car", "c": Color("ff4d4d"), "rt": 0.7, "k": 22.0})
@@ -509,7 +509,7 @@ static func pot_base(kind: int, rar: int) -> Dictionary:
 	var k: Dictionary = POT_KINDS[kind]; var q: float = (1.125 + rar * 0.42) * k.get("q", 1.0)
 	return {"name": "%s %s" % [k.n, POT_NOUN[rar]], "rar": rar, "shuffle": k.get("shuffle", false), "casts": 1,
 		"delay": snappedf(clampf(0.12 * k.delay / sqrt(q), 0.02, 1.0), 0.01), "rech": snappedf(clampf(0.54 * k.rech / sqrt(q), 0.05, 3.0), 0.01),
-		"mana": int(snappedf(120.0 * k.mana * q, 5.0)), "regen": roundi(40.0 * k.regen * q * (1.0 + 0.08 * rar)),
+		"mana": int(snappedf(120.0 * k.mana * q, 5.0)), "regen": roundi(36.0 * k.regen * q * (1.0 + 0.08 * rar)),
 		"cap": clampi(int(4 + rar * 1.9 + k.cap), 2, 17), "spread": k.spread + 1.0, "always": "", "affix": {}, "v": 2}
 
 static func pot_range(b: Dictionary, a: String) -> Array:
@@ -599,5 +599,5 @@ static func _stray(rng: RandomNumberGenerator, p: Dictionary, a: String) -> void
 static func starter_potential(right: bool) -> Dictionary:
 	## The base of the two everyone starts with.
 	if right:
-		return {"name": "Bad Temper", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.15, "rech": 0.72, "mana": 90, "regen": 26, "cap": 3, "spread": 0.0, "always": "", "affix": {}, "v": 2}
-	return {"name": "Latent Spark", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.07, "rech": 0.26, "mana": 110, "regen": 42, "cap": 5, "spread": 1.0, "always": "", "affix": {}, "v": 2}
+		return {"name": "Bad Temper", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.15, "rech": 0.72, "mana": 90, "regen": 24, "cap": 3, "spread": 0.0, "always": "", "affix": {}, "v": 2}
+	return {"name": "Latent Spark", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.07, "rech": 0.26, "mana": 110, "regen": 38, "cap": 5, "spread": 1.0, "always": "", "affix": {}, "v": 2}
