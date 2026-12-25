@@ -609,7 +609,7 @@ func s_ramp() -> void:
 
 func s_duel() -> void:
 	## What a build really does to a boss, next to what the forecast promises. The boss goes through all of its phases by the clock, however hard it is
-	## hit, so every build meets the same fight. Nobody dodges, but wounds are real: that is what healing and shields are for.
+	## hit, so every build meets the same fight. Nobody dodges, and whoever is thrown out of the arena is put back into it, but wounds are real: that is what healing and shields are for.
 	##   PAWA_BUILDS=<file of tools/climb.gd --dump or tools/builds.gd --dump> PAWA_LINES=0,1,2 PAWA_SEEDS=2 PAWA_SECS=24 [PAWA_FOE=algorithm] --scene=duel
 	var l := FileAccess.get_file_as_string(OS.get_environment("PAWA_BUILDS")).split("\n", false); var secs := float(OS.get_environment("PAWA_SECS")) if OS.has_environment("PAWA_SECS") else 24.0
 	var foe := OS.get_environment("PAWA_FOE") if OS.has_environment("PAWA_FOE") else "algorithm"; var ar: Dictionary = Geo.ARENAS.filter(func(a): return a.boss == foe)[0]; Enemies.I.paused = true
@@ -622,17 +622,18 @@ func s_duel() -> void:
 			for k in 2: Game.powers[k] = Power.new(q.ps[k][0], q.ps[k][1])
 			Game._regrow(); Game.recompute(); Game.touch(); P.god = false; P.hp = P.max_hp; var said := 0.0; for p in Game.powers: said += p.sustained().dmg
 			var b: Boss = Enemies.I.spawn("boss:" + foe, Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y), lv); await wait(2.4); var need: float = b.maxhp / q.mult; b.maxhp = need * 1000.0; b.hp = b.maxhp
-			_haste(4); var t := 0.0; var dealt := 0.0; var took := 0.0; var back := 0.0; var falls := 0; var was := P.hp
+			_haste(4); var t := 0.0; var dealt := 0.0; var took := 0.0; var back := 0.0; var falls := 0; var thrown := 0; var was := P.hp
 			while t < secs and is_instance_valid(b):
 				face(b.center()); var far: bool = b.global_position.distance_to(P.global_position) > (2.0 if near else 11.0) + b.rad
 				P.bot = {"fire0": true, "fire1": true, KEY_W: far, KEY_A: fmod(t, 5.0) < 2.5, KEY_D: fmod(t, 5.0) >= 2.5}
 				await get_tree().physics_frame; t += 1.0 / 60.0; if not is_instance_valid(b): break
 				dealt += maxf(b.maxhp * (1.0 - 0.9 * maxf(t - 1.0 / 60.0, 0.0) / secs) - b.hp, 0.0) if t > 0.02 else b.maxhp - b.hp; b.hp = b.maxhp * (1.0 - 0.9 * t / secs)
+				if b.global_position.distance_to(P.global_position) > 30.0: P.global_position = Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y + 13.0) + 0.2, ar.p.y + 13.0); P.velocity = Vector3.ZERO; thrown += 1      # its own blasts threw it out of the fight. Somebody who plays would come back
 				if P.hp < was: took += was - P.hp
 				else: back += P.hp - was
 				if P.down or P.hp <= 0.0: falls += 1; P.down = false; P.hp = P.max_hp; P.iframe = 0.0
 				was = P.hp
-			_haste(1); print("DUEL|%s|%d|%d|%s|%.0f|%.0f|%.2f|%.2f|%.2f|%.2f|%d" % [q.skill, q.f, sd, foe, said, dealt / t, dealt / t / maxf(said, 1.0), need / maxf(dealt / t, 0.01), took / P.max_hp / t * 60.0, back / P.max_hp / t * 60.0, falls])
+			_haste(1); print("DUEL|%s|%d|%d|%s|%.0f|%.0f|%.2f|%.2f|%.2f|%.2f|%d|%d" % [q.skill, q.f, sd, foe, said, dealt / t, dealt / t / maxf(said, 1.0), need / maxf(dealt / t, 0.01), took / P.max_hp / t * 60.0, back / P.max_hp / t * 60.0, falls, thrown])
 	P.bot = {"x": 1}; Floors.clear()
 
 func _floor_of(q: Dictionary) -> int:
