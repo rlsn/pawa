@@ -1695,7 +1695,7 @@ func s_wavehost() -> void:
 	var m := get_parent(); DirAccess.remove_absolute(code_file()); m.ui.menu.lobby.level = 10; m.start("host", ""); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; check("a room at Ascension 10 starts in town", Game.asc == 10 and Waves.I.resting()); await _wave(23, ["tiles"], "cash"); Waves.I._fight(23); await wait(4.0)
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("somebody comes", await _until(func(): return not Game.puppets.is_empty())); await wait(1.5)
-	var q: Node3D = Game.puppets.values()[0]; check("into the same ring", q.global_position.distance_to(Waves.I.s.c) < Waves.I.s.r and q.global_position.distance_to(P.global_position) < 80.0); check("they go down", await _until(func(): return is_instance_valid(q) and q.down)); check("the wave goes on", Waves.I.s.ph == "fight")
+	var q: Node3D = Game.puppets.values()[0]; check("into the same ring", Waves._flat(q.global_position).distance_to(Waves._flat(Waves.I.s.c)) < Waves.I.s.r and q.global_position.distance_to(P.global_position) < 80.0); check("they go down", await _until(func(): return is_instance_valid(q) and q.down)); check("the wave goes on", Waves.I.s.ph == "fight")
 	await _through(); check("the wave is over, and they are up again", await _until(func(): return not q.down, 5.0)); check("wave 24", await _until(func(): return Floors.wave == 24 and Waves.I.s.ph == "fight", 14.0)); var n := FileAccess.open(code_file(), FileAccess.WRITE); n.store_string("over"); n.close(); await wait(0.5); m.to_title(); await wait(0.5)
 
 func s_wavejoin() -> void:
