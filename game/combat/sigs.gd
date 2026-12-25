@@ -49,7 +49,7 @@ static func few(shot: Array) -> Array:
 	var i := Mods.idx("legacycode"); var is_it := func(e: Array) -> bool: return Mods.at(e[0]).i == i and e[3] == null
 	var l: Array = shot[1].filter(is_it); if l.size() <= Combat.AGAIN: return shot
 	var all: float = l.reduce(func(n, e): return n + (e[5] if e.size() > 5 else 1.0), 0.0); var out := shot.duplicate(); out[1] = shot[1].filter(func(e): return not is_it.call(e))
-	for k in Combat.AGAIN: out[1].append([l[0][0], l[0][1], l[0][2], null, l[0][4] if l[0].size() > 4 else 0.0, all / Combat.AGAIN])
+	for k in Combat.AGAIN: out[1].append([l[0][0], l[0][1], l[0][2], null, l[0][4] if l[0].size() > 4 else 1.0, all / Combat.AGAIN] + l[0].slice(6))
 	return out
 
 func again(p: Combat.Proj, dir: Vector3, depth: int) -> void:
@@ -57,7 +57,8 @@ func again(p: Combat.Proj, dir: Vector3, depth: int) -> void:
 	var l: Array = past.get(_key(p.c), []); Fx.shell(p.pos, 1.1, p.col, 0.2)
 	if l.is_empty(): l = [[{}, [[Mods.idx("pulse"), 0, 0.0, null]], []]]
 	for t in l:
-		var s: Array = t.duplicate(); s[0] = Mods.merge(t[0].duplicate(), p.m); s[0]["dmul"] = s[0].get("dmul", 1.0) * AGAIN_K * p.m.get("times", 1.0); s[0].erase("times")
+		var s: Array = t.duplicate(); var more := func(m: Dictionary) -> Dictionary: m = Mods.merge(m.duplicate(), p.m); m["dmul"] = m.get("dmul", 1.0) * AGAIN_K * p.m.get("times", 1.0); m.erase("times"); return m
+		s[0] = more.call(t[0]); s[1] = t[1].map(func(e): return e if e.size() < 7 else e.slice(0, 6) + [more.call(e[6])])
 		Combat.I.shoot(p.c, s, p.pos, dir, depth + Combat.STAGE)
 
 # ------------------------------------------------------------------ fine print

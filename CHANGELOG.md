@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.1
+## 0.8.1
 
 **High floors ask for more than damage**
 - From floor 5 on bosses have seals. At certain points of its health a seal closes, and nothing hurts the boss until you have done what the seal wants. Then it stands wide open for five seconds and takes 50% more damage. Floors 5 to 9 have one, every doubling of the floor adds one more, and THE ALGORITHM always has one more than the others.
@@ -9,6 +9,17 @@
 - Damage left over from a blow does not go through a seal. A seal gives up by itself after 30 seconds, so no build is ever stuck.
 - Four new rules from floor 8 on. Middle Management: monsters close to an elite hardly take damage. Seen It Before: the module that hit last does less, any other does more. Overtime: monsters get faster the longer they fight. Return to Office: half the damage from far away, more from close by. Floors from 20 on have five rules at once.
 - Health and damage of monsters and bosses are what they were, and floors 1 to 4 have not changed.
+
+## 0.8.0
+
+**One word, one meaning: the building rules say what they do**
+- The row plays once from left to right and never reaches back to its start. A modifier, multicast or copy at the end no longer grabs the first shot, which made many builds weaker when you added something.
+- A modifier changes every shot to its right in the same cast. What has no shot to its right is left out: it costs no mana and no time, and the build page says so.
+- Cast delay and recharge add up instead of hiding behind each other. Every module's time counts, and Quick Hands and Power Nap always help. Potentials got shorter delays and recharges to make up for it, the ones you own as well.
+- Copies cost no mana and no time. Copy-Paste, Reply All, Mailing List and Gone Viral let the copies share 160%, 220%, 280% and 500% of a shot's damage, instead of taking a fixed amount off each. A copied trigger brings its load every time. Copied modifiers still count in full.
+- Cards say "group" when they mean a shot with its modifiers and what it sets off, and "module" when they mean one card.
+- A cast that brings no shot costs nothing. Mana comes back faster only when a power could fire and does not, no longer during a long recharge.
+- Adding one more Pulse Shot to a random build used to make it more than 5% weaker in 36 of 100 cases, and more than 20% weaker in 11. Now it is 5 and none.
 
 ## 0.7.0
 
