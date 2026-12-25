@@ -7,7 +7,7 @@ extends RefCounted
 ## - The row is played once from left to right and never reaches back to its start. What has no shot to its right is left out (_trim).
 ## - A modifier changes the shots to its right in the same cast. Those that were there before keep what they had (_freeze).
 ## - Every module's time counts, wherever it stands: its delay after its cast, its recharge at the end of the row (_early), one after the other.
-## - A cast that brings no shot costs neither mana nor time. Copies cost neither, too (_free).
+## - A cast that brings no shot costs neither mana nor time. Copies cost neither, too (_free), and what a trigger carries adds no delay (_time).
 ##
 ## A cast returns a shot tree:  shot = [mods:Dictionary, projectiles:Array, formation:Array]
 ##                              projectile = [module_index, trigger_kind, trigger_delay, shot|null, (share of the damage, for copies), (how many shots it stands for), (mods of its own, when others came after it)]
@@ -42,6 +42,7 @@ var cond := {"low": false, "air": false, "mob": false, "swarm": false}
 var live := {}                   # the practice room forecasts with the conditions as they are right now
 
 # per-cast scratch
+var _cd := [0.0, 0.0]            # delay the modules of this cast ask for, and what quick ones take off
 var _rt := [0.0, 0.0]            # recharge: what the potential and slow modules ask for, and what quick ones take off
 var _early := [0.0, 0.0]         # the same for the modules of the earlier casts of this round
 var _alt := {}                   # slot of an Every Other -> whether it held the last time it was asked
@@ -125,15 +126,16 @@ func _fill() -> void:
 
 func _makes(i: int) -> bool:
 	## Can this module bring a shot?
-	var m := card(i); return Mods.is_shot(m) or m.has("cross") or m.has("refresh") or m.get("copy", "mods") != "mods"
+	var m := card(i); return Mods.is_shot(m) or m.has("cross") or m.has("refresh") or not m.get("copy", "mods") in ["mods", "next2"]
 
 func _trim() -> void:
 	## What has no shot to its right is left out: it costs nothing and takes no turn.
 	var last := -1; for k in deck.size(): if _makes(deck[k]): last = k
 	if last < 0: return      # nothing here brings a shot, so the row has nothing to say anyway
-	for k in range(deck.size() - 1, last, -1):
-		var i := deck[k]; if card(i).has("gate"): continue      # it may belong to a condition further left
-		deck.remove_at(k); discard.append(i); _say("tail", i)
+	var tail := deck.slice(last + 1); var owned := true
+	for i in tail:
+		owned = owned and not card(i).has("cond"); if owned and card(i).has("gate"): continue      # a mark that belongs to a condition further left
+		deck.erase(i); discard.append(i); _say("tail", i)
 
 var even := false                # a forecast: the same modules give the same number, wherever they lie
 func _shuffle(a: Array[int]) -> void:
@@ -164,7 +166,7 @@ func cast() -> Array:
 	if deck.is_empty(): _fill()
 	if deck.is_empty(): return []
 	if _fresh: _since = 0.0; _fresh = false; _any = false
-	_rt = [0.0, 0.0]; _refresh = false; _starved = false; var pool := mana
+	_cd = [0.0, 0.0]; _rt = [0.0, 0.0]; _refresh = false; _starved = false; var pool := mana
 	_count = 0; _depth = 0; _level = 0; _plays = 0; _still = false; _free = false
 	trace.clear(); _by = -1; _led.clear(); _froze.clear(); _clock.clear(); _cargo.clear(); _lanes.clear(); _fan.clear(); _acts.clear(); _pulls.clear(); _loads.clear()
 	var shot := _new_shot()
@@ -176,7 +178,7 @@ func cast() -> Array:
 	hand.clear(); _skipped.clear()
 	if deck.all(func(i): return card(i).has("gate")): discard.append_array(deck); deck.clear()      # a mark at the end is not worth a cast of its own
 	var none: bool = shot[1].is_empty(); if none: mana = pool; _rt = [0.0, 0.0]; _clock.clear()
-	_any = _any or not none; wait_cast = TICK if none else shorter(pot.delay + shot[3], shot[4])
+	_any = _any or not none; wait_cast = TICK if none else shorter(pot.delay + _cd[0], _cd[1])
 	if deck.is_empty():
 		for k in 2: _rt[k] += _early[k]
 		_early = [0.0, 0.0]; wait_rech = wait_cast + shorter(_rech() + _rt[0], _rt[1]) if _any else 0.0
@@ -200,7 +202,7 @@ func cast() -> Array:
 ## So one more quick module always helps, and no number of them leaves no wait at all.
 const TICK := 1.0 / 60.0         # powers are read this often
 static func shorter(all: float, off: float) -> float: return maxf(all * all / (all + off), TICK) if all > 0.0 else TICK
-static func _slower(to: Array, s: float, at := 0) -> void: to[at + int(s < 0.0)] += absf(s)
+static func _slower(to: Array, s: float) -> void: to[int(s < 0.0)] += absf(s)
 func _rech() -> float: return pot.rech * (0.7 if tidy else 1.0)
 
 static func volley(shot: Array) -> int: return 0 if shot.is_empty() else roundi(shot[1].reduce(func(n, p): return n + (p[5] if p.size() > 5 else 1.0), 0.0))
@@ -239,7 +241,7 @@ static func _settle(m: Dictionary, shot: Array) -> Dictionary:
 	return m
 
 func _new_shot() -> Array:
-	return [{}, [], [], 0.0, 0.0]     # mods, projectiles, formation, cast delay added and taken off
+	return [{}, [], []]     # mods, projectiles, formation
 
 func _draw(shot: Array, inner: bool) -> void:
 	var had := mana; var n := _count; var dry := _starved; _starved = false; var free := _free; _free = false; var i := _take(inner, shot[0].has("_trig"))
@@ -360,7 +362,7 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 		_depth -= 1; _by = was
 		return
 	if tell: played[_by] = played.get(_by, 0) + 1
-	if not _free: _slower(shot, m.cd, 3); _slower(_rt, m.rt); if tell: _clock.append([_by, m.cd, m.rt])
+	_time(m, _by)
 	match m.type:
 		Mods.T.PROJ, Mods.T.STATIC:
 			for _n in int(m.n):
@@ -401,6 +403,12 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 		Mods.T.META:
 			_meta(shot, m, slot)
 	_depth -= 1; _by = was
+
+func _time(m: Dictionary, slot: int) -> void:
+	## Copies take no time, and what a trigger carries only its recharge, as the cards say.
+	if _free: return
+	var cd: float = m.cd if _level == 0 else minf(m.cd, 0.0); _slower(_cd, cd); _slower(_rt, m.rt)
+	if tell: _clock.append([slot, cd, m.rt])
 
 func _load(what: int, at: int, empty: bool) -> void:
 	## Writes down what a shot with a trigger took along, or why it flies without.
@@ -518,7 +526,7 @@ func _divide(shot: Array, m: Dictionary) -> void:
 	while i >= 0 and card(i).has("dup"):
 		var d := card(i); row.append(i)
 		if tell: played[i] = played.get(i, 0) + 1
-		if not _free: _slower(shot, d.cd, 3); _slower(_rt, d.rt); if tell: _clock.append([i, d.cd, d.rt])
+		_time(d, i)
 		times += int(d.dup); gain += d.gain; i = _take(true, primed)
 	if i < 0 and not _still:      # a copied Divide draws nothing, which says nothing about the one in the row
 		for k in row: _say("div_mana" if _starved else "div_end", k)

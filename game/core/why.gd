@@ -6,8 +6,9 @@ enum { WORKS, PARTLY, NOT }
 ## The few rules everything else follows from: [id, name, in one or two sentences].
 const RULES := [
 	["mod", "Modifiers", "A modifier changes every shot to its right in the same cast. What stands to its left stays as it is."],
-	["multi", "Multicast", "Double, Triple and the like put that many modules into one cast."],
+	["multi", "Multicast", "A group is a shot with the modifiers in front of it and whatever it sets off. A cast plays one group, Double Cast plays two."],
 	["cycle", "Recharge", "The row plays once from left to right, recharges and starts over. What has no shot to its right is left out, and costs nothing."],
+	["trig", "Triggers", "A trigger shot carries the next group and casts it where it lands. That group adds no cast delay. Modifiers in front of the trigger do not reach it."],
 	["copy", "Copies", "Copies cost no mana and no time. Copy-Paste and the like share out the damage: more shots, each a bit weaker, more in all."],
 	["mana", "Mana", "A module and what it leads to are paid together. When mana is short, the whole group is skipped."],
 ]
@@ -37,7 +38,7 @@ const TAGS := {"storm": "calls a thunderstorm", "weather": "takes on the element
 	"move": "moves you", "pull": "pulls them together", "trail": "leaves a trail", "phase": "goes through walls", "critif": "crits when the target is prepared", "sometimes": "pays off on weak or frozen targets", "near": "only reaches what is close", "shield": "blocks shots", "slow": "slows them", "decoy": "makes a copy of you that draws fire", "again": "runs your last two casts again", "light": "lights up the dark", "parry": "bats shots back", "close": "hits harder within 5 m of you", "stamps": "builds up with every melee hit", "manaback": "gives back mana when it hits", "heal": "heals"}
 ## What each of several shots with a trigger got, one line for each: Power.loads in words.
 const LOADS := {"nth": "{0} no. {1}", "range": "{0} no. {1} to {2}", "gone_one": "nothing, the first one took all that was left", "gone": "nothing, the first {0} took all that was left", "none": "nothing, the row has no more modules",
-	"mana": "nothing, not enough mana for the next module", "still": "nothing, modules copied as a group take nothing from the row", "limit": "nothing, this cast is at its limit", "no_shot": "only {0}, and no shot", "bare": "no trigger, only the first one got it"}
+	"mana": "nothing, not enough mana for the next group", "still": "nothing, modules copied as a group take nothing from the row", "limit": "nothing, this cast is at its limit", "no_shot": "only {0}, and no shot", "bare": "no trigger, only the first one got it"}
 
 static var _kept := {}
 
@@ -86,14 +87,10 @@ static func sum(pw: Power) -> Dictionary:
 	var k: String = gs[0].k; return {"k": k, "n": gs.reduce(func(n, g): return n + (g.slots.size() if g.k == k else 0), 0)}
 
 static func casts(pv: Array) -> Array:
-	## The slots of every cast: {own, again}. A module belongs to the first cast that plays it, a later one that starts over only takes it along again.
-	var seen := {}; var out := []
-	for g in pv:
-		var own := []; var again := []
-		for t in g.trace: if t[0] >= 0 and not own.has(t[0]) and not again.has(t[0]): (again if seen.has(t[0]) else own).append(t[0])
-		own.sort(); again.sort(); for s in own: seen[s] = true
-		out.append({"own": own, "again": again})
-	return out
+	## The slots of every cast, from left to right.
+	return pv.map(func(g):
+		var out := []; for t in g.trace: if t[0] >= 0 and not out.has(t[0]): out.append(t[0])
+		out.sort(); return out)
 
 static func _round(pw: Power, on: bool, gain: Dictionary) -> Power:
 	var sim := pw._sim(); sim.tell = true; sim.pot = pw.pot.duplicate(); sim.pot.mana = 1000000; sim.pot.shuffle = false; sim.mana = 1000000.0; sim._purse = pw.pot.mana
