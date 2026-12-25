@@ -96,7 +96,6 @@ static func _hit(p: Combat.Proj, dir: Vector3, cone: float, first_time: bool) ->
 		var pl := Game.player
 		if pl and pl.can_be_hit() and _within(pl.center(), 0.42, from, dir, r, cone): pl.hurt(p.dmg, p.el, dir * p.kb, c.src); on = pl
 	else:
-		if not c.auth and Asc.on(4) and c.src is Puppet and _within(Game.player.center(), 0.42, from, dir, r, cone): Asc.friendly(c, p.dmg, dir * p.kb)
 		var l := Enemies.I.list.filter(func(e): return not e.dead and _within(e.center(), e.rad, from, dir, r, cone) and (p.fl & Mods.F_PHASE != 0 or C._ray(from, e.center(), 1).is_empty()))
 		l.sort_custom(func(a, b): return a.center().distance_squared_to(from) < b.center().distance_squared_to(from))
 		for e in l:

@@ -7,7 +7,7 @@ Open-world co-op action shooter for the browser. Everybody woke up with powers. 
 - **Rooms for up to six players.** Browse open rooms, search, or lock yours with a password.
 - **Three saved worlds**, each to be continued alone or with friends.
 - **Ascension 0 to 9** for when the world gets too friendly: pick how hard a run is before it starts, and it stays that way.
-- **Ascension 10 has no end.** Wave after wave, each somewhere else on the map, a boss every fifth, and the monsters grow with every wave. So does your build: shots built into other shots, potentials that learn.
+- **Ascension 10 has no end, and one life.** Wave after wave, each somewhere else on the map, a boss every fifth, and the monsters grow with every wave. So does your build: shots built into other shots, potentials that learn.
 
 **Play: [pawa.dev](https://pawa.dev)** (desktop browser, mouse and keyboard). English, 简体中文, 日本語.
 
@@ -38,7 +38,7 @@ The server is only a relay. One player's browser runs the monsters; if they leav
 
 The game sends anonymous counts to its room server, which keeps one set of totals per day: pages opened, browsers that cannot run the game, loading time, games started (solo, host, join, practice), minutes played, most people at once, deaths by region level, and for each boss how many beat it, after how long and with how many modules.
 
-There are no names, chat, addresses, cookies or ids in them. The browser remembers the first and last day it was counted, so that nobody counts twice a day, and sends only how long ago the first day was (new, 1, 7 or 30 days, longer). The server looks at addresses to stop floods, and to limit rooms and connections from one network. It keeps them in memory only, for as long as you are connected and up to a minute after. "Play counts" in the settings turns it all off, as does "do not track" or Global Privacy Control in the browser.
+There are no names, chat, addresses, cookies or ids in them. The Pawaboard is the one thing with names: a finished Ascension 10 run sends the names, colours and final builds of its players, and everybody can see them. "Your runs on the Pawaboard" in the settings turns that off. In a room, the others then list you without a name. The browser remembers the first and last day it was counted, so that nobody counts twice a day, and sends only how long ago the first day was (new, 1, 7 or 30 days, longer). The server looks at addresses to stop floods, and to limit rooms and connections from one network. It keeps them in memory only, for as long as you are connected and up to a minute after. "Play counts" in the settings turns it all off, as does "do not track" or Global Privacy Control in the browser.
 
 The code is `game/core/count.gd`, the first script in `game/web/shell.html`, and `count()` in `server/server.js`. If you host the game yourself, totals stay in memory unless you set `PAWA_STATS=/some/where/stats.json`. `rooms/setup.sh` keeps them in `/var/lib/pawa/stats.json`.
 
@@ -58,7 +58,7 @@ Name cards show each friend's health, kills, deaths and coins. Click one while t
 
 ## How building works
 
-Each power is a **potential** (slots, cast delay, recharge, mana, regen, spread, shuffle, casts at once) plus a row of **modules**. The rules:
+Each power is a **potential** (shuffle, casts at once, slots, cast delay, recharge, mana, regen, spread, shot speed, and for some a module they always cast) plus a row of **modules**. The rules:
 
 - The row plays once from left to right, one **group** with every cast, then it recharges and starts over. A group is a shot with the modifiers in front of it and whatever it sets off.
 - A modifier changes every shot to its right in the same cast, and nothing to its left. What has no shot to its right is left out: it costs nothing and does nothing. The one exception is a module, Revolving Door, that lets the row go on from its start.
@@ -84,7 +84,7 @@ Every monster pays coins. Modules are rarer: the chance climbs with each kill th
 
 In co-op, items are shared: everyone sees the same pile and the first to touch something gets it. A kill, a boss or a chest holds the same for any number of players. Coins and perks are each player's own. Every world is its own run: everyone starts from nothing in a new one. Worlds save themselves in the browser of everybody who plays in them, up to three each, and any save goes on alone or as a room. The world's id travels through the room server, so your things wait for you whoever opens it again. Hearts, the only lasting way to more max HP besides perks, come from shops and chests.
 
-Each of the eleven bosses owns a **signature module** that never appears anywhere else. It drops the first time the boss falls, and there is one of each in a world, for whoever picks it up; later kills still pay coins, modules and a potential. Each boss also gives every player one perk, the first time they beat it. A boss fights with three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). The one it is casting is shown under its health bar.
+Each of the eleven bosses owns a **signature module** that never appears anywhere else. It drops 5% of the time, and there is one of each in a world, for whoever picks it up; coins, two modules and a potential come every time. A boss can be beaten once in a world, and those who fight it get one perk each. If you lose, you can try again. In the endless waves bosses come back. A boss fights with three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). The one it is casting is shown under its health bar.
 
 ## The world
 
@@ -101,7 +101,7 @@ A new world gets a level from 0 to 10. Level 0 is the normal game. From 1 to 9 e
 | 1 | Monsters and bosses have 25% more HP |
 | 2 | Monsters and bosses deal 20% more damage |
 | 3 | All healing is 40% weaker |
-| 4 | Your shots hurt teammates, and your blasts hurt you too |
+| 4 | Your dashes come back 25% slower |
 | 5 | Elite monsters turn up twice as often |
 | 6 | Everything costs 50% more |
 | 7 | Bosses have another 40% more HP and act 25% sooner |
@@ -116,9 +116,18 @@ Ascension 10 is a game of its own, and the only one that gets harder while you p
 - Every wave picks a region, brings what lives there and takes everybody to a ring somewhere in it, about 80 m wide. Nobody gets out of it.
 - Every fifth wave is a world boss in its own arena, in the order of the map, and after the eleventh from the top again, with a partner. Each pays a choice every time. Then everybody has a minute in the town nearby, where the shop has new goods, or less if all are ready.
 - The level rises with every wave, a little faster each time. The boss of wave 30 is about as tough as the last one on the map. Every boss that falls also adds the next of the nine rules above, and from wave 11 on every five waves have rules and a reward of their own.
-- Whoever goes down gets up when the wave is over, or when a friend helps. If everybody is down, you start again at the first of the five waves, with all you have.
+- There is one life. Whoever goes down gets up when a friend helps, or when the others finish the wave. When everybody is down, the run is over and its save is gone. Leaving in the middle of a wave starts that wave again, with the health you had.
+- The run then goes on the Pawaboard, see below.
 - Friends and strangers can join at any wave. Who is new gets modules, coins, hearts and choices for the waves they missed. The room list shows the wave.
 - Beat THE ALGORITHM at any other level and a lift opens where it stood. It takes the whole room and everything you carry to wave 26, and does not come back.
+
+### The Pawaboard
+
+The 30 best runs of Ascension 10, for everybody to see: open it from the title. The furthest wave wins, then the shorter time. A click on a run shows who was there, and the powers, modules and perks each of them had at the end. Runs that came by the lift count too, and say so.
+
+- The room server keeps it (`server/server.js`), in one file next to the counts: `PAWA_BOARD=/some/where/board.json`, or `/var/lib/pawa/board.json` with `rooms/setup.sh`. `node server.js forget <id>` takes an entry out.
+- A run needs the server when it starts: it gets a ticket, and the end is only accepted with it and after a believable time. The game runs on the players' computers, so this stops quick fakes, not patient ones.
+- What could not be sent at the end goes out the next time the title is open.
 
 ## Layout
 
@@ -129,14 +138,15 @@ Ascension 10 is a game of its own, and the only one that gets harder while you p
 | `game/core/net.gd` | The connection to a room |
 | `game/core/asc.gd` | Ascension rules |
 | `game/core/floors.gd`, `game/world/waves.gd` | The endless waves: how they grow, and how they are played |
+| `game/core/board.gd`, `game/ui/board_ui.gd` | The Pawaboard: sending runs, and its page |
 | `game/combat/` | Projectiles, elements, explosions, effects |
 | `game/actors/` | Player, outfits (`look.gd`), rigs, bestiary (`enemy_db.gd`), bosses |
 | `game/world/` | Terrain, streaming, sky, weather, shops and chests |
 | `game/tools/` | World baker, sound and music synthesiser, playtest bot |
 | `game/ui/` | Interface, drawn in code. `kit.gd` has the shared look, `lobby.gd` the room list. |
 | `game/i18n/` | Translations. The English text is the key. |
-| `server/server.js` | Web and room server, and the room list |
-| `cloudflare/` | The same room protocol for Cloudflare (without the room list), and its deploy settings |
+| `server/server.js` | Web and room server, the room list and the Pawaboard |
+| `cloudflare/` | The same room protocol for Cloudflare (without the room list and the Pawaboard), and its deploy settings |
 | `rooms/setup.sh` | Turns a fresh Ubuntu machine into a room server with HTTPS and automatic updates |
 
 All art, sound and music is generated by code in this repo. The fonts are cut from Noto Sans SC and JP.

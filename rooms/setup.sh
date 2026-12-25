@@ -2,7 +2,8 @@
 # Turns a fresh Ubuntu 24.04 machine into a PAWA room server. Run as root; safe to run again.
 #   sh setup.sh rooms.example.com https://example.com [owner/repo]
 # HTTPS certificates, security updates and new PAWA releases are then automatic. It holds no secrets.
-# Daily play counts are kept in /var/lib/pawa/stats.json.
+# Daily play counts are kept in /var/lib/pawa/stats.json, the leaderboard in /var/lib/pawa/board.json.
+# To take an entry off the leaderboard: node /opt/pawa/server.js forget <id>. The id is in /board, and in the address of its details.
 set -eu
 HOST=$1; ORIGINS=$2; REPO=${3:-rlsn/pawa}
 export DEBIAN_FRONTEND=noninteractive

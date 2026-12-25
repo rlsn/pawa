@@ -730,7 +730,7 @@ func with_pot(p: Dictionary) -> Array:
 	var sim := Power.new(p, slots); sim.other = other; sim.grow = grow; sim.regen_mult = regen_mult; sim.tidy = tidy; sim.boost = boost; sim.reset()
 	return [sim, slots.slice(int(p.cap)).filter(func(s): return s != "")]
 
-func est(tree: Array) -> Dictionary: return estimate(tree, boost, pot.affix)
+func est(tree: Array) -> Dictionary: return estimate(tree, boost, pot.affix if pot.get("speed", 1.0) == 1.0 else pot.affix.merged({"fly": pot.speed}))
 
 const THROWS := 4                # of a gnome
 const THROWN := 0.5              # and how hard they hit
@@ -760,7 +760,7 @@ static func estimate(shot: Array, b := {}, af := {}, bred := false, copies := [1
 	if left.is_empty(): left = [SPARE, SPARE]
 	var out := {"dmg": 0.0, "pack": 0.0, "heal": 0.0, "ctrl": 0.0, "tags": {}}
 	if shot.is_empty(): return out
-	var luck: float = b.get("crit", 0.0) + 0.12 * Mods.bonus(af, "crit"); var af_size := 1.0 + 0.25 * Mods.bonus(af, "size"); var af_speed := 1.0 + 0.3 * Mods.bonus(af, "speed")
+	var luck: float = b.get("crit", 0.0) + 0.12 * Mods.bonus(af, "crit"); var af_size := 1.0 + 0.25 * Mods.bonus(af, "size"); var af_speed: float = (1.0 + 0.3 * Mods.bonus(af, "speed")) * af.get("fly", 1.0)
 	for p in shot[1]:
 		var d := Mods.at(p[0]); var m := Mods.with_own(mods_of(shot, p), d); var mul: float = m.get("dmul", 1.0) * b.get("dm", 1.0) * (p[4] * p[5] if p.size() > 5 else 1.0); var add: float = m.get("dmg", 0.0) + int(m.get("pay", 0)) * Mods.PAY_DMG; var size: float = m.get("size", 1.0); var fl := int(m.get("fl", 0)) | int(d.get("fl", 0)); var life: float = minf(d.l * m.get("lmul", 1.0), maxf(d.l, WATCHED)); var fist: bool = d.kind in FIST
 		if d.get("melee", false): mul *= 1.0 + b.get("melee", 0.0)

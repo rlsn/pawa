@@ -74,7 +74,7 @@ var stats := {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0}
 var won := false
 var asc := 0                   # this world's ascension level, see Asc
 var tut := {}                  # first-steps checklist, by id
-var settings := {"sens": 1.0, "vol": 0.8, "music": 0.6, "quality": 2, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "explain": false, "full": true, "fps": false, "keys": {}}
+var settings := {"sens": 1.0, "vol": 0.8, "music": 0.6, "quality": 2, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "explain": false, "full": true, "fps": false, "board": true, "keys": {}}
 
 var diary: Array = []          # what you chose and what became of it: [seconds played, wave, what, ...]. Only for looking back at a run (tools/diary.py). It stays in the save
 const DIARY := 1500             # pages of it
@@ -140,14 +140,14 @@ func _ready() -> void:
 		if playing and Net.online: event(Loc.t("You are now hosting the world") if Net.is_host else Loc.f("{0} is now hosting", [name_of(Net.host_id)]), Color("9fe8ff")))
 
 func reset_profile() -> void:
-	gold = 0; inv = {}; pots = []; perks = []; owed = 0; hearts = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; _regrow(); top = 0; moved = ""; Floors.clear(); fog.clear()
+	gold = 0; inv = {}; pots = []; perks = []; owed = 0; hearts = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; _regrow(); top = 0; moved = ""; run = {}; Floors.clear(); fog.clear()
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0}
 	var r := RandomNumberGenerator.new(); r.seed = randi(); powers = [Power.starter(false, r), Power.starter(true, r)]
 	finds = {}; _picked = false; _dummy = 0; kit = []; for p in powers: kit.append_array(p.slots)
 	for p in powers: for s in p.slots: if s != "": seen_mods[s] = true
 
-func save_me() -> void: if not practice: Worlds.write(me_file, {"v": 2, "color": color, "look": look, "settings": settings, "wave": record})      # what is you, whatever world you are in
+func save_me() -> void: if not practice: Worlds.write(me_file, {"v": 2, "color": color, "look": look, "settings": settings, "wave": record, "board": Board.mine})      # what is you, whatever world you are in
 func find(id: String) -> void:
 	## You have seen it, so your friends can find it on their maps as well.
 	found[id] = 1; if Net.online and not practice: Net.send_all("found", [[id]])
@@ -167,6 +167,7 @@ func save() -> void:
 ## who joins, so your things wait for you whoever opens it again, and any save goes on alone or with friends.
 var worlds := Worlds.new()
 var record := 0                # the highest wave ever, in any world
+var run := {}                  # of the endless waves, see Board.begin
 var moved := ""                # an old save that goes on somewhere else, see Worlds._modern
 var world := ""                # the one you are in, or were in last
 var me_file := "user://me.json"
@@ -180,7 +181,8 @@ func open_world(id: String) -> void:
 	world = id; fresh = {}; _told = false; _swap(JSON.stringify(worlds.all[id].p)); asc = int(worlds.all[id].asc); worlds.all[id].p.erase("moved")
 
 func new_game(level := 0, id := "") -> void:
-	reset_profile(); asc = clampi(level, 0, Asc.TOP); fresh = {}; world = id if id != "" else Worlds.new_id(); _told = false
+	reset_profile(); asc = clampi(level, 0, Asc.TOP); if asc == Asc.TOP: run = Board.begin(1)
+	fresh = {}; world = id if id != "" else Worlds.new_id(); _told = false
 
 func enter_room_world(id: String) -> bool:
 	## True when you have been in this world before.
@@ -201,7 +203,7 @@ func erase_world(id: String) -> void:
 
 func _state(saving := false) -> Dictionary:
 	## What everybody shares. Every clock is different, so times are ages. A save also has whatever lies around.
-	var d := {"wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": {}, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}
+	var d := {"wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": {}, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}
 	for id in poi.opened: d.opened[id] = World.I.gt - poi.opened[id]
 	if saving: d.map = _stamp(); d.items = drops.items.map(func(o): return [o.p, o.it, o.id])
 	return d
@@ -244,10 +246,10 @@ func new_world() -> void:
 
 func _pack() -> String:
 	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold + (drops.loose() if drops else 0) + (poi.loose() if poi else 0), "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "hearts": hearts,
-		"stations": stations, "bosses": my_bosses, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "own": own, "ideas": ideas, "diary": diary, "wave": Floors.state(), "top": top, "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
+		"stations": stations, "bosses": my_bosses, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "own": own, "ideas": ideas, "diary": diary, "wave": Floors.state(), "top": top, "run": Board.kept(), "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
 
 func load_save() -> void:
-	var m := Worlds.read(me_file); worlds.open(worlds.dir)
+	var m := Worlds.read(me_file); worlds.open(worlds.dir); Board.remember(m.get("board"))
 	if m.is_empty():      # a game from before 0.4.0. Its files are read once and left as they are
 		var old := Worlds.read(SAVE); _person(old); if worlds.all.is_empty(): worlds.import(old, Worlds.read("user://rooms.json"))
 	else: _person(m)
@@ -266,7 +268,7 @@ func _unpack(t: String) -> void:
 	own = {}; for k in d.get("own", {}): if not Mods.get_mod(k).is_empty(): own[k] = Array(d.own[k]).filter(func(q): return Mods.can_merge(k, q))
 	_regrow(); if Floors.fits(d.get("wave")): Floors.put(d.wave)
 	else: Floors.clear()
-	top = maxi(int(d.get("top", 0)), Floors.wave - 1); moved = str(d.get("moved", "")); ideas = int(d.get("ideas", 0)); diary = Array(d.get("diary", [])); inv = {}
+	top = maxi(int(d.get("top", 0)), Floors.wave - 1); moved = str(d.get("moved", "")); run = d.run if d.get("run") is Dictionary else {}; ideas = int(d.get("ideas", 0)); diary = Array(d.get("diary", [])); inv = {}
 	for k in d.inv: if not Mods.get_mod(k).is_empty(): inv[k] = int(d.inv[k])
 	pots = d.get("pots", []).map(_fix_pot)
 	powers = []
@@ -284,6 +286,7 @@ func _unpack(t: String) -> void:
 func _fix_pot(p: Dictionary) -> Dictionary:      # JSON turns ints into floats
 	if not p.has("v"): p["v"] = 2; p.delay = snappedf(maxf(p.delay * 0.6, 0.01), 0.01); p.rech = snappedf(maxf(p.rech * 0.5, 0.02), 0.01)      # from when delay and recharge ran at the same time
 	for k in ["rar", "casts", "mana", "regen", "cap", "up", "knows", "v"]: if p.has(k): p[k] = int(p[k])
+	p["speed"] = float(p.get("speed", 1.0))      # shots of one speed, before 0.10.0
 	return p
 
 # ------------------------------------------------------------------ keys
@@ -512,8 +515,12 @@ func _on_build(f: int, a: Array) -> void:
 	## From another player, perhaps a stranger: only what fits is kept.
 	if a.size() < 2 or not a[0] is Array or not a[1] is Array: return
 	peer_builds[f] = a[0].slice(0, 2).map(_known); peer_perks[f] = a[1].slice(0, 200).filter(func(k): return k is String and PERKS.has(k)); var l := []
-	if a.size() > 2 and a[2] is Array: for q in a[2].slice(0, 2): if q is Dictionary and q.get("pot") is Dictionary and q.pot.has_all(["name", "rar", "cap", "delay", "rech", "mana", "regen", "casts", "spread", "shuffle", "always", "affix"]) and q.get("slots") is Array and _plain(q.pot): l.append({"pot": _safe(q.pot), "slots": _known(q.slots), "grow": _words(q.get("grow"))})
+	if a.size() > 2 and a[2] is Array: for q in a[2].slice(0, 2): var w := fair_power(q); if not w.is_empty(): w["grow"] = _words(q.get("grow")); l.append(w)
 	peer_powers[f] = l
+static func fair_power(q) -> Dictionary:
+	## {pot, slots} as somebody else describes a power, or nothing when it makes no sense.
+	if not (q is Dictionary and q.get("pot") is Dictionary and q.pot.has_all(["name", "rar", "cap", "delay", "rech", "mana", "regen", "casts", "spread", "shuffle", "always", "affix"]) and q.get("slots") is Array and _plain(q.pot)): return {}
+	return {"pot": _safe(q.pot), "slots": _known(q.slots)}
 static func _known(l) -> Array: return l.slice(0, 400).filter(func(s): return s is String and (s == "" or not Mods.get_mod(s).is_empty())) if l is Array else []
 static func _words(d) -> Dictionary:
 	## The grown modules of somebody else, as far as they can be true.
@@ -525,7 +532,7 @@ static func _safe(p: Dictionary) -> Dictionary:
 	var fx: Array = Mods.AFFIX.filter(func(a): return p.affix is Dictionary and str(p.affix.get("k", "")) == a.k); var al: String = p.always if p.always is String and not Mods.get_mod(p.always).is_empty() else ""
 	var own_fx: Dictionary = {} if fx.is_empty() else fx[0].duplicate(); var few := func(l) -> Array: return l.slice(0, 200) if l is Array else []
 	if not fx.is_empty() and p.affix.has("more"): own_fx["more"] = few.call(p.affix.more).filter(func(q): return q is String and Mods.can_learn("affix:" + q))
-	return {"name": p.name, "rar": clampi(int(p.rar), 0, 5), "shuffle": p.shuffle is bool and p.shuffle, "casts": clampi(int(p.casts), 1, 1000), "delay": clampf(p.delay, 0.0, 10.0), "rech": clampf(p.rech, 0.0, 10.0), "mana": clampi(int(p.mana), 1, 1 << 50), "regen": clampi(int(p.regen), 0, 1 << 50), "cap": clampi(int(p.cap), 1, 400), "spread": clampf(p.spread, -90.0, 90.0), "always": al, "affix": own_fx, "also": few.call(p.get("also")).filter(func(q): return q is String and Mods.can_learn("always:" + q)), "knows": int(p.knows) if p.get("knows") is int or p.get("knows") is float else 0, "up": clampi(int(p.up), 0, 1000000000) if p.get("up") is int or p.get("up") is float else 0}
+	return {"name": p.name, "rar": clampi(int(p.rar), 0, 5), "shuffle": p.shuffle is bool and p.shuffle, "casts": clampi(int(p.casts), 1, 1000), "delay": clampf(p.delay, 0.0, 10.0), "rech": clampf(p.rech, 0.0, 10.0), "mana": clampi(int(p.mana), 1, 1 << 50), "regen": clampi(int(p.regen), 0, 1 << 50), "cap": clampi(int(p.cap), 1, 400), "spread": clampf(p.spread, -90.0, 90.0), "speed": clampf(p.speed, 0.1, 10.0) if p.get("speed") is float and is_finite(p.speed) else 1.0, "always": al, "affix": own_fx, "also": few.call(p.get("also")).filter(func(q): return q is String and Mods.can_learn("always:" + q)), "knows": int(p.knows) if p.get("knows") is int or p.get("knows") is float else 0, "up": clampi(int(p.up), 0, 1000000000) if p.get("up") is int or p.get("up") is float else 0}
 static func _plain(p: Dictionary) -> bool: return ["rar", "cap", "delay", "rech", "mana", "regen", "casts", "spread"].all(func(k): return (p[k] is int or p[k] is float) and is_finite(p[k])) and p.name is String and p.name.length() < 60
 func _on_score(f: int, a: Array) -> void: if a.size() == 3 and a.all(func(n): return n is int): peer_score[f] = a
 
@@ -599,11 +606,19 @@ func take_lift() -> void:
 
 func _on_lift(a: Array) -> void:
 	if not playing or practice or a.is_empty() or Floors.endless(): return
-	jot("lift", [int(a[0])]); poi.halt(); drops.bank(); asc = Asc.TOP; Floors.put([int(a[0]), [], ""]); top = maxi(int(a[0]) - 1, 1); my_bosses = {}; bosses_down = {}; won = false; Waves.I.forget()
+	jot("lift", [int(a[0])]); poi.halt(); drops.bank(); asc = Asc.TOP; Floors.put([int(a[0]), [], ""]); top = maxi(int(a[0]) - 1, 1); my_bosses = {}; bosses_down = {}; won = false; run = Board.begin(int(a[0])); Waves.I.forget()
 	ui.over.visible = false; ui.close_all(); recompute(); changed.emit()
 
+func fall(w: int, r) -> void:
+	## Everybody was down in the endless waves: the run is over for all of us, and the save with it.
+	if not playing or practice: return
+	if Board.sane(r): run.merge(r, true)
+	jot("over", [w]); owed = 0; var card := Board.card(); var gone := world
+	Board.I.fallen(w, card); Net.send_all("card", [card]); ui.show_fallen(w)
+	world = ""; worlds.erase(gone); save_me()      # from here on nothing is written any more
+
 func gifted() -> void:      # Power Contract pays as it is signed
-	var rng := RandomNumberGenerator.new(); rng.randomize(); give(pack_pot(Floors.mature(rng, Mods.roll_type(rng, rng.randi() % Mods.CHAOTIC, 4))))
+	var rng := RandomNumberGenerator.new(); rng.randomize(); give(pack_pot(Floors.mature(rng, Mods.roll_type(rng, rng.randi() % Mods.POT_KINDS.size(), 4))))
 
 func keep_up(w: int) -> void:
 	## Every wave you see for the first time. Whoever joins friends further on gets enough to be of use there, not as much as they won on the way.
@@ -758,6 +773,7 @@ func offer(delay: float) -> void:
 	if owed > 0 and not practice: later(delay, _offer)
 func _offer() -> void:
 	if owed <= 0 or not playing or practice or ui.over.visible: return      # closing what is open asks again
+	if player.down: later(1.0, _offer); return
 	if Waves.I.fighting(): return      # when it is over you are asked again
 	var l := tickets()
 	if l.is_empty(): owed = 0
@@ -880,7 +896,7 @@ func _on_world(_f: int, a: Array) -> void:
 	if not d.has("ids"): Weather.I.apply(d.wx); changed.emit(); boss_changed.emit(); return      # from a save
 	_on_found(0, [d.get("found", [])]); if not found.is_empty(): Net.send_all("found", [found.keys()])
 	fog.merge(d.get("fog")); Net.send_all("fog", [fog.pages()])
-	if d.get("site") is Dictionary and not d.site.is_empty(): asc = Asc.TOP; Waves.I._on_wave([d.site, d.get("wave"), d.get("paid", 0)])      # before the monsters come, they are sent after this
+	if d.get("site") is Dictionary and not d.site.is_empty(): asc = Asc.TOP; Waves.I._on_wave([d.site, d.get("wave"), d.get("paid", 0), d.get("run")])      # before the monsters come, they are sent after this
 	Enemies.I.keep_only(d.ids); drops.agree(d.loot, d.gone)
 	if d.fresh and _greeted != Net.room and Floors.endless(): _greeted = Net.room; toast(Loc.f("{0} hosts this world: wave {1}", [name_of(Net.host_id), Floors.wave]), Color("9fe8ff"))
 	if d.fresh and _greeted != Net.room: _greeted = Net.room; toast(Loc.f("{0} hosts this world: {1} of {2} bosses down", [name_of(Net.host_id), tier(), Geo.ARENAS.size()]), Color("9fe8ff"), "", Loc.t("Use a station to reach a friend."))

@@ -201,6 +201,13 @@ static func core(c: CanvasItem, r: Rect2, p: Dictionary, a := 1.0) -> void:
 	var s := minf(r.size.x, r.size.y); var m := r.get_center(); c.draw_texture_rect(Icons.tex(Icons.pot(p)), Rect2(m - Vector2(s, s) * 0.5 - Vector2(2, 2), Vector2(s, s)).grow(-s * 0.13), false, Color(1, 1, 1, a))
 	var t := str(p.cap); var w := 11.0 + 8.0 * t.length(); var b := Rect2(r.end - Vector2(w - 1, 17), Vector2(w, 18)); box(c, b, Color(INK, a), Color(0, 0, 0, 0), 0, 6); text(c, Vector2(b.get_center().x, b.end.y - 4), t, 13, Color(1, 1, 1, a), "num", 1)
 
+static func stats(c: CanvasItem, p: Vector2, list: Array, room: float, size := 15) -> Array:
+	## Numbers of a potential in one line, each behind its icon: [attribute, text, colour]. As large as there is room for. p is the baseline-left. Returns where each one is.
+	var gap := 12.0; while size > 10 and list.reduce(func(n, q): return n + size * 1.15 + 4.0 + width(q[1], size, "num") + gap, -gap) > room: size -= 1; gap = maxf(gap - 1.0, 7.0)
+	var out := []; var x := p.x; var s := size * 1.15
+	for q in list: c.draw_texture_rect(Icons.tex("a_" + q[0]), Rect2(x, p.y - size * 0.36 - s * 0.5, s, s), false, Color(1, 1, 1, q[2].a)); var w := s + 4.0 + text(c, Vector2(x + s + 4.0, p.y), q[1], size, q[2], "num"); out.append(Rect2(x - 3, p.y - size - 5.0, w + 6, size + 12.0)); x += w + gap
+	return out
+
 static func num(v: float) -> String:
 	## Damage and health up there have more digits than anybody reads.
 	if absf(v) < 1e5: return str(int(v))

@@ -366,7 +366,6 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 		var to: Vector3 = h.position if h else from + dir * left
 		var wall: Zone = null; if c.team == 1:      # a bubble stops these too
 			for z in zones: if z.kind == "shield" and z.c.team == 0: var q := _enters(from, to, z); if q.is_finite() and from.distance_to(q) <= from.distance_to(to): wall = z; to = q; h = {}
-		if not c.auth and Asc.on(4) and c.src is Puppet and Geometry3D.get_closest_point_to_segment(Game.player.center(), from, to).distance_to(Game.player.center()) < 0.7: Asc.friendly(c, p.dmg, dir * p.kb)
 		if c.team == 1 and Game.player and not ended:
 			var pc: Vector3 = Game.player.center()
 			var cp := Geometry3D.get_closest_point_to_segment(pc, from, to)
@@ -706,9 +705,6 @@ func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 		for t in Sigs.I.decoys.values():
 			if Geometry3D.get_closest_point_to_segment(t.center(), a, b).distance_to(t.center()) < p.r + 0.6: p.pos = t.center(); _finish(p, -p.vel.normalized(), t); return true
 		return false
-	if not c.auth and Asc.on(4) and c.src is Puppet and not p.hit.has(-1):
-		var me: Vector3 = Game.player.center()
-		if Geometry3D.get_closest_point_to_segment(me, a, b).distance_to(me) < p.r + 0.42: p.hit[-1] = true; Asc.friendly(c, p.dmg, p.vel.normalized() * p.kb)
 	var seg := b - a; var L := seg.length()
 	_look_up(); var r := p.r; var mid := _mid; var thick := _thick; var who := _who
 	for i: int in around(a, r + L):
@@ -962,7 +958,6 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 	Fx.boom(pos, r, el, col)
 	Sfx.at("boom_big" if r > 6.5 else "boom", pos, clampf(-8.0 + r, -8.0, 4.0))
 	if c.team == 0:
-		if Asc.on(4) and Game.player and Game.player.center().distance_to(pos) < r: Asc.friendly(c, dmg, (Game.player.center() - pos).normalized() * kb)
 		if c.auth:
 			_look_up(); var mid := _mid; var wide := _wide; var who := _who
 			for i in mid.size():

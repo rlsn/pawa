@@ -84,8 +84,8 @@ func _build(t: String, id: String, el := -1) -> Node3D:
 			var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = mat_of(rc); n.add_child(mi)
 			for s in [1, -1]: var sp := Sprite3D.new(); sp.texture = Icons.tex(id); sp.pixel_size = 1.45 / 96.0; sp.position = Vector3(0, 1.5, 0.125 * s); sp.rotation.y = 0.0 if s > 0 else PI; sp.double_sided = false; sp.shaded = false; n.add_child(sp)
 		"pot":
-			var q := id.split(":"); var kind := int(q[0]); var rar := int(q[1]); var c: Color = Mods.RARITY_COLOR[rar]; var m := Mk.new(); var sides: int = [3, 8, 6, 4, 9, 5, 7, 4, 6][kind]
-			var w: float = [0.62, 0.85, 1.05, 0.7, 1.25, 0.6, 0.85, 0.95, 0.7][kind] * (0.85 + rar * 0.07); var h: float = [1.3, 1.25, 1.0, 1.05, 0.95, 1.55, 1.15, 1.1, 1.0][kind] * (0.85 + rar * 0.07)
+			var q := id.split(":"); var kind := Mods.POT_KINDS.size() if q[0] == "s" else int(q[0]); var rar := int(q[1]); var c: Color = Mods.RARITY_COLOR[rar]; var m := Mk.new(); var sides: int = [3, 8, 6, 4, 9, 5, 7, 4, 10, 4, 6][kind]
+			var w: float = [0.62, 0.85, 1.05, 0.7, 1.25, 0.6, 0.85, 0.95, 1.15, 1.0, 0.7][kind] * (0.85 + rar * 0.07); var h: float = [1.3, 1.25, 1.0, 1.05, 0.95, 1.55, 1.15, 1.1, 0.8, 0.8, 1.0][kind] * (0.85 + rar * 0.07)
 			m.cyl(Vector3(0, 1.6 + h * 0.5, 0), w, 0.0, h, c.darkened(0.12), sides); m.cyl(Vector3(0, 1.6 - h * 0.5, 0), 0.0, w, h, c.darkened(0.4), sides); m.torus(Vector3(0, 1.6, 0), w * 1.02, 0.035, Color(1, 1, 1, 0), sides, 4)
 			for k in rar: var a := k * TAU / rar; m.at(Vector3(cos(a) * (w + 0.45), 1.6, sin(a) * (w + 0.45)), Vector3(0, -a, 0.35 if kind == Mods.CHAOTIC else 0.0)); m.cyl(Vector3(0, 0.14, 0), 0.1, 0.0, 0.28, c, 4); m.cyl(Vector3(0, -0.14, 0), 0.0, 0.1, 0.28, c.darkened(0.3), 4)
 			var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = mat_of(c.lightened(0.4)); n.add_child(mi)
@@ -372,47 +372,51 @@ func _mod_facts(r: Rect2) -> void:
 	for i in who.size(): var q := Rect2(x + (i % per) * (sz + 8), y + int(i / per) * (sz + 8), sz, sz); if q.end.y <= r.end.y + 8: _face(who[i], q, "w" + who[i], false)
 
 # ------------------------------------------------------------------ potentials
-func _starter() -> bool: return pick.pot.begins_with("8:")
-func _pot() -> Dictionary: var q: PackedStringArray = pick.pot.split(":"); return Mods.starter_potential(pick.right) if q[0] == "8" else Mods.pot_base(int(q[0]), int(q[1]))
+func _starter() -> bool: return pick.pot.begins_with("s:")
+func _pot() -> Dictionary: var q: PackedStringArray = pick.pot.split(":"); return Mods.starter_potential(pick.right) if q[0] == "s" else Mods.pot_base(int(q[0]), int(q[1]))
 
 func _gem(key: String, q: Rect2, rar: int, cap: int, on: bool, cb: Callable, name: String) -> void:
 	var h := hot(key, q, cb); var c: Color = Mods.RARITY_COLOR[rar]; if on: Kit.box(self, q.grow(4), Color(0, 0, 0, 0), Color.WHITE, 3, 14)
 	Kit.box(self, q.grow(h * 2), Kit.q(c.darkened(0.78).lerp(c.darkened(0.5), h)), Kit.q(Color(c.lerp(Color.WHITE, h), 0.85)), 2, 11); var m := q.get_center(); Kit.core(self, q, {"name": name, "rar": rar, "cap": cap})
 	if hover == key: tip = Loc.pot(name); tip_at = Vector2(m.x, q.position.y)
 
+func kind_of() -> int: return -1 if _starter() else int(pick.pot.get_slice(":", 0))
 func _pot_list(r: Rect2) -> void:
-	smax = 0.0; scroll = 0.0; var lw := minf(118.0, r.size.x * 0.27); var cw := (r.size.x - lw - 4 * 8.0) / 5.0; var rh := minf(66.0, (r.size.y - 60.0) / 9.0 - 8.0)
+	smax = 0.0; scroll = 0.0; var lw := minf(118.0, r.size.x * 0.27); var cw := (r.size.x - lw - 4 * 8.0) / 5.0; var rh := minf(66.0, (r.size.y - 60.0) / (Mods.POT_KINDS.size() + 1.0) - 8.0)
 	for g in 5: Kit.text(self, Vector2(r.position.x + lw + g * (cw + 8) + cw * 0.5, r.position.y + 14), Loc.t(Mods.POT_NOUN[g]), 14, Mods.RARITY_COLOR[g], "bold", 1, cw)
-	for k in 9:
-		var y := r.position.y + 28 + k * (rh + 8); if k == 8: y += 10
-		Kit.text(self, Vector2(r.position.x, y + rh * 0.5 + 6), Loc.t("Starters") if k == 8 else Loc.t(Mods.POT_KINDS[k].n), 17, Color.WHITE, "head", 0, lw - 10)
-		for g in 2 if k == 8 else 5:
+	var N := Mods.POT_KINDS.size()
+	for k in N + 1:
+		var y := r.position.y + 28 + k * (rh + 8); if k == N: y += 10
+		Kit.text(self, Vector2(r.position.x, y + rh * 0.5 + 6), Loc.t("Starters") if k == N else Loc.t(Mods.POT_KINDS[k].n), 17, Color.WHITE, "head", 0, lw - 10)
+		for g in 2 if k == N else 5:
 			var q := Rect2(r.position.x + lw + g * (cw + 8), y, cw, rh)
-			if k == 8: var p := Mods.starter_potential(g == 1); _gem("st%d" % g, q, 0, p.cap, _starter() and pick.right == (g == 1), func(): pick["right"] = g == 1; _choose("8:0"), p.name)
+			if k == N: var p := Mods.starter_potential(g == 1); _gem("st%d" % g, q, 0, p.cap, _starter() and pick.right == (g == 1), func(): pick["right"] = g == 1; _choose("s:0"), p.name)
 			else: var b := Mods.pot_base(k, g); var id := "%d:%d" % [k, g]; _gem("p" + id, q, g, b.cap, pick.pot == id, _choose.bind(id), b.name)
 
 func _pot_facts(r: Rect2) -> void:
-	var b := _pot(); var x := r.position.x; var y := r.position.y; var st := _starter(); var got := not rolled.is_empty(); var c1 := x + r.size.x * (0.52 if got else 0.62); var c2 := x + r.size.x * 0.78
+	var pc := func(v: float) -> String: return "%d%%" % roundi(v * 100)
+	var b := _pot(); var x := r.position.x; var y := r.position.y; var st := _starter(); var got := not rolled.is_empty(); var o := Mods.pot_odds(maxi(kind_of(), 0), b.rar); var c1 := x + r.size.x * (0.52 if got else 0.62); var c2 := x + r.size.x * 0.78
 	Kit.text(self, Vector2(x, y + 15), Loc.t("Attributes"), 17, Kit.SUN, "head", 0, r.size.x * 0.34); Kit.text(self, Vector2(c1, y + 15), Loc.t("Base"), 14, Kit.DIM, "bold", 2, 80)
 	Kit.text(self, Vector2(c2 if got else r.end.x, y + 15), Loc.t("Starts with") if st else Loc.t("Drops with"), 14, Kit.DIM, "bold", 2, 96)
 	if got: Kit.text(self, Vector2(r.end.x, y + 15), Loc.t("This one"), 14, Mods.RARITY_COLOR[b.rar], "bold", 2, 84)
 	y += 32; var pop := 1.0 - pow(1.0 - clampf(roll_t * 4.0, 0, 1), 3.0)
 	for l in BuildUi.POT_ROWS:
-		if l[1] == "casts" and not got: continue
-		Kit.text(self, Vector2(x, y + 16), Loc.t(l[0]), 16, Kit.DIM, "body", 0, r.size.x * 0.34); Kit.text(self, Vector2(c1, y + 16), l[2] % b[l[1]], 16, Color.WHITE, "bold", 2, 86)
-		if l[1] != "casts" and not (st and l[1] == "cap"):
-			var g := Mods.pot_range(b, l[1]); var f: String = l[2].get_slice(" ", 0).replace("/s", "").replace("°", ""); Kit.text(self, Vector2(c2 if got else r.end.x, y + 16), "%s – %s" % [f % g[0], f % g[1]], 15, Kit.DIM, "bold", 2, r.size.x * 0.25 if got else 130.0)
+		draw_texture_rect(Icons.tex("a_" + l[1]), Rect2(x, y + 1, 19, 19), false); Kit.text(self, Vector2(x + 27, y + 16), Loc.t(l[0]), 16, Kit.DIM, "body", 0, r.size.x * 0.34 - 27); Kit.text(self, Vector2(c1, y + 16), BuildUi.pot_word(l, b[l[1]]), 16, Color.WHITE, "bold", 2, 86)
+		if l[1] in ["casts", "shuffle"]:
+			if not st: Kit.text(self, Vector2(c2 if got else r.end.x, y + 16), ("%s: " % Loc.t("Yes") if l[1] == "shuffle" else "%d+: " % (b.casts + 1)) + pc.call(o[l[1]]), 15, Kit.DIM, "bold", 2, r.size.x * 0.25 if got else 130.0)
+		elif not (st and l[1] == "cap"):
+			var g := Mods.pot_range(b, l[1]); var f: String = l[2].get_slice(" ", 0).replace("/s", "").replace("°", "").replace("×", ""); Kit.text(self, Vector2(c2 if got else r.end.x, y + 16), "%s – %s" % [f % g[0], f % g[1]], 15, Kit.DIM, "bold", 2, r.size.x * 0.25 if got else 130.0)
 		if got:
-			var v = rolled[l[1]]; var d: float = (float(v) - float(b[l[1]])) * l[4]; Kit.text(self, Vector2(r.end.x + (1.0 - pop) * 16.0, y + 16), l[2] % v, 17, Color(Color.WHITE if absf(d) < 0.004 else (Kit.MINT if d > 0 else Kit.RED), pop), "bold", 2, r.size.x * 0.21)
+			var v = rolled[l[1]]; var d: float = (float(v) - float(b[l[1]])) * l[4]; Kit.text(self, Vector2(r.end.x + (1.0 - pop) * 16.0, y + 16), BuildUi.pot_word(l, v), 17, Color(Color.WHITE if absf(d) < 0.004 else (Kit.MINT if d > 0 else Kit.RED), pop), "bold", 2, r.size.x * 0.21)
 		y += 27
-	y += 6; Kit.text(self, Vector2(x, y + 14), Loc.t("Shuffles its modules: they fire in random order.") if b.shuffle else Loc.t("Fires its modules in order."), 15, Color("ff9a5c") if b.shuffle else Color.WHITE, "bold", 0, r.size.x); y += 32
+	y += 6
 	if st: return
-	var o := Mods.pot_odds(b.rar); var pc := func(v: float) -> String: return "%d%%" % roundi(v * 100)
-	y = _head(x, y, Loc.t("It may also come with")); y = _row(r, y, Loc.t("2 or 3 modules per cast"), pc.call(o.casts))
-	if o.always > 0.0: y = _row(r, y, Loc.t("A module it always casts"), pc.call(o.always))
-	y = _row(r, y, Loc.t("One of these bonuses"), pc.call(o.affix)); y += Kit.wrap(self, Vector2(x, y + 14), Loc.t(", ").join(Mods.AFFIX.map(func(a): return Loc.t(a.t))), r.size.x, 14, Kit.DIM) + 8
+	y = _head(x, y, Loc.t("It may also come with"))
+	var ir := r.grow_individual(-27, 0, 0, 0); for k in 3: draw_texture_rect(Icons.tex(["a_always", "a_speed", "a_affix"][k]), Rect2(x, y + 1 + k * 25.0, 19, 19), false)
+	y = _row(ir, y, Loc.t("A module it always casts"), pc.call(o.always)); y = _row(ir, y, Loc.t("Shots at half or double speed"), pc.call(o.speed))
+	y = _row(ir, y, Loc.t("One of these bonuses"), pc.call(o.affix)); y += Kit.wrap(self, Vector2(x, y + 14), Loc.t(", ").join(Mods.AFFIX.map(func(a): return Loc.t(a.t))), r.size.x, 14, Kit.DIM) + 8
 	if got:
-		if rolled.always != "": Kit.text(self, Vector2(x, y + 14), Loc.f("Always casts {0}", [Loc.t(Mods.get_mod(rolled.always).name)]), 16, Color(Kit.SUN, pop), "bold", 0, r.size.x); y += 24
+		if rolled.always != "": Kit.text(self, Vector2(x, y + 14), Loc.f("Always casts {0}", [BuildUi._gifts(rolled)]), 16, Color(Kit.SUN, pop), "bold", 0, r.size.x); y += 24
 		if not rolled.affix.is_empty(): Kit.text(self, Vector2(x, y + 14), Loc.t(rolled.affix.t), 16, Color(Kit.SUN, pop), "bold", 0, r.size.x)
 	big("roll", Rect2(x, r.end.y - 54, r.size.x, 50), Loc.t("Roll another") if got else Loc.t("Roll an example"), func(): var q: PackedStringArray = pick.pot.split(":"); rolled = Mods.roll_type(rng, int(q[0]), int(q[1])); roll_t = 0.0, Mods.RARITY_COLOR[b.rar])
 
