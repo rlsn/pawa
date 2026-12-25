@@ -255,6 +255,7 @@ func it_desc(it) -> String:
 	return Loc.t(Mods.get_mod(it.substr(2)).desc if it.begins_with("m:") else info(it)[1])
 
 # ------------------------------------------------------------------ interaction
+var _close: Array = []; var _scan := 0.0; var _scan_n := -1; var _scan_at := Vector3.INF      # ids of what is around you
 func _process(dt: float) -> void:
 	clock += dt; _beacons()
 	if Net.is_host and Game.playing: _run_arcades(dt)
@@ -271,8 +272,10 @@ func _process(dt: float) -> void:
 			p.cd = 0.8; pl.launch(p.v); Sfx.play("pad", -2.0); Fx.shell(p.p + Vector3.UP, 4.0, Color("4dffd2"), 0.4, true); Fx.sparks(p.p + Vector3.UP * 0.5, Color("4dffd2"), 18, 14.0, 0.5, 0.15, Vector3.UP * 2)
 	for k in pend.keys():
 		pend[k][1] -= dt; if pend[k][1] <= 0.0: refund(k, false, true)
-	near = {}; var bd := 3.6
-	for id in nodes:
+	near = {}; var bd := 3.6; _scan -= dt
+	if _scan <= 0.0 or _scan_n != nodes.size() or c.distance_to(_scan_at) > 15.0:      # what is further away than this cannot matter before the next look around
+		_scan = 1.0; _scan_n = nodes.size(); _scan_at = c; _close = nodes.keys().filter(func(id): return nodes[id].d.p.distance_to(c) < 50.0)
+	for id in _close:
 		var d: Dictionary = nodes[id].d; var dist: float = d.p.distance_to(c)
 		if d.t == "station" and dist < 9.0 and not Game.stations.has(d.n):
 			Game.stations[d.n] = true; Game.toast(Loc.f("Metro unlocked: {0}", [place(d.n)]), Color("5cf2ff")); Sfx.play("pickup_rare", -4.0)

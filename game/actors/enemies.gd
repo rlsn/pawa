@@ -86,7 +86,7 @@ func _on_spawn(_from: int, a: Array) -> void:
 		Game.boss_started(e)
 	else:
 		e = Enemy.new(); add_child(e); e.setup(a[0], a[1], a[2], a[3], a[4], a[5])
-	by_id[a[0]] = e; units.append(e); list.append(e)
+	by_id[a[0]] = e; units.append(e); list.append(e); Combat.I.strangers()
 	e.hpf = a[6]; e.hp = e.maxhp * a[6]
 	e.camp = a[7]
 	if e.camp == WANDERER and not roamed.any(func(q): return q[0].distance_to(e.position) < 12.0): roamed.append([e.position, Time.get_ticks_msec() + WANDER_REST * 1000])
