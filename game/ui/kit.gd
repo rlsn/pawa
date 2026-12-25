@@ -51,10 +51,10 @@ static func fit(s: String, size: int, maxw: float, kind := "body") -> int:
 	return size if maxw <= 0.0 or w <= maxw else maxi(int(size * maxw / w), mini(size, 11))
 
 static func text(c: CanvasItem, p: Vector2, s: String, size := 18, col := Color.WHITE, kind := "body", align := 0, maxw := 0.0, outline := 0) -> float:
-	## p is the baseline-left, or the centre / right edge when align is 1 / 2. Returns the drawn width.
+	## p is the baseline-left, or the centre / right edge when align is 1 / 2. Returns the drawn width, except when maxw is below 0: then nobody asks.
 	if s == "": return 0.0
 	if maxw > 0.0: size = fit(s, size, maxw, kind)
-	var f := font(kind); var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var f := font(kind); var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x if maxw >= 0.0 else 0.0
 	if maxw > 0.0 and w > maxw + 1.0:       # still too long at the smallest readable size
 		s = _clip(s, size, maxw, kind); w = f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	if align > 0: p.x -= w * 0.5 if align == 1 else w
@@ -114,6 +114,25 @@ static func wrap_h(s: String, w: float, size := 16, kind := "body") -> float: re
 static func slab(c: CanvasItem, r: Rect2, col: Color, skew := 10.0) -> void:
 	if r.size.x < 0.6: return
 	c.draw_colored_polygon(PackedVector2Array([r.position + Vector2(skew, 0), Vector2(r.end.x + skew, r.position.y), r.end, Vector2(r.position.x, r.end.y)]), col)
+
+# The next three are for what there can be a hundred of. Plain rectangles and pictures are drawn together in one go, polygons are not.
+# They leave no transform behind, so not for where one is set.
+static func lean(c: CanvasItem, r: Rect2, col: Color, skew: float) -> void:
+	if r.size.x < 0.6: return
+	c.draw_set_transform_matrix(Transform2D(Vector2(1, 0), Vector2(-skew / maxf(r.size.y, 0.01), 1), r.position + Vector2(skew, 0)))
+	c.draw_rect(Rect2(Vector2.ZERO, r.size), col); c.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+static var _disc: ImageTexture
+static func disc(c: CanvasItem, p: Vector2, r: float, col: Color) -> void:
+	## A small round dot.
+	if _disc == null:
+		var im := Image.create(32, 32, false, Image.FORMAT_LA8)
+		for y in 32: for x in 32: im.set_pixel(x, y, Color(1, 1, 1, clampf((15.0 - Vector2(x - 15.5, y - 15.5).length()) * 0.5 + 0.5, 0.0, 1.0)))
+		im.generate_mipmaps(); _disc = ImageTexture.create_from_image(im)
+	c.draw_texture_rect(_disc, Rect2(p - Vector2.ONE * r * 16.0 / 15.0, Vector2.ONE * r * 32.0 / 15.0), false, col)
+
+static func gem(c: CanvasItem, p: Vector2, r: float, col: Color) -> void:
+	c.draw_set_transform(p, PI * 0.25); c.draw_rect(Rect2(Vector2.ONE * -r * 0.70711, Vector2.ONE * r * 2.0 * 0.70711), col); c.draw_set_transform(Vector2.ZERO)
 
 static func box(c: CanvasItem, r: Rect2, bg: Color, border := Color(0, 0, 0, 0), bw := 2, rad := 8) -> void:
 	var k := [bg, border, bw, rad]

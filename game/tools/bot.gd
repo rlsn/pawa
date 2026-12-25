@@ -749,6 +749,42 @@ func s_life() -> void:
 		if absf(t - 14.0) < 0.009 or absf(t - 30.0) < 0.009: await snap()
 	print("40 s of play: kills %d, deaths %d, lowest hp %d, colas %d, gold %d, modules %d, potentials %d" % [Game.stats.kills, Game.stats.deaths, int(low), taken, Game.gold, Game.inv.values().reduce(func(a, b): return a + b, 0), Game.pots.size()])
 
+func s_crowd() -> void:
+	## The shortcuts for a big crowd give the same answers as looking at everybody, and a chain too long for one step still lands on all of them.
+	Enemies.I.paused = true; go(-40, 330); P.god = true; var C := Combat.I; var at := P.global_position
+	for k in 60: Enemies.I.spawn(["thug", "wasp", "slime", "wolf", "bear", "drone"][k % 6], at + Vector3(randf_range(-25, 25), 1, randf_range(-45, 5)), 9.0, k % 5 - 1)
+	await get_tree().physics_frame; var L: Array = Enemies.I.list; C.projs.clear(); for i in 12: C.projs.append(Combat.Proj.new())
+	C._stepping = true; C.strangers(); C._look_up(); var lost := 0; var wrong := 0; var seen := 0
+	for i in 2000:
+		var a := at + Vector3(randf_range(-30, 30), randf_range(0, 4), randf_range(-50, 10)); var far := randf_range(0.1, 2.5); var near := C.around(a, far)
+		for k in L.size(): if Vector2(L[k].center().x - a.x, L[k].center().z - a.z).length() < far + L[k].hr: seen += 1; lost += int(not k in near)
+		for k in range(1, near.size()): wrong += int(near[k] <= near[k - 1])
+		var best: Node3D = null; var bd := 20.0
+		for e in L: var d: float = e.center().distance_to(a) - e.rad; if not e.dead and d < bd: bd = d; best = e
+		var x := C.nearest(a, 20.0, 0, {}); wrong += int((x == null) != (best == null) or x != null and absf(x.center().distance_to(a) - x.rad - bd) > 0.01)
+	check("shots find everybody they could touch (%d of %d missed)" % [lost, seen], lost == 0 and seen > 500); check("and in the same order (%d wrong)" % wrong, wrong == 0)
+	var p := Combat.Proj.new(); p.d = Mods.get_mod("spark"); p.c = Player.ctx([0, [], P.center(), Vector3.UP, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P); p.dmg = 10.0; p.chain = 500; C.projs.clear(); C.hits = []; C._late.clear(); C._linked = 0
+	var first: Enemy = L.filter(func(e): return not e.is_dummy())[0]; var way := {}; var from := first.center(); var last: Node3D = first; way[last.eid] = true      # the plain way to walk down a chain
+	while last != null:
+		last = null; var bd := 13.0
+		for e in L: var d: float = e.center().distance_to(from) - e.rad; if not e.dead and not way.has(e.eid) and d < bd: bd = d; last = e
+		if last != null: way[last.eid] = true; from = last.center()
+	var n := 20; for i in n: C._strike(p, first, Vector3.FORWARD, first.center())
+	var now := C.hits.size(); check("a chain storm is spread out (%d hits at once)" % now, now == C.LINKS + n); while not C._late.is_empty(): C._catch_up()
+	var got := {}; for h in C.hits: got[h[0]] = got.get(h[0], 0) + 1
+	check("and every link of it lands (%d monsters)" % way.size(), way.size() > 30 and got.size() == way.size() and got.values().all(func(k): return k == n))
+	C.hits = []; C._linked = C.LINKS; C._ways.clear(); p.chain = 1; p.fl = Mods.F_SPEED; p.vel = Vector3.FORWARD * 100.0; C._strike(p, first, Vector3.FORWARD, first.center()); p.vel = Vector3.ZERO; p.c = {"auth": false}
+	var soon: float = C.hits[0][1]; C._catch_up(); check("a late link hits as hard as the shot did then", C.hits.size() == 2 and C.hits[1][1] > soon * 0.2); C.hits = []
+	var twin: Enemy = L.filter(func(e): return e != first and not e.is_dummy())[0]; var was := twin.eid; twin.eid = first.eid; C._ways.clear(); C._look_up(); C._on(C._way(first), first); C._on(C._way(twin), twin)
+	check("two pieces of one snake each have a chain of their own", C._way(first).size() == 1 and C._way(twin).size() == 1 and C._way(twin)[0] != twin); twin.eid = was; C._ways.clear(); C._stepping = false
+	p.c = Player.ctx([0, [], P.center(), Vector3.UP, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P); p.chain = 500; p.fl = 0; C._linked = 0; C._late.clear()
+	for i in 20: C._strike(p, first, Vector3.FORWARD, first.center())
+	check("a chain storm from the hand is spread out too (%d hits at once)" % C.hits.size(), C.hits.size() == C.LINKS + 20); C._late.clear(); C.hits = []
+	var fx := Fx.I; fx.numbers.clear(); fx.sums.clear(); for i in 50: Fx.damage(900000 + i, at, 10.0, Color.WHITE, false)
+	fx.numbers[-1].t = 0.1; Fx.damage(900049, at, 10.0, Color.WHITE, false); fx._process(0.15); check("a number that grows late still shows its sum", fx.numbers[-1].s == "20")
+	for i in 400: Fx.damage(910000 + i, at, 10.0, Color.WHITE, false)
+	fx._process(0.15); check("old numbers are forgotten (%d kept)" % fx.sums.size(), fx.sums.size() <= 150); fx.numbers.clear()
+
 func s_stress() -> void:
 	## PAWA_TALL=100: the same on that floor, with every module upgraded that often, a merger in each and monsters that split.
 	## With PAWA_BUILDS=<file> --r=<line> as well: a build out of tools/climb.gd instead, both hands.

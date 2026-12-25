@@ -29,6 +29,11 @@
 - Rest the mouse on a power and it plays one round slowly: modifiers fly to the shots they change, the shots leave, then what they set off, then the recharge.
 - Point at a module and arrows show what it changes, sets off, brings out or copies. The rest fades.
 
+**Big fights run smoothly**
+- With crowds of monsters around a very strong build the game runs at about twice the frame rate in the browser, and chains of explosions no longer make it stutter. Every shot still hits what it hit before.
+- When more sparks and damage numbers are asked for than fit on the screen, bursts get thinner and critical hits on the same monster add up to one number.
+- A lightning chain through a whole crowd may take a few hundredths of a second longer to land on all of them.
+
 **No more lids on a build**
 - Nothing cuts a build off any more. Gone are the ceilings on damage (60 times), size, speed, lifetime, splitting, chaining and critical chance, the rule that hits above 500 count for less, the one that weakens casts of more than 10 shots, the 64 shots and 20 casts a second, and the limits on fire, poison and homing.
 - Damage bonuses add up instead of multiplying: "+300% damage" twice is +600%, in any order. Each one always adds as much as its card says.
