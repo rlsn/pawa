@@ -477,7 +477,7 @@ func s_modules() -> void:
 	Enemies.I.paused = true; for k in ["dummy", "build", "lab", "test", "guess", "hit"]: Game.did(k)
 	get_parent().to_title(); await wait(0.4); Game.ui.practice("mod", "spark"); await wait(0.9); P = Game.player; Game.ui.close_all(); var o := open_ground(); go(o.x, o.z); await wait(0.3)
 	Engine.physics_ticks_per_second = 240; Engine.time_scale = 4.0; Engine.max_physics_steps_per_frame = 16
-	await _heals(o); await _crits(o); await _counts(o); await _blast_once(o); await _prices(o)
+	await _ground(o); await _heals(o); await _crits(o); await _counts(o); await _blast_once(o); await _prices(o)
 	await _side_by_side(o)
 	Engine.physics_ticks_per_second = 60; Engine.time_scale = 1.0; Engine.max_physics_steps_per_frame = 8
 
@@ -496,6 +496,13 @@ func _side_by_side(o: Vector3) -> void:
 	check("the muzzle says how many", Fx.I.numbers.filter(func(n): return n.s == "×3" and n.word).size() == 1); Combat.I.clear(); Fx.I.numbers.clear(); Combat.I._called.clear(); mine(["spark"], at, dir); mine(["dup2", "buck"], at, dir); check("two rounds of buckshot are two, not twelve", Fx.I.numbers.map(func(n): return n.s) == ["×2"]); Combat.I.clear()
 	mine(["dup3", "bylaw", "spark", "nail"], o + Vector3(0, 1, 0), dir); await ticks(30); l = Combat.I.projs.filter(func(p): return p.d.id == "bylaw"); check("three gnomes stand side by side (%.1f m)" % gap.call(l), l.size() == 3 and l[0].pos.is_equal_approx(l[2].pos) and gap.call(l) > 1.2)
 	Combat.I.clear(); await _pack(o, 1); var a := await _shoot(o, ["spark"], 2); await _pack(o, 1); var b := await _shoot(o, ["dup3", "spark"], 2); check("and hit as before (%.1f, three of them 220%%: %.1f)" % [a, b], absf(b - a * 2.2) < 0.5); calm()
+
+func _ground(o: Vector3) -> void:
+	## Fire on the ground reaches a boss that hovers, and passes under small things that fly. Oil sticks to bosses as well.
+	calm(); await ticks(2); Enemies.I.spawn("boss:abszero", o + Vector3(0, 0, -20), 0.0); var b: Boss = Enemies.I.boss; b.intro = 0.0; b.act_cd = 99.0; b.arena = o; var bird := still("drone", o + Vector3(14, 4, -20)); await ticks(3)
+	var had := [b.hp, bird.hp]; for e in [b, bird]: Combat.I.add_zone("fire", Vector3(e.global_position.x, o.y, e.global_position.z), 4.0, 4.0, 20.0, 0, {"auth": true, "team": 0, "src": Game.player})
+	await ticks(70); check("ground fire burns a boss in the air (%.0f) and no bird (%.0f)" % [had[0] - b.hp, had[1] - bird.hp], b.flying and bird.flying and b.hp < had[0] and bird.hp == had[1])
+	b.oil = 2.0; await ticks(2); check("oil on a boss counts as oil", b.st & Mods.OIL != 0); calm(); await ticks(2)
 
 func _heals(o: Vector3) -> void:
 	## "Heals you for 6% of damage dealt": of all of it, however it is dealt.

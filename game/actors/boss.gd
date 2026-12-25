@@ -535,7 +535,7 @@ func host_tick(dt: float) -> void:
 	for n in ["burn", "tox", "wet", "oil", "frz"]: set(n, maxf(get(n) - dt, 0.0))
 	chill = maxf(chill - dt * 0.08, 0.0); _soak(Weather.I.at(position), dt)
 	_smoulder(dt)
-	st = (1 if burn > 0 else 0) | (2 if chill > 0.05 else 0) | (8 if tox > 0 else 0) | (16 if wet > 0 else 0)
+	st = (1 if burn > 0 else 0) | (2 if chill > 0.05 else 0) | (8 if tox > 0 else 0) | (16 if wet > 0 else 0) | (32 if oil > 0 else 0)
 	frozen = frz > 0.0; hpf = clampf(hp / maxhp, 0, 1)
 	if hp <= 0.0: Enemies.I.kill(self, top_hand()); return
 	if intro > 0.0: return

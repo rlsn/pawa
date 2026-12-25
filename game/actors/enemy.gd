@@ -19,6 +19,7 @@ var dead := false
 var boss := false
 var st := 0                    # replicated status bits
 var frozen := false
+var open_until := 0.0; var open_by := 0.0      # a Letter Opener was here: how long, and what it adds. Everybody has their own
 var winding := false
 var flash := 0.0
 var shown := 0.0               # seconds the health bar stays visible

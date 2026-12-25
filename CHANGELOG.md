@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.1
+
+**Triggers, close and far, and staying alive**
+- What a trigger sets off does 50% more damage, because modifiers in front of a trigger do not reach that far. A trigger inside of it adds its own 50%. Upgrading the trigger raises it. This goes for every bolt, pulse and fireball with a trigger or a timer.
+- Letter Opener cuts an opening: for 3 s everything else you do to that monster does 40% more damage. It still always crits at full health.
+- Blood Drive gives +35% damage on top of its healing. Healing Circle costs 30 mana instead of 44, and Healing Circle, Personal Space and Buffering Zone hardly hold up the row any more.
+- Short Circuit and Tornado hit harder: 60 instead of 48, 20 instead of 14.
+- Fire, acid and ice on the ground reach bosses that hover above it. Nine of the fourteen used to be out of reach.
+- Oil sticks to bosses, so Grease Trap works on them.
+
 ## 0.9.0
 
 **Ascension 10 has no end**
