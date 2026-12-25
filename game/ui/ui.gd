@@ -197,6 +197,7 @@ func open_build(calm := false) -> void: close_all(false); build.open(calm and no
 func open_ride(a: Dictionary, b: Dictionary) -> void: map.close(); ride.open(a, b); Game.ui_open = true
 func open_map(travel: bool) -> void: close_all(false); map.open(travel); Game.ui_open = true; _hold(pointer.size * 0.5); Sfx.play("ui", -8.0)
 
+func writing() -> bool: return Game.typing or get_viewport().gui_get_focus_owner() is LineEdit      # keys are letters
 func _input(e: InputEvent) -> void:
 	if e is InputEventMouse and held(): _to_panel(e); get_viewport().set_input_as_handled(); return
 	if not Game.playing or over.visible: return
@@ -221,6 +222,7 @@ func _input(e: InputEvent) -> void:
 					if not Game.ui_open: chat.open(); get_viewport().set_input_as_handled()
 				elif e.physical_keycode in [KEY_ESCAPE, KEY_TAB] and menu.listen == "":
 					if build.visible and not build.drag.is_empty(): build.drag = {}
+					elif build.visible and build.seek.on: build.seek.leave()
 					elif looks.visible: close_look()
 					elif Game.ui_open: close_all()
 					else: open_pause(e.physical_keycode == KEY_TAB)

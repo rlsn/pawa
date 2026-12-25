@@ -7,7 +7,7 @@ Open-world co-op action shooter for the browser. Everybody woke up with powers. 
 - **Rooms for up to six players.** Browse open rooms, search, or lock yours with a password.
 - **Three saved worlds**, each to be continued alone or with friends.
 - **Ascension 0 to 9** for when the world gets too friendly: pick how hard a run is before it starts, and it stays that way.
-- **Ascension 10 has no end.** Wave after wave, each somewhere else on the map, a boss every fifth, and the monsters grow with every wave. So does your build: modules that can be upgraded, shots built into other shots, potentials that learn.
+- **Ascension 10 has no end.** Wave after wave, each somewhere else on the map, a boss every fifth, and the monsters grow with every wave. So does your build: shots built into other shots, potentials that learn.
 
 **Play: [pawa.dev](https://pawa.dev)** (desktop browser, mouse and keyboard). English, 简体中文, 日本語.
 
@@ -61,22 +61,22 @@ Name cards show each friend's health, kills, deaths and coins. Click one while t
 Each power is a **potential** (slots, cast delay, recharge, mana, regen, spread, shuffle, casts at once) plus a row of **modules**. The rules:
 
 - The row plays once from left to right, one **group** with every cast, then it recharges and starts over. A group is a shot with the modifiers in front of it and whatever it sets off.
-- A modifier changes every shot to its right in the same cast, and nothing to its left. What has no shot to its right is left out: it costs nothing and does nothing.
+- A modifier changes every shot to its right in the same cast, and nothing to its left. What has no shot to its right is left out: it costs nothing and does nothing. The one exception is a module, Revolving Door, that lets the row go on from its start.
 - Multicasts play several groups in one cast, so a modifier in front of one reaches them all.
-- Triggers carry the next group and cast it on impact, on a timer, or on expiry. That group adds recharge but no cast delay, and modifiers in front of the trigger do not reach it.
-- Time adds up: after a cast you wait for the potential's cast delay and that of the modules it played, and at the end of the row for the recharge as well.
-- Copies cost neither mana nor time. Copy-Paste and its bigger brothers let the copies of a shot share 160% to 500% of its damage, and copy a modifier in full.
+- Triggers carry the next group and cast it at everything they hit, on a timer, again and again on the way, or on expiry. That group adds recharge but no cast delay, and modifiers in front of the trigger do not reach it. In one cast, triggers inside of triggers repeat 24 times at most, all together.
+- Time adds up: after a cast you wait for the potential's cast delay and that of the modules it played, and at the end of the row for the recharge as well. Modules that save time take it off in full, down to nothing: the only limits are 30 casts a second and your mana.
+- Copies cost neither mana nor time, and a copier reaches every module of its row, also what never gets a turn of its own. Copy-Paste and its bigger brothers let the copies of a shot share 160% to 500% of its damage, and copy a modifier in full.
 
 Some things are deliberately different from Noita, because this is what most people expect:
 
 - A module and everything it leads to are one group: a modifier with its shot, a multicast with what it draws, a trigger with its load. The group is paid together or skipped together, and a condition that fails takes all of it out.
-- Nothing ever reaches back to the start of the row.
+- Nothing reaches back to the start of the row by itself. That takes a module, so nobody runs into it by accident.
 - Cast delay and recharge never run at the same time, so a module's time always counts and being quicker always helps.
 - A cast that brings no shot, for want of mana or because a condition fails, costs no mana.
-- Bonuses of the same kind add up instead of multiplying, and nothing has a ceiling. Copying modules in a row add up too, and logic modules never copy logic modules.
+- Bonuses of the same kind add up instead of multiplying, and nothing has a ceiling. Copying modules in a row add up too, and logic copies logic only one level deep: a copier that is itself a copy leaves logic alone.
 - A piercing shot that explodes does so at the first target it hits, once. Shots split and send out thorns when they hit something, not when they run out.
 
-Point at a power in the editor, and the frames around its modules show exactly what fires together. Monsters run on the same engine and drop what they carry.
+Point at a power in the editor, and the frames around its modules show exactly what fires together. Every module says whether it works, and why not. What is only played as a copy is marked as one, there and on the strip at the bottom of the screen. Monsters run on the same engine and drop what they carry.
 
 ## Loot and bosses
 
@@ -157,7 +157,7 @@ A new language is one more JSON file plus its entry in `game/core/loc.gd`.
 ```
 ./gd.sh --headless -s tools/test_cast.gd     # casting rules + thousands of random builds
 ./gd.sh --headless -s tools/test_balance.gd # mana, stacking, modules and bosses stay near what they were tuned to
-./gd.sh --headless -s tools/test_floors.gd   # difficulty over 20,000 waves, their rules, upgrades, mergers
+./gd.sh --headless -s tools/test_floors.gd   # difficulty over 20,000 waves, their rules, mergers
 ./gd.sh --headless -s tools/test_loot.gd     # 120 hours of drops, boss builds and signatures
 ./gd.sh --headless -s tools/test_world.gd    # the map: levels, borders, every town and boss reachable
 node tools/play.js rules explain modules      # the running game, scene by scene; any engine error or leak fails it (set GODOT to the engine)
@@ -168,7 +168,7 @@ node server/test.js                          # rooms, list, passwords, relay, ho
 ./shots.sh econ life victory algorithm       # scripted playtests; contact sheets land in shots/
 ```
 
-For tuning, not pass or fail: `./gd.sh --headless -s tools/builds.gd` forecasts eleven kinds of build at three stages of a run (`-- --mods=1`: every module), `tools/balance.gd` plays whole simulated runs (`-- --endless=1`: the endless waves from the first one), `tools/climb.gd` takes finished builds through as many waves as you like and compares them with what they meet, and the bot's scenes `ramp`, `waveramp` and `sky` fight for real. A forecast assumes that every shot hits, so trust the fights more. `tools/economy.gd` takes growth apart: what upgrades, mergers and potentials each add, what the next step costs, and whether the offers of a boss are a choice.
+For tuning, not pass or fail: `./gd.sh --headless -s tools/builds.gd` forecasts eleven kinds of build at three stages of a run (`-- --mods=1`: every module), `tools/balance.gd` plays whole simulated runs (`-- --endless=1`: the endless waves from the first one), `tools/climb.gd` takes finished builds through as many waves as you like and compares them with what they meet, and the bot's scenes `ramp`, `waveramp` and `sky` fight for real. A forecast assumes that every shot hits, so trust the fights more. `tools/economy.gd` takes growth apart: what mergers and potentials each add, and whether the offers of a boss are a choice.
 
 To see for yourself how a late wave plays: `./gd.sh -- --play=try --wave=80` drops you there with a build somebody could have by then, in worlds of its own. It writes down what you choose and what kills you, on your computer only, and `python3 tools/diary.py <file>` sums it up. Every normal save carries the same diary.
 

@@ -7,6 +7,7 @@ const TABS := [["mon", "Monsters"], ["mod", "Modules"], ["pot", "Potentials"], [
 var tab := "mon"
 var pick := {"mon": "thug", "mod": "spark", "pot": "0:0", "right": false, "perk": "ads", "wx": "storm", "use": "cola"}
 var filter := -1                # module type
+var seek := Seek.new()
 var elite := -1
 var scroll := 0.0; var smax := 0.0; var reveal := false
 var rolled := {}; var roll_t := 9.0
@@ -22,7 +23,7 @@ static var faces := {}
 var booth: SubViewport; var bcam: Camera3D; var sitter: Node3D; var queue: Array = []; var sit := 0
 
 func _ready() -> void:
-	super(); rng.randomize()
+	super(); rng.randomize(); add_child(seek); seek.text_changed.connect(func(_t): scroll = 0.0)
 	vp = room(self, Vector2i(512, 512)); cam = vp.get_node("cam"); hall = vp.get_node("hall")
 	base = MeshInstance3D.new(); var m := Mk.new(); m.cyl(Vector3(0, -0.12, 0), 1.0, 1.0, 0.24, Color("3a3163"), 40); m.cyl(Vector3(0, -0.34, 0), 1.12, 1.12, 0.22, Color("282148"), 40); m.torus(Vector3(0, -0.02, 0), 1.0, 0.03, Color(1, 1, 1, 0), 40, 5)
 	base.mesh = m.mesh(); base.material_override = mat_of(Kit.HOT); hall.add_child(base)
@@ -48,10 +49,10 @@ func open() -> void:
 
 func close() -> void:
 	if visible: get_viewport().disable_3d = false
-	visible = false; vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	visible = false; seek.leave(); vp.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 func _go(t: String, id := "") -> void:
-	tab = t; elite = -1; scroll = 0.0; reveal = true; rolled = {}
+	tab = t; elite = -1; scroll = 0.0; reveal = true; rolled = {}; seek.leave()
 	if id != "": pick[t] = id
 	if t == "mod" and filter >= 0 and Mods.get_mod(pick.mod).type != filter: filter = -1
 	_show()
@@ -344,9 +345,12 @@ func _mods() -> Array:
 	return a
 
 func _mod_list(r: Rect2) -> void:
-	var tw := (r.size.x - 30.0) / 7.0
+	var tw := (r.size.x - 69.0) / 7.0
 	for k in 7: pill("f%d" % k, Rect2(r.position.x + k * (tw + 5), r.position.y, tw, 30), Loc.t(BuildUi.TABS[k]), filter == k - 1, func(): filter = k - 1; scroll = 0.0, Color.WHITE if k == 0 else Mods.TYPE_COLOR[k - 1])
-	var g := Rect2(r.position + Vector2(4, 46), r.size - Vector2(8, 50)); var ids := _mods(); var per := maxi(int((g.size.x + 9) / 59.0), 5); var sz := (g.size.x + 9) / per - 9.0
+	var lens := Rect2(r.end.x - 34, r.position.y, 34, 30); seek.button(self, lens, hot("lens", lens, func(): seek.toggle(); scroll = 0.0)); var low := 0.0
+	if seek.on: seek.put(Rect2(r.position + Vector2(0, 40), Vector2(r.size.x, 30))); low = 40.0
+	var g := Rect2(r.position + Vector2(4, 46 + low), r.size - Vector2(8, 50 + low)); var ids := seek.pick(_mods(), Seek.of_mod); if ids.is_empty(): Kit.text(self, g.position + Vector2(4, 22), Loc.t("Nothing matches."), 15, Kit.DIM, "bold")
+	var per := maxi(int((g.size.x + 9) / 59.0), 5); var sz := (g.size.x + 9) / per - 9.0
 	_scrolled(g, ceili(ids.size() / float(per)) * (sz + 9) - 5)
 	for i in ids.size(): var q := Rect2(g.position + Vector2((i % per) * (sz + 9), int(i / per) * (sz + 9) - scroll), Vector2(sz, sz)); var a := _seen(g, q, ids[i] == pick.mod); if a > 0.05: _tile(ids[i], q, "i" + ids[i], ids[i] == pick.mod, a)
 
@@ -485,7 +489,11 @@ func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP]: scroll = clampf(scroll + (70 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -70), 0.0, smax); accept_event(); return
 	super(e)
 
+func _input(e: InputEvent) -> void:
+	if visible and seek.on and e is InputEventKey and e.pressed and e.physical_keycode in [KEY_ESCAPE, KEY_TAB]: seek.leave(); get_viewport().set_input_as_handled()
+
 func _unhandled_key_input(e: InputEvent) -> void:
+	if visible and tab == "mod" and not seek.on and e.pressed and not e.echo and e.physical_keycode == KEY_SLASH: seek.toggle(); get_viewport().set_input_as_handled(); return
 	if visible and e.pressed and not e.echo and e.physical_keycode in [KEY_ESCAPE, KEY_TAB]: get_viewport().set_input_as_handled(); ui_close(); return
 	super(e)
 	if visible and kb and e.pressed: reveal_hover()

@@ -112,11 +112,14 @@ func _physics_process(dt: float) -> void:
 	while i < items.size():
 		var o: Dictionary = items[i]
 		o.t += dt; _fall(o, dt, 0.05)
-		var gap: float = o.p.distance_to(pl.global_position)
-		if alone and o.wait < 1.0 and o.t > 0.9 and gap < 7.0 and not pl.down: o.p = o.p.lerp(pl.global_position + Vector3.UP * 0.3, 1.0 - exp(-dt * (9.0 - gap))); o.v = Vector3.ZERO
+		var gap: float = o.p.distance_to(pl.global_position); var room := Game.can_hold(o.it)
+		if alone and room and o.wait < 1.0 and o.t > 0.9 and gap < 7.0 and not pl.down: o.p = o.p.lerp(pl.global_position + Vector3.UP * 0.3, 1.0 - exp(-dt * (9.0 - gap))); o.v = Vector3.ZERO
 		o.node.position = o.p + Vector3.UP * (sin(Fx.I.now * 2.5 + i) * 0.1)
 		o.ask -= dt
-		if o.t > o.wait and o.ask <= 0.0 and o.p.distance_to(pl.global_position) < 2.3 and not pl.down:
+		if not room:      # it says so once each time you walk up to it
+			if gap > 5.0: o.erase("told")
+			elif o.t > o.wait and gap < 2.3 and not pl.down and not o.has("told"): o["told"] = true; Game.bag_full()
+		elif o.t > o.wait and o.ask <= 0.0 and o.p.distance_to(pl.global_position) < 2.3 and not pl.down:
 			o.ask = 1.5
 			if o.has("own"): taken(o.id, Net.my_id)
 			else: Net.to_host("take", [o.id])

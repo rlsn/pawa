@@ -5,9 +5,12 @@ extends RefCounted
 ## On purpose not like Noita, so that nothing happens that the row does not show:
 ## - A module and what it leads to are one group (_probe). It is paid together or not at all, and a condition that fails takes all of it out.
 ## - The row is played once from left to right and never reaches back to its start. What has no shot to its right is left out (_trim).
+##   Only a Revolving Door in the row changes that: then a module that asks for more at the end goes on from the start (_ahead).
 ## - A modifier changes the shots to its right in the same cast. Those that were there before keep what they had (_freeze).
 ## - Every module's time counts, wherever it stands: its delay after its cast, its recharge at the end of the row (_early), one after the other.
 ## - A cast that brings no shot costs neither mana nor time. Copies cost neither, too (_free), and what a trigger carries adds no delay (_time).
+## - Logic copies logic, but only one level deep: a copier that is itself a copy leaves logic alone (_nest). So nothing copies without end.
+## - Time taken off is taken off in full, down to nothing. The one limit is TICK, and mana.
 ##
 ## A cast returns a shot tree:  shot = [mods:Dictionary, projectiles:Array, formation:Array]
 ##                              projectile = [module_index, trigger_kind, trigger_delay, shot|null, (share of the damage, for copies), (how many shots it stands for), (mods of its own, when others came after it)]
@@ -20,9 +23,11 @@ const DRAWN := 64                # more shots than this fly as fewer, stronger o
 const MAX_DEPTH := 40
 const MAX_PLAYS := 6000          # only so that a row of nothing but copiers cannot hang the game. No sane build gets near it
 const REFRESH := 0.42            # seconds Refresh takes off a recharge it could not prevent
+const DRIPS := 10                # Breadcrumbs: how often one shot sets its load off,
+const DRIP := 0.35               # how hard that hits,
+const DRIP_T := 0.2              # and how many seconds lie between two of them
 const REST_AFTER := 1.0          # a power left alone for this many seconds...
 const REST := 2.0                # ...gets its mana back this many times as fast
-const MIN_LOOP := 0.08           # the shortest round of a row with Refresh in it, as its card says
 
 var pot: Dictionary
 var slots: Array = []            # module ids, "" = empty
@@ -37,7 +42,8 @@ var rng := RandomNumberGenerator.new()
 var regen_mult := 1.0
 var tidy := false                # Filing System: never shuffled, quicker to recharge
 var other: Array = []            # the other power's slots, for Cross-Promotion
-var grow := {}                   # id -> its word, for modules this player has upgraded or merged something into, see Mods._grown
+var other_pot := {}              # and its potential, so that Why can tell what the other one borrows from here
+var grow := {}                   # id -> its word, for modules this player has merged something into, see Mods._grown
 var cond := {"low": false, "air": false, "mob": false, "swarm": false}
 var live := {}                   # the practice room forecasts with the conditions as they are right now
 
@@ -49,6 +55,10 @@ var _alt := {}                   # slot of an Every Other -> whether it held the
 var _free := false               # playing a copy: no time is counted
 var _any := false                # has this round brought a shot yet?
 var _refresh := false
+var _wrapped := false            # this cast went on from the start of the row
+var _ring: Array[int] = []       # the order it goes on in, see _ahead
+var _nowait := false             # No Small Talk
+var _nest := 0                   # inside a copy of a logic module
 var _count := 0
 var _depth := 0
 var _starved := false
@@ -56,7 +66,6 @@ var _purse := 0.0                # previews have endless mana, so All-Nighter co
 var _plays := 0
 var _still := false               # copying: play cards without drawing more
 var _skipped: Array[int] = []    # ruled out by a condition: not drawable again until the next cast
-var _since := 0.0                # time since this run through the sequence began
 var _fresh := true
 var trace: Array = []            # [slot, nesting level] in play order, used by the editor preview
 var _level := 0
@@ -67,6 +76,9 @@ var played := {}                 # slot -> how often it was played, copies inclu
 var _by := -1                    # the slot whose doing this is
 var _led: Array = []             # [shot, slot, what it added], this cast
 var _clock: Array = []           # [slot, cast delay, recharge], this cast
+var _naps: Array = []            # [slot, recharge taken off], this round
+var waste := {}                  # slot -> [seconds it took off a wait that was already over, seconds it could have taken off]
+var lends := {}                  # slot of the other power -> [how often it was played from here, the module that did it]
 var _cargo := {}                 # slot -> one [module, slots it took along, why it took none] for each shot with a trigger, this cast
 var _map := false                # previews also write down who does something to whom, for the arrows
 var _acts: Array = []            # one for each shot tree: [shot, {slot: what flies out of it}, {slot: the modifier it adds}]
@@ -111,12 +123,12 @@ func set_pot(p: Dictionary) -> Array:
 	return spill
 
 func reset() -> void:
-	deck.clear(); discard.clear(); hand.clear(); _early = [0.0, 0.0]; _alt.clear(); _fresh = true
+	deck.clear(); discard.clear(); hand.clear(); _early = [0.0, 0.0]; _naps.clear(); _alt.clear(); _fresh = true
 	_fill()
 
 func _fill() -> void:
 	deck.clear()
-	discard.clear()
+	discard.clear(); _ring.clear()
 	for i in slots.size():
 		if slots[i] != "" and card(i).type != Mods.T.PASSIVE: deck.append(i)
 	if pot.shuffle and not tidy:
@@ -130,12 +142,21 @@ func _makes(i: int) -> bool:
 
 func _trim() -> void:
 	## What has no shot to its right is left out: it costs nothing and takes no turn.
+	if loops(): return
 	var last := -1; for k in deck.size(): if _makes(deck[k]): last = k
 	if last < 0: return      # nothing here brings a shot, so the row has nothing to say anyway
 	var tail := deck.slice(last + 1); var owned := true
 	for i in tail:
 		owned = owned and not card(i).has("cond"); if owned and card(i).has("gate"): continue      # a mark that belongs to a condition further left
 		deck.erase(i); discard.append(i); _say("tail", i)
+
+func loops() -> bool: return slots.any(func(s): return s != "" and Mods.get_mod(s).get("pas", {}).has("loop"))
+func _ahead() -> Array[int]:
+	## What a module gets to that asks for more than the row has left: nothing, or with a Revolving Door the row from its start, once a cast.
+	if _wrapped or _refresh or _still or discard.is_empty() or not loops(): _ring.clear(); return _ring
+	if _ring.size() != discard.size():
+		_ring = discard.duplicate(); _ring.sort(); if pot.shuffle and not tidy: _shuffle(_ring)
+	return _ring
 
 var even := false                # a forecast: the same modules give the same number, wherever they lie
 func _shuffle(a: Array[int]) -> void:
@@ -152,7 +173,6 @@ func tick(dt: float) -> void:
 	idle += maxf(dt - maxf(wait_cast, wait_rech), 0.0); mana = minf(mana + pot.regen * regen_mult * (dt + (REST - 1.0) * clampf(idle - REST_AFTER, 0.0, dt)), pot.mana)
 	wait_cast = maxf(wait_cast - dt, 0.0)
 	wait_rech = maxf(wait_rech - dt, 0.0)
-	_since += dt
 
 func ready() -> bool:
 	return wait_cast <= 0.0 and wait_rech <= 0.0
@@ -165,8 +185,8 @@ func cast() -> Array:
 	idle = 0.0
 	if deck.is_empty(): _fill()
 	if deck.is_empty(): return []
-	if _fresh: _since = 0.0; _fresh = false; _any = false
-	_cd = [0.0, 0.0]; _rt = [0.0, 0.0]; _refresh = false; _starved = false; var pool := mana
+	if _fresh: _fresh = false; _any = false
+	_cd = [0.0, 0.0]; _rt = [0.0, 0.0]; _refresh = false; _wrapped = false; _nowait = false; _nest = 0; _starved = false; var pool := mana
 	_count = 0; _depth = 0; _level = 0; _plays = 0; _still = false; _free = false
 	trace.clear(); _by = -1; _led.clear(); _froze.clear(); _clock.clear(); _cargo.clear(); _lanes.clear(); _fan.clear(); _acts.clear(); _pulls.clear(); _loads.clear()
 	var shot := _new_shot()
@@ -178,17 +198,15 @@ func cast() -> Array:
 	hand.clear(); _skipped.clear()
 	if deck.all(func(i): return card(i).has("gate")): discard.append_array(deck); deck.clear()      # a mark at the end is not worth a cast of its own
 	var none: bool = shot[1].is_empty(); if none: mana = pool; _rt = [0.0, 0.0]; _clock.clear()
-	_any = _any or not none; wait_cast = TICK if none else shorter(pot.delay + _cd[0], _cd[1])
-	if deck.is_empty():
+	elif mana > pot.mana: _brim()      # within a cast there may be more than the pool holds, not after it
+	_any = _any or not none; wait_cast = TICK if none or _nowait else maxf(shorter(pot.delay + _cd[0], _cd[1]), TICK)
+	if tell and not none: _wasted(_clock.map(func(c): return [c[0], c[1]]), _cd[1] - (0.0 if _nowait else pot.delay + _cd[0])); _naps.append_array(_clock.map(func(c): return [c[0], c[2]]))
+	if deck.is_empty() or _wrapped:
 		for k in 2: _rt[k] += _early[k]
-		_early = [0.0, 0.0]; wait_rech = wait_cast + shorter(_rech() + _rt[0], _rt[1]) if _any else 0.0
-		if _refresh and wait_rech < MIN_LOOP - _since:
-			if tell: for c in _clock: if c[1] < 0.0 or c[2] < 0.0 or (c[0] >= 0 and card(c[0]).has("refresh")): _say("floor", c[0], MIN_LOOP)
-			wait_rech = MIN_LOOP - _since
-		_fill(); _fresh = true
-	else:
-		if _refresh: wait_cast = maxf(wait_cast, MIN_LOOP); if tell: for c in _clock: if c[0] >= 0 and card(c[0]).has("refresh"): _say("floor", c[0], MIN_LOOP)      # starting over is no way around the shortest round
-		for k in 2: _early[k] += _rt[k]
+		var rest := shorter(_rech() + _rt[0], _rt[1]) if _any else 0.0; wait_rech = wait_cast + rest if rest > 0.0 else 0.0
+		if tell: _wasted(_naps, _rt[1] - _rech() - _rt[0]); _naps.clear()
+		_early = [0.0, 0.0]; _fill(); _fresh = true
+	else: for k in 2: _early[k] += _rt[k]
 	if tell: for c in _clock: if c[1] != 0.0: _say("cd", c[0], c[1]); if c[2] != 0.0: _say("rt", c[0], c[2])
 	if none and (_starved or not _any): wait_cast = maxf(wait_cast, 0.15)
 	wait_all = maxf(maxf(wait_cast, wait_rech), 0.01)
@@ -198,10 +216,17 @@ func cast() -> Array:
 	if _count > room: _pack(shot, room / float(_count), 1.0)
 	return shot
 
-## Time taken off. The first bit counts in full, and the shorter a wait has become, the less the next bit takes off it.
-## So one more quick module always helps, and no number of them leaves no wait at all.
-const TICK := 1.0 / 60.0         # powers are read this often
-static func shorter(all: float, off: float) -> float: return maxf(all * all / (all + off), TICK) if all > 0.0 else TICK
+## Time taken off counts in full until nothing is left of the wait. What is taken off beyond that is wasted, and the editor says so.
+const TICK := 1.0 / 30.0         # as fast as anything ever casts: friends have to be told about each cast, and somebody has to see it
+static func shorter(all: float, off: float) -> float: return maxf(all - off, 0.0)
+func _wasted(quick: Array, over: float) -> void:
+	## Who took time off a wait that was over already? The last ones of them.
+	for k in range(quick.size() - 1, -1, -1):
+		var q: Array = quick[k]; if q[1] >= 0.0 or q[0] < 0: continue
+		var lost := clampf(over, 0.0, -q[1]); over -= lost; var w: Array = waste.get_or_add(q[0], [0.0, 0.0]); w[0] += lost; w[1] -= q[1]
+func _brim() -> void:
+	var over: float = mana - pot.mana; mana = pot.mana
+	if tell and over > 0.5: for t in trace: if t[0] >= 0 and card(t[0]).mana < 0: _say("full", t[0], over)
 static func _slower(to: Array, s: float) -> void: to[int(s < 0.0)] += absf(s)
 func _rech() -> float: return pot.rech * (0.7 if tidy else 1.0)
 
@@ -233,18 +258,11 @@ func _tame(shot: Array, seen := []) -> void:      # ready to fly. seen: copies s
 	shot[0].erase("_trig"); _settle(shot[0], shot); var own := []
 	for p in shot[1]: if p.size() > 6 and not own.any(func(q): return is_same(q, p[6])): own.append(p[6]); _settle(p[6], shot)
 	for p in shot[1]: if p[3] != null and not seen.any(func(q): return is_same(q, p[3])):
-		seen.append(p[3]); if Mods.at(p[0]).has("load"): _loaded(p[3], Mods.at(p[0]).load)
-		_tame(p[3], seen)
-
-static func _loaded(shot: Array, by: float) -> void:
-	## Modifiers in front of a trigger do not reach what it sets off, the module with the trigger itself does: all of the group, with what that sets off in turn.
-	var ms := [shot[0]]; for p in shot[1]: if p.size() > 6 and not ms.any(func(m): return is_same(m, p[6])): ms.append(p[6])
-	for m in ms: m["dmul"] = Mods.both(m.get("dmul", 1.0), by)
-	var subs := []; for p in shot[1]: if p[3] != null and not subs.any(func(q): return is_same(q, p[3])): subs.append(p[3]); _loaded(p[3], by)
+		seen.append(p[3]); _tame(p[3], seen)
 
 static func _settle(m: Dictionary, shot: Array) -> Dictionary:
 	## What can only be told once the cast is complete.
-	if int(m.get("fl", 0)) & Mods.F_NEWTON: m["dmul"] = Mods.both(m.get("dmul", 1.0), 1.0 + 0.05 * Mods.recoil([m, shot[1]]))
+	if int(m.get("fl", 0)) & Mods.F_NEWTON: m["dmul"] = Mods.both(m.get("dmul", 1.0), 1.0 + 0.05 * Mods.n(m, "n_newton") * Mods.recoil([m, shot[1]]))
 	var n := int(m.get("star", 0)); if n > 1: m["dmul"] = Mods.both(m.dmul, 1.0 + n * (n - 1) * 0.5)      # Main Character: +300%, +400%, +500%...
 	return m
 
@@ -262,18 +280,18 @@ func _take(inner: bool, primed := false) -> int:
 	## inner: another module asked for it.
 	if _still: return -1
 	var skipped := false
+	if inner and deck.is_empty() and not _ahead().is_empty(): deck = _ring.duplicate(); discard.clear(); _ring.clear(); _wrapped = true; _say("wrap", _by)
 	while not deck.is_empty():
 		var i: int = deck.pop_front()
 		var m := card(i); var all := [i]; var cost: float = m.mana
 		if m.has("gate"): hand.append(i); _say("drawn", i); continue      # only a mark: it takes nobody's turn
 		var alone: bool = Mods.is_shot(m) and m.tk == 0 and not primed
 		if not (m.mana <= mana if alone else _fits(i, primed)):
-			if not alone: all = _pc; cost = _pk
+			if not alone: all = _pc; cost = _pn
 			_starved = true; skipped = true
-			for k in all: _say("mana", k, cost, mana); deck.erase(k); discard.append(k)
+			for k in all: _say("mana", k, cost, mana); if k in deck or k == i: deck.erase(k); discard.append(k)      # with a Revolving Door the group may reach into what has had its turn
 			continue
-		if m.mana < 0 and mana - m.mana > pot.mana + 0.5: _say("full", i, -m.mana, pot.mana - mana)
-		mana = minf(mana - m.mana, pot.mana)
+		mana -= m.mana
 		if tell: _say("drawn", i); if _level > 0: _say("load", i, _gun)
 		hand.append(i)
 		trace.append([i, _level])
@@ -283,51 +301,55 @@ func _take(inner: bool, primed := false) -> int:
 	return -1
 
 # ---- can this be paid together with what it leads to?
-var _pq: Array = []; var _pc: Array = []; var _pm := 0.0; var _pk := 0.0      # cards ahead, cards used, mana left, mana asked
+var _pq: Array = []; var _pc: Array = []; var _pm := 0.0; var _pk := 0.0; var _pn := 0.0      # cards ahead, cards used, mana left, mana asked so far, and the most there has to be at once
+var _px: Array = []      # what a condition leaves out of it
 var _pt := false; var _flat := false      # an added trigger is waiting for its shot, and: only count the cards
 
 func _fits(i: int, primed: bool) -> bool:
 	## A modifier without its shot, or a trigger with nothing to set off, would be mana for nothing, so the whole group waits: everything up to the shot and what that one sets off, or up to the last module of a multicast.
-	_pq = [i] + deck
+	_pq = [i] + deck + _ahead()
 	var rich := true; var sum := 0.0
 	for k in _pq: var m := card(k); sum += maxf(m.mana, 0.0); rich = rich and not m.has("burn")
 	if rich and sum <= mana: return true
-	_pc = []; _pm = mana; _pk = 0.0; _pt = primed
+	_pc = []; _pm = mana; _pk = 0.0; _pn = 0.0; _pt = primed
 	return _probe() != 0
 
 func _group(row: Array) -> Array:
 	## The first module of a row and everything it leads to, whatever it costs. Conditions inside keep their own cards.
-	var was := [_pq, _pc, _pm, _pk, _pt, _flat]
+	var was := [_pq, _pc, _pm, _pk, _pt, _flat, _pn]
 	_pq = row.duplicate(); _pc = []; _pm = INF; _pk = 0.0; _pt = false; _flat = true; _probe(); var out := _pc
-	_pq = was[0]; _pc = was[1]; _pm = was[2]; _pk = was[3]; _pt = was[4]; _flat = was[5]
+	_pq = was[0]; _pc = was[1]; _pm = was[2]; _pk = was[3]; _pt = was[4]; _flat = was[5]; _pn = was[6]
 	return out
 
-func next_cost() -> float:
-	## The mana the next cast needs before anything comes out. Zero when nobody can know, because the row is shuffled.
-	if deck.is_empty() or pot.shuffle and not tidy: return 0.0
-	var was := [_pq, _pc, _pm, _pk, _pt, _flat]
-	_pq = deck.duplicate(); _pc = []; _pm = 1e9; _pk = 0.0; _pt = false; _flat = false; _probe(); var out := _pk
-	_pq = was[0]; _pc = was[1]; _pm = was[2]; _pk = was[3]; _pt = was[4]; _flat = was[5]
+func next_cost() -> float: return upcoming()[0]
+func upcoming() -> Array:
+	## What the next cast will be, as things are right now: [the mana it needs before anything comes out, the slots it draws]. Nothing when nobody can know, because the row is shuffled.
+	if deck.is_empty() or pot.shuffle and not tidy: return [0.0, []]
+	var was := [_pq, _pc, _pm, _pk, _pt, _flat, _pn]; _wrapped = false; _refresh = false; _still = false
+	_pq = deck + _ahead(); _pc = []; _pm = 1e9; _pk = 0.0; _pn = 0.0; _pt = false; _flat = false; _px = []; _probe(); var out := [_pn, _pc]
+	for _i in int(pot.casts) - 1: if _probe() < 0: break
+	out[1] = _pc.filter(func(k): return not k in _px and not card(k).has("gate"))
+	_pq = was[0]; _pc = was[1]; _pm = was[2]; _pk = was[3]; _pt = was[4]; _flat = was[5]; _pn = was[6]
 	return out
 
 func _several(n: int, can: bool) -> int:
 	## The same for a module that draws several: it can go ahead when at least one of them can be paid, or none is there.
-	var got := false; var bad := false; var asked := _pk; var least := INF
+	var got := false; var bad := false; var asked := _pk; var top := _pn; var least := INF; var sum := 0.0
 	for _i in n:
-		var had := _pm; _pk = 0.0; var r := _probe()
+		var had := _pm; _pk = asked; _pn = asked; var r := _probe()
 		if r < 0: break
 		if r > 0: got = true
 		else: bad = true; _pm = had
-		least = minf(least, _pk)
-	_pk = asked + (least if least < INF else 0.0)
+		if _pn < least: least = _pn; sum = _pk
+	_pk = sum if least < INF else asked; _pn = maxf(top, least) if least < INF else top
 	return int(can and (got or not bad))
 
 func _probe() -> int:
 	## Walks one group without playing it. 1: it can be paid, 0: it cannot, -1: there is nothing.
 	while not _pq.is_empty() and card(_pq[0]).has("gate"): _pc.append(_pq.pop_front())
 	if _pq.is_empty(): return -1
-	var i: int = _pq.pop_front(); _pc.append(i); var m := card(i); var can: bool = m.mana <= _pm; _pk += maxf(m.mana, 0.0)
-	if can: _pm = minf(_pm - m.mana, pot.mana)
+	var i: int = _pq.pop_front(); _pc.append(i); var m := card(i); var can: bool = m.mana <= _pm; _pk += m.mana; _pn = maxf(_pn, _pk)
+	if can: _pm -= m.mana
 	if Mods.is_shot(m):
 		var n: int = m.tn if m.tk != 0 else 0; if _pt and _pq.any(func(k): return Mods.is_shot(card(k))): n += 1      # an added trigger is for the first one
 		_pt = false; if n == 0: return int(can)
@@ -339,7 +361,7 @@ func _probe() -> int:
 	if m.has("burn") and can: _pm -= minf(_pm, _purse if _purse > 0.0 else _pm) * m.burn
 	if m.has("cond"):
 		var out := _block(_pq) if _flat else _ruled_out(_pq, _holds(m, i))
-		for k in out: _pq.erase(k); _pc.append(k)
+		for k in out: _pq.erase(k); _pc.append(k); _px.append(k)
 		if _flat and not out.is_empty(): return int(can)
 	var then := _probe()      # walked in any case: what follows belongs to the group even when this one is too dear
 	return int(can and then != 0)
@@ -349,16 +371,21 @@ func _leads(m: Dictionary, i: int) -> bool:
 	if m.type == Mods.T.MOD or m.type == Mods.T.MULTI or m.has("cond") or m.has("gate"): return true
 	if m.has("dup"): return not _pq.is_empty()
 	if m.has("trig"): return _pq.any(func(k): return Mods.is_shot(card(k)))
-	if not m.has("copy"): return false
+	return m.has("copy") and _copy_asks(m, i, _nest > 0)
+
+func _copy_asks(m: Dictionary, i: int, deep: bool) -> bool:
+	## Does what this copier copies want a shot of the row? deep: it is a copy itself.
 	var shots := func(l: Array) -> bool: return l.any(func(k): return Mods.is_shot(card(k)))
-	var all: Array = range(slots.size()).filter(func(k): return _can_copy(k, i)); var mod := func(k) -> bool: return card(k).type == Mods.T.MOD
+	var all: Array = range(slots.size()).filter(func(k): return _can_copy(k, i, deep))
+	var mod := func(k) -> bool:
+		var q := card(k); return q.type == Mods.T.MOD or q.has("trig") and _pq.any(func(z): return Mods.is_shot(card(z))) or q.has("copy") and _copy_asks(q, k, true)
 	match m.copy:
 		"mods": return true
 		"still": return not all.any(func(k): return card(k).type == Mods.T.STATIC)
 		"hand": return not shots.call(hand + _pc)
 		"first": return not all.is_empty() and mod.call(all[0])
 		"last": return not all.is_empty() and mod.call(all[-1])
-		"next2": return _pq.filter(func(k): return _can_copy(k, i)).slice(0, 2).any(mod)
+		"next2": return _pq.filter(func(k): return _can_copy(k, i, deep)).slice(0, 2).any(mod)
 		"rand", "rand_same", "rand_mix": return all.any(mod)
 		"other": return other.any(func(s): return s is String and s != "" and Mods.get_mod(s).type == Mods.T.MOD)
 	return false
@@ -378,7 +405,7 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 				var kind: int = m.tk
 				var n: int = m.tn
 				if shot[0].has("_trig"):
-					if _shot_ahead(): kind = shot[0]._trig if kind == 0 else kind; n += 1      # nothing left in the row to cast, nothing to trigger
+					if _shot_ahead(): kind = shot[0]._trig if m.kind != "sentry" else kind; n += 1      # the added one decides when, and what was built in still counts as a place. Nothing left in the row to cast, nothing to trigger
 					else: _say("trig_none", _trig_by)
 					shot[0].erase("_trig")
 				var sub = null
@@ -398,6 +425,7 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 					for w in m.cargo: _count += 1; sub[1].append([w, 0, 0.0, null, 1.0, Mods.CARGO])
 				shot[1].append([m.key, kind if sub != null else 0, m.tt, sub])
 				if _map: _turn += 1; _act(shot)[1][_by] = [m.key, _turn]
+			if m.has("gives"): _mix(shot, m.gives)      # from here on to its right, like any modifier
 		Mods.T.MOD:
 			_mix(shot, m.m)
 			if m.has("rnd"): _mix(shot, {"dmg": float(rng.randi_range(m.rnd[0], m.rnd[1]))})
@@ -415,6 +443,7 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 func _time(m: Dictionary, slot: int) -> void:
 	## Copies take no time, and what a trigger carries only its recharge, as the cards say.
 	if _free: return
+	if m.has("nowait"): _nowait = true
 	var cd: float = m.cd if _level == 0 else minf(m.cd, 0.0); _slower(_cd, cd); _slower(_rt, m.rt)
 	if tell: _clock.append([slot, cd, m.rt])
 
@@ -468,14 +497,16 @@ func _meta(shot: Array, m: Dictionary, slot: int) -> void:
 	elif m.has("copy"): _greek(shot, m.copy, slot)
 	elif m.has("cross"):
 		var free := _free; _free = true
-		for s in other:
-			var cm := word_of(s) if s is String and s != "" else {}
+		for k in other.size():
+			var s = other[k]; var cm := word_of(s) if s is String and s != "" else {}
 			if cm.is_empty() or cm.has("trig"): continue
+			if cm.type == Mods.T.MOD or Mods.is_shot(cm): _lend(k, m.id)
 			if cm.type == Mods.T.MOD: _mix(shot, cm.m)
 			elif Mods.is_shot(cm): _play(shot, cm, -1)
 		_free = free
 	elif m.has("trig"):
 		if not _still and not _shot_ahead(): _say("trig_none", _by); return
+		if shot[0].has("_trig"): _say("dup", _trig_by)      # one shot has room for one added trigger, and the later one is it
 		shot[0]["_trig"] = m.trig; _trig_by = _by
 		if slot >= 0: _draw(shot, true)
 	elif m.has("refresh"):
@@ -483,18 +514,19 @@ func _meta(shot: Array, m: Dictionary, slot: int) -> void:
 		else: for i in deck: _say("cut", i, _by)
 		# everything goes back in order, so a multicast around it carries on from the start. A second one finds nothing left.
 		if not _refresh or _count > 0: _rt[1] += REFRESH; discard.append_array(hand); discard.append_array(deck); hand.clear(); deck.clear(); discard.append_array(_skipped); _skipped.clear()
-		if not _refresh: _refresh = true; _early = [0.0, 0.0]; _fill()
+		if not _refresh: _refresh = true; _wrapped = false; _early = [0.0, 0.0]; _naps.clear(); _fill()
 		if _count == 0 and slot >= 0: _draw(shot, false)      # a cast that has brought nothing yet goes straight on
 	elif m.has("cond"):
 		var holds := _holds(m, slot); if m.cond == "alt": _alt[slot] = holds      # asked and answered: only now does it take turns
 		if holds: _drop_else()
-		else: _skip()
+		else: _skip(); if deck.is_empty(): return      # its group was the last one, and this is no reason to go round
 		_draw(shot, true)
 	elif m.has("gate"): _draw(shot, true)
 
 var _trig_by := -1; var _gun := -1      # the module that set a trigger, and the shot whose load is being drawn
 
-func _shot_ahead() -> bool: return deck.any(func(i): return Mods.is_shot(card(i)))
+func _shot_ahead() -> bool: return (deck + _ahead()).any(func(i): return Mods.is_shot(card(i)))
+func _lend(k: int, to: String) -> void: if tell: var l: Array = lends.get_or_add(k, [0, to]); l[0] += 1; l[1] = to
 func _holds(m: Dictionary, slot: int) -> bool: return not _alt.get(slot, false) if m.cond == "alt" else cond.get(m.cond, false)
 
 func _skip() -> void:
@@ -540,37 +572,44 @@ func _divide(shot: Array, m: Dictionary) -> void:
 		for k in row: _say("div_mana" if _starved else "div_end", k)
 	_starved = _starved or dry; if i < 0: return
 	var t := card(i)
-	if t.type == Mods.T.META: times = 1
+	if t.type == Mods.T.META and not _logic(t): times = 1
 	for k in row: _say("times" if times > 1 else "div_one", k, times, i)
 	if tell and times > 1: _fan.append([row[-1], [i], times, true])
 	var free := _free; _free = true
 	if t.type == Mods.T.MOD: for _k in times - 1: _play(shot, t, -1)
 	_free = free; _play(shot, t, i)
 	if t.type != Mods.T.MOD and times > 1: _repeat(shot, from, times, (1.0 + gain) / times)      # the shot behind a copied modifier is no copy itself
+	if t.has("gives"): for _k in times - 1: _mix(shot, t.gives)
 
 func _repeat(shot: Array, from: int, times: int, share: float) -> void:
 	## What was just added flies several times, each with its share of the damage. Very many fly as fewer that count for all of them.
 	var made: Array = shot[1].slice(from); if made.is_empty(): return
-	var fly := clampi(DRAWN / made.size(), 1, times); var one := _count_of(made)
-	for p in made: _part(p, share, float(times) / fly)
+	var fly := clampi(DRAWN / made.size(), 1, times); var one := _count_of(made); var seen := []
+	for p in made: _part(p, share, float(times) / fly, seen)
 	for _k in fly - 1: for p in made: shot[1].append(p.duplicate())
 	_count += one * (fly - 1)
 
 static func _count_of(l: Array) -> int: return l.reduce(func(n, p): return n + 1 + (_count_of(p[3][1]) if p[3] != null else 0), 0)
-static func _part(p: Array, share: float, stands: float) -> void:
+static func _part(p: Array, share: float, stands: float, seen: Array) -> void:
+	## seen: copies share their load, and copies of copies still do. It is divided once, not once for each of them.
 	_long(p); p[4] *= share; p[5] *= stands
-	if p[3] != null: for q in p[3][1]: _part(q, share, stands)
+	if p[3] == null or seen.any(func(s): return is_same(s, p[3])): return
+	seen.append(p[3]); for q in p[3][1]: _part(q, share, stands, seen)
 
-func _can_copy(i: int, by: int) -> bool:
+static func _logic(m: Dictionary) -> bool: return m.has("copy") or m.has("cross") or m.has("trig")      # logic that makes sense a second time. A condition, a Refresh or a Copy-Paste does not
+func _can_copy(i: int, by: int, deep := _nest > 0) -> bool:
 	if slots[i] == "" or i == by: return false
 	var m := card(i)
-	return m.type != Mods.T.PASSIVE and m.type != Mods.T.META      # copies of copies would multiply without end
+	return m.type != Mods.T.PASSIVE and (m.type != Mods.T.META or _logic(m) and not deep)      # copies of copies of copies would multiply without end
 
 func _copy(shot: Array, i: int) -> bool:
 	## Plays a card for free without moving it. True when it was a modifier, which still wants something to modify.
-	var m := card(i); var free := _free; _free = true
-	_play(shot, m, -1); _free = free
-	return m.type == Mods.T.MOD
+	var m := card(i); if _still and m.has("trig"): return false      # it would want something out of the row
+	var free := _free; _free = true; var deep := int(m.type == Mods.T.META); _nest += deep; _say("copied", i, _by)
+	if m.has("copy"): _greek(shot, m.copy, i)
+	else: _play(shot, m, -1)
+	_free = free; _nest -= deep
+	return m.type == Mods.T.MOD or m.has("trig") and shot[0].has("_trig")
 
 func _greek(shot: Array, what: String, slot: int) -> void:
 	var all: Array = range(slots.size()).filter(func(i): return _can_copy(i, slot)); var pick := []; var wants := false
@@ -583,9 +622,9 @@ func _greek(shot: Array, what: String, slot: int) -> void:
 		"rand_same": if not all.is_empty(): var c: int = all[rng.randi() % all.size()]; pick = [c, c, c]
 		"rand_mix": if not all.is_empty(): for _k in 3: pick.append(all[rng.randi() % all.size()])
 		"other":
-			var from := other.filter(func(s): return s is String and s != "" and Mods.get_mod(s).type in [Mods.T.PROJ, Mods.T.STATIC, Mods.T.MOD, Mods.T.MULTI])
+			var from: Array = range(other.size()).filter(func(k): var s = other[k]; return s is String and s != "" and Mods.get_mod(s).type in [Mods.T.PROJ, Mods.T.STATIC, Mods.T.MOD, Mods.T.MULTI])
 			_say("copies" if not from.is_empty() else "copy_none", _by, 1, -1)
-			if not from.is_empty(): var m := word_of(from[rng.randi() % from.size()]); var free := _free; _free = true; _play(shot, m, -1); _free = free; wants = m.type == Mods.T.MOD
+			if not from.is_empty(): var at: int = from[rng.randi() % from.size()]; var m := word_of(other[at]); _lend(at, "zeta"); var free := _free; _free = true; _play(shot, m, -1); _free = free; wants = m.type == Mods.T.MOD
 			else: wants = true
 		_:
 			# these copy a whole group. The copies draw nothing themselves, or the row would be gone at once
@@ -615,11 +654,11 @@ func passives() -> Dictionary:
 	return out
 
 func _sim() -> Power:
-	var sim := Power.new(pot, slots); sim.other = other; sim.grow = grow; sim.regen_mult = regen_mult; sim.tidy = tidy; sim.boost = boost; sim.rng.seed = 1; sim.even = true; sim.cond.merge(live, true); sim.live = live; sim.reset()
+	var sim := Power.new(pot, slots); sim.other = other; sim.other_pot = other_pot; sim.grow = grow; sim.regen_mult = regen_mult; sim.tidy = tidy; sim.boost = boost; sim.rng.seed = 1; sim.even = true; sim.cond.merge(live, true); sim.live = live; sim.reset()
 	return sim
 
 var boost := {"dm": 1.0, "crit": 0.0}      # what perks and drinks add to every shot
-func _key() -> int: return hash([pot, slots, other, regen_mult, tidy, boost, live, grow])
+func _key() -> int: return hash([pot, slots, other, other_pot, regen_mult, tidy, boost, live, grow])
 var _pv := []; var _pv_key := 0
 var _su := {}; var _su_key := 0
 var rounds := 0
@@ -638,9 +677,9 @@ func preview() -> Array:
 		sim._alt.clear()
 		var before := sim.mana
 		var tree := sim.cast()
-		out.append({"trace": sim.trace.duplicate(), "delay": sim.wait_cast, "mana": before - sim.mana, "est": est(tree), "plain": _plain(tree), "n": volley(tree), "fan": sim._fan.duplicate(true), "lanes": sim._lanes.duplicate(true), "cargo": sim._cargo.duplicate(true), "links": sim._links(), "loads": sim._loads.duplicate(true)})
+		out.append({"trace": sim.trace.duplicate(), "delay": sim.wait_cast, "mana": before - sim.mana, "est": est(tree), "plain": _plain(tree), "n": volley(tree), "fan": sim._fan.duplicate(true), "lanes": sim._lanes.duplicate(true), "cargo": sim._cargo.duplicate(true), "links": sim._links(), "loads": sim._loads.duplicate(true), "wrap": sim._wrapped})
 		if sim._fresh:
-			out[-1]["rech"] = sim.wait_rech - sim.wait_cast
+			out[-1]["rech"] = maxf(sim.wait_rech - sim.wait_cast, 0.0)
 			break
 		sim.tick(sim.wait_cast); sim.mana = 1000000.0
 	_pv = out; _pv_key = _key()
@@ -714,15 +753,18 @@ static func _blast(r: float) -> float:
 	return n
 static func _within(r: float) -> float: return maxf(range(PACK.size()).filter(func(k): return _away(k) < r).size(), 1.0)
 
-static func estimate(shot: Array, b := {}, af := {}, bred := false) -> Dictionary:
+static func estimate(shot: Array, b := {}, af := {}, bred := false, copies := [1.0, 1.0], left := [], deep := 0) -> Dictionary:
 	## dmg: to one target that every part reaches, crits averaged in. pack: to a crowd of five together. heal in HP, ctrl in seconds.
 	## tags: what it also does and no number here counts. Checked against real shots in tools/test_play.gd.
+	## copies: how many of this shot there are, for one target and for the crowd. left: how much of SPARE is, for both. deep: how many triggers it comes out of.
+	if left.is_empty(): left = [SPARE, SPARE]
 	var out := {"dmg": 0.0, "pack": 0.0, "heal": 0.0, "ctrl": 0.0, "tags": {}}
 	if shot.is_empty(): return out
 	var luck: float = b.get("crit", 0.0) + 0.12 * Mods.bonus(af, "crit"); var af_size := 1.0 + 0.25 * Mods.bonus(af, "size"); var af_speed := 1.0 + 0.3 * Mods.bonus(af, "speed")
 	for p in shot[1]:
 		var d := Mods.at(p[0]); var m := Mods.with_own(mods_of(shot, p), d); var mul: float = m.get("dmul", 1.0) * b.get("dm", 1.0) * (p[4] * p[5] if p.size() > 5 else 1.0); var add: float = m.get("dmg", 0.0) + int(m.get("pay", 0)) * Mods.PAY_DMG; var size: float = m.get("size", 1.0); var fl := int(m.get("fl", 0)) | int(d.get("fl", 0)); var life: float = minf(d.l * m.get("lmul", 1.0), maxf(d.l, WATCHED)); var fist: bool = d.kind in FIST
 		if d.get("melee", false): mul *= 1.0 + b.get("melee", 0.0)
+		var hops: int = d.get("hop", 0) + int(m.get("hop", 0)) if d.type == Mods.T.PROJ and not d.kind in ["zap", "laser", "orbital", "meteor", "drone", "blink", "decoy", "again"] and not d.kind in FIST else 0; var met := 1.0; var passes := 1.0      # how many of the crowd it touches one after the other, and how often one of them
 		var more: float = add * d.share; var hit: float = maxf(d.d + more, 1.0) * mul if d.d > 0.0 else 0.0; var el := int(m.get("el", 0)) | int(d.e)
 		var xr: float = (d.x + m.get("expl", 0.0) * (1.0 if d.x <= 0.0 else 0.5)) * size * af_size; var boom: float = maxf(d.xd + m.get("xdmg", 0.0) * d.share + (more if d.d <= 0.0 else 0.0), 0.0) * mul if xr > 0.0 else 0.0
 		if d.kind == "heal": out.heal += hit * life
@@ -731,8 +773,9 @@ static func estimate(shot: Array, b := {}, af := {}, bred := false) -> Dictionar
 		else:
 			var speed: float = d.s * m.get("smul", 1.0) * af_speed; var here: bool = d.type == Mods.T.STATIC; var ray: bool = d.kind in ["zap", "laser"]
 			var pierce: int = d.p + int(m.get("pierce", 0)); var far: bool = not here and not ray and not fist
-			var cr := maxf(d.cr + m.get("crit", 0.0) + luck, 0.0); var big := 3.0 if fl & Mods.F_CRITX else 1.0
+			var cr := maxf(d.cr + m.get("crit", 0.0) + luck, 0.0); var big := 1.0 + 2.0 * Mods.n(m, "n_critx") if fl & Mods.F_CRITX else 1.0
 			if d.kind == "orbital": hit += m.get("xdmg", 0.0) * mul
+			if m.has("credit") and d.d > 0.0 and not here and d.kind != "orbital": hit += m.credit * _others(shot, p, b)
 			var hit0 := hit; var boom0 := boom; var ticks := func(x: float) -> float: return 2.0 * x      # two seconds on burning or poisoned ground
 			var one := hit; var all := hit; var ends := here or ray or fist or pierce == 0; var ends_all := here or ray or fist or pierce < LINE      # does it stop at a target, to split or send out thorns there?
 			if ray and pierce > 0: ends = false; ends_all = pierce < LINE
@@ -747,9 +790,9 @@ static func estimate(shot: Array, b := {}, af := {}, bred := false) -> Dictionar
 				"cloud": one = hit * life / 0.5 * 1.5; all = one                                                      # it soaks them first
 				"well": one = hit * life / 0.25; all = one * _within(d.r * size)
 				"nest": one = hit * life / 0.5; all = one
-				"swing": all = hit * _arc(d.reach * size * (1.0 + m.get("reach", 0.0)), d.cone)
-				"whirl": one = hit * d.hits; all = one * _arc(d.reach * size * (1.0 + m.get("reach", 0.0)), 360.0)
-				"lunge": all = hit * PACK.filter(func(q): return absf(q.x) < d.reach * size * (1.0 + m.get("reach", 0.0)) + 0.6).size()
+				"swing": met = _arc(d.reach * size * (1.0 + m.get("reach", 0.0)), d.cone); all = hit * met
+				"whirl": met = _arc(d.reach * size * (1.0 + m.get("reach", 0.0)), 360.0); one = hit * d.hits; all = one * met
+				"lunge": met = PACK.filter(func(q): return absf(q.x) < d.reach * size * (1.0 + m.get("reach", 0.0)) + 0.6).size(); all = hit * met
 				"slam": xr *= 1.0 + m.get("reach", 0.0)
 				"flare": var n: float = ticks.call(maxf(hit0 * 0.5, 3.0)); one = hit + n; all = hit + n * _within(1.8)      # two seconds where it burns
 				"fworks": one = hit + 8.0 * (maxf(6.0 + more * SPARK, 1.0) + 5.0) * mul; all = one
@@ -757,14 +800,15 @@ static func estimate(shot: Array, b := {}, af := {}, bred := false) -> Dictionar
 				_:
 					if here: pass
 					elif fl & Mods.F_ORBIT and not ray: one = hit * minf(1.0 + pierce, maxf(life / 0.5, 1.0)); all = one
-					else: var ways := 2.0 if fl & Mods.F_BOOMER else 1.0; one = hit * minf(1.0 + pierce, ways); all = hit * minf(1.0 + pierce, LINE * ways)      # out and back share what it can go through
+					else: var ways := 2.0 if fl & Mods.F_BOOMER else 1.0; passes = minf(1.0 + pierce, ways); met = minf(1.0 + pierce, LINE * ways); one = hit * passes; all = hit * met      # out and back share what it can go through
+			if hops > 0: met = maxf(met, minf(1.0 + hops + pierce, PACK.size())); all = maxf(all, hit * met); ends = false; ends_all = met < PACK.size()
 			var echo: float = (boom0 * 0.5) + (boom0 * 0.25) + (boom0 * 0.125) if fl & Mods.F_REACT else 0.0
 			if d.kind == "popcorn": one += boom * 2.0; all += boom * 6.0
 			elif d.kind == "orbital":
 				one += echo; all += echo * _blast(xr)
 			elif d.kind != "zone":
 				one += boom + echo; all += (boom + echo) * _blast(xr)      # at the first target, whether it goes on or not
-			if fl & Mods.F_GUST and d.kind in ["swing", "whirl"]: var gust: float = (hit0 * 0.5) * d.get("hits", 1); one += gust; all += gust * LINE
+			if fl & Mods.F_GUST and d.kind in ["swing", "whirl"]: var gust: float = (hit0 * 0.5 * Mods.n(m, "n_gust")) * d.get("hits", 1); one += gust; all += gust * LINE
 			if d.has("arc"): all += (boom0 * 0.7) * minf(d.arc, PACK.size() - 1)
 			var bursts: bool = not ray and d.kind in ["", "ball", "nade", "roll", "boom", "tele", "fworks", "pool", "mine", "meteor", "flare"] or fist
 			var parts := int(m.get("split", 0))
@@ -777,19 +821,38 @@ static func estimate(shot: Array, b := {}, af := {}, bred := false) -> Dictionar
 			if links > 0 and (not here or d.kind == "cloud"): var jump: float = ((hit0 * 0.6) / hit if hit > 0.0 else 0.6) * minf(links, PACK.size() - 1); all += (all if d.kind != "zap" or boom <= 0.0 else hit) * jump
 			if fl & Mods.F_COPY and not here: all += (hit0 * 0.5) * 8.8
 			var k2 := 1.0
-			if fl & Mods.F_SPEED and not here and not ray and not fist: k2 *= 1.0 + speed * 0.01
-			if fl & Mods.F_FAR and not here and not ray and not fist: k2 *= 1.0 + minf(RANGE / maxf(speed, 1.0), life) * FLOWN
-			if fl & Mods.F_NEAR and fist: k2 *= 1.7
+			if fl & Mods.F_SPEED and not here and not ray and not fist: k2 *= 1.0 + speed * 0.01 * Mods.n(m, "n_mach")
+			if fl & Mods.F_FAR and not here and not ray and not fist: k2 *= 1.0 + minf(RANGE / maxf(speed, 1.0), life) * FLOWN * Mods.n(m, "n_accel")
+			if fl & Mods.F_NEAR and fist: k2 *= 1.0 + 0.7 * Mods.n(m, "n_near")
 			if fl & Mods.F_PRINT: k2 *= 1.0 + 0.4
 			k2 *= Mods.hot(af, el)
 			k2 *= 1.0 + cr * big
 			out.dmg += one * k2; out.pack += maxf(all, one) * k2
 			_tag(out.tags, m, d, el, fl, here, ray)
 		if p[3] != null:
-			var sub := estimate(p[3], b, af, bred or d.kind == "sentry"); out.tags.merge(sub.tags)
-			var times: float = THROWS * THROWN if d.kind == "sentry" and not bred else 1.0      # a gnome out of a gnome throws once
-			for k in SUMS: out[k] += sub[k] * times
+			var times: float = THROWS * THROWN if d.kind == "sentry" and not bred else 1.0; var wide := times      # a gnome out of a gnome throws once
+			var many := [times, wide]; var weak := 1.0
+			if p[1] == Mods.TRIG_HIT and d.kind != "sentry": many = [minf(passes, SETS), minf(met, SETS)]
+			elif p[1] == Mods.TRIG_DRIP and d.kind != "sentry": var o := float(drips(d, m, minf(life, RANGE / maxf(d.s * m.get("smul", 1.0) * af_speed, 1.0)) if d.type == Mods.T.PROJ and d.kind != "drone" and not fl & Mods.F_ORBIT else life)); many = [o, o]; weak = DRIP
+			if p[1] == Mods.TRIG_HIT and d.kind != "sentry" and hops == 0: many[1] = (many[1] + deep) / (deep + 1.0)      # it starts at one of those in the line, so only the ones behind that are left: of three it is three, then two on average, then 5/3
+			if deep > 0 and d.kind != "sentry":
+				for i in 2: var again: float = minf(maxf(many[i] - 1.0, 0.0) * copies[i], left[i]); left[i] -= again; many[i] = minf(many[i], 1.0) + again / copies[i]
+			var sub := estimate(p[3], b, af, bred or d.kind == "sentry", [copies[0] * maxf(many[0], 0.01), copies[1] * maxf(many[1], 0.01)], left, deep + 1); out.tags.merge(sub.tags); times = many[0] * weak; wide = many[1] * weak
+			for k in SUMS: out[k] += sub[k] * (wide if k == "pack" else times)
 	return out
+
+const SETS := 8                  # a load goes off at no more targets than this,
+const SPARE := 24.0              # and shots that came out of a trigger share this many repeats in one cast. Without it triggers inside of triggers multiply each other: eight, sixty-four, five hundred
+static func drips(d: Dictionary, _m: Dictionary, secs: float) -> int:
+	## How often Breadcrumbs goes off in that time. What is over at once leaves one.
+	return 1 if d.kind in FIST or d.l < 0.1 or d.s <= 0.0 and d.type == Mods.T.PROJ else clampi(1 + int((secs - 0.1) / DRIP_T), 1, DRIPS)
+static func _others(shot: Array, p: Array, b: Dictionary) -> float:
+	## Taking Credit: what the ten strongest others of this cast do. Half of it, because some of them have landed by then.
+	var l: Array = shot[1].filter(func(q): return not is_same(q, p)).map(func(q):
+		var d := Mods.at(q[0]); var m := Mods.with_own(mods_of(shot, q), d); return (maxf(d.d + m.get("dmg", 0.0) * d.share, 0.0) + d.xd + m.get("xdmg", 0.0) * d.share) * m.get("dmul", 1.0) * b.get("dm", 1.0) * (q[4] * q[5] if q.size() > 5 else 1.0))
+	l.sort(); l.reverse(); return l.slice(0, CREDITS).reduce(func(a, v): return a + v, 0.0) * 0.5
+const CREDITS := 10
+const CREDIT_R := 10.0           # and how close they have to be, in metres
 
 static func _tag(t: Dictionary, m: Dictionary, d: Dictionary, el: int, fl: int, here: bool, ray: bool) -> void:
 	for q in [[Mods.FIRE, "burn"], [Mods.ICE, "chill"], [Mods.TOX, "poison"], [Mods.WET, "wet"], [Mods.OIL, "oil"]]: if el & q[0]: t[q[1]] = true
@@ -800,6 +863,9 @@ static func _tag(t: Dictionary, m: Dictionary, d: Dictionary, el: int, fl: int, 
 	if m.get("steal", 0.0) > 0.0: t["steal"] = true
 	if d.kind in ["blink", "tele", "lift", "lunge"]: t["move"] = true
 	if d.kind == "flare": t["light"] = true
+	if d.get("hop", 0) + int(m.get("hop", 0)) > 0 and not "hop" in Mods.deaf(d)[0]: t["jumps"] = true
+	if fl & Mods.F_DOOR and not int(Mods.deaf(d)[1]) & Mods.F_DOOR: t["door"] = true
+	if m.has("credit") and not "credit" in Mods.deaf(d)[0]: t["credit"] = true
 	if d.get("parry", false): t["parry"] = true
 	if fl & Mods.F_NEAR and not fist: t["close"] = true
 	if fl & Mods.F_PUNCH and d.get("melee", false): t["stamps"] = true

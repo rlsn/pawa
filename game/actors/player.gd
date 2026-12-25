@@ -93,7 +93,7 @@ func can_be_hit() -> bool: return not down and iframe <= 0.0
 func tossable(own: bool) -> bool: return not down and (own or not (Game.ui.over.visible and Game.ui.over.kind == "perks"))      # nobody else's blast moves you while you choose a perk
 func aim_flat() -> Vector3: return Vector3(-sin(yaw), 0, -cos(yaw))
 func look_dir() -> Vector3: return Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
-func has_control() -> bool: return Game.playing and not down and not Game.typing and (not Game.ui_open or Game.ui.build.visible)      # you can walk while you build
+func has_control() -> bool: return Game.playing and not down and not Game.ui.writing() and (not Game.ui_open or Game.ui.build.visible)      # you can walk while you build
 func turn(rel: Vector2) -> void:
 	var s: float = 0.0023 * Game.settings.sens
 	yaw -= rel.x * s

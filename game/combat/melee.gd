@@ -56,7 +56,7 @@ static func step(p: Combat.Proj, dt: float) -> void:
 			if p.tick <= 0.0: p.tick += 0.155; _hit(p, p.dirv, 360.0, not p.back)
 			if p.age >= p.life:
 				p.dead = true
-				if p.trig in [Mods.TRIG_TIMER, Mods.TRIG_DEATH]: C._trigger(p, p.pos, p.dirv)
+				if p.trig in [Mods.TRIG_TIMER, Mods.TRIG_DEATH, Mods.TRIG_DRIP]: C._trigger(p, p.pos, p.dirv)
 		"lunge":
 			if p.age >= p.life: C._finish(p, Vector3.UP, null); return
 			if p.trig == Mods.TRIG_TIMER and p.age >= p.tt: C._trigger(p, p.pos, p.dirv)
@@ -89,7 +89,7 @@ static func _within(q: Vector3, rad: float, from: Vector3, dir: Vector3, r: floa
 	return o.angle_to(Vector3(dir.x, dir.y * 0.6, dir.z)) < deg_to_rad(cone * 0.5) + asin(clampf(rad / L, 0.0, 1.0))
 
 static func _hit(p: Combat.Proj, dir: Vector3, cone: float, first_time: bool) -> void:
-	## Everybody in the arc, nearest first. The first one touched, or else the wall, is where a trigger goes off.
+	## Everybody in the arc, nearest first. A trigger goes off at each of them, or else at the wall.
 	var C := Combat.I; var c := p.c; var r := reach(p); var from := p.pos; var on: Node3D = null; p.age = maxf(p.age, 0.0)
 	I.arc(p, dir, r, deg_to_rad(cone), 0.26 if cone < 360.0 else 0.2)
 	if c.team == 1:
@@ -102,6 +102,7 @@ static func _hit(p: Combat.Proj, dir: Vector3, cone: float, first_time: bool) ->
 		for e in l:
 			var o: Vector3 = (e.center() - from).normalized(); var push := (o + Vector3(dir.x, 0.0, dir.z) * 0.5 + Vector3.UP * 0.25).normalized(); p.hit[e.eid] = true
 			C._strike(p, e, push, e.center() - o * e.rad * 0.8)
+			if on != null and first_time and p.trig == Mods.TRIG_HIT and p.sets < Power.SETS - 1: C._trigger(p, e.center(), o, false)      # the first one gets it from _finish() below
 			if on == null: on = e; p.fl &= ~Mods.F_COPY      # one copy per swing, or a crowd would never stop copying
 	var wall := {}
 	for a in ([0.0, -0.6, 0.6] if cone >= 90.0 else [0.0]):
@@ -114,16 +115,16 @@ static func _hit(p: Combat.Proj, dir: Vector3, cone: float, first_time: bool) ->
 	if not first_time: return
 	var kind := p.trig
 	if on == null and wall.is_empty():      # nothing but air
-		if kind in [Mods.TRIG_TIMER, Mods.TRIG_DEATH] and p.d.kind == "swing": C._trigger(p, from + dir * r, dir)
+		if kind in [Mods.TRIG_TIMER, Mods.TRIG_DEATH, Mods.TRIG_DRIP] and p.d.kind == "swing": C._trigger(p, from + dir * r, dir)
 		return
 	p.back = true; p.dirv = dir; var was := p.pos; var v := p.vel; p.vel = Vector3.ZERO; p.pos = on.center() if on else wall.position + wall.normal * 0.1
 	C._finish(p, -dir if on else wall.normal, on)
 	p.dead = false; p.pos = was; p.vel = v; p.dirv = dir; p.xr = 0.0; p.split = 0
 
 static func _gust(p: Combat.Proj, dir: Vector3) -> void:
-	var g := Mods.get_mod("gust"); var m := p.m.duplicate(); m["fl"] = int(m.get("fl", 0)) & ~(Mods.F_GUST | Mods.F_COPY); m.erase("split"); var had := Combat.I.projs.size()
+	var g := Mods.get_mod("gust"); var m := p.m.duplicate(); m["fl"] = int(m.get("fl", 0)) & ~(Mods.F_GUST | Mods.F_COPY | Mods.F_DOOR); m.erase("split"); m.erase("hop"); m.erase("credit"); var had := Combat.I.projs.size()
 	Combat.I._spawn(p.c, m, g, [g.i, 0, 0.0, null], p.pos + dir * 0.8, dir, p.depth + 1)
-	if Combat.I.projs.size() > had: Combat.I.projs[-1].dmg = p.dmg * 0.5; Combat.I.projs[-1].col = p.col
+	if Combat.I.projs.size() > had: Combat.I.projs[-1].dmg = p.dmg * 0.5 * Mods.n(p.m, "n_gust"); Combat.I.projs[-1].col = p.col
 
 static func _parry(p: Combat.Proj) -> void:
 	## Enemy shots in the arc go back to whoever fired them, harder.
@@ -137,9 +138,9 @@ static func _parry(p: Combat.Proj) -> void:
 	if p.c.auth: Fx.I.add_shake(0.1); Fx.word(p.pos + Vector3.UP * 1.4, Loc.t("Returned!"), Color("ffd23f"), true)
 
 # ------------------------------------------------------------------ what hitting somebody up close gives you
-static func power(d: Dictionary, fl: int) -> float:
+static func power(p: Combat.Proj) -> float:
 	## Only asked on the attacker's own screen, where the damage is dealt.
-	var pl := Game.player; return (1.0 + Game.stat("melee")) * (1.0 + (STAMP * pl.stamps if fl & Mods.F_PUNCH and pl.stamp_t > 0.0 else 0.0))
+	var pl := Game.player; return (1.0 + Game.stat("melee")) * (1.0 + (STAMP * pl.stamps if p.fl & Mods.F_PUNCH and pl.stamp_t > 0.0 else 0.0))
 
 static func landed(p: Combat.Proj) -> void:
 	var pl := Game.player
@@ -147,10 +148,10 @@ static func landed(p: Combat.Proj) -> void:
 		if pl.stamp_t <= 0.0: pl.stamps = 0
 		pl.stamp_t = STAMP_T
 		if pl.stamps < STAMPS:
-			pl.stamps += 1
-			if pl.stamps in [5, STAMPS]: Fx.number(pl.center() + Vector3.UP * 1.5, 0, Color("ffb84d"), true, "+%d%%" % roundi(pl.stamps * STAMP * 100.0))
+			var had: int = pl.stamps; pl.stamps = mini(had + Mods.n(p.m, "n_punch"), STAMPS)
+			if had < 5 and pl.stamps >= 5 or pl.stamps == STAMPS: Fx.number(pl.center() + Vector3.UP * 1.5, 0, Color("ffb84d"), true, "+%d%%" % roundi(pl.stamps * STAMP * 100.0))
 	if p.fl & Mods.F_GREASE and Fx.I.now - pl.grease_at > 0.2:
-		pl.grease_at = Fx.I.now; var w: Power = Game.powers[clampi(p.c.get("i", 0), 0, 1)]; w.mana = minf(w.mana + GREASE, w.pot.mana)
+		pl.grease_at = Fx.I.now; var w: Power = Game.powers[clampi(p.c.get("i", 0), 0, 1)]; w.mana = minf(w.mana + GREASE * Mods.n(p.m, "n_grease"), w.pot.mana)
 	if Game.stat("guard") > 0.0:
 		if pl.guard_t <= 0.0: Fx.shell(pl.center(), 1.4, Color("ffb84d"), 0.3)
 		pl.guard_t = GUARD_T

@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.10.0
+
+**Deeper builds**
+- Waits can go away altogether. Quick Hands, Power Nap, Chainsaw and the like take their time off in full, instead of less and less of it. The only limits left are 30 casts a second and your mana, and the build page tells you when a module saves time that is already gone. Refresh lost its own limit.
+- A trigger goes off at everything its shot goes through, up to eight times, and not only at the first. The same goes for rays and for swings.
+- Logic copies logic, one level deep. First Impression can copy Class Reunion, and Copy-Paste can repeat a trigger with its load.
+- Second Wind in front of an expensive shot now pays for it, even when the pool alone could not hold that much.
+- Every modifier counts twice when you have it twice. Twenty of them used to be only on or off: Overkill, Speeding Ticket, Momentum, Aim Assist, Humidity, Noclip, the trails, the five that crit prepared targets, In Your Face, Elbow Grease, Punch Card, Follow-Through, Reverse Gear and Newton's Third Law. Several trails on one shot take turns.
+- Triggers do not make what they set off stronger any more. The 50% from 0.9.1 are gone: what makes a trigger good is that its load costs no cast delay and lands where it hits.
+- Triggers inside of triggers that go through many monsters multiplied each other. In one cast they now repeat 24 times at most, all together. The trigger you fire yourself is not affected.
+- Add Timer, Last Words and Breadcrumbs work on a shot that already has a trigger. It goes by the added one and carries one group more. Before, only the group was added.
+- Lightning and Laser Pointer hit the monster they start in. Set off by a trigger they used to miss the very one that was hit.
+- The help of the build page has a second page, about triggers and how damage adds up: percentages on modifiers are added together, what depends on the hit multiplies.
+- A trigger that was copied twice over shared its load out twice over, and the load did less than it should. It is shared once now.
+
+**Eleven new modules**
+- Office Gossip jumps from monster to monster, up to six times. Word of Mouth lets any shot that flies do that, up to three times and at full strength.
+- Breadcrumbs casts the next group again and again while a shot flies. House Call lets shots start right in front of a monster. Taking Credit adds a part of the damage of your other shots nearby. Highlighter gives critical chance to every shot to its right.
+- Revolving Door lets the row go on from its start when a module wants more than is left. Without it, rows end where they end, as before.
+- No Small Talk takes away the cast delay of a whole cast, Cancelled Meeting 0.9 s of recharge. Fifth Coffee and Stapler are smaller steps in the same direction.
+
+**No more upgrades**
+- Module upgrades are gone: no button, no U key, no better copies from later waves. A module does what its card says, for everybody. What a build grows by is what is in it, what bosses build into it and what potentials learn.
+- Coins are for shops, chests, machines and hearts. Upgrades in an older save no longer count. What was built into a module stays.
+- The health of monsters in the endless waves rises more slowly to match: up to about wave 30 it is what it was, at wave 50 about half, at wave 75 a fifth. The map has not changed.
+
+**A bag with limits**
+- The bag holds 36 things. Every copy takes a place of its own, and spare potentials lie between the modules, with a filter for them. The page shows every place and how many are taken.
+- When it is full, new finds stay on the ground, shops do not take your coins, and nothing goes from a power back into the bag. An older save keeps everything it has, and has to get below 36 before it can pick up more.
+- Search: the lens at the end of the filters (or the / key) finds things by name or by what they do. It works in the bag, in the practice room and on the museum's module page.
+- Your perks moved to the upper left of the screen. They are there while the build page is open.
+
+**The build page tells the truth**
+- A module behind Refresh, or past the last shot, no longer counts as unused when something copies it. It gets a badge of its own, and its card says who plays it. That includes copiers in your other power.
+- The strip at the bottom of the screen frames everything the next cast will play, not only the first module, and fades what does nothing.
+- New reasons on the cards: time saved for nothing, mana that only partly fits, two added triggers for one shot, and a row that goes round.
+
 ## 0.9.2
 
 **Late bosses ask for more than damage**

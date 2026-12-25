@@ -17,6 +17,7 @@ class Proj:
 	var trig := 0; var tt := 0.0; var sub = null
 	var hit := {}; var wind := Vector3.ZERO; var dead := false; var tick := 0.0; var trail := 0.0; var tgt: Node3D; var retgt := 0.0
 	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var held := false; var paid := 0; var did := false; var bred := false; var blown := false
+	var sets := 0; var weak := 1.0; var hop := 0; var billed := false; var own := 1.0      # how often its load went off, how hard what comes out of it hits, monsters it may still jump to, whether it took its credit, and how much of its damage is its own since
 	var acts := false; var melee := false; var pose := 0      # looked up once, see ACTS and POSE
 	var look := Vector3.ZERO; var start := Vector3.ZERO      # where it is drawn, next to where it is: copies would hide each other
 
@@ -171,7 +172,7 @@ func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int
 	if c.team == 0 and shot[1].size() > 1:
 		for k in shot[1].size(): var e: Array = shot[1][k]; var way := [e[0], k % maxi(form.size(), 1)]; same[e[0]] = same.get(e[0], 0) + (roundi(e[5]) if e.size() > 5 else 1); put[way] = put.get(way, 0) + 1
 		_count_out(c, same, origin + look, dir, full)
-	var gone := {}
+	var gone := {}; var door := []; var near := false      # where a House Call starts, looked up once for the whole shot
 	for e in shot[1]:
 		var own := Power.mods_of(shot, e); if not is_same(own, last): last = own; m = _here(own, bolt, origin)
 		var d := Mods.at(e[0]); var way := [e[0], n % maxi(form.size(), 1)]; var k: int = gone.get(way, 0); gone[way] = k + 1; var of: int = put.get(way, 1) if d.n == 1 else 1
@@ -186,11 +187,27 @@ func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int
 			mw = mw.duplicate()
 			if d.kind == "again": mw["times"] = e[4] * e[5]
 			else: mw["dmul"] = mw.get("dmul", 1.0) * e[4] * e[5]
+		if int(mw.get("fl", 0)) & Mods.F_DOOR and c.team == 0 and int(Mods.deaf(d)[1]) & Mods.F_DOOR == 0:
+			if not near: near = true; door = _doorstep(origin, dir, depth, int(mw.fl) & Mods.F_PHASE != 0)
+			if not door.is_empty(): _spawn(c, mw, d, e, door[0] + door[1] * (0.9 if d.type == Mods.T.STATIC else 0.0), dr.rotated(dir.cross(door[1]).normalized(), dir.angle_to(door[1])) if dir.cross(door[1]).length() > 0.01 else dr, depth, Vector3.ZERO, k, of); continue
 		if lossy:      # everybody rolls the same dice, so it goes missing on every screen
 			var luck := rng.randf()
 			if luck < 0.18: Fx.shell(origin + dr * 1.5, 0.6, Color("ff3d9a"), 0.25); Fx.number(origin + dr * 2.0, 0, Color("3dd8f5"), false, "404"); continue
 			if luck > 0.72: _spawn(c, mw, d, e, origin + dr * 0.4 + up * 0.35, dr, depth)
 		_spawn(c, mw, d, e, origin, dr, depth, look, k, of)
+
+const DOOR_R := 40.0
+func _doorstep(from: Vector3, dir: Vector3, depth: int, through: bool) -> Array:
+	## House Call: right in front of the monster nearest to the aim, or, out of a trigger, nearest to where that went off: [place, direction].
+	_look_up(); var l := []
+	for i in _who.size():
+		var o: Vector3 = _mid[i] - from; var far := o.length() - _wide[i]
+		if not _who[i].dead and far < DOOR_R: l.append([dir.angle_to(o) if depth < STAGE else far, i])
+	l.sort_custom(func(a, b): return a[0] < b[0])
+	for q in l.slice(0, 6):
+		var o: Vector3 = _mid[q[1]] - from; if o.length() < 0.1: continue
+		if through or _ray(from, _mid[q[1]], 1).is_empty(): var u := o.normalized(); var at: Vector3 = _mid[q[1]] - u * minf(_wide[q[1]] + 1.2, o.length()); Fx.shell(at, 0.7, Color("ffd98a"), 0.2); return [at, u]
+	return []
 
 func _here(m: Dictionary, bolt: int, at: Vector3) -> Dictionary:
 	## Modifiers with what is only known when the shot leaves: this cast's random element, the weather, and whether a gnome throws it.
@@ -199,6 +216,7 @@ func _here(m: Dictionary, bolt: int, at: Vector3) -> Dictionary:
 	if fl & Mods.F_WX:      # Weather Report
 		var wk := Weather.I.at(at); if wk.has("as"): m = m.duplicate(); m["el"] = m.get("el", 0) | int(wk.as)
 	if _bred: m = m.duplicate(); m["dmul"] = m.get("dmul", 1.0) * Power.THROWN      # out of the hand of a gnome
+	if _weak != 1.0: m = m.duplicate(); m["dmul"] = m.get("dmul", 1.0) * _weak
 	return m
 
 var _called := {}                # module -> [when, how many], so that quick powers do not fill the screen with it
@@ -222,7 +240,7 @@ static func seen_at(p: Proj) -> Vector3: return p.pos + p.look * minf(p.age * 8.
 
 func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vector3, dir: Vector3, depth: int, start := Vector3.ZERO, k := 0, of := 1) -> void:
 	var p := Proj.new(); p.start = start
-	p.d = d; p.m = m; p.c = c; p.pos = origin; p.ppos = origin; p.org = origin; p.dirv = dir; p.depth = depth; p.bred = _bred
+	p.d = d; p.m = m; p.c = c; p.pos = origin; p.ppos = origin; p.org = origin; p.dirv = dir; p.depth = depth; p.bred = _bred; p.weak = _weak
 	var dm: float = m.get("dmul", 1.0) * c.dm; var plus: float = m.get("dmg", 0.0) * d.share
 	for _i in (int(m.get("pay", 0)) if d.d > 0.0 or d.xd > 0.0 or m.has("xdmg") else 0):      # paid for shot by shot: whatever the purse cannot cover simply is not added
 		if c.auth and c.team == 0:
@@ -238,7 +256,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	p.xr = d.x + (m.get("expl", 0.0) if d.x <= 0.0 else m.get("expl", 0.0) * 0.5)
 	p.xd = maxf(d.xd + m.get("xdmg", 0.0) * d.share + (plus if d.d <= 0.0 else 0.0), 0.0) * dm
 	p.xr *= p.size * c.get("xr", 1.0)
-	if d.get("melee", false) and c.auth and c.team == 0: var up: float = Melee.power(d, p.fl); p.dmg *= up; p.xd *= up
+	if d.get("melee", false) and c.auth and c.team == 0: var up: float = Melee.power(p); p.dmg *= up; p.xd *= up
 	p.r = d.r * p.size
 	p.life = maxf(d.l * m.get("lmul", 1.0), 0.02) * (1.0 + (m.get("reach", 0.0) if d.get("melee", false) else 0.0))
 	p.g = d.g + m.get("grav", 0.0)
@@ -247,7 +265,8 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	p.bounce = d.b + int(m.get("bounce", 0)); p.pierce = d.p + int(m.get("pierce", 0))
 	p.home = d.home + m.get("home", 0.0); p.kb = d.k + m.get("kb", 0.0)
 	p.crit = d.cr + m.get("crit", 0.0) + c.crit; p.chain = d.chain + int(m.get("chain", 0)); p.split = int(m.get("split", 0))
-	p.trig = e[1]; p.tt = e[2]; p.sub = e[3]
+	p.trig = e[1]; p.tt = e[2]; p.sub = e[3]; p.hop = d.get("hop", 0) + int(m.get("hop", 0)) if d.type == Mods.T.PROJ else 0
+	if p.trig == Mods.TRIG_DRIP: p.tt = 0.1
 	var add: Dictionary = c.get("add", {}); if not add.is_empty(): p.bounce += add.get("bounce", 0); p.home = maxf(p.home, add.get("home", 0.0))
 	p.phase = c.rng.randf() * TAU
 	p.side = dir.cross(Vector3.UP).normalized() if absf(dir.y) < 0.98 else Vector3.RIGHT
@@ -342,7 +361,8 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 	var excl: Array[RID] = []; var had := hits.size()
 	var ended := false
 	for _i in 24:
-		var h := _ray(from, from + dir * left, (1 | 8 | 4) if c.team == 0 else (1 | 8), excl)
+		var h := _within(from, dir, excl) if c.team == 0 else {}; var inside := not h.is_empty()      # what a trigger sets off starts where it hit, and that is in the monster
+		if not inside: h = _ray(from, from + dir * left, (1 | 8 | 4) if c.team == 0 else (1 | 8), excl)
 		var to: Vector3 = h.position if h else from + dir * left
 		var wall: Zone = null; if c.team == 1:      # a bubble stops these too
 			for z in zones: if z.kind == "shield" and z.c.team == 0: var q := _enters(from, to, z); if q.is_finite() and from.distance_to(q) <= from.distance_to(to): wall = z; to = q; h = {}
@@ -363,10 +383,10 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 			_strike(p, en, dir, to); en.reflects(null, to)
 			excl.append(h.rid)
 			if pierce > 0:
-				pierce -= 1; _blow(p, to)
-				_beam(p, from, to); from = to
+				pierce -= 1; _blow(p, to); if p.trig == Mods.TRIG_HIT: _trigger(p, to, dir, false)
+				_beam(p, from, to + dir * (0.8 if inside else 0.0)); from = to
 				continue
-			_beam(p, from, to); break
+			_beam(p, from, to + dir * (0.8 if inside else 0.0)); break
 		if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg)
 		_beam(p, from, to)
 		if bounces > 0 and left > 1.0:
@@ -378,7 +398,7 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 	element_at(last, 1.0, p.el, p)
 	if Game.practice and c.team == 0: Game.lab_end(p.did or hits.size() > had, p.org, last if ended else Vector3.INF)
 	p.vel = dir
-	if p.trig != 0: _trigger(p, last + lastn * 0.25, dir.bounce(lastn) if lastn != -dir else dir)
+	if p.trig != 0 and not (ended and p.sets > 0): _trigger(p, last + lastn * 0.25, dir.bounce(lastn) if lastn != -dir else dir)
 
 func _beam(p: Proj, a: Vector3, b: Vector3) -> void:
 	a += p.look + p.start; b += p.look * 0.5
@@ -389,6 +409,12 @@ func _ray(a: Vector3, b: Vector3, mask: int, excl: Array[RID] = []) -> Dictionar
 	if space == null: space = get_world_3d().direct_space_state
 	rq.from = a; rq.to = b; rq.collision_mask = mask; rq.exclude = excl
 	return space.intersect_ray(rq)
+
+func _within(at: Vector3, dir: Vector3, excl: Array[RID]) -> Dictionary:
+	## The monster this place is inside of, as if it was hit right there.
+	rq.hit_from_inside = true; var h := _ray(at, at + dir * 0.05, 4, excl); rq.hit_from_inside = false
+	if h.is_empty() or h.normal != Vector3.ZERO or not h.collider.has_meta("enemy"): return {}
+	h.position = at; h.normal = -dir; return h
 
 func _floor(p: Vector3) -> Vector3:
 	var h := _ray(p + Vector3.UP * 0.5, p + Vector3.DOWN * 40, 1)
@@ -457,6 +483,7 @@ func around(a: Vector3, far: float) -> Array:
 	return _cells.get(Vector2i(floori(a.x / CELL), floori(a.z / CELL)), _nobody)
 func strangers() -> void: _sorted = false; _seen = false; _ways.clear()      # somebody new is here
 
+static func _head(p: Proj) -> Vector3: return p.vel.normalized() if p.vel.length() > 0.1 else p.dirv      # which way it is going, or was sent
 func _step(p: Proj, dt: float) -> void:
 	var c := p.c
 	var enemy_shot: bool = c.team == 1
@@ -469,7 +496,8 @@ func _step(p: Proj, dt: float) -> void:
 	if p.melee: Melee.step(p, dt); return
 	# timed trigger
 	if p.trig == Mods.TRIG_TIMER and p.age >= p.tt:
-		_trigger(p, p.pos, p.vel.normalized())
+		_trigger(p, p.pos, _head(p))
+	elif p.trig == Mods.TRIG_DRIP and p.age >= p.tt: p.tt += Power.DRIP_T; _trigger(p, p.pos, _head(p), p.sets + 1 >= Power.DRIPS)      # Breadcrumbs
 	if p.age >= p.life:
 		_finish(p, Vector3.UP, null); return
 	# ---- steering
@@ -598,8 +626,8 @@ func _step(p: Proj, dt: float) -> void:
 		if p.d.v != "wave" and p.d.v != "nado": Fx.p(seen_at(p), Fx.rv() * 0.4, Color(p.col, 0.6), 0.26, 0.17 * p.size + p.r * 0.35, 0.02)
 		if p.d.v == "rocket" or p.d.v == "car": Fx.smoke(p.pos, Color(0.5, 0.5, 0.55), 1, 0.9, 0.3)
 		if p.tr != 0:
-			var k := "fire" if p.tr & 1 else ("tox" if p.tr & 8 else "oil")
-			if fmod(p.age, 0.14) < 0.035: add_zone(k, _floor(p.pos), 1.5 * p.size, 3.0, 6.0 * c.dm, 0, world(c, LEFT), p.m.get("steal", 0.0))
+			var l := []; for q in [[1, "fire"], [8, "tox"], [32, "oil"]]: if p.tr & q[0]: l.append(q[1])      # several take turns
+			if fmod(p.age, 0.14) < 0.035: add_zone(l[int(p.age / 0.14) % l.size()], _floor(p.pos), 1.5 * p.size, 3.0, 6.0 * c.dm * Mods.n(p.m, "n_trail"), 0, world(c, LEFT), p.m.get("steal", 0.0))
 	if not _shields: pass
 	elif enemy_shot:
 		for z in zones:
@@ -656,7 +684,7 @@ func _bounce_back(p: Proj, z: Zone) -> void:
 func _shake_off(p: Proj) -> void: p.home = 0.0; p.fl &= ~Mods.F_AUTOAIM      # dodged: it flies on instead of turning around for another try
 
 func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
-	## Swept contact with whoever this shot can hurt. Returns true when the projectile is spent.
+	## Swept contact with whoever this shot can hurt. Returns true when the projectile goes no further in this step: it is spent, or on its way to the next monster.
 	var c := p.c
 	if c.team == 1:
 		var pl: Node3D = Game.player
@@ -699,13 +727,28 @@ func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 			p.hit[e.eid] = true
 			_strike(p, e, p.vel.normalized() if L > 0.001 else Vector3.UP, cp)
 			if e.reflects(p, cp): p.vel = p.vel.bounce(-p.vel.normalized()); return false
+			if p.hop > 0 and _hop(p, e, cp): return true
 			if p.pierce > 0:
 				p.pierce -= 1; _blow(p, cp)
-				if p.trig == Mods.TRIG_HIT: _trigger(p, cp, p.vel.normalized())
+				if p.trig == Mods.TRIG_HIT: _trigger(p, cp, p.vel.normalized(), false)
 				continue
 			p.pos = cp
 			_finish(p, -p.vel.normalized(), e); return true
 	return false
+
+const HOP_R := 16.0
+func _hop(p: Proj, e: Enemy, at: Vector3) -> bool:
+	## Office Gossip, Word of Mouth: on to the nearest monster it has not met yet.
+	var seen := p.hit.duplicate(); var t: Node3D = null; var from := e.center()
+	for _i in 4:
+		t = nearest(from, HOP_R, 0, seen); if t == null: return false
+		if p.fl & Mods.F_PHASE or _ray(from, t.center(), 1).is_empty(): break
+		seen[t.eid] = true; t = null
+	if t == null: return false
+	var o: Vector3 = t.center() - from; var u := o.normalized(); var sp := maxf(p.vel.length(), 32.0); p.hop -= 1; _blow(p, at)
+	if p.trig == Mods.TRIG_HIT: _trigger(p, at, u, false)
+	p.pos = from; p.vel = u * sp; p.g = 0.0; p.wind = Vector3.ZERO; p.tgt = t; p.back = false; p.fl &= ~(Mods.F_ORBIT | Mods.F_BOOMER | Mods.F_DECEL)      # it knows where it is going
+	p.life = maxf(p.life, p.age + o.length() / sp + 0.25); Fx.beam(from, from + u * minf(o.length(), 3.0), p.col, 0.2, 0.14); return true
 
 func _blow(p: Proj, at: Vector3) -> void:
 	## A shot that goes through people bursts at the first one and flies on. One blast per shot: where it stops nothing is left to explode.
@@ -721,6 +764,7 @@ func _echoes(p: Proj, at: Vector3) -> void:      # Half-Life
 func _strike(p: Proj, e: Node3D, dir: Vector3, at: Vector3, mult := 1.0, fx := true) -> void:
 	if fx: Fx.sparks(at, p.col, 6, 8.0, 0.3, 0.12, -dir)
 	if p.c.team == 1: return
+	if not p.billed and p.m.has("credit"): p.billed = true; _credit(p)
 	if p.fl & Mods.F_SHATTER and p.depth % STAGE < 9 and p.burst < 3 and (e.frozen or e.st & Mods.ICE): p.burst += 1; _icicles(p, at, 5)
 	if p.fl & Mods.F_COPY and p.depth % STAGE < 8 and p.d.type != Mods.T.STATIC: _copy(p, e, at)
 	var links := p.chain + (1 if p.el & Mods.ZAP and e.st & Mods.WET else 0)
@@ -733,8 +777,17 @@ func _strike(p: Proj, e: Node3D, dir: Vector3, at: Vector3, mult := 1.0, fx := t
 			if k <= 8: Fx.bolt(from, t.center(), p.col, 0.22)      # a long chain is drawn as far as anybody can follow, and hits to its end
 			from = t.center(); _linked += 1
 			if _linked <= LINKS: _damage(p, t, p.dmg * 0.6, Vector3.ZERO, from)
-			else: _late.append([t, _grown(p, p.dmg * 0.6), p.el, p.c, p.crit, p.fl, p.m.get("steal", 0.0), p.d.id]); _landed(p)      # as the shot is now: it flies on, and may change hands
+			else: _late.append([t, _grown(p, p.dmg * 0.6), p.el, p.c, p.crit, p.fl, p.m.get("steal", 0.0), p.d.id, p.m]); _landed(p)      # as the shot is now: it flies on, and may change hands
 	_damage(p, e, p.dmg * mult, dir * p.kb, at)
+
+func _credit(p: Proj) -> void:
+	## Taking Credit: a part of what the strongest of your other shots around here would do.
+	if p.dmg <= 0.0: return
+	var l: Array[float] = []
+	for q in projs: if q != p and not q.dead and q.c.team == p.c.team and q.c.src == p.c.src and q.pos.distance_squared_to(p.pos) < Power.CREDIT_R * Power.CREDIT_R: l.append(q.dmg * q.own + q.xd)      # what they took themselves is not passed on
+	if l.is_empty(): return
+	l.sort(); l.reverse(); var sum := 0.0; for v in l.slice(0, Power.CREDITS): sum += v
+	var was := p.dmg; p.dmg += sum * p.m.credit; p.own = was / p.dmg; Fx.shell(p.pos, 0.9, Color("ffd23f"), 0.2)
 
 # A hundred shots that each chain through sixty monsters are thousands of hits at once. The first ones land right away, the rest in the
 # steps that follow: all of them land, however many there are.
@@ -742,7 +795,7 @@ const LINKS := 300
 var _linked := 0; var _late: Array = []      # links since the step began, and what raw_damage() needs for those still under way
 func _catch_up() -> void:
 	var n := mini(maxi(LINKS, _late.size() / 12), _late.size())
-	for i in n: var q: Array = _late[i]; if is_instance_valid(q[0]): _by = q[7]; raw_damage(q[0], q[1], q[2], Vector3.ZERO, q[0].center(), q[3], q[4], q[5], q[6]); _by = ""
+	for i in n: var q: Array = _late[i]; if is_instance_valid(q[0]): _by = q[7]; raw_damage(q[0], q[1], q[2], Vector3.ZERO, q[0].center(), q[3], q[4], q[5], q[6], q[8]); _by = ""
 	_late = _late.slice(n); _linked = n
 
 var _ways := {}                # monster, or piece of a snake -> whom a chain that starts there goes to, one after the other. The same for every shot of a step
@@ -757,12 +810,12 @@ func _on(way: Array, e: Node3D) -> bool:
 	return bi >= 0
 
 func _damage(p: Proj, e: Node3D, dmg: float, kb: Vector3, at: Vector3) -> void:
-	_by = p.d.id; raw_damage(e, _grown(p, dmg), p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0)); _by = ""; _landed(p)
+	_by = p.d.id; raw_damage(e, _grown(p, dmg), p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0), p.m); _by = ""; _landed(p)
 	if p.d.has("open") and p.c.auth: e.open_by = p.d.open; e.open_until = Fx.I.now + 3.0
 
 func _grown(p: Proj, dmg: float) -> float:
-	if p.fl & Mods.F_FAR: dmg *= 1.0 + p.age * Power.FLOWN
-	if p.fl & Mods.F_SPEED: dmg *= 1.0 + p.vel.length() * 0.01
+	if p.fl & Mods.F_FAR: dmg *= 1.0 + p.age * Power.FLOWN * Mods.n(p.m, "n_accel")
+	if p.fl & Mods.F_SPEED: dmg *= 1.0 + p.vel.length() * 0.01 * Mods.n(p.m, "n_mach")
 	return dmg
 
 func _landed(p: Proj) -> void:
@@ -774,7 +827,8 @@ static func world(c: Dictionary, k := 1.0) -> Dictionary: return c.merged({"worl
 var _clank := -9.0
 var _by := ""                  # the module whose shot is landing right now
 const SURE := Mods.F_CRITWET | Mods.F_CRITBURN | Mods.F_CRITOIL | Mods.F_CRITTOX | Mods.F_CRITICE | Mods.F_OPEN
-func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0) -> void:
+func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0, m := {}) -> void:
+	## m: the modifiers of the shot, for how many of a kind there are
 	if not c.auth or e.dead: return
 	var af: Dictionary = c.get("affix", {})
 	var bio = _sky.get(e) if _stepping else null
@@ -786,10 +840,10 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	crit = maxf(crit, 0.0)
 	if fl & SURE: for sure in [fl & Mods.F_CRITWET and e.st & Mods.WET, fl & Mods.F_CRITBURN and e.st & Mods.FIRE, fl & Mods.F_CRITOIL and e.st & Mods.OIL, fl & Mods.F_CRITTOX and e.st & Mods.TOX, fl & Mods.F_CRITICE and (e.frozen or e.st & Mods.ICE), fl & Mods.F_OPEN and e.hpf > 0.999]: if sure: crit += 1.0
 	var crits := int(crit) + int(randf() < crit - int(crit)); var iscrit := crits > 0      # a chance of 170% is one for sure and another seven times out of ten
-	dmg *= 1.0 + crits * (3.0 if fl & Mods.F_CRITX else 1.0)
+	dmg *= 1.0 + crits * (1.0 + 2.0 * Mods.n(m, "n_critx") if fl & Mods.F_CRITX else 1.0)
 	if e.frozen: dmg *= 1.6; Fx.sparks(at, Color("c8f6ff"), 10, 9.0)
 	elif el & Mods.ZAP and e.st & Mods.WET: dmg *= 1.5
-	if fl & Mods.F_NEAR and is_instance_valid(c.src) and e.center().distance_to(c.src.center()) - e.rad < Melee.NEAR: dmg *= 1.7
+	if fl & Mods.F_NEAR and is_instance_valid(c.src) and e.center().distance_to(c.src.center()) - e.rad < Melee.NEAR: dmg *= 1.0 + 0.7 * Mods.n(m, "n_near")
 	dmg = dmg * pow(e.tough, c.world) if c.has("world") else dmg
 	if e.open_until > Fx.I.now and not fl & Mods.F_OPEN: dmg *= 1.0 + e.open_by      # Letter Opener
 	if fl & Mods.F_REAP and e.boss: dmg *= 1.0 + 1.5 * (1.0 - e.hpf)
@@ -854,7 +908,7 @@ func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 			var v := (dir.bounce(n) if on == null else dir).rotated(Vector3.UP, (k - (fly - 1) * 0.5) * 0.6)
 			_spawn(c, m2, p.d, [p.d.i, 0, 0.0, null], p.pos + n * 0.3, v.normalized(), 9)
 	if Game.practice and c.team == 0 and p.depth < 3: Game.lab_end(p.did or hits.size() > had, p.org, p.pos if p.age >= p.life else Vector3.INF)
-	if p.trig != 0: _trigger(p, p.pos + n * 0.25, dir.bounce(n) if on == null and n != Vector3.UP else (dir if on else dir.bounce(n)))
+	if p.trig != 0 and not (p.sets > 0 and (faded or p.trig == Mods.TRIG_DRIP)): _trigger(p, p.pos + n * 0.25, dir.bounce(n) if on == null and n != Vector3.UP else (dir if on else dir.bounce(n)))
 
 func _aimed(p: Proj) -> Vector3:
 	## Where a blast that comes back goes off: under whoever a monster hit in the air, but right where your own shot hit.
@@ -881,23 +935,29 @@ func _icicles(p: Proj, at: Vector3, n: int) -> void:
 	for k in n:
 		var a := p.phase + k * TAU / n; _spawn(p.c, {"dmul": p.m.get("dmul", 1.0) * 0.75, "lmul": 0.22, "size": 0.8, "pierce": 1}, ic, [ic.i, 0, 0.0, null], at, Vector3(cos(a), 0.12, sin(a)).normalized(), 9)
 
-func _trigger(p: Proj, at: Vector3, dir: Vector3) -> void:
+func _trigger(p: Proj, at: Vector3, dir: Vector3, last := true) -> void:
+	## last: that was it. Not when the shot flies on: then its load goes off again at whatever it hits next, up to Power.SETS times.
+	## Shots out of a trigger share Power.SPARE of these repeats. The first time is always free.
 	if p.sub == null: return
-	var s: Array = p.sub
-	p.sub = null; p.trig = 0
+	if p.sets > 0 and p.depth >= STAGE and p.d.kind != "sentry":
+		if p.c.get("spare", 0) >= Power.SPARE: p.sub = null; p.trig = 0; return
+		p.c["spare"] = p.c.get("spare", 0) + 1
+	var s: Array = p.sub; var weak := Power.DRIP if p.trig == Mods.TRIG_DRIP else 1.0; p.sets += 1
+	if last or p.trig == Mods.TRIG_HIT and p.sets >= Power.SETS: p.sub = null; p.trig = 0
 	var off := seen_at(p) - p.pos + p.look * 1.4; var to: Color = Mods.at(s[1][0][0]).c if not s[1].is_empty() else Color.WHITE      # copies go off side by side, each in the colour of what comes out
 	Fx.shell(at + off, 0.9 if p.look == Vector3.ZERO else 0.6, to.lightened(0.5), 0.2); if projs.size() < 200: Fx.sparks(at + off, to, 5, 6.0, 0.3, 0.1)
-	_nested(p, p.bred, s, at, dir, off)
+	_nested(p, p.bred, s, at, dir, off, weak)
 
 var _bred := false               # what is being cast right now comes out of a gnome
-func _nested(p: Proj, bred: bool, s: Array, at: Vector3, dir: Vector3, look: Vector3) -> void:
-	var was := _bred; _bred = bred; shoot(p.c, s, at, dir, p.depth + STAGE, look); _bred = was
+var _weak := 1.0                 # and this much of its damage is left, because something keeps casting it
+func _nested(p: Proj, bred: bool, s: Array, at: Vector3, dir: Vector3, look: Vector3, weak := 1.0) -> void:
+	var was := _bred; var had := _weak; _bred = bred; _weak = p.weak * weak; shoot(p.c, s, at, dir, p.depth + STAGE, look); _bred = was; _weak = had
 
 func burst(p: Proj, pos: Vector3, r: float, dmg: float, kb: float, col: Color) -> void:
 	## A blast that belongs to a shot has the shot's critical chance and heals like it does.
-	_by = p.d.id; explode(pos, r, dmg, p.el, p.c, kb, col, p.crit, p.fl, p.m.get("steal", 0.0)); _by = ""
+	_by = p.d.id; explode(pos, r, dmg, p.el, p.c, kb, col, p.crit, p.fl, p.m.get("steal", 0.0), p.m); _by = ""
 
-func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8.0, col := Color("ffb35c"), crit := 0.0, fl := 0, steal := 0.0) -> void:
+func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8.0, col := Color("ffb35c"), crit := 0.0, fl := 0, steal := 0.0, m := {}) -> void:
 	r *= Weather.I.at(pos).get("blast", 1.0)
 	Fx.boom(pos, r, el, col)
 	Sfx.at("boom_big" if r > 6.5 else "boom", pos, clampf(-8.0 + r, -8.0, 4.0))
@@ -909,7 +969,7 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 				var o := mid[i] - pos; var d := maxf(o.length() - wide[i], 0.0)
 				if d >= r: continue
 				var e: Enemy = who[i]
-				if not e.dead: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, e.center(), c, crit, fl, steal)
+				if not e.dead: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, e.center(), c, crit, fl, steal, m)
 			World.I.blast_props(pos, r * 0.85, dmg)
 		# It throws you, whoever of you set it off. Everybody works this out for themselves, so it happens where you see yourself.
 		var pl: Player = Game.player

@@ -210,10 +210,9 @@ static func num(v: float) -> String:
 	return ("%.0f" if absf(v) >= 100.0 else ("%.1f" if absf(v) >= 10.0 else "%.2f")) % v + u[i]
 
 static func grown(c: CanvasItem, r: Rect2, word: String) -> void:
-	## On top of a module that is no longer as it was found: how often it was upgraded, and a dot for everything merged into it.
-	if word == "" or not ("+" in word or "~" in word): return
+	## On top of a module that is no longer as it was found: a dot for everything merged into it.
+	if not "~" in word: return
 	var m := Mods.get_mod(word); if m.is_empty(): return
-	if m.up > 0: var t := "+%d" % m.up; var w := width(t, 11, "num") + 7.0; box(c, Rect2(r.position - Vector2(3, 3), Vector2(w, 16)), MINT, INK, 2, 5); text(c, r.position + Vector2(w * 0.5 - 3.0, 9), t, 11, INK, "num", 1)
 	for i in mini(m.own_ids.size(), 6): var p := Vector2(r.position.x + 6 + i * 7.5, r.end.y - 4); c.draw_circle(p, 4.6, INK, true, -1, true); c.draw_circle(p, 3.1, RARITY(m.own_ids[i]), true, -1, true)
 static func RARITY(id: String) -> Color: return Mods.RARITY_COLOR[Mods.get_mod(id).rar]
 

@@ -634,7 +634,7 @@ func s_duel() -> void:
 	for i in OS.get_environment("PAWA_LINES").split(",", false):
 		var q: Dictionary = JSON.parse_string(l[int(i)].trim_prefix("BUILD ")); var near: bool = ["melee", "hybrid", "mobility"].any(func(k): return q.skill.begins_with(k))
 		for sd in maxi(int(OS.get_environment("PAWA_SEEDS")), 1):
-			seed(sd * 77 + 5); Enemies.I.rng.seed = sd * 77 + 5; Game.hearts = int(q.hearts); var lv := _floor_of(q) if q.f > 1 else int(q.lv); if q.f <= 1: Floors.clear(); Game.ups = {}; Game.own = {}
+			seed(sd * 77 + 5); Enemies.I.rng.seed = sd * 77 + 5; Game.hearts = int(q.hearts); var lv := _floor_of(q) if q.f > 1 else int(q.lv); if q.f <= 1: Floors.clear(); Game.own = {}
 			Weather.I.change(ar.b, "clear", 900.0); Enemies.I.clear(); Combat.I.clear(); go(ar.p.x, ar.p.y + 13.0, 1.0)
 			for k in 2: Game.powers[k] = Power.new(q.ps[k][0], q.ps[k][1])
 			Game._regrow(); Game.recompute(); Game.touch(); P.god = false; P.hp = P.max_hp; var said := 0.0; for p in Game.powers: said += p.sustained().dmg
@@ -655,8 +655,7 @@ func s_duel() -> void:
 
 func _floor_of(q: Dictionary) -> int:
 	## A build out of tools/climb.gd: the last boss of the map, as strong as the boss of its wave.
-	Floors.sealing = OS.get_environment("PAWA_SEALS") != "0"; Floors.put([maxi(int(q.f), Floors.wave_at(Floors.FIRST) + 4), Array(OS.get_environment("PAWA_RULES").split(",", false)), ""]); Game.ups = {}; Game.own = q.own
-	for id in q.ups: Game.ups[id] = int(q.ups[id])
+	Floors.sealing = OS.get_environment("PAWA_SEALS") != "0"; Floors.put([maxi(int(q.f), Floors.wave_at(Floors.FIRST) + 4), Array(OS.get_environment("PAWA_RULES").split(",", false)), ""]); Game.own = q.own
 	return int(Floors.level())
 func _as(f: int) -> int: return Floors.wave_at(_end(f)) + 4      # the wave that is as hard as the last boss of a floor was (tools/climb.gd still counts in floors)
 func _end(f: int) -> float: return 10.0 if f <= 1 else Floors.FIRST + Floors.STEP * (f - 1)
@@ -834,7 +833,7 @@ func s_crowd() -> void:
 	fx._process(0.15); check("old numbers are forgotten (%d kept)" % fx.sums.size(), fx.sums.size() <= 150); fx.numbers.clear()
 
 func s_stress() -> void:
-	## PAWA_TALL=100: the same on that floor, with every module upgraded that often, a merger in each and monsters that split. PAWA_RULES=cover,habit: other rules.
+	## PAWA_TALL=100: the same on that floor, with mergers in every module and monsters that split. PAWA_RULES=cover,habit: other rules.
 	## With PAWA_BUILDS=<file> --r=<line> as well: a build out of tools/climb.gd instead, both hands.
 	Enemies.I.paused = true; go(-40, 330); P.god = true; var b0 := 0.0; var tall := int(OS.get_environment("PAWA_TALL"))
 	var ru := OS.get_environment("PAWA_RULES"); if tall > 1: Floors.put([_as(tall), Array(ru.split(",")) if ru != "" else ["split", "many", "hot", "bang"], ""])
@@ -847,7 +846,7 @@ func s_stress() -> void:
 		for i in 2: Game.powers[i] = Power.new(q.ps[i][0], q.ps[i][1])
 		Game._regrow(); Game.touch(); P.bot = {"fire0": true, "fire1": true}
 	elif tall > 1:
-		for id in Game.powers[0].slots: if id != "": Game.ups[id] = tall; Game.own[id] = ["chain", "split", "bounce"].filter(func(k): return Mods.can_merge(id, k)).slice(0, 2)
+		for id in Game.powers[0].slots: if id != "": Game.own[id] = ["chain", "split", "bounce"].filter(func(k): return Mods.can_merge(id, k)).slice(0, 2)
 		Game._regrow(); Game.touch()
 	var worst := 0.0; var pk := 0; var t := 0.0; var ph := 0.0; var pr := 0.0; var t1 := 0
 	P.bot = {"fire0": true, "fire1": OS.get_environment("PAWA_BUILDS") != ""}
@@ -959,11 +958,10 @@ func s_lift() -> void:
 	P.god = true; Enemies.I.paused = true; Game.asc = 3; var id := -1; for n in Game.poi.nodes: if Game.poi.nodes[n].d.get("boss", "") == "algorithm": id = n
 	check("no lift before the finale", not Game.lift_open()); Game.add_mod("home", 2, true); Game.powers[0].set_slots(["dmg", "spark", "fire", "", ""]); Game.touch(); Game.gold = 50000; Game.perks = ["cardio"]; Game.sigs = {"bylaw": true}
 	for q in Geo.ARENAS: Game.bosses_down[q.boss] = true
-	Game.my_bosses = Game.bosses_down.duplicate(); check("levels stay what they are on the map", Floors.lv(Geo.B.PLAINS) == 0 and not Game.can_grow())
+	Game.my_bosses = Game.bosses_down.duplicate(); check("levels stay what they are on the map", Floors.lv(Geo.B.PLAINS) == 0)
 	P.global_position = Game.poi.nodes[id].d.p + Vector3(0, 0.5, 3); await wait(0.4); check("the beacon is a lift now", Game.poi.near.get("text", "").contains("lift")); Game.poi.use(); await wait(0.7); var o: OverUi = Game.ui.over; check("it says where it goes", o.visible and o.kind == "lift"); await snap()
 	o._press(o._hit("go")); await wait(1.0); check("the endless waves, as hard as the end of the map (wave %d, level %.1f)" % [Floors.wave, Floors.level()], Game.asc == 10 and Floors.wave == Game.lift_to() and Waves.I.resting() and absf(Floors.level() - Floors.FIRST) < 2.0)
 	check("you keep everything", Game.powers[0].slots[1] == "spark" and Game.inv.get("home", 0) == 2 and Game.gold == 50000 and Game.perks == ["cardio"] and Game.sigs.has("bylaw") and Game.owed == 0); check("nobody has been beaten here", Game.bosses_down.is_empty() and Game.my_bosses.is_empty() and not o.visible)
-	var hit: float = Game.powers[0].sustained().dmg; var c: int = Game.up_cost("spark"); check("upgrade", Game.upgrade("spark") and Game.gold == 50000 - c and Game.ups.spark == 1); check("it does more", Game.powers[0].sustained().dmg > hit * 1.01); check("the next one costs more", Game.up_cost("spark") > c)
 	Game.choose_perk("merge:spark:home"); Game.owed = 0; check("a merger takes no slot", Game.own.spark == ["home"] and Game.powers[0].slots.count("home") == 0 and Mods.get_mod(Game.grow.spark).own_ids == ["home"])
 	var twice := 2 if Floors.pays("core") else 1; var pm: int = Game.powers[1].pot.mana; Game.choose_perk("core:1"); check("a stronger potential", Game.powers[1].pot.mana > pm and Game.powers[1].pot.up == twice)
 	var cap: int = Game.powers[0].pot.cap; for k in ["slot", "always:kb", "always:home", "affix:crit", "affix:crit"]: Game.choose_perk("core:0:" + k)
@@ -976,8 +974,9 @@ func s_lift() -> void:
 	var left_n: int = Game.inv.nade; u._idea(); check("a grenade inside of every spark", Game.own.spark == ["home", "nade"] and Game.inv.nade == left_n - 1 and Game.ideas == 0 and u.putting == ""); Game.ui.close_all()
 	P.pitch = -1.2; P.bot = {"fire0": true}; var seen_n := false; for _i in 90: await get_tree().process_frame; seen_n = seen_n or Combat.I.projs.any(func(q): return q.d.id == "nade")
 	P.bot = {"x": false}; check("and it comes out", seen_n)
-	var learnt: Dictionary = Game.powers[0].pot.duplicate(true); var days := Game.diary.size(); var w := Floors.wave; Game.save(); var t := Game._pack(); var ow := Game.own.duplicate(true); Game._unpack(t); check("all of it is saved", Floors.wave == w and Game.own == ow and Game.ups.spark == 1 and Game.powers[1].pot.up == twice and Game.powers[0].pot == learnt and Game.diary.size() == days and days > 4); Game.recompute()
+	var learnt: Dictionary = Game.powers[0].pot.duplicate(true); var days := Game.diary.size(); var w := Floors.wave; Game.save(); var t := Game._pack(); var ow := Game.own.duplicate(true); Game._unpack(t); check("all of it is saved", Floors.wave == w and Game.own == ow and Game.powers[1].pot.up == twice and Game.powers[0].pot == learnt and Game.diary.size() == days and days > 4); Game.recompute()
 	# saves from before
+	var bought: Dictionary = JSON.parse_string(t); bought["ups"] = {"spark": 9, "nade": 4}; Game._unpack(JSON.stringify(bought)); check("upgrades in an old save are gone, what is built in stays", Game.own == ow and Game.grow.keys() == ["spark"] and not Game._pack().contains("\"ups\"")); Game._unpack(t); Game.recompute()
 	var old: Dictionary = JSON.parse_string(t); old.erase("wave"); old.asc = 4.0; old.bosses = {"hoa": true}; var up := {"asc": 4.0, "p": old.duplicate(true)}; up.p["floor"] = [5.0, ["hot"], "cash"]; Worlds._modern(up)
 	check("somebody from floor 5 goes on in the waves (wave %d, level %.1f)" % [up.p.wave[0], Floors.level(up.p.wave[0])], up.asc == 10 and absf(Floors.level(up.p.wave[0]) - 26.0) < 2.0 and up.p.moved == "floors" and up.p.bosses.is_empty()); var g := str(up); Worlds._modern(up); check("only once", str(up) == g)
 	var ten := {"asc": 10.0, "p": old.duplicate(true)}; ten.p["floor"] = [1.0, [], ""]; Worlds._modern(ten); check("a run at 10 goes on at 9", ten.asc == 9 and ten.p.wave[0] == 0 and ten.p.bosses.has("hoa") and ten.p.moved == "ten"); var four := {"asc": 4.0, "p": old.duplicate(true)}; Worlds._modern(four); check("all others stay as they are", four.asc == 4 and four.p.wave[0] == 0 and not four.p.has("moved"))
@@ -1032,10 +1031,10 @@ func s_upstairs() -> void:
 	P.god = true; Enemies.I.paused = true; Game.add_mod("home", 2, true); Game.powers[0].set_slots(["dmg", "spark", "fire", "", ""]); Game.gold = 125000; Game.perks = ["cardio"]; Game.record = 97
 	for k in ["slot", "always:kb", "always:crit", "always:chain", "affix:crit", "affix:fire", "affix:crit"]: Mods.learn(Game.powers[0].pot, k)
 	Game.powers[0].set_pot(Game.powers[0].pot)
-	Game.ideas = 1; Game.ups = {"spark": 9, "fire": 7, "dmg": 6, "home": 6}; Game.own = {"spark": ["chain", "m_fire", "nade", "crit", "crit", "split", "saw", "big"], "dmg": ["crit"]}; Game.top = 91; await _wave(91, ["front", "many", "tiles"], "merge"); Game._regrow(); Game.touch(); await wait(2.0); await snap()
+	Game.ideas = 1; Game.own = {"spark": ["chain", "m_fire", "nade", "crit", "crit", "split", "saw", "big"], "dmg": ["crit"]}; Game.top = 91; await _wave(91, ["front", "many", "tiles"], "merge"); Game._regrow(); Game.touch(); await wait(2.0); await snap()
 	Game.ui.open_build(); await wait(0.8); var u: BuildUi = Game.ui.build
 	for a in u.areas: if a[1] == "slot" and a[2][0] == 0 and a[2][1] == 1: u.mouse = a[0].get_center(); Game.ui.at = u.mouse
-	await wait(0.8); check("the upgrade under the mouse", u._pointed() == "spark"); await snap(); Game.ui.close_all(); Game.ui.open_map(false); await wait(0.6); await snap(); Game.ui.close_all()
+	await wait(0.8); check("the module under the mouse, with all that is in it", u.tip.get("id", "") == "spark" and not u.areas.any(func(a): return a[1] == "grow")); await snap(); Game.ui.close_all(); Game.ui.open_map(false); await wait(0.6); await snap(); Game.ui.close_all()
 	Game.ui.open_pause(); await wait(0.6); await snap(); Game.ui.close_all()
 	# what a build that has come far gets to choose from
 	Game.ui.over.perks(["merge:fire:nade", "core:0:always:home", "core:1:slot", "idea"]); await wait(1.4); await snap(); Game.ui.over.visible = false
@@ -1150,7 +1149,7 @@ func s_melee() -> void:
 	check("Punch Card: %d stamps" % P.stamps, P.stamps == 10); _lost(a); _lost(b); await _swing(["punch", "bat"]); check("  and %d damage" % (a.maxhp - a.hp), a.maxhp - a.hp >= 50); _lost(a); _lost(b)
 	equip(0, ["grease", "bat"], {"regen": 0}); await wait(0.05); Game.powers[0].mana = 50.0; P._fire(0, Game.powers[0], 0); await _hold(0.1); check("Elbow Grease: 50 - 5 + 8 = %d" % Game.powers[0].mana, absf(Game.powers[0].mana - 53.0) < 0.6)
 	await _swing(["p_guard", "bat"], 0.1); check("Mouthguard: 20 becomes %d" % _took(20.0, 0), is_equal_approx(_took(20.0, 0), 14.0)); P.guard_t = 0.0; _lost(a); _lost(b)
-	await _swing(["add_t", "bat", "boom"], 0.4); check("a trigger goes off at the first hit (%d)" % (a.maxhp - a.hp), a.maxhp - a.hp >= 80); _lost(a); _lost(b); _lost(c); _lost(far)
+	await _swing(["add_t", "bat", "boom"], 0.4); check("a trigger goes off at everybody it hits (%d, %d)" % [a.maxhp - a.hp, b.maxhp - b.hp], a.maxhp - a.hp >= 120 and b.maxhp - b.hp >= 80); _lost(a); _lost(b); _lost(c); _lost(far)
 	go(60, 330); await _hold(0.4); await _swing(["spark_t", "bat"], 0.5); check("a bolt can swing a bat where it lands (%d)" % (a.maxhp - a.hp), a.maxhp - a.hp >= 38); for e in [a, b, c, far]: _lost(e)
 	h = [999]; for i in 4: await _swing(["axe"]); h[0] = mini(h[0], _lost(a)); a.burn = 0.0      # the least of four, since a lucky one crits as well
 	a.burn = 5.0; await _swing(["axe"]); check("Axe: %d, burning %d" % [h[0], a.maxhp - a.hp], h[0] >= 72 and a.maxhp - a.hp >= h[0] * 1.5)

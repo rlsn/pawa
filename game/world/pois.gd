@@ -330,6 +330,7 @@ func _gacha_cost(p: Vector3) -> int: return Asc.cost(Loot.gacha_cost(lvl(p)))
 func use() -> void:
 	if near.is_empty(): Waves.I.ready(); return
 	if near.has("buy"):
+		if not Game.can_hold(near.buy.it): Game.bag_full(); return
 		var sd: int = stock[near.shop].seed
 		if _pay("s%d.%d.%d" % [near.shop, near.k, sd], near.buy.price): Net.to_host("buy", [near.shop, near.k, sd])
 		return
