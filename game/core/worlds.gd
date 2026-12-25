@@ -33,7 +33,16 @@ func open(at := dir) -> void:
 	for f in DirAccess.get_files_at(dir):
 		if not f.ends_with(".json"): continue
 		var d := read(dir + f); var id := f.trim_suffix(".json")
-		if id.is_valid_filename() and d.get("p") is Dictionary and d.p.has("powers"): all[id] = {"id": id, "name": str(d.get("name", "")), "asc": int(d.get("asc", 0)), "t": float(d.get("t", 0)), "kept": d.get("kept") == true, "code": str(d.get("code", "")), "pals": d.pals if d.get("pals") is Array else [], "bosses": d.bosses if d.get("bosses") is Array else [], "p": d.p, "w": str(d.get("w", ""))}
+		if id.is_valid_filename() and d.get("p") is Dictionary and d.p.has("powers"): _modern(d); all[id] = {"id": id, "name": str(d.get("name", "")), "asc": int(d.get("asc", 0)), "t": float(d.get("t", 0)), "kept": d.get("kept") == true, "code": str(d.get("code", "")), "pals": d.pals if d.get("pals") is Array else [], "bosses": d.bosses if d.get("bosses") is Array else [], "p": d.p, "w": str(d.get("w", ""))}
+
+static func _modern(d: Dictionary) -> void:
+	## Before 0.9.0 there was a lift to more floors of the same map, and Ascension 10 was a run across the map like the others. Whoever had gone up
+	## goes on in the endless waves, where the monsters are as strong as they were up there. An unfinished run at 10 goes on at 9.
+	var p: Dictionary = d.p; if p.has("wave"): return
+	var f: int = int(p.floor[0]) if Floors.fits(p.get("floor")) else 1; p["wave"] = [0, [], ""]; p["top"] = 0; d["asc"] = int(d.get("asc", 0)) if d.has("asc") else int(p.get("asc", 0))
+	if f > 1: var w := Floors.wave_at(Floors.FIRST + Floors.STEP * (f - 2)); p.wave[0] = w; p.top = w - 1; p["bosses"] = {}; d.asc = 10; d["bosses"] = []; p["moved"] = "floors"
+	elif d.asc >= 10: d.asc = 9; p["moved"] = "ten"
+	p["asc"] = d.asc
 
 func saves() -> Array:
 	## The kept ones, latest first.
@@ -55,6 +64,6 @@ func _tidy(but: String) -> void:
 
 func import(solo: Dictionary, rooms: Dictionary) -> void:
 	## From before there were worlds: one solo game, and the rooms of the last day.
-	if solo.has("powers") and played({"p": solo}) > WORTH: put(new_id(), {"asc": int(solo.get("asc", 0)), "t": now(), "bosses": solo.get("bosses", {}).keys(), "p": solo})
+	if solo.has("powers") and played({"p": solo}) > WORTH: _modern({"p": solo}); put(new_id(), {"asc": int(solo.get("asc", 0)), "t": now(), "bosses": solo.get("bosses", {}).keys(), "p": solo})
 	var l := rooms.keys().filter(func(k): return rooms[k] is Dictionary and rooms[k].get("p") is Dictionary and rooms[k].p.has("powers")); l.sort_custom(func(a, b): return float(rooms[a].get("t", 0)) > float(rooms[b].get("t", 0)))
-	for k in l: if played(rooms[k]) > WORTH and not full(): put(new_id(), {"name": str(k), "asc": int(rooms[k].p.get("asc", 0)), "t": float(rooms[k].get("t", 0)), "code": str(k), "bosses": rooms[k].p.get("bosses", {}).keys(), "p": rooms[k].p})
+	for k in l: if played(rooms[k]) > WORTH and not full(): _modern(rooms[k]); put(new_id(), {"name": str(k), "asc": int(rooms[k].p.get("asc", 0)), "t": float(rooms[k].get("t", 0)), "code": str(k), "bosses": rooms[k].p.get("bosses", {}).keys(), "p": rooms[k].p})

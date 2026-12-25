@@ -27,7 +27,7 @@ static func card(k: String) -> Array:
 		return [Loc.f("{0} + {1}", [Loc.t(a.name), Loc.t(b.name)]), Loc.f("Built into every {0} you have, now and later. It needs no slot and costs {1} mana, half of the usual.", [Loc.t(a.name), str(int(b.mana * Mods.OWN_MANA))]) + "\n" + Loc.t(b.desc)]
 	if k.begins_with("core:"):
 		var right := k.get_slice(":", 1) == "1"; var what := k.get_slice(":", 2); var p: Dictionary = Game.powers[int(right)].pot; var q := p.duplicate(true)
-		if not what in ["", "core", "mana"]: return [Loc.pot(p.name), Loc.t("For the potential in your right hand." if right else "For the potential in your left hand.") + "\n" + lesson(k.substr(7)) + ("\n" + Loc.t("Twice, on this floor.") if Floors.pays("core") else "")]
+		if not what in ["", "core", "mana"]: return [Loc.pot(p.name), Loc.t("For the potential in your right hand." if right else "For the potential in your left hand.") + "\n" + lesson(k.substr(7)) + ("\n" + Loc.t("Twice, because of the Power Contract.") if Floors.pays("core") else "")]
 		for i in 2 if Floors.pays("core") else 1: Mods.charge(q)
 		return [Loc.f("{0} +{1}", [Loc.pot(p.name), q.up]), Loc.t("A stronger potential in your right hand." if right else "A stronger potential in your left hand.") + "\n" + Loc.f("Mana {0} to {1}, regeneration {2} to {3}, and shorter waits.", [p.mana, q.mana, p.regen, q.regen])]
 	if k == "idea": return [Loc.t("Your Own Idea"), Loc.t("Pick any module from your bag and build it into one of your shots. You can do it whenever you like. It is for good.")]
@@ -36,19 +36,17 @@ static func _perk_icon(k: String) -> String: return PERK_ICON.get(k, "k_" + k)
 
 func perks(c: Array) -> void: kind = "perks"; choices = c; chosen = ""; out = 0.0; show_up()
 func victory() -> void: kind = "victory"; show_up()
-func lift() -> void: kind = "doors"; doors = Game.doors(); chosen = ""; out = 0.0; show_up()
-var doors: Array = []
+func lift() -> void: kind = "lift"; show_up()
 
 func _choose(i: int) -> void:
-	if kind == "doors": _take(i); return
 	if kind != "perks" or chosen != "" or i >= choices.size() or age < 0.5: return
 	chosen = choices[i]; Game.choose_perk(chosen)
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	## The number keys also drink potions, so here they only point at a ticket. A permanent choice takes Enter or a click.
-	if visible and kind in ["perks", "doors"] and e.pressed:
+	if visible and kind == "perks" and e.pressed:
 		if e.physical_keycode in [KEY_1, KEY_2, KEY_3, KEY_4]:
-			if not e.echo and e.physical_keycode - KEY_1 < (choices if kind == "perks" else doors).size(): kb = true; _focus("p%d" % (e.physical_keycode - KEY_1))
+			if not e.echo and e.physical_keycode - KEY_1 < choices.size(): kb = true; _focus("p%d" % (e.physical_keycode - KEY_1))
 			get_viewport().set_input_as_handled(); return
 		if e.physical_keycode == KEY_SPACE: get_viewport().set_input_as_handled(); return
 	super(e)
@@ -56,7 +54,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 func _draw() -> void:
 	hots.clear(); var S := size; var e := rise(0.0, 3.0); draw_rect(Rect2(Vector2.ZERO, S), Color(Kit.INK, 0.84 * e))
 	if kind == "perks": _perks(S)
-	elif kind == "doors": _doors(S)
+	elif kind == "lift": _lift(S)
 	else: _victory(S)
 
 func _perks(S: Vector2) -> void:
@@ -90,7 +88,7 @@ func _perks(S: Vector2) -> void:
 
 func _victory(S: Vector2) -> void:
 	var c := S * 0.5; var s: Dictionary = Game.stats
-	Kit.text(self, Vector2(c.x, c.y - 180), Loc.t("The world is yours again") if Floors.n <= 1 else Loc.f("Floor {0} is yours", [Floors.n]), 76, Kit.SUN, "head", 1, S.x - 120, 12)
+	Kit.text(self, Vector2(c.x, c.y - 180), Loc.t("The world is yours again"), 76, Kit.SUN, "head", 1, S.x - 120, 12)
 	if Game.asc > 0: Kit.text(self, Vector2(c.x, c.y - 262), Loc.f("Ascension {0}", [Game.asc]), 30, Asc.color(Game.asc), "head", 1, S.x - 120, 8)
 	Kit.text(self, Vector2(c.x, c.y - 132), Loc.t("The Algorithm fell through the ceiling. There is a lift now, and it goes up."), 21, Color.WHITE, "bold", 1, S.x - 120, 5)
 	var w := minf(980.0, S.x - 160.0); var x0 := c.x - w * 0.5; var y := c.y - 50.0; var go := rise(0.4, 0.55)
@@ -105,34 +103,16 @@ func _victory(S: Vector2) -> void:
 		var x := c.x + (i - 1.5) * 230.0; Kit.text(self, Vector2(x, c.y + 98), cols[i][1], 50, Color.WHITE, "num", 1, 210, 6); Kit.text(self, Vector2(x, c.y + 126), Loc.t(cols[i][0]), 16, Kit.DIM, "bold", 1, 210)
 	big("keep", Rect2(c.x - 320, c.y + 176, 300, 58), Loc.t("Stay here for now"), done, Color("8f8aa8"))
 	big("lift", Rect2(c.x + 20, c.y + 176, 300, 58), Loc.t("Take the lift"), func(): lift())
-	Kit.text(self, Vector2(c.x, c.y + 262), Loc.t("You keep everything. The lift waits where THE ALGORITHM stood."), 16, Kit.DIM, "bold", 1, S.x - 120, 4)
+	Kit.text(self, Vector2(c.x, c.y + 262), Loc.t("It goes to the endless waves, and you keep everything. It waits where THE ALGORITHM stood."), 16, Kit.DIM, "bold", 1, S.x - 120, 4)
 
-func _take(i: int) -> void:
-	if chosen != "" or age < 0.5 or i >= doors.size() or not Net.is_host: Sfx.play("deny", -6.0); return
-	chosen = str(i); out = 0.0; Sfx.play("pickup_rare", -2.0)
-
-func _doors(S: Vector2) -> void:
-	## Where the lift goes. Everything that makes a floor harder is on its ticket, with what it pays.
-	var cy := S.y * 0.5; var most: int = doors.map(func(d): return d.rules.size()).max(); var h := minf(S.y - 230.0, 240.0 + most * 80.0); var top := cy - h * 0.5 + 16.0
-	Kit.text(self, Vector2(S.x * 0.5, top - 62), Loc.t("Where to?"), 54, Kit.SUN, "head", 1, S.x - 80, 10)
-	Kit.text(self, Vector2(S.x * 0.5, top - 28), Loc.t("Everybody comes along and keeps everything. The monsters are new.") if Net.is_host else Loc.f("{0} chooses, because it is their room.", [Game.name_of(Net.host_id)]), 18, Color.WHITE, "bold", 1, S.x - 80, 5)
-	if chosen != "":
-		out += dt; if out > 0.5: Game.take_door(doors[int(chosen)]); return
-	var w := clampf((S.x - 120.0) / 3.0 - 24.0, 250.0, 370.0); var n := doors.size()
-	for i in n:
-		var d: Dictionary = doors[i]; var t := rise(0.08 + i * 0.09, 2.8); var x := S.x * 0.5 + (i - (n - 1) * 0.5) * (w + 24) - w * 0.5; var hv := hot("p%d" % i, Rect2(x, top, w, h), func(): _take(i)); var fast: bool = d.f > Floors.n + 1
-		var a := t if chosen == "" or chosen == str(i) else clampf(1.0 - out * 4.0, 0.0, 1.0); var r := Rect2(x, top - hv * 8.0 + (1.0 - t) * 60.0 - (out * out * 1200.0 if chosen == str(i) else 0.0), w, h); var col: Color = Kit.HOT if fast else Kit.LINES[(d.f + i) % 5]
-		Kit.ticket(self, Rect2(r.position + Vector2(6, 9), r.size), Color(0, 0, 0, 0.45 * a), 84); Kit.ticket(self, r, Color(Color("f7f5ff").lerp(Color.WHITE, hv), a), 84); draw_rect(Rect2(r.position, Vector2(w, 74)), Color(col, a))
-		Kit.text(self, r.position + Vector2(20, 47), Loc.f("Floor {0}", [d.f]), 34, Color(Kit.INK, a), "head", 0, w - 130); if fast: Kit.text(self, Vector2(r.end.x - 18, r.position.y + 45), Loc.t("Express"), 19, Color(Kit.INK, a), "head", 2, 110)
-		var y := r.position.y + 106.0; var room := (r.end.y - 128.0 - y) / maxf(d.rules.size(), 1.0); var fs := 15 if room > 66.0 else 13
-		for q in d.rules:
-			var u: Array = Floors.RULES[q]; Kit.box(self, Rect2(r.position.x + 16, y, 34, 34), Color(Kit.INK, 0.92 * a), Color(0, 0, 0, 0), 0, 9); draw_texture_rect(Icons.tex(u[2]), Rect2(r.position.x + 20, y + 4, 26, 26), false, Color(1, 1, 1, a))
-			Kit.text(self, Vector2(r.position.x + 60, y + 13), Loc.t(u[0]), 17, Color(Kit.INK, a), "head", 0, w - 76); Kit.wrap(self, Vector2(r.position.x + 60, y + 32), Loc.t(u[1]), w - 76, fs, Color(Kit.INK, 0.78 * a), "body"); y += minf(room, 84.0)
-		var g: Array = Floors.GIFTS[d.gift]; var gy := r.end.y - 122.0; Kit.box(self, Rect2(r.position.x + 12, gy, w - 24, 62), Color(Kit.SUN, 0.55 * a), Color(0, 0, 0, 0), 0, 10); draw_texture_rect(Icons.tex(g[2]), Rect2(r.position.x + 20, gy + 8, 28, 28), false, Color(1, 1, 1, a))
-		Kit.text(self, Vector2(r.position.x + 58, gy + 20), Loc.t(g[0]), 16, Color(Kit.INK, a), "head", 0, w - 76); var gs := 13; Kit.wrap(self, Vector2(r.position.x + 58, gy + 38), Loc.t(g[1]), w - 76, gs, Color(Kit.INK, 0.85 * a), "bold")
-		var m := Floors.tougher(d.f); Kit.text(self, Vector2(r.position.x + w * 0.5, r.end.y - 34), Loc.f("Health × {0}   Damage × {1}", ["%.1f" % m[0], "%.1f" % m[1]]), 15, Color(Kit.INK, a), "bold", 1, w - 24)
-		Kit.text(self, Vector2(r.position.x + w * 0.5, r.end.y - 14), Loc.f("Levels {0} to {1}, new modules arrive at +{2}", [Floors.base(d.f) + 1, Floors.base(d.f) + Floors.STEP + 1, d.f - 1]), 13, Color(Kit.INK, 0.6 * a), "body", 1, w - 24)
-		if hover == "p%d" % i and chosen == "": draw_rect(r.grow(5), Kit.SUN, false, 5.0)
-	var nm := Floors.next_mark(doors[0].f); Kit.text(self, Vector2(S.x * 0.5, r_end(top, h) + 26), Loc.f("Further up, floor {0}: {1}", [nm[0], Loc.t(nm[1])]) + "      " + Loc.f("Your record: floor {0}", [Game.record]), 15, Kit.DIM, "bold", 1, S.x - 60, 4)
-	big("stay", Rect2(S.x * 0.5 - 110, r_end(top, h) + 40, 220, 44), Loc.t("Not yet"), done, Color("8f8aa8"))
-static func r_end(top: float, h: float) -> float: return top + h
+func _lift(S: Vector2) -> void:
+	## Where the lift goes, and that it only goes there once.
+	var c := S * 0.5; var w := Game.lift_to(); var e := rise(0.05)
+	Kit.text(self, Vector2(c.x, c.y - 190 - (1.0 - e) * 30.0), Loc.t(Asc.RULES[Asc.TOP - 1][0]), 64, Kit.SUN, "head", 1, S.x - 80, 10)
+	Kit.text(self, Vector2(c.x, c.y - 148), Loc.t(Asc.RULES[Asc.TOP - 1][1]), 19, Color.WHITE, "bold", 1, S.x - 80, 5)
+	var l := [["skull", Loc.f("You start at wave {0}, about as hard as the end of the map.", [w])], ["door", Loc.t("Everybody in the room comes along and keeps everything.")], ["p_crit", Loc.t("Every boss adds the next Ascension rule, until all nine are on.")], ["blink", Loc.t("There is no way back to this map.")]]
+	for i in l.size(): var t := rise(0.12 + i * 0.07); var y := c.y - 92.0 + i * 46.0; var x := c.x - 300.0 + (1.0 - t) * 40.0; draw_circle(Vector2(x, y), 18, Color(Kit.VIO, 0.9 * t), true, -1, true); draw_texture_rect(Icons.tex(l[i][0]), Rect2(x - 11, y - 11, 22, 22), false, Color(1, 1, 1, t)); Kit.text(self, Vector2(x + 32, y + 6), l[i][1], 18, Color(1, 1, 1, t), "bold", 0, 600)
+	big("stay", Rect2(c.x - 320, c.y + 120, 300, 58), Loc.t("Not yet"), done, Color("8f8aa8"))
+	if Net.is_host: big("go", Rect2(c.x + 20, c.y + 120, 300, 58), Loc.t("Take the lift"), func(): if age > 0.4: Game.take_lift())
+	else: Kit.text(self, Vector2(c.x + 170, c.y + 155), Loc.f("{0} chooses, because it is their room.", [Game.name_of(Net.host_id)]), 16, Kit.DIM, "bold", 1, 300)
+	if Game.record > 0: Kit.text(self, Vector2(c.x, c.y + 216), Loc.f("Your record: wave {0}", [Game.record]), 16, Kit.DIM, "bold", 1, S.x - 60, 4)

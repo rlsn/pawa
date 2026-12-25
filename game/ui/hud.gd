@@ -41,7 +41,7 @@ func _process(dt: float) -> void:
 	for t in toasts: t.t += dt
 	toasts = toasts.filter(func(t): return t.t < t.life)
 	if not ban.is_empty(): ban.t += dt; if ban.t > 4.8: ban = {}
-	hit_t += dt; crit_t += dt; touch_t += dt; biome_t += dt; step_t += dt; gold_pop = maxf(gold_pop - dt * 4.0, 0.0)
+	sign_t += dt; hit_t += dt; crit_t += dt; touch_t += dt; biome_t += dt; step_t += dt; gold_pop = maxf(gold_pop - dt * 4.0, 0.0)
 	var p := Game.player
 	hp_lag = lerpf(hp_lag, p.hp / p.max_hp, dt * 4.0)
 	if Game.boss: boss_lag = lerpf(boss_lag, Game.boss.hpf, dt * 3.0)
@@ -87,9 +87,11 @@ func _draw() -> void:
 	for i in 2: _power(i, Vector2(S.x - 360, S.y - 162 + i * 72), Game.powers[i])
 	_radar(Vector2(S.x - 122, 124), 92.0, p); _corner(S)
 	if Game.boss: _boss_bar(S)
+	elif Floors.endless(): _wave_bar(S)
 	else: _compass(S, p)
 	var top := _party(40.0 if Game.boss else _steps())      # the boss bar needs that corner
-	if not _arcade(S, p) and biome_t < 4.2 and ban.is_empty() and Game.boss == null: _station_sign(S)
+	if Floors.endless() and ban.is_empty() and not Game.boss: _wave_sign(S)
+	elif not _arcade(S, p) and biome_t < 4.2 and ban.is_empty() and Game.boss == null: _station_sign(S)
 	_edge_of_world(S, p)
 	if not ban.is_empty() and not p.down: _banner(S)
 	_prompt(S, p)
@@ -204,6 +206,7 @@ func _down(S: Vector2, p: Player) -> void:
 		Kit.text(self, c + Vector2(0, 28), Loc.f("{0} is helping you up", [pal.pname]), 20, Rescue.C, "bold", 1, S.x - 80, 6)
 		draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, PI * 1.5, 40, Color(1, 1, 1, 0.25), 5.0, true); draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, -PI * 0.5 + TAU * clampf(p.rig.helped, 0.01, 1.0), 40, Rescue.C, 7.0, true); return
 	Kit.text(self, c + Vector2(0, 28), Loc.f("A teammate can pick you up. {0} calls for help.", [Game.key_name("ping")]) if not Game.puppets.is_empty() else Loc.t("Your coins and modules are safe"), 20, Color.WHITE, "bold", 1, S.x - 80, 6)
+	if Floors.endless(): Kit.text(self, c + Vector2(0, 62), Loc.t("You get up when the wave is over."), 18, Kit.SUN, "bold", 1, S.x - 80, 6); return
 	draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, -PI * 0.5 + TAU * clampf(p.dead_t / p.dead_max, 0, 1), 32, Kit.SUN, 5.0, true); Kit.text(self, c + Vector2(0, 95), "%d" % ceili(p.dead_t), 26, Color.WHITE, "num", 1, 0.0, 6)
 
 # ------------------------------------------------------------------ the world
@@ -215,13 +218,13 @@ func _corner(S: Vector2) -> void:
 	if fa > 0.0:      # how far you are, when it changes. The map always has it
 		var x0 := cx - 80; var nb := Geo.ARENAS.size(); draw_line(Vector2(x0, y - 8), Vector2(x0 + 160, y - 8), Color(Kit.INK, fa), 11.0, true); draw_line(Vector2(x0, y - 8), Vector2(x0 + 160, y - 8), Color(1, 1, 1, 0.55 * fa), 5.0, true)
 		for i in nb: var dn: bool = Game.bosses_down.has(Geo.ARENAS[i].boss); Kit.stop(self, Vector2(x0 + i * 160.0 / (nb - 1), y - 8), 5.5, Color(Kit.SUN if dn else Kit.RED, fa), fa if dn else 0.0)
-		Kit.text(self, Vector2(cx, y + 24), Loc.f("World bosses {0} / {1}", [Game.tier(), nb]) if Floors.n <= 1 else Loc.f("Bosses {0} / {1}", [mini(Game.tier(), Floors.OPEN + 1), Floors.OPEN + 1]), 15, Color(1, 1, 1, fa), "bold", 1, 220, 5); y += 48.0
+		Kit.text(self, Vector2(cx, y + 24), Loc.f("World bosses {0} / {1}", [Game.tier(), nb]), 15, Color(1, 1, 1, fa), "bold", 1, 220, 5); y += 48.0
 	if Net.retrying(): Kit.text(self, Vector2(cx, y), Loc.f("Trying to get back into room {0}", [Net.last.room]), 14, Kit.SUN, "bold", 1, 220, 5); y += 20.0
 	if Net.online: Kit.text(self, Vector2(cx, y), Loc.f("Room {0}", [Net.room]), 17, Kit.SUN, "num", 1, 220, 5); Kit.text(self, Vector2(cx, y + 19), Loc.t("Connection is shaky") if Net.shaky() else "%d ms" % Net.ping_ms, 14, Color(1, 1, 1, 0.85), "bold", 1, 0.0, 4); y += 40.0
-	if Floors.n > 1:      # which floor, and its rules as pictures. The map says what they mean
-		Kit.text(self, Vector2(cx, y), Loc.f("Floor {0}", [Floors.n]), 18, Kit.SUN, "head", 1, 220, 5); var rn := Floors.rules.size()
-		for i in rn: var rc := Vector2(cx + (i - (rn - 1) * 0.5) * 30.0, y + 21); draw_circle(rc, 13, Color(Kit.INK, 0.85), true, -1, true); draw_texture_rect(Icons.tex(Floors.RULES[Floors.rules[i]][2]), Rect2(rc - Vector2(9, 9), Vector2(18, 18)), false)
-		y += 54.0
+	if Floors.endless():      # its rules as pictures. The map says what they mean
+		Kit.text(self, Vector2(cx, y), Loc.f("Wave {0}", [Floors.wave]) + "   " + Loc.f("Level {0}", [int(Floors.level()) + 1]), 17, Kit.SUN, "head", 1, 220, 5); var l := Floors.rules.map(func(k): return Floors.RULES[k][2]) + ([Floors.GIFTS[Floors.gift][2]] if Floors.gift != "" else []); var rn := l.size()
+		for i in rn: var rc := Vector2(cx + (i - (rn - 1) * 0.5) * 30.0, y + 21); draw_circle(rc, 13, Color(Kit.INK, 0.85) if i < Floors.rules.size() else Color(Color("6a5200"), 0.9), true, -1, true); draw_texture_rect(Icons.tex(l[i]), Rect2(rc - Vector2(9, 9), Vector2(18, 18)), false)
+		y += 54.0 if rn > 0 else 22.0
 	if Game.asc > 0: Kit.text(self, Vector2(cx, y), Loc.f("Ascension {0}", [Game.asc]), 15, Asc.color(Game.asc), "bold", 1, 220, 5)
 
 func _weather(S: Vector2) -> void:
@@ -255,6 +258,12 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 	var nxt: String = Game.next_boss().get("boss", "")
 	draw_circle(c, r + 8, Kit.INK, true, -1, true); draw_circle(c, r + 4, Color.WHITE, true, -1, true); _map(pts, Color(0.88, 0.88, 0.93), uv, Realms.I.tex[hid] if hid > 0 else World.I.picture)
 	if hid > 0 and not Game.practice: _map(pts, Color.WHITE, uv, Game.fog.tex(hid))      # out in the open you see further than this
+	if Waves.I.on():      # the ring of the wave
+		var w: Dictionary = Waves.I.s; var m := Vector2(w.c.x - mp.x, w.c.z - mp.z) * Z; var last: Vector2 = m + _round[-1] * w.r * Z
+		for d in _round:
+			var q: Vector2 = m + d * w.r * Z
+			if maxf(q.length(), last.length()) > r - 2.0: last = q; continue
+			draw_line(c + last, c + q, Kit.MINT if w.ph != "fight" else Kit.HOT, 3.0, true); last = q
 	var dot := func(w: Vector3, col: Color, s: float, clampit: bool, shape: String, k: String) -> void:
 		var d := Vector2(w.x - mp.x, w.z - mp.z) * Z
 		if d.length() > r - 5:
@@ -278,7 +287,7 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 			"hatch": dot.call(d.p, Color("ff8a3d"), 0.0, false, "pit", "")
 			"exit": dot.call(d.p, Color("4dffd2"), 4.5, true, "ring", "")
 			"station": if Game.stations.has(d.n): dot.call(d.p, Kit.ICE, 5.0, false, "ring", "")
-			"beacon": dot.call(d.p, Color.WHITE, 0.0, d.boss == nxt or (not Game.bosses_down.has(d.boss) and not Game.boss_locked(d.boss) and d.p.distance_to(mp) < 420.0), "skull", d.boss)
+			"beacon": dot.call(d.p, Color.WHITE, 0.0, d.boss == nxt or not Floors.endless() and (not Game.bosses_down.has(d.boss) and not Game.boss_locked(d.boss) and d.p.distance_to(mp) < 420.0), "skull", d.boss)
 			"chest": if not Game.poi.opened.has(id) and d.p.distance_to(mp) < 75.0: dot.call(d.p, Color("ffe07a"), 2.8, false, "box", "")
 	if hid == 0: for id in Game.poi.stock: dot.call(Game.poi.stock[id].d.p, Color("ff8ac0"), 4.2, false, "box", "")
 	for e in Enemies.I.units: if (e.boss or absf(e.position.x - mp.x) < 145.0) and not e.is_dummy() and Geo.where(e.global_position) == hid: dot.call(e.global_position, Kit.RED if e.elite < 0 else Color("ffb02e"), 3.0 if e.elite < 0 else 5.0, e.boss, "big" if e.boss else ("dot" if e.elite < 0 else "gem"), "")
@@ -339,7 +348,7 @@ static func drink_rect(S: Vector2, i: int) -> Rect2: return Rect2(44 + i * 62, S
 func _steps() -> float:
 	## First steps, one at a time. Returns where the party list may start.
 	if Game.practice: return 212.0
-	if step >= STEPS.size(): return 40.0
+	if step >= STEPS.size() or Floors.endless(): return 40.0
 	var q: Array = STEPS[step]; var a := smoothstep(0.0, 0.3, step_t); var fin := step_done > 0.0; var s := Loc.t(q[1]); var kw := 0.0
 	var kn: Array = q[2].map(func(k): return k if k in ["LMB", "RMB"] else Game.key_name(k))
 	for k in kn: kw += 25.0 if k in ["LMB", "RMB"] else maxf(Kit.width(k, 15, "num") + 16.0, 28.0) + 6.0
@@ -379,10 +388,49 @@ func _party(y: float) -> float:
 		y += 73
 	return y
 
-func arrive() -> void:
-	## A new floor says what is different about it, once.
-	ban = {"t": 0.0, "s": Loc.f("Floor {0}", [Floors.n]), "sub": ", ".join(Floors.rules.map(func(k): return Loc.t(Floors.RULES[k][0]))), "c": Kit.SUN}; fell = -1
-	for k in Floors.rules: Game.toast(Loc.t(Floors.RULES[k][0]), Kit.SUN, Floors.RULES[k][2], Loc.t(Floors.RULES[k][1]))
+# ------------------------------------------------------------------ the endless waves
+var sign_t := 9.0              # since the last wave was announced
+func wave_in(w: Dictionary, news: bool) -> void:
+	## Where we are now. The first of five waves says what is different about them, once.
+	sign_t = 0.0; ban = {}
+	if w.lost: Game.toast(Loc.t("Everybody was down, so the wave is lost"), Color("ff8a9a"), "skull", Loc.f("Back to wave {0}. You keep everything you have.", [Floors.wave]))
+	var rule := Asc.now(); if news and not w.lost and rule > 0 and rule * Floors.BLOCK == Floors.wave - 1: Game.toast(Loc.t(Asc.RULES[rule - 1][0]), Asc.color(rule), "skull", Loc.t(Asc.RULES[rule - 1][1]))      # there are nine of them
+	if news and not w.lost: for k in Floors.rules + [Floors.gift]: var u: Array = Floors.RULES.get(k, Floors.GIFTS.get(k, [])); if not u.is_empty(): Game.toast(Loc.t(u[0]), Kit.SUN if Floors.GIFTS.has(k) else Kit.HOT, u[2], Loc.t(u[1]))
+func wave_out() -> void: Sfx.play("pickup_rare", -2.0)
+
+func _wave_sign(S: Vector2) -> void:
+	## The sign of the place, with who lives there.
+	var w: Dictionary = Waves.I.s; var life := 3.6; if sign_t > life or w.is_empty(): return
+	var a := smoothstep(0.0, 0.25, sign_t) * smoothstep(life, life - 0.5, sign_t); var col: Color = Geo.BIOME_COLOR[w.b]; var place := Loc.t(Geo.BIOME_NAME[w.b])
+	var t := Loc.t("Take a break") if w.ph == "rest" else Loc.f("Wave {0}", [Floors.wave]); var s := Loc.t(Geo.BOSS_NAME[w.boss]) if w.boss != "" else ("  ·  ".join(w.cast.map(func(k): return Loc.t(EnemyDB.E[k].n))) if w.ph != "rest" else Loc.f("Shops are open. Wave {0} is next", [Floors.wave]))
+	var wd := maxf(maxf(Kit.width(t, 46, "head"), Kit.width(s, 17, "bold")) + 110.0, 380.0); var r := Rect2(S.x * 0.5 - wd * 0.5, 96.0 - (1.0 - smoothstep(0.0, 0.3, sign_t)) * 40.0, wd, 118)
+	Kit.box(self, Rect2(r.position + Vector2(0, 5), r.size), Kit.q(Color(Kit.INK, 0.6 * a)), Color(0, 0, 0, 0), 0, 10); Kit.box(self, r, Kit.q(Color(1, 1, 1, a)), Color(0, 0, 0, 0), 0, 10)
+	Kit.text(self, Vector2(S.x * 0.5, r.position.y + 48), t, 46, Color(Kit.INK, a), "head", 1)
+	draw_rect(Rect2(r.position + Vector2(0, 62), Vector2(wd, 14)), Color(col, a)); var lw := Kit.width(place, 17, "bold") + 30.0; Kit.box(self, Rect2(S.x * 0.5 - lw * 0.5, r.position.y + 55, lw, 28), Kit.q(Color(Kit.INK, a)), Color(0, 0, 0, 0), 0, 14); Kit.text(self, Vector2(S.x * 0.5, r.position.y + 75), place, 17, Color(1, 1, 1, a), "bold", 1)
+	Kit.text(self, Vector2(S.x * 0.5, r.position.y + 106), s, 17, Color(Kit.INK, 0.78 * a), "bold", 1, wd - 30)
+
+func _wave_bar(S: Vector2) -> void:
+	## Which wave it is, and what is left of it: monsters, or seconds until the next one.
+	var w: Dictionary = Waves.I.s; if w.is_empty(): return
+	var sec := maxi(ceili(w.t), 0); var n := Waves.I.remaining(); var t := Loc.f("Wave {0}", [Floors.wave]); var u := ""; var f := 0.0; var col: Color = Kit.HOT
+	match w.ph:
+		"rest":
+			var k: int = Game.players().size(); u = Loc.f("starts in {0} s", [sec]); f = w.t / Waves.REST; col = Kit.MINT
+			if k > 1: u += "   " + Loc.f("{0} of {1} ready", [w.ready.size(), k])
+		"break": u = Loc.f("Cleared. The next one starts in {0} s", [sec]) if w.boss == "" else Loc.f("Cleared. To the shops in {0} s", [sec]); f = w.t / (Waves.PAUSE if w.boss == "" else Waves.AFTER); col = Kit.MINT
+		_: u = Loc.f("{0} to go", [n]); f = float(n) / maxf(w.all, 1.0)
+	var tw := Kit.width(t, 24, "head"); var uw := Kit.width(u, 17, "bold"); var wd := maxf(tw + uw + 62.0, 300.0); var o := Vector2(S.x * 0.5 - wd * 0.5, 20)
+	Kit.box(self, Rect2(o, Vector2(wd, 46)), Color(Kit.INK, 0.78), Color(0, 0, 0, 0), 0, 14); Kit.text(self, o + Vector2(22, 29), t, 24, Color.WHITE, "head"); Kit.text(self, o + Vector2(wd - 22, 27), u, 17, col.lightened(0.35), "bold", 2)
+	Kit.box(self, Rect2(o + Vector2(20, 36), Vector2(wd - 40, 4)), Color(1, 1, 1, 0.16), Color(0, 0, 0, 0), 0, 2); if f > 0.01: Kit.box(self, Rect2(o + Vector2(20, 36), Vector2((wd - 40) * minf(f, 1.0), 4)), col, Color(0, 0, 0, 0), 0, 2)
+
+func _last_few(cam: Camera3D, S: Vector2) -> void:
+	## Nobody should have to look for the last monsters of a wave.
+	if not Waves.I.on() or Waves.I.s.ph != "fight" or Waves.I.s.boss != "" or Waves.I.remaining() > Waves.LAST: return
+	for e in Enemies.I.units:
+		if e.is_dummy() or e.dead: continue
+		var q := _pin(cam, S, e.global_position + Vector3.UP * (e.half * 2.0 + 1.6))
+		if q[1]: Kit.stop(self, q[0], 9.0, Kit.HOT, 1.0); _pointer(q, Kit.HOT, 1.0)
+		else: Kit.tri(self, q[0], 11.0, PI * 0.5, Kit.INK); Kit.tri(self, q[0], 7.5, PI * 0.5, Kit.HOT)
 
 func _boss_bar(S: Vector2) -> void:
 	var b := Game.boss; var w := clampf(S.x - 620.0, minf(420.0, S.x - 60.0), 760.0); var o := Vector2(S.x * 0.5 - w * 0.5, 64); var col := Color("ff2f55") if b.phase == 1 else Color("ff7a1f")
@@ -412,6 +460,7 @@ func _banner(S: Vector2) -> void:
 
 func _prompt(S: Vector2, p: Player) -> void:
 	var nr: Dictionary = Game.poi.near
+	if nr.is_empty() and Waves.I.resting() and not Waves.I.s.ready.has(Net.my_id): nr = {"text": Loc.f("I am ready for wave {0}", [Floors.wave])}
 	if nr.is_empty() or p.down: near_t = 0.0; near_key = ""; return
 	if nr.text != near_key: near_key = nr.text; near_t = 0.0
 	near_t += get_process_delta_time(); var a := smoothstep(0.0, 0.1, near_t)
@@ -470,6 +519,7 @@ func _world_marks(cam: Camera3D, S: Vector2) -> void:
 		if e.elite >= 0 and d < 48.0: Kit.text(self, q - Vector2(0, 9), e.title(), 16, EnemyDB.ELITE[e.elite].c.lightened(0.35), "bold", 1, 0.0, 6)
 		if e.elite >= 0 and d < 30.0 and not e.power.grow.is_empty():      # what is built into its shots
 			var parts: Array = Mods.get_mod(e.power.grow.values()[0]).own_ids; for i in parts.size(): draw_texture_rect(Icons.tex(parts[i]), Rect2(q + Vector2((i - parts.size() * 0.5) * 20.0, -44), Vector2(18, 18)), false)
+	_last_few(cam, S)
 	for f in Game.marks:
 		if not near_me(Game.marks[f].p): continue
 		var m: Dictionary = Game.marks[f]; var e := _pin(cam, S, m.p); var a := smoothstep(0.0, 2.0, m.t); var col := Kit.HOT if m.k == "help" else Kit.SUN; var up := Vector2(0, -7.0 * absf(sin(m.t * 4.0)))
