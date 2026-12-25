@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.1
+
+**High floors ask for more than damage**
+- From floor 5 on bosses have seals. At certain points of its health a seal closes, and nothing hurts the boss until you have done what the seal wants. Then it stands wide open for five seconds and takes 50% more damage. Floors 5 to 9 have one, every doubling of the floor adds one more, and THE ALGORITHM always has one more than the others.
+- There are five kinds, and each suits other builds. Delegated: beat the helpers that hold it. Rubber Stamps: many hits, however weak. Two Signatures: different modules in turn. No Dead Air: damage without a pause. On-Site Inspection: stand in a circle that moves. Golden marks show the way to helpers and circles.
+- The map and the beacon show which seals a boss has before you challenge it, so you can choose the four that suit your build. The health bar shows where they close.
+- Damage left over from a blow does not go through a seal. A seal gives up by itself after 30 seconds, so no build is ever stuck.
+- Four new rules from floor 8 on. Middle Management: monsters close to an elite hardly take damage. Seen It Before: the module that hit last does less, any other does more. Overtime: monsters get faster the longer they fight. Return to Office: half the damage from far away, more from close by. Floors from 20 on have five rules at once.
+- Health and damage of monsters and bosses are what they were, and floors 1 to 4 have not changed.
+
 ## 0.7.0
 
 **The building has no top floor**

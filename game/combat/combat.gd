@@ -728,7 +728,7 @@ func _strike(p: Proj, e: Node3D, dir: Vector3, at: Vector3, mult := 1.0, fx := t
 			if k <= 8: Fx.bolt(from, t.center(), p.col, 0.22)      # a long chain is drawn as far as anybody can follow, and hits to its end
 			from = t.center(); _linked += 1
 			if _linked <= LINKS: _damage(p, t, p.dmg * 0.6, Vector3.ZERO, from)
-			else: _late.append([t, _grown(p, p.dmg * 0.6), p.el, p.c, p.crit, p.fl, p.m.get("steal", 0.0)]); _landed(p)      # as the shot is now: it flies on, and may change hands
+			else: _late.append([t, _grown(p, p.dmg * 0.6), p.el, p.c, p.crit, p.fl, p.m.get("steal", 0.0), p.d.id]); _landed(p)      # as the shot is now: it flies on, and may change hands
 	_damage(p, e, p.dmg * mult, dir * p.kb, at)
 
 # A hundred shots that each chain through sixty monsters are thousands of hits at once. The first ones land right away, the rest in the
@@ -737,7 +737,7 @@ const LINKS := 300
 var _linked := 0; var _late: Array = []      # links since the step began, and what raw_damage() needs for those still under way
 func _catch_up() -> void:
 	var n := mini(maxi(LINKS, _late.size() / 12), _late.size())
-	for i in n: var q: Array = _late[i]; if is_instance_valid(q[0]): raw_damage(q[0], q[1], q[2], Vector3.ZERO, q[0].center(), q[3], q[4], q[5], q[6])
+	for i in n: var q: Array = _late[i]; if is_instance_valid(q[0]): _by = q[7]; raw_damage(q[0], q[1], q[2], Vector3.ZERO, q[0].center(), q[3], q[4], q[5], q[6]); _by = ""
 	_late = _late.slice(n); _linked = n
 
 var _ways := {}                # monster, or piece of a snake -> whom a chain that starts there goes to, one after the other. The same for every shot of a step
@@ -752,7 +752,7 @@ func _on(way: Array, e: Node3D) -> bool:
 	return bi >= 0
 
 func _damage(p: Proj, e: Node3D, dmg: float, kb: Vector3, at: Vector3) -> void:
-	raw_damage(e, _grown(p, dmg), p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0)); _landed(p)
+	_by = p.d.id; raw_damage(e, _grown(p, dmg), p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0)); _by = ""; _landed(p)
 
 func _grown(p: Proj, dmg: float) -> float:
 	if p.fl & Mods.F_FAR: dmg *= 1.0 + p.age * Power.FLOWN
@@ -766,6 +766,7 @@ func _landed(p: Proj) -> void:
 ## Not a shot of yours, so it grows with whoever it hits: all the way, or less for what powers leave lying around, since those come in numbers.
 static func world(c: Dictionary, k := 1.0) -> Dictionary: return c.merged({"world": k}, true)
 var _clank := -9.0
+var _by := ""                  # the module whose shot is landing right now
 const SURE := Mods.F_CRITWET | Mods.F_CRITBURN | Mods.F_CRITOIL | Mods.F_CRITTOX | Mods.F_CRITICE | Mods.F_OPEN
 func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0) -> void:
 	if not c.auth or e.dead: return
@@ -785,12 +786,16 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	if fl & Mods.F_NEAR and is_instance_valid(c.src) and e.center().distance_to(c.src.center()) - e.rad < Melee.NEAR: dmg *= 1.7
 	dmg = dmg * pow(e.tough, c.world) if c.has("world") else dmg
 	if fl & Mods.F_REAP and e.boss: dmg *= 1.0 + 1.5 * (1.0 - e.hpf)
+	if not Floors.rules.is_empty(): dmg *= e.ruled(at, c, _by)
 	var plate: float = e.armor_at(at); dmg *= plate
 	if fl & Mods.F_REAP and not e.boss and not e.is_dummy() and e.hpf < 0.34: dmg = maxf(dmg, e.hp * 1.5 + 5.0); plate = 1.0; Fx.sparks(at, Color("a58bff"), 14, 10.0)      # the end is the end, armour or not
 	if dmg < 0.5 and el == 0 and kb == Vector3.ZERO: return
-	hits.append([e.eid, dmg, el, kb, int(iscrit) | (2 if fl & Mods.F_FREEZE else 0)]); Sigs.I.tally(e, dmg, fl)
+	var other := 0; if e.boss and _by != "": other = 4 if _by != e.used else 8; e.used = _by      # another module than the last one, or the same, see Boss.struck
+	hits.append([e.eid, dmg, el, kb, int(iscrit) | (2 if fl & Mods.F_FREEZE else 0) | other]); if not e.sealed(): Sigs.I.tally(e, dmg, fl)
 	var col: Color = Color("ffd23f") if iscrit else (Mods.ELEM_COLOR[el] if Mods.ELEM_COLOR.has(el) and el != 0 else Color.WHITE)
-	if dmg >= 0.5:
+	if e.sealed():
+		if Fx.I.now - _clank > 1.2: _clank = Fx.I.now; Fx.word(at + Vector3.UP * 0.5, Loc.t("SEALED"), Color("ffd86a"))
+	elif dmg >= 0.5:
 		Fx.damage(e.eid, at, dmg, col if plate > 0.6 or iscrit else Color("93a0b8"), iscrit)
 		if plate <= 0.6 and Fx.I.now - _clank > 1.2: _clank = Fx.I.now; Fx.word(at + Vector3.UP * 0.5, Loc.t("Armour"), Color("93a0b8"))
 	e.flash = 1.0
@@ -883,7 +888,7 @@ func _nested(p: Proj, bred: bool, s: Array, at: Vector3, dir: Vector3, look: Vec
 
 func burst(p: Proj, pos: Vector3, r: float, dmg: float, kb: float, col: Color) -> void:
 	## A blast that belongs to a shot has the shot's critical chance and heals like it does.
-	explode(pos, r, dmg, p.el, p.c, kb, col, p.crit, p.fl, p.m.get("steal", 0.0))
+	_by = p.d.id; explode(pos, r, dmg, p.el, p.c, kb, col, p.crit, p.fl, p.m.get("steal", 0.0)); _by = ""
 
 func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8.0, col := Color("ffb35c"), crit := 0.0, fl := 0, steal := 0.0) -> void:
 	r *= Weather.I.at(pos).get("blast", 1.0)

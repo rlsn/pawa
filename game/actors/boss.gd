@@ -20,6 +20,7 @@ class Part extends Enemy:
 	func _process(_d: float) -> void: pass
 	func armor_at(p: Vector3) -> float: return own.armor_at(p)
 	func reflects(p, at: Vector3) -> bool: return own.reflects(p, at)
+	func sealed() -> bool: return own.sealed()
 
 var arena := Vector3.ZERO
 var arena_r := 58.0
@@ -376,8 +377,10 @@ func visuals(dt: float) -> void:
 	shell_t = maxf(shell_t - dt, 0.0)
 	var a := Color(rig.glow, 0.25 if phase == 1 else 0.6)
 	if winding or mode == "charge": a = Color(1, 0.2, 0.25, 0.9)
+	elif sealed(): a = Color(1.0, 0.82, 0.3, 1.0)
+	elif open_t > 0.0: a = Color(1.0, 1.0, 1.0, 0.5 + 0.4 * sin(bt * 20.0))
 	elif st & 1: a = Color(1.0, 0.45, 0.1, 0.8)
-	if not shown_only: _contact(dt, position - mv)
+	if not shown_only: _contact(dt, position - mv); _show_seal(dt)
 	rig.fx(flash * 0.16, a, Color(0.6, 0.85, 1.1) if frozen else Color.WHITE)
 	root.scale = Vector3.ONE * maxf(1.0 - pow(intro / 2.2, 2.0), 0.02)
 	var g := clampf(spd / 6.0, 0, 1); var t := bt; var B: Node3D = nodes.body
@@ -495,13 +498,104 @@ func reflects(p, at: Vector3) -> bool:
 	return false
 
 func armor_at(_p: Vector3) -> float:
-	return 0.12 if shell_t > 0.0 else 1.0
+	return (0.12 if shell_t > 0.0 else 1.0) * (OPENED if open_t > 0.0 else 1.0)
+
+# ------------------------------------------------------------------ seals, see Floors.SEALS
+const OPENED := 1.5            # how much more it takes for a moment after a seal broke
+const OPEN_T := 5.0
+const PATIENCE := 30.0         # after that a seal gives up by itself: nobody is ever stuck
+const SPOT_R := 5.0            # the golden circle
+const SPOT_T := 3.0            # seconds in it until it moves
+var broken := 0                # seals behind you
+var seal := ""                 # the one that is closed right now
+var seal_have := 0.0; var seal_goal := 1.0
+var open_t := 0.0
+var ties: Array = []           # who holds it
+var spot := Vector3.INF; var spot_node: MeshInstance3D
+# host only
+var seal_t := 0.0; var hush := 0.0; var sign_t := 0.0; var told := 0.0; var told_t := 0.0
+
+func sealed() -> bool: return seal != ""
+func _left(h: float) -> float:
+	## Damage stops where a seal closes. What a blow has left over does not go through it.
+	if sealed(): return hp
+	var all := Floors.seals(type); if broken >= all.size() or shown_only or Game.practice: return h
+	var line := Floors.seal_at(broken, all.size()) * maxhp; if h > line: return h
+	_close(all[broken]); return minf(hp, line)
+
+func _close(k: String) -> void:
+	_act("seal", [k, Floors.seal_goal(k, party), broken]); seal_t = 0.0; hush = 0.0; told = 0.0
+	if k == "staff": _hold_on(int(seal_goal))
+	elif k == "visit": _move_spot()
+
+func _hold_on(n: int) -> void:
+	var l: Array = (CREW[type][0] + CREW[type][1]).map(func(q): return q.trim_suffix("!")); var lv := Enemies.I.level_at(arena); var turn := randf() * TAU; var no := broken
+	for i in n:
+		var t: String = l[(i + broken) % l.size()]; var a := turn + i * TAU / n; var q := _gnd(arena + Vector3(cos(a), 0, sin(a)) * 21.0); _tele(q, 2.4, 0.9, 0.0)
+		if type == "deepfake": q.y += randf_range(3.0, 9.0)
+		elif EnemyDB.E[t].ai == "fly": q.y += 6.0
+		sched(0.9, func(): if seal == "staff" and broken == no: _act("tie", [Enemies.I.spawn(t, q, lv).eid]))
+
+func _move_spot() -> void:
+	var from := spot if spot.is_finite() else position; var q := from
+	for i in 12:      # far enough to walk, and never under the boss
+		var a := randf() * TAU; q = _gnd(arena + Vector3(cos(a), 0, sin(a)) * randf_range(8.0, 22.0))
+		if q.distance_to(from) > 9.0 and q.distance_to(position) > 9.0 and not World.I.blocked(q.x, q.z, q.y): break
+	_act("spot", [q])
+func in_spot(p: Vector3) -> bool: return spot.is_finite() and Vector2(p.x - spot.x, p.z - spot.z).length() < SPOT_R and absf(p.y - spot.y) < 6.0
+
+func struck(dmg: float, fl: int) -> void:
+	## Host only: somebody hit it, however little of that got through.
+	hush = 0.0
+	if seal == "stamp": seal_have += 3.0 if dmg > maxhp * 0.01 else 1.0
+	elif seal == "turns":      # a signature takes a moment. Who has only one module gets there as well, the long way
+		if fl & 4 and bt - sign_t > 0.2: seal_have += 1.0; sign_t = bt
+		elif fl & 12: seal_have += 0.05
+func _drain(d: float, by: int, el: int) -> void:
+	if by != 0: hush = 0.0
+	super(d, by, el)
+
+func _tend(dt: float) -> void:
+	hush += dt; if not sealed(): return
+	seal_t += dt; var was := seal_have
+	match seal:
+		"staff": seal_have = ties.filter(func(i): return not Enemies.I.by_id.has(i)).size()
+		"air": seal_have = maxf(seal_have + (dt if hush < 1.0 else -dt), 0.0)
+		"visit":
+			if _alive().any(func(p): return in_spot(p.global_position)): seal_have += dt
+			if int(seal_have / SPOT_T) != int(was / SPOT_T) and seal_have < seal_goal: _move_spot()
+	if seal_have >= seal_goal or seal_t > PATIENCE: act_cd = maxf(act_cd, 2.5); _act("open", [broken + 1]); return
+	told_t -= dt; if told_t <= 0.0 and seal_have != told: told = seal_have; told_t = 0.2; if Net.online: _act("have", [seal_have])
+
+func seal_state() -> Array: return [broken, seal, seal_have, seal_goal, ties, spot]
+func reseal(l: Array) -> void:      # joined in the middle of it
+	if l.size() < 6: return
+	broken = l[0]; seal = l[1]; seal_have = l[2]; seal_goal = l[3]; ties = l[4].duplicate(); _put_spot(l[5])
+func _put_spot(q: Vector3) -> void:
+	if is_instance_valid(spot_node): spot_node.queue_free()
+	spot_node = null; spot = q
+	if q.is_finite(): spot_node = Combat.I._tele_node(q, SPOT_R, Color("ffd23f"))
+func _exit_tree() -> void: _put_spot(Vector3.INF)
+
+func _show_seal(dt: float) -> void:
+	open_t = maxf(open_t - dt, 0.0)
+	if not sealed(): return
+	if spot_node: spot_node.material_override.set_shader_parameter("prog", fmod(seal_have, SPOT_T) / SPOT_T)
+	if fmod(bt, 0.5) >= dt: return
+	Fx.shell(center(), rad * 1.7, Color("ffd86a"), 0.5)
+	if spot_node: Fx.beam(spot, spot + Vector3.UP * 14.0, Color("ffd23f"), 0.5, 0.5)
+	for i in ties: var e = Enemies.I.by_id.get(i); if e: Fx.beam(center(), e.center(), Color("ffd86a"), 0.22, 0.5); e.shown = 1.0
 
 func on_act(n: String, args: Array) -> void:
 	rig.atk = 1.0
 	match n:
 		"build": casting = args[0]; cast_t = args[1]; Fx.shell(center(), rad * 3.4, Mods.RARITY_COLOR[5] if casting == 0 else rig.glow, 0.7); Sfx.at("wind", position, 0.0)
 		"shell": shell_t = args[0]
+		"seal": seal = args[0]; seal_goal = args[1]; broken = args[2]; seal_have = 0.0; ties = []; Fx.shell(center(), rad * 4.0, Color("ffd86a"), 0.8); Sfx.at("clang", position, 2.0); Game.toast(Loc.t(Floors.SEALS[seal][0]), Color("ffd86a"), Floors.SEALS[seal][2], Loc.t(Floors.SEALS[seal][1]))
+		"have": seal_have = args[0]
+		"tie": ties.append(args[0])
+		"spot": _put_spot(args[0]); Sfx.at("ring", args[0], -4.0)
+		"open": broken = args[0]; seal = ""; ties = []; _put_spot(Vector3.INF); open_t = OPEN_T; Fx.shell(center(), rad * 5.0, Color("ffd86a"), 0.5); Fx.debris(center(), Color("ffd86a"), 30, 12.0); Fx.I.add_shake(0.5); Sfx.at("boom_big", position, 0.0)
 		"mode":
 			mode = args[0]
 			if mode == "charge": rammed = false; ram_t = 0.25
@@ -555,7 +649,7 @@ func host_tick(dt: float) -> void:
 	target = al[0]
 	for p in al: if p.global_position.distance_to(position) < target.global_position.distance_to(position): target = p
 	eyed -= dt; if eyed > 0.0 and is_instance_valid(eye) and eye in al: target = eye
-	_watch(al, dt)
+	_watch(al, dt); _tend(dt)
 	if wave < WAVES.size() and hpf < WAVES[wave] and wave != 1: var k := wave; _act("wave", [k + 1]); _wave(k)
 	if phase == 1 and hpf < WAVES[1]:
 		_act("phase", [2, {"hoa": "THE HOMEOWNERS call an emergency meeting", "oldgrowth": "OLD GROWTH calls the forest", "abszero": "ABSOLUTE ZERO opens every window", "gridlock": "THE GRIDLOCK: rush hour begins", "meltdown": "MELTDOWN is no longer contained", "hermit": "HERMIT CRUISE sounds the horn", "headhunter": "THE HEADHUNTER opens every position", "innerpeace": "INNER PEACE has lost its patience", "burnrate": "BURN RATE: the runway is on fire", "bluescreen": "BLUE SCREEN is not responding", "algorithm": "THE ALGORITHM has optimised itself", "terms": "TERMS OF SERVICE have been updated", "legacy": "LEGACY SYSTEM switches to manual override", "deepfake": "DEEPFAKE stops pretending"}[type]])
@@ -590,7 +684,7 @@ func _crew() -> void:
 	n = maxi(n, 1); fewer = fewer + 1 if n < party else 0
 	if n > party or fewer >= 5: fewer = 0; Net.cast_all("escale", [eid, n])
 
-func state() -> Dictionary: return {"phase": phase, "wave": wave, "arena": arena, "sig": since_sig, "shell": shell_t, "credit": credit}
+func state() -> Dictionary: return {"phase": phase, "wave": wave, "arena": arena, "sig": since_sig, "shell": shell_t, "credit": credit, "seal": seal_state()}
 
 func take_over() -> void:
 	## The old host left mid-fight: start the next attack from a clean slate instead of a stuck one.
@@ -598,6 +692,8 @@ func take_over() -> void:
 	since_sig = saved.get("sig", 0); credit = saved.get("credit", {}).duplicate()
 	if type != "gridlock": position = Vector3(position.x, World.I.height(position.x, position.z, position.y), position.z)
 	_act("mode", [""])
+	if seal == "staff" and ties.size() < int(seal_goal): _hold_on(int(seal_goal) - ties.size())
+	elif seal == "visit" and not spot.is_finite(): _move_spot()
 	if wave > 0 and wave_t < 2.2: _wave(wave - 1, wave_t)      # helpers the old host announced but never got to send
 
 func _foresee(sp: float) -> void:

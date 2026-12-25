@@ -37,6 +37,18 @@ func _init() -> void:
 				for r in q.rules: seen[r] = true
 			if f < 7 and d[0].rules.any(func(r): return r in d[1].rules): bad.append([w, f, "no choice"])
 	check("doors: always the same, always a choice, nothing that does not go together %s" % str(bad.slice(0, 4)), bad.is_empty()); check("every rule and every reward turns up", seen.size() == F.RULES.size() + F.GIFTS.size())
+	check("rules that ask for another way to fight wait for floor 8", range(1, 7).all(func(f): return ["a", "b", "c", "d"].all(func(w): return F.doors(w, f).slice(0, 2).all(func(q): return q.rules.all(func(r): return q.f >= F.LATER.get(r, 1))))))
+	# ---- seals
+	var names := []; for a in Geo.ARENAS: names.append(a.boss)
+	var per := []; var kinds := {}; var twice := 0; var lines := true
+	for f in [1, 4, 5, 9, 10, 20, 40, 100, 5000]:
+		F.put([f, [], ""]); per.append(F.seals("hoa").size())
+		for b in names:
+			var l: Array = F.seals(b); if str(l) != str(F.seals(b)): twice += 100
+			for i in l.size(): kinds[l[i]] = true; twice += int(i > 0 and l[i] == l[i - 1]); var at: float = F.seal_at(i, l.size()); lines = lines and at > 0.0 and at < (1.0 if i == 0 else F.seal_at(i - 1, l.size()))
+	check("seals: none below floor 5, then one more for every doubling %s" % str(per), per == [0, 0, 1, 1, 2, 3, 4, 5, 10]); check("every kind turns up, never the same twice in a row", kinds.size() == F.SEALS.size() and twice == 0); check("they close one after the other", lines)
+	F.put([5, [], ""]); var g0: Array = F.SEALS.keys().map(func(k): return F.seal_goal(k, 1)); F.put([100, [], ""]); var g1: Array = F.SEALS.keys().map(func(k): return F.seal_goal(k, 1))
+	check("what they want grows slowly: %s, on floor 100 %s" % [str(g0), str(g1)], range(g0.size()).all(func(i): return g1[i] > g0[i] and g1[i] < g0[i] * 2.5)); check("the last boss has one more", F.seals("algorithm").size() == F.seals("hoa").size() + 1)
 	F.put([12, ["hot", "from the future"], "nobody knows"]); check("what another version knows is left out", F.state() == [12, ["hot"], ""]); check("nonsense is refused", not F.fits([0, [], ""]) and not F.fits([2, "hot", ""]) and not F.fits(null) and not F.fits([NAN, [], ""])); F.clear()
 	# ---- upgrades: never nothing, never worse
 	var weak := []; var none := []; var n := 0

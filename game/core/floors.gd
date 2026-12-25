@@ -56,7 +56,13 @@ const RULES := {
 	"dry": ["No Free Refills", "Mana comes back at half speed. Every kill gives you a quarter of it.", "mana"],
 	"tiles": ["Loose Ceiling", "In a fight, the ceiling comes down where you are about to be.", "meteor"],
 	"joint": ["Joint Venture", "Every boss brings the attacks and helpers of another one.", "crosspromo"],
+	"cover": ["Middle Management", "Monsters close to an elite hardly take damage. Beat the elite first.", "p_guard"],
+	"habit": ["Seen It Before", "The module that hit a monster last does 35% less to it. Any other module does 60% more.", "if_alt"],
+	"late": ["Overtime", "The longer a monster fights, the faster it gets. Finish what you start.", "accel"],
+	"close": ["Return to Office", "From more than 22 m away you do half the damage to monsters. Within 9 m you do 40% more.", "near"],
 }
+## The rules that ask for another way to fight, and not only for more care, wait until builds have found theirs.
+const LATER := {"cover": 8, "habit": 8, "late": 8, "close": 8}
 const APART := [["many", "few"], ["split", "few"], ["hot", "dash"]]      # not on the same floor
 ## key: [name, what it means, icon]
 const GIFTS := {
@@ -67,7 +73,7 @@ const GIFTS := {
 }
 static func on(k: String) -> bool: return k in rules
 static func pays(k: String) -> bool: return gift == k
-static func many(f: int) -> int: return 0 if f <= 1 else (1 if f < 4 else (2 if f < 7 else (3 if f < 12 else 4)))      # how many rules a floor has
+static func many(f: int) -> int: return 0 if f <= 1 else (1 if f < 4 else (2 if f < 7 else (3 if f < 12 else (4 if f < 20 else 5))))      # how many rules a floor has
 static func pick(rng: RandomNumberGenerator, tier: float, type := -1) -> String:
 	## A module out of the world. Good Stock looks twice and takes the rarer one.
 	var a := Mods.roll(rng, tier, type); if not pays("rare"): return a
@@ -86,14 +92,14 @@ static func doors(world: String, from: int, top := 0) -> Array:
 	for i in 3:
 		var f := from + 1 if i < 2 else maxi(from + maxi(from / 2, 2), top); var r: Array = []
 		for _try in 12:
-			r = _roll(rng, many(f) + (1 if i == 2 else 0))
+			r = _roll(rng, many(f) + (1 if i == 2 else 0), f)
 			if not r.any(func(k): return k in last): break
 		last = last + r; out.append({"f": f, "rules": r, "gift": gifts[i]})
 	return out
 
-static func _roll(rng: RandomNumberGenerator, k: int) -> Array:
+static func _roll(rng: RandomNumberGenerator, k: int, f: int) -> Array:
 	var out := []
-	for r in _mix(rng, RULES.keys()):
+	for r in _mix(rng, RULES.keys().filter(func(q): return f >= LATER.get(q, 1))):
 		if out.size() >= k: break
 		if not APART.any(func(q): return r in q and (q[0] in out or q[1] in out)): out.append(r)
 	return out
@@ -106,7 +112,7 @@ static func tougher(f: int) -> Array:
 	## How much more health and damage a floor has than this one.
 	return [ramp(end(f)) / ramp(end(n)), (1.0 + 0.24 * end(f)) / (1.0 + 0.24 * end(n))]
 ## What waits further up, so there is always something to look forward to: [floor, what].
-const MARKS := [[2, "Upgrades, mergers and stronger potentials"], [4, "Two rules at once"], [5, "THE ALGORITHM brings a partner"], [7, "Three rules at once"], [12, "Four rules at once"]]
+const MARKS := [[2, "Upgrades, mergers and stronger potentials"], [4, "Two rules at once"], [5, "Bosses with seals, and THE ALGORITHM brings a partner"], [7, "Three rules at once"], [8, "New rules that ask for another way to fight"], [10, "Two seals on every boss"], [12, "Four rules at once"], [20, "Five rules and three seals"], [40, "Four seals on every boss"], [80, "Five seals on every boss"]]
 static func next_mark(f: int) -> Array:
 	for m in MARKS: if m[0] > f: return m
 	return [(f / 10 + 1) * 10, "A round number. The Algorithm likes those."]
@@ -149,6 +155,39 @@ static func partner(boss: String, sd: int) -> String:
 	## Who comes along with a boss, or nobody.
 	if n <= 1 or not on("joint") and not (boss == "algorithm" and n >= VENTURE): return ""
 	var l: Array = Geo.ARENAS.map(func(a): return a.boss).filter(func(b): return b != boss and b != "algorithm"); return l[posmod(hash([sd, n, boss]), l.size())]
+
+# ------------------------------------------------------------------ seals
+## Builds grow like a product of many parts, and health does not follow them all the way (see ramp). So further up a boss asks for something that
+## more damage does not answer. At certain points of its health a seal closes: nothing hurts it until you have done what the seal wants, and then it
+## stands open for a moment. Each seal is easy for some builds and awkward for others, and the map says which boss has which, so you choose.
+## key: [name, what it wants, icon]
+const SEALS := {
+	"staff": ["Delegated", "Its helpers hold this seal. Beat everybody who is tied to it.", "p_layer"],
+	"stamp": ["Rubber Stamps", "It counts hits, not damage. A very hard one counts as three.", "sign"],
+	"turns": ["Two Signatures", "Hit it with different modules in turn. The same one twice hardly counts.", "if_alt"],
+	"air": ["No Dead Air", "Keep hurting it. Every pause of more than a second costs progress.", "p_batt"],
+	"visit": ["On-Site Inspection", "Stand in the golden circle. It moves.", "map"],
+}
+const SEALED := 5             # the first floor with seals. One more every time the floor number doubles
+static var sealing := true    # tests can leave them out
+static func seal_depth() -> float: return log(n / float(SEALED)) / log(2.0)
+static func seals(boss: String) -> Array:
+	## Everybody works out the same, so the map can tell before the fight.
+	if n < SEALED or not sealing: return []
+	var r := RandomNumberGenerator.new(); r.seed = hash([n, rules, gift, boss, "seals"]); var out := []; var k := 1 + int(seal_depth() + 1e-6) + int(boss == "algorithm")
+	while out.size() < k:
+		var l := _mix(r, SEALS.keys()); if not out.is_empty() and l[0] == out[-1]: l.reverse()      # never the same twice in a row
+		out.append_array(l)
+	return out.slice(0, k)
+static func seal_at(k: int, all: int) -> float: return 1.0 - (k + 1.0) / (all + 1.0)      # the share of health at which seal number k closes
+static func seal_goal(k: String, players: int) -> float:
+	var d := int(seal_depth() + 1e-6)
+	match k:
+		"staff": return 3.0 + d + players - 1
+		"stamp": return roundf((30.0 + 10.0 * d) * (1.0 + 0.65 * (players - 1)))
+		"turns": return 10.0 + 2.0 * d
+		"visit": return 6.0 + floorf(d / 4.0) * 3.0      # three seconds a circle, and the way there takes longer than that
+	return 6.0 + d      # seconds
 
 # ------------------------------------------------------------------ what bosses offer
 ## Three stages, and no line between them. While you still look for modules, bosses give perks. The fuller your rows, the more often they offer

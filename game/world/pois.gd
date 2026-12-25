@@ -287,6 +287,7 @@ func _process(dt: float) -> void:
 			bd = dist; near = {"id": id, "d": d, "text": pr}
 			if d.t == "chest" and _cost(d) > 0: near["cost"] = _cost(d)
 			elif d.t == "gacha": near["cost"] = _gacha_cost(d.p)
+			elif d.t == "beacon" and not Game.boss and not Game.boss_locked(d.boss): near["sub"] = MapUi._seals(d.boss).strip_edges()
 	if fmod(clock, 1.0) < dt:
 		for q in Enemies.I.camps: if q.p.distance_to(c) < 45.0 and not Game.found.has(str(q.id)): Game.find(str(q.id))
 	for id in stock:

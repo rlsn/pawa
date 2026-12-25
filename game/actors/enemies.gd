@@ -111,7 +111,7 @@ func state() -> Dictionary:
 func apply_state(d: Dictionary) -> void:
 	dry = d.dry
 	for i in camps.size(): camps[i].left = d.camps.get(i, 0)
-	if boss and not d.boss.is_empty(): boss.saved = d.boss; boss.phase = d.boss.phase; boss.wave = d.boss.get("wave", 1 if d.boss.phase == 1 else 2); boss.arena = d.boss.arena; boss.home = boss.arena; boss.shell_t = maxf(boss.shell_t, d.boss.shell)
+	if boss and not d.boss.is_empty(): boss.saved = d.boss; boss.phase = d.boss.phase; boss.wave = d.boss.get("wave", 1 if d.boss.phase == 1 else 2); boss.arena = d.boss.arena; boss.home = boss.arena; boss.shell_t = maxf(boss.shell_t, d.boss.shell); boss.reseal(d.boss.get("seal", []))
 
 func take_over() -> void:
 	for e in units: e.vel = Vector3.ZERO; e.target = null; e.hp = e.hpf * e.maxhp
@@ -122,6 +122,7 @@ func _on_hit(from: int, a: Array) -> void:
 	for h in a[0]:
 		var e: Enemy = by_id.get(h[0])
 		if e:
+			if e.boss: e.struck(h[1], int(h[4]) if h.size() > 4 else 0)
 			e.take(minf(h[1], 1e300), h[2], h[3], from)
 			if h.size() > 4 and int(h[4]) & 2: e.freeze()
 			e.shown = 4.0

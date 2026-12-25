@@ -587,6 +587,7 @@ func s_practice() -> void:
 func s_ramp() -> void:
 	## A build out of tools/balance.gd against a pack from the biome of its level, then against the boss there. The player walks in
 	## circles (PAWA_ASC=10: at that Ascension) and never dodges, and is healed at once, so what it prints is what a careless player would take.
+	## Builds from further up open the seals of a boss like somebody who read what they want. PAWA_SEALS=0 leaves the seals out, PAWA_RULES=habit,close sets the rules of the floor.
 	var l := FileAccess.get_file_as_string(OS.get_environment("PAWA_BUILDS")).split("\n", false); var q: Dictionary = JSON.parse_string(l[_r() % l.size()].trim_prefix("BUILD ")); var lv := int(q.lv)
 	var ar: Dictionary = Geo.ARENAS.filter(func(a): return Geo.LEVEL[a.b] == lv)[0]; Enemies.I.paused = true; Game.hearts = int(q.hearts); Game.asc = int(OS.get_environment("PAWA_ASC")); Weather.I.change(ar.b, "clear", 900.0); go(ar.p.x, ar.p.y + 16.0, 1.0); Game.recompute(); await wait(0.5)
 	if q.has("f"): lv = _floor_of(q)
@@ -595,21 +596,37 @@ func s_ramp() -> void:
 	Enemies.I.clear(); for i in 5: Enemies.I.spawn(ks[i % ks.size()], P.global_position + Vector3((i - 2) * 5.0, 1.0, -15.0), el, 0 if i == 4 else -1)
 	for part in ([1] if OS.has_environment("PAWA_BOSS") else [0, 1]):      # PAWA_BOSS=1: skip the pack
 		if part == 1: Enemies.I.clear(); Enemies.I.spawn("boss:" + ar.boss, Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y), lv); await wait(2.4)
-		var hp0: float = Enemies.I.units.reduce(func(n, e): return n + e.maxhp, 0.0); for e in Enemies.I.units: e.hp /= q.mult
-		var t := 0.0; var took := 0.0; var top := 0.0; var hits := 0; var most := 30.0 if part == 1 else 10.0; var left := 1.0
+		var hp0: float = Enemies.I.units.reduce(func(n, e): return n + e.maxhp, 0.0); for e in Enemies.I.units: e.maxhp /= q.mult; e.hp = e.maxhp
+		_haste(maxi(int(OS.get_environment("PAWA_HASTE")), 1)); var t := 0.0; var took := 0.0; var top := 0.0; var hits := 0; var most := 30.0 if part == 1 else 10.0; var left := 1.0; var log := {}; var most_t := float(OS.get_environment("PAWA_SECS")); if part == 1 and most_t > 0.0: most = most_t
 		while t < most and not Enemies.I.units.is_empty():
-			var e: Node3D = Game.boss if q.has("f") and is_instance_valid(Game.boss) else Combat.I.nearest(P.global_position, 120.0, 0, {}); if e: face(e.center())
+			var e: Node3D = Game.boss if q.has("f") and is_instance_valid(Game.boss) else Combat.I.nearest(P.global_position, 120.0, 0, {}); if q.has("f") and e != null and e == Game.boss and Game.boss.seal == "staff": e = _tied(e)
+			if e: face(e.center())
 			var far: bool = e != null and e.global_position.distance_to(P.global_position) > (2.0 if q.get("skill", "").begins_with("melee") or q.get("skill", "").begins_with("hybrid") else 11.0) + e.rad; P.bot = {"fire0": true, "fire1": true, KEY_W: far, KEY_A: fmod(t, 5.0) < 2.5, KEY_D: fmod(t, 5.0) >= 2.5}
+			if q.has("f") and is_instance_valid(Game.boss) and Game.boss.seal == "visit" and Game.boss.spot.is_finite(): _walk_to(Game.boss)
+			if part == 1 and P.global_position.distance_to(Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y)) > ar.r + 10.0: go(ar.p.x, ar.p.y + 20.0, 1.0); P.velocity = Vector3.ZERO      # a build that throws you out: walk back in
 			await get_tree().process_frame; t += get_process_delta_time(); var d := P.max_hp - P.hp; took += d; if d > 4.0: hits += 1; top = maxf(top, d)
-			P.hp = P.max_hp; P.down = false; left = Enemies.I.units.reduce(func(n, e): return n + maxf(e.hp, 0.0), 0.0) * q.mult / hp0
+			P.hp = P.max_hp; P.down = false; left = Enemies.I.units.reduce(func(n, e): return n + maxf(e.hp, 0.0), 0.0) * q.mult / hp0; if is_instance_valid(Game.boss): _seal_log(Game.boss, t, log)
 			if absf(t - 6.0) < 0.009 and DisplayServer.get_name() != "headless": await snap()
+		var fled: bool = part == 1 and Enemies.I.units.is_empty() and not Game.bosses_down.has(ar.boss)      # it got bored: the build threw its owner out of the arena
 		if Enemies.I.units.is_empty(): left = 0.0
-		print("RAMP lv %d %s dps %d hp %d | " % [lv + 1, q.skill, q.dps, int(P.max_hp)], "%s %s hp %d in %.0f s%s, hits x%d, biggest %d%%, a life every %.0f s" % ["pack" if part == 0 else ar.boss, "dead" if left == 0.0 else "%d%% left" % int(left * 100), int(hp0), t, "" if left == 0.0 or left > 0.98 else " (~%.0f)" % (t / (1.0 - left)), hits, int(top / P.max_hp * 100), t / maxf(took / P.max_hp, 0.01)], "  boss at %d%%" % int(100.0 * (Game.boss.hpf * q.mult if is_instance_valid(Game.boss) else 0.0)), "  left: ", Enemies.I.units.map(func(e): return "%s %d%% at %d m" % [e.type, int(e.hpf * 100), int(e.position.distance_to(P.position))]), "  clock ", Time.get_ticks_msec() / 1000)
-	P.bot = {"x": 1}
+		print("RAMP lv %d %s dps %d hp %d | " % [lv + 1, q.skill, q.dps, int(P.max_hp)], "%s %s hp %d in %.0f s%s, hits x%d, biggest %d%%, a life every %.0f s" % ["pack" if part == 0 else ar.boss, ("dead" if not fled else "FLED") if left == 0.0 else "%d%% left" % int(left * 100), int(hp0), t, "" if left == 0.0 or left > 0.98 else " (~%.0f)" % (t / (1.0 - left)), hits, int(top / P.max_hp * 100), t / maxf(took / P.max_hp, 0.01)], "  boss at %d%%" % int(100.0 * (Game.boss.hpf if is_instance_valid(Game.boss) else 0.0)), "  left: ", Enemies.I.units.map(func(e): return "%s %d%% at %d m" % [e.type, int(e.hpf * 100), int(e.position.distance_to(P.position))]), "  seals ", log, "  clock ", Time.get_ticks_msec() / 1000)
+	_haste(1); P.bot = {"x": 1}
+
+func _tied(b: Boss) -> Node3D:
+	## The nearest of those who hold a seal.
+	var l := b.ties.map(func(i): return Enemies.I.by_id.get(i)).filter(func(e): return e != null); l.sort_custom(func(x, y): return x.position.distance_to(P.position) < y.position.distance_to(P.position)); return l[0] if not l.is_empty() else b
+func _walk_to(b: Boss) -> void:
+	## Towards the golden circle, with the eyes on the boss and off the trigger: a strong build throws its owner about.
+	P.bot.fire0 = false; P.bot.fire1 = false
+	var o := b.spot - P.global_position; o.y = 0.0; var f := Vector3(-sin(P.yaw), 0, -cos(P.yaw)); var r := Vector3(cos(P.yaw), 0, -sin(P.yaw)); var u := o.normalized() if o.length() > 1.5 else Vector3.ZERO
+	P.bot[KEY_W] = u.dot(f) > 0.35; P.bot[KEY_S] = u.dot(f) < -0.35; P.bot[KEY_D] = u.dot(r) > 0.35; P.bot[KEY_A] = u.dot(r) < -0.35
+func _seal_log(b: Boss, t: float, log: Dictionary) -> void:
+	## How long every seal held: "0 staff" -> seconds. Minus means it gave up by itself.
+	if b.sealed(): log["%d %s" % [b.broken, b.seal]] = snappedf(b.seal_t, 0.1) * (-1.0 if b.seal_t > Boss.PATIENCE - 0.1 else 1.0)
 
 func _floor_of(q: Dictionary) -> int:
 	## A build out of tools/climb.gd: the last boss of its floor, by itself.
-	Floors.put([int(q.f), [], ""]); Game.ups = {}; Game.own = q.own
+	Floors.sealing = OS.get_environment("PAWA_SEALS") != "0"; Floors.put([int(q.f), Array(OS.get_environment("PAWA_RULES").split(",", false)), ""]); Game.ups = {}; Game.own = q.own
 	for id in q.ups: Game.ups[id] = int(q.ups[id])
 	return int(Floors.end(Floors.n))
 
@@ -786,10 +803,10 @@ func s_crowd() -> void:
 	fx._process(0.15); check("old numbers are forgotten (%d kept)" % fx.sums.size(), fx.sums.size() <= 150); fx.numbers.clear()
 
 func s_stress() -> void:
-	## PAWA_TALL=100: the same on that floor, with every module upgraded that often, a merger in each and monsters that split.
+	## PAWA_TALL=100: the same on that floor, with every module upgraded that often, a merger in each and monsters that split. PAWA_RULES=cover,habit: other rules.
 	## With PAWA_BUILDS=<file> --r=<line> as well: a build out of tools/climb.gd instead, both hands.
 	Enemies.I.paused = true; go(-40, 330); P.god = true; var b0 := 0.0; var tall := int(OS.get_environment("PAWA_TALL"))
-	if tall > 1: Floors.put([tall, ["split", "many", "hot", "bang"], ""])
+	var ru := OS.get_environment("PAWA_RULES"); if tall > 1: Floors.put([tall, Array(ru.split(",")) if ru != "" else ["split", "many", "hot", "bang"], ""])
 	for i in 60: await get_tree().process_frame; b0 += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
 	print("empty world physics step %.2f ms" % (b0 / 60 * 1000))
 	for k in 60: Enemies.I.spawn(["thug", "wasp", "slime", "wolf", "scorp", "drone"][k % 6], P.global_position + Vector3(randf_range(-30, 30), 1, randf_range(-45, -10)), 9.0 if tall <= 1 else Floors.end(tall), k % 5 - 1)
@@ -869,6 +886,50 @@ func s_floors() -> void:
 	Game._catch_up([9, ["dry"], "cash"]); check("a late friend can keep up", Floors.n == 9 and Game.ups.values().min() == 8 and Game.owed > 0 and P.max_hp > 200.0); Game.owed = 0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
+func s_seals() -> void:
+	## Every seal holds against any blow, opens for what it asks and for nothing else, and gives up in the end. Then the rules that look at how you hit.
+	P.god = true; Enemies.I.paused = true; Floors.put([10, [], ""]); Game.recompute(); var a := Geo.arena("hoa"); go(a.p.x, a.p.y + 20.0, 1.0); await wait(0.3)
+	var b: Boss = Enemies.I.spawn("boss:hoa", Vector3(a.p.x, World.I.height(a.p.x, a.p.y), a.p.y), 1.0); await wait(2.4); b.act_cd = 1e9; b.def.sp = 0.0; var pic := 0
+	check("floor 10: two seals, and the map knows them", Floors.seals("hoa").size() == 2 and MapUi._seals("hoa").contains(Loc.t(Floors.SEALS[Floors.seals("hoa")[0]][0])))
+	b.take(1e30, 0, Vector3.ZERO, 1); check("no blow goes through a seal", not b.dead and b.sealed() and absf(b.hp / b.maxhp - Floors.seal_at(0, 2)) < 0.001)
+	for k in Floors.SEALS:
+		b.queue.clear(); b.broken = 0; b.hp = b.maxhp * 0.6; b.open_t = 0.0; b.wave = 3; b.phase = 2; b._close(k); await wait(0.1); var h := b.hp; var c := Player.ctx([0, [], P.center(), Vector3.UP, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P)
+		b.take(1e30, 0, Vector3.ZERO, 1); await wait(0.3); check("%s: closed" % k, b.sealed() and is_equal_approx(b.hp, h))
+		if k in ["staff", "visit"]:
+			for i in 40: Combat.I.raw_damage(b, 50.0, 0, Vector3.ZERO, b.center(), c); c.i = 1 - c.i
+			await wait(0.4); check("%s: shooting it is no help" % k, b.sealed())
+		await snap()
+		match k:
+			"staff":
+				await wait(0.8); check("staff: they are here, and marked", b.ties.size() == int(b.seal_goal) and Hud._wanted().size() == b.ties.size()); for i in b.ties.duplicate(): Enemies.I.by_id[i].take(1e30, 0, Vector3.ZERO, 1)
+			"stamp": for i in int(b.seal_goal): Combat.I.raw_damage(b, 1.0, 0, Vector3.ZERO, b.center(), c)
+			"turns":
+				for i in 20: Combat.I._by = "nail"; Combat.I.raw_damage(b, 50.0, 0, Vector3.ZERO, b.center(), c)
+				await wait(0.3); check("turns: the same module hardly counts (%.2f)" % b.seal_have, b.seal_have <= 2.0)
+				for i in int(b.seal_goal) + 2: Combat.I._by = ["spark", "nail"][i % 2]; Combat.I.raw_damage(b, 50.0, 0, Vector3.ZERO, b.center(), c); await wait(0.25)
+				Combat.I._by = ""
+			"air":
+				b.burn = 0.0; await wait(1.5); var had := b.seal_have; await wait(1.0); check("air: a pause costs progress", b.seal_have < had or had == 0.0)
+				for i in 100:
+					if not b.sealed(): break
+					Combat.I.raw_damage(b, 1.0, 0, Vector3.ZERO, b.center(), c); await wait(0.1)
+			"visit":
+				var spots := {}
+				for i in 100:
+					if not b.sealed(): break
+					spots[b.spot] = true; P.global_position = b.spot + Vector3.UP * 0.3; await wait(0.1)
+				check("visit: it moved", spots.size() >= 2)
+		await wait(0.4); check("%s: open" % k, not b.sealed() and b.broken == 1 and b.open_t > 0.0 and b.armor_at(b.center()) > 1.4 and b.spot_node == null)
+	b.broken = 1; b.hp = b.maxhp * 0.5; b._close("turns"); var st := Enemies.I.state(); b.seal = ""; b.broken = 0; Enemies.I.apply_state(st); check("whoever joins sees the same seal", b.seal == "turns" and b.broken == 1)
+	b.seal_t = Boss.PATIENCE; await wait(0.2); check("nobody is stuck for ever", not b.sealed()); b.take(1e30, 0, Vector3.ZERO, 1); check("behind the last seal it dies", b.dead); await wait(0.3); Enemies.I.clear()
+	# the rules
+	var mob := func(k: String, off: Vector3, el := -1) -> Enemy: var e := Enemies.I.spawn(k, P.global_position + off, 40.0, el); e.def = e.def.merged({"sp": 0.0, "ai": "none"}, true); return e
+	var hit := func(e: Enemy, by: String) -> float: Combat.I.hits.clear(); Combat.I._by = by; Combat.I.raw_damage(e, 100.0, 0, Vector3.ZERO, e.center(), Player.ctx([0, [], P.center(), Vector3.UP, 1, 1.0, 1.0, 1.0, 0.0, -9.0], true, P)); Combat.I._by = ""; return snappedf(Combat.I.hits[-1][1], 0.1)
+	go(-40, 330); await wait(0.3); Floors.put([10, ["habit"], ""]); var e: Enemy = mob.call("thug", Vector3(0, 0, -5)); var got := [hit.call(e, "nail"), hit.call(e, "nail"), hit.call(e, "spark"), hit.call(e, "")]; check("Seen It Before %s" % [got], got == [100.0, 65.0, 160.0, 100.0])
+	Floors.put([10, ["close"], ""]); got = [hit.call(mob.call("thug", Vector3(0, 0, -5)), "nail"), hit.call(mob.call("thug", Vector3(0, 0, -15)), "nail"), hit.call(mob.call("thug", Vector3(0, 0, -30)), "nail")]; check("Return to Office %s" % [got], got == [140.0, 100.0, 50.0])
+	Enemies.I.clear(); Floors.put([10, ["cover"], ""]); e = mob.call("thug", Vector3(0, 0, -5)); var boss_e: Enemy = mob.call("thug", Vector3(4, 0, -5), 1); got = [hit.call(e, "nail"), hit.call(boss_e, "nail")]; boss_e.take(1e30, 0, Vector3.ZERO, 1); await wait(0.5); got.append(hit.call(e, "nail")); check("Middle Management %s" % [got], got == [15.0, 100.0, 100.0])
+	check("Overtime: %.2f at first, %.2f after half a minute" % [Enemy.overtime(3.0), Enemy.overtime(30.0)], Enemy.overtime(3.0) == 1.0 and Enemy.overtime(30.0) > 1.6 and Enemy.overtime(1e6) < 2.0); Enemies.I.clear(); Floors.clear()
+
 func s_upstairs() -> void:
 	## Every screen that knows about floors, as somebody on floor 7 sees it.
 	P.god = true; Enemies.I.paused = true; Game.add_mod("home", 2, true); Game.powers[0].set_slots(["dmg", "spark", "fire", "", ""]); Game.gold = 125000; Game.perks = ["cardio"]; Game.record = 7
@@ -887,12 +948,12 @@ func s_rules() -> void:
 	## Every monster and every boss under every rule, and then so far up that numbers get long.
 	Enemies.I.paused = true; P.god = true; Game.gold = 0
 	for r in Floors.RULES:
-		Floors.put([6, [r], "rare"]); Game.recompute(); go(-40, 330); var bad := []; var n := 0
+		Floors.put([maxi(6, Floors.LATER.get(r, 1)), [r], "rare"]); Game.recompute(); go(-40, 330); var bad := []; var n := 0
 		for k in EnemyDB.E:
 			if k == "dummy": continue
 			var e := Enemies.I.spawn(k, P.global_position + Vector3(n % 7 * 3 - 9, 3.0 if EnemyDB.E[k].ai == "fly" else 0.0, -9.0 - n / 7 * 3), Enemies.I.level_at(P.global_position), n % 4 if n % 5 == 0 else -1); n += 1
 			if not is_finite(e.maxhp) or e.maxhp < 100.0 or e.maxhp > 3e6: bad.append([k, e.maxhp])
-		check("%s: all monsters of floor 6 %s" % [r, bad], bad.is_empty()); await wait(1.6)
+		check("%s: all monsters of the floor %s" % [r, bad], bad.is_empty()); await wait(1.6)
 		for e in Enemies.I.units.duplicate(): if not e.boss and not e.is_dummy() and not e.dead: e.take(1e12, 0, Vector3.ZERO, 1)
 		await wait(0.3); var left := Enemies.I.units.filter(func(e): return not e.is_dummy()).size(); check("%s: %d pieces left" % [r, left], (left > 20) if r == "split" else left < 24)
 		for i in 2:
@@ -901,7 +962,8 @@ func s_rules() -> void:
 	for f in [6, 100, 5000, 100000000]:
 		Floors.put([f, ["joint"], "core"]); Game.recompute(); var a := Geo.arena("hoa"); go(a.p.x, a.p.y + 20.0, 1.0); await wait(0.2); var b: Boss = Enemies.I.spawn("boss:hoa", Vector3(a.p.x, World.I.height(a.p.x, a.p.y), a.p.y), 1.0); await wait(3.5)
 		print("  floor %d: %s, %s HP, damage x%s, monsters %s HP" % [f, b.title(), Kit.num(b.maxhp), Kit.num(b.dm), Kit.num(30.0 * Enemy.ramp(Enemies.I.level_at(P.global_position)))]); check("floor %d: a partner, and numbers that mean something" % f, b.mate != "" and is_finite(b.maxhp) and b.maxhp > 1e5 and b.hpf == 1.0)
-		b.take(b.maxhp * 0.6, 0, Vector3.ZERO, 1); await wait(3.0); check("floor %d: second phase" % f, is_instance_valid(b) and b.phase == 2 and b.hpf < 0.5); await snap(); b.take(b.maxhp, 0, Vector3.ZERO, 1); await wait(0.3); check("floor %d: it falls" % f, Game.boss == null); Enemies.I.clear(); Game.owed = 0
+		Floors.sealing = false      # what opens them is up to the scene "seals"
+		b.take(b.maxhp * 0.6, 0, Vector3.ZERO, 1); await wait(3.0); check("floor %d: second phase" % f, is_instance_valid(b) and b.phase == 2 and b.hpf < 0.5); await snap(); b.take(b.maxhp, 0, Vector3.ZERO, 1); await wait(0.3); check("floor %d: it falls" % f, Game.boss == null); Floors.sealing = true; Enemies.I.clear(); Game.owed = 0
 
 func s_victory() -> void:
 	## Every other boss down, then the finale: gate opens, perk and victory screens both appear.

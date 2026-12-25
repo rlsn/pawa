@@ -6,7 +6,7 @@ Open-world co-op action shooter for the browser. Everybody woke up with powers. 
 - **Eleven regions**, each with its own monsters, music, weather and boss, on one map you can cross on foot, by dash or by metro.
 - **Rooms for up to six players.** Browse open rooms, search, or lock yours with a password.
 - **Three saved worlds**, each to be continued alone or with friends.
-- **A lift without a top floor.** Beat the last boss, keep everything and go up: new rules on every floor, modules that can be upgraded, shots built into other shots, potentials that learn.
+- **A lift without a top floor.** Beat the last boss, keep everything and go up: new rules on every floor, modules that can be upgraded, shots built into other shots, potentials that learn, and bosses with seals that damage alone does not open.
 - **Ascension 0 to 10** for when the world gets too friendly.
 
 **Play: [pawa.dev](https://pawa.dev)** (desktop browser, mouse and keyboard). English, 简体中文, 日本語.
@@ -155,7 +155,7 @@ node server/test.js                          # rooms, list, passwords, relay, ho
 ./shots.sh econ life victory algorithm       # scripted playtests; contact sheets land in shots/
 ```
 
-For tuning, not pass or fail: `./gd.sh --headless -s tools/builds.gd` forecasts eleven kinds of build at three stages of a run (`-- --mods=1`: every module), `tools/balance.gd` plays whole simulated runs, `tools/climb.gd` takes builds up as many floors as you like and compares them with what they meet, and the bot's scenes `ramp` and `sky` fight real bosses. A forecast assumes that every shot hits, so trust the fights more. `tools/economy.gd` takes growth apart: what upgrades, mergers and potentials each add, what the next step costs, and whether the offers of a boss are a choice.
+For tuning, not pass or fail: `./gd.sh --headless -s tools/builds.gd` forecasts eleven kinds of build at three stages of a run (`-- --mods=1`: every module), `tools/balance.gd` plays whole simulated runs, `tools/climb.gd` takes builds up as many floors as you like and compares them with what they meet, and the bot's scenes `ramp` and `sky` fight real bosses. A forecast assumes that every shot hits, so trust the fights more. `PAWA_SEALS=0` takes the seals of bosses out of a fight, `PAWA_RULES=habit,close` sets the rules of its floor. `tools/economy.gd` takes growth apart: what upgrades, mergers and potentials each add, what the next step costs, and whether the offers of a boss are a choice.
 
 To see for yourself how a high floor plays: `./gd.sh -- --play=try --floor=12` drops you there with a build somebody could have by then, in worlds of its own. It writes down what you choose and what kills you, on your computer only, and `python3 tools/diary.py <file>` sums it up. Every normal save carries the same diary.
 
