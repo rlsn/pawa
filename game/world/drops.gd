@@ -131,7 +131,7 @@ func _fall(o: Dictionary, dt: float, h: float) -> void:
 	if o.v == Vector3.ZERO: return
 	o.v.y -= 24.0 * dt
 	var np: Vector3 = o.p + o.v * dt; var R := World.I.realms; var was: Vector3 = o.p
-	var isle: bool = o.p.y > Geo.SKY_Y and R.open(1, o.p.x, o.p.z) > 0 and o.p.y > R.lid(1, o.p.x, o.p.z)
+	var isle: bool = o.p.y > Geo.SKY_Y and R.open(1, o.p.x, o.p.z) > 0 and o.p.y > R.lid(1, o.p.x, o.p.z) - 1.0      # at the rim top and underside meet, and a landing may be a little below both
 	var hit := Combat.I._ray(o.p + Vector3.UP * 0.1, np, 1)
 	if hit:
 		o.p = hit.position + hit.normal * h
