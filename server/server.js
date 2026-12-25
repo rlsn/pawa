@@ -54,6 +54,71 @@ function count(m) {
   }
   days[key] = d; return dirty = true;
 }
+// ---------------------------------------------------------------- the leaderboard
+// How far people got in the endless waves of Ascension 10, where everybody has one life. One small file next to the counts (PAWA_BOARD, or
+// systemd's StateDirectory): the best runs with the names and the final builds that their players sent, no addresses. A run gets a ticket when it
+// begins, signed here, and hands it in when it is over. So nobody can send the same run twice or be faster than the waves are. The game runs on
+// the players' own computers, so this keeps out fakes made in a minute, not somebody with patience.
+//   node server.js forget <id>      takes an entry out, also while the server is running
+const BOARD = process.env.PAWA_BOARD || (process.env.STATE_DIRECTORY ? path.join(process.env.STATE_DIRECTORY.split(':')[0], 'board.json') : '');
+const SHOWN = 30, KEPT = 100, PER_WAVE = 8000, LATEST = 26, MAX_CARD = 12000;      // entries people see and entries we keep; ms that no wave can be shorter than; the wave where the lift from the map arrives; characters of one player's build
+let board = { secret: crypto.randomBytes(24).toString('hex'), top: [] }, boardAt = 0;
+const mtime = f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
+function readBoard() {
+  if (!BOARD) return; const m = mtime(BOARD); if (m === boardAt) return;
+  if (m) try { const d = JSON.parse(fs.readFileSync(BOARD, 'utf8')); if (typeof d.secret !== 'string' || !Array.isArray(d.top)) throw Error('not a board'); board = d; boardAt = m; return; }
+    catch (e) { console.error('board: starting over, the old file is kept as .bad:', e.message); try { fs.renameSync(BOARD, BOARD + '.bad'); } catch {} }
+  saveBoard();
+}
+function saveBoard() {
+  if (!BOARD) return;
+  try { fs.writeFileSync(BOARD + '.new', JSON.stringify(board), { mode: 0o600 }); fs.renameSync(BOARD + '.new', BOARD); boardAt = mtime(BOARD); } catch (e) { console.error('board: cannot save:', e.message); }
+}
+const sign = s => crypto.createHmac('sha256', board.secret).update(s).digest('hex').slice(0, 32);
+function ticket(wave, now = Date.now()) { const s = `${crypto.randomBytes(8).toString('hex')}.${now.toString(36)}.${wave}`; return `${s}.${sign(s)}`; }
+function opened(t) {      // {id, at, wave} of a ticket that is ours
+  const m = typeof t === 'string' && /^([0-9a-f]{16})\.([0-9a-z]{6,10})\.(\d{1,3})\.([0-9a-f]{32})$/.exec(t); if (!m) return null;
+  return crypto.timingSafeEqual(Buffer.from(m[4]), Buffer.from(sign(`${m[1]}.${m[2]}.${m[3]}`))) ? { id: m[1], at: parseInt(m[2], 36), wave: +m[3] } : null;
+}
+function tidy(x, deep = 0) {      // what a stranger says a build is: plain words and numbers, nothing else and not much of it
+  if (typeof x === 'number') return Number.isFinite(x) ? x : 0; if (typeof x === 'boolean') return x;
+  if (typeof x === 'string') return x.replace(/[^\w :.'\-]/g, '').slice(0, 40);
+  if (deep > 5 || !x || typeof x !== 'object') return 0;
+  if (Array.isArray(x)) return x.slice(0, 200).map(v => tidy(v, deep + 1));
+  return Object.fromEntries(Object.entries(x).slice(0, 80).filter(([k]) => /^[a-z][a-z0-9_]{0,23}$/.test(k)).map(([k, v]) => [k, tidy(v, deep + 1)]));
+}
+function card(p) {
+  if (!p || typeof p !== 'object' || !Array.isArray(p.powers) || JSON.stringify(p).length > MAX_CARD) return null;
+  return { name: clean(p.name, 14), color: num(p.color, 11), powers: tidy(p.powers.slice(0, 2)), perks: tidy(Array.isArray(p.perks) ? p.perks : []), own: tidy(p.own && !Array.isArray(p.own) ? p.own : {}) || {}, hearts: num(p.hearts, 9999), kills: num(p.kills, 1e9), best: Number.isFinite(p.best) ? Math.max(p.best, 0) : 0 };
+}
+const before = (a, b) => b.wave - a.wave || a.time - b.time || a.at - b.at;      // further is better, then faster, then first
+function enter(m, now = Date.now()) {      // {rank} from 1, 0 when it is not among the ones we keep, or why not
+  const run = opened(m.run); if (!run) return { error: 'ticket' };
+  const wave = m.wave, players = Array.isArray(m.players) ? m.players.slice(0, MAX_PEERS).map(card) : [];
+  if (!Number.isInteger(wave) || wave < run.wave || wave > 1e5 || !players.length || players.includes(null)) return { error: 'run' };
+  if (now - run.at < (wave - run.wave) * PER_WAVE) return { error: 'time' };
+  const e = { id: run.id, wave, from: Math.min(num(m.from, run.wave) || run.wave, run.wave), time: num(m.time, Math.ceil((now - run.at) / 1000)), at: now, v: ver(m.v), players }, was = board.top.find(q => q.id === e.id);
+  if (!was || (wave - was.wave || players.length - was.players.length || was.time - e.time) > 0) {      // friends hand in the same run one after the other, and some may not have seen every build
+    board.top = [...board.top.filter(q => q !== was), e].sort(before).slice(0, KEPT); saveBoard(); }
+  return { id: e.id, rank: board.top.findIndex(q => q.id === e.id) + 1 };
+}
+function onBoard(q, r, p) {
+  const o = q.headers.origin, h = { 'content-type': 'application/json', 'cache-control': 'no-store', vary: 'origin' }, end = (code, d) => r.writeHead(code, h).end(JSON.stringify(d)); if (o && (!ORIGINS.length || ORIGINS.includes(o))) h['access-control-allow-origin'] = o;
+  readBoard();
+  if (q.method !== 'POST') {
+    if (p === '/board') return end(200, { top: board.top.slice(0, SHOWN).map(e => ({ id: e.id, wave: e.wave, time: e.time, at: e.at, names: e.players.map(x => x.name), colors: e.players.map(x => x.color) })) });
+    const e = board.top.find(x => p === '/board/' + x.id); return e ? end(200, e) : end(404, { error: 'gone' });
+  }
+  if (ORIGINS.length && o && !ORIGINS.includes(o)) return end(403, { error: 'origin' });
+  if (flooding(q)) { q.resume(); return end(429, { error: 'busy' }); }
+  let s = '', n = 0; q.setEncoding('utf8'); q.on('data', c => { n += c.length; if (n <= 80000) s += c; });
+  q.on('end', () => {
+    let m = null; if (n <= 80000) try { m = JSON.parse(s); } catch {} if (!m || typeof m !== 'object') return end(400, { error: 'run' });
+    if (p === '/board/run') return Number.isInteger(m.wave) && m.wave >= 1 && m.wave <= LATEST ? end(200, { run: ticket(m.wave) }) : end(400, { error: 'late' });
+    if (p !== '/board') return end(404, { error: 'gone' });
+    const d = enter(m); end(d.error ? 400 : 200, d);
+  });
+}
 // Who is asking, as our own proxy saw it. Only to stop floods, forgotten every minute.
 // 'local' is this machine itself. One home has a whole /64 of IPv6 addresses, so those count as one.
 function address(q) {
@@ -62,19 +127,19 @@ function address(q) {
   const [l, r] = a.split('::').map(s => s ? s.split(':') : []), all = r ? [...l, ...Array(Math.max(8 - l.length - r.length, 0)).fill('0'), ...r] : l;
   return all.slice(0, 4).map(x => (parseInt(x, 16) || 0).toString(16)).join(':') + '::/64';
 }
+function flooding(q) { const from = address(q), n = (asks.get(from) || 0) + 1; if (n > 60 || (n === 1 && asks.size >= 20000)) return true; asks.set(from, n); return false; }
 function onCount(q, r) {
   if (ORIGINS.length && !ORIGINS.includes(q.headers.origin)) { r.writeHead(403).end(); return; }
-  const from = address(q), n = (asks.get(from) || 0) + 1;
-  if (n > 60 || (n === 1 && asks.size >= 20000)) { r.writeHead(429).end(); q.resume(); return; }
-  asks.set(from, n);
+  if (flooding(q)) { r.writeHead(429).end(); q.resume(); return; }
   let s = ''; q.setEncoding('utf8');
   q.on('data', c => { if (s.length <= 300) s += c; });
   q.on('end', () => { let m = null; if (s.length <= 300) try { m = JSON.parse(s); } catch {} r.writeHead(m && typeof m === 'object' && count(m) ? 204 : 400).end(); });
 }
 const server = http.createServer((q, r) => {
   if (q.method === 'POST' && q.url === '/count') return onCount(q, r);
-  if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405).end(); return; }
   let p; try { p = decodeURIComponent(q.url.split('?')[0]); } catch { r.writeHead(400).end(); return; }
+  if (/^\/board(\/|$)/.test(p) && ['GET', 'HEAD', 'POST'].includes(q.method)) return onBoard(q, r, p);
+  if (q.method !== 'GET' && q.method !== 'HEAD') { r.writeHead(405).end(); return; }
   if (p === '/health') { r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true, version: version(), rooms: rooms.size, players: [...rooms.values()].reduce((a, x) => a + x.peers.size, 0) })); return; }
   if (p === '/rooms') {
     const o = q.headers.origin, h = { 'content-type': 'application/json', 'cache-control': 'no-store', vary: 'origin' }; if (o && (!ORIGINS.length || ORIGINS.includes(o))) h['access-control-allow-origin'] = o;
@@ -228,5 +293,9 @@ server.on('upgrade', (q, s, head) => {
   attach(new Sock(s, head), from);
 });
 if (require.main === module) for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { saveStats(); process.exit(0); });
+if (require.main === module && process.argv[2] === 'forget') {      // written into the file as it is, so it keeps its owner. The running server sees that it has changed
+  const f = BOARD || '/var/lib/pawa/board.json', d = JSON.parse(fs.readFileSync(f, 'utf8')), n = d.top.length; d.top = d.top.filter(e => e.id !== process.argv[3]); fs.writeFileSync(f, JSON.stringify(d)); console.log(n > d.top.length ? 'gone' : 'no such entry'); process.exit(0);
+}
 if (require.main === module) server.listen(PORT, BIND, () => console.log(`PAWA on http://localhost:${PORT}   (serving ${ROOT})`));
-module.exports = { server, days, saveStats, address, near };
+if (BOARD && !mtime(BOARD)) saveBoard(); else readBoard();      // the key has to outlive a restart from the first minute on
+module.exports = { server, days, saveStats, address, near, ticket, enter, board: () => board };

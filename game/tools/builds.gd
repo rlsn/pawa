@@ -30,7 +30,7 @@ func _init() -> void:
 	var B = load("res://actors/boss.gd")      # knows the autoloads, which are not there yet when this file is read
 	if arg("mods") != "": modules(); quit(); return
 	if arg("dump") != "":      # the late rows alone, for the bot scene "duel"
-		for k in KIT: var pot := Mods.pot_base(k[1], 3); pot.cap = maxi(pot.cap, k[4].size()); print("BUILD ", JSON.stringify({"skill": k[0], "f": 1, "lv": 10, "dps": on(k[4], pot).held, "mult": 1.0, "hearts": 5, "ps": [[pot, k[4]], [Mods.starter_potential(true), []]], "ups": {}, "own": {}}))
+		for k in KIT: var pot := Mods.pot_base(k[1], 3); pot.cap = maxi(pot.cap, k[4].size()); print("BUILD ", JSON.stringify({"skill": k[0], "f": 1, "lv": 10, "dps": on(k[4], pot).held, "mult": 1.0, "hearts": 5, "ps": [[pot, k[4]], [Mods.starter_potential(true), []]], "own": {}}))
 		quit(); return
 	print("build       stage   free  burst   held   pack  spend/s back/s keep  boss-s")
 	for k in KIT:

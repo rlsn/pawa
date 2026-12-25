@@ -51,8 +51,9 @@ static func blood(level: int, lately: float) -> int:
 	## Coins for 40% of your health. Standing at the bank all day must not beat playing, so it pays less for each recent visit; kills bring the price back.
 	return maxi(int((22 + 8 * level) * pow(0.55, lately)), 2)
 
+static var sig_chance := 0.05      # how often a boss lets go of its signature
 static func boss(rng: RandomNumberGenerator, type: String, level: int, sig := true) -> Dictionary:
-	## The signature is certain, but there is one of each in a world: sig is false once somebody has it. The rest comes every time.
+	## With or without its signature, which whoever kills it rolls for: there is one of each in a world, and none once somebody has it. The rest comes every time.
 	var t := level * 0.6; var out := {"gold": 90 + 40 * level, "items": ["m:" + BossDB.B[type].sig, "m:" + Floors.pick(rng, 3.0 + t), "m:" + Floors.pick(rng, 3.0 + t), Game.pack_pot(Floors.core(rng, 2.5 + t * 0.8))]}
 	if not sig: out.items.pop_front()
 	return out

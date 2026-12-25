@@ -54,6 +54,10 @@ const F_GREASE := 1 << 31
 const F_GUST := 1 << 32
 const F_PRINT := 1 << 33       # fine print, see Sigs
 const F_FREEZE := 1 << 34      # freezes at once, bosses excepted
+const F_DOOR := 1 << 35        # starts at a monster, see Combat._doorstep
+
+## Flags say whether, not how much. What a second copy adds is counted next to them: "n_critx" and the like. Everything that reads one asks here.
+static func n(m: Dictionary, k: String) -> int: return maxi(int(m.get(k, 0)), 1)
 
 const PAY_COST := 2            # Pay to Win: coins per shot, and what they buy
 const PAY_DMG := 34.0
@@ -61,6 +65,7 @@ const PAY_DMG := 34.0
 const TRIG_HIT := 1
 const TRIG_TIMER := 2
 const TRIG_DEATH := 3
+const TRIG_DRIP := 4           # again and again while it flies, see Power.DRIPS
 
 const MUL_KEYS := ["dmul", "smul", "size", "lmul", "xmul"]
 const OR_KEYS := ["el", "tr", "fl"]
@@ -68,7 +73,7 @@ const OR_KEYS := ["el", "tr", "fl"]
 ## How hard one cast of each projectile pushes you back, in m/s. Statics have none.
 const RECOIL := {"spark": 0.6, "pulse": 1.5, "nail": 0.8, "buck": 5.0, "card": 0.3, "ball": 0.6, "fire": 2.5, "frost": 0.8, "zap": 1.5, "laser": 0.3, "rocket": 6.0, "nade": 2.0, "saw": 1.5, "sign": 4.0, "bees": 0.5,
 	"cat": 0.5, "acid": 1.2, "oil": 0.8, "water": 2.5, "molotov": 1.2, "slash": 1.5, "hubcap": 1.0, "bowl": 7.0, "plasma": 2.0, "hole": 4.0, "nado": 3.0, "fworks": 2.5, "meteor": 2.0, "sedan": 14.0, "orbital": 1.0,
-	"nuke": 20.0, "drone": 1.0, "saw0": 0.2, "tele": 0.8, "rushhour": 14.0, "interview": 2.5, "yesterday": 5.0, "flare": 1.0}
+	"nuke": 20.0, "gossip": 1.2, "stapler": 0.3, "marker": 0.2, "drone": 1.0, "saw0": 0.2, "tele": 0.8, "rushhour": 14.0, "interview": 2.5, "yesterday": 5.0, "flare": 1.0}
 const MEL := {"melee": true, "kind": "swing", "v": "none", "s": 0.0, "l": 0.2, "p": 99, "r": 1.0}      # what all swings share
 static func melee(m: Dictionary) -> bool: return m.get("melee", false) or m.id in ["reach", "grease", "punch", "follow", "p_melee", "p_guard"]
 static func merge(a: Dictionary, b: Dictionary) -> Dictionary:
@@ -97,25 +102,23 @@ static var by_rarity: Array = [[], [], [], [], [], []]
 static func get_mod(id: String) -> Dictionary:
 	if db.is_empty(): _build()
 	var m = db.get(id); if m != null: return m
-	return _grown(id) if "+" in id or "~" in id else {}
+	return _grown(id) if "~" in id else {}
 
-# ---- modules that somebody has made their own, on the floors above the first (see Floors)
-## They are written as one word: the id, how often it was upgraded and what was merged into it, "fire+3~chain~home".
+# ---- modules that somebody has made their own (see Floors)
+## They are written as one word: the id and what was merged into it, "fire~chain~home".
 ## The bag and the slots only hold ids. The word is what casts and friends' screens go by, so everybody works out the same shot.
-const UP := 0.2                  # of what it does, for every upgrade. It adds up: +5 does twice as much. Modifiers built into it stay as they are printed, shots in there grow along
-const SCALED := ["dmg", "xdmg", "crit"]                        # of a modifier: what grows by that much
-const COUNTED := ["chain", "split", "pierce", "bounce"]        # and what gets one more for every five upgrades
-const FULL_UP := 5
+const SCALED := ["dmg", "xdmg", "crit", "credit"]                        # of a modifier: what makes a shot hit harder
+const COUNTED := ["chain", "split", "pierce", "bounce", "hop"]        # and what it does so many times
 const OWN_MANA := 0.5            # what is built in costs half its mana, and no time
 const CARGO := 0.3               # and a whole shot in there hits for less than it would on its own
 static var _words := {}
-static func word(id: String, n: int, own: Array) -> String: return id + ("+%d" % n if n > 0 else "") + "".join(own.map(func(k): return "~" + k))
+static func word(id: String, own: Array) -> String: return id + "".join(own.map(func(k): return "~" + k))
 
 static func _grown(w: String) -> Dictionary:
 	if _words.has(w): return _words[w]
 	if _words.size() > 4000: _words.clear()
-	var own := w.split("~"); var id := own[0].get_slice("+", 0); var up := own[0].get_slice("+", 1) if "+" in own[0] else "0"; own.remove_at(0)
-	var m := {}; if db.has(id) and up.is_valid_int() and int(up) >= 0 and Array(own).all(func(k): return can_merge(id, k)): m = _grow(db[id], int(up), Array(own)); m["key"] = w
+	var own := w.split("~"); var id := own[0]; own.remove_at(0)
+	var m := {}; if db.has(id) and Array(own).all(func(k): return can_merge(id, k)): m = _grow(db[id], Array(own)); m["key"] = w
 	_words[w] = m; return m
 
 static func can_merge(id: String, k: String) -> bool:
@@ -128,47 +131,26 @@ static func can_merge(id: String, k: String) -> bool:
 	if a.type == T.MOD: return id != k
 	if not is_shot(a) or a.kind in ["wxask", "again", "decoy", "sentry", "blink"]: return false
 	if melee(b) != melee(a) and melee(b): return false
-	var no := deaf(a); return b.m.keys().any(func(q): return not q in no[0] if q != "fl" else int(b.m.fl) & ~int(no[1]) != 0)
+	var no := deaf(a); return b.m.keys().any(func(q): return not q in no[0] and not q.begins_with("n_") if q != "fl" else int(b.m.fl) & ~int(no[1]) != 0)
 
 static func astray(m: Dictionary) -> bool:
 	## A modifier that makes a shot harder to land. Good in a slot, where it can come out again, but nothing to be stuck with for good.
 	return int(m.get("fl", 0)) & (F_BOOMER | F_SPIRAL | F_ORBIT | F_SINE | F_DECEL) != 0 or m.get("smul", 1.0) < 1.0 or m.get("lmul", 1.0) < 1.0 or m.has("grav") or m.get("spread", 0.0) > 10.0
 
-static func _grow(b: Dictionary, n: int, own: Array) -> Dictionary:
-	var m := b.duplicate(); var k := 1.0 + UP * n; m["up"] = n; m["own_ids"] = own; var more := {}
-	if n > 0:
-		if b.has("load"): m["load"] = 1.0 + (b.load - 1.0) * k
-		if b.has("open"): m["open"] = b.open * k
-		if is_shot(b) and (b.d > 0.0 or b.xd > 0.0): m.d = b.d * k; m.xd = b.xd * k
-		elif b.type == T.MOD and b.has("rnd"): m.rnd = b.rnd.map(func(v): return roundi(v * k))
-		elif b.type == T.PASSIVE: m.pas = {}; for q in b.pas: m.pas[q] = 1.0 - pow(1.0 - b.pas[q], k) if q in ["armor", "eres", "guard"] else (b.pas[q] + n / FULL_UP if q == "jumps" else b.pas[q] * k)
-		elif not b.type == T.MOD or not stronger(b.m): m.merge(_cheaper(b, k), true)      # nothing in it to make bigger
-	if b.type == T.MOD and b.has("m"): m.m = scaled(b.m, n)
+static func _grow(b: Dictionary, own: Array) -> Dictionary:
+	var m := b.duplicate(); m["own_ids"] = own; var more := {}
 	for o in own:
 		var q: Dictionary = db[o]; m.mana += int(q.mana * OWN_MANA)
 		if q.has("trig"):
 			m.tn += 1
 			if m.tk == 0: m.tk = q.trig
-		elif is_shot(q): m["cargo"] = m.get("cargo", []) + [word(o, n, [])]      # flies along inside and comes out where this one hits
+		elif is_shot(q): m["cargo"] = m.get("cargo", []) + [o]      # flies along inside and comes out where this one hits
 		elif b.type == T.MOD: m.m = merge(m.m.duplicate(), q.m)
 		else: more = merge(more, q.m)
 	if not more.is_empty(): m["own"] = more
 	return m
 
-static func stronger(m: Dictionary) -> bool: return m.keys().any(func(q): return q in COUNTED or q in SCALED and m[q] > 0.0 or q == "dmul" and m[q] > 1.0)
-static func scaled(a: Dictionary, n: int) -> Dictionary:
-	## What a modifier adds after n upgrades. Its price in other things (slower, wider) stays as it is.
-	if n <= 0: return a
-	var out := a.duplicate(); var k := 1.0 + UP * n
-	for q in a:
-		if q in SCALED and a[q] > 0.0: out[q] = a[q] * k
-		elif q == "dmul" and a[q] > 1.0: out[q] = 1.0 + (a[q] - 1.0) * k
-		elif q in COUNTED: out[q] = int(a[q]) + n / FULL_UP
-	return out
-static func _cheaper(b: Dictionary, k: float) -> Dictionary:
-	var out := {"mana": roundi(b.mana / k) if b.mana > 0 else roundi(b.mana * k), "cd": b.cd / k if b.cd > 0.0 else b.cd * k, "rt": b.rt / k if b.rt > 0.0 else b.rt * k}
-	if b.has("gain"): out["gain"] = b.dup - 1.0 - (b.dup - 1.0 - b.gain) / k      # what the copies lack
-	return out
+static func stronger(m: Dictionary) -> bool: return m.keys().any(func(q): return q in COUNTED or q in SCALED and m[q] > 0.0 or q == "dmul" and m[q] > 1.0)      # whether a second one of these adds anything
 
 static func with_own(m: Dictionary, d: Dictionary) -> Dictionary:
 	## The modifiers of a shot together with what is built into one module of it.
@@ -179,15 +161,17 @@ const FLYING := F_PHASE | F_ACCEL | F_BOOMER | F_SPIRAL | F_ORBIT | F_SINE | F_A
 const CLOSE := F_PUNCH | F_GREASE | F_GUST
 static func deaf(d: Dictionary) -> Array:
 	var k: String = d.kind; var out := _deaf(d, k); if k == "again": return [[], 0]
+	if k in ["drone", "blink", "tele", "decoy"] or d.has("reach"): out[1] |= F_DOOR
 	if not d.get("melee", false): out[0].append("reach"); out[1] |= CLOSE
 	elif not k in ["swing", "whirl"]: out[1] |= F_GUST
 	return out
 static func _deaf(d: Dictionary, k: String) -> Array:
-	if k in ["swing", "whirl", "lunge", "slam"]: return [["smul", "home", "grav", "bounce", "pierce", "tr", "lmul"], (FLYING & ~F_SPEED) | F_FAR]
-	if k == "decoy": return [["dmg", "dmul", "crit", "smul", "size", "home", "grav", "bounce", "pierce", "chain", "split", "expl", "xdmg", "steal", "kb", "tr", "el", "lmul", "spread"], ~0]
-	if k == "blink": return [["dmg", "dmul", "crit", "smul", "size", "home", "grav", "bounce", "pierce", "chain", "split", "expl", "xdmg", "steal", "kb", "tr", "el"], FLYING | F_FAR | F_ROOT | F_REACT | F_COPY | F_SHATTER | F_CRITX]
+	if k in ["swing", "whirl", "lunge", "slam"]: return [["smul", "home", "grav", "bounce", "pierce", "tr", "lmul", "hop"], (FLYING & ~F_SPEED) | F_FAR]
+	if k == "decoy": return [["dmg", "dmul", "crit", "smul", "size", "home", "grav", "bounce", "pierce", "chain", "split", "expl", "xdmg", "steal", "kb", "tr", "el", "lmul", "spread", "hop", "credit"], ~0]
+	if k == "blink": return [["dmg", "dmul", "crit", "smul", "size", "home", "grav", "bounce", "pierce", "chain", "split", "expl", "xdmg", "steal", "kb", "tr", "el", "hop", "credit"], FLYING | F_FAR | F_ROOT | F_REACT | F_COPY | F_SHATTER | F_CRITX]
 	if d.type == T.STATIC:
-		var out := ["smul", "home", "grav", "bounce", "pierce", "tr", "spread"]; var fl := FLYING | F_COPY
+		var out := ["smul", "home", "grav", "bounce", "pierce", "tr", "spread", "hop"]; var fl := FLYING | F_COPY
+		if k != "cloud": out.append("credit")
 		if k != "cloud": out.append("chain"); fl |= F_SHATTER
 		if k == "sentry": out.append_array(["dmg", "dmul", "crit", "split", "steal", "kb"]); fl |= F_ROOT | F_CRITX | F_CRITWET | F_CRITBURN | F_CRITOIL | F_CRITICE | F_CRITTOX | F_NEAR | F_PRINT | F_CHAOS | F_WX
 		if k in ["boom", "lift", "popcorn"]: out.append("lmul"); fl |= F_FAR
@@ -196,10 +180,10 @@ static func _deaf(d: Dictionary, k: String) -> Array:
 		if k in ["heal", "shield", "slow", "zone", "lift", "popcorn"]: out.append("split"); fl |= F_ROOT | (F_REACT if k != "lift" else 0)
 		if k == "zone": out.append_array(["crit", "expl", "xdmg"]); fl |= F_CRITX
 		return [out, fl]
-	if k in ["zap", "laser"]: return [["smul", "home", "grav", "tr", "split"], FLYING | F_FAR | F_ROOT]
-	if k == "orbital": return [["smul", "home", "grav", "bounce", "pierce", "chain", "tr", "lmul", "split"], FLYING | F_FAR | F_ROOT | F_COPY]
-	if k == "drone": return [["smul", "home", "grav", "bounce", "pierce", "tr", "spread"], FLYING]
-	if k == "meteor": return [["smul", "lmul"], 0]
+	if k in ["zap", "laser"]: return [["smul", "home", "grav", "tr", "split", "hop"], FLYING | F_FAR | F_ROOT]
+	if k == "orbital": return [["smul", "home", "grav", "bounce", "pierce", "chain", "tr", "lmul", "split", "hop", "credit"], FLYING | F_FAR | F_ROOT | F_COPY]
+	if k == "drone": return [["smul", "home", "grav", "bounce", "pierce", "tr", "spread", "hop"], FLYING]
+	if k == "meteor": return [["smul", "lmul", "hop"], 0]
 	return [[], 0]
 
 static func idx(id: String) -> int:
@@ -250,22 +234,21 @@ static func _add(id: String, name: String, type: int, rar: int, mana: int, desc:
 
 static func _build() -> void:
 	var P := T.PROJ
-	const LOAD := 1.5      # what a shot with a trigger does for its load. Modifiers in front of it do not reach that far, so this is how it grows
 	# ---------------------------------------------------------------- projectiles
 	var spark := {"d": 10.0, "s": 62.0, "l": 1.1, "c": Color("ffe066"), "cd": 0.05, "sp": 1.0}
 	_add("spark", "Spark Bolt", P, 0, 5, "A quick, honest bolt of light. Many people's first power.", spark)
-	_add("spark_t", "Spark Bolt + Trigger", P, 1, 7, "Casts the next group where it hits, or where it runs out. That group adds no cast delay and does 50% more damage.", _x(spark, {"tk": 1, "tn": 1, "load": LOAD}))
-	_add("spark_tm", "Spark Bolt + Timer", P, 1, 7, "Casts the next group mid-flight, after 0.3 s. That group adds no cast delay and does 50% more damage.", _x(spark, {"tk": 2, "tn": 1, "tt": 0.3, "load": LOAD}))
-	_add("spark_2t", "Spark Bolt + Twin Trigger", P, 2, 10, "Casts the next TWO groups where it hits, or where it runs out. They add no cast delay and do 50% more damage.", _x(spark, {"tk": 1, "tn": 2, "load": LOAD}))
+	_add("spark_t", "Spark Bolt + Trigger", P, 1, 7, "Casts the next group at everything it hits, or where it runs out. That group adds no cast delay.", _x(spark, {"tk": 1, "tn": 1}))
+	_add("spark_tm", "Spark Bolt + Timer", P, 1, 7, "Casts the next group mid-flight, after 0.3 s. That group adds no cast delay.", _x(spark, {"tk": 2, "tn": 1, "tt": 0.3}))
+	_add("spark_2t", "Spark Bolt + Twin Trigger", P, 2, 10, "Casts the next TWO groups at everything it hits, or where it runs out. They add no cast delay.", _x(spark, {"tk": 1, "tn": 2}))
 	var pulse := {"d": 24.0, "s": 54.0, "l": 1.6, "r": 0.35, "v": "orb", "c": Color("ff6ad5"), "cd": 0.08}
 	_add("pulse", "Pulse Shot", P, 1, 16, "A dense orb of intent. Hits hard, flies straight.", pulse)
-	_add("pulse_t", "Pulse Shot + Trigger", P, 2, 19, "Pulse Shot that casts the next group where it hits, or where it runs out. That group adds no cast delay and does 50% more damage.", _x(pulse, {"tk": 1, "tn": 1, "load": LOAD}))
+	_add("pulse_t", "Pulse Shot + Trigger", P, 2, 19, "Pulse Shot that casts the next group at everything it hits, or where it runs out. That group adds no cast delay.", _x(pulse, {"tk": 1, "tn": 1}))
 	_add("nail", "Nine Mil", P, 0, 4, "Just a bullet. Fast, cheap, slightly embarrassing next to a wizard.", {"d": 9.0, "s": 120.0, "l": 0.8, "g": 0.1, "c": Color("fff3c4"), "sp": 2.0, "cr": 0.1})
 	_add("buck", "Buckshot", P, 0, 14, "Six pellets. Persuasive up close.", {"d": 7.0, "s": 78.0, "l": 0.4, "n": 6, "share": 0.6, "sp": 9.0, "cd": 0.22, "c": Color("ffc46b"), "k": 4.0})
 	_add("card", "Business Card", P, 0, 3, "Networking, weaponised. Reduces cast delay.", {"d": 7.0, "s": 84.0, "l": 0.7, "v": "card", "c": Color("f4f7ff"), "cd": -0.05, "p": 1})
 	_add("ball", "Superball", P, 0, 6, "Bounces up to eight times and gets angrier each time.", {"d": 11.0, "s": 34.0, "l": 4.0, "g": 0.7, "b": 8, "v": "ball", "c": Color("66ffb3"), "kind": "ball"})
 	_add("fire", "Fireball", P, 1, 24, "Classic. Explodes and sets things alight.", {"d": 18.0, "s": 40.0, "l": 2.0, "r": 0.4, "g": 0.15, "e": FIRE, "x": 3.6, "xd": 24.0, "v": "orb", "c": Color("ff7a2f"), "cd": 0.18})
-	_add("fire_t", "Fireball + Trigger", P, 2, 28, "Fireball that casts the next group in the blast. That group adds no cast delay and does 50% more damage.", {"d": 18.0, "s": 40.0, "l": 2.0, "r": 0.4, "g": 0.15, "e": FIRE, "x": 3.6, "xd": 24.0, "v": "orb", "c": Color("ff7a2f"), "cd": 0.18, "tk": 1, "tn": 1, "load": LOAD})
+	_add("fire_t", "Fireball + Trigger", P, 2, 28, "Fireball that casts the next group in the blast. That group adds no cast delay.", {"d": 18.0, "s": 40.0, "l": 2.0, "r": 0.4, "g": 0.15, "e": FIRE, "x": 3.6, "xd": 24.0, "v": "orb", "c": Color("ff7a2f"), "cd": 0.18, "tk": 1, "tn": 1})
 	_add("frost", "Frost Shard", P, 0, 9, "Pierces once and chills. Enough chill freezes solid.", {"d": 13.0, "s": 58.0, "l": 1.2, "e": ICE, "p": 1, "v": "shard", "c": Color("8fe8ff"), "cd": 0.06})
 	_add("zap", "Lightning", P, 2, 24, "Instant strike that jumps to two more targets. Loves wet ones.", {"d": 36.0, "s": 0.0, "l": 38.0, "e": ZAP, "kind": "zap", "chain": 2, "c": Color("b7a0ff"), "cd": 0.2})
 	_add("laser", "Laser Pointer", P, 1, 11, "Hitscan. Pierces everyone in the meeting.", {"d": 15.0, "s": 0.0, "l": 70.0, "p": 99, "kind": "laser", "c": Color("ff3b5c"), "cd": 0.03})
@@ -292,7 +275,10 @@ static func _build() -> void:
 	_add("orbital", "Orbital Strike", P, 3, 78, "Paints a target. One second later, a satellite agrees.", {"d": 210.0, "s": 0.0, "l": 90.0, "x": 5.0, "e": 0, "kind": "orbital", "c": Color("5cf2ff"), "rt": 1.0})
 	_add("nuke", "Tactical Nuke", P, 4, 150, "Please consider where you are standing.", {"d": 50.0, "s": 26.0, "l": 5.0, "r": 0.7, "g": 0.35, "x": 17.0, "xd": 420.0, "e": FIRE, "v": "rocket", "c": Color("fff200"), "rt": 4.2, "k": 40.0})
 	_add("drone", "Desk Drone", P, 2, 48, "Deploys a hovering drone that zaps for 10 s.", {"d": 7.0, "s": 14.0, "l": 10.0, "p": 99, "e": ZAP, "v": "drone", "c": Color("5cf2ff"), "kind": "drone", "rt": 0.5, "share": 0.35})
-	_add("saw0", "Chainsaw", P, 2, 1, "Point blank. Takes up to 0.6 s off the cast delay and shortens recharge.", {"d": 9.0, "s": 30.0, "l": 0.09, "r": 0.9, "p": 99, "v": "wave", "c": Color("ffa94d"), "cd": -0.6, "rt": -0.17, "melee": true})
+	_add("saw0", "Chainsaw", P, 2, 1, "Point blank. 0.6 s less cast delay and 0.17 s less recharge.", {"d": 9.0, "s": 30.0, "l": 0.09, "r": 0.9, "p": 99, "v": "wave", "c": Color("ffa94d"), "cd": -0.6, "rt": -0.17, "melee": true})
+	_add("stapler", "Stapler", P, 0, 2, "Short range. 0.15 s less recharge.", {"d": 7.0, "s": 70.0, "l": 0.13, "c": Color("dfe6f2"), "rt": -0.15, "k": 1.0})
+	_add("marker", "Highlighter", P, 1, 3, "Weak on its own, but every shot to its right in the same cast gets +8% critical chance.", {"d": 4.0, "s": 70.0, "l": 1.0, "c": Color("d8ff5a"), "gives": {"crit": 0.08}})
+	_add("gossip", "Office Gossip", P, 1, 16, "It gets around: jumps from monster to monster, up to six times.", {"d": 18.0, "s": 56.0, "l": 1.4, "r": 0.35, "v": "orb", "c": Color("ff9ed8"), "cd": 0.1, "hop": 6})
 	# close combat: no recoil, no flight. Melee does the work
 	_add("jab", "Knuckle Sandwich", P, 0, 2, "A quick jab. Hardly any delay before the next one.", _x(MEL, {"d": 16.0, "reach": 3.0, "cone": 55.0, "cd": -0.07, "k": 3.0, "c": Color("ff5a5f"), "cr": 0.1}))
 	_add("bat", "Baseball Bat", P, 0, 5, "A wide swing that sends whatever it hits flying.", _x(MEL, {"d": 28.0, "reach": 3.8, "cone": 130.0, "cd": 0.12, "k": 13.0, "c": Color("ffa62e")}))
@@ -345,13 +331,13 @@ static func _build() -> void:
 	_add("crit", "Sharp Eye", M, 1, 5, "+18% critical chance. Beyond 100%, crits hit harder still.", {"m": {"crit": 0.18}})
 	_add("fast", "Tailwind", M, 0, 3, "Projectiles fly 80% faster.", {"m": {"smul": 1.8, "dmg": 2.0}})
 	_add("crit2", "Tunnel Vision", M, 2, 14, "+40% critical chance. Beyond 100%, crits hit harder still.", {"m": {"crit": 0.4}})
-	_add("critx", "Overkill", M, 3, 20, "Critical hits deal 4x damage instead of 2x.", {"m": {"fl": F_CRITX}})
+	_add("critx", "Overkill", M, 3, 20, "Critical hits deal 4x damage instead of 2x. Every further one adds 2x more.", {"m": {"fl": F_CRITX, "n_critx": 1}})
 	_add("fast2", "Express Delivery", M, 1, 5, "Projectiles fly 3x as fast.", {"m": {"smul": 3.0}})
 	_add("decel", "Second Thoughts", M, 1, 8, "Leaves fast, then slows to a crawl. +8 damage, +60% lifetime.", {"m": {"fl": F_DECEL, "smul": 1.7, "dmg": 8.0, "lmul": 1.6}, "cd": -0.05})
-	_add("mach", "Speeding Ticket", M, 2, 16, "Direct hits do +1% damage for every m/s of speed. Blasts do not.", {"m": {"fl": F_SPEED}})
+	_add("mach", "Speeding Ticket", M, 2, 16, "Direct hits do +1% damage for every m/s of speed. Blasts do not.", {"m": {"fl": F_SPEED, "n_mach": 1}})
 	_add("lag", "Lag", M, 1, 6, "35% speed, double lifetime, +50% damage.", {"m": {"smul": 0.35, "lmul": 2.0, "dmul": 1.5}})
 	_add("home", "Homing Instinct", M, 1, 10, "Projectiles curve toward enemies.", {"m": {"home": 7.0}})
-	_add("aim", "Aim Assist", M, 2, 12, "Snaps to the nearest enemy once, mid-flight.", {"m": {"fl": F_AUTOAIM}})
+	_add("aim", "Aim Assist", M, 2, 12, "Snaps to the nearest enemy once, mid-flight, and curves toward it a little.", {"m": {"fl": F_AUTOAIM, "home": 2.0}})
 	_add("bounce", "Rubber Coating", M, 0, 2, "+4 bounces.", {"m": {"bounce": 4, "lmul": 1.3}})
 	_add("pierce", "Needlepoint", M, 1, 10, "Pierces 3 more enemies.", {"m": {"pierce": 3}})
 	_add("big", "Growth Spurt", M, 1, 12, "Projectiles and blasts 60% larger.", {"m": {"size": 1.6, "dmg": 4.0}, "cd": 0.05})
@@ -364,44 +350,50 @@ static func _build() -> void:
 	_add("m_ice", "Cold Shoulder", M, 0, 7, "Adds ice. Chills, then freezes.", {"m": {"el": ICE, "dmg": 3.0}})
 	_add("m_zap", "Static Cling", M, 1, 9, "Adds shock. From a wet target it jumps on to another, and on again from every wet one.", {"m": {"el": ZAP, "dmg": 5.0}})
 	_add("m_tox", "Expired Milk", M, 0, 7, "Adds toxic. Poison ignores armour.", {"m": {"el": TOX, "dmg": 3.0}})
-	_add("m_wet", "Humidity", M, 0, 2, "Soaks targets. Sets up shock and freeze.", {"m": {"el": WET}})
+	_add("m_wet", "Humidity", M, 0, 2, "+2 damage. Soaks targets. Sets up shock and freeze.", {"m": {"el": WET, "dmg": 2.0}})
 	_add("m_boom", "Explosive Temper", M, 2, 20, "Impacts explode.", {"m": {"expl": 3.2, "xdmg": 20.0}, "cd": 0.12})
 	_add("chain", "Chain Letter", M, 2, 14, "Hits forward themselves to two more victims.", {"m": {"chain": 2}})
+	_add("hop", "Word of Mouth", M, 2, 12, "A shot flies on from whoever it hits to the next monster, up to 3 times, and hits just as hard. Rays, swings and statics stay where they are.", {"m": {"hop": 3}})
+	_add("credit", "Taking Credit", M, 3, 16, "A direct hit adds 20% of the damage of each of your other shots within 10 m, of up to ten of them. They keep theirs.", {"m": {"credit": 0.2}})
+	_add("call", "House Call", M, 2, 12, "Shots start right in front of the monster nearest to your aim, up to 40 m away. Out of a trigger, it is the one nearest to that.", {"m": {"fl": F_DOOR, "crit": 0.05}})
 	_add("split", "Mitosis", M, 2, 20, "Splits into three weaker copies on impact.", {"m": {"split": 3}})
 	_add("steal", "Blood Drive", M, 2, 16, "+35% damage. Heals you for 6% of damage dealt, up to 10% of your max HP a second.", {"m": {"steal": 0.06, "dmul": 1.35}})
 	_add("orbit", "Orbit", M, 1, 6, "Projectiles circle you instead. +60% lifetime.", {"m": {"fl": F_ORBIT, "lmul": 1.6, "pierce": 1}})
 	_add("spiral", "Corkscrew", M, 0, 2, "Spiral path. +5 damage.", {"m": {"fl": F_SPIRAL, "dmg": 5.0}})
 	_add("sine", "Zigzag", M, 0, 1, "Weaves side to side. +4 damage.", {"m": {"fl": F_SINE, "dmg": 4.0}, "cd": -0.02})
 	_add("boomr", "Return to Sender", M, 1, 6, "Projectiles come back to you.", {"m": {"fl": F_BOOMER, "pierce": 1, "lmul": 1.4}})
-	_add("accel", "Momentum", M, 0, 5, "Accelerates forever. Direct hits do 40% more for every second the shot has flown.", {"m": {"fl": F_ACCEL | F_FAR}})
-	_add("phase", "Noclip", M, 2, 12, "Passes through walls and terrain.", {"m": {"fl": F_PHASE}})
-	_add("t_fire", "Burnout", M, 1, 10, "Leaves a trail of fire.", {"m": {"tr": FIRE}})
-	_add("t_tox", "Slug Trail", M, 1, 8, "Leaves a trail of acid.", {"m": {"tr": TOX}})
-	_add("t_oil", "Leaky Tank", M, 0, 4, "Leaves a trail of oil. Now find a spark.", {"m": {"tr": OIL}})
+	_add("accel", "Momentum", M, 0, 5, "Accelerates forever. Direct hits do 40% more for every second the shot has flown.", {"m": {"fl": F_ACCEL | F_FAR, "n_accel": 1}})
+	_add("phase", "Noclip", M, 2, 12, "Passes through walls and terrain. +25% lifetime.", {"m": {"fl": F_PHASE, "lmul": 1.25}})
+	_add("t_fire", "Burnout", M, 1, 10, "Leaves a trail of fire. A second one makes any trail hurt more.", {"m": {"tr": FIRE, "n_trail": 1}})
+	_add("t_tox", "Slug Trail", M, 1, 8, "Leaves a trail of acid. A second one makes any trail hurt more.", {"m": {"tr": TOX, "n_trail": 1}})
+	_add("t_oil", "Leaky Tank", M, 0, 4, "Leaves a trail of oil. Now find a spark. A second one makes any trail hurt more.", {"m": {"tr": OIL, "n_trail": 1}})
 	_add("kb", "Rejection", M, 0, 3, "Huge knockback.", {"m": {"kb": 16.0, "dmg": 3.0}})
-	_add("quick", "Quick Hands", M, 0, 4, "Up to 0.12 s less cast delay. The shorter it already is, the less comes off.", {"cd": -0.12, "m": {}})
-	_add("rech", "Power Nap", M, 1, 8, "Up to 0.35 s less recharge. The shorter it already is, the less comes off.", {"rt": -0.35, "m": {}})
-	_add("mana", "Second Wind", M, 1, -30, "Refunds 30 mana.", {"m": {}, "cd": 0.1})
-	_add("critwet", "Dry Humour", M, 1, 6, "Always crits targets that were already wet.", {"m": {"fl": F_CRITWET}})
-	_add("critburn", "Kick Them While They're Hot", M, 1, 6, "Always crits targets that were already burning.", {"m": {"fl": F_CRITBURN}})
-	_add("critoil", "Grease Trap", M, 1, 6, "Always crits targets that were already oiled.", {"m": {"fl": F_CRITOIL}})
-	_add("critice", "Cold Case", M, 1, 6, "Always crits targets that were already chilled or frozen.", {"m": {"fl": F_CRITICE}})
-	_add("crittox", "Food Critic", M, 1, 6, "Always crits targets that were already poisoned.", {"m": {"fl": F_CRITTOX}})
+	_add("quick", "Quick Hands", M, 0, 4, "0.12 s less cast delay.", {"cd": -0.12, "m": {}})
+	_add("rech", "Power Nap", M, 1, 8, "0.35 s less recharge.", {"rt": -0.35, "m": {}})
+	_add("nowait", "No Small Talk", M, 2, 10, "This cast has no cast delay at all, whatever is in it.", {"nowait": true, "m": {}})
+	_add("rech2", "Cancelled Meeting", M, 2, 14, "0.9 s less recharge.", {"rt": -0.9, "m": {}})
+	_add("jitter", "Fifth Coffee", M, 1, 4, "0.06 s less cast delay and 0.2 s less recharge. 20 degrees more spread.", {"cd": -0.06, "rt": -0.2, "m": {"spread": 20.0}})
+	_add("mana", "Second Wind", M, 1, -30, "Adds 30 mana before the rest of the cast is paid for. What does not fit is lost after the cast.", {"m": {}, "cd": 0.1})
+	_add("critwet", "Dry Humour", M, 1, 6, "Always crits targets that were already wet. +10% critical chance.", {"m": {"fl": F_CRITWET, "crit": 0.1}})
+	_add("critburn", "Kick Them While They're Hot", M, 1, 6, "Always crits targets that were already burning. +10% critical chance.", {"m": {"fl": F_CRITBURN, "crit": 0.1}})
+	_add("critoil", "Grease Trap", M, 1, 6, "Always crits targets that were already oiled. +10% critical chance.", {"m": {"fl": F_CRITOIL, "crit": 0.1}})
+	_add("critice", "Cold Case", M, 1, 6, "Always crits targets that were already chilled or frozen. +10% critical chance.", {"m": {"fl": F_CRITICE, "crit": 0.1}})
+	_add("crittox", "Food Critic", M, 1, 6, "Always crits targets that were already poisoned. +10% critical chance.", {"m": {"fl": F_CRITTOX, "crit": 0.1}})
 	_add("blood", "Donate Plasma", M, 2, 0, "Costs 3 HP per cast. +70% damage.", {"m": {"dmul": 1.7, "fl": F_BLOOD, "blood": 1}})
 	_add("gold", "Pay to Win", M, 2, 4, "Every shot that does damage spends 2 coins for +34 of it. No coins, no bonus.", {"m": {"pay": 1}})
 	_add("chaos", "Mystery Flavour", M, 0, 3, "Random element each cast. +7 damage.", {"m": {"dmg": 7.0, "fl": F_CHAOS}})
 	_add("wxrep", "Weather Report", M, 1, 6, "+8 damage. Takes on the element of the weather around you: shock in a thunderstorm, ice in a blizzard.", {"m": {"dmg": 8.0, "fl": F_WX}})
 	_add("glass", "Unhinged", M, 3, 18, "+120% damage, spread +14.", {"m": {"dmul": 2.2, "spread": 14.0}, "cd": 0.08})
 	_add("omg", "Main Character", M, 4, 30, "+300% damage, 50% larger, homing. Every further one in the same shot adds 100% more than the one before.", {"m": {"dmul": 4.0, "size": 1.5, "home": 5.0, "star": 1}, "cd": 0.1})
-	_add("near", "In Your Face", M, 1, 6, "+70% damage to monsters within 5 m of you.", {"m": {"fl": F_NEAR}, "cd": 0.03})
+	_add("near", "In Your Face", M, 1, 6, "+70% damage to monsters within 5 m of you.", {"m": {"fl": F_NEAR, "n_near": 1}, "cd": 0.03})
 	_add("reach", "Selfie Stick", M, 1, 4, "Melee reaches 50% further.", {"m": {"reach": 0.5}})
-	_add("grease", "Elbow Grease", M, 1, 0, "Melee hits give back 8 mana, up to five times a second.", {"m": {"fl": F_GREASE}})
-	_add("punch", "Punch Card", M, 2, 8, "Every melee hit stamps the card: +8% melee damage per stamp for 3 s, up to 10 stamps.", {"m": {"fl": F_PUNCH}})
-	_add("follow", "Follow-Through", M, 2, 12, "Swings also send out a blade of air that does half the damage.", {"m": {"fl": F_GUST}, "cd": 0.05})
+	_add("grease", "Elbow Grease", M, 1, 0, "Melee hits give back 8 mana, up to five times a second.", {"m": {"fl": F_GREASE, "n_grease": 1}})
+	_add("punch", "Punch Card", M, 2, 8, "Every melee hit stamps the card: +8% melee damage per stamp for 3 s, up to 10 stamps.", {"m": {"fl": F_PUNCH, "n_punch": 1}})
+	_add("follow", "Follow-Through", M, 2, 12, "Swings also send out a blade of air that does half the damage.", {"m": {"fl": F_GUST, "n_gust": 1}, "cd": 0.05})
 	_add("rc_up", "Kickback", M, 0, 6, "+9 m/s recoil. Aim down to fly.", {"m": {"rec": 9.0}})
 	_add("rc_off", "Shock Absorber", M, 0, 2, "-9 m/s recoil and 4 degrees less spread.", {"m": {"rec": -9.0, "spread": -4.0}})
-	_add("rc_rev", "Reverse Gear", M, 1, 4, "Recoil pulls you toward your aim instead.", {"m": {"fl": F_REV}})
-	_add("rc_dmg", "Newton's Third Law", M, 2, 14, "+5% damage for every m/s of recoil.", {"m": {"fl": F_NEWTON}})
+	_add("rc_rev", "Reverse Gear", M, 1, 4, "Recoil pulls you toward your aim instead. +3 m/s of it.", {"m": {"fl": F_REV, "rec": 3.0}})
+	_add("rc_dmg", "Newton's Third Law", M, 2, 14, "+5% damage for every m/s of recoil.", {"m": {"fl": F_NEWTON, "n_newton": 1}})
 
 	# ---------------------------------------------------------------- multicasts
 	var X := T.MULTI
@@ -419,26 +411,27 @@ static func _build() -> void:
 
 	# ---------------------------------------------------------------- logic
 	var L := T.META
-	_add("dup2", "Copy-Paste", L, 2, 14, "Plays the next module twice, for the mana and time of one. A shot does 160% damage in all, a modifier counts in full each time. Several in a row add up. Takes no logic modules.", {"dup": 2, "gain": 0.6})
-	_add("dup3", "Reply All", L, 2, 24, "Plays the next module 3 times, for the mana and time of one. A shot does 220% damage in all, a modifier counts in full each time. Several in a row add up. Takes no logic modules.", {"dup": 3, "gain": 1.2})
-	_add("div4", "Mailing List", L, 3, 38, "Plays the next module 4 times, for the mana and time of one. A shot does 280% damage in all, a modifier counts in full each time. Several in a row add up. Takes no logic modules.", {"dup": 4, "gain": 1.8})
-	_add("div10", "Gone Viral", L, 4, 100, "Plays the next module 10 times, for the mana and time of one. A shot does 500% damage in all, a modifier counts in full each time. Several in a row add up. Takes no logic modules.", {"dup": 10, "gain": 4.0})
-	_add("add_t", "Add Trigger", L, 2, 7, "The next shot casts the group after it where it hits or runs out. Of several at once only the first does. One with a trigger of its own carries one group more. That group adds no cast delay.", {"trig": TRIG_HIT})
-	_add("add_tm", "Add Timer", L, 2, 8, "The next shot casts the group after it in 0.35 s. Of several at once only the first does. That group adds no cast delay.", {"trig": TRIG_TIMER})
-	_add("add_d", "Last Words", L, 2, 8, "The next shot casts the group after it when it is gone. Of several at once only the first does. That group adds no cast delay.", {"trig": TRIG_DEATH})
-	_add("alpha", "First Impression", L, 2, 14, "Copies the first module in this power. Takes no logic modules.", {"copy": "first"})
-	_add("gamma", "Last Laugh", L, 2, 14, "Copies the last module in this power. Takes no logic modules.", {"copy": "last"})
-	_add("tau", "Sneak Preview", L, 3, 30, "Copies the next two modules, which still play afterwards. Takes no logic modules.", {"copy": "next2", "cd": 0.1})
-	_add("zeta", "Neighbour's Wi-Fi", L, 1, 8, "Copies a random module from your other power. Takes no logic modules.", {"copy": "other"})
+	_add("dup2", "Copy-Paste", L, 2, 14, "Plays the next module twice, for the mana and time of one. A shot does 160% damage in all, a modifier counts in full each time. Several in a row add up. Repeats triggers and copiers too.", {"dup": 2, "gain": 0.6})
+	_add("dup3", "Reply All", L, 2, 24, "Plays the next module 3 times, for the mana and time of one. A shot does 220% damage in all, a modifier counts in full each time. Several in a row add up. Repeats triggers and copiers too.", {"dup": 3, "gain": 1.2})
+	_add("div4", "Mailing List", L, 3, 38, "Plays the next module 4 times, for the mana and time of one. A shot does 280% damage in all, a modifier counts in full each time. Several in a row add up. Repeats triggers and copiers too.", {"dup": 4, "gain": 1.8})
+	_add("div10", "Gone Viral", L, 4, 100, "Plays the next module 10 times, for the mana and time of one. A shot does 500% damage in all, a modifier counts in full each time. Several in a row add up. Repeats triggers and copiers too.", {"dup": 10, "gain": 4.0})
+	_add("add_t", "Add Trigger", L, 2, 7, "The next shot casts the group after it at everything it hits, or where it runs out. Of several at once only the first does. One with a trigger of its own goes by this one instead and carries one group more. That group adds no cast delay.", {"trig": TRIG_HIT})
+	_add("add_tm", "Add Timer", L, 2, 8, "The next shot casts the group after it in 0.35 s. Of several at once only the first does. One with a trigger of its own goes by this one instead and carries one group more. That group adds no cast delay.", {"trig": TRIG_TIMER})
+	_add("add_d", "Last Words", L, 2, 8, "The next shot casts the group after it when it is gone. Of several at once only the first does. One with a trigger of its own goes by this one instead and carries one group more. That group adds no cast delay.", {"trig": TRIG_DEATH})
+	_add("add_drip", "Breadcrumbs", L, 3, 24, "The next shot casts the group after it again and again while it flies: every 0.2 s, up to 10 times, at 35% damage. Of several at once only the first does. One with a trigger of its own goes by this one instead and carries one group more. That group adds no cast delay.", {"trig": TRIG_DRIP})
+	_add("alpha", "First Impression", L, 2, 14, "Copies the first module in this power. Copies logic too, but not what that logic copies.", {"copy": "first"})
+	_add("gamma", "Last Laugh", L, 2, 14, "Copies the last module in this power. Copies logic too, but not what that logic copies.", {"copy": "last"})
+	_add("tau", "Sneak Preview", L, 3, 30, "Copies the next two modules, which still play afterwards. Copies logic too, but not what that logic copies.", {"copy": "next2", "cd": 0.1})
+	_add("zeta", "Neighbour's Wi-Fi", L, 1, 8, "Copies a random module from your other power. Copies logic too, but not what that logic copies.", {"copy": "other"})
 	_add("mu", "The Works", L, 3, 40, "Copies every modifier in this power onto the next group.", {"copy": "mods", "cd": 0.15})
 	_add("phi", "Class Reunion", L, 3, 42, "Copies every shot in this power, all at once.", {"copy": "shots", "cd": 0.15})
 	_add("sigma", "Block Party", L, 2, 34, "Copies every static in this power, then casts the next group.", {"copy": "still", "cd": 0.15})
-	_add("omega", "Everything Everywhere", L, 4, 95, "Copies every module in this power, all at once. Takes no logic modules.", {"copy": "all", "cd": 0.4})
-	_add("echo", "Echo", L, 3, 45, "Repeats everything this cast has played so far, then casts the next group. Takes no logic modules.", {"copy": "hand", "rt": 0.25})
-	_add("rand", "Random Pick", L, 1, 10, "Copies a random module from this power. Takes no logic modules.", {"copy": "rand"})
-	_add("rand3", "Same Again", L, 2, 22, "Copies one random module from this power 3 times. Takes no logic modules.", {"copy": "rand_same"})
-	_add("randx", "Lucky Dip", L, 2, 18, "Copies 3 random modules from this power. Takes no logic modules.", {"copy": "rand_mix"})
-	_add("refresh", "Refresh", L, 3, 20, "Puts every module back and starts the row over, without the recharge. What stands behind it never plays. Works once per cast, up to 12 times a second.", {"refresh": true})
+	_add("omega", "Everything Everywhere", L, 4, 95, "Copies every module in this power, all at once. Copies logic too, but not what that logic copies.", {"copy": "all", "cd": 0.4})
+	_add("echo", "Echo", L, 3, 45, "Repeats everything this cast has played so far, then casts the next group. Copies logic too, but not what that logic copies.", {"copy": "hand", "rt": 0.25})
+	_add("rand", "Random Pick", L, 1, 10, "Copies a random module from this power. Copies logic too, but not what that logic copies.", {"copy": "rand"})
+	_add("rand3", "Same Again", L, 2, 22, "Copies one random module from this power 3 times. Copies logic too, but not what that logic copies.", {"copy": "rand_same"})
+	_add("randx", "Lucky Dip", L, 2, 18, "Copies 3 random modules from this power. Copies logic too, but not what that logic copies.", {"copy": "rand_mix"})
+	_add("refresh", "Refresh", L, 3, 20, "Puts every module back and starts the row over, without the recharge. What stands behind it only plays when something copies it. Works once per cast.", {"refresh": true})
 	_add("if_low", "If: Low HP", L, 1, 0, "The next group only fires below 50% HP.", {"cond": "low"})
 	_add("if_air", "If: Airborne", L, 1, 0, "The next group only fires while you are in the air.", {"cond": "air"})
 	_add("if_mob", "If: Surrounded", L, 1, 0, "The next group only fires with 3 or more monsters within 18 m.", {"cond": "mob"})
@@ -476,6 +469,7 @@ static func _build() -> void:
 	_add("p_glow", "Glow Stick", S, 1, 0, "You light up the dark around you, much further than usual.", {"pas": {"glow": 1.0}})
 	_add("p_fins", "Office Flippers", S, 1, 0, "Swim 60% faster, and your air lasts 60% longer.", {"pas": {"fins": 0.6}})
 	_add("p_dash", "Espresso", S, 2, 0, "Dash recharges 40% faster.", {"pas": {"dash": 0.4}})
+	_add("p_loop", "Revolving Door", S, 2, 0, "The row goes round: a module that wants more than is left to its right goes on from the start, once per cast. The recharge follows right after.", {"pas": {"loop": 1.0}})
 	_add("p_crit", "Horoscope", S, 2, 0, "+10% crit on everything. The stars insist.", {"pas": {"crit": 0.1}})
 
 static func _x(a: Dictionary, b: Dictionary) -> Dictionary:
@@ -487,19 +481,28 @@ static func _x(a: Dictionary, b: Dictionary) -> Dictionary:
 ## A type is a kind and a grade ("Patient Talent"). Its base attributes are fixed; every drop then
 ## rolls its own offsets around them, so two of the same type are rarely the same.
 const POT_KINDS := [
-	{"n": "Rapid", "d": "Fires fast and sprays a little. Not much room for modules.", "delay": 0.45, "rech": 0.8, "mana": 0.9, "regen": 1.1, "cap": -1, "spread": 3.0},
-	{"n": "Patient", "d": "Slow to act, with plenty of mana for heavy modules.", "delay": 1.5, "rech": 1.2, "mana": 1.7, "regen": 1.4, "cap": 2, "spread": -2.0},
-	{"n": "Deep", "d": "The biggest pool of mana there is. It takes its time to refill.", "delay": 1.1, "rech": 1.0, "mana": 2.0, "regen": 1.05, "cap": 1, "spread": 0.0},
-	{"n": "Restless", "d": "Barely stops to recharge. A small pool that refills quickly.", "delay": 0.8, "rech": 0.35, "mana": 0.8, "regen": 1.5, "cap": -1, "spread": 2.0},
-	{"n": "Vast", "d": "Room for far more modules, at the price of a long recharge.", "delay": 1.2, "rech": 1.7, "mana": 1.3, "regen": 1.4, "cap": 5, "spread": 1.0},
-	{"n": "Precise", "d": "Pulls every shot into a tight line.", "delay": 0.95, "rech": 0.95, "mana": 1.0, "regen": 1.15, "cap": 0, "spread": -8.0},
+	{"n": "Rapid", "d": "Hardly any cast delay. Shots spray, and the pool is small.", "delay": 0.3, "rech": 1.0, "mana": 0.75, "regen": 1.2, "cap": -1, "spread": 6.0, "speed": 1.1},
+	{"n": "Patient", "d": "Slow to act, with plenty of mana for heavy modules.", "delay": 1.9, "rech": 1.2, "mana": 2.0, "regen": 1.3, "cap": 2, "spread": -3.0, "speed": 0.85},
+	{"n": "Deep", "d": "An enormous pool of mana that takes ages to refill.", "delay": 1.0, "rech": 1.0, "mana": 3.4, "regen": 0.45, "cap": 1, "spread": 0.0},
+	{"n": "Restless", "d": "Barely recharges. A tiny pool that refills in no time.", "delay": 0.8, "rech": 0.2, "mana": 0.55, "regen": 2.2, "cap": -1, "spread": 2.0},
+	{"n": "Vast", "d": "Room for far more modules, at the price of a long recharge.", "delay": 1.2, "rech": 2.2, "mana": 1.4, "regen": 1.4, "cap": 7, "spread": 1.0},
+	{"n": "Precise", "d": "Fast shots in a tight line.", "delay": 1.05, "rech": 0.95, "mana": 1.0, "regen": 1.15, "cap": 0, "spread": -12.0, "speed": 1.6},
 	{"n": "Balanced", "d": "A little better than average at everything.", "delay": 0.9, "rech": 0.9, "mana": 1.1, "regen": 1.25, "cap": 1, "spread": 0.0},
-	{"n": "Chaotic", "d": "Plays its modules in random order, and is stronger for it.", "shuffle": true, "q": 1.3, "delay": 0.95, "rech": 0.95, "mana": 1.25, "regen": 1.2, "cap": 3, "spread": -0.5},
+	{"n": "Chaotic", "d": "Every number is a gamble, and some of them are wild.", "q": 1.05, "delay": 0.95, "rech": 0.95, "mana": 1.05, "regen": 1.05, "cap": 0, "spread": 0.0},
+	{"n": "Crowded", "d": "Casts several modules at once, then takes its time.", "casts": [2, 2, 3, 3, 4], "delay": 1.1, "rech": 1.15, "mana": 1.4, "regen": 1.35, "cap": 1, "spread": 3.0},
+	{"n": "Gifted", "d": "Always casts a module of its own, free of mana and without a slot.", "delay": 1.0, "rech": 1.0, "mana": 0.95, "regen": 1.05, "cap": -1, "spread": 0.0},
 ]
 const CHAOTIC := 7
-const POT_ROLL := {"delay": 0.2, "rech": 0.2, "mana": 0.15, "regen": 0.15}      # how far a drop strays from its type, as a share
-const POT_ROLL_FLAT := {"cap": 1, "spread": 2.0}                                # and in plain numbers
-const POT_ALWAYS := ["spark", "m_fire", "m_ice", "m_zap", "home", "bounce", "crit", "big", "pierce", "dmg", "steal", "chain"]
+const CROWDED := 8
+const GIFTED := 9
+const LONGER := 0.5            # more cast delay for every module more per cast
+## How far a drop strays from its type: the lowest and the highest share of it, and for slots and spread what is taken off and added.
+const POT_ROLL := {"delay": [0.7, 1.3], "rech": [0.7, 1.3], "mana": [0.75, 1.25], "regen": [0.75, 1.25], "speed": [0.85, 1.15], "cap": [-2, 2], "spread": [-3.0, 3.0]}
+const POT_WILD := {"delay": [0.3, 1.6], "rech": [0.2, 1.8], "mana": [0.4, 2.2], "regen": [0.4, 2.0], "speed": [0.5, 2.0], "cap": [-3, 6], "spread": [-12.0, 10.0]}      # a Chaotic one
+const POT_FIRST := {"delay": [0.8, 1.2], "rech": [0.8, 1.2], "mana": [0.85, 1.15], "regen": [0.85, 1.15], "speed": [1.0, 1.0], "cap": [-1, 1], "spread": [-2.0, 2.0]}      # the two everybody starts with
+## What a potential can be born with: a few mild modifiers, the same for every rarity. No shots, nothing that makes a build much stronger by itself, and
+## nothing that saves time or gives mana, for it would do so for free, for ever.
+const POT_ALWAYS := ["m_fire", "m_ice", "m_zap", "m_tox", "m_wet", "bounce", "home", "fast", "big", "kb", "crit", "accel", "spiral", "long"]
 const POT_NOUN := ["Hunch", "Talent", "Calling", "Obsession", "Destiny"]
 const AFFIX := [
 	{"k": "fire", "t": "+30% fire damage"}, {"k": "ice", "t": "+30% ice damage"}, {"k": "zap", "t": "+30% shock damage"},
@@ -507,35 +510,44 @@ const AFFIX := [
 	{"k": "speed", "t": "+30% projectile speed"}, {"k": "save", "t": "15% chance to refund mana"},
 ]
 
-static func pot_base(kind: int, rar: int) -> Dictionary:
-	## The attributes every potential of this type starts from.
-	var k: Dictionary = POT_KINDS[kind]; var q: float = (1.125 + rar * 0.42) * k.get("q", 1.0)
-	return {"name": "%s %s" % [k.n, POT_NOUN[rar]], "rar": rar, "shuffle": k.get("shuffle", false), "casts": 1,
-		"delay": snappedf(clampf(0.145 * k.delay / sqrt(q), 0.02, 1.0), 0.01), "rech": snappedf(clampf(0.34 * k.rech / sqrt(q), 0.05, 3.0), 0.01),
+static func pot_base(kind: int, rar: int, shuffle := false, casts := 0) -> Dictionary:
+	## The attributes every potential of this type starts from. One that shuffles is stronger for it, and one that casts more at once takes longer.
+	var k: Dictionary = POT_KINDS[kind]; var q: float = (1.125 + rar * 0.42) * k.get("q", 1.0) * (1.3 if shuffle else 1.0); var own: int = k.casts[rar] if k.has("casts") else 1
+	if casts == 0: casts = own
+	return {"name": "%s %s" % [k.n, POT_NOUN[rar]], "rar": rar, "shuffle": shuffle, "casts": casts,
+		"delay": snappedf(clampf(0.145 * k.delay / sqrt(q) * (1.0 + LONGER * (casts - 1)), 0.02, 2.0), 0.01), "rech": snappedf(clampf(0.34 * k.rech / sqrt(q), 0.05, 3.0), 0.01),
 		"mana": int(snappedf(120.0 * k.mana * q, 5.0)), "regen": roundi(40.0 * k.regen * q * (1.0 + 0.08 * rar)),
-		"cap": clampi(int(4 + rar * 1.9 + k.cap), 2, 17), "spread": k.spread + 1.0, "always": "", "affix": {}, "v": 2}
+		"cap": clampi(int(4 + rar * 1.9 + k.cap + (2 if shuffle else 0)), 2, 24), "spread": k.spread + 1.0, "speed": k.get("speed", 1.0), "always": "", "affix": {}, "v": 2}
 
 static func pot_range(b: Dictionary, a: String) -> Array:
 	## Lowest and highest value a drop of this type can have.
-	if POT_ROLL.has(a):
-		var lo: float = b[a] * (1.0 - POT_ROLL[a]); var hi: float = b[a] * (1.0 + POT_ROLL[a])
-		return [roundi(lo), roundi(hi)] if b[a] is int else [maxf(snappedf(lo, 0.01), 0.01), snappedf(hi, 0.01)]
-	if a == "cap": return [maxi(b.cap - 1, 2), b.cap + 1]
-	return [b[a] - POT_ROLL_FLAT[a], b[a] + POT_ROLL_FLAT[a]]
+	var r: Array = (POT_WILD if str(b.name).begins_with("Chaotic ") else (POT_ROLL if str(b.name).get_slice(" ", 1) in POT_NOUN else POT_FIRST))[a]
+	if a == "cap": return [maxi(b.cap + r[0], 2), b.cap + r[1]]
+	if a == "spread": return [b.spread + r[0], b.spread + r[1]]
+	var lo: float = b[a] * r[0]; var hi: float = b[a] * r[1]
+	return [roundi(lo), roundi(hi)] if b[a] is int else [maxf(snappedf(lo, 0.01), 0.01), snappedf(hi, 0.01)]
 
-static func pot_odds(rar: int) -> Dictionary: return {"casts": 0.14 + rar * 0.05, "always": 0.12 + rar * 0.08 if rar >= 2 else 0.0, "affix": 0.2 + rar * 0.18}
+static func pot_odds(kind: int, rar: int) -> Dictionary:
+	## How often a drop shuffles, casts more at once than its type, always casts something, has a bonus, and has shots at about half or twice the speed.
+	return {"shuffle": 1.0 if kind == CHAOTIC else 0.36 - rar * 0.05, "casts": 0.35 if kind == CROWDED else 0.18 + rar * 0.05, "always": 1.0 if kind == GIFTED else 0.04, "affix": 0.2 + rar * 0.18, "speed": 0.1}
 
 static func roll_type(rng: RandomNumberGenerator, kind: int, rar: int) -> Dictionary:
-	var p := pot_base(kind, rar); var odds := pot_odds(rar)
-	for a in ["delay", "rech", "mana", "regen", "cap", "spread"]: _stray(rng, p, a)
-	if rng.randf() < odds.casts: p.casts = 2 + (1 if rng.randf() < 0.25 else 0)
-	if rng.randf() < odds.always: p.always = POT_ALWAYS[rng.randi() % POT_ALWAYS.size()]
+	var odds := pot_odds(kind, rar); var shuffle: bool = rng.randf() < odds.shuffle; var casts := pot_base(kind, rar).casts as int
+	if rng.randf() < odds.casts: casts += 1 if kind == CROWDED else [1, 1, 1, 1, 1, 1, 2, 2, 2, 3][rng.randi() % 10]
+	var p := pot_base(kind, rar, shuffle, casts)
+	for a in ["delay", "rech", "mana", "regen", "cap", "spread", "speed"]: _stray(rng, p, a)
+	if rng.randf() < odds.speed: p.speed = snappedf(rng.randf_range(0.45, 0.6) if rng.randf() < 0.5 else rng.randf_range(1.7, 2.2), 0.05)
+	if rng.randf() < odds.always: p.always = roll_always(rng)
+	if kind == GIFTED and rar >= 3:
+		var two: String = p.always; while two == p.always: two = roll_always(rng)
+		p["also"] = [two]
 	if rng.randf() < odds.affix: p.affix = AFFIX[rng.randi() % AFFIX.size()]
 	return p
+static func roll_always(rng: RandomNumberGenerator) -> String: return POT_ALWAYS[rng.randi() % POT_ALWAYS.size()]
 
 static func roll_potential(rng: RandomNumberGenerator, tier: float) -> Dictionary:
 	var rar := pick_weighted(rng, [maxf(0.6 - tier * 0.12, 0.02), 0.6, 0.22 + tier * 0.08, 0.05 + tier * 0.06, 0.005 + tier * 0.025])
-	return roll_type(rng, CHAOTIC if rng.randf() < 0.32 - rar * 0.05 else rng.randi() % CHAOTIC, rar)
+	return roll_type(rng, rng.randi() % POT_KINDS.size(), rar)
 
 const CHARGE := 0.25            # of its first mana and regeneration, for every time it was made stronger
 static func charge(p: Dictionary) -> void:
@@ -596,11 +608,12 @@ static func roll_starter(rng: RandomNumberGenerator, right: bool) -> Dictionary:
 static func _stray(rng: RandomNumberGenerator, p: Dictionary, a: String) -> void:
 	var r := pot_range(p, a)
 	if a == "spread": p[a] = snappedf(rng.randf_range(r[0], r[1]), 0.5)
+	elif a == "speed": p[a] = clampf(snappedf(rng.randf_range(r[0], r[1]), 0.05), r[0], r[1])
 	elif p[a] is int: p[a] = rng.randi_range(r[0], r[1])
 	else: p[a] = clampf(snappedf(rng.randf_range(r[0], r[1]), 0.01), r[0], r[1])
 
 static func starter_potential(right: bool) -> Dictionary:
 	## The base of the two everyone starts with.
 	if right:
-		return {"name": "Bad Temper", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.18, "rech": 0.45, "mana": 90, "regen": 26, "cap": 3, "spread": 0.0, "always": "", "affix": {}, "v": 2}
-	return {"name": "Latent Spark", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.08, "rech": 0.22, "mana": 110, "regen": 42, "cap": 5, "spread": 1.0, "always": "", "affix": {}, "v": 2}
+		return {"name": "Bad Temper", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.18, "rech": 0.45, "mana": 90, "regen": 26, "cap": 3, "spread": 0.0, "speed": 1.0, "always": "", "affix": {}, "v": 2}
+	return {"name": "Latent Spark", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.08, "rech": 0.22, "mana": 110, "regen": 42, "cap": 5, "spread": 1.0, "speed": 1.0, "always": "", "affix": {}, "v": 2}

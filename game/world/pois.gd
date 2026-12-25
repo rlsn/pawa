@@ -251,7 +251,7 @@ func it_name(it) -> String:
 	return Loc.t(Mods.get_mod(it.substr(2)).name if it.begins_with("m:") else info(it)[0])
 
 func it_desc(it) -> String:
-	if it is Dictionary: var p: Dictionary = it.pot; return Loc.f("{0} slots   {1} s delay   {2} s recharge   {3} mana", [p.cap, "%.2f" % p.delay, "%.2f" % p.rech, p.mana]) + ("   " + Loc.t("Shuffle") if p.shuffle else "")
+	if it is Dictionary: var p: Dictionary = it.pot; return Loc.f("{0} slots   {1} s delay   {2} s recharge   {3} mana", [p.cap, "%.2f" % p.delay, "%.2f" % p.rech, p.mana]) + ("   " + Loc.t("Per cast") + " %d" % p.casts if p.casts > 1 else "") + ("   " + Loc.f("Always casts {0}", [BuildUi._gifts(p)]) if not Mods.gifts(p).is_empty() else "") + "   " + Loc.t("Shuffle") + ": " + (Loc.t("Yes") if p.shuffle else Loc.t("No"))
 	return Loc.t(Mods.get_mod(it.substr(2)).desc if it.begins_with("m:") else info(it)[1])
 
 # ------------------------------------------------------------------ interaction
@@ -319,6 +319,7 @@ func _prompt(id: int, d: Dictionary) -> String:
 			if Game.boss: return Loc.f("{0} is being fought right now. One at a time.", [Loc.t(Geo.BOSS_NAME[Game.boss.type])])
 			if d.boss == "algorithm" and Game.lift_open(): return Loc.t("Take the lift to the endless waves")
 			if Game.boss_locked(d.boss): return Loc.f("THE ALGORITHM ignores you. Defeat other bosses first: {0} of {1}", [Game.tier(), Game.to_wake()])
+			if Game.bosses_down.has(d.boss): return Loc.f("{0} is defeated and will not come back", [Loc.t(Geo.BOSS_NAME[d.boss])])
 			return Loc.f("Challenge {0}", [Loc.t(Geo.BOSS_NAME[d.boss])])
 	return ""
 
@@ -330,6 +331,7 @@ func _gacha_cost(p: Vector3) -> int: return Asc.cost(Loot.gacha_cost(lvl(p)))
 func use() -> void:
 	if near.is_empty(): Waves.I.ready(); return
 	if near.has("buy"):
+		if not Game.can_hold(near.buy.it): Game.bag_full(); return
 		var sd: int = stock[near.shop].seed
 		if _pay("s%d.%d.%d" % [near.shop, near.k, sd], near.buy.price): Net.to_host("buy", [near.shop, near.k, sd])
 		return
@@ -350,7 +352,7 @@ func use() -> void:
 		"station": Game.ui.open_map(true)
 		"beacon":
 			if d.boss == "algorithm" and Game.lift_open() and not Game.boss: Game.ui.show_lift(); return
-			if Game.boss or Game.boss_locked(d.boss): Sfx.play("deny", -4.0); return
+			if Game.boss or Game.boss_locked(d.boss) or Game.bosses_down.has(d.boss): Sfx.play("deny", -4.0); return
 			Net.to_host("summon", [id])
 
 func _gacha(d: Dictionary) -> void:
@@ -425,4 +427,5 @@ func _run_arcades(dt: float) -> void:
 func _on_summon(_from: int, a: Array) -> void:
 	if not Net.is_host or Enemies.I.boss: return
 	var d: Dictionary = nodes[a[0]].d
+	if Game.bosses_down.has(d.boss): return      # each one falls once in a world
 	Enemies.I.spawn("boss:" + d.boss, d.p + Vector3(0, 0, 8 if d.boss != "gridlock" else 20), lvl(d.p))

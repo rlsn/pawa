@@ -44,7 +44,7 @@ func _ready() -> void:
 				r.rotation.y = PI - 0.4 if page < 2 else 0.5; row.append(r)
 			c.look_at_from_position(Vector3(0, 2.7, 11.6), Vector3(0, 2.5, 0)); await wait(0.3); await snap(); for r in row: r.queue_free()
 		finish(); return
-	if scene in ["maps", "newgame", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin", "worldhost", "worldjoin", "deephost", "deepjoin", "lifthost", "liftjoin", "wavehost", "wavejoin", "naphost", "napjoin", "endless"]: await call("s_" + scene); finish(); return
+	if scene in ["maps", "newgame", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin", "worldhost", "worldjoin", "deephost", "deepjoin", "lifthost", "liftjoin", "wavehost", "wavejoin", "endless", "onelife", "boardhost", "boardjoin", "naphost", "napjoin"]: await call("s_" + scene); finish(); return
 	if scene == "roofs":
 		var m := get_parent(); m.ui.menu.visible = false; m.set_process(false); m.hero.rotation.y = 0.5
 		# where could the hero stand? A flat roof, room for the camera behind, a skyline ahead (-z, a little to the left)
@@ -634,7 +634,7 @@ func s_duel() -> void:
 	for i in OS.get_environment("PAWA_LINES").split(",", false):
 		var q: Dictionary = JSON.parse_string(l[int(i)].trim_prefix("BUILD ")); var near: bool = ["melee", "hybrid", "mobility"].any(func(k): return q.skill.begins_with(k))
 		for sd in maxi(int(OS.get_environment("PAWA_SEEDS")), 1):
-			seed(sd * 77 + 5); Enemies.I.rng.seed = sd * 77 + 5; Game.hearts = int(q.hearts); var lv := _floor_of(q) if q.f > 1 else int(q.lv); if q.f <= 1: Floors.clear(); Game.ups = {}; Game.own = {}
+			seed(sd * 77 + 5); Enemies.I.rng.seed = sd * 77 + 5; Game.hearts = int(q.hearts); var lv := _floor_of(q) if q.f > 1 else int(q.lv); if q.f <= 1: Floors.clear(); Game.own = {}
 			Weather.I.change(ar.b, "clear", 900.0); Enemies.I.clear(); Combat.I.clear(); go(ar.p.x, ar.p.y + 13.0, 1.0)
 			for k in 2: Game.powers[k] = Power.new(q.ps[k][0], q.ps[k][1])
 			Game._regrow(); Game.recompute(); Game.touch(); P.god = false; P.hp = P.max_hp; var said := 0.0; for p in Game.powers: said += p.sustained().dmg
@@ -655,8 +655,7 @@ func s_duel() -> void:
 
 func _floor_of(q: Dictionary) -> int:
 	## A build out of tools/climb.gd: the last boss of the map, as strong as the boss of its wave.
-	Floors.sealing = OS.get_environment("PAWA_SEALS") != "0"; Floors.put([maxi(int(q.f), Floors.wave_at(Floors.FIRST) + 4), Array(OS.get_environment("PAWA_RULES").split(",", false)), ""]); Game.ups = {}; Game.own = q.own
-	for id in q.ups: Game.ups[id] = int(q.ups[id])
+	Floors.sealing = OS.get_environment("PAWA_SEALS") != "0"; Floors.put([maxi(int(q.f), Floors.wave_at(Floors.FIRST) + 4), Array(OS.get_environment("PAWA_RULES").split(",", false)), ""]); Game.own = q.own
 	return int(Floors.level())
 func _as(f: int) -> int: return Floors.wave_at(_end(f)) + 4      # the wave that is as hard as the last boss of a floor was (tools/climb.gd still counts in floors)
 func _end(f: int) -> float: return 10.0 if f <= 1 else Floors.FIRST + Floors.STEP * (f - 1)
@@ -834,7 +833,7 @@ func s_crowd() -> void:
 	fx._process(0.15); check("old numbers are forgotten (%d kept)" % fx.sums.size(), fx.sums.size() <= 150); fx.numbers.clear()
 
 func s_stress() -> void:
-	## PAWA_TALL=100: the same on that floor, with every module upgraded that often, a merger in each and monsters that split. PAWA_RULES=cover,habit: other rules.
+	## PAWA_TALL=100: the same on that floor, with mergers in every module and monsters that split. PAWA_RULES=cover,habit: other rules.
 	## With PAWA_BUILDS=<file> --r=<line> as well: a build out of tools/climb.gd instead, both hands.
 	Enemies.I.paused = true; go(-40, 330); P.god = true; var b0 := 0.0; var tall := int(OS.get_environment("PAWA_TALL"))
 	var ru := OS.get_environment("PAWA_RULES"); if tall > 1: Floors.put([_as(tall), Array(ru.split(",")) if ru != "" else ["split", "many", "hot", "bang"], ""])
@@ -847,7 +846,7 @@ func s_stress() -> void:
 		for i in 2: Game.powers[i] = Power.new(q.ps[i][0], q.ps[i][1])
 		Game._regrow(); Game.touch(); P.bot = {"fire0": true, "fire1": true}
 	elif tall > 1:
-		for id in Game.powers[0].slots: if id != "": Game.ups[id] = tall; Game.own[id] = ["chain", "split", "bounce"].filter(func(k): return Mods.can_merge(id, k)).slice(0, 2)
+		for id in Game.powers[0].slots: if id != "": Game.own[id] = ["chain", "split", "bounce"].filter(func(k): return Mods.can_merge(id, k)).slice(0, 2)
 		Game._regrow(); Game.touch()
 	var worst := 0.0; var pk := 0; var t := 0.0; var ph := 0.0; var pr := 0.0; var t1 := 0
 	P.bot = {"fire0": true, "fire1": OS.get_environment("PAWA_BUILDS") != ""}
@@ -901,17 +900,48 @@ func s_endless() -> void:
 		if w > 1: W.s.t = 0.3
 		check("  the next one comes by itself", await _until(func(): return Floors.wave == w + 1 and W.s.ph == "fight", 14.0))
 	check("never the same place twice in a row", range(3).all(func(i): return seen_b[i] != seen_b[i + 1])); check("the fifth is a boss, in its arena", W.s.boss == Geo.ARENAS[0].boss and P.global_position.distance_to(W.s.c) < W.s.r); check("it turns up", await _until(func(): return Game.boss != null)); await wait(2.6); await snap()
-	# beaten: everybody is down for a moment
-	P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; var inv := str(Game.inv); gold = Game.gold; P.hurt(1e6, 0, Vector3.ZERO, null); await wait(0.3); check("down, and nobody gets up alone", P.down); await wait(1.0); await snap()
-	check("back to town, at the first of the five", await _until(func(): return W.resting(), 8.0) and Floors.wave == 1 and W.s.lost and not P.down and P.hp > 1.0); check("with everything you had", str(Game.inv) == inv and Game.gold >= gold); check("and the boss is gone", Game.boss == null); P.god = true; await wait(0.8); await snap()
-	W.ready(); await wait(0.4); check("the same wave again", W.s.ph == "fight" and Floors.wave == 1); Game.drops.clear(); gold = Game.gold
-	check("  it is over", await _until(func(): _shoo(); return W.s.ph != "fight", 30.0)); check("  without another prize", Game.drops.items.is_empty() and Game.gold == gold)
-	for w in range(2, 5): W.s.t = minf(W.s.t, 0.3); await _until(func(): return Floors.wave == w and W.s.ph == "fight", 14.0); await _through()
-	check("the boss again", await _until(func(): return Game.boss != null, 20.0)); await wait(0.5); Game.owed = 0; Game.boss.take(1e9, 0, Vector3.ZERO, 1); check("it falls: a break, and a choice", await _until(func(): return W.s.ph == "break") and Game.owed == 1); await wait(4.5); await snap(); Game.owed = 0; Game.ui.over.visible = false; Game.ui.close_all()
-	check("then town, and wave 6 is next", await _until(func(): return W.resting(), 20.0) and Floors.wave == 6 and W.s.b == Geo.arena(Geo.ARENAS[0].boss).b); check("the record is written down", Game.top == 6 and Game.record == 6)
+	Game.owed = 0; Game.boss.take(1e9, 0, Vector3.ZERO, 1); check("it falls: a break, and a choice", await _until(func(): return W.s.ph == "break") and Game.owed == 1); await wait(4.5); await snap(); Game.owed = 0; Game.ui.over.visible = false; Game.ui.close_all(); W.s.t = minf(W.s.t, 0.5)
+	check("then town, and wave 6 is next", await _until(func(): return W.resting(), 20.0) and Floors.wave == 6 and W.s.b == Geo.arena(Geo.ARENAS[0].boss).b); check("the record is written down", Game.top == 6 and Game.record == 6); Game.ui.over.visible = false; Game.ui.close_all()
 	# what is written down
-	W.ready(); await wait(0.4); Game.save(); var w0 := Game.world; m.to_title(); await wait(0.3); check("nothing goes on in the title", not W.on()); Game.open_world(w0); m.start("solo", ""); await wait(0.6); P = Game.player; P.god = true; P.bot = {"x": false}
-	check("loaded: wave 6, in town", Floors.wave == 6 and W.resting() and Game.asc == 10 and Game.top == 6 and W.paid == 5); check("the map game has none of this", true); await wait(0.3); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var again := func(): Game.save(); var id := Game.world; m.to_title(); await wait(0.3); check("nothing goes on in the title", not W.on()); Game.open_world(id); m.start("solo", ""); await wait(0.6); P = Game.player; P.god = true; P.bot = {"x": false}
+	W.s.t = 60.0; await again.call(); check("loaded: wave 6, in town", Floors.wave == 6 and W.resting() and Game.asc == 10 and Game.top == 6 and W.paid == 5)
+	W.ready(); await wait(0.6); P.hp = P.max_hp * 0.3; await again.call(); check("left in the middle of a wave: it starts again, and so does your trouble (%.0f of %.0f HP)" % [P.hp, P.max_hp], Floors.wave == 6 and W.s.ph == "fight" and P.hp < P.max_hp * 0.6)
+	check("its prize", await _through() and W.s.ph == "break"); P.hp = P.max_hp * 0.5; await again.call(); check("left between two waves: the next one, and no free night in town", Floors.wave == 7 and W.s.ph == "fight" and P.hp < P.max_hp * 0.8); await snap()
+
+func s_onelife() -> void:
+	## The end of the endless waves: everybody down, a last look at it, and nothing to go back to. And ways around it that do not work.
+	var m := get_parent(); var W := Waves.I; var o: OverUi = Game.ui.over; m.ui.menu._side("new"); m.ui.menu.lobby.level = 10; await wait(0.6); await snap(); Game.new_game(10); m.start("solo", ""); await wait(0.3); P = Game.player; P.bot = {"x": false}; P.god = true; Game.stats.time = 500.0; Game.save(); var id := Game.world
+	check("in good health", P.hp > P.max_hp - 0.5); check("a run that counts, saved", Game.run.ok and Game.run.from == 1 and Game.worlds.all[id].kept); W.ready(); await _until(func(): return W.s.ph == "fight"); await wait(1.0); Game.owed = 1
+	P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); await wait(0.3); check("down, and it is written down at once", P.down and Game.worlds.all[id].p.run.get("over", false)); await snap()
+	m.to_title(); await wait(0.3); Game.open_world(id); m.start("solo", ""); check("leaving now does not help", await _until(func(): return o.visible and o.kind == "fallen", 6.0)); P = Game.player; await wait(1.6); await snap()
+	check("the save is gone", not Game.worlds.all.has(id) and not FileAccess.file_exists(Game.worlds.dir + id + ".json") and Game.world == ""); check("without a server it does not count", Board.I.state == "none" and Board.mine.due.is_empty()); check("no perk comes in between", o.kind == "fallen" and o.visible and Game.owed == 0)
+	Game.save(); check("nothing writes it again", Game.worlds.all.is_empty()); o._press(o._hit("fagain")); check("start over: wave 1, and nothing of before", await _until(func(): return W.resting(), 6.0) and Floors.wave == 1 and not o.visible and Game.stats.kills == 0 and Game.stats.time < 20.0 and Game.world != id and Game.run.t < 5.0 and not Game.run.has("over"))
+	# a save from before there was one life
+	P = Game.player; P.god = true; P.bot = {"x": false}; Game.stats.time = 500.0; Game.save(); id = Game.world; Game.worlds.all[id].p.erase("run"); m.to_title.call_deferred(); await wait(0.4); Game.worlds.all[id].p.erase("run"); Game.open_world(id); m.start("solo", ""); await wait(0.3); P = Game.player; P.bot = {"x": false}; await wait(0.3); check("an old run goes on, but does not count", W.on() and not Game.run.is_empty() and not Game.run.ok)
+	P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); check("and has one life too", await _until(func(): return o.visible and o.kind == "fallen", 8.0) and Board.I.state == "old"); await wait(1.2)
+	o._press(o._hit("fback")); await wait(0.5); check("back to the title, with nothing left of it", not Game.playing and m.ui.in_title() and Game.perks.is_empty() and Game.worlds.all.is_empty())
+
+func s_boardhost() -> void:
+	## Pairs with s_boardjoin: two friends fall in the first wave, and the Pawaboard has both of them with what they carried.
+	var m := get_parent(); var W := Waves.I; Board.loud = true; DirAccess.remove_absolute(code_file()); m.ui.menu.lobby.level = 10; m.ui.menu.name_in.text = "Hosty"; m.ui.go("host", ""); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; check("a ticket for the run", await _until(func(): return Game.run.tok != "")); var tok: String = Game.run.tok; Game.powers[0].set_slots(["dmg", "spark", "fire"]); Game.own = {"spark": ["home"]}; Game.perks = ["cardio", "umbrella"]; Game._regrow(); Game.recompute(); Game.touch()
+	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 25.0)); W.ready(); await _until(func(): return Game.puppets.values()[0].down, 25.0)
+	check("one is down, the wave goes on", W.s.ph == "fight" and not Game.ui.over.visible); await wait(4.0); check("for as long as the other one stands", W.s.ph == "fight"); Game.powers[1].set_slots(["nade"]); Game.touch(); P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null)
+	var o: OverUi = Game.ui.over; check("both down: the run is over", await _until(func(): return o.visible and o.kind == "fallen", 8.0)); check("sent, and it is number 1", await _until(func(): return Board.I.state == "done", 15.0) and Board.I.rank == 1 and Board.mine.due.is_empty()); await wait(0.8); await snap(); check("nobody starts over alone while the room is there", o._hit("fagain").is_empty())
+	var f2 := FileAccess.open(code_file(), FileAccess.WRITE); f2.store_string(Net.room + "!"); f2.close(); await wait(9.0); check("the friend is back at the title", Game.puppets.is_empty()); o._press(o._hit("fboard")); await wait(0.4); var b: BoardUi = m.ui.board; check("the Pawaboard opens at the run", b.visible and b.pick == Board.id_of(tok)); check("with everything about it", await _until(func(): return b.runs.get(b.pick, {}).has("players"))); await wait(0.5); await snap()
+	var e: Dictionary = b.runs.get(b.pick, {"players": []}); check("one entry for the two of them, wave 1", b.top.size() == 1 and e.players.size() == 2 and b.top[0].names.size() == 2 and int(b.top[0].wave) == 1); var me: Dictionary = {}; for q in e.players: if q.name == "Hosty": me = q
+	check("names and final builds", "Joiny" in b.top[0].names and not me.is_empty() and me.powers.size() == 2 and me.powers[0].slots.slice(0, 3) == ["dmg", "spark", "fire"] and me.powers[1].slots[0] == "nade" and me.powers[0].grow.spark == "spark~home" and me.perks == ["cardio", "umbrella"]); b.who = 1; await wait(0.3); await snap()
+	b.mouse = b.position + Vector2(-9, -9); for y in range(150, int(b.size.y), 6): if b.tip.is_empty(): b.mouse = Vector2(b.size.x * 0.38 + 90.0, y); await wait(0.05)
+	check("modules and potentials explain themselves", b.tip.has("text")); await snap(); m.ui.close_board(); check("and back", m.ui.in_title())
+
+func s_boardjoin() -> void:
+	## Joins, falls first, and does not want its name on the list at first.
+	Board.loud = true; await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.3); var m := get_parent(); m.ui.menu.name_in.text = "Joiny"; m.ui.go("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; var W := Waves.I; check("the same run", await _until(func(): return W.on() and Game.run.get("tok", "") != "")); Game.settings.board = false; check("whoever does not want to has no name", Board.card().name == ""); Game.settings.board = true
+	Game.owed = 0; Game.ui.over.visible = false; Game.ui.close_all(); await wait(0.5); W.ready(); await _until(func(): return W.s.ph == "fight", 20.0); P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); check("down first", P.down)
+	check("the end comes here as well", await _until(func(): return Game.ui.over.visible and Game.ui.over.kind == "fallen", 25.0)); check("and is the same place on the list", await _until(func(): return Board.I.state == "done", 15.0) and Board.I.rank == 1); check("this save is gone too", Game.worlds.all.is_empty()); await _until(func(): return FileAccess.get_file_as_string(code_file()).ends_with("!")); m.to_title(); await wait(0.5)
+	m.ui.go("join", FileAccess.get_file_as_string(code_file()).trim_suffix("!")); check("coming back is too late", await _until(func(): return m.ui.menu.status == Loc.t("That run has just ended."), 8.0) and not Game.playing and Game.worlds.all.is_empty())
 
 func s_sites() -> void:
 	## Where the waves take place: for every region how good the rings are, how long it takes to find one, and what one looks like. --r=<region> for one of them.
@@ -921,7 +951,7 @@ func s_sites() -> void:
 		var worst := 0.0; var sum := 0.0; var most := 0; var spots := {}
 		for i in 12: var t := Time.get_ticks_usec(); var c := W.site(b, 40.0); most = maxi(most, Time.get_ticks_usec() - t); var f := W._fault(b, Vector2(c.x, c.z), 40.0, 9.0); worst = maxf(worst, f); sum += f; spots[Vector2i(int(c.x / 20.0), int(c.z / 20.0))] = true
 		check("%s: %.2f on average, %.2f at worst, %d places in 12, %.1f ms at most" % [Geo.BIOME_NAME[b], sum / 12.0, worst, spots.size(), most / 1000.0], worst < 0.6 and spots.size() > 5)
-		Weather.I.change(b, "clear", 900.0); var at := W.site(b, 40.0); var t1 := Time.get_ticks_usec(); W._move({"ph": "fight", "b": b, "boss": "", "c": at, "r": 40.0, "cast": range(3).map(func(_i): return EnemyDB.pick(W.rng, b)), "left": 12, "all": 12, "t": 0.0, "ready": {}, "lost": false}); print("    everybody is there after %.0f ms" % ((Time.get_ticks_usec() - t1) / 1000.0))
+		Weather.I.change(b, "clear", 900.0); var at := W.site(b, 40.0); var t1 := Time.get_ticks_usec(); W._move({"ph": "fight", "b": b, "boss": "", "c": at, "r": 40.0, "cast": range(3).map(func(_i): return EnemyDB.pick(W.rng, b)), "left": 12, "all": 12, "t": 0.0, "ready": {}}); print("    everybody is there after %.0f ms" % ((Time.get_ticks_usec() - t1) / 1000.0))
 		if blind: await wait(0.2); continue
 		W.next_t = 1.0; Enemies.I.paused = false; await wait(4.0); await snap(); P.global_position = W.s.c + Vector3(30, 0, 0); P.global_position.y = World.I.height(P.global_position.x, P.global_position.z) + 0.3; P.yaw = -PI * 0.5; await wait(0.4); await snap()
 		P.set_physics_process(false); P.global_position = W.s.c + Vector3(0, 60, 62); P.yaw = 0.0; P.pitch = -0.75; World.I.cam_pos = P.global_position; await wait(0.6); await snap(); P.set_physics_process(true); Enemies.I.paused = true; Enemies.I.clear()
@@ -935,7 +965,7 @@ func s_wavelook() -> void:
 		var u: Ui = Game.ui; u.menu._side("saves"); await wait(0.6); await snap(); u.menu._side("new"); u.menu.lobby.level = 10; await wait(0.6); await snap(); return
 	await _wave(18, ["hot", "tiles"], "merge"); Game.owed = 0; await wait(1.4); await snap()
 	if _tag() != "2": Waves.I._fight(18); await wait(1.4); await snap(); await wait(4.0); await snap(); await _through(); await wait(0.6); await snap(); return
-	Waves.I._fight(20); await wait(1.4); await snap(); await wait(4.0); await snap(); P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); await wait(1.0); await snap(); await _until(func(): return Waves.I.resting()); await wait(1.4); await snap()
+	Waves.I._fight(20); await wait(1.4); await snap(); await wait(4.0); await snap(); P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); await wait(1.0); await snap(); await _until(func(): return Game.ui.over.visible and Game.ui.over.kind == "fallen"); await wait(1.4); await snap()
 
 func s_waveramp() -> void:
 	## A build out of tools/balance.gd --endless=1 --show=1 (PAWA_BUILDS, --r=<line>) in the last wave before its boss, and then against the boss, five
@@ -959,11 +989,10 @@ func s_lift() -> void:
 	P.god = true; Enemies.I.paused = true; Game.asc = 3; var id := -1; for n in Game.poi.nodes: if Game.poi.nodes[n].d.get("boss", "") == "algorithm": id = n
 	check("no lift before the finale", not Game.lift_open()); Game.add_mod("home", 2, true); Game.powers[0].set_slots(["dmg", "spark", "fire", "", ""]); Game.touch(); Game.gold = 50000; Game.perks = ["cardio"]; Game.sigs = {"bylaw": true}
 	for q in Geo.ARENAS: Game.bosses_down[q.boss] = true
-	Game.my_bosses = Game.bosses_down.duplicate(); check("levels stay what they are on the map", Floors.lv(Geo.B.PLAINS) == 0 and not Game.can_grow())
+	Game.my_bosses = Game.bosses_down.duplicate(); check("levels stay what they are on the map", Floors.lv(Geo.B.PLAINS) == 0)
 	P.global_position = Game.poi.nodes[id].d.p + Vector3(0, 0.5, 3); await wait(0.4); check("the beacon is a lift now", Game.poi.near.get("text", "").contains("lift")); Game.poi.use(); await wait(0.7); var o: OverUi = Game.ui.over; check("it says where it goes", o.visible and o.kind == "lift"); await snap()
 	o._press(o._hit("go")); await wait(1.0); check("the endless waves, as hard as the end of the map (wave %d, level %.1f)" % [Floors.wave, Floors.level()], Game.asc == 10 and Floors.wave == Game.lift_to() and Waves.I.resting() and absf(Floors.level() - Floors.FIRST) < 2.0)
 	check("you keep everything", Game.powers[0].slots[1] == "spark" and Game.inv.get("home", 0) == 2 and Game.gold == 50000 and Game.perks == ["cardio"] and Game.sigs.has("bylaw") and Game.owed == 0); check("nobody has been beaten here", Game.bosses_down.is_empty() and Game.my_bosses.is_empty() and not o.visible)
-	var hit: float = Game.powers[0].sustained().dmg; var c: int = Game.up_cost("spark"); check("upgrade", Game.upgrade("spark") and Game.gold == 50000 - c and Game.ups.spark == 1); check("it does more", Game.powers[0].sustained().dmg > hit * 1.01); check("the next one costs more", Game.up_cost("spark") > c)
 	Game.choose_perk("merge:spark:home"); Game.owed = 0; check("a merger takes no slot", Game.own.spark == ["home"] and Game.powers[0].slots.count("home") == 0 and Mods.get_mod(Game.grow.spark).own_ids == ["home"])
 	var twice := 2 if Floors.pays("core") else 1; var pm: int = Game.powers[1].pot.mana; Game.choose_perk("core:1"); check("a stronger potential", Game.powers[1].pot.mana > pm and Game.powers[1].pot.up == twice)
 	var cap: int = Game.powers[0].pot.cap; for k in ["slot", "always:kb", "always:home", "affix:crit", "affix:crit"]: Game.choose_perk("core:0:" + k)
@@ -976,8 +1005,9 @@ func s_lift() -> void:
 	var left_n: int = Game.inv.nade; u._idea(); check("a grenade inside of every spark", Game.own.spark == ["home", "nade"] and Game.inv.nade == left_n - 1 and Game.ideas == 0 and u.putting == ""); Game.ui.close_all()
 	P.pitch = -1.2; P.bot = {"fire0": true}; var seen_n := false; for _i in 90: await get_tree().process_frame; seen_n = seen_n or Combat.I.projs.any(func(q): return q.d.id == "nade")
 	P.bot = {"x": false}; check("and it comes out", seen_n)
-	var learnt: Dictionary = Game.powers[0].pot.duplicate(true); var days := Game.diary.size(); var w := Floors.wave; Game.save(); var t := Game._pack(); var ow := Game.own.duplicate(true); Game._unpack(t); check("all of it is saved", Floors.wave == w and Game.own == ow and Game.ups.spark == 1 and Game.powers[1].pot.up == twice and Game.powers[0].pot == learnt and Game.diary.size() == days and days > 4); Game.recompute()
+	var learnt: Dictionary = Game.powers[0].pot.duplicate(true); var days := Game.diary.size(); var w := Floors.wave; Game.save(); var t := Game._pack(); var ow := Game.own.duplicate(true); Game._unpack(t); check("all of it is saved", Floors.wave == w and Game.own == ow and Game.powers[1].pot.up == twice and Game.powers[0].pot == learnt and Game.diary.size() == days and days > 4); Game.recompute()
 	# saves from before
+	var bought: Dictionary = JSON.parse_string(t); bought["ups"] = {"spark": 9, "nade": 4}; Game._unpack(JSON.stringify(bought)); check("upgrades in an old save are gone, what is built in stays", Game.own == ow and Game.grow.keys() == ["spark"] and not Game._pack().contains("\"ups\"")); Game._unpack(t); Game.recompute()
 	var old: Dictionary = JSON.parse_string(t); old.erase("wave"); old.asc = 4.0; old.bosses = {"hoa": true}; var up := {"asc": 4.0, "p": old.duplicate(true)}; up.p["floor"] = [5.0, ["hot"], "cash"]; Worlds._modern(up)
 	check("somebody from floor 5 goes on in the waves (wave %d, level %.1f)" % [up.p.wave[0], Floors.level(up.p.wave[0])], up.asc == 10 and absf(Floors.level(up.p.wave[0]) - 26.0) < 2.0 and up.p.moved == "floors" and up.p.bosses.is_empty()); var g := str(up); Worlds._modern(up); check("only once", str(up) == g)
 	var ten := {"asc": 10.0, "p": old.duplicate(true)}; ten.p["floor"] = [1.0, [], ""]; Worlds._modern(ten); check("a run at 10 goes on at 9", ten.asc == 9 and ten.p.wave[0] == 0 and ten.p.bosses.has("hoa") and ten.p.moved == "ten"); var four := {"asc": 4.0, "p": old.duplicate(true)}; Worlds._modern(four); check("all others stay as they are", four.asc == 4 and four.p.wave[0] == 0 and not four.p.has("moved"))
@@ -1032,10 +1062,10 @@ func s_upstairs() -> void:
 	P.god = true; Enemies.I.paused = true; Game.add_mod("home", 2, true); Game.powers[0].set_slots(["dmg", "spark", "fire", "", ""]); Game.gold = 125000; Game.perks = ["cardio"]; Game.record = 97
 	for k in ["slot", "always:kb", "always:crit", "always:chain", "affix:crit", "affix:fire", "affix:crit"]: Mods.learn(Game.powers[0].pot, k)
 	Game.powers[0].set_pot(Game.powers[0].pot)
-	Game.ideas = 1; Game.ups = {"spark": 9, "fire": 7, "dmg": 6, "home": 6}; Game.own = {"spark": ["chain", "m_fire", "nade", "crit", "crit", "split", "saw", "big"], "dmg": ["crit"]}; Game.top = 91; await _wave(91, ["front", "many", "tiles"], "merge"); Game._regrow(); Game.touch(); await wait(2.0); await snap()
+	Game.ideas = 1; Game.own = {"spark": ["chain", "m_fire", "nade", "crit", "crit", "split", "saw", "big"], "dmg": ["crit"]}; Game.top = 91; await _wave(91, ["front", "many", "tiles"], "merge"); Game._regrow(); Game.touch(); await wait(2.0); await snap()
 	Game.ui.open_build(); await wait(0.8); var u: BuildUi = Game.ui.build
 	for a in u.areas: if a[1] == "slot" and a[2][0] == 0 and a[2][1] == 1: u.mouse = a[0].get_center(); Game.ui.at = u.mouse
-	await wait(0.8); check("the upgrade under the mouse", u._pointed() == "spark"); await snap(); Game.ui.close_all(); Game.ui.open_map(false); await wait(0.6); await snap(); Game.ui.close_all()
+	await wait(0.8); check("the module under the mouse, with all that is in it", u.tip.get("id", "") == "spark" and not u.areas.any(func(a): return a[1] == "grow")); await snap(); Game.ui.close_all(); Game.ui.open_map(false); await wait(0.6); await snap(); Game.ui.close_all()
 	Game.ui.open_pause(); await wait(0.6); await snap(); Game.ui.close_all()
 	# what a build that has come far gets to choose from
 	Game.ui.over.perks(["merge:fire:nade", "core:0:always:home", "core:1:slot", "idea"]); await wait(1.4); await snap(); Game.ui.over.visible = false
@@ -1150,7 +1180,7 @@ func s_melee() -> void:
 	check("Punch Card: %d stamps" % P.stamps, P.stamps == 10); _lost(a); _lost(b); await _swing(["punch", "bat"]); check("  and %d damage" % (a.maxhp - a.hp), a.maxhp - a.hp >= 50); _lost(a); _lost(b)
 	equip(0, ["grease", "bat"], {"regen": 0}); await wait(0.05); Game.powers[0].mana = 50.0; P._fire(0, Game.powers[0], 0); await _hold(0.1); check("Elbow Grease: 50 - 5 + 8 = %d" % Game.powers[0].mana, absf(Game.powers[0].mana - 53.0) < 0.6)
 	await _swing(["p_guard", "bat"], 0.1); check("Mouthguard: 20 becomes %d" % _took(20.0, 0), is_equal_approx(_took(20.0, 0), 14.0)); P.guard_t = 0.0; _lost(a); _lost(b)
-	await _swing(["add_t", "bat", "boom"], 0.4); check("a trigger goes off at the first hit (%d)" % (a.maxhp - a.hp), a.maxhp - a.hp >= 80); _lost(a); _lost(b); _lost(c); _lost(far)
+	await _swing(["add_t", "bat", "boom"], 0.4); check("a trigger goes off at everybody it hits (%d, %d)" % [a.maxhp - a.hp, b.maxhp - b.hp], a.maxhp - a.hp >= 120 and b.maxhp - b.hp >= 80); _lost(a); _lost(b); _lost(c); _lost(far)
 	go(60, 330); await _hold(0.4); await _swing(["spark_t", "bat"], 0.5); check("a bolt can swing a bat where it lands (%d)" % (a.maxhp - a.hp), a.maxhp - a.hp >= 38); for e in [a, b, c, far]: _lost(e)
 	h = [999]; for i in 4: await _swing(["axe"]); h[0] = mini(h[0], _lost(a)); a.burn = 0.0      # the least of four, since a lucky one crits as well
 	a.burn = 5.0; await _swing(["axe"]); check("Axe: %d, burning %d" % [h[0], a.maxhp - a.hp], h[0] >= 72 and a.maxhp - a.hp >= h[0] * 1.5)
@@ -1218,8 +1248,8 @@ func s_roomhost() -> void:
 	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); check("ascension 4", Game.asc == 4 and Net.title == "Test room"); Weather.I.change(0, "clear", 500.0)
 	Game.gold = 250; Game.stats.kills = 12; Game.stats.deaths = 1; equip(0, ["home", "x2", "spark_t", "m_fire", "fire", "nail", "dmg", "pulse"]); Game.perks = ["umbrella", "static"]; Game.touch(); Game.bosses_down = {"hoa": true, "hermit": true}; Net.tell(Game.bosses_down.keys())
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 25.0))
-	await wait(2.5); P.god = false; P.hp = P.max_hp; var hp := P.hp; check("friendly fire reaches the host (%.0f HP left)" % P.hp, await _until(func(): return P.hp < hp - 0.5)); P.god = true
-	check("the friend's level is the same", Game.peer_score.size() == 1); await _until(func(): return Game.puppets.is_empty(), 20.0)
+	await wait(2.5); check("the friend's level is the same", Game.peer_score.size() == 1); P.god = false; P.hp = P.max_hp; var hp := P.hp; await wait(4.0); check("a friend's shots do nothing to the host (%.0f HP left)" % P.hp, P.hp >= hp); P.god = true
+	await _until(func(): return Game.puppets.is_empty(), 20.0)
 
 func s_roomjoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
@@ -1241,7 +1271,11 @@ func s_ascend() -> void:
 		Game.asc = lv; Game.recompute(); var e := Enemies.I.spawn("thug", q, 0.0); at[lv] = [e.maxhp, e.dm, P.max_hp]; Enemies.I.clear()
 	check("1: 25% more HP", is_equal_approx(at[1][0], at[0][0] * 1.25)); check("2: 20% more damage", is_equal_approx(at[2][1], at[0][1] * 1.2)); check("8: 30% less of you", is_equal_approx(at[8][2], at[0][2] * 0.7)); check("10: nothing on top of that, the waves do it", is_equal_approx(at[10][0], at[0][0] * 1.25) and is_equal_approx(at[10][1], at[0][1] * 1.2))
 	Game.asc = 3; P.hp = 10.0; P.heal(10.0, false); check("3: healing is weaker", is_equal_approx(P.hp, 16.0)); Game.asc = 5; check("6: prices (5: %d" % Pois.heart_price() + ")", Pois.heart_price() == 120); Game.asc = 6; check("6: %d" % Pois.heart_price(), Pois.heart_price() == 180)
-	Game.asc = 4; Game.recompute(); P.god = false; P.hp = P.max_hp; P.iframe = 0.0; Combat.I.explode(P.center() + Vector3(1, 0, 0), 4.0, 400.0, 0, Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P)); check("4: your own blast hurts, but not by much (%.0f)" % P.hp, P.hp < 90.0 and P.hp >= 80.0); Game.asc = 3; P.hp = P.max_hp; P.iframe = 0.0; Combat.I.explode(P.center() + Vector3(1, 0, 0), 4.0, 400.0, 0, Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P)); check("below 4 it does not", P.hp == P.max_hp); P.god = true
+	var back := []
+	for lv in [3, 4]:
+		Game.asc = lv; Game.recompute(); P.dashes = 0.0; for i in 60: await get_tree().physics_frame
+		back.append(P.dashes)
+	check("4: dashes come back 25%% slower (%.2f and %.2f in a second)" % back, absf(back[1] / back[0] - 0.75) < 0.03); Game.asc = 4; P.god = false; P.hp = P.max_hp; P.iframe = 0.0; Combat.I.explode(P.center() + Vector3(1, 0, 0), 4.0, 400.0, 0, Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P)); check("your own blast never hurts you", P.hp == P.max_hp); P.god = true
 	Game.asc = 9; Weather.I.reset(); var sun := 0; for i in 300: sun += int(Weather.I._pick(i % 11, "") == "clear")
 	check("9: no clear skies", sun == 0 and not Weather.I.kind.has("clear"))
 	Game.asc = 7; Game.save(); Game.asc = 0; Game.open_world(Game.world); check("a saved game keeps its level", Game.asc == 7); Game.ui.open_pause(); await wait(0.5); await snap(); Game.ui.close_all(); await wait(0.4); await snap(); Game.enter_practice(); check("the practice room is level 0", Game.asc == 0); Game.leave_practice(); check("and gives it back", Game.asc == 7)
@@ -1280,7 +1314,10 @@ func s_starters() -> void:
 		for b in 2: var dummy := mob("dummy", Vector3(0, 0, -2.4)); marks = 0; P.yaw = 0.0; P.pitch = -0.1; P.bot = {"fire%d" % b: true}; await wait(1.6); P.bot = {"x": false}; check("%s hurts" % str(now[b].filter(func(s): return s != "")), marks > 0); Enemies.I.clear(); await wait(0.1)
 		if i == 0: var was := [Game.powers[0].to_save(), Game.powers[1].to_save()]; Game.save(); Game.open_world(Game.world); check("a save keeps them", range(2).all(func(k): return was[k].slots == Game.powers[k].slots and ["delay", "rech", "mana", "regen", "spread", "cap"].all(func(a): return is_equal_approx(was[k].pot[a], Game.powers[k].pot[a]))))
 	check("five different starts", seen.size() == 5)
-	m.to_title(); await wait(0.3); Game.ui.open_museum(); await wait(0.6); Game.ui.museum._go("pot", "8:0"); await wait(0.5); await snap()
+	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; var fly := []
+	for v in [1.0, 2.0, 0.5]: equip(0, ["spark"], {"speed": v, "spread": 0.0, "casts": 1, "always": "", "affix": {}}); Combat.I.projs.clear(); P._fire(0, Game.powers[0], 0); fly.append(Combat.I.projs[0].vel.length() if not Combat.I.projs.is_empty() else 0.0)
+	check("a potential makes shots faster and slower (%s m/s)" % [fly.map(func(q): return roundi(q))], fly[0] > 1.0 and absf(fly[1] / fly[0] - 2.0) < 0.05 and absf(fly[2] / fly[0] - 0.5) < 0.05)
+	m.to_title(); await wait(0.3); Game.ui.open_museum(); await wait(0.6); Game.ui.museum._go("pot", "s:0"); await wait(0.5); await snap()
 
 func s_wxground() -> void:
 	## Whatever falls lands on something, however high the player is, and the whole circle lies on it. So does a Rain Dance.
@@ -1619,9 +1656,11 @@ func s_deepjoin() -> void:
 	var a: Vector2 = Geo.HIDDEN[2].at; _realm(3, Vector3(a.x, 6.0, a.y + 24)); await wait(0.5); for n in Game.poi.nodes: if Game.poi.nodes[n].d.get("boss", "") == "deepfake": Net.to_host("summon", [n])
 	check("the boss answers", await _until(func(): return Game.boss != null, 10.0)); await wait(1.5); equip(0, ["decoy", "x2", "spark", "pulse", "rocket"], {"rech": 0.2}); P.bot = {"fire0": true}; var here := P.global_position
 	for i in 60:
-		P.velocity = Vector3.ZERO; P.global_position = here      # nothing holds a diver, so the recoil would carry them out of range
-		if Game.boss: face(Game.boss.center())
-		await wait(0.1); if i in [18, 40]: await snap()
+		for k in 6:      # nothing holds a diver, so the recoil would carry them out of range, and the camera with them: hold still and aim all the time
+			P.velocity = Vector3.ZERO; P.global_position = here
+			if Game.boss: face(Game.boss.center())
+			await get_tree().physics_frame
+		if i in [18, 40]: await snap()
 		if i % 12 == 0 and Game.boss: print("  hpf ", snappedf(Game.boss.hpf, 0.001), " at ", snappedf(P.global_position.distance_to(Game.boss.position), 0.1), " m, shots ", Combat.I.projs.size(), " mana ", int(Game.powers[0].mana))
 	P.bot = {"x": false}; check("it has lost health here too", Game.boss == null or Game.boss.hpf < 0.999); check("beaten for both", await _until(func(): return Game.bosses_down.has("deepfake"), 20.0)); await wait(1.2); check("a perk for whoever fought", Game.owed > 0 or Game.ui.over.visible); await snap(); print("  fps ", Engine.get_frames_per_second()); get_parent().to_title(); await wait(0.5)
 
@@ -1646,18 +1685,25 @@ func s_worldjoin() -> void:
 
 func s_onesig() -> void:
 	## One perk for each boss, one signature for each world.
-	P.god = true; Enemies.I.paused = true; Game.reset_profile(); Game.drops.clear(); var sig: String = BossDB.B.hermit.sig; var far := 60.0
+	P.god = true; Enemies.I.paused = true; Game.reset_profile(); Game.drops.clear(); var sig: String = BossDB.B.hermit.sig; var far := 60.0; Loot.sig_chance = 1.0
 	await _kill("hermit", far); check("first kill: a perk and the signature", Game.owed == 1 and _lying("hermit").size() == 1); var n := Game.drops.items.size()
 	await _kill("hermit", far); check("second kill while it lies there: no perk, no copy, but the usual three", Game.owed == 1 and _lying("hermit").size() == 1 and Game.drops.items.size() == n + 3)
 	for o in Game.drops.items: o.t = 239.9
 	await wait(0.4); check("other things vanish, the signature waits", Game.drops.items.size() == 1 and _lying("hermit").size() == 1)
 	P.global_position = _lying("hermit")[0].p + Vector3.UP * 0.2; await wait(1.0); check("picked up", Game.inv.get(sig, 0) == 1 and Game.sigs.has(sig)); await _kill("hermit", far); check("taken: later kills never drop it", _lying("hermit").is_empty() and Game.drops.items.size() == 3)
 	Game.save(); Game.reset_profile(); check("a new game has them all again", Game.sig_left("hermit")); Game.open_world(Game.world); check("a saved game remembers", not Game.sig_left("hermit") and Game.my_bosses.has("hermit"))
+	var at := -1; for q in Game.poi.nodes: if Game.poi.nodes[q].d.get("boss", "") == "hermit": at = q
+	Game.boss = null; Enemies.I.boss = null; Game.poi._on_summon(1, [at]); await wait(0.3); check("a beaten boss does not come back", Game.boss == null and Game.poi._prompt(at, Game.poi.nodes[at].d).contains("will not come back"))
+	Game.bosses_down.erase("hermit"); check("one that is not beaten can be called", Game.poi._prompt(at, Game.poi.nodes[at].d).contains("Challenge")); Game.bosses_down["hermit"] = true
 	Game.remove_mod(sig); Game.throw_item("m:" + sig); check("thrown away it is still the only one", not Game.sig_left("hermit") and _lying("hermit").size() == 1); Game.drops.clear(); check("lost for good, the boss has it again", Game.sig_left("hermit"))
 	var d: Dictionary = JSON.parse_string(Game._pack()); d.erase("sigs"); d.inv = {sig: 1}; Game._unpack(JSON.stringify(d)); check("an old save keeps what it owns, the rest can drop", not Game.sig_left("hermit") and Game.sig_left("oldgrowth")); Game.reset_profile(); Game.save()
+	var got := 0; Loot.sig_chance = 0.05
+	for i in 12: await _kill("hermit", far); got += _lying("hermit").size(); Game.drops.clear()
+	check("a signature is rare (%d of 12)" % got, got < 5); Game.reset_profile(); Game.save()
 
 func s_bosshost() -> void:
 	## Pairs with s_bossjoin.
+	Loot.sig_chance = 1.0
 	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); await _kill("hermit", 60.0); check("alone: perk and signature", Game.owed == 1 and _lying("hermit").size() == 1)
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty()))
@@ -1695,7 +1741,7 @@ func s_wavehost() -> void:
 	var m := get_parent(); DirAccess.remove_absolute(code_file()); m.ui.menu.lobby.level = 10; m.start("host", ""); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; check("a room at Ascension 10 starts in town", Game.asc == 10 and Waves.I.resting()); await _wave(23, ["tiles"], "cash"); Waves.I._fight(23); await wait(4.0)
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("somebody comes", await _until(func(): return not Game.puppets.is_empty())); await wait(1.5)
-	var q: Node3D = Game.puppets.values()[0]; check("into the same ring", q.global_position.distance_to(Waves.I.s.c) < Waves.I.s.r and q.global_position.distance_to(P.global_position) < 80.0); check("they go down", await _until(func(): return is_instance_valid(q) and q.down)); check("the wave goes on", Waves.I.s.ph == "fight")
+	var q: Node3D = Game.puppets.values()[0]; check("into the same ring", Waves._flat(q.global_position).distance_to(Waves._flat(Waves.I.s.c)) < Waves.I.s.r and q.global_position.distance_to(P.global_position) < 80.0); check("they go down", await _until(func(): return is_instance_valid(q) and q.down)); check("the wave goes on", Waves.I.s.ph == "fight")
 	await _through(); check("the wave is over, and they are up again", await _until(func(): return not q.down, 5.0)); check("wave 24", await _until(func(): return Floors.wave == 24 and Waves.I.s.ph == "fight", 14.0)); var n := FileAccess.open(code_file(), FileAccess.WRITE); n.store_string("over"); n.close(); await wait(0.5); m.to_title(); await wait(0.5)
 
 func s_wavejoin() -> void:
@@ -1715,14 +1761,15 @@ func s_naphost() -> void:
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); var t := 0
 	while FileAccess.get_file_as_string(code_file()) == Net.room and t < 400: OS.delay_msec(100); t += 1      # nothing runs here meanwhile
 	check("we were replaced", await _until(func(): return not Net.is_host, 5.0)); check("but the room is still where we left it", await _until(func(): return Floors.wave == 25 and Waves.I.fighting() and Waves.I.s.boss != "" and Game.boss != null, 12.0)); await wait(1.0)
-	check("same rules, same prize", Floors.rules == ["tiles"] and Floors.gift == "cash" and Waves.I.paid == 20 and Floors.wave == 25); Game.save(); m.to_title(); await wait(0.3); Game.open_world(Game.worlds.all.keys()[0]); check("and so is the save", Floors.wave == 25)
+	check("same rules, same prize", Floors.rules == ["tiles"] and Floors.gift == "cash" and Waves.I.paid == 20 and Floors.wave == 25 and Game.run.ok and not Game.run.has("over")); Game.save(); m.to_title(); await wait(0.3); Game.open_world(Game.worlds.all.keys()[0]); check("and so is the save", Floors.wave == 25)
 
 func s_napjoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.3); var code := FileAccess.get_file_as_string(code_file()); get_parent().start("join", code); while not Game.playing: await wait(0.1)
-	P = Game.player; P.god = true; P.bot = {"x": false}; check("nobody spoke, so it is ours", await _until(func(): return Net.is_host and Waves.I.resting(), 10.0) and Floors.wave == 1); await wait(0.5)
+	P = Game.player; P.god = true; P.bot = {"x": false}; check("nobody spoke, so it is ours", await _until(func(): return Net.is_host and Waves.I.resting(), 10.0) and Floors.wave == 1); await wait(3.0)
+	P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); check("down, all alone", P.down); check("their run is not ours to lose", await _until(func(): return not P.down, 6.0) and Waves.I.resting() and Game.world != "" and not Game.run.ok); P.god = true
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string("over"); f.close()
-	check("the host is back, and so is their world", await _until(func(): return Floors.wave == 25 and Waves.I.fighting() and Game.boss != null, 10.0)); check("with enough to be of use", Game.modules_owned() > 25); await wait(1.0); check("nobody won for nothing", Waves.I.fighting() and Waves.I.paid == 20)
+	check("the host is back, and so is their world", await _until(func(): return Floors.wave == 25 and Waves.I.fighting() and Game.boss != null, 10.0)); check("with enough to be of use", Game.modules_owned() > 25); await wait(1.0); check("nobody won for nothing", Waves.I.fighting() and Waves.I.paid == 20 and Game.run.ok)
 	check("the host leaves", await _until(func(): return Game.puppets.is_empty(), 20.0)); await wait(0.5); check("and it goes on", Floors.wave == 25 and Waves.I.fighting() and Game.boss != null)
 
 func s_shophost() -> void:
@@ -1769,10 +1816,10 @@ func s_counts() -> void:
 func s_cores() -> void:
 	## Every potential icon: museum, bag, practice shelf, tooltip, on the ground, toast.
 	P.god = true; Enemies.I.paused = true; Enemies.I.clear(); var seen := {}
-	for k in 8: for r in 5: seen[Icons.svg(Icons.pot(Mods.pot_base(k, r)))] = true
+	for k in Mods.POT_KINDS.size(): for r in 5: seen[Icons.svg(Icons.pot(Mods.pot_base(k, r)))] = true
 	for r in 2: seen[Icons.svg(Icons.pot(Mods.starter_potential(r == 1)))] = true
-	check("every type and grade looks different (%d)" % seen.size(), seen.size() == 42)
-	for k in 8: Game.pots.append(Mods.roll_type(Enemies.I.rng, k, k % 5))
+	check("every type and grade looks different (%d)" % seen.size(), seen.size() == Mods.POT_KINDS.size() * 5 + 2)
+	for k in Mods.POT_KINDS.size(): Game.pots.append(Mods.roll_type(Enemies.I.rng, k, k % 5))
 	go(6, 322); P.yaw = 0.0; for i in 6: var q := Vector3(6 + [-6.0, -4.0, -2.0, 1.6, 3.6, 5.6][i], 0, 315); q.y = World.I.height(q.x, q.z, q.y) + 0.3; Game.drops.add(q, 0, [Game.pack_pot(Mods.pot_base([0, 1, 2, 3, 4, 5][i], [0, 1, 2, 3, 4, 2][i]))], 9200 + i); Game.drops.items[-1].v = Vector3.ZERO; Game.drops.items[-1].p = q
 	Game.give(Game.pack_pot(Mods.pot_base(6, 2))); Game.give(Game.pack_pot(Mods.pot_base(7, 4))); await wait(0.7); await snap(); Game.ui.open_build(); await wait(0.6); await snap(); Game.ui.close_all()
 	var m := get_parent(); m.to_title(); await wait(0.3); m.ui.open_museum(); await wait(2.4); m.ui.museum._go("pot", "3:3"); await wait(0.5); await snap()

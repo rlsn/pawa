@@ -103,6 +103,7 @@ func to_title() -> void:
 		var p := Game.player
 		Game.player = null; Game.end_session(); p.queue_free()       # nothing from this run may reach the next one
 		Combat.I.clear(); Game.drops.clear(); Enemies.I.clear(); _dummies()
+	if Game.world == "": Game.reset_profile()      # that run is over
 	var back := Game.practice; Game.leave_practice(); Enemies.I.paused = true
 	hero.visible = true; World.I.tod = 0.68
 	tcam.make_current(); ui.show_title()

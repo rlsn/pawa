@@ -3,8 +3,9 @@ const fs = require('fs'), path = require('path'), http = require('http'), zlib =
 const web = fs.mkdtempSync(path.join(require('os').tmpdir(), 'pawa-web-')), page = '<p>PAWA</p>'.repeat(4000);
 fs.writeFileSync(path.join(web, 'index.html'), page); process.env.PAWA_WEB = web; process.on('exit', () => fs.rmSync(web, { recursive: true, force: true }));
 const STATS = path.join(require('os').tmpdir(), `pawa-stats-${process.pid}.json`); process.env.PAWA_STATS = STATS;
+const BOARD = path.join(require('os').tmpdir(), `pawa-board-${process.pid}.json`); process.env.PAWA_BOARD = BOARD;
 fs.writeFileSync(STATS, '{"days":{"2026-01-02":{"open":7}}}');
-const { server, days, saveStats, address, near } = require('./server.js'); const net = require('net'); const assert = require('assert');
+const { server, days, saveStats, address, near, ticket, enter, board } = require('./server.js'); const net = require('net'); const assert = require('assert');
 const wait = ms => new Promise(r => setTimeout(r, ms));
 server.listen(0, async () => {
   const url = `ws://localhost:${server.address().port}/ws`;
@@ -76,5 +77,23 @@ server.listen(0, async () => {
   assert.deepEqual(today, { open: 1, fail: 1, title: 2, load: [0, 0, 0, 0, 1, 0, 0, 1], play: { solo: 1, host: 1 }, players: 1, back: { new: 1 }, min: { solo: 1, coop: 1 }, peak: 2, down: { 3: 1 }, boss: { hermit: { n: 2, min: 32, mods: 24 }, constructor: { n: 1, min: 0, mods: 0 } } }, 'counts add up');
   let last = 0; for (let i = 0; i < 60; i++) last = await say({ e: 'open' }); assert.equal(last, 429, 'floods are cut off'); assert.equal(await say({ e: 'open' }, { 'x-forwarded-for': '1.2.3.4, 5.6.7.8' }), 204, 'others are not');
   saveStats(); const kept = JSON.parse(fs.readFileSync(STATS, 'utf8')); assert.equal(kept.days['2026-01-02'].open, 7, 'older days stay'); assert.deepEqual(kept.days, JSON.parse(JSON.stringify(days))); assert.ok(!/5\.6\.7|127\.0|::1/.test(JSON.stringify(kept)), 'no addresses in the file'); fs.rmSync(STATS);
+  // the leaderboard
+  const at = `http://localhost:${server.address().port}/board`, ip = { 'x-forwarded-for': '7.7.7.7' }, post = async (p, m, h = ip) => { const r = await fetch(at + p, { method: 'POST', body: typeof m === 'string' ? m : JSON.stringify(m), headers: h }); return [r.status, await r.json()]; };
+  const me = (name, more = {}) => ({ name, color: 3, powers: [{ pot: { name: 'Latent Spark', rar: 0, cap: 5, delay: 0.08, shuffle: false, affix: {} }, slots: ['spark_t', 'fire', ''] }, { pot: {}, slots: [] }], perks: ['crit'], own: { spark: ['home', 'chain'] }, hearts: 2, kills: 99, best: 1234.5, ...more });
+  assert.deepEqual(await (await fetch(at)).json(), { top: [] }); const [ok1, t1] = await post('/run', { wave: 1 }); assert.equal(ok1, 200); assert.match(t1.run, /^[0-9a-f]{16}\./);
+  for (const w of [0, 27, 1.5, '1', null]) assert.equal((await post('/run', { wave: w }))[0], 400, 'a run begins at wave 1, or where the lift arrives');
+  assert.deepEqual(await post('', { run: t1.run, wave: 9, time: 60, players: [me('Fast')] }), [400, { error: 'time' }], 'nobody is faster than the waves');
+  assert.deepEqual((await post('', { run: t1.run, wave: 1, time: 5, v: '0.10.0', players: [me('Ann<b>')] }))[1].rank, 1); const now = Date.now(), old = (w, d = 3600e3 * 30) => ticket(w, now - d), T = old(1);
+  assert.equal(enter({ run: T, wave: 40, time: 5000, players: [me('Bo'), me('Cy')] }).rank, 1); assert.equal(enter({ run: old(1), wave: 40, time: 4000, players: [me('Di')] }).rank, 1, 'the faster of two'); assert.equal(enter({ run: T, wave: 30, time: 100, players: [me('Bo')] }).rank, 2, 'the same run counts once, with its best'); assert.equal(board().top.length, 3);
+  assert.equal(enter({ run: T, wave: 44, time: 6000, players: [me('Bo'), me('Cy')] }).rank, 1); assert.equal(board().top.length, 3);
+  const forged = T.slice(0, -1) + (T.endsWith('0') ? '1' : '0'); for (const [m, why] of [[{ run: forged }, 'ticket'], [{ run: T.replace('.1.', '.26.') }, 'ticket'], [{ run: 5 }, 'ticket'], [{ wave: 1e9 }, 'run'], [{ wave: '40' }, 'run'], [{ players: [] }, 'run'], [{ players: [me('Ok'), null] }, 'run'], [{ players: [me('Big', { own: { a: Array(9000).fill('spark') } })] }, 'run'], [{ run: old(26), wave: 25 }, 'run']]) assert.equal(enter({ run: T, wave: 40, time: 1, players: [me('x')], ...m }).error, why, JSON.stringify(m).slice(0, 60));
+  for (const m of ['', '[', 'null', '5', 'x'.repeat(90000)]) assert.equal((await post('', m))[0], 400);
+  enter({ run: old(1), wave: 50, time: 9, players: [me('<script>', { perks: ['<img>', { a: { b: { c: { d: { e: { f: 1 } } } } } }], color: 1e9, hearts: 'x', best: null, powers: [{ pot: { name: 'x"<y', __proto__x: 1, 'A b': 2 }, slots: ['a~b', 7] }], evil: 1 })] });
+  const bad1 = board().top[0].players[0]; assert.deepEqual([bad1.name, bad1.color, bad1.hearts, bad1.best, bad1.evil, bad1.powers[0].pot, bad1.perks[0]], ['script', 11, 0, 0, undefined, { name: 'xy' }, 'img'], 'a build is words and numbers');
+  const top = (await (await fetch(at, { headers: { origin: 'https://x.test' } })).json()).top; assert.deepEqual([top.map(e => e.wave), top[1].names, top[1].players], [[50, 44, 40, 1], ['Bo', 'Cy'], undefined], 'the list has no builds in it'); const full = await (await fetch(at + '/' + top[1].id)).json(); assert.deepEqual([full.players[1].powers[0].slots, full.players[0].own], [['spark_t', 'fire', ''], { spark: ['home', 'chain'] }]); assert.equal((await fetch(at + '/nope')).status, 404); assert.ok(!JSON.stringify([top, full]).includes(board().secret));
+  for (let i = 0; i < 120; i++) enter({ run: old(1), wave: 100 + i, time: 9, players: [me('n' + i)] }); assert.equal(board().top.length, 100); assert.equal((await (await fetch(at)).json()).top.length, 30); assert.equal(enter({ run: old(1), wave: 3, time: 9, players: [me('late')] }).rank, 0, 'not far enough');
+  const file = JSON.parse(fs.readFileSync(BOARD, 'utf8')); assert.equal(file.top.length, 100); assert.ok(!/7\.7\.7|127\.0/.test(JSON.stringify(file)), 'no addresses here either');
+  const first = file.top[0].id; await wait(20); assert.match(require('child_process').execFileSync(process.execPath, [path.join(__dirname, 'server.js'), 'forget', first], { env: process.env }).toString(), /gone/); assert.notEqual((await (await fetch(at)).json()).top[0].id, first, 'an entry can be taken out while the server runs');
+  for (let i = 0; i < 60; i++) last = (await post('/run', { wave: 1 }))[0]; assert.equal(last, 429, 'floods are cut off'); fs.rmSync(BOARD);
   console.log('server tests passed'); process.exit(0);
 });
