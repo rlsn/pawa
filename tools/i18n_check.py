@@ -80,6 +80,7 @@ for x in re.findall(r'": \["\w*", ' + STR, table("SAYS", why)): add(x, "reason")
 for a, b2 in re.findall(r'\["\w+", ' + STR + ", " + STR + r"\]", table("RULES", why)): add(a, "rule"); add(b2, "rule")
 for n in ("TAGS", "LOADS"): [add(x, n) for x in re.findall(r'": ' + STR, table(n, why))]
 wu = read("ui/why_ui.gd")
+for x in re.findall(r"TRIG_\w+: " + STR, read("ui/build_ui.gd")): add(x, "trigger")
 for x in re.findall(STR, table("VERDICT", wu)) + re.findall(r'\["([A-Z][^"]*)", "?[%s]', wu): add(x, "verdict")
 for x in re.findall(r'": ' + STR, table("GAP", read("ui/hud.gd"))): add(x, "practice")
 add("Nothing hurts you: on", "practice"); add("Nothing hurts you: off", "practice"); add("Remove all targets", "practice")

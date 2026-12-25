@@ -1139,6 +1139,19 @@ func s_site() -> void:
 	else: for q in ([["thug", 0], ["thug", 1], ["drone", 2], ["pigeon", -1], ["roomba", 2], ["thug", -1]] if n == 1 else [["wolf", 1], ["snowman", -1], ["wolf", -1], ["snowman", 1], ["yeti", -1]]): if EnemyDB.E.has(q[0]): Enemies.I.spawn(q[0], P.global_position + Vector3(randf_range(-9, 9), 1, -13 + randf_range(-5, 4)), 3.0, q[1])
 	for k in 7: await fight(0.9, [], false); await _pic("%d_%d" % [n, c]); c += 1
 
+func s_frames() -> void:
+	## One frame for each cast, the arrows of a module, and the film of a round, over the kinds of rows that are hard to draw.
+	P.god = true; P.bot = {}; go(0, 330); Enemies.I.paused = true; Game.tut = {"move": 1, "shoot": 1, "e": 1, "lab": 1, "test": 1, "guess": 1, "equip": 1}; Game.inv = {"dmg": 2, "x2": 1}; await wait(0.8)
+	equip(1, ["dmg", "crit", "x2", "nail", "nail", "spark", "", "fire", "home"], {"cap": 9}); Game.ui.open_build(); var b: BuildUi = Game.ui.build
+	var slot := func(k: int) -> Vector2: return b.areas.filter(func(a): return a[1] == "slot" and a[2] == [0, k])[0][0].get_center()
+	var head := func() -> Vector2: return b.areas.filter(func(a): return a[1] == "head" and a[2] == 0)[0][0].get_center()
+	for q in [["trigger", ["dmg", "spark_t", "x2", "boom", "fire", "nail"], {"cap": 8}, 0], ["wrap", ["spark", "nail", "p_guard", "dmg"], {"cap": 5}, 3], ["copies", ["dup3", "bylaw", "spark", "nail", "add_tm", "spark", "fire"], {}, 1], ["shuffled", ["dmg", "spark", "x2", "nail", "fire"], {"shuffle": true}, 0], ["dry", ["dmg", "nail", "spark_t", "nuke", "spark"], {"mana": 60, "regen": 10}, 3]]:
+		b.mouse = Vector2(300, 300); equip(0, q[1], q[2]); await wait(0.5); await snap()
+		b.mouse = slot.call(q[3]); await wait(0.3); await snap(); var fl := BuildUi.reel(Game.powers[0].preview()); check(q[0] + ": a round takes no longer than 8 s to watch", fl[1] <= 8.01)
+		b.mouse = head.call(); await wait(0.7); await snap(); await wait(0.45); check(q[0] + ": the film runs", (b.film[0][0] > 0.0) == (q[0] != "shuffled")); await snap()
+	b.mouse = Vector2(300, 300); equip(0, ["dmg", "spark_t", "x2", "boom", "fire", "nail"], {"cap": 8}); get_window().size = Vector2i(1280, 720); await wait(0.5); await snap(); b.mouse = slot.call(1); await wait(0.3); await snap()
+	b.mouse = Vector2(300, 300); get_window().size = Vector2i(1100, 560); await wait(0.4); await snap(); b.mouse = slot.call(1); await wait(0.3); await snap(); Game.ui.close_all()
+
 func _pic(tag: String) -> void:
 	await RenderingServer.frame_post_draw; var i := get_viewport().get_texture().get_image(); i.convert(Image.FORMAT_RGB8); i.resize(1280, 720, Image.INTERPOLATE_LANCZOS); i.save_jpg(ProjectSettings.globalize_path("res://").path_join("../shots/site%s.jpg" % tag), 0.82)
 	i.resize(960, 540); shots.append(i)
