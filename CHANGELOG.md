@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.3
+
+**The build page shows only what you build with**
+- At rest it is the two powers with their damage and mana, the modules in their order, and your bag. The layout is the same as before.
+- Mana is one bar and one number: what is missing each second, or what is left over.
+- Order, reach and what a module does show up when you point at it. A module that does nothing is still marked without pointing.
+- The place to scrap things is always there and says so: drag a module onto it for coins, or click it to scrap spare copies. The card of a module names its scrap value.
+- Undo shows up after a change, the count of your bag when it is full.
+- H opens the numbers as before: cast delay, recharge, damage of each cast, slot numbers and the explanation. The game remembers which one you like.
+
 ## 0.10.2
 
 **The forecast counts what a build does for itself**

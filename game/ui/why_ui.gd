@@ -99,6 +99,14 @@ static func budget(c: CanvasItem, q: Rect2, pw: Power) -> void:
 	if bad: Kit.box(c, b, Color(Kit.RED, 0.75), Color(0, 0, 0, 0), 0, 3)
 	Kit.box(c, Rect2(b.position, Vector2(maxf(b.size.x * minf(p[0], p[1]) / most, 3.0), 7)), Color("6f8cff"), Color(0, 0, 0, 0), 0, 3)
 
+static func mana(c: CanvasItem, q: Rect2, pw: Power) -> void:
+	## The budget at a glance: how far the bar is blue, and the one number that matters, what is missing or left over each second.
+	var p := purse(pw); var bad: bool = p[3] > 0 and p[0] > p[1]; var y := q.get_center().y; var n := [Kit.num(roundf(absf(p[0] - p[1])))]      # what costs more than the pool holds is marked on the module
+	var t: String = Loc.f("{0} mana/s to spare", n) if p[0] <= p[1] else (Loc.f("{0} mana/s short", n) if bad else p[2])
+	c.draw_texture_rect(Icons.tex("a_mana"), Rect2(q.position.x, y - 9, 18, 18), false); var w := Kit.text(c, Vector2(q.end.x, y + 5), t, 15, Kit.RED.lightened(0.25) if bad else Kit.DIM, "bold", 2, q.size.x * 0.5)
+	var b := Rect2(q.position.x + 25, y - 4, q.size.x - 37 - w, 8); var most := maxf(maxf(p[0], p[1]), 0.1); Kit.box(c, b, Color(Kit.RED, 0.75) if bad else Color(1, 1, 1, 0.12), Color(0, 0, 0, 0), 0, 4)
+	Kit.box(c, Rect2(b.position, Vector2(maxf(b.size.x * minf(p[0], p[1]) / most, 4.0), 8)), Color("6f8cff"), Color(0, 0, 0, 0), 0, 4)
+
 static func times(q: Array) -> String:
 	## What a cause did to the damage per second, as a factor.
 	var a: float = q[2] if q[0] == "time" else q[1]; var b: float = q[1] if q[0] == "time" else q[2]

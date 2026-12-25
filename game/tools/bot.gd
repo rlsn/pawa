@@ -1349,7 +1349,7 @@ func s_wxground() -> void:
 func s_wxbuild() -> void:
 	## The weather on the build page: the chip, its popup for every kind, and that it follows the player. --r=1 Chinese, 2 Japanese.
 	Enemies.I.paused = true; P.god = true; Game.ui.set_lang(["en", "zh", "ja"][_r()]); go(0, 330); Game.perks = ["umbrella"]; Game.gold = 12345; var B: BuildUi = Game.ui.build; await wait(0.4)
-	Weather.I.change(0, "storm", 90.0); await wait(0.5); Game.ui.open_build(); await wait(0.6); var S := B.size; var at := Vector2(S.x - B.dock_w() + 14 + 6 + Kit.width(Loc.t("Powers"), 28, "head") + 40, 24); var look := func(): B.mouse = at; B.still = 0.0; await wait(0.25)
+	Weather.I.change(0, "storm", 90.0); await wait(0.5); Game.ui.open_build(); await wait(0.6); var S := B.size; var at := Vector2(S.x - B.dock_w() + 14 + 24, 24); var look := func(): B.mouse = at; B.still = 0.0; await wait(0.25)
 	await snap(); await look.call(); check("the chip opens a popup", B.tip.get("wx", "") == "storm"); check("with the time that is left", B.tip.left < 90.0 and B.tip.left > 80.0); await snap()
 	for k in Weather.K: Weather.I.change(0, k, 100.0); await look.call(); check("%s explains itself" % k, B.tip.get("wx", "") == k); if k in ["lights", "blizzard", "clear", "blood", "clock"]: await snap()
 	Weather.I.change(Geo.B.FOREST, "spores", 100.0); go(-700, -200); var there := World.I.biome(P.global_position.x, P.global_position.z, P.global_position.y); await look.call(); check("elsewhere it shows the weather there", B.tip.get("wx", "") == Weather.I.kind[there])
