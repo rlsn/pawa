@@ -110,7 +110,7 @@ static func _hit(p: Combat.Proj, dir: Vector3, cone: float, first_time: bool) ->
 		if wall.is_empty(): wall = h
 		if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg)
 	if on: Sfx.at("thwack", from, -5.0, randf_range(0.9, 1.1))
-	if p.fl & Mods.F_GUST and p.depth < 6: _gust(p, dir)
+	if p.fl & Mods.F_GUST and p.depth % Combat.STAGE < 6: _gust(p, dir)
 	if not first_time: return
 	var kind := p.trig
 	if on == null and wall.is_empty():      # nothing but air

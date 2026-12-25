@@ -51,10 +51,10 @@ static func fit(s: String, size: int, maxw: float, kind := "body") -> int:
 	return size if maxw <= 0.0 or w <= maxw else maxi(int(size * maxw / w), mini(size, 11))
 
 static func text(c: CanvasItem, p: Vector2, s: String, size := 18, col := Color.WHITE, kind := "body", align := 0, maxw := 0.0, outline := 0) -> float:
-	## p is the baseline-left, or the centre / right edge when align is 1 / 2. Returns the drawn width.
+	## p is the baseline-left, or the centre / right edge when align is 1 / 2. Returns the drawn width, except when maxw is below 0: then nobody asks.
 	if s == "": return 0.0
 	if maxw > 0.0: size = fit(s, size, maxw, kind)
-	var f := font(kind); var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var f := font(kind); var w := f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x if maxw >= 0.0 else 0.0
 	if maxw > 0.0 and w > maxw + 1.0:       # still too long at the smallest readable size
 		s = _clip(s, size, maxw, kind); w = f.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 	if align > 0: p.x -= w * 0.5 if align == 1 else w
@@ -114,6 +114,25 @@ static func wrap_h(s: String, w: float, size := 16, kind := "body") -> float: re
 static func slab(c: CanvasItem, r: Rect2, col: Color, skew := 10.0) -> void:
 	if r.size.x < 0.6: return
 	c.draw_colored_polygon(PackedVector2Array([r.position + Vector2(skew, 0), Vector2(r.end.x + skew, r.position.y), r.end, Vector2(r.position.x, r.end.y)]), col)
+
+# The next three are for what there can be a hundred of. Plain rectangles and pictures are drawn together in one go, polygons are not.
+# They leave no transform behind, so not for where one is set.
+static func lean(c: CanvasItem, r: Rect2, col: Color, skew: float) -> void:
+	if r.size.x < 0.6: return
+	c.draw_set_transform_matrix(Transform2D(Vector2(1, 0), Vector2(-skew / maxf(r.size.y, 0.01), 1), r.position + Vector2(skew, 0)))
+	c.draw_rect(Rect2(Vector2.ZERO, r.size), col); c.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+static var _disc: ImageTexture
+static func disc(c: CanvasItem, p: Vector2, r: float, col: Color) -> void:
+	## A small round dot.
+	if _disc == null:
+		var im := Image.create(32, 32, false, Image.FORMAT_LA8)
+		for y in 32: for x in 32: im.set_pixel(x, y, Color(1, 1, 1, clampf((15.0 - Vector2(x - 15.5, y - 15.5).length()) * 0.5 + 0.5, 0.0, 1.0)))
+		im.generate_mipmaps(); _disc = ImageTexture.create_from_image(im)
+	c.draw_texture_rect(_disc, Rect2(p - Vector2.ONE * r * 16.0 / 15.0, Vector2.ONE * r * 32.0 / 15.0), false, col)
+
+static func gem(c: CanvasItem, p: Vector2, r: float, col: Color) -> void:
+	c.draw_set_transform(p, PI * 0.25); c.draw_rect(Rect2(Vector2.ONE * -r * 0.70711, Vector2.ONE * r * 2.0 * 0.70711), col); c.draw_set_transform(Vector2.ZERO)
 
 static func box(c: CanvasItem, r: Rect2, bg: Color, border := Color(0, 0, 0, 0), bw := 2, rad := 8) -> void:
 	var k := [bg, border, bw, rad]
@@ -181,6 +200,22 @@ static func core(c: CanvasItem, r: Rect2, p: Dictionary, a := 1.0) -> void:
 	## A potential: the shape of its type in the colour of its rarity, and how many modules it holds.
 	var s := minf(r.size.x, r.size.y); var m := r.get_center(); c.draw_texture_rect(Icons.tex(Icons.pot(p)), Rect2(m - Vector2(s, s) * 0.5 - Vector2(2, 2), Vector2(s, s)).grow(-s * 0.13), false, Color(1, 1, 1, a))
 	var t := str(p.cap); var w := 11.0 + 8.0 * t.length(); var b := Rect2(r.end - Vector2(w - 1, 17), Vector2(w, 18)); box(c, b, Color(INK, a), Color(0, 0, 0, 0), 0, 6); text(c, Vector2(b.get_center().x, b.end.y - 4), t, 13, Color(1, 1, 1, a), "num", 1)
+
+static func num(v: float) -> String:
+	## Damage and health up there have more digits than anybody reads.
+	if absf(v) < 1e5: return str(int(v))
+	var i := 0; var u := ["", "K", "M", "B", "T"]
+	while absf(v) >= 1000.0 and i < 4: v /= 1000.0; i += 1
+	if absf(v) >= 1e5: var e := int(floorf(log(absf(v)) / log(10.0))); return "%.2fe%d" % [v / pow(10.0, e), e + 12]
+	return ("%.0f" if absf(v) >= 100.0 else ("%.1f" if absf(v) >= 10.0 else "%.2f")) % v + u[i]
+
+static func grown(c: CanvasItem, r: Rect2, word: String) -> void:
+	## On top of a module that is no longer as it was found: how often it was upgraded, and a dot for everything merged into it.
+	if word == "" or not ("+" in word or "~" in word): return
+	var m := Mods.get_mod(word); if m.is_empty(): return
+	if m.up > 0: var t := "+%d" % m.up; var w := width(t, 11, "num") + 7.0; box(c, Rect2(r.position - Vector2(3, 3), Vector2(w, 16)), MINT, INK, 2, 5); text(c, r.position + Vector2(w * 0.5 - 3.0, 9), t, 11, INK, "num", 1)
+	for i in mini(m.own_ids.size(), 6): var p := Vector2(r.position.x + 6 + i * 7.5, r.end.y - 4); c.draw_circle(p, 4.6, INK, true, -1, true); c.draw_circle(p, 3.1, RARITY(m.own_ids[i]), true, -1, true)
+static func RARITY(id: String) -> Color: return Mods.RARITY_COLOR[Mods.get_mod(id).rar]
 
 static func tile(c: CanvasItem, r: Rect2, id: String, hot := 0.0, dim := 1.0) -> void:
 	var rad := int(r.size.x * 0.2)

@@ -45,7 +45,7 @@ jobs:
           sh tools/test_next_version.sh
           python3 tools/i18n_check.py
           node server/test.js
-          node tools/play.js --script test_cast test_loot test_world
+          node tools/play.js --script test_balance test_cast test_floors test_loot test_world
           sh gd.sh --headless -s tools/test_world.gd -- 1 8
       - name: Build
         run: sh build.sh

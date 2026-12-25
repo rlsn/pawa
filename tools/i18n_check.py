@@ -23,6 +23,7 @@ for d in ("core", "ui", "world", "actors", "combat", "."):
         for m in re.finditer(r"_label\([^\n]*?, " + STR + r", [\d.]+", t): add(m[1], f)
         for m in re.finditer(r"_drop\((?:" + STR + r" if online else )?" + STR, t): [add(x, f) for x in m.groups() if x]
         for m in re.finditer(r"lab\.call\(" + STR, t): add(m[1], f)
+        for m in re.finditer(r'"toastx", \[\{(.*?)\}\[type\]', t): [add(x, f) for x in re.findall(r'": ' + STR, m[1])]
         for m in re.finditer(r'"toastx", \[' + STR + r" if [^\n]*? else " + STR, t): add(m[2], f)
 mods = read("core/mods.gd")
 for m in re.finditer(r"_add\(" + STR + ", " + STR + r", \w+, \d+, -?\d+, " + STR + "(.*)", mods):
@@ -64,7 +65,7 @@ for x in ["saves", "join"]: keys.pop(x, None)      # names of pages, caught by t
 b = read("ui/build_ui.gd")
 for x in re.findall(STR, re.search(r"TABS := \[(.*?)\]", b)[1]): add(x, "tab")
 for x in re.findall(r'\["([A-Z][a-z ]+)", ', b): add(x, "stat")
-for x in re.findall(r'\["([A-Z][a-z ]+)", str', read("ui/over_ui.gd")): add(x, "stat")
+for x in re.findall(r'\["([A-Z][a-z ]+)", (?:str|Kit\.num)', read("ui/over_ui.gd")): add(x, "stat")
 for x in ["Yuzu", "Biscuit", "Turnip", "Mango", "Pixel", "Noodle"]: add(x, "guest name")
 for x in re.findall(r'"shop": ' + STR, geo) + ["PAWA-MART FLAGSHIP", "City Plaza", "North Terminal"]: add(x, "place")
 look = read("actors/look.gd")
@@ -77,13 +78,17 @@ for x in ["Room does not exist. Check the code, or host a new one", "The server 
 why = read("core/why.gd"); table = lambda n, t: re.search(r"const " + n + r" := [\[{](.*?)\n?[\]}]\n", t, re.S)[1]
 for x in re.findall(r'": \["\w*", ' + STR, table("SAYS", why)): add(x, "reason")
 for a, b2 in re.findall(r'\["\w+", ' + STR + ", " + STR + r"\]", table("RULES", why)): add(a, "rule"); add(b2, "rule")
-for n in ("TAGS", "CAP_NAME", "LOADS"): [add(x, n) for x in re.findall(r'": ' + STR, table(n, why))]
+for n in ("TAGS", "LOADS"): [add(x, n) for x in re.findall(r'": ' + STR, table(n, why))]
 wu = read("ui/why_ui.gd")
+for x in re.findall(r"TRIG_\w+: " + STR, read("ui/build_ui.gd")): add(x, "trigger")
 for x in re.findall(STR, table("VERDICT", wu)) + re.findall(r'\["([A-Z][^"]*)", "?[%s]', wu): add(x, "verdict")
 for x in re.findall(r'": ' + STR, table("GAP", read("ui/hud.gd"))): add(x, "practice")
 add("Nothing hurts you: on", "practice"); add("Nothing hurts you: off", "practice"); add("Remove all targets", "practice")
 for n, s, d in re.findall(r'\{"n": ' + STR + r'(?:, "s": ' + STR + r')?, "d": ' + STR, read("world/weather.gd")): [add(x, "weather") for x in (n, s, d) if x]
 for x in sum(re.findall(r'\[' + STR + ", " + STR + r"\],", re.search(r"RULES := \[(.*?)\n\]", read("core/asc.gd"), re.S)[1]), ()): add(x, "ascension")
+fl = read("core/floors.gd")
+for n in ("RULES", "GIFTS"): [add(x, "floor") for q in re.findall(r'": \[' + STR + ", " + STR, re.search(r"const " + n + r" := \{(.*?)\n\}", fl, re.S)[1]) for x in q]
+for x in re.findall(r'\[\d+, ' + STR, re.search(r"const MARKS := (.*)", fl)[1]) + re.findall(r"\* 10, " + STR, fl): add(x, "floor")
 for x in ["In many places", "Only in one place"] + re.findall(r'\["\w+", ' + STR + r", [01]\.0\]", mus): add(x, "museum")
 for x in ["Wrong password", "Too many wrong passwords. Wait a minute", "That room runs another version of the game. Reload the page and try again", "Too many rooms from your network. Close one first", "The room server is being updated. Try again in a few minutes"]: add(x, "net")
 for junk in ("{0} {1}",): pass

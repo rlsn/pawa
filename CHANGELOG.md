@@ -1,5 +1,61 @@
 # Changelog
 
+## 0.7.0
+
+**The building has no top floor**
+- Beat THE ALGORITHM and a lift opens where it stood. It takes everybody in the room up a floor: the same map with new monsters and new loot. You keep your modules, potentials, perks and coins. There is no last floor.
+- The lift has three doors: two ways to the next floor, and an express that skips some for builds that have outgrown this one. Every door shows its rules, its reward and how much tougher it is before you go.
+- Every floor has rules that change how you fight, not only how long. There are eleven: monsters that vanish and turn up elsewhere, that charge, burst or split, that can only be hurt from behind, a ceiling that comes down, mana that comes back only with kills, and more. Higher floors have up to four at once, the express one more.
+- Upstairs all regions are about equally hard and four bosses of your choice wake THE ALGORITHM. The other ten are up to you, and each pays. From floor 5 on it brings a partner and fights with the attacks of both.
+
+**Your build keeps growing**
+- What bosses offer follows your build, not the floor. While you still look for modules it is perks. Once your rows fill up, which is usually halfway through the first floor, one offer of the three is a merger and one is something new for a potential. The more of that you have done, the stranger the mergers become.
+- Mergers build a modifier into one of your shots, in every copy you have or will find. It takes no slot and costs half its mana. Later whole shots go into other shots: a fireball that carries a grenade throws it where it hits, with the same modifiers and 30% of its damage. That works without a trigger and without a slot.
+- Potentials learn: one more slot, one more module with every cast, a module that comes free with every cast, one more bonus such as +30% fire damage, or a quarter more mana and regen.
+- Your Own Idea: now and then a boss lets you do it yourself. Pick any module from the bag, press J, and click the shot it goes into.
+- Offers have to be of use to what you carry. What would cost you damage for good is never offered, and neither is what makes a shot harder to land.
+- Upgrades: once something is your own, or from the second floor on, coins make a module stronger, in every copy. Each upgrade adds 20% of what the card says, or makes modules without numbers cheaper and quicker. Modifiers inside of a shot stay as they are printed, shots in there grow along and count for the price. Point at a module on the build page and press U.
+- Monsters do the same: the further up, the more is built into their shots, elites first. You see it above an elite's name.
+- Modules and potentials found on a floor are as good as the floor. Whoever joins friends further up gets enough to keep up.
+- Health follows what builds were measured to become: each floor is a smaller step than the one before, and none is a wall. Games from before continue on the first floor, and if you have beaten THE ALGORITHM already, the lift is waiting.
+
+**Big builds can be played**
+- Triggers, multicasts and heavy shots cost about 30% less mana, a few up to about half. Slow, big potentials (Patient, Vast, Deep, Precise, Balanced) come with more mana regen. Potentials you already own keep their numbers.
+- Leave a power alone for a second and its mana comes back twice as fast, until you use it again.
+- THE ALGORITHM has 265,000 HP instead of 604,000, and the bosses before it came down as well: the big numbers are harder to reach now.
+
+**See what your build does**
+- The coloured lines under your modules are gone. Each cast has a frame with its number, and what a trigger sets off has a smaller frame inside it that says when.
+- Rest the mouse on a power and it plays one round slowly: modifiers fly to the shots they change, the shots leave, then what they set off, then the recharge.
+- Point at a module and arrows show what it changes, sets off, brings out or copies. The rest fades.
+
+**Big fights run smoothly**
+- With crowds of monsters around a very strong build the game runs at about twice the frame rate in the browser, and chains of explosions no longer make it stutter. Every shot still hits what it hit before.
+- When more sparks and damage numbers are asked for than fit on the screen, bursts get thinner and critical hits on the same monster add up to one number.
+- A lightning chain through a whole crowd may take a few hundredths of a second longer to land on all of them.
+
+**No more lids on a build**
+- Nothing cuts a build off any more. Gone are the ceilings on damage (60 times), size, speed, lifetime, splitting, chaining and critical chance, the rule that hits above 500 count for less, the one that weakens casts of more than 10 shots, the 64 shots and 20 casts a second, and the limits on fire, poison and homing.
+- Damage bonuses add up instead of multiplying: "+300% damage" twice is +600%, in any order. Each one always adds as much as its card says.
+- Main Character gives +300% damage instead of three times, and every further one in the same shot adds 100% more than the one before. Behind Gone Viral that makes 76 times the damage. The two together used to be cut to 60, and then twice more.
+- What a copying module takes off is taken from copied shots only. A shot behind copied modifiers pays nothing.
+- Copying modules in a row add up (10 and 10 are 20), and no copying or logic module takes other logic modules. The cards say so.
+- Critical chance beyond 100% makes crits hit harder: 200% is three times the damage.
+- Whatever makes you wait less takes off less the shorter the wait already is, so it always helps. Chainsaw takes up to 0.6 s off instead of all of it.
+- Drones, clouds, hives and mines stay as long and as many as you can pay for.
+- Legendary modules are harder to find. Everything has its price on its own card instead: Personal Raincloud, Desk Drone, Rush Hour, Lag, Momentum and Lawn Enforcement (four throws at half damage) are weaker, and what hits many times in one cast takes a share of added damage that its card shows.
+- Weak modules got better: Buzzsaw, Black Hole, Tornado, Laser Pointer, Lightning, Office Cat, Campfire, Sixteen Degrees, Short Circuit and others hit harder, and many cost less.
+- Armor and resistances work on what the others let through, so each one helps and nobody becomes immune.
+
+**Bosses think about you**
+- Every boss has its own answer to somebody who stays in the air, to somebody who only shoots from far away, and to a crowd of drones and hives. All of it is announced, and all of it misses whoever moves out of the mark. A jump sets nothing off.
+- Every boss calls helpers three times, at 80%, 55% and 30% health. Each time they are different ones, more of them for a team, fewer when you are nearly beaten, and never more than six at once.
+- If you beat one faster than it can call, you have earned it: bosses do not resist large hits.
+- In a team, bosses no longer look only at the nearest player. They gain 65% health for each extra player instead of 75%.
+
+**Getting around**
+- Walking is 8 m/s instead of 8.6, sprinting 12 instead of 13.6, and the most you reach by running on is 16 instead of 21. The metro is worth its stop again. Swimming is as fast as before.
+
 ## 0.6.0
 
 **One world**

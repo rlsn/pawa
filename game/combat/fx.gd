@@ -14,8 +14,19 @@ var pi := 0; var si := 0; var bi := 0
 var now := 0.0
 var lights: Array = []
 var numbers: Array = []           # floating combat text, drawn by the HUD
+var sums := {}                    # monster and kind of hit -> the number that is still adding up
 var shake := 0.0
 var detail := 1.0
+# There is room for NP particles. When far more than that are asked for they only push each other out before anybody has seen them,
+# so bursts get thinner instead, and each of their sparks lives its whole life.
+const ROOM := 5000.0             # particles a second that fit, at about half a second each
+const BURST := 500.0             # and at once: a chain of a hundred blasts in one picture is as bright with less
+var room := 1.0                  # what part of a burst is drawn
+var booms := 0                   # blasts since the last picture
+var asked := 0.0; var rate := 0.0      # how many bursts wanted since the last picture, and a second
+static func many(n: float) -> int:
+	var k := n * I.detail; I.asked += k; var fit := I.room if I.asked < BURST else minf(I.room, BURST / I.asked)
+	return int(k) if fit >= 1.0 else int(k * fit + randf())
 
 func _init() -> void: I = self
 
@@ -47,6 +58,7 @@ func _mk(mesh: Mesh, sh: String, n: int, prio: int) -> MultiMesh:
 
 func _process(dt: float) -> void:
 	now += dt
+	rate = lerpf(rate, asked / maxf(dt, 0.001), 1.0 - exp(-dt * 8.0)); asked = 0.0; booms = 0; room = minf(ROOM / maxf(rate, 1.0), 1.0)
 	for m in mats: m.set_shader_parameter("now", now)
 	for l in lights:
 		if l[1] > 0.0:
@@ -56,9 +68,11 @@ func _process(dt: float) -> void:
 	shake = move_toward(shake, 0.0, dt * (1.2 + shake * 3.0))
 	var i := numbers.size() - 1
 	while i >= 0:
-		numbers[i].t += dt
-		if numbers[i].t > numbers[i].life: numbers.remove_at(i)
+		var n: Dictionary = numbers[i]; if n.has("sum") and n.t < 0.12: n.s = Kit.num(maxf(roundf(n.sum), 1.0))      # before it gets older: from then on nothing is added
+		n.t += dt
+		if n.t > n.life: numbers.remove_at(i)
 		i -= 1
+	if sums.size() > 150: for k in sums.keys(): if sums[k].t >= 0.12: sums.erase(k)
 
 static func p(pos: Vector3, vel: Vector3, col: Color, life: float, s0: float, s1: float, grav := 0.0, drag := 0.0, add := 1.0, stretch := 0.0, shape := 0.0, spin := 0.0) -> void:
 	var f := I
@@ -78,15 +92,15 @@ static func rv() -> Vector3:
 	return Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)).normalized()
 
 static func sparks(pos: Vector3, col: Color, n: int, sp: float, life := 0.45, size := 0.14, bias := Vector3.ZERO) -> void:
-	for i in int(n * I.detail): p(pos, (rv() + bias).normalized() * sp * randf_range(0.35, 1.0), col, life * randf_range(0.6, 1.2), size, 0.02, 14.0, 2.0, 1.0, 1.4)
+	for i in many(n): p(pos, (rv() + bias).normalized() * sp * randf_range(0.35, 1.0), col, life * randf_range(0.6, 1.2), size, 0.02, 14.0, 2.0, 1.0, 1.4)
 
 static func debris(pos: Vector3, col: Color, n: int, sp: float) -> void:
 	if I == null: return
-	for i in int(n * I.detail):
+	for i in many(n):
 		p(pos + rv() * 0.6, (rv() + Vector3.UP * 0.8) * sp * randf_range(0.4, 1.0), col.lightened(randf() * 0.25).darkened(randf() * 0.2), randf_range(0.6, 1.3), randf_range(0.1, 0.32), 0.04, 20.0, 0.6, 0.0, 0.0, 1.0, randf_range(-9, 9))
 
 static func smoke(pos: Vector3, col: Color, n: int, size: float, rise := 1.5) -> void:
-	for i in int(n * I.detail): p(pos + rv() * size * 0.5, rv() * size * 1.1 + Vector3.UP * rise, Color(col.r, col.g, col.b, 0.34), randf_range(0.4, 0.95), size * 0.22, size * randf_range(0.4, 0.75), -1.0, 2.2, 0.0, 0.0, 2.0)
+	for i in many(n): p(pos + rv() * size * 0.5, rv() * size * 1.1 + Vector3.UP * rise, Color(col.r, col.g, col.b, 0.34), randf_range(0.4, 0.95), size * 0.22, size * randf_range(0.4, 0.75), -1.0, 2.2, 0.0, 0.0, 2.0)
 
 static func shell(pos: Vector3, r: float, col: Color, life := 0.45, ring := false) -> void:
 	var f := I
@@ -121,16 +135,17 @@ static func light(pos: Vector3, col: Color, e: float, rng: float, life := 0.25) 
 	l[1] = life; l[2] = life; l[3] = e
 
 static func boom(pos: Vector3, r: float, el: int, col: Color) -> void:
-	var c := col
+	I.booms += 1; var c := col
 	if el & Mods.FIRE: c = Color("ff8a2f")
 	elif el & Mods.ICE: c = Color("8fe8ff")
 	elif el & Mods.TOX: c = Color("9dff4a")
 	elif el & Mods.ZAP: c = Color("b7a0ff")
 	shell(pos, r, c, 0.32 + r * 0.03)
+	if I.booms > 24: sparks(pos, c, 6, 9.0 + r * 3.0, 0.55, 0.12 + r * 0.02); return      # there are 72 shells and 5 lights in all, the rest would only wipe out what has just begun
 	shell(pos + Vector3.UP * 0.2, r * 1.35, c, 0.4 + r * 0.03, true)
 	sparks(pos, c.lightened(0.3), int(8 + r * 3), 9.0 + r * 3.0, 0.55, 0.12 + r * 0.02)
 	smoke(pos, Color(0.42, 0.39, 0.45) if not el & Mods.ICE else Color(0.8, 0.93, 1.0), int(4 + r * 1.6), r * 0.62)
-	for i in int((3 + r) * I.detail): p(pos + rv() * r * 0.25, rv() * r * 1.5, c, randf_range(0.18, 0.4), r * 0.55, r * 0.15, 0.0, 3.0)
+	for i in many(3 + r): p(pos + rv() * r * 0.25, rv() * r * 1.5, c, randf_range(0.18, 0.4), r * 0.55, r * 0.15, 0.0, 3.0)
 	light(pos + Vector3.UP, c, 3.0 + r * 0.4, r * 3.5, 0.35)
 	var cam := I.get_viewport().get_camera_3d()
 	if cam: I.add_shake(r * 0.09 / (1.0 + cam.global_position.distance_to(pos) * 0.06))
@@ -139,12 +154,12 @@ func add_shake(v: float) -> void: shake = minf(maxf(shake, v) + v * 0.25, 1.3)
 
 static func word(pos: Vector3, txt: String, col: Color, big := false) -> void: number(pos, 0.0, col, big, txt)      # says what happened, so it stays when damage numbers are off
 static func damage(id: int, pos: Vector3, amt: float, col: Color, crit: bool) -> void:
-	## Hits on the same target within a moment add up to one number. Criticals keep their own.
-	if not crit:
-		for k in range(I.numbers.size() - 1, maxi(I.numbers.size() - 14, -1), -1):
-			var n: Dictionary = I.numbers[k]
-			if n.get("id", -1) == id and n.t < 0.12: n.sum += amt; n.s = str(maxi(roundi(n.sum), 1)); n.c = col; return
-	number(pos, amt, col, crit); if not crit: I.numbers[-1]["id"] = id; I.numbers[-1]["sum"] = amt
+	## Hits on the same target within a moment add up to one number. Criticals keep their own, unless there are more than anybody can read.
+	var busy := I.numbers.size() > 40; if I.numbers.is_empty(): I.sums.clear()
+	if not crit or busy:
+		var n: Dictionary = I.sums.get(id * 2 + int(crit), {})
+		if not n.is_empty() and n.t < 0.12: n.sum += amt; n.c = col; n.s = Kit.num(maxf(roundf(n.sum), 1.0)) if not busy else n.s; return
+	number(pos, amt, col, crit); if not crit or busy: var n: Dictionary = I.numbers[-1]; n["sum"] = amt; I.sums[id * 2 + int(crit)] = n
 static func number(pos: Vector3, amt: float, col: Color, big := false, txt := "") -> void:
-	if I.numbers.size() > 70: I.numbers.pop_front()
-	I.numbers.append({"p": pos + Vector3(randf_range(-0.4, 0.4), randf_range(0.0, 0.5), randf_range(-0.4, 0.4)), "s": txt if txt != "" else str(maxi(roundi(amt), 1)), "c": col, "big": big, "word": txt != "" and amt <= 0.0, "t": 0.0, "life": 0.95 if big else 0.7, "dx": randf_range(-26, 26)})
+	if I.numbers.size() > 70: I.numbers.pop_front().t = 9.0
+	I.numbers.append({"p": pos + Vector3(randf_range(-0.4, 0.4), randf_range(0.0, 0.5), randf_range(-0.4, 0.4)), "s": txt if txt != "" else Kit.num(maxf(roundf(amt), 1.0)), "c": col, "big": big, "word": txt != "" and amt <= 0.0, "t": 0.0, "life": 0.95 if big else 0.7, "dx": randf_range(-26, 26)})

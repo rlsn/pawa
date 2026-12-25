@@ -6,6 +6,7 @@ Open-world co-op action shooter for the browser. Everybody woke up with powers. 
 - **Eleven regions**, each with its own monsters, music, weather and boss, on one map you can cross on foot, by dash or by metro.
 - **Rooms for up to six players.** Browse open rooms, search, or lock yours with a password.
 - **Three saved worlds**, each to be continued alone or with friends.
+- **A lift without a top floor.** Beat the last boss, keep everything and go up: new rules on every floor, modules that can be upgraded, shots built into other shots, potentials that learn.
 - **Ascension 0 to 10** for when the world gets too friendly.
 
 **Play: [pawa.dev](https://pawa.dev)** (desktop browser, mouse and keyboard). English, 简体中文, 日本語.
@@ -71,6 +72,7 @@ Some things are deliberately different from Noita, because this is what most peo
 - Every module's recharge counts, longer or shorter, wherever it stands in the row.
 - Whatever stands last goes on at the start of the row, copies and added triggers included. Only Everyone, Now stays inside the row.
 - The damage a copying module takes away is taken from its copies, not from everything in the cast.
+- Bonuses of the same kind add up instead of multiplying, and nothing has a ceiling. Copying modules in a row add up too, and logic modules never copy logic modules.
 - A piercing shot that explodes does so at the first target it hits, once. Shots split and send out thorns when they hit something, not when they run out.
 
 Point at a power in the editor, and the lines under its row show exactly what fires together. Monsters run on the same engine and drop what they carry.
@@ -141,6 +143,8 @@ A new language is one more JSON file plus its entry in `game/core/loc.gd`.
 
 ```
 ./gd.sh --headless -s tools/test_cast.gd     # casting rules + thousands of random builds
+./gd.sh --headless -s tools/test_balance.gd # mana, stacking, modules and bosses stay near what they were tuned to
+./gd.sh --headless -s tools/test_floors.gd   # difficulty over 20,000 floors, upgrades, mergers, doors
 ./gd.sh --headless -s tools/test_loot.gd     # 120 hours of drops, boss builds and signatures
 ./gd.sh --headless -s tools/test_world.gd    # the map: levels, borders, every town and boss reachable
 node tools/play.js rules explain modules      # the running game, scene by scene; any engine error or leak fails it (set GODOT to the engine)
@@ -150,6 +154,10 @@ python tools/i18n_check.py                   # translations
 node server/test.js                          # rooms, list, passwords, relay, host hand-off
 ./shots.sh econ life victory algorithm       # scripted playtests; contact sheets land in shots/
 ```
+
+For tuning, not pass or fail: `./gd.sh --headless -s tools/builds.gd` forecasts eleven kinds of build at three stages of a run (`-- --mods=1`: every module), `tools/balance.gd` plays whole simulated runs, `tools/climb.gd` takes builds up as many floors as you like and compares them with what they meet, and the bot's scenes `ramp` and `sky` fight real bosses. A forecast assumes that every shot hits, so trust the fights more. `tools/economy.gd` takes growth apart: what upgrades, mergers and potentials each add, what the next step costs, and whether the offers of a boss are a choice.
+
+To see for yourself how a high floor plays: `./gd.sh -- --play=try --floor=12` drops you there with a build somebody could have by then, in worlds of its own. It writes down what you choose and what kills you, on your computer only, and `python3 tools/diary.py <file>` sums it up. Every normal save carries the same diary.
 
 After editing the map baker: `./gd.sh --headless -s tools/bake_world.gd`. After editing sounds or music: `node game/tools/make_audio.js`, `node game/tools/make_music.js`. The first region's tune ships with the game; `build.sh` puts the others in `music.pck`, which the page fetches in the background.
 

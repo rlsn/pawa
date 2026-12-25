@@ -392,7 +392,7 @@ func _build_prop_body(k: Vector2i) -> void:
 			list.append([t, i])
 	body.set_meta("props", k)
 	add_child(body)
-	prop_body[k] = {"body": body, "list": list}
+	prop_body[k] = {"body": body, "list": list, "mid": Realms.corner(k) + Vector2.ONE * 0.5 * Geo.CELL}
 
 func _pk(k: Vector2i, t: String, i: int) -> String: return "%d,%d,%s,%d" % [k.x, k.y, t, i]
 
@@ -419,7 +419,7 @@ func _dent(k: Vector2i, t: String, i: int, dmg: float) -> void:
 
 func blast_props(p: Vector3, r: float, dmg: float) -> void:
 	for k in prop_body:
-		var o := Realms.corner(k); if absf(o.x + 0.5 * Geo.CELL - p.x) > 66 + r or absf(o.y + 0.5 * Geo.CELL - p.z) > 66 + r: continue
+		var o: Vector2 = prop_body[k].mid; if absf(o.x - p.x) > 66 + r or absf(o.y - p.z) > 66 + r: continue
 		for t in data.props[k]:
 			if PropLib.INFO[t].hp == 0: continue
 			var src: PackedFloat32Array = data.props[k][t]

@@ -189,7 +189,10 @@ static func mean(key: String, b: int) -> float:
 		for k in E: if b in E[k].b: s += float(E[k][key]) * E[k].w; w += E[k].w
 		_mean[key + str(b)] = s / maxf(w, 0.01)
 	return _mean[key + str(b)]
-static func heft(key: String, t: String, lv: float, p := Vector3.ZERO) -> float:
+static func heft(key: String, t: String, lv: float, p := Vector3.ZERO, first := false) -> float:      # first: as on the first floor, for the museum
+	if Floors.n > 1 and not first:      # upstairs every region is about as hard as the last one here
+		var b0: int = E[t].b.reduce(func(a, b): return b if b < Geo.MAIN and a < 0 else a, -1) if E.has(t) else -1
+		return mean(key, CLASSIC[10]) / mean(key, b0) if b0 >= 0 else 1.0
 	if Geo.map == 0 or not E.has(t) or Geo.where(p) > 0 or Vector2(p.x, p.z).distance_to(Geo.CITY) < Geo.CITY_R + 14.0: return 1.0      # the city and the hidden places keep their level
 	var at := -1
 	for b in E[t].b: if b < Geo.MAIN and (at < 0 or absf(Geo.LEVEL[b] * 0.85 - lv) < absf(Geo.LEVEL[at] * 0.85 - lv)): at = b      # from what everybody is told about it, so it comes out the same for all

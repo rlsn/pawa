@@ -3,9 +3,13 @@ extends CharacterBody3D
 ## The local player. Tuned for quick control: instant ground response, strong air
 ## control, double jump, i-frame dash, and a camera that never fights you.
 
-const WALK := 8.6
-const SPRINT := 13.6
-const FLOW := 21.0
+# Walking is for fights, sprinting for getting out of one, flow for the next hill, and the metro for the next biome. Whoever wants to
+# be faster than that builds for it: sneakers, Cardio, recoil, a dash that comes back sooner.
+const WALK := 8.0
+const SPRINT := 12.0
+const FLOW := 16.0
+const SWIM := 8.6              # currents and whirlpools were made for this one
+const FIRING := 9.4            # as fast as it gets while you shoot
 const JUMP := 13.0
 const GRAV := 29.0
 
@@ -152,8 +156,8 @@ func _physics_process(dt: float) -> void:
 	sprinting = (run or _key("dash")) and fwd and not swim
 	# uninterrupted sprinting builds into a fast travel-friendly "flow"
 	flow = move_toward(flow, 1.0 if sprinting and fire_t > 1.2 and hurt_t > 2.0 else 0.0, dt * (0.4 if sprinting and fire_t > 1.2 else 3.0))
-	var sp := (WALK if not sprinting else lerpf(SPRINT, FLOW, smoothstep(0.35, 1.0, flow))) * (1.0 + Game.stat("speed")) * (1.0 - (0.0 if Game.has("frost") else chill) * 0.45)
-	if firing: sp = minf(sp, SPRINT * 0.82 * (1.0 + Game.stat("speed")))
+	var sp := ((SWIM if swim else WALK) if not sprinting else lerpf(SPRINT, FLOW, smoothstep(0.35, 1.0, flow))) * (1.0 + Game.stat("speed")) * (1.0 - (0.0 if Game.has("frost") else chill) * 0.45)
+	if firing: sp = minf(sp, FIRING * (1.0 + Game.stat("speed")))
 	sp *= (1.0 + wx.get("speed", 0.0)) * (1.15 if Game.chasing() else 1.0) * (1.0 + 0.2 * wish.dot(gale))
 	# deep enough to float; a little slack so bobbing never flickers between swimming and falling
 	var wet_in := swim; var g0 := global_position; var bowl := g0.y < 2.0 and Geo.deep(g0.x, g0.z); under = maxf(under - dt, 0.0)
@@ -288,18 +292,17 @@ func _fire(i: int, pw: Power, near: int) -> void:
 		if pw.has_cards() or pw._starved: if trouble[i].k != k or trouble[i].t > 0.7: Sfx.play("fizzle", -14.0)
 		trouble[i] = {"k": k, "t": 0.0}; return
 	trouble[i] = {"k": "", "t": 9.0}
-	if pw.pot.affix.get("k", "") == "save" and randf() < 0.15: if before > pw.mana: pw.mana = before; Fx.word(center() + Vector3.UP * 1.4, Loc.t("Free cast"), Color("6fb4ff"))
+	var af: Dictionary = pw.pot.affix; if not af.is_empty() and randf() > pow(0.85, Mods.bonus(af, "save")): if before > pw.mana: pw.mana = before; Fx.word(center() + Vector3.UP * 1.4, Loc.t("Free cast"), Color("6fb4ff"))
 	var toll := _bloody(tree); if toll > 0: hp = maxf(hp - 3.0 * toll, 1.0)
 	var side := aim_flat().cross(Vector3.UP) * (0.42 if i == 1 else -0.42)
 	var mz := center() + Vector3.UP * 0.42 + side + look_dir() * 0.55
 	var ap := aim_point()
 	var dir := (ap - mz).normalized()
 	if dir.dot(look_dir()) < 0.3: dir = look_dir()
-	var af: Dictionary = pw.pot.affix; var k: String = af.get("k", "")
-	var pr := [i, tree, mz, dir, randi(), Game.dmg_mult(), 1.3 if k == "speed" else 1.0, 1.25 if k == "size" else 1.0, pw.pot.spread + Weather.K[Weather.I.here].get("spread", 0.0), Game.stat("crit") + (0.12 if k == "crit" else 0.0)]
+	var pr := [i, tree, mz, dir, randi(), Game.dmg_mult(), 1.0 + 0.3 * Mods.bonus(af, "speed"), 1.0 + 0.25 * Mods.bonus(af, "size"), pw.pot.spread + Weather.K[Weather.I.here].get("spread", 0.0), Game.stat("crit") + 0.12 * Mods.bonus(af, "crit")]
 	send(pr, af); fx.shot(tree, pr, af); _recoil(tree, dir)
 	rig.arm["l" if i == 0 else "r"] = 1.0; Melee.wield(rig, i, tree)
-	var el: int = tree[1][0][0]
+	var el = tree[1][0][0]
 	var d := Mods.at(el)
 	var heavy: float = clampf((d.d + d.xd) / 60.0, 0.1, 1.2)
 	kick += 0.006 + heavy * 0.018
@@ -341,8 +344,10 @@ const MOST := 0.55              # of your max HP in one hit, everything that lan
 var shaken := 0.0; var volley := 0.0
 var ails := {}                 # what is eating at you without hitting you -> seconds since the last time
 func ail(k: String) -> void: ails[k] = 0.0
+var hurt_by := ""          # the last monster that hit you
 func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "") -> void:
 	if down or god or not Game.playing or (el != 0 and fx.immune(el, dmg, dot)): return
+	if is_instance_valid(src) and src is Enemy: hurt_by = src.type      # what shot may be gone by the time it lands
 	if not dot and iframe > 0.0:
 		if dmg > 0.0: _dodged()
 		return
@@ -351,8 +356,8 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "") -> void
 	if dot and by != "": ail(by)
 	if not dot and Game.has("space"): dmg *= 1.3
 	dmg *= Weather.I.boost(el, global_position, Game.has("umbrella")); if not dot: dmg = minf(dmg, max_hp * MOST)
-	dmg *= (1.0 - minf(Game.stat("eres"), 0.75) if el & 15 else 1.0)
-	dmg *= maxf(1.0 - Game.stat("armor"), 0.3) * (0.5 if Game.buff.soup > 0.0 else 1.0) * (1.0 - minf(Game.stat("guard"), 0.6) if guard_t > 0.0 else 1.0)
+	dmg *= (1.0 - Game.stat("eres") if el & 15 else 1.0)
+	dmg *= (1.0 - Game.stat("armor")) * (0.5 if Game.buff.soup > 0.0 else 1.0) * (1.0 - Game.stat("guard") if guard_t > 0.0 else 1.0)
 	if dmg <= 0.0: velocity += kb; return
 	if not dot:
 		# A direct hit and its own blast, or a volley, land within a moment. The hardest part counts in full and the
@@ -428,7 +433,7 @@ func _die() -> void:
 		insure_cd = 180.0; hp = max_hp * 0.5; iframe = 2.0
 		Game.toast(Loc.t("Life Insurance paid out"), Color("ffd23f"), "perk"); Fx.shell(center(), 5.0, Color("ffd23f"), 0.6); return
 	if not Game.practice: Count.say("down", {"l": Pois.lvl(global_position)})
-	hp = 0.0; down = true; fell_in = Geo.where(global_position); Game.stats.deaths += 1; burn = 0.0; tox = 0.0
+	hp = 0.0; down = true; fell_in = Geo.where(global_position); Game.stats.deaths += 1; Game.jot("death", [hurt_by, Game.boss.type if is_instance_valid(Game.boss) else ""]); burn = 0.0; tox = 0.0
 	dead_t = 14.0 if not Game.puppets.is_empty() else 4.0; dead_max = dead_t
 	var lost := int(Game.gold * 0.3)
 	Game.gold -= lost
@@ -461,6 +466,10 @@ func respawn() -> void:
 	global_position = Realms.entry(hid) if hid > 0 else _camp(); if hid > 0: Realms.I.air = 1.0
 	_get_up(1.0); iframe = 3.0
 	for p in Game.powers: p.mana = p.pot.mana
+
+func arrive() -> void:
+	## Out of the lift, on another floor.
+	fell_in = 0; global_position = spawn_point; velocity = Vector3.ZERO; dash_t = 0.0; Realms.I.air = 1.0; _get_up(1.0); iframe = 4.0
 
 func _camp() -> Vector3:      # the nearest station you know
 	var best := spawn_point; var bd := 1e9

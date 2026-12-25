@@ -21,13 +21,13 @@ const SAYS := {
 	"cond": ["cond", "Waits for {0}. Until then it sits out."], "cond_some": ["cond", "Plays {0}% of the time, when {1} allows it."], "else": ["cond", "Plays while the condition fails, and leaves the row when it holds."],
 	"cut": ["copy", "{0} starts the row over before its turn comes."], "never": ["cycle", "Its turn never comes."],
 	"borrow": ["cycle", "Last in the row, so it starts over and plays {0} once more."], "lent": ["cycle", "Plays once more at the end, for {0}."],
-	"cd_free": ["cycle", "Its {0} s of delay cost nothing here: the recharge of {1} s takes longer."], "cd_lost": ["cycle", "Being {0} s faster does nothing here: the recharge of {1} s takes longer."], "cd_zero": ["limit", "The delay is already as short as it gets."],
+	"cd_free": ["cycle", "Its {0} s of delay cost nothing here: the recharge of {1} s takes longer."], "cd_lost": ["cycle", "Being {0} s faster does nothing here: the recharge of {1} s takes longer."], 
 	"rt_free": ["cycle", "Its {0} s of recharge cost nothing here: the last delay of {1} s takes longer."], "rt_lost": ["cycle", "{0} s less recharge do nothing here: the last delay of {1} s takes longer."],
 	"short": ["cycle", "Nothing is left in the row for it to play."], "short_once": ["cycle", "After Refresh the row does not start over again, so it finds nothing."],
 	"no_shot": ["mod", "There is no shot in this cast for it to change."], "deaf": ["mod", "Does nothing for {0}: that one does not fly or hit in this way."], "deaf_part": ["mod", "Only part of it works on {0}."], "dup": ["mod", "Another module already does this. Twice changes nothing."],
 	"less": ["mod", "Costs {0} damage a round against one target."], "crowd": ["mod", "Nothing extra against one target, but {0} more a round against a group of five."],
-	"cap": ["limit", "{0} is already at its limit of {1}."], "cap_part": ["limit", "Only part of it counts: {0} stops at {1}."], "crit_full": ["limit", "Critical chance is already at 100%."], "floor": ["limit", "A round never gets shorter than {0} s."],
-	"many_shots": ["limit", "One cast stops at {0} shots. The rest is dropped."], "thin": ["limit", "This cast has {0} shots. With more than 10, every one of them gets weaker: {1}% here."], "soft": ["limit", "Hits above {0} damage gain less and less."], "many_plays": ["limit", "One cast stops at {0} modules, copies included."], "deep": ["limit", "Copies of copies stop after {0} levels."], "div_cap": ["limit", "Multiplying stops at {0} times."],
+	"floor": ["limit", "A round never gets shorter than {0} s."],
+	"many_plays": ["limit", "One cast stops at {0} modules, copies included."],
 	"times": ["copy", "Plays {1} {0} times."], "div_end": ["copy", "There is nothing else in the row to multiply."], "div_mana": ["mana", "What follows it cannot be paid, so there is nothing to multiply."], "div_one": ["copy", "{0} cannot be multiplied and plays once."],
 	"copies": ["copy", "Copies {0} modules."], "copies_one": ["copy", "Copies {0}."], "copy_none": ["copy", "Finds nothing to copy."], "again": ["copy", "The row was already put back once in this cast."],
 	"trig_none": ["trig", "No shot follows, so there is nothing to set off."], "load_none": ["trig", "Nothing is left for it to set off. It flies as a plain shot."], "load_mana": ["mana", "What it should set off cannot be paid, so it flies as a plain shot."], "loads": ["trig", "Each one takes its own from the row:\n{0}"], "loads_empty": ["trig", "Nothing to set off:\n{0}"], "loads_some": ["trig", "{0}% of the time:\n{1}"], "load": ["trig", "Set off by {0}. Modifiers in front of that one do not reach it."],
@@ -39,7 +39,6 @@ const TAGS := {"storm": "calls a thunderstorm", "weather": "takes on the element
 ## What each of several shots with a trigger got, one line for each: Power.loads in words.
 const LOADS := {"nth": "{0} no. {1}", "range": "{0} no. {1} to {2}", "again": "{0} (from the start of the row)", "gone_one": "nothing, the first one took all that was left", "gone": "nothing, the first {0} took all that was left", "none": "nothing, the row has no more modules",
 	"mana": "nothing, not enough mana for the next module", "still": "nothing, modules copied as a group take nothing from the row", "limit": "nothing, this cast is at its limit", "no_shot": "only {0}, and no shot", "bare": "no trigger, only the first one got it"}
-const CAP_NAME := {"dmul": "Damage", "size": "Size", "smul": "Speed", "lmul": "Lifetime", "expl": "Blast", "split": "Splitting", "chain": "Chaining", "steal": "Healing per hit", "bounce": "Bounces", "crit": "Crit chance", "rec": "Recoil"}
 
 static var _kept := {}
 
@@ -87,6 +86,16 @@ static func sum(pw: Power) -> Dictionary:
 	for g in gs: if g.why[0] in ["mana_big", "mana_big_group"]: return {"k": "big", "n": g.slots.size(), "cost": g.cost}
 	var k: String = gs[0].k; return {"k": k, "n": gs.reduce(func(n, g): return n + (g.slots.size() if g.k == k else 0), 0)}
 
+static func casts(pv: Array) -> Array:
+	## The slots of every cast: {own, again}. A module belongs to the first cast that plays it, a later one that starts over only takes it along again.
+	var seen := {}; var out := []
+	for g in pv:
+		var own := []; var again := []
+		for t in g.trace: if t[0] >= 0 and not own.has(t[0]) and not again.has(t[0]): (again if seen.has(t[0]) else own).append(t[0])
+		own.sort(); again.sort(); for s in own: seen[s] = true
+		out.append({"own": own, "again": again})
+	return out
+
 static func _round(pw: Power, on: bool, gain: Dictionary) -> Power:
 	var sim := pw._sim(); sim.tell = true; sim.pot = pw.pot.duplicate(); sim.pot.mana = 1000000; sim.pot.shuffle = false; sim.mana = 1000000.0; sim._purse = pw.pot.mana
 	if on: for k in sim.cond: sim.cond[k] = true
@@ -103,7 +112,7 @@ static func _weigh(sim: Power, tree: Array, gain: Dictionary) -> void:
 	var full := {} if tree.is_empty() else sim.est(tree); var done := []
 	for l in sim._led:
 		if l[1] < 0 or done.any(func(q): return q[0] == l[1] and is_same(q[1], l[0])): continue
-		done.append([l[1], l[0]]); var shot: Array = l[0]; if not gain.has(l[1]): gain[l[1]] = {"n": 0, "dmg": 0.0, "pack": 0.0, "none": 0, "same": 0, "cap": [], "part": [], "deaf": 0, "halfdeaf": 0, "on": -1, "tags": {}, "full": 0, "heal": 0.0, "ground": false, "direct": false, "soft": 0.0}
+		done.append([l[1], l[0]]); var shot: Array = l[0]; if not gain.has(l[1]): gain[l[1]] = {"n": 0, "dmg": 0.0, "pack": 0.0, "none": 0, "same": 0, "deaf": 0, "halfdeaf": 0, "on": -1, "tags": {}, "heal": 0.0, "ground": false, "direct": false}
 		var g: Dictionary = gain[l[1]]; g.n += 1
 		if tree.is_empty() or shot[1].is_empty(): g.none += 1; continue
 		var mine := {}; var rest := {}; var all := {}; var before := {}; var upto := {}; var seen := false      # with the others, with all, with those in front, and those plus this one
@@ -117,22 +126,13 @@ static func _weigh(sim: Power, tree: Array, gain: Dictionary) -> void:
 		if int(mine.get("fl", 0)) & (Mods.F_SPEED | Mods.F_FAR): g.direct = g.direct or shot[1].any(func(p): return Mods.at(p[0]).xd > 0.0)
 		if hears[0] == 0: g.deaf += 1; g.on = hears[1]; continue
 		if hears[2]: g.halfdeaf += 1; g.on = hears[1]
-		var now: Dictionary = shot[0]; var alt: Dictionary = Power._limit(rest, shot)
-		var over := ""; var by := 0.0      # past a limit, or the same thing twice: then the ones in front count and the later ones do not
-		for k in mine: if Power.CAPS.has(k) and k != "crit" and all.get(k, 0) > Power.CAPS[k] * maxf(by, 1.0): over = k; by = all[k] / float(Power.CAPS[k])
+		var now: Dictionary = shot[0]; var alt: Dictionary = Power._settle(rest, shot)
 		var base := now
-		if over != "" or _alike(mine, alt, now):
-			var before_raw: float = before.get(over, 0); alt = Power._limit(before, shot); base = Power._limit(upto.duplicate(), shot)
-			if _alike(mine, alt, base): g.same += 1; g.cap = [over, Power.CAPS[over]] if over != "" else []; continue
-			if over != "" and before_raw >= Power.CAPS[over]: g.cap = [over, Power.CAPS[over]]
-			elif over != "" and upto.get(over, 0) > Power.CAPS[over]: g.part = [over, Power.CAPS[over]]
-		if mine.has("crit"):
-			var least: float = shot[1].map(func(p): return Mods.at(p[0]).cr).min() + sim.boost.crit
-			if least + alt.get("crit", 0.0) >= 1.0: g.full += 1
-			elif least + base.get("crit", 0.0) > 1.001: g.part = ["crit", 1.0]
+		if _alike(mine, alt, now):      # the same thing twice: then the ones in front count and the later ones do not
+			alt = Power._settle(before, shot); base = Power._settle(upto.duplicate(), shot)
+			if _alike(mine, alt, base): g.same += 1; continue
 		shot[0] = base; var more := sim.est(tree) if base != now else full; shot[0] = alt; var less := sim.est(tree); shot[0] = now
 		var d: float = more.dmg - less.dmg; g.dmg += d; g.pack += more.pack - less.pack; g.heal += more.heal - less.heal
-		if ["dmg", "dmul", "xdmg"].any(func(k): return mine.has(k)): g.soft = maxf(g.soft, more.soft)
 		for t in more.tags: if not less.tags.has(t): g.tags[t] = true
 
 static func _alike(keys: Dictionary, a: Dictionary, b: Dictionary) -> bool: return keys.keys().all(func(k): var none := 1.0 if k in Mods.MUL_KEYS else 0.0; return _eq(a.get(k, none), b.get(k, none)))
@@ -140,7 +140,7 @@ static func _eq(a, b) -> bool: return absf(float(a) - float(b)) < 0.0001
 
 static func _hears(m: Dictionary, shots: Array) -> Array:
 	## [parts of the modifier at least one shot reacts to, a shot that does not, whether some part is lost]
-	var used := 0; var parts := 0; var odd: int = shots[0][0]
+	var used := 0; var parts := 0; var odd = shots[0][0]
 	for k in m:
 		if k == "fl":
 			for b in 34: if m.fl & (1 << b): parts += 1; var ok := shots.any(func(p): return not Mods.deaf(Mods.at(p[0]))[1] & (1 << b)); used += int(ok); if not ok: odd = shots[0][0]
@@ -149,7 +149,7 @@ static func _hears(m: Dictionary, shots: Array) -> Array:
 	return [used, odd, used < parts]
 
 static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) -> Dictionary:
-	var m := Mods.get_mod(pw.slots[i]); var st := WORKS; var why := []
+	var m := pw.card(i); var st := WORKS; var why := []
 	if m.type == Mods.T.PASSIVE: return {"st": WORKS, "why": [["passive"]]}
 	var s: Dictionary = real.said.get(i, {}); if m.has("gate"): return {"st": WORKS, "why": [["gate" if m.gate == "end" else "gate_else"]]} if s.has("paired") or best.said.get(i, {}).has("paired") else {"st": NOT, "why": [["stray"]]}
 	var n: int = s.get("drawn", [0])[0]; var dry: int = s.get("mana", [0])[0]; var idle: int = s.get("cond", [0])[0]
@@ -173,7 +173,7 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 		if bad == NOT: why.push_front(q)      # what makes it useless comes before what makes it rare
 		else: why.append(q)
 	for q in _loads(real.loads.get(i, {}), n): why.append(q); if q[0] in ["load_none", "load_mana"] or _bare(q[-1]) > 0: st = maxi(st, PARTLY)
-	for c in ["many_shots", "many_plays", "deep", "div_cap"]: if s.has(c): st = maxi(st, PARTLY); why.append([c, s[c][1]])
+	for c in ["many_plays"]: if s.has(c): st = maxi(st, PARTLY); why.append([c, s[c][1]])
 	# what it adds
 	var only_time: bool = m.type == Mods.T.MOD and m.m.is_empty() and not m.has("rnd") and not m.has("burn")
 	if m.type == Mods.T.MOD and not only_time and st != NOT and g.get("n", 0) > 0:
@@ -182,11 +182,8 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 			st = NOT
 			if not s.has("short"): why.append(["no_shot"])
 		elif g.deaf + g.none == gn: st = NOT; why.append(["own" if Mods.at(g.on).kind == "sentry" else "deaf", g.on])
-		elif g.same + g.none + g.deaf == gn: st = NOT; why.append(["cap", g.cap[0], g.cap[1]] if not g.cap.is_empty() else ["dup"])
-		elif not g.cap.is_empty() and absf(g.dmg) < 0.05 and absf(g.pack) < 0.05 and absf(g.heal) < 0.05: st = NOT; why.append(["cap", g.cap[0], g.cap[1]])
-		elif g.full == gn and absf(g.dmg) < 0.05 and absf(g.pack) < 0.05: st = NOT; why.append(["crit_full"])
+		elif g.same + g.none + g.deaf == gn: st = NOT; why.append(["dup"])
 		else:
-			if not g.part.is_empty(): st = maxi(st, PARTLY); why.append(["cap_part", g.part[0], g.part[1]])
 			if g.halfdeaf == gn: st = maxi(st, PARTLY); why.append(["deaf_part", g.on])
 			if g.dmg < -0.05: why.append(["less", g.dmg])
 			elif g.dmg < 0.05 and g.pack > 0.05: why.append(["crowd", g.pack])
@@ -194,11 +191,11 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 			if g.direct: why.append(["direct"])
 			if absf(g.dmg) < 0.05 and g.pack <= 0.05 and g.heal < 0.05: why.append(["does", g.tags.keys()[0]] if not g.tags.is_empty() else ["fly"])
 	elif Mods.is_shot(m):
-		var e := Power.estimate([{}, [[m.i, 0, 0.0, null]], []])
+		var e := Power.estimate([{}, [[m.key, 0, 0.0, null]], []])
 		if m.kind == "sentry": why.append(["load_does"])
 		elif e.dmg < 0.5: why.append(["does", "heal" if e.heal > 0.0 else (e.tags.keys()[0] if not e.tags.is_empty() else "move")])
 	# time
-	for c in ["cd_lost", "cd_zero", "rt_lost", "floor"]: if often.call(c) > 0.99 and (c != "cd_zero" or m.cd < 0.0): why.append([c, absf(s[c][1]), s[c][2]])
+	for c in ["cd_lost", "rt_lost", "floor"]: if often.call(c) > 0.99: why.append([c, absf(s[c][1]), s[c][2]])
 	if only_time and m.mana >= 0 and st != NOT:
 		var used: bool = s.has("cd") or s.has("rt"); if not used: st = NOT
 		elif why.size() > 0 and (m.cd == 0.0 or m.rt == 0.0 or not (s.has("cd") and s.has("rt"))): st = maxi(st, PARTLY)
@@ -206,8 +203,6 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 	# worth knowing
 	if s.has("borrow") and s.borrow[1] >= 0: why.append(now.call("borrow", ["borrow", s.borrow[1]]))
 	for c in ["cd_free", "rt_free"]: if often.call(c) > 0.99: why.append([c, s[c][1], s[c][2]])
-	if s.has("thin"): why.append(now.call("thin", ["thin", s.thin[1], s.thin[2]]))
-	if g.get("soft", 0.0) > 0.0 and st != NOT: why.append(["soft", g.soft])
 	if s.has("times"): why.append(["times", s.times[1], s.times[2]])
 	if s.has("copies"): why.append(["copies_one", s.copies[2]] if s.copies[2] >= 0 else ["copies", s.copies[1]])
 	if s.has("lent") and s.lent[1] >= 0: why.append(now.call("lent", ["lent", s.lent[1]]))

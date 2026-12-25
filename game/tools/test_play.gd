@@ -4,7 +4,8 @@ extends "res://tools/bot.gd"
 const POT := {"mana": 600.0, "regen": 200.0, "cap": 10}
 
 func tree(slots: Array) -> Array:
-	var p := Mods.starter_potential(false).duplicate(); p.merge(POT, true); return Power.new(p, slots).cast()
+	var p := Mods.starter_potential(false).duplicate(); p.merge(POT, true); if slots.size() > 10: p.mana = 9000.0; p.cap = 26
+	return Power.new(p, slots).cast()
 
 func mine(slots: Array, from: Vector3, dir: Vector3, dm := 1.0) -> void:
 	var c := Player.ctx([0, [], from, dir, randi(), dm, 1.0, 1.0, 0.0, 0.0], true, P); Combat.I.cast(c, tree(slots), from, dir)
@@ -413,6 +414,44 @@ func _gaps(o: Vector3) -> void:
 	Weather.I.set_all("heat"); await _pack(o, 1); await _volley(["fire"], 6.0); check("E4 and the weather (%s, %.2f)" % [Game.gap(), Game.dps_now / maxf(Game.expected(), 1.0)], Game.gap() == "sky"); Weather.I.set_all("clear")
 	await _pack(o, 5); check("E4 and are counted as a group", Game.in_group() and Game.group.size() == Power.PACK.size())
 
+# ------------------------------------------------------------------ nothing puts a lid on a build
+func _many(id: String, n: int, rest: Array) -> Array: var r := []; r.resize(n); r.fill(id); return r + rest
+
+func s_freedom() -> void:
+	## Extreme builds in the real game: what they promise is what they do, and the game stays on its feet.
+	Enemies.I.paused = true; for k in ["dummy", "build", "lab", "test", "guess", "hit"]: Game.did(k)
+	get_parent().to_title(); await wait(0.4); Game.ui.practice("mod", "spark"); await wait(0.9); P = Game.player; Game.ui.close_all(); var o := open_ground(); go(o.x, o.z); await wait(0.3)
+	Engine.physics_ticks_per_second = 240; Engine.time_scale = 4.0; Engine.max_physics_steps_per_frame = 16; var off := []; var out := []
+	var hit := func(row: Array, crit := -9.0) -> float: await _pack(o, 1); return await _shoot(o, row, 1, crit)
+	var one: float = await hit.call(["laser"]); var ten: float = await hit.call(["div10", "omg", "laser"]); check("F1 Gone Viral and Main Character: 76 times the damage (%d, %d)" % [one, ten], absf(ten / one - 76.0) < 1.0)
+	for q in [[["div10", "div10", "omg", "laser"], 251.0], [_many("blood", 12, ["laser"]), 9.4], [["div10", "omg", "div10", "omg", "laser"], 251.0]]: var x: float = await hit.call(q[0]); out.append(int(x)); if absf(x / one - q[1]) > q[1] * 0.02: off.append([q, x / one])
+	check("F2 no ceiling on damage %s %s" % [out, off if off else ""], off.is_empty())
+	off = []; for q in [[1.95, 2.0, 3.0], [2.95, 3.0, 4.0]]: var x: float = await hit.call(["laser"], q[0]); if absf(x / one - q[2]) > 0.05 : off.append([q, x / one])
+	check("F2 nor on critical hits: 200%% is three times the damage, 300%% four times %s" % [off if off else ""], off.is_empty())
+	# what stands around: as long as it says, and as many as you like
+	var lives := []; for n in [0, 4, 12]: calm(); mine(_many("long", n, ["nest"]), o + Vector3(0, 1, 0), Vector3.FORWARD); await ticks(1); lives.append(Combat.I.projs.filter(func(p): return p.d.id == "nest")[0].life)
+	check("F3 every Overtime lasts as much longer as the first %s" % [lives], absf(lives[1] - 24.0) < 0.1 and absf(lives[2] - 60.0) < 0.1)
+	calm(); for i in 10: mine(["div10", "drone"], o + Vector3(0, 1, 0), Vector3.FORWARD); mine(["dup3", "cloud"], o + Vector3(0, 1, 0), Vector3.FORWARD); await ticks(2)
+	await ticks(20); var up := func(id: String) -> int: return Combat.I.projs.filter(func(p): return p.d.id == id).size()
+	check("F4 a hundred drones and thirty clouds stay up (%d, %d)" % [up.call("drone"), up.call("cloud")], up.call("drone") == 100 and up.call("cloud") == 30)
+	# chains of triggers
+	for n in [1, 8, 20]: await _pack(o, 1); await _shoot(o, _many("spark_t", n, ["boom"]), 1); out.append(blows); if blows != n + 1: off.append([n, blows])
+	check("F5 a chain of 20 triggers goes off to the last %s" % [off if off else ""], off.is_empty())
+	# many copies: fewer, stronger shots with the same damage
+	off = []; for q in [["div10", 10], ["div10", 30]]:
+		var row: Array = _many("div10", q[1] / 10, ["dmg3", "dmg3", "dmg3", "dmg3", "dmg3", "pulse"]); var e: float = Power.estimate(tree(row), {"crit": -9.0}).dmg; var x: float = await hit.call(row); if absf(x / e - 1.0) > 0.1: off.append([row, e, x])
+	await _pack(o, 1); check("F6 dozens of copies do all of their damage %s" % [off if off else ""], off.is_empty())
+	# burning and poison grow with the hit
+	var e := still("thug", o + Vector3(0, 0, -20)); e.maxhp = 1e6; e.hp = 1e6; e.take(1e5, Mods.FIRE, Vector3.ZERO, 0); var hot := e.burn_dps; e.burn = 0.0; e.take(1e5, Mods.TOX, Vector3.ZERO, 0); check("F7 fire and poison have no limit (%d, %d a second)" % [hot, e.tox_dps], hot > 2.1e4 and e.tox_dps > 0.89e4)
+	var h0 := e.hp; e.burn = 0.0; for i in 1200: e._smoulder(1.0 / 60.0)
+	check("F7 poison wears off by itself (%d in all)" % (h0 - e.hp), h0 - e.hp > 4.0e4 and h0 - e.hp < 4.6e4)
+	# the engine
+	Engine.physics_ticks_per_second = 60; Engine.time_scale = 1.0; Engine.max_physics_steps_per_frame = 8; await _pack(o, 5); var worst := 0.0; var sum := 0.0; var top := 0; var c := Player.ctx([0, [], o, Vector3.FORWARD, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P)
+	for i in 120:
+		var t0 := Time.get_ticks_usec(); if i % 6 == 0: Combat.I.cast(c, tree(["split", "halflife", "omg", "div10", "div10", "div10", "bees"]), P.center(), Vector3.FORWARD)
+		Combat.I._physics_process(1.0 / 60.0); var ms := (Time.get_ticks_usec() - t0) / 1000.0; worst = maxf(worst, ms); sum += ms; top = maxi(top, Combat.I.projs.size()); if i % 10 == 0: await get_tree().process_frame
+	print("  30 times the bees, ten casts a second: %.1f ms a step on average, %.1f at worst, %d shots in the air" % [sum / 120.0, worst, top]); check("F9 the pool of shots holds (%d)" % top, top <= Combat.PCAP); check("F9 and a step of it stays playable (%.1f ms)" % (sum / 120.0), sum / 120.0 < 40.0); Combat.I.clear()
+
 # ------------------------------------------------------------------ does each module do what its text says?
 func s_modules() -> void:
 	Enemies.I.paused = true; for k in ["dummy", "build", "lab", "test", "guess", "hit"]: Game.did(k)
@@ -450,14 +489,14 @@ func _crits(o: Vector3) -> void:
 	## A shot that always crits deals double, blast included. Fire and acid on the ground never crit.
 	var off := []
 	for id in ["spark", "fire", "laser", "zap", "rocket", "orbital", "plasma", "nado", "boom", "popcorn", "lift", "nest", "mine", "short"]:
-		var row := _with([], id); await _pack(o, 1); var a := await _shoot(o, row, 2); await _pack(o, 1); var b := await _shoot(o, row, 2, 9.0)
+		var row := _with([], id); await _pack(o, 1); var a := await _shoot(o, row, 2); await _pack(o, 1); var b := await _shoot(o, row, 2, 0.95)
 		if absf(b / maxf(a, 0.1) - 2.0) > (0.45 if id == "popcorn" else 0.12): off.append([id, a, b])
-	await _pack(o, 1); var x := await _shoot(o, ["m_boom", "laser"], 1); await _pack(o, 1); var y := await _shoot(o, ["m_boom", "laser"], 1, 9.0); if absf(y / x - 2.0) > 0.1: off.append(["m_boom laser", x, y])
+	await _pack(o, 1); var x := await _shoot(o, ["m_boom", "laser"], 1); await _pack(o, 1); var y := await _shoot(o, ["m_boom", "laser"], 1, 0.95); if absf(y / x - 2.0) > 0.1: off.append(["m_boom laser", x, y])
 	check("R3 critical hits double everything a shot does %s" % [off if off else ""], off.is_empty())
 
 func _counts(o: Vector3) -> void:
 	var off := []
-	for q in [["bylaw", ["bylaw", "laser"], 6, 0, "six times"], ["nest", ["spark_t", "nest"], 12, 1, "twice a second for 6 s"], ["buck", ["buck"], 6, 0, "six pellets"], ["zap", ["zap"], 3, 0, "one and two more"], ["split", ["split", "laser"], 1, 0, "a laser does not split"]]:
+	for q in [["bylaw", ["bylaw", "laser"], 4, 0, "four times"], ["nest", ["spark_t", "nest"], 12, 1, "twice a second for 6 s"], ["buck", ["buck"], 6, 0, "six pellets"], ["zap", ["zap"], 3, 0, "one and two more"], ["split", ["split", "laser"], 1, 0, "a laser does not split"]]:
 		await _pack(o, 5 if q[0] == "zap" else 1); await _shoot(o, q[1], 1); var n: int = blows - q[3]
 		if q[0] == "split": continue
 		if absf(n - q[2]) > (1.0 if q[0] in ["nest", "buck"] else 0.0): off.append([q[0], q[4], n])
@@ -570,7 +609,8 @@ func s_manners() -> void:
 	calm(); m._set_slider(0.13, "vol", 0.0, 1.0); m._settle(); check("#3 a setting is written down at once", absf(Worlds.read(Game.me_file).settings.vol - 0.13) < 0.001); m._set_slider(0.0, "vol", 0.0, 1.0); m._settle()
 	said.clear(); var bu: BuildUi = Game.ui.build; Game.inv = {"dmg": 2}; Game.touch(); var g := Game.gold; bu.drag = {"id": "dmg", "from": []}; bu.press = Vector2.ZERO; bu.mouse = Vector2(400, 400); bu._up([Rect2(), "scrap", 0]); check("#4 scrapping says what it paid", Game.gold > g and heard.call("Scrapped Protein Shake")); check("#4 and can be undone", bu.can_undo()); bu.undo(); check("#4 all of it", Game.gold == g and Game.inv.dmg == 2)
 	said.clear(); P.stuck_cd = 0.0; P.unstuck(); var at := P.global_position; P.unstuck(); check("#5 not ready yet is said, not swallowed", P.global_position == at and heard.call("Unstuck again in 5 s"))
-	said.clear(); Game.drinks.soup = 0; Game.drink("soup"); check("#9 an empty slot says so", heard.call("No Stone Soup left")); Game.poi.pend["x"] = [50, -1.0]; g = Game.gold; await ticks(3); check("#11 no answer is not too late", Game.gold == g + 50 and heard.call("No answer from the host"))
+	said.clear(); Game.drinks.soup = 0; Game.drink("soup"); check("#9 an empty slot says so", heard.call("No Stone Soup left")); Game.poi.pend["x"] = [50, -1.0]; g = Game.gold; for i in 2: await get_tree().process_frame      # paid back once a picture, and a slow one holds several ticks
+	check("#11 no answer is not too late", Game.gold == g + 50 and heard.call("No answer from the host"))
 	Game.drops.clear(); for i in 220: Game.drops.coins.append({"p": o + Vector3(200, 0, 0), "v": Vector3.ZERO, "n": 1, "t": 0.0})
 	g = Game.gold; Game.drops.add(o + Vector3(200, 0, 0), 7, [], -1); check("#13 no coin is lost or made up", Game.gold == g + 7); Game.drops.clear()
 	Game.found = {}; Game._on_found(2, [["12", 5, "a name that is far too long"]]); check("#16 friends' finds arrive, nonsense does not %s" % [Game.found], Game.found == {"12": 1})
