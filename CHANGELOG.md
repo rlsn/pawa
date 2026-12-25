@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.1
+
+**Triggers, close and far, and staying alive**
+- What a trigger sets off does 50% more damage, because modifiers in front of a trigger do not reach that far. A trigger inside of it adds its own 50%. Upgrading the trigger raises it. This goes for every bolt, pulse and fireball with a trigger or a timer.
+- Letter Opener cuts an opening: for 3 s everything else you do to that monster does 40% more damage. It still always crits at full health.
+- Blood Drive gives +35% damage on top of its healing. Healing Circle costs 30 mana instead of 44, and Healing Circle, Personal Space and Buffering Zone hardly hold up the row any more.
+- Short Circuit and Tornado hit harder: 60 instead of 48, 20 instead of 14.
+- Fire, acid and ice on the ground reach bosses that hover above it. Nine of the fourteen used to be out of reach.
+- Oil sticks to bosses, so Grease Trap works on them.
+
 ## 0.8.0
 
 **One word, one meaning: the building rules say what they do**
@@ -10,14 +20,6 @@
 - Cards say "group" when they mean a shot with its modifiers and what it sets off, and "module" when they mean one card.
 - A cast that brings no shot costs nothing. Mana comes back faster only when a power could fire and does not, no longer during a long recharge.
 - Adding one more Pulse Shot to a random build used to make it more than 5% weaker in 36 of 100 cases, and more than 20% weaker in 11. Now it is 5 and none.
-
-**Triggers, close and far, and staying alive**
-- What a trigger sets off does 50% more damage, because modifiers in front of a trigger do not reach that far. A trigger inside of it adds its own 50%. Upgrading the trigger raises it. This goes for every bolt, pulse and fireball with a trigger or a timer.
-- Letter Opener cuts an opening: for 3 s everything else you do to that monster does 40% more damage. It still always crits at full health.
-- Blood Drive gives +35% damage on top of its healing. Healing Circle costs 30 mana instead of 44, and Healing Circle, Personal Space and Buffering Zone hardly hold up the row any more.
-- Short Circuit and Tornado hit harder: 60 instead of 48, 20 instead of 14.
-- Fire, acid and ice on the ground reach bosses that hover above it. Nine of the fourteen used to be out of reach.
-- Oil sticks to bosses, so Grease Trap works on them.
 
 ## 0.7.0
 
