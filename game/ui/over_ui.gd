@@ -8,15 +8,29 @@ const PERK_ICON := {"cardio": "p_shoes", "legday": "p_jump", "vits": "heart", "f
 static func icon(k: String) -> String:
 	if k.begins_with("merge:"): return k.get_slice(":", 1)
 	if k.begins_with("core:"): return Icons.pot(Game.powers[int(k.get_slice(":", 1))].pot)
+	if k == "idea": return "omg"
 	return _perk_icon(k)
+static func lesson(what: String) -> String:
+	## What a potential learns, see Mods.learn.
+	var a := what.get_slice(":", 1)
+	match what.get_slice(":", 0):
+		"slot": return Loc.t("One more slot, for good.")
+		"cast": return Loc.t("Every cast plays one more module.")
+		"always": var m := Mods.get_mod(a); return Loc.f("Every cast comes with {0}, free of mana and without a slot.", [Loc.t(m.name)]) + "\n" + Loc.t(m.desc)
+		"affix": return Loc.t(Mods.AFFIX.filter(func(q): return q.k == a)[0].t)
+	return Loc.t("More mana, more regeneration, shorter waits.")
 static func card(k: String) -> Array:
 	## [name, what it does] of a ticket.
 	if k.begins_with("merge:"):
 		var a := Mods.get_mod(k.get_slice(":", 1)); var b := Mods.get_mod(k.get_slice(":", 2))
+		if Mods.is_shot(b): return [Loc.f("{0} + {1}", [Loc.t(a.name), Loc.t(b.name)]), Loc.f("Every {0} carries a {1} from now on. It comes out where the first one hits, with the same modifiers and {3}% of its damage. It needs no slot and costs {2} mana.", [Loc.t(a.name), Loc.t(b.name), str(int(b.mana * Mods.OWN_MANA)), str(roundi(Mods.CARGO * 100))]) + "\n" + Loc.t(b.desc)]
 		return [Loc.f("{0} + {1}", [Loc.t(a.name), Loc.t(b.name)]), Loc.f("Built into every {0} you have, now and later. It needs no slot and costs {1} mana, half of the usual.", [Loc.t(a.name), str(int(b.mana * Mods.OWN_MANA))]) + "\n" + Loc.t(b.desc)]
 	if k.begins_with("core:"):
-		var p: Dictionary = Game.powers[int(k.get_slice(":", 1))].pot; var q := p.duplicate(true); for i in 2 if Floors.pays("core") else 1: Mods.charge(q)
-		return [Loc.f("{0} +{1}", [Loc.pot(p.name), q.up]), Loc.t("A stronger potential in your right hand." if k.ends_with("1") else "A stronger potential in your left hand.") + "\n" + Loc.f("Mana {0} to {1}, regeneration {2} to {3}, and shorter waits.", [p.mana, q.mana, p.regen, q.regen])]
+		var right := k.get_slice(":", 1) == "1"; var what := k.get_slice(":", 2); var p: Dictionary = Game.powers[int(right)].pot; var q := p.duplicate(true)
+		if not what in ["", "core", "mana"]: return [Loc.pot(p.name), Loc.t("For the potential in your right hand." if right else "For the potential in your left hand.") + "\n" + lesson(k.substr(7)) + ("\n" + Loc.t("Twice, on this floor.") if Floors.pays("core") else "")]
+		for i in 2 if Floors.pays("core") else 1: Mods.charge(q)
+		return [Loc.f("{0} +{1}", [Loc.pot(p.name), q.up]), Loc.t("A stronger potential in your right hand." if right else "A stronger potential in your left hand.") + "\n" + Loc.f("Mana {0} to {1}, regeneration {2} to {3}, and shorter waits.", [p.mana, q.mana, p.regen, q.regen])]
+	if k == "idea": return [Loc.t("Your Own Idea"), Loc.t("Pick any module from your bag and build it into one of your shots. You can do it whenever you like. It is for good.")]
 	return [Loc.t(Game.PERKS[k][0]), Loc.t(Game.PERKS[k][1])]
 static func _perk_icon(k: String) -> String: return PERK_ICON.get(k, "k_" + k)
 
@@ -47,13 +61,13 @@ func _draw() -> void:
 
 func _perks(S: Vector2) -> void:
 	var cy := S.y * 0.5
-	Kit.text(self, Vector2(S.x * 0.5, cy - 268), Loc.t("Choose a perk") if Floors.n <= 1 else Loc.t("Choose one"), 60, Kit.SUN, "head", 1, S.x - 80, 10)
+	Kit.text(self, Vector2(S.x * 0.5, cy - 268), Loc.t("Choose a perk") if choices.all(func(q): return Game.PERKS.has(q)) else Loc.t("Choose one"), 60, Kit.SUN, "head", 1, S.x - 80, 10)
 	Kit.text(self, Vector2(S.x * 0.5, cy - 228), Loc.t("Yours for good. Nothing can hurt you while you choose.") if Net.online else Loc.t("Yours for good. Take your time."), 19, Color.WHITE, "bold", 1, S.x - 80, 5)
 	if chosen == "": Kit.keys(self, Vector2(S.x * 0.5, minf(cy + 272, S.y - 26)), [["1", "2", "3"].slice(0, choices.size()) + (["4"] if choices.size() > 3 else []) + [Loc.t("Pick")], ["Enter", Loc.t("Confirm")], ["LMB", Loc.t("Take it")]], rise(0.5), 1)
 	if chosen != "": out += dt; if out > 0.55: done.call(); return
 	var w := 300.0 if choices.size() < 4 else minf(300.0, (S.x - 60.0) / 4.0 - 24.0); var h := 392.0; var n := choices.size()
 	for i in n:
-		var k: String = choices[i]; var pk: Array = card(k); var t := rise(0.12 + i * 0.1, 2.6); var merge := k.begins_with("merge:"); var col: Color = Kit.LINES[(Game.PERKS.keys().find(k)) % 5] if Game.PERKS.has(k) else (Mods.RARITY_COLOR[Mods.get_mod(k.get_slice(":", 2)).rar] if merge else Kit.VIO)
+		var k: String = choices[i]; var pk: Array = card(k); var t := rise(0.12 + i * 0.1, 2.6); var merge := k.begins_with("merge:"); var col: Color = Kit.LINES[(Game.PERKS.keys().find(k)) % 5] if Game.PERKS.has(k) else (Mods.RARITY_COLOR[Mods.get_mod(k.get_slice(":", 2)).rar] if merge else (Kit.MINT if k == "idea" else Kit.VIO))
 		var x := S.x * 0.5 + (i - (n - 1) * 0.5) * (w + (34 if n < 4 else 22)); var hv := hot("p%d" % i, Rect2(x - w * 0.5, cy - h * 0.5 + 20, w, h), func(): _choose(i))
 		var drop := (1.0 - t) * (S.y * 0.7); var a := 1.0
 		if chosen != "": 
@@ -64,7 +78,7 @@ func _perks(S: Vector2) -> void:
 		Kit.ticket(self, Rect2(r.position + Vector2(7, 9), r.size), Color(0, 0, 0, 0.45 * a), 170); Kit.ticket(self, r, Color(Color("f7f5ff").lerp(Color.WHITE, hv), a), 170)
 		draw_rect(Rect2(r.position, Vector2(w, 158)), Color(col, a)); draw_circle(Vector2(0, r.position.y + 80), 56, Color(Kit.INK, 0.9 * a), true, -1, true); draw_texture_rect(Icons.tex(icon(k)), Rect2(-36, r.position.y + 44, 72, 72), false, Color(1, 1, 1, a))
 		if merge: draw_circle(Vector2(46, r.position.y + 122), 27, Color(Kit.INK, a), true, -1, true); draw_circle(Vector2(46, r.position.y + 122), 24, Color(Color("2a2050"), a), true, -1, true); draw_texture_rect(Icons.tex(k.get_slice(":", 2)), Rect2(28, r.position.y + 104, 36, 36), false, Color(1, 1, 1, a)); draw_circle(Vector2(-46, r.position.y + 122), 15, Color(Kit.SUN, a), true, -1, true); Kit.text(self, Vector2(-46, r.position.y + 131), "+", 26, Color(Kit.INK, a), "num", 1)
-		var kd := Loc.t("Merger") if merge else (Loc.t("Potential") if k.begins_with("core:") else Loc.t("Perk")); Kit.text(self, Vector2(0, r.position.y + 192), kd, 13, Color(Kit.INK, 0.55 * a), "bold", 1)
+		var kd := Loc.t("Merger") if merge or k == "idea" else (Loc.t("Potential") if k.begins_with("core:") else Loc.t("Perk")); Kit.text(self, Vector2(0, r.position.y + 192), kd, 13, Color(Kit.INK, 0.55 * a), "bold", 1)
 		var nx := r.position.x + w - 0.0
 		for q in range(int(r.position.x) + 22, int(nx) - 18, 15): draw_rect(Rect2(q, r.position.y + 169, 8, 2), Color(Kit.INK, 0.3 * a))
 		Kit.text(self, Vector2(0, r.position.y + 218), pk[0], 27 if Kit.width(pk[0], 27, "head") < w - 36 else 21, Color(Kit.INK, a), "head", 1, w - 28)

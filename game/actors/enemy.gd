@@ -93,7 +93,7 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	else: rig = Rig.new().build(r[0], Color(r[1]), Color(r[2]), Color(r[3]), Color(r[4]) if el < 0 else EnemyDB.ELITE[el].c, sc * def.get("k", 1.0))
 	add_child(rig)
 	if el >= 0: aura = Color(EnemyDB.ELITE[el].c, 0.9)
-	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": def.get("delay", 0.5), "rech": def.get("rech", 1.5) * 0.72, "mana": 9999, "regen": 999, "cap": dk.size(), "spread": 3.0, "always": "", "affix": {}}, dk)
+	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": def.get("delay", 0.5), "rech": def.get("rech", 1.5) * 0.72, "mana": 9999, "regen": 999, "cap": dk.size(), "spread": 3.0, "always": "", "affix": {}}, dk); power.grow = Floors.arm(dk, id, el >= 0)
 	for m in dk:
 		var md := Mods.get_mod(m)
 		if not md.is_empty() and Mods.is_shot(md): shot_speed = maxf(md.s * 0.75, 12.0) if md.s > 0.0 else 400.0; break

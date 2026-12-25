@@ -1787,5 +1787,20 @@
 "THE ALGORITHM brings a partner": "アルゴリズムが相棒を連れてくる",
 "Three rules at once": "ルールが同時に3つ",
 "Four rules at once": "ルールが同時に4つ",
-"A round number. The Algorithm likes those.": "きりのいい数字。アルゴリズムのお気に入り。"
+"A round number. The Algorithm likes those.": "きりのいい数字。アルゴリズムのお気に入り。",
+"Your Own Idea": "自分のアイデア",
+"Open your powers, point at a module in the bag and press J.": "パワー画面を開き、バッグのモジュールを指して J を押す。",
+"Click the shot that {0} goes into, for good. J cancels.": "{0}を組み込むショットをクリック（元には戻せない）。J でやめる。",
+"Your Own Idea: point at a module in the bag and press J.": "自分のアイデア：バッグのモジュールを指して J。",
+"It does not fit into anything in your powers.": "今のパワーには、これを組み込めるショットがない。",
+"These two do not go together.": "この2つは組み合わせられない。",
+"One more slot, for good.": "スロットがずっと1つ増える。",
+"Every cast plays one more module.": "1回の発動で、モジュールをもう1つ使う。",
+"Every cast comes with {0}, free of mana and without a slot.": "発動のたびに{0}が付く。マナもスロットも不要。",
+"Every {0} carries a {1} from now on. It comes out where the first one hits, with the same modifiers and {3}% of its damage. It needs no slot and costs {2} mana.": "これからは{0}の中に{1}が入る。当たった場所で飛び出し、同じ修飾が効き、ダメージは本来の{3}%。スロットは不要、マナ消費は{2}。",
+"For the potential in your right hand.": "右手のポテンシャルに。",
+"For the potential in your left hand.": "左手のポテンシャルに。",
+"Twice, on this floor.": "この階では2回分。",
+"Pick any module from your bag and build it into one of your shots. You can do it whenever you like. It is for good.": "バッグから好きなモジュールを1つ選び、使っているショットに組み込む。いつでもできて、ずっと残る。",
+"Always casts {0} modules": "常に{0}個のモジュールを発動"
 }

@@ -1787,5 +1787,20 @@
 "THE ALGORITHM brings a partner": "算法会带上一个搭档",
 "Three rules at once": "同时有三条规则",
 "Four rules at once": "同时有四条规则",
-"A round number. The Algorithm likes those.": "一个整数。算法喜欢整数。"
+"A round number. The Algorithm likes those.": "一个整数。算法喜欢整数。",
+"Your Own Idea": "自己的主意",
+"Open your powers, point at a module in the bag and press J.": "打开能力页，指着背包里的模块按 J。",
+"Click the shot that {0} goes into, for good. J cancels.": "点击要永久装进{0}的那发弹药。按 J 取消。",
+"Your Own Idea: point at a module in the bag and press J.": "自己的主意：指着背包里的模块按 J。",
+"It does not fit into anything in your powers.": "它装不进你现在用的任何弹药。",
+"These two do not go together.": "这两个合不到一起。",
+"One more slot, for good.": "永久多一个槽位。",
+"Every cast plays one more module.": "每次出手多打出一个模块。",
+"Every cast comes with {0}, free of mana and without a slot.": "每次出手都自带{0}，不耗法力，也不占槽位。",
+"Every {0} carries a {1} from now on. It comes out where the first one hits, with the same modifiers and {3}% of its damage. It needs no slot and costs {2} mana.": "以后每一发{0}里都装着一发{1}，在命中的地方打出来，吃到同样的修饰，伤害是原来的 {3}%。不占槽位，法力消耗 {2}。",
+"For the potential in your right hand.": "给你右手的核心。",
+"For the potential in your left hand.": "给你左手的核心。",
+"Twice, on this floor.": "在这一层算两次。",
+"Pick any module from your bag and build it into one of your shots. You can do it whenever you like. It is for good.": "从背包里任选一个模块，装进你正在用的一发弹药。随时可以装，装上就是永久的。",
+"Always casts {0} modules": "总是附带 {0} 个模块"
 }

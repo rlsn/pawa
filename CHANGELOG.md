@@ -9,9 +9,13 @@
 - Upstairs all regions are about equally hard and four bosses of your choice wake THE ALGORITHM. The other ten are up to you, and each pays. From floor 5 on it brings a partner and fights with the attacks of both.
 
 **Your build keeps growing**
-- Upgrades: from the second floor on, coins make a module stronger, in every copy you have or will find. Each upgrade adds 20% of what the card says, or makes modules without numbers cheaper and quicker. Point at a module on the build page and press U.
-- Mergers: bosses up there offer one of three things. A merger builds a modifier into a module for good. It takes no slot and costs half its mana, and even a trigger can be built in. Only modifiers that never make a shot harder to land are offered.
-- Or take a stronger potential, with a quarter more mana and regen each time, or one of the perks you do not have yet.
+- What bosses offer follows your build, not the floor. While you still look for modules it is perks. Once your rows fill up, which is usually halfway through the first floor, one offer of the three is a merger and one is something new for a potential. The more of that you have done, the stranger the mergers become.
+- Mergers build a modifier into one of your shots, in every copy you have or will find. It takes no slot and costs half its mana. Later whole shots go into other shots: a fireball that carries a grenade throws it where it hits, with the same modifiers and 30% of its damage. That works without a trigger and without a slot.
+- Potentials learn: one more slot, one more module with every cast, a module that comes free with every cast, one more bonus such as +30% fire damage, or a quarter more mana and regen.
+- Your Own Idea: now and then a boss lets you do it yourself. Pick any module from the bag, press J, and click the shot it goes into.
+- Offers have to be of use to what you carry. What would cost you damage for good is never offered, and neither is what makes a shot harder to land.
+- Upgrades: once something is your own, or from the second floor on, coins make a module stronger, in every copy. Each upgrade adds 20% of what the card says, or makes modules without numbers cheaper and quicker. Modifiers inside of a shot stay as they are printed, shots in there grow along and count for the price. Point at a module on the build page and press U.
+- Monsters do the same: the further up, the more is built into their shots, elites first. You see it above an elite's name.
 - Modules and potentials found on a floor are as good as the floor. Whoever joins friends further up gets enough to keep up.
 - Health follows what builds were measured to become: each floor is a smaller step than the one before, and none is a wall. Games from before continue on the first floor, and if you have beaten THE ALGORITHM already, the lift is waiting.
 

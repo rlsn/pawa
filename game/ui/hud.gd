@@ -468,6 +468,8 @@ func _world_marks(cam: Camera3D, S: Vector2) -> void:
 			if e.hpf > 0.001: r.size.x *= clampf(e.hpf, 0.0, 1.0); Kit.lean(self, r, Color("ff4058") if e.elite < 0 else EnemyDB.ELITE[e.elite].c, 2.0)
 		if e.shown > 0.0 and d < 45.0: _states(e, q - Vector2(0, 5 if e.elite < 0 or d >= 48.0 else 28), 19.0)
 		if e.elite >= 0 and d < 48.0: Kit.text(self, q - Vector2(0, 9), e.title(), 16, EnemyDB.ELITE[e.elite].c.lightened(0.35), "bold", 1, 0.0, 6)
+		if e.elite >= 0 and d < 30.0 and not e.power.grow.is_empty():      # what is built into its shots
+			var parts: Array = Mods.get_mod(e.power.grow.values()[0]).own_ids; for i in parts.size(): draw_texture_rect(Icons.tex(parts[i]), Rect2(q + Vector2((i - parts.size() * 0.5) * 20.0, -44), Vector2(18, 18)), false)
 	for f in Game.marks:
 		if not near_me(Game.marks[f].p): continue
 		var m: Dictionary = Game.marks[f]; var e := _pin(cam, S, m.p); var a := smoothstep(0.0, 2.0, m.t); var col := Kit.HOT if m.k == "help" else Kit.SUN; var up := Vector2(0, -7.0 * absf(sin(m.t * 4.0)))
