@@ -32,7 +32,7 @@ func tune(ps: Array, inv: Dictionary, pots: Array, evals: int, crit: float) -> A
 		if r < 0.12 and not spare.is_empty():
 			var k := rng.randi() % spare.size(); var np: Dictionary = spare[k]; spare[k] = p.pot; for s in p.set_pot(np): free[s] = free.get(s, 0) + 1
 		elif r < 0.72 and not free.is_empty():
-			var id: String = free.keys()[rng.randi() % free.size()]; var at := rng.randi() % p.slots.size(); var sl := p.slots.duplicate()
+			var id: String = free.keys()[rng.randi() % free.size()]; var at := rng.randi() % p.slots.size(); var sl := p.slots.duplicate(); if rng.randf() < 0.5: at = 0 if Mods.get_mod(id).type == Mods.T.MOD else p.slots.size() - 1      # everybody learns that modifiers go in front
 			if rng.randf() < 0.5 and sl.has(""): sl.erase(""); sl.insert(at if at <= sl.size() else sl.size(), id)
 			else:
 				if sl[at] != "": free[sl[at]] = free.get(sl[at], 0) + 1
@@ -40,6 +40,7 @@ func tune(ps: Array, inv: Dictionary, pots: Array, evals: int, crit: float) -> A
 			free[id] -= 1; if free[id] <= 0: free.erase(id)
 			p.set_slots(sl)
 		elif r < 0.92: var sl := p.slots.duplicate(); var a := rng.randi() % sl.size(); var b := rng.randi() % sl.size(); var x = sl.pop_at(a); sl.insert(mini(b, sl.size()), x); p.set_slots(sl)
+		elif r < 0.95: var mods := p.slots.filter(func(x): return x != "" and Mods.get_mod(x).type == Mods.T.MOD); p.set_slots(mods + p.slots.filter(func(x): return x == "" or Mods.get_mod(x).type != Mods.T.MOD))
 		else: var sl := p.slots.duplicate(); var a := rng.randi() % sl.size(); if sl[a] != "": free[sl[a]] = free.get(sl[a], 0) + 1; sl[a] = ""; p.set_slots(sl)
 		var v := total(ps, crit); var heat := 0.12 * (1.0 - n / float(evals))
 		if v >= cur * (1.0 - heat * rng.randf()): cur = v

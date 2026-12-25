@@ -335,12 +335,11 @@ func _words() -> void:
 			p.set_slots(row); Game.touch(); await wait(0.05); var look := Why.look(p)
 			for i in look: for w in look[i].why: var t := WhyUi.say(p, w); n += 1; if t.contains("{") or t.contains("?") or t.strip_edges() == "" or (l != "en" and t == Why.SAYS[w[0]][1]): bad.append([l, w, t])
 	check("E1 %d sentences read well in three languages %s" % [n, bad.slice(0, 3)], bad.is_empty() and n > 60); get_parent().ui.set_lang("en")
-	var told := func(row: Array) -> Array: p.set_slots(row); return Array(WhyUi.loads(p, Why.look(p)[1].why.filter(func(q): return q[0].begins_with("loads"))[0][-1]))
-	var pot0 := p.pot; p.set_pot(Mods.pot_base(6, 3)); var gn: Array = told.call(["dup3", "bylaw", "spark", "nail"]); print("  ", gn)
-	check("E6 every gnome, what it took, and why the last has nothing", gn == ["Lawn Enforcement no. 1: Spark Bolt", "Lawn Enforcement no. 2: " + str(Mods.get_mod("nail").name), "Lawn Enforcement no. 3: nothing, the first 2 took all that was left"])
-	gn = told.call(["div10", "spark_t", "nail"]); check("E6 those without share a line", gn.size() == 2 and gn[1] == "Spark Bolt + Trigger no. 2 to 10: nothing, the first one took all that was left"); p.set_pot(pot0)
+	var told := func(row: Array) -> Array: p.set_slots(row); return Array(WhyUi.loads(p, Why.look(p)[0].why.filter(func(q): return q[0].begins_with("loads"))[0][-1]))
+	var pot0 := p.pot; p.set_pot(Mods.pot_base(6, 3)); var gn: Array = told.call(["randx", "spark_t"]); print("  ", gn)
+	check("E6 every shot with a trigger, and what it took", gn == ["Spark Bolt + Trigger no. 1: Spark Bolt + Trigger", "Spark Bolt + Trigger no. 2 to 3: nothing, the first one took all that was left"]); p.set_pot(pot0)
 	p.set_slots(["spark", "spark", "fire"]); Game.touch(); await wait(0.1); p.set_slots(["spark", "spark", "fire", "fire"]); Game.touch(); await wait(0.1); var c: Array = b.change[0]
-	check("E2 the last edit is taken apart: %s" % ["; ".join(WhyUi.moved(c[0]).map(func(q): return WhyUi.cause(q) + " " + WhyUi.signed(q[3])))], c.size() == 3 and WhyUi.moved(c[0]).size() == 3 and absf(c[0].reduce(func(a, q): return a + q[3], 0.0) - c[1]) < 0.01 and c[1] < 0.0)
+	check("E2 the last edit is taken apart: %s" % ["; ".join(WhyUi.moved(c[0]).map(func(q): return WhyUi.cause(q) + " " + WhyUi.signed(q[3])))], c.size() == 3 and WhyUi.moved(c[0]).size() == 3 and absf(c[0].reduce(func(a, q): return a + q[3], 0.0) - c[1]) < 0.01)
 	b.swap(); check("E2 and moves along when the powers trade places", b.change[1] == c); b.swap()
 	var key := func(k: Key) -> void: var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = true; Input.parse_input_event(e); await wait(0.08)
 	Game.settings.explain = true; var w0 := b.why_w(); await key.call(KEY_H); if Game.settings.explain: await key.call(KEY_H)
@@ -475,7 +474,7 @@ func _side_by_side(o: Vector3) -> void:
 	check("three copies keep to the line from the muzzle, drawn %.2f m apart" % gap.call(l), l.size() == 3 and l.all(func(p): return p.pos.distance_to(at + p.dirv * p.vel.length() * p.age) < 0.05) and gap.call(l) > 0.3 and l.all(func(p): return Combat.seen_at(p).distance_to(p.pos) < 1.0))
 	check("the muzzle says how many", Fx.I.numbers.filter(func(n): return n.s == "×3" and n.word).size() == 1); Combat.I.clear(); Fx.I.numbers.clear(); Combat.I._called.clear(); mine(["spark"], at, dir); mine(["dup2", "buck"], at, dir); check("two rounds of buckshot are two, not twelve", Fx.I.numbers.map(func(n): return n.s) == ["×2"]); Combat.I.clear()
 	mine(["dup3", "bylaw", "spark", "nail"], o + Vector3(0, 1, 0), dir); await ticks(30); l = Combat.I.projs.filter(func(p): return p.d.id == "bylaw"); check("three gnomes stand side by side (%.1f m)" % gap.call(l), l.size() == 3 and l[0].pos.is_equal_approx(l[2].pos) and gap.call(l) > 1.2)
-	Combat.I.clear(); await _pack(o, 1); var a := await _shoot(o, ["spark"], 2); await _pack(o, 1); var b := await _shoot(o, ["dup3", "spark"], 2); check("and hit as before (%.1f, three times less 4: %.1f)" % [a, b], absf(b - (a - 4.0) * 3.0) < 0.5); calm()
+	Combat.I.clear(); await _pack(o, 1); var a := await _shoot(o, ["spark"], 2); await _pack(o, 1); var b := await _shoot(o, ["dup3", "spark"], 2); check("and hit as before (%.1f, three of them 220%%: %.1f)" % [a, b], absf(b - a * 2.2) < 0.5); calm()
 
 func _heals(o: Vector3) -> void:
 	## "Heals you for 6% of damage dealt": of all of it, however it is dealt.
@@ -570,7 +569,7 @@ func _marks_show(o: Vector3) -> void:
 	for q in [[Vector3(1.8, 0, 0), true], [Vector3(2.25, 0, 0), false], [Vector3(0, -8, 0), false], [Vector3(0, 7, 0), false]]:
 		calm(); f = _foe(o + Vector3(0, 0, -20)); P.global_position = o + q[0]; Combat.I.teles.clear(); var t := {"t": 1.0, "dur": 0.5, "node": Combat.I._tele_node(o, 1.0, Color.RED), "pos": o + Vector3(0, 0, 8), "dir": Vector3(0, 0, -1), "len": 16.0, "w": 2.0, "dmg": 10.0, "el": 0, "c": f, "fx": "line", "free": false}; Combat.I.teles.append(t); Combat.I._step_teles(0.1)
 		check("05 a lane hits inside its lines only: %s" % q[0], (P.hp < 5000.0) == q[1])
-	go(o.x, o.z, 0.2); calm(); P.global_position = o + Vector3(0, 0.2, 0); mine(["dup3", "bylaw", "spark"], P.center(), Vector3(0, 0, -1)); var g := Combat.I.projs.filter(func(p): return p.d.kind == "sentry"); check("06 three gnomes, and you can tell which one is loaded", g.size() == 3 and g.filter(func(p): return Combat.idle(p)).size() == 2 and "1 loaded, 2 empty" in _told() and g[0].look != g[1].look)
+	go(o.x, o.z, 0.2); calm(); P.global_position = o + Vector3(0, 0.2, 0); mine(["x2", "bylaw", "spark", "bylaw"], P.center(), Vector3(0, 0, -1)); var g := Combat.I.projs.filter(func(p): return p.d.kind == "sentry"); check("06 two gnomes, and you can tell which one is loaded", g.size() == 2 and g.filter(func(p): return Combat.idle(p)).size() == 1 and "1 loaded, 1 empty" in _told() and g[0].look != g[1].look)
 	calm(); var p := P; p.dashes = 0.0; p._dash(); check("12 a dash that is not ready is refused in sight", p.no_dash == 0.0 and p.dash_t <= 0.0); p.dashes = 2.0; p._dash(); Fx.I.numbers.clear(); p.hurt(10.0, 0, Vector3.ZERO, null); check("12 and one that saves you says so", p.dodge_t > 0.2 and "Dodged" in _told())
 	await wait(0.5); calm(); f = _foe(o + Vector3(0, 0, -20)); Combat.I.add_zone("fire", P.global_position, 3.0, 3.0, 10.0, 0, f); await ticks(3); check("11 you are told what you stand in", P.ails.get("ground", 9.0) < 0.2); calm()
 

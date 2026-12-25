@@ -416,10 +416,10 @@ static func _build() -> void:
 
 	# ---------------------------------------------------------------- logic
 	var L := T.META
-	_add("dup2", "Copy-Paste", L, 2, 14, "Plays the next module twice, for the mana and time of one. A shot does 150% damage in all, a modifier counts in full each time. Several in a row add up. Takes no logic modules.", {"dup": 2, "gain": 0.5})
-	_add("dup3", "Reply All", L, 2, 24, "Plays the next module 3 times, for the mana and time of one. A shot does 195% damage in all, a modifier counts in full each time. Several in a row add up. Takes no logic modules.", {"dup": 3, "gain": 0.95})
-	_add("div4", "Mailing List", L, 3, 38, "Plays the next module 4 times, for the mana and time of one. A shot does 240% damage in all, a modifier counts in full each time. Several in a row add up. Takes no logic modules.", {"dup": 4, "gain": 1.4})
-	_add("div10", "Gone Viral", L, 4, 100, "Plays the next module 10 times, for the mana and time of one. A shot does 400% damage in all, a modifier counts in full each time. Several in a row add up. Takes no logic modules.", {"dup": 10, "gain": 3.0})
+	_add("dup2", "Copy-Paste", L, 2, 14, "Plays the next module twice, for the mana and time of one. A shot does 160% damage in all, a modifier counts in full each time. Several in a row add up. Takes no logic modules.", {"dup": 2, "gain": 0.6})
+	_add("dup3", "Reply All", L, 2, 24, "Plays the next module 3 times, for the mana and time of one. A shot does 220% damage in all, a modifier counts in full each time. Several in a row add up. Takes no logic modules.", {"dup": 3, "gain": 1.2})
+	_add("div4", "Mailing List", L, 3, 38, "Plays the next module 4 times, for the mana and time of one. A shot does 280% damage in all, a modifier counts in full each time. Several in a row add up. Takes no logic modules.", {"dup": 4, "gain": 1.8})
+	_add("div10", "Gone Viral", L, 4, 100, "Plays the next module 10 times, for the mana and time of one. A shot does 500% damage in all, a modifier counts in full each time. Several in a row add up. Takes no logic modules.", {"dup": 10, "gain": 4.0})
 	_add("add_t", "Add Trigger", L, 2, 7, "The next shot casts the group after it where it hits or runs out. Of several at once only the first does. One with a trigger of its own carries one group more. That group adds no cast delay.", {"trig": TRIG_HIT})
 	_add("add_tm", "Add Timer", L, 2, 8, "The next shot casts the group after it in 0.35 s. Of several at once only the first does. That group adds no cast delay.", {"trig": TRIG_TIMER})
 	_add("add_d", "Last Words", L, 2, 8, "The next shot casts the group after it when it is gone. Of several at once only the first does. That group adds no cast delay.", {"trig": TRIG_DEATH})
@@ -450,7 +450,7 @@ static func _build() -> void:
 	_add("rushhour", "Rush Hour", P, 5, 70, "Five cars, one lane, no brakes.", {"sig": true, "d": 26.0, "s": 24.0, "l": 3.2, "r": 1.2, "g": 1.4, "p": 99, "b": 99, "n": 5, "stag": 0.16, "x": 3.6, "xd": 26.0, "v": "car", "c": Color("ffdf5c"), "kind": "roll", "k": 18.0, "rt": 0.5})
 	_add("halflife", "Half-Life", M, 5, 30, "Every blast repeats three more times, each half as strong.", {"sig": true, "m": {"fl": F_REACT, "el": TOX, "expl": 3.2, "xdmg": 22.0}, "cd": 0.12})
 	_add("dnd", "Do Not Disturb", Z, 5, 45, "A shell that sends hostile shots back to whoever fired them.", {"sig": true, "s": 0.0, "l": 2.6, "r": 3.8, "kind": "shield", "mirror": true, "c": Color("ffe27a"), "rt": 0.2})
-	_add("bylaw", "Lawn Enforcement", Z, 5, 40, "Plants a gnome that casts the next group at whoever comes near, up to four times in four seconds, at half damage.", {"sig": true, "s": 0.0, "l": 4.4, "r": 24.0, "p": 99, "kind": "sentry", "tk": 3, "tn": 1, "v": "gnome", "c": Color("ff4d4d"), "rt": 0.25})
+	_add("bylaw", "Lawn Enforcement", Z, 5, 40, "Plants a gnome that casts the next group at whoever comes near, up to four times in four seconds, at half damage. That group adds no cast delay.", {"sig": true, "s": 0.0, "l": 4.4, "r": 24.0, "p": 99, "kind": "sentry", "tk": 3, "tn": 1, "v": "gnome", "c": Color("ff4d4d"), "rt": 0.25})
 	_add("interview", "Exit Interview", P, 5, 42, "A scythe that comes back. Ends anything below a third of its health, and cuts bosses deeper the weaker they are.", {"sig": true, "d": 40.0, "s": 44.0, "l": 1.5, "r": 1.0, "p": 99, "fl": F_BOOMER | F_REAP, "v": "scythe", "c": Color("a58bff"), "cd": 0.2, "k": 5.0, "cr": 0.1})
 	_add("breath", "Deep Breath", Z, 5, 60, "Breathe in: everything nearby is pulled close. Breathe out: it all goes off at once.", {"sig": true, "d": 3.0, "s": 0.0, "l": 1.7, "r": 13.0, "x": 9.0, "xd": 130.0, "k": 16.0, "kind": "well", "v": "lotus", "c": Color("ff9ec4"), "rt": 0.35, "share": 0.35})
 	_add("yesterday", "Due Yesterday", P, 5, 95, "Three meteors that are already late. They drag fire behind them.", {"sig": true, "d": 40.0, "s": 60.0, "l": 3.0, "r": 1.1, "e": FIRE, "x": 6.0, "xd": 85.0, "n": 3, "sp": 16.0, "tr": FIRE, "v": "bigorb", "c": Color("ff6a1f"), "kind": "meteor", "rt": 0.6, "k": 12.0})
@@ -508,8 +508,8 @@ static func pot_base(kind: int, rar: int) -> Dictionary:
 	## The attributes every potential of this type starts from.
 	var k: Dictionary = POT_KINDS[kind]; var q: float = (1.125 + rar * 0.42) * k.get("q", 1.0)
 	return {"name": "%s %s" % [k.n, POT_NOUN[rar]], "rar": rar, "shuffle": k.get("shuffle", false), "casts": 1,
-		"delay": snappedf(clampf(0.12 * k.delay / sqrt(q), 0.02, 1.0), 0.01), "rech": snappedf(clampf(0.54 * k.rech / sqrt(q), 0.05, 3.0), 0.01),
-		"mana": int(snappedf(120.0 * k.mana * q, 5.0)), "regen": roundi(36.0 * k.regen * q * (1.0 + 0.08 * rar)),
+		"delay": snappedf(clampf(0.145 * k.delay / sqrt(q), 0.02, 1.0), 0.01), "rech": snappedf(clampf(0.34 * k.rech / sqrt(q), 0.05, 3.0), 0.01),
+		"mana": int(snappedf(120.0 * k.mana * q, 5.0)), "regen": roundi(40.0 * k.regen * q * (1.0 + 0.08 * rar)),
 		"cap": clampi(int(4 + rar * 1.9 + k.cap), 2, 17), "spread": k.spread + 1.0, "always": "", "affix": {}, "v": 2}
 
 static func pot_range(b: Dictionary, a: String) -> Array:
@@ -599,5 +599,5 @@ static func _stray(rng: RandomNumberGenerator, p: Dictionary, a: String) -> void
 static func starter_potential(right: bool) -> Dictionary:
 	## The base of the two everyone starts with.
 	if right:
-		return {"name": "Bad Temper", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.15, "rech": 0.72, "mana": 90, "regen": 24, "cap": 3, "spread": 0.0, "always": "", "affix": {}, "v": 2}
-	return {"name": "Latent Spark", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.07, "rech": 0.26, "mana": 110, "regen": 38, "cap": 5, "spread": 1.0, "always": "", "affix": {}, "v": 2}
+		return {"name": "Bad Temper", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.18, "rech": 0.45, "mana": 90, "regen": 26, "cap": 3, "spread": 0.0, "always": "", "affix": {}, "v": 2}
+	return {"name": "Latent Spark", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.08, "rech": 0.22, "mana": 110, "regen": 42, "cap": 5, "spread": 1.0, "always": "", "affix": {}, "v": 2}

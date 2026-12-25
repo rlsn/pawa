@@ -40,6 +40,11 @@ func _init() -> void:
 	var worth := func(id: String) -> float: var m := Mods.get_mod(id); return m.m.dmg / maxf(m.mana, 1.0)
 	check("no damage modifier is simply the best buy", worth.call("rage_m") <= worth.call("heavy") + 0.01 and worth.call("dmg") <= worth.call("heavy"))
 
+	print("one more module")      # a weaker shot may take a little off, because it takes its turn. No rule may take a lot, see weaker.gd
+	var W = load("res://tools/weaker.gd"); var rng := RandomNumberGenerator.new(); rng.seed = 1; var ps := range(120).map(func(_i): return W.build(rng)); var was: Array = ps.map(func(q): return q.sustained().dmg)
+	for q in [["pulse", true, 0.8, 0.02], ["fire", true, 0.8, 0.02], ["dmg", true, 0.95, 0.03], ["crit", true, 0.95, 0.03], ["dmg", false, 0.95, 0.03], ["x2", false, 0.95, 0.06], ["dup2", false, 0.8, 0.05]]:
+		var worse := range(ps.size()).filter(func(i): return W.more(ps[i], q[0], ps[i].slots.filter(func(s): return s != "").size() if q[1] else 0).sustained().dmg < was[i] * q[2]).size(); check("%s at the %s hardly ever costs more than %d%% (%d of %d builds)" % [q[0], "end" if q[1] else "front", roundi((1.0 - q[2]) * 100), worse, ps.size()], worse <= ps.size() * q[3])
+
 	print("modules")
 	var weak := []; var wild := []
 	for id in Mods.order:
