@@ -1202,6 +1202,23 @@ func s_frames() -> void:
 	b.mouse = Vector2(300, 300); equip(0, ["dmg", "spark_t", "x2", "boom", "fire", "nail"], {"cap": 8}); get_window().size = Vector2i(1280, 720); await wait(0.5); await snap(); b.mouse = slot.call(1); await wait(0.3); await snap()
 	b.mouse = Vector2(300, 300); get_window().size = Vector2i(1100, 560); await wait(0.4); await snap(); b.mouse = slot.call(1); await wait(0.3); await snap(); Game.ui.close_all()
 
+func s_groups() -> void:
+	## A whole cast in hand, and Alt making room, with real mouse and key events: each picture shows the row as it will be.
+	P.god = true; P.bot = {}; go(0, 330); Enemies.I.paused = true; Game.tut = {"move": 1, "shoot": 1, "e": 1, "lab": 1, "test": 1, "guess": 1, "equip": 1}; Game.inv = {"home": 2, "crit": 1}; await wait(0.8)
+	equip(0, ["dmg", "spark_t", "fire", "nail", "boom", "x2", "spark", "spark"], {"cap": 11}); equip(1, ["rocket", "bees", "nade"], {"cap": 9}); Game.ui.open_build(); var b: BuildUi = Game.ui.build; await wait(0.5)
+	var ptr := func(p: Vector2, btn := 0, down := false) -> void:
+		var e: InputEventMouse = InputEventMouseMotion.new() if btn == 0 else InputEventMouseButton.new(); var sc := get_window().get_final_transform()
+		if btn == 0: e.relative = sc.basis_xform(p - (Game.ui.at if Game.ui.held() else b.mouse))
+		else: e.button_index = btn; e.pressed = down
+		e.position = sc * p; e.global_position = e.position; Input.parse_input_event(e); await wait(0.12)
+	var alt := func(down: bool) -> void: var e := InputEventKey.new(); e.keycode = KEY_ALT; e.physical_keycode = KEY_ALT; e.pressed = down; Input.parse_input_event(e); await wait(0.12)
+	var slot := func(i: int, k: int) -> Vector2: return b.areas.filter(func(a): return a[1] == "slot" and a[2] == [i, k])[0][0].get_center()
+	var f: Rect2 = b.areas.filter(func(a): return a[1] == "cast" and a[2][0] == 0)[0][0]; var h := Vector2(f.get_center().x, f.end.y - 6); var was: Array = Game.powers[0].slots.duplicate()
+	await ptr.call(h); await snap(); await ptr.call(h, 1, true); await ptr.call(h + Vector2(b.seats[0][1] * 2, 4)); check("the row is shown as it will be", b.plan.get("s", -1) > 0); await snap()
+	await ptr.call(slot.call(1, 1)); await snap(); await alt.call(true); await snap(); await alt.call(false); await ptr.call(slot.call(1, 1) + Vector2(0, 200)); await snap(); await ptr.call(h + Vector2(b.seats[0][1] * 2, 4)); await ptr.call(h + Vector2(b.seats[0][1] * 2, 4), 1, false); check("a cast dragged with the mouse %s" % [Game.powers[0].slots], Game.powers[0].slots != was and Game.powers[0].slots.filter(func(m): return m != "").size() == 8)
+	var bag: Vector2 = b.areas.filter(func(a): return a[1] == "inv" and a[2] == "home")[0][0].get_center(); await ptr.call(bag); await ptr.call(bag, 1, true); await ptr.call(slot.call(1, 1)); await snap(); await alt.call(true); await snap(); await ptr.call(slot.call(1, 1), 1, false); await alt.call(false); check("Alt makes room with the mouse %s" % [Game.powers[1].slots], Game.powers[1].slots.slice(0, 4) == ["rocket", "home", "bees", "nade"]); await snap()
+	get_window().size = Vector2i(1280, 720); await wait(0.4); await snap(); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
 func _pic(tag: String) -> void:
 	await RenderingServer.frame_post_draw; var i := get_viewport().get_texture().get_image(); i.convert(Image.FORMAT_RGB8); i.resize(1280, 720, Image.INTERPOLATE_LANCZOS); i.save_jpg(ProjectSettings.globalize_path("res://").path_join("../shots/site%s.jpg" % tag), 0.82)
 	i.resize(960, 540); shots.append(i)
