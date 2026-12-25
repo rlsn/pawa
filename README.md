@@ -6,8 +6,8 @@ Open-world co-op action shooter for the browser. Everybody woke up with powers. 
 - **Eleven regions**, each with its own monsters, music, weather and boss, on one map you can cross on foot, by dash or by metro.
 - **Rooms for up to six players.** Browse open rooms, search, or lock yours with a password.
 - **Three saved worlds**, each to be continued alone or with friends.
-- **A lift without a top floor.** Beat the last boss, keep everything and go up: new rules on every floor, modules that can be upgraded, shots built into other shots, potentials that learn.
-- **Ascension 0 to 10** for when the world gets too friendly.
+- **Ascension 0 to 9** for when the world gets too friendly: pick how hard a run is before it starts, and it stays that way.
+- **Ascension 10 has no end.** Wave after wave, each somewhere else on the map, a boss every fifth, and the monsters grow with every wave. So does your build: modules that can be upgraded, shots built into other shots, potentials that learn.
 
 **Play: [pawa.dev](https://pawa.dev)** (desktop browser, mouse and keyboard). English, 简体中文, 日本語.
 
@@ -50,7 +50,7 @@ Commands are typed like chat and only you see the answer: `-fps` shows or hides 
 
 ## Playing together
 
-**Multiplayer** on the title screen lists the rooms that are open right now, with their name, host, ascension level, bosses beaten and players. Search by room or host, filter by ascension level, hide locked rooms, or type a room's code. "Open a room" makes your own, for everybody or behind a password.
+**Multiplayer** on the title screen lists the rooms that are open right now, with their name, host, ascension level, bosses beaten (or the wave they are in) and players. Search by room or host, filter by ascension level, hide locked rooms, or type a room's code. "Open a room" makes your own, for everybody or behind a password.
 
 Every room is in that list, locked ones too, so **anybody can see the name of your room and your player name**. The password itself is never shown, and the invite link you copy from the pause menu already contains it. The room server offers the same list as JSON at `/rooms`.
 
@@ -94,7 +94,7 @@ Every region has its own **weather**, and it keeps changing. Rain, thunderstorms
 
 ## Ascension
 
-A new world gets a level from 0 to 10, which stays the same for the whole run. Level 0 is the normal game. Every level adds one rule and keeps those before it (`game/core/asc.gd`):
+A new world gets a level from 0 to 10. Level 0 is the normal game. From 1 to 9 every level adds one rule and keeps those before it, and nothing about the difficulty changes during the run (`game/core/asc.gd`):
 
 | Level | Rule |
 |---|---|
@@ -107,7 +107,18 @@ A new world gets a level from 0 to 10, which stays the same for the whole run. L
 | 7 | Bosses have another 40% more HP and act 25% sooner |
 | 8 | Everybody has 30% less max HP |
 | 9 | Clear skies are over, and the weather hurts twice as much |
-| 10 | 30% more monster HP on top, 20% more damage, and they are 20% faster |
+| 10 | Endless waves, see below |
+
+### Endless waves
+
+Ascension 10 is a game of its own, and the only one that gets harder while you play (`game/world/waves.gd`, `game/core/floors.gd`):
+
+- Every wave picks a region, brings what lives there and takes everybody to a ring somewhere in it, about 80 m wide. Nobody gets out of it.
+- Every fifth wave is a world boss in its own arena, in the order of the map, and after the eleventh from the top again, with a partner. Each pays a choice every time. Then everybody has a minute in the town nearby, where the shop has new goods, or less if all are ready.
+- The level rises with every wave, a little faster each time. The boss of wave 30 is about as tough as the last one on the map. Every boss that falls also adds the next of the nine rules above, and from wave 11 on every five waves have rules and a reward of their own.
+- Whoever goes down gets up when the wave is over, or when a friend helps. If everybody is down, you start again at the first of the five waves, with all you have.
+- Friends and strangers can join at any wave. Who is new gets modules, coins, hearts and choices for the waves they missed. The room list shows the wave.
+- Beat THE ALGORITHM at any other level and a lift opens where it stood. It takes the whole room and everything you carry to wave 26, and does not come back.
 
 ## Layout
 
@@ -117,6 +128,7 @@ A new world gets a level from 0 to 10, which stays the same for the whole run. L
 | `game/core/power.gd` | The casting engine |
 | `game/core/net.gd` | The connection to a room |
 | `game/core/asc.gd` | Ascension rules |
+| `game/core/floors.gd`, `game/world/waves.gd` | The endless waves: how they grow, and how they are played |
 | `game/combat/` | Projectiles, elements, explosions, effects |
 | `game/actors/` | Player, outfits (`look.gd`), rigs, bestiary (`enemy_db.gd`), bosses |
 | `game/world/` | Terrain, streaming, sky, weather, shops and chests |
@@ -145,7 +157,7 @@ A new language is one more JSON file plus its entry in `game/core/loc.gd`.
 ```
 ./gd.sh --headless -s tools/test_cast.gd     # casting rules + thousands of random builds
 ./gd.sh --headless -s tools/test_balance.gd # mana, stacking, modules and bosses stay near what they were tuned to
-./gd.sh --headless -s tools/test_floors.gd   # difficulty over 20,000 floors, upgrades, mergers, doors
+./gd.sh --headless -s tools/test_floors.gd   # difficulty over 20,000 waves, their rules, upgrades, mergers
 ./gd.sh --headless -s tools/test_loot.gd     # 120 hours of drops, boss builds and signatures
 ./gd.sh --headless -s tools/test_world.gd    # the map: levels, borders, every town and boss reachable
 node tools/play.js rules explain modules      # the running game, scene by scene; any engine error or leak fails it (set GODOT to the engine)
@@ -156,9 +168,9 @@ node server/test.js                          # rooms, list, passwords, relay, ho
 ./shots.sh econ life victory algorithm       # scripted playtests; contact sheets land in shots/
 ```
 
-For tuning, not pass or fail: `./gd.sh --headless -s tools/builds.gd` forecasts eleven kinds of build at three stages of a run (`-- --mods=1`: every module), `tools/balance.gd` plays whole simulated runs, `tools/climb.gd` takes builds up as many floors as you like and compares them with what they meet, and the bot's scenes `ramp` and `sky` fight real bosses. A forecast assumes that every shot hits, so trust the fights more. `tools/economy.gd` takes growth apart: what upgrades, mergers and potentials each add, what the next step costs, and whether the offers of a boss are a choice.
+For tuning, not pass or fail: `./gd.sh --headless -s tools/builds.gd` forecasts eleven kinds of build at three stages of a run (`-- --mods=1`: every module), `tools/balance.gd` plays whole simulated runs (`-- --endless=1`: the endless waves from the first one), `tools/climb.gd` takes finished builds through as many waves as you like and compares them with what they meet, and the bot's scenes `ramp`, `waveramp` and `sky` fight for real. A forecast assumes that every shot hits, so trust the fights more. `tools/economy.gd` takes growth apart: what upgrades, mergers and potentials each add, what the next step costs, and whether the offers of a boss are a choice.
 
-To see for yourself how a high floor plays: `./gd.sh -- --play=try --floor=12` drops you there with a build somebody could have by then, in worlds of its own. It writes down what you choose and what kills you, on your computer only, and `python3 tools/diary.py <file>` sums it up. Every normal save carries the same diary.
+To see for yourself how a late wave plays: `./gd.sh -- --play=try --wave=80` drops you there with a build somebody could have by then, in worlds of its own. It writes down what you choose and what kills you, on your computer only, and `python3 tools/diary.py <file>` sums it up. Every normal save carries the same diary.
 
 After editing the map baker: `./gd.sh --headless -s tools/bake_world.gd`. After editing sounds or music: `node game/tools/make_audio.js`, `node game/tools/make_music.js`. The first region's tune ships with the game; `build.sh` puts the others in `music.pck`, which the page fetches in the background.
 

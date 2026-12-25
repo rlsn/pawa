@@ -57,6 +57,13 @@ static func boss(rng: RandomNumberGenerator, type: String, level: int, sig := tr
 	if not sig: out.items.pop_front()
 	return out
 
+static func wave(rng: RandomNumberGenerator, level: float, players: int) -> Dictionary:
+	## What a wave leaves behind, the first time it is beaten. There are no chests to look for between two of them, so this is what they would have held:
+	## a safe, and one more thing for everybody, because all of it is shared.
+	var out := {"gold": int((30 + 9 * level) * Floors.more(Floors.n)), "items": chest(rng, 1, level + 1.4)}
+	for i in players: out.items.append("m:" + Floors.pick(rng, level + 1.4))
+	return out
+
 static func shelf(rng: RandomNumberGenerator, level: int, luck: float) -> Array:
 	## Seven things for sale. Further out the shelves hold rarer goods: the floor under every
 	## module and potential rises with the level, and the snack makes way for a second potential.

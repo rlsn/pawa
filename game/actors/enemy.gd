@@ -81,7 +81,7 @@ static func ramp(lv: float) -> float: return Floors.ramp(lv)
 func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> void:
 	eid = id; type = t; level = lv; elite = el; deck = dk; home = p
 	def = Floors.dress(EnemyDB.E[t]) if t != "dummy" else EnemyDB.E[t]
-	var bit := lv < -1.7; if bit: lv = -1.6 - lv      # what splits upstairs leaves pieces of its own level
+	var bit := lv < -1.7; if bit: lv = -1.6 - lv      # what splits in the endless waves leaves pieces of its own level
 	var sc := (1.0 + (0.28 if el >= 0 else 0.0)) * (0.7 if bit else 1.0)
 	rad = def.r * sc; half = maxf(def.h, 0.05) * sc; flying = def.ai == "fly"
 	party = Enemies.I.party_in
@@ -228,7 +228,7 @@ func host_tick(dt: float) -> void:
 	frozen = frz > 0.0
 	hpf = clampf(hp / maxhp, 0, 1)
 	if hp <= 0.0: Enemies.I.kill(self, top_hand()); return      # burnt or poisoned: whoever did the most
-	var slow: float = Combat.I.slow_at(global_position) * (1.0 - chill * 0.55) * wx.get("rate", 1.0) * Asc.pace()
+	var slow: float = Combat.I.slow_at(global_position) * (1.0 - chill * 0.55) * wx.get("rate", 1.0)
 	if frozen or stun > 0.0: _physics(Vector3.ZERO, dt); winding = false; return
 	if def.has("ward"): _ward(dt)
 	power.tick(dt * slow)
@@ -344,7 +344,7 @@ func _sees() -> bool:
 	return Combat.I._ray(center() + Vector3.UP * 0.4, target.center(), 1).is_empty()
 
 func _retarget() -> void:
-	var best: float = (62.0 if target == null else 85.0) * (Weather.I.at(position).get("see", 1.0) if not boss else 1.0); var b: Node3D = null
+	var best: float = 1e6 if Floors.endless() else (62.0 if target == null else 85.0) * (Weather.I.at(position).get("see", 1.0) if not boss else 1.0); var b: Node3D = null
 	for p in Sigs.I.prey():
 		if p.down: continue
 		var d: float = p.global_position.distance_to(global_position) * (0.75 if p == target else 1.0)

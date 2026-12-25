@@ -136,7 +136,7 @@ const cut = (s, n) => [...s].slice(0, n).join('');                              
 const clean = (s, n) => cut(str(s).replace(/[^\p{L}\p{N} _.\-!?'’]/gu, '').trim(), n);
 // What anybody can see before joining. A room that did not ask to be listed (an older game) is not, and passwords never leave this process.
 const wrong = new Map();      // address -> wrong passwords this minute
-const listRooms = () => [...rooms.values()].filter(r => r.listed && r.peers.size).map(r => ({ code: r.code, name: r.name, host: r.peers.get(r.host)?.name || '', players: r.peers.size, max: MAX_PEERS, locked: !!r.pass, asc: r.asc, rnd: r.world[0] === 'x', bosses: r.bosses, v: r.v, min: Math.floor((Date.now() - r.born) / 60000) }));
+const listRooms = () => [...rooms.values()].filter(r => r.listed && r.peers.size).map(r => ({ code: r.code, name: r.name, host: r.peers.get(r.host)?.name || '', players: r.peers.size, max: MAX_PEERS, locked: !!r.pass, asc: r.asc, rnd: r.world[0] === 'x', bosses: r.bosses, wave: r.wave, v: r.v, min: Math.floor((Date.now() - r.born) / 60000) }));
 const int = (x, lo, hi) => Number.isInteger(x) ? Math.min(Math.max(x, lo), hi) : lo;
 const ver = s => typeof s === 'string' && /^[\w.\-]{1,16}$/.test(s) ? s : '';
 const worldId = s => typeof s === 'string' && /^[a-z0-9]{8,24}$/.test(s) ? s : crypto.randomBytes(8).toString('hex');      // which world is played: the game saves by it. Told to those who join, not in the list
@@ -156,7 +156,8 @@ function attach(ws, from) {
       let j; try { j = JSON.parse(m.toString()); } catch { return; }
       if (!j || typeof j !== 'object') return;
       if (j.t === 'ping') return ws.json({ t: 'pong', c: Number.isFinite(j.c) ? j.c : 0 });
-      if (j.t === 'info') {      // the host says which bosses are down. Nobody else can
+      if (j.t === 'info') {      // the host says how far they are, and nobody else can. Whoever takes the lift goes on at Ascension 10
+        if (me && room.host === me.id) { room.wave = int(j.wave, 0, 1e6); if (j.asc === 10) room.asc = 10; }
         if (me && room.host === me.id && Array.isArray(j.bosses)) room.bosses = [...new Set(j.bosses.filter(b => typeof b === 'string' && /^[a-z]{2,16}$/.test(b)))].slice(0, 24);
         return;
       }
@@ -171,7 +172,7 @@ function attach(ws, from) {
         if (here.own >= MAX_OWN && from !== 'local') return ws.json({ t: 'error', msg: 'Too many rooms from your network. Close one first' });
         if (!again) code = newCode();
         const n = j.new && typeof j.new === 'object' ? j.new : null;
-        room = { code, peers: new Map(), host: 0, since: now, born: now, listed: !!n, name: clean(n?.name, 24) || clean(j.name, 14) || 'Room', pass: cut(str(n?.pass), 32), asc: int(n?.asc, 0, 10), world: worldId(n?.world), bosses: [], v: ver(j.ver), owner: here, from };      // listed once somebody is in it, further down
+        room = { code, peers: new Map(), host: 0, since: now, born: now, listed: !!n, name: clean(n?.name, 24) || clean(j.name, 14) || 'Room', pass: cut(str(n?.pass), 32), asc: int(n?.asc, 0, 10), world: worldId(n?.world), bosses: [], wave: 0, v: ver(j.ver), owner: here, from };      // listed once somebody is in it, further down
       } else room = rooms.get(code);
       const no = msg => { room = null; ws.json({ t: 'error', msg }); };
       if (ver(j.ver) !== room.v) return no('That room runs another version of the game. Reload the page and try again');

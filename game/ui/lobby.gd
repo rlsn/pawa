@@ -100,7 +100,7 @@ func draw(S: Vector2, k: float) -> void:
 func _levels(r: Rect2, k: float) -> void:
 	## Eleven stops, and what each one adds.
 	if from != "": level = int(Game.worlds.all[from].asc)
-	Kit.text(m, r.position + Vector2(0, 16), Loc.t("Ascension"), 20, Color(1, 1, 1, k), "head"); Kit.text(m, Vector2(r.end.x, r.position.y + 16), Loc.t("Stays the same for the whole run"), 14, Color(Kit.DIM, k), "body", 2)
+	Kit.text(m, r.position + Vector2(0, 16), Loc.t("Ascension"), 20, Color(1, 1, 1, k), "head"); Kit.text(m, Vector2(r.end.x, r.position.y + 16), Loc.t("Stays the same for the whole run") if level < Asc.TOP else Loc.t("The monsters grow with every wave"), 14, Color(Kit.DIM, k), "body", 2)
 	var g := 6.0; var w := (r.size.x - g * (LEVELS - 1)) / LEVELS
 	for i in LEVELS: m.pill("asc%d" % i, Rect2(r.position.x + i * (w + g), r.position.y + 28, w, 38), str(i), i == level, func(): if from == "": level = i, Asc.color(i))
 	var y := r.position.y + 80.0; var rh := minf((r.end.y - y) / Asc.TOP, 38.0)
@@ -109,7 +109,7 @@ func _levels(r: Rect2, k: float) -> void:
 	var one := rh < 14.0; if one: rh = 24.0      # no room for the whole list: only what the chosen level adds
 	for i in Asc.TOP:
 		if one and i != maxi(level, 1) - 1: continue
-		var on := i < level; var q := y + (0 if one else i) * rh + rh * 0.5; var c := Asc.color(i + 1); m.draw_circle(Vector2(r.position.x + 12, q), 11, Color(c if on else Color.WHITE, k * (1.0 if on else 0.13)), true, -1, true); Kit.text(m, Vector2(r.position.x + 12, q + 5), str(i + 1), 13, Color(Kit.INK if on else Color.WHITE, k * (1.0 if on else 0.5)), "num", 1)
+		var on := i < level if level < Asc.TOP else i == level - 1; var q := y + (0 if one else i) * rh + rh * 0.5; var c := Asc.color(i + 1); m.draw_circle(Vector2(r.position.x + 12, q), 11, Color(c if on else Color.WHITE, k * (1.0 if on else 0.13)), true, -1, true); Kit.text(m, Vector2(r.position.x + 12, q + 5), str(i + 1), 13, Color(Kit.INK if on else Color.WHITE, k * (1.0 if on else 0.5)), "num", 1)
 		var nw := Kit.text(m, Vector2(r.position.x + 34, q + 6), Loc.t(Asc.RULES[i][0]), 16, Color(1, 1, 1, k * (1.0 if on else 0.42)), "bold", 0, 190); var dx := r.position.x + maxf(34 + nw + 14, 196.0); Kit.text(m, Vector2(dx, q + 6), Loc.t(Asc.RULES[i][1]), 14, Color(Kit.DIM.lerp(Color.WHITE, 0.4 if on else 0.0), k * (1.0 if on else 0.55)), "body", 0, r.end.x - dx)
 
 func _maps(at: Vector2, w: float, k: float) -> float:
@@ -143,8 +143,8 @@ func _slots(r: Rect2, k: float) -> float:
 # ------------------------------------------------------------------ saves
 static func title_of(d: Dictionary) -> String: return str(d.name) if str(d.name) != "" else (Loc.t("Solo world") if Worlds.map_of(d.id) == 0 else Loc.t("Solo world, random map"))
 static func _down(d: Dictionary) -> int: return Geo.ARENAS.reduce(func(n, a): return n + int(a.boss in d.bosses), 0)
-static func progress(d: Dictionary) -> String: return (Loc.f("Floor {0}", [floor_of(d)]) + "   " if floor_of(d) > 1 else "") + Loc.f("{0} of {1} bosses   {2} min", [_down(d), Geo.ARENAS.size(), int(Worlds.played(d) / 60.0)])
-static func floor_of(d: Dictionary) -> int: var f = d.get("p", {}).get("floor"); return int(f[0]) if Floors.fits(f) else 1
+static func progress(d: Dictionary) -> String: return (Loc.f("Wave {0}   {1} min", [wave_of(d), int(Worlds.played(d) / 60.0)]) if wave_of(d) > 0 else Loc.f("{0} of {1} bosses   {2} min", [_down(d), Geo.ARENAS.size(), int(Worlds.played(d) / 60.0)]))
+static func wave_of(d: Dictionary) -> int: var f = d.get("p", {}).get("wave"); return int(f[0]) if Floors.fits(f) else 0
 static func ago(t: float) -> String:
 	var s := maxf(Worlds.now() - t, 0.0)
 	return Loc.t("just now") if s < 120.0 else (Loc.f("{0} min ago", [int(s / 60.0)]) if s < 7200.0 else (Loc.f("{0} hours ago", [int(s / 3600.0)]) if s < 172800.0 else Loc.f("{0} days ago", [int(s / 86400.0)])))
@@ -167,10 +167,11 @@ func _saves(S: Vector2, k: float) -> void:
 		var d: Dictionary = l[i]; var c := Asc.color(int(d.asc)); Kit.box(m, q, Color(Color("241a52"), k), Color(c, 0.45 * k), 2, 12)
 		Kit.box(m, Rect2(q.position + Vector2(18, 16), Vector2(46, 34)), Color(c, k), Color(0, 0, 0, 0), 0, 9); Kit.text(m, q.position + Vector2(41, 41), str(int(d.asc)), 21, Color(Kit.INK, k), "num", 1); Kit.text(m, q.position + Vector2(41, 66), Loc.t("Ascension"), 11, Color(Kit.DIM, k), "bold", 1, 76)
 		var nb := Geo.ARENAS.size(); var bw := 16.0; var bx := q.end.x - 22 - nb * bw
-		for b in nb: var dn: bool = Geo.ARENAS[b].boss in d.bosses if Worlds.map_of(d.id) == Geo.map else b < _down(d); Kit.stop(m, Vector2(bx + b * bw + 8, q.position.y + 27), 6.0, Color(Kit.SUN if dn else Color("6b6780"), k), 1.0 if dn else 0.0)
-		Kit.text(m, Vector2(q.end.x - 22, q.position.y + 55), Loc.f("Bosses {0} / {1}", [_down(d), nb]), 13, Color(Kit.DIM, k), "bold", 2)
+		if int(d.asc) == Asc.TOP: Kit.text(m, Vector2(q.end.x - 22, q.position.y + 40), Loc.f("Wave {0}", [maxi(wave_of(d), 1)]), 26, Color(Kit.SUN, k), "head", 2, 200)
+		else: for b in nb: var dn: bool = Geo.ARENAS[b].boss in d.bosses if Worlds.map_of(d.id) == Geo.map else b < _down(d); Kit.stop(m, Vector2(bx + b * bw + 8, q.position.y + 27), 6.0, Color(Kit.SUN if dn else Color("6b6780"), k), 1.0 if dn else 0.0)
+		if int(d.asc) < Asc.TOP: Kit.text(m, Vector2(q.end.x - 22, q.position.y + 55), Loc.f("Bosses {0} / {1}", [_down(d), nb]), 13, Color(Kit.DIM, k), "bold", 2)
 		var tw := bx - q.position.x - 104; Kit.text(m, q.position + Vector2(86, 36), title_of(d), 21, Color(1, 1, 1, k), "bold", 0, tw)
-		var line := (Loc.f("Floor {0}", [floor_of(d)]) + "   " if floor_of(d) > 1 else "") + Loc.f("{0} min played, last {1}", [int(Worlds.played(d) / 60.0), ago(d.t)]); Kit.text(m, q.position + Vector2(86, 58), line, 14, Color(Kit.DIM, k), "body", 0, tw)
+		var line := Loc.f("{0} min played, last {1}", [int(Worlds.played(d) / 60.0), ago(d.t)]); Kit.text(m, q.position + Vector2(86, 58), line, 14, Color(Kit.DIM, k), "body", 0, tw)
 		if not d.pals.is_empty(): Kit.text(m, q.position + Vector2(86, 80), Loc.f("With {0}", [", ".join(d.pals)]), 14, Color(Kit.ICE, k), "body", 0, w - 110)
 		var bt := q.end.y - 54.0; var open := {} if keep else _still_open(d); var ops := []
 		if keep: ops = [[Loc.t("Replace this one"), func(): Game.keep_instead(d.id); m._side("keep"), Kit.RED]]
@@ -218,24 +219,24 @@ func _row(q: Rect2, r: Dictionary, a: float, i: int) -> void:
 	# which bosses are down, in the order you meet them
 	var nb := Geo.ARENAS.size(); var bw := 16.0; var bx := rx - 88 - nb * bw; var n := 0
 	for b in nb: n += int(Geo.ARENAS[b].boss in r.bosses)
-	for b in nb: var dn: bool = Geo.ARENAS[b].boss in r.bosses if Geo.map == 0 and not r.get("rnd", false) else b < n; Kit.stop(m, Vector2(bx + b * bw + 8, q.position.y + 23), 6.0, Color(Kit.SUN if dn else Color("6b6780"), al), 1.0 if dn else 0.0)
-	Kit.text(m, Vector2(bx, q.position.y + 50), Loc.f("Bosses {0} / {1}", [n, nb]), 13, Color(Kit.DIM, al), "bold")
+	if int(r.asc) == Asc.TOP: Kit.text(m, Vector2(bx, q.position.y + 33), Loc.f("Wave {0}", [maxi(int(r.get("wave", 1)), 1)]), 25, Color(Kit.SUN, al), "head", 0, nb * bw); Kit.text(m, Vector2(bx, q.position.y + 51), Loc.t("Join any time, you get what it takes"), 13, Color(Kit.DIM, al), "bold", 0, nb * bw + 40.0)
+	else: for b in nb: var dn: bool = Geo.ARENAS[b].boss in r.bosses if Geo.map == 0 and not r.get("rnd", false) else b < n; Kit.stop(m, Vector2(bx + b * bw + 8, q.position.y + 23), 6.0, Color(Kit.SUN if dn else Color("6b6780"), al), 1.0 if dn else 0.0)
+	if int(r.asc) < Asc.TOP: Kit.text(m, Vector2(bx, q.position.y + 50), Loc.f("Bosses {0} / {1}", [n, nb]), 13, Color(Kit.DIM, al), "bold")
 	var lv := int(r.asc); var ac := Asc.color(lv); var ax := bx - 62; Kit.box(m, Rect2(ax, q.position.y + 10, 42, 26), Kit.q(Color(ac, al)), Color(0, 0, 0, 0), 0, 8); Kit.text(m, Vector2(ax + 21, q.position.y + 30), str(lv), 18, Color(Kit.INK, al), "num", 1); Kit.text(m, Vector2(ax + 21, q.position.y + 50), Loc.t("Ascension"), 13, Color(Kit.DIM, al), "bold", 1, 70)
 	Kit.text(m, q.position + Vector2(60, 29), str(r.name), 19, Color(1, 1, 1, al), "bold", 0, ax - q.position.x - 84); Kit.text(m, q.position + Vector2(60, 51), Loc.f("Host: {0}", [r.host]) + ("   " + Loc.t("Random map") if r.get("rnd", false) else ""), 14, Color(Kit.DIM, al), "body", 0, ax - q.position.x - 84)
 
-func _floor(S: Vector2, k: float) -> void:
-	## Beside the ascension card: which floor this is, what is different about it and why, and what comes next.
-	var l := Floors.rules.map(func(q): return Floors.RULES[q]) + ([Floors.GIFTS[Floors.gift]] if Floors.GIFTS.has(Floors.gift) else []); var h := 150.0 + l.size() * 46.0
-	var r := Rect2(S.x - (460 if Game.asc == 0 else 900), maxf((S.y - h) * 0.5, 30.0), 420, h); Kit.plate(m, r, Kit.SUN, Color(Kit.PANEL, 0.94 * k)); Kit.text(m, r.position + Vector2(30, 42), Loc.f("Floor {0}", [Floors.n]), 26, Color(1, 1, 1, k), "head"); Kit.text(m, Vector2(r.end.x - 24, r.position.y + 40), Loc.f("Your record: floor {0}", [Game.record]), 14, Color(Kit.DIM, k), "bold", 2, 220)
+func _wave(S: Vector2, k: float) -> void:
+	## Beside the ascension card: how far you are, what is different about these waves, and what they pay.
+	var l := Floors.rules.map(func(q): return Floors.RULES[q]) + ([Floors.GIFTS[Floors.gift]] if Floors.GIFTS.has(Floors.gift) else []); var h := 124.0 + l.size() * 46.0; var end := Floors.first(Floors.wave) + Floors.BLOCK - 1
+	var r := Rect2(S.x - 900, maxf((S.y - h) * 0.5, 30.0), 420, h); Kit.plate(m, r, Kit.SUN, Color(Kit.PANEL, 0.94 * k)); Kit.text(m, r.position + Vector2(30, 42), Loc.f("Wave {0}", [Floors.wave]), 26, Color(1, 1, 1, k), "head"); Kit.text(m, Vector2(r.end.x - 24, r.position.y + 40), Loc.f("Your record: wave {0}", [Game.record]), 14, Color(Kit.DIM, k), "bold", 2, 220)
 	var y := r.position.y + 62
 	for u in l: draw_icon(u[2], Rect2(r.position.x + 28, y + 4, 28, 28), k); Kit.text(m, Vector2(r.position.x + 68, y + 16), Loc.t(u[0]), 16, Color(Kit.SUN, k), "bold", 0, 330); Kit.text(m, Vector2(r.position.x + 68, y + 35), Loc.t(u[1]), 13, Color(1, 1, 1, 0.8 * k), "body", 0, 330); y += 46.0
-	Kit.text(m, Vector2(r.position.x + 30, y + 18), Loc.f("Levels {0} to {1}. Health grows with the level, because builds do.", [Floors.base(Floors.n) + 1, int(Floors.end(Floors.n)) + 1]), 13, Color(Kit.DIM, k), "body", 0, 370)
-	var nm := Floors.next_mark(Game.top); Kit.text(m, Vector2(r.position.x + 30, y + 42), Loc.f("Further up, floor {0}: {1}", [nm[0], Loc.t(nm[1])]), 14, Color(Kit.ICE, k), "bold", 0, 370); Kit.text(m, Vector2(r.position.x + 30, y + 64), Loc.t("Every boss you beat up here pays a choice, all fourteen of them."), 13, Color(Kit.DIM, k), "body", 0, 370)
+	Kit.text(m, Vector2(r.position.x + 30, y + 18), Loc.f("Wave {0} brings {1}", [end, Loc.t(Geo.BOSS_NAME[Floors.boss_of(end)])]), 15, Color(Kit.ICE, k), "bold", 0, 370); Kit.text(m, Vector2(r.position.x + 30, y + 40), Loc.f("Level {0} now. Every boss pays a choice, however often you beat it.", [int(Floors.level()) + 1]), 13, Color(Kit.DIM, k), "body", 0, 370)
 func draw_icon(i: String, r: Rect2, k: float) -> void: m.draw_circle(r.get_center(), r.size.x * 0.62, Color(Kit.INK, k), true, -1, true); m.draw_texture_rect(Icons.tex(i), r, false, Color(1, 1, 1, k))
 
 func rules(S: Vector2, k: float) -> void:
 	## In the pause menu: what this world is like.
-	if Floors.n > 1 or Game.top > 1: _floor(S, k)
+	if Floors.endless(): _wave(S, k)
 	if Game.asc == 0: return
-	var h := 74.0 + Game.asc * 48.0; var r := Rect2(S.x - 460, maxf((S.y - h) * 0.5, 30.0), 420, h); Kit.plate(m, r, Asc.color(Game.asc), Color(Kit.PANEL, 0.94 * k)); Kit.text(m, r.position + Vector2(30, 42), Loc.f("Ascension {0}", [Game.asc]), 26, Color(1, 1, 1, k), "head")
-	for i in Game.asc: var y := r.position.y + 66 + i * 48.0; Kit.text(m, Vector2(r.position.x + 30, y + 16), Loc.t(Asc.RULES[i][0]), 16, Color(Asc.color(i + 1), k), "bold"); Kit.text(m, Vector2(r.position.x + 30, y + 35), Loc.t(Asc.RULES[i][1]), 13, Color(1, 1, 1, 0.8 * k), "body", 0, 366)
+	var l := range(Asc.now()) + ([Asc.TOP - 1] if Floors.endless() else []); var h := 74.0 + l.size() * 48.0; var r := Rect2(S.x - 460, maxf((S.y - h) * 0.5, 30.0), 420, h); Kit.plate(m, r, Asc.color(Game.asc), Color(Kit.PANEL, 0.94 * k)); Kit.text(m, r.position + Vector2(30, 42), Loc.f("Ascension {0}", [Game.asc]), 26, Color(1, 1, 1, k), "head")
+	for j in l.size(): var i: int = l[j]; var y := r.position.y + 66 + j * 48.0; Kit.text(m, Vector2(r.position.x + 30, y + 16), Loc.t(Asc.RULES[i][0]), 16, Color(Asc.color(i + 1), k), "bold"); Kit.text(m, Vector2(r.position.x + 30, y + 35), Loc.t(Asc.RULES[i][1]), 13, Color(1, 1, 1, 0.8 * k), "body", 0, 366)

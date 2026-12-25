@@ -542,7 +542,7 @@ func host_tick(dt: float) -> void:
 	var al := _alive()
 	crew_t -= dt
 	if crew_t <= 0.0: crew_t = 1.0; _crew()
-	away = 0.0 if not al.is_empty() else away + dt
+	away = 0.0 if not al.is_empty() or Floors.endless() else away + dt      # there the wave is lost, not the boss gone
 	if away > (2.5 if Game.players().all(func(p): return p.down) else 7.0): Enemies.I.despawn(self); return      # a wipe ends it at once, so the rematch can start
 	var i := 0
 	while i < queue.size():

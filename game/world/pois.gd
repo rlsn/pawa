@@ -277,7 +277,7 @@ func _process(dt: float) -> void:
 		_scan = 1.0; _scan_n = nodes.size(); _scan_at = c; _close = nodes.keys().filter(func(id): return nodes[id].d.p.distance_to(c) < 50.0)
 	for id in _close:
 		var d: Dictionary = nodes[id].d; var dist: float = d.p.distance_to(c)
-		if d.t == "station" and dist < 9.0 and not Game.stations.has(d.n):
+		if d.t == "station" and dist < 9.0 and not Game.stations.has(d.n) and not Floors.endless():
 			Game.stations[d.n] = true; Game.toast(Loc.f("Metro unlocked: {0}", [place(d.n)]), Color("5cf2ff")); Sfx.play("pickup_rare", -4.0)
 		if dist < 28.0 and d.t in NOTE and not Game.found.has(str(id)): Game.find(str(id))
 		var reach := 4.6 if d.t in ["station", "beacon"] else 3.4
@@ -308,6 +308,7 @@ func _process(dt: float) -> void:
 		for id in opened.keys(): if World.I.gt - opened[id] > RESPAWN: Net.cast_all("opened", [id, 0, [], 0, false])
 
 func _prompt(id: int, d: Dictionary) -> String:
+	if Floors.endless() and d.t in ["station", "beacon", "arcade"]: return ""      # you go where the wave goes
 	match d.t:
 		"chest": return "" if opened.has(id) or pend.has("c%d" % id) else (Loc.f("Open {0}", [Loc.t(CHEST[d.k][0])]) if _cost(d) > 0 else Loc.f("Open {0}: free, the camp is yours", [Loc.t(CHEST[d.k][0])]))
 		"gacha": return Loc.t("Pull the gacha")
@@ -316,7 +317,7 @@ func _prompt(id: int, d: Dictionary) -> String:
 		"station": return Loc.t("Ride the metro")
 		"beacon":
 			if Game.boss: return Loc.f("{0} is being fought right now. One at a time.", [Loc.t(Geo.BOSS_NAME[Game.boss.type])])
-			if d.boss == "algorithm" and Game.lift_open(): return Loc.t("Take the lift to another floor")
+			if d.boss == "algorithm" and Game.lift_open(): return Loc.t("Take the lift to the endless waves")
 			if Game.boss_locked(d.boss): return Loc.f("THE ALGORITHM ignores you. Defeat other bosses first: {0} of {1}", [Game.tier(), Game.to_wake()])
 			return Loc.f("Challenge {0}", [Loc.t(Geo.BOSS_NAME[d.boss])])
 	return ""
@@ -327,7 +328,7 @@ func _cost(d: Dictionary) -> int: return 0 if Enemies.I.quiet(camp_of(d.id)) els
 func _gacha_cost(p: Vector3) -> int: return Asc.cost(Loot.gacha_cost(lvl(p)))
 
 func use() -> void:
-	if near.is_empty(): return
+	if near.is_empty(): Waves.I.ready(); return
 	if near.has("buy"):
 		var sd: int = stock[near.shop].seed
 		if _pay("s%d.%d.%d" % [near.shop, near.k, sd], near.buy.price): Net.to_host("buy", [near.shop, near.k, sd])
@@ -348,7 +349,7 @@ func use() -> void:
 			Game.player.hp -= h; Game.player.hurt_t = 0; Sfx.play("hurt", -4.0); Game.drops.add(d.p + Vector3.UP * 1.5, Loot.blood(lvl(d.p), _bled()), [], -1); bled = _bled() + 1.0; bled_at = Game.stats.kills; Fx.sparks(d.p + Vector3.UP * 1.3, Color("ff2d4a"), 16, 8.0)
 		"station": Game.ui.open_map(true)
 		"beacon":
-			if d.boss == "algorithm" and Game.lift_open() and not Game.boss: Game.ui.show_doors(); return
+			if d.boss == "algorithm" and Game.lift_open() and not Game.boss: Game.ui.show_lift(); return
 			if Game.boss or Game.boss_locked(d.boss): Sfx.play("deny", -4.0); return
 			Net.to_host("summon", [id])
 

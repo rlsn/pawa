@@ -252,11 +252,9 @@ func show_perks(ch: Array) -> void:
 	if not Game.playing: return
 	close_all(false); Game.ui_open = true; Game.player.iframe = 1.0; over.perks(ch); _hold(pointer.size * Vector2(0.5, 0.8))
 
-func show_doors() -> void:
+func show_lift() -> void:
 	if not Game.lift_open() or over.visible: return
-	close_all(false); Game.ui_open = true; over.lift(); _hold(pointer.size * Vector2(0.5, 0.8)); Sfx.play("ui", -4.0)
-func new_floor() -> void:
-	over.visible = false; close_all(); hud.arrive(); Sfx.play("horn", -2.0)
+	close_all(false); Game.ui_open = true; over.lift(); _hold(pointer.size * Vector2(0.5, 0.7)); Sfx.play("ui", -4.0)
 
 func show_victory() -> void:
 	if over.visible: Game.later(1.0, show_victory); return      # let them finish choosing a perk

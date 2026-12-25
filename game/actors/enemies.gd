@@ -147,7 +147,7 @@ func kill(e: Enemy, by: int) -> void:
 	if not e.boss: dry = 0.0 if got.module else dry + Loot.worth(e.def)
 	if e.def.get("split", false) and e.rig.k > 0.7 and e.level >= 0 and units.size() < 90:
 		for i in 2:
-			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6 - (e.level if Floors.n > 1 else 0.0), -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false
+			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6 - (e.level if Floors.endless() else 0.0), -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false
 	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, Combat.I._under(e.position) + Vector3.UP * 0.1 if Geo.where(e.position) == 0 else Combat.I._floor(e.position) if e.flying else e.position + Vector3.UP * 0.1, b[0], 0.75, float(b[1]), b[2]])
 	Net.cast_all("edie", [e.eid, by, gold, items, e.center(), Game.loot_id(), e.credit.keys() if e.boss else []])
 	if e.camp >= 0:
@@ -229,7 +229,7 @@ func _physics_process(dt: float) -> void:
 		if Net.online and not Net.peers.is_empty(): Net.send_all("esnap", [_pack()])
 	dir_t -= dt
 	if dir_t <= 0.0 and not paused:
-		dir_t = 1.6; _director()
+		dir_t = 1.6; if not Floors.endless(): _director()      # world/waves.gd says who comes there
 		if Floors.on("tiles"): _ceiling()
 
 func _pack() -> PackedByteArray:
@@ -271,6 +271,7 @@ var ask_t := 0
 # ------------------------------------------------------------------ director
 func level_at(p: Vector3) -> float:
 	## 0 at home to about 10 in the city. Where you are counts, what you have beaten hardly does.
+	if Floors.endless(): return Floors.level()
 	var b := World.I.biome(p.x, p.z, p.y)
 	return Floors.at(b) + Game.tier() * 0.12 + (clampf(Vector2(p.x, p.z).distance_to(Geo.TOWNS[0].p) / 300.0, 0.0, 1.0) * 0.4 if b == Geo.B.PLAINS else 0.2)
 

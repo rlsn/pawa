@@ -216,6 +216,7 @@ func _physics_process(dt: float) -> void:
 		if far > EDGE:
 			var to := o * EDGE; if rim.distance_to(lim) < to.distance_to(lim): to = rim
 			global_position.x = to.x; global_position.z = to.y
+	Waves.I.hold(self)
 	fx.step(dt)
 	_powers(dt)
 	_net(dt)
@@ -398,6 +399,7 @@ func heal(v: float, show: bool) -> void:
 
 func _status(dt: float) -> void:
 	if down:
+		if Waves.I.on(): return      # until the wave is over, or a friend helps
 		if dead_t > 4.0 and Game.players().all(func(p): return p.down): dead_t = 4.0; dead_max = 4.0      # nobody left to pick you up
 		dead_t -= dt
 		if dead_t <= 0.0: respawn()
@@ -435,7 +437,7 @@ func _die() -> void:
 	if not Game.practice: Count.say("down", {"l": Pois.lvl(global_position)})
 	hp = 0.0; down = true; fell_in = Geo.where(global_position); Game.stats.deaths += 1; Game.jot("death", [hurt_by, Game.boss.type if is_instance_valid(Game.boss) else ""]); burn = 0.0; tox = 0.0
 	dead_t = 14.0 if not Game.puppets.is_empty() else 4.0; dead_max = dead_t
-	var lost := int(Game.gold * 0.3)
+	var lost := int(Game.gold * 0.3) if not Floors.endless() else 0      # there, losing the wave is enough
 	Game.gold -= lost
 	if lost > 0: Game.drops.add(center(), lost, [], -1); Game.toast(Loc.f("You dropped {0} coins", [lost]), Color("ffd23f"), "", Loc.t("They come back by themselves within 90 seconds, or at once if you walk over them"))
 	Fx.boom(center(), 3.0, 0, Game.HERO_COLORS[Game.color]); Sfx.play("down", 0.0)
@@ -467,9 +469,11 @@ func respawn() -> void:
 	_get_up(1.0); iframe = 3.0
 	for p in Game.powers: p.mana = p.pot.mana
 
-func arrive() -> void:
-	## Out of the lift, on another floor.
-	fell_in = 0; global_position = spawn_point; velocity = Vector3.ZERO; dash_t = 0.0; Realms.I.air = 1.0; _get_up(1.0); iframe = 4.0
+func land(at: Vector3, whole: bool) -> void:
+	## At the place of the next wave. In town you are as good as new.
+	fell_in = 0; global_position = at; velocity = Vector3.ZERO; dash_t = 0.0; Realms.I.air = 1.0; if down: _get_up(0.5)
+	if whole: hp = max_hp; burn = 0.0; tox = 0.0; for p in Game.powers: p.mana = p.pot.mana
+	iframe = 2.5; Fx.shell(center(), 2.4, Color("4dffd2"), 0.5); Fx.shell(global_position + Vector3.UP * 0.2, 4.0, Color("4dffd2"), 0.5, true); Sfx.play("blink", -5.0)
 
 func _camp() -> Vector3:      # the nearest station you know
 	var best := spawn_point; var bd := 1e9
