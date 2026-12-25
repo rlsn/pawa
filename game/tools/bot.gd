@@ -1619,9 +1619,11 @@ func s_deepjoin() -> void:
 	var a: Vector2 = Geo.HIDDEN[2].at; _realm(3, Vector3(a.x, 6.0, a.y + 24)); await wait(0.5); for n in Game.poi.nodes: if Game.poi.nodes[n].d.get("boss", "") == "deepfake": Net.to_host("summon", [n])
 	check("the boss answers", await _until(func(): return Game.boss != null, 10.0)); await wait(1.5); equip(0, ["decoy", "x2", "spark", "pulse", "rocket"], {"rech": 0.2}); P.bot = {"fire0": true}; var here := P.global_position
 	for i in 60:
-		P.velocity = Vector3.ZERO; P.global_position = here      # nothing holds a diver, so the recoil would carry them out of range
-		if Game.boss: face(Game.boss.center())
-		await wait(0.1); if i in [18, 40]: await snap()
+		for k in 6:      # nothing holds a diver, so the recoil would carry them out of range, and the camera with them: hold still and aim all the time
+			P.velocity = Vector3.ZERO; P.global_position = here
+			if Game.boss: face(Game.boss.center())
+			await get_tree().physics_frame
+		if i in [18, 40]: await snap()
 		if i % 12 == 0 and Game.boss: print("  hpf ", snappedf(Game.boss.hpf, 0.001), " at ", snappedf(P.global_position.distance_to(Game.boss.position), 0.1), " m, shots ", Combat.I.projs.size(), " mana ", int(Game.powers[0].mana))
 	P.bot = {"x": false}; check("it has lost health here too", Game.boss == null or Game.boss.hpf < 0.999); check("beaten for both", await _until(func(): return Game.bosses_down.has("deepfake"), 20.0)); await wait(1.2); check("a perk for whoever fought", Game.owed > 0 or Game.ui.over.visible); await snap(); print("  fps ", Engine.get_frames_per_second()); get_parent().to_title(); await wait(0.5)
 
