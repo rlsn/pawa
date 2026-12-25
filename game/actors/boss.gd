@@ -524,7 +524,7 @@ func _line(p: Vector3, dir: Vector3, l: float, w: float, d: float, dmg: float, e
 func _ring(p: Vector3, r: float, sp: float, dmg: float, el := 0) -> void: Net.cast_all("ring", [eid, p, r, sp, dmg, el])
 func _zone(k: String, p: Vector3, r: float, ttl: float, dmg: float) -> void: Net.cast_all("ezone", [eid, k, p, r, ttl, dmg])
 func _cast(slots: Array, from: Vector3, dir: Vector3) -> void:
-	power.pot.cap = maxi(slots.size(), 1); power.set_slots(slots); power.mana = 99999
+	power.grow = Floors.arm(slots, eid, false); power.pot.cap = maxi(slots.size(), 1); power.set_slots(slots); power.mana = 99999
 	var tree := power.cast()
 	if not tree.is_empty(): Net.cast_all("ecast", [eid, tree, from, dir.normalized(), randi()])
 

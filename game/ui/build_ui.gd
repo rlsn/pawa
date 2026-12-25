@@ -41,7 +41,7 @@ func _ready() -> void:
 	Game.changed.connect(queue_redraw)
 
 func open(stop_time := false) -> void: visible = true; calm = stop_time; turning = false; still = 0.0; drag = {}; armed = {}; peek = {}; guess = {}; kb = false; slide = [0.0, 0.0]; open_t = 0.0; dps = [-1.0, -1.0]; delta_t = [9.0, 9.0]; was = [{}, {}]; change = [[], []]; queue_redraw()
-func close() -> void: visible = false; friend = 0; drag = {}; turning = false
+func close() -> void: visible = false; putting = ""; friend = 0; drag = {}; turning = false
 func dock_w() -> float: return clampf(size.x * 0.37, 520.0, 600.0)
 
 func _process(d: float) -> void:
@@ -97,6 +97,10 @@ func _draw() -> void:
 		var tr := Rect2(D.position.x - 206, S.y * 0.5 - 88, 176, 176); var th := _hv("throw", _hot(tr)); areas.append([tr, "throw", 0])
 		Kit.box(self, tr.grow(th * 5), Kit.q(Color(Kit.INK, 0.8)), Kit.q(Kit.SUN.lerp(Color.WHITE, th)), 3, 18); Kit.tri(self, tr.get_center() + Vector2(0, -26 + 6 * th), 20, PI * 0.5, Kit.SUN)
 		Kit.wrap(self, tr.get_center() + Vector2(0, 28), Loc.t("Hand it to your team") if not Game.puppets.is_empty() else Loc.t("Put it on the ground"), 160, 16, Color.WHITE, "bold", 1)
+	if Game.ideas > 0 and not Game.practice and not _carrying():
+		var t := Loc.f("Click the shot that {0} goes into, for good. J cancels.", [Loc.t(Mods.get_mod(putting).name)]) if putting != "" else Loc.t("Your Own Idea: point at a module in the bag and press J.")
+		var tw2 := minf(Kit.width(t, 17, "bold"), D.position.x - 100.0); var tq := Rect2(D.position.x - tw2 - 52.0, S.y * 0.5 - 22.0, tw2 + 40.0, 44.0); Kit.box(self, tq, Color(Kit.INK, 0.9), Kit.MINT, 3, 12); Kit.text(self, tq.position + Vector2(20, 28), t, 17, Color.WHITE, "bold", 0, tw2)
+		if putting != "": var pq := Rect2(mouse + Vector2(14, 10), Vector2(36, 36)); Kit.tile(self, pq, putting, 1.0)
 	if kb:
 		var fa := _at(mouse); if not fa.is_empty() and fa[1] in NAV: Kit.box(self, fa[0].grow(5), Color(0, 0, 0, 0), Color.WHITE, 3, 12)
 	if _carrying():
@@ -176,8 +180,8 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 	if delta_t[i] < 2.2 and not hide: var good: bool = delta[i] > 0; var dc := Color(Kit.MINT if good else Kit.RED, smoothstep(2.2, 1.6, delta_t[i])); var dw := Kit.text(self, Vector2(rx, y + 23), "%+d" % roundi(delta[i]), 16, dc, "num", 2); Kit.tri(self, Vector2(rx - dw - 11, y + 17), 6.0, -PI * 0.5 if good else PI * 0.5, dc)
 	else: Kit.text(self, Vector2(rx, y + 22), Loc.t(Why.TAGS[odd]) if odd != "" else (Loc.t("Healing per second") if heals else Loc.t("Damage per second")), 13, Kit.DIM, "bold", 2, 140)
 	var ex := PackedStringArray()
-	if pot.always != "": ex.append(Loc.f("Always casts {0}", [Loc.t(Mods.get_mod(pot.always).name)]))
-	if not pot.affix.is_empty(): ex.append(Loc.t(pot.affix.t))
+	if not Mods.gifts(pot).is_empty(): ex.append(Loc.f("Always casts {0}", [_gifts(pot)]))
+	for q in Mods.bonuses(pot.affix): ex.append(_bonus(q))
 	# what to know about it, in one line
 	var hd: Array = [] if hide else (WhyUi.head(pw) if not pv.is_empty() else [Loc.t("Nothing to cast yet. Drop a shot in here."), "", WhyUi.COL[Why.NOT], true])
 	if tall or hd.is_empty() or (not ex.is_empty() and not hd[3]): Kit.text(self, Vector2(x, y + 21), "   ".join(ex), 13, Kit.SUN, "bold", 0, r.size.x - 236)
@@ -187,7 +191,7 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 		if hd[3]: Kit.box(self, q, Color(hd[2], 0.14), Color(hd[2], 0.6), 2, 8); Kit.text(self, q.position + Vector2(12, 16 if hd[1] != "" else 24), hd[0], 15 if hd[1] != "" else 16, hd[2], "bold", 0, q.size.x - 24); Kit.text(self, q.position + Vector2(12, 31), hd[1], 13, Color.WHITE, "bold", 0, q.size.x - 24)
 		else: WhyUi.mark(self, q.position + Vector2(9, 18), Why.WORKS if hd[2] == WhyUi.COL[Why.WORKS] else WhyUi.WAIT); Kit.text(self, q.position + Vector2(25, 24), hd[0], 16, hd[2], "bold", 0, q.size.x - 30)
 	# slots
-	var n: int = pot.cap; var gapx := 5.0; var sz := minf(48.0, (r.size.x - 40.0 + gapx) / n - gapx); var y0 := r.position.y + (106.0 if tall else 66.0); var x0 := r.position.x + 24
+	var n: int = pot.cap; var gapx := 5.0 if n <= 17 else 2.0; var sz := minf(48.0, (r.size.x - 40.0 + gapx) / n - gapx); var y0 := r.position.y + (106.0 if tall else 66.0); var x0 := r.position.x + 24
 	for k in n:
 		var q := Rect2(Vector2(x0 + k * (sz + gapx), y0), Vector2(sz, sz)); var h := _hot(q); var car := drag.has("id") and _carrying(); var src: bool = drag.get("from", []) == [i, k]; var id: String = pw.slots[k]
 		var hv := _hv("s%d_%d" % [i, k], h and (car or id != "")); if car and id == "": hv = maxf(hv, 0.35 + 0.15 * sin(open_t * 7.0))
@@ -486,11 +490,13 @@ func _wx_tip(dock: float) -> void:
 	for k in pk:
 		var have := Game.has(k); var a := 1.0 if have else 0.45; draw_texture_rect(Icons.tex(OverUi.icon(k)), Rect2(o.x + 22, y, 24, 24), false, Color(1, 1, 1, a)); Kit.text(self, Vector2(o.x + 56, y + 18), Loc.t(Game.PERKS[k][0]), 16, Kit.MINT if have else Color(1, 1, 1, a), "bold", 0, w - 78); y += 34.0
 
+static func _gifts(p: Dictionary) -> String: return ", ".join(Mods.gifts(p).map(func(a): return Loc.t(Mods.get_mod(a).name)))
+static func _bonus(q: Array) -> String: return Loc.t(q[0]) + (" ×%d" % q[1] if q[1] > 1 else "")
 func _pot_tip(S: Vector2, dock: float, p: Dictionary) -> void:
 	## The roll against its own type, then against both potentials in use.
 	var base := Mods.pot_type(p); var mine := [Game.powers[0].pot, Game.powers[1].pot]; var ex := []
-	if p.always != "": ex.append(["Always casts", Loc.t(Mods.get_mod(p.always).name)])
-	if not p.affix.is_empty(): ex.append(["Bonus", Loc.t(p.affix.t)])
+	if not Mods.gifts(p).is_empty(): ex.append(["Always casts", _gifts(p)])
+	for q in Mods.bonuses(p.affix): ex.append(["Bonus", _bonus(q)])
 	var w := 452.0; var desc := Loc.t("Shuffles its modules: they fire in random order.") if p.shuffle else Loc.t("Fires its modules in order."); var dh := Kit.wrap_h(desc, w - 44, 17, "body")
 	var fit := [_fit(0, p), _fit(1, p)]; var spill: int = maxi(fit[0][1].size() if not is_same(mine[0], p) else 0, fit[1][1].size() if not is_same(mine[1], p) else 0); var sh := 28 + (24 + 26 * ceili(spill / 2.0) if spill else 0)
 	var h := 138 + dh + POT_ROWS.size() * 26 + ex.size() * 25 + 10 + sh; var col: Color = Mods.RARITY_COLOR[p.rar]; var o := _tip_at(w, h, dock)
@@ -621,6 +627,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	elif e.echo: return
 	elif e.physical_keycode == KEY_Z: undo()
 	elif e.physical_keycode == KEY_U and Game.can_grow(): _improve(_pointed())
+	elif e.physical_keycode == KEY_J and Game.ideas > 0: _idea()
 	elif e.physical_keycode == KEY_H: _toggle_why(focus)
 	elif e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]: _enter()
 	else: return
@@ -633,6 +640,19 @@ func _improve(id: String) -> void:
 	if id == "": return
 	if not Game.upgrade(id): Sfx.play("deny", -6.0); return
 	Fx.sparks(Game.player.center(), Kit.MINT, 14, 6.0)
+
+var putting := ""            # what goes into the next module you click, see Game.build_in
+func _idea() -> void:
+	## J at a module in the bag picks it up, J at a slot (or a click) puts it in there.
+	var a := _at(mouse)
+	if putting != "" and not a.is_empty() and a[1] == "slot": _put_in(a[2]); return
+	if putting != "" or a.is_empty() or a[1] != "inv": putting = ""; Sfx.play("ui", -10.0); return
+	if Game.fits_in(a[2]): putting = a[2]; Sfx.play("slot", -6.0, 1.2)
+	else: Game.toast(Loc.t("It does not fit into anything in your powers."), Kit.RED); Sfx.play("deny", -8.0)
+func _put_in(at: Array) -> void:
+	var id: String = Game.powers[at[0]].slots[at[1]]; var k := putting; putting = ""
+	if id != "" and Game.build_in(id, k): undos.clear(); Fx.sparks(Game.player.center(), Kit.MINT, 24, 8.0)
+	else: Game.toast(Loc.t("These two do not go together."), Kit.RED); Sfx.play("deny", -8.0)
 
 func _nav(d: Vector2) -> void:
 	kb = true; var cur := _at(mouse); var from: Vector2 = cur[0].get_center() if not cur.is_empty() and cur[1] in NAV else mouse; var best := {}
@@ -676,6 +696,8 @@ func _gui_input(e: InputEvent) -> void:
 
 func _down(a: Array) -> void:
 	press = mouse; drag = {}
+	if putting != "" and not a.is_empty() and a[1] == "slot": _put_in(a[2]); return
+	putting = ""
 	if a.is_empty(): return
 	if a[1] in ["panel", "head", "potslot", "slot"]: about = a[2][0] if a[1] == "slot" else a[2]
 	match a[1]:

@@ -55,12 +55,39 @@ func _init() -> void:
 	check("%d mergers, all of them make a module %s" % [tried, str(wrong.slice(0, 5))], tried > 4000 and wrong.is_empty())
 	var t := Mods.get_mod("fire~add_t"); check("a trigger can be built in", t.tn == 1 and t.tk == Mods.get_mod("add_t").trig); check("what is built in works for that module alone", Mods.get_mod("fire~chain").own.get("chain", 0) > 0 and not Mods.get_mod("fire").has("own"))
 	check("and does what the module would do in a slot", is_equal_approx(Mods.get_mod("fire~dmg").own.dmg, Mods.get_mod("dmg").m.dmg)); check("a word nobody can read is no module", Mods.get_mod("fire+x~chain").is_empty() and Mods.get_mod("fire~nothing").is_empty() and Mods.get_mod("nothing+3").is_empty())
+	check("what is built in stays as it is printed", is_equal_approx(Mods.get_mod("fire+10~dmg").own.dmg, Mods.get_mod("dmg").m.dmg))
+	# ---- a shot inside of a shot
+	var p := Power.new(Mods.pot_base(6, 3), ["fire"]); p.grow = {"fire": "fire+5~nail"}; var tree := p.cast(); var sub = tree[1][0][3]
+	check("a shot can carry another one", sub != null and sub[1].size() == 1 and sub[1][0][0] == "nail+5" and sub[1][0][5] == Mods.CARGO and tree[1][0][1] == Mods.TRIG_HIT)
+	p = Power.new(Mods.pot_base(6, 3), ["spark_t", "nail"]); p.grow = {"spark_t": "spark_t~nade"}; tree = p.cast(); check("next to what a trigger takes along", tree[1][0][3][1].map(func(q): return Mods.at(q[0]).id) == ["nail", "nade"])
+	var bare := Power.new(Mods.pot_base(6, 3), ["fire"]); var full := Power.new(Mods.pot_base(6, 3), ["fire"]); full.grow = {"fire": "fire~nade"}
+	check("and the forecast counts it", full.sustained().dmg > bare.sustained().dmg * 1.05); check("a swing or a turret carries nothing", not Mods.can_merge("bat", "decoy") and not Mods.can_merge("sentry", "fire") and not Mods.can_merge("fire", "bat"))
+	check("whoever carries a shot costs more to upgrade", F.cost("fire", 3, ["nuke"]) > F.cost("fire", 3) and F.cost("fire", 3, ["dmg3"]) == F.cost("fire", 3))
+	# ---- what potentials learn
+	var pt := Mods.pot_base(6, 2); for w in ["slot", "cast", "always:home", "always:dmg", "affix:fire", "affix:fire", "affix:crit"]: Mods.learn(pt, w)
+	var pb := Mods.pot_base(6, 2); check("a potential learns", pt.cap == pb.cap + 1 and pt.casts == pb.casts + 1 and Mods.gifts(pt) == ["home", "dmg"] and Mods.bonus(pt.affix, "fire") == 2 and Mods.bonus(pt.affix, "crit") == 1 and pt.knows == 7)
+	check("two fire bonuses add up", is_equal_approx(Mods.hot(pt.affix, Mods.FIRE), 1.6) and is_equal_approx(Mods.hot(pt.affix, Mods.ICE), 1.0) and Mods.AFFIX.all(func(q): return not q.has("more")))
+	p = Power.new(pt, ["fire", "nail"]); tree = p.cast(); check("and all of it is in the cast", tree[0].get("home", 0.0) > 0.0 and tree[0].dmg == Mods.get_mod("dmg").m.dmg and tree[1].size() == 2)
+	pt = Mods.pot_base(3, 2); F.mature(rng, pt, 400); check("one from floor 400 is a number", is_finite(float(pt.mana)) and pt.up + pt.knows == 399)
+	# ---- monsters
+	var arms := func(f: int, elite: bool) -> int: F.put([f, [], ""]); return range(200).reduce(func(a, i): return a + F.arm(["dmg", "nail"], i, elite).get("nail", "").count("~"), 0)
+	var some: Array = [arms.call(1, true), arms.call(4, false), arms.call(4, true), arms.call(40, true)]; F.clear()
+	check("monsters build things into their shots, more of it further up %s" % str(some), some[0] == 0 and some[1] > 20 and some[2] > some[1] and some[3] > some[2])
+	# ---- the three stages
+	var few := [Power.new(Mods.pot_base(4, 3), ["fire", "nail"]), Power.new(Mods.pot_base(4, 3), ["nade"])]; var row := ["dmg", "fire", "crit", "nail", "home", "nade", "dmg2", "spark", "big"]; var many := [Power.new(Mods.pot_base(4, 3), row), Power.new(Mods.pot_base(4, 3), row)]; var got := [{}, {}, {}]
+	for i in 200:
+		for j in 3:
+			var l: Array = F.tickets(rng, few if j == 0 else many, {} if j < 2 else {"fire": "fire" + "~chain~crit".repeat(8)}, ["cardio", "glass", "crit", "vits"])
+			for q in l: var kind: String = "perk" if not ":" in q else ("cargo" if q.begins_with("merge") and Mods.is_shot(Mods.db[q.get_slice(":", 2)]) else q.get_slice(":", 0)); got[j][kind] = got[j].get(kind, 0) + 1
+	check("who still looks for modules gets perks %s" % str(got[0]), got[0] == {"perk": 600}); check("a full build gets a perk, a potential and a merger %s" % str(got[1]), got[1].perk == 200 and got[1].core == 200 and got[1].merge == 200)
+	check("and one that has come far gets shots inside of shots %s" % str(got[2]), got[2].get("cargo", 0) > 30)
 	# ---- offers
 	var short := 0; var odd := []; F.put([6, [], ""])
 	for i in 400:
 		var grown := {"fire": Mods.word("fire", 5, ["home"])}; var ps := [Power.new(Mods.pot_base(0, 3), ["dmg", "fire"]), Power.new(Mods.pot_base(0, 3), ["nade"])]; var l: Array = F.tickets(rng, ps, grown, ["cardio", "glass"] if i % 2 else [], i % 10 == 0)
 		if l.size() != 3: short += 1
 		for q in l: if l.count(q) > 1 or q == "merge:fire:home" or q.begins_with("merge:") and (not Mods.can_merge(q.get_slice(":", 1), q.get_slice(":", 2)) or Mods.astray(Mods.get_mod(q.get_slice(":", 2)).get("m", {}))): odd.append(q)
+		for q in l: if ":" in q and F.with(ps, grown, q) < F.force(ps) * F.LOSS: odd.append([q, "a trap"])
 	check("a boss always has three offers (%d short), all of them good %s" % [short, str(odd.slice(0, 4))], short == 0 and odd.is_empty())
 	var empty: Array = F.tickets(rng, [Power.new(Mods.pot_base(0, 3), []), Power.new(Mods.pot_base(0, 3), [])], {}, []); check("even for somebody with empty hands", not empty.is_empty()); F.clear()
 	# ---- cores
