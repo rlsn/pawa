@@ -667,8 +667,18 @@ var real: Power = null           # the simulation behind sustained(), with every
 func preview() -> Array:
 	## One ideal round: mana to spare, every condition true, no shuffling. Returns [{trace, delay, mana, est, n, rech?}, ...]
 	if _pv_key == _key(): return _pv
-	var sim := _sim()
-	sim.pot = pot.duplicate(); sim.pot.mana = 1000000; sim.pot.shuffle = false; sim.mana = 1000000.0; sim._purse = pot.mana
+	_pv = _ideal(false, 1); _pv_key = _key()
+	return _pv
+
+var _de := []; var _de_key := []
+func deal(n: int) -> Array:
+	## The same for a shuffled row: one of the orders it may come in. Another n, another order.
+	var k := [_key(), n]; if _de_key != k: _de = _ideal(true, n + 1); _de_key = k
+	return _de
+
+func _ideal(mixed: bool, luck: int) -> Array:
+	var sim := _sim(); sim.rng.seed = luck
+	sim.pot = pot.duplicate(); sim.pot.mana = 1000000; sim.pot.shuffle = mixed; sim.mana = 1000000.0; sim._purse = pot.mana
 	for k in sim.cond: sim.cond[k] = true
 	sim._fill(); sim.tell = true; sim._map = true
 	var out: Array = []
@@ -682,7 +692,6 @@ func preview() -> Array:
 			out[-1]["rech"] = maxf(sim.wait_rech - sim.wait_cast, 0.0)
 			break
 		sim.tick(sim.wait_cast); sim.mana = 1000000.0
-	_pv = out; _pv_key = _key()
 	return out
 
 func clock() -> Array:

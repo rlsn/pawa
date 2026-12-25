@@ -24,7 +24,7 @@ const SAYS := {
 	"cond": ["cond", "Waits for {0}. Until then it sits out."], "cond_some": ["cond", "Plays {0}% of the time, when {1} allows it."], "else": ["cond", "Plays while the condition fails, and leaves the row when it holds."],
 	"cut": ["copy", "{0} starts the row over before its turn comes."], "never": ["cycle", "Its turn never comes."],
 	"tail": ["cycle", "No shot stands to its right, so it is left out."],
-	"short": ["cycle", "Nothing is left in the row for it to play."], "short_once": ["cycle", "After Refresh the row does not start over again, so it finds nothing."],
+	"short": ["cycle", "Nothing is left in the row for it to play."], "short_part": ["cycle", "Wants {0} groups, but only {1} to its right."], "short_mixed": ["cycle", "Wants {0} groups, but the shuffle often leaves fewer to its right: {1} on average."], "short_once": ["cycle", "After Refresh the row does not start over again, so it finds nothing."],
 	"no_shot": ["mod", "There is no shot in this cast for it to change."], "deaf": ["mod", "Does nothing for {0}: that one does not fly or hit in this way."], "deaf_part": ["mod", "Only part of it works on {0}."], "dup": ["mod", "Another module already does this. Twice changes nothing."],
 	"less": ["mod", "Costs {0} damage a round against one target."], "crowd": ["mod", "Nothing extra against one target, but {0} more a round against a group of five."],
 	"late": ["limit", "There is no wait left for it to shorten."], "late_part": ["limit", "{0}% of the time it takes off is wasted, because no wait is left."],
@@ -195,6 +195,7 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 		if not s.has(c) or (Mods.is_shot(m) and c.begins_with("short")): continue      # the shot itself still flies
 		var lost: bool = often.call(c) >= maxf(m.get("draw", 1), 1) - 0.01; var bad := NOT if lost and not m.has("copy") or c == "copy_none" and often.call(c) > 0.99 else PARTLY; st = maxi(st, bad)
 		var q: Array = [c, s[c][2]] if c == "div_one" else (["short_some"] if c == "short_mana" and m.type != Mods.T.MOD else (["short_round"] if c == "short" and s.has("wrap") else [c]))
+		if q[0] == "short" and bad == PARTLY and m.get("draw", 1) > 1: q = ["short_mixed" if pw.pot.shuffle and not pw.tidy else "short_part", int(m.draw), snappedf(m.draw - often.call(c), 0.1)]      # it gets some of what it wants
 		if bad == NOT: why.push_front(q)      # what makes it useless comes before what makes it rare
 		else: why.append(q)
 	for q in _loads(real.loads.get(i, {}), n): why.append(q); if q[0] in ["load_none", "load_mana"] or _bare(q[-1]) > 0: st = maxi(st, PARTLY)

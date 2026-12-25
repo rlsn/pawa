@@ -1396,7 +1396,7 @@ func s_frames() -> void:
 	for q in [["trigger", ["dmg", "spark_t", "x2", "boom", "fire", "nail"], {"cap": 8}, 0], ["wrap", ["spark", "nail", "p_guard", "dmg"], {"cap": 5}, 3], ["copies", ["dup3", "bylaw", "spark", "nail", "add_tm", "spark", "fire"], {}, 1], ["shuffled", ["dmg", "spark", "x2", "nail", "fire"], {"shuffle": true}, 0], ["dry", ["dmg", "nail", "spark_t", "nuke", "spark"], {"mana": 60, "regen": 10}, 3], ["long", ["dmg", "x2", "spark", "nail", "spark_t", "fire", "nail", "nail", "spark", "crit", "nail", "spark", "nail", "spark", "nail", "spark", "dmg", "fire", "nail", "spark", "nail"], {"cap": 24}, 0]]:
 		b.mouse = Vector2(300, 300); equip(0, q[1], q[2]); await wait(0.5); await snap()
 		b.mouse = slot.call(q[3]); await wait(0.3); await snap(); var fl := BuildUi.reel(Game.powers[0].preview()); check(q[0] + ": a round takes no longer than 8 s to watch", fl[1] <= 8.01)
-		b.mouse = head.call(); await wait(0.7); await snap(); await wait(0.45); check(q[0] + ": the film runs", (b.film[0][0] > 0.0) == (q[0] != "shuffled")); await snap()
+		b.mouse = head.call(); await wait(0.7); await snap(); await wait(0.45); check(q[0] + ": the film runs", b.film[0][0] > 0.0); await snap()
 	b.mouse = Vector2(300, 300); equip(0, ["dmg", "spark_t", "x2", "boom", "fire", "nail"], {"cap": 8}); get_window().size = Vector2i(1280, 720); await wait(0.5); await snap(); b.mouse = slot.call(1); await wait(0.3); await snap()
 	b.mouse = Vector2(300, 300); get_window().size = Vector2i(1100, 560); await wait(0.4); await snap(); b.mouse = slot.call(1); await wait(0.3); await snap(); Game.ui.close_all()
 

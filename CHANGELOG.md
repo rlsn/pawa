@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.2
+
+**Shuffled powers show what they do**
+- Resting the mouse on a power that shuffles plays a round again. It shows one order after another, with the number of its cast on each module, so you can see when a Trident gets three shots and when only one.
+- A multicast that gets fewer groups than it wants says how many, instead of "Nothing is left in the row for it to play" next to a row full of shots.
+- "Last change" gives both reasons when a round does more damage but takes longer, and is only red when nothing got better.
+
 ## 0.10.1
 
 **Inviting friends no longer costs the room its progress**

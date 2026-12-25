@@ -13,6 +13,7 @@ static func say(pw: Power, w: Array) -> String:
 		"cond_some": a = [w[1], name.call(w[2])]
 		"times": a = [w[1], name.call(w[2])]
 		"late_part": a = [w[1]]
+		"short_part", "short_mixed": a = [w[1], String.num(w[2], 1).trim_suffix(".0")]
 		"less", "crowd": a = [maxi(roundi(absf(w[1])), 1)]
 		"more": a = [maxi(roundi(w[1]), 1), maxi(roundi(w[2]), 1)]
 		"some": a = [w[1], say(pw, w[2])]
@@ -137,9 +138,9 @@ static func _rows(c: CanvasItem, x: float, w: float, pw: Power, ch: Array) -> Ar
 	if gs.size() > 3: line.call(Loc.f("{0} more: point at a module", [gs.size() - 3]), Kit.DIM, 14)
 	if ss.dmg >= 0.5 and ss.heal > 0.05: line.call(Loc.f("Heals {0}/s", ["%.1f" % ss.heal]), Kit.MINT, 14)
 	if not ch.is_empty():
-		var d: float = ch[1]; var col := Kit.MINT if d > 0.05 else (Kit.RED if d < -0.05 else Kit.DIM); var why: Array = moved(ch[0]); why.sort_custom(func(a, b): return absf(a[3]) > absf(b[3]))
+		var d: float = ch[1]; var g: float = ch[2]; var col := Kit.SUN if d * g < 0.0 and minf(absf(d), absf(g)) > 0.05 else (Kit.MINT if d > 0.05 else (Kit.RED if d < -0.05 else Kit.DIM)); var why: Array = moved(ch[0]); why.sort_custom(func(a, b): return absf(a[3]) > absf(b[3]))
 		line.call(Loc.f("Last change: {0} on one target, {1} on a group", [signed(d), signed(ch[2])]), col, 14)
-		if not why.is_empty(): line.call(cause(why[0]), Kit.DIM, 14)
+		for q in why.slice(0, 2): line.call(cause(q), Kit.DIM, 14)      # more a round and slower rounds pull in opposite directions, so one alone explains nothing
 	var also := PackedStringArray(); for t in ss.tags: also.append(Loc.t(Why.TAGS[t]))
 	if not also.is_empty(): line.call(Loc.f("Also, in no number here: {0}", [Loc.t(", ").join(also)]), Kit.ICE, 14)
 	return out

@@ -34,6 +34,7 @@ var maxs := 0.0
 var guess := {}               # the prediction exercise: {stage, slots, pick, n, trace}
 var _fits := {}
 var film := [[0.0, 0], [0.0, 0]]      # one round, played while the mouse rests on a power: [seconds so far, what it was made of]
+var dealt := [0, 0]           # which order of a shuffled row the film shows. After each round comes another one
 var dps := [-1.0, -1.0]; var delta := [0.0, 0.0]; var delta_t := [9.0, 9.0]
 var was := [{}, {}]; var change := [[], []]      # the numbers before the last edit, and [what each cause did to them, damage per second, group]
 const TABS := ["All", "Shots", "Static", "Mods", "Multi", "Logic", "Passive"]
@@ -222,8 +223,7 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 	var saying: bool = tall and not gs.is_empty() and gs[0].k != "wait" and not (inside or kb or not drag.is_empty() or coach() != "")      # a sentence needs the line below the slots
 	var over := -1; if inside and drag.is_empty() and not hide: for k in n: if pw.slots[k] != "" and _hot(at.call(k)): over = k
 	var dead := {}; for g in gs: if g.k == "mana" and g.pct >= 100.0: for s in g.slots: dead[s] = true      # never paid, so never seen
-	var show := _show(i, pw, pv, dead, over, inside and drag.is_empty() and not hide and not mixed) if not mixed else {"lit": {}, "from": {}, "on": -1}
-	if mixed: film[i] = [-0.4, 0]
+	var show := _show(i, pw, pv, dead, over, inside and drag.is_empty() and not hide) if not mixed else _show(i, pw, pw.deal(dealt[i]), dead, -1, inside and drag.is_empty() and not hide and over < 0 and not pv.is_empty(), true)
 	if not hide and not mixed and not next: _frames(i, pw, pv, dead, at, r, show, 2 if roomy else (0 if saying else 1), over < 0 and not saying and not asks)
 	if next and plan.i == i: Kit.box(self, at.call(plan.s).merge(at.call(plan.s + plan.n - 1)).grow(4), Color(Kit.SUN, 0.25), Kit.SUN, 3, 11)
 	for k in n:
@@ -249,7 +249,9 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 		var t := "×%d" % many[k]; var w := Kit.width(t, 13, "num") + 8.0; var p: Vector2 = at.call(k).end + Vector2(3.0 - w, -14); Kit.box(self, Rect2(p, Vector2(w, 17)), Kit.q(Kit.INK), Color.WHITE, 2, 6); Kit.text(self, p + Vector2(w * 0.5, 13), t, 13, Color.WHITE, "num", 1)
 	_more(i, r)
 	if roomy: _attributes(pw, Vector2(x0, r.end.y - 14), r.size.x - 124.0)
-	if not mixed: _arrows(pw, at, show, over)
+	if mixed: _turns(pw.deal(dealt[i]), at, show)
+	_arrows(pw, at, show, over)
+	if show.cool > 0.0: var a: Rect2 = at.call(0).merge(at.call(n - 1)); draw_rect(Rect2(a.position.x, a.position.y - 9.0, a.size.x * show.cool, 3), Kit.ICE)      # the recharge running down
 	# one sentence below: what the module under the mouse does to the others, or what is wrong
 	var ly := y0 + sz + (33.0 if roomy else 23.0); var lw := r.size.x - (44.0 if roomy else 150.0)
 	if asks: Kit.text(self, Vector2(x0, ly), Loc.t("Alt: push it in, the rest moves back"), 14, Kit.SUN, "bold", 0, lw)
@@ -257,7 +259,7 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 	elif saying:
 		var g: Dictionary = gs[0]; var s := WhyUi.short(g) if g.k == "mana" else WhyUi.say(pw, g.why); var w := minf(Kit.width(s, 14, "bold"), lw); var col: Color = WhyUi.COL[Why.NOT if g.k == "idle" or g.get("pct", 0.0) >= 100.0 else Why.PARTLY]
 		Kit.text(self, Vector2(minf(at.call(g.slots[0]).position.x, x0 + lw - w), ly), s.get_slice("\n", 0), 14, col, "bold", 0, w)
-	elif mixed and not pv.is_empty(): Kit.text(self, Vector2(x0, y0 + sz + 17), Loc.t("Shuffled: every round has another order"), 13, Kit.DIM, "bold", 0, lw)
+	elif mixed and not pv.is_empty(): Kit.text(self, Vector2(x0, y0 + sz + 17), Loc.t("Shuffled: every round has another order") if not show.playing else Loc.t("One order of many. Numbers: which cast plays it"), 13, Kit.DIM, "bold", 0, lw)
 
 # ------------------------------------------------------------------ which modules play together, and what changes what
 const WHEN := {Mods.TRIG_HIT: "After the hit", Mods.TRIG_TIMER: "Later", Mods.TRIG_DEATH: "When it is gone", Mods.TRIG_DRIP: "Again and again"}
@@ -299,7 +301,6 @@ func _frames(i: int, pw: Power, pv: Array, dead: Dictionary, at: Callable, r: Re
 				if rows > 1 and f.end.x > but and a.end.y + 32.0 > r.end.y - 34.0: continue      # the button is there
 				if rows > 1: Kit.text(self, Vector2(f.get_center().x, a.end.y + 32), t, 13 if on else 12, Kit.SUN if on else Kit.DIM, "bold", 1, f.size.x)
 				elif x + Kit.width(t, 12, "bold") < right: Kit.text(self, Vector2(right, a.end.y + 13), t, 12, Kit.SUN if on else Kit.DIM, "bold", 2)
-	if show.get("cool", 0.0) > 0.0: var a: Rect2 = at.call(0).merge(at.call(pw.slots.size() - 1)); draw_rect(Rect2(a.position.x, a.position.y - 9.0, a.size.x * show.cool, 3), Kit.ICE)      # the recharge running down
 
 static func _loaded(g: Dictionary) -> Array:
 	## What each trigger of a cast sets off, all its copies together: [slot, kind, slots].
@@ -325,9 +326,9 @@ static func reel(pv: Array, dead := {}) -> Array:
 	var fast := maxf(t / 8.0, 1.0); for q in out: q[2] /= fast; q[3] /= fast
 	return [out, t / fast, fast]
 
-func _show(i: int, pw: Power, pv: Array, dead: Dictionary, over: int, live: bool) -> Dictionary:
-	## What is lit right now: around the module under the mouse, or wherever the film is. {lit, from, on: the cast, arrows, k: how far they flew, fire, cool}
-	var out := {"lit": {}, "from": {}, "on": -1, "arrows": [], "k": 1.0, "fire": -1.0, "cool": 0.0}; var key := pw._key()
+func _show(i: int, pw: Power, pv: Array, dead: Dictionary, over: int, live: bool, again := false) -> Dictionary:
+	## What is lit right now: around the module under the mouse, or wherever the film is. {lit, from, on: the cast, arrows, k: how far they flew, fire, cool, playing}. again: a shuffled row goes on with its next order.
+	var out := {"lit": {}, "from": {}, "on": -1, "arrows": [], "k": 1.0, "fire": -1.0, "cool": 0.0, "playing": false}; var key := pw._key()
 	if not live or over >= 0 or film[i][1] != key: film[i] = [-0.4, key]      # from the start, a moment after the mouse came to rest
 	if over >= 0:
 		for g in pv.size():
@@ -340,7 +341,9 @@ func _show(i: int, pw: Power, pv: Array, dead: Dictionary, over: int, live: bool
 		if not out.arrows.is_empty() and out.lit.is_empty(): out.lit[over] = true
 		return out
 	if not live or pv.is_empty(): return out
-	film[i][0] += dt; var t: float = film[i][0]; var fl := reel(pv, dead); if t < 0.0 or t >= fl[1]: return out
+	film[i][0] += dt; var t: float = film[i][0]; var fl := reel(pv, dead); out.playing = t >= 0.0 and t < fl[1]
+	if again and t >= fl[1]: film[i][0] = -0.4; dealt[i] += 1
+	if not out.playing: return out
 	for q in fl[0]:
 		if t < q[2]: break
 		var u: float = t - q[2]; out.on = q[0]; out.lit = {}; out.from = {}; out.arrows = []; out.fire = -1.0
@@ -350,6 +353,12 @@ func _show(i: int, pw: Power, pv: Array, dead: Dictionary, over: int, live: bool
 		if u < q[3]: out.arrows = q[4]; out.k = u / q[3]; for a in q[4]: out.from[a[0]] = true
 		else: out.fire = clampf((u - q[3]) * fl[2] / FIRE, 0.0, 1.0)
 	return out
+
+func _turns(pv: Array, at: Callable, show: Dictionary) -> void:
+	## A shuffled row has no frames, because what plays together does not lie together. While it is shown, each module has the number of its cast.
+	if not show.playing: return
+	var l := Why.casts(pv)
+	for c in l.size(): for s in l[c]: var q: Rect2 = at.call(s); var p := Vector2(q.position.x + 5, q.end.y - 5); draw_circle(p, 9.0, Kit.INK, true, -1, true); draw_circle(p, 7.5, Kit.SUN if show.on == c else Color("8a80b8"), true, -1, true); Kit.text(self, p + Vector2(0, 4), str(c + 1), 11, Kit.INK, "num", 1)
 
 func _arrows(pw: Power, at: Callable, show: Dictionary, over: int) -> void:
 	## Pointing: an arrow to everything a module does something to. In the film the module itself flies there, and then the shots leave.
