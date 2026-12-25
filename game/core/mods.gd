@@ -102,11 +102,12 @@ static func get_mod(id: String) -> Dictionary:
 # ---- modules that somebody has made their own, on the floors above the first (see Floors)
 ## They are written as one word: the id, how often it was upgraded and what was merged into it, "fire+3~chain~home".
 ## The bag and the slots only hold ids. The word is what casts and friends' screens go by, so everybody works out the same shot.
-const UP := 0.2                  # of what it does, for every upgrade. It adds up: +5 does twice as much
+const UP := 0.2                  # of what it does, for every upgrade. It adds up: +5 does twice as much. Modifiers built into it stay as they are printed, shots in there grow along
 const SCALED := ["dmg", "xdmg", "crit"]                        # of a modifier: what grows by that much
 const COUNTED := ["chain", "split", "pierce", "bounce"]        # and what gets one more for every five upgrades
 const FULL_UP := 5
 const OWN_MANA := 0.5            # what is built in costs half its mana, and no time
+const CARGO := 0.3               # and a whole shot in there hits for less than it would on its own
 static var _words := {}
 static func word(id: String, n: int, own: Array) -> String: return id + ("+%d" % n if n > 0 else "") + "".join(own.map(func(k): return "~" + k))
 
@@ -122,6 +123,7 @@ static func can_merge(id: String, k: String) -> bool:
 	if not db.has(id) or not db.has(k): return false
 	var a: Dictionary = db[id]; var b: Dictionary = db[k]
 	if b.has("trig"): return a.type == T.PROJ and a.tk == 0 and not a.kind in ["wxask", "again", "drone"]
+	if is_shot(b): return id != k and a.type == T.PROJ and not a.kind in ["wxask", "again", "drone"] and not melee(b) and not b.get("hidden", false) and not b.kind in ["wxask", "again", "decoy", "blink", "tele"]
 	if b.type != T.MOD or b.m.is_empty() or b.m.has("star") or b.m.has("pay") or b.m.has("rec") and b.m.size() == 1 or int(b.m.get("fl", 0)) & (F_NEWTON | F_REV): return false
 	if a.type == T.MOD: return id != k
 	if not is_shot(a) or a.kind in ["wxask", "again", "decoy", "sentry", "blink"]: return false
@@ -145,8 +147,9 @@ static func _grow(b: Dictionary, n: int, own: Array) -> Dictionary:
 		if q.has("trig"):
 			m.tn += 1
 			if m.tk == 0: m.tk = q.trig
-		elif b.type == T.MOD: m.m = merge(m.m.duplicate(), scaled(q.m, n))
-		else: more = merge(more, scaled(q.m, n))
+		elif is_shot(q): m["cargo"] = m.get("cargo", []) + [word(o, n, [])]      # flies along inside and comes out where this one hits
+		elif b.type == T.MOD: m.m = merge(m.m.duplicate(), q.m)
+		else: more = merge(more, q.m)
 	if not more.is_empty(): m["own"] = more
 	return m
 
@@ -536,6 +539,44 @@ static func charge(p: Dictionary) -> void:
 	## A boss made this potential stronger. It keeps its slots and its nature.
 	var n: int = p.get("up", 0); var k := (1.0 + CHARGE * (n + 1)) / (1.0 + CHARGE * n); var q := (1.0 + 0.08 * n) / (1.0 + 0.08 * (n + 1))
 	p.mana = ceili(p.mana * k); p.regen = ceili(p.regen * k); p.delay = maxf(p.delay * q, 0.02); p.rech = maxf(p.rech * q, 0.02); p["up"] = n + 1
+
+## Other ways for a potential to grow, all of them things some potentials are born with. They change how a row plays, not how hard it hits.
+##    slot  one more slot            cast  one more module with every cast
+##    always:<id>  one more module that comes free with every cast            affix:<key>  one more bonus
+static func learn(p: Dictionary, what: String) -> void:
+	var a := what.get_slice(":", 1)
+	match what.get_slice(":", 0):
+		"slot": p.cap += 1
+		"cast": p.casts += 1
+		"always":
+			if p.always == "": p.always = a
+			else: p["also"] = p.get("also", []) + [a]
+		"affix":
+			if p.affix.is_empty(): p.affix = AFFIX.filter(func(q): return q.k == a)[0].duplicate()
+			else: p.affix = p.affix.duplicate(); p.affix["more"] = p.affix.get("more", []) + [a]
+		_: charge(p); return
+	p["knows"] = p.get("knows", 0) + 1
+static func can_learn(what: String) -> bool:
+	var a := what.get_slice(":", 1)
+	match what.get_slice(":", 0):
+		"slot", "cast", "mana": return true
+		"always": return db.has(a) and not db[a].get("hidden", false) and (db[a].type == T.MOD or is_shot(db[a]))
+		"affix": return AFFIX.any(func(q): return q.k == a)
+	return false
+static func gifts(p: Dictionary) -> Array: return ([] if p.always == "" else [p.always]) + p.get("also", [])      # what comes free with every cast
+static func bonus(af: Dictionary, k: String) -> int: return 0 if af.is_empty() else int(af.get("k", "") == k) + af.get("more", []).count(k)      # how many of these a potential has
+static func bonuses(af: Dictionary) -> Array:
+	## All of them in words: [text, how many].
+	return AFFIX.filter(func(q): return bonus(af, q.k) > 0).map(func(q): return [q.t, bonus(af, q.k)])
+static func hot(af: Dictionary, el: int) -> float:
+	## What its elemental bonuses do to damage of these elements. They add up.
+	if af.is_empty(): return 1.0
+	return 1.0 + 0.3 * (int(el & 1 != 0) * bonus(af, "fire") + int(el & 2 != 0) * bonus(af, "ice") + int(el & 4 != 0) * bonus(af, "zap") + int(el & 8 != 0) * bonus(af, "tox"))
+
+static func tally(ids: Array) -> Array:
+	## The same things put together: [id, how many], in the order they came.
+	var n := {}; for k in ids: n[k] = n.get(k, 0) + 1
+	return n.keys().map(func(k): return [k, n[k]])
 
 static func pot_type(p: Dictionary) -> Dictionary:
 	## The base attributes behind a potential, read from its name.

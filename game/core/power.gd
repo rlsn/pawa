@@ -151,7 +151,7 @@ func cast() -> Array:
 	_count = 0; _depth = 0; _level = 0; _plays = 0; _still = false; _sealed = false
 	trace.clear(); _by = -1; _led.clear(); _clock.clear(); _cargo.clear(); _lanes.clear(); _fan.clear(); _acts.clear(); _pulls.clear(); _loads.clear()
 	var shot := _new_shot()
-	if pot.always != "": _play(shot, word_of(pot.always), -1)
+	for a in Mods.gifts(pot): _play(shot, word_of(a), -1)
 	for i in int(pot.casts): _draw(shot, false)
 	for k in _cargo: var all: Dictionary = loads.get_or_add(k, {}); var had: Array = all.get_or_add(str(_cargo[k]), [0, _cargo[k].duplicate()]); had[0] += 1
 	discard.append_array(hand); discard.append_array(_skipped)
@@ -199,7 +199,9 @@ func _pack(shot: Array, keep: float, each: float) -> void:
 		var fly := maxi(roundi(many[k] * keep), 1); var stands: float = float(many[k]) / fly * each
 		for _i in fly:
 			var p: Array = kinds[k].duplicate(true); if p.size() < 5: p.append(0.0)
-			p.append(stands); if p[3] != null: _pack(p[3], 1.0, stands)
+			if p.size() > 5: p[5] *= stands
+			else: p.append(stands)
+			if p[3] != null: _pack(p[3], 1.0, stands)
 			shot[1].append(p)
 
 func _timing(shot: Array, last: bool) -> void:
@@ -219,6 +221,8 @@ func _timing(shot: Array, last: bool) -> void:
 			else: _say("rt_free" if rt > 0.0 else "rt_lost", i, rt, delay)
 
 func _tame(shot: Array) -> void:      # ready to fly
+	for p in shot[1]:      # a shot that is built into another one gets what works on that one, but nobody pays for it twice
+		if p[3] != null and p[3][0].has("_in"): var own: Dictionary = p[3][0]._in; p[3][0] = shot[0].duplicate(); _merge(p[3][0], own); for k in ["blood", "pay", "star", "_trig"]: p[3][0].erase(k)
 	shot[0] = _settle(shot[0], shot)
 	for p in shot[1]: if p[3] != null: _tame(p[3])
 
@@ -393,6 +397,10 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 					sub.resize(3)
 					if sub[1].is_empty(): sub = null
 				elif tell and _n == 0 and _cargo.get(_by, []).any(func(q): return q[0] == m.i): _cargo[_by].append([m.i, [], false, "bare"]); _lanes[_by].append([0, 0])
+				if _n == 0 and m.has("cargo"):      # what is built in comes out of its first shot
+					if sub == null: sub = [{"_in": m.get("own", {})}, [], []]
+					if kind == 0: kind = 1
+					for w in m.cargo: _count += 1; sub[1].append([w, 0, 0.0, null, 0.0, Mods.CARGO])
 				shot[1].append([m.key, kind if sub != null else 0, m.tt, sub])
 				if _map: _act(shot)[1][_by] = m.key
 		Mods.T.MOD:
@@ -606,7 +614,7 @@ func preview() -> Array:
 	for k in sim.cond: sim.cond[k] = true
 	sim._fill(); sim.tell = true; sim._map = true
 	var out: Array = []
-	for _i in 12:
+	for _i in 40:
 		if sim.deck.is_empty(): break
 		sim._alt.clear()
 		var before := sim.mana
@@ -693,17 +701,17 @@ static func estimate(shot: Array, b := {}, af := {}, bred := false) -> Dictionar
 	var out := {"dmg": 0.0, "pack": 0.0, "heal": 0.0, "ctrl": 0.0, "tags": {}}
 	if shot.is_empty(): return out
 	var all_m: Dictionary = shot[0]
-	var ak: String = af.get("k", ""); var luck: float = b.get("crit", 0.0) + (0.12 if ak == "crit" else 0.0)
+	var luck: float = b.get("crit", 0.0) + 0.12 * Mods.bonus(af, "crit"); var af_size := 1.0 + 0.25 * Mods.bonus(af, "size"); var af_speed := 1.0 + 0.3 * Mods.bonus(af, "speed")
 	for p in shot[1]:
 		var d := Mods.at(p[0]); var m := Mods.with_own(all_m, d); var mul: float = m.get("dmul", 1.0) * b.get("dm", 1.0) * (p[5] if p.size() > 5 else 1.0); var add: float = m.get("dmg", 0.0) + int(m.get("pay", 0)) * Mods.PAY_DMG; var size: float = m.get("size", 1.0); var fl := int(m.get("fl", 0)) | int(d.get("fl", 0)); var life: float = minf(d.l * m.get("lmul", 1.0), maxf(d.l, WATCHED)); var fist: bool = d.kind in FIST
 		if d.get("melee", false): mul *= 1.0 + b.get("melee", 0.0)
 		var more: float = (add - (p[4] if p.size() > 4 else 0.0)) * d.share; var hit: float = maxf(d.d + more, 1.0) * mul if d.d > 0.0 else 0.0; var el := int(m.get("el", 0)) | int(d.e)
-		var xr: float = (d.x + m.get("expl", 0.0) * (1.0 if d.x <= 0.0 else 0.5)) * size * (1.25 if ak == "size" else 1.0); var boom: float = maxf(d.xd + m.get("xdmg", 0.0) * d.share + (more if d.d <= 0.0 else 0.0), 0.0) * mul if xr > 0.0 else 0.0
+		var xr: float = (d.x + m.get("expl", 0.0) * (1.0 if d.x <= 0.0 else 0.5)) * size * af_size; var boom: float = maxf(d.xd + m.get("xdmg", 0.0) * d.share + (more if d.d <= 0.0 else 0.0), 0.0) * mul if xr > 0.0 else 0.0
 		if d.kind == "heal": out.heal += hit * life
 		elif d.kind in ["decoy", "again"]: out.tags[d.kind] = true
 		elif d.kind in ["shield", "slow"]: out.ctrl += life; out.tags["shield" if d.kind == "shield" else "slow"] = true
 		else:
-			var speed: float = d.s * m.get("smul", 1.0) * (1.3 if ak == "speed" else 1.0); var here: bool = d.type == Mods.T.STATIC; var ray: bool = d.kind in ["zap", "laser"]
+			var speed: float = d.s * m.get("smul", 1.0) * af_speed; var here: bool = d.type == Mods.T.STATIC; var ray: bool = d.kind in ["zap", "laser"]
 			var pierce: int = d.p + int(m.get("pierce", 0)); var far: bool = not here and not ray and not fist
 			var cr := maxf(d.cr + m.get("crit", 0.0) + luck, 0.0); var big := 3.0 if fl & Mods.F_CRITX else 1.0
 			if d.kind == "orbital": hit += m.get("xdmg", 0.0) * mul
@@ -755,7 +763,7 @@ static func estimate(shot: Array, b := {}, af := {}, bred := false) -> Dictionar
 			if fl & Mods.F_FAR and not here and not ray and not fist: k2 *= 1.0 + minf(RANGE / maxf(speed, 1.0), life) * FLOWN
 			if fl & Mods.F_NEAR and fist: k2 *= 1.7
 			if fl & Mods.F_PRINT: k2 *= 1.0 + 0.4
-			if (ak == "fire" and el & 1) or (ak == "ice" and el & 2) or (ak == "zap" and el & 4) or (ak == "tox" and el & 8): k2 *= 1.3
+			k2 *= Mods.hot(af, el)
 			k2 *= 1.0 + cr * big
 			out.dmg += one * k2; out.pack += maxf(all, one) * k2
 			_tag(out.tags, m, d, el, fl, here, ray)
