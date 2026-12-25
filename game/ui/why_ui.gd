@@ -9,10 +9,10 @@ static func say(pw: Power, w: Array) -> String:
 	var sec := func(v) -> String: return "%.2f" % absf(v)
 	match c:
 		"mana", "mana_never", "mana_big", "mana_group", "mana_never_group", "mana_big_group", "many_plays", "copies": a = w.slice(1).map(func(v): return roundi(v))
-		"cond", "cut", "borrow", "lent", "load", "div_one", "copies_one": a = [name.call(w[1])]
+		"cond", "cut", "load", "div_one", "copies_one": a = [name.call(w[1])]
 		"cond_some": a = [w[1], name.call(w[2])]
 		"times": a = [w[1], name.call(w[2])]
-		"cd_free", "cd_lost", "rt_free", "rt_lost", "floor": a = w.slice(1).map(sec)
+		"floor": a = w.slice(1).map(sec)
 		"less", "crowd": a = [maxi(roundi(absf(w[1])), 1)]
 		"more": a = [maxi(roundi(w[1]), 1), maxi(roundi(w[2]), 1)]
 		"some": a = [w[1], say(pw, w[2])]
@@ -28,17 +28,17 @@ static func loads(pw: Power, l: Array) -> PackedStringArray:
 	var word := func(k: String, a := []) -> String: return Loc.f(Why.LOADS[k], a) if not a.is_empty() else Loc.t(Why.LOADS[k])
 	while i < l.size():
 		var e: Array = l[i]; var k: int = no.get(e[0], 0) + 1; var last := 0; var to := k
-		while i + 1 < l.size() and e[3] != "" and l[i + 1][0] == e[0] and l[i + 1][3] == e[3] and l[i + 1][1] == e[1]: i += 1; to += 1
+		while i + 1 < l.size() and e[2] != "" and l[i + 1][0] == e[0] and l[i + 1][2] == e[2] and l[i + 1][1] == e[1]: i += 1; to += 1
 		no[e[0]] = to; i += 1
 		var same := l.filter(func(q): return q[0] == e[0])
 		for j in k - 1: if not same[j][1].is_empty(): last = j + 1
 		var name := Loc.t(Mods.at(e[0]).name); var who: String = name if same.size() == 1 else (word.call("nth", [name, k]) if to == k else word.call("range", [name, k, to]))
 		var took := " + ".join(e[1].map(func(s): return Loc.t(Mods.get_mod(pw.slots[s]).name))); var what := ""
-		match e[3]:
-			"": what = word.call("again", [took]) if e[2] else took
+		match e[2]:
+			"": what = took
 			"gone": what = word.call("none") if last == 0 else (word.call("gone_one") if last == 1 else word.call("gone", [last]))
 			"no_shot": what = word.call("no_shot", [took])
-			_: what = word.call(e[3])
+			_: what = word.call(e[2])
 		out.append(who + ": " + what)
 	return out
 
@@ -82,8 +82,8 @@ static func short(g: Dictionary) -> String:
 	return Loc.f("Costs {0} mana, {1} of 10 tries fail", [roundi(g.cost), n]) if one else Loc.f("This group costs {0} mana, {1} of 10 tries fail", [roundi(g.cost), n])
 
 static func _reasons(d: Dictionary) -> Array:
-	## The two that matter. What costs nothing is not worth a line.
-	var l: Array = d.why.filter(func(q): return not q[0] in ["cd_free", "rt_free"]); return l.slice(0, 2) if not l.is_empty() else [["ok"]]
+	## The two that matter.
+	return d.why.slice(0, 2)
 
 static func card_h(pw: Power, d: Dictionary, w: float) -> float:
 	var h := 46.0
@@ -138,7 +138,7 @@ static func _rows(c: CanvasItem, x: float, w: float, pw: Power, ch: Array) -> Ar
 	return out
 
 ## Each rule with a small row of modules that shows it: [rule, modules, first and last one the line joins].
-const SHOWN := [["mod", ["dmg", "spark", "spark"], 0, 1], ["multi", ["x2", "spark", "nail"], 0, 2], ["cycle", ["spark", "nail", "dmg"], 2, 0], ["mana", ["spark_t", "fire", "nail"], 0, 1]]
+const SHOWN := [["mod", ["dmg", "spark", "spark"], 0, 1], ["multi", ["x2", "spark", "nail"], 0, 2], ["cycle", ["spark", "nail", "ball"], 0, 2], ["copy", ["dup2", "fire", "nail"], 0, 1], ["mana", ["spark_t", "fire", "nail"], 0, 1]]
 static func _rule_rows(c: CanvasItem, x: float, w: float) -> Array:
 	var out := []
 	for q in SHOWN:

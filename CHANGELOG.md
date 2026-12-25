@@ -1,10 +1,21 @@
 # Changelog
 
-## 0.7.1
+## 0.8.1
 
 - Drag a whole cast: take its frame beside the modules, for example at its number, and all of it moves together. Along its own row the others make room, in the other power it trades places with what is there. You can also let it go over the bag, the scrap button or the ground.
 - Hold Alt while you let go of a module on a taken slot, and it is pushed in there. What stands behind moves back into the next empty slot instead of being replaced. It works for a whole cast in the other power as well.
 - You see how the row will be before you let go.
+
+## 0.8.0
+
+**One word, one meaning: the building rules say what they do**
+- The row plays once from left to right and never reaches back to its start. A modifier, multicast or copy at the end no longer grabs the first shot, which made many builds weaker when you added something.
+- A modifier changes every shot to its right in the same cast. What has no shot to its right is left out: it costs no mana and no time, and the build page says so.
+- Cast delay and recharge add up instead of hiding behind each other. Every module's time counts, and Quick Hands and Power Nap always help. Potentials got shorter delays and recharges to make up for it, the ones you own as well.
+- Copies cost no mana and no time. Copy-Paste, Reply All, Mailing List and Gone Viral let the copies share 160%, 220%, 280% and 500% of a shot's damage, instead of taking a fixed amount off each. A copied trigger brings its load every time. Copied modifiers still count in full.
+- Cards say "group" when they mean a shot with its modifiers and what it sets off, and "module" when they mean one card.
+- A cast that brings no shot costs nothing. Mana comes back faster only when a power could fire and does not, no longer during a long recharge.
+- Adding one more Pulse Shot to a random build used to make it more than 5% weaker in 36 of 100 cases, and more than 20% weaker in 11. Now it is 5 and none.
 
 ## 0.7.0
 

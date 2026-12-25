@@ -2,7 +2,7 @@ class_name LoadUi
 extends Scr
 ## Boot progress: one line, four stops, one train. In a browser the page shows the same thing itself (web/shell.html), from the first byte on.
 var goal := 0.0; var at := 0.0; var note := ""; var tip := 0
-const TIPS := ["Modifiers change whatever comes after them. Order is everything.", "Wet things conduct. Soak them, then shock them.", "A trigger carries the next module and casts it where it lands.", "Keep sprinting. You get faster the longer you run.",
+const TIPS := ["Modifiers change whatever comes after them. Order is everything.", "Wet things conduct. Soak them, then shock them.", "A trigger carries the next group and casts it where it lands.", "Keep sprinting. You get faster the longer you run.",
 	"Monsters sometimes drop what they carry. If it hurt you, it could be yours.", "Every world boss carries a signature module. Each world has only one of each.", "Metro stations you have visited become free travel.", "Last Words plus a short lifetime is not a bug. It is a plan."]
 func _ready() -> void: super(); tip = randi() % TIPS.size(); show_up()
 func _draw() -> void:

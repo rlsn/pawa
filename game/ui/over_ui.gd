@@ -15,7 +15,7 @@ static func lesson(what: String) -> String:
 	var a := what.get_slice(":", 1)
 	match what.get_slice(":", 0):
 		"slot": return Loc.t("One more slot, for good.")
-		"cast": return Loc.t("Every cast plays one more module.")
+		"cast": return Loc.t("Every cast plays one more group.")
 		"always": var m := Mods.get_mod(a); return Loc.f("Every cast comes with {0}, free of mana and without a slot.", [Loc.t(m.name)]) + "\n" + Loc.t(m.desc)
 		"affix": return Loc.t(Mods.AFFIX.filter(func(q): return q.k == a)[0].t)
 	return Loc.t("More mana, more regeneration, shorter waits.")
