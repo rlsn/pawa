@@ -8,6 +8,7 @@ const RULES := [
 	["mod", "Modifiers", "A modifier changes every shot to its right in the same cast. What stands to its left stays as it is."],
 	["multi", "Multicast", "A group is a shot with the modifiers in front of it and whatever it sets off. A cast plays one group, Double Cast plays two."],
 	["cycle", "Recharge", "The row plays once from left to right, recharges and starts over. What has no shot to its right is left out, and costs nothing. Only a Revolving Door lets it go on from the start."],
+	["time", "Waits", "Everything in one cast shares one wait: that of the potential, plus or minus that of each module. A Chainsaw cast together with an axe takes its time off the axe. In a cast of its own it does not."],
 	["trig", "Triggers", "A trigger shot carries the next group and casts it at everything it hits. That group adds no cast delay. Modifiers in front of the trigger do not reach it. Triggers inside of triggers repeat 24 times a cast at most."],
 	["boost", "Damage", "Added damage comes first. Then percentages on modifiers add up: two of +25% make +50%. What depends on the hit multiplies on top, such as crits, speed, closeness and weather. So do perks and drinks."],
 	["copy", "Copies", "Copies cost no mana and no time. Copy-Paste and the like share out the damage: more shots, each a bit weaker, more in all. A copier even reaches modules that never get a turn of their own."],
@@ -24,9 +25,10 @@ const SAYS := {
 	"cond": ["cond", "Waits for {0}. Until then it sits out."], "cond_some": ["cond", "Plays {0}% of the time, when {1} allows it."], "else": ["cond", "Plays while the condition fails, and leaves the row when it holds."],
 	"cut": ["copy", "{0} starts the row over before its turn comes."], "never": ["cycle", "Its turn never comes."],
 	"tail": ["cycle", "No shot stands to its right, so it is left out."],
-	"short": ["cycle", "Nothing is left in the row for it to play."], "short_part": ["cycle", "Wants {0} groups, but only {1} to its right."], "short_mixed": ["cycle", "Wants {0} groups, but the shuffle often leaves fewer to its right: {1} on average."], "short_once": ["cycle", "After Refresh the row does not start over again, so it finds nothing."],
+	"short": ["cycle", "Nothing is left in the row for it to play."], "short_part": ["cycle", "Wants {0} groups, but only {1} to its right."], "short_mixed": ["cycle", "Shuffled: takes {1} groups along on average, {0} at most."], "short_once": ["cycle", "After Refresh the row does not start over again, so it finds nothing."],
 	"no_shot": ["mod", "There is no shot in this cast for it to change."], "deaf": ["mod", "Does nothing for {0}: that one does not fly or hit in this way."], "deaf_part": ["mod", "Only part of it works on {0}."], "dup": ["mod", "Another module already does this. Twice changes nothing."],
 	"less": ["mod", "Costs {0} damage a round against one target."], "crowd": ["mod", "Nothing extra against one target, but {0} more a round against a group of five."],
+	"faster": ["time", "Everything in one cast shares one wait. This cuts that of its cast from {0} to {1} s."], "faster_alone": ["time", "It is cast alone, so it saves only its own wait. Cast together with others it takes time off theirs."], "faster_any": ["time", "Takes time off the whole cast, whatever is in it."],
 	"late": ["limit", "There is no wait left for it to shorten."], "late_part": ["limit", "{0}% of the time it takes off is wasted, because no wait is left."],
 	"copied_only": ["copy", "{0} plays it as a copy. It gets no turn of its own."], "copied": ["copy", "{0} copies it as well."], "lent_only": ["copy", "{0} in your other power plays it. It gets no turn of its own here."], "lent": ["copy", "{0} in your other power plays it as well."],
 	"wrap": ["cycle", "Nothing is left to its right, so it goes on from the start of the row."], "short_round": ["cycle", "Even from the start, the row has less for it to play than it could."], "loops": ["cycle", "The row goes round: at its end, what wants more goes on from the start."], "loops_not": ["cycle", "Nothing at the end of this row wants more, so it changes nothing."],
@@ -101,6 +103,10 @@ static func sum(pw: Power) -> Dictionary:
 	var gs := groups(pw); if gs.is_empty(): return {"k": "fine", "n": 0}
 	for g in gs: if g.why[0] in ["mana_big", "mana_big_group"]: return {"k": "big", "n": g.slots.size(), "cost": g.cost}
 	var k: String = gs[0].k; return {"k": k, "n": gs.reduce(func(n, g): return n + (g.slots.size() if g.k == k else 0), 0)}
+
+static func purse(pw: Power) -> Array:
+	## What the mana allows: [used a second while held, coming back a second, 0 fine, 1 short or 2 something is never paid].
+	var ss := pw.sustained(); return [maxf(ss.spend, 0.0), pw.pot.regen * pw.regen_mult, 0 if ss.keep >= 0.97 else (2 if ss.big else 1)]
 
 static func casts(pv: Array) -> Array:
 	## The slots of every cast, from left to right. What an earlier one has played already stays with that one.
@@ -187,18 +193,21 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 		if s.has("tail") or b.has("tail"): return {"st": NOT, "why": [["tail"]]}
 		if b.has("drawn"): return {"st": PARTLY, "why": [["never"]]}
 		return {"st": NOT, "why": [["never"]]}
+	# In a shuffled row chance decides what stands to its right, and no arranging changes that. It is only worth a warning when the row does not even hold enough.
+	var mixed: bool = pw.pot.shuffle and not pw.tidy; var mates := range(pw.slots.size()).filter(func(k): return k != i and pw.slots[k] != "" and pw._makes(k)).size(); var luck: bool = mixed and mates >= maxi(m.get("draw", 1), 1)
 	# what goes wrong
 	if dry > 0: st = PARTLY; why.append(["mana_group" if s.mana[1] > maxf(m.mana, 0.0) else "mana", clampi(roundi(100.0 * dry / (n + dry)), 1, 99), s.mana[1]])
 	if s.has("else"): st = PARTLY; why.append(["else"])
 	if idle > 0: st = PARTLY; why.append(["cond_some", clampi(roundi(100.0 * n / (n + idle)), 1, 99), s.cond[1]])
 	for c in ["div_end", "div_mana", "div_one", "copy_none", "trig_none", "again", "short", "short_mana", "short_once", "dup"]:
 		if not s.has(c) or (Mods.is_shot(m) and c.begins_with("short")): continue      # the shot itself still flies
-		var lost: bool = often.call(c) >= maxf(m.get("draw", 1), 1) - 0.01; var bad := NOT if lost and not m.has("copy") or c == "copy_none" and often.call(c) > 0.99 else PARTLY; st = maxi(st, bad)
+		var lost: bool = often.call(c) >= maxf(m.get("draw", 1), 1) - 0.01; var bad := NOT if lost and not m.has("copy") or c == "copy_none" and often.call(c) > 0.99 else PARTLY; if bad == PARTLY and luck and c in CHANCE: bad = WORKS
+		st = maxi(st, bad)
 		var q: Array = [c, s[c][2]] if c == "div_one" else (["short_some"] if c == "short_mana" and m.type != Mods.T.MOD else (["short_round"] if c == "short" and s.has("wrap") else [c]))
-		if q[0] == "short" and bad == PARTLY and m.get("draw", 1) > 1: q = ["short_mixed" if pw.pot.shuffle and not pw.tidy else "short_part", int(m.draw), snappedf(m.draw - often.call(c), 0.1)]      # it gets some of what it wants
+		if q[0] == "short" and bad != NOT and m.get("draw", 1) > 1: q = ["short_mixed" if luck else "short_part", int(m.draw), snappedf(m.draw - often.call(c), 0.1)]      # it gets some of what it wants
 		if bad == NOT: why.push_front(q)      # what makes it useless comes before what makes it rare
 		else: why.append(q)
-	for q in _loads(real.loads.get(i, {}), n): why.append(q); if q[0] in ["load_none", "load_mana"] or _bare(q[-1]) > 0: st = maxi(st, PARTLY)
+	for q in _loads(real.loads.get(i, {}), n): why.append(q); if q[0] in ["load_none", "load_mana"] or _bare(q[-1]) > 0: st = maxi(st, WORKS if luck and q[0] != "load_mana" else PARTLY)
 	for c in ["many_plays"]: if s.has(c): st = maxi(st, PARTLY); why.append([c, s[c][1]])
 	# what it adds
 	var only_time: bool = m.type == Mods.T.MOD and m.m.is_empty() and not m.has("rnd") and not m.has("burn")
@@ -218,13 +227,15 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 			if absf(g.dmg) < 0.05 and g.pack <= 0.05 and g.heal < 0.05: why.append(["does", g.tags.keys()[0]] if not g.tags.is_empty() else ["fly"])
 	elif Mods.is_shot(m):
 		var e := Power.estimate([{}, [[m.key, 0, 0.0, null]], []])
-		if m.has("gives") and g.get("n", 0) > 0 and g.none + g.deaf == g.n: st = maxi(st, PARTLY); why.append(["gives_none"])
+		if m.has("gives") and g.get("n", 0) > 0 and g.none + g.deaf == g.n and not luck: st = maxi(st, PARTLY); why.append(["gives_none"])
 		if m.kind == "sentry": why.append(["load_does"])
 		elif e.dmg < 0.5: why.append(["does", "heal" if e.heal > 0.0 else (e.tags.keys()[0] if not e.tags.is_empty() else "move")])
 	# time
 	var w: Array = real.waste.get(i, [0.0, 0.0]); var lost := w[0] / maxf(w[1], 0.001) as float
 	if lost > 0.97: why.append(["late"]); st = maxi(st, NOT) if only_time else st
-	elif lost > 0.1: why.append(["late_part", roundi(lost * 100.0)]); st = maxi(st, PARTLY) if only_time and lost > 0.4 else st
+	elif lost > 0.1: why.append(["late_part", roundi(lost * 100.0)]); st = maxi(st, PARTLY) if only_time and lost > 0.4 and not mixed else st
+	var f := _faster(pw, i, m, mixed) if m.cd < 0.0 and lost <= 0.97 and st != NOT else []
+	if not f.is_empty(): why.insert(0 if st == WORKS else why.size(), f)
 	if s.has("full"): var all: bool = s.full[1] > -0.8 * m.mana; why.append(["full" if all else "full_part"]); st = maxi(st, NOT if often.call("full") > 0.99 and only_time and all else PARTLY if often.call("full") > 0.3 else st)
 	# worth knowing
 	if s.has("wrap"): why.append(now.call("wrap", ["wrap"]))
@@ -234,6 +245,16 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 	if g.get("dmg", 0.0) > 0.05 and st != NOT: why.append(["more", g.dmg, g.pack])
 	if why.is_empty(): why.append(["ok"])
 	return {"st": st, "why": why}
+
+const CHANCE := ["div_end", "copy_none", "trig_none", "again", "short", "short_once"]
+static func _faster(pw: Power, i: int, m: Dictionary, mixed: bool) -> Array:
+	## Whom a module that takes time off a cast speeds up.
+	if mixed: return ["faster_any"]
+	for g in pw.preview():
+		if g.nowait or not g.trace.any(func(t): return t[0] == i): continue
+		if Mods.is_shot(m) and g.trace.all(func(t): return t[0] == i): return ["faster_alone"]
+		var without := maxf(Power.shorter(pw.pot.delay + g.cd[0], g.cd[1] + m.cd), Power.TICK); return ["faster", without, g.delay] if without - g.delay > 0.005 else []
+	return []
 
 static func _bare(l: Array) -> int: return l.filter(func(e): return e[2] != "").size()
 static func _loads(all: Dictionary, casts: int) -> Array:

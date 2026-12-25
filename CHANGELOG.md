@@ -2,10 +2,20 @@
 
 ## 0.10.2
 
-**Shuffled powers show what they do**
-- Resting the mouse on a power that shuffles plays a round again. It shows one order after another, with the number of its cast on each module, so you can see when a Trident gets three shots and when only one.
-- A multicast that gets fewer groups than it wants says how many, instead of "Nothing is left in the row for it to play" next to a row full of shots.
-- "Last change" gives both reasons when a round does more damage but takes longer, and is only red when nothing got better.
+**The build page answers "why"**
+- Every power shows its mana budget: how much it uses a second while you hold the button, how much comes back, and what is left over. When it is short, you see how much of the damage remains.
+- "Last change" takes a change apart into factors that multiply: damage a round, how long a round takes, and how far the mana goes. A chainsaw may make a build 4.7 times as fast and still only double its damage, because the mana does not keep up.
+- Modules that take time off say for whom: everything in one cast shares one wait, so a chainsaw speeds up the axe it is cast with. In a cast of its own it does not. The help has a rule about it.
+- Less on the page: what is wrong with a module is marked on the module and no longer in a box as well, and attributes that are nothing special are left out.
+
+**Shuffled powers**
+- A potential that shuffles has a badge on its icon, wherever you see it.
+- Modules are no longer marked as working only in part because of the order chance gives them. You cannot arrange that away. Their card says what they get on average.
+- Resting the mouse on a shuffled power plays a round again, one order after another, with the number of its cast on each module.
+- A multicast that gets fewer groups than it wants says how many.
+
+**Text**
+- Some Chinese and Japanese characters were missing from the fonts of the game and are back.
 
 ## 0.10.1
 

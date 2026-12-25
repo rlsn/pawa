@@ -687,7 +687,7 @@ func _ideal(mixed: bool, luck: int) -> Array:
 		sim._alt.clear()
 		var before := sim.mana
 		var tree := sim.cast()
-		out.append({"trace": sim.trace.duplicate(), "delay": sim.wait_cast, "mana": before - sim.mana, "est": est(tree), "plain": _plain(tree), "n": volley(tree), "fan": sim._fan.duplicate(true), "lanes": sim._lanes.duplicate(true), "cargo": sim._cargo.duplicate(true), "links": sim._links(), "loads": sim._loads.duplicate(true), "wrap": sim._wrapped})
+		out.append({"trace": sim.trace.duplicate(), "delay": sim.wait_cast, "mana": before - sim.mana, "est": est(tree), "plain": _plain(tree), "n": volley(tree), "fan": sim._fan.duplicate(true), "lanes": sim._lanes.duplicate(true), "cargo": sim._cargo.duplicate(true), "links": sim._links(), "loads": sim._loads.duplicate(true), "wrap": sim._wrapped, "cd": sim._cd.duplicate(), "nowait": sim._nowait})
 		if sim._fresh:
 			out[-1]["rech"] = maxf(sim.wait_rech - sim.wait_cast, 0.0)
 			break
