@@ -772,7 +772,18 @@ func s_crowd() -> void:
 	var n := 20; for i in n: C._strike(p, first, Vector3.FORWARD, first.center())
 	var now := C.hits.size(); check("a chain storm is spread out (%d hits at once)" % now, now == C.LINKS + n); while not C._late.is_empty(): C._catch_up()
 	var got := {}; for h in C.hits: got[h[0]] = got.get(h[0], 0) + 1
-	check("and every link of it lands (%d monsters)" % way.size(), way.size() > 30 and got.size() == way.size() and got.values().all(func(k): return k == n)); C.hits = []; C._stepping = false
+	check("and every link of it lands (%d monsters)" % way.size(), way.size() > 30 and got.size() == way.size() and got.values().all(func(k): return k == n))
+	C.hits = []; C._linked = C.LINKS; C._ways.clear(); p.chain = 1; p.fl = Mods.F_SPEED; p.vel = Vector3.FORWARD * 100.0; C._strike(p, first, Vector3.FORWARD, first.center()); p.vel = Vector3.ZERO; p.c = {"auth": false}
+	var soon: float = C.hits[0][1]; C._catch_up(); check("a late link hits as hard as the shot did then", C.hits.size() == 2 and C.hits[1][1] > soon * 0.2); C.hits = []
+	var twin: Enemy = L.filter(func(e): return e != first and not e.is_dummy())[0]; var was := twin.eid; twin.eid = first.eid; C._ways.clear(); C._look_up(); C._on(C._way(first), first); C._on(C._way(twin), twin)
+	check("two pieces of one snake each have a chain of their own", C._way(first).size() == 1 and C._way(twin).size() == 1 and C._way(twin)[0] != twin); twin.eid = was; C._ways.clear(); C._stepping = false
+	p.c = Player.ctx([0, [], P.center(), Vector3.UP, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P); p.chain = 500; p.fl = 0; C._linked = 0; C._late.clear()
+	for i in 20: C._strike(p, first, Vector3.FORWARD, first.center())
+	check("a chain storm from the hand is spread out too (%d hits at once)" % C.hits.size(), C.hits.size() == C.LINKS + 20); C._late.clear(); C.hits = []
+	var fx := Fx.I; fx.numbers.clear(); fx.sums.clear(); for i in 50: Fx.damage(900000 + i, at, 10.0, Color.WHITE, false)
+	fx.numbers[-1].t = 0.1; Fx.damage(900049, at, 10.0, Color.WHITE, false); fx._process(0.15); check("a number that grows late still shows its sum", fx.numbers[-1].s == "20")
+	for i in 400: Fx.damage(910000 + i, at, 10.0, Color.WHITE, false)
+	fx._process(0.15); check("old numbers are forgotten (%d kept)" % fx.sums.size(), fx.sums.size() <= 150); fx.numbers.clear()
 
 func s_stress() -> void:
 	## PAWA_TALL=100: the same on that floor, with every module upgraded that often, a merger in each and monsters that split.

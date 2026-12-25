@@ -154,7 +154,9 @@ func _add(p: Proj) -> void:
 # ------------------------------------------------------------------ casting
 func cast(ctx: Dictionary, tree: Array, origin: Vector3, dir: Vector3) -> void:
 	if tree.is_empty(): return
+	var mine := not _stepping; if mine: _hold()      # a hand can cast between two steps, and what hits at once needs the same shortcuts
 	dir = dir.normalized(); Sigs.I.note(ctx, tree, origin, dir); shoot(ctx, tree, origin, dir, 0)
+	if mine: _stepping = false
 
 func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int, look := Vector3.ZERO) -> void:
 	if depth >= STAGE * Power.MAX_DEPTH: return      # a cast tree is never this deep, see Power._play. depth: how often it was set off by another shot, in hundreds, and which generation of splinters it is
@@ -398,7 +400,7 @@ func _physics_process(dt: float) -> void:
 	if World.I == null or World.I.env == null: return
 	space = get_world_3d().direct_space_state; Power.room = clampi((PCAP - projs.size()) / 5, 12, Power.DRAWN)
 	var _t0 := Time.get_ticks_usec()
-	_stepping = true; _sorted = false; _seen = false; _sky.clear(); _ways.clear(); _slows = false; _shields = false; _mirrors = false
+	_hold(); _slows = false; _shields = false; _mirrors = false
 	for z in zones: _slows = _slows or z.kind == "slow"; _shields = _shields or z.kind == "shield"; _mirrors = _mirrors or z.mirror
 	_linked = 0; if not _late.is_empty(): _catch_up()
 	var i := 0
@@ -423,8 +425,9 @@ const CELL := 6.0
 const NEAR := 2.5              # what is bigger or faster than this looks at everybody
 var _stepping := false         # nobody moves while the shots do, so where they all are is looked up once
 var _seen := false
+func _hold() -> void: _stepping = true; _sorted = false; _seen = false; _sky.clear(); _ways.clear()
 var _who: Array = []; var _mid := PackedVector3Array(); var _wide := PackedFloat32Array(); var _thick := PackedFloat32Array(); var _all: Array = []      # Enemies.list, the middle, the radius and the radius for shots of each, and their numbers in the list
-var _sky := {}                 # monster id -> the weather it stands in
+var _sky := {}                 # monster -> the biome it stands in
 func _look_up() -> void:
 	if _stepping and _seen: return
 	_seen = true; _who = Enemies.I.list; var n := _who.size(); _mid.resize(n); _wide.resize(n); _thick.resize(n); _all = range(n)
@@ -724,21 +727,21 @@ func _strike(p: Proj, e: Node3D, dir: Vector3, at: Vector3, mult := 1.0, fx := t
 			if p.el & Mods.ZAP and t.st & Mods.WET: links = mini(links + 1, top)
 			if k <= 8: Fx.bolt(from, t.center(), p.col, 0.22)      # a long chain is drawn as far as anybody can follow, and hits to its end
 			from = t.center(); _linked += 1
-			if _linked <= LINKS or not _stepping: _damage(p, t, p.dmg * 0.6, Vector3.ZERO, from)
-			else: _late.append([p, t, p.dmg * 0.6])
+			if _linked <= LINKS: _damage(p, t, p.dmg * 0.6, Vector3.ZERO, from)
+			else: _late.append([t, _grown(p, p.dmg * 0.6), p.el, p.c, p.crit, p.fl, p.m.get("steal", 0.0)]); _landed(p)      # as the shot is now: it flies on, and may change hands
 	_damage(p, e, p.dmg * mult, dir * p.kb, at)
 
 # A hundred shots that each chain through sixty monsters are thousands of hits at once. The first ones land right away, the rest in the
 # steps that follow: all of them land, however many there are.
 const LINKS := 300
-var _linked := 0; var _late: Array = []      # links since the step began, and [shot, monster, damage] of those still under way
+var _linked := 0; var _late: Array = []      # links since the step began, and what raw_damage() needs for those still under way
 func _catch_up() -> void:
 	var n := mini(maxi(LINKS, _late.size() / 12), _late.size())
-	for i in n: var q: Array = _late[i]; if is_instance_valid(q[1]): _damage(q[0], q[1], q[2], Vector3.ZERO, q[1].center())
+	for i in n: var q: Array = _late[i]; if is_instance_valid(q[0]): raw_damage(q[0], q[1], q[2], Vector3.ZERO, q[0].center(), q[3], q[4], q[5], q[6])
 	_late = _late.slice(n); _linked = n
 
-var _ways := {}                # monster id -> whom a chain that starts there goes to, one after the other. The same for every shot of a step
-func _way(e: Node3D) -> Array: return _ways.get_or_add(e.eid, []) if _stepping else []
+var _ways := {}                # monster, or piece of a snake -> whom a chain that starts there goes to, one after the other. The same for every shot of a step
+func _way(e: Node3D) -> Array: return _ways.get_or_add(e, []) if _stepping else []
 func _on(way: Array, e: Node3D) -> bool:
 	## One more link: whoever is nearest to the last one and not in it yet.
 	var from: Vector3 = way[-1].center() if not way.is_empty() else e.center(); var bd := 13.0; var bi := -1; var mid := _mid; var wide := _wide; var who := _who
@@ -749,10 +752,15 @@ func _on(way: Array, e: Node3D) -> bool:
 	return bi >= 0
 
 func _damage(p: Proj, e: Node3D, dmg: float, kb: Vector3, at: Vector3) -> void:
+	raw_damage(e, _grown(p, dmg), p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0)); _landed(p)
+
+func _grown(p: Proj, dmg: float) -> float:
 	if p.fl & Mods.F_FAR: dmg *= 1.0 + p.age * Power.FLOWN
 	if p.fl & Mods.F_SPEED: dmg *= 1.0 + p.vel.length() * 0.01
+	return dmg
+
+func _landed(p: Proj) -> void:
 	p.did = true
-	raw_damage(e, dmg, p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0))
 	if p.c.auth and p.c.team == 0 and p.d.get("melee", false): Melee.landed(p)
 
 ## Not a shot of yours, so it grows with whoever it hits: all the way, or less for what powers leave lying around, since those come in numbers.
@@ -762,8 +770,9 @@ const SURE := Mods.F_CRITWET | Mods.F_CRITBURN | Mods.F_CRITOIL | Mods.F_CRITTOX
 func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0) -> void:
 	if not c.auth or e.dead: return
 	var af: Dictionary = c.get("affix", {})
-	var sky = _sky.get(e.eid) if _stepping else null
-	if sky == null: sky = Weather.I.at(e.global_position); _sky[e.eid] = sky
+	var bio = _sky.get(e) if _stepping else null
+	if bio == null: bio = World.I.biome(e.global_position.x, e.global_position.z, e.global_position.y); _sky[e] = bio
+	var sky: Dictionary = Weather.K[Weather.I.kind[bio]]      # a shot can change it, so this is not kept
 	if sky.has("el") or sky.has("all"): dmg *= Weather.I.boost(el, e.global_position)
 	if e.st & Mods.FIRE and Game.has("spf"): dmg *= 1.25
 	if not af.is_empty() and ((af.k == "fire" and el & 1) or (af.k == "ice" and el & 2) or (af.k == "zap" and el & 4) or (af.k == "tox" and el & 8)): dmg *= 1.3

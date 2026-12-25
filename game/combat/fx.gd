@@ -68,10 +68,11 @@ func _process(dt: float) -> void:
 	shake = move_toward(shake, 0.0, dt * (1.2 + shake * 3.0))
 	var i := numbers.size() - 1
 	while i >= 0:
-		var n: Dictionary = numbers[i]; n.t += dt
-		if n.has("sum") and n.t < 0.2: n.s = Kit.num(maxf(roundf(n.sum), 1.0))
+		var n: Dictionary = numbers[i]; if n.has("sum") and n.t < 0.12: n.s = Kit.num(maxf(roundf(n.sum), 1.0))      # before it gets older: from then on nothing is added
+		n.t += dt
 		if n.t > n.life: numbers.remove_at(i)
 		i -= 1
+	if sums.size() > 150: for k in sums.keys(): if sums[k].t >= 0.12: sums.erase(k)
 
 static func p(pos: Vector3, vel: Vector3, col: Color, life: float, s0: float, s1: float, grav := 0.0, drag := 0.0, add := 1.0, stretch := 0.0, shape := 0.0, spin := 0.0) -> void:
 	var f := I
