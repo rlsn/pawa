@@ -271,6 +271,49 @@ static func _loads(all: Dictionary, casts: int) -> Array:
 		else: out.append(["loads" if e.any(func(x): return not x[1].is_empty()) else "loads_empty", e])
 	return out
 
+# ------------------------------------------------------------------ who does what
+static var _bills := {}
+static func bill(pw: Power) -> Dictionary:
+	## One round with the trigger held and mana to spare, taken apart: {dmg, time, mana, back, rows: slot -> {dmg, adds, time, mana}}. Slot -1 is the potential.
+	## dmg, time and mana of the rows add up to those of the round. adds is how much of the damage a modifier is behind: two may be behind the same, so those do not add up.
+	var key := pw._key(); if _bills.has(key): return _bills[key]
+	if _bills.size() > 10: _bills.clear()
+	var ss := pw.sustained(); var sim := pw._sim(); sim.tell = true; sim._map = true; sim._purse = pw.pot.mana; sim.pot = pw.pot.duplicate(); sim.pot.mana = 1000000; sim.mana = 1000000.0
+	var rows := {-1: {"dmg": 0.0, "adds": 0.0, "time": 0.0, "mana": 0.0}}; for i in pw.slots.size(): if pw.slots[i] != "": rows[i] = rows[-1].duplicate()
+	var t := 0.0; var had := 0; var n := 0; var dmg := 0.0; var gain := {}; var was := {}; var t0 := Time.get_ticks_msec(); var want := 8 if pw.pot.shuffle and not pw.tidy else 2; var on := false      # an Every Other needs two
+	for _i in 600:
+		on = on or sim._fresh and (had >= 30 or t >= 2.0)      # by then a build has done for itself what it does, such as stamps and fire
+		if on and n == 0 and was.is_empty(): was = {"waste": sim.waste.duplicate(true)}
+		sim._fade(t); var tree := sim.cast()
+		if tree.is_empty() and not sim.has_cards(): break
+		if on:
+			_weigh(sim, tree, gain)
+			for c in sim._clock: if rows.has(c[0]): rows[c[0]].time += c[2] + (0.0 if sim._nowait else c[1])
+			for q in sim.trace: if rows.has(q[0]): rows[q[0]].mana += pw.card(q[0]).mana
+			if not tree.is_empty(): var all: float = sim.est(tree).dmg; dmg += all; _credit(sim, tree, all, rows)
+		sim._leave(tree, t); var dt := maxf(sim.wait_cast, sim.wait_rech); sim.tick(dt); t += dt; sim.mana = 1000000.0
+		if not (sim._fresh or sim._refresh): continue
+		had += 1; if on: n += 1; if n >= want or Time.get_ticks_msec() - t0 > 40: break
+	var each := maxf(n, 1.0); var k: float = ss.round / dmg if dmg > 0.01 else 0.0; var rest: float = ss.time; var mana: float = ss.spend * ss.time; var paid := mana
+	for i in rows:
+		var q: Dictionary = rows[i]; if i < 0: q.dmg *= k; continue
+		var lost: float = sim.waste[i][0] - was.waste.get(i, [0.0])[0] if n > 0 and sim.waste.has(i) else 0.0
+		q.dmg *= k; q.adds = gain[i].dmg * k if gain.has(i) else 0.0; q.pack = gain[i].pack * k if gain.has(i) else 0.0; q.time = (q.time + lost) / each; q.mana /= each; rest -= q.time; paid -= q.mana
+	rows[-1].time = rest; for i in rows: if i >= 0 and pw.card(i).has("burn"): rows[i].mana += paid; break      # it takes what there is
+	_bills[key] = {"dmg": ss.round, "time": ss.time, "mana": mana, "back": pw.pot.regen * pw.regen_mult * ss.time + ss.kept * ss.time, "keep": ss.keep, "rows": rows}
+	return _bills[key]
+
+static func _credit(sim: Power, shot: Array, all: float, rows: Dictionary) -> void:
+	## Hands what a shot tree does to the modules its shots came out of. What a trigger sets off counts for itself, not for the trigger.
+	var l := []; var sum := 0.0; var seen := {}
+	for p in shot[1]:
+		var id := hash([sim._from(p), p]); if not seen.has(id): var bare: Array = p.duplicate(); bare[3] = null; var one: float = sim.est([shot[0], [bare], shot[2]]).dmg; seen[id] = [one, sim.est([shot[0], [p], shot[2]]).dmg if p[3] != null else one]
+		l.append([p] + seen[id]); sum += seen[id][1]
+	if sum < 0.001: return
+	for q in l:
+		var k: float = all / sum; var i := sim._from(q[0]); if rows.has(i): rows[i].dmg += q[1] * k
+		if q[0][3] != null: _credit(sim, q[0][3], (q[2] - q[1]) * k, rows)
+
 # ------------------------------------------------------------------ what changed
 static func split(a: Dictionary, b: Dictionary) -> Array:
 	## Damage per second is  round / time * keep.  [[factor, before, after, its share of the change], ...]; the shares add up exactly.

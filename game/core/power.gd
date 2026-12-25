@@ -83,6 +83,7 @@ var lends := {}                  # slot of the other power -> [how often it was 
 var _cargo := {}                 # slot -> one [module, slots it took along, why it took none] for each shot with a trigger, this cast
 var _map := false                # previews also write down who does something to whom, for the arrows
 var _acts: Array = []            # one for each shot tree: [shot, {slot: what flies out of it}, {slot: the modifier it adds}]
+var _born: Array = []            # [what flies, the slot it came out of]
 var _pulls := {}                 # slot -> the slots it drew
 var _loads: Array = []           # [slot of the trigger, its kind, the slots it set off]
 var _lanes := {}                 # slot -> where in the trace each of them drew: [first, how many]
@@ -191,7 +192,7 @@ func cast() -> Array:
 	if _fresh: _fresh = false; _any = false
 	_cd = [0.0, 0.0]; _rt = [0.0, 0.0]; _refresh = false; _wrapped = false; _nowait = false; _nest = 0; _starved = false; var pool := mana
 	_count = 0; _depth = 0; _level = 0; _plays = 0; _still = false; _free = false
-	trace.clear(); _by = -1; _led.clear(); _froze.clear(); _clock.clear(); _cargo.clear(); _lanes.clear(); _fan.clear(); _acts.clear(); _pulls.clear(); _loads.clear()
+	trace.clear(); _by = -1; _led.clear(); _froze.clear(); _clock.clear(); _cargo.clear(); _lanes.clear(); _fan.clear(); _acts.clear(); _born.clear(); _pulls.clear(); _loads.clear()
 	var shot := _new_shot()
 	var gifts := Mods.gifts(pot).map(func(a): return word_of(a)); for g in gifts: if not Mods.is_shot(g): _play(shot, g, -1)
 	for i in int(pot.casts): _draw(shot, false)
@@ -438,7 +439,7 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 					if kind == 0: kind = 1
 					for w in m.cargo: _count += 1; sub[1].append([w, 0, 0.0, null, 1.0, Mods.CARGO])
 				shot[1].append([m.key, kind if sub != null else 0, m.tt, sub])
-				if _map: _turn += 1; _act(shot)[1][_by] = [m.key, _turn]
+				if _map: _turn += 1; _act(shot)[1][_by] = [m.key, _turn]; _born.append([shot[1][-1], _by])
 			if m.has("gives"): _mix(shot, m.gives)      # from here on to its right, like any modifier
 		Mods.T.MOD:
 			_mix(shot, m.m)
@@ -600,8 +601,14 @@ func _repeat(shot: Array, from: int, times: int, share: float) -> void:
 	var made: Array = shot[1].slice(from); if made.is_empty(): return
 	var fly := clampi(DRAWN / made.size(), 1, times); var one := _count_of(made); var seen := []
 	for p in made: _part(p, share, float(times) / fly, seen)
-	for _k in fly - 1: for p in made: shot[1].append(p.duplicate())
+	for _k in fly - 1: for p in made: shot[1].append(p.duplicate()); if _map: _born.append([shot[1][-1], _from(p)])
 	_count += one * (fly - 1)
+
+func _from(p: Array) -> int:
+	## The slot a shot came out of, or -1 when the potential brought it. Those that fly for many are told by what they are.
+	for q in _born: if is_same(q[0], p): return q[1]
+	for q in _born: if q[0][0] == p[0]: return q[1]
+	return -1
 
 static func _count_of(l: Array) -> int: return l.reduce(func(n, p): return n + 1 + (_count_of(p[3][1]) if p[3] != null else 0), 0)
 static func _part(p: Array, share: float, stands: float, seen: Array) -> void:

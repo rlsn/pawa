@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.4
+
+**H takes a power apart**
+- Beside the dock you see how the damage per second comes about: damage a round, divided by the time a round takes, times what the mana allows. After a change, each of them says what it was before.
+- Below that, every module with what it puts into a round: the damage its shots do, what a modifier adds to them, the time it takes or saves, and its mana. Damage, time and mana add up to the round. A line down the side joins what is cast together.
+- What does nothing or can never be paid says so in its line. Two tabs switch between your powers, and pointing at a line shows the card of its module.
+- The dock itself no longer changes when you press H.
+
+**Shorter cards**
+- The numbers of a module stand side by side. In a power, the card says what the module does in that very place.
+- The card of your own potential shows only its numbers. One from the bag starts with what it does to your damage in either hand and leaves out what would stay the same.
+
 ## 0.10.3
 
 **The build page shows only what you build with**

@@ -388,7 +388,7 @@ func _words() -> void:
 	var pot0 := p.pot; p.set_pot(Mods.pot_base(6, 3)); var gn: Array = told.call(["randx", "spark_t"]); print("  ", gn)
 	check("E6 every shot with a trigger, and what it took", gn == ["Spark Bolt + Trigger no. 1: Spark Bolt + Trigger", "Spark Bolt + Trigger no. 2 to 3: nothing, the first one took all that was left"]); p.set_pot(pot0)
 	p.set_slots(["spark", "spark", "fire"]); Game.touch(); await wait(0.1); p.set_slots(["spark", "spark", "fire", "fire"]); Game.touch(); await wait(0.1); var c: Array = b.change[0]
-	check("E2 the last edit is taken apart: %s" % ["; ".join(WhyUi.moved(c[0]).map(func(q): return WhyUi.cause(q) + " " + WhyUi.signed(q[3])))], c.size() == 3 and WhyUi.moved(c[0]).size() == 3 and absf(c[0].reduce(func(a, q): return a + q[3], 0.0) - c[1]) < 0.01)
+	check("E2 the last edit is taken apart: %s" % [c[0]], c.size() == 3 and c[0].filter(func(q): return absf(q[2] - q[1]) > 0.004).size() == 3 and absf(c[0].reduce(func(a, q): return a + q[3], 0.0) - c[1]) < 0.01)
 	b.swap(); check("E2 and moves along when the powers trade places", b.change[1] == c); b.swap()
 	var key := func(k: Key) -> void: var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = true; Input.parse_input_event(e); await wait(0.08)
 	Game.settings.explain = true; var w0 := b.why_w(); await key.call(KEY_H); if Game.settings.explain: await key.call(KEY_H)
@@ -397,6 +397,8 @@ func _words() -> void:
 	b.still = 0.0; await wait(0.1); check("E1 pointing at a module shows its receipt", b.tip.get("at", []) == [0, 3]); var hit := false; for k in [KEY_RIGHT, KEY_DOWN]:
 		for i in 8: await key.call(k); hit = hit or b._at(b.mouse).size() > 1 and b._at(b.mouse)[1] == "why"
 	check("E5 the arrow keys reach its button", hit)
+	b.about = 0; Game.settings.explain = true; await wait(0.1); b.mouse = b.tabs[1].get_center(); b._down(b._at(b.mouse)); b._up(b._at(b.mouse)); check("E5 a tab shows the other power", b.about == 1 and Game.settings.explain); b.about = 0; await wait(0.1)
+	b.mouse = Vector2(b.tabs[0].get_center().x, b.tabs[0].end.y + 84.0 + 24.0 + 34.0 + 17.0); b.still = 0.0; await wait(0.1); check("E5 a line of it shows the card of its module %s" % [b.tip.get("at", [])], b.tip.get("at", []).size() == 2 and b.tip.at[0] == 0); b.mouse = Vector2.ZERO
 	b.about = 0; Game.settings.explain = true; b._toggle_why(1); check("E5 the button of the other power moves it there", Game.settings.explain and b.about == 1); b._toggle_why(1); check("E5 and puts it away", not Game.settings.explain)
 	p.set_pot(Mods.pot_base(1, 1)); p.set_slots(["spark_t", "m_fire", "fire"]); p.pot.mana = 30; p.pot.regen = 5; Game.touch(); var gs := Why.groups(p); check("E7 what mana does not reach is one group with one reason %s" % [gs], gs[0].k == "mana" and gs[0].slots == [0, 1, 2]); p.mana = 1.0; p.set_slots(["fire"]); var nc := p.next_cost(); check("E7 the mark on the mana bar is the price of the next cast (%d)" % nc, nc == Mods.get_mod("fire").mana); p.set_pot(pot0)
 
