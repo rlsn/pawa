@@ -2,7 +2,7 @@ extends SceneTree
 ## What representative builds are worth, by the same forecast the editor shows, next to the health of what they meet.
 ## Three numbers that must not be mixed up: "free" has endless mana, "burst" is the first 12 s out of a full pool, "held" is a minute of
 ## holding the trigger. Only the last one is what a long fight gives, and even that assumes that every shot lands.
-##   ./gd.sh --headless -s tools/builds.gd [-- --mods=1]      --mods: a line for every module instead
+##   ./gd.sh --headless -s tools/builds.gd [-- --mods=1 | --dump=1]      --mods: a line for every module instead
 const Q := {"early": [1, 1], "mid": [2, 5], "late": [3, 10]}      # grade of the potential, level of the boss
 ## A name, the kind of potential it wants, and the row at three stages of a run. The second power is left out.
 const KIT := [
@@ -29,6 +29,9 @@ func _init() -> void:
 	await process_frame
 	var B = load("res://actors/boss.gd")      # knows the autoloads, which are not there yet when this file is read
 	if arg("mods") != "": modules(); quit(); return
+	if arg("dump") != "":      # the late rows alone, for the bot scene "duel"
+		for k in KIT: var pot := Mods.pot_base(k[1], 3); pot.cap = maxi(pot.cap, k[4].size()); print("BUILD ", JSON.stringify({"skill": k[0], "f": 1, "lv": 10, "dps": on(k[4], pot).held, "mult": 1.0, "hearts": 5, "ps": [[pot, k[4]], [Mods.starter_potential(true), []]], "ups": {}, "own": {}}))
+		quit(); return
 	print("build       stage   free  burst   held   pack  spend/s back/s keep  boss-s")
 	for k in KIT:
 		for s in 3:

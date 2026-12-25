@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.9.1
+## 0.9.2
 
 **Late bosses ask for more than damage**
 - From wave 60 of the endless waves on, when the first boss comes back, bosses have seals. At certain points of its health a seal closes, and nothing hurts the boss until you have done what the seal wants. Then it stands wide open for five seconds and takes 50% more damage. It starts with one, every doubling of the wave adds one more, and THE ALGORITHM always has one more than the others.
@@ -9,6 +9,16 @@
 - Damage left over from a blow does not go through a seal. A seal gives up by itself after 20 seconds, so no build is ever stuck.
 - Four more rules from wave 36 on. Middle Management: monsters close to an elite hardly take damage. Seen It Before: the module that hit last does less, any other does more. Overtime: monsters get faster the longer they fight. Return to Office: half the damage from far away, more from close by.
 - Ascension 0 to 9 and the health and damage of monsters have not changed.
+
+## 0.9.1
+
+**Triggers, close and far, and staying alive**
+- What a trigger sets off does 50% more damage, because modifiers in front of a trigger do not reach that far. A trigger inside of it adds its own 50%. Upgrading the trigger raises it. This goes for every bolt, pulse and fireball with a trigger or a timer.
+- Letter Opener cuts an opening: for 3 s everything else you do to that monster does 40% more damage. It still always crits at full health.
+- Blood Drive gives +35% damage on top of its healing. Healing Circle costs 30 mana instead of 44, and Healing Circle, Personal Space and Buffering Zone hardly hold up the row any more.
+- Short Circuit and Tornado hit harder: 60 instead of 48, 20 instead of 14.
+- Fire, acid and ice on the ground reach bosses that hover above it. Nine of the fourteen used to be out of reach.
+- Oil sticks to bosses, so Grease Trap works on them.
 
 ## 0.9.0
 
