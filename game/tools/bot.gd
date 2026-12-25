@@ -599,7 +599,7 @@ func s_ramp() -> void:
 		var t := 0.0; var took := 0.0; var top := 0.0; var hits := 0; var most := 30.0 if part == 1 else 10.0; var left := 1.0
 		while t < most and not Enemies.I.units.is_empty():
 			var e: Node3D = Game.boss if q.has("f") and is_instance_valid(Game.boss) else Combat.I.nearest(P.global_position, 120.0, 0, {}); if e: face(e.center())
-			var far: bool = e != null and e.global_position.distance_to(P.global_position) > 11.0 + e.rad; P.bot = {"fire0": true, "fire1": true, KEY_W: far, KEY_A: fmod(t, 5.0) < 2.5, KEY_D: fmod(t, 5.0) >= 2.5}
+			var far: bool = e != null and e.global_position.distance_to(P.global_position) > (2.0 if q.get("skill", "").begins_with("melee") or q.get("skill", "").begins_with("hybrid") else 11.0) + e.rad; P.bot = {"fire0": true, "fire1": true, KEY_W: far, KEY_A: fmod(t, 5.0) < 2.5, KEY_D: fmod(t, 5.0) >= 2.5}
 			await get_tree().process_frame; t += get_process_delta_time(); var d := P.max_hp - P.hp; took += d; if d > 4.0: hits += 1; top = maxf(top, d)
 			P.hp = P.max_hp; P.down = false; left = Enemies.I.units.reduce(func(n, e): return n + maxf(e.hp, 0.0), 0.0) * q.mult / hp0
 			if absf(t - 6.0) < 0.009 and DisplayServer.get_name() != "headless": await snap()
@@ -813,8 +813,8 @@ func s_floors() -> void:
 	for a in u.areas: if a[1] == "inv" and a[2] == "nade": u.mouse = a[0].get_center()
 	u._idea(); check("something in hand", u.putting == "nade"); await wait(0.3); await snap()
 	for a in u.areas: if a[1] == "slot" and a[2] == [0, 1]: u.mouse = a[0].get_center()
-	u._idea(); check("a grenade inside of every spark", Game.own.spark == ["home", "nade"] and Game.inv.nade == 1 and Game.ideas == 0 and u.putting == ""); Game.ui.close_all()
-	P.yaw = 0.0; P.pitch = 0.1; P.bot = {"fire0": true}; var seen_n := false; for _i in 90: await get_tree().process_frame; seen_n = seen_n or Combat.I.projs.any(func(q): return q.d.id == "nade")
+	var left_n: int = Game.inv.nade; u._idea(); check("a grenade inside of every spark", Game.own.spark == ["home", "nade"] and Game.inv.nade == left_n - 1 and Game.ideas == 0 and u.putting == ""); Game.ui.close_all()
+	P.pitch = -1.2; P.bot = {"fire0": true}; var seen_n := false; for _i in 90: await get_tree().process_frame; seen_n = seen_n or Combat.I.projs.any(func(q): return q.d.id == "nade")
 	P.bot = {"x": false}; check("and it comes out", seen_n); Game.perks = Game.PERKS.keys().slice(0, 10)
 	# four of your choice, then the finale
 	var got := 0
@@ -823,7 +823,7 @@ func s_floors() -> void:
 		var a := Geo.arena(b); go(a.p.x, a.p.y + 20.0, 1.0); await wait(0.2); Enemies.I.spawn("boss:" + b, Vector3(a.p.x, World.I.height(a.p.x, a.p.y), a.p.y), 11.0); await wait(0.3); Game.boss.take(1e9, 0, Vector3.ZERO, 1); await wait(4.2)
 		if o.visible and o.kind == "perks": got += 1; if got == 1: await snap(); check("one of three", o.choices.size() >= 3 and o.choices.any(func(q): return q.begins_with("core:")) and str(Game.tickets()) == str(o.choices)); o._press(o._hit("p0")); await wait(1.2)
 	check("every boss paid a choice", got == 4); check("four are enough", not Game.boss_locked("algorithm") and Game.tier() == 4)
-	var learnt: Dictionary = Game.powers[0].pot.duplicate(true); var days := Game.diary.size(); Game.save(); var t := Game._pack(); var g := Game.gold; var ow := Game.own.duplicate(true); Game._unpack(t); check("all of it is saved", Floors.n == 2 and Game.own == ow and Game.gold >= g and Game.ups.spark == 1 and Game.powers[1].pot.up >= 1 and Game.tier() == 4 and str(Game.powers[0].pot) == str(learnt) and Game.diary.size() == days and days > 8); Game.recompute()
+	var learnt: Dictionary = Game.powers[0].pot.duplicate(true); var days := Game.diary.size(); Game.save(); var t := Game._pack(); var g := Game.gold; var ow := Game.own.duplicate(true); Game._unpack(t); check("all of it is saved", Floors.n == 2 and Game.own == ow and Game.gold >= g and Game.ups.spark == 1 and Game.powers[1].pot.up >= 1 and Game.tier() == 4 and Game.powers[0].pot == learnt and Game.diary.size() == days and days > 8); Game.recompute()
 	var w = Marshalls.base64_to_variant(Game.worlds.all[Game.world].w); check("and so is the world", w.floor[0] == 2)
 	Game.ui.open_build(); await wait(0.6); await snap(); Game.ui.close_all(); Game.ui.open_map(false); await wait(0.6); await snap(); Game.ui.close_all(); Game.ui.open_pause(); await wait(0.6); await snap(); Game.ui.close_all()
 	# an old save knows nothing about floors
@@ -836,11 +836,12 @@ func s_floors() -> void:
 func s_upstairs() -> void:
 	## Every screen that knows about floors, as somebody on floor 7 sees it.
 	P.god = true; Enemies.I.paused = true; Game.add_mod("home", 2, true); Game.powers[0].set_slots(["dmg", "spark", "fire", "", ""]); Game.gold = 125000; Game.perks = ["cardio"]; Game.record = 7
-	for k in ["slot", "always:kb", "affix:crit", "affix:fire", "affix:crit"]: Mods.learn(Game.powers[0].pot, k)
-	Game.ideas = 1; Game.ups = {"spark": 9, "fire": 7, "dmg": 6, "home": 6}; Game.own = {"spark": ["chain", "m_fire", "nade"], "dmg": ["crit"]}; Game._arrive([7, ["front", "many", "tiles"], "merge"]); Game._regrow(); Game.touch(); await wait(4.0); await snap()
+	for k in ["slot", "always:kb", "always:crit", "always:chain", "affix:crit", "affix:fire", "affix:crit"]: Mods.learn(Game.powers[0].pot, k)
+	Game.powers[0].set_pot(Game.powers[0].pot)
+	Game.ideas = 1; Game.ups = {"spark": 9, "fire": 7, "dmg": 6, "home": 6}; Game.own = {"spark": ["chain", "m_fire", "nade", "crit", "crit", "split", "saw", "big"], "dmg": ["crit"]}; Game._arrive([7, ["front", "many", "tiles"], "merge"]); Game._regrow(); Game.touch(); await wait(4.0); await snap()
 	Game.ui.open_build(); await wait(0.8); var u: BuildUi = Game.ui.build
 	for a in u.areas: if a[1] == "slot" and a[2][0] == 0 and a[2][1] == 1: u.mouse = a[0].get_center(); Game.ui.at = u.mouse
-	await wait(0.8); check("the upgrade under the mouse", u._pointed() == "spark"); await snap(); Game.ui.close_all(); Game.ui.open_map(false); await wait(0.6); await snap(); Game.ui.close_all()
+	await wait(0.8); check("the upgrade under the mouse", u._pointed() == "spark"); await snap(); u.mouse = Vector2(1070, 85) * (Vector2(u.size) / Vector2(1600, 900)); Game.ui.at = u.mouse; await wait(0.8); await snap(); Game.ui.close_all(); Game.ui.open_map(false); await wait(0.6); await snap(); Game.ui.close_all()
 	Game.ui.open_pause(); await wait(0.6); await snap(); Game.ui.close_all(); for q in Geo.ARENAS: Game.bosses_down[q.boss] = true
 	Game.ui.show_doors(); await wait(0.9); check("doors up here", Game.ui.over.doors[2].f == 10 and Game.ui.over.doors[2].rules.size() == 4); await snap(); Game.ui.close_all()
 	# what a build that has come far gets to choose from

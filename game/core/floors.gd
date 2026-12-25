@@ -207,10 +207,11 @@ static func merge_offers(rng: RandomNumberGenerator, powers: Array, grown: Dicti
 	var have := {}; for p in powers: for s in p.slots: if s != "" and Mods.is_shot(Mods.get_mod(s)): have[s] = true
 	var out := []; if have.is_empty(): return out
 	if now <= 0.0: now = force(powers)
-	var ids: Array = have.keys(); var tier := 2.0 + minf(n, 10.0) * 0.6 + (9.0 if pays("merge") else 0.0); var far := deep(powers, grown); var looks := 0
+	var ids: Array = have.keys(); var room := ids.map(func(q): return 1.0 / (1.0 + grown.get(q, q).count("~")))      # the less is in a shot, the sooner it gets something: a build grows wide
+	var tier := 2.0 + minf(n, 10.0) * 0.6 + (9.0 if pays("merge") else 0.0); var far := deep(powers, grown); var looks := 0
 	for _try in 120:
 		if out.size() >= k or looks > 24: break
-		var id: String = ids[rng.randi() % ids.size()]; var v := rng.randf(); var add := ""
+		var id: String = ids[rng.rand_weighted(PackedFloat32Array(room))]; var v := rng.randf(); var add := ""
 		if special or v < 0.05 + 0.05 * far: add = SIGNED[rng.randi() % SIGNED.size()]
 		elif v > 1.0 - 0.3 * far: add = Mods.roll(rng, tier, Mods.T.PROJ if rng.randf() < 0.7 else Mods.T.STATIC)
 		else: add = Mods.roll(rng, tier, Mods.T.MOD)
@@ -252,7 +253,9 @@ static func lesson(rng: RandomNumberGenerator) -> String:
 	return "always:" + id
 static func mature(rng: RandomNumberGenerator, p: Dictionary, f := n) -> Dictionary:
 	## A potential as good as the floor it is from. Now and then one of them has learned something on the way that no other has.
-	for i in mini(f - 1, 1000): Mods.learn(p, lesson(rng) if rng.randf() < 0.3 else "mana")
+	for i in mini(f - 1, 1000):
+		var what := lesson(rng) if rng.randf() < 0.3 else "mana"
+		Mods.learn(p, "mana" if what.begins_with("always") and what.get_slice(":", 1) in Mods.gifts(p) else what)
 	return p
 
 static func cost(id: String, up: int, own: Array = []) -> int:

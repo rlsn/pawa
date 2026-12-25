@@ -180,7 +180,7 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 	if delta_t[i] < 2.2 and not hide: var good: bool = delta[i] > 0; var dc := Color(Kit.MINT if good else Kit.RED, smoothstep(2.2, 1.6, delta_t[i])); var dw := Kit.text(self, Vector2(rx, y + 23), "%+d" % roundi(delta[i]), 16, dc, "num", 2); Kit.tri(self, Vector2(rx - dw - 11, y + 17), 6.0, -PI * 0.5 if good else PI * 0.5, dc)
 	else: Kit.text(self, Vector2(rx, y + 22), Loc.t(Why.TAGS[odd]) if odd != "" else (Loc.t("Healing per second") if heals else Loc.t("Damage per second")), 13, Kit.DIM, "bold", 2, 140)
 	var ex := PackedStringArray()
-	if not Mods.gifts(pot).is_empty(): ex.append(Loc.f("Always casts {0}", [_gifts(pot)]))
+	if not Mods.gifts(pot).is_empty(): ex.append(Loc.f("Always casts {0}", [_gifts(pot)]) if Mods.gifts(pot).size() < 3 else Loc.f("Always casts {0} modules", [Mods.gifts(pot).size()]))
 	for q in Mods.bonuses(pot.affix): ex.append(_bonus(q))
 	# what to know about it, in one line
 	var hd: Array = [] if hide else (WhyUi.head(pw) if not pv.is_empty() else [Loc.t("Nothing to cast yet. Drop a shot in here."), "", WhyUi.COL[Why.NOT], true])
@@ -459,11 +459,11 @@ func _tooltip(S: Vector2, dock: float) -> void:
 	if tip.has("wx"): _wx_tip(dock); return
 	var word: String = tip.get("word", Game.grow.get(tip.id, tip.id)); var m := Mods.get_mod(word); var ls := mod_rows(word)
 	if m.get("up", 0) > 0: ls.push_front(["Upgrades", "+%d  (+%d%%)" % [m.up, roundi(m.up * Mods.UP * 100)], 1.0])
-	if not m.get("own_ids", []).is_empty(): ls.push_front(["Built in", ", ".join(m.own_ids.map(func(k): return Loc.t(Mods.get_mod(k).name)))])
+	var inside := Mods.tally(m.get("own_ids", [])); if inside.size() in [1, 2]: ls.push_front(["Built in", ", ".join(inside.map(func(q): return _bonus([Mods.get_mod(q[0]).name, q[1]])))]); inside = []
 	if Game.can_grow() and not tip.has("by"): ls.append(["Next upgrade", Loc.f("{0} coins", [Kit.num(Game.up_cost(tip.id))])])
 	if Game.settings.explain: ls.append(["Scrap value", str(int(Game.price(tip.id) * 0.3))])
 	else: ls = ls.filter(func(l): return l[0] != "Recoil")      # the small print comes with the details
-	var w := 330.0; var desc := Loc.t(m.desc); var dh := Kit.wrap_h(desc, w - 44, 17, "body"); var card: Dictionary = Why.look(Game.powers[tip.at[0]]).get(tip.at[1], {}) if tip.has("at") else {}; var ch := WhyUi.card_h(Game.powers[tip.at[0]], card, w - 44) if not card.is_empty() else 0.0; var h := 100 + dh + ch + ls.size() * 25 + 14
+	var w := 330.0; var desc := Loc.t(m.desc); var dh := Kit.wrap_h(desc, w - 44, 17, "body"); var card: Dictionary = Why.look(Game.powers[tip.at[0]]).get(tip.at[1], {}) if tip.has("at") else {}; var ch := WhyUi.card_h(Game.powers[tip.at[0]], card, w - 44) if not card.is_empty() else 0.0; var h := 100 + dh + ch + ls.size() * 25 + 14 + _strip_h(inside, w)
 	while h > S.y - 20.0 and ls.size() > 1: ls.pop_back(); h -= 25      # a small window keeps the reasons and drops the small print
 	var o := _tip_at(w, h, dock)
 	_tip_box(o, w, h, tip.id, Loc.t(m.name), Mods.RARITY_COLOR[m.rar], [[Loc.t(Mods.RARITY_NAME[m.rar]), Mods.RARITY_COLOR[m.rar]], [Loc.t(Mods.TYPE_NAME[m.type]), Mods.TYPE_COLOR[m.type]]] + ([[Loc.t("MELEE"), Kit.SUN]] if Mods.melee(m) else []), desc)
@@ -473,6 +473,16 @@ func _tooltip(S: Vector2, dock: float) -> void:
 		var s: float = l[2] if l.size() > 2 else 0.0; Kit.text(self, Vector2(o.x + 22, y), Loc.t(l[0]), 16, Kit.DIM); Kit.text(self, Vector2(o.x + w - (40 if s != 0.0 else 22), y), l[1], 16, Color.WHITE if s == 0.0 else (Kit.MINT if s > 0 else Kit.RED), "bold", 2, w - 150)
 		if s != 0.0: Kit.tri(self, Vector2(o.x + w - 26, y - 5), 6.0, -PI * 0.5 if s > 0 else PI * 0.5, Kit.MINT if s > 0 else Kit.RED)
 		y += 25
+	_strip(Vector2(o.x + 22, y), inside, w, "Built in")
+
+static func _strip_h(l: Array, w: float) -> float: return 0.0 if l.is_empty() else 30.0 + ceili(l.size() / float(int((w - 44) / 48))) * 34.0
+func _strip(o: Vector2, l: Array, w: float, head: String) -> void:
+	## What is in something, once there is too much of it for a line: a picture for each, and how many of it.
+	if l.is_empty(): return
+	var n := int((w - 44) / 48); Kit.text(self, o, Loc.t(head), 16, Kit.DIM); o.y += 14
+	for i in l.size():
+		var q := o + Vector2(i % n * 48, i / n * 34); draw_texture_rect(Icons.tex(l[i][0]), Rect2(q, Vector2(28, 28)), false)
+		if l[i][1] > 1: Kit.text(self, q + Vector2(27, 26), "×%d" % l[i][1], 13, Kit.SUN, "bold")
 
 func _rest_tip(dock: float) -> void:
 	## The perks there was no room for.
@@ -495,16 +505,16 @@ static func _bonus(q: Array) -> String: return Loc.t(q[0]) + (" ×%d" % q[1] if 
 func _pot_tip(S: Vector2, dock: float, p: Dictionary) -> void:
 	## The roll against its own type, then against both potentials in use.
 	var base := Mods.pot_type(p); var mine := [Game.powers[0].pot, Game.powers[1].pot]; var ex := []
-	if not Mods.gifts(p).is_empty(): ex.append(["Always casts", _gifts(p)])
+	var free := Mods.tally(Mods.gifts(p)); if free.size() in [1, 2]: ex.append(["Always casts", _gifts(p)]); free = []
 	for q in Mods.bonuses(p.affix): ex.append(["Bonus", _bonus(q)])
 	var w := 452.0; var desc := Loc.t("Shuffles its modules: they fire in random order.") if p.shuffle else Loc.t("Fires its modules in order."); var dh := Kit.wrap_h(desc, w - 44, 17, "body")
 	var fit := [_fit(0, p), _fit(1, p)]; var spill: int = maxi(fit[0][1].size() if not is_same(mine[0], p) else 0, fit[1][1].size() if not is_same(mine[1], p) else 0); var sh := 28 + (24 + 26 * ceili(spill / 2.0) if spill else 0)
-	var h := 138 + dh + POT_ROWS.size() * 26 + ex.size() * 25 + 10 + sh; var col: Color = Mods.RARITY_COLOR[p.rar]; var o := _tip_at(w, h, dock)
+	var h := 138 + dh + POT_ROWS.size() * 26 + ex.size() * 25 + 10 + sh + int(_strip_h(free, w)); var col: Color = Mods.RARITY_COLOR[p.rar]; var o := _tip_at(w, h, dock)
 	_tip_box(o, w, h, Icons.pot(p), Loc.pot(p.name) + (" +%d" % p.up if p.get("up", 0) > 0 else ""), col, [[Loc.t(Mods.RARITY_NAME[p.rar]), col], [Loc.t("Potential"), Kit.VIO]], desc)
 	var cx := [o.x + 218, o.x + 298, o.x + 366, o.x + w - 22]; var y := o.y + 112 + dh
 	if not base.is_empty(): Kit.text(self, Vector2(cx[1], y), Loc.t("vs. type"), 13, Kit.DIM, "bold", 2, 76)
 	for i in 2:
-		Kit.box(self, Rect2(cx[2 + i] - 56, y - 21, 64, h - (y - 21 - o.y) - 12 - ex.size() * 25), Color(Kit.HOT if i == 0 else Kit.ICE, 0.1), Color(0, 0, 0, 0), 0, 8); Kit.key(self, Vector2(cx[2 + i] - 34, y - 4), "LMB" if i == 0 else "RMB")
+		Kit.box(self, Rect2(cx[2 + i] - 56, y - 21, 64, h - (y - 21 - o.y) - 12 - ex.size() * 25 - _strip_h(free, w)), Color(Kit.HOT if i == 0 else Kit.ICE, 0.1), Color(0, 0, 0, 0), 0, 8); Kit.key(self, Vector2(cx[2 + i] - 34, y - 4), "LMB" if i == 0 else "RMB")
 	y += 30
 	for l in POT_ROWS:
 		var v = p[l[1]]; Kit.text(self, Vector2(o.x + 22, y), Loc.t(l[0]), 16, Kit.DIM, "body", 0, 112); Kit.text(self, Vector2(cx[0], y), l[2] % v, 17, Color.WHITE, "bold", 2)
@@ -523,6 +533,7 @@ func _pot_tip(S: Vector2, dock: float, p: Dictionary) -> void:
 		for i in 2: if not is_same(mine[i], p): for k in fit[i][1].size(): Kit.tile(self, Rect2(cx[2 + i] - 52 + (k % 2) * 28, y - 16 + int(k / 2) * 26, 24, 24), fit[i][1][k])
 		y += sh - 28
 	for l in ex: Kit.text(self, Vector2(o.x + 22, y), Loc.t(l[0]), 16, Kit.DIM); Kit.text(self, Vector2(o.x + w - 22, y), l[1], 16, Color.WHITE, "bold", 2, w - 170); y += 25
+	_strip(Vector2(o.x + 22, y), free, w, "Always casts")
 
 func _fit(i: int, p: Dictionary) -> Array:
 	## [damage per second, modules pushed out] if power i ran on p.

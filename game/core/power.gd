@@ -390,11 +390,11 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 					_level -= 1; _gun = gun; _starved = _starved or dry
 					sub.resize(3)
 					if sub[1].is_empty(): sub = null
+				elif tell and _n == 0 and _cargo.get(_by, []).any(func(q): return q[0] == m.i): _cargo[_by].append([m.i, [], false, "bare"]); _lanes[_by].append([0, 0])
 				if _n == 0 and m.has("cargo"):      # what is built in comes out of its first shot
 					if sub == null: sub = [{"_in": m.get("own", {})}, [], []]
 					if kind == 0: kind = 1
 					for w in m.cargo: _count += 1; sub[1].append([w, 0, 0.0, null, 0.0, Mods.CARGO])
-				elif tell and _n == 0 and _cargo.get(_by, []).any(func(q): return q[0] == m.i): _cargo[_by].append([m.i, [], false, "bare"]); _lanes[_by].append([0, 0])
 				shot[1].append([m.key, kind if sub != null else 0, m.tt, sub])
 		Mods.T.MOD:
 			_mix(shot, m.m)

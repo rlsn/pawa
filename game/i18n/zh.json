@@ -1801,5 +1801,6 @@
 "For the potential in your right hand.": "给你右手的核心。",
 "For the potential in your left hand.": "给你左手的核心。",
 "Twice, on this floor.": "在这一层算两次。",
-"Pick any module from your bag and build it into one of your shots. You can do it whenever you like. It is for good.": "从背包里任选一个模块，装进你正在用的一发弹药。随时可以装，装上就是永久的。"
+"Pick any module from your bag and build it into one of your shots. You can do it whenever you like. It is for good.": "从背包里任选一个模块，装进你正在用的一发弹药。随时可以装，装上就是永久的。",
+"Always casts {0} modules": "总是附带 {0} 个模块"
 }

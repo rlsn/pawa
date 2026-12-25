@@ -573,6 +573,11 @@ static func hot(af: Dictionary, el: int) -> float:
 	if af.is_empty(): return 1.0
 	return 1.0 + 0.3 * (int(el & 1 != 0) * bonus(af, "fire") + int(el & 2 != 0) * bonus(af, "ice") + int(el & 4 != 0) * bonus(af, "zap") + int(el & 8 != 0) * bonus(af, "tox"))
 
+static func tally(ids: Array) -> Array:
+	## The same things put together: [id, how many], in the order they came.
+	var n := {}; for k in ids: n[k] = n.get(k, 0) + 1
+	return n.keys().map(func(k): return [k, n[k]])
+
 static func pot_type(p: Dictionary) -> Dictionary:
 	## The base attributes behind a potential, read from its name.
 	for right in [false, true]: var s := starter_potential(right); if p.name == s.name: return s
