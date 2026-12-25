@@ -50,7 +50,7 @@ func _init() -> void:
 	for id in Mods.order:
 		var m := Mods.get_mod(id); if m.get("hidden", false) or m.type != Mods.T.PROJ or m.get("sig", false) or m.tk != 0 or id in ["tele", "blink", "nuke"]: continue
 		var r := Power._run(power([id])._sim(), 20.0, true); var v: float = maxf(r.dmg, r.pack / 2.5)
-		if m.rar >= 1 and v < 30.0: weak.append([id, int(v)])
+		if m.rar >= 1 and v < 30.0 and not m.has("gives"): weak.append([id, int(v)])
 		if v > 330.0: wild.append([id, int(v)])
 	check("no uncommon shot is worthless %s" % str(weak), weak.is_empty()); check("and none stands far above the rest %s" % str(wild), wild.is_empty())
 

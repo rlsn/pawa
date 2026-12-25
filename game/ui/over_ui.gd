@@ -37,6 +37,8 @@ static func _perk_icon(k: String) -> String: return PERK_ICON.get(k, "k_" + k)
 func perks(c: Array) -> void: kind = "perks"; choices = c; chosen = ""; out = 0.0; show_up()
 func victory() -> void: kind = "victory"; show_up()
 func lift() -> void: kind = "lift"; show_up()
+func fallen(w: int) -> void: kind = "fallen"; fell_at = w; show_up()
+var fell_at := 0
 
 func _choose(i: int) -> void:
 	if kind != "perks" or chosen != "" or i >= choices.size() or age < 0.5: return
@@ -55,6 +57,7 @@ func _draw() -> void:
 	hots.clear(); var S := size; var e := rise(0.0, 3.0); draw_rect(Rect2(Vector2.ZERO, S), Color(Kit.INK, 0.84 * e))
 	if kind == "perks": _perks(S)
 	elif kind == "lift": _lift(S)
+	elif kind == "fallen": _fallen(S)
 	else: _victory(S)
 
 func _perks(S: Vector2) -> void:
@@ -110,9 +113,29 @@ func _lift(S: Vector2) -> void:
 	var c := S * 0.5; var w := Game.lift_to(); var e := rise(0.05)
 	Kit.text(self, Vector2(c.x, c.y - 190 - (1.0 - e) * 30.0), Loc.t(Asc.RULES[Asc.TOP - 1][0]), 64, Kit.SUN, "head", 1, S.x - 80, 10)
 	Kit.text(self, Vector2(c.x, c.y - 148), Loc.t(Asc.RULES[Asc.TOP - 1][1]), 19, Color.WHITE, "bold", 1, S.x - 80, 5)
-	var l := [["skull", Loc.f("You start at wave {0}, about as hard as the end of the map.", [w])], ["door", Loc.t("Everybody in the room comes along and keeps everything.")], ["p_crit", Loc.t("Every boss adds the next Ascension rule, until all nine are on.")], ["blink", Loc.t("There is no way back to this map.")]]
-	for i in l.size(): var t := rise(0.12 + i * 0.07); var y := c.y - 92.0 + i * 46.0; var x := c.x - 300.0 + (1.0 - t) * 40.0; draw_circle(Vector2(x, y), 18, Color(Kit.VIO, 0.9 * t), true, -1, true); draw_texture_rect(Icons.tex(l[i][0]), Rect2(x - 11, y - 11, 22, 22), false, Color(1, 1, 1, t)); Kit.text(self, Vector2(x + 32, y + 6), l[i][1], 18, Color(1, 1, 1, t), "bold", 0, 600)
+	var l := [["skull", Loc.f("You start at wave {0}, about as hard as the end of the map.", [w])], ["door", Loc.t("Everybody in the room comes along and keeps everything.")], ["p_crit", Loc.t("Every boss adds the next Ascension rule, until all nine are on.")], ["heart", Loc.t("Up there you have one life. When everybody is down, the run is over.")], ["blink", Loc.t("There is no way back to this map.")]]
+	for i in l.size(): var t := rise(0.12 + i * 0.07); var y := c.y - 98.0 + i * 41.0; var x := c.x - 300.0 + (1.0 - t) * 40.0; draw_circle(Vector2(x, y), 18, Color(Kit.VIO, 0.9 * t), true, -1, true); draw_texture_rect(Icons.tex(l[i][0]), Rect2(x - 11, y - 11, 22, 22), false, Color(1, 1, 1, t)); Kit.text(self, Vector2(x + 32, y + 6), l[i][1], 18, Color(1, 1, 1, t), "bold", 0, 600)
 	big("stay", Rect2(c.x - 320, c.y + 120, 300, 58), Loc.t("Not yet"), done, Color("8f8aa8"))
 	if Net.is_host: big("go", Rect2(c.x + 20, c.y + 120, 300, 58), Loc.t("Take the lift"), func(): if age > 0.4: Game.take_lift())
 	else: Kit.text(self, Vector2(c.x + 170, c.y + 155), Loc.f("{0} chooses, because it is their room.", [Game.name_of(Net.host_id)]), 16, Kit.DIM, "bold", 1, 300)
 	if Game.record > 0: Kit.text(self, Vector2(c.x, c.y + 216), Loc.f("Your record: wave {0}", [Game.record]), 16, Kit.DIM, "bold", 1, S.x - 60, 4)
+
+func _fallen(S: Vector2) -> void:
+	## One life, and that was it. How far it went, and where that is on the Pawaboard.
+	var c := S * 0.5; var b := Board.I; var st: Dictionary = Game.stats; var e := rise(0.1, 2.0); var solo := not Net.online
+	Kit.text(self, Vector2(c.x, c.y - 232), Loc.t("The run is over"), 40, Kit.HOT, "head", 1, S.x - 120, 8)
+	Kit.text(self, Vector2(c.x, c.y - 120 + (1.0 - e) * 40.0), Loc.f("Wave {0}", [fell_at]), 104, Color(Kit.SUN, e), "head", 1, S.x - 120, 12)
+	Kit.text(self, Vector2(c.x, c.y - 84), Loc.f("Your record: wave {0}", [Game.record]), 18, Color.WHITE, "bold", 1, S.x - 120, 4)
+	var cols := [["Monsters defeated", str(int(st.kills))], ["Minutes in the waves", str(int(Game.run.get("t", 0.0) / 60.0))], ["Biggest hit", Kit.num(st.best)]]
+	for i in 3: var x := c.x + (i - 1.0) * 250.0; Kit.text(self, Vector2(x, c.y - 8), cols[i][1], 46, Color.WHITE, "num", 1, 230, 6); Kit.text(self, Vector2(x, c.y + 20), Loc.t(cols[i][0]), 16, Kit.DIM, "bold", 1, 230)
+	var r := Rect2(c.x - minf(360.0, S.x * 0.5 - 40.0), c.y + 48, minf(720.0, S.x - 80.0), 68); var won := b.state == "done" and b.rank > 0; Kit.plate(self, r, Kit.SUN if won else Kit.DIM, Color(Kit.PANEL, 0.96))
+	var say: String = {"sending": Loc.t("Sending your run to the Pawaboard..."), "done": Loc.f("Number {0} on the Pawaboard", [b.rank]) if b.rank > 0 else Loc.t("Not far enough for the Pawaboard this time"), "off": Loc.t("Your runs stay off the Pawaboard, as you chose in the settings."),
+		"old": Loc.t("This run began before there was one life, so it does not count."), "none": Loc.t("The Pawaboard could not be reached during this run, so it does not count."), "later": Loc.t("The Pawaboard cannot be reached. Your run is sent the next time you see the title."), "no": Loc.t("The Pawaboard did not accept this run.")}.get(b.state, "")
+	Kit.text(self, r.get_center() + Vector2(4, 9 if won else 7), say, 26 if won else 18, Kit.SUN if won else Color.WHITE, "head" if won else "bold", 1, r.size.x - 50)
+	var l := [["fback", Loc.t("Back to the title"), Color("8f8aa8"), func(): Game.ui.on_quit.call()], ["fboard", Loc.t("Pawaboard"), Kit.VIO, func(): var id := Board.id_of(str(b.last.get("run", {}).get("tok", ""))) if won else ""; Game.ui.on_quit.call(); Game.ui.open_board(id)]]
+	if solo: l.append(["fagain", Loc.t("Start over"), Kit.SUN, _again])
+	var w := minf(270.0, (S.x - 60.0) / l.size() - 16.0); for i in l.size(): big(l[i][0], Rect2(c.x + (i - (l.size() - 1) * 0.5) * (w + 16) - w * 0.5, c.y + 146, w, 58), l[i][1], func(): if age > 1.0: l[i][3].call(), l[i][2])      # nobody shoots a button away by accident
+	Kit.text(self, Vector2(c.x, c.y + 238), Loc.t("The save of this run is gone. Your other worlds are untouched."), 16, Kit.DIM, "bold", 1, S.x - 80, 4)
+
+func _again() -> void:
+	var random: bool = int(Board.I.last.get("map", 0)) != 0; var u: Ui = Game.ui; u.on_quit.call(); Game.new_game(Asc.TOP, Worlds.new_id(random)); u.go("solo", "")

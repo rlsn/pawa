@@ -19,11 +19,9 @@ func _ready() -> void:
 	var rng := RandomNumberGenerator.new(); rng.randomize()
 	Game.hearts = int(q.hearts); Game.perks = PERKS.duplicate(); Game.drinks = {"cola": 5, "brew": 3, "rage": 2, "soup": 2}
 	for i in 2: Game.powers[i] = Power.new(Game._fix_pot(q.ps[i][0]), q.ps[i][1])
-	for id in q.ups: Game.ups[id] = int(q.ups[id])
 	Game.own = q.own.duplicate(true)
 	Game.top = w - 1; Waves.I.forget(); Floors.put(Floors.deal(Game.room_world(), w)); Waves.I.start(); Game.owed = 0
 	Game.gold = int(400 * Floors.more(f)); for i in 30: Game.add_mod(Floors.pick(rng, 2.0 + minf(f, 10.0) * 0.6), 1, true)
-	for id in Game.inv: Game.ups[id] = maxi(Game.ups.get(id, 0), f - 1)
 	Game._regrow(); Game.recompute(); Game.player.hp = Game.player.max_hp; Game.diary = []; Game.jot("start", [q.skill, w]); Game.touch(); Game.save(); Game.changed.emit()
 	print("TRY wave %d with %s. What happens is written to %s" % [w, q.skill, ProjectSettings.globalize_path(out)])
 

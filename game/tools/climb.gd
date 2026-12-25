@@ -6,13 +6,13 @@ extends SceneTree
 ## --from=<file> --lines=0,1,2 climbs with whole builds instead, printed by tools/balance.gd --show=1.
 ## --dump=1,50,100 also prints the builds themselves, for the bot scene "ramp", which takes them into the real fight. 1 is the end of the map.
 ## --deals=1 prints what every ticket would have added.
-## --ledger=1 also prints what came in, what it was spent on and which levels were free: |coins so far|paid for upgrades|left|hearts|bought|found|tickets taken
-## How somebody plays:  smart    buys whatever adds the most per coin and takes the ticket that adds the most
-##                      average  spreads coins over what is in use, and picks the best of what looks good at a glance (a third of the time wrong)
-##                      focus    puts every coin into the one module that gains the most from it, and takes mergers for it
-##                      wide     upgrades everything evenly and takes what potentials learn: more slots, more modules
-##                      odd      upgrades everything evenly and takes shots inside of shots and its own ideas
-##                      careless buys at random, for the bag as well, and takes any ticket
+## --ledger=1 also prints what came in, what it was spent on and which levels were free: |coins so far|left|hearts|tickets taken
+## How somebody plays:  smart    takes the ticket that adds the most
+##                      average  picks the best of what looks good at a glance (a third of the time wrong)
+##                      focus    takes mergers
+##                      wide     takes what potentials learn: more slots, more modules
+##                      odd      takes shots inside of shots and its own ideas
+##                      careless takes any ticket
 const LIKES := {"focus": ["merge", "cargo", "idea"], "wide": ["slot", "cast", "always", "affix", "mana"], "odd": ["cargo", "idea", "always", "cast"]}
 const HEARTS := 0.25           # of the coins go into staying alive
 var L; var F; var E; var B; var K
@@ -33,35 +33,12 @@ func both(st: Dictionary) -> float:
 func hands(st: Dictionary) -> Array:      # both of them, for the real fight
 	var l: Array = st.ps.map(func(p): return [p.pot, p.slots]); if l.size() < 2: l.append([Mods.starter_potential(true), []])
 	return l
-func price(st: Dictionary, id: String, up: int) -> int: return F.cost(id, up, st.own.get(id, []))
 func word(st: Dictionary, id: String) -> void:
-	for p in st.ps: p.grow[id] = Mods.word(id, st.ups.get(id, 0), st.own.get(id, []))
+	for p in st.ps: p.grow[id] = Mods.word(id, st.own.get(id, []))
 
-func spend(st: Dictionary, how: String) -> void:
-	## Hearts first, then upgrades until the coins run out.
+func spend(st: Dictionary) -> void:      # what is left goes into the shops, which the forecast does not see
 	var purse: float = st.gold * HEARTS
 	while purse >= 120 + 60 * st.hearts: purse -= 120 + 60 * st.hearts; st.gold -= 120 + 60 * st.hearts; st.hearts += 1
-	var use := {}
-	for p in st.ps: for s in p.slots: if s != "": use[s] = true
-	for _n in 60:
-		var can: Array = use.keys().filter(func(id): return price(st, id, st.ups.get(id, 0)) <= st.gold)
-		if can.is_empty(): return
-		var id: String = can[rng.randi() % can.size()]
-		if how == "careless" and rng.randf() < 0.5: st.gold -= price(st, id, st.ups.get(id, 0)); continue      # something else in the bag
-		if how == "focus":
-			if not st.has("main") or not use.has(st.main):      # the one that gains the most from ten upgrades
-				var now := both(st); var best := 0.0; st.main = id
-				for q in use: st.ups[q] = st.ups.get(q, 0) + 10; word(st, q); var g := both(st) / now; st.ups[q] -= 10; word(st, q); if g > best: best = g; st.main = q
-			if not st.main in can: return
-			id = st.main
-		if how in ["average", "wide", "odd"]: can.sort_custom(func(a, b): return price(st, a, st.ups.get(a, 0)) < price(st, b, st.ups.get(b, 0))); id = can[0]
-		if how == "smart":
-			var now := both(st); var best := 0.0
-			for q in can:
-				st.ups[q] = st.ups.get(q, 0) + 1; word(st, q); var g: float = (both(st) / now - 1.0) / price(st, q, st.ups[q] - 1); st.ups[q] -= 1; word(st, q)
-				if g > best: best = g; id = q
-			if best <= 0.0: return
-		st.gold -= price(st, id, st.ups.get(id, 0)); st.ups[id] = st.ups.get(id, 0) + 1; word(st, id); st.bought += 1; st.paid += price(st, id, st.ups[id] - 1)
 
 func take(st: Dictionary, k: String) -> void:
 	if k.begins_with("merge:"): var a := k.split(":"); st.own[a[1]] = st.own.get(a[1], []) + [a[2]]; word(st, a[1])
@@ -137,9 +114,9 @@ func _init() -> void:
 		var how: String = k[1]; rng.seed = hash([k[0], how, sd, arg("salt", "")]); F.clear(); var ps := []; var q: Dictionary = {} if k[2] is Array else k[2]
 		if not q.is_empty(): for z in q.ps: ps.append(Power.new(z[0], z[1]))
 		else: var pot := Mods.pot_base(k[2][1], 3); pot.cap = maxi(pot.cap, k[2][4].size()); ps.append(Power.new(pot, k[2][4]))
-		var st := {"ps": ps, "ups": {}, "own": {}, "gold": 600.0, "hearts": int(q.get("hearts", 5)), "perks": range(36).map(func(i): return "x%d" % i) + ["glass", "crit"], "mult": q.get("mult", float(arg("mult", "1"))), "bought": 0, "free": 0, "paid": 0, "took": {}, "bag": {}, "rare": 0, "now": 0.0}
+		var st := {"ps": ps, "own": {}, "gold": 600.0, "hearts": int(q.get("hearts", 5)), "perks": range(36).map(func(i): return "x%d" % i) + ["glass", "crit"], "mult": q.get("mult", float(arg("mult", "1"))), "took": {}, "bag": {}, "rare": 0, "now": 0.0}
 		var d0 := both(st); var h0: float = B.health("algorithm", 10.0); var w0 := 1.0 + 0.24 * 10.0; var f := 1; var last := []
-		if arg("dump", "") != "": print("BUILD ", JSON.stringify({"skill": "%s-%s" % [k[0], how], "f": 1, "lv": 10, "dps": d0, "ref": d0, "mult": st.mult, "hearts": st.hearts, "ps": hands(st), "ups": {}, "own": {}}))
+		if arg("dump", "") != "": print("BUILD ", JSON.stringify({"skill": "%s-%s" % [k[0], how], "f": 1, "lv": 10, "dps": d0, "ref": d0, "mult": st.mult, "hearts": st.hearts, "ps": hands(st), "own": {}}))
 		while f < top:
 			f = F.wave_at(F.FIRST) if f == 1 else f + 1; var world := "%s%s%d" % [k[0], how, sd]
 			F.put(F.deal(world, f, last)); last = F.rules
@@ -152,17 +129,16 @@ func _init() -> void:
 					var p: Dictionary = L.wave(rng, lv, 1); got += p.gold; for it in p.items: _find(st, it)
 				else: var p: Dictionary = L.boss(rng, "hoa", int(lv), false); got += p.gold; for it in p.items: _find(st, it)
 				got *= 2.0 if F.pays("cash") else 1.0; st.gold += got; st.all = st.get("all", 0.0) + got
-				if F.boss_of(w) != "": deal(st, how); spend(st, how); F.put([w, F.rules, F.gift])
+				if F.boss_of(w) != "": deal(st, how); spend(st); F.put([w, F.rules, F.gift])
 			f += F.BLOCK - 1
 			secs = 24.0
 			var v := both(st); var end: float = F.level(); var hp: float = B.health("algorithm", end); var dm: float = (1.0 + 0.24 * end) / w0; var body: float = (100.0 + 25.0 * st.hearts) / 225.0
-			var top_up: int = st.ups.values().max() if not st.ups.is_empty() else 0
-			print("CLIMB|%s|%s|%d|%d|%.2f|%.2f|%.3f|%.2f|%d|%d|%d|%d|%d" % [k[0], how, sd, f, v / d0, hp / h0, (hp / h0) / (v / d0), dm / body, top_up, st.own.values().reduce(func(a, q): return a + q.size(), 0), st.ps.reduce(func(a, p): return a + p.pot.get("up", 0), 0), st.rare, st.bought])
-			if arg("ledger", "") != "": print("LEDGER|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%s" % [k[0], how, sd, f, st.get("all", 0.0), st.paid, st.gold, st.hearts, st.bought, st.free, JSON.stringify(st.took)])
-			if arg("dump", "") != "" and (str(f) in arg("dump", "").split(",")): print("BUILD ", JSON.stringify({"skill": "%s-%s" % [k[0], how], "f": f, "lv": 10, "dps": v, "ref": d0, "mult": st.mult, "hearts": st.hearts, "ps": hands(st), "ups": st.ups, "own": st.own}))
+			print("CLIMB|%s|%s|%d|%d|%.2f|%.2f|%.3f|%.2f|%d|%d|%d" % [k[0], how, sd, f, v / d0, hp / h0, (hp / h0) / (v / d0), dm / body, st.own.values().reduce(func(a, q): return a + q.size(), 0), st.ps.reduce(func(a, p): return a + p.pot.get("up", 0), 0), st.rare])
+			if arg("ledger", "") != "": print("LEDGER|%s|%s|%d|%d|%d|%d|%d|%s" % [k[0], how, sd, f, st.get("all", 0.0), st.gold, st.hearts, JSON.stringify(st.took)])
+			if arg("dump", "") != "" and (str(f) in arg("dump", "").split(",")): print("BUILD ", JSON.stringify({"skill": "%s-%s" % [k[0], how], "f": f, "lv": 10, "dps": v, "ref": d0, "mult": st.mult, "hearts": st.hearts, "ps": hands(st), "own": st.own}))
 	F.clear(); quit()
 
 func _find(st: Dictionary, it) -> void:
 	if it is String and it.begins_with("m:"):
-		var id: String = it.substr(2); st.bag[id] = true; if st.ps.any(func(p): return id in p.slots) and st.ups.get(id, 0) < F.n - 1: st.free += F.n - 1 - st.ups.get(id, 0); st.ups[id] = F.n - 1; word(st, id)
+		var id: String = it.substr(2); st.bag[id] = true
 	elif it is String and it == "heart": st.hearts += 1

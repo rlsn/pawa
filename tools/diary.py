@@ -40,7 +40,7 @@ def main(files):
     if not days:
         sys.exit("no diary in there")
     offered, taken, think, first = collections.Counter(), collections.Counter(), [], 0
-    deaths, killers, played, bosses, lifts, ups, ideas = collections.Counter(), collections.Counter(), collections.Counter(), collections.defaultdict(list), [], 0, []
+    deaths, killers, played, bosses, lifts, ideas = collections.Counter(), collections.Counter(), collections.Counter(), collections.defaultdict(list), [], []
     for d in days:
         last = None
         for t, wave, what, *a in d:
@@ -61,8 +61,6 @@ def main(files):
                 bosses[floor].append(a[1])
             elif what == "lift":
                 lifts.append((t, a[0]))
-            elif what == "upgrade":
-                ups += 1
             elif what == "idea":
                 ideas.append(a)
     print(f"{len(days)} runs, {sum(played.values()) / 60:.0f} minutes")
@@ -71,7 +69,7 @@ def main(files):
         print(f"\nChoices: {n}. Thought about for {statistics.median(think)} s in the middle, {sum(s < 3 for s in think) / n:.0%} in under 3 s. The leftmost was taken {first / n:.0%} of the time.")
         for k, m in offered.most_common():
             print(f"  {k:20} on offer {m:4}, taken {taken[k] / m:5.0%}")
-    print(f"\nUpgrades bought: {ups}. Own ideas: {len(ideas)} {[' into '.join(reversed(i)) for i in ideas[:8]]}")
+    print(f"\nOwn ideas: {len(ideas)} {[' into '.join(reversed(i)) for i in ideas[:8]]}")
     print("\n   up to\n wave  minutes  deaths  per hour  bosses  seconds a boss")
     for f in sorted(set(played) | set(deaths) | set(bosses)):
         m = played[f] / 60

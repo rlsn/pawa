@@ -3,8 +3,7 @@ class_name Floors
 ## changes until THE ALGORITHM falls. Ascension 10 has no end: wave after wave, each in another place, a boss every BLOCK waves, and the level rises
 ## with every wave (level). world/waves.gd plays it. Everything that grows further than the map does lives here, the rest of the game only asks.
 ##
-## Three things grow on the way, each for a different reason:
-##   levels    a module does UP more for every upgrade (Mods.UP). Bought with coins, so there is always a next step.
+## Two things grow on the way, each for a different reason:
 ##   mergers   bosses offer to build a modifier into a module for good, and later whole shots. It takes no slot, but half its mana is still paid.
 ##   cores     mana for all of that, but also more slots, more modules at once and what comes free with every cast. The other thing a boss can offer.
 ## Health follows a power of the level, and the power itself rises, see ramp().
@@ -20,8 +19,8 @@ const BLOCK := 5                  # waves from one boss to the next
 const START := 1.0                # the level of the first wave, counted from 0 like all of them
 const PACE := 0.25                # how much the second one adds
 const HASTE := 0.0035             # and every wave adds more than the one before, because builds grow by multiplying (tools/climb.gd). The boss of wave 30 is about as tough as the last one on the map
-const EASY := 0.8                 # how health grows with the level from there on, see ramp()
-const RISE := 0.8
+const EASY := 0.05                # how health grows with the level from there on, see ramp()
+const RISE := 0.42
 const POWER := 8.0
 const VENTURE := 5                # from this strength on, the last boss always brings a partner
 
@@ -139,7 +138,7 @@ static func arm(deck: Array, sd: int, elite: bool) -> Dictionary:
 	for id in deck:
 		if not id is String or id == "" or out.has(id) or not Mods.is_shot(Mods.get_mod(id)): continue
 		var own := []; for q in _mix(r, PARTS.duplicate()): if own.size() < k and Mods.can_merge(id, q): own.append(q)
-		if not own.is_empty(): out[id] = Mods.word(id, 0, own)
+		if not own.is_empty(): out[id] = Mods.word(id, own)
 	return out
 
 static func partner(boss: String, sd: int) -> String:
@@ -228,7 +227,7 @@ static func with(powers: Array, grown: Dictionary, k: String) -> float:
 	for i in powers.size(): powers[i].pot = was[i][0]; powers[i].grow = was[i][1]
 	return v
 const LOSS := 0.92           # what costs more damage than this is a trap when it is for good
-const DOES := ["home", "pierce", "chain", "split", "bounce", "steal", "el", "tr", "size", "kb"]      # what no forecast counts
+const DOES := ["home", "pierce", "hop", "chain", "split", "bounce", "steal", "el", "tr", "size", "kb"]      # what no forecast counts
 const SURE := {Mods.F_CRITWET: Mods.WET, Mods.F_CRITBURN: Mods.FIRE, Mods.F_CRITOIL: Mods.OIL, Mods.F_CRITTOX: Mods.TOX, Mods.F_CRITICE: Mods.ICE}      # crits that need somebody to set them up
 static func _good(v: float, m: Dictionary, powers: Array) -> bool:
 	if v < LOSS: return false
@@ -292,9 +291,3 @@ static func mature(rng: RandomNumberGenerator, p: Dictionary, f := n) -> Diction
 		var what := lesson(rng) if rng.randf() < 0.3 else "mana"
 		Mods.learn(p, "mana" if what.begins_with("always") and what.get_slice(":", 1) in Mods.gifts(p) else what)
 	return p
-
-static func cost(id: String, up: int, own: Array = []) -> int:
-	## Coins for the next upgrade of a module. Half of what it is worth, together with the shots that were built into it, for they grow as well. Times the step
-	## (and more on a high Ascension, see Game.up_cost).
-	return int(own.reduce(func(v, k): return v + (worth(k) if Mods.is_shot(Mods.get_mod(k)) else 0), worth(id)) * 0.5 * (up + 1))
-static func worth(id: String) -> int: return Mods.RARITY_PRICE[Mods.get_mod(id).rar]

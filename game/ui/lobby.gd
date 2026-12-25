@@ -106,6 +106,7 @@ func _levels(r: Rect2, k: float) -> void:
 	var y := r.position.y + 80.0; var rh := minf((r.end.y - y) / Asc.TOP, 38.0)
 	if level == 0: Kit.text(m, Vector2(r.position.x, y + 14), Loc.t("The world as it comes. Each level adds a rule and keeps those before it."), 14, Color(Kit.DIM, k), "body", 0, r.size.x)
 	if level == 0: y += 24.0; rh = minf((r.end.y - y) / Asc.TOP, 38.0)
+	if level == Asc.TOP: Kit.text(m, Vector2(r.position.x, y + 14), Loc.t("Your name and final build go on the public Pawaboard at the end. See the settings.") if Game.settings.board else Loc.t("Your runs stay off the Pawaboard. You can change that in the settings."), 14, Color(Kit.SUN, k), "body", 0, r.size.x); y += 24.0; rh = minf((r.end.y - y) / Asc.TOP, 38.0)
 	var one := rh < 14.0; if one: rh = 24.0      # no room for the whole list: only what the chosen level adds
 	for i in Asc.TOP:
 		if one and i != maxi(level, 1) - 1: continue

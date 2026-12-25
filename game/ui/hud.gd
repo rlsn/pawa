@@ -110,7 +110,7 @@ func _beside(cam: Camera3D, S: Vector2, p: Player) -> void:
 	_world_marks(cam, S); S.x -= Game.ui.build.dock_w(); _vitals(S, p); S.x = maxf(S.x - Game.ui.build.why_w(), 330.0); var wide := S.x > 800.0
 	if wide or (not Game.boss and S.x > 380.0): _radar(Vector2(S.x - 122, 124), 92.0, p)
 	if Game.boss: _boss_bar(Vector2(S.x - (226.0 if wide else 0.0), S.y))
-	var top := _party(40.0 if Game.boss == null and not Game.practice else (212.0 if Game.practice else 130.0)); _prompt(S, p)
+	var mine: Rect2 = Game.ui.build.perks_box(); var top := _party(mine.end.y + 8.0 if mine.size.y > 0.0 else (40.0 if Game.boss == null and not Game.practice else (212.0 if Game.practice else 130.0))); _prompt(S, p)      # your perks, then your friends
 	if p.down: _down(S, p)
 	_toasts(S, top); _hurt_from(size, p)
 
@@ -164,19 +164,26 @@ func _mood(i: int) -> Array:
 	if q.k != "" and q.t < 0.9: return [Loc.t(TROUBLE[q.k][0]), TROUBLE[q.k][1]]
 	return []
 
+var _tells := [[0, {}], [0, {}]]      # what Why says about each power. Asked again when a module moves, not whenever a drink wears off
+func _told(i: int, pw: Power) -> Dictionary:
+	var k := hash([pw.slots, pw.other, pw.pot, pw.grow, pw.tidy]); if _tells[i][0] != k: _tells[i] = [k, Why.look(pw)]
+	return _tells[i][1]
+
 func _power(i: int, o: Vector2, pw: Power) -> void:
 	var w := 320.0; Kit.box(self, Rect2(o, Vector2(w, 64)), Kit.PLATE, Color(0, 0, 0, 0), 0, 12)
 	var hot := pw.wait_cast > 0.0 and Game.player.fire_t < 0.2; var m := Rect2(o + Vector2(12, 11), Vector2(28, 42))
 	Kit.box(self, m, Color(1, 1, 1, 0.92), Color(0, 0, 0, 0), 0, 13); Kit.box(self, Rect2(o + Vector2(16 if i == 0 else 27, 15), Vector2(9, 15)), Kit.HOT if hot else Kit.INK, Color(0, 0, 0, 0), 0, 4)
-	var ids := []; var next: int = pw.deck[0] if not pw.deck.is_empty() else -1
+	var ids := []; var up := pw.upcoming(); var told := _told(i, pw)
 	for s in pw.slots.size(): if pw.slots[s] != "": ids.append(s)
 	var sz := minf(30.0, (w - 66.0) / maxf(ids.size(), 1) - 3.0); var x := o.x + 52
 	for s in ids:
-		var r := Rect2(x, o.y + 8 + (30 - sz) * 0.5, sz, sz); var md := Mods.get_mod(pw.slots[s]); var nx: bool = s == next and (pw.tidy or not pw.pot.shuffle) and md.type != Mods.T.PASSIVE
-		Kit.box(self, r, Mods.TYPE_COLOR[md.type].darkened(0.62), Color.WHITE if nx else Color(0, 0, 0, 0), 2, 7); draw_texture_rect(Icons.tex(pw.slots[s]), r.grow(-3), false, Color(1, 1, 1, 1.0 if pw.wait_rech <= 0.0 else 0.45)); x += sz + 3
+		var r := Rect2(x, o.y + 8 + (30 - sz) * 0.5, sz, sz); var md := Mods.get_mod(pw.slots[s]); var nx: bool = s in up[1]; var st: Dictionary = told.get(s, {}); var idle: bool = not st.is_empty() and st.st == Why.NOT and not nx      # framed: what the next cast draws. Faded: what does nothing where it is
+		Kit.box(self, r, Mods.TYPE_COLOR[md.type].darkened(0.62), Color.WHITE if nx else Color(0, 0, 0, 0), 2, 7); draw_texture_rect(Icons.tex(pw.slots[s]), r.grow(-3), false, Color(1, 1, 1, (1.0 if pw.wait_rech <= 0.0 else 0.45) * (0.3 if idle else 1.0)))
+		if WhyUi.copied(st): WhyUi.badge(self, r.position + Vector2(sz - 2, 2), 0.6)      # it never gets a turn, and is played all the same
+		x += sz + 3
 	if ids.is_empty(): Kit.text(self, o + Vector2(54, 32), Loc.f("Empty. Press {0} to fit modules", [Game.key_name("build")]), 16, Color.WHITE, "bold", 0, w - 70)
 	# the mark on the mana bar is what the next cast costs: below it, the bar is red
-	var b := Rect2(o + Vector2(52, 44), Vector2(w - 66, 11)); Kit.box(self, b, Color(1, 1, 1, 0.15), Color(0, 0, 0, 0), 0, 5); var f := clampf(pw.mana / pw.pot.mana, 0.0, 1.0); var cost := pw.next_cost(); var enough: bool = pw.mana >= cost if cost > 0.0 else f > 0.2
+	var b := Rect2(o + Vector2(52, 44), Vector2(w - 66, 11)); Kit.box(self, b, Color(1, 1, 1, 0.15), Color(0, 0, 0, 0), 0, 5); var f := clampf(pw.mana / pw.pot.mana, 0.0, 1.0); var cost: float = up[0]; var enough: bool = pw.mana >= cost if cost > 0.0 else f > 0.2
 	if f > 0.02: Kit.box(self, Rect2(b.position, Vector2(maxf(b.size.x * f, 11), 11)), Color("4d9dff") if enough else Kit.RED, Color(0, 0, 0, 0), 0, 5)
 	if cost > 0.0: var tx := b.position.x + b.size.x * minf(cost / pw.pot.mana, 1.0); draw_line(Vector2(tx, b.position.y - 3), Vector2(tx, b.end.y + 3), Kit.INK, 5.0); draw_line(Vector2(tx, b.position.y - 2), Vector2(tx, b.end.y + 2), Color.WHITE, 2.5)
 	var mood := _mood(i); if not mood.is_empty(): var mw := Kit.width(mood[0], 14, "bold") + 18.0; Kit.box(self, Rect2(o.x + w - mw - 8, o.y - 9, mw, 21), Kit.INK, Kit.q(mood[1]), 2, 7); Kit.text(self, Vector2(o.x + w - 8 - mw * 0.5, o.y + 6), mood[0], 14, mood[1], "bold", 1)
@@ -205,8 +212,10 @@ func _down(S: Vector2, p: Player) -> void:
 	if pal:
 		Kit.text(self, c + Vector2(0, 28), Loc.f("{0} is helping you up", [pal.pname]), 20, Rescue.C, "bold", 1, S.x - 80, 6)
 		draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, PI * 1.5, 40, Color(1, 1, 1, 0.25), 5.0, true); draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, -PI * 0.5 + TAU * clampf(p.rig.helped, 0.01, 1.0), 40, Rescue.C, 7.0, true); return
-	Kit.text(self, c + Vector2(0, 28), Loc.f("A teammate can pick you up. {0} calls for help.", [Game.key_name("ping")]) if not Game.puppets.is_empty() else Loc.t("Your coins and modules are safe"), 20, Color.WHITE, "bold", 1, S.x - 80, 6)
-	if Floors.endless(): Kit.text(self, c + Vector2(0, 62), Loc.t("You get up when the wave is over."), 18, Kit.SUN, "bold", 1, S.x - 80, 6); return
+	Kit.text(self, c + Vector2(0, 28), Loc.f("A teammate can pick you up. {0} calls for help.", [Game.key_name("ping")]) if not Game.puppets.is_empty() else (Loc.t("Your coins and modules are safe") if not Floors.endless() else Loc.t("That was your one life.")), 20, Color.WHITE, "bold", 1, S.x - 80, 6)
+	if Floors.endless():
+		if not Game.players().all(func(q): return q.down): Kit.text(self, c + Vector2(0, 62), Loc.t("You get up when the others finish the wave. If they fall too, the run is over."), 18, Kit.SUN, "bold", 1, S.x - 80, 6)
+		return
 	draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, -PI * 0.5 + TAU * clampf(p.dead_t / p.dead_max, 0, 1), 32, Kit.SUN, 5.0, true); Kit.text(self, c + Vector2(0, 95), "%d" % ceili(p.dead_t), 26, Color.WHITE, "num", 1, 0.0, 6)
 
 # ------------------------------------------------------------------ the world
@@ -394,10 +403,9 @@ var sign_t := 9.0              # since the last wave was announced
 func wave_in(w: Dictionary, news: bool) -> void:
 	## Where we are now. The first of five waves says what is different about them, once.
 	sign_t = 0.0; ban = {}
-	if w.lost: Game.toast(Loc.t("Everybody was down, so the wave is lost"), Color("ff8a9a"), "skull", Loc.f("Back to wave {0}. You keep everything you have.", [Floors.wave]))
-	var rule := Asc.now(); if news and not w.lost and rule > 0 and rule * Floors.BLOCK == Floors.wave - 1: Game.toast(Loc.t(Asc.RULES[rule - 1][0]), Asc.color(rule), "skull", Loc.t(Asc.RULES[rule - 1][1]))      # there are nine of them
-	if news and not w.lost: for k in Floors.rules + [Floors.gift]: var u: Array = Floors.RULES.get(k, Floors.GIFTS.get(k, [])); if not u.is_empty(): Game.toast(Loc.t(u[0]), Kit.SUN if Floors.GIFTS.has(k) else Kit.HOT, u[2], Loc.t(u[1]))
-	if w.ph == "rest" and not w.lost: var next := Floors.boss_of(Floors.first(Floors.wave) + Floors.BLOCK - 1); var sl := Floors.seals(next); if not sl.is_empty(): Game.toast(Loc.f("Next boss: {0}", [Loc.t(Geo.BOSS_NAME[next])]), Color("ffd86a"), Floors.SEALS[sl[0]][2], Loc.f("Seals: {0}", [", ".join(sl.map(func(k): return Loc.t(Floors.SEALS[k][0])))]))
+	var rule := Asc.now(); if news and rule > 0 and rule * Floors.BLOCK == Floors.wave - 1: Game.toast(Loc.t(Asc.RULES[rule - 1][0]), Asc.color(rule), "skull", Loc.t(Asc.RULES[rule - 1][1]))      # there are nine of them
+	if news: for k in Floors.rules + [Floors.gift]: var u: Array = Floors.RULES.get(k, Floors.GIFTS.get(k, [])); if not u.is_empty(): Game.toast(Loc.t(u[0]), Kit.SUN if Floors.GIFTS.has(k) else Kit.HOT, u[2], Loc.t(u[1]))
+	if w.ph == "rest": var next := Floors.boss_of(Floors.first(Floors.wave) + Floors.BLOCK - 1); var sl := Floors.seals(next); if not sl.is_empty(): Game.toast(Loc.f("Next boss: {0}", [Loc.t(Geo.BOSS_NAME[next])]), Color("ffd86a"), Floors.SEALS[sl[0]][2], Loc.f("Seals: {0}", [", ".join(sl.map(func(k): return Loc.t(Floors.SEALS[k][0])))]))
 func wave_out() -> void: Sfx.play("pickup_rare", -2.0)
 
 func _wave_sign(S: Vector2) -> void:

@@ -140,7 +140,7 @@ var dry := 999.0               # kills since the last module; the very first kil
 func kill(e: Enemy, by: int) -> void:
 	if e.dead or e.is_dummy(): return
 	e.dead = true
-	var got := Loot.boss(rng, e.type, Floors.lv(Geo.arena(e.type).b), Game.sig_left(e.type)) if e.boss else Loot.enemy(rng, e.def, e.level, e.elite, e.deck, dry)
+	var got := Loot.boss(rng, e.type, Floors.lv(Geo.arena(e.type).b), Game.sig_left(e.type) and rng.randf() < Loot.sig_chance) if e.boss else Loot.enemy(rng, e.def, e.level, e.elite, e.deck, dry)
 	if Game.practice: got = {"items": [], "gold": 0, "module": false}
 	var wx := Weather.I.at(e.global_position); var items: Array = got.items; var gold := int(got.gold * wx.get("gold", 1.0) * (1.0 if e.boss else EnemyDB.heft("gold", e.type, e.level, e.home))) * (2 if e.restored else 1)
 	if not e.boss: gold = ceili(gold * Floors.gold() * (1.5 if e.elite >= 0 and Floors.on("elite") else 1.0))

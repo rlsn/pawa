@@ -201,6 +201,13 @@ static func core(c: CanvasItem, r: Rect2, p: Dictionary, a := 1.0) -> void:
 	var s := minf(r.size.x, r.size.y); var m := r.get_center(); c.draw_texture_rect(Icons.tex(Icons.pot(p)), Rect2(m - Vector2(s, s) * 0.5 - Vector2(2, 2), Vector2(s, s)).grow(-s * 0.13), false, Color(1, 1, 1, a))
 	var t := str(p.cap); var w := 11.0 + 8.0 * t.length(); var b := Rect2(r.end - Vector2(w - 1, 17), Vector2(w, 18)); box(c, b, Color(INK, a), Color(0, 0, 0, 0), 0, 6); text(c, Vector2(b.get_center().x, b.end.y - 4), t, 13, Color(1, 1, 1, a), "num", 1)
 
+static func stats(c: CanvasItem, p: Vector2, list: Array, room: float, size := 15) -> Array:
+	## Numbers of a potential in one line, each behind its icon: [attribute, text, colour]. As large as there is room for. p is the baseline-left. Returns where each one is.
+	var gap := 12.0; while size > 10 and list.reduce(func(n, q): return n + size * 1.15 + 4.0 + width(q[1], size, "num") + gap, -gap) > room: size -= 1; gap = maxf(gap - 1.0, 7.0)
+	var out := []; var x := p.x; var s := size * 1.15
+	for q in list: c.draw_texture_rect(Icons.tex("a_" + q[0]), Rect2(x, p.y - size * 0.36 - s * 0.5, s, s), false, Color(1, 1, 1, q[2].a)); var w := s + 4.0 + text(c, Vector2(x + s + 4.0, p.y), q[1], size, q[2], "num"); out.append(Rect2(x - 3, p.y - size - 5.0, w + 6, size + 12.0)); x += w + gap
+	return out
+
 static func num(v: float) -> String:
 	## Damage and health up there have more digits than anybody reads.
 	if absf(v) < 1e5: return str(int(v))
@@ -210,10 +217,9 @@ static func num(v: float) -> String:
 	return ("%.0f" if absf(v) >= 100.0 else ("%.1f" if absf(v) >= 10.0 else "%.2f")) % v + u[i]
 
 static func grown(c: CanvasItem, r: Rect2, word: String) -> void:
-	## On top of a module that is no longer as it was found: how often it was upgraded, and a dot for everything merged into it.
-	if word == "" or not ("+" in word or "~" in word): return
+	## On top of a module that is no longer as it was found: a dot for everything merged into it.
+	if not "~" in word: return
 	var m := Mods.get_mod(word); if m.is_empty(): return
-	if m.up > 0: var t := "+%d" % m.up; var w := width(t, 11, "num") + 7.0; box(c, Rect2(r.position - Vector2(3, 3), Vector2(w, 16)), MINT, INK, 2, 5); text(c, r.position + Vector2(w * 0.5 - 3.0, 9), t, 11, INK, "num", 1)
 	for i in mini(m.own_ids.size(), 6): var p := Vector2(r.position.x + 6 + i * 7.5, r.end.y - 4); c.draw_circle(p, 4.6, INK, true, -1, true); c.draw_circle(p, 3.1, RARITY(m.own_ids[i]), true, -1, true)
 static func RARITY(id: String) -> Color: return Mods.RARITY_COLOR[Mods.get_mod(id).rar]
 

@@ -6,13 +6,13 @@ static func say(pw: Power, w: Array) -> String:
 	## One reason in plain words.
 	var c: String = w[0]; var a := []
 	var name := func(i) -> String: return Loc.t(Mods.get_mod(pw.slots[int(i)]).name) if int(i) >= 0 and int(i) < pw.slots.size() and pw.slots[int(i)] != "" else "?"
-	var sec := func(v) -> String: return "%.2f" % absf(v)
 	match c:
 		"mana", "mana_never", "mana_big", "mana_group", "mana_never_group", "mana_big_group", "many_plays", "copies": a = w.slice(1).map(func(v): return roundi(v))
-		"cond", "cut", "load", "div_one", "copies_one": a = [name.call(w[1])]
+		"cond", "cut", "load", "div_one", "copies_one", "copied", "copied_only": a = [name.call(w[1])]
+		"lent", "lent_only": a = [Loc.t(Mods.get_mod(w[1]).name)]
 		"cond_some": a = [w[1], name.call(w[2])]
 		"times": a = [w[1], name.call(w[2])]
-		"floor": a = w.slice(1).map(sec)
+		"late_part": a = [w[1]]
 		"less", "crowd": a = [maxi(roundi(absf(w[1])), 1)]
 		"more": a = [maxi(roundi(w[1]), 1), maxi(roundi(w[2]), 1)]
 		"some": a = [w[1], say(pw, w[2])]
@@ -60,6 +60,13 @@ static func mark(c: CanvasItem, p: Vector2, st: int, k := 1.0) -> void:
 		WAIT: for x in [-3.8, 0.0, 3.8]: c.draw_circle(p + Vector2(x, 0) * k, 1.5 * k, Kit.INK, true, -1, true)
 		_: for q in [1.0, -1.0]: c.draw_line(p - Vector2(3.4, 3.4 * q) * k, p + Vector2(3.4, 3.4 * q) * k, Kit.INK, 2.6 * k, true)
 
+const COPY := Color("d9b8ff")
+static func copied(d: Dictionary) -> bool: return not d.is_empty() and d.why[0][0] in ["copied_only", "lent_only"]
+static func badge(c: CanvasItem, p: Vector2, k := 1.0) -> void:
+	## Two sheets, one behind the other: this one is only played as a copy.
+	c.draw_circle(p, 9.0 * k, Kit.INK, true, -1, true); c.draw_circle(p, 7.2 * k, COPY, true, -1, true)
+	c.draw_rect(Rect2(p + Vector2(-4.2, -4.4) * k, Vector2(5.4, 6.4) * k), Kit.INK, false, 1.4 * k, true); c.draw_rect(Rect2(p + Vector2(-1.2, -2.0) * k, Vector2(5.4, 6.4) * k), Kit.INK)
+
 static func secs(v: float) -> String: return str(roundi(v)) if v >= 10.0 else "%.1f" % v
 
 static func head(pw: Power) -> Array:
@@ -98,13 +105,13 @@ static func card(c: CanvasItem, o: Vector2, pw: Power, d: Dictionary, w: float) 
 
 static func panel(c: CanvasItem, r: Rect2, pw: Power, i: int, ch: Array, page := 0) -> Array:
 	## Behind the number: what is lost, why, and which modules it concerns. Only as tall as what there is to say. Returns its place and that of the button to the other page.
-	var x := r.position.x + 24.0; var w := r.size.x - 42.0; var rows := _rule_rows(c, x, w) if page == 1 else _rows(c, x, w, pw, ch)
+	var x := r.position.x + 24.0; var w := r.size.x - 42.0; var rows := _rule_rows(c, x, w, page) if page > 0 else _rows(c, x, w, pw, ch)
 	var most := r.size.y - 48.0 - 46.0; var h := 0.0; var n := 0
 	for q in rows:
 		if h + q[0] > most: break
 		h += q[0]; n += 1
 	var box := Rect2(r.position, Vector2(r.size.x, h + 94.0)); Kit.plate(c, box, Kit.VIO, Color(Kit.INK, 0.94), 12)
-	Kit.key(c, Vector2(x, box.position.y + 25), "LMB" if i == 0 else "RMB"); Kit.text(c, Vector2(x + 30, box.position.y + 32), Loc.t("Behind the number") if page == 0 else Loc.t("How casting works"), 19, Color.WHITE, "head", 0, w - 30)
+	Kit.key(c, Vector2(x, box.position.y + 25), "LMB" if i == 0 else "RMB"); Kit.text(c, Vector2(x + 30, box.position.y + 32), Loc.t("Behind the number") if page == 0 else Loc.t("How casting works" if page == 1 else "Triggers and damage"), 19, Color.WHITE, "head", 0, w - 30)
 	var y := box.position.y + 48.0
 	for q in rows.slice(0, n): q[1].call(y); y += q[0]
 	return [box, Rect2(x - 6, box.end.y - 40.0, w + 12, 30)]
@@ -138,10 +145,11 @@ static func _rows(c: CanvasItem, x: float, w: float, pw: Power, ch: Array) -> Ar
 	return out
 
 ## Each rule with a small row of modules that shows it: [rule, modules, first and last one the line joins].
-const SHOWN := [["mod", ["dmg", "spark", "spark"], 0, 1], ["multi", ["x2", "spark", "nail"], 0, 2], ["cycle", ["spark", "nail", "ball"], 0, 2], ["copy", ["dup2", "fire", "nail"], 0, 1], ["mana", ["spark_t", "fire", "nail"], 0, 1]]
-static func _rule_rows(c: CanvasItem, x: float, w: float) -> Array:
+const SHOWN := [["mod", ["dmg", "spark", "spark"], 0, 1], ["multi", ["x2", "spark", "nail"], 0, 2], ["cycle", ["spark", "nail", "ball"], 0, 2], ["copy", ["dup2", "fire", "nail"], 0, 1], ["mana", ["spark_t", "fire", "nail"], 0, 1], ["trig", ["spark_t", "fire", "nail"], 0, 1], ["boost", ["steal", "lag", "spark"], 0, 2]]
+const PAGE := 5                  # so many fit on the first page
+static func _rule_rows(c: CanvasItem, x: float, w: float, page: int) -> Array:
 	var out := []
-	for q in SHOWN:
+	for q in SHOWN.slice(0, PAGE) if page == 1 else SHOWN.slice(PAGE):
 		var rule: Array = Why.RULES.filter(func(u): return u[0] == q[0])[0]; var s := Loc.t(rule[2]); var tx := 122.0
 		out.append([maxf(Kit.wrap_h(s, w - tx, 14, "bold") + 24.0, 62.0) + 8.0, func(y: float) -> void:
 			for k in 3: Kit.tile(c, Rect2(x + k * 36, y + 2, 32, 32), q[1][k], 0.0, 1.0 if k >= mini(q[2], q[3]) and k <= maxi(q[2], q[3]) else 0.4)

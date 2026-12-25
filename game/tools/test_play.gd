@@ -151,7 +151,8 @@ func s_editor() -> void:
 	var small := Mods.starter_potential(true); p.set_slots(["dmg", "x2", "spark", "spark", "spark"]); Game.pots = [small]; var was := p.pot; Game.touch(); b.mouse = pos.call("slot", [0, 0]); await wait(0.1); await tap.call(pos.call("pot", 0)); check("U3 a smaller core asks first", is_same(p.pot, was)); await tap.call(pos.call("pot", 0)); check("U3 then swaps, spilling two", is_same(p.pot, small) and Game.inv.get("spark", 0) == 2); Game.pots.append(Mods.starter_potential(false)); b.undo(); check("U3 undo restores core and order, keeps new loot", is_same(p.pot, was) and p.slots == ["dmg", "x2", "spark", "spark", "spark"] and Game.pots.size() == 2 and not Game.inv.has("spark"))
 	# your perks
 	Game.perks = ["block", "hotshoe"]; Game.touch(); await wait(0.1); b.mouse = pos.call("mine", "hotshoe"); b.still = 0.0; await wait(0.1); check("your perks are on the page and explain themselves", b.areas.filter(func(a): return a[1] == "mine").size() == 2 and b.tip.get("perk", "") == "hotshoe")
-	await tap.call(b.mouse); check("a click does not take them away", Game.perks == ["block", "hotshoe"]); var bag: int = Game.inv.get("spark", 0); await pull.call(pos.call("slot", [0, 4]), pos.call("mine", "block")); check("a module let go on them lands in the bag", Game.inv.get("spark", 0) == bag + 1); b.undo(); Game.perks = []; Game.touch()
+	await tap.call(b.mouse); check("a click does not take them away", Game.perks == ["block", "hotshoe"]); var bag: int = Game.inv.get("spark", 0); await pull.call(pos.call("slot", [0, 4]), pos.call("mine", "block")); check("a module let go on them stays where it was", Game.inv.get("spark", 0) == bag and p.slots[4] == "spark")
+	var box := b.perks_box(); check("they are in the upper left, over the cards of friends", box.end.x < 330.0 and box.position.y < 60.0 and b.areas.filter(func(a): return a[1] == "mine").all(func(a): return box.encloses(a[0]))); Game.ui.close_all(); await wait(0.1); check("and only while you build", b.perks_box().size.y == 0.0); Game.ui.open_build(); await wait(0.4); Game.perks = []; Game.touch()
 	# whole casts, and making room with Alt
 	var alt := func(down: bool) -> void: var e := InputEventKey.new(); e.keycode = KEY_ALT; e.physical_keycode = KEY_ALT; e.pressed = down; Input.parse_input_event(e); await wait(0.06)
 	var o: Power = Game.powers[1]; var pp := p.pot; var op := o.pot; var row := func(a: Array, c: Array) -> void: b.drag = {}; p.pot = {"cap": 8}.merged(pp); p.set_slots(a); o.pot = {"cap": 6}.merged(op); o.set_slots(c); b.undos.clear(); Game.inv = {"fire": 1}; Game.touch(); b.mouse = Vector2(300, 300); await wait(0.1)
@@ -187,6 +188,33 @@ func s_editor() -> void:
 	calm(); _fresh(); Game.inv = {}; Game.tut = {}; Game.touch(); check("U1 no lesson without its modules", b.coach() == ""); _fresh(); Game.touch()
 
 # ------------------------------------------------------------------ runs, rescues, payments
+	Game.ui.open_build(); await wait(0.4); await _bag(b, pos, tap, pull)
+
+func _bag(b: BuildUi, pos: Callable, tap: Callable, pull: Callable) -> void:
+	## Thirty-six places, one for each copy, shared by modules and spare potentials. And looking for something in it.
+	var had := [Game.inv, Game.pots, Game.powers[0].slots.duplicate()]; var p: Power = Game.powers[0]; var n := func(kind: String) -> int: return b.areas.filter(func(a): return a[1] == kind).size()
+	var type := func(t: String) -> void:
+		for c in t: var e := InputEventKey.new(); e.unicode = c.unicode_at(0); e.keycode = OS.find_keycode_from_string(c.to_upper()); e.physical_keycode = e.keycode; e.pressed = true; Input.parse_input_event(e); await wait(0.03)
+		await wait(0.08)
+	var hit := func(k: Key) -> void: for down in [true, false]: var e := InputEventKey.new(); e.keycode = k; e.physical_keycode = k; e.pressed = down; Input.parse_input_event(e); await wait(0.06)
+	Game.inv = {"dmg": 3, "boom": 1, "home": 1}; Game.pots = [Mods.pot_base(4, 2), Mods.pot_base(0, 4)]; b.filter = -1; Game.touch(); await wait(0.1)
+	check("K1 every copy has its own place, potentials lie with them", n.call("inv") == 5 and n.call("pot") == 2 and Game.bag_used() == 7); await tap.call(pos.call("filter", BuildUi.CORES)); check("K1 and have a filter of their own", b.filter == BuildUi.CORES and n.call("inv") == 0 and n.call("pot") == 2); await tap.call(pos.call("filter", -1))
+	# looking for something
+	await tap.call(pos.call("lens")); check("K2 the lens opens the field, and keys are letters now", b.seek.visible and b.seek.has_focus() and not P.has_control()); await type.call("homing"); check("K2 typed by hand (%s): one left" % b.seek.text, b.seek.text == "homing" and n.call("inv") == 1 and n.call("pot") == 0 and pos.call("inv", "home").x > 0.0 and b.visible)
+	b.seek.text = "explod"; await wait(0.1); check("K2 what it does counts as well", n.call("inv") == 1 and pos.call("inv", "boom").x > 0.0); b.seek.text = "rapid"; await wait(0.1); check("K2 so do potentials", n.call("pot") == 1 and n.call("inv") == 0); b.seek.text = "zzz"; await wait(0.1); check("K2 nothing at all", n.call("inv") + n.call("pot") == 0)
+	b.seek.text = "dmg".replace("dmg", "protein"); await hit.call(KEY_ENTER); check("K2 Enter keeps the words and gives the keys back", b.seek.on and not b.seek.has_focus() and P.has_control() and n.call("inv") == 3); await hit.call(KEY_ESCAPE); check("K2 Escape ends the search, not the page", not b.seek.on and b.visible and n.call("inv") == 5)
+	# full
+	p.set_slots(["spark", "spark"]); Game.inv = {"dmg": 34}; Game.touch(); await wait(0.1); check("K3 all thirty-six fit on the page", n.call("inv") == 34 and n.call("pot") == 2 and b.maxs < 1.0 and not Game.bag_fits())
+	await tap.call(pos.call("slot", [0, 0])); check("K3 nothing goes into a full bag", p.slots[0] == "spark" and not Game.inv.has("spark")); await pull.call(pos.call("inv", "dmg"), pos.call("slot", [0, 0])); check("K3 trading places works", p.slots[0] == "dmg" and Game.inv == {"dmg": 33, "spark": 1})
+	b.undo(); var was := p.pot; p.pot = {"cap": 9}.merged(was); p.set_slots(["dmg", "dmg", "dmg", "dmg", "dmg", "dmg", "dmg", "dmg", "dmg"]); Game.pots[1] = Mods.starter_potential(true); var low: Dictionary = Game.pots[1]; b.equip_pot(0, 1); check("K3 no smaller potential when what it spills has no place", not is_same(p.pot, low) and Game.inv.dmg == 34 and p.slots.size() == 9); p.pot = was; p.set_slots(["spark", "spark"])
+	Game.ui.close_all(); await wait(0.1); Game.drops.clear(); var at := P.global_position; Game.drops.add(at + Vector3.UP, 0, ["m:zap", Game.pack_pot(Mods.pot_base(1, 1)), "cola"], 991000); var cola: int = Game.drinks.cola; await wait(2.6); for o in Game.drops.items: o.p = P.global_position; await wait(0.5)
+	check("K4 modules and potentials stay on the ground, a drink does not", Game.drops.items.size() == 2 and Game.drinks.cola == cola + 1 and Game.bag_used() == 36); Game.inv.dmg = 33; for o in Game.drops.items: o.p = P.global_position
+	await wait(1.8); check("K4 with one place free one of them comes along", Game.drops.items.size() == 1 and Game.bag_used() == 36); Game.give("m:nuke"); await wait(0.1); check("K4 a gift for a full bag falls at your feet", not Game.inv.has("nuke") and Game.drops.items.any(func(o): return o.it is String and o.it == "m:nuke")); Game.drops.clear()
+	var id: int = Game.poi.stock.keys()[0]; var e: Dictionary = {}; for q in Game.poi.stock[id].list: if e.is_empty() and q.it is String and q.it.begins_with("m:"): e = q
+	Game.gold = 9999; Game.poi.near = {"buy": e, "shop": id, "k": Game.poi.stock[id].list.find(e), "text": ""}; Game.poi.use(); check("K4 a shop takes no coins for what you cannot carry", Game.gold == 9999 and Game.bag_used() == 36)
+	Game.inv = {"dmg": 90}; Game.pots = []; var d: Dictionary = JSON.parse_string(Game._pack()); check("K5 an older save keeps all it had", int(d.inv.dmg) == 90 and not Game.bag_fits()); Game.ui.open_build(); await wait(0.4); check("K5 and scrolls (%d, %d)" % [b.maxs, n.call("inv")], b.maxs > 10.0)
+	Game.inv = had[0]; Game.pots = had[1]; p.set_slots(had[2]); b.undos.clear(); Game.gold = 0; Game.touch(); await wait(0.1)
+
 func s_session() -> void:
 	Enemies.I.paused = true; await wait(0.3); var main := get_parent()
 	# leaving and coming back
@@ -407,7 +435,7 @@ func _deaf(o: Vector3) -> void:
 func _promise(o: Vector3) -> void:
 	## Estimates per cast against real shots, one target and the group of five.
 	var off := []; var table := []
-	for row in [["spark"], ["bounce", "spark"], ["split", "spark"], ["pierce", "spark"], ["chain", "spark"], ["m_boom", "spark"], ["fire"], ["split", "fire"], ["pierce", "fire"], ["pierce", "rocket"], ["m_boom", "laser"], ["halflife", "laser"], ["laser"], ["zap"], ["saw"], ["hubcap"], ["boomr", "spark"], ["rocket"], ["fworks"], ["plasma"], ["nado"], ["orbital"], ["overflow", "spark"], ["spark_t", "boom"], ["spark_t", "short"]]:
+	for row in [["spark"], ["bounce", "spark"], ["split", "spark"], ["pierce", "spark"], ["chain", "spark"], ["m_boom", "spark"], ["fire"], ["split", "fire"], ["pierce", "fire"], ["pierce", "rocket"], ["m_boom", "laser"], ["halflife", "laser"], ["laser"], ["zap"], ["saw"], ["hubcap"], ["boomr", "spark"], ["rocket"], ["fworks"], ["plasma"], ["nado"], ["orbital"], ["overflow", "spark"], ["spark_t", "boom"], ["spark_t", "short"], ["spark_t", "laser"], ["add_t", "nail", "zap"], ["add_t", "laser", "zap"]]:
 		var e := Power.estimate(tree(row), {"dm": 1.0, "crit": -9.0}); await _pack(o, 1); var one := await _shoot(o, row, 3); await _pack(o, 5); var five := await _shoot(o, row, 3); table.append("%s %d/%d %d/%d" % ["+".join(row), e.dmg, one, e.pack, five])
 		if absf(one - e.dmg) > maxf(e.dmg, one) * 0.25 + 1.0: off.append([row, "one", e.dmg, one])
 		if absf(five - e.pack) > maxf(e.pack, five) * 0.35 + 1.0: off.append([row, "five", e.pack, five])
@@ -472,12 +500,44 @@ func s_freedom() -> void:
 		Combat.I._physics_process(1.0 / 60.0); var ms := (Time.get_ticks_usec() - t0) / 1000.0; worst = maxf(worst, ms); sum += ms; top = maxi(top, Combat.I.projs.size()); if i % 10 == 0: await get_tree().process_frame
 	print("  30 times the bees, ten casts a second: %.1f ms a step on average, %.1f at worst, %d shots in the air" % [sum / 120.0, worst, top]); check("F9 the pool of shots holds (%d)" % top, top <= Combat.PCAP); check("F9 and a step of it stays playable (%.1f ms)" % (sum / 120.0), sum / 120.0 < 40.0); Combat.I.clear()
 
+# ------------------------------------------------------------------ what makes deep builds, with real shots
+func s_depth() -> void:
+	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4); Weather.I.set_all("clear"); Engine.physics_ticks_per_second = 240; Engine.time_scale = 4.0; Engine.max_physics_steps_per_frame = 16
+	var foes := []; var put := func(l: Array) -> void: calm(); P.god = true; P.global_position = o + Vector3(0, 0.1, 13.5); foes.clear(); for v in l: foes.append(still("thug", o + v))
+	var fire := func(row: Array, secs := 1.6, dir := Vector3.ZERO) -> Array:
+		var from := o + Vector3(0, 1.0, 11.0); var c := Player.ctx([0, [], from, dir, 5, 1.0, 1.0, 1.0, 0.0, -9.0], true, P); for e in foes: e.hp = e.maxhp; e.hpf = 1.0; e.st = 0; e.burn = 0.0
+		Combat.I.clear(); Combat.I.cast(c, tree(["focus"] + row), from, dir if dir != Vector3.ZERO else (foes[0].center() - from).normalized()); await ticks(int(secs * 240)); return foes.map(func(e): return roundi(e.maxhp - e.hp))
+	# a trigger goes off at everything the shot goes through
+	put.call([Vector3(0, 0, 6), Vector3(0, 0, -1), Vector3(0, 0, -8)]); await ticks(4)
+	var h: Array = await fire.call(["pierce", "spark_t", "nail"]); check("D1 a trigger at each of three %s" % [h], h[0] >= 18 and h[1] >= 18 and h[2] >= 18)
+	h = await fire.call(["spark_t", "boom"]); check("D1 and at one, when it goes through nobody %s" % [h], h[0] >= 60 and h[2] == 0)
+	h = await fire.call(["pierce", "add_d", "spark", "boom"]); check("D1 Last Words still only at the end, which is in the air here %s" % [h], h == [10, 10, 10]); h = await fire.call(["add_t", "laser", "cryo"]); check("D1 a ray sets it off at everybody %s" % [h], h.min() >= 40)
+	# from monster to monster
+	put.call([Vector3(0, 0, 4), Vector3(6, 0, 2), Vector3(9, 0, -6), Vector3(-1, 0, -9)]); await ticks(4)
+	h = await fire.call(["gossip"]); check("D2 Office Gossip gets to everybody, once %s" % [h], h == [18, 18, 18, 18]); h = await fire.call(["spark"]); check("D2 a plain bolt does not %s" % [h], h == [10, 0, 0, 0])
+	h = await fire.call(["hop", "spark"]); check("D2 Word of Mouth: three more %s" % [h], h == [10, 10, 10, 10]); h = await fire.call(["hop", "spark_t", "boom"]); check("D2 and its trigger goes along %s" % [h], h.min() >= 60)
+	# starts at the monster
+	put.call([Vector3(5, 0, -8), Vector3(-9, 0, 5)]); await ticks(4)
+	h = await fire.call(["call", "slash"], 0.8, Vector3(0.1, 0, -1).normalized()); check("D3 House Call: a short blade, twenty metres away %s" % [h], h[0] == 32 and h[1] == 0); h = await fire.call(["slash"], 0.8, Vector3(0.1, 0, -1).normalized()); check("D3 not without it %s" % [h], h == [0, 0]); h = await fire.call(["call", "boom"], 0.8, Vector3(-0.8, 0, -0.5).normalized()); check("D3 blasts, too %s" % [h], h[1] >= 50)
+	# others nearby
+	put.call([Vector3(0, 0, -6)]); await ticks(4); var a: Array = await fire.call(["x4", "spark", "nail", "sign", "pulse"]); var b: Array = await fire.call(["x4", "credit", "spark", "nail", "sign", "pulse"]); check("D4 Taking Credit: %s becomes %s" % [a, b], a[0] == 101 and b[0] > a[0] + 12)
+	b = await fire.call(["credit", "spark"]); check("D4 alone there is nobody to take it from %s" % [b], b == [10])
+	a = await fire.call(["div10", "saw"]); b = await fire.call(["credit", "div10", "saw"]); check("D4 ten that take credit from each other take it from the shots, not from what those took: %s becomes %s" % [a, b], b[0] > a[0] * 1.3 and b[0] <= a[0] * 3.2)
+	# again and again
+	put.call([]); var from := o + Vector3(0, 4, 0); Combat.I.clear(); Combat.I.cast(Player.ctx([0, [], from, Vector3.UP, 5, 1.0, 1.0, 1.0, 0.0, -9.0], true, P), tree(["add_drip", "lag", "ball", "nail"]), from, Vector3.UP); var seen := {}
+	for i in 1200: await get_tree().physics_frame; for p in Combat.I.projs: if p.d.id == "nail": seen[p] = p.dmg
+	check("D5 Breadcrumbs: ten times, at 35%% (%d, %s)" % [seen.size(), seen.values().slice(0, 1)], seen.size() == Power.DRIPS and absf(seen.values()[0] - 9.0 * Power.DRIP) < 0.01)
+	# trails take turns, and a second one hurts more
+	put.call([]); Combat.I.clear(); mine(["t_fire", "t_tox", "slash"], o + Vector3(0, 1.2, 0), Vector3.FORWARD); mine(["t_fire", "t_tox", "nail"], o + Vector3(0, 1.2, 0), Vector3.FORWARD); await ticks(40); var kinds := {}; for z in Combat.I.zones: kinds[z.kind] = maxf(kinds.get(z.kind, 0.0), z.dmg)
+	check("D6 two trails, both of them there %s" % [kinds], kinds.has("fire") and kinds.has("tox") and absf(kinds.fire - 12.0) < 0.1)
+	calm(); Engine.physics_ticks_per_second = 60; Engine.time_scale = 1.0; Engine.max_physics_steps_per_frame = 8
+
 # ------------------------------------------------------------------ does each module do what its text says?
 func s_modules() -> void:
 	Enemies.I.paused = true; for k in ["dummy", "build", "lab", "test", "guess", "hit"]: Game.did(k)
 	get_parent().to_title(); await wait(0.4); Game.ui.practice("mod", "spark"); await wait(0.9); P = Game.player; Game.ui.close_all(); var o := open_ground(); go(o.x, o.z); await wait(0.3)
 	Engine.physics_ticks_per_second = 240; Engine.time_scale = 4.0; Engine.max_physics_steps_per_frame = 16
-	await _ground(o); await _heals(o); await _crits(o); await _counts(o); await _blast_once(o); await _prices(o)
+	await _ground(o); await _heals(o); await _crits(o); await _counts(o); await _chains(o); await _blast_once(o); await _prices(o)
 	await _side_by_side(o)
 	Engine.physics_ticks_per_second = 60; Engine.time_scale = 1.0; Engine.max_physics_steps_per_frame = 8
 
@@ -538,6 +598,15 @@ func _counts(o: Vector3) -> void:
 	for id in ["spark", "fire", "laser", "zap", "boom", "lift"]:
 		await _pack(o, 1); var a := await _shoot(o, _with(["m_boom"], id), 1); var once := blows; await _pack(o, 1); await _shoot(o, _with(["halflife"], id), 1); if blows != once + 3: off.append([id, once, blows, a])
 	check("R4 Half-Life repeats every blast three times %s" % [off if off else ""], off.is_empty())
+
+func _chains(o: Vector3) -> void:
+	## Triggers inside of triggers, through twelve monsters in a line.
+	calm(); P.god = true; Enemies.I.clear(); go(o.x, o.z, 0.1); await ticks(2); var foes := []; for i in 12: foes.append(still("thug", o + Vector3(0, 0.1, -6.0 - i * 1.7)))
+	await ticks(3); var from := o + Vector3(0, 1.0, -0.55); var used := []; var row := ["add_t", "laser"]
+	for n in [1, 4]:
+		var slots := []; for i in n: slots.append_array(row)
+		var c := Player.ctx([0, [], from, Vector3.FORWARD, 1, 1.0, 1.0, 1.0, 0.0, -9.0], true, P); Combat.I.cast(c, tree(slots + ["spark"]), from, (foes[0].center() - from).normalized()); await ticks(20); used.append(c.get("spare", 0)); Combat.I.clear()
+	check("R5 triggers inside of triggers share %d repeats, the first one is free of that %s" % [Power.SPARE, used], used == [0, int(Power.SPARE)]); Enemies.I.clear()
 
 func _blast_once(o: Vector3) -> void:
 	var off := []

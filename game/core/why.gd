@@ -7,9 +7,10 @@ enum { WORKS, PARTLY, NOT }
 const RULES := [
 	["mod", "Modifiers", "A modifier changes every shot to its right in the same cast. What stands to its left stays as it is."],
 	["multi", "Multicast", "A group is a shot with the modifiers in front of it and whatever it sets off. A cast plays one group, Double Cast plays two."],
-	["cycle", "Recharge", "The row plays once from left to right, recharges and starts over. What has no shot to its right is left out, and costs nothing."],
-	["trig", "Triggers", "A trigger shot carries the next group and casts it where it lands. That group adds no cast delay. Modifiers in front of the trigger do not reach it."],
-	["copy", "Copies", "Copies cost no mana and no time. Copy-Paste and the like share out the damage: more shots, each a bit weaker, more in all."],
+	["cycle", "Recharge", "The row plays once from left to right, recharges and starts over. What has no shot to its right is left out, and costs nothing. Only a Revolving Door lets it go on from the start."],
+	["trig", "Triggers", "A trigger shot carries the next group and casts it at everything it hits. That group adds no cast delay. Modifiers in front of the trigger do not reach it. Triggers inside of triggers repeat 24 times a cast at most."],
+	["boost", "Damage", "Added damage comes first. Then percentages on modifiers add up: two of +25% make +50%. What depends on the hit multiplies on top, such as crits, speed, closeness and weather. So do perks and drinks."],
+	["copy", "Copies", "Copies cost no mana and no time. Copy-Paste and the like share out the damage: more shots, each a bit weaker, more in all. A copier even reaches modules that never get a turn of their own."],
 	["mana", "Mana", "A module and what it leads to are paid together. When mana is short, the whole group is skipped."],
 ]
 
@@ -19,14 +20,17 @@ const SAYS := {
 	"some": ["", "{0}% of the time: {1}"], "more": ["mod", "Adds {0} damage a round on one target and {1} on five, with mana to spare."], "ground": ["shot", "Fire and pools on the ground never crit, only the hit does."], "direct": ["shot", "Counts for the direct hit, not for the blast."],
 	"own": ["trig", "{0} hits with what it casts, not by itself. Put this behind it instead."], "load_does": ["trig", "Its damage is that of the module it casts."],
 	"mana": ["mana", "Costs {1} mana, and {0}% of the time there is not enough."], "mana_group": ["mana", "Its group costs {1} mana, and {0}% of the time there is not enough."], "mana_never_group": ["mana", "Never fires: its group costs {0} mana, and it is always spent before that."], "mana_big_group": ["mana", "Never fires: its group costs {0} mana, the pool only holds {1}."], "mana_never": ["mana", "Never fires: it costs {0} mana, and it is always spent before that."], "mana_big": ["mana", "Never fires: it costs {0} mana, the pool only holds {1}."],
-	"short_some": ["mana", "Sometimes plays fewer modules: the next ones cannot be paid."], "short_mana": ["mana", "What follows it cannot be paid. Then it does nothing and costs nothing."], "full": ["mana", "The pool is already full, so the mana it returns is lost."],
+	"short_some": ["mana", "Sometimes plays fewer modules: the next ones cannot be paid."], "short_mana": ["mana", "What follows it cannot be paid. Then it does nothing and costs nothing."], "full": ["mana", "The pool is already full, so the mana it returns is lost."], "full_part": ["mana", "The pool is nearly full, so a part of the mana it returns is lost."],
 	"cond": ["cond", "Waits for {0}. Until then it sits out."], "cond_some": ["cond", "Plays {0}% of the time, when {1} allows it."], "else": ["cond", "Plays while the condition fails, and leaves the row when it holds."],
 	"cut": ["copy", "{0} starts the row over before its turn comes."], "never": ["cycle", "Its turn never comes."],
 	"tail": ["cycle", "No shot stands to its right, so it is left out."],
 	"short": ["cycle", "Nothing is left in the row for it to play."], "short_once": ["cycle", "After Refresh the row does not start over again, so it finds nothing."],
 	"no_shot": ["mod", "There is no shot in this cast for it to change."], "deaf": ["mod", "Does nothing for {0}: that one does not fly or hit in this way."], "deaf_part": ["mod", "Only part of it works on {0}."], "dup": ["mod", "Another module already does this. Twice changes nothing."],
 	"less": ["mod", "Costs {0} damage a round against one target."], "crowd": ["mod", "Nothing extra against one target, but {0} more a round against a group of five."],
-	"floor": ["limit", "A round never gets shorter than {0} s."],
+	"late": ["limit", "There is no wait left for it to shorten."], "late_part": ["limit", "{0}% of the time it takes off is wasted, because no wait is left."],
+	"copied_only": ["copy", "{0} plays it as a copy. It gets no turn of its own."], "copied": ["copy", "{0} copies it as well."], "lent_only": ["copy", "{0} in your other power plays it. It gets no turn of its own here."], "lent": ["copy", "{0} in your other power plays it as well."],
+	"wrap": ["cycle", "Nothing is left to its right, so it goes on from the start of the row."], "short_round": ["cycle", "Even from the start, the row has less for it to play than it could."], "loops": ["cycle", "The row goes round: at its end, what wants more goes on from the start."], "loops_not": ["cycle", "Nothing at the end of this row wants more, so it changes nothing."],
+	"gives_none": ["mod", "No shot of this cast stands to its right, so nobody gets its bonus."],
 	"many_plays": ["limit", "One cast stops at {0} modules, copies included."],
 	"times": ["copy", "Plays {1} {0} times."], "div_end": ["copy", "There is nothing else in the row to multiply."], "div_mana": ["mana", "What follows it cannot be paid, so there is nothing to multiply."], "div_one": ["copy", "{0} cannot be multiplied and plays once."],
 	"copies": ["copy", "Copies {0} modules."], "copies_one": ["copy", "Copies {0}."], "copy_none": ["copy", "Finds nothing to copy."], "again": ["copy", "The row was already put back once in this cast."],
@@ -35,7 +39,7 @@ const SAYS := {
 }
 ## What a build also does and no damage number counts.
 const TAGS := {"storm": "calls a thunderstorm", "weather": "takes on the element of the weather", "burn": "burns", "chill": "chills and freezes", "poison": "poisons", "wet": "soaks", "oil": "spreads oil", "bounce": "bounces off walls and ground, never off monsters", "home": "finds its target", "push": "knocks back", "steal": "heals you per hit",
-	"move": "moves you", "pull": "pulls them together", "trail": "leaves a trail", "phase": "goes through walls", "critif": "crits when the target is prepared", "sometimes": "pays off on weak or frozen targets", "near": "only reaches what is close", "shield": "blocks shots", "slow": "slows them", "decoy": "makes a copy of you that draws fire", "again": "runs your last two casts again", "light": "lights up the dark", "parry": "bats shots back", "close": "hits harder within 5 m of you", "stamps": "builds up with every melee hit", "manaback": "gives back mana when it hits", "heal": "heals"}
+	"move": "moves you", "pull": "pulls them together", "trail": "leaves a trail", "phase": "goes through walls", "critif": "crits when the target is prepared", "sometimes": "pays off on weak or frozen targets", "near": "only reaches what is close", "shield": "blocks shots", "slow": "slows them", "decoy": "makes a copy of you that draws fire", "again": "runs your last two casts again", "light": "lights up the dark", "jumps": "jumps to the next monster", "door": "starts right at a monster", "credit": "hits harder next to your other shots", "parry": "bats shots back", "close": "hits harder within 5 m of you", "stamps": "builds up with every melee hit", "manaback": "gives back mana when it hits", "heal": "heals"}
 ## What each of several shots with a trigger got, one line for each: Power.loads in words.
 const LOADS := {"nth": "{0} no. {1}", "range": "{0} no. {1} to {2}", "gone_one": "nothing, the first one took all that was left", "gone": "nothing, the first {0} took all that was left", "none": "nothing, the row has no more modules",
 	"mana": "nothing, not enough mana for the next group", "still": "nothing, modules copied as a group take nothing from the row", "limit": "nothing, this cast is at its limit", "no_shot": "only {0}, and no shot", "bare": "no trigger, only the first one got it"}
@@ -50,9 +54,21 @@ static func look(pw: Power) -> Dictionary:
 	var gain := {}; var best := _round(pw, true, gain)      # one round with every condition true and mana to spare; what each module adds is measured here
 	var ifs: bool = pw.slots.any(func(s): return s != "" and Mods.get_mod(s).has("cond")); if ifs: _round(pw, false, gain)
 	var out := {}
-	for i in pw.slots.size(): if pw.slots[i] != "": out[i] = _card(pw, i, real, best, gain.get(i, {}))
+	var lent := {}; if not pw.other_pot.is_empty() and pw.other.any(func(s): return s is String and s != "" and (Mods.get_mod(s).get("copy", "") == "other" or Mods.get_mod(s).has("cross"))):      # what the other power borrows from this one
+		var o := Power.new(pw.other_pot, pw.other); o.other = pw.slots; o.grow = pw.grow; o.regen_mult = pw.regen_mult; o.tidy = pw.tidy; o.live = pw.live; o.sustained(); lent = o.real.lends
+	for i in pw.slots.size(): if pw.slots[i] != "": out[i] = _borrowed(pw, i, _card(pw, i, real, best, gain.get(i, {})), real, lent)
 	_kept[key] = out
 	return out
+
+static func _borrowed(pw: Power, i: int, d: Dictionary, real: Power, lent: Dictionary) -> Dictionary:
+	## A module does not have to be drawn to be played: copiers reach behind Refresh, past the end of the row and into the other power.
+	var s: Dictionary = real.said.get(i, {}); var alone: bool = s.has("drawn") or pw.card(i).type == Mods.T.PASSIVE; var why := []
+	if s.has("copied"): why.append(["copied" if alone else "copied_only", s.copied[1]])
+	if lent.has(i): why.append(["lent" if alone or not why.is_empty() else "lent_only", lent[i][1]])
+	if why.is_empty(): return d
+	if alone: return {"st": d.st, "why": d.why + why}
+	var dear: bool = d.why[0][0] in UNPAID or d.why[0][0] == "cond"      # its own turn is only waiting for mana, or for a condition
+	return {"st": PARTLY if d.why[0][0] in UNPAID else WORKS, "why": why + (d.why if dear else [])}
 
 const PAID := ["mana", "mana_group"]; const UNPAID := ["mana_never", "mana_never_group", "mana_big", "mana_big_group"]
 static func kind(d: Dictionary) -> String:
@@ -87,9 +103,10 @@ static func sum(pw: Power) -> Dictionary:
 	var k: String = gs[0].k; return {"k": k, "n": gs.reduce(func(n, g): return n + (g.slots.size() if g.k == k else 0), 0)}
 
 static func casts(pv: Array) -> Array:
-	## The slots of every cast, from left to right.
+	## The slots of every cast, from left to right. What an earlier one has played already stays with that one.
+	var had := {}
 	return pv.map(func(g):
-		var out := []; for t in g.trace: if t[0] >= 0 and not out.has(t[0]): out.append(t[0])
+		var out := []; for t in g.trace: if t[0] >= 0 and not had.has(t[0]): had[t[0]] = true; out.append(t[0])
 		out.sort(); return out)
 
 static func _round(pw: Power, on: bool, gain: Dictionary) -> Power:
@@ -147,14 +164,16 @@ static func _hears(m: Dictionary, shots: Array) -> Array:
 	## [parts of the modifier at least one shot reacts to, a shot that does not, whether some part is lost]
 	var used := 0; var parts := 0; var odd = shots[0][0]
 	for k in m:
+		if k.begins_with("n_"): continue      # how many of a flag, which counts already
 		if k == "fl":
-			for b in 34: if m.fl & (1 << b): parts += 1; var ok := shots.any(func(p): return not Mods.deaf(Mods.at(p[0]))[1] & (1 << b)); used += int(ok); if not ok: odd = shots[0][0]
+			for b in 36: if m.fl & (1 << b): parts += 1; var ok := shots.any(func(p): return not Mods.deaf(Mods.at(p[0]))[1] & (1 << b)); used += int(ok); if not ok: odd = shots[0][0]
 		elif k == "blood": continue      # a price, not an effect
 		else: parts += 1; var ok := shots.any(func(p): return not k in Mods.deaf(Mods.at(p[0]))[0]); used += int(ok)
 	return [used, odd, used < parts]
 
 static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) -> Dictionary:
 	var m := pw.card(i); var st := WORKS; var why := []
+	if m.pas.has("loop") if m.has("pas") else false: return {"st": WORKS, "why": [["loops"]]} if real.said.values().any(func(q): return q.has("wrap")) or best.said.values().any(func(q): return q.has("wrap")) else {"st": NOT, "why": [["loops_not"]]}
 	if m.type == Mods.T.PASSIVE: return {"st": WORKS, "why": [["passive"]]}
 	var s: Dictionary = real.said.get(i, {}); if m.has("gate"): return {"st": WORKS, "why": [["gate" if m.gate == "end" else "gate_else"]]} if s.has("paired") or best.said.get(i, {}).has("paired") else {"st": NOT, "why": [["stray"]]}
 	var n: int = s.get("drawn", [0])[0]; var dry: int = s.get("mana", [0])[0]; var idle: int = s.get("cond", [0])[0]
@@ -172,10 +191,10 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 	if dry > 0: st = PARTLY; why.append(["mana_group" if s.mana[1] > maxf(m.mana, 0.0) else "mana", clampi(roundi(100.0 * dry / (n + dry)), 1, 99), s.mana[1]])
 	if s.has("else"): st = PARTLY; why.append(["else"])
 	if idle > 0: st = PARTLY; why.append(["cond_some", clampi(roundi(100.0 * n / (n + idle)), 1, 99), s.cond[1]])
-	for c in ["div_end", "div_mana", "div_one", "copy_none", "trig_none", "again", "short", "short_mana", "short_once"]:
+	for c in ["div_end", "div_mana", "div_one", "copy_none", "trig_none", "again", "short", "short_mana", "short_once", "dup"]:
 		if not s.has(c) or (Mods.is_shot(m) and c.begins_with("short")): continue      # the shot itself still flies
 		var lost: bool = often.call(c) >= maxf(m.get("draw", 1), 1) - 0.01; var bad := NOT if lost and not m.has("copy") or c == "copy_none" and often.call(c) > 0.99 else PARTLY; st = maxi(st, bad)
-		var q: Array = [c, s[c][2]] if c == "div_one" else (["short_some"] if c == "short_mana" and m.type != Mods.T.MOD else [c])
+		var q: Array = [c, s[c][2]] if c == "div_one" else (["short_some"] if c == "short_mana" and m.type != Mods.T.MOD else (["short_round"] if c == "short" and s.has("wrap") else [c]))
 		if bad == NOT: why.push_front(q)      # what makes it useless comes before what makes it rare
 		else: why.append(q)
 	for q in _loads(real.loads.get(i, {}), n): why.append(q); if q[0] in ["load_none", "load_mana"] or _bare(q[-1]) > 0: st = maxi(st, PARTLY)
@@ -198,13 +217,16 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 			if absf(g.dmg) < 0.05 and g.pack <= 0.05 and g.heal < 0.05: why.append(["does", g.tags.keys()[0]] if not g.tags.is_empty() else ["fly"])
 	elif Mods.is_shot(m):
 		var e := Power.estimate([{}, [[m.key, 0, 0.0, null]], []])
+		if m.has("gives") and g.get("n", 0) > 0 and g.none + g.deaf == g.n: st = maxi(st, PARTLY); why.append(["gives_none"])
 		if m.kind == "sentry": why.append(["load_does"])
 		elif e.dmg < 0.5: why.append(["does", "heal" if e.heal > 0.0 else (e.tags.keys()[0] if not e.tags.is_empty() else "move")])
 	# time
-	for c in ["floor"]: if often.call(c) > 0.99: why.append([c, absf(s[c][1]), s[c][2]])
-	if only_time and m.mana >= 0 and not why.is_empty(): st = maxi(st, PARTLY)
-	if s.has("full"): why.append(["full"]); st = maxi(st, NOT if often.call("full") > 0.99 and only_time else PARTLY if often.call("full") > 0.3 else st)
+	var w: Array = real.waste.get(i, [0.0, 0.0]); var lost := w[0] / maxf(w[1], 0.001) as float
+	if lost > 0.97: why.append(["late"]); st = maxi(st, NOT) if only_time else st
+	elif lost > 0.1: why.append(["late_part", roundi(lost * 100.0)]); st = maxi(st, PARTLY) if only_time and lost > 0.4 else st
+	if s.has("full"): var all: bool = s.full[1] > -0.8 * m.mana; why.append(["full" if all else "full_part"]); st = maxi(st, NOT if often.call("full") > 0.99 and only_time and all else PARTLY if often.call("full") > 0.3 else st)
 	# worth knowing
+	if s.has("wrap"): why.append(now.call("wrap", ["wrap"]))
 	if s.has("times"): why.append(["times", s.times[1], s.times[2]])
 	if s.has("copies"): why.append(["copies_one", s.copies[2]] if s.copies[2] >= 0 else ["copies", s.copies[1]])
 	if s.has("load") and s.load[1] >= 0: why.append(now.call("load", ["load", s.load[1]]))
