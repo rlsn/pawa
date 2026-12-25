@@ -32,8 +32,11 @@ func _init() -> void:
 	check("gnomes inside gnomes do not multiply (%.0f, %.0f, %.0f)" % [one, two, three], two < one * 1.5 and three < one * 1.5)
 	var g := func(id: String) -> float: return dps(["dmg3", id]) / dps([id])
 	for id in ["drone", "plasma", "nado", "hole"]: var x: float = g.call(id); check("added damage on %s stays within reason (x%.1f)" % [id, x], x < 5.0)
-	check("a drone every moment is not better than a few of them (%.1f)" % (dps(["drone"], {"rech": 0.1, "delay": 0.05}) / dps(["drone"], {"rech": 1.5})), dps(["drone"], {"rech": 0.1, "delay": 0.05}) < dps(["drone"], {"rech": 1.5}) * 1.6)
-	check("no lifetime trick on what stands around", absf(dps(["long", "long", "long", "long", "nado"]) - dps(["long", "long", "nado"])) < dps(["long", "long", "nado"]) * 0.25)
+	for id in ["drone", "cloud", "nest", "mine", "nado", "plasma"]:      # as many as you can pay for, but mana spent on them buys no more than mana spent on a good shot
+		var m := Mods.get_mod(id); var per: float = Power.estimate(power([id]).cast()).dmg / m.mana; check("%s gives %.1f damage for a point of mana, no bargain" % [id, per], per < 5.0)
+	var sp := func(n: int, id: String) -> float: var r := []; r.resize(n); r.fill(id); r.append("fire"); return Power.estimate(power(r, {"cap": 26, "mana": 9000}).cast()).dmg
+	check("nothing has a ceiling: every further damage bonus counts as much as the one before", range(1, 20).all(func(n): return absf((sp.call(n + 1, "glass") - sp.call(n, "glass")) - (sp.call(1, "glass") - sp.call(0, "glass"))) < 1.0))
+	var viral: float = Power.estimate(power(["div10", "omg", "fire"], {"mana": 900}).cast()).dmg / sp.call(1, "omg"); check("Gone Viral in front of Main Character is worth it (x%.1f)" % viral, viral > 15.0)
 	var worth := func(id: String) -> float: var m := Mods.get_mod(id); return m.m.dmg / maxf(m.mana, 1.0)
 	check("no damage modifier is simply the best buy", worth.call("rage_m") <= worth.call("heavy") + 0.01 and worth.call("dmg") <= worth.call("heavy"))
 
@@ -47,13 +50,6 @@ func _init() -> void:
 	check("no uncommon shot is worthless %s" % str(weak), weak.is_empty()); check("and none stands far above the rest %s" % str(wild), wild.is_empty())
 
 	print("bosses")
-	var f := func(rate: float) -> float:      # seconds a boss lasts against damage worth this share of its health a second, if nothing else held it up
-		var h := 0.0; var left := 1.0; var t := 0.0
-		while left > 0.0 and t < 600.0: left -= B.dulled(h, rate / 20.0); h = (h + rate / 20.0) * exp(-0.05 / B.HEAT_T); t += 0.05
-		return t
-	print("  seconds against 2, 5, 10, 100, 1000 %% a second: ", [0.02, 0.05, 0.1, 1.0, 10.0].map(func(r): return snappedf(f.call(r), 0.1)))
-	check("normal damage counts in full", f.call(0.02) < 51.0); check("ten times the damage still wins sooner", f.call(0.1) < f.call(0.03) and f.call(1.0) < f.call(0.1) * 0.6)
-	check("a single blow never does it", B.dulled(0.0, 1.0) < 0.6); check("many small hits are as good as a big one", absf(range(100).reduce(func(a, i): return a + B.dulled(i * 0.01, 0.01), 0.0) - B.dulled(0.0, 1.0)) < 0.001)
 	var E := EnemyDB.E; var bad := []
 	for id in B.INFO:
 		if not B.CREW.has(id) or B.CREW[id].size() != B.WAVES.size(): bad.append(id); continue

@@ -166,7 +166,6 @@ func visuals(dt: float) -> void:
 	if st & Mods.TOX and randf() < 0.12: Fx.p(center() + Fx.rv() * rad * 0.7, Vector3(0, 1.4, 0), Color("a6ff4d"), 0.6, 0.12, 0.2, 0.0, 0.0, 0.3, 0.0, 2.0)
 
 # ------------------------------------------------------------------ host only
-func withstand(dmg: float) -> float: return dmg      # what is left of a hit by a player, see Boss
 
 func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 	if dead: return
@@ -182,9 +181,9 @@ func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 		var mult := 1.0
 		if oil > 0.0: mult = 3.0; oil = 0.0
 		if wet > 0.0: wet = 0.0
-		else: burn = 3.5; burn_by = from; burn_dps = clampf(maxf(burn_dps, dmg * 0.22 * mult + 2.0 * sqrt(tough)), 0.0, maxhp * (0.012 if boss else 0.12))
+		else: burn = 3.5; burn_by = from; burn_dps = maxf(burn_dps, dmg * 0.22 * mult + 2.0 * sqrt(tough))
 		chill = 0.0; frz = 0.0
-	if el & Mods.TOX: tox = 5.0; tox_by = from; tox_dps = clampf(tox_dps + dmg * 0.09 + 0.8 * sqrt(tough), 0.0, maxhp * (0.008 if boss else 0.09))
+	if el & Mods.TOX: tox = 5.0; tox_by = from; tox_dps += dmg * 0.09 + 0.8 * sqrt(tough)
 	if el & Mods.ICE:
 		chill += (0.22 + dmg / maxhp * 1.5) * (2.0 if wet > 0.0 else 1.0) * (0.12 if boss else (0.5 if elite >= 0 else 1.0))
 		if chill >= 1.0: chill = 0.0; frz = 0.8 if boss else 2.2; wind = 0.0
@@ -199,7 +198,7 @@ func _smoulder(dt: float) -> void:
 	dot_t += dt; if dot_t >= 1.0: dot_t = 0.0; _tell_dots()
 	if burn > 0.0: _drain(burn_dps * dt, burn_by, 1)
 	else: burn_dps = 0.0
-	if tox > 0.0: _drain(tox_dps * dt, tox_by, 8)
+	if tox > 0.0: _drain(tox_dps * dt, tox_by, 8); tox_dps *= exp(-dt / 5.0)      # every dose adds up and wears off, so there is no limit to it, and no snowball either
 	else: tox_dps = 0.0
 
 var dot_t := 0.0; var dots := {}      # who -> [damage since they were last told, its element]

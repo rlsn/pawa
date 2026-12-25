@@ -8,7 +8,7 @@ static func say(pw: Power, w: Array) -> String:
 	var name := func(i) -> String: return Loc.t(Mods.get_mod(pw.slots[int(i)]).name) if int(i) >= 0 and int(i) < pw.slots.size() and pw.slots[int(i)] != "" else "?"
 	var sec := func(v) -> String: return "%.2f" % absf(v)
 	match c:
-		"mana", "mana_never", "mana_big", "mana_group", "mana_never_group", "mana_big_group", "many_shots", "many_plays", "thin", "soft", "deep", "div_cap", "copies": a = w.slice(1).map(func(v): return roundi(v))
+		"mana", "mana_never", "mana_big", "mana_group", "mana_never_group", "mana_big_group", "many_plays", "copies": a = w.slice(1).map(func(v): return roundi(v))
 		"cond", "cut", "borrow", "lent", "load", "div_one", "copies_one": a = [name.call(w[1])]
 		"cond_some": a = [w[1], name.call(w[2])]
 		"times": a = [w[1], name.call(w[2])]
@@ -17,7 +17,6 @@ static func say(pw: Power, w: Array) -> String:
 		"more": a = [maxi(roundi(w[1]), 1), maxi(roundi(w[2]), 1)]
 		"some": a = [w[1], say(pw, w[2])]
 		"deaf", "deaf_part", "own": a = [Loc.t(Mods.at(w[1]).name)]
-		"cap", "cap_part": a = [Loc.t(Why.CAP_NAME[w[1]]), ("%d%%" % roundi(w[2] * 100)) if w[1] in ["steal", "crit"] else str(snappedf(w[2], 0.1)).trim_suffix(".0")]
 		"does": a = [Loc.t(Why.TAGS[w[1]])]
 		"loads", "loads_empty": a = ["\n".join(loads(pw, w[1]))]
 		"loads_some": a = [w[1], "\n".join(loads(pw, w[2]))]

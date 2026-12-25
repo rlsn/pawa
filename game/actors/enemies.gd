@@ -122,7 +122,7 @@ func _on_hit(from: int, a: Array) -> void:
 	for h in a[0]:
 		var e: Enemy = by_id.get(h[0])
 		if e:
-			e.take(e.withstand(minf(h[1], 1e6)), h[2], h[3], from)
+			e.take(minf(h[1], 1e12), h[2], h[3], from)
 			if h.size() > 4 and int(h[4]) & 2: e.freeze()
 			e.shown = 4.0
 

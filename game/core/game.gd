@@ -401,14 +401,16 @@ func recompute() -> void:
 	_pas = {}
 	for p in powers:
 		var d := p.passives()
-		for k in d: _pas[k] = _pas.get(k, 0.0) + d[k]
+		for k in d: _wear(k, d[k])
 	for k in perks:
-		if PERKS.has(k): for s in PERKS[k][2]: _pas[s] = _pas.get(s, 0.0) + PERKS[k][2][s]
+		if PERKS.has(k): for s in PERKS[k][2]: _wear(s, PERKS[k][2][s])
 	for p in powers: if p.tidy != has("filing"): p.tidy = has("filing"); p.reset()
 	if powers.size() == 2: powers[0].other = powers[1].slots; powers[1].other = powers[0].slots
 	for p in powers: p.regen_mult = (1.0 + stat("regen")) * (3.0 if buff.brew > 0.0 else 1.0); p.boost = {"dm": dmg_mult(), "crit": stat("crit"), "melee": stat("melee")}
 	if player: player.max_hp = max_hp(); player.hp = minf(player.hp, player.max_hp)
 
+## What makes you take less works on what the others let through, so it always helps and never makes anybody immune. Everything else adds up.
+func _wear(k: String, v: float) -> void: _pas[k] = 1.0 - (1.0 - _pas.get(k, 0.0)) * (1.0 - v) if k in ["armor", "eres", "guard"] else _pas.get(k, 0.0) + v
 func stat(k: String) -> float: return _pas.get(k, 0.0)
 func has(k: String) -> bool: return k in perks
 func has_perk(id: int, k: String) -> bool: return k in (perks if player and id == player.pid else peer_perks.get(id, []))

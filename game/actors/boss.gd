@@ -505,7 +505,6 @@ func on_act(n: String, args: Array) -> void:
 		"phase":
 			phase = args[0]; Fx.shell(center(), 24.0, rig.glow, 0.9); Fx.I.add_shake(1.0); Sfx.at("roar", position, 4.0); Game.toast(Loc.t(args[1]), rig.glow)
 		"wave": wave = args[0]; wave_t = 0.0; Fx.shell(center(), rad * 5.0, rig.glow, 0.6); Sfx.at("horn", position, 0.0)
-		"brace": Fx.shell(center(), rad * 2.4, Color("dfe8ff"), 0.35); Fx.word(center() + Vector3.UP * (half + 0.6), Loc.t("BRACED"), Color("dfe8ff"))
 		"purge": Fx.shell(args[0], args[1], rig.glow, 0.6); Combat.I.sweep(args[0], args[1]); Sfx.at("boom_big", args[0], -2.0)
 		"warp": var c := center(); Fx.shell(c, rad * 2.0, rig.glow, 0.4); position = args[0]; net_pos = position; last_pos = position; Fx.shell(center(), rad * 2.6, rig.glow, 0.4); Fx.beam(c, center(), rig.glow, 0.8, 0.3); Sfx.at("blink", position, 2.0)
 		"roar": Sfx.at("roar", position, 2.0)
@@ -553,12 +552,11 @@ func host_tick(dt: float) -> void:
 	for p in al: if p.global_position.distance_to(position) < target.global_position.distance_to(position): target = p
 	eyed -= dt; if eyed > 0.0 and is_instance_valid(eye) and eye in al: target = eye
 	_watch(al, dt)
-	if wave < WAVES.size() and hpf < WAVES[wave] and wave != 1: var k := wave; guard = 1.2; _act("wave", [k + 1]); _wave(k)
+	if wave < WAVES.size() and hpf < WAVES[wave] and wave != 1: var k := wave; _act("wave", [k + 1]); _wave(k)
 	if phase == 1 and hpf < WAVES[1]:
 		_act("phase", [2, {"hoa": "THE HOMEOWNERS call an emergency meeting", "oldgrowth": "OLD GROWTH calls the forest", "abszero": "ABSOLUTE ZERO opens every window", "gridlock": "THE GRIDLOCK: rush hour begins", "meltdown": "MELTDOWN is no longer contained", "hermit": "HERMIT CRUISE sounds the horn", "headhunter": "THE HEADHUNTER opens every position", "innerpeace": "INNER PEACE has lost its patience", "burnrate": "BURN RATE: the runway is on fire", "bluescreen": "BLUE SCREEN is not responding", "algorithm": "THE ALGORITHM has optimised itself", "terms": "TERMS OF SERVICE have been updated", "legacy": "LEGACY SYSTEM switches to manual override", "deepfake": "DEEPFAKE stops pretending"}[type]])
-		act_cd = 2.0; guard = 1.2; _act("wave", [2]); _wave(1)
+		act_cd = 2.0; _act("wave", [2]); _wave(1)
 	_move(dt * (0.4 if frozen else 1.0))
-	heat *= exp(-dt / HEAT_T); guard = maxf(guard - dt, 0.0); braced = maxf(braced - dt, 0.0)
 	act_cd -= dt * (0.5 if frozen else 1.0) * (1.25 if Asc.on(7) else 1.0)
 	if act_cd <= 0.0:
 		var pool: Array = {"hoa": ["mow", "fines", "sprinkle", "stomp"], "oldgrowth": ["roots", "stomp", "seeds", "charge"], "abszero": ["spiral", "pillars", "lances", "nova"], "gridlock": ["tires", "horn", "breach"], "meltdown": ["hop", "spew", "waste", "hop"],
@@ -712,22 +710,6 @@ func _wave(k: int, done := 0.0) -> void:
 		if type == "deepfake": q.y += randf_range(3.0, 9.0)
 		elif EnemyDB.E[t].ai == "fly": q.y += 6.0
 		sched(0.9 + i * 0.25 - done, func(): Enemies.I.spawn(t, q, lv, elite))
-
-# ------------------------------------------------------------------ standing up to a burst
-## The first tenth or so of its health goes at full price. What comes faster than that counts for less and less, so a strong power still
-## wins sooner, but not before the fight has begun.
-const HEAT_T := 3.0; const HEAT_FREE := 0.12; const HEAT_POW := 0.7
-var heat := 0.0; var guard := 0.0; var braced := 0.0
-static func dulled(from: float, more: float) -> float:
-	## What is left of a hit worth that share of its health, after so much in the last seconds.
-	var sum := func(x: float) -> float: return x if x <= HEAT_FREE else HEAT_FREE * (1.0 + (pow(x / HEAT_FREE, 1.0 - HEAT_POW) - 1.0) / (1.0 - HEAT_POW))
-	return sum.call(from + more) - sum.call(from)
-func withstand(dmg: float) -> float:
-	if Game.practice: return dmg      # there you want to see what a power does
-	var x := dmg / maxf(maxhp, 1.0); var left := dulled(heat, x) * (0.15 if guard > 0.0 else 1.0); heat += x
-	if x > 0.001 and left < x * 0.4 and braced <= 0.0: braced = 2.5; _act("brace")
-	if wave < WAVES.size(): left = minf(left, maxf(hp / maxhp - WAVES[wave] + 0.02, 0.0))      # nobody skips a wave with a single blow
-	return left * maxhp
 
 # ------------------------------------------------------------------ answers to how you fight
 ## What each boss does about players who stay in the air, keep far away, or let things they have put up do the work.

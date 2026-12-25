@@ -10,7 +10,6 @@ const AGAIN_K := 0.7
 const COPY_T := 7.0            # how long a copy of you lasts
 const COPY_WAIT := 11.0        # from one copy to the next
 
-const RUNS := 128              # shots that all copies of Legacy Code in one cast may bring back
 
 class Decoy extends Node3D:
 	var pid := -1              # it is nobody, so nothing that hits it is sent to anybody
@@ -43,17 +42,23 @@ func note(c: Dictionary, tree: Array, origin: Vector3, dir: Vector3) -> void:
 	var c2 := c.duplicate(); c2.dm = c.dm * 0.5; c2.src = d; c2["ghost"] = true; c2.rng = RandomNumberGenerator.new(); c2.rng.seed = c.rng.seed + 1
 	d.rig.arm["l" if c.get("i", 0) == 0 else "r"] = 1.0; d.rig.rotation.y = atan2(-u.x, -u.z); Combat.I.shoot(c2, tree, from, u, 0)
 
-static func _shots(tree: Array) -> int: return tree[1].reduce(func(n, e): return n + 1 + (_shots(e[3]) if e[3] != null else 0), 0)
+static func _shots(tree: Array) -> int: return tree[1].reduce(func(n, e): return n + (roundi(e[5]) if e.size() > 5 else 1) + (_shots(e[3]) if e[3] != null else 0), 0)
+
+static func few(shot: Array) -> Array:
+	## Many copies of Legacy Code run as a few that count for all of them: each brings back two whole casts.
+	var i := Mods.idx("legacycode"); var is_it := func(e: Array) -> bool: return e[0] == i and e[3] == null
+	var l: Array = shot[1].filter(is_it); if l.size() <= Combat.AGAIN: return shot
+	var all: float = l.reduce(func(n, e): return n + (e[5] if e.size() > 5 else 1.0), 0.0); var out := shot.duplicate(); out[1] = shot[1].filter(func(e): return not is_it.call(e))
+	for k in Combat.AGAIN: out[1].append([i, l[0][1], l[0][2], null, l[0][4] if l[0].size() > 4 else 0.0, all / Combat.AGAIN])
+	return out
 
 func again(p: Combat.Proj, dir: Vector3, depth: int) -> void:
 	## Legacy Code. What it runs never contains itself, so this ends.
 	var l: Array = past.get(_key(p.c), []); Fx.shell(p.pos, 1.1, p.col, 0.2)
 	if l.is_empty(): l = [[{}, [[Mods.idx("pulse"), 0, 0.0, null]], []]]
 	for t in l:
-		if p.c.get("ran", 0) >= RUNS: return
-		p.c["ran"] = p.c.get("ran", 0) + _shots(t)
-		var s: Array = t.duplicate(); s[0] = Mods.merge(t[0].duplicate(), p.m); s[0]["dmul"] = s[0].get("dmul", 1.0) * AGAIN_K * Power.thin(p.c.ran) / Power.thin(_shots(t)); Power.cap(s[0])
-		Combat.I.shoot(p.c, s, p.pos, dir, depth + 1)
+		var s: Array = t.duplicate(); s[0] = Mods.merge(t[0].duplicate(), p.m); s[0]["dmul"] = s[0].get("dmul", 1.0) * AGAIN_K * p.m.get("times", 1.0); s[0].erase("times")
+		Combat.I.shoot(p.c, s, p.pos, dir, depth + Combat.STAGE)
 
 # ------------------------------------------------------------------ fine print
 func tally(e: Node3D, dmg: float, fl: int) -> void:

@@ -71,6 +71,7 @@ Some things are deliberately different from Noita, because this is what most peo
 - Every module's recharge counts, longer or shorter, wherever it stands in the row.
 - Whatever stands last goes on at the start of the row, copies and added triggers included. Only Everyone, Now stays inside the row.
 - The damage a copying module takes away is taken from its copies, not from everything in the cast.
+- Bonuses of the same kind add up instead of multiplying, and nothing has a ceiling. Copying modules in a row add up too, and logic modules never copy logic modules.
 - A piercing shot that explodes does so at the first target it hits, once. Shots split and send out thorns when they hit something, not when they run out.
 
 Point at a power in the editor, and the lines under its row show exactly what fires together. Monsters run on the same engine and drop what they carry.
@@ -141,7 +142,7 @@ A new language is one more JSON file plus its entry in `game/core/loc.gd`.
 
 ```
 ./gd.sh --headless -s tools/test_cast.gd     # casting rules + thousands of random builds
-./gd.sh --headless -s tools/test_balance.gd # mana, stacking, modules and bosses stay within the limits they were tuned to
+./gd.sh --headless -s tools/test_balance.gd # mana, stacking, modules and bosses stay near what they were tuned to
 ./gd.sh --headless -s tools/test_loot.gd     # 120 hours of drops, boss builds and signatures
 ./gd.sh --headless -s tools/test_world.gd    # the map: levels, borders, every town and boss reachable
 node tools/play.js rules explain modules      # the running game, scene by scene; any engine error or leak fails it (set GODOT to the engine)

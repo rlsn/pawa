@@ -33,6 +33,9 @@ var zone_sh: Shader
 var space: PhysicsDirectSpaceState3D
 var rq := PhysicsRayQueryParameters3D.new()
 const PCAP := 420
+var _full := false               # said once: the pool has run dry
+const STAGE := 100
+const AGAIN := 4               # as many copies of Legacy Code really run, each as strong as all it stands for
 var prof := 0
 var prof_n := 0
 
@@ -121,15 +124,7 @@ func clear() -> void:
 	for g in rings: g.n.queue_free()
 	zones.clear(); teles.clear(); rings.clear()
 
-func _make_room(p: Proj) -> void:
-	## Only so many of one kind stand around for each player. The oldest makes way, without going off.
-	var old: Proj = null; var n := 0
-	for q in projs:
-		if q.dead or q.d.i != p.d.i or q.bred and p.d.kind == "sentry" or q.c.get("src") != p.c.get("src"): continue
-		n += 1; if old == null or q.age > old.age: old = q
-	if n >= p.d.most: old.dead = true; Fx.p(old.pos, Vector3.UP, old.col, 0.3, 0.8, 0.1)
-
-static func built(p: Proj) -> bool: return p.c.team == 0 and not p.dead and (p.d.most > 0 or p.d.type == Mods.T.STATIC)
+static func built(p: Proj) -> bool: return p.c.team == 0 and not p.dead and (p.d.type == Mods.T.STATIC or p.d.kind == "drone")
 func sweep(at: Vector3, r: float) -> int:
 	## Clears away what players have put up around here.
 	var n := 0
@@ -139,6 +134,7 @@ func sweep(at: Vector3, r: float) -> int:
 func _add(p: Proj) -> void:
 	## A full pool recycles a shot that has nearly run its course. Yours go first: a wild build must never delete what the enemies fired.
 	if projs.size() >= PCAP:
+		if not _full: _full = true; push_warning("All %d shots are in the air, the oldest of yours make room" % PCAP)
 		var at := randi() % PCAP; var best := -1; var age := -1.0; var seen := 0
 		for k in PCAP:
 			var q := projs[(at + k) % PCAP]
@@ -158,7 +154,7 @@ func cast(ctx: Dictionary, tree: Array, origin: Vector3, dir: Vector3) -> void:
 	dir = dir.normalized(); Sigs.I.note(ctx, tree, origin, dir); shoot(ctx, tree, origin, dir, 0)
 
 func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int, look := Vector3.ZERO) -> void:
-	if depth > 10: return
+	if depth >= STAGE * Power.MAX_DEPTH: return      # a cast tree is never this deep, see Power._play. depth: how often it was set off by another shot, in hundreds, and which generation of splinters it is
 	var m: Dictionary = shot[0]
 	var rng: RandomNumberGenerator = c.rng
 	var form: Array = shot[2]
@@ -166,12 +162,14 @@ func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int
 		m = m.duplicate(); m["el"] = m.get("el", 0) | [1, 2, 4, 8][rng.randi() % 4]
 	if int(m.get("fl", 0)) & Mods.F_WX:      # Weather Report
 		var wk := Weather.I.at(origin); if wk.has("as"): m = m.duplicate(); m["el"] = m.get("el", 0) | int(wk.as)
+	if _bred: m = m.duplicate(); m["dmul"] = m.get("dmul", 1.0) * Power.THROWN      # out of the hand of a gnome
+	if shot[1].size() > AGAIN: shot = Sigs.few(shot)
 	var lossy: bool = depth == 0 and Weather.I.at(origin).has("lossy")
 	var up := Vector3.UP if absf(dir.y) < 0.95 else Vector3.RIGHT
 	var n := 0; var same := {}; var put := {}      # how many of a kind leave together, and how many in the very same direction
 	var full := {}; if c.team == 0: for e in shot[1]: if Mods.at(e[0]).kind == "sentry" and e[3] != null: full[e[0]] = full.get(e[0], 0) + 1
 	if c.team == 0 and shot[1].size() > 1:
-		for k in shot[1].size(): var e: Array = shot[1][k]; var way := [e[0], k % maxi(form.size(), 1)]; same[e[0]] = same.get(e[0], 0) + 1; put[way] = put.get(way, 0) + 1
+		for k in shot[1].size(): var e: Array = shot[1][k]; var way := [e[0], k % maxi(form.size(), 1)]; same[e[0]] = same.get(e[0], 0) + (roundi(e[5]) if e.size() > 5 else 1); put[way] = put.get(way, 0) + 1
 		_count_out(c, same, origin + look, dir, full)
 	var gone := {}
 	for e in shot[1]:
@@ -182,12 +180,16 @@ func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int
 		if sp > 0.0:
 			var ax := dr.cross(up).normalized()
 			dr = dr.rotated(ax, rng.randf_range(-sp, sp) * 0.5).rotated(up, rng.randf_range(-sp, sp) * 0.5).normalized()
-		n += 1
+		n += 1; var mw := m
+		if e.size() > 5:      # it stands for several
+			mw = m.duplicate()
+			if d.kind == "again": mw["times"] = e[5]
+			else: mw["dmul"] = m.get("dmul", 1.0) * e[5]
 		if lossy:      # everybody rolls the same dice, so it goes missing on every screen
 			var luck := rng.randf()
 			if luck < 0.18: Fx.shell(origin + dr * 1.5, 0.6, Color("ff3d9a"), 0.25); Fx.number(origin + dr * 2.0, 0, Color("3dd8f5"), false, "404"); continue
-			if luck > 0.72: _spawn(c, m, d, e, origin + dr * 0.4 + up * 0.35, dr, depth)
-		_spawn(c, m, d, e, origin, dr, depth, look, k, of)
+			if luck > 0.72: _spawn(c, mw, d, e, origin + dr * 0.4 + up * 0.35, dr, depth)
+		_spawn(c, mw, d, e, origin, dr, depth, look, k, of)
 
 var _called := {}                # module -> [when, how many], so that quick powers do not fill the screen with it
 func _count_out(c: Dictionary, same: Dictionary, at: Vector3, dir: Vector3, full := {}) -> void:
@@ -214,25 +216,26 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	p.less = e[4] if e.size() > 4 else 0.0; var dm: float = m.get("dmul", 1.0) * c.dm; var plus: float = (m.get("dmg", 0.0) - p.less) * d.share
 	for _i in (int(m.get("pay", 0)) if d.d > 0.0 or d.xd > 0.0 or m.has("xdmg") else 0):      # paid for shot by shot: whatever the purse cannot cover simply is not added
 		if c.auth and c.team == 0:
-			if Game.gold < Mods.PAY_COST:
+			var price := Mods.PAY_COST * maxi(roundi(e[5]) if e.size() > 5 else 1, 1)
+			if Game.gold < price:
 				if Fx.I.now - _broke > 1.5: _broke = Fx.I.now; Fx.word(origin + dir * 1.5, Loc.t("No coins, no bonus"), Kit.SUN)
 				break
-			Game.gold -= Mods.PAY_COST
+			Game.gold -= price
 		p.paid += 1; plus += Mods.PAY_DMG * d.share
 	p.dmg = maxf(d.d + plus, 1.0) * dm if d.d > 0.0 else 0.0
 	p.size = m.get("size", 1.0)
 	p.el = d.e | int(m.get("el", 0)); p.fl = int(m.get("fl", 0)) | int(d.get("fl", 0)); p.tr = int(m.get("tr", 0)) | int(d.get("tr", 0))
 	p.xr = d.x + (m.get("expl", 0.0) if d.x <= 0.0 else m.get("expl", 0.0) * 0.5)
-	p.xd = maxf(d.xd + m.get("xdmg", 0.0) + (plus if d.d <= 0.0 else 0.0), 0.0) * dm
+	p.xd = maxf(d.xd + m.get("xdmg", 0.0) * d.share + (plus if d.d <= 0.0 else 0.0), 0.0) * dm
 	p.xr *= p.size * c.get("xr", 1.0)
 	if d.get("melee", false) and c.auth and c.team == 0: var up: float = Melee.power(d, p.fl); p.dmg *= up; p.xd *= up
 	p.r = d.r * p.size
-	p.life = maxf(d.l * (minf(m.get("lmul", 1.0), Power.STAY) if d.share < 1.0 else m.get("lmul", 1.0)), 0.02) * (1.0 + (m.get("reach", 0.0) if d.get("melee", false) else 0.0))
+	p.life = maxf(d.l * m.get("lmul", 1.0), 0.02) * (1.0 + (m.get("reach", 0.0) if d.get("melee", false) else 0.0))
 	p.g = d.g + m.get("grav", 0.0)
 	p.vel = dir * d.s * m.get("smul", 1.0) * c.sp
 	if d.has("stag"): _stag += 1; p.vel *= 1.0 + d.stag * (_stag % int(d.n))
 	p.bounce = d.b + int(m.get("bounce", 0)); p.pierce = d.p + int(m.get("pierce", 0))
-	p.home = minf(d.home + m.get("home", 0.0), HOME_TOP); p.kb = d.k + m.get("kb", 0.0)
+	p.home = d.home + m.get("home", 0.0); p.kb = d.k + m.get("kb", 0.0)
 	p.crit = d.cr + m.get("crit", 0.0) + c.crit; p.chain = d.chain + int(m.get("chain", 0)); p.split = int(m.get("split", 0))
 	p.trig = e[1]; p.tt = e[2]; p.sub = e[3]
 	var add: Dictionary = c.get("add", {}); if not add.is_empty(): p.bounce += add.get("bounce", 0); p.home = maxf(p.home, add.get("home", 0.0))
@@ -258,7 +261,6 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 		"decoy": Sigs.I.copy(p, dir); _trigger(p, origin, dir)
 		_:
 			if d.type == Mods.T.STATIC: _settle(p)
-			if d.most > 0 and c.team == 0 and not (p.bred and d.kind == "sentry"): _make_room(p)
 			_add(p)
 
 func _settle(p: Proj) -> void:
@@ -267,7 +269,7 @@ func _settle(p: Proj) -> void:
 	match p.d.kind:
 		"cloud": var h := _ray(p.pos, p.pos + Vector3.UP * 5.5, 1); p.pos = h.position - Vector3.UP * 0.8 if h else p.pos + Vector3.UP * 5.0
 		"nest", "mine", "sentry": p.pos = _floor(p.pos) + Vector3.UP * (0.02 if p.d.kind != "mine" else 0.12)
-	if p.d.kind == "sentry": p.trig = 0; p.tick = 0.35; p.burst = 5 if _bred else 0; p.life = minf(p.life, 1.6) if _bred else p.life      # a gnome out of a gnome throws once, or they would multiply without end
+	if p.d.kind == "sentry": p.trig = 0; p.tick = 0.35; p.burst = Power.THROWS - 1 if _bred else 0; p.life = minf(p.life, 1.6) if _bred else p.life      # a gnome out of a gnome throws once, or they would multiply without end
 	p.ppos = p.pos; p.org = p.pos; Fx.shell(p.pos + p.look, 1.4 * p.size, p.col, 0.25)
 
 var _stag := 0
@@ -287,7 +289,7 @@ func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 		"popcorn":
 			for k in 10:
 				var a: float = c.rng.randf() * TAU; var o: float = p.r * sqrt(c.rng.randf())
-				if teles.size() < 60: telegraph(_floor(p.pos + Vector3(cos(a) * o, 1.0, sin(a) * o)), p.xr, 0.1 + k * 0.11 if c.team == 0 else 0.6 + k * 0.11, p.xd, p.el, c, "react", null, p)
+				if teles.size() < 240: telegraph(_floor(p.pos + Vector3(cos(a) * o, 1.0, sin(a) * o)), p.xr, 0.1 + k * 0.11 if c.team == 0 else 0.6 + k * 0.11, p.xd, p.el, c, "react", null, p)
 			_trigger(p, p.pos, dir)
 		"lift":
 			burst(p, p.pos, p.xr, p.xd, p.kb, Mods.get_mod("lift").c); if p.fl & Mods.F_REACT: _echoes(p, p.pos)
@@ -390,7 +392,7 @@ func _under(p: Vector3) -> Vector3:
 # ------------------------------------------------------------------ simulation
 func _physics_process(dt: float) -> void:
 	if World.I == null or World.I.env == null: return
-	space = get_world_3d().direct_space_state
+	space = get_world_3d().direct_space_state; Power.room = clampi((PCAP - projs.size()) / 5, 12, Power.DRAWN)
 	var _t0 := Time.get_ticks_usec()
 	var i := 0
 	while i < projs.size():
@@ -509,10 +511,10 @@ func _step(p: Proj, dt: float) -> void:
 		"sentry":
 			p.tick -= dt
 			if not idle(p) and fmod(p.age, 0.5) < dt: Fx.p(p.pos + p.look + Vector3.UP * 2.1 * p.size, Vector3.UP * 0.4, Mods.at(p.sub[1][0][0]).c, 0.5, 0.3, 0.1)      # what it has in store, over its hat
-			if p.tick <= 0.0 and p.sub != null and p.burst < 6:
+			if p.tick <= 0.0 and p.sub != null and p.burst < Power.THROWS:
 				var from := p.pos + Vector3.UP * 1.9; var t := nearest(from, p.r, c.team, {})
 				p.tick = 0.1
-				if t != null: p.burst += 1; p.tick = 0.65; p.dirv = (t.center() - from).normalized(); var eye := from + p.look; Fx.shell(eye, 0.7, p.col, 0.2); Fx.beam(eye, eye + p.dirv * 1.8, Mods.at(p.sub[1][0][0]).c, 0.16, 0.14); _nested(p, true, p.sub, from, p.dirv, p.look)
+				if t != null: p.burst += 1; p.tick = 0.9; p.dirv = (t.center() - from).normalized(); var eye := from + p.look; Fx.shell(eye, 0.7, p.col, 0.2); Fx.beam(eye, eye + p.dirv * 1.8, Mods.at(p.sub[1][0][0]).c, 0.16, 0.14); _nested(p, true, p.sub, from, p.dirv, p.look)
 			p.pos += mv; return
 		"mine":
 			p.tick += dt; if fmod(p.tick, 1.0) < dt: Fx.light(p.pos + Vector3.UP * 0.4, p.col, 0.8, 3.0, 0.2)
@@ -525,7 +527,7 @@ func _step(p: Proj, dt: float) -> void:
 			if p.tick <= 0.0:
 				p.tick = 0.22
 				for t in targets(c.team):
-					if Vector2(t.center().x - p.pos.x, t.center().z - p.pos.z).length() < 2.6 * p.size + t.rad and absf(t.center().y - p.pos.y) < 6.0:
+					if Vector2(t.center().x - p.pos.x, t.center().z - p.pos.z).length() < 2.6 * p.size + (0.5 if enemy_shot else t.rad) and absf(t.center().y - p.pos.y) < 6.0:
 						if enemy_shot: t.hurt(p.dmg, p.el, Vector3.UP * 12, c.src)
 						elif c.auth: _damage(p, t, p.dmg, Vector3.UP * 7.0, t.center())
 		"drone":
@@ -570,7 +572,7 @@ func _step(p: Proj, dt: float) -> void:
 					p.bounce += 1
 				else:
 					p.vel = p.vel.bounce(h.normal) * (0.62 if kind == "nade" else 0.92)
-					if kind == "ball": p.dmg *= 1.2; p.size = minf(p.size * 1.07, 2.5)
+					if kind == "ball": p.dmg *= 1.2; p.size *= 1.07
 					if p.vel.length() > 3.0: Fx.sparks(p.pos, p.col, 3, 5.0, 0.25); Sfx.at("bounce", p.pos, -14.0)
 					if p.trig == Mods.TRIG_HIT: _trigger(p, p.pos, p.vel.normalized())
 				return
@@ -586,7 +588,6 @@ static func _enters(a: Vector3, b: Vector3, z: Zone) -> Vector3:
 	var q := Geometry3D.segment_intersects_sphere(a, b, z.pos, z.r); return q[0] if not q.is_empty() else Vector3.INF
 func _stopped(at: Vector3, z: Zone) -> void:
 	var u := (at - z.pos).normalized(); Fx.sparks(at, Color("6ab8ff") if not z.mirror else Color("ffe27a"), 5, 6.0, 0.3, 0.12, u); Fx.shell(at, 0.9, Color("bfe4ff"), 0.22); Sfx.at("bounce", at, -14.0, 1.4)
-const HOME_TOP := 16.0
 var _broke := -9.0
 func _bounced(p: Proj) -> void: if p.c.get("add", {}).has("bounce"): p.dmg *= 1.25; p.xd *= 1.25      # Bouncy Castle
 
@@ -594,8 +595,8 @@ func _bounce_back(p: Proj, z: Zone) -> void:
 	## Same shot, new owner, returned to sender.
 	var from = p.c.src; var sp := maxf(p.vel.length(), 18.0); Fx.sparks(p.pos, Color("ffe27a"), 8, 9.0); Sfx.at("bounce", p.pos, -6.0)
 	p.vel = ((from.center() - p.pos).normalized() if is_instance_valid(from) else -p.vel.normalized()) * sp * (1.25 if z.c.team == 0 else 0.7)
-	if z.c.team == 0:      # the last boss shoots your own build at you, so what one cast can do is limited, however many shots it has
-		var k: float = maxf(p.c.dm, 0.1); var most: float = 100.0 / p.c.get("copy", 1); var f: float = 1.6 / k * minf(1.0, most * k / maxf(p.dmg + p.xd, 0.01)); p.dmg *= f; p.xd *= f
+	if z.c.team == 0:      # the last boss shoots your own build at you, and it comes back as strong as if you had cast it, and then some
+		var k: float = maxf(p.c.dm, 0.1); var f: float = 1.6 / k; p.dmg *= f; p.xd *= f
 		if p.c.has("copy"): p.split = 0; p.fl &= ~(Mods.F_COPY | Mods.F_ROOT); p.m = p.m.duplicate(); p.m["dmul"] = p.m.get("dmul", 1.0) * f * k * 0.12      # its embers and icicles are many, and come on top
 	else: p.dmg *= 0.45; p.xd *= 0.45
 	p.c = world(z.c); p.look = Vector3.ZERO; p.start = Vector3.ZERO; p.hit.clear(); p.age = 0.0; p.sub = null; p.trig = 0; p.home = 0.0; p.fl &= ~(Mods.F_BOOMER | Mods.F_ORBIT)
@@ -662,13 +663,14 @@ func _blow(p: Proj, at: Vector3) -> void:
 
 func _echoes(p: Proj, at: Vector3) -> void:      # Half-Life
 	if p.c.team == 1 and Geo.where(at) == 0: at = _under(at)
-	if teles.size() < 60: for k in 3: telegraph(at, maxf(p.xr, 2.5), 0.45 * (k + 1), p.xd * pow(0.5, k + 1), p.el, p.c, "react", null, p)
+	if teles.size() < 240: for k in 3: telegraph(at, maxf(p.xr, 2.5), 0.45 * (k + 1), p.xd * pow(0.5, k + 1), p.el, p.c, "react", null, p)
+	elif p.c.team == 0: burst(p, at, maxf(p.xr, 2.5), p.xd * 0.875, p.kb, p.col)      # too many marks to draw: all three at once
 
 func _strike(p: Proj, e: Node3D, dir: Vector3, at: Vector3, mult := 1.0, fx := true) -> void:
 	if fx: Fx.sparks(at, p.col, 6, 8.0, 0.3, 0.12, -dir)
 	if p.c.team == 1: return
-	if p.fl & Mods.F_SHATTER and p.depth < 9 and p.burst < 3 and (e.frozen or e.st & Mods.ICE): p.burst += 1; _icicles(p, at, 5)
-	if p.fl & Mods.F_COPY and p.depth < 8 and p.d.type != Mods.T.STATIC: _copy(p, e, at)
+	if p.fl & Mods.F_SHATTER and p.depth % STAGE < 9 and p.burst < 3 and (e.frozen or e.st & Mods.ICE): p.burst += 1; _icicles(p, at, 5)
+	if p.fl & Mods.F_COPY and p.depth % STAGE < 8 and p.d.type != Mods.T.STATIC: _copy(p, e, at)
 	var links := p.chain + (1 if p.el & Mods.ZAP and e.st & Mods.WET else 0)
 	if links > 0:
 		var seen := {e.eid: true}; var from: Vector3 = e.center(); var top := p.chain + 6; var k := 0
@@ -681,27 +683,29 @@ func _strike(p: Proj, e: Node3D, dir: Vector3, at: Vector3, mult := 1.0, fx := t
 	_damage(p, e, p.dmg * mult, dir * p.kb, at)
 
 func _damage(p: Proj, e: Node3D, dmg: float, kb: Vector3, at: Vector3) -> void:
-	if p.fl & Mods.F_FAR: dmg *= 1.0 + minf(p.age * 1.1, 1.8)
-	if p.fl & Mods.F_SPEED: dmg *= 1.0 + minf(p.vel.length(), 200.0) * 0.01
+	if p.fl & Mods.F_FAR: dmg *= 1.0 + p.age * Power.FLOWN
+	if p.fl & Mods.F_SPEED: dmg *= 1.0 + p.vel.length() * 0.01
 	p.did = true
-	raw_damage(e, dmg, p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0), maxf(p.d.d, p.d.xd))
+	raw_damage(e, dmg, p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0))
 	if p.c.auth and p.c.team == 0 and p.d.get("melee", false): Melee.landed(p)
 
 ## Not a shot of yours, so it grows with whoever it hits: all the way, or less for what powers leave lying around, since those come in numbers.
 static func world(c: Dictionary, k := 1.0) -> Dictionary: return c.merged({"world": k}, true)
 var _clank := -9.0
-func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0, own := 0.0) -> void:
+func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0) -> void:
 	if not c.auth or e.dead: return
 	var af: Dictionary = c.get("affix", {})
 	dmg *= Weather.I.boost(el, e.global_position)
 	if e.st & Mods.FIRE and Game.has("spf"): dmg *= 1.25
 	if not af.is_empty() and ((af.k == "fire" and el & 1) or (af.k == "ice" and el & 2) or (af.k == "zap" and el & 4) or (af.k == "tox" and el & 8)): dmg *= 1.3
-	var iscrit: bool = randf() < crit or (fl & Mods.F_CRITWET and e.st & Mods.WET) or (fl & Mods.F_CRITBURN and e.st & Mods.FIRE) or (fl & Mods.F_CRITOIL and e.st & Mods.OIL) or (fl & Mods.F_CRITTOX and e.st & Mods.TOX) or (fl & Mods.F_CRITICE and (e.frozen or e.st & Mods.ICE)) or (fl & Mods.F_OPEN and e.hpf > 0.999)
-	if iscrit: dmg *= 4.0 if fl & Mods.F_CRITX else 2.0
+	crit = maxf(crit, 0.0)
+	for sure in [fl & Mods.F_CRITWET and e.st & Mods.WET, fl & Mods.F_CRITBURN and e.st & Mods.FIRE, fl & Mods.F_CRITOIL and e.st & Mods.OIL, fl & Mods.F_CRITTOX and e.st & Mods.TOX, fl & Mods.F_CRITICE and (e.frozen or e.st & Mods.ICE), fl & Mods.F_OPEN and e.hpf > 0.999]: if sure: crit += 1.0
+	var crits := int(crit) + int(randf() < crit - int(crit)); var iscrit := crits > 0      # a chance of 170% is one for sure and another seven times out of ten
+	dmg *= 1.0 + crits * (3.0 if fl & Mods.F_CRITX else 1.0)
 	if e.frozen: dmg *= 1.6; Fx.sparks(at, Color("c8f6ff"), 10, 9.0)
 	elif el & Mods.ZAP and e.st & Mods.WET: dmg *= 1.5
 	if fl & Mods.F_NEAR and is_instance_valid(c.src) and e.center().distance_to(c.src.center()) - e.rad < Melee.NEAR: dmg *= 1.7
-	dmg = dmg * pow(e.tough, c.world) if c.has("world") else Power.soft(dmg, own)
+	dmg = dmg * pow(e.tough, c.world) if c.has("world") else dmg
 	if fl & Mods.F_REAP and e.boss: dmg *= 1.0 + 1.5 * (1.0 - e.hpf)
 	var plate: float = e.armor_at(at); dmg *= plate
 	if fl & Mods.F_REAP and not e.boss and not e.is_dummy() and e.hpf < 0.34: dmg = maxf(dmg, e.hp * 1.5 + 5.0); plate = 1.0; Fx.sparks(at, Color("a58bff"), 14, 10.0)      # the end is the end, armour or not
@@ -744,19 +748,20 @@ func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 		if on == null: Fx.sparks(p.pos, p.col, 6, 7.0, 0.3, 0.12, n)
 		Fx.p(p.pos, Vector3.ZERO, p.col, 0.16, 0.7 * p.size, 0.1)
 	element_at(p.pos, maxf(p.xr, 0.8), p.el, p)
-	if p.depth < 9:
-		if p.fl & Mods.F_COPY and c.team == 1 and p.depth < 3:
+	if p.depth % STAGE < 9:
+		if p.fl & Mods.F_COPY and c.team == 1 and p.depth % STAGE < 3:
 			for k in 2: _spawn(c, _half(p, 0.6), p.d, [p.d.i, 0, 0.0, null], p.pos + n * 0.4, (Vector3(dir.x, 0.0, dir.z).bounce(n) + Vector3.UP * 0.25).rotated(Vector3.UP, 0.7 - k * 1.4).normalized(), p.depth + 3)
-		if p.fl & Mods.F_PRINT and c.team == 1 and teles.size() < 60: telegraph(_aimed(p), 3.2 * p.size, 1.3, (p.dmg + p.xd) * 0.6 + 6.0 * c.dm, p.el, c, "react")
+		if p.fl & Mods.F_PRINT and c.team == 1 and teles.size() < 240: telegraph(_aimed(p), 3.2 * p.size, 1.3, (p.dmg + p.xd) * 0.6 + 6.0 * c.dm, p.el, c, "react")
 		if p.fl & Mods.F_SHATTER and c.team == 1: _icicles(p, p.pos + n * 0.4, 4)
-		if p.fl & Mods.F_ROOT and not faded and teles.size() < 60:
+		if p.fl & Mods.F_ROOT and not faded and teles.size() < 240:
 			var g := Vector3(dir.x, 0, dir.z).normalized() if Vector2(dir.x, dir.z).length() > 0.05 else Vector3.FORWARD.rotated(Vector3.UP, p.phase)
 			for k in 5: telegraph(_floor(p.pos + g * (1.2 + k * 2.5) + Vector3.UP * 1.5), 2.1 * p.size, 0.12 + k * 0.1 if c.team == 0 else 0.55 + k * 0.12, (p.dmg + p.xd) * 0.45 + 5.0 * c.dm, p.el, c, "thorn", null, p)
 		if p.fl & Mods.F_REACT and not p.blown: _echoes(p, p.pos)
-	if p.split > 0 and p.depth < 9 and not faded:
-		for k in p.split:
-			var m2 := _half(p, 0.42); m2["size"] = m2.get("size", 1.0) * 0.8
-			var v := (dir.bounce(n) if on == null else dir).rotated(Vector3.UP, (k - (p.split - 1) * 0.5) * 0.6)
+	if p.split > 0 and p.depth % STAGE < 9 and not faded:
+		var fly := mini(p.split, 8)      # a great many shards fly as eight that carry all of it
+		for k in fly:
+			var m2 := _half(p, 0.42 * p.split / fly); m2["size"] = m2.get("size", 1.0) * 0.8
+			var v := (dir.bounce(n) if on == null else dir).rotated(Vector3.UP, (k - (fly - 1) * 0.5) * 0.6)
 			_spawn(c, m2, p.d, [p.d.i, 0, 0.0, null, p.less], p.pos + n * 0.3, v.normalized(), 9)
 	if Game.practice and c.team == 0 and p.depth < 3: Game.lab_end(p.did or hits.size() > had, p.org, p.pos if p.age >= p.life else Vector3.INF)
 	if p.trig != 0: _trigger(p, p.pos + n * 0.25, dir.bounce(n) if on == null and n != Vector3.UP else (dir if on else dir.bounce(n)))
@@ -796,13 +801,13 @@ func _trigger(p: Proj, at: Vector3, dir: Vector3) -> void:
 
 var _bred := false               # what is being cast right now comes out of a gnome
 func _nested(p: Proj, bred: bool, s: Array, at: Vector3, dir: Vector3, look: Vector3) -> void:
-	var was := _bred; _bred = bred; shoot(p.c, s, at, dir, p.depth + 1, look); _bred = was
+	var was := _bred; _bred = bred; shoot(p.c, s, at, dir, p.depth + STAGE, look); _bred = was
 
 func burst(p: Proj, pos: Vector3, r: float, dmg: float, kb: float, col: Color) -> void:
 	## A blast that belongs to a shot has the shot's critical chance and heals like it does.
-	explode(pos, r, dmg, p.el, p.c, kb, col, p.crit, p.fl, p.m.get("steal", 0.0), maxf(p.d.d, p.d.xd))
+	explode(pos, r, dmg, p.el, p.c, kb, col, p.crit, p.fl, p.m.get("steal", 0.0))
 
-func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8.0, col := Color("ffb35c"), crit := 0.0, fl := 0, steal := 0.0, own := 0.0) -> void:
+func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8.0, col := Color("ffb35c"), crit := 0.0, fl := 0, steal := 0.0) -> void:
 	r *= Weather.I.at(pos).get("blast", 1.0)
 	Fx.boom(pos, r, el, col)
 	Sfx.at("boom_big" if r > 6.5 else "boom", pos, clampf(-8.0 + r, -8.0, 4.0))
@@ -813,7 +818,7 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 				if e.dead: continue
 				var o: Vector3 = e.center() - pos
 				var d := maxf(o.length() - e.rad, 0.0)
-				if d < r: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, e.center(), c, crit, fl, steal, own)
+				if d < r: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, e.center(), c, crit, fl, steal)
 			World.I.blast_props(pos, r * 0.85, dmg)
 		# It throws you, whoever of you set it off. Everybody works this out for themselves, so it happens where you see yourself.
 		var pl: Player = Game.player
@@ -845,7 +850,7 @@ func add_zone(kind: String, pos: Vector3, r: float, ttl: float, dmg: float, by :
 		if z.kind == kind and d < maxf(z.r, r) * 0.55 and kind not in ["shield", "slow", "heal"] and z.c.get("team", 0) == c.get("team", 0) and z.c.get("src") == c.get("src") and z.c.get("world", 0.0) == c.get("world", 0.0):      # never mine with theirs, and see world()
 			z.dmg = maxf(z.dmg, dmg); z.ttl = maxf(z.ttl, ttl); z.life = maxf(z.life, ttl); z.r = maxf(z.r, r); z.steal = maxf(z.steal, steal); return
 	if c.is_empty(): c = {"team": 0, "auth": by == Net.my_id, "src": null, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new()}
-	if zones.size() > 44: zones[0].node.queue_free(); zones.pop_front()
+	if zones.size() > 96: zones[0].node.queue_free(); zones.pop_front()
 	var z := Zone.new()
 	z.kind = kind; z.pos = pos; z.r = r; z.ttl = ttl; z.life = ttl; z.dmg = dmg; z.c = c; z.steal = steal
 	z.node = MeshInstance3D.new()
@@ -1089,7 +1094,7 @@ func _draw_projs() -> void:
 
 static func _paint(p: Proj) -> Color: return Color(p.col if not idle(p) else Color(0.32, 0.32, 0.38), 2.0 if p.c.team == 1 else 1.0)      # proj_rim outlines everything above 1.5
 
-static func idle(p: Proj) -> bool: return p.d.kind == "sentry" and (p.sub == null or p.burst >= 6)      # a gnome with nothing to throw
+static func idle(p: Proj) -> bool: return p.d.kind == "sentry" and (p.sub == null or p.burst >= Power.THROWS)      # a gnome with nothing to throw
 static func _look(v: Vector3) -> Basis:
 	if v.length_squared() < 0.01: return Basis()
 	return Basis.looking_at(v, Vector3.UP if absf(v.normalized().y) < 0.99 else Vector3.RIGHT)

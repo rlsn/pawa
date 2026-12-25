@@ -486,7 +486,7 @@ func s_realmsigs() -> void:
 	S.past.clear(); Combat.I.projs.clear(); cast.call(["pulse"]); cast.call(["nail"]); Combat.I.projs.clear(); cast.call(["legacycode"]); var ran := Combat.I.projs.map(func(p): return p.d.id); check("Legacy Code runs the last two: %s" % [ran], ran.has("pulse") and ran.has("nail") and ran.size() == 2)
 	check("at 70%% damage (%s)" % [Combat.I.projs.map(func(p): return snappedf(p.dmg / p.d.d, 0.01))], Combat.I.projs.all(func(p): return is_equal_approx(p.dmg, p.d.d * 0.7)))
 	Combat.I.projs.clear(); cast.call(["dmg", "legacycode"]); check("modifiers in front of it count", Combat.I.projs.all(func(p): return p.dmg > p.d.d * 0.75)); Combat.I.projs.clear(); cast.call(["legacycode"]); check("it never runs itself", Combat.I.projs.size() == 2)
-	Combat.I.projs.clear(); cast.call(["div10", "dup3", "spark"]); var one := Combat.I.projs.size(); cast.call(["div10", "dup3", "nail"]); Combat.I.projs.clear(); var t0 := Time.get_ticks_usec(); cast.call(["div10", "dup3", "legacycode"]); check("many copies of it stay in hand: %d shots out of casts of %d, %.1f ms" % [Combat.I.projs.size(), one, (Time.get_ticks_usec() - t0) / 1000.0], Combat.I.projs.size() < 128 + 64 and Combat.I.projs.size() >= 100); Combat.I.projs.clear()
+	Combat.I.projs.clear(); cast.call(["div10", "dup3", "spark"]); var one := Combat.I.projs.size(); cast.call(["div10", "dup3", "nail"]); Combat.I.projs.clear(); var t0 := Time.get_ticks_usec(); cast.call(["div10", "dup3", "legacycode"]); check("many copies of it stay in hand: %d shots out of casts of %d, %.1f ms" % [Combat.I.projs.size(), one, (Time.get_ticks_usec() - t0) / 1000.0], Combat.I.projs.size() < 128 + 64 and Combat.I.projs.size() >= 100); var hold: float = Combat.I.projs.reduce(func(n, p): return n + p.m.get("dmul", 1.0) / 0.7, 0.0); check("and none of them is lost (%.0f)" % hold, absf(hold - one * 2 * 13.0) < 1.0); Combat.I.projs.clear()
 	# deepfake
 	Combat.I.projs.clear(); Enemies.I.clear(); pinned.clear(); S.rested.clear(); cast.call(["decoy"]); check("a copy stands there", S.decoys.has(P.pid)); var m := _mob(Vector3(-6, 0, -12)); m._retarget(); check("monsters go for the copy", m.target is Sigs.Decoy)
 	cast.call(["pulse"]); check("it repeats your shot at half damage", Combat.I.projs.size() == 2 and is_equal_approx(Combat.I.projs[0].dmg, Combat.I.projs[1].dmg * 0.5)); await _hold(0.3); await snap(); cast.call(["decoy"]); check("the next one has to wait", S.rested[P.pid] < Fx.I.now + Sigs.COPY_WAIT - 0.2)
@@ -670,26 +670,24 @@ func s_answers() -> void:
 	Enemies.I.clear(); Combat.I.clear()
 
 func s_waves() -> void:
-	## Help comes three times, within limits, and nobody skips it with one blow.
+	## Help comes three times, within limits, and it can be cut short only by winning.
 	Enemies.I.paused = true; P.god = true
 	for id in ["hoa", "algorithm"]:
 		var ar: Dictionary = Geo.ARENAS.filter(func(a): return a.boss == id)[0]; Enemies.I.clear(); go(ar.p.x, ar.p.y + 20.0, 1.0); await wait(0.3); var b: Boss = Enemies.I.spawn("boss:" + id, Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y), Geo.LEVEL[ar.b]); await wait(2.4); b.deck = []; var n := []
 		for k in 3:
-			b.act_cd = 99.0; Net.to_host("ehit", [[[b.eid, 9e5, 0, Vector3.ZERO, 0]]]); await wait(0.1)
-			var h := b.hp / b.maxhp; check("%s: a huge blow stops at wave %d (%.2f)" % [id, k + 1, h], not b.dead and h > Boss.WAVES[k] - 0.03 and h <= Boss.WAVES[k] + 0.001 and b.wave == k + 1)
+			b.act_cd = 99.0; Net.to_host("ehit", [[[b.eid, b.hp - (Boss.WAVES[k] - 0.01) * b.maxhp, 0, Vector3.ZERO, 0]]]); await wait(0.1)
+			var h := b.hp / b.maxhp; check("%s: all of a blow counts, and it calls wave %d (%.2f)" % [id, k + 1, h], not b.dead and absf(h - Boss.WAVES[k] + 0.01) < 0.005 and b.wave == k + 1)
 			await wait(2.6); var there := Enemies.I.units.filter(func(e): return not e.boss); n.append(there.size()); check("helpers %s" % str(there.map(func(e): return e.type)), there.size() >= 2 and there.size() <= Boss.ROOM); if k == 1: await snap()
 			for e in there: e.take(1e7, 0, Vector3.ZERO, 1)
 			await wait(0.2); b.queue.clear()
 		await wait(3.0); check("and no more after that", Enemies.I.units.size() == 1)
-		for i in 12:
-			if not is_instance_valid(b) or b.dead: break
-			b.act_cd = 99.0; b.heat = 0.0; Net.to_host("ehit", [[[b.eid, b.maxhp * 0.12, 0, Vector3.ZERO, 0]]]); await wait(0.15)
-		check("it can be beaten", not is_instance_valid(b) or b.dead); await wait(1.5); Game.owed = 0; Game.ui.close_all()
+		Net.to_host("ehit", [[[b.eid, b.maxhp, 0, Vector3.ZERO, 0]]]); await wait(0.3)
+		check("a blow that is strong enough ends it", not is_instance_valid(b) or b.dead); await wait(1.5); Game.owed = 0; Game.ui.close_all()
 	Enemies.I.clear(); await wait(0.3)
 	# things a player put up are swept away
 	equip(0, ["x3", "drone", "nest", "mine"], {"mana": 900}); go(60, 330); await wait(0.2); for i in 9: P._fire(0, Game.powers[0], 0); await wait(0.05); Game.powers[0].mana = 900.0; Game.powers[0].wait_cast = 0.0; Game.powers[0].wait_rech = 0.0
 	await wait(0.3); var of := func(id: String) -> int: return Combat.I.projs.filter(func(p): return not p.dead and p.d.id == id).size()
-	check("never more than %d drones and %d hives (%d, %d)" % [Mods.get_mod("drone").most, Mods.get_mod("nest").most, of.call("drone"), of.call("nest")], of.call("drone") == Mods.get_mod("drone").most and of.call("nest") == Mods.get_mod("nest").most)
+	check("everything put up stays up (%d, %d)" % [of.call("drone"), of.call("nest")], of.call("drone") == 9 and of.call("nest") == 9)
 	var gone := Combat.I.sweep(P.global_position, 40.0); await wait(0.1); check("an inspection clears them away (%d)" % gone, gone > 5 and of.call("drone") == 0)
 
 func s_travel() -> void:

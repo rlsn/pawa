@@ -355,8 +355,8 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "") -> void
 	if dot and by != "": ail(by)
 	if not dot and Game.has("space"): dmg *= 1.3
 	dmg *= Weather.I.boost(el, global_position, Game.has("umbrella")); if not dot: dmg = minf(dmg, max_hp * MOST)
-	dmg *= (1.0 - minf(Game.stat("eres"), 0.75) if el & 15 else 1.0)
-	dmg *= maxf(1.0 - Game.stat("armor"), 0.3) * (0.5 if Game.buff.soup > 0.0 else 1.0) * (1.0 - minf(Game.stat("guard"), 0.6) if guard_t > 0.0 else 1.0)
+	dmg *= (1.0 - Game.stat("eres") if el & 15 else 1.0)
+	dmg *= (1.0 - Game.stat("armor")) * (0.5 if Game.buff.soup > 0.0 else 1.0) * (1.0 - Game.stat("guard") if guard_t > 0.0 else 1.0)
 	if dmg <= 0.0: velocity += kb; return
 	if not dot:
 		# A direct hit and its own blast, or a volley, land within a moment. The hardest part counts in full and the

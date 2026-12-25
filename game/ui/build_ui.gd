@@ -378,7 +378,6 @@ static func mod_rows(id: String) -> Array:
 	if Mods.is_shot(m):
 		if m.d > 0: ls.append(["Damage", ("%d × %d" % [m.get("hits", m.n), m.d]) if m.get("hits", m.n) > 1 else str(int(m.d))])
 		if m.share < 1.0: ls.append(["Added damage", Loc.f("{0} each time", ["%d%%" % roundi(m.share * 100)])])
-		if m.most > 0: ls.append(["At once", Loc.f("{0} at most", [m.most])])
 		if m.x > 0: ls.append(["Blast", Loc.f("{0} within {1} m", [int(m.xd), "%.1f" % m.x])])
 		if m.e != 0: for b in Mods.ELEM_NAME: if m.e & b: ls.append(["Element", Loc.t(Mods.ELEM_NAME[b])])
 		if m.has("reach"): ls.append(["Reach", Loc.f("{0} m", ["%.1f" % (m.reach if m.kind != "lunge" else 9.0)])])
