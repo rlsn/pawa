@@ -137,6 +137,8 @@ static func astray(m: Dictionary) -> bool:
 static func _grow(b: Dictionary, n: int, own: Array) -> Dictionary:
 	var m := b.duplicate(); var k := 1.0 + UP * n; m["up"] = n; m["own_ids"] = own; var more := {}
 	if n > 0:
+		if b.has("load"): m["load"] = 1.0 + (b.load - 1.0) * k
+		if b.has("open"): m["open"] = b.open * k
 		if is_shot(b) and (b.d > 0.0 or b.xd > 0.0): m.d = b.d * k; m.xd = b.xd * k
 		elif b.type == T.MOD and b.has("rnd"): m.rnd = b.rnd.map(func(v): return roundi(v * k))
 		elif b.type == T.PASSIVE: m.pas = {}; for q in b.pas: m.pas[q] = 1.0 - pow(1.0 - b.pas[q], k) if q in ["armor", "eres", "guard"] else (b.pas[q] + n / FULL_UP if q == "jumps" else b.pas[q] * k)
@@ -248,21 +250,22 @@ static func _add(id: String, name: String, type: int, rar: int, mana: int, desc:
 
 static func _build() -> void:
 	var P := T.PROJ
+	const LOAD := 1.35      # what a shot with a trigger does for its load. Modifiers in front of it do not reach that far, so this is how it grows
 	# ---------------------------------------------------------------- projectiles
 	var spark := {"d": 10.0, "s": 62.0, "l": 1.1, "c": Color("ffe066"), "cd": 0.05, "sp": 1.0}
 	_add("spark", "Spark Bolt", P, 0, 5, "A quick, honest bolt of light. Many people's first power.", spark)
-	_add("spark_t", "Spark Bolt + Trigger", P, 1, 7, "Casts the next module where it hits, or where it runs out.", _x(spark, {"tk": 1, "tn": 1}))
-	_add("spark_tm", "Spark Bolt + Timer", P, 1, 7, "Casts the next module mid-flight, after 0.3 s.", _x(spark, {"tk": 2, "tn": 1, "tt": 0.3}))
-	_add("spark_2t", "Spark Bolt + Twin Trigger", P, 2, 10, "Casts the next TWO modules where it hits, or where it runs out.", _x(spark, {"tk": 1, "tn": 2}))
+	_add("spark_t", "Spark Bolt + Trigger", P, 1, 7, "Casts the next module where it hits, or where it runs out. What it sets off does 35% more damage.", _x(spark, {"tk": 1, "tn": 1, "load": LOAD}))
+	_add("spark_tm", "Spark Bolt + Timer", P, 1, 7, "Casts the next module mid-flight, after 0.3 s. What it sets off does 35% more damage.", _x(spark, {"tk": 2, "tn": 1, "tt": 0.3, "load": LOAD}))
+	_add("spark_2t", "Spark Bolt + Twin Trigger", P, 2, 10, "Casts the next TWO modules where it hits, or where it runs out. What it sets off does 35% more damage.", _x(spark, {"tk": 1, "tn": 2, "load": LOAD}))
 	var pulse := {"d": 24.0, "s": 54.0, "l": 1.6, "r": 0.35, "v": "orb", "c": Color("ff6ad5"), "cd": 0.08}
 	_add("pulse", "Pulse Shot", P, 1, 16, "A dense orb of intent. Hits hard, flies straight.", pulse)
-	_add("pulse_t", "Pulse Shot + Trigger", P, 2, 19, "Pulse Shot that casts the next module where it hits, or where it runs out.", _x(pulse, {"tk": 1, "tn": 1}))
+	_add("pulse_t", "Pulse Shot + Trigger", P, 2, 19, "Pulse Shot that casts the next module where it hits, or where it runs out. What it sets off does 35% more damage.", _x(pulse, {"tk": 1, "tn": 1, "load": LOAD}))
 	_add("nail", "Nine Mil", P, 0, 4, "Just a bullet. Fast, cheap, slightly embarrassing next to a wizard.", {"d": 9.0, "s": 120.0, "l": 0.8, "g": 0.1, "c": Color("fff3c4"), "sp": 2.0, "cr": 0.1})
 	_add("buck", "Buckshot", P, 0, 14, "Six pellets. Persuasive up close.", {"d": 7.0, "s": 78.0, "l": 0.4, "n": 6, "share": 0.6, "sp": 9.0, "cd": 0.22, "c": Color("ffc46b"), "k": 4.0})
 	_add("card", "Business Card", P, 0, 3, "Networking, weaponised. Reduces cast delay.", {"d": 7.0, "s": 84.0, "l": 0.7, "v": "card", "c": Color("f4f7ff"), "cd": -0.05, "p": 1})
 	_add("ball", "Superball", P, 0, 6, "Bounces up to eight times and gets angrier each time.", {"d": 11.0, "s": 34.0, "l": 4.0, "g": 0.7, "b": 8, "v": "ball", "c": Color("66ffb3"), "kind": "ball"})
 	_add("fire", "Fireball", P, 1, 24, "Classic. Explodes and sets things alight.", {"d": 18.0, "s": 40.0, "l": 2.0, "r": 0.4, "g": 0.15, "e": FIRE, "x": 3.6, "xd": 24.0, "v": "orb", "c": Color("ff7a2f"), "cd": 0.18})
-	_add("fire_t", "Fireball + Trigger", P, 2, 28, "Fireball that casts the next module in the blast.", {"d": 18.0, "s": 40.0, "l": 2.0, "r": 0.4, "g": 0.15, "e": FIRE, "x": 3.6, "xd": 24.0, "v": "orb", "c": Color("ff7a2f"), "cd": 0.18, "tk": 1, "tn": 1})
+	_add("fire_t", "Fireball + Trigger", P, 2, 28, "Fireball that casts the next module in the blast. What it sets off does 35% more damage.", {"d": 18.0, "s": 40.0, "l": 2.0, "r": 0.4, "g": 0.15, "e": FIRE, "x": 3.6, "xd": 24.0, "v": "orb", "c": Color("ff7a2f"), "cd": 0.18, "tk": 1, "tn": 1, "load": LOAD})
 	_add("frost", "Frost Shard", P, 0, 9, "Pierces once and chills. Enough chill freezes solid.", {"d": 13.0, "s": 58.0, "l": 1.2, "e": ICE, "p": 1, "v": "shard", "c": Color("8fe8ff"), "cd": 0.06})
 	_add("zap", "Lightning", P, 2, 24, "Instant strike that jumps to two more targets. Loves wet ones.", {"d": 36.0, "s": 0.0, "l": 38.0, "e": ZAP, "kind": "zap", "chain": 2, "c": Color("b7a0ff"), "cd": 0.2})
 	_add("laser", "Laser Pointer", P, 1, 11, "Hitscan. Pierces everyone in the meeting.", {"d": 15.0, "s": 0.0, "l": 70.0, "p": 99, "kind": "laser", "c": Color("ff3b5c"), "cd": 0.03})
@@ -282,7 +285,7 @@ static func _build() -> void:
 	_add("bowl", "Bowling Ball", P, 1, 26, "Rolls along the ground. Heavier than your problems.", {"d": 44.0, "s": 30.0, "l": 3.0, "r": 0.7, "g": 1.4, "p": 8, "b": 99, "v": "bigball", "c": Color("3a3f8f"), "kind": "roll", "k": 16.0, "cd": 0.3})
 	_add("plasma", "Plasma Globe", P, 2, 30, "Drifts slowly, arcing into everything nearby.", {"d": 11.0, "s": 11.0, "l": 4.0, "r": 0.7, "p": 99, "e": ZAP, "v": "bigorb", "c": Color("a48bff"), "kind": "plasma", "share": 0.75, "cd": 0.25})
 	_add("hole", "Black Hole", P, 3, 70, "Eats projectiles, monsters and frame rate.", {"d": 11.0, "s": 9.0, "l": 4.5, "r": 1.0, "p": 99, "fl": F_PHASE, "v": "hole", "c": Color("7a3cff"), "kind": "hole", "cd": 0.6, "rt": 0.6, "share": 0.55})
-	_add("nado", "Tornado", P, 2, 36, "Wanders forward, lifting and shredding.", {"d": 14.0, "s": 13.0, "l": 5.0, "r": 1.8, "p": 99, "v": "nado", "c": Color("c8e6e0"), "kind": "nado", "cd": 0.35})
+	_add("nado", "Tornado", P, 2, 36, "Wanders forward, lifting and shredding.", {"d": 20.0, "s": 13.0, "l": 5.0, "r": 1.8, "p": 99, "v": "nado", "c": Color("c8e6e0"), "kind": "nado", "cd": 0.35})
 	_add("fworks", "Fireworks", P, 1, 26, "Bursts into eight sparks where it ends. Each takes a quarter of the added damage.", {"d": 12.0, "s": 38.0, "l": 0.8, "x": 2.5, "xd": 16.0, "v": "rocket", "c": Color("ff5ce1"), "kind": "fworks", "cd": 0.2})
 	_add("meteor", "Meteor", P, 3, 64, "Calls something large down onto the point you aim at.", {"d": 40.0, "s": 60.0, "l": 3.0, "r": 1.3, "e": FIRE, "x": 7.5, "xd": 120.0, "v": "bigorb", "c": Color("ff5a1f"), "kind": "meteor", "cd": 0.6, "rt": 0.4, "k": 14.0})
 	_add("sedan", "Yeet a Sedan", P, 3, 58, "You throw a car. It explodes. Insurance declined.", {"d": 95.0, "s": 32.0, "l": 4.0, "r": 1.7, "g": 0.8, "x": 6.5, "xd": 85.0, "e": FIRE, "v": "car", "c": Color("ff4d4d"), "cd": 0.7, "rt": 0.5, "k": 22.0})
@@ -296,22 +299,22 @@ static func _build() -> void:
 	_add("pan", "Frying Pan", P, 1, 10, "A solid swing that bats enemy shots back at whoever fired them.", _x(MEL, {"d": 38.0, "reach": 3.4, "cone": 100.0, "cd": 0.14, "k": 8.0, "parry": true, "c": Color("7d8cff")}))
 	_add("chair", "Office Chair", P, 1, 18, "Spins you around with it. Hits everybody near you four times.", _x(MEL, {"d": 13.0, "reach": 3.7, "cone": 360.0, "cd": 0.25, "k": 4.0, "kind": "whirl", "hits": 4, "c": Color("2fc8f0")}))
 	_add("lunge", "Closing Argument", P, 1, 14, "Rush nine metres forward and hit everybody on the way.", _x(MEL, {"d": 46.0, "reach": 1.1, "cone": 0.0, "p": 999, "cd": 0.2, "rt": 0.15, "k": 9.0, "kind": "lunge", "c": Color("ffb84d")}))
-	_add("opener", "Letter Opener", P, 2, 13, "A long, thin blade. Always crits a monster at full health.", _x(MEL, {"d": 58.0, "reach": 4.8, "cone": 60.0, "cd": 0.13, "k": 2.0, "cr": 0.15, "fl": F_OPEN, "c": Color("e8ecff")}))
+	_add("opener", "Letter Opener", P, 2, 13, "A long, thin blade. Cuts an opening: for 3 s, everything else you do to that monster does 40% more damage. Always crits at full health.", _x(MEL, {"d": 58.0, "reach": 4.8, "cone": 60.0, "cd": 0.13, "k": 2.0, "cr": 0.15, "fl": F_OPEN, "open": 0.4, "c": Color("e8ecff")}))
 	_add("hammer", "Sledgehammer", P, 2, 26, "Slams the ground. In the air you drop with it, and the longer the fall, the bigger the blast.", _x(MEL, {"reach": 4.0, "cone": 0.0, "x": 5.0, "xd": 85.0, "cd": 0.45, "rt": 0.1, "k": 5.0, "kind": "slam", "c": Color("ffc46b")}))
 	_add("axe", "In Case of Fire", P, 3, 30, "A fire axe. Sets everything it hits alight, and always crits what is burning.", _x(MEL, {"d": 72.0, "reach": 4.4, "cone": 140.0, "e": FIRE, "cd": 0.35, "k": 9.0, "fl": F_CRITBURN, "c": Color("ff5a24")}))
 	# ---------------------------------------------------------------- statics: they stay where they are cast, and push nobody
 	var Z := T.STATIC
 	_add("boom", "Detonate", Z, 1, 26, "Explodes exactly where it is cast. Made for triggers.", {"d": 0.0, "s": 0.0, "l": 0.0, "x": 5.0, "xd": 55.0, "kind": "boom", "c": Color("ffb35c"), "cd": 0.2, "k": 14.0})
 	_add("cryo", "Cryo Burst", Z, 1, 22, "Flash-freezes everything around the cast point. Bosses only get cold.", {"s": 0.0, "l": 0.0, "x": 6.0, "xd": 30.0, "e": ICE, "fl": F_FREEZE, "kind": "boom", "c": Color("8fe8ff"), "cd": 0.2})
-	_add("heal", "Healing Circle", Z, 2, 44, "A warm ring that mends anyone standing in it.", {"s": 0.0, "l": 6.0, "r": 4.5, "d": 6.0, "kind": "heal", "c": Color("7dff9a"), "rt": 0.6})
-	_add("bubble", "Personal Space", Z, 2, 38, "A bubble that stops enemy shots for 6 s, lasers and lightning too. Blasts and fire on the ground get through.", {"s": 0.0, "l": 6.0, "r": 4.2, "kind": "shield", "c": Color("6ab8ff"), "rt": 0.6})
-	_add("stasis", "Buffering Zone", Z, 2, 30, "Everything hostile inside loads at 25% speed.", {"s": 0.0, "l": 6.0, "r": 6.0, "kind": "slow", "c": Color("c7a6ff"), "rt": 0.4})
+	_add("heal", "Healing Circle", Z, 2, 30, "A warm ring that mends anyone standing in it.", {"s": 0.0, "l": 6.0, "r": 4.5, "d": 6.0, "kind": "heal", "c": Color("7dff9a"), "rt": 0.15})
+	_add("bubble", "Personal Space", Z, 2, 38, "A bubble that stops enemy shots for 6 s, lasers and lightning too. Blasts and fire on the ground get through.", {"s": 0.0, "l": 6.0, "r": 4.2, "kind": "shield", "c": Color("6ab8ff"), "rt": 0.25})
+	_add("stasis", "Buffering Zone", Z, 2, 30, "Everything hostile inside loads at 25% speed.", {"s": 0.0, "l": 6.0, "r": 6.0, "kind": "slow", "c": Color("c7a6ff"), "rt": 0.2})
 	_add("tele", "Teleport Bolt", P, 1, 20, "You end up where it ends up. Of several, where the last one does.", {"d": 5.0, "s": 58.0, "l": 0.9, "g": 0.25, "v": "orb", "c": Color("4dffd2"), "kind": "tele", "cd": 0.1})
 	_add("blink", "Blink", P, 1, 14, "Skip twelve metres of your life.", {"s": 0.0, "l": 12.0, "kind": "blink", "c": Color("4dffd2"), "cd": 0.15, "rt": 0.25})
 	_add("lift", "Updraft", Z, 0, 10, "Throws you and the friends beside you skyward, and scatters whoever else is near. In a trigger it only throws the others.", {"s": 0.0, "l": 0.0, "x": 4.0, "xd": 8.0, "k": 14.0, "kind": "lift", "c": Color("d6fff4"), "cd": 0.1, "rt": 0.2})
 	_add("brim", "Hot Take", Z, 1, 30, "A fiery blast that leaves the ground burning.", {"d": 10.0, "s": 0.0, "l": 0.0, "r": 3.6, "x": 4.5, "xd": 42.0, "e": FIRE, "kind": "boom", "zone": "fire", "c": Color("ff7a2f"), "cd": 0.2, "k": 8.0})
 	_add("venom", "Gas Leak", Z, 1, 28, "A toxic burst that leaves a pool of acid.", {"d": 11.0, "s": 0.0, "l": 0.0, "r": 4.0, "x": 4.2, "xd": 16.0, "e": TOX, "kind": "boom", "zone": "tox", "c": Color("8dff4a"), "cd": 0.2, "k": 4.0})
-	_add("short", "Short Circuit", Z, 2, 32, "A shock blast that arcs on to four more monsters.", {"s": 0.0, "l": 0.0, "x": 5.0, "xd": 48.0, "e": ZAP, "kind": "boom", "arc": 4, "c": Color("b7a0ff"), "cd": 0.2, "k": 5.0})
+	_add("short", "Short Circuit", Z, 2, 32, "A shock blast that arcs on to four more monsters.", {"s": 0.0, "l": 0.0, "x": 5.0, "xd": 60.0, "e": ZAP, "kind": "boom", "arc": 4, "c": Color("b7a0ff"), "cd": 0.2, "k": 5.0})
 	_add("camp", "Campfire", Z, 0, 22, "A circle of fire that burns for 6 s.", {"d": 16.0, "s": 0.0, "l": 6.0, "r": 4.0, "e": FIRE, "kind": "zone", "zone": "fire", "c": Color("ff9a3d"), "cd": 0.15, "rt": 0.2})
 	_add("popcorn", "Popcorn", Z, 1, 30, "Ten small pops, all over the place.", {"s": 0.0, "l": 0.0, "r": 6.0, "x": 2.6, "xd": 20.0, "kind": "popcorn", "c": Color("fff0b8"), "cd": 0.25, "k": 4.0})
 	_add("dance", "Rain Dance", Z, 3, 80, "Calls a thunderstorm over the biome you are in for 45 s. It strikes everybody.", {"kind": "wxask", "v": "cloud", "c": Color("b7a0ff"), "cd": 0.5, "rt": 1.5})
@@ -365,7 +368,7 @@ static func _build() -> void:
 	_add("m_boom", "Explosive Temper", M, 2, 20, "Impacts explode.", {"m": {"expl": 3.2, "xdmg": 20.0}, "cd": 0.12})
 	_add("chain", "Chain Letter", M, 2, 14, "Hits forward themselves to two more victims.", {"m": {"chain": 2}})
 	_add("split", "Mitosis", M, 2, 20, "Splits into three weaker copies on impact.", {"m": {"split": 3}})
-	_add("steal", "Blood Drive", M, 2, 16, "Heals you for 6% of damage dealt, up to 10% of your max HP a second.", {"m": {"steal": 0.06}})
+	_add("steal", "Blood Drive", M, 2, 16, "+35% damage. Heals you for 6% of damage dealt, up to 10% of your max HP a second.", {"m": {"steal": 0.06, "dmul": 1.35}})
 	_add("orbit", "Orbit", M, 1, 6, "Projectiles circle you instead. +60% lifetime.", {"m": {"fl": F_ORBIT, "lmul": 1.6, "pierce": 1}})
 	_add("spiral", "Corkscrew", M, 0, 2, "Spiral path. +5 damage.", {"m": {"fl": F_SPIRAL, "dmg": 5.0}})
 	_add("sine", "Zigzag", M, 0, 1, "Weaves side to side. +4 damage.", {"m": {"fl": F_SINE, "dmg": 4.0}, "cd": -0.02})

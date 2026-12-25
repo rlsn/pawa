@@ -607,6 +607,34 @@ func s_ramp() -> void:
 		print("RAMP lv %d %s dps %d hp %d | " % [lv + 1, q.skill, q.dps, int(P.max_hp)], "%s %s hp %d in %.0f s%s, hits x%d, biggest %d%%, a life every %.0f s" % ["pack" if part == 0 else ar.boss, "dead" if left == 0.0 else "%d%% left" % int(left * 100), int(hp0), t, "" if left == 0.0 or left > 0.98 else " (~%.0f)" % (t / (1.0 - left)), hits, int(top / P.max_hp * 100), t / maxf(took / P.max_hp, 0.01)], "  boss at %d%%" % int(100.0 * (Game.boss.hpf * q.mult if is_instance_valid(Game.boss) else 0.0)), "  left: ", Enemies.I.units.map(func(e): return "%s %d%% at %d m" % [e.type, int(e.hpf * 100), int(e.position.distance_to(P.position))]), "  clock ", Time.get_ticks_msec() / 1000)
 	P.bot = {"x": 1}
 
+func s_duel() -> void:
+	## What a build really does to a boss, next to what the forecast promises. The boss goes through all of its phases by the clock, however hard it is
+	## hit, so every build meets the same fight. Nobody dodges, but wounds are real: that is what healing and shields are for.
+	##   PAWA_BUILDS=<file of tools/climb.gd --dump or tools/builds.gd --dump> PAWA_LINES=0,1,2 PAWA_SEEDS=2 PAWA_SECS=24 [PAWA_FOE=algorithm] --scene=duel
+	var l := FileAccess.get_file_as_string(OS.get_environment("PAWA_BUILDS")).split("\n", false); var secs := float(OS.get_environment("PAWA_SECS")) if OS.has_environment("PAWA_SECS") else 24.0
+	var foe := OS.get_environment("PAWA_FOE") if OS.has_environment("PAWA_FOE") else "algorithm"; var ar: Dictionary = Geo.ARENAS.filter(func(a): return a.boss == foe)[0]; Enemies.I.paused = true
+	Engine.max_physics_steps_per_frame = 16
+	for i in OS.get_environment("PAWA_LINES").split(",", false):
+		var q: Dictionary = JSON.parse_string(l[int(i)].trim_prefix("BUILD ")); var near: bool = ["melee", "hybrid", "mobility"].any(func(k): return q.skill.begins_with(k))
+		for sd in maxi(int(OS.get_environment("PAWA_SEEDS")), 1):
+			seed(sd * 77 + 5); Enemies.I.rng.seed = sd * 77 + 5; Game.hearts = int(q.hearts); var lv := _floor_of(q) if q.f > 1 else int(q.lv); if q.f <= 1: Floors.clear(); Game.ups = {}; Game.own = {}
+			Weather.I.change(ar.b, "clear", 900.0); Enemies.I.clear(); Combat.I.clear(); go(ar.p.x, ar.p.y + 13.0, 1.0)
+			for k in 2: Game.powers[k] = Power.new(q.ps[k][0], q.ps[k][1])
+			Game._regrow(); Game.recompute(); Game.touch(); P.god = false; P.hp = P.max_hp; var said := 0.0; for p in Game.powers: said += p.sustained().dmg
+			var b: Boss = Enemies.I.spawn("boss:" + foe, Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y), lv); await wait(2.4); var need: float = b.maxhp / q.mult; b.maxhp = need * 1000.0; b.hp = b.maxhp
+			_haste(4); var t := 0.0; var dealt := 0.0; var took := 0.0; var back := 0.0; var falls := 0; var was := P.hp
+			while t < secs and is_instance_valid(b):
+				face(b.center()); var far: bool = b.global_position.distance_to(P.global_position) > (2.0 if near else 11.0) + b.rad
+				P.bot = {"fire0": true, "fire1": true, KEY_W: far, KEY_A: fmod(t, 5.0) < 2.5, KEY_D: fmod(t, 5.0) >= 2.5}
+				await get_tree().physics_frame; t += 1.0 / 60.0; if not is_instance_valid(b): break
+				dealt += maxf(b.maxhp * (1.0 - 0.9 * maxf(t - 1.0 / 60.0, 0.0) / secs) - b.hp, 0.0) if t > 0.02 else b.maxhp - b.hp; b.hp = b.maxhp * (1.0 - 0.9 * t / secs)
+				if P.hp < was: took += was - P.hp
+				else: back += P.hp - was
+				if P.down or P.hp <= 0.0: falls += 1; P.down = false; P.hp = P.max_hp; P.iframe = 0.0
+				was = P.hp
+			_haste(1); print("DUEL|%s|%d|%d|%s|%.0f|%.0f|%.2f|%.2f|%.2f|%.2f|%d" % [q.skill, q.f, sd, foe, said, dealt / t, dealt / t / maxf(said, 1.0), need / maxf(dealt / t, 0.01), took / P.max_hp / t * 60.0, back / P.max_hp / t * 60.0, falls])
+	P.bot = {"x": 1}; Floors.clear()
+
 func _floor_of(q: Dictionary) -> int:
 	## A build out of tools/climb.gd: the last boss of its floor, by itself.
 	Floors.put([int(q.f), [], ""]); Game.ups = {}; Game.own = q.own
@@ -984,6 +1012,7 @@ func s_melee() -> void:
 	await _swing(["follow", "bat"], 0.6); h = [_lost(a), _lost(far)]; check("Follow-Through: %d near, %d beyond" % h, h[0] >= 28 and h[1] >= 14); _lost(b)
 	await _swing(["chair"], 0.9); h = [_lost(a), _lost(b), _lost(c)]; check("Chair: all round, four times (%d %d %d)" % h, h.min() >= 13 * 4)
 	await _swing(["opener"]); var crit := a.maxhp - a.hp; a.hpf = 0.5; a.hp = a.maxhp; await _swing(["opener"]); check("Letter Opener: %d at full health" % crit, crit >= 115)
+	_lost(a); await _swing(["bat"]); h = [_lost(a)]; a.open_until = 0.0; await _swing(["bat"]); h.append(_lost(a)); check("  and an opening for the rest: %d, %d without" % h, absf(h[0] / float(h[1]) - 1.4) < 0.06); _lost(b)
 	_lost(a); _lost(b); await _swing(["near", "bat"]); check("In Your Face: %d" % (a.maxhp - a.hp), a.maxhp - a.hp >= 47); _lost(a); _lost(b)
 	await _swing(["p_melee", "bat"]); check("Gym Membership: %d" % (a.maxhp - a.hp), a.maxhp - a.hp >= 37); _lost(a); _lost(b)
 	P.stamps = 0; P.stamp_t = 0.0; for i in 6: await _swing(["punch", "bat"], 0.1)

@@ -223,6 +223,7 @@ func _timing(shot: Array, last: bool) -> void:
 func _tame(shot: Array) -> void:      # ready to fly
 	for p in shot[1]:      # a shot that is built into another one gets what works on that one, but nobody pays for it twice
 		if p[3] != null and p[3][0].has("_in"): var own: Dictionary = p[3][0]._in; p[3][0] = shot[0].duplicate(); _merge(p[3][0], own); for k in ["blood", "pay", "star", "_trig"]: p[3][0].erase(k)
+	for p in shot[1]: if p[3] != null and Mods.at(p[0]).has("load"): p[3][0]["dmul"] = Mods.both(p[3][0].get("dmul", 1.0), Mods.at(p[0]).load)
 	shot[0] = _settle(shot[0], shot)
 	for p in shot[1]: if p[3] != null: _tame(p[3])
 

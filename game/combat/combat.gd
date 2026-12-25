@@ -753,6 +753,7 @@ func _on(way: Array, e: Node3D) -> bool:
 
 func _damage(p: Proj, e: Node3D, dmg: float, kb: Vector3, at: Vector3) -> void:
 	raw_damage(e, _grown(p, dmg), p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0)); _landed(p)
+	if p.d.has("open") and p.c.auth: e.open_by = p.d.open; e.open_until = Fx.I.now + 3.0
 
 func _grown(p: Proj, dmg: float) -> float:
 	if p.fl & Mods.F_FAR: dmg *= 1.0 + p.age * Power.FLOWN
@@ -784,6 +785,7 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	elif el & Mods.ZAP and e.st & Mods.WET: dmg *= 1.5
 	if fl & Mods.F_NEAR and is_instance_valid(c.src) and e.center().distance_to(c.src.center()) - e.rad < Melee.NEAR: dmg *= 1.7
 	dmg = dmg * pow(e.tough, c.world) if c.has("world") else dmg
+	if e.open_until > Fx.I.now and not fl & Mods.F_OPEN: dmg *= 1.0 + e.open_by      # Letter Opener
 	if fl & Mods.F_REAP and e.boss: dmg *= 1.0 + 1.5 * (1.0 - e.hpf)
 	var plate: float = e.armor_at(at); dmg *= plate
 	if fl & Mods.F_REAP and not e.boss and not e.is_dummy() and e.hpf < 0.34: dmg = maxf(dmg, e.hp * 1.5 + 5.0); plate = 1.0; Fx.sparks(at, Color("a58bff"), 14, 10.0)      # the end is the end, armour or not
@@ -997,9 +999,9 @@ func _zone_tick(z: Zone) -> void:
 	var el: int = {"fire": 1, "tox": 8, "wet": 16, "ice": 2, "oil": 32}.get(z.kind, 0)
 	if el != 0 and z.c.auth and z.c.team == 0:
 		for e in Enemies.I.list:
-			if e.dead or e.flying: continue
+			if e.dead or e.flying and not e.boss: continue      # bosses are too big to hover out of a fire
 			var o: Vector3 = e.global_position - z.pos
-			if absf(o.y) < 3.0 and Vector2(o.x, o.z).length() < z.r + e.rad * 0.5: raw_damage(e, z.dmg * 0.4, el, Vector3.ZERO, e.center(), z.c, 0.0, 0, z.steal)
+			if absf(o.y) < (9.0 if e.boss and e.flying else 3.0) and Vector2(o.x, o.z).length() < z.r + e.rad * 0.5: raw_damage(e, z.dmg * 0.4, el, Vector3.ZERO, e.center(), z.c, 0.0, 0, z.steal)
 	var pl: Node3D = Game.player
 	if pl == null: return
 	var o: Vector3 = pl.global_position - z.pos
