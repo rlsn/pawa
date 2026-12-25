@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.2
+
+**Late bosses ask for more than damage**
+- From wave 60 of the endless waves on, when the first boss comes back, bosses have seals. At certain points of its health a seal closes, and nothing hurts the boss until you have done what the seal wants. Then it stands wide open for five seconds and takes 50% more damage. It starts with one, every doubling of the wave adds one more, and THE ALGORITHM always has one more than the others.
+- There are five kinds, and each suits other builds. Delegated: beat the helpers that hold it. Rubber Stamps: many hits, however weak. Two Signatures: different modules in turn. No Dead Air: damage without a pause. On-Site Inspection: stand in a circle that moves. Golden marks show the way to helpers and circles.
+- The town before it and the map show which seals the next boss has, so you can get ready. The health bar shows where they close.
+- Damage left over from a blow does not go through a seal. A seal gives up by itself after 20 seconds, so no build is ever stuck.
+- Four more rules from wave 36 on. Middle Management: monsters close to an elite hardly take damage. Seen It Before: the module that hit last does less, any other does more. Overtime: monsters get faster the longer they fight. Return to Office: half the damage from far away, more from close by.
+- Ascension 0 to 9 and the health and damage of monsters have not changed.
+
 ## 0.9.1
 
 **Triggers, close and far, and staying alive**

@@ -38,6 +38,16 @@ func _init() -> void:
 			seen[d[2]] = true; was = d[1]
 			for r in d[1]: seen[r] = true
 	seen.erase(""); check("rules: always the same, nothing that does not go together %s" % str(bad.slice(0, 4)), bad.is_empty()); check("every rule and every reward turns up", seen.size() == F.RULES.size() + F.GIFTS.size())
+	check("rules that ask for another way to fight wait until wave 36", range(1, 36, 5).all(func(w): return ["a", "b", "c", "d"].all(func(q): return F.deal(q, w)[1].all(func(r): return w >= F.LATER.get(r, 1)))))
+	# ---- seals
+	var per := []; var kinds := {}; var twice := 0; var lines := true; F.clear(); check("no seals on the map", Geo.ARENAS.all(func(a): return F.seals(a.boss).is_empty()))
+	for w in range(5, 6000, 5):
+		F.put([w, [], ""]); var b: String = F.boss_of(w); var l: Array = F.seals(b); F.put([maxi(w - 40, F.first(w)), [], ""]); if str(l) != str(F.seals(b)) or F.due(b) != w: twice += 100      # in town you hear the same
+		if b != "algorithm": per.append([w, l.size()])
+		for i in l.size(): kinds[l[i]] = true; twice += int(i > 0 and l[i] == l[i - 1]); var at: float = F.seal_at(i, l.size()); lines = lines and at > 0.0 and at < (1.0 if i == 0 else F.seal_at(i - 1, l.size()))
+	check("seals: none before wave 60, then one more whenever the wave doubles", per.all(func(q): return q[1] == (0 if q[0] < 60 else 1 if q[0] < 120 else 2 if q[0] < 240 else 3 if q[0] < 480 else 4) or q[0] >= 960)); check("every kind turns up, never the same twice in a row", kinds.size() == F.SEALS.size() and twice == 0); check("they close one after the other", lines)
+	F.put([60, [], ""]); var g0: Array = F.SEALS.keys().map(func(k): return F.seal_goal(k, 1)); F.put([600, [], ""]); var g1: Array = F.SEALS.keys().map(func(k): return F.seal_goal(k, 1))
+	check("what they want grows slowly: %s, in wave 600 %s" % [str(g0), str(g1)], range(g0.size()).all(func(i): return g1[i] >= g0[i] and g1[i] < g0[i] * 2.5)); F.put([110, [], ""]); check("the last boss has one more", F.seals("algorithm").size() == 2)
 	F.put([12, ["hot", "from the future"], "nobody knows"]); check("what another version knows is left out", F.state() == [12, ["hot"], ""]); check("nonsense is refused", not F.fits([-1, [], ""]) and not F.fits([2, "hot", ""]) and not F.fits(null) and not F.fits([NAN, [], ""])); F.clear(); check("the map is not endless", not F.endless() and F.lv(0) == 0 and F.n == 1)
 	# ---- upgrades: never nothing, never worse
 	var weak := []; var none := []; var n := 0

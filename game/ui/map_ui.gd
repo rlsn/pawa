@@ -15,6 +15,13 @@ var area := Rect2()            # where on the screen the map is
 var drag := false
 var page := 0                  # the hidden place that is showing
 
+static func _seals(boss: String) -> String:
+	## What a boss asks for further up, so you can choose the ones your build likes.
+	if Game.bosses_down.has(boss): return ""
+	var out := ""; var had := {}
+	for k in Floors.seals(boss): if not had.has(k): had[k] = true; out += "\n" + Loc.t(Floors.SEALS[k][0]) + ": " + Loc.t(Floors.SEALS[k][1])
+	return out
+
 func open(t: bool) -> void: travel = t; _whole(); show_up()
 func _whole() -> void: zoom = 1.0; goal = 1.0; tl = Vector2.ZERO; drag = false
 func _uv(q: Vector2) -> Vector2: return tl + (q - area.position) / (area.size.x * zoom)
@@ -94,11 +101,6 @@ func _hidden(r: int) -> void:
 	y += Kit.wrap(self, Vector2(x, y), Loc.t(wd.d), bw, 16, Color(1, 1, 1, 0.85)) + 24; Kit.wrap(self, Vector2(x, y), Loc.t(Realms.HINT[r]), bw, 16, Kit.SUN)
 	_knobs(); _foot(S)
 
-static func _due(boss: String) -> int:
-	## The next wave that brings this boss.
-	var w := Floors.first(Floors.wave) + Floors.BLOCK - 1; while Floors.boss_of(w) != boss: w += Floors.BLOCK
-	return w
-
 func _mate(v: Vector2, q: Puppet) -> void:
 	## A friend, faded once they have not been heard of for a while.
 	if not _seen(v): return
@@ -152,7 +154,7 @@ func _draw() -> void:
 			if hover == "t%d" % id: tip = {"p": q, "t": Pois.place(d.n), "s": Loc.f("{0} is there: ride to them", [pal]) if pal != "" and travel else (Loc.t("Click to ride") if travel else Loc.t("Ride from any metro station")) if known else Loc.t("Visit this station once to unlock it")}
 		elif d.t == "beacon" and (d.boss == nxt.get("boss", "") or Game.bosses_down.has(d.boss) or fog.known(0, d.p.x, d.p.z)):      # the next one is where you are asked to go
 			var h := hot("b" + d.boss, Rect2(q - Vector2(16, 16), Vector2(32, 32))); Kit.boss(self, q, d.boss, 1.0 + h * 0.2)
-			if hover == "b" + d.boss: tip = {"p": q, "t": Loc.t(Geo.BOSS_NAME[d.boss]), "s": Loc.t("Defeated") if Game.bosses_down.has(d.boss) else (Loc.t("Wakes when all the others have fallen") if Game.boss_locked(d.boss) else Loc.t(Geo.BOSS_SUB[d.boss]))}
+			if hover == "b" + d.boss: tip = {"p": q, "t": Loc.t(Geo.BOSS_NAME[d.boss]), "s": Loc.t("Defeated") if Game.bosses_down.has(d.boss) else (Loc.t("Wakes when all the others have fallen") if Game.boss_locked(d.boss) else Loc.t(Geo.BOSS_SUB[d.boss])) + _seals(d.boss)}
 	var put: Array[Rect2] = []
 	for i in Geo.MAIN:
 		var city: bool = i == Geo.B.CITY; var c: Vector2 = Geo.CITY if city else Geo.town(i).p; var q: Vector2 = w2.call(Vector3(c.x, 0, c.y)) + Vector2(0, 34 if not city else 56); if not _seen(q) or not fog.known(0, c.x, c.y): continue
@@ -181,8 +183,9 @@ func _draw() -> void:
 		var dn: bool = Game.bosses_down.has(a.boss); var lock := Game.boss_locked(a.boss); var k := "b" + str(a.boss); var on := hover == k
 		Kit.boss(self, Vector2(x + 13, y), a.boss, 0.93); var tag := Loc.t("Next stop?") if nxt.get("boss", "") == a.boss else ""; var tw := Kit.width(tag, 14, "bold") + 18.0 if tag != "" else 0.0
 		var nw := Kit.text(self, Vector2(x + 40, y + 1), Loc.t(Geo.BOSS_NAME[a.boss]), 18, Kit.SUN if on else (Color.WHITE if not lock else Kit.DIM), "bold", 0, bw - 50 - tw)
+		var sl := Floors.seals(a.boss) if not dn else []; for i in sl.size(): draw_texture_rect(Icons.tex(Floors.SEALS[sl[i]][2]), Rect2(x + bw - 18.0 * (sl.size() - i), y - 12, 16, 16), false)
 		if tag != "": Kit.box(self, Rect2(x + 50 + nw, y - 14, tw, 20), Color.WHITE, Color(0, 0, 0, 0), 0, 6); Kit.text(self, Vector2(x + 59 + nw, y + 1), tag, 14, Kit.INK, "bold")
-		Kit.text(self, Vector2(x + 40, y + 16), Loc.t("Defeated") if dn else (Loc.t("Wakes when all the others have fallen") if lock else Loc.f("Wave {0}", [_due(a.boss)]) if Floors.endless() else Loc.f("Level {0}   {1}   not explored yet", [Floors.lv(a.b) + 1, Loc.t(Geo.BIOME_NAME[a.b])]) if tag == "" and not fog.known(0, a.p.x, a.p.y) else Loc.f("Level {0}   {1}   {2} m", [Floors.lv(a.b) + 1, Loc.t(Geo.BIOME_NAME[a.b]), int(Vector2(p.global_position.x, p.global_position.z).distance_to(a.p))])), 14, Kit.SUN if dn else Kit.DIM, "body", 0, bw - 42); y += lh
+		Kit.text(self, Vector2(x + 40, y + 16), Loc.t("Defeated") if dn else (Loc.t("Wakes when all the others have fallen") if lock else Loc.f("Wave {0}", [Floors.due(a.boss)]) if Floors.endless() else Loc.f("Level {0}   {1}   not explored yet", [Floors.lv(a.b) + 1, Loc.t(Geo.BIOME_NAME[a.b])]) if tag == "" and not fog.known(0, a.p.x, a.p.y) else Loc.f("Level {0}   {1}   {2} m", [Floors.lv(a.b) + 1, Loc.t(Geo.BIOME_NAME[a.b]), int(Vector2(p.global_position.x, p.global_position.z).distance_to(a.p))])), 14, Kit.SUN if dn else Kit.DIM, "body", 0, bw - 42); y += lh
 	y += 12; Kit.text(self, Vector2(x, y), Loc.t("Perks"), 24, Color.WHITE, "head"); y += 14
 	if Game.perks.is_empty(): Kit.text(self, Vector2(x, y + 14), Loc.t("Each boss grants one, the first time you beat it.") if not Floors.endless() else Loc.t("Every boss grants one."), 16, Kit.DIM, "body", 0, bw)
 	var pz := 50.0; while pz > 26.0 and y + ceilf(Game.perks.size() / floorf((bw + 8) / (pz + 8))) * (pz + 8) > S.y - 66.0: pz -= 2.0

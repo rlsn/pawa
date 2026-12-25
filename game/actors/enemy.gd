@@ -131,6 +131,25 @@ func armor_at(p: Vector3) -> float:
 	if def.has("shy") and spd < 0.6: return 0.3
 	return 1.0
 func reflects(_p, _at: Vector3) -> bool: return false
+func sealed() -> bool: return false      # nothing gets through, see Boss
+func _left(h: float) -> float: return h      # what is left of its health after a hit
+func ruled(at: Vector3, c: Dictionary, by: String) -> float:
+	## What the rules of a floor make of a hit. Asked on the shooter's own machine, like armor_at().
+	if boss or is_dummy(): return 1.0
+	var k := 1.0
+	if Floors.on("cover") and covered(): k *= 0.15
+	if Floors.on("close") and is_instance_valid(c.get("src")): var d: float = c.src.global_position.distance_to(at); k *= 0.5 if d > 22.0 else (1.4 if d < 9.0 else 1.0)
+	if by != "" and Floors.on("habit"):      # what lies around or comes from a perk is nobody's habit
+		if used != "": k *= 0.65 if by == used else 1.6
+		used = by
+	return k
+var used := ""                 # the module that hit it last
+var cover_t := 0.0; var cover := false
+func covered() -> bool:
+	## An elite nearby. Looked up a few times a second, not for every hit.
+	if elite >= 0: return false
+	if Fx.I.now >= cover_t: cover_t = Fx.I.now + 0.3; cover = Enemies.I.units.any(func(e): return e.elite >= 0 and not e.dead and e.position.distance_squared_to(position) < 144.0)
+	return cover
 func is_dummy() -> bool: return type == "dummy"
 
 func _process(dt: float) -> void:
@@ -158,6 +177,7 @@ func visuals(dt: float) -> void:
 	if winding: rig.atk = maxf(rig.atk, 0.55)
 	var a := aura
 	if winding: a = Color(rig.glow, 1.0 if fmod(Fx.I.now, 0.12) < 0.06 else 0.4)
+	elif Floors.on("cover") and far < 65.0 and covered(): a = Color(0.6, 0.72, 0.95, 0.8)
 	elif st & Mods.FIRE: a = Color(1.0, 0.45, 0.1, 0.8)
 	elif st & Mods.TOX: a = Color(0.5, 0.95, 0.2, 0.6)
 	elif st & Mods.WET: a = Color(0.2, 0.5, 1.0, 0.5)
@@ -171,7 +191,7 @@ func visuals(dt: float) -> void:
 func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 	if dead: return
 	if is_dummy(): hp = maxhp; rig.atk = 1.0
-	hp -= dmg; woken = true
+	hp = _left(hp - dmg); woken = true
 	credit[from] = credit.get(from, 0.0) + dmg
 	var heavy := 0.12 if boss else (0.45 if def.get("ai", "") == "tank" or elite >= 0 else 1.0)
 	kbv += kb * heavy
@@ -208,7 +228,7 @@ func _tell_dots() -> void:
 	dots.clear()
 
 func _drain(d: float, by: int, el: int) -> void:
-	hp -= d; if by != 0: var q: Array = dots.get_or_add(by, [0.0, 0]); q[0] += d; q[1] |= el
+	hp = _left(hp - d); if by != 0 and not sealed(): var q: Array = dots.get_or_add(by, [0.0, 0]); q[0] += d; q[1] |= el
 	if by != 0: credit[by] = credit.get(by, 0.0) + d      # fire without an owner never takes the kill
 
 func top_hand() -> int: return credit.keys().reduce(func(a, b): return a if credit[a] >= credit[b] else b) if not credit.is_empty() else 0
@@ -231,8 +251,12 @@ func host_tick(dt: float) -> void:
 	var slow: float = Combat.I.slow_at(global_position) * (1.0 - chill * 0.55) * wx.get("rate", 1.0)
 	if frozen or stun > 0.0: _physics(Vector3.ZERO, dt); winding = false; return
 	if def.has("ward"): _ward(dt)
+	if Floors.on("late"): fought = fought + dt if target != null else 0.0; slow *= overtime(fought)
 	power.tick(dt * slow)
 	think(dt * slow)
+
+var fought := 0.0               # seconds since it found somebody to fight
+static func overtime(t: float) -> float: return 1.0 + 0.9 * (1.0 - exp(-maxf(t - 6.0, 0.0) / 12.0))
 
 func think(dt: float) -> void:
 	if def.ai == "none": return

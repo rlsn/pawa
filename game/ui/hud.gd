@@ -291,6 +291,7 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 			"chest": if not Game.poi.opened.has(id) and d.p.distance_to(mp) < 75.0: dot.call(d.p, Color("ffe07a"), 2.8, false, "box", "")
 	if hid == 0: for id in Game.poi.stock: dot.call(Game.poi.stock[id].d.p, Color("ff8ac0"), 4.2, false, "box", "")
 	for e in Enemies.I.units: if (e.boss or absf(e.position.x - mp.x) < 145.0) and not e.is_dummy() and Geo.where(e.global_position) == hid: dot.call(e.global_position, Kit.RED if e.elite < 0 else Color("ffb02e"), 3.0 if e.elite < 0 else 5.0, e.boss, "big" if e.boss else ("dot" if e.elite < 0 else "gem"), "")
+	if hid == 0: for q in _wanted(): dot.call(q, Color("ffd86a"), 5.0, true, "gem", "")
 	for f in Game.marks: if Geo.together(Game.marks[f].p, mp): dot.call(Game.marks[f].p, Kit.SUN, 6.0, true, "gem", "")
 	for q in Game.puppets.values(): if Geo.where(q.global_position) == hid: dot.call(q.global_position, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()] if not q.down else Kit.HOT, 5.0, true, "mate", "")
 	var f := Vector2.UP.rotated(-p.yaw); var s := f.orthogonal()
@@ -396,6 +397,7 @@ func wave_in(w: Dictionary, news: bool) -> void:
 	if w.lost: Game.toast(Loc.t("Everybody was down, so the wave is lost"), Color("ff8a9a"), "skull", Loc.f("Back to wave {0}. You keep everything you have.", [Floors.wave]))
 	var rule := Asc.now(); if news and not w.lost and rule > 0 and rule * Floors.BLOCK == Floors.wave - 1: Game.toast(Loc.t(Asc.RULES[rule - 1][0]), Asc.color(rule), "skull", Loc.t(Asc.RULES[rule - 1][1]))      # there are nine of them
 	if news and not w.lost: for k in Floors.rules + [Floors.gift]: var u: Array = Floors.RULES.get(k, Floors.GIFTS.get(k, [])); if not u.is_empty(): Game.toast(Loc.t(u[0]), Kit.SUN if Floors.GIFTS.has(k) else Kit.HOT, u[2], Loc.t(u[1]))
+	if w.ph == "rest" and not w.lost: var next := Floors.boss_of(Floors.first(Floors.wave) + Floors.BLOCK - 1); var sl := Floors.seals(next); if not sl.is_empty(): Game.toast(Loc.f("Next boss: {0}", [Loc.t(Geo.BOSS_NAME[next])]), Color("ffd86a"), Floors.SEALS[sl[0]][2], Loc.f("Seals: {0}", [", ".join(sl.map(func(k): return Loc.t(Floors.SEALS[k][0])))]))
 func wave_out() -> void: Sfx.play("pickup_rare", -2.0)
 
 func _wave_sign(S: Vector2) -> void:
@@ -439,11 +441,21 @@ func _boss_bar(S: Vector2) -> void:
 	Kit.stop(self, o + Vector2(w * 0.55 + 4, 10), 8.0, col, 0.0 if b.phase == 1 else 1.0)
 	_states(b, Vector2(o.x + w + 16 + states(b).size() * 12.5, o.y + 22), 22.0)
 	if b.shell_t > 0.0: var sh := Loc.t("Shell: shots are turned away, damage down to 12%"); var sw := Kit.width(sh, 15, "bold") + 24.0; Kit.box(self, Rect2(S.x * 0.5 - sw * 0.5, o.y - 1, sw, 23), Kit.INK, Color("ffe27a"), 2, 7); Kit.text(self, Vector2(S.x * 0.5, o.y + 16), sh, 15, Color("ffe27a"), "bold", 1)
+	var all := Floors.seals(b.type); for i in range(b.broken + int(b.sealed()), all.size()): draw_rect(Rect2(o.x + w * Floors.seal_at(i, all.size()) - 2, o.y - 3, 4, 26), Color("ffd86a"))      # where the next ones close
+	if b.sealed() or b.open_t > 0.0: _seal(S, b, o, w)
 	# what it is casting, so you can read what is coming. In between, the module that is only won here
 	var d := _boss_build(); if d.is_empty(): return
 	var on: bool = b.casting >= 0; var pw := 18.0 + 27.0 * deck_n; var x := S.x * 0.5 - pw * 0.5; var y := o.y + 32.0
 	Kit.box(self, Rect2(x, y, pw, 36), Color(Kit.INK, 0.8), Kit.q(Color(Kit.SUN, 0.75 + 0.25 * sin(b.bt * 12.0))) if on else Color(Mods.RARITY_COLOR[5], 0.9), 3 if on else 2, 10)
 	for i in mini(d.size(), roundi(deck_n)): var r := Rect2(x + 10 + i * 27, y + 6, 24, 24); var md := Mods.get_mod(d[i]); Kit.box(self, r, Mods.TYPE_COLOR[md.type].darkened(0.6), Mods.RARITY_COLOR[5] if md.get("sig", false) else Color(0, 0, 0, 0), 2, 6); draw_texture_rect(Icons.tex(d[i]), r.grow(-2), false)
+
+func _seal(S: Vector2, b: Boss, o: Vector2, w: float) -> void:
+	## What a seal wants, and how far you are.
+	var gold := Color("ffd86a"); var r := Rect2(o + Vector2(0, -3), Vector2(w, 27)); Kit.box(self, r, Kit.INK, gold, 2, 7)
+	if not b.sealed(): Kit.box(self, Rect2(r.position + Vector2(3, 3), Vector2((w - 6) * b.open_t / Boss.OPEN_T, 21)), Color(gold, 0.45), Color(0, 0, 0, 0), 0, 5); Kit.text(self, Vector2(S.x * 0.5, o.y + 16), Loc.t("Wide open: it takes 50% more damage"), 15, Color.WHITE, "bold", 1, w - 20); return
+	var u: Array = Floors.SEALS[b.seal]; var k := clampf(b.seal_have / b.seal_goal, 0.0, 1.0); if k > 0.0: Kit.box(self, Rect2(r.position + Vector2(3, 3), Vector2(maxf((w - 6) * k, 8.0), 21)), Color(gold, 0.45), Color(0, 0, 0, 0), 0, 5)
+	draw_texture_rect(Icons.tex(u[2]), Rect2(o + Vector2(8, 0), Vector2(20, 20)), false); Kit.text(self, Vector2(S.x * 0.5, o.y + 16), Loc.f("Sealed: {0}   {1} / {2}", [Loc.t(u[0]), int(b.seal_have), int(b.seal_goal)]), 16, Color.WHITE, "bold", 1, w - 70)
+	var t := Loc.t(u[1]); var tw := minf(Kit.width(t, 16, "bold") + 28.0, S.x - 20.0); Kit.box(self, Rect2(S.x * 0.5 - tw * 0.5, o.y + 74, tw, 28), Color(Kit.INK, 0.86), Color(0, 0, 0, 0), 0, 8); Kit.text(self, Vector2(S.x * 0.5, o.y + 93), t, 16, gold, "bold", 1, tw - 16)
 
 func _boss_build() -> Array:
 	## The build a boss is casting, or only its own module while it casts none.
@@ -505,7 +517,15 @@ static func whereabouts(q: Puppet) -> String:
 	if q.down: return Loc.t("Down")
 	var p := q.global_position; return Loc.f("{0} m", [int(p.distance_to(Game.player.global_position))]) if near_me(p) else Loc.t("On the surface") if Geo.where(p) == 0 else Loc.t(Geo.BIOME_NAME[Geo.REALMS[Geo.where(p)].b])
 
+static func _wanted() -> Array:
+	## Where a seal sends you: the golden circle, or the helpers that hold it.
+	var b := Game.boss; if b == null or not b.sealed(): return []
+	if b.seal == "visit": return [b.spot] if b.spot.is_finite() else []
+	return b.ties.filter(func(i): return Enemies.I.by_id.has(i)).map(func(i): return Enemies.I.by_id[i].center())
+
 func _world_marks(cam: Camera3D, S: Vector2) -> void:
+	for q in _wanted():
+		var e := _pin(cam, S, q + Vector3.UP * 2.0); Kit.gem(self, e[0], 11.0, Kit.INK); Kit.gem(self, e[0], 8.0, Color("ffd86a")); _pointer(e, Color("ffd86a"), 1.0)
 	for e in Enemies.I.units:
 		if e.boss or e.dead or (e.shown <= 0.0 and e.elite < 0): continue
 		var w: Vector3 = e.global_position + Vector3.UP * (e.half * 2.0 + 0.7); var d := cam.global_position.distance_to(w)

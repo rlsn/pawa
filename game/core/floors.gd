@@ -63,7 +63,13 @@ const RULES := {
 	"dry": ["No Free Refills", "Mana comes back at half speed. Every kill gives you a quarter of it.", "mana"],
 	"tiles": ["Loose Ceiling", "In a fight, the ceiling comes down where you are about to be.", "meteor"],
 	"joint": ["Joint Venture", "Every boss brings the attacks and helpers of another one.", "crosspromo"],
+	"cover": ["Middle Management", "Monsters close to an elite hardly take damage. Beat the elite first.", "p_guard"],
+	"habit": ["Seen It Before", "The module that hit a monster last does 35% less to it. Any other module does 60% more.", "if_alt"],
+	"late": ["Overtime", "The longer a monster fights, the faster it gets. Finish what you start.", "accel"],
+	"close": ["Return to Office", "From more than 22 m away you do half the damage to monsters. Within 9 m you do 40% more.", "near"],
 }
+## The rules that ask for another way to fight, and not only for more care, wait until builds have found theirs: from this wave on.
+const LATER := {"cover": 36, "habit": 36, "late": 36, "close": 36}
 const APART := [["many", "few"], ["split", "few"], ["hot", "dash"]]      # not at the same time
 ## key: [name, what it means, icon]
 const GIFTS := {
@@ -80,7 +86,7 @@ static func deal(world: String, w: int, last: Array = []) -> Array:
 	var k := (w - 1) / BLOCK; var rng := RandomNumberGenerator.new(); rng.seed = hash([world, k, "deal"]); var r: Array = []
 	if many(k) == 0: return [w, [], ""]
 	for _try in 12:
-		r = _roll(rng, many(k))
+		r = _roll(rng, many(k), w)
 		if not r.any(func(q): return q in last): break
 	return [w, r, GIFTS.keys()[rng.randi() % GIFTS.size()]]
 static func pick(rng: RandomNumberGenerator, tier: float, type := -1) -> String:
@@ -92,9 +98,9 @@ static func core(rng: RandomNumberGenerator, tier: float) -> Dictionary:
 	if pays("rare"): var b := Mods.roll_potential(rng, tier); if b.rar > a.rar: a = b
 	return mature(rng, a)
 
-static func _roll(rng: RandomNumberGenerator, k: int) -> Array:
+static func _roll(rng: RandomNumberGenerator, k: int, w: int) -> Array:
 	var out := []
-	for r in _mix(rng, RULES.keys()):
+	for r in _mix(rng, RULES.keys().filter(func(q): return w >= LATER.get(q, 1))):
 		if out.size() >= k: break
 		if not APART.any(func(q): return r in q and (q[0] in out or q[1] in out)): out.append(r)
 	return out
@@ -140,6 +146,44 @@ static func partner(boss: String, sd: int) -> String:
 	## Who comes along with a boss, or nobody.
 	if not on("joint") and lap(wave) == 0 and not (boss == "algorithm" and n >= VENTURE): return ""      # the second time around nobody comes alone
 	var l: Array = Geo.ARENAS.map(func(a): return a.boss).filter(func(b): return b != boss and b != "algorithm"); return l[posmod(hash([sd, n, boss]), l.size())]
+
+# ------------------------------------------------------------------ seals
+## Builds grow like a product of many parts, and health does not follow them all the way (see ramp). So later on a boss asks for something that
+## more damage does not answer. At certain points of its health a seal closes: nothing hurts it until you have done what the seal wants, and then it
+## stands open for a moment. Each seal is easy for some builds and awkward for others. The town before a boss says which ones it has.
+## key: [name, what it wants, icon]
+const SEALS := {
+	"staff": ["Delegated", "Its helpers hold this seal. Beat everybody who is tied to it.", "p_layer"],
+	"stamp": ["Rubber Stamps", "It counts hits, not damage. A very hard one counts as three.", "sign"],
+	"turns": ["Two Signatures", "Hit it with different modules in turn. The same one twice hardly counts.", "if_alt"],
+	"air": ["No Dead Air", "Keep hurting it. Every pause of more than a second costs progress.", "p_batt"],
+	"visit": ["On-Site Inspection", "Stand in the golden circle. It moves.", "map"],
+}
+const SEALED := 60            # the first boss with seals: the first one you meet for the second time, so it is a new fight. One more every time the number of the wave doubles
+static var sealing := true    # tests can leave them out
+static func due(boss: String) -> int:
+	## The wave this boss comes in next, or 0 on the map, where nobody has to wait for anybody.
+	if not endless(): return 0
+	for w in range(first(wave) + BLOCK - 1, wave + BLOCK * (Geo.ARENAS.size() + 1), BLOCK): if boss_of(w) == boss: return w
+	return 0
+static func seal_depth(w: int) -> int: return int(log(w / float(SEALED)) / log(2.0) + 1e-6)
+static func seals(boss: String) -> Array:
+	## Everybody works out the same, so you can be told long before the fight.
+	var w := due(boss); if w < SEALED or not sealing: return []
+	var r := RandomNumberGenerator.new(); r.seed = hash([w, boss, "seals"]); var out := []; var k := 1 + seal_depth(w) + int(boss == "algorithm")
+	while out.size() < k:
+		var l := _mix(r, SEALS.keys()); if not out.is_empty() and l[0] == out[-1]: l.reverse()      # never the same twice in a row
+		out.append_array(l)
+	return out.slice(0, k)
+static func seal_at(k: int, all: int) -> float: return 1.0 - (k + 1.0) / (all + 1.0)      # the share of health at which seal number k closes
+static func seal_goal(k: String, players: int) -> float:
+	var d := maxi(seal_depth(maxi(wave, SEALED)), 0)
+	match k:
+		"staff": return 3.0 + d + players - 1
+		"stamp": return roundf((30.0 + 10.0 * d) * (1.0 + 0.65 * (players - 1)))
+		"turns": return 10.0 + 2.0 * d
+		"visit": return 6.0 + floorf(d / 4.0) * 3.0      # three seconds a circle, and the way there takes longer than that
+	return 6.0 + d      # seconds
 
 # ------------------------------------------------------------------ what bosses offer
 ## Three stages, and no line between them. While you still look for modules, bosses give perks. The fuller your rows, the more often they offer
