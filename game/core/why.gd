@@ -8,11 +8,11 @@ const RULES := [
 	["mod", "Modifiers", "A modifier changes every shot to its right in the same cast. What stands to its left stays as it is."],
 	["multi", "Multicast", "A group is a shot with the modifiers in front of it and whatever it sets off. A cast plays one group, Double Cast plays two."],
 	["cycle", "Recharge", "The row plays once from left to right, recharges and starts over. What has no shot to its right is left out, and costs nothing. Only a Revolving Door lets it go on from the start."],
-	["time", "Waits", "Everything in one cast shares one wait: that of the potential, plus or minus that of each module. A Chainsaw cast together with an axe takes its time off the axe. In a cast of its own it does not. Of the mana that would have come back in the time you save, you still get half."],
+	["time", "Waits", "Everything in one cast shares one wait: that of the potential, plus or minus that of each module. A Chainsaw cast together with an axe takes its time off the axe. In a cast of its own it does not."],
 	["trig", "Triggers", "A trigger shot carries the next group and casts it at everything it hits. That group adds no cast delay. Modifiers in front of the trigger do not reach it. Triggers inside of triggers repeat 24 times a cast at most."],
 	["boost", "Damage", "Added damage comes first. Then percentages on modifiers add up: two of +25% make +50%. What depends on the hit multiplies on top, such as crits, speed, closeness and weather. So do perks and drinks."],
 	["copy", "Copies", "Copies cost no mana and no time. Copy-Paste and the like share out the damage: more shots, each a bit weaker, more in all. A copier even reaches modules that never get a turn of their own."],
-	["mana", "Mana", "A module and what it leads to are paid together. When mana is short, the whole group is skipped."],
+	["mana", "Mana", "A module and what it leads to are paid together. When mana is short, the power waits until the whole next cast can be paid. Nothing cheaper goes first. Only what costs more than the pool holds is skipped."],
 ]
 
 ## code -> [subject, sentence]. The engine decides which one applies, never the editor.
@@ -100,8 +100,10 @@ static func groups(pw: Power) -> Array:
 
 static func sum(pw: Power) -> Dictionary:
 	## The one thing to say about a power first: {k: big, mana, idle, part, wait or fine, n: how many modules, cost}.
-	var gs := groups(pw); if gs.is_empty(): return {"k": "fine", "n": 0}
+	var gs := groups(pw)
 	for g in gs: if g.why[0] in ["mana_big", "mana_big_group"]: return {"k": "big", "n": g.slots.size(), "cost": g.cost}
+	if purse(pw)[2] > 0: return {"k": "mana", "n": 0}      # no module of its own: the whole row waits
+	if gs.is_empty(): return {"k": "fine", "n": 0}
 	var k: String = gs[0].k; return {"k": k, "n": gs.reduce(func(n, g): return n + (g.slots.size() if g.k == k else 0), 0)}
 
 static func purse(pw: Power) -> Array:

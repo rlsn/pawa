@@ -2,8 +2,12 @@
 
 ## 0.10.2
 
-**Being fast no longer means being empty**
-- Since 0.10.0 modules such as Chainsaw and Quick Hands can take a wait away altogether. The mana that used to come back in it was gone as well, and fast builds with five or six modules ran dry in a second. Now half of that mana still comes back, for cast delay and recharge alike. Builds that had enough mana play as before.
+**The forecast counts what a build does for itself**
+- The damage per second on the build page left out stamps on the Punch Card, the certain criticals of the fire axe and the condition modules on a target your own shots have prepared, the opening of a Letter Opener, lightning on what you have soaked, and mana from Elbow Grease. A build around chainsaw, axe and Punch Card really did about three times what the page said, and adding the Punch Card looked like a loss. The number now agrees with what the practice room measures.
+
+**Short of mana, a power waits instead of skipping**
+- It used to leave out what it could not pay and go on with the next module. Cheap modules in front then ate the mana again and again, and the expensive shot behind them hardly ever fired. Taking a module out could make that worse. Now a power waits until the whole next cast is paid, so the row always plays as it is shown. Only what costs more than the pool holds is left out.
+- So mana is a plain choice: when it is short, what counts is damage for mana, and taking out what costs more than it adds makes the build stronger.
 
 **The build page answers "why"**
 - Every power shows its mana budget: how much it uses a second while you hold the button, how much comes back, and what is left over. When it is short, you see how much of the damage remains.

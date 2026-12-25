@@ -6,10 +6,10 @@ extends Node3D
 ##   lunge  you rush forward, it comes along slam  you drop, and it goes off when you land
 const KINDS := ["swing", "whirl", "lunge", "slam"]
 const NEAR := 5.0              # "within 5 m of you"
-const STAMPS := 10
-const STAMP := 0.08
-const STAMP_T := 3.0
-const GREASE := 8.0
+const STAMPS := Mods.STAMPS
+const STAMP := Mods.STAMP
+const STAMP_T := Mods.STAMP_T
+const GREASE := Mods.GREASE
 const GUARD_T := 2.0
 const RUSH := 33.0             # as fast as a dash
 static var I: Melee

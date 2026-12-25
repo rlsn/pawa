@@ -69,7 +69,7 @@ Each power is a **potential** (shuffle, casts at once, slots, cast delay, rechar
 
 Some things are deliberately different from Noita, because this is what most people expect:
 
-- A module and everything it leads to are one group: a modifier with its shot, a multicast with what it draws, a trigger with its load. The group is paid together or skipped together, and a condition that fails takes all of it out.
+- A module and everything it leads to are one group: a modifier with its shot, a multicast with what it draws, a trigger with its load. The group is paid together. When mana is short the power waits until the whole next cast can be paid; only what costs more than the pool holds is skipped. A condition that fails takes all of it out.
 - Nothing reaches back to the start of the row by itself. That takes a module, so nobody runs into it by accident.
 - Cast delay and recharge never run at the same time, so a module's time always counts and being quicker always helps.
 - A cast that brings no shot, for want of mana or because a condition fails, costs no mana.

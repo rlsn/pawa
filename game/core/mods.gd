@@ -158,6 +158,10 @@ static func with_own(m: Dictionary, d: Dictionary) -> Dictionary:
 
 ## What a modifier cannot change, by the kind of shot: numbers it has no use for, and ways of flying it never takes. Follows Combat._settle, _instant and _hitscan.
 const FLYING := F_PHASE | F_ACCEL | F_BOOMER | F_SPIRAL | F_ORBIT | F_SINE | F_AUTOAIM | F_DECEL | F_SPEED
+const STAMPS := 10             # on a Punch Card,
+const STAMP := 0.08            # what each is worth in melee damage,
+const STAMP_T := 3.0           # and how long they last
+const GREASE := 8.0            # mana Elbow Grease brings back
 const CLOSE := F_PUNCH | F_GREASE | F_GUST
 static func deaf(d: Dictionary) -> Array:
 	var k: String = d.kind; var out := _deaf(d, k); if k == "again": return [[], 0]

@@ -183,7 +183,7 @@ func _power(i: int, o: Vector2, pw: Power) -> void:
 		x += sz + 3
 	if ids.is_empty(): Kit.text(self, o + Vector2(54, 32), Loc.f("Empty. Press {0} to fit modules", [Game.key_name("build")]), 16, Color.WHITE, "bold", 0, w - 70)
 	# the mark on the mana bar is what the next cast costs: below it, the bar is red
-	var b := Rect2(o + Vector2(52, 44), Vector2(w - 66, 11)); Kit.box(self, b, Color(1, 1, 1, 0.15), Color(0, 0, 0, 0), 0, 5); var f := clampf(pw.mana / pw.pot.mana, 0.0, 1.0); var cost: float = up[0]; var enough: bool = pw.mana >= cost if cost > 0.0 else f > 0.2
+	var b := Rect2(o + Vector2(52, 44), Vector2(w - 66, 11)); Kit.box(self, b, Color(1, 1, 1, 0.15), Color(0, 0, 0, 0), 0, 5); var f := clampf(pw.mana / pw.pot.mana, 0.0, 1.0); var cost := pw.next_cost(); var enough: bool = pw.mana >= cost if cost > 0.0 else f > 0.2
 	if f > 0.02: Kit.box(self, Rect2(b.position, Vector2(maxf(b.size.x * f, 11), 11)), Color("4d9dff") if enough else Kit.RED, Color(0, 0, 0, 0), 0, 5)
 	if cost > 0.0: var tx := b.position.x + b.size.x * minf(cost / pw.pot.mana, 1.0); draw_line(Vector2(tx, b.position.y - 3), Vector2(tx, b.end.y + 3), Kit.INK, 5.0); draw_line(Vector2(tx, b.position.y - 2), Vector2(tx, b.end.y + 2), Color.WHITE, 2.5)
 	var mood := _mood(i); if not mood.is_empty(): var mw := Kit.width(mood[0], 14, "bold") + 18.0; Kit.box(self, Rect2(o.x + w - mw - 8, o.y - 9, mw, 21), Kit.INK, Kit.q(mood[1]), 2, 7); Kit.text(self, Vector2(o.x + w - 8 - mw * 0.5, o.y + 6), mood[0], 14, mood[1], "bold", 1)
