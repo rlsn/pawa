@@ -1149,9 +1149,9 @@ func _a_mirror() -> float:
 const MIRROR := [50.0, 60.0]   # the hardest single hit a copied build may land
 static func peak(shot: Array) -> float:
 	## Damage of the hardest hit in a cast, counting everything its payloads carry.
-	var m: Dictionary = shot[0]; var v := 0.0; var k: float = m.get("dmul", 1.0)
+	var v := 0.0
 	for e in shot[1]:
-		var d := Mods.at(e[0])
+		var d := Mods.at(e[0]); var m := Power.mods_of(shot, e); var k: float = m.get("dmul", 1.0) * (e[4] * e[5] if e.size() > 5 else 1.0)
 		var a: float = (d.d + m.get("dmg", 0.0)) * k if d.d > 0.0 else 0.0
 		var b: float = (d.xd + m.get("xdmg", 0.0) + (m.get("dmg", 0.0) if d.d <= 0.0 else 0.0)) * k if d.x + m.get("expl", 0.0) > 0.0 else 0.0
 		v = maxf(v, maxf(a, b) + 0.2 * minf(a, b))

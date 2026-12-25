@@ -60,22 +60,23 @@ Name cards show each friend's health, kills, deaths and coins. Click one while t
 
 Each power is a **potential** (slots, cast delay, recharge, mana, regen, spread, shuffle, casts at once) plus a row of **modules**. The rules:
 
-- Modules are drawn left to right. A modifier draws the next module and applies to everything in the same shot.
-- Multicasts draw several at once, so a modifier in front of one hits them all.
-- Triggers carry the modules after them and cast those on impact, on a timer, or on expiry. Carried modules skip cast delay but still add recharge.
-- Drawing past the end wraps to the start and forces a recharge. Unaffordable modules are skipped.
-- Copying modules play the next one several times. Each copy of a trigger takes a load of its own from the row, and a copy that finds nothing left goes without.
+- The row plays once from left to right, one **group** with every cast, then it recharges and starts over. A group is a shot with the modifiers in front of it and whatever it sets off.
+- A modifier changes every shot to its right in the same cast, and nothing to its left. What has no shot to its right is left out: it costs nothing and does nothing.
+- Multicasts play several groups in one cast, so a modifier in front of one reaches them all.
+- Triggers carry the next group and cast it on impact, on a timer, or on expiry. That group adds recharge but no cast delay, and modifiers in front of the trigger do not reach it.
+- Time adds up: after a cast you wait for the potential's cast delay and that of the modules it played, and at the end of the row for the recharge as well.
+- Copies cost neither mana nor time. Copy-Paste and its bigger brothers let the copies of a shot share 160% to 500% of its damage, and copy a modifier in full.
 
 Some things are deliberately different from Noita, because this is what most people expect:
 
 - A module and everything it leads to are one group: a modifier with its shot, a multicast with what it draws, a trigger with its load. The group is paid together or skipped together, and a condition that fails takes all of it out.
-- Every module's recharge counts, longer or shorter, wherever it stands in the row.
-- Whatever stands last goes on at the start of the row, copies and added triggers included. Only Everyone, Now stays inside the row.
-- The damage a copying module takes away is taken from its copies, not from everything in the cast.
+- Nothing ever reaches back to the start of the row.
+- Cast delay and recharge never run at the same time, so a module's time always counts and being quicker always helps.
+- A cast that brings no shot, for want of mana or because a condition fails, costs no mana.
 - Bonuses of the same kind add up instead of multiplying, and nothing has a ceiling. Copying modules in a row add up too, and logic modules never copy logic modules.
 - A piercing shot that explodes does so at the first target it hits, once. Shots split and send out thorns when they hit something, not when they run out.
 
-Point at a power in the editor, and the lines under its row show exactly what fires together. Monsters run on the same engine and drop what they carry.
+Point at a power in the editor, and the frames around its modules show exactly what fires together. Monsters run on the same engine and drop what they carry.
 
 ## Loot and bosses
 

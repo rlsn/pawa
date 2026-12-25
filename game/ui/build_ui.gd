@@ -245,27 +245,25 @@ static func spans(l: Array, all: Dictionary) -> Array:
 
 func _frames(pw: Power, pv: Array, dead: Dictionary, at: Callable, r: Rect2, show: Dictionary, rows: int, tell: bool) -> void:
 	## One frame for each cast, numbered in the order they come, and one inside for what a trigger sets off. rows: how many lines of text fit below the slots.
-	var l := Why.casts(pv); var all := {}; for c in l: for s in c.own: all[s] = true
+	var l := Why.casts(pv); var all := {}; for c in l: for s in c: all[s] = true
 	var side: float = clampf((at.call(1).position.x - at.call(0).end.x) * 0.5 - 1.0, 0.5, 3.0); var but := r.end.x - 130.0      # the button in the corner
 	for n in l.size():
-		var on: bool = show.on == n; var g: Dictionary = pv[n]; var ss := spans(l[n].own, all); var col := Kit.SUN if on else Color("8a80b8")
+		var on: bool = show.on == n; var g: Dictionary = pv[n]; var ss := spans(l[n], all); var col := Kit.SUN if on else Color("8a80b8")
 		for k in ss.size():
 			var a: Rect2 = at.call(ss[k][0]).merge(at.call(ss[k][1])); var low := rows > 1 or (rows == 1 and a.end.x < but); var f := a.grow_individual(side, 4, side, 18 if low else 4)
 			Kit.box(self, f, Kit.q(Color(col, 0.2 if on else 0.1)), Kit.q(Color(col, 1.0 if on else 0.6)), 2, 11)
 			var right := f.end.x - 6.0
 			for q in _loaded(g):
-				var mine := spans(q[2].filter(func(s): return l[n].own.has(s) and s >= ss[k][0] and s <= ss[k][1]), all)
+				var mine := spans(q[2].filter(func(s): return l[n].has(s) and s >= ss[k][0] and s <= ss[k][1]), all)
 				for m in mine:
 					var b: Rect2 = at.call(m[0]).merge(at.call(m[1])); var hot: bool = q[2].any(func(s): return show.lit.has(s)); Kit.box(self, b.grow_individual(1, 2, 1, 16 if low else 2), Kit.q(Color(Kit.ICE, 0.24 if hot else 0.13)), Kit.q(Color(Kit.ICE, 0.9 if hot else 0.4)), 1, 9)
 					if low and m == mine[0] and Kit.width(Loc.t(WHEN[q[1]]), 11, "bold") <= b.size.x - 5: Kit.text(self, Vector2(b.position.x + 3, a.end.y + 13), Loc.t(WHEN[q[1]]), 12, Kit.ICE, "bold", 0, b.size.x - 5); right = minf(right, b.position.x - 4)
 			var name := Loc.f("Cast {0}", [n + 1]); var x := f.position.x + 6.0
 			if low:
-				var back: bool = k == ss.size() - 1 and not l[n].again.is_empty(); if Kit.width(name, 12, "bold") + (26.0 if back else 0.0) > right - x: name = str(n + 1)
+				if Kit.width(name, 12, "bold") > right - x: name = str(n + 1)
 				x += Kit.text(self, Vector2(x, a.end.y + 13), name, 12, Kit.SUN if on else Color.WHITE, "bold") + 8.0
-				if back:      # it starts over: an arrow back, and the slot it goes on with
-					var t := str(l[n].again[0] + 1); if x + 10.0 + Kit.width(t, 12, "num") <= right + 4.0: Kit.tri(self, Vector2(x + 3, a.end.y + 9), 5.0, PI, Kit.SUN); Kit.text(self, Vector2(x + 10, a.end.y + 13), t, 12, Kit.SUN, "num"); x += 18.0 + Kit.width(t, 12, "num")
 			else: var c := f.position + Vector2(3, 1); draw_circle(c, 8.5, Kit.INK, true, -1, true); draw_circle(c, 7.0, col, true, -1, true); Kit.text(self, c + Vector2(0, 4), str(n + 1), 11, Kit.INK, "num", 1)
-			if k == ss.size() - 1 and low and tell and g.est.dmg > 0.5 and not l[n].own.any(func(s): return dead.has(s)):
+			if k == ss.size() - 1 and low and tell and g.est.dmg > 0.5 and not l[n].any(func(s): return dead.has(s)):
 				var t := Loc.f("{0} damage", [Kit.num(g.est.dmg)]); if Kit.width(t, 12, "bold") > f.size.x: t = Kit.num(g.est.dmg)
 				if rows > 1 and f.end.x > but and a.end.y + 32.0 > r.end.y - 34.0: continue      # the button is there
 				if rows > 1: Kit.text(self, Vector2(f.get_center().x, a.end.y + 32), t, 13 if on else 12, Kit.SUN if on else Kit.DIM, "bold", 1, f.size.x)

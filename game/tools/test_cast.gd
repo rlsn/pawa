@@ -20,83 +20,87 @@ func ok(name: String, got, want) -> void:
 		fails += 1
 		print("FAIL ", name, "\n   got  ", got, "\n   want ", want)
 
-# ---- the draw rules written down once more, on their own, to compare against. They are Noita's, with one difference on purpose:
-# a modifier, multicast or trigger is only paid when what it leads to can be paid as well, otherwise the whole group sits out.
+# ---- the draw rules written down once more, on their own, to compare against. The row is read once from left to right. What has no shot to its right
+# is left out, a modifier, multicast or trigger is only paid when what it leads to can be paid as well, and a cast without a shot is free.
 var R := {}
+func _r_makes(i: int) -> bool: var m := Mods.get_mod(R.row[i]); return m.id == "refresh" or Mods.is_shot(m)
+func _r_fill() -> void:      # the whole row again, without its tail
+	var last := -1
+	for i in R.row.size(): if _r_makes(i): last = i
+	R.deck = range(last + 1 if last >= 0 else R.row.size()); R.gone = range(last + 1, R.row.size()) if last >= 0 else []
+func _r_n(m: Dictionary) -> int: return R.row.size() if m.id == "myriad" else (m.draw if m.type == Mods.T.MULTI else (m.tn if m.get("tk", 0) != 0 else 0))
 func _r_end(l: Array, k: int) -> int:      # where the group that starts at k is over
 	if k >= l.size(): return k
 	var m := Mods.get_mod(R.row[l[k]])
 	if m.type == Mods.T.MOD: return _r_end(l, k + 1)
-	var e := k + 1; if m.id == "myriad": return maxi(R.left + 1, e)
-	for _i in _r_n(m): e = _r_end(l, e)
+	var e := k + 1; for _i in _r_n(m): e = _r_end(l, e)
 	return mini(e, l.size())
-func _r_n(m: Dictionary) -> int: return m.draw if m.type == Mods.T.MULTI else (m.tn if m.get("tk", 0) != 0 else 0)
 func _r_pay(l: Array, k: int, have: float) -> float:      # mana left after the group, below zero when it cannot be paid
 	var m := Mods.get_mod(R.row[l[k]]); if m.mana > have: return -1.0
 	have = minf(have - m.mana, R.cap); if k + 1 >= l.size(): return have
 	if m.type == Mods.T.MOD: return _r_pay(l, k + 1, have)
-	if m.id == "myriad": l = l.slice(0, maxi(R.left + 1, k + 1)); if l.size() == k + 1: return have
-	var e := k + 1; var any := false; var n2: int = l.size() if m.id == "myriad" else _r_n(m); if n2 == 0: return have
+	var e := k + 1; var any := false; var n2 := _r_n(m); if n2 == 0: return have
 	for _i in n2:
 		if e >= l.size(): break
 		var r := _r_pay(l, e, have); if r >= 0.0: have = r; any = true
 		e = _r_end(l, e)
 	return have if any or e == k + 1 else -1.0
-func _r_take(wrap: bool) -> int:      # 1 played, 0 could not pay, -1 nothing there
-	if R.deck.is_empty():
-		if not wrap or R.stop or R.shut: return -1
-		R.deck = R.gone; R.gone = []; R.deck.sort(); R.reload = true
+func _r_take() -> int:      # 1 played, 0 could not pay, -1 nothing there
 	if R.deck.is_empty(): return -1
 	var i: int = R.deck.pop_front(); var m := Mods.get_mod(R.row[i])
 	if m.type in [Mods.T.MOD, Mods.T.MULTI] or m.get("tk", 0) != 0:
-		var l: Array = [i] + R.deck; R.left = R.deck.size(); var more: Array = R.gone.duplicate(); more.sort(); if not R.stop and not R.shut: l.append_array(more)
+		var l: Array = [i] + R.deck
 		if _r_pay(l, 0, R.mana) < 0.0:
-			for k in l.slice(0, _r_end(l, 0)): if k == i or R.deck.has(k): R.deck.erase(k); R.gone.append(k)
+			for k in l.slice(0, _r_end(l, 0)): R.deck.erase(k); R.gone.append(k)
 			R.dry = true; return 0
 	elif m.mana > R.mana: R.gone.append(i); R.dry = true; return 0
 	R.mana = minf(R.mana - m.mana, R.cap); R.hand.append(i); _r_play(m); return 1
-func _r_draw(n: int, wrap: bool) -> void:
+func _r_draw(n: int) -> void:
 	for _i in n:
 		var had: float = R.mana; var shots: int = R.shots; var dry: bool = R.dry; R.dry = false
-		if _r_take(wrap) == 0: while not R.deck.is_empty(): if _r_take(wrap) == 1: break
+		if _r_take() == 0: while not R.deck.is_empty(): if _r_take() == 1: break
 		if R.dry and R.shots == shots: R.mana = maxf(R.mana, had)
 		R.dry = R.dry or dry
 func _r_play(m: Dictionary) -> void:
 	var here: Array = R.out
 	if m.id == "refresh":
 		if not R.stop or R.shots > 0: R.gone.append_array(R.hand); R.gone.append_array(R.deck); R.hand = []; R.deck = []
-		if not R.stop: R.stop = true; R.deck = R.gone; R.gone = []; R.deck.sort()
-		if R.shots == 0: _r_draw(1, false)
-	elif m.type == Mods.T.MOD: _r_draw(1, true)
-	elif m.id == "myriad": var was: bool = R.shut; R.shut = true; _r_draw(R.deck.size(), true); R.shut = was
-	elif m.type == Mods.T.MULTI: _r_draw(m.draw, true)
+		if not R.stop: R.stop = true; _r_fill()
+		if R.shots == 0: _r_draw(1)
+	elif m.type == Mods.T.MOD: _r_draw(1)
+	elif m.type == Mods.T.MULTI: _r_draw(R.deck.size() if m.id == "myriad" else m.draw)
 	elif m.tk == 0: here.append(m.id); R.shots += 1
-	else: R.shots += 1; R.out = []; _r_draw(m.tn, true); var sub: Array = R.out; R.out = here; here.append([m.id, sub] if not sub.is_empty() else m.id)
+	else: R.shots += 1; R.out = []; _r_draw(m.tn); var sub: Array = R.out; R.out = here; here.append([m.id, sub] if not sub.is_empty() else m.id)
 func _r_cast(casts: int) -> Array:
-	R.shots = 0; R.dry = false; R.out = []; R.hand = []; R.stop = false; R.reload = false; R.shut = false; _r_draw(casts, false); R.gone.append_array(R.hand)
-	var again: bool = R.reload or R.deck.is_empty()
-	if again: R.gone.append_array(R.deck); R.deck = R.gone; R.gone = []; R.deck.sort()
-	return [R.out, again]
+	if R.new: _r_fill(); R.new = false; R.any = false
+	var had: float = R.mana; R.shots = 0; R.dry = false; R.out = []; R.hand = []; R.stop = false; _r_draw(casts); R.gone.append_array(R.hand)
+	if R.shots == 0: R.mana = had
+	R.any = R.any or R.shots > 0; R.new = R.deck.is_empty()
+	return [R.out, R.new and (R.any or R.stop)]
 
 func _model() -> void:
-	var rng := RandomNumberGenerator.new(); rng.seed = 11; var kinds := ["spark", "nail", "ball", "fire", "spark_t", "spark_2t", "spark_tm", "dmg", "crit", "mana", "x2", "x3", "x4", "myriad", "refresh"]; var bad := 0; var wraps := 0
+	var rng := RandomNumberGenerator.new(); rng.seed = 11; var kinds := ["spark", "nail", "ball", "fire", "spark_t", "spark_2t", "spark_tm", "dmg", "crit", "mana", "x2", "x3", "x4", "myriad", "refresh"]; var bad := 0; var rounds := 0
 	for b in 4000:
 		var row := []; for k in 2 + rng.randi() % 9: row.append(kinds[rng.randi() % kinds.size()])
-		var casts := 1 + rng.randi() % 3; var full := 400.0 if b % 2 else 45.0; var p := pw(row, {"casts": casts, "mana": full, "rech": 9.0}); R = {"row": row, "deck": range(row.size()), "gone": [], "mana": full, "cap": full}
+		var casts := 1 + rng.randi() % 3; var full := 400.0 if b % 2 else 45.0; var p := pw(row, {"casts": casts, "mana": full, "rech": 9.0}); R = {"row": row, "deck": [], "gone": [], "mana": full, "cap": full, "new": true, "any": false}
 		for c in 6:
 			if c == 3: p.mana = full; R.mana = full
-			p.wait_rech = 0.0; var got := [ids(p.cast()), p.wait_rech > 0.0]; var want := _r_cast(casts); wraps += int(R.reload)
+			p.wait_rech = 0.0; var got := [ids(p.cast()), p.wait_rech > 0.0]; var want := _r_cast(casts); rounds += int(R.new)
 			if str(got) != str(want) or p.mana != R.mana:
 				bad += 1; if bad <= 3: print("differs: ", row, " casts ", casts, " mana ", full, " at cast ", c, "\n   ours  ", got, " ", p.mana, "\n   model ", want, " ", R.mana)
 				break
-	print("compared with the model: 4000 builds, %d wraps" % wraps); ok("4000 random builds cast exactly as the model does (%d wraps)" % wraps, bad, 0)
+	ok("4000 random builds cast exactly as the model does (%d rounds)" % rounds, bad, 0)
+
+func gap(p: Power) -> float: return snappedf(p.wait_rech - p.wait_cast, 0.01)      # the recharge alone, which comes after the last delay
+func parts(s: Array) -> Array: return s[1].map(func(e): return snappedf(e[4], 0.001) if e.size() > 4 else 1.0)      # what share of its damage each shot has
+func own(s: Array, i: int) -> Dictionary: return Power.mods_of(s, s[1][i])
 
 func _init() -> void:
 	var p := pw(["spark", "fire"])
 	ok("sequence 1", ids(p.cast()), ["spark"])
 	ok("no recharge mid deck", p.wait_rech, 0.0)
 	ok("sequence 2", ids(p.cast()), ["fire"])
-	ok("recharge at end", p.wait_rech, 0.5)
+	ok("recharge at end, after the last delay", [gap(p), p.wait_cast > 0.2], [0.5, true])
 	p = pw(["dmg", "crit", "spark", "nail"])
 	var s := p.cast()
 	ok("mods stack onto next", [ids(s), s[0].dmg, s[0].crit], [["spark"], 10.0, 0.18])
@@ -119,8 +123,8 @@ func _init() -> void:
 	ok("trigger into multicast", ids(p.cast()), [["spark_t", ["fire", "nail", "ball"]]])
 	p = pw(["nail", "x2", "fire"])
 	p.cast()
-	ok("wraps for missing cards", ids(p.cast()), ["fire", "nail"])
-	ok("wrap forces recharge", p.wait_rech > 0.0, true)
+	ok("a row never goes back to its start for more", ids(p.cast()), ["fire"])
+	ok("its end is the recharge", p.wait_rech > 0.0, true)
 	p = pw(["add_t", "nail", "fire"])
 	ok("add trigger", ids(p.cast()), [["nail", ["fire"]]])
 	p = pw(["add_d", "nail", "x2", "fire", "ball"])
@@ -131,13 +135,15 @@ func _init() -> void:
 	p = pw(["fire"], {"mana": 10})
 	ok("fizzle", p.cast(), [])
 	p = pw(["dup2", "fire"])
-	s = p.cast(); ok("divide by 2", [ids(s), s[0], s[1].map(func(e): return e[4])], [["fire", "fire"], {}, [2.0, 2.0]])
-	s = pw(["x2", "dup2", "fire", "spark"]).cast(); ok("only the copies pay for being copied", [ids(s), s[1].map(func(e): return e.size() > 4), snappedf(Power.estimate(s).dmg, 0.1)], [["fire", "fire", "spark"], [true, true, false], snappedf((2 * (16.0 + 24.0) + 10.0) * 1.05, 0.1)])
+	s = p.cast(); ok("divide by 2", [ids(s), s[0], parts(s)], [["fire", "fire"], {}, [0.8, 0.8]])
+	s = pw(["x2", "dup2", "fire", "spark"]).cast(); ok("only the copies share their damage", [ids(s), parts(s), snappedf(Power.estimate(s).dmg, 0.1)], [["fire", "fire", "spark"], [0.8, 0.8, 1.0], snappedf(((Mods.get_mod("fire").d + Mods.get_mod("fire").xd) * 1.6 + 10.0) * 1.05, 0.1)])
 	p = pw(["dup3", "dmg", "spark"])
 	s = p.cast()
 	ok("divide a modifier: the shot behind it is no copy and pays nothing", [ids(s), s[0].dmg, s[1][0].size()], [["spark"], 30.0, 4])
 	p = pw(["dup2", "spark_t", "fire", "ball"])
-	ok("copied trigger draws again", ids(p.cast()), [["spark_t", ["fire"]], ["spark_t", ["ball"]]])
+	s = p.cast(); ok("a copied trigger brings the same load each time", [ids(s), parts(s), parts(s[1][1][3]), ids(p.cast())], [[["spark_t", ["fire"]], ["spark_t", ["fire"]]], [0.8, 0.8], [0.8], ["ball"]])
+	s = pw(["dup2", "x2", "spark", "nail"]).cast(); ok("so does a copied multicast", [ids(s), parts(s)], [["spark", "nail", "spark", "nail"], [0.8, 0.8, 0.8, 0.8]])
+	for q in [["dup2", 1.6], ["dup3", 2.2], ["div4", 2.8], ["div10", 5.0]]: s = pw([q[0], "nuke"], {"mana": 9000}).cast(); var one := pw(["nuke"], {"mana": 9000}).cast(); ok("%s does as much in all as its card says" % q[0], [snappedf(Power.estimate(s).dmg / Power.estimate(one).dmg, 0.01), "%d%%" % roundi(q[1] * 100) in Mods.get_mod(q[0]).desc], [q[1], true])
 	p = pw(["fire", "gamma", "ball"])
 	p.cast()
 	ok("gamma copies last", ids(p.cast()), ["ball"])
@@ -146,7 +152,7 @@ func _init() -> void:
 	p = pw(["omega", "spark", "nail"])
 	ok("omega", ids(p.cast()), ["spark", "nail"])
 	p = pw(["div4", "dup2", "spark", "nail"]); s = p.cast()
-	ok("divides in a row add up", [ids(s).count("spark"), s[1].size(), s[1][5][4]], [6, 6, 8.0]); ok("divide uses one card", ids(p.cast()), ["nail"])
+	ok("divides in a row add up", [ids(s).count("spark"), s[1].size(), parts(s)[5]], [6, 6, snappedf((1.0 + 1.8 + 0.6) / 6.0, 0.001)]); ok("divide uses one card", ids(p.cast()), ["nail"])
 	p = pw(["div10", "div10", "spark"]); s = p.cast(); ok("copies in a row add up, and none is dropped", [Power.volley(s), s[1].size() <= Power.DRAWN], [20, true])
 	p = pw(["div10", "omg", "spark"]); ok("ten Main Characters: +300%, +400%, and so on", p.cast()[0].dmul, 76.0)
 	var hundred := []; hundred.resize(10); hundred.fill("div10"); hundred.append("nuke"); p = pw(hundred, {"mana": 9000}); s = p.cast(); ok("a hundred copies fly as fewer shots that carry all of it", [Power.volley(s), s[1].size() <= Power.DRAWN], [100, true])
@@ -187,14 +193,16 @@ func _init() -> void:
 	ok("chainsaw shortens both", [p.wait_cast < 0.02, p.wait_rech < 0.4], [true, true])
 	p = pw(["spark_t", "rocket"])
 	p.cast()
-	ok("payload skips cast delay but not recharge", [snappedf(p.wait_cast, 0.01), snappedf(p.wait_rech, 0.01)], [0.15, 0.8])
+	ok("payload skips cast delay but not recharge", [snappedf(p.wait_cast, 0.01), gap(p)], [snappedf(0.1 + Mods.get_mod("spark_t").cd, 0.01), snappedf(0.5 + Mods.get_mod("rocket").rt, 0.01)])
+	p = pw(["quick", "spark_t", "fire"]); p.cast(); var w1 := p.wait_cast; p = pw(["spark_t", "quick", "fire"]); p.cast(); ok("but quick hands help from there, too", p.wait_cast < 0.1 + Mods.get_mod("spark_t").cd and is_equal_approx(p.wait_cast, w1), true)
+	for row in [["dup3", "nuke"], ["nuke"]]: p = pw(row, {"mana": 9000}); p.cast(); ok("copies take no time: %s" % [row], [snappedf(p.wait_cast, 0.01), gap(p)], [0.1, 4.7])
 	p = pw(["refresh", "spark"]); p.cast()
 	p = pw(["x3", "saw0", "mana", "refresh"]); var fired := 0
 	for i in 600: p.tick(1.0 / 60.0); if p.ready() and not p.cast().is_empty(): fired += 1
-	ok("a loop stays under 12 and a half rounds a second (%d)" % fired, [fired > 60, fired <= 125], [true, true])
+	ok("a loop stays under 12 and a half rounds a second (%d)" % fired, [fired > 40, fired <= 125], [true, true])
 	p = pw(["if_low", "fire"]); ok("a gated last card stays gated", [p.cast(), p.cast(), p.cast()], [[], [], []])
-	p = pw(["nail", "x2", "if_low", "fire"]); p.cast(); ok("gated inside a multicast", ids(p.cast()), ["nail"])
-	p = pw(["nail", "x2", "if_low", "fire"]); p.cond.low = true; p.cast(); ok("open inside a multicast", ids(p.cast()), ["fire", "nail"])
+	p = pw(["nail", "x2", "if_low", "fire"]); p.cast(); ok("gated inside a multicast", ids(p.cast()), [])
+	p = pw(["nail", "x2", "if_low", "fire"]); p.cond.low = true; p.cast(); ok("open inside a multicast", ids(p.cast()), ["fire"])
 	p = pw(["if_low", "fire", "spark"]); p.cast(); p.cond.low = true; ok("skipped only for that cast", ids(p.cast()), ["fire"])
 	# estimates
 	p = pw(["spark", "spark"], {"mana": 60, "regen": 10, "rech": 0.3}); var dry := p.sustained().dmg as float
@@ -206,8 +214,8 @@ func _init() -> void:
 			q.cast(); waits.append(q.wait_cast); last = q.wait_rech
 			if q._fresh: break
 			q.tick(9.0)
-		ok("the waits shown are the real ones: %s" % [row], told, [waits.min(), waits.max(), last, last])
-	var luck := pw(["nuke", "spark", "dmg"], {"shuffle": true}).clock(); ok("a shuffling potential shows a span", luck[3] > luck[2] + 1.0, true)
+		ok("the waits shown are the real ones: %s" % [row], told.map(func(w): return snappedf(w, 0.001)), [waits.min(), waits.max(), maxf(last - waits[-1], 0.0), maxf(last - waits[-1], 0.0)].map(func(w): return snappedf(w, 0.001)))
+	var luck := pw(["nuke", "spark", "dmg"], {"shuffle": true}).clock(); ok("a shuffling potential recharges as long whatever came last", [snappedf(luck[2], 0.001), snappedf(luck[3], 0.001)], [4.7, 4.7])
 	ok("what waits for its condition is not counted", pw(["if_low", "nuke", "spark"]).clock()[3] < 1.0, true)
 	ok("a module that takes long shows", pw(["nuke"]).clock()[1] > 0.11 or pw(["nuke"]).clock()[2] > 0.51, true)
 	p = pw(["heal"]); ok("healing is not damage", [p.sustained().dmg, p.sustained().heal > 0.0], [0.0, true])
@@ -219,7 +227,7 @@ func _init() -> void:
 		while t < 5.0: p.cast(); starts += int(p._refresh or p._fresh); var dt := ceilf(maxf(p.wait_cast, p.wait_rech) * 60.0 - 0.01) / 60.0; p.tick(dt); t += dt
 		ok("no row starts over more than 12 times a second: %s (%.1f)" % [row, starts / t], starts / t < 12.6, true)
 	p = pw(["x2", "spark", "refresh", "nail"]); ok("refresh starts over", [ids(p.cast()), p.wait_rech, ids(p.cast())], [["spark"], 0.0, ["spark"]])
-	p = pw(["x4", "spark", "nail", "refresh"], {"rech": 2.0}); ok("refresh inside a multicast plays the row again, once", [ids(p.cast()), snappedf(p.wait_rech, 0.01)], [["spark", "nail", "spark", "nail"], 1.41])
+	p = pw(["x4", "spark", "nail", "refresh"], {"rech": 2.0}); ok("refresh inside a multicast plays the row again, once", [ids(p.cast()), gap(p)], [["spark", "nail", "spark", "nail"], snappedf(4.0 / (2.0 + 2.0 * Power.REFRESH), 0.01)])
 	p = pw(["dup2", "add_t", "nail", "fire"]); ok("add trigger counts once", ids(p.cast()), [["nail", ["fire"]]])
 	p = pw(["omega", "add_t", "nail", "fire"]); p.cast(); ok("add trigger is logic", [Mods.get_mod("add_t").type, Mods.get_mod("add_tm").type, Mods.get_mod("dup3").type], [Mods.T.META, Mods.T.META, Mods.T.META])
 	var free: Array = Mods.order.filter(func(q): var m := Mods.get_mod(q); return m.type == Mods.T.PROJ and not m.get("hidden", false) and m.rc <= 0.0 and not m.has("reach")); ok("every projectile but Blink, Legacy Code and what stays in your hand has recoil", free, ["blink", "legacycode"])
@@ -234,34 +242,37 @@ func _init() -> void:
 	p = pw(["dmgr", "spark"]); var rolls := {}; for i in 40: rolls[p.cast()[0].dmg] = true
 	ok("performance review varies within its range", [rolls.size() > 10, rolls.keys().min() >= -10.0, rolls.keys().max() <= 40.0], [true, true, true])
 	ok("all-nighter preview uses the real pool", snappedf(pw(["dmgm", "spark"], {"mana": 120}).preview()[0].est.dmg, 0.1), 31.5)      # 30 and the usual 5% crits
-	# wrapping, rule by rule
-	p = pw(["spark", "crit", "fire"], {"mana": 10}); p.cast(); p.mana = 10; ok("no wrap when the last card is too dear", [p.cast(), p.wait_rech > 0.0], [[], true])
+	# the end of the row, rule by rule
+	p = pw(["spark", "crit", "fire"], {"mana": 10}); p.cast(); p.mana = 10; ok("too dear at the end: nothing comes out, and the row recharges", [p.cast(), p.mana, p.wait_rech > 0.0], [[], 10.0, true])
 	p = pw(["ball", "myriad", "dmg", "nail"]); p.cast(); ok("everyone now stays in the row", ids(p.cast()), ["nail"])
-	p = pw(["ball", "myriad", "nail", "dmg"]); p.cast(); s = p.cast(); ok("and a modifier at its end is for what it already cast", [ids(s), s[0].dmg], [["nail"], 10.0])
-	p = pw(["spark", "nail", "dup2"]); p.cast(); p.cast(); ok("divide at the end goes on at the start", [ids(p.cast()), p.wait_rech > 0.0], [["spark", "spark"], true]); p = pw(["dup2"]); ok("alone it finds nothing", p.cast(), [])
-	p = pw(["spark", "nail", "add_t"]); p.cast(); p.cast(); ok("so does an added trigger", ids(p.cast()), [["spark", ["nail"]]])
+	p = pw(["ball", "myriad", "nail", "dmg"]); p.cast(); s = p.cast(); ok("a modifier with no shot to its right does nothing", [ids(s), own(s, 0)], [["nail"], {}])
+	s = pw(["x3", "spark", "dmg", "nail"]).cast(); ok("a modifier changes what is to its right and nothing to its left", [ids(s), own(s, 0), own(s, 1).dmg], [["spark", "nail"], {}, 10.0])
+	for extra in ["dmg", "x2", "dup2", "add_t", "mana", "heavy", "tau"]:
+		p = pw(["spark", "nail", extra], {"regen": 5}); var q := pw(["spark", "nail"], {"regen": 5}); var same := true
+		for _k in 6: same = same and str(p.cast()) == str(q.cast()) and p.wait_cast == q.wait_cast and p.wait_rech == q.wait_rech and p.mana == q.mana; p.tick(1.0); q.tick(1.0)
+		ok("%s behind the last shot changes nothing at all" % extra, same, true)
+	p = pw(["dup2"]); ok("alone it finds nothing", p.cast(), [])
 	# a condition takes out what the next module leads to as well
 	p = pw(["if_air", "spark_t", "nuke"]); ok("what a trigger carries does not go off in your hand", [p.cast(), p.cast(), p.cast()], [[], [], []])
 	p = pw(["if_air", "x2", "spark", "pulse", "laser"]); ok("a multicast sits out with all of it", [ids(p.cast()), p._fresh], [["laser"], true])
-	p = pw(["if_air", "dup3", "bylaw", "spark", "nail", "ball", "laser"]); ok("so do copies and what each would take", ids(p.cast()), ["laser"])
+	p = pw(["if_air", "dup3", "bylaw", "spark", "nail"]); ok("so do copies and what they would take", ids(p.cast()), ["nail"])
 	p = pw(["if_air", "if_low", "spark", "nail"]); ok("a condition inside goes with its own module", ids(p.cast()), ["nail"]); p = pw(["if_air", "add_t", "spark", "dmg", "fire", "nail"]); ok("an added trigger with its load", ids(p.cast()), ["nail"])
 	p = pw(["if_low", "spark", "if_end"]); p.cond.low = true; ok("End If at the end is not a cast of its own", [ids(p.cast()), p.wait_rech > 0.0, ids(p.cast())], [["spark"], true, ["spark"]])
 	# paid together or not at all, triggers too
 	for row in [["add_t", "spark", "dmg2", "fire"], ["spark_t", "dmg2", "fire"], ["bylaw", "dmg2", "fire"]]: p = pw(row, {"mana": 100}); p.mana = 30; ok("no empty trigger for want of mana: %s" % [row], [p.cast(), p.mana], [[], 30.0]); p.mana = 100; ok("and all of it when there is enough: %s" % [row], p.cast()[1][0][3] != null, true)
 	# recharge counts from anywhere in the row
-	for row in [["nuke", "spark"], ["spark", "nuke"]]: p = pw(row); p.cast(); p.cast(); ok("a nuke recharges just as long in front: %s" % [row], snappedf(p.wait_rech, 0.01), 4.5)
+	for row in [["nuke", "spark"], ["spark", "nuke"]]: p = pw(row); p.cast(); p.cast(); ok("a nuke recharges just as long in front: %s" % [row], gap(p), 4.7)
 	p = pw(["if_alt", "nuke", "spark"]); var turns := []; for i in 6: p.mana = 60 if i < 2 else 1000; turns.append(ids(p.cast())); p.wait_rech = 0.0
 	ok("every other: a cast without the mana does not count as a turn", turns, [["spark"], ["spark"], ["nuke"], ["spark"], ["spark"], ["nuke"]])
 	p = pw(["spark", "refresh", "pulse"]); p.cast(); ok("Refresh goes on with the row at once", ids(p.cast()), ["spark"]); p = pw(["dup2", "refresh", "spark"]); ok("even inside a copy", ids(p.cast()), ["spark"])
 	var mixed := {"shuffle": true, "regen": 60, "mana": 200}; ok("a shuffled power promises the same wherever its modules lie", snappedf(pw(["dmg", "spark", "fire", "nail"], mixed).sustained().dmg, 0.001), snappedf(pw(["nail", "fire", "dmg", "spark"], mixed).sustained().dmg, 0.001))
 	var turn := pw(["spark", "refresh"]).sustained(); ok("a row that never ends still has rounds (%.2f s)" % turn.time, turn.time < 0.5, true)
 	ok("a group beyond the pool is called out", [pw(["nuke"], {"mana": 60}).sustained().big, pw(["spark"]).sustained().big], [true, false])
-	p = pw(["spark", "tau"]); p.cast(); ok("tau at the end does nothing", p.cast(), [])
-	p = pw(["spark", "add_t", "nail"]); p.cast(); ok("an added trigger finds its load at the start of the row", ids(p.cast()), [["nail", ["spark"]]])
+	p = pw(["spark", "tau"]); p.cast(); ok("tau at the end does nothing", ids(p.cast()), ["spark"])
+	p = pw(["spark", "add_t", "nail"]); p.cast(); ok("an added trigger at the end has nothing to set off", ids(p.cast()), ["nail"])
 	p = pw(["if_low", "fire", "if_else", "nail", "if_end"]); p.cond.low = true; ok("the other branch leaves at once", [ids(p.cast()), p.wait_rech > 0.0, ids(p.cast())], [["fire"], true, ["fire"]])
-	p = pw(["saw0", "x2", "spark"]); p.cast(); s = p.cast(); ok("the wiki's own example", [ids(s), p.wait_rech > 0.0], [["spark", "saw0"], true])
-	p = pw(["nail", "ball", "x3", "spark"]); p.cast(); p.cast(); p.cast(); ok("leftovers go back after a wrap", ids(p.cast()), ["nail"])
-	p = pw(["nail", "x2", "fire"], {"casts": 2}); ok("the potential's own draws never wrap", ids(p.cast()), ["nail", "fire"])
+	p = pw(["nail", "ball", "x3", "spark"]); p.cast(); p.cast(); p.cast(); ok("and then it starts over", ids(p.cast()), ["nail"])
+	p = pw(["nail", "x2", "fire"], {"casts": 2}); ok("the potential's own draws stop at the end, too", ids(p.cast()), ["nail", "fire"])
 	_model()
 	p = pw(["omega", "div10", "omega", "echo", "mu", "tau", "x8", "dup3", "bees", "bees", "phi", "add_t"])
 	var t0 := Time.get_ticks_usec()
@@ -306,22 +317,22 @@ func _tells(name: String, slots: Array, i: int, st: int, code: String, o := {}) 
 func _why() -> void:
 	const RICH := {"mana": 2000, "regen": 900, "cap": 12}
 	# order matters, and why
-	ok("why: three orders of the same modules", [["dmg", "spark", "spark"], ["spark", "dmg", "spark"], ["spark", "spark", "dmg"]].map(func(s): return snappedf(_at(s).sustained().dmg, 0.1)), [55.6, 61.0, 60.0])
-	_tells("the last delay hides behind the recharge", ["dmg", "spark", "spark"], 2, Why.WORKS, "cd_free"); ok("why: the first cast pays for its delay", _codes(_at(["dmg", "spark", "spark"]), 0), ["more"])
-	_tells("a modifier at the end borrows the first shot", ["spark", "spark", "dmg"], 2, Why.WORKS, "borrow"); ok("why: and says which", Why.look(_at(["spark", "spark", "dmg"]))[2].why[0], ["borrow", 0]); _tells("the borrowed one plays twice", ["spark", "spark", "dmg"], 0, Why.WORKS, "lent")
+	ok("why: three orders of the same modules", [["dmg", "spark", "spark"], ["spark", "dmg", "spark"], ["spark", "spark", "dmg"]].map(func(s): return snappedf(_at(s).sustained().dmg, 0.1)), [59.1, 59.1, 43.4])
+	ok("why: a modifier says what it adds", _codes(_at(["dmg", "spark", "spark"]), 0), ["more"])
+	_tells("a modifier with no shot to its right", ["spark", "spark", "dmg"], 2, Why.NOT, "tail")
 	# more modules, less damage
-	var a := _at(["spark", "spark", "fire"]).sustained(); var b := _at(["spark", "spark", "fire", "fire"]).sustained(); var parts := Why.split(a, b); var sum: float = parts.reduce(func(n, q): return n + q[3], 0.0)
-	ok("why: a second fireball costs damage", [snappedf(a.dmg, 0.1), snappedf(b.dmg, 0.1)], [88.7, 87.6]); ok("why: the causes add up", absf(sum - (b.dmg - a.dmg)) < 0.001, true)
+	const POOR := {"regen": 18}; var a := _at(["spark", "spark", "fire"], POOR).sustained(); var b := _at(["spark", "spark", "fire", "fire"], POOR).sustained(); var parts := Why.split(a, b); var sum: float = parts.reduce(func(n, q): return n + q[3], 0.0)
+	ok("why: a second fireball that nobody can pay adds nothing", [snappedf(a.dmg, 0.1), snappedf(b.dmg, 0.1)], [47.3, 46.7]); ok("why: the causes add up", absf(sum - (b.dmg - a.dmg)) < 0.001, true)
 	ok("why: more a round, but slower and short of mana", parts.map(func(q): return [q[0], int(signf(q[3]))]), [["round", 1], ["time", -1], ["keep", -1]])
-	for k in [2, 3]: _tells("a fireball that cannot be paid", ["spark", "spark", "fire", "fire"], k, Why.PARTLY, "mana")
+	for k in [2, 3]: _tells("a fireball that cannot be paid", ["spark", "spark", "fire", "fire"], k, Why.PARTLY, "mana", POOR)
 	_tells("a modifier waits together with its shot", ["pierce", "fire"], 0, Why.PARTLY, "mana_group"); _tells("and so does the shot", ["pierce", "fire"], 1, Why.PARTLY, "mana_group"); _tells("a group beyond the pool", ["omg", "omg", "omg", "fire"], 3, Why.NOT, "mana_big_group"); _tells("more than the pool holds", ["nuke", "spark"], 0, Why.NOT, "mana_big")
 	# small number, good module
 	_tells("bounce", ["bounce", "spark", "spark"], 0, Why.WORKS, "does"); ok("why: what bounce does", Why.look(_at(["bounce", "spark", "spark"]))[0].why[0], ["does", "bounce"]); _tells("pierce", ["pierce", "spark", "spark"], 0, Why.WORKS, "crowd")
-	var l := _at(["laser", "laser"]).sustained(); ok("why: a laser goes through three of the group", [snappedf(l.dmg, 0.1), snappedf(l.pack / l.dmg, 0.1)], [63.0, 3.0])
+	var l := _at(["laser", "laser"]).sustained(); ok("why: a laser goes through three of the group", [snappedf(l.dmg, 0.1), snappedf(l.pack / l.dmg, 0.1)], [66.5, 3.0])
 	var sp: Dictionary = Power.estimate(pw(["split", "spark"]).cast()); ok("why: splitting hits again", snappedf(sp.dmg / 10.5, 0.01), 2.26)
 	# modules that do nothing where they are
-	_tells("faster than the recharge", ["quick", "spark"], 0, Why.NOT, "cd_lost"); ok("why: less recharge from anywhere", [["rech", "spark", "spark"], ["spark", "rech", "spark"]].map(func(s): var p := _at(s, RICH); return [Why.look(p)[s.find("rech")].st, p.sustained().time < 0.36]), [[Why.WORKS, true], [Why.WORKS, true]])
-	_tells("nothing to multiply", ["dup3"], 0, Why.NOT, "div_end", RICH); _tells("divide at the end", ["spark", "nail", "dup3"], 2, Why.WORKS, "times", RICH); _tells("nothing to copy", ["spark", "sigma"], 1, Why.NOT, "copy_none", RICH); _tells("trigger without a shot", ["spark", "add_t"], 1, Why.NOT, "trig_none", RICH); _tells("trigger with nothing to set off", ["spark_t"], 0, Why.PARTLY, "load_none", RICH)
+	ok("why: quicker is always quicker", Why.look(_at(["quick", "spark"]))[0].st, Why.WORKS); ok("why: less recharge from anywhere", [["rech", "spark", "spark"], ["spark", "rech", "spark"]].map(func(s): var p := _at(s, RICH); return [Why.look(p)[s.find("rech")].st, p.sustained().time < _at(["spark", "spark"], RICH).sustained().time - 0.1]), [[Why.WORKS, true], [Why.WORKS, true]])
+	_tells("nothing to multiply", ["dup3"], 0, Why.NOT, "div_end", RICH); _tells("divide at the end", ["spark", "nail", "dup3"], 2, Why.NOT, "tail", RICH); _tells("nothing to copy", ["spark", "sigma"], 1, Why.NOT, "copy_none", RICH); _tells("trigger without a shot", ["spark", "add_t"], 1, Why.NOT, "tail", RICH); _tells("trigger with nothing to set off", ["spark_t"], 0, Why.PARTLY, "load_none", RICH)
 	_tells("a condition that does not hold", ["if_low", "dmg", "spark"], 1, Why.PARTLY, "cond"); _tells("every other cast", ["if_alt", "dmg", "spark"], 1, Why.PARTLY, "cond_some", RICH); _tells("cut off by Refresh", ["x2", "spark", "refresh", "nail"], 3, Why.NOT, "cut", RICH)
 	_tells("the same thing twice", ["phase", "phase", "spark"], 1, Why.NOT, "dup", RICH); _tells("but once is fine", ["phase", "phase", "spark"], 0, Why.WORKS, "does", RICH); _tells("homing on a laser", ["home", "laser"], 0, Why.NOT, "deaf", RICH); _tells("speed on a blast", ["fast", "boom"], 0, Why.PARTLY, "deaf_part", RICH)
 	_tells("a fifth one still adds", ["omg", "omg", "omg", "omg", "omg", "spark"], 4, Why.WORKS, "more", RICH); _tells("critical beyond certain", ["crit2", "crit2", "crit2", "crit", "spark"], 3, Why.WORKS, "more", RICH)
@@ -332,23 +343,21 @@ func _why() -> void:
 	_tells("Otherwise on its own", ["spark", "if_else", "nail"], 1, Why.NOT, "stray", RICH); _tells("Otherwise", ["if_low", "spark", "if_else", "nail", "if_end"], 2, Why.WORKS, "gate_else", RICH); _tells("End If", ["if_low", "spark", "if_end", "nail"], 2, Why.WORKS, "gate", RICH)
 	_tells("piercing keeps the blast", ["pierce", "fire"], 0, Why.WORKS, "crowd", RICH); _tells("full pool", ["mana", "spark"], 0, Why.NOT, "full", RICH)
 	# several shots with a trigger: what each of them took along
-	var got := func(slots: Array, o: Dictionary, i: int) -> Array: var w: Array = Why.look(_at(slots, o))[i].why.filter(func(q): return q[0].begins_with("load") and q[-1] is Array); return [] if w.is_empty() else w[0][-1].map(func(e): return [e[1], e[2], e[3]])
+	var got := func(slots: Array, o: Dictionary, i: int) -> Array: var w: Array = Why.look(_at(slots, o))[i].why.filter(func(q): return q[0].begins_with("load") and q[-1] is Array); return [] if w.is_empty() else w[0][-1].map(func(e): return [e[1], e[2]])
 	const GNOMES := ["dup3", "bylaw", "spark", "nail"]
-	ok("copies of a trigger still draw one each", ids(pw(GNOMES).cast()), [["bylaw", ["spark"]], ["bylaw", ["nail"]], "bylaw"])
-	ok("why: each gnome and its module", got.call(GNOMES, RICH, 1), [[[2], false, ""], [[3], false, ""], [[], false, "gone"]]); _tells("one gnome too many", GNOMES, 1, Why.PARTLY, "loads", RICH); _tells("two gnomes, two modules", ["dup2", "bylaw", "spark", "nail"], 1, Why.WORKS, "loads", RICH)
-	ok("why: the second takes from the start", got.call(["spark", "dup3", "bylaw", "nail"], RICH, 2), [[[3], false, ""], [[0], true, ""], [[], false, "gone"]]); ok("why: a modifier goes along", got.call(["dup2", "spark_t", "dmg", "fire", "nail"], RICH, 1), [[[2, 3], false, ""], [[4], false, ""]])
-	ok("why: an added trigger is for the first", got.call(["add_t", "dup3", "nail", "fire"], RICH, 2), [[[3], false, ""], [[], false, "bare"], [[], false, "bare"]]); ok("why: a copied group takes nothing", got.call(["omega", "spark_t", "nail", "x2"], RICH, 0), [[[], false, "still"]])
+	ok("copies of a trigger all bring the same", ids(pw(GNOMES).cast()), [["bylaw", ["spark"]], ["bylaw", ["spark"]], ["bylaw", ["spark"]]]); _tells("three gnomes with one module", GNOMES, 1, Why.WORKS, "load_does", RICH)
+	ok("why: a copied group takes nothing", got.call(["omega", "spark_t", "nail", "x2"], RICH, 0), [[[], "still"]])
 	_tells("what it sets off is beyond the pool", ["spark_t", "nuke"], 0, Why.NOT, "mana_big_group"); _tells("what a copy sets off is too dear", ["spark_t", "nail", "alpha", "nuke"], 2, Why.PARTLY, "load_mana")
-	var map: Dictionary = _at(GNOMES, RICH).preview()[0]; ok("line map: a branch for each copy", [map.fan, map.lanes[1]], [[[0, [1], 3, true]], [[2, 1], [3, 1], [4, 0]]]); ok("line map: a copied group", _at(["omega", "spark", "nail"], RICH).preview()[0].fan, [[0, [1, 2], 1, false]])
+	var map: Dictionary = _at(GNOMES, RICH).preview()[0]; ok("line map: a branch for each copy", [map.fan, map.lanes[1]], [[[0, [1], 3, true]], [[2, 1]]]); ok("line map: a copied group", _at(["omega", "spark", "nail"], RICH).preview()[0].fan, [[0, [1, 2], 1, false]])
 	# the arrows of the editor: who changes, sets off, brings out or copies whom
 	var arrows := func(slots: Array) -> Array: return _at(slots, RICH).preview().map(func(g): return g.links)
 	ok("arrows: a modifier reaches every shot of its cast and no later one", arrows.call(["dmg", "x2", "spark", "nail", "fire"]), [[[0, 2, "mod"], [0, 3, "mod"], [1, 2, "draw"], [1, 3, "draw"]], []])
 	ok("arrows: it does not reach what a trigger sets off", arrows.call(["dmg", "spark_t", "x2", "boom", "fire"])[0], [[0, 1, "mod"], [1, 3, "load"], [1, 4, "load"], [2, 3, "draw"], [2, 4, "draw"]])
 	ok("arrows: behind the trigger it does", arrows.call(["spark_t", "dmg", "fire"])[0], [[1, 2, "mod"], [0, 2, "load"]])
-	ok("arrows: the last one takes the first along", arrows.call(["spark", "dmg"]), [[], [[1, 0, "mod"]]])
+	ok("arrows: none from what has no shot to its right", arrows.call(["x2", "spark", "nail", "dmg"]), [[[0, 1, "draw"], [0, 2, "draw"]]]); ok("arrows: and none to the left", arrows.call(["x2", "spark", "dmg", "nail"])[0], [[2, 3, "mod"], [0, 1, "draw"], [0, 3, "draw"]])
 	ok("arrows: a copied group", arrows.call(["omega", "spark", "nail"])[0], [[0, 1, "copy"], [0, 2, "copy"]])
 	ok("arrows: what a trigger sets off, and when", _at(["add_tm", "spark", "nail"], RICH).preview()[0].loads, [[1, Mods.TRIG_TIMER, [2]]])
-	ok("frames: a module belongs to the first cast that plays it", Why.casts(_at(["spark", "nail", "dmg"], RICH).preview()), [{"own": [0], "again": []}, {"own": [1], "again": []}, {"own": [2], "again": [0]}])
+	ok("frames: a module belongs to the first cast that plays it", Why.casts(_at(["spark", "nail", "dmg"], RICH).preview()), [[0], [1]])
 	ok("why: copying a Divide does not spoil its own turn", Why.look(_at(["omega", "spark", "dup2", "nail"], RICH))[2].st, Why.WORKS)
 	# telling changes nothing, and never runs out of words
 	var rng := RandomNumberGenerator.new(); rng.seed = 5; var all := Mods.order.filter(func(id): return not Mods.db[id].get("hidden", false)); var bad := []; var seen := {}
@@ -379,26 +388,27 @@ func _laws() -> void:
 	for b in 6000:
 		var easy := b % 2 == 0; var from: Array = simple if easy else all; var row := []; for k in 1 + rng.randi() % 12: row.append(from[rng.randi() % from.size()] if rng.randf() < 0.75 else ["spark", "dmg", "x2", "fire", "rech"][rng.randi() % 5])
 		var full: int = [35, 90, 250, 100000][rng.randi() % 4]; var p := pw(row, {"mana": full, "regen": 0, "casts": 1 + rng.randi() % 3, "shuffle": rng.randf() < 0.25, "rech": 5.0}); p.other = ["spark", "dmg", "boom", "x2"]; p.rng.seed = b; p.reset(); p.mana = full; p.tell = true
-		var cards: Array = range(row.size()).filter(func(i): return Mods.get_mod(row[i]).type != Mods.T.PASSIVE); var seen := []; var saved := [0.0, 0.0]
+		var cards: Array = range(row.size()).filter(func(i): return Mods.get_mod(row[i]).type != Mods.T.PASSIVE); var seen := []; var saved := [0.0, 0.0]; var last: int = range(row.size()).reduce(func(n, i): return i if Mods.is_shot(Mods.get_mod(row[i])) else n, -1)
 		for c in (8 if not cards.is_empty() else 0):
 			for k in p.cond: p.cond[k] = rng.randf() < 0.5
 			if rng.randf() < 0.3: p._alt.clear()
 			if c % 3 == 0: p.mana = full * rng.randf_range(0.2, 1.0)
 			var had := p.mana; var burns: bool = row.has("dmgm"); p.said.clear(); var tree := p.cast(); var name := [row, "mana %d" % full, "cast %d" % c, p.trace.map(func(t): return t[0])]
 			if p.mana < -0.001 or p.mana > full + 0.001: fail.call("mana stays between empty and full", [name, p.mana])
-			var paid: float = p.trace.reduce(func(n, t): return n + Mods.get_mod(row[t[0]]).mana, 0.0)
+			var paid: float = 0.0 if tree.is_empty() else p.trace.reduce(func(n, t): return n + Mods.get_mod(row[t[0]]).mana, 0.0)      # nothing came out: nothing to pay
 			if not burns and not row.has("mana") and (had - p.mana > paid + 0.01 or (not p._starved and paid - had + p.mana > 0.01)): fail.call("every module drawn is paid, nothing else is", [name, had, p.mana, paid])
 			if tree.is_empty() and p._starved and p.pot.casts == 1: dry += 1; if had - p.mana > 0.01: fail.call("a cast that fails for want of mana costs nothing", [name, had, p.mana])
 			var now: Array = p.deck + p.discard + p.hand + p._skipped; now.sort(); if now != cards: fail.call("no module is lost or doubled", [name, now])
-			var got := p.trace.map(func(t): return t[0]); if not p._refresh and got.any(func(i): return got.count(i) > (2 if p._wrapped else 1)): fail.call("a module is drawn once, or twice when the row starts over", name)
+			var got := p.trace.map(func(t): return t[0]); if not p._refresh and got.any(func(i): return got.count(i) > 1): fail.call("a module is drawn once", name)
 			if easy:
 				var sum := {}; var under := {}; for t in p.trace: var m := Mods.get_mod(row[t[0]]); if m.has("m") and not m.has("rnd") and not m.has("burn"): p._merge(sum if t[1] == 0 else under, m.m)
 				if not tree.is_empty() and not burns and not row.has("dmgr"):
 					var want := Power._settle(sum, tree); if want.keys().any(func(k): return absf(float(want[k]) - float(tree[0].get(k, 0.0))) > 0.001) or tree[0].size() != want.size(): fail.call("a cast carries its own modifiers and no others", [name, tree[0], want])
-				for t in p.trace: Power._slower(saved, Mods.get_mod(row[t[0]]).rt); seen.append_array(got)
+				if not tree.is_empty(): for t in p.trace: Power._slower(saved, Mods.get_mod(row[t[0]]).rt)
+				seen.append_array(got)
 				if p._fresh:
-					rounds += 1; if absf(p.wait_rech - Power.shorter(5.0 + saved[0], saved[1])) > 0.001: fail.call("recharge is the potential's and that of every module played this round", [name, p.wait_rech, saved])
-					if full == 100000 and p.mana > 90000 and cards.any(func(i): return not seen.has(i)): fail.call("with mana to spare every module gets its turn each round", [name, seen])
+					rounds += 1; if p._any and absf(p.wait_rech - (Power.TICK if tree.is_empty() else p.wait_cast) - Power.shorter(5.0 + saved[0], saved[1])) > 0.001: fail.call("recharge is the potential's and that of every module played this round", [name, p.wait_rech, saved])
+					if full == 100000 and p.mana > 90000 and cards.any(func(i): return not seen.has(i) and (p.pot.shuffle or i < last)): fail.call("with mana to spare every module up to the last shot gets its turn each round", [name, seen])
 					saved = [0.0, 0.0]; seen = []
 			p.wait_cast = 0.0; p.wait_rech = 0.0
 	for k in broke: print("broken law: ", k, "  ", broke[k][0], " times, first ", broke[k][1])

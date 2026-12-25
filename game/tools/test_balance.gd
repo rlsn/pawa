@@ -16,7 +16,7 @@ func _init() -> void:
 		var st: String = K.Q.keys()[s]; var r: Dictionary = K.on(k[2 + s], Mods.pot_base(k[1], K.Q[st][0])); held[k[0] + " " + st] = r
 	var dry := held.keys().filter(func(k): return held[k].keep < 0.55)
 	check("every kind of build keeps more than half its strength while the trigger is held %s" % str(dry), dry.is_empty())
-	check("and the dear ones still have to stop now and then", ["frequency late", "multicast late", "multicast mid"].all(func(k): return held[k].keep < 0.95))
+	check("and the dear ones spend all that comes back", ["frequency late", "multicast late", "multicast mid", "trigger late"].all(func(k): return held[k].spend > held[k].back * 0.9))
 	for st in ["mid", "late"]:
 		var cheap: float = held["frequency " + st].held; var better := held.keys().filter(func(k): return k.ends_with(st) and maxf(held[k].held, held[k].pack * 0.5) > cheap)
 		check("%s: small and cheap is not the best there is (%d of 10 beat it)" % [st, better.size()], better.size() >= 3)
@@ -39,6 +39,11 @@ func _init() -> void:
 	var viral: float = Power.estimate(power(["div10", "omg", "fire"], {"mana": 900}).cast()).dmg / sp.call(1, "omg"); check("Gone Viral in front of Main Character is worth it (x%.1f)" % viral, viral > 15.0)
 	var worth := func(id: String) -> float: var m := Mods.get_mod(id); return m.m.dmg / maxf(m.mana, 1.0)
 	check("no damage modifier is simply the best buy", worth.call("rage_m") <= worth.call("heavy") + 0.01 and worth.call("dmg") <= worth.call("heavy"))
+
+	print("one more module")      # a weaker shot may take a little off, because it takes its turn. No rule may take a lot, see weaker.gd
+	var W = load("res://tools/weaker.gd"); var rng := RandomNumberGenerator.new(); rng.seed = 1; var ps := range(120).map(func(_i): return W.build(rng)); var was: Array = ps.map(func(q): return q.sustained().dmg)
+	for q in [["pulse", true, 0.8, 0.02], ["fire", true, 0.8, 0.02], ["dmg", true, 0.95, 0.03], ["crit", true, 0.95, 0.03], ["dmg", false, 0.95, 0.03], ["x2", false, 0.95, 0.06], ["dup2", false, 0.8, 0.05]]:
+		var worse := range(ps.size()).filter(func(i): return W.more(ps[i], q[0], ps[i].slots.filter(func(s): return s != "").size() if q[1] else 0).sustained().dmg < was[i] * q[2]).size(); check("%s at the %s hardly ever costs more than %d%% (%d of %d builds)" % [q[0], "end" if q[1] else "front", roundi((1.0 - q[2]) * 100), worse, ps.size()], worse <= ps.size() * q[3])
 
 	print("modules")
 	var weak := []; var wild := []
