@@ -200,10 +200,11 @@ static func mixed(c: CanvasItem, p: Vector2, s := 9.0, a := 1.0) -> void:
 	## On the corner of a potential that plays its modules in random order.
 	c.draw_circle(p, s + 1.5, Color(INK, a), true, -1, true); c.draw_circle(p, s, Color(Color("ff9a5c"), a), true, -1, true); c.draw_circle(p, s - 1.5, Color(INK, a), true, -1, true); c.draw_texture_rect(Icons.tex("a_shuffle"), Rect2(p - Vector2(s, s) * 0.72, Vector2(s, s) * 1.44), false, Color(1, 1, 1, a))
 
-static func core(c: CanvasItem, r: Rect2, p: Dictionary, a := 1.0) -> void:
-	## A potential: the shape of its type in the colour of its rarity, and how many modules it holds.
+static func core(c: CanvasItem, r: Rect2, p: Dictionary, a := 1.0, num := true) -> void:
+	## A potential: the shape of its type in the colour of its rarity, and how many modules it holds (num).
 	var s := minf(r.size.x, r.size.y); var m := r.get_center(); c.draw_texture_rect(Icons.tex(Icons.pot(p)), Rect2(m - Vector2(s, s) * 0.5 - Vector2(2, 2), Vector2(s, s)).grow(-s * 0.13), false, Color(1, 1, 1, a))
 	if p.get("shuffle", false): mixed(c, Vector2(r.end.x - 5, r.position.y + 5), 8.0, a)
+	if not num: return
 	var t := str(p.cap); var w := 11.0 + 8.0 * t.length(); var b := Rect2(r.end - Vector2(w - 1, 17), Vector2(w, 18)); box(c, b, Color(INK, a), Color(0, 0, 0, 0), 0, 6); text(c, Vector2(b.get_center().x, b.end.y - 4), t, 13, Color(1, 1, 1, a), "num", 1)
 
 static func stats(c: CanvasItem, p: Vector2, list: Array, room: float, size := 15) -> Array:
