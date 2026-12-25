@@ -336,6 +336,15 @@ func _why() -> void:
 	ok("why: an added trigger is for the first", got.call(["add_t", "dup3", "nail", "fire"], RICH, 2), [[[3], false, ""], [[], false, "bare"], [[], false, "bare"]]); ok("why: a copied group takes nothing", got.call(["omega", "spark_t", "nail", "x2"], RICH, 0), [[[], false, "still"]])
 	_tells("what it sets off is beyond the pool", ["spark_t", "nuke"], 0, Why.NOT, "mana_big_group"); _tells("what a copy sets off is too dear", ["spark_t", "nail", "alpha", "nuke"], 2, Why.PARTLY, "load_mana")
 	var map: Dictionary = _at(GNOMES, RICH).preview()[0]; ok("line map: a branch for each copy", [map.fan, map.lanes[1]], [[[0, [1], 3, true]], [[2, 1], [3, 1], [4, 0]]]); ok("line map: a copied group", _at(["omega", "spark", "nail"], RICH).preview()[0].fan, [[0, [1, 2], 1, false]])
+	# the arrows of the editor: who changes, sets off, brings out or copies whom
+	var arrows := func(slots: Array) -> Array: return _at(slots, RICH).preview().map(func(g): return g.links)
+	ok("arrows: a modifier reaches every shot of its cast and no later one", arrows.call(["dmg", "x2", "spark", "nail", "fire"]), [[[0, 2, "mod"], [0, 3, "mod"], [1, 2, "draw"], [1, 3, "draw"]], []])
+	ok("arrows: it does not reach what a trigger sets off", arrows.call(["dmg", "spark_t", "x2", "boom", "fire"])[0], [[0, 1, "mod"], [1, 3, "load"], [1, 4, "load"], [2, 3, "draw"], [2, 4, "draw"]])
+	ok("arrows: behind the trigger it does", arrows.call(["spark_t", "dmg", "fire"])[0], [[1, 2, "mod"], [0, 2, "load"]])
+	ok("arrows: the last one takes the first along", arrows.call(["spark", "dmg"]), [[], [[1, 0, "mod"]]])
+	ok("arrows: a copied group", arrows.call(["omega", "spark", "nail"])[0], [[0, 1, "copy"], [0, 2, "copy"]])
+	ok("arrows: what a trigger sets off, and when", _at(["add_tm", "spark", "nail"], RICH).preview()[0].loads, [[1, Mods.TRIG_TIMER, [2]]])
+	ok("frames: a module belongs to the first cast that plays it", Why.casts(_at(["spark", "nail", "dmg"], RICH).preview()), [{"own": [0], "again": []}, {"own": [1], "again": []}, {"own": [2], "again": [0]}])
 	ok("why: copying a Divide does not spoil its own turn", Why.look(_at(["omega", "spark", "dup2", "nail"], RICH))[2].st, Why.WORKS)
 	# telling changes nothing, and never runs out of words
 	var rng := RandomNumberGenerator.new(); rng.seed = 5; var all := Mods.order.filter(func(id): return not Mods.db[id].get("hidden", false)); var bad := []; var seen := {}

@@ -86,6 +86,16 @@ static func sum(pw: Power) -> Dictionary:
 	for g in gs: if g.why[0] in ["mana_big", "mana_big_group"]: return {"k": "big", "n": g.slots.size(), "cost": g.cost}
 	var k: String = gs[0].k; return {"k": k, "n": gs.reduce(func(n, g): return n + (g.slots.size() if g.k == k else 0), 0)}
 
+static func casts(pv: Array) -> Array:
+	## The slots of every cast: {own, again}. A module belongs to the first cast that plays it, a later one that starts over only takes it along again.
+	var seen := {}; var out := []
+	for g in pv:
+		var own := []; var again := []
+		for t in g.trace: if t[0] >= 0 and not own.has(t[0]) and not again.has(t[0]): (again if seen.has(t[0]) else own).append(t[0])
+		own.sort(); again.sort(); for s in own: seen[s] = true
+		out.append({"own": own, "again": again})
+	return out
+
 static func _round(pw: Power, on: bool, gain: Dictionary) -> Power:
 	var sim := pw._sim(); sim.tell = true; sim.pot = pw.pot.duplicate(); sim.pot.mana = 1000000; sim.pot.shuffle = false; sim.mana = 1000000.0; sim._purse = pw.pot.mana
 	if on: for k in sim.cond: sim.cond[k] = true

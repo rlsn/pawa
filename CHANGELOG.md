@@ -24,6 +24,11 @@
 - Leave a power alone for a second and its mana comes back twice as fast, until you use it again.
 - THE ALGORITHM has 265,000 HP instead of 604,000, and the bosses before it came down as well: the big numbers are harder to reach now.
 
+**See what your build does**
+- The coloured lines under your modules are gone. Each cast has a frame with its number, and what a trigger sets off has a smaller frame inside it that says when.
+- Rest the mouse on a power and it plays one round slowly: modifiers fly to the shots they change, the shots leave, then what they set off, then the recharge.
+- Point at a module and arrows show what it changes, sets off, brings out or copies. The rest fades.
+
 **Big fights run smoothly**
 - With crowds of monsters around a very strong build the game runs at about twice the frame rate in the browser, and chains of explosions no longer make it stutter. Every shot still hits what it hit before.
 - When more sparks and damage numbers are asked for than fit on the screen, bursts get thinner and critical hits on the same monster add up to one number.

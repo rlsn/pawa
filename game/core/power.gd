@@ -66,6 +66,10 @@ var _led: Array = []             # [shot, slot, what it added], this cast
 var _clock: Array = []           # [slot, cast delay, recharge], this cast
 var _soon: Array = []            # the same for the earlier casts of this round, which only count at the end of the row
 var _cargo := {}                 # slot -> one [module, slots it took along, whether from the start of the row, why it took none] for each shot with a trigger, this cast
+var _map := false                # previews also write down who does something to whom, for the arrows
+var _acts: Array = []            # one for each shot tree: [shot, {slot: what flies out of it}, {slot: the modifier it adds}]
+var _pulls := {}                 # slot -> the slots it drew
+var _loads: Array = []           # [slot of the trigger, its kind, the slots it set off]
 var _lanes := {}                 # slot -> where in the trace each of them drew: [first, how many]
 var _fan: Array = []             # who copied what, this cast: [by, slots, times, whether these are repeats of one module]
 var loads := {}                  # slot -> {the same as text: [how often, that part of _cargo]}
@@ -145,7 +149,7 @@ func cast() -> Array:
 	_rt = [0.0, 0.0]; _next.clear()
 	_wrapped = false; _refresh = false; _starved = false
 	_count = 0; _depth = 0; _level = 0; _plays = 0; _still = false; _sealed = false
-	trace.clear(); _by = -1; _led.clear(); _clock.clear(); _cargo.clear(); _lanes.clear(); _fan.clear()
+	trace.clear(); _by = -1; _led.clear(); _clock.clear(); _cargo.clear(); _lanes.clear(); _fan.clear(); _acts.clear(); _pulls.clear(); _loads.clear()
 	var shot := _new_shot()
 	for a in Mods.gifts(pot): _play(shot, word_of(a), -1)
 	for i in int(pot.casts): _draw(shot, false)
@@ -265,6 +269,7 @@ func _take(can_wrap: bool, primed := false) -> int:
 		if _wrapped: _say("borrow", _by, i); _say("lent", i, _by)
 		hand.append(i)
 		trace.append([i, _level])
+		if _map and _by >= 0 and not i in _pulls.get_or_add(_by, []): _pulls[_by].append(i)
 		return i
 	return -1
 
@@ -387,6 +392,7 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 					var gun := _gun; _gun = _by; _level += 1; var at := trace.size(); var dry := _starved; _starved = false; var again := _wrapped or deck.is_empty()
 					for _i in n: _draw(sub, true)
 					if tell: _load(m.i, at, again, sub[1].is_empty())
+					if _map and not sub[1].is_empty(): _loads.append([_by, kind, trace.slice(at).map(func(t): return t[0])])
 					_level -= 1; _gun = gun; _starved = _starved or dry
 					sub.resize(3)
 					if sub[1].is_empty(): sub = null
@@ -396,6 +402,7 @@ func _play(shot: Array, m: Dictionary, slot: int) -> void:
 					if kind == 0: kind = 1
 					for w in m.cargo: _count += 1; sub[1].append([w, 0, 0.0, null, 0.0, Mods.CARGO])
 				shot[1].append([m.key, kind if sub != null else 0, m.tt, sub])
+				if _map: _act(shot)[1][_by] = m.key
 		Mods.T.MOD:
 			_mix(shot, m.m)
 			if m.has("rnd"): _mix(shot, {"dmg": float(rng.randi_range(m.rnd[0], m.rnd[1]))})
@@ -420,7 +427,29 @@ func _load(what: int, at: int, again: bool, empty: bool) -> void:
 	_cargo.get_or_add(_by, []).append([what, took, again and not took.is_empty(), why]); _lanes.get_or_add(_by, []).append([at, trace.size() - at])
 
 func _mix(shot: Array, add: Dictionary) -> void:
-	_merge(shot[0], add); if tell and not add.is_empty(): _led.append([shot, _by, add])
+	_merge(shot[0], add); if tell and not add.is_empty(): _led.append([shot, _by, add]); if _map: _act(shot)[2][_by] = add
+
+func _act(shot: Array) -> Array:
+	for q in _acts: if is_same(q[0], shot): return q
+	var out := [shot, {}, {}]; if _acts.size() < 40: _acts.append(out)      # nobody can read more arrows than that
+	return out
+
+func _reach(i: int, seen := {}) -> Array:
+	## The shots a module leads to, through the modifiers and multicasts in between.
+	var out := []; if seen.has(i): return out
+	seen[i] = true
+	for k in _pulls.get(i, []): out.append_array([k] if Mods.is_shot(card(k)) else _reach(k, seen))
+	return out
+
+func _links() -> Array:
+	## Who does something to whom in this cast: [from, to, "mod" | "load" | "draw" | "copy"].
+	var out := []; var add := func(a: int, b: int, k: String) -> void: if a >= 0 and b >= 0 and a != b and not [a, b, k] in out: out.append([a, b, k])
+	for q in _acts: for by in q[2]: for s in q[1]: if Why._hears(q[2][by], [[q[1][s]]])[0] > 0: add.call(by, s, "mod")
+	for q in _fan: if not q[3]: for s in q[1]: add.call(q[0], s, "copy")
+	for i in _pulls:
+		var m := card(i); if m.type == Mods.T.MOD: continue
+		for s in _reach(i): add.call(i, s, "load" if Mods.is_shot(m) else "draw")
+	return out
 
 func _merge(a: Dictionary, b: Dictionary) -> void:
 	for k in b:
@@ -583,14 +612,14 @@ func preview() -> Array:
 	var sim := _sim()
 	sim.pot = pot.duplicate(); sim.pot.mana = 1000000; sim.pot.shuffle = false; sim.mana = 1000000.0; sim._purse = pot.mana
 	for k in sim.cond: sim.cond[k] = true
-	sim._fill(); sim.tell = true
+	sim._fill(); sim.tell = true; sim._map = true
 	var out: Array = []
-	for _i in 12:
+	for _i in 40:
 		if sim.deck.is_empty(): break
 		sim._alt.clear()
 		var before := sim.mana
 		var tree := sim.cast()
-		out.append({"trace": sim.trace.duplicate(), "delay": sim.wait_cast, "mana": before - sim.mana, "est": est(tree), "plain": _plain(tree), "n": volley(tree), "fan": sim._fan.duplicate(true), "lanes": sim._lanes.duplicate(true), "cargo": sim._cargo.duplicate(true)})
+		out.append({"trace": sim.trace.duplicate(), "delay": sim.wait_cast, "mana": before - sim.mana, "est": est(tree), "plain": _plain(tree), "n": volley(tree), "fan": sim._fan.duplicate(true), "lanes": sim._lanes.duplicate(true), "cargo": sim._cargo.duplicate(true), "links": sim._links(), "loads": sim._loads.duplicate(true)})
 		if sim._fresh:
 			out[-1]["rech"] = sim.wait_rech
 			break
