@@ -814,7 +814,7 @@ func _renumber() -> void:
 
 func _old_world() -> void:
 	## Lets go of monsters and unsettled business that belong to a world we are leaving.
-	Enemies.I.clear(); Combat.I.clear(); poi.refund_all(); poi.arcs = {}; drops.keep()
+	Waves.I.let_go(); Enemies.I.clear(); Combat.I.clear(); poi.refund_all(); poi.arcs = {}; drops.keep()
 	if boss: boss = null; boss_changed.emit()
 
 func _peer_out(id: int) -> void:
@@ -877,10 +877,14 @@ func _on_world(_f: int, a: Array) -> void:
 	if not d.has("ids"): Weather.I.apply(d.wx); changed.emit(); boss_changed.emit(); return      # from a save
 	_on_found(0, [d.get("found", [])]); if not found.is_empty(): Net.send_all("found", [found.keys()])
 	fog.merge(d.get("fog")); Net.send_all("fog", [fog.pages()])
-	if d.get("site") is Dictionary and not d.site.is_empty(): asc = Asc.TOP; Waves.I._on_wave([d.site, d.get("wave"), d.get("paid", 0)])      # before the monsters come, they are sent after this
+	if d.get("site") is Dictionary and not d.site.is_empty():
+		asc = Asc.TOP; if Net.is_host: Waves.I.take([d.site, d.get("wave"), d.get("paid", 0)])
+		else: Waves.I._on_wave([d.site, d.get("wave"), d.get("paid", 0)])      # before the monsters come, they are sent after this
 	Enemies.I.keep_only(d.ids); drops.agree(d.loot, d.gone)
 	if d.fresh and _greeted != Net.room and Floors.endless(): _greeted = Net.room; toast(Loc.f("{0} hosts this world: wave {1}", [name_of(Net.host_id), Floors.wave]), Color("9fe8ff"))
 	if d.fresh and _greeted != Net.room: _greeted = Net.room; toast(Loc.f("{0} hosts this world: {1} of {2} bosses down", [name_of(Net.host_id), tier(), Geo.ARENAS.size()]), Color("9fe8ff"), "", Loc.t("Use a station to reach a friend."))
+	if Net.is_host:      # they were late, see Net.host_changed: everybody else followed the world that we began without them
+		Net.tell(bosses_down.keys()); for id in puppets: if id != _f: _send_world(id, false)
 	changed.emit(); boss_changed.emit()
 
 var _beat := 60.0

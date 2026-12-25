@@ -65,6 +65,22 @@ func _fight(w: int) -> void:
 	var n := maxi(roundi((8.0 + Floors.crowd(Floors.level()) * 0.8 + 2.0 * (k - 1)) * Floors.count()), 3)
 	_move({"ph": "fight", "b": b, "boss": "", "c": site(b, r), "r": r, "cast": cast, "left": n, "all": n, "t": 0.0, "ready": {}, "lost": false})
 
+func take(a: Array) -> void:
+	## The host slept while we came in, so we began a world of our own. Now it says how far the room really is, and we go on from there. Its monsters
+	## are gone, so a wave that was on begins again.
+	if not _sound(a) or int(a[1][0]) < Floors.wave: return      # we got further than that meanwhile
+	var q := maxi(int(s.get("seq", 0)), int(a[0].seq)); s = a[0]; s.seq = q; paid = int(a[2]); Floors.put(a[1])
+	match s.ph:
+		"fight": _fight(Floors.wave)
+		"break":
+			if s.boss != "": _rest(Floors.wave + 1)
+			else: _fight(Floors.wave + 1)
+		_: _move(s.duplicate(true))
+
+func let_go() -> void:
+	## Another host takes over from us. Should the wave come back to us before we hear from them, everybody who was here comes once more.
+	if fighting(): s.left = int(s.left) + (alive() if s.boss == "" else int(Enemies.I.boss != null))
+
 func _won() -> void:
 	var w := Floors.wave; var c: Vector3 = s.c + Vector3.UP * 2.0
 	for e in Enemies.I.units.duplicate(): if here(e): Enemies.I.despawn(e)      # whoever came to help the boss leaves with it
@@ -181,8 +197,9 @@ func spot(i: int, k: int) -> Vector3:
 	return at + Vector3.UP * 0.4
 
 # ------------------------------------------------------------------ everybody follows
+func _sound(a: Array) -> bool: return Game.playing and not Game.practice and a.size() > 2 and a[0] is Dictionary and a[0].has_all(["ph", "c", "r", "seq", "b", "boss"]) and Floors.fits(a[1])
 func _on_wave(a: Array) -> void:
-	if not Game.playing or Game.practice or a.size() < 3 or not a[0] is Dictionary or not a[0].has_all(["ph", "c", "r", "seq", "b", "boss"]) or not Floors.fits(a[1]): return
+	if not _sound(a): return
 	s = a[0]; paid = int(a[2]); Floors.put(a[1]); Game.keep_up(Floors.wave)
 	var was := _was; var ph: String = was.get("ph", ""); _was = {"seq": int(s.seq), "ph": s.ph, "wave": Floors.wave}
 	if was.get("seq", -1) != int(s.seq): _arrive(int(was.get("wave", 0)))

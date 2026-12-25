@@ -35,4 +35,4 @@ jobs:
       - name: Play together
         run: |
           timeout 400 node tools/test_net.js "$GODOT"
-          node tools/play.js --play=bot --time=120 rhost+rjoin bosshost+bossjoin shophost+shopjoin roomhost+roomjoin wxhost+wxjoin worldhost+worldjoin deephost+deepjoin lifthost+liftjoin wavehost+wavejoin
+          node tools/play.js --play=bot --time=120 rhost+rjoin bosshost+bossjoin shophost+shopjoin roomhost+roomjoin wxhost+wxjoin worldhost+worldjoin deephost+deepjoin lifthost+liftjoin wavehost+wavejoin naphost+napjoin

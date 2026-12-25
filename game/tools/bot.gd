@@ -44,7 +44,7 @@ func _ready() -> void:
 				r.rotation.y = PI - 0.4 if page < 2 else 0.5; row.append(r)
 			c.look_at_from_position(Vector3(0, 2.7, 11.6), Vector3(0, 2.5, 0)); await wait(0.3); await snap(); for r in row: r.queue_free()
 		finish(); return
-	if scene in ["maps", "newgame", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin", "worldhost", "worldjoin", "deephost", "deepjoin", "lifthost", "liftjoin", "wavehost", "wavejoin", "endless"]: await call("s_" + scene); finish(); return
+	if scene in ["maps", "newgame", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin", "worldhost", "worldjoin", "deephost", "deepjoin", "lifthost", "liftjoin", "wavehost", "wavejoin", "naphost", "napjoin", "endless"]: await call("s_" + scene); finish(); return
 	if scene == "roofs":
 		var m := get_parent(); m.ui.menu.visible = false; m.set_process(false); m.hero.rotation.y = 0.5
 		# where could the hero stand? A flat roof, room for the camera behind, a skyline ahead (-z, a little to the left)
@@ -1707,6 +1707,23 @@ func s_wavejoin() -> void:
 	P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); check("down", P.down); check("and up when the wave is over", await _until(func(): return not P.down, 20.0) and P.hp > 1.0); P.god = true
 	check("wave 24 with everybody", await _until(func(): return Floors.wave == 24 and W.s.ph == "fight", 14.0) and P.global_position.distance_to(W.s.c) < W.s.r); check("the host leaves, and it is ours", await _until(func(): return Net.is_host, 20.0)); await wait(0.5); check("the wave is still on (%d left)" % W.remaining(), W.s.ph == "fight" and W.remaining() > 0)
 	check("and can be won", await _through()); check("on to the boss", await _until(func(): return Floors.wave == 25 and W.s.boss != "" and Game.boss != null, 20.0)); await wait(0.5); get_parent().to_title(); await wait(0.3); Game.open_world(Game.worlds.all.keys()[0]); check("the world is kept, at wave 25", Game.asc == 10 and Floors.wave == 25)
+
+func s_naphost() -> void:
+	## Pairs with s_napjoin: the host looks at another tab while a friend comes in, so the friend is made the host before hearing a word.
+	var m := get_parent(); DirAccess.remove_absolute(code_file()); m.ui.menu.lobby.level = 10; m.start("host", ""); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; await _wave(25, ["tiles"], "cash"); Waves.I._fight(25); await wait(5.0); check("a boss is up", Game.boss != null)
+	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); var t := 0
+	while FileAccess.get_file_as_string(code_file()) == Net.room and t < 400: OS.delay_msec(100); t += 1      # nothing runs here meanwhile
+	check("we were replaced", await _until(func(): return not Net.is_host, 5.0)); check("but the room is still where we left it", await _until(func(): return Floors.wave == 25 and Waves.I.fighting() and Waves.I.s.boss != "" and Game.boss != null, 12.0)); await wait(1.0)
+	check("same rules, same prize", Floors.rules == ["tiles"] and Floors.gift == "cash" and Waves.I.paid == 20 and Floors.wave == 25); Game.save(); m.to_title(); await wait(0.3); Game.open_world(Game.worlds.all.keys()[0]); check("and so is the save", Floors.wave == 25)
+
+func s_napjoin() -> void:
+	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.3); var code := FileAccess.get_file_as_string(code_file()); get_parent().start("join", code); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; check("nobody spoke, so it is ours", await _until(func(): return Net.is_host and Waves.I.resting(), 10.0) and Floors.wave == 1); await wait(0.5)
+	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string("over"); f.close()
+	check("the host is back, and so is their world", await _until(func(): return Floors.wave == 25 and Waves.I.fighting() and Game.boss != null, 10.0)); check("with enough to be of use", Game.modules_owned() > 25); await wait(1.0); check("nobody won for nothing", Waves.I.fighting() and Waves.I.paid == 20)
+	check("the host leaves", await _until(func(): return Game.puppets.is_empty(), 20.0)); await wait(0.5); check("and it goes on", Floors.wave == 25 and Waves.I.fighting() and Game.boss != null)
 
 func s_shophost() -> void:
 	## Pairs with s_shopjoin: one stock for the room, bought and restocked by both.

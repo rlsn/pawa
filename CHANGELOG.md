@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.3
+
+**Inviting friends no longer costs the room its progress**
+- If the host looked at another tab or window while a friend came in, the friend became the host before hearing anything about the world and began a new one for everybody. An endless run fell back to wave 1, in the host's save as well. Now the room goes on where it was as soon as the host is back. A wave that was on starts again.
+
 ## 0.9.2
 
 **Late bosses ask for more than damage**
