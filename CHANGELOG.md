@@ -12,7 +12,7 @@
 - Adding one more Pulse Shot to a random build used to make it more than 5% weaker in 36 of 100 cases, and more than 20% weaker in 11. Now it is 5 and none.
 
 **Triggers, close and far, and staying alive**
-- What a trigger sets off does 35% more damage, because modifiers in front of a trigger do not reach that far. Upgrading the trigger raises it. This goes for every bolt, pulse and fireball with a trigger or a timer.
+- What a trigger sets off does 50% more damage, because modifiers in front of a trigger do not reach that far. A trigger inside of it adds its own 50%. Upgrading the trigger raises it. This goes for every bolt, pulse and fireball with a trigger or a timer.
 - Letter Opener cuts an opening: for 3 s everything else you do to that monster does 40% more damage. It still always crits at full health.
 - Blood Drive gives +35% damage on top of its healing. Healing Circle costs 30 mana instead of 44, and Healing Circle, Personal Space and Buffering Zone hardly hold up the row any more.
 - Short Circuit and Tornado hit harder: 60 instead of 48, 20 instead of 14.

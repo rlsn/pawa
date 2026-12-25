@@ -232,11 +232,15 @@ func _tame(shot: Array, seen := []) -> void:      # ready to fly. seen: copies s
 		if p[3] != null and p[3][0].has("_in"): var own: Dictionary = p[3][0]._in; p[3][0] = mods_of(shot, p).duplicate(); _merge(p[3][0], own); for k in ["blood", "pay", "star", "_trig"]: p[3][0].erase(k)
 	shot[0].erase("_trig"); _settle(shot[0], shot); var own := []
 	for p in shot[1]: if p.size() > 6 and not own.any(func(q): return is_same(q, p[6])): own.append(p[6]); _settle(p[6], shot)
-	for p in shot[1]: if p[3] != null and not seen.any(func(q): return is_same(q, p[3])): seen.append(p[3]); _loaded(p); _tame(p[3], seen)
+	for p in shot[1]: if p[3] != null and not seen.any(func(q): return is_same(q, p[3])):
+		seen.append(p[3]); if Mods.at(p[0]).has("load"): _loaded(p[3], Mods.at(p[0]).load)
+		_tame(p[3], seen)
 
-static func _loaded(p: Array) -> void:
-	## Modifiers in front of a trigger do not reach what it sets off, the module with the trigger itself does.
-	var m := Mods.at(p[0]); if m.has("load"): p[3][0]["dmul"] = Mods.both(p[3][0].get("dmul", 1.0), m.load)
+static func _loaded(shot: Array, by: float) -> void:
+	## Modifiers in front of a trigger do not reach what it sets off, the module with the trigger itself does: all of the group, with what that sets off in turn.
+	var ms := [shot[0]]; for p in shot[1]: if p.size() > 6 and not ms.any(func(m): return is_same(m, p[6])): ms.append(p[6])
+	for m in ms: m["dmul"] = Mods.both(m.get("dmul", 1.0), by)
+	var subs := []; for p in shot[1]: if p[3] != null and not subs.any(func(q): return is_same(q, p[3])): subs.append(p[3]); _loaded(p[3], by)
 
 static func _settle(m: Dictionary, shot: Array) -> Dictionary:
 	## What can only be told once the cast is complete.

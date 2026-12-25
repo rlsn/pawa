@@ -250,22 +250,22 @@ static func _add(id: String, name: String, type: int, rar: int, mana: int, desc:
 
 static func _build() -> void:
 	var P := T.PROJ
-	const LOAD := 1.35      # what a shot with a trigger does for its load. Modifiers in front of it do not reach that far, so this is how it grows
+	const LOAD := 1.5      # what a shot with a trigger does for its load. Modifiers in front of it do not reach that far, so this is how it grows
 	# ---------------------------------------------------------------- projectiles
 	var spark := {"d": 10.0, "s": 62.0, "l": 1.1, "c": Color("ffe066"), "cd": 0.05, "sp": 1.0}
 	_add("spark", "Spark Bolt", P, 0, 5, "A quick, honest bolt of light. Many people's first power.", spark)
-	_add("spark_t", "Spark Bolt + Trigger", P, 1, 7, "Casts the next group where it hits, or where it runs out. That group adds no cast delay and does 35% more damage.", _x(spark, {"tk": 1, "tn": 1, "load": LOAD}))
-	_add("spark_tm", "Spark Bolt + Timer", P, 1, 7, "Casts the next group mid-flight, after 0.3 s. That group adds no cast delay and does 35% more damage.", _x(spark, {"tk": 2, "tn": 1, "tt": 0.3, "load": LOAD}))
-	_add("spark_2t", "Spark Bolt + Twin Trigger", P, 2, 10, "Casts the next TWO groups where it hits, or where it runs out. They add no cast delay and do 35% more damage.", _x(spark, {"tk": 1, "tn": 2, "load": LOAD}))
+	_add("spark_t", "Spark Bolt + Trigger", P, 1, 7, "Casts the next group where it hits, or where it runs out. That group adds no cast delay and does 50% more damage.", _x(spark, {"tk": 1, "tn": 1, "load": LOAD}))
+	_add("spark_tm", "Spark Bolt + Timer", P, 1, 7, "Casts the next group mid-flight, after 0.3 s. That group adds no cast delay and does 50% more damage.", _x(spark, {"tk": 2, "tn": 1, "tt": 0.3, "load": LOAD}))
+	_add("spark_2t", "Spark Bolt + Twin Trigger", P, 2, 10, "Casts the next TWO groups where it hits, or where it runs out. They add no cast delay and do 50% more damage.", _x(spark, {"tk": 1, "tn": 2, "load": LOAD}))
 	var pulse := {"d": 24.0, "s": 54.0, "l": 1.6, "r": 0.35, "v": "orb", "c": Color("ff6ad5"), "cd": 0.08}
 	_add("pulse", "Pulse Shot", P, 1, 16, "A dense orb of intent. Hits hard, flies straight.", pulse)
-	_add("pulse_t", "Pulse Shot + Trigger", P, 2, 19, "Pulse Shot that casts the next group where it hits, or where it runs out. That group adds no cast delay and does 35% more damage.", _x(pulse, {"tk": 1, "tn": 1, "load": LOAD}))
+	_add("pulse_t", "Pulse Shot + Trigger", P, 2, 19, "Pulse Shot that casts the next group where it hits, or where it runs out. That group adds no cast delay and does 50% more damage.", _x(pulse, {"tk": 1, "tn": 1, "load": LOAD}))
 	_add("nail", "Nine Mil", P, 0, 4, "Just a bullet. Fast, cheap, slightly embarrassing next to a wizard.", {"d": 9.0, "s": 120.0, "l": 0.8, "g": 0.1, "c": Color("fff3c4"), "sp": 2.0, "cr": 0.1})
 	_add("buck", "Buckshot", P, 0, 14, "Six pellets. Persuasive up close.", {"d": 7.0, "s": 78.0, "l": 0.4, "n": 6, "share": 0.6, "sp": 9.0, "cd": 0.22, "c": Color("ffc46b"), "k": 4.0})
 	_add("card", "Business Card", P, 0, 3, "Networking, weaponised. Reduces cast delay.", {"d": 7.0, "s": 84.0, "l": 0.7, "v": "card", "c": Color("f4f7ff"), "cd": -0.05, "p": 1})
 	_add("ball", "Superball", P, 0, 6, "Bounces up to eight times and gets angrier each time.", {"d": 11.0, "s": 34.0, "l": 4.0, "g": 0.7, "b": 8, "v": "ball", "c": Color("66ffb3"), "kind": "ball"})
 	_add("fire", "Fireball", P, 1, 24, "Classic. Explodes and sets things alight.", {"d": 18.0, "s": 40.0, "l": 2.0, "r": 0.4, "g": 0.15, "e": FIRE, "x": 3.6, "xd": 24.0, "v": "orb", "c": Color("ff7a2f"), "cd": 0.18})
-	_add("fire_t", "Fireball + Trigger", P, 2, 28, "Fireball that casts the next group in the blast. That group adds no cast delay and does 35% more damage.", {"d": 18.0, "s": 40.0, "l": 2.0, "r": 0.4, "g": 0.15, "e": FIRE, "x": 3.6, "xd": 24.0, "v": "orb", "c": Color("ff7a2f"), "cd": 0.18, "tk": 1, "tn": 1, "load": LOAD})
+	_add("fire_t", "Fireball + Trigger", P, 2, 28, "Fireball that casts the next group in the blast. That group adds no cast delay and does 50% more damage.", {"d": 18.0, "s": 40.0, "l": 2.0, "r": 0.4, "g": 0.15, "e": FIRE, "x": 3.6, "xd": 24.0, "v": "orb", "c": Color("ff7a2f"), "cd": 0.18, "tk": 1, "tn": 1, "load": LOAD})
 	_add("frost", "Frost Shard", P, 0, 9, "Pierces once and chills. Enough chill freezes solid.", {"d": 13.0, "s": 58.0, "l": 1.2, "e": ICE, "p": 1, "v": "shard", "c": Color("8fe8ff"), "cd": 0.06})
 	_add("zap", "Lightning", P, 2, 24, "Instant strike that jumps to two more targets. Loves wet ones.", {"d": 36.0, "s": 0.0, "l": 38.0, "e": ZAP, "kind": "zap", "chain": 2, "c": Color("b7a0ff"), "cd": 0.2})
 	_add("laser", "Laser Pointer", P, 1, 11, "Hitscan. Pierces everyone in the meeting.", {"d": 15.0, "s": 0.0, "l": 70.0, "p": 99, "kind": "laser", "c": Color("ff3b5c"), "cd": 0.03})

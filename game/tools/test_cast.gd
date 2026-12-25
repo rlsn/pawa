@@ -117,6 +117,12 @@ func _init() -> void:
 	ok("payload has its own mods", [s[0].has("crit"), s[1][0][3][0].has("crit"), s[1][0][3][0].has("dmg")], [false, true, false])
 	p = pw(["dmg", "spark_t", "fire"]); s = p.cast()
 	ok("what a trigger sets off does more damage, its own shot does not", [s[0].get("dmul", 1.0), snappedf(s[1][0][3][0].dmul, 0.001)], [1.0, Mods.at(s[1][0][0]).load])
+	p = pw(["pulse_t", "x2", "nail", "fire_t", "rocket"]); s = p.cast(); var deep: Array = s[1][0][3]
+	ok("a trigger inside of a load adds to it", [deep[0].dmul, deep[1][1][3][0].dmul], [1.5, 2.0])
+	p = pw(["spark_t", "x2", "nail", "dmg", "fire"]); s = p.cast(); deep = s[1][0][3]
+	ok("the whole load, also what a later modifier does not reach", deep[1].map(func(q): return Power.mods_of(deep, q).dmul), [1.5, 1.5])
+	p = pw(["dup3", "spark_t", "fire"]); s = p.cast()
+	ok("copies of a trigger do not add up", s[1].map(func(q): return q[3][0].dmul), [1.5, 1.5, 1.5])
 	p = pw(["add_t", "nail", "fire"]); s = p.cast()
 	ok("an added trigger brings no damage of its own", s[1][0][3][0].get("dmul", 1.0), 1.0)
 	p = pw(["spark_t", "x3", "fire", "nail", "ball"])

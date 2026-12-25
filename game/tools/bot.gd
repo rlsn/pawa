@@ -1013,7 +1013,8 @@ func s_melee() -> void:
 	await _swing(["follow", "bat"], 0.6); h = [_lost(a), _lost(far)]; check("Follow-Through: %d near, %d beyond" % h, h[0] >= 28 and h[1] >= 14); _lost(b)
 	await _swing(["chair"], 0.9); h = [_lost(a), _lost(b), _lost(c)]; check("Chair: all round, four times (%d %d %d)" % h, h.min() >= 13 * 4)
 	await _swing(["opener"]); var crit := a.maxhp - a.hp; a.hpf = 0.5; a.hp = a.maxhp; await _swing(["opener"]); check("Letter Opener: %d at full health" % crit, crit >= 115)
-	_lost(a); await _swing(["bat"]); h = [_lost(a)]; a.open_until = 0.0; await _swing(["bat"]); h.append(_lost(a)); check("  and an opening for the rest: %d, %d without" % h, absf(h[0] / float(h[1]) - 1.4) < 0.06); _lost(b)
+	h = [999, 999]; for k in 6: a.open_until = a.open_until if k < 3 else 0.0; _lost(a); await _swing(["bat"], 0.25); h[k / 3] = mini(h[k / 3], _lost(a))      # the least of three each, as any of them can be a lucky one
+	check("  and an opening for the rest: %d, %d without" % h, absf(h[0] / float(h[1]) - 1.4) < 0.06); _lost(b)
 	_lost(a); _lost(b); await _swing(["near", "bat"]); check("In Your Face: %d" % (a.maxhp - a.hp), a.maxhp - a.hp >= 47); _lost(a); _lost(b)
 	await _swing(["p_melee", "bat"]); check("Gym Membership: %d" % (a.maxhp - a.hp), a.maxhp - a.hp >= 37); _lost(a); _lost(b)
 	P.stamps = 0; P.stamp_t = 0.0; for i in 6: await _swing(["punch", "bat"], 0.1)
@@ -1022,7 +1023,8 @@ func s_melee() -> void:
 	await _swing(["p_guard", "bat"], 0.1); check("Mouthguard: 20 becomes %d" % _took(20.0, 0), is_equal_approx(_took(20.0, 0), 14.0)); P.guard_t = 0.0; _lost(a); _lost(b)
 	await _swing(["add_t", "bat", "boom"], 0.4); check("a trigger goes off at the first hit (%d)" % (a.maxhp - a.hp), a.maxhp - a.hp >= 80); _lost(a); _lost(b); _lost(c); _lost(far)
 	go(60, 330); await _hold(0.4); await _swing(["spark_t", "bat"], 0.5); check("a bolt can swing a bat where it lands (%d)" % (a.maxhp - a.hp), a.maxhp - a.hp >= 38); for e in [a, b, c, far]: _lost(e)
-	await _swing(["axe"]); h = [_lost(a)]; a.st = Mods.FIRE; await _swing(["axe"]); check("Axe: %d, burning %d" % [h[0], a.maxhp - a.hp], h[0] >= 72 and a.maxhp - a.hp >= h[0] * 1.5)
+	h = [999]; for i in 4: await _swing(["axe"]); h[0] = mini(h[0], _lost(a)); a.burn = 0.0      # the least of four, since a lucky one crits as well
+	a.burn = 5.0; await _swing(["axe"]); check("Axe: %d, burning %d" % [h[0], a.maxhp - a.hp], h[0] >= 72 and a.maxhp - a.hp >= h[0] * 1.5)
 	Enemies.I.clear(); await wait(0.1); _mob(Vector3(0, 0, -30)); enemy_shot(P.center() + Vector3(0, 0.2, -9), P.center()); await wait(0.12); var n := 0
 	for i in 30:
 		if Combat.I.projs.any(func(p): return p.c.team == 1 and p.pos.distance_to(P.center()) < 4.0): equip(0, ["pan"]); P._fire(0, Game.powers[0], 0); break
