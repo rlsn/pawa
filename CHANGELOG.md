@@ -13,6 +13,7 @@
 **The lift goes there**
 - Beat THE ALGORITHM at any level and the lift takes the whole room to wave 26 with everything you carry. That is about as hard as the end of the map. The floors above the map are gone; upgrades, mergers and what potentials learn are part of the endless waves.
 - Games that were on a higher floor go on at the wave where the monsters are as strong as they were there. Unfinished runs at Ascension 10 go on at Ascension 9.
+
 ## 0.8.1
 
 - Drag a whole cast: take its frame beside the modules, for example at its number, and all of it moves together. Along its own row the others make room, in the other power it trades places with what is there. You can also let it go over the bag, the scrap button or the ground.
