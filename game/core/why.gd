@@ -8,7 +8,7 @@ const RULES := [
 	["mod", "Modifiers", "A modifier changes every shot to its right in the same cast. What stands to its left stays as it is."],
 	["multi", "Multicast", "A group is a shot with the modifiers in front of it and whatever it sets off. A cast plays one group, Double Cast plays two."],
 	["cycle", "Recharge", "The row plays once from left to right, recharges and starts over. What has no shot to its right is left out, and costs nothing. Only a Revolving Door lets it go on from the start."],
-	["time", "Waits", "Everything in one cast shares one wait: that of the potential, plus or minus that of each module. A Chainsaw cast together with an axe takes its time off the axe. In a cast of its own it does not."],
+	["time", "Waits", "Everything in one cast shares one wait: that of the potential, plus or minus that of each module. A Chainsaw cast together with an axe takes its time off the axe. In a cast of its own it does not. Of the mana that would have come back in the time you save, you still get half."],
 	["trig", "Triggers", "A trigger shot carries the next group and casts it at everything it hits. That group adds no cast delay. Modifiers in front of the trigger do not reach it. Triggers inside of triggers repeat 24 times a cast at most."],
 	["boost", "Damage", "Added damage comes first. Then percentages on modifiers add up: two of +25% make +50%. What depends on the hit multiplies on top, such as crits, speed, closeness and weather. So do perks and drinks."],
 	["copy", "Copies", "Copies cost no mana and no time. Copy-Paste and the like share out the damage: more shots, each a bit weaker, more in all. A copier even reaches modules that never get a turn of their own."],
@@ -106,7 +106,7 @@ static func sum(pw: Power) -> Dictionary:
 
 static func purse(pw: Power) -> Array:
 	## What the mana allows: [used a second while held, coming back a second, 0 fine, 1 short or 2 something is never paid].
-	var ss := pw.sustained(); return [maxf(ss.spend, 0.0), pw.pot.regen * pw.regen_mult, 0 if ss.keep >= 0.97 else (2 if ss.big else 1)]
+	var ss := pw.sustained(); return [maxf(ss.spend + ss.kept, 0.0), pw.pot.regen * pw.regen_mult + ss.kept, 0 if ss.keep >= 0.97 else (2 if ss.big else 1)]
 
 static func casts(pv: Array) -> Array:
 	## The slots of every cast, from left to right. What an earlier one has played already stays with that one.

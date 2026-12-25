@@ -1420,7 +1420,7 @@
 "Nothing is left in the row for it to play.": "这一排里已经没有模块可以施放了。",
 "Wants {0} groups, but only {1} to its right.": "想带 {0} 组，右边却只有 {1} 组。",
 "Waits": "间隔",
-"Everything in one cast shares one wait: that of the potential, plus or minus that of each module. A Chainsaw cast together with an axe takes its time off the axe. In a cast of its own it does not.": "同一次施放里的模块共用一个间隔：核心的间隔，加上或减去每个模块的。电锯和斧子一起放出时，省的是斧子的时间；各放各的就帮不上。",
+"Everything in one cast shares one wait: that of the potential, plus or minus that of each module. A Chainsaw cast together with an axe takes its time off the axe. In a cast of its own it does not. Of the mana that would have come back in the time you save, you still get half.": "同一次施放里的模块共用一个间隔：核心的间隔，加上或减去每个模块的。电锯和斧子一起放出时，省的是斧子的时间；各放各的就帮不上。省下的时间里本该回的法力，仍会回一半。",
 "Shuffled: takes {1} groups along on average, {0} at most.": "乱序：平均带 {1} 组，最多 {0} 组。",
 "Everything in one cast shares one wait. This cuts that of its cast from {0} to {1} s.": "同一次施放共用一个间隔，它把这次的从 {0} 秒减到 {1} 秒。",
 "It is cast alone, so it saves only its own wait. Cast together with others it takes time off theirs.": "它是单独放出的，只能省自己的时间。和别的弹药一起放出，才能替它们省。",

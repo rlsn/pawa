@@ -1420,7 +1420,7 @@
 "Nothing is left in the row for it to play.": "列にはもう使えるモジュールが残っていない。",
 "Wants {0} groups, but only {1} to its right.": "{0}組ほしいが、右側には{1}組しかない。",
 "Waits": "待ち時間",
-"Everything in one cast shares one wait: that of the potential, plus or minus that of each module. A Chainsaw cast together with an axe takes its time off the axe. In a cast of its own it does not.": "同じ発動のモジュールは待ち時間を1つだけ共有する。ポテンシャルの間隔に各モジュールの分を足し引きする。チェーンソーは斧と同時に出せば斧の時間を縮め、別々なら縮めない。",
+"Everything in one cast shares one wait: that of the potential, plus or minus that of each module. A Chainsaw cast together with an axe takes its time off the axe. In a cast of its own it does not. Of the mana that would have come back in the time you save, you still get half.": "同じ発動のモジュールは待ち時間を1つだけ共有する。ポテンシャルの間隔に各モジュールの分を足し引きする。チェーンソーは斧と同時に出せば斧の時間を縮め、別々なら縮めない。縮めた時間に回復するはずだったマナは、半分だけ戻る。",
 "Shuffled: takes {1} groups along on average, {0} at most.": "シャッフル：平均{1}組、最大{0}組。",
 "Everything in one cast shares one wait. This cuts that of its cast from {0} to {1} s.": "同じ発動は待ち時間を共有する。この発動を{0}秒から{1}秒に縮める。",
 "It is cast alone, so it saves only its own wait. Cast together with others it takes time off theirs.": "単独で発動するので自分の時間しか縮めない。ほかと同時に出せばその時間も縮める。",

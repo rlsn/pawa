@@ -2,6 +2,9 @@
 
 ## 0.10.2
 
+**Being fast no longer means being empty**
+- Since 0.10.0 modules such as Chainsaw and Quick Hands can take a wait away altogether. The mana that used to come back in it was gone as well, and fast builds with five or six modules ran dry in a second. Now half of that mana still comes back, for cast delay and recharge alike. Builds that had enough mana play as before.
+
 **The build page answers "why"**
 - Every power shows its mana budget: how much it uses a second while you hold the button, how much comes back, and what is left over. When it is short, you see how much of the damage remains.
 - "Last change" takes a change apart into factors that multiply: damage a round, how long a round takes, and how far the mana goes. A chainsaw may make a build 4.7 times as fast and still only double its damage, because the mana does not keep up.

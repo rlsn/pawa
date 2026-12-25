@@ -27,6 +27,7 @@ const DRIPS := 10                # Breadcrumbs: how often one shot sets its load
 const DRIP := 0.35               # how hard that hits,
 const DRIP_T := 0.2              # and how many seconds lie between two of them
 const REST_AFTER := 1.0          # a power left alone for this many seconds...
+const KEEP := 0.5                # what modules cut off a wait still brings back this share of the mana that would have come in it, or being fast would only mean being empty
 const REST := 2.0                # ...gets its mana back this many times as fast
 
 var pot: Dictionary
@@ -40,6 +41,7 @@ var discard: Array[int] = []
 var hand: Array[int] = []
 var rng := RandomNumberGenerator.new()
 var regen_mult := 1.0
+var kept := 0.0                 # mana that came back this way, all casts together
 var tidy := false                # Filing System: never shuffled, quicker to recharge
 var other: Array = []            # the other power's slots, for Cross-Promotion
 var other_pot := {}              # and its potential, so that Why can tell what the other one borrows from here
@@ -201,13 +203,15 @@ func cast() -> Array:
 	elif mana > pot.mana: _brim()      # within a cast there may be more than the pool holds, not after it
 	_any = _any or not none; wait_cast = TICK if none or _nowait else maxf(shorter(pot.delay + _cd[0], _cd[1]), TICK)
 	if tell and not none: _wasted(_clock.map(func(c): return [c[0], c[1]]), _cd[1] - (0.0 if _nowait else pot.delay + _cd[0])); _naps.append_array(_clock.map(func(c): return [c[0], c[2]]))
+	var cut := 0.0 if none else maxf(pot.delay + _cd[0] - wait_cast, 0.0)
 	if deck.is_empty() or _wrapped:
 		for k in 2: _rt[k] += _early[k]
-		var rest := shorter(_rech() + _rt[0], _rt[1]) if _any else 0.0; wait_rech = wait_cast + rest if rest > 0.0 else 0.0
+		var rest := shorter(_rech() + _rt[0], _rt[1]) if _any else 0.0; wait_rech = wait_cast + rest if rest > 0.0 else 0.0; if _any: cut += maxf(_rech() + _rt[0] - rest, 0.0)
 		if tell: _wasted(_naps, _rt[1] - _rech() - _rt[0]); _naps.clear()
 		_early = [0.0, 0.0]; _fill(); _fresh = true
 	else: for k in 2: _early[k] += _rt[k]
 	if tell: for c in _clock: if c[1] != 0.0: _say("cd", c[0], c[1]); if c[2] != 0.0: _say("rt", c[0], c[2])
+	var more := clampf(KEEP * cut * pot.regen * regen_mult, 0.0, maxf(pot.mana - mana, 0.0)); mana += more; kept += more
 	if none and (_starved or not _any): wait_cast = maxf(wait_cast, 0.15)
 	wait_all = maxf(maxf(wait_cast, wait_rech), 0.01)
 	if shot[1].is_empty():
@@ -707,7 +711,7 @@ func sustained(secs := 20.0) -> Dictionary:
 	var free := out.duplicate() if out.lasts == INF and not slots.any(func(s): return s != "" and Mods.get_mod(s).has("burn")) else _run(_sim(), secs, true)      # mana that never runs short is as good as endless
 	if free.dmg < 0.01 and out.dmg > 0.01: free = out.duplicate()      # with mana to spare the row takes another way
 	out["time"] = free.time; out["round"] = free.dmg * free.time; out["keep"] = out.dmg / free.dmg if free.dmg > 0.01 else 1.0; out["tags"] = free.tags; out["waits"] = free.waits
-	var drain: float = free.mana - pot.regen * regen_mult; out["spend"] = free.mana; out["big"] = real.said.values().any(func(s): return s.has("mana") and s.mana[1] > pot.mana)
+	var drain: float = free.mana - pot.regen * regen_mult; out["spend"] = free.mana; out["kept"] = free.kept; out["big"] = real.said.values().any(func(s): return s.has("mana") and s.mana[1] > pot.mana)
 	if out.lasts == INF and drain > 0.01: out.lasts = maxf(pot.mana / drain, secs)
 	_su = out; _su_key = _key()
 	return out
@@ -715,10 +719,10 @@ func sustained(secs := 20.0) -> Dictionary:
 const SUMS := ["dmg", "pack", "heal", "ctrl"]
 static func _run(sim: Power, secs: float, free: bool) -> Dictionary:
 	## Holds the trigger. free: mana never runs out. burst is what the first round does, lasts is when mana first falls short.
-	var out := {"dmg": 0.0, "pack": 0.0, "heal": 0.0, "ctrl": 0.0, "burst": 0.0, "lasts": INF, "tags": {}, "mana": 0.0, "waits": []}; var t := 0.0; var cast := [INF, 0.0]; var rech := [INF, 0.0]; var work := 0; var rounds := 0; var end := 0.0; var full := {}      # whole rounds only, or the same modules in another order would differ by what the last one cut off
+	var out := {"dmg": 0.0, "pack": 0.0, "heal": 0.0, "ctrl": 0.0, "kept": 0.0, "burst": 0.0, "lasts": INF, "tags": {}, "mana": 0.0, "waits": []}; var t := 0.0; var cast := [INF, 0.0]; var rech := [INF, 0.0]; var work := 0; var rounds := 0; var end := 0.0; var full := {}      # whole rounds only, or the same modules in another order would differ by what the last one cut off
 	if free: sim._purse = sim.pot.mana; sim.pot = sim.pot.duplicate(); sim.pot.mana = 1000000; sim.mana = 1000000.0
 	while t < secs and work < 2500:
-		var before := sim.mana; var tree := sim.cast()
+		var before := sim.mana; var got := sim.kept; var tree := sim.cast(); out.kept += sim.kept - got
 		if tree.is_empty() and not sim.has_cards(): break
 		work += sim.trace.size() + sim._count + 4; out.mana += before - sim.mana
 		if sim._starved and out.lasts == INF: out.lasts = t
@@ -728,8 +732,8 @@ static func _run(sim: Power, secs: float, free: bool) -> Dictionary:
 		if rounds == 0: out.burst = out.dmg
 		var dt := ceilf(maxf(sim.wait_cast, sim.wait_rech) * 60.0 - 0.01) / 60.0     # the trigger is read once per physics step
 		sim.tick(dt); t += dt; if free: sim.mana = 1000000.0
-		if sim._fresh or sim._refresh: rounds += 1; end = t; for k in SUMS + ["mana"]: full[k] = out[k]
-	for k in SUMS + ["mana"]: out[k] = full[k] / maxf(end, 0.02) if rounds > 0 else out[k] / maxf(t, 0.02)
+		if sim._fresh or sim._refresh: rounds += 1; end = t; for k in SUMS + ["mana", "kept"]: full[k] = out[k]
+	for k in SUMS + ["mana", "kept"]: out[k] = full[k] / maxf(end, 0.02) if rounds > 0 else out[k] / maxf(t, 0.02)
 	sim.rounds = rounds; if rech[0] < INF and cast[0] < INF: out.waits = cast + rech
 	out["time"] = end / rounds if rounds > 0 else maxf(t, 0.02)
 	return out
