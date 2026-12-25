@@ -714,6 +714,7 @@ func s_answers() -> void:
 		print("  %-11s %-10s hangs there: %.2f lives, gets out of the way: %.2f" % [ar.boss, act, out[0], out[1]])
 		if out[0] < 0.05 and not act in ["leap", "gravity"]: harmless.append(act)
 		if out[1] > maxf(out[0] * 0.67, 0.12) and act != "leap": unfair.append([act, out])
+		var up := c + Vector3(16, 0, 0); up.y = World.I.height(up.x, up.z) + 10.0; P.global_position = up      # getting out of the way may have ended near the ground, where nobody hangs in the air
 		b.habits.clear(); b.answered = -9.0
 		for i in 60: b._watch([P], 1.0 / 60.0)
 		b.target = P; var one := false; for i in 20: one = one or b._counter() != ""
