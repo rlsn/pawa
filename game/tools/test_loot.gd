@@ -36,7 +36,7 @@ func _init() -> void:
 	var hearts := [0, 0, 0]; var cores := [0, 0, 0]
 	for k in 3: for i in 4000: var its: Array = L.chest(rng, k, 2.0); hearts[k] += its.count("heart"); cores[k] += its.filter(func(q): return q is Dictionary).size()
 	print("chests, share with a heart %s, with a potential %s" % [hearts.map(func(v): return "%d%%" % roundi(v / 40.0)), cores.map(func(v): return "%d%%" % roundi(v / 40.0))]); check("better chests hold more hearts", hearts[0] > 0 and hearts[1] > hearts[0] and hearts[2] > hearts[1])
-	check("bosses always drop their signature", ok); check("fourteen different signatures", uniq.size() == 14); check("three valid builds, one with the signature", three)
+	check("every boss can drop its signature, at 5%", ok and is_equal_approx(L.sig_chance, 0.05)); check("fourteen different signatures", uniq.size() == 14); check("three valid builds, one with the signature", three)
 	check("builds vary between runs (fewest distinct in 300: %d)" % spread.values().map(func(x): return x.size()).min(), spread.values().all(func(x): return x.size() > 200))
 	print("loot tests: %d failures" % fails); quit(1 if fails else 0)
 

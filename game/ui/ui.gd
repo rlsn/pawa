@@ -2,7 +2,7 @@ class_name Ui
 extends CanvasLayer
 ## Screen flow: loading, title, HUD, editor, map, pause, perks, victory. Owns mouse capture and language.
 
-var hud: Hud; var build: BuildUi; var map: MapUi; var menu: MenuUi; var over: OverUi; var loading: LoadUi; var museum: MuseumUi; var chat: ChatUi; var looks: LookUi; var ride: RideUi
+var hud: Hud; var build: BuildUi; var map: MapUi; var menu: MenuUi; var over: OverUi; var loading: LoadUi; var museum: MuseumUi; var chat: ChatUi; var looks: LookUi; var ride: RideUi; var board: BoardUi
 var want_lock := false; var lock_t := 0.0
 var on_start: Callable            # (mode, code)
 var on_quit: Callable
@@ -21,7 +21,7 @@ func _ready() -> void:
 	if Game.settings.lang == "": Game.settings.lang = Loc.detect()
 	Loc.set_lang(Game.settings.lang); _tell_page()
 	hud = Hud.new(); add_child(hud); chat = ChatUi.new(); add_child(chat); build = BuildUi.new(); add_child(build); map = MapUi.new(); add_child(map)
-	menu = MenuUi.new(); menu.ui = self; add_child(menu); over = OverUi.new(); over.done = _done; add_child(over); museum = MuseumUi.new(); add_child(museum); looks = LookUi.new(); add_child(looks); ride = RideUi.new(); add_child(ride); loading = LoadUi.new(); add_child(loading)
+	menu = MenuUi.new(); menu.ui = self; add_child(menu); over = OverUi.new(); over.done = _done; add_child(over); museum = MuseumUi.new(); add_child(museum); looks = LookUi.new(); add_child(looks); ride = RideUi.new(); add_child(ride); add_child(Board.new()); board = BoardUi.new(); add_child(board); loading = LoadUi.new(); add_child(loading)
 	if OS.has_feature("web") and bool(JavaScriptBridge.eval("!!window.pawaBoot", true)): loading.visible = false      # the page shows its own bar until loaded()
 	pointer = Control.new(); pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE; pointer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); pointer.draw.connect(_draw_pointer); add_child(pointer)
 	get_window().size_changed.connect(rescale); rescale()
@@ -91,7 +91,7 @@ func wait_for(on: bool) -> void:
 	else: loading.visible = false
 
 func show_title() -> void:
-	loading.visible = false; museum.close(); over.visible = false; close_all(false); Game.ui_open = true; want_lock = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.status = ""; menu.open("title")
+	loading.visible = false; museum.close(); board.close(); over.visible = false; close_all(false); Game.ui_open = true; want_lock = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.status = ""; menu.open("title"); Board.I.retry()
 	if OS.has_feature("web"):
 		var c = JavaScriptBridge.eval("new URLSearchParams(location.search).get('room')||''", true)
 		if c: menu.code_in.text = str(c).to_upper().left(6); menu._side("join"); menu.lobby.link = [menu.code_in.text, str(JavaScriptBridge.eval("new URLSearchParams(location.hash.slice(1)).get('p')||''", true))]; say(Loc.f("You're invited to room {0}. Press Join.", [menu.code_in.text]))
@@ -104,7 +104,7 @@ func go(mode: String, code: String) -> void:
 	Game.settings.name = n; say(Loc.t("Connecting...") if mode in ["host", "join"] else "")
 	_lock(); full(); Sfx.start_music(); on_start.call(mode, code.strip_edges())
 
-func enter_play() -> void: menu.close(); museum.close(); looks.close(); loading.visible = false; close_all()
+func enter_play() -> void: menu.close(); museum.close(); board.close(); looks.close(); loading.visible = false; close_all()
 
 func apply_quality(q: int) -> void:
 	Game.settings.quality = q; World.I.set_quality(q); Fx.I.detail = [0.4, 0.75, 1.0][q]
@@ -129,6 +129,8 @@ func practice(what: String, id: String, pot := {}) -> void:
 
 func open_look() -> void: var from := menu.mode; menu.visible = false; looks.open(from)
 func close_look() -> void: looks.close(); menu.open(looks.back)
+func open_board(id := "") -> void: menu.close(); board.open(id)
+func close_board() -> void: board.close(); menu.open("title")
 func close_museum() -> void: museum.close(); menu.open("title")
 
 func open_pause(keep := false) -> void:
@@ -251,7 +253,7 @@ func _process(dt: float) -> void:
 func _done() -> void: over.visible = false; close_all(); Game.offer(0.4)
 
 func show_perks(ch: Array) -> void:
-	if not Game.playing: return
+	if not Game.playing or over.visible and over.kind == "fallen": return
 	close_all(false); Game.ui_open = true; Game.player.iframe = 1.0; over.perks(ch); _hold(pointer.size * Vector2(0.5, 0.8))
 
 func show_lift() -> void:
@@ -261,3 +263,10 @@ func show_lift() -> void:
 func show_victory() -> void:
 	if over.visible: Game.later(1.0, show_victory); return      # let them finish choosing a perk
 	close_all(false); Game.ui_open = true; over.victory(); _hold(pointer.size * Vector2(0.5, 0.6)); Sfx.play("victory", 2.0)
+
+func show_fallen(w: int) -> void:
+	## The end of the endless waves. Nothing else is open any more.
+	over.visible = false; close_all(false); chat.close(); Game.ui_open = true; over.fallen(w); _hold(pointer.size * Vector2(0.5, 0.75)); Sfx.play("down", 0.0)
+
+func too_late() -> void: _too_late.call_deferred()      # not in the middle of what the server says
+func _too_late() -> void: if Game.playing: Game.worlds.erase(Game.world); Game.world = ""; on_quit.call(); say(Loc.t("That run has just ended."), true)

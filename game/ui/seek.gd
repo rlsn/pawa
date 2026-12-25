@@ -37,4 +37,4 @@ func pick(l: Array, words: Callable) -> Array:
 static func of_mod(id: String) -> Array: var m := Mods.get_mod(id); return [Loc.t(m.name) + " " + m.name, " ".join([Loc.t(m.desc), Loc.t(Mods.TYPE_NAME[m.type]), Loc.t(Mods.RARITY_NAME[m.rar])])]
 static func of_pot(p: Dictionary) -> Array:
 	var d := ""; for k in Mods.POT_KINDS: if str(p.name).begins_with(k.n): d = Loc.t(k.d)
-	return [Loc.pot(p.name) + " " + str(p.name), " ".join([d, Loc.t("Potential"), Loc.t("Shuffle") if p.shuffle else "", Loc.t(Mods.RARITY_NAME[p.rar])])]
+	return [Loc.pot(p.name) + " " + str(p.name), " ".join([d, Loc.t("Potential"), Loc.t("Shuffle") if p.shuffle else "", Loc.t("Per cast") if p.casts > 1 else "", Loc.t(Mods.RARITY_NAME[p.rar])])]

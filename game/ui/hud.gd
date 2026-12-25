@@ -212,8 +212,10 @@ func _down(S: Vector2, p: Player) -> void:
 	if pal:
 		Kit.text(self, c + Vector2(0, 28), Loc.f("{0} is helping you up", [pal.pname]), 20, Rescue.C, "bold", 1, S.x - 80, 6)
 		draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, PI * 1.5, 40, Color(1, 1, 1, 0.25), 5.0, true); draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, -PI * 0.5 + TAU * clampf(p.rig.helped, 0.01, 1.0), 40, Rescue.C, 7.0, true); return
-	Kit.text(self, c + Vector2(0, 28), Loc.f("A teammate can pick you up. {0} calls for help.", [Game.key_name("ping")]) if not Game.puppets.is_empty() else Loc.t("Your coins and modules are safe"), 20, Color.WHITE, "bold", 1, S.x - 80, 6)
-	if Floors.endless(): Kit.text(self, c + Vector2(0, 62), Loc.t("You get up when the wave is over."), 18, Kit.SUN, "bold", 1, S.x - 80, 6); return
+	Kit.text(self, c + Vector2(0, 28), Loc.f("A teammate can pick you up. {0} calls for help.", [Game.key_name("ping")]) if not Game.puppets.is_empty() else (Loc.t("Your coins and modules are safe") if not Floors.endless() else Loc.t("That was your one life.")), 20, Color.WHITE, "bold", 1, S.x - 80, 6)
+	if Floors.endless():
+		if not Game.players().all(func(q): return q.down): Kit.text(self, c + Vector2(0, 62), Loc.t("You get up when the others finish the wave. If they fall too, the run is over."), 18, Kit.SUN, "bold", 1, S.x - 80, 6)
+		return
 	draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, -PI * 0.5 + TAU * clampf(p.dead_t / p.dead_max, 0, 1), 32, Kit.SUN, 5.0, true); Kit.text(self, c + Vector2(0, 95), "%d" % ceili(p.dead_t), 26, Color.WHITE, "num", 1, 0.0, 6)
 
 # ------------------------------------------------------------------ the world
@@ -401,10 +403,9 @@ var sign_t := 9.0              # since the last wave was announced
 func wave_in(w: Dictionary, news: bool) -> void:
 	## Where we are now. The first of five waves says what is different about them, once.
 	sign_t = 0.0; ban = {}
-	if w.lost: Game.toast(Loc.t("Everybody was down, so the wave is lost"), Color("ff8a9a"), "skull", Loc.f("Back to wave {0}. You keep everything you have.", [Floors.wave]))
-	var rule := Asc.now(); if news and not w.lost and rule > 0 and rule * Floors.BLOCK == Floors.wave - 1: Game.toast(Loc.t(Asc.RULES[rule - 1][0]), Asc.color(rule), "skull", Loc.t(Asc.RULES[rule - 1][1]))      # there are nine of them
-	if news and not w.lost: for k in Floors.rules + [Floors.gift]: var u: Array = Floors.RULES.get(k, Floors.GIFTS.get(k, [])); if not u.is_empty(): Game.toast(Loc.t(u[0]), Kit.SUN if Floors.GIFTS.has(k) else Kit.HOT, u[2], Loc.t(u[1]))
-	if w.ph == "rest" and not w.lost: var next := Floors.boss_of(Floors.first(Floors.wave) + Floors.BLOCK - 1); var sl := Floors.seals(next); if not sl.is_empty(): Game.toast(Loc.f("Next boss: {0}", [Loc.t(Geo.BOSS_NAME[next])]), Color("ffd86a"), Floors.SEALS[sl[0]][2], Loc.f("Seals: {0}", [", ".join(sl.map(func(k): return Loc.t(Floors.SEALS[k][0])))]))
+	var rule := Asc.now(); if news and rule > 0 and rule * Floors.BLOCK == Floors.wave - 1: Game.toast(Loc.t(Asc.RULES[rule - 1][0]), Asc.color(rule), "skull", Loc.t(Asc.RULES[rule - 1][1]))      # there are nine of them
+	if news: for k in Floors.rules + [Floors.gift]: var u: Array = Floors.RULES.get(k, Floors.GIFTS.get(k, [])); if not u.is_empty(): Game.toast(Loc.t(u[0]), Kit.SUN if Floors.GIFTS.has(k) else Kit.HOT, u[2], Loc.t(u[1]))
+	if w.ph == "rest": var next := Floors.boss_of(Floors.first(Floors.wave) + Floors.BLOCK - 1); var sl := Floors.seals(next); if not sl.is_empty(): Game.toast(Loc.f("Next boss: {0}", [Loc.t(Geo.BOSS_NAME[next])]), Color("ffd86a"), Floors.SEALS[sl[0]][2], Loc.f("Seals: {0}", [", ".join(sl.map(func(k): return Loc.t(Floors.SEALS[k][0])))]))
 func wave_out() -> void: Sfx.play("pickup_rare", -2.0)
 
 func _wave_sign(S: Vector2) -> void:

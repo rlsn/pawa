@@ -35,7 +35,6 @@ var run := false; var run_t := 0.0; var tap := 9.0      # sprinting without spen
 var stuck_cd := 0.0
 var guard_t := 0.0             # Mouthguard
 var stamps := 0; var stamp_t := 0.0; var grease_at := -9.0
-var friend_t := 0.0            # until a teammate's shot can hurt again
 var launched := false
 var hurt_t := 99.0
 var fire_t := 99.0
@@ -145,8 +144,8 @@ func _wish() -> Vector3:
 func _physics_process(dt: float) -> void:
 	if not Game.playing: return
 	if Game.ui.over.visible and Game.ui.over.kind == "perks": iframe = maxf(iframe, 1.0)      # choosing a perk is not a fight
-	no_dash += dt; dodge_t = maxf(dodge_t - dt, 0.0); iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); shaken = maxf(shaken - dt, 0.0); friend_t = maxf(friend_t - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0); stuck_cd = maxf(stuck_cd - dt, 0.0); tap += dt; hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
-	dashes = minf(dashes + dt * 0.45 * (1.0 + Game.stat("dash")), 2.0 + Game.stat("dashes"))
+	no_dash += dt; dodge_t = maxf(dodge_t - dt, 0.0); iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); shaken = maxf(shaken - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0); stuck_cd = maxf(stuck_cd - dt, 0.0); tap += dt; hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
+	dashes = minf(dashes + dt * 0.45 * Asc.legs() * (1.0 + Game.stat("dash")), 2.0 + Game.stat("dashes"))
 	_status(dt); var wx: Dictionary = Weather.K[Weather.I.here]; var gale := Weather.I.wind(global_position)
 	var wish := _wish() if not down else Vector3.ZERO
 	var firing := fire_t < 0.35
@@ -300,7 +299,7 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	var ap := aim_point()
 	var dir := (ap - mz).normalized()
 	if dir.dot(look_dir()) < 0.3: dir = look_dir()
-	var pr := [i, tree, mz, dir, randi(), Game.dmg_mult(), 1.0 + 0.3 * Mods.bonus(af, "speed"), 1.0 + 0.25 * Mods.bonus(af, "size"), pw.pot.spread + Weather.K[Weather.I.here].get("spread", 0.0), Game.stat("crit") + 0.12 * Mods.bonus(af, "crit")]
+	var pr := [i, tree, mz, dir, randi(), Game.dmg_mult(), (1.0 + 0.3 * Mods.bonus(af, "speed")) * pw.pot.get("speed", 1.0), 1.0 + 0.25 * Mods.bonus(af, "size"), pw.pot.spread + Weather.K[Weather.I.here].get("spread", 0.0), Game.stat("crit") + 0.12 * Mods.bonus(af, "crit")]
 	send(pr, af); fx.shot(tree, pr, af); _recoil(tree, dir)
 	rig.arm["l" if i == 0 else "r"] = 1.0; Melee.wield(rig, i, tree)
 	var el = tree[1][0][0]
@@ -442,9 +441,10 @@ func _die() -> void:
 	if lost > 0: Game.drops.add(center(), lost, [], -1); Game.toast(Loc.f("You dropped {0} coins", [lost]), Color("ffd23f"), "", Loc.t("They come back by themselves within 90 seconds, or at once if you walk over them"))
 	Fx.boom(center(), 3.0, 0, Game.HERO_COLORS[Game.color]); Sfx.play("down", 0.0)
 	Net.send_all("pdown", [])
+	if Waves.I.on() and Game.players().all(func(p): return p.down): Game.run["over"] = true; Game.save()      # written down at once, so closing the game is no way out
 
 func _get_up(f: float) -> void:
-	down = false; hp = max_hp * f; iframe = 2.5; Realms.I.air = maxf(Realms.I.air, 0.5); velocity = Vector3.ZERO
+	down = false; Game.run.erase("over"); hp = max_hp * f; iframe = 2.5; Realms.I.air = maxf(Realms.I.air, 0.5); velocity = Vector3.ZERO
 	Rescue.up(self); Sfx.play("pickup_rare", -2.0)
 
 func unstuck() -> void:

@@ -2,6 +2,32 @@
 
 ## 0.10.0
 
+**Ascension 10 has one life**
+- When everybody is down, the run is over and its save is gone. Friends can still pick you up, and you still get up when the others finish the wave.
+- Leaving is no way out: a wave you leave starts again, with the health you had. Closing the game while you are down ends the run.
+- Runs from before go on with one life too, but do not count for the Pawaboard.
+
+**The Pawaboard**
+- The 30 best runs of Ascension 10, open to everybody from the title. Click on one to see who played it, and the powers, modules and perks they had at the end.
+- It shows the name you play under. "Your runs on the Pawaboard" in the settings keeps you off it.
+
+**World bosses fall once**
+- A world boss you have beaten does not come back in that world. If you lose, you can try again. In the endless waves they still return.
+- Signature modules are rare now: a boss drops its own 5% of the time, not always.
+
+**No more friendly fire**
+- The fourth Ascension rule is Tired Legs now: your dashes come back 25% slower. Your shots and blasts never hurt you or your friends.
+
+**Potentials that differ**
+- The types are much further apart. Deep has an enormous pool that takes ages to refill, Restless a tiny one that is full again at once, Vast has up to 22 slots, Rapid hardly any cast delay, and Precise shoots faster. With Chaotic, every number is a gamble, and it always shuffles.
+- Two new types. Crowded casts two to five modules at once. Gifted always brings a module of its own along, free of mana and without a slot, and two of them from Epic up.
+- Potentials have a shot speed. Most are close to normal, and one in ten makes shots about half or twice as fast.
+- Always-cast modules are rare: only about one potential in seven has one. Every Gifted potential does, and 4% of the others. It is one of 14 mild modifiers such as Ignite, Rubber Coating or Homing Instinct.
+- More modules per cast are more common, up to four, for a longer cast delay.
+- Shuffle is a Yes or No like every other attribute, and any type can have it. A potential that shuffles is stronger and has two slots more. Its card says what its type is about instead.
+- Every attribute of a potential has an icon, on the build page, its card, the museum and the Pawaboard. The build page shows all of them in one line now. Point at one for its name.
+- Drops stray further from their type than before. Potentials you already own keep their numbers.
+
 **Deeper builds**
 - Waits can go away altogether. Quick Hands, Power Nap, Chainsaw and the like take their time off in full, instead of less and less of it. The only limits left are 30 casts a second and your mana, and the build page tells you when a module saves time that is already gone. Refresh lost its own limit.
 - A trigger goes off at everything its shot goes through, up to eight times, and not only at the first. The same goes for rays and for swings.

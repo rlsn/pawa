@@ -302,13 +302,18 @@ func _rules() -> void:
 	# potentials: every drop stays inside the range of its type, and the rolls really differ
 	var bad := 0; var same := 0
 	for kind in Mods.POT_KINDS.size(): for rar in 5:
-		var b := Mods.pot_base(kind, rar); var seen := {}
+		var seen := {}
 		for i in 200:
 			var pt := Mods.roll_type(rng, kind, rar); seen[str([pt.delay, pt.rech, pt.mana, pt.regen, pt.cap, pt.spread])] = true
+			var b := Mods.pot_base(kind, rar, pt.shuffle, pt.casts); if pt.speed < 0.4 or pt.speed > 3.3 or not Mods.gifts(pt).all(func(a): return Mods.can_learn("always:" + a) and not Mods.is_shot(Mods.get_mod(a)) and Mods.get_mod(a).mana >= 0 and Mods.get_mod(a).cd >= 0.0 and Mods.get_mod(a).rt >= 0.0) or kind == Mods.GIFTED and Mods.gifts(pt).size() != (2 if rar >= 3 else 1) or kind == Mods.CROWDED and pt.casts < 2: bad += 1
 			for a in ["delay", "rech", "mana", "regen", "cap", "spread"]: var g := Mods.pot_range(b, a); if pt[a] < g[0] - 0.001 or pt[a] > g[1] + 0.001 or typeof(pt[a]) != typeof(b[a]): bad += 1
-			if Mods.pot_type(pt) != b: bad += 1
+			if Mods.pot_type(pt) != Mods.pot_base(kind, rar): bad += 1
 		if seen.size() < 190: same += 1
 	ok("potential rolls stay in range and know their type", bad, 0); ok("same type, different rolls", same, 0)
+	var gifted := 0; for i in 4000: gifted += int(Mods.roll_potential(rng, i % 5).always != "")
+	var shuf := [0, 0]; for i in 1000: shuf[0] += int(Mods.roll_type(rng, Mods.CHAOTIC, i % 5).shuffle); shuf[1] += int(Mods.roll_type(rng, 4, i % 5).shuffle)
+	ok("Chaotic always shuffles, others seldom", shuf[0] == 1000 and shuf[1] < 400, true)
+	ok("only a few potentials always cast something", gifted > 400 and gifted < 700, true)
 
 # ---- what makes deep builds: time that can be gone, mana on credit, logic that copies logic, rows that go round, and bonuses that add up
 func _depth() -> void:

@@ -42,6 +42,7 @@ func stops() -> Array:
 		l.append_array([
 			["join", "Multiplayer", Loc.t("Find a room, open your own, or type a code"), func(): _multi()],
 			["museum", "Museum", Loc.t("Every monster, module and potential, up close"), func(): ui.open_museum()],
+			["board", "Pawaboard", Loc.t("The best runs of Ascension 10, and what they carried"), func(): ui.open_board()],
 			["look", "Your look", Loc.t("Clothes, hair, hats and colours"), func(): ui.open_look()],
 			["keys", "Controls", Loc.t("Every key, and how to change it"), func(): _side("keys")], ["settings", "Settings", Loc.t("Mouse, sound, graphics, language"), func(): _side("settings")]])
 		return l
@@ -68,7 +69,7 @@ func _draw() -> void:
 	draw_texture_rect(shade, Rect2(0, 0, minf(S.x * 0.72, 980.0), S.y), false, Color(1, 1, 1, e))
 	var list := stops(); var z := clampf((S.y - 420.0) / 440.0, 0.4, 1.0)      # a short window gets a smaller heading, never stops under the card
 	var y0 := 34.0 + 201.0 * z + 33.0 + 70.0 * z if mode == "title" else 156.0 + 80.0 * z
-	var gap := minf(74.0 if mode == "title" else 72.0, (S.y - (136.0 if mode == "title" else 90.0) - (56.0 if status != "" else 0.0) - y0) / (list.size() - 0.5)); var big_fs := mini(31, int(gap * 0.8))
+	var gap := minf(74.0 if mode == "title" else 72.0, (S.y - (136.0 if mode == "title" else 90.0) - (56.0 if status != "" else 0.0) - y0) / (list.size() - 0.5)); var tight := gap < 58.0; var big_fs := mini(31, int(gap * 0.8)) if gap <= 49.0 else (25 if tight else 31)      # with a line under each name there is less room for it
 	for i in list.size(): if list[i][0] == hover: pick = i
 	pick = mini(pick, list.size() - 1); train = lerpf(train, pick, 1.0 - exp(-dt * 16.0))
 	# the line
@@ -81,9 +82,9 @@ func _draw() -> void:
 		var it: Array = list[i]; var k := rise(0.05 + i * 0.045); var p := Vector2(X, y0 + i * gap); var r := Rect2(p.x + 18, p.y - gap * 0.5, 440, gap)
 		var h := hot(it[0], r, it[3]); var on: bool = side == it[0] or side == "host" and it[0] == ("saves" if lobby.from != "" else "join"); var lift := maxf(h, 1.0 if on else 0.0)
 		Kit.stop(self, p, 9.0 + 3.0 * lift, Kit.HOT, 0.0)
-		var tx := p.x + 42 + lift * 12.0 - (1.0 - k) * 60.0; var two: bool = it[2] != "" and gap > 52.0
-		Kit.text(self, Vector2(tx, p.y + (4 if two else 11)), Loc.t(it[1]), big_fs, Color(Color.WHITE.lerp(Kit.SUN, lift), k), "head", 0, 420, 8)
-		if two: Kit.text(self, Vector2(tx + 1, p.y + 26), it[2], 15, Color(1, 1, 1, (0.62 + 0.38 * lift) * k), "body", 0, 430, 4)
+		var tx := p.x + 42 + lift * 12.0 - (1.0 - k) * 60.0; var two: bool = it[2] != "" and gap > 49.0
+		Kit.text(self, Vector2(tx, p.y + ((2 if tight else 4) if two else 11)), Loc.t(it[1]), big_fs, Color(Color.WHITE.lerp(Kit.SUN, lift), k), "head", 0, 420, 8)
+		if two: Kit.text(self, Vector2(tx + 1, p.y + (20 if tight else 26)), it[2], 14 if tight else 15, Color(1, 1, 1, (0.62 + 0.38 * lift) * k), "body", 0, 430, 4)
 	# the train
 	var ty := y0 + train * gap; Kit.box(self, Rect2(X - 15, ty - 25, 30, 50), Kit.INK, Color(0, 0, 0, 0), 0, 11); Kit.box(self, Rect2(X - 11, ty - 21, 22, 42), Kit.SUN, Color(0, 0, 0, 0), 0, 8); Kit.box(self, Rect2(X - 7, ty - 16, 14, 11), Kit.INK, Color(0, 0, 0, 0), 0, 3)
 	draw_circle(Vector2(X - 4, ty + 14), 2.4, Color.WHITE); draw_circle(Vector2(X + 4, ty + 14), 2.4, Color.WHITE)
@@ -127,7 +128,7 @@ func _settings(S: Vector2) -> void:
 	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var st: Dictionary = Game.settings
 	var r := _side_rect(S, k); var w := r.size.x; var hh := r.size.y
 	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Settings"), 32, Color(1, 1, 1, k), "head")
-	var web := OS.has_feature("web"); var rows := 12 if web else 11; var foot := 34.0 if web else 0.0; var g := (hh - 88.0 - foot) / rows; var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
+	var web := OS.has_feature("web"); var rows := 13 if web else 12; var foot := 34.0 if web else 0.0; var g := (hh - 88.0 - foot) / rows; var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
 	var rowy := [y]       # boxed so the helpers below see it move
 	var lab := func(t: String) -> void: Kit.text(self, Vector2(lx, rowy[0] + g * 0.5 + 6), Loc.t(t), 18, Color(1, 1, 1, k), "bold", 0, w * 0.42 - 50)
 	var seg := func(id: String, opts: Array, cur: int, cb: Callable) -> void:
@@ -148,6 +149,7 @@ func _settings(S: Vector2) -> void:
 	lab.call("Damage numbers"); seg.call("dn", [Loc.t("On"), Loc.t("Off")], 0 if st.numbers else 1, func(i): dirty = 0.5; st.numbers = i == 0)
 	lab.call("Master volume"); sld.call("vol", 0.0, 1.0, pc)
 	lab.call("Music"); sld.call("music", 0.0, 1.0, pc)
+	lab.call("Your runs on the Pawaboard"); seg.call("brd", [Loc.t("On"), Loc.t("Off")], 0 if st.board else 1, func(i): dirty = 0.5; st.board = i == 0)
 	if not web: return
 	lab.call("Play counts"); seg.call("cnt", [Loc.t("On"), Loc.t("Off")], 0 if counted else 1, func(i): Count.turn(i == 0); counted = Count.on())
 	Kit.text(self, Vector2(lx, rowy[0] + 18), Loc.t("Anonymous totals: games, minutes, loading time, bosses, deaths. No names, no chat, no id."), 14, Color(Kit.DIM, k), "body", 0, w - 72)
