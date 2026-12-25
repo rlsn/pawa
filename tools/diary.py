@@ -43,7 +43,8 @@ def main(files):
     deaths, killers, played, bosses, lifts, ups, ideas = collections.Counter(), collections.Counter(), collections.Counter(), collections.defaultdict(list), [], 0, []
     for d in days:
         last = None
-        for t, floor, what, *a in d:
+        for t, wave, what, *a in d:
+            floor = (wave + 4) // 5 * 5      # by the boss they lead up to, 0 is the map
             if last and last[1] == floor:
                 played[floor] += max(t - last[0], 0)
             last = (t, floor)
@@ -59,7 +60,7 @@ def main(files):
             elif what == "boss":
                 bosses[floor].append(a[1])
             elif what == "lift":
-                lifts.append((floor, a[0], a[1]))
+                lifts.append((t, a[0]))
             elif what == "upgrade":
                 ups += 1
             elif what == "idea":
@@ -71,15 +72,15 @@ def main(files):
         for k, m in offered.most_common():
             print(f"  {k:20} on offer {m:4}, taken {taken[k] / m:5.0%}")
     print(f"\nUpgrades bought: {ups}. Own ideas: {len(ideas)} {[' into '.join(reversed(i)) for i in ideas[:8]]}")
-    print("\nfloor  minutes  deaths  per hour  bosses  seconds a boss")
+    print("\n   up to\n wave  minutes  deaths  per hour  bosses  seconds a boss")
     for f in sorted(set(played) | set(deaths) | set(bosses)):
         m = played[f] / 60
         b = bosses[f]
         print(f"{f:5}  {m:7.0f}  {deaths[f]:6}  {deaths[f] / m * 60 if m else 0:8.1f}  {len(b):6}  {statistics.median(b) if b else '-':>8}")
     if killers:
         print("\nKilled by: " + ", ".join(f"{k} {n}" for k, n in killers.most_common(8)))
-    for f, d, doors in lifts:
-        print(f"\nLift from {f} to {d['f']}: took {d['rules']} for {d['gift']}, left " + " and ".join(f"{q['f']} {q['rules']} for {q['gift']}" for q in doors if q != d))
+    for t, w in lifts:
+        print(f"\nLift to wave {w} after {t / 60:.0f} minutes")
 
 
 main(sys.argv[1:])

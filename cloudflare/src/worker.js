@@ -62,6 +62,10 @@ export class Room extends DurableObject {
       let j; try { j = JSON.parse(m); } catch { return; }
       if (!j || typeof j !== 'object') return;
       if (j.t === 'ping') return this.json(ws, { t: 'pong', c: Number.isFinite(j.c) ? j.c : 0 });
+      if (j.t === 'info') {      // the host took the lift, so the room goes on at Ascension 10. Everybody carries what the room is like
+        const l = this.peers(); if (me.id && j.asc === 10 && this.hostId(l) === me.id) for (const p of l) { const a = p.ws.deserializeAttachment(); if (a.info && a.info.asc !== 10) p.ws.serializeAttachment({ ...a, info: { ...a.info, asc: 10 } }); }
+        return;
+      }
       if (j.t !== 'join' || me.id) return;
       const back = j.back === true, key = clean(j.key, 24);       // back: this player was in the room a moment ago
       const all = this.peers(), no = msg => { this.json(ws, { t: 'error', msg }); };

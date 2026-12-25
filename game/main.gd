@@ -13,7 +13,7 @@ func _ready() -> void:
 	await ui.progress(0.05, "Unrolling the terrain")
 	var w := World.new(); add_child(w)
 	await w.setup(ui.progress)
-	add_child(Fx.new()); add_child(Combat.new()); add_child(Enemies.new()); add_child(Weather.new())
+	add_child(Fx.new()); add_child(Combat.new()); add_child(Enemies.new()); add_child(Weather.new()); add_child(Waves.new())
 	Game.drops = Drops.new(); add_child(Game.drops)
 	await ui.progress(0.92, "Bribing the shopkeepers", 16.0)      # and the first picture, by far the longest wait
 	Game.poi = Pois.new(); add_child(Game.poi)

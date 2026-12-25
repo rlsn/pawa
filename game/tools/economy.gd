@@ -1,5 +1,5 @@
 extends SceneTree
-## Where growth comes from on the floors above the first, taken apart: what upgrades, mergers and stronger potentials do to the forecast on their
+## Where growth comes from in the endless waves, taken apart: what upgrades, mergers and stronger potentials do to the forecast on their
 ## own and together, what the next step costs, and whether the three tickets of a boss are a choice at all.
 ##   ./gd.sh --headless -s tools/economy.gd -- --do=laws [--kits=frequency,burst]
 ##       every module of a kit upgraded n times, without and with n steps on the potential, and the power of (1 + 0.2n) that comes out
@@ -54,7 +54,7 @@ func _share(q: Dictionary, line: int) -> void:
 		for s in o: part[s] += (v[m | 1 << s] - v[m]) / 6.0; m |= 1 << s
 	# what is next: the best upgrade for the coins, and three offers of a boss, best first
 	var ps := []; for i in q.ps.size(): ps.append(Power.new(full[i].duplicate(), q.ps[i][1]))
-	F.put([int(q.f), [], ""]); rng.seed = hash([line, q.f]); var now := grown(ps, q.ups, q.own); var best := [0.0, 0]; var use := {}
+	F.put([maxi(int(q.f), F.wave_at(F.FIRST)), [], ""]); rng.seed = hash([line, q.f]); var now := grown(ps, q.ups, q.own); var best := [0.0, 0]; var use := {}
 	for p in ps: for s in p.slots: if s != "": use[s] = true
 	for id in use:
 		var u: Dictionary = q.ups.duplicate(); u[id] = int(u.get(id, 0)) + 1; var g := grown(ps, u, q.own) / now - 1.0; var c: int = F.cost(id, u[id] - 1, q.own.get(id, []))

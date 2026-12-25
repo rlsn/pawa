@@ -1,11 +1,10 @@
 extends SceneTree
-## What the floors after the first one do to builds. Takes the eleven representative builds as they are when THE ALGORITHM falls for the first
-## time and climbs with them: real loot, real prices, the real tickets of the bosses, the same forecast the editor shows. Then it sets what comes
-## out against the health of what they meet, always relative to the end of the first floor, because the forecast is only good for comparing.
-##   ./gd.sh --headless -s tools/climb.gd -- [--floors=10] [--seeds=2] [--kits=frequency,burst] [--how=smart,average,careless,focus,wide,odd]
+## What the endless waves do to builds. Takes the eleven representative builds as they are when THE ALGORITHM falls, takes the lift with them and
+## goes on: real loot, real prices, the real tickets of the bosses, the same forecast the editor shows. Then it sets what comes out against the
+## health of what they meet, always relative to the end of the map, because the forecast is only good for comparing.
+##   ./gd.sh --headless -s tools/climb.gd -- [--waves=150] [--seeds=2] [--kits=frequency,burst] [--how=smart,average,careless,focus,wide,odd]
 ## --from=<file> --lines=0,1,2 climbs with whole builds instead, printed by tools/balance.gd --show=1.
-## --express=1 takes the express whenever the last floor was twice as easy as the first.
-## --dump=1,8,16 also prints the builds themselves, for the bot scene "ramp", which takes them into the real fight.
+## --dump=1,50,100 also prints the builds themselves, for the bot scene "ramp", which takes them into the real fight. 1 is the end of the map.
 ## --deals=1 prints what every ticket would have added.
 ## --ledger=1 also prints what came in, what it was spent on and which levels were free: |coins so far|paid for upgrades|left|hearts|bought|found|tickets taken
 ## How somebody plays:  smart    buys whatever adds the most per coin and takes the ticket that adds the most
@@ -15,7 +14,6 @@ extends SceneTree
 ##                      odd      upgrades everything evenly and takes shots inside of shots and its own ideas
 ##                      careless buys at random, for the bag as well, and takes any ticket
 const LIKES := {"focus": ["merge", "cargo", "idea"], "wide": ["slot", "cast", "always", "affix", "mana"], "odd": ["cargo", "idea", "always", "cast"]}
-const KILLS := 45              # in each of the five regions a floor asks for, counting a camp
 const HEARTS := 0.25           # of the coins go into staying alive
 var L; var F; var E; var B; var K
 var rng := RandomNumberGenerator.new()
@@ -129,7 +127,7 @@ func deal(st: Dictionary, how: String) -> void:
 func _init() -> void:
 	await process_frame
 	L = load("res://core/loot.gd"); F = load("res://core/floors.gd"); E = load("res://actors/enemy.gd"); B = load("res://actors/boss.gd"); K = load("res://tools/builds.gd").KIT; var DB = load("res://actors/enemy_db.gd")
-	var top := int(arg("floors", "10")); var kits := arg("kits", ",".join(K.map(func(k): return k[0]))).split(","); var hows := arg("how", "smart,average,careless").split(",")
+	var top := int(arg("waves", "150")); var kits := arg("kits", ",".join(K.map(func(k): return k[0]))).split(","); var hows := arg("how", "smart,average,careless").split(",")
 	var runs := []
 	for k in K: if k[0] in kits: for how in hows: runs.append([k[0], how, k])
 	if arg("from", "") != "":      # whole builds, both hands, out of tools/balance.gd --show=1
@@ -139,22 +137,25 @@ func _init() -> void:
 		var how: String = k[1]; rng.seed = hash([k[0], how, sd, arg("salt", "")]); F.clear(); var ps := []; var q: Dictionary = {} if k[2] is Array else k[2]
 		if not q.is_empty(): for z in q.ps: ps.append(Power.new(z[0], z[1]))
 		else: var pot := Mods.pot_base(k[2][1], 3); pot.cap = maxi(pot.cap, k[2][4].size()); ps.append(Power.new(pot, k[2][4]))
-		var st := {"ps": ps, "ups": {}, "own": {}, "gold": 600.0, "hearts": int(q.get("hearts", 5)), "perks": range(36).map(func(i): return "x%d" % i) + ["glass", "crit"], "mult": q.get("mult", float(arg("mult", "1"))), "bought": 0, "free": 0, "paid": 0, "took": {}, "bag": {}, "rare": 0, "now": 0.0, "easy": false}
-		var d0 := both(st); var h0: float = B.health("algorithm", 10.0); var w0 := 1.0 + 0.24 * 10.0; var f := 1
+		var st := {"ps": ps, "ups": {}, "own": {}, "gold": 600.0, "hearts": int(q.get("hearts", 5)), "perks": range(36).map(func(i): return "x%d" % i) + ["glass", "crit"], "mult": q.get("mult", float(arg("mult", "1"))), "bought": 0, "free": 0, "paid": 0, "took": {}, "bag": {}, "rare": 0, "now": 0.0}
+		var d0 := both(st); var h0: float = B.health("algorithm", 10.0); var w0 := 1.0 + 0.24 * 10.0; var f := 1; var last := []
 		if arg("dump", "") != "": print("BUILD ", JSON.stringify({"skill": "%s-%s" % [k[0], how], "f": 1, "lv": 10, "dps": d0, "ref": d0, "mult": st.mult, "hearts": st.hearts, "ps": hands(st), "ups": {}, "own": {}}))
 		while f < top:
-			var doors: Array = F.doors("%s%s%d" % [k[0], how, sd], f); var fast: bool = arg("express", "") != "" and st.easy; F.put([doors[2].f if fast else doors[0].f, [], doors[2 if fast else rng.randi() % 2].gift]); f = F.n; var got := 0.0; var shut := []
-			for r in 5:
-				var b: int = [rng.randi() % 10, 10][int(r == 4)]; var bi := Geo.LEVEL.find(b); var lv: float = F.lv(bi) + r * 0.12 + 0.2
-				for i in KILLS:
-					var ty: String = DB.pick(rng, bi); var el := rng.randi() % 4 if rng.randf() < F.elites(lv) else -1; var d: Dictionary = L.enemy(rng, DB.E[ty], lv, el, DB.build_deck(rng, ty, lv, el), 8.0); got += d.gold
-					for it in d.items: _find(st, it)
-				var w: Dictionary = L.boss(rng, "hoa", F.lv(bi), false); got += w.gold; for it in w.items: _find(st, it)
-				for i in 4: for it in L.chest(rng, 1, lv): _find(st, it); got -= 70 * (1.0 + 0.22 * lv) * 0.5      # half of them are free, once their camp is beaten
-				got *= 2.0 if F.pays("cash") else 1.0; secs = 8.0; st.gold += maxf(got, 0.0); st.all = st.get("all", 0.0) + maxf(got, 0.0); got = 0.0; deal(st, how); spend(st, how)
+			f = F.wave_at(F.FIRST) if f == 1 else f + 1; var world := "%s%s%d" % [k[0], how, sd]
+			F.put(F.deal(world, f, last)); last = F.rules
+			for w in range(f, f + F.BLOCK):      # four waves and a boss
+				F.put([w, F.rules, F.gift]); var got := 0.0; var lv: float = F.level(); var bi := rng.randi() % Geo.MAIN; secs = 8.0
+				if F.boss_of(w) == "":
+					for i in roundi(8.0 + F.crowd(lv) * 0.8):
+						var ty: String = DB.pick(rng, bi); var el := rng.randi() % 4 if rng.randf() < F.elites(lv) else -1; var d: Dictionary = L.enemy(rng, DB.E[ty], lv, el, DB.build_deck(rng, ty, lv, el), 8.0); got += d.gold
+						for it in d.items: _find(st, it)
+					var p: Dictionary = L.wave(rng, lv, 1); got += p.gold; for it in p.items: _find(st, it)
+				else: var p: Dictionary = L.boss(rng, "hoa", int(lv), false); got += p.gold; for it in p.items: _find(st, it)
+				got *= 2.0 if F.pays("cash") else 1.0; st.gold += got; st.all = st.get("all", 0.0) + got
+				if F.boss_of(w) != "": deal(st, how); spend(st, how); F.put([w, F.rules, F.gift])
+			f += F.BLOCK - 1
 			secs = 24.0
-			var v := both(st); var hp: float = B.health("algorithm", F.end(f)); var dm: float = (1.0 + 0.24 * F.end(f)) / w0; var body: float = (100.0 + 25.0 * st.hearts) / 225.0
-			st.easy = v / d0 > 2.0 * hp / h0
+			var v := both(st); var end: float = F.level(); var hp: float = B.health("algorithm", end); var dm: float = (1.0 + 0.24 * end) / w0; var body: float = (100.0 + 25.0 * st.hearts) / 225.0
 			var top_up: int = st.ups.values().max() if not st.ups.is_empty() else 0
 			print("CLIMB|%s|%s|%d|%d|%.2f|%.2f|%.3f|%.2f|%d|%d|%d|%d|%d" % [k[0], how, sd, f, v / d0, hp / h0, (hp / h0) / (v / d0), dm / body, top_up, st.own.values().reduce(func(a, q): return a + q.size(), 0), st.ps.reduce(func(a, p): return a + p.pot.get("up", 0), 0), st.rare, st.bought])
 			if arg("ledger", "") != "": print("LEDGER|%s|%s|%d|%d|%d|%d|%d|%d|%d|%d|%s" % [k[0], how, sd, f, st.get("all", 0.0), st.paid, st.gold, st.hearts, st.bought, st.free, JSON.stringify(st.took)])

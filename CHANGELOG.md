@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.0
+
+**Ascension 10 has no end**
+- Ascension 0 to 9 are what they were: you pick how hard a run is, and it stays that way until THE ALGORITHM falls.
+- Ascension 10 is a game of its own now. Instead of crossing the map you fight wave after wave. Each picks a region at random, brings the monsters that live there and takes everybody to an arena-sized ring in it.
+- Every fifth wave is a world boss, in the order of the map, and each pays a choice, however often you beat it. Then you have a minute in town for the shop and your build, or less if everybody is ready.
+- It starts easy, and it is the only level where monsters grow while you play. They gain levels with every wave, a little faster each time, and every boss that falls adds one of the nine Ascension rules. From wave 11 on every five waves also have a rule and a reward of their own, later up to four rules.
+- If everybody goes down you are back at the first of the five waves, with everything you carry. Whoever goes down alone gets up when the wave is over.
+- Strangers can join at any wave and get modules, hearts, coins and choices for what they missed. The room list shows the wave.
+
+**The lift goes there**
+- Beat THE ALGORITHM at any level and the lift takes the whole room to wave 26 with everything you carry. That is about as hard as the end of the map. The floors above the map are gone; upgrades, mergers and what potentials learn are part of the endless waves.
+- Games that were on a higher floor go on at the wave where the monsters are as strong as they were there. Unfinished runs at Ascension 10 go on at Ascension 9.
+
 ## 0.8.0
 
 **One word, one meaning: the building rules say what they do**
