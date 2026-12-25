@@ -187,7 +187,7 @@ func _show_open(id: int, o: bool) -> void:
 func _shelve(id: int, sd: int, luck: float, sold: int) -> void:
 	## The same seed puts the same goods at the same prices on everyone's shelves. Sold is one bit for each of the seven places.
 	var s: Dictionary = stock[id]; var r := RandomNumberGenerator.new(); r.seed = sd; s.seed = sd; s.luck = luck; s.sold = sold
-	var l := Loot.shelf(r, Geo.LEVEL[s.d.b], luck)
+	var l := Loot.shelf(r, Floors.lv(s.d.b), luck)
 	for k in 7:
 		var e: Dictionary = s.list[k]; var it = l[k]; e.it = it; e.s.modulate = Color.WHITE
 		if it is Dictionary: e.price = int(Game.pot_price(it.pot) * r.randf_range(0.85, 1.2)); e.s.texture = Icons.tex(Icons.pot(it.pot) + ":world")
@@ -242,7 +242,7 @@ func _on_stock(_f: int, a: Array) -> void:
 	_shelve(a[0], a[1], a[2], 0); Sfx.at("buy", stock[a[0]].rp, -2.0)
 	for e in stock[a[0]].list: Fx.shell(e.p + Vector3.UP * 1.6, 1.2, Color("39d98a"), 0.3)
 
-func _restock_cost(id: int) -> int: return Asc.cost(40 + 10 * Geo.LEVEL[stock[id].d.b])
+func _restock_cost(id: int) -> int: return Asc.cost(40 + 10 * Floors.lv(stock[id].d.b))
 static func heart_price() -> int: return Asc.cost(120 + 60 * Game.hearts)      # every heart you own makes the next one dearer
 static func info(it: String) -> Array: return Game.HEARTS[it] if it == "heart" else Game.DRINKS[it]
 
@@ -313,12 +313,13 @@ func _prompt(id: int, d: Dictionary) -> String:
 		"station": return Loc.t("Ride the metro")
 		"beacon":
 			if Game.boss: return Loc.f("{0} is being fought right now. One at a time.", [Loc.t(Geo.BOSS_NAME[Game.boss.type])])
-			if Game.boss_locked(d.boss): return Loc.f("THE ALGORITHM ignores you. Defeat the other bosses first: {0} of {1}", [Game.tier(), Geo.ARENAS.size() - 1])
+			if d.boss == "algorithm" and Game.lift_open(): return Loc.t("Take the lift to another floor")
+			if Game.boss_locked(d.boss): return Loc.f("THE ALGORITHM ignores you. Defeat other bosses first: {0} of {1}", [Game.tier(), Game.to_wake()])
 			return Loc.f("Challenge {0}", [Loc.t(Geo.BOSS_NAME[d.boss])])
 	return ""
 
 static func _pint() -> int: return roundi(Game.player.max_hp * 0.4)
-static func lvl(p: Vector3) -> int: return Geo.LEVEL[World.I.biome(p.x, p.z, p.y)]
+static func lvl(p: Vector3) -> int: return Floors.lv(World.I.biome(p.x, p.z, p.y))
 func _cost(d: Dictionary) -> int: return 0 if Enemies.I.quiet(camp_of(d.id)) else Asc.cost(int(CHEST[d.k][1] * (1.0 + 0.22 * lvl(d.p))))      # beat its guards and the chest is free
 func _gacha_cost(p: Vector3) -> int: return Asc.cost(Loot.gacha_cost(lvl(p)))
 
@@ -344,6 +345,7 @@ func use() -> void:
 			Game.player.hp -= h; Game.player.hurt_t = 0; Sfx.play("hurt", -4.0); Game.drops.add(d.p + Vector3.UP * 1.5, Loot.blood(lvl(d.p), _bled()), [], -1); bled = _bled() + 1.0; bled_at = Game.stats.kills; Fx.sparks(d.p + Vector3.UP * 1.3, Color("ff2d4a"), 16, 8.0)
 		"station": Game.ui.open_map(true)
 		"beacon":
+			if d.boss == "algorithm" and Game.lift_open() and not Game.boss: Game.ui.show_doors(); return
 			if Game.boss or Game.boss_locked(d.boss): Sfx.play("deny", -4.0); return
 			Net.to_host("summon", [id])
 
@@ -412,9 +414,9 @@ func _run_arcades(dt: float) -> void:
 		if not w.ids.is_empty(): continue
 		arcs.erase(id)
 		if w.fail: Net.cast_all("opened", [id, 0, [], 0, false]); Net.cast_all("toastx", ["ARCADE: the wave got away. Try again."]); continue
-		var its := []; for i in 3: its.append("m:" + Mods.roll(Enemies.I.rng, w.lv + 2.0))
-		its.append(Game.pack_pot(Mods.roll_potential(Enemies.I.rng, w.lv + 1.5)))
-		Game.did("loot"); Net.cast_all("toastx", ["HIGH SCORE! Prize dispensed."]); Net.cast_all("drop", [d.p + Vector3.UP * 2, 60, its, Game.loot_id()])
+		var its := []; for i in 3: its.append("m:" + Floors.pick(Enemies.I.rng, w.lv + 2.0))
+		its.append(Game.pack_pot(Floors.core(Enemies.I.rng, w.lv + 1.5)))
+		Game.did("loot"); Net.cast_all("toastx", ["HIGH SCORE! Prize dispensed."]); Net.cast_all("drop", [d.p + Vector3.UP * 2, int(60 * Floors.more(Floors.n)), its, Game.loot_id()])
 
 func _on_summon(_from: int, a: Array) -> void:
 	if not Net.is_host or Enemies.I.boss: return

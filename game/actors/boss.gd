@@ -49,9 +49,10 @@ var cross := 0.0               # gridlock: seconds until the announced breach is
 var wave := 0; var wave_t := 99.0      # helpers called so far, and how long ago the last of them were, by the host's own reports
 var saved := {}                # what the old host knew about this fight
 var crew_t := 0.0; var fewer := 0
+var mate := ""                 # the boss it brought along, see BossDB.bring
 var shown_only := false        # standing in the museum
 
-static func health(id: String) -> int: return int(INFO[id].hp * 1.33 * ramp(Geo.boss_level(id)))      # the deeper the biome, the tougher the boss
+static func health(id: String, lv := -1.0) -> float: return INFO[id].hp * 1.33 * ramp(lv if lv >= 0.0 else float(Geo.boss_level(id)))      # the deeper the biome, the tougher the boss
 static func make(_t: String) -> Boss: return Boss.new()
 
 func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> void:
@@ -60,8 +61,9 @@ func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> v
 	def = {"n": Geo.BOSS_NAME[t], "ai": "boss", "sp": inf.sp, "rng": [0, 99], "gold": 0, "rig": ["", "8a8f9c"], "split": false}
 	rad = inf.r; half = inf.h; flying = t in ["abszero", "algorithm", "gridlock", "headhunter", "innerpeace", "bluescreen", "terms", "legacy", "deepfake"]
 	party = Enemies.I.party_in; hr = rad
-	tough = ramp(Geo.boss_level(t)); maxhp = health(t) * crowd(party) * Asc.hp(true); hp = maxhp
-	dm = 0.95 * (1.0 + 0.17 * minf(Geo.boss_level(t), 11.0)) * Asc.dmg()
+	var bl := float(Floors.lv(Geo.arena(t).b)); tough = ramp(bl); mate = deck[3] if deck.size() > 3 and deck[3] is String and INFO.has(deck[3]) else ""
+	maxhp = health(t, bl) * crowd(party) * Asc.hp(true); hp = maxhp
+	dm = 0.95 * (1.0 + 0.17 * bl) * Asc.dmg()
 	arena = p; home = p; position = p; net_pos = p; last_pos = p
 	arena_r = Geo.arena(t).r
 	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.1, "rech": 0.1, "mana": 99999, "regen": 9999, "cap": 16, "spread": 2.0, "always": "", "affix": {}}, [])
@@ -70,6 +72,8 @@ func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> v
 	Fx.shell(center(), 14.0, rig.glow, 0.8); Fx.shell(p + Vector3.UP, 40.0, rig.glow, 1.2, true)
 	Sfx.at("roar", p, 6.0)
 	Fx.I.add_shake(0.9)
+
+func title() -> String: return Loc.t(Geo.BOSS_NAME[type]) + ("" if mate == "" else " × " + Loc.t(Geo.BOSS_NAME[mate]))
 
 func _model() -> void:
 	rig = Rig.new(); rig.mat = ShaderMaterial.new(); rig.mat.shader = load("res://shaders/actor.gdshader"); rig.plan = "boss"
@@ -566,10 +570,11 @@ func host_tick(dt: float) -> void:
 		if al.size() > 1 and randf() < 0.4: eye = al[randi() % al.size()]; eyed = 5.0; target = eye      # nobody in a team is safe because somebody else stands closer
 		var answer := _counter() if hop <= 0.0 and shell_t <= 0.0 else ""
 		if answer != "": last_act = answer; act_cd = call("_a_" + answer) * (1.0 if phase == 1 else 0.72); return
-		if deck.size() == 3 and hop <= 0.0 and shell_t <= 0.0 and not last_act.begins_with("build") and randf() < 0.6:
+		if deck.size() >= 3 and hop <= 0.0 and shell_t <= 0.0 and not last_act.begins_with("build") and randf() < 0.6:
 			var k := 0 if since_sig >= 4 or randf() < 0.45 else 1 + randi() % 2
 			if k == 0: since_sig = 0
 			last_act = "build%d" % k; act_cd = _build(k) * (1.0 if phase == 1 else 0.8); return
+		if mate != "" and randf() < 0.45: pool = SHARED[mate]
 		var a: String = pool[randi() % pool.size()]
 		if a == last_act: a = pool[randi() % pool.size()]
 		last_act = a
@@ -690,6 +695,11 @@ const CREW := {
 	"legacy": [["mole", "canary", "canary"], ["canary", "canary", "canary", "geode", "mole"], ["gaslight", "geode"]],
 	"deepfake": [["phish", "phish", "phish"], ["fake", "fake", "shark", "squid"], ["shark", "phish!"]],
 }
+## What a boss can do for a partner: attacks that ask for nothing but a place to stand.
+const SHARED := {
+	"hoa": ["fines", "sprinkle"], "oldgrowth": ["roots", "seeds"], "abszero": ["spiral", "pillars", "lances"], "gridlock": ["tires", "horn"], "meltdown": ["spew", "waste"], "hermit": ["boats", "spin"], "headhunter": ["reap", "offers", "souls"],
+	"innerpeace": ["petals", "lotus", "inhale"], "burnrate": ["meteors", "fissure", "vent"], "bluescreen": ["popups", "scan", "tiles"], "algorithm": ["ads", "grid", "mark"], "terms": ["clauses", "sign", "renewal"], "legacy": ["cards", "batch", "stack"], "deepfake": ["sonar"],
+}
 const ROOM := 6                      # helpers on their feet at once, and one more for every extra player
 static func crew_for(t: String, k: int, players: int, there: int, hurt: bool) -> Array:
 	## Whoever fights in a team meets more of them. Whoever is nearly beaten meets half.
@@ -701,7 +711,7 @@ static func crew_for(t: String, k: int, players: int, there: int, hurt: bool) ->
 func _wave(k: int, done := 0.0) -> void:
 	var lv := Enemies.I.level_at(arena); var al := _alive(); var there := Enemies.I.units.filter(func(e): return not e.boss and e.position.distance_to(arena) < arena_r + 20.0).size()
 	var hurt: bool = al.is_empty() or al.reduce(func(n, p): return n + (p.hp / maxf(p.max_hp, 1.0) if "max_hp" in p else 1.0), 0.0) / al.size() < 0.35
-	var who := crew_for(type, k, maxi(party, 1), there, hurt); var turn := randf() * TAU
+	var who := crew_for(mate if mate != "" and k == 1 and type != "deepfake" else type, k, maxi(party, 1), there, hurt); var turn := randf() * TAU
 	for i in who.size():
 		if 0.9 + i * 0.25 <= done: continue
 		var t: String = who[i].trim_suffix("!"); var elite := randi() % 4 if who[i].ends_with("!") else -1

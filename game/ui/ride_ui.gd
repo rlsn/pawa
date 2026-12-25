@@ -142,7 +142,7 @@ func _draw() -> void:
 		var y := S.y - bar * 0.72; var a := Vector2(S.x * 0.24, y); var b := Vector2(S.x * 0.76, y); var u := smoothstep(SHUT, LAST, t); var ca: Color = Geo.BIOME_COLOR[from.b]; var cb: Color = Geo.BIOME_COLOR[to.b]
 		draw_line(a, b, Color(1, 1, 1, 0.16), 9.0, true); draw_line(a, a.lerp(b, u), Kit.HOT, 9.0, true); Kit.stop(self, a, 9.0, ca, 1.0); Kit.stop(self, b, 9.0, cb, 1.0 if u > 0.98 else 0.0)
 		var p := a.lerp(b, u); Kit.box(self, Rect2(p.x - 27, y - 14, 54, 28), Kit.INK, Color(0, 0, 0, 0), 0, 11); Kit.box(self, Rect2(p.x - 23, y - 10, 46, 20), Kit.SUN, Color(0, 0, 0, 0), 0, 7); Kit.box(self, Rect2(p.x + 6, y - 6, 9, 12), Kit.INK, Color(0, 0, 0, 0), 0, 3)
-		for q in [[from, a, 2, -26.0], [to, b, 0, 26.0]]: Kit.text(self, q[1] + Vector2(q[3], 1), Pois.place(q[0].n), 19, Color.WHITE, "bold", q[2], S.x * 0.2); Kit.text(self, q[1] + Vector2(q[3], 21), Loc.f("Level {0}", [Geo.LEVEL[q[0].b] + 1]) + "   " + Loc.t(Geo.BIOME_NAME[q[0].b]), 14, Geo.BIOME_COLOR[q[0].b].lightened(0.35), "bold", q[2], S.x * 0.2)
+		for q in [[from, a, 2, -26.0], [to, b, 0, 26.0]]: Kit.text(self, q[1] + Vector2(q[3], 1), Pois.place(q[0].n), 19, Color.WHITE, "bold", q[2], S.x * 0.2); Kit.text(self, q[1] + Vector2(q[3], 21), Loc.f("Level {0}", [Floors.lv(q[0].b) + 1]) + "   " + Loc.t(Geo.BIOME_NAME[q[0].b]), 14, Geo.BIOME_COLOR[q[0].b].lightened(0.35), "bold", q[2], S.x * 0.2)
 		if stage == 2: Kit.text(self, Vector2(S.x * 0.5, bar * 0.64), Loc.f("Next stop: {0}", [Pois.place(to.n)]), 26, Color(1, 1, 1, smoothstep(CUT, CUT + 0.3, t)), "head", 1, S.x * 0.6)
 		Kit.keys(self, Vector2(S.x - 34, bar * 0.5), [["Space", Loc.t("Skip")]], 0.8, 2)
 	var c := shut()

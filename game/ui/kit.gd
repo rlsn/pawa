@@ -182,6 +182,22 @@ static func core(c: CanvasItem, r: Rect2, p: Dictionary, a := 1.0) -> void:
 	var s := minf(r.size.x, r.size.y); var m := r.get_center(); c.draw_texture_rect(Icons.tex(Icons.pot(p)), Rect2(m - Vector2(s, s) * 0.5 - Vector2(2, 2), Vector2(s, s)).grow(-s * 0.13), false, Color(1, 1, 1, a))
 	var t := str(p.cap); var w := 11.0 + 8.0 * t.length(); var b := Rect2(r.end - Vector2(w - 1, 17), Vector2(w, 18)); box(c, b, Color(INK, a), Color(0, 0, 0, 0), 0, 6); text(c, Vector2(b.get_center().x, b.end.y - 4), t, 13, Color(1, 1, 1, a), "num", 1)
 
+static func num(v: float) -> String:
+	## Damage and health up there have more digits than anybody reads.
+	if absf(v) < 1e5: return str(int(v))
+	var i := 0; var u := ["", "K", "M", "B", "T"]
+	while absf(v) >= 1000.0 and i < 4: v /= 1000.0; i += 1
+	if absf(v) >= 1e5: var e := int(floorf(log(absf(v)) / log(10.0))); return "%.2fe%d" % [v / pow(10.0, e), e + 12]
+	return ("%.0f" if absf(v) >= 100.0 else ("%.1f" if absf(v) >= 10.0 else "%.2f")) % v + u[i]
+
+static func grown(c: CanvasItem, r: Rect2, word: String) -> void:
+	## On top of a module that is no longer as it was found: how often it was upgraded, and a dot for everything merged into it.
+	if word == "" or not ("+" in word or "~" in word): return
+	var m := Mods.get_mod(word); if m.is_empty(): return
+	if m.up > 0: var t := "+%d" % m.up; var w := width(t, 11, "num") + 7.0; box(c, Rect2(r.position - Vector2(3, 3), Vector2(w, 16)), MINT, INK, 2, 5); text(c, r.position + Vector2(w * 0.5 - 3.0, 9), t, 11, INK, "num", 1)
+	for i in mini(m.own_ids.size(), 6): var p := Vector2(r.position.x + 6 + i * 7.5, r.end.y - 4); c.draw_circle(p, 4.6, INK, true, -1, true); c.draw_circle(p, 3.1, RARITY(m.own_ids[i]), true, -1, true)
+static func RARITY(id: String) -> Color: return Mods.RARITY_COLOR[Mods.get_mod(id).rar]
+
 static func tile(c: CanvasItem, r: Rect2, id: String, hot := 0.0, dim := 1.0) -> void:
 	var rad := int(r.size.x * 0.2)
 	if id == "":

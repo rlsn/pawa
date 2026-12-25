@@ -176,15 +176,15 @@ func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int
 		var d := Mods.at(e[0]); var way := [e[0], n % maxi(form.size(), 1)]; var k: int = gone.get(way, 0); gone[way] = k + 1; var of: int = put.get(way, 1) if d.n == 1 else 1
 		var dr := dir
 		if not form.is_empty(): dr = dr.rotated(up, deg_to_rad(form[n % form.size()]))
-		var sp := deg_to_rad(clampf(d.sp + m.get("spread", 0.0) + c.spread, 0.0, 90.0))
+		var sp := deg_to_rad(clampf(d.sp + m.get("spread", 0.0) + d.get("own", {}).get("spread", 0.0) + c.spread, 0.0, 90.0))
 		if sp > 0.0:
 			var ax := dr.cross(up).normalized()
 			dr = dr.rotated(ax, rng.randf_range(-sp, sp) * 0.5).rotated(up, rng.randf_range(-sp, sp) * 0.5).normalized()
-		n += 1; var mw := m
+		n += 1; var mw := Mods.with_own(m, d)
 		if e.size() > 5:      # it stands for several
-			mw = m.duplicate()
+			mw = mw.duplicate()
 			if d.kind == "again": mw["times"] = e[5]
-			else: mw["dmul"] = m.get("dmul", 1.0) * e[5]
+			else: mw["dmul"] = mw.get("dmul", 1.0) * e[5]
 		if lossy:      # everybody rolls the same dice, so it goes missing on every screen
 			var luck := rng.randf()
 			if luck < 0.18: Fx.shell(origin + dr * 1.5, 0.6, Color("ff3d9a"), 0.25); Fx.number(origin + dr * 2.0, 0, Color("3dd8f5"), false, "404"); continue
@@ -673,13 +673,17 @@ func _strike(p: Proj, e: Node3D, dir: Vector3, at: Vector3, mult := 1.0, fx := t
 	if p.fl & Mods.F_COPY and p.depth % STAGE < 8 and p.d.type != Mods.T.STATIC: _copy(p, e, at)
 	var links := p.chain + (1 if p.el & Mods.ZAP and e.st & Mods.WET else 0)
 	if links > 0:
-		var seen := {e.eid: true}; var from: Vector3 = e.center(); var top := p.chain + 6; var k := 0
+		var from: Vector3 = e.center(); var top := p.chain + 6; var k := 0; var left := []      # who is still to be hit, looked up once
+		for q in Enemies.I.list: if not q.dead and q != e: left.append([q.center(), q])
 		while k < links:      # every wet one passes a shock on to one more
-			k += 1; var t := nearest(from, 13.0, 0, seen)
-			if t == null: break
+			k += 1; var bd := 13.0; var bi := -1
+			for i in left.size(): var gap: float = left[i][0].distance_to(from) - left[i][1].rad; if gap < bd: bd = gap; bi = i
+			if bi < 0: break
+			var t: Enemy = left[bi][1]; left.remove_at(bi)
+			if t.dead: k -= 1; continue
 			if p.el & Mods.ZAP and t.st & Mods.WET: links = mini(links + 1, top)
-			Fx.bolt(from, t.center(), p.col, 0.22)
-			_damage(p, t, p.dmg * 0.6, Vector3.ZERO, t.center()); seen[t.eid] = true; from = t.center()
+			if k <= 8: Fx.bolt(from, t.center(), p.col, 0.22)      # a long chain is drawn as far as anybody can follow, and hits to its end
+			_damage(p, t, p.dmg * 0.6, Vector3.ZERO, t.center()); from = t.center()
 	_damage(p, e, p.dmg * mult, dir * p.kb, at)
 
 func _damage(p: Proj, e: Node3D, dmg: float, kb: Vector3, at: Vector3) -> void:

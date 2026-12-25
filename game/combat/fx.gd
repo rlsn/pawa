@@ -147,4 +147,4 @@ static func damage(id: int, pos: Vector3, amt: float, col: Color, crit: bool) ->
 	number(pos, amt, col, crit); if not crit: I.numbers[-1]["id"] = id; I.numbers[-1]["sum"] = amt
 static func number(pos: Vector3, amt: float, col: Color, big := false, txt := "") -> void:
 	if I.numbers.size() > 70: I.numbers.pop_front()
-	I.numbers.append({"p": pos + Vector3(randf_range(-0.4, 0.4), randf_range(0.0, 0.5), randf_range(-0.4, 0.4)), "s": txt if txt != "" else str(maxi(roundi(amt), 1)), "c": col, "big": big, "word": txt != "" and amt <= 0.0, "t": 0.0, "life": 0.95 if big else 0.7, "dx": randf_range(-26, 26)})
+	I.numbers.append({"p": pos + Vector3(randf_range(-0.4, 0.4), randf_range(0.0, 0.5), randf_range(-0.4, 0.4)), "s": txt if txt != "" else Kit.num(maxf(roundf(amt), 1.0)), "c": col, "big": big, "word": txt != "" and amt <= 0.0, "t": 0.0, "life": 0.95 if big else 0.7, "dx": randf_range(-26, 26)})

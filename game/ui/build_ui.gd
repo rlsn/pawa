@@ -69,7 +69,7 @@ func _draw() -> void:
 	draw_rect(D, Color(Kit.INK, 0.8)); draw_rect(Rect2(D.position, Vector2(4, S.y)), Kit.HOT); areas.append([D, "dock", 0])
 	var tw := Kit.text(self, Vector2(x + 6, 35), Loc.t("Powers"), 28, Color.WHITE, "head"); var ct := Loc.t("Close"); var cx := D.end.x - 20.0 - Kit.width(ct, 15, "bold")
 	var ek := Game.key_name("build"); cx -= maxf(Kit.width(ek, 15, "num") - 12.0, 0.0); Kit.text(self, Vector2(D.end.x - 20.0, 31), ct, 15, Color.WHITE, "bold", 2); Kit.key(self, Vector2(cx - 34, 26), ek); areas.append([Rect2(cx - 38, 6, D.end.x - cx + 30, 38), "close", 0])
-	var gt := str(Game.gold); Kit.text(self, Vector2(cx - 58, 33), gt, 21, Kit.SUN, "num", 2); draw_texture_rect(Icons.tex("coin"), Rect2(cx - 86 - Kit.width(gt, 21, "num"), 15, 22, 22), false)
+	var gt := Kit.num(Game.gold); Kit.text(self, Vector2(cx - 58, 33), gt, 21, Kit.SUN, "num", 2); draw_texture_rect(Icons.tex("coin"), Rect2(cx - 86 - Kit.width(gt, 21, "num"), 15, 22, 22), false)
 	var wx := x + tw + 24.0; var wend := cx - 102.0 - Kit.width(gt, 21, "num"); wx += _weather(Vector2(wx, 6), wend - wx) + 10.0
 	if calm:
 		var st := Loc.t("Paused"); var stw := minf(Kit.width(st, 14, "bold"), wend - wx - 40.0)
@@ -135,7 +135,7 @@ func _friends(dock: float) -> void:
 		var pot: Dictionary = ps[i].pot; var rc: Color = Mods.RARITY_COLOR[clampi(int(pot.rar), 0, 5)]; var q := Rect2(r.position.x + 24, y, 40, 40); var on := _hot(q) and drag.is_empty(); Kit.box(self, q, Color("241a52"), Kit.q(rc.lerp(Color.WHITE, 0.7 if on else 0.0)), 2, 10); draw_texture_rect(Icons.tex(Icons.pot(pot)), q.grow(-5), false); if on: tip = {"pot": pot, "by": r}
 		Kit.key(self, q.position + Vector2(-9, 4), "LMB" if i == 0 else "RMB"); Kit.text(self, Vector2(q.end.x + 12, y + 18), Loc.pot(str(pot.name)), 17, rc.lightened(0.15), "head", 0, w - 100); Kit.text(self, Vector2(q.end.x + 12, y + 36), "%s %d   %s %d   %s %s" % [Loc.t("Slots"), pot.cap, Loc.t("Mana"), pot.mana, Loc.t("Recharge"), ps[i].rech], 12, Kit.DIM, "bold", 0, w - 100); y += 48
 		var sl: Array = ps[i].slots
-		for k in sl.size(): var t := Rect2(r.position.x + 24 + (k % per) * 45.0, y + int(k / float(per)) * 45.0, 40, 40); var o: bool = sl[k] != "" and _hot(t) and drag.is_empty(); Kit.tile(self, t, sl[k], 1.0 if o else 0.0); if o: tip = {"id": sl[k], "by": r}
+		for k in sl.size(): var t := Rect2(r.position.x + 24 + (k % per) * 45.0, y + int(k / float(per)) * 45.0, 40, 40); var o: bool = sl[k] != "" and _hot(t) and drag.is_empty(); Kit.tile(self, t, sl[k], 1.0 if o else 0.0); Kit.grown(self, t, ps[i].get("grow", {}).get(sl[k], "")); if o: tip = {"id": sl[k], "by": r, "word": ps[i].get("grow", {}).get(sl[k], sl[k])}
 		y += ceili(maxi(sl.size(), 1) / float(per)) * 45.0 + 14.0
 	if ps.is_empty(): Kit.text(self, r.position + Vector2(24, 60), Loc.t("Nothing to see yet."), 14, Kit.DIM, "bold")
 	if pk.is_empty(): return
@@ -192,7 +192,7 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 		var q := Rect2(Vector2(x0 + k * (sz + gapx), y0), Vector2(sz, sz)); var h := _hot(q); var car := drag.has("id") and _carrying(); var src: bool = drag.get("from", []) == [i, k]; var id: String = pw.slots[k]
 		var hv := _hv("s%d_%d" % [i, k], h and (car or id != "")); if car and id == "": hv = maxf(hv, 0.35 + 0.15 * sin(open_t * 7.0))
 		var out: bool = not peek.is_empty() and k >= int(peek.cap) and id != "" and (inside if drag.has("pot") else i == focus) and not is_same(peek, pot)
-		Kit.tile(self, q, id, hv, 0.3 if (src and car) or out else 1.0); areas.append([q, "slot", [i, k]])
+		Kit.tile(self, q, id, hv, 0.3 if (src and car) or out else 1.0); Kit.grown(self, q, Game.grow.get(id, "")); areas.append([q, "slot", [i, k]])
 		if out: Kit.box(self, q.grow(2), Color(0, 0, 0, 0), Kit.RED, 3, 10); draw_line(q.position + Vector2(8, 8), q.end - Vector2(8, 8), Kit.RED, 4.0, true)
 		if id == "": Kit.text(self, q.get_center() + Vector2(0, 5), str(k + 1), 14, Color(1, 1, 1, 0.28), "num", 1)
 		elif h and drag.is_empty(): tip = {"id": id, "at": [i, k]} if not hide else {"id": id}
@@ -216,7 +216,7 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 		var g: Dictionary = pv[shown]; var c: Color = Kit.LINES[shown % 5]; var more := _lanes(g); var gap := clampf((ry + room - ly - 2.0) / maxf(more, 1), 3.0, 7.0)
 		if shown > 0 and ly + more * gap > ry + room: break      # branches take the room of the casts below
 		var hi := _route(g, c, ly, gap, cx)
-		if hi >= 0 and g.est.dmg > 0.5: var t := str(int(g.est.dmg)); Kit.text(self, Vector2(minf(cx.call(hi) + 15, r.end.x - 5 - Kit.width(t, 13, "num")), ly + 5), t, 13, c, "num")
+		if hi >= 0 and g.est.dmg > 0.5: var t := Kit.num(g.est.dmg); Kit.text(self, Vector2(minf(cx.call(hi) + 15, r.end.x - 5 - Kit.width(t, 13, "num")), ly + 5), t, 13, c, "num")
 		for q in g.fan: if q[3]:      # how often, on the module itself
 			var t := "×%d" % q[2]; var w := Kit.width(t, 13, "num") + 8.0; var at := Vector2(cx.call(q[1][0]) + sz * 0.5 + 3.0 - w, y0 + sz - 14.0); Kit.box(self, Rect2(at, Vector2(w, 17)), Kit.q(Kit.INK), Kit.q(c), 2, 6); Kit.text(self, at + Vector2(w * 0.5, 13), t, 13, Color.WHITE, "num", 1)
 		ly += gy + more * gap; shown += 1
@@ -317,6 +317,7 @@ func _shelf(r: Rect2) -> void:
 		if edge < -sz * 0.3: continue
 		if filter >= CORES: _practice_tile(q, ids[k], clampf(1.0 + edge / (sz * 0.5), 0.0, 1.0), edge > -12.0); continue
 		var id: String = ids[k]; var h := _hot(q) and drag.is_empty() and edge > -12.0; Kit.tile(self, q, id, _hv("i" + id, h), clampf(1.0 + edge / (sz * 0.5), 0.0, 1.0)); if edge < -12.0: continue
+		Kit.grown(self, q, Game.grow.get(id, ""))
 		areas.append([q, "inv", id])
 		if coach_wants(id): Kit.box(self, q.grow(3), Color(0, 0, 0, 0), Color(Kit.SUN, 0.6 + 0.4 * sin(open_t * 6.0)), 3, 11)
 		if Game.inv[id] > 1: Kit.box(self, Rect2(q.end - Vector2(20, 17), Vector2(22, 19)), Kit.INK, Color(0, 0, 0, 0), 0, 6); Kit.text(self, q.end - Vector2(9, 3), str(Game.inv[id]), 13, Color.WHITE, "num", 1)
@@ -344,7 +345,11 @@ func _shelf(r: Rect2) -> void:
 		Kit.core(self, q, p); areas.append([q, "pot", k]); if h: tip = {"pot": p, "bag": true}
 	var uq := Rect2(r.end.x - 12 - 128, r.end.y - 40, 128, 30); var can := can_undo(); var uh := _hv("undo", _hot(uq) and can); Kit.box(self, uq, Color(1, 1, 1, 0.06 + 0.16 * uh if can else 0.03), Kit.q(Color(1, 1, 1, 0.3 + 0.6 * uh if can else 0.1)), 2, 8); areas.append([uq, "undo", 0])
 	var uk := Kit.key(self, uq.position + Vector2(8, 15), "Z", 1.0 if can else 0.3, 13); Kit.text(self, Vector2(uq.position.x + uk + 16, uq.position.y + 20), Loc.t("Undo"), 14, Color(1, 1, 1, 1.0 if can else 0.35), "bold", 0, 128 - uk - 24)
-	var sq := Rect2(r.position.x + 12, r.end.y - 40, r.size.x - 24 - 136, 30); var car := _carrying(); var sh := _hv("scrap", _hot(sq)); Kit.box(self, sq, Kit.q(Color(Kit.RED, 0.12 + 0.35 * sh + (0.12 if car else 0.0))), Kit.q(Color(Kit.RED, 0.4 + 0.6 * sh)), 2, 8); areas.append([sq, "scrap", 0])
+	var gr := 176.0 if Game.can_grow() else 0.0; var car := _carrying()
+	if gr > 0.0:      # drop a module here, or point at one and press U
+		var gq := Rect2(r.position.x + 12, r.end.y - 40, gr - 8, 30); var gid: String = drag.get("id", "") if car else _pointed(); var gc := Game.up_cost(gid) if gid != "" else 0; var ok := gid != "" and Game.gold >= gc; var gh := _hv("grow", _hot(gq)); areas.append([gq, "grow", 0])
+		Kit.box(self, gq, Kit.q(Color(Kit.MINT, 0.12 + 0.35 * gh + (0.14 if ok else 0.0))), Kit.q(Color(Kit.MINT, 0.4 + 0.6 * gh)), 2, 8); var gk := Kit.key(self, gq.position + Vector2(8, 15), "U", 1.0 if ok else 0.4, 13); Kit.text(self, Vector2(gq.position.x + gk + 15, gq.position.y + 20), Loc.f("Upgrade: {0}", [Kit.num(gc)]) if gid != "" else Loc.t("Upgrade"), 14, Kit.RED if gid != "" and not ok else Color.WHITE, "bold", 0, gq.size.x - gk - 20)
+	var sq := Rect2(r.position.x + 12 + gr, r.end.y - 40, r.size.x - 24 - 136 - gr, 30); var sh := _hv("scrap", _hot(sq)); Kit.box(self, sq, Kit.q(Color(Kit.RED, 0.12 + 0.35 * sh + (0.12 if car else 0.0))), Kit.q(Color(Kit.RED, 0.4 + 0.6 * sh)), 2, 8); areas.append([sq, "scrap", 0])
 	var v := 0
 	if car: v = int(Game.price(drag.id) * 0.3) if drag.has("id") else int(Game.pot_price(drag.pot) * 0.3)
 	Kit.text(self, sq.get_center() + Vector2(0, 5), Loc.f("Drop here to scrap for {0} coins", [v]) if car else (Loc.f("Scrap {0} extra copies for {1} coins", _extra()) if _extra()[0] > 0 else Loc.t("No copies beyond two")), 14, Color(1, 1, 1, 1.0 if car or _extra()[0] > 0 else 0.45), "bold", 1, sq.size.x - 24)
@@ -372,13 +377,13 @@ static func mod_rows(id: String) -> Array:
 	if m.type != Mods.T.PASSIVE: ls.append(["Mana", str(m.mana) if m.mana >= 0 else "+%d" % -m.mana])
 	else: ls.append(["Always on", Loc.t("both hands add up")])
 	if m.has("m") and m.m.has("rec"): ls.append(["Recoil", Loc.f("{0} m/s", ["%+d" % m.m.rec])])
-	if m.type == Mods.T.MOD and m.m.get("dmg", 0.0) != 0.0: ls.append(["Damage", "%+d" % m.m.dmg, signf(m.m.dmg)])
+	if m.type == Mods.T.MOD and m.m.get("dmg", 0.0) != 0.0: ls.append(["Damage", ("+" if m.m.dmg > 0.0 else "") + Kit.num(m.m.dmg), signf(m.m.dmg)])
 	if m.type == Mods.T.MOD and m.m.has("smul"): ls.append(["Speed", "× %s" % str(snappedf(m.m.smul, 0.01))])
 	if m.type == Mods.T.MOD and m.m.has("crit"): ls.append(["Crit chance", "+%d%%" % roundi(m.m.crit * 100)])
 	if Mods.is_shot(m):
-		if m.d > 0: ls.append(["Damage", ("%d × %d" % [m.get("hits", m.n), m.d]) if m.get("hits", m.n) > 1 else str(int(m.d))])
+		if m.d > 0: ls.append(["Damage", ("%d × %d" % [m.get("hits", m.n), int(m.d)]) if m.get("hits", m.n) > 1 else Kit.num(m.d)])
 		if m.share < 1.0: ls.append(["Added damage", Loc.f("{0} each time", ["%d%%" % roundi(m.share * 100)])])
-		if m.x > 0: ls.append(["Blast", Loc.f("{0} within {1} m", [int(m.xd), "%.1f" % m.x])])
+		if m.x > 0: ls.append(["Blast", Loc.f("{0} within {1} m", [Kit.num(m.xd), "%.1f" % m.x])])
 		if m.e != 0: for b in Mods.ELEM_NAME: if m.e & b: ls.append(["Element", Loc.t(Mods.ELEM_NAME[b])])
 		if m.has("reach"): ls.append(["Reach", Loc.f("{0} m", ["%.1f" % (m.reach if m.kind != "lunge" else 9.0)])])
 		elif m.type == Mods.T.PROJ and not m.get("hidden", false): ls.append(["Recoil", Loc.f("{0} m/s", ["%.1f" % m.rc])])
@@ -448,7 +453,10 @@ func _tooltip(S: Vector2, dock: float) -> void:
 	if tip.has("pot"): _pot_tip(S, dock, tip.pot); return
 	if tip.has("perks"): _rest_tip(dock); return
 	if tip.has("wx"): _wx_tip(dock); return
-	var m := Mods.get_mod(tip.id); var ls := mod_rows(tip.id)
+	var word: String = tip.get("word", Game.grow.get(tip.id, tip.id)); var m := Mods.get_mod(word); var ls := mod_rows(word)
+	if m.get("up", 0) > 0: ls.push_front(["Upgrades", "+%d  (+%d%%)" % [m.up, roundi(m.up * Mods.UP * 100)], 1.0])
+	if not m.get("own_ids", []).is_empty(): ls.push_front(["Built in", ", ".join(m.own_ids.map(func(k): return Loc.t(Mods.get_mod(k).name)))])
+	if Game.can_grow() and not tip.has("by"): ls.append(["Next upgrade", Loc.f("{0} coins", [Kit.num(Game.up_cost(tip.id))])])
 	if Game.settings.explain: ls.append(["Scrap value", str(int(Game.price(tip.id) * 0.3))])
 	else: ls = ls.filter(func(l): return l[0] != "Recoil")      # the small print comes with the details
 	var w := 330.0; var desc := Loc.t(m.desc); var dh := Kit.wrap_h(desc, w - 44, 17, "body"); var card: Dictionary = Why.look(Game.powers[tip.at[0]]).get(tip.at[1], {}) if tip.has("at") else {}; var ch := WhyUi.card_h(Game.powers[tip.at[0]], card, w - 44) if not card.is_empty() else 0.0; var h := 100 + dh + ch + ls.size() * 25 + 14
@@ -486,7 +494,7 @@ func _pot_tip(S: Vector2, dock: float, p: Dictionary) -> void:
 	var w := 452.0; var desc := Loc.t("Shuffles its modules: they fire in random order.") if p.shuffle else Loc.t("Fires its modules in order."); var dh := Kit.wrap_h(desc, w - 44, 17, "body")
 	var fit := [_fit(0, p), _fit(1, p)]; var spill: int = maxi(fit[0][1].size() if not is_same(mine[0], p) else 0, fit[1][1].size() if not is_same(mine[1], p) else 0); var sh := 28 + (24 + 26 * ceili(spill / 2.0) if spill else 0)
 	var h := 138 + dh + POT_ROWS.size() * 26 + ex.size() * 25 + 10 + sh; var col: Color = Mods.RARITY_COLOR[p.rar]; var o := _tip_at(w, h, dock)
-	_tip_box(o, w, h, Icons.pot(p), Loc.pot(p.name), col, [[Loc.t(Mods.RARITY_NAME[p.rar]), col], [Loc.t("Potential"), Kit.VIO]], desc)
+	_tip_box(o, w, h, Icons.pot(p), Loc.pot(p.name) + (" +%d" % p.up if p.get("up", 0) > 0 else ""), col, [[Loc.t(Mods.RARITY_NAME[p.rar]), col], [Loc.t("Potential"), Kit.VIO]], desc)
 	var cx := [o.x + 218, o.x + 298, o.x + 366, o.x + w - 22]; var y := o.y + 112 + dh
 	if not base.is_empty(): Kit.text(self, Vector2(cx[1], y), Loc.t("vs. type"), 13, Kit.DIM, "bold", 2, 76)
 	for i in 2:
@@ -604,7 +612,7 @@ func undo() -> void:
 	Sfx.play("slot", -5.0, 0.75); Game.touch()
 
 # ------------------------------------------------------------------ input
-const NAV := ["slot", "potslot", "inv", "pot", "filter", "scrap", "undo", "close", "throw", "answer", "core", "perk", "mine", "target", "sweep", "pack", "immortal", "why", "whypage"]
+const NAV := ["slot", "potslot", "inv", "pot", "filter", "scrap", "grow", "undo", "close", "throw", "answer", "core", "perk", "mine", "target", "sweep", "pack", "immortal", "why", "whypage"]
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not visible or not e.pressed or Game.act_of(e) != "": return
@@ -612,10 +620,19 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if d != Vector2.ZERO: _nav(d)
 	elif e.echo: return
 	elif e.physical_keycode == KEY_Z: undo()
+	elif e.physical_keycode == KEY_U and Game.can_grow(): _improve(_pointed())
 	elif e.physical_keycode == KEY_H: _toggle_why(focus)
 	elif e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]: _enter()
 	else: return
 	still = 0.0; get_viewport().set_input_as_handled()
+
+func _pointed() -> String:      # the module under the mouse
+	var a := _at(mouse); if a.is_empty(): return ""
+	return a[2] if a[1] == "inv" else (Game.powers[a[2][0]].slots[a[2][1]] if a[1] == "slot" else "")
+func _improve(id: String) -> void:
+	if id == "": return
+	if not Game.upgrade(id): Sfx.play("deny", -6.0); return
+	Fx.sparks(Game.player.center(), Kit.MINT, 14, 6.0)
 
 func _nav(d: Vector2) -> void:
 	kb = true; var cur := _at(mouse); var from: Vector2 = cur[0].get_center() if not cur.is_empty() and cur[1] in NAV else mouse; var best := {}
@@ -703,6 +720,7 @@ func _up(a: Array) -> void:
 		if _swapping(): swap()
 		drag = {}; _keep(b); return
 	if mouse.distance_to(press) < 6.0: _quick(); _keep(b); return
+	if k == "grow" and drag.has("id"): var up: String = drag.id; drag = {}; _improve(up); return
 	if drag.has("pot"): 
 		if k in ["potslot", "panel", "head", "slot"]: equip_pot(a[2] if k != "slot" else a[2][0], drag.k)
 		elif drag.k < 0: pass          # practice potentials come from nowhere and go back there

@@ -73,19 +73,19 @@ var woken := false
 var watched := false
 var restored := false          # has died once already, see Weather "backup"
 
-## How much more health things have, by level counted from 0. What players can build grows by multiplying, so this does too:
-## tools/balance.gd plays whole runs to find out how fast. Whatever hurts monsters but is not somebody's own shot (perks,
+## How much more health things have, by level counted from 0, see Floors. Whatever hurts monsters but is not somebody's own shot (perks,
 ## barrels, burning oil, the weather) is multiplied by it as well, so it is worth the same everywhere.
-static func ramp(lv: float) -> float: lv = clampf(lv, 0.0, 11.0); return (1.0 + 0.35 * lv) * pow(1.28, lv)
+static func ramp(lv: float) -> float: return Floors.ramp(lv)
 
 func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> void:
 	eid = id; type = t; level = lv; elite = el; deck = dk; home = p
-	def = EnemyDB.E[t]
-	var sc := 1.0 + (0.28 if el >= 0 else 0.0)
+	def = Floors.dress(EnemyDB.E[t]) if t != "dummy" else EnemyDB.E[t]
+	var bit := lv < -1.7; if bit: lv = -1.6 - lv      # what splits upstairs leaves pieces of its own level
+	var sc := (1.0 + (0.28 if el >= 0 else 0.0)) * (0.7 if bit else 1.0)
 	rad = def.r * sc; half = maxf(def.h, 0.05) * sc; flying = def.ai == "fly"
 	party = Enemies.I.party_in
-	tough = ramp(lv); maxhp = def.hp * EnemyDB.heft("hp", t, lv, p) * tough * (3.2 if el >= 0 else 1.0) * crowd(party) * Asc.hp(false); hp = maxhp
-	dm = 0.85 * (1.0 + 0.24 * lv) * (1.25 if el >= 0 else 1.0) * Asc.dmg()
+	tough = ramp(lv); maxhp = def.hp * EnemyDB.heft("hp", t, lv, p) * tough * (3.2 if el >= 0 else 1.0) * crowd(party) * Asc.hp(false) * Floors.hp() * (0.3 if bit else 1.0); hp = maxhp
+	dm = 0.85 * (1.0 + 0.24 * lv) * (1.25 if el >= 0 else 1.0) * Asc.dmg() * Floors.dmg() * (0.6 if bit else 1.0)
 	if not boss: dm *= lerpf(0.6, 1.0, clampf(lv / 1.5, 0.0, 1.0))   # the starter area forgives
 	position = p; net_pos = p; last_pos = p
 	var r: Array = def.rig

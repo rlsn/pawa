@@ -303,7 +303,7 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	var pr := [i, tree, mz, dir, randi(), Game.dmg_mult(), 1.3 if k == "speed" else 1.0, 1.25 if k == "size" else 1.0, pw.pot.spread + Weather.K[Weather.I.here].get("spread", 0.0), Game.stat("crit") + (0.12 if k == "crit" else 0.0)]
 	send(pr, af); fx.shot(tree, pr, af); _recoil(tree, dir)
 	rig.arm["l" if i == 0 else "r"] = 1.0; Melee.wield(rig, i, tree)
-	var el: int = tree[1][0][0]
+	var el = tree[1][0][0]
 	var d := Mods.at(el)
 	var heavy: float = clampf((d.d + d.xd) / 60.0, 0.1, 1.2)
 	kick += 0.006 + heavy * 0.018
@@ -465,6 +465,10 @@ func respawn() -> void:
 	global_position = Realms.entry(hid) if hid > 0 else _camp(); if hid > 0: Realms.I.air = 1.0
 	_get_up(1.0); iframe = 3.0
 	for p in Game.powers: p.mana = p.pot.mana
+
+func arrive() -> void:
+	## Out of the lift, on another floor.
+	fell_in = 0; global_position = spawn_point; velocity = Vector3.ZERO; dash_t = 0.0; Realms.I.air = 1.0; _get_up(1.0); iframe = 4.0
 
 func _camp() -> Vector3:      # the nearest station you know
 	var best := spawn_point; var bd := 1e9

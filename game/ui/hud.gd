@@ -207,15 +207,19 @@ func _down(S: Vector2, p: Player) -> void:
 # ------------------------------------------------------------------ the world
 func _corner(S: Vector2) -> void:
 	_weather(S)
-	var cx := S.x - 122; var gt := "%d" % int(gold_show); var sz := int(30 + gold_pop * 7); var w := Kit.width(gt, sz, "num")
+	var cx := S.x - 122; var gt := Kit.num(gold_show); var sz := int(30 + gold_pop * 7); var w := Kit.width(gt, sz, "num")
 	Kit.text(self, Vector2(S.x - 238, 60), gt, sz, Kit.SUN, "num", 2, 0.0, 8); draw_texture_rect(Icons.tex("coin"), Rect2(S.x - 238 - w - 40, 34, 32, 32), false)
 	var y := 250.0; var fa := smoothstep(0.0, 0.3, fell_t) * smoothstep(6.0, 5.4, fell_t)
 	if fa > 0.0:      # how far you are, when it changes. The map always has it
 		var x0 := cx - 80; var nb := Geo.ARENAS.size(); draw_line(Vector2(x0, y - 8), Vector2(x0 + 160, y - 8), Color(Kit.INK, fa), 11.0, true); draw_line(Vector2(x0, y - 8), Vector2(x0 + 160, y - 8), Color(1, 1, 1, 0.55 * fa), 5.0, true)
 		for i in nb: var dn: bool = Game.bosses_down.has(Geo.ARENAS[i].boss); Kit.stop(self, Vector2(x0 + i * 160.0 / (nb - 1), y - 8), 5.5, Color(Kit.SUN if dn else Kit.RED, fa), fa if dn else 0.0)
-		Kit.text(self, Vector2(cx, y + 24), Loc.f("World bosses {0} / {1}", [Game.tier(), nb]), 15, Color(1, 1, 1, fa), "bold", 1, 220, 5); y += 48.0
+		Kit.text(self, Vector2(cx, y + 24), Loc.f("World bosses {0} / {1}", [Game.tier(), nb]) if Floors.n <= 1 else Loc.f("Bosses {0} / {1}", [mini(Game.tier(), Floors.OPEN + 1), Floors.OPEN + 1]), 15, Color(1, 1, 1, fa), "bold", 1, 220, 5); y += 48.0
 	if Net.retrying(): Kit.text(self, Vector2(cx, y), Loc.f("Trying to get back into room {0}", [Net.last.room]), 14, Kit.SUN, "bold", 1, 220, 5); y += 20.0
 	if Net.online: Kit.text(self, Vector2(cx, y), Loc.f("Room {0}", [Net.room]), 17, Kit.SUN, "num", 1, 220, 5); Kit.text(self, Vector2(cx, y + 19), Loc.t("Connection is shaky") if Net.shaky() else "%d ms" % Net.ping_ms, 14, Color(1, 1, 1, 0.85), "bold", 1, 0.0, 4); y += 40.0
+	if Floors.n > 1:      # which floor, and its rules as pictures. The map says what they mean
+		Kit.text(self, Vector2(cx, y), Loc.f("Floor {0}", [Floors.n]), 18, Kit.SUN, "head", 1, 220, 5); var rn := Floors.rules.size()
+		for i in rn: var rc := Vector2(cx + (i - (rn - 1) * 0.5) * 30.0, y + 21); draw_circle(rc, 13, Color(Kit.INK, 0.85), true, -1, true); draw_texture_rect(Icons.tex(Floors.RULES[Floors.rules[i]][2]), Rect2(rc - Vector2(9, 9), Vector2(18, 18)), false)
+		y += 54.0
 	if Game.asc > 0: Kit.text(self, Vector2(cx, y), Loc.f("Ascension {0}", [Game.asc]), 15, Asc.color(Game.asc), "bold", 1, 220, 5)
 
 func _weather(S: Vector2) -> void:
@@ -303,14 +307,14 @@ func _station_sign(S: Vector2) -> void:
 	var w := maxf(maxf(Kit.width(t, 42, "head"), Kit.width(s, 17, "bold")) + 110.0, 380.0); var r := Rect2(S.x * 0.5 - w * 0.5, 92.0 - (1.0 - smoothstep(0.0, 0.35, biome_t)) * 40.0, w, 118)
 	Kit.box(self, Rect2(r.position + Vector2(0, 5), r.size), Kit.q(Color(Kit.INK, 0.6 * a)), Color(0, 0, 0, 0), 0, 10); Kit.box(self, r, Kit.q(Color(1, 1, 1, a)), Color(0, 0, 0, 0), 0, 10)
 	Kit.text(self, Vector2(S.x * 0.5, r.position.y + 48), t, 42, Color(Kit.INK, a), "head", 1)
-	draw_rect(Rect2(r.position + Vector2(0, 62), Vector2(w, 14)), Color(col, a)); var lt := Loc.f("Level {0}", [Geo.LEVEL[biome] + 1]); var lw := Kit.width(lt, 17, "bold") + 30.0; Kit.box(self, Rect2(S.x * 0.5 - lw * 0.5, r.position.y + 55, lw, 28), Kit.q(Color(Kit.INK, a)), Color(0, 0, 0, 0), 0, 14); Kit.text(self, Vector2(S.x * 0.5, r.position.y + 75), lt, 17, Color(1, 1, 1, a), "bold", 1)
+	draw_rect(Rect2(r.position + Vector2(0, 62), Vector2(w, 14)), Color(col, a)); var lt := Loc.f("Level {0}", [Floors.lv(biome) + 1]); var lw := Kit.width(lt, 17, "bold") + 30.0; Kit.box(self, Rect2(S.x * 0.5 - lw * 0.5, r.position.y + 55, lw, 28), Kit.q(Color(Kit.INK, a)), Color(0, 0, 0, 0), 0, 14); Kit.text(self, Vector2(S.x * 0.5, r.position.y + 75), lt, 17, Color(1, 1, 1, a), "bold", 1)
 	Kit.text(self, Vector2(S.x * 0.5, r.position.y + 106), s, 17, Color(Kit.INK, 0.78 * a), "bold", 1)
 
 func _practice() -> void:
 	## What the build really does, measured on whatever you are hitting.
 	var y := 34.0 if Game.boss == null or not Game.ui_open else 130.0; var want := Game.expected(); var why: String = Loc.t(GAP[Game.gap()]) if Game.gap() != "" else ""; var h := 82.0 + (Kit.wrap_h(why, 256, 14, "bold") + 4.0 if why != "" else 0.0); var dot := Loc.f("Burning and poison: +{0} a second, in neither number", [roundi(Game.dot_now)]) if Game.dot_now > 0.5 else ""; if dot != "": h += 20.0
 	Kit.plate(self, Rect2(36, y, 300, h), Kit.VIO); Kit.text(self, Vector2(62, y + 22), Loc.t("Practice room") + ("  ·  " + Loc.t("Group of five") if Game.in_group() else ""), 14, Kit.VIO.lightened(0.4), "bold", 0, 190); Kit.text(self, Vector2(322, y + 22), Loc.f("Best {0}", [int(Game.dps_best)]), 14, Kit.DIM, "bold", 2, 80)
-	Kit.text(self, Vector2(62, y + 54), str(int(Game.dps_now)), 30, Kit.SUN, "num", 0, 120); Kit.text(self, Vector2(62, y + 72), Loc.t("Measured per second"), 13, Color.WHITE, "bold", 0, 124)
+	Kit.text(self, Vector2(62, y + 54), Kit.num(Game.dps_now), 30, Kit.SUN, "num", 0, 120); Kit.text(self, Vector2(62, y + 72), Loc.t("Measured per second"), 13, Color.WHITE, "bold", 0, 124)
 	Kit.text(self, Vector2(196, y + 54), str(roundi(want)) if want >= 0.5 else "-", 30, Color.WHITE, "num", 0, 120); Kit.text(self, Vector2(196, y + 72), Loc.t("Predicted"), 13, Kit.DIM, "bold", 0, 124)
 	if why != "": Kit.wrap(self, Vector2(62, y + 92), why, 256, 14, Color("ffb02e"), "bold")
 	if dot != "": Kit.text(self, Vector2(62, y + h - 8), dot, 14, Color("ff9a3d"), "bold", 0, 256)
@@ -364,9 +368,14 @@ func _party(y: float) -> float:
 		y += 73
 	return y
 
+func arrive() -> void:
+	## A new floor says what is different about it, once.
+	ban = {"t": 0.0, "s": Loc.f("Floor {0}", [Floors.n]), "sub": ", ".join(Floors.rules.map(func(k): return Loc.t(Floors.RULES[k][0]))), "c": Kit.SUN}; fell = -1
+	for k in Floors.rules: Game.toast(Loc.t(Floors.RULES[k][0]), Kit.SUN, Floors.RULES[k][2], Loc.t(Floors.RULES[k][1]))
+
 func _boss_bar(S: Vector2) -> void:
 	var b := Game.boss; var w := clampf(S.x - 620.0, minf(420.0, S.x - 60.0), 760.0); var o := Vector2(S.x * 0.5 - w * 0.5, 64); var col := Color("ff2f55") if b.phase == 1 else Color("ff7a1f")
-	Kit.text(self, Vector2(S.x * 0.5, o.y - 14), Loc.t(Geo.BOSS_NAME[b.type]), 32, Color.WHITE, "head", 1, w, 9)
+	Kit.text(self, Vector2(S.x * 0.5, o.y - 14), b.title(), 32, Color.WHITE, "head", 1, w, 9)
 	Kit.bar(self, Rect2(o, Vector2(w, 20)), boss_lag, Color(1, 1, 1, 0.65), 8.0); Kit.slab(self, Rect2(o, Vector2(w * b.hpf, 20)), col, 8.0); Kit.slab(self, Rect2(o + Vector2(5, 0), Vector2(w * b.hpf, 6)), Color(1, 1, 1, 0.25), 2.0)
 	Kit.stop(self, o + Vector2(w * 0.55 + 4, 10), 8.0, col, 0.0 if b.phase == 1 else 1.0)
 	_states(b, Vector2(o.x + w + 16 + states(b).size() * 12.5, o.y + 22), 22.0)
@@ -379,9 +388,9 @@ func _boss_bar(S: Vector2) -> void:
 
 func _boss_build() -> Array:
 	## The build a boss is casting, or only its own module while it casts none.
-	var b := Game.boss; if b == null or b.deck.size() != 3: return []
+	var b := Game.boss; if b == null or b.deck.size() < 3: return []
 	if b.casting >= 0 and b.casting < 3: return b.deck[b.casting]
-	for d in b.deck: for id in d: if Mods.get_mod(id).get("sig", false): return [id]
+	for d in b.deck.slice(0, 3): for id in d: if Mods.get_mod(id).get("sig", false): return [id]
 	return [b.deck[0][0]]
 
 func _banner(S: Vector2) -> void:

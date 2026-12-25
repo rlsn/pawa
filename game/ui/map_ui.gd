@@ -88,7 +88,7 @@ func _hidden(r: int) -> void:
 	for f in Game.marks: if Geo.where(Game.marks[f].p) == r: _ping(w2.call(Game.marks[f].p))
 	_me(w2.call(Game.player.global_position))
 	var x := o.x + m + 52; var y := o.y + 44.0; var bw := S.x - x - 36.0; Kit.text(self, Vector2(x, y), Loc.t(Geo.BIOME_NAME[b]), 46, Color.WHITE, "head", 0, bw); y += 32
-	Kit.text(self, Vector2(x, y), Loc.f("Level {0}", [Geo.LEVEL[b] + 1]) + "   " + Loc.t(Geo.BIOME_SUB[b]), 17, col.lightened(0.35), "bold", 0, bw); y += 44
+	Kit.text(self, Vector2(x, y), Loc.f("Level {0}", [Floors.lv(b) + 1]) + "   " + Loc.t(Geo.BIOME_SUB[b]), 17, col.lightened(0.35), "bold", 0, bw); y += 44
 	Kit.boss(self, Vector2(x + 13, y), a.boss, 0.93); Kit.text(self, Vector2(x + 40, y + 1), Loc.t(Geo.BOSS_NAME[a.boss]), 20, Color.WHITE, "bold", 0, bw - 42); Kit.text(self, Vector2(x + 40, y + 18), Loc.t("Defeated") if dn else Loc.t(Geo.BOSS_SUB[a.boss]), 14, Kit.SUN if dn else Kit.DIM, "body", 0, bw - 42); y += 56
 	var wk: String = Weather.I.kind[b]; var wd: Dictionary = Weather.K[wk]; draw_circle(Vector2(x + 13, y), 15, Color("2a2440"), true, -1, true); draw_texture_rect(Icons.tex("w_" + wk), Rect2(x + 3, y - 10, 20, 20), false); Kit.text(self, Vector2(x + 40, y + 6), Loc.t(wd.n), 20, wd.c.lightened(0.3), "bold", 0, bw - 42); y += 38
 	y += Kit.wrap(self, Vector2(x, y), Loc.t(wd.d), bw, 16, Color(1, 1, 1, 0.85)) + 24; Kit.wrap(self, Vector2(x, y), Loc.t(Realms.HINT[r]), bw, 16, Kit.SUN)
@@ -147,16 +147,16 @@ func _draw() -> void:
 			if hover == "t%d" % id: tip = {"p": q, "t": Pois.place(d.n), "s": Loc.f("{0} is there: ride to them", [pal]) if pal != "" and travel else (Loc.t("Click to ride") if travel else Loc.t("Ride from any metro station")) if known else Loc.t("Visit this station once to unlock it")}
 		elif d.t == "beacon" and (d.boss == nxt.get("boss", "") or Game.bosses_down.has(d.boss) or fog.known(0, d.p.x, d.p.z)):      # the next one is where you are asked to go
 			var h := hot("b" + d.boss, Rect2(q - Vector2(16, 16), Vector2(32, 32))); Kit.boss(self, q, d.boss, 1.0 + h * 0.2)
-			if hover == "b" + d.boss: tip = {"p": q, "t": Loc.t(Geo.BOSS_NAME[d.boss]), "s": Loc.t("Defeated") if Game.bosses_down.has(d.boss) else (Loc.t("Wakes when all the others have fallen") if Game.boss_locked(d.boss) else Loc.t(Geo.BOSS_SUB[d.boss]))}
+			if hover == "b" + d.boss: tip = {"p": q, "t": Loc.t(Geo.BOSS_NAME[d.boss]), "s": Loc.t("Defeated") if Game.bosses_down.has(d.boss) else ((Loc.t("Wakes when all the others have fallen") if Floors.n <= 1 else Loc.f("Wakes after {0} bosses", [Floors.OPEN])) if Game.boss_locked(d.boss) else Loc.t(Geo.BOSS_SUB[d.boss]))}
 	var put: Array[Rect2] = []
 	for i in Geo.MAIN:
 		var city: bool = i == Geo.B.CITY; var c: Vector2 = Geo.CITY if city else Geo.town(i).p; var q: Vector2 = w2.call(Vector3(c.x, 0, c.y)) + Vector2(0, 34 if not city else 56); if not _seen(q) or not fog.known(0, c.x, c.y): continue
-		var t := Loc.t(Geo.BIOME_NAME[i]); var n := str(Geo.LEVEL[i] + 1); var w := Kit.width(t, 15, "bold") + 44; q.x = clampf(q.x, o.x + w * 0.5 + 4, o.x + m - w * 0.5 - 4)
+		var t := Loc.t(Geo.BIOME_NAME[i]); var n := str(Floors.lv(i) + 1); var w := Kit.width(t, 15, "bold") + 44; q.x = clampf(q.x, o.x + w * 0.5 + 4, o.x + m - w * 0.5 - 4)
 		var box := Rect2(q.x - w * 0.5, q.y - 13, w, 26); if put.any(func(z): return z.intersects(box)): q.y -= 68.0; box.position.y -= 68.0      # above the station instead
 		put.append(box)
 		Kit.box(self, Rect2(q.x - w * 0.5, q.y - 13, w, 26), Color(1, 1, 1, 0.94), Color(0, 0, 0, 0), 0, 8); Kit.box(self, Rect2(q.x - w * 0.5 + 3, q.y - 10, 24, 20), Geo.BIOME_COLOR[i].darkened(0.42), Color(0, 0, 0, 0), 0, 6); Kit.text(self, Vector2(q.x - w * 0.5 + 15, q.y + 5), n, 14, Color.WHITE, "num", 1); Kit.text(self, q + Vector2(13, 5), t, 15, Kit.INK, "bold", 1)
 		var wk: String = Weather.I.kind[i]; var wd: Dictionary = Weather.K[wk]; var wc := Vector2(q.x + w * 0.5 + 8, q.y); draw_circle(wc, 14, Kit.INK, true, -1, true); draw_texture_rect(Icons.tex("w_" + wk), Rect2(wc - Vector2(9, 9), Vector2(18, 18)), false)
-		if hot("bio%d" % i, Rect2(q.x - w * 0.5, q.y - 13, w, 26)) > 0.0 and hover == "bio%d" % i: tip = {"p": q + Vector2(0, -8), "t": t, "s": Loc.f("Level {0}", [Geo.LEVEL[i] + 1]) + "   " + Loc.t(Geo.BIOME_SUB[i]) + "\n" + Loc.f("{0}, then {1}", [Loc.t(wd.n), Loc.t(Weather.K[Weather.I.next[i]].n)]) + "\n" + Loc.t(wd.d)}
+		if hot("bio%d" % i, Rect2(q.x - w * 0.5, q.y - 13, w, 26)) > 0.0 and hover == "bio%d" % i: tip = {"p": q + Vector2(0, -8), "t": t, "s": Loc.f("Level {0}", [Floors.lv(i) + 1]) + "   " + Loc.t(Geo.BIOME_SUB[i]) + "\n" + Loc.f("{0}, then {1}", [Loc.t(wd.n), Loc.t(Weather.K[Weather.I.next[i]].n)]) + "\n" + Loc.t(wd.d)}
 	for f in Game.marks: if Geo.where(Game.marks[f].p) == 0: _ping(w2.call(Game.marks[f].p))
 	for q in Game.puppets.values(): if Geo.where(q.global_position) == 0: _mate(w2.call(q.global_position), q)
 	var p := Game.player; _me(w2.call(p.global_position))
@@ -164,13 +164,20 @@ func _draw() -> void:
 	var x := o.x + m + 52; var y := o.y + 44.0; var bw := S.x - x - 36.0
 	Kit.text(self, Vector2(x, y), Loc.t("Metro") if travel else Loc.t("World map"), 46, Color.WHITE, "head", 0, bw); y += 34
 	Kit.text(self, Vector2(x, y), Loc.t("Pick a blue station and you're there.") if travel else Loc.t("Find metro stations to travel between them."), 17, Kit.SUN if travel else Kit.DIM, "bold", 0, bw); y += 54
+	if Floors.n > 1:
+		var fx := x; Kit.text(self, Vector2(x, y - 22), Loc.f("Floor {0}", [Floors.n]) + "   " + (Loc.f("Beat {0} bosses of your choice, then THE ALGORITHM", [Floors.OPEN]) if Game.finale_locked() else (Loc.t("THE ALGORITHM is awake") if not Game.lift_open() else Loc.t("The lift is open"))), 15, Kit.SUN, "bold", 0, bw)
+		for k in Floors.rules + [Floors.gift]:
+			var u: Array = Floors.RULES.get(k, Floors.GIFTS.get(k, [])); if u.is_empty(): continue
+			var fr := Rect2(fx, y - 12, 36, 36); hot("fl" + k, fr); Kit.box(self, fr, Kit.SUN if Floors.GIFTS.has(k) else Kit.HOT, Color(0, 0, 0, 0), 0, 9); draw_circle(fr.get_center(), 15, Kit.INK, true, -1, true); draw_texture_rect(Icons.tex(u[2]), fr.grow(-8), false); fx += 44.0
+			if hover == "fl" + k: tip = {"p": fr.position + Vector2(18, -4), "t": Loc.t(u[0]), "s": Loc.t(u[1])}
+		y += 44.0
 	var nb := Geo.ARENAS.size(); var lh := clampf((S.y - 400.0) / nb, 34.0, 46.0); draw_line(Vector2(x + 13, y), Vector2(x + 13, y + lh * (nb - 1)), Kit.HOT, 7.0)
 	for a in Geo.ARENAS:
 		var dn: bool = Game.bosses_down.has(a.boss); var lock := Game.boss_locked(a.boss); var k := "b" + str(a.boss); var on := hover == k
 		Kit.boss(self, Vector2(x + 13, y), a.boss, 0.93); var tag := Loc.t("Next stop?") if nxt.get("boss", "") == a.boss else ""; var tw := Kit.width(tag, 14, "bold") + 18.0 if tag != "" else 0.0
 		var nw := Kit.text(self, Vector2(x + 40, y + 1), Loc.t(Geo.BOSS_NAME[a.boss]), 18, Kit.SUN if on else (Color.WHITE if not lock else Kit.DIM), "bold", 0, bw - 50 - tw)
 		if tag != "": Kit.box(self, Rect2(x + 50 + nw, y - 14, tw, 20), Color.WHITE, Color(0, 0, 0, 0), 0, 6); Kit.text(self, Vector2(x + 59 + nw, y + 1), tag, 14, Kit.INK, "bold")
-		Kit.text(self, Vector2(x + 40, y + 16), Loc.t("Defeated") if dn else (Loc.t("Wakes when all the others have fallen") if lock else Loc.f("Level {0}   {1}   not explored yet", [Geo.LEVEL[a.b] + 1, Loc.t(Geo.BIOME_NAME[a.b])]) if tag == "" and not fog.known(0, a.p.x, a.p.y) else Loc.f("Level {0}   {1}   {2} m", [Geo.LEVEL[a.b] + 1, Loc.t(Geo.BIOME_NAME[a.b]), int(Vector2(p.global_position.x, p.global_position.z).distance_to(a.p))])), 14, Kit.SUN if dn else Kit.DIM, "body", 0, bw - 42); y += lh
+		Kit.text(self, Vector2(x + 40, y + 16), Loc.t("Defeated") if dn else ((Loc.t("Wakes when all the others have fallen") if Floors.n <= 1 else Loc.f("Wakes after {0} bosses", [Floors.OPEN])) if lock else Loc.f("Level {0}   {1}   not explored yet", [Floors.lv(a.b) + 1, Loc.t(Geo.BIOME_NAME[a.b])]) if tag == "" and not fog.known(0, a.p.x, a.p.y) else Loc.f("Level {0}   {1}   {2} m", [Floors.lv(a.b) + 1, Loc.t(Geo.BIOME_NAME[a.b]), int(Vector2(p.global_position.x, p.global_position.z).distance_to(a.p))])), 14, Kit.SUN if dn else Kit.DIM, "body", 0, bw - 42); y += lh
 	y += 12; Kit.text(self, Vector2(x, y), Loc.t("Perks"), 24, Color.WHITE, "head"); y += 14
 	if Game.perks.is_empty(): Kit.text(self, Vector2(x, y + 14), Loc.t("Each boss grants one, the first time you beat it."), 16, Kit.DIM, "body", 0, bw)
 	var pz := 50.0; while pz > 26.0 and y + ceilf(Game.perks.size() / floorf((bw + 8) / (pz + 8))) * (pz + 8) > S.y - 66.0: pz -= 2.0

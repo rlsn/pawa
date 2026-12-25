@@ -130,7 +130,7 @@ static func _eq(a, b) -> bool: return absf(float(a) - float(b)) < 0.0001
 
 static func _hears(m: Dictionary, shots: Array) -> Array:
 	## [parts of the modifier at least one shot reacts to, a shot that does not, whether some part is lost]
-	var used := 0; var parts := 0; var odd: int = shots[0][0]
+	var used := 0; var parts := 0; var odd = shots[0][0]
 	for k in m:
 		if k == "fl":
 			for b in 34: if m.fl & (1 << b): parts += 1; var ok := shots.any(func(p): return not Mods.deaf(Mods.at(p[0]))[1] & (1 << b)); used += int(ok); if not ok: odd = shots[0][0]
@@ -139,7 +139,7 @@ static func _hears(m: Dictionary, shots: Array) -> Array:
 	return [used, odd, used < parts]
 
 static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) -> Dictionary:
-	var m := Mods.get_mod(pw.slots[i]); var st := WORKS; var why := []
+	var m := pw.card(i); var st := WORKS; var why := []
 	if m.type == Mods.T.PASSIVE: return {"st": WORKS, "why": [["passive"]]}
 	var s: Dictionary = real.said.get(i, {}); if m.has("gate"): return {"st": WORKS, "why": [["gate" if m.gate == "end" else "gate_else"]]} if s.has("paired") or best.said.get(i, {}).has("paired") else {"st": NOT, "why": [["stray"]]}
 	var n: int = s.get("drawn", [0])[0]; var dry: int = s.get("mana", [0])[0]; var idle: int = s.get("cond", [0])[0]
@@ -181,7 +181,7 @@ static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) ->
 			if g.direct: why.append(["direct"])
 			if absf(g.dmg) < 0.05 and g.pack <= 0.05 and g.heal < 0.05: why.append(["does", g.tags.keys()[0]] if not g.tags.is_empty() else ["fly"])
 	elif Mods.is_shot(m):
-		var e := Power.estimate([{}, [[m.i, 0, 0.0, null]], []])
+		var e := Power.estimate([{}, [[m.key, 0, 0.0, null]], []])
 		if m.kind == "sentry": why.append(["load_does"])
 		elif e.dmg < 0.5: why.append(["does", "heal" if e.heal > 0.0 else (e.tags.keys()[0] if not e.tags.is_empty() else "move")])
 	# time

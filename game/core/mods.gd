@@ -96,7 +96,78 @@ static var by_rarity: Array = [[], [], [], [], [], []]
 
 static func get_mod(id: String) -> Dictionary:
 	if db.is_empty(): _build()
-	return db.get(id, {})
+	var m = db.get(id); if m != null: return m
+	return _grown(id) if "+" in id or "~" in id else {}
+
+# ---- modules that somebody has made their own, on the floors above the first (see Floors)
+## They are written as one word: the id, how often it was upgraded and what was merged into it, "fire+3~chain~home".
+## The bag and the slots only hold ids. The word is what casts and friends' screens go by, so everybody works out the same shot.
+const UP := 0.2                  # of what it does, for every upgrade. It adds up: +5 does twice as much
+const SCALED := ["dmg", "xdmg", "crit"]                        # of a modifier: what grows by that much
+const COUNTED := ["chain", "split", "pierce", "bounce"]        # and what gets one more for every five upgrades
+const FULL_UP := 5
+const OWN_MANA := 0.5            # what is built in costs half its mana, and no time
+static var _words := {}
+static func word(id: String, n: int, own: Array) -> String: return id + ("+%d" % n if n > 0 else "") + "".join(own.map(func(k): return "~" + k))
+
+static func _grown(w: String) -> Dictionary:
+	if _words.has(w): return _words[w]
+	if _words.size() > 4000: _words.clear()
+	var own := w.split("~"); var id := own[0].get_slice("+", 0); var up := own[0].get_slice("+", 1) if "+" in own[0] else "0"; own.remove_at(0)
+	var m := {}; if db.has(id) and up.is_valid_int() and int(up) >= 0 and Array(own).all(func(k): return can_merge(id, k)): m = _grow(db[id], int(up), Array(own)); m["key"] = w
+	_words[w] = m; return m
+
+static func can_merge(id: String, k: String) -> bool:
+	## Whether module k can become a part of module id. What it adds has to be something id can use.
+	if not db.has(id) or not db.has(k): return false
+	var a: Dictionary = db[id]; var b: Dictionary = db[k]
+	if b.has("trig"): return a.type == T.PROJ and a.tk == 0 and not a.kind in ["wxask", "again", "drone"]
+	if b.type != T.MOD or b.m.is_empty() or b.m.has("star") or b.m.has("pay") or b.m.has("rec") and b.m.size() == 1 or int(b.m.get("fl", 0)) & (F_NEWTON | F_REV): return false
+	if a.type == T.MOD: return id != k
+	if not is_shot(a) or a.kind in ["wxask", "again", "decoy", "sentry", "blink"]: return false
+	if melee(b) != melee(a) and melee(b): return false
+	var no := deaf(a); return b.m.keys().any(func(q): return not q in no[0] if q != "fl" else int(b.m.fl) & ~int(no[1]) != 0)
+
+static func astray(m: Dictionary) -> bool:
+	## A modifier that makes a shot harder to land. Good in a slot, where it can come out again, but nothing to be stuck with for good.
+	return int(m.get("fl", 0)) & (F_BOOMER | F_SPIRAL | F_ORBIT | F_SINE | F_DECEL) != 0 or m.get("smul", 1.0) < 1.0 or m.get("lmul", 1.0) < 1.0 or m.has("grav") or m.get("spread", 0.0) > 10.0
+
+static func _grow(b: Dictionary, n: int, own: Array) -> Dictionary:
+	var m := b.duplicate(); var k := 1.0 + UP * n; m["up"] = n; m["own_ids"] = own; var more := {}
+	if n > 0:
+		if is_shot(b) and (b.d > 0.0 or b.xd > 0.0): m.d = b.d * k; m.xd = b.xd * k
+		elif b.type == T.MOD and b.has("rnd"): m.rnd = b.rnd.map(func(v): return roundi(v * k))
+		elif b.type == T.PASSIVE: m.pas = {}; for q in b.pas: m.pas[q] = 1.0 - pow(1.0 - b.pas[q], k) if q in ["armor", "eres", "guard"] else (b.pas[q] + n / FULL_UP if q == "jumps" else b.pas[q] * k)
+		elif not b.type == T.MOD or not stronger(b.m): m.merge(_cheaper(b, k), true)      # nothing in it to make bigger
+	if b.type == T.MOD and b.has("m"): m.m = scaled(b.m, n)
+	for o in own:
+		var q: Dictionary = db[o]; m.mana += int(q.mana * OWN_MANA)
+		if q.has("trig"):
+			m.tn += 1
+			if m.tk == 0: m.tk = q.trig
+		elif b.type == T.MOD: m.m = merge(m.m.duplicate(), scaled(q.m, n))
+		else: more = merge(more, scaled(q.m, n))
+	if not more.is_empty(): m["own"] = more
+	return m
+
+static func stronger(m: Dictionary) -> bool: return m.keys().any(func(q): return q in COUNTED or q in SCALED and m[q] > 0.0 or q == "dmul" and m[q] > 1.0)
+static func scaled(a: Dictionary, n: int) -> Dictionary:
+	## What a modifier adds after n upgrades. Its price in other things (slower, wider) stays as it is.
+	if n <= 0: return a
+	var out := a.duplicate(); var k := 1.0 + UP * n
+	for q in a:
+		if q in SCALED and a[q] > 0.0: out[q] = a[q] * k
+		elif q == "dmul" and a[q] > 1.0: out[q] = 1.0 + (a[q] - 1.0) * k
+		elif q in COUNTED: out[q] = int(a[q]) + n / FULL_UP
+	return out
+static func _cheaper(b: Dictionary, k: float) -> Dictionary:
+	var out := {"mana": roundi(b.mana / k) if b.mana > 0 else roundi(b.mana * k), "cd": b.cd / k if b.cd > 0.0 else b.cd * k, "rt": b.rt / k if b.rt > 0.0 else b.rt * k}
+	if b.has("less"): out["less"] = b.less / k
+	return out
+
+static func with_own(m: Dictionary, d: Dictionary) -> Dictionary:
+	## The modifiers of a shot together with what is built into one module of it.
+	return merge(m.duplicate(), d.own) if d.has("own") else m
 
 ## What a modifier cannot change, by the kind of shot: numbers it has no use for, and ways of flying it never takes. Follows Combat._settle, _instant and _hitscan.
 const FLYING := F_PHASE | F_ACCEL | F_BOOMER | F_SPIRAL | F_ORBIT | F_SINE | F_AUTOAIM | F_DECEL | F_SPEED
@@ -130,9 +201,11 @@ static func idx(id: String) -> int:
 	if db.is_empty(): _build()
 	return index.get(id, -1)
 
-static func at(i: int) -> Dictionary:
+static func at(i) -> Dictionary:
+	## By number, as casts carry them, or by word for those that have grown.
 	if db.is_empty(): _build()
-	return db[order[clampi(i, 0, order.size() - 1)]]
+	if i is String: var m := get_mod(i); return m if not m.is_empty() else db.spark
+	return db[order[clampi(int(i), 0, order.size() - 1)]]
 
 static func roll(rng: RandomNumberGenerator, tier: float, type := -1) -> String:
 	## Tier (0..6+) shifts rarity weights towards the rarer modules.
@@ -164,7 +237,7 @@ static func _add(id: String, name: String, type: int, rar: int, mana: int, desc:
 		base.merge(m, true)
 		m = base
 		m["rc"] = RECOIL.get(id.trim_suffix("_t").trim_suffix("_tm").trim_suffix("_2t"), 0.0) if type == T.PROJ else 0.0
-	m["i"] = order.size()
+	m["i"] = order.size(); m["key"] = order.size()
 	index[id] = order.size()
 	db[id] = m
 	order.append(id)
@@ -457,6 +530,12 @@ static func roll_type(rng: RandomNumberGenerator, kind: int, rar: int) -> Dictio
 static func roll_potential(rng: RandomNumberGenerator, tier: float) -> Dictionary:
 	var rar := pick_weighted(rng, [maxf(0.6 - tier * 0.12, 0.02), 0.6, 0.22 + tier * 0.08, 0.05 + tier * 0.06, 0.005 + tier * 0.025])
 	return roll_type(rng, CHAOTIC if rng.randf() < 0.32 - rar * 0.05 else rng.randi() % CHAOTIC, rar)
+
+const CHARGE := 0.25            # of its first mana and regeneration, for every time it was made stronger
+static func charge(p: Dictionary) -> void:
+	## A boss made this potential stronger. It keeps its slots and its nature.
+	var n: int = p.get("up", 0); var k := (1.0 + CHARGE * (n + 1)) / (1.0 + CHARGE * n); var q := (1.0 + 0.08 * n) / (1.0 + 0.08 * (n + 1))
+	p.mana = ceili(p.mana * k); p.regen = ceili(p.regen * k); p.delay = maxf(p.delay * q, 0.02); p.rech = maxf(p.rech * q, 0.02); p["up"] = n + 1
 
 static func pot_type(p: Dictionary) -> Dictionary:
 	## The base attributes behind a potential, read from its name.

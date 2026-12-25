@@ -26,7 +26,7 @@ var rested := {}               # player id -> when they can make another
 func _init() -> void: I = self
 
 # ------------------------------------------------------------------ casts
-static func _has(tree: Array, i: int) -> bool: return tree[1].any(func(e): return e[0] == i or e[3] != null and _has(e[3], i))
+static func _has(tree: Array, i: int) -> bool: return tree[1].any(func(e): return Mods.at(e[0]).i == i or e[3] != null and _has(e[3], i))
 static func _key(c: Dictionary) -> String:
 	if not is_instance_valid(c.src): return ""
 	return "e%d" % c.src.eid if c.src is Enemy else ("p%d" % c.src.pid if "pid" in c.src else "")
@@ -46,10 +46,10 @@ static func _shots(tree: Array) -> int: return tree[1].reduce(func(n, e): return
 
 static func few(shot: Array) -> Array:
 	## Many copies of Legacy Code run as a few that count for all of them: each brings back two whole casts.
-	var i := Mods.idx("legacycode"); var is_it := func(e: Array) -> bool: return e[0] == i and e[3] == null
+	var i := Mods.idx("legacycode"); var is_it := func(e: Array) -> bool: return Mods.at(e[0]).i == i and e[3] == null
 	var l: Array = shot[1].filter(is_it); if l.size() <= Combat.AGAIN: return shot
 	var all: float = l.reduce(func(n, e): return n + (e[5] if e.size() > 5 else 1.0), 0.0); var out := shot.duplicate(); out[1] = shot[1].filter(func(e): return not is_it.call(e))
-	for k in Combat.AGAIN: out[1].append([i, l[0][1], l[0][2], null, l[0][4] if l[0].size() > 4 else 0.0, all / Combat.AGAIN])
+	for k in Combat.AGAIN: out[1].append([l[0][0], l[0][1], l[0][2], null, l[0][4] if l[0].size() > 4 else 0.0, all / Combat.AGAIN])
 	return out
 
 func again(p: Combat.Proj, dir: Vector3, depth: int) -> void:

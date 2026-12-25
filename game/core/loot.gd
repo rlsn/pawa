@@ -26,7 +26,7 @@ static func enemy(rng: RandomNumberGenerator, def: Dictionary, level: float, eli
 		var own := []
 		for m in deck: if not Mods.get_mod(m).get("hidden", false) and not m in own: own.append(m)
 		for i in n: out.items.append("m:" + _module(rng, own, lv * 0.75 + (0.8 if elite >= 0 else 0.0)))
-	if rng.randf() < (0.11 if elite >= 0 else 0.011): out.items.append(Game.pack_pot(Mods.roll_potential(rng, lv * 0.7 + (0.8 if elite >= 0 else 0.0))))
+	if rng.randf() < (0.11 if elite >= 0 else 0.011): out.items.append(Game.pack_pot(Floors.core(rng, lv * 0.7 + (0.8 if elite >= 0 else 0.0))))
 	if rng.randf() < (0.14 if elite >= 0 else 0.05): out.items.append(drink(rng))
 	return out
 
@@ -34,16 +34,16 @@ static func _module(rng: RandomNumberGenerator, own: Array, tier: float) -> Stri
 	if not own.is_empty() and rng.randf() < 0.65:
 		var id: String = own[Mods.pick_weighted(rng, own.map(func(m): return OWN_WEIGHT[Mods.get_mod(m).rar]))]
 		if rng.randf() < OWN_KEEP[Mods.get_mod(id).rar]: own.erase(id); return id
-	return Mods.roll(rng, tier)
+	return Floors.pick(rng, tier)
 
 static func gacha(r: RandomNumberGenerator, v: float, t: float) -> Dictionary:
 	if v < 0.08: return {"gold": 1, "items": []}
-	if v < 0.62: return {"gold": 0, "items": ["m:" + Mods.roll(r, t)]}
-	if v < 0.80: return {"gold": 0, "items": ["m:" + Mods.roll(r, t + 1.0), "m:" + Mods.roll(r, t)]}
-	if v < 0.93: return {"gold": 0, "items": [Game.pack_pot(Mods.roll_potential(r, t + 1.0))]}
+	if v < 0.62: return {"gold": 0, "items": ["m:" + Floors.pick(r, t)]}
+	if v < 0.80: return {"gold": 0, "items": ["m:" + Floors.pick(r, t + 1.0), "m:" + Floors.pick(r, t)]}
+	if v < 0.93: return {"gold": 0, "items": [Game.pack_pot(Floors.core(r, t + 1.0))]}
 	if v < 0.965: return {"gold": 0, "items": ["heart"]}
-	if v < 0.985: return {"gold": 0, "items": ["m:" + Mods.roll(r, t + 5.0), drink(r)]}
-	return {"gold": 100, "items": ["m:" + ["omg", "nuke", "omega"][r.randi() % 3]]}
+	if v < 0.985: return {"gold": 0, "items": ["m:" + Floors.pick(r, t + 5.0), drink(r)]}
+	return {"gold": int(100 * Floors.more(Floors.n)), "items": ["m:" + ["omg", "nuke", "omega"][r.randi() % 3]]}
 
 static func gacha_cost(level: int) -> int: return 50 + 12 * level
 
@@ -53,14 +53,14 @@ static func blood(level: int, lately: float) -> int:
 
 static func boss(rng: RandomNumberGenerator, type: String, level: int, sig := true) -> Dictionary:
 	## The signature is certain, but there is one of each in a world: sig is false once somebody has it. The rest comes every time.
-	var t := level * 0.6; var out := {"gold": 90 + 40 * level, "items": ["m:" + BossDB.B[type].sig, "m:" + Mods.roll(rng, 3.0 + t), "m:" + Mods.roll(rng, 3.0 + t), Game.pack_pot(Mods.roll_potential(rng, 2.5 + t * 0.8))]}
+	var t := level * 0.6; var out := {"gold": 90 + 40 * level, "items": ["m:" + BossDB.B[type].sig, "m:" + Floors.pick(rng, 3.0 + t), "m:" + Floors.pick(rng, 3.0 + t), Game.pack_pot(Floors.core(rng, 2.5 + t * 0.8))]}
 	if not sig: out.items.pop_front()
 	return out
 
 static func shelf(rng: RandomNumberGenerator, level: int, luck: float) -> Array:
 	## Seven things for sale. Further out the shelves hold rarer goods: the floor under every
 	## module and potential rises with the level, and the snack makes way for a second potential.
-	var t := 0.5 + level * 0.65 + luck; var its := []; var low := level / 5; var star := mini(level / 3 + (1 if level > 0 else 0), 4)
+	var t := 0.5 + level * 0.65 + luck; var its := []; var low := mini(level / 5, 2); var star := mini(level / 3 + (1 if level > 0 else 0), 4)
 	for k in 4: its.append("m:" + at_least(rng, t, star if k == 0 else low, [-1, Mods.T.PROJ, Mods.T.MOD, Mods.T.MULTI][k]))
 	its.append(Game.pack_pot(pot_at_least(rng, t, mini((level + 1) / 3, 3))))
 	its.append(Game.pack_pot(pot_at_least(rng, t, mini(level / 4, 2))) if level >= 4 else ["cola", "brew", "rage", "soup"][rng.randi() % 4]); its.append("heart")
@@ -69,23 +69,23 @@ static func shelf(rng: RandomNumberGenerator, level: int, luck: float) -> Array:
 static func at_least(rng: RandomNumberGenerator, tier: float, rar: int, type := -1) -> String:
 	var best := "spark"; var br := -1
 	for i in 60:
-		var id := Mods.roll(rng, tier + i * 0.25, type); var q: int = Mods.get_mod(id).rar      # keeps looking in ever better places
+		var id := Floors.pick(rng, tier + i * 0.25, type); var q: int = Mods.get_mod(id).rar      # keeps looking in ever better places
 		if q >= rar: return id
 		if q > br: best = id; br = q
 	return best
 
 static func pot_at_least(rng: RandomNumberGenerator, tier: float, rar: int) -> Dictionary:
-	var p := Mods.roll_potential(rng, tier)
+	var p := Floors.core(rng, tier)
 	for i in 60:
 		if p.rar >= rar: break
-		p = Mods.roll_potential(rng, tier + i * 0.25)
+		p = Floors.core(rng, tier + i * 0.25)
 	return p
 
 static func chest(rng: RandomNumberGenerator, kind: int, tier: float) -> Array:
 	## Lunchbox, safe, briefcase.
 	var its := []; var n: int = [1, 2, 3][kind]
-	for i in n: its.append("m:" + Mods.roll(rng, tier))
-	if rng.randf() < [0.16, 0.42, 0.95][kind]: its.append(Game.pack_pot(Mods.roll_potential(rng, tier)))
+	for i in n: its.append("m:" + Floors.pick(rng, tier))
+	if rng.randf() < [0.16, 0.42, 0.95][kind]: its.append(Game.pack_pot(Floors.core(rng, tier)))
 	if rng.randf() < [0.05, 0.14, 0.4][kind]: its.append("heart")
 	if rng.randf() < 0.3: its.append(drink(rng))
 	return its

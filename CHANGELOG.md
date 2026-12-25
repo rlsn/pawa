@@ -2,6 +2,19 @@
 
 ## 0.7.0
 
+**The building has no top floor**
+- Beat THE ALGORITHM and a lift opens where it stood. It takes everybody in the room up a floor: the same map with new monsters and new loot. You keep your modules, potentials, perks and coins. There is no last floor.
+- The lift has three doors: two ways to the next floor, and an express that skips some for builds that have outgrown this one. Every door shows its rules, its reward and how much tougher it is before you go.
+- Every floor has rules that change how you fight, not only how long. There are eleven: monsters that vanish and turn up elsewhere, that charge, burst or split, that can only be hurt from behind, a ceiling that comes down, mana that comes back only with kills, and more. Higher floors have up to four at once, the express one more.
+- Upstairs all regions are about equally hard and four bosses of your choice wake THE ALGORITHM. The other ten are up to you, and each pays. From floor 5 on it brings a partner and fights with the attacks of both.
+
+**Your build keeps growing**
+- Upgrades: from the second floor on, coins make a module stronger, in every copy you have or will find. Each upgrade adds 20% of what the card says, or makes modules without numbers cheaper and quicker. Point at a module on the build page and press U.
+- Mergers: bosses up there offer one of three things. A merger builds a modifier into a module for good. It takes no slot and costs half its mana, and even a trigger can be built in. Only modifiers that never make a shot harder to land are offered.
+- Or take a stronger potential, with a quarter more mana and regen each time, or one of the perks you do not have yet.
+- Modules and potentials found on a floor are as good as the floor. Whoever joins friends further up gets enough to keep up.
+- Health follows what builds were measured to become: each floor is a smaller step than the one before, and none is a wall. Games from before continue on the first floor, and if you have beaten THE ALGORITHM already, the lift is waiting.
+
 **Big builds can be played**
 - Triggers, multicasts and heavy shots cost about 30% less mana, a few up to about half. Slow, big potentials (Patient, Vast, Deep, Precise, Balanced) come with more mana regen. Potentials you already own keep their numbers.
 - Leave a power alone for a second and its mana comes back twice as fast, until you use it again.

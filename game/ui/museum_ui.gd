@@ -307,12 +307,12 @@ func _mon_facts(r: Rect2) -> void:
 			y += 36
 		y += 6
 	y = _head(x, y, Loc.t("Attributes"))
-	y = _row(r, y, Loc.t("Health"), Loc.t("Endless") if id == "dummy" else str(int(d.hp * EnemyDB.heft("hp", id, Geo.LEVEL[d.b[0]] * 0.85 + 0.2) * Enemy.ramp(Geo.LEVEL[d.b[0]] * 0.85 + 0.2) * (3.2 if el else 1.0))), EnemyDB.ELITE[elite].c.lightened(0.3) if el else Color.WHITE)
+	y = _row(r, y, Loc.t("Health"), Loc.t("Endless") if id == "dummy" else Kit.num(d.hp * EnemyDB.heft("hp", id, Geo.LEVEL[d.b[0]] * 0.85 + 0.2, Vector3.ZERO, true) * Enemy.ramp(Geo.LEVEL[d.b[0]] * 0.85 + 0.2) * (3.2 if el else 1.0)), EnemyDB.ELITE[elite].c.lightened(0.3) if el else Color.WHITE)
 	if id != "dummy":
 		if el: y = _row(r, y, Loc.t("Damage"), "+25%", EnemyDB.ELITE[elite].c.lightened(0.3))
 		y = _row(r, y, Loc.t("Speed"), Loc.t("Does not move") if d.sp <= 0.0 else Loc.f("{0} m/s", ["%.1f" % d.sp]))
 		y = _row(r, y, Loc.t("Level"), str(Geo.LEVEL[d.b[0]] + 1)); y = _row(r, y, Loc.t("Attacks from"), Loc.f("{0} m away", [str(d.rng[1])])); y = _row(r, y, Loc.t("Warning before a hit"), "%.2f s" % d.wind)
-		var c := [0.75, 1.25].map(func(m): return maxi(int(d.gold * EnemyDB.heft("gold", id, Geo.LEVEL[d.b[0]] * 0.85 + 0.2) * 0.34 * (3.0 if el else 1.0) * m), 1)); y = _row(r, y, Loc.t("Coins"), str(c[0]) if c[0] == c[1] else "%d–%d" % c, Kit.SUN)
+		var c := [0.75, 1.25].map(func(m): return maxi(int(d.gold * EnemyDB.heft("gold", id, Geo.LEVEL[d.b[0]] * 0.85 + 0.2, Vector3.ZERO, true) * 0.34 * (3.0 if el else 1.0) * m), 1)); y = _row(r, y, Loc.t("Coins"), str(c[0]) if c[0] == c[1] else "%d–%d" % c, Kit.SUN)
 		y = _row(r, y, Loc.t("Seen in"), "")
 		y -= 25; var bx := r.end.x
 		for b in d.b.slice(0, 3): var w := minf(Kit.width(Loc.t(Geo.BIOME_NAME[b]), 14, "bold") + 16, r.size.x * 0.34); bx -= w; Kit.box(self, Rect2(bx, y, w, 22), Color(Geo.BIOME_COLOR[b], 0.24), Color(0, 0, 0, 0), 0, 7); Kit.text(self, Vector2(bx + w * 0.5, y + 16), Loc.t(Geo.BIOME_NAME[b]), 14, Geo.BIOME_COLOR[b].lightened(0.4), "bold", 1, w - 12); bx -= 5
@@ -328,7 +328,7 @@ func _mon_facts(r: Rect2) -> void:
 
 func _boss_facts(r: Rect2, id: String) -> void:
 	var x := r.position.x; var y := _head(r.position.x, r.position.y, Loc.t("Attributes")); var d: Dictionary = BossDB.B[id]; var inf: Dictionary = Boss.INFO[id]
-	y = _row(r, y, Loc.t("Level"), str(Geo.boss_level(id) + 1)); y = _row(r, y, Loc.t("Health"), str(Boss.health(id))); y = _row(r, y, Loc.t("For each extra player"), "+65%")
+	y = _row(r, y, Loc.t("Level"), str(Geo.boss_level(id) + 1)); y = _row(r, y, Loc.t("Health"), Kit.num(Boss.health(id))); y = _row(r, y, Loc.t("For each extra player"), "+65%")
 	y = _row(r, y, Loc.t("Speed"), Loc.t("Hops") if inf.sp <= 0.0 else Loc.f("{0} m/s", ["%.1f" % inf.sp])); y = _row(r, y, Loc.t("Waits in"), Loc.t(Geo.BIOME_NAME[_biome(id)]), Geo.BIOME_COLOR[_biome(id)].lightened(0.3)); y += 10
 	y = _head(x, y, Loc.t("Signature module")); var m := Mods.get_mod(d.sig); _tile(d.sig, Rect2(x, y, 58, 58), "sig"); Kit.text(self, Vector2(x + 74, y + 18), Loc.t(m.name), 18, Mods.RARITY_COLOR[5], "bold", 0, r.size.x - 76); Kit.wrap(self, Vector2(x + 74, y + 39), Loc.t(m.desc), r.size.x - 76, 14, Color.WHITE); y += maxf(66.0, 32.0 + Kit.wrap_h(Loc.t(m.desc), r.size.x - 76, 14)) + 2
 	Kit.text(self, Vector2(x, y + 14), Loc.t("Always dropped when it dies."), 15, Kit.MINT, "bold", 0, r.size.x); y += 32
