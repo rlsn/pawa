@@ -71,46 +71,13 @@ static func badge(c: CanvasItem, p: Vector2, k := 1.0) -> void:
 
 static func secs(v: float) -> String: return str(roundi(v)) if v >= 10.0 else "%.1f" % v
 
-static func head(pw: Power) -> Array:
-	## What to know first about a power, in one line: [text, small print, colour, does it need a warning].
-	var d := Why.sum(pw); var ss := pw.sustained()
-	match d.k:
-		"big": return [Loc.t("Something costs more mana than there is"), Loc.f("It needs {0}, the pool holds {1}.", [roundi(d.cost), pw.pot.mana]), COL[2], true]
-		"mana":
-			if ss.keep >= 0.97 or ss.dmg < 0.5: return [Loc.t("Mana runs short now and then"), "" if ss.lasts == INF else Loc.f("Held down, it runs dry after {0} s.", [secs(ss.lasts)]), COL[1], true]
-			return [Loc.f("Short of mana: only {0}% of its damage", [roundi(ss.keep * 100.0)]), Loc.f("{0}/s with enough mana.", [roundi(ss.dmg / ss.keep)]) + ("" if ss.lasts == INF else (" " if Loc.lang == "en" else "") + Loc.f("Held down, it runs dry after {0} s.", [secs(ss.lasts)])), COL[1], true]
-		"idle": return [Loc.t("One module does nothing") if d.n == 1 else Loc.f("{0} modules do nothing", [d.n]), "", COL[2], true]
-		"part": return [Loc.t("One module works only in part") if d.n == 1 else Loc.f("{0} modules work only in part", [d.n]), "", COL[1], true]
-		"wait": return [Loc.t("All fine. Some of it waits for a condition"), "", COL[WAIT], false]
-	return [Loc.t("Everything works"), "", COL[0], false]
-
-static func purse(pw: Power) -> Array:
-	## The same with its verdict in a few words: [used, coming back, words, how bad].
-	var p := Why.purse(pw); var ss := pw.sustained()
-	return [p[0], p[1], Loc.f("Short: {0}% of the damage", [roundi(ss.keep * 100.0)]) if p[2] > 0 else (Loc.f("Lasts {0} s", [secs(ss.lasts)]) if p[0] > p[1] and ss.lasts < INF else Loc.f("{0}/s to spare", [roundi(maxf(p[1] - p[0], 0.0))])), p[2]]
-
-static func budget(c: CanvasItem, q: Rect2, pw: Power) -> void:
-	## Mana used against mana coming back, both on one scale. Red is what is missing.
-	var p := purse(pw); var most := maxf(maxf(p[0], p[1]), 0.1); var x := q.position.x; var y := q.position.y + 17.0; var bad: bool = p[3] > 0; var col := Kit.RED.lightened(0.25) if bad else Kit.MINT
-	c.draw_texture_rect(Icons.tex("a_mana"), Rect2(x, y - 14, 17, 17), false); var vw := Kit.text(c, Vector2(q.end.x, y), p[2], 15, col, "bold", 2, q.size.x * 0.5)
-	Kit.text(c, Vector2(x + 22, y), Loc.f("Uses {0}/s, {1}/s come back", [Kit.num(roundf(p[0])), Kit.num(roundf(p[1]))]), 15, Color.WHITE, "bold", 0, q.size.x - 34 - vw)
-	if q.size.y < 30.0: return      # a low card has room for the words only
-	var b := Rect2(x, y + 8, q.size.x, 7); Kit.box(c, b, Color(1, 1, 1, 0.12), Color(0, 0, 0, 0), 0, 3)
-	if bad: Kit.box(c, b, Color(Kit.RED, 0.75), Color(0, 0, 0, 0), 0, 3)
-	Kit.box(c, Rect2(b.position, Vector2(maxf(b.size.x * minf(p[0], p[1]) / most, 3.0), 7)), Color("6f8cff"), Color(0, 0, 0, 0), 0, 3)
-
 static func mana(c: CanvasItem, q: Rect2, pw: Power) -> void:
 	## The budget at a glance: how far the bar is blue, and the one number that matters, what is missing or left over each second.
-	var p := purse(pw); var bad: bool = p[3] > 0 and p[0] > p[1]; var y := q.get_center().y; var n := [Kit.num(roundf(absf(p[0] - p[1])))]      # what costs more than the pool holds is marked on the module
-	var t: String = Loc.f("{0} mana/s to spare", n) if p[0] <= p[1] else (Loc.f("{0} mana/s short", n) if bad else p[2])
+	var p := Why.purse(pw); var bad: bool = p[2] > 0 and p[0] > p[1]; var y := q.get_center().y; var n := [Kit.num(roundf(absf(p[0] - p[1])))]; var lasts: float = pw.sustained().lasts      # what costs more than the pool holds is marked on the module
+	var t: String = Loc.f("{0} mana/s to spare", n) if p[0] <= p[1] or lasts == INF else (Loc.f("{0} mana/s short", n) if bad else Loc.f("Lasts {0} s", [secs(lasts)]))
 	c.draw_texture_rect(Icons.tex("a_mana"), Rect2(q.position.x, y - 9, 18, 18), false); var w := Kit.text(c, Vector2(q.end.x, y + 5), t, 15, Kit.RED.lightened(0.25) if bad else Kit.DIM, "bold", 2, q.size.x * 0.5)
 	var b := Rect2(q.position.x + 25, y - 4, q.size.x - 37 - w, 8); var most := maxf(maxf(p[0], p[1]), 0.1); Kit.box(c, b, Color(Kit.RED, 0.75) if bad else Color(1, 1, 1, 0.12), Color(0, 0, 0, 0), 0, 4)
 	Kit.box(c, Rect2(b.position, Vector2(maxf(b.size.x * minf(p[0], p[1]) / most, 4.0), 8)), Color("6f8cff"), Color(0, 0, 0, 0), 0, 4)
-
-static func times(q: Array) -> String:
-	## What a cause did to the damage per second, as a factor.
-	var a: float = q[2] if q[0] == "time" else q[1]; var b: float = q[1] if q[0] == "time" else q[2]
-	return "" if a < 0.01 or b < 0.01 else "  ×%.2f" % (b / a)
 
 static func short(g: Dictionary) -> String:
 	## A group that mana does not reach, in one line.
@@ -133,45 +100,92 @@ static func card(c: CanvasItem, o: Vector2, pw: Power, d: Dictionary, w: float) 
 	mark(c, Vector2(o.x + 9, y + 11), st); Kit.text(c, Vector2(o.x + 25, y + 17), Loc.t(VERDICT[st]), 16, COL[st], "head", 0, w - 30); y += 38.0
 	for q in _reasons(d): c.draw_circle(Vector2(o.x + 6, y - 5), 2.5, Color.WHITE, true, -1, true); y += Kit.wrap(c, Vector2(o.x + 16, y), say(pw, q), w - 20, 15, Color.WHITE, "bold") + 5.0
 
-static func panel(c: CanvasItem, r: Rect2, pw: Power, i: int, ch: Array, page := 0) -> Array:
-	## Behind the number: what is lost, why, and which modules it concerns. Only as tall as what there is to say. Returns its place and that of the button to the other page.
-	var x := r.position.x + 24.0; var w := r.size.x - 42.0; var rows := _rule_rows(c, x, w, page) if page > 0 else _rows(c, x, w, pw, ch)
-	var most := r.size.y - 48.0 - 46.0; var h := 0.0; var n := 0
-	for q in rows:
-		if h + q[0] > most: break
+# ------------------------------------------------------------------ one power taken apart
+static func amount(v: float) -> String: return Kit.num(roundf(v)) if absf(v) >= 9.95 else ("%.1f" % v).trim_suffix(".0")
+static func gained(v: float) -> String: return ("+" if v > 0.0 else "") + amount(v)
+
+static func panel(c: CanvasItem, r: Rect2, i: int, ch: Array, page: int, hot: int, hv: Array) -> Dictionary:
+	## Where the damage per second comes from: the three numbers it is made of, and what each module puts in. Only as tall as what there is to say.
+	## hot: the slot to light up. hv: how much the mouse is on either tab. Returns {box, tabs, foot, rows: [[place, slot], ...]}.
+	var pw: Power = Game.powers[i]; var x := r.position.x + 22.0; var w := r.size.x - 40.0; var y := r.position.y + 52.0; var most := r.end.y - 46.0; var out := {"rows": [], "tabs": []}
+	var l := _rule_rows(c, x, w, page) if page > 0 else _sheet(c, x, w, pw, ch, hot, most - y, out.rows); var h := 0.0; var n := 0
+	for q in l:
+		if y + h + q[0] > most: break
 		h += q[0]; n += 1
-	var box := Rect2(r.position, Vector2(r.size.x, h + 94.0)); Kit.plate(c, box, Kit.VIO, Color(Kit.INK, 0.94), 12)
-	Kit.key(c, Vector2(x, box.position.y + 25), "LMB" if i == 0 else "RMB"); Kit.text(c, Vector2(x + 30, box.position.y + 32), Loc.t("Behind the number") if page == 0 else Loc.t("How casting works" if page == 1 else "Waits, triggers and damage"), 19, Color.WHITE, "head", 0, w - 30)
-	var y := box.position.y + 48.0
-	for q in rows.slice(0, n): q[1].call(y); y += q[0]
-	return [box, Rect2(x - 6, box.end.y - 40.0, w + 12, 30)]
+	out.box = Rect2(r.position, Vector2(r.size.x, 52.0 + h + 46.0)); Kit.plate(c, out.box, Kit.HOT if i == 0 else Kit.ICE, Color(Kit.INK, 0.95), 12)
+	var tw := (w - 8.0) * 0.5
+	for k in 2:
+		var p: Dictionary = Game.powers[k].pot; var q := Rect2(x + k * (tw + 8.0), r.position.y + 10, tw, 32); var on := k == i; out.tabs.append(q)
+		Kit.box(c, q, Kit.q(Color(1, 1, 1, 0.16 if on else 0.03 + 0.1 * hv[k])), Color(0, 0, 0, 0), 0, 8); Kit.key(c, q.position + Vector2(8, 16), "LMB" if k == 0 else "RMB", 1.0 if on else 0.5)
+		Kit.text(c, q.position + Vector2(38, 23), Loc.pot(p.name), 17, Color(Mods.RARITY_COLOR[p.rar].lightened(0.15), 1.0 if on else 0.5), "head", 0, tw - 48.0)
+	for q in l.slice(0, n): q[1].call(y); y += q[0]
+	out.foot = Rect2(x - 4, out.box.end.y - 38.0, w + 8, 28); return out
 
-static func _bar(c: CanvasItem, x: float, y: float, w: float, name: String, v: float, most: float, col: Color) -> void:
-	Kit.text(c, Vector2(x, y + 17), name, 14, Kit.DIM, "bold", 0, 118); var bw := (w - 190.0) * clampf(v / maxf(most, 0.01), 0.02, 1.0); Kit.box(c, Rect2(x + 126, y + 3, bw, 18), Kit.q(col), Color(0, 0, 0, 0), 0, 5); Kit.text(c, Vector2(x + 134 + bw, y + 19), str(roundi(v)), 18, Color.WHITE, "num")
-
-static func _rows(c: CanvasItem, x: float, w: float, pw: Power, ch: Array) -> Array:
+static func _sheet(c: CanvasItem, x: float, w: float, pw: Power, ch: Array, hot: int, room: float, at: Array) -> Array:
 	## [height, how to draw it at a given y], the most important first.
-	var out := []; var ss := pw.sustained(); var gs := Why.groups(pw); var line := func(s: String, col: Color, size := 15, kind := "bold") -> void: out.append([Kit.wrap_h(s, w, size, kind) + 4.0, func(y: float) -> void: Kit.wrap(c, Vector2(x, y + size), s, w, size, col, kind)])
-	if ss.dmg >= 0.5:
-		if ss.keep < 0.97: var full: float = ss.dmg / ss.keep; out.append([28.0, func(y: float) -> void: _bar(c, x, y, w, Loc.t("With enough mana"), full, full, Color("6f6a8c"))]); out.append([34.0, func(y: float) -> void: _bar(c, x, y, w, Loc.t("In practice"), ss.dmg, full, Kit.SUN)])
-		else: out.append([28.0, func(y: float) -> void: _bar(c, x, y, w, Loc.t("One target"), ss.dmg, maxf(ss.pack, ss.dmg), Kit.SUN)])
-		if ss.keep >= 0.97 or ss.pack > ss.dmg * 1.05: out.append([34.0, func(y: float) -> void: _bar(c, x, y, w, Loc.t("Group of five"), ss.pack, maxf(ss.pack, ss.dmg / ss.keep), Color("d89b3a"))])
-	var hd := head(pw); line.call(hd[0], hd[2], 18, "head")
-	out.append([6.0, func(_y: float) -> void: pass])
-	for g in gs.slice(0, 3):
-		var s := short(g) if g.k == "mana" else say(pw, g.why); var ic: Array = g.slots.slice(0, 3); var tw := 31.0 * 3 + 8.0; var th := maxf(Kit.wrap_h(s, w - tw, 15, "bold"), 28.0) + 10.0; var st: int = WAIT if g.k == "wait" else (Why.NOT if g.k == "idle" or g.get("pct", 0.0) >= 100.0 else Why.PARTLY)
-		out.append([th, func(y: float) -> void:
-			for k in ic.size(): Kit.tile(c, Rect2(x + k * 31, y, 28, 28), pw.slots[ic[k]])
-			mark(c, Vector2(x + ic.size() * 31 - 4, y + 2), st, 0.75); Kit.wrap(c, Vector2(x + tw, y + 18), s, w - tw, 15, Color.WHITE, "bold")])
-	if gs.size() > 3: line.call(Loc.f("{0} more: point at a module", [gs.size() - 3]), Kit.DIM, 14)
-	if ss.dmg >= 0.5 and ss.heal > 0.05: line.call(Loc.f("Heals {0}/s", ["%.1f" % ss.heal]), Kit.MINT, 14)
-	if not ch.is_empty():
-		var d: float = ch[1]; var g: float = ch[2]; var col := Kit.SUN if d * g < 0.0 and minf(absf(d), absf(g)) > 0.05 else (Kit.MINT if d > 0.05 else (Kit.RED if d < -0.05 else Kit.DIM)); var why: Array = moved(ch[0]); why.sort_custom(func(a, b): return absf(a[3]) > absf(b[3]))
-		line.call(Loc.f("Last change: {0} on one target, {1} on a group", [signed(d), signed(ch[2])]), col, 14)
-		for q in why: line.call(cause(q) + times(q), Kit.DIM, 14)      # they multiply: much faster is worth little when the mana does not keep up
-	var also := PackedStringArray(); for t in ss.tags: also.append(Loc.t(Why.TAGS[t]))
-	if not also.is_empty(): line.call(Loc.f("Also, in no number here: {0}", [Loc.t(", ").join(also)]), Kit.ICE, 14)
+	var b := Why.bill(pw); var ss := pw.sustained(); var out := []; var l := Why.look(pw); var mixed: bool = pw.pot.shuffle and not pw.tidy; var was := {}; if not ch.is_empty(): for q in ch[0]: if absf(q[2] - q[1]) > (0.05 if q[0] == "round" else 0.004): was[q[0]] = q
+	if b.dmg < 0.05: out.append([34.0, func(y: float) -> void: Kit.text(c, Vector2(x, y + 20), Loc.t("No damage to take apart"), 16, Kit.DIM, "bold", 0, w)])
+	else: out.append([84.0 if not was.is_empty() else 64.0, func(y: float) -> void:
+		var q := (w - 60.0) / 4.0; var short: bool = b.keep < 0.97
+		for k in 4:
+			var cx := x + k * (q + 20.0) + q * 0.5; var f: Array = was.get(["", "round", "time", "keep"][k], [])
+			Kit.text(c, Vector2(cx, y + 28), [amount(ss.dmg), amount(b.dmg), Loc.f("{0} s", ["%.2f" % b.time]), "%d%%" % roundi(b.keep * 100.0)][k], 28 if k == 0 else 24, [Kit.SUN, Color.WHITE, Color.WHITE, Kit.RED.lightened(0.25) if short else Kit.MINT][k], "num", 1, q + 14.0)
+			Kit.text(c, Vector2(cx, y + 47), Loc.t(["Damage per second", "Damage a round", "Time for a round", "What mana allows"][k]), 13, Kit.DIM, "bold", 1, q + 14.0)
+			if k > 0: Kit.text(c, Vector2(cx - q * 0.5 - 10.0, y + 27), ["", "=", "÷", "×"][k], 20, Kit.DIM, "bold", 1)
+			if not f.is_empty(): var good: bool = f[3] > 0.0; Kit.text(c, Vector2(cx, y + 66), Loc.f("was {0}", [amount(f[1]) if k == 1 else ("%.2f" % f[1] if k == 2 else "%d%%" % roundi(f[1] * 100.0))]), 13, Kit.MINT if good else Kit.RED.lightened(0.2), "bold", 1, q + 14.0)])
+	var cols := [x + 190.0, x + w - 74.0, x + w - 4.0]; var line := func(y: float) -> void: c.draw_rect(Rect2(x - 4, y, w + 8, 1), Color(1, 1, 1, 0.14))
+	out.append([24.0, func(y: float) -> void:
+		line.call(y); for k in 3: Kit.text(c, Vector2(cols[k], y + 18), Loc.t(["Damage", "Time", "Mana"][k]), 13, Kit.DIM, "bold", 0 if k == 0 else 2)])
+	var ids: Array = b.rows.keys().filter(func(k): return k >= 0); ids.sort(); ids.push_front(-1); var level := {}; var cast := {}; var pv := pw.preview() if not mixed else []; var lc := Why.casts(pv)
+	for g in pv: for t in g.trace: if not level.has(t[0]): level[t[0]] = t[1]
+	if lc.size() > 1: for k in lc.size(): for s in lc[k]: cast[s] = k
+	var top := 0.0; for k in ids: top = maxf(top, b.rows[k].dmg)
+	var rh := clampf((room - 84.0 - 24.0 - 100.0) / ids.size(), 21.0, 34.0)
+	for k in ids:
+		var q: Dictionary = b.rows[k]; out.append([rh, func(y: float) -> void:
+			var sz := rh - 5.0; var tx: float = x + 14.0 * level.get(k, 0) + (8.0 if not cast.is_empty() else 0.0); var d: Dictionary = l.get(k, {}); var kind := Why.kind(d) if not d.is_empty() else ""; var bad: bool = kind == "idle" or kind == "mana" and d.st == Why.NOT; var dim := 0.4 if bad or kind == "wait" else 1.0; var my := y + rh * 0.5 + 5.0
+			at.append([Rect2(x - 6, y, w + 12, rh), k]); if k == hot and k >= 0: Kit.box(c, Rect2(x - 6, y, w + 12, rh), Color(1, 1, 1, 0.13), Color(0, 0, 0, 0), 0, 7)
+			if cast.has(k): var up: bool = cast.get(ids[ids.find(k) - 1], -1) == cast[k]; var lo: bool = ids[-1] != k and cast.get(ids[ids.find(k) + 1], -1) == cast[k]; c.draw_rect(Rect2(x - 3, y + (0.0 if up else 3.0), 3, rh - (0.0 if up else 3.0) - (0.0 if lo else 3.0)), Color("8a80b8"))      # one line for each cast
+			if k < 0: c.draw_texture_rect(Icons.tex(Icons.pot(pw.pot)), Rect2(tx, y + 2, sz, sz), false)
+			else: Kit.tile(c, Rect2(tx, y + 2, sz, sz), pw.slots[k], 0.0, dim)
+			Kit.text(c, Vector2(tx + sz + 8, my), Loc.t("Potential") if k < 0 else Loc.t(Mods.get_mod(pw.slots[k]).name), 15, Color(1, 1, 1, dim), "bold", 0, cols[0] - tx - sz - 16)
+			if bad: Kit.text(c, Vector2(cols[0], my), Loc.f("{0} lost: needs {1} mana", [amount(q.dmg + q.adds), roundi(d.why[0][1])]) if kind == "mana" and q.dmg + q.adds > 0.05 else say(pw, d.why[0]).get_slice("\n", 0), 13, Kit.RED.lightened(0.2), "bold", 0, (cols[1] - 46.0 if kind == "mana" else x + w) - cols[0])
+			elif q.dmg > 0.05: var bw := maxf((cols[1] - cols[0] - 110.0) * q.dmg / top, 3.0); Kit.box(c, Rect2(cols[0], my - 11, bw, 13), Color(Kit.SUN, 0.9), Color(0, 0, 0, 0), 0, 4); Kit.text(c, Vector2(cols[0] + bw + 7, my), amount(q.dmg), 16, Color.WHITE, "num")
+			else: var t := part(pw, k, q, d); Kit.text(c, Vector2(cols[0], my), t[0], 14, t[1], "bold", 0, cols[1] - cols[0] - 62.0)
+			if absf(q.time) > 0.004: Kit.text(c, Vector2(cols[1], my), "%+.2f" % q.time if k >= 0 else "%.2f" % q.time, 15, Color(Color.WHITE if k < 0 else (Kit.MINT if q.time < 0.0 else Color("ff9a5c")), dim), "num", 2)
+			if absf(q.mana) > 0.4: Kit.text(c, Vector2(cols[2], my), amount(q.mana) if q.mana > 0.0 else "+" + amount(-q.mana), 15, Color(Color("9db0ff") if q.mana > 0.0 else Kit.MINT, dim), "num", 2)])
+	out.append([30.0, func(y: float) -> void:
+		line.call(y + 3); Kit.text(c, Vector2(x, y + 23), Loc.t("In one round"), 15, Color.WHITE, "bold", 0, 180.0); Kit.text(c, Vector2(cols[0], y + 23), amount(b.dmg), 16, Color.WHITE, "num"); Kit.text(c, Vector2(cols[1], y + 23), "%.2f" % b.time, 15, Color.WHITE, "num", 2); Kit.text(c, Vector2(cols[2], y + 23), amount(b.mana), 15, Color("9db0ff"), "num", 2)])
+	out.append([26.0, func(y: float) -> void: Kit.text(c, Vector2(x, y + 15), Loc.t("Mana back in that time"), 15, Kit.DIM, "bold", 0, 300.0); Kit.text(c, Vector2(cols[2], y + 15), amount(b.back), 15, Kit.MINT if b.back >= b.mana else Kit.RED.lightened(0.25), "num", 2)])
+	var also := PackedStringArray()
+	if ss.pack > ss.dmg * 1.05: also.append(Loc.f("On a group of five: {0} a second", [amount(ss.pack)]))
+	if ss.dmg >= 0.5 and ss.heal > 0.05: also.append(Loc.f("Heals {0}/s", ["%.1f" % ss.heal]))
+	if mixed: also.append(Loc.t("Shuffled: averages of many rounds"))
+	for s in also: out.append([22.0, func(y: float) -> void: Kit.text(c, Vector2(x, y + 14), s, 14, Kit.DIM, "bold", 0, w)])
 	return out
+
+static func part(pw: Power, k: int, q: Dictionary, d: Dictionary) -> Array:
+	## What a module without damage of its own is there for, in a few words: [text, colour].
+	if k < 0 or d.is_empty(): return ["", Color.WHITE]
+	if Why.kind(d) == "wait": return [Loc.t("Waits for its condition"), Kit.DIM]
+	if absf(q.adds) > 0.05: return [Loc.f("{0} for the shots", [gained(q.adds)]), Kit.SUN.lightened(0.35) if q.adds > 0.0 else Kit.RED.lightened(0.2)]
+	if q.get("pack", 0.0) > 0.05: return [Loc.f("{0} on a group", [gained(q.pack)]), Kit.DIM]
+	var m := pw.card(k); if m.type == Mods.T.PASSIVE: return [Loc.t("Always on"), Kit.DIM]
+	for w in d.why:
+		if w[0] == "times": return ["×%d" % w[1], Color.WHITE]
+		if w[0] == "does": return [Loc.t(Why.TAGS[w[1]]), Kit.ICE]
+		if w[0] in ["copies", "copies_one"]: return [say(pw, w), Color.WHITE]
+	if m.type == Mods.T.MULTI and m.get("draw", 0) > 1: return [Loc.f("{0} groups at once", [int(m.draw)]), Color.WHITE]
+	return ["", Color.WHITE]
+
+static func here(pw: Power, k: int) -> String:
+	## What a module does where it is, for its card.
+	var b := Why.bill(pw); var q: Dictionary = b.rows.get(k, {}); var d: Dictionary = Why.look(pw).get(k, {}); if q.is_empty() or d.is_empty(): return ""
+	var out := PackedStringArray()
+	if q.dmg > 0.05: out.append(Loc.f("{0} damage a round, {1}% of it all", [amount(q.dmg), clampi(roundi(100.0 * q.dmg / b.dmg), 1, 100)]))
+	else: var t: String = part(pw, k, q, d)[0]; if t != "": out.append(Loc.f("{0} damage a round for the shots", [gained(q.adds)]) if absf(q.adds) > 0.05 else t)
+	if absf(q.time) > 0.004: out.append(Loc.f("makes a round {0} s shorter" if q.time < 0.0 else "makes a round {0} s longer", ["%.2f" % absf(q.time)]))
+	return "\n".join(out)
 
 ## Each rule with a small row of modules that shows it: [rule, modules, first and last one the line joins].
 const SHOWN := [["mod", ["dmg", "spark", "spark"], 0, 1], ["multi", ["x2", "spark", "nail"], 0, 2], ["cycle", ["spark", "nail", "ball"], 0, 2], ["copy", ["dup2", "fire", "nail"], 0, 1], ["mana", ["spark_t", "fire", "nail"], 0, 1], ["time", ["saw0", "axe", "nail"], 0, 1], ["trig", ["spark_t", "fire", "nail"], 0, 1], ["boost", ["steal", "lag", "spark"], 0, 2]]
@@ -189,9 +203,3 @@ static func _rule_rows(c: CanvasItem, x: float, w: float, page: int) -> Array:
 	return out
 
 static func signed(v: float) -> String: return "0" if absf(v) < 0.05 else (("%+.1f" if absf(v) < 10.0 else "%+.0f") % v)
-static func moved(l: Array) -> Array: return l.filter(func(q): return absf(q[2] - q[1]) > (0.05 if q[0] == "round" else 0.004))
-static func cause(q: Array) -> String:
-	match q[0]:
-		"round": return Loc.f("Damage a round {0} → {1}", [roundi(q[1]), roundi(q[2])])
-		"time": return Loc.f("A round takes {0} → {1} s", ["%.2f" % q[1], "%.2f" % q[2]])
-	return Loc.f("Mana keeps up {0}% → {1}%", [roundi(q[1] * 100.0), roundi(q[2] * 100.0)])
