@@ -41,6 +41,11 @@ func loose() -> int:
 
 func bank() -> void: Game.gold += loose(); coins.clear()      # coins never get lost: far away ones, or those left when you quit, are paid out
 
+func gather(at: Vector3) -> void:
+	## The next wave is somewhere else, and what nobody has picked up yet comes along. The number of an item says where it lies, so it is the same for all.
+	for o in items:
+		var a := float(hash(o.id) % 6283) / 1000.0; o.p = at + Vector3(cos(a), 0.0, sin(a)) * (2.6 + float(hash(o.id) % 97) / 60.0); o.p.y = World.I.height(o.p.x, o.p.z, at.y) + 0.6; o.v = Vector3(0, -1, 0); o.t = minf(o.t, 60.0); o.node.position = o.p
+
 func shared_list() -> Array: return items.map(func(o): return [o.p, o.it, o.id])
 
 func keep() -> void: for o in items: o["own"] = true      # we were cut off: what fell since then is unknown to the host, so nobody else can want it

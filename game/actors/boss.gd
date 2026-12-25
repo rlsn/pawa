@@ -503,7 +503,7 @@ func armor_at(_p: Vector3) -> float:
 # ------------------------------------------------------------------ seals, see Floors.SEALS
 const OPENED := 1.5            # how much more it takes for a moment after a seal broke
 const OPEN_T := 5.0
-const PATIENCE := 30.0         # after that a seal gives up by itself: nobody is ever stuck
+const PATIENCE := 20.0         # after that a seal gives up by itself: nobody is ever stuck
 const SPOT_R := 5.0            # the golden circle
 const SPOT_T := 3.0            # seconds in it until it moves
 var broken := 0                # seals behind you
@@ -636,7 +636,7 @@ func host_tick(dt: float) -> void:
 	var al := _alive()
 	crew_t -= dt
 	if crew_t <= 0.0: crew_t = 1.0; _crew()
-	away = 0.0 if not al.is_empty() else away + dt
+	away = 0.0 if not al.is_empty() or Floors.endless() else away + dt      # there the wave is lost, not the boss gone
 	if away > (2.5 if Game.players().all(func(p): return p.down) else 7.0): Enemies.I.despawn(self); return      # a wipe ends it at once, so the rematch can start
 	var i := 0
 	while i < queue.size():

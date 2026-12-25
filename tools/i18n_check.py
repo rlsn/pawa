@@ -88,7 +88,6 @@ for n, s, d in re.findall(r'\{"n": ' + STR + r'(?:, "s": ' + STR + r')?, "d": ' 
 for x in sum(re.findall(r'\[' + STR + ", " + STR + r"\],", re.search(r"RULES := \[(.*?)\n\]", read("core/asc.gd"), re.S)[1]), ()): add(x, "ascension")
 fl = read("core/floors.gd")
 for n in ("RULES", "GIFTS", "SEALS"): [add(x, "floor") for q in re.findall(r'": \[' + STR + ", " + STR, re.search(r"const " + n + r" := \{(.*?)\n\}", fl, re.S)[1]) for x in q]
-for x in re.findall(r'\[\d+, ' + STR, re.search(r"const MARKS := (.*)", fl)[1]) + re.findall(r"\* 10, " + STR, fl): add(x, "floor")
 for x in ["In many places", "Only in one place"] + re.findall(r'\["\w+", ' + STR + r", [01]\.0\]", mus): add(x, "museum")
 for x in ["Wrong password", "Too many wrong passwords. Wait a minute", "That room runs another version of the game. Reload the page and try again", "Too many rooms from your network. Close one first", "The room server is being updated. Try again in a few minutes"]: add(x, "net")
 for junk in ("{0} {1}",): pass

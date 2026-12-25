@@ -1,14 +1,34 @@
 # Changelog
 
+## 0.9.1
+
+**Late bosses ask for more than damage**
+- From wave 60 of the endless waves on, when the first boss comes back, bosses have seals. At certain points of its health a seal closes, and nothing hurts the boss until you have done what the seal wants. Then it stands wide open for five seconds and takes 50% more damage. It starts with one, every doubling of the wave adds one more, and THE ALGORITHM always has one more than the others.
+- There are five kinds, and each suits other builds. Delegated: beat the helpers that hold it. Rubber Stamps: many hits, however weak. Two Signatures: different modules in turn. No Dead Air: damage without a pause. On-Site Inspection: stand in a circle that moves. Golden marks show the way to helpers and circles.
+- The town before it and the map show which seals the next boss has, so you can get ready. The health bar shows where they close.
+- Damage left over from a blow does not go through a seal. A seal gives up by itself after 20 seconds, so no build is ever stuck.
+- Four more rules from wave 36 on. Middle Management: monsters close to an elite hardly take damage. Seen It Before: the module that hit last does less, any other does more. Overtime: monsters get faster the longer they fight. Return to Office: half the damage from far away, more from close by.
+- Ascension 0 to 9 and the health and damage of monsters have not changed.
+
+## 0.9.0
+
+**Ascension 10 has no end**
+- Ascension 0 to 9 are what they were: you pick how hard a run is, and it stays that way until THE ALGORITHM falls.
+- Ascension 10 is a game of its own now. Instead of crossing the map you fight wave after wave. Each picks a region at random, brings the monsters that live there and takes everybody to an arena-sized ring in it.
+- Every fifth wave is a world boss, in the order of the map, and each pays a choice, however often you beat it. Then you have a minute in town for the shop and your build, or less if everybody is ready.
+- It starts easy, and it is the only level where monsters grow while you play. They gain levels with every wave, a little faster each time, and every boss that falls adds one of the nine Ascension rules. From wave 11 on every five waves also have a rule and a reward of their own, later up to four rules.
+- If everybody goes down you are back at the first of the five waves, with everything you carry. Whoever goes down alone gets up when the wave is over.
+- Strangers can join at any wave and get modules, hearts, coins and choices for what they missed. The room list shows the wave.
+
+**The lift goes there**
+- Beat THE ALGORITHM at any level and the lift takes the whole room to wave 26 with everything you carry. That is about as hard as the end of the map. The floors above the map are gone; upgrades, mergers and what potentials learn are part of the endless waves.
+- Games that were on a higher floor go on at the wave where the monsters are as strong as they were there. Unfinished runs at Ascension 10 go on at Ascension 9.
+
 ## 0.8.1
 
-**High floors ask for more than damage**
-- From floor 5 on bosses have seals. At certain points of its health a seal closes, and nothing hurts the boss until you have done what the seal wants. Then it stands wide open for five seconds and takes 50% more damage. Floors 5 to 9 have one, every doubling of the floor adds one more, and THE ALGORITHM always has one more than the others.
-- There are five kinds, and each suits other builds. Delegated: beat the helpers that hold it. Rubber Stamps: many hits, however weak. Two Signatures: different modules in turn. No Dead Air: damage without a pause. On-Site Inspection: stand in a circle that moves. Golden marks show the way to helpers and circles.
-- The map and the beacon show which seals a boss has before you challenge it, so you can choose the four that suit your build. The health bar shows where they close.
-- Damage left over from a blow does not go through a seal. A seal gives up by itself after 30 seconds, so no build is ever stuck.
-- Four new rules from floor 8 on. Middle Management: monsters close to an elite hardly take damage. Seen It Before: the module that hit last does less, any other does more. Overtime: monsters get faster the longer they fight. Return to Office: half the damage from far away, more from close by. Floors from 20 on have five rules at once.
-- Health and damage of monsters and bosses are what they were, and floors 1 to 4 have not changed.
+- Drag a whole cast: take its frame beside the modules, for example at its number, and all of it moves together. Along its own row the others make room, in the other power it trades places with what is there. You can also let it go over the bag, the scrap button or the ground.
+- Hold Alt while you let go of a module on a taken slot, and it is pushed in there. What stands behind moves back into the next empty slot instead of being replaced. It works for a whole cast in the other power as well.
+- You see how the row will be before you let go.
 
 ## 0.8.0
 

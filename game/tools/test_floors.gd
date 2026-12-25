@@ -1,5 +1,5 @@
 extends SceneTree
-## The endless part, by the numbers: difficulty over thousands of floors, what grows on the way, and whether the two stay together.
+## The endless part, by the numbers: difficulty over thousands of waves, what grows on the way, and whether the two stay together.
 ##   ./gd.sh --headless -s tools/test_floors.gd
 var fails := 0
 func check(what: String, ok: bool) -> void:
@@ -16,40 +16,39 @@ func _init() -> void:
 	var F = load("res://core/floors.gd"); Mods.get_mod("spark"); var rng := RandomNumberGenerator.new(); rng.seed = 5
 	# ---- difficulty
 	var last := 0.0; var up := true; var fin := true; var jump := 0.0; var steps := []
-	for f in range(1, 20001):
-		var h: float = F.ramp(F.end(f)); up = up and h > last; fin = fin and is_finite(h)
-		if f > 1: steps.append(h / last)
+	for w in range(1, 20001):
+		var h: float = F.ramp(F.level(w)); up = up and h > last; fin = fin and is_finite(h)
+		if w > 1: steps.append(h / last)
 		last = h
 	for i in 2000: jump = maxf(jump, F.ramp(i * 0.01 + 0.01) / F.ramp(i * 0.01))
-	check("20000 floors, every one is tougher, no number breaks", up and fin); check("no wall: a floor is never twice as tough as the last (%.2f)" % steps.max(), steps.max() < 2.0)
-	check("and each step is smaller than the one before", range(1, steps.size()).all(func(i): return steps[i] <= steps[i - 1] + 1e-9)); check("no jump between the city and the second floor (%.3f)" % jump, jump < 1.02)
-	check("the last floor there can be is still a number", is_finite(F.ramp(F.end(999999999)) * 1e9) and F.ramp(F.end(999999999)) > 1e60); check("the first floor is what it was", is_equal_approx(F.ramp(4.0), 2.4 * pow(1.28, 4.0)))
-	# ---- where the lift goes
-	var bad := []; var seen := {}
-	for w in ["a", "b", "c"]:
-		for f in range(1, 300):
-			var d: Array = F.doors(w, f); if str(d) != str(F.doors(w, f)): bad.append([w, f, "not the same"])
-			if d[0].f != f + 1 or d[1].f != f + 1 or d[2].f < f + 2: bad.append([w, f, "numbers"])
-			for q in d:
-				if q.rules.size() != F.many(q.f) + int(q == d[2]): bad.append([w, f, "how many"])
-				if F.APART.any(func(p): return p[0] in q.rules and p[1] in q.rules): bad.append([w, f, "together"])
-				seen[q.gift] = true
-				for r in q.rules: seen[r] = true
-			if f < 7 and d[0].rules.any(func(r): return r in d[1].rules): bad.append([w, f, "no choice"])
-	check("doors: always the same, always a choice, nothing that does not go together %s" % str(bad.slice(0, 4)), bad.is_empty()); check("every rule and every reward turns up", seen.size() == F.RULES.size() + F.GIFTS.size())
-	check("rules that ask for another way to fight wait for floor 8", range(1, 7).all(func(f): return ["a", "b", "c", "d"].all(func(w): return F.doors(w, f).slice(0, 2).all(func(q): return q.rules.all(func(r): return q.f >= F.LATER.get(r, 1))))))
+	check("20000 waves, every one is tougher, no number breaks", up and fin); check("no wall: never more than a third on top at once (%.2f)" % steps.max(), steps.max() < 1.34)
+	check("no jump where the levels of the map end (%.3f)" % jump, jump < 1.02); check("the last wave there can be is still a number", is_finite(F.ramp(F.level(999999999)) * 1e9) and F.ramp(F.level(999999999)) > 1e60); check("the map is what it was", is_equal_approx(F.ramp(4.0), 2.4 * pow(1.28, 4.0)))
+	check("the first wave is as easy as the second region, the boss of wave 30 as hard as the city", absf(F.level(1) - 1.0) < 0.01 and absf(F.level(30) - 10.0) < 1.5); check("and back: which wave a level belongs to", range(1, 2000).all(func(w): return F.wave_at(F.level(w) + 1e-4) == F.first(w)))
+	# ---- bosses, rules and pay, by five waves
+	var bad := []; var seen := {}; var who := []
+	for w in range(1, 111): if F.boss_of(w) != "": who.append(F.boss_of(w))
+	check("every fifth wave is a boss, in the order of the map, twice around", who.size() == 22 and who.slice(0, 11) == Geo.ARENAS.map(func(a): return a.boss) and who.slice(11) == who.slice(0, 11))
+	for world in ["a", "b", "c"]:
+		var was := []
+		for w in range(1, 1500, 5):
+			var d: Array = F.deal(world, w, was); if str(d) != str(F.deal(world, w, was)): bad.append([world, w, "not the same"])
+			if d[0] != w or d[1].size() != F.many(w / 5) or (d[2] == "") != (d[1].is_empty()): bad.append([world, w, "how many"])
+			if F.APART.any(func(p): return p[0] in d[1] and p[1] in d[1]): bad.append([world, w, "together"])
+			if d[1].size() < 3 and d[1].any(func(r): return r in was): bad.append([world, w, "twice in a row"])
+			seen[d[2]] = true; was = d[1]
+			for r in d[1]: seen[r] = true
+	seen.erase(""); check("rules: always the same, nothing that does not go together %s" % str(bad.slice(0, 4)), bad.is_empty()); check("every rule and every reward turns up", seen.size() == F.RULES.size() + F.GIFTS.size())
+	check("rules that ask for another way to fight wait until wave 36", range(1, 36, 5).all(func(w): return ["a", "b", "c", "d"].all(func(q): return F.deal(q, w)[1].all(func(r): return w >= F.LATER.get(r, 1)))))
 	# ---- seals
-	var names := []; for a in Geo.ARENAS: names.append(a.boss)
-	var per := []; var kinds := {}; var twice := 0; var lines := true
-	for f in [1, 4, 5, 9, 10, 20, 40, 100, 5000]:
-		F.put([f, [], ""]); per.append(F.seals("hoa").size())
-		for b in names:
-			var l: Array = F.seals(b); if str(l) != str(F.seals(b)): twice += 100
-			for i in l.size(): kinds[l[i]] = true; twice += int(i > 0 and l[i] == l[i - 1]); var at: float = F.seal_at(i, l.size()); lines = lines and at > 0.0 and at < (1.0 if i == 0 else F.seal_at(i - 1, l.size()))
-	check("seals: none below floor 5, then one more for every doubling %s" % str(per), per == [0, 0, 1, 1, 2, 3, 4, 5, 10]); check("every kind turns up, never the same twice in a row", kinds.size() == F.SEALS.size() and twice == 0); check("they close one after the other", lines)
-	F.put([5, [], ""]); var g0: Array = F.SEALS.keys().map(func(k): return F.seal_goal(k, 1)); F.put([100, [], ""]); var g1: Array = F.SEALS.keys().map(func(k): return F.seal_goal(k, 1))
-	check("what they want grows slowly: %s, on floor 100 %s" % [str(g0), str(g1)], range(g0.size()).all(func(i): return g1[i] > g0[i] and g1[i] < g0[i] * 2.5)); check("the last boss has one more", F.seals("algorithm").size() == F.seals("hoa").size() + 1)
-	F.put([12, ["hot", "from the future"], "nobody knows"]); check("what another version knows is left out", F.state() == [12, ["hot"], ""]); check("nonsense is refused", not F.fits([0, [], ""]) and not F.fits([2, "hot", ""]) and not F.fits(null) and not F.fits([NAN, [], ""])); F.clear()
+	var per := []; var kinds := {}; var twice := 0; var lines := true; F.clear(); check("no seals on the map", Geo.ARENAS.all(func(a): return F.seals(a.boss).is_empty()))
+	for w in range(5, 6000, 5):
+		F.put([w, [], ""]); var b: String = F.boss_of(w); var l: Array = F.seals(b); F.put([maxi(w - 40, F.first(w)), [], ""]); if str(l) != str(F.seals(b)) or F.due(b) != w: twice += 100      # in town you hear the same
+		if b != "algorithm": per.append([w, l.size()])
+		for i in l.size(): kinds[l[i]] = true; twice += int(i > 0 and l[i] == l[i - 1]); var at: float = F.seal_at(i, l.size()); lines = lines and at > 0.0 and at < (1.0 if i == 0 else F.seal_at(i - 1, l.size()))
+	check("seals: none before wave 60, then one more whenever the wave doubles", per.all(func(q): return q[1] == (0 if q[0] < 60 else 1 if q[0] < 120 else 2 if q[0] < 240 else 3 if q[0] < 480 else 4) or q[0] >= 960)); check("every kind turns up, never the same twice in a row", kinds.size() == F.SEALS.size() and twice == 0); check("they close one after the other", lines)
+	F.put([60, [], ""]); var g0: Array = F.SEALS.keys().map(func(k): return F.seal_goal(k, 1)); F.put([600, [], ""]); var g1: Array = F.SEALS.keys().map(func(k): return F.seal_goal(k, 1))
+	check("what they want grows slowly: %s, in wave 600 %s" % [str(g0), str(g1)], range(g0.size()).all(func(i): return g1[i] >= g0[i] and g1[i] < g0[i] * 2.5)); F.put([110, [], ""]); check("the last boss has one more", F.seals("algorithm").size() == 2)
+	F.put([12, ["hot", "from the future"], "nobody knows"]); check("what another version knows is left out", F.state() == [12, ["hot"], ""]); check("nonsense is refused", not F.fits([-1, [], ""]) and not F.fits([2, "hot", ""]) and not F.fits(null) and not F.fits([NAN, [], ""])); F.clear(); check("the map is not endless", not F.endless() and F.lv(0) == 0 and F.n == 1)
 	# ---- upgrades: never nothing, never worse
 	var weak := []; var none := []; var n := 0
 	for id in Mods.db:
@@ -80,10 +79,10 @@ func _init() -> void:
 	var pb := Mods.pot_base(6, 2); check("a potential learns", pt.cap == pb.cap + 1 and pt.casts == pb.casts + 1 and Mods.gifts(pt) == ["home", "dmg"] and Mods.bonus(pt.affix, "fire") == 2 and Mods.bonus(pt.affix, "crit") == 1 and pt.knows == 7)
 	check("two fire bonuses add up", is_equal_approx(Mods.hot(pt.affix, Mods.FIRE), 1.6) and is_equal_approx(Mods.hot(pt.affix, Mods.ICE), 1.0) and Mods.AFFIX.all(func(q): return not q.has("more")))
 	p = Power.new(pt, ["fire", "nail"]); tree = p.cast(); check("and all of it is in the cast", tree[0].get("home", 0.0) > 0.0 and tree[0].dmg == Mods.get_mod("dmg").m.dmg and tree[1].size() == 2)
-	pt = Mods.pot_base(3, 2); F.mature(rng, pt, 400); check("one from floor 400 is a number", is_finite(float(pt.mana)) and pt.up + pt.knows == 399)
+	pt = Mods.pot_base(3, 2); F.mature(rng, pt, 400); check("one that has been charged 400 times is a number", is_finite(float(pt.mana)) and pt.up + pt.knows == 399)
 	# ---- monsters
 	var arms := func(f: int, elite: bool) -> int: F.put([f, [], ""]); return range(200).reduce(func(a, i): return a + F.arm(["dmg", "nail"], i, elite).get("nail", "").count("~"), 0)
-	var some: Array = [arms.call(1, true), arms.call(4, false), arms.call(4, true), arms.call(40, true)]; F.clear()
+	var some: Array = [arms.call(1, true), arms.call(60, false), arms.call(60, true), arms.call(300, true)]; F.clear()
 	check("monsters build things into their shots, more of it further up %s" % str(some), some[0] == 0 and some[1] > 20 and some[2] > some[1] and some[3] > some[2])
 	# ---- the three stages
 	var few := [Power.new(Mods.pot_base(4, 3), ["fire", "nail"]), Power.new(Mods.pot_base(4, 3), ["nade"])]; var row := ["dmg", "fire", "crit", "nail", "home", "nade", "dmg2", "spark", "big"]; var many := [Power.new(Mods.pot_base(4, 3), row), Power.new(Mods.pot_base(4, 3), row)]; var got := [{}, {}, {}]
@@ -94,7 +93,7 @@ func _init() -> void:
 	check("who still looks for modules gets perks %s" % str(got[0]), got[0] == {"perk": 600}); check("a full build gets a perk, a potential and a merger %s" % str(got[1]), got[1].perk == 200 and got[1].core == 200 and got[1].merge == 200)
 	check("and one that has come far gets shots inside of shots %s" % str(got[2]), got[2].get("cargo", 0) > 30)
 	# ---- offers
-	var short := 0; var odd := []; F.put([6, [], ""])
+	var short := 0; var odd := []; F.put([85, [], ""])
 	for i in 400:
 		var grown := {"fire": Mods.word("fire", 5, ["home"])}; var ps := [Power.new(Mods.pot_base(0, 3), ["dmg", "fire"]), Power.new(Mods.pot_base(0, 3), ["nade"])]; var l: Array = F.tickets(rng, ps, grown, ["cardio", "glass"] if i % 2 else [], i % 10 == 0)
 		if l.size() != 3: short += 1

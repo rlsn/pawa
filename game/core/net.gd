@@ -43,7 +43,7 @@ var retry_t := 0.0
 var _key := "%08x%08x" % [randi(), randi()]     # tells the server that a returning player and a dead line are the same person
 var _seen := 0
 # only the host may say these: a host that slept through being replaced must not talk over the new one
-const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "tele", "line", "ring", "ezone", "edot", "bitten", "espeak", "emend", "eblink", "bact", "espl", "camp", "opened", "taken", "sold", "stock", "nodeal", "world", "wsync", "weather", "wx"]
+const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "tele", "line", "ring", "ezone", "edot", "bitten", "espeak", "emend", "eblink", "bact", "espl", "camp", "opened", "taken", "sold", "stock", "nodeal", "world", "wsync", "weather", "wx", "wave"]
 
 var held := false              # somebody is still building the world: what the others say waits in line
 
@@ -116,7 +116,7 @@ func forget() -> void: last = {}; tries = -1; by_hand = false
 
 func tell(bosses: Array) -> void:
 	## For the room list. Only the host is listened to.
-	if ws and online and is_host: ws.send_text(JSON.stringify({"t": "info", "bosses": bosses}))
+	if ws and online and is_host: asc = Game.asc; last["asc"] = asc; ws.send_text(JSON.stringify({"t": "info", "bosses": bosses, "asc": asc, "wave": Floors.wave}))
 
 func ping() -> void:      # answers with ponged
 	if ws and online: _ping_t = 2.0; ws.send_text(JSON.stringify({"t": "ping", "c": Time.get_ticks_msec()}))
