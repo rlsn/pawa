@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.1
+
+**Inviting friends no longer costs the room its progress**
+- If the host looked at another tab or window while a friend came in, the friend became the host before hearing anything about the world and began a new one for everybody. An endless run fell back to wave 1, in the host's save as well. Now the room goes on where it was as soon as the host is back. A wave that was on starts again.
+- Until the host is back, nobody can lose the run for them.
+
 ## 0.10.0
 
 **Ascension 10 has one life**

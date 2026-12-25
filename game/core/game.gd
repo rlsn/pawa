@@ -118,7 +118,7 @@ func _ready() -> void:
 	Net.on("look", _on_look)
 	Net.on("build", _on_build); Net.on("score", _on_score)
 	Net.on("prop", func(_f, a): World.I.break_prop(a[0], a[1], a[2], a[3], a[4]))
-	Net.on("mark", _on_mark); Net.on("world", func(f, a): if f != Net.my_id and _sane(a) and (f == _host or not Net.is_host and f == Net.host_id and a[0].has("ids")): _host = -1; _wait = false; _on_world(f, a)); Net.on("wsync", func(_f, a): if not Net.is_host: _apply_state(a[0]))
+	Net.on("mark", _on_mark); Net.on("world", func(f, a): if f != Net.my_id and _sane(a) and (f == _host or not Net.is_host and f == Net.host_id and a[0].has("ids")): _host = -1; _wait = false; adrift = false; _on_world(f, a)); Net.on("wsync", func(_f, a): if not Net.is_host: _apply_state(a[0]))
 	Net.on("ps", func(f, a): if puppets.has(f): puppets[f]._ps(a[0]))
 	Net.on("pcast", func(f, a): if puppets.has(f): puppets[f]._cast(a))
 	Net.on("pdown", func(f, _a): if puppets.has(f): event(Loc.f("{0} is down! Hold {1} to help", [name_of(f), key_name("use")]), Color("ff7a7a")); Fx.boom(puppets[f].center(), 3.0, 0, Color("ff7a7a")))
@@ -131,8 +131,8 @@ func _ready() -> void:
 		_renumber()
 		if playing and _wait and Net.is_host: _wait = false; _restore(); _waves()      # the host never got to tell us, and now it is ours
 		if playing and Net.is_host: Enemies.I.take_over()
-		elif playing and _ran_world: _old_world(); Net.to_host("resync", [])      # we were replaced while asleep: what we simulated since then never happened
-		_ran_world = Net.is_host
+		elif playing and _ran_world: _old_world(); adrift = true; Net.to_host("resync", [])      # we were replaced while asleep: what we simulated since then never happened
+		_ran_world = Net.is_host; if Net.is_host: adrift = false
 		if playing and _wait and not Net.is_host: _host = Net.host_id      # then the next one will
 		if playing and Net.online and Net.is_host: Net.send_all("world", [_state()])      # for whoever is still waiting. The others do not listen
 		if playing and not practice and Net.online: Net.send_all("found", [found.keys()]); Net.send_all("fog", [fog.pages()])      # whoever came in just now has heard from nobody
@@ -175,6 +175,8 @@ var swap := ""                 # the save the next new world takes the place of
 var _told := false
 var _host := -1                # who still has to tell us about their world
 var _wait := false             # nobody has told us yet, and this is not our own
+var adrift := false            # we were replaced as the host, and the new one has not answered yet. It may never have heard of our world, so its waves mean nothing to us
+func borrowed() -> bool: return Net.online and Net.is_host and _host != -1      # the host slept while we came in. This is our world only until it speaks
 func unsaved() -> bool: return world != "" and stats.time > Worlds.WORTH and not worlds.all.get(world, {}).get("kept", false)
 
 func open_world(id: String) -> void:
@@ -219,7 +221,7 @@ func begin_world() -> void:
 	swap = ""; bosses_down = my_bosses.duplicate(); Waves.I.forget(); if world == "": world = Worlds.new_id()
 	if moved != "": toast(Loc.t("Your build is in the endless waves now") if moved == "floors" else Loc.t("This run goes on at Ascension 9"), Color("ffd23f"), "skull", Loc.t("The floors above the map are gone. You start where the monsters are as strong as they were there.") if moved == "floors" else Loc.t("Ascension 10 is the endless waves now. Take the lift at the end to get there.")); moved = ""
 	if _told_tab != "": toast(_told_tab, Color("ff8a9a"), "door")      # said on the title, where it is easily missed
-	_host = -1; _wait = Net.online and not Net.is_host
+	_host = -1; adrift = false; _wait = Net.online and not Net.is_host
 	if _wait: _host = Net.host_id      # they will tell
 	else: _restore(); _waves()
 
@@ -833,7 +835,7 @@ func _renumber() -> void:
 
 func _old_world() -> void:
 	## Lets go of monsters and unsettled business that belong to a world we are leaving.
-	Enemies.I.clear(); Combat.I.clear(); poi.refund_all(); poi.arcs = {}; drops.keep()
+	Waves.I.let_go(); Enemies.I.clear(); Combat.I.clear(); poi.refund_all(); poi.arcs = {}; drops.keep()
 	if boss: boss = null; boss_changed.emit()
 
 func _peer_out(id: int) -> void:
@@ -896,10 +898,15 @@ func _on_world(_f: int, a: Array) -> void:
 	if not d.has("ids"): Weather.I.apply(d.wx); changed.emit(); boss_changed.emit(); return      # from a save
 	_on_found(0, [d.get("found", [])]); if not found.is_empty(): Net.send_all("found", [found.keys()])
 	fog.merge(d.get("fog")); Net.send_all("fog", [fog.pages()])
-	if d.get("site") is Dictionary and not d.site.is_empty(): asc = Asc.TOP; Waves.I._on_wave([d.site, d.get("wave"), d.get("paid", 0), d.get("run")])      # before the monsters come, they are sent after this
+	if d.get("site") is Dictionary and not d.site.is_empty():      # before the monsters come, they are sent after this
+		asc = Asc.TOP; var w := [d.site, d.get("wave"), d.get("paid", 0), d.get("run")]
+		if Net.is_host: Waves.I.take(w)
+		else: Waves.I._on_wave(w)
 	Enemies.I.keep_only(d.ids); drops.agree(d.loot, d.gone)
 	if d.fresh and _greeted != Net.room and Floors.endless(): _greeted = Net.room; toast(Loc.f("{0} hosts this world: wave {1}", [name_of(Net.host_id), Floors.wave]), Color("9fe8ff"))
 	if d.fresh and _greeted != Net.room: _greeted = Net.room; toast(Loc.f("{0} hosts this world: {1} of {2} bosses down", [name_of(Net.host_id), tier(), Geo.ARENAS.size()]), Color("9fe8ff"), "", Loc.t("Use a station to reach a friend."))
+	if Net.is_host:      # they were late, see Net.host_changed: everybody else followed the world that we began without them
+		Net.tell(bosses_down.keys()); for id in puppets: if id != _f: _send_world(id, false)
 	changed.emit(); boss_changed.emit()
 
 var _beat := 60.0

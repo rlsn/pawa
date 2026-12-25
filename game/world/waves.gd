@@ -28,8 +28,8 @@ var wall: MeshInstance3D
 func _init() -> void: I = self
 func _ready() -> void:
 	rng.randomize(); process_mode = Node.PROCESS_MODE_PAUSABLE
-	Net.on("wave", func(f, a): if f == Net.host_id or f == Net.my_id: _on_wave(a))
-	Net.on("fell", func(f, a): if (f == Net.host_id or f == Net.my_id) and on() and s.ph != "over": s.ph = "over"; Game.fall(int(a[0]), a[1]))
+	Net.on("wave", func(f, a): if (f == Net.host_id or f == Net.my_id) and not Game.adrift: _on_wave(a))
+	Net.on("fell", func(f, a): if (f == Net.host_id or f == Net.my_id) and not Game.adrift and on() and s.ph != "over": s.ph = "over"; Game.fall(int(a[0]), a[1]))
 	Net.on("ready", func(f, _a): if Net.is_host and s.get("ph", "") == "rest": s.ready[f] = true; _tell())
 	wall = MeshInstance3D.new(); var m := CylinderMesh.new(); m.top_radius = 1.0; m.bottom_radius = 1.0; m.height = 1.0; m.radial_segments = 96; m.rings = 1; m.cap_top = false; m.cap_bottom = false; wall.mesh = m
 	var t := ShaderMaterial.new(); t.shader = load("res://shaders/ring.gdshader"); wall.material_override = t; wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; wall.visible = false; add_child(wall)
@@ -71,6 +71,24 @@ func _fight(w: int) -> void:
 	var n := maxi(roundi((8.0 + Floors.crowd(Floors.level()) * 0.8 + 2.0 * (k - 1)) * Floors.count()), 3)
 	_move({"ph": "fight", "b": b, "boss": "", "c": site(b, r), "r": r, "cast": cast, "left": n, "all": n, "t": 0.0, "ready": {}})
 
+func take(a: Array) -> void:
+	## The host slept while we came in, so we began a world of our own. Now it says how far the room really is, and we go on from there. Its monsters
+	## are gone, so a wave that was on begins again.
+	if not _sound(a) or int(a[1][0]) < Floors.wave: return      # we got further than that meanwhile
+	if a[0].ph == "over": _on_wave(a); return
+	if a.size() > 3 and Board.sane(a[3]): Game.run.merge(a[3], true)
+	var q := maxi(int(s.get("seq", 0)), int(a[0].seq)); s = a[0]; s.seq = q; paid = int(a[2]); Floors.put(a[1])
+	match s.ph:
+		"fight": _fight(Floors.wave)
+		"break":
+			if s.boss != "": _rest(Floors.wave + 1)
+			else: _fight(Floors.wave + 1)
+		_: _move(s.duplicate(true))
+
+func let_go() -> void:
+	## Another host takes over from us. Should the wave come back to us before we hear from them, everybody who was here comes once more.
+	if fighting(): s.left = int(s.left) + (alive() if s.boss == "" else int(Enemies.I.boss != null))
+
 func _won() -> void:
 	var w := Floors.wave; var c: Vector3 = s.c + Vector3.UP * 2.0
 	for e in Enemies.I.units.duplicate(): if here(e): Enemies.I.despawn(e)      # whoever came to help the boss leaves with it
@@ -78,7 +96,9 @@ func _won() -> void:
 	if w > paid and s.boss == "": var p := Loot.wave(rng, Floors.level(), Game.players().size()); Net.cast_all("drop", [c, p.gold, p.items, Game.loot_id()])
 	paid = maxi(paid, w)
 
-func _fell() -> void: Net.cast_all("fell", [Floors.wave, Board.shared()])
+func _fell() -> void:
+	if Game.borrowed(): Game.run.ok = false; _rest(Floors.wave); return      # nobody loses a run that the sleeping host may still have. It does not count any more, or this would be a way to live forever
+	Net.cast_all("fell", [Floors.wave, Board.shared()])
 
 func _move(d: Dictionary) -> void: d["seq"] = int(s.get("seq", 0)) + 1; s = d; _tell()
 func _tell() -> void: Net.cast_all("wave", [s.duplicate(true), Floors.state(), paid, Board.shared()])
@@ -89,7 +109,7 @@ func _physics_process(dt: float) -> void:
 	Game.run["t"] = float(Game.run.get("t", 0.0)) + dt
 	if not Net.is_host: s.t += dt if s.ph == "fight" else -dt; return
 	var pl := Game.players()
-	if pl.all(func(p): return p.down):      # nothing saves you now, not even the last monster falling over
+	if pl.all(func(p): return p.down or Game.borrowed() and p.pid == Game._host):      # nothing saves you now, not even the last monster falling over
 		over += dt; if over > LOST: over = 0.0; _fell()
 		return
 	over = 0.0
@@ -192,8 +212,9 @@ func spot(i: int, k: int) -> Vector3:
 	return at + Vector3.UP * 0.4
 
 # ------------------------------------------------------------------ everybody follows
+func _sound(a: Array) -> bool: return Game.playing and not Game.practice and a.size() > 2 and a[0] is Dictionary and a[0].has_all(["ph", "c", "r", "seq", "b", "boss"]) and Floors.fits(a[1])
 func _on_wave(a: Array) -> void:
-	if not Game.playing or Game.practice or a.size() < 3 or not a[0] is Dictionary or not a[0].has_all(["ph", "c", "r", "seq", "b", "boss"]) or not Floors.fits(a[1]): return
+	if not _sound(a): return
 	if a[0].ph == "over":      # it ended before we came, or while our line was dead
 		if _was.is_empty(): Game.ui.too_late()
 		elif s.ph != "over": s.ph = "over"; Game.fall(int(a[1][0]), a[3] if a.size() > 3 else null)
