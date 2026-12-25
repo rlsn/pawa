@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.1
+
+- Drag a whole cast: take its frame beside the modules, for example at its number, and all of it moves together. Along its own row the others make room, in the other power it trades places with what is there. You can also let it go over the bag, the scrap button or the ground.
+- Hold Alt while you let go of a module on a taken slot, and it is pushed in there. What stands behind moves back into the next empty slot instead of being replaced. It works for a whole cast in the other power as well.
+- You see how the row will be before you let go.
+
 ## 0.8.0
 
 **One word, one meaning: the building rules say what they do**
