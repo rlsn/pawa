@@ -48,7 +48,7 @@ func _share(q: Dictionary, line: int) -> void:
 	var part := [(v[1] - v[0] + v[3] - v[2]) / 2.0, (v[2] - v[0] + v[3] - v[1]) / 2.0]
 	# what is next: three offers of a boss, best first
 	var ps := []; for i in q.ps.size(): ps.append(Power.new(full[i].duplicate(), q.ps[i][1]))
-	F.put([maxi(int(q.f), F.wave_at(F.FIRST)), [], ""]); rng.seed = hash([line, q.f]); var now := grown(ps, q.own); var gain := {"merge": [], "core": []}
+	F.put([maxi(int(q.f), F.wave_far(F.FIRST)), [], ""]); rng.seed = hash([line, q.f]); var now := grown(ps, q.own); var gain := {"merge": [], "core": []}
 	for _t in 6:
 		grown(ps, q.own)
 		for o in F.tickets(rng, ps, ps[0].grow, ["x"]):
