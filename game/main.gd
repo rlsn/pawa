@@ -37,15 +37,15 @@ func _tour() -> void:
 	await _tour_lake(); JavaScriptBridge.eval("window.pawaToured=true", true)
 
 func _tour_lake() -> void:
-	## Once through everything of LADY CLAUDE's, or her entrance would stand still for a second each time she shows something new.
-	for id in Terrace.KEYS: Game.bosses_down[id] = true
+	## Once through everything of LADY CLAUDE's, or her entrance would stand still for a second each time she shows something new. Three times as fast: a CI machine draws two pictures a second.
+	Engine.time_scale = 3.0; for id in Terrace.KEYS: Game.bosses_down[id] = true
 	Terrace.I.raise(true); var p := Game.player; p.god = true; p.global_position = Vector3(0, Terrace.Y + 0.5, 26); await get_tree().create_timer(1.0).timeout; Game.poi._on_summon(1, [Terrace.ID]); await get_tree().create_timer(4.0).timeout; var l := Game.boss as Lady
 	if l == null: return
 	l.intro = 0.01
 	for q in [[1, ["pages", "gridlock"]], [2, ["attend", "bluescreen"]], [3, ["bloom", "teapot"]]]:
 		l._next(q[0]); await get_tree().create_timer(1.0).timeout; l.rest_t = 0.0
 		for k in q[1]: l.queue.clear(); l.act_cd = l._spell(k); await get_tree().create_timer(3.0).timeout; for i in 6: await get_tree().process_frame
-	l._farewell(); await get_tree().create_timer(3.0).timeout
+	l._farewell(); await get_tree().create_timer(3.0).timeout; Engine.time_scale = 1.0
 
 func _dummies() -> void:
 	for p in World.I.data.poi: if p.t == "dummy" and Net.is_host: Enemies.I.spawn("dummy", p.p, 0.0, -1, [""])
