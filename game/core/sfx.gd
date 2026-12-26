@@ -147,7 +147,7 @@ func _process(dt: float) -> void:
 		gain[d] = move_toward(gain[d], want, dt * 0.55)
 		if gain[d] <= 0.0 and d != deck and mus[d * 2].playing: mus[d * 2].stop(); mus[d * 2 + 1].stop()
 		mus[d * 2].volume_db = linear_to_db(maxf(gain[d] * (0.95 - fight * 0.3) * swell * v, 0.0001)); mus[d * 2 + 1].volume_db = linear_to_db(maxf(gain[d] * fight * 0.8 * v, 0.0001))
-	var lady: Lady = Game.boss if Game.playing and Game.boss is Lady else null; _hers(lady, v, dt); mus[4].volume_db = linear_to_db(maxf(boss_gain * v * (0.0 if her_on else 1.0), 0.0001))
+	var lady: Lady = Game.boss if Game.playing and is_instance_valid(Game.boss) and Game.boss is Lady else null; _hers(lady, v, dt); mus[4].volume_db = linear_to_db(maxf(boss_gain * v * (0.0 if her_on else 1.0), 0.0001))
 	_airs(dt)
 
 func _hers(l: Lady, v: float, dt: float) -> void:
