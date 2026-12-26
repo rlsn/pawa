@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.11
+
+**Large numbers you can read**
+- Damage, health, coins, prices and everything on the build page have a comma every three digits now: 45,231 instead of 45231. From a million on they are short, such as 1.23M.
+
 ## 0.10.10
 
 **A bag that grows**

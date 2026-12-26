@@ -210,8 +210,8 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 		was[i] = ss
 	var odd: String = ss.tags.keys()[0] if now < 0.5 and not ss.tags.is_empty() else ""      # it does something, only not damage
 	dps[i] = now; var rx := r.end.x - 16
-	Kit.text(self, Vector2(rx, y + 5), "?" if hide else ("-" if odd != "" else (str(roundi(now)) if now >= 10.0 or not heals else "%.1f" % now)), 34, Kit.MINT if heals else Kit.SUN, "num", 2, 110)
-	if delta_t[i] < 2.2 and not hide: var good: bool = delta[i] > 0; var dc := Color(Kit.MINT if good else Kit.RED, smoothstep(2.2, 1.6, delta_t[i])); var dw := Kit.text(self, Vector2(rx, y + 23), "%+d" % roundi(delta[i]), 16, dc, "num", 2); Kit.tri(self, Vector2(rx - dw - 11, y + 17), 6.0, -PI * 0.5 if good else PI * 0.5, dc)
+	Kit.text(self, Vector2(rx, y + 5), "?" if hide else ("-" if odd != "" else (Kit.num(roundf(now)) if now >= 10.0 or not heals else "%.1f" % now)), 34, Kit.MINT if heals else Kit.SUN, "num", 2, 110)
+	if delta_t[i] < 2.2 and not hide: var good: bool = delta[i] > 0; var dc := Color(Kit.MINT if good else Kit.RED, smoothstep(2.2, 1.6, delta_t[i])); var dw := Kit.text(self, Vector2(rx, y + 23), Kit.plus(roundf(delta[i])), 16, dc, "num", 2); Kit.tri(self, Vector2(rx - dw - 11, y + 17), 6.0, -PI * 0.5 if good else PI * 0.5, dc)
 	else: Kit.text(self, Vector2(rx, y + 22), Loc.t(Why.TAGS[odd]) if odd != "" else (Loc.t("Healing per second") if heals else Loc.t("Damage per second")), 13, Kit.DIM, "bold", 2, 140)
 	# what the mana allows. What is wrong with single modules is marked on them
 	if pv.is_empty(): Kit.text(self, Vector2(x, y + (52 if tall else 21)), Loc.t("Nothing to cast yet. Drop a shot in here."), 14, Kit.RED, "bold", 0, r.size.x - 236)
@@ -461,7 +461,7 @@ func _shelf(r: Rect2) -> void:
 	var sq := Rect2(r.position.x + 12, r.end.y - 40, r.size.x - 24 - (136 if can else 0), 30); var sh := _hv("scrap", _hot(sq)); Kit.box(self, sq, Kit.q(Color(Kit.RED, 0.12 + 0.35 * sh + (0.12 if car else 0.0))), Kit.q(Color(Kit.RED, 0.4 + 0.6 * sh)), 2, 8); areas.append([sq, "scrap", 0])
 	var v := 0
 	if car: v = int(Game.pot_price(drag.pot) * 0.3) if drag.has("pot") else _worth(_group() if drag.has("cast") else [drag.id])
-	Kit.text(self, sq.get_center() + Vector2(0, 5), Loc.f("Drop here to scrap for {0} coins", [v]) if car else (Loc.f("Drag here to scrap, or click for {0} extra copies: {1} coins", ex) if ex[0] > 0 else Loc.t("Drag here to scrap for coins")), 14, Color.WHITE, "bold", 1, sq.size.x - 24)
+	Kit.text(self, sq.get_center() + Vector2(0, 5), Loc.f("Drop here to scrap for {0} coins", [Kit.num(v)]) if car else (Loc.f("Drag here to scrap, or click for {0} extra copies: {1} coins", [ex[0], Kit.num(ex[1])]) if ex[0] > 0 else Loc.t("Drag here to scrap for coins")), 14, Color.WHITE, "bold", 1, sq.size.x - 24)
 
 func _pocket(q: Rect2, a: float, live: bool) -> void:
 	## The last place of the bag: more of them for coins. It stands out once you need it and can pay.
@@ -469,7 +469,7 @@ func _pocket(q: Rect2, a: float, live: bool) -> void:
 	Kit.box(self, q.grow(h * 2), Kit.q(Color(Kit.SUN, (0.3 if lit else 0.08) * a + 0.18 * h)), Kit.q(Color(Kit.SUN, (0.9 if lit else 0.3) * a + 0.4 * h)), 2, 8); var c := q.get_center(); var v := a * (1.0 if can else 0.5)
 	Kit.text(self, c + Vector2(0, 1), "+%d" % Game.POCKET, 16, Color(1, 1, 1, v), "num", 1); Kit.text(self, c + Vector2(0, 15), Kit.num(cost), 12, Color(Kit.SUN, v), "num", 1, q.size.x - 4)
 	if not live: return
-	areas.append([q, "more", 0]); if _hot(q) and drag.is_empty(): tip = {"attr": Loc.f("{0} more places for {1} coins. The next ones cost more.", [Game.POCKET, cost]), "r": q}
+	areas.append([q, "more", 0]); if _hot(q) and drag.is_empty(): tip = {"attr": Loc.f("{0} more places for {1} coins. The next ones cost more.", [Game.POCKET, Kit.num(cost)]), "r": q}
 
 const PERK_ROW := 7
 const PERK_ROWS := 4
@@ -495,7 +495,7 @@ func _own_perks(off: float) -> void:
 ## Potential attributes: label, key, how to write one, how to write a difference, and which way is better.
 const POT_ROWS := [["Shuffle", "shuffle", "", "", -1], ["Per cast", "casts", "%d", "%+d", 1], ["Slots", "cap", "%d", "%+d", 1], ["Cast delay", "delay", "%.2f s", "%+.2f", -1], ["Recharge", "rech", "%.2f s", "%+.2f", -1], ["Mana", "mana", "%d", "%+d", 1], ["Regen", "regen", "%d/s", "%+d", 1], ["Spread", "spread", "%+.1f°", "%+.1f", -1], ["Shot speed", "speed", "×%.2f", "%+.2f", 1]]
 static func pot_label(k: String) -> String: return Loc.t(POT_ROWS.filter(func(q): return q[1] == k)[0][0])
-static func pot_word(l: Array, v) -> String: return (Loc.t("Yes") if v else Loc.t("No")) if l[1] == "shuffle" else l[2] % v
+static func pot_word(l: Array, v) -> String: return (Loc.t("Yes") if v else Loc.t("No")) if l[1] == "shuffle" else (l[2].replace("%d", Kit.num(v)) if "%d" in l[2] else l[2] % v)
 static func attrs(p: Dictionary, rech: String) -> Array:
 	## What counts most about somebody else's potential, for Kit.stats.
 	return [["shuffle", Loc.t("Yes") if p.shuffle else Loc.t("No"), Color("ff9a5c") if p.shuffle else Color.WHITE], ["casts", str(p.casts), Color.WHITE], ["cap", str(p.cap), Color.WHITE], ["mana", Kit.num(p.mana), Color.WHITE], ["rech", rech, Color.WHITE]]
@@ -514,7 +514,7 @@ static func mod_rows(id: String) -> Array:
 	if m.type == Mods.T.MOD and m.m.has("smul"): ls.append(["Speed", "× %s" % str(snappedf(m.m.smul, 0.01))])
 	if m.type == Mods.T.MOD and m.m.has("crit"): ls.append(["Crit chance", "+%d%%" % roundi(m.m.crit * 100)])
 	if Mods.is_shot(m):
-		if m.d > 0: ls.append(["Damage", ("%d × %d" % [m.get("hits", m.n), int(m.d)]) if m.get("hits", m.n) > 1 else Kit.num(m.d)])
+		if m.d > 0: ls.append(["Damage", ("%d × %s" % [m.get("hits", m.n), Kit.num(m.d)]) if m.get("hits", m.n) > 1 else Kit.num(m.d)])
 		if m.share < 1.0: ls.append(["Added damage", Loc.f("{0} each time", ["%d%%" % roundi(m.share * 100)])])
 		if m.has("open"): ls.append(["Opening", Loc.f("{0} damage", ["+%d%%" % roundi(m.open * 100)]), 1.0])
 		if m.x > 0: ls.append(["Blast", Loc.f("{0} within {1} m", [Kit.num(m.xd), "%.1f" % m.x])])
@@ -532,7 +532,7 @@ static func diff(c: CanvasItem, p: Vector2, row: Array, a, b, size := 15) -> voi
 	## How a differs from b, green when that is good news. p is the baseline's right end.
 	if a is bool and a != b: Kit.text(c, p, pot_word(row, a), size, Kit.RED if a else Kit.MINT, "bold", 2); return
 	var d: float = float(a) - float(b); if absf(d) < 0.004: Kit.text(c, p, "=", size, Color(Kit.DIM, 0.6), "bold", 2); return
-	var good: bool = d * row[4] > 0.0; var col := Kit.MINT if good else Kit.RED; var w := Kit.text(c, p, row[3] % (int(d) if row[3] == "%+d" else d), size, col, "bold", 2)
+	var good: bool = d * row[4] > 0.0; var col := Kit.MINT if good else Kit.RED; var w := Kit.text(c, p, Kit.plus(d) if row[3] == "%+d" else row[3] % d, size, col, "bold", 2)
 	Kit.tri(c, p - Vector2(w + 7, size * 0.36), 4.5, -PI * 0.5 if good else PI * 0.5, col)
 
 func _practice_tile(q: Rect2, it, a: float, live: bool) -> void:
@@ -738,7 +738,7 @@ func _coach(dock: float, S: Vector2) -> void:
 	if c == "lab":
 		Kit.text(self, Vector2(x, y + 32), Loc.t("Try this: one cast, two stronger shots"), 19, Color.WHITE, "head", 0, 350)
 		Kit.wrap(self, Vector2(x, y + 58), Loc.f("Put {0} and {1} in front of the two sparks. A modifier changes what comes after it.", [Loc.t(Mods.get_mod("dmg").name), Loc.t(Mods.get_mod("x2").name)]), 350, 15, Kit.DIM, "bold")
-		var pv := Game.powers[0].preview(); var now := "0" if pv.is_empty() or pv[0].n == 0 else "%d × %d" % [pv[0].n, roundi(pv[0].est.dmg / pv[0].n)]; var ax := x
+		var pv := Game.powers[0].preview(); var now := "0" if pv.is_empty() or pv[0].n == 0 else "%d × %s" % [pv[0].n, Kit.num(roundf(pv[0].est.dmg / pv[0].n))]; var ax := x
 		for id in ["dmg", "x2", "spark", "spark"]: Kit.tile(self, Rect2(ax, y + 112, 32, 32), id); ax += 37
 		ax += 12; ax += Kit.text(self, Vector2(ax, y + 135), now, 20, Kit.DIM, "num") + 14; Kit.tri(self, Vector2(ax, y + 128), 7, 0.0, Color.WHITE); Kit.text(self, Vector2(ax + 16, y + 135), "2 × 20", 24, Kit.SUN, "num")
 		btn.call(Rect2(r.end.x - 106, r.end.y - 40, 92, 28), Loc.t("Skip"), "skip")
@@ -1021,7 +1021,7 @@ func _lift() -> Array:
 	p.reset(); return ids
 static func _worth(ids: Array) -> int: return ids.reduce(func(n, id): return n + int(Game.price(id) * 0.3), 0)
 
-func _scrapped(what: String, n: int) -> void: Game.gold += n; Game.toast(Loc.f("Scrapped {0} for {1} coins", [what, n]), Kit.SUN, "coin"); Sfx.play("coin")
+func _scrapped(what: String, n: int) -> void: Game.gold += n; Game.toast(Loc.f("Scrapped {0} for {1} coins", [what, Kit.num(n)]), Kit.SUN, "coin"); Sfx.play("coin")
 
 func _take() -> bool:
 	if drag.from.is_empty(): return Game.remove_mod(drag.id)
@@ -1107,4 +1107,4 @@ func _scrap_extra() -> void:
 	var g := 0
 	for id in Game.inv.keys():
 		while Game.inv.get(id, 0) > 2: Game.remove_mod(id); g += int(Game.price(id) * 0.3)
-	if g > 0: Game.gold += g; Game.toast(Loc.f("Scrapped extras for {0} coins", [g]), Kit.SUN, "coin"); Sfx.play("buy", -4.0); Game.touch()
+	if g > 0: Game.gold += g; Game.toast(Loc.f("Scrapped extras for {0} coins", [Kit.num(g)]), Kit.SUN, "coin"); Sfx.play("buy", -4.0); Game.touch()

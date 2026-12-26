@@ -165,7 +165,7 @@ func pays(dmg: float) -> float:
 	## Copay: coins cover up to half of it. Returns what is left for you.
 	if not Game.has("copay"): return dmg
 	var n := mini(Game.gold, ceili(dmg)); if n <= 0: return dmg
-	Game.gold -= n; Game.changed.emit(); Fx.number(P.center() + Vector3.UP, n, Color("ffc93d"), false, "-%d" % n); Sfx.play("coin", -10.0, 0.8); return dmg - n * 0.5
+	Game.gold -= n; Game.changed.emit(); Fx.number(P.center() + Vector3.UP, n, Color("ffc93d"), false, Kit.num(-n)); Sfx.play("coin", -10.0, 0.8); return dmg - n * 0.5
 
 func was_hit() -> void:
 	if not Game.has("letter") or letter_cd > 0.0: return
