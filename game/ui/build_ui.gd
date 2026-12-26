@@ -50,7 +50,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); visible = false
 	Game.changed.connect(queue_redraw); add_child(seek); seek.text_changed.connect(func(_t): scroll = 0.0)
 
-func open(stop_time := false) -> void: visible = true; calm = stop_time; turning = false; still = 0.0; drag = {}; armed = {}; peek = {}; guess = {}; kb = false; slide = [0.0, 0.0]; open_t = 0.0; dps = [-1.0, -1.0]; delta_t = [9.0, 9.0]; was = [{}, {}]; change = [[], []]; queue_redraw()
+func open(stop_time := false) -> void: visible = true; alt = false; calm = stop_time; turning = false; still = 0.0; drag = {}; armed = {}; peek = {}; guess = {}; kb = false; slide = [0.0, 0.0]; open_t = 0.0; dps = [-1.0, -1.0]; delta_t = [9.0, 9.0]; was = [{}, {}]; change = [[], []]; queue_redraw()
 func close() -> void: visible = false; seek.leave(); putting = ""; friend = 0; drag = {}; turning = false
 func dock_w() -> float: return clampf(size.x * 0.37, 520.0, 600.0)
 
@@ -1019,7 +1019,14 @@ func _take() -> bool:
 func _free(i: int) -> int: return Game.powers[i].slots.find("")
 
 const BIN_TIP := Vector2(4, 5)
-func selling() -> bool: return visible and not Game.practice and drag.is_empty() and Input.is_key_pressed(KEY_ALT) and not _at(mouse).is_empty()      # Alt is down: a click scraps, and the pointer is a bin
+var alt := false             # Alt is held, see _input
+func _input(e: InputEvent) -> void:
+	## Whoever leaves the window with Alt and Tab lets go of it elsewhere, and Input would go on calling it held. But every mouse event says how it really is.
+	if e is InputEventKey and e.physical_keycode == KEY_ALT: alt = e.pressed
+	elif e is InputEventMouse: alt = e.alt_pressed
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT]: alt = false
+func selling() -> bool: return visible and not Game.practice and drag.is_empty() and alt and not _at(mouse).is_empty()      # Alt is down: a click scraps, and the pointer is a bin
 func _value(a: Array) -> int:
 	## What Alt and a click here would bring, or -1.
 	if a.is_empty(): return -1
@@ -1031,7 +1038,7 @@ func _value(a: Array) -> int:
 
 func _click(i: int) -> void:
 	## A click without dragging. From the bag it goes to power i, the one this button fires. In a power the left button takes it out and the right one hands it to the other power. With Alt it is scrapped.
-	if Input.is_key_pressed(KEY_ALT) and not Game.practice:
+	if alt and not Game.practice:
 		if drag.has("pot"): Game.pots.remove_at(drag.k); _scrapped(Loc.pot(drag.pot.name), int(Game.pot_price(drag.pot) * 0.3))
 		elif _take(): _scrapped(Loc.t(Mods.get_mod(drag.id).name), int(Game.price(drag.id) * 0.3))
 	elif drag.has("pot"):

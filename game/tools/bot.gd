@@ -1428,7 +1428,7 @@ func s_groups() -> void:
 		var e: InputEventMouse = InputEventMouseMotion.new() if btn == 0 else InputEventMouseButton.new(); var sc := get_window().get_final_transform()
 		if btn == 0: e.relative = sc.basis_xform(p - (Game.ui.at if Game.ui.held() else b.mouse))
 		else: e.button_index = btn; e.pressed = down
-		e.position = sc * p; e.global_position = e.position; Input.parse_input_event(e); await wait(0.12)
+		e.position = sc * p; e.alt_pressed = Input.is_key_pressed(KEY_ALT); e.global_position = e.position; Input.parse_input_event(e); await wait(0.12)
 	var alt := func(down: bool) -> void: var e := InputEventKey.new(); e.keycode = KEY_ALT; e.physical_keycode = KEY_ALT; e.pressed = down; Input.parse_input_event(e); await wait(0.12)
 	var slot := func(i: int, k: int) -> Vector2: return b.areas.filter(func(a): return a[1] == "slot" and a[2] == [i, k])[0][0].get_center()
 	var f: Rect2 = b.areas.filter(func(a): return a[1] == "cast" and a[2][0] == 0)[0][0]; var h := Vector2(f.get_center().x, f.end.y - 6); var was: Array = Game.powers[0].slots.duplicate()
