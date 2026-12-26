@@ -2171,5 +2171,6 @@
 "The room stays open. Go back to it, and a new run begins with everybody who is there.": "房间还开着。回到房间，就和里面的所有人开始新的一局。",
 "Everybody goes back to the room in {0} s": "{0} 秒后所有人回到房间",
 "A new run begins": "新的一局开始了",
-"Still room {0}. Everybody starts from nothing.": "还是房间 {0}。所有人从零开始。"
+"Still room {0}. Everybody starts from nothing.": "还是房间 {0}。所有人从零开始。",
+"It is part of the potential and cannot be moved.": "它是核心的一部分，无法移动。"
 }

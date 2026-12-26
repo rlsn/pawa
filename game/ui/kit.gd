@@ -242,6 +242,14 @@ static func tile(c: CanvasItem, r: Rect2, id: String, hot := 0.0, dim := 1.0) ->
 	box(c, r, q(Color(tc.darkened(0.66).lerp(tc.darkened(0.4), hot), dim)), q(Color(rc.lerp(Color.WHITE, hot), dim)), 2 if m.rar < 2 else 3, rad)
 	c.draw_texture_rect(Icons.tex(id), r.grow(-r.size.x * 0.14), false, Color(1, 1, 1, dim)); charges(c, r, id, dim)
 
+static func gift(c: CanvasItem, r: Rect2, q: Array, hot := 0.0, dim := 1.0) -> void:
+	## A module that belongs to the potential, see BuildUi.gift_tiles: it looks like the others, but is framed and marked as always there.
+	if q[0] == "": box(c, r, Kit.q(Color(SUN, 0.1 + 0.15 * hot)), Kit.q(Color(SUN, 0.7 * dim)), 2, int(r.size.x * 0.2)); text(c, r.get_center() + Vector2(0, r.size.x * 0.13), "+%d" % q[1], roundi(r.size.x * 0.36), Color(SUN, dim), "num", 1); return
+	tile(c, r, q[0], hot, dim); box(c, r.grow(hot * 3.0), Kit.q(Color(SUN, 0.1)), Kit.q(Color(SUN, dim)), 2, int(r.size.x * 0.2))
+	var s := minf(r.size.x * 0.42, 20.0); var b := Rect2(r.position - Vector2(s, s) * 0.32, Vector2(s, s))
+	if r.size.x >= 26.0: c.draw_circle(b.get_center(), s * 0.56, INK, true, -1, true); c.draw_texture_rect(Icons.tex("a_always"), b.grow(-1.0), false, Color(1, 1, 1, dim))
+	if q[1] > 1: text(c, r.end + Vector2(1, 1), "×%d" % q[1], clampi(roundi(r.size.x * 0.34), 9, 18), Color(Color.WHITE, dim), "num", 2, 0.0, 5 if r.size.x >= 26.0 else 3)
+
 static func charges(c: CanvasItem, r: Rect2, id: String, dim := 1.0) -> void:
 	## In the corner of a module that can be used up: how many times it is still good for.
 	var k := Mods.left(id); if k < 0: return
