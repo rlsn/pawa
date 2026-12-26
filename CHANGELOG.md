@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.5
+## 0.10.6
 
 **Building with fewer hand movements**
 - In the bag, a left click fits a module or a potential on the left, a right click on the right. In a power, a left click takes a module out and a right click hands it to the other power.
@@ -9,6 +9,11 @@
 - X over a power puts all its modules back into the bag. The mouse wheel over the tabs of the bag goes through them.
 - The card of a module or a potential names the buttons at the bottom.
 - The line that says how much longer a module makes a round is translated now.
+
+## 0.10.5
+
+**The forecast no longer guesses what chance copies**
+- With Lucky Dip and the other modules that copy at random, swapping two modifiers could change the damage on the build page by several percent. Their order never mattered in a fight: the page tried its luck in a few dozen casts, and the swap changed what it happened to draw. It now draws everything equally often, so the same modules show the same number, and one much closer to the long-run average.
 
 ## 0.10.4
 
