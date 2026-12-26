@@ -97,6 +97,11 @@ func do_cave(k: float) -> Array:
 	var a: Dictionary = Geo.hidden(2); Realms.I.ensure(2); P.global_position = World.I.stand(a) + Vector3(5, 1.5, 0) if k == 0.0 else Realms.entry(2); P.velocity = Vector3.ZERO; await wait(1.0); return [Game.gold + Game.drops.loose(), snappedf(P.global_position.distance_to(Vector3(a.p.x, P.global_position.y, a.p.y)), 1.0)]
 func do_cave_boss() -> bool: var a: Dictionary = Geo.hidden(2); var b := Enemies.I.spawn("boss:" + a.boss, World.I.stand(a), 0) as Boss; b.intro = 0.0; b.act_cd = 999.0; await wait(1.0); return true
 func do_beat() -> bool: var b := Enemies.I.boss; b.shell_t = 0.0; b.take(1e12, 0, Vector3.ZERO, Net.my_id); await wait(0.1); return Enemies.I.boss == null
+func do_offered() -> Array:
+	## The tickets on the screen after a boss, once they are there: [what is to choose from, how many choices are waiting, own perks, all that decides what is offered besides yourself].
+	var o: OverUi = Game.ui.over; await _until(func(): return o.visible and o.kind == "perks" and o.choices.size() > 0, 12.0)
+	return [o.choices if o.visible else [], Game.owed, Game.perks, [Game.world, Floors.n, Game.own.size(), Game.ideas, Game.powers.map(func(p): return p.pot.get("up", 0) + p.pot.get("knows", 0))]]
+func do_choose(i: int) -> Array: await wait(0.6); Game.ui.over._choose(i); await wait(0.3); return [Game.owed, Game.perks]
 func do_loot() -> Array:
 	## What lies in the hidden places, and where: [id, x, z]. Then your coins.
 	await wait(2.0); return [Game.drops.items.filter(func(o): return Geo.where(o.p) > 0).map(func(o): return [str(o.id), snappedf(o.p.x, 0.1), snappedf(o.p.z, 0.1)]), Game.gold + Game.drops.loose()]

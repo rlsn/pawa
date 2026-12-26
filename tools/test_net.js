@@ -116,6 +116,15 @@ const scenes = {
     const [a, b] = await Promise.all([A.do('land'), B.do('land')]); check('to the last stone', same(a, b), [a, b]);
     await agree('and sees what happened while it was being built', (a, b) => a.ids.length > 5 && ids(a, b) && a.pups === 1 && b.pups === 1 && b.room === room);
   },
+  async choices() {
+    // Goes on from maps: both came in through the title, so they are in the same world with nothing done yet. That is when their tickets used to be the same.
+    await A.do('wipe'); await A.do('boss', 'hermit'); await agree('both are at the boss', (a, b) => a.boss.id && a.boss.id === b.boss.id); await B.do('near_boss'); check('it falls', await A.do('beat'));
+    const [a, b] = await Promise.all([A.do('offered'), B.do('offered')]); console.log('  offered', a[0].join(' '), '|', b[0].join(' '));
+    check('each has one choice of three', a[0].length === 3 && b[0].length === 3 && a[1] === 1 && b[1] === 1, [a, b]); check('with the same behind them', same(a[3], b[3]) && same(a[2], b[2]), [a, b]);
+    check('and yet each is offered other perks', !same([...a[0]].sort(), [...b[0]].sort()), [a[0], b[0]]);
+    const got = await A.do('choose', 0), still = await B.do('offered'); check('A takes one', same(got, [0, [a[0][0]]]), got); check('which changes nothing for B', same(still, b), [b, still]);
+    const other = await B.do('choose', 1); check('who takes another', same(other, [0, [b[0][1]]]), other);
+  },
 };
 
 server.listen(0, async () => {

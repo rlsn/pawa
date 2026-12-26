@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.10
+
+**Your own choice of perks**
+- After a boss, everybody in the room is offered their own perks. Until now, players who were equally far in a run had to choose from the same ones.
+
 ## 0.11.9
 
 **A drink machine in every town**

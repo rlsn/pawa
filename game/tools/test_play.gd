@@ -770,6 +770,19 @@ func s_manners() -> void:
 	for q in Game.drops.coins: q.t = 91.0
 	await ticks(3); check("#1 and it does (%d)" % Game.gold, Game.gold == 1000); P._get_up(1.0); go(o.x, o.z)
 	said.clear(); Enemies.I.spawn("boss:hermit", o + Vector3(0, 0, -30), 0.0); var b: Boss = Enemies.I.boss; Game.my_bosses = {"hermit": true}; Game.bosses_down = {"hermit": true}; Enemies.I.kill(b, Net.my_id); await wait(3.4); check("#7 no second perk, and why", Game.owed == 0 and heard.call("already have the perk")); await wait(6.4); check("#2 the camp near it is announced", heard.call("got tougher and richer"))
+	# whose perks are whose: another player at the same point is offered others, and a reload changes nothing
+	var full := ["fire", "nail", "dmg", "home", "crit", "nade", "spark", "big", "dmg2"]; var kept: Array = [Game.powers, Game.inv, Game.perks, Game.world]; Game.world = "same"; Game.owed = 1; Game.perks = ["cardio", "vits"]
+	var perks_of := func(l: Array) -> Array: return l.filter(func(k): return Game.PERKS.has(k))
+	for build in [["", "spark"], full]:
+		Game.powers = [Power.new(Mods.pot_base(4, 3), build.duplicate()), Power.new(Mods.pot_base(4, 3), build.duplicate())]; var rolls := []
+		for k in 12: Game.luck = 1000 + k; rolls.append(Game.tickets())
+		var sets := {}; for l in rolls: var s: Array = perks_of.call(l); s.sort(); sets[str(s)] = true
+		check("everybody is offered their own perks (%d of 12 differ)" % sets.size(), sets.size() >= 9); check("never one they have", rolls.all(func(l): return not "cardio" in l and not "vits" in l))
+		var rest: Array = rolls.map(func(l): return l.map(func(k): return "perk" if Game.PERKS.has(k) else k)); check("mergers and potentials do not depend on whose they are %s" % str(rest[0]), rest.all(func(l): return l == rest[0]))
+		Game._unpack(Game._pack()); check("the same again after a reload", Game.luck == 1011 and Game.tickets() == rolls[11])
+	var older: Dictionary = JSON.parse_string(Game._pack()); older.erase("luck"); var lucks := {}
+	for k in 5: Game._unpack(JSON.stringify(older)); lucks[Game.luck] = true
+	check("a save from before gets a luck of its own", lucks.size() == 5); Game.powers = kept[0]; Game.inv = kept[1]; Game.perks = kept[2]; Game.world = kept[3]; Game.owed = 0; Game.recompute()
 	calm(); m._set_slider(0.13, "vol", 0.0, 1.0); m._settle(); check("#3 a setting is written down at once", absf(Worlds.read(Game.me_file).settings.vol - 0.13) < 0.001); m._set_slider(0.0, "vol", 0.0, 1.0); m._settle()
 	said.clear(); var bu: BuildUi = Game.ui.build; Game.inv = {"dmg": 2}; Game.touch(); var g := Game.gold; bu.drag = {"id": "dmg", "from": []}; bu.press = Vector2.ZERO; bu.mouse = Vector2(400, 400); bu._up([Rect2(), "scrap", 0]); check("#4 scrapping says what it paid", Game.gold > g and heard.call("Scrapped Protein Shake")); check("#4 and can be undone", bu.can_undo()); bu.undo(); check("#4 all of it", Game.gold == g and Game.inv.dmg == 2)
 	said.clear(); P.stuck_cd = 0.0; P.unstuck(); var at := P.global_position; P.unstuck(); check("#5 not ready yet is said, not swallowed", P.global_position == at and heard.call("Unstuck again in 5 s"))
