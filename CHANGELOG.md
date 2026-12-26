@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.13
+
+**Desk Drones get out of the way**
+- Your drones no longer glow all over and are smaller, and the more there are, the smaller each is drawn: forty take up no more of the picture than eight.
+- They fly around the crosshair instead of across it, and their lightning is a thin line. What they hit, and how hard, has not changed.
+
 ## 0.10.12
 
 **Large numbers you can read**
