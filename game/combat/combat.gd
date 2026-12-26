@@ -851,7 +851,8 @@ const SURE := Mods.F_CRITWET | Mods.F_CRITBURN | Mods.F_CRITOIL | Mods.F_CRITTOX
 func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0, m := {}) -> void:
 	## m: the modifiers of the shot, for how many of a kind there are
 	if not c.auth:
-		if not e.dead and dmg >= 0.5: Feel.I.struck(e, dmg, kb, at, c, false, _by)      # a friend's: only to be seen
+		if not e.dead and e is Enemy and c.team == 0:      # a friend's: only to be seen, and to be remembered
+			Team.touched(e, el, c); if dmg >= 0.5: Feel.I.struck(e, dmg, kb, at, c, false, _by)
 		return
 	if e.dead: return
 	var af: Dictionary = c.get("affix", {})
@@ -872,6 +873,7 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	if e.open_until > Fx.I.now and not fl & Mods.F_OPEN: dmg *= 1.0 + e.open_by      # Letter Opener
 	if fl & Mods.F_REAP and e.boss: dmg *= 1.0 + 1.5 * (1.0 - e.hpf)
 	if not Floors.rules.is_empty(): dmg *= e.ruled(at, c, _by)
+	dmg *= Team.bonus(e, el, at)
 	var plate: float = e.armor_at(at); dmg *= plate
 	if fl & Mods.F_REAP and not e.boss and not e.is_dummy() and e.hpf < 0.34: dmg = maxf(dmg, e.hp * 1.5 + 5.0); plate = 1.0; Fx.sparks(at, Color("a58bff"), 14, 10.0)      # the end is the end, armour or not
 	if dmg < 0.5 and el == 0 and kb == Vector3.ZERO: return
@@ -889,6 +891,7 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	if dmg >= 0.5: Game.on_hit(iscrit, dmg, e)
 	else: Game.on_touch(el)
 	if steal > 0.0 and Game.player: Game.player.sip(dmg * steal)
+	if Game.has("chem") and dmg >= 0.5 and not e.sealed() and Team.reacts(e, el): Game.player.fx.react(e, dmg)
 
 func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 	if p.dead: return

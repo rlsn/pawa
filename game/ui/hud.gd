@@ -128,6 +128,9 @@ func _vitals(S: Vector2, p: Player) -> void:
 	for q in [["block", p.fx.shield_cd, PerkFx.SHIELD_CD, Color("6ab8ff")], ["insure", p.insure_cd, 180.0, Kit.SUN]]:      # what will save you, and how soon
 		if not Game.has(q[0]): continue
 		var c := Vector2(px + 18, o.y + 15); draw_circle(c, 19, Kit.PLATE, true, -1, true); draw_texture_rect(Icons.tex(OverUi.icon(q[0])), Rect2(c - Vector2(12, 12), Vector2(24, 24)), false, Color(1, 1, 1, 1.0 if q[1] <= 0.0 else 0.35)); draw_arc(c, 19, -PI * 0.5, -PI * 0.5 + TAU * clampf(1.0 - q[1] / q[2], 0.0, 1.0), 32, q[3], 3.0, true); px += 46
+	if Game.has("five") or Game.buff.five > 0.0:      # the hand, and how long you hit harder, whoever of you two it belongs to
+		var on: float = Game.buff.five; var c := Vector2(px + 18, o.y + 15); var full := on > 0.0 or p.fx.five_cd <= 0.0; draw_circle(c, 19, Kit.PLATE, true, -1, true); draw_texture_rect(Icons.tex(OverUi.icon("five")), Rect2(c - Vector2(12, 12), Vector2(24, 24)), false, Color(1, 1, 1, 1.0 if full else 0.35))
+		draw_arc(c, 19, -PI * 0.5, -PI * 0.5 + TAU * clampf(on / Game.BUFF_T.five if on > 0.0 else 1.0 - p.fx.five_cd / Team.FIVE_CD, 0.0, 1.0), 32, Kit.SUN if on > 0.0 else Team.C, 4.0 if on > 0.0 else 3.0, true); if on > 0.0: Kit.text(self, c + Vector2(0, -26), "%d" % ceili(on), 19, Kit.SUN, "num", 1, 0.0, 6)
 	for i in 4:
 		var k: String = Game.DRINK_KEYS[i]; var n: int = Game.drinks[k]; var r := drink_rect(S, i); var act: float = Game.buff.get(k, 0.0); var c: Color = Game.DRINKS[k][2]; if not has_drink(k): continue      # each keeps its own place
 		Kit.box(self, r, Kit.q(Color(Kit.INK, 0.74 if n > 0 else 0.42)), Kit.q(Color(c, 0.95 if n > 0 else 0.0)), 2, 12)
@@ -543,7 +546,7 @@ func _prompt(S: Vector2, p: Player) -> void:
 	Kit.key(self, o + Vector2(16, 29), fk, a, 17); Kit.text(self, o + Vector2(28 + fw, 36), t, 22, Color(1, 1, 1, a), "bold")
 	if cost > 0: draw_texture_rect(Icons.tex("coin"), Rect2(o.x + w - cw + 4, o.y + 17, 22, 22), false, Color(1, 1, 1, a)); Kit.text(self, o + Vector2(w - 16, 36), ct, 21, Color(Kit.SUN if Game.gold >= cost else Kit.RED, a), "num", 2)
 	for i in sl.size(): Kit.text(self, o + Vector2(24, 72 + i * Kit.leading(16)), sl[i], 16, Color(1, 1, 1, 0.85 * a))
-	if Game.poi.hold > 0.0: Kit.box(self, Rect2(o + Vector2(0, h - 5), Vector2(w * Game.poi.hold / Rescue.T, 5)), Kit.MINT, Color(0, 0, 0, 0), 0, 2)
+	if Game.poi.hold > 0.0: Kit.box(self, Rect2(o + Vector2(0, h - 5), Vector2(w * Game.poi.hold / Team.aid_t(p), 5)), Kit.MINT, Color(0, 0, 0, 0), 0, 2)
 
 func _toasts(S: Vector2, top := 130.0) -> void:
 	var y: float = S.y - 186.0 - Game.ui.chat.lift

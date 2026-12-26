@@ -88,7 +88,7 @@ func _ready() -> void:
 		elif a[0] > 0.0: hurt(a[0], 0, a[1], by)
 		else:      # a pull or a push and nothing else
 			velocity += a[1]; ail("pull"); for i in 3: Fx.p(center() - a[1].normalized() * randf_range(1.0, 3.0) + Fx.rv() * 0.8, a[1].normalized() * 14.0, Color(1, 1, 1, 0.6), 0.25, 0.1, 0.03, 0.0, 6.0))
-	Net.on("revive", func(f, _a): if down: _get_up(0.3); Game.toast(Loc.f("{0} picked you up", [Game.name_of(f)]), Color("8dffb0")))
+	Net.on("revive", func(f, _a): if down: _get_up(1.0 if Game.has_perk(f, "aid") else 0.3); Game.toast(Loc.f("{0} picked you up", [Game.name_of(f)]), Color("8dffb0")))
 
 func restyle() -> void:
 	## New clothes, same pose.
@@ -426,11 +426,14 @@ var leech_left := 0.0
 var _sipped := 0.0; var _sip_at := -9.0
 func sip(v: float) -> void:
 	## Healing that comes in with the damage: many drops, one number.
-	v = minf(v, minf(leech_left, max_hp - hp)); if v <= 0.0: return
-	leech_left -= v; var was := hp; heal(v, false); _sipped += hp - was
+	var full := minf(v, leech_left); v = minf(full, max_hp - hp)
+	if Game.has("potluck") and full > 0.0: fx.meal(full); leech_left -= full - v      # there is still somebody to feed when you have had enough
+	if v <= 0.0: return
+	leech_left -= v; var was := hp; heal(v, false, false); _sipped += hp - was
 	if _sipped >= 1.0 and Fx.I.now - _sip_at > 0.6: _sip_at = Fx.I.now; Fx.number(center() + Vector3.UP, _sipped, Color("7dff9a"), false, Kit.plus(roundf(_sipped))); _sipped = 0.0
-func heal(v: float, show: bool) -> void:
+func heal(v: float, show: bool, share := true) -> void:
 	if down: return
+	if share: fx.meal(v)
 	var was := hp
 	hp = minf(hp + v * Asc.heal(), max_hp)
 	if show and hp - was >= 1.0: Fx.number(center() + Vector3.UP, hp - was, Color("7dff9a"), false, Kit.plus(roundf(hp - was))); for i in 4: Fx.p(center() + Fx.rv() * 0.6, Vector3(0, 2.2, 0), Color("7dff9a"), 0.6, 0.2, 0.02)
@@ -450,7 +453,7 @@ func _status(dt: float) -> void:
 	if burn > 0.0: burn -= dt; hurt(4.5 * dt, 1, Vector3.ZERO, null, true, "burn", burn_by)
 	if tox > 0.0: tox -= dt; hurt(2.6 * dt, 8, Vector3.ZERO, null, true, "poison", tox_by)
 	var r: float = Game.stat("hps") + max_hp * Weather.K[Weather.I.here].get("heal", 0.0)
-	if r > 0.0 and hp > 0: hp = minf(hp + r * dt * Asc.heal(), max_hp)
+	if r > 0.0 and hp > 0: hp = minf(hp + r * dt * Asc.heal(), max_hp); fx.meal(r * dt)
 
 var roof_t := 0.0; var roofed := false; var cold := 0.0
 func _exposed(dt: float) -> void:
@@ -602,6 +605,7 @@ func _process(dt: float) -> void:
 	elif tox > 0: au = Color(0.5, 0.95, 0.2, 0.6)
 	elif rig.helped > 0.0: au = Color(Rescue.C, 0.75 * rig.helped)
 	elif chill > 0.2: au = Color(0.5, 0.9, 1, 0.7)
+	elif Game.buff.five > 0: au = Color(Team.C, 0.75)
 	elif Game.buff.rage > 0: au = Color(1, 0.7, 0.1, 0.7)
 	rig.fx(clampf(1.0 - hurt_t * 6.0, 0, 1), au)
 	if flow > 0.5 and randf() < flow * 0.5: Fx.p(center() + Fx.rv() * 2.5 + fl * 0.5, -fl * 0.4, Color(1, 1, 1, 0.35), 0.25, 0.05, 0.02, 0.0, 0.0, 1.0, 3.0)

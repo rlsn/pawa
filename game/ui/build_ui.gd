@@ -71,7 +71,7 @@ func _bag() -> Array:
 	if Game.practice:
 		if filter == CORES: return seek.pick(range(Mods.POT_KINDS.size() * 5).map(func(k): return (k % Mods.POT_KINDS.size()) * 5 + 4 - int(k / float(Mods.POT_KINDS.size()))), func(k): return Seek.of_pot(Mods.pot_base(k / 5, k % 5)))
 		if filter == TARGETS: return seek.pick(MuseumUi._monsters(), func(k): return [MuseumUi._mon_name(k), ""])
-		if filter == PERKS: return seek.pick(Game.PERKS.keys().filter(func(k): return not k in Game.META_PERKS), func(k): return [Loc.t(Game.PERKS[k][0]), Loc.t(Game.PERKS[k][1])])
+		if filter == PERKS: return seek.pick(Game.PERKS.keys().filter(Game.to_try), func(k): return [Loc.t(Game.PERKS[k][0]), Loc.t(Game.PERKS[k][1])])
 		return seek.pick(_sorted(), Seek.of_mod)
 	var a := []; for id in _sorted(): for n in int(Game.inv[id]): a.append(id)
 	if filter < 0 or filter == CORES: var p := range(Game.pots.size()); p.sort_custom(func(x, y): return Game.pots[x].rar > Game.pots[y].rar or Game.pots[x].rar == Game.pots[y].rar and x < y); a += p

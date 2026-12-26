@@ -18,6 +18,8 @@ var flying := false
 var dead := false
 var boss := false
 var st := 0                    # replicated status bits
+var pals := {}                 # which of the others has hit it with what, and when, see Team
+var team_t := -9.0; var zap_t := -9.0; var burst_t := -9.0; var burst := 0.0
 var frozen := false
 var open_until := 0.0; var open_by := 0.0      # a Letter Opener was here: how long, and what it adds. Everybody has their own
 var winding := false
@@ -413,11 +415,13 @@ func _lead(to: Vector3) -> Vector3:
 func _sees() -> bool:
 	return Combat.I._ray(center() + Vector3.UP * 0.4, target.center(), 1).is_empty()
 
+const LEAD := 0.4             # whoever leads the team seems this much closer
 func _retarget() -> void:
-	var best: float = 1e6 if Floors.endless() else (62.0 if target == null else 85.0) * (Weather.I.at(position).get("see", 1.0) if not boss else 1.0); var b: Node3D = null
+	var far: float = 1e6 if Floors.endless() else (62.0 if target == null else 85.0) * (Weather.I.at(position).get("see", 1.0) if not boss else 1.0); var best := far; var b: Node3D = null
 	for p in Sigs.I.prey():
 		if p.down: continue
-		var d: float = p.global_position.distance_to(global_position) * (0.75 if p == target else 1.0)
+		var d: float = p.global_position.distance_to(global_position) * (0.75 if p == target else 1.0); if d >= far: continue
+		if Game.has_perk(p.pid, "lead"): d *= LEAD
 		if d < best: best = d; b = p
 	target = b
 

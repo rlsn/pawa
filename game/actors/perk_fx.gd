@@ -23,6 +23,10 @@ var rushed := {}               # who this dash has already run over
 var casts := 0
 var last_tree: Array = []      # what the intern copies
 var intern_t := 0.0
+var five_cd := 0.0
+var plate := 0.0               # what is on its way to the others, as a part of a health bar
+var plate_t := 0.0
+var bursts: Array = []         # monsters that burst in the next step
 var ghosts := {}               # peer id -> node
 var chutes := {}
 
@@ -38,7 +42,7 @@ func _ctx(dm: float, auth: bool, src: Node3D) -> Dictionary: return Combat.world
 # ------------------------------------------------------------------ every tick
 func step(dt: float) -> void:
 	repel = Game.players().filter(func(p): return not p.down and Game.has_perk(p.pid, "space"))
-	letter_cd -= dt
+	letter_cd -= dt; five_cd = maxf(five_cd - dt, 0.0); _serve(dt); _burst()
 	if shield_cd > 0.0:
 		shield_cd -= dt
 		if shield_cd <= 0.0 and Game.has("block"): Fx.shell(P.center(), 1.5, Color("6ab8ff"), 0.35); Sfx.play("magic", -16.0, 1.4)
@@ -103,6 +107,7 @@ func dashed(a: Vector3, b: Vector3) -> void:
 	if Game.has("refund"):
 		var n := _send_back(a, b, power(), true, P)
 		if n > 0: Net.send_all("pfx", ["back", a, b]); Fx.I.add_shake(0.12); Fx.word(b + Vector3.UP * 1.4, Loc.t("Returned!"), Kit.SUN, true)
+	if Game.has("five") and five_cd <= 0.0: _five(a, b)
 	if not Game.has("rush"): return
 	for e in Enemies.I.list:
 		if e.dead or rushed.has(e.eid): continue
@@ -174,6 +179,48 @@ func was_hit() -> void:
 	P.send([2, [{"home": 9.0, "size": 1.3, "lmul": 3.0}, l, form], P.center(), (P.aim_flat() + Vector3.UP * 0.12).normalized(), randi(), 2.2 * power(), 0.45, 1.0, 0.0, Game.stat("crit")], {}, true)
 	Sfx.play("shoot", -4.0, 0.7)
 
+# ------------------------------------------------------------------ with somebody else
+func _five(a: Vector3, b: Vector3) -> void:
+	for p in Team.mates():
+		if not p.visible or p.center().distance_to(Geometry3D.get_closest_point_to_segment(p.center(), a, b)) > Team.FIVE_R: continue
+		five_cd = Team.FIVE_CD; Net.send_all("pfx", ["five", p.pid, p.center()]); _clap(p.center(), true); return
+
+func _clap(at: Vector3, me: bool) -> void:
+	Fx.shell(at, 2.6, Team.C, 0.35); Fx.sparks(at + Vector3.UP * 0.6, Kit.SUN, 22, 10.0); Fx.light(at, Kit.SUN, 2.5, 8.0, 0.3); Sfx.at("smack", at, -1.0, 1.5); Sfx.at("magic", at, -9.0, 1.5)
+	Fx.word(at + Vector3.UP * 1.5, Loc.t("High five!"), Kit.SUN, true)
+	if me: Game.buff.five = Game.BUFF_T.five; Game.recompute(); Fx.I.add_shake(0.12)
+
+func meal(v: float) -> void:
+	## Something heals you: put half of it aside for the others.
+	if v > 0.0 and Game.has("potluck") and not Team.alone(): plate += v / P.max_hp * 0.5
+
+func _serve(dt: float) -> void:
+	plate_t -= dt; if plate <= 0.004 or plate_t > 0.0: return
+	plate_t = 0.5; var q := minf(plate, 1.0); plate = 0.0
+	for p in Team.mates(): if p.center().distance_to(P.center()) < Team.NEAR and p.hp < p.max_hp: Net.send_to(p.pid, "pfx", ["meal", q]); _dish(P.center(), p.center())
+
+func _dish(a: Vector3, b: Vector3) -> void: for i in 6: var o := Fx.rv() * 0.3; Fx.p(a + o, (b - a) / 0.45, Color("7dff9a"), 0.45, 0.2, 0.05)
+
+func react(e: Enemy, dmg: float) -> void:
+	## Two elements of two people. Fast shots add up until it is ready to burst again, so they get as much out of it as slow ones.
+	e.burst += dmg * 0.5
+	if Fx.I.now - e.burst_t > 0.8: e.burst_t = Fx.I.now; bursts.append(e)
+
+func _burst() -> void:
+	var l := bursts; bursts = []
+	for e in l:
+		if not is_instance_valid(e): continue
+		var at: Vector3 = e.center(); var v: float = e.burst; e.burst = 0.0; blast(at, Team.BURST_R + e.rad, v, 0, 5.0, Color("d9b8ff"), {}); Fx.shell(at, Team.BURST_R * 0.8, Team.C, 0.3)
+
+func shared(e: Enemy, by: int) -> void:
+	## Somebody got a kill. If it was one of us and one of us has a Shared Budget, everybody near gets something.
+	if by <= 0 or Team.alone() or P.down: return
+	for p in Game.players(): if Game.has_perk(p.pid, "budget") and p.global_position.distance_to(P.global_position) < 40.0:
+		for w in Game.powers: w.mana = minf(w.mana + w.pot.mana * 0.15, w.pot.mana)
+		if by != P.pid and Fx.I.now - fed_t > 0.25 and e.center().distance_to(P.center()) < 60.0: fed_t = Fx.I.now; for i in 5: Fx.p(e.center() + Fx.rv() * 0.4, (P.center() - e.center()) / 0.4, Kit.ICE, 0.4, 0.18, 0.05)
+		return
+var fed_t := -9.0
+
 # ------------------------------------------------------------------ killing
 func killed(e: Enemy) -> void:
 	if Game.has("commis"):
@@ -183,9 +230,9 @@ func killed(e: Enemy) -> void:
 
 func airborne() -> bool: return not P.is_on_floor() and not P.swim and not P.down
 
-func blast(at: Vector3, r: float, dmg: float, el: int, kb: float, col := Color("ffd9a0")) -> void:
-	## Like Combat.explode, but it never throws you around.
-	Net.send_all("pfx", ["blast", at, r, el, col]); _boom(at, r, el, col); var c := _ctx(1.0, true, P)
+func blast(at: Vector3, r: float, dmg: float, el: int, kb: float, col := Color("ffd9a0"), more := {"world": 1.0}) -> void:
+	## Like Combat.explode, but it never throws you around. more: without a world in it the damage is as it is, and does not grow with how tough they are.
+	Net.send_all("pfx", ["blast", at, r, el, col]); _boom(at, r, el, col); var c := _ctx(1.0, true, P); if not more.has("world"): c.erase("world")
 	for e in Enemies.I.list:
 		var o: Vector3 = e.center() - at; var d := maxf(o.length() - e.rad, 0.0)
 		if not e.dead and d < r: Combat.I.raw_damage(e, dmg * lerpf(1.0, 0.5, d / r), el, (o.normalized() + Vector3.UP * 0.5) * kb, e.center(), c)
@@ -201,6 +248,8 @@ func _on_pfx(f: int, a: Array) -> void:
 		"bolt": _bolts(a[1], a[2])
 		"fire": _fire_at(a[1], 1.0, false, q)
 		"back": _send_back(a[1], a[2], 1.0, false, q)
+		"five": _clap(a[2], int(a[1]) == P.pid)
+		"meal": P.heal(clampf(float(a[1]), 0.0, 1.0) * P.max_hp, true, false); _dish(q.center(), P.center())
 
 # ------------------------------------------------------------------ what you see, on every player who has them
 func _process(dt: float) -> void:
