@@ -21,11 +21,11 @@ func _ready() -> void:
 	Net.on("card", func(f, a): if not last.is_empty() and not a.is_empty() and a[0] is Dictionary and last.cards.size() < 8: last.cards[f] = a[0]; _note())
 
 # ------------------------------------------------------------------ a run
-static func begin(wave: int) -> Dictionary: return {"tok": "", "from": wave, "t": 0.0, "ok": true, "cheat": false, "lives": false}      # its ticket, the first wave (0 on the map), seconds in the waves, whether it counts, whether it ever had unlimited lives, and whether it has them now
-static func sane(r) -> bool: return r is Dictionary and r.get("tok") is String and r.tok.length() < 80 and r.get("from") is int and r.get("t") is float and is_finite(r.t) and ["ok", "cheat", "lives"].all(func(k): return r.get(k) is bool)
+static func begin(wave: int) -> Dictionary: return {"tok": "", "from": wave, "t": 0.0, "ok": true, "cheat": false, "lives": false, "fly": false}      # its ticket, the first wave (0 on the map), seconds in the waves, whether it counts, whether a cheat was ever used in it, and whether it has unlimited lives and unlimited jumps now
+static func sane(r) -> bool: return r is Dictionary and r.get("tok") is String and r.tok.length() < 80 and r.get("from") is int and r.get("t") is float and is_finite(r.t) and ["ok", "cheat", "lives", "fly"].all(func(k): return r.get(k) is bool)
 static func shared() -> Dictionary:
 	## What everybody in the room has in common.
-	var r := Game.run; return {"tok": str(r.get("tok", "")), "from": int(r.get("from", 1)), "t": float(r.get("t", 0.0)), "ok": r.get("ok", true) == true, "cheat": r.get("cheat", false) == true, "lives": r.get("lives", false) == true}
+	var r := Game.run; return {"tok": str(r.get("tok", "")), "from": int(r.get("from", 1)), "t": float(r.get("t", 0.0)), "ok": r.get("ok", true) == true, "cheat": r.get("cheat", false) == true, "lives": r.get("lives", false) == true, "fly": r.get("fly", false) == true}
 static func kept() -> Dictionary:
 	## And what a save has on top: whether it was in the middle of a wave, and how you were doing.
 	if Game.run.is_empty(): return {}

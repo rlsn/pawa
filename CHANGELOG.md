@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.11.14
+
+**Bosses go by their level**
+- The higher the level of its region, the more a boss puts into its three powers: more shots, more of them at once, and shots that let go of others. A boss that comes early on a random map keeps to its simple ones, and one that comes late is as wild as those who always lived there.
+- Deep down they attack more often, big powers no longer mean fewer volleys, and below half health they mix two of them. A single hit is not much harder than before.
+- On random maps the level alone decides how much health a boss has, not which boss it is. The classic map is as it was.
+
+**Museum**
+- Monsters and bosses no longer show a level or health, and bosses not what each extra player adds. That depends on the map and on who plays.
+
+**-fly**
+- Type `-fly` in the chat to jump in the air as often as you like. The same command turns it off.
+- It is a cheat like `-immortal`: such a run never goes on the Pawaboard and sets no record, not even after you turn it off. In a room only the host can do it, and it goes for everybody.
+- In the practice room it costs nothing.
+
 ## 0.11.13
 
 **The way into The Deep End**
