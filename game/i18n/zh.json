@@ -1934,5 +1934,8 @@
 "Yes": "是",
 "No": "否",
 "Shot speed": "弹速",
-"Shots at half or double speed": "弹速减半或翻倍"
+"Shots at half or double speed": "弹速减半或翻倍",
+"The next bosses": "接下来的首领",
+"Always on the map. Click to see them only when you zoom in.": "一直显示。点击后只在放大时显示。",
+"On the map when you zoom in. Click to always see them.": "放大后才显示。点击后一直显示。"
 }
