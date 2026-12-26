@@ -607,7 +607,7 @@ func on_act(n: String, args: Array) -> void:
 		"have": seal_have = args[0]
 		"tie": ties.append(args[0])
 		"spot": _put_spot(args[0]); Sfx.at("ring", args[0], -4.0)
-		"open": broken = args[0]; seal = ""; ties = []; _put_spot(Vector3.INF); open_t = OPEN_T; Fx.shell(center(), rad * 5.0, Color("ffd86a"), 0.5); Fx.debris(center(), Color("ffd86a"), 30, 12.0); Fx.I.add_shake(0.5); Sfx.at("boom_big", position, 0.0)
+		"open": broken = args[0]; seal = ""; ties = []; _put_spot(Vector3.INF); open_t = OPEN_T; Fx.shell(center(), rad * 5.0, Color("ffd86a"), 0.5); Fx.debris(center(), Color("ffd86a"), 30, 12.0); Fx.I.add_shake(0.5); Sfx.at("boom_big", position, 0.0); Feel.opened(self)
 		"mode":
 			mode = args[0]
 			if mode == "charge": rammed = false; ram_t = 0.25

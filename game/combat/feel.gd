@@ -108,6 +108,12 @@ func toppled(e: Boss) -> void:
 	straighten(e); var r := e.rig; var g := r.global_transform; e.remove_child(r); add_child(r); r.global_transform = g; r.fx(1.0, Color(r.glow, 1.0))
 	bodies.append({"rig": r, "at": e.center(), "rel": g.origin - e.center(), "t": 0.0, "life": FALL, "hold": 0.0, "next": 0.0, "boss": true, "c": r.glow, "rad": e.rad}); slow(130, 700, 0.05); Fx.I.shake = maxf(Fx.I.shake, 0.7)
 
+static func opened(e: Boss) -> void:
+	## Its seal breaks: a breath for everybody who is near, and it reels.
+	if I == null or World.I.cam_pos.distance_to(e.global_position) > 130.0: return
+	slow(80, 380, 0.05); e.held = 0.12; if e.rig: e.stand = e.global_position + e.rig.position
+	e.flash = 1.0; Fx.sparks(e.center(), Color("fff2c8"), 50, 24.0, 0.7, 0.2); Fx.light(e.center(), Color("ffd86a"), 5.0, e.rad * 10.0, 0.5); Sfx.at("crunch", e.position, 2.0, 0.6)
+
 func _topple(b: Dictionary, dt: float) -> bool:
 	b.t += dt; b.next -= dt; var u: float = b.t / b.life; b.rig.global_position = b.at + b.rel + Fx.rv() * 0.3 * u; b.rig.fx(0.5 + 0.5 * sin(b.t * (20.0 + 40.0 * u)), Color(b.c, 1.0))
 	if b.next <= 0.0 and u < 0.85: b.next = 0.13; var q: Vector3 = b.at + Fx.rv() * b.rad * 0.9; Fx.boom(q, b.rad * 0.45, 0, b.c); Sfx.at("boom", q, -5.0, 1.2 - 0.4 * u)
