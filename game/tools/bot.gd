@@ -1057,6 +1057,45 @@ func s_permadeath() -> void:
 	check("and kept off the Pawaboard", Board.I.state == "cheat" and Board.mine.due.is_empty() and not Game.worlds.all.has(id)); await wait(1.2); await snap(); m.to_title(); await wait(0.3)
 	Game.enter_practice(); m.start("practice", ""); await wait(0.4); P = Game.player; P.bot = {"x": false}; say.call("-immortal"); check("nothing to turn on in the practice room", c.log.any(func(q): return q.text == "No run ends in the practice room") and not Game.run.get("lives", false)); Game.immortal = false; await wait(0.1); P.iframe = 0.0; _drop_dead(); check("where you get up as before", P.down and await _until(func(): return not P.down, 6.0) and not o.visible); m.to_title(); await wait(0.3)
 
+func s_lastwords() -> void:
+	## Every way to go down, and what the screen says about it.
+	Enemies.I.paused = true; Enemies.I.clear(); go(0, 330); await wait(0.4); Game.run["lives"] = true; var C := Combat.I; var o: OverUi = Game.ui.over
+	var frail := func(hp: float):
+		if P.down: P.respawn()
+		P.god = false; P.iframe = 0.0; P.grace = 0.0; P.shaken = 0.0; P.burn = 0.0; P.tox = 0.0; P.wet_t = 0.0; P.hp = hp
+	var dies := func(n: String, want: String): var there := await _until(func(): return P.down, 5.0); check("%s: %s" % [n, P.last_words()], there and P.last_words() == want)
+	var e := mob("thug", Vector3(0, 0, -8), 1e6); var who := e.title(); check("nobody knows yet", P.last_words() == "")
+	frail.call(1.0); enemy_shot(e.center(), P.center()); await dies.call("a shot", "Killed by " + who); await snap()
+	frail.call(1.0); C.telegraph(P.global_position, 4.0, 0.3, 50.0, 0, C.hostile_ctx(e, 1.0)); Enemies.I.despawn(e); await wait(0.1); check("  the one who did it is gone", not is_instance_valid(e)); await dies.call("a blast of somebody who is gone", "Killed by " + who)
+	e = mob("thug", Vector3(0, 0, -8), 1e6); e.elite = 0; who = e.title(); frail.call(1.0); Net.send_to(P.pid, "bump", [15.0, Vector3.ZERO, e.eid]); await dies.call("run over by an elite", "Killed by " + who)
+	frail.call(P.max_hp); P.hurt(1.0, Mods.FIRE, Vector3.ZERO, e, false, "", C.hostile_ctx(e, 1.0).by); P.hp = 0.5; await dies.call("fire", "Burned to death by " + who)
+	frail.call(P.max_hp); P.hurt(1.0, Mods.TOX, Vector3.ZERO, e, false, "", C.hostile_ctx(e, 1.0).by); P.hp = 0.5; await dies.call("poison", "Poisoned by " + who)
+	frail.call(1.0); C.add_zone("tox", P.global_position, 4.0, 3.0, 20.0, 0, C.hostile_ctx(e, 1.0)); await dies.call("a pool", "Stood too long in what %s left behind" % who); C.clear()
+	frail.call(1.0); Net.cast_all("tele", [e.eid, P.global_position, 3.4, 0.3, 15.0, 0, "tile"]); await dies.call("a tile", "Hit by a piece of the ceiling")
+	for q in [["bolt", "Struck by lightning"], ["rock", "Hit by a falling rock"], ["bomb", "Killed by a lava bomb"], ["spore", "Poisoned by a puffball"]]:
+		frail.call(1.0); Weather.I._land({"ev": q[0], "pos": P.global_position, "id": -1, "by": 0}); await dies.call(q[0], q[1]); C.clear()
+	frail.call(1.0); C.prop_boom(P.global_position + Vector3(1, 0, 0), 5.0, 60.0, 0); await dies.call("a barrel", "Caught in an explosion")
+	for q in [["lava", "Killed by lava"], ["cold", "Frozen to death"], ["air", "Drowned"]]: frail.call(1.0); P.hurt(5.0, 0, Vector3.ZERO, null, true, q[0]); await dies.call(q[0], q[1])
+	for l in ["zh", "ja"]: Loc.set_lang(l); await wait(0.2); await snap()
+	Loc.set_lang("en")
+	Game.run["lives"] = false; e = mob("thug", Vector3(0, 0, -8), 1e6); frail.call(1.0); enemy_shot(e.center(), P.center()); check("the last screen says it too", await _until(func(): return o.visible and o.kind == "fallen", 8.0) and o.fell_by == P.last_words() and o.fell_by != ""); await wait(1.2); await snap()
+	o.fell_at = 12; await wait(0.3); await snap()
+
+func s_crawl() -> void:
+	## Down, but not stuck: you crawl, and nothing else. Then a friend helps, and the other way round.
+	Enemies.I.paused = true; Enemies.I.clear(); go(0, 330); P.yaw = 0.0; await wait(0.5); Game.stats.time = 500.0
+	var q := Puppet.new(); q.pid = 99; q.pname = "Pal"; q.color = 3; get_parent().add_child(q); Game.puppets[99] = q; var put := func(o: Vector3): q.position = P.global_position + o; q.position.y = World.I.height(q.position.x, q.position.z) + 0.05; q.tp = q.position; q.got = true; q.visible = true; q.age = -1e4; q.velocity = Vector3.ZERO
+	put.call(Vector3(0, 0, -30)); var w: int = Game.KEYS.fwd[0]; _drop_dead(); await wait(0.4); check("down", P.down); await snap()
+	var a := P.global_position; P.bot = {w: true, Game.KEYS.dash[0]: true, Game.KEYS.jump[0]: true, "fire0": true}; var top := 0.0; var high := 0.0; var shots := 0
+	for i in 20: await wait(0.1); top = maxf(top, Vector2(P.velocity.x, P.velocity.z).length()); high = maxf(high, P.velocity.y); shots = maxi(shots, ours().size()); if i == 8 or i == 14: await snap()
+	var far := Vector2(P.global_position.x - a.x, P.global_position.z - a.z).length(); check("crawls, slowly (%.1f m in 2 s, %.1f m/s at most)" % [far, top], far > 2.0 and far < 5.0 and top < 2.0); check("no jumping, no shooting", high < 1.0 and shots == 0 and P.down)
+	P.bot = {"x": false}; await wait(0.4); a = P.global_position; await wait(0.4); check("and stops", P.global_position.distance_to(a) < 0.05)
+	put.call(Vector3(1.4, 0, 0)); q.rig.helping = true; await wait(0.2); a = P.global_position; P.bot = {w: true}; await wait(1.0); check("holds still while somebody helps", Rescue.helper(P) == q and P.global_position.distance_to(a) < 0.3); await snap()
+	P.bot = {"x": false}; q.rig.helping = false; P._get_up(0.3); await wait(1.2); check("up again", not P.down); P.bot = {w: true}; top = 0.0; for i in 4: await wait(0.1); top = maxf(top, P.velocity.length())
+	check("and as quick as before (%.1f m/s)" % top, top > 6.0); P.bot = {"x": false}; P.god = true; await wait(0.5)
+	q.down = true; put.call(Vector3(0.6, 0, -1.8)); q.velocity = Vector3(0, 0, -1.8); await wait(0.3); q.velocity = Vector3.ZERO; put.call(Vector3(0.6, 0, -1.8)); P.bot = {Game.KEYS.use[0]: true}; await wait(0.9); check("helping shows how far it is", P.help_t > 0.3 and q.rig.helped > 0.1); await snap()
+	P.bot = {"x": false}; Game.puppets.erase(99); q.queue_free(); await wait(0.1)
+
 func _signal(t: String) -> void: var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(t); f.close()
 func _awaits(t: String, sec := 40.0) -> bool: return await _until(func(): return FileAccess.file_exists(code_file()) and FileAccess.get_file_as_string(code_file()) == t, sec)
 func s_fallhost() -> void:

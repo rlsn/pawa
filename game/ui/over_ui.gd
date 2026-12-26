@@ -37,8 +37,9 @@ static func _perk_icon(k: String) -> String: return PERK_ICON.get(k, "k_" + k)
 func perks(c: Array) -> void: kind = "perks"; choices = c; chosen = ""; out = 0.0; show_up()
 func victory() -> void: kind = "victory"; show_up()
 func lift() -> void: kind = "lift"; show_up()
-func fallen(w: int) -> void: kind = "fallen"; fell_at = w; fell_map = Worlds.map_of(Game.world) != 0; show_up()
+func fallen(w: int) -> void: kind = "fallen"; fell_at = w; fell_by = Game.player.last_words() if Game.player and Game.player.down else ""; fell_map = Worlds.map_of(Game.world) != 0; show_up()
 var fell_at := 0               # the wave, 0 on the map
+var fell_by := ""              # what brought you down, in words
 var fell_map := false          # was it a random one
 
 func _choose(i: int) -> void:
@@ -125,7 +126,8 @@ func _fallen(S: Vector2) -> void:
 	## One life, and that was it. How far it went, and where that is on the Pawaboard if it was in the endless waves.
 	if fell_at == 0: _fallen_map(S); return
 	var c := S * 0.5; var b := Board.I; var st: Dictionary = Game.stats; var e := rise(0.1, 2.0); var solo := not Net.online
-	Kit.text(self, Vector2(c.x, c.y - 232), Loc.t("The run is over"), 40, Kit.HOT, "head", 1, S.x - 120, 8)
+	Kit.text(self, Vector2(c.x, c.y - (232 if fell_by == "" else 276)), Loc.t("The run is over"), 40, Kit.HOT, "head", 1, S.x - 120, 8)
+	Kit.text(self, Vector2(c.x, c.y - 240), fell_by, 22, Color.WHITE, "bold", 1, S.x - 120, 5)
 	Kit.text(self, Vector2(c.x, c.y - 120 + (1.0 - e) * 40.0), Loc.f("Wave {0}", [fell_at]), 104, Color(Kit.SUN, e), "head", 1, S.x - 120, 12)
 	Kit.text(self, Vector2(c.x, c.y - 84), Loc.f("Your record: wave {0}", [Game.record]), 18, Color.WHITE, "bold", 1, S.x - 120, 4)
 	var cols := [["Monsters defeated", Kit.num(st.kills)], ["Minutes in the waves", Kit.num(Game.run.get("t", 0.0) / 60.0)], ["Biggest hit", Kit.num(st.best)]]
@@ -140,7 +142,8 @@ func _fallen(S: Vector2) -> void:
 
 func _fallen_map(S: Vector2) -> void:
 	var c := S * 0.5; var st: Dictionary = Game.stats; var e := rise(0.1, 2.0)
-	Kit.text(self, Vector2(c.x, c.y - 120 + (1.0 - e) * 40.0), Loc.t("The run is over"), 84, Color(Kit.HOT, e), "head", 1, S.x - 120, 12)
+	Kit.text(self, Vector2(c.x, c.y - (120 if fell_by == "" else 156) + (1.0 - e) * 40.0), Loc.t("The run is over"), 84, Color(Kit.HOT, e), "head", 1, S.x - 120, 12)
+	Kit.text(self, Vector2(c.x, c.y - 112), fell_by, 24, Color.WHITE, "bold", 1, S.x - 120, 5)
 	Kit.text(self, Vector2(c.x, c.y - 72), Loc.f("{0} of {1} world bosses down", [Game.tier(), Geo.ARENAS.size()]) + ("   " + Loc.f("Ascension {0}", [Game.asc]) if Game.asc > 0 else ""), 22, Kit.SUN, "bold", 1, S.x - 120, 4)
 	var cols := [["Monsters defeated", str(int(st.kills))], ["Minutes played", str(int(st.time / 60.0))], ["Biggest hit", Kit.num(st.best)]]
 	for i in 3: var x := c.x + (i - 1.0) * 250.0; Kit.text(self, Vector2(x, c.y + 14), cols[i][1], 46, Color.WHITE, "num", 1, 230, 6); Kit.text(self, Vector2(x, c.y + 42), Loc.t(cols[i][0]), 16, Kit.DIM, "bold", 1, 230)

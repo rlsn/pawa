@@ -265,7 +265,7 @@ func _process(dt: float) -> void:
 	for a in anims: if a.position.distance_to(c) < 60: a.animate(dt, 0.0); a.rotation.y = lerp_angle(a.rotation.y, atan2(a.position.x - c.x, a.position.z - c.z), dt * 3.0)
 	for p in pads:
 		p.cd -= dt
-		if p.cd <= 0.0 and Vector2(p.p.x - c.x, p.p.z - c.z).length() < 1.6 and absf(c.y - p.p.y) < 1.2:
+		if p.cd <= 0.0 and not pl.down and Vector2(p.p.x - c.x, p.p.z - c.z).length() < 1.6 and absf(c.y - p.p.y) < 1.2:
 			p.cd = 0.8; pl.launch(p.v); Sfx.play("pad", -2.0); Fx.shell(p.p + Vector3.UP, 4.0, Color("4dffd2"), 0.4, true); Fx.sparks(p.p + Vector3.UP * 0.5, Color("4dffd2"), 18, 14.0, 0.5, 0.15, Vector3.UP * 2)
 	for k in pend.keys():
 		pend[k][1] -= dt; if pend[k][1] <= 0.0: refund(k, false, true)

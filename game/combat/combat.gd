@@ -387,7 +387,7 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 		if c.team == 1 and Game.player and not ended:
 			var pc: Vector3 = Game.player.center()
 			var cp := Geometry3D.get_closest_point_to_segment(pc, from, to)
-			if cp.distance_to(pc) < 0.85: Game.player.hurt(p.dmg, p.el, dir * p.kb, c.src)
+			if cp.distance_to(pc) < 0.85: Game.player.hurt(p.dmg, p.el, dir * p.kb, c.src, false, "", c.by)
 		if wall:
 			last = to; _beam(p, from, to); _stopped(to, wall)
 			if wall.mirror and is_instance_valid(c.src): Fx.beam(to, c.src.center(), Color("ffe27a"), 0.34, 0.16); if c.src is Enemy: raw_damage(c.src, minf(p.dmg / maxf(c.dm, 0.1) * 1.6, 160.0 / c.get("copy", 1)), p.el, (c.src.center() - to).normalized() * p.kb, c.src.center(), world(wall.c))      # like _bounce_back()
@@ -563,7 +563,7 @@ func _step(p: Proj, dt: float) -> void:
 				for t in targets(c.team):
 					if t.center().distance_to(p.pos) < 7.5 * p.size and k < 3:
 						k += 1; Fx.bolt(p.pos, t.center(), p.col, 0.2)
-						if enemy_shot: t.hurt(p.dmg, p.el, Vector3.ZERO, c.src)
+						if enemy_shot: t.hurt(p.dmg, p.el, Vector3.ZERO, c.src, false, "", c.by)
 						else: _strike(p, t, (t.center() - p.pos).normalized(), t.center(), 1.0, false)
 		"hole":
 			p.tick -= dt
@@ -575,7 +575,7 @@ func _step(p: Proj, dt: float) -> void:
 				for t in targets(c.team):
 					var o: Vector3 = p.pos - t.center()
 					if o.length() < 11.0 * p.size:
-						if enemy_shot: t.hurt(p.dmg * 0.5, p.el, o.normalized() * 6.0, c.src)
+						if enemy_shot: t.hurt(p.dmg * 0.5, p.el, o.normalized() * 6.0, c.src, false, "", c.by)
 						elif c.auth: _damage(p, t, p.dmg, o.normalized() * 13.0, t.center())
 		"well":
 			p.tick -= dt
@@ -584,7 +584,7 @@ func _step(p: Proj, dt: float) -> void:
 				for t in targets(c.team):
 					var o: Vector3 = p.pos - t.center()
 					if o.length() < p.r + t.rad if not enemy_shot else o.length() < p.r:
-						if enemy_shot: t.hurt(p.dmg, p.el, o.normalized() * 5.0, c.src)
+						if enemy_shot: t.hurt(p.dmg, p.el, o.normalized() * 5.0, c.src, false, "", c.by)
 						elif c.auth: _damage(p, t, p.dmg, o.normalized() * clampf(o.length() * 2.6, 0.0, 14.0), t.center())
 			p.pos += mv; return
 		"cloud":
@@ -594,7 +594,7 @@ func _step(p: Proj, dt: float) -> void:
 				if int(p.age * 2.0) % 3 == 0: add_zone("wet", _floor(p.pos), p.r * p.size * 0.8, 2.0, 0.0, 0, c)
 				if not low.is_empty():
 					var t: Node3D = low[int(p.age * 2.0) % low.size()]; Fx.bolt(p.pos, t.center(), Color("b7a0ff"), 0.28); Sfx.at("zap", t.center(), -12.0)
-					if enemy_shot: t.hurt(p.dmg, p.el, Vector3.ZERO, c.src)
+					if enemy_shot: t.hurt(p.dmg, p.el, Vector3.ZERO, c.src, false, "", c.by)
 					else: _strike(p, t, Vector3.DOWN, t.center(), 1.0, false)
 			p.pos += mv; return
 		"nest":
@@ -623,7 +623,7 @@ func _step(p: Proj, dt: float) -> void:
 				p.tick = 0.22
 				for t in targets(c.team):
 					if Vector2(t.center().x - p.pos.x, t.center().z - p.pos.z).length() < 2.6 * p.size + (0.5 if enemy_shot else t.rad) and absf(t.center().y - p.pos.y) < 6.0:
-						if enemy_shot: t.hurt(p.dmg, p.el, Vector3.UP * 12, c.src)
+						if enemy_shot: t.hurt(p.dmg, p.el, Vector3.UP * 12, c.src, false, "", c.by)
 						elif c.auth: _damage(p, t, p.dmg, Vector3.UP * 7.0, t.center())
 		"drone":
 			if is_instance_valid(c.src): mv = (c.src.center() + Vector3(cos(p.age * 1.5 + p.phase) * 2.2, 2.1, sin(p.age * 1.5 + p.phase) * 2.2) - p.pos) * clampf(dt * 6.0, 0, 1)
@@ -633,7 +633,7 @@ func _step(p: Proj, dt: float) -> void:
 				if t:
 					if enemy_shot: Fx.beam(p.pos, t.center(), p.col, 0.2, 0.12)
 					else: Fx.beam(drone_at(p), t.center(), Color(p.col, 0.6 * _crowd()), 0.09, 0.12)
-					if enemy_shot: t.hurt(p.dmg, p.el, Vector3.ZERO, c.src)
+					if enemy_shot: t.hurt(p.dmg, p.el, Vector3.ZERO, c.src, false, "", c.by)
 					else: _strike(p, t, (t.center() - p.pos).normalized(), t.center(), 1.0, false)
 			p.pos += mv; return
 	var np := p.pos + mv
@@ -716,7 +716,7 @@ func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 					if not pl.can_be_hit():
 						if not pl.down: p.hit[t.get_instance_id()] = true; _shake_off(p)
 						continue
-					pl.hurt(p.dmg, p.el, p.vel.normalized() * p.kb, c.src)
+					pl.hurt(p.dmg, p.el, p.vel.normalized() * p.kb, c.src, false, "", c.by)
 				p.hit[t.get_instance_id()] = true
 				p.pos = cp
 				if p.pierce > 0: p.pierce -= 1; return false
@@ -995,7 +995,7 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 		var pl: Node3D = Game.player
 		if pl and pl.can_be_hit():
 			var po: Vector3 = pl.center() - pos      # as wide as the circle that was drawn for it
-			if po.length() < r: pl.hurt(dmg * lerpf(1.0, 0.5, po.length() / r), el, (po.normalized() + Vector3.UP * 0.5) * kb, c.src)
+			if po.length() < r: pl.hurt(dmg * lerpf(1.0, 0.5, po.length() / r), el, (po.normalized() + Vector3.UP * 0.5) * kb, c.src, false, "", c.by)
 		if Net.is_host and r > 3.0: World.I.blast_props(pos, r * 0.6, dmg)
 
 func prop_boom(pos: Vector3, r: float, dmg: float, by: int) -> void:
@@ -1003,7 +1003,7 @@ func prop_boom(pos: Vector3, r: float, dmg: float, by: int) -> void:
 	explode(pos, r, dmg, Mods.FIRE, c, 11.0)
 	add_zone("fire", _floor(pos), r * 0.55, 5.0, 8.0, by, c)
 	var pl: Node3D = Game.player
-	if pl and by != Net.my_id and pl.center().distance_to(pos) < r: pl.hurt(14.0, 1, Vector3.ZERO, null)
+	if pl and by != Net.my_id and pl.center().distance_to(pos) < r: pl.hurt(14.0, 1, Vector3.ZERO, null, false, "prop")
 
 # ------------------------------------------------------------------ elemental zones
 const LEFT := 0.75             # see world()
@@ -1091,7 +1091,7 @@ func _zone_tick(z: Zone) -> void:
 	var o: Vector3 = pl.global_position - z.pos
 	if absf(o.y) < 2.2 and Vector2(o.x, o.z).length() < z.r:
 		if z.kind == "heal" and z.c.team == 0: pl.heal(z.dmg * 0.4, true)
-		elif z.c.team == 1 and el != 0: pl.hurt(z.dmg * 0.4, el, Vector3.ZERO, null, true, "ground")
+		elif z.c.team == 1 and el != 0: pl.hurt(z.dmg * 0.4, el, Vector3.ZERO, null, true, "ground", z.c.by)
 		elif z.kind == "wet": pl.wet_t = 3.0
 
 func slow_at(p: Vector3) -> float:
@@ -1160,12 +1160,12 @@ func _step_teles(dt: float) -> void:
 				Sfx.at("boom", t.pos + t.dir * t.len * 0.4, 0.0)
 				var pl: Node3D = Game.player
 				if t.free:
-					if pl and t.dmg > 0.0 and pl.can_be_hit() and Geometry3D.get_closest_point_to_segment(pl.center(), t.pos, t.pos + t.dir * t.len).distance_to(pl.center()) < t.w + 0.6: pl.hurt(t.dmg, t.el, t.dir * 12.0, t.c.src)
+					if pl and t.dmg > 0.0 and pl.can_be_hit() and Geometry3D.get_closest_point_to_segment(pl.center(), t.pos, t.pos + t.dir * t.len).distance_to(pl.center()) < t.w + 0.6: pl.hurt(t.dmg, t.el, t.dir * 12.0, t.c.src, false, "", t.c.by)
 				elif pl and pl.can_be_hit():
 					var o: Vector3 = pl.global_position - t.pos; o.y = 0
 					var al := o.dot(t.dir)
 					var up: float = pl.global_position.y - maxf(World.I.height(pl.global_position.x, pl.global_position.z, pl.global_position.y), t.pos.y - 3.0)      # over the lane where you are, not where it began
-					if al > 0 and al < t.len and (o - t.dir * al).length() < t.w and up < 4.0 and up > -1.5: pl.hurt(t.dmg, t.el, Vector3.UP * 12.0, t.c.src)
+					if al > 0 and al < t.len and (o - t.dir * al).length() < t.w and up < 4.0 and up > -1.5: pl.hurt(t.dmg, t.el, Vector3.UP * 12.0, t.c.src, false, "", t.c.by)
 			"thorn": _owned(t, 4.5, Color("b8ff4a")); Fx.debris(t.pos, Color("6b4a33"), 6, 8.0)
 			"react": _owned(t, 4.5, Color("c8ff4a"))
 			_: explode(t.pos, t.r, t.dmg, t.el, t.c, 12.0, Color("ff5a4a"))
@@ -1190,7 +1190,7 @@ func _step_rings(dt: float) -> void:
 		if pl and not g.hit:
 			var o: Vector3 = pl.global_position - g.pos; var d := Vector2(o.x, o.z).length()
 			if d > r0 - 0.7 and d < g.r + 0.5 and o.y < 1.0 and o.y > -4.0 and pl.can_be_hit():
-				g.hit = true; pl.hurt(g.dmg, g.el, Vector3(o.x, 0, o.z).normalized() * 9.0 + Vector3.UP * 7.0, g.c.src)
+				g.hit = true; pl.hurt(g.dmg, g.el, Vector3(o.x, 0, o.z).normalized() * 9.0 + Vector3.UP * 7.0, g.c.src, false, "", g.c.by)
 		i += 1
 
 # ------------------------------------------------------------------ targeting
@@ -1211,9 +1211,10 @@ func nearest(p: Vector3, r: float, team: int, skip: Dictionary) -> Node3D:
 			if d < bd: bd = d; best = t
 	return best
 
-func hostile_ctx(src: Node3D, dm: float, sp := 0.6, seed := 0) -> Dictionary:
+func hostile_ctx(src: Node3D, dm: float, sp := 0.6, seed := 0, how := "hit") -> Dictionary:
+	## how: what to tell whoever dies of it, see Player.last_words().
 	var r := RandomNumberGenerator.new(); r.seed = seed
-	return {"team": 1, "auth": Net.is_host, "src": src, "dm": dm, "crit": 0.0, "sp": sp, "spread": 0.0, "rng": r}
+	return {"team": 1, "auth": Net.is_host, "src": src, "dm": dm, "crit": 0.0, "sp": sp, "spread": 0.0, "rng": r, "by": [how, src.title() if src is Enemy else ""]}
 
 # ------------------------------------------------------------------ drawing
 var rehearsing := false

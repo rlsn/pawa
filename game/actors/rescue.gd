@@ -21,13 +21,11 @@ static func helper(who: Node3D) -> Node3D:
 	return best
 
 static func lie(who: Node3D, dt: float) -> float:
-	## Drawn at the one who is down. Returns how far along it is, 0 to 1.
+	## Drawn at the one who is down. Returns how far along it is, 0 to 1. The bar for it is on the screen of the two it is about (Hud), not here.
 	var h := helper(who); var r: Rig = who.rig; r.helped = move_toward(r.helped, clampf(h.help_t / T, 0.0, 1.0) if h else 0.0, dt * 3.0); var k := r.helped
 	r.rotation.x = lerpf(r.rotation.x, -PI * 0.5 + 0.35 * k + (0.07 * sin(Fx.I.now * 11.0) if h else 0.0), 1.0 - exp(-dt * 9.0)); r.position.y += 0.25
-	r.fx(0.0, Color(C, 0.75 * k))
+	r.fx(0.0, Color(C, 0.75 * k)); r.drag(dt, Vector2(who.velocity.x, who.velocity.z).length())
 	if h == null: return k
-	var o: Vector3 = who.global_position + Vector3.UP * 0.12; var a := randf() * maxf(k, 0.03) * TAU      # a ring that closes as it goes on
-	for i in 2: Fx.p(o + Vector3(sin(a), 0, cos(a)) * 1.25, Vector3(0, 0.5, 0), C, 0.35, 0.13, 0.05); a = k * TAU
 	if randf() < dt * 26.0: var from: Vector3 = h.center() - h.rig.global_basis.z * 0.55 + Fx.rv() * 0.15; var to: Vector3 = who.global_position + Vector3.UP * 0.4 + Fx.rv() * 0.3; Fx.p(from, (to - from) / 0.35, C, 0.35, 0.12, 0.04)
 	return k
 

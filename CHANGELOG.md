@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.4
+
+**How you died**
+- When you go down, the screen says what did it: which monster or boss, or whether it was fire, poison, lava, the cold, lightning or something else. It also counts when the monster was already gone, and fire and poison name whoever put them on you.
+- The screen at the end of a run says it too.
+
+**Crawl to safety**
+- When you are down you can crawl, slowly, to where a friend can pick you up in peace. You hold still while somebody is helping you.
+- Getting somebody up shows its progress once, on your screen. The second ring, around the one on the ground, is gone.
+
 ## 0.11.3
 
 **Less of everything, and rare things are rare**
