@@ -1,10 +1,10 @@
 // Writes down every shader the web build uses, so the page can compile them while the game is still downloading (see warm() in game/web/shell.html).
 //   node tools/shaders.js <folder with a web build>     build.sh does it after every export
 // Runs the build in a Chrome or Edge without a window ($CHROME, or wherever they usually are) and listens to what the engine compiles: up to
-// the title, at every graphics setting, and in the first moments of a game (_tour() in game/main.gd). The sources are the same on every computer.
+// the title, at every graphics setting, and in the first moments of a game on two maps (_tour() in game/main.gd). The sources are the same on every computer.
 // A build without the list works too. It only makes the first visit much slower, so on a CI machine a missing browser is an error.
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), { spawn } = require('child_process');
-const DIR = path.resolve(process.argv[2] || path.join(__dirname, '../build/web')), OUT = path.join(DIR, 'shaders.json'), CI = !!process.env.CI, LIMIT = 300;
+const DIR = path.resolve(process.argv[2] || path.join(__dirname, '../build/web')), OUT = path.join(DIR, 'shaders.json'), CI = !!process.env.CI, LIMIT = 600;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 /** The page runs this before anything else. */
