@@ -379,6 +379,13 @@ func _practice() -> void:
 	Kit.text(self, Vector2(196, y + 54), str(roundi(want)) if want >= 0.5 else "-", 30, Color.WHITE, "num", 0, 120); Kit.text(self, Vector2(196, y + 72), Loc.t("Predicted"), 13, Kit.DIM, "bold", 0, 124)
 	if why != "": Kit.wrap(self, Vector2(62, y + 92), why, 256, 14, Color("ffb02e"), "bold")
 	if dot != "": Kit.text(self, Vector2(62, y + h - 8), dot, 14, Color("ff9a3d"), "bold", 0, 256)
+	if not Game.lesson.is_empty(): _lesson(y + h + 8.0)
+
+func _lesson(y: float) -> void:
+	## The example from the guide: what to look out for.
+	var e: Dictionary = Game.lesson; var d := Loc.t(e.d); var h := 72.0 + Kit.wrap_h(d, 256, 15); Kit.plate(self, Rect2(36, y, 300, h), Kit.SUN); Kit.text(self, Vector2(62, y + 26), Loc.t(e.n), 18, Kit.SUN, "head", 0, 256)
+	var ky := y + 48.0 + Kit.wrap(self, Vector2(62, y + 48), d, 256, 15); var kw := Kit.key(self, Vector2(62, ky), Game.key_name("build")); Kit.text(self, Vector2(70 + kw, ky + 5), Loc.t("Close") if Game.ui.build.visible else Loc.t("Look at it in the editor"), 14, Kit.DIM, "bold", 0, 240 - kw)
+
 ## Why the measured number is off, by what Game.gap saw.
 const GAP := {"sky": "The weather changes what shots do. The prediction is for clear skies.", "range": "Your shots end before they reach the target. Go closer.", "miss": "Many shots miss.", "armor": "Real monsters dodge and wear armour. Dummies do not.", "apart": "Not every shot reaches all five.", "luck": "Chance: criticals and spread even out over time.",
 	"combo": "Wet or frozen targets take more. The prediction leaves that out.", "fresh": "Your mana is still full. It drops once the pool is empty.", "ground": "They stand in what you left on the ground for longer than the two seconds counted.", "near": "More than one target is being hit.", "gnome": "Gnomes take four seconds to fire everything they have. Give them time.", "cond": "Conditions came and went while you were firing."}

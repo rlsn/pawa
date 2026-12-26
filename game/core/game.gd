@@ -355,16 +355,17 @@ var _held := [99.0, 99.0]      # since each power was last fired
 var _busy := 0.0               # seconds of holding the trigger without a break
 var _dry := [false, false]     # has it run out of mana since then
 var group: Array = []          # the five dummies standing together
+var lesson := {}               # the example from the guide being tried, see Guide
 
 func enter_practice() -> void:
-	poi.refund_all(); drops.bank(); save(); _keep = {"save": _pack(), "fresh": fresh.duplicate()}; practice = true; immortal = true; _hits = []; dps_now = 0.0; dps_best = 0.0; lab_reset()
+	poi.refund_all(); drops.bank(); save(); _keep = {"save": _pack(), "fresh": fresh.duplicate()}; practice = true; immortal = true; lesson = {}; _hits = []; dps_now = 0.0; dps_best = 0.0; lab_reset()
 	Mods.get_mod("spark"); inv = {}; pots = []; perks = []; owed = 0; fresh = {}; bosses_down = {}; gold = 0; asc = 0; Floors.clear()
 	for id in Mods.order: if not Mods.db[id].get("hidden", false): inv[id] = 1
 	for k in drinks: drinks[k] = 9
 
 func leave_practice() -> void:
 	if not practice: return
-	practice = false; for k in buff: buff[k] = 0.0
+	practice = false; lesson = {}; for k in buff: buff[k] = 0.0
 	_swap(_keep.save); fresh = _keep.fresh; save()
 
 func target(id: String) -> void:
@@ -379,11 +380,11 @@ func target(id: String) -> void:
 
 func clear_targets() -> void: Enemies.I.clear(); group = []; boss = null; boss_changed.emit()
 
-func target_group() -> void:
-	## Five dummies close together, placed the way the group number in the editor assumes.
+func target_group(n := Power.PACK.size(), away := Power.RANGE) -> void:
+	## Five dummies close together, placed the way the group number in the editor assumes. Or only the first few of them.
 	clear_targets(); lab_reset(); var f := player.aim_flat(); var r := f.cross(Vector3.UP).normalized()
-	for q in Power.PACK:
-		var p: Vector3 = player.global_position + f * (Power.RANGE + q.y) + r * q.x; p.y = World.I.height(p.x, p.z, p.y); group.append(Enemies.I.spawn("dummy", p, 0.0, -1, [""]))
+	for q in Power.PACK.slice(0, n):
+		var p: Vector3 = player.global_position + f * (away + q.y) + r * q.x; p.y = World.I.height(p.x, p.z, p.y); group.append(Enemies.I.spawn("dummy", p, 0.0, -1, [""]))
 	Fx.shell(group[0].center(), 4.0, Color.WHITE, 0.3)
 
 func lab_reset() -> void: _ends = []; _hits = []; dots = []; dot_now = 0.0; _busy = 0.0; _held = [99.0, 99.0]; _dry = [false, false]; dps_now = 0.0; dps_best = 0.0
