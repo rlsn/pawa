@@ -6,6 +6,7 @@ var hud: Hud; var build: BuildUi; var map: MapUi; var menu: MenuUi; var over: Ov
 var want_lock := false; var lock_t := 0.0
 var on_start: Callable            # (mode, code)
 var on_quit: Callable
+var on_renew: Callable            # (world): a new run in the same room
 var on_color := func(): pass
 var had_lock := false             # pointer lock has worked at least once
 var soft := false                 # lock unavailable (some embeds): look with the bare cursor
@@ -131,7 +132,8 @@ func practice(what: String, id: String, pot := {}) -> void:
 func open_look() -> void: var from := menu.mode; menu.visible = false; looks.open(from)
 func close_look() -> void: looks.close(); menu.open(looks.back)
 func open_board(id := "") -> void: menu.close(); board.open(id)
-func close_board() -> void: board.close(); menu.open("title")
+func close_board() -> void:
+	board.close(); if not Game.playing: menu.open("title")      # or back to the end of the run
 func close_museum() -> void: museum.close(); menu.open("title")
 
 func open_pause(keep := false) -> void:
@@ -155,7 +157,7 @@ func _hold(start: Vector2) -> void:
 	want_lock = true; at = start; var e := InputEventMouseMotion.new(); _to_panel(e)
 
 func _panel() -> Control:
-	for p in [ride, over, looks, build, map, menu]: if p.visible: return p
+	for p in [board, ride, over, looks, build, map, menu]: if p.visible: return p
 	return null
 
 func _to_panel(e: InputEventMouse) -> void:

@@ -84,7 +84,7 @@ Most monsters pay a few coins. Modules are rare: the chance climbs with each kil
 
 In co-op, items are shared: everyone sees the same pile and the first to touch something gets it. A kill, a boss or a chest holds the same for any number of players. Coins and perks are each player's own. Every world is its own run: everyone starts from nothing in a new one. Worlds save themselves in the browser of everybody who plays in them, up to three each, and any save goes on alone or as a room. The world's id travels through the room server, so your things wait for you whoever opens it again. Hearts, the only lasting way to more max HP besides perks, come from shops and chests.
 
-There is **one life**, at every difficulty. Whoever goes down stays down until a friend helps. When everybody is down, the run is over and its save is gone (`Game.last_stand`).
+There is **one life**, at every difficulty. Whoever goes down stays down until a friend helps. When everybody is down, the run is over and its save is gone (`Game.last_stand`). A room stays open after that: go back to it, and a new run begins with the same people, on the same map and at the same level (`Game.go_back`).
 
 Each of the eleven bosses owns a **signature module** that never appears anywhere else. It drops 5% of the time, and there is one of each in a world, for whoever picks it up; coins come every time, and two modules and a potential each have a 30% chance. A boss can be beaten once in a world, and those who fight it get one perk each. If somebody survives, you can try again. In the endless waves bosses come back. A boss fights with three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). The one it is casting is shown under its health bar.
 
@@ -116,7 +116,7 @@ A new world gets a level from 0 to 10. Level 0 is the normal game. From 1 to 9 e
 Ascension 10 is a game of its own, and the only one that gets harder while you play (`game/world/waves.gd`, `game/core/floors.gd`):
 
 - Every wave picks a region, brings what lives there and takes everybody to a ring somewhere in it, about 80 m wide. Nobody gets out of it.
-- Every fifth wave is a world boss in its own arena, in the order of the map, and after the eleventh from the top again, with a partner. Each pays a choice every time. Then everybody has a minute in the town nearby, where the shop has new goods, or less if all are ready.
+- Every fifth wave is a world boss in its own arena, in the order of the map, and after the eleventh from the top again, with a partner. Each pays a choice every time. Then everybody goes to the town nearby, where the shop has new goods. The next wave starts when all of them are ready, and the top of the screen shows who is.
 - The level rises with every wave, a little faster each time. The boss of wave 30 is about as tough as the last one on the map. Every boss that falls also adds the next of the nine rules above, and from wave 11 on every five waves have rules and a reward of their own.
 - Whoever goes down gets up when a friend helps, or when the others finish the wave. When everybody is down, the run is over, as everywhere. Leaving in the middle of a wave starts that wave again, with the health you had.
 - The run then goes on the Pawaboard, see below.

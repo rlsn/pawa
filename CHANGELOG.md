@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.6
+
+**Back to the room**
+- When a run is over, you go back to your room instead of the title. A new run begins there with everybody who is still in it: same code, same map, same difficulty, and everyone starts from nothing.
+- It begins when all of you want to go back, or 10 seconds after the first one does. The button shows how many that is.
+- Looking at the Pawaboard after a run no longer takes you out of the room.
+
+**The next wave waits for everybody**
+- In the endless waves there is no more time limit in town. The next wave starts when everybody is ready.
+- The top of the screen shows how many are ready and who. Press the use key away from the shelves to say that you are, and again to take it back.
+
 ## 0.11.5
 
 **The strongest modules have charges**

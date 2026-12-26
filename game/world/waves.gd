@@ -5,7 +5,6 @@ extends Node3D
 ## on ("wave"), everybody else follows; whoever becomes the host goes on from what was said last. How hard a wave is: Floors.level.
 
 static var I: Waves
-const REST := 60.0             # seconds in town, less if everybody is ready
 const PAUSE := 7.0             # between two waves, to pick things up
 const AFTER := 11.0            # and after a boss, whose loot takes longer
 const HEAD := 2.4              # before the first monster turns up
@@ -14,7 +13,7 @@ const MARGIN := 7.0            # what a boss arena has around it
 const LAST := 4                # so few left: they are marked, and come to you if you cannot find them
 
 ## {ph: "rest", "fight" or "break", b: region, boss, c: middle, r: radius, seq: goes up whenever everybody moves, cast: who comes, left: how many are
-##  still to come, all: how many there were, t: seconds left (rest and break) or gone (fight), ready: who does not want to wait}. ph "over": the run has ended
+##  still to come, all: how many there were, t: seconds left (break) or gone (fight), ready: who has had enough of the shops. The town lasts until everybody has}. ph "over": the run has ended
 var s := {}
 var paid := 0                  # the highest wave that has paid its prize. Loading a run plays a wave again, but nobody gets rich that way
 var next_t := 0.0              # until the next group
@@ -28,7 +27,8 @@ func _init() -> void: I = self
 func _ready() -> void:
 	rng.randomize(); process_mode = Node.PROCESS_MODE_PAUSABLE
 	Net.on("wave", func(f, a): if (f == Net.host_id or f == Net.my_id) and not Game.adrift: _on_wave(a))
-	Net.on("ready", func(f, _a): if Net.is_host and s.get("ph", "") == "rest": s.ready[f] = true; _tell())
+	Net.on("ready", func(f, a): if Net.is_host and s.get("ph", "") == "rest" and not a.is_empty(): _set_ready(f, a[0] == true); _tell())
+	Net.peer_out.connect(func(id): if resting() and s.ready.erase(id) and Net.is_host: _tell())      # the next one with this number is somebody else
 	wall = MeshInstance3D.new(); var m := CylinderMesh.new(); m.top_radius = 1.0; m.bottom_radius = 1.0; m.height = 1.0; m.radial_segments = 96; m.rings = 1; m.cap_top = false; m.cap_bottom = false; wall.mesh = m
 	var t := ShaderMaterial.new(); t.shader = load("res://shaders/ring.gdshader"); wall.material_override = t; wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; wall.visible = false; add_child(wall); add_child(photo)
 
@@ -56,7 +56,7 @@ func _rest(w: int) -> void:
 	else: Floors.put([w, Floors.rules, Floors.gift])
 	var b := Geo.arena(Floors.boss_of(w - 1 if w > 1 and w == Floors.first(w) else Floors.first(w) + Floors.BLOCK - 1)).b as int if w > 1 else Geo.TOWNS[0].b as int      # the town of the boss that just fell
 	var l := Geo.TOWNS.filter(func(t): return t.b == b); var town: Dictionary = l[0] if not l.is_empty() else Geo.TOWNS[rng.randi() % Geo.TOWNS.size()]
-	_move({"ph": "rest", "b": town.b, "boss": "", "c": World.I.stand(town), "r": town.r + 24.0, "cast": [], "left": 0, "all": 0, "t": REST, "ready": {}})
+	_move({"ph": "rest", "b": town.b, "boss": "", "c": World.I.stand(town), "r": town.r + 24.0, "cast": [], "left": 0, "all": 0, "t": 0.0, "ready": {}})
 	for id in Game.poi.stock: if Game.poi.stock[id].d.b == town.b: Net.cast_all("stock", [id, rng.randi(), 0.0, 0, 0])      # new goods, once everybody knows how far we are
 
 func _fight(w: int) -> void:
@@ -104,13 +104,11 @@ func _physics_process(dt: float) -> void:
 	if not on(): wall.visible = false; return
 	_wall(); photo.follow(s, dt); if s.ph == "over": return
 	Game.run["t"] = float(Game.run.get("t", 0.0)) + dt
-	if not Net.is_host: s.t += dt if s.ph == "fight" else -dt; return
+	if not Net.is_host: s.t += {"fight": dt, "break": -dt}.get(s.ph, 0.0); return
 	var pl := Game.players()
 	if Game.all_down(): return      # nothing saves you now, not even the last monster falling over. See Game.last_stand
 	match s.ph:
-		"rest":
-			if Net.online or not Game.ui_open: s.t -= dt      # alone, take all the time you want over your powers
-			if s.t <= 0.0 or pl.all(func(p): return s.ready.has(p.pid)): _fight(Floors.wave)
+		"rest": if pl.all(func(p): return s.ready.has(p.pid)): _fight(Floors.wave)      # nobody is hurried, and nobody is left behind
 		"break":
 			s.t -= dt
 			if s.t <= 0.0:
@@ -248,7 +246,11 @@ func _cleared() -> void:
 	if s.boss == "": Game.ui.hud.wave_out()
 
 func ready() -> void:
-	if resting() and not s.ready.has(Net.my_id): Sfx.play("ui", -2.0); Net.to_host("ready", [])
+	## Done shopping, or not after all.
+	if resting(): Sfx.play("ui", -2.0); Net.to_host("ready", [not s.ready.has(Net.my_id)])
+func _set_ready(id: int, on: bool) -> void:
+	if on: s.ready[id] = true
+	else: s.ready.erase(id)
 
 func pulse() -> Array: return [int(s.get("left", 0)), float(s.get("t", 0.0))]
 func hear(a: Array) -> void: if not s.is_empty() and a.size() == 2: s.left = int(a[0]); s.t = float(a[1])

@@ -44,7 +44,7 @@ func _ready() -> void:
 				r.rotation.y = PI - 0.4 if page < 2 else 0.5; row.append(r)
 			c.look_at_from_position(Vector3(0, 2.7, 11.6), Vector3(0, 2.5, 0)); await wait(0.3); await snap(); for r in row: r.queue_free()
 		finish(); return
-	if scene in ["maps", "newgame", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin", "worldhost", "worldjoin", "deephost", "deepjoin", "lifthost", "liftjoin", "wavehost", "wavejoin", "endless", "onelife", "boardhost", "boardjoin", "naphost", "napjoin", "permadeath", "fallhost", "falljoin"]: await call("s_" + scene); finish(); return
+	if scene in ["maps", "newgame", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin", "worldhost", "worldjoin", "deephost", "deepjoin", "lifthost", "liftjoin", "wavehost", "wavejoin", "endless", "onelife", "boardhost", "boardjoin", "naphost", "napjoin", "permadeath", "fallhost", "falljoin", "backhost", "backjoin"]: await call("s_" + scene); finish(); return
 	if scene == "roofs":
 		var m := get_parent(); m.ui.menu.visible = false; m.set_process(false); m.hero.rotation.y = 0.5
 		# where could the hero stand? A flat roof, room for the camera behind, a skyline ahead (-z, a little to the left)
@@ -1001,7 +1001,7 @@ func s_endless() -> void:
 	check("Ascension 10 begins in a town, at wave 1", Game.asc == 10 and W.resting() and Floors.wave == 1 and Floors.endless() and W.s.boss == ""); check("with a little to begin with (%d modules, %d coins, %d choice)" % [t0_, Game.gold, Game.owed], Game.gold >= 150 and Game.owed == 1); Game.owed = 0; Game.ui.close_all(); await wait(0.5); await snap()
 	var shop: Vector3 = Vector3.INF; for id in Game.poi.stock: for e in Game.poi.stock[id].list: if e.p.distance_to(P.global_position) < shop.distance_to(P.global_position): shop = e.p
 	check("the shop is right there (%.0f m)" % shop.distance_to(P.global_position), shop.distance_to(P.global_position) < 14.0); check("nobody disturbs you", W.alive() == 0)
-	var left: float = W.s.t; await wait(1.0); check("the clock runs", W.s.t < left - 0.5); Game.ui.open_build(); await wait(0.4); left = W.s.t; await wait(0.8); check("but not while you look at your powers", is_equal_approx(W.s.t, left)); Game.ui.close_all(); await wait(0.2)
+	W.s.t = -99.0; await wait(1.0); check("nobody hurries you", W.resting()); Game.ui.open_build(); await wait(0.4); Game.ui.close_all(); await wait(0.2)
 	var at := P.global_position; W.ready(); await wait(0.5); check("ready: off you go, right away", W.s.ph == "fight" and P.global_position.distance_to(at) > 60.0); await wait(3.5); await snap()
 	var seen_b := []; var gold := Game.gold
 	for w in range(1, 5):
@@ -1016,7 +1016,7 @@ func s_endless() -> void:
 	check("then town, and wave 6 is next", await _until(func(): return W.resting(), 20.0) and Floors.wave == 6 and W.s.b == Geo.arena(Geo.ARENAS[0].boss).b); check("the record is written down", Game.top == 6 and Game.record == 6); Game.ui.over.visible = false; Game.ui.close_all()
 	# what is written down
 	var again := func(): Game.save(); var id := Game.world; m.to_title(); await wait(0.3); check("nothing goes on in the title", not W.on()); Game.open_world(id); m.start("solo", ""); await wait(0.6); P = Game.player; P.god = true; P.bot = {"x": false}
-	W.s.t = 60.0; await again.call(); check("loaded: wave 6, in town", Floors.wave == 6 and W.resting() and Game.asc == 10 and Game.top == 6 and W.paid == 5)
+	await again.call(); check("loaded: wave 6, in town", Floors.wave == 6 and W.resting() and Game.asc == 10 and Game.top == 6 and W.paid == 5)
 	W.ready(); await wait(0.6); P.hp = P.max_hp * 0.3; await again.call(); check("left in the middle of a wave: it starts again, and so does your trouble (%.0f of %.0f HP)" % [P.hp, P.max_hp], Floors.wave == 6 and W.s.ph == "fight" and P.hp < P.max_hp * 0.6)
 	check("its prize", await _through() and W.s.ph == "break"); P.hp = P.max_hp * 0.5; await again.call(); check("left between two waves: the next one, and no free night in town", Floors.wave == 7 and W.s.ph == "fight" and P.hp < P.max_hp * 0.8); await snap()
 
@@ -1106,7 +1106,9 @@ func s_fallhost() -> void:
 	Net.send_to(q.pid, "revive", []); check("but with a friend", await _until(func(): return not q.down, 5.0)); await _awaits("asked"); check("a guest cannot give lives", not Game.unlimited() and Game.run.ok)
 	Game.toggle_lives(); check("the host can", Game.unlimited()); _drop_dead(); _signal("lives"); check("both down, and up again", await _until(func(): return q.down, 10.0) and await _until(func(): return not q.down and not P.down, 20.0) and not o.visible)
 	Game.toggle_lives(); check("one life again", not Game.unlimited() and Game.run.cheat); P.iframe = 0.0; _drop_dead(); _signal("one"); check("one is down", await _until(func(): return P.down)); check("both down: over", await _until(func(): return o.visible and o.kind == "fallen", 20.0)); check("the save is gone", Game.worlds.all.is_empty()); check("nobody starts over alone while the room is there", o._hit("fagain").is_empty()); await snap()
-	_signal(Net.room + "!"); await _until(func(): return Game.puppets.is_empty(), 10.0); await _until(func(): return not Game.puppets.is_empty(), 10.0); await wait(3.0)
+	_signal(Net.room + "!"); await _until(func(): return Game.puppets.is_empty(), 10.0); await _until(func(): return not Game.puppets.is_empty(), 10.0); await _until(func(): return Game.puppets.is_empty(), 10.0)
+	var code := Net.room; var was := Net.world; await wait(1.2); o._press(o._hit("froom")); check("back to the room, alone: a new run at once", await _until(func(): return not o.visible and Game.world != "", 3.0) and Net.room == code and Net.is_host and Net.world == Game.world and Game.world != was)
+	P = Game.player; P.god = true; P.bot = {"x": false}; check("with nothing of before", not P.down and not Game.run.has("over") and not Game.run.cheat and Game.stats.time < 10.0 and Enemies.I.units.any(func(e): return e.is_dummy())); _signal(code + "?"); check("and friends can come again", await _until(func(): return not Game.puppets.is_empty(), 15.0)); await _awaits("bye"); await wait(0.5)
 
 func s_falljoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
@@ -1116,6 +1118,7 @@ func s_falljoin() -> void:
 	await _awaits("lives"); check("the host gave us lives", await _until(func(): return Game.unlimited(), 5.0) and Game.run.cheat); _drop_dead(); check("down and up by ourselves", P.down and await _until(func(): return not P.down, 20.0) and not o.visible); P.god = true
 	await _awaits("one"); check("and took them back", await _until(func(): return not Game.unlimited(), 5.0) and Game.run.cheat); await wait(1.0); P.god = false; _drop_dead(); check("the end comes here as well", await _until(func(): return o.visible and o.kind == "fallen", 10.0)); check("this save is gone too", Game.worlds.all.is_empty())
 	await _awaits(code + "!"); m.to_title(); await wait(0.5); m.ui.go("join", code); check("coming back is too late", await _until(func(): return m.ui.menu.status == Loc.t("That run has just ended."), 8.0) and not Game.playing and Game.worlds.all.is_empty())
+	await _awaits(code + "?"); m.ui.go("join", code); check("but not for the next run", await _until(func(): return Game.playing and not Game._wait and not Game.puppets.is_empty(), 10.0)); await wait(1.0); check("which the server knows about", Game.playing and Game.world == Net.world and Game.world == Game.room_run and not Game.ended and not Game.player.down); _signal("bye"); m.to_title(); await wait(0.5)
 
 func s_boardhost() -> void:
 	## Pairs with s_boardjoin: two friends fall in the first wave, and the Pawaboard has both of them with what they carried.
@@ -1128,7 +1131,7 @@ func s_boardhost() -> void:
 	var e: Dictionary = b.runs.get(b.pick, {"players": []}); check("one entry for the two of them, wave 1", b.top.size() == 1 and e.players.size() == 2 and b.top[0].names.size() == 2 and int(b.top[0].wave) == 1); var me: Dictionary = {}; for q in e.players: if q.name == "Hosty": me = q
 	check("names and final builds", "Joiny" in b.top[0].names and not me.is_empty() and me.powers.size() == 2 and me.powers[0].slots.slice(0, 3) == ["dmg", "spark", "fire"] and me.powers[1].slots[0] == "nade" and me.powers[0].grow.spark == "spark~home" and me.perks == ["cardio", "umbrella"]); b.who = 1; await wait(0.3); await snap()
 	b.mouse = b.position + Vector2(-9, -9); for y in range(150, int(b.size.y), 6): if b.tip.is_empty(): b.mouse = Vector2(b.size.x * 0.38 + 90.0, y); await wait(0.05)
-	check("modules and potentials explain themselves", b.tip.has("text")); await snap(); m.ui.close_board(); check("and back", m.ui.in_title())
+	check("modules and potentials explain themselves", b.tip.has("text")); await snap(); m.ui.close_board(); check("and back to the end of the run, still in the room", Net.online and o.visible and not b.visible and not m.ui.in_title())
 
 func s_boardjoin() -> void:
 	## Joins, falls first, and does not want its name on the list at first.
@@ -1138,6 +1141,26 @@ func s_boardjoin() -> void:
 	Game.owed = 0; Game.ui.over.visible = false; Game.ui.close_all(); await wait(0.5); W.ready(); await _until(func(): return W.s.ph == "fight", 20.0); P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); check("down first", P.down)
 	check("the end comes here as well", await _until(func(): return Game.ui.over.visible and Game.ui.over.kind == "fallen", 25.0)); check("and is the same place on the list", await _until(func(): return Board.I.state == "done", 15.0) and Board.I.rank == 1); check("this save is gone too", Game.worlds.all.is_empty()); await _until(func(): return FileAccess.get_file_as_string(code_file()).ends_with("!")); m.to_title(); await wait(0.5)
 	m.ui.go("join", FileAccess.get_file_as_string(code_file()).trim_suffix("!")); check("coming back is too late", await _until(func(): return m.ui.menu.status == Loc.t("That run has just ended."), 8.0) and not Game.playing and Game.worlds.all.is_empty())
+
+func s_backhost() -> void:
+	## Pairs with s_backjoin: the shops wait until everybody is ready, and after the end both go on in the same room.
+	var m := get_parent(); var W := Waves.I; var o: OverUi = Game.ui.over; DirAccess.remove_absolute(code_file()); m.ui.menu.name_in.text = "Hosty"; m.ui.menu.lobby.level = 10; m.ui.go("host", ""); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; Game.owed = 0; _signal(Net.room); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 25.0)); await _awaits("in"); Game.owed = 0; o.visible = false; Game.ui.close_all()
+	W.ready(); await wait(0.5); check("one of two is ready", W.s.ready.size() == 1 and W.resting()); await snap(); W.ready(); await wait(0.3); check("or not after all", W.s.ready.is_empty()); W.s.t = -99.0; _signal("friend"); check("now the friend is", await _until(func(): return W.s.ready.size() == 1, 10.0) and not W.s.ready.has(Net.my_id)); await wait(3.0); check("and waits for us, however long it takes", W.resting()); await snap()
+	W.ready(); check("both are: off they go", await _until(func(): return W.s.ph == "fight", 5.0)); Game.gold = 777; Game.stats.kills = 5; var code := Net.room; var was := Net.world; await wait(1.0); _drop_dead(); _signal("fall")
+	check("the run is over", await _until(func(): return o.visible and o.kind == "fallen", 20.0)); check("still in the room", Net.online and Net.room == code and not Game.puppets.is_empty()); check("the friend wants to go back", await _until(func(): return Game.backs.size() == 1, 10.0)); await wait(1.2); check("not without us yet", Game.ended and Game.back_t < Game.BACK); await snap(); o._press(o._hit("froom"))
+	check("both want to: a new run", await _until(func(): return not Game.ended and not o.visible, 3.0)); P = Game.player; P.bot = {"x": false}; P.god = true; check("in the same room, another world", Net.room == code and Net.world != was and Game.world == Net.world and Net.is_host); check("from the start, in town", W.resting() and Floors.wave == 1 and W.s.ready.is_empty() and Game.stats.kills == 0 and Game.gold < 777 and not P.down)
+	check("the friend is there, on their feet", await _until(func(): return Game.puppets.size() == 1 and not Game.puppets.values()[0].down and Game.puppets.values()[0].global_position.distance_to(P.global_position) < 12.0, 8.0)); check("and we know what they carry", not Game.peer_builds.is_empty()); _signal(Net.world); Game.owed = 0; o.visible = false; Game.ui.close_all(); await wait(1.0); await snap()
+	W.ready(); check("off again", await _until(func(): return W.s.ph == "fight", 15.0)); await _awaits("fight", 15.0); await wait(1.0); was = Net.world; _drop_dead(); check("over again", await _until(func(): return o.visible and Game.ended, 20.0)); check("the friend goes back, we do nothing", await _until(func(): return Game.backs.size() == 1, 10.0)); check("and are taken along after a while", await _until(func(): return not Game.ended, Game.BACK + 3.0) and Net.world != was and W.resting())
+	_signal("last"); check("the friend leaves", await _until(func(): return Game.puppets.is_empty(), 10.0)); await wait(0.5); W.ready(); check("whoever left is not waited for", await _until(func(): return W.s.ph == "fight", 3.0))
+
+func s_backjoin() -> void:
+	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.3); var m := get_parent(); var W := Waves.I; var o: OverUi = Game.ui.over; m.ui.menu.name_in.text = "Joiny"; m.ui.go("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; await _until(func(): return W.resting() and not Game._wait); Game.owed = 0; await wait(0.5); _signal("in"); await _awaits("friend"); check("nobody is ready", W.s.ready.is_empty()); W.ready(); check("the host has heard", await _until(func(): return W.s.ready.has(Net.my_id), 3.0)); await _awaits("fall"); var was := Net.world; _drop_dead()
+	check("the run is over", await _until(func(): return o.visible and o.kind == "fallen", 20.0)); check("nobody starts over alone", o._hit("fagain").is_empty()); await wait(1.2); o._press(o._hit("froom")); check("a new run, when the host wants to as well", await _until(func(): return not Game.ended and not o.visible, 15.0)); P = Game.player; P.god = true; P.bot = {"x": false}
+	check("in town, at the first wave", await _until(func(): return W.resting() and not Game._wait, 5.0) and Floors.wave == 1 and Game.stats.kills == 0 and not P.down and Net.online and not Net.is_host); check("the same world as the host", Net.world != was and await _awaits(Net.world, 15.0) and Game.world == Net.world); check("the host is there", Game.puppets.size() == 1 and not Game.peer_builds.is_empty())
+	Game.owed = 0; o.visible = false; await wait(0.5); W.ready(); check("the same monsters come here", await _until(func(): return W.s.ph == "fight" and W.alive() > 0, 20.0)); _signal("fight"); await wait(0.5); _drop_dead(); check("over again", await _until(func(): return o.visible and Game.ended, 20.0)); was = Net.world; await wait(1.2); o._press(o._hit("froom")); check("on to the third", await _until(func(): return not Game.ended and W.resting(), 16.0) and Net.world != was); await _awaits("last"); m.to_title(); await wait(0.5)
 
 func s_sites() -> void:
 	## Where the waves take place: for every region how good the rings are, how long it takes to find one, and what one looks like. --r=<region> for one of them.

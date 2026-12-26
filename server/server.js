@@ -204,7 +204,7 @@ const wrong = new Map();      // address -> wrong passwords this minute
 const listRooms = () => [...rooms.values()].filter(r => r.listed && r.peers.size).map(r => ({ code: r.code, name: r.name, host: r.peers.get(r.host)?.name || '', players: r.peers.size, max: MAX_PEERS, locked: !!r.pass, asc: r.asc, rnd: r.world[0] === 'x', bosses: r.bosses, wave: r.wave, v: r.v, min: Math.floor((Date.now() - r.born) / 60000) }));
 const int = (x, lo, hi) => Number.isInteger(x) ? Math.min(Math.max(x, lo), hi) : lo;
 const ver = s => typeof s === 'string' && /^[\w.\-]{1,16}$/.test(s) ? s : '';
-const worldId = s => typeof s === 'string' && /^[a-z0-9]{8,24}$/.test(s) ? s : crypto.randomBytes(8).toString('hex');      // which world is played: the game saves by it. Told to those who join, not in the list
+const WORLD = /^[a-z0-9]{8,24}$/, worldId = s => typeof s === 'string' && WORLD.test(s) ? s : crypto.randomBytes(8).toString('hex');      // which world is played: the game saves by it. Told to those who join, not in the list
 const near = new Map();      // address -> {n: connections, own: rooms opened}, while there are any
 let sockets = 0;
 function setHost(room, id) { room.host = id; room.since = Date.now(); for (const p of room.peers.values()) p.ws.json({ t: 'host', id }); }
@@ -221,8 +221,8 @@ function attach(ws, from) {
       let j; try { j = JSON.parse(m.toString()); } catch { return; }
       if (!j || typeof j !== 'object') return;
       if (j.t === 'ping') return ws.json({ t: 'pong', c: Number.isFinite(j.c) ? j.c : 0 });
-      if (j.t === 'info') {      // the host says how far they are, and nobody else can. Whoever takes the lift goes on at Ascension 10
-        if (me && room.host === me.id) { room.wave = int(j.wave, 0, 1e6); if (j.asc === 10) room.asc = 10; }
+      if (j.t === 'info') {      // the host says how far they are, and nobody else can. Whoever takes the lift goes on at Ascension 10, and after the end of a run the room goes on in a new world
+        if (me && room.host === me.id) { room.wave = int(j.wave, 0, 1e6); if (j.asc === 10) room.asc = 10; if (WORLD.test(str(j.world))) room.world = j.world; }
         if (me && room.host === me.id && Array.isArray(j.bosses)) room.bosses = [...new Set(j.bosses.filter(b => typeof b === 'string' && /^[a-z]{2,16}$/.test(b)))].slice(0, 24);
         return;
       }

@@ -4,7 +4,7 @@ import { DurableObject } from 'cloudflare:workers';
 
 const MAX_PEERS = 6, MAX_MSG = 512 * 1024, MAX_RATE = 1024 * 1024, HOST_STALL = 2500, ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const str = x => typeof x === 'string' ? x : typeof x === 'number' ? String(x) : '', cut = (s, n) => [...s].slice(0, n).join('');
-const clean = (s, n) => cut(str(s).replace(/[^\p{L}\p{N} _.\-!?'’]/gu, '').trim(), n);
+const WORLD = /^[a-z0-9]{8,24}$/, clean = (s, n) => cut(str(s).replace(/[^\p{L}\p{N} _.\-!?'’]/gu, '').trim(), n);
 const newCode = () => [...crypto.getRandomValues(new Uint32Array(4))].map(v => ABC[v % ABC.length]).join('');
 
 export default {
@@ -62,8 +62,8 @@ export class Room extends DurableObject {
       let j; try { j = JSON.parse(m); } catch { return; }
       if (!j || typeof j !== 'object') return;
       if (j.t === 'ping') return this.json(ws, { t: 'pong', c: Number.isFinite(j.c) ? j.c : 0 });
-      if (j.t === 'info') {      // the host took the lift, so the room goes on at Ascension 10. Everybody carries what the room is like
-        const l = this.peers(); if (me.id && j.asc === 10 && this.hostId(l) === me.id) for (const p of l) { const a = p.ws.deserializeAttachment(); if (a.info && a.info.asc !== 10) p.ws.serializeAttachment({ ...a, info: { ...a.info, asc: 10 } }); }
+      if (j.t === 'info') {      // the host took the lift, so the room goes on at Ascension 10, or began a new run in another world. Everybody carries what the room is like
+        const l = this.peers(); if (me.id && this.hostId(l) === me.id) for (const p of l) { const a = p.ws.deserializeAttachment(); if (!a.info) continue; const asc = j.asc === 10 ? 10 : a.info.asc, world = WORLD.test(str(j.world)) ? j.world : a.info.world; if (asc !== a.info.asc || world !== a.info.world) p.ws.serializeAttachment({ ...a, info: { ...a.info, asc, world } }); }
         return;
       }
       if (j.t !== 'join' || me.id) return;
@@ -71,7 +71,7 @@ export class Room extends DurableObject {
       const all = this.peers(), no = msg => { this.json(ws, { t: 'error', msg }); };
       if (!all.length && !me.fresh && !back) return no('Room does not exist. Check the code, or host a new one');
       // Rooms here know nothing of each other, so there is no list of them. Name, password and level work the same.
-      const kept = all.find(p => p.info)?.info, info = kept || { name: clean(j.new?.name, 24) || clean(j.name, 14) || 'Room', pass: cut(str(j.new?.pass), 32), asc: Math.min(Math.max(Number.isInteger(j.new?.asc) ? j.new.asc : 0, 0), 10), world: /^[a-z0-9]{8,24}$/.test(str(j.new?.world)) ? j.new.world : crypto.randomUUID().replace(/-/g, '').slice(0, 16) };
+      const kept = all.find(p => p.info)?.info, info = kept || { name: clean(j.new?.name, 24) || clean(j.name, 14) || 'Room', pass: cut(str(j.new?.pass), 32), asc: Math.min(Math.max(Number.isInteger(j.new?.asc) ? j.new.asc : 0, 0), 10), world: WORLD.test(str(j.new?.world)) ? j.new.world : crypto.randomUUID().replace(/-/g, '').slice(0, 16) };
       if (kept?.pass && cut(str(j.pass), 32) !== kept.pass) return str(j.pass) ? no('Wrong password') : this.json(ws, { t: 'locked', room: me.code });
       if (key) for (const p of all) if (p.key === key) { this.bye(p.ws); try { p.ws.close(1000); } catch { } }       // their old line is dead, we just had not noticed
       const ps = this.peers();
