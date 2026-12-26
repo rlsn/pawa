@@ -7,11 +7,11 @@ var fails := 0
 func check(t: String, ok: bool) -> void: print("  ", "ok   " if ok else "FAIL ", t); if not ok: fails += 1
 
 func _init() -> void:
-	var a := OS.get_cmdline_user_args(); if a.is_empty(): var w: WorldData = load("res://data/world.res"); _map(w, true); _stack(w); await _same(); print(fails, " failures"); quit(fails); return
+	var a := OS.get_cmdline_user_args(); if a.is_empty(): var w: WorldData = load("res://data/world.res"); _map(w, true); _stack(w); _cans(w); await _same(); print(fails, " failures"); quit(fails); return
 	var turned := []; var marks := {}
 	for sd in range(int(a[0]), int(a[1]) + 1):
 		var g := WorldGen.new(sd); if not await g.land(): turned.append(sd); continue
-		var d := await g.finish(); print("map ", sd, ": ", " > ".join(Geo.ARENAS.map(func(q): return Geo.B.keys()[q.b]))); _map(d, false); _stack(d)
+		var d := await g.finish(); print("map ", sd, ": ", " > ".join(Geo.ARENAS.map(func(q): return Geo.B.keys()[q.b]))); _map(d, false); _stack(d); _cans(d)
 		check("a way down to The Backlog, on dry land in The Crunch, away from everything", _gate(d, g)); _clear_roads(g); check("no two maps are the same", not marks.has(g.mark())); marks[g.mark()] = true
 	print("turned down before anybody saw them: ", turned); check("most numbers give a good map", turned.size() * 2 <= int(a[1]) - int(a[0]) + 1); Geo.shuffle(0); print(fails, " failures"); quit(fails)
 
@@ -38,6 +38,24 @@ func _stack(d: WorldData) -> void:
 	check("the caves lie under everything (%d m, the ground above them comes down to %d m)" % [roof, low], roof < Geo.CAVE_Y and Geo.CAVE_Y < low); check("the hole in the sea is in the sea (%d points of land), and beside the caves" % land, land < 12 and absf(c2.x - c3.x) > Geo.RHALF + Geo.DEEP_R - 40.0 and Geo.REALMS[3].gate.length() < 1200.0)
 	var at := func(p: Vector2) -> int: return clampi(roundi((p.y + Geo.HALF) / 4.0), 0, N - 1) * N + clampi(roundi((p.x + Geo.HALF) / 4.0), 0, N - 1)
 	check("all of the pit is in The Crunch", range(24).all(func(k): var u := Vector2(g.x, g.z) + Vector2.from_angle(k * TAU / 24) * (Geo.PIT + 6.0); return d.biome[at.call(u)] == Geo.B.LAVA and H[at.call(u)] > Geo.LAVA_Y) and c2.distance_to(Vector2(g.x, g.z - 200.0)) < 0.1)
+
+func _cans(d: WorldData) -> void:
+	## The drink machine beside every shop has room, and so has whoever stands in front of it. The map does not know about it, see Geo.CANS.
+	var bad := []; var b := d.boxes; var H := d.heights
+	for s in d.poi.filter(func(p): return p.t == "shop"):
+		var o := Transform3D(Basis(Vector3.UP, s.yaw), s.p) * Transform3D(Basis(), Geo.CANS); var back := o.affine_inverse()
+		for c in d.props: for t in d.props[c]:
+			var l: PackedFloat32Array = d.props[c][t]
+			for i in range(0, l.size(), 6): var q := back * Vector3(l[i], l[i + 1], l[i + 2]); var r: float = PropLib.INFO[t].r * l[i + 4]; if absf(q.x) < 2.15 + r and q.z > -0.5 - r and q.z < 1.6 + r: bad.append([s.n, t, q.snappedf(0.1)])
+		for i in range(0, b.size(), 7):
+			if Vector2(b[i] - o.origin.x, b[i + 2] - o.origin.z).length() > 40.0: continue
+			var w := (Transform3D(Basis(Vector3.UP, b[i + 6]), Vector3(b[i], b[i + 1], b[i + 2]))).affine_inverse() * o; var hit := false
+			for x in range(-4, 5): for z in range(-1, 4): var q := w * Vector3(x * 0.53, 1.0, z * 0.5); hit = hit or absf(q.x) < b[i + 3] * 0.5 and absf(q.y) < b[i + 4] * 0.5 and absf(q.z) < b[i + 5] * 0.5
+			if hit: bad.append([s.n, "wall", back * Vector3(b[i], b[i + 1], b[i + 2])])
+		for x in [-2.1, 2.1]: for z in [0.0, 1.5]:
+			var q := o * Vector3(x, 0, z); var h := H[clampi(roundi((q.z + Geo.HALF) / 4.0), 0, Geo.N - 1) * Geo.N + clampi(roundi((q.x + Geo.HALF) / 4.0), 0, Geo.N - 1)]
+			if absf(h - q.y) > 0.4: bad.append([s.n, "ground", snappedf(h - q.y, 0.1)])
+	check("room for a drink machine beside every shop %s" % [bad if bad else ""], bad.is_empty())
 
 func _clear_roads(g: WorldGen) -> void:
 	## Nothing tall and solid on a road, away from the city and the edge of an arena, and no mountain either.

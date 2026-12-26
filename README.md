@@ -80,7 +80,7 @@ Point at a power in the editor, and the frames around its modules show exactly w
 
 ## Loot and bosses
 
-Most monsters pay a few coins. Modules are rare: the chance climbs with each kill that drops nothing and resets when one drops, so hunting more pays slowly and nobody stays unlucky forever. Strong modules rarely survive the fall (`game/core/loot.gd`).
+Every monster pays at least one coin. Modules are rare: the chance climbs with each kill that drops nothing and resets when one drops, so hunting more pays slowly and nobody stays unlucky forever. Strong modules rarely survive the fall (`game/core/loot.gd`).
 
 In co-op, items are shared: everyone sees the same pile and the first to touch something gets it. A kill, a boss or a chest holds the same for any number of players. Coins and perks are each player's own. Every world is its own run: everyone starts from nothing in a new one. Worlds save themselves in the browser of everybody who plays in them, up to three each, and any save goes on alone or as a room. The world's id travels through the room server, so your things wait for you whoever opens it again. Hearts, the only lasting way to more max HP besides perks, come from shops and chests.
 

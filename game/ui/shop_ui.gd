@@ -1,6 +1,6 @@
 class_name ShopUi
 extends CardUi
-## What stands on the shelf in front of you: the same card the bag shows, and under it the price. The shop goes by where you stand (Pois.near).
+## What stands on the shelf in front of you, or in the window of the drink machine: the same card the bag shows, and under it the price. The shop goes by where you stand (Pois.near).
 
 const PAY := 50.0              # height of the price under the card
 

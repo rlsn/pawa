@@ -21,9 +21,9 @@ func _init() -> void:
 					elif it.begins_with("m:"): mods += 1; rar[Mods.get_mod(it.substr(2)).rar] += 1; if t < 0.1667: early += 1
 		var hi := float(rar[3] + rar[4]) / mods
 		print("per hour: %d kills, %.1f modules (common %.1f, uncommon %.1f, rare %.1f, epic %.1f, legendary %.2f), %.1f potentials, %d coins, longest dry streak %d, first 10 min %.1f" % [kills / HOURS, mods / float(HOURS), rar[0] / float(HOURS), rar[1] / float(HOURS), rar[2] / float(HOURS), rar[3] / float(HOURS), rar[4] / float(HOURS), pots / float(HOURS), int(gold / HOURS), longest, early / float(HOURS)])
-		check("every kill may pay a coin (least %.1f)" % mingold, mingold > 0.0); check("modules are an event (one per %.1f kills)" % (kills / float(mods)), kills / float(mods) > 48.0 and kills / float(mods) < 80.0)
+		check("every kill pays coins (least %.1f)" % mingold, mingold >= 1.0); check("modules are an event (one per %.1f kills)" % (kills / float(mods)), kills / float(mods) > 48.0 and kills / float(mods) < 80.0)
 		check("strong modules stay rare (%.1f%% epic or better)" % (hi * 100), hi < 0.06); check("no endless dry streak", longest < 620); check("signatures never drop from ordinary monsters", rar[5] == 0)
-	odds(L, rng); economy(L, rng); waves(L, rng)
+	odds(L, rng); least(L, rng); economy(L, rng); waves(L, rng)
 	var db = load("res://actors/boss_db.gd"); var ok := true; var three := true; var uniq := {}; var spread := {}
 	for b in db.B:
 		uniq[db.B[b].sig] = true; spread[b] = {}
@@ -57,11 +57,17 @@ func odds(L, rng: RandomNumberGenerator) -> void:
 	check("chances add up, also deep in the waves with luck", tidy); check("each level and each ascension adds a little", up); G.asc = 0
 	var n := [0, 0, 0, 0, 0]; const N := 40000; for i in N: n[Mods.get_mod(L.gacha(rng, 0.0, 0.0).items[0].substr(2)).rar] += 1
 	check("and that is what comes out (%.1f%% epic, %.2f%% legendary)" % [100.0 * n[3] / N, 100.0 * n[4] / N], absf(100.0 * n[3] / N - 5.0) < 0.6 and absf(100.0 * n[4] / N - 0.8) < 0.25)
-	var fits := true; for i in 200: var s: Array = L.shelf(rng, 9, 0.0); fits = fits and Mods.get_mod(s[1].substr(2)).type == Mods.T.PROJ and Mods.get_mod(s[2].substr(2)).type == Mods.T.MOD and Mods.get_mod(s[3].substr(2)).type == Mods.T.MULTI and Mods.get_mod(s[0].substr(2)).rar >= 2 and G.HEARTS.has(s[6])
-	check("a shelf has a shot, a modifier, a multicast, something rare far out and a heart", fits)
+	var fits := true; for i in 200: var s: Array = L.shelf(rng, 9, 0.0); fits = fits and Mods.get_mod(s[1].substr(2)).type == Mods.T.PROJ and Mods.get_mod(s[2].substr(2)).type == Mods.T.MOD and Mods.get_mod(s[3].substr(2)).type == Mods.T.MULTI and Mods.get_mod(s[0].substr(2)).rar >= 2 and s[4] is Dictionary and s[5] is Dictionary and G.HEARTS.has(s[6])
+	check("a shelf has a shot, a modifier, a multicast, something rare far out, two potentials and a heart", fits)
 	var hp: Array = G.HEARTS.keys().map(func(k): return G.HEART_HP[k]); var asc := hp.duplicate(); asc.sort(); check("rarer hearts give more HP, and say how much", hp == asc and G.HEARTS.keys().all(func(k): return G.HEARTS[k][1].begins_with("+%d " % G.HEART_HP[k])))
 	var m := 0; var c := 0; for i in 4000: for q in L.arcade(rng, 3.0).items: m += int(q is String); c += int(q is Dictionary)
 	check("the arcade pays one module, and a potential one time in twenty (%.3f)" % (c / 4000.0), m == 4000 and absf(c / 4000.0 - 0.05) < 0.015); G.asc = was
+
+func least(L, rng: RandomNumberGenerator) -> void:
+	## Nobody dies for nothing, however small the monster is.
+	var ok := true
+	for t in EnemyDB.E.keys().filter(func(t): return t != "dummy"): for lv in 11: for el in [-1, 0]: ok = ok and L.enemy(rng, EnemyDB.E[t], lv, el, [], 0.0).gold >= 1
+	check("every monster pays at least a coin", ok and L.LEAST == 1)
 
 func economy(L, rng: RandomNumberGenerator) -> void:
 	## What each source of income is worth, all at the same world progress. "Scrap" is what the machine in the workshop pays for the goods.

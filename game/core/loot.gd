@@ -1,7 +1,7 @@
 class_name Loot
 ## What falls off things. Kept free of nodes so tools/test_loot.gd can play thousands of hours of it.
 ##
-## Monsters pay a coin or two at best. Modules are an event: the chance starts near zero after a drop and
+## Every monster pays a coin or a few more. Modules are an event: the chance starts near zero after a drop and
 ## climbs with every dry kill, so more spawns do not mean proportionally more loot and nobody
 ## goes unlucky forever. Items are shared, and a kill, a boss or a chest holds the same for any number of players.
 
@@ -11,6 +11,7 @@ const OWN_KEEP := [1.0, 0.9, 0.4, 0.12, 0.04, 0.0]        # and whether the stro
 const SHARE := 0.2             # of what monsters dropped before 0.10.10: coins, modules and potentials. The coins of bosses, camps and the blood bank go by it too
 const SPOILS := 0.2            # how often a boss leaves each of its two modules and its potential, before rise()
 const COIN := 0.34 * SHARE     # coins of a monster for each point of what it is worth
+const LEAST := 1               # and what every one of them pays at least
 
 ## Everything that is handed out goes by these: monsters, bosses, waves, camps, the arcade, the shops and the gacha. Chances in percent of an uncommon, a rare, an epic and a legendary one, the rest is common. Then what every
 ## level of the place adds to each, and every level of ascension. tools/test_loot.gd counts them.
@@ -49,7 +50,7 @@ static func chance(def: Dictionary, elite: int, dry: float) -> float:
 static func enemy(rng: RandomNumberGenerator, def: Dictionary, level: float, elite: int, deck: Array, dry: float) -> Dictionary:
 	## The coins are not whole yet, because the weather and the place still change them. See whole.
 	var out := {"items": [], "gold": 0.0, "module": false}; var lv := maxf(Floors.far(level), 0.0)
-	out.gold = maxf(def.get("gold", 8) * COIN * (1.0 + 0.18 * lv) * (3.0 if elite >= 0 else 1.0) * rng.randf_range(0.75, 1.25), SHARE)
+	out.gold = maxf(def.get("gold", 8) * COIN * (1.0 + 0.18 * lv) * (3.0 if elite >= 0 else 1.0) * rng.randf_range(0.75, 1.25), LEAST)
 	if rng.randf() < chance(def, elite, dry):
 		out.module = true
 		var n := 1 + (1 if rng.randf() < (0.25 if elite >= 0 else 0.12) else 0) + (1 if rng.randf() < (0.06 if elite >= 0 else 0.02) else 0)
@@ -112,10 +113,10 @@ static func arcade(rng: RandomNumberGenerator, level: float) -> Dictionary:
 
 static func shelf(rng: RandomNumberGenerator, level: int, luck: float) -> Array:
 	## Seven things for sale. Rare ones are luck here as everywhere, only the first module is never common away from home, and rare at least far out.
-	## The snack makes way for a second potential there.
+	## Drinks have a machine of their own, see Pois._drinks.
 	var its := []
 	for k in 4: its.append(module(rng, "goods", level, luck, [-1, Mods.T.PROJ, Mods.T.MOD, Mods.T.MULTI][k], int(level >= 1) + int(level >= 6) if k == 0 else 0))
-	its.append(core(rng, level, luck)); its.append(core(rng, level, luck) if level >= 4 else ["cola", "brew", "rage", "soup"][rng.randi() % 4]); its.append(heart(rng, level, luck))
+	its.append(core(rng, level, luck)); its.append(core(rng, level, luck)); its.append(heart(rng, level, luck))
 	return its
 
 static func chest(rng: RandomNumberGenerator, kind: int, level: float, luck := 0.0) -> Array:
