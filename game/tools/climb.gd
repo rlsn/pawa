@@ -23,9 +23,11 @@ func arg(k: String, d: String) -> String:
 	return d
 
 var secs := 24.0      # shorter while somebody weighs up what to do
+var purse := 0        # what Pay to Win counts
 func held(p: Power, mult: float) -> float:
-	p.boost = {"dm": mult, "crit": 0.0}; p.cond.merge({"near": true}, true); return maxf(Power._run(p._sim(), secs, false).dmg, 0.01)
+	p.boost = {"dm": mult, "crit": 0.0, "gold": purse}; p.cond.merge({"near": true}, true); return maxf(Power._run(p._sim(), secs, false).dmg, 0.01)
 func both(st: Dictionary) -> float:
+	purse = int(st.get("gold", 0))
 	var n := 0.0
 	for p in st.ps: n += held(p, st.mult)
 	return n

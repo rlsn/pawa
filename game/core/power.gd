@@ -279,8 +279,8 @@ func _pack(shot: Array, keep: float, each: float) -> void:
 			shot[1].append(p)
 
 func _tame(shot: Array, seen := []) -> void:      # ready to fly. seen: copies share their loads
-	for p in shot[1]:      # a shot that is built into another one gets what works on that one, but nobody pays for it twice
-		if p[3] != null and p[3][0].has("_in"): var own: Dictionary = p[3][0]._in; p[3][0] = mods_of(shot, p).duplicate(); _merge(p[3][0], own); for k in ["blood", "pay", "star", "_trig"]: p[3][0].erase(k)
+	for p in shot[1]:      # a shot that is built into another one gets what works on that one, but nobody gives blood for it twice
+		if p[3] != null and p[3][0].has("_in"): var own: Dictionary = p[3][0]._in; p[3][0] = mods_of(shot, p).duplicate(); _merge(p[3][0], own); for k in ["blood", "star", "_trig"]: p[3][0].erase(k)
 	shot[0].erase("_trig"); _settle(shot[0], shot); var own := []
 	for p in shot[1]: if p.size() > 6 and not own.any(func(q): return is_same(q, p[6])): own.append(p[6]); _settle(p[6], shot)
 	for p in shot[1]: if p[3] != null and not seen.any(func(q): return is_same(q, p[3])):
@@ -816,7 +816,7 @@ static func estimate(shot: Array, b := {}, af := {}, bred := false, copies := [1
 	if shot.is_empty(): return out
 	var luck: float = b.get("crit", 0.0) + 0.12 * Mods.bonus(af, "crit"); var af_size := 1.0 + 0.25 * Mods.bonus(af, "size"); var af_speed: float = (1.0 + 0.3 * Mods.bonus(af, "speed")) * af.get("fly", 1.0)
 	for p in shot[1]:
-		var d := Mods.at(p[0]); var m := Mods.with_own(mods_of(shot, p), d); var mul: float = m.get("dmul", 1.0) * b.get("dm", 1.0) * (p[4] * p[5] if p.size() > 5 else 1.0); var add: float = m.get("dmg", 0.0) + int(m.get("pay", 0)) * Mods.PAY_DMG; var size: float = m.get("size", 1.0); var fl := int(m.get("fl", 0)) | int(d.get("fl", 0)); var life: float = minf(d.l * m.get("lmul", 1.0), maxf(d.l, WATCHED)); var fist: bool = d.kind in FIST
+		var d := Mods.at(p[0]); var m := Mods.with_own(mods_of(shot, p), d); var mul: float = m.get("dmul", 1.0) * b.get("dm", 1.0) * (p[4] * p[5] if p.size() > 5 else 1.0); var add: float = m.get("dmg", 0.0) + Mods.pays(m, b.get("gold", 0)); var size: float = m.get("size", 1.0); var fl := int(m.get("fl", 0)) | int(d.get("fl", 0)); var life: float = minf(d.l * m.get("lmul", 1.0), maxf(d.l, WATCHED)); var fist: bool = d.kind in FIST
 		if d.get("melee", false): mul *= (1.0 + b.get("melee", 0.0)) * (1.0 + (Mods.STAMP * b.get("stamps", 0) if fl & Mods.F_PUNCH else 0.0))
 		var hops: int = d.get("hop", 0) + int(m.get("hop", 0)) if d.type == Mods.T.PROJ and not d.kind in ["zap", "laser", "orbital", "meteor", "drone", "blink", "decoy", "again"] and not d.kind in FIST else 0; var met := 1.0; var passes := 1.0      # how many of the crowd it touches one after the other, and how often one of them
 		var more: float = add * d.share; var hit: float = maxf(d.d + more, 1.0) * mul if d.d > 0.0 else 0.0; var el := int(m.get("el", 0)) | int(d.e)
@@ -934,7 +934,7 @@ static func drips(d: Dictionary, _m: Dictionary, secs: float) -> int:
 static func _others(shot: Array, p: Array, b: Dictionary) -> float:
 	## Taking Credit: what the ten strongest others of this cast do. Half of it, because some of them have landed by then.
 	var l: Array = shot[1].filter(func(q): return not is_same(q, p)).map(func(q):
-		var d := Mods.at(q[0]); var m := Mods.with_own(mods_of(shot, q), d); return (maxf(d.d + m.get("dmg", 0.0) * d.share, 0.0) + d.xd + m.get("xdmg", 0.0) * d.share) * m.get("dmul", 1.0) * b.get("dm", 1.0) * (q[4] * q[5] if q.size() > 5 else 1.0))
+		var d := Mods.at(q[0]); var m := Mods.with_own(mods_of(shot, q), d); return (maxf(d.d + (m.get("dmg", 0.0) + Mods.pays(m, b.get("gold", 0))) * d.share, 0.0) + d.xd + m.get("xdmg", 0.0) * d.share) * m.get("dmul", 1.0) * b.get("dm", 1.0) * (q[4] * q[5] if q.size() > 5 else 1.0))
 	l.sort(); l.reverse(); return l.slice(0, CREDITS).reduce(func(a, v): return a + v, 0.0) * 0.5
 const CREDITS := 10
 const CREDIT_R := 10.0           # and how close they have to be, in metres

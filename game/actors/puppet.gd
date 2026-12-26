@@ -18,6 +18,7 @@ var firing := false
 var got := false
 var age := 0.0                 # seconds since they last said where they are
 var gliding := false
+var raised := 0.0              # seconds in which their own game may still say they are down: we have just got them up
 var help_id := 0               # whom, so the count starts over with the next one
 var help_t := 0.0              # how long they have been getting somebody up
 
@@ -31,14 +32,20 @@ func restyle(c: int, l: Array) -> void:
 	var old := rig; rig = Look.hero(c, l); rig.rotation = old.rotation; rig.swim = old.swim; add_child(rig); old.queue_free(); rig.animate(0.0, 0.0)
 func hurt(_a, _b, _c, _d, _e := false) -> void: pass
 
+func raise() -> void:
+	## We got them up. They stand here at once, or whoever still holds the key would begin all over again until the news has been there and back.
+	if not down: return
+	down = false; raised = 1.5; Rescue.up(self)
+
 func _ps(b: PackedByteArray) -> void:
 	if b.size() < 24: return
 	tp = Vector3(b.decode_float(0), b.decode_float(4), b.decode_float(8)); velocity = Vector3(b.decode_half(12), b.decode_half(14), b.decode_half(16))
 	ty = b.decode_u8(18) / 255.0 * TAU; pitch = b.decode_s8(19) / 80.0
-	var f := b.decode_u8(20); var back := down and f & 2 == 0; if back: Game.event(Loc.f("{0} is back up", [pname]), Color("8dffb0"))
-	age = 0.0; ground = f & 1 != 0; down = f & 2 != 0; firing = f & 4 != 0; rig.swim = f & 8 != 0; gliding = f & 16 != 0; rig.helping = f & 32 != 0; rig.busy = firing; hp = b.decode_u16(21); max_hp = b.decode_u8(23) * 5.0
+	var f := b.decode_u8(20); var back := (down or raised > 0.0) and f & 2 == 0; if back: Game.event(Loc.f("{0} is back up", [pname]), Color("8dffb0"))
+	age = 0.0; ground = f & 1 != 0; down = f & 2 != 0 and raised <= 0.0; firing = f & 4 != 0; rig.swim = f & 8 != 0; gliding = f & 16 != 0; rig.helping = f & 32 != 0; rig.busy = firing; hp = b.decode_u16(21); max_hp = b.decode_u8(23) * 5.0
 	if not got or position.distance_to(tp) > 25.0: position = tp; got = true; visible = true
-	if back: Rescue.up(self)
+	if back and raised <= 0.0: Rescue.up(self)
+	if back: raised = 0.0
 
 func _cast(a: Array) -> void:
 	Combat.I.cast(Player.ctx(a, false, self), a[1], a[2], a[3])
@@ -47,7 +54,7 @@ func _cast(a: Array) -> void:
 	Sfx.at(Player._snd(Mods.at(a[1][1][0][0])), a[2], -10.0)
 
 func _process(dt: float) -> void:
-	age += dt
+	age += dt; raised = maxf(raised - dt, 0.0)
 	if age < 0.6: tp += velocity * dt * 0.8      # nothing new from them: stop guessing where they went
 	position = position.lerp(tp, 1.0 - exp(-dt * 14.0)); rig.rotation.y = lerp_angle(rig.rotation.y, ty, 1.0 - exp(-dt * 14.0))
 	help_t = help_t + dt if rig.helping and not down and age < 1.0 else 0.0; var pal: Node3D = Rescue.target(self) if help_t > 0.0 else null; var whom: int = pal.get_instance_id() if pal else 0

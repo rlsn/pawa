@@ -199,7 +199,7 @@ func visuals(dt: float) -> void:
 func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 	if dead: return
 	if is_dummy(): hp = maxhp; rig.atk = 1.0
-	hp = _left(hp - dmg); woken = true
+	var was := hp; hp = _left(hp - dmg); woken = true; _count(was, from)
 	credit[from] = credit.get(from, 0.0) + dmg
 	var heavy := 0.12 if boss else (0.45 if def.get("ai", "") == "tank" or elite >= 0 else 1.0)
 	kbv += kb * heavy
@@ -236,8 +236,12 @@ func _tell_dots() -> void:
 	dots.clear()
 
 func _drain(d: float, by: int, el: int) -> void:
-	hp = _left(hp - d); if by != 0 and not sealed(): var q: Array = dots.get_or_add(by, [0.0, 0]); q[0] += d; q[1] |= el
+	var was := hp; hp = _left(hp - d); _count(was, by); if by != 0 and not sealed(): var q: Array = dots.get_or_add(by, [0.0, 0]); q[0] += d; q[1] |= el
 	if by != 0: credit[by] = credit.get(by, 0.0) + d      # fire without an owner never takes the kill
+
+func _count(was: float, by: int) -> void:
+	## What it really lost, for the numbers of whoever did it: not what a blow had left over, nor what a seal kept out.
+	if by > 0 and not is_dummy() and not Game.practice: Enemies.I.dealt[by] = Enemies.I.dealt.get(by, 0.0) + maxf(was - maxf(hp, 0.0), 0.0)
 
 func top_hand() -> int: return credit.keys().reduce(func(a, b): return a if credit[a] >= credit[b] else b) if not credit.is_empty() else 0
 

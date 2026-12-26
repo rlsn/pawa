@@ -83,7 +83,6 @@ func _draw() -> void:
 	_cross(S, p)
 	if cine: _banner(S); _vitals(S, p); _hurt_from(S, p); return      # the entrance never hides how you are doing
 	_vitals(S, p)
-	if p.dive and (Realms.I.air < 0.995 or p.down): _air(S)
 	for i in 2: _power(i, Vector2(S.x - 360, S.y - 162 + i * 72), Game.powers[i])
 	_radar(Vector2(S.x - 130, 130), 108.0, p); _corner(S)
 	if Game.boss: _boss_bar(S)
@@ -110,7 +109,7 @@ func _beside(cam: Camera3D, S: Vector2, p: Player) -> void:
 	_world_marks(cam, S); S.x -= Game.ui.build.dock_w(); _vitals(S, p); S.x = maxf(S.x - Game.ui.build.why_w(), 330.0); var wide := S.x > 800.0
 	if wide or (not Game.boss and S.x > 380.0): _radar(Vector2(S.x - 130, 130), 108.0, p)
 	if Game.boss: _boss_bar(Vector2(S.x - (246.0 if wide else 0.0), S.y))
-	var mine: Rect2 = Game.ui.build.perks_box(); var top := _party(mine.end.y + 8.0 if mine.size.y > 0.0 else (40.0 if Game.boss == null and not Game.practice else (212.0 if Game.practice else 130.0))); _prompt(S, p)      # your perks, then your friends
+	var own: float = Game.ui.build.own_end(); var top := _party(own if own > 0.0 else (40.0 if Game.boss == null and not Game.practice else (212.0 if Game.practice else 130.0))); _prompt(S, p)      # you, your perks, then your friends
 	if p.down: _down(S, p)
 	_toasts(S, top); _hurt_from(size, p)
 
@@ -123,7 +122,7 @@ func _vitals(S: Vector2, p: Player) -> void:
 	var nw := Kit.text(self, o + Vector2(14, 24), Kit.num(ceilf(p.hp)), 27, Color.WHITE, "num", 0, 0.0, 8); Kit.text(self, o + Vector2(20 + nw, 24), "/ " + Kit.num(p.max_hp), 16, Color(1, 1, 1, 0.9), "bold", 0, 0.0, 5)
 	var nd := 2 + int(Game.stat("dashes"))
 	for i in nd: Kit.bar(self, Rect2(o + Vector2(1 + i * 54, 40), Vector2(46, 7)), clampf(p.dashes - i, 0, 1), (Kit.ICE if p.dashes >= i + 1 else Color(0.5, 0.8, 0.9, 0.5)) if p.no_dash > 0.4 or fmod(p.no_dash, 0.2) > 0.1 else Kit.RED, 3.0)
-	_ails(o + Vector2(0, -96 if not (p.dive and Realms.I.air < 0.995) else -146), p)      # over the drinks, and over the bubbles
+	_ails(o + Vector2(0, -96), p)      # over the drinks
 	var px := o.x + w + 26
 	for q in [["block", p.fx.shield_cd, PerkFx.SHIELD_CD, Color("6ab8ff")], ["insure", p.insure_cd, 180.0, Kit.SUN]]:      # what will save you, and how soon
 		if not Game.has(q[0]): continue
@@ -254,11 +253,6 @@ func _weather(S: Vector2) -> void:
 	if tiny or s > 1e5: return
 	var n: String = W.next[b]; var txt := Loc.f("then {0}", [Loc.t(Weather.K[n].n)]); var w := minf(Kit.width(txt, 13, "bold"), 200.0); Kit.text(self, c + Vector2(-30, 18), txt, 13, Color(1, 1, 1, 0.8 * a), "bold", 2, 200, 4); draw_texture_rect(Icons.tex("w_" + n), Rect2(c + Vector2(-30 - w - 20, 6), Vector2(15, 15)), false, Color(1, 1, 1, a))
 
-func _air(S: Vector2) -> void:
-	## A row of bubbles over the health bar, bursting from the right.
-	var a := Realms.I.air; var n := 10; var y := S.y - 196.0; var c := Color("8fe8ff") if a > 0.3 or fmod(Fx.I.now, 0.4) < 0.2 else Kit.RED
-	for i in n: var k := clampf(a * n - i, 0.0, 1.0); var q := Vector2(54 + i * 23, y + sin(Fx.I.now * 2.0 + i) * 2.0); draw_circle(q, 9.0, Color(Kit.INK, 0.55), true, -1, true); if k > 0.0: draw_circle(q, 7.0 * (0.4 + 0.6 * k), c, true, -1, true); draw_circle(q + Vector2(-2, -2) * k, 2.0 * k, Color.WHITE, true, -1, true)
-
 const RANGE := 0.4              # pixels to a metre in the open world, 270 m to the edge. A hidden place is small and crowded
 const NEARBY := 110.0           # what stands so close shows on the radar before you have found it
 var _spots: Array = []; var _spots_t := 0.0; var _spots_at := Vector3.INF; var _spots_of := -1      # the places on the radar: [where, colour, size, held at the edge, shape, more, pixels aside]
@@ -285,7 +279,6 @@ func _look_around(mp: Vector3, hid: int, reach: float, Z: float, out: bool) -> v
 	for id in N:
 		var d: Dictionary = N[id].d; var t: String = d.t; if not t in ["beacon", "exit", "station"] and Vector2(d.p.x - mp.x, d.p.z - mp.z).length_squared() > far or Geo.where(d.p) != hid: continue      # it may be right above you or below, on another map
 		match t:
-			"hatch": add.call(d.p, Color("ff8a3d"), 0.0, false, "pit")
 			"exit": add.call(d.p, Color("4dffd2"), 4.5, true, "ring")
 			"station": if out and (Game.stations.has(d.n) or Game.fog.knows(d.p)): add.call(d.p, Kit.ICE, 4.6, d == ride, "ring", "open" if Game.stations.has(d.n) else "")
 			"beacon": if out: add.call(d.p, Color.WHITE, 0.45 if Game.bosses_down.has(d.boss) else 0.62, d.boss == nxt, "skull", d.boss)
@@ -323,7 +316,6 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 			"dot": Kit.disc(self, c + d, sz + 1.6, Color(Kit.INK, 0.9)); Kit.disc(self, c + d, sz, col)
 			"gem": Kit.gem(self, c + d, sz + 3.0, Kit.INK); Kit.gem(self, c + d, sz, col)
 			"ring": Kit.stop(self, c + d, sz, col, 1.0 if k != "" else 0.0)
-			"pit": draw_circle(c + d, Geo.PIT * Z + 3.0, col, true, -1, true); draw_circle(c + d, Geo.PIT * Z + 0.4, Color("120a10"), true, -1, true)
 			"mate": Kit.stop(self, c + d, sz, col, 1.0); Kit.level(self, c + d + Vector2(11, 0), w.y - mp.y)
 			"skull": Kit.boss(self, c + d, k, sz)
 			"big": draw_circle(c + d, 10, Kit.INK, true, -1, true); draw_circle(c + d, 8, Color("ff3048"), true, -1, true); Kit.skull(self, c + d, 0.7)
@@ -426,15 +418,21 @@ func _edge_of_world(S: Vector2, p: Player) -> void:
 	draw_texture_rect(vig, Rect2(Vector2.ZERO, S), false, Color(0.5, 0.85, 1.0, 0.55 * a)); Kit.text(self, Vector2(S.x * 0.5, S.y * 0.3), Loc.t("Edge of the map. The current pushes you back."), 22, Color(1, 1, 1, a), "bold", 1, S.x - 80, 7)
 
 var cards := {}                # peer id -> where the name card is, so the power editor can make it clickable
+const CARD := 270.0             # how wide a name card is next to the power editor, where it has more to say
+static func score(c: CanvasItem, p: Vector2, s: Array) -> void:
+	## Kills, deaths, damage and coins of one player, as many of them as s has.
+	for k in s.size(): draw_on(c, ["kills", "deaths", "dealt", "coin"][k], p); p.x += 27.0 + Kit.text(c, p + Vector2(19, 14), Kit.short(s[k]), 14, [Color.WHITE, Color.WHITE, Color("ff9a8c"), Kit.SUN][k], "num")
+static func draw_on(c: CanvasItem, icon: String, p: Vector2) -> void: c.draw_texture_rect(Icons.tex(icon), Rect2(p, Vector2(16, 16)), false)
 func _party(y: float) -> float:
-	cards.clear()
+	cards.clear(); var full: bool = Game.ui.build.visible; var w := CARD if full else 234.0
 	for q in Game.puppets.values():
-		var c: Color = Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()]; cards[q.pid] = Rect2(36, y, 234, 66); var sel: bool = Game.ui.build.visible and Game.ui.build.friend == q.pid; Kit.plate(self, Rect2(36, y, 234, 66), c, Kit.PLATE if not sel else Color(c.darkened(0.6), 0.95))
-		var ds := whereabouts(q); var dw := Kit.text(self, Vector2(256, y + 21), ds, 15, Kit.HOT if q.down else Color(1, 1, 1, 0.8), "bold", 2); Kit.text(self, Vector2(60, y + 21), q.pname, 16, Color.WHITE, "bold", 0, 186 - dw)
-		var f: float = 0.0 if q.down else clampf(q.hp / maxf(q.max_hp, 1), 0.0, 1.0); Kit.box(self, Rect2(60, y + 28, 196, 7), Color(1, 1, 1, 0.15), Color(0, 0, 0, 0), 0, 4)
-		if f > 0.03: Kit.box(self, Rect2(60, y + 28, maxf(196 * f, 8), 7), Kit.MINT if f > 0.35 else Kit.RED, Color(0, 0, 0, 0), 0, 4)
-		var s: Array = Game.peer_score.get(q.pid, [0, 0, 0])
-		for k in 3: var x: float = 58.0 + [0, 68, 116][k]; draw_texture_rect(Icons.tex(["kills", "deaths", "coin"][k]), Rect2(x, y + 41, 17, 17), false); Kit.text(self, Vector2(x + 21, y + 56), Kit.num(s[k]) if s.size() > k else "0", 15, Kit.SUN if k == 2 else Color.WHITE, "num", 0, [45, 25, 59][k])
+		var c: Color = Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()]; cards[q.pid] = Rect2(36, y, w, 66); var sel: bool = Game.ui.build.visible and Game.ui.build.friend == q.pid; Kit.plate(self, cards[q.pid], c, Kit.PLATE if not sel else Color(c.darkened(0.6), 0.95))
+		var ds := whereabouts(q); var dw := Kit.text(self, Vector2(w + 22, y + 21), ds, 15, Kit.HOT if q.down else Color(1, 1, 1, 0.8), "bold", 2); Kit.text(self, Vector2(60, y + 21), q.pname, 16, Color.WHITE, "bold", 0, w - 48 - dw)
+		var f: float = 0.0 if q.down else clampf(q.hp / maxf(q.max_hp, 1), 0.0, 1.0); Kit.box(self, Rect2(60, y + 28, w - 38, 7), Color(1, 1, 1, 0.15), Color(0, 0, 0, 0), 0, 4)
+		if f > 0.03: Kit.box(self, Rect2(60, y + 28, maxf((w - 38) * f, 8), 7), Kit.MINT if f > 0.35 else Kit.RED, Color(0, 0, 0, 0), 0, 4)
+		var s: Array = Game.peer_score.get(q.pid, [0, 0, 0, 0.0])
+		if full: score(self, Vector2(58, y + 42), [s[0], s[1], s[3], s[2]])
+		else: for k in 3: var x: float = 58.0 + [0, 68, 116][k]; draw_texture_rect(Icons.tex(["kills", "deaths", "coin"][k]), Rect2(x, y + 41, 17, 17), false); Kit.text(self, Vector2(x + 21, y + 56), Kit.num(s[k]) if s.size() > k else "0", 15, Kit.SUN if k == 2 else Color.WHITE, "num", 0, [45, 25, 59][k])
 		y += 73
 	return y
 

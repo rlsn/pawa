@@ -122,10 +122,10 @@ func do_loot() -> Array:
 	## What lies in the hidden places, and where: [id, x, z]. Then your coins.
 	await wait(2.0); return [Game.drops.items.filter(func(o): return Geo.where(o.p) > 0).map(func(o): return [str(o.id), snappedf(o.p.x, 0.1), snappedf(o.p.z, 0.1)]), Game.gold + Game.drops.loose()]
 func do_help(side: float) -> Array:
-	## Holds the key beside somebody who is down. Returns how it looked here: [own kneel, their progress, whether they got up with a hop].
-	var o := open_ground(); go(o.x + side, o.z); await wait(0.6); var q: Puppet = Game.puppets.values()[0]; var got := [0.0, 0.0, false]; var t := 0.0; P.bot = {Game.KEYS["use"][0]: true}
-	while t < 3.5: await get_tree().process_frame; t += get_process_delta_time(); got = [maxf(got[0], P.rig.kneel), maxf(got[1], q.rig.helped), got[2] or q.rig.rise > 0.0]
-	P.bot = {"x": 1}; return got
+	## Holds the key beside somebody who is down. Returns how it looked here: [own kneel, their progress, whether they got up with a hop, how many bars it took].
+	var o := open_ground(); go(o.x + side, o.z); await wait(0.6); var q: Puppet = Game.puppets.values()[0]; var got := [0.0, 0.0, false]; var t := 0.0; var bars := 0; var was := 0.0; P.bot = {Game.KEYS["use"][0]: true}
+	while t < 3.5: await get_tree().process_frame; t += get_process_delta_time(); got = [maxf(got[0], P.rig.kneel), maxf(got[1], q.rig.helped), got[2] or q.rig.rise > 0.0]; bars += int(Game.poi.hold > 0.0 and was <= 0.0 or Game.poi.hold < was and Game.poi.hold > 0.0); was = Game.poi.hold
+	P.bot = {"x": 1}; return got + [bars]
 func do_lie() -> Array:
 	## The same from below: [the friend's kneel, own progress, own hop, on your feet, how far you got away].
 	var q: Puppet = Game.puppets.values()[0]; var got := [0.0, 0.0, false, false]; var t := 0.0; var at := Vector3.INF; var off := 0.0

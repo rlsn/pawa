@@ -110,7 +110,7 @@ func _draw() -> void:
 		var k: String = Game.DRINK_KEYS[i]; var dr := Hud.drink_rect(S, i); if dr.end.x > D.position.x: break
 		if not Hud.has_drink(k): continue
 		areas.append([dr, "drink", k]); if _hot(dr) and drag.is_empty(): tip = {"drink": k, "r": dr}
-	_friends(D.position.x); _own_perks((e - 1.0) * 320.0)
+	_friends(D.position.x); _me((e - 1.0) * 320.0); _own_perks((e - 1.0) * 320.0)
 	if not calm and open_t < 7.0 and not tip.has("drink") and not Game.tut.has("equip"):      # until you have fitted something
 		var a := smoothstep(0.1, 0.4, open_t) * smoothstep(7.0, 6.0, open_t); var hx := D.position.x - 24.0; var hy := S.y - (72.0 if hx > 900.0 else 190.0)      # beside the health bar when there is room
 		Kit.keys(self, Vector2(hx, hy), [[Game.key_name("fwd"), Game.key_name("left"), Game.key_name("back"), Game.key_name("right"), Loc.t("Move")], ["LMB", Loc.t("Drag the view to look around")]], a, 2, 15)
@@ -406,7 +406,7 @@ func why_rect(dock: float, S: Vector2) -> Rect2:
 	## The most it may take. It is drawn only as tall as what it has to say.
 	var w := minf(520.0, dock - 28.0); var x := dock - 14.0 - w; var low := S.y - (430.0 if coach() != "" and dock >= 430.0 else (84.0 if x > 360.0 else 176.0))
 	var top := 14.0; for c: Rect2 in Game.ui.hud.cards.values(): if c.end.x > x: top = maxf(top, c.end.y + 8.0)      # no room beside the name cards: below them
-	if perks_box().end.x > x: top = maxf(top, perks_box().end.y + 8.0)
+	if me_box().end.x > x: top = maxf(top, own_end())
 	return Rect2(x, top, w, low - top)
 
 var tabs := [Rect2(), Rect2()]      # to look at the other power
@@ -483,10 +483,24 @@ func _pocket(q: Rect2, a: float, live: bool) -> void:
 const PERK_ROW := 7
 const PERK_ROWS := 4
 func _mine() -> Array: return [] if Game.practice else Game.perks.filter(func(k): return Game.PERKS.has(k))      # the practice room has them all on a shelf
+func me_box() -> Rect2:
+	## Upper left, under a boss's health. The practice room keeps no score.
+	return Rect2(36, 40.0 if Game.boss == null else 130.0, Hud.CARD, 50) if visible and not Game.practice else Rect2()
+func own_end() -> float:
+	## Where your friends' cards begin, or 0 when nothing of yours is above them.
+	var r := perks_box(); if r.size.y <= 0.0: r = me_box()
+	return r.end.y + 8.0 if r.size.y > 0.0 else 0.0
+
+func _me(off: float) -> void:
+	## How you are doing in this run, the same numbers your friends' cards have.
+	var r := me_box(); if r.size.y <= 0.0: return
+	r.position.x += off; Kit.plate(self, r, Game.HERO_COLORS[Game.color % Game.HERO_COLORS.size()]); areas.append([r, "me", 0])
+	Kit.text(self, r.position + Vector2(24, 21), Game.name_of(Net.my_id), 16, Color.WHITE, "bold", 0, r.size.x - 40); Hud.score(self, r.position + Vector2(22, 27), Game._my_score().slice(0, 2) + [Game.stats.dmg])
+	if _hot(r) and drag.is_empty(): tip = {"attr": Loc.t("Kills, deaths and damage dealt in this run"), "r": Rect2(r.position + Vector2(0, r.size.y + 34), r.size)}
 func perks_box() -> Rect2:
-	## Upper left, over your friends' cards and under a boss's health.
+	## Under your own card, over your friends'.
 	var n := _mine().size(); if not visible or n == 0: return Rect2()
-	return Rect2(36, 40.0 if Game.boss == null else 130.0, 260, 38.0 + mini(ceili(n / float(PERK_ROW)), PERK_ROWS) * 34.0)
+	return Rect2(36, me_box().end.y + 7.0, Hud.CARD, 38.0 + mini(ceili(n / float(PERK_ROW)), PERK_ROWS) * 34.0)
 
 func _own_perks(off: float) -> void:
 	## Every perk you have, in the order you got them. Point at one for what it does.
@@ -522,6 +536,7 @@ static func mod_rows(id: String, one := "") -> Array:
 	if m.has("uses"): var k := Mods.left(one if one != "" else id); ls.append(["Charges", str(k) if k == m.uses else "%d / %d" % [k, m.uses]] + ([-1.0] if k == 0 else []))
 	if m.has("m") and m.m.has("rec"): ls.append(["Recoil", Loc.f("{0} m/s", ["%+d" % m.m.rec])])
 	if m.type == Mods.T.MOD and m.m.get("dmg", 0.0) != 0.0: ls.append(["Damage", ("+" if m.m.dmg > 0.0 else "") + Kit.num(m.m.dmg), signf(m.m.dmg)])
+	if m.type == Mods.T.MOD and m.m.has("pay"): var up := Mods.pays(m.m, Game.purse()); ls.append(["Damage", "+" + Kit.num(up), signf(up)])
 	if m.type == Mods.T.MOD and m.m.has("smul"): ls.append(["Speed", "× %s" % str(snappedf(m.m.smul, 0.01))])
 	if m.type == Mods.T.MOD and m.m.has("crit"): ls.append(["Crit chance", "+%d%%" % roundi(m.m.crit * 100)])
 	if Mods.is_shot(m):

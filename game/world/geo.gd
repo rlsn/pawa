@@ -60,9 +60,9 @@ static var _was := {}
 static func shuffle(sd: int) -> void:
 	## Deals the regions out anew. The first town and the city stay where they are, the nine between them trade places, and
 	## with the place a region gets its level. Towns and arenas keep their nature and move along.
-	if _was.is_empty(): _was = {"l": LEVEL.duplicate(), "i": INNER.duplicate(true), "o": OUTER.duplicate(true), "t": TOWNS.duplicate(true), "a": ARENAS.duplicate(true), "g": REALMS[2].gate}
+	if _was.is_empty(): _was = {"l": LEVEL.duplicate(), "i": INNER.duplicate(true), "o": OUTER.duplicate(true), "t": TOWNS.duplicate(true), "a": ARENAS.duplicate(true), "g": REALMS[2].gate, "s": REALMS[3].c, "q": turns}
 	map = sd; LEVEL = _was.l.duplicate(); INNER = _was.i.duplicate(true); OUTER = _was.o.duplicate(true); TOWNS = _was.t.duplicate(true); ARENAS = _was.a.duplicate(true)
-	move_gate(_was.g)
+	move_gate(_was.g); move_sea(_was.s, _was.q)
 	if sd == 0: return
 	var rng := RandomNumberGenerator.new(); rng.seed = sd; var order := TOWNS.map(func(t): return t.b); order.append(B.CITY)
 	for i in range(9, 1, -1): var j := 1 + rng.randi() % i; var t: int = order[i]; order[i] = order[j]; order[j] = t
@@ -81,28 +81,35 @@ static func sector(b: int) -> Array:
 	return [0.0, 360.0, 250.0, 1060.0]
 
 static func move_gate(p: Vector3) -> void:
-	## Where the way down to The Backlog is. The cave lies under it, and the hole in the sea on the other side of the map.
-	REALMS[2].gate = p; REALMS[2].c = Vector2(p.x, p.z - 200.0); var s := -1.0 if p.x >= 0.0 else 1.0; REALMS[3].c = Vector2(640.0 * s, -1190.0); REALMS[3].gate = Vector3(640.0 * s, 0.0, -1000.0)
-	for r in [2, 3]: HIDDEN[r - 1].p = REALMS[r].c + HIDDEN[r - 1].at
+	## Where the way down to The Backlog is. The cave lies under it.
+	REALMS[2].gate = p; REALMS[2].c = Vector2(p.x, p.z - 200.0); HIDDEN[1].p = REALMS[2].c + HIDDEN[1].at
+static func move_sea(c: Vector2, q: int) -> void:
+	## Where the hole in the sea is, and by how many quarters it is turned, so that the whirlpool is on the side of the coast. WorldGen._sea() finds the place.
+	turns = q; var g := turn(MOUTH); REALMS[3].c = c; REALMS[3].gate = Vector3(c.x + g.x, 0.0, c.y + g.y); HIDDEN[2].p = c + turn(HIDDEN[2].at)
+static func turn(p: Vector2, q := turns) -> Vector2: return [p, Vector2(p.y, -p.x), -p, Vector2(-p.y, p.x)][q & 3]      # like Basis(UP, q quarters)
+static func beach_at_sea() -> bool: return LEVEL[B.ISLAND] % 2 == 1      # beside the lake there is no room for the hole, so no new map has the beach there
 static func arena_in(b: int) -> Dictionary: return ARENAS.filter(func(a): return a.b == b)[0]
 static func town(b: int) -> Dictionary: return TOWNS.filter(func(t): return t.b == b)[0]
 static func arena(id: String) -> Dictionary: return (ARENAS + HIDDEN).filter(func(a): return a.boss == id)[0]
 
 # The hidden places. Each is a square of 512 m that belongs to the same world: The Cloud hangs over the lake, The Backlog lies under
-# The Crunch, and The Deep End is a hole in the sea off the north coast. c is the middle, y is what its own heights are counted from,
+# The Crunch, and The Deep End is a hole in the sea off the beach of Costa Nada. c is the middle, y is what its own heights are counted from,
 # gate is where people get in. Up to three floors lie above each other, so asking what is somewhere takes all three coordinates.
 const RN := 129
 const RHALF := 256.0
 const PIT := 12.0               # radius of the way down to The Backlog
 const DEEP_R := 243.0           # of the hole in the sea
+const MOUTH := Vector2(0, 190)  # where in it the whirlpool is, before it is turned
+static var turns := 2
+static func _static_init() -> void: move_sea(REALMS[3].c, turns)
 const SKY_Y := 262.0            # The Cloud begins here. Nothing on the ground is taller than 252 m, and the lowest island hangs to 270 m
 const CAVE_Y := -50.0           # and The Backlog here. The sea bed is at -26 m
 const DIVE_Y := -3.0            # this deep, you are in The Deep End and not on the sea
-static var REALMS := [{}, {"b": B.CLOUD, "c": Vector2(0, -190), "y": 256.0, "in": Vector3(0, 14, 190), "gate": Vector3(0, 300, 6)}, {"b": B.CAVE, "c": Vector2(532, -532), "y": -115.0, "in": Vector3(0, 0.4, 192), "gate": Vector3(532, 40.7, -332)}, {"b": B.DEEP, "c": Vector2(-640, -1190), "y": -90.0, "in": Vector3(0, 22, 186), "gate": Vector3(-640, 0, -1000)}]
+static var REALMS := [{}, {"b": B.CLOUD, "c": Vector2(0, -190), "y": 256.0, "in": Vector3(0, 14, 190), "gate": Vector3(0, 300, 6)}, {"b": B.CAVE, "c": Vector2(532, -532), "y": -115.0, "in": Vector3(0, 0.4, 192), "gate": Vector3(532, 40.7, -332)}, {"b": B.DEEP, "c": Vector2(70, 1328), "y": -90.0, "in": Vector3(0, 22, 186), "gate": Vector3.ZERO}]
 static var HIDDEN := [               # nobody has to beat these. "at" is within the realm, p and y in the world
 	{"boss": "terms", "p": Vector2(0, -256), "y": 329.0, "at": Vector2(0, -66), "b": B.CLOUD, "r": 60.0},
 	{"boss": "legacy", "p": Vector2(532, -616), "y": -106.0, "at": Vector2(0, -84), "b": B.CAVE, "r": 60.0},
-	{"boss": "deepfake", "p": Vector2(-640, -1280), "y": -78.0, "at": Vector2(0, -90), "b": B.DEEP, "r": 62.0},
+	{"boss": "deepfake", "p": Vector2.ZERO, "y": -78.0, "at": Vector2(0, -90), "b": B.DEEP, "r": 62.0},
 ]
 static func pit(x: float, z: float) -> float: var g: Vector3 = REALMS[2].gate; return Vector2(x - g.x, z - g.z).length()      # how far from the middle of the way down
 static func deep(x: float, z: float) -> bool: return Vector2(x, z).distance_squared_to(REALMS[3].c) < DEEP_R * DEEP_R

@@ -31,7 +31,7 @@ jobs:
       - name: Play
         run: |
           node tools/play.js rules common manners senses editor explain modules freedom charges depth session start econ victory gridlock algorithm places
-          node tools/play.js --play=bot museum guide looks maps practice wxrules ascend lobby newgame starters melee realmsigs mapzoom ways fog answers waves travel endless onelife permadeath lastwords crawl seals lift sites rules upstairs frames crowd drones shelf vending updraft tricks packs acts0 acts1 acts2 acts3 acts4 acts5 acts6
+          node tools/play.js --play=bot museum guide looks maps practice wxrules ascend lobby newgame changes spout starters melee realmsigs mapzoom ways fog answers waves travel endless onelife permadeath lastwords crawl seals lift sites rules upstairs frames crowd drones shelf vending updraft tricks packs acts0 acts1 acts2 acts3 acts4 acts5 acts6
       - name: Play together
         run: |
           timeout 600 node tools/test_net.js "$GODOT"

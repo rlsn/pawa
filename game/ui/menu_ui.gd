@@ -2,12 +2,12 @@ class_name MenuUi
 extends Scr
 ## Title and pause share one idea: the options are stops on a line, and a train sits at the one you mean.
 var mode := "title"             # title | pause
-var side := ""                  # "" | saves | settings | keys | join | host | new | keep
+var side := ""                  # "" | saves | settings | keys | join | host | new | keep | changes
 var listen := ""                # the action waiting for its new key
 var status := ""; var status_bad := false
 var name_in: LineEdit; var code_in: LineEdit
 var train := 0.0; var pick := 0
-var lobby: Lobby
+var lobby: Lobby; var changes := Changes.new()
 var counted := true
 var side_t := 0.0
 var logo: Texture2D
@@ -59,7 +59,7 @@ func stops() -> Array:
 	a.append(["quit", "Quit" if Game.unsaved() else "Save and quit", (Loc.t("Not saved. Your things wait for a day, if the room stays open") if Game.unsaved() else Loc.t("Continue later, alone or with friends")) if Net.online else Loc.t("Back to the title screen"), func(): ui.on_quit.call()])
 	return a
 
-func _side(s: String) -> void: _settle(); counted = Count.on(); side = "" if side == s else s; side_t = 0.0; status = ""; listen = ""; lobby.opened(side)
+func _side(s: String) -> void: _settle(); counted = Count.on(); side = "" if side == s else s; side_t = 0.0; status = ""; listen = ""; lobby.opened(side); if side == "changes": changes.open()
 
 func _draw() -> void:
 	hots.clear(); var S := size; side_t += dt
@@ -97,12 +97,13 @@ func _draw() -> void:
 	match side:
 		"settings": _settings(S)
 		"keys": _keys(S)
+		"changes": changes.draw(self, _side_rect(S, pk), pk)
 	if status != "": 
 		var sw := minf(Kit.width(status, 17, "bold") + 52, 640.0); var sy := S.y - (176.0 if mode == "title" else 124.0)
 		Kit.plate(self, Rect2(134, sy, sw, 44), Kit.RED if status_bad else Kit.SUN); Kit.text(self, Vector2(160, sy + 28), status, 17, Color.WHITE, "bold", 0, 590)
 
 func _card(S: Vector2, e: float) -> void:
-	## Who you are, and which language you read.
+	## Who you are, which language you read, and what is new.
 	var y := S.y - 112.0
 	Kit.plate(self, Rect2(134, y, 516, 72), Game.HERO_COLORS[Game.color]); name_in.position = Vector2(162, y + 14); name_in.size = Vector2(196, 44)
 	for i in Game.HERO_COLORS.size():
@@ -110,12 +111,20 @@ func _card(S: Vector2, e: float) -> void:
 		var on: bool = i == Game.color
 		if on: draw_circle(c, 11.5, Color.WHITE, true, -1, true)
 		draw_circle(c, (8.5 if on else 7.5) + h * 2.0, Game.HERO_COLORS[i], true, -1, true)
-	var x := S.x - 40.0
-	for i in range(2, -1, -1):
-		var l: Array = Loc.LANGS[i]; var w := Kit.width(l[1], 17, "bold") + 34; x -= w; pill("lang" + l[0], Rect2(x, S.y - 74, w, 38), l[1], Loc.lang == l[0], func(): ui.set_lang(l[0])); x -= 8
+	var ct := Loc.t("Changelog"); var cw := Kit.width(ct, 17, "bold") + 34; pill("changes", Rect2(S.x - 40 - cw, S.y - 74, cw, 38), ct, side == "changes", func(): _side("changes"))
+	_language("lang", Rect2(S.x - 48 - cw - LANG_W, S.y - 74, LANG_W, 38))
 	if side != "": return      # the panel covers what follows
 	_full_pill(S)
 	Kit.text(self, Vector2(S.x - 40, S.y - 90), "v" + str(ProjectSettings.get_setting("application/config/version", "dev")), 14, Color(1, 1, 1, 0.75 * e), "bold", 2, 0, 4)
+
+const LANG_W := 136.0
+func _language(id: String, r: Rect2) -> void:
+	## One button that goes round: every press is the next language. The globe says what it is to whoever cannot read the one that is on.
+	var n := range(Loc.LANGS.size()).filter(func(i): return Loc.LANGS[i][0] == Loc.lang)[0] as int
+	pill(id, Rect2(r), "", false, func(): ui.set_lang(Loc.LANGS[(n + 1) % Loc.LANGS.size()][0])); var c := Vector2(r.position.x + 24, r.get_center().y); var q := 9.0
+	draw_arc(c, q, 0, TAU, 28, Kit.SUN, 1.8, true); draw_line(c - Vector2(q, 0), c + Vector2(q, 0), Kit.SUN, 1.6, true); draw_line(c - Vector2(0, q), c + Vector2(0, q), Kit.SUN, 1.6, true)
+	for s in [-1.0, 1.0]: draw_polyline(PackedVector2Array(range(9).map(func(i): return c + Vector2(cos((i / 8.0 - 0.5) * PI) * q * 0.5 * s, sin((i / 8.0 - 0.5) * PI) * q))), Kit.SUN, 1.6, true)
+	Kit.text(self, Vector2(r.position.x + 42 + (r.size.x - 54) * 0.5, r.get_center().y + 6), Loc.LANGS[n][1], 17, Color.WHITE, "bold", 1, r.size.x - 54)
 
 func _full_pill(S: Vector2) -> void:
 	if OS.has_feature("web"): var ft := Loc.t("Full screen"); var fw := Kit.width(ft, 17, "bold") + 34; pill("full", Rect2(S.x - 40 - fw, 34, fw, 38), ft, Game.settings.full, func(): ui.set_full(not Game.settings.full))
@@ -138,7 +147,7 @@ func _settings(S: Vector2) -> void:
 	var sld := func(id: String, lo: float, hi: float, fmt: Callable) -> void:
 		slider(id, Rect2(cx, rowy[0] + g * 0.5 - 4, cw - 78, 8), inverse_lerp(lo, hi, st[id]), _set_slider.bind(id, lo, hi)); Kit.text(self, Vector2(cx + cw, rowy[0] + g * 0.5 + 6), fmt.call(st[id]), 17, Kit.SUN, "num", 2); rowy[0] += g
 	var pc := func(x: float) -> String: return "%d%%" % roundi(x * 100)
-	lab.call("Language"); seg.call("sl", Loc.LANGS.map(func(l): return l[1]), ["en", "zh", "ja"].find(Loc.lang), func(i): ui.set_lang(Loc.LANGS[i][0]))
+	lab.call("Language"); _language("sl", Rect2(cx, rowy[0] + g * 0.5 - minf(18.0, g * 0.5 - 2.0), minf(cw, LANG_W + 40.0), minf(36.0, g - 4.0))); rowy[0] += g
 	lab.call("Text and HUD size"); seg.call("ui", [Loc.t("Small"), Loc.t("Normal"), Loc.t("Large")], int(st.uisize), func(i): dirty = 0.5; st.uisize = i; ui.rescale())
 	lab.call("Full screen"); seg.call("fs", [Loc.t("On"), Loc.t("Off")], 0 if st.full else 1, func(i): ui.set_full(i == 0))
 	lab.call("Graphics"); seg.call("gfx", [Loc.t("Low"), Loc.t("Medium"), Loc.t("High")], int(st.quality), func(i): dirty = 0.5; ui.apply_quality(i))
@@ -181,6 +190,12 @@ func _input(e: InputEvent) -> void:
 func _set_slider(x: float, id: String, lo: float, hi: float) -> void:
 	dirty = 0.5; Game.settings[id] = lerpf(lo, hi, x); if id == "vol": Sfx.apply_volume()
 
+func _unhandled_key_input(e: InputEvent) -> void:
+	if is_visible_in_tree() and side == "changes" and e.pressed:
+		var d: float = {KEY_DOWN: 60.0, KEY_UP: -60.0, KEY_PAGEDOWN: changes.room * 0.9, KEY_PAGEUP: -changes.room * 0.9, KEY_HOME: -1e9, KEY_END: 1e9}.get(e.physical_keycode, 0.0)
+		if d != 0.0: changes.by(d); get_viewport().set_input_as_handled(); return
+	super(e)
 func _gui_input(e: InputEvent) -> void:
+	if e is InputEventMouseButton and e.pressed and side == "changes" and e.button_index in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP]: changes.by(72.0 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -72.0); accept_event(); return
 	if e is InputEventMouseButton and e.pressed and side == "join" and e.button_index in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP]: lobby.scroll += 72.0 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -72.0; accept_event(); return
 	super(e)
