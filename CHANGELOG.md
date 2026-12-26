@@ -14,14 +14,68 @@
 - In a room only the host can do it, and it goes for everybody.
 
 **Far less loot**
-- Monsters and bosses drop 70% less: coins, modules and potentials. That goes for clearing a camp as well. Drinks are as common as before.
+- Monsters and bosses drop 70% less than they did before 0.10.10: coins, modules and potentials. That goes for clearing a camp as well. Drinks are as common as before.
 - A boss no longer leaves two modules and a potential every time. Each of the three has a 30% chance, the signature module still 5%. Coins and the choice of a perk are sure.
 - There are 70% fewer lootboxes, on every map. Only some camps have one now.
-- The blood bank pays 70% less too, or standing there would earn more than fighting.
+- The blood bank pays as much less, or standing there would earn more than fighting.
 - Worlds from before go on. Lootboxes you had opened may be somewhere else, and the map marks places again once you have seen them.
 
 **Star Shower is gone**
 - It no longer rains coins.
+
+## 0.10.10
+
+**A bag that grows**
+- The last place of your bag is a + now: click it for six more places. The first six cost 100 coins, and every time after that 60 more. There is no end to it.
+- The places stay with your world, also in the endless waves. The bag shows all of them at once for as long as they fit, and scrolls after that.
+
+**Less loot, and coins that count**
+- The endless waves drop about half as many modules and potentials. What a wave leaves behind is one module for everybody instead of a pile, but a better one than before.
+- Monsters, waves, bosses, camps and the blood bank pay about 40% fewer coins. Five waves no longer buy everything the shop has.
+- On the map monsters drop modules about a quarter less often.
+
+## 0.10.9
+
+**The metro runs through the real world**
+- The train leaves the station you are at and pulls into the one you picked. What you see outside is what is really there: the same land and buildings, the same weather, the same time of day.
+- Rain runs down the windows, snow leaves frost on them, and the lamps come on after dark.
+- With you ride people from both places, dressed for where they live and for the weather there. At night some of them doze off.
+
+## 0.10.8
+
+**The bag no longer opens as a bin**
+- Whoever left the window with Alt and Tab and came back could find the game thinking that Alt was still held, so clicks scrapped modules until Alt was pressed once more. Now only a key that is really held counts.
+
+## 0.10.7
+
+**The radar shows more**
+- It is larger and reaches almost twice as far in the open world: 270 m instead of 140 m.
+- Shops, chests, monster camps, gacha machines, arcades and blood banks are on it with the same small pictures as on the map: everything you have found, and whatever is within 110 m of you. So are the modules and potentials on the ground.
+- The closest station you can ride from stays at the edge. A faint beam shows where you are looking, and land nobody has been to is paler.
+- In the endless waves it shows the whole ring all the time, with a picture taken from above, so no monster is ever off the radar.
+
+**The map shows less**
+- From afar you see regions, stations, bosses, friends, and the way to the next boss. What you have found comes up when you zoom in.
+- The row below the map switches each kind on for good, for example all chests you know of. The game remembers your choice.
+- Things that stand close together are side by side instead of on top of each other.
+- The metro lines are only there when you take the metro, and the weather of the other regions is in the box of their name.
+- The list beside it puts the next boss first. Point at any boss to see where it is.
+- In the endless waves M shows the ring from above, explains the rules of these five waves in words, and lists the next bosses.
+
+## 0.10.6
+
+**Building with fewer hand movements**
+- In the bag, a left click fits a module or a potential on the left, a right click on the right. In a power, a left click takes a module out and a right click hands it to the other power.
+- Hold Alt and the pointer becomes a bin: every click scraps what it hits and pays at once, in the bag and in your powers. The coins show before you click, and Z undoes it.
+- Let go between two modules and the one you carry is put in there, the others make room. Let go on a module and it replaces that one. Alt is no longer needed for that.
+- X over a power puts all its modules back into the bag. The mouse wheel over the tabs of the bag goes through them.
+- The card of a module or a potential names the buttons at the bottom.
+- The line that says how much longer a module makes a round is translated now.
+
+## 0.10.5
+
+**The forecast no longer guesses what chance copies**
+- With Lucky Dip and the other modules that copy at random, swapping two modifiers could change the damage on the build page by several percent. Their order never mattered in a fight: the page tried its luck in a few dozen casts, and the swap changed what it happened to draw. It now draws everything equally often, so the same modules show the same number, and one much closer to the long-run average.
 
 ## 0.10.4
 

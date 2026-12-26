@@ -184,7 +184,7 @@ static func here(pw: Power, k: int) -> String:
 	var out := PackedStringArray()
 	if q.dmg > 0.05: out.append(Loc.f("{0} damage a round, {1}% of it all", [amount(q.dmg), clampi(roundi(100.0 * q.dmg / b.dmg), 1, 100)]))
 	else: var t: String = part(pw, k, q, d)[0]; if t != "": out.append(Loc.f("{0} damage a round for the shots", [gained(q.adds)]) if absf(q.adds) > 0.05 else t)
-	if absf(q.time) > 0.004: out.append(Loc.f("makes a round {0} s shorter" if q.time < 0.0 else "makes a round {0} s longer", ["%.2f" % absf(q.time)]))
+	if absf(q.time) > 0.004: var by := ["%.2f" % absf(q.time)]; out.append(Loc.f("makes a round {0} s shorter", by) if q.time < 0.0 else Loc.f("makes a round {0} s longer", by))
 	return "\n".join(out)
 
 ## Each rule with a small row of modules that shows it: [rule, modules, first and last one the line joins].

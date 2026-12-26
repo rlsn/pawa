@@ -302,7 +302,7 @@ func shade(dt: float) -> void:
 		look[k] = lerpf(look[k], to, e)
 	if v.has("top"): top = top.lerp(v.top, e if look.t > 0.08 else 1.0); hor = hor.lerp(v.hor, e if look.t > 0.08 else 1.0)
 	drop = drop.lerp(v.get("drop", Color(0.75, 0.87, 1.0, 0.6)), e); sunk = lerpf(sunk, 1.0 if v.has("suncol") else 0.0, e); if v.has("suncol"): suncol = v.suncol
-	if here == "storm" and Game.playing and randf() < dt * 0.16: flash = maxf(flash, randf_range(0.25, 0.5)); Sfx.play("thunder", randf_range(-22.0, -15.0), randf_range(0.6, 0.8))      # somewhere far off
+	if here == "storm" and Game.playing and randf() < minf(dt, 0.1) * 0.16: flash = maxf(flash, randf_range(0.25, 0.5)); Sfx.play("thunder", randf_range(-22.0, -15.0), randf_range(0.6, 0.8))      # somewhere far off
 	flash = maxf(flash - dt * 2.6, 0.0)
 	inside = Weather.roof(c) if Game.playing and maxf(look.rain, maxf(look.wind, look.snow)) > 0.05 and Combat.I and Combat.I.space else false
 

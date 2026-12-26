@@ -9,6 +9,7 @@ const OWN_WEIGHT := [1.0, 0.55, 0.22, 0.07, 0.02, 0.0]     # picking among what 
 const OWN_KEEP := [1.0, 0.9, 0.45, 0.2, 0.08, 0.0]         # and whether the strong ones survive the fall
 
 const SHARE := 0.3             # of what monsters and bosses used to drop. Coins, modules and potentials all go by it
+const COIN := 0.34 * SHARE      # coins of a monster for each point of what it is worth
 
 static func whole(rng: RandomNumberGenerator, v: float) -> int: return int(v) + int(rng.randf() < fposmod(v, 1.0))      # half a coin is a coin every other time
 static func drink(rng: RandomNumberGenerator) -> String: return ["cola", "cola", "brew", "rage", "soup"][rng.randi() % 5]
@@ -23,7 +24,7 @@ static func chance(def: Dictionary, elite: int, dry: float) -> float:
 static func enemy(rng: RandomNumberGenerator, def: Dictionary, level: float, elite: int, deck: Array, dry: float) -> Dictionary:
 	## The coins are not whole yet, because the weather and the place still change them. See whole.
 	var out := {"items": [], "gold": 0.0, "module": false}; var lv := maxf(level, 0.0)
-	out.gold = maxf(def.get("gold", 8) * 0.34 * (1.0 + 0.18 * lv) * (3.0 if elite >= 0 else 1.0) * rng.randf_range(0.75, 1.25), 1.0) * SHARE
+	out.gold = maxf(def.get("gold", 8) * COIN * (1.0 + 0.18 * lv) * (3.0 if elite >= 0 else 1.0) * rng.randf_range(0.75, 1.25), SHARE)
 	if rng.randf() < chance(def, elite, dry):
 		out.module = true
 		var n := 1 + (1 if rng.randf() < (0.25 if elite >= 0 else 0.12) else 0) + (1 if rng.randf() < (0.06 if elite >= 0 else 0.02) else 0)
@@ -56,10 +57,11 @@ static func blood(level: int, lately: float) -> int:
 	return maxi(int((22 + 8 * level) * SHARE * pow(0.55, lately)), 1)
 
 static var sig_chance := 0.05      # how often a boss lets go of its signature
+static func bounty(level: int) -> int: return roundi((90 + 40 * level) * SHARE)
 static func boss(rng: RandomNumberGenerator, type: String, level: int, sig := true) -> Dictionary:
 	## With or without its signature, which whoever kills it rolls for: there is one of each in a world, and none once somebody has it. Two modules
 	## and a potential each have their own chance, so now and then there are only coins.
-	var t := level * 0.6; var out := {"gold": whole(rng, (90 + 40 * level) * SHARE), "items": ["m:" + BossDB.B[type].sig] if sig else []}
+	var t := level * 0.6; var out := {"gold": bounty(level), "items": ["m:" + BossDB.B[type].sig] if sig else []}
 	for i in 2: if rng.randf() < SHARE: out.items.append("m:" + Floors.pick(rng, 3.0 + t))
 	if rng.randf() < SHARE: out.items.append(Game.pack_pot(Floors.core(rng, 2.5 + t * 0.8)))
 	return out
@@ -75,9 +77,12 @@ static func camp(rng: RandomNumberGenerator, level: float, hot: bool, bosses: in
 
 static func wave(rng: RandomNumberGenerator, level: float, players: int) -> Dictionary:
 	## What a wave leaves behind, the first time it is beaten. There are no chests to look for between two of them, so this is what they would have held:
-	## a safe, and one more thing for everybody, because all of it is shared.
-	var out := {"gold": int((30 + 9 * level) * Floors.more(Floors.n)), "items": chest(rng, 1, level + 1.4)}
-	for i in players: out.items.append("m:" + Floors.pick(rng, level + 1.4))
+	## one module for everybody, because all of it is shared, and now and then something better.
+	var out := {"gold": int((16 + 5 * level) * Floors.more(Floors.n)), "items": []}
+	if rng.randf() < 0.42: out.items.append(Game.pack_pot(Floors.core(rng, level + 1.4)))
+	if rng.randf() < 0.14: out.items.append("heart")
+	if rng.randf() < 0.3: out.items.append(drink(rng))
+	for i in players: out.items.append("m:" + Floors.pick(rng, level + 2.6))      # few, but worth a look
 	return out
 
 static func shelf(rng: RandomNumberGenerator, level: int, luck: float) -> Array:

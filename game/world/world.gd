@@ -486,6 +486,10 @@ const FOG_BIOME := [Color("ffffff"), Color("d8f0d8"), Color("f0f6ff"), Color("ff
 
 const FOG_NEAR := {Geo.B.TOXIC: 0.5, Geo.B.GRAVE: 0.42, Geo.B.LAVA: 0.45, Geo.B.VOID: 0.35}
 
+func settle() -> void:
+	## The camera has jumped to another country: its weather is there at once instead of blowing in.
+	Weather.I.shade(60.0); fog_tint = FOG_BIOME[biome(cam_pos.x, cam_pos.z, cam_pos.y)]; wetness = 1.0 if Weather.I.look.rain > 0.3 else 0.0
+
 func _process(dt: float) -> void:
 	if env == null: return
 	gt += dt
@@ -528,11 +532,11 @@ func _process(dt: float) -> void:
 	if Game.playing: _air(bi, dt)
 	for s in spinners: s[0].transform.basis = s[3] * Basis(s[1], fmod(gt * s[2], TAU))
 
-var air := 0.0; var air_n := 0
+var air := 0.0; var air_n := 0; var air_by := Vector3.ZERO      # how far from the camera things fall: on the metro that is outside
 func _air(b: int, dt: float) -> void:
 	## Snowfall, spores and fireflies, spawned just ahead of the camera. So many a second, whatever the frame rate.
 	if Fx.I == null: return
-	Weather.I.air(cam_pos, dt)
+	Weather.I.air(cam_pos + air_by, dt)
 	var glowing := b == Geo.B.FOREST or b == Geo.B.PLAINS
 	var rate := 0.0
 	match b:
@@ -548,7 +552,7 @@ func _air(b: int, dt: float) -> void:
 	while air >= 1.0: air -= 1.0; air_n += 1; _mote(b)
 
 func _mote(b: int) -> void:
-	var c := cam_pos
+	var c := cam_pos + air_by
 	if b == Geo.B.SNOW: Fx.air(c + Vector3(randf_range(-24, 24), randf_range(2, 13), randf_range(-24, 24)), Vector3(randf_range(-2.5, 0.5), -2.4, randf_range(-1, 1)), Color(1, 1, 1, 0.9), 4.0, 0.07, 0.05, 0.4)
 	elif b == Geo.B.TOXIC: Fx.air(c + Vector3(randf_range(-20, 20), randf_range(-4, 6), randf_range(-20, 20)), Vector3(randf_range(-0.6, 0.6), 0.7, randf_range(-0.6, 0.6)), Color(0.75, 1.0, 0.25, 0.8), 3.5, 0.06, 0.03)
 	elif b == Geo.B.ZEN: Fx.air(c + Vector3(randf_range(-20, 20), randf_range(1, 10), randf_range(-20, 20)), Vector3(randf_range(0.6, 2.2), -1.1, randf_range(-0.8, 0.8)), Color(1.0, 0.68, 0.82, 0.95), 5.0, 0.10, 0.08, 0.5)      # petals
