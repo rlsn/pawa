@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.5
+
+**The browser no longer kills the game after half an hour or more**
+- The page used up more and more memory while you played, fastest with the map open, until the browser stopped it. It could happen anywhere. Memory now stays level, however long you play.
+
 ## 0.10.4
 
 **H takes a power apart**
