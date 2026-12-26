@@ -1421,7 +1421,7 @@ func s_frames() -> void:
 	b.mouse = Vector2(300, 300); get_window().size = Vector2i(1100, 560); await wait(0.4); await snap(); b.mouse = slot.call(1); await wait(0.3); await snap(); Game.ui.close_all()
 
 func s_groups() -> void:
-	## A whole cast in hand, and Alt making room, with real mouse and key events: each picture shows the row as it will be.
+	## A whole cast in hand, modules making room, and Alt to scrap, with real mouse and key events: each picture shows the row as it will be.
 	P.god = true; P.bot = {}; go(0, 330); Enemies.I.paused = true; Game.tut = {"move": 1, "shoot": 1, "e": 1, "lab": 1, "test": 1, "guess": 1, "equip": 1}; Game.inv = {"home": 2, "crit": 1}; await wait(0.8)
 	equip(0, ["dmg", "spark_t", "fire", "nail", "boom", "x2", "spark", "spark"], {"cap": 11}); equip(1, ["rocket", "bees", "nade"], {"cap": 9}); Game.ui.open_build(); var b: BuildUi = Game.ui.build; await wait(0.5)
 	var ptr := func(p: Vector2, btn := 0, down := false) -> void:
@@ -1433,8 +1433,9 @@ func s_groups() -> void:
 	var slot := func(i: int, k: int) -> Vector2: return b.areas.filter(func(a): return a[1] == "slot" and a[2] == [i, k])[0][0].get_center()
 	var f: Rect2 = b.areas.filter(func(a): return a[1] == "cast" and a[2][0] == 0)[0][0]; var h := Vector2(f.get_center().x, f.end.y - 6); var was: Array = Game.powers[0].slots.duplicate()
 	await ptr.call(h); await snap(); await ptr.call(h, 1, true); await ptr.call(h + Vector2(b.seats[0][1] * 2, 4)); check("the row is shown as it will be", b.plan.get("s", -1) > 0); await snap()
-	await ptr.call(slot.call(1, 1)); await snap(); await alt.call(true); await snap(); await alt.call(false); await ptr.call(slot.call(1, 1) + Vector2(0, 200)); await snap(); await ptr.call(h + Vector2(b.seats[0][1] * 2, 4)); await ptr.call(h + Vector2(b.seats[0][1] * 2, 4), 1, false); check("a cast dragged with the mouse %s" % [Game.powers[0].slots], Game.powers[0].slots != was and Game.powers[0].slots.filter(func(m): return m != "").size() == 8)
-	var bag: Vector2 = b.areas.filter(func(a): return a[1] == "inv" and a[2] == "home")[0][0].get_center(); await ptr.call(bag); await ptr.call(bag, 1, true); await ptr.call(slot.call(1, 1)); await snap(); await alt.call(true); await snap(); await ptr.call(slot.call(1, 1), 1, false); await alt.call(false); check("Alt makes room with the mouse %s" % [Game.powers[1].slots], Game.powers[1].slots.slice(0, 4) == ["rocket", "home", "bees", "nade"]); await snap()
+	await ptr.call(slot.call(1, 1)); await snap(); await ptr.call(slot.call(1, 1) - Vector2(b.seats[1][1] * 0.45, 0)); await snap(); await ptr.call(slot.call(1, 1) + Vector2(0, 200)); await snap(); await ptr.call(h + Vector2(b.seats[0][1] * 2, 4)); await ptr.call(h + Vector2(b.seats[0][1] * 2, 4), 1, false); check("a cast dragged with the mouse %s" % [Game.powers[0].slots], Game.powers[0].slots != was and Game.powers[0].slots.filter(func(m): return m != "").size() == 8)
+	var bag: Vector2 = b.areas.filter(func(a): return a[1] == "inv" and a[2] == "home")[0][0].get_center(); await ptr.call(bag); await ptr.call(bag, 1, true); await ptr.call(slot.call(1, 1)); await snap(); var gap: Vector2 = slot.call(1, 1) - Vector2(b.seats[1][1] * 0.45, 0); await ptr.call(gap); await snap(); await ptr.call(gap, 1, false); check("between two modules it is put in with the mouse %s" % [Game.powers[1].slots], Game.powers[1].slots.slice(0, 4) == ["rocket", "home", "bees", "nade"]); await snap()
+	bag = b.areas.filter(func(a): return a[1] == "inv" and a[2] == "crit")[0][0].get_center(); await ptr.call(bag); await snap(); await alt.call(true); await snap(); var coins := Game.gold; await ptr.call(bag, 1, true); await ptr.call(bag, 1, false); await alt.call(false); check("Alt and a click scrap it", Game.gold > coins and not Game.inv.has("crit"))
 	get_window().size = Vector2i(1280, 720); await wait(0.4); await snap(); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _pic(tag: String) -> void:

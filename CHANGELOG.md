@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.6
+## 0.10.7
 
 **The radar shows more**
 - It is larger and reaches almost twice as far in the open world: 270 m instead of 140 m.
@@ -15,6 +15,16 @@
 - The metro lines are only there when you take the metro, and the weather of the other regions is in the box of their name.
 - The list beside it puts the next boss first. Point at any boss to see where it is.
 - In the endless waves M shows the ring from above, explains the rules of these five waves in words, and lists the next bosses.
+
+## 0.10.6
+
+**Building with fewer hand movements**
+- In the bag, a left click fits a module or a potential on the left, a right click on the right. In a power, a left click takes a module out and a right click hands it to the other power.
+- Hold Alt and the pointer becomes a bin: every click scraps what it hits and pays at once, in the bag and in your powers. The coins show before you click, and Z undoes it.
+- Let go between two modules and the one you carry is put in there, the others make room. Let go on a module and it replaces that one. Alt is no longer needed for that.
+- X over a power puts all its modules back into the bag. The mouse wheel over the tabs of the bag goes through them.
+- The card of a module or a potential names the buttons at the bottom.
+- The line that says how much longer a module makes a round is translated now.
 
 ## 0.10.5
 
