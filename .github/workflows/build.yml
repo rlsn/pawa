@@ -43,6 +43,7 @@ jobs:
       - name: Test
         run: |
           sh tools/test_next_version.sh
+          node tools/test_patch_engine.js
           python3 tools/i18n_check.py
           node server/test.js
           node tools/play.js --script test_balance test_cast test_floors test_loot test_world
