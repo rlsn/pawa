@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.5
+
+**A bag that grows**
+- The last place of your bag is a + now: click it for six more places. The first six cost 100 coins, and every time after that 60 more. There is no end to it.
+- The places stay with your world, also in the endless waves. The bag shows all of them at once for as long as they fit, and scrolls after that.
+
 ## 0.10.4
 
 **H takes a power apart**
