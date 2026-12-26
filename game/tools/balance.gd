@@ -6,7 +6,7 @@ extends SceneTree
 ## --show prints the builds as well. Saved to a file, the scene "ramp" in bot.gd fights with them: PAWA_BUILDS=<file> --scene=ramp --r=<line>
 const SKILL := ["casual", "good", "expert"]
 const KILLS := 60              # a biome's camps, and who is on the road between them
-const CHESTS := [[8, 8, 0], [2, 8, 0], [5, 6, 0], [10, 6, 0], [8, 4, 2], [9, 4, 1], [4, 9, 1], [6, 4, 1], [5, 5, 2], [18, 8, 1], [6, 6, 2]]      # by level: how many there are, by size
+const CHESTS := [[4, 2, 0], [0, 3, 0], [1, 2, 0], [2, 1, 0], [3, 0, 1], [3, 2, 0], [2, 2, 0], [1, 1, 1], [2, 2, 0], [2, 1, 1], [2, 3, 0]]      # by level: how many there are, by size
 const AIM := 0.7               # share of the shots that hit something
 var rng := RandomNumberGenerator.new()
 var L
@@ -68,10 +68,10 @@ func _init() -> void:
 				for w in range(lv - 4, lv):
 					F.put([w, [], ""]); el = F.level(); b = rng.randi() % Geo.MAIN; var prize: Dictionary = L.wave(rng, el, 1); gold += prize.gold; for it in prize.items: give(it, inv, pots); hearts += int(it is String and it == "heart")
 					for k in roundi(8.0 + F.crowd(el) * 0.8):
-						var ty := EnemyDB.pick(rng, b); var e := rng.randi() % 4 if rng.randf() < F.elites(el) else -1; var d: Dictionary = L.enemy(rng, EnemyDB.E[ty], el, e, EnemyDB.build_deck(rng, ty, el, e), dry); dry = 0.0 if d.module else dry + L.worth(EnemyDB.E[ty]); gold += d.gold; for it in d.items: give(it, inv, pots)
+						var ty := EnemyDB.pick(rng, b); var e := rng.randi() % 4 if rng.randf() < F.elites(el) else -1; var d: Dictionary = L.enemy(rng, EnemyDB.E[ty], el, e, EnemyDB.build_deck(rng, ty, el, e), dry); dry = 0.0 if d.module else dry + L.worth(EnemyDB.E[ty]); gold += L.whole(rng, d.gold); for it in d.items: give(it, inv, pots)
 				F.put([lv, [], ""])
 			else: for k in KILLS:
-				var ty := EnemyDB.pick(rng, b); var e := rng.randi() % 4 if rng.randf() < (0.25 if k % 6 == 0 else 0.05 + 0.018 * el) else -1; var d: Dictionary = L.enemy(rng, EnemyDB.E[ty], el, e, EnemyDB.build_deck(rng, ty, el, e), dry); dry = 0.0 if d.module else dry + L.worth(EnemyDB.E[ty]); gold += d.gold
+				var ty := EnemyDB.pick(rng, b); var e := rng.randi() % 4 if rng.randf() < (0.25 if k % 6 == 0 else 0.05 + 0.018 * el) else -1; var d: Dictionary = L.enemy(rng, EnemyDB.E[ty], el, e, EnemyDB.build_deck(rng, ty, el, e), dry); dry = 0.0 if d.module else dry + L.worth(EnemyDB.E[ty]); gold += L.whole(rng, d.gold)
 				for it in d.items: give(it, inv, pots)
 			for kind in [2, 1, 0]: for i in CHESTS[lv][kind] if not endless else 0:
 				var cost := int([25, 70, 160][kind] * (1.0 + 0.22 * lv)); if gold < cost or rng.randf() < 0.35: continue
@@ -88,7 +88,7 @@ func _init() -> void:
 					var r: Array = tune(ps[k], bag, mine, evals[k], crit); ps[k] = r[1].map(func(q): return Power.new(q.pot, q.slots))
 					print("ROW %d %d %s %.0f %.2f %d %d %.0f" % [run, lv, SKILL[k], r[0], mult, hearts, inv.values().reduce(func(a, c): return a + c, 0), load("res://actors/boss.gd").health(F.boss_of(lv) if endless else Geo.arena_in(b).boss, F.level() if endless else float(lv))]); if show: print("BUILD ", JSON.stringify({"lv": lv, "skill": SKILL[k], "dps": int(r[0]), "mult": mult, "hearts": hearts, "ps": r[1].map(func(q): return [q.pot, q.slots])}))
 			var types: Array = Geo.ARENAS.filter(func(a): return a.boss == F.boss_of(lv) if endless else a.b == b); for it in L.boss(rng, types[0].boss, lv if not endless else int(el), true).items: give(it, inv, pots)
-			gold += 90 + 40 * (lv if not endless else int(el))
+			gold += int((90 + 40 * (lv if not endless else int(el))) * L.SHARE)
 			# one of three perks after every boss; five of them make you hit harder
 			if not perks.is_empty() and rng.randf() < 1.0 - pow(1.0 - perks.size() / 47.0, 3.0): var pk: float = perks.pop_at(rng.randi() % perks.size()); mult *= pk; crit += 0.15 if pk == 1.0 else 0.0
 	quit()

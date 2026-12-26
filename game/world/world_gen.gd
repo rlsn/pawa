@@ -39,7 +39,7 @@ var tick := Callable()                 # called with 0..1 now and then, so a loa
 
 func _init(number := 0) -> void:
 	sd = number; classic = sd == 0; Geo.shuffle(sd)
-	dice = PackedInt32Array([CITY_SEED, 11, 23, 51, 99, 7])
+	dice = PackedInt32Array([CITY_SEED, 11, 23, 51, 99, 958914])      # the last one deals out the lootboxes: some in every region, none on a roof without a way up
 	if not classic:
 		rng.seed = sd * 7919 + 17
 		for i in dice.size(): dice[i] = rng.randi() & 0x3fffffff
@@ -331,10 +331,11 @@ func prop(type: String, x: float, z: float, yaw := -1.0, sc := 1.0, y := INF) ->
 	bf.append_array([x, y, z, rng.randf() * TAU if yaw < 0.0 else yaw, sc, rng.randf()])
 	props[c][type] = bf
 
-const LOOSE := 0.36      # share of the unguarded lootbox spots that hold one
-var thin := RandomNumberGenerator.new()      # its own dice, so changing LOOSE moves nothing else on the map
+const LOOSE := 0.108     # share of the unguarded lootbox spots that hold one
+const GUARDED := 0.3     # and of those in a camp
+var thin := RandomNumberGenerator.new()      # its own dice, so changing these moves nothing else on the map
 func add_poi(t: String, p: Vector3, extra := {}) -> void:
-	if t == "chest" and not extra.has("camp") and not extra.has("sure") and thin.randf() > LOOSE: return
+	if t == "chest" and not extra.has("sure") and thin.randf() > (GUARDED if extra.has("camp") else LOOSE): return
 	var d := {"t": t, "p": p, "id": poi.size()}
 	d.merge(extra)
 	poi.append(d)
@@ -371,7 +372,7 @@ func skyscraper(x: float, z: float, w: float, d: float, h: float) -> void:
 			part("cone", Vector3(w * 0.25, top + 7.0, -d * 0.25), Vector3(3.8, 1.5, 3.8), Color("5e3d2a"))
 			for q in [[-1, -1], [1, 1], [-1, 1], [1, -1]]: part("box", Vector3(w * 0.25 + q[0], top + 1.4, -d * 0.25 + q[1]), Vector3(0.25, 2.8, 0.25), Color("444a55"))
 		if rng.randf() < 0.55: up_there = [frame * Vector3(-w * 0.2, top, d * 0.2), {"k": 1 if rng.randf() < 0.3 else 0, "roof": true}]
-		if classic and not up_there.is_empty(): add_poi("chest", up_there[0], up_there[1])
+		if classic and not up_there.is_empty(): add_poi("chest", up_there[0], up_there[1].merged({"sure": true}) if Extras.ROOFS.any(func(q): return absf(up_there[0].y - q[1]) < 0.1 and Vector2(up_there[0].x, up_there[0].z).distance_to(q[0]) < 30.0) else up_there[1])      # a pad without a prize is a sad thing
 	# vertical neon sign and street-level awning
 	if rng.randf() < 0.6:
 		var nc: Color = pick(NEON); var sh := minf(h1 * 0.4, 14.0)

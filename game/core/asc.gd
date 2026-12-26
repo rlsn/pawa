@@ -1,9 +1,9 @@
 class_name Asc
 ## Ascension: how hard a world is, 0 to 10. It is chosen when the world is made. Every level adds one rule and keeps all the ones
 ## before it, and from 0 to 9 that is all: the difficulty never changes during a run. The tenth is another game: endless waves instead
-## of a map, and the only one where the monsters grow while you play (Floors.level, world/waves.gd). There is one life in it:
-## when everybody is down, the run is over and its save is gone (Waves._fell, Game.fall). It starts with none of the nine rules, and
+## of a map, and the only one where the monsters grow while you play (Floors.level, world/waves.gd). It starts with none of the nine rules, and
 ## every boss that falls adds the next one. The numbers live here, the rest of the game only asks.
+## There is one life at every level: when everybody is down, the run is over and its save is gone (Game.last_stand).
 
 const TOP := 10
 const RULES := [
@@ -16,7 +16,7 @@ const RULES := [
 	["Promotion Season", "Bosses have another 40% more HP and act 25% sooner."],
 	["Long Hours", "Everybody has 30% less max HP."],
 	["Climate Change", "Clear skies are over, and the weather hurts twice as much."],
-	["No Closing Time", "Endless waves and one life. When everybody is down, the run is over."],
+	["No Closing Time", "Endless waves instead of a map. Every one is harder than the last."],
 ]
 static func now() -> int: return Game.asc if not Floors.endless() else mini((Floors.wave - 1) / Floors.BLOCK, TOP - 1)      # how many of the nine are on
 static func on(n: int) -> bool: return now() >= n

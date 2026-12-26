@@ -2,7 +2,7 @@ config_version=5
 
 [application]
 config/name="PAWA"
-config/version="0.10.0"
+config/version="0.11.0"
 config/description="Open-world co-op action shooter where you wire your own superpowers."
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")

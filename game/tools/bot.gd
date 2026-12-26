@@ -44,7 +44,7 @@ func _ready() -> void:
 				r.rotation.y = PI - 0.4 if page < 2 else 0.5; row.append(r)
 			c.look_at_from_position(Vector3(0, 2.7, 11.6), Vector3(0, 2.5, 0)); await wait(0.3); await snap(); for r in row: r.queue_free()
 		finish(); return
-	if scene in ["maps", "newgame", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin", "worldhost", "worldjoin", "deephost", "deepjoin", "lifthost", "liftjoin", "wavehost", "wavejoin", "endless", "onelife", "boardhost", "boardjoin", "naphost", "napjoin"]: await call("s_" + scene); finish(); return
+	if scene in ["maps", "newgame", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin", "worldhost", "worldjoin", "deephost", "deepjoin", "lifthost", "liftjoin", "wavehost", "wavejoin", "endless", "onelife", "boardhost", "boardjoin", "naphost", "napjoin", "permadeath", "fallhost", "falljoin"]: await call("s_" + scene); finish(); return
 	if scene == "roofs":
 		var m := get_parent(); m.ui.menu.visible = false; m.set_process(false); m.hero.rotation.y = 0.5
 		# where could the hero stand? A flat roof, room for the camera behind, a skyline ahead (-z, a little to the left)
@@ -379,6 +379,7 @@ func s_realmways() -> void:
 			await wait(0.7); check("and land on the ground or in the lake at %s, nothing throws you back (%.1f m/s, %.1f m at once)" % [P.global_position.snapped(Vector3.ONE), up, step_max], (P.is_on_floor() or P.swim) and P.global_position.y < 60.0 and Geo.where(P.global_position) == 0 and up < 12.0 and step_max < 3.0); P.pitch = 0.6; await snap()
 		3:
 			P.god = false; _realm(3, Vector3(-60, 12, 70)); Realms.I.air = 0.05; P.hp = P.max_hp; await wait(5.5); check("out of air hurts (%.0f)" % P.hp, P.hp < P.max_hp - 3.0); await snap(); Realms.I.vent_near(Vector3.ZERO); var v: Vector3 = Realms.I.vents[0]; P.global_position = v + Vector3(0, 5, 0); P.velocity = Vector3.ZERO; var hp := P.hp; await wait(2.0); check("bubbles fill it (%.2f)" % Realms.I.air, Realms.I.air > 0.8 and P.hp >= hp)
+			Game.run["lives"] = true      # only then you wake up by yourself
 			for r in [1, 2, 3]:
 				_realm(r, Vector3.INF); await wait(0.5); P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.6); check("%d: down" % r, P.down); await _until(func(): return not P.down, 25.0); await wait(0.8); check("%d: back up, in realm %d at %s" % [r, Geo.where(P.global_position), P.global_position.snapped(Vector3.ONE)], not P.down and Geo.where(P.global_position) == r)
 		4:
@@ -416,7 +417,7 @@ func _borders() -> void:
 	Geo.move_gate(Vector3(149, 12.1, -951)); var lair := World.I.stand(Geo.hidden(2)); P.global_position = lair + Vector3.UP * 0.3; P.velocity = Vector3.ZERO; for k in 4: await get_tree().physics_frame      # as on random map 3
 	check("a cave that reaches past the edge of the map lets you stay (%d m out)" % Vector2(lair.x, lair.z).length(), Vector2(P.global_position.x - lair.x, P.global_position.z - lair.z).length() < 1.0 and Vector2(lair.x, lair.z).length() > Player.EDGE + 20.0); Geo.move_gate(g)
 	P.global_position = Vector3(c.x, -1.1, c.y); check("you see a friend's name through the surface", Hud.near_me(Vector3(c.x + 3.0, -8.0, c.y)) and not Hud.near_me(Vector3(c.x, -70.0, c.y)))
-	P.god = false; P.global_position = Vector3(c.x + 150.0, -6.0, c.y); P.velocity = Vector3.ZERO; await wait(0.3); P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.2); var there := P.down and Geo.where(P.global_position) == 3; await _until(func(): return not P.down, 25.0); await wait(0.3); check("who dies just under the surface wakes up at the way in", there and Geo.where(P.global_position) == 3); P.god = true
+	Game.run["lives"] = true; P.god = false; P.global_position = Vector3(c.x + 150.0, -6.0, c.y); P.velocity = Vector3.ZERO; await wait(0.3); P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.2); var there := P.down and Geo.where(P.global_position) == 3; await _until(func(): return not P.down, 25.0); await wait(0.3); check("who dies just under the surface wakes up at the way in", there and Geo.where(P.global_position) == 3); P.god = true
 	var lost := 0; var sky: Vector2 = Geo.REALMS[1].c; var gaps := 0; go(0, 330)
 	for k in 400:
 		var p := Vector3(sky.x + randf_range(-200, 200), randf_range(300, 335), sky.y + randf_range(-200, 200)); if R.open(1, p.x, p.z) > 0: continue
@@ -556,7 +557,7 @@ func s_econ() -> void:
 	check("arcade prize drops (%d)" % prize.size(), prize.size() == 4)
 	Game.hearts = 1; Game.perks = ["cardio"]; Game.my_bosses = {"hermit": true}; Game.recompute(); equip(0, ["zap", "", "dmg"]); Game.save(); var inv := Game.inv.duplicate(); Game.reset_profile(); Game.load_save()
 	check("save and load", Game.inv == inv and Game.hearts == 1 and Game.my_bosses.has("hermit") and Game.powers[0].slots[2] == "dmg" and Game.powers[0].slots.size() == 10); Game.reset_profile(); Game.save()
-	P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null, true); check("death", P.down); await wait(4.6); check("respawn", not P.down and P.hp > 0); await snap()
+	Game.run["lives"] = true; P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null, true); check("death", P.down); await wait(4.6); check("respawn", not P.down and P.hp > 0); await snap()
 
 func s_camp() -> void:
 	## A cleared camp has to stay empty.
@@ -922,6 +923,51 @@ func s_onelife() -> void:
 	P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); check("and has one life too", await _until(func(): return o.visible and o.kind == "fallen", 8.0) and Board.I.state == "old"); await wait(1.2)
 	o._press(o._hit("fback")); await wait(0.5); check("back to the title, with nothing left of it", not Game.playing and m.ui.in_title() and Game.perks.is_empty() and Game.worlds.all.is_empty())
 
+func _drop_dead() -> void: P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null)
+func s_permadeath() -> void:
+	## One life on the map as well, and -immortal, which takes a run off the Pawaboard for good.
+	var m := get_parent(); var W := Waves.I; var o: OverUi = Game.ui.over; var c: ChatUi = Game.ui.chat; var say := func(t: String): c.open(); c.line.text = t; c.send()
+	var told := []; Game.toast_added.connect(func(t, _c, _i, _s): told.append(t)); var heard := func(t: String) -> bool: var is_said := told.has(t); told.clear(); return is_said
+	var begun := func(): m.start("solo", ""); await wait(0.4); P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true
+	Game.new_game(3); await begun.call(); check("a new world says so", heard.call("You have one life")); Game.stats.time = 500.0; Game.gold = 100; Game.save(); var id := Game.world
+	_drop_dead(); check("down, written down at once, and no coins on the ground", P.down and Game.worlds.all[id].p.run.get("over", false) and Game.gold == 100); await wait(0.5); await snap()
+	m.to_title(); await wait(0.3); Game.open_world(id); await begun.call(); check("leaving now does not help", await _until(func(): return o.visible and o.kind == "fallen" and o.fell_at == 0, 6.0)); await wait(1.2); await snap()
+	check("the save is gone, and there is nothing for the Pawaboard", not Game.worlds.all.has(id) and Game.world == "" and Board.I.last.is_empty() and Board.mine.due.is_empty()); check("no way there from here", o._hit("fboard").is_empty())
+	o._press(o._hit("fagain")); check("start over at the same level, with nothing of before", await _until(func(): return Game.playing and not o.visible, 6.0) and Game.asc == 3 and Game.world != id and Game.stats.time < 20.0 and not Game.run.has("over"))
+	P = Game.player; P.bot = {"x": false}; Enemies.I.paused = true; await wait(0.3); _drop_dead(); check("the end comes without closing anything", await _until(func(): return o.visible and o.kind == "fallen", 5.0)); await wait(1.2); o._press(o._hit("fback")); await wait(0.4)
+	# a save from before there was one life here
+	Game.new_game(0); await begun.call(); Game.stats.time = 500.0; Game.save(); id = Game.world; m.to_title(); await wait(0.3); Game.worlds.all[id].p.erase("run"); Game.open_world(id); told.clear(); await begun.call(); check("an old save is told", heard.call("One life from now on"))
+	# unlimited lives
+	say.call("-Immortal"); check("-immortal", Game.unlimited() and Game.run.cheat and not Game.run.ok and heard.call("Unlimited lives")); await snap(); _drop_dead(); await wait(0.5); await snap(); check("up again by yourself", await _until(func(): return not P.down, 6.0) and Game.world == id and not o.visible)
+	m.to_title(); await wait(0.3); Game.open_world(id); await begun.call(); check("a save remembers it", Game.unlimited() and Game.run.cheat and heard.call("Unlimited lives"))
+	for a in Geo.ARENAS: Game.bosses_down[a.boss] = true
+	var best := Game.record; Game.take_lift(); await wait(0.6); check("and so does the lift", W.resting() and Game.unlimited() and Game.run.cheat and not Game.run.ok and Game.run.tok == ""); check("no record for that", Game.record == best); Game.owed = 0; Game.ui.close_all(); var w := Floors.wave
+	W._fight(w); await wait(0.6); P = Game.player; _drop_dead(); await wait(0.4); check("down in a wave", P.down); await snap(); check("it starts over, from town", await _until(func(): return W.resting() and not P.down, 6.0) and Floors.wave == w and P.hp > P.max_hp - 1.0 and Game.world == id and not o.visible)
+	say.call("-immortal"); check("off again, and still not one that counts", not Game.unlimited() and Game.run.cheat and not Game.run.ok and heard.call("You have one life")); W._fight(w); await wait(0.6); _drop_dead(); check("now it is over", await _until(func(): return o.visible and o.kind == "fallen", 6.0) and o.fell_at == w)
+	check("and kept off the Pawaboard", Board.I.state == "cheat" and Board.mine.due.is_empty() and not Game.worlds.all.has(id)); await wait(1.2); await snap(); m.to_title(); await wait(0.3)
+	Game.enter_practice(); m.start("practice", ""); await wait(0.4); P = Game.player; P.bot = {"x": false}; say.call("-immortal"); check("nothing to turn on in the practice room", c.log.any(func(q): return q.text == "No run ends in the practice room") and not Game.run.get("lives", false)); Game.immortal = false; await wait(0.1); P.iframe = 0.0; _drop_dead(); check("where you get up as before", P.down and await _until(func(): return not P.down, 6.0) and not o.visible); m.to_title(); await wait(0.3)
+
+func _signal(t: String) -> void: var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(t); f.close()
+func _awaits(t: String, sec := 40.0) -> bool: return await _until(func(): return FileAccess.file_exists(code_file()) and FileAccess.get_file_as_string(code_file()) == t, sec)
+func s_fallhost() -> void:
+	## Pairs with s_falljoin: on the map a friend stays down until somebody helps, lives are the host's to give, and when both are down it is over for both.
+	var m := get_parent(); DirAccess.remove_absolute(code_file()); m.start("host", ""); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); await wait(0.3); var o: OverUi = Game.ui.over; _signal(Net.room)
+	check("a friend comes and falls", await _until(func(): return not Game.puppets.is_empty() and Game.puppets.values()[0].down, 40.0)); var q: Node3D = Game.puppets.values()[0]; await wait(16.0); check("nobody gets up alone", q.down and not o.visible and not Game.run.has("over"))
+	Net.send_to(q.pid, "revive", []); check("but with a friend", await _until(func(): return not q.down, 5.0)); await _awaits("asked"); check("a guest cannot give lives", not Game.unlimited() and Game.run.ok)
+	Game.toggle_lives(); check("the host can", Game.unlimited()); _drop_dead(); _signal("lives"); check("both down, and up again", await _until(func(): return q.down, 10.0) and await _until(func(): return not q.down and not P.down, 20.0) and not o.visible)
+	Game.toggle_lives(); check("one life again", not Game.unlimited() and Game.run.cheat); P.iframe = 0.0; _drop_dead(); _signal("one"); check("one is down", await _until(func(): return P.down)); check("both down: over", await _until(func(): return o.visible and o.kind == "fallen", 20.0)); check("the save is gone", Game.worlds.all.is_empty()); check("nobody starts over alone while the room is there", o._hit("fagain").is_empty()); await snap()
+	_signal(Net.room + "!"); await _until(func(): return Game.puppets.is_empty(), 10.0); await _until(func(): return not Game.puppets.is_empty(), 10.0); await wait(3.0)
+
+func s_falljoin() -> void:
+	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.3); var m := get_parent(); var code := FileAccess.get_file_as_string(code_file()); m.start("join", code); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; var o: OverUi = Game.ui.over; await _until(func(): return not Game.puppets.is_empty() and not Game._wait); go(0, 334); await wait(1.0); _drop_dead(); check("down", P.down); await wait(1.0); await snap()
+	check("up with help", await _until(func(): return not P.down, 30.0)); P.god = true; var c: ChatUi = Game.ui.chat; c.open(); c.line.text = "-immortal"; c.send(); check("not ours to give", c.log.any(func(q): return "chooses, because it is their room" in q.text) and not Game.unlimited()); await wait(0.6); _signal("asked")
+	await _awaits("lives"); check("the host gave us lives", await _until(func(): return Game.unlimited(), 5.0) and Game.run.cheat); _drop_dead(); check("down and up by ourselves", P.down and await _until(func(): return not P.down, 20.0) and not o.visible); P.god = true
+	await _awaits("one"); check("and took them back", await _until(func(): return not Game.unlimited(), 5.0) and Game.run.cheat); await wait(1.0); P.god = false; _drop_dead(); check("the end comes here as well", await _until(func(): return o.visible and o.kind == "fallen", 10.0)); check("this save is gone too", Game.worlds.all.is_empty())
+	await _awaits(code + "!"); m.to_title(); await wait(0.5); m.ui.go("join", code); check("coming back is too late", await _until(func(): return m.ui.menu.status == Loc.t("That run has just ended."), 8.0) and not Game.playing and Game.worlds.all.is_empty())
+
 func s_boardhost() -> void:
 	## Pairs with s_boardjoin: two friends fall in the first wave, and the Pawaboard has both of them with what they carried.
 	var m := get_parent(); var W := Waves.I; Board.loud = true; DirAccess.remove_absolute(code_file()); m.ui.menu.lobby.level = 10; m.ui.menu.name_in.text = "Hosty"; m.ui.go("host", ""); while not Game.playing: await wait(0.1)
@@ -1107,7 +1153,7 @@ func s_weather() -> void:
 	Enemies.I.paused = true; P.god = true; var spots := {"rainbow": [0, 330], "spores": [-300, 300], "blizzard": [330, -760], "devils": [-560, -30], "acid": [-130, -560], "happy": [90, 760], "clock": [425, 330], "blood": [-740, 400], "float": [-560, -640], "ash": [360, -330], "packet": [800, 0]}
 	for k in Weather.K:
 		var at: Array = spots.get(k, [0, 330]); World.I.tod = 0.4; go(at[0], at[1]); Weather.I.set_all(k); P.yaw = 0.4 if k != "blood" else 0.5; P.pitch = 0.05; if k == "rainbow": P.yaw = 1.7; P.pitch = 0.25
-		if k in ["storm", "ash", "stars", "spores", "devils"]: for i in 3: Weather.I._aim(Weather.K[k].ev[0], P)
+		if k in ["storm", "ash", "spores", "devils"]: for i in 3: Weather.I._aim(Weather.K[k].ev[0], P)
 		var low := 999.0; for i in 45: await wait(0.1); low = minf(low, Engine.get_frames_per_second())
 		print("%s: at least %d fps" % [k, low]); await snap()
 
@@ -1688,10 +1734,10 @@ func s_onesig() -> void:
 	## One perk for each boss, one signature for each world.
 	P.god = true; Enemies.I.paused = true; Game.reset_profile(); Game.drops.clear(); var sig: String = BossDB.B.hermit.sig; var far := 60.0; Loot.sig_chance = 1.0
 	await _kill("hermit", far); check("first kill: a perk and the signature", Game.owed == 1 and _lying("hermit").size() == 1); var n := Game.drops.items.size()
-	await _kill("hermit", far); check("second kill while it lies there: no perk, no copy, but the usual three", Game.owed == 1 and _lying("hermit").size() == 1 and Game.drops.items.size() == n + 3)
+	await _kill("hermit", far); check("second kill while it lies there: no perk, no copy, and what the dice say", Game.owed == 1 and _lying("hermit").size() == 1 and Game.drops.items.size() <= n + 3)
 	for o in Game.drops.items: o.t = 239.9
 	await wait(0.4); check("other things vanish, the signature waits", Game.drops.items.size() == 1 and _lying("hermit").size() == 1)
-	P.global_position = _lying("hermit")[0].p + Vector3.UP * 0.2; await wait(1.0); check("picked up", Game.inv.get(sig, 0) == 1 and Game.sigs.has(sig)); await _kill("hermit", far); check("taken: later kills never drop it", _lying("hermit").is_empty() and Game.drops.items.size() == 3)
+	P.global_position = _lying("hermit")[0].p + Vector3.UP * 0.2; await wait(1.0); check("picked up", Game.inv.get(sig, 0) == 1 and Game.sigs.has(sig)); await _kill("hermit", far); check("taken: later kills never drop it", _lying("hermit").is_empty() and Game.drops.items.size() <= 3)
 	Game.save(); Game.reset_profile(); check("a new game has them all again", Game.sig_left("hermit")); Game.open_world(Game.world); check("a saved game remembers", not Game.sig_left("hermit") and Game.my_bosses.has("hermit"))
 	var at := -1; for q in Game.poi.nodes: if Game.poi.nodes[q].d.get("boss", "") == "hermit": at = q
 	Game.boss = null; Enemies.I.boss = null; Game.poi._on_summon(1, [at]); await wait(0.3); check("a beaten boss does not come back", Game.boss == null and Game.poi._prompt(at, Game.poi.nodes[at].d).contains("will not come back"))

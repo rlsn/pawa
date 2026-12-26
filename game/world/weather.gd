@@ -18,7 +18,6 @@ const K := {
 	"fog": {"n": "Thick Fog", "s": "Nobody sees far", "d": "You can't see far, and neither can they. Monsters notice you at less than half the distance.", "c": Color("c9d6e4"), "see": 0.4, "as": 16, "v": {"far": 74.0, "near": 5.0, "top": Color("b6c2cf"), "hor": Color("c5d0da"), "t": 0.85}},
 	"gale": {"n": "Gale", "s": "Wind bends shots", "d": "The wind bends every shot and carries whoever jumps. Running with it is faster, against it slower.", "c": Color("8fe0c8"), "wind": 1.0, "as": 2, "v": {"wind": 1.0, "far": 640.0, "top": Color("6f8fae"), "hor": Color("c8d6d8"), "t": 0.4, "cover": 0.7}},
 	"heat": {"n": "Heat Wave", "s": "Fire +40%, ice -30%", "d": "Fire deals 40% more damage and burns twice as long. Ice is weak, and nothing stays wet.", "c": Color("ff8a3d"), "el": {1: 1.4, 2: 0.7}, "burn": 0.5, "dry": true, "as": 1, "v": {"far": 420.0, "top": Color("e0904a"), "hor": Color("ffcf8a"), "t": 0.6, "sun": 1.22, "cover": 0.2}},
-	"stars": {"n": "Star Shower", "s": "Falling stars hurt", "d": "Stars fall out of the sky. They hurt whoever is underneath, and leave coins.", "c": Color("ffe9a8"), "ev": ["star", 2.6, 1.0], "as": 4, "v": {"far": 700.0, "top": Color("0d1240"), "hor": Color("3a3f86"), "t": 0.75, "sun": 0.55, "stars": 1.0, "cover": 0.25}},
 	# one for every biome, in the order of Geo.B
 	"rainbow": {"n": "Double Rainbow", "s": "Coins x2, slow healing", "d": "Monsters drop twice the coins, and you slowly heal. Nobody knows what it means.", "c": Color("ff8ac0"), "gold": 2.0, "heal": 0.015, "as": 15, "v": {"rain": 0.12, "far": 800.0, "top": Color("5fa8f0"), "hor": Color("ffe6f0"), "t": 0.4, "sun": 1.1, "bow": 1.0, "cover": 0.35}},
 	"spores": {"n": "Pollen Season", "s": "Toxic +50%, poison clouds", "d": "Toxic deals 50% more damage. Puffballs burst into clouds that poison everybody inside.", "c": Color("a6e04a"), "el": {8: 1.5}, "ev": ["spore", 2.8, 1.0], "as": 8, "v": {"far": 240.0, "near": 20.0, "top": Color("8fae4a"), "hor": Color("d8e08a"), "t": 0.6}},
@@ -39,14 +38,14 @@ const K := {
 	"undertow": {"n": "Undertow", "s": "The current drags you", "d": "The water is going somewhere and takes you along. Swim with it, or hold on to something.", "c": Color("4ab0d8"), "wind": 1.0, "as": 16, "v": {"wind": 0.2, "dust": 0.0, "far": 120.0, "top": Color("0a3a5a"), "hor": Color("1f6a8a"), "t": 0.5}},
 	"fizz": {"n": "Sparkling Water", "s": "Air everywhere, blasts +30%", "d": "Somebody opened the sea. There is air to breathe everywhere, mana refills faster, and explosions reach 30% further.", "c": Color("c8f8ff"), "air": true, "mana": 0.6, "blast": 1.3, "as": 1, "v": {"bubbles": 1.0, "lit": 0.6, "far": 170.0, "top": Color("5ad0e0"), "hor": Color("7fe0ea"), "t": 0.6}},
 }
-const SHARED := {"clear": 7.0, "rain": 2.0, "storm": 2.4, "fog": 1.4, "gale": 1.6, "heat": 1.6, "stars": 1.2}
+const SHARED := {"clear": 7.0, "rain": 2.0, "storm": 2.4, "fog": 1.4, "gale": 1.6, "heat": 1.6}
 const OWN := ["rainbow", "spores", "blizzard", "devils", "acid", "happy", "clock", "blood", "float", "ash", "packet", "jet", "tremor", "undertow"]
 const ALSO := {Geo.B.CLOUD: "backup", Geo.B.CAVE: "lights", Geo.B.DEEP: "fizz"}      # the second one of a hidden place
 static func home(id: String) -> int: return ALSO.find_key(id) if id in ALSO.values() else OWN.find(id)
 const OWN_WEIGHT := 5.0
-const COUNTER := {"rain": ["umbrella"], "storm": ["soles", "rod", "umbrella"], "heat": ["spf"], "stars": ["umbrella"], "spores": ["shots"], "blizzard": ["umbrella", "frost"], "acid": ["umbrella"], "ash": ["spf", "umbrella"], "devils": ["chute", "landing"], "float": ["chute"]}      # perks that turn it around
+const COUNTER := {"rain": ["umbrella"], "storm": ["soles", "rod", "umbrella"], "heat": ["spf"], "spores": ["shots"], "blizzard": ["umbrella", "frost"], "acid": ["umbrella"], "ash": ["spf", "umbrella"], "devils": ["chute", "landing"], "float": ["chute"]}      # perks that turn it around
 const SECS := [80.0, 150.0]
-const NEVER := {Geo.B.PLAINS: ["stars"], Geo.B.FOREST: ["heat"], Geo.B.SNOW: ["rain", "heat"], Geo.B.DESERT: ["rain"], Geo.B.TOXIC: ["rain", "fog"], Geo.B.GRAVE: ["heat"], Geo.B.LAVA: ["rain", "fog", "heat"], Geo.B.VOID: ["heat"]}
+const NEVER := {Geo.B.FOREST: ["heat"], Geo.B.SNOW: ["rain", "heat"], Geo.B.DESERT: ["rain"], Geo.B.TOXIC: ["rain", "fog"], Geo.B.GRAVE: ["heat"], Geo.B.LAVA: ["rain", "fog", "heat"], Geo.B.VOID: ["heat"]}
 
 var kind: Array = []            # by biome
 var next: Array = []
@@ -64,7 +63,7 @@ var clock := 0.0
 var flash := 0.0
 var rng := RandomNumberGenerator.new()
 # what the sky eases toward
-var look := {"rain": 0.0, "far": 860.0, "near": 60.0, "t": 0.0, "sun": 1.0, "cover": 0.46, "wind": 0.0, "stars": 0.0, "bow": 0.0, "moon": 0.0, "glitch": 0.0, "snow": 0.0, "dust": 0.0, "bubbles": 0.0, "data": 0.0, "up": 0.0, "ash": 0.0, "motes": 0.0, "lit": 0.0}
+var look := {"rain": 0.0, "far": 860.0, "near": 60.0, "t": 0.0, "sun": 1.0, "cover": 0.46, "wind": 0.0, "bow": 0.0, "moon": 0.0, "glitch": 0.0, "snow": 0.0, "dust": 0.0, "bubbles": 0.0, "data": 0.0, "up": 0.0, "ash": 0.0, "motes": 0.0, "lit": 0.0}
 var top := Color.WHITE; var hor := Color.WHITE; var drop := Color(0.75, 0.87, 1.0, 0.6); var suncol := Color.WHITE; var sunk := 0.0
 var inside := false             # a roof overhead. Sfx plays the rain and the wind
 
@@ -176,8 +175,8 @@ func _physics_process(dt: float) -> void:
 		for e in Enemies.I.units: if not e.dead and not e.flying and e.position.distance_to(c[0]) < c[1] + e.rad * 0.5: e.take(c[3] * 0.5 * e.tough * boost(c[4], e.position), c[4], Vector3.ZERO, 0)
 
 # ------------------------------------------------------------------ things that fall
-const FALL := {"bolt": [3.4, 1.15, 4], "star": [3.2, 1.35, 0], "spore": [4.2, 1.5, 8], "bomb": [3.8, 1.6, 1], "rock": [3.0, 1.3, 0]}      # radius, warning, element
-const FALL_COL := {"bolt": Color("b7a0ff"), "star": Color("ffe9a8"), "spore": Color("a6e04a"), "bomb": Color("ff7a2f"), "rock": Color("d8a070")}
+const FALL := {"bolt": [3.4, 1.15, 4], "spore": [4.2, 1.5, 8], "bomb": [3.8, 1.6, 1], "rock": [3.0, 1.3, 0]}      # radius, warning, element
+const FALL_COL := {"bolt": Color("b7a0ff"), "spore": Color("a6e04a"), "bomb": Color("ff7a2f"), "rock": Color("d8a070")}
 
 func _calm(p: Vector3) -> bool: return Enemies.I.in_town(p) and not Game.practice      # nothing falls on towns, except the one you practise in
 func _make(dt: float) -> void:
@@ -261,14 +260,13 @@ func _land(f: Dictionary) -> void:
 			for k in 3: var s := q + Vector3(randf_range(-7, 7), 58.0, randf_range(-7, 7)); Fx.bolt(s, q, c.lerp(Color.WHITE, 0.4), 0.95 - k * 0.3)
 			Fx.sparks(q, c, 22, 14.0); Fx.shell(q, r, c, 0.3); Fx.light(q + Vector3.UP * 2.0, c, 7.0, 26.0, 0.3)
 			var d := World.I.cam_pos.distance_to(q); flash = maxf(flash, clampf(1.1 - d / 120.0, 0.25, 0.8)); Sfx.play("thunder", clampf(-2.0 - d * 0.12, -20.0, -2.0), randf_range(0.85, 1.15)); Fx.I.add_shake(0.35 / (1.0 + d * 0.08))
-		"star": Fx.boom(q, r, 0, c); Sfx.at("boom", q, -4.0, 1.3); Sfx.at("coin", q, 0.0); if Net.is_host: Game.host_drop(q + Vector3.UP, [], int(5 + lv * 3))
 		"rock": Fx.boom(q, r, 0, c); Sfx.at("break", q, 2.0, 0.7); Fx.debris(q, Color("5a4c5e"), 14, 10.0); Fx.I.add_shake(0.25 / (1.0 + World.I.cam_pos.distance_to(q) * 0.08))
 		"bomb": Fx.boom(q, r, 1, c); Sfx.at("boom", q, 0.0); Fx.debris(q, Color("3a2420"), 10, 10.0); Combat.I.add_zone("fire", q, r * 0.7, 4.0, (9.0 + lv) * Asc.weather(), 0, Combat.I.hostile_ctx(null, 1.0)); clouds.append([q, r * 0.7, clock + 4.0, 10.0, 1])
 		"spore": Fx.shell(q, r, c, 0.5); Fx.smoke(q + Vector3.UP, c, 10, 2.6, 0.8); Sfx.at("splash", q, -8.0, 0.7); Combat.I.add_zone("tox", q, r, 6.0, (7.0 + lv) * Asc.weather(), 0, Combat.I.hostile_ctx(null, 1.0)); clouds.append([q, r, clock + 6.0, 9.0, 8]); return
 	var p := Game.player; var o := p.center() - q
 	if o.length() < r + 0.4 and f.by == 0:
 		if f.ev == "bolt": p.fx.shocked()
-		if not Game.has("umbrella"): if p.can_be_hit(): p.hurt((17.0 if f.ev != "star" else 14.0) * (1.0 + lv * 0.18) * Asc.weather(), el, (o.normalized() + Vector3.UP * 0.6) * 9.0, null)
+		if not Game.has("umbrella"): if p.can_be_hit(): p.hurt(17.0 * (1.0 + lv * 0.18) * Asc.weather(), el, (o.normalized() + Vector3.UP * 0.6) * 9.0, null)
 		else: Fx.shell(p.center() + Vector3.UP * 0.6, 1.6, Color("6ab8ff"), 0.3); Sfx.play("bounce", -8.0); Fx.word(p.center() + Vector3.UP * 1.3, Loc.t("Blocked. Now get off the fire") if f.ev == "bomb" else Loc.t("Blocked"), Color("6ab8ff"), true)
 	for e in Enemies.I.units.duplicate():
 		if e.dead or e.center().distance_to(q) > r + e.rad: continue
@@ -330,4 +328,3 @@ func _puff(c: Vector3) -> void:
 	if look.up > 0.2 and randf() < 1.1 * k: Fx.air(c + Vector3(randf_range(-20, 20), randf_range(-5, 4), randf_range(-20, 20)), Vector3(randf_range(-0.3, 0.3), randf_range(0.8, 2.0), randf_range(-0.3, 0.3)), Color(1.0, 0.72, 0.86, 0.95) if randf() < 0.7 else Color("b8a0ff"), 4.5, 0.12, 0.06, 0.5)
 	if look.ash > 0.2: for i in int(3.0 * look.ash * k + randf()): Fx.air(c + Vector3(randf_range(-22, 22), randf_range(1, 11), randf_range(-22, 22)), Vector3(randf_range(-1.4, 0.6), -1.7, randf_range(-0.8, 0.8)), Color(0.55, 0.5, 0.5, 0.85), 4.0, 0.08, 0.07, 0.0)
 	if look.glitch > 0.2 and randf() < 1.4 * k: var s := randf_range(0.1, 0.5); Fx.air((c + Vector3(randf_range(-20, 20), randf_range(-3, 6), randf_range(-20, 20))).snapped(Vector3.ONE), Vector3.ZERO, [Color("3dd8f5"), Color("ff3d9a"), Color("ffffff")][randi() % 3], randf_range(0.06, 0.25), s, s, 0.8, 0.0, 1.0)
-	if look.stars > 0.3 and randf() < 0.04 * k: var a := randf() * TAU; var q := c + Vector3(cos(a) * 160.0, randf_range(70, 130), sin(a) * 160.0); Fx.beam(q, q + Vector3(randf_range(-40, 40), -26, randf_range(-40, 40)), Color("fff3c8"), 0.6, 0.7)

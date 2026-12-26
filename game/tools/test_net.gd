@@ -5,6 +5,7 @@ var notes: Array = []
 
 func s_net() -> void:
 	Enemies.I.paused = true; P.god = true
+	Loot.sig_chance = 1.0      # so a boss leaves something for sure
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--ctl="): ctl = a.trim_prefix("--ctl=")
 	Game.toast_added.connect(func(t, _c, _i, s): notes.append(t + (" / " + s if s != "" else "")))
 	var h := HTTPRequest.new(); add_child(h); var out = null

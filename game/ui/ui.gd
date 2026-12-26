@@ -265,7 +265,7 @@ func show_victory() -> void:
 	close_all(false); Game.ui_open = true; over.victory(); _hold(pointer.size * Vector2(0.5, 0.6)); Sfx.play("victory", 2.0)
 
 func show_fallen(w: int) -> void:
-	## The end of the endless waves. Nothing else is open any more.
+	## The end of a run. Nothing else is open any more.
 	over.visible = false; close_all(false); chat.close(); Game.ui_open = true; over.fallen(w); _hold(pointer.size * Vector2(0.5, 0.75)); Sfx.play("down", 0.0)
 
 func too_late() -> void: _too_late.call_deferred()      # not in the middle of what the server says

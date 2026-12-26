@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.11.0
+
+**One life at every difficulty**
+- Ascension 0 to 9 work like Ascension 10 now: when everybody is down, the run is over and its save is gone. You no longer wake up at a station by yourself.
+- Friends can still pick you up, however long it takes. Alone, going down is the end, unless Life Insurance pays out.
+- Leaving is no way out: closing the game while everybody is down ends the run too. A lost connection does not, as long as somebody was still standing.
+- Worlds you already have go on with one life from now on.
+
+**-immortal**
+- Type `-immortal` in the chat for unlimited lives. On the map you get up by yourself again, and a lost wave starts over from town. The same command turns it off.
+- Such a run never goes on the Pawaboard and sets no record, not even after you turn it off or take the lift.
+- In a room only the host can do it, and it goes for everybody.
+
+**Far less loot**
+- Monsters and bosses drop 70% less: coins, modules and potentials. That goes for clearing a camp as well. Drinks are as common as before.
+- A boss no longer leaves two modules and a potential every time. Each of the three has a 30% chance, the signature module still 5%. Coins and the choice of a perk are sure.
+- There are 70% fewer lootboxes, on every map. Only some camps have one now.
+- The blood bank pays 70% less too, or standing there would earn more than fighting.
+- Worlds from before go on. Lootboxes you had opened may be somewhere else, and the map marks places again once you have seen them.
+
+**Star Shower is gone**
+- It no longer rains coins.
+
 ## 0.10.4
 
 **H takes a power apart**

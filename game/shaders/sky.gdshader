@@ -6,7 +6,7 @@ uniform vec3 top_col : source_color = vec3(0.2, 0.5, 0.9);
 uniform vec3 hor_col : source_color = vec3(0.7, 0.85, 1.0);
 uniform vec3 sun_col : source_color = vec3(1.0, 0.9, 0.7);
 uniform float cover = 0.4;
-uniform float stars = 0.0;      // weather: a sky full of them, a rainbow, a red moon, lost packets, lightning
+// weather: a rainbow, a red moon, lost packets, lightning
 uniform float bow = 0.0;
 uniform float moon = 0.0;
 uniform float glitch = 0.0;
@@ -33,7 +33,7 @@ void fragment() {
 	// stars
 	vec2 sp = d.xz / (0.35 + y) * 60.0; float st = hash21(floor(sp));
 	vec2 sf = fract(sp) - 0.5;
-	c += step(0.965, st) * smoothstep(0.12, 0.0, length(sf)) * max(night, stars) * (0.6 + 0.4 * sin(gt * 3.0 + st * 90.0)) * smoothstep(0.02, 0.25, y);
+	c += step(0.965, st) * smoothstep(0.12, 0.0, length(sf)) * night * (0.6 + 0.4 * sin(gt * 3.0 + st * 90.0)) * smoothstep(0.02, 0.25, y);
 	// painterly clouds
 	if (d.y > 0.02) {
 		vec2 cp = d.xz / (d.y + 0.18) * 1.5 + gt * 0.006;

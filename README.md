@@ -7,7 +7,7 @@ Open-world co-op action shooter for the browser. Everybody woke up with powers. 
 - **Rooms for up to six players.** Browse open rooms, search, or lock yours with a password.
 - **Three saved worlds**, each to be continued alone or with friends.
 - **Ascension 0 to 9** for when the world gets too friendly: pick how hard a run is before it starts, and it stays that way.
-- **Ascension 10 has no end, and one life.** Wave after wave, each somewhere else on the map, a boss every fifth, and the monsters grow with every wave. So does your build: shots built into other shots, potentials that learn.
+- **Ascension 10 has no end.** Wave after wave, each somewhere else on the map, a boss every fifth, and the monsters grow with every wave. So does your build: shots built into other shots, potentials that learn.
 
 **Play: [pawa.dev](https://pawa.dev)** (desktop browser, mouse and keyboard). English, 简体中文, 日本語.
 
@@ -46,7 +46,7 @@ The code is `game/core/count.gd`, the first script in `game/web/shell.html`, and
 
 WASD, Space (double jump), Shift (dash, hold to sprint; keep sprinting to build speed), left/right click (two powers), E build, F interact, 1-4 drinks, M map, Tab menu, Enter chat and commands.
 
-Commands are typed like chat and only you see the answer: `-fps` shows or hides the frame rate, `-ping` measures the delay to the room server.
+Commands are typed like chat and only you see the answer: `-fps` shows or hides the frame rate, `-ping` measures the delay to the room server. One is a cheat: with `-immortal` a run has unlimited lives, for everybody in the room, and never goes on the Pawaboard, not even after turning it off again. Only the host can use it.
 
 ## Playing together
 
@@ -80,17 +80,19 @@ Point at a power in the editor, and the frames around its modules show exactly w
 
 ## Loot and bosses
 
-Every monster pays coins. Modules are rarer: the chance climbs with each kill that drops nothing and resets when one drops, so hunting more pays slowly and nobody stays unlucky forever. Strong modules rarely survive the fall (`game/core/loot.gd`).
+Most monsters pay a few coins. Modules are rare: the chance climbs with each kill that drops nothing and resets when one drops, so hunting more pays slowly and nobody stays unlucky forever. Strong modules rarely survive the fall (`game/core/loot.gd`).
 
 In co-op, items are shared: everyone sees the same pile and the first to touch something gets it. A kill, a boss or a chest holds the same for any number of players. Coins and perks are each player's own. Every world is its own run: everyone starts from nothing in a new one. Worlds save themselves in the browser of everybody who plays in them, up to three each, and any save goes on alone or as a room. The world's id travels through the room server, so your things wait for you whoever opens it again. Hearts, the only lasting way to more max HP besides perks, come from shops and chests.
 
-Each of the eleven bosses owns a **signature module** that never appears anywhere else. It drops 5% of the time, and there is one of each in a world, for whoever picks it up; coins, two modules and a potential come every time. A boss can be beaten once in a world, and those who fight it get one perk each. If you lose, you can try again. In the endless waves bosses come back. A boss fights with three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). The one it is casting is shown under its health bar.
+There is **one life**, at every difficulty. Whoever goes down stays down until a friend helps. When everybody is down, the run is over and its save is gone (`Game.last_stand`).
+
+Each of the eleven bosses owns a **signature module** that never appears anywhere else. It drops 5% of the time, and there is one of each in a world, for whoever picks it up; coins come every time, and two modules and a potential each have a 30% chance. A boss can be beaten once in a world, and those who fight it get one perk each. If somebody survives, you can try again. In the endless waves bosses come back. A boss fights with three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). The one it is casting is shown under its health bar.
 
 ## The world
 
 Eleven regions, each one level harder than the last, with a town, camps, a shop and a boss. They are laid out so that everything up to any given level hangs together on foot: nobody has to cross level 5 to get from 1 to 2. `tools/test_world.gd` walks the map to check this. A new world can also have a random map: the nine regions between the first town and the city trade places and levels, on new land (`game/world/world_gen.gd`). Shops, chests and monsters scale with the level (`game/world/geo.gd`).
 
-Every region has its own **weather**, and it keeps changing. Rain, thunderstorms, fog, gales, heat waves and falling stars can turn up almost anywhere; each region also has one kind that happens nowhere else, and not all of those are natural. Weather works on everybody: a thunderstorm strengthens shock for you and for the monsters, and its lightning does not care whom it hits. There are perks and modules to be safe from it, or to use it (`game/world/weather.gd`).
+Every region has its own **weather**, and it keeps changing. Rain, thunderstorms, fog, gales and heat waves can turn up almost anywhere; each region also has one kind that happens nowhere else, and not all of those are natural. Weather works on everybody: a thunderstorm strengthens shock for you and for the monsters, and its lightning does not care whom it hits. There are perks and modules to be safe from it, or to use it (`game/world/weather.gd`).
 
 ## Ascension
 
@@ -116,7 +118,7 @@ Ascension 10 is a game of its own, and the only one that gets harder while you p
 - Every wave picks a region, brings what lives there and takes everybody to a ring somewhere in it, about 80 m wide. Nobody gets out of it.
 - Every fifth wave is a world boss in its own arena, in the order of the map, and after the eleventh from the top again, with a partner. Each pays a choice every time. Then everybody has a minute in the town nearby, where the shop has new goods, or less if all are ready.
 - The level rises with every wave, a little faster each time. The boss of wave 30 is about as tough as the last one on the map. Every boss that falls also adds the next of the nine rules above, and from wave 11 on every five waves have rules and a reward of their own.
-- There is one life. Whoever goes down gets up when a friend helps, or when the others finish the wave. When everybody is down, the run is over and its save is gone. Leaving in the middle of a wave starts that wave again, with the health you had.
+- Whoever goes down gets up when a friend helps, or when the others finish the wave. When everybody is down, the run is over, as everywhere. Leaving in the middle of a wave starts that wave again, with the health you had.
 - The run then goes on the Pawaboard, see below.
 - Friends and strangers can join at any wave. Who is new gets modules, coins, hearts and choices for the waves they missed. The room list shows the wave.
 - Beat THE ALGORITHM at any other level and a lift opens where it stood. It takes the whole room and everything you carry to wave 26, and does not come back.

@@ -1,6 +1,6 @@
 class_name Board
 extends Node
-## The Pawaboard: how far people got in the endless waves of Ascension 10, where everybody has one life. The room server keeps it (server.js).
+## The Pawaboard: how far people got in the endless waves of Ascension 10. The room server keeps it (server.js).
 ## A run gets a ticket when it begins. When it is over, everybody who was there hands it in with the names and final builds of all, and the server
 ## makes one entry of that. What could not be sent waits in me.json and goes out the next time somebody sees the title.
 
@@ -9,8 +9,8 @@ static var I: Board
 static var mine := {"due": [], "runs": []}      # results still to be sent, and the runs you were in. Kept in me.json
 static var loud := not Array(OS.get_cmdline_user_args()).any(func(a): return a.begins_with("--play="))      # playtests are not runs
 
-var last := {}                 # the run that just ended: {wave, run, cards: {peer: card}, map}
-var state := ""                # what became of it: sending | done | off | old | none | later | no
+var last := {}                 # the run that just ended: {wave, run, cards: {peer: card}}
+var state := ""                # what became of it: sending | done | off | old | cheat | none | later | no
 var rank := 0                  # its place, 0 when it did not make it
 var asking := false
 var busy := {}                 # tickets on their way
@@ -21,11 +21,11 @@ func _ready() -> void:
 	Net.on("card", func(f, a): if not last.is_empty() and not a.is_empty() and a[0] is Dictionary and last.cards.size() < 8: last.cards[f] = a[0]; _note())
 
 # ------------------------------------------------------------------ a run
-static func begin(wave: int) -> Dictionary: return {"tok": "", "from": wave, "t": 0.0, "ok": true}      # its ticket, the first wave, seconds played, and whether it counts
-static func sane(r) -> bool: return r is Dictionary and r.get("tok") is String and r.tok.length() < 80 and r.get("from") is int and r.get("t") is float and is_finite(r.t) and r.get("ok") is bool
+static func begin(wave: int) -> Dictionary: return {"tok": "", "from": wave, "t": 0.0, "ok": true, "cheat": false, "lives": false}      # its ticket, the first wave (0 on the map), seconds in the waves, whether it counts, whether it ever had unlimited lives, and whether it has them now
+static func sane(r) -> bool: return r is Dictionary and r.get("tok") is String and r.tok.length() < 80 and r.get("from") is int and r.get("t") is float and is_finite(r.t) and ["ok", "cheat", "lives"].all(func(k): return r.get(k) is bool)
 static func shared() -> Dictionary:
 	## What everybody in the room has in common.
-	var r := Game.run; return {"tok": str(r.get("tok", "")), "from": int(r.get("from", 1)), "t": float(r.get("t", 0.0)), "ok": r.get("ok", true) == true}
+	var r := Game.run; return {"tok": str(r.get("tok", "")), "from": int(r.get("from", 1)), "t": float(r.get("t", 0.0)), "ok": r.get("ok", true) == true, "cheat": r.get("cheat", false) == true, "lives": r.get("lives", false) == true}
 static func kept() -> Dictionary:
 	## And what a save has on top: whether it was in the middle of a wave, and how you were doing.
 	if Game.run.is_empty(): return {}
@@ -50,8 +50,8 @@ func ask() -> void:
 		r.tok = d.run; Game.save(); if Net.is_host and Waves.I.on(): Waves.I._tell())
 
 func fallen(w: int, c: Dictionary) -> void:
-	last = {"wave": w, "run": shared(), "cards": {Net.my_id: c}, "map": Worlds.map_of(Game.world)}; rank = 0; var tok: String = last.run.tok
-	state = "old" if not last.run.ok else ("off" if not Game.settings.board else ("none" if tok == "" else "sending"))
+	last = {"wave": w, "run": shared(), "cards": {Net.my_id: c}}; rank = 0; var tok: String = last.run.tok
+	state = "cheat" if last.run.cheat else "old" if not last.run.ok else ("off" if not Game.settings.board else ("none" if tok == "" else "sending"))
 	if tok != "": mine.runs.push_front(id_of(tok)); mine.runs = mine.runs.slice(0, 60)
 	if state != "sending": return
 	_note(); busy[tok] = true; await get_tree().create_timer(1.5 if Net.is_host else 3.0, true, false, true).timeout; busy.erase(tok); _send(tok)      # by then the others have shown their builds
