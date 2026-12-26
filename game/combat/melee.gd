@@ -12,6 +12,9 @@ const STAMP_T := Mods.STAMP_T
 const GREASE := Mods.GREASE
 const GUARD_T := 2.0
 const RUSH := 33.0             # as fast as a dash
+const CLOSER := 3.2            # metres beyond its reach from which a swing still takes you there
+const LATE := 0.17             # seconds it waits for that. It lands the moment you arrive
+const AIM := 50.0              # degrees around the crosshair in which it looks for somebody
 static var I: Melee
 var mesh: ArrayMesh
 var arcs: Array = []           # {n, t, life, src, off}
@@ -35,20 +38,46 @@ static func begin(p: Combat.Proj, dir: Vector3, depth: int) -> void:
 	p.org = p.pos; p.ppos = p.pos; p.vel = dir * (Vector3(c.src.velocity).length() if p.held and "velocity" in c.src else 0.0)      # a Speeding Ticket counts how fast you run
 	match p.d.kind:
 		"swing":
-			p.life = 0.22; _hit(p, dir, p.d.cone, true)
-			if p.d.get("parry", false): _parry(p); Combat.I._add(p)
-		"whirl": p.life = 0.6; p.tick = 0.0; Combat.I._add(p); step(p, 0.0)
+			p.life = 0.22; if not _close_in(p): _hit(p, p.dirv, p.d.cone, true)
+			if p.d.get("parry", false): _parry(p)
+			if p.mark or p.d.get("parry", false): Combat.I._add(p)
+		"whirl": p.life = 0.6; p.tick = 0.0; _close_in(p); p.mark = null; Combat.I._add(p); step(p, 0.0)
 		"lunge":
-			p.life = 0.27; p.vel = dir * RUSH; p.r = 1.1 * p.size * (1.0 + p.m.get("reach", 0.0)); Combat.I._add(p); I.arc(p, dir, 1.3, 2.6, 0.27)
+			p.life = 0.27; p.vel = dir * RUSH; p.r = reach(p); Combat.I._add(p); I.arc(p, dir, 1.3, 2.6, 0.27)
 			if p.held and c.auth and c.team == 0: Game.player.lunge(dir, p.life)
 		"slam": p.life = 3.0; Combat.I._add(p)
+
+static func _close_in(p: Combat.Proj) -> bool:
+	## Finds whoever you swing at, turns the swing to them, and takes you there if they are a little too far away. True: the swing waits until you have arrived.
+	p.mark = null; var c := p.c; if not p.held or c.team != 0: return false
+	var r := reach(p); var best := 1e9; var on: Enemy; var gap := 0.0; var f := Vector3(p.dirv.x, 0.0, p.dirv.z).normalized()
+	for e: Enemy in Enemies.I.list:
+		if e.dead or absf(e.center().y - p.pos.y) * 0.6 - e.rad > r: continue
+		var o := e.center() - p.pos; o.y *= 0.6; var g := o.length() - e.rad; if g > r + CLOSER: continue
+		var a := rad_to_deg(f.angle_to(Vector3(o.x, 0.0, o.z))) if g > 0.7 else 0.0; if a > AIM: continue
+		var s := g + a * 0.06
+		if s < best and Combat.I._ray(p.pos, e.center(), 1).is_empty(): best = s; on = e; gap = g
+	if on == null: return false
+	p.dirv = (on.center() - p.pos).normalized()
+	var goes: bool = not c.src is Player or gap > r * 0.7 and c.src.step_in(on, gap - r * 0.6)
+	if gap < r * 0.95 or not goes: return false
+	p.mark = on; return true
+
+static func _arm(p: Combat.Proj, u: float) -> void:
+	## Where the swing of the hand is: 1 drawn back, 0 through.
+	var i: int = p.c.get("i", 0); var n := "l" if i == 0 else "r"; var r: Rig = p.c.src.rig if p.held and "rig" in p.c.src else null
+	if r and i < 2 and r.tool.has(n): r.tool[n][3] = u
 
 static func step(p: Combat.Proj, dt: float) -> void:
 	var c := p.c; var C := Combat.I; if p.held and not is_instance_valid(c.src): p.dead = true; return
 	match p.d.kind:
 		"swing":
-			p.pos = c.src.center() if p.held else p.pos
-			if p.age >= p.life: p.dead = true
+			p.pos = c.src.center() + Vector3.UP * 0.2 if p.held else p.pos
+			if p.mark:
+				var there: bool = is_instance_valid(p.mark) and not p.mark.dead; if there: p.dirv = (p.mark.center() - p.pos).normalized()
+				if there and p.age < LATE and not _within(p.mark.center(), p.mark.rad, p.pos, p.dirv, reach(p) * 0.75, 360.0): _arm(p, 1.0); return
+				p.mark = null; p.age = 0.0; _hit(p, p.dirv, p.d.cone, true)
+			if p.age >= p.life or not p.d.get("parry", false): p.dead = true
 			else: _parry(p)
 		"whirl":
 			if p.held: p.pos = c.src.center()
@@ -109,7 +138,8 @@ static func _hit(p: Combat.Proj, dir: Vector3, cone: float, first_time: bool) ->
 		if h.is_empty(): continue
 		if wall.is_empty(): wall = h
 		if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg)
-	if on: Sfx.at("thwack", from, -5.0, randf_range(0.9, 1.1))
+	if on and p.held and c.team == 0 and c.auth: _arm(p, 0.7); Feel.I.swung(p, I.flip); hold(c.src)
+	elif on: Sfx.at("thwack", from, -5.0, randf_range(0.9, 1.1))
 	if p.fl & Mods.F_GUST and p.depth % Combat.STAGE < 6: _gust(p, dir)
 	if not first_time: return
 	var kind := p.trig
@@ -142,7 +172,7 @@ static func power(p: Combat.Proj) -> float:
 	var pl := Game.player; return (1.0 + Game.stat("melee")) * (1.0 + (STAMP * pl.stamps if p.fl & Mods.F_PUNCH and pl.stamp_t > 0.0 else 0.0))
 
 static func landed(p: Combat.Proj) -> void:
-	var pl := Game.player
+	var pl := Game.player; pl.brace_t = Player.BRACE_T
 	if p.fl & Mods.F_PUNCH:
 		if pl.stamp_t <= 0.0: pl.stamps = 0
 		pl.stamp_t = STAMP_T
@@ -162,11 +192,16 @@ func arc(p: Combat.Proj, dir: Vector3, r: float, cone: float, life: float) -> vo
 	for q in [["col", Vector3(p.col.r, p.col.g, p.col.b)], ["cone", cone], ["len", r], ["flip", flip], ["prog", 0.0]]: mt.set_shader_parameter(q[0], q[1])
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.custom_aabb = AABB(Vector3.ONE * -r, Vector3.ONE * 2.0 * r); add_child(n)
 	n.position = p.pos + p.look; n.basis = Combat._look(dir) * Basis(Vector3.BACK, (0.2 if cone < 6.0 else 0.13) * flip) * Basis(Vector3.RIGHT, 0.4 if cone < 6.0 else 0.0)      # tilted, or you would only see its edge from behind
-	arcs.append({"n": n, "t": 0.0, "life": life, "src": p.c.src if p.held else null, "off": p.pos + p.look - p.c.src.global_position if p.held else Vector3.ZERO})
+	arcs.append({"n": n, "t": 0.0, "hold": 0.0, "life": life, "src": p.c.src if p.held else null, "off": p.pos + p.look - p.c.src.global_position if p.held else Vector3.ZERO})
+
+static func hold(src: Node3D) -> void:
+	## The arc of a swing that landed stops where it hit, together with the arm.
+	for a in I.arcs: if a.src != null and is_same(a.src, src) and a.t < 0.02: a.hold = src.rig.hold; a.t = a.life * 0.42
 
 func _process(dt: float) -> void:
 	for i in range(arcs.size() - 1, -1, -1):
-		var a: Dictionary = arcs[i]; a.t += dt
+		var a: Dictionary = arcs[i]; if a.hold > 0.0: a.hold -= dt; a.t -= dt
+		a.t += dt
 		if a.t >= a.life: a.n.queue_free(); arcs.remove_at(i); continue
 		a.n.material_override.set_shader_parameter("prog", a.t / a.life)
 		if is_instance_valid(a.src): a.n.position = a.src.global_position + a.off

@@ -433,7 +433,7 @@ func _why() -> void:
 	var dip := func(two: Array) -> float: return pw(["dmg"] + two + ["m_boom", "accel", "dup2", "randx", "bees"], {"mana": 470, "regen": 190}).sustained().dmg
 	ok("modifiers that change places do not change what chance copies", dip.call(["omg", "steal"]), dip.call(["steal", "omg"]))
 	var calm := {"mana": 5000, "regen": 900, "delay": 0.5}; var hit := func(row: Array) -> float: return pw(row, calm).sustained().round
-	ok("a fire axe crits what it has set alight", snappedf(hit.call(["axe"]) / (72.0 * 1.05), 0.1), 1.9); ok("stamps are on the card after a few swings", hit.call(["punch", "bat"]) / hit.call(["bat"]) > 1.5, true); ok("an opening is there for the others", hit.call(["opener", "bat"]) > hit.call(["opener"]) + hit.call(["bat"]) * 1.3, true); ok("water before lightning", hit.call(["water", "zap"]) > hit.call(["water"]) + hit.call(["zap"]) * 1.3, true); ok("grease brings mana back", pw(["grease", "bat"], calm).sustained().kept > 5.0, true)
+	ok("a fire axe crits what it has set alight", snappedf(hit.call(["axe"]) / (86.0 * 1.05), 0.1), 1.9); ok("stamps are on the card after a few swings", hit.call(["punch", "bat"]) / hit.call(["bat"]) > 1.5, true); ok("an opening is there for the others", hit.call(["opener", "bat"]) > hit.call(["opener"]) + hit.call(["bat"]) * 1.3, true); ok("water before lightning", hit.call(["water", "zap"]) > hit.call(["water"]) + hit.call(["zap"]) * 1.3, true); ok("grease brings mana back", pw(["grease", "bat"], calm).sustained().kept > 5.0, true)
 	var mix := _at(fan, RICH.merged({"shuffle": true})); var deals := {}; for k in 12: var d := mix.deal(k); deals[str(d.map(func(g): return g.trace))] = true; ok("a deal plays every module once", range(fan.size()).all(func(s): return d.any(func(g): return g.trace.any(func(t): return t[0] == s))), true)
 	ok("and the next one has another order", deals.size() > 6, true); ok("the same deal looks the same again", str(mix.deal(3)), str(_at(fan, RICH.merged({"shuffle": true})).deal(3)))
 	# telling changes nothing, and never runs out of words
@@ -553,17 +553,26 @@ func _branches() -> void:
 func _starters() -> void:
 	Mods.at(0)
 	var rng := RandomNumberGenerator.new(); rng.seed = 11
-	# starting powers: different for everybody, about equally strong, with modules anybody may own
-	for right in [false, true]:
-		var want: float = Power.FIRST_DPS[int(right)]; var kinds := {}; var builds := {}; var off := 0; var lo := 1e9; var hi := 0.0; var fell := 0; var base := Mods.starter_potential(right); var t1 := Time.get_ticks_usec()
-		for i in 400:
-			var w := Power.starter(right, rng); var r := w.rate(); lo = minf(lo, r[0]); hi = maxf(hi, r[0]); builds[str(w.slots)] = true
-			if absf(r[0] / want - 1.0) > Power.FIRST_OFF + 0.001 or r[1] < 0.9 or w.pot.cap != base.cap or Mods.pot_type(w.pot) != base: off += 1
+	# starting powers: different for everybody, about equally strong, with modules anybody may own, and always some of both kinds
+	var kinds := [{}, {}]; var builds := [{}, {}]; var off := 0; var lo := [1e9, 1e9]; var hi := [0.0, 0.0]; var fell := 0; var has := {}; var t1 := Time.get_ticks_usec()
+	for i in 1000:
+		var both := Power.starters(rng); var mods := 0; var shots := 0
+		for h in 2:
+			var w := both[h]; var base := Mods.starter_potential(h == 1); var r := w.rate(); var sl := w.slots.filter(func(s): return s != ""); lo[h] = minf(lo[h], r[0]); hi[h] = maxf(hi[h], r[0]); builds[h][str(sl)] = true
+			if not Power.first_fair(h == 1, sl[-1], r) and not Power.first_fair(h == 1, sl[mini(1, sl.size() - 1)], r): off += 1
+			if w.pot.cap != base.cap or Mods.pot_type(w.pot) != base: off += 1
 			if w.pot == base: fell += 1
 			for a in ["delay", "rech", "mana", "regen", "spread"]: var g := Mods.pot_range(base, a); if w.pot[a] < g[0] - 0.001 or w.pot[a] > g[1] + 0.001: off += 1
-			for s in w.slots: if s != "": kinds[s] = kinds.get(s, 0) + 1; if Mods.get_mod(s).rar > 1 or Mods.get_mod(s).get("hidden", false): off += 1
-		print("starters ", "right" if right else "left", ": %d builds, %d-%d damage per second, %d fell back, %d us each  " % [builds.size(), lo, hi, fell, (Time.get_ticks_usec() - t1) / 400], kinds)
-		ok("starters are fair", off, 0); ok("starters differ", builds.size() > 30 and fell < 4, true); ok("every first shot turns up", Power.FIRST_SHOTS[int(right)].filter(func(s): return not kinds.has(s)), [])
+			for s in sl:
+				var m := Mods.get_mod(s); kinds[h][s] = kinds[h].get(s, 0) + 1; if m.rar > 1 or m.get("hidden", false): off += 1
+				if m.type == Mods.T.MOD: mods += 1
+				else: shots += 1
+			if Mods.get_mod(sl[-1]).type == Mods.T.MOD: off += 1      # a modifier with nothing after it does nothing
+		has["%d+%d" % [mods, shots]] = has.get("%d+%d" % [mods, shots], 0) + 1
+	print("starters: %d and %d builds, %d-%d and %d-%d damage per second, %d fell back, %d us each, modifiers+shots %s  %s" % [builds[0].size(), builds[1].size(), lo[0], hi[0], lo[1], hi[1], fell, (Time.get_ticks_usec() - t1) / 1000, has, kinds])
+	ok("starters are fair", off, 0); ok("starters differ", builds[0].size() > 60 and builds[1].size() > 30 and fell < 4, true)
+	ok("a new game has one or two modifiers and two or three shots", has.keys().filter(func(k): return not k in ["1+2", "1+3", "2+2", "2+3"]), [])
+	for h in 2: ok("every first shot turns up", Power.FIRST_SHOTS[h].filter(func(s): return not kinds[h].has(s)), [])
 
 func _spend(slots: Array, casts: int, o := {}, twin := []) -> Array:
 	## What comes out of so many casts by somebody who pays with charges, and the row afterwards.

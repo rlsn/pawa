@@ -6,6 +6,7 @@ signal toast_added(text: String, col: Color, icon: String, sub: String)
 signal lang_changed
 signal banner(title: String, sub: String, col: Color)
 signal hitmark(crit: bool)
+signal killmark(big: bool)
 signal touched(el: int)        # it took on an element or was pushed, but it was not hurt
 signal perk_offer(choices: Array)
 signal victory
@@ -164,7 +165,7 @@ func reset_profile() -> void:
 	gold = 0; inv = {}; pots = []; perks = []; owed = 0; luck = randi(); hearts = 0.0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; _regrow(); top = 0; moved = ""; run = {}; Floors.clear(); fog.clear()
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "dmg": 0.0}
-	var r := RandomNumberGenerator.new(); r.seed = randi(); powers = [Power.starter(false, r), Power.starter(true, r)]
+	var r := RandomNumberGenerator.new(); r.seed = randi(); powers = Power.starters(r)
 	finds = {}; _picked = false; _dummy = 0; kit = []; for p in powers: kit.append_array(p.slots)
 	for p in powers: for s in p.slots: if s != "": seen_mods[s] = true
 
@@ -860,7 +861,7 @@ func on_dot(a: Array) -> void:
 func on_kill(e: Enemy, by: int) -> void:
 	if by == Net.my_id:
 		if Floors.on("dry"): for p in powers: p.mana = minf(p.mana + p.pot.mana * 0.25, p.pot.mana)
-		stats.kills += 1; Sfx.play("kill", -9.0); if stats.kills >= 3 and _picked: did("kill")
+		stats.kills += 1; Feel.I.killed(e); if stats.kills >= 3 and _picked: did("kill")
 		if player: player.fx.killed(e)
 	if e.boss: _boss_dead(e)
 

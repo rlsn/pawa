@@ -4,7 +4,7 @@ extends Control
 
 var toasts: Array = []
 var ban := {}                  # boss banner
-var hit_t := 9.0; var crit_t := 9.0; var touch_t := 9.0; var touch_c := Color.WHITE
+var hit_t := 9.0; var crit_t := 9.0; var kill_t := 9.0; var kill_big := false; var touch_t := 9.0; var touch_c := Color.WHITE
 var hp_lag := 1.0; var boss_lag := 1.0
 var biome := -1; var biome_t := 9.0
 var vig: GradientTexture2D
@@ -26,6 +26,7 @@ func _ready() -> void:
 	Game.toast_added.connect(func(t, c, i, s): toasts.append({"t": 0.0, "s": t, "c": c, "i": i, "sub": s, "life": 6.5 if s != "" else 4.2}); if toasts.size() > 7: toasts.pop_front())
 	Game.banner.connect(func(t, s, c): ban = {"t": 0.0, "s": t, "sub": s, "c": c})
 	Game.touched.connect(func(el): touch_t = 0.0; touch_c = _elem(el); Sfx.play("magic", -26.0, 1.6))
+	Game.killmark.connect(func(big): kill_big = big or kill_big and kill_t < 0.34; kill_t = 0.0)
 	Game.hitmark.connect(func(c):      # a hundred hits in one picture are one mark and one sound
 		if hit_t == 0.0 and (not c or crit_t == 0.0): return
 		hit_t = 0.0; crit_t = 0.0 if c else crit_t; Sfx.play("crit" if c else "hit", -10.0 if c else -13.0, randf_range(0.9, 1.1)))
@@ -41,7 +42,7 @@ func _process(dt: float) -> void:
 	for t in toasts: t.t += dt
 	toasts = toasts.filter(func(t): return t.t < t.life)
 	if not ban.is_empty(): ban.t += dt; if ban.t > 4.8: ban = {}
-	sign_t += dt; hit_t += dt; crit_t += dt; touch_t += dt; biome_t += dt; step_t += dt; gold_pop = maxf(gold_pop - dt * 4.0, 0.0)
+	sign_t += dt; hit_t += dt; crit_t += dt; kill_t += dt; touch_t += dt; biome_t += dt; step_t += dt; gold_pop = maxf(gold_pop - dt * 4.0, 0.0)
 	var p := Game.player
 	hp_lag = lerpf(hp_lag, p.hp / p.max_hp, dt * 4.0)
 	if Game.boss: boss_lag = lerpf(boss_lag, Game.boss.hpf, dt * 3.0)
@@ -197,6 +198,9 @@ func _cross(S: Vector2, p: Player) -> void:
 	if crit or hit_t < 0.16:
 		var k := 1.0 - (crit_t / 0.28 if crit else hit_t / 0.16); var col := Kit.SUN if crit else Color.WHITE; var r := 9.0 + k * (8.0 if crit else 4.0)
 		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]: draw_line(c + d * r * 0.72, c + d * (r * 0.72 + 7), Color(col, k), 3.2, true)
+	if kill_t < 0.34:      # somebody fell: the same cross, bigger and red
+		var k := 1.0 - kill_t / 0.34; var r := (17.0 if kill_big else 11.0) + 9.0 * k * k; var w := 5.0 if kill_big else 3.8
+		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]: draw_line(c + d * (r * 0.72 - 1), c + d * (r * 0.72 + 11), Color(Kit.INK, 0.6 * k), w + 3.0, true); draw_line(c + d * r * 0.72, c + d * (r * 0.72 + 10), Color(Kit.HOT, minf(k * 1.6, 1.0)), w, true)
 	if touch_t < 0.25 and hit_t > 0.16: draw_arc(c, 15.0, 0, TAU, 28, Color(touch_c, 1.0 - touch_t / 0.25), 2.6, true)      # soaked, oiled or pushed, not hurt
 	if p.dodge_t > 0.0: draw_arc(c, 23.0, 0, TAU, 40, Color(Kit.ICE, 0.95), 3.0, true)      # nothing can hit you for as long as this is there
 	for i in 2:       # arcs hug the crosshair until the power is ready: while it recharges, or after a cast with a long delay
@@ -612,5 +616,5 @@ func _world_marks(cam: Camera3D, S: Vector2) -> void:
 		if cam.is_position_behind(n.p) or not (Game.settings.numbers or n.word): continue      # words explain what happened, they are not numbers
 		var t: float = n.t / n.life; var q := cam.unproject_position(n.p) + Vector2(n.dx * t, -46.0 * (1.0 - pow(1.0 - t, 3.0)) + 18.0 * t * t); var pop := 1.0 + 0.7 * pow(1.0 - minf(t * 5.0, 1.0), 2.0)
 		if q.x < -60.0 or q.y < -20.0 or q.x > S.x + 60.0 or q.y > S.y + 60.0: continue
-		var sz := int((34 if n.big else 22) * pop); if n.get("sz") != sz or n.get("was") != n.s: n["sz"] = sz; n["was"] = n.s; n["w"] = Kit.width(n.s, sz, "num")      # there can be seventy: measured only when it changes
+		var sz := int((34.0 if n.big else 21.0 + 9.0 * n.heft) * pop); if n.get("sz") != sz or n.get("was") != n.s: n["sz"] = sz; n["was"] = n.s; n["w"] = Kit.width(n.s, sz, "num")      # there can be seventy: measured only when it changes
 		Kit.text(self, q - Vector2(n.w * 0.5, 0), n.s, sz, Color(n.c, smoothstep(1.0, 0.6, t)), "num", 0, -1.0, 7)

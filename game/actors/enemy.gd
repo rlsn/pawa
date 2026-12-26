@@ -78,6 +78,9 @@ var ammo: Array = []           # what its patterns are made of
 var trick_t := 3.0; var plan := ""; var last_trick := ""; var dodge_t := 1.0
 var cue: Array = []            # [seconds left, Callable]: the rest of a pattern
 var restored := false          # has died once already, see Weather "backup"
+var poise_t := 0.0             # an elite or something big that was staggered up close stands firm for so long
+# how the last hit looks, see Feel: which way and how hard, since when, standing still for, and what is bent for it
+var blow := Vector3.ZERO; var blow_t := 9.0; var held := 0.0; var calm_t := 0.0; var stand := Vector3.ZERO; var off := Vector3.ZERO; var size0 := Vector3.ZERO; var bent := false
 
 ## How much more health things have, by level counted from 0, see Floors. Whatever hurts monsters but is not somebody's own shot (perks,
 ## barrels, burning oil, the weather) is multiplied by it as well, so it is worth the same everywhere.
@@ -169,7 +172,7 @@ func _process(dt: float) -> void:
 	visuals(dt)
 
 func visuals(dt: float) -> void:
-	var far := World.I.cam_pos.distance_to(global_position)
+	var far := World.I.cam_pos.distance_to(global_position); Feel.straighten(self)
 	rig.visible = far < 190.0
 	if not rig.visible: return
 	var mv := position - last_pos; last_pos = position
@@ -180,8 +183,8 @@ func visuals(dt: float) -> void:
 		dt = lazy; lazy = 0.0
 	rig.rotation.y = yaw
 	if Net.is_host and target != null: rig.position = smooth.at(position) - position
-	if frozen: fx_key = -1; rig.fx(maxf(flash, 0.0), Color(0.5, 0.9, 1.0, 0.8), Color(0.6, 0.85, 1.1)); return
-	rig.animate(dt, spd, grounded or flying, vel.y, 0.0, 0.0)
+	if frozen: fx_key = -1; rig.fx(maxf(flash, 0.0), Color(0.5, 0.9, 1.0, 0.8), Color(0.6, 0.85, 1.1)); Feel.bend(self, dt); return
+	rig.animate(dt if held <= 0.0 else 0.0, spd, grounded or flying, vel.y, 0.0, 0.0)
 	if winding: rig.atk = maxf(rig.atk, 0.55)
 	var a := aura
 	if winding: a = Color(rig.glow, 1.0 if fmod(Fx.I.now, 0.12) < 0.06 else 0.4)
@@ -191,6 +194,7 @@ func visuals(dt: float) -> void:
 	elif st & Mods.WET: a = Color(0.2, 0.5, 1.0, 0.5)
 	var key := int(flash * 8.0) | (int(a.a * 15.0) << 4) | (int(a.r * 7.0) << 8) | (st << 12)
 	if key != fx_key: fx_key = key; rig.fx(flash, a, Color(0.45, 0.4, 0.35) if st & Mods.OIL else Color.WHITE)
+	if far <= Feel.FAR: Feel.bend(self, dt)
 	if st & Mods.FIRE and randf() < 0.3: Fx.p(center() + Fx.rv() * rad * 0.7, Vector3(0, 2.5, 0), Color("ff9a3d"), 0.45, 0.3, 0.02, -2.0)
 	if st & Mods.TOX and randf() < 0.12: Fx.p(center() + Fx.rv() * rad * 0.7, Vector3(0, 1.4, 0), Color("a6ff4d"), 0.6, 0.12, 0.2, 0.0, 0.0, 0.3, 0.0, 2.0)
 
@@ -219,6 +223,15 @@ func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 	if el & Mods.ZAP and not boss: stun = maxf(stun, 0.18 if wet <= 0.0 else 0.5)
 	if target == null and Game.peer_node(from): target = Game.peer_node(from)
 	if hp <= 0.0: Enemies.I.kill(self, from)
+
+const STAGGER := 0.34          # seconds
+func stagger() -> void:
+	## A hit up close breaks off whatever it was about to do. The big ones shrug off the next few, and a boss does not care.
+	if boss or dead or is_dummy(): return
+	if elite >= 0 or def.ai == "tank":
+		if poise_t > 0.0: return
+		poise_t = 1.6
+	stun = maxf(stun, STAGGER); idle_t = maxf(idle_t, 0.4); wind = 0.0; winding = false; plan = ""; pounce = false; dash_w = 0.0; dash_go = 0.0; cue.clear()
 
 func freeze() -> void: if not boss and not dead: chill = 0.0; frz = 2.2; wind = 0.0; burn = 0.0
 
@@ -251,7 +264,7 @@ func _soak(wx: Dictionary, dt: float) -> void:
 	elif wx.has("dry"): wet = 0.0; if burn > 0.0: burn += dt * 0.5
 
 func host_tick(dt: float) -> void:
-	burn = maxf(burn - dt, 0.0); tox = maxf(tox - dt, 0.0); wet = maxf(wet - dt, 0.0); oil = maxf(oil - dt, 0.0); frz = maxf(frz - dt, 0.0); stun = maxf(stun - dt, 0.0)
+	burn = maxf(burn - dt, 0.0); tox = maxf(tox - dt, 0.0); wet = maxf(wet - dt, 0.0); oil = maxf(oil - dt, 0.0); frz = maxf(frz - dt, 0.0); stun = maxf(stun - dt, 0.0); poise_t = maxf(poise_t - dt, 0.0)
 	chill = maxf(chill - dt * 0.12, 0.0); var wx := Weather.I.at(position)
 	_soak(wx, dt)
 	_smoulder(dt)

@@ -980,24 +980,42 @@ func rate() -> Array:
 # ------------------------------------------------------------------ what you wake up with
 const FIRST_DPS := [40.0, 52.0]      # left, right: everybody starts about as strong
 const FIRST_OFF := 0.12
+const FIRST_CLOSE := 1.3             # a swing may hit this much harder than a shot: whoever has one stands where it hurts
 ## The left one always reaches far. The right one is slower and heavier, and may be for close up.
 const FIRST_SHOTS := [["spark", "nail", "card", "ball", "frost", "laser", "hubcap", "flare"], ["nade", "buck", "fire", "sign", "bowl", "bees", "slash", "bat", "pan", "chair", "lunge"]]
 const FIRST_MODS := ["dmg", "crit"]                                     # good with anything
 const FIRST_ELEMS := ["m_fire", "m_ice", "m_tox"]                       # only without an element of its own: water and ice put out a fire
 const FIRST_FLY := ["fast", "home", "bounce", "pierce", "big"]          # only with something that flies. Nothing that makes it miss
 
-static func starter(right: bool, rng: RandomNumberGenerator) -> Power:
-	## A small power nobody else has: its own potential, one kind of shot and perhaps something that changes it.
-	var i := int(right); var most := 2 if right else 3
+## How many modifiers and how many shots a new game has, both hands together: something to shoot with and something that
+## changes it, so that the very first look at the build page shows what a build is.
+const FIRST_HAS := {"mods": [1, 2], "shots": [2, 3]}
+
+static func starters(rng: RandomNumberGenerator) -> Array[Power]:
+	## The two powers of a new game. Which hand the modifiers go to is luck. An extra shot goes left: right has one heavy one.
+	for go in 8:
+		var m := [0, 0]; for k in rng.randi_range(FIRST_HAS.mods[0], FIRST_HAS.mods[1]): m[rng.randi() % 2] += 1
+		var l := starter(false, rng.randi_range(FIRST_HAS.shots[0], FIRST_HAS.shots[1]) - 1, m[0], rng); var r := starter(true, 1, m[1], rng) if l else null
+		if r: return [l, r]
+	return [Power.new(Mods.starter_potential(false), ["dmg", "spark"]), classic(true)]
+
+static func starter(right: bool, shots: int, mods: int, rng: RandomNumberGenerator) -> Power:
+	## A small power nobody else has: its own potential, one kind of shot and what changes it. Null if none is about as strong as it should be.
+	var i := int(right); if shots + mods > Mods.starter_potential(right).cap: return null
 	for shot_try in 12:
 		var s: String = FIRST_SHOTS[i][rng.randi() % FIRST_SHOTS[i].size()]; var m := Mods.get_mod(s); var flies: bool = m.kind != "laser" and not Mods.melee(m)
+		var more: Array = FIRST_MODS + (FIRST_FLY if flies else []) + (FIRST_ELEMS if m.e == 0 else [])
 		for fill in 24:
-			var sl := []; var more: Array = FIRST_MODS + (FIRST_FLY if flies else []) + (FIRST_ELEMS if m.e == 0 else [])
-			if rng.randf() < 0.5: sl.append(more[rng.randi() % more.size()])
-			for k in rng.randi_range(1, most - sl.size()): sl.append(s if k == 0 or right or rng.randf() < 0.65 else FIRST_SHOTS[0][rng.randi() % FIRST_SHOTS[0].size()])
+			var sl := []
+			while sl.size() < mods: var x: String = more[rng.randi() % more.size()]; if not sl.has(x): sl.append(x)
+			for k in shots: sl.append(s if k == 0 or right or rng.randf() < 0.65 else FIRST_SHOTS[0][rng.randi() % FIRST_SHOTS[0].size()])
 			var p := Power.new(Mods.roll_starter(rng, right), sl); var r := p.rate()
-			if absf(r[0] / FIRST_DPS[i] - 1.0) <= FIRST_OFF and r[1] >= 0.9: return p
-	return classic(right)
+			if first_fair(right, s, r): return p
+	return null
+
+static func first_fair(right: bool, shot: String, r: Array) -> bool:
+	var x: float = r[0] / FIRST_DPS[int(right)]
+	return r[1] >= 0.9 and x >= 1.0 - FIRST_OFF and x <= (1.0 + FIRST_OFF) * (FIRST_CLOSE if Mods.melee(Mods.get_mod(shot)) else 1.0)
 
 static func classic(right: bool) -> Power: return Power.new(Mods.starter_potential(right), ["nade"] if right else ["spark", "spark"])
 
