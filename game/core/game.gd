@@ -114,6 +114,10 @@ func _ready() -> void:
 	if OS.has_feature("web"): _ask_caps()
 	Net.on("drop", func(_f, a): spawn_drop(a[0], a[1], a[2], a[3] if a.size() > 3 else -1, a.size() > 4))
 	Net.on("lift", func(f, a): if f == Net.host_id or f == Net.my_id: _on_lift(a))
+	Net.on("fell", func(f, a): if (f == Net.host_id and _heard or f == Net.my_id) and not adrift: fall(int(a[0]), a[1]))
+	Net.on("again", func(f, _a): if (f == Net.host_id or f == Net.my_id) and playing and player.down: player.respawn())
+	Net.on("lives", func(f, a): if (f == Net.host_id or f == Net.my_id) and not adrift and playing and not practice and world != "" and not a.is_empty(): hear_run(a[0]); save())
+	Net.on("cheat", func(_f, _a): if Net.is_host and playing and not run.get("cheat", false): var r := Board.shared(); r.cheat = true; r.ok = false; Net.cast_all("lives", [r]))
 	Net.on("take", _on_take); Net.on("taken", _on_taken)
 	Net.on("toastx", func(_f, a): toast(Loc.f(a[0], a.slice(1)), Color("ff6fc8")))      # sent as keys, read in your own language
 	Net.on("look", _on_look)
@@ -168,7 +172,7 @@ func save() -> void:
 ## who joins, so your things wait for you whoever opens it again, and any save goes on alone or with friends.
 var worlds := Worlds.new()
 var record := 0                # the highest wave ever, in any world
-var run := {}                  # of the endless waves, see Board.begin
+var run := {}                  # what is true for everybody in it, see Board.begin
 var moved := ""                # an old save that goes on somewhere else, see Worlds._modern
 var world := ""                # the one you are in, or were in last
 var me_file := "user://me.json"
@@ -184,7 +188,7 @@ func open_world(id: String) -> void:
 	world = id; fresh = {}; _told = false; _swap(JSON.stringify(worlds.all[id].p)); asc = int(worlds.all[id].asc); worlds.all[id].p.erase("moved")
 
 func new_game(level := 0, id := "") -> void:
-	reset_profile(); asc = clampi(level, 0, Asc.TOP); if asc == Asc.TOP: run = Board.begin(1)
+	reset_profile(); asc = clampi(level, 0, Asc.TOP); run = Board.begin(1 if asc == Asc.TOP else 0)
 	fresh = {}; world = id if id != "" else Worlds.new_id(); _told = false
 
 func enter_room_world(id: String) -> bool:
@@ -206,7 +210,7 @@ func erase_world(id: String) -> void:
 
 func _state(saving := false) -> Dictionary:
 	## What everybody shares. Every clock is different, so times are ages. A save also has whatever lies around.
-	var d := {"wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": {}, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}
+	var d := {"wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "over": world == "", "tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": {}, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}
 	for id in poi.opened: d.opened[id] = World.I.gt - poi.opened[id]
 	if saving: d.map = _stamp(); d.items = drops.items.map(func(o): return [o.p, o.it, o.id])
 	return d
@@ -222,11 +226,19 @@ func begin_world() -> void:
 	swap = ""; bosses_down = my_bosses.duplicate(); Waves.I.forget(); if world == "": world = Worlds.new_id()
 	if moved != "": toast(Loc.t("Your build is in the endless waves now") if moved == "floors" else Loc.t("This run goes on at Ascension 9"), Color("ffd23f"), "skull", Loc.t("The floors above the map are gone. You start where the monsters are as strong as they were there.") if moved == "floors" else Loc.t("Ascension 10 is the endless waves now. Take the lift at the end to get there.")); moved = ""
 	if _told_tab != "": toast(_told_tab, Color("ff8a9a"), "door")      # said on the title, where it is easily missed
-	_host = -1; adrift = false; _wait = Net.online and not Net.is_host
+	_host = -1; adrift = false; _wait = Net.online and not Net.is_host; _heard = not _wait; _lost = 0.0; _hope = false
 	if _wait: _host = Net.host_id      # they will tell
 	else: _restore(); _waves()
 
-func _waves() -> void: if asc == Asc.TOP and not practice: Waves.I.start()
+func _waves() -> void:
+	if practice: return
+	if unlimited(): _say_lives()
+	if asc == Asc.TOP: Waves.I.start(); return
+	var old := run.is_empty(); if old: run = Board.begin(0)
+	if run.get("over", false): _fell.call_deferred()      # somebody closed the game to get out of it
+	elif unlimited(): return
+	elif stats.time < 1.0: toast(Loc.t("You have one life"), Color("ff5a5f"), "heart", Loc.t("When everybody is down, the run is over and its save is gone."))
+	elif old: toast(Loc.t("One life from now on"), Color("ff5a5f"), "skull", Loc.t("When everybody is down, the run is over and its save is gone."))
 
 func _restore() -> void:
 	## The world as this save remembers it.
@@ -235,6 +247,7 @@ func _restore() -> void:
 	if not Floors.fits(d.get("wave", [0, [], ""])) or (int(d.get("wave", [0])[0]) > 0) != Floors.endless(): return      # from before you took the lift
 	Waves.I.paid = int(d.get("paid", 0))
 	if d.get("map") != _stamp(): for k in ["props", "camps"]: d[k] = []
+	if d.get("map") != _stamp(): found = {}      # those numbers mean other places now
 	if d.get("map") != _stamp(): for k in ["opened", "shops"]: d[k] = {}
 	if not _sane([d]): return
 	_on_world(0, [d]); bosses_down.merge(my_bosses)      # it may come from a friend's older copy
@@ -342,16 +355,17 @@ var _held := [99.0, 99.0]      # since each power was last fired
 var _busy := 0.0               # seconds of holding the trigger without a break
 var _dry := [false, false]     # has it run out of mana since then
 var group: Array = []          # the five dummies standing together
+var lesson := {}               # the example from the guide being tried, see Guide
 
 func enter_practice() -> void:
-	poi.refund_all(); drops.bank(); save(); _keep = {"save": _pack(), "fresh": fresh.duplicate()}; practice = true; immortal = true; _hits = []; dps_now = 0.0; dps_best = 0.0; lab_reset()
+	poi.refund_all(); drops.bank(); save(); _keep = {"save": _pack(), "fresh": fresh.duplicate()}; practice = true; immortal = true; lesson = {}; _hits = []; dps_now = 0.0; dps_best = 0.0; lab_reset()
 	Mods.get_mod("spark"); inv = {}; pots = []; perks = []; owed = 0; fresh = {}; bosses_down = {}; gold = 0; asc = 0; Floors.clear()
 	for id in Mods.order: if not Mods.db[id].get("hidden", false): inv[id] = 1
 	for k in drinks: drinks[k] = 9
 
 func leave_practice() -> void:
 	if not practice: return
-	practice = false; for k in buff: buff[k] = 0.0
+	practice = false; lesson = {}; for k in buff: buff[k] = 0.0
 	_swap(_keep.save); fresh = _keep.fresh; save()
 
 func target(id: String) -> void:
@@ -366,11 +380,11 @@ func target(id: String) -> void:
 
 func clear_targets() -> void: Enemies.I.clear(); group = []; boss = null; boss_changed.emit()
 
-func target_group() -> void:
-	## Five dummies close together, placed the way the group number in the editor assumes.
+func target_group(n := Power.PACK.size(), away := Power.RANGE) -> void:
+	## Five dummies close together, placed the way the group number in the editor assumes. Or only the first few of them.
 	clear_targets(); lab_reset(); var f := player.aim_flat(); var r := f.cross(Vector3.UP).normalized()
-	for q in Power.PACK:
-		var p: Vector3 = player.global_position + f * (Power.RANGE + q.y) + r * q.x; p.y = World.I.height(p.x, p.z, p.y); group.append(Enemies.I.spawn("dummy", p, 0.0, -1, [""]))
+	for q in Power.PACK.slice(0, n):
+		var p: Vector3 = player.global_position + f * (away + q.y) + r * q.x; p.y = World.I.height(p.x, p.z, p.y); group.append(Enemies.I.spawn("dummy", p, 0.0, -1, [""]))
 	Fx.shell(group[0].center(), 4.0, Color.WHITE, 0.3)
 
 func lab_reset() -> void: _ends = []; _hits = []; dots = []; dot_now = 0.0; _busy = 0.0; _held = [99.0, 99.0]; _dry = [false, false]; dps_now = 0.0; dps_best = 0.0
@@ -606,6 +620,58 @@ func _charged(i: int, what := "mana") -> void:
 	powers[i].set_pot(powers[i].pot); touch(); save(); Sfx.play("pickup_rare", 0.0)
 	toast(Loc.f("{0} is stronger now", [Loc.pot(powers[i].pot.name)]), Color("ffd23f"), Icons.pot(powers[i].pot), OverUi.lesson(what))
 
+# ------------------------------------------------------------------ one life
+## At every difficulty: whoever goes down gets up when a friend helps. When nobody is left standing, the run is over and its save is gone.
+const LOST := 3.0              # seconds after the last one fell
+var _lost := 0.0
+var _hope := false             # you are down, and somebody else was not when we last looked
+var _heard := true             # we know the world we are in, because it is ours or its host told us
+func unlimited() -> bool: return practice or run.get("lives", false)
+func all_down() -> bool: return player != null and players().all(func(p): return p.down or borrowed() and p.pid == _host)
+
+func last_stand(dt: float) -> void:
+	if practice or world == "": return
+	if not all_down(): _lost = 0.0; _hope = player.down; return
+	if adrift or _hope and Net.retrying(): return      # we have lost touch, which says nothing about our friends
+	if not unlimited() and not borrowed() and not run.get("over", false): run["over"] = true; save()      # written down at once, so closing the game is no way out
+	_lost += dt; if _lost < LOST or not Net.is_host: return
+	_lost = 0.0
+	if not unlimited(): _fell()
+	elif Waves.I.on(): Waves.I.again()      # on the map everybody gets up by themselves, see Player._status
+
+func _fell() -> void:
+	if not borrowed(): Net.cast_all("fell", [Floors.wave, Board.shared()]); return
+	run.ok = false; run.erase("over")      # nobody loses a run that the sleeping host may still have. It does not count any more, or this would be a way to live forever
+	if Waves.I.on(): Waves.I.again()
+	else: Net.cast_all("again", [])
+
+func fall(w: int, r) -> void:
+	## Everybody was down: the run is over for all of us, and the save with it. w: the wave, 0 on the map.
+	if not playing or practice or world == "": return
+	hear_run(r); if Waves.I.on(): Waves.I.s.ph = "over"
+	jot("over", [w]); owed = 0; var card := Board.card(); var gone := world
+	if Floors.endless(): Board.I.fallen(w, card); Net.send_all("card", [card])
+	ui.show_fallen(w)
+	world = ""; worlds.erase(gone); save_me()      # from here on nothing is written any more
+
+func toggle_lives() -> void:
+	## -immortal: the run does not end any more. It is no run for the Pawaboard from then on, not even after turning it off again.
+	if practice or world == "" or not Net.is_host or borrowed(): return
+	var r := Board.shared(); r.lives = not r.lives; r.cheat = true; r.ok = false; Net.cast_all("lives", [r])
+
+func hear_run(r) -> void:
+	## What the host says about the run. Things won with unlimited lives make it one that does not count, whoever brings them along.
+	if not Board.sane(r): return
+	var mine: bool = run.get("cheat", false); var had := unlimited(); run.merge(r, true)
+	if unlimited() or not Net.is_host and not all_down(): run.erase("over")
+	if mine and not run.cheat: run.cheat = true; run.ok = false; Net.to_host("cheat", [])
+	if unlimited() != had: _say_lives()
+	elif run.cheat and not mine: toast(Loc.t("This run no longer counts for the Pawaboard"), Color("ff8a9a"), "skull", Loc.t("Somebody here has played it with unlimited lives."))
+
+func _say_lives() -> void:
+	if unlimited(): toast(Loc.t("Unlimited lives"), Color("ffd23f"), "heart", Loc.t("This run does not end when everybody is down, and does not count for the Pawaboard."))
+	else: toast(Loc.t("You have one life"), Color("ff5a5f"), "heart", Loc.t("When everybody is down, the run is over. It still does not count for the Pawaboard."))
+
 # ------------------------------------------------------------------ the lift, and the endless waves
 func room_world() -> String: return Net.world if Net.online and Net.world != "" else world
 func lift_open() -> bool: return playing and not practice and not Floors.endless() and bosses_down.has("algorithm")
@@ -616,16 +682,9 @@ func take_lift() -> void:
 
 func _on_lift(a: Array) -> void:
 	if not playing or practice or a.is_empty() or Floors.endless(): return
-	jot("lift", [int(a[0])]); poi.halt(); drops.bank(); asc = Asc.TOP; Floors.put([int(a[0]), [], ""]); top = maxi(int(a[0]) - 1, 1); my_bosses = {}; bosses_down = {}; won = false; run = Board.begin(int(a[0])); Waves.I.forget()
+	var was := run; jot("lift", [int(a[0])]); poi.halt(); drops.bank(); asc = Asc.TOP; Floors.put([int(a[0]), [], ""]); top = maxi(int(a[0]) - 1, 1); my_bosses = {}; bosses_down = {}; won = false; run = Board.begin(int(a[0])); Waves.I.forget()
+	for k in ["ok", "cheat", "lives"]: run[k] = was.get(k, run[k])
 	ui.over.visible = false; ui.close_all(); recompute(); changed.emit()
-
-func fall(w: int, r) -> void:
-	## Everybody was down in the endless waves: the run is over for all of us, and the save with it.
-	if not playing or practice: return
-	if Board.sane(r): run.merge(r, true)
-	jot("over", [w]); owed = 0; var card := Board.card(); var gone := world
-	Board.I.fallen(w, card); Net.send_all("card", [card]); ui.show_fallen(w)
-	world = ""; worlds.erase(gone); save_me()      # from here on nothing is written any more
 
 func gifted() -> void:      # Power Contract pays as it is signed
 	var rng := RandomNumberGenerator.new(); rng.randomize(); give(pack_pot(Floors.mature(rng, Mods.roll_type(rng, rng.randi() % Mods.POT_KINDS.size(), 4))))
@@ -633,7 +692,7 @@ func gifted() -> void:      # Power Contract pays as it is signed
 func keep_up(w: int) -> void:
 	## Every wave you see for the first time. Whoever joins friends further on gets enough to be of use there, not as much as they won on the way.
 	if w <= top or practice: return
-	var new := top == 0; var missed := w - 1 - top; top = w; if w > record: record = w; save_me()
+	var new := top == 0; var missed := w - 1 - top; top = w; if w > record and not run.get("cheat", false): record = w; save_me()
 	var rng := RandomNumberGenerator.new(); rng.randomize()
 	if new:      # there is no map to look around on first
 		owed += 1; gold += 150; give(pack_pot(Loot.pot_at_least(rng, 1.5, 1)), true); for i in 5: add_mod(Loot.at_least(rng, 1.0, 0, [Mods.T.MOD, Mods.T.PROJ, Mods.T.MULTI, Mods.T.MOD, -1][i]), 1, true)
@@ -898,6 +957,14 @@ static func _sane(a: Array) -> bool:
 
 func _on_world(_f: int, a: Array) -> void:
 	var d: Dictionary = a[0]
+	if _f != 0:      # not from a save
+		var knew := _heard; _heard = true
+		if not d.get("site") is Dictionary or d.site.is_empty():      # on the map. The waves see to it themselves
+			if d.get("over", false):      # it ended before we came, or while our line was dead
+				if knew: fall(0, d.get("run"))
+				else: ui.too_late()
+				return
+			hear_run(d.get("run"))
 	World.I.tod = d.tod
 	sigs = d.sigs; bosses_down = d.bosses        # play in the host's world; your own save keeps its own progress
 	World.I.apply_prop_sync(d.props)
@@ -936,7 +1003,7 @@ func _tabs(dt: float) -> void:
 func _process(dt: float) -> void:
 	if OS.has_feature("web"): _tabs(dt)
 	if not playing or player == null: return
-	stats.time += dt; _beat -= dt; fog.step(dt)
+	stats.time += dt; _beat -= dt; fog.step(dt); last_stand(dt)
 	if _beat <= 0.0: _beat = 60.0; Count.say("beat", {"m": "practice" if practice else ("coop" if Net.online else "solo")})
 	if practice: _measure(dt); player.god = immortal
 	for f in marks.keys():

@@ -522,7 +522,7 @@ func _process(dt: float) -> void:
 	sky_mat.set_shader_parameter("sun_dir", sd)
 	sky_mat.set_shader_parameter("top_col", top); sky_mat.set_shader_parameter("hor_col", hor); sky_mat.set_shader_parameter("sun_col", sc)
 	sky_mat.set_shader_parameter("cover", L.cover)
-	for q in ["stars", "bow", "moon", "glitch"]: sky_mat.set_shader_parameter(q, L[q])
+	for q in ["bow", "moon", "glitch"]: sky_mat.set_shader_parameter(q, L[q])
 	sky_mat.set_shader_parameter("gloom", smoothstep(0.35, 0.8, L.t) * 0.85); sky_mat.set_shader_parameter("flash", W.flash)
 	RenderingServer.global_shader_parameter_set("night", night)
 	RenderingServer.global_shader_parameter_set("wet", wetness)

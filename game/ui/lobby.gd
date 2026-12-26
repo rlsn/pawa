@@ -100,7 +100,7 @@ func draw(S: Vector2, k: float) -> void:
 func _levels(r: Rect2, k: float) -> void:
 	## Eleven stops, and what each one adds.
 	if from != "": level = int(Game.worlds.all[from].asc)
-	Kit.text(m, r.position + Vector2(0, 16), Loc.t("Ascension"), 20, Color(1, 1, 1, k), "head"); Kit.text(m, Vector2(r.end.x, r.position.y + 16), Loc.t("Stays the same for the whole run") if level < Asc.TOP else Loc.t("The monsters grow with every wave"), 14, Color(Kit.DIM, k), "body", 2)
+	Kit.text(m, r.position + Vector2(0, 16), Loc.t("Ascension"), 20, Color(1, 1, 1, k), "head"); Kit.text(m, Vector2(r.end.x, r.position.y + 16), Loc.t("One life, and the same level for the whole run") if level < Asc.TOP else Loc.t("One life, and the monsters grow with every wave"), 14, Color(Kit.DIM, k), "body", 2)
 	var g := 6.0; var w := (r.size.x - g * (LEVELS - 1)) / LEVELS
 	for i in LEVELS: m.pill("asc%d" % i, Rect2(r.position.x + i * (w + g), r.position.y + 28, w, 38), str(i), i == level, func(): if from == "": level = i, Asc.color(i))
 	var y := r.position.y + 80.0; var rh := minf((r.end.y - y) / Asc.TOP, 38.0)

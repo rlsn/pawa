@@ -95,7 +95,41 @@ else if (touch) {      // nothing is downloaded until they say so
   $('msg').textContent = ''; $('go').textContent = T[5].replace('{0}', Math.round(Object.values(CONFIG.fileSizes || {}).reduce((a, b) => a + b, 0) / 1e6) || '?'); $('go').hidden = false;
   $('go').onclick = () => { $('go').hidden = true; start(); };
 } else start();
-function start() { show(0, T[1]); new Engine(CONFIG).startGame({ onProgress: (c, t) => { if (t > 0) { const k = Math.min(c / t, 1); k < 1 ? show(k * LOADED, `${T[1]}  ${Math.round(k * LOADED * 100)}%`) : show(STARTED, T[2], 4); } } })
+// The engine compiles its shaders one after another and waits for each, which is most of a first visit. So the page compiles the same ones side
+// by side while the game is still downloading, in the canvas the engine is going to use, and hands it the finished programs when it asks for
+// them. tools/shaders.js writes the list down after every export. Anything that is not on it, or did not work, the engine compiles itself.
+async function warm() {
+  const c = $('canvas'), get = c.getContext; let late = false; c.getContext = function (...a) { late = true; return get.apply(this, a); };
+  const r = await fetch('shaders.json'); if (!r.ok) return;
+  const d = await r.json(); if (late) return;
+  const g = get.call(c, 'webgl2', d.attrs); if (!g?.getExtension('KHR_parallel_shader_compile')) return;      // without it they would only stand in line here instead
+  const text = d.texts.map(r => { const l = []; for (let i = 0; i < r.length; i += 2) for (let k = 0; k < r[i + 1]; k++) l.push(d.lines[r[i] + k]); return l.join('\n'); });
+  const known = new Map(text.map((t, i) => [t, i])), todo = new Map(d.progs.map(p => [p.join(), p])), ready = new Map(), num = window.pawaWarm = { all: todo.size, used: 0, own: 0 };
+  const gl = {}, src = new WeakMap(), parts = new WeakMap(), real = new WeakMap(), put = new WeakSet();      // put: shaders of the engine that were not compiled, because their program is ready
+  for (const k of ['createShader', 'createProgram', 'shaderSource', 'compileShader', 'getShaderParameter', 'attachShader', 'linkProgram', 'deleteShader', 'deleteProgram', 'getProgramParameter']) gl[k] = g[k].bind(g);
+  const some = () => {      // a few at a time, the page has a bar to move
+    for (const end = performance.now() + 8; todo.size && performance.now() < end;) {
+      const [k, p] = todo.entries().next().value, o = gl.createProgram(); todo.delete(k); if (!o) return;
+      p.forEach((i, n) => { const s = gl.createShader(n ? g.FRAGMENT_SHADER : g.VERTEX_SHADER); gl.shaderSource(s, text[i]); gl.compileShader(s); gl.attachShader(o, s); gl.deleteShader(s); });
+      gl.linkProgram(o); ready.set(k, o);
+    }
+    if (todo.size) setTimeout(some);
+  };
+  g.shaderSource = (s, t) => { src.set(s, known.get(t)); gl.shaderSource(s, t); };
+  g.compileShader = s => { src.get(s) === undefined ? gl.compileShader(s) : put.add(s); };
+  g.getShaderParameter = (s, q) => put.has(s) && q === g.COMPILE_STATUS || gl.getShaderParameter(s, q);
+  g.attachShader = (p, s) => { parts.set(p, [...parts.get(p) || [], s]); gl.attachShader(p, s); };
+  g.linkProgram = p => {
+    const l = parts.get(p) || [], i = l.map(s => src.get(s)), k = [i, [...i].reverse()].map(String).find(k => ready.has(k) || todo.has(k)), o = ready.get(k); ready.delete(k); todo.delete(k);
+    if (o && gl.getProgramParameter(o, g.LINK_STATUS)) { real.set(p, o); num.used++; return; }
+    for (const s of l) if (put.delete(s)) gl.compileShader(s);
+    gl.linkProgram(p); num.own++;
+  };
+  for (const k of ['getProgramParameter', 'getProgramInfoLog', 'getUniformLocation', 'getUniformBlockIndex', 'getActiveUniform', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getActiveUniforms', 'getUniformIndices', 'getUniform', 'getActiveAttrib', 'getAttribLocation', 'getFragDataLocation', 'getTransformFeedbackVarying', 'uniformBlockBinding', 'useProgram', 'validateProgram']) { const f = g[k].bind(g); g[k] = (p, ...a) => f(real.get(p) || p, ...a); }
+  g.deleteProgram = p => { if (real.has(p)) { gl.deleteProgram(real.get(p)); real.delete(p); } gl.deleteProgram(p); };
+  some();
+}
+function start() { show(0, T[1]); warm().catch(() => {}); new Engine(CONFIG).startGame({ args: window.PAWA_ARGS || [], onProgress: (c, t) => { if (t > 0) { const k = Math.min(c / t, 1); k < 1 ? show(k * LOADED, `${T[1]}  ${Math.round(k * LOADED * 100)}%`) : show(STARTED, T[2], 4); } } })
   .then(() => setTimeout(() => heard || done(), 5000), e => fail(e.message || String(e))); }      // a game that never reports must not stay hidden
 </script>
 </body>

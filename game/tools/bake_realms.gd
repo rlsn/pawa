@@ -106,7 +106,7 @@ func _cloud() -> void:
 	for k in 12:      # columns of the archive, each a stack of drawers
 		var a := k * TAU / 12; var p := A + Vector2.from_angle(a) * 63.0; at(p, -a); var h := rng.randf_range(7, 14)
 		part("box", Vector3(0, h * 0.5, 0), Vector3(2.6, h, 2.6), Color("eef1fb"), 0, 0, Vector3.ZERO, true); part("box", Vector3(0, h + 0.3, 0), Vector3(3.2, 0.6, 3.2), Color("c5cff0")); for q in int(h / 1.4): part("box", Vector3(-1.34, 0.9 + q * 1.4, 0), Vector3(0.08, 0.9, 1.9), Color("5cc8ff") if q % 3 else Color("ff8ac0"), K.NEON, 0.7)
-	for q in [[-122, 88, 1], [118, 90, 1], [-168, 6, 2], [152, -96, 2], [0, -196, 2], [104, -180, 1], [164, 6, 1]]: poi("chest", Vector2(q[0], q[1]) + Vector2(5, 3), {"k": q[2]})
+	for q in [[118, 90, 1], [0, -196, 2]]: poi("chest", Vector2(q[0], q[1]) + Vector2(5, 3), {"k": q[2]})
 	for q in [[-122, 88], [118, 90], [164, 6], [-112, -172], [0, -196], [152, -96]]: poi("camp", Vector2(q[0], q[1]))
 	poi("gacha", Vector2(-168, 14)); poi("pad", Vector2(0, 178), {"v": 40.0}); poi("pad", Vector2(-26, 66), {"v": 34.0}); poi("pad", Vector2(-150, -74), {"v": 38.0}); poi("pad", Vector2(-168, -8), {"v": 34.0})
 	for q in ISLES:
@@ -147,7 +147,7 @@ func _cave() -> void:
 		at(p, -a); var h := rng.randf_range(6, 12); part("box", Vector3(0, h * 0.5, 0), Vector3(1.6, h, 5.0), Color("4a4152"), 0, 0, Vector3.ZERO, true)
 		for q in int(h / 1.3): part("box", Vector3(-0.85, 0.9 + q * 1.3, 0), Vector3(0.12, 0.95, 4.5), [Color("d8c08a"), Color("b89a6a"), Color("ffb84a")][q % 3], K.NEON if q % 3 == 2 else 0, 0.6)
 	for q in [[0, 200], [156, -40]]: for k in 6: var a := k * TAU / 6 + 0.5; at(Vector2(q[0], q[1]) + Vector2.from_angle(a) * 21.0, -a); part("box", Vector3(0, 2.4, 0), Vector3(0.4, 4.8, 0.4), Color("6b4a33"), 0, 0, Vector3.ZERO, false); part("box", Vector3(-0.9, 4.5, 0), Vector3(2.0, 0.3, 0.3), Color("6b4a33")); part("box", Vector3(-1.7, 3.9, 0), Vector3(0.5, 0.7, 0.5), Color("ffd98a"), K.NEON, 1.0)
-	for q in [[-124, 66, 1], [114, 74, 2], [-156, -56, 1], [156, -40, 1], [-96, -198, 2], [-104, -190, 2], [112, -186, 2], [-16, 112, 1]]: poi("chest", Vector2(q[0], q[1]) + Vector2(9, 5), {"k": q[2]})
+	for q in [[-124, 66, 1], [112, -186, 2]]: poi("chest", Vector2(q[0], q[1]) + Vector2(9, 5), {"k": q[2]})
 	for q in [[-16, 112], [-124, 66], [114, 74], [-156, -56], [156, -40], [112, -186], [-96, -198]]: poi("camp", Vector2(q[0], q[1]))
 	poi("blood", Vector2(17, 189)); poi("gacha", Vector2(150, -52))
 	scatter("stalag", 90, 3.0, Vector2(0.7, 1.7)); scatter("rock", 40, 3.0, Vector2(0.7, 1.4)); scatter("barrel", 12, 3.0, Vector2(0.9, 1.1)); scatter("basalt", 14, 4.0, Vector2(0.6, 1.0), func(p): return p.distance_to(A) < 95.0)
@@ -176,7 +176,7 @@ func _deep() -> void:
 			at(c + Vector2(i * 6.5, j * 6.5), 0.0); part("box", Vector3(-2.6, 1.1, 0), Vector3(0.25, 2.6, 5.4), Color("7f95a8"), 0, 0, Vector3.ZERO, true); part("box", Vector3(0, 1.1, -2.6), Vector3(5.4, 2.6, 0.25), Color("8fa5b6"), 0, 0, Vector3.ZERO, true)
 			part("box", Vector3(-1.2, 0.9, -1.4), Vector3(2.2, 0.16, 1.2), Color("c9b48a")); part("box", Vector3(-1.2, 1.5, -1.6), Vector3(1.0, 0.8, 0.12), Color("5cf2ff") if (i + j) % 2 else Color("2a3a4a"), K.NEON if (i + j) % 2 else 0, 0.8)
 		lamps.append([c, Color(0.5, 0.9, 0.9), 14.0, 0.4])
-	for q in [[-92, 104, 1], [104, 84, 1], [-152, -36, 2], [150, -72, 2], [-96, -182, 2], [92, -190, 1], [66, 24, 1], [-56, 44, 1]]: poi("chest", Vector2(q[0], q[1]) + Vector2(7, 7), {"k": q[2]})
+	for q in [[104, 84, 1], [-96, -182, 2], [-56, 44, 1]]: poi("chest", Vector2(q[0], q[1]) + Vector2(7, 7), {"k": q[2]})
 	for q in [[-92, 104], [104, 84], [-152, -36], [150, -72], [-96, -182], [92, -190], [-60, 40]]: poi("camp", Vector2(q[0], q[1]))
 	poi("gacha", Vector2(130, 32))
 	scatter("coral", 90, 3.0, Vector2(0.7, 1.8), func(p): return VENTS.any(func(v): return p.distance_to(Vector2(v[0], v[1])) < 30.0) or rng.randf() < 0.25); scatter("kelp", 130, 3.0, Vector2(0.8, 1.7), func(p): return p.length() < 205.0); scatter("rock", 50, 3.0, Vector2(0.8, 1.8)); scatter("car", 12, 5.0, Vector2(1, 1)); scatter("server", 8, 4.0, Vector2(1, 1.2)); scatter("gem", 14, 3.0, Vector2(0.5, 1.0))

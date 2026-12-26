@@ -142,8 +142,9 @@ func kill(e: Enemy, by: int) -> void:
 	e.dead = true
 	var got := Loot.boss(rng, e.type, Floors.lv(Geo.arena(e.type).b), Game.sig_left(e.type) and rng.randf() < Loot.sig_chance) if e.boss else Loot.enemy(rng, e.def, e.level, e.elite, e.deck, dry)
 	if Game.practice: got = {"items": [], "gold": 0, "module": false}
-	var wx := Weather.I.at(e.global_position); var items: Array = got.items; var gold := int(got.gold * wx.get("gold", 1.0) * (1.0 if e.boss else EnemyDB.heft("gold", e.type, e.level, e.home))) * (2 if e.restored else 1)
-	if not e.boss: gold = ceili(gold * Floors.gold() * (1.5 if e.elite >= 0 and Floors.on("elite") else 1.0))
+	var wx := Weather.I.at(e.global_position); var items: Array = got.items; var pay: float = got.gold * wx.get("gold", 1.0) * (1.0 if e.boss else EnemyDB.heft("gold", e.type, e.level, e.home)) * (2.0 if e.restored else 1.0)
+	if not e.boss: pay *= Floors.gold() * (1.5 if e.elite >= 0 and Floors.on("elite") else 1.0)
+	var gold := Loot.whole(rng, pay)
 	if wx.has("restore") and not e.boss and not e.restored and e.def.ai != "bomb" and randf() < wx.restore: _restore(e)
 	if not e.boss: dry = 0.0 if got.module else dry + Loot.worth(e.def)
 	if e.def.get("split", false) and e.rig.k > 0.7 and e.level >= 0 and units.size() < 90:
@@ -305,10 +306,8 @@ func hot_camps() -> Dictionary:
 	return d
 
 func _camp_prize(c: Dictionary) -> void:
-	var its := []; var lv := level_at(c.p); var hot := hot_camps().has(c.id)
-	if hot: its = ["m:" + Floors.pick(rng, lv + 2.0), Game.pack_pot(Floors.core(rng, lv + 1.0))]
-	elif rng.randf() < 0.5: its = [Loot.drink(rng)]
-	Net.cast_all("drop", [c.p + Vector3.UP * 2.0, int(((40 if hot else 12) + 6 * Game.tier()) * Floors.more(Floors.n)), its, Game.loot_id()])
+	var p := Loot.camp(rng, level_at(c.p), hot_camps().has(c.id), Game.tier())
+	if p.gold > 0 or not p.items.is_empty(): Net.cast_all("drop", [c.p + Vector3.UP * 2.0, p.gold, p.items, Game.loot_id()])
 
 func _ceiling() -> void:
 	## Loose Ceiling: a tile comes down where you will be, but only while somebody is after you.

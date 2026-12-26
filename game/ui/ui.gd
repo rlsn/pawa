@@ -125,6 +125,7 @@ func practice(what: String, id: String, pot := {}) -> void:
 		"pot": Game.powers[0].set_pot(pot); Game.touch(); open_build()
 		"perk": if not id in Game.META_PERKS: Game.toggle_perk(id)
 		"wx": Weather.I.set_all(id); Game.target("thug")
+		"craft": Guide.set_up(id); if Game.lesson.get("edit", false): open_build()
 	if what == "perk": open_build(); build.filter = BuildUi.PERKS
 
 func open_look() -> void: var from := menu.mode; menu.visible = false; looks.open(from)
@@ -266,7 +267,7 @@ func show_victory() -> void:
 	close_all(false); Game.ui_open = true; over.victory(); _hold(pointer.size * Vector2(0.5, 0.6)); Sfx.play("victory", 2.0)
 
 func show_fallen(w: int) -> void:
-	## The end of the endless waves. Nothing else is open any more.
+	## The end of a run. Nothing else is open any more.
 	over.visible = false; close_all(false); chat.close(); Game.ui_open = true; over.fallen(w); _hold(pointer.size * Vector2(0.5, 0.75)); Sfx.play("down", 0.0)
 
 func too_late() -> void: _too_late.call_deferred()      # not in the middle of what the server says

@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.11.0
+
+**One life at every difficulty**
+- Ascension 0 to 9 work like Ascension 10 now: when everybody is down, the run is over and its save is gone. You no longer wake up at a station by yourself.
+- Friends can still pick you up, however long it takes. Alone, going down is the end, unless Life Insurance pays out.
+- Leaving is no way out: closing the game while everybody is down ends the run too. A lost connection does not, as long as somebody was still standing.
+- Worlds you already have go on with one life from now on.
+
+**-immortal**
+- Type `-immortal` in the chat for unlimited lives. On the map you get up by yourself again, and a lost wave starts over from town. The same command turns it off.
+- Such a run never goes on the Pawaboard and sets no record, not even after you turn it off or take the lift.
+- In a room only the host can do it, and it goes for everybody.
+
+**Far less loot**
+- Monsters drop a fifth of the coins, modules and potentials they did before 0.10.10. The coins of bosses and cleared camps are cut as far. Drinks are as common as before.
+- A boss no longer leaves two modules and a potential every time. Each of the three has a 30% chance, the signature module still 5%. Coins and the choice of a perk are sure.
+- There are 70% fewer lootboxes, on every map. Only some camps have one now.
+- The blood bank pays as much less, or standing there would earn more than fighting.
+- Worlds from before go on. Lootboxes you had opened may be somewhere else, and the map marks places again once you have seen them.
+
+**Star Shower is gone**
+- It no longer rains coins.
+
+**The first visit loads much faster**
+- Most of the wait before the title was the graphics card's programs being prepared one after another. The page now prepares them side by side while the game is still downloading. On our test computer the title came up after 7 seconds instead of 29. Chrome and Edge gain the most. Firefox cannot do this and loads as before.
+- The game no longer stutters in the first moments after you press Play.
+- The first random map after opening the game is ready about 10 seconds sooner.
+
+**A course on building powers**
+- The museum has a new stop: Crafting. 25 short lessons in four levels lead from the first row of modules to rows that copy themselves: modifiers, multicasts, mana, potentials, triggers, elements, close combat, crits, copies, conditions, and how to make a wait disappear.
+- Every lesson has examples with their real damage, most of them a weak row next to a better one. "Try it" puts you in the practice room with that row in your hands and the right targets in front of you, and says what to look out for. Leaving takes you back to the lesson.
+- One of them is broken on purpose. Repair it in the editor.
+
 ## 0.10.13
 
 **Desk Drones get out of the way**

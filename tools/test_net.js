@@ -101,7 +101,7 @@ const scenes = {
     await B.do('rejoin'); await B.do('back'); await agree('N1 back in through the pause menu', (a, b) => b.online && b.room === code && !b.host && ids(a, b), 8000); check('N1 and is told so', B.said.some(t => t.includes('Back in room ' + code)), B.said);
   },
   async spoils() {
-    // One of them dies to the boss of the cave and wakes up at the way in. Then the other beats it.
+    // One of them waits at the way in, far from the fight, while the other beats the boss of the cave.
     await Promise.all([A.do('cave', 0), B.do('cave', 0)]); await A.do('cave_boss'); await sleep(1500);
     const [had, off] = await B.do('cave', 1); check('B is far from the fight', off > 95, off); check('A beats the boss', await A.do('beat'));
     const [a, b] = await Promise.all([A.do('loot'), B.do('loot')]); const at = new Map(a[0].map(o => [o[0], o])); const far = Math.max(...b[0].map(o => at.has(o[0]) ? Math.hypot(o[1] - at.get(o[0])[1], o[2] - at.get(o[0])[2]) : 1e9));

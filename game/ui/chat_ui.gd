@@ -29,12 +29,15 @@ func send() -> void:
 	Net.cast_all("chat", [t])
 
 func command(t: String) -> bool:
-	## "-ping" and friends are for you alone and are never sent. "-_-" is not a command, it is a face.
+	## "-ping" and friends are never sent as chat, and all but -immortal are for you alone. "-_-" is not a command, it is a face.
 	var w := t.trim_prefix("-").to_lower(); if not t.begins_with("-") or w.is_empty() or not w.is_valid_ascii_identifier() or w.begins_with("_"): return false
 	match w:
 		"fps": Game.settings.fps = not Game.settings.fps; Game.save()
 		"ping" when not Net.online: note(Loc.t("You are playing alone, so there is no ping"))
 		"ping": Net.ponged.connect(func(): note(Loc.f("Ping: {0} ms to the room server", [Net.ping_ms])), CONNECT_ONE_SHOT); Net.ping()
+		"immortal" when Game.practice: note(Loc.t("No run ends in the practice room"))
+		"immortal" when not Net.is_host or Game.borrowed(): note(Loc.f("{0} chooses, because it is their room.", [Game.name_of(Game._host if Net.is_host else Net.host_id)]))
+		"immortal": Game.toggle_lives()
 		_: note(Loc.f("There is no {0} command. Try -ping or -fps", ["-" + w]))
 	return true
 

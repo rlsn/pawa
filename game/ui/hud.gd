@@ -212,9 +212,13 @@ func _down(S: Vector2, p: Player) -> void:
 	if pal:
 		Kit.text(self, c + Vector2(0, 28), Loc.f("{0} is helping you up", [pal.pname]), 20, Rescue.C, "bold", 1, S.x - 80, 6)
 		draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, PI * 1.5, 40, Color(1, 1, 1, 0.25), 5.0, true); draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, -PI * 0.5 + TAU * clampf(p.rig.helped, 0.01, 1.0), 40, Rescue.C, 7.0, true); return
-	Kit.text(self, c + Vector2(0, 28), Loc.f("A teammate can pick you up. {0} calls for help.", [Game.key_name("ping")]) if not Game.puppets.is_empty() else (Loc.t("Your coins and modules are safe") if not Floors.endless() else Loc.t("That was your one life.")), 20, Color.WHITE, "bold", 1, S.x - 80, 6)
-	if Floors.endless():
-		if not Game.players().all(func(q): return q.down): Kit.text(self, c + Vector2(0, 62), Loc.t("You get up when the others finish the wave. If they fall too, the run is over."), 18, Kit.SUN, "bold", 1, S.x - 80, 6)
+	var free := Game.unlimited(); var last := Game.all_down()
+	Kit.text(self, c + Vector2(0, 28), Loc.f("A teammate can pick you up. {0} calls for help.", [Game.key_name("ping")]) if not last else (Loc.t("Your coins and modules are safe") if free or Game.borrowed() else Loc.t("That was your one life.")), 20, Color.WHITE, "bold", 1, S.x - 80, 6)
+	if Floors.endless() or not free:
+		var say := ""
+		if Floors.endless() and free: say = Loc.t("The wave starts over in a moment.") if last else Loc.t("You get up when the others finish the wave. If they fall too, it starts over.")
+		elif not last: say = Loc.t("You get up when the others finish the wave. If they fall too, the run is over.") if Floors.endless() else Loc.t("If the others fall too, the run is over.")
+		if say != "": Kit.text(self, c + Vector2(0, 62), say, 18, Kit.SUN, "bold", 1, S.x - 80, 6)
 		return
 	draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, -PI * 0.5 + TAU * clampf(p.dead_t / p.dead_max, 0, 1), 32, Kit.SUN, 5.0, true); Kit.text(self, c + Vector2(0, 95), "%d" % ceili(p.dead_t), 26, Color.WHITE, "num", 1, 0.0, 6)
 
@@ -375,6 +379,13 @@ func _practice() -> void:
 	Kit.text(self, Vector2(196, y + 54), Kit.num(roundf(want)) if want >= 0.5 else "-", 30, Color.WHITE, "num", 0, 120); Kit.text(self, Vector2(196, y + 72), Loc.t("Predicted"), 13, Kit.DIM, "bold", 0, 124)
 	if why != "": Kit.wrap(self, Vector2(62, y + 92), why, 256, 14, Color("ffb02e"), "bold")
 	if dot != "": Kit.text(self, Vector2(62, y + h - 8), dot, 14, Color("ff9a3d"), "bold", 0, 256)
+	if not Game.lesson.is_empty(): _lesson(y + h + 8.0)
+
+func _lesson(y: float) -> void:
+	## The example from the guide: what to look out for.
+	var e: Dictionary = Game.lesson; var d := Loc.t(e.d); var h := 72.0 + Kit.wrap_h(d, 256, 15); Kit.plate(self, Rect2(36, y, 300, h), Kit.SUN); Kit.text(self, Vector2(62, y + 26), Loc.t(e.n), 18, Kit.SUN, "head", 0, 256)
+	var ky := y + 48.0 + Kit.wrap(self, Vector2(62, y + 48), d, 256, 15); var kw := Kit.key(self, Vector2(62, ky), Game.key_name("build")); Kit.text(self, Vector2(70 + kw, ky + 5), Loc.t("Close") if Game.ui.build.visible else Loc.t("Look at it in the editor"), 14, Kit.DIM, "bold", 0, 240 - kw)
+
 ## Why the measured number is off, by what Game.gap saw.
 const GAP := {"sky": "The weather changes what shots do. The prediction is for clear skies.", "range": "Your shots end before they reach the target. Go closer.", "miss": "Many shots miss.", "armor": "Real monsters dodge and wear armour. Dummies do not.", "apart": "Not every shot reaches all five.", "luck": "Chance: criticals and spread even out over time.",
 	"combo": "Wet or frozen targets take more. The prediction leaves that out.", "fresh": "Your mana is still full. It drops once the pool is empty.", "ground": "They stand in what you left on the ground for longer than the two seconds counted.", "near": "More than one target is being hit.", "gnome": "Gnomes take four seconds to fire everything they have. Give them time.", "cond": "Conditions came and went while you were firing."}

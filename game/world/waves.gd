@@ -9,7 +9,6 @@ const REST := 60.0             # seconds in town, less if everybody is ready
 const PAUSE := 7.0             # between two waves, to pick things up
 const AFTER := 11.0            # and after a boss, whose loot takes longer
 const HEAD := 2.4              # before the first monster turns up
-const LOST := 3.0              # everybody has been down for so long: that was it. There is one life
 const R := 40.0                # of a ring for one player
 const MARGIN := 7.0            # what a boss arena has around it
 const LAST := 4                # so few left: they are marked, and come to you if you cannot find them
@@ -21,7 +20,6 @@ var paid := 0                  # the highest wave that has paid its prize. Loadi
 var next_t := 0.0              # until the next group
 var calm := 0.0                # how long nobody has been left
 var stuck := 0.0               # how long the last few have been left alone
-var over := 0.0                # how long everybody has been down
 var rng := RandomNumberGenerator.new()
 var wall: MeshInstance3D
 var photo := Aerial.new()      # of the ring we are in
@@ -30,7 +28,6 @@ func _init() -> void: I = self
 func _ready() -> void:
 	rng.randomize(); process_mode = Node.PROCESS_MODE_PAUSABLE
 	Net.on("wave", func(f, a): if (f == Net.host_id or f == Net.my_id) and not Game.adrift: _on_wave(a))
-	Net.on("fell", func(f, a): if (f == Net.host_id or f == Net.my_id) and not Game.adrift and on() and s.ph != "over": s.ph = "over"; Game.fall(int(a[0]), a[1]))
 	Net.on("ready", func(f, _a): if Net.is_host and s.get("ph", "") == "rest": s.ready[f] = true; _tell())
 	wall = MeshInstance3D.new(); var m := CylinderMesh.new(); m.top_radius = 1.0; m.bottom_radius = 1.0; m.height = 1.0; m.radial_segments = 96; m.rings = 1; m.cap_top = false; m.cap_bottom = false; wall.mesh = m
 	var t := ShaderMaterial.new(); t.shader = load("res://shaders/ring.gdshader"); wall.material_override = t; wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; wall.visible = false; add_child(wall); add_child(photo)
@@ -49,7 +46,7 @@ func start() -> void:
 	if not Floors.endless() or Floors.rules.is_empty(): Floors.put(Floors.deal(Game.room_world(), maxi(Floors.wave, 1)))
 	paid = maxi(paid, Floors.first(Floors.wave) - 1); var r := Game.run
 	if r.is_empty(): r = Board.begin(Floors.wave); r.ok = false; Game.run = r; Game.toast(Loc.t("One life from now on"), Color("ff5a5f"), "skull", Loc.t("When everybody is down, this run is over. It began before that was so, and does not count for the Pawaboard."))
-	if r.get("over", false): _rest(Floors.wave); _fell.call_deferred(); return      # somebody closed the game to get out of it
+	if r.get("over", false): _rest(Floors.wave); Game._fell.call_deferred(); return      # somebody closed the game to get out of it
 	if not r.get("fight", 0): _rest(Floors.wave); return
 	var hp := clampf(float(r.get("hp", 1.0)), 0.05, 1.0); _fight(Floors.wave + int(r.fight) - 1); Game.player.hp = Game.player.max_hp * hp      # 1: in the middle of it, 2: between it and the next
 	Game.toast(Loc.f("Wave {0} starts again", [Floors.wave]) if int(r.fight) == 1 else Loc.f("Wave {0}", [Floors.wave]), Color("ffd23f"), "skull", Loc.t("You left in the middle of it. Your health is what it was."))
@@ -65,7 +62,7 @@ func _rest(w: int) -> void:
 func _fight(w: int) -> void:
 	if Floors.first(w) != Floors.first(Floors.wave): Floors.put(Floors.deal(Game.room_world(), w, Floors.rules))
 	Floors.put([w, Floors.rules, Floors.gift]); var boss := Floors.boss_of(w); var k := Game.players().size()
-	next_t = HEAD; calm = 0.0; stuck = 0.0; over = 0.0
+	next_t = HEAD; calm = 0.0; stuck = 0.0
 	if boss != "":
 		var a := Geo.arena(boss); _move({"ph": "fight", "b": a.b, "boss": boss, "c": World.I.stand(a), "r": a.r + MARGIN, "cast": [], "left": 1, "all": 1, "t": 0.0, "ready": {}}); return
 	var b := rng.randi() % Geo.MAIN; while b == s.get("b", -1): b = rng.randi() % Geo.MAIN
@@ -78,7 +75,7 @@ func take(a: Array) -> void:
 	## are gone, so a wave that was on begins again.
 	if not _sound(a) or int(a[1][0]) < Floors.wave: return      # we got further than that meanwhile
 	if a[0].ph == "over": _on_wave(a); return
-	if a.size() > 3 and Board.sane(a[3]): Game.run.merge(a[3], true)
+	if a.size() > 3: Game.hear_run(a[3])
 	var q := maxi(int(s.get("seq", 0)), int(a[0].seq)); s = a[0]; s.seq = q; paid = int(a[2]); Floors.put(a[1])
 	match s.ph:
 		"fight": _fight(Floors.wave)
@@ -98,9 +95,7 @@ func _won() -> void:
 	if w > paid and s.boss == "": var p := Loot.wave(rng, Floors.level(), Game.players().size()); Net.cast_all("drop", [c, p.gold, p.items, Game.loot_id()])
 	paid = maxi(paid, w)
 
-func _fell() -> void:
-	if Game.borrowed(): Game.run.ok = false; _rest(Floors.wave); return      # nobody loses a run that the sleeping host may still have. It does not count any more, or this would be a way to live forever
-	Net.cast_all("fell", [Floors.wave, Board.shared()])
+func again() -> void: _rest(Floors.wave)      # a lost wave starts over from town, when losing it was not the end
 
 func _move(d: Dictionary) -> void: d["seq"] = int(s.get("seq", 0)) + 1; s = d; _tell()
 func _tell() -> void: Net.cast_all("wave", [s.duplicate(true), Floors.state(), paid, Board.shared()])
@@ -111,10 +106,7 @@ func _physics_process(dt: float) -> void:
 	Game.run["t"] = float(Game.run.get("t", 0.0)) + dt
 	if not Net.is_host: s.t += dt if s.ph == "fight" else -dt; return
 	var pl := Game.players()
-	if pl.all(func(p): return p.down or Game.borrowed() and p.pid == Game._host):      # nothing saves you now, not even the last monster falling over
-		over += dt; if over > LOST: over = 0.0; _fell()
-		return
-	over = 0.0
+	if Game.all_down(): return      # nothing saves you now, not even the last monster falling over. See Game.last_stand
 	match s.ph:
 		"rest":
 			if Net.online or not Game.ui_open: s.t -= dt      # alone, take all the time you want over your powers
@@ -219,9 +211,9 @@ func _on_wave(a: Array) -> void:
 	if not _sound(a): return
 	if a[0].ph == "over":      # it ended before we came, or while our line was dead
 		if _was.is_empty(): Game.ui.too_late()
-		elif s.ph != "over": s.ph = "over"; Game.fall(int(a[1][0]), a[3] if a.size() > 3 else null)
+		else: Game.fall(int(a[1][0]), a[3] if a.size() > 3 else null)
 		return
-	if a.size() > 3 and Board.sane(a[3]): Game.run.merge(a[3], true)
+	if a.size() > 3: Game.hear_run(a[3])
 	s = a[0]; paid = int(a[2]); Floors.put(a[1]); Game.keep_up(Floors.wave)
 	var was := _was; var ph: String = was.get("ph", ""); _was = {"seq": int(s.seq), "ph": s.ph, "wave": Floors.wave}
 	if was.get("seq", -1) != int(s.seq): _arrive(int(was.get("wave", 0)))

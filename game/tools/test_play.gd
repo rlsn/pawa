@@ -253,7 +253,7 @@ func s_session() -> void:
 	var o := open_ground(); go(o.x, o.z); await ticks(4); P.hp = 40.0; P.max_hp = 100.0; var a := P.global_position; P.unstuck(); var moved := a.distance_to(P.global_position); check("S2 unstuck is a few steps (%.1f m) and no heal" % moved, moved < 14.0 and moved > 0.5 and P.hp <= 41.0)
 	a = P.global_position; P.unstuck(); check("S2 and not something to run on", a == P.global_position)
 	# down alone
-	Enemies.I.spawn("boss:oldgrowth", o + Vector3(0, 0, -30), 0); await ticks(3); Game.boss.intro = 0.0; Game.boss.arena = o; P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null, true); check("S2 you go down", P.down); await wait(4.4)
+	Game.run["lives"] = true; Enemies.I.spawn("boss:oldgrowth", o + Vector3(0, 0, -30), 0); await ticks(3); Game.boss.intro = 0.0; Game.boss.arena = o; P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null, true); check("S2 you go down", P.down); await wait(4.4)
 	check("S2 you are back within four seconds, the boss has gone home", not P.down and Game.boss == null)
 	# a chest somebody else opened first
 	var poi := Game.poi; P.god = true; var chest := {}
@@ -738,7 +738,7 @@ func s_manners() -> void:
 	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4); calm(); var m: MenuUi = Game.ui.menu; var said: Array = []
 	Game.toast_added.connect(func(t, _c, _i, s): said.append([t, s]))
 	var heard := func(part: String) -> bool: return said.any(func(q): return part in q[0] or part in q[1])
-	Game.gold = 1000; P._die(); check("#1 what you drop comes back by itself, and you are told", Game.gold == 700 and heard.call("They come back by themselves")); P.global_position = o + Vector3(300, 0, 0); P.dead_t = 99.0
+	Game.run["lives"] = true; Game.gold = 1000; P._die(); check("#1 what you drop comes back by itself, and you are told", Game.gold == 700 and heard.call("They come back by themselves")); P.global_position = o + Vector3(300, 0, 0); P.dead_t = 99.0
 	for q in Game.drops.coins: q.t = 91.0
 	await ticks(3); check("#1 and it does (%d)" % Game.gold, Game.gold == 1000); P._get_up(1.0); go(o.x, o.z)
 	said.clear(); Enemies.I.spawn("boss:hermit", o + Vector3(0, 0, -30), 0.0); var b: Boss = Enemies.I.boss; Game.my_bosses = {"hermit": true}; Game.bosses_down = {"hermit": true}; Enemies.I.kill(b, Net.my_id); await wait(3.4); check("#7 no second perk, and why", Game.owed == 0 and heard.call("already have the perk")); await wait(6.4); check("#2 the camp near it is announced", heard.call("got tougher and richer"))

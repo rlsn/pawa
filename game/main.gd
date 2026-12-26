@@ -27,6 +27,13 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--play="): add_child(load("res://tools/%s.gd" % a.trim_prefix("--play=")).new())
 	if args.has("--shots"): add_child(load("res://tools/shots.gd").new())
+	if args.has("--shaders"): _tour()
+
+func _tour() -> void:
+	## For tools/shaders.js, which listens to what gets compiled: every graphics setting, then the first seconds of a game.
+	for q in [1, 0, 2]: ui.apply_quality(q); for i in 6: await get_tree().process_frame
+	await start("solo", ""); await get_tree().create_timer(8.0).timeout; for i in 40: await get_tree().process_frame      # some things take a while to turn up
+	JavaScriptBridge.eval("window.pawaToured=true", true)
 
 func _dummies() -> void:
 	for p in World.I.data.poi: if p.t == "dummy" and Net.is_host: Enemies.I.spawn("dummy", p.p, 0.0, -1, [""])
@@ -61,12 +68,13 @@ func _ground(id: String, known: bool) -> String:
 func _rebuild(made: WorldData) -> void:
 	## Takes the world down and puts another one in its place. Only from the title.
 	var away := [Combat.I, Enemies.I, Weather.I, Game.drops, Fx.I]; for n in away: n.process_mode = Node.PROCESS_MODE_DISABLED
+	get_viewport().disable_3d = true      # half a world looks different, and would have its own shaders compiled behind the loading screen
 	Combat.I.clear(); Game.drops.clear(); Enemies.I.clear(); Game.poi.free(); Game.poi = null; World.I.free(); Game._map = 0
 	var w := World.new(); add_child(w); move_child(w, 1)
 	var p := func(f: float, t: String): await ui.progress(0.7 + f, t)
 	await w.setup(p, made); Enemies.I.settle(); await ui.progress(0.95, "Bribing the shopkeepers")
 	Game.poi = Pois.new(); add_child(Game.poi); for n in away: n.process_mode = Node.PROCESS_MODE_INHERIT
-	ui.apply_quality(int(Game.settings.quality)); await get_tree().physics_frame; roof = Vector3.ZERO; _hero(); _dummies()
+	ui.apply_quality(int(Game.settings.quality)); await get_tree().physics_frame; roof = Vector3.ZERO; _hero(); _dummies(); get_viewport().disable_3d = false
 
 func _joined() -> void:
 	var back := false
