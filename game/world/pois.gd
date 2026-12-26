@@ -316,7 +316,7 @@ func _process(dt: float) -> void:
 	if pal and pal.global_position.distance_to(c) < Rescue.REACH: near = {"rev": pal.pid, "text": Loc.f("Hold to pick up {0}", [pal.pname])}
 	if near.has("rev") and not Game.typing and pl._key("use") and not pl.down:
 		hold += dt
-		if hold > Rescue.T: hold = 0.0; Net.send_to(near.rev, "revive", [])
+		if hold > Rescue.T: hold = 0.0; Net.send_to(near.rev, "revive", []); pal.raise(); near = {}
 	else: hold = 0.0
 	pl.help_t = hold
 	if Net.is_host and fmod(clock, 5.0) < dt:

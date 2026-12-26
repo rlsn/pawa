@@ -45,10 +45,19 @@ func _keep() -> void: tl = tl.clamp(Vector2.ZERO, Vector2.ONE * (1.0 - 1.0 / zoo
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and e.pressed and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:      # beside the map it is about you
 		var f: float = e.factor if e.factor > 0.0 else 1.0; closer(pow(1.25 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 0.8, f), _uv(e.position) if area.has_point(e.position) else Vector2.INF); accept_event(); return
+	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_MIDDLE:
+		if e.pressed and area.has_point(e.position): Game.signal_at(_place(e.position), 16.0 * _wide() / (area.size.x * zoom))
+		accept_event(); return
 	if e is InputEventMagnifyGesture: closer(e.factor, _uv(e.position) if area.has_point(e.position) else Vector2.INF); accept_event(); return
 	if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT: drag = e.pressed and zoom > 1.0 and area.has_point(e.position) and not hots.any(func(a): return a[0].has_point(e.position) and a[2].is_valid())
 	elif e is InputEventMouseMotion and drag: tl -= (e.position - mouse) / (area.size.x * zoom); goal = zoom; _keep()
 	super(e)
+func _wide() -> float: return (Waves.I.photo.half if page == ARENA else Geo.RHALF if page > 0 else Geo.HALF) * 2.0      # metres across the whole map
+func _place(q: Vector2) -> Vector3:
+	## The spot in the world that is under this one of the map, on the ground or on the water.
+	var c: Vector2 = Waves.I.photo.c if page == ARENA else Geo.REALMS[page].c if page > 0 else Vector2.ZERO; var u := (_uv(q) - Vector2.ONE * 0.5) * _wide(); var p := c + (u.limit_length(Geo.DEEP_R - 2.0) if page == 3 else u)
+	if page == 0 or page == ARENA: return Vector3(p.x, maxf(World.I.ground(p.x, p.y), 0.0) + 1.0, p.y)
+	var y := World.I.realms.height(page, p.x, p.y) + 1.0; return Vector3(p.x, maxf(y, Geo.SKY_Y + 1.0) if page == 1 else minf(y, Geo.CAVE_Y - 1.0 if page == 2 else Geo.DIVE_Y - 1.0), p.y)
 func _unhandled_key_input(e: InputEvent) -> void:
 	if is_visible_in_tree() and e.pressed:
 		var by: float = {KEY_EQUAL: 1.4, KEY_KP_ADD: 1.4, KEY_PAGEUP: 1.4, KEY_MINUS: 1.0 / 1.4, KEY_KP_SUBTRACT: 1.0 / 1.4, KEY_PAGEDOWN: 1.0 / 1.4, KEY_HOME: 0.001}.get(e.physical_keycode, 0.0)
@@ -67,7 +76,7 @@ func _knobs() -> void:
 		var r := Rect2(x, y, 34, 34); var h := hot(k[0], r, closer.bind(k[2]) if k[3] else Callable()); Kit.box(self, r.grow(h * 2.0 if k[3] else 0.0), Color(1, 1, 1, 0.94 if k[3] else 0.45), Color(0, 0, 0, 0), 0, 8); var c := r.get_center(); draw_line(c - Vector2(8, 0), c + Vector2(8, 0), Kit.INK, 4.0); if k[1] == "+": draw_line(c - Vector2(0, 8), c + Vector2(0, 8), Kit.INK, 4.0)
 		y += 40.0
 	if zoom > 1.01: Kit.box(self, Rect2(x - 8, y, 50, 24), Color(Kit.INK, 0.85), Color(0, 0, 0, 0), 0, 7); Kit.text(self, Vector2(x + 17, y + 17), "x%.1f" % zoom, 15, Color.WHITE, "num", 1)
-func _foot(S: Vector2) -> void: Kit.keys(self, Vector2(S.x - 36, S.y - 44), [[Loc.t("Wheel"), Loc.t("Zoom")], ["LMB", Loc.t("Drag the map")], [Game.key_name("map"), Loc.t("Close")]], 1.0, 2)
+func _foot(S: Vector2) -> void: Kit.keys(self, Vector2(S.x - 36, S.y - 44), [[Loc.t("Wheel"), Loc.t("Zoom")], ["LMB", Loc.t("Drag the map")], ["MMB", Loc.t("Signal your team")], [Game.key_name("map"), Loc.t("Close")]], 1.0, 2)
 
 func close() -> void: visible = false
 
@@ -93,7 +102,6 @@ func _hidden(r: int) -> void:
 			"chest": if not Game.poi.opened.has(id) and (Game.found.has(str(id)) or Vector2(d.p.x - Game.player.global_position.x, d.p.z - Game.player.global_position.z).length() < Hud.NEARBY): glyph(self, q, "chest", 1.0)
 	var hot_c := Enemies.I.hot_camps()
 	for c in Enemies.I.camps: if (hot_c.has(c.id) or Game.found.has(str(c.id))) and Geo.where(c.p + Vector3.UP) == r: var q: Vector2 = w2.call(c.p); if _seen(q): glyph(self, q, "camp", 1.0)
-	if r == 3: for v in Realms.I.vents.filter(func(u): return _seen(w2.call(u)) and Game.fog.known(3, u.x, u.z)): var q: Vector2 = w2.call(v); draw_circle(q, 7, Color("8fe8ff", 0.35), true, -1, true); draw_circle(q, 4, Color("d8fbff"), true, -1, true)
 	for q in Game.puppets.values(): if Geo.where(q.global_position) == r: _mate(w2.call(q.global_position), q)
 	for f in Game.marks: if Geo.where(Game.marks[f].p) == r: _ping(w2.call(Game.marks[f].p))
 	_me(w2.call(Game.player.global_position))
@@ -142,8 +150,6 @@ func _world() -> void:
 	_clouds(0)
 	if not nxt.is_empty() and not travel:      # a suggestion, not an order
 		var p0: Vector2 = w2.call(here); var p1: Vector2 = w2.call(Vector3(nxt.p.x, 0, nxt.p.y)); for l in _cut(PackedVector2Array([p0, p1])): draw_dashed_line(l[0], l[-1], Color(Kit.INK, 0.8), 6.0, 13.0); draw_dashed_line(l[0], l[-1], Color.WHITE, 2.6, 13.0)
-	var g: Vector3 = Geo.REALMS[2].gate; var hole: Vector2 = w2.call(g)      # a hole of that size is hard to miss once you come near, whatever may be down there
-	if _seen(hole) and fog.known(0, g.x, g.z): var pr := maxf(Geo.PIT / (Geo.HALF * 2.0) * m * zoom, 7.0); draw_circle(hole, pr + 3.0, Color("ff8a3d"), true, -1, true); draw_circle(hole, pr, Color("120a10"), true, -1, true); hot("pit", Rect2(hole - Vector2.ONE * (pr + 3), Vector2.ONE * (pr + 3) * 2.0)); if hover == "pit": tip = {"p": hole, "t": Loc.t("Old mine"), "s": Loc.t("Out of order for years. It goes down a long way.")}
 	if not travel: tip = _places(w2, here, tip, near)
 	for id in Game.poi.nodes:
 		var d: Dictionary = Game.poi.nodes[id].d; var q: Vector2 = w2.call(d.p); if Geo.where(d.p) > 0 or not _seen(q): continue

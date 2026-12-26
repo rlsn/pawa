@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.11.13
+
+**The way into The Deep End**
+- A waterspout stands on the whirlpool now and reaches high into the sky, so you can see it from far away.
+- The whirlpool is right beside the beach of Costa Nada, on the classic map and on every new random one. Random maps you have saved stay as they are, with the whirlpool on the coast nearest to the beach.
+
+**Under water**
+- You no longer run out of air. The bubbles over the health bar are gone, and so are the marks of the springs on the map.
+- Office Flippers only make you swim 60% faster. Sparkling Water keeps its faster mana and bigger blasts.
+
+**Dash**
+- A dash takes twice as long to come back: about 4.4 seconds instead of 2.2. Whatever makes it faster does so by the same share as before.
+
+**Pay to Win**
+- It adds 7 damage for every 100 coins you have, and no longer spends any. With 1000 coins that is +70.
+
+**Getting a friend up**
+- One bar is enough. When it was full, a second one began and ran until the news had come back from your friend.
+
+**Power editor**
+- Your own card in the upper left shows your kills, deaths and all the damage you have dealt in this run. The cards of your friends show theirs. Burning and poison count, what a blow has left over when a monster falls does not.
+
+**World map**
+- Click a spot with the mouse wheel to signal it to your friends, like the signal key does where you look. On the marker of a boss it says you are ready for that one.
+- The old mine is no longer marked, neither here nor on the radar. You have to find it yourself.
+
+**Title screen**
+- A button under the version number opens this changelog.
+- One button changes the language, here and in the settings: every press is the next one.
+
 ## 0.11.12
 
 **What a potential always casts**

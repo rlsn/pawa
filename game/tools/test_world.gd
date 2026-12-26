@@ -35,7 +35,11 @@ func _stack(d: WorldData) -> void:
 		if h > -1.0 and p.distance_to(c3) < 200.0: land += 1      # the sea bed makes room, see Realms.carve
 	var b := d.boxes; for o in range(0, b.size(), 7): if maxf(absf(b[o] - c1.x), absf(b[o + 2] - c1.y)) < 240.0: top = maxf(top, b[o + 1] + b[o + 4] * 0.5)
 	var under: float = Array(rd.tops[0]).min() + Geo.REALMS[1].y; var roof: float = Array(rd.tops[1]).max() + Geo.REALMS[2].y; check("the islands hang free (%d m, the highest thing below is %d m)" % [under, top], top < under and under > 250.0)
-	check("the caves lie under everything (%d m, the ground above them comes down to %d m)" % [roof, low], roof < Geo.CAVE_Y and Geo.CAVE_Y < low); check("the hole in the sea is in the sea (%d points of land), and beside the caves" % land, land < 12 and absf(c2.x - c3.x) > Geo.RHALF + Geo.DEEP_R - 40.0 and Geo.REALMS[3].gate.length() < 1200.0)
+	check("the caves lie under everything (%d m, the ground above them comes down to %d m)" % [roof, low], roof < Geo.CAVE_Y and Geo.CAVE_Y < low); check("the hole in the sea is in the sea (%d points of land), and beside the caves" % land, land < 12 and maxf(absf(c2.x - c3.x), absf(c2.y - c3.y)) > Geo.RHALF + Geo.DEEP_R - 41.0 and Geo.REALMS[3].gate.length() < 1200.0)
+	var w := Vector2(Geo.REALMS[3].gate.x, Geo.REALMS[3].gate.z); var beach := 1e9; var dry := 1e9
+	for j in N: for i in N: if H[j * N + i] > 0.0: var q := w.distance_to(Vector2(i * 4.0 - Geo.HALF, j * 4.0 - Geo.HALF)); dry = minf(dry, q); beach = minf(beach, q) if d.biome[j * N + i] == Geo.B.ISLAND else beach
+	if Geo.beach_at_sea(): check("the whirlpool is right beside the beach (%d m), and all of it in the water (%d m)" % [beach, dry], beach < 90.0 and dry > 34.0)
+	else: print("  a map from before, with the beach at the lake: %d m from there to the whirlpool" % beach); check("  which is in the water all the same (%d m)" % dry, dry > 30.0)
 	var at := func(p: Vector2) -> int: return clampi(roundi((p.y + Geo.HALF) / 4.0), 0, N - 1) * N + clampi(roundi((p.x + Geo.HALF) / 4.0), 0, N - 1)
 	check("all of the pit is in The Crunch", range(24).all(func(k): var u := Vector2(g.x, g.z) + Vector2.from_angle(k * TAU / 24) * (Geo.PIT + 6.0); return d.biome[at.call(u)] == Geo.B.LAVA and H[at.call(u)] > Geo.LAVA_Y) and c2.distance_to(Vector2(g.x, g.z - 200.0)) < 0.1)
 

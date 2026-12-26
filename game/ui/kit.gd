@@ -163,10 +163,10 @@ static func bar(c: CanvasItem, r: Rect2, v: float, col: Color, skew := 6.0, back
 	if v > 0.001: slab(c, Rect2(r.position, Vector2(r.size.x * clampf(v, 0, 1), r.size.y)), col, skew)
 
 static func key(c: CanvasItem, p: Vector2, k: String, a := 1.0, size := 15) -> float:
-	## A keycap with its left-middle at p. "LMB" and "RMB" draw a mouse. Returns its width.
-	if k in ["LMB", "RMB"]:
+	## A keycap with its left-middle at p. "LMB", "RMB" and "MMB" draw a mouse. Returns its width.
+	if k in ["LMB", "RMB", "MMB"]:
 		var m := Rect2(p.x, p.y - 14, 20, 28); box(c, m, q(Color(1, 1, 1, 0.94 * a)), q(Color(INK, a)), 2, 10)
-		c.draw_rect(Rect2(p.x + (3 if k == "LMB" else 11), p.y - 11, 6.5, 10), Color(HOT, a)); return 20.0
+		c.draw_rect(Rect2(p.x + {"LMB": 3.0, "RMB": 11.0, "MMB": 6.75}[k], p.y - 11, 6.5, 10), Color(HOT, a)); return 20.0
 	var w := maxf(width(k, size, "num") + 16, 28.0)
 	box(c, Rect2(p.x, p.y - 13, w, 29), q(Color(0.62, 0.60, 0.74, a)), Color(0, 0, 0, 0), 0, 7); box(c, Rect2(p.x, p.y - 15, w, 27), q(Color(1, 1, 1, a)), Color(0, 0, 0, 0), 0, 7)
 	text(c, Vector2(p.x + w * 0.5, p.y + size * 0.36 - 1), k, size, Color(INK, a), "num", 1)
@@ -176,7 +176,7 @@ static func keys(c: CanvasItem, p: Vector2, list: Array, a := 1.0, align := 0, s
 	## [[key, ..., label], ...] in a row; the strip is centred on p when align is 1.
 	var total := 0.0
 	for it in list:
-		for i in it.size() - 1: total += (20.0 if it[i] in ["LMB", "RMB"] else maxf(width(it[i], 15, "num") + 16, 28.0)) + 5
+		for i in it.size() - 1: total += (20.0 if it[i] in ["LMB", "RMB", "MMB"] else maxf(width(it[i], 15, "num") + 16, 28.0)) + 5
 		total += width(it[-1], size, "bold") + 32
 	total -= 28
 	if align == 1: p.x -= total * 0.5
@@ -214,6 +214,13 @@ static func stats(c: CanvasItem, p: Vector2, list: Array, room: float, size := 1
 	for q in list: c.draw_texture_rect(Icons.tex("a_" + q[0]), Rect2(x, p.y - size * 0.36 - s * 0.5, s, s), false, Color(1, 1, 1, q[2].a)); var w := s + 4.0 + text(c, Vector2(x + s + 4.0, p.y), q[1], size, q[2], "num"); out.append(Rect2(x - 3, p.y - size - 5.0, w + 6, size + 12.0)); x += w + gap
 	return out
 
+static func short(v: float) -> String:
+	## Where there is little room: only the first three digits, with a letter from a thousand on. Cut off, not rounded, so 999,999 is not 1000K.
+	if absf(v) < 1e3: return str(int(v))
+	if absf(v) >= 1e15: return num(v)
+	var i := 0; while absf(v) >= 1000.0 and i < 4: v /= 1000.0; i += 1
+	var k := 0 if absf(v) >= 100.0 else (1 if absf(v) >= 10.0 else 2); var p := pow(10.0, k)
+	return ("%." + str(k) + "f") % (signf(v) * floorf(absf(v) * p + 1e-6) / p) + ["", "K", "M", "B", "T"][i]
 static func num(v: float) -> String:
 	## Every number that can grow large. A comma every three digits, and from a million on only the first three digits with a letter: nobody reads more.
 	if absf(v) < 1e6:

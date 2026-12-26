@@ -75,7 +75,18 @@ func _ready() -> void:
 	finish()
 
 func _realm(r: int, at := Vector3.INF, yaw := 0.0) -> void:
-	Realms.I.ensure(r); P.global_position = Realms.entry(r) if at == Vector3.INF else Realms.spot(r, at); P.velocity = Vector3.ZERO; P.yaw = yaw; P.pitch = -0.08; World.I.cam_pos = P.global_position; for i in 9: World.I.stream_props(P.global_position)
+	Realms.I.ensure(r); P.global_position = Realms.entry(r) if at == Vector3.INF else Realms.spot(r, at); P.velocity = Vector3.ZERO; P.yaw = yaw + (_seaward() if r == 3 else 0.0); P.pitch = -0.08; World.I.cam_pos = P.global_position; for i in 9: World.I.stream_props(P.global_position)
+
+func _seaward() -> float: return Geo.turns * PI * 0.5      # looking from the whirlpool at the middle of The Deep End
+func s_spout() -> void:
+	## The way into The Deep End: next to the beach, and a waterspout over it that you see from everywhere.
+	P.god = true; Enemies.I.paused = true; P.bot = {"x": 1}; World.I.tod = 0.42; var g: Vector3 = Geo.REALMS[3].gate; var t: Vector2 = Geo.town(Geo.B.ISLAND).p; var u := Vector2(g.x, g.z).normalized()
+	check("%d m from the town at the beach" % Vector2(g.x, g.z).distance_to(t), Vector2(g.x, g.z).distance_to(t) < 400.0); check("it is there", Realms.I.spout.visible and Realms.I.spout.position.y > 100.0)
+	P.set_physics_process(false)
+	for q in [Vector3(t.x, World.I.height(t.x, t.y) + 9.0, t.y), Vector3(g.x - u.x * 110.0, 9.0, g.z - u.y * 110.0), Vector3(0, World.I.height(0, 470) + 12.0, 470), Vector3(Geo.CITY.x, 90, Geo.CITY.y), Vector3(-300, 120, -500)]:
+		P.global_position = q; P.yaw = atan2(q.x - g.x, q.z - g.z); P.pitch = 0.22; World.I.cam_pos = q; World.I.stream_props(q); print("  from ", int(q.distance_to(g)), " m"); await wait(0.9); await snap()
+	P.pitch = 0.1; World.I.tod = 0.98; await wait(0.8); await snap(); World.I.tod = 0.42; Weather.I.set_all("fog"); await wait(6.0); await snap(); Weather.I.set_all("clear")
+	P.global_position = Vector3(g.x + 12.0, -1.0, g.z); P.pitch = 1.2; await wait(0.8); await snap(); P.set_physics_process(true); _realm(3); await wait(0.6); check("not to be seen from below", not Realms.I.spout.visible); await snap()
 
 func s_realmzoo() -> void:
 	## Everybody who lives in a hidden place, in a row, and then a fight with them.
@@ -102,7 +113,7 @@ func s_realmlook() -> void:
 				var u := Vector2.from_angle(k * TAU / 720.0) * want; var s := Realms.spot(2, Vector3(u.x, 0.2, 200.0 + u.y)); if World.I.realms.open(2, s.x, s.z) == 1 and Realms.inside(s) and Combat.I._ray(s + Vector3.UP * 2.0, Vector3(g.x, s.y + 6.0, g.z), 1).is_empty(): q = s; break
 			if q == Vector3.INF: print("  no view from ", want, " m"); continue
 			print("  ", int(Geo.pit(q.x, q.z)), " m from the pit"); P.global_position = q; P.yaw = atan2(q.x - g.x, q.z - g.z); P.pitch = 0.25; World.I.cam_pos = q; await wait(0.9); await snap()
-		P.set_physics_process(true); var c: Vector2 = Geo.REALMS[3].c; P.bot = {"x": 1}; P.global_position = Vector3(c.x, -4.5, c.y + 240.0); P.velocity = Vector3.ZERO; P.yaw = 0.0; P.pitch = 0.0; await wait(0.9); await snap(); print("  seen as ", Realms.I.here, " camera ", int(Vector2(World.I.cam_pos.x, World.I.cam_pos.z).distance_to(c)), " m out"); return
+		P.set_physics_process(true); var c: Vector2 = Geo.REALMS[3].c; P.bot = {"x": 1}; var rim := c + Geo.turn(Vector2(0, 240)); P.global_position = Vector3(rim.x, -4.5, rim.y); P.velocity = Vector3.ZERO; P.yaw = _seaward(); P.pitch = 0.0; await wait(0.9); await snap(); print("  seen as ", Realms.I.here, " camera ", int(Vector2(World.I.cam_pos.x, World.I.cam_pos.z).distance_to(c)), " m out"); return
 	if r == 0:
 		go(0, 300); P.global_position = Vector3(40, 14, 320); P.yaw = 0.15; P.pitch = 0.62; await wait(0.6); await snap(); var g: Vector3 = Geo.REALMS[3].gate; P.set_physics_process(false)
 		for q in [[g + Vector3(0, 26, 46), 0.0, -0.5], [Vector3(20, 60, 330), 0.1, 0.45], [Geo.REALMS[2].gate + Vector3(-150, 30, 90), -1.03, -0.1], [Geo.REALMS[2].gate + Vector3(0, 9, 32), 0.0, -0.2], [Geo.REALMS[2].gate + Vector3(-14, 24, 14), -PI / 4, -0.9], [Geo.REALMS[2].gate + Vector3(0, -30, -4), PI, 0.5], [Geo.REALMS[2].gate + Vector3(0, -90, 0), 0.0, 1.35], [Geo.REALMS[2].gate + Vector3(0, -112, -4), PI, 0.3]]: P.global_position = q[0]; P.velocity = Vector3.ZERO; P.yaw = q[1]; P.pitch = q[2]; await wait(1.1); await snap()
@@ -380,12 +391,12 @@ func s_realmways() -> void:
 				tries += 1; var q := Realms.spot(2, Vector3(R.randf_range(-230, 230), 0.1, R.randf_range(-230, 230))); if not Realms.inside(q) or World.I.roof(q.x, q.z, q.y) > 1e6: continue
 				n += 1; P.global_position = q; P.teleport(Vector3(q.x, World.I.roof(q.x, q.z, q.y) - 0.6, q.z), true); if not Realms.inside(P.global_position) or P.global_position.y + 1.8 > World.I.roof(q.x, q.z, q.y): bad += 1
 				P.global_position = q + Vector3(0, minf(R.randf_range(0, 6), World.I.roof(q.x, q.z, q.y) - q.y - 2.0), 0); var a := R.randf() * TAU; var b := P.fx.blink_to(Vector3(cos(a), 0, sin(a))); if b != Vector3.INF and not Realms.inside(b): out += 1
-			check("%d teleports into the ceiling stay below it (%d wrong)" % [n, bad], n > 200 and bad == 0); check("%d dashes through walls stay in the caves (%d wrong)" % [n, out], out == 0); _realm(3); Realms.I.air = 0.0; P._get_up(0.5); check("helped up with a breath of air", Realms.I.air >= 0.5)
+			check("%d teleports into the ceiling stay below it (%d wrong)" % [n, bad], n > 200 and bad == 0); check("%d dashes through walls stay in the caves (%d wrong)" % [n, out], out == 0);
 		5:
 			P.god = true; var g: Vector3 = Geo.REALMS[3].gate; P.global_position = Vector3(g.x + 24, -0.8, g.z); P.velocity = Vector3.ZERO; P.pitch = -0.1; World.I.stream_props(P.global_position); await wait(0.3); step_max = 0.0; for k in 8: await wait(0.4); print("  ", snappedf(Vector2(P.global_position.x - g.x, P.global_position.z - g.z).length(), 0.1), " swim ", P.swim, " v ", P.velocity.snapped(Vector3.ONE * 0.1)); await snap()
-			check("the whirlpool pulls you down", await _until(func(): return Geo.where(P.global_position) == 3 and P.global_position.y < -14.0, 12.0)); await wait(0.6); check("swimming down there", P.swim and P.dive); await snap(); P.yaw = 0.0; P.pitch = 0.9; await wait(0.3); await snap()
-			P.pitch = 0.0; P.bot = {KEY_W: true, "fwd": true}; await wait(1.6); P.pitch = 1.3; check("up is the surface", await _until(func(): return P.global_position.y > -1.8 and not P.dive, 12.0)); P.pitch = 0.0; P.bot = {"x": 1}; await wait(1.5); check("where you float (%.1f)" % P.global_position.y, P.swim and not P.dive and absf(P.global_position.y + 1.1) < 0.4 and Realms.I.air > 0.9 and step_max < 3.0); await snap()
-			P.pitch = -1.0; P.bot = {KEY_W: true, "fwd": true}; check("look down and swim, and you dive", await _until(func(): return P.global_position.y < -10.0, 6.0) and P.dive); P.bot = {"x": 1}; var c: Vector2 = Geo.REALMS[3].c; P.pitch = 0.0; P.yaw = PI; P.global_position = Vector3(c.x, -30, c.y - 200.0); P.yaw = 0.0; P.bot = {KEY_W: true, "fwd": true, "jump": true}; await wait(4.0); check("past the rim you come up (%s)" % P.global_position.snapped(Vector3.ONE), P.swim and Vector2(P.global_position.x, P.global_position.z).distance_to(c) < Geo.DEEP_R + 1.0); P.bot = {"x": 1}
+			check("the whirlpool pulls you down", await _until(func(): return Geo.where(P.global_position) == 3 and P.global_position.y < -14.0, 12.0)); await wait(0.6); check("swimming down there", P.swim and P.dive); await snap(); P.yaw = _seaward(); P.pitch = 0.9; await wait(0.3); await snap()
+			P.pitch = 0.0; P.bot = {KEY_W: true, "fwd": true}; await wait(1.6); P.pitch = 1.3; check("up is the surface", await _until(func(): return P.global_position.y > -1.8 and not P.dive, 12.0)); P.pitch = 0.0; P.bot = {"x": 1}; await wait(1.5); check("where you float (%.1f)" % P.global_position.y, P.swim and not P.dive and absf(P.global_position.y + 1.1) < 0.4 and step_max < 3.0); await snap()
+			P.pitch = -1.0; P.bot = {KEY_W: true, "fwd": true}; check("look down and swim, and you dive", await _until(func(): return P.global_position.y < -10.0, 6.0) and P.dive); P.bot = {"x": 1}; var c: Vector2 = Geo.REALMS[3].c; P.pitch = 0.0; var rim := c + Geo.turn(Vector2(0, -200)); P.global_position = Vector3(rim.x, -30, rim.y); P.yaw = _seaward(); P.bot = {KEY_W: true, "fwd": true, "jump": true}; await wait(4.0); check("past the rim you come up (%s)" % P.global_position.snapped(Vector3.ONE), P.swim and Vector2(P.global_position.x, P.global_position.z).distance_to(c) < Geo.DEEP_R + 1.0); P.bot = {"x": 1}
 			for k in 12:      # in and out of the disc on the surface, along the edge of the map: nobody is thrown about
 				var a := k * TAU / 12; var q := c + Vector2.from_angle(a) * (Geo.DEEP_R + 4.0); if World.I.ground(q.x, q.y) > -3.0: continue
 				P.global_position = Vector3(q.x, -1.0, q.y); P.velocity = Vector3.ZERO; await get_tree().physics_frame; var was := P.global_position; await wait(0.3); if was.distance_to(P.global_position) > 9.0: check("  thrown from %s to %s" % [was, P.global_position], false)
@@ -395,7 +406,7 @@ func s_realmways() -> void:
 			for k in 160: await wait(0.05); up = maxf(up, P.velocity.y); if P.is_on_floor() or P.swim: break
 			await wait(0.7); check("and land on the ground or in the lake at %s, nothing throws you back (%.1f m/s, %.1f m at once)" % [P.global_position.snapped(Vector3.ONE), up, step_max], (P.is_on_floor() or P.swim) and P.global_position.y < 60.0 and Geo.where(P.global_position) == 0 and up < 12.0 and step_max < 3.0); P.pitch = 0.6; await snap()
 		3:
-			P.god = false; _realm(3, Vector3(-60, 12, 70)); Realms.I.air = 0.05; P.hp = P.max_hp; await wait(5.5); check("out of air hurts (%.0f)" % P.hp, P.hp < P.max_hp - 3.0); await snap(); Realms.I.vent_near(Vector3.ZERO); var v: Vector3 = Realms.I.vents[0]; P.global_position = v + Vector3(0, 5, 0); P.velocity = Vector3.ZERO; var hp := P.hp; await wait(2.0); check("bubbles fill it (%.2f)" % Realms.I.air, Realms.I.air > 0.8 and P.hp >= hp)
+			P.god = false; _realm(3, Vector3(-60, 12, 70)); P.hp = P.max_hp; await wait(1.0); await snap(); _haste(8); await wait(90.0); _haste(1); check("a minute and a half under water costs nothing (%.0f HP, %.0f m deep)" % [P.hp, -P.global_position.y], P.dive and P.hp >= P.max_hp and not P.down); check("bubbles still rise from the bottom (%d places)" % Realms.I.vents.size(), not Realms.I.vents.is_empty())
 			Game.run["lives"] = true      # only then you wake up by yourself
 			for r in [1, 2, 3]:
 				_realm(r, Vector3.INF); await wait(0.5); P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.6); check("%d: down" % r, P.down); await _until(func(): return not P.down, 25.0); await wait(0.8); check("%d: back up, in realm %d at %s" % [r, Geo.where(P.global_position), P.global_position.snapped(Vector3.ONE)], not P.down and Geo.where(P.global_position) == r)
@@ -420,7 +431,7 @@ func _borders() -> void:
 	P.global_position = Vector3(g.x - 8.0, g.y - 6.0, g.z); var hill := Vector3(g.x + 36.0, World.I.ground(g.x + 36.0, g.z) + 9.0, g.z); P.teleport(hill, true); check("but a bolt shot out of its mouth takes you along", P.global_position.distance_to(hill) < 1.0)
 	go(g.x + Geo.PIT + 4.0, g.z); await wait(0.3); var foot := Realms.spot(2, Vector3(0, 0.2, 190)); var m := Enemies.I.spawn("mole", foot, 5.0); m.target = P; for k in 30: m.blink_t = 0.0; m._blink(0.1, 5.0)
 	check("a mole does not blink up to you", Geo.where(m.position) == 2); Enemies.I.despawn(m)
-	var a3 := Geo.hidden(3); var mid := Vector3(a3.p.x, 0, a3.p.y - 20.0); check("the sea floor is where it is past the edge of the map too (%.0f m)" % World.I.height(mid.x, mid.z, -40.0), World.I.height(mid.x, mid.z, -40.0) < -60.0)
+	var a3 := Geo.hidden(3); var off: Vector2 = a3.p + Geo.turn(Vector2(0, -20)); var mid := Vector3(off.x, 0, off.y); check("the sea floor is where it is past the edge of the map too (%.0f m)" % World.I.height(mid.x, mid.z, -40.0), World.I.height(mid.x, mid.z, -40.0) < -60.0)
 	P.global_position = Vector3(mid.x, -60.0, mid.z); P.velocity = Vector3.ZERO; P.pitch = 0.0; await wait(1.0); check("  and you can swim down there (%.0f m)" % P.global_position.y, P.dive and P.global_position.y < -55.0)
 	var bad := 0; var dn := 0; Enemies.I.clear()      # fish hunt a swimmer who leaves over the rim, on every side
 	for k in 12:
@@ -465,7 +476,7 @@ func s_fog() -> void:
 	check("a new world is unknown", _share(0) == 0.0 and not F.old); var t := Geo.TOWNS[0].p as Vector2; go(t.x, t.y); await wait(0.6); check("but not where you stand (%.1f%%)" % (_share(0) * 100.0), F.known(0, t.x, t.y) and F.known(0, t.x + 140.0, t.y) and not F.known(0, t.x, t.y - 200.0) and _share(0) < 0.03)
 	Game.ui.open_map(false); await wait(0.6); await snap(); var ids := func(c: String) -> Array: return m.hots.map(func(h): return h[1]).filter(func(k): return k.begins_with(c) and k.substr(1).is_valid_int() if c in ["t", "s"] else k.begins_with(c))
 	check("the map keeps quiet: stations %d, shops %d, names %d" % [ids.call("t").size(), ids.call("s").size(), ids.call("bio").size()], ids.call("t").size() in [1, 2] and ids.call("s").size() == 1 and ids.call("bio").size() == 1); var bosses: Array = Geo.ARENAS.map(func(a): return "b" + a.boss)
-	check("only the next boss is on it", m.hots.filter(func(h): return h[1] in bosses).size() == 1 and m._hit("bhoa").size() > 0 and m._hit("pit").is_empty()); Game.ui.close_all()
+	check("only the next boss is on it", m.hots.filter(func(h): return h[1] in bosses).size() == 1 and m._hit("bhoa").size() > 0); Game.ui.close_all()
 	var a: Dictionary = Geo.ARENAS[2]; go(a.p.x, a.p.y); await wait(0.6); Game.ui.open_map(false); await wait(0.5); await snap(); check("once you were at one, it stays", m.hots.filter(func(h): return h[1] in bosses).size() == 2); Game.ui.close_all()
 	var o := Geo.ARENAS[7].p as Vector2; var low: float = _share(0); P.global_position = Vector3(-300, 255, 300); await wait(0.6); check("from high up you see further (%.1f%% more)" % ((_share(0) - low) * 100.0), F.known(0, -300, 300 + 280)); P.velocity = Vector3.ZERO
 	_realm(2); await wait(0.6); var here := P.global_position; check("a hidden place has its own", F.known(2, here.x, here.z) and _share(2) < 0.2 and _share(3) == 0.0); Game.ui.open_map(false); await wait(0.6); await snap(); Game.ui.close_all(); await wait(0.2); await snap(); go(t.x, t.y)
@@ -475,24 +486,26 @@ func s_fog() -> void:
 	check("nonsense is not", _share(0) == was); F.unpack(null); check("a save from before the fog", F.old); var c: Dictionary = Enemies.I.camps.filter(func(q): return Geo.where(q.p + Vector3.UP) == 0)[-1]; Game.found = {str(c.id): 1}; Game.stations = {Geo.TOWNS[4].n: true}; Game.bosses_down = {"burnrate": true, "legacy": true}; F.merge(F.pages()); check("  what it remembers goes to friends right away", not F.old and F.known(0, c.p.x, c.p.z)); await wait(0.6)
 	var br := Geo.arena("burnrate").p as Vector2; var t4 := Geo.TOWNS[4].p as Vector2; check("  knows the places where you found something", not F.old and F.known(0, c.p.x, c.p.z) and F.known(0, t4.x, t4.y) and F.known(0, br.x, br.y) and not F.known(0, o.x, o.y)); var hc := Enemies.I.hot_camps(); Game.ui.open_map(false); await wait(0.6); await snap(); check("the camp that got tougher is on it, fog or not", hc.size() == 2 and m._hit("f" + str(hc.find_key("burnrate"))).size() > 0); Game.ui.close_all()
 	us = Time.get_ticks_usec(); for i in 20: F.clear(); F.reveal(0, 0, 0, 300.0)
-	print("  the widest look around takes %.2f ms" % ((Time.get_ticks_usec() - us) / 20000.0)); F.reveal(0, 0, 0, 4000.0); check("and in the end you know it all", _share(0) == 1.0); Game.bosses_down = {}; Game.ui.open_map(false); await wait(0.6); await snap(); check("  with everything on the map", m.hots.filter(func(h): return h[1] in bosses).size() == Geo.ARENAS.size() and m._hit("pit").size() > 0 and ids.call("bio").size() == Geo.MAIN); Game.ui.close_all()
+	print("  the widest look around takes %.2f ms" % ((Time.get_ticks_usec() - us) / 20000.0)); F.reveal(0, 0, 0, 4000.0); check("and in the end you know it all", _share(0) == 1.0); Game.bosses_down = {}; Game.ui.open_map(false); await wait(0.6); await snap(); check("  with everything on the map", m.hots.filter(func(h): return h[1] in bosses).size() == Geo.ARENAS.size() and ids.call("bio").size() == Geo.MAIN); Game.ui.close_all()
 
 func s_mapzoom() -> void:
 	## The map page: wheel, buttons, keys and dragging, on the world map and on the one of a hidden place.
 	Enemies.I.paused = true; P.god = true; var g: Vector3 = Geo.REALMS[2].gate; go(g.x - 24.0, g.z); await wait(0.5); await snap(); for i in 40: Game.found[str(Game.poi.nodes.keys()[i * 3])] = true
-	Game.ui.open_map(false); var m: MapUi = Game.ui.map; await wait(0.5); await snap(); check("the whole map first", m.zoom == 1.0 and m._hit("pit").size() > 0)
+	Game.ui.open_map(false); var m: MapUi = Game.ui.map; await wait(0.5); await snap(); check("the whole map first", m.zoom == 1.0)
 	var found := func() -> int: return m.hots.filter(func(h): return h[1].left(1) == "f" or h[1].left(1) == "s").size()
 	check("from afar without what you have found", found.call() == 0 and m._hit("k:chest").size() > 0); m._press(m._hit("k:chest")); await wait(0.3); check("  until you ask for it (%d)" % found.call(), found.call() > 0 and Game.settings.map == ["chest"]); m._press(m._hit("k:chest")); m.hover = ""; m.mouse = Vector2(-9, -9); await wait(0.3); check("  and gone again", found.call() == 0 and Game.settings.map.is_empty())
 	var ev := func(b: int, at: Vector2, down := true) -> void: var e := InputEventMouseButton.new(); e.button_index = b; e.pressed = down; e.position = at; e.factor = 1.0; m._gui_input(e)
 	var at: Vector2 = m._on(m._here()) + Vector2(60, -40); var uv := m._uv(at); for i in 5: ev.call(MOUSE_BUTTON_WHEEL_UP, at); await wait(0.05)
-	await wait(0.6); check("the wheel makes it bigger (x%.2f), and what is under the pointer stays there (%.1f px off)" % [m.zoom, m._on(uv).distance_to(at)], m.zoom > 2.5 and m._on(uv).distance_to(at) < 3.0); await snap(); m.mouse = m._hit("pit")[0].get_center(); m.kb = false; await wait(0.2); await snap()
+	await wait(0.6); check("the wheel makes it bigger (x%.2f), and what is under the pointer stays there (%.1f px off)" % [m.zoom, m._on(uv).distance_to(at)], m.zoom > 2.5 and m._on(uv).distance_to(at) < 3.0); await snap(); m.kb = false; await wait(0.2)
+	Game.marks.clear(); Game._mark_t = -9.0; var want := m._place(at); ev.call(MOUSE_BUTTON_MIDDLE, at); ev.call(MOUSE_BUTTON_MIDDLE, at, false); var mk: Dictionary = Game.marks.get(Net.my_id, {}); check("the wheel button signals from the map (%s)" % [want.round()], not mk.is_empty() and mk.k in ["here", "boss"] and Vector2(mk.p.x - want.x, mk.p.z - want.z).length() < 40.0 and m._on((Vector2(want.x, want.z) / Geo.HALF + Vector2.ONE) * 0.5).distance_to(at) < 1.0); await snap()
+	Game.marks.clear(); ev.call(MOUSE_BUTTON_MIDDLE, at); check("  not twice at once", Game.marks.is_empty()); Game._mark_t = -9.0; ev.call(MOUSE_BUTTON_MIDDLE, m.area.position - Vector2(20, 20)); check("  nor beside the map", Game.marks.is_empty())
 	check("nothing lies outside the map", m.hots.all(func(h): return h[1].left(2) in ["pk", "bi", "k:"] or h[1].left(1) == "r" or m.area.grow(40.0).intersects(h[0])))
 	var mv := func(to: Vector2) -> void: var e := InputEventMouseMotion.new(); e.position = to; m._gui_input(e); m.mouse = to
 	var free := m.area.position + Vector2(90, 300); m.mouse = free; var was := m.tl; ev.call(MOUSE_BUTTON_LEFT, free); mv.call(free + Vector2(-70, 30)); check("dragging moves it", m.tl.distance_to(was + Vector2(70, -30) / (m.area.size.x * m.zoom)) < 0.001); ev.call(MOUSE_BUTTON_LEFT, free, false); mv.call(free); check("  until you let go", m.tl.distance_to(was + Vector2(70, -30) / (m.area.size.x * m.zoom)) < 0.001)
 	for i in 30: ev.call(MOUSE_BUTTON_WHEEL_UP, m.area.position + Vector2(5, 5))
 	await wait(0.8); check("there is an end to it (x%.1f)" % m.zoom, absf(m.zoom - MapUi.MOST) < 0.01 and m.tl.x >= 0.0 and m.tl.y >= 0.0); await snap(); for i in 30: ev.call(MOUSE_BUTTON_WHEEL_DOWN, m.area.end - Vector2(5, 5))
 	await wait(0.8); ev.call(MOUSE_BUTTON_WHEEL_UP, Vector2(m.area.end.x + 60, 400)); await wait(0.5); check("beside the map the wheel is about you", m.zoom > 1.2 and m._seen(m._on(m._here()))); ev.call(MOUSE_BUTTON_WHEEL_DOWN, Vector2(m.area.end.x + 60, 400)); await wait(0.8); check("and back to the whole map", m.zoom == 1.0 and m.tl.length() < 0.001); m._press(m._hit("zin")); await wait(0.5); check("the button, around you", m.zoom > 1.4 and m._seen(m._on(m._here()))); var k := InputEventKey.new(); k.pressed = true; k.physical_keycode = KEY_EQUAL; m._unhandled_key_input(k); await wait(0.5); check("the key", m.zoom > 2.0); Game.ui.close_all()
-	for r in [1, 2, 3]: _realm(r); await wait(0.5); Game.ui.open_map(false); await wait(0.3); check("a page of its own in %s, whole" % Geo.BIOME_NAME[Geo.REALMS[r].b], m.zoom == 1.0 and m.page == r); m.closer(2.5); await wait(0.6); check("  bigger there too", m.zoom > 2.4); await snap(); Game.ui.close_all()
+	for r in [1, 2, 3]: _realm(r); await wait(0.5); Game.ui.open_map(false); await wait(0.3); check("a page of its own in %s, whole" % Geo.BIOME_NAME[Geo.REALMS[r].b], m.zoom == 1.0 and m.page == r); Game.marks.clear(); Game._mark_t = -9.0; ev.call(MOUSE_BUTTON_MIDDLE, m.area.get_center() + Vector2(20, 60)); check("  a signal stays in there", Game.marks.has(Net.my_id) and Geo.where(Game.marks[Net.my_id].p) == r); m.closer(2.5); await wait(0.6); check("  bigger there too", m.zoom > 2.4); await snap(); Game.ui.close_all()
 
 func s_maplook() -> void:
 	## The radar and the map page as somebody sees them half way through the world. --r=2: in the endless waves. --r=3: in a hidden place.
@@ -548,7 +561,7 @@ func s_realmacts() -> void:
 	for ph in [1, 2]:
 		b.phase = ph
 		for a in {1: ["clauses", "sign", "renewal", "dive"], 2: ["cards", "dump", "batch", "stack", "rollback"], 3: ["chomp", "fakes", "ink", "gulp", "sonar"]}[r]:
-			P.hp = 1e6; Realms.I.air = 1.0; b.queue.clear(); var t: float = b.call("_a_" + a); b.act_cd = 99.0; await wait(minf(t * 0.55, 2.2)); if ph == 2: await snap()
+			P.hp = 1e6; b.queue.clear(); var t: float = b.call("_a_" + a); b.act_cd = 99.0; await wait(minf(t * 0.55, 2.2)); if ph == 2: await snap()
 			await wait(maxf(t * 0.9 - 2.2, 0.8)); print("  ", a, " ", ph, ": ", int(1e6 - P.hp), " in ", snappedf(t, 0.1), " s")
 		Enemies.I.units.filter(func(e): return not e.boss).map(func(e): Enemies.I.despawn(e))
 
@@ -893,13 +906,13 @@ func _acts(part: int) -> void:
 			for way in 2:
 				b.queue.clear(); C.clear(); b._act("mode", [""]); b.winding = false; b.shell_t = 0.0; b.hop = 0.0; b.goal = Vector3.ZERO; b.edge = deep; b.phase = 1 + int(deep); b.trick_t = 99.0; b.act_cd = 99.0; b.wave = 3; b.hp = b.maxhp * 0.9; b.target = P; b.stun = 0.0
 				Enemies.I.units.filter(func(e): return not e.boss).map(func(e): Enemies.I._remove(e)); if not id in Boss.SNAKES and id != "deepfake": b.position = c
-				P.global_position = stand; P.velocity = Vector3.ZERO; P.hp = P.max_hp; P.iframe = 0.0; P.shaken = 0.0; P.burn = 0.0; P.tox = 0.0; Realms.I.air = 1.0; var took := 0.0; var known := {}; var t := 0.0; var pos := stand; var body: bool = id in Boss.SNAKES and not a in ["dive", "breach"]; if body: b.position = c + Vector3.UP * 26.0      # its body is not what is tested
+				P.global_position = stand; P.velocity = Vector3.ZERO; P.hp = P.max_hp; P.iframe = 0.0; P.shaken = 0.0; P.burn = 0.0; P.tox = 0.0; var took := 0.0; var known := {}; var t := 0.0; var pos := stand; var body: bool = id in Boss.SNAKES and not a in ["dive", "breach"]; if body: b.position = c + Vector3.UP * 26.0      # its body is not what is tested
 				await get_tree().physics_frame
 				secs = b.call("_a_" + a)
 				while t < maxf(secs, 2.0) + 1.5:
 					await get_tree().physics_frame; t += 1.0 / 60.0; b.trick_t = 99.0; b.act_cd = 99.0; if body: b.goal = c + Vector3(0, 26, 0) + Vector3(sin(t), 0, cos(t)) * 20.0
 					for q in C.projs: if q.c.team == 1 and way == 0: var o: Vector3 = q.pos - P.center(); if o.length() < near.length(): near = o
-					most = maxi(most, C.foes); marks = maxi(marks, C.teles.size() + C.rings.size()); Realms.I.air = 1.0
+					most = maxi(most, C.foes); marks = maxi(marks, C.teles.size() + C.rings.size())
 					for m in C.teles: if not known.has(m): known[m] = true; if m.get("dmg", 0.0) > 0.0 and m.c.team == 1: sooner = minf(sooner, m.dur)
 					if not blind and way == 0 and absf(t - minf(secs * 0.55, 2.2)) < 0.009: face(b.center()); P.pitch = -0.3; _haste(1); await snap(); _haste(6)
 					if way == 1: var ang := t * 0.62; var off := Vector3(sin(ang), 0, cos(ang)) * 13.0; pos = stand + off - Vector3(0, 0, 13.0); if r != 3: pos.y = World.I.height(pos.x, pos.z, stand.y) + 0.1
@@ -1171,7 +1184,7 @@ func s_lastwords() -> void:
 	for q in [["bolt", "Struck by lightning"], ["rock", "Hit by a falling rock"], ["bomb", "Killed by a lava bomb"], ["spore", "Poisoned by a puffball"]]:
 		frail.call(1.0); Weather.I._land({"ev": q[0], "pos": P.global_position, "id": -1, "by": 0}); await dies.call(q[0], q[1]); C.clear()
 	frail.call(1.0); C.prop_boom(P.global_position + Vector3(1, 0, 0), 5.0, 60.0, 0); await dies.call("a barrel", "Caught in an explosion")
-	for q in [["lava", "Killed by lava"], ["cold", "Frozen to death"], ["air", "Drowned"]]: frail.call(1.0); P.hurt(5.0, 0, Vector3.ZERO, null, true, q[0]); await dies.call(q[0], q[1])
+	for q in [["lava", "Killed by lava"], ["cold", "Frozen to death"]]: frail.call(1.0); P.hurt(5.0, 0, Vector3.ZERO, null, true, q[0]); await dies.call(q[0], q[1])
 	for l in ["zh", "ja"]: Loc.set_lang(l); await wait(0.2); await snap()
 	Loc.set_lang("en")
 	Game.run["lives"] = false; e = mob("thug", Vector3(0, 0, -8), 1e6); frail.call(1.0); enemy_shot(e.center(), P.center()); check("the last screen says it too", await _until(func(): return o.visible and o.kind == "fallen", 8.0) and o.fell_by == P.last_words() and o.fell_by != ""); await wait(1.2); await snap()
@@ -1561,7 +1574,7 @@ func s_roomhost() -> void:
 	DirAccess.remove_absolute(code_file()); var m := get_parent(); var u: Ui = m.ui; var L := u.menu.lobby; u.menu.name_in.text = "Hosty"
 	u.menu._side("host"); L.room_in.text = "Test room"; L.closed = true; L.pass_in.text = "pw 1"; L.level = 4; L._open_room(); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); check("ascension 4", Game.asc == 4 and Net.title == "Test room"); Weather.I.change(0, "clear", 500.0)
-	Game.gold = 250; Game.stats.kills = 12; Game.stats.deaths = 1; equip(0, ["home", "x2", "spark_t", "m_fire", "fire", "nail", "dmg", "pulse"]); Game.perks = ["umbrella", "static"]; Game.touch(); Game.bosses_down = {"hoa": true, "hermit": true}; Net.tell(Game.bosses_down.keys())
+	Game.gold = 250; Game.stats.kills = 12; Game.stats.deaths = 1; Game.stats.dmg = 1234567.0; equip(0, ["home", "x2", "spark_t", "m_fire", "fire", "nail", "dmg", "pulse"]); Game.perks = ["umbrella", "static"]; Game.touch(); Game.bosses_down = {"hoa": true, "hermit": true}; Net.tell(Game.bosses_down.keys())
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 25.0))
 	await wait(2.5); check("the friend's level is the same", Game.peer_score.size() == 1); P.god = false; P.hp = P.max_hp; var hp := P.hp; await wait(4.0); check("a friend's shots do nothing to the host (%.0f HP left)" % P.hp, P.hp >= hp); P.god = true
 	await _until(func(): return Game.puppets.is_empty(), 20.0)
@@ -1572,7 +1585,7 @@ func s_roomjoin() -> void:
 	check("with host, lock, level and bosses", r.host == "Hosty" and r.locked and r.asc == 4 and r.bosses.size() == 2); u.menu.code_in.text = r.code; u.go("join", r.code); check("a code alone is not enough", await _until(func(): return not L.ask.is_empty()) and not Game.playing)
 	L.key_in.text = "wrong"; L._enter(); check("neither is a wrong password", await _until(func(): return u.menu.status == Loc.t("Wrong password"))); await snap(); L.ask = r; L.key_in.text = "pw 1"; L._enter(); check("the right one is", await _until(func(): return Game.playing))
 	P = Game.player; P.god = true; P.bot = {"x": false}; go(3, 334); check("same ascension level", Game.asc == 4); check("name card and build arrive", await _until(func(): return Game.peer_powers.size() == 1 and Game.peer_score.get(Game.puppets.keys()[0], [0])[0] == 12)); await wait(0.8); await snap()
-	var id: int = Game.puppets.keys()[0]; check("their score", Game.peer_score[id] == [12, 1, 250]); u.open_build(); await wait(0.6); var B := u.build; B.mouse = u.hud.cards[id].get_center(); B._down(B._at(B.mouse)); await wait(0.4); check("a click opens the card", B.friend == id and B.drag.is_empty())
+	var id: int = Game.puppets.keys()[0]; check("their score", Game.peer_score[id] == [12, 1, 250, 1234567.0]); u.open_build(); await wait(0.6); var B := u.build; B.mouse = u.hud.cards[id].get_center(); B._down(B._at(B.mouse)); await wait(0.4); check("a click opens the card", B.friend == id and B.drag.is_empty())
 	for a in B.areas: if a[1] == "friendbox": B.mouse = a[0].position + Vector2(24 + 45 * 2 + 20, 46 + 48 + 20)
 	B.still = 0.0; await wait(0.3); check("modules explain themselves", B.tip.get("id", "") == "spark_t"); await snap(); B.mouse = B.mouse + Vector2(-90, -48); await wait(0.3); check("so do potentials", B.tip.has("pot")); await snap(); B._down([Rect2(), "friend", id]); check("another click closes it", B.friend == 0); u.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var pu: Puppet = Game.puppets[id]; equip(0, ["pulse"]); P.global_position = pu.global_position + Vector3(0, 0, 6); P.yaw = 0.0; P.pitch = -0.05; await wait(0.6); var h: float = pu.hp
@@ -1590,6 +1603,7 @@ func s_ascend() -> void:
 	for lv in [3, 4]:
 		Game.asc = lv; Game.recompute(); P.dashes = 0.0; for i in 60: await get_tree().physics_frame
 		back.append(P.dashes)
+	check("a dash takes 4.4 s to come back (%.2f in a second)" % back[0], absf(back[0] - 1.0 / 4.44) < 0.02)
 	check("4: dashes come back 25%% slower (%.2f and %.2f in a second)" % back, absf(back[1] / back[0] - 0.75) < 0.03); Game.asc = 4; P.god = false; P.hp = P.max_hp; P.iframe = 0.0; Combat.I.explode(P.center() + Vector3(1, 0, 0), 4.0, 400.0, 0, Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P)); check("your own blast never hurts you", P.hp == P.max_hp); P.god = true
 	Game.asc = 9; Weather.I.reset(); var sun := 0; for i in 300: sun += int(Weather.I._pick(i % 11, "") == "clear")
 	check("9: no clear skies", sun == 0 and not Weather.I.kind.has("clear"))
@@ -1881,6 +1895,16 @@ func s_maps() -> void:
 	m.to_title(); await wait(0.4)
 	u.menu._side("host"); L.fresh_map = true; L._open_room(); var called := await _until(func(): return Net.connecting, 40.0); var map: int = Geo.map; check("a room on a random map: loading until we are in", called and u.loading.visible and not m._busy); L._open_room(); check("  asking twice changes nothing", Net.connecting and u.loading.visible and not m._busy)
 	check("  no server: back at the title, which says so", await _until(func(): return not Net.connecting, 15.0) and Geo.map == map and u.in_title() and not u.loading.visible and u.menu.status_bad and not Game.playing)
+
+func s_changes() -> void:
+	## The changelog behind its button, and the language that goes round, on the title and in the settings.
+	var m := get_parent(); var u: Ui = m.ui; var n: MenuUi = u.menu; u.set_lang("en"); m.to_title(); await wait(0.6); await snap(); n._press(n._hit("changes")); await wait(0.6); var c := n.changes
+	check("the button opens the changelog", n.side == "changes" and c._news[0][0] == "v" and c._news.size() > 300 and c._rows.size() > c._news.size()); await snap()
+	var ev := InputEventMouseButton.new(); ev.button_index = MOUSE_BUTTON_WHEEL_DOWN; ev.pressed = true; for i in 5: n._gui_input(ev)
+	await wait(0.2); check("the wheel turns its pages", c.scroll == 360.0); await snap(); c.by(1e9); await wait(0.2); check("  to the end", is_equal_approx(c.scroll, c.most - c.room)); await snap()
+	var were := []; for i in 3: n._press(n._hit("lang")); await wait(0.4); were.append(Loc.lang); await snap()
+	check("one button goes through the languages %s" % [were], were == ["zh", "ja", "en"] and n._hit("langen").is_empty()); n._press(n._hit("changes")); await wait(0.2); check("pressed again it closes", n.side == "")
+	n._side("settings"); await wait(0.5); await snap(); n._press(n._hit("sl")); await wait(0.4); check("the same in the settings", Loc.lang == "zh" and Game.settings.lang == "zh"); await snap(); u.set_lang("en"); n._side("")
 
 func s_newgame() -> void:
 	## New game from the title, what a save remembers, and what happens when all three are in use.
@@ -2200,7 +2224,7 @@ func s_perks() -> void:
 	for i in 180: await get_tree().process_frame; helped = helped or ours().any(func(p): return is_equal_approx(p.c.dm, 0.5)); if helped: break
 	check("Unpaid Intern is there and shoots", P.fx.ghosts.has(P.pid) and helped); await snap()
 	own([]); equip(0, ["spark", "nail", "ball", "buck"], {"shuffle": true, "rech": 1.0}); own(["filing"]); Game.powers[0].reset(); check("Filing System: in order", Game.powers[0].deck == [0, 1, 2, 3]); for i in 4: Game.powers[0].cast()
-	check("  and recharges quicker (%.2f s)" % Game.powers[0].wait_rech, Game.powers[0].wait_rech < 0.95 and Game.powers[0].wait_rech > 0.0); equip(0, ["spark"], {"spread": 0.0, "delay": 0.4, "rech": 0.4})
+	var rest: float = Game.powers[0].wait_rech - Game.powers[0].wait_cast; check("  and recharges 30%% quicker (%.2f s after the cast delay)" % rest, absf(rest - 0.7) < 0.02); equip(0, ["spark"], {"spread": 0.0, "delay": 0.4, "rech": 0.4})
 	var cnt := []
 	for on in [false, true]:
 		own(["deadline"] if on else []); P.hp = P.max_hp * (0.1 if on else 1.0); P.hurt_t = 0.0; P.fx.casts = 0; Game.powers[0].wait_cast = 0.0; Game.powers[0].wait_rech = 0.0; P.bot = {"fire0": true}; for i in 150: await get_tree().physics_frame

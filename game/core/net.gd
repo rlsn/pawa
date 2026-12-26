@@ -44,7 +44,7 @@ var _key := "%08x%08x" % [randi(), randi()]     # tells the server that a return
 var _seen := 0
 # only the host may say these: a host that slept through being replaced must not talk over the new one
 # "world" is not among them: a host that slept while you came in has been replaced by the time it speaks, see Game._host
-const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "tele", "line", "ring", "ezone", "edot", "bitten", "espeak", "emend", "eblink", "bact", "espl", "camp", "opened", "taken", "sold", "stock", "nodeal", "wsync", "weather", "wx", "wave", "fell", "lives", "again", "renew"]
+const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "tele", "line", "ring", "ezone", "edot", "dealt", "bitten", "espeak", "emend", "eblink", "bact", "espl", "camp", "opened", "taken", "sold", "stock", "nodeal", "wsync", "weather", "wx", "wave", "fell", "lives", "again", "renew"]
 
 var held := false              # somebody is still building the world: what the others say waits in line
 var _hold_t := 0.0

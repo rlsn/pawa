@@ -102,6 +102,8 @@ func _payback(o: Vector3) -> void:
 	var e := still("thug", o + Vector3(6, 0, 0)); e.take(5.0, Mods.FIRE, Vector3.ZERO, 77); e.take(5.0, Mods.TOX, Vector3.ZERO, 88); e.burn = 0.0; e.hp = 0.001; await ticks(4)
 	var f := still("thug", o + Vector3(-6, 0, 0)); f.take(5.0, Mods.TOX, Vector3.ZERO, 88); f.take(5.0, Mods.FIRE, Vector3.ZERO, 77); f.hp = 0.001; await ticks(4)
 	check("C7 poison and fire each credit whoever applied them %s" % got, got.values() == [88, 77]); Net.on("edie", Enemies.I._on_die); calm()
+	Enemies.I.dealt.clear(); Game.stats.dmg = 0.0; var g := still("thug", o + Vector3(6, 0, 0)); g.maxhp = 100.0; g.hp = 100.0; g.take(30.0, 0, Vector3.ZERO, Net.my_id); g.take(1e6, 0, Vector3.ZERO, Net.my_id); var h := still("thug", o + Vector3(-6, 0, 0)); h.maxhp = 100.0; h.hp = 100.0; h._drain(25.0, Net.my_id, 1); h.take(10.0, 0, Vector3.ZERO, 0)
+	await ticks(45); check("C7 damage dealt is what they lost, burning too, nothing left over: %s" % Game.stats.dmg, is_equal_approx(Game.stats.dmg, 125.0) and Enemies.I.dealt.is_empty()); calm()
 
 func _thrown(o: Vector3) -> void:
 	## Lobbed attacks come down on somebody who stands still, and claws come out when the leap arrives.
@@ -164,7 +166,7 @@ func s_editor() -> void:
 	# your perks
 	Game.perks = ["block", "hotshoe"]; Game.touch(); await wait(0.1); b.mouse = pos.call("mine", "hotshoe"); b.still = 0.0; await wait(0.1); check("your perks are on the page and explain themselves", b.areas.filter(func(a): return a[1] == "mine").size() == 2 and b.tip.get("perk", "") == "hotshoe")
 	await tap.call(b.mouse); check("a click does not take them away", Game.perks == ["block", "hotshoe"]); var bag: int = Game.inv.get("spark", 0); await pull.call(pos.call("slot", [0, 4]), pos.call("mine", "block")); check("a module let go on them stays where it was", Game.inv.get("spark", 0) == bag and p.slots[4] == "spark")
-	var box := b.perks_box(); check("they are in the upper left, over the cards of friends", box.end.x < 330.0 and box.position.y < 60.0 and b.areas.filter(func(a): return a[1] == "mine").all(func(a): return box.encloses(a[0]))); Game.ui.close_all(); await wait(0.1); check("and only while you build", b.perks_box().size.y == 0.0); Game.ui.open_build(); await wait(0.4); Game.perks = []; Game.touch()
+	var box := b.perks_box(); check("they are in the upper left, over the cards of friends", box.end.x < 330.0 and box.position.y < 120.0 and not b.me_box().intersects(box) and b.areas.filter(func(a): return a[1] == "mine").all(func(a): return box.encloses(a[0]))); Game.ui.close_all(); await wait(0.1); check("and only while you build", b.perks_box().size.y == 0.0); Game.ui.open_build(); await wait(0.4); Game.perks = []; Game.touch()
 	# whole casts, and making room
 	var alt := func(down: bool) -> void: var e := InputEventKey.new(); e.keycode = KEY_ALT; e.physical_keycode = KEY_ALT; e.pressed = down; Input.parse_input_event(e); await wait(0.06)
 	var o: Power = Game.powers[1]; var pp := p.pot; var op := o.pot; var row := func(a: Array, c: Array) -> void: b.drag = {}; p.pot = {"cap": 8}.merged(pp); p.set_slots(a); o.pot = {"cap": 6}.merged(op); o.set_slots(c); b.undos.clear(); Game.inv = {"fire": 1}; Game.touch(); b.mouse = Vector2(300, 300); await wait(0.1)
@@ -217,11 +219,13 @@ func s_editor() -> void:
 	Game.tut.erase("equip"); Game.give("m:home"); var id: String = Game.finds.keys()[0]; b.place(id, [], [1, 1]); check("U2 fitting the find", Game.tut.has("equip"))
 	for i in Game.poi.nodes: if Game.poi.nodes[i].d.t == "gacha": Game.gold = 500; Game.poi.near = {"id": i, "d": Game.poi.nodes[i].d, "text": ""}; Game.poi.use(); break
 	check("U2 the gachapon counts as shopping", Game.tut.has("loot"))
-	# coins as ammunition
-	for w in [0, 1, 2, 5]:
+	# Pay to Win
+	var bare := -1
+	for w in [0, 99, 250, 1000]:
 		calm(); Game.gold = w; var e := still("thug", P.global_position + Vector3(0, 0.1, -9)); await ticks(2); var hit := []
 		for k in 3: e.hp = e.maxhp; mine(["gold", "spark"], P.global_position + Vector3(0, 1.2, -4), (e.center() - P.global_position - Vector3(0, 1.2, -4)).normalized()); await ticks(24); hit.append(roundi(e.maxhp - e.hp))
-		var paid := int(w / 2.0); check("B8 %d coins: %s, %d left" % [w, hit, Game.gold], Game.gold == w - paid * 2 and range(3).all(func(k): return (hit[k] > 30) == (k < paid)))
+		if bare < 0: bare = hit.min()
+		check("B8 %d coins: %s, %d left" % [w, hit, Game.gold], Game.gold == w and bare > 0 and hit.min() == bare + 7 * (w / 100)); check("B8 and the forecast knows", Game.powers[0].boost.gold == w / 100 * 100)
 	calm(); _fresh(); Game.inv = {}; Game.tut = {}; Game.touch(); check("U1 no lesson without its modules", b.coach() == ""); _fresh(); Game.touch()
 
 # ------------------------------------------------------------------ runs, rescues, payments
@@ -343,7 +347,7 @@ func _ground_marks() -> void:
 	var W := World.I; var worst := 0.0; var old := 0.0
 	for i in 4000:
 		var x := randf_range(-900, 900); var z := randf_range(-900, 900); var ix := floorf(x / 4.0) * 4.0; var iz := floorf(z / 4.0) * 4.0
-		if W.height(ix, iz) < 1.0: continue
+		if W.height(ix, iz) < 1.0 or Geo.pit(x, z) < Geo.PIT + 8.0: continue      # there it is the floor of the cave
 		var a := W.height(ix, iz); var b := W.height(ix + 4, iz); var c := W.height(ix, iz + 4); var d := W.height(ix + 4, iz + 4); var u := (x - ix) / 4.0; var v := (z - iz) / 4.0
 		var now := a + (b - a) * u + (c - a) * v if u + v <= 1.0 else d + (c - d) * (1.0 - u) + (b - d) * (1.0 - v)
 		worst = maxf(worst, absf(now - W.height(x, z))); old = maxf(old, absf(lerpf(lerpf(a, b, u), lerpf(c, d, u), v) - W.height(x, z)))
@@ -422,6 +426,7 @@ func _words() -> void:
 	var b: BuildUi = Game.ui.build; var p: Power = Game.powers[0]; Game.ui.open_build(); await wait(0.3); var bad := []; var n := 0
 	var told_n := [0.0, 7.0, 999.0, 1000.0, 45231.0, 999999.0, 1234567.0, 2.5e9, -1500.0].map(func(v): return Kit.num(v)) + [Kit.plus(12345.0), Kit.plus(-12345.0)]
 	check("E0 large numbers have commas, and letters from a million on %s" % [told_n], told_n == ["0", "7", "999", "1,000", "45,231", "999,999", "1.23M", "2.50B", "-1,500", "+12,345", "-12,345"])
+	var told_s := [0.0, 999.9, 1000.0, 45231.0, 999999.0, 1234567.0, 2.5e9, 7.89e14, 3e18].map(func(v): return Kit.short(v)); check("E0 on a card three digits and a letter %s" % [told_s], told_s == ["0", "999", "1.00K", "45.2K", "999K", "1.23M", "2.50B", "789T", "3.00e18"])
 	for l in ["en", "zh", "ja"]:
 		get_parent().ui.set_lang(l); await wait(0.1)
 		for row in [["spark", "spark", "dmg"], ["spark", "spark", "fire", "fire"], ["pierce", "fire"], ["quick", "spark", "dup3"], ["if_low", "dmg", "spark"], ["fast", "boom", "nuke"], ["dup3", "spark_t", "rech", "nail"], ["omg", "omg", "omg", "omg", "spark"], ["bounce", "spark", "sigma"], ["dup3", "bylaw", "spark", "nail"], ["div10", "spark_t", "nail"], ["add_t", "dup3", "nail", "fire"], ["omega", "spark_t", "nail", "x2"]]:
@@ -724,8 +729,7 @@ func _shots_do(o: Vector3) -> void:
 		calm(); P.global_position = o + Vector3(0, 0.2, 0); P.velocity = Vector3.ZERO; await ticks(4); if q[0] != "": mine([q[0]], P.center(), Vector3.UP); await ticks(8)
 		var f := _foe(o + Vector3(0, 0, -11)); await ticks(3); P.hp = 5000.0; P.grace = 0.0; P.shaken = 0.0; var at: Vector3 = f.src.center() + Vector3(0, 0, 1.2); Combat.I.cast(f, tree(["zap"]), at, (P.center() - at).normalized()); await ticks(3)
 		check("B4 lightning against %s: %d HP lost" % [q[0] if q[0] != "" else "nothing", 5000.0 - P.hp], (P.hp < 4999.0) == (q[1] == 1)); if q[0] == "dnd": check("B4 and the shell sends it back", f.src.hp < f.src.maxhp)
-	calm(); Game.gold = 100; mine(["gold", "bubble"], from, Vector3.UP); check("B5 what does no damage costs nothing", Game.gold == 100); e = still("thug", o + Vector3(0, 0, -6)); await ticks(3); mine(["gold", "split", "spark"], from, (e.center() - from).normalized()); await ticks(20); check("B5 nor do the pieces of a paid shot (%d)" % Game.gold, Game.gold == 98)
-	Game.gold = 0; Fx.I.numbers.clear(); mine(["gold", "spark"], from, Vector3.UP); check("B5 an empty purse says so", "No coins, no bonus" in _told())
+	calm(); Game.gold = 100; e = still("thug", o + Vector3(0, 0, -6)); await ticks(3); mine(["gold", "split", "spark"], from, (e.center() - from).normalized()); await ticks(20); check("B5 a purse is only looked into (%d)" % Game.gold, Game.gold == 100)
 	calm(); var two := [still("thug", o + Vector3(0, 0, -5)), still("thug", o + Vector3(5, 0, -8)), still("thug", o + Vector3(10, 0, -5))]; await ticks(3); for t in two: t.st = Mods.WET; t.wet = 9.0
 	mine(["m_zap", "spark"], from, (two[0].center() - from).normalized()); await ticks(14); check("B6 shock runs from one wet monster to the next %s" % [two.map(func(t): return roundi(t.maxhp - t.hp))], two.all(func(t): return t.hp < t.maxhp))
 	calm(); mine(["split", "spark"], from, Vector3.UP); await wait(1.5); check("3 nothing splits in mid-air (%d)" % Combat.I.projs.size(), Combat.I.projs.is_empty())

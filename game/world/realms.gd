@@ -8,7 +8,7 @@ const N := Geo.RN
 const C := 32                  # squares per chunk
 const ISLES := [[0, 196, 28, 44], [0, -66, 73, 52], [-60, 142, 20, 52], [58, 140, 23, 41], [-122, 88, 32, 47], [118, 90, 30, 57], [-168, 6, 27, 60], [164, 6, 32, 45], [-150, -88, 25, 50], [152, -96, 27, 62], [-112, -172, 30, 45], [104, -180, 26, 53], [0, -196, 32, 66], [-26, 74, 17, 58], [40, 44, 15, 47]]      # x, z, radius, height
 const WHIRL := 30.0            # how far the whirlpool reaches
-const BREATH := 55.0           # seconds of air
+const SPOUT := 330.0           # and how high the water it throws into the sky, to be seen from everywhere
 
 var data: RealmData
 var lit: Array = []            # bytes of the light maps
@@ -17,11 +17,10 @@ var ground: Array = []         # one material per realm
 var jobs: Array = []           # chunks still to be built, [realm, x, z]
 var here := 0                  # where the camera is
 var last := 0                  # where the player was a moment ago
-var air := 1.0; var gasp := 0.0; var warned := false
 var amb := Color.BLACK
 var lamps: Array = []          # one for every player, then a few that ride on shots
 var flares: Array = []         # [light, seconds left]
-var whirl: MeshInstance3D; var top: MeshInstance3D; var puffs: MultiMeshInstance3D; var puff_mat := StandardMaterial3D.new(); var draft: MeshInstance3D
+var whirl: MeshInstance3D; var top: MeshInstance3D; var puffs: MultiMeshInstance3D; var puff_mat := StandardMaterial3D.new(); var draft: MeshInstance3D; var spout: MeshInstance3D
 var land: Array = [null]       # everything that belongs to one of them, so it can be left out of the picture
 
 func _init() -> void:
@@ -30,18 +29,38 @@ func _init() -> void:
 
 func setup(world: WorldData) -> void:
 	## Adds what stands here to the world's own lists, before anything is built from them.
-	data = load("res://data/realms.res")
+	data = _turned(load("res://data/realms.res"))
 	for r in range(1, 4):
 		var o := _origin(r); _move(data.props[r - 1], world.props, r, o, 6, [0, 1, 2]); _move(data.kit[r - 1], world.kit, r, o, 20, [3, 7, 11])
-		var b: PackedFloat32Array = data.boxes[r - 1].duplicate(); for i in range(0, b.size(), 7): b[i] += o.x; b[i + 1] += o.y; b[i + 2] += o.z
+		var b: PackedFloat32Array = data.boxes[r - 1].duplicate(); for i in range(0, b.size(), 7): var u := _turn(r, b[i], b[i + 2]); b[i] = o.x + u.x; b[i + 1] += o.y; b[i + 2] = o.z + u.y; if r == 3: b[i + 6] += Geo.turns * PI * 0.5
 		world.boxes.append_array(b)
 	_clear(world)
-	for p in data.poi: var d: Dictionary = p.duplicate(); d.p += _origin(int(d.b) - Geo.MAIN + 1); d.id = world.poi.size(); world.poi.append(d)
+	for p in data.poi: var d: Dictionary = p.duplicate(); var r := int(d.b) - Geo.MAIN + 1; var u := _turn(r, d.p.x, d.p.z); d.p = _origin(r) + Vector3(u.x, d.p.y, u.y); d.id = world.poi.size(); world.poi.append(d)
 	world.poi.append({"t": "hatch", "p": Geo.REALMS[2].gate, "b": Geo.B.LAVA, "id": world.poi.size()})
 	for r in 3:
 		lit.append((data.lit[r] as Image).get_data()); tex.append(ImageTexture.create_from_image(data.map[r]))
 		var m := ShaderMaterial.new(); m.shader = load("res://shaders/realm.gdshader"); m.set_shader_parameter("water", 1.0 if r == 2 else 0.0); m.set_shader_parameter("base", Geo.REALMS[r + 1].y); ground.append(m)
 		for j in 4: for i in 4: jobs.append([r + 1, i, j])
+
+static func _turn(r: int, x: float, z: float) -> Vector2: return Geo.turn(Vector2(x, z)) if r == 3 else Vector2(x, z)
+static func _turned(from: RealmData) -> RealmData:
+	## The Deep End is baked with the coast on its +z side. Here its ground turns by Geo.turns quarters, and what stands on it in setup() and _move().
+	var q := Geo.turns & 3; if q == 0: return from
+	var d := RealmData.new(); for k in ["floors", "tops", "open", "col", "lit", "map"]: d.set(k, from.get(k).duplicate())
+	d.kit = from.kit; d.props = from.props; d.boxes = from.boxes; d.poi = from.poi
+	for k in ["floors", "tops", "open"]:
+		var a = from.get(k)[2]; var b = a.duplicate(); var n := N if k != "open" else N - 1; var l := n - 1
+		for j in n: for i in n:
+			match q:
+				1: b[(l - i) * n + j] = a[j * n + i]
+				2: b[(l - j) * n + l - i] = a[j * n + i]
+				3: b[i * n + l - j] = a[j * n + i]
+		d.get(k)[2] = b
+	for k in ["col", "lit", "map"]:
+		var m: Image = from.get(k)[2].duplicate(); d.get(k)[2] = m
+		if q == 2: m.rotate_180()
+		else: m.rotate_90(COUNTERCLOCKWISE if q == 1 else CLOCKWISE)
+	return d
 
 static func _origin(r: int) -> Vector3: return Vector3(Geo.REALMS[r].c.x, Geo.REALMS[r].y, Geo.REALMS[r].c.y)
 const LAYER := 1000            # cells of the hidden places are told apart from the ones above or below them by this much
@@ -55,7 +74,11 @@ func _move(from: Dictionary, to: Dictionary, r: int, o: Vector3, w: int, at: Arr
 		for t in from[c]:
 			var bf: PackedFloat32Array = from[c][t]; var by := {}
 			for i in range(0, bf.size(), w):
-				var q := bf.slice(i, i + w); for k in 3: q[at[k]] += o[k]
+				var q := bf.slice(i, i + w)
+				if r == 3:
+					if w == 6: var u := Geo.turn(Vector2(q[0], q[2])); q[0] = u.x; q[2] = u.y; q[3] += Geo.turns * PI * 0.5
+					else: for k in 4: var u := Geo.turn(Vector2(q[k], q[8 + k])); q[k] = u.x; q[8 + k] = u.y
+				for k in 3: q[at[k]] += o[k]
 				var h := cell(r, q[at[0]], q[at[2]]); if not by.has(h): by[h] = PackedFloat32Array()
 				by[h].append_array(q)
 			for h in by:
@@ -94,8 +117,14 @@ func _ready() -> void:
 	puff_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; puff_mat.vertex_color_use_as_albedo = true; puff_mat.vertex_color_is_srgb = true
 	mm.mesh = m.mesh(); mm.instance_count = at.size(); for k in at.size(): mm.set_instance_transform(k, at[k])
 	puffs = MultiMeshInstance3D.new(); puffs.multimesh = mm; puffs.material_override = puff_mat; puffs.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; puffs.position = _origin(1); land[1].add_child(puffs)
-	_shaft()
+	_shaft(); _twister()
 	for k in 9: var l := OmniLight3D.new(); l.visible = false; l.light_specular = 0.0; l.omni_attenuation = 1.1; add_child(l); lamps.append(l)
+
+func _twister() -> void:
+	## Stands on the whirlpool. The shader gives it its shape, so that it can sway.
+	var cy := CylinderMesh.new(); cy.top_radius = 1.0; cy.bottom_radius = 1.0; cy.height = SPOUT; cy.radial_segments = 28; cy.rings = 36; cy.cap_top = false; cy.cap_bottom = false
+	spout = MeshInstance3D.new(); spout.mesh = cy; spout.position = Geo.REALMS[3].gate + Vector3(0, SPOUT * 0.5, 0); spout.custom_aabb = AABB(Vector3(-120, -SPOUT * 0.5, -120), Vector3(240, SPOUT, 240)); spout.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/draft.gdshader"); m.set_shader_parameter("mode", 1); m.set_shader_parameter("tall", SPOUT); spout.material_override = m; add_child(spout)
 
 func _sheet(mode: int, p: Vector3, size: float, sub: int, a: Color, b: Color) -> MeshInstance3D:
 	var q := PlaneMesh.new(); q.size = Vector2(size, size); q.subdivide_width = sub; q.subdivide_depth = sub; var n := MeshInstance3D.new(); n.mesh = q; n.position = p; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -137,7 +166,7 @@ func light_at(p: Vector3) -> Color:
 	return Color(b[k] / 127.5, b[k + 1] / 127.5, b[k + 2] / 127.5)
 func dark(p: Vector3) -> bool: return Geo.where(p) > 1 and light_at(p).get_luminance() < 0.22 and Weather.I.at(p).get("lit", 0.0) == 0.0
 static func spot(r: int, p: Vector3) -> Vector3:
-	var x: float = Geo.REALMS[r].c.x + p.x; var z: float = Geo.REALMS[r].c.y + p.z; return Vector3(x, World.I.height(x, z, [0.0, 1e4, Geo.CAVE_Y - 5.0, Geo.DIVE_Y - 1.0][r]) + p.y, z)
+	var u := _turn(r, p.x, p.z); var x: float = Geo.REALMS[r].c.x + u.x; var z: float = Geo.REALMS[r].c.y + u.y; return Vector3(x, World.I.height(x, z, [0.0, 1e4, Geo.CAVE_Y - 5.0, Geo.DIVE_Y - 1.0][r]) + p.y, z)
 static func entry(r: int) -> Vector3: return spot(r, Geo.REALMS[r].in)
 
 # ------------------------------------------------------------------ building it, a chunk at a time while nobody is looking
@@ -193,13 +222,14 @@ func _shaft() -> void:
 	var cy := CylinderMesh.new(); cy.top_radius = LIFT_R; cy.bottom_radius = LIFT_R; cy.height = lift_top() - lift_foot(); cy.radial_segments = 20; cy.rings = 1; cy.cap_top = false; cy.cap_bottom = false
 	draft = MeshInstance3D.new(); draft.mesh = cy; draft.position = Vector3(lift().x, (lift_top() + lift_foot()) * 0.5, lift().y); draft.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var m := ShaderMaterial.new(); m.shader = load("res://shaders/draft.gdshader"); m.set_shader_parameter("tall", cy.height); draft.material_override = m; add_child(draft)
 var shaft: MeshInstance3D
+var vents: Array = []          # where bubbles rise from the bottom of the sea
 
 # ------------------------------------------------------------------ in and out
 const LIFT_R := 2.8            # hot air rises along one side of the pit and takes you with it
 static func lift() -> Vector2: var g: Vector3 = Geo.REALMS[2].gate; return Vector2(g.x, g.z + 8.0)
 static func lift_top() -> float: return Geo.REALMS[2].gate.y + 9.0
 static func lift_foot() -> float: var q := lift(); return World.I.height(q.x, q.y, Geo.CAVE_Y - 5.0)
-const HINT := ["", "Nothing holds you up between the islands. Step off the edge and you are home again.", "Most of it is dark. Fire, light and anything that glows will show you the way.", "You swim where you look. Watch your air: bubbles fill it up again."]
+const HINT := ["", "Nothing holds you up between the islands. Step off the edge and you are home again.", "Most of it is dark. Fire, light and anything that glows will show you the way.", "You swim where you look, and you can stay down for as long as you like."]
 
 func _physics_process(dt: float) -> void:
 	if not Game.playing or Game.player == null: return
@@ -209,8 +239,6 @@ func _physics_process(dt: float) -> void:
 		last = r; var n: int = Geo.REALMS[r].b if r > 0 else 0
 		if r > 0 and not Game.practice and not Game.tut.has("realm%d" % r): Game.did("realm%d" % r); Game.save(); Game.toast(Loc.t("You found a place that is on no map"), Geo.BIOME_COLOR[n], "map", Loc.t(HINT[r]))
 	_whirl(dt, P); _lift(dt, P)
-	if P.dive and p.y < -1.9: _breathe(dt, P)
-	else: air = minf(air + dt * 1.2, 1.0); gasp = 0.0; warned = false
 
 func _hurry(p: Vector3) -> void:
 	## Whoever is on the way there must find ground to stand on.
@@ -235,21 +263,7 @@ func _lift(dt: float, P: Player) -> void:
 	elif P.velocity.y > 0.0: P.velocity = Vector3(P.velocity.x, 11.0, 11.0)      # over the edge
 	if fmod(Fx.I.now, 0.5) < dt: Sfx.play("pad", -16.0, 0.6)
 
-func _breathe(dt: float, P: Player) -> void:
-	var p := P.global_position; var fresh: bool = Weather.I.at(p).has("air") or vent_near(p)
-	air = clampf(air + (dt * 0.55 if fresh else -dt / (BREATH * (1.0 + Game.stat("fins")))), 0.0, 1.0)
-	if fresh and air < 1.0 and randf() < 0.3: Fx.p(P.center() + Fx.rv(), Vector3(0, 3, 0), Color("bff4ff"), 0.8, 0.16, 0.05)
-	if air > 0.3: warned = false
-	elif not warned: warned = true; Game.toast(Loc.t("Running out of air. Look for bubbles."), Color("8fe8ff")); Sfx.play("deny", -6.0)
-	if air > 0.0 or P.down: gasp = 0.0; return
-	gasp += dt; if gasp > 0.5: gasp = 0.0; P.hurt(P.max_hp * 0.045, 0, Vector3.ZERO, null, true, "air"); Fx.p(P.center(), Vector3(0, 4, 0), Color("bff4ff"), 0.9, 0.3, 0.1)
-
-var vents: Array = []
-func vent_near(p: Vector3) -> bool:
-	if vents.is_empty(): vents = World.I.data.poi.filter(func(q): return q.t == "vent").map(func(q): return q.p)
-	return vents.any(func(v): return absf(v.x - p.x) < 6.5 and absf(v.z - p.z) < 6.5 and p.y > v.y - 2.0 and p.y < -1.0)
-
-# ------------------------------------------------------------------ light and air
+# ------------------------------------------------------------------ light
 func shade(W: World, dt: float, top_c: Color, hor_c: Color) -> void:
 	## Called by World after it has painted the sky, with the camera in a hidden place or on the way there. k: how far in.
 	var L := Weather.I.look; var E := W.env; amb = amb.lerp(light_at(W.cam_pos), 1.0 - exp(-dt * 2.5)); var f := Weather.I.flash; var cy := W.cam_pos.y; var far := E.fog_depth_end; var was := E.fog_light_color
@@ -281,6 +295,8 @@ func _process(dt: float) -> void:
 	if not jobs.is_empty() and Engine.get_process_frames() % 3 == 0 and World.I.env: _chunk(jobs.pop_front())
 	var c := World.I.cam_pos; here = view(c); var buried := here == 2 and c.y < Geo.CAVE_Y; var near := Geo.pit(c.x, c.z); var sky := not buried or near < 45.0      # from the middle of the first hall you can see the sky
 	whirl.visible = here != 3 and c.distance_to(whirl.position) < 700.0; top.visible = here == 3; land[1].visible = sky and here != 3; land[2].visible = here == 2 or near < 150.0; land[3].visible = here == 3
+	spout.visible = here != 3 and not buried
+	if spout.visible: spout.material_override.set_shader_parameter("hor", World.I.env.fog_light_color); spout.material_override.set_shader_parameter("far", Weather.I.look.far)
 	World.I.surface.visible = sky; World.I.water.visible = not buried and here != 3; if World.I.grass: World.I.grass.visible = sky and here != 3 and c.y < 200.0
 	shaft.visible = here != 3 and (sky or near < 150.0); draft.visible = near < 320.0 and shaft.visible
 	puff_mat.albedo_color = Color(1.35, 1.38, 1.45).lerp(Color(0.30, 0.34, 0.55), World.I.night)
@@ -288,7 +304,10 @@ func _process(dt: float) -> void:
 	if not Game.playing: return
 	_smoke(c)
 	if here == 0 and whirl.visible and randf() < 0.5: var a := randf() * TAU; var d := randf_range(6, 26); var o := Vector3(cos(a), 0, sin(a)); Fx.p(whirl.position + o * d, o.cross(Vector3.UP) * -12.0 - o * 4.0, Color(0.9, 1, 1, 0.8), 0.7, 0.25, 0.1)
+	if here == 0 and spout.visible and c.distance_to(whirl.position) < 260.0:      # spray around its foot
+		var a := randf() * TAU; var o := Vector3(cos(a), 0, sin(a)); Fx.p(whirl.position + o * randf_range(4, 9), o.cross(Vector3.UP) * -16.0 + Vector3(0, randf_range(5, 13), 0), Color(0.92, 1, 1, 0.7), 1.1, 0.7, 2.2, 9.0, 0.5)
 	if here == 3:
+		if vents.is_empty(): vents = World.I.data.poi.filter(func(q): return q.t == "vent").map(func(q): return q.p)
 		for v in vents:
 			if Vector2(v.x - c.x, v.z - c.z).length() < 90.0 and randf() < 0.35: Fx.p(v + Vector3(randf_range(-2.5, 2.5), 0.5, randf_range(-2.5, 2.5)), Vector3(0, randf_range(7, 11), 0), Color(0.8, 0.97, 1.0, 0.75), 3.4, randf_range(0.12, 0.34), 0.3)
 		if randf() < 0.5: Fx.p(c + Vector3(randf_range(-22, 22), randf_range(-10, 10), randf_range(-22, 22)), Vector3(0.2, 0.3, 0), Color(0.7, 0.9, 1.0, 0.35), 4.0, 0.05, 0.04)

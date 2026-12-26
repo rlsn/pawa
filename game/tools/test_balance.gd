@@ -40,6 +40,9 @@ func _init() -> void:
 	var worth := func(id: String) -> float: var m := Mods.get_mod(id); return m.m.dmg / maxf(m.mana, 1.0)
 	check("no damage modifier is simply the best buy", worth.call("rage_m") <= worth.call("heavy") + 0.01 and worth.call("dmg") <= worth.call("heavy"))
 
+	var few: float = _rich(K.KIT, "gold", 200); var usual: float = _rich(K.KIT, "gold", 1000); var trainer: float = _rich(K.KIT, "dmg3", 0); var star: float = _rich(K.KIT, "omg", 0)
+	check("Pay to Win: little with 200 coins (x%.2f), as good as a Personal Trainer (x%.2f) with the 1000 people have late (x%.2f), no Main Character (x%.2f)" % [few, trainer, usual, star], few < _rich(K.KIT, "dmg2", 0) and usual > trainer * 0.95 and usual < star * 1.1 and _rich(K.KIT, "gold", 99) < 1.01)
+
 	print("one more module")      # a weaker shot may take a little off, because it takes its turn. No rule may take a lot, see weaker.gd
 	var W = load("res://tools/weaker.gd"); var rng := RandomNumberGenerator.new(); rng.seed = 1; var ps := range(120).map(func(_i): return W.build(rng)); var was: Array = ps.map(func(q): return q.sustained().dmg)
 	for q in [["pulse", true, 0.8, 0.02], ["fire", true, 0.8, 0.02], ["dmg", true, 0.95, 0.03], ["crit", true, 0.95, 0.03], ["dmg", false, 0.95, 0.03], ["x2", false, 0.95, 0.06], ["dup2", false, 0.8, 0.05]]:
@@ -77,6 +80,12 @@ func _init() -> void:
 		for k in held: if k.ends_with(q[0]): ts.append(B.health(Geo.ARENAS[q[1]].boss) / (held[k].held * many))
 		ts.sort(); print("  %s, seconds to beat the boss: %s" % [q[0], ts.map(func(x): return int(x))]); check("%s: the usual build takes a while, but not for ever (%d s)" % [q[0], ts[5]], ts[5] > q[2] and ts[5] < q[3])
 	print("failures: %d" % fails); quit(1 if fails else 0)
+
+func _rich(kit: Array, id: String, coins: int) -> float:
+	## How many times as strong the late builds get with this module in front, on average, for somebody with that many coins.
+	var n := 0.0
+	for k in kit: var o := power(k[4]); var q := power([id] + k[4]); q.boost = {"dm": 1.0, "crit": 0.0, "gold": coins}; n += Power._run(q._sim(), 20.0, false).dmg / Power._run(o._sim(), 20.0, false).dmg
+	return n / kit.size()
 
 func _filled(t: float, n: int) -> float:
 	var p := power(["spark"], {"mana": 1000, "regen": 10}); p.mana = 0.0; p.idle = 0.0

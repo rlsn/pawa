@@ -225,8 +225,13 @@ func clear() -> void:
 	for e in units.duplicate(): _remove(e)
 
 # ------------------------------------------------------------------ replication
+var dealt := {}; var _dealt_t := 0.0      # peer id -> damage since they were last told, see Enemy._count
 func _physics_process(dt: float) -> void:
 	if not Net.is_host or World.I.env == null: return
+	_dealt_t += dt
+	if _dealt_t > 0.5:
+		_dealt_t = 0.0; for by in dealt: Net.send_to(by, "dealt", [dealt[by]])
+		dealt.clear()
 	frame += 1
 	var _t0 := Time.get_ticks_usec()
 	for e: Enemy in units.duplicate():

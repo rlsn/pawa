@@ -63,7 +63,7 @@ func _ground(id: String, known: bool, stay := false) -> String:
 		var g: WorldGen
 		while true:
 			g = WorldGen.new(Worlds.map_of(id)); g.tick = func(f: float): ui.loading.goal = f * 0.7; await get_tree().process_frame
-			if await g.land() or known: break
+			if (known or Geo.beach_at_sea()) and (await g.land() or known): break      # who was there before gets the same map, whatever it is like
 			id = Worlds.on_map(Worlds.map_of(id) + 1, id.substr(9, 8).hex_decode())      # everybody who begins with the same id ends up with the same one
 		made = await g.finish()
 	await _rebuild(made); _busy = false; if not stay: ui.wait_for(false)

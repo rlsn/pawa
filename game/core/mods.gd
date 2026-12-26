@@ -59,8 +59,10 @@ const F_DOOR := 1 << 35        # starts at a monster, see Combat._doorstep
 ## Flags say whether, not how much. What a second copy adds is counted next to them: "n_critx" and the like. Everything that reads one asks here.
 static func n(m: Dictionary, k: String) -> int: return maxi(int(m.get(k, 0)), 1)
 
-const PAY_COST := 2            # Pay to Win: coins per shot, and what they buy
-const PAY_DMG := 34.0
+const PAY_DMG := 7.0             # Pay to Win: added damage for every PAY_PER coins in the purse, which nobody spends. Late in a run people carry about 1000, and then it is worth as much as a Personal Trainer
+const PAY_PER := 100
+const PURSE := 1000             # for those who have none: monsters get half of it, and in practice everybody carries this much
+static func pays(m: Dictionary, coins: int) -> float: return int(m.get("pay", 0)) * PAY_DMG * floorf(maxf(coins, 0.0) / PAY_PER)
 
 const TRIG_HIT := 1
 const TRIG_TIMER := 2
@@ -396,7 +398,7 @@ static func _build() -> void:
 	_add("critice", "Cold Case", M, 1, 6, "Always crits targets that were already chilled or frozen. +10% critical chance.", {"m": {"fl": F_CRITICE, "crit": 0.1}})
 	_add("crittox", "Food Critic", M, 1, 6, "Always crits targets that were already poisoned. +10% critical chance.", {"m": {"fl": F_CRITTOX, "crit": 0.1}})
 	_add("blood", "Donate Plasma", M, 2, 0, "Costs 3 HP per cast. +70% damage.", {"m": {"dmul": 1.7, "fl": F_BLOOD, "blood": 1}})
-	_add("gold", "Pay to Win", M, 2, 4, "Every shot that does damage spends 2 coins for +34 of it. No coins, no bonus.", {"m": {"pay": 1}})
+	_add("gold", "Pay to Win", M, 2, 4, "+7 damage for every 100 coins you have. You keep the coins.", {"m": {"pay": 1}})
 	_add("chaos", "Mystery Flavour", M, 0, 3, "Random element each cast. +7 damage.", {"m": {"dmg": 7.0, "fl": F_CHAOS}})
 	_add("wxrep", "Weather Report", M, 1, 6, "+8 damage. Takes on the element of the weather around you: shock in a thunderstorm, ice in a blizzard.", {"m": {"dmg": 8.0, "fl": F_WX}})
 	_add("glass", "Unhinged", M, 3, 18, "+120% damage, spread +14.", {"m": {"dmul": 2.2, "spread": 14.0}, "cd": 0.08})
@@ -483,7 +485,7 @@ static func _build() -> void:
 	_add("p_melee", "Gym Membership", S, 1, 0, "+35% melee damage.", {"pas": {"melee": 0.35}})
 	_add("p_guard", "Mouthguard", S, 2, 0, "Every melee hit cuts the damage you take by 30% for 2 s.", {"pas": {"guard": 0.3}})
 	_add("p_glow", "Glow Stick", S, 1, 0, "You light up the dark around you, much further than usual.", {"pas": {"glow": 1.0}})
-	_add("p_fins", "Office Flippers", S, 1, 0, "Swim 60% faster, and your air lasts 60% longer.", {"pas": {"fins": 0.6}})
+	_add("p_fins", "Office Flippers", S, 1, 0, "Swim 60% faster.", {"pas": {"fins": 0.6}})
 	_add("p_dash", "Espresso", S, 2, 0, "Dash recharges 40% faster.", {"pas": {"dash": 0.4}})
 	_add("p_loop", "Revolving Door", S, 2, 0, "The row goes round: a module that wants more than is left to its right goes on from the start, once per cast. The recharge follows right after.", {"pas": {"loop": 1.0}})
 	_add("p_crit", "Horoscope", S, 2, 0, "+10% crit on everything. The stars insist.", {"pas": {"crit": 0.1}})

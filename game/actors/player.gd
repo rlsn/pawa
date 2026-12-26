@@ -27,6 +27,7 @@ var jumps := 0
 var coyote := 0.0
 var lifts := 0                 # Updrafts since you last stood on something
 var jbuf := 0.0
+const DASH_BACK := 0.225       # dashes you get back in a second, before anything that makes it faster
 var dash_t := 0.0
 var dash_dir := Vector3.ZERO
 var dashes := 2.0
@@ -150,7 +151,7 @@ func _physics_process(dt: float) -> void:
 	if not Game.playing: return
 	if Game.ui.over.visible and Game.ui.over.kind == "perks": iframe = maxf(iframe, 1.0)      # choosing a perk is not a fight
 	no_dash += dt; dodge_t = maxf(dodge_t - dt, 0.0); iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); shaken = maxf(shaken - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0); stuck_cd = maxf(stuck_cd - dt, 0.0); tap += dt; hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
-	dashes = minf(dashes + dt * 0.45 * Asc.legs() * (1.0 + Game.stat("dash")), 2.0 + Game.stat("dashes"))
+	dashes = minf(dashes + dt * DASH_BACK * Asc.legs() * (1.0 + Game.stat("dash")), 2.0 + Game.stat("dashes"))
 	_status(dt); var wx: Dictionary = Weather.K[Weather.I.here]; var gale := Weather.I.wind(global_position)
 	var wish := _wish() if not down or can_crawl() else Vector3.ZERO
 	var firing := fire_t < 0.35
@@ -458,7 +459,6 @@ func last_words() -> String:
 		"ground": return Loc.f("Stood too long in what {0} left behind", [who]) if who != "" else Loc.t("Stood in it too long")
 		"lava": return Loc.t("Killed by lava")
 		"cold": return Loc.t("Frozen to death")
-		"air": return Loc.t("Drowned")
 		"bolt": return Loc.t("Struck by lightning")
 		"rock": return Loc.t("Hit by a falling rock")
 		"bomb": return Loc.t("Killed by a lava bomb")
@@ -482,7 +482,7 @@ func _die() -> void:
 	Game.last_stand(0.0)
 
 func _get_up(f: float) -> void:
-	down = false; Game.run.erase("over"); hp = max_hp * f; iframe = 2.5; Realms.I.air = maxf(Realms.I.air, 0.5); velocity = Vector3.ZERO
+	down = false; Game.run.erase("over"); hp = max_hp * f; iframe = 2.5; velocity = Vector3.ZERO
 	Rescue.up(self); Sfx.play("pickup_rare", -2.0)
 
 func unstuck() -> void:
@@ -503,13 +503,13 @@ func unstuck() -> void:
 var fell_in := 0               # which of the hidden places you went down in. The body may drift out of it
 func respawn() -> void:
 	var hid := fell_in      # getting in was hard enough, so you wake up at the way in
-	global_position = Realms.entry(hid) if hid > 0 else _camp(); if hid > 0: Realms.I.air = 1.0
+	global_position = Realms.entry(hid) if hid > 0 else _camp()
 	_get_up(1.0); iframe = 3.0
 	for p in Game.powers: p.mana = p.pot.mana
 
 func land(at: Vector3, whole: bool) -> void:
 	## At the place of the next wave. In town you are as good as new.
-	fell_in = 0; global_position = at; velocity = Vector3.ZERO; dash_t = 0.0; Realms.I.air = 1.0; if down: _get_up(0.5)
+	fell_in = 0; global_position = at; velocity = Vector3.ZERO; dash_t = 0.0; if down: _get_up(0.5)
 	if whole: hp = max_hp; burn = 0.0; tox = 0.0; for p in Game.powers: p.mana = p.pot.mana
 	iframe = 2.5; Fx.shell(center(), 2.4, Color("4dffd2"), 0.5); Fx.shell(global_position + Vector3.UP * 0.2, 4.0, Color("4dffd2"), 0.5, true); Sfx.play("blink", -5.0)
 

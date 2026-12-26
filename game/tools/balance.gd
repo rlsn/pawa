@@ -11,6 +11,7 @@ const AIM := 0.7               # share of the shots that hit something
 var rng := RandomNumberGenerator.new()
 var L
 var mult := 1.0                # from perks
+var purse := 0                 # what is left of the coins, for Pay to Win
 var ban := []                  # modules nobody has, to see what the rest is worth
 
 func arg(k: String, d: String) -> String:
@@ -19,7 +20,7 @@ func arg(k: String, d: String) -> String:
 
 func dps(p: Power, crit: float) -> float:
 	## A 12 second fight that starts with a full pool of mana, by the same forecast the editor shows.
-	p.boost = {"dm": mult, "crit": crit}; return Power._run(p._sim(), 12.0, false).dmg
+	p.boost = {"dm": mult, "crit": crit, "gold": purse}; return Power._run(p._sim(), 12.0, false).dmg
 
 func total(ps: Array, crit: float) -> float:
 	ps[0].other = ps[1].slots; ps[1].other = ps[0].slots; return dps(ps[0], crit) + dps(ps[1], crit)
@@ -84,6 +85,7 @@ func _init() -> void:
 				if gold >= cost: gold -= cost; give(it, inv, pots); hearts += hp(it)
 			pots.sort_custom(func(x, y): return x.rar * 10 + x.cap > y.rar * 10 + y.cap); if pots.size() > 14: pots.resize(14)
 			if str(lv) in only or endless and arg("levels", "") == "":
+				purse = gold
 				for k in 3:
 					var bag := inv.duplicate(); var used := []; var mine := pots.duplicate(); mine.append_array([starts[0].pot, starts[1].pot])
 					for p in ps[k]: mine.erase(p.pot); for s in p.slots: if s != "": bag[s] = bag.get(s, 0) - 1; if bag[s] <= 0: bag.erase(s)

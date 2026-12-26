@@ -16,7 +16,7 @@ class Proj:
 	var home := 0.0; var kb := 2.0; var crit := 0.05; var chain := 0; var split := 0; var size := 1.0
 	var trig := 0; var tt := 0.0; var sub = null
 	var hit := {}; var wind := Vector3.ZERO; var dead := false; var tick := 0.0; var trail := 0.0; var tgt: Node3D; var retgt := 0.0
-	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var held := false; var paid := 0; var did := false; var bred := false; var blown := false
+	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var held := false; var did := false; var bred := false; var blown := false
 	var sets := 0; var weak := 1.0; var hop := 0; var billed := false; var own := 1.0      # how often its load went off, how hard what comes out of it hits, monsters it may still jump to, whether it took its credit, and how much of its damage is its own since
 	var acts := false; var melee := false; var pose := 0      # looked up once, see ACTS and POSE
 	var look := Vector3.ZERO; var start := Vector3.ZERO      # where it is drawn, next to where it is: copies would hide each other
@@ -265,18 +265,14 @@ func _drone_size(p: Proj, at: Vector3) -> float:
 	var cam := get_viewport().get_camera_3d(); var near := clampf((at - cam.global_position).dot(-cam.global_basis.z) / 3.5, 0.0, 1.0) if cam else 1.0      # with a wall behind you the camera is among them
 	return 0.6 * sqrt(p.size) * _crowd() * near * clampf(p.age * 14.0, 0.25, 1.0)
 
+static func _plus(c: Dictionary, m: Dictionary) -> float:
+	## Added damage. With Pay to Win it depends on what the one who shoots has in the purse: for anybody else's shots that is not ours to know, and they count the hits.
+	return m.get("dmg", 0.0) + (Mods.pays(m, Mods.PURSE / 2 if c.team == 1 else Game.purse() if c.auth else 0) if m.has("pay") else 0.0)
+
 func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vector3, dir: Vector3, depth: int, start := Vector3.ZERO, k := 0, of := 1) -> void:
 	var p := Proj.new(); p.start = start
 	p.d = d; p.m = m; p.c = c; p.pos = origin; p.ppos = origin; p.org = origin; p.dirv = dir; p.depth = depth; p.bred = _bred; p.weak = _weak
-	var dm: float = m.get("dmul", 1.0) * c.dm; var plus: float = m.get("dmg", 0.0) * d.share
-	for _i in (int(m.get("pay", 0)) if d.d > 0.0 or d.xd > 0.0 or m.has("xdmg") else 0):      # paid for shot by shot: whatever the purse cannot cover simply is not added
-		if c.auth and c.team == 0:
-			var price := Mods.PAY_COST * maxi(roundi(e[5]) if e.size() > 5 else 1, 1)
-			if Game.gold < price:
-				if Fx.I.now - _broke > 1.5: _broke = Fx.I.now; Fx.word(origin + dir * 1.5, Loc.t("No coins, no bonus"), Kit.SUN)
-				break
-			Game.gold -= price
-		p.paid += 1; plus += Mods.PAY_DMG * d.share
+	var dm: float = m.get("dmul", 1.0) * c.dm; var plus: float = _plus(c, m) * d.share
 	p.dmg = maxf(d.d + plus, 1.0) * dm if d.d > 0.0 else 0.0
 	p.size = m.get("size", 1.0)
 	p.el = d.e | int(m.get("el", 0)); p.fl = int(m.get("fl", 0)) | int(d.get("fl", 0)); p.tr = int(m.get("tr", 0)) | int(d.get("tr", 0))
@@ -611,7 +607,7 @@ func _step(p: Proj, dt: float) -> void:
 			p.tick -= dt
 			if p.tick <= 0.0:
 				p.tick = 0.5; var be := Mods.get_mod("bees"); var a: float = c.rng.randf() * TAU
-				_spawn(c, {"dmul": p.m.get("dmul", 1.0), "dmg": p.m.get("dmg", 0.0) * p.d.share, "el": int(p.m.get("el", 0)), "crit": p.m.get("crit", 0.0), "steal": p.m.get("steal", 0.0)}, be, [be.i, 0, 0.0, null], p.pos + Vector3.UP * 1.1, Vector3(cos(a), 0.9, sin(a)).normalized(), 9)
+				_spawn(c, {"dmul": p.m.get("dmul", 1.0), "dmg": _plus(c, p.m) * p.d.share, "el": int(p.m.get("el", 0)), "crit": p.m.get("crit", 0.0), "steal": p.m.get("steal", 0.0)}, be, [be.i, 0, 0.0, null], p.pos + Vector3.UP * 1.1, Vector3(cos(a), 0.9, sin(a)).normalized(), 9)
 			p.pos += mv; return
 		"sentry":
 			p.tick -= dt
@@ -695,7 +691,6 @@ static func _enters(a: Vector3, b: Vector3, z: Zone) -> Vector3:
 	var q := Geometry3D.segment_intersects_sphere(a, b, z.pos, z.r); return q[0] if not q.is_empty() else Vector3.INF
 func _stopped(at: Vector3, z: Zone) -> void:
 	var u := (at - z.pos).normalized(); Fx.sparks(at, Color("6ab8ff") if not z.mirror else Color("ffe27a"), 5, 6.0, 0.3, 0.12, u); Fx.shell(at, 0.9, Color("bfe4ff"), 0.22); Sfx.at("bounce", at, -14.0, 1.4)
-var _broke := -9.0
 func _bounced(p: Proj) -> void: if p.c.get("add", {}).has("bounce"): p.dmg *= 1.25; p.xd *= 1.25      # Bouncy Castle
 
 func _bounce_back(p: Proj, z: Zone) -> void:
@@ -909,7 +904,7 @@ func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 			for k in 8:
 				var q: Color = [Color("ff5ce1"), Color("5cf2ff"), Color("ffe05c"), Color("8dff4a")][k % 4]
 				var sub := Proj.new()
-				_spawn(c, {"dmul": p.m.get("dmul", 1.0), "dmg": (p.m.get("dmg", 0.0) + p.paid * Mods.PAY_DMG) * Power.SPARK, "crit": p.m.get("crit", 0.0), "el": p.el, "steal": p.m.get("steal", 0.0)}, em, [em.i, 0, 0.0, null], p.pos + n * 0.2, (Vector3(cos(k * TAU / 8), 0.7, sin(k * TAU / 8))).normalized(), 9)
+				_spawn(c, {"dmul": p.m.get("dmul", 1.0), "dmg": _plus(c, p.m) * Power.SPARK, "crit": p.m.get("crit", 0.0), "el": p.el, "steal": p.m.get("steal", 0.0)}, em, [em.i, 0, 0.0, null], p.pos + n * 0.2, (Vector3(cos(k * TAU / 8), 0.7, sin(k * TAU / 8))).normalized(), 9)
 				if not projs.is_empty(): projs[-1].col = q
 	if p.xr > 0.0 and not p.blown:
 		burst(p, p.pos, p.xr, p.xd, p.kb, p.col)
@@ -940,9 +935,8 @@ func _aimed(p: Proj) -> Vector3:
 	return _under(p.pos) if p.c.team == 1 and Geo.where(p.pos) == 0 else p.pos
 
 func _half(p: Proj, k: float) -> Dictionary:
-	## The same again, weaker. It has been paid for.
+	## The same again, weaker.
 	var m := p.m.duplicate(); m.erase("split"); m["dmul"] = m.get("dmul", 1.0) * k
-	if m.has("pay"): m.erase("pay"); m["dmg"] = m.get("dmg", 0.0) + p.paid * Mods.PAY_DMG
 	return m
 
 func _copy(p: Proj, e: Node3D, at: Vector3) -> void:

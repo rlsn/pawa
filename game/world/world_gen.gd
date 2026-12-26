@@ -73,6 +73,7 @@ func finish() -> WorldData:
 	await _tell(0.7)
 	_wild()
 	await _tell(0.85)
+	_sea()
 	_map_image()
 	data.heights = H; data.biome = W; data.block = blk; data.boxes = boxes; data.poi = poi; data.kit = kit; data.props = props
 	await _tell(1.0)
@@ -80,7 +81,7 @@ func finish() -> WorldData:
 
 func mark() -> int:
 	## The same for everybody who has the same world.
-	return hash([H.to_byte_array(), W, blk, boxes.to_byte_array(), kit, props, poi.map(func(p): return [p.t, p.p, p.id])])
+	return hash([H.to_byte_array(), W, blk, boxes.to_byte_array(), kit, props, poi.map(func(p): return [p.t, p.p, p.id]), Geo.REALMS[3].c, Geo.turns])
 
 func _roomy(b: int) -> Vector2:
 	## The spot in a region with the most space around it, for a mountain.
@@ -760,6 +761,32 @@ func _dig() -> void:
 		hole = p; break
 	if hole == Vector2.INF: hole = t + (a - t).normalized() * (Geo.town(Geo.B.LAVA).r + 48.0)
 	hole = hole.round(); var h := hat(hole.x, hole.y); _flat(hole, Geo.PIT + 8.0, 14.0, h); Geo.move_gate(Vector3(hole.x, h + 0.05, hole.y))
+
+func _sea(look := not classic) -> float:
+	## Puts The Deep End into the sea, so that its whirlpool is as near to the beach of Costa Nada as it can be. Nothing on land has to make room for it.
+	## Returns how far the whirlpool is from the beach.
+	if not look: return 0.0
+	var land := PackedVector2Array(); var beach := PackedVector2Array(); var t: Vector2 = Geo.town(Geo.B.ISLAND).p; var cave: Vector2 = Geo.REALMS[2].c
+	for j in range(0, N, 3): for i in range(0, N, 3):
+		if H[j * N + i] < -1.0: continue
+		var p := Vector2(i * S - Geo.HALF, j * S - Geo.HALF); if p.length() > 940.0: land.append(p)
+		if W[j * N + i] == Geo.B.ISLAND: beach.append(p)
+	for o in range(0, boxes.size(), 7): var p := Vector2(boxes[o], boxes[o + 2]); if p.length() > 940.0: land.append(p)
+	for q in poi: var p := Vector2(q.p.x, q.p.z); if p.length() > 940.0: land.append(p)
+	for spare in [0.0, 40.0, 80.0]:      # a rock or two may stick out of the rim if nothing else will do
+		var bd := 1e9; var best := Vector2.ZERO; var bq := 0
+		for k in 120:
+			var u := Vector2.from_angle(k * TAU / 120.0); var q := 0
+			for i in 4: if Geo.turn(Geo.MOUTH, i).dot(u) < Geo.turn(Geo.MOUTH, q).dot(u): q = i
+			for r in range(1240, 1460, 10):
+				var c := (u * r).round(); var g := c + Geo.turn(Geo.MOUTH, q); if g.length() > 1185.0 or maxf(absf(c.x - cave.x), absf(c.y - cave.y)) < Geo.RHALF + Geo.DEEP_R - 40.0: continue
+				var d := 1e9; for p in beach: d = minf(d, p.distance_squared_to(g))
+				d = sqrt(d) + g.distance_to(t) * 0.1; if d >= bd: continue      # as near as that, and rather off the town than off the far end
+				var free := true
+				for p in land: if p.distance_squared_to(c) < pow(212.0 - spare, 2.0) or p.distance_squared_to(g) < pow(44.0 - spare * 0.1, 2.0): free = false; break
+				if free: bd = d; best = c; bq = q
+		if bd < 1e9: Geo.move_sea(best, bq); var g := Vector2(Geo.REALMS[3].gate.x, Geo.REALMS[3].gate.z); return bd - g.distance_to(t) * 0.1
+	Geo.move_sea(Vector2(-640.0 if cave.x >= 0.0 else 640.0, -1190.0), 0); return INF
 
 func walks(p: Vector2) -> bool: return classic or ok[clampi(roundi((p.y + Geo.HALF) / S), 0, N - 1) * N + clampi(roundi((p.x + Geo.HALF) / S), 0, N - 1)] == 1
 

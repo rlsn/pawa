@@ -58,7 +58,10 @@ const KEYS := {      # id -> [default physical key, label]. Players can change t
 var pname := "Player"
 var color := 0
 var look: Array = Look.fix([])      # outfit, hair, hat... see Look
-var gold := 0
+var gold := 0:
+	set(v): gold = v; for p in powers: p.boost["gold"] = _hundreds()
+func purse() -> int: return Mods.PURSE if practice else gold      # what Pay to Win counts
+func _hundreds() -> int: return purse() / Mods.PAY_PER * Mods.PAY_PER      # a forecast is only made again when it changes
 var inv := {}                  # module id -> count
 var pots: Array = []           # spare potentials
 var powers: Array[Power] = []
@@ -78,7 +81,7 @@ var my_bosses := {}            # what this profile has personally beaten, and ha
 var sigs := {}                 # signature modules somebody in this world has picked up (the host's, in co-op)
 var seen_mods := {}
 var fresh := {}                # new since the editor was last looked at
-var stats := {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0}
+var stats := {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "dmg": 0.0}
 var won := false
 var asc := 0                   # this world's ascension level, see Asc
 var tut := {}                  # first-steps checklist, by id
@@ -100,7 +103,7 @@ var buff := {"brew": 0.0, "rage": 0.0, "soup": 0.0}
 var peer_builds := {}
 var peer_perks := {}
 var peer_powers := {}          # peer id -> [{pot, slots}, {pot, slots}], for looking at
-var peer_score := {}           # peer id -> [kills, deaths, coins]
+var peer_score := {}           # peer id -> [kills, deaths, coins, damage]
 var _score := []; var _score_t := 0.0
 var boss: Boss
 var finds := {}                # modules picked up this run
@@ -140,6 +143,7 @@ func _ready() -> void:
 	Net.on("pcast", func(f, a): if puppets.has(f): puppets[f]._cast(a))
 	Net.on("pdown", func(f, _a): if puppets.has(f): event(Loc.f("{0} is down! Hold {1} to help", [name_of(f), key_name("use")]), Color("ff7a7a")); Fx.boom(puppets[f].center(), 3.0, 0, Color("ff7a7a")))
 	Net.on("found", _on_found); Net.on("fog", func(_f, a): if playing and not practice and not a.is_empty(): fog.merge(a[0]))
+	Net.on("dealt", func(f, a): if f == Net.host_id or f == Net.my_id: stats.dmg = minf(stats.dmg + a[0], 1e300))
 	Net.on("edot", func(f, a): if f == Net.host_id or f == Net.my_id: on_dot(a))
 	Net.on("resync", func(f, _a): if Net.is_host and playing: _send_world(f, false))
 	Net.peer_in.connect(_peer_in); Net.peer_out.connect(_peer_out)
@@ -159,7 +163,7 @@ func _ready() -> void:
 func reset_profile() -> void:
 	gold = 0; inv = {}; pots = []; perks = []; owed = 0; luck = randi(); hearts = 0.0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; _regrow(); top = 0; moved = ""; run = {}; Floors.clear(); fog.clear()
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
-	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0}
+	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "dmg": 0.0}
 	var r := RandomNumberGenerator.new(); r.seed = randi(); powers = [Power.starter(false, r), Power.starter(true, r)]
 	finds = {}; _picked = false; _dummy = 0; kit = []; for p in powers: kit.append_array(p.slots)
 	for p in powers: for s in p.slots: if s != "": seen_mods[s] = true
@@ -462,7 +466,7 @@ func recompute() -> void:
 	for p in powers: if p.tidy != has("filing"): p.tidy = has("filing"); p.reset()
 	for p in powers: p.grow = grow; p.spends = not practice
 	if powers.size() == 2: powers[0].other = powers[1].slots; powers[1].other = powers[0].slots; powers[0].other_pot = powers[1].pot; powers[1].other_pot = powers[0].pot
-	for p in powers: p.regen_mult = (1.0 + stat("regen")) * (0.5 if Floors.on("dry") else 1.0) * (3.0 if buff.brew > 0.0 else 1.0); p.boost = {"dm": dmg_mult(), "crit": stat("crit"), "melee": stat("melee")}
+	for p in powers: p.regen_mult = (1.0 + stat("regen")) * (0.5 if Floors.on("dry") else 1.0) * (3.0 if buff.brew > 0.0 else 1.0); p.boost = {"dm": dmg_mult(), "crit": stat("crit"), "melee": stat("melee"), "gold": _hundreds()}
 	if player: player.max_hp = max_hp(); player.hp = minf(player.hp, player.max_hp)
 
 ## What makes you take less works on what the others let through, so it always helps and never makes anybody immune. Everything else adds up.
@@ -509,6 +513,15 @@ func signal_team() -> void:
 		for id in poi.nodes:
 			var d: Dictionary = poi.nodes[id].d
 			if d.t == "beacon" and not boss_locked(d.boss) and (d.p.distance_to(player.global_position) < 14.0 or d.p.distance_to(p) < 14.0): k = "boss"; b = d.boss; p = d.p + Vector3.UP * 3.0
+	Net.cast_all("mark", [p, k, b])
+func signal_at(p: Vector3, near: float) -> void:
+	## The same from the map: gathers people at any spot, or says you are ready for the boss whose marker is that near.
+	if player == null or stats.time - _mark_t < 1.2: return
+	_mark_t = stats.time; var k := "here"; var b := ""; var bd := maxf(near, 14.0)
+	for id in poi.nodes:
+		var d: Dictionary = poi.nodes[id].d; if d.t != "beacon" or boss_locked(d.boss) or not Geo.together(d.p, p): continue
+		var far := Vector2(d.p.x - p.x, d.p.z - p.z).length(); if far < bd: bd = far; k = "boss"; b = d.boss
+	if b != "": var a := Geo.arena(b); p = World.I.stand(a) + Vector3.UP * 3.0
 	Net.cast_all("mark", [p, k, b])
 
 func _on_mark(f: int, a: Array) -> void:
@@ -564,7 +577,7 @@ static func _safe(p: Dictionary) -> Dictionary:
 	if not fx.is_empty() and p.affix.has("more"): own_fx["more"] = few.call(p.affix.more).filter(func(q): return q is String and Mods.can_learn("affix:" + q))
 	return {"name": p.name, "rar": clampi(int(p.rar), 0, 5), "shuffle": p.shuffle is bool and p.shuffle, "casts": clampi(int(p.casts), 1, 1000), "delay": clampf(p.delay, 0.0, 10.0), "rech": clampf(p.rech, 0.0, 10.0), "mana": clampi(int(p.mana), 1, 1 << 50), "regen": clampi(int(p.regen), 0, 1 << 50), "cap": clampi(int(p.cap), 1, 400), "spread": clampf(p.spread, -90.0, 90.0), "speed": clampf(p.speed, 0.1, 10.0) if p.get("speed") is float and is_finite(p.speed) else 1.0, "always": al, "affix": own_fx, "also": few.call(p.get("also")).filter(func(q): return q is String and Mods.can_learn("always:" + q)), "knows": int(p.knows) if p.get("knows") is int or p.get("knows") is float else 0, "up": clampi(int(p.up), 0, 1000000000) if p.get("up") is int or p.get("up") is float else 0}
 static func _plain(p: Dictionary) -> bool: return ["rar", "cap", "delay", "rech", "mana", "regen", "casts", "spread"].all(func(k): return (p[k] is int or p[k] is float) and is_finite(p[k])) and p.name is String and p.name.length() < 60
-func _on_score(f: int, a: Array) -> void: if a.size() == 3 and a.all(func(n): return n is int): peer_score[f] = a
+func _on_score(f: int, a: Array) -> void: if a.size() == 4 and a.slice(0, 3).all(func(n): return n is int) and a[3] is float and is_finite(a[3]): peer_score[f] = a
 
 func event(t: String, c: Color) -> void:
 	## News about the room and the people in it. It goes in the chat feed, where you can scroll back to it by opening the chat.
@@ -984,7 +997,7 @@ func enter_room() -> void:
 	if not Net.is_host: _old_world()
 	Net.send_all("build", my_build()); Net.send_all("score", _my_score()); send_look(0); Net.tell(bosses_down.keys())
 
-func _my_score() -> Array: return [int(stats.kills), int(stats.deaths), gold]
+func _my_score() -> Array: return [int(stats.kills), int(stats.deaths), gold, float(stats.dmg)]
 
 func send_look(id: int) -> void:      # 0: everyone
 	if id == 0: Net.send_all("look", [color, look])
