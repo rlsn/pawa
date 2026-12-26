@@ -120,11 +120,28 @@ func s_ride() -> void:
 		if pair[0] == 0: await wait(0.25); await snap()
 		await wait(1.5 if pair[0] else 1.2); await snap(); await wait(1.9); await snap()
 		if pair[0] == 0: await wait(1.55); await snap()
+		check("the train is where you arrive", u.ride.stage < 2 or World.I.cam_pos.distance_to(b.p) < 140.0)
 		var n := 0; while u.ride.visible and n < 40: await wait(0.1); n += 1
-		check("%s to %s" % [a.n, b.n], P.global_position.distance_to(b.p) < 6.0 and not Game.ui_open and not get_viewport().disable_3d)
+		check("%s to %s" % [a.n, b.n], P.global_position.distance_to(b.p) < 6.0 and not Game.ui_open and P.cam.current and u.hud.modulate.a == 1.0 and u.ride.metro == null)
 	P.global_position = by[Geo.TOWNS[0].n].p; await wait(0.2); u.open_map(true); u.map._ride(by[Geo.TOWNS[1].n]); await wait(0.9); var t1 := Time.get_ticks_msec(); u.ride.skip(); while u.ride.visible: await wait(0.05)
 	check("skipping takes about a second (%d ms)" % (Time.get_ticks_msec() - t1), Time.get_ticks_msec() - t1 < 1300)
 	var r := by.values().map(func(d): return d.p.distance_to(P.global_position)); P.respawn(); check("you wake up at the nearest station", P.global_position.distance_to(by[Geo.TOWNS[1].n].p) < 6.0); r.clear()
+
+func s_ridelook() -> void:
+	## The metro leaving and reaching stations at several hours, in several weathers. --r=0..4: a fifth of all stations each.
+	## With --fixed-fps 60 the waiting is not drawn, which takes most of the time without a graphics card.
+	get_viewport().scaling_3d_scale = 0.5; P.god = true; Enemies.I.paused = true; P.bot = {"x": 1}; var all := []; var still := func(s: float) -> void: RenderingServer.render_loop_enabled = false; await wait(s); RenderingServer.render_loop_enabled = true; for k in 3: await get_tree().process_frame
+	for n in Game.poi.nodes.values(): if n.d.t == "station": all.append(n.d)
+	for i in all.size():
+		if _tag() != "" and i % 5 != _r(): continue
+		var a: Dictionary = all[i]; var b: Dictionary = all[(i + all.size() / 2) % all.size()]; var ba := World.I.biome(a.p.x, a.p.z, a.p.y); var bb := World.I.biome(b.p.x, b.p.z, b.p.y)
+		World.I.tod = [0.45, 0.75, 0.95, 0.3][i % 4]; P.teleport(a.p + Vector3(0, 0.4, 2.6), true)
+		for q in [[ba, 0], [bb, 1]]: var kinds := Weather.odds(q[0]).keys(); Weather.I.change(q[0], kinds[(i + q[1]) % kinds.size()], 900.0)
+		await still.call(0.2); var r: RideUi = Game.ui.ride; var t1 := Time.get_ticks_usec(); Game.ui.open_ride(a, b); var ms := (Time.get_ticks_usec() - t1) / 1000
+		World.I.cam_pos = a.p; World.I.settle(); r.t = r.SHUT; await get_tree().process_frame; r.t = 1.5; r.x = 60.0; await still.call(0.5); await snap()
+		r.t = r.CUT; await get_tree().process_frame; r.t = 3.3; r.x = -45.0; await still.call(0.5); await snap()
+		print("  %02d %s (%s, %s, %.0f m up) to %s (%s, %s, %.0f m up), %d ms" % [i, a.n, Geo.B.keys()[ba], Weather.I.kind[ba], r.away.origin.y - a.p.y, b.n, Geo.B.keys()[bb], Weather.I.kind[bb], r.home.origin.y - b.p.y, ms])
+		Game.ui.close_all(); await wait(0.1)
 
 func tap(k: Key) -> void:
 	for on in [true, false]: var e := InputEventKey.new(); e.keycode = k; e.physical_keycode = k; e.pressed = on; Input.parse_input_event(e); await wait(0.05)

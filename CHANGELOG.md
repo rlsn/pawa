@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.9
+## 0.10.10
 
 **A bag that grows**
 - The last place of your bag is a + now: click it for six more places. The first six cost 100 coins, and every time after that 60 more. There is no end to it.
@@ -10,6 +10,13 @@
 - The endless waves drop about half as many modules and potentials. What a wave leaves behind is one module for everybody instead of a pile, but a better one than before.
 - Monsters, waves, bosses, camps and the blood bank pay about 40% fewer coins. Five waves no longer buy everything the shop has.
 - On the map monsters drop modules about a quarter less often.
+
+## 0.10.9
+
+**The metro runs through the real world**
+- The train leaves the station you are at and pulls into the one you picked. What you see outside is what is really there: the same land and buildings, the same weather, the same time of day.
+- Rain runs down the windows, snow leaves frost on them, and the lamps come on after dark.
+- With you ride people from both places, dressed for where they live and for the weather there. At night some of them doze off.
 
 ## 0.10.8
 

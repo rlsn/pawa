@@ -527,7 +527,7 @@ func _process(dt: float) -> void:
 	cam.global_transform = Transform3D(b * Basis.from_euler(Vector3(sin(Fx.I.now * 57.0), cos(Fx.I.now * 49.0), sin(Fx.I.now * 43.0)) * s * s * 0.045), pos + Fx.rv() * s * s * 0.12)
 	var sp := Vector2(velocity.x, velocity.z).length()
 	fov_now = lerpf(fov_now, Game.settings.fov + clampf((sp - 9.0) * 0.95, 0.0, 15.0) + (8.0 if dash_t > 0.0 else 0.0), 1.0 - exp(-dt * 7.0)); cam.fov = fov_now
-	World.I.cam_pos = cam.global_position
+	if cam.current: World.I.cam_pos = cam.global_position      # on the metro another one looks around
 	RenderingServer.global_shader_parameter_set("hero_pos", seen_at)
 	# body faces the crosshair while fighting, the run direction otherwise
 	var fl := Vector3(velocity.x, 0, velocity.z)
@@ -542,7 +542,7 @@ func _process(dt: float) -> void:
 		rig.swim = swim; rig.under = dive; rig.tilt = atan2(velocity.y, maxf(sp, 1.0)) if dive else 0.0; if dive: sp = velocity.length()
 		rig.busy = fire_t < 1.0
 		rig.animate(dt, sp, is_on_floor() or swim, velocity.y, pitch if fire_t < 1.0 else 0.0, side)
-	rig.visible = cam_dist > 1.0 and not (iframe > 0.35 and rig.rise <= 0.0 and fmod(Fx.I.now, 0.14) < 0.06)
+	rig.visible = cam.current and cam_dist > 1.0 and not (iframe > 0.35 and rig.rise <= 0.0 and fmod(Fx.I.now, 0.14) < 0.06)
 	var au := Color(0, 0, 0, 0)
 	if burn > 0: au = Color(1, 0.45, 0.1, 0.8)
 	elif tox > 0: au = Color(0.5, 0.95, 0.2, 0.6)
