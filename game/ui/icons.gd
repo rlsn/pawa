@@ -134,6 +134,7 @@ static func svg(id: String) -> String:
 
 static func tex(id: String) -> Texture2D:
 	if cache.has(id): return cache[id]
+	if "#" in id: return tex(Mods.base(id))      # used a few times, but the same module
 	var img := Image.new()
 	if img.load_svg_from_string(svg(id), 3.0) != OK: img = Image.create(8, 8, false, Image.FORMAT_RGBA8)
 	img.generate_mipmaps()

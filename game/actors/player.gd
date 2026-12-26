@@ -295,15 +295,15 @@ var trouble := [{"k": "", "t": 9.0}, {"k": "", "t": 9.0}]      # for each hand: 
 func _fire(i: int, pw: Power, near: int) -> void:
 	pw.cond.low = hp < max_hp * 0.5; pw.cond.air = not is_on_floor(); pw.cond.mob = near >= 3; pw.cond.swarm = Combat.I.projs.reduce(func(n, p): return n + int(p.c.team == 0 and p.c.auth), 0) >= 12
 	var before := pw.mana
-	var tree := pw.cast(); if Game.practice: Game.lab_cast(i, pw)
+	var tree := pw.cast(); Game.used_charges(pw); if Game.practice: Game.lab_cast(i, pw)
 	if pw.waiting:      # it goes on by itself as soon as it can be paid. Only a long wait is worth a word
 		if pw.lack > 0.4: if trouble[i].k != "mana" or trouble[i].t > 0.7: Sfx.play("fizzle", -14.0)
 		if pw.lack > 0.4: trouble[i] = {"k": "mana", "t": 0.0}
 		return
 	fire_t = 0.0
 	if tree.is_empty():
-		var k := "mana" if pw._starved else ("cond" if pw.said_no() else "none")
-		if pw.has_cards() or pw._starved: if trouble[i].k != k or trouble[i].t > 0.7: Sfx.play("fizzle", -14.0)
+		var k := "mana" if pw._starved else ("spent" if pw.slots.any(Mods.spent) else ("cond" if pw.said_no() else "none"))
+		if pw.has_cards() or pw._starved or k == "spent": if trouble[i].k != k or trouble[i].t > 0.7: Sfx.play("fizzle", -14.0)
 		trouble[i] = {"k": k, "t": 0.0}; return
 	trouble[i] = {"k": "", "t": 9.0}
 	var af: Dictionary = pw.pot.affix; if not af.is_empty() and randf() > pow(0.85, Mods.bonus(af, "save")): if before > pw.mana: pw.mana = before; Fx.word(center() + Vector3.UP * 1.4, Loc.t("Free cast"), Color("6fb4ff"))
