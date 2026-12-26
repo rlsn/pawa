@@ -642,9 +642,9 @@ func keep_up(w: int) -> void:
 func _supplies(rng: RandomNumberGenerator, missed: int, w: int) -> void:
 	var l := Floors.level(w); var k := float(missed) / Floors.BLOCK
 	var cores := ceili(minf(k * 0.6, 6.0))
-	for i in mini(ceili(minf(missed * 1.2, 60.0)), maxi(bag_size() - bag_used() - cores, 0)): add_mod(Loot.at_least(rng, 1.0 + l * 0.8, 1, [Mods.T.PROJ, Mods.T.MOD, Mods.T.MULTI, -1][i % 4]), 1, true)
+	for i in mini(ceili(minf(missed * 0.7, 60.0)), maxi(bag_size() - bag_used() - cores, 0)): add_mod(Loot.at_least(rng, 1.0 + l * 0.8, 1, [Mods.T.PROJ, Mods.T.MOD, Mods.T.MULTI, -1][i % 4]), 1, true)
 	for i in cores: give(pack_pot(Loot.pot_at_least(rng, 1.0 + l * 0.7, mini(1 + int(l / 5.0), 3))), true)
-	hearts += int(k * 0.7); owed += ceili(minf(k, 8.0)); gold += int(minf(missed, 60) * (18.0 + 6.0 * l) * Floors.more(Floors.strength(l)))
+	hearts += int(k * 0.7); owed += ceili(minf(k, 8.0)); gold += int(minf(missed, 60) * (11.0 + 4.0 * l) * Floors.more(Floors.strength(l)))
 	var up := Floors.strength(l) - 1
 	if up > 0:
 		for p in powers: while p.pot.get("up", 0) < up and p.pot.get("up", 0) < 1000: Mods.charge(p.pot)

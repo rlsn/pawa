@@ -308,7 +308,7 @@ func _camp_prize(c: Dictionary) -> void:
 	var its := []; var lv := level_at(c.p); var hot := hot_camps().has(c.id)
 	if hot: its = ["m:" + Floors.pick(rng, lv + 2.0), Game.pack_pot(Floors.core(rng, lv + 1.0))]
 	elif rng.randf() < 0.5: its = [Loot.drink(rng)]
-	Net.cast_all("drop", [c.p + Vector3.UP * 2.0, int(((60 if hot else 20) + 10 * Game.tier()) * Floors.more(Floors.n)), its, Game.loot_id()])
+	Net.cast_all("drop", [c.p + Vector3.UP * 2.0, int(((40 if hot else 12) + 6 * Game.tier()) * Floors.more(Floors.n)), its, Game.loot_id()])
 
 func _ceiling() -> void:
 	## Loose Ceiling: a tile comes down where you will be, but only while somebody is after you.
