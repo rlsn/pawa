@@ -340,9 +340,9 @@ func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 				if teles.size() < 240: telegraph(_floor(p.pos + Vector3(cos(a) * o, 1.0, sin(a) * o)), p.xr, 0.1 + k * 0.11 if c.team == 0 else 0.6 + k * 0.11, p.xd, p.el, c, "react", null, p)
 			_trigger(p, p.pos, dir)
 		"lift":
-			burst(p, p.pos, p.xr, p.xd, p.kb, Mods.get_mod("lift").c); if p.fl & Mods.F_REACT: _echoes(p, p.pos)
-			var pl: Player = Game.player      # friends beside you go up as well
-			if c.team == 0 and depth == 0 and pl and not c.has("ghost") and (c.auth or pl.tossable(false) and pl.center().distance_to(p.pos) < p.xr * Weather.I.at(p.pos).get("blast", 1.0)): pl.launch(19.0)
+			var pl: Player = Game.player; var v := pl.velocity if pl else Vector3.ZERO; burst(p, p.pos, p.xr, p.xd, p.kb, Mods.get_mod("lift").c); if p.fl & Mods.F_REACT: _echoes(p, p.pos)
+			if pl and c.team == 0: pl.velocity = v      # not by the blast on top of it, or a few of them would be a way to fly. Friends beside you go up as well
+			if c.team == 0 and depth == 0 and pl and not c.has("ghost") and (c.auth or pl.tossable(false) and pl.center().distance_to(p.pos) < p.xr * Weather.I.at(p.pos).get("blast", 1.0)): pl.updraft()
 			_trigger(p, p.pos, dir)
 		"heal": add_zone("heal", _floor(p.pos), p.r, p.life, p.dmg, 0, c); _trigger(p, p.pos, dir)
 		"shield":

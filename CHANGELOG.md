@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.11.3
+
+**Less of everything, and rare things are rare**
+- The gacha gives exactly one module for every pull: no coins, potentials, hearts or drinks any more. It is epic 5% of the time and legendary 0.8%.
+- Shops no longer promise rare goods. An epic module used to be more than a third of what the last towns sold, now it is about one in 27. Only the first module on the shelf is sure to be uncommon from level 2 on, and rare from level 7 on.
+- Cleared camps leave about half the coins, drinks and prizes they did, and their lootboxes hold less.
+- The arcade pays one module, and a potential 5% of the time. It was three modules and a potential, every time.
+- Bosses, endless waves and monsters use the same lower chances. Bosses and waves also pay fewer coins, potentials and hearts, and whoever joins the waves late gets less to catch up.
+- All of these chances rise a little with the level of the place and with your ascension.
+
+**Hearts of five kinds**
+- Hearts come in every rarity now, from +15 max HP for a common one to +50 for a legendary one. The price goes by how much HP you get.
+
+**See what you buy**
+- In front of a shelf you see the same card as in your bag: the full description, all the numbers, and how a potential compares to the two you use. The price is right below it.
+- The name of everything for sale floats above it, in the colour of its rarity.
+- The Crafting lessons in the museum do the same: point at a module or potential in an example for its full card.
+
+**Alt puts a module in between again**
+- In the power editor, what you let go on a slot takes its place, wherever on the slot you let go. Hold Alt and it is pushed in there, the others make room, and you see it before you let go. Alt and a click still scraps.
+- The line of text under the row while you carry something is gone.
+
+**Updraft is no way to fly**
+- Until you land, every further Updraft lifts you less, and after three they do nothing for you. It costs 25 mana instead of 10 and adds 0.5 s to the recharge instead of 0.25 s.
+
 ## 0.11.2
 
 **Smaller steps for the bag**

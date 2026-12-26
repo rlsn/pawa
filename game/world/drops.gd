@@ -61,13 +61,13 @@ func agree(loot: Array, taken_by: Dictionary) -> void:
 
 func _lose(o: Dictionary) -> void: o.node.queue_free(); shared.erase(o.id); items.erase(o)
 
-## Drinks count as common, a heart as rare (it costs what a rare module does).
-func rank(it) -> int:
+## Drinks count as common.
+static func rank(it) -> int:
 	if it is Dictionary: return int(it.pot.rar)
 	if it.begins_with("m:"): return int(Mods.get_mod(it.substr(2)).rar)
-	return 2 if it == "heart" else 0
+	return int(it.right(1)) if Game.HEARTS.has(it) else 0
 
-func rarity(it) -> Color: return Mods.RARITY_COLOR[rank(it)]
+static func rarity(it) -> Color: return Mods.RARITY_COLOR[rank(it)]
 
 const BEAM := [[3.0, 0.13, 0.85], [5.5, 0.17, 0.95], [8.0, 0.21, 1.0], [11.0, 0.24, 1.0], [16.0, 0.28, 1.0], [20.0, 0.32, 1.0]]      # height, width, strength by rarity
 static var beams: Array = []

@@ -25,6 +25,7 @@ var pitch := -0.12
 var face := 0.0
 var jumps := 0
 var coyote := 0.0
+var lifts := 0                 # Updrafts since you last stood on something
 var jbuf := 0.0
 var dash_t := 0.0
 var dash_dir := Vector3.ZERO
@@ -168,7 +169,7 @@ func _physics_process(dt: float) -> void:
 	var on := is_on_floor()
 	if dive: coyote = 0.0
 	elif on:
-		coyote = 0.12; jumps = 1 + int(Game.stat("jumps")); launched = false
+		coyote = 0.12; jumps = 1 + int(Game.stat("jumps")); launched = false; if velocity.y < 1.0: lifts = 0      # not in the moment of leaving
 		if not was_floor:
 			rig.land = clampf(-fall_v / 26.0, 0.0, 1.0); fx.landed(fall_v)
 			if fall_v < -9.0: Sfx.play("land", clampf(-20.0 - fall_v * 0.5, -18.0, -4.0)); Fx.smoke(global_position, Color(0.8, 0.77, 0.7), 5, 0.9, 0.5)
@@ -184,7 +185,7 @@ func _physics_process(dt: float) -> void:
 	jbuf -= dt; gliding = false
 	if dive: _swim(dt, sp, gale)
 	elif swim:
-		wet_t = 4.0; burn = 0.0
+		wet_t = 4.0; burn = 0.0; lifts = 0
 		hop -= dt
 		if hop <= 0.0: velocity.y = lerpf(velocity.y, (-1.12 + sin(Fx.I.now * 1.9) * 0.05 - global_position.y) * 5.0, 1.0 - exp(-dt * 5.0))      # chest deep
 		velocity.x *= exp(-dt * 0.8); velocity.z *= exp(-dt * 0.8)
@@ -238,6 +239,10 @@ func _jump(v: float) -> void:
 
 func launch(v: float) -> void:
 	velocity.y = maxf(velocity.y, v); launched = true; coyote = 0.0; jumps = maxi(jumps, 1)
+
+func updraft() -> void:
+	## Up 7.5 m from the ground, and less each time before you land: it is for getting onto a roof, not for flying.
+	if lifts < 3: launch(19.0 * pow(0.6, lifts)); lifts += 1
 
 func lunge(d: Vector3, t: float) -> void:
 	## A dash that comes with an attack. It costs no charge, and nothing can touch you at the start of it.

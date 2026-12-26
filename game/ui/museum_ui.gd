@@ -14,6 +14,8 @@ var rolled := {}; var roll_t := 9.0
 var rng := RandomNumberGenerator.new()
 var train := 0.0
 var tip := ""; var tip_at := Vector2.ZERO
+var look := []                 # the module or potential of a lesson under the mouse, for its card: see CardUi.find
+var about: CardUi
 var picked_t := 0.0             # since the exhibit changed
 # the stage
 var vp: SubViewport; var hall: Node3D; var cam: Camera3D; var base: MeshInstance3D; var model: Node3D
@@ -25,6 +27,7 @@ var booth: SubViewport; var bcam: Camera3D; var sitter: Node3D; var queue: Array
 func _ready() -> void:
 	super(); rng.randomize(); add_child(seek); seek.text_changed.connect(func(_t): scroll = 0.0)
 	vp = room(self, Vector2i(512, 512)); cam = vp.get_node("cam"); hall = vp.get_node("hall")
+	about = CardUi.new(); about.find = _looked; add_child(about)
 	base = MeshInstance3D.new(); var m := Mk.new(); m.cyl(Vector3(0, -0.12, 0), 1.0, 1.0, 0.24, Color("3a3163"), 40); m.cyl(Vector3(0, -0.34, 0), 1.12, 1.12, 0.22, Color("282148"), 40); m.torus(Vector3(0, -0.02, 0), 1.0, 0.03, Color(1, 1, 1, 0), 40, 5)
 	base.mesh = m.mesh(); base.material_override = mat_of(Kit.HOT); hall.add_child(base)
 	booth = room(self, Vector2i(144, 144)); bcam = booth.get_node("cam")
@@ -206,7 +209,7 @@ func _turn(v: float) -> void:
 
 # ------------------------------------------------------------------ drawing
 func _draw() -> void:
-	hots.clear(); tip = ""; var S := size; var e := rise(0.0, 3.0); draw_rect(Rect2(Vector2.ZERO, S), Kit.INK); draw_rect(Rect2(0, S.y * 0.66, S.x, S.y * 0.34), Color("17122c"))
+	hots.clear(); tip = ""; look = []; var S := size; var e := rise(0.0, 3.0); draw_rect(Rect2(Vector2.ZERO, S), Kit.INK); draw_rect(Rect2(0, S.y * 0.66, S.x, S.y * 0.34), Color("17122c"))
 	var L := clampf(S.x * 0.34, 384.0, 540.0); var R := clampf(S.x * 0.31, 384.0, 480.0); var T := 104.0; var B := S.y - 26.0
 	var left := Rect2(32 - (1.0 - e) * 60.0, T, L, B - T); var right := Rect2(S.x - 32 - R + (1.0 - e) * 60.0, T, R, B - T); var mid := Rect2(left.end.x + 22, T, S.x - 64 - L - R - 44, B - T)
 	_header(S)
@@ -252,7 +255,7 @@ func _wall(m: Rect2) -> void:
 		"mod": var d := Mods.get_mod(pick.mod); name = Loc.t(d.name); col = Mods.RARITY_COLOR[d.rar]; note = Loc.t(d.desc); tags = [[Loc.t(Mods.RARITY_NAME[d.rar]), col], [Loc.t(Mods.TYPE_NAME[d.type]), Mods.TYPE_COLOR[d.type]]] + ([[Loc.t("MELEE"), Kit.SUN]] if Mods.melee(d) else [])
 		"perk": var pk: Array = Game.PERKS[pick.perk]; name = Loc.t(pk[0]); col = Kit.SUN; note = Loc.t(pk[1]); tags = [[Loc.t("Perk"), Kit.SUN]] + ([[Loc.t("Yours"), Kit.MINT]] if Game.has(pick.perk) else [])
 		"wx": var wk: Dictionary = Weather.K[pick.wx]; var own := Weather.home(pick.wx); name = Loc.t(wk.n); col = wk.c; note = Loc.t(wk.d); tags = [[Loc.t("Weather"), col], [Loc.t(Geo.BIOME_NAME[own]), Geo.BIOME_COLOR[own]] if own >= 0 else [Loc.t("Shared"), Color.WHITE]]
-		"use": var it := _item(pick.use); name = Loc.t(it[0]); col = it[2]; note = Loc.t(it[1]); tags = [[Loc.t("Consumable") if pick.use != "heart" else Loc.t("Works at once"), col]]
+		"use": var it := _item(pick.use); name = Loc.t(it[0]); col = it[2]; note = Loc.t(it[1]); tags = [[Loc.t("Consumable") if not Game.HEARTS.has(pick.use) else Loc.t(Mods.RARITY_NAME[Drops.rank(pick.use)]), col]]
 		"pot":
 			var p := _pot(); name = Loc.pot(p.name); col = Mods.RARITY_COLOR[p.rar]; tags = [[Loc.t(Mods.RARITY_NAME[p.rar]), col], [Loc.t("Potential"), Kit.VIO]]
 			note = Loc.t("You wake up with this one. It never drops.") if _starter() else Loc.t(Mods.POT_KINDS[int(pick.pot.get_slice(":", 0))].d)
@@ -478,10 +481,10 @@ func _wx_facts(r: Rect2) -> void:
 
 # ------------------------------------------------------------------ consumables
 func _use_list(r: Rect2) -> void:
-	smax = 0.0; scroll = 0.0; var ids := Game.DRINK_KEYS + ["heart"]; var h := minf(92.0, (r.size.y - 4 * 10.0) / 5.0)
+	smax = 0.0; scroll = 0.0; var ids: Array = Game.DRINK_KEYS + Game.HEARTS.keys(); var h := minf(92.0, (r.size.y - (ids.size() - 1) * 8.0) / ids.size()); var g := minf(52.0, h - 8.0)
 	for i in ids.size():
-		var id: String = ids[i]; var it := _item(id); var q := Rect2(r.position.x, r.position.y + i * (h + 10), r.size.x, h); var v := maxf(hot("u" + id, q, _choose.bind(id)), 0.0); var on: bool = pick.use == id; var c: Color = it[2]
-		Kit.box(self, q, Kit.q(Color(c.darkened(0.74).lerp(c.darkened(0.5), v), 1.0)), Kit.q(Color.WHITE if on else Color(c, 0.4 + 0.6 * v)), 3 if on else 2, 12); draw_texture_rect(Icons.tex(id), Rect2(q.position + Vector2(16, h * 0.5 - 26), Vector2(52, 52)), false)
+		var id: String = ids[i]; var it := _item(id); var q := Rect2(r.position.x, r.position.y + i * (h + 8), r.size.x, h); var v := maxf(hot("u" + id, q, _choose.bind(id)), 0.0); var on: bool = pick.use == id; var c: Color = it[2]
+		Kit.box(self, q, Kit.q(Color(c.darkened(0.74).lerp(c.darkened(0.5), v), 1.0)), Kit.q(Color.WHITE if on else Color(c, 0.4 + 0.6 * v)), 3 if on else 2, 12); draw_texture_rect(Icons.tex(id), Rect2(q.position + Vector2(42 - g * 0.5, h * 0.5 - g * 0.5), Vector2(g, g)), false)
 		Kit.text(self, q.position + Vector2(86, h * 0.5 - 4), Loc.t(it[0]), 20, Color.WHITE, "head", 0, r.size.x - 104); Kit.text(self, q.position + Vector2(86, h * 0.5 + 20), Loc.t(it[1]), 15, Kit.DIM, "body", 0, r.size.x - 104)
 
 func _use_facts(r: Rect2) -> void:
@@ -489,10 +492,10 @@ func _use_facts(r: Rect2) -> void:
 	if i >= 0:
 		y = _row(r, y, Loc.t("Key"), str(i + 1)); y = _row(r, y, Loc.t("Lasts"), Loc.t("Works at once") if id == "cola" else Loc.f("{0} s", [8 if id == "brew" else 12])); y = _row(r, y, Loc.t("Price in shops"), "22", Kit.SUN); y = _row(r, y, Loc.t("You have"), str(Game.drinks[id]))
 	else:
-		y = _row(r, y, Loc.t("Lasts"), Loc.t("Forever")); y = _row(r, y, Loc.t("Price in shops"), Kit.num(Pois.heart_price()), Kit.SUN); y = _row(r, y, Loc.t("You have"), str(Game.hearts)); y = _row(r, y, Loc.t("Your max HP"), Kit.num(Game.max_hp()), Kit.MINT)
-	y += 10; y = _head(x, y, Loc.t("How it works"))
-	y += Kit.wrap(self, Vector2(x, y + 14), Loc.t({"cola": "Drink it when you are hurt. It is refused at full HP.", "brew": "Fills both powers at once and clears their recharge.", "rage": "Raises everything your powers do, including blasts and trails.", "soup": "Halves every hit, burns and poison included.", "heart": "Works the moment you touch it. Every heart you own makes the next one dearer in shops."}[id]), r.size.x, 15) + 10
-	y = _head(x, y, Loc.t("Where to find it")); Kit.wrap(self, Vector2(x, y + 14), Loc.t("Every shop has one. Chests sometimes hold one, briefcases often, and capsule machines rarely.") if i < 0 else Loc.t("Monsters, chests, shops and things that break."), r.size.x, 15)
+		y = _row(r, y, Loc.t("Lasts"), Loc.t("Forever")); y = _row(r, y, Loc.t("Price in shops"), Kit.num(Pois.heart_price(id)), Kit.SUN); y = _row(r, y, Loc.t("Hearts"), Loc.f("+{0} max HP", [roundi(Game.hearts * 25.0)])); y = _row(r, y, Loc.t("Your max HP"), Kit.num(Game.max_hp()), Kit.MINT)
+	y += 10; y = _head(x, y, Loc.t("How it works")); if i < 0: id = "heart"      # all of them work the same
+	y += Kit.wrap(self, Vector2(x, y + 14), Loc.t({"cola": "Drink it when you are hurt. It is refused at full HP.", "brew": "Fills both powers at once and clears their recharge.", "rage": "Raises everything your powers do, including blasts and trails.", "soup": "Halves every hit, burns and poison included.", "heart": "Works the moment you touch it. The rarer it is, the more HP it gives. Every heart you own makes the next one dearer in shops."}[id]), r.size.x, 15) + 10
+	y = _head(x, y, Loc.t("Where to find it")); Kit.wrap(self, Vector2(x, y + 14), Loc.t("Every shop has one. Chests sometimes hold one, and briefcases more often.") if i < 0 else Loc.t("Monsters, chests, shops and things that break."), r.size.x, 15)
 
 # ------------------------------------------------------------------ power crafting
 var low := 0.0                  # where the lesson on show ends, and where it should
@@ -541,12 +544,17 @@ func _example(key: String, o: Vector2, w: float, k: float) -> float:
 	var g := 46.0 * k; var s := minf(g, (tw - ps.size() * 108.0 * k) / n - 6.0 * k)
 	for i in ps.size():
 		if ps.size() > 1: Kit.key(self, Vector2(x, y + g * 0.5), "LMB" if i == 0 else "RMB"); x += 28.0
-		_gem("gp%s_%d" % [key, i], Rect2(x, y, g, g), ps[i].pot.rar, ps[i].pot.cap, false, func(): _go("pot", "s:0" if e.pot is String else "%d:%d" % e.pot), ps[i].pot.name); x += 58.0 * k
-		for m in ps[i].slots.size(): if ps[i].slots[m] != "": _tile(ps[i].slots[m], Rect2(x, y + (g - s) * 0.5, s, s), "g%s_%d_%d" % [key, i, m]); x += s + 6.0 * k
+		_gem("gp%s_%d" % [key, i], Rect2(x, y, g, g), ps[i].pot.rar, ps[i].pot.cap, false, func(): _go("pot", "s:0" if e.pot is String else "%d:%d" % e.pot), ps[i].pot.name); _about("gp%s_%d" % [key, i], {"pot": ps[i].pot}, Rect2(x, y, g, g)); x += 58.0 * k
+		for m in ps[i].slots.size(): if ps[i].slots[m] != "": _tile(ps[i].slots[m], Rect2(x, y + (g - s) * 0.5, s, s), "g%s_%d_%d" % [key, i, m]); _about("g%s_%d_%d" % [key, i, m], "m:" + ps[i].slots[m], Rect2(x, y + (g - s) * 0.5, s, s)); x += s + 6.0 * k
 		x += 22.0 * k
 	var bx := q.end.x - bw - 16.0 * k; var at: String = e.get("at", "one"); var mid := bx + bw * 0.5
 	if at in ["one", "five", "near", "near5"]: Kit.text(self, Vector2(mid, o.y + 40 * k), Kit.num(roundf(Guide.worth(key))), roundi(32 * k), Kit.SUN, "num", 1, bw); Kit.text(self, Vector2(mid, o.y + 58 * k), Loc.t("a second, on all five") if Guide.many(e) else Loc.t("Damage per second"), maxi(roundi(13 * k), 10), Kit.DIM, "bold", 1, bw)
 	big("try" + key, Rect2(bx, q.end.y - 57.0 * k, bw, 40.0 * k), Loc.t("Try it"), func(): Game.ui.practice("craft", key), Kit.SUN); return q.end.y
+
+func _looked() -> Array: return look if visible else []
+func _about(key: String, it, r: Rect2) -> void:
+	## Nobody should have to leave a lesson to find out what is in it. The card says more than the name alone.
+	if hover == key: look = [it, key.hash(), r]; tip = ""
 
 # ------------------------------------------------------------------ input
 func _gui_input(e: InputEvent) -> void:
