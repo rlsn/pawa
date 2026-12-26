@@ -157,7 +157,7 @@ func _states(e: Enemy, at: Vector2, sz: float) -> void:
 	var l := states(e); var x := at.x - (l.size() * (sz + 3.0) - 3.0) * 0.5
 	for id in l: var r := Rect2(x, at.y - sz, sz, sz); Kit.box(self, r, Color(Kit.INK, 0.9), Color.WHITE if id == "cryo" else Color(0, 0, 0, 0), 2, 5); draw_texture_rect(Icons.tex(id), r.grow(-2), false); x += sz + 3.0
 
-const TROUBLE := {"mana": ["Not enough mana", Color("ff8a5c")], "cond": ["Its condition does not hold", Color("c77dff")], "none": ["No shot in this cast", Color("ff8a5c")]}
+const TROUBLE := {"mana": ["Not enough mana", Color("ff8a5c")], "cond": ["Its condition does not hold", Color("c77dff")], "none": ["No shot in this cast", Color("ff8a5c")], "spent": ["No charges left", Color("ff8a5c")]}
 func _mood(i: int) -> Array:
 	## Why nothing came out just now: [text, colour]. Recharging needs no words, the arc at the crosshair shows it.
 	var q: Dictionary = Game.player.trouble[i]
@@ -166,7 +166,7 @@ func _mood(i: int) -> Array:
 
 var _tells := [[0, {}], [0, {}]]      # what Why says about each power. Asked again when a module moves, not whenever a drink wears off
 func _told(i: int, pw: Power) -> Dictionary:
-	var k := hash([pw.slots, pw.other, pw.pot, pw.grow, pw.tidy]); if _tells[i][0] != k: _tells[i] = [k, Why.look(pw)]
+	var k := hash([Power.sorts(pw.slots), Power.sorts(pw.other), pw.pot, pw.grow, pw.tidy]); if _tells[i][0] != k: _tells[i] = [k, Why.look(pw)]
 	return _tells[i][1]
 
 func _power(i: int, o: Vector2, pw: Power) -> void:
@@ -179,6 +179,7 @@ func _power(i: int, o: Vector2, pw: Power) -> void:
 	for s in ids:
 		var r := Rect2(x, o.y + 8 + (30 - sz) * 0.5, sz, sz); var md := Mods.get_mod(pw.slots[s]); var nx: bool = s in up[1]; var st: Dictionary = told.get(s, {}); var idle: bool = not st.is_empty() and st.st == Why.NOT and not nx      # framed: what the next cast draws. Faded: what does nothing where it is
 		Kit.box(self, r, Mods.TYPE_COLOR[md.type].darkened(0.62), Color.WHITE if nx else Color(0, 0, 0, 0), 2, 7); draw_texture_rect(Icons.tex(pw.slots[s]), r.grow(-3), false, Color(1, 1, 1, (1.0 if pw.wait_rech <= 0.0 else 0.45) * (0.3 if idle else 1.0)))
+		Kit.charges(self, r, pw.slots[s])
 		if WhyUi.copied(st): WhyUi.badge(self, r.position + Vector2(sz - 2, 2), 0.6)      # it never gets a turn, and is played all the same
 		x += sz + 3
 	if ids.is_empty(): Kit.text(self, o + Vector2(54, 32), Loc.f("Empty. Press {0} to fit modules", [Game.key_name("build")]), 16, Color.WHITE, "bold", 0, w - 70)

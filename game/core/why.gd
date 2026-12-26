@@ -11,7 +11,7 @@ const RULES := [
 	["time", "Waits", "Everything in one cast shares one wait: that of the potential, plus or minus that of each module. A Chainsaw cast together with an axe takes its time off the axe. In a cast of its own it does not."],
 	["trig", "Triggers", "A trigger shot carries the next group and casts it at everything it hits. That group adds no cast delay. Modifiers in front of the trigger do not reach it. Triggers inside of triggers repeat 24 times a cast at most."],
 	["boost", "Damage", "Added damage comes first. Then percentages on modifiers add up: two of +25% make +50%. What depends on the hit multiplies on top, such as crits, speed, closeness and weather. So do perks and drinks."],
-	["copy", "Copies", "Copies cost no mana and no time. Copy-Paste and the like share out the damage: more shots, each a bit weaker, more in all. A copier even reaches modules that never get a turn of their own."],
+	["copy", "Copies", "Copies cost no mana, no time and no charges. Copy-Paste and the like share out the damage: more shots, each a bit weaker, more in all. A copier even reaches modules that never get a turn of their own."],
 	["mana", "Mana", "A module and what it leads to are paid together. When mana is short, the power waits until the whole next cast can be paid. Nothing cheaper goes first. Only what costs more than the pool holds is skipped."],
 ]
 
@@ -23,7 +23,7 @@ const SAYS := {
 	"mana": ["mana", "Costs {1} mana, and {0}% of the time there is not enough."], "mana_group": ["mana", "Its group costs {1} mana, and {0}% of the time there is not enough."], "mana_never_group": ["mana", "Never fires: its group costs {0} mana, and it is always spent before that."], "mana_big_group": ["mana", "Never fires: its group costs {0} mana, the pool only holds {1}."], "mana_never": ["mana", "Never fires: it costs {0} mana, and it is always spent before that."], "mana_big": ["mana", "Never fires: it costs {0} mana, the pool only holds {1}."],
 	"short_some": ["mana", "Sometimes plays fewer modules: the next ones cannot be paid."], "short_mana": ["mana", "What follows it cannot be paid. Then it does nothing and costs nothing."], "full": ["mana", "The pool is already full, so the mana it returns is lost."], "full_part": ["mana", "The pool is nearly full, so a part of the mana it returns is lost."],
 	"cond": ["cond", "Waits for {0}. Until then it sits out."], "cond_some": ["cond", "Plays {0}% of the time, when {1} allows it."], "else": ["cond", "Plays while the condition fails, and leaves the row when it holds."],
-	"cut": ["copy", "{0} starts the row over before its turn comes."], "never": ["cycle", "Its turn never comes."],
+	"cut": ["copy", "{0} starts the row over before its turn comes."], "never": ["cycle", "Its turn never comes."], "spent": ["limit", "No charges left. Beating a boss brings them back."],
 	"tail": ["cycle", "No shot stands to its right, so it is left out."],
 	"short": ["cycle", "Nothing is left in the row for it to play."], "short_part": ["cycle", "Wants {0} groups, but only {1} to its right."], "short_mixed": ["cycle", "Shuffled: takes {1} groups along on average, {0} at most."], "short_once": ["cycle", "After Refresh the row does not start over again, so it finds nothing."],
 	"no_shot": ["mod", "There is no shot in this cast for it to change."], "deaf": ["mod", "Does nothing for {0}: that one does not fly or hit in this way."], "deaf_part": ["mod", "Only part of it works on {0}."], "dup": ["mod", "Another module already does this. Twice changes nothing."],
@@ -181,6 +181,7 @@ static func _hears(m: Dictionary, shots: Array) -> Array:
 
 static func _card(pw: Power, i: int, real: Power, best: Power, g: Dictionary) -> Dictionary:
 	var m := pw.card(i); var st := WORKS; var why := []
+	if pw.spent(i): return {"st": NOT, "why": [["spent"]]}
 	if m.pas.has("loop") if m.has("pas") else false: return {"st": WORKS, "why": [["loops"]]} if real.said.values().any(func(q): return q.has("wrap")) or best.said.values().any(func(q): return q.has("wrap")) else {"st": NOT, "why": [["loops_not"]]}
 	if m.type == Mods.T.PASSIVE: return {"st": WORKS, "why": [["passive"]]}
 	var s: Dictionary = real.said.get(i, {}); if m.has("gate"): return {"st": WORKS, "why": [["gate" if m.gate == "end" else "gate_else"]]} if s.has("paired") or best.said.get(i, {}).has("paired") else {"st": NOT, "why": [["stray"]]}

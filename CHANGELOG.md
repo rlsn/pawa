@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.5
+
+**The strongest modules have charges**
+- Tactical Nuke and Rain Dance can be cast 5 times, Black Hole 10, Orbital Strike 12, Meteor and Yeet a Sedan 15, Healing Circle and Personal Space 20. The number in the corner of a module says how many are left.
+- Only a module that is drawn from the row uses up a charge. Copies are free: whatever First Impression, Class Reunion, Echo, Neighbour's Wi-Fi and the like copy costs nothing, and Copy-Paste and its relatives play a module many times for one charge.
+- A module without charges stays where it is, does nothing and cannot be copied. The rest of the row goes on without it.
+- Beating a boss brings all charges back, for everybody and in the bag as well.
+- Every module keeps its own count, also when you put it in the bag, throw it to a friend or save. The practice room uses nothing up.
+
 ## 0.11.4
 
 **How you died**

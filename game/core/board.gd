@@ -36,8 +36,9 @@ static func kept() -> Dictionary:
 	return r
 static func card() -> Dictionary:
 	## You, as the others will see you. Without a name if you would rather not be on it.
-	var use := {}; for p in Game.powers: for s in p.slots: if Game.own.has(s): use[s] = Game.own[s].duplicate()
+	var use := {}; for p in Game.powers: for s in p.slots: s = Mods.base(s); if Game.own.has(s): use[s] = Game.own[s].duplicate()
 	var c := {"name": Game.pname if Game.settings.board else "", "color": Game.color, "powers": Game.powers.map(func(p): return p.to_save().duplicate(true)), "perks": Game.perks.duplicate(), "own": use, "hearts": roundi(Game.hearts), "kills": int(Game.stats.kills), "best": clampf(Game.stats.best, 0.0, 1e300)}
+	for p in c.powers: p.slots = p.slots.map(Mods.base)      # what you built, not how much of it is left
 	if JSON.stringify(c).length() > 11000: c.own = {}      # the server takes no more
 	return c
 

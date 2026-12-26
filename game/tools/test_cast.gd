@@ -1,6 +1,6 @@
 extends SceneTree
 ## Headless rules test:  godot --headless --path game -s tools/test_cast.gd
-## Or one part of it, to run several at the same time:  -- rules | model | starters | depth | why | laws | branches
+## Or one part of it, to run several at the same time:  -- rules | model | starters | depth | why | laws | branches | charges
 var fails := 0
 var n := 0
 
@@ -103,7 +103,7 @@ func parts(s: Array) -> Array: return s[1].map(func(e): return snappedf(e[4], 0.
 func own(s: Array, i: int) -> Dictionary: return Power.mods_of(s, s[1][i])
 
 func _init() -> void:
-	var parts := {"rules": _rules, "model": _model, "starters": _starters, "depth": _depth, "why": _why, "laws": _laws, "branches": _branches}; var want := OS.get_cmdline_user_args()
+	var parts := {"rules": _rules, "model": _model, "starters": _starters, "depth": _depth, "why": _why, "laws": _laws, "branches": _branches, "charges": _charges}; var want := OS.get_cmdline_user_args()
 	for k in parts: if want.is_empty() or k in want: parts[k].call()
 	print("modules: ", Mods.order.size(), "  checks: ", n, "  failures: ", fails)
 	quit(1 if fails or n == 0 else 0)
@@ -564,3 +564,50 @@ func _starters() -> void:
 			for s in w.slots: if s != "": kinds[s] = kinds.get(s, 0) + 1; if Mods.get_mod(s).rar > 1 or Mods.get_mod(s).get("hidden", false): off += 1
 		print("starters ", "right" if right else "left", ": %d builds, %d-%d damage per second, %d fell back, %d us each  " % [builds.size(), lo, hi, fell, (Time.get_ticks_usec() - t1) / 400], kinds)
 		ok("starters are fair", off, 0); ok("starters differ", builds.size() > 30 and fell < 4, true); ok("every first shot turns up", Power.FIRST_SHOTS[int(right)].filter(func(s): return not kinds.has(s)), [])
+
+func _spend(slots: Array, casts: int, o := {}, twin := []) -> Array:
+	## What comes out of so many casts by somebody who pays with charges, and the row afterwards.
+	var p := pw(slots, {"mana": 1000000}.merged(o)); p.spends = true; p.other = twin; var out := []
+	for i in casts: p.mana = p.pot.mana; out.append(ids(p.cast())); p.wait_cast = 0.0; p.wait_rech = 0.0
+	return [out, p.slots.filter(func(s): return s != "")]
+
+func _charges() -> void:
+	Mods.at(0); var many := func(row: Array, id: String) -> int: return str(row).count('"%s"' % id)
+	ok("a plain id has them all, and others need none", [Mods.left("nuke"), Mods.left("nuke#2"), Mods.left("nuke#0"), Mods.left("spark"), Mods.left("")], [5, 2, 0, -1, -1])
+	ok("nonsense from a save or a stranger", [Mods.proper("nuke#99"), Mods.proper("nuke#-3"), Mods.proper("nuke#x"), Mods.proper("spark#2"), Mods.proper("nuke#2"), Mods.get_mod("what#2")], ["nuke", "nuke#0", "nuke#0", "spark", "nuke#2", {}])
+	ok("the same module, however many are left", Mods.get_mod("nuke#1").key, Mods.get_mod("nuke").key)
+	var r := _spend(["nuke"], 7); ok("five nukes and no more", r, [[["nuke"], ["nuke"], ["nuke"], ["nuke"], ["nuke"], [], []], ["nuke#0"]])
+	r = _spend(["heal"], 21); ok("twenty circles", [many.call(r[0], "heal"), r[1]], [20, ["heal#0"]])
+	r = _spend(["nuke#1", "spark"], 4); ok("what is used up leaves the row, the rest goes on", r, [[["nuke"], ["spark"], ["spark"], ["spark"]], ["nuke#0", "spark"]])
+	r = _spend(["dmg", "nuke#0", "spark"], 1); ok("a modifier in front goes to the next shot", r[0], [["spark"]])
+	r = _spend(["spark_t", "nuke"], 2); ok("a load is drawn, so it pays", [many.call(r[0], "nuke"), r[1]], [2, ["spark_t", "nuke#3"]])
+	r = _spend(["div10", "nuke"], 1); ok("ten at once cost one", [many.call(r[0], "nuke"), r[1]], [10, ["div10", "nuke#4"]])
+	# copies cost nothing
+	for q in [["phi", "spark", "refresh", "nuke"], ["gamma", "refresh", "nuke"], ["omega", "refresh", "nuke"]]: r = _spend(q, 40); ok("copied for free for ever: %s" % [q], [many.call(r[0], "nuke") >= 20, r[1][-1]], [true, "nuke"])
+	r = _spend(["zeta"], 9, {}, ["nuke#1"]); ok("so is one of the other power", [many.call(r[0], "nuke"), r[1]], [9, ["zeta"]]); r = _spend(["crosspromo"], 9, {}, ["nuke#1", "spark"]); ok("in both ways", many.call(r[0], "nuke"), 9)
+	r = _spend(["x2", "nuke#1", "echo", "spark"], 2); ok("the last one can still be copied in its own cast, then it is over", [many.call(r[0][0], "nuke"), many.call(r[0][1], "nuke"), r[1][1]], [2, 0, "nuke#0"])
+	for q in [["phi", "refresh", "nuke#0"], ["gamma", "refresh", "nuke#0"], ["sigma", "spark", "refresh", "heal#0"], ["rand3", "refresh", "nuke#0"]]: r = _spend(q, 4); ok("an empty one is nothing to copy: %s" % [q], many.call(r[0], "nuke") + many.call(r[0], "heal"), 0)
+	ok("nor from the other power", [_spend(["zeta"], 2, {}, ["nuke#0"])[0], _spend(["crosspromo"], 2, {}, ["nuke#0"])[0]], [[[], []], [[], []]])
+	# around the row in one cast
+	r = _spend(["nuke#1", "x3", "spark", "p_loop"], 2); ok("a Revolving Door does not bring back what is used up", [many.call(r[0], "nuke"), r[1][0]], [1, "nuke#0"])
+	r = _spend(["x4", "nuke#2", "refresh"], 3); ok("nor does Refresh", [many.call(r[0], "nuke"), r[1][1]], [2, "nuke#0"])
+	# what waits or fails costs nothing
+	var p := pw(["nuke"], {"mana": 200}); p.spends = true; p.mana = 10.0; p.cast(); ok("a cast that waits for its mana costs none", [p.waiting, p.used, p.slots[0]], [true, 0, "nuke"])
+	r = _spend(["if_low", "nuke", "spark"], 3); ok("neither does a condition that fails", r[1], ["if_low", "nuke", "spark"])
+	p = pw(["nuke"]); for i in 9: p.mana = 1000.0; p.cast(); ok("monsters, forecasts and the practice room need none", p.slots[0], "nuke")
+	p = pw(["nuke", "heal"], {"mana": 9000}); p.spends = true; p.sustained(); p.preview(); Why.look(p); Why.bill(p); ok("looking ahead costs none", p.slots.slice(0, 2), ["nuke", "heal"])
+	p.cast(); ok("the cast says how many it took", [p.used, p.out_of], [1, []]); p.set_slots(["nuke#1"]); p.mana = 9000.0; p.cast(); ok("and what is empty now", [p.used, p.out_of], [1, ["nuke#0"]])
+	var k := pw(["nuke", "spark"]); var k3 := pw(["nuke#3", "spark"]); var k0 := pw(["nuke#0", "spark"]); ok("a forecast only changes when the last one is gone", [k._key() == k3._key(), k._key() == k0._key(), is_equal_approx(k.sustained().dmg, k3.sustained().dmg), is_equal_approx(k0.sustained().dmg, pw(["spark"]).sustained().dmg)], [true, false, true, true])
+	ok("the editor says so", Why.look(k0)[0], {"st": Why.NOT, "why": [["spent"]]})
+	p = pw(["nuke#2", "spark"]); p.grow = {"nuke": "nuke~m_ice"}; ok("what is built in stays", int(p.card(0).own.el), Mods.ICE); ok("and so can more be", Mods.can_merge("nuke#2", "m_ice"), true)
+	# whatever row: never more nukes drawn than it had, and copies never pay
+	var rng := RandomNumberGenerator.new(); rng.seed = 5; var from := ["nuke", "nuke#1", "heal#2", "orbital#1", "bubble#0", "spark", "spark_t", "x2", "x3", "refresh", "phi", "echo", "omega", "sigma", "dup3", "p_loop", "add_t", "if_alt", "tau", "dmg"]; var bad := []
+	for b in 3000:
+		var row := []; for i in 1 + rng.randi() % 9: row.append(from[rng.randi() % from.size()])
+		p = pw(row, {"mana": 1000000, "shuffle": rng.randf() < 0.3, "casts": 1 + rng.randi() % 2}); p.spends = true; p.rng.seed = b; p.reset()
+		for c in 12:
+			var had := p.slots.duplicate(); p.mana = 1000000.0; p.trace.clear(); p.cast(); var paid := 0; var drew := p.trace.reduce(func(n, t): return n + int(t[0] >= 0 and Mods.left(row[t[0]]) >= 0), 0) as int
+			for i in row.size():
+				var d := Mods.left(had[i]) - Mods.left(p.slots[i]); paid += d; if d < 0 or Mods.base(had[i]) != Mods.base(p.slots[i]) or Mods.spent(had[i]) and p.trace.any(func(t): return t[0] == i): bad.append([row, had, p.slots.duplicate()])
+			if paid != p.used or paid != drew: bad.append([row, "paid %d, said %d, drew %d" % [paid, p.used, drew]])
+	ok("drawn is paid, copied is free, empty stays empty (3000 rows)", bad.slice(0, 2), [])

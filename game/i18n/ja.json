@@ -1857,7 +1857,7 @@
 "The row plays once from left to right, recharges and starts over. What has no shot to its right is left out, and costs nothing. Only a Revolving Door lets it go on from the start.": "列は左から右へ1回だけ進み、リチャージして最初に戻る。右に弾がないモジュールは使われず、マナも時間もかからない。最初から続けられるのは「回転ドア」があるときだけ。",
 "Added damage comes first. Then percentages on modifiers add up: two of +25% make +50%. What depends on the hit multiplies on top, such as crits, speed, closeness and weather. So do perks and drinks.": "まず固定の追加ダメージを足す。次に修飾の%を足し合わせる。+25%が2つなら+50%。クリティカル、速度、近さ、天気など、命中しだいのものはその上に掛け算。特技とドリンクも掛け算。",
 "A trigger shot carries the next group and casts it at everything it hits. That group adds no cast delay. Modifiers in front of the trigger do not reach it. Triggers inside of triggers repeat 24 times a cast at most.": "トリガー付きの弾は次の組を運び、命中した相手すべての場所で発動する。その組の発動間隔はかからない。トリガーの手前にある修飾は、運ばれる組には届かない。トリガーの中のトリガーが繰り返すのは、1回の発動で合計24回まで。",
-"Copies cost no mana and no time. Copy-Paste and the like share out the damage: more shots, each a bit weaker, more in all. A copier even reaches modules that never get a turn of their own.": "コピーはマナも時間も使わない。「コピペ」などはダメージを分け合う。弾は増え、1発は少し弱く、合計は強くなる。コピーのモジュールは、自分の番が来ないモジュールにも届く。",
+"Copies cost no mana, no time and no charges. Copy-Paste and the like share out the damage: more shots, each a bit weaker, more in all. A copier even reaches modules that never get a turn of their own.": "コピーはマナも時間も使用回数も使わない。「コピペ」などはダメージを分け合う。弾は増え、1発は少し弱く、合計は強くなる。コピーのモジュールは、自分の番が来ないモジュールにも届く。",
 "jumps to the next monster": "次のモンスターへ飛び移る",
 "starts right at a monster": "モンスターの目の前から出る",
 "hits harder next to your other shots": "自分の他の弾の近くで威力が上がる",
@@ -2151,5 +2151,12 @@
 "Killed by a lava bomb": "溶岩弾にやられた",
 "Poisoned by a puffball": "胞子玉の毒で倒れた",
 "Caught in an explosion": "爆発に巻き込まれた",
-"Hit by a piece of the ceiling": "落ちてきた天井に当たった"
+"Hit by a piece of the ceiling": "落ちてきた天井に当たった",
+"{0} has no charges left": "{0}の使用回数が尽きた",
+"Beating a boss brings them back.": "ボスを倒すと元に戻る。",
+"Your modules have all their charges again": "モジュールの使用回数がすべて戻った",
+"Every cast uses up a charge, copies of it do not. Beating a boss brings all of them back.": "発動するたびに1回分減るが、コピーでは減らない。ボスを倒すとすべて戻る。",
+"No charges left": "使用回数が残っていない",
+"Charges": "使用回数",
+"No charges left. Beating a boss brings them back.": "使用回数が残っていない。ボスを倒すと元に戻る。"
 }
