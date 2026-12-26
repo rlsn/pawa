@@ -141,4 +141,4 @@ func _init() -> void:
 func _find(st: Dictionary, it) -> void:
 	if it is String and it.begins_with("m:"):
 		var id: String = it.substr(2); st.bag[id] = true
-	elif it is String and it == "heart": st.hearts += 1
+	elif it is String and it.begins_with("heart"): st.hearts += root.get_node("Game").HEART_HP[it] / 25.0

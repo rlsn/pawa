@@ -20,7 +20,7 @@ func _ready() -> void:
 	layer = 5; Game.ui = self; process_mode = Node.PROCESS_MODE_ALWAYS
 	if Game.settings.lang == "": Game.settings.lang = Loc.detect()
 	Loc.set_lang(Game.settings.lang); _tell_page()
-	hud = Hud.new(); add_child(hud); chat = ChatUi.new(); add_child(chat); build = BuildUi.new(); add_child(build); map = MapUi.new(); add_child(map)
+	hud = Hud.new(); add_child(hud); hud.add_child(ShopUi.new()); chat = ChatUi.new(); add_child(chat); build = BuildUi.new(); add_child(build); map = MapUi.new(); add_child(map)
 	menu = MenuUi.new(); menu.ui = self; add_child(menu); over = OverUi.new(); over.done = _done; add_child(over); museum = MuseumUi.new(); add_child(museum); looks = LookUi.new(); add_child(looks); ride = RideUi.new(); add_child(ride); add_child(Board.new()); board = BoardUi.new(); add_child(board); loading = LoadUi.new(); add_child(loading)
 	if OS.has_feature("web") and bool(JavaScriptBridge.eval("!!window.pawaBoot", true)): loading.visible = false      # the page shows its own bar until loaded()
 	pointer = Control.new(); pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE; pointer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); pointer.draw.connect(_draw_pointer); add_child(pointer)

@@ -88,15 +88,6 @@ static func deal(world: String, w: int, last: Array = []) -> Array:
 		r = _roll(rng, many(k), w)
 		if not r.any(func(q): return q in last): break
 	return [w, r, GIFTS.keys()[rng.randi() % GIFTS.size()]]
-static func pick(rng: RandomNumberGenerator, tier: float, type := -1) -> String:
-	## A module out of the world. Good Stock looks twice and takes the rarer one.
-	var a := Mods.roll(rng, tier, type); if not pays("rare"): return a
-	var b := Mods.roll(rng, tier, type); return a if Mods.get_mod(a).rar >= Mods.get_mod(b).rar else b
-static func core(rng: RandomNumberGenerator, tier: float) -> Dictionary:
-	var a := Mods.roll_potential(rng, tier)
-	if pays("rare"): var b := Mods.roll_potential(rng, tier); if b.rar > a.rar: a = b
-	return mature(rng, a)
-
 static func _roll(rng: RandomNumberGenerator, k: int, w: int) -> Array:
 	var out := []
 	for r in _mix(rng, RULES.keys().filter(func(q): return w >= LATER.get(q, 1))):

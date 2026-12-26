@@ -522,6 +522,7 @@ func _prompt(S: Vector2, p: Player) -> void:
 	if nr.is_empty() or p.down: near_t = 0.0; near_key = ""; return
 	if nr.text != near_key: near_key = nr.text; near_t = 0.0
 	near_t += get_process_delta_time(); var a := smoothstep(0.0, 0.1, near_t)
+	if nr.has("buy"): return      # a card shows it, see ShopUi
 	var t: String = nr.text; var cost: int = nr.get("cost", 0); var ct := Kit.num(cost); var cw := Kit.width(ct, 21, "num") + 46.0 if cost > 0 else 0.0; var sub: String = nr.get("sub", ""); var sl := Kit.lines(sub, 470.0, 16) if sub != "" else PackedStringArray()
 	var fk := Game.key_name("use"); var fw := maxf(Kit.width(fk, 17, "num") + 16, 28.0); var w := Kit.width(t, 22, "bold") + 50.0 + fw + cw; for l in sl: w = maxf(w, Kit.width(l, 16) + 48.0)
 	var h := 56.0 + (sl.size() * Kit.leading(16) + 12.0 if sl.size() else 0.0); var o := Vector2(S.x * 0.5 - w * 0.5, S.y * 0.64 + (1.0 - a) * 10.0); Kit.box(self, Rect2(o, Vector2(w, h)), Kit.q(Color(Kit.INK, 0.88 * a)), Color(0, 0, 0, 0), 0, 12)

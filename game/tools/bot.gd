@@ -222,7 +222,7 @@ func s_cohost() -> void:
 	Net.join(Net.default_url(), "", "Hosty", 1); while not Net.online: await wait(0.1)
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close()
 	go(120, 330); P.god = true
-	Net.cast_all("drop", [P.global_position + Vector3(40, 1, 0), 0, ["m:zap", "heart"], Game.loot_id()]); while Game.puppets.is_empty(): await wait(0.1)
+	Net.cast_all("drop", [P.global_position + Vector3(40, 1, 0), 0, ["m:zap", "heart2"], Game.loot_id()]); while Game.puppets.is_empty(): await wait(0.1)
 	await wait(1.0); equip(0, ["home", "x2", "spark_t", "fire", "pulse"])
 	P.bot = {}; Game.ui.open_build(); var from := P.global_position; var ev := InputEventKey.new(); ev.physical_keycode = KEY_W; ev.pressed = true; Input.parse_input_event(ev); await wait(1.5)
 	print("host walked %.1f m with the editor open, paused: %s" % [from.distance_to(P.global_position), get_tree().paused]); ev = ev.duplicate(); ev.pressed = false; Input.parse_input_event(ev); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; P.global_position = from
@@ -574,8 +574,8 @@ func s_econ() -> void:
 		var e: Dictionary = poi.stock[id].list[0]; P.global_position = e.p + Vector3(0, 0.3, 1.2).rotated(Vector3.UP, poi.stock[id].d.yaw); P.yaw = poi.stock[id].d.yaw; P.pitch = -0.15; break
 	await wait(0.6); check("shop prompt: " + str(poi.near.get("text", "none")), poi.near.has("buy")); await snap(); g = Game.gold; poi.use(); await wait(0.2); check("shop purchase", Game.gold < g)
 	for id in poi.stock:
-		var e: Dictionary = poi.stock[id].list[6]; P.global_position = e.p + Vector3(0, 0.3, 1.2).rotated(Vector3.UP, poi.stock[id].d.yaw); await wait(0.4); var mh: float = P.max_hp; var pr: int = e.price; check("heart on the shelf for %d: %s" % [pr, poi.near.get("text", "none")], poi.near.get("it") is String and poi.near.it == "heart"); await snap(); poi.use(); await wait(0.2)
-		check("a bought heart adds 25 max HP and the next costs more", P.max_hp == mh + 25.0 and Pois.heart_price() == pr + 60); break
+		var e: Dictionary = poi.stock[id].list[6]; P.global_position = e.p + Vector3(0, 0.3, 1.2).rotated(Vector3.UP, poi.stock[id].d.yaw); await wait(0.4); var mh: float = P.max_hp; var pr: int = e.price; check("heart on the shelf for %d: %s" % [pr, poi.near.get("text", "none")], Game.HEARTS.has(poi.near.get("it"))); await snap(); poi.use(); await wait(0.2)
+		check("a bought heart adds what it says and the next costs more", is_equal_approx(P.max_hp, mh + Game.HEART_HP[e.it]) and Pois.heart_price(e.it) > pr); break
 	var ga: Dictionary = find.call("gacha"); P.global_position = ga.p + Vector3(0, 0.4, 2); for k in 30: if not str(poi.near.get("text", "")).begins_with("Pull"): await wait(0.1)
 	check("gacha prompt: " + str(poi.near.get("text", "none")), str(poi.near.get("text", "")).begins_with("Pull")); g = Game.gold; poi.use(); await wait(1.5); check("gacha", Game.gold < g)
 	var st: Dictionary = find.call("station"); P.global_position = st.p + Vector3(0, 0.4, 2); await wait(0.4); check("station unlocks", Game.stations.size() >= 1); poi.use(); await wait(0.2); check("metro map opens", Game.ui.map.visible and Game.ui.map.travel); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -585,12 +585,12 @@ func s_econ() -> void:
 	check("launch pad reaches its roof (%.1f m of %.1f)" % [top - y, pad.v * pad.v / 48.0 - 5.0], top - y > pad.v * pad.v / 48.0 - 5.0)
 	var ar: Dictionary = find.call("arcade"); P.global_position = ar.p + Vector3(0, 0.4, 2); await wait(0.3); poi.use(); await wait(2.6); var n := Enemies.I.units.filter(func(e): return not e.is_dummy()).size(); check("arcade wave spawns (%d)" % n, n >= 5); await snap()
 	var prize := []; Net.on("drop", func(_f: int, m: Array) -> void:
-		if m[1] == 60: prize.append_array(m[2])
+		if m[0].distance_to(ar.p + Vector3.UP * 2) < 0.1: prize.append_array(m[2])
 		Game.spawn_drop(m[0], m[1], m[2], m[3], m.size() > 4))
 	for e in Enemies.I.units.duplicate(): e.take(1e6, 0, Vector3.ZERO, 1)
 	await wait(1.8); for e in Enemies.I.units.duplicate(): e.take(1e6, 0, Vector3.ZERO, 1)
 	await wait(1.2)
-	check("arcade prize drops (%d)" % prize.size(), prize.size() == 4)
+	check("arcade prize drops (%d)" % prize.size(), prize.size() in [1, 2])
 	Game.hearts = 1; Game.perks = ["cardio"]; Game.my_bosses = {"hermit": true}; Game.recompute(); equip(0, ["zap", "", "dmg"]); Game.save(); var inv := Game.inv.duplicate(); Game.reset_profile(); Game.load_save()
 	check("save and load", Game.inv == inv and Game.hearts == 1 and Game.my_bosses.has("hermit") and Game.powers[0].slots[2] == "dmg" and Game.powers[0].slots.size() == 10); Game.reset_profile(); Game.save()
 	Game.run["lives"] = true; P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null, true); check("death", P.down); await wait(4.6); check("respawn", not P.down and P.hp > 0); await snap()
@@ -607,7 +607,7 @@ func s_camp() -> void:
 
 func s_practice() -> void:
 	## Museum, practice room and back, with the real profile untouched.
-	Game.inv = {"dmg": 3}; Game.gold = 77; Game.hearts = 2; Game.pots = [Mods.pot_base(1, 1)]; Game.recompute(); equip(0, ["zap", "", "dmg"]); var m := get_parent(); m.to_title(); await wait(0.5); var u: Ui = Game.ui; u.open_museum(); await wait(2.6); u.museum._go("use", "brew"); await wait(0.4); await snap(); u.museum._go("use", "heart"); await wait(0.4); await snap()
+	Game.inv = {"dmg": 3}; Game.gold = 77; Game.hearts = 2; Game.pots = [Mods.pot_base(1, 1)]; Game.recompute(); equip(0, ["zap", "", "dmg"]); var m := get_parent(); m.to_title(); await wait(0.5); var u: Ui = Game.ui; u.open_museum(); await wait(2.6); u.museum._go("use", "brew"); await wait(0.4); await snap(); u.museum._go("use", "heart3"); await wait(0.4); await snap()
 	u.museum._go("mod", "home"); await wait(0.4); await snap(); u.museum._press(u.museum._hit("try")); await wait(0.9); P = Game.player; P.bot = {"x": 1}; var b: BuildUi = u.build
 	check("practice starts with the module fitted", Game.practice and b.visible and Game.powers[0].slots[0] == "home"); check("every module is on the shelf (%d)" % Game.inv.size(), Game.inv.size() == Mods.order.filter(func(x): return not Mods.get_mod(x).get("hidden", false)).size()); await snap()
 	b.filter = BuildUi.CORES; await wait(0.3); var pos := func(kind: String, data) -> Vector2:
@@ -620,6 +620,19 @@ func s_practice() -> void:
 	P.bot = {"fire0": true}; await wait(3.5); check("damage per second is measured (%d)" % int(Game.dps_now), Game.dps_now > 5.0); await snap(); P.bot = {"x": 1}
 	Game.target("hermit"); await wait(2.6); check("a boss waits in its own arena", Game.boss != null and Game.boss.position.distance_to(P.global_position) < 45.0); await snap(); Game.boss.take(1e7, 0, Vector3.ZERO, 1); await wait(0.5); check("practice kills leave nothing", Game.drops.items.is_empty() and Game.bosses_down.is_empty())
 	m.to_title(); await wait(0.4); check("back in the museum", u.museum.visible and not Game.practice); check("profile untouched", Game.inv == {"dmg": 3} and Game.gold == 77 and Game.hearts == 2 and Game.pots.size() == 1 and Game.powers[0].slots[0] == "zap"); u.close_museum(); Game.reset_profile(); Game.save()
+
+func _cards(m: MuseumUi, step := 1) -> Array:
+	## Points at every module and potential of every lesson. Returns what stays without a card, or has one that is cut off or covers it.
+	var out := []; var n := 0
+	for l in Guide.LESSONS:
+		m._go("craft", l.id); await get_tree().process_frame; await get_tree().process_frame
+		for a in m.hots.duplicate():
+			if not (a[1].begins_with("g" + l.id + ":") or a[1].begins_with("gp" + l.id + ":")): continue
+			n += 1; if n % step: continue
+			m.mouse = a[0].get_center(); for i in 4: await get_tree().process_frame
+			var c := m.about; if not c.visible or c.spot != a[1].hash() or c.card.intersects(a[0]) or not Rect2(Vector2.ZERO, m.size).encloses(c.card): out.append([a[1], c.card, a[0]])
+		if l.id in ["pot", "move"]: await wait(0.3); await snap()
+	m.mouse = Vector2(-99, -99); return out
 
 func s_guide() -> void:
 	## The course on power crafting: every lesson fits its page, every example is what it says, and a click plays it. GUIDE_SECS=6 measures each of them that long.
@@ -634,12 +647,13 @@ func s_guide() -> void:
 			if not e.get("wrong", false): var l := Why.look(p); for i in l: if l[i].st == Why.NOT and Why.kind(l[i]) != "wait" and not "if_mob" in p.slots: ill.append([key, p.slots[i], l[i].why[0]])
 			if not e.get("wrong", false) and p.sustained().keep < 0.75: ill.append([key, "mana", p.sustained().keep])
 	check("every example can be built %s" % str(odd), odd.is_empty()); check("each step is better than the one before %s" % str(weak), weak.is_empty()); check("nothing in them is wasted, except where that is the lesson %s" % str(ill), ill.is_empty())
-	m.to_title(); await wait(0.4); u.open_museum(); u.museum._go("craft", "row"); await wait(1.0); var long := []
+	m.to_title(); await wait(0.4); u.open_museum(); u.museum._go("craft", "row"); await wait(1.0); var long := []; var mute := await _cards(u.museum)
 	for l in Guide.LESSONS:
 		u.museum._go("craft", l.id); await wait(0.35 if not blind else 0.08); if part == "": await snap()
 		if u.museum.low > u.museum.room_low: long.append([l.id, int(u.museum.low - u.museum.room_low)])
 	get_window().size = Vector2i(1000, 563); await wait(0.4)
 	for l in Guide.LESSONS: u.museum._go("craft", l.id); await wait(0.08); if u.museum.low > u.museum.room_low: long.append([l.id, "in a small window", int(u.museum.low - u.museum.room_low)])
+	mute.append_array(await _cards(u.museum, 4)); check("everything in a lesson explains itself on a card that fits beside it %s" % str(mute), mute.is_empty()); u.museum._go("craft", "row")
 	if part == "": await snap()
 	get_window().size = Vector2i(1536, 864); await wait(0.4)
 	check("every lesson fits its page %s" % str(long), long.is_empty()); if part == "" and not blind and secs == 0.0: return
@@ -1556,8 +1570,8 @@ func s_groups() -> void:
 	var slot := func(i: int, k: int) -> Vector2: return b.areas.filter(func(a): return a[1] == "slot" and a[2] == [i, k])[0][0].get_center()
 	var f: Rect2 = b.areas.filter(func(a): return a[1] == "cast" and a[2][0] == 0)[0][0]; var h := Vector2(f.get_center().x, f.end.y - 6); var was: Array = Game.powers[0].slots.duplicate()
 	await ptr.call(h); await snap(); await ptr.call(h, 1, true); await ptr.call(h + Vector2(b.seats[0][1] * 2, 4)); check("the row is shown as it will be", b.plan.get("s", -1) > 0); await snap()
-	await ptr.call(slot.call(1, 1)); await snap(); await ptr.call(slot.call(1, 1) - Vector2(b.seats[1][1] * 0.45, 0)); await snap(); await ptr.call(slot.call(1, 1) + Vector2(0, 200)); await snap(); await ptr.call(h + Vector2(b.seats[0][1] * 2, 4)); await ptr.call(h + Vector2(b.seats[0][1] * 2, 4), 1, false); check("a cast dragged with the mouse %s" % [Game.powers[0].slots], Game.powers[0].slots != was and Game.powers[0].slots.filter(func(m): return m != "").size() == 8)
-	var bag: Vector2 = b.areas.filter(func(a): return a[1] == "inv" and a[2] == "home")[0][0].get_center(); await ptr.call(bag); await ptr.call(bag, 1, true); await ptr.call(slot.call(1, 1)); await snap(); var gap: Vector2 = slot.call(1, 1) - Vector2(b.seats[1][1] * 0.45, 0); await ptr.call(gap); await snap(); await ptr.call(gap, 1, false); check("between two modules it is put in with the mouse %s" % [Game.powers[1].slots], Game.powers[1].slots.slice(0, 4) == ["rocket", "home", "bees", "nade"]); await snap()
+	await ptr.call(slot.call(1, 1)); await snap(); await alt.call(true); await snap(); await alt.call(false); await ptr.call(slot.call(1, 1) + Vector2(0, 200)); await snap(); await ptr.call(h + Vector2(b.seats[0][1] * 2, 4)); await ptr.call(h + Vector2(b.seats[0][1] * 2, 4), 1, false); check("a cast dragged with the mouse %s" % [Game.powers[0].slots], Game.powers[0].slots != was and Game.powers[0].slots.filter(func(m): return m != "").size() == 8)
+	var bag: Vector2 = b.areas.filter(func(a): return a[1] == "inv" and a[2] == "home")[0][0].get_center(); await ptr.call(bag); await ptr.call(bag, 1, true); await ptr.call(slot.call(1, 1)); await snap(); await alt.call(true); await snap(); await ptr.call(slot.call(1, 1), 1, false); await alt.call(false); check("Alt makes room with the mouse %s" % [Game.powers[1].slots], Game.powers[1].slots.slice(0, 4) == ["rocket", "home", "bees", "nade"]); await snap()
 	bag = b.areas.filter(func(a): return a[1] == "inv" and a[2] == "crit")[0][0].get_center(); await ptr.call(bag); await snap(); await alt.call(true); await snap(); var coins := Game.gold; await ptr.call(bag, 1, true); await ptr.call(bag, 1, false); await alt.call(false); check("Alt and a click scrap it", Game.gold > coins and not Game.inv.has("crit"))
 	get_window().size = Vector2i(1280, 720); await wait(0.4); await snap(); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -1632,11 +1646,11 @@ func s_beams() -> void:
 		ids.append("m:" + Mods.order.filter(func(q): return Mods.get_mod(q).rar == r)[0])
 	print(ids); await wait(0.5)
 	var row := func(l: Array) -> void:
-		Game.drops.clear(); for i in l.size(): var q := Vector3(x + [-7.0, -5.0, -3.2, 1.6, 3.6, 5.6][i], 0, z - 7); q.y = World.I.height(q.x, q.z, q.y) + 0.3; Game.drops.add(q, 0, [l[i]], 9000 + i); Game.drops.items[-1].v = Vector3.ZERO; Game.drops.items[-1].p = q
+		Game.drops.clear(); for i in l.size(): var q := Vector3(x + [-7.0, -5.0, -3.2, 1.6, 3.6, 5.6, 7.6, 9.6][i], 0, z - 7); q.y = World.I.height(q.x, q.z, q.y) + 0.3; Game.drops.add(q, 0, [l[i]], 9000 + i); Game.drops.items[-1].v = Vector3.ZERO; Game.drops.items[-1].p = q
 	for tod in [0.5, 0.0]:
 		World.I.tod = tod; row.call(ids); P.yaw = 0.0; P.pitch = 0.1; await wait(0.8); await snap()
 	World.I.tod = 0.5; go(x, z + 25); await wait(0.6); await snap(); go(x, z)
-	row.call(["cola", "brew", "rage", "soup", "heart", {"pot": Mods.pot_base(1, 4)}]); await wait(0.8); await snap()
+	row.call(["cola", "soup", "heart0", "heart1", "heart2", "heart3", "heart4", {"pot": Mods.pot_base(1, 4)}]); await wait(0.8); await snap()
 
 func s_swim() -> void:
 	## Off the beach: tread water, crawl, cast while afloat, jump out, wade back.
@@ -1777,6 +1791,14 @@ func _sold(id: int) -> Array: return range(7).filter(func(k): return not Game.po
 func _until(ok: Callable, s := 12.0) -> bool:
 	while s > 0.0 and not ok.call(): await wait(0.1); s -= 0.1
 	return ok.call()
+func s_shelf() -> void:
+	## Everything on a shelf explains itself: the card of the bag, in the colour of its rarity, with the price under it.
+	Enemies.I.paused = true; P.god = true; Game.gold = 200; World.I.tod = 0.45; var poi := Game.poi; var id: int = poi.stock.keys().filter(func(k): return Geo.LEVEL[poi.stock[k].d.b] >= 4)[0]; var ui: ShopUi = Game.ui.hud.get_child(0); var ok := true; var fits := true
+	poi._shelve(id, 11, 0.0, 0); for k in 7:
+		await _at_shop(id, k); var e: Dictionary = poi.stock[id].list[k]; ok = ok and ui.visible and ui.modulate.a > 0.9 and is_same(ui.spot, e) and e.name.text == poi.it_name(e.it) and e.name.modulate == Drops.rarity(e.it).lightened(0.15); fits = fits and Rect2(Vector2.ZERO, ui.size).encloses(Rect2(ui.card.position, ui.card.size + Vector2(0, 58))); await snap()
+	check("every thing on the shelf has its card and its name in the colour of its rarity", ok); seen("and the card and price fit on the screen", fits)
+	poi._shelve(id, 12, 0.0, 1 << 6); await _at_shop(id, 6); check("what is sold has none", poi.stock[id].list[6].name.text == "" and not is_same(ui.spot, poi.stock[id].list[6])); Game.ui.open_build(); await wait(0.3); check("and an open window hides it", not ui.visible); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
 func _at_shop(id: int, k: int) -> void:
 	var s: Dictionary = Game.poi.stock[id]; var at: Vector3 = s.list[k].p if k < 7 else s.rp; P.global_position = at + Vector3(0, 0.3, 1.2).rotated(Vector3.UP, s.d.yaw); P.yaw = s.d.yaw; P.pitch = -0.15; await wait(0.4)
 
@@ -2118,6 +2140,16 @@ func s_recoil() -> void:
 	check("Kickback at your feet makes you fly (%.0f m)" % (top - y0), top - y0 > 6.0); check("but not without limit (%.0f m/s)" % P.velocity.length(), P.velocity.length() < 40.0); P.bot = {"x": 1}
 	var m := get_parent(); m.to_title(); await wait(0.3); var u: Ui = Game.ui; u.open_museum(); await wait(2.2); for q in [["cloud", Mods.T.STATIC], ["sedan", Mods.T.PROJ], ["rc_dmg", Mods.T.MOD], ["refresh", Mods.T.META]]: u.museum._go("mod", q[0]); u.museum.filter = q[1]; await wait(0.5); await snap()
 	u.museum._press(u.museum._hit("try")); await wait(0.9); Game.ui.build.filter = Mods.T.STATIC; await wait(0.4); await snap()
+
+func s_updraft() -> void:
+	## It gets you onto a roof, and nobody into the air for good: not with what everybody starts with, and not with mana to waste.
+	await _perk_stage(); var go_up := func(pot: Dictionary) -> Array:
+		go(0, 330); own([]); equip(0, ["lift"]); Game.powers[0].pot = pot; Game.powers[0].reset(); await wait(0.6); var y0: float = P.global_position.y; var top := 0.0; var air := 0.0; var most := 0.0; P.bot = {"fire0": true}
+		for i in 300: await get_tree().physics_frame; top = maxf(top, P.global_position.y - y0); air = 0.0 if P.is_on_floor() else air + get_physics_process_delta_time(); most = maxf(most, air)
+		P.bot = {"x": 1}; await wait(2.5); return [top, most]
+	var a: Array = await go_up.call(Mods.starter_potential(false)); check("a starter lifts you %.1f m, for %.1f s at a time" % a, a[0] > 6.0 and a[0] < 13.0 and a[1] < 4.0)
+	var rich := Mods.starter_potential(false); rich.mana = 99999; rich.regen = 9999; rich.delay = 0.05; rich.rech = 0.05
+	a = await go_up.call(rich); check("and all the mana there is %.1f m, for %.1f s" % a, a[0] > 6.0 and a[0] < 14.0 and a[1] < 4.0)
 
 func s_family() -> void:
 	## Damage, crit and speed modifiers on a dummy that keeps score.

@@ -81,6 +81,11 @@ const ART := {
 	"light": "f d6fff4 M27 4Q11 5 7 21l-3 7 4-2q14-3 19-22z;s 39d98a M7 24Q14 13 22 9;s 7fe8ff M3 8h7M2 13h5", "crit2": "o ff5a5f 16 16 13;o ff8a8d 16 16 8;c ffd23f 16 16 4;s ff5a5f M16 0v6M16 26v6M0 16h6M26 16h6", "critx": "f ff5a5f M16 1l4 9 10-2-6 8 6 8-10-2-4 9-4-9-10 2 6-8-6-8 10 2z;c 2a2440 16 16 6;s ffd23f M13 13l6 6M19 13l-6 6", "fast2": "f c99a5b M11 8h17v17H11z;s 7a5a35 M19 8v7M11 15h17;s 7fe8ff M2 11h6M1 16h7M3 21h5", "decel": "s 7fe8ff M3 16h9M15 16h5M23 16h3M28.500 16h.1;s ff5a5f M21 6v5M26 6v5;c ffffff 4 16 3",
 	"mach": "f f4f7ff M5 3h22v26H5z;s ff5a5f M9 8h14;s 2a2440 M9 14h8M9 19h11;f ffd23f M17 20l8-3-3 9-2-3z", "critoil": "f a3913b M16 3q9 12 9 18a9 9 0 0 1-18 0q0-6 9-18z;s ffd23f M11 20h10M16 15v10", "critice": "f 8fe8ff M16 2l11 8v12l-11 8-11-8V10z;s ff5a5f M11 16h10M16 11v10", "crittox": "f 8dff4a M16 3q9 12 9 18a9 9 0 0 1-18 0q0-6 9-18z;s c0392b M11 20h10M16 15v10",
 	"cola": "f ff4d5e M9 8h14v18q0 3-3 3h-8q-3 0-3-3z;f c9d1e0 M10 4h12v4H10z;s ffffff M9 21q6-7 14-6", "brew": "f 4a2f20 M9 10h14l-2 19H11z;f e8ecf4 M7 6h18v4H7z;f 4d9dff M9.800 16h12.500l-.8 7H10.600z", "rage": "f ffb02e M9 8h14v18q0 3-3 3h-8q-3 0-3-3z;f 2a2440 M10 4h12v4H10z;f ff3b3b M18 11l-6 9h4l-1 6 6-9h-4z", "soup": "f 9aa7b8 M4 14h24q0 14-12 14T4 14z;f 6b7686 M9 10h14l3 4H6z;s ffffff M10 19l4 3 5-4",
+	"heart0": "c 17122b 16 16 14.4;o c9d1e0 16 16 14.4;f ff5a7a M16 25Q7 18.5 8 13q2.600-4.600 8 0 5.400-4.600 8 0 1 5.500-8 12z;f ffc0cc M11 13.500q.8-2 2.600-1.300-2 .7-2.600 2.700z",
+	"heart1": "c 17122b 16 16 14.4;o 4ade80 16 16 14.4;f ff5a7a M16 25Q7 18.5 8 13q2.600-4.600 8 0 5.400-4.600 8 0 1 5.500-8 12z;f ffc0cc M11 13.500q.8-2 2.600-1.300-2 .7-2.600 2.700z",
+	"heart2": "c 17122b 16 16 14.4;o 38bdf8 16 16 14.4;f ff5a7a M16 25Q7 18.5 8 13q2.600-4.600 8 0 5.400-4.600 8 0 1 5.500-8 12z;f ffc0cc M11 13.500q.8-2 2.600-1.300-2 .7-2.600 2.700z",
+	"heart3": "c 17122b 16 16 14.4;o c084fc 16 16 14.4;f ff5a7a M16 25Q7 18.5 8 13q2.600-4.600 8 0 5.400-4.600 8 0 1 5.500-8 12z;f ffc0cc M11 13.500q.8-2 2.600-1.300-2 .7-2.600 2.700z",
+	"heart4": "c 17122b 16 16 14.4;o fbbf24 16 16 14.4;f ff5a7a M16 25Q7 18.5 8 13q2.600-4.600 8 0 5.400-4.600 8 0 1 5.500-8 12z;f ffc0cc M11 13.500q.8-2 2.600-1.300-2 .7-2.600 2.700z",
 }
 ## One shape for each type of potential, painted in the colours of its rarity: D dark, M middle, L light.
 const POTS := {
