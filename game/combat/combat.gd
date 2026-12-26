@@ -19,7 +19,8 @@ class Proj:
 	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var held := false; var did := false; var bred := false; var blown := false
 	var sets := 0; var weak := 1.0; var hop := 0; var billed := false; var own := 1.0      # how often its load went off, how hard what comes out of it hits, monsters it may still jump to, whether it took its credit, and how much of its damage is its own since
 	var acts := false; var melee := false; var pose := 0      # looked up once, see ACTS and POSE
-	var mark: Node3D           # a swing on its way to somebody just out of reach, see Melee.LATE
+	var waits := false         # a swing on its way to somebody just out of reach, see Melee.LATE
+	var mark: Node3D           # and who that is
 	var look := Vector3.ZERO; var start := Vector3.ZERO      # where it is drawn, next to where it is: copies would hide each other
 
 class Zone:

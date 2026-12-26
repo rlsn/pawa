@@ -40,8 +40,8 @@ static func begin(p: Combat.Proj, dir: Vector3, depth: int) -> void:
 		"swing":
 			p.life = 0.22; if not _close_in(p): _hit(p, p.dirv, p.d.cone, true)
 			if p.d.get("parry", false): _parry(p)
-			if p.mark or p.d.get("parry", false): Combat.I._add(p)
-		"whirl": p.life = 0.6; p.tick = 0.0; _close_in(p); p.mark = null; Combat.I._add(p); step(p, 0.0)
+			if p.waits or p.d.get("parry", false): Combat.I._add(p)
+		"whirl": p.life = 0.6; p.tick = 0.0; _close_in(p); p.waits = false; Combat.I._add(p); step(p, 0.0)
 		"lunge":
 			p.life = 0.27; p.vel = dir * RUSH; p.r = reach(p); Combat.I._add(p); I.arc(p, dir, 1.3, 2.6, 0.27)
 			if p.held and c.auth and c.team == 0: Game.player.lunge(dir, p.life)
@@ -49,7 +49,7 @@ static func begin(p: Combat.Proj, dir: Vector3, depth: int) -> void:
 
 static func _close_in(p: Combat.Proj) -> bool:
 	## Finds whoever you swing at, turns the swing to them, and takes you there if they are a little too far away. True: the swing waits until you have arrived.
-	p.mark = null; var c := p.c; if not p.held or c.team != 0: return false
+	p.waits = false; var c := p.c; if not p.held or c.team != 0: return false
 	var r := reach(p); var best := 1e9; var on: Enemy; var gap := 0.0; var f := Vector3(p.dirv.x, 0.0, p.dirv.z).normalized()
 	for e: Enemy in Enemies.I.list:
 		if e.dead or absf(e.center().y - p.pos.y) * 0.6 - e.rad > r: continue
@@ -61,7 +61,7 @@ static func _close_in(p: Combat.Proj) -> bool:
 	p.dirv = (on.center() - p.pos).normalized()
 	var goes: bool = not c.src is Player or gap > r * 0.7 and c.src.step_in(on, gap - r * 0.6)
 	if gap < r * 0.95 or not goes: return false
-	p.mark = on; return true
+	p.mark = on; p.waits = true; return true
 
 static func _arm(p: Combat.Proj, u: float) -> void:
 	## Where the swing of the hand is: 1 drawn back, 0 through.
@@ -73,10 +73,10 @@ static func step(p: Combat.Proj, dt: float) -> void:
 	match p.d.kind:
 		"swing":
 			p.pos = c.src.center() + Vector3.UP * 0.2 if p.held else p.pos
-			if p.mark:
+			if p.waits:      # whoever it was for may be gone by now, then it is for whoever is left
 				var there: bool = is_instance_valid(p.mark) and not p.mark.dead; if there: p.dirv = (p.mark.center() - p.pos).normalized()
 				if there and p.age < LATE and not _within(p.mark.center(), p.mark.rad, p.pos, p.dirv, reach(p) * 0.75, 360.0): _arm(p, 1.0); return
-				p.mark = null; p.age = 0.0; _hit(p, p.dirv, p.d.cone, true)
+				p.waits = false; p.age = 0.0; _hit(p, p.dirv, p.d.cone, true)
 			if p.age >= p.life or not p.d.get("parry", false): p.dead = true
 			else: _parry(p)
 		"whirl":

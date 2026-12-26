@@ -305,7 +305,7 @@ static func _build() -> void:
 	_add("lunge", "Closing Argument", P, 1, 14, "Rush nine metres forward and hit everybody on the way.", _x(MEL, {"d": 56.0, "reach": 1.6, "cone": 0.0, "p": 999, "rt": 0.2, "k": 9.0, "kind": "lunge", "c": Color("ffb84d")}))
 	_add("opener", "Letter Opener", P, 2, 13, "A long, thin blade. Cuts an opening: for 3 s, everything else you do to that monster does 40% more damage. Always crits at full health.", _x(MEL, {"d": 68.0, "reach": 6.4, "cone": 60.0, "cd": 0.13, "k": 2.0, "cr": 0.15, "fl": F_OPEN, "open": 0.4, "c": Color("e8ecff")}))
 	_add("hammer", "Sledgehammer", P, 2, 26, "Slams the ground. In the air you drop with it, and the longer the fall, the bigger the blast.", _x(MEL, {"reach": 5.0, "cone": 0.0, "x": 5.6, "xd": 100.0, "rt": 0.2, "k": 5.0, "kind": "slam", "c": Color("ffc46b")}))
-	_add("axe", "In Case of Fire", P, 3, 30, "A fire axe. Sets everything it hits alight, and always crits what is burning.", _x(MEL, {"d": 86.0, "reach": 5.8, "cone": 140.0, "e": FIRE, "cd": 0.35, "k": 9.0, "fl": F_CRITBURN, "c": Color("ff5a24")}))
+	_add("axe", "In Case of Fire", P, 3, 30, "A fire axe. Sets everything it hits alight, and always crits what is burning.", _x(MEL, {"d": 72.0, "reach": 5.8, "cone": 140.0, "e": FIRE, "cd": 0.35, "k": 9.0, "fl": F_CRITBURN, "c": Color("ff5a24")}))
 	# ---------------------------------------------------------------- statics: they stay where they are cast, and push nobody
 	var Z := T.STATIC
 	_add("boom", "Detonate", Z, 1, 26, "Explodes exactly where it is cast. Made for triggers.", {"d": 0.0, "s": 0.0, "l": 0.0, "x": 5.0, "xd": 55.0, "kind": "boom", "c": Color("ffb35c"), "cd": 0.2, "k": 14.0})
