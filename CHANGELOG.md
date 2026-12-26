@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.9
+
+**A drink machine in every town**
+- Beside every shop stands a machine with all four drinks: stand in front of the one you want and press the use key. It never runs out.
+- A drink costs 22 coins there. In the endless waves the price grows with the waves, like that of everything else.
+- Shops no longer sell drinks. They have a second potential in that place instead, which only the far ones had before.
+
+**Every monster pays**
+- No more monsters without coins: every one of them leaves at least one.
+
 ## 0.11.8
 
 **Back to the room**

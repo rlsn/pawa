@@ -25,6 +25,7 @@ static var OUTER := [[76.0, B.ISLAND], [142.0, B.GRAVE], [208.0, B.ZEN], [270.0,
 
 const CITY := Vector2(425, 189)
 const CITY_R := 225.0
+const CANS := Vector3(-11.9, -0.1, -2.5)      # where the drink machine stands: outside the left wall of the shop, seen from its middle. It belongs to the shop, so no other place on the map gets a new number
 static var TOWNS := [                # by level
 	{"n": "Mellow Springs", "p": Vector2(0, 470), "b": 0, "r": 72.0, "shop": "Konbini 24/8", "h": 9.0},
 	{"n": "Costa Nada", "p": Vector2(59, 838), "b": 5, "r": 66.0, "shop": "Duty Free-ish", "h": 4.5},

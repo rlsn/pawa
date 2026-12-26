@@ -777,6 +777,9 @@ func s_manners() -> void:
 	check("#11 no answer is not too late", Game.gold == g + 50 and heard.call("No answer from the host"))
 	Game.drops.clear(); for i in 220: Game.drops.coins.append({"p": o + Vector3(200, 0, 0), "v": Vector3.ZERO, "n": 1, "t": 0.0})
 	g = Game.gold; Game.drops.add(o + Vector3(200, 0, 0), 7, [], -1); check("#13 no coin is lost or made up", Game.gold == g + 7); Game.drops.clear()
+	calm(); var paid := []; Net.on("edie", func(f: int, a: Array): paid.append(a[2]); Enemies.I._on_die(f, a)); var pays := true
+	for q in EnemyDB.E.keys().filter(func(k): return k != "dummy"): paid.clear(); Enemies.I.kill(still(q, o + Vector3(0, 0, -9)), Net.my_id); pays = pays and paid.size() == 1 and paid[0] >= 1
+	check("every kind of monster leaves coins", pays); Net.on("edie", Enemies.I._on_die); calm(); Game.drops.clear()
 	Game.found = {}; Game._on_found(2, [["12", 5, "a name that is far too long"]]); check("#16 friends' finds arrive, nonsense does not %s" % [Game.found], Game.found == {"12": 1})
 	Game.tut = {"dummy": true, "build": true}; Game.ui.hud.begin(); check("#18 the first steps can be seen again", Game.tut.is_empty() and Game.ui.hud.step == 0)
 	Game.ui.offer(["luck", "crit", "cardio"]) if Game.ui.has_method("offer") else Game.ui.over.perks(["luck", "crit", "cardio"]); P.iframe = 0.0; await ticks(3); check("#15 nothing hurts you while you choose", P.iframe > 0.5); Game.ui.over.visible = false; calm()

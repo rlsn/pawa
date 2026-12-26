@@ -1,6 +1,6 @@
 class_name Pois
 extends Node3D
-## Everything you press F on: chests, gacha machines, shops, arcades, blood banks, stations, beacons.
+## Everything you press F on: chests, gacha machines, shops, drink machines, arcades, blood banks, stations, beacons.
 
 const CHEST := [["Lunchbox", 25, Color("c98a4b")], ["Office Safe", 70, Color("6f8fb8")], ["Briefcase of Importance", 160, Color("ffc93d")]]
 const RESPAWN := 540.0
@@ -37,6 +37,7 @@ var signs: Array = []          # [Label3D, English text, format args]
 func _relabel() -> void:
 	for s in signs: s[0].font = Kit.font("bold"); s[0].text = Loc.f(s[1], s[2].map(func(a): return place(a)))
 	for id in stock: for e in stock[id].list: e.l.font = Kit.font("num"); e.name.font = Kit.font("bold"); if e.it != null: e.name.text = it_name(e.it) if e.s.visible else ""; if not e.s.visible: e.l.text = Loc.t("SOLD")
+	for id in stock: for e in stock[id].cans: e.l.font = Kit.font("num")
 
 static func place(n: String) -> String:
 	return Loc.f("{0} Outskirts", [Loc.t(n.trim_suffix(" Outskirts"))]) if n.ends_with(" Outskirts") else Loc.t(n)
@@ -102,7 +103,7 @@ func _make(p: Dictionary) -> void:
 			var rp := o * Vector3(8.0, 0, 1.6); _label(_mesh(rm, rp, y + PI, 120.0, Color("39d98a")), "RESTOCK", 1.6, 50)
 			var km := Mk.new(); var kp := o * Vector3(-7.6, 0, -2.6)
 			var keeper := Rig.new().build("tourist", Color("ff8a3d"), Color("343a52"), Color("e8c0a0"), Color("4dffb8")); keeper.position = kp; keeper.rotation.y = y + PI; add_child(keeper); anims.append(keeper); _label(keeper, p.n, 2.4, 60, Color("ffe07a"))
-			stock[id] = {"list": list, "rp": rp, "d": p}; _shelve(id, randi(), 0.0, 0)
+			stock[id] = {"list": list, "rp": rp, "d": p, "cans": _drinks(o * Geo.CANS, y)}; _shelve(id, randi(), 0.0, 0)
 		"spawn": spawnp = pos
 		"hatch":      # nobody has used this lift in years
 			var W := Color("6b4a33"); var R := Geo.PIT + 3.4; var top := 27.0
@@ -129,6 +130,18 @@ func _make(p: Dictionary) -> void:
 			var ads := ["DRINK\nCOLD BREW", "LOST?\nSO ARE WE", "VOTE\nFOR RAIN", "HIRING:\nBOSS SLAYERS", "PAWA-MART\nIT'S PAWAFUL", "YOUR AD\nHERE (HELP)", "HAVE YOU TRIED\nTHE NUKE?", "11 BOSSES\n0 REFUNDS"]
 			var l := Label3D.new(); l.text = ads[id % ads.size()]; signs.append([l, l.text, []]); l.font_size = 150; l.pixel_size = 0.0095; l.outline_size = 0; l.modulate = [Color("ffd23f"), Color("5cf2ff"), Color("ff8ac0"), Color("8dff9a")][id % 4]; l.position = pos; l.rotation.y = p.yaw; l.visibility_range_end = 240; l.line_spacing = -20; add_child(l)
 			var l2 := l.duplicate(); l2.rotation.y += PI; l2.position -= Vector3(sin(p.yaw), 0, cos(p.yaw)) * 0.5; signs.append([l2, l.text, []]); add_child(l2)
+
+func _drinks(at: Vector3, yaw: float) -> Array:
+	## The drink machine beside every shop: a window for each drink, and it never runs out. The front is +z, like that of the shop.
+	var m := Mk.new(); var o := Transform3D(Basis(Vector3.UP, yaw), at); var out := []
+	m.box(Vector3(0, 1.1, 0), Vector3(4.3, 3.0, 1.0), Color("e23b57")); m.box(Vector3(0, 2.72, 0), Vector3(4.5, 0.28, 1.2), Color("ffd23f")); m.box(Vector3(0, 0.36, 0.5), Vector3(4.0, 0.36, 0.06), Color("22162e")); m.box(Vector3(0, 2.46, 0.5), Vector3(4.0, 0.08, 0.06), GL)
+	for k in Game.DRINK_KEYS.size(): var x := (k - 1.5) * 1.02; m.box(Vector3(x, 1.52, 0.5), Vector3(0.92, 1.66, 0.04), Color("2b2350")); m.box(Vector3(x, 0.78, 0.53), Vector3(0.8, 0.06, 0.06), Game.DRINKS[Game.DRINK_KEYS[k]][2])
+	var n := _mesh(m, at, yaw, 260.0, Color("bff4ff")); _label(n, "DRINKS", 3.4, 90, Color("9ff4ff")); _solid(at, Vector3(4.3, 2.8, 1.0), yaw)
+	for k in Game.DRINK_KEYS.size():
+		var it: String = Game.DRINK_KEYS[k]; var x := (k - 1.5) * 1.02; var s := Sprite3D.new(); s.texture = Icons.tex(it); s.pixel_size = 0.0078; s.shaded = false; s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD; s.position = Vector3(x, 1.68, 0.58); s.visibility_range_end = 70; n.add_child(s)
+		var l := _label(n, "", 1.02, 44, Color("ffe07a")); l.billboard = BaseMaterial3D.BILLBOARD_DISABLED; l.position = Vector3(x, 1.02, 0.56); l.visibility_range_end = 30.0
+		out.append({"it": it, "p": o * Vector3(x, 0.1, 0.6), "s": s, "l": l, "price": 0})
+	return out
 
 var _lit := ""
 func _beacons() -> void:
@@ -193,7 +206,7 @@ func _shelve(id: int, sd: int, luck: float, sold: int) -> void:
 		var e: Dictionary = s.list[k]; var it = l[k]; e.it = it; e.s.modulate = Color.WHITE
 		if it is Dictionary: e.price = int(Game.pot_price(it.pot) * r.randf_range(0.85, 1.2)); e.s.texture = Icons.tex(Icons.pot(it.pot) + ":world")
 		elif it.begins_with("m:"): e.price = int(Game.price(it.substr(2)) * r.randf_range(0.85, 1.25)); e.s.texture = Icons.tex(it.substr(2))
-		else: e.price = heart_price(it) if Game.HEARTS.has(it) else 22; e.s.texture = Icons.tex(it)
+		else: e.price = heart_price(it); e.s.texture = Icons.tex(it)
 		if not Game.HEARTS.has(it): e.price = Asc.cost(e.price)
 		e.s.visible = true; e.l.text = Kit.num(e.price); var c := Drops.rarity(it); e.name.text = it_name(it); e.name.modulate = c.lightened(0.15); e.glow.set_shader_parameter("glow_col", c)
 		if sold >> k & 1: _sell(e)
@@ -245,6 +258,7 @@ func _on_stock(_f: int, a: Array) -> void:
 
 func _restock_cost(id: int) -> int: return Asc.cost(40 + 10 * Floors.pay(stock[id].d.b))
 static func heart_price(it := "heart2") -> int: return Asc.cost(int((120.0 + 60.0 * Game.hearts) * Game.HEART_HP[it] / 25.0))      # by the HP it gives, and every heart you own makes the next one dearer
+static func drink_price() -> int: return Asc.cost(int(22 * Floors.more(Floors.n)))      # grows with the waves like everything else, or healing would soon be free there
 static func info(it: String) -> Array: return Game.HEARTS[it] if Game.HEARTS.has(it) else Game.DRINKS[it]
 
 func it_name(it) -> String:
@@ -293,7 +307,11 @@ func _process(dt: float) -> void:
 			var e: Dictionary = s.list[k]
 			if e.s.visible and Game.HEARTS.has(e.it) and e.price != heart_price(e.it): e.price = heart_price(e.it); e.l.text = Kit.num(e.price)
 			if e.s.visible and e.p.distance_to(c) < minf(bd, 2.5): bd = e.p.distance_to(c); near = {"buy": e, "shop": id, "k": k, "text": Loc.f("Buy {0}", [it_name(e.it)]), "cost": e.price, "it": e.it}      # ui/shop_ui.gd shows the rest
+		for e in s.cans:
+			if e.price != drink_price(): e.price = drink_price(); e.l.text = Kit.num(e.price)
+			if e.p.distance_to(c) < minf(bd, 2.2): bd = e.p.distance_to(c); near = {"buy": e, "text": Loc.f("Buy {0}", [it_name(e.it)]), "cost": e.price, "it": e.it}      # no shop: nobody can take it away from you, so the host is not asked
 		if s.rp.distance_to(c) < minf(bd, 2.4): bd = s.rp.distance_to(c); near = {"restock": id, "text": Loc.t("Restock the shelves"), "cost": _restock_cost(id), "sub": Loc.t("Everyone in the room shops from the same shelves.") if Net.online else ""}
+		for e in s.cans: e.s.scale = Vector3.ONE * lerpf(e.s.scale.x, 1.3 if is_same(near.get("buy"), e) else 1.0, minf(dt * 14.0, 1.0))      # the one you would get
 	var pal := Rescue.target(pl)      # the nearest one, the same that everybody sees you kneel beside
 	if pal and pal.global_position.distance_to(c) < Rescue.REACH: near = {"rev": pal.pid, "text": Loc.f("Hold to pick up {0}", [pal.pname])}
 	if near.has("rev") and not Game.typing and pl._key("use") and not pl.down:
@@ -329,6 +347,9 @@ func use() -> void:
 	if near.is_empty(): Waves.I.ready(); return
 	if near.has("buy"):
 		if not Game.can_hold(near.buy.it): Game.bag_full(); return
+		if not near.has("shop"):
+			if Game.spend(near.buy.price): Game.give(near.it); Sfx.play("buy", -2.0); Fx.shell(near.buy.p + Vector3.UP * 1.6, 0.9, Game.DRINKS[near.it][2], 0.3)
+			return
 		var sd: int = stock[near.shop].seed
 		if _pay("s%d.%d.%d" % [near.shop, near.k, sd], near.buy.price): Net.to_host("buy", [near.shop, near.k, sd])
 		return

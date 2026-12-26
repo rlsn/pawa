@@ -151,7 +151,7 @@ func kill(e: Enemy, by: int) -> void:
 	if Game.practice: got = {"items": [], "gold": 0, "module": false}
 	var wx := Weather.I.at(e.global_position); var items: Array = got.items; var pay: float = got.gold * wx.get("gold", 1.0) * (1.0 if e.boss else EnemyDB.heft("gold", e.type, e.level, e.home)) * (2.0 if e.restored else 1.0)
 	if not e.boss: pay *= Floors.gold() * (1.5 if e.elite >= 0 and Floors.on("elite") else 1.0)
-	var gold := Loot.whole(rng, pay)
+	var gold := Loot.whole(rng, pay); if not e.boss and not Game.practice: gold = maxi(gold, Loot.LEAST)
 	if wx.has("restore") and not e.boss and not e.restored and e.def.ai != "bomb" and randf() < wx.restore: _restore(e)
 	if not e.boss: dry = 0.0 if got.module else dry + Loot.worth(e.def)
 	if e.def.get("split", false) and e.rig.k > 0.7 and e.level >= 0 and units.size() < 90:

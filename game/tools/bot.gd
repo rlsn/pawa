@@ -1959,6 +1959,27 @@ func s_shelf() -> void:
 	check("every thing on the shelf has its card and its name in the colour of its rarity", ok); seen("and the card and price fit on the screen", fits)
 	poi._shelve(id, 12, 0.0, 1 << 6); await _at_shop(id, 6); check("what is sold has none", poi.stock[id].list[6].name.text == "" and not is_same(ui.spot, poi.stock[id].list[6])); Game.ui.open_build(); await wait(0.3); check("and an open window hides it", not ui.visible); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
+func s_vending() -> void:
+	## The drink machine beside every shop: there is room for it in every town, it sells what you stand in front of, and it never runs out.
+	Enemies.I.paused = true; P.god = true; World.I.tod = 0.45; var poi := Game.poi; var ui: ShopUi = Game.ui.hud.get_child(0); var space := World.I.get_world_3d().direct_space_state
+	check("a machine for every shop, with every drink", poi.stock.size() == Geo.TOWNS.size() + 1 and poi.stock.values().all(func(s): return s.cans.map(func(e): return e.it) == Game.DRINK_KEYS))
+	check("and no drinks on the shelves", poi.stock.values().all(func(s): return s.list.all(func(e): return not e.it is String or not Game.DRINKS.has(e.it))))
+	for id in poi.stock:
+		var s: Dictionary = poi.stock[id]; var bas := Basis(Vector3.UP, s.d.yaw); var at: Vector3 = Transform3D(bas, s.d.p) * Geo.CANS; var bad := []; P.global_position = at + bas * Vector3(0, 0.4, 2.0); P.yaw = s.d.yaw; P.pitch = -0.1; World.I.stream_props(at); await wait(0.5)
+		var q := PhysicsShapeQueryParameters3D.new(); var x := BoxShape3D.new(); q.shape = x; q.collision_mask = 1
+		x.size = Vector3(4.3, 2.0, 1.0); q.transform = Transform3D(bas, at + Vector3.UP * 1.6); for h in space.intersect_shape(q): if not h.collider.position.is_equal_approx(at): bad.append(["inside it", h.collider])
+		x.size = Vector3(4.3, 1.4, 1.6); q.transform = Transform3D(bas, at + bas * Vector3(0, 1.3, 1.4)); for h in space.intersect_shape(q): bad.append(["in front of it", h.collider])
+		for k in [-2.1, 0.0, 2.1]: for z in [0.0, 1.5]: var c := at + bas * Vector3(k, 0, z); if absf(World.I.ground(c.x, c.z) - at.y) > 0.3: bad.append(["ground", snappedf(World.I.ground(c.x, c.z) - at.y, 0.01)])
+		check("%s: %s" % [s.d.n, "room for it" if bad.is_empty() else str(bad)], bad.is_empty()); await snap()
+	var s: Dictionary = poi.stock[poi.stock.keys()[0]]; var ok := true; var fits := true; var price := Pois.drink_price(); Game.gold = price * 10; for k in Game.drinks: Game.drinks[k] = 0
+	for e in s.cans:
+		P.global_position = e.p + Basis(Vector3.UP, s.d.yaw) * Vector3(0, 0.3, 0.9); P.yaw = s.d.yaw; P.pitch = -0.1; await wait(0.4)
+		ok = ok and is_same(poi.near.get("buy"), e) and int(poi.near.cost) == price and ui.visible and is_same(ui.spot, e); fits = fits and Rect2(Vector2.ZERO, ui.size).encloses(Rect2(ui.card.position, ui.card.size + Vector2(0, 58))); await snap()
+		poi.use(); poi.use(); ok = ok and Game.drinks[e.it] == 2
+	check("you get what you stand in front of, as often as you like", ok); check("and pay for each (%d left)" % Game.gold, Game.gold == price * 2); seen("the card and the price fit on the screen", fits)
+	Game.gold = price - 1; poi.use(); check("no coins, no drink", Game.gold == price - 1 and Game.drinks[Game.DRINK_KEYS[-1]] == 2)
+	var n := Floors.n; Floors.n = 11; check("it grows with the waves (%d)" % Pois.drink_price(), Pois.drink_price() == price * 4); Floors.n = n
+
 func _at_shop(id: int, k: int) -> void:
 	var s: Dictionary = Game.poi.stock[id]; var at: Vector3 = s.list[k].p if k < 7 else s.rp; P.global_position = at + Vector3(0, 0.3, 1.2).rotated(Vector3.UP, s.d.yaw); P.yaw = s.d.yaw; P.pitch = -0.15; await wait(0.4)
 
