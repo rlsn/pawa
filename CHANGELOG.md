@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.8
+
+**The bag no longer opens as a bin**
+- Whoever left the window with Alt and Tab and came back could find the game thinking that Alt was still held, so clicks scrapped modules until Alt was pressed once more. Now only a key that is really held counts.
+
 ## 0.10.7
 
 **The radar shows more**
