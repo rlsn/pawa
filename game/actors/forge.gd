@@ -55,21 +55,25 @@ static func _group() -> int:
 	return 0
 
 static func make(rng: RandomNumberGenerator, decks: Array, lv: float, elite := false) -> Array:
-	var d: Array = decks[rng.randi() % decks.size()].duplicate(); var left := budget(lv, elite) * rng.randf_range(0.85, 1.15) - worth(d); var was := look(d); var most := maxi(shots(lv) + (2 if elite else 0), was[0]); var limit := maxf(was[1] * HARDER, MILD)
+	var d: Array = decks[rng.randi() % decks.size()].duplicate(); return grow(rng, d, decks, budget(lv, elite) * rng.randf_range(0.85, 1.15) - worth(d), shots(lv) + (2 if elite else 0))
+static func grow(rng: RandomNumberGenerator, d: Array, decks: Array, left: float, shots_: int, ways := WAYS, keep := "") -> Array:
+	## Spends what is left on a deck. keep: a module that stays as it is, for the signature of a boss (BossDB.roll).
+	var was := look(d); var most := maxi(shots_, was[0]); var limit := maxf(was[1] * HARDER, MILD)
 	for _try in 40:
 		if left < 1.0 or d.size() >= SLOTS: break
-		var got := _idea(rng, d, decks, left); if got.is_empty() or got[0] > left or got[1].size() > SLOTS: continue
+		var got := _idea(rng, d, decks, left, ways, keep); if got.is_empty() or got[0] > left or got[1].size() > SLOTS: continue
 		var now := look(got[1]); if now[0] > most or now[1] > limit: continue
 		d = got[1]; left -= got[0]
 	return d
 
-static func _idea(rng: RandomNumberGenerator, d: Array, decks: Array, left: float) -> Array:
+static func _idea(rng: RandomNumberGenerator, d: Array, decks: Array, left: float, ways := WAYS, keep := "") -> Array:
 	## [what it costs, the new deck], or nothing.
-	var at := range(d.size()).filter(func(i): return _hits(d[i])); if at.is_empty(): return []
+	var at := range(d.size()).filter(func(i): return _hits(d[i]) and d[i] != keep)
+	if at.is_empty(): var next: Array = decks[rng.randi() % decks.size()]; return [] if keep == "" else [1.0 + worth(next), d + next]      # nothing but the signature: something else after it
 	var i: int = at[rng.randi() % at.size()]; var id: String = d[i]; var flies := _flies(id); var out := d.duplicate(); var proj: bool = Mods.get_mod(id).type == Mods.T.PROJ and id != "claw"; var v := rng.randf()
 	if v < 0.4:                # another way of flying, for all of it
-		var l: Array = WAYS.keys().filter(func(k): return not k in d and WAYS[k] <= left and (flies or k in CLOSE)); if l.is_empty(): return []
-		var k: String = l[rng.randi() % l.size()]; out.push_front(k); return [WAYS[k], out]
+		var l: Array = ways.keys().filter(func(k): return not k in d and ways[k] <= left and (flies or k in CLOSE)); if l.is_empty(): return []
+		var k: String = l[rng.randi() % l.size()]; out.push_front(k); return [ways[k], out]
 	if v < 0.7 and proj:      # one shot becomes several
 		var l: Array = FORMS.keys().filter(func(k): return FORMS[k][1] <= left); if l.is_empty(): return []
 		var k: String = l[rng.randi() % l.size()]; out.remove_at(i); for _n in FORMS[k][0]: out.insert(i, id)

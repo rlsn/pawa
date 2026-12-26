@@ -250,6 +250,7 @@ func begin_world() -> void:
 func _waves() -> void:
 	if practice: return
 	if unlimited(): _say_lives()
+	if flies(): _say_fly()
 	if asc == Asc.TOP: Waves.I.start(); return
 	var old := run.is_empty(); if old: run = Board.begin(0)
 	if run.get("over", false): _fell.call_deferred()      # somebody closed the game to get out of it
@@ -375,7 +376,7 @@ var group: Array = []          # the five dummies standing together
 var lesson := {}               # the example from the guide being tried, see Guide
 
 func enter_practice() -> void:
-	poi.refund_all(); drops.bank(); save(); _keep = {"save": _pack(), "fresh": fresh.duplicate()}; practice = true; refill(); immortal = true; lesson = {}; _hits = []; dps_now = 0.0; dps_best = 0.0; lab_reset()
+	poi.refund_all(); drops.bank(); save(); _keep = {"save": _pack(), "fresh": fresh.duplicate()}; practice = true; refill(); immortal = true; lab_fly = false; lesson = {}; _hits = []; dps_now = 0.0; dps_best = 0.0; lab_reset()
 	Mods.get_mod("spark"); inv = {}; pots = []; perks = []; owed = 0; fresh = {}; bosses_down = {}; gold = 0; asc = 0; Floors.clear()
 	for id in Mods.order: if not Mods.db[id].get("hidden", false): inv[id] = 1
 	for k in drinks: drinks[k] = 9
@@ -665,6 +666,8 @@ var _lost := 0.0
 var _hope := false             # you are down, and somebody else was not when we last looked
 var _heard := true             # we know the world we are in, because it is ours or its host told us
 func unlimited() -> bool: return practice or run.get("lives", false)
+var lab_fly := false           # -fly in the practice room, where there is no run to spoil
+func flies() -> bool: return lab_fly if practice else run.get("fly", false)
 func all_down() -> bool: return player != null and players().all(func(p): return p.down or borrowed() and p.pid == _host)
 
 func last_stand(dt: float) -> void:
@@ -715,16 +718,29 @@ func _renew(a: Array, ask := false) -> void: backs.clear(); ui.on_renew.call(a[0
 func toggle_lives() -> void:
 	## -immortal: the run does not end any more. It is no run for the Pawaboard from then on, not even after turning it off again.
 	if practice or world == "" or not Net.is_host or borrowed(): return
-	var r := Board.shared(); r.lives = not r.lives; r.cheat = true; r.ok = false; Net.cast_all("lives", [r])
+	_cheat("lives")
+
+func toggle_fly() -> void:
+	## -fly: jump in the air as often as you like. A cheat like -immortal, with the same price, but the practice room is free.
+	if practice: lab_fly = not lab_fly; _say_fly(); return
+	if world == "" or not Net.is_host or borrowed(): return
+	_cheat("fly")
+
+func _cheat(k: String) -> void: var r := Board.shared(); r[k] = not r[k]; r.cheat = true; r.ok = false; Net.cast_all("lives", [r])
 
 func hear_run(r) -> void:
-	## What the host says about the run. Things won with unlimited lives make it one that does not count, whoever brings them along.
+	## What the host says about the run. Things won with a cheat make it one that does not count, whoever brings them along.
 	if not Board.sane(r): return
-	var mine: bool = run.get("cheat", false); var had := unlimited(); run.merge(r, true)
+	var mine: bool = run.get("cheat", false); var had := unlimited(); var flew := flies(); run.merge(r, true)
 	if unlimited() or not Net.is_host and not all_down(): run.erase("over")
 	if mine and not run.cheat: run.cheat = true; run.ok = false; Net.to_host("cheat", [])
 	if unlimited() != had: _say_lives()
-	elif run.cheat and not mine: toast(Loc.t("This run no longer counts for the Pawaboard"), Color("ff8a9a"), "skull", Loc.t("Somebody here has played it with unlimited lives."))
+	elif flies() != flew: _say_fly()
+	elif run.cheat and not mine: toast(Loc.t("This run no longer counts for the Pawaboard"), Color("ff8a9a"), "skull", Loc.t("Somebody here has used a cheat."))
+
+func _say_fly() -> void:
+	if flies(): toast(Loc.t("Unlimited jumps"), Color("ffd23f"), "p_jump", Loc.t("Jump in the air as often as you like.") if practice else Loc.t("Jump in the air as often as you like. This run does not count for the Pawaboard."))
+	else: toast(Loc.t("No more unlimited jumps"), Color("ff5a5f"), "p_jump", "" if practice else Loc.t("It still does not count for the Pawaboard."))
 
 func _say_lives() -> void:
 	if unlimited(): toast(Loc.t("Unlimited lives"), Color("ffd23f"), "heart", Loc.t("This run does not end when everybody is down, and does not count for the Pawaboard."))
@@ -741,7 +757,7 @@ func take_lift() -> void:
 func _on_lift(a: Array) -> void:
 	if not playing or practice or a.is_empty() or Floors.endless(): return
 	var was := run; jot("lift", [int(a[0])]); poi.halt(); drops.bank(); asc = Asc.TOP; Floors.put([int(a[0]), [], ""]); top = maxi(int(a[0]) - 1, 1); my_bosses = {}; bosses_down = {}; won = false; run = Board.begin(int(a[0])); Waves.I.forget()
-	for k in ["ok", "cheat", "lives"]: run[k] = was.get(k, run[k])
+	for k in ["ok", "cheat", "lives", "fly"]: run[k] = was.get(k, run[k])
 	ui.over.visible = false; ui.close_all(); recompute(); changed.emit()
 
 func gifted() -> void:      # Power Contract pays as it is signed

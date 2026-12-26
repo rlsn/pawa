@@ -55,7 +55,11 @@ var crew_t := 0.0; var fewer := 0
 var mate := ""                 # the boss it brought along, see BossDB.bring
 var shown_only := false        # standing in the museum
 
-static func health(id: String, lv := -1.0) -> float: return INFO[id].hp * 1.33 * ramp(lv if lv >= 0.0 else float(Geo.boss_level(id)))      # the deeper the biome, the tougher the boss
+static func health(id: String, lv := -1.0) -> float: var l := lv if lv >= 0.0 else float(Geo.boss_level(id)); return bulk(id, l) * 1.33 * ramp(l)      # the deeper the biome, the tougher the boss
+static func bulk(id: String, lv: float) -> float:
+	## Before the level multiplies it. On a random map a boss has as much as the one who lives at that level on the classic map, like monsters do
+	## (EnemyDB.heft): the level decides, not the name. The hidden ones never move and keep their own.
+	return INFO[Geo.arena_in(EnemyDB.CLASSIC[clampi(roundi(lv), 0, 10)]).boss if Geo.ARENAS.any(func(a): return a.boss == id) else id].hp
 static func make(t: String) -> Boss: return Lady.new() if t == Geo.DAIS.boss else Boss.new()
 
 func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> void:
@@ -625,8 +629,9 @@ func _tele(p: Vector3, r: float, d: float, dmg: float, el := 0) -> void: Net.cas
 func _line(p: Vector3, dir: Vector3, l: float, w: float, d: float, dmg: float, el := 0, sky := false) -> void: Net.cast_all("line", [eid, p, dir.normalized(), l, w, d, dmg, el, sky])
 func _ring(p: Vector3, r: float, sp: float, dmg: float, el := 0) -> void: Net.cast_all("ring", [eid, p, r, sp, dmg, el])
 func _zone(k: String, p: Vector3, r: float, ttl: float, dmg: float) -> void: Net.cast_all("ezone", [eid, k, p, r, ttl, dmg])
-func _cast(slots: Array, from: Vector3, dir: Vector3) -> void:
+func _cast(slots: Array, from: Vector3, dir: Vector3, nth := 0) -> void:      # nth: a row with several attacks in it goes on with the next one
 	power.grow = Floors.arm(slots, eid, false); power.pot.cap = maxi(slots.size(), 1); power.set_slots(slots); power.mana = 99999
+	for _i in nth: power.cast(); power.mana = 99999
 	var tree := power.cast()
 	if not tree.is_empty(): Net.cast_all("ecast", [eid, tree, from, dir.normalized(), randi()])
 
@@ -663,7 +668,7 @@ func host_tick(dt: float) -> void:
 		_act("phase", [2, {"hoa": "THE HOMEOWNERS call an emergency meeting", "oldgrowth": "OLD GROWTH calls the forest", "abszero": "ABSOLUTE ZERO opens every window", "gridlock": "THE GRIDLOCK: rush hour begins", "meltdown": "MELTDOWN is no longer contained", "hermit": "HERMIT CRUISE sounds the horn", "headhunter": "THE HEADHUNTER opens every position", "innerpeace": "INNER PEACE has lost its patience", "burnrate": "BURN RATE: the runway is on fire", "bluescreen": "BLUE SCREEN is not responding", "algorithm": "THE ALGORITHM has optimised itself", "terms": "TERMS OF SERVICE have been updated", "legacy": "LEGACY SYSTEM switches to manual override", "deepfake": "DEEPFAKE stops pretending"}[type]])
 		act_cd = 2.0; _act("wave", [2]); _wave(1)
 	_move(dt * (0.4 if frozen else 1.0))
-	act_cd -= dt * (0.5 if frozen else 1.0) * (1.25 if Asc.on(7) else 1.0) * (1.0 + 0.15 * minf(edge, 1.0))
+	act_cd -= dt * (0.5 if frozen else 1.0) * (1.25 if Asc.on(7) else 1.0) * (1.0 + 0.3 * minf(edge, 1.0))
 	trick_t -= dt * (0.4 if frozen else 1.0)
 	if trick_t <= 0.0 and edge > 0.0 and not winding and shell_t <= 0.0 and not mode in ["tape", "charge", "brace"]:      # on top of everything else
 		trick_t = Tricks.wait(self, edge); _over()
@@ -989,16 +994,18 @@ func _a_inspect() -> float:     # clears away what stands around it
 	return 2.6
 
 func _build(k: int) -> float:
-	## Uses one of the three rolled powers: a visible wind-up, then a volley.
+	## Uses one of the three rolled powers: a visible wind-up, then a volley. A deep boss brings bigger ones (BossDB.budget) and fires them no less
+	## often for it, and once it is angry every third shot comes from another of the three.
 	var d: Array = deck[k]; var heavy := 0.0
 	for m in d: heavy += Mods.get_mod(m).mana
-	var n := clampi(int(260.0 / maxf(heavy, 26.0)), 2, 6) + phase; var gap := 0.62 if heavy > 70.0 else 0.4
-	_act("build", [k, 0.8 + n * gap]); var low: bool = "rushhour" in d or "tire" in d
+	var n := clampi(int(260.0 * (1.0 + 2.0 * edge) / maxf(heavy, 26.0)), 2, 6) + phase; var gap := (0.62 if heavy > 70.0 else 0.4) * lerpf(1.0, 0.85, minf(edge, 1.0)); var weave := phase > 1 and edge > 0.5
+	_act("build", [k, 0.8 + n * gap])
 	for i in n: sched(0.8 + i * gap, func():
-		if not is_instance_valid(target): return
+		if not is_instance_valid(target) or Combat.I.foes > Combat.FOES: return      # there is always a way through
+		var row: Array = deck[(k + 1) % 3] if weave and i % 3 == 2 else d; var low: bool = "rushhour" in row or "tire" in row
 		power.other = deck[1 + i % 2]; var c := center(); if low: c = _gnd(position) + Vector3.UP * 2.0
 		var lead: Vector3 = target.center() + target.velocity * clampf(c.distance_to(target.center()) / 60.0, 0.0, 0.5); var dir := (lead - c).normalized()
-		_cast(d, c + dir * rad * 0.9, dir))
+		_cast(row, c + dir * rad * 0.9, dir, i / 3 if row != d else i))
 	return 1.4 + n * gap
 # --- Old Growth
 func _a_roots() -> float:       # they fork as they grow towards you: stand between two branches, not in front of the tip

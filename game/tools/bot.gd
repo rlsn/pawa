@@ -1036,6 +1036,40 @@ func _acts(part: int) -> void:
 	check("none kills both who stands and who runs %s" % str(hard), hard.is_empty()); check("every mark can be seen in time %s" % str(early), early.is_empty()); Enemies.I.clear(); C.clear()
 func has_boss_act(a: String) -> bool: return (load("res://actors/boss.gd") as Script).get_script_method_list().any(func(m): return m.name == "_a_" + a)
 
+func s_volleys0() -> void: await _volleys(0)
+func s_volleys1() -> void: await _volleys(1)
+func s_volleys2() -> void: await _volleys(2)
+func s_volleys3() -> void: await _volleys(3)
+func s_volleys4() -> void: await _volleys(4)
+func s_volleys5() -> void: await _volleys(5)
+func _volleys(part: int) -> void:
+	## The powers a boss brings, at home and as deep as the city, against somebody who runs in circles and never dodges. The same boss
+	## has to fire more down there, but never fill the air, and it is about more to dodge and not about more pain. See BossDB.budget and Boss._build.
+	Enemies.I.paused = true; var C := Combat.I; var ids: Array = Geo.ARENAS.map(func(a): return a.boss); ids = range(ids.size()).filter(func(i): return i % 6 == part).map(func(i): return ids[i]); var tame := []; var full := []; var hard := []
+	for id in ids:
+		_haste(1); Enemies.I.clear(); C.clear(); var ar: Dictionary = Geo.arena(id); go(ar.p.x, ar.p.y + 18.0, 1.0); Weather.I.change(ar.b, "clear", 900.0); var c := Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y); await wait(0.2)
+		var b: Boss = Enemies.I.spawn("boss:" + id, c, 0.0); await wait(2.4); var at := P.global_position; var shots := []; _haste(6)
+		for lv: float in [0.0, 10.0]:
+			Game.hearts = int(lv * 0.8); Game.recompute(); var lost := 0.0; var most := 0; var fired := 0; var secs := 0.0; var before := 0
+			for turn in 2:
+				var rng := RandomNumberGenerator.new(); rng.seed = turn * 31 + 7; b.deck = BossDB.roll(rng, id, lv); b.edge = Tricks.press(lv); b.dm = 0.95 * (1.0 + 0.17 * lv)
+				for k in 3:
+					seed(turn * 7 + k); b.queue.clear(); C.clear(); b._act("mode", [""]); b.winding = false; b.shell_t = 0.0; b.hop = 0.0; b.phase = 2; b.wave = 3; b.hp = b.maxhp * 0.9; b.target = P; if not id in Boss.SNAKES: b.position = c
+					P.global_position = at; P.velocity = Vector3.ZERO; P.hp = P.max_hp; P.iframe = 0.0; P.burn = 0.0; P.tox = 0.0; await get_tree().physics_frame
+					var t := 0.0; var took := 0.0; var long: float = b._build(k); secs += long; before = 0
+					while t < long + 1.5:
+						await get_tree().physics_frame; t += 1.0 / 60.0; b.trick_t = 99.0; b.act_cd = 99.0; most = maxi(most, C.foes); fired += maxi(C.foes - before, 0); before = C.foes; if id in Boss.SNAKES: b.position = c + Vector3.UP * 8.0
+						var pos := at + Vector3(sin(t * 0.62), 0, cos(t * 0.62)) * 13.0 - Vector3(0, 0, 13.0); pos.y = World.I.height(pos.x, pos.z, at.y) + 0.1
+						P.global_position = pos; P.velocity = Vector3(cos(t * 0.62), 0, -sin(t * 0.62)) * 8.0
+						if P.hp < P.max_hp: took += P.max_hp - P.hp
+						P.hp = P.max_hp; P.down = false
+					lost += took / P.max_hp / 6.0
+			shots.append(fired / secs); print("  %-11s level %2d: %5.1f shots a second, %3d in the air at most, a build costs %.2f lives" % [id, int(lv) + 1, fired / secs, most, lost])
+			if most > Combat.PCAP * 0.75: full.append([id, most])
+			if lost > 2.4: hard.append([id, int(lv) + 1, snappedf(lost, 0.01)])
+		if shots[1] < shots[0] * 1.3: tame.append([id, shots])
+	_haste(1); check("every boss is wilder in the city than at home %s" % str(tame), tame.is_empty()); check("none fills the air %s" % str(full), full.is_empty()); check("and none costs much more than it always did %s" % str(hard), hard.is_empty()); Enemies.I.clear(); C.clear()
+
 func s_waves() -> void:
 	## Help comes three times, within limits, and it can be cut short only by winning.
 	Enemies.I.paused = true; P.god = true
@@ -1273,6 +1307,29 @@ func s_permadeath() -> void:
 	check("and kept off the Pawaboard", Board.I.state == "cheat" and Board.mine.due.is_empty() and not Game.worlds.all.has(id)); await wait(1.2); await snap(); m.to_title(); await wait(0.3)
 	Game.enter_practice(); m.start("practice", ""); await wait(0.4); P = Game.player; P.bot = {"x": false}; say.call("-immortal"); check("nothing to turn on in the practice room", c.log.any(func(q): return q.text == "No run ends in the practice room") and not Game.run.get("lives", false)); Game.immortal = false; await wait(0.1); P.iframe = 0.0; _drop_dead(); check("where you get up as before", P.down and await _until(func(): return not P.down, 6.0) and not o.visible); m.to_title(); await wait(0.3)
 
+func _hops(n: int) -> int:
+	## How many of n jumps in the air work, pressed one after the other.
+	P.velocity = Vector3.ZERO; P.global_position.y += 6.0; for i in 4: await get_tree().physics_frame      # until it knows that it left the ground
+	P.jumps = 1; var got := 0
+	for i in n: P.velocity.y = -1.0; P.coyote = 0.0; P.jbuf = 0.14; await get_tree().physics_frame; await get_tree().physics_frame; got += int(P.velocity.y > 5.0); P.jbuf = 0.0
+	return got
+func s_fly() -> void:
+	## -fly: jumps without end, and a run that never counts again, like -immortal.
+	var m := get_parent(); var c: ChatUi = Game.ui.chat; var say := func(t: String): c.open(); c.line.text = t; c.send(); await wait(0.1)
+	var told := []; Game.toast_added.connect(func(t, _c, _i, _s): told.append(t)); var heard := func(t: String) -> bool: var is_said := told.has(t); told.clear(); return is_said
+	var begun := func(): m.start("solo", ""); await wait(0.4); P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true
+	Game.new_game(3); await begun.call(); Game.stats.time = 500.0; Game.save(); var id := Game.world; var few: int = await _hops(8); check("without it there is one jump in the air (%d)" % few, few == 1 and Game.run.ok)
+	await say.call("-Fly"); var many: int = await _hops(8); check("-fly: as many as you like (%d of 8)" % many, many == 8 and heard.call("Unlimited jumps")); check("the run is off the Pawaboard, and still has one life", Game.run.cheat and not Game.run.ok and not Game.unlimited()); await snap()
+	go(0, 0); P.global_position.y = 200.0; for i in 40: P.jbuf = 0.14; await wait(0.2)
+	check("up into The Cloud that way (%d m)" % P.global_position.y, P.global_position.y > Geo.SKY_Y and not P.down); go(0, 330)
+	m.to_title(); await wait(0.3); Game.open_world(id); told.clear(); await begun.call(); check("a save remembers it", Game.flies() and Game.run.cheat and heard.call("Unlimited jumps"))
+	for a in Geo.ARENAS: Game.bosses_down[a.boss] = true
+	var best := Game.record; Game.take_lift(); await wait(0.6); check("and so does the lift, without a record", Game.flies() and Game.run.cheat and not Game.run.ok and Game.run.tok == "" and Game.record == best); Game.owed = 0; Game.ui.close_all()
+	await say.call("-fly"); P = Game.player; few = await _hops(5); check("off again, and still not one that counts", few == 1 and not Game.flies() and Game.run.cheat and not Game.run.ok and heard.call("No more unlimited jumps"))
+	var w := Floors.wave; Waves.I._fight(w); await wait(0.6); _drop_dead(); check("the end is kept off the Pawaboard", await _until(func(): return Game.ui.over.visible, 6.0) and Board.I.state == "cheat" and Board.mine.due.is_empty()); await wait(1.2); await snap(); m.to_title(); await wait(0.3)
+	Game.new_game(0); await begun.call(); id = Game.world; Game.stats.time = 500.0; Game.save(); m.to_title(); await wait(0.3); Game.enter_practice(); m.start("practice", ""); await wait(0.4); P = Game.player; P.bot = {"x": false}; await say.call("-fly"); many = await _hops(5); check("free in the practice room", many == 5 and not Game.run.get("cheat", false)); m.to_title(); await wait(0.3)
+	Game.open_world(id); await begun.call(); check("and no run hears of it", not Game.flies() and Game.run.ok and not Game.run.cheat); m.to_title(); await wait(0.3)
+
 func s_lastwords() -> void:
 	## Every way to go down, and what the screen says about it.
 	Enemies.I.paused = true; Enemies.I.clear(); go(0, 330); await wait(0.4); Game.run["lives"] = true; var C := Combat.I; var o: OverUi = Game.ui.over
@@ -1320,7 +1377,7 @@ func s_fallhost() -> void:
 	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); await wait(0.3); var o: OverUi = Game.ui.over; _signal(Net.room)
 	check("a friend comes and falls", await _until(func(): return not Game.puppets.is_empty() and Game.puppets.values()[0].down, 40.0)); var q: Node3D = Game.puppets.values()[0]; await wait(16.0); check("nobody gets up alone", q.down and not o.visible and not Game.run.has("over"))
 	Net.send_to(q.pid, "revive", []); check("but with a friend", await _until(func(): return not q.down, 5.0)); await _awaits("asked"); check("a guest cannot give lives", not Game.unlimited() and Game.run.ok)
-	Game.toggle_lives(); check("the host can", Game.unlimited()); _drop_dead(); _signal("lives"); check("both down, and up again", await _until(func(): return q.down, 10.0) and await _until(func(): return not q.down and not P.down, 20.0) and not o.visible)
+	Game.toggle_fly(); Game.toggle_lives(); check("the host can", Game.unlimited() and Game.flies()); _drop_dead(); _signal("lives"); check("both down, and up again", await _until(func(): return q.down, 10.0) and await _until(func(): return not q.down and not P.down, 20.0) and not o.visible)
 	Game.toggle_lives(); check("one life again", not Game.unlimited() and Game.run.cheat); P.iframe = 0.0; _drop_dead(); _signal("one"); check("one is down", await _until(func(): return P.down)); check("both down: over", await _until(func(): return o.visible and o.kind == "fallen", 20.0)); check("the save is gone", Game.worlds.all.is_empty()); check("nobody starts over alone while the room is there", o._hit("fagain").is_empty()); await snap()
 	_signal(Net.room + "!"); await _until(func(): return Game.puppets.is_empty(), 10.0); await _until(func(): return not Game.puppets.is_empty(), 10.0); await _until(func(): return Game.puppets.is_empty(), 10.0)
 	var code := Net.room; var was := Net.world; await wait(1.2); o._press(o._hit("froom")); check("back to the room, alone: a new run at once", await _until(func(): return not o.visible and Game.world != "", 3.0) and Net.room == code and Net.is_host and Net.world == Game.world and Game.world != was)
@@ -1330,8 +1387,9 @@ func s_falljoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.3); var m := get_parent(); var code := FileAccess.get_file_as_string(code_file()); m.start("join", code); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; var o: OverUi = Game.ui.over; await _until(func(): return not Game.puppets.is_empty() and not Game._wait); go(0, 334); await wait(1.0); _drop_dead(); check("down", P.down); await wait(1.0); await snap()
-	check("up with help", await _until(func(): return not P.down, 30.0)); check("with 30%% of your health (%.0f of %.0f)" % [P.hp, P.max_hp], absf(P.hp - P.max_hp * 0.3) < P.max_hp * 0.01); P.god = true; var c: ChatUi = Game.ui.chat; c.open(); c.line.text = "-immortal"; c.send(); check("not ours to give", c.log.any(func(q): return "chooses, because it is their room" in q.text) and not Game.unlimited()); await wait(0.6); _signal("asked")
-	await _awaits("lives"); check("the host gave us lives", await _until(func(): return Game.unlimited(), 5.0) and Game.run.cheat); _drop_dead(); check("down and up by ourselves", P.down and await _until(func(): return not P.down, 20.0) and not o.visible); P.god = true
+	check("up with help", await _until(func(): return not P.down, 30.0)); check("with 30%% of your health (%.0f of %.0f)" % [P.hp, P.max_hp], absf(P.hp - P.max_hp * 0.3) < P.max_hp * 0.01); P.god = true; var c: ChatUi = Game.ui.chat; c.open(); for t in ["-immortal", "-fly"]: c.log.clear(); c.open(); c.line.text = t; c.send(); check("%s: not ours to give" % t, c.log.any(func(q): return "chooses, because it is their room" in q.text) and not Game.unlimited() and not Game.flies())
+	await wait(0.6); _signal("asked")
+	await _awaits("lives"); check("the host gave us lives", await _until(func(): return Game.unlimited() and Game.flies(), 5.0) and Game.run.cheat); _drop_dead(); check("down and up by ourselves", P.down and await _until(func(): return not P.down, 20.0) and not o.visible); P.god = true
 	await _awaits("one"); check("and took them back", await _until(func(): return not Game.unlimited(), 5.0) and Game.run.cheat); await wait(1.0); P.god = false; _drop_dead(); check("the end comes here as well", await _until(func(): return o.visible and o.kind == "fallen", 10.0)); check("this save is gone too", Game.worlds.all.is_empty())
 	await _awaits(code + "!"); m.to_title(); await wait(0.5); m.ui.go("join", code); check("coming back is too late", await _until(func(): return m.ui.menu.status == Loc.t("That run has just ended."), 8.0) and not Game.playing and Game.worlds.all.is_empty())
 	await _awaits(code + "?"); m.ui.go("join", code); check("but not for the next run", await _until(func(): return Game.playing and not Game._wait and not Game.puppets.is_empty(), 10.0)); await wait(1.0); check("which the server knows about", Game.playing and Game.world == Net.world and Game.world == Game.room_run and not Game.ended and not Game.player.down); _signal("bye"); m.to_title(); await wait(0.5)

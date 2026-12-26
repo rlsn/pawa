@@ -75,6 +75,8 @@ func _init() -> void:
 	check("each has an answer of its own to flying (%d)" % airs.size(), airs.size() == B.COUNTER.size() - 1)
 	print("  health by level: ", Geo.ARENAS.map(func(a): return B.health(a.boss))); var hs: Array = Geo.ARENAS.map(func(a): return B.health(a.boss))
 	check("each boss is tougher than the one two before it, and never five times as tough as the last", range(2, 11).all(func(i): return hs[i] > hs[i - 2]) and range(1, 11).all(func(i): return hs[i] < hs[i - 1] * 2.5))
+	var moved := []; for sd in [5, 6, 77]: Geo.shuffle(sd); moved.append(Geo.ARENAS.map(func(a): return B.health(a.boss)))
+	var far: Array = Geo.HIDDEN.map(func(h): return B.health(h.boss)); Geo.shuffle(0); check("on a random map the level says how much health a boss has, whoever it is", moved.all(func(l): return range(11).all(func(i): return absf(l[i] - hs[i]) < 1.0)) and far == Geo.HIDDEN.map(func(h): return B.health(h.boss)))
 	for q in [["early", 0, 12.0, 120.0], ["mid", 5, 20.0, 260.0], ["late", 10, 40.0, 420.0]]:      # two hands and the usual perks and crits: twice one power early, four times in the middle, six times late
 		var many: float = [2.0, 4.0, 6.0][["early", "mid", "late"].find(q[0])]; var ts := []
 		for k in held: if k.ends_with(q[0]): ts.append(B.health(Geo.ARENAS[q[1]].boss) / (held[k].held * many))

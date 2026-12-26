@@ -34,24 +34,26 @@ const NOTES := {
 	"deepfake": "It looks like somebody you know, waving from the dark water. The rest of it is behind the lamp.",
 }
 const PLAIN := [["x3", "A", "A", "A"], ["trident", "A", "A", "A"], ["penta", "A", "A", "A", "A", "A"], ["add_d", "A", "B"], ["home", "x2", "A", "B"], ["big", "A"], ["split", "A"], ["fork", "A", "A"], ["chain", "x2", "A", "B"], ["s3", "A", "B", "A"], ["accel", "x2", "A", "A"]]
-const SPICE := ["dmg", "big", "fast", "home", "bounce", "spiral", "sine", "split", "m_fire", "m_ice", "m_tox", "crit"]
+const COLOURS := {"m_fire": 1.5, "m_ice": 1.5, "m_tox": 1.5}
 
-static func roll(rng: RandomNumberGenerator, type: String, tier: int) -> Array:
-	var d: Dictionary = B[type]; var out := []; var shots: Array = d.shots.duplicate(); var plain := PLAIN.duplicate()
-	for i in range(shots.size() - 1, 0, -1): var j := rng.randi() % (i + 1); var t = shots[i]; shots[i] = shots[j]; shots[j] = t
-	for i in range(plain.size() - 1, 0, -1): var j := rng.randi() % (i + 1); var t = plain[i]; plain[i] = plain[j]; plain[j] = t
+## The level says how much goes into each power, not which boss it is: whoever lives deep on a random map is as wild as those who always did, and
+## whoever comes early keeps to its simplest ways. A good deal more than an ordinary monster gets there, see Forge, and the city just about fills the slots. It buys more to dodge, not harder hits.
+static func budget(lv: float) -> float: return 5.0 + 1.25 * maxf(lv, 0.0)
+static func shots(lv: float) -> int: return clampi(5 + int(maxf(lv, 0.0) * 0.9), 5, 15)      # in one cast
+static func worth(deck: Array, sig: String) -> float: return Forge.worth(deck.filter(func(id): return id != sig))      # the signature is free
+
+static func roll(rng: RandomNumberGenerator, type: String, lv: float) -> Array:
+	var d: Dictionary = B[type]; var out := []; var a := Floors._mix(rng, d.shots.duplicate()); var plain := Floors._mix(rng, PLAIN.duplicate()); var ways := Forge.WAYS.merged(COLOURS)
 	for k in 3:
-		var frame: Array = d.frames[rng.randi() % d.frames.size()] if k == 0 else plain[k]
-		var a: String = shots[k % shots.size()]; var b: String = shots[(k + 2) % shots.size()]
-		var deck := frame.map(func(s): return {"S": d.sig, "A": a, "B": b}.get(s, s))
-		for q in mini(int(tier * 0.45 + rng.randf() * 1.3), 3):
-			var s: String = SPICE[rng.randi() % SPICE.size()]; if not s in deck: deck.push_front(s)
-		out.append(deck)
+		var fill := func(frame: Array) -> Array: return frame.map(func(s): return {"S": d.sig, "A": a[k % a.size()], "B": a[(k + 2) % a.size()]}.get(s, s))
+		var left := budget(lv) * rng.randf_range(0.85, 1.15); var l: Array = (Floors._mix(rng, d.frames.duplicate()) if k == 0 else plain.slice(k - 1) + plain.slice(0, k - 1)).map(fill)
+		var at := l.find_custom(func(q): return worth(q, d.sig) <= left and Forge.look(q)[0] <= shots(lv)); if at < 0: at = range(l.size()).reduce(func(x, y): return y if worth(l[y], d.sig) < worth(l[x], d.sig) else x)      # the first one it can pay for, or the cheapest
+		out.append(Forge.grow(rng, l[at], plain.slice(0, 5).map(fill), left - worth(l[at], d.sig), shots(lv), ways, d.sig))
 	return out
 
 static func bring(rng: RandomNumberGenerator, type: String) -> Array:
 	if type == Geo.DAIS.boss: return [[]]      # she carries no modules
 	## The builds of this summon. Somebody may bring a partner: then the second build is the partner's, and its name is the fourth entry.
-	var lv := Floors.lv(Geo.arena(type).b); var out := roll(rng, type, int(lv * 0.55)); var mate := Floors.partner(type, rng.randi())
-	if mate != "": out[1] = roll(rng, mate, int(lv * 0.55))[0]; out.append(mate)
+	var lv := Floors.lv(Geo.arena(type).b); var out := roll(rng, type, lv); var mate := Floors.partner(type, rng.randi())
+	if mate != "": out[1] = roll(rng, mate, lv)[0]; out.append(mate)
 	return out
