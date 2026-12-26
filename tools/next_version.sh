@@ -10,5 +10,5 @@ last=$(git tag --list 'v*' | sed -n 's/^v\([0-9]*\.[0-9]*\.[0-9]*\)$/\1/p' | sor
 [ -n "$last" ] || { echo "$want"; exit; }
 [ "$want" = "$last" ] || [ "$(printf '%s\n' "$want" "$last" | sort -V | tail -1)" != "$want" ] || { echo "$want"; exit; }
 # what ends up at the players: the game, its page and the servers, not the tests or the texts about them
-git diff --quiet "v$last" HEAD -- game web-extra server rooms cloudflare build.sh tools/make_site.js tools/ci_godot.sh ':!game/tools' ':!server/test.js' ':!cloudflare/test.js'
+git diff --quiet "v$last" HEAD -- game web-extra server rooms cloudflare build.sh tools/make_site.js tools/patch_engine.js tools/shaders.js tools/ci_godot.sh ':!game/tools' ':!server/test.js' ':!cloudflare/test.js'
 case $? in 0) exit ;; 1) echo "${last%.*}.$((${last##*.} + 1))" ;; *) exit 1 ;; esac

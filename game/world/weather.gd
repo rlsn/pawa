@@ -75,7 +75,7 @@ func _ready() -> void:
 	Net.on("weather", _on_weather); Net.on("wx", _on_event)
 	Net.on("wxask", _on_ask)
 	Net.on("bite", func(_f, a): var e = Enemies.I.by_id.get(a[0]); if Net.is_host and e and not e.dead: var had: float = e.hp; e.hp = minf(e.hp + clampf(a[1], 0.0, 200.0) * e.tough / maxf(e.dm, 1.0), e.maxhp); if e.hp - had >= 1.0: Net.cast_all("bitten", [a[0], e.hp - had]))
-	Net.on("bitten", func(_f, a): var e = Enemies.I.by_id.get(a[0]); if e: Fx.shell(e.center(), e.rad * 1.6, K.blood.c, 0.25); e.shown = 4.0; Fx.number(e.center() + Vector3.UP * e.half, a[1], K.blood.c, true, "+%d" % roundi(a[1])))
+	Net.on("bitten", func(_f, a): var e = Enemies.I.by_id.get(a[0]); if e: Fx.shell(e.center(), e.rad * 1.6, K.blood.c, 0.25); e.shown = 4.0; Fx.number(e.center() + Vector3.UP * e.half, a[1], K.blood.c, true, Kit.plus(roundf(a[1]))))
 
 # ------------------------------------------------------------------ asking about it
 func at(p: Vector3) -> Dictionary: return K[kind[World.I.biome(p.x, p.z, p.y)]]

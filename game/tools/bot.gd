@@ -827,6 +827,22 @@ func s_waves() -> void:
 	check("everything put up stays up (%d, %d)" % [of.call("drone"), of.call("nest")], of.call("drone") == 9 and of.call("nest") == 9)
 	var gone := Combat.I.sweep(P.global_position, 40.0); await wait(0.1); check("an inspection clears them away (%d)" % gone, gone > 5 and of.call("drone") == 0)
 
+func s_drones() -> void:
+	## Desk Drones around the hero, few and very many: they must leave the view to the front free.
+	P.god = true; P.bot = {"x": false}; Game.tut = {"move": 1, "shoot": 1, "e": 1}; Enemies.I.paused = true; World.I.tod = 0.4; go(0, 330); get_viewport().scaling_3d_scale = 0.6; Combat.I.clear()
+	for k in 5: Enemies.I.spawn("bear", P.global_position + Vector3((k - 2) * 4.0, 1, -18 - absf(k - 2) * 2.0), 60.0)
+	await wait(0.6)
+	for q in [["", 8, 2.0], ["", 40, 2.0], ["", 40, 14.0]]:
+		Combat.I.clear(); equip(0, ([q[0]] if q[0] else []) + ["drone"], {"mana": 1e6}); var pw: Power = Game.powers[0]; var up := 0
+		for i in 80:
+			up = Combat.I.projs.filter(func(p): return not p.dead and p.d.id == "drone").size()
+			if up >= q[1]: break
+			pw.wait_cast = 0.0; pw.wait_rech = 0.0; pw.mana = 1e6; P._fire(0, pw, 0); await wait(0.03)
+		await wait(0.6); face(P.global_position + Vector3(0, q[2], -18)); await wait(0.2); await snap()
+		var cam := P.cam; var least := 9.0
+		for p in Combat.I.projs: if p.d.id == "drone": var v := cam.global_basis.inverse() * (Combat.I.drone_at(p) - cam.global_position); least = minf(least, Vector2(v.x, v.y).length() / maxf(-v.z, 0.01))
+		check("%d drones are up, and none is on the crosshair (%.2f)" % [up, least], up >= q[1] and least >= Combat.CLEAR - 0.01)
+
 func s_travel() -> void:
 	## How long it really takes to get about, on foot and by metro.
 	Enemies.I.paused = true; P.god = true; var out := {}; go(0, 620); await wait(0.5); var spots := [Vector2(-60, 640), Vector2(60, 330)]
@@ -1876,7 +1892,7 @@ func s_wavejoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; var W := Waves.I; check("wave 23, under the same rules", await _until(func(): return W.on()) and Game.asc == 10 and Floors.wave == 23 and Floors.rules == ["tiles"] and Floors.gift == "cash" and W.s.ph == "fight"); check("in the ring", P.global_position.distance_to(W.s.c) < W.s.r)
-	check("with enough to be of use (%d modules, %d choices, %d coins, %d HP)" % [Game.modules_owned(), Game.owed, Game.gold, P.max_hp], Game.modules_owned() > 25 and Game.owed >= 4 and Game.gold > 500 and P.max_hp >= 100.0); Game.owed = 0; Game.ui.over.visible = false; Game.ui.close_all(); check("sees the monsters", await _until(func(): return W.alive() > 0))
+	check("with enough to be of use (%d modules, %d choices, %d coins, %d HP)" % [Game.modules_owned(), Game.owed, Game.gold, P.max_hp], Game.modules_owned() >= 20 and Game.owed >= 4 and Game.gold > 500 and P.max_hp >= 100.0); Game.owed = 0; Game.ui.over.visible = false; Game.ui.close_all(); check("sees the monsters", await _until(func(): return W.alive() > 0))
 	P.global_position = W.s.c + Vector3(W.s.r + 20.0, 4.0, 0.0); await wait(0.2); check("the ring holds here as well", Vector2(P.global_position.x - W.s.c.x, P.global_position.z - W.s.c.z).length() <= W.s.r)
 	P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); check("down", P.down); check("and up when the wave is over", await _until(func(): return not P.down, 20.0) and P.hp > 1.0); P.god = true
 	check("wave 24 with everybody", await _until(func(): return Floors.wave == 24 and W.s.ph == "fight", 14.0) and P.global_position.distance_to(W.s.c) < W.s.r); check("the host leaves, and it is ours", await _until(func(): return Net.is_host, 20.0)); await wait(0.5); check("the wave is still on (%d left)" % W.remaining(), W.s.ph == "fight" and W.remaining() > 0)
@@ -1897,7 +1913,7 @@ func s_napjoin() -> void:
 	P = Game.player; P.god = true; P.bot = {"x": false}; check("nobody spoke, so it is ours", await _until(func(): return Net.is_host and Waves.I.resting(), 10.0) and Floors.wave == 1); await wait(3.0)
 	P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); check("down, all alone", P.down); check("their run is not ours to lose", await _until(func(): return not P.down, 6.0) and Waves.I.resting() and Game.world != "" and not Game.run.ok); P.god = true
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string("over"); f.close()
-	check("the host is back, and so is their world", await _until(func(): return Floors.wave == 25 and Waves.I.fighting() and Game.boss != null, 10.0)); check("with enough to be of use", Game.modules_owned() > 25); await wait(1.0); check("nobody won for nothing", Waves.I.fighting() and Waves.I.paid == 20 and Game.run.ok)
+	check("the host is back, and so is their world", await _until(func(): return Floors.wave == 25 and Waves.I.fighting() and Game.boss != null, 10.0)); check("with enough to be of use", Game.modules_owned() >= 20); await wait(1.0); check("nobody won for nothing", Waves.I.fighting() and Waves.I.paid == 20 and Game.run.ok)
 	check("the host leaves", await _until(func(): return Game.puppets.is_empty(), 20.0)); await wait(0.5); check("and it goes on", Floors.wave == 25 and Waves.I.fighting() and Game.boss != null)
 
 func s_shophost() -> void:

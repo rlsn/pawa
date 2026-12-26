@@ -33,6 +33,22 @@
 - Every lesson has examples with their real damage, most of them a weak row next to a better one. "Try it" puts you in the practice room with that row in your hands and the right targets in front of you, and says what to look out for. Leaving takes you back to the lesson.
 - One of them is broken on purpose. Repair it in the editor.
 
+## 0.10.13
+
+**Desk Drones get out of the way**
+- Your drones no longer glow all over and are smaller, and the more there are, the smaller each is drawn: forty take up no more of the picture than eight.
+- They fly around the crosshair instead of across it, and their lightning is a thin line. What they hit, and how hard, has not changed.
+
+## 0.10.12
+
+**Large numbers you can read**
+- Damage, health, coins, prices and everything on the build page have a comma every three digits now: 45,231 instead of 45231. From a million on they are short, such as 1.23M.
+
+## 0.10.11
+
+**The browser no longer kills the game after half an hour or more**
+- The page used up more and more memory while you played, fastest with the map open, until the browser stopped it. It could happen anywhere. Memory now stays level, however long you play.
+
 ## 0.10.10
 
 **A bag that grows**

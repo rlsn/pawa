@@ -405,6 +405,8 @@ func s_explain() -> void:
 func _words() -> void:
 	## Every sentence in every language is complete, and the panel obeys the keyboard.
 	var b: BuildUi = Game.ui.build; var p: Power = Game.powers[0]; Game.ui.open_build(); await wait(0.3); var bad := []; var n := 0
+	var told_n := [0.0, 7.0, 999.0, 1000.0, 45231.0, 999999.0, 1234567.0, 2.5e9, -1500.0].map(func(v): return Kit.num(v)) + [Kit.plus(12345.0), Kit.plus(-12345.0)]
+	check("E0 large numbers have commas, and letters from a million on %s" % [told_n], told_n == ["0", "7", "999", "1,000", "45,231", "999,999", "1.23M", "2.50B", "-1,500", "+12,345", "-12,345"])
 	for l in ["en", "zh", "ja"]:
 		get_parent().ui.set_lang(l); await wait(0.1)
 		for row in [["spark", "spark", "dmg"], ["spark", "spark", "fire", "fire"], ["pierce", "fire"], ["quick", "spark", "dup3"], ["if_low", "dmg", "spark"], ["fast", "boom", "nuke"], ["dup3", "spark_t", "rech", "nail"], ["omg", "omg", "omg", "omg", "spark"], ["bounce", "spark", "sigma"], ["dup3", "bylaw", "spark", "nail"], ["div10", "spark_t", "nail"], ["add_t", "dup3", "nail", "fire"], ["omega", "spark_t", "nail", "x2"]]:

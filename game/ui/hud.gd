@@ -120,7 +120,7 @@ func _vitals(S: Vector2, p: Player) -> void:
 	Kit.bar(self, Rect2(o, Vector2(w, 30)), hp_lag, Color(1, 1, 1, 0.55), 7.0)
 	Kit.slab(self, Rect2(o, Vector2(w * hr, 30)), hc, 7.0); Kit.slab(self, Rect2(o + Vector2(5, 0), Vector2(w * hr, 9)), Color(1, 1, 1, 0.22), 2.0)
 	for k in range(1, int(p.max_hp / 25.0)): var x := o.x + w * k * 25.0 / p.max_hp; draw_line(Vector2(x + 7, o.y), Vector2(x, o.y + 30), Color(Kit.INK, 0.45), 2.0, true)
-	var nw := Kit.text(self, o + Vector2(14, 24), "%d" % ceili(p.hp), 27, Color.WHITE, "num", 0, 0.0, 8); Kit.text(self, o + Vector2(20 + nw, 24), "/ %d" % int(p.max_hp), 16, Color(1, 1, 1, 0.9), "bold", 0, 0.0, 5)
+	var nw := Kit.text(self, o + Vector2(14, 24), Kit.num(ceilf(p.hp)), 27, Color.WHITE, "num", 0, 0.0, 8); Kit.text(self, o + Vector2(20 + nw, 24), "/ " + Kit.num(p.max_hp), 16, Color(1, 1, 1, 0.9), "bold", 0, 0.0, 5)
 	var nd := 2 + int(Game.stat("dashes"))
 	for i in nd: Kit.bar(self, Rect2(o + Vector2(1 + i * 54, 40), Vector2(46, 7)), clampf(p.dashes - i, 0, 1), (Kit.ICE if p.dashes >= i + 1 else Color(0.5, 0.8, 0.9, 0.5)) if p.no_dash > 0.4 or fmod(p.no_dash, 0.2) > 0.1 else Kit.RED, 3.0)
 	_ails(o + Vector2(0, -96 if not (p.dive and Realms.I.air < 0.995) else -146), p)      # over the drinks, and over the bubbles
@@ -373,10 +373,10 @@ func _station_sign(S: Vector2) -> void:
 
 func _practice() -> void:
 	## What the build really does, measured on whatever you are hitting.
-	var y := 34.0 if Game.boss == null or not Game.ui_open else 130.0; var want := Game.expected(); var why: String = Loc.t(GAP[Game.gap()]) if Game.gap() != "" else ""; var h := 82.0 + (Kit.wrap_h(why, 256, 14, "bold") + 4.0 if why != "" else 0.0); var dot := Loc.f("Burning and poison: +{0} a second, in neither number", [roundi(Game.dot_now)]) if Game.dot_now > 0.5 else ""; if dot != "": h += 20.0
-	Kit.plate(self, Rect2(36, y, 300, h), Kit.VIO); Kit.text(self, Vector2(62, y + 22), Loc.t("Practice room") + ("  ·  " + Loc.t("Group of five") if Game.in_group() else ""), 14, Kit.VIO.lightened(0.4), "bold", 0, 190); Kit.text(self, Vector2(322, y + 22), Loc.f("Best {0}", [int(Game.dps_best)]), 14, Kit.DIM, "bold", 2, 80)
+	var y := 34.0 if Game.boss == null or not Game.ui_open else 130.0; var want := Game.expected(); var why: String = Loc.t(GAP[Game.gap()]) if Game.gap() != "" else ""; var h := 82.0 + (Kit.wrap_h(why, 256, 14, "bold") + 4.0 if why != "" else 0.0); var dot := Loc.f("Burning and poison: +{0} a second, in neither number", [Kit.num(roundf(Game.dot_now))]) if Game.dot_now > 0.5 else ""; if dot != "": h += 20.0
+	Kit.plate(self, Rect2(36, y, 300, h), Kit.VIO); Kit.text(self, Vector2(62, y + 22), Loc.t("Practice room") + ("  ·  " + Loc.t("Group of five") if Game.in_group() else ""), 14, Kit.VIO.lightened(0.4), "bold", 0, 190); Kit.text(self, Vector2(322, y + 22), Loc.f("Best {0}", [Kit.num(Game.dps_best)]), 14, Kit.DIM, "bold", 2, 80)
 	Kit.text(self, Vector2(62, y + 54), Kit.num(Game.dps_now), 30, Kit.SUN, "num", 0, 120); Kit.text(self, Vector2(62, y + 72), Loc.t("Measured per second"), 13, Color.WHITE, "bold", 0, 124)
-	Kit.text(self, Vector2(196, y + 54), str(roundi(want)) if want >= 0.5 else "-", 30, Color.WHITE, "num", 0, 120); Kit.text(self, Vector2(196, y + 72), Loc.t("Predicted"), 13, Kit.DIM, "bold", 0, 124)
+	Kit.text(self, Vector2(196, y + 54), Kit.num(roundf(want)) if want >= 0.5 else "-", 30, Color.WHITE, "num", 0, 120); Kit.text(self, Vector2(196, y + 72), Loc.t("Predicted"), 13, Kit.DIM, "bold", 0, 124)
 	if why != "": Kit.wrap(self, Vector2(62, y + 92), why, 256, 14, Color("ffb02e"), "bold")
 	if dot != "": Kit.text(self, Vector2(62, y + h - 8), dot, 14, Color("ff9a3d"), "bold", 0, 256)
 	if not Game.lesson.is_empty(): _lesson(y + h + 8.0)
@@ -432,7 +432,7 @@ func _party(y: float) -> float:
 		var f: float = 0.0 if q.down else clampf(q.hp / maxf(q.max_hp, 1), 0.0, 1.0); Kit.box(self, Rect2(60, y + 28, 196, 7), Color(1, 1, 1, 0.15), Color(0, 0, 0, 0), 0, 4)
 		if f > 0.03: Kit.box(self, Rect2(60, y + 28, maxf(196 * f, 8), 7), Kit.MINT if f > 0.35 else Kit.RED, Color(0, 0, 0, 0), 0, 4)
 		var s: Array = Game.peer_score.get(q.pid, [0, 0, 0])
-		for k in 3: var x: float = 58.0 + [0, 60, 116][k]; draw_texture_rect(Icons.tex(["kills", "deaths", "coin"][k]), Rect2(x, y + 41, 17, 17), false); Kit.text(self, Vector2(x + 21, y + 56), str(int(s[k])) if s.size() > k else "0", 15, Kit.SUN if k == 2 else Color.WHITE, "num")
+		for k in 3: var x: float = 58.0 + [0, 68, 116][k]; draw_texture_rect(Icons.tex(["kills", "deaths", "coin"][k]), Rect2(x, y + 41, 17, 17), false); Kit.text(self, Vector2(x + 21, y + 56), Kit.num(s[k]) if s.size() > k else "0", 15, Kit.SUN if k == 2 else Color.WHITE, "num", 0, [45, 25, 59][k])
 		y += 73
 	return y
 
@@ -522,7 +522,7 @@ func _prompt(S: Vector2, p: Player) -> void:
 	if nr.is_empty() or p.down: near_t = 0.0; near_key = ""; return
 	if nr.text != near_key: near_key = nr.text; near_t = 0.0
 	near_t += get_process_delta_time(); var a := smoothstep(0.0, 0.1, near_t)
-	var t: String = nr.text; var cost: int = nr.get("cost", 0); var ct := str(cost); var cw := Kit.width(ct, 21, "num") + 46.0 if cost > 0 else 0.0; var sub: String = nr.get("sub", ""); var sl := Kit.lines(sub, 470.0, 16) if sub != "" else PackedStringArray()
+	var t: String = nr.text; var cost: int = nr.get("cost", 0); var ct := Kit.num(cost); var cw := Kit.width(ct, 21, "num") + 46.0 if cost > 0 else 0.0; var sub: String = nr.get("sub", ""); var sl := Kit.lines(sub, 470.0, 16) if sub != "" else PackedStringArray()
 	var fk := Game.key_name("use"); var fw := maxf(Kit.width(fk, 17, "num") + 16, 28.0); var w := Kit.width(t, 22, "bold") + 50.0 + fw + cw; for l in sl: w = maxf(w, Kit.width(l, 16) + 48.0)
 	var h := 56.0 + (sl.size() * Kit.leading(16) + 12.0 if sl.size() else 0.0); var o := Vector2(S.x * 0.5 - w * 0.5, S.y * 0.64 + (1.0 - a) * 10.0); Kit.box(self, Rect2(o, Vector2(w, h)), Kit.q(Color(Kit.INK, 0.88 * a)), Color(0, 0, 0, 0), 0, 12)
 	Kit.key(self, o + Vector2(16, 29), fk, a, 17); Kit.text(self, o + Vector2(28 + fw, 36), t, 22, Color(1, 1, 1, a), "bold")

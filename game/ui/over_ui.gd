@@ -102,7 +102,7 @@ func _victory(S: Vector2) -> void:
 		var x := x0 + w * i / nb; var on: bool = go >= i / nb - 0.001 and Game.bosses_down.has(Geo.ARENAS[i].boss); Kit.stop(self, Vector2(x, y), 14.0, Kit.SUN, 1.0 if on else 0.0)
 		if on: draw_polyline(PackedVector2Array([Vector2(x - 6, y), Vector2(x - 1, y + 5), Vector2(x + 7, y - 6)]), Kit.INK, 3.5, true)
 		Kit.text(self, Vector2(x, y + (42 if i % 2 == 0 else -26)), Loc.t(Geo.BOSS_NAME[Geo.ARENAS[i].boss]), 15, Color(1, 1, 1, 1.0 if on else 0.35), "bold", 1, w / nb * 1.9, 4)
-	var cols := [["Monsters defeated", str(int(s.kills))], ["Deaths", str(int(s.deaths))], ["Minutes played", str(int(s.time / 60.0))], ["Biggest hit", Kit.num(s.best)]]
+	var cols := [["Monsters defeated", Kit.num(s.kills)], ["Deaths", str(int(s.deaths))], ["Minutes played", Kit.num(s.time / 60.0)], ["Biggest hit", Kit.num(s.best)]]
 	for i in 4:
 		var x := c.x + (i - 1.5) * 230.0; Kit.text(self, Vector2(x, c.y + 98), cols[i][1], 50, Color.WHITE, "num", 1, 210, 6); Kit.text(self, Vector2(x, c.y + 126), Loc.t(cols[i][0]), 16, Kit.DIM, "bold", 1, 210)
 	big("keep", Rect2(c.x - 320, c.y + 176, 300, 58), Loc.t("Stay here for now"), done, Color("8f8aa8"))
@@ -128,7 +128,7 @@ func _fallen(S: Vector2) -> void:
 	Kit.text(self, Vector2(c.x, c.y - 232), Loc.t("The run is over"), 40, Kit.HOT, "head", 1, S.x - 120, 8)
 	Kit.text(self, Vector2(c.x, c.y - 120 + (1.0 - e) * 40.0), Loc.f("Wave {0}", [fell_at]), 104, Color(Kit.SUN, e), "head", 1, S.x - 120, 12)
 	Kit.text(self, Vector2(c.x, c.y - 84), Loc.f("Your record: wave {0}", [Game.record]), 18, Color.WHITE, "bold", 1, S.x - 120, 4)
-	var cols := [["Monsters defeated", str(int(st.kills))], ["Minutes in the waves", str(int(Game.run.get("t", 0.0) / 60.0))], ["Biggest hit", Kit.num(st.best)]]
+	var cols := [["Monsters defeated", Kit.num(st.kills)], ["Minutes in the waves", Kit.num(Game.run.get("t", 0.0) / 60.0)], ["Biggest hit", Kit.num(st.best)]]
 	for i in 3: var x := c.x + (i - 1.0) * 250.0; Kit.text(self, Vector2(x, c.y - 8), cols[i][1], 46, Color.WHITE, "num", 1, 230, 6); Kit.text(self, Vector2(x, c.y + 20), Loc.t(cols[i][0]), 16, Kit.DIM, "bold", 1, 230)
 	var r := Rect2(c.x - minf(360.0, S.x * 0.5 - 40.0), c.y + 48, minf(720.0, S.x - 80.0), 68); var won := b.state == "done" and b.rank > 0; Kit.plate(self, r, Kit.SUN if won else Kit.DIM, Color(Kit.PANEL, 0.96))
 	var say: String = {"sending": Loc.t("Sending your run to the Pawaboard..."), "done": Loc.f("Number {0} on the Pawaboard", [b.rank]) if b.rank > 0 else Loc.t("Not far enough for the Pawaboard this time"), "off": Loc.t("Your runs stay off the Pawaboard, as you chose in the settings."),

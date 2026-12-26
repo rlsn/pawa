@@ -393,12 +393,12 @@ func sip(v: float) -> void:
 	## Healing that comes in with the damage: many drops, one number.
 	v = minf(v, minf(leech_left, max_hp - hp)); if v <= 0.0: return
 	leech_left -= v; var was := hp; heal(v, false); _sipped += hp - was
-	if _sipped >= 1.0 and Fx.I.now - _sip_at > 0.6: _sip_at = Fx.I.now; Fx.number(center() + Vector3.UP, _sipped, Color("7dff9a"), false, "+%d" % roundi(_sipped)); _sipped = 0.0
+	if _sipped >= 1.0 and Fx.I.now - _sip_at > 0.6: _sip_at = Fx.I.now; Fx.number(center() + Vector3.UP, _sipped, Color("7dff9a"), false, Kit.plus(roundf(_sipped))); _sipped = 0.0
 func heal(v: float, show: bool) -> void:
 	if down: return
 	var was := hp
 	hp = minf(hp + v * Asc.heal(), max_hp)
-	if show and hp - was >= 1.0: Fx.number(center() + Vector3.UP, hp - was, Color("7dff9a"), false, "+%d" % roundi(hp - was)); for i in 4: Fx.p(center() + Fx.rv() * 0.6, Vector3(0, 2.2, 0), Color("7dff9a"), 0.6, 0.2, 0.02)
+	if show and hp - was >= 1.0: Fx.number(center() + Vector3.UP, hp - was, Color("7dff9a"), false, Kit.plus(roundf(hp - was))); for i in 4: Fx.p(center() + Fx.rv() * 0.6, Vector3(0, 2.2, 0), Color("7dff9a"), 0.6, 0.2, 0.02)
 
 func _status(dt: float) -> void:
 	if down:
@@ -442,7 +442,7 @@ func _die() -> void:
 	dead_t = 14.0 if not Game.puppets.is_empty() else 4.0; dead_max = dead_t
 	var lost := int(Game.gold * 0.3) if not Floors.endless() and (Game.unlimited() or not Game.all_down()) else 0      # losing the wave or the run is enough
 	Game.gold -= lost
-	if lost > 0: Game.drops.add(center(), lost, [], -1); Game.toast(Loc.f("You dropped {0} coins", [lost]), Color("ffd23f"), "", Loc.t("They come back by themselves within 90 seconds, or at once if you walk over them"))
+	if lost > 0: Game.drops.add(center(), lost, [], -1); Game.toast(Loc.f("You dropped {0} coins", [Kit.num(lost)]), Color("ffd23f"), "", Loc.t("They come back by themselves within 90 seconds, or at once if you walk over them"))
 	Fx.boom(center(), 3.0, 0, Game.HERO_COLORS[Game.color]); Sfx.play("down", 0.0)
 	Net.send_all("pdown", [])
 	Game.last_stand(0.0)

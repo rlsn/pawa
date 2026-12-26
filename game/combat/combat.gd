@@ -52,8 +52,9 @@ func _ready() -> void:
 	var mt := ShaderMaterial.new(); mt.shader = load("res://shaders/proj.gdshader")
 	var rim := ShaderMaterial.new(); rim.shader = load("res://shaders/proj_rim.gdshader"); mt.next_pass = rim
 	for v in ["bolt", "orb", "bigorb", "shard", "disc", "rocket", "ball", "bigball", "card", "sign", "bee", "cat", "wave", "hole", "nado", "car", "drone", "cloud", "well", "nest", "mine", "scythe", "lotus", "gnome"]:
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = false; mm.use_custom_data = true
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = v == "drone"; mm.use_custom_data = true
 		mm.mesh = _shape(v); mm.instance_count = PCAP; mm.visible_instance_count = 0
+		if mm.use_colors: for i in PCAP: mm.set_instance_color(i, Color.WHITE)      # without this the painted parts glow as well
 		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mt
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.custom_aabb = AABB(Vector3.ONE * -5000, Vector3.ONE * 10000)
@@ -117,8 +118,8 @@ func _shape(v: String) -> Mesh:
 			for k in 4: m.at(Vector3.ZERO, Vector3(0, k * PI / 2, 0)); m.box(Vector3(0.44, 0.08, 0), Vector3(0.14, 0.12, 0.14), Color("ffc93d"))
 		"car": return PropLib.car(Color("ff4d4d"))
 		"drone":
-			m.box(Vector3.ZERO, Vector3(0.6, 0.2, 0.6), Color("e8ecf4"), 0.7); m.ball(Vector3(0, -0.12, -0.2), Vector3.ONE * 0.14, G, 6, 4)
-			for q in [[1, 1], [-1, 1], [1, -1], [-1, -1]]: m.cyl(Vector3(q[0] * 0.45, 0.12, q[1] * 0.45), 0.26, 0.26, 0.03, G, 8)
+			m.box(Vector3.ZERO, Vector3(0.6, 0.2, 0.6), Color("e8ecf4"), 0.7); m.ball(Vector3(0, -0.12, -0.2), Vector3.ONE * 0.16, G, 6, 4)
+			for q in [[1, 1], [-1, 1], [1, -1], [-1, -1]]: m.cyl(Vector3(q[0] * 0.45, 0.12, q[1] * 0.45), 0.24, 0.24, 0.03, Color("56607c"), 8); m.cyl(Vector3(q[0] * 0.45, 0.15, q[1] * 0.45), 0.07, 0.07, 0.05, G, 6)      # painted: forty glowing rotors are a lamp in your face
 	return m.mesh()
 
 func clear() -> void:
@@ -237,6 +238,23 @@ func _beside(p: Proj, k: int, of: int) -> Vector3:
 	return (p.side * cos(a) + p.side.cross(p.dirv) * sin(a)) * minf(clampf(0.2 + p.r * 0.7, 0.28, 0.8) * far, 1.6)
 
 static func seen_at(p: Proj) -> Vector3: return p.pos + p.look * minf(p.age * 8.0, 1.0) + p.start * exp(-6.0 * p.age)
+
+# Your drones circle right where you look. So they are small, smaller still when there are many, and drawn around the crosshair instead of on it.
+# Only for the eye: they strike from p.pos.
+const DRONES := 8.0            # as many are drawn at full size, and more take up no more of the picture together
+const CLEAR := 0.3             # how wide the free view is, per metre from the camera
+var _drones := 0               # your side's, in the last picture
+func _crowd() -> float: return minf(sqrt(DRONES / maxf(_drones, 1.0)), 1.0)
+func drone_at(p: Proj) -> Vector3:
+	var at := seen_at(p); var cam := get_viewport().get_camera_3d()
+	if cam == null or p.c.team == 1: return at
+	var o := cam.global_position; var f := -cam.global_basis.z; var z := (at - o).dot(f)
+	if z <= 0.0: return at
+	var off := at - o - f * z; var d := off.length(); if d < 0.01: off = cam.global_basis.y; d = 1.0
+	return o + f * z + off / d * sqrt(d * d + z * z * CLEAR * CLEAR)
+func _drone_size(p: Proj, at: Vector3) -> float:
+	var cam := get_viewport().get_camera_3d(); var near := clampf((at - cam.global_position).dot(-cam.global_basis.z) / 3.5, 0.0, 1.0) if cam else 1.0      # with a wall behind you the camera is among them
+	return 0.6 * sqrt(p.size) * _crowd() * near * clampf(p.age * 14.0, 0.25, 1.0)
 
 func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vector3, dir: Vector3, depth: int, start := Vector3.ZERO, k := 0, of := 1) -> void:
 	var p := Proj.new(); p.start = start
@@ -613,7 +631,8 @@ func _step(p: Proj, dt: float) -> void:
 			if p.tick <= 0.0:
 				p.tick = 0.45; var t := nearest(p.pos, 32.0, c.team, {})
 				if t:
-					Fx.beam(p.pos, t.center(), p.col, 0.2, 0.12)
+					if enemy_shot: Fx.beam(p.pos, t.center(), p.col, 0.2, 0.12)
+					else: Fx.beam(drone_at(p), t.center(), Color(p.col, 0.6 * _crowd()), 0.09, 0.12)
 					if enemy_shot: t.hurt(p.dmg, p.el, Vector3.ZERO, c.src)
 					else: _strike(p, t, (t.center() - p.pos).normalized(), t.center(), 1.0, false)
 			p.pos += mv; return
@@ -1211,7 +1230,7 @@ func rehearse(at: Vector3) -> void:
 
 func _draw_projs(steps := 1) -> void:
 	if rehearsing: return
-	var cnt := {}
+	var cnt := {}; var drones := 0
 	for v in vis: cnt[v] = 0
 	for p in projs:
 		var v: String = p.d.v
@@ -1236,9 +1255,12 @@ func _draw_projs(steps := 1) -> void:
 		elif v == "bigball": s *= p.d.r / 0.7
 		elif v == "car" and p.d.r < 1.5: s *= 0.6
 		if p.c.team == 1 and v in ["bolt", "orb", "ball"]: s *= 1.45     # hostile shots read bigger than they are
-		mm.set_instance_transform(i, Transform3D(b.scaled(Vector3.ONE * s) if s != 1.0 else b, seen_at(p) if p.look != Vector3.ZERO or p.start != Vector3.ZERO else p.pos))
+		var at := seen_at(p) if p.look != Vector3.ZERO or p.start != Vector3.ZERO else p.pos
+		if v == "drone" and p.c.team == 0: drones += 1; at = drone_at(p); s = _drone_size(p, at)
+		mm.set_instance_transform(i, Transform3D(b.scaled(Vector3.ONE * s) if s != 1.0 else b, at))
 		mm.set_instance_custom_data(i, _paint(p) if p.pose == 7 else Color(p.col, 2.0 if p.c.team == 1 else 1.0))
 	for v in vis: vis[v].visible_instance_count = cnt[v]
+	_drones = drones
 
 static func _paint(p: Proj) -> Color: return Color(p.col if not idle(p) else Color(0.32, 0.32, 0.38), 2.0 if p.c.team == 1 else 1.0)      # proj_rim outlines everything above 1.5
 
