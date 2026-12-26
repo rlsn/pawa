@@ -219,7 +219,7 @@ func _perks(x: float, y: float, bw: float, tip: Dictionary) -> Dictionary:
 # ------------------------------------------------------------------ the endless waves
 func _arena() -> void:
 	## Where the wave takes place, from above, and what is to come.
-	var W: Dictionary = Waves.I.s; var fight: bool = W.ph == "fight"; var col: Color = Kit.HOT if fight else Kit.MINT; var b := _board(col); var f := Waves.I.photo; var sh := f.sheet(); _sheet(sh[0], Color.WHITE, sh[1]); var tip := {}; var any := {}
+	var W: Dictionary = Waves.I.s; var fight: bool = W.ph == "fight"; var col: Color = Kit.HOT if fight else Kit.MINT; var b := _board(col); var f := Waves.I.photo; var sh := f.sheet(); _sheet(sh[0], Color(0.88, 0.88, 0.93), sh[1]); var tip := {}; var any := {}
 	var w2 := func(p: Vector3) -> Vector2: return _on((Vector2(p.x, p.z) - f.c) / (f.half * 2.0) + Vector2.ONE * 0.5)
 	var pts := PackedVector2Array(); var mid: Vector2 = w2.call(W.c); var rr: float = W.r / (f.half * 2.0) * area.size.x * zoom; for i in 97: pts.append(mid + Vector2.from_angle(i * TAU / 96.0) * rr)
 	for l in _cut(pts): draw_polyline(l, Kit.INK, 8.0, true); draw_polyline(l, col, 4.0, true)
