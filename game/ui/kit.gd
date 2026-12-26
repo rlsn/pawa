@@ -215,12 +215,16 @@ static func stats(c: CanvasItem, p: Vector2, list: Array, room: float, size := 1
 	return out
 
 static func num(v: float) -> String:
-	## Damage and health up there have more digits than anybody reads.
-	if absf(v) < 1e5: return str(int(v))
+	## Every number that can grow large. A comma every three digits, and from a million on only the first three digits with a letter: nobody reads more.
+	if absf(v) < 1e6:
+		var s := str(absi(int(v))); if s.length() > 3: s = s.left(-3) + "," + s.right(3)
+		return ("-" if v <= -1.0 else "") + s
 	var i := 0; var u := ["", "K", "M", "B", "T"]
 	while absf(v) >= 1000.0 and i < 4: v /= 1000.0; i += 1
 	if absf(v) >= 1e5: var e := int(floorf(log(absf(v)) / log(10.0))); return "%.2fe%d" % [v / pow(10.0, e), e + 12]
 	return ("%.0f" if absf(v) >= 100.0 else ("%.1f" if absf(v) >= 10.0 else "%.2f")) % v + u[i]
+
+static func plus(v: float) -> String: return ("+" if v > 0.0 else "") + num(v)
 
 static func grown(c: CanvasItem, r: Rect2, word: String) -> void:
 	## On top of a module that is no longer as it was found: a dot for everything merged into it.

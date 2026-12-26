@@ -7,7 +7,7 @@ static func say(pw: Power, w: Array) -> String:
 	var c: String = w[0]; var a := []
 	var name := func(i) -> String: return Loc.t(Mods.get_mod(pw.slots[int(i)]).name) if int(i) >= 0 and int(i) < pw.slots.size() and pw.slots[int(i)] != "" else "?"
 	match c:
-		"mana", "mana_never", "mana_big", "mana_group", "mana_never_group", "mana_big_group", "many_plays", "copies": a = w.slice(1).map(func(v): return roundi(v))
+		"mana", "mana_never", "mana_big", "mana_group", "mana_never_group", "mana_big_group", "many_plays", "copies": a = w.slice(1).map(func(v): return Kit.num(roundf(v)))
 		"cond", "cut", "load", "div_one", "copies_one", "copied", "copied_only": a = [name.call(w[1])]
 		"lent", "lent_only": a = [Loc.t(Mods.get_mod(w[1]).name)]
 		"cond_some": a = [w[1], name.call(w[2])]
@@ -15,8 +15,8 @@ static func say(pw: Power, w: Array) -> String:
 		"late_part": a = [w[1]]
 		"faster": a = ["%.2f" % w[1], "%.2f" % w[2]]
 		"short_part", "short_mixed": a = [w[1], String.num(w[2], 1).trim_suffix(".0")]
-		"less", "crowd": a = [maxi(roundi(absf(w[1])), 1)]
-		"more": a = [maxi(roundi(w[1]), 1), maxi(roundi(w[2]), 1)]
+		"less", "crowd": a = [Kit.num(maxf(roundf(absf(w[1])), 1.0))]
+		"more": a = [Kit.num(maxf(roundf(w[1]), 1.0)), Kit.num(maxf(roundf(w[2]), 1.0))]
 		"some": a = [w[1], say(pw, w[2])]
 		"deaf", "deaf_part", "own": a = [Loc.t(Mods.at(w[1]).name)]
 		"does": a = [Loc.t(Why.TAGS[w[1]])]
@@ -82,8 +82,8 @@ static func mana(c: CanvasItem, q: Rect2, pw: Power) -> void:
 static func short(g: Dictionary) -> String:
 	## A group that mana does not reach, in one line.
 	var n := clampi(roundi(g.pct / 10.0), 1, 9); var one: bool = g.slots.size() == 1
-	if g.pct >= 100.0: return Loc.f("Costs {0} mana and never fires", [roundi(g.cost)]) if one else Loc.f("This group costs {0} mana and never fires", [roundi(g.cost)])
-	return Loc.f("Costs {0} mana, {1} of 10 tries fail", [roundi(g.cost), n]) if one else Loc.f("This group costs {0} mana, {1} of 10 tries fail", [roundi(g.cost), n])
+	if g.pct >= 100.0: return Loc.f("Costs {0} mana and never fires", [Kit.num(roundf(g.cost))]) if one else Loc.f("This group costs {0} mana and never fires", [Kit.num(roundf(g.cost))])
+	return Loc.f("Costs {0} mana, {1} of 10 tries fail", [Kit.num(roundf(g.cost)), n]) if one else Loc.f("This group costs {0} mana, {1} of 10 tries fail", [Kit.num(roundf(g.cost)), n])
 
 static func _reasons(d: Dictionary) -> Array:
 	## The two that matter.
@@ -149,7 +149,7 @@ static func _sheet(c: CanvasItem, x: float, w: float, pw: Power, ch: Array, hot:
 			if k < 0: c.draw_texture_rect(Icons.tex(Icons.pot(pw.pot)), Rect2(tx, y + 2, sz, sz), false)
 			else: Kit.tile(c, Rect2(tx, y + 2, sz, sz), pw.slots[k], 0.0, dim)
 			Kit.text(c, Vector2(tx + sz + 8, my), Loc.t("Potential") if k < 0 else Loc.t(Mods.get_mod(pw.slots[k]).name), 15, Color(1, 1, 1, dim), "bold", 0, cols[0] - tx - sz - 16)
-			if bad: Kit.text(c, Vector2(cols[0], my), Loc.f("{0} lost: needs {1} mana", [amount(q.dmg + q.adds), roundi(d.why[0][1])]) if kind == "mana" and q.dmg + q.adds > 0.05 else say(pw, d.why[0]).get_slice("\n", 0), 13, Kit.RED.lightened(0.2), "bold", 0, (cols[1] - 46.0 if kind == "mana" else x + w) - cols[0])
+			if bad: Kit.text(c, Vector2(cols[0], my), Loc.f("{0} lost: needs {1} mana", [amount(q.dmg + q.adds), Kit.num(roundf(d.why[0][1]))]) if kind == "mana" and q.dmg + q.adds > 0.05 else say(pw, d.why[0]).get_slice("\n", 0), 13, Kit.RED.lightened(0.2), "bold", 0, (cols[1] - 46.0 if kind == "mana" else x + w) - cols[0])
 			elif q.dmg > 0.05: var bw := maxf((cols[1] - cols[0] - 110.0) * q.dmg / top, 3.0); Kit.box(c, Rect2(cols[0], my - 11, bw, 13), Color(Kit.SUN, 0.9), Color(0, 0, 0, 0), 0, 4); Kit.text(c, Vector2(cols[0] + bw + 7, my), amount(q.dmg), 16, Color.WHITE, "num")
 			else: var t := part(pw, k, q, d); Kit.text(c, Vector2(cols[0], my), t[0], 14, t[1], "bold", 0, cols[1] - cols[0] - 62.0)
 			if absf(q.time) > 0.004: Kit.text(c, Vector2(cols[1], my), "%+.2f" % q.time if k >= 0 else "%.2f" % q.time, 15, Color(Color.WHITE if k < 0 else (Kit.MINT if q.time < 0.0 else Color("ff9a5c")), dim), "num", 2)
@@ -159,7 +159,7 @@ static func _sheet(c: CanvasItem, x: float, w: float, pw: Power, ch: Array, hot:
 	out.append([26.0, func(y: float) -> void: Kit.text(c, Vector2(x, y + 15), Loc.t("Mana back in that time"), 15, Kit.DIM, "bold", 0, 300.0); Kit.text(c, Vector2(cols[2], y + 15), amount(b.back), 15, Kit.MINT if b.back >= b.mana else Kit.RED.lightened(0.25), "num", 2)])
 	var also := PackedStringArray()
 	if ss.pack > ss.dmg * 1.05: also.append(Loc.f("On a group of five: {0} a second", [amount(ss.pack)]))
-	if ss.dmg >= 0.5 and ss.heal > 0.05: also.append(Loc.f("Heals {0}/s", ["%.1f" % ss.heal]))
+	if ss.dmg >= 0.5 and ss.heal > 0.05: also.append(Loc.f("Heals {0}/s", [amount(ss.heal)]))
 	if mixed: also.append(Loc.t("Shuffled: averages of many rounds"))
 	for s in also: out.append([22.0, func(y: float) -> void: Kit.text(c, Vector2(x, y + 14), s, 14, Kit.DIM, "bold", 0, w)])
 	return out

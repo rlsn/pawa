@@ -194,7 +194,7 @@ func _shelve(id: int, sd: int, luck: float, sold: int) -> void:
 		elif it.begins_with("m:"): e.price = int(Game.price(it.substr(2)) * r.randf_range(0.85, 1.25)); e.s.texture = Icons.tex(it.substr(2))
 		else: e.price = heart_price() if it == "heart" else 22; e.s.texture = Icons.tex(it)
 		if not (it is String and it == "heart"): e.price = Asc.cost(e.price)
-		e.s.visible = true; e.l.text = "%d" % e.price
+		e.s.visible = true; e.l.text = Kit.num(e.price)
 		if sold >> k & 1: _sell(e)
 
 func _sell(e: Dictionary) -> void: e.s.visible = false; e.l.text = Loc.t("SOLD")
@@ -251,7 +251,7 @@ func it_name(it) -> String:
 	return Loc.t(Mods.get_mod(it.substr(2)).name if it.begins_with("m:") else info(it)[0])
 
 func it_desc(it) -> String:
-	if it is Dictionary: var p: Dictionary = it.pot; return Loc.f("{0} slots   {1} s delay   {2} s recharge   {3} mana", [p.cap, "%.2f" % p.delay, "%.2f" % p.rech, p.mana]) + ("   " + Loc.t("Per cast") + " %d" % p.casts if p.casts > 1 else "") + ("   " + Loc.f("Always casts {0}", [BuildUi._gifts(p)]) if not Mods.gifts(p).is_empty() else "") + "   " + Loc.t("Shuffle") + ": " + (Loc.t("Yes") if p.shuffle else Loc.t("No"))
+	if it is Dictionary: var p: Dictionary = it.pot; return Loc.f("{0} slots   {1} s delay   {2} s recharge   {3} mana", [p.cap, "%.2f" % p.delay, "%.2f" % p.rech, Kit.num(p.mana)]) + ("   " + Loc.t("Per cast") + " %d" % p.casts if p.casts > 1 else "") + ("   " + Loc.f("Always casts {0}", [BuildUi._gifts(p)]) if not Mods.gifts(p).is_empty() else "") + "   " + Loc.t("Shuffle") + ": " + (Loc.t("Yes") if p.shuffle else Loc.t("No"))
 	return Loc.t(Mods.get_mod(it.substr(2)).desc if it.begins_with("m:") else info(it)[1])
 
 # ------------------------------------------------------------------ interaction
@@ -294,7 +294,7 @@ func _process(dt: float) -> void:
 		if s.d.p.distance_to(c) > 16.0: continue
 		for k in 7:
 			var e: Dictionary = s.list[k]
-			if e.s.visible and e.it is String and e.it == "heart" and e.price != heart_price(): e.price = heart_price(); e.l.text = str(e.price)
+			if e.s.visible and e.it is String and e.it == "heart" and e.price != heart_price(): e.price = heart_price(); e.l.text = Kit.num(e.price)
 			if e.s.visible and e.p.distance_to(c) < minf(bd, 2.5): bd = e.p.distance_to(c); near = {"buy": e, "shop": id, "k": k, "text": Loc.f("Buy {0}", [it_name(e.it)]), "cost": e.price, "sub": it_desc(e.it), "it": e.it}
 		if s.rp.distance_to(c) < minf(bd, 2.4): bd = s.rp.distance_to(c); near = {"restock": id, "text": Loc.t("Restock the shelves"), "cost": _restock_cost(id), "sub": Loc.t("Everyone in the room shops from the same shelves.") if Net.online else ""}
 	var pal := Rescue.target(pl)      # the nearest one, the same that everybody sees you kneel beside
@@ -313,7 +313,7 @@ func _prompt(id: int, d: Dictionary) -> String:
 		"chest": return "" if opened.has(id) or pend.has("c%d" % id) else (Loc.f("Open {0}", [Loc.t(CHEST[d.k][0])]) if _cost(d) > 0 else Loc.f("Open {0}: free, the camp is yours", [Loc.t(CHEST[d.k][0])]))
 		"gacha": return Loc.t("Pull the gacha")
 		"arcade": return "" if opened.has(id) else Loc.t("Play for free: survive the wave, win the prize")
-		"blood": return Loc.f("Sell {0} HP, 40% of your maximum, for {1} coins", [_pint(), Loot.blood(lvl(d.p), _bled())]) + ("" if _bled() < 0.5 else "  " + Loc.t("(low: go and fight, they will miss you)"))
+		"blood": return Loc.f("Sell {0} HP, 40% of your maximum, for {1} coins", [Kit.num(_pint()), Kit.num(Loot.blood(lvl(d.p), _bled()))]) + ("" if _bled() < 0.5 else "  " + Loc.t("(low: go and fight, they will miss you)"))
 		"station": return Loc.t("Ride the metro")
 		"beacon":
 			if Game.boss: return Loc.f("{0} is being fought right now. One at a time.", [Loc.t(Geo.BOSS_NAME[Game.boss.type])])
@@ -347,7 +347,7 @@ func use() -> void:
 		"arcade": Net.to_host("arcade", [id])
 		"blood":
 			var h := Game.player.max_hp * 0.4
-			if Game.player.hp <= h + 1.0: Game.toast(Loc.t("The bank politely declines"), Color("ff8a9a"), "", Loc.f("You need more than {0} HP for that", [_pint() + 1])); Sfx.play("deny", -6.0); return
+			if Game.player.hp <= h + 1.0: Game.toast(Loc.t("The bank politely declines"), Color("ff8a9a"), "", Loc.f("You need more than {0} HP for that", [Kit.num(_pint() + 1)])); Sfx.play("deny", -6.0); return
 			Game.player.hp -= h; Game.player.hurt_t = 0; Sfx.play("hurt", -4.0); Game.drops.add(d.p + Vector3.UP * 1.5, Loot.blood(lvl(d.p), _bled()), [], -1); bled = _bled() + 1.0; bled_at = Game.stats.kills; Fx.sparks(d.p + Vector3.UP * 1.3, Color("ff2d4a"), 16, 8.0)
 		"station": Game.ui.open_map(true)
 		"beacon":

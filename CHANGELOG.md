@@ -1,10 +1,20 @@
 # Changelog
 
-## 0.10.11
+## 0.10.13
 
 **Desk Drones get out of the way**
 - Your drones no longer glow all over and are smaller, and the more there are, the smaller each is drawn: forty take up no more of the picture than eight.
 - They fly around the crosshair instead of across it, and their lightning is a thin line. What they hit, and how hard, has not changed.
+
+## 0.10.12
+
+**Large numbers you can read**
+- Damage, health, coins, prices and everything on the build page have a comma every three digits now: 45,231 instead of 45231. From a million on they are short, such as 1.23M.
+
+## 0.10.11
+
+**The browser no longer kills the game after half an hour or more**
+- The page used up more and more memory while you played, fastest with the map open, until the browser stopped it. It could happen anywhere. Memory now stays level, however long you play.
 
 ## 0.10.10
 

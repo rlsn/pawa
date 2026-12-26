@@ -653,7 +653,7 @@ func _supplies(rng: RandomNumberGenerator, missed: int, w: int) -> void:
 
 func spend(n: int) -> bool:
 	if gold < n:
-		toast(Loc.f("Not enough coins. That costs {0}", [n]), Color("ff7a7a")); Sfx.play("deny", -6.0)
+		toast(Loc.f("Not enough coins. That costs {0}", [Kit.num(n)]), Color("ff7a7a")); Sfx.play("deny", -6.0)
 		return false
 	gold -= n; changed.emit()
 	return true
