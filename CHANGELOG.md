@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.5
+## 0.10.6
 
 **The radar shows more**
 - It is larger and reaches almost twice as far in the open world: 270 m instead of 140 m.
@@ -15,6 +15,11 @@
 - The metro lines are only there when you take the metro, and the weather of the other regions is in the box of their name.
 - The list beside it puts the next boss first. Point at any boss to see where it is.
 - In the endless waves M shows the ring from above, explains the rules of these five waves in words, and lists the next bosses.
+
+## 0.10.5
+
+**The forecast no longer guesses what chance copies**
+- With Lucky Dip and the other modules that copy at random, swapping two modifiers could change the damage on the build page by several percent. Their order never mattered in a fight: the page tried its luck in a few dozen casts, and the swap changed what it happened to draw. It now draws everything equally often, so the same modules show the same number, and one much closer to the long-run average.
 
 ## 0.10.4
 
