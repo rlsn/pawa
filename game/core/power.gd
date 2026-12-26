@@ -161,6 +161,14 @@ func _ahead() -> Array[int]:
 	return _ring
 
 var even := false                # a forecast: the same modules give the same number, wherever they lie
+var _bags := {}
+func _chance(all: Array, turn: int, from := slots) -> int:
+	## One of them by chance. turn: which pick of this module it is. A forecast deals every one of them once before any comes again, and by
+	## what they are, not by where they lie. Otherwise two modifiers that change places would seem to change the damage.
+	if not even: return all[rng.randi() % all.size()]
+	var row := all.duplicate(); row.sort_custom(func(x, y): return from[x] < from[y] or from[x] == from[y] and x < y); var bag: Array = _bags.get_or_add([_by, turn, row], [])
+	if bag.is_empty(): bag.append_array(row)
+	return bag.pop_at(rng.randi() % bag.size())
 func _shuffle(a: Array[int]) -> void:
 	if even: a.sort_custom(func(x, y): return slots[x] < slots[y] or slots[x] == slots[y] and x < y)
 	for i in range(a.size() - 1, 0, -1):
@@ -639,13 +647,13 @@ func _greek(shot: Array, what: String, slot: int) -> void:
 		"last": pick = all.slice(-1)
 		"next2":
 			pick = deck.filter(func(i): return _can_copy(i, slot)).slice(0, 2)
-		"rand": if not all.is_empty(): pick = [all[rng.randi() % all.size()]]
-		"rand_same": if not all.is_empty(): var c: int = all[rng.randi() % all.size()]; pick = [c, c, c]
-		"rand_mix": if not all.is_empty(): for _k in 3: pick.append(all[rng.randi() % all.size()])
+		"rand": if not all.is_empty(): pick = [_chance(all, 0)]
+		"rand_same": if not all.is_empty(): var c := _chance(all, 0); pick = [c, c, c]
+		"rand_mix": if not all.is_empty(): for k in 3: pick.append(_chance(all, k))
 		"other":
 			var from: Array = range(other.size()).filter(func(k): var s = other[k]; return s is String and s != "" and Mods.get_mod(s).type in [Mods.T.PROJ, Mods.T.STATIC, Mods.T.MOD, Mods.T.MULTI])
 			_say("copies" if not from.is_empty() else "copy_none", _by, 1, -1)
-			if not from.is_empty(): var at: int = from[rng.randi() % from.size()]; var m := word_of(other[at]); _lend(at, "zeta"); var free := _free; _free = true; _play(shot, m, -1); _free = free; wants = m.type == Mods.T.MOD
+			if not from.is_empty(): var at := _chance(from, 0, other); var m := word_of(other[at]); _lend(at, "zeta"); var free := _free; _free = true; _play(shot, m, -1); _free = free; wants = m.type == Mods.T.MOD
 			else: wants = true
 		_:
 			# these copy a whole group. The copies draw nothing themselves, or the row would be gone at once

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.5
+
+**The forecast no longer guesses what chance copies**
+- With Lucky Dip and the other modules that copy at random, swapping two modifiers could change the damage on the build page by several percent. Their order never mattered in a fight: the page tried its luck in a few dozen casts, and the swap changed what it happened to draw. It now draws everything equally often, so the same modules show the same number, and one much closer to the long-run average.
+
 ## 0.10.4
 
 **H takes a power apart**
