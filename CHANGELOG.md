@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.6
+
+**Building with fewer hand movements**
+- In the bag, a left click fits a module or a potential on the left, a right click on the right. In a power, a left click takes a module out and a right click hands it to the other power.
+- Hold Alt and the pointer becomes a bin: every click scraps what it hits and pays at once, in the bag and in your powers. The coins show before you click, and Z undoes it.
+- Let go between two modules and the one you carry is put in there, the others make room. Let go on a module and it replaces that one. Alt is no longer needed for that.
+- X over a power puts all its modules back into the bag. The mouse wheel over the tabs of the bag goes through them.
+- The card of a module or a potential names the buttons at the bottom.
+- The line that says how much longer a module makes a round is translated now.
+
 ## 0.10.5
 
 **The forecast no longer guesses what chance copies**
