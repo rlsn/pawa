@@ -184,6 +184,8 @@ For tuning, not pass or fail: `./gd.sh --headless -s tools/builds.gd` forecasts 
 
 To see for yourself how a late wave plays: `./gd.sh -- --play=try --wave=80` drops you there with a build somebody could have by then, in worlds of its own. It writes down what you choose and what kills you, on your computer only, and `python3 tools/diary.py <file>` sums it up. Every normal save carries the same diary.
 
+The engine compiles about 150 shaders before the title, one after another, which took most of a first visit. So `build.sh` ends with `tools/shaders.js`: it plays the finished build in a Chrome or Edge without a window (set `CHROME` if it is not found) and writes the shaders down in `shaders.json`. The page compiles them side by side while the game downloads and hands them to the engine, see `warm()` in `game/web/shell.html`. In the browser console, `pawaWarm` says how many were used and how many the engine had to compile on its own. A build without the list still works, only slower. Firefox cannot compile side by side and loads as before.
+
 After editing the map baker: `./gd.sh --headless -s tools/bake_world.gd`. After editing sounds or music: `node game/tools/make_audio.js`, `node game/tools/make_music.js`. The first region's tune ships with the game; `build.sh` puts the others in `music.pck`, which the page fetches in the background.
 
 ## Contributing
