@@ -60,6 +60,7 @@ func _blows(_o: Vector3) -> void:
 	var burst := 5000.0 - P.hp; await wait(0.2); var h := P.hp; P.hurt(10.0, 0, Vector3.ZERO, null)
 	check("C5 a volley in one moment is capped (%.1f), the next blow counts in full" % burst, burst < 20.0 and absf(h - P.hp - 10.0 * maxf(1.0 - Game.stat("armor"), 0.3)) < 0.2)
 	calm(); P.iframe = 5.0; P.hurt(10.0, 0, Vector3.ZERO, null); check("C5 a dodge takes nothing", P.hp == 5000.0)
+	calm(); P.hp = 1000.0; P.hurt_t = 99.0; await ticks(30); check("C5 nobody heals just by staying out of trouble (%.1f)" % P.hp, P.hp == 1000.0)
 	calm()
 
 func _dodges(o: Vector3) -> void:

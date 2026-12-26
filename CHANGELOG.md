@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.1
+
+**No more healing by itself**
+- Your health no longer comes back when nothing has hit you for a few seconds. Drinks, modules, perks and the weather that heal you work as before.
+- A friend who picks you up brings you back with 30% of your max health instead of 50%. Getting up because the others finished the wave still gives 50%.
+
 ## 0.11.0
 
 **One life at every difficulty**
