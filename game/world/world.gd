@@ -288,6 +288,7 @@ func _atmosphere() -> void:
 	add_child(water)
 	_make_grass(9000)
 
+var tufts := -1
 func _make_grass(count: int) -> void:
 	if grass: grass.queue_free(); grass = null
 	if count <= 0: return
@@ -565,11 +566,12 @@ func _mote(b: int) -> void:
 	elif b == Geo.B.DESERT: Fx.air(c + Vector3(randf_range(-20, 20), randf_range(-3, 3), randf_range(-20, 20)), Vector3(5, 0.2, 1.5), Color(1.0, 0.85, 0.6, 0.35), 2.0, 0.5, 1.4, 0.1)
 	else: Fx.air(c + Vector3(randf_range(-18, 18), randf_range(-3, 3), randf_range(-18, 18)), Vector3(randf_range(-0.8, 0.8), randf_range(-0.1, 0.5), randf_range(-0.8, 0.8)), Color(1.0, 0.92, 0.35, 1.0), 3.0, 0.10, 0.04)
 
-func set_quality(q: int) -> void:
-	sun.shadow_enabled = q > 0
-	sun.directional_shadow_max_distance = [0.0, 90.0, 140.0][q]
-	env.glow_enabled = q > 0
-	_make_grass([0, 6000, 12000][q])
+func set_quality(shade: int, glow: bool, far: int) -> void:
+	## Each from 0 to 2: how far shadows reach, and how much grows and how far away it can be seen.
+	sun.shadow_enabled = shade > 0
+	sun.directional_shadow_max_distance = [0.0, 90.0, 140.0][shade]
+	env.glow_enabled = glow
+	if tufts != far: tufts = far; _make_grass([0, 6000, 12000][far])
 	for e in prop_nodes:
-		e[0].visibility_range_end = e[1] * [0.55, 0.8, 1.0][q]
-		e[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if q == 2 or e[2] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # bushes and bins are not worth a second draw
+		e[0].visibility_range_end = e[1] * [0.55, 0.8, 1.0][far]
+		e[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shade == 2 or e[2] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # bushes and bins are not worth a second draw

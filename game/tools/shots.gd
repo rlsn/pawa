@@ -3,7 +3,7 @@ var views := []      # one per region, over its town
 func _ready() -> void:
 	var W := World.I
 	var cam := Camera3D.new(); cam.far = 1600; cam.fov = 70; add_child(cam); cam.make_current()
-	W.set_quality(2)
+	W.set_quality(2, true, 2)
 	for i in Geo.B.size(): var p: Vector2 = Geo.CITY if i == Geo.B.CITY else Geo.town(i).p; var h := W.height(p.x, p.y); views.append([Geo.B.keys()[i].to_lower(), Vector3(p.x + 60, h + 38, p.y + 110), Vector3(p.x, h + 6, p.y), 0.42])
 	# height() must agree with physics
 	await get_tree().physics_frame

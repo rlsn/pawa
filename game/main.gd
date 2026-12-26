@@ -18,7 +18,7 @@ func _ready() -> void:
 	await ui.progress(0.92, "Bribing the shopkeepers", 16.0)      # and the first picture, by far the longest wait
 	Game.poi = Pois.new(); add_child(Game.poi)
 	tcam = Camera3D.new(); tcam.far = 1500; tcam.fov = 50; add_child(tcam); _hero()
-	ui.apply_quality(int(Game.settings.quality))
+	ui.apply_video()
 	_dummies()
 	tcam.make_current(); _process(0.0); await Combat.I.rehearse(roof + Vector3(-1.0, 0.1, -1.0))
 	await ui.progress(1.0, "Ready")
@@ -91,7 +91,7 @@ func _rebuild(made: WorldData) -> void:
 	var p := func(f: float, t: String): await ui.progress(0.7 + f, t)
 	await w.setup(p, made); Enemies.I.settle(); await ui.progress(0.95, "Bribing the shopkeepers")
 	Game.poi = Pois.new(); add_child(Game.poi); for n in away: n.process_mode = Node.PROCESS_MODE_INHERIT
-	ui.apply_quality(int(Game.settings.quality)); await get_tree().physics_frame; roof = Vector3.ZERO; _hero(); _dummies(); get_viewport().disable_3d = false
+	ui.apply_video(); await get_tree().physics_frame; roof = Vector3.ZERO; _hero(); _dummies(); get_viewport().disable_3d = false
 	for i in 3: await get_tree().process_frame      # the first picture may take the graphics driver many seconds. The room server does not wait that long for a hello, so not after we have called it
 
 func _joined() -> void:

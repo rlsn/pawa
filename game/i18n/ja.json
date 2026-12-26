@@ -2223,5 +2223,14 @@
 "Second Movement": "第二楽章",
 "Midnight under a black sun": "黒い太陽の真夜中",
 "Final Movement": "終楽章",
-"The sun in full bloom": "満開の太陽"
+"The sun in full bloom": "満開の太陽",
+"General": "基本",
+"Video": "映像",
+"3D resolution": "3D解像度",
+"Anti-aliasing": "アンチエイリアス",
+"Shadows": "シャドウ",
+"Glow": "グロー",
+"Grass and distance": "草と遠景",
+"Show frames per second": "FPSを表示",
+"Low, Medium and High set the five rows below them. Lower the 3D resolution first if the game is slow.": "低・中・高は下の5つをまとめて変えます。重いときは、まず3D解像度を下げてください。"
 }
