@@ -85,7 +85,7 @@ func _draw() -> void:
 	_vitals(S, p)
 	if p.dive and (Realms.I.air < 0.995 or p.down): _air(S)
 	for i in 2: _power(i, Vector2(S.x - 360, S.y - 162 + i * 72), Game.powers[i])
-	_radar(Vector2(S.x - 122, 124), 92.0, p); _corner(S)
+	_radar(Vector2(S.x - 130, 130), 108.0, p); _corner(S)
 	if Game.boss: _boss_bar(S)
 	elif Floors.endless(): _wave_bar(S)
 	else: _compass(S, p)
@@ -108,8 +108,8 @@ func _hurt_from(S: Vector2, p: Player) -> void:
 func _beside(cam: Camera3D, S: Vector2, p: Player) -> void:
 	## The part of the HUD that keeps you alive, squeezed next to the power editor.
 	_world_marks(cam, S); S.x -= Game.ui.build.dock_w(); _vitals(S, p); S.x = maxf(S.x - Game.ui.build.why_w(), 330.0); var wide := S.x > 800.0
-	if wide or (not Game.boss and S.x > 380.0): _radar(Vector2(S.x - 122, 124), 92.0, p)
-	if Game.boss: _boss_bar(Vector2(S.x - (226.0 if wide else 0.0), S.y))
+	if wide or (not Game.boss and S.x > 380.0): _radar(Vector2(S.x - 130, 130), 108.0, p)
+	if Game.boss: _boss_bar(Vector2(S.x - (246.0 if wide else 0.0), S.y))
 	var mine: Rect2 = Game.ui.build.perks_box(); var top := _party(mine.end.y + 8.0 if mine.size.y > 0.0 else (40.0 if Game.boss == null and not Game.practice else (212.0 if Game.practice else 130.0))); _prompt(S, p)      # your perks, then your friends
 	if p.down: _down(S, p)
 	_toasts(S, top); _hurt_from(size, p)
@@ -221,9 +221,9 @@ func _down(S: Vector2, p: Player) -> void:
 # ------------------------------------------------------------------ the world
 func _corner(S: Vector2) -> void:
 	_weather(S)
-	var cx := S.x - 122; var gt := Kit.num(gold_show); var sz := int(30 + gold_pop * 7); var w := Kit.width(gt, sz, "num")
-	Kit.text(self, Vector2(S.x - 238, 60), gt, sz, Kit.SUN, "num", 2, 0.0, 8); draw_texture_rect(Icons.tex("coin"), Rect2(S.x - 238 - w - 40, 34, 32, 32), false)
-	var y := 250.0; var fa := smoothstep(0.0, 0.3, fell_t) * smoothstep(6.0, 5.4, fell_t)
+	var cx := S.x - 130; var gt := Kit.num(gold_show); var sz := int(30 + gold_pop * 7); var w := Kit.width(gt, sz, "num")
+	Kit.text(self, Vector2(S.x - 248, 60), gt, sz, Kit.SUN, "num", 2, 0.0, 8); draw_texture_rect(Icons.tex("coin"), Rect2(S.x - 248 - w - 40, 34, 32, 32), false)
+	var y := 268.0; var fa := smoothstep(0.0, 0.3, fell_t) * smoothstep(6.0, 5.4, fell_t)
 	if fa > 0.0:      # how far you are, when it changes. The map always has it
 		var x0 := cx - 80; var nb := Geo.ARENAS.size(); draw_line(Vector2(x0, y - 8), Vector2(x0 + 160, y - 8), Color(Kit.INK, fa), 11.0, true); draw_line(Vector2(x0, y - 8), Vector2(x0 + 160, y - 8), Color(1, 1, 1, 0.55 * fa), 5.0, true)
 		for i in nb: var dn: bool = Game.bosses_down.has(Geo.ARENAS[i].boss); Kit.stop(self, Vector2(x0 + i * 160.0 / (nb - 1), y - 8), 5.5, Color(Kit.SUN if dn else Kit.RED, fa), fa if dn else 0.0)
@@ -239,7 +239,7 @@ func _corner(S: Vector2) -> void:
 func _weather(S: Vector2) -> void:
 	## What it is doing now. The words are there while it is news, then the picture and the ring that runs down stay.
 	var W := Weather.I; var b := W.at_biome; if b < 0: return
-	var k: String = W.kind[b]; var d: Dictionary = Weather.K[k]; var c := Vector2(S.x - 256, 100); var s: float = W.left[b]; var pop := 1.0 + 0.25 * maxf(1.0 - (W.clock - W.said_at) * 1.5, 0.0)
+	var k: String = W.kind[b]; var d: Dictionary = Weather.K[k]; var c := Vector2(S.x - 274, 104); var s: float = W.left[b]; var pop := 1.0 + 0.25 * maxf(1.0 - (W.clock - W.said_at) * 1.5, 0.0)
 	draw_circle(c, 21, Kit.PLATE, true, -1, true); var t := 26.0 * pop; draw_texture_rect(Icons.tex("w_" + k), Rect2(c - Vector2(t, t) * 0.5, Vector2(t, t)), false)
 	if s < 1e5: draw_arc(c, 21, -PI * 0.5, -PI * 0.5 + TAU * clampf(s / 120.0, 0.0, 1.0), 32, d.c, 3.0, true)      # the practice room keeps what you chose
 	var a := smoothstep(6.5, 5.8, W.clock - W.said_at); if a <= 0.0: return
@@ -253,58 +253,85 @@ func _air(S: Vector2) -> void:
 	var a := Realms.I.air; var n := 10; var y := S.y - 196.0; var c := Color("8fe8ff") if a > 0.3 or fmod(Fx.I.now, 0.4) < 0.2 else Kit.RED
 	for i in n: var k := clampf(a * n - i, 0.0, 1.0); var q := Vector2(54 + i * 23, y + sin(Fx.I.now * 2.0 + i) * 2.0); draw_circle(q, 9.0, Color(Kit.INK, 0.55), true, -1, true); if k > 0.0: draw_circle(q, 7.0 * (0.4 + 0.6 * k), c, true, -1, true); draw_circle(q + Vector2(-2, -2) * k, 2.0 * k, Color.WHITE, true, -1, true)
 
-var _near: Array = []; var _near_of = null; var _near_n := -1; var _near_at := Vector3.INF
+const RANGE := 0.4              # pixels to a metre in the open world, 270 m to the edge. A hidden place is small and crowded
+const NEARBY := 110.0           # what stands so close shows on the radar before you have found it
+var _spots: Array = []; var _spots_t := 0.0; var _spots_at := Vector3.INF; var _spots_of := -1      # the places on the radar: [where, colour, size, held at the edge, shape, more, pixels aside]
 var _round := PackedVector2Array(); var _fan := PackedInt32Array()
 func _map(pts: PackedVector2Array, col: Color, uv: PackedVector2Array, t: Texture2D) -> void:
 	if _fan.is_empty(): for k in 46: _fan.append_array([0, k + 1, k + 2])      # cut up once, not in every picture
 	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _fan, pts, PackedColorArray([col]), uv, PackedInt32Array(), PackedFloat32Array(), t.get_rid())
+func _look_around(mp: Vector3, hid: int, reach: float, Z: float, out: bool) -> void:
+	## Which places show on the radar. Looked up a few times a second: there are hundreds, and none of them walks. out: not in the waves, where stations, arcades and beacons are shut.
+	var of := hid * 2 + int(out); if of == _spots_of and Fx.I.now >= _spots_t and Fx.I.now - _spots_t < 0.3 and _spots_at.distance_squared_to(mp) < 225.0: return
+	_spots_of = of; _spots_t = Fx.I.now; _spots_at = mp; _spots = []; reach += 16.0; var far := reach * reach; var nxt: String = Game.next_boss().get("boss", ""); var N: Dictionary = Game.poi.nodes; var ride := {}; var bd := 1e9; var put := []
+	var add := func(p: Vector3, col: Color, sz: float, edge: bool, shape: String, more := "") -> void:
+		var by := Vector2.ZERO
+		if MapUi.KINDS.has(shape):      # side by side, not on top of each other
+			var q := Vector2(p.x, p.z) * Z; for i in 3: if put.any(func(v): return v.distance_squared_to(q + by) < 90.0): by.x += 10.0
+			put.append(q + by)
+		_spots.append([p, col, sz, edge, shape, more, by])
+	if out:
+		for id in N: var d: Dictionary = N[id].d; if d.t == "station" and Game.stations.has(d.n) and d.p.distance_to(mp) < bd: bd = d.p.distance_to(mp); ride = d
+		var tough := Enemies.I.hot_camps()
+		for q in Enemies.I.camps:
+			if Vector2(q.p.x - mp.x, q.p.z - mp.z).length_squared() > far or Geo.where(q.p + Vector3.UP) != hid or q.until > Time.get_ticks_msec(): continue      # while it is quiet its chest shows instead
+			if tough.has(q.id) or Game.found.has(str(q.id)) or q.p.distance_to(mp) < NEARBY: add.call(q.p, Color.WHITE, 1.15 if tough.has(q.id) else 0.85, false, "camp")
+	for id in N:
+		var d: Dictionary = N[id].d; var t: String = d.t; if not t in ["beacon", "exit", "station"] and Vector2(d.p.x - mp.x, d.p.z - mp.z).length_squared() > far or Geo.where(d.p) != hid: continue      # it may be right above you or below, on another map
+		match t:
+			"hatch": add.call(d.p, Color("ff8a3d"), 0.0, false, "pit")
+			"exit": add.call(d.p, Color("4dffd2"), 4.5, true, "ring")
+			"station": if out and (Game.stations.has(d.n) or Game.fog.knows(d.p)): add.call(d.p, Kit.ICE, 4.6, d == ride, "ring", "open" if Game.stations.has(d.n) else "")
+			"beacon": if out: add.call(d.p, Color.WHITE, 0.45 if Game.bosses_down.has(d.boss) else 0.62, d.boss == nxt, "skull", d.boss)
+			"chest", "gacha", "arcade", "blood":
+				if Game.poi.opened.has(id): continue
+				if out and not Game.found.has(str(id)) and d.p.distance_to(mp) > NEARBY or not out and (t == "arcade" or not Waves.inside(d.p)): continue
+				if out and t == "chest" and Game.poi.camp_of(id) >= 0 and not Enemies.I.quiet(Game.poi.camp_of(id)): continue      # part of a camp
+				add.call(d.p, Color.WHITE, 0.8, false, t)
+	if hid == 0: for id in Game.poi.stock: if out or Waves.inside(Game.poi.stock[id].d.p): add.call(Game.poi.stock[id].d.p, Color.WHITE, 0.85, false, "shop")
+
 func _radar(c: Vector2, r: float, p: Player) -> void:
-	var pts := PackedVector2Array(); var uv := PackedVector2Array(); var mp := p.global_position; const Z := 0.65     # px per metre
-	var hid := Geo.where(mp); var o: Vector2 = Vector2(mp.x, mp.z) - (Geo.REALMS[hid].c if hid > 0 else Vector2.ZERO); var half := Geo.RHALF if hid > 0 else Geo.HALF      # a hidden place has a map of its own
+	## In the open world and in the hidden places you are in the middle. In the endless waves the ring is: all of it shows, all the time.
+	var pts := PackedVector2Array(); var uv := PackedVector2Array(); var mp := p.global_position; var hid := Geo.where(mp); var ring: Dictionary = Waves.I.s if Waves.I.on() else {}
+	if not ring.is_empty() and Vector2(ring.c.x - mp.x, ring.c.z - mp.z).length() > ring.r * 1.25: ring = {}
+	var o := Vector2(mp.x, mp.z) if ring.is_empty() else Vector2(ring.c.x, ring.c.z); var Z: float = (RANGE if hid == 0 else 0.65) if ring.is_empty() else minf((r - 8.0) / ring.r, 2.1); var reach := r / Z
+	var sheet := [Realms.I.tex[hid], Rect2(0, 0, 1, 1)] if hid > 0 else [World.I.picture, Rect2(0, 0, 1, 1)]; var mid: Vector2 = Geo.REALMS[hid].c if hid > 0 else Vector2.ZERO; var half := Geo.RHALF if hid > 0 else Geo.HALF      # a hidden place has a map of its own
+	if not ring.is_empty() and Waves.I.photo.c == o: sheet = Waves.I.photo.sheet(); mid = o; half = Waves.I.photo.half
 	if _round.is_empty(): for k in 48: _round.append(Vector2.from_angle(k * TAU / 48))
-	for d in _round:
-		pts.append(c + d * r); uv.append((o + d * r / Z + Vector2.ONE * half) / (half * 2.0))
-	var nxt: String = Game.next_boss().get("boss", "")
-	draw_circle(c, r + 8, Kit.INK, true, -1, true); draw_circle(c, r + 4, Color.WHITE, true, -1, true); _map(pts, Color(0.88, 0.88, 0.93), uv, Realms.I.tex[hid] if hid > 0 else World.I.picture)
-	if hid > 0 and not Game.practice: _map(pts, Color.WHITE, uv, Game.fog.tex(hid))      # out in the open you see further than this
-	if Waves.I.on():      # the ring of the wave
-		var w: Dictionary = Waves.I.s; var m := Vector2(w.c.x - mp.x, w.c.z - mp.z) * Z; var last: Vector2 = m + _round[-1] * w.r * Z
-		for d in _round:
-			var q: Vector2 = m + d * w.r * Z
-			if maxf(q.length(), last.length()) > r - 2.0: last = q; continue
-			draw_line(c + last, c + q, Kit.MINT if w.ph != "fight" else Kit.HOT, 3.0, true); last = q
-	var dot := func(w: Vector3, col: Color, s: float, clampit: bool, shape: String, k: String) -> void:
-		var d := Vector2(w.x - mp.x, w.z - mp.z) * Z
+	var on := PackedVector2Array(); for d in _round: var q: Vector2 = (o - mid + d * reach + Vector2.ONE * half) / (half * 2.0); pts.append(c + d * r); uv.append(q); on.append(sheet[1].position + q * sheet[1].size)
+	draw_circle(c, r + 8, Kit.INK, true, -1, true); draw_circle(c, r + 4, Color.WHITE, true, -1, true); _map(pts, Color(0.88, 0.88, 0.93), on, sheet[0])
+	if not Game.practice and ring.is_empty(): _map(pts, Color.WHITE if hid > 0 else Color(1, 1, 1, 0.45), uv, Game.fog.tex(hid))      # out in the open you see the land from far away, so it is only paler where nobody has been
+	if not ring.is_empty(): draw_arc(c, ring.r * Z, 0, TAU, 64, Kit.INK, 5.0, true); draw_arc(c, ring.r * Z, 0, TAU, 64, Kit.MINT if ring.ph != "fight" else Kit.HOT, 2.6, true)
+	var at := func(w: Vector3) -> Vector2: return Vector2(w.x - o.x, w.z - o.y) * Z
+	var me: Vector2 = at.call(mp); var f := Vector2.UP.rotated(-p.yaw); var s := f.orthogonal()
+	if ring.is_empty():      # what you are looking at
+		var cone := PackedVector2Array([c]); var tint := PackedColorArray([Color(1, 1, 1, 0.38)])
+		for k in 9: cone.append(c + f.rotated((k - 4) * 0.16) * r * 0.62); tint.append(Color(1, 1, 1, 0))
+		draw_polygon(cone, tint)
+	var dot := func(w: Vector3, col: Color, sz: float, clampit: bool, shape: String, k: String, by := Vector2.ZERO) -> void:
+		var d: Vector2 = at.call(w) + by
 		if d.length() > r - 5:
-			if not clampit: return      # further than r / Z, 140 m
+			if not clampit: return
 			d = d.normalized() * (r - 5)
 		match shape:      # everything has its own outline, so it reads without colour too
-			"dot": Kit.disc(self, c + d, s + 1.8, Color(Kit.INK, 0.9)); Kit.disc(self, c + d, s, col)
-			"box": draw_rect(Rect2(c + d - Vector2.ONE * (s + 1.8), Vector2.ONE * (s + 1.8) * 2.0), Kit.INK); draw_rect(Rect2(c + d - Vector2.ONE * s, Vector2.ONE * s * 2.0), col)
-			"gem": Kit.gem(self, c + d, s + 3.0, Kit.INK); Kit.gem(self, c + d, s, col)
-			"ring": Kit.stop(self, c + d, s, col, 0.0)
-			"pit": draw_circle(c + d, Geo.PIT * Z + 2.6, col, true, -1, true); draw_circle(c + d, Geo.PIT * Z, Color("120a10"), true, -1, true)
-			"mate": Kit.stop(self, c + d, s, col, 1.0); Kit.level(self, c + d + Vector2(11, 0), w.y - mp.y)
-			"skull": Kit.boss(self, c + d, k, 0.62)
+			"dot": Kit.disc(self, c + d, sz + 1.6, Color(Kit.INK, 0.9)); Kit.disc(self, c + d, sz, col)
+			"gem": Kit.gem(self, c + d, sz + 3.0, Kit.INK); Kit.gem(self, c + d, sz, col)
+			"ring": Kit.stop(self, c + d, sz, col, 1.0 if k != "" else 0.0)
+			"pit": draw_circle(c + d, Geo.PIT * Z + 3.0, col, true, -1, true); draw_circle(c + d, Geo.PIT * Z + 0.4, Color("120a10"), true, -1, true)
+			"mate": Kit.stop(self, c + d, sz, col, 1.0); Kit.level(self, c + d + Vector2(11, 0), w.y - mp.y)
+			"skull": Kit.boss(self, c + d, k, sz)
 			"big": draw_circle(c + d, 10, Kit.INK, true, -1, true); draw_circle(c + d, 8, Color("ff3048"), true, -1, true); Kit.skull(self, c + d, 0.7)
-	var N: Dictionary = Game.poi.nodes
-	if _near_of != Game.poi or _near_n != N.size() or Vector2(mp.x - _near_at.x, mp.z - _near_at.z).length() > 40.0: _near_of = Game.poi; _near_n = N.size(); _near_at = mp; _near = N.keys().filter(func(id): return N[id].d.t in ["beacon", "exit"] or Vector2(N[id].d.p.x - mp.x, N[id].d.p.z - mp.z).length() < 190.0)      # what may show before you have gone 40 m
-	for id in _near:
-		if not N.has(id): continue
-		var d: Dictionary = N[id].d; if Geo.where(d.p) != hid: continue      # it may be right above you or below, on another map
-		match d.t:
-			"hatch": dot.call(d.p, Color("ff8a3d"), 0.0, false, "pit", "")
-			"exit": dot.call(d.p, Color("4dffd2"), 4.5, true, "ring", "")
-			"station": if Game.stations.has(d.n): dot.call(d.p, Kit.ICE, 5.0, false, "ring", "")
-			"beacon": dot.call(d.p, Color.WHITE, 0.0, d.boss == nxt or not Floors.endless() and (not Game.bosses_down.has(d.boss) and not Game.boss_locked(d.boss) and d.p.distance_to(mp) < 420.0), "skull", d.boss)
-			"chest": if not Game.poi.opened.has(id) and d.p.distance_to(mp) < 75.0: dot.call(d.p, Color("ffe07a"), 2.8, false, "box", "")
-	if hid == 0: for id in Game.poi.stock: dot.call(Game.poi.stock[id].d.p, Color("ff8ac0"), 4.2, false, "box", "")
-	for e in Enemies.I.units: if (e.boss or absf(e.position.x - mp.x) < 145.0) and not e.is_dummy() and Geo.where(e.global_position) == hid: dot.call(e.global_position, Kit.RED if e.elite < 0 else Color("ffb02e"), 3.0 if e.elite < 0 else 5.0, e.boss, "big" if e.boss else ("dot" if e.elite < 0 else "gem"), "")
+			_: MapUi.glyph(self, c + d, shape, sz, col.a)
+	var out: bool = ring.is_empty(); _look_around(mp, hid, reach, Z, out); for q in _spots: dot.call(q[0], q[1], q[2], q[3], q[4], q[5], q[6])
+	for i in mini(Game.drops.items.size(), 40): var q: Dictionary = Game.drops.items[i]; if absf(q.p.y - mp.y) < 45.0: dot.call(q.p, Kit.RARITY(q.it.substr(2)) if q.it is String and q.it.begins_with("m:") else Kit.SUN, 2.4, false, "gem", "")      # what lies around
+	var big := 1.0 if out else 1.25
+	for e in Enemies.I.units: if (e.boss or absf(e.position.x - o.x) < reach) and not e.is_dummy() and Geo.where(e.global_position) == hid: dot.call(e.global_position, Kit.RED if e.elite < 0 else Color("ffb02e"), (2.8 if e.elite < 0 else 4.6) * big, e.boss, "big" if e.boss else ("dot" if e.elite < 0 else "gem"), "")
 	if hid == 0: for q in _wanted(): dot.call(q, Color("ffd86a"), 5.0, true, "gem", "")
-	for f in Game.marks: if Geo.together(Game.marks[f].p, mp): dot.call(Game.marks[f].p, Kit.SUN, 6.0, true, "gem", "")
+	for k in Game.marks: if Geo.together(Game.marks[k].p, mp): dot.call(Game.marks[k].p, Kit.SUN, 6.0, true, "gem", "")
 	for q in Game.puppets.values(): if Geo.where(q.global_position) == hid: dot.call(q.global_position, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()] if not q.down else Kit.HOT, 5.0, true, "mate", "")
-	var f := Vector2.UP.rotated(-p.yaw); var s := f.orthogonal()
-	draw_colored_polygon(PackedVector2Array([c + f * 15, c - f * 10 + s * 10, c - f * 5, c - f * 10 - s * 10]), Kit.INK); draw_colored_polygon(PackedVector2Array([c + f * 11, c - f * 7 + s * 7, c - f * 3, c - f * 7 - s * 7]), Color.WHITE)
+	var m := c + me
+	draw_colored_polygon(PackedVector2Array([m + f * 15, m - f * 10 + s * 10, m - f * 5, m - f * 10 - s * 10]), Kit.INK); draw_colored_polygon(PackedVector2Array([m + f * 11, m - f * 7 + s * 7, m - f * 3, m - f * 7 - s * 7]), Color.WHITE)
+	Kit.disc(self, c + Vector2(0, -r - 2), 9.0, Kit.INK); Kit.text(self, c + Vector2(0, -r + 2.5), Loc.t("N"), 12, Color.WHITE, "num", 1)
 
 func _compass(S: Vector2, p: Player) -> void:
 	var w := minf(600.0, S.x - 640.0); var c := Vector2(S.x * 0.5, 38); if w < 240.0: return

@@ -3,7 +3,7 @@ class_name Fog extends Node
 ## are, whoever joins gets what the others know and adds their own, and it is saved with your things.
 ## One page for the open world and one for each hidden place, as squares that somebody has been near or not.
 const SIDE := [128, 64, 64, 64]      # squares along a page: 20 m each, 8 m in the hidden places
-const SIGHT := [150.0, 80.0, 80.0, 80.0]      # how far you see. The radar shows 141 m of the open world
+const SIGHT := [150.0, 80.0, 80.0, 80.0]      # how far you see. The radar shows almost twice as much of the open world, paler where nobody has been
 var old := false               # from a save that knows nothing of this. What was found there tells where somebody has been
 var _bits: Array[PackedByteArray] = []; var _img: Array[Image] = []; var _tex: Array = []; var _view: Array = []; var _new := [true, true, true, true]
 var _t := 0.0; var _at := {}      # by player: where they were when we last looked

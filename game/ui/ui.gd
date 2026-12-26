@@ -164,6 +164,7 @@ func _to_panel(e: InputEventMouse) -> void:
 
 func _draw_pointer() -> void:
 	if not held() or ride.visible: return
+	if build.selling(): var on: bool = build._value(build._at(build.mouse)) >= 0; pointer.draw_texture_rect(Icons.tex("trash"), Rect2(at - BuildUi.BIN_TIP, Vector2(34, 34)), false, Color(1, 1, 1, 1.0 if on else 0.6)); return
 	var pts := PackedVector2Array(); for q in [Vector2(0, 0), Vector2(0, 25), Vector2(6.5, 19.5), Vector2(11, 29), Vector2(16, 26.6), Vector2(11.6, 17.4), Vector2(19, 17)]: pts.append(at + q)
 	pointer.draw_colored_polygon(pts, Kit.SUN if build.visible and build.turning else Color.WHITE); pts.append(pts[0]); pointer.draw_polyline(pts, Kit.INK, 2.6, true)
 
