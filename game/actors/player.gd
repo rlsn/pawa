@@ -81,7 +81,7 @@ func _ready() -> void:
 		elif a[0] > 0.0: hurt(a[0], 0, a[1], by)
 		else:      # a pull or a push and nothing else
 			velocity += a[1]; ail("pull"); for i in 3: Fx.p(center() - a[1].normalized() * randf_range(1.0, 3.0) + Fx.rv() * 0.8, a[1].normalized() * 14.0, Color(1, 1, 1, 0.6), 0.25, 0.1, 0.03, 0.0, 6.0))
-	Net.on("revive", func(f, _a): if down: _get_up(0.5); Game.toast(Loc.f("{0} picked you up", [Game.name_of(f)]), Color("8dffb0")))
+	Net.on("revive", func(f, _a): if down: _get_up(0.3); Game.toast(Loc.f("{0} picked you up", [Game.name_of(f)]), Color("8dffb0")))
 
 func restyle() -> void:
 	## New clothes, same pose.
@@ -414,7 +414,7 @@ func _status(dt: float) -> void:
 	if is_on_floor() and World.I.lava(global_position.x, global_position.z, global_position.y) and not Game.has("hotshoe") and not god: burn = 2.0; hurt(16.0 * dt, 1, Vector3.ZERO, null, true, "lava")
 	if burn > 0.0: burn -= dt; hurt(4.5 * dt, 1, Vector3.ZERO, null, true, "burn")
 	if tox > 0.0: tox -= dt; hurt(2.6 * dt, 8, Vector3.ZERO, null, true, "poison")
-	var r: float = Game.stat("hps") + (max_hp * 0.05 if hurt_t > 6.0 else 0.0) + max_hp * Weather.K[Weather.I.here].get("heal", 0.0)
+	var r: float = Game.stat("hps") + max_hp * Weather.K[Weather.I.here].get("heal", 0.0)
 	if r > 0.0 and hp > 0: hp = minf(hp + r * dt * Asc.heal(), max_hp)
 
 var roof_t := 0.0; var roofed := false; var cold := 0.0
