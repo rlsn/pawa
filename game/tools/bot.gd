@@ -1656,6 +1656,32 @@ func _swing(slots: Array, sec := 0.35) -> void:      # one cast, straight ahead
 	equip(0, slots); await _hold(0.05); P._fire(0, Game.powers[0], 0); await _hold(sec)
 func _lost(e: Enemy) -> int: var n := roundi(e.maxhp - e.hp); e.hp = e.maxhp; e.hpf = 1.0; e.st = 0; return n
 
+func s_blows() -> void:
+	## What it takes to stand next to a monster, and what it feels like: a swing takes you there, breaks off what they do, and for a moment you take less.
+	Weather.I.set_all("clear"); Enemies.I.paused = true; P.god = true; Game.perks = []; Game.touch(); go(60, 330); P.yaw = 0.0; P.pitch = 0.0; await wait(0.5); Enemies.I.clear()
+	for w in ["jab", "bat", "pan", "chair", "opener", "axe"]:
+		go(60, 330); await wait(0.15); var far: float = Mods.get_mod(w).reach + 2.6; var e := _mob(Vector3(0, 0, -far)); await wait(0.1); var at := P.global_position; await _swing([w], 0.6); check("%s: %.1f m away is close enough, %.1f m with one swing" % [w, far, at.distance_to(P.global_position)], e.hp < e.maxhp and at.distance_to(P.global_position) < 4.5); Enemies.I.clear()
+	go(60, 330); await wait(0.15); var a := _mob(Vector3(0, 0, -12)); await wait(0.1); var was := P.global_position; await _swing(["bat"], 0.5); check("nobody within reach: you stay where you are", was.distance_to(P.global_position) < 0.4 and a.hp == a.maxhp)
+	Enemies.I.clear(); go(60, 330); await wait(0.15); a = _mob(Vector3(0, 0, -7)); await wait(0.1); was = P.global_position; P.bot = {KEY_S: true}; await wait(0.1); var step := P.step_in(a, 2.0); P.bot = {"x": false}; check("and nobody is dragged forward who walks back", not step)
+	# what they were about to do
+	Enemies.I.clear(); go(60, 330); await wait(0.15); a = _mob(Vector3(0, 0, -3)); await wait(0.1); a.wind = 0.6; a.winding = true; await _swing(["bat"], 0.2); check("a hit breaks off what it was about to do", not a.winding and a.stun > 0.0)
+	Enemies.I.clear(); a = Enemies.I.spawn("thug", P.global_position + Vector3(0, 0, -3), 0.0, 1); a.maxhp = 1e5; a.hp = 1e5; a.stagger(); a.stun = 0.0; a.stagger(); check("an elite only once in a while", a.stun == 0.0)
+	Enemies.I.clear(); a = _mob(Vector3(0, 0, -3)); await wait(0.1); P.brace_t = 0.0; var plain := _took(20.0, 0); await _swing(["bat"], 0.1); var braced := _took(20.0, 0); await wait(0.8); check("for a moment after a hit you take less: %.0f, then %.0f, then %.0f" % [plain, braced, _took(20.0, 0)], is_equal_approx(braced, plain * 0.7) and is_equal_approx(_took(20.0, 0), plain))
+	# what you see of it
+	Enemies.I.clear(); go(60, 330); await wait(0.15); a = _mob(Vector3(0, 0, -3)); await wait(0.1); equip(0, ["bat"]); P._fire(0, Game.powers[0], 0); var held := 0.0; var leant := false; var jarred := 0.0
+	for i in 30: await get_tree().process_frame; held = maxf(held, a.held); leant = leant or a.bent; jarred = maxf(jarred, P.jar.length())
+	check("it stands still for %d ms, bends back, and the camera feels it (%.3f)" % [held * 1000, jarred], held > 0.02 and held < 0.1 and leant and jarred > 0.005); await wait(1.0); check("and all of it goes back to where it was", not a.bent and a.rig.scale.is_equal_approx(a.size0) and P.jar.length() < 0.001)
+	Enemies.I.clear(); await wait(0.1); var aim := (P.aim_point() - P.center()).normalized(); var cam := P.cam.global_basis.z; P.jar = Vector3(0.12, 0.1, 0.0); await get_tree().process_frame; await get_tree().process_frame
+	check("the camera is knocked (%.2f), the aim is not (%.3f)" % [cam.angle_to(P.cam.global_basis.z), aim.angle_to((P.aim_point() - P.center()).normalized())], cam.angle_to(P.cam.global_basis.z) > 0.03 and aim.angle_to((P.aim_point() - P.center()).normalized()) < 0.01); await wait(0.6)
+	# whoever falls
+	Enemies.I.clear(); var marks_ := [0, 0]; var tell := func(big: bool): marks_[int(big)] += 1
+	Game.killmark.connect(tell); a = _mob(Vector3(0, 0, -3), 5.0); await wait(0.1); equip(0, ["bat"]); P._fire(0, Game.powers[0], 0); await wait(0.12); check("the body flies", Feel.I.bodies.size() == 1); await snap(); await wait(1.2); check("and is gone again", Feel.I.bodies.is_empty() and Feel.I.get_child_count() == 0); check("a red cross tells you (%s)" % [marks_], marks_ == [1, 0]); Game.killmark.disconnect(tell)
+	for i in 40: var o := _mob(Vector3(cos(i * 0.4), 0, sin(i * 0.4)) * 3.0, 5.0); Enemies.I.kill(o, P.pid)
+	check("a heap of them does not become a heap of bodies (%d)" % Feel.I.bodies.size(), Feel.I.bodies.size() <= Feel.BODIES); await wait(1.2)
+	Feel.slow(60, 90, 0.05); check("time all but stops", Engine.time_scale < 0.1); var ms := Time.get_ticks_msec(); while Engine.time_scale < 1.0 and Time.get_ticks_msec() - ms < 2000: await get_tree().process_frame
+	check("and is back after %d ms" % (Time.get_ticks_msec() - ms), Engine.time_scale == 1.0 and Time.get_ticks_msec() - ms < 400)
+	Engine.time_scale = 0.5; Feel.slow(60, 90, 0.05); check("but not when somebody else has set the clock", Engine.time_scale == 0.5); Engine.time_scale = 1.0; pinned.clear(); Enemies.I.clear()
+
 func s_melee() -> void:
 	## What every melee module promises.
 	Weather.I.set_all("clear"); Enemies.I.paused = true; P.god = true; Game.perks = []; Game.touch(); go(60, 330); P.yaw = 0.0; P.pitch = 0.0; await wait(0.6)
@@ -1672,7 +1698,7 @@ func s_melee() -> void:
 	P.stamps = 0; P.stamp_t = 0.0; for i in 6: await _swing(["punch", "bat"], 0.1)
 	check("Punch Card: %d stamps" % P.stamps, P.stamps == 10); _lost(a); _lost(b); await _swing(["punch", "bat"]); check("  and %d damage" % (a.maxhp - a.hp), a.maxhp - a.hp >= 50); _lost(a); _lost(b)
 	equip(0, ["grease", "bat"], {"regen": 0}); await wait(0.05); Game.powers[0].mana = 50.0; P._fire(0, Game.powers[0], 0); await _hold(0.1); check("Elbow Grease: 50 - 5 + 8 = %d" % Game.powers[0].mana, absf(Game.powers[0].mana - 53.0) < 0.6)
-	await _swing(["p_guard", "bat"], 0.1); check("Mouthguard: 20 becomes %d" % _took(20.0, 0), is_equal_approx(_took(20.0, 0), 14.0)); P.guard_t = 0.0; _lost(a); _lost(b)
+	await _swing(["p_guard", "bat"], 0.1); P.brace_t = 0.0; check("Mouthguard: 20 becomes %d" % _took(20.0, 0), is_equal_approx(_took(20.0, 0), 14.0)); P.guard_t = 0.0; _lost(a); _lost(b)
 	await _swing(["add_t", "bat", "boom"], 0.4); check("a trigger goes off at everybody it hits (%d, %d)" % [a.maxhp - a.hp, b.maxhp - b.hp], a.maxhp - a.hp >= 120 and b.maxhp - b.hp >= 80); _lost(a); _lost(b); _lost(c); _lost(far)
 	go(60, 330); await _hold(0.4); await _swing(["spark_t", "bat"], 0.5); check("a bolt can swing a bat where it lands (%d)" % (a.maxhp - a.hp), a.maxhp - a.hp >= 38); for e in [a, b, c, far]: _lost(e)
 	h = [999]; for i in 4: await _swing(["axe"]); h[0] = mini(h[0], _lost(a)); a.burn = 0.0      # the least of four, since a lucky one crits as well
