@@ -83,7 +83,7 @@ func _run(r: Rect2) -> void:
 	var g := 54.0; var rows := func(k: int, cell: float) -> int: return ceili(k / float(maxi(int(r.size.x / cell), 1)))      # tiles as big as there is room for all of it
 	while g > 20.0:
 		var need := 30.0 if not p.perks.is_empty() else 0.0; need += rows.call(p.perks.size(), g * 0.8) * g * 0.8
-		for q in p.powers: need += 62.0 + rows.call(maxi(q.slots.size(), 1), g) * g + 12.0
+		for q in p.powers: need += 62.0 + rows.call(maxi(q.slots.size() + BuildUi.gift_tiles(q.pot).size(), 1), g) * g + 12.0
 		if y + need <= r.end.y: break
 		g -= 2.0
 	var per := maxi(int(r.size.x / g), 1); var u := g - 6.0
@@ -92,11 +92,15 @@ func _run(r: Rect2) -> void:
 		if on: tip = {"title": Loc.pot(pot.name), "icon": Icons.pot(pot), "col": rc, "tags": [[Loc.t(Mods.RARITY_NAME[pot.rar]), rc], [Loc.t("Potential"), Kit.VIO]], "text": _pot_text(pot), "at": q}
 		Kit.key(self, q.position + Vector2(-9, 4), "LMB" if i == 0 else "RMB"); Kit.text(self, Vector2(q.end.x + 14, y + 21), Loc.pot(pot.name), 20, rc.lightened(0.15), "head", 0, r.size.x - 80)
 		Kit.stats(self, Vector2(q.end.x + 14, y + 43), BuildUi.attrs(pot, p.powers[i].rech) + [["regen", Kit.num(pot.regen), Color.WHITE], ["speed", "×%.2f" % pot.speed, Color.WHITE]], r.size.x - 80, 15); y += 60.0
-		var sl: Array = p.powers[i].slots
+		var sl: Array = p.powers[i].slots; var gf := BuildUi.gift_tiles(pot); var f := gf.size()
+		for k in f:
+			var t := Rect2(r.position.x + (k % per) * g, y + int(k / float(per)) * g, u, u); var o: bool = t.has_point(mouse); Kit.gift(self, t, gf[k], 1.0 if o else 0.0); if not o: continue
+			var rest: Array = gf[k][2] if gf[k][0] == "" else [gf[k]]; var m := Mods.get_mod(rest[0][0])
+			tip = {"title": Loc.t(m.name) if rest.size() == 1 else Loc.t("Always casts"), "icon": rest[0][0] if rest.size() == 1 else "a_always", "col": Kit.SUN, "tags": [[Loc.t("Always casts"), Kit.SUN]], "text": Loc.t(m.desc) + "\n" + BuildUi.gift_note(rest[0][0]) if rest.size() == 1 else ", ".join(rest.map(func(z): return BuildUi._bonus([Mods.get_mod(z[0]).name, z[1]]))), "at": t}
 		for k in sl.size():
-			var t := Rect2(r.position.x + (k % per) * g, y + int(k / float(per)) * g, u, u); var o: bool = sl[k] != "" and t.has_point(mouse); Kit.tile(self, t, sl[k], 1.0 if o else 0.0); var word: String = p.powers[i].grow.get(Mods.base(sl[k]), Mods.base(sl[k])); if sl[k] != "": Kit.grown(self, t, word)
+			var c := k + f; var t := Rect2(r.position.x + (c % per) * g, y + int(c / float(per)) * g, u, u); var o: bool = sl[k] != "" and t.has_point(mouse); Kit.tile(self, t, sl[k], 1.0 if o else 0.0); var word: String = p.powers[i].grow.get(Mods.base(sl[k]), Mods.base(sl[k])); if sl[k] != "": Kit.grown(self, t, word)
 			if o: var m := Mods.get_mod(word); tip = {"title": Loc.t(m.name), "icon": sl[k], "col": Mods.RARITY_COLOR[m.rar], "tags": [[Loc.t(Mods.RARITY_NAME[m.rar]), Mods.RARITY_COLOR[m.rar]], [Loc.t(Mods.TYPE_NAME[m.type]), Mods.TYPE_COLOR[m.type]]], "text": Loc.t(m.desc) + ("\n" + Loc.f("Built in: {0}", [", ".join(m.own_ids.map(func(z): return Loc.t(Mods.get_mod(z).name)))]) if m.get("own_ids", []) else ""), "at": t}
-		y += rows.call(maxi(sl.size(), 1), g) * g + 14.0
+		y += rows.call(maxi(sl.size() + f, 1), g) * g + 14.0
 	if p.powers.is_empty(): Kit.text(self, Vector2(r.position.x, y + 20), Loc.t("Nothing to see yet."), 16, Kit.DIM, "bold"); y += 34.0
 	if p.perks.is_empty(): return
 	Kit.text(self, Vector2(r.position.x, y + 16), Loc.t("Perks"), 17, Kit.SUN, "head"); y += 28.0; g *= 0.8; per = maxi(int(r.size.x / g), 1); u = g - 5.0

@@ -2171,5 +2171,6 @@
 "The room stays open. Go back to it, and a new run begins with everybody who is there.": "部屋は開いたまま。戻ると、そこにいる全員で新しいランが始まる。",
 "Everybody goes back to the room in {0} s": "{0}秒後に全員が部屋に戻る",
 "A new run begins": "新しいランの始まり",
-"Still room {0}. Everybody starts from nothing.": "部屋は{0}のまま。全員がゼロから始める。"
+"Still room {0}. Everybody starts from nothing.": "部屋は{0}のまま。全員がゼロから始める。",
+"It is part of the potential and cannot be moved.": "ポテンシャルの一部なので、動かせない。"
 }

@@ -58,7 +58,7 @@ Name cards show each friend's health, kills, deaths and coins. Click one while t
 
 ## How building works
 
-Each power is a **potential** (shuffle, casts at once, slots, cast delay, recharge, mana, regen, spread, shot speed, and for some a module they always cast) plus a row of **modules**. The rules:
+Each power is a **potential** (shuffle, casts at once, slots, cast delay, recharge, mana, regen, spread, shot speed, and for some a module they always cast, which is shown locked in front of the row) plus a row of **modules**. The rules:
 
 - The row plays once from left to right, one **group** with every cast, then it recharges and starts over. A group is a shot with the modifiers in front of it and whatever it sets off.
 - A modifier changes every shot to its right in the same cast, and nothing to its left. What has no shot to its right is left out: it costs nothing and does nothing. The one exception is a module, Revolving Door, that lets the row go on from its start.

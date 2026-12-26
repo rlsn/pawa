@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.12
+
+**What a potential always casts**
+- It stands in front of the first slot now, in a gold frame, in the power editor, on the cards of your friends and on the Pawaboard. Point at it to read what the module does.
+- It belongs to the potential: it cannot be moved or taken out, and it takes no slot.
+- Pointing at a modifier there lights up the shots it is for.
+
 ## 0.11.11
 
 **Another random map for every run**
