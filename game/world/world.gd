@@ -65,7 +65,7 @@ func setup(progress := Callable(), made: WorldData = null) -> void:
 	if progress.is_valid(): await progress.call(0.18, "Planting 8,000 trees")
 	_props()
 	if progress.is_valid(): await progress.call(0.22, "Hanging the sun")
-	_atmosphere(); add_child(realms)
+	_atmosphere(); add_child(realms); add_child(Terrace.new())
 	_landmarks()
 
 # ------------------------------------------------------------------ queries
@@ -529,6 +529,7 @@ func _process(dt: float) -> void:
 	RenderingServer.global_shader_parameter_set("cam_pos", cam_pos)
 	dome.position = cam_pos
 	if realms.here > 0: realms.shade(self, dt, top, hor)
+	if Terrace.I: Terrace.I.shade(self, dt)
 	if Game.playing: _air(bi, dt)
 	for s in spinners: s[0].transform.basis = s[3] * Basis(s[1], fmod(gt * s[2], TAU))
 

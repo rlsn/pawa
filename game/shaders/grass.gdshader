@@ -21,6 +21,7 @@ void vertex() {
 	s *= smoothstep(span * 0.5, span * 0.36, dist) * (0.55 + INSTANCE_CUSTOM.z * 0.75) * step(0.3, vnoise(w * 0.12) + INSTANCE_CUSTOM.w * 0.35);
 	s *= smoothstep(1.2, 5.0, length(vec3(w.x, h, w.y) - cam_pos)) * 0.82;
 	s *= step(pit.z + 9.0, distance(w, pit.xy));
+	s *= 1.0 - step(length(w), 127.0) * step(abs(h - 2.4), 0.02);      // nor on marble, see world/terrace.gd
 	float a = INSTANCE_CUSTOM.w * 6.283;
 	vec3 v = VERTEX * s;
 	v.xz = mat2(vec2(cos(a), sin(a)), vec2(-sin(a), cos(a))) * v.xz;

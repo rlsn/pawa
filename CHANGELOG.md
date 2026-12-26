@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0
+
+**The lake**
+- The lake in the middle of the map is deeper than it looks. Whoever has found and beaten all three hidden bosses should go and see.
+- Bring everything you have. And do dress for tea.
+
 ## 0.11.13
 
 **The way into The Deep End**

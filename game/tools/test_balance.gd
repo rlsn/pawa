@@ -59,7 +59,7 @@ func _init() -> void:
 
 	print("bosses")
 	var E := EnemyDB.E; var bad := []
-	for id in B.INFO:
+	for id in B.INFO.keys().filter(func(q): return q != Geo.DAIS.boss):      # she calls nobody
 		if not B.CREW.has(id) or B.CREW[id].size() != B.WAVES.size(): bad.append(id); continue
 		if not B.COUNTER.has(id): bad.append(id + " counter")
 		var sets := {}

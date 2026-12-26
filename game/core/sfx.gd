@@ -16,6 +16,7 @@ var lib := {}
 var flat: Array[Voice] = []; var space: Array[Voice] = []; var alarm: Array[Voice] = []
 var last := {}
 var mus: Array[AudioStreamPlayer] = []      # two decks of [tune, fight layer], then the boss
+var hers: Array[AudioStreamPlayer] = []; var her := [0.0, 0.0, 0.0]; var her_on := false      # LADY CLAUDE has a piece of her own, in three layers: one more with every movement
 var deck := 0; var tune := [-1, -1]; var gain := [0.0, 0.0]; var boss_gain := 0.0; var stay := 0.0
 const TUNES := ["plains", "forest", "snow", "desert", "toxic", "island", "city", "grave", "zen", "lava", "void", "cloud", "cave", "deep"]      # by biome
 var airs := {}; var duck := 0.0
@@ -28,13 +29,14 @@ func _ready() -> void:
 		if AudioServer.get_bus_index(b) < 0: AudioServer.add_bus(); AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
 	if not OS.has_feature("web"):            # browsers play samples directly, without bus effects
 		var lim := AudioEffectHardLimiter.new(); lim.ceiling_db = -0.5; AudioServer.add_bus_effect(0, lim)
-	for f in ["thunder", "swing", "thwack", "clang", "shoot", "heavy", "fire", "ice", "zap", "laser", "magic", "boom", "boom_big", "bounce", "splash", "break", "hit", "crit", "kill", "die", "hurt", "down", "jump", "land", "step", "dash", "blink", "pad", "coin", "pickup", "pickup_rare", "buy", "deny", "drink", "chest", "gacha", "fizzle", "ecast", "wind", "ring", "roar", "horn", "victory", "ui", "slot", "train", "doors", "chime"]:
+	for f in ["thunder", "swing", "thwack", "clang", "shoot", "heavy", "fire", "ice", "zap", "laser", "magic", "boom", "boom_big", "bounce", "splash", "break", "hit", "crit", "kill", "die", "hurt", "down", "jump", "land", "step", "dash", "blink", "pad", "coin", "pickup", "pickup_rare", "buy", "deny", "drink", "chest", "gacha", "fizzle", "ecast", "wind", "ring", "roar", "horn", "victory", "ui", "slot", "train", "doors", "chime", "graze", "lady_shot", "lady_spell", "lady_wipe", "lady_bell", "lady_bloom", "lady_rise", "lady_page", "lady_think", "lady_voice"]:
 		lib[f] = load("res://audio/%s.wav" % f)
 	for i in 14: var p := AudioStreamPlayer.new(); p.bus = "Sfx"; flat.append(_voice(p))
 	for i in 20: space.append(_voice(_placed("Sfx")))
 	for i in 8: alarm.append(_voice(_placed("Alert")))
 	for i in 5: var p := AudioStreamPlayer.new(); p.volume_db = -80.0; p.bus = "Music"; add_child(p); mus.append(p)
 	_stream(mus[4], "mus_boss")
+	for i in 3: var p := AudioStreamPlayer.new(); p.volume_db = -80.0; p.bus = "Music"; add_child(p); hers.append(p)
 	for m in AIRS: airs[m] = [_loop("amb_" + m, "Air"), 0.0]
 	apply_volume()
 
@@ -145,8 +147,17 @@ func _process(dt: float) -> void:
 		gain[d] = move_toward(gain[d], want, dt * 0.55)
 		if gain[d] <= 0.0 and d != deck and mus[d * 2].playing: mus[d * 2].stop(); mus[d * 2 + 1].stop()
 		mus[d * 2].volume_db = linear_to_db(maxf(gain[d] * (0.95 - fight * 0.3) * swell * v, 0.0001)); mus[d * 2 + 1].volume_db = linear_to_db(maxf(gain[d] * fight * 0.8 * v, 0.0001))
-	mus[4].volume_db = linear_to_db(maxf(boss_gain * v, 0.0001))
+	var lady: Lady = Game.boss if Game.playing and Game.boss is Lady else null; _hers(lady, v, dt); mus[4].volume_db = linear_to_db(maxf(boss_gain * v * (0.0 if her_on else 1.0), 0.0001))
 	_airs(dt)
+
+func _hers(l: Lady, v: float, dt: float) -> void:
+	if l and not her_on and ResourceLoader.exists("res://audio/mus_lady.wav"): her_on = true; her = [0.0, 0.0, 0.0]; for i in 3: _stream(hers[i], ["mus_lady", "mus_lady2", "mus_lady3"][i]); hers[i].play()
+	if not her_on: return
+	var still: bool = l == null or l.bow_t >= 0.0; var hush: float = 0.25 if l and l.rest_t > 1.2 else 1.0
+	for i in 3:
+		var want: float = 0.0 if l == null or still and i > 0 else ([0.95, 0.85, 0.85][i] * hush if l.phase > i or i == 1 and l.phase == 1 and l.intro <= 0.0 else 0.0) * (0.5 if i == 1 and l.phase == 1 else 1.0)
+		her[i] = move_toward(her[i], want, dt * (0.35 if still else 0.9)); hers[i].volume_db = linear_to_db(maxf(her[i] * v * 1.15, 0.0001))
+	if l == null and her[0] + her[1] + her[2] <= 0.0: her_on = false; for p in hers: p.stop()
 
 func _bus(b: String, db: float) -> void: AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), db)
 

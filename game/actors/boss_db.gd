@@ -50,6 +50,7 @@ static func roll(rng: RandomNumberGenerator, type: String, tier: int) -> Array:
 	return out
 
 static func bring(rng: RandomNumberGenerator, type: String) -> Array:
+	if type == Geo.DAIS.boss: return [[]]      # she carries no modules
 	## The builds of this summon. Somebody may bring a partner: then the second build is the partner's, and its name is the fourth entry.
 	var lv := Floors.lv(Geo.arena(type).b); var out := roll(rng, type, int(lv * 0.55)); var mate := Floors.partner(type, rng.randi())
 	if mate != "": out[1] = roll(rng, mate, int(lv * 0.55))[0]; out.append(mate)

@@ -85,6 +85,13 @@ static func boss(rng: RandomNumberGenerator, type: String, level: int, sig := tr
 	if rng.randf() < up: out.items.append(core(rng, level + 4.0))
 	return out
 
+static func lady(rng: RandomNumberGenerator, level: int) -> Dictionary:
+	## Nobody gets this far by accident: five modules and two potentials of the best there is, a big heart, and ten times the coins.
+	var out := {"gold": bounty(level) * 10, "items": ["heart4"]}
+	for i in 5: out.items.append(module(rng, "goods", level + 8.0))
+	for i in 2: out.items.append(core(rng, level + 8.0))
+	return out
+
 static func camp(rng: RandomNumberGenerator, level: float, hot: bool, bosses: int) -> Dictionary:
 	## What the last monster of a camp leaves behind. hot: a boss fell near it.
 	var up := rise(level); var out := {"gold": whole(rng, ((30 if hot else 10) + 5 * bosses) * up * Floors.more(Floors.n) * SHARE), "items": []}

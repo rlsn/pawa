@@ -2,7 +2,7 @@
 # Builds the browser version into build/web. Fails if Godot reports an error.
 stop() { tail -20 build/log.txt; exit 1; }
 cd "$(dirname "$0")"; rm -rf build/web; mkdir -p build/web
-[ -f game/audio/mus_deep.wav ] && [ -f game/audio/fight_deep.wav ] && [ -f game/audio/mus_boss.wav ] || node game/tools/make_music.js > /dev/null || exit 1      # composed here, not kept in git
+[ -f game/audio/mus_deep.wav ] && [ -f game/audio/fight_deep.wav ] && [ -f game/audio/mus_boss.wav ] && [ -f game/audio/mus_lady3.wav ] || node game/tools/make_music.js > /dev/null || exit 1      # composed here, not kept in git
 [ -d game/.godot/imported ] || ./gd.sh --headless --import > /dev/null 2>&1
 cp CHANGELOG.md game/data/changelog.md || exit 1      # for the button on the title screen, see ui/changes.gd
 ./gd.sh --headless --export-release Web ../build/web/index.html > build/log.txt 2>&1 || stop
