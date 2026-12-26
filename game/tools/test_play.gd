@@ -238,9 +238,9 @@ func _bag(b: BuildUi, pos: Callable, tap: Callable, pull: Callable) -> void:
 	Game.inv = {"dmg": 90}; Game.pots = []; var d: Dictionary = JSON.parse_string(Game._pack()); check("K5 an older save keeps all it had", int(d.inv.dmg) == 90 and not Game.bag_fits()); Game.ui.open_build(); await wait(0.4); check("K5 and scrolls (%d, %d)" % [b.maxs, n.call("inv")], b.maxs > 10.0)
 	# buying more places
 	Game.inv = {"dmg": 36}; Game.gold = 259; b.undos.clear(); b.scroll = 0.0; Game.touch(); await wait(0.1); check("K6 the place to buy more is in view behind a full bag", b.maxs < 1.0 and n.call("more") == 1); await tap.call(pos.call("more", 0))
-	check("K6 six more for 100 coins", Game.bag_size() == 42 and Game.bag_fits(6) and not Game.bag_fits(7) and Game.gold == 159 and Game.pocket_price() == 160); await tap.call(pos.call("more", 0)); check("K6 the next ones cost more, and nothing happens without the coins", Game.bag_size() == 42 and Game.gold == 159)
+	check("K6 four more for 100 coins", Game.bag_size() == 40 and Game.bag_fits(4) and not Game.bag_fits(5) and Game.gold == 159 and Game.pocket_price() == 160); await tap.call(pos.call("more", 0)); check("K6 the next ones cost more, and nothing happens without the coins", Game.bag_size() == 40 and Game.gold == 159)
 	d = JSON.parse_string(Game._pack()); check("K6 it is kept", int(d.pockets) == 1); b.filter = 0; await wait(0.1); check("K6 not under a filter", n.call("more") == 0); b.filter = -1
-	Game.pockets = 60; Game.touch(); await wait(0.1); check("K6 there is no end to it (%d places)" % Game.bag_size(), Game.bag_size() == 396 and b.maxs > 10.0 and Game.pocket_price() == 3700); Game.pockets = 0
+	Game.pockets = 60; Game.touch(); await wait(0.1); check("K6 there is no end to it (%d places)" % Game.bag_size(), Game.bag_size() == 276 and b.maxs > 10.0 and Game.pocket_price() == 3700); Game.pockets = 0
 	Game.inv = had[0]; Game.pots = had[1]; p.set_slots(had[2]); b.undos.clear(); Game.gold = 0; Game.touch(); await wait(0.1)
 
 func s_session() -> void:
@@ -274,7 +274,7 @@ func s_session() -> void:
 	await wait(0.3); check("W4 beating the camp makes its chest free", poi._cost(box) == 0)
 	# keys
 	Game.rebind("jump", KEY_F); check("U4 taking a used key swaps the two", Game.key("jump") == KEY_F and Game.key("use") == KEY_SPACE); var e := InputEventKey.new(); e.physical_keycode = KEY_F; check("U4 the new key does the new thing", Game.act_of(e) == "jump")
-	Game.pockets = 3; Game.save(); Game.settings.keys = {}; Game.pockets = 0; Game.load_save(); check("K6 the bag is as large as before after a restart", Game.bag_size() == 54); Game.pockets = 0; check("U4 keys survive a restart", Game.key("jump") == KEY_F); Game.settings.keys = {}; _fresh(); Game.save()
+	Game.pockets = 3; Game.save(); Game.settings.keys = {}; Game.pockets = 0; Game.load_save(); check("K6 the bag is as large as before after a restart", Game.bag_size() == 48); Game.pockets = 0; check("U4 keys survive a restart", Game.key("jump") == KEY_F); Game.settings.keys = {}; _fresh(); Game.save()
 
 # ------------------------------------------------------------------ getting around
 func ride(from: Vector3, to: Vector3, high: float) -> bool:      # stand on a pad and fly to a place: hold forward, or wait until you are above it

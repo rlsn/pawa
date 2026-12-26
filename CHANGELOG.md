@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.2
+
+**Smaller steps for the bag**
+- The + in your bag adds four places instead of six. The price is the same: 100 coins the first time, and 60 more every time after that.
+- This also counts for places you already bought. If your bag holds more than fits now, you keep it all, but nothing new goes in until there is room.
+
 ## 0.11.1
 
 **No more healing by itself**

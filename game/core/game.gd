@@ -585,7 +585,7 @@ func remove_mod(id: String) -> bool:
 ## The bag has one place for everything in it: a second copy takes a second place, and spare potentials lie between the modules.
 ## There is no end to how large it can get, but like a heart every step is dearer than the one before.
 const BAG := 36                # to begin with
-const POCKET := 6              # and how many places you buy at a time
+const POCKET := 4              # and how many places you buy at a time
 func bag_size() -> int: return BAG + pockets * POCKET
 func pocket_price() -> int: return Asc.cost(100 + 60 * pockets)
 func buy_pocket() -> bool:
