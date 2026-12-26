@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.7
+
+**Opening a room on a random map**
+- The first room on a random map after loading the page often did not open: the map was built, and then you were back at the title. The game was busy drawing the new map for the first time, and the server gave up waiting. It now draws first and connects after that.
+- The loading screen stays until you are in the room.
+- The first random map of a visit takes less time to appear.
+
+**Title screen**
+- "Play solo" is gone. "New game" does the same and lets you choose the difficulty and the map.
+
 ## 0.11.6
 
 **Every boss fights its own way**
