@@ -453,7 +453,7 @@ func _wave_sign(S: Vector2) -> void:
 	var w: Dictionary = Waves.I.s; var life := 3.6; if sign_t > life or w.is_empty(): return
 	var a := smoothstep(0.0, 0.25, sign_t) * smoothstep(life, life - 0.5, sign_t); var col: Color = Geo.BIOME_COLOR[w.b]; var place := Loc.t(Geo.BIOME_NAME[w.b])
 	var t := Loc.t("Take a break") if w.ph == "rest" else Loc.f("Wave {0}", [Floors.wave]); var s := Loc.t(Geo.BOSS_NAME[w.boss]) if w.boss != "" else ("  ·  ".join(w.cast.map(func(k): return Loc.t(EnemyDB.E[k].n))) if w.ph != "rest" else Loc.f("Shops are open. Wave {0} is next", [Floors.wave]))
-	var wd := maxf(maxf(Kit.width(t, 46, "head"), Kit.width(s, 17, "bold")) + 110.0, 380.0); var r := Rect2(S.x * 0.5 - wd * 0.5, 96.0 - (1.0 - smoothstep(0.0, 0.3, sign_t)) * 40.0, wd, 118)
+	var wd := maxf(maxf(Kit.width(t, 46, "head"), Kit.width(s, 17, "bold")) + 110.0, 380.0); var r := Rect2(S.x * 0.5 - wd * 0.5, (112.0 if w.ph == "rest" and not Game.puppets.is_empty() else 96.0) - (1.0 - smoothstep(0.0, 0.3, sign_t)) * 40.0, wd, 118)
 	Kit.box(self, Rect2(r.position + Vector2(0, 5), r.size), Kit.q(Color(Kit.INK, 0.6 * a)), Color(0, 0, 0, 0), 0, 10); Kit.box(self, r, Kit.q(Color(1, 1, 1, a)), Color(0, 0, 0, 0), 0, 10)
 	Kit.text(self, Vector2(S.x * 0.5, r.position.y + 48), t, 46, Color(Kit.INK, a), "head", 1)
 	draw_rect(Rect2(r.position + Vector2(0, 62), Vector2(wd, 14)), Color(col, a)); var lw := Kit.width(place, 17, "bold") + 30.0; Kit.box(self, Rect2(S.x * 0.5 - lw * 0.5, r.position.y + 55, lw, 28), Kit.q(Color(Kit.INK, a)), Color(0, 0, 0, 0), 0, 14); Kit.text(self, Vector2(S.x * 0.5, r.position.y + 75), place, 17, Color(1, 1, 1, a), "bold", 1)
@@ -465,13 +465,22 @@ func _wave_bar(S: Vector2) -> void:
 	var sec := maxi(ceili(w.t), 0); var n := Waves.I.remaining(); var t := Loc.f("Wave {0}", [Floors.wave]); var u := ""; var f := 0.0; var col: Color = Kit.HOT
 	match w.ph:
 		"rest":
-			var k: int = Game.players().size(); u = Loc.f("starts in {0} s", [sec]); f = w.t / Waves.REST; col = Kit.MINT
-			if k > 1: u += "   " + Loc.f("{0} of {1} ready", [w.ready.size(), k])
+			var pl := Game.players(); var k: int = pl.reduce(func(a, p): return a + int(w.ready.has(p.pid)), 0); u = Loc.f("{0}/{1} ready", [k, pl.size()]) if pl.size() > 1 else Loc.t("starts when you are ready"); f = float(k) / pl.size(); col = Kit.MINT; _who_is_ready(S, pl)
 		"break": u = Loc.f("Cleared. The next one starts in {0} s", [sec]) if w.boss == "" else Loc.f("Cleared. To the shops in {0} s", [sec]); f = w.t / (Waves.PAUSE if w.boss == "" else Waves.AFTER); col = Kit.MINT
 		_: u = Loc.f("{0} to go", [n]); f = float(n) / maxf(w.all, 1.0)
 	var tw := Kit.width(t, 24, "head"); var uw := Kit.width(u, 17, "bold"); var wd := maxf(tw + uw + 62.0, 300.0); var o := Vector2(S.x * 0.5 - wd * 0.5, 20)
 	Kit.box(self, Rect2(o, Vector2(wd, 46)), Color(Kit.INK, 0.78), Color(0, 0, 0, 0), 0, 14); Kit.text(self, o + Vector2(22, 29), t, 24, Color.WHITE, "head"); Kit.text(self, o + Vector2(wd - 22, 27), u, 17, col.lightened(0.35), "bold", 2)
 	Kit.box(self, Rect2(o + Vector2(20, 36), Vector2(wd - 40, 4)), Color(1, 1, 1, 0.16), Color(0, 0, 0, 0), 0, 2); if f > 0.01: Kit.box(self, Rect2(o + Vector2(20, 36), Vector2((wd - 40) * minf(f, 1.0), 4)), col, Color(0, 0, 0, 0), 0, 2)
+
+func _who_is_ready(S: Vector2, pl: Array) -> void:
+	## Everybody in the room, and whether they are done shopping. The wave waits for all of them.
+	if pl.size() < 2: return
+	var l := pl.map(func(p): return [Game.name_of(p.pid), Waves.I.s.ready.has(p.pid)]); var ws := l.map(func(q): return minf(Kit.width(q[0], 16, "bold"), 130.0) + 44.0); var x: float = S.x * 0.5 - (ws.reduce(func(a, b): return a + b, 0.0) + 6.0 * (l.size() - 1)) * 0.5
+	for i in l.size():
+		var on: bool = l[i][1]; Kit.box(self, Rect2(x, 72, ws[i], 28), Kit.MINT if on else Color(Kit.INK, 0.78), Color(0, 0, 0, 0), 0, 14); var c := Vector2(x + 17, 86)
+		if on: Kit.tick(self, c, 0.9)
+		else: draw_arc(c, 6.0, 0.0, TAU, 20, Color(1, 1, 1, 0.5), 2.0, true)
+		Kit.text(self, Vector2(x + 30, 92), l[i][0], 16, Kit.INK if on else Color.WHITE, "bold", 0, 130); x += ws[i] + 6.0
 
 func _last_few(cam: Camera3D, S: Vector2) -> void:
 	## Nobody should have to look for the last monsters of a wave.
@@ -520,7 +529,7 @@ func _banner(S: Vector2) -> void:
 
 func _prompt(S: Vector2, p: Player) -> void:
 	var nr: Dictionary = Game.poi.near
-	if nr.is_empty() and Waves.I.resting() and not Waves.I.s.ready.has(Net.my_id): nr = {"text": Loc.f("I am ready for wave {0}", [Floors.wave])}
+	if nr.is_empty() and Waves.I.resting(): nr = {"text": Loc.t("Wait, I am not ready yet") if Waves.I.s.ready.has(Net.my_id) else Loc.f("I am ready for wave {0}", [Floors.wave])}
 	if nr.is_empty() or p.down: near_t = 0.0; near_key = ""; return
 	if nr.text != near_key: near_key = nr.text; near_t = 0.0
 	near_t += get_process_delta_time(); var a := smoothstep(0.0, 0.1, near_t)

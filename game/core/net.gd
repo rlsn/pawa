@@ -44,7 +44,7 @@ var _key := "%08x%08x" % [randi(), randi()]     # tells the server that a return
 var _seen := 0
 # only the host may say these: a host that slept through being replaced must not talk over the new one
 # "world" is not among them: a host that slept while you came in has been replaced by the time it speaks, see Game._host
-const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "tele", "line", "ring", "ezone", "edot", "bitten", "espeak", "emend", "eblink", "bact", "espl", "camp", "opened", "taken", "sold", "stock", "nodeal", "wsync", "weather", "wx", "wave", "fell", "lives", "again"]
+const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "tele", "line", "ring", "ezone", "edot", "bitten", "espeak", "emend", "eblink", "bact", "espl", "camp", "opened", "taken", "sold", "stock", "nodeal", "wsync", "weather", "wx", "wave", "fell", "lives", "again", "renew"]
 
 var held := false              # somebody is still building the world: what the others say waits in line
 
@@ -117,7 +117,11 @@ func forget() -> void: last = {}; tries = -1; by_hand = false
 
 func tell(bosses: Array) -> void:
 	## For the room list. Only the host is listened to.
-	if ws and online and is_host: asc = Game.asc; last["asc"] = asc; ws.send_text(JSON.stringify({"t": "info", "bosses": bosses, "asc": asc, "wave": Floors.wave}))
+	if ws and online and is_host: asc = Game.asc; last["asc"] = asc; ws.send_text(JSON.stringify({"t": "info", "bosses": bosses, "asc": asc, "wave": Floors.wave, "world": world}))
+
+func move_on(id: String, level: int) -> void:
+	## The room plays another world now, see Game.go_back.
+	if online: world = id; asc = level; last["world"] = id; last["asc"] = level
 
 func ping() -> void:      # answers with ponged
 	if ws and online: _ping_t = 2.0; ws.send_text(JSON.stringify({"t": "ping", "c": Time.get_ticks_msec()}))

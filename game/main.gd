@@ -9,7 +9,7 @@ const ROOF := Vector3(553, 0, 277)
 func _ready() -> void:
 	args = OS.get_cmdline_user_args()
 	ui = Ui.new(); add_child(ui)
-	ui.on_start = start; ui.on_quit = to_title; ui.on_color = _restyle
+	ui.on_start = start; ui.on_quit = to_title; ui.on_renew = renew; ui.on_color = _restyle
 	await ui.progress(0.05, "Unrolling the terrain")
 	var w := World.new(); add_child(w)
 	await w.setup(ui.progress)
@@ -114,15 +114,26 @@ func _begin() -> void:
 
 func to_title() -> void:
 	if Game.playing:
-		Game.poi.halt(); Game.drops.bank(); Game.save(); Net.leave(); Net.forget(); Game.playing = false
-		var p := Game.player
-		Game.player = null; Game.end_session(); p.queue_free()       # nothing from this run may reach the next one
-		Combat.I.clear(); Game.drops.clear(); Enemies.I.clear(); _dummies()
+		Game.poi.halt(); Game.drops.bank(); Game.save(); Net.leave(); Net.forget(); _end()
 	if Game.world == "": Game.reset_profile()      # that run is over
 	var back := Game.practice; Game.leave_practice(); Enemies.I.paused = true
 	hero.visible = true; World.I.tod = 0.68
 	tcam.make_current(); ui.show_title()
 	if back: ui.open_museum()
+
+func _end() -> void:
+	## Nothing from this run may reach the next one.
+	var p := Game.player; Game.playing = false; Game.player = null; Game.end_session(); p.queue_free()
+	Combat.I.clear(); Game.drops.clear(); Enemies.I.clear(); _dummies()
+
+func renew(id: String) -> void:
+	## A new run in the same room: the same people on the same map, and everybody starts from nothing. The host's world follows, as for somebody who joins.
+	var known := [Game.peer_builds, Game.peer_perks, Game.peer_powers, Game.peer_score].map(func(d): return d.duplicate())
+	Game.poi.halt(); Game.save(); ui.over.visible = false; _end()
+	Game.enter_room_world(id); _begin(); Game.enter_room()
+	Game.peer_builds = known[0]; Game.peer_perks = known[1]; Game.peer_powers = known[2]; Game.peer_score = known[3]      # nobody says it again just because we begin anew
+	if Net.is_host: for q in Net.peers: Game._send_world(q, true)
+	Game.toast(Loc.t("A new run begins"), Kit.MINT, "door", Loc.f("Still room {0}. Everybody starts from nothing.", [Net.room]))
 
 var _st := 0.0
 func _process(dt: float) -> void:

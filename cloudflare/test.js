@@ -13,8 +13,8 @@ const until = async f => { for (let i = 0; i < 500 && !f(); i++) await wait(50);
   await until(() => a.bin.length === 2 && c.bin.length === 2);
   assert.deepEqual([...a.bin[0]], [2, 9, 9], 'broadcast carries sender'); assert.deepEqual([...a.bin[1]], [2, 7], 'direct'); assert.equal(c.bin.length, 2); assert.equal(c.bin.find(x => x.length > 9).length, 200000); assert.equal(b.bin.length, 0, 'no leaks to others');
   if (!S) {      // the lift. Not on a live server, which may still be the version before
-    b.send(JSON.stringify({ t: 'info', bosses: [], asc: 10 })); await wait(300); const d = await mk(a.room, 'Di'); assert.equal(d.log[0].asc, 0, 'only the host takes the lift'); d.close(); a.send(JSON.stringify({ t: 'info', bosses: [], asc: 10, wave: 26 })); await wait(300);
-    const e = await mk(a.room, 'Ed'); assert.equal(e.log[0].asc, 10, 'whoever comes later is told'); e.close(); await until(() => a.log.filter(m => m.t === 'out').length === 2);
+    b.send(JSON.stringify({ t: 'info', bosses: [], asc: 10 })); await wait(300); const d = await mk(a.room, 'Di'); assert.equal(d.log[0].asc, 0, 'only the host takes the lift'); d.close(); a.send(JSON.stringify({ t: 'info', bosses: [], asc: 10, wave: 26, world: 'fedcba9876543210' })); await wait(300);
+    const e = await mk(a.room, 'Ed'); assert.equal(e.log[0].asc, 10, 'whoever comes later is told'); assert.equal(e.log[0].world, 'fedcba9876543210', 'also which world it is now'); e.close(); await until(() => a.log.filter(m => m.t === 'out').length === 2);
   }
   const bad = await mk('ZZZZ', 'x'); assert.match(bad.log[0].msg, /does not exist/);
   const iv = setInterval(() => b.send(new Uint8Array([0, 1])), 100); await wait(5000); await until(() => b.log.some(m => m.t === 'host')); clearInterval(iv);

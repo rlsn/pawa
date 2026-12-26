@@ -1767,8 +1767,6 @@
 "Wave {0}": "第 {0} 波",
 "Take a break": "休整",
 "Shops are open. Wave {0} is next": "商店营业中，下一波是第 {0} 波",
-"starts in {0} s": "{0} 秒后开始",
-"{0} of {1} ready": "{0}/{1} 人已准备",
 "Cleared. The next one starts in {0} s": "已清空，{0} 秒后下一波",
 "Cleared. To the shops in {0} s": "已击败，{0} 秒后去商店",
 "I am ready for wave {0}": "准备好了，开始第 {0} 波",
@@ -2163,5 +2161,13 @@
 "Every cast uses up a charge, copies of it do not. Beating a boss brings all of them back.": "每次施放消耗一次，复制出来的不消耗。打败一个首领就会全部回满。",
 "No charges left": "次数用完了",
 "Charges": "次数",
-"No charges left. Beating a boss brings them back.": "次数用完了。打败一个首领就会回满。"
+"No charges left. Beating a boss brings them back.": "次数用完了。打败一个首领就会回满。",
+"starts when you are ready": "准备好了就开始",
+"{0}/{1} ready": "{0}/{1} 人已准备",
+"Wait, I am not ready yet": "等等，我还没准备好",
+"Back to the room": "回到房间",
+"The room stays open. Go back to it, and a new run begins with everybody who is there.": "房间还开着。回到房间，就和里面的所有人开始新的一局。",
+"Everybody goes back to the room in {0} s": "{0} 秒后所有人回到房间",
+"A new run begins": "新的一局开始了",
+"Still room {0}. Everybody starts from nothing.": "还是房间 {0}。所有人从零开始。"
 }

@@ -123,13 +123,18 @@ func _ready() -> void:
 	Net.on("fell", func(f, a): if (f == Net.host_id and _heard or f == Net.my_id) and not adrift: fall(int(a[0]), a[1]))
 	Net.on("again", func(f, _a): if (f == Net.host_id or f == Net.my_id) and playing and player.down: player.respawn())
 	Net.on("lives", func(f, a): if (f == Net.host_id or f == Net.my_id) and not adrift and playing and not practice and world != "" and not a.is_empty(): hear_run(a[0]); save())
+	Net.on("back", func(f, _a):
+		if not ended or not playing or backs.has(f): return
+		if backs.is_empty(): back_t = BACK
+		backs[f] = true)
+	Net.on("renew", func(f, a): if (f == Net.host_id or f == Net.my_id) and playing and not practice and not adrift and _next_run(a): _renew(a))
 	Net.on("cheat", func(_f, _a): if Net.is_host and playing and not run.get("cheat", false): var r := Board.shared(); r.cheat = true; r.ok = false; Net.cast_all("lives", [r]))
 	Net.on("take", _on_take); Net.on("taken", _on_taken)
 	Net.on("toastx", func(_f, a): toast(Loc.f(a[0], a.slice(1)), Color("ff6fc8")))      # sent as keys, read in your own language
 	Net.on("look", _on_look)
 	Net.on("build", _on_build); Net.on("score", _on_score)
 	Net.on("prop", func(_f, a): World.I.break_prop(a[0], a[1], a[2], a[3], a[4]))
-	Net.on("mark", _on_mark); Net.on("world", func(f, a): if f != Net.my_id and _sane(a) and (f == _host or not Net.is_host and f == Net.host_id and a[0].has("ids")): _host = -1; _wait = false; adrift = false; _on_world(f, a)); Net.on("wsync", func(_f, a): if not Net.is_host: _apply_state(a[0]))
+	Net.on("mark", _on_mark); Net.on("world", _hear_world); Net.on("wsync", func(_f, a): if not Net.is_host: _apply_state(a[0]))
 	Net.on("ps", func(f, a): if puppets.has(f): puppets[f]._ps(a[0]))
 	Net.on("pcast", func(f, a): if puppets.has(f): puppets[f]._cast(a))
 	Net.on("pdown", func(f, _a): if puppets.has(f): event(Loc.f("{0} is down! Hold {1} to help", [name_of(f), key_name("use")]), Color("ff7a7a")); Fx.boom(puppets[f].center(), 3.0, 0, Color("ff7a7a")))
@@ -216,7 +221,7 @@ func erase_world(id: String) -> void:
 
 func _state(saving := false) -> Dictionary:
 	## What everybody shares. Every clock is different, so times are ages. A save also has whatever lies around.
-	var d := {"wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "over": world == "", "tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": {}, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}
+	var d := {"room": [Net.world, asc], "wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "over": world == "", "tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": {}, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}
 	for id in poi.opened: d.opened[id] = World.I.gt - poi.opened[id]
 	if saving: d.map = _stamp(); d.items = drops.items.map(func(o): return [o.p, o.it, o.id])
 	return d
@@ -232,6 +237,7 @@ func begin_world() -> void:
 	swap = ""; bosses_down = my_bosses.duplicate(); Waves.I.forget(); if world == "": world = Worlds.new_id()
 	if moved != "": toast(Loc.t("Your build is in the endless waves now") if moved == "floors" else Loc.t("This run goes on at Ascension 9"), Color("ffd23f"), "skull", Loc.t("The floors above the map are gone. You start where the monsters are as strong as they were there.") if moved == "floors" else Loc.t("Ascension 10 is the endless waves now. Take the lift at the end to get there.")); moved = ""
 	if _told_tab != "": toast(_told_tab, Color("ff8a9a"), "door")      # said on the title, where it is easily missed
+	ended = false; backs.clear(); room_run = Net.world if Net.online else ""
 	_host = -1; adrift = false; _wait = Net.online and not Net.is_host; _heard = not _wait; _lost = 0.0; _hope = false
 	if _wait: _host = Net.host_id      # they will tell
 	else: _restore(); _waves()
@@ -670,7 +676,27 @@ func fall(w: int, r) -> void:
 	jot("over", [w]); owed = 0; var card := Board.card(); var gone := world
 	if Floors.endless(): Board.I.fallen(w, card); Net.send_all("card", [card])
 	ui.show_fallen(w)
-	world = ""; worlds.erase(gone); save_me()      # from here on nothing is written any more
+	world = ""; worlds.erase(gone); save_me(); ended = true; backs.clear()      # from here on nothing is written any more
+
+# ------------------------------------------------------------------ and on to the next
+## A room outlives its runs. Whoever has seen enough of the end wants to go back to it, and when all do, or BACK seconds after the first one,
+## the host begins a new world there: another id on the same map, with the same people, at the same level.
+const BACK := 10.0
+var ended := false             # the run is over, and we are looking at how it went
+var backs := {}                # peer id -> true: who wants to go on
+var back_t := 0.0
+var room_run := ""             # the world of the room when we came into it, to notice that it has another one now
+
+func go_back() -> void: if ended and Net.online: Net.cast_all("back", [])
+func _return(dt: float) -> void:
+	if backs.is_empty() or not Net.online: return
+	back_t -= dt
+	if Net.is_host and (back_t <= 0.0 or backs.has(Net.my_id) and Net.peers.keys().all(func(id): return backs.has(id))): Net.cast_all("renew", [Worlds.on_map(Geo.map, OS.get_entropy(4)) if Geo.map else Worlds.new_id(), asc])
+
+static func _next_run(a) -> bool:
+	## [world, level]: something we can go on in without leaving, because it is on this map.
+	return a is Array and a.size() == 2 and a[0] is String and a[0].length() in range(8, 25) and a[0].is_valid_filename() and Worlds.map_of(a[0]) == Geo.map and a[1] is int and a[1] >= 0 and a[1] <= Asc.TOP
+func _renew(a: Array) -> void: Net.move_on(a[0], a[1]); ui.on_renew.call(a[0])
 
 func toggle_lives() -> void:
 	## -immortal: the run does not end any more. It is no run for the Pawaboard from then on, not even after turning it off again.
@@ -928,7 +954,7 @@ func _peer_out(id: int) -> void:
 	if puppets.has(id):
 		if Net.online: event(Loc.f("{0} left", [puppets[id].pname]), Color("c9d1e0"))
 		puppets[id].queue_free(); puppets.erase(id)
-	for d in [peer_builds, peer_perks, peer_powers, peer_score]: d.erase(id)
+	for d in [peer_builds, peer_perks, peer_powers, peer_score, backs]: d.erase(id)
 
 func _add_puppet(id: int) -> void:
 	if puppets.has(id) or not Net.peers.has(id): return
@@ -952,7 +978,7 @@ func enter_room() -> void:
 	for id in puppets.keys(): puppets[id].queue_free()
 	puppets.clear(); for d in [peer_builds, peer_perks, peer_powers, peer_score]: d.clear()
 	for id in Net.peers: _add_puppet(id)
-	_renumber(); _ran_world = Net.is_host
+	_renumber(); _ran_world = Net.is_host; if room_run == "": room_run = Net.world      # we came with a run of our own
 	if not Net.is_host: _old_world()
 	Net.send_all("build", my_build()); Net.send_all("score", _my_score()); send_look(0); Net.tell(bosses_down.keys())
 
@@ -968,6 +994,11 @@ func _on_look(f: int, a: Array) -> void:
 	if puppets.has(f): puppets[f].restyle(c, l)
 
 var _greeted := ""              # the room whose welcome we have already read
+func _hear_world(f: int, a: Array) -> void:
+	if f == Net.my_id or not _sane(a) or not (f == _host or not Net.is_host and f == Net.host_id and a[0].has("ids")): return
+	var r = a[0].get("room"); if playing and not Net.is_host and _next_run(r) and r[0] != room_run: _renew(r)      # they went on to another run while our line was dead, or before the server knew
+	_host = -1; _wait = false; adrift = false; _on_world(f, a)
+
 static func _sane(a: Array) -> bool:
 	if a.is_empty() or not a[0] is Dictionary or not a[0].get("tod") is float or not is_finite(a[0].tod): return false
 	for k in ["bosses", "sigs", "opened", "shops"]: if not a[0].get(k) is Dictionary: return false
@@ -1021,6 +1052,7 @@ func _tabs(dt: float) -> void:
 func _process(dt: float) -> void:
 	if OS.has_feature("web"): _tabs(dt)
 	if not playing or player == null: return
+	if ended: _return(dt)
 	stats.time += dt; _beat -= dt; fog.step(dt); last_stand(dt)
 	if _beat <= 0.0: _beat = 60.0; Count.say("beat", {"m": "practice" if practice else ("coop" if Net.online else "solo")})
 	if practice: _measure(dt); player.god = immortal

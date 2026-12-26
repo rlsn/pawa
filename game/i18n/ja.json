@@ -1767,8 +1767,6 @@
 "Wave {0}": "ウェーブ{0}",
 "Take a break": "ひと休み",
 "Shops are open. Wave {0} is next": "ショップ営業中。次はウェーブ{0}",
-"starts in {0} s": "{0}秒後に開始",
-"{0} of {1} ready": "{0}/{1}人が準備完了",
 "Cleared. The next one starts in {0} s": "クリア。{0}秒後に次のウェーブ",
 "Cleared. To the shops in {0} s": "クリア。{0}秒後にショップへ",
 "I am ready for wave {0}": "準備完了、ウェーブ{0}へ",
@@ -2163,5 +2161,13 @@
 "Every cast uses up a charge, copies of it do not. Beating a boss brings all of them back.": "発動するたびに1回分減るが、コピーでは減らない。ボスを倒すとすべて戻る。",
 "No charges left": "使用回数が残っていない",
 "Charges": "使用回数",
-"No charges left. Beating a boss brings them back.": "使用回数が残っていない。ボスを倒すと元に戻る。"
+"No charges left. Beating a boss brings them back.": "使用回数が残っていない。ボスを倒すと元に戻る。",
+"starts when you are ready": "準備ができたら開始",
+"{0}/{1} ready": "{0}/{1}人が準備完了",
+"Wait, I am not ready yet": "待って、まだ準備中",
+"Back to the room": "部屋に戻る",
+"The room stays open. Go back to it, and a new run begins with everybody who is there.": "部屋は開いたまま。戻ると、そこにいる全員で新しいランが始まる。",
+"Everybody goes back to the room in {0} s": "{0}秒後に全員が部屋に戻る",
+"A new run begins": "新しいランの始まり",
+"Still room {0}. Everybody starts from nothing.": "部屋は{0}のまま。全員がゼロから始める。"
 }

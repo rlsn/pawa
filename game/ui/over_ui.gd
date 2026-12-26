@@ -125,7 +125,7 @@ func _lift(S: Vector2) -> void:
 func _fallen(S: Vector2) -> void:
 	## One life, and that was it. How far it went, and where that is on the Pawaboard if it was in the endless waves.
 	if fell_at == 0: _fallen_map(S); return
-	var c := S * 0.5; var b := Board.I; var st: Dictionary = Game.stats; var e := rise(0.1, 2.0); var solo := not Net.online
+	var c := S * 0.5; var b := Board.I; var st: Dictionary = Game.stats; var e := rise(0.1, 2.0)
 	Kit.text(self, Vector2(c.x, c.y - (232 if fell_by == "" else 276)), Loc.t("The run is over"), 40, Kit.HOT, "head", 1, S.x - 120, 8)
 	Kit.text(self, Vector2(c.x, c.y - 240), fell_by, 22, Color.WHITE, "bold", 1, S.x - 120, 5)
 	Kit.text(self, Vector2(c.x, c.y - 120 + (1.0 - e) * 40.0), Loc.f("Wave {0}", [fell_at]), 104, Color(Kit.SUN, e), "head", 1, S.x - 120, 12)
@@ -136,8 +136,7 @@ func _fallen(S: Vector2) -> void:
 	var say: String = {"sending": Loc.t("Sending your run to the Pawaboard..."), "done": Loc.f("Number {0} on the Pawaboard", [b.rank]) if b.rank > 0 else Loc.t("Not far enough for the Pawaboard this time"), "off": Loc.t("Your runs stay off the Pawaboard, as you chose in the settings."),
 		"cheat": Loc.t("This run had unlimited lives, so it does not count."), "old": Loc.t("This run began before there was one life, so it does not count."), "none": Loc.t("The Pawaboard could not be reached during this run, so it does not count."), "later": Loc.t("The Pawaboard cannot be reached. Your run is sent the next time you see the title."), "no": Loc.t("The Pawaboard did not accept this run.")}.get(b.state, "")
 	Kit.text(self, r.get_center() + Vector2(4, 9 if won else 7), say, 26 if won else 18, Kit.SUN if won else Color.WHITE, "head" if won else "bold", 1, r.size.x - 50)
-	var l := [["fback", Loc.t("Back to the title"), Color("8f8aa8"), func(): Game.ui.on_quit.call()], ["fboard", Loc.t("Pawaboard"), Kit.VIO, func(): var id := Board.id_of(str(b.last.get("run", {}).get("tok", ""))) if won else ""; Game.ui.on_quit.call(); Game.ui.open_board(id)]]
-	if solo: l.append(["fagain", Loc.t("Start over"), Kit.SUN, _again])
+	var l := [["fback", Loc.t("Back to the title"), Color("8f8aa8"), func(): Game.ui.on_quit.call()], ["fboard", Loc.t("Pawaboard"), Kit.VIO, func(): _to_board(Board.id_of(str(b.last.get("run", {}).get("tok", ""))) if won else "")], _onward()]
 	_ways(S, l, c.y + 146)
 
 func _fallen_map(S: Vector2) -> void:
@@ -147,14 +146,24 @@ func _fallen_map(S: Vector2) -> void:
 	Kit.text(self, Vector2(c.x, c.y - 72), Loc.f("{0} of {1} world bosses down", [Game.tier(), Geo.ARENAS.size()]) + ("   " + Loc.f("Ascension {0}", [Game.asc]) if Game.asc > 0 else ""), 22, Kit.SUN, "bold", 1, S.x - 120, 4)
 	var cols := [["Monsters defeated", str(int(st.kills))], ["Minutes played", str(int(st.time / 60.0))], ["Biggest hit", Kit.num(st.best)]]
 	for i in 3: var x := c.x + (i - 1.0) * 250.0; Kit.text(self, Vector2(x, c.y + 14), cols[i][1], 46, Color.WHITE, "num", 1, 230, 6); Kit.text(self, Vector2(x, c.y + 42), Loc.t(cols[i][0]), 16, Kit.DIM, "bold", 1, 230)
-	var l := [["fback", Loc.t("Back to the title"), Color("8f8aa8"), func(): Game.ui.on_quit.call()]]
-	if not Net.online: l.append(["fagain", Loc.t("Start over"), Kit.SUN, _again])
+	var l := [["fback", Loc.t("Back to the title"), Color("8f8aa8"), func(): Game.ui.on_quit.call()], _onward()]
 	_ways(S, l, c.y + 92)
 
 func _ways(S: Vector2, l: Array, y: float) -> void:
 	## Where to go from here: [id, text, colour, what it does].
 	var c := S * 0.5; var w := minf(270.0, (S.x - 60.0) / l.size() - 16.0); for i in l.size(): big(l[i][0], Rect2(c.x + (i - (l.size() - 1) * 0.5) * (w + 16) - w * 0.5, y, w, 58), l[i][1], func(): if age > 1.0: l[i][3].call(), l[i][2])      # nobody shoots a button away by accident
 	Kit.text(self, Vector2(c.x, y + 92), Loc.t("The save of this run is gone. Your other worlds are untouched."), 16, Kit.DIM, "bold", 1, S.x - 80, 4)
+	if Net.online: Kit.text(self, Vector2(c.x, y + 120), Loc.t("The room stays open. Go back to it, and a new run begins with everybody who is there.") if Game.backs.is_empty() else Loc.f("Everybody goes back to the room in {0} s", [maxi(ceili(Game.back_t), 0)]), 18, Color.WHITE if Game.backs.is_empty() else Kit.SUN, "bold", 1, S.x - 80, 4)
+
+func _onward() -> Array:
+	## Alone you start over. In a room you go back to it, all together: when everybody wants to, or a moment after the first one does.
+	if not Net.online: return ["fagain", Loc.t("Start over"), Kit.SUN, _again]
+	var t := Loc.t("Back to the room"); if not Game.backs.is_empty(): t += "  %d/%d" % [Game.backs.size(), Net.peers.size() + 1]
+	return ["froom", t, Kit.MINT if Game.backs.has(Net.my_id) else Kit.SUN, Game.go_back]
+
+func _to_board(id: String) -> void:
+	if not Net.online: Game.ui.on_quit.call()      # a room is not left just for a look
+	Game.ui.open_board(id)
 
 func _again() -> void:
 	var lv := Game.asc; var u: Ui = Game.ui; u.on_quit.call(); Game.new_game(lv, Worlds.new_id(fell_map)); u.go("solo", "")
