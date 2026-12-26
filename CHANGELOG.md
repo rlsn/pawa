@@ -14,7 +14,7 @@
 - In a room only the host can do it, and it goes for everybody.
 
 **Far less loot**
-- Monsters and bosses drop 70% less than they did before 0.10.10: coins, modules and potentials. That goes for clearing a camp as well. Drinks are as common as before.
+- Monsters drop a fifth of the coins, modules and potentials they did before 0.10.10. The coins of bosses and cleared camps are cut as far. Drinks are as common as before.
 - A boss no longer leaves two modules and a potential every time. Each of the three has a 30% chance, the signature module still 5%. Coins and the choice of a perk are sure.
 - There are 70% fewer lootboxes, on every map. Only some camps have one now.
 - The blood bank pays as much less, or standing there would earn more than fighting.

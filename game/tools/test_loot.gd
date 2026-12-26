@@ -21,8 +21,8 @@ func _init() -> void:
 					elif it.begins_with("m:"): mods += 1; rar[Mods.get_mod(it.substr(2)).rar] += 1; if t < 0.1667: early += 1
 		var hi := float(rar[3] + rar[4]) / mods
 		print("per hour: %d kills, %.1f modules (common %.1f, uncommon %.1f, rare %.1f, epic %.1f, legendary %.2f), %.1f potentials, %d coins, longest dry streak %d, first 10 min %.1f" % [kills / HOURS, mods / float(HOURS), rar[0] / float(HOURS), rar[1] / float(HOURS), rar[2] / float(HOURS), rar[3] / float(HOURS), rar[4] / float(HOURS), pots / float(HOURS), int(gold / HOURS), longest, early / float(HOURS)])
-		check("every kill may pay a coin (least %.1f)" % mingold, mingold > 0.0); check("modules are an event (one per %.1f kills)" % (kills / float(mods)), kills / float(mods) > 32.0 and kills / float(mods) < 55.0)
-		check("strong modules stay rare (%.1f%% epic or better)" % (hi * 100), hi < 0.06); check("no endless dry streak", longest < 420); check("signatures never drop from ordinary monsters", rar[5] == 0)
+		check("every kill may pay a coin (least %.1f)" % mingold, mingold > 0.0); check("modules are an event (one per %.1f kills)" % (kills / float(mods)), kills / float(mods) > 48.0 and kills / float(mods) < 80.0)
+		check("strong modules stay rare (%.1f%% epic or better)" % (hi * 100), hi < 0.06); check("no endless dry streak", longest < 620); check("signatures never drop from ordinary monsters", rar[5] == 0)
 	economy(L, rng); waves(L, rng)
 	var db = load("res://actors/boss_db.gd"); var ok := true; var three := true; var uniq := {}; var spread := {}
 	for b in db.B:
@@ -34,7 +34,7 @@ func _init() -> void:
 	var m := 0; var c := 0; var most := 0; var bare := 0; var coins := 0; var odd := false; const FIGHTS := 6000
 	for i in FIGHTS:
 		var got: Dictionary = L.boss(rng, "hermit", 2, false); var cs: int = got.items.filter(func(q): return q is Dictionary).size(); m += got.items.size() - cs; c += cs; most = maxi(most, got.items.size()); bare += int(got.items.is_empty()); coins += got.gold; odd = odd or "heart" in got.items or ("m:" + db.B.hermit.sig) in got.items
-	check("a boss rolls for two modules and a potential (%.2f and %.2f a fight, %d coins, nothing in %d%%)" % [m / float(FIGHTS), c / float(FIGHTS), coins / FIGHTS, bare * 100 / FIGHTS], absf(m / float(FIGHTS) - 2.0 * L.SHARE) < 0.04 and absf(c / float(FIGHTS) - L.SHARE) < 0.03 and most == 3 and bare > 0 and absf(coins / float(FIGHTS) - 170.0 * L.SHARE) < 1.0); check("no hearts, and no signature unless it is due", not odd)
+	check("a boss rolls for two modules and a potential (%.2f and %.2f a fight, %d coins, nothing in %d%%)" % [m / float(FIGHTS), c / float(FIGHTS), coins / FIGHTS, bare * 100 / FIGHTS], absf(m / float(FIGHTS) - 2.0 * L.SPOILS) < 0.04 and absf(c / float(FIGHTS) - L.SPOILS) < 0.03 and most == 3 and bare > 0 and absf(coins / float(FIGHTS) - 170.0 * L.SHARE) < 1.0); check("no hearts, and no signature unless it is due", not odd)
 	var full := 0.0; for i in 6000: full += L.whole(rng, 0.3) / 6000.0
 	check("parts of a coin add up (%.2f)" % full, absf(full - 0.3) < 0.03)
 	var hearts := [0, 0, 0]; var cores := [0, 0, 0]
@@ -66,7 +66,7 @@ func economy(L, rng: RandomNumberGenerator) -> void:
 		var flat: int = L.blood(tier, 0.0) * 4; var cost: int = L.gacha_cost(tier)
 		print("    %d bosses: kills %d + %d a minute | gacha %d for %d, legendary %.1f%% | chests %s | blood %d a visit, %d a minute for just standing there (was %d)" % [tier, coins, goods, g, cost, 100.0 * top / N, " / ".join(c), L.blood(tier, 0.0), idle, flat])
 		worst = maxf(worst, idle / coins); profit = maxf(profit, g - cost); pays = pays and coins + goods > cost * 0.5 * L.SHARE
-	check("B7 bleeding for coins does not beat fighting (%.0f%% of it at most)" % (worst * 100), worst < 1.0); check("B7 the gacha is no money machine (%+.0f coins a pull at best)" % profit, profit < 0.0); check("B7 seven minutes of fighting buy a pull at any point", pays)
+	check("B7 bleeding for coins does not beat fighting (%.0f%% of it at most)" % (worst * 100), worst < 1.0); check("B7 the gacha is no money machine (%+.0f coins a pull at best)" % profit, profit < 0.0); check("B7 ten minutes of fighting buy a pull at any point", pays)
 
 func waves(L, rng: RandomNumberGenerator) -> void:
 	## Five of the endless waves, alone: what they pay against what the shop has in the town after them, hearts and drinks not counted.

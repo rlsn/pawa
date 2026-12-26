@@ -8,8 +8,9 @@ class_name Loot
 const OWN_WEIGHT := [1.0, 0.55, 0.22, 0.07, 0.02, 0.0]     # picking among what the monster carried
 const OWN_KEEP := [1.0, 0.9, 0.45, 0.2, 0.08, 0.0]         # and whether the strong ones survive the fall
 
-const SHARE := 0.3             # of what monsters and bosses used to drop. Coins, modules and potentials all go by it
-const COIN := 0.34 * SHARE      # coins of a monster for each point of what it is worth
+const SHARE := 0.2             # of what monsters dropped before 0.10.10: coins, modules and potentials. The coins of bosses, camps and the blood bank go by it too
+const SPOILS := 0.3            # how often a boss leaves each of its two modules and its potential, or a camp that has become richer
+const COIN := 0.34 * SHARE     # coins of a monster for each point of what it is worth
 
 static func whole(rng: RandomNumberGenerator, v: float) -> int: return int(v) + int(rng.randf() < fposmod(v, 1.0))      # half a coin is a coin every other time
 static func drink(rng: RandomNumberGenerator) -> String: return ["cola", "cola", "brew", "rage", "soup"][rng.randi() % 5]
@@ -18,7 +19,7 @@ static func worth(def: Dictionary) -> float: return clampf(def.get("gold", 8) / 
 
 static func chance(def: Dictionary, elite: int, dry: float) -> float:
 	if elite >= 0: return 0.3 * SHARE
-	if dry * SHARE >= 60.0: return 1.0          # the worst luck there is: about 400 of the smallest monsters
+	if dry * SHARE >= 60.0: return 1.0          # the worst luck there is: about 600 of the smallest monsters
 	return clampf((0.006 + 0.0035 * dry * SHARE) * SHARE * sqrt(worth(def)), 0.0, 1.0)      # the same climb, stretched
 
 static func enemy(rng: RandomNumberGenerator, def: Dictionary, level: float, elite: int, deck: Array, dry: float) -> Dictionary:
@@ -62,16 +63,16 @@ static func boss(rng: RandomNumberGenerator, type: String, level: int, sig := tr
 	## With or without its signature, which whoever kills it rolls for: there is one of each in a world, and none once somebody has it. Two modules
 	## and a potential each have their own chance, so now and then there are only coins.
 	var t := level * 0.6; var out := {"gold": bounty(level), "items": ["m:" + BossDB.B[type].sig] if sig else []}
-	for i in 2: if rng.randf() < SHARE: out.items.append("m:" + Floors.pick(rng, 3.0 + t))
-	if rng.randf() < SHARE: out.items.append(Game.pack_pot(Floors.core(rng, 2.5 + t * 0.8)))
+	for i in 2: if rng.randf() < SPOILS: out.items.append("m:" + Floors.pick(rng, 3.0 + t))
+	if rng.randf() < SPOILS: out.items.append(Game.pack_pot(Floors.core(rng, 2.5 + t * 0.8)))
 	return out
 
 static func camp(rng: RandomNumberGenerator, level: float, hot: bool, bosses: int) -> Dictionary:
 	## What the last monster of a camp leaves behind. hot: a boss fell near it.
 	var out := {"gold": whole(rng, ((60 if hot else 20) + 10 * bosses) * Floors.more(Floors.n) * SHARE), "items": []}
 	if hot:
-		if rng.randf() < SHARE: out.items.append("m:" + Floors.pick(rng, level + 2.0))
-		if rng.randf() < SHARE: out.items.append(Game.pack_pot(Floors.core(rng, level + 1.0)))
+		if rng.randf() < SPOILS: out.items.append("m:" + Floors.pick(rng, level + 2.0))
+		if rng.randf() < SPOILS: out.items.append(Game.pack_pot(Floors.core(rng, level + 1.0)))
 	elif rng.randf() < 0.5: out.items.append(drink(rng))
 	return out
 
