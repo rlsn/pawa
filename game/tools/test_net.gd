@@ -97,6 +97,22 @@ func do_cave(k: float) -> Array:
 	var a: Dictionary = Geo.hidden(2); Realms.I.ensure(2); P.global_position = World.I.stand(a) + Vector3(5, 1.5, 0) if k == 0.0 else Realms.entry(2); P.velocity = Vector3.ZERO; await wait(1.0); return [Game.gold + Game.drops.loose(), snappedf(P.global_position.distance_to(Vector3(a.p.x, P.global_position.y, a.p.y)), 1.0)]
 func do_cave_boss() -> bool: var a: Dictionary = Geo.hidden(2); var b := Enemies.I.spawn("boss:" + a.boss, World.I.stand(a), 0) as Boss; b.intro = 0.0; b.act_cd = 999.0; await wait(1.0); return true
 func do_beat() -> bool: var b := Enemies.I.boss; b.shell_t = 0.0; b.take(1e12, 0, Vector3.ZERO, Net.my_id); await wait(0.1); return Enemies.I.boss == null
+func do_rich() -> bool:
+	## A build that is far enough for mergers and potentials to be offered, the same for whoever does this.
+	var row := ["fire", "nail", "dmg", "home", "crit", "nade", "spark", "big", "dmg2"]; Game.powers = [Power.new(Mods.pot_base(4, 3), row.duplicate()), Power.new(Mods.pot_base(4, 3), row.duplicate())]; Game.perks = []; Game.my_bosses = {}; Game.bosses_down = {}; Game.owed = 0; Game.recompute(); return true
+func do_lose() -> bool: P.god = false; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e9, 0, Vector3.ZERO, null, true); return await _until(func(): return Game.ended, 20.0)
+func do_again() -> Array:
+	## Back to the room after a run, together. Says where that led: [map, world, the server's, the room, how many others].
+	var was := Net.world; Game.go_back(); await _until(func(): return Net.world != was, 40.0); await _in(); await _until(func(): return not Game._wait, 10.0)
+	return [Geo.map, Game.world, Net.world, Net.room, Game.puppets.size(), World.I.data.heights.size() > 0 and Game.playing, Game.stats.kills]
+func do_go_back() -> bool: Game.go_back(); return await _until(func(): return get_parent()._busy, 15.0)
+func do_astray() -> Array:
+	## As if the others had gone on to another run while our line was dead: we are in a world of our own when we hear about theirs.
+	var right := Net.world; get_parent().renew(Worlds.new_id(true), Game.asc); await _until(func(): return Net.world != right, 30.0); var off: int = Geo.map; Net.to_host("resync", []); await _until(func(): return Net.world == right, 30.0); await _in(); await _until(func(): return not Game._wait, 10.0); return [off, Geo.map, Net.world, Game.world]
+func do_town(l: int) -> Array:
+	## Into the l-th town. How many dummies are there after a moment, and how many in all the towns but the first.
+	var t: Dictionary = Geo.TOWNS[l]; go(t.p.x, t.p.y); Enemies.I.paused = false; await wait(4.0); Enemies.I.paused = true
+	var d := Enemies.I.units.filter(func(e): return e.is_dummy()); return [d.filter(func(e): return Vector2(e.position.x, e.position.z).distance_to(t.p) < t.r).size(), d.filter(func(e): return e.camp <= Enemies.STAND).size()]
 func do_offered() -> Array:
 	## The tickets on the screen after a boss, once they are there: [what is to choose from, how many choices are waiting, own perks, all that decides what is offered besides yourself].
 	var o: OverUi = Game.ui.over; await _until(func(): return o.visible and o.kind == "perks" and o.choices.size() > 0, 12.0)

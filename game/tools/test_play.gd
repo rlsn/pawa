@@ -770,7 +770,7 @@ func s_manners() -> void:
 	for q in Game.drops.coins: q.t = 91.0
 	await ticks(3); check("#1 and it does (%d)" % Game.gold, Game.gold == 1000); P._get_up(1.0); go(o.x, o.z)
 	said.clear(); Enemies.I.spawn("boss:hermit", o + Vector3(0, 0, -30), 0.0); var b: Boss = Enemies.I.boss; Game.my_bosses = {"hermit": true}; Game.bosses_down = {"hermit": true}; Enemies.I.kill(b, Net.my_id); await wait(3.4); check("#7 no second perk, and why", Game.owed == 0 and heard.call("already have the perk")); await wait(6.4); check("#2 the camp near it is announced", heard.call("got tougher and richer"))
-	# whose perks are whose: another player at the same point is offered others, and a reload changes nothing
+	# whose tickets are whose: another player at the same point is offered others, mergers and potentials as well, and a reload changes nothing
 	var full := ["fire", "nail", "dmg", "home", "crit", "nade", "spark", "big", "dmg2"]; var kept: Array = [Game.powers, Game.inv, Game.perks, Game.world]; Game.world = "same"; Game.owed = 1; Game.perks = ["cardio", "vits"]
 	var perks_of := func(l: Array) -> Array: return l.filter(func(k): return Game.PERKS.has(k))
 	for build in [["", "spark"], full]:
@@ -778,7 +778,8 @@ func s_manners() -> void:
 		for k in 12: Game.luck = 1000 + k; rolls.append(Game.tickets())
 		var sets := {}; for l in rolls: var s: Array = perks_of.call(l); s.sort(); sets[str(s)] = true
 		check("everybody is offered their own perks (%d of 12 differ)" % sets.size(), sets.size() >= 9); check("never one they have", rolls.all(func(l): return not "cardio" in l and not "vits" in l))
-		var rest: Array = rolls.map(func(l): return l.map(func(k): return "perk" if Game.PERKS.has(k) else k)); check("mergers and potentials do not depend on whose they are %s" % str(rest[0]), rest.all(func(l): return l == rest[0]))
+		var rest := {}; for l in rolls: rest[str(l.filter(func(k): return not Game.PERKS.has(k)))] = true
+		if build == full: check("and their own mergers and potentials (%d of 12 differ)" % rest.size(), rest.size() >= 9)
 		Game._unpack(Game._pack()); check("the same again after a reload", Game.luck == 1011 and Game.tickets() == rolls[11])
 	var older: Dictionary = JSON.parse_string(Game._pack()); older.erase("luck"); var lucks := {}
 	for k in 5: Game._unpack(JSON.stringify(older)); lucks[Game.luck] = true

@@ -6,7 +6,7 @@ var hud: Hud; var build: BuildUi; var map: MapUi; var menu: MenuUi; var over: Ov
 var want_lock := false; var lock_t := 0.0
 var on_start: Callable            # (mode, code)
 var on_quit: Callable
-var on_renew: Callable            # (world): a new run in the same room
+var on_renew: Callable            # (world, level, ask): a new run in the same room
 var on_color := func(): pass
 var had_lock := false             # pointer lock has worked at least once
 var soft := false                 # lock unavailable (some embeds): look with the bare cursor

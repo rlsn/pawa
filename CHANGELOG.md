@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.11
+
+**Another random map for every run**
+- A room on a random map kept that map for good: every new run after "Back to the room" was on the same one. Now each run there gets a map nobody has seen. Rooms on the classic map stay on it.
+
+**Your own choice after a boss**
+- Mergers and what a potential can learn are now rolled for each player as well, like the perks.
+
+**Training dummies in every town**
+- Three of them stand near the middle of every town, not only in Mellow Springs.
+
 ## 0.11.10
 
 **Your own choice of perks**

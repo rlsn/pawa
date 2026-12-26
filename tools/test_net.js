@@ -124,6 +124,28 @@ const scenes = {
     check('and yet each is offered other perks', !same([...a[0]].sort(), [...b[0]].sort()), [a[0], b[0]]);
     const got = await A.do('choose', 0), still = await B.do('offered'); check('A takes one', same(got, [0, [a[0][0]]]), got); check('which changes nothing for B', same(still, b), [b, still]);
     const other = await B.do('choose', 1); check('who takes another', same(other, [0, [b[0][1]]]), other);
+    await A.do('rich'); await B.do('rich'); await A.do('boss', 'oldgrowth'); await agree('at the next one with the same build', (a, b) => a.boss.id && a.boss.id === b.boss.id); await B.do('near_boss'); await A.do('beat');
+    const [c, d] = await Promise.all([A.do('offered'), B.do('offered')]), more = l => l.filter(k => k.includes(':') || k === 'idea').sort(); console.log('  offered', c[0].join(' '), '|', d[0].join(' '));
+    check('mergers and potentials are offered to both', more(c[0]).length > 0 && more(d[0]).length > 0 && same(c[3], d[3]), [c, d]); check('and are their own as well', !same(more(c[0]), more(d[0])), [c[0], d[0]]);
+    await Promise.all([A.do('choose', 0), B.do('choose', 0)]);
+  },
+  async next_run() {
+    // Still in that room on a random map. Both go down, and the next run there has another map, the same one for both.
+    const { a } = await see(), was = (await A.do('land'))[0]; check('both are down: the run is over', (await Promise.all([A.do('lose'), B.do('lose')])).every(v => v));
+    const [x, y] = await Promise.all([A.do('again'), B.do('again')]); console.log('  map', was, 'then', x[0]);
+    check('the next run is on another map', x[0] > 0 && x[0] !== was, [was, x]); check('the same for both, in the same room', x[0] === y[0] && x[1] === y[1] && x[2] === y[2] && x[1] === x[2] && x[3] === a.room && y[3] === a.room && x[4] === 1 && y[4] === 1, [x, y]);
+    const [m, n] = await Promise.all([A.do('land'), B.do('land')]); check('to the last stone', same(m, n), [m, n]);
+    await agree('with the same host and the same monsters', (a, b) => a.host && !b.host && a.ids.length > 0 && ids(a, b) && a.pups === 1 && b.pups === 1, 10000);
+    const z = await B.do('astray'); check('who missed that finds the way to the others and their map', z[0] !== x[0] && z[1] === x[0] && z[2] === x[2] && z[3] === x[1], [x, z]); await agree('and sees what they see', ids, 10000);
+  },
+  async dummies() {
+    const { a } = await see(); const n = await A.do('town', 3); check('dummies wait in the next town', n[0] === 3, n); await B.do('town', 3); await agree('and both see them', ids, 8000);
+    const far = await Promise.all([A.do('town', 0), B.do('town', 0)]); check('until everybody has left', far[0][1] === 0, far); await agree('for both', ids, 8000); check('those of the first town are always there', far[0][0] === 3, far);
+  },
+  async cut_between() {
+    // Comes last. B loses the line while the map of the next run is being built: back to the title for good, and A plays on in the room.
+    const was = (await A.do('land'))[0]; await Promise.all([A.do('lose'), B.do('lose')]); const on = A.do('again'), up = await B.do('go_back'); [...socks].pop().destroy();      // the last one to come in
+    const e = await B.do('after'), x = await on; check('a line lost between two runs leads back to the title for good', up && same(e, [false, false, false, true, true, false]), [up, e]); check('and the other one plays on, on a new map', x[0] !== was && x[1] === x[2] && x[4] === 0 && x[5], x);
   },
 };
 

@@ -7,11 +7,11 @@ var fails := 0
 func check(t: String, ok: bool) -> void: print("  ", "ok   " if ok else "FAIL ", t); if not ok: fails += 1
 
 func _init() -> void:
-	var a := OS.get_cmdline_user_args(); if a.is_empty(): var w: WorldData = load("res://data/world.res"); _map(w, true); _stack(w); _cans(w); await _same(); print(fails, " failures"); quit(fails); return
+	var a := OS.get_cmdline_user_args(); if a.is_empty(): var w: WorldData = load("res://data/world.res"); _map(w, true); _stack(w); _cans(w); _stands(w); await _same(); print(fails, " failures"); quit(fails); return
 	var turned := []; var marks := {}
 	for sd in range(int(a[0]), int(a[1]) + 1):
 		var g := WorldGen.new(sd); if not await g.land(): turned.append(sd); continue
-		var d := await g.finish(); print("map ", sd, ": ", " > ".join(Geo.ARENAS.map(func(q): return Geo.B.keys()[q.b]))); _map(d, false); _stack(d); _cans(d)
+		var d := await g.finish(); print("map ", sd, ": ", " > ".join(Geo.ARENAS.map(func(q): return Geo.B.keys()[q.b]))); _map(d, false); _stack(d); _cans(d); _stands(d)
 		check("a way down to The Backlog, on dry land in The Crunch, away from everything", _gate(d, g)); _clear_roads(g); check("no two maps are the same", not marks.has(g.mark())); marks[g.mark()] = true
 	print("turned down before anybody saw them: ", turned); check("most numbers give a good map", turned.size() * 2 <= int(a[1]) - int(a[0]) + 1); Geo.shuffle(0); print(fails, " failures"); quit(fails)
 
@@ -56,6 +56,25 @@ func _cans(d: WorldData) -> void:
 			var q := o * Vector3(x, 0, z); var h := H[clampi(roundi((q.z + Geo.HALF) / 4.0), 0, Geo.N - 1) * Geo.N + clampi(roundi((q.x + Geo.HALF) / 4.0), 0, Geo.N - 1)]
 			if absf(h - q.y) > 0.4: bad.append([s.n, "ground", snappedf(h - q.y, 0.1)])
 	check("room for a drink machine beside every shop %s" % [bad if bad else ""], bad.is_empty())
+
+func _stands(d: WorldData) -> void:
+	## Every town has training dummies: on the ground, in nothing and nobody's way.
+	var bad := []; var l := Extras.stands(d); var b := d.boxes
+	for i in Geo.TOWNS.size():
+		var t: Dictionary = Geo.TOWNS[i]; var at: Array = l[i] if t.b else d.poi.filter(func(p): return p.t == "dummy").map(func(p): return p.p)
+		if at.size() != Extras.STANDS: bad.append([t.n, "how many", at.size()]); continue
+		if t.b == 0: continue
+		for q: Vector3 in at:
+			if Vector2(q.x, q.z).distance_to(t.p) > t.r: bad.append([t.n, "out of town"])
+			if Extras.road(d, Vector2(q.x, q.z)) < 5.0: bad.append([t.n, "road"])
+			if absf(d.heights[clampi(roundi((q.z + Geo.HALF) / 4.0), 0, Geo.N - 1) * Geo.N + clampi(roundi((q.x + Geo.HALF) / 4.0), 0, Geo.N - 1)] - q.y) > 0.4: bad.append([t.n, "ground"])
+			for o in range(0, b.size(), 7):
+				var w := Transform3D(Basis(Vector3.UP, b[o + 6]), Vector3(b[o], b[o + 1], b[o + 2])).affine_inverse() * (q + Vector3.UP); if absf(w.x) < b[o + 3] * 0.5 + 0.6 and absf(w.y) < b[o + 4] * 0.5 and absf(w.z) < b[o + 5] * 0.5 + 0.6: bad.append([t.n, "wall"])
+			for c in d.props: for k in d.props[c]:
+				var p: PackedFloat32Array = d.props[c][k]
+				for j in range(0, p.size(), 6): if Vector2(p[j] - q.x, p[j + 2] - q.z).length() < PropLib.INFO[k].r * p[j + 4] + 0.6: bad.append([t.n, k])
+			for p in d.poi: if p.p.distance_to(q) < 4.0: bad.append([t.n, p.t])
+	check("training dummies in every town %s" % [bad if bad else ""], bad.is_empty())
 
 func _clear_roads(g: WorldGen) -> void:
 	## Nothing tall and solid on a road, away from the city and the edge of an arena, and no mountain either.

@@ -47,6 +47,7 @@ var _seen := 0
 const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "tele", "line", "ring", "ezone", "edot", "bitten", "espeak", "emend", "eblink", "bact", "espl", "camp", "opened", "taken", "sold", "stock", "nodeal", "wsync", "weather", "wx", "wave", "fell", "lives", "again", "renew"]
 
 var held := false              # somebody is still building the world: what the others say waits in line
+var _hold_t := 0.0
 
 func _ready() -> void: process_mode = Node.PROCESS_MODE_ALWAYS
 
@@ -166,6 +167,8 @@ func _process(dt: float) -> void:
 			elif p.size() > 5:
 				var m = bytes_to_var(p.slice(1))
 				if m is Array and m.size() == 2 and m[0] is String and m[1] is Array and (p[0] == host_id or not m[0] in HOST_OPS): _run(p[0], m[0], m[1])
+		_hold_t -= dt
+		if held and online and is_host and _hold_t <= 0.0: _hold_t = 0.5; send_all("hold", [])      # nobody listens to it, but the server sees that the host is awake
 		_ping_t -= dt
 		if ws and online and _ping_t <= 0.0:
 			_ping_t = 2.0
