@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.8
+
+**A course on building powers**
+- The museum has a new stop: Crafting. 25 short lessons in four levels lead from the first row of modules to rows that copy themselves: modifiers, multicasts, mana, potentials, triggers, elements, close combat, crits, copies, conditions, and how to make a wait disappear.
+- Every lesson has examples with their real damage, most of them a weak row next to a better one. "Try it" puts you in the practice room with that row in your hands and the right targets in front of you, and says what to look out for. Leaving takes you back to the lesson.
+- One of them is broken on purpose. Repair it in the editor.
+
 ## 0.10.7
 
 **The radar shows more**

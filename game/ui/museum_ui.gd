@@ -2,10 +2,10 @@ class_name MuseumUi
 extends Scr
 ## The museum: every monster, module and potential on a pedestal, with the same numbers the game plays by.
 ## Nothing here is written down twice. Stats, builds and odds come straight from the tables that run the fights.
-const TABS := [["mon", "Monsters"], ["mod", "Modules"], ["pot", "Potentials"], ["perk", "Perks"], ["wx", "Weather"], ["use", "Consumables"]]
+const TABS := [["mon", "Monsters"], ["mod", "Modules"], ["pot", "Potentials"], ["perk", "Perks"], ["wx", "Weather"], ["use", "Consumables"], ["craft", "Crafting"]]
 
 var tab := "mon"
-var pick := {"mon": "thug", "mod": "spark", "pot": "0:0", "right": false, "perk": "ads", "wx": "storm", "use": "cola"}
+var pick := {"mon": "thug", "mod": "spark", "pot": "0:0", "right": false, "perk": "ads", "wx": "storm", "use": "cola", "craft": "row"}
 var filter := -1                # module type
 var seek := Seek.new()
 var elite := -1
@@ -152,7 +152,9 @@ static func _measure(n: Node3D) -> Dictionary:
 
 func _show() -> void:
 	picked_t = 0.0; walk = 0.0; spin = 0.0
-	if model: model.queue_free()
+	if model: model.queue_free(); model = null
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED if tab == "craft" else SubViewport.UPDATE_ALWAYS
+	if tab == "craft": return      # nothing on the pedestal, the examples need the room
 	model = _build(tab, pick[tab], elite); hall.add_child(model); _settle(model)
 	var b := _measure(model); var fly: bool = tab == "mon" and not BossDB.B.has(pick.mon) and EnemyDB.E[pick.mon].ai == "fly"
 	var foot: float = maxf(b.r * (0.72 if fly else 0.86), (b.hi - b.lo) * 0.32) if tab == "mon" else 1.15; base.scale = Vector3.ONE * foot
@@ -209,6 +211,7 @@ func _draw() -> void:
 	var L := clampf(S.x * 0.34, 384.0, 540.0); var R := clampf(S.x * 0.31, 384.0, 480.0); var T := 104.0; var B := S.y - 26.0
 	var left := Rect2(32 - (1.0 - e) * 60.0, T, L, B - T); var right := Rect2(S.x - 32 - R + (1.0 - e) * 60.0, T, R, B - T); var mid := Rect2(left.end.x + 22, T, S.x - 64 - L - R - 44, B - T)
 	_header(S)
+	if tab == "craft": _craft(left, Rect2(mid.position.x, T, S.x - 32 - mid.position.x + (1.0 - e) * 60.0, B - T)); reveal = false; _tips(S); return
 	_wall(mid)
 	Kit.box(self, left, Color(Kit.PANEL, 0.96), Color(0, 0, 0, 0), 0, 14); Kit.box(self, right, Color(Kit.PANEL, 0.96), Color(0, 0, 0, 0), 0, 14)
 	match tab:
@@ -218,19 +221,23 @@ func _draw() -> void:
 		"pot": _pot_list(left.grow(-16)); _pot_facts(right.grow_individual(-24, -18, -24, -16))
 		"perk": _perk_list(left.grow(-16)); _perk_facts(right.grow_individual(-24, -18, -24, -16))
 		"wx": _wx_list(left.grow(-16)); _wx_facts(right.grow_individual(-24, -18, -24, -16))
-	reveal = false
+	reveal = false; _tips(S)
+
+func _tips(S: Vector2) -> void:
 	if tip != "": var tw := Kit.width(tip, 15, "bold") + 24; var p := Vector2(clampf(tip_at.x - tw * 0.5, 8, S.x - tw - 8), tip_at.y - 36); Kit.box(self, Rect2(p, Vector2(tw, 30)), Color.WHITE, Color(0, 0, 0, 0), 0, 8); Kit.text(self, p + Vector2(tw * 0.5, 21), tip, 15, Kit.INK, "bold", 1)
 
 func _header(S: Vector2) -> void:
-	var w := Kit.text(self, Vector2(34, 66), Loc.t("Museum"), 44, Color.WHITE, "head"); var x0 := 34 + w + 70.0; var y := 52.0
-	var bt := Loc.t("Back"); var bx := S.x - 40.0 - Kit.width(bt, 17, "bold"); var bh := hot("back", Rect2(bx - 56, y - 22, S.x - bx + 40, 44), func(): ui_close()); var x1 := bx - 90.0
+	var tight := S.x < 1200.0; var w := Kit.text(self, Vector2(34, 66), Loc.t("Museum"), 32 if tight else 44, Color.WHITE, "head"); var x0 := 34 + w + (46.0 if tight else 70.0); var y := 52.0
+	var bt := Loc.t("Back"); var bx := S.x - 40.0 - Kit.width(bt, 17, "bold"); var bh := hot("back", Rect2(bx - 56, y - 22, S.x - bx + 40, 44), func(): ui_close()); var x1 := bx - (72.0 if tight else 90.0); var ind := 20.0 if tight else 30.0
 	Kit.text(self, Vector2(bx, y + 6), bt, 17, Color.WHITE.lerp(Kit.SUN, bh), "bold"); Kit.key(self, Vector2(bx - 48, y), "Tab")
-	draw_line(Vector2(x0 - 30, y), Vector2(x1, y), Kit.HOT, 8.0, true); var step := (x1 - x0) / TABS.size(); var on := 0
+	draw_line(Vector2(x0 - 30, y), Vector2(x1, y), Kit.HOT, 8.0, true); var on := 0; var fs := 22; var wide := func(f: int) -> Array: return TABS.map(func(t): return Kit.width(Loc.t(t[1]), f, "head"))
+	while fs > 11 and wide.call(fs).reduce(func(n, w): return n + w, TABS.size() * (ind + (14.0 if tight else 28.0))) > x1 - x0: fs -= 1
+	var ws: Array = wide.call(fs); var gap: float = (x1 - x0 - ws.reduce(func(n, w): return n + w, 0.0)) / TABS.size(); var px := x0; var to := x0      # every name has the room it needs
 	for i in TABS.size():
-		var t: Array = TABS[i]; var p := Vector2(x0 + i * step, y); var h := hot("tab" + t[0], Rect2(p.x - 20, y - 30, step - 10, 60), func(): _go(t[0])); if tab == t[0]: on = i
-		var fs := Kit.fit(Loc.t(t[1]), 22, step - 50, "head"); var tw := Kit.width(Loc.t(t[1]), fs, "head"); draw_rect(Rect2(p.x + 16, y - 8, tw + 28, 16), Kit.INK); Kit.stop(self, p, 9.0 + 3.0 * h, Kit.HOT, 0.0); Kit.text(self, Vector2(p.x + 30, y + 8), Loc.t(t[1]), fs, Kit.SUN if tab == t[0] else Color.WHITE.lerp(Kit.SUN, h), "head")
-	train = lerpf(train, on, 1.0 - exp(-dt * 14.0)); var tx := x0 + train * step
-	Kit.box(self, Rect2(tx - 24, y - 14, 44, 28), Kit.INK, Color(0, 0, 0, 0), 0, 11); Kit.box(self, Rect2(tx - 20, y - 10, 36, 20), Kit.SUN, Color(0, 0, 0, 0), 0, 7); Kit.box(self, Rect2(tx + 2, y - 6, 9, 12), Kit.INK, Color(0, 0, 0, 0), 0, 3)
+		var t: Array = TABS[i]; var p := Vector2(px, y); var tw: float = ws[i]; px += tw + gap; var h := hot("tab" + t[0], Rect2(p.x - 20, y - 30, tw + gap - 10, 60), func(): _go(t[0])); if tab == t[0]: on = i; to = p.x
+		draw_rect(Rect2(p.x + ind - 14, y - 8, tw + 28, 16), Kit.INK); Kit.stop(self, p, (6.0 if tight else 9.0) + 3.0 * h, Kit.HOT, 0.0); Kit.text(self, Vector2(p.x + ind, y + 8), Loc.t(t[1]), fs, Kit.SUN if tab == t[0] else Color.WHITE.lerp(Kit.SUN, h), "head")
+	train = lerpf(train, (to - x0) / (x1 - x0), 1.0 - exp(-dt * 14.0)); var tx := x0 + train * (x1 - x0)
+	var tl := 26.0 if tight else 36.0; Kit.box(self, Rect2(tx - tl * 0.55 - 4, y - 14, tl + 8, 28), Kit.INK, Color(0, 0, 0, 0), 0, 11); Kit.box(self, Rect2(tx - tl * 0.55, y - 10, tl, 20), Kit.SUN, Color(0, 0, 0, 0), 0, 7); Kit.box(self, Rect2(tx - tl * 0.55 + tl - 14, y - 6, 9, 12), Kit.INK, Color(0, 0, 0, 0), 0, 3)
 
 func ui_close() -> void: Game.ui.close_museum()
 
@@ -487,6 +494,60 @@ func _use_facts(r: Rect2) -> void:
 	y += 10; y = _head(x, y, Loc.t("How it works"))
 	y += Kit.wrap(self, Vector2(x, y + 14), Loc.t({"cola": "Drink it when you are hurt. It is refused at full HP.", "brew": "Fills both powers at once and clears their recharge.", "rage": "Raises everything your powers do, including blasts and trails.", "soup": "Halves every hit, burns and poison included.", "heart": "Works the moment you touch it. Every heart you own makes the next one dearer in shops."}[id]), r.size.x, 15) + 10
 	y = _head(x, y, Loc.t("Where to find it")); Kit.wrap(self, Vector2(x, y + 14), Loc.t("Every shop has one. Chests sometimes hold one, briefcases often, and capsule machines rarely.") if i < 0 else Loc.t("Monsters, chests, shops and things that break."), r.size.x, 15)
+
+# ------------------------------------------------------------------ power crafting
+var low := 0.0                  # where the lesson on show ends, and where it should
+var room_low := 0.0
+func _craft(left: Rect2, r: Rect2) -> void:
+	Kit.box(self, left, Color(Kit.PANEL, 0.96), Color(0, 0, 0, 0), 0, 14); Kit.box(self, r, Color(Kit.PANEL, 0.96), Color(0, 0, 0, 0), 0, 14); _craft_list(left.grow(-16)); _lesson(r.grow_individual(-28, -20, -28, -16))
+
+func _craft_list(r: Rect2) -> void:
+	var g := Rect2(r.position + Vector2(4, 4), r.size - Vector2(8, 8)); var h := 36.0; var y := g.position.y - scroll; var no := 0
+	for lv in Guide.LEVELS.size():
+		if y > g.position.y - 12 and y < g.end.y - 18: Kit.text(self, Vector2(g.position.x, y + 16), Loc.t(Guide.LEVELS[lv]), 17, Guide.LEVEL_COLOR[lv].lightened(0.25), "head")
+		y += 27
+		for l in Guide.LESSONS:
+			if l.lv != lv: continue
+			no += 1; var q := Rect2(g.position.x, y, g.size.x, h); y += h + 5; var on: bool = pick.craft == l.id; var a := _seen(g, q, on); if a < 0.05: continue
+			var c: Color = Guide.LEVEL_COLOR[lv]; var v := hot("k" + l.id, q, _choose.bind(l.id)); Kit.box(self, q, Kit.q(Color(Color("241a52").lerp(c.darkened(0.6), maxf(v, 0.6 if on else 0.0)), a)), Kit.q(Color(Color.WHITE if on else c, a * (1.0 if on else 0.2 + 0.8 * v))), 3 if on else 2, 10)
+			Kit.text(self, q.position + Vector2(26, h * 0.5 + 6), str(no), 15, Color(c.lightened(0.25), a), "num", 1); Kit.text(self, q.position + Vector2(50, h * 0.5 + 6), Loc.t(l.n), 17, Color(1, 1, 1, a), "bold", 0, g.size.x - 62)
+		y += 8
+	_scrolled(g, y + scroll - g.position.y - 13)
+
+func _tall(l: Dictionary, w: float, k: float) -> float:
+	## How much room a lesson takes at this size.
+	return 82.0 * k + Kit.wrap_h(Loc.t(l.t), w, roundi(17 * k)) + l.ex.reduce(func(n, e): return n + _card_h(e, w, k) + 12.0 * k, -12.0 * k)
+static func _card_w(w: float, k: float) -> float: return w - 230.0 * k
+static func _card_h(e: Dictionary, w: float, k: float) -> float: return 106.0 * k + Kit.wrap_h(Loc.t(e.d), _card_w(w, k), roundi(16 * k))
+
+func _lesson(r: Rect2) -> void:
+	var l := Guide.lesson(pick.craft); var c: Color = Guide.LEVEL_COLOR[l.lv].lightened(0.25); var x := r.position.x; var y := r.position.y; var i := Guide.LESSONS.find(l)
+	room_low = r.end.y - 38.0; var k := 1.0; while k > 0.6 and y + _tall(l, r.size.x, k) > room_low: k -= 0.05      # a small window gets a smaller page, not half of one
+	Kit.text(self, Vector2(x, y + 14 * k), Loc.t(Guide.LEVELS[l.lv]), roundi(15 * k), c, "bold"); Kit.text(self, Vector2(x, y + 48 * k), Loc.t(l.n), roundi(31 * k), Color.WHITE, "head", 0, r.size.x); y += 80.0 * k
+	y += Kit.wrap(self, Vector2(x, y), Loc.t(l.t), r.size.x, roundi(17 * k)) + 2.0 * k
+	for n in l.ex.size(): y = _example("%s:%d" % [l.id, n], Vector2(x, y), r.size.x, k) + 12.0 * k
+	low = y - 12.0 * k
+	for q in [[-1, x], [1, r.end.x]]:      # on to the next one
+		if i + q[0] < 0 or i + q[0] >= Guide.LESSONS.size(): continue
+		var o: Dictionary = Guide.LESSONS[i + q[0]]; var t := Loc.t(o.n); var w := minf(Kit.width(t, 16, "bold"), r.size.x * 0.4); var b := Rect2(q[1] if q[0] < 0 else q[1] - w - 34.0, r.end.y - 28.0, w + 34.0, 32.0); var v := hot("turn%d" % q[0], b, func(): reveal = true; _choose(o.id)); var tc := Color.WHITE.lerp(Kit.SUN, v)
+		Kit.tri(self, Vector2(b.position.x + 8 if q[0] < 0 else b.end.x - 8, b.get_center().y), 7.0, PI if q[0] < 0 else 0.0, tc); Kit.text(self, Vector2(b.position.x + (24.0 if q[0] < 0 else 8.0), b.get_center().y + 6), t, 16, tc, "bold", 0, w)
+
+func _example(key: String, o: Vector2, w: float, k: float) -> float:
+	## One example: what it is, its row, what it is good for in numbers, and the way to the practice room. Returns where it ends.
+	var e := Guide.example(key); var ps := Guide.powers(key); var bad: bool = e.get("wrong", false); var bw := 168.0 * k; var tw := _card_w(w, k); var d := Loc.t(e.d); var ds := roundi(16 * k); var q := Rect2(o, Vector2(w, _card_h(e, w, k))); var x := o.x + 26.0 * k; var y := o.y; var nx := x
+	Kit.plate(self, q, Kit.RED if bad else Kit.MINT, Color("221b42"), 12)
+	if bad: WhyUi.mark(self, Vector2(x + 9 * k, y + 24 * k), Why.NOT, k); nx += 26.0 * k
+	Kit.text(self, Vector2(nx, y + 31 * k), Loc.t(e.n), roundi(20 * k), Color.WHITE, "head", 0, tw - 26.0); Kit.wrap(self, Vector2(x, y + 55 * k), d, tw, ds); y += 46.0 * k + Kit.wrap_h(d, tw, ds)
+	var n := 0; for p in ps: n += p.slots.filter(func(s): return s != "").size()
+	var g := 46.0 * k; var s := minf(g, (tw - ps.size() * 108.0 * k) / n - 6.0 * k)
+	for i in ps.size():
+		if ps.size() > 1: Kit.key(self, Vector2(x, y + g * 0.5), "LMB" if i == 0 else "RMB"); x += 28.0
+		_gem("gp%s_%d" % [key, i], Rect2(x, y, g, g), ps[i].pot.rar, ps[i].pot.cap, false, func(): _go("pot", "s:0" if e.pot is String else "%d:%d" % e.pot), ps[i].pot.name); x += 58.0 * k
+		for m in ps[i].slots.size(): if ps[i].slots[m] != "": _tile(ps[i].slots[m], Rect2(x, y + (g - s) * 0.5, s, s), "g%s_%d_%d" % [key, i, m]); x += s + 6.0 * k
+		x += 22.0 * k
+	var bx := q.end.x - bw - 16.0 * k; var at: String = e.get("at", "one"); var mid := bx + bw * 0.5
+	if at in ["one", "five", "near", "near5"]: Kit.text(self, Vector2(mid, o.y + 40 * k), Kit.num(roundf(Guide.worth(key))), roundi(32 * k), Kit.SUN, "num", 1, bw); Kit.text(self, Vector2(mid, o.y + 58 * k), Loc.t("a second, on all five") if Guide.many(e) else Loc.t("Damage per second"), maxi(roundi(13 * k), 10), Kit.DIM, "bold", 1, bw)
+	big("try" + key, Rect2(bx, q.end.y - 57.0 * k, bw, 40.0 * k), Loc.t("Try it"), func(): Game.ui.practice("craft", key), Kit.SUN); return q.end.y
 
 # ------------------------------------------------------------------ input
 func _gui_input(e: InputEvent) -> void:

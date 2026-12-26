@@ -603,6 +603,50 @@ func s_practice() -> void:
 	Game.target("hermit"); await wait(2.6); check("a boss waits in its own arena", Game.boss != null and Game.boss.position.distance_to(P.global_position) < 45.0); await snap(); Game.boss.take(1e7, 0, Vector3.ZERO, 1); await wait(0.5); check("practice kills leave nothing", Game.drops.items.is_empty() and Game.bosses_down.is_empty())
 	m.to_title(); await wait(0.4); check("back in the museum", u.museum.visible and not Game.practice); check("profile untouched", Game.inv == {"dmg": 3} and Game.gold == 77 and Game.hearts == 2 and Game.pots.size() == 1 and Game.powers[0].slots[0] == "zap"); u.close_museum(); Game.reset_profile(); Game.save()
 
+func s_guide() -> void:
+	## The course on power crafting: every lesson fits its page, every example is what it says, and a click plays it. GUIDE_SECS=6 measures each of them that long.
+	Weather.I.set_all("clear"); var m := get_parent(); var u: Ui = Game.ui; var all := []; var secs := float(OS.get_environment("GUIDE_SECS")); var part := _tag()
+	for l in Guide.LESSONS: for k in l.ex.size(): all.append("%s:%d" % [l.id, k])
+	var odd := []; var weak := []; var ill := []
+	for key in all:
+		var e := Guide.example(key); var ps := Guide.powers(key)
+		for r in ["row", "right"]: if e.has(r): var ids := Array(e[r].split(" ")); if ids.size() > int(Guide.potential(e).cap) or ids.any(func(s): return Mods.get_mod(s).is_empty() or Mods.get_mod(s).get("hidden", false)): odd.append(key)
+		var k := int(key.get_slice(":", 1)); if e.get("up", false) and Guide.worth(key) <= Guide.worth("%s:%d" % [key.get_slice(":", 0), k - 1]) * 1.1: weak.append(key)
+		for p in ps:
+			if not e.get("wrong", false): var l := Why.look(p); for i in l: if l[i].st == Why.NOT and Why.kind(l[i]) != "wait" and not "if_mob" in p.slots: ill.append([key, p.slots[i], l[i].why[0]])
+			if not e.get("wrong", false) and p.sustained().keep < 0.75: ill.append([key, "mana", p.sustained().keep])
+	check("every example can be built %s" % str(odd), odd.is_empty()); check("each step is better than the one before %s" % str(weak), weak.is_empty()); check("nothing in them is wasted, except where that is the lesson %s" % str(ill), ill.is_empty())
+	m.to_title(); await wait(0.4); u.open_museum(); u.museum._go("craft", "row"); await wait(1.0); var long := []
+	for l in Guide.LESSONS:
+		u.museum._go("craft", l.id); await wait(0.35 if not blind else 0.08); if part == "": await snap()
+		if u.museum.low > u.museum.room_low: long.append([l.id, int(u.museum.low - u.museum.room_low)])
+	get_window().size = Vector2i(1000, 563); await wait(0.4)
+	for l in Guide.LESSONS: u.museum._go("craft", l.id); await wait(0.08); if u.museum.low > u.museum.room_low: long.append([l.id, "in a small window", int(u.museum.low - u.museum.room_low)])
+	if part == "": await snap()
+	get_window().size = Vector2i(1536, 864); await wait(0.4)
+	check("every lesson fits its page %s" % str(long), long.is_empty()); if part == "" and not blind and secs == 0.0: return
+	var none := []; var at := 0
+	for key in all:
+		at += 1; if part != "" and part != "9" and at % 4 != int(part) - 1: continue
+		if OS.has_environment("GUIDE_ONLY") and not key in OS.get_environment("GUIDE_ONLY").split(","): continue
+		var e := Guide.example(key); u.museum._go("craft", key.get_slice(":", 0)); await wait(0.1); if u.museum._hit("try" + key).is_empty(): none.append([key, "no button"]); continue
+		u.museum._press(u.museum._hit("try" + key)); await wait(0.25); P = Game.player; P.bot = {"x": 1}; var row: Array = Game.powers[0].slots.filter(func(s): return s != "")
+		if row != Array(e.row.split(" ")) or not Game.practice or u.build.visible != e.get("edit", false): none.append([key, "not set up"])
+		if u.build.visible: await wait(0.4); await snap()
+		var from := P.global_position; u.close_all(false); u.want_lock = false; u.soft = false; var tgt: String = e.get("at", "one"); if tgt == "none": P.pitch = -1.5 if e.row.contains("rc_up") else 0.0
+		elif not Enemies.I.units.is_empty(): face(Enemies.I.units[0].center())
+		var i := 0; var t := 0.0; var most := 0.0; var moved := 0.0
+		if e.has("right"): P.bot = {"fire1": true}; await wait(0.6)
+		P.bot = {"fire0": true}
+		while t < maxf(secs, 5.0):
+			await wait(0.1); t += 0.1; if tgt != "none" and not Enemies.I.units.is_empty(): face(Enemies.I.units[0].center())
+			most = maxf(most, Game.dps_now); moved = maxf(moved, P.global_position.distance_to(from))
+			if secs == 0.0 and (most > 0.0 or tgt == "none" and moved > 1.5): break
+		if tgt == "none" and moved < 1.5 or tgt != "none" and most <= 0.0: none.append([key, "nothing happened"])
+		if secs > 0.0: print("  %-10s measured %5d best %5d  promised %5d  %s %s" % [key, int(Game.dps_now), int(Game.dps_best), int(Game.expected()), Game.gap(), "moved %.1f" % moved if tgt == "none" else ""]); await snap(); print("     P ", P.global_position, " yaw ", P.yaw, " pitch ", P.pitch, " units ", Enemies.I.units.map(func(q): return q.global_position))
+		P.bot = {"x": 1}; m.to_title(); await wait(0.1); if not u.museum.visible or u.museum.pick.craft != key.get_slice(":", 0): none.append([key, "did not come back"])
+	check("every example does something in the practice room, and leads back to its lesson %s" % str(none), none.is_empty())
+
 func s_ramp() -> void:
 	## A build out of tools/balance.gd against a pack from the biome of its level, then against the boss there. The player walks in
 	## circles (PAWA_ASC=10: at that Ascension) and never dodges, and is healed at once, so what it prints is what a careless player would take.
