@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.8
+
+**The first visit loads much faster**
+- Most of the wait before the title was the graphics card's programs being prepared one after another. The page now prepares them side by side while the game is still downloading. On our test computer the title came up after 7 seconds instead of 29. Chrome and Edge gain the most. Firefox cannot do this and loads as before.
+- The game no longer stutters in the first moments after you press Play.
+- The first random map after opening the game is ready about 10 seconds sooner.
+
 ## 0.10.7
 
 **The radar shows more**
