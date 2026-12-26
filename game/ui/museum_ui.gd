@@ -253,7 +253,7 @@ func _wall(m: Rect2) -> void:
 			var b := _biome(pick.mon); note = Loc.t(BossDB.NOTES[pick.mon] if BossDB.B.has(pick.mon) else EnemyDB.NOTES[pick.mon])
 			tags.append([Loc.t("World boss") if BossDB.B.has(pick.mon) else Loc.t("Monster"), Kit.HOT]); if b >= 0: tags.append([Loc.t(Geo.BIOME_NAME[b]), Geo.BIOME_COLOR[b]])
 		"mod": var d := Mods.get_mod(pick.mod); name = Loc.t(d.name); col = Mods.RARITY_COLOR[d.rar]; note = BuildUi.card_text(d); tags = [[Loc.t(Mods.RARITY_NAME[d.rar]), col], [Loc.t(Mods.TYPE_NAME[d.type]), Mods.TYPE_COLOR[d.type]]] + ([[Loc.t("MELEE"), Kit.SUN]] if Mods.melee(d) else [])
-		"perk": var pk: Array = Game.PERKS[pick.perk]; name = Loc.t(pk[0]); col = Kit.SUN; note = Loc.t(pk[1]); tags = [[Loc.t("Perk"), Kit.SUN]] + ([[Loc.t("Yours"), Kit.MINT]] if Game.has(pick.perk) else [])
+		"perk": var pk: Array = Game.PERKS[pick.perk]; name = Loc.t(pk[0]); col = Kit.SUN; note = Loc.t(pk[1]); tags = [[Loc.t("Team perk" if pick.perk in Game.TEAM_PERKS else "Perk"), Kit.SUN]] + ([[Loc.t("Yours"), Kit.MINT]] if Game.has(pick.perk) else [])
 		"wx": var wk: Dictionary = Weather.K[pick.wx]; var own := Weather.home(pick.wx); name = Loc.t(wk.n); col = wk.c; note = Loc.t(wk.d); tags = [[Loc.t("Weather"), col], [Loc.t(Geo.BIOME_NAME[own]), Geo.BIOME_COLOR[own]] if own >= 0 else [Loc.t("Shared"), Color.WHITE]]
 		"use": var it := _item(pick.use); name = Loc.t(it[0]); col = it[2]; note = Loc.t(it[1]); tags = [[Loc.t("Consumable") if not Game.HEARTS.has(pick.use) else Loc.t(Mods.RARITY_NAME[Drops.rank(pick.use)]), col]]
 		"pot":
@@ -266,7 +266,7 @@ func _wall(m: Rect2) -> void:
 	Kit.plate(self, plaque, col, Color("221b42"), 12); Kit.text(self, plaque.position + Vector2(26, 38), name, 28, Color.WHITE, "head", 0, m.size.x - 46); var tx := plaque.position.x + 27
 	for t in tags: tx += Kit.text(self, Vector2(tx, plaque.position.y + 60), t[0], 14, t[1].lightened(0.3), "bold", 0, m.size.x * 0.5) + 14
 	Kit.wrap(self, plaque.position + Vector2(26, 88), note, m.size.x - 44, 17, Color.WHITE)
-	if tab != "perk" or not pick.perk in Game.META_PERKS: big("try", Rect2(m.position.x, m.end.y - 50, m.size.x, 46), Loc.t("Fight it in the practice room") if tab == "mon" else Loc.t("Try it in the practice room"), _try, Kit.SUN)
+	if tab != "perk" or Game.to_try(pick.perk): big("try", Rect2(m.position.x, m.end.y - 50, m.size.x, 46), Loc.t("Fight it in the practice room") if tab == "mon" else Loc.t("Try it in the practice room"), _try, Kit.SUN)
 
 func _try() -> void: Game.ui.practice(tab, pick[tab], (rolled if not rolled.is_empty() else _pot()).duplicate() if tab == "pot" else {})
 
@@ -440,7 +440,7 @@ func _perk_list(r: Rect2) -> void:
 func _perk_facts(r: Rect2) -> void:
 	var x := r.position.x; var y := _head(r.position.x, r.position.y, Loc.t("How it works")); y += Kit.wrap(self, Vector2(x, y + 14), Loc.t(Game.PERKS[pick.perk][1]), r.size.x, 17) + 14
 	y = _head(x, y, Loc.t("Where to find it")); y += Kit.wrap(self, Vector2(x, y + 14), Loc.t("Every world boss lets you choose one of three. You can have each perk once, and you keep it for the whole run."), r.size.x, 15) + 14
-	y = _head(x, y, Loc.t("In co-op")); y += Kit.wrap(self, Vector2(x, y + 14), Loc.t("Perks are your own. Everybody chooses for themselves."), r.size.x, 15) + 14
+	y = _head(x, y, Loc.t("In co-op")); y += Kit.wrap(self, Vector2(x, y + 14), Loc.t("It is only offered while somebody plays with you. In a room, one of your choices is often one of these." if pick.perk in Game.TEAM_PERKS else "Perks are your own. Everybody chooses for themselves."), r.size.x, 15) + 14
 	y = _row(r, y, Loc.t("Perks you have"), "%d / %d" % [Game.perks.size(), Game.PERKS.size()], Kit.MINT)
 
 # ------------------------------------------------------------------ weather

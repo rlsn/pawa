@@ -380,7 +380,7 @@ func _mk_deepfake() -> void:
 func visuals(dt: float) -> void:
 	bt += dt
 	intro = maxf(intro - dt, 0.0); cast_t = maxf(cast_t - dt, 0.0); if cast_t <= 0.0: casting = -1
-	var mv := position - last_pos; last_pos = position
+	var mv := position - last_pos; last_pos = position; Feel.straighten(self)
 	spd = lerpf(spd, mv.length() / maxf(dt, 0.001), 1.0 - exp(-dt * 8.0))
 	rig.rotation.y = yaw
 	if Net.is_host and type != "gridlock" and not shown_only: rig.position = smooth.at(position) - position
@@ -461,6 +461,7 @@ func visuals(dt: float) -> void:
 			for k in 10:
 				var an := t * 0.5 * (1 if k % 2 else -1) + k * TAU / 10; var rr := 5.2 + (k % 3) * 1.1 + rig.atk * 2.0
 				var n: Node3D = nodes["scr%d" % k]; n.position = Vector3(cos(an) * rr, half + sin(t * 1.1 + k) * 2.4, sin(an) * rr); n.rotation = Vector3(0, -an - PI / 2, 0)
+	if not shown_only and not type in SNAKES: Feel.bend(self, dt)
 
 func _snake() -> void:
 	# every client rebuilds the convoy from the head's path, so only the head is replicated
@@ -606,7 +607,7 @@ func on_act(n: String, args: Array) -> void:
 		"have": seal_have = args[0]
 		"tie": ties.append(args[0])
 		"spot": _put_spot(args[0]); Sfx.at("ring", args[0], -4.0)
-		"open": broken = args[0]; seal = ""; ties = []; _put_spot(Vector3.INF); open_t = OPEN_T; Fx.shell(center(), rad * 5.0, Color("ffd86a"), 0.5); Fx.debris(center(), Color("ffd86a"), 30, 12.0); Fx.I.add_shake(0.5); Sfx.at("boom_big", position, 0.0)
+		"open": broken = args[0]; seal = ""; ties = []; _put_spot(Vector3.INF); open_t = OPEN_T; Fx.shell(center(), rad * 5.0, Color("ffd86a"), 0.5); Fx.debris(center(), Color("ffd86a"), 30, 12.0); Fx.I.add_shake(0.5); Sfx.at("boom_big", position, 0.0); Feel.opened(self)
 		"mode":
 			mode = args[0]
 			if mode == "charge": rammed = false; ram_t = 0.25

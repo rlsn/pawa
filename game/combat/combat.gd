@@ -19,6 +19,8 @@ class Proj:
 	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var held := false; var did := false; var bred := false; var blown := false
 	var sets := 0; var weak := 1.0; var hop := 0; var billed := false; var own := 1.0      # how often its load went off, how hard what comes out of it hits, monsters it may still jump to, whether it took its credit, and how much of its damage is its own since
 	var acts := false; var melee := false; var pose := 0      # looked up once, see ACTS and POSE
+	var waits := false         # a swing on its way to somebody just out of reach, see Melee.LATE
+	var mark: Node3D           # and who that is
 	var look := Vector3.ZERO; var start := Vector3.ZERO      # where it is drawn, next to where it is: copies would hide each other
 
 class Zone:
@@ -48,7 +50,7 @@ var prof_n := 0
 func _init() -> void: I = self
 
 func _ready() -> void:
-	add_child(Melee.new()); add_child(Sigs.new())
+	add_child(Melee.new()); add_child(Sigs.new()); add_child(Feel.new())
 	for n in [12, 24, 48]: var pm := PlaneMesh.new(); pm.size = Vector2(2, 2); pm.subdivide_width = n; pm.subdivide_depth = n; zone_meshes.append(pm)
 	zone_sh = load("res://shaders/zone.gdshader")
 	var mt := ShaderMaterial.new(); mt.shader = load("res://shaders/proj.gdshader")
@@ -125,7 +127,7 @@ func _shape(v: String) -> Mesh:
 	return m.mesh()
 
 func clear() -> void:
-	projs.clear(); hits.clear(); _late.clear()
+	projs.clear(); hits.clear(); _late.clear(); Feel.I.clear()
 	for z in zones: z.node.queue_free()
 	for t in teles: t.node.queue_free()
 	for g in rings: g.n.queue_free()
@@ -849,7 +851,11 @@ var _by := ""                  # the module whose shot is landing right now
 const SURE := Mods.F_CRITWET | Mods.F_CRITBURN | Mods.F_CRITOIL | Mods.F_CRITTOX | Mods.F_CRITICE | Mods.F_OPEN
 func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0, m := {}) -> void:
 	## m: the modifiers of the shot, for how many of a kind there are
-	if not c.auth or e.dead: return
+	if not c.auth:
+		if not e.dead and e is Enemy and c.team == 0:      # a friend's: only to be seen, and to be remembered
+			Team.touched(e, el, c); if dmg >= 0.5: Feel.I.struck(e, dmg, kb, at, c, false, _by)
+		return
+	if e.dead: return
 	var af: Dictionary = c.get("affix", {})
 	var bio = _sky.get(e) if _stepping else null
 	if bio == null: bio = World.I.biome(e.global_position.x, e.global_position.z, e.global_position.y); _sky[e] = bio
@@ -868,22 +874,25 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	if e.open_until > Fx.I.now and not fl & Mods.F_OPEN: dmg *= 1.0 + e.open_by      # Letter Opener
 	if fl & Mods.F_REAP and e.boss: dmg *= 1.0 + 1.5 * (1.0 - e.hpf)
 	if not Floors.rules.is_empty(): dmg *= e.ruled(at, c, _by)
+	dmg *= Team.bonus(e, el, at)
 	var plate: float = e.armor_at(at); dmg *= plate
 	if fl & Mods.F_REAP and not e.boss and not e.is_dummy() and e.hpf < 0.34: dmg = maxf(dmg, e.hp * 1.5 + 5.0); plate = 1.0; Fx.sparks(at, Color("a58bff"), 14, 10.0)      # the end is the end, armour or not
 	if dmg < 0.5 and el == 0 and kb == Vector3.ZERO: return
 	var other := 0; if e.boss and _by != "": other = 4 if _by != e.used else 8; e.used = _by      # another module than the last one, or the same, see Boss.struck
-	hits.append([e.eid, dmg, el, kb, int(iscrit) | (2 if fl & Mods.F_FREEZE else 0) | other]); if not e.sealed(): Sigs.I.tally(e, dmg, fl)
+	hits.append([e.eid, dmg, el, kb, int(iscrit) | (2 if fl & Mods.F_FREEZE else 0) | other | (16 if _by != "" and Mods.get_mod(_by).get("melee", false) else 0)]); if not e.sealed(): Sigs.I.tally(e, dmg, fl)
 	var col: Color = Color("ffd23f") if iscrit else (Mods.ELEM_COLOR[el] if Mods.ELEM_COLOR.has(el) and el != 0 else Color.WHITE)
 	if e.sealed():
-		if Fx.I.now - _clank > 1.2: _clank = Fx.I.now; Fx.word(at + Vector3.UP * 0.5, Loc.t("SEALED"), Color("ffd86a"))
+		e.flash = 1.0; if Fx.I.now - _clank > 1.2: _clank = Fx.I.now; Fx.word(at + Vector3.UP * 0.5, Loc.t("SEALED"), Color("ffd86a"))
 	elif dmg >= 0.5:
-		Fx.damage(e.eid, at, dmg, col if plate > 0.6 or iscrit else Color("93a0b8"), iscrit)
+		Fx.damage(e.eid, at, dmg, col if plate > 0.6 or iscrit else Color("93a0b8"), iscrit, Feel.weight(e, dmg, false, false))
 		if plate <= 0.6 and Fx.I.now - _clank > 1.2: _clank = Fx.I.now; Fx.word(at + Vector3.UP * 0.5, Loc.t("Armour"), Color("93a0b8"))
-	e.flash = 1.0
+		Feel.I.struck(e, dmg, kb, at, c, iscrit, _by)
+	else: e.flash = 1.0
 	if e.boss: Fx.sparks(at, col, 4, 7.0)      # something this big does not flash all over, so show where it was hit
 	if dmg >= 0.5: Game.on_hit(iscrit, dmg, e)
 	else: Game.on_touch(el)
 	if steal > 0.0 and Game.player: Game.player.sip(dmg * steal)
+	if Game.has("chem") and dmg >= 0.5 and not e.sealed() and Team.reacts(e, el): Game.player.fx.react(e, dmg)
 
 func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 	if p.dead: return
