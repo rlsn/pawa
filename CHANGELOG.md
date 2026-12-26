@@ -1,11 +1,16 @@
 # Changelog
 
-## 0.10.8
+## 0.10.9
 
 **The metro runs through the real world**
 - The train leaves the station you are at and pulls into the one you picked. What you see outside is what is really there: the same land and buildings, the same weather, the same time of day.
 - Rain runs down the windows, snow leaves frost on them, and the lamps come on after dark.
 - With you ride people from both places, dressed for where they live and for the weather there. At night some of them doze off.
+
+## 0.10.8
+
+**The bag no longer opens as a bin**
+- Whoever left the window with Alt and Tab and came back could find the game thinking that Alt was still held, so clicks scrapped modules until Alt was pressed once more. Now only a key that is really held counts.
 
 ## 0.10.7
 
