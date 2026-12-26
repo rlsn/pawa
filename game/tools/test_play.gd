@@ -346,7 +346,7 @@ func _marks_of_war(o: Vector3) -> void:
 	mine(["spark"], o + Vector3(0, 3, 0), Vector3.FORWARD); await ticks(2); var own := []
 	for p in Combat.I.projs: own.append(Combat._paint(p).a)
 	calm(); var e := still("thug", o + Vector3(6, 0, 0)); e.position.y = World.I.height(e.position.x, e.position.z, e.position.y)
-	Combat.I.cast({"team": 1, "auth": true, "src": e, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new()}, tree(["spark"]), o + Vector3(0, 3, 0), Vector3.FORWARD); await ticks(2); var foe := []
+	Combat.I.cast({"team": 1, "auth": true, "src": e, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new(), "by": ["", ""]}, tree(["spark"]), o + Vector3(0, 3, 0), Vector3.FORWARD); await ticks(2); var foe := []
 	for p in Combat.I.projs: foe.append(Combat._paint(p).a)
 	check("V1 hostile shots are marked for their outline %s %s" % [own, foe], own.size() > 0 and foe.size() > 0 and own.max() < 1.5 and foe.min() > 1.5); calm()
 

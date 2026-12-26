@@ -560,6 +560,15 @@ func _kneel(k: float) -> void:
 	_to("legl", Vector3(1.45, 0, 0), k); _to("shinl", Vector3(-1.45, 0, 0), k); _to("legr", Vector3(-0.05, 0, 0), k); _to("shinr", Vector3(-1.5, 0, 0), k)
 	for q in [["l", 1.0], ["r", -1.0]]: _to("arm" + q[0], Vector3(1.4 + u, 0, q[1] * 0.16), k); _to("fore" + q[0], Vector3(0.12 - u, 0, 0), k)
 
+func drag(dt: float, speed: float) -> void:
+	## Lying down: arm over arm, the legs pushing, and flat again when you stop.
+	var go := smoothstep(0.3, 1.2, speed); spin += dt * 2.4 * minf(speed, 2.5); var s := sin(spin); var k := 1.0 - exp(-dt * 9.0)
+	_to("body", Vector3(0, s * 0.14 * go, 0), k); _to("head", Vector3(0.45 * go, 0, 0), k)
+	for q in [["l", 1.0], ["r", -1.0]]:
+		var u: float = s * q[1]
+		_to("arm" + q[0], Vector3(lerpf(0.25, 2.2 + 0.75 * u, go), 0, -q[1] * lerpf(0.35, 0.3, go)), k); _to("fore" + q[0], Vector3(lerpf(0.2, 0.75 - 0.6 * u, go), 0, 0), k)
+		_to("leg" + q[0], Vector3((0.25 - 0.3 * u) * go, 0, 0), k); _to("shin" + q[0], Vector3(-0.1 - (0.45 - 0.4 * u) * go, 0, 0), k)
+
 func _rise(u: float) -> void:
 	## From the back over a crouch to your feet, with a small hop and a fist in the air.
 	var flat := 1.0 - smoothstep(0.0, 0.5, u); var low := 1.0 - smoothstep(0.35, 0.7, u); var hop := sin(clampf((u - 0.55) / 0.45, 0.0, 1.0) * PI)

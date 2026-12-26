@@ -105,10 +105,15 @@ func do_help(side: float) -> Array:
 	while t < 3.5: await get_tree().process_frame; t += get_process_delta_time(); got = [maxf(got[0], P.rig.kneel), maxf(got[1], q.rig.helped), got[2] or q.rig.rise > 0.0]
 	P.bot = {"x": 1}; return got
 func do_lie() -> Array:
-	## The same from below: [the friend's kneel, own progress, own hop, on your feet].
-	var q: Puppet = Game.puppets.values()[0]; var got := [0.0, 0.0, false, false]; var t := 0.0
-	while t < 4.0: await get_tree().process_frame; t += get_process_delta_time(); got = [maxf(got[0], q.rig.kneel), maxf(got[1], P.rig.helped), got[2] or P.rig.rise > 0.0, not P.down]
-	P.god = true; return got
+	## The same from below: [the friend's kneel, own progress, own hop, on your feet, how far you got away].
+	var q: Puppet = Game.puppets.values()[0]; var got := [0.0, 0.0, false, false]; var t := 0.0; var at := Vector3.INF; var off := 0.0
+	while t < 4.0:
+		await get_tree().process_frame; t += get_process_delta_time(); got = [maxf(got[0], q.rig.kneel), maxf(got[1], P.rig.helped), got[2] or P.rig.rise > 0.0, not P.down]
+		if not P.down: P.bot = {"x": 1}
+		elif Rescue.helper(P):
+			if at == Vector3.INF: at = P.global_position; P.bot = {Game.KEYS["fwd"][0]: true}      # wants to crawl away
+			else: off = maxf(off, P.global_position.distance_to(at))
+	P.god = true; return got + [off]
 func do_rejoin() -> bool: Net.rejoin(); return true
 func do_back() -> bool:
 	for i in 200:

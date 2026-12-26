@@ -69,7 +69,7 @@ const scenes = {
   },
   async revive() {
     check('B goes down', await B.do('fall', 0)); const [a, b] = await Promise.all([A.do('help', 1.4), B.do('lie')]);
-    check('the helper sees it: kneeling, progress, back up with a hop', a[0] > 0.9 && a[1] > 0.8 && a[2], a); check('and so does the one who is down', b[0] > 0.9 && b[1] > 0.8 && b[2] && b[3], b); console.log('  helper', a, 'helped', b);
+    check('the helper sees it: kneeling, progress, back up with a hop', a[0] > 0.9 && a[1] > 0.8 && a[2], a); check('and so does the one who is down', b[0] > 0.9 && b[1] > 0.8 && b[2] && b[3], b); check('who holds still for it', b[4] < 0.5, b[4]); console.log('  helper', a, 'helped', b);
   },
   async cut_guest() {
     const n = (await A.do('see')).ids.length; cut(B);

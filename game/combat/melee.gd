@@ -94,7 +94,7 @@ static func _hit(p: Combat.Proj, dir: Vector3, cone: float, first_time: bool) ->
 	I.arc(p, dir, r, deg_to_rad(cone), 0.26 if cone < 360.0 else 0.2)
 	if c.team == 1:
 		var pl := Game.player
-		if pl and pl.can_be_hit() and _within(pl.center(), 0.42, from, dir, r, cone): pl.hurt(p.dmg, p.el, dir * p.kb, c.src); on = pl
+		if pl and pl.can_be_hit() and _within(pl.center(), 0.42, from, dir, r, cone): pl.hurt(p.dmg, p.el, dir * p.kb, c.src, false, "", c.by); on = pl
 	else:
 		var l := Enemies.I.list.filter(func(e): return not e.dead and _within(e.center(), e.rad, from, dir, r, cone) and (p.fl & Mods.F_PHASE != 0 or C._ray(from, e.center(), 1).is_empty()))
 		l.sort_custom(func(a, b): return a.center().distance_squared_to(from) < b.center().distance_squared_to(from))

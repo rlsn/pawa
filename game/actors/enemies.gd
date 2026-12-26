@@ -29,7 +29,7 @@ func _ready() -> void:
 	Net.on("emend", func(_f, a): var e = by_id.get(a[0]); var o = by_id.get(a[1]); if e and o: Fx.beam(e.center(), o.center(), Color("6dff94"), 0.22, 0.3); Fx.shell(o.center(), o.rad * 1.8, Color("6dff94"), 0.3); o.shown = 2.0)
 	Net.on("espeak", func(_f, a): var e = by_id.get(a[0]); if e: Fx.number(e.center() + Vector3.UP * (e.half + 0.8), 0, Weather.K.backup.c, true, Loc.t(a[1])))
 	Net.on("camp", func(_f, a): apply_camps([a]); if Game.player and Game.player.global_position.distance_to(camps[a[0]].p) < 95.0: Game.toast(Loc.t("Camp cleared. It will be quiet here for a while."), Color("8dffb0"), "", Loc.t("Its chest is free for you now")); Sfx.play("pickup_rare", -2.0))
-	Net.on("tele", func(_f, a): var e = by_id.get(a[0]); if e: if a[4] > 0.0: Combat.I.telegraph(a[1], a[2], a[3], a[4] * e.dm, a[5], _ctx(e)) else: Combat.I._tele_visual(a[1], a[2], a[3], Color("ff3048")))
+	Net.on("tele", func(_f, a): var e = by_id.get(a[0]); if e: if a[4] > 0.0: Combat.I.telegraph(a[1], a[2], a[3], a[4] * e.dm, a[5], _ctx(e) if a.size() < 7 else _ctx(e).merged({"by": [a[6], ""]}, true)) else: Combat.I._tele_visual(a[1], a[2], a[3], Color("ff3048")))
 	Net.on("line", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.line(a[1], a[2], a[3], a[4], a[5], a[6] * e.dm, a[7], _ctx(e), a.size() > 8 and a[8]))
 	Net.on("ring", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.ring(a[1], a[2], a[3], a[4] * e.dm, a[5], _ctx(e)))
 	Net.on("ezone", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.add_zone(a[1], a[2], a[3], a[4], a[5] * e.dm, 0, _ctx(e)))
@@ -317,7 +317,7 @@ func _ceiling() -> void:
 		for u in units: if u.target != null and not u.is_dummy(): var d: float = u.global_position.distance_to(p.global_position); if d < bd: bd = d; e = u
 		if e == null or rng.randf() < 0.3: continue
 		var q: Vector3 = p.global_position + p.velocity * Vector3(1, 0, 1) * 1.1; q.y = World.I.height(q.x, q.z, p.global_position.y) + 0.1
-		Net.cast_all("tele", [e.eid, q, 3.4, 1.2, 15.0, 0])
+		Net.cast_all("tele", [e.eid, q, 3.4, 1.2, 15.0, 0, "tile"])
 
 func _director() -> void:
 	var pl := Game.players()

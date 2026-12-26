@@ -242,7 +242,7 @@ func _breathe(dt: float, P: Player) -> void:
 	if air > 0.3: warned = false
 	elif not warned: warned = true; Game.toast(Loc.t("Running out of air. Look for bubbles."), Color("8fe8ff")); Sfx.play("deny", -6.0)
 	if air > 0.0 or P.down: gasp = 0.0; return
-	gasp += dt; if gasp > 0.5: gasp = 0.0; P.hurt(P.max_hp * 0.045, 0, Vector3.ZERO, null, true); Fx.p(P.center(), Vector3(0, 4, 0), Color("bff4ff"), 0.9, 0.3, 0.1)
+	gasp += dt; if gasp > 0.5: gasp = 0.0; P.hurt(P.max_hp * 0.045, 0, Vector3.ZERO, null, true, "air"); Fx.p(P.center(), Vector3(0, 4, 0), Color("bff4ff"), 0.9, 0.3, 0.1)
 
 var vents: Array = []
 func vent_near(p: Vector3) -> bool:
