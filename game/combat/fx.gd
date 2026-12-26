@@ -153,13 +153,13 @@ static func boom(pos: Vector3, r: float, el: int, col: Color) -> void:
 func add_shake(v: float) -> void: shake = minf(maxf(shake, v) + v * 0.25, 1.3)
 
 static func word(pos: Vector3, txt: String, col: Color, big := false) -> void: number(pos, 0.0, col, big, txt)      # says what happened, so it stays when damage numbers are off
-static func damage(id: int, pos: Vector3, amt: float, col: Color, crit: bool) -> void:
+static func damage(id: int, pos: Vector3, amt: float, col: Color, crit: bool, heft := 0.0) -> void:
 	## Hits on the same target within a moment add up to one number. Criticals keep their own, unless there are more than anybody can read.
 	var busy := I.numbers.size() > 40; if I.numbers.is_empty(): I.sums.clear()
 	if not crit or busy:
 		var n: Dictionary = I.sums.get(id * 2 + int(crit), {})
-		if not n.is_empty() and n.t < 0.12: n.sum += amt; n.c = col; n.s = Kit.num(maxf(roundf(n.sum), 1.0)) if not busy else n.s; return
-	number(pos, amt, col, crit); if not crit or busy: var n: Dictionary = I.numbers[-1]; n["sum"] = amt; I.sums[id * 2 + int(crit)] = n
+		if not n.is_empty() and n.t < 0.12: n.sum += amt; n.c = col; n.heft = maxf(n.heft, heft); n.s = Kit.num(maxf(roundf(n.sum), 1.0)) if not busy else n.s; return
+	number(pos, amt, col, crit); I.numbers[-1].heft = heft; if not crit or busy: var n: Dictionary = I.numbers[-1]; n["sum"] = amt; I.sums[id * 2 + int(crit)] = n
 static func number(pos: Vector3, amt: float, col: Color, big := false, txt := "") -> void:
 	if I.numbers.size() > 70: I.numbers.pop_front().t = 9.0
-	I.numbers.append({"p": pos + Vector3(randf_range(-0.4, 0.4), randf_range(0.0, 0.5), randf_range(-0.4, 0.4)), "s": txt if txt != "" else Kit.num(maxf(roundf(amt), 1.0)), "c": col, "big": big, "word": txt != "" and amt <= 0.0, "t": 0.0, "life": 0.95 if big else 0.7, "dx": randf_range(-26, 26)})
+	I.numbers.append({"p": pos + Vector3(randf_range(-0.4, 0.4), randf_range(0.0, 0.5), randf_range(-0.4, 0.4)), "s": txt if txt != "" else Kit.num(maxf(roundf(amt), 1.0)), "c": col, "big": big, "word": txt != "" and amt <= 0.0, "t": 0.0, "life": 0.95 if big else 0.7, "heft": 0.0, "dx": randf_range(-26, 26)})

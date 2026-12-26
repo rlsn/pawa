@@ -60,7 +60,7 @@ func _init() -> void:
 	await process_frame
 	L = load("res://core/loot.gd"); rng.seed = int(arg("seed", "1")); var evals := Array(arg("evals", "60,600,4000").split(",")).map(func(x): return int(x)); var runs := int(arg("runs", "4")); var only := arg("levels", "0,2,4,6,8,9,10").split(","); var show := arg("show", "") != ""; ban = arg("ban", "").split(",", false)
 	for run in runs:
-		var inv := {}; var pots := []; var gold := 0; var dry := 0.0; var luck := 0.0; mult = 1.0; var crit := 0.0; var starts := [Power.starter(false, rng), Power.starter(true, rng)]; var hearts := 0.0; var perks := [2.0, 1.33, 1.5, 1.0, 1.2]
+		var inv := {}; var pots := []; var gold := 0; var dry := 0.0; var luck := 0.0; mult = 1.0; var crit := 0.0; var starts := Power.starters(rng); var hearts := 0.0; var perks := [2.0, 1.33, 1.5, 1.0, 1.2]
 		var ps := []; for k in 3: ps.append([Power.new(starts[0].pot, starts[0].slots), Power.new(starts[1].pot, starts[1].slots)])
 		for p in starts: for s in p.slots: if s != "": inv[s] = inv.get(s, 0) + 1
 		var endless := arg("endless", "") != ""; var rests := range(5, int(arg("waves", "40")) + 1, 5) if endless else range(11); var F = load("res://core/floors.gd")
