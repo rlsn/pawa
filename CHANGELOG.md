@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.8
+## 0.10.9
 
 **A bag that grows**
 - The last place of your bag is a + now: click it for six more places. The first six cost 100 coins, and every time after that 60 more. There is no end to it.
@@ -10,6 +10,11 @@
 - The endless waves drop about half as many modules and potentials. What a wave leaves behind is one module for everybody instead of a pile, but a better one than before.
 - Monsters, waves, bosses, camps and the blood bank pay about 40% fewer coins. Five waves no longer buy everything the shop has.
 - On the map monsters drop modules about a quarter less often.
+
+## 0.10.8
+
+**The bag no longer opens as a bin**
+- Whoever left the window with Alt and Tab and came back could find the game thinking that Alt was still held, so clicks scrapped modules until Alt was pressed once more. Now only a key that is really held counts.
 
 ## 0.10.7
 
