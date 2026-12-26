@@ -44,4 +44,25 @@ func _init() -> void:
 	check("no hit is much harder than what they are born with %s" % str(hurt.slice(0, 3)), hurt.is_empty()); check("and on average it stays the same (%.0f, then %.0f)" % [hits[0], hits[-1]], hits[-1] < hits[0] * 1.35)
 	check("everybody keeps an attack of their own %s" % str(born.slice(0, 3)), born.is_empty()); check("only modules there are, and no row too long %s" % str(odd.slice(0, 3)), odd.is_empty())
 	check("deep down no kind is left far behind %s" % str(low), low.is_empty()); check("quick enough for a pack (%.2f ms each)" % (slow / 1000.0 / (kinds.size() * 60)), slow / 1000.0 / (kinds.size() * 60) < 2.0)
-	print("failures: %d" % fails); quit(1 if fails else 0)
+	_bosses(F, rng); print("failures: %d" % fails); quit(1 if fails else 0)
+
+func _bosses(F, rng: RandomNumberGenerator) -> void:
+	## The level says how much a boss brings, and not which one it is.
+	var DB = load("res://actors/boss_db.gd"); var last := 0.0; var grow := true; var many := []; var hurt := []; var odd := []; var apart := []; var show := "--show=1" in OS.get_cmdline_user_args()
+	for lv: float in [0.0, 1.0, 3.0, 6.0, 10.0, 12.0]:
+		var sum := 0.0; var shots := 0.0; var n := 0; var by := {}
+		for id in DB.B:
+			var sig: String = DB.B[id].sig; var born := [0, 0.0]      # the most its own rows do before anything is added
+			for q in DB.B[id].frames + DB.PLAIN: for s in DB.B[id].shots: var l0: Array = F.look(q.map(func(x): return {"S": sig, "A": s, "B": s}.get(x, x))); born = [maxi(born[0], l0[0]), maxf(born[1], l0[1])]
+			for i in 30:
+				var out: Array = DB.roll(rng, id, lv); if not sig in out[0] or out.size() != 3: odd.append([id, out])
+				if show and i < 2: print("%4.1f %-11s %s" % [lv, id, "  |  ".join(out.map(func(d): return " ".join(d)))])
+				for d in out:
+					var w: float = DB.worth(d, sig); var l: Array = F.look(d); sum += w; shots += l[0]; n += 1; by[id] = by.get(id, 0.0) + w / 90.0
+					if l[0] > maxi(DB.shots(lv), born[0]): many.append([id, lv, l, d])
+					if d.size() > F.SLOTS or d.any(func(q): return Mods.get_mod(q).is_empty()) or d.count(sig) > 2: odd.append([id, d])
+					if l[1] > maxf(born[1] * F.HARDER, F.MILD) + 0.01: hurt.append([id, lv, l, d])
+		var v := by.values(); v.sort(); print("  bosses at %4.1f: worth %.1f of %.1f (%.1f to %.1f), %.1f shots" % [lv, sum / n, DB.budget(lv), v[0], v[-1], shots / n]); grow = grow and sum / n > last; last = sum / n
+		if v[-1] > v[0] * 1.6: apart.append([lv, v])
+	check("a boss brings more with every level", grow); check("whoever it is %s" % str(apart), apart.is_empty()); check("no cast has too many shots %s" % str(many.slice(0, 3)), many.is_empty())
+	check("no hit is much harder than what they are born with, for bosses too %s" % str(hurt.slice(0, 3)), hurt.is_empty()); check("the first power is always about its signature, and only modules there are %s" % str(odd.slice(0, 3)), odd.is_empty())

@@ -202,8 +202,8 @@ func _physics_process(dt: float) -> void:
 		if velocity.y < -2.0 and not on and not down and Game.has("chute") and _key("jump"): gliding = true; velocity.y = minf(lerpf(velocity.y, 0.2, 1.0 - exp(-dt * 9.0)), -2.0)      # settles at 3 m/s
 		if jbuf > 0.0 and not down:
 			if coyote > 0.0: _jump(JUMP); coyote = 0.0
-			elif jumps > 0:
-				jumps -= 1; _jump(JUMP * 0.98)
+			elif jumps > 0 or Game.flies():
+				jumps = maxi(jumps - 1, 0); _jump(JUMP * 0.98)
 				Fx.shell(global_position, 1.3, Color.WHITE, 0.25, true); for i in 6: Fx.p(global_position, Vector3(randf_range(-3, 3), -2, randf_range(-3, 3)), Color(1, 1, 1, 0.7), 0.35, 0.22, 0.02)
 				if wish.length() > 0.1: var k := maxf(h.length(), sp); velocity.x = wish.x * k; velocity.z = wish.z * k
 	var dashing := dash_t > 0.0

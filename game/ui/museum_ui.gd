@@ -317,11 +317,11 @@ func _mon_facts(r: Rect2) -> void:
 			y += 36
 		y += 6
 	y = _head(x, y, Loc.t("Attributes"))
-	y = _row(r, y, Loc.t("Health"), Loc.t("Endless") if id == "dummy" else Kit.num(d.hp * EnemyDB.heft("hp", id, Geo.LEVEL[d.b[0]] * 0.85 + 0.2, Vector3.ZERO, true) * Enemy.ramp(Geo.LEVEL[d.b[0]] * 0.85 + 0.2) * (3.2 if el else 1.0)), EnemyDB.ELITE[elite].c.lightened(0.3) if el else Color.WHITE)
-	if id != "dummy":
+	if id == "dummy": y = _row(r, y, Loc.t("Health"), Loc.t("Endless"))      # what depends on the level of the region or on how many play is not shown: it is different on every map
+	else:
 		if el: y = _row(r, y, Loc.t("Damage"), "+25%", EnemyDB.ELITE[elite].c.lightened(0.3))
 		y = _row(r, y, Loc.t("Speed"), Loc.t("Does not move") if d.sp <= 0.0 else Loc.f("{0} m/s", ["%.1f" % d.sp]))
-		y = _row(r, y, Loc.t("Level"), str(Geo.LEVEL[d.b[0]] + 1)); y = _row(r, y, Loc.t("Attacks from"), Loc.f("{0} m away", [str(d.rng[1])])); y = _row(r, y, Loc.t("Warning before a hit"), "%.2f s" % d.wind)
+		y = _row(r, y, Loc.t("Attacks from"), Loc.f("{0} m away", [str(d.rng[1])])); y = _row(r, y, Loc.t("Warning before a hit"), "%.2f s" % d.wind)
 		var c := [0.75, 1.25].map(func(m): return maxf(d.gold * EnemyDB.heft("gold", id, Geo.LEVEL[d.b[0]] * 0.85 + 0.2, Vector3.ZERO, true) * Loot.COIN * (3.0 if el else 1.0) * m, Loot.LEAST)); c = [int(c[0]), ceili(c[1])]; y = _row(r, y, Loc.t("Coins"), Kit.num(c[0]) if c[0] == c[1] else "%s–%s" % c.map(func(n): return Kit.num(n)), Kit.SUN)
 		y = _row(r, y, Loc.t("Seen in"), "")
 		y -= 25; var bx := r.end.x
@@ -338,13 +338,12 @@ func _mon_facts(r: Rect2) -> void:
 
 func _boss_facts(r: Rect2, id: String) -> void:
 	var x := r.position.x; var y := _head(r.position.x, r.position.y, Loc.t("Attributes")); var d: Dictionary = BossDB.B[id]; var inf: Dictionary = Boss.INFO[id]
-	y = _row(r, y, Loc.t("Level"), str(Geo.boss_level(id) + 1)); y = _row(r, y, Loc.t("Health"), Kit.num(Boss.health(id))); y = _row(r, y, Loc.t("For each extra player"), "+65%")
 	y = _row(r, y, Loc.t("Speed"), Loc.t("Hops") if inf.sp <= 0.0 else Loc.f("{0} m/s", ["%.1f" % inf.sp])); y = _row(r, y, Loc.t("Waits in"), Loc.t(Geo.BIOME_NAME[_biome(id)]), Geo.BIOME_COLOR[_biome(id)].lightened(0.3)); y += 10
 	y = _head(x, y, Loc.t("Signature module")); var m := Mods.get_mod(d.sig); _tile(d.sig, Rect2(x, y, 58, 58), "sig"); Kit.text(self, Vector2(x + 74, y + 18), Loc.t(m.name), 18, Mods.RARITY_COLOR[5], "bold", 0, r.size.x - 76); Kit.wrap(self, Vector2(x + 74, y + 39), Loc.t(m.desc), r.size.x - 76, 14, Color.WHITE); y += maxf(66.0, 32.0 + Kit.wrap_h(Loc.t(m.desc), r.size.x - 76, 14)) + 2
 	Kit.text(self, Vector2(x, y + 14), Loc.t("Always dropped when it dies."), 15, Kit.MINT, "bold", 0, r.size.x); y += 32
 	y = _head(x, y, Loc.t("Favourite shots")); var shots := []; for s in d.shots: if not s in shots: shots.append(s)
 	for k in shots.size(): _tile(shots[k], Rect2(x + k * 50, y, 42, 42), "s%d" % k)
-	y += 54; y = _head(x, y, Loc.t("How it fights")); Kit.wrap(self, Vector2(x, y + 14), Loc.t("Every summon rolls three powers: one built around the signature, two from its favourite shots. At half health it changes its ways."), r.size.x, 15)
+	y += 54; y = _head(x, y, Loc.t("How it fights")); Kit.wrap(self, Vector2(x, y + 14), Loc.t("Every summon rolls three powers: one built around the signature, two from its favourite shots. The higher the level of its region, the more goes into them. At half health it changes its ways."), r.size.x, 15)
 
 # ------------------------------------------------------------------ modules
 func _mods() -> Array:
