@@ -44,7 +44,7 @@ func _tour_lake() -> void:
 	l.intro = 0.01
 	for q in [[1, ["pages", "gridlock"]], [2, ["attend", "bluescreen"]], [3, ["bloom", "teapot"]]]:
 		l._next(q[0]); await get_tree().create_timer(1.0).timeout; l.rest_t = 0.0
-		for k in q[1]: l.queue.clear(); l.act_cd = l._spell(k); await get_tree().create_timer(3.0).timeout; for i in 6: await get_tree().process_frame
+		for k in q[1]: l.queue.clear(); l.act_cd = l._spell(k); await get_tree().create_timer(2.5).timeout
 	l._farewell(); await get_tree().create_timer(3.0).timeout; Engine.time_scale = 1.0
 
 func _dummies() -> void:

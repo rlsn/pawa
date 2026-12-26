@@ -4,7 +4,7 @@
 // the title, at every graphics setting, and in the first moments of a game on two maps (_tour() in game/main.gd). The sources are the same on every computer.
 // A build without the list works too. It only makes the first visit much slower, so on a CI machine a missing browser is an error.
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), { spawn } = require('child_process');
-const DIR = path.resolve(process.argv[2] || path.join(__dirname, '../build/web')), OUT = path.join(DIR, 'shaders.json'), CI = !!process.env.CI, LIMIT = 600;
+const DIR = path.resolve(process.argv[2] || path.join(__dirname, '../build/web')), OUT = path.join(DIR, 'shaders.json'), CI = !!process.env.CI, LIMIT = 900;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 /** The page runs this before anything else. */

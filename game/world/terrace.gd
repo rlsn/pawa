@@ -43,10 +43,19 @@ func _ready() -> void:
 # ------------------------------------------------------------------ building it, only when somebody gets to see it
 const STONE := Color("f1e8da"); const SHADE := Color("d9cbb8"); const INLAY := Color("e0a850"); const GL := Color(1, 1, 1, 0)
 func _put(m: Mesh, at: Transform3D, par: Node3D, mt: Material = null) -> MeshInstance3D: var n := MeshInstance3D.new(); n.mesh = m; n.material_override = mt if mt else mat; n.transform = at; par.add_child(n); return n
-func _many(m: Mesh, l: Array, mt: Material, far := 0.0) -> void:
+func _many(m: Mesh, l: Array, mt: Material, far := 0.0, shade := true) -> void:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = m; mm.instance_count = l.size(); for i in l.size(): mm.set_instance_transform(i, l[i])
 	var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mt; if far > 0.0: n.visibility_range_end = far
+	if not shade: n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	deck.add_child(n)
+func _flower() -> ArrayMesh:
+	## The one she wears has 1300 triangles. There are 800 here.
+	var k := Mk.new()
+	for q in 2: for i in 9:
+		var a := (i + q * 0.5) * TAU / 9; var d := Vector3(cos(a), sin(a), 0); var s := Vector3(-d.y, d.x, 0); var l := 0.05 - q * 0.011; var z := 0.008 + q * 0.009; var o := [[Color("d9572b"), Color("f08a4a")], [Color("ee8038"), Color("ffc07a")]][q] as Array
+		var u := d * 0.008 + Vector3(0, 0, z); var e := d * l + Vector3(0, 0, z + 0.002); var m := d * l * 0.58 + Vector3(0, 0, z + 0.007); k.tri(u, e, m + s * l * 0.24, o[0]); k.tri(u, m - s * l * 0.24, e, o[1])
+	for i in 7: k.tri(Vector3(0, 0, 0.026), Vector3(cos((i + 1) * TAU / 7), sin((i + 1) * TAU / 7), 0) * 0.015 + Vector3(0, 0, 0.016), Vector3(cos(i * TAU / 7), sin(i * TAU / 7), 0) * 0.015 + Vector3(0, 0, 0.016), Color(0.88, 0.66, 0.31, 0.25))
+	return k.mesh()
 func _solid(sh: Shape3D, at: Transform3D) -> void: var c := CollisionShape3D.new(); c.shape = sh; c.transform = at; body.add_child(c)
 static func gate(a: float) -> bool: return absf(angle_difference(roundf(a / (PI * 0.5)) * PI * 0.5, a)) < 0.052      # four ways in
 
@@ -89,8 +98,8 @@ func _build() -> void:
 	for i in 900:
 		var a := rng.randf() * TAU; if gate(a): continue
 		var r := R - 4.3 - absf(rng.randfn(0.0, 0.7)); var q := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, -PI * 0.5 + rng.randf_range(0.1, 0.9)); fl.append(Transform3D(q.scaled(Vector3.ONE * rng.randf_range(5.0, 11.0)), Vector3(sin(a) * r, Y + rng.randf_range(0.25, 0.8), cos(a) * r)))
-	_many(data.parts.flower, fl, flowers, 300.0); var lf := Mk.new(); for q in 5: lf.at(Vector3.ZERO, Vector3(0, q * TAU / 5, 0)); lf.tri(Vector3(-0.12, 0, 0), Vector3(0.12, 0, 0), Vector3(0, 0.55, 0.45), Color("5c7a3a")); lf.tri(Vector3(-0.12, 0, 0), Vector3(0, 0.55, 0.45), Vector3(0.12, 0, 0), Color("6f8f45"))
-	_many(lf.mesh(), fl.map(func(q): return Transform3D(Basis(Vector3.UP, q.origin.x).scaled(Vector3.ONE * q.origin.y * 0.45), Vector3(q.origin.x, Y, q.origin.z))), mat, 260.0)
+	_many(_flower(), fl, flowers, 300.0, false); var lf := Mk.new(); for q in 5: lf.at(Vector3.ZERO, Vector3(0, q * TAU / 5, 0)); lf.tri(Vector3(-0.12, 0, 0), Vector3(0.12, 0, 0), Vector3(0, 0.55, 0.45), Color("5c7a3a")); lf.tri(Vector3(-0.12, 0, 0), Vector3(0, 0.55, 0.45), Vector3(0.12, 0, 0), Color("6f8f45"))
+	_many(lf.mesh(), fl.map(func(q): return Transform3D(Basis(Vector3.UP, q.origin.x).scaled(Vector3.ONE * q.origin.y * 0.45), Vector3(q.origin.x, Y, q.origin.z))), mat, 260.0, false)
 	# solid
 	var cy := CylinderShape3D.new(); cy.radius = R; cy.height = 12.0; _solid(cy, Transform3D(Basis(), Vector3(0, Y - 6.0 + 0.05, 0)))
 	var rail := BoxShape3D.new(); rail.size = Vector3(5.3, 1.7, 0.9)
