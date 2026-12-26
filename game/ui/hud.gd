@@ -1,6 +1,15 @@
 class_name Hud
 extends Control
-## Everything drawn over the action, in one immediate-mode pass.
+## Everything drawn over the action. Drawing it costs more than most of what it talks about, so it comes in two halves: what moves with the view
+## is drawn for every picture, the rest PACE times a second by a second Hud, the still one, into a picture of its own that only has to be laid on top.
+const PACE := 15.0
+const TOLD := ["toasts", "ban", "hp_lag", "boss_lag", "biome", "biome_t", "gold_show", "gold_pop", "step", "step_t", "step_done", "move_t", "fell_t", "deck_n", "sign_t", "cards", "dial"]      # what the still one has to know, all of it kept by the other
+
+var still: Hud; var of: Hud            # the still one, and on the still one whose it is
+var pane: SubViewport; var sheet: TextureRect; var due := 0.0; var since := 0.0; var _like := []
+var over: Control                      # on top of the still half: what turns with the view
+var dial := {}                         # you on the radar, {me, cone}, and how wide the compass is, {way}
+var shop: ShopUi
 
 var toasts: Array = []
 var ban := {}                  # boss banner
@@ -21,6 +30,12 @@ const STEPS := [
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE
+	if of: set_process(false); return
+	pane = SubViewport.new(); pane.transparent_bg = true; pane.disable_3d = true; pane.gui_disable_input = true; pane.size_2d_override_stretch = true; pane.render_target_update_mode = SubViewport.UPDATE_DISABLED; add_child(pane)
+	still = Hud.new(); still.of = self; pane.add_child(still)
+	sheet = TextureRect.new(); sheet.texture = pane.get_texture(); sheet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; sheet.mouse_filter = MOUSE_FILTER_IGNORE; sheet.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var m := CanvasItemMaterial.new(); m.blend_mode = CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA; sheet.material = m; add_child(sheet)      # drawn onto nothing, its colours are multiplied with their alpha already
+	over = Control.new(); over.mouse_filter = MOUSE_FILTER_IGNORE; over.set_anchors_and_offsets_preset(PRESET_FULL_RECT); over.draw.connect(_over); add_child(over); shop = ShopUi.new(); add_child(shop)
 	vig = GradientTexture2D.new(); vig.fill = GradientTexture2D.FILL_RADIAL; vig.fill_from = Vector2(0.5, 0.5); vig.fill_to = Vector2(1.0, 0.9); vig.width = 256; vig.height = 256
 	var g := Gradient.new(); g.set_color(0, Color(1, 1, 1, 0)); g.set_color(1, Color.WHITE); g.add_point(0.55, Color(1, 1, 1, 0)); vig.gradient = g
 	Game.toast_added.connect(func(t, c, i, s): toasts.append({"t": 0.0, "s": t, "c": c, "i": i, "sub": s, "life": 6.5 if s != "" else 4.2}); if toasts.size() > 7: toasts.pop_front())
@@ -38,7 +53,7 @@ func begin() -> void:
 
 func _process(dt: float) -> void:
 	visible = Game.playing
-	if not visible: step = 0; biome = -1; fell = -1; return
+	if not visible: step = 0; biome = -1; fell = -1; due = 0.0; return
 	for t in toasts: t.t += dt
 	toasts = toasts.filter(func(t): return t.t < t.life)
 	if not ban.is_empty(): ban.t += dt; if ban.t > 4.8: ban = {}
@@ -62,57 +77,73 @@ func _process(dt: float) -> void:
 	if step < STEPS.size() and Game.tut.has(STEPS[step][0]):
 		step_done += dt
 		if step_done > (0.9 if step_t > 1.0 else 0.0): step += 1; step_t = 0.0; step_done = 0.0
-	queue_redraw()
+	queue_redraw(); over.queue_redraw(); _refresh(dt)
+
+func _refresh(dt: float) -> void:
+	## Has the still one draw again when it is time, and at once while something glides or the screen is laid out in another way.
+	var b: BuildUi = Game.ui.build; var like := [size, get_window().size, Game.ui_open, b.visible, Game.ui.map.visible, b.dock_w(), b.why_w(), Game.ui.chat.lift, Game.boss == null, Game.player.down]
+	var glides: bool = not ban.is_empty() or biome_t < 0.4 or sign_t < 0.4 or toasts.any(func(t): return t.t < 0.2)
+	due -= dt; since += dt; if due > 0.0 and like == _like and not glides: return
+	due = 1.0 / PACE; _like = like; pane.size = get_window().size.maxi(2); pane.size_2d_override = Vector2i(size.round()).maxi(2)
+	still.queue_redraw(); pane.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func _draw() -> void:
 	var p := Game.player
 	if p == null: return
+	if of: for k in TOLD: set(k, of.get(k))
+	if of: since = of.since; of.since = 0.0; dial.clear(); _still(size, p); return
 	var S := size; var cam := p.cam
-	if Game.settings.fps: var f := int(Engine.get_frames_per_second()); Kit.text(self, Vector2(36, 22), "%d fps" % f, 15, Color.WHITE if f >= 50 else Kit.SUN if f >= 30 else Kit.RED, "num", 0, 0.0, 5)
 	var low := clampf(1.0 - p.hp / p.max_hp * 2.6, 0.0, 1.0)
 	var red := maxf(clampf(0.75 - p.hurt_t * 1.6, 0.0, 0.7), low * (0.45 + 0.12 * sin(Fx.I.now * 5.0)))
 	if red > 0.01: draw_texture_rect(vig, Rect2(Vector2.ZERO, S), false, Color(1, 0.08, 0.16, red))
 	if p.chill > 0.1: draw_texture_rect(vig, Rect2(Vector2.ZERO, S), false, Color(0.55, 0.9, 1, p.chill * 0.6))
 	if p.flow > 0.5: draw_texture_rect(vig, Rect2(Vector2.ZERO, S), false, Color(1, 1, 1, (p.flow - 0.5) * 0.18))
+	if Game.ui_open:
+		if Game.ui.build.visible: _world_marks(cam, S); _hurt_from(S, p)
+		return
+	_world_marks(cam, S); _cross(S, p)
+	if not _cine(p): _edge_of_world(S, p)
+	_hurt_from(S, p)
+
+func _cine(p: Player) -> bool: return not ban.is_empty() and ban.t < 2.4 and not p.down      # let a boss have its entrance
+
+func _still(S: Vector2, p: Player) -> void:
+	if Game.settings.fps: var f := int(Engine.get_frames_per_second()); Kit.text(self, Vector2(36, 22), "%d fps" % f, 15, Color.WHITE if f >= 50 else Kit.SUN if f >= 30 else Kit.RED, "num", 0, 0.0, 5)
 	if Game.practice and (not Game.ui_open or (Game.ui.build.visible and (Game.ui.build.why_w() == 0.0 or Game.ui.build.why_rect(S.x - Game.ui.build.dock_w(), S).position.x > 345.0))): _practice()
 	if Game.ui_open:
-		if Game.ui.build.visible: _beside(cam, S, p)
+		if Game.ui.build.visible: _beside(S, p)
 		elif Game.ui.map.visible: _toasts(S)
 		return
-	_world_marks(cam, S)
-	var cine: bool = not ban.is_empty() and ban.t < 2.4 and not p.down      # let a boss have its entrance
-	_cross(S, p)
-	if cine: _banner(S); _vitals(S, p); _hurt_from(S, p); return      # the entrance never hides how you are doing
+	if _cine(p): _banner(S); _vitals(S, p); return      # the entrance never hides how you are doing
 	_vitals(S, p)
 	for i in 2: _power(i, Vector2(S.x - 360, S.y - 162 + i * 72), Game.powers[i])
 	_radar(Vector2(S.x - 130, 130), 108.0, p); _corner(S)
 	if Game.boss: _boss_bar(S)
 	elif Floors.endless(): _wave_bar(S)
-	else: _compass(S, p)
+	elif S.x >= 880.0: var w := minf(600.0, S.x - 640.0); dial.way = w; Kit.box(self, Rect2((S.x - w) * 0.5, 21, w, 34), Color(Kit.INK, 0.62), Color(0, 0, 0, 0), 0, 17)
 	var top := _party(40.0 if Game.boss else _steps())      # the boss bar needs that corner
 	if Floors.endless() and ban.is_empty() and not Game.boss: _wave_sign(S)
 	elif not _arcade(S, p) and biome_t < 4.2 and ban.is_empty() and Game.boss == null: _station_sign(S)
-	_edge_of_world(S, p)
 	if not ban.is_empty() and not p.down: _banner(S)
 	_prompt(S, p)
 	if p.down: _down(S, p)
 	elif move_t < 6.0 and Game.stats.time < 600.0:
 		Kit.keys(self, Vector2(S.x - 40, S.y - 190), [[Game.key_name("fwd"), Game.key_name("left"), Game.key_name("back"), Game.key_name("right"), Loc.t("Move")], [Game.key_name("jump"), Loc.t("Jump, twice")], [Game.key_name("dash"), Loc.t("Dash, hold to sprint")]], smoothstep(6.0, 4.5, move_t), 2)
-	_toasts(S, top); _hurt_from(S, p)
+	_toasts(S, top)
 
 func _hurt_from(S: Vector2, p: Player) -> void:
 	for h in p.hurt_dirs:       # where that came from
 		var rel := Vector2(h[0].x, h[0].z).rotated(p.yaw); var an := rel.angle(); var c := S * 0.5
 		draw_arc(c, 116, an - 0.3, an + 0.3, 14, Color(1, 0.2, 0.3, 1.0 - h[1]), 8.0, true)
 
-func _beside(cam: Camera3D, S: Vector2, p: Player) -> void:
+func _beside(S: Vector2, p: Player) -> void:
 	## The part of the HUD that keeps you alive, squeezed next to the power editor.
-	_world_marks(cam, S); S.x -= Game.ui.build.dock_w(); _vitals(S, p); S.x = maxf(S.x - Game.ui.build.why_w(), 330.0); var wide := S.x > 800.0
+	S.x -= Game.ui.build.dock_w(); _vitals(S, p); S.x = maxf(S.x - Game.ui.build.why_w(), 330.0); var wide := S.x > 800.0
 	if wide or (not Game.boss and S.x > 380.0): _radar(Vector2(S.x - 130, 130), 108.0, p)
 	if Game.boss: _boss_bar(Vector2(S.x - (246.0 if wide else 0.0), S.y))
 	var own: float = Game.ui.build.own_end(); var top := _party(own if own > 0.0 else (40.0 if Game.boss == null and not Game.practice else (212.0 if Game.practice else 130.0))); _prompt(S, p)      # you, your perks, then your friends
 	if p.down: _down(S, p)
-	_toasts(S, top); _hurt_from(size, p)
+	_toasts(S, top)
 
 # ------------------------------------------------------------------ you
 func _vitals(S: Vector2, p: Player) -> void:
@@ -309,11 +340,7 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 	if not Game.practice and ring.is_empty(): _map(pts, Color.WHITE if hid > 0 else Color(1, 1, 1, 0.45), uv, Game.fog.tex(hid))      # out in the open you see the land from far away, so it is only paler where nobody has been
 	if not ring.is_empty(): draw_arc(c, ring.r * Z, 0, TAU, 64, Kit.INK, 5.0, true); draw_arc(c, ring.r * Z, 0, TAU, 64, Kit.MINT if ring.ph != "fight" else Kit.HOT, 2.6, true)
 	var at := func(w: Vector3) -> Vector2: return Vector2(w.x - o.x, w.z - o.y) * Z
-	var me: Vector2 = at.call(mp); var f := Vector2.UP.rotated(-p.yaw); var s := f.orthogonal()
-	if ring.is_empty():      # what you are looking at
-		var cone := PackedVector2Array([c]); var tint := PackedColorArray([Color(1, 1, 1, 0.38)])
-		for k in 9: cone.append(c + f.rotated((k - 4) * 0.16) * r * 0.62); tint.append(Color(1, 1, 1, 0))
-		draw_polygon(cone, tint)
+	dial.me = c + at.call(mp); dial.cone = r * 0.62 if ring.is_empty() else 0.0
 	var dot := func(w: Vector3, col: Color, sz: float, clampit: bool, shape: String, k: String, by := Vector2.ZERO) -> void:
 		var d: Vector2 = at.call(w) + by
 		if d.length() > r - 5:
@@ -325,7 +352,7 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 			"ring": Kit.stop(self, c + d, sz, col, 1.0 if k != "" else 0.0)
 			"mate": Kit.stop(self, c + d, sz, col, 1.0); Kit.level(self, c + d + Vector2(11, 0), w.y - mp.y)
 			"skull": Kit.boss(self, c + d, k, sz)
-			"big": draw_circle(c + d, 10, Kit.INK, true, -1, true); draw_circle(c + d, 8, Color("ff3048"), true, -1, true); Kit.skull(self, c + d, 0.7)
+			"big": Kit.disc(self, c + d, 10, Kit.INK); Kit.disc(self, c + d, 8, Color("ff3048")); Kit.skull(self, c + d, 0.7)
 			_: MapUi.glyph(self, c + d, shape, sz, col.a)
 	var out: bool = ring.is_empty(); _look_around(mp, hid, reach, Z, out); for q in _spots: dot.call(q[0], q[1], q[2], q[3], q[4], q[5], q[6])
 	for i in mini(Game.drops.items.size(), 40): var q: Dictionary = Game.drops.items[i]; if absf(q.p.y - mp.y) < 45.0: dot.call(q.p, Kit.RARITY(q.it.substr(2)) if q.it is String and q.it.begins_with("m:") else Kit.SUN, 2.4, false, "gem", "")      # what lies around
@@ -334,18 +361,25 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 	if hid == 0: for q in _wanted(): dot.call(q, Color("ffd86a"), 5.0, true, "gem", "")
 	for k in Game.marks: if Geo.together(Game.marks[k].p, mp): dot.call(Game.marks[k].p, Kit.SUN, 6.0, true, "gem", "")
 	for q in Game.puppets.values(): if Geo.where(q.global_position) == hid: dot.call(q.global_position, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()] if not q.down else Kit.HOT, 5.0, true, "mate", "")
-	var m := c + me
-	draw_colored_polygon(PackedVector2Array([m + f * 15, m - f * 10 + s * 10, m - f * 5, m - f * 10 - s * 10]), Kit.INK); draw_colored_polygon(PackedVector2Array([m + f * 11, m - f * 7 + s * 7, m - f * 3, m - f * 7 - s * 7]), Color.WHITE)
 	Kit.disc(self, c + Vector2(0, -r - 2), 9.0, Kit.INK); Kit.text(self, c + Vector2(0, -r + 2.5), Loc.t("N"), 12, Color.WHITE, "num", 1)
 
-func _compass(S: Vector2, p: Player) -> void:
-	var w := minf(600.0, S.x - 640.0); var c := Vector2(S.x * 0.5, 38); if w < 240.0: return
-	Kit.box(self, Rect2(c.x - w * 0.5, c.y - 17, w, 34), Color(Kit.INK, 0.62), Color(0, 0, 0, 0), 0, 17)
+func _over() -> void:
+	var p := Game.player; if p == null: return
+	if dial.has("way"): _compass(size, p, dial.way)
+	if not dial.has("me"): return
+	var m: Vector2 = dial.me; var f := Vector2.UP.rotated(-p.yaw); var s := f.orthogonal(); var no := PackedVector2Array()
+	if dial.cone > 0.0:      # what you are looking at
+		var tint := PackedColorArray([Color(1, 1, 1, 0.38), Color(1, 1, 1, 0), Color(1, 1, 1, 0)])
+		for k in 8: over.draw_primitive(PackedVector2Array([m, m + f.rotated((k - 4) * 0.16) * dial.cone, m + f.rotated((k - 3) * 0.16) * dial.cone]), tint, no)
+	for q in [[15.0, 10.0, 5.0, Kit.INK], [11.0, 7.0, 3.0, Color.WHITE]]: for d in [-1.0, 1.0]: over.draw_primitive(PackedVector2Array([m + f * q[0], m + (s * d - f) * q[1], m - f * q[2]]), PackedColorArray([q[3]]), no)
+
+func _compass(S: Vector2, p: Player, w: float) -> void:
+	var c := Vector2(S.x * 0.5, 38)
 	var pos := Vector2(p.global_position.x, p.global_position.z); var at := func(ang: float) -> Vector2:
 		var d := wrapf(ang + p.yaw, -PI, PI); return Vector2(c.x + d / 1.15 * w * 0.47, smoothstep(1.15, 0.85, absf(d)))
-	for k in 24:
-		var q: Vector2 = at.call(k * PI / 12); if q.y > 0.0 and k % 6: draw_line(Vector2(q.x, c.y - 4), Vector2(q.x, c.y + 4), Color(1, 1, 1, 0.4 * q.y), 2.0)
-	for q in [[0.0, "N"], [PI / 2, "E"], [PI, "S"], [-PI / 2, "W"]]: var v: Vector2 = at.call(q[0]); if v.y > 0.0: Kit.text(self, Vector2(v.x, c.y + 7), Loc.t(q[1]), 20, Color(1, 1, 1, v.y), "num", 1)
+	for k in range(ceili((-p.yaw - 1.15) / (PI / 12)), floori((-p.yaw + 1.15) / (PI / 12)) + 1):      # only those in view
+		var q: Vector2 = at.call(k * PI / 12); if q.y > 0.0 and k % 6: over.draw_line(Vector2(q.x, c.y - 4), Vector2(q.x, c.y + 4), Color(1, 1, 1, 0.4 * q.y), 2.0)
+	for q in [[0.0, "N"], [PI / 2, "E"], [PI, "S"], [-PI / 2, "W"]]: var v: Vector2 = at.call(q[0]); if v.y > 0.0: Kit.text(over, Vector2(v.x, c.y + 7), Loc.t(q[1]), 20, Color(1, 1, 1, v.y), "num", 1)
 	var best := {}; var bd := 1e9; var nxt := Game.next_boss()
 	var hid := Geo.where(p.global_position)
 	for a in (Geo.ARENAS if hid == 0 else [Geo.hidden(hid)]):
@@ -353,15 +387,15 @@ func _compass(S: Vector2, p: Player) -> void:
 		if hid == 0 and a != nxt: continue      # one direction to go. The others are on the map and, close by, on the radar
 		var d: Vector2 = a.p - pos; var v: Vector2 = at.call(atan2(d.x, -d.y)); var ad := absf(v.x - c.x)
 		if v.y <= 0.3:      # it waits at the edge you should turn towards
-			var side := signf(v.x - c.x); v = Vector2(c.x + side * (w * 0.5 - 20.0), 1.0); Kit.tri(self, Vector2(v.x + side * 15.0, c.y), 6.0, 0.0 if side > 0.0 else PI, Color.WHITE)
+			var side := signf(v.x - c.x); v = Vector2(c.x + side * (w * 0.5 - 20.0), 1.0); Kit.tri(over, Vector2(v.x + side * 15.0, c.y), 6.0, 0.0 if side > 0.0 else PI, Color.WHITE)
 		if v.y <= 0.0: continue
-		draw_circle(Vector2(v.x, c.y), 14.0, Color(1, 1, 1, v.y), true, -1, true)
-		draw_circle(Vector2(v.x, c.y), 11.5, Color(Kit.RED, v.y), true, -1, true); Kit.skull(self, Vector2(v.x, c.y), 0.95, Color(1, 1, 1, v.y))
+		Kit.disc(over, Vector2(v.x, c.y), 14.0, Color(1, 1, 1, v.y))
+		Kit.disc(over, Vector2(v.x, c.y), 11.5, Color(Kit.RED, v.y)); Kit.skull(over, Vector2(v.x, c.y), 0.95, Color(1, 1, 1, v.y))
 		if ad < bd: bd = ad; best = {"x": v.x, "s": Loc.t(Geo.BOSS_NAME[a.boss]), "d": int(d.length()), "a": v.y}
-	if not best.is_empty() and bd < w * 0.52 and biome_t > 4.0: Kit.text(self, Vector2(best.x, c.y + 38), best.s + "  " + Loc.f("{0} m", [best.d]), 16, Color(1, 1, 1, best.a), "bold", 1, 0.0, 5)
+	if not best.is_empty() and bd < w * 0.52 and biome_t > 4.0: Kit.text(over, Vector2(best.x, c.y + 38), best.s + "  " + Loc.f("{0} m", [best.d]), 16, Color(1, 1, 1, best.a), "bold", 1, 0.0, 5)
 	for q in Game.puppets.values():
 		if Geo.where(q.global_position) != hid: continue
-		var d := Vector2(q.global_position.x, q.global_position.z) - pos; var v: Vector2 = at.call(atan2(d.x, -d.y)); if v.y > 0.0: Kit.tri(self, Vector2(v.x, c.y - 20), 9.0, PI * 0.5, Color(Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()], v.y))
+		var d := Vector2(q.global_position.x, q.global_position.z) - pos; var v: Vector2 = at.call(atan2(d.x, -d.y)); if v.y > 0.0: Kit.tri(over, Vector2(v.x, c.y - 20), 9.0, PI * 0.5, Color(Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()], v.y))
 
 func _station_sign(S: Vector2) -> void:
 	## Entering an area shows its platform sign.
@@ -538,7 +572,7 @@ func _prompt(S: Vector2, p: Player) -> void:
 	if nr.is_empty() and Waves.I.resting(): nr = {"text": Loc.t("Wait, I am not ready yet") if Waves.I.s.ready.has(Net.my_id) else Loc.f("I am ready for wave {0}", [Floors.wave])}
 	if nr.is_empty() or p.down: near_t = 0.0; near_key = ""; return
 	if nr.text != near_key: near_key = nr.text; near_t = 0.0
-	near_t += get_process_delta_time(); var a := smoothstep(0.0, 0.1, near_t)
+	near_t += since; var a := smoothstep(0.0, 0.1, near_t)
 	if nr.has("buy"): return      # a card shows it, see ShopUi
 	var t: String = nr.text; var cost: int = nr.get("cost", 0); var ct := Kit.num(cost); var cw := Kit.width(ct, 21, "num") + 46.0 if cost > 0 else 0.0; var sub: String = nr.get("sub", ""); var sl := Kit.lines(sub, 470.0, 16) if sub != "" else PackedStringArray()
 	var fk := Game.key_name("use"); var fw := maxf(Kit.width(fk, 17, "num") + 16, 28.0); var w := Kit.width(t, 22, "bold") + 50.0 + fw + cw; for l in sl: w = maxf(w, Kit.width(l, 16) + 48.0)

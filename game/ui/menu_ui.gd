@@ -133,11 +133,13 @@ func _side_rect(S: Vector2, k: float) -> Rect2:
 	var w := clampf(S.x - 640.0, 480.0, 640.0); var top := 20.0 if S.y < 760.0 else 55.0; var hh := minf(S.y - top - 95.0, 690.0)      # ends above the language row
 	return Rect2(S.x - w - 40 + (1.0 - k) * 60.0, maxf(top, (S.y - hh) * 0.5 - 20), w, hh)
 
+var video := false              # which half of the settings is open
 func _settings(S: Vector2) -> void:
 	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var st: Dictionary = Game.settings
 	var r := _side_rect(S, k); var w := r.size.x; var hh := r.size.y
-	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Settings"), 32, Color(1, 1, 1, k), "head")
-	var web := OS.has_feature("web"); var rows := 13 if web else 12; var foot := 34.0 if web else 0.0; var g := (hh - 88.0 - foot) / rows; var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
+	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Settings"), 32, Color(1, 1, 1, k), "head", 0, w * 0.42 - 50)
+	var web := OS.has_feature("web"); var rows := 11 if video else 9 if web else 8; var foot := 34.0 if web or video else 0.0; var g := minf((hh - 88.0 - foot) / rows, 52.0); var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
+	for i in 2: pill("page%d" % i, Rect2(cx + i * (cw * 0.5 + 4.0), r.position.y + 22, cw * 0.5 - 4.0, 36), Loc.t("Video") if i else Loc.t("General"), video == (i == 1), func(): video = i == 1)
 	var rowy := [y]       # boxed so the helpers below see it move
 	var lab := func(t: String) -> void: Kit.text(self, Vector2(lx, rowy[0] + g * 0.5 + 6), Loc.t(t), 18, Color(1, 1, 1, k), "bold", 0, w * 0.42 - 50)
 	var seg := func(id: String, opts: Array, cur: int, cb: Callable) -> void:
@@ -147,14 +149,10 @@ func _settings(S: Vector2) -> void:
 	var sld := func(id: String, lo: float, hi: float, fmt: Callable) -> void:
 		slider(id, Rect2(cx, rowy[0] + g * 0.5 - 4, cw - 78, 8), inverse_lerp(lo, hi, st[id]), _set_slider.bind(id, lo, hi)); Kit.text(self, Vector2(cx + cw, rowy[0] + g * 0.5 + 6), fmt.call(st[id]), 17, Kit.SUN, "num", 2); rowy[0] += g
 	var pc := func(x: float) -> String: return "%d%%" % roundi(x * 100)
+	if video: _video(lab, seg, sld, pc); Kit.text(self, Vector2(lx, rowy[0] + 18), Loc.t("Low, Medium and High set the five rows below them. Lower the 3D resolution first if the game is slow."), 14, Color(Kit.DIM, k), "body", 0, w - 72); return
 	lab.call("Language"); _language("sl", Rect2(cx, rowy[0] + g * 0.5 - minf(18.0, g * 0.5 - 2.0), minf(cw, LANG_W + 40.0), minf(36.0, g - 4.0))); rowy[0] += g
-	lab.call("Text and HUD size"); seg.call("ui", [Loc.t("Small"), Loc.t("Normal"), Loc.t("Large")], int(st.uisize), func(i): dirty = 0.5; st.uisize = i; ui.rescale())
-	lab.call("Full screen"); seg.call("fs", [Loc.t("On"), Loc.t("Off")], 0 if st.full else 1, func(i): ui.set_full(i == 0))
-	lab.call("Graphics"); seg.call("gfx", [Loc.t("Low"), Loc.t("Medium"), Loc.t("High")], int(st.quality), func(i): dirty = 0.5; ui.apply_quality(i))
 	lab.call("Mouse sensitivity"); sld.call("sens", 0.2, 3.0, func(x): return "%.2f" % x)
 	lab.call("Vertical look"); seg.call("inv", [Loc.t("Normal"), Loc.t("Inverted")], int(st.invert), func(i): dirty = 0.5; st.invert = i == 1)
-	lab.call("Field of view"); sld.call("fov", 60.0, 100.0, func(x): return "%d°" % roundi(x))
-	lab.call("Screen shake"); sld.call("shake", 0.0, 1.0, pc)
 	lab.call("Damage numbers"); seg.call("dn", [Loc.t("On"), Loc.t("Off")], 0 if st.numbers else 1, func(i): dirty = 0.5; st.numbers = i == 0)
 	lab.call("Master volume"); sld.call("vol", 0.0, 1.0, pc)
 	lab.call("Music"); sld.call("music", 0.0, 1.0, pc)
@@ -162,6 +160,23 @@ func _settings(S: Vector2) -> void:
 	if not web: return
 	lab.call("Play counts"); seg.call("cnt", [Loc.t("On"), Loc.t("Off")], 0 if counted else 1, func(i): Count.turn(i == 0); counted = Count.on())
 	Kit.text(self, Vector2(lx, rowy[0] + 18), Loc.t("Anonymous totals: games, minutes, loading time, bosses, deaths. No names, no chat, no id."), 14, Color(Kit.DIM, k), "body", 0, w - 72)
+
+func _video(lab: Callable, seg: Callable, sld: Callable, pc: Callable) -> void:
+	## What you see, and what it costs: the graphics settings one by one, for whoever wants something between Low and High.
+	var st: Dictionary = Game.settings; var v := Ui.video(); var three := [Loc.t("Low"), Loc.t("Medium"), Loc.t("High")]
+	lab.call("Full screen"); seg.call("fs", [Loc.t("On"), Loc.t("Off")], 0 if st.full else 1, func(i): ui.set_full(i == 0))
+	lab.call("Graphics"); seg.call("gfx", three, int(st.quality) if st.video.is_empty() else -1, func(i): dirty = 0.5; ui.apply_quality(i))
+	var row := func(id: String, opts: Array, vals: Array) -> void:
+		seg.call(id, opts, vals.find_custom(func(x): return is_equal_approx(x, v[id])), func(i): dirty = 0.5; ui.set_video(id, vals[i]))
+	lab.call("3D resolution"); row.call("res", ["50%", "67%", "85%", "100%"], [0.5, 0.67, 0.85, 1.0])
+	lab.call("Anti-aliasing"); row.call("aa", [Loc.t("Off"), "2x", "4x"], [0, 1, 2])
+	lab.call("Shadows"); row.call("shade", [Loc.t("Off"), Loc.t("Medium"), Loc.t("High")], [0, 1, 2])
+	lab.call("Glow"); row.call("glow", [Loc.t("On"), Loc.t("Off")], [1, 0])
+	lab.call("Grass and distance"); row.call("far", three, [0, 1, 2])
+	lab.call("Text and HUD size"); seg.call("ui", [Loc.t("Small"), Loc.t("Normal"), Loc.t("Large")], int(st.uisize), func(i): dirty = 0.5; st.uisize = i; ui.rescale())
+	lab.call("Field of view"); sld.call("fov", 60.0, 100.0, func(x): return "%d°" % roundi(x))
+	lab.call("Screen shake"); sld.call("shake", 0.0, 1.0, pc)
+	lab.call("Show frames per second"); seg.call("fps", [Loc.t("On"), Loc.t("Off")], 0 if st.fps else 1, func(i): dirty = 0.5; st.fps = i == 0)
 
 func _keys(S: Vector2) -> void:
 	## What every key does. Click one, then press the key you would rather use.

@@ -2243,5 +2243,14 @@
 "Second Movement": "第二乐章",
 "Midnight under a black sun": "黑日之下的午夜",
 "Final Movement": "终乐章",
-"The sun in full bloom": "盛放的太阳"
+"The sun in full bloom": "盛放的太阳",
+"General": "常规",
+"Video": "画面",
+"3D resolution": "3D 精细度",
+"Anti-aliasing": "边缘平滑",
+"Shadows": "阴影",
+"Glow": "发光效果",
+"Grass and distance": "草地与远景",
+"Show frames per second": "显示帧数",
+"Low, Medium and High set the five rows below them. Lower the 3D resolution first if the game is slow.": "低、中、高会一起改变下面五项。游戏不流畅时，先降低 3D 精细度。"
 }

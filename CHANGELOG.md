@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.2
+
+**Smoother**
+- The game spends less of every frame on the display around the action: about a tenth less work in a normal fight, more with a crowd on the screen. What moves with your view is still drawn every frame, the rest 15 times a second. It looks the same.
+
+**A page for the picture**
+- The settings have a second page, Video. Low, Medium and High are still there, and now you can also set each part by itself: 3D resolution, anti-aliasing, shadows, glow, and grass and distance.
+- Nothing is turned down for you. If the game does not run smoothly, lower 3D resolution first. The text and the display stay sharp.
+
 ## 0.12.1
 
 **Hits you can feel**

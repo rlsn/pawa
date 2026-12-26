@@ -21,7 +21,7 @@ func _ready() -> void:
 	layer = 5; Game.ui = self; process_mode = Node.PROCESS_MODE_ALWAYS
 	if Game.settings.lang == "": Game.settings.lang = Loc.detect()
 	Loc.set_lang(Game.settings.lang); _tell_page()
-	hud = Hud.new(); add_child(hud); hud.add_child(ShopUi.new()); chat = ChatUi.new(); add_child(chat); build = BuildUi.new(); add_child(build); map = MapUi.new(); add_child(map)
+	hud = Hud.new(); add_child(hud); chat = ChatUi.new(); add_child(chat); build = BuildUi.new(); add_child(build); map = MapUi.new(); add_child(map)
 	menu = MenuUi.new(); menu.ui = self; add_child(menu); over = OverUi.new(); over.done = _done; add_child(over); museum = MuseumUi.new(); add_child(museum); looks = LookUi.new(); add_child(looks); ride = RideUi.new(); add_child(ride); add_child(Board.new()); board = BoardUi.new(); add_child(board); loading = LoadUi.new(); add_child(loading)
 	if OS.has_feature("web") and bool(JavaScriptBridge.eval("!!window.pawaBoot", true)): loading.visible = false      # the page shows its own bar until loaded()
 	pointer = Control.new(); pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE; pointer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); pointer.draw.connect(_draw_pointer); add_child(pointer)
@@ -107,9 +107,16 @@ func go(mode: String, code: String) -> void:
 
 func enter_play() -> void: menu.close(); museum.close(); board.close(); looks.close(); loading.visible = false; close_all()
 
-func apply_quality(q: int) -> void:
-	Game.settings.quality = q; World.I.set_quality(q); Fx.I.detail = [0.4, 0.75, 1.0][q]
-	get_viewport().scaling_3d_scale = [0.67, 0.85, 1.0][q]; get_viewport().msaa_3d = Viewport.MSAA_2X if q == 2 else Viewport.MSAA_DISABLED
+## What Low, Medium and High stand for. Game.settings.video keeps only what the player has set differently.
+const VIDEO := [{"res": 0.67, "aa": 0, "shade": 0, "glow": 0, "far": 0}, {"res": 0.85, "aa": 0, "shade": 1, "glow": 1, "far": 1}, {"res": 1.0, "aa": 1, "shade": 2, "glow": 1, "far": 2}]
+static func video() -> Dictionary: return VIDEO[clampi(int(Game.settings.quality), 0, 2)].merged(Game.settings.video, true)
+func apply_quality(q: int) -> void: Game.settings.quality = q; Game.settings.video = {}; apply_video()
+func set_video(k: String, x: float) -> void:
+	Game.settings.video[k] = x; if is_equal_approx(x, VIDEO[int(Game.settings.quality)][k]): Game.settings.video.erase(k)
+	apply_video()
+func apply_video() -> void:
+	var v := video(); var far := clampi(int(v.far), 0, 2); World.I.set_quality(clampi(int(v.shade), 0, 2), v.glow > 0, far); Fx.I.detail = [0.4, 0.75, 1.0][far]
+	get_viewport().scaling_3d_scale = clampf(v.res, 0.25, 1.0); get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(int(v.aa), 0, 2)]
 
 func copy_invite() -> void:
 	var u := Net.room

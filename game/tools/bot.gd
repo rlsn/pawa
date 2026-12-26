@@ -1921,6 +1921,24 @@ func s_frames() -> void:
 	b.mouse = Vector2(300, 300); equip(0, ["dmg", "spark_t", "x2", "boom", "fire", "nail"], {"cap": 8}); get_window().size = Vector2i(1280, 720); await wait(0.5); await snap(); b.mouse = slot.call(1); await wait(0.3); await snap()
 	b.mouse = Vector2(300, 300); get_window().size = Vector2i(1100, 560); await wait(0.4); await snap(); b.mouse = slot.call(1); await wait(0.3); await snap(); Game.ui.close_all()
 
+func s_video() -> void:
+	## The graphics settings one by one, and the half of the HUD that is only drawn now and then.
+	P.god = true; P.bot = {"x": 1}; Enemies.I.paused = true; go(0, 330); Game.tut = {"move": 1}; await wait(0.8); var u: Ui = Game.ui; var vp := get_viewport(); var W := World.I; var st: Dictionary = Game.settings
+	var now := func() -> Array: return [snappedf(vp.scaling_3d_scale, 0.01), vp.msaa_3d, W.sun.shadow_enabled, W.sun.directional_shadow_max_distance, W.env.glow_enabled, W.grass.multimesh.instance_count if W.grass else 0]
+	var want := [[0.67, 0, false, 0.0, false, 0], [0.85, 0, true, 90.0, true, 6000], [1.0, 1, true, 140.0, true, 12000]]
+	for q in 3: u.apply_quality(q); check("%s is what it was" % ["Low", "Medium", "High"][q], now.call() == want[q])
+	u.set_video("res", 0.5); u.set_video("glow", 0); check("one thing changes and the rest stays", now.call() == [0.5, 1, true, 140.0, false, 12000] and st.video.size() == 2)
+	u.apply_video(); check("it is still so on the next map", now.call()[0] == 0.5)
+	Game.save_me(); st.video = {}; Game._person(Worlds.read(Game.me_file)); check("and the next time you play", st.video.size() == 2 and is_equal_approx(st.video.res, 0.5))
+	u.set_video("res", 1.0); u.set_video("glow", 1); check("back to what High says is High again", st.video.is_empty() and now.call() == want[2])
+	u.open_pause(); var m: MenuUi = u.menu; m._side("settings"); await wait(0.5); await snap(); m._press(m._hit("page1")); await wait(0.4); await snap()
+	m._press(m._hit("res0")); await wait(0.1); check("the buttons do it", is_equal_approx(vp.scaling_3d_scale, 0.5)); await snap(); m._press(m._hit("gfx2")); await wait(0.1); check("High puts everything back", now.call() == want[2] and st.video.is_empty())
+	m._press(m._hit("fps0")); await wait(0.1); check("the frame rate can be shown", st.fps); m._press(m._hit("fps1")); m._press(m._hit("page0")); u.close_all(); await wait(0.5)
+	var h: Hud = u.hud; var n := [0, 0]; h.draw.connect(func(): n[0] += 1); h.still.draw.connect(func(): n[1] += 1); h.toasts.clear(); h.biome_t = 9.0; await wait(2.0)
+	check("the still half of the HUD is drawn %d times, the rest %d times" % [n[1], n[0]], n[1] >= 1 and n[1] <= 36 and n[0] >= n[1]); check("both know the same", h.still.hp_lag == h.hp_lag or absf(h.still.hp_lag - h.hp_lag) < 0.1); check("you are on the radar", h.dial.has("me")); await snap()
+	n[1] = 0; Game.toast("Hello", Kit.SUN); await get_tree().process_frame; await get_tree().process_frame; check("something new shows at once", n[1] >= 1)
+	u.open_map(false); await wait(0.2); check("no radar behind the map", h.dial.is_empty()); u.close_all()
+
 func s_groups() -> void:
 	## A whole cast in hand, modules making room, and Alt to scrap, with real mouse and key events: each picture shows the row as it will be.
 	P.god = true; P.bot = {}; go(0, 330); Enemies.I.paused = true; Game.tut = {"move": 1, "shoot": 1, "e": 1, "lab": 1, "test": 1, "guess": 1, "equip": 1}; Game.inv = {"home": 2, "crit": 1}; await wait(0.8)
@@ -2169,7 +2187,7 @@ func _until(ok: Callable, s := 12.0) -> bool:
 	return ok.call()
 func s_shelf() -> void:
 	## Everything on a shelf explains itself: the card of the bag, in the colour of its rarity, with the price under it.
-	Enemies.I.paused = true; P.god = true; Game.gold = 200; World.I.tod = 0.45; var poi := Game.poi; var id: int = poi.stock.keys().filter(func(k): return Geo.LEVEL[poi.stock[k].d.b] >= 4)[0]; var ui: ShopUi = Game.ui.hud.get_child(0); var ok := true; var fits := true
+	Enemies.I.paused = true; P.god = true; Game.gold = 200; World.I.tod = 0.45; var poi := Game.poi; var id: int = poi.stock.keys().filter(func(k): return Geo.LEVEL[poi.stock[k].d.b] >= 4)[0]; var ui: ShopUi = Game.ui.hud.shop; var ok := true; var fits := true
 	poi._shelve(id, 11, 0.0, 0); for k in 7:
 		await _at_shop(id, k); var e: Dictionary = poi.stock[id].list[k]; ok = ok and ui.visible and ui.modulate.a > 0.9 and is_same(ui.spot, e) and e.name.text == poi.it_name(e.it) and e.name.modulate == Drops.rarity(e.it).lightened(0.15); fits = fits and Rect2(Vector2.ZERO, ui.size).encloses(Rect2(ui.card.position, ui.card.size + Vector2(0, 58))); await snap()
 	check("every thing on the shelf has its card and its name in the colour of its rarity", ok); seen("and the card and price fit on the screen", fits)
@@ -2177,7 +2195,7 @@ func s_shelf() -> void:
 
 func s_vending() -> void:
 	## The drink machine beside every shop: there is room for it in every town, it sells what you stand in front of, and it never runs out.
-	Enemies.I.paused = true; P.god = true; World.I.tod = 0.45; var poi := Game.poi; var ui: ShopUi = Game.ui.hud.get_child(0); var space := World.I.get_world_3d().direct_space_state
+	Enemies.I.paused = true; P.god = true; World.I.tod = 0.45; var poi := Game.poi; var ui: ShopUi = Game.ui.hud.shop; var space := World.I.get_world_3d().direct_space_state
 	check("a machine for every shop, with every drink", poi.stock.size() == Geo.TOWNS.size() + 1 and poi.stock.values().all(func(s): return s.cans.map(func(e): return e.it) == Game.DRINK_KEYS))
 	check("and no drinks on the shelves", poi.stock.values().all(func(s): return s.list.all(func(e): return not e.it is String or not Game.DRINKS.has(e.it))))
 	for id in poi.stock:
