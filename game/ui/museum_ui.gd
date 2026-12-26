@@ -313,7 +313,7 @@ func _mon_facts(r: Rect2) -> void:
 		if el: y = _row(r, y, Loc.t("Damage"), "+25%", EnemyDB.ELITE[elite].c.lightened(0.3))
 		y = _row(r, y, Loc.t("Speed"), Loc.t("Does not move") if d.sp <= 0.0 else Loc.f("{0} m/s", ["%.1f" % d.sp]))
 		y = _row(r, y, Loc.t("Level"), str(Geo.LEVEL[d.b[0]] + 1)); y = _row(r, y, Loc.t("Attacks from"), Loc.f("{0} m away", [str(d.rng[1])])); y = _row(r, y, Loc.t("Warning before a hit"), "%.2f s" % d.wind)
-		var c := [0.75, 1.25].map(func(m): return maxi(int(d.gold * EnemyDB.heft("gold", id, Geo.LEVEL[d.b[0]] * 0.85 + 0.2, Vector3.ZERO, true) * Loot.COIN * (3.0 if el else 1.0) * m), 1)); y = _row(r, y, Loc.t("Coins"), str(c[0]) if c[0] == c[1] else "%d–%d" % c, Kit.SUN)
+		var c := [0.75, 1.25].map(func(m): return maxi(int(d.gold * EnemyDB.heft("gold", id, Geo.LEVEL[d.b[0]] * 0.85 + 0.2, Vector3.ZERO, true) * Loot.COIN * (3.0 if el else 1.0) * m), 1)); y = _row(r, y, Loc.t("Coins"), Kit.num(c[0]) if c[0] == c[1] else "%s–%s" % c.map(func(n): return Kit.num(n)), Kit.SUN)
 		y = _row(r, y, Loc.t("Seen in"), "")
 		y -= 25; var bx := r.end.x
 		for b in d.b.slice(0, 3): var w := minf(Kit.width(Loc.t(Geo.BIOME_NAME[b]), 14, "bold") + 16, r.size.x * 0.34); bx -= w; Kit.box(self, Rect2(bx, y, w, 22), Color(Geo.BIOME_COLOR[b], 0.24), Color(0, 0, 0, 0), 0, 7); Kit.text(self, Vector2(bx + w * 0.5, y + 16), Loc.t(Geo.BIOME_NAME[b]), 14, Geo.BIOME_COLOR[b].lightened(0.4), "bold", 1, w - 12); bx -= 5
@@ -360,7 +360,7 @@ func _mod_facts(r: Rect2) -> void:
 	if not rows.is_empty(): y = _head(x, y, Loc.t("Attributes"))
 	for l in rows: y = _row(r, y, Loc.t(l[0]), l[1], Color.WHITE if l.size() < 3 else (Kit.MINT if l[2] > 0 else Kit.RED))
 	if m.type == Mods.T.PROJ and m.s > 0.0: y = _row(r, y, Loc.t("Speed"), Loc.f("{0} m/s", [int(m.s)]))
-	if not hid: y = _row(r, y, Loc.t("Scrap value"), str(int(Game.price(id) * 0.3)), Kit.SUN)
+	if not hid: y = _row(r, y, Loc.t("Scrap value"), Kit.num(int(Game.price(id) * 0.3)), Kit.SUN)
 	y += 10; y = _head(x, y, Loc.t("How it works")); y += Kit.wrap(self, Vector2(x, y + 14), Loc.t(["Fires when the power reaches it.", "Happens right where it is cast. Put a trigger in front of it to choose the place.", "Changes every shot to its right in the same cast.", "Casts several of the groups after it at once. A group is a shot with the modifiers in front of it and whatever it sets off.", "Decides which modules play, and how often.", "Works as long as it sits in a slot. It is never cast."][m.type]), r.size.x, 15) + 10
 	y = _head(x, y, Loc.t("Where to find it")); var bosses := BossDB.B.keys().filter(func(b): return BossDB.B[b].sig == id)
 	y += Kit.wrap(self, Vector2(x, y + 14), Loc.t("Only monsters can use this one. It never drops.") if hid else (Loc.f("Dropped by {0}. There is only one in each world.", [_mon_name(bosses[0])]) if not bosses.is_empty() else Loc.t("Monsters, shops, chests and machines. Rarer modules show up farther out.")), r.size.x, 15) + 10
@@ -483,7 +483,7 @@ func _use_facts(r: Rect2) -> void:
 	if i >= 0:
 		y = _row(r, y, Loc.t("Key"), str(i + 1)); y = _row(r, y, Loc.t("Lasts"), Loc.t("Works at once") if id == "cola" else Loc.f("{0} s", [8 if id == "brew" else 12])); y = _row(r, y, Loc.t("Price in shops"), "22", Kit.SUN); y = _row(r, y, Loc.t("You have"), str(Game.drinks[id]))
 	else:
-		y = _row(r, y, Loc.t("Lasts"), Loc.t("Forever")); y = _row(r, y, Loc.t("Price in shops"), str(Pois.heart_price()), Kit.SUN); y = _row(r, y, Loc.t("You have"), str(Game.hearts)); y = _row(r, y, Loc.t("Your max HP"), str(int(Game.max_hp())), Kit.MINT)
+		y = _row(r, y, Loc.t("Lasts"), Loc.t("Forever")); y = _row(r, y, Loc.t("Price in shops"), Kit.num(Pois.heart_price()), Kit.SUN); y = _row(r, y, Loc.t("You have"), str(Game.hearts)); y = _row(r, y, Loc.t("Your max HP"), Kit.num(Game.max_hp()), Kit.MINT)
 	y += 10; y = _head(x, y, Loc.t("How it works"))
 	y += Kit.wrap(self, Vector2(x, y + 14), Loc.t({"cola": "Drink it when you are hurt. It is refused at full HP.", "brew": "Fills both powers at once and clears their recharge.", "rage": "Raises everything your powers do, including blasts and trails.", "soup": "Halves every hit, burns and poison included.", "heart": "Works the moment you touch it. Every heart you own makes the next one dearer in shops."}[id]), r.size.x, 15) + 10
 	y = _head(x, y, Loc.t("Where to find it")); Kit.wrap(self, Vector2(x, y + 14), Loc.t("Every shop has one. Chests sometimes hold one, briefcases often, and capsule machines rarely.") if i < 0 else Loc.t("Monsters, chests, shops and things that break."), r.size.x, 15)
