@@ -188,7 +188,7 @@ func _show_open(id: int, o: bool) -> void:
 func _shelve(id: int, sd: int, luck: float, sold: int) -> void:
 	## The same seed puts the same goods at the same prices on everyone's shelves. Sold is one bit for each of the seven places.
 	var s: Dictionary = stock[id]; var r := RandomNumberGenerator.new(); r.seed = sd; s.seed = sd; s.luck = luck; s.sold = sold
-	var l := Loot.shelf(r, Floors.lv(s.d.b), luck)
+	var l := Loot.shelf(r, Floors.pay(s.d.b), luck)
 	for k in 7:
 		var e: Dictionary = s.list[k]; var it = l[k]; e.it = it; e.s.modulate = Color.WHITE
 		if it is Dictionary: e.price = int(Game.pot_price(it.pot) * r.randf_range(0.85, 1.2)); e.s.texture = Icons.tex(Icons.pot(it.pot) + ":world")
@@ -243,7 +243,7 @@ func _on_stock(_f: int, a: Array) -> void:
 	_shelve(a[0], a[1], a[2], 0); Sfx.at("buy", stock[a[0]].rp, -2.0)
 	for e in stock[a[0]].list: Fx.shell(e.p + Vector3.UP * 1.6, 1.2, Color("39d98a"), 0.3)
 
-func _restock_cost(id: int) -> int: return Asc.cost(40 + 10 * Floors.lv(stock[id].d.b))
+func _restock_cost(id: int) -> int: return Asc.cost(40 + 10 * Floors.pay(stock[id].d.b))
 static func heart_price(it := "heart2") -> int: return Asc.cost(int((120.0 + 60.0 * Game.hearts) * Game.HEART_HP[it] / 25.0))      # by the HP it gives, and every heart you own makes the next one dearer
 static func info(it: String) -> Array: return Game.HEARTS[it] if Game.HEARTS.has(it) else Game.DRINKS[it]
 
@@ -321,7 +321,7 @@ func _prompt(id: int, d: Dictionary) -> String:
 	return ""
 
 static func _pint() -> int: return roundi(Game.player.max_hp * 0.4)
-static func lvl(p: Vector3) -> int: return Floors.lv(World.I.biome(p.x, p.z, p.y))
+static func lvl(p: Vector3) -> int: return Floors.pay(World.I.biome(p.x, p.z, p.y))
 func _cost(d: Dictionary) -> int: return 0 if Enemies.I.quiet(camp_of(d.id)) else Asc.cost(int(CHEST[d.k][1] * (1.0 + 0.22 * lvl(d.p))))      # beat its guards and the chest is free
 func _gacha_cost(p: Vector3) -> int: return Asc.cost(Loot.gacha_cost(lvl(p)))
 

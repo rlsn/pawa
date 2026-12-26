@@ -1,7 +1,7 @@
 class_name Floors
 ## How hard things are and how that grows. Ascension 0 to 9 is a run across the map: every region has its level (Geo.LEVEL), and nothing about it
 ## changes until THE ALGORITHM falls. Ascension 10 has no end: wave after wave, each in another place, a boss every BLOCK waves, and the level rises
-## with every wave (level). world/waves.gd plays it. Everything that grows further than the map does lives here, the rest of the game only asks.
+## on and on (level, far). world/waves.gd plays it. Everything that grows further than the map does lives here, the rest of the game only asks.
 ##
 ## Two things grow on the way, each for a different reason:
 ##   mergers   bosses offer to build a modifier into a module for good, and later whole shots. It takes no slot, but half its mana is still paid.
@@ -19,34 +19,45 @@ const BLOCK := 5                  # waves from one boss to the next
 const START := 1.0                # the level of the first wave, counted from 0 like all of them
 const PACE := 0.25                # how much the second one adds
 const HASTE := 0.0035             # and every wave adds more than the one before, because builds grow by multiplying (tools/climb.gd). The boss of wave 30 is about as tough as the last one on the map
+const GROW := 1.65                # health on the map: this much more with every level
+const TOP := 10.0                 # the level of the city
+const SLOW := 10.0                # waves for one level more above that
 const EASY := 0.05                # how health grows with the level from there on, see ramp()
 const RISE := 0.42
 const POWER := 8.0
 const VENTURE := 5                # from this strength on, the last boss always brings a partner
 
 static func endless() -> bool: return wave > 0
-static func level(w := wave) -> float: return START + (PACE + HASTE * (w - 1)) * (w - 1)
-static func strength(l: float) -> int: return 1 if l < FIRST else 2 + int((l - FIRST) / STEP)
+## Two numbers say how far up a wave is. Up to the level of the city they are the same.
+##   level   what everybody sees. Up there it takes SLOW waves for one more. It sets damage, what monsters can build (Forge) and what they know (Tricks)
+##   far     goes on as fast as builds do, because it is for what has to keep up with them: health, numbers, loot and prices
+static func far_of(w: float) -> float: return START + (PACE + HASTE * (w - 1.0)) * (w - 1.0)
+static func bend() -> float: return 1.0 + (sqrt(PACE * PACE + 4.0 * HASTE * (TOP - START)) - PACE) / (2.0 * HASTE)      # where they part
+static func level(w := wave) -> float: return minf(far_of(w), TOP) + maxf(w - bend(), 0.0) / SLOW
+static func far(l: float) -> float: return l if l <= TOP else far_of(bend() + (l - TOP) * SLOW)
+static func strength(l: float) -> int: return 1 if far(l) < FIRST else 2 + int((far(l) - FIRST) / STEP)
 static func first(w: int) -> int: return w - posmod(w - 1, BLOCK)      # of the five waves this one belongs to. Whoever loses starts there again
-static func wave_at(l: float) -> int: return first(1 + maxi(int((sqrt(PACE * PACE + 4.0 * HASTE * maxf(l - START, 0.0)) - PACE) / (2.0 * HASTE)), 0))      # where somebody belongs who is used to that level
+static func wave_at(l: float) -> int: return wave_far(l) if l <= TOP else first(int(bend() + (l - TOP) * SLOW))
+static func wave_far(l: float) -> int: return first(1 + maxi(int((sqrt(PACE * PACE + 4.0 * HASTE * maxf(l - START, 0.0)) - PACE) / (2.0 * HASTE)), 0))      # where somebody belongs who is used to that level
 static func boss_of(w: int) -> String: return "" if w % BLOCK else str(Geo.ARENAS[posmod(w / BLOCK - 1, Geo.ARENAS.size())].boss)      # in order, and then once more from the top
 static func lap(w: int) -> int: return (w - 1) / (BLOCK * Geo.ARENAS.size())
 
 static func lv(b: int) -> int: return Geo.LEVEL[b] if wave <= 0 else int(level())      # the level of a region, counted from 0. In the endless waves every place is as hard as the wave
+static func pay(b: int) -> int: return Geo.LEVEL[b] if wave <= 0 else int(far_of(wave))      # the same for prices and loot, see far
 static func at(b: int) -> float: return Geo.LEVEL[b] * 0.85 if wave <= 0 else level()      # of its monsters
 
 static func ramp(lv: float) -> float:
 	## How much more health things have, by level counted from 0. What players can build grows by multiplying, so on the map this does too:
-	## tools/balance.gd plays whole runs to find out how fast.
+	## every level has GROW times the health of the one before. tools/balance.gd plays whole runs to find out how fast builds grow.
 	##    Above the city it is a power of the level. What people build there is a product of parts that each grow a little all the time: a few
 	## parts at first, more with every merger (tools/climb.gd). So the exponent starts at EASY, rises with the logarithm of the level and stays at
-	## POWER, which is about as many parts as a build has. It never becomes exponential: one level more is always a smaller step than the one
+	## POWER, which is about as many parts as a build has. Up there it is not exponential any more: one level more is always a smaller step than the one
 	## before, however far you are.
-	var v := clampf(lv, 0.0, 10.0); var l := log(maxf(lv, 10.0) / 10.0)
-	return (1.0 + 0.35 * v) * pow(1.28, v) * exp(minf(EASY + RISE * l, POWER) * l)
+	var v := clampf(lv, 0.0, TOP); var l := log(maxf(far(lv), TOP) / TOP)
+	return pow(GROW, v) * exp(minf(EASY + RISE * l, POWER) * l)
 static func more(f: int) -> float: return 1.0 + 0.3 * (f - 1)      # prices, and coins that do not come from a monster
-static func crowd(lv: float) -> float: return lv if lv <= 11.0 else 11.0 + 7.0 * (1.0 - exp(-(lv - 11.0) / 25.0))      # the level that counts for numbers: screens and computers have limits, health does not
-static func elites(lv: float) -> float: return (0.05 + 0.018 * lv if lv <= 11.0 else 0.248 + 0.25 * (1.0 - exp(-(lv - 11.0) / 40.0))) * (3.0 if on("elite") else 1.0)
+static func crowd(l: float) -> float: var lv := far(l); return lv if lv <= 11.0 else 11.0 + 7.0 * (1.0 - exp(-(lv - 11.0) / 25.0))      # the level that counts for numbers: screens and computers have limits, health does not
+static func elites(l: float) -> float: var lv := far(l); return (0.05 + 0.018 * lv if lv <= 11.0 else 0.248 + 0.25 * (1.0 - exp(-(lv - 11.0) / 40.0))) * (3.0 if on("elite") else 1.0)
 
 # ------------------------------------------------------------------ rules
 ## key: [name, what it means, icon]. They change what works, not how much of everything there is.

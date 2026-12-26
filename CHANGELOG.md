@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.11.6
+
+**Every boss fights its own way**
+- No two of the fourteen bosses share an attack any more, and each asks for something else of you. The Gridlock sends traffic both ways and has a red light: do not move. The Headhunter leaves one free place, and everything around it is reaped. Hermit Cruise has a tide that comes in and goes out. Meltdown's shots become three, and then nine. Absolute Zero hangs icicles over you and blows snow at you. Burn Rate shortens the runway you stand on. The Algorithm hits the way you are going before you get there. Blue Screen lags. Inner Peace breathes its shots out and back in. And so on.
+- The deeper a boss lives, the more there is in each attack, and from the third region on it does two things at once.
+
+**Deep regions are far harder, and not by hitting harder**
+- From the fourth region on monsters know tricks on top of their attacks: fans, streams, rings, spirals, walls with a gap, mortars, shock waves, lanes, sidesteps, charges, vanishing, and a last volley when they die. In the city each knows three of them, elites four, and two of a kind rarely know the same.
+- Patterns are made of slow, weak shots with a way through. The damage of a hit is what it was.
+- Whatever freezes a monster also breaks off its pattern.
+
+**Health grows exponentially**
+- Every level has 65% more health than the one before. The first regions stay as they were, the last boss of the map has nearly three times as much.
+- The endless waves use the same levels, so they are tougher as well.
+
+**Monsters build their powers**
+- Every monster keeps one of the attacks its kind is known for, and the level of the place gives it a budget for what goes around it: another way of flying, more shots, shots that let go of others, a second attack after the first. A deep one fires more than three times as many as one at home, and a single hit hurts hardly more.
+- On a random map, somebody from an easy region who lives deep down now builds as much as those who were always there.
+
+**One level for ten waves**
+- In the endless waves the level climbs as before until it is that of the city, around wave 27. From there on it takes ten waves for one more. It decides how hard monsters hit, what they build and which tricks they know.
+- Their health, coins and prices still grow with every wave.
+
 ## 0.11.5
 
 **The strongest modules have charges**

@@ -72,6 +72,11 @@ var dash_dir := Vector3.ZERO
 var dash_hit := {}
 var woken := false
 var watched := false
+var tricks: Array = []         # what it has learned, see Tricks
+var edge := 0.0                # how good it is at them
+var ammo: Array = []           # what its patterns are made of
+var trick_t := 3.0; var plan := ""; var last_trick := ""; var dodge_t := 1.0
+var cue: Array = []            # [seconds left, Callable]: the rest of a pattern
 var restored := false          # has died once already, see Weather "backup"
 
 ## How much more health things have, by level counted from 0, see Floors. Whatever hurts monsters but is not somebody's own shot (perks,
@@ -88,6 +93,9 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	tough = ramp(lv); maxhp = def.hp * EnemyDB.heft("hp", t, lv, p) * tough * (3.2 if el >= 0 else 1.0) * crowd(party) * Asc.hp(false) * Floors.hp() * (0.3 if bit else 1.0); hp = maxhp
 	dm = 0.85 * (1.0 + 0.24 * lv) * (1.25 if el >= 0 else 1.0) * Asc.dmg() * Floors.dmg() * (0.6 if bit else 1.0)
 	if not boss: dm *= lerpf(0.6, 1.0, clampf(lv / 1.5, 0.0, 1.0))   # the starter area forgives
+	if not bit and t != "dummy":
+		tricks = Tricks.learn(id, def, lv, el >= 0, Geo.where(p) == 3); edge = Tricks.dense(lv); ammo = Tricks.ammo(dk, 0); trick_t = randf_range(1.2, 4.0)
+		for k in tricks: if k in ["dash", "blink"]: def = def.duplicate(); def[k] = 5.5
 	position = p; net_pos = p; last_pos = p
 	var r: Array = def.rig
 	if type == "fake": rig = Look.of(_who()); rig.scale *= sc; rig.swim = Geo.where(p) == 3; rig.under = rig.swim
@@ -249,11 +257,24 @@ func host_tick(dt: float) -> void:
 	hpf = clampf(hp / maxhp, 0, 1)
 	if hp <= 0.0: Enemies.I.kill(self, top_hand()); return      # burnt or poisoned: whoever did the most
 	var slow: float = Combat.I.slow_at(global_position) * (1.0 - chill * 0.55) * wx.get("rate", 1.0)
+	if frozen: cue.clear(); plan = ""      # ice breaks off what it was doing
 	if frozen or stun > 0.0: _physics(Vector3.ZERO, dt); winding = false; return
+	if not cue.is_empty(): _go_on(dt * slow)
 	if def.has("ward"): _ward(dt)
 	if Floors.on("late"): fought = fought + dt if target != null else 0.0; slow *= overtime(fought)
 	power.tick(dt * slow)
 	think(dt * slow)
+
+func later(s: float, f: Callable) -> void:
+	if s <= 0.0: f.call()
+	else: cue.append([s, f])
+func _go_on(dt: float) -> void:
+	var i := 0
+	while i < cue.size():
+		cue[i][0] -= dt
+		if cue[i][0] > 0.0: i += 1; continue
+		var f: Callable = cue[i][1]; cue.remove_at(i); f.call()
+func mark(q: Vector3, r: float, d: float, dmg: float) -> void: Net.cast_all("tele", [eid, q, r, d, dmg, ammo[1]])
 
 var fought := 0.0               # seconds since it found somebody to fight
 static func overtime(t: float) -> float: return 1.0 + 0.9 * (1.0 - exp(-maxf(t - 6.0, 0.0) / 12.0))
@@ -266,7 +287,7 @@ func think(dt: float) -> void:
 		_retarget()
 		if randf() < 0.22: strafe = -strafe
 	if not is_instance_valid(target) or target.down:
-		target = null; winding = false; wind = 0.0; pounce = false
+		target = null; winding = false; wind = 0.0; pounce = false; cue.clear(); plan = ""
 		_physics((home - position).limit_length(1.0) * def.sp * 0.3 if position.distance_to(home) > 6.0 else Vector3.ZERO, dt); return
 	var to: Vector3 = target.center() - center()
 	var flat := Vector3(to.x, 0, to.z); var dist := flat.length()
@@ -286,7 +307,10 @@ func think(dt: float) -> void:
 		aim_dir = aim_dir.slerp(_lead(to), clampf(dt * 5.0, 0, 1)) if aim_dir.dot(to.normalized()) > -0.95 else to.normalized()
 		yaw = lerp_angle(yaw, atan2(-aim_dir.x, -aim_dir.z), clampf(dt * 12.0, 0, 1))
 		if def.ai == "bomb": want = dir * def.sp * 0.8
-		if wind <= 0.0: winding = false; _fire(dist)
+		if wind <= 0.0:
+			winding = false
+			if plan != "": idle_t = maxf(idle_t, 0.35); Tricks.play(self, plan); last_trick = plan; plan = ""
+			else: _fire(dist)
 		_physics(want, dt); return
 	winding = false
 	if pounce:
@@ -308,9 +332,14 @@ func think(dt: float) -> void:
 			want = (dir if dist > hi * 0.7 else (-dir if dist < maxf(lo, 5.0) else side)) * def.sp
 			want.y = clampf((alt - position.y) * 1.6, -def.sp, def.sp)
 	yaw = lerp_angle(yaw, atan2(-dir.x, -dir.z), clampf(dt * 7.0, 0, 1))
-	idle_t -= dt
-	if power.ready() and idle_t <= 0.0 and dist <= hi and dist >= 0.0 and _sees():
-		wind = def.get("wind", 0.4); aim_dir = to.normalized(); lead_skill = randf_range(0.45, 1.05)
+	idle_t -= dt; trick_t -= dt; dodge_t -= dt
+	if dodge_t <= 0.0 and "dodge" in tricks and grounded and dist < 30.0 and _looks(target):      # not where you aimed any more
+		dodge_t = lerpf(3.4, 1.6, minf(edge, 1.0)) * randf_range(0.8, 1.3); strafe = -strafe; kbv += dir.cross(Vector3.UP) * strafe * 17.0
+	if trick_t <= 0.0 and not tricks.is_empty() and dist < Tricks.FAR and Tricks.ready(self) and _sees():
+		plan = Tricks.choose(self); trick_t = Tricks.pause(self)
+		if plan != "": wind = maxf(def.get("wind", 0.4), 0.6); aim_dir = to.normalized(); lead_skill = randf_range(0.6, 1.0); Net.cast_all("wind", [eid, wind])
+	elif power.ready() and Combat.I.foes < Combat.FOES and idle_t <= 0.0 and dist <= hi and dist >= 0.0 and _sees():
+		wind = def.get("wind", 0.4); aim_dir = to.normalized(); lead_skill = randf_range(0.45 + 0.25 * minf(edge, 1.0), 1.05); plan = ""
 		Net.cast_all("wind", [eid, wind])
 	_physics(want, dt)
 
@@ -385,7 +414,7 @@ func _fire(dist: float) -> void:
 		var d := aim_dir; d.y = 0
 		vel = d.normalized() * minf(6.0 + dist * 1.9, 17.0) + Vector3.UP * 5.0; grounded = false
 	pounce = false
-	var tree := power.cast()
+	var tree := power.cast(); power.wait_cast = minf(power.wait_cast, power.pot.delay + 0.15); power.wait_rech = minf(power.wait_rech, power.pot.delay + power.pot.rech + 0.3)      # what it has built never costs it its rhythm
 	if tree.is_empty(): return
 	var dir := aim_dir
 	if _arc(tree): dir = _lob(tree)

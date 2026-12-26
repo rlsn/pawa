@@ -78,7 +78,7 @@ func _init() -> void:
 			for kind in [2, 1, 0]: for i in CHESTS[lv][kind] if not endless else 0:
 				var cost := int([25, 70, 160][kind] * (1.0 + 0.22 * lv)); if gold < cost or rng.randf() < 0.35: continue
 				gold -= cost; for it in L.chest(rng, kind, el, luck): give(it, inv, pots); hearts += hp(it)
-			var shelf: Array = L.shelf(rng, lv if not endless else int(el), luck); shelf.reverse()
+			var shelf: Array = L.shelf(rng, lv if not endless else int(F.far(el)), luck); shelf.reverse()
 			for it in shelf:
 				var cost: int = int((120 + 60 * hearts) * hp(it)) if hp(it) > 0.0 else ([40, 80, 160, 300, 550][it.pot.rar] if it is Dictionary else (Mods.RARITY_PRICE[Mods.get_mod(it.substr(2)).rar] if it.begins_with("m:") else 9999))
 				if gold >= cost: gold -= cost; give(it, inv, pots); hearts += hp(it)
@@ -89,8 +89,8 @@ func _init() -> void:
 					for p in ps[k]: mine.erase(p.pot); for s in p.slots: if s != "": bag[s] = bag.get(s, 0) - 1; if bag[s] <= 0: bag.erase(s)
 					var r: Array = tune(ps[k], bag, mine, evals[k], crit); ps[k] = r[1].map(func(q): return Power.new(q.pot, q.slots))
 					print("ROW %d %d %s %.0f %.2f %d %d %.0f" % [run, lv, SKILL[k], r[0], mult, hearts, inv.values().reduce(func(a, c): return a + c, 0), load("res://actors/boss.gd").health(F.boss_of(lv) if endless else Geo.arena_in(b).boss, F.level() if endless else float(lv))]); if show: print("BUILD ", JSON.stringify({"lv": lv, "skill": SKILL[k], "dps": int(r[0]), "mult": mult, "hearts": hearts, "ps": r[1].map(func(q): return [q.pot, q.slots])}))
-			var types: Array = Geo.ARENAS.filter(func(a): return a.boss == F.boss_of(lv) if endless else a.b == b); for it in L.boss(rng, types[0].boss, lv if not endless else int(el), true).items: give(it, inv, pots)
-			gold += L.bounty(lv if not endless else int(el))
+			var types: Array = Geo.ARENAS.filter(func(a): return a.boss == F.boss_of(lv) if endless else a.b == b); for it in L.boss(rng, types[0].boss, lv if not endless else int(F.far(el)), true).items: give(it, inv, pots)
+			gold += L.bounty(lv if not endless else int(F.far(el)))
 			# one of three perks after every boss; five of them make you hit harder
 			if not perks.is_empty() and rng.randf() < 1.0 - pow(1.0 - perks.size() / 47.0, 3.0): var pk: float = perks.pop_at(rng.randi() % perks.size()); mult *= pk; crit += 0.15 if pk == 1.0 else 0.0
 	quit()

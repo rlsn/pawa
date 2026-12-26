@@ -25,6 +25,7 @@ func _ready() -> void:
 	Net.on("espawn", _on_spawn); Net.on("esnap", _on_snap); Net.on("ehit", _on_hit); Net.on("edie", _on_die); Net.on("egone", _on_gone)
 	Net.on("wind", func(_f, a): var e = by_id.get(a[0]); if e: e.rig_wind(a[1]))
 	Net.on("ecast", _on_cast)
+	Net.on("evolley", _on_volley)
 	Net.on("eblink", func(_f, a): var e = by_id.get(a[0]); if e: e.blinked(a[1]))
 	Net.on("emend", func(_f, a): var e = by_id.get(a[0]); var o = by_id.get(a[1]); if e and o: Fx.beam(e.center(), o.center(), Color("6dff94"), 0.22, 0.3); Fx.shell(o.center(), o.rad * 1.8, Color("6dff94"), 0.3); o.shown = 2.0)
 	Net.on("espeak", func(_f, a): var e = by_id.get(a[0]); if e: Fx.number(e.center() + Vector3.UP * (e.half + 0.8), 0, Weather.K.backup.c, true, Loc.t(a[1])))
@@ -136,11 +137,17 @@ func _on_cast(_from: int, a: Array) -> void:
 	Combat.I.cast(c, a[1], a[2], a[3])
 	Sfx.at("ecast", a[2], -9.0)
 
+func _on_volley(_from: int, a: Array) -> void:
+	## A pattern, see Tricks: the same shot from many places.
+	var e: Enemy = by_id.get(a[0]); if e == null: return
+	if not e.boss: e.rig_fire()
+	Combat.I.volley(_ctx(e, a[2]), a[1], a[3]); Sfx.at("ecast", a[3][0], -11.0)
+
 var dry := 999.0               # kills since the last module; the very first kill always pays
 func kill(e: Enemy, by: int) -> void:
 	if e.dead or e.is_dummy(): return
 	e.dead = true
-	var got := Loot.boss(rng, e.type, Floors.lv(Geo.arena(e.type).b), Game.sig_left(e.type) and rng.randf() < Loot.sig_chance) if e.boss else Loot.enemy(rng, e.def, e.level, e.elite, e.deck, dry)
+	var got := Loot.boss(rng, e.type, Floors.pay(Geo.arena(e.type).b), Game.sig_left(e.type) and rng.randf() < Loot.sig_chance) if e.boss else Loot.enemy(rng, e.def, e.level, e.elite, e.deck, dry)
 	if Game.practice: got = {"items": [], "gold": 0, "module": false}
 	var wx := Weather.I.at(e.global_position); var items: Array = got.items; var pay: float = got.gold * wx.get("gold", 1.0) * (1.0 if e.boss else EnemyDB.heft("gold", e.type, e.level, e.home)) * (2.0 if e.restored else 1.0)
 	if not e.boss: pay *= Floors.gold() * (1.5 if e.elite >= 0 and Floors.on("elite") else 1.0)
@@ -150,6 +157,7 @@ func kill(e: Enemy, by: int) -> void:
 	if e.def.get("split", false) and e.rig.k > 0.7 and e.level >= 0 and units.size() < 90:
 		for i in 2:
 			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6 - (e.level if Floors.endless() else 0.0), -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false
+	if "parting" in e.tricks: Tricks.part(e)
 	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, Combat.I._under(e.position) + Vector3.UP * 0.1 if Geo.where(e.position) == 0 else Combat.I._floor(e.position) if e.flying else e.position + Vector3.UP * 0.1, b[0], 0.75, float(b[1]), b[2]])
 	Net.cast_all("edie", [e.eid, by, gold, items, e.center(), Game.loot_id(), e.credit.keys() if e.boss else []])
 	if e.camp >= 0:
