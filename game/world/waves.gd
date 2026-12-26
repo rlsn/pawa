@@ -24,6 +24,7 @@ var stuck := 0.0               # how long the last few have been left alone
 var over := 0.0                # how long everybody has been down
 var rng := RandomNumberGenerator.new()
 var wall: MeshInstance3D
+var photo := Aerial.new()      # of the ring we are in
 
 func _init() -> void: I = self
 func _ready() -> void:
@@ -32,11 +33,12 @@ func _ready() -> void:
 	Net.on("fell", func(f, a): if (f == Net.host_id or f == Net.my_id) and not Game.adrift and on() and s.ph != "over": s.ph = "over"; Game.fall(int(a[0]), a[1]))
 	Net.on("ready", func(f, _a): if Net.is_host and s.get("ph", "") == "rest": s.ready[f] = true; _tell())
 	wall = MeshInstance3D.new(); var m := CylinderMesh.new(); m.top_radius = 1.0; m.bottom_radius = 1.0; m.height = 1.0; m.radial_segments = 96; m.rings = 1; m.cap_top = false; m.cap_bottom = false; wall.mesh = m
-	var t := ShaderMaterial.new(); t.shader = load("res://shaders/ring.gdshader"); wall.material_override = t; wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; wall.visible = false; add_child(wall)
+	var t := ShaderMaterial.new(); t.shader = load("res://shaders/ring.gdshader"); wall.material_override = t; wall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; wall.visible = false; add_child(wall); add_child(photo)
 
 func on() -> bool: return Floors.endless() and not s.is_empty() and Game.playing and not Game.practice
 func fighting() -> bool: return on() and s.ph == "fight"
 func resting() -> bool: return on() and s.ph == "rest"
+static func inside(p: Vector3) -> bool: return Vector2(p.x - I.s.c.x, p.z - I.s.c.z).length() < I.s.r      # within reach: nobody leaves the ring
 static func here(e: Enemy) -> bool: return not e.is_dummy() and not e.dead
 func alive() -> int: return Enemies.I.units.reduce(func(k, e): return k + int(here(e)), 0)
 func remaining() -> int: return int(s.get("left", 0)) + alive()
@@ -105,7 +107,7 @@ func _tell() -> void: Net.cast_all("wave", [s.duplicate(true), Floors.state(), p
 
 func _physics_process(dt: float) -> void:
 	if not on(): wall.visible = false; return
-	_wall(); if s.ph == "over": return
+	_wall(); photo.follow(s, dt); if s.ph == "over": return
 	Game.run["t"] = float(Game.run.get("t", 0.0)) + dt
 	if not Net.is_host: s.t += dt if s.ph == "fight" else -dt; return
 	var pl := Game.players()

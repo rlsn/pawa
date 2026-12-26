@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.5
+## 0.10.8
 
 **A bag that grows**
 - The last place of your bag is a + now: click it for six more places. The first six cost 100 coins, and every time after that 60 more. There is no end to it.
@@ -10,6 +10,37 @@
 - The endless waves drop about half as many modules and potentials. What a wave leaves behind is one module for everybody instead of a pile, but a better one than before.
 - Monsters, waves, bosses, camps and the blood bank pay about 40% fewer coins. Five waves no longer buy everything the shop has.
 - On the map monsters drop modules about a quarter less often.
+
+## 0.10.7
+
+**The radar shows more**
+- It is larger and reaches almost twice as far in the open world: 270 m instead of 140 m.
+- Shops, chests, monster camps, gacha machines, arcades and blood banks are on it with the same small pictures as on the map: everything you have found, and whatever is within 110 m of you. So are the modules and potentials on the ground.
+- The closest station you can ride from stays at the edge. A faint beam shows where you are looking, and land nobody has been to is paler.
+- In the endless waves it shows the whole ring all the time, with a picture taken from above, so no monster is ever off the radar.
+
+**The map shows less**
+- From afar you see regions, stations, bosses, friends, and the way to the next boss. What you have found comes up when you zoom in.
+- The row below the map switches each kind on for good, for example all chests you know of. The game remembers your choice.
+- Things that stand close together are side by side instead of on top of each other.
+- The metro lines are only there when you take the metro, and the weather of the other regions is in the box of their name.
+- The list beside it puts the next boss first. Point at any boss to see where it is.
+- In the endless waves M shows the ring from above, explains the rules of these five waves in words, and lists the next bosses.
+
+## 0.10.6
+
+**Building with fewer hand movements**
+- In the bag, a left click fits a module or a potential on the left, a right click on the right. In a power, a left click takes a module out and a right click hands it to the other power.
+- Hold Alt and the pointer becomes a bin: every click scraps what it hits and pays at once, in the bag and in your powers. The coins show before you click, and Z undoes it.
+- Let go between two modules and the one you carry is put in there, the others make room. Let go on a module and it replaces that one. Alt is no longer needed for that.
+- X over a power puts all its modules back into the bag. The mouse wheel over the tabs of the bag goes through them.
+- The card of a module or a potential names the buttons at the bottom.
+- The line that says how much longer a module makes a round is translated now.
+
+## 0.10.5
+
+**The forecast no longer guesses what chance copies**
+- With Lucky Dip and the other modules that copy at random, swapping two modifiers could change the damage on the build page by several percent. Their order never mattered in a fight: the page tried its luck in a few dozen casts, and the swap changed what it happened to draw. It now draws everything equally often, so the same modules show the same number, and one much closer to the long-run average.
 
 ## 0.10.4
 
