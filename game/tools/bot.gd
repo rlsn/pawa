@@ -782,6 +782,22 @@ func s_waves() -> void:
 	check("everything put up stays up (%d, %d)" % [of.call("drone"), of.call("nest")], of.call("drone") == 9 and of.call("nest") == 9)
 	var gone := Combat.I.sweep(P.global_position, 40.0); await wait(0.1); check("an inspection clears them away (%d)" % gone, gone > 5 and of.call("drone") == 0)
 
+func s_drones() -> void:
+	## Desk Drones around the hero, few and very many: they must leave the view to the front free.
+	P.god = true; P.bot = {"x": false}; Game.tut = {"move": 1, "shoot": 1, "e": 1}; Enemies.I.paused = true; World.I.tod = 0.4; go(0, 330); get_viewport().scaling_3d_scale = 0.6; Combat.I.clear()
+	for k in 5: Enemies.I.spawn("bear", P.global_position + Vector3((k - 2) * 4.0, 1, -18 - absf(k - 2) * 2.0), 60.0)
+	await wait(0.6)
+	for q in [["", 8, 2.0], ["", 40, 2.0], ["", 40, 14.0]]:
+		Combat.I.clear(); equip(0, ([q[0]] if q[0] else []) + ["drone"], {"mana": 1e6}); var pw: Power = Game.powers[0]; var up := 0
+		for i in 80:
+			up = Combat.I.projs.filter(func(p): return not p.dead and p.d.id == "drone").size()
+			if up >= q[1]: break
+			pw.wait_cast = 0.0; pw.wait_rech = 0.0; pw.mana = 1e6; P._fire(0, pw, 0); await wait(0.03)
+		await wait(0.6); face(P.global_position + Vector3(0, q[2], -18)); await wait(0.2); await snap()
+		var cam := P.cam; var least := 9.0
+		for p in Combat.I.projs: if p.d.id == "drone": var v := cam.global_basis.inverse() * (Combat.I.drone_at(p) - cam.global_position); least = minf(least, Vector2(v.x, v.y).length() / maxf(-v.z, 0.01))
+		check("%d drones are up, and none is on the crosshair (%.2f)" % [up, least], up >= q[1] and least >= Combat.CLEAR - 0.01)
+
 func s_travel() -> void:
 	## How long it really takes to get about, on foot and by metro.
 	Enemies.I.paused = true; P.god = true; var out := {}; go(0, 620); await wait(0.5); var spots := [Vector2(-60, 640), Vector2(60, 330)]
