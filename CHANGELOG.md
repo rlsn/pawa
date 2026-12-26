@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.10.10
+
+**A bag that grows**
+- The last place of your bag is a + now: click it for six more places. The first six cost 100 coins, and every time after that 60 more. There is no end to it.
+- The places stay with your world, also in the endless waves. The bag shows all of them at once for as long as they fit, and scrolls after that.
+
+**Less loot, and coins that count**
+- The endless waves drop about half as many modules and potentials. What a wave leaves behind is one module for everybody instead of a pile, but a better one than before.
+- Monsters, waves, bosses, camps and the blood bank pay about 40% fewer coins. Five waves no longer buy everything the shop has.
+- On the map monsters drop modules about a quarter less often.
+
 ## 0.10.9
 
 **The metro runs through the real world**

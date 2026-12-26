@@ -23,7 +23,7 @@ func _init() -> void:
 		print("per hour: %d kills, %.1f modules (common %.1f, uncommon %.1f, rare %.1f, epic %.1f, legendary %.2f), %.1f potentials, %d coins, longest dry streak %d, first 10 min %.1f" % [kills / HOURS, mods / float(HOURS), rar[0] / float(HOURS), rar[1] / float(HOURS), rar[2] / float(HOURS), rar[3] / float(HOURS), rar[4] / float(HOURS), pots / float(HOURS), gold / HOURS, longest, early / float(HOURS)])
 		check("every kill pays coins (least %d)" % mingold, mingold >= 1); check("modules are occasional (one per %.1f kills)" % (kills / float(mods)), kills / float(mods) > 9.0 and kills / float(mods) < 18.0)
 		check("strong modules stay rare (%.1f%% epic or better)" % (hi * 100), hi < 0.06); check("no endless dry streak", longest < 125); check("signatures never drop from ordinary monsters", rar[5] == 0)
-	economy(L, rng)
+	economy(L, rng); waves(L, rng)
 	var db = load("res://actors/boss_db.gd"); var ok := true; var three := true; var uniq := {}; var spread := {}
 	for b in db.B:
 		uniq[db.B[b].sig] = true; spread[b] = {}
@@ -63,3 +63,21 @@ func economy(L, rng: RandomNumberGenerator) -> void:
 		print("    %d bosses: kills %d + %d a minute | gacha %d for %d, legendary %.1f%% | chests %s | blood %d a visit, %d a minute for just standing there (was %d)" % [tier, coins, goods, g, cost, 100.0 * top / N, " / ".join(c), L.blood(tier, 0.0), idle, flat])
 		worst = maxf(worst, idle / coins); profit = maxf(profit, g - cost); pays = pays and coins + goods > cost * 0.5
 	check("B7 bleeding for coins does not beat fighting (%.0f%% of it at most)" % (worst * 100), worst < 1.0); check("B7 the gacha is no money machine (%+.0f coins a pull at best)" % profit, profit < 0.0); check("B7 two minutes of fighting buy a pull at any point", pays)
+
+func waves(L, rng: RandomNumberGenerator) -> void:
+	## Five of the endless waves, alone: what they pay against what the shop has in the town after them, hearts and drinks not counted.
+	var F = load("res://core/floors.gd"); var worst := 0.0; var most := 0.0
+	for first in [1, 6, 26]:
+		var gold := 0.0; var finds := 0.0; var goods := 0.0; const R := 60
+		for r in R:
+			var dry := 0.0
+			for w in range(first, first + 5):
+				F.put([w, [], ""]); var lv: float = F.level(); var got := []
+				if w % 5 == 0: got.append(L.boss(rng, "hoa", int(lv), false))
+				else:
+					got.append(L.wave(rng, lv, 1)); var b := rng.randi() % Geo.MAIN
+					for k in roundi(8.0 + F.crowd(lv) * 0.8): var ty := EnemyDB.pick(rng, b); var el := rng.randi() % 4 if rng.randf() < F.elites(lv) else -1; got.append(L.enemy(rng, EnemyDB.E[ty], lv, el, EnemyDB.build_deck(rng, ty, lv, el), dry)); dry = 0.0 if got[-1].module else dry + L.worth(EnemyDB.E[ty])
+				for d in got: gold += float(d.gold) / R; finds += float(d.items.filter(func(i): return i is Dictionary or i.begins_with("m:")).size()) / R
+			for it in L.shelf(rng, int(F.level()), 0.0): goods += F.more(F.n) / R * ([40, 80, 160, 300, 550][it.pot.rar] if it is Dictionary else (Mods.RARITY_PRICE[Mods.get_mod(it.substr(2)).rar] if it.begins_with("m:") else 0))
+		print("  waves %d to %d: %d coins, %.1f modules and potentials, the shop asks %d" % [first, first + 4, gold, finds, goods]); worst = maxf(worst, gold / goods); most = maxf(most, finds)
+	F.clear(); check("five waves do not buy the whole shop (%.0f%% of it at most)" % (worst * 100), worst < 1.0); check("and do not bury you in modules (%.1f at most)" % most, most < 18.0)

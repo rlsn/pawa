@@ -64,6 +64,7 @@ var ideas := 0                 # mergers you may still make yourself, see build_
 var top := 0                   # the highest wave you have been in here
 var owed := 0                  # perks you have earned but not chosen yet
 var hearts := 0
+var pockets := 0              # how often you bought more places for the bag
 var stations := {}
 var bosses_down := {}          # this world's progress (the host's, in co-op)
 var my_bosses := {}            # what this profile has personally beaten, and had its perk for
@@ -140,7 +141,7 @@ func _ready() -> void:
 		if playing and Net.online: event(Loc.t("You are now hosting the world") if Net.is_host else Loc.f("{0} is now hosting", [name_of(Net.host_id)]), Color("9fe8ff")))
 
 func reset_profile() -> void:
-	gold = 0; inv = {}; pots = []; perks = []; owed = 0; hearts = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; _regrow(); top = 0; moved = ""; run = {}; Floors.clear(); fog.clear()
+	gold = 0; inv = {}; pots = []; perks = []; owed = 0; hearts = 0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; _regrow(); top = 0; moved = ""; run = {}; Floors.clear(); fog.clear()
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0}
 	var r := RandomNumberGenerator.new(); r.seed = randi(); powers = [Power.starter(false, r), Power.starter(true, r)]
@@ -247,7 +248,7 @@ func new_world() -> void:
 	bosses_down = {}; Combat.I.clear(); drops.clear(); poi.reset(); Enemies.I.reset(); World.I.reset_props()
 
 func _pack() -> String:
-	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold + (drops.loose() if drops else 0) + (poi.loose() if poi else 0), "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "hearts": hearts,
+	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold + (drops.loose() if drops else 0) + (poi.loose() if poi else 0), "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "hearts": hearts, "pockets": pockets,
 		"stations": stations, "bosses": my_bosses, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "own": own, "ideas": ideas, "diary": diary, "wave": Floors.state(), "top": top, "run": Board.kept(), "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
 
 func load_save() -> void:
@@ -265,7 +266,7 @@ func _unpack(t: String) -> void:
 	var d = JSON.parse_string(t)
 	if not d is Dictionary or not d.has("powers"): return
 	for k in settings: settings[k] = d.get("settings", {}).get(k, settings[k])
-	color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); gold = int(d.get("gold", 0)); perks = d.get("perks", []); owed = int(d.get("owed", 0)); asc = clampi(int(d.get("asc", 0)), 0, Asc.TOP); hearts = int(d.get("hearts", 0)); won = d.get("won", false) and d.get("bosses", {}).has("algorithm")
+	color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); gold = int(d.get("gold", 0)); perks = d.get("perks", []); owed = int(d.get("owed", 0)); asc = clampi(int(d.get("asc", 0)), 0, Asc.TOP); hearts = int(d.get("hearts", 0)); pockets = maxi(int(d.get("pockets", 0)), 0); won = d.get("won", false) and d.get("bosses", {}).has("algorithm")
 	var gone := perks.filter(func(k): return not PERKS.has(k)); perks = perks.filter(func(k): return PERKS.has(k)); owed += gone.size()      # a perk that no longer exists is a new choice
 	own = {}; for k in d.get("own", {}): if not Mods.get_mod(k).is_empty(): own[k] = Array(d.own[k]).filter(func(q): return Mods.can_merge(k, q))
 	_regrow(); if Floors.fits(d.get("wave")): Floors.put(d.wave)
@@ -568,14 +569,21 @@ func remove_mod(id: String) -> bool:
 	return true
 
 ## The bag has one place for everything in it: a second copy takes a second place, and spare potentials lie between the modules.
-const BAG := 36
+## There is no end to how large it can get, but like a heart every step is dearer than the one before.
+const BAG := 36                # to begin with
+const POCKET := 6              # and how many places you buy at a time
+func bag_size() -> int: return BAG + pockets * POCKET
+func pocket_price() -> int: return Asc.cost(100 + 60 * pockets)
+func buy_pocket() -> bool:
+	if practice or not spend(pocket_price()): return false
+	pockets += 1; toast(Loc.f("Your bag has {0} places now", [bag_size()]), Color("ffd23f"), "coin"); Sfx.play("buy", -2.0); changed.emit(); save(); return true
 func bag_used() -> int: return int(inv.values().reduce(func(a, v): return a + v, 0)) + pots.size()
-func bag_fits(n := 1) -> bool: return practice or n <= 0 or bag_used() + n <= BAG      # an older save may hold more. That stays, but nothing is added to it
+func bag_fits(n := 1) -> bool: return practice or n <= 0 or bag_used() + n <= bag_size()      # an older save may hold more. That stays, but nothing is added to it
 func can_hold(it) -> bool: return not (it is Dictionary or str(it).begins_with("m:")) or bag_fits()
 var _full_t := -9999
 func bag_full() -> void:
 	if Time.get_ticks_msec() - _full_t < 1500: return
-	_full_t = Time.get_ticks_msec(); toast(Loc.t("Your bag is full"), Color("ff7a7a"), "", Loc.t("Scrap something, or put it on the ground.")); Sfx.play("deny", -6.0)
+	_full_t = Time.get_ticks_msec(); toast(Loc.t("Your bag is full"), Color("ff7a7a"), "", Loc.t("Scrap something, put it on the ground, or buy more places with the + in your bag.")); Sfx.play("deny", -6.0)
 
 func price(id: String) -> int: return int(Mods.RARITY_PRICE[Mods.get_mod(id).rar] * Floors.more(Floors.n))
 func pot_price(p: Dictionary) -> int: return int([40, 80, 160, 300, 550][p.rar] * Floors.more(Floors.n))
@@ -634,9 +642,9 @@ func keep_up(w: int) -> void:
 func _supplies(rng: RandomNumberGenerator, missed: int, w: int) -> void:
 	var l := Floors.level(w); var k := float(missed) / Floors.BLOCK
 	var cores := ceili(minf(k * 0.6, 6.0))
-	for i in mini(ceili(minf(missed * 1.2, 60.0)), maxi(BAG - bag_used() - cores, 0)): add_mod(Loot.at_least(rng, 1.0 + l * 0.8, 1, [Mods.T.PROJ, Mods.T.MOD, Mods.T.MULTI, -1][i % 4]), 1, true)
+	for i in mini(ceili(minf(missed * 0.7, 60.0)), maxi(bag_size() - bag_used() - cores, 0)): add_mod(Loot.at_least(rng, 1.0 + l * 0.8, 1, [Mods.T.PROJ, Mods.T.MOD, Mods.T.MULTI, -1][i % 4]), 1, true)
 	for i in cores: give(pack_pot(Loot.pot_at_least(rng, 1.0 + l * 0.7, mini(1 + int(l / 5.0), 3))), true)
-	hearts += int(k * 0.7); owed += ceili(minf(k, 8.0)); gold += int(minf(missed, 60) * (18.0 + 6.0 * l) * Floors.more(Floors.strength(l)))
+	hearts += int(k * 0.7); owed += ceili(minf(k, 8.0)); gold += int(minf(missed, 60) * (11.0 + 4.0 * l) * Floors.more(Floors.strength(l)))
 	var up := Floors.strength(l) - 1
 	if up > 0:
 		for p in powers: while p.pot.get("up", 0) < up and p.pot.get("up", 0) < 1000: Mods.charge(p.pot)

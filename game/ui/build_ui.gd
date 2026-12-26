@@ -418,16 +418,18 @@ func _shelf(r: Rect2) -> void:
 		Kit.box(self, q, Kit.q(c if on else Color(c, 0.14 + 0.2 * h)), Color(0, 0, 0, 0), 0, 7); Kit.text(self, q.get_center() + Vector2(0, 5), names[k], 13, Kit.INK if on else c.lightened(0.35), "bold", 1, tw - 2); areas.append([q, "filter", k - 1])
 	var lens := Rect2(r.end.x - 42, r.position.y + 10, 30, 28); seek.button(self, lens, _hv("lens", _hot(lens))); areas.append([lens, "lens", 0]); var low := 0.0
 	if seek.on: var sf := Rect2(r.position + Vector2(12, 46), Vector2(r.size.x - 24, 30)); seek.put(sf); areas.append([sf, "seek", 0]); low = 38.0
-	var tight := Game.bag_used() >= Game.BAG; var full := Rect2(r.position + Vector2(12, 48), Vector2(r.size.x - 30, r.size.y - 48 - (62.0 if Game.practice else (74.0 if tight else 52.0)))); var grid := full.grow_individual(0, -low, 0, 0); var per := maxi(int((grid.size.x + 6) / 52.0), 1); var sz := (grid.size.x + 6) / per - 6.0; var step := Vector2(sz + 6, sz + 6)
+	var tight := not Game.bag_fits(); var full := Rect2(r.position + Vector2(12, 48), Vector2(r.size.x - 30, r.size.y - 48 - (62.0 if Game.practice else (74.0 if tight else 52.0)))); var grid := full.grow_individual(0, -low, 0, 0); var per := maxi(int((grid.size.x + 6) / 52.0), 1); var sz := (grid.size.x + 6) / per - 6.0; var step := Vector2(sz + 6, sz + 6)
 	if not Game.practice:      # every place of the bag in view, as large as that allows. In a very low window it scrolls
 		var best := 0.0
-		for k in range(8, 15): var q := minf((full.size.x + 6) / k, (full.size.y + 6) / ceili(Game.BAG / float(k))) - 6.0; if q > best + 0.5: best = q; per = k
+		for k in range(8, maxi(int((full.size.x + 6) / 40.0), 8) + 1): var q := minf((full.size.x + 6) / k, (full.size.y + 6) / ceili((Game.bag_size() + 1) / float(k))) - 6.0; if q > best + 0.5: best = q; per = k
+		if best < 34.0: per = maxi(int((full.size.x + 6) / 40.0), 1)
 		sz = maxf(best, 34.0); step = Vector2((full.size.x + 6) / per, sz + 6)
-	var ids := _bag(); var cells := maxi(ids.size(), Game.BAG) if not Game.practice and filter < 0 and seek.blank() else ids.size()      # what is still free is shown as well
+	var ids := _bag(); var whole: bool = not Game.practice and filter < 0 and seek.blank(); var cells := maxi(ids.size(), Game.bag_size()) + 1 if whole else ids.size()      # what is still free is shown as well, and behind it the place where you buy more
 	maxs = maxf(ceili(cells / float(per)) * step.y - 6.0 - grid.size.y, 0.0); scroll = clampf(scroll, 0, maxs); var seen := {}
 	for k in cells:
 		var q := Rect2(grid.position + Vector2((k % per) * step.x, int(k / per) * step.y - scroll), Vector2(sz, sz)); var edge := minf(q.position.y - grid.position.y, grid.end.y - q.end.y); var a := clampf(1.0 + edge / (sz * 0.5), 0.0, 1.0)
 		if edge < -sz * 0.3: continue
+		if whole and k == cells - 1: _pocket(q, a, edge > -12.0); continue
 		if k >= ids.size(): Kit.box(self, q, Kit.q(Color(1, 1, 1, 0.045 * a)), Color(0, 0, 0, 0), 0, 8); continue
 		if filter >= CORES and Game.practice: _practice_tile(q, ids[k], a, edge > -12.0); continue
 		if ids[k] is int:
@@ -450,7 +452,7 @@ func _shelf(r: Rect2) -> void:
 			Kit.text(self, q.get_center() + Vector2(0, 5), [Loc.t("Group of five dummies"), Loc.t("Remove all targets"), Loc.t("Nothing hurts you: on") if on else Loc.t("Nothing hurts you: off")][i], 14, Kit.INK if on else Color.WHITE, "bold", 1, bw - 12)
 			areas.append([q, ["pack", "sweep", "immortal"][i], 0])
 		return
-	if tight: Kit.text(self, Vector2(r.position.x + 14 + Kit.text(self, Vector2(r.position.x + 14, r.end.y - 50), "%d / %d" % [Game.bag_used(), Game.BAG], 15, Kit.RED, "num") + 10.0, r.end.y - 50), Loc.t("Full. New finds stay on the ground."), 13, Kit.RED.lightened(0.3), "body", 0, r.size.x - 100)
+	if tight: Kit.text(self, Vector2(r.position.x + 14 + Kit.text(self, Vector2(r.position.x + 14, r.end.y - 50), "%d / %d" % [Game.bag_used(), Game.bag_size()], 15, Kit.RED, "num") + 10.0, r.end.y - 50), Loc.t("Full. New finds stay on the ground."), 13, Kit.RED.lightened(0.3), "body", 0, r.size.x - 100)
 	var can := can_undo()
 	if can:
 		var uq := Rect2(r.end.x - 12 - 128, r.end.y - 40, 128, 30); var uh := _hv("undo", _hot(uq)); Kit.box(self, uq, Color(1, 1, 1, 0.06 + 0.16 * uh), Kit.q(Color(1, 1, 1, 0.3 + 0.6 * uh)), 2, 8); areas.append([uq, "undo", 0])
@@ -460,6 +462,14 @@ func _shelf(r: Rect2) -> void:
 	var v := 0
 	if car: v = int(Game.pot_price(drag.pot) * 0.3) if drag.has("pot") else _worth(_group() if drag.has("cast") else [drag.id])
 	Kit.text(self, sq.get_center() + Vector2(0, 5), Loc.f("Drop here to scrap for {0} coins", [v]) if car else (Loc.f("Drag here to scrap, or click for {0} extra copies: {1} coins", ex) if ex[0] > 0 else Loc.t("Drag here to scrap for coins")), 14, Color.WHITE, "bold", 1, sq.size.x - 24)
+
+func _pocket(q: Rect2, a: float, live: bool) -> void:
+	## The last place of the bag: more of them for coins. It stands out once you need it and can pay.
+	var cost := Game.pocket_price(); var can: bool = Game.gold >= cost; var h := _hv("more", live and _hot(q) and drag.is_empty()); var lit: bool = can and not Game.bag_fits()
+	Kit.box(self, q.grow(h * 2), Kit.q(Color(Kit.SUN, (0.3 if lit else 0.08) * a + 0.18 * h)), Kit.q(Color(Kit.SUN, (0.9 if lit else 0.3) * a + 0.4 * h)), 2, 8); var c := q.get_center(); var v := a * (1.0 if can else 0.5)
+	Kit.text(self, c + Vector2(0, 1), "+%d" % Game.POCKET, 16, Color(1, 1, 1, v), "num", 1); Kit.text(self, c + Vector2(0, 15), Kit.num(cost), 12, Color(Kit.SUN, v), "num", 1, q.size.x - 4)
+	if not live: return
+	areas.append([q, "more", 0]); if _hot(q) and drag.is_empty(): tip = {"attr": Loc.f("{0} more places for {1} coins. The next ones cost more.", [Game.POCKET, cost]), "r": q}
 
 const PERK_ROW := 7
 const PERK_ROWS := 4
@@ -759,7 +769,7 @@ func can_undo() -> bool:
 	var b: Dictionary = undos[-1][0]; var a: Dictionary = undos[-1][1]
 	for i in 2: if not is_same(Game.powers[i], a.p[i]) or Game.powers[i].slots != a.s[i] or not is_same(Game.powers[i].pot, a.c[i]): return false
 	if Game.gold < a.gold - b.gold: return false
-	var n: Array = [b, a].map(func(s): return int(s.inv.values().reduce(func(x, v): return x + v, 0)) + s.pots.size()); if n[0] > n[1] and Game.bag_used() + n[0] - n[1] > maxi(Game.BAG, n[0]): return false      # what you found since took its place
+	var n: Array = [b, a].map(func(s): return int(s.inv.values().reduce(func(x, v): return x + v, 0)) + s.pots.size()); if n[0] > n[1] and Game.bag_used() + n[0] - n[1] > maxi(Game.bag_size(), n[0]): return false      # what you found since took its place
 	for id in a.inv: if Game.inv.get(id, 0) < a.inv[id] - b.inv.get(id, 0): return false
 	return a.pots.all(func(p): return b.pots.any(is_same.bind(p)) or Game.pots.any(is_same.bind(p)))
 
@@ -774,7 +784,7 @@ func undo() -> void:
 	Sfx.play("slot", -5.0, 0.75); Game.touch()
 
 # ------------------------------------------------------------------ input
-const NAV := ["slot", "potslot", "inv", "pot", "filter", "lens", "scrap", "undo", "close", "throw", "answer", "core", "perk", "mine", "target", "sweep", "pack", "immortal", "why", "whytab", "whypage"]
+const NAV := ["slot", "potslot", "inv", "pot", "more", "filter", "lens", "scrap", "undo", "close", "throw", "answer", "core", "perk", "mine", "target", "sweep", "pack", "immortal", "why", "whytab", "whypage"]
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not visible or not e.pressed or Game.act_of(e) != "": return
@@ -865,7 +875,7 @@ func _down(a: Array) -> void:
 		"cast": drag = {"cast": a[2], "off": (mouse.x - seats[a[2][0]][0]) / seats[a[2][0]][1] - a[2][1]}
 		"pot": drag = {"pot": Game.pots[a[2]], "k": a[2]}
 		"head", "potslot": drag = {"card": a[2]}
-		"scrap", "undo", "answer": drag = {"press": a[1], "data": a[2]}
+		"scrap", "undo", "answer", "more": drag = {"press": a[1], "data": a[2]}
 		"core": drag = {"pot": Mods.pot_base(a[2] / 5, a[2] % 5), "k": -1}
 		"perk": Game.toggle_perk(a[2]); Sfx.play("slot", -6.0, 1.2 if Game.has(a[2]) else 0.8)
 		"target": Game.target(a[2]); Sfx.play("slot", -6.0)
@@ -892,6 +902,7 @@ func _up(a: Array) -> void:
 		match k:
 			"scrap": _scrap_extra()
 			"undo": undo(); return
+			"more": Game.buy_pocket(); return      # undo does not take it back
 			"answer":
 				if a[2] is int: _answer(a[2])
 				elif str(a[2]) == "ok": guess = {}
@@ -932,7 +943,7 @@ func _up(a: Array) -> void:
 	drag = {}; Game.touch(); _keep(b)
 
 # ------------------------------------------------------------------ groups, and making room
-const BAG := ["shelf", "inv", "filter", "lens", "seek", "pot", "core", "target", "perk", "sweep", "pack", "immortal"]      # let go here, it goes back to the bag
+const BAG := ["shelf", "inv", "more", "filter", "lens", "seek", "pot", "core", "target", "perk", "sweep", "pack", "immortal"]      # let go here, it goes back to the bag
 
 static func _card(a: Array) -> int:
 	## The power an area belongs to, or -1.
