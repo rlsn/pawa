@@ -35,6 +35,8 @@ var zone_sh: Shader
 var space: PhysicsDirectSpaceState3D
 var rq := PhysicsRayQueryParameters3D.new()
 const PCAP := 420
+const FOES := 230              # what patterns may fill of that, see Tricks. The rest is for you
+var foes := 0                  # hostile shots in the air
 var _full := false               # said once: the pool has run dry
 const STAGE := 100
 const AGAIN := 4               # as many copies of Legacy Code really run, each as strong as all it stands for
@@ -158,6 +160,13 @@ func cast(ctx: Dictionary, tree: Array, origin: Vector3, dir: Vector3) -> void:
 	if tree.is_empty(): return
 	var mine := not _stepping; if mine: _hold()      # a hand can cast between two steps, and what hits at once needs the same shortcuts
 	dir = dir.normalized(); Sigs.I.note(ctx, tree, origin, dir); shoot(ctx, tree, origin, dir, 0)
+	if mine: _stepping = false
+
+func volley(ctx: Dictionary, tree: Array, l: PackedVector3Array) -> void:
+	## The same shot from many places at once, see Tricks. l: where from and which way, in turn.
+	var mine := not _stepping; if mine: _hold()
+	for i in range(0, l.size() - 1, 2): shoot(ctx, tree, l[i], l[i + 1].normalized(), 0)
+	foes += l.size() / 2
 	if mine: _stepping = false
 
 func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int, look := Vector3.ZERO) -> void:
@@ -451,13 +460,14 @@ func _physics_process(dt: float) -> void:
 	_hold(); _slows = false; _shields = false; _mirrors = false
 	for z in zones: _slows = _slows or z.kind == "slow"; _shields = _shields or z.kind == "shield"; _mirrors = _mirrors or z.mirror
 	_linked = 0; if not _late.is_empty(): _catch_up()
-	var i := 0
+	var i := 0; var theirs := 0
 	while i < projs.size():
 		var p := projs[i]
 		if not p.dead: _step(p, dt)
 		if p.dead:
 			projs[i] = projs[-1]; projs.pop_back()
-		else: i += 1
+		else: i += 1; theirs += p.c.team
+	foes = theirs
 	_step_zones(dt); _step_teles(dt); _step_rings(dt)
 	if not hits.is_empty():
 		Net.to_host("ehit", [hits]); hits = []

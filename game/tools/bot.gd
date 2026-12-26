@@ -750,9 +750,9 @@ func s_duel() -> void:
 
 func _floor_of(q: Dictionary) -> int:
 	## A build out of tools/climb.gd: the last boss of the map, as strong as the boss of its wave.
-	Floors.sealing = OS.get_environment("PAWA_SEALS") != "0"; Floors.put([maxi(int(q.f), Floors.wave_at(Floors.FIRST) + 4), Array(OS.get_environment("PAWA_RULES").split(",", false)), ""]); Game.own = q.own
+	Floors.sealing = OS.get_environment("PAWA_SEALS") != "0"; Floors.put([maxi(int(q.f), Floors.wave_far(Floors.FIRST) + 4), Array(OS.get_environment("PAWA_RULES").split(",", false)), ""]); Game.own = q.own
 	return int(Floors.level())
-func _as(f: int) -> int: return Floors.wave_at(_end(f)) + 4      # the wave that is as hard as the last boss of a floor was (tools/climb.gd still counts in floors)
+func _as(f: int) -> int: return Floors.wave_far(_end(f)) + 4      # the wave that is as hard as the last boss of a floor was (tools/climb.gd still counts in floors)
 func _end(f: int) -> float: return 10.0 if f <= 1 else Floors.FIRST + Floors.STEP * (f - 1)
 
 func _haste(k: int) -> void: Engine.time_scale = k; Engine.physics_ticks_per_second = 60 * k      # the same steps, only more of them a second
@@ -788,7 +788,7 @@ func s_answers() -> void:
 		_haste(1)
 		var c := Vector3(ar.p.x, 0, ar.p.y)
 		Weather.I.change(ar.b, "clear", 900.0); Enemies.I.clear(); go(ar.p.x, ar.p.y + 20.0, 1.0); await wait(0.2); c.y = World.I.height(c.x, c.z)
-		var b: Boss = Enemies.I.spawn("boss:" + ar.boss, c, Geo.LEVEL[ar.b]); await wait(2.4); _haste(3); b.deck = []; var act: String = Boss.COUNTER[ar.boss].air; var out := []
+		var b: Boss = Enemies.I.spawn("boss:" + ar.boss, c, Geo.LEVEL[ar.b]); await wait(2.4); _haste(3); b.deck = []; b.edge = 0.0; var act: String = Boss.COUNTER[ar.boss].air; var out := []
 		for way in ["hang", "dodge"]:
 			var took := 0.0; var seen := 99.0
 			for turn in 2:
@@ -819,6 +819,102 @@ func s_answers() -> void:
 	_haste(1); check("every answer can be seen for 0.9 s %s" % str(early), early.is_empty()); check("and hits whoever just hangs there %s" % str(harmless), harmless.is_empty())
 	check("whoever moves gets out of it %s" % str(unfair), unfair.is_empty()); check("it takes a habit, not a jump %s" % str(quiet), quiet.is_empty())
 	Enemies.I.clear(); Combat.I.clear()
+
+func s_tricks() -> void:
+	## What monsters learn with the level, one trick after the other: each one happens, none fills the air, and nobody knows any at home.
+	Enemies.I.paused = true; Game.hearts = 8; Game.recompute(); go(-40, 330, 1.0); var at := P.global_position; var C := Combat.I; P.god = true; await wait(0.3)
+	var know := func(ty: String, lv: float, el := -1) -> Array: var e: Enemy = Enemies.I.spawn(ty, at + Vector3(0, 1, -14), lv, el); var l := e.tricks.duplicate(); Enemies.I._remove(e); return l
+	check("nobody at home knows a trick", EnemyDB.E.keys().all(func(k): return know.call(k, 2.0).is_empty()))
+	var kinds := {}; var few := []
+	for k in EnemyDB.E:
+		if k == "dummy": continue
+		var l: Array = know.call(k, 9.5); if l.size() < 2: few.append(k)
+		for t in l: kinds[t] = true
+	var all := {}; for l in Tricks.POOL.values(): for t in l: all[t] = true
+	check("everybody in the city knows some %s" % str(few), few.is_empty()); check("more with every region, and elites one more", know.call("suit", 3.0).size() == 1 and know.call("suit", 9.0).size() == 3 and know.call("suit", 9.0, 1).size() == 4)
+	check("two of a kind differ", range(8).map(func(_i): return str(know.call("suit", 9.0))).reduce(func(d, x): d[x] = true; return d, {}).size() > 3)
+	P.god = false; _haste(4)
+	for t in all: if not t in Tricks.PASSIVE:
+		Enemies.I.clear(); C.clear(); var ty := "urchin" if t in Tricks.POOL.turret else ("suit" if t in Tricks.POOL.strafe else "yeti"); var e: Enemy = Enemies.I.spawn(ty, at + Vector3(0, 1, -14), 9.5); e.trick_t = 99.0; e.power.pot.delay = 99.0; e.idle_t = 99.0; e.target = P; e.aim_dir = (P.center() - e.center()).normalized(); var took := 0.0; var most := 0; var marks := 0
+		Tricks.play(e, t)
+		for i in 240:
+			await get_tree().physics_frame; most = maxi(most, C.foes); marks = maxi(marks, C.teles.size() + C.rings.size()); e.idle_t = 99.0; e.trick_t = 99.0; if P.hp < P.max_hp: took += P.max_hp - P.hp
+			P.hp = P.max_hp; P.down = false; P.global_position = at; P.velocity = Vector3.ZERO
+		print("  %-8s %3d shots, %2d marks, %.2f lives from standing still" % [t, most, marks, took / P.max_hp]); check("%s happens, and one alone does not kill" % t, most + marks > 0 and took < P.max_hp)
+	# a whole pack
+	Enemies.I.clear(); C.clear(); var top := 0; var ks := ["suit", "cam", "cursor", "captcha", "geode", "imp"]
+	for k in 24: Enemies.I.spawn(ks[k % 6], at + Vector3(randf_range(-20, 20), 1, randf_range(-28, -10)), 10.0, k % 8 - 4 if k % 8 >= 4 else -1)
+	for i in 900: await get_tree().physics_frame; top = maxi(top, C.foes); P.hp = P.max_hp; P.down = false; P.global_position = at
+	_haste(1); check("a pack of 24 leaves room for your own shots (%d hostile ones at most, of %d)" % [top, Combat.PCAP], top > 40 and top < Combat.PCAP * 0.8)
+	Enemies.I.clear(); C.clear()
+
+func s_packs() -> void:
+	## How dangerous is a pack to somebody who runs in circles and never shoots? Monsters of an easy region and of a deep one, at home and deep down,
+	## and once with nothing but what they are born with. What a random map puts deep has to be about as bad as what belongs there.
+	Enemies.I.paused = true; Game.hearts = 8; Game.recompute(); go(-40, 330, 1.0); var at := P.global_position; var C := Combat.I; await wait(0.3); var got := {}
+	var easy := ["thug", "gnome", "rat", "thug", "goose", "gnome"]; var deep := ["suit", "drone", "glitch", "cursor", "bug", "riot"]; _haste(4)
+	for q in [["easy at home", easy, 0.0, true], ["deep ones, deep, born that way", deep, 9.5, false], ["easy ones, deep, born that way", easy, 9.5, false], ["deep ones, deep", deep, 9.5, true], ["easy ones, deep", easy, 9.5, true]]:
+		var took := 0.0; var hits := 0; var top := 0; var casts := 0
+		for turn in 4:
+			Enemies.I.clear(); C.clear(); seed(turn * 31 + 7); Enemies.I.rng.seed = turn * 31 + 7
+			for i in q[1].size():
+				var ty: String = q[1][i]; var own: Array = EnemyDB.E[ty].decks; var e: Enemy = Enemies.I.spawn(ty, at + Vector3((i - 2.5) * 4.0, 1.0 + 5.0 * float(EnemyDB.E[ty].ai == "fly"), -16.0), q[2], -1, [] if q[3] else own[(turn + i) % own.size()]); if not q[3]: e.tricks = []
+			for i in 900:
+				await get_tree().physics_frame; var t := i / 60.0; var an := t * 0.62; var p := at + Vector3(sin(an), 0, cos(an)) * 13.0 - Vector3(0, 0, 13.0); p.y = World.I.height(p.x, p.z) + 0.1; P.global_position = p; P.velocity = Vector3(cos(an), 0, -sin(an)) * 8.0
+				top = maxi(top, C.foes); if P.hp < P.max_hp - 0.01: took += P.max_hp - P.hp; hits += int(P.max_hp - P.hp > 3.0)
+				P.hp = P.max_hp; P.down = false
+		got[q[0]] = took / P.max_hp; print("  %-32s %.1f lives a minute, %d hits, %d hostile shots at most" % [q[0], took / P.max_hp, hits, top])
+	_haste(1); var most: float = got["deep ones, deep"]; check("what they build makes them more dangerous", most > got["deep ones, deep, born that way"])
+	check("an easy kind that lives deep keeps up (%.1f and %.1f)" % [got["easy ones, deep"], most], got["easy ones, deep"] > most * 0.5); Enemies.I.clear(); C.clear()
+
+func s_acts0() -> void: await _acts(0)
+func s_acts1() -> void: await _acts(1)
+func s_acts2() -> void: await _acts(2)
+func s_acts3() -> void: await _acts(3)
+func s_acts4() -> void: await _acts(4)
+func s_acts5() -> void: await _acts(5)
+func s_acts6() -> void: await _acts(6)
+func _acts(part: int) -> void:
+	## Every attack of two bosses, as deep as it gets, against somebody who stands still and somebody who runs in circles. PAWA_EDGE=0: as at home.
+	## The Gridlock marks where it breaks the surface half a second ahead, see s_answers.
+	Enemies.I.paused = true; Game.hearts = 8; Game.recompute(); var C := Combat.I; var empty := []; var full := []; var hard := []; var early := []; var own := {}; var ids := Boss.ACTS.keys().slice(part * 2, part * 2 + 2); var deep := float(OS.get_environment("PAWA_EDGE")) if OS.has_environment("PAWA_EDGE") else 1.0
+	for id in Boss.ACTS: for a in Boss.ACTS[id]: own.get_or_add(a, {})[id] = true
+	check("no two bosses share an attack", own.values().all(func(d): return d.size() == 1))
+	check("and all of them are there", Boss.ACTS.values().all(func(l): return l.all(func(a): return has_boss_act(a))) and Boss.OVER.values().all(func(l): return l.all(func(a): return has_boss_act(a))) and Boss.SHARED.values().all(func(l): return l.all(func(a): return has_boss_act(a))))
+	for id in ids:
+		_haste(1); Enemies.I.clear(); C.clear(); var c: Vector3; var r := -1
+		for i in 3: if Geo.HIDDEN[i].boss == id: r = i + 1
+		if r > 0: _realm(r, Vector3(Geo.HIDDEN[r - 1].at.x, 6.0 if r == 3 else 0.0, Geo.HIDDEN[r - 1].at.y + 20)); c = World.I.stand(Geo.hidden(r)); Weather.I.change(Geo.HIDDEN[r - 1].b, "clear", 900.0)
+		else: var ar: Dictionary = Geo.arena(id); go(ar.p.x, ar.p.y + 18.0, 1.0); c = Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y); Weather.I.change(ar.b, "clear", 900.0)
+		await wait(0.2); var b: Boss = Enemies.I.spawn("boss:" + id, c, 0.0); await wait(2.4); var stand := P.global_position; var acts := {}; for a in Boss.ACTS[id]: acts[a] = true
+		_haste(6)
+		for a in acts:
+			var lost := []; var near := Vector3.ONE * 99.0; var most := 0; var marks := 0; var sooner := 9.0; var secs := 0.0
+			for way in 2:
+				b.queue.clear(); C.clear(); b._act("mode", [""]); b.winding = false; b.shell_t = 0.0; b.hop = 0.0; b.goal = Vector3.ZERO; b.edge = deep; b.phase = 1 + int(deep); b.trick_t = 99.0; b.act_cd = 99.0; b.wave = 3; b.hp = b.maxhp * 0.9; b.target = P; b.stun = 0.0
+				Enemies.I.units.filter(func(e): return not e.boss).map(func(e): Enemies.I._remove(e)); if not id in Boss.SNAKES and id != "deepfake": b.position = c
+				P.global_position = stand; P.velocity = Vector3.ZERO; P.hp = P.max_hp; P.iframe = 0.0; P.shaken = 0.0; P.burn = 0.0; P.tox = 0.0; Realms.I.air = 1.0; var took := 0.0; var known := {}; var t := 0.0; var pos := stand; var body: bool = id in Boss.SNAKES and not a in ["dive", "breach"]; if body: b.position = c + Vector3.UP * 26.0      # its body is not what is tested
+				await get_tree().physics_frame
+				secs = b.call("_a_" + a)
+				while t < maxf(secs, 2.0) + 1.5:
+					await get_tree().physics_frame; t += 1.0 / 60.0; b.trick_t = 99.0; b.act_cd = 99.0; if body: b.goal = c + Vector3(0, 26, 0) + Vector3(sin(t), 0, cos(t)) * 20.0
+					for q in C.projs: if q.c.team == 1 and way == 0: var o: Vector3 = q.pos - P.center(); if o.length() < near.length(): near = o
+					most = maxi(most, C.foes); marks = maxi(marks, C.teles.size() + C.rings.size()); Realms.I.air = 1.0
+					for m in C.teles: if not known.has(m): known[m] = true; if m.get("dmg", 0.0) > 0.0 and m.c.team == 1: sooner = minf(sooner, m.dur)
+					if not blind and way == 0 and absf(t - minf(secs * 0.55, 2.2)) < 0.009: face(b.center()); P.pitch = -0.3; _haste(1); await snap(); _haste(6)
+					if way == 1: var ang := t * 0.62; var off := Vector3(sin(ang), 0, cos(ang)) * 13.0; pos = stand + off - Vector3(0, 0, 13.0); if r != 3: pos.y = World.I.height(pos.x, pos.z, stand.y) + 0.1
+					P.global_position = pos; P.velocity = Vector3(cos(t * 0.62), 0, -sin(t * 0.62)) * 8.0 if way == 1 else Vector3.ZERO
+					if P.hp < P.max_hp: took += P.max_hp - P.hp
+					P.hp = P.max_hp; P.down = false
+				lost.append(took / P.max_hp)
+			var tag := "%s %s" % [id, a] + (" deep" if deep > 0.0 else ""); print("  %-26s %.1f s, %3d shots, %2d marks | stands %.2f lives, runs %.2f, closest %.1v" % [tag, secs, most, marks, lost[0], lost[1], near], "  clock ", Time.get_ticks_msec() / 1000)
+			if most + marks == 0 and not a in ["fakes", "recommend", "mirror"]: empty.append(tag)
+			if most > Combat.PCAP * 0.75: full.append([tag, most])
+			if minf(lost[0], lost[1]) > (1.1 if r < 0 else 1.5): hard.append([tag, lost])      # the hidden ones may be harder than the last one
+			if sooner < 0.75 and id != "gridlock": early.append([tag, snappedf(sooner, 0.01)])
+	_haste(1); check("every attack does something %s" % str(empty), empty.is_empty()); check("none fills the air %s" % str(full), full.is_empty())
+	check("none kills both who stands and who runs %s" % str(hard), hard.is_empty()); check("every mark can be seen in time %s" % str(early), early.is_empty()); Enemies.I.clear(); C.clear()
+func has_boss_act(a: String) -> bool: return (load("res://actors/boss.gd") as Script).get_script_method_list().any(func(m): return m.name == "_a_" + a)
 
 func s_waves() -> void:
 	## Help comes three times, within limits, and it can be cut short only by winning.
@@ -951,7 +1047,7 @@ func s_stress() -> void:
 	var ru := OS.get_environment("PAWA_RULES"); if tall > 1: Floors.put([_as(tall), Array(ru.split(",")) if ru != "" else ["split", "many", "hot", "bang"], ""])
 	for i in 60: await get_tree().process_frame; b0 += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
 	print("empty world physics step %.2f ms" % (b0 / 60 * 1000))
-	for k in 60: Enemies.I.spawn(["thug", "wasp", "slime", "wolf", "scorp", "drone"][k % 6], P.global_position + Vector3(randf_range(-30, 30), 1, randf_range(-45, -10)), 9.0 if tall <= 1 else _end(tall), k % 5 - 1)
+	for k in 60: Enemies.I.spawn(["thug", "wasp", "slime", "wolf", "scorp", "drone"][k % 6], P.global_position + Vector3(randf_range(-30, 30), 1, randf_range(-45, -10)), 9.0 if tall <= 1 else Floors.level(_as(tall)), k % 5 - 1)
 	equip(0, ["x4", "omg", "bees", "fworks", "saw", "x3", "zap", "split", "ball", "nail"], {"mana": 99999, "regen": 99999, "delay": 0.05, "rech": 0.05}); var fr := 0
 	if OS.get_environment("PAWA_BUILDS") != "":
 		var l := FileAccess.get_file_as_string(OS.get_environment("PAWA_BUILDS")).split("\n", false); var q: Dictionary = JSON.parse_string(l[_r() % l.size()].trim_prefix("BUILD ")); _floor_of(q)
@@ -1228,7 +1324,7 @@ func s_lift() -> void:
 	# saves from before
 	var bought: Dictionary = JSON.parse_string(t); bought["ups"] = {"spark": 9, "nade": 4}; Game._unpack(JSON.stringify(bought)); check("upgrades in an old save are gone, what is built in stays", Game.own == ow and Game.grow.keys() == ["spark"] and not Game._pack().contains("\"ups\"")); Game._unpack(t); Game.recompute()
 	var old: Dictionary = JSON.parse_string(t); old.erase("wave"); old.asc = 4.0; old.bosses = {"hoa": true}; var up := {"asc": 4.0, "p": old.duplicate(true)}; up.p["floor"] = [5.0, ["hot"], "cash"]; Worlds._modern(up)
-	check("somebody from floor 5 goes on in the waves (wave %d, level %.1f)" % [up.p.wave[0], Floors.level(up.p.wave[0])], up.asc == 10 and absf(Floors.level(up.p.wave[0]) - 26.0) < 2.0 and up.p.moved == "floors" and up.p.bosses.is_empty()); var g := str(up); Worlds._modern(up); check("only once", str(up) == g)
+	check("somebody from floor 5 goes on in the waves (wave %d, level %.1f)" % [up.p.wave[0], Floors.level(up.p.wave[0])], up.asc == 10 and absf(Floors.far_of(up.p.wave[0]) - 26.0) < 2.0 and up.p.moved == "floors" and up.p.bosses.is_empty()); var g := str(up); Worlds._modern(up); check("only once", str(up) == g)
 	var ten := {"asc": 10.0, "p": old.duplicate(true)}; ten.p["floor"] = [1.0, [], ""]; Worlds._modern(ten); check("a run at 10 goes on at 9", ten.asc == 9 and ten.p.wave[0] == 0 and ten.p.bosses.has("hoa") and ten.p.moved == "ten"); var four := {"asc": 4.0, "p": old.duplicate(true)}; Worlds._modern(four); check("all others stay as they are", four.asc == 4 and four.p.wave[0] == 0 and not four.p.has("moved"))
 	Game._unpack(JSON.stringify(four.p)); check("and can be opened", not Floors.endless() and Floors.n == 1); Game._unpack(t); Game.recompute(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
@@ -1783,10 +1879,12 @@ func s_maps() -> void:
 	u.menu._side("saves"); await wait(0.4); await snap(); Game.new_game(0); m.start("solo", ""); check("a classic world after it", await _begun() and Geo.map == 0 and Game._stamp() == old and Game.poi.nodes.size() == n0 and Geo.ARENAS[1].boss == "hermit"); await wait(0.5); await snap()
 	m.to_title(); await wait(0.4); Game.open_world(id); m.start("solo", ""); check("the save goes on where it was", await _begun() and Geo.map == sd and Game._stamp() == mark and Game.gold >= 4242); check("  with its camps and chests", Enemies.I.camp_sync().size() == 1 and Game.poi.opened.size() == 1)
 	m.to_title(); await wait(0.4)
+	u.menu._side("host"); L.fresh_map = true; L._open_room(); var called := await _until(func(): return Net.connecting, 40.0); var map: int = Geo.map; check("a room on a random map: loading until we are in", called and u.loading.visible and not m._busy); L._open_room(); check("  asking twice changes nothing", Net.connecting and u.loading.visible and not m._busy)
+	check("  no server: back at the title, which says so", await _until(func(): return not Net.connecting, 15.0) and Geo.map == map and u.in_title() and not u.loading.visible and u.menu.status_bad and not Game.playing)
 
 func s_newgame() -> void:
 	## New game from the title, what a save remembers, and what happens when all three are in use.
-	var m := get_parent(); var u: Ui = m.ui; var L := u.menu.lobby; u.set_lang("en"); m.to_title(); await wait(0.5); check("nothing saved yet: play solo", u.menu.stops()[0][0] == "solo"); _rich(); m.start("solo", ""); await wait(0.6); P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true
+	var m := get_parent(); var u: Ui = m.ui; var L := u.menu.lobby; u.set_lang("en"); m.to_title(); await wait(0.5); check("nothing saved yet: a new game is the first stop, and the only one alone", u.menu.stops()[0][0] == "new" and u.menu.stops()[1][0] == "join"); _rich(); m.start("solo", ""); await wait(0.6); P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true
 	var k: Vector2i = World.I.data.props.keys()[0]; var t: String = World.I.data.props[k].keys()[0]; var was: Transform3D = World.I.prop_mm[k][t].get_instance_transform(0); var ch: int = Game.poi.nodes.keys().filter(func(i): return Game.poi.nodes[i].d.t == "chest")[0]; var shop: int = Game.poi.stock.keys()[0]
 	World.I.break_prop(k.x, k.y, t, 0, 1); Game.poi.opened[ch] = World.I.gt - 40.0; Enemies.I.apply_camps([[0, 900]]); Game.drops.add(Vector3(0, 9, 330), 0, ["m:rushhour"], 9100); Game.bosses_down["hoa"] = true; Game.sigs["sprinkler"] = true; Weather.I.change(0, "gale", 77.0); World.I.tod = 0.9
 	Game.poi.stock[shop].sold |= 4; var goods := _goods(shop); await wait(1.0); m.to_title(); await wait(0.5); var id := Game.world

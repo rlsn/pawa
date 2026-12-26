@@ -22,8 +22,8 @@ func _init() -> void:
 		last = h
 	for i in 2000: jump = maxf(jump, F.ramp(i * 0.01 + 0.01) / F.ramp(i * 0.01))
 	check("20000 waves, every one is tougher, no number breaks", up and fin); check("no wall: never more than a third on top at once (%.2f)" % steps.max(), steps.max() < 1.34)
-	check("no jump where the levels of the map end (%.3f)" % jump, jump < 1.02); check("the last wave there can be is still a number", is_finite(F.ramp(F.level(999999999)) * 1e9) and F.ramp(F.level(999999999)) > 1e60); check("the map is what it was", is_equal_approx(F.ramp(4.0), 2.4 * pow(1.28, 4.0)))
-	check("the first wave is as easy as the second region, the boss of wave 30 as hard as the city", absf(F.level(1) - 1.0) < 0.01 and absf(F.level(30) - 10.0) < 1.5); check("and back: which wave a level belongs to", range(1, 2000).all(func(w): return F.wave_at(F.level(w) + 1e-4) == F.first(w)))
+	check("no jump where the levels of the map end (%.3f)" % jump, jump < 1.02); check("the last wave there can be is still a number", is_finite(F.ramp(F.level(999999999)) * 1e9) and F.ramp(F.level(999999999)) > 1e60); check("on the map health is exponential: every level the same step (x%.2f)" % F.GROW, range(10).all(func(l): return is_equal_approx(F.ramp(l + 1.0) / F.ramp(l), F.GROW)))
+	check("the first wave is as easy as the second region, the boss of wave 30 as hard as the city", absf(F.level(1) - 1.0) < 0.01 and absf(F.level(30) - 10.0) < 1.5); check("and from there on one level takes ten waves, however far", absf(F.level(130) - F.level(30) - 10.0) < 0.01 and absf(F.level(5030) - F.level(30) - 500.0) < 0.1); check("health still goes by the wave", is_equal_approx(F.far(F.level(100)), F.far_of(100)) and F.ramp(F.level(100)) > F.ramp(10.0) * 3.0); check("and back: which wave a level belongs to", range(1, 2000).all(func(w): return F.wave_at(F.level(w) + 1e-4) == F.first(w)))
 	# ---- bosses, rules and pay, by five waves
 	var bad := []; var seen := {}; var who := []
 	for w in range(1, 111): if F.boss_of(w) != "": who.append(F.boss_of(w))

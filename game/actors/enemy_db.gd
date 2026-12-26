@@ -177,7 +177,6 @@ static func habits(id: String) -> Array: return [HABIT[E[id].ai]] + TRAIT.keys()
 static func group(rng: RandomNumberGenerator, id: String) -> int:
 	if E[id].has("pack"): return rng.randi_range(E[id].pack[0], E[id].pack[1])
 	return 1 if E[id].ai in ["tank", "turret"] else 1 + rng.randi() % 3
-const SPICE := ["dmg", "fast", "x2", "s2", "fork", "bounce", "home", "big", "spiral", "sine", "crit", "pierce", "s3", "boomr", "accel", "split", "chain", "m_boom", "trident"]
 
 ## On a random map any region can come early or late. Its monsters keep their nature, but on average they are as big, and pay as
 ## much, as those who live at that level on the classic map. 1 there.
@@ -210,9 +209,7 @@ static func pick(rng: RandomNumberGenerator, biome: int) -> String:
 	return c[-1] if not c.is_empty() else "thug"
 
 static func build_deck(rng: RandomNumberGenerator, type: String, level: float, elite: int) -> Array:
-	var d: Array = E[type].decks[rng.randi() % E[type].decks.size()].duplicate()
-	if type == "dummy": return d
-	var extra := int(level * 0.5 + rng.randf() * 1.2) + (1 if elite >= 0 else 0)
-	for i in mini(extra, 4): d.push_front(SPICE[rng.randi() % SPICE.size()])
+	if type == "dummy": return []
+	var d := Forge.make(rng, E[type].decks, level, elite >= 0)
 	if elite >= 0: d.push_front(ELITE[elite].mod)
 	return d

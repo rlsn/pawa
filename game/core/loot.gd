@@ -48,7 +48,7 @@ static func chance(def: Dictionary, elite: int, dry: float) -> float:
 
 static func enemy(rng: RandomNumberGenerator, def: Dictionary, level: float, elite: int, deck: Array, dry: float) -> Dictionary:
 	## The coins are not whole yet, because the weather and the place still change them. See whole.
-	var out := {"items": [], "gold": 0.0, "module": false}; var lv := maxf(level, 0.0)
+	var out := {"items": [], "gold": 0.0, "module": false}; var lv := maxf(Floors.far(level), 0.0)
 	out.gold = maxf(def.get("gold", 8) * COIN * (1.0 + 0.18 * lv) * (3.0 if elite >= 0 else 1.0) * rng.randf_range(0.75, 1.25), SHARE)
 	if rng.randf() < chance(def, elite, dry):
 		out.module = true
@@ -96,6 +96,7 @@ static func camp(rng: RandomNumberGenerator, level: float, hot: bool, bosses: in
 static func wave(rng: RandomNumberGenerator, level: float, players: int) -> Dictionary:
 	## What a wave leaves behind, the first time it is beaten. There are no chests to look for between two of them, so this is what they would have held:
 	## one module for everybody, because all of it is shared, and now and then something better.
+	level = Floors.far(level)
 	var up := rise(level); var out := {"gold": int((10 + 3 * level) * (1.0 + 0.02 * Asc.now()) * Floors.more(Floors.n)), "items": []}
 	if rng.randf() < 0.2 * up: out.items.append(core(rng, level + 1.0))
 	if rng.randf() < 0.08 * up: out.items.append(heart(rng, level))

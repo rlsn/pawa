@@ -719,7 +719,7 @@ func _say_lives() -> void:
 # ------------------------------------------------------------------ the lift, and the endless waves
 func room_world() -> String: return Net.world if Net.online and Net.world != "" else world
 func lift_open() -> bool: return playing and not practice and not Floors.endless() and bosses_down.has("algorithm")
-func lift_to() -> int: return Floors.wave_at(Floors.FIRST)      # the wave that is as hard as the end of the map
+func lift_to() -> int: return Floors.wave_far(Floors.FIRST)      # the wave that is as hard as the end of the map
 func take_lift() -> void:
 	## Out of a finished run and into the endless waves, with everything you carry. The host decides, and there is no way back.
 	if Net.is_host and lift_open() and not boss: Net.cast_all("lift", [lift_to()]); Waves.I.start()
@@ -743,12 +743,11 @@ func keep_up(w: int) -> void:
 	if missed > 0: _supplies(rng, missed, w)
 
 func _supplies(rng: RandomNumberGenerator, missed: int, w: int) -> void:
-	var l := Floors.level(w); var k := float(missed) / Floors.BLOCK
+	var l := Floors.far_of(w); var up := Floors.strength(Floors.level(w)) - 1; var k := float(missed) / Floors.BLOCK
 	var cores := ceili(minf(k * 0.4, 6.0))
 	for i in mini(ceili(minf(missed * 0.7, 60.0)), maxi(bag_size() - bag_used() - cores, 0)): add_mod(Loot.module(rng, "goods", l, 0.0, [Mods.T.PROJ, Mods.T.MOD, Mods.T.MULTI, -1][i % 4]).substr(2), 1, true)
 	for i in cores: give(Loot.core(rng, l, 0.0, 1), true)
-	hearts += int(k * 0.4); owed += ceili(minf(k, 8.0)); gold += int(minf(missed, 60) * (7.0 + 2.4 * l) * Floors.more(Floors.strength(l)))
-	var up := Floors.strength(l) - 1
+	hearts += int(k * 0.4); owed += ceili(minf(k, 8.0)); gold += int(minf(missed, 60) * (7.0 + 2.4 * l) * Floors.more(up + 1))
 	if up > 0:
 		for p in powers: while p.pot.get("up", 0) < up and p.pot.get("up", 0) < 1000: Mods.charge(p.pot)
 	_regrow(); recompute(); player.hp = player.max_hp; touch(); save(); offer(5.0)

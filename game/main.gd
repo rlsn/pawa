@@ -22,7 +22,7 @@ func _ready() -> void:
 	_dummies()
 	tcam.make_current(); _process(0.0); await Combat.I.rehearse(roof + Vector3(-1.0, 0.1, -1.0))
 	await ui.progress(1.0, "Ready")
-	Net.joined.connect(_joined)
+	Net.joined.connect(_joined); Net.lost.connect(func(_r): if not _busy: ui.wait_for(false))      # no room after all, see start()
 	to_title(); ui.loaded(); Count.say("title")
 	for a in args:
 		if a.begins_with("--play="): add_child(load("res://tools/%s.gd" % a.trim_prefix("--play=")).new())
@@ -32,25 +32,29 @@ func _ready() -> void:
 func _tour() -> void:
 	## For tools/shaders.js, which listens to what gets compiled: every graphics setting, then the first seconds of a game.
 	for q in [1, 0, 2]: ui.apply_quality(q); for i in 6: await get_tree().process_frame
-	await start("solo", ""); await get_tree().create_timer(8.0).timeout; for i in 40: await get_tree().process_frame      # some things take a while to turn up
+	for id in [Worlds.new_id(), Worlds.on_map(1, OS.get_entropy(4))]:      # the classic map, and one of the others: they are drawn with shaders of their own
+		to_title(); Game.new_game(0, id); await start("solo", ""); await get_tree().create_timer(8.0).timeout; for i in 40: await get_tree().process_frame      # some things take a while to turn up
 	JavaScriptBridge.eval("window.pawaToured=true", true)
 
 func _dummies() -> void:
 	for p in World.I.data.poi: if p.t == "dummy" and Net.is_host: Enemies.I.spawn("dummy", p.p, 0.0, -1, [""])
 
 func start(mode: String, code: String) -> void:
-	if _busy: return
+	if _busy or Net.connecting and ui.loading.visible: return
 	Net.leave(); Net.forget()      # a room may still be answering
 	if mode == "practice": _begin(); return      # on whatever map is there
 	if mode == "solo": Game.world = await _ground(Game.world, Game.worlds.all.has(Game.world)); _begin(); return
 	var o: Dictionary = ui.menu.lobby.opts(mode, code)
-	if o.has("new"): o.new.world = await _ground(o.new.world, Game.worlds.all.has(o.new.world))
+	if o.has("new"):
+		o.new.world = await _ground(o.new.world, Game.worlds.all.has(o.new.world), true)
+		if ui.loading.visible: await ui.progress(1.0, "Connecting...")      # stays until we are in, or Net.lost: at the title they would press the button again, and wait for yet another map
 	Net.join(Net.default_url(), code if mode == "join" else "", Game.pname, Game.color, o)
 
 var _busy := false
-func _ground(id: String, known: bool) -> String:
+func _ground(id: String, known: bool, stay := false) -> String:
 	## Sees to it that the right map is there for a world, which may take some seconds. A new one gets another number when its paths
 	## turn out to be blocked, so it is asked before anybody else hears of it. Returns the id it has in the end.
+	## stay: leaves the loading screen up when there was something to build.
 	if Worlds.map_of(id) == Geo.map: return id
 	_busy = true; ui.wait_for(true); await ui.progress(0.02, "Moving the regions around" if Worlds.map_of(id) else "Unrolling the terrain")
 	var made: WorldData = null
@@ -62,19 +66,22 @@ func _ground(id: String, known: bool) -> String:
 			if await g.land() or known: break
 			id = Worlds.on_map(Worlds.map_of(id) + 1, OS.get_entropy(4))
 		made = await g.finish()
-	await _rebuild(made); _busy = false; ui.wait_for(false)
+	await _rebuild(made); _busy = false; if not stay: ui.wait_for(false)
 	return id
 
+var _shaders := {}                # a shader that nobody uses is forgotten, and compiling it again for the next world took a browser 18 seconds
 func _rebuild(made: WorldData) -> void:
 	## Takes the world down and puts another one in its place. Only from the title.
 	var away := [Combat.I, Enemies.I, Weather.I, Game.drops, Fx.I]; for n in away: n.process_mode = Node.PROCESS_MODE_DISABLED
 	get_viewport().disable_3d = true      # half a world looks different, and would have its own shaders compiled behind the loading screen
+	for f in ResourceLoader.list_directory("res://shaders/"): if f.ends_with(".gdshader") and ResourceLoader.has_cached("res://shaders/" + f): _shaders[f] = load("res://shaders/" + f)
 	Combat.I.clear(); Game.drops.clear(); Enemies.I.clear(); Game.poi.free(); Game.poi = null; World.I.free(); Game._map = 0
 	var w := World.new(); add_child(w); move_child(w, 1)
 	var p := func(f: float, t: String): await ui.progress(0.7 + f, t)
 	await w.setup(p, made); Enemies.I.settle(); await ui.progress(0.95, "Bribing the shopkeepers")
 	Game.poi = Pois.new(); add_child(Game.poi); for n in away: n.process_mode = Node.PROCESS_MODE_INHERIT
 	ui.apply_quality(int(Game.settings.quality)); await get_tree().physics_frame; roof = Vector3.ZERO; _hero(); _dummies(); get_viewport().disable_3d = false
+	for i in 3: await get_tree().process_frame      # the first picture may take the graphics driver many seconds. The room server does not wait that long for a hello, so not after we have called it
 
 func _joined() -> void:
 	var back := false

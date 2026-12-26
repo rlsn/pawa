@@ -118,7 +118,7 @@ func _init() -> void:
 		var d0 := both(st); var h0: float = B.health("algorithm", 10.0); var w0 := 1.0 + 0.24 * 10.0; var f := 1; var last := []
 		if arg("dump", "") != "": print("BUILD ", JSON.stringify({"skill": "%s-%s" % [k[0], how], "f": 1, "lv": 10, "dps": d0, "ref": d0, "mult": st.mult, "hearts": st.hearts, "ps": hands(st), "own": {}}))
 		while f < top:
-			f = F.wave_at(F.FIRST) if f == 1 else f + 1; var world := "%s%s%d" % [k[0], how, sd]
+			f = F.wave_far(F.FIRST) if f == 1 else f + 1; var world := "%s%s%d" % [k[0], how, sd]
 			F.put(F.deal(world, f, last)); last = F.rules
 			for w in range(f, f + F.BLOCK):      # four waves and a boss
 				F.put([w, F.rules, F.gift]); var got := 0.0; var lv: float = F.level(); var bi := rng.randi() % Geo.MAIN; secs = 8.0
@@ -127,7 +127,7 @@ func _init() -> void:
 						var ty: String = DB.pick(rng, bi); var el := rng.randi() % 4 if rng.randf() < F.elites(lv) else -1; var d: Dictionary = L.enemy(rng, DB.E[ty], lv, el, DB.build_deck(rng, ty, lv, el), 8.0); got += d.gold
 						for it in d.items: _find(st, it)
 					var p: Dictionary = L.wave(rng, lv, 1); got += p.gold; for it in p.items: _find(st, it)
-				else: var p: Dictionary = L.boss(rng, "hoa", int(lv), false); got += p.gold; for it in p.items: _find(st, it)
+				else: var p: Dictionary = L.boss(rng, "hoa", int(F.far(lv)), false); got += p.gold; for it in p.items: _find(st, it)
 				got *= 2.0 if F.pays("cash") else 1.0; st.gold += got; st.all = st.get("all", 0.0) + got
 				if F.boss_of(w) != "": deal(st, how); spend(st); F.put([w, F.rules, F.gift])
 			f += F.BLOCK - 1

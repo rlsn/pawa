@@ -40,7 +40,7 @@ static func _modern(d: Dictionary) -> void:
 	## goes on in the endless waves, where the monsters are as strong as they were up there. An unfinished run at 10 goes on at 9.
 	var p: Dictionary = d.p; if p.has("wave"): return
 	var f: int = int(p.floor[0]) if Floors.fits(p.get("floor")) else 1; p["wave"] = [0, [], ""]; p["top"] = 0; d["asc"] = int(d.get("asc", 0)) if d.has("asc") else int(p.get("asc", 0))
-	if f > 1: var w := Floors.wave_at(Floors.FIRST + Floors.STEP * (f - 2)); p.wave[0] = w; p.top = w - 1; p["bosses"] = {}; d.asc = 10; d["bosses"] = []; p["moved"] = "floors"
+	if f > 1: var w := Floors.wave_far(Floors.FIRST + Floors.STEP * (f - 2)); p.wave[0] = w; p.top = w - 1; p["bosses"] = {}; d.asc = 10; d["bosses"] = []; p["moved"] = "floors"
 	elif d.asc >= 10: d.asc = 9; p["moved"] = "ten"
 	p["asc"] = d.asc
 

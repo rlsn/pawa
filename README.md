@@ -86,11 +86,13 @@ In co-op, items are shared: everyone sees the same pile and the first to touch s
 
 There is **one life**, at every difficulty. Whoever goes down stays down until a friend helps. When everybody is down, the run is over and its save is gone (`Game.last_stand`). A room stays open after that: go back to it, and a new run begins with the same people, on the same map and at the same level (`Game.go_back`).
 
-Each of the eleven bosses owns a **signature module** that never appears anywhere else. It drops 5% of the time, and there is one of each in a world, for whoever picks it up; coins come every time, and two modules and a potential each have a 30% chance. A boss can be beaten once in a world, and those who fight it get one perk each. If somebody survives, you can try again. In the endless waves bosses come back. A boss fights with three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). The one it is casting is shown under its health bar.
+Each of the eleven bosses owns a **signature module** that never appears anywhere else. It drops 5% of the time, and there is one of each in a world, for whoever picks it up; coins come every time, and two modules and a potential each have a 30% chance. A boss can be beaten once in a world, and those who fight it get one perk each. If somebody survives, you can try again. In the endless waves bosses come back. No two bosses share an attack (`Boss.ACTS`), and the deeper one lives, the more there is in each. A boss also has three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). The one it is casting is shown under its health bar.
 
 ## The world
 
 Eleven regions, each one level harder than the last, with a town, camps, a shop and a boss. They are laid out so that everything up to any given level hangs together on foot: nobody has to cross level 5 to get from 1 to 2. `tools/test_world.gd` walks the map to check this. A new world can also have a random map: the nine regions between the first town and the city trade places and levels, on new land (`game/world/world_gen.gd`). Shops, chests and monsters scale with the level (`game/world/geo.gd`).
+
+What makes a deep region hard is not how much a hit hurts. The level is a budget from which every monster builds its power around an attack of its own kind (`game/actors/forge.gd`), so it does not matter which region a random map puts there. Health is exponential, 65% more with every level (`Floors.ramp`), and from the fourth region on monsters learn tricks: patterns of slow, weak shots with a way through, marks on the ground, sidesteps (`game/actors/tricks.gd`). A limit on hostile shots in the air (`Combat.FOES`) keeps room for yours.
 
 Every region has its own **weather**, and it keeps changing. Rain, thunderstorms, fog, gales and heat waves can turn up almost anywhere; each region also has one kind that happens nowhere else, and not all of those are natural. Weather works on everybody: a thunderstorm strengthens shock for you and for the monsters, and its lightning does not care whom it hits. There are perks and modules to be safe from it, or to use it (`game/world/weather.gd`).
 
@@ -117,7 +119,7 @@ Ascension 10 is a game of its own, and the only one that gets harder while you p
 
 - Every wave picks a region, brings what lives there and takes everybody to a ring somewhere in it, about 80 m wide. Nobody gets out of it.
 - Every fifth wave is a world boss in its own arena, in the order of the map, and after the eleventh from the top again, with a partner. Each pays a choice every time. Then everybody goes to the town nearby, where the shop has new goods. The next wave starts when all of them are ready, and the top of the screen shows who is.
-- The level rises with every wave, a little faster each time. The boss of wave 30 is about as tough as the last one on the map. Every boss that falls also adds the next of the nine rules above, and from wave 11 on every five waves have rules and a reward of their own.
+- The level rises with every wave until it is that of the city, around wave 27, and then by one every ten waves (`Floors.SLOW`). It sets damage, what monsters build and what they know. Health, loot and prices go on with every wave, a little faster each time (`Floors.far`). The boss of wave 30 is about as tough as the last one on the map. Every boss that falls also adds the next of the nine rules above, and from wave 11 on every five waves have rules and a reward of their own.
 - Whoever goes down gets up when a friend helps, or when the others finish the wave. When everybody is down, the run is over, as everywhere. Leaving in the middle of a wave starts that wave again, with the health you had.
 - The run then goes on the Pawaboard, see below.
 - Friends and strangers can join at any wave. Who is new gets modules, coins, hearts and choices for the waves they missed. The room list shows the wave.
@@ -142,7 +144,7 @@ The 30 best runs of Ascension 10, for everybody to see: open it from the title. 
 | `game/core/floors.gd`, `game/world/waves.gd` | The endless waves: how they grow, and how they are played |
 | `game/core/board.gd`, `game/ui/board_ui.gd` | The Pawaboard: sending runs, and its page |
 | `game/combat/` | Projectiles, elements, explosions, effects |
-| `game/actors/` | Player, outfits (`look.gd`), rigs, bestiary (`enemy_db.gd`), bosses |
+| `game/actors/` | Player, outfits (`look.gd`), rigs, bestiary (`enemy_db.gd`), what monsters build (`forge.gd`) and learn (`tricks.gd`), bosses |
 | `game/world/` | Terrain, streaming, sky, weather, shops and chests |
 | `game/tools/` | World baker, sound and music synthesiser, playtest bot |
 | `game/ui/` | Interface, drawn in code. `kit.gd` has the shared look, `lobby.gd` the room list. |
@@ -170,6 +172,7 @@ A new language is one more JSON file plus its entry in `game/core/loc.gd`.
 ./gd.sh --headless -s tools/test_cast.gd     # casting rules + thousands of random builds
 ./gd.sh --headless -s tools/test_balance.gd # mana, stacking, modules and bosses stay near what they were tuned to
 ./gd.sh --headless -s tools/test_floors.gd   # difficulty over 20,000 waves, their rules, mergers
+./gd.sh --headless -s tools/test_forge.gd    # what monsters build out of the budget of their level
 ./gd.sh --headless -s tools/test_loot.gd     # 120 hours of drops, boss builds and signatures
 ./gd.sh --headless -s tools/test_world.gd    # the map: levels, borders, every town and boss reachable
 node tools/play.js rules explain modules      # the running game, scene by scene; any engine error or leak fails it (set GODOT to the engine)
