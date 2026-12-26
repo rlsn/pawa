@@ -44,7 +44,7 @@ func _ready() -> void:
 				r.rotation.y = PI - 0.4 if page < 2 else 0.5; row.append(r)
 			c.look_at_from_position(Vector3(0, 2.7, 11.6), Vector3(0, 2.5, 0)); await wait(0.3); await snap(); for r in row: r.queue_free()
 		finish(); return
-	if scene in ["maps", "newgame", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin", "worldhost", "worldjoin", "deephost", "deepjoin", "lifthost", "liftjoin", "wavehost", "wavejoin", "endless", "onelife", "boardhost", "boardjoin", "naphost", "napjoin", "permadeath", "fallhost", "falljoin", "backhost", "backjoin"]: await call("s_" + scene); finish(); return
+	if scene in ["maps", "newgame", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin", "ladyhost", "ladyjoin", "worldhost", "worldjoin", "deephost", "deepjoin", "lifthost", "liftjoin", "wavehost", "wavejoin", "endless", "onelife", "boardhost", "boardjoin", "naphost", "napjoin", "permadeath", "fallhost", "falljoin", "backhost", "backjoin"]: await call("s_" + scene); finish(); return
 	if scene == "roofs":
 		var m := get_parent(); m.ui.menu.visible = false; m.set_process(false); m.hero.rotation.y = 0.5
 		# where could the hero stand? A flat roof, room for the camera behind, a skyline ahead (-z, a little to the left)
@@ -552,6 +552,113 @@ func _tree(ids: Array) -> Array: var w := Power.new({"name": "", "rar": 0, "shuf
 func s_terms() -> void: await _boss("terms", [3.0, 5.5, 8.0], 9.0)
 func s_legacy() -> void: await _boss("legacy", [3.0, 5.5, 8.0], 9.0)
 func s_deepfake() -> void: await _boss("deepfake", [3.0, 5.5, 8.0], 9.0)
+func _lady(at := Vector3(0, 3.0, 22)) -> Lady:
+	## Everything she waits for has happened, and the book is open.
+	World.I.tod = 0.42; for id in Terrace.KEYS: Game.bosses_down[id] = true
+	Terrace.I.raise(true); P.global_position = at; P.velocity = Vector3.ZERO; World.I.cam_pos = at; World.I.stream_props(at); await wait(0.3); Net.to_host("summon", [Terrace.ID]); await wait(0.2); return Game.boss as Lady
+
+func s_ladylook() -> void:
+	## For the eye. LADY=rise, LADY=entry, LADY=acts, or some of her spells: LADY=2:gridlock,3:burnrate (phase and name).
+	P.god = true; Enemies.I.paused = true; var what := OS.get_environment("LADY"); P.bot = {"x": 1}
+	if what == "rise":
+		World.I.tod = 0.42; go(6, 150, 1.0); P.global_position.y = 3.0; P.set_physics_process(false); P.yaw = 0.05; P.pitch = 0.06; for id in Terrace.KEYS: Game.bosses_down[id] = true
+		Terrace.I.known = 9.0; for t in [1.2, 2.6, 2.6, 2.2, 1.8]: await wait(t); await snap()
+		for q in [[Vector3(3, 14, 100), 0.0, -0.12], [Vector3(20, 4.2, 44), 0.5, 0.05], [Vector3(-22, 4.0, -30), 0.7, -0.05], [Vector3(0, 4.0, 5), 0.0, -0.1], [Vector3(0, 70, 95), 0.0, -0.6]]: P.global_position = q[0]; World.I.cam_pos = q[0]; World.I.stream_props(q[0]); P.yaw = q[1]; P.pitch = q[2]; await wait(0.8); await snap()
+		return
+	var l: Lady = await _lady()
+	if what == "entry": for t in [0.8, 1.4, 1.0, 0.7, 0.9, 1.1, 0.9, 1.3, 1.2]: await wait(t); await snap()
+	if what == "entry": return
+	l.intro = 0.01; await wait(0.2); var t0_ := 0.0
+	if what == "acts":
+		for ph in [2, 3]: l._next(ph); for t in [0.5, 0.9, 1.4, 3.4]: await wait(t); face(l.center()); await snap()
+		l._farewell(); for t in [0.6, 1.6, 2.2, 1.4, 2.6, 1.4, 5.0]:
+			await wait(t); if is_instance_valid(l): face(l.center())
+			await snap()
+		return
+	for q in what.split(","):
+		var ph := int(q.get_slice(":", 0)); if l.phase != ph: l._next(ph); await wait(l.BETWEEN + 0.3)
+		l.queue.clear(); l.bag.clear(); l.act_cd = l._spell(q.get_slice(":", 1)); P.set_physics_process(false); P.global_position = Vector3(0, Terrace.Y + 0.1, 24); t0_ = 0.0
+		for t in [1.7, 1.6, 1.9, 1.6]: await wait(t); face(l.center() + Vector3(0, 1.5, 0)); await snap(); t0_ = maxf(t0_, Barrage.I.count())
+		print("  %s: %d in the air, %d fps, %d draws" % [q, t0_, Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]); l._clear(); Barrage.I.wipe(); await wait(0.5)
+
+func s_lady() -> void:
+	## From the lake that opens to the flower between the pages.
+	Enemies.I.paused = true; P.god = true; P.bot = {"x": 1}; var T := Terrace.I; T.known = 9.0
+	check("nobody tells you about her", not BossDB.B.has("claude") and (Geo.ARENAS + Geo.HIDDEN).all(func(a): return a.boss != "claude")); Game.bosses_down.terms = true; Game.bosses_down.legacy = true; await wait(0.3)
+	check("two of the three are not enough", not Terrace.called() and T.up <= 0.0 and World.I.height(0, 0) < -1.0); go(0, 40, 6.0); Game.bosses_down.deepfake = true; await wait(1.0); check("then the lake opens (%.2f)" % T.up, T.up > 0.0 and T.up < 1.0 and not T.there)
+	T.up = 0.98; await _until(func(): return T.there); P.global_position = Vector3(0, 3.0, 40); await wait(0.8); check("there is a floor, for the shader too", absf(World.I.height(12, -7) - Terrace.Y) < 0.01 and P.is_on_floor() and not P.swim and absf(P.global_position.y - Terrace.Y) < 0.4)
+	check("with a lot of room (%d m)" % (Terrace.R * 2), Terrace.R > 120.0 and absf(World.I.height(100, 60) - Terrace.Y) < 0.01); check("and pages to the shore (%d)" % T.pages.size(), T.pages.size() > 3)
+	Net.to_host("summon", [Terrace.ID]); await wait(0.3); var l := Game.boss as Lady; check("whoever opens the book meets her", l != null and l.type == "claude")
+	var best: float = ["terms", "legacy", "deepfake"].map(func(b): return Boss.health(b)).max(); check("ten times as tough as the toughest of the three (%d)" % l.maxhp, absf(l.maxhp / (best * Asc.hp(true)) - 10.0) < 0.01)
+	Enemies.I.spawn("thug", Vector3(20, 3, 20), 3.0); var h0 := l.hp; l.take(5000.0, 0, Vector3.ZERO, 1); await wait(1.3); check("nothing hurts her while she makes her entrance", l.hp == h0); l.intro = 0.05; await wait(1.4); check("she fights alone", Enemies.I.units.all(func(e): return e.boss or e.is_dummy()))
+	P.global_position = Vector3(0, 3.0, Terrace.R - 9.0); await wait(0.1)
+	for i in 30: P.velocity = Vector3(0, 9, 34); await get_tree().physics_frame
+	check("nobody is thrown into the lake (%.1f)" % P.global_position.z, P.global_position.z < Terrace.R - 3.0 and P.global_position.y > Terrace.Y - 0.5); P.global_position = Vector3(0, 3.0, 30)
+	l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.2); check("the first phase ends at two thirds", l.phase == 2 and absf(l.hpf - 2.0 / 3.0) < 0.01 and l.rest_t > 0.0); l.take(1e8, 0, Vector3.ZERO, 1); check("she cannot be hurt between two phases", l.phase == 2); await wait(Lady.BETWEEN + 0.6)
+	check("then she goes on", l.card != "" and l.phase == 2); l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.2); check("the second at one third", l.phase == 3 and absf(l.hpf - 1.0 / 3.0) < 0.01); await wait(Lady.BETWEEN + 0.3); l.hp = l.maxhp * 0.05; await wait(0.3); check("she has one last spell", l.last_word)
+	await wait(1.5); check("the sky is full of it (%d)" % Barrage.I.count(), Barrage.I.count() > 300); l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.4); check("she takes a bow, and every shot is gone", l.bow_t >= 0.0 and Barrage.I.count() == 0 and not Game.bosses_down.has("claude"))
+	await _until(func(): return Game.boss == null); await wait(0.5); check("and is gone", Game.bosses_down.has("claude") and Game.drops.items.size() > 5); Net.to_host("summon", [Terrace.ID]); await wait(0.3); check("once in a world", Game.boss == null and T.there); await wait(1.0)
+
+func s_ladyagain() -> void:
+	## When everybody leaves her, the book opens again. And a new world knows nothing of her.
+	Enemies.I.paused = true; P.bot = {"x": 1}; var l: Lady = await _lady(); l.intro = 0.05; await wait(3.0); go(0, 420); await _until(func(): return Game.boss == null, 14.0)
+	check("left alone, she leaves", Game.boss == null and not Game.bosses_down.has("claude")); await wait(0.5); check("and takes her sky with her", Terrace.I.act_to == 0 and Barrage.I.count() == 0 and Terrace.I.there)
+	l = await _lady(); check("she comes again", l != null); l.intro = 0.05; await wait(0.5); _drop_dead(); await wait(0.5); check("down", P.down); await wait(1.5)
+	var m := get_parent(); m.to_title(); await wait(0.6); check("nothing of her on the title screen", Terrace.I == null or Terrace.I.act_to == 0 and Terrace.I.up <= 0.0); Game.new_game(0); m.start("solo", ""); await wait(0.8); P = Game.player; P.god = true
+	check("a new world has a lake again", Game.boss == null and Terrace.I.up <= 0.0 and World.I.height(0, 0) < -1.0 and (Barrage.I == null or Barrage.I.count() == 0) and not Terrace.I.dome.visible)
+
+func s_ladyhost() -> void:
+	## Pairs with s_ladyjoin: two of you, and the second one comes in the middle of it.
+	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": 1}; Enemies.I.paused = true; var l: Lady = await _lady(); check("she is here", l != null); l.intro = 0.02; await wait(0.3); l.take(1e9, 0, Vector3.ZERO, 1); await wait(0.3)
+	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 40.0)); await wait(9.0)
+	check("second phase", l.phase == 2); l.take(1e9, 0, Vector3.ZERO, 1); await wait(9.0); check("third phase", l.phase == 3); l.take(1e9, 0, Vector3.ZERO, 1); check("beaten", await _until(func(): return Game.bosses_down.has("claude"), 20.0)); check("the friend leaves", await _until(func(): return Game.puppets.is_empty(), 20.0))
+
+func s_ladyjoin() -> void:
+	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": 1}; check("the terrace is there for a friend too", await _until(func(): return Terrace.I.there, 14.0) and absf(World.I.height(5, 5) - Terrace.Y) < 0.01); P.global_position = Vector3(6, 3.0, 26)
+	check("and so is she", await _until(func(): return Game.boss is Lady, 10.0)); var l := Game.boss as Lady; await wait(1.0); check("in the phase she is in, without another entrance (%d)" % l.phase, l.phase == 2 and l.intro <= 0.0 and l.cam == null); check("her sky as well", Terrace.I.act_to == 2)
+	check("her shots are here (%d)" % Barrage.I.fired, await _until(func(): return Barrage.I.count() > 60, 10.0)); check("the next phase comes at the same time", await _until(func(): return l.phase == 3, 20.0) and Terrace.I.act_to == 3); check("and her farewell", await _until(func(): return l.bow_t >= 0.0, 25.0))
+	check("beaten for everybody", await _until(func(): return Game.bosses_down.has("claude"), 20.0)); await wait(0.5)
+
+func _ladydodge(l: Lady, secs: float, still: bool) -> Array:
+	## Somebody who looks a second ahead and walks where it is emptiest. How often are they hit?
+	var hits := 0; var fr := 0; var t := 0.0; var most := 0; var B := Barrage.I; P.yaw = 0.0; var keys := {}
+	while t < secs:
+		await get_tree().physics_frame; t += get_physics_process_delta_time(); fr += 1; P.yaw = 0.0; P.hp = P.max_hp; most = maxi(most, B.count())
+		if P.shaken > 0.0 and P.shaken > P.get_meta("sh", 0.0): hits += 1
+		P.set_meta("sh", P.shaken)
+		if still or fr % 6: continue
+		var best := 1e9; var c := P.center(); var home := Vector3(0, c.y, 0)
+		for k in 17:
+			var a := (k - 1) * TAU / 8.0; var run := k > 8; var u := Vector3.ZERO if k == 0 else Vector3(sin(a), 0, cos(a)); var sp := 12.0 if run else 8.0; var bad := maxf(Vector2(c.x + u.x * 8.0, c.z + u.z * 8.0).length() - 100.0, 0.0) * 0.05 + 0.02 * int(run)
+			for q in 7:
+				var s := 0.12 + q * 0.13; var p := c + u * sp * s; var near := B.touch(p, B.now + s)
+				if not near.is_empty(): bad += (6.0 if near[0] <= 0.05 else 0.5 * (0.55 - near[0])) * (1.4 - s)
+				for z in Combat.I.teles:
+					if z.get("dmg", 0.0) <= 0.0 or absf(z.dur - z.t - s) > 0.14: continue
+					var o: Vector3 = p - z.pos; o.y = 0.0
+					if z.has("len"): var al := clampf(o.dot(z.dir), 0.0, z.len); bad += 5.0 if (o - z.dir * al).length() < z.w + 0.9 else 0.0
+					else: bad += 5.0 if o.length() < z.r + 0.6 else 0.0
+			if bad < best: best = bad; keys = {"x": 1} if k == 0 else {KEY_W: u.z < -0.3, KEY_S: u.z > 0.3, KEY_A: u.x < -0.3, KEY_D: u.x > 0.3, Game.KEYS["dash"][0]: run}
+		P.bot = keys
+	return [hits, most]
+
+func s_ladydance() -> void:
+	## Is there a way through each of her spells? LADY=0/4: the first of four parts. Somebody standing still against somebody who walks, without jumping or dashing.
+	Enemies.I.paused = true; var l: Lady = await _lady(); l.intro = 0.02; await wait(0.2); var part := OS.get_environment("LADY"); var n := 0; var sum := [0, 0]; Game.hearts = 8; P.hp = P.max_hp; var way := int(part.get_slice("/", 1)) if "/" in part else 1
+	for ph in [1, 2, 3]:
+		for k in Lady.CARDS:
+			if not ph in Lady.CARDS[k][1] and not (k == "last" and ph == 3): continue
+			n += 1; if way > 1 and n % way != int(part.get_slice("/", 0)): continue
+			if l.phase != ph: l._next(ph); l.rest_t = 0.02; await wait(0.1)
+			var r := []
+			for still in [true, false]: l.queue.clear(); l._clear(); Barrage.I.wipe(); await wait(0.3); P.global_position = Vector3(0, Terrace.Y + 0.1, 24); P.bot = {"x": 1}; P.shaken = 0.0; l.act_cd = l._spell(k) + 5.0; r.append(await _ladydodge(l, l.act_cd - 5.0, still))
+			sum[0] += r[0][0]; sum[1] += r[1][0]; print("  %d %-12s standing %2d hits, walking %2d, %4d in the air" % [ph, k, r[0][0], r[1][0], maxi(r[0][1], r[1][1])])
+			check("%s is loud enough" % k, maxi(r[0][1], r[1][1]) > 120)
+	check("walking beats standing (%d hits against %d)" % [sum[1], sum[0]], sum[1] < sum[0])
+
 func s_realmacts() -> void:
 	## Every attack of a hidden boss, one after the other, while standing still. What does each one cost?
 	var r := 1; for a in OS.get_cmdline_user_args(): if a.begins_with("--r="): r = int(a.trim_prefix("--r="))

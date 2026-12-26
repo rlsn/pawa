@@ -51,8 +51,8 @@ static var ARENAS := [               # by level; the last one opens when the oth
 	{"boss": "bluescreen", "p": Vector2(921, 335), "b": 10, "r": 60.0, "h": 20.0},
 	{"boss": "algorithm", "p": CITY, "b": 6, "r": 60.0, "h": 12.0},
 ]
-const BOSS_NAME := {"hoa": "THE HOMEOWNERS", "hermit": "HERMIT CRUISE", "oldgrowth": "OLD GROWTH", "headhunter": "THE HEADHUNTER", "gridlock": "THE GRIDLOCK", "innerpeace": "INNER PEACE", "meltdown": "MELTDOWN", "abszero": "ABSOLUTE ZERO", "burnrate": "BURN RATE", "bluescreen": "BLUE SCREEN", "algorithm": "THE ALGORITHM", "terms": "TERMS OF SERVICE", "legacy": "LEGACY SYSTEM", "deepfake": "DEEPFAKE"}
-const BOSS_SUB := {"hoa": "Your lawn has been noted", "hermit": "The cruise nobody left", "oldgrowth": "It remembers the paper mill", "headhunter": "It has an exciting opportunity for you", "gridlock": "Rush hour, forever", "innerpeace": "You will relax. That is not a suggestion", "meltdown": "Reactor 4 has feelings now", "abszero": "The office thermostat, ascended", "burnrate": "Eleven weeks of runway left", "bluescreen": "Do not turn off your reality", "algorithm": "It has studied your build", "terms": "By fighting you agree to lose", "legacy": "Nobody dares to turn it off", "deepfake": "It looks just like somebody you know"}
+const BOSS_NAME := {"hoa": "THE HOMEOWNERS", "hermit": "HERMIT CRUISE", "oldgrowth": "OLD GROWTH", "headhunter": "THE HEADHUNTER", "gridlock": "THE GRIDLOCK", "innerpeace": "INNER PEACE", "meltdown": "MELTDOWN", "abszero": "ABSOLUTE ZERO", "burnrate": "BURN RATE", "bluescreen": "BLUE SCREEN", "algorithm": "THE ALGORITHM", "terms": "TERMS OF SERVICE", "legacy": "LEGACY SYSTEM", "deepfake": "DEEPFAKE", "claude": "LADY CLAUDE"}
+const BOSS_SUB := {"hoa": "Your lawn has been noted", "hermit": "The cruise nobody left", "oldgrowth": "It remembers the paper mill", "headhunter": "It has an exciting opportunity for you", "gridlock": "Rush hour, forever", "innerpeace": "You will relax. That is not a suggestion", "meltdown": "Reactor 4 has feelings now", "abszero": "The office thermostat, ascended", "burnrate": "Eleven weeks of runway left", "bluescreen": "Do not turn off your reality", "algorithm": "It has studied your build", "terms": "By fighting you agree to lose", "legacy": "Nobody dares to turn it off", "deepfake": "It looks just like somebody you know", "claude": "The young lady will see you now"}
 const LAVA_Y := 6.2             # in The Crunch, anything lower than this is on fire
 
 static var map := 0             # which map this is about. 0: the one everybody knows
@@ -90,7 +90,7 @@ static func turn(p: Vector2, q := turns) -> Vector2: return [p, Vector2(p.y, -p.
 static func beach_at_sea() -> bool: return LEVEL[B.ISLAND] % 2 == 1      # beside the lake there is no room for the hole, so no new map has the beach there
 static func arena_in(b: int) -> Dictionary: return ARENAS.filter(func(a): return a.b == b)[0]
 static func town(b: int) -> Dictionary: return TOWNS.filter(func(t): return t.b == b)[0]
-static func arena(id: String) -> Dictionary: return (ARENAS + HIDDEN).filter(func(a): return a.boss == id)[0]
+static func arena(id: String) -> Dictionary: return DAIS if id == DAIS.boss else (ARENAS + HIDDEN).filter(func(a): return a.boss == id)[0]
 
 # The hidden places. Each is a square of 512 m that belongs to the same world: The Cloud hangs over the lake, The Backlog lies under
 # The Crunch, and The Deep End is a hole in the sea off the beach of Costa Nada. c is the middle, y is what its own heights are counted from,
@@ -111,6 +111,8 @@ static var HIDDEN := [               # nobody has to beat these. "at" is within 
 	{"boss": "legacy", "p": Vector2(532, -616), "y": -106.0, "at": Vector2(0, -84), "b": B.CAVE, "r": 60.0},
 	{"boss": "deepfake", "p": Vector2.ZERO, "y": -78.0, "at": Vector2(0, -90), "b": B.DEEP, "r": 62.0},
 ]
+## And one more that is on no list, not even in the museum. It has no region of its own and counts as hard as the hardest of them, see world/terrace.gd.
+const DAIS := {"boss": "claude", "p": Vector2.ZERO, "y": 3.0, "b": B.CLOUD, "r": 118.0}
 static func pit(x: float, z: float) -> float: var g: Vector3 = REALMS[2].gate; return Vector2(x - g.x, z - g.z).length()      # how far from the middle of the way down
 static func deep(x: float, z: float) -> bool: return Vector2(x, z).distance_squared_to(REALMS[3].c) < DEEP_R * DEEP_R
 static func _in(r: int, x: float, z: float) -> bool: var c: Vector2 = REALMS[r].c; return absf(x - c.x) < RHALF and absf(z - c.y) < RHALF

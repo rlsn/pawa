@@ -131,6 +131,18 @@ func _make(p: Dictionary) -> void:
 			var l := Label3D.new(); l.text = ads[id % ads.size()]; signs.append([l, l.text, []]); l.font_size = 150; l.pixel_size = 0.0095; l.outline_size = 0; l.modulate = [Color("ffd23f"), Color("5cf2ff"), Color("ff8ac0"), Color("8dff9a")][id % 4]; l.position = pos; l.rotation.y = p.yaw; l.visibility_range_end = 240; l.line_spacing = -20; add_child(l)
 			var l2 := l.duplicate(); l2.rotation.y += PI; l2.position -= Vector3(sin(p.yaw), 0, cos(p.yaw)) * 0.5; signs.append([l2, l.text, []]); add_child(l2)
 
+var _lect := {}                # the book on the terrace. It stays with us once it is made, because the signs do
+func lectern(on: bool) -> void:
+	if _lect.is_empty():
+		if not on: return
+		var m := Mk.new(); var pos := Vector3(0, Terrace.Y + 0.05, 0); m.cyl(Vector3(0, 0.12, 0), 1.5, 1.4, 0.24, Terrace.STONE, 16); m.cyl(Vector3(0, 0.34, 0), 1.0, 0.9, 0.2, Terrace.SHADE, 16); m.cyl(Vector3(0, 0.95, 0), 0.30, 0.20, 1.1, Terrace.STONE, 10); m.at(Vector3(0, 1.55, 0), Vector3(0.45, 0, 0)); m.box(Vector3.ZERO, Vector3(1.7, 0.14, 1.2), Terrace.INLAY); m.at(); m.torus(Vector3(0, 0.26, 0), 1.25, 0.05, GL, 28, 4)
+		var n := _mesh(m, pos, 0.0, 400.0, Color("ffb45a")); var bk := MeshInstance3D.new(); bk.mesh = (load("res://data/lady.res") as LadyData).parts.book; bk.material_override = Lady.skin(); bk.position = Vector3(0, 2.15, 0.05); bk.rotation = Vector3(-1.05, 0, 0); bk.scale = Vector3.ONE * 6.0; n.add_child(bk)
+		var b := MeshInstance3D.new(); n.add_child(b); var bm := StandardMaterial3D.new()
+		_lect = {"node": n, "d": {"t": "beacon", "id": Terrace.ID, "p": pos, "boss": Geo.DAIS.boss, "b": Geo.DAIS.b, "r": Geo.DAIS.r}, "l": _label(n, "?", 4.4, 110, Color("ffce8a")), "beam": b, "bm": bm, "book": bk}
+	var up: bool = on and not (Game.boss and Game.boss.type == Geo.DAIS.boss); _lect.node.visible = up; _lit = ""; _scan = 0.0
+	if up: nodes[Terrace.ID] = _lect
+	else: nodes.erase(Terrace.ID); if near.get("id") == Terrace.ID: near = {}
+
 func _drinks(at: Vector3, yaw: float) -> Array:
 	## The drink machine beside every shop: a window for each drink, and it never runs out. The front is +z, like that of the shop.
 	var m := Mk.new(); var o := Transform3D(Basis(Vector3.UP, yaw), at); var out := []
@@ -331,6 +343,7 @@ func _prompt(id: int, d: Dictionary) -> String:
 		"blood": return Loc.f("Sell {0} HP, 40% of your maximum, for {1} coins", [Kit.num(_pint()), Kit.num(Loot.blood(lvl(d.p), _bled()))]) + ("" if _bled() < 0.5 else "  " + Loc.t("(low: go and fight, they will miss you)"))
 		"station": return Loc.t("Ride the metro")
 		"beacon":
+			if d.boss == Geo.DAIS.boss and not Game.boss: return Loc.t("The book is closed. A pressed flower marks the last page") if Game.bosses_down.has(d.boss) else Loc.t("Open the book")
 			if Game.boss: return Loc.f("{0} is being fought right now. One at a time.", [Loc.t(Geo.BOSS_NAME[Game.boss.type])])
 			if d.boss == "algorithm" and Game.lift_open(): return Loc.t("Take the lift to the endless waves")
 			if Game.boss_locked(d.boss): return Loc.f("THE ALGORITHM ignores you. Defeat other bosses first: {0} of {1}", [Game.tier(), Game.to_wake()])
@@ -441,6 +454,8 @@ func _run_arcades(dt: float) -> void:
 
 func _on_summon(_from: int, a: Array) -> void:
 	if not Net.is_host or Enemies.I.boss: return
+	if not nodes.has(a[0]): return
 	var d: Dictionary = nodes[a[0]].d
 	if Game.bosses_down.has(d.boss): return      # each one falls once in a world
+	if d.boss == Geo.DAIS.boss: Enemies.I.spawn("boss:" + d.boss, Vector3(0, Terrace.Y + 0.05, -9.0), float(Geo.LEVEL[Geo.DAIS.b])); return
 	Enemies.I.spawn("boss:" + d.boss, d.p + Vector3(0, 0, 8 if d.boss != "gridlock" else 20), lvl(d.p))

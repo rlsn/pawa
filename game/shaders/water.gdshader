@@ -3,6 +3,7 @@ render_mode specular_disabled, cull_disabled, depth_draw_always;
 #include "toon.gdshaderinc"
 #include "height.gdshaderinc"
 varying vec3 wp;
+uniform vec4 spell = vec4(0.0);              // somebody else's sky in it, see world/terrace.gd: its colour, and how much
 uniform vec3 pit = vec3(0.0, 0.0, -1.0);      // x, z, radius of the way down: no sea in there
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -30,6 +31,10 @@ void fragment() {
 	float dist = length(wp - cam_pos);
 	float w = dist < 220.0 ? web(wp.xz * 0.16 + sin(gt * 0.2)) * (1.0 - smoothstep(120.0, 220.0, dist)) : 0.0;
 	col = mix(col, vec3(0.8, 1.0, 1.0), w * 0.28);
+	if (spell.a > 0.001) {
+		vec2 g = wp.xz * 0.9 + vec2(gt * 0.5, gt * 0.3); float gl = pow(vnoise(g) * vnoise(g * 1.7 - gt * 0.6), 3.0) * 7.0 * (1.0 - smoothstep(60.0, 420.0, dist));
+		col = mix(col, spell.rgb * mix(0.55, 1.05, smoothstep(20.0, 320.0, dist)) + vec3(1.0, 0.75, 0.42) * (gl + w * 0.18), spell.a * 0.85);
+	}
 	float foam = step(depth, 0.42 + 0.28 * sin(gt * 1.3 + vnoise(wp.xz * 0.35) * 7.0));
 	col = mix(col, vec3(0.95, 1.0, 1.0), foam * 0.8);
 	float fr = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);

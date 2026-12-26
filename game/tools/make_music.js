@@ -151,6 +151,47 @@ const SONGS = {
   boss() { const C = ['E2 E3 G3 B3 E4', 'C2 E3 G3 C4 E4', 'D2 D3 F3 A3 D4', 'B1 Eb3 F#3 B3 Eb4'].map(ch), k = new Track(104, 4, 16), L = [76, 76, 79, 76, 83, 82, 79, 76, 74, 76, 71, 74, 75, 78, 83, 87];
     for (let i = 0; i < 16; i++) { const c = C[Math.floor(i / 2) % 4], t = k.bar(i); for (let s = 0; s < 4; s++) { k.kick(t + s, 1); if (s % 2) k.snare(t + s, 0.7); } for (const q of [0.75, 2.75, 3.5]) k.kick(t + q, 0.7); for (let s = 0; s < 16; s++) { k.hat(t + s / 4, s % 2 ? 0.09 : 0.17); k.bass(t + s / 4, c[0] + (s % 4 === 2 ? 12 : 0) + (s === 15 ? 1 : 0), 0.34, 0.21); } for (const n of c.slice(1)) for (const q of [0, 1.5, 3]) k.pluck(t + q, n + 12, 0.10, 0.2, 'saw', 4200); for (const n of c.slice(1, 4)) k.pad(t, n, 0.05, 4); if (i >= 4) for (let s = 0; s < 8; s++) if ((s + i) % 3 !== 1) k.pluck(t + s / 2, L[(i * 8 + s) % 16], 0.17, 0.2, 'sq', 5200); }
     k.save('mus_boss', FIGHT); },
+  // --- and somebody who has been expecting you: a harpsichord in a hurry, in three layers that all play from the start and are let in one after the other
+  lady() {
+    const BPM = 174, C0 = 'Bb1 Bb3 D4 F4|C2 C4 E4 G4|A1 A3 C4 E4|D2 A3 D4 F4|Bb1 Bb3 D4 F4|C2 C4 E4 G4|F2 A3 C4 F4|A1 A3 C#4 G4|Bb1 Bb3 D4 F4|C2 C4 E4 G4|A1 A3 C4 E4|D2 A3 D4 F4|G1 Bb3 D4 G4|A1 A3 C#4 G4|D2 A3 D4 F4|D2 A3 D4 F#4'.split('|').map(ch);
+    const C1 = 'G1 Bb3 D4 G4|C2 Bb3 E4 G4|F2 A3 C4 F4|Bb1 A3 D4 F4|E2 Bb3 D4 G4|A1 A3 C#4 G4|D2 A3 D4 F4|D2 A3 C4 F#4|G1 Bb3 D4 G4|C2 C4 E4 G4|A1 A3 C4 E4|D2 A3 D4 F4|Bb1 Bb3 D4 F4|G1 Bb3 D4 G4|A1 A3 D4 E4|A1 A3 C#4 G4'.split('|').map(ch);
+    const C2 = [...C0.slice(0, 14).map(c => c.map(n => n + 3)), ch('A1 A3 D4 E4'), ch('A1 A3 C#4 G4')], C = [...C0, ...C1, ...C2];
+    const V0 = [['D5', 1.5], ['F5', .5], ['A5', 1], ['G5', .5], ['F5', .5], ['E5', 1.5], ['G5', .5], ['C6', 1], ['Bb5', .5], ['A5', .5], ['A5', 1], ['E5', .5], ['C5', .5], ['E5', 1], ['A5', 1], ['F5', .5], ['E5', .5], ['D5', 2], ['A4', .5], ['C5', .5],
+      ['D5', 1], ['Bb5', 1.5], ['A5', .5], ['G5', .5], ['F5', .5], ['G5', 1], ['C6', 1.5], ['D6', .5], ['C6', .5], ['Bb5', .5], ['A5', 1], ['C6', 1], ['F6', 1.5], ['E6', .5], ['E6', 1], ['C#6', 1], ['A5', 1], ['G5', .5], ['E5', .5],
+      ['D5', 1.5], ['F5', .5], ['A5', 1], ['D6', 1], ['C6', 1.5], ['G5', .5], ['E5', 1], ['G5', 1], ['A5', .5], ['B5', .5], ['C6', .5], ['D6', .5], ['E6', 1.5], ['C6', .5], ['D6', 3], ['A5', 1], ['Bb5', 1], ['D6', 1], ['G6', 1], ['F6', .5], ['D6', .5], ['E6', 1], ['C#6', 1], ['E6', .5], ['F6', .5], ['E6', .5], ['C#6', .5]];
+    const V1 = [['Bb5', 3], ['A5', 1], ['G5', 2], ['E5', 1], ['G5', 1], ['A5', 3], ['G5', 1], ['F5', 2], ['D5', 1], ['F5', 1], ['G5', 3], ['F5', .5], ['G5', .5], ['E5', 2], ['C#5', 1], ['E5', 1], ['F5', 1], ['E5', 1], ['D5', 1], ['F5', 1], ['A5', 2], ['C6', 1], ['F#5', 1],
+      ['Bb5', 3], ['D6', 1], ['C6', 2], ['G5', 1], ['C6', 1], ['E6', 3], ['D6', 1], ['A5', 2], ['F5', 1], ['A5', 1], ['D6', 2], ['F6', 2], ['G6', 2], ['F6', 1], ['D6', 1], ['E6', 2], ['F6', 1], ['G6', 1], ['A6', 2], ['E6', .5], ['G6', .5], ['C#6', .5], ['E6', .5]];
+    const up = (l, q) => l.map(([m, d]) => [m ? note(m) + q : 0, d]), A = [...V0, ['D6', 3], ['C6', .5], ['A5', .5], ['D6', 2], [0, 2]], Z = [...up(V0, 3), ['E6', 2], ['G6', 2], ['A6', 1], ['G6', .5], ['F6', .5], ['E6', .5], ['D6', .5], ['C#6', .5], ['E6', .5]];
+    const low = (m, c) => { let n = m - 3; while (!c.some(q => (q - n) % 12 === 0)) n--; return n; }, at = t => C[Math.floor(t / 4 + 1e-6) % 48];
+    { // one: the harpsichord, a string section and a music box. It has to stand on its own
+      const k = new Track(BPM, 4, 48), H = (t, m, v, d = 0.32) => { k.string(t, m, v, d, 0.95); k.string(t + 0.01, m + 12, v * 0.42, d * 0.7, 0.95); };
+      const P = [[0, 1, 2, 3, 4, 3, 2, 1, 2, 3, 4, 5, 6, 5, 4, 3], [6, 5, 4, 5, 3, 4, 2, 3, 1, 2, 3, 4, 5, 4, 3, 2], [0, 3, 1, 4, 2, 5, 3, 6, 5, 6, 4, 5, 3, 4, 2, 3]];
+      for (let i = 0; i < 48; i++) { const c = C[i], t = k.bar(i), n = [...c.slice(1), ...c.slice(1).map(m => m + 12), c[1] + 24], p = P[i % 4 === 3 ? 2 : i % 2], hush = i === 15;
+        if (!hush) for (let s = 0; s < 16; s++) H(t + s / 4, n[p[s]] - (i >= 16 && i < 32 ? 0 : 0), s % 4 ? 0.10 : 0.15); else for (let s = 0; s < 8; s++) H(t + 2 + s / 4, [62, 66, 69, 72, 74, 78, 81, 84][s], 0.14 + s * 0.012);
+        H(t, c[0] + 12, 0.24, 0.7); H(t + 2, c[0] + 19 - (i % 2 ? 7 : 0), 0.15, 0.5); for (const m of c.slice(1)) k.pad(t, m, 0.038, 4, 1100); k.pad(t, c[0] + 12, 0.05, 4, 420);
+        if (i >= 16 && i < 32) for (let s = 0; s < 8; s++) if ((s * 3 + i) % 4 !== 1) k.bell(t + s / 2 + 0.25, c[1 + (s + i) % 3] + 24, 0.05, 0.4, 3.0, 0.7); }
+      k.tune(0, A, (t, m, d) => { H(t, m, 0.42, 0.55 + d * 0.15); H(t, low(m, at(t)), 0.17, 0.4); k.bell(t, m + 12, 0.035, 0.5, 3, 0.8); });
+      k.tune(64, V1, (t, m, d) => { k.lead(t, m, 0.115, d * 0.97, 1900); k.lead(t, low(m, at(t)), 0.05, d * 0.97, 1500); H(t, m, 0.26, 0.6); });
+      k.tune(128, Z, (t, m, d) => { H(t, m, 0.42, 0.55 + d * 0.15); H(t, m - 12, 0.2, 0.5); H(t, low(m, at(t)), 0.17, 0.4); });
+      k.echo(0.75, 0.34, 0.24, 3800).save('mus_lady', 0.150); }
+    { // two: everything that drives
+      const k = new Track(BPM, 4, 48); const crash = (t, v) => { const l = lp(); k.add(t, 2.2, x => { const n = nz(); return (n - l(n, 3400)) * Math.exp(-x * 2.4) * Math.min(1, x * 900) * v; }); };
+      for (let i = 0; i < 48; i++) { const c = C[i], t = k.bar(i), B = i >= 16 && i < 32, Zz = i >= 32, r = c[0] < 33 ? c[0] + 12 : c[0]; if (i % 8 === 0) crash(t, 0.34);
+        if (i === 15) { for (const [q, v] of [[0, 1], [.75, .8], [1.5, .9]]) { k.kick(t + q, v); k.snare(t + q, v * 0.6); for (const m of c) k.pluck(t + q, m + (m < 50 ? 12 : 0), 0.13, 0.16, 'saw', 3600); } for (let s = 0; s < 8; s++) k.snare(t + 2 + s / 4, 0.25 + s * 0.06); continue; }
+        for (const q of Zz ? [0, .5, .75, 1, 1.5, 2, 2.5, 2.75, 3, 3.5] : B ? [0, 1.5, 2, 3.25] : [0, 1, 1.5, 2, 3, 3.5]) k.kick(t + q, q % 1 ? 0.75 : 1); for (const q of B ? [1, 3] : [1, 3, ...(i % 2 ? [2.75] : [])]) { k.snare(t + q, q % 1 ? 0.3 : 0.75, 0.075); if (Zz) k.clap(t + q, 0.25); }
+        if (i % 8 === 7) for (let s = 0; s < 8; s++) k.snare(t + 2 + s / 4, 0.3 + s * 0.05); for (let s = 0; s < 16; s++) k.hat(t + s / 4, s % 4 === 2 ? 0.2 : s % 2 ? 0.06 : 0.1, s % 4 === 2 ? 0.045 : 0.014);
+        for (let s = 0; s < 16; s++) { if (B && s % 4 === 1) continue; k.bass(t + s / 4, r + [0, 0, 12, 0, 0, 12, 0, 7, 0, 0, 12, 0, 7, 12, 10, 12][s], 0.34, 0.2, 1500); }
+        for (const q of [0, .75, 1.5, 2.25, 3, 3.5]) for (const m of c.slice(1)) k.pluck(t + q, m + 12, 0.055, 0.09, 'saw', 4200); }
+      k.save('mus_lady2', 0.185); }
+    { // three: a choir, trumpets, timpani, and a violin that has stopped being polite
+      const k = new Track(BPM, 4, 48);
+      for (let i = 0; i < 48; i++) { const c = C[i], t = k.bar(i), B = i >= 16 && i < 32; for (const m of c.slice(1)) { k.choir(t, m + 12, 0.07, i === 15 ? 2 : 4); k.choir(t, m, 0.06, i === 15 ? 2 : 4); } for (const q of i % 2 ? [0, 1.5, 2, 3, 3.5] : [0, 1.5, 3]) k.taiko(t + q, q ? 0.42 : 0.7, 58);
+        for (const [q, d] of B ? [[0, 3.6]] : [[0, .4], [.75, .4], [1.5, 1.2], [3, .4], [3.5, .4]]) { k.brass(t + q, c[0] + (c[0] < 33 ? 24 : 12), 0.10, d); k.brass(t + q, c[1], 0.07, d); k.brass(t + q, c[2], 0.07, d); }
+        if (i % 4 === 3 && i !== 15) for (let s = 0; s < 8; s++) k.lead(t + 2 + s / 4, c[1 + s % 3] + 12 * (1 + Math.floor(s / 3)), 0.05, 0.22, 4200); }
+      const sing = (t, m, d) => { k.lead(t, m, 0.17, d * 0.96, 3600); k.lead(t + 0.015, m + 0.07, 0.08, d * 0.96, 2600); k.brass(t, m - 12, 0.15, d * 0.94); if (d >= 1) k.brass(t, low(m, at(t)) - 12, 0.08, d * 0.94); };
+      k.tune(0, A, sing); k.tune(128, Z, sing); k.tune(64, V1, (t, m, d) => { k.choir(t, m, 0.20, d * 0.96); k.lead(t, m + (d >= 2 ? 12 : 0), 0.08, d * 0.96, 3000); });
+      k.echo(0.5, 0.3, 0.2, 3000).save('mus_lady3', 0.165); }
+  },
 };
 const want = process.argv.slice(2); for (const n of want.length ? want : Object.keys(SONGS)) SONGS[n]();
 let e = 0; for (const f of fs.readdirSync(OUT)) if (/^(mus|fight)_.*wav$/.test(f)) { const s = fs.statSync(path.join(OUT, f)).size; e += s; console.log(f.padEnd(20), (s / 2 / SR).toFixed(1) + ' s'); } console.log((e / 1e6).toFixed(1) + ' MB of music');

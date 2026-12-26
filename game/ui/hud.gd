@@ -50,7 +50,7 @@ func _process(dt: float) -> void:
 	gold_last = Game.gold; gold_show = move_toward(gold_show, Game.gold, maxf(absf(Game.gold - gold_show) * dt * 6.0, dt * 20.0))
 	if Vector2(p.velocity.x, p.velocity.z).length() > 3.0: move_t += dt
 	var b := World.I.biome(p.global_position.x, p.global_position.z, p.global_position.y)
-	if b != biome: biome = b; biome_t = 0.0
+	if b != biome and not Terrace.on(Game.player.global_position): biome = b; biome_t = 0.0
 	var bn: int = Game.tier(); fell_t = 0.0 if fell >= 0 and bn > fell else fell_t + dt; fell = bn
 	deck_n = lerpf(deck_n, _boss_build().size(), 1.0 - exp(-dt * 14.0))
 	if step < STEPS.size():
@@ -490,10 +490,11 @@ func _last_few(cam: Camera3D, S: Vector2) -> void:
 		else: Kit.tri(self, q[0], 11.0, PI * 0.5, Kit.INK); Kit.tri(self, q[0], 7.5, PI * 0.5, Kit.HOT)
 
 func _boss_bar(S: Vector2) -> void:
-	var b := Game.boss; var w := clampf(S.x - 620.0, minf(420.0, S.x - 60.0), 760.0); var o := Vector2(S.x * 0.5 - w * 0.5, 64); var col := Color("ff2f55") if b.phase == 1 else Color("ff7a1f")
+	var b := Game.boss; var w := clampf(S.x - 620.0, minf(420.0, S.x - 60.0), 760.0); var o := Vector2(S.x * 0.5 - w * 0.5, 64); var her := b is Lady; var col: Color = [Color("ff9a3c"), Color("b04aff"), Color("ff3a24")][b.phase - 1] if her else Color("ff2f55") if b.phase == 1 else Color("ff7a1f")
 	Kit.text(self, Vector2(S.x * 0.5, o.y - 14), b.title(), 32, Color.WHITE, "head", 1, w, 9)
 	Kit.bar(self, Rect2(o, Vector2(w, 20)), boss_lag, Color(1, 1, 1, 0.65), 8.0); Kit.slab(self, Rect2(o, Vector2(w * b.hpf, 20)), col, 8.0); Kit.slab(self, Rect2(o + Vector2(5, 0), Vector2(w * b.hpf, 6)), Color(1, 1, 1, 0.25), 2.0)
-	Kit.stop(self, o + Vector2(w * 0.55 + 4, 10), 8.0, col, 0.0 if b.phase == 1 else 1.0)
+	if her: for q in [1, 2]: Kit.stop(self, o + Vector2(w * q / 3.0, 10), 9.0, col, 1.0 if b.phase > 3 - q else 0.0)
+	else: Kit.stop(self, o + Vector2(w * 0.55 + 4, 10), 8.0, col, 0.0 if b.phase == 1 else 1.0)
 	_states(b, Vector2(o.x + w + 16 + states(b).size() * 12.5, o.y + 22), 22.0)
 	if b.shell_t > 0.0: var sh := Loc.t("Shell: shots are turned away, damage down to 12%"); var sw := Kit.width(sh, 15, "bold") + 24.0; Kit.box(self, Rect2(S.x * 0.5 - sw * 0.5, o.y - 1, sw, 23), Kit.INK, Color("ffe27a"), 2, 7); Kit.text(self, Vector2(S.x * 0.5, o.y + 16), sh, 15, Color("ffe27a"), "bold", 1)
 	var all := Floors.seals(b.type); for i in range(b.broken + int(b.sealed()), all.size()): draw_rect(Rect2(o.x + w * Floors.seal_at(i, all.size()) - 2, o.y - 3, 4, 26), Color("ffd86a"))      # where the next ones close

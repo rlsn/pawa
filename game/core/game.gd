@@ -867,7 +867,8 @@ func on_kill(e: Enemy, by: int) -> void:
 # ------------------------------------------------------------------ bosses
 func boss_started(b: Boss) -> void:
 	boss = b
-	banner.emit(b.title(), Loc.t(Geo.BOSS_SUB[b.type]) if b.mate == "" else Loc.t("They signed something together. It fights like both."), b.rig.glow); did("boss")
+	if b.type != Geo.DAIS.boss: banner.emit(b.title(), Loc.t(Geo.BOSS_SUB[b.type]) if b.mate == "" else Loc.t("They signed something together. It fights like both."), b.rig.glow)      # one of them introduces herself
+	did("boss")
 	boss_changed.emit()
 
 func boss_fled(b: Boss) -> void:
@@ -875,6 +876,7 @@ func boss_fled(b: Boss) -> void:
 
 func sig_left(type: String) -> bool:
 	## Whether a boss still has its signature to drop: nobody picked it up yet, and it is not lying around either.
+	if not BossDB.B.has(type): return false
 	var g: String = BossDB.B[type].sig
 	return not sigs.has(g) and not drops.items.any(func(o): return o.it is String and o.it == "m:" + g)
 
@@ -892,10 +894,10 @@ func _boss_dead(b: Boss) -> void:
 	if mine and not Floors.endless(): Count.say("boss", {"b": b.type, "t": int(stats.time / 60.0), "mods": modules_owned()})      # how long it took and what they had by then
 	bosses_down[b.type] = true; stats.bosses += 1; Net.tell(bosses_down.keys())
 	if refill(): touch(); later(1.5, func(): toast(Loc.t("Your modules have all their charges again"), Color("8dffb0"), "refresh"))
-	banner.emit(Loc.f("{0} defeated", [b.title()]), _count_down() if Geo.arena(b.type).b < Geo.MAIN else Loc.t("Hardly anybody knows it was there"), Color("ffd23f"))
+	banner.emit(Loc.f("{0} defeated", [b.title()]), _count_down() if Geo.arena(b.type).b < Geo.MAIN else Loc.t("She left a flower between the pages") if b.type == Geo.DAIS.boss else Loc.t("Hardly anybody knows it was there"), Color("ffd23f"))
 	if not mine: later(3.0, func(): toast(Loc.t("You already have the perk of this boss"), Color("ffd23f")))
 	Sfx.play("victory", 0.0); if Net.online: event(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Color("ffd23f"))
-	var fell := Loc.t(Geo.BOSS_NAME[b.type]); later(9.0, func(): if tier() < Geo.ARENAS.size() and not Floors.endless(): toast(Loc.f("The camp near {0} got tougher and richer. It is on your map.", [fell]), Color("ff9f5a")))      # the boss itself is gone by then
+	var fell := Loc.t(Geo.BOSS_NAME[b.type]); var b_last := b.type == Geo.DAIS.boss; later(9.0, func(): if tier() < Geo.ARENAS.size() and not Floors.endless() and not b_last: toast(Loc.f("The camp near {0} got tougher and richer. It is on your map.", [fell]), Color("ff9f5a")))      # the boss itself is gone by then
 	boss = null; boss_changed.emit()
 	if mine:
 		owed += 2 if has("second") and (not Floors.endless() or perks_left().size() > owed) else 1; offer(3.5)

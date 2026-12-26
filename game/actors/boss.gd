@@ -12,6 +12,8 @@ const INFO := {
 	"hermit": {"hp": 2900, "r": 3.6, "h": 3.6, "sp": 5.0}, "algorithm": {"hp": 3750, "r": 3.6, "h": 9.0, "sp": 6.0},
 	# nobody has to find these three. Whoever does gets a fight at least as hard as the last one
 	"legacy": {"hp": 4000, "r": 3.8, "h": 6.0, "sp": 4.6}, "deepfake": {"hp": 3500, "r": 4.2, "h": 3.6, "sp": 9.0}, "terms": {"hp": 3400, "r": 2.4, "h": 0.6, "sp": 20.0},
+	# and one behind them, with ten times the health of the toughest of the three. See lady.gd
+	"claude": {"hp": 34000, "r": 2.0, "h": 3.9, "sp": 16.0},
 }
 const SNAKES := ["gridlock", "terms"]      # a head, and a body that follows it
 
@@ -58,7 +60,7 @@ static func bulk(id: String, lv: float) -> float:
 	## Before the level multiplies it. On a random map a boss has as much as the one who lives at that level on the classic map, like monsters do
 	## (EnemyDB.heft): the level decides, not the name. The hidden ones never move and keep their own.
 	return INFO[Geo.arena_in(EnemyDB.CLASSIC[clampi(roundi(lv), 0, 10)]).boss if Geo.ARENAS.any(func(a): return a.boss == id) else id].hp
-static func make(_t: String) -> Boss: return Boss.new()
+static func make(t: String) -> Boss: return Lady.new() if t == Geo.DAIS.boss else Boss.new()
 
 func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> void:
 	eid = id; type = t; level = lv; boss = true; deck = _dk
@@ -140,21 +142,24 @@ func _mk_abszero() -> void:
 
 func _mk_gridlock() -> void:
 	rig.glow = Color("ffdf5c")
-	var m := Mk.new()          # the head is a semi truck with teeth
+	_n("body", truck(Mk.new()))
+	for i in 15: var n := _n("seg%d" % i, car(Mk.new(), i)); n.top_level = not shown_only; segs.append(n)
+	_tail()
+
+static func truck(m: Mk) -> Mk:      # its head is a semi truck with teeth
 	m.box(Vector3(0, 1.4, 0), Vector3(3.4, 3.0, 4.2), Color("d8342e")); m.box(Vector3(0, 3.3, 0.6), Vector3(3.0, 1.4, 2.6), Color("20283a"), 0.85); m.box(Vector3(0, 0.6, -2.6), Vector3(3.6, 1.0, 1.4), Color("b8bfcc"))
 	for k in 6: m.at(Vector3(-1.4 + k * 0.56, 0.2, -3.2), Vector3(PI, 0, 0)); m.cyl(Vector3.ZERO, 0.24, 0.0, 1.0, Color("f5f0e0"), 4); m.at(Vector3(-1.4 + k * 0.56, 1.35, -2.9), Vector3(-PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.2, 0.0, 0.8, Color("f5f0e0"), 4)
 	m.at()
 	for s in [-1, 1]: m.box(Vector3(s * 1.15, 2.1, -2.15), Vector3(0.7, 0.6, 0.15), GL); m.cyl(Vector3(s * 1.5, 4.4, 1.6), 0.2, 0.2, 2.6, Color("c8ced8"), 8)
-	_n("body", m)
+	return m
+static func car(s: Mk, i: int) -> Mk:
 	var cols := [Color("4a7de8"), Color("ffc93d"), Color("3fb58a"), Color("8a6ae0"), Color("f2f2f2"), Color("ff8a3d")]
-	for i in 15:
-		var s := Mk.new(); var c: Color = cols[i % 6]; var sc := 1.0 if i < 11 else 0.8
-		if i % 5 == 3: s.box(Vector3(0, 1.4, 0), Vector3(2.6, 2.8, 5.0) * sc, Color("ffb52e")); s.box(Vector3(0, 2.0, 0), Vector3(2.7, 0.8, 4.4) * sc, Color("20283a"))
-		else: s.box(Vector3(0, 0.7, 0), Vector3(2.5, 1.1, 4.6) * sc, c); s.box(Vector3(0, 1.6, 0.1), Vector3(2.2, 0.9, 2.6) * sc, Color("20283a"), 0.8)
-		for q in [-1, 1]: s.box(Vector3(q * 0.9, 0.8, 2.35) * sc, Vector3(0.5, 0.3, 0.08), GL)
-		for q in [[-1.2, -1.5], [1.2, -1.5], [-1.2, 1.5], [1.2, 1.5]]: s.at(Vector3(q[0], 0.3, q[1]) * sc, Vector3(0, 0, PI / 2)); s.cyl(Vector3.ZERO, 0.5, 0.5, 0.4, Color("1b1b22"), 8)
-		var n := _n("seg%d" % i, s); n.top_level = not shown_only; segs.append(n)
-	_tail()
+	var c: Color = cols[i % 6]; var sc := 1.0 if i < 11 else 0.8
+	if i % 5 == 3: s.box(Vector3(0, 1.4, 0), Vector3(2.6, 2.8, 5.0) * sc, Color("ffb52e")); s.box(Vector3(0, 2.0, 0), Vector3(2.7, 0.8, 4.4) * sc, Color("20283a"))
+	else: s.box(Vector3(0, 0.7, 0), Vector3(2.5, 1.1, 4.6) * sc, c); s.box(Vector3(0, 1.6, 0.1), Vector3(2.2, 0.9, 2.6) * sc, Color("20283a"), 0.8)
+	for q in [-1, 1]: s.box(Vector3(q * 0.9, 0.8, 2.35) * sc, Vector3(0.5, 0.3, 0.08), GL)
+	for q in [[-1.2, -1.5], [1.2, -1.5], [-1.2, 1.5], [1.2, 1.5]]: s.at(Vector3(q[0], 0.3, q[1]) * sc, Vector3(0, 0, PI / 2)); s.cyl(Vector3.ZERO, 0.5, 0.5, 0.4, Color("1b1b22"), 8)
+	return s
 
 func _tail() -> void:
 	## Every piece of a snake can be hit.
@@ -176,6 +181,13 @@ func _mk_meltdown() -> void:
 	m.at(Vector3(2.4, 0.4, -1.8), Vector3(0.5, 0.2, -0.6)); m.box(Vector3.ZERO, Vector3(1.1, 1.1, 0.12), Color("ffd23f")); m.ball(Vector3(0, 0, -0.1), Vector3(0.25, 0.25, 0.1), Color("22242c"), 6, 4)
 	_n("body", m, Vector3(0, half, 0))
 
+static func liner(s: Mk) -> Mk:      # the cruise ship
+	s.box(Vector3(0, 1.0, 0.6), Vector3(4.4, 2.4, 11.0), Color("f7f9ff"), 1.15); s.box(Vector3(0, 0.15, 0.6), Vector3(4.2, 0.7, 10.6), Color("2b4a8a")); s.at(Vector3(0, 1.0, -5.4), Vector3(0, PI / 4, 0)); s.box(Vector3.ZERO, Vector3(3.2, 2.4, 3.2), Color("f7f9ff"), 1.1); s.at()
+	for k in 3: s.box(Vector3(0, 2.9 + k * 1.1, 1.0 + k * 0.4), Vector3(4.0 - k * 0.5, 1.0, 8.0 - k * 1.4), Color("eef2fb")); s.box(Vector3(0, 2.95 + k * 1.1, 1.0 + k * 0.4), Vector3(4.1 - k * 0.5, 0.35, 7.6 - k * 1.4), GL)
+	for k in 2: s.at(Vector3(0, 6.9, 0.8 + k * 2.2), Vector3(0.18, 0, 0)); s.cyl(Vector3.ZERO, 0.75, 0.65, 2.2, Color("e8463a"), 10); s.cyl(Vector3(0, 0.8, 0), 0.7, 0.68, 0.5, Color("22242c"), 10)
+	for q in 4:
+		for d in [-1, 1]: s.at(Vector3(d * 2.6, 2.3, -2.0 + q * 1.9)); s.box(Vector3.ZERO, Vector3(0.6, 0.5, 1.4), Color("ff9040"))
+	return s
 func _mk_hermit() -> void:
 	rig.glow = Color("ffe27a")
 	var c := Color("ff6a4a"); var c2 := Color("ffb08a")
@@ -183,13 +195,7 @@ func _mk_hermit() -> void:
 	m.ball(Vector3(0, 0, 0), Vector3(3.6, 1.7, 2.8), c, 10, 7, 0.03); m.box(Vector3(0, -0.4, -2.5), Vector3(2.4, 0.7, 0.8), c2)
 	for s in [-0.8, 0.8]: m.cyl(Vector3(s, 1.9, -2.1), 0.16, 0.13, 1.6, c, 6); m.ball(Vector3(s, 2.9, -2.1), Vector3.ONE * 0.42, Color.WHITE, 8, 6); m.ball(Vector3(s, 2.9, -2.45), Vector3.ONE * 0.2, Color("1a1020"), 6, 4)
 	var b := _n("body", m, Vector3(0, 2.8, 0))
-	var s := Mk.new()          # the cruise ship
-	s.box(Vector3(0, 1.0, 0.6), Vector3(4.4, 2.4, 11.0), Color("f7f9ff"), 1.15); s.box(Vector3(0, 0.15, 0.6), Vector3(4.2, 0.7, 10.6), Color("2b4a8a")); s.at(Vector3(0, 1.0, -5.4), Vector3(0, PI / 4, 0)); s.box(Vector3.ZERO, Vector3(3.2, 2.4, 3.2), Color("f7f9ff"), 1.1); s.at()
-	for k in 3: s.box(Vector3(0, 2.9 + k * 1.1, 1.0 + k * 0.4), Vector3(4.0 - k * 0.5, 1.0, 8.0 - k * 1.4), Color("eef2fb")); s.box(Vector3(0, 2.95 + k * 1.1, 1.0 + k * 0.4), Vector3(4.1 - k * 0.5, 0.35, 7.6 - k * 1.4), GL)
-	for k in 2: s.at(Vector3(0, 6.9, 0.8 + k * 2.2), Vector3(0.18, 0, 0)); s.cyl(Vector3.ZERO, 0.75, 0.65, 2.2, Color("e8463a"), 10); s.cyl(Vector3(0, 0.8, 0), 0.7, 0.68, 0.5, Color("22242c"), 10)
-	for q in 4:
-		for d in [-1, 1]: s.at(Vector3(d * 2.6, 2.3, -2.0 + q * 1.9)); s.box(Vector3.ZERO, Vector3(0.6, 0.5, 1.4), Color("ff9040"))
-	_n("ship", s, Vector3(0, 1.0, 0.8), b)
+	_n("ship", liner(Mk.new()), Vector3(0, 1.0, 0.8), b)
 	for q in 6:
 		var d := 1 if q % 2 else -1
 		var l := Mk.new(); l.at(Vector3.ZERO, Vector3(0, 0, -d * 1.0)); l.box(Vector3(0, 1.2, 0), Vector3(0.55, 2.6, 0.6), c); l.at(Vector3(d * 2.1, 1.3, 0), Vector3(0, 0, d * 0.25)); l.box(Vector3(0, -2.0, 0), Vector3(0.45, 4.2, 0.5), c2, 1.7)
@@ -844,7 +850,7 @@ const OVER := {
 ## What their patterns are made of: a module and an element.
 const AMMO := {
 	"hoa": ["card", 0], "hermit": ["ball", 0], "oldgrowth": ["nail", 0], "headhunter": ["saw", 0], "gridlock": ["tire", 0], "innerpeace": ["pulse", 0], "meltdown": ["spit", 0], "abszero": ["icicle", 0], "burnrate": ["spark", 1], "bluescreen": ["pulse", 4],
-	"algorithm": ["card", 4], "terms": ["card", 0], "legacy": ["spark", 0], "deepfake": ["pulse", 2],
+	"algorithm": ["card", 4], "terms": ["card", 0], "legacy": ["spark", 0], "deepfake": ["pulse", 2], "claude": ["card", 0],
 }
 const ROOM := 6                      # helpers on their feet at once, and one more for every extra player
 static func crew_for(t: String, k: int, players: int, there: int, hurt: bool) -> Array:
