@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.10.5
+
+**The radar shows more**
+- It is larger and reaches almost twice as far in the open world: 270 m instead of 140 m.
+- Shops, chests, monster camps, gacha machines, arcades and blood banks are on it with the same small pictures as on the map: everything you have found, and whatever is within 110 m of you. So are the modules and potentials on the ground.
+- The closest station you can ride from stays at the edge. A faint beam shows where you are looking, and land nobody has been to is paler.
+- In the endless waves it shows the whole ring all the time, with a picture taken from above, so no monster is ever off the radar.
+
+**The map shows less**
+- From afar you see regions, stations, bosses, friends, and the way to the next boss. What you have found comes up when you zoom in.
+- The row below the map switches each kind on for good, for example all chests you know of. The game remembers your choice.
+- Things that stand close together are side by side instead of on top of each other.
+- The metro lines are only there when you take the metro, and the weather of the other regions is in the box of their name.
+- The list beside it puts the next boss first. Point at any boss to see where it is.
+- In the endless waves M shows the ring from above, explains the rules of these five waves in words, and lists the next bosses.
+
 ## 0.10.4
 
 **H takes a power apart**

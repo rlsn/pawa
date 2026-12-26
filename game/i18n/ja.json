@@ -1923,5 +1923,8 @@
 "Yes": "あり",
 "No": "なし",
 "Shot speed": "弾速",
-"Shots at half or double speed": "弾速が半分か2倍"
+"Shots at half or double speed": "弾速が半分か2倍",
+"The next bosses": "次のボスたち",
+"Always on the map. Click to see them only when you zoom in.": "いつも表示中。クリックすると、拡大したときだけ表示。",
+"On the map when you zoom in. Click to always see them.": "拡大すると表示。クリックすると、いつも表示。"
 }

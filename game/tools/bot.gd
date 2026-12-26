@@ -429,7 +429,7 @@ func _borders() -> void:
 	var hot := Enemies.I.hot_camps(); check("a fallen boss changes a camp of its own place", hot.size() > 10 and hot.keys().all(func(id): var q: Dictionary = Enemies.I.camps.filter(func(z): return z.id == id)[0]; return (Geo.where(q.p + Vector3.UP) == 0) == not Geo.HIDDEN.any(func(z): return z.boss == hot[id])))
 	Game.bosses_down.clear(); var under := {}; for id in Game.poi.nodes: Game.found[str(id)] = true; if Geo.where(Game.poi.nodes[id].d.p + Vector3.UP) > 0: under["f" + str(id)] = true
 	for z in Enemies.I.camps: Game.found[str(z.id)] = true; if Geo.where(z.p + Vector3.UP) > 0: under["f" + str(z.id)] = true
-	go(0, 330); Game.fog.reveal(0, 0, 0, 4000.0); await wait(0.3); Game.ui.open_map(false); await wait(0.5); var hots: Array = Game.ui.map.hots.map(func(h): return h[1]); check("the map of the surface shows nothing of what is hidden (%d places)" % under.size(), hots.size() > 60 and not hots.any(func(h): return under.has(h))); await snap(); Game.ui.close_all()
+	go(0, 330); Game.fog.reveal(0, 0, 0, 4000.0); Game.settings.map = MapUi.KINDS.keys(); await wait(0.3); Game.ui.open_map(false); await wait(0.5); var hots: Array = Game.ui.map.hots.map(func(h): return h[1]); check("the map of the surface shows nothing of what is hidden (%d places)" % under.size(), hots.size() > 60 and not hots.any(func(h): return under.has(h))); await snap(); Game.ui.close_all()
 
 var step_max := 0.0; var _was := Vector3.INF      # the furthest the player got from one physics frame to the next
 func _physics_process(_dt: float) -> void:
@@ -443,7 +443,7 @@ func _share(r: int) -> float:      # how much of a page is known
 	return float(n) / (Fog.SIDE[r] * Fog.SIDE[r])
 func s_fog() -> void:
 	## Nobody knows what lies where nobody has been: on the map page, in the save, and for friends.
-	Enemies.I.paused = true; P.god = true; P.bot = {"x": 1}; var F := Game.fog; Game.reset_profile(); Game.bosses_down = {}; var m: MapUi = Game.ui.map
+	Enemies.I.paused = true; P.god = true; P.bot = {"x": 1}; var F := Game.fog; Game.reset_profile(); Game.bosses_down = {}; var m: MapUi = Game.ui.map; Game.settings.map = MapUi.KINDS.keys()
 	check("a new world is unknown", _share(0) == 0.0 and not F.old); var t := Geo.TOWNS[0].p as Vector2; go(t.x, t.y); await wait(0.6); check("but not where you stand (%.1f%%)" % (_share(0) * 100.0), F.known(0, t.x, t.y) and F.known(0, t.x + 140.0, t.y) and not F.known(0, t.x, t.y - 200.0) and _share(0) < 0.03)
 	Game.ui.open_map(false); await wait(0.6); await snap(); var ids := func(c: String) -> Array: return m.hots.map(func(h): return h[1]).filter(func(k): return k.begins_with(c) and k.substr(1).is_valid_int() if c in ["t", "s"] else k.begins_with(c))
 	check("the map keeps quiet: stations %d, shops %d, names %d" % [ids.call("t").size(), ids.call("s").size(), ids.call("bio").size()], ids.call("t").size() in [1, 2] and ids.call("s").size() == 1 and ids.call("bio").size() == 1); var bosses: Array = Geo.ARENAS.map(func(a): return "b" + a.boss)
@@ -463,16 +463,35 @@ func s_mapzoom() -> void:
 	## The map page: wheel, buttons, keys and dragging, on the world map and on the one of a hidden place.
 	Enemies.I.paused = true; P.god = true; var g: Vector3 = Geo.REALMS[2].gate; go(g.x - 24.0, g.z); await wait(0.5); await snap(); for i in 40: Game.found[str(Game.poi.nodes.keys()[i * 3])] = true
 	Game.ui.open_map(false); var m: MapUi = Game.ui.map; await wait(0.5); await snap(); check("the whole map first", m.zoom == 1.0 and m._hit("pit").size() > 0)
+	var found := func() -> int: return m.hots.filter(func(h): return h[1].left(1) == "f" or h[1].left(1) == "s").size()
+	check("from afar without what you have found", found.call() == 0 and m._hit("k:chest").size() > 0); m._press(m._hit("k:chest")); await wait(0.3); check("  until you ask for it (%d)" % found.call(), found.call() > 0 and Game.settings.map == ["chest"]); m._press(m._hit("k:chest")); m.hover = ""; m.mouse = Vector2(-9, -9); await wait(0.3); check("  and gone again", found.call() == 0 and Game.settings.map.is_empty())
 	var ev := func(b: int, at: Vector2, down := true) -> void: var e := InputEventMouseButton.new(); e.button_index = b; e.pressed = down; e.position = at; e.factor = 1.0; m._gui_input(e)
 	var at: Vector2 = m._on(m._here()) + Vector2(60, -40); var uv := m._uv(at); for i in 5: ev.call(MOUSE_BUTTON_WHEEL_UP, at); await wait(0.05)
 	await wait(0.6); check("the wheel makes it bigger (x%.2f), and what is under the pointer stays there (%.1f px off)" % [m.zoom, m._on(uv).distance_to(at)], m.zoom > 2.5 and m._on(uv).distance_to(at) < 3.0); await snap(); m.mouse = m._hit("pit")[0].get_center(); m.kb = false; await wait(0.2); await snap()
-	check("nothing lies outside the map", m.hots.all(func(h): return h[1].left(2) in ["pk", "bi"] or m.area.grow(40.0).intersects(h[0])))
+	check("nothing lies outside the map", m.hots.all(func(h): return h[1].left(2) in ["pk", "bi", "k:"] or h[1].left(1) == "r" or m.area.grow(40.0).intersects(h[0])))
 	var mv := func(to: Vector2) -> void: var e := InputEventMouseMotion.new(); e.position = to; m._gui_input(e); m.mouse = to
 	var free := m.area.position + Vector2(90, 300); m.mouse = free; var was := m.tl; ev.call(MOUSE_BUTTON_LEFT, free); mv.call(free + Vector2(-70, 30)); check("dragging moves it", m.tl.distance_to(was + Vector2(70, -30) / (m.area.size.x * m.zoom)) < 0.001); ev.call(MOUSE_BUTTON_LEFT, free, false); mv.call(free); check("  until you let go", m.tl.distance_to(was + Vector2(70, -30) / (m.area.size.x * m.zoom)) < 0.001)
 	for i in 30: ev.call(MOUSE_BUTTON_WHEEL_UP, m.area.position + Vector2(5, 5))
 	await wait(0.8); check("there is an end to it (x%.1f)" % m.zoom, absf(m.zoom - MapUi.MOST) < 0.01 and m.tl.x >= 0.0 and m.tl.y >= 0.0); await snap(); for i in 30: ev.call(MOUSE_BUTTON_WHEEL_DOWN, m.area.end - Vector2(5, 5))
 	await wait(0.8); ev.call(MOUSE_BUTTON_WHEEL_UP, Vector2(m.area.end.x + 60, 400)); await wait(0.5); check("beside the map the wheel is about you", m.zoom > 1.2 and m._seen(m._on(m._here()))); ev.call(MOUSE_BUTTON_WHEEL_DOWN, Vector2(m.area.end.x + 60, 400)); await wait(0.8); check("and back to the whole map", m.zoom == 1.0 and m.tl.length() < 0.001); m._press(m._hit("zin")); await wait(0.5); check("the button, around you", m.zoom > 1.4 and m._seen(m._on(m._here()))); var k := InputEventKey.new(); k.pressed = true; k.physical_keycode = KEY_EQUAL; m._unhandled_key_input(k); await wait(0.5); check("the key", m.zoom > 2.0); Game.ui.close_all()
 	for r in [1, 2, 3]: _realm(r); await wait(0.5); Game.ui.open_map(false); await wait(0.3); check("a page of its own in %s, whole" % Geo.BIOME_NAME[Geo.REALMS[r].b], m.zoom == 1.0 and m.page == r); m.closer(2.5); await wait(0.6); check("  bigger there too", m.zoom > 2.4); await snap(); Game.ui.close_all()
+
+func s_maplook() -> void:
+	## The radar and the map page as somebody sees them half way through the world. --r=2: in the endless waves. --r=3: in a hidden place.
+	get_viewport().scaling_3d_scale = 0.4; P.god = true; Enemies.I.paused = true; P.bot = {"x": 1}
+	if _r() == 3: _realm(2, Vector3(-16, 0, 122)); await wait(1.0); await snap(); Game.ui.open_map(false); await wait(0.6); await snap(); return
+	if _r() == 2:
+		await _wave(18, ["hot", "tiles"], "merge"); await wait(1.6); check("a photo of the ring", Waves.I.photo.done and Waves.I.photo.c.distance_to(Vector2(Waves.I.s.c.x, Waves.I.s.c.z)) < 0.1); await snap(); Game.ui.open_map(false); await wait(0.6); await snap(); Game.ui.close_all()
+		Waves.I._fight(18); Enemies.I.paused = false; await wait(6.0); await snap(); Game.ui.open_map(false); await wait(0.6); await snap(); return
+	_half_way(); for t in ([Vector2(-20, 420), Vector2(-417, 170), Vector2(-540, -60)] if _tag() == "" else [Vector2(-20, 420)]): go(t.x, t.y); P.yaw = 0.6; Enemies.I.paused = false; await wait(2.5); Enemies.I.paused = true; await snap()
+	Game.ui.open_map(false); var m: MapUi = Game.ui.map; await wait(0.6); await snap(); m.closer(3.0); await wait(0.7); await snap(); Game.settings.map = ["chest"]; m._whole(); m.hover = "rhoa"; m.kb = true; await wait(0.4); await snap(); Game.settings.map = []; Game.ui.open_map(true); await wait(0.6); await snap()
+
+func _half_way() -> void:
+	## Four bosses down, half of the ring walked, and everything on the way found.
+	for k in ["hoa", "hermit", "oldgrowth", "headhunter"]: Game.bosses_down[k] = true
+	for q in [Vector2(0, 470), Vector2(59, 838), Vector2(-175, 612), Vector2(-446, 839), Vector2(-395, 368), Vector2(-417, 104), Vector2(-788, 318), Vector2(-963, -118), Vector2(-512, -90), Vector2(-250, 700), Vector2(-600, 350), Vector2(-850, 100), Vector2(-150, 250)]: Game.fog.reveal(0, q.x, q.y, 190.0)
+	for id in Game.poi.nodes: var d: Dictionary = Game.poi.nodes[id].d; if Geo.where(d.p) == 0 and Game.fog.knows(d.p): Game.found[str(id)] = true; if d.t == "station": Game.stations[d.n] = true
+	for c in Enemies.I.camps: if Geo.where(c.p + Vector3.UP) == 0 and Game.fog.knows(c.p): Game.found[str(c.id)] = true
 
 func s_realmsigs() -> void:
 	## What the three hidden bosses leave behind, and what helps you to get to them.
