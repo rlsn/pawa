@@ -102,7 +102,19 @@ static var by_rarity: Array = [[], [], [], [], [], []]
 static func get_mod(id: String) -> Dictionary:
 	if db.is_empty(): _build()
 	var m = db.get(id); if m != null: return m
+	if "#" in id: return get_mod(base(id))
 	return _grown(id) if "~" in id else {}
+
+# ---- modules that can be used up
+## A few of the strongest shots have charges ("uses"). Each one of them has its own, so how many are left is written behind its id wherever it goes,
+## into the bag, a slot, a save or a friend's hands: "nuke#3". A plain "nuke" has all of them. Only being drawn from the row takes one, see Power._put_back.
+static func base(id: String) -> String: return id.get_slice("#", 0) if "#" in id else id
+static func left(id: String) -> int:
+	## How many charges it has, or -1 when it needs none.
+	var u: int = get_mod(id).get("uses", -1); return clampi(int(id.get_slice("#", 1)), 0, u) if u >= 0 and "#" in id else u
+static func with_left(id: String, k: int) -> String: return "%s#%d" % [base(id), maxi(k, 0)] if k < int(get_mod(id).get("uses", -1)) else base(id)
+static func proper(id: String) -> String: return with_left(id, left(id)) if "#" in id else id      # as an older or newer version of the game may have saved it
+static func spent(id: String) -> bool: return "#" in id and left(id) == 0
 
 # ---- modules that somebody has made their own (see Floors)
 ## They are written as one word: the id and what was merged into it, "fire~chain~home".
@@ -123,7 +135,7 @@ static func _grown(w: String) -> Dictionary:
 
 static func can_merge(id: String, k: String) -> bool:
 	## Whether module k can become a part of module id. What it adds has to be something id can use.
-	if not db.has(id) or not db.has(k): return false
+	id = base(id); k = base(k); if not db.has(id) or not db.has(k): return false
 	var a: Dictionary = db[id]; var b: Dictionary = db[k]
 	if b.has("trig"): return a.type == T.PROJ and a.tk == 0 and not a.kind in ["wxask", "again", "drone"]
 	if is_shot(b): return id != k and a.type == T.PROJ and not a.kind in ["wxask", "again", "drone"] and not melee(b) and not b.get("hidden", false) and not b.kind in ["wxask", "again", "decoy", "blink", "tele"]
@@ -271,13 +283,13 @@ static func _build() -> void:
 	_add("hubcap", "Hubcap Boomerang", P, 0, 9, "Comes back. Hits both ways.", {"d": 18.0, "s": 44.0, "l": 1.8, "r": 0.5, "p": 99, "fl": F_BOOMER, "v": "disc", "c": Color("a8c0d8"), "cd": 0.12})
 	_add("bowl", "Bowling Ball", P, 1, 26, "Rolls along the ground. Heavier than your problems.", {"d": 44.0, "s": 30.0, "l": 3.0, "r": 0.7, "g": 1.4, "p": 8, "b": 99, "v": "bigball", "c": Color("3a3f8f"), "kind": "roll", "k": 16.0, "cd": 0.3})
 	_add("plasma", "Plasma Globe", P, 2, 30, "Drifts slowly, arcing into everything nearby.", {"d": 11.0, "s": 11.0, "l": 4.0, "r": 0.7, "p": 99, "e": ZAP, "v": "bigorb", "c": Color("a48bff"), "kind": "plasma", "share": 0.65, "cd": 0.25})
-	_add("hole", "Black Hole", P, 3, 70, "Eats projectiles, monsters and frame rate.", {"d": 11.0, "s": 9.0, "l": 4.5, "r": 1.0, "p": 99, "fl": F_PHASE, "v": "hole", "c": Color("7a3cff"), "kind": "hole", "rt": 0.75, "share": 0.55})
+	_add("hole", "Black Hole", P, 3, 70, "Eats projectiles, monsters and frame rate.", {"d": 11.0, "s": 9.0, "l": 4.5, "r": 1.0, "p": 99, "fl": F_PHASE, "v": "hole", "c": Color("7a3cff"), "kind": "hole", "uses": 10, "rt": 0.75, "share": 0.55})
 	_add("nado", "Tornado", P, 2, 36, "Wanders forward, lifting and shredding.", {"d": 20.0, "s": 13.0, "l": 5.0, "r": 1.8, "p": 99, "v": "nado", "c": Color("c8e6e0"), "kind": "nado", "share": 0.85, "cd": 0.35})
 	_add("fworks", "Fireworks", P, 1, 26, "Bursts into eight sparks where it ends. Each takes a quarter of the added damage.", {"d": 12.0, "s": 38.0, "l": 0.8, "x": 2.5, "xd": 16.0, "v": "rocket", "c": Color("ff5ce1"), "kind": "fworks", "cd": 0.2})
-	_add("meteor", "Meteor", P, 3, 64, "Calls something large down onto the point you aim at.", {"d": 40.0, "s": 60.0, "l": 3.0, "r": 1.3, "e": FIRE, "x": 7.5, "xd": 120.0, "v": "bigorb", "c": Color("ff5a1f"), "kind": "meteor", "rt": 0.55, "k": 14.0})
-	_add("sedan", "Yeet a Sedan", P, 3, 58, "You throw a car. It explodes. Insurance declined.", {"d": 95.0, "s": 32.0, "l": 4.0, "r": 1.7, "g": 0.8, "x": 6.5, "xd": 85.0, "e": FIRE, "v": "car", "c": Color("ff4d4d"), "rt": 0.7, "k": 22.0})
-	_add("orbital", "Orbital Strike", P, 3, 78, "Paints a target. One second later, a satellite agrees.", {"d": 210.0, "s": 0.0, "l": 90.0, "x": 5.0, "e": 0, "kind": "orbital", "c": Color("5cf2ff"), "rt": 1.0})
-	_add("nuke", "Tactical Nuke", P, 4, 150, "Please consider where you are standing.", {"d": 50.0, "s": 26.0, "l": 5.0, "r": 0.7, "g": 0.35, "x": 17.0, "xd": 420.0, "e": FIRE, "v": "rocket", "c": Color("fff200"), "rt": 4.2, "k": 40.0})
+	_add("meteor", "Meteor", P, 3, 64, "Calls something large down onto the point you aim at.", {"d": 40.0, "s": 60.0, "l": 3.0, "r": 1.3, "e": FIRE, "x": 7.5, "xd": 120.0, "v": "bigorb", "c": Color("ff5a1f"), "kind": "meteor", "uses": 15, "rt": 0.55, "k": 14.0})
+	_add("sedan", "Yeet a Sedan", P, 3, 58, "You throw a car. It explodes. Insurance declined.", {"d": 95.0, "s": 32.0, "l": 4.0, "r": 1.7, "g": 0.8, "x": 6.5, "xd": 85.0, "e": FIRE, "v": "car", "c": Color("ff4d4d"), "uses": 15, "rt": 0.7, "k": 22.0})
+	_add("orbital", "Orbital Strike", P, 3, 78, "Paints a target. One second later, a satellite agrees.", {"d": 210.0, "s": 0.0, "l": 90.0, "x": 5.0, "e": 0, "kind": "orbital", "c": Color("5cf2ff"), "uses": 12, "rt": 1.0})
+	_add("nuke", "Tactical Nuke", P, 4, 150, "Please consider where you are standing.", {"d": 50.0, "s": 26.0, "l": 5.0, "r": 0.7, "g": 0.35, "x": 17.0, "xd": 420.0, "e": FIRE, "v": "rocket", "c": Color("fff200"), "uses": 5, "rt": 4.2, "k": 40.0})
 	_add("drone", "Desk Drone", P, 2, 48, "Deploys a hovering drone that zaps for 10 s.", {"d": 7.0, "s": 14.0, "l": 10.0, "p": 99, "e": ZAP, "v": "drone", "c": Color("5cf2ff"), "kind": "drone", "rt": 0.5, "share": 0.35})
 	_add("saw0", "Chainsaw", P, 2, 1, "Point blank. 0.6 s less delay for everything cast with it, and 0.17 s less recharge.", {"d": 9.0, "s": 30.0, "l": 0.09, "r": 0.9, "p": 99, "v": "wave", "c": Color("ffa94d"), "cd": -0.6, "rt": -0.17, "melee": true})
 	_add("stapler", "Stapler", P, 0, 2, "Short range. 0.15 s less recharge.", {"d": 7.0, "s": 70.0, "l": 0.13, "c": Color("dfe6f2"), "rt": -0.15, "k": 1.0})
@@ -296,8 +308,8 @@ static func _build() -> void:
 	var Z := T.STATIC
 	_add("boom", "Detonate", Z, 1, 26, "Explodes exactly where it is cast. Made for triggers.", {"d": 0.0, "s": 0.0, "l": 0.0, "x": 5.0, "xd": 55.0, "kind": "boom", "c": Color("ffb35c"), "cd": 0.2, "k": 14.0})
 	_add("cryo", "Cryo Burst", Z, 1, 22, "Flash-freezes everything around the cast point. Bosses only get cold.", {"s": 0.0, "l": 0.0, "x": 6.0, "xd": 30.0, "e": ICE, "fl": F_FREEZE, "kind": "boom", "c": Color("8fe8ff"), "cd": 0.2})
-	_add("heal", "Healing Circle", Z, 2, 30, "A warm ring that mends anyone standing in it.", {"s": 0.0, "l": 6.0, "r": 4.5, "d": 6.0, "kind": "heal", "c": Color("7dff9a"), "rt": 0.15})
-	_add("bubble", "Personal Space", Z, 2, 38, "A bubble that stops enemy shots for 6 s, lasers and lightning too. Blasts and fire on the ground get through.", {"s": 0.0, "l": 6.0, "r": 4.2, "kind": "shield", "c": Color("6ab8ff"), "rt": 0.25})
+	_add("heal", "Healing Circle", Z, 2, 30, "A warm ring that mends anyone standing in it.", {"s": 0.0, "l": 6.0, "r": 4.5, "d": 6.0, "kind": "heal", "c": Color("7dff9a"), "uses": 20, "rt": 0.15})
+	_add("bubble", "Personal Space", Z, 2, 38, "A bubble that stops enemy shots for 6 s, lasers and lightning too. Blasts and fire on the ground get through.", {"s": 0.0, "l": 6.0, "r": 4.2, "kind": "shield", "c": Color("6ab8ff"), "uses": 20, "rt": 0.25})
 	_add("stasis", "Buffering Zone", Z, 2, 30, "Everything hostile inside loads at 25% speed.", {"s": 0.0, "l": 6.0, "r": 6.0, "kind": "slow", "c": Color("c7a6ff"), "rt": 0.2})
 	_add("tele", "Teleport Bolt", P, 1, 20, "You end up where it ends up. Of several, where the last one does.", {"d": 5.0, "s": 58.0, "l": 0.9, "g": 0.25, "v": "orb", "c": Color("4dffd2"), "kind": "tele", "cd": 0.1})
 	_add("blink", "Blink", P, 1, 14, "Skip twelve metres of your life.", {"s": 0.0, "l": 12.0, "kind": "blink", "c": Color("4dffd2"), "rt": 0.3})
@@ -307,7 +319,7 @@ static func _build() -> void:
 	_add("short", "Short Circuit", Z, 2, 32, "A shock blast that arcs on to four more monsters.", {"s": 0.0, "l": 0.0, "x": 5.0, "xd": 60.0, "e": ZAP, "kind": "boom", "arc": 4, "c": Color("b7a0ff"), "cd": 0.2, "k": 5.0})
 	_add("camp", "Campfire", Z, 0, 22, "A circle of fire that burns for 6 s.", {"d": 16.0, "s": 0.0, "l": 6.0, "r": 4.0, "e": FIRE, "kind": "zone", "zone": "fire", "c": Color("ff9a3d"), "rt": 0.25})
 	_add("popcorn", "Popcorn", Z, 1, 30, "Ten small pops, all over the place.", {"s": 0.0, "l": 0.0, "r": 6.0, "x": 2.6, "xd": 20.0, "kind": "popcorn", "c": Color("fff0b8"), "cd": 0.25, "k": 4.0})
-	_add("dance", "Rain Dance", Z, 3, 80, "Calls a thunderstorm over the biome you are in for 45 s. It strikes everybody.", {"kind": "wxask", "v": "cloud", "c": Color("b7a0ff"), "rt": 1.6})
+	_add("dance", "Rain Dance", Z, 3, 80, "Calls a thunderstorm over the biome you are in for 45 s. It strikes everybody.", {"kind": "wxask", "v": "cloud", "c": Color("b7a0ff"), "uses": 5, "rt": 1.6})
 	_add("cloud", "Personal Raincloud", Z, 2, 48, "Soaks what is below for 8 s and strikes it with lightning.", {"d": 7.0, "s": 0.0, "l": 8.0, "r": 7.0, "p": 99, "e": ZAP, "kind": "cloud", "v": "cloud", "c": Color("8fa8d8"), "rt": 0.45, "share": 0.3})
 	_add("well", "Crowd Control", Z, 2, 45, "Drags every monster nearby into one spot for 4 s.", {"d": 3.0, "s": 0.0, "l": 4.0, "r": 10.0, "p": 99, "kind": "well", "v": "well", "c": Color("c77dff"), "rt": 0.45, "share": 0.35})
 	_add("nest", "Beehive", Z, 2, 50, "Lets out an angry bee twice a second, for 6 s.", {"d": 6.0, "s": 0.0, "l": 6.0, "e": TOX, "p": 99, "kind": "nest", "v": "nest", "c": Color("ffcf33"), "rt": 0.45, "share": 0.4})

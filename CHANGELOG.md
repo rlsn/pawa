@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.11.5
+## 0.11.6
 
 **Every boss fights its own way**
 - No two of the fourteen bosses share an attack any more, and each asks for something else of you. The Gridlock sends traffic both ways and has a red light: do not move. The Headhunter leaves one free place, and everything around it is reaped. Hermit Cruise has a tide that comes in and goes out. Meltdown's shots become three, and then nine. Absolute Zero hangs icicles over you and blows snow at you. Burn Rate shortens the runway you stand on. The Algorithm hits the way you are going before you get there. Blue Screen lags. Inner Peace breathes its shots out and back in. And so on.
@@ -22,6 +22,15 @@
 **One level for ten waves**
 - In the endless waves the level climbs as before until it is that of the city, around wave 27. From there on it takes ten waves for one more. It decides how hard monsters hit, what they build and which tricks they know.
 - Their health, coins and prices still grow with every wave.
+
+## 0.11.5
+
+**The strongest modules have charges**
+- Tactical Nuke and Rain Dance can be cast 5 times, Black Hole 10, Orbital Strike 12, Meteor and Yeet a Sedan 15, Healing Circle and Personal Space 20. The number in the corner of a module says how many are left.
+- Only a module that is drawn from the row uses up a charge. Copies are free: whatever First Impression, Class Reunion, Echo, Neighbour's Wi-Fi and the like copy costs nothing, and Copy-Paste and its relatives play a module many times for one charge.
+- A module without charges stays where it is, does nothing and cannot be copied. The rest of the row goes on without it.
+- Beating a boss brings all charges back, for everybody and in the bag as well.
+- Every module keeps its own count, also when you put it in the bag, throw it to a friend or save. The practice room uses nothing up.
 
 ## 0.11.4
 

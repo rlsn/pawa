@@ -1016,10 +1016,10 @@ func _a_canopy() -> float:      # leaves, swaying down all around you
 func _a_seeds() -> float:
 	for k in _more(4 + phase * 2, 5.0): sched(0.25 * k, func(): _cast(["float", "s2", "bees", "cat"] if k % 3 == 0 else ["big", "s3", "spit", "spit", "spit"], center() + Vector3.UP * 4.0, _aim(target, center()) + Vector3.UP * 0.35))
 	return 3.6
-func _a_charge() -> float:      # and where it ran, roots come up across the lane
+func _a_charge() -> float:      # and roots come up on both sides of where it ran, but not in the lane: whoever it threw down there has had enough
 	var d := _flat(position); var p := position; var s := d.cross(Vector3.UP)
 	_act("roar"); _run(d, 1.6, 52.0)
-	for i in _more(3 + phase, 3.0): sched(1.3 + 0.2 * i, func(): _line(_gnd(p + d * (6.0 + 7.0 * i) - s * 9.0), s, 18.0, 1.4, 0.95, 20.0))
+	for i in _more(3 + phase, 3.0): sched(1.3 + 0.2 * i, func(): for q in [-1.0, 1.0]: _line(_gnd(p + d * (6.0 + 7.0 * i) + s * q * (ram_w() + 2.5)), s * q, 10.0, 1.4, 0.95, 20.0))
 	return 4.2
 # --- Absolute Zero
 func _a_flake() -> float:       # six arms fly out, stop, hang there and shatter

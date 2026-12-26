@@ -1,4 +1,4 @@
-# Plays the real game, alone and in pairs, on every change. It takes a quarter of an hour, so releases do not wait for it.
+# Plays the real game, alone and in pairs, on every change. It takes about half an hour, so releases do not wait for it.
 name: play
 on:
   push:
@@ -12,7 +12,7 @@ concurrency:
 jobs:
   play:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       GODOT: ${{ github.workspace }}/.ci/godot
     steps:
@@ -30,7 +30,7 @@ jobs:
         run: node game/tools/make_music.js && sh gd.sh --headless --import
       - name: Play
         run: |
-          node tools/play.js rules common manners senses editor explain modules freedom depth session start econ victory gridlock algorithm places
+          node tools/play.js rules common manners senses editor explain modules freedom charges depth session start econ victory gridlock algorithm places
           node tools/play.js --play=bot museum guide looks maps practice wxrules ascend lobby newgame starters melee realmsigs mapzoom ways fog answers waves travel endless onelife permadeath lastwords crawl seals lift sites rules upstairs frames crowd drones shelf updraft tricks packs acts0 acts1 acts2 acts3 acts4 acts5 acts6
       - name: Play together
         run: |

@@ -1864,7 +1864,7 @@
 "The row plays once from left to right, recharges and starts over. What has no shot to its right is left out, and costs nothing. Only a Revolving Door lets it go on from the start.": "一排从左到右打完一次就冷却，然后重新开始。右边没有弹药的模块不参与，也不花法力和时间。只有「旋转门」能让它从开头继续。",
 "Added damage comes first. Then percentages on modifiers add up: two of +25% make +50%. What depends on the hit multiplies on top, such as crits, speed, closeness and weather. So do perks and drinks.": "先加固定伤害，再把修饰的百分比相加：两个 +25% 等于 +50%。取决于命中的加成再往上乘，比如暴击、速度、距离近和天气。特长和饮料也是相乘。",
 "A trigger shot carries the next group and casts it at everything it hits. That group adds no cast delay. Modifiers in front of the trigger do not reach it. Triggers inside of triggers repeat 24 times a cast at most.": "触发弹带着下一组飞，每命中一个目标就施放一次。这一组不计出手间隔。放在触发弹前面的修饰传不到它带的那一组。触发里再套触发，一次施放最多重复 24 次。",
-"Copies cost no mana and no time. Copy-Paste and the like share out the damage: more shots, each a bit weaker, more in all. A copier even reaches modules that never get a turn of their own.": "复制出来的不花法力，也不花时间。「复制粘贴」这类模块会平分伤害：弹药更多，每发弱一些，总伤害更高。复制类模块也能用到自己轮不到的模块。",
+"Copies cost no mana, no time and no charges. Copy-Paste and the like share out the damage: more shots, each a bit weaker, more in all. A copier even reaches modules that never get a turn of their own.": "复制出来的不花法力和时间，也不消耗次数。「复制粘贴」这类模块会平分伤害：弹药更多，每发弱一些，总伤害更高。复制类模块也能用到自己轮不到的模块。",
 "jumps to the next monster": "跳向下一个怪物",
 "starts right at a monster": "直接从怪物面前射出",
 "hits harder next to your other shots": "靠近你的其他弹药时伤害更高",
@@ -2158,5 +2158,12 @@
 "Killed by a lava bomb": "被熔岩弹炸死",
 "Poisoned by a puffball": "被孢子球毒死",
 "Caught in an explosion": "被爆炸波及",
-"Hit by a piece of the ceiling": "被掉落的天花板砸中"
+"Hit by a piece of the ceiling": "被掉落的天花板砸中",
+"{0} has no charges left": "{0}次数用完了",
+"Beating a boss brings them back.": "打败一个首领就会回满。",
+"Your modules have all their charges again": "模块的次数全部回满了",
+"Every cast uses up a charge, copies of it do not. Beating a boss brings all of them back.": "每次施放消耗一次，复制出来的不消耗。打败一个首领就会全部回满。",
+"No charges left": "次数用完了",
+"Charges": "次数",
+"No charges left. Beating a boss brings them back.": "次数用完了。打败一个首领就会回满。"
 }

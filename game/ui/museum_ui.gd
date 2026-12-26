@@ -252,7 +252,7 @@ func _wall(m: Rect2) -> void:
 			if elite >= 0: name = Loc.f("{0} {1}", [Loc.t(EnemyDB.ELITE[elite].n), name])
 			var b := _biome(pick.mon); note = Loc.t(BossDB.NOTES[pick.mon] if BossDB.B.has(pick.mon) else EnemyDB.NOTES[pick.mon])
 			tags.append([Loc.t("World boss") if BossDB.B.has(pick.mon) else Loc.t("Monster"), Kit.HOT]); if b >= 0: tags.append([Loc.t(Geo.BIOME_NAME[b]), Geo.BIOME_COLOR[b]])
-		"mod": var d := Mods.get_mod(pick.mod); name = Loc.t(d.name); col = Mods.RARITY_COLOR[d.rar]; note = Loc.t(d.desc); tags = [[Loc.t(Mods.RARITY_NAME[d.rar]), col], [Loc.t(Mods.TYPE_NAME[d.type]), Mods.TYPE_COLOR[d.type]]] + ([[Loc.t("MELEE"), Kit.SUN]] if Mods.melee(d) else [])
+		"mod": var d := Mods.get_mod(pick.mod); name = Loc.t(d.name); col = Mods.RARITY_COLOR[d.rar]; note = BuildUi.card_text(d); tags = [[Loc.t(Mods.RARITY_NAME[d.rar]), col], [Loc.t(Mods.TYPE_NAME[d.type]), Mods.TYPE_COLOR[d.type]]] + ([[Loc.t("MELEE"), Kit.SUN]] if Mods.melee(d) else [])
 		"perk": var pk: Array = Game.PERKS[pick.perk]; name = Loc.t(pk[0]); col = Kit.SUN; note = Loc.t(pk[1]); tags = [[Loc.t("Perk"), Kit.SUN]] + ([[Loc.t("Yours"), Kit.MINT]] if Game.has(pick.perk) else [])
 		"wx": var wk: Dictionary = Weather.K[pick.wx]; var own := Weather.home(pick.wx); name = Loc.t(wk.n); col = wk.c; note = Loc.t(wk.d); tags = [[Loc.t("Weather"), col], [Loc.t(Geo.BIOME_NAME[own]), Geo.BIOME_COLOR[own]] if own >= 0 else [Loc.t("Shared"), Color.WHITE]]
 		"use": var it := _item(pick.use); name = Loc.t(it[0]); col = it[2]; note = Loc.t(it[1]); tags = [[Loc.t("Consumable") if not Game.HEARTS.has(pick.use) else Loc.t(Mods.RARITY_NAME[Drops.rank(pick.use)]), col]]

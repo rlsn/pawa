@@ -545,6 +545,30 @@ func s_freedom() -> void:
 	print("  30 times the bees, ten casts a second: %.1f ms a step on average, %.1f at worst, %d shots in the air" % [sum / 120.0, worst, top]); check("F9 the pool of shots holds (%d)" % top, top <= Combat.PCAP); check("F9 and a step of it stays playable (%.1f ms)" % (sum / 120.0), sum / 120.0 < 40.0); Combat.I.clear()
 
 # ------------------------------------------------------------------ what makes deep builds, with real shots
+func s_charges() -> void:
+	## Modules that can be used up, in the hands of a player: fired, carried, thrown, saved, and filled up again by a boss.
+	Enemies.I.paused = true; Weather.I.set_all("clear"); var o := open_ground(); go(o.x, o.z); P.god = true; Game.tut = {"lab": 1, "test": 1, "guess": 1, "equip": 1}; await wait(0.3); var said := []; Game.toast_added.connect(func(t, _c, _i, _s): said.append(t))
+	var fast := {"mana": 9000, "regen": 9000, "delay": 0.05, "rech": 0.05}; var row := func() -> Array: return Game.powers[0].slots.filter(func(s): return s != "")
+	equip(0, ["heal#3", "spark"], fast); Game.inv = {"nuke#2": 1, "nuke": 1, "dmg": 1}; P.bot = {"fire0": true}; await wait(0.25); P.bot = {"x": 1}; var part: String = row.call()[0]; check("S1 firing takes charges (%s)" % part, Mods.left(part) < 3); await snap()
+	P.bot = {"fire0": true}; await _until(func(): return row.call()[0] == "heal#0", 5.0); await wait(0.5); P.bot = {"x": 1}; check("S1 until none are left, and then you hear of it once", row.call() == ["heal#0", "spark"] and said.filter(func(t): return t == Loc.f("{0} has no charges left", [Loc.t("Healing Circle")])).size() == 1)
+	Combat.I.clear(); await wait(0.1); P.bot = {"fire0": true}; await wait(0.3); check("S1 the rest of the row goes on without it", Combat.I.projs.size() > 0 and Combat.I.zones.is_empty()); P.bot = {"x": 1}
+	equip(0, ["heal#0"], fast); P.bot = {"fire0": true}; await wait(0.2); check("S1 a power with nothing left says why", P.trouble[0].k == "spent"); await snap(); P.bot = {"x": 1}
+	# everything about it stays with the very one it belongs to
+	equip(0, ["heal#4", "sigma", "spark"], fast); check("S2 others see what you really have", Game.my_build()[0][0] == ["heal", "sigma", "spark"] and Game.my_build()[2][0].slots[0] == "heal#4"); check("S2 and take it as it is", Game.fair_power(Game.my_build()[2][0]).slots[0] == "heal#4")
+	Game.own = {"heal": ["big"]}; Game._regrow(); Game.touch(); check("S2 what is built in counts for all of them", Game.powers[0].card(0).has("own") and Game.my_build()[2][0].grow.has("heal")); Game.own = {}; Game._regrow(); Game.touch()
+	var d: String = Game._pack(); Game._unpack(d); Game.recompute(); check("S3 a save remembers", Game.powers[0].slots[0] == "heal#4" and Game.inv == {"nuke#2": 1, "nuke": 1, "dmg": 1} and Game.powers[0].spends)
+	Game.ui.open_build(); await wait(0.4); var b: BuildUi = Game.ui.build; check("S4 each has its own place in the bag, the full one first", b._bag().filter(func(k): return k is String and "nuke" in k) == ["nuke", "nuke#2"])
+	var a0: Array = b.areas.filter(func(a): return a[1] == "inv" and a[2] == "nuke#2"); b.mouse = a0[0][0].get_center() if not a0.is_empty() else Vector2.ZERO; b.still = 0.0; await wait(0.2); await snap()
+	b.place("nuke#2", [], [0, 3]); check("S4 into a slot", Game.powers[0].slots[3] == "nuke#2" and Game.inv == {"nuke": 1, "dmg": 1}); b.unequip([0, 3]); check("S4 and out again", Game.inv == {"nuke#2": 1, "nuke": 1, "dmg": 1}); Game.powers[0].slots[1] = "nuke#0"; Game.touch(); await wait(0.2); await snap(); Game.powers[0].slots[1] = "sigma"; Game.touch(); Game.ui.close_all()
+	Game.drops.clear(); Game.remove_mod("nuke#2"); Game.throw_item("m:nuke#2"); await wait(0.2); check("S5 on the ground it is still the same one", Game.drops.items.size() == 1 and Game.drops.items[0].it == "m:nuke#2"); await wait(1.8); for q in Game.drops.items: q.p = P.global_position
+	check("S5 and in the bag of whoever picks it up", await _until(func(): return Game.inv.get("nuke#2", 0) == 1, 4.0)); check("S5 it is no new kind of module", Game.seen_mods.has("nuke") and not Game.seen_mods.has("nuke#2"))
+	# a boss fills everything up
+	said.clear(); var boss: Enemy = Enemies.I.spawn("boss:hoa", World.I.stand(Geo.arena("hoa")), 0.0); await wait(0.2); Enemies.I.kill(boss, Net.my_id); await wait(0.2)
+	check("S6 a boss that falls brings all of them back", Game.powers[0].slots[0] == "heal" and Game.inv.get("nuke", 0) == 2 and not Game.inv.has("nuke#2")); await wait(1.8); check("S6 and you are told", Loc.t("Your modules have all their charges again") in said)
+	# the practice room
+	Game.powers[0].slots[0] = "heal#0"; get_parent().to_title(); await wait(0.3); Game.enter_practice(); get_parent().start("practice", ""); await wait(0.4); P = Game.player; Game.ui.close_all(); equip(0, ["heal"], fast); P.bot = {"fire0": true}; await wait(0.5); P.bot = {"x": 1}
+	check("S7 nothing is used up in the practice room", Game.powers[0].slots[0] == "heal" and not Combat.I.zones.is_empty()); get_parent().to_title(); await wait(0.3)
+
 func s_depth() -> void:
 	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4); Weather.I.set_all("clear"); Engine.physics_ticks_per_second = 240; Engine.time_scale = 4.0; Engine.max_physics_steps_per_frame = 16
 	var foes := []; var put := func(l: Array) -> void: calm(); P.god = true; P.global_position = o + Vector3(0, 0.1, 13.5); foes.clear(); for v in l: foes.append(still("thug", o + v))

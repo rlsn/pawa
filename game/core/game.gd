@@ -291,10 +291,10 @@ func _unpack(t: String) -> void:
 	_regrow(); if Floors.fits(d.get("wave")): Floors.put(d.wave)
 	else: Floors.clear()
 	top = maxi(int(d.get("top", 0)), Floors.wave - 1); moved = str(d.get("moved", "")); run = d.run if d.get("run") is Dictionary else {}; ideas = int(d.get("ideas", 0)); diary = Array(d.get("diary", [])); inv = {}
-	for k in d.inv: if not Mods.get_mod(k).is_empty(): inv[k] = int(d.inv[k])
+	for k in d.inv: if not Mods.get_mod(k).is_empty(): inv[Mods.proper(k)] = inv.get(Mods.proper(k), 0) + int(d.inv[k])
 	pots = d.get("pots", []).map(_fix_pot)
 	powers = []
-	for p in d.powers: powers.append(Power.new(_fix_pot(p.pot), p.slots.map(func(s): return s if s is String and (s == "" or not Mods.get_mod(s).is_empty()) else "")))
+	for p in d.powers: powers.append(Power.new(_fix_pot(p.pot), p.slots.map(func(s): return Mods.proper(s) if s is String and (s == "" or not Mods.get_mod(s).is_empty()) else "")))
 	for k in drinks: drinks[k] = int(d.get("drinks", {}).get(k, 0))
 	stations = d.get("stations", {}); my_bosses = d.get("bosses", {}); tut = d.get("tut", {}); bosses_down = my_bosses.duplicate(); seen_mods = d.get("seen", {})
 	found = d.get("found", {}); fog.unpack(d.get("fog"))
@@ -364,7 +364,7 @@ var group: Array = []          # the five dummies standing together
 var lesson := {}               # the example from the guide being tried, see Guide
 
 func enter_practice() -> void:
-	poi.refund_all(); drops.bank(); save(); _keep = {"save": _pack(), "fresh": fresh.duplicate()}; practice = true; immortal = true; lesson = {}; _hits = []; dps_now = 0.0; dps_best = 0.0; lab_reset()
+	poi.refund_all(); drops.bank(); save(); _keep = {"save": _pack(), "fresh": fresh.duplicate()}; practice = true; refill(); immortal = true; lesson = {}; _hits = []; dps_now = 0.0; dps_best = 0.0; lab_reset()
 	Mods.get_mod("spark"); inv = {}; pots = []; perks = []; owed = 0; fresh = {}; bosses_down = {}; gold = 0; asc = 0; Floors.clear()
 	for id in Mods.order: if not Mods.db[id].get("hidden", false): inv[id] = 1
 	for k in drinks: drinks[k] = 9
@@ -453,7 +453,7 @@ func recompute() -> void:
 	for k in perks:
 		if PERKS.has(k): for s in PERKS[k][2]: _wear(s, PERKS[k][2][s])
 	for p in powers: if p.tidy != has("filing"): p.tidy = has("filing"); p.reset()
-	for p in powers: p.grow = grow
+	for p in powers: p.grow = grow; p.spends = not practice
 	if powers.size() == 2: powers[0].other = powers[1].slots; powers[1].other = powers[0].slots; powers[0].other_pot = powers[1].pot; powers[1].other_pot = powers[0].pot
 	for p in powers: p.regen_mult = (1.0 + stat("regen")) * (0.5 if Floors.on("dry") else 1.0) * (3.0 if buff.brew > 0.0 else 1.0); p.boost = {"dm": dmg_mult(), "crit": stat("crit"), "melee": stat("melee")}
 	if player: player.max_hp = max_hp(); player.hp = minf(player.hp, player.max_hp)
@@ -527,12 +527,12 @@ func players() -> Array:
 
 func peer_node(id: int) -> Node3D: return player if id == Net.my_id else puppets.get(id)
 func name_of(id: int) -> String: return pname if id == Net.my_id else Net.peers.get(id, {"name": "Someone"}).name
-func build_of(id: int) -> Array: return powers.map(func(p): return p.slots.filter(func(s): return s != "")) if id == Net.my_id else peer_builds.get(id, [])
+func build_of(id: int) -> Array: return powers.map(func(p): return p.slots.filter(func(s): return s != "" and not Mods.spent(s)).map(Mods.base)) if id == Net.my_id else peer_builds.get(id, [])
 func my_build() -> Array:
 	return [build_of(Net.my_id), perks, powers.map(func(p): return {"pot": p.pot, "slots": p.slots, "grow": _worn(p.slots)})]
 func _worn(l: Array) -> Dictionary:
 	var g := {}
-	for s in l: if grow.has(s): g[s] = grow[s]
+	for s in l: s = Mods.base(s); if grow.has(s): g[s] = grow[s]
 	return g
 func _on_build(f: int, a: Array) -> void:
 	## From another player, perhaps a stranger: only what fits is kept.
@@ -565,20 +565,20 @@ func event(t: String, c: Color) -> void:
 	else: toast(t, c)
 func toast(t: String, c := Color.WHITE, icon := "", sub := "") -> void: toast_added.emit(t, c, icon, sub)
 func did(k: String) -> void: tut[k] = true
-func is_find(id: String) -> bool: return finds.has(id) or not id in kit      # picked up out there, not part of the starting kit
+func is_find(id: String) -> bool: id = Mods.base(id); return finds.has(id) or not id in kit      # picked up out there, not part of the starting kit
 func picked_up() -> void: _picked = true; if stats.kills >= 3: did("kill")
 
 # ------------------------------------------------------------------ inventory
 func add_mod(id: String, n := 1, quiet := false) -> void:
 	if practice: return      # there is always one more
 	inv[id] = inv.get(id, 0) + n
-	var m := Mods.get_mod(id)
+	var m := Mods.get_mod(id); var b := Mods.base(id)
 	if not quiet:
-		toast(Loc.t(m.name), Mods.RARITY_COLOR[m.rar], id, "" if seen_mods.has(id) else Loc.t(m.desc))
+		toast(Loc.t(m.name), Mods.RARITY_COLOR[m.rar], id, "" if seen_mods.has(b) else Loc.t(m.desc))
 		Sfx.play("pickup" if m.rar < 2 else "pickup_rare", -5.0)
-	if not quiet: finds[id] = true; picked_up()
-	if not quiet and not seen_mods.has(id): fresh[id] = true
-	seen_mods[id] = true
+	if not quiet: finds[b] = true; picked_up()
+	if not quiet and not seen_mods.has(b): fresh[id] = true
+	seen_mods[b] = true
 	changed.emit()
 
 func remove_mod(id: String) -> bool:
@@ -587,6 +587,18 @@ func remove_mod(id: String) -> bool:
 	inv[id] -= 1
 	if inv[id] <= 0: inv.erase(id)
 	return true
+
+func refill() -> bool:
+	## Everything of yours has all of its charges again. True when something had lost any.
+	var any := false
+	for p in powers: for i in p.slots.size(): if "#" in p.slots[i]: p.slots[i] = Mods.base(p.slots[i]); any = true
+	for id in inv.keys(): if "#" in id: var k: int = inv[id]; inv.erase(id); inv[Mods.base(id)] = inv.get(Mods.base(id), 0) + k; any = true
+	return any
+func used_charges(pw: Power) -> void:
+	## After a cast that took some: friends see what is left, and you hear about the last one.
+	if pw.used == 0: return
+	_build_dirty = 0.4
+	for id in pw.out_of: toast(Loc.f("{0} has no charges left", [Loc.t(Mods.get_mod(id).name)]), Color("ff8a5c"), id, Loc.t("Beating a boss brings them back."))
 
 ## The bag has one place for everything in it: a second copy takes a second place, and spare potentials lie between the modules.
 ## There is no end to how large it can get, but like a heart every step is dearer than the one before.
@@ -618,9 +630,9 @@ func fits_in(k: String) -> bool:      # could this module go into something in y
 	return powers.any(func(p): return p.slots.any(func(s): return s != "" and Mods.is_shot(Mods.get_mod(s)) and Mods.can_merge(s, k)))
 func build_in(id: String, k: String) -> bool:
 	## Your own idea: a module out of the bag, and the bag has one less.
-	if ideas <= 0 or inv.get(k, 0) <= 0 or not Mods.is_shot(Mods.get_mod(id)) or not Mods.can_merge(id, k): return false
-	jot("idea", [id, k]); ideas -= 1; inv[k] -= 1; if inv[k] <= 0: inv.erase(k)
-	_merged(id, k); return true
+	id = Mods.base(id); if ideas <= 0 or inv.get(k, 0) <= 0 or not Mods.is_shot(Mods.get_mod(id)) or not Mods.can_merge(id, k): return false
+	jot("idea", [id, Mods.base(k)]); ideas -= 1; inv[k] -= 1; if inv[k] <= 0: inv.erase(k)
+	_merged(id, Mods.base(k)); return true
 func _charged(i: int, what := "mana") -> void:
 	for k in 2 if Floors.pays("core") else 1: Mods.learn(powers[i].pot, what)
 	powers[i].set_pot(powers[i].pot); touch(); save(); Sfx.play("pickup_rare", 0.0)
@@ -823,6 +835,7 @@ func _boss_dead(b: Boss) -> void:
 	if mine: my_bosses[b.type] = true; jot("boss", [b.type, int(b.bt), int(stats.deaths)])
 	if mine and not Floors.endless(): Count.say("boss", {"b": b.type, "t": int(stats.time / 60.0), "mods": modules_owned()})      # how long it took and what they had by then
 	bosses_down[b.type] = true; stats.bosses += 1; Net.tell(bosses_down.keys())
+	if refill(): touch(); later(1.5, func(): toast(Loc.t("Your modules have all their charges again"), Color("8dffb0"), "refresh"))
 	banner.emit(Loc.f("{0} defeated", [b.title()]), _count_down() if Geo.arena(b.type).b < Geo.MAIN else Loc.t("Hardly anybody knows it was there"), Color("ffd23f"))
 	if not mine: later(3.0, func(): toast(Loc.t("You already have the perk of this boss"), Color("ffd23f")))
 	Sfx.play("victory", 0.0); if Net.online: event(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Color("ffd23f"))

@@ -240,7 +240,7 @@ static func _wets(m: Dictionary, el: int) -> bool: return (int(m.get("e", 0)) | 
 
 static func merge_offers(rng: RandomNumberGenerator, powers: Array, grown: Dictionary, k: int, special := false, now := 0.0) -> Array:
 	## Modifiers for the modules in your rows, and later whole shots (Mods.CARGO).
-	var have := {}; for p in powers: for s in p.slots: if s != "" and Mods.is_shot(Mods.get_mod(s)): have[s] = true
+	var have := {}; for p in powers: for s in p.slots: if s != "" and Mods.is_shot(Mods.get_mod(s)): have[Mods.base(s)] = true
 	var out := []; if have.is_empty(): return out
 	if now <= 0.0: now = force(powers)
 	var ids: Array = have.keys(); var room := ids.map(func(q): return 1.0 / (1.0 + grown.get(q, q).count("~")))      # the less is in a shot, the sooner it gets something: a build grows wide

@@ -11,6 +11,7 @@ extends RefCounted
 ## - A cast waits until there is mana for all of it. Only what the pool cannot hold is left out (_asks).
 ## - A cast that brings no shot costs neither mana nor time. Copies cost neither, too (_free), and what a trigger carries adds no delay (_time).
 ## - Logic copies logic, but only one level deep: a copier that is itself a copy leaves logic alone (_nest). So nothing copies without end.
+## - Some strong shots have charges (Mods.left). Being drawn from the row takes one, being copied takes none. Without any left a module is as good as not there, for copiers as well.
 ## - Time taken off is taken off in full, down to nothing. The one limit is TICK, and mana.
 ##
 ## A cast returns a shot tree:  shot = [mods:Dictionary, projectiles:Array, formation:Array]
@@ -103,7 +104,7 @@ func _init(p := {}, s: Array = []) -> void:
 	mana = pot.mana
 	rng.randomize()
 
-func word_of(id: String) -> Dictionary: return Mods.get_mod(grow.get(id, id))
+func word_of(id: String) -> Dictionary: var b := Mods.base(id); return Mods.get_mod(grow.get(b, b))
 func card(i: int) -> Dictionary: return word_of(slots[i])
 
 func set_slots(s: Array) -> void:
@@ -132,7 +133,7 @@ func _fill() -> void:
 	deck.clear()
 	discard.clear(); _ring.clear()
 	for i in slots.size():
-		if slots[i] != "" and card(i).type != Mods.T.PASSIVE: deck.append(i)
+		if slots[i] != "" and not spent(i) and card(i).type != Mods.T.PASSIVE: deck.append(i)
 	if pot.shuffle and not tidy:
 		_shuffle(deck); var last := range(deck.size()).filter(func(k): return _makes(deck[k]))      # chance never puts a modifier where it has no shot
 		if not last.is_empty(): var i := deck[last[-1]]; deck.remove_at(last[-1]); deck.append(i)
@@ -177,6 +178,20 @@ func _shuffle(a: Array[int]) -> void:
 
 func said_no() -> bool: return slots.any(func(s): return s != "" and Mods.get_mod(s).has("cond"))      # an empty cast is most likely a condition that did not hold
 
+var spends := false              # casting takes charges. Only what players carry does that, no forecast and nothing in the practice room
+var used := 0                    # how many the last cast took,
+var out_of: Array = []           # and the modules that have none left since then
+func spent(i: int) -> bool: return Mods.spent(slots[i])
+func _put_back() -> void:
+	## What was drawn has had its turn. Only now does it pay with a charge, so the last one can still be copied in its own cast.
+	for i in hand:
+		if spends and Mods.left(slots[i]) > 0: slots[i] = Mods.with_left(slots[i], Mods.left(slots[i]) - 1); used += 1; if spent(i): out_of.append(slots[i])
+		if not spent(i): discard.append(i)
+	hand.clear()
+static func sorts(l: Array) -> Array:
+	## The same row for everything that looks ahead: it only matters whether something is used up, not how many times it is still good for.
+	return l.map(func(s): return s if Mods.spent(s) else Mods.base(s)) if l.any(func(s): return s is String and "#" in s) else l
+
 var idle := 0.0                  # how long it could have fired and was not asked to
 func resting() -> bool: return idle > REST_AFTER
 func tick(dt: float) -> void:
@@ -192,7 +207,7 @@ func has_cards() -> bool:
 
 func cast() -> Array:
 	## Fires once. Returns a shot tree, or [] when nothing could be cast.
-	idle = 0.0
+	idle = 0.0; used = 0; out_of.clear()
 	if deck.is_empty(): _fill()
 	if deck.is_empty(): return []
 	var need := minf(_asks(), pot.mana); waiting = mana < need; lack = maxf(need - mana, 0.0) / maxf(pot.regen * regen_mult, 0.1)
@@ -206,8 +221,7 @@ func cast() -> Array:
 	for i in int(pot.casts): _draw(shot, false)
 	for g in gifts: if Mods.is_shot(g): _play(shot, g, -1)      # last, so that every modifier of the cast is for it as well
 	for k in _cargo: var all: Dictionary = loads.get_or_add(k, {}); var had: Array = all.get_or_add(str(_cargo[k]), [0, _cargo[k].duplicate()]); had[0] += 1
-	discard.append_array(hand); discard.append_array(_skipped)
-	hand.clear(); _skipped.clear()
+	_put_back(); discard.append_array(_skipped); _skipped.clear()
 	if deck.all(func(i): return card(i).has("gate")): discard.append_array(deck); deck.clear()      # a mark at the end is not worth a cast of its own
 	var none: bool = shot[1].is_empty(); if none: mana = pool; _rt = [0.0, 0.0]; _clock.clear()
 	elif mana > pot.mana: _brim()      # within a cast there may be more than the pool holds, not after it
@@ -522,7 +536,7 @@ func _meta(shot: Array, m: Dictionary, slot: int) -> void:
 		var free := _free; _free = true
 		for k in other.size():
 			var s = other[k]; var cm := word_of(s) if s is String and s != "" else {}
-			if cm.is_empty() or cm.has("trig"): continue
+			if cm.is_empty() or cm.has("trig") or Mods.spent(s): continue
 			if cm.type == Mods.T.MOD or Mods.is_shot(cm): _lend(k, m.id)
 			if cm.type == Mods.T.MOD: _mix(shot, cm.m)
 			elif Mods.is_shot(cm): _play(shot, cm, -1)
@@ -536,7 +550,7 @@ func _meta(shot: Array, m: Dictionary, slot: int) -> void:
 		if _refresh: _say("again", _by)
 		else: for i in deck: _say("cut", i, _by)
 		# everything goes back in order, so a multicast around it carries on from the start. A second one finds nothing left.
-		if not _refresh or _count > 0: _rt[1] += REFRESH; discard.append_array(hand); discard.append_array(deck); hand.clear(); deck.clear(); discard.append_array(_skipped); _skipped.clear()
+		if not _refresh or _count > 0: _rt[1] += REFRESH; _put_back(); discard.append_array(deck); deck.clear(); discard.append_array(_skipped); _skipped.clear()
 		if not _refresh: _refresh = true; _wrapped = false; _early = [0.0, 0.0]; _naps.clear(); _fill()
 		if _count == 0 and slot >= 0: _draw(shot, false)      # a cast that has brought nothing yet goes straight on
 	elif m.has("cond"):
@@ -627,7 +641,7 @@ static func _part(p: Array, share: float, stands: float, seen: Array) -> void:
 
 static func _logic(m: Dictionary) -> bool: return m.has("copy") or m.has("cross") or m.has("trig")      # logic that makes sense a second time. A condition, a Refresh or a Copy-Paste does not
 func _can_copy(i: int, by: int, deep := _nest > 0) -> bool:
-	if slots[i] == "" or i == by: return false
+	if slots[i] == "" or i == by or spent(i): return false
 	var m := card(i)
 	return m.type != Mods.T.PASSIVE and (m.type != Mods.T.META or _logic(m) and not deep)      # copies of copies of copies would multiply without end
 
@@ -651,7 +665,7 @@ func _greek(shot: Array, what: String, slot: int) -> void:
 		"rand_same": if not all.is_empty(): var c := _chance(all, 0); pick = [c, c, c]
 		"rand_mix": if not all.is_empty(): for k in 3: pick.append(_chance(all, k))
 		"other":
-			var from: Array = range(other.size()).filter(func(k): var s = other[k]; return s is String and s != "" and Mods.get_mod(s).type in [Mods.T.PROJ, Mods.T.STATIC, Mods.T.MOD, Mods.T.MULTI])
+			var from: Array = range(other.size()).filter(func(k): var s = other[k]; return s is String and s != "" and not Mods.spent(s) and Mods.get_mod(s).type in [Mods.T.PROJ, Mods.T.STATIC, Mods.T.MOD, Mods.T.MULTI])
 			_say("copies" if not from.is_empty() else "copy_none", _by, 1, -1)
 			if not from.is_empty(): var at := _chance(from, 0, other); var m := word_of(other[at]); _lend(at, "zeta"); var free := _free; _free = true; _play(shot, m, -1); _free = free; wants = m.type == Mods.T.MOD
 			else: wants = true
@@ -683,11 +697,11 @@ func passives() -> Dictionary:
 	return out
 
 func _sim() -> Power:
-	var sim := Power.new(pot, slots); sim.other = other; sim.other_pot = other_pot; sim.grow = grow; sim.regen_mult = regen_mult; sim.tidy = tidy; sim.boost = boost; sim.rng.seed = 1; sim.even = true; sim.cond.merge(live, true); sim.live = live; sim.reset()
+	var sim := Power.new(pot, sorts(slots)); sim.other = sorts(other); sim.other_pot = other_pot; sim.grow = grow; sim.regen_mult = regen_mult; sim.tidy = tidy; sim.boost = boost; sim.rng.seed = 1; sim.even = true; sim.cond.merge(live, true); sim.live = live; sim.reset()
 	return sim
 
 var boost := {"dm": 1.0, "crit": 0.0}      # what perks and drinks add to every shot
-func _key() -> int: return hash([pot, slots, other, other_pot, regen_mult, tidy, boost, live, grow])
+func _key() -> int: return hash([pot, sorts(slots), sorts(other), other_pot, regen_mult, tidy, boost, live, grow])
 var _pv := []; var _pv_key := 0
 var _su := {}; var _su_key := 0
 var rounds := 0

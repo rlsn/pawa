@@ -94,7 +94,7 @@ func _run(r: Rect2) -> void:
 		Kit.stats(self, Vector2(q.end.x + 14, y + 43), BuildUi.attrs(pot, p.powers[i].rech) + [["regen", Kit.num(pot.regen), Color.WHITE], ["speed", "×%.2f" % pot.speed, Color.WHITE]], r.size.x - 80, 15); y += 60.0
 		var sl: Array = p.powers[i].slots
 		for k in sl.size():
-			var t := Rect2(r.position.x + (k % per) * g, y + int(k / float(per)) * g, u, u); var o: bool = sl[k] != "" and t.has_point(mouse); Kit.tile(self, t, sl[k], 1.0 if o else 0.0); var word: String = p.powers[i].grow.get(sl[k], sl[k]); if sl[k] != "": Kit.grown(self, t, word)
+			var t := Rect2(r.position.x + (k % per) * g, y + int(k / float(per)) * g, u, u); var o: bool = sl[k] != "" and t.has_point(mouse); Kit.tile(self, t, sl[k], 1.0 if o else 0.0); var word: String = p.powers[i].grow.get(Mods.base(sl[k]), Mods.base(sl[k])); if sl[k] != "": Kit.grown(self, t, word)
 			if o: var m := Mods.get_mod(word); tip = {"title": Loc.t(m.name), "icon": sl[k], "col": Mods.RARITY_COLOR[m.rar], "tags": [[Loc.t(Mods.RARITY_NAME[m.rar]), Mods.RARITY_COLOR[m.rar]], [Loc.t(Mods.TYPE_NAME[m.type]), Mods.TYPE_COLOR[m.type]]], "text": Loc.t(m.desc) + ("\n" + Loc.f("Built in: {0}", [", ".join(m.own_ids.map(func(z): return Loc.t(Mods.get_mod(z).name)))]) if m.get("own_ids", []) else ""), "at": t}
 		y += rows.call(maxi(sl.size(), 1), g) * g + 14.0
 	if p.powers.is_empty(): Kit.text(self, Vector2(r.position.x, y + 20), Loc.t("Nothing to see yet."), 16, Kit.DIM, "bold"); y += 34.0

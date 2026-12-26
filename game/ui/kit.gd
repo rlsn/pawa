@@ -238,9 +238,14 @@ static func tile(c: CanvasItem, r: Rect2, id: String, hot := 0.0, dim := 1.0) ->
 	if id == "":
 		box(c, r, q(Color(1, 1, 1, 0.05 + 0.14 * hot)), q(Color(1, 1, 1, 0.14 + 0.6 * hot)), 2, rad); return
 	var m := Mods.get_mod(id); var tc: Color = Mods.TYPE_COLOR[m.type]; var rc: Color = Mods.RARITY_COLOR[m.rar]
-	r = r.grow(hot * 3.0)
+	r = r.grow(hot * 3.0); if Mods.spent(id): dim *= 0.45
 	box(c, r, q(Color(tc.darkened(0.66).lerp(tc.darkened(0.4), hot), dim)), q(Color(rc.lerp(Color.WHITE, hot), dim)), 2 if m.rar < 2 else 3, rad)
-	c.draw_texture_rect(Icons.tex(id), r.grow(-r.size.x * 0.14), false, Color(1, 1, 1, dim))
+	c.draw_texture_rect(Icons.tex(id), r.grow(-r.size.x * 0.14), false, Color(1, 1, 1, dim)); charges(c, r, id, dim)
+
+static func charges(c: CanvasItem, r: Rect2, id: String, dim := 1.0) -> void:
+	## In the corner of a module that can be used up: how many times it is still good for.
+	var k := Mods.left(id); if k < 0: return
+	var s := clampi(roundi(r.size.x * 0.36), 13, 20); text(c, r.end + Vector2(1, 1), str(k), s, Color(RED if k == 0 else Color.WHITE, 1.0 if k == 0 else dim), "num", 2, 0.0, 5)
 
 static func skull(c: CanvasItem, p: Vector2, k := 1.0, col := Color.WHITE) -> void:
 	c.draw_circle(p + Vector2(0, -1.5) * k, 6.2 * k, col, true, -1, true); c.draw_rect(Rect2(p + Vector2(-3.4, 2) * k, Vector2(6.8, 5) * k), col)
