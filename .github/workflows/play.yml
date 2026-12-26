@@ -34,5 +34,5 @@ jobs:
           node tools/play.js --play=bot museum guide looks maps practice wxrules ascend lobby newgame starters melee realmsigs mapzoom ways fog answers waves travel endless onelife permadeath lastwords crawl seals lift sites rules upstairs frames crowd drones shelf vending updraft tricks packs acts0 acts1 acts2 acts3 acts4 acts5 acts6
       - name: Play together
         run: |
-          timeout 400 node tools/test_net.js "$GODOT"
+          timeout 600 node tools/test_net.js "$GODOT"
           node tools/play.js --play=bot --time=120 rhost+rjoin bosshost+bossjoin shophost+shopjoin roomhost+roomjoin wxhost+wxjoin worldhost+worldjoin deephost+deepjoin lifthost+liftjoin wavehost+wavejoin boardhost+boardjoin backhost+backjoin naphost+napjoin fallhost+falljoin

@@ -64,14 +64,14 @@ func _ground(id: String, known: bool, stay := false) -> String:
 		while true:
 			g = WorldGen.new(Worlds.map_of(id)); g.tick = func(f: float): ui.loading.goal = f * 0.7; await get_tree().process_frame
 			if await g.land() or known: break
-			id = Worlds.on_map(Worlds.map_of(id) + 1, OS.get_entropy(4))
+			id = Worlds.on_map(Worlds.map_of(id) + 1, id.substr(9, 8).hex_decode())      # everybody who begins with the same id ends up with the same one
 		made = await g.finish()
 	await _rebuild(made); _busy = false; if not stay: ui.wait_for(false)
 	return id
 
 var _shaders := {}                # a shader that nobody uses is forgotten, and compiling it again for the next world took a browser 18 seconds
 func _rebuild(made: WorldData) -> void:
-	## Takes the world down and puts another one in its place. Only from the title.
+	## Takes the world down and puts another one in its place. Only while nobody is playing in it.
 	var away := [Combat.I, Enemies.I, Weather.I, Game.drops, Fx.I]; for n in away: n.process_mode = Node.PROCESS_MODE_DISABLED
 	get_viewport().disable_3d = true      # half a world looks different, and would have its own shaders compiled behind the loading screen
 	for f in ResourceLoader.list_directory("res://shaders/"): if f.ends_with(".gdshader") and ResourceLoader.has_cached("res://shaders/" + f): _shaders[f] = load("res://shaders/" + f)
@@ -126,13 +126,18 @@ func _end() -> void:
 	var p := Game.player; Game.playing = false; Game.player = null; Game.end_session(); p.queue_free()
 	Combat.I.clear(); Game.drops.clear(); Enemies.I.clear(); _dummies()
 
-func renew(id: String) -> void:
-	## A new run in the same room: the same people on the same map, and everybody starts from nothing. The host's world follows, as for somebody who joins.
+func renew(id: String, level: int, ask := false) -> void:
+	## A new run in the same room: the same people, and everybody starts from nothing. The host's world follows, as for somebody who joins.
+	## If it is on another map, everybody builds that first, and what the others say meanwhile waits. ask: the host has told us already, but we could not use it yet.
 	var known := [Game.peer_builds, Game.peer_perks, Game.peer_powers, Game.peer_score].map(func(d): return d.duplicate())
 	Game.poi.halt(); Game.save(); ui.over.visible = false; _end()
-	Game.enter_room_world(id); _begin(); Game.enter_room()
+	if Worlds.map_of(id) != Geo.map:
+		Net.held = true; tcam.make_current(); id = await _ground(id, false, true); Net.held = false
+		if not Net.online: Net.leave(); Net.forget(); ui.show_title(); ui.say(Loc.t("Connection lost"), true); return
+	Net.move_on(id, level); Game.enter_room_world(id); _begin(); Game.enter_room()
 	Game.peer_builds = known[0]; Game.peer_perks = known[1]; Game.peer_powers = known[2]; Game.peer_score = known[3]      # nobody says it again just because we begin anew
 	if Net.is_host: for q in Net.peers: Game._send_world(q, true)
+	elif ask: Net.to_host("resync", [])
 	Game.toast(Loc.t("A new run begins"), Kit.MINT, "door", Loc.f("Still room {0}. Everybody starts from nothing.", [Net.room]))
 
 var _st := 0.0

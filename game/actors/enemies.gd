@@ -38,8 +38,8 @@ func _ready() -> void:
 	Net.on("espl", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.explode(a[1], a[2], a[3] * e.dm, a[4], _ctx(e), 14.0, Color("ff5a4a")))
 
 func settle() -> void:
-	## Finds the camps of the map that is there now.
-	camps = []; roamed = []
+	## Finds the camps of the map that is there now, and room for the dummies in its towns.
+	camps = []; roamed = []; stands = Extras.stands(World.I.data)
 	for p in World.I.data.poi:
 		if p.t == "camp": camps.append({"p": p.p, "b": p.b, "id": p.id, "live": false, "left": 0, "until": 0})
 
@@ -51,6 +51,8 @@ const CAMP_R := 75.0            # nobody wanders in this close to a camp
 const WANDER_REST := 600        # seconds before another group turns up where one already did
 const WANDER_R := 70.0
 const WANDERER := -2            # Enemy.camp of a group that belongs to no camp
+const STAND := -10              # and of the training dummies in the first town after Mellow Springs, one less for each one after it
+var stands: Array = []          # where they stand, by town
 var roamed: Array = []          # [place, until] of the latest wandering groups, known to everyone in case the host leaves
 func _free(p: Vector3) -> bool:
 	var now := Time.get_ticks_msec(); roamed = roamed.filter(func(q): return q[1] > now)
@@ -239,7 +241,7 @@ func _physics_process(dt: float) -> void:
 		if Net.online and not Net.peers.is_empty(): Net.send_all("esnap", [_pack()])
 	dir_t -= dt
 	if dir_t <= 0.0 and not paused:
-		dir_t = 1.6; if not Floors.endless(): _director()      # world/waves.gd says who comes there
+		dir_t = 1.6; _stand_in(); if not Floors.endless(): _director()      # world/waves.gd says who comes there
 		if Floors.on("tiles"): _ceiling()
 
 func _pack() -> PackedByteArray:
@@ -326,6 +328,15 @@ func _ceiling() -> void:
 		if e == null or rng.randf() < 0.3: continue
 		var q: Vector3 = p.global_position + p.velocity * Vector3(1, 0, 1) * 1.1; q.y = World.I.height(q.x, q.z, p.global_position.y) + 0.1
 		Net.cast_all("tele", [e.eid, q, 3.4, 1.2, 15.0, 0, "tile"])
+
+func _stand_in() -> void:
+	## Training dummies wait in every town, but only while somebody is there: only so many can be around at a time. Those of the first town never leave, see main.gd.
+	for l in stands.size():
+		if stands[l].is_empty(): continue
+		var near := 9999.0; for p in Game.players(): near = minf(near, p.global_position.distance_to(stands[l][1]))
+		var here := units.filter(func(e): return e.camp == STAND - l)
+		if near > 175.0: for e in here: despawn(e)
+		elif near < 130.0 and here.is_empty(): for q in stands[l]: spawn("dummy", q, 0.0, -1, [""], STAND - l)
 
 func _director() -> void:
 	var pl := Game.players()

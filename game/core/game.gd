@@ -69,7 +69,7 @@ var grow := {}                 # and that as one word, for the powers
 var ideas := 0                 # mergers you may still make yourself, see build_in
 var top := 0                   # the highest wave you have been in here
 var owed := 0                  # perks you have earned but not chosen yet
-var luck := 0                  # which perks you are offered, see tickets. Everybody has their own in every world
+var luck := 0                  # what you are offered after a boss, see tickets. Everybody has their own in every world
 var hearts := 0.0              # what they gave you, counted in hearts of 25 HP
 var pockets := 0              # how often you bought more places for the bag
 var stations := {}
@@ -681,7 +681,7 @@ func fall(w: int, r) -> void:
 
 # ------------------------------------------------------------------ and on to the next
 ## A room outlives its runs. Whoever has seen enough of the end wants to go back to it, and when all do, or BACK seconds after the first one,
-## the host begins a new world there: another id on the same map, with the same people, at the same level.
+## the host begins a new world there, with the same people, at the same level. A room on a random map gets another one each time.
 const BACK := 10.0
 var ended := false             # the run is over, and we are looking at how it went
 var backs := {}                # peer id -> true: who wants to go on
@@ -692,12 +692,12 @@ func go_back() -> void: if ended and Net.online: Net.cast_all("back", [])
 func _return(dt: float) -> void:
 	if backs.is_empty() or not Net.online: return
 	back_t -= dt
-	if Net.is_host and (back_t <= 0.0 or backs.has(Net.my_id) and Net.peers.keys().all(func(id): return backs.has(id))): Net.cast_all("renew", [Worlds.on_map(Geo.map, OS.get_entropy(4)) if Geo.map else Worlds.new_id(), asc])
+	if Net.is_host and (back_t <= 0.0 or backs.has(Net.my_id) and Net.peers.keys().all(func(id): return backs.has(id))): Net.cast_all("renew", [Worlds.new_id(Geo.map != 0), asc])
 
 static func _next_run(a) -> bool:
-	## [world, level]: something we can go on in without leaving, because it is on this map.
-	return a is Array and a.size() == 2 and a[0] is String and a[0].length() in range(8, 25) and a[0].is_valid_filename() and Worlds.map_of(a[0]) == Geo.map and a[1] is int and a[1] >= 0 and a[1] <= Asc.TOP
-func _renew(a: Array) -> void: Net.move_on(a[0], a[1]); ui.on_renew.call(a[0])
+	## [world, level]: something we can go on in without leaving. A room stays with the classic map, or with random ones.
+	return a is Array and a.size() == 2 and a[0] is String and a[0].length() in range(8, 25) and a[0].is_valid_filename() and (Worlds.map_of(a[0]) == 0) == (Geo.map == 0) and a[1] is int and a[1] >= 0 and a[1] <= Asc.TOP
+func _renew(a: Array, ask := false) -> void: backs.clear(); ui.on_renew.call(a[0], a[1], ask)
 
 func toggle_lives() -> void:
 	## -immortal: the run does not end any more. It is no run for the Pawaboard from then on, not even after turning it off again.
@@ -898,10 +898,9 @@ func jot(what: String, a := []) -> void:
 	diary.append([int(stats.time), Floors.wave, what] + a); if diary.size() > DIARY: diary.pop_front()
 func tickets() -> Array:
 	## What the next choice is between. In the endless waves it is the same again after a reload, as long as you carry the same.
-	## Which perks come up is every player's own luck, or everybody at the same boss would be offered the same ones.
+	## Everybody has their own luck with it, or players who are equally far would be offered the same.
 	var l := perks_left()
-	var rng := RandomNumberGenerator.new(); rng.seed = hash([world, Floors.n, owed, perks.size(), own.values().reduce(func(n, q): return n + q.size(), 0), powers.map(func(p): return p.pot.get("up", 0) + p.pot.get("knows", 0)), ideas]); l.sort()
-	var own_rng := RandomNumberGenerator.new(); own_rng.seed = hash([rng.seed, luck]); Floors._mix(own_rng, l)
+	var rng := RandomNumberGenerator.new(); rng.seed = hash([world, Floors.n, owed, perks.size(), own.values().reduce(func(n, q): return n + q.size(), 0), powers.map(func(p): return p.pot.get("up", 0) + p.pot.get("knows", 0)), ideas, luck]); l.sort()
 	return Floors.tickets(rng, powers, grow, l, owed in deals, inv.keys().filter(func(k): return inv[k] > 0 and fits_in(k)), perks.size())
 
 func choose_perk(k: String) -> void:
@@ -999,7 +998,10 @@ func _on_look(f: int, a: Array) -> void:
 var _greeted := ""              # the room whose welcome we have already read
 func _hear_world(f: int, a: Array) -> void:
 	if f == Net.my_id or not _sane(a) or not (f == _host or not Net.is_host and f == Net.host_id and a[0].has("ids")): return
-	var r = a[0].get("room"); if playing and not Net.is_host and _next_run(r) and r[0] != room_run: _renew(r)      # they went on to another run while our line was dead, or before the server knew
+	var r = a[0].get("room")
+	if playing and not Net.is_host and _next_run(r) and r[0] != room_run:      # they went on to another run while our line was dead, or before the server knew
+		if Worlds.map_of(r[0]) != Geo.map: _renew(r, true); return      # nothing of this fits the map we are on. We ask again once we have theirs
+		_renew(r)
 	_host = -1; _wait = false; adrift = false; _on_world(f, a)
 
 static func _sane(a: Array) -> bool:
