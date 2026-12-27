@@ -1300,24 +1300,24 @@ func _a_runway() -> float:      # it burns on both sides of you, then closer, an
 	Net.cast_all("toastx", ["Your runway is getting shorter"])
 	for w in 2: _then(3.0 * w, func():
 		var d := _way(); var s := d.cross(Vector3.UP); var c: Vector3 = target.global_position - d * 26.0
-		for i in 2 + _many(2): for q in [-1.0, 1.0]: _line(_gnd(c + s * q * (6.4 + i * 4.0)), d, 52.0, 2.0, 1.1, 20.0, 1)
-		for q in [-1.0, 1.0]: sched(0.8, func(): _line(_gnd(c + s * q * 3.6), d, 52.0, 1.7, 1.0, 20.0, 1))
-		sched(1.7, func(): _line(_gnd(c), d, 52.0, 2.4, 1.0, 22.0, 1); _sheet(d, 21, 2.0, 15.0, _doors(21))))
+		for i in 2 + _many(2): for q in [-1.0, 1.0]: _line(_gnd(c + s * q * (6.4 + i * 4.0)), d, 52.0, 2.0, 1.1, 16.0, 1)
+		for q in [-1.0, 1.0]: sched(0.8, func(): _line(_gnd(c + s * q * 3.6), d, 52.0, 1.7, 1.0, 16.0, 1))
+		sched(1.7, func(): _line(_gnd(c), d, 52.0, 2.4, 1.0, 18.0, 1); _sheet(d, 21, 2.0, 15.0, _doors(21))))
 	_beat(0.55, SPELL, func(i): _wheel(20, 8.5, i * 0.24)); return SPELL + 0.4
 func _a_margin() -> float:      # a circle of fire closes in on where you stood. Step out over what has burnt already
 	Net.cast_all("toastx", ["Margin call"])
 	for w in 2: _then(3.0 * w, func():
-		var c: Vector3 = target.global_position; for i in 3: var r := (3 - i) * 5.8; var m := int(TAU * r / 6.0); sched(0.55 * i, func(): for k in m: _tele(_gnd(c + _dir(k * TAU / m) * r), 3.2, 1.0, 18.0, 1))
+		var c: Vector3 = target.global_position; for i in 3: var r := (3 - i) * 5.8; var m := int(TAU * r / 6.0); sched(0.55 * i, func(): for k in m: _tele(_gnd(c + _dir(k * TAU / m) * r), 3.2, 1.0, 15.0, 1))
 		sched(1.65, func(): _bomb(_gnd(c), 4.4, 1.2, 26)))
 	_beat(0.6, SPELL, func(i): _wheel(30, 8.0, i * 0.17, {"arc": TAU * 0.9})); return SPELL
 func _a_flames() -> float:      # one long breath from side to side. Go with it, or over it
 	_act("roar"); var way := _side(); _beat(0.085, SPELL, func(i): _volley(5, 0.4, 16.0, {"u": _flat(position).rotated(Vector3.UP, way * 1.25 * sin(i * 0.075)), "size": 0.72, "life": 3.2})); _beat(0.8, SPELL, func(i): _wheel(24, 7.5, i * 0.3, {"c": 1})); return SPELL
 func _a_spend() -> float:       # the floor goes, piece by piece, and stays gone for a while
-	_beat(0.5, SPELL - 1.0, func(i): var q := _place(i * 2 + int(i % 3 > 0), 2.0, 16.0); _bomb(q, 3.0, 1.0, 14); sched(1.0, func(): _zone("fire", q, 3.0, 3.0, 3.0))); _beat(0.9, SPELL, func(i): _volley(7 + i % 2, 0.9, 12.0)); return SPELL
+	_beat(0.5, SPELL - 1.0, func(i): var q := _place(int(i % 5 > 0), 5.5, 17.0); _bomb(q, 3.0, 1.0, 12); sched(1.0, func(): _zone("fire", q, 3.0, 3.0, 3.0))); _beat(1.5, SPELL, func(i): _volley(6 + i % 2, 1.0, 12.0)); _beat(1.0, SPELL, func(i): _wheel(18, 7.5, i * 0.3)); return SPELL
 func _a_vent() -> float:
 	_beat(0.5, SPELL - 1.0, func(_i): _cast(["m_fire", "s2", "spit", "nade"], center() + Vector3.UP * 4.0, _aim(target, center()) + Vector3(randf_range(-0.6, 0.6), 1.0, randf_range(-0.6, 0.6)))); _beat(0.26, SPELL, func(i): _shower(17, 17.0, 9.5, Vector3(cos(i * 0.4) * 0.4, -1.0, 0.0))); _beat(0.9, SPELL, func(i): _wheel(24, 8.0, i * 0.3)); return SPELL
 func _a_meteors() -> float:     # cleared for landing, all of them
-	_beat(0.27, SPELL - 1.0, func(i): _bomb(_place(i, 4.0, 22.0), 5.4 if i % 5 == 0 else 3.3, 1.15, 20 if i % 5 == 0 else 8)); _beat(0.8, SPELL, func(i): _wheel(24, 8.0, i * 0.3)); return SPELL
+	_beat(0.27, SPELL - 1.0, func(i): _bomb(_place(int(i % 4 > 0), 6.0, 22.0), 5.4 if i % 5 == 0 else 3.3, 1.15, 18 if i % 5 == 0 else 8)); _beat(0.9, SPELL, func(i): _wheel(24, 8.0, i * 0.3)); return SPELL
 func _a_burnout() -> float:     # starts slowly. Does not stay slow
 	var way := _side(); _beat(0.13, SPELL, func(i): _wheel(7, 4.0, way * i * 0.19, {"a": 5.0, "life": 4.8})); _beat(0.65, SPELL, func(i): _volley(6 + i % 2, 0.8, 12.0)); return SPELL
 func _a_chart() -> float:       # it only goes down, step by step. Go with it

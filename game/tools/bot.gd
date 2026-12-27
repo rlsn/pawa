@@ -2403,7 +2403,7 @@ func s_liftjoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; Game.owed = 0; for q in Geo.ARENAS: Game.bosses_down[q.boss] = true
-	Game.take_lift(); await wait(0.3); check("the host presses the button, nobody else", not Floors.endless()); var keep := Game.modules_owned(); check("both arrive", await _until(func(): return Floors.endless()) and Game.asc == 10 and Floors.wave == Game.lift_to() and Waves.I.resting()); check("with everything, and nothing for nothing", Game.modules_owned() == keep and Game.owed == 0)
+	Game.take_lift(); await wait(0.3); check("the host presses the button, nobody else", not Floors.endless()); var keep := Game.modules_owned(); check("both arrive", await _until(func(): return Floors.endless() and Waves.I.resting()) and Game.asc == 10 and Floors.wave == Game.lift_to()); check("with everything, and nothing for nothing", Game.modules_owned() == keep and Game.owed == 0)
 	await wait(1.0); Waves.I.ready(); check("off they go", await _until(func(): return Waves.I.s.ph == "fight")); check("the same monsters come here", await _until(func(): return Waves.I.alive() > 0) and Waves.I.remaining() > 3); await wait(1.5); get_parent().to_title(); await wait(0.5)
 
 func s_wavehost() -> void:
