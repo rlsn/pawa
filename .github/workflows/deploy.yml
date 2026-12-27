@@ -1,7 +1,10 @@
-# Puts a published release on pawa.dev. The build workflow starts it after each release. Start it by hand to roll back to an older one.
+# Puts a published release on pawa.dev. The release workflow ends with it. Start it by hand only to roll back to an older one.
 # Needs two secrets in the "production" environment: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID.
 name: deploy
 on:
+  workflow_call:
+    inputs:
+      version: { required: true, type: string }
   workflow_dispatch:
     inputs:
       version: { description: "Release to put live, such as 0.1.0", required: true }
@@ -27,6 +30,10 @@ jobs:
           echo "$VERSION" | grep -qxE '[0-9]+\.[0-9]+\.[0-9]+'
           gh release download "v$VERSION" --pattern "pawa-web-$VERSION.zip" --output web.zip
           mkdir -p build/web && unzip -q web.zip -d build/web
+      - uses: actions/cache/restore@v4      # kept by build.yml. Without it prepare.mjs compresses the engine itself
+        with:
+          path: .engine
+          key: engine-${{ hashFiles('build/web/index.wasm', 'cloudflare/prepare.mjs') }}
       - name: Deploy
         working-directory: cloudflare
         env:
@@ -34,7 +41,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           [ -n "$CLOUDFLARE_API_TOKEN" ] || { echo "::error::Add the Cloudflare secrets to the production environment"; exit 1; }
-          node prepare.mjs ../build/web && npx --yes wrangler@4.61.1 deploy
+          WASM_BR=../.engine/index.wasm.br node prepare.mjs ../build/web && npx --yes wrangler@4.61.1 deploy
       - name: Check it is live
         run: curl -fsS --retry 8 --retry-delay 5 --retry-all-errors -o /dev/null https://pawa.dev/ && node cloudflare/test.js rooms.pawa.dev
       - name: Tell search engines

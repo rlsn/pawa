@@ -79,6 +79,15 @@ func _stands(d: WorldData) -> void:
 				for j in range(0, p.size(), 6): if Vector2(p[j] - q.x, p[j + 2] - q.z).length() < PropLib.INFO[k].r * p[j + 4] + 0.6: bad.append([t.n, k])
 			for p in d.poi: if p.p.distance_to(q) < 4.0: bad.append([t.n, p.t])
 	check("training dummies in every town %s" % [bad if bad else ""], bad.is_empty())
+	bad = []; var toys := Extras.toys(d)
+	for i in toys.size():
+		var t: Dictionary = toys[i].town
+		for k in ["ball", "bench", "bell"]:
+			var q: Vector3 = toys[i][k]; if Vector2(q.x, q.z).distance_to(t.p) > t.r: bad.append([t.n, k, "out of town"])
+			for s in l[i]: if s.distance_to(q) < 5.0: bad.append([t.n, k, "dummy"])
+			for o in range(0, b.size(), 7):
+				var v := Transform3D(Basis(Vector3.UP, b[o + 6]), Vector3(b[o], b[o + 1], b[o + 2])).affine_inverse() * (q + Vector3.UP); if absf(v.x) < b[o + 3] * 0.5 + 1.0 and absf(v.y) < b[o + 4] * 0.5 and absf(v.z) < b[o + 5] * 0.5 + 1.0: bad.append([t.n, k, "wall"])
+	check("a ball, a bell and a bench in every town %s" % [bad if bad else ""], bad.is_empty() and toys.size() == Geo.TOWNS.size())
 
 func _clear_roads(g: WorldGen) -> void:
 	## Nothing tall and solid on a road, away from the city and the edge of an arena, and no mountain either.

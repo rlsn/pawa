@@ -44,7 +44,7 @@ The code is `game/core/count.gd`, the first script in `game/web/shell.html`, and
 
 ## Controls
 
-WASD, Space (double jump), Shift (dash, hold to sprint; keep sprinting to build speed), left/right click (two powers), E build, F interact, 1-4 drinks, M map, Tab menu, Enter chat and commands.
+WASD, Space (double jump), Shift (dash, hold to sprint; keep sprinting to build speed), left/right click (two powers), E build, F interact, 1-4 drinks, M map, P save the team photo, B dance or taunt (hold for the wheel), Tab menu, Enter chat and commands.
 
 Commands are typed like chat and only you see the answer: `-fps` shows or hides the frame rate, `-ping` measures the delay to the room server. Three are cheats: with `-immortal` a run has unlimited lives, with `-fly` you can jump in the air as often as you like, and `-coin 500` gives everybody 500 coins, or any other number. They work for everybody in the room, only the host can use them, and such a run never goes on the Pawaboard, not even after turning them off again. In the practice room `-fly` is free.
 
@@ -55,6 +55,8 @@ Commands are typed like chat and only you see the answer: `-fps` shows or hides 
 Every room is in that list, locked ones too, so **anybody can see the name of your room and your player name**. The password itself is never shown, and the invite link you copy from the pause menu already contains it. The room server offers the same list as JSON at `/rooms`.
 
 Name cards show each friend's health, kills, deaths and coins. Click one while the build page is open to see their powers, and hover over a module to read what it does.
+
+Absurd feats, such as being knocked out by the same boss ten times, unlock hats and dances. They are listed under "Your look", belong to you rather than to a world, and do not count in the practice room or after a cheat (`game/core/feats.gd`).
 
 ## How building works
 
@@ -84,17 +86,23 @@ Every monster pays at least one coin. Modules are rare: the chance climbs with e
 
 In co-op, items are shared: everyone sees the same pile and the first to touch something gets it. A kill, a boss or a chest holds the same for any number of players. Coins and perks are each player's own. Eight perks only mean something with a teammate and are only offered while there is one (`game/actors/team.gd`). Every world is its own run: everyone starts from nothing in a new one. Worlds save themselves in the browser of everybody who plays in them, up to three each, and any save goes on alone or as a room. The world's id travels through the room server, so your things wait for you whoever opens it again. Hearts, the only lasting way to more max HP besides perks, come from shops and chests.
 
-There is **one life**, at every difficulty. Whoever goes down stays down until a friend helps. When everybody is down, the run is over and its save is gone (`Game.last_stand`). A room stays open after that: go back to it, and a new run begins with the same people and at the same level (`Game.go_back`). A room on a random map gets another one each time.
+There is **one life**, at every difficulty. Whoever goes down stays down until a friend helps. When everybody is down, the run is over and its save is gone (`Game.last_stand`). First everybody gets a silly prize for what they did too much of (`game/core/awards.gd`). A room stays open after that: go back to it, and a new run begins with the same people and at the same level (`Game.go_back`). A room on a random map gets another one each time.
 
-Each of the eleven bosses owns a **signature module** that never appears anywhere else. It drops 5% of the time, and there is one of each in a world, for whoever picks it up; coins come every time, and two modules and a potential each have a 30% chance. A boss can be beaten once in a world, and those who fight it get 25 max HP and one perk each, out of three. Other choices cost 50 coins, and 50 more each time you ask in a run (`Game.reroll`). If somebody survives, you can try again. In the endless waves bosses come back. No two bosses share an attack (`Boss.ACTS`), and the deeper one lives, the more there is in each. A boss also has three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). The one it is casting is shown under its health bar.
+Each of the eleven bosses owns a **signature module** that never appears anywhere else. It drops 5% of the time, and there is one of each in a world, for whoever picks it up; coins come every time, and two modules and a potential each have a 30% chance. A boss can be beaten once in a world, and those who fight it get 25 max HP and one perk each, out of three. Other choices cost 50 coins, and 50 more each time you ask in a run (`Game.reroll`). If somebody survives, you can try again. In the endless waves bosses come back. Every boss has eight attacks, three to begin with and five others once it is angry. No two bosses share one (`Boss.ACTS`), and the deeper one lives, the denser they are and the sooner the next one comes. A boss also has three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). The one it is casting is shown under its health bar.
 
 ## The world
 
-Eleven regions, each one level harder than the last, with a town, camps, a shop and a boss. Every town has training dummies, which are there while somebody is (`Extras.stands`). They are laid out so that everything up to any given level hangs together on foot: nobody has to cross level 5 to get from 1 to 2. `tools/test_world.gd` walks the map to check this. A new world gets a random map unless you choose the classic one: the nine regions between the first town and the city trade places and levels, on new land (`game/world/world_gen.gd`). Shops, chests and monsters scale with the level (`game/world/geo.gd`).
+Eleven regions, each one level harder than the last, with a town, camps, a shop and a boss. Every town has training dummies, which are there while somebody is (`Extras.stands`), and a football, a bell and a bench for those who wait (`game/world/toys.gd`). They are laid out so that everything up to any given level hangs together on foot: nobody has to cross level 5 to get from 1 to 2. `tools/test_world.gd` walks the map to check this. A new world gets a random map unless you choose the classic one: the nine regions between the first town and the city trade places and levels, on new land (`game/world/world_gen.gd`). Shops, chests and monsters scale with the level (`game/world/geo.gd`).
 
-Damage counts on the bosses before a region being beaten, and on the 25 max HP that each of them gives (`Floors.bite`, `Floors.blow`). Whoever walks past them is hit far harder than somebody who is ready, and for everybody else each region is one even step above the last. But that is not what makes a deep region hard. The level is a budget from which every monster builds its power around an attack of its own kind (`game/actors/forge.gd`), so it does not matter which region a random map puts there. Health is exponential, 65% more with every level (`Floors.ramp`), and from the fourth region on monsters learn tricks: patterns of slow, weak shots with a way through, marks on the ground, sidesteps (`game/actors/tricks.gd`). A limit on hostile shots in the air (`Combat.FOES`) keeps room for yours.
+Damage counts on the bosses before a region being beaten, and on the 25 max HP that each of them gives (`Floors.bite`, `Floors.blow`). Whoever walks past them is hit far harder than somebody who is ready, and for everybody else each region is one even step above the last. But that is not what makes a deep region hard. The level is a budget from which every monster builds its power around an attack of its own kind (`game/actors/forge.gd`), so it does not matter which region a random map puts there. Health is exponential, 65% more with every level (`Floors.ramp`), and from the second region on every kind of monster has a signature: a pattern of slow, weak shots with a way through that nobody else has (`game/actors/signs.gd`), and later a few habits on top, like sidesteps (`game/actors/tricks.gd`). How dense the patterns are and how often they come goes by the level too (`Tricks.heat`). They are drawn and judged by an engine of their own (`game/combat/barrage.gd`), and a limit on all other hostile shots (`Combat.FOES`) keeps room for yours.
+
+Elites come in three tiers with two, three and four powers (`EnemyDB.TIER`), and camps in four, from an ordinary pack to one with an elite of the third tier (`Enemies.crew`).
 
 Every region has its own **weather**, and it keeps changing. Rain, thunderstorms, fog, gales and heat waves can turn up almost anywhere; each region also has one kind that happens nowhere else, and not all of those are natural. Weather works on everybody: a thunderstorm strengthens shock for you and for the monsters, and its lightning does not care whom it hits. There are perks and modules to be safe from it, or to use it (`game/world/weather.gd`).
+
+## The silly rule of the day
+
+Every day has one rule that is only there to be funny, the same for everybody (`game/core/daily.gd`): big heads, moon gravity, monsters that hop, or all of them called Kevin. The day begins at midnight UTC, and twelve rules take turns in an order that everybody works out alike. They change how things look, sound and move, never health or damage. A world gets its rule when it is opened, in a room it is the host's, and the settings can turn it off. To try one: `./gd.sh -- --daily=heads`.
 
 ## Ascension
 
@@ -141,6 +149,7 @@ The 30 best runs of Ascension 10, for everybody to see: open it from the title. 
 | `game/core/power.gd` | The casting engine |
 | `game/core/net.gd` | The connection to a room |
 | `game/core/asc.gd` | Ascension rules |
+| `game/core/daily.gd` | The silly rule of the day |
 | `game/core/floors.gd`, `game/world/waves.gd` | The endless waves: how they grow, and how they are played |
 | `game/core/board.gd`, `game/ui/board_ui.gd` | The Pawaboard: sending runs, and its page |
 | `game/combat/` | Projectiles, elements, explosions, effects |
@@ -197,10 +206,12 @@ After editing the map baker: `./gd.sh --headless -s tools/bake_world.gd`. After 
 
 ## Releasing
 
-Merging a pull request into `main` is a release. GitHub Actions runs the quick tests, builds it, tags it, publishes the zip and deploys that to Cloudflare from `cloudflare/`. Nobody has to push a tag. The long playtests run beside it in the `play` workflow and hold nothing up, so look there when one turns red.
+`main` is where changes wait. Merging a pull request into it runs the tests and builds the game, but publishes nothing; the build of every run can be downloaded from its page to try it.
 
-- **Small steps** happen by themselves: after 0.5.0 comes 0.5.1, and the notes list the pull requests. The number in `game/project.godot` stays as it is. A merge that only touches tests or texts such as this one releases nothing.
-- **Big steps** are made by hand: set `config/version` in `game/project.godot` to a number above the latest release, such as `0.6.0`, and describe it under the same number in `CHANGELOG.md`.
+To release, start the `release` workflow by hand on `main`: Actions > release > Run workflow, or `gh workflow run release.yml`. That one run tests and builds `main`, tags it, publishes the zip and deploys it to Cloudflare from `cloudflare/`. It does not wait for the long playtests in the `play` workflow, so look there first.
+
+- **The number** is the top entry of `CHANGELOG.md` or `config/version` in `game/project.godot`, whichever is higher. When neither is above the latest release, the last number goes up by one: after 0.5.0 comes 0.5.1. When nothing has changed for players, the run stops.
+- **The notes** are all entries of `CHANGELOG.md` that are newer than the latest release, or a list of the pull requests when there are none.
 
 Co-op rooms run on a small Linux server prepared by `rooms/setup.sh`, which picks up new releases on its own within about ten minutes, once nobody is playing; `/health` on that server shows the version it runs. The Worker can also host rooms in Durable Objects; one line in `cloudflare/prepare.mjs` chooses. To roll back, run the `deploy` workflow with an older version.
 

@@ -42,8 +42,17 @@ for n in ("BOSS_NAME", "BOSS_SUB"): [add(x, "boss") for x in re.findall(r'": ' +
 for x in re.findall(r'"n": ' + STR, read("actors/enemy_db.gd")): add(x, "monster")
 for f, n in (("enemy_db", "NOTES"), ("enemy_db", "HABIT"), ("boss_db", "NOTES")):
     for x in re.findall(r'": ' + STR, re.search(n + r" := \{(.*?)\n\}", read(f"actors/{f}.gd"), re.S)[1]): add(x, "museum")
+emo = read("actors/emote.gd")
+for x in re.findall(r'\["\w+", ' + STR + r"\]", re.search(r"const LIST := (.*)", emo)[1]) + re.findall(STR, re.search(r"const SAY := \{(.*?)\}", emo, re.S)[1]) + re.findall(r'": ' + STR, re.search(r"const ANSWER := \{(.*?)\}", emo, re.S)[1]): add(x, "emote")
+fe = re.search(r"const LIST := \[(.*?)\]\]\]", read("core/feats.gd"), re.S)[1]
+for q in re.findall(r'\["\w+", ' + STR + ", " + STR + r", \d+", fe): add(q[0], "feat"); add(q[1], "feat")
+day = read("core/daily.gd")
+for x in sum(map(list, re.findall(r'": \[' + STR + ", " + STR, day)), []) + re.findall(STR, " ".join(re.findall(r"const (?:SORRY|BYE) := (.*)", day))): add(x, "daily")
 for x in re.findall(r'"sign": ' + STR, read("world/extras.gd")): add(x, "sign")
 for x in re.findall(r'": \[' + STR, re.search(r"const KINDS := (.*)", read("ui/map_ui.gd"))[1]): add(x, "map")
+prizes = read("core/awards.gd")
+for m in re.finditer(r'": \[' + STR + ", " + STR + r', "\w+", [\d.]+', prizes): add(m[1], "prize"); add(m[2], "prize")
+for x in re.findall(STR, re.search(r"const PLAIN := (.*)", prizes)[1])[:2]: add(x, "prize")
 mus = read("ui/museum_ui.gd")
 for x in re.findall(r'\["\w+", ' + STR + r"\]", re.search(r"TABS := (.*)", mus)[1]) + ["World bosses"]: add(x, "museum")
 for x in re.findall(STR, re.search(r"Loc\.t\((\[.*?\])\[m\.type\]", mus)[1]): add(x, "museum")

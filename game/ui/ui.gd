@@ -2,7 +2,8 @@ class_name Ui
 extends CanvasLayer
 ## Screen flow: loading, title, HUD, editor, map, pause, perks, victory. Owns mouse capture and language.
 
-var hud: Hud; var build: BuildUi; var map: MapUi; var menu: MenuUi; var over: OverUi; var loading: LoadUi; var museum: MuseumUi; var chat: ChatUi; var looks: LookUi; var ride: RideUi; var board: BoardUi
+var hud: Hud; var build: BuildUi; var map: MapUi; var menu: MenuUi; var over: OverUi; var loading: LoadUi; var museum: MuseumUi; var chat: ChatUi; var looks: LookUi; var ride: RideUi; var board: BoardUi; var wheel: EmoteUi
+var album: AlbumUi
 var allow_pointer_capture := true  # scripted previews opt out before entering play
 var want_lock := false; var lock_t := 0.0
 var on_start: Callable            # (mode, code)
@@ -23,12 +24,12 @@ func _ready() -> void:
 	layer = 5; Game.ui = self; process_mode = Node.PROCESS_MODE_ALWAYS
 	if Game.settings.lang == "": Game.settings.lang = Loc.detect()
 	Loc.set_lang(Game.settings.lang); _tell_page()
-	hud = Hud.new(); add_child(hud); chat = ChatUi.new(); add_child(chat); build = BuildUi.new(); add_child(build); map = MapUi.new(); add_child(map)
-	menu = MenuUi.new(); menu.ui = self; add_child(menu); over = OverUi.new(); over.done = _done; add_child(over); museum = MuseumUi.new(); add_child(museum); looks = LookUi.new(); add_child(looks); ride = RideUi.new(); add_child(ride); add_child(Board.new()); board = BoardUi.new(); add_child(board); loading = LoadUi.new(); add_child(loading)
+	hud = Hud.new(); add_child(hud); add_child(Photo.new()); album = AlbumUi.new(); wheel = EmoteUi.new(); add_child(wheel); chat = ChatUi.new(); add_child(chat); build = BuildUi.new(); add_child(build); map = MapUi.new(); add_child(map)
+	menu = MenuUi.new(); menu.ui = self; add_child(menu); over = OverUi.new(); over.done = _done; add_child(over); museum = MuseumUi.new(); add_child(museum); looks = LookUi.new(); add_child(looks); ride = RideUi.new(); add_child(ride); add_child(Board.new()); board = BoardUi.new(); add_child(board); add_child(album); loading = LoadUi.new(); add_child(loading)
 	if OS.has_feature("web") and bool(JavaScriptBridge.eval("!!window.pawaBoot", true)): loading.visible = false      # the page shows its own bar until loaded()
 	pointer = Control.new(); pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE; pointer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); pointer.draw.connect(_draw_pointer); add_child(pointer)
 	get_window().size_changed.connect(rescale); rescale()
-	Game.perk_offer.connect(show_perks); Game.victory.connect(show_victory)
+	Game.victory.connect(show_victory)
 	Net.lost.connect(func(r):
 		if r.begins_with("Room does not exist"): _spend_invite()
 		if Game.playing: Game.toast(Loc.t(r) + "  " + Loc.t("The world continues solo."), Kit.RED, "", Loc.f("Trying to get back into room {0}", [Net.last.room]) if Net.retrying() else "")
@@ -117,7 +118,7 @@ func go(mode: String, code: String) -> void:
 	Game.settings.name = n; say(Loc.t("Connecting...") if mode in ["host", "join"] else "")
 	_lock(); full(); Sfx.start_music(); on_start.call(mode, code.strip_edges())
 
-func enter_play() -> void: menu.close(); museum.close(); board.close(); looks.close(); loading.visible = false; close_all()
+func enter_play() -> void: menu.close(); museum.close(); board.close(); looks.close(); album.close(); loading.visible = false; close_all()
 
 ## What Low, Medium and High stand for. Game.settings.video keeps only what the player has set differently.
 const VIDEO := [{"res": 0.67, "aa": 0, "shade": 0, "glow": 0, "far": 0}, {"res": 0.85, "aa": 0, "shade": 1, "glow": 1, "far": 1}, {"res": 1.0, "aa": 1, "shade": 2, "glow": 1, "far": 2}]
@@ -149,6 +150,13 @@ func practice(what: String, id: String, pot := {}) -> void:
 	if what == "perk": open_build(); build.filter = BuildUi.PERKS
 
 func open_look() -> void: var from := menu.mode; menu.visible = false; looks.open(from)
+func open_album() -> void:
+	## From a menu, or straight out of the game.
+	var from := menu.mode if menu.visible else ""; if from == "": close_all(false); Game.ui_open = true; _hold(pointer.size * Vector2(0.5, 0.92))
+	menu.visible = false; album.open(from)
+func close_album() -> void:
+	album.close(); if album.back != "": menu.open(album.back)
+	else: close_all()
 func close_look() -> void: looks.close(); menu.open(looks.back)
 func open_board(id := "") -> void: menu.close(); board.open(id)
 func close_board() -> void:
@@ -177,7 +185,7 @@ func _hold(start: Vector2) -> void:
 	want_lock = true; at = start; var e := InputEventMouseMotion.new(); _to_panel(e)
 
 func _panel() -> Control:
-	for p in [board, ride, over, looks, build, map, menu]: if p.visible: return p
+	for p in [board, ride, over, album, looks, build, map, menu]: if p.visible: return p
 	return null
 
 func _to_panel(e: InputEventMouse) -> void:
@@ -210,7 +218,7 @@ func set_full(on: bool) -> void: Game.settings.full = on; full(true); Game.save(
 func in_title() -> bool: return menu.visible and menu.mode == "title"
 
 func close_all(relock := true) -> void:
-	build.close(); map.close(); looks.close(); ride.close()
+	build.close(); map.close(); looks.close(); ride.close(); album.close()
 	if menu.mode == "pause":
 		_noticed_exit()
 		if relock and menu.visible: full()       # Esc leaves full screen in most browsers, so resuming goes back
@@ -231,6 +239,7 @@ func _input(e: InputEvent) -> void:
 		if e is InputEventKey and e.pressed and e.physical_keycode in [KEY_ESCAPE, KEY_TAB]: chat.close(); get_viewport().set_input_as_handled()
 		return
 	if ride.visible: return
+	if wheel.eats(e): get_viewport().set_input_as_handled(); return
 	if e is InputEventKey and e.pressed and not e.echo:
 		var a := "" if get_viewport().gui_get_focus_owner() is LineEdit or menu.listen != "" else Game.act_of(e)
 		match a:
@@ -243,7 +252,9 @@ func _input(e: InputEvent) -> void:
 				else: open_map(false)
 				get_viewport().set_input_as_handled()
 			"perk": if unfold(): get_viewport().set_input_as_handled()
+			"photo": if not Game.ui_open and Photo.I.press(): get_viewport().set_input_as_handled()
 			"ping": if not Game.ui_open: Game.signal_team(); get_viewport().set_input_as_handled()
+			"emote": if not Game.ui_open: wheel.open(e.physical_keycode); get_viewport().set_input_as_handled()
 			"":
 				if e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]:
 					if not Game.ui_open: chat.open(); get_viewport().set_input_as_handled()
@@ -251,6 +262,7 @@ func _input(e: InputEvent) -> void:
 					if build.visible and not build.drag.is_empty(): build.drag = {}
 					elif build.visible and build.seek.on: build.seek.leave()
 					elif looks.visible: close_look()
+					elif album.visible: close_album()
 					elif Game.ui_open: close_all()
 					else: open_pause(e.physical_keycode == KEY_TAB)
 					get_viewport().set_input_as_handled()
@@ -275,24 +287,25 @@ func _process(dt: float) -> void:
 		else: open_pause()
 
 # ------------------------------------------------------------------ overlays
-func _done() -> void: over.visible = false; close_all(); Game.offer(0.4)
+func _done() -> void: over.visible = false; back()
+
+var _from := ""                # where the tickets were opened: "build", "calm" when that came from the pause menu, or in the middle of the game
+func back() -> bool:
+	## From the tickets to where they were opened. True if that is the build page: the cursor is on the button again when there is more to choose.
+	var page := _from != "" and not Game.player.down; var calm := _from == "calm"; _from = ""
+	if not page: close_all(); return false
+	open_build(calm); if Game.choices() > 0: _hold(build.choose_box().get_center())
+	return true
 
 func show_perks(ch: Array) -> void:
-	## Alone the game waits, so they open at once. In a room it goes on: they come folded away, and you open them when it suits you.
-	if not Game.playing or over.visible and over.kind == "fallen": return
-	if Net.online: over.keep(ch); Sfx.play("pickup_rare", -3.0)
-	else: _open_perks(ch, true)
-
-func _open_perks(ch: Array, safely: bool) -> void:
-	close_all(false); Game.ui_open = true; over.perks(ch, safely); _hold(over.aside())
-	if safely: Game.player.iframe = 1.0
+	_from = "" if not build.visible else ("calm" if build.calm else "build")
+	close_all(false); Game.ui_open = true; over.perks(ch); _hold(over.aside())
 
 func unfold() -> bool:
-	## Opens the tickets that were folded away. What you built in the meantime can have made one of them useless: then they are dealt again.
-	var l := over.waiting(); if l.is_empty() or over.visible or Game.player.down or (Game.ui_open and not build.visible and not map.visible): return false
-	if Game.stale(l): l = Game.tickets()
-	if l.is_empty(): over.kept = []; return false
-	_open_perks(l, over.safe); return true
+	## Opens the tickets of your next choice, from the button on the build page or with the key. They never open by themselves.
+	if Game.choices() <= 0 or over.visible or Game.player.down or (Game.ui_open and not build.visible and not map.visible): return false
+	var l := Game.deal(over.waiting()); if l.is_empty(): over.kept = []; return false
+	show_perks(l); return true
 
 func show_lift() -> void:
 	if not Game.lift_open() or over.visible: return

@@ -29,7 +29,7 @@ func _ready() -> void:
 		if AudioServer.get_bus_index(b) < 0: AudioServer.add_bus(); AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
 	if not OS.has_feature("web"):            # browsers play samples directly, without bus effects
 		var lim := AudioEffectHardLimiter.new(); lim.ceiling_db = -0.5; AudioServer.add_bus_effect(0, lim)
-	for f in ["thunder", "swing", "thwack", "thud", "crunch", "smack", "smash", "slice", "burst", "clang", "shoot", "heavy", "fire", "ice", "zap", "laser", "magic", "boom", "boom_big", "bounce", "splash", "break", "hit", "crit", "kill", "die", "hurt", "down", "jump", "land", "step", "dash", "blink", "pad", "coin", "pickup", "pickup_rare", "buy", "deny", "drink", "chest", "gacha", "fizzle", "ecast", "wind", "ring", "roar", "horn", "victory", "ui", "slot", "train", "doors", "chime", "graze", "lady_shot", "lady_spell", "lady_wipe", "lady_bell", "lady_bloom", "lady_rise", "lady_page", "lady_think", "lady_voice"]:
+	for f in ["bell", "thunder", "swing", "thwack", "thud", "crunch", "smack", "smash", "slice", "burst", "clang", "shoot", "heavy", "fire", "ice", "zap", "laser", "magic", "boom", "boom_big", "bounce", "splash", "break", "hit", "crit", "kill", "die", "hurt", "down", "jump", "land", "step", "dash", "blink", "pad", "coin", "pickup", "pickup_rare", "buy", "deny", "drink", "chest", "gacha", "fizzle", "ecast", "wind", "ring", "roar", "horn", "victory", "ui", "slot", "train", "doors", "chime", "graze", "lady_shot", "lady_spell", "lady_wipe", "lady_bell", "lady_bloom", "lady_rise", "lady_page", "lady_think", "lady_voice"]:
 		lib[f] = load("res://audio/%s.wav" % f)
 	for i in 14: var p := AudioStreamPlayer.new(); p.bus = "Sfx"; flat.append(_voice(p))
 	for i in 20: space.append(_voice(_placed("Sfx")))
@@ -71,7 +71,7 @@ func at(n: String, pos: Vector3, db := 0.0, pitch := 1.0) -> void:
 	if d > 140.0: return
 	db -= d * 0.16 + (6.0 if d > 40.0 else 0.0)
 	if not _fresh(n if not n in DANGER else "%s %s" % [n, (pos / 8.0).round()], db): return      # a warning from over there is not this one
-	pitch *= randf_range(0.95, 1.05)
+	pitch *= randf_range(0.95, 1.05) * (Daily.pitch() if not n in DANGER else 1.0)
 	if n in DANGER and _start(alarm, n, db, pitch, pos): return
 	_start(space, n, db, pitch, pos)
 

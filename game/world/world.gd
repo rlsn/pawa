@@ -795,7 +795,7 @@ func break_prop(cx: int, cz: int, t: String, i: int, by: int) -> void:
 	if _thinned(k,t,i): return
 	var key := _pk(k, t, i)
 	if dead_props.has(key) or not data.props.has(k): return
-	dead_props[key] = true
+	dead_props[key] = true; if by == Net.my_id: Awards.note("prop")
 	var src: PackedFloat32Array = data.props[k][t]
 	var o := i * 6
 	var pos := Vector3(src[o], src[o + 1], src[o + 2])

@@ -1,6 +1,7 @@
 class_name Barrage
 extends MultiMeshInstance3D
-## A bullet hell for one boss (actors/lady.gd), next to Combat and not part of it. Combat steps every shot, so it can have a few hundred. Here a shot is
+## A bullet hell, next to Combat and not part of it. It was made for one boss (actors/lady.gd), and now every boss, every elite and the patterns of all
+## the others use it (Boss._v, Tricks.spray). Combat steps every shot, so it can have a few hundred. Here a shot is
 ## never stepped at all: where it is follows from when it was fired, the shader works that out for the picture, and only volleys that can reach you right
 ## now are looked at. So thousands of them cost about as much as nothing.
 ##   The host sends each volley as a few numbers, everybody unfolds the same one from them, and every player judges what hits them.
@@ -18,6 +19,9 @@ class Volley:
 	var row := Vector3.ZERO        # or all of them go this way
 	var dirs := PackedVector3Array(); var base := PackedVector3Array(); var k := PackedFloat32Array()
 	var k0 := 1.0; var k1 := 1.0; var b0 := 0.0; var b1 := 0.0      # the least and the most of the factors, and of how far ahead a shot starts
+	var own: Node3D; var dm := 1.0; var who := ""; var el := 0; var hers := false      # who fired it, how hard they hit, what to call them if you die of it
+	var slot := 0                  # where its pictures begin
+	var ends := PackedFloat32Array()      # how long each of them flies: walls stop them, and so can you. Empty: all as long as the volley
 	func far(t: float) -> float: return r0 + s * t + 0.5 * a * t * t
 	func spot(i: int, t: float) -> Vector3:
 		var d := dirs[i] if w == 0.0 else dirs[i].rotated(Vector3.UP, w * (1.0 - exp(-0.9 * t)))
@@ -27,6 +31,8 @@ var live: Array[Volley] = []
 var now := 0.0
 var rate := 1.0; var rate_to := 1.0      # how fast time goes for them: 0 and they hang in the air, below that and they fly back to where they came from
 var head := 0
+var until := PackedFloat32Array()      # when each picture is free again
+var gone := 0.0                # and when the last of them is. Nothing is drawn after that
 var mat := ShaderMaterial.new()
 var own: Node3D                # who fires them
 var dm := 1.0
@@ -37,23 +43,31 @@ func _init() -> void:
 	I = self
 	var q := QuadMesh.new(); q.size = Vector2(2, 2); mat.shader = load("res://shaders/barrage.gdshader")
 	multimesh = MultiMesh.new(); multimesh.transform_format = MultiMesh.TRANSFORM_3D; multimesh.use_colors = true; multimesh.use_custom_data = true; multimesh.mesh = q; multimesh.instance_count = CAP
-	material_override = mat; cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; custom_aabb = AABB(Vector3(-400, -100, -400), Vector3(800, 400, 800)); top_level = true
+	material_override = mat; cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; custom_aabb = AABB(Vector3.ONE * -5000, Vector3.ONE * 10000); top_level = true
 	for i in CAP: multimesh.set_instance_transform(i, NONE)
+	until.resize(CAP); visible = false
+
+static func here() -> Barrage:
+	if I == null: Combat.I.add_child(Barrage.new())
+	return I
+static func of(e: Enemy, d: Dictionary) -> void: here().add(d, e)
 
 func _exit_tree() -> void: if I == self: I = null
 
-const TINT := [Color("ff7a2e"), Color("ffc24a"), Color("fff0d2"), Color("ff3d3a"), Color("c04aff"), Color("4ad8ff"), Color("ff6ab0"), Color("7a2cff"), Color("8ae04a"), Color("4a8cff"), Color("bff4ff")]
-## What they look like: a pearl, a petal, a page, a sunburst, a big soft sun.
-enum { PEARL, PETAL, PAGE, STAR, SUN }
-const HIT := [0.52, 0.42, 0.55, 0.50, 0.66]      # how much of the picture hurts
+const TINT := [Color("ff7a2e"), Color("ffc24a"), Color("fff0d2"), Color("ff3d3a"), Color("c04aff"), Color("4ad8ff"), Color("ff6ab0"), Color("7a2cff"), Color("8ae04a"), Color("4a8cff"), Color("bff4ff"), Color("c9d1e0"), Color("b87a45"), Color("3fe0c0"), Color("ff3df2"), Color("d8ff3a")]
+## What they look like: a pearl, a petal, a page, a sunburst, a big soft sun. Those are hers. The others have a tire, a dart, a pixel, a cross, a heart, a
+## scythe, a flame and a house as well, so that you can tell by its shots who is firing.
+enum { PEARL, PETAL, PAGE, STAR, SUN, TIRE, DART, PIXEL, CROSS, HEART, MOON, FLAME, HOUSE }
+const HIT := [0.52, 0.42, 0.55, 0.50, 0.66, 0.50, 0.38, 0.50, 0.46, 0.48, 0.44, 0.42, 0.50]      # how much of the picture hurts
 
-func add(d: Dictionary) -> void:
+func add(d: Dictionary, by: Enemy = null) -> void:
 	## Unfolds a volley. "f" is its form:
 	##   ring    n shots around "u" over an arc, in h storeys. star: that many points, amp: how long they are
 	##   ball    n shots in every direction
 	##   wall    n columns and h storeys side by side, all going to u, without the columns in gaps
 	##   rain    n shots out of the sky over a circle of radius r, leaning to u
 	##   list    from p[i] to q[i]
+	## by: whose it is. Nobody: hers. Hers fly over an empty terrace, everybody else's end at walls and hills.
 	var v := Volley.new(); v.t0 = now + d.get("wait", 0.0); v.at = d.at; v.s = d.get("s", 10.0); v.a = d.get("a", 0.0); v.w = d.get("w", 0.0); v.r0 = d.get("r0", 1.0); v.size = d.get("size", 0.6); v.life = d.get("life", 6.0); v.dmg = d.get("dmg", 12.0)
 	var u: Vector3 = d.get("u", Vector3.FORWARD); var n: int = d.get("n", 24); var h: int = d.get("h", 1); var up: float = d.get("up", 1.5)
 	match d.f:
@@ -76,20 +90,49 @@ func add(d: Dictionary) -> void:
 			v.flat = false; v.row = Vector3.INF
 			for i in d.p.size(): v.dirs.append((d.q[i] as Vector3).normalized()); v.base.append(d.p[i] - v.at); v.k.append(1.0)
 	if v.dirs.is_empty(): return
+	v.hers = by == null; v.own = own if v.hers else by; v.dm = dm if v.hers else by.dm; v.who = Loc.t(Geo.BOSS_NAME.claude) if v.hers else by.title(); v.el = d.get("el", 0)
+	if not v.hers and until[(head + v.dirs.size() - 1) % CAP] > now: return      # full. What cannot be seen must not hurt
 	v.k0 = 1.0 - absf(d.get("amp", 0.0)); v.k1 = 1.0 + absf(d.get("amp", 0.0))
 	if v.row != Vector3.ZERO and v.row.is_finite():
 		v.b0 = 1e9; v.b1 = -1e9; for q in v.base: var x := q.dot(v.row); v.b0 = minf(v.b0, x); v.b1 = maxf(v.b1, x)
-	live.append(v); fired += v.dirs.size()
-	var c: int = d.get("c", 0); var c2: int = d.get("c2", c); var look: int = d.get("look", 0); v.size *= [1.0, 1.15, 1.2, 1.1, 1.0][look]; var hit := v.size * float(HIT[look]); d["hit"] = hit
+	if not v.hers: _walls(v)
+	live.append(v); fired += v.dirs.size(); v.slot = head; visible = true; gone = maxf(gone, v.t0 + v.life)
+	var c: int = d.get("c", 0); var c2: int = d.get("c2", c); var look: int = d.get("look", 0); v.size *= [1.0, 1.15, 1.2, 1.1, 1.0, 1.15, 1.15, 0.95, 1.1, 1.2, 1.3, 1.25, 1.25][look]; var hit := v.size * float(HIT[look]); d["hit"] = hit
 	var soft := Vector4(v.s, v.a, v.r0, 0.0); var nm := v.dirs.size()
 	for i in nm:
-		multimesh.set_instance_transform(head, Transform3D(Basis(v.dirs[i], Vector3(v.t0, v.life, v.w), Vector3(v.size, float(look), float(i % 7))), v.at + v.base[i]))
-		multimesh.set_instance_custom_data(head, Color(soft.x, soft.y, soft.z, v.k[i])); multimesh.set_instance_color(head, TINT[c if i % 2 == 0 else c2]); head = (head + 1) % CAP
+		multimesh.set_instance_transform(head, Transform3D(Basis(v.dirs[i], Vector3(v.t0, v.life if v.ends.is_empty() else v.ends[i], v.w), Vector3(v.size, float(look), float(i % 7))), v.at + v.base[i]))
+		multimesh.set_instance_custom_data(head, Color(soft.x, soft.y, soft.z, v.k[i])); multimesh.set_instance_color(head, TINT[c if i % 2 == 0 else c2]); until[head] = v.t0 + v.life; head = (head + 1) % CAP
 	v.size = hit
+
+func _walls(v: Volley) -> void:
+	## Where does each of them hit something? Looked up once, when it is fired: along the straight ones in one go, along the others in a few steps.
+	var k := 1 if v.w == 0.0 and v.a == 0.0 else 4; v.ends.resize(v.dirs.size()); v.ends.fill(v.life)
+	for i in v.dirs.size():
+		var a := v.spot(i, 0.0)
+		for s in k:
+			var t := v.life * (s + 1) / k; var b := v.spot(i, t); var h := Combat.I._ray(a, b, 1)
+			if not h.is_empty(): v.ends[i] = maxf(v.life * (s + a.distance_to(h.position) / maxf(a.distance_to(b), 0.01)) / k, 0.05); break
+			a = b
+
+func _stop(v: Volley, i: int) -> void:
+	## This one is over, a fifth of a second from now for the eye and at once for everybody else.
+	if v.ends.is_empty(): v.ends.resize(v.dirs.size()); v.ends.fill(v.life)
+	var t := maxf(now - v.t0, 0.0); v.ends[i] = minf(v.ends[i], t); var s := (v.slot + i) % CAP; var x := multimesh.get_instance_transform(s); x.basis.y.y = minf(x.basis.y.y, t + 0.2) if now >= v.t0 else 0.0; multimesh.set_instance_transform(s, x); until[s] = minf(until[s], now + 0.2)
+func leave(e: Node3D) -> void:
+	## Whoever falls takes everything they fired along.
+	for v in live.duplicate(): if v.own == e and not v.hers: for i in v.dirs.size(): _stop(v, i)
+	live = live.filter(func(v): return v.own != e or v.hers)
+func bat(from: Vector3, dir: Vector3, r: float, cone: float) -> Array:
+	## Whatever is in this arc is gone: [where it was, who fired it]. Hers cannot be batted away.
+	var out := []
+	for v in live:
+		var t := now - v.t0; if v.hers or t < 0.0 or t > v.life: continue
+		for i in v.dirs.size(): if v.ends[i] > t: var p := v.spot(i, t); if Melee._within(p, v.size, from, dir, r, cone): _stop(v, i); out.append([p, v.own])
+	return out
 
 func wipe() -> void:
 	## Everything in the air bursts into petals and is gone.
-	mat.set_shader_parameter("wiped", now); live.clear(); for i in CAP: if multimesh.get_instance_transform(i).basis.y.x > now: multimesh.set_instance_transform(i, NONE)      # and what was still to come never does
+	mat.set_shader_parameter("wiped", now); gone = now + 0.8; live.clear(); until.fill(0.0); for i in CAP: if multimesh.get_instance_transform(i).basis.y.x > now: multimesh.set_instance_transform(i, NONE)      # and what was still to come never does
 func count() -> int: return live.reduce(func(n, v): return n + v.dirs.size(), 0)
 
 func _process(dt: float) -> void:
@@ -98,6 +141,7 @@ func _process(dt: float) -> void:
 	while i < live.size():
 		if now > live[i].t0 + live[i].life: live[i] = live[-1]; live.pop_back()
 		else: i += 1
+	if live.is_empty() and now > gone: visible = false
 	var pl: Player = Game.player
 	if pl == null or pl.down or not Game.playing or live.is_empty(): return
 	if not pl.can_be_hit() or _safe(pl.center()): return
@@ -114,7 +158,7 @@ func judge(pl: Player) -> void:
 	if hit[0] > 0.0:
 		if graze_t <= 0.0: graze_t = 0.09; grazed += 1; Fx.sparks(c.lerp(hit[2], 0.6), Color("ffd890"), 2, 5.0); Sfx.play("graze", -17.0, randf_range(0.95, 1.12))
 		return
-	var o: Vector3 = c - hit[2]; o.y = 0.0; pl.hurt(hit[1].dmg * dm, 0, o.normalized() * 3.0, own if is_instance_valid(own) else null, false, "", ["hit", Loc.t(Geo.BOSS_NAME.claude)])
+	var o: Vector3 = c - hit[2]; o.y = 0.0; var v: Volley = hit[1]; pl.hurt(v.dmg * v.dm, v.el, o.normalized() * 3.0, v.own if is_instance_valid(v.own) else null, false, "", ["hit", v.who])
 
 func touch(c: Vector3, t: float) -> Array:
 	## The shot closest to this place at that time, as [how far from hurting, its volley, where it is], or nothing when none is near.
@@ -128,6 +172,7 @@ func touch(c: Vector3, t: float) -> Array:
 		elif v.row.is_finite():
 			var d := (c - v.at).dot(v.row) - r; if d < v.b0 - reach - 1.0 or d > v.b1 + reach + 1.0: continue
 		for i in v.dirs.size():
+			if not v.ends.is_empty() and age > v.ends[i]: continue
 			var p := v.spot(i, age); if absf(p.x - c.x) > reach or absf(p.z - c.z) > reach: continue
 			var g := gap(c - p) - v.size - BODY
 			if g < best: best = g; out = [g, v, p]

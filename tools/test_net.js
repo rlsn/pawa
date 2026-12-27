@@ -71,7 +71,7 @@ const scenes = {
   },
   async revive() {
     check('B goes down', await B.do('fall', 0)); const [a, b] = await Promise.all([A.do('help', 1.4), B.do('lie')]);
-    check('the helper sees it: kneeling, progress, back up with a hop', a[0] > 0.9 && a[1] > 0.8 && a[2], a); check('one bar is enough, however long the key is held', a[3] === 1, a[3]); check('and so does the one who is down', b[0] > 0.9 && b[1] > 0.8 && b[2] && b[3], b); check('who holds still for it', b[4] < 0.5, b[4]); console.log('  helper', a, 'helped', b);
+    check('the helper sees it: dancing, progress, back up with a hop', a[0] > 0.9 && a[1] > 0.8 && a[2], a); check('one bar is enough, however long the key is held', a[3] === 1, a[3]); check('and so does the one who is down', b[0] > 0.9 && b[1] > 0.8 && b[2] && b[3], b); check('who holds still for it', b[4] < 0.5, b[4]); console.log('  helper', a, 'helped', b);
   },
   async cut_guest() {
     const n = (await A.do('see')).ids.length; cut(B);
@@ -126,12 +126,30 @@ const scenes = {
     check('each has one choice of three', a[0].length === 3 && b[0].length === 3 && a[1] === 1 && b[1] === 1, [a, b]); check('with the same behind them', same(a[3], b[3]) && same(a[2], b[2]), [a, b]);
     check('and yet each is offered other perks', !same([...a[0]].sort(), [...b[0]].sort()), [a[0], b[0]]);
     const [other3, paid, next] = await A.do('reroll'), kept = await B.do('offered'); check('A pays 50 coins for three others', paid === 50 && next === 100 && other3.length === 3 && !other3.some(k => a[0].includes(k)), [a[0], other3, paid, next]); check('B keeps theirs', same(kept, b), [b, kept]);
-    const got = await A.do('choose', 0), still = await B.do('offered'); check('A takes one', same(got, [0, [other3[0]]]), got); check('which changes nothing for B', same(still, b), [b, still]);
-    const other = await B.do('choose', 1); check('who takes another', same(other, [0, [b[0][1]]]), other);
+    const plain = l => l.findIndex(k => k !== 'mystery' && k !== 'second');      // those two give more than themselves: other perks, another choice
+    const i = plain(other3), j = plain(b[0]), got = await A.do('choose', i), still = await B.do('offered'); check('A takes one', same(got, [0, [other3[i]]]), got); check('which changes nothing for B', same(still, b), [b, still]);
+    const other = await B.do('choose', j); check('who takes another', same(other, [0, [b[0][j]]]), other);
     await A.do('rich'); await B.do('rich'); await A.do('boss', 'oldgrowth'); await agree('at the next one with the same build', (a, b) => a.boss.id && a.boss.id === b.boss.id); await B.do('near_boss'); await A.do('beat');
     const [c, d] = await Promise.all([A.do('offered'), B.do('offered')]), more = l => l.filter(k => k.includes(':') || k === 'idea').sort(); console.log('  offered', c[0].join(' '), '|', d[0].join(' '));
     check('mergers and potentials are offered to both', more(c[0]).length > 0 && more(d[0]).length > 0 && same(c[3], d[3]), [c, d]); check('and are their own as well', !same(more(c[0]), more(d[0])), [c[0], d[0]]);
-    await Promise.all([A.do('choose', 0), B.do('choose', 0)]);
+    await Promise.all([A.do('choose', plain(c[0])), B.do('choose', plain(d[0]))]);
+  },
+  async quitters() {
+    // Still in that room. Whoever is down and quits comes back down, in the same place, until a friend helps.
+    const room = (await A.do('see')).room; check('B goes down', await B.do('fall', 0)); const was = await B.do('how'); check('and quits', await B.do('quit')); await sleep(500);
+    await B.do('join_map', room); let b = await B.do('how'); check('who quits while down comes back down', b[0] && b[1] === 0, b); check('in the same place', Math.hypot(b[2] - was[2], b[3] - was[3]) < 3, [was, b]); check('and the friend sees it', same((await A.do('how'))[4], [true]));
+    await Promise.all([A.do('help', 1.4), B.do('lie')]); b = await B.do('how'); check('a friend still gets them up', !b[0] && b[1] > 0, b);
+    await B.do('quit'); await B.do('join_map', room); b = await B.do('how'); check('who quits standing comes back standing', !b[0] && b[1] > 0, b);
+    await B.do('drop_dead'); await B.do('quit'); const alone = await B.do('alone'); check('going on alone while down ends the run', same(alone, [true, true, false]), alone);
+    await B.do('join_map', room); b = await B.do('how'); check('and a new one begins on your feet', !b[0] && b[1] > 0, b);
+  },
+  async wave_quitters() {
+    // The same in the endless waves, where the next wave gets you up as well.
+    const room = await A.do('open_waves'); await B.do('join_map', room); check('B goes down in a wave', await B.do('drop_dead')); await B.do('quit'); await B.do('join_map', room);
+    let b = await B.do('how'); check('and is still down after quitting', b[0] && b[1] === 0, b);
+    await B.do('quit'); await A.do('next_wave'); await sleep(500); await B.do('join_map', room); b = await B.do('how'); check('but not once the others are a wave further', !b[0] && b[1] > 0 && b[5] === 2, b);
+    check('B goes down again', await B.do('drop_dead')); await B.do('quit'); const alone = await B.do('alone'); check('going on alone while down ends the run', same(alone, [true, true, false]) || same(alone, [false, true, false]), alone);
+    const [next] = await A.do('open_map'); await B.do('join_map', next);      // where the next ones go on
   },
   async next_run() {
     // Still in that room on a random map. Both go down, and the next run there has another map, the same one for both.
@@ -145,6 +163,16 @@ const scenes = {
   async dummies() {
     const { a } = await see(); const n = await A.do('town', 3); check('dummies wait in the next town', n[0] === 3, n); await B.do('town', 3); await agree('and both see them', ids, 8000);
     const far = await Promise.all([A.do('town', 0), B.do('town', 0)]); check('until everybody has left', far[0][1] === 0, far); await agree('for both', ids, 8000); check('those of the first town are always there', far[0][0] === 3, far);
+  },
+  async toys() {
+    const both = async (what, f, ms = 12000) => { let s; await until(async () => { s = await Promise.all([A.do('toys'), B.do('toys')]); return f(...s); }, ms); check(what, f(...s), s); return s; };
+    const together = (a, b) => !a.awake && !b.awake && a.seq === b.seq && a.own === b.own && a.ball.every((v, i) => Math.abs(v - b.ball[i]) < 0.05), a0 = (await see()).a.me;
+    await A.do('toy', 'go', 0); await B.do('toy', 'go', 1); await A.do('toy', 'kick', 0); await both('a kicked ball ends up in the same place for both', (a, b) => together(a, b) && a.off > 1);
+    await Promise.all([A.do('toy', 'kick', 0), B.do('toy', 'kick', 1)]); await both('also when both kick at once', together);
+    await B.do('toy', 'bell'); await both('both see the bell swing', (a, b) => a.swing > 0.05 && b.swing > 0.05, 3000);
+    await A.do('toy', 'sit', 0); await both('B sees A sit', (a, b) => same(b.sit, [a0]) && b.pose[0] === 1, 4000); await B.do('toy', 'sit', 0); await both('nobody sits on a lap', (a, b) => a.sit.length === 1 && same(a.sit, b.sit), 4000);
+    await A.do('toy', 'sit', 0); await B.do('toy', 'sit', 1); await both('there is room for two', (a, b) => a.sit.length === 2 && same(a.sit, b.sit) && same(a.side, b.side) && a.pose[0] === 1 && b.pose[0] === 1, 4000);
+    await A.do('toy', 'up'); await B.do('toy', 'up'); await both('and both get up', (a, b) => !a.sit.length && !b.sit.length && a.pose[0] === 0, 4000);
   },
   async cut_between() {
     // Comes last. B loses the line while the map of the next run is being built: back to the title for good, and A plays on in the room.
@@ -161,6 +189,6 @@ server.listen(0, async () => {
     for (const [n, f] of Object.entries(scenes)) if (!only || only.split(',').includes(n)) { console.log(n); await f(); }
   } catch (e) { err = e; console.log(String(e.stack || e)); }
   await Promise.all([A.stop(), B.stop()].map(p => p.catch(() => {})));
-  for (const p of [A, B]) { const bad = tally(errors(p.log)); check(p.name + ' ran and left without an error', bad.length === 0 && p.p.exitCode === 0, [p.p.exitCode, ...bad.slice(0, 12)]); }
+  for (const p of [A, B]) { const bad = tally(errors(p.log)); check(p.name + ' ran and left without an error', bad.length === 0 && p.p.exitCode === 0, [p.p.exitCode, ...bad.slice(0, 12)]); if (bad.length) console.log(p.log.split(/\r?\n/).flatMap((l, i, all) => /SCRIPT ERROR|USER ERROR/.test(l) ? all.slice(i, i + 8) : []).slice(0, 40).join('\n')); }      // where it happened
   console.log(`net tests ${fails || err ? 'FAILED' : 'passed'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`); process.exit(fails || err ? 1 : 0);
 });

@@ -34,21 +34,20 @@ static func card(k: String) -> Array:
 	return [Loc.t(Game.PERKS[k][0]), Loc.t(Game.PERKS[k][1])]
 static func _perk_icon(k: String) -> String: return PERK_ICON.get(k, "k_" + k)
 
-func perks(c: Array, safely := true) -> void: kind = "perks"; choices = c; chosen = ""; out = 0.0; dealt = 0.0; safe = safely; kept = []; show_up()
-## Tickets can wait: folded away they are a card on the HUD, and you play on. While they are open nothing can hurt you, but only until you fold
-## them away the first time, or they would be a shield to carry around.
+func perks(c: Array) -> void: kind = "perks"; choices = c; chosen = ""; out = 0.0; dealt = 0.0; kept = []; show_up()
+## Choices wait on the build page until you want them, and tickets you have seen can be put back there. In a room they do not protect you
+## while they are open: you open them yourself, and a stack of them would be a shield to carry around.
 var kept: Array = []           # the tickets that are folded away
 var kept_in := -1              # the run they belong to, see Game.session
-var safe := true               # nothing can hurt you while these are open
-func waiting() -> Array: return kept if kept_in == Game.session and Game.owed > 0 and not Game.practice else []
-func shields() -> bool: return visible and kind == "perks" and safe
-func keep(c: Array, safely := true) -> void: kept = c; kept_in = Game.session; safe = safely
+func waiting() -> Array: return kept if kept_in == Game.session and Game.choices() > 0 else []
+func keep(c: Array) -> void: kept = c; kept_in = Game.session
 func _fold() -> void:
-	if kind == "perks" and chosen == "": keep(choices, false); visible = false; Sfx.play("ui", -8.0); Game.ui.close_all()
+	if kind != "perks" or chosen != "": return
+	keep(choices); visible = false; if not Game.ui.back(): Sfx.play("ui", -8.0)
 var dealt := 0.0               # the age at which these tickets came
-func victory() -> void: kind = "victory"; show_up()
+func victory() -> void: kind = "victory"; _prizes(); show_up()
 func lift() -> void: kind = "lift"; show_up()
-func fallen(w: int) -> void: kind = "fallen"; fell_at = w; fell_by = Game.player.last_words() if Game.player and Game.player.down else ""; fell_map = Worlds.map_of(Game.world) != 0; show_up()
+func fallen(w: int) -> void: kind = "fallen"; fell_at = w; fell_by = Game.player.last_words() if Game.player and Game.player.down else ""; fell_map = Worlds.map_of(Game.world) != 0; _prizes(); show_up()
 var fell_at := 0               # the wave, 0 on the map
 var fell_by := ""              # what brought you down, in words
 var fell_map := false          # was it a random one
@@ -77,6 +76,9 @@ func _fold_button(S: Vector2) -> void:
 	Kit.box(self, r, Color(1, 1, 1, (0.12 + 0.16 * h) * a), Color(1, 1, 1, (0.35 + 0.65 * h) * a), 2, 12); Kit.key(self, Vector2(r.position.x + 13, y + 1), kn, a, 15); Kit.text(self, Vector2(r.position.x + kw + 21, y + 7), t, 19, Color(1, 1, 1, a), "bold")
 
 func _unhandled_key_input(e: InputEvent) -> void:
+	if visible and gala and e.pressed and e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+		if not e.echo and age > 1.2: _go_on()
+		get_viewport().set_input_as_handled(); return
 	## The number keys also drink potions, so here they only point at a ticket. A permanent choice takes Enter or a click.
 	if visible and kind == "perks" and e.pressed:
 		if not e.echo and (Game.act_of(e) == "perk" or e.physical_keycode in [KEY_ESCAPE, KEY_TAB]): get_viewport().set_input_as_handled(); _fold(); return
@@ -88,14 +90,15 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 func _draw() -> void:
 	hots.clear(); var S := size; var e := rise(0.0, 3.0); draw_rect(Rect2(Vector2.ZERO, S), Color(Kit.INK, 0.84 * e))
-	if kind == "perks": _perks(S)
+	if gala and kind in ["fallen", "victory"]: _gala(S)
+	elif kind == "perks": _perks(S)
 	elif kind == "lift": _lift(S)
 	elif kind == "fallen": _fallen(S)
 	else: _victory(S)
 
 func _calm() -> String:
 	if not Net.online: return Loc.t("Yours for good. Take your time.")      # the game waits
-	return Loc.t("Yours for good. Nothing can hurt you until you choose or put it off.") if safe else Loc.t("Yours for good. Careful, you can be hurt while you choose.")
+	return Loc.t("Yours for good. Careful, you can be hurt while you choose.")
 
 func _perks(S: Vector2) -> void:
 	if Game.player.down and chosen == "": _fold(); return      # whoever is down has to see what is going on
@@ -204,3 +207,65 @@ func _to_board(id: String) -> void:
 
 func _again() -> void:
 	var lv := Game.asc; var u: Ui = Game.ui; u.on_quit.call(); Game.new_game(lv, Worlds.new_id(fell_map)); u.go("solo", "")
+
+# ------------------------------------------------------------------ the prize-giving
+## Before the numbers, whether the run was lost or won: one silly prize for everybody who is there, see Awards. One click is enough to get past it.
+const TURN := 0.65             # seconds from one card to the next
+var gala := false              # it is on, and what kind says comes after it
+var cast: Array = []           # who gets what, once every sheet is in
+var cast_at := 0.0
+var turned := 0                # how many cards lie open
+var stand: SubViewport; var rigs: Array = []      # everybody on one stage, side by side. Each card shows its part of it
+func _prizes() -> void: gala = Awards.on; cast = []; turned = 0; _strike()
+func _go_on() -> void: gala = false; _strike(); Sfx.play("ui", -8.0); show_up()
+func _strike() -> void:
+	for r in rigs: r.queue_free()
+	rigs = []; if stand: stand.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+func _process(d: float) -> void:
+	super(d)
+	if rigs.is_empty(): return
+	if not visible or not gala: _strike(); return
+	for i in rigs.size(): rigs[i].helping = i < turned and cast[i].k != ""; rigs[i].animate(d, 0.0)      # helping looks like dancing
+
+const TALL := 2.5              # metres that fit into a card
+func _line_up(cell: Vector2) -> void:
+	if stand == null: stand = MuseumUi.room(self, Vector2i(64, 64))
+	var k := get_window().content_scale_factor * minf(get_window().size.x / 1536.0, get_window().size.y / 864.0); stand.size = Vector2i((Vector2(cell.x * cast.size(), cell.y) * k).clamp(Vector2(64, 64), Vector2(2048, 1024)))
+	var c: Camera3D = stand.get_node("cam"); c.projection = Camera3D.PROJECTION_ORTHOGONAL; c.size = TALL; c.position = Vector3(0, 1.08, 12.0)
+	for i in cast.size():
+		var r := Look.hero(cast[i].color, cast[i].look); stand.get_node("hall").add_child(r); r.position.x = (i - (cast.size() - 1) * 0.5) * TALL * cell.x / cell.y; r.rotation.y = PI - 0.3; r.dance = i % Rig.DANCES; r.animate(0.0, 0.0); rigs.append(r)
+	stand.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+
+func _gala(S: Vector2) -> void:
+	if cast.is_empty() and age > 0.8 and Awards.ready():
+		cast = Awards.winners(); cast_at = age; if cast.is_empty(): gala = false; show_up(); return
+	var c := S * 0.5; var e := rise(0.0, 2.5); var n := cast.size()
+	Kit.text(self, Vector2(c.x, 84 - (1.0 - e) * 30.0), Loc.t("Prize-giving"), 58, Color(Kit.SUN, e), "head", 1, S.x - 80, 10)
+	Kit.text(self, Vector2(c.x, 118), Loc.t("The jury has seen everything."), 19, Color(1, 1, 1, e), "bold", 1, S.x - 80, 5)
+	if n > 0:
+		var gap := 20.0; var w := minf(262.0, (S.x - 60.0) / n - gap); var h := minf(440.0, S.y - 250.0); var ph := h * 0.58; var cy := 142.0 + (S.y - 142.0 - 104.0) * 0.5
+		if rigs.is_empty(): _line_up(Vector2(w, ph))
+		for i in n: _prize(i, Vector2(c.x + (i - (n - 1) * 0.5) * (w + gap), cy), Vector2(w, h), ph)
+		var t := age - cast_at - n * TURN - 0.3
+		if t > 0.0: for i in 70: var u := t - (i % 7) * 0.12; if u > 0.0 and u < 6.0: draw_set_transform(Vector2(fposmod(i * 0.618034, 1.0) * S.x + sin(u * 2.0 + i) * 24.0, -20.0 + u * (130.0 + i % 5 * 34.0)), u * (2.0 + i % 3), Vector2(1.0, cos(u * 5.0 + i))); draw_rect(Rect2(-6, -4, 12, 8), Color(Kit.LINES[i % 5], clampf(6.0 - u, 0.0, 1.0)))
+		draw_set_transform(Vector2.ZERO)
+	if age > 0.8: big("on", Rect2(c.x - 130, S.y - 88, 260, 54), Loc.t("See the results"), _go_on)
+	if Net.online and Game.ended and not Game.backs.is_empty(): Kit.text(self, Vector2(c.x, S.y - 12), Loc.f("Everybody goes back to the room in {0} s", [maxi(ceili(Game.back_t), 0)]), 16, Kit.SUN, "bold", 1, S.x - 80, 4)
+
+func _prize(i: int, at: Vector2, z: Vector2, ph: float) -> void:
+	## One card. It lies face down until it is its turn.
+	var p: Dictionary = cast[i]; var u := (age - cast_at - 0.15 - i * TURN) / 0.36; var open := u > 0.5; var col: Color = Game.HERO_COLORS[posmod(p.color, Game.HERO_COLORS.size())]
+	if open and turned <= i: turned = i + 1; Sfx.play("pickup_rare", -2.0 if p.me else -6.0, 1.0 + i * 0.06)
+	var come := 1.0 - pow(1.0 - clampf((age - cast_at + 0.1 - i * 0.05) * 4.0, 0.0, 1.0), 3.0); var pop := exp(-maxf(u - 1.0, 0.0) * 5.0) * 0.06 if u > 1.0 else 0.0
+	draw_set_transform(at + Vector2(0, (1.0 - come) * size.y), (i - (cast.size() - 1) * 0.5) * 0.02, Vector2(maxf(absf(cos(clampf(u, 0.0, 1.0) * PI)), 0.02), 1.0) * (1.0 + pop))
+	var r := Rect2(-z * 0.5, z); var tear := ph + 6.0; Kit.ticket(self, Rect2(r.position + Vector2(7, 9), z), Color(0, 0, 0, 0.45), tear)
+	if not open: Kit.ticket(self, r, Kit.VIO.darkened(0.35), tear); Kit.text(self, Vector2(0, 40), "?", 120, Color(1, 1, 1, 0.5), "head", 1); return
+	Kit.ticket(self, r, Color("f7f5ff"), tear); draw_rect(Rect2(r.position, Vector2(z.x, ph)), col.darkened(0.45)); draw_circle(Vector2(0, r.position.y + ph * 0.52), minf(z.x, ph) * 0.44, col.darkened(0.15), true, -1, true)
+	if i < rigs.size(): var px := Vector2(stand.size) / Vector2(cast.size(), 1); draw_texture_rect_region(stand.get_texture(), Rect2(r.position, Vector2(z.x, ph)), Rect2(Vector2(px.x * i, 0), px))
+	var b := Vector2(r.end.x - 34, r.position.y + ph - 4); draw_circle(b, 29, Kit.SUN, true, -1, true); draw_circle(b, 25, Kit.INK, true, -1, true); draw_texture_rect(Icons.tex(Awards.icon(p)), Rect2(b - Vector2(17, 17), Vector2(34, 34)), false)
+	var y := r.position.y + ph; var iw := z.x - 28.0; Kit.text(self, Vector2(r.position.x + 14, y + 27), p.name, 18, Color(Kit.INK, 0.65), "bold", 0, z.x - 84.0)
+	var room := z.y - ph - 44.0; var t := Awards.title(p); var why := Awards.reason(p); var a := 29; var q := 19; if Kit.width(why, 16, "bold") <= iw: while Kit.width(why, q, "bold") > iw: q -= 1      # one line if it fits
+	while a > 15 and (Kit.wrap_h(t, iw, a, "head") + Kit.wrap_h(why, iw, q, "bold") + 14.0 > room or Array(t.split(" ")).any(func(s): return Kit.width(s, a, "head") > iw)): a -= 1; q = maxi(q - (a % 2), 13)
+	y += 44.0 + a; y += Kit.wrap(self, Vector2(0, y), t, iw, a, Kit.INK, "head", 1); Kit.wrap(self, Vector2(0, y - a + q + 10.0), why, iw, q, Color(Kit.INK, 0.8), "bold", 1)
+	if p.me: draw_rect(r.grow(5), Kit.SUN, false, 5.0)

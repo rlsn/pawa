@@ -115,7 +115,7 @@ func _draw() -> void:
 		var k: String = Game.DRINK_KEYS[i]; var dr := Hud.drink_rect(S, i); if dr.end.x > D.position.x: break
 		if not Hud.has_drink(k): continue
 		areas.append([dr, "drink", k]); if _hot(dr) and drag.is_empty(): tip = {"drink": k, "r": dr}
-	_friends(D.position.x); _me((e - 1.0) * 320.0); _own_perks((e - 1.0) * 320.0)
+	_friends(D.position.x); _me((e - 1.0) * 320.0); _choices((e - 1.0) * 320.0); _own_perks((e - 1.0) * 320.0)
 	if not calm and open_t < 7.0 and not tip.has("drink") and not Game.tut.has("equip"):      # until you have fitted something
 		var a := smoothstep(0.1, 0.4, open_t) * smoothstep(7.0, 6.0, open_t); var hx := D.position.x - 24.0; var hy := S.y - (72.0 if hx > 900.0 else 190.0)      # beside the health bar when there is room
 		Kit.keys(self, Vector2(hx, hy), [[Game.key_name("fwd"), Game.key_name("left"), Game.key_name("back"), Game.key_name("right"), Loc.t("Move")], ["LMB", Loc.t("Drag the view to look around")]], a, 2, 15)
@@ -494,7 +494,7 @@ func me_box() -> Rect2:
 	return Rect2(36, 40.0 if Game.boss == null else 130.0, Hud.CARD, 50) if visible and not Game.practice else Rect2()
 func own_end() -> float:
 	## Where your friends' cards begin, or 0 when nothing of yours is above them.
-	var r := perks_box(); if r.size.y <= 0.0: r = me_box()
+	var r := perks_box(); if r.size.y <= 0.0: r = _above()
 	return r.end.y + 8.0 if r.size.y > 0.0 else 0.0
 
 func _me(off: float) -> void:
@@ -503,10 +503,22 @@ func _me(off: float) -> void:
 	r.position.x += off; Kit.plate(self, r, Game.HERO_COLORS[Game.color % Game.HERO_COLORS.size()]); areas.append([r, "me", 0])
 	Kit.text(self, r.position + Vector2(24, 21), Game.name_of(Net.my_id), 16, Color.WHITE, "bold", 0, r.size.x - 40); Hud.score(self, r.position + Vector2(22, 27), Game._my_score().slice(0, 2) + [Game.stats.dmg])
 	if _hot(r) and drag.is_empty(): tip = {"attr": Loc.t("Kills, deaths and damage dealt in this run"), "r": Rect2(r.position + Vector2(0, r.size.y + 34), r.size)}
+func choose_box() -> Rect2:
+	## Under your own card, as long as there is something to choose.
+	return Rect2(36, me_box().end.y + 7.0, Hud.CARD, 46) if visible and Game.choices() > 0 else Rect2()
+func _above() -> Rect2: var r := choose_box(); return r if r.size.y > 0.0 else me_box()
+func _choices(off: float) -> void:
+	## Every perk you may still choose lies on this one button. It opens the tickets of one of them.
+	var r := choose_box(); if r.size.y <= 0.0: return
+	r.position.x += off; var n := Game.choices(); var on := _hot(r) and drag.is_empty(); var h := _hv("choose", on)
+	for k in range(mini(n, 3) - 1, 0, -1): Kit.box(self, Rect2(r.position + Vector2(k * 4.0, k * 3.0), r.size), Kit.SUN.darkened(0.2 + 0.2 * k), Kit.INK, 2, 12)      # the ones underneath
+	Kit.box(self, r, Kit.q(Kit.SUN.lerp(Color.WHITE, h * 0.4)), Kit.INK, 2, 12); areas.append([r, "choose", 0]); var kw := Kit.key(self, r.position + Vector2(12, 24), Game.key_name("perk"))
+	var ct := "×%d" % n; var cw := Kit.width(ct, 21, "num") if n > 1 else 0.0; if n > 1: Kit.text(self, Vector2(r.end.x - 14, r.position.y + 31), ct, 21, Kit.INK, "num", 2)
+	Kit.text(self, r.position + Vector2(kw + 24.0, 30), Loc.t("Choose a perk"), 19, Kit.INK, "head", 0, r.size.x - kw - cw - 46.0)
 func perks_box() -> Rect2:
-	## Under your own card, over your friends'.
+	## Under your own card and the button, over your friends'.
 	var n := _mine().size(); if not visible or n == 0: return Rect2()
-	return Rect2(36, me_box().end.y + 7.0, Hud.CARD, 38.0 + mini(ceili(n / float(PERK_ROW)), PERK_ROWS) * 34.0)
+	return Rect2(36, _above().end.y + (13.0 if Game.choices() > 1 else 7.0), Hud.CARD, 38.0 + mini(ceili(n / float(PERK_ROW)), PERK_ROWS) * 34.0)
 
 func _own_perks(off: float) -> void:
 	## Every perk you have, in the order you got them. Point at one for what it does.
@@ -836,7 +848,7 @@ func undo() -> void:
 	Sfx.play("slot", -5.0, 0.75); Game.touch()
 
 # ------------------------------------------------------------------ input
-const NAV := ["slot", "gift", "potslot", "inv", "pot", "more", "filter", "lens", "scrap", "undo", "close", "ground", "drink", "answer", "core", "perk", "mine", "target", "sweep", "pack", "immortal", "why", "whytab", "whypage"]
+const NAV := ["slot", "gift", "potslot", "inv", "pot", "more", "filter", "lens", "scrap", "undo", "close", "ground", "drink", "answer", "core", "perk", "mine", "choose", "target", "sweep", "pack", "immortal", "why", "whytab", "whypage"]
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not visible or not e.pressed or Game.act_of(e) != "": return
@@ -929,7 +941,7 @@ func _down(a: Array) -> void:
 		"pot": drag = {"pot": Game.pots[a[2]], "k": a[2]}
 		"drink": if not Game.practice and Game.drinks[a[2]] > 0: drag = {"drink": a[2]}
 		"head", "potslot": drag = {"card": a[2]}
-		"scrap", "undo", "answer", "more": drag = {"press": a[1], "data": a[2]}
+		"scrap", "undo", "answer", "more", "choose": drag = {"press": a[1], "data": a[2]}
 		"core": drag = {"pot": Mods.pot_base(a[2] / 5, a[2] % 5), "k": -1}
 		"perk": Game.toggle_perk(a[2]); Sfx.play("slot", -6.0, 1.2 if Game.has(a[2]) else 0.8)
 		"target": Game.target(a[2]); Sfx.play("slot", -6.0)
@@ -957,6 +969,7 @@ func _up(a: Array) -> void:
 			"scrap": _scrap_extra()
 			"undo": undo(); return
 			"more": Game.buy_pocket(); return      # undo does not take it back
+			"choose": Game.ui.unfold(); return
 			"answer":
 				if a[2] is int: _answer(a[2])
 				elif str(a[2]) == "ok": guess = {}
@@ -983,7 +996,7 @@ func _up(a: Array) -> void:
 		elif k in BAG:
 			for id in _lift(): Game.add_mod(id, 1, true)
 			Sfx.play("slot", -8.0, 0.8)
-		elif k == "scrap": var ids := _lift(); _scrapped(Loc.t(Mods.get_mod(ids[0]).name) if ids.size() == 1 else Loc.f("{0} modules", [ids.size()]), _worth(ids))
+		elif k == "scrap": var ids := _lift(); _scrapped(Loc.t(Mods.get_mod(ids[0]).name) if ids.size() == 1 else Loc.f("{0} modules", [ids.size()]), _worth(ids), ids)
 	else:
 		match k:
 			"slot": place(drag.id, drag.from, a[2])
@@ -991,7 +1004,7 @@ func _up(a: Array) -> void:
 				var f := _near(_card(a)) if k != "gift" else -1; if f < 0: f = _free(_card(a))
 				if f >= 0: place(drag.id, drag.from, [_card(a), f])
 			_ when k in BAG: if not drag.from.is_empty(): unequip(drag.from)
-			"scrap": if _take(): _scrapped(Loc.t(Mods.get_mod(drag.id).name), int(Game.price(drag.id) * 0.3))
+			"scrap": if _take(): _scrapped(Loc.t(Mods.get_mod(drag.id).name), int(Game.price(drag.id) * 0.3), [drag.id])
 	drag = {}; Game.touch(); _keep(b)
 
 func _let_fall() -> bool:
@@ -1068,7 +1081,9 @@ func _lift() -> Array:
 	p.reset(); return ids
 static func _worth(ids: Array) -> int: return ids.reduce(func(n, id): return n + int(Game.price(id) * 0.3), 0)
 
-func _scrapped(what: String, n: int) -> void: Game.gold += n; Game.toast(Loc.f("Scrapped {0} for {1} coins", [what, Kit.num(n)]), Kit.SUN, "coin"); Sfx.play("coin")
+func _scrapped(what: String, n: int, ids := []) -> void:
+	Game.gold += n; for id in ids: Feats.scrapped(id)
+	Game.toast(Loc.f("Scrapped {0} for {1} coins", [what, Kit.num(n)]), Kit.SUN, "coin"); Sfx.play("coin")
 
 func _take() -> bool:
 	if drag.from.is_empty(): return Game.remove_mod(drag.id)
@@ -1098,7 +1113,7 @@ func _click(i: int) -> void:
 	## A click without dragging. From the bag it goes to power i, the one this button fires. In a power the left button takes it out and the right one hands it to the other power. With Alt it is scrapped.
 	if alt and not Game.practice:
 		if drag.has("pot"): Game.pots.remove_at(drag.k); _scrapped(Loc.pot(drag.pot.name), int(Game.pot_price(drag.pot) * 0.3))
-		elif _take(): _scrapped(Loc.t(Mods.get_mod(drag.id).name), int(Game.price(drag.id) * 0.3))
+		elif _take(): _scrapped(Loc.t(Mods.get_mod(drag.id).name), int(Game.price(drag.id) * 0.3), [drag.id])
 	elif drag.has("pot"):
 		var out: int = _fit(i, drag.pot)[1].size()
 		if out > 0 and drag.k >= 0 and not (is_same(armed.get("pot"), drag.pot) and armed.i == i and open_t - armed.t < 4.0): armed = {"pot": drag.pot, "i": i, "t": open_t}; Game.toast(Loc.f("Fewer slots: {0} modules go back to the bag. Click again to swap.", [out]), Kit.SUN, "pot"); Sfx.play("deny", -10.0); drag = {}; return
@@ -1153,5 +1168,5 @@ func _extra() -> Array:      # [copies beyond two, coins for them]
 func _scrap_extra() -> void:
 	var g := 0
 	for id in Game.inv.keys():
-		while Game.inv.get(id, 0) > 2: Game.remove_mod(id); g += int(Game.price(id) * 0.3)
+		while Game.inv.get(id, 0) > 2: Game.remove_mod(id); Feats.scrapped(id); g += int(Game.price(id) * 0.3)
 	if g > 0: Game.gold += g; Game.toast(Loc.f("Scrapped extras for {0} coins", [Kit.num(g)]), Kit.SUN, "coin"); Sfx.play("buy", -4.0); Game.touch()

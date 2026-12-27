@@ -1,6 +1,7 @@
 class_name Team
 ## The perks that take two (Game.TEAM_PERKS). They are only offered while somebody plays with you.
 ## Everybody sees the shots of everybody else land, so nobody has to say who soaked what: touched() keeps it, on every screen.
+## A shot can miss on another screen and still have hit on its owner's: the host goes by what the owner says as well.
 const LAST := 3.0              # seconds in which you two are still at it together
 const WORE := 6.0              # and in which it still counts as theirs what a monster is covered in, if it still is
 const WEARS := [Mods.FIRE, Mods.ICE, Mods.TOX, Mods.WET, Mods.OIL]

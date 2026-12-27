@@ -23,7 +23,7 @@ func calm() -> void:
 	for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I._remove(e)
 	Combat.I.clear(); Combat.I.hits.clear(); P.bot = {"x": 1}; P.god = false; P.max_hp = 5000.0; P.hp = 5000.0; P.iframe = 0.0; P.grace = 0.0; P.shaken = 0.0; P.burn = 0.0; P.tox = 0.0; P.velocity = Vector3.ZERO
 
-func open_ground() -> Vector3:      # level, empty grass outside town protection
+func open_ground() -> Vector3:      # level, empty grass outside town protection, and nothing in the way of what flies past the targets and comes back
 	for i in 400:
 		var a := i * 2.4; var r := 60.0 + i * 0.8; var c := Vector3(20 + cos(a) * r, 0, 330 + sin(a) * r); var h := World.I.height(c.x, c.z, c.y); var ok := h > 1.0
 		# An unprovoked monster cannot acquire the player or cross into town.
@@ -31,8 +31,9 @@ func open_ground() -> Vector3:      # level, empty grass outside town protection
 		for k in 24:
 			var x := c.x + cos(k * 0.262) * 14.0; var z := c.z + sin(k * 0.262) * 14.0
 			ok = ok and absf(World.I.height(x, z) - h) < 1.6 and not World.I.blocked(x, z) and not Enemies.I.in_town(Vector3(x, h, z))
-		if ok and Combat.I._ray(Vector3(c.x - 14, h + 1.5, c.z), Vector3(c.x + 14, h + 1.5, c.z), 1 | 8).is_empty() and Combat.I._ray(Vector3(c.x, h + 1.5, c.z - 14), Vector3(c.x, h + 1.5, c.z + 14), 1 | 8).is_empty(): return Vector3(c.x, h, c.z)
-	return Vector3(120, World.I.height(120, 330), 330)
+		var eye := Vector3(c.x, h + 1.4, c.z - 0.55); var foe := Vector3(c.x, World.I.height(c.x, c.z - Power.RANGE) + 0.95, c.z - Power.RANGE)      # a hubcap thrown at the target only turns round 37 m away
+		if ok and Combat.I._ray(Vector3(c.x - 14, h + 1.5, c.z), Vector3(c.x + 14, h + 1.5, c.z), 1 | 8).is_empty() and Combat.I._ray(Vector3(c.x, h + 1.5, c.z - 14), Vector3(c.x, h + 1.5, c.z + 14), 1 | 8).is_empty() and Combat.I._ray(eye, eye + (foe - eye).normalized() * 37.0, 1 | 8).is_empty(): return Vector3(c.x, h, c.z)
+	print("  no open ground found"); return Vector3(120, World.I.height(120, 330), 330)
 
 # ------------------------------------------------------------------ fighting
 func s_rules() -> void:
@@ -62,7 +63,7 @@ func _rerolls(full: Array) -> void:
 			Game.luck = 2000 + k; Game.rerolls = 0; Game.passed = []; var a := Game.tickets(); var t := Time.get_ticks_msec(); var b := Game.reroll(a); slow = maxi(slow, Time.get_ticks_msec() - t); again += b.filter(func(q): return q in a).size()
 			if b.size() != a.size(): again += 100
 		check("a reroll deals as many tickets, and others (%d of 36 came back, %d ms at most)" % [again, slow], again == 0 if build != full else again <= 3)
-	Game.luck = 1011; Game.rerolls = 0; Game.passed = []; Game.owed = 1; Game.gold = 320; var paid := []; o.visible = false; Game._offer(); await wait(1.0)
+	Game.luck = 1011; Game.rerolls = 0; Game.passed = []; Game.owed = 1; Game.gold = 320; var paid := []; o.visible = false; o.kept = []; Game.ui.unfold(); await wait(1.0)
 	var first: Array = o.choices.duplicate(); check("the cursor does not begin on the button", not o._hit("reroll")[0].has_point(o.aside()) and range(first.size()).all(func(i): return not o._hit("p%d" % i)[0].has_point(o.aside())))
 	for i in 3: var had := Game.gold; o._press(o._hit("reroll")); o._press(o._hit("reroll")); paid.append(had - Game.gold); await wait(0.7)
 	check("50, 100, 150 coins, and a double click pays once %s" % [paid], paid == [50, 100, 150] and Game.rerolls == 3 and o.choices != first)
@@ -313,9 +314,9 @@ func s_session() -> void:
 	Game.gold = 500; var pay: int = poi._cost(chest); poi.pend["c%d" % chest.id] = [pay, 5.0]; Game.gold -= pay; Net.cast_all("opened", [chest.id, 99, [], 0, true, Game.loot_id()]); poi._on_open(Net.my_id, [chest.id, 0.0]); check("a chest lost to a friend costs nothing", Game.gold == 500 and poi.pend.is_empty())
 	# the arcade, lost and won
 	var ar := {}; for id in poi.nodes: if poi.nodes[id].d.t == "arcade": ar = poi.nodes[id].d; break
-	go(ar.p.x + 2, ar.p.z, 0.5); await wait(0.2); poi._on_arcade(1, [ar.id]); await wait(2.4); check("arcade wave runs (%d)" % poi.arcs[ar.id].ids.size(), poi.arcs.has(ar.id) and poi.opened.has(ar.id))
+	go(ar.p.x + 2, ar.p.z, 0.5); await wait(0.2); poi._on_arcade(1, [ar.id]); await wait(0.6); check("the arcade says so before anybody comes", poi.lit.has(ar.id) and poi.lit[ar.id].b.visible and poi.arcs[ar.id].ids.is_empty()); await _until(func(): return poi.arcs[ar.id].left == 0, 20.0); var came: int = poi.arcs[ar.id].ids.size(); var mob: Array = poi.arcs[ar.id].ids.filter(func(i): return Enemies.I.by_id.has(i)).map(func(i): return Enemies.I.by_id[i]); check("arcade wave runs (%d)" % came, came >= 7 and poi.opened.has(ar.id)); check("with its elites", mob.filter(func(m): return m.elite >= 0 and m.rank == poi.arcs[ar.id].tier).size() == Pois.HEADS[poi.arcs[ar.id].tier])
 	for i in poi.arcs[ar.id].ids.duplicate(): if Enemies.I.by_id.has(i): Enemies.I.despawn(Enemies.I.by_id[i])
-	await wait(0.8); check("a wave that wandered off pays nothing and can be tried again", not poi.arcs.has(ar.id) and not poi.opened.has(ar.id))
+	await wait(0.8); check("a wave that wandered off pays nothing and can be tried again", not poi.arcs.has(ar.id) and not poi.opened.has(ar.id)); check("and its light is out", poi.lit.is_empty())
 	# a camp
 	var camp: Dictionary = {}; var box := {}
 	for id in poi.nodes: if poi.nodes[id].d.t == "chest" and poi.camp_of(id) >= 0: box = poi.nodes[id].d; break
@@ -613,7 +614,7 @@ func s_charges() -> void:
 	var fast := {"mana": 9000, "regen": 9000, "delay": 0.05, "rech": 0.05}; var row := func() -> Array: return Game.powers[0].slots.filter(func(s): return s != "")
 	equip(0, ["heal#3", "spark"], fast); Game.inv = {"nuke#2": 1, "nuke": 1, "dmg": 1}; P.bot = {"fire0": true}; await wait(0.25); P.bot = {"x": 1}; var part: String = row.call()[0]; check("S1 firing takes charges (%s)" % part, Mods.left(part) < 3); await snap()
 	P.bot = {"fire0": true}; await _until(func(): return row.call()[0] == "heal#0", 5.0); await wait(0.5); P.bot = {"x": 1}; check("S1 until none are left, and then you hear of it once", row.call() == ["heal#0", "spark"] and said.filter(func(t): return t == Loc.f("{0} has no charges left", [Loc.t("Healing Circle")])).size() == 1)
-	Combat.I.clear(); await wait(0.1); P.bot = {"fire0": true}; await wait(0.3); check("S1 the rest of the row goes on without it", Combat.I.projs.size() > 0 and Combat.I.zones.is_empty()); P.bot = {"x": 1}
+	Combat.I.clear(); await wait(0.1); P.bot = {"fire0": true}; check("S1 the rest of the row goes on without it", await _until(func(): return Combat.I.projs.size() > 0, 1.0) and Combat.I.zones.is_empty()); P.bot = {"x": 1}
 	equip(0, ["heal#0"], fast); P.bot = {"fire0": true}; await wait(0.2); check("S1 a power with nothing left says why", P.trouble[0].k == "spent"); await snap(); P.bot = {"x": 1}
 	# everything about it stays with the very one it belongs to
 	equip(0, ["heal#4", "sigma", "spark"], fast); check("S2 others see what you really have", Game.my_build()[0][0] == ["heal", "sigma", "spark"] and Game.my_build()[2][0].slots[0] == "heal#4"); check("S2 and take it as it is", Game.fair_power(Game.my_build()[2][0]).slots[0] == "heal#4")
@@ -844,7 +845,27 @@ func s_towns() -> void:
 			if came: break
 		check("%s: hit it, and it comes in" % type, came and e.target == P)
 		P.global_position = inside + Vector3(0, 400, 0); P.down = true; await ticks(60); check("%s: it calms down when you are gone" % type, not e.provoked and e.target == null); P.down = false
-	calm(); P.god = false
+	calm(); await _toys(); P.god = false
+
+func _toys() -> void:
+	## The ball, the bell and the bench.
+	var y: Toys = Game.poi.toys; var b: Dictionary = y.balls[0]; var home: Vector3 = b.home; P.global_position = home + Vector3(0, 0.1, 3.0); P.velocity = Vector3.ZERO; P.yaw = 0.0; P.pitch = 0.0; World.I.stream_props(home); await ticks(20)
+	check("the ball waits where it belongs", b.body.position.distance_to(home) < 0.05 and not b.awake)
+	P.bot = {KEY_W: true}; await ticks(45); P.bot = {"x": 1}; check("it rolls when you run into it (%.1f m)" % b.body.position.distance_to(home), b.body.position.distance_to(home) > 1.0 and b.own == Net.my_id)
+	for i in 900:
+		if not b.awake: break
+		await get_tree().physics_frame
+	var at: Vector3 = b.body.position; check("and comes to rest on the ground", not b.awake and at.y - World.I.height(at.x, at.z, at.y) > 0.3)
+	P.global_position = at + Vector3(0, -0.3, 1.2); await wait(0.1); var top := 0.0; check("F kicks it", Game.poi.near.get("toy", "") == "ball"); Game.poi.use()
+	for i in 60: await get_tree().physics_frame; top = maxf(top, b.body.position.y - at.y)
+	check("into the air (%.1f m) and away (%.1f m)" % [top, b.body.position.distance_to(at)], top > 0.8 and b.body.position.distance_to(at) > 5.0)
+	y._put(b, home + Vector3(0, 0, 200), Vector3.ZERO); await ticks(3); check("a lost ball comes back", b.body.position.distance_to(home) < 0.1)
+	P.global_position = y.bells[0].p + Vector3(0.0, -1.9, 1.0); await wait(0.1); check("the bell is in reach", Game.poi.near.get("toy", "") == "bell"); Game.poi.use(); await wait(0.15); check("and it swings", absf(y.bells[0].a) > 0.1)
+	var q: Dictionary = y.benches[0]; P.global_position = q.xf * Vector3(-0.4, 0.05, 1.0); await wait(0.1); check("the bench is in reach", Game.poi.near.get("toy", "") == "bench"); Game.poi.use(); await wait(0.5)
+	check("you sit on it", P.global_position.distance_to(q.xf.origin) < 0.6 and P.rig.perch > 0.9); y.naps[P.pid] = 25.0; await wait(0.2); check("and fall asleep", P.rig.nap >= 1.0)
+	P.bot = {KEY_W: true}; await ticks(3); P.bot = {"x": 1}; await wait(0.4); check("walking gets you up", y.sitting.is_empty() and P.rig.perch < 0.1 and P.global_position.distance_to(q.xf.origin) > 0.7)
+	P.global_position = q.xf * Vector3(-0.4, 0.05, 1.0); await wait(0.1); Game.poi.use(); await wait(0.3); P.hurt(1.0, 0, Vector3.ZERO, null); P.hurt_t = 0.0; await ticks(3); check("so does a blow", y.sitting.is_empty())
+	P.global_position = q.xf * Vector3(-0.4, 0.05, 1.0); await wait(0.1); Game.poi.use(); await wait(0.3); P.global_position += Vector3(0, 0, 60); await ticks(3); check("and whoever is taken away does not come back to it", y.sitting.is_empty() and P.global_position.distance_to(q.xf.origin) > 40.0)
 
 func s_manners() -> void:
 	## Everything around the fighting says what it does, and does what it says.
@@ -890,4 +911,4 @@ func s_manners() -> void:
 	check("every kind of monster leaves coins", pays); Net.on("edie", Enemies.I._on_die); calm(); Game.drops.clear()
 	Game.found = {}; Game._on_found(2, [["12", 5, "a name that is far too long"]]); check("#16 friends' finds arrive, nonsense does not %s" % [Game.found], Game.found == {"12": 1})
 	Game.tut = {"dummy": true, "build": true}; Game.ui.hud.begin(); check("#18 the first steps can be seen again", Game.tut.is_empty() and Game.ui.hud.step == 0)
-	Game.ui.offer(["luck", "crit", "cardio"]) if Game.ui.has_method("offer") else Game.ui.over.perks(["luck", "crit", "cardio"]); P.iframe = 0.0; await ticks(3); check("#15 nothing hurts you while you choose", P.iframe > 0.5); Game.ui.over.visible = false; calm()
+	Game.ui.show_perks(["luck", "crit", "cardio"]); await wait(0.2); check("#15 alone the game waits while you choose", get_tree().paused); Game.ui._done(); await wait(0.2); check("#15 and goes on after it", not get_tree().paused); calm()

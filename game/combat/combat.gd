@@ -128,6 +128,7 @@ func _shape(v: String) -> Mesh:
 	return m.mesh()
 
 func clear() -> void:
+	if Barrage.I: Barrage.I.wipe()
 	projs.clear(); hits.clear(); _late.clear(); Feel.I.clear()
 	for z in zones: z.node.queue_free()
 	for t in teles: t.node.queue_free()
@@ -165,13 +166,6 @@ func cast(ctx: Dictionary, tree: Array, origin: Vector3, dir: Vector3) -> void:
 	dir = dir.normalized(); Sigs.I.note(ctx, tree, origin, dir); shoot(ctx, tree, origin, dir, 0)
 	if mine: _stepping = false
 
-func volley(ctx: Dictionary, tree: Array, l: PackedVector3Array) -> void:
-	## The same shot from many places at once, see Tricks. l: where from and which way, in turn.
-	var mine := not _stepping; if mine: _hold()
-	for i in range(0, l.size() - 1, 2): shoot(ctx, tree, l[i], l[i + 1].normalized(), 0)
-	foes += l.size() / 2
-	if mine: _stepping = false
-
 func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int, look := Vector3.ZERO) -> void:
 	if depth >= STAGE * Power.MAX_DEPTH: return      # a cast tree is never this deep, see Power._play. depth: how often it was set off by another shot, in hundreds, and which generation of splinters it is
 	var rng: RandomNumberGenerator = c.rng
@@ -191,7 +185,7 @@ func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int
 		var d := Mods.at(e[0]); var way := [e[0], n % maxi(form.size(), 1)]; var k: int = gone.get(way, 0); gone[way] = k + 1; var of: int = put.get(way, 1) if d.n == 1 else 1
 		var dr := dir
 		if not form.is_empty(): dr = dr.rotated(up, deg_to_rad(form[n % form.size()]))
-		var sp := deg_to_rad(clampf(d.sp + m.get("spread", 0.0) + d.get("own", {}).get("spread", 0.0) + c.spread, 0.0, 90.0))
+		var sp := deg_to_rad(Mods.spread(d, m, c.spread))
 		if sp > 0.0:
 			var ax := dr.cross(up).normalized()
 			dr = dr.rotated(ax, rng.randf_range(-sp, sp) * 0.5).rotated(up, rng.randf_range(-sp, sp) * 0.5).normalized()
@@ -303,7 +297,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 		for b in [1, 2, 4, 8, 16]: if me & b: p.col = Mods.ELEM_COLOR[b]
 	if c.team == 1: p.col = p.col.lerp(Color("ff2038"), 0.35)
 	var wx := Weather.I.at(origin)
-	if wx.has("grav"): p.g *= wx.grav
+	p.g *= Daily.grav(wx.get("grav", 1.0))
 	if wx.has("wind") and d.type != Mods.T.STATIC and d.kind != "meteor": p.wind = Weather.I.wind(origin) * 11.0
 	match d.kind:
 		"wxask":
@@ -350,7 +344,7 @@ func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 		"lift":
 			var pl: Player = Game.player; var v := pl.velocity if pl else Vector3.ZERO; burst(p, p.pos, p.xr, p.xd, p.kb, Mods.get_mod("lift").c); if p.fl & Mods.F_REACT: _echoes(p, p.pos)
 			if pl and c.team == 0: pl.velocity = v      # not by the blast on top of it, or a few of them would be a way to fly. Friends beside you go up as well
-			if c.team == 0 and depth == 0 and pl and not c.has("ghost") and (c.auth or pl.tossable(false) and pl.center().distance_to(p.pos) < p.xr * Weather.I.at(p.pos).get("blast", 1.0)): pl.updraft()
+			if c.team == 0 and depth == 0 and pl and not c.has("ghost") and (c.auth or not pl.down and pl.center().distance_to(p.pos) < p.xr * Weather.I.at(p.pos).get("blast", 1.0)): pl.updraft()
 			_trigger(p, p.pos, dir)
 		"heal": add_zone("heal", _floor(p.pos), p.r, p.life, p.dmg, 0, c); _trigger(p, p.pos, dir)
 		"shield":
@@ -1033,7 +1027,7 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 		# It throws you, whoever of you set it off. Everybody works this out for themselves, so it happens where you see yourself.
 		var pl: Player = Game.player
 		var po: Vector3 = pl.center() - pos if pl else Vector3.INF
-		if pl and po.length() < r and kb > 5.0 and pl.tossable(c.auth):
+		if pl and po.length() < r and kb > 5.0 and not pl.down:
 			var push := (po.normalized() + Vector3.UP * 0.7) * kb * 0.95      # a volley throws no harder than recoil does, or than its strongest blast
 			pl.velocity = (pl.velocity + push).limit_length(maxf(maxf(pl.velocity.length(), push.length()), Player.RECOIL_TOP))
 	else:
@@ -1270,10 +1264,10 @@ func rehearse(at: Vector3) -> void:
 	for v in vis:
 		var mm: MultiMesh = vis[v]; n += 1; mm.visible_instance_count = 1
 		mm.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3.ONE * 0.2), at + Vector3(n * 0.1, 0.5, 0))); mm.set_instance_custom_data(0, Color(1, 1, 1, 2))
-	var z := _tele_node(at, 1.5, Color.WHITE)
+	var z := _tele_node(at, 1.5, Color.WHITE); var B := Barrage.here(); B.multimesh.set_instance_transform(0, Transform3D(Basis(Vector3.UP, Vector3(B.now, 9.0, 0.0), Vector3(0.2, 0.0, 0.0)), at)); B.multimesh.set_instance_custom_data(0, Color(0, 0, 0, 1)); B.visible = true
 	Fx.light(at + Vector3.UP, Color.WHITE, 1.0, 9.0, 0.5); Fx.sparks(at, Color.WHITE, 3, 1.0); Fx.shell(at, 1.0, Color.WHITE); Fx.shell(at, 1.0, Color.WHITE, 0.45, true); Fx.beam(at, at + Vector3.UP, Color.WHITE); Fx.debris(at, Color.WHITE, 2, 1.0)
 	for i in 3: await get_tree().process_frame
-	z.queue_free(); rehearsing = false
+	z.queue_free(); B.multimesh.set_instance_transform(0, Barrage.NONE); rehearsing = false
 
 func _draw_projs(steps := 1) -> void:
 	if rehearsing: return

@@ -26,7 +26,7 @@ func send() -> void:
 	var t := tidy(line.text); close(); get_viewport().set_input_as_handled()
 	if t == "" or command(t): return
 	if not Net.online: note(Loc.t("Nobody else is here. Type a command, like -fps")); return
-	Net.cast_all("chat", [t])
+	Net.cast_all("chat", [t]); Awards.note("chat")
 
 func command(t: String) -> bool:
 	## "-ping" and friends are never sent as chat, and all but -immortal, -fly and -coin are for you alone. "-_-" is not a command, it is a face.

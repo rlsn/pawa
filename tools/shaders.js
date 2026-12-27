@@ -2,14 +2,16 @@
 //   node tools/shaders.js <folder with a web build>     build.sh does it after every export
 // Runs the build in a Chrome or Edge without a window ($CHROME, or wherever they usually are) and listens to what the engine compiles: up to
 // the title, at every graphics setting, and in the first moments of a game on two maps (_tour() in game/main.gd). The sources are the same on every computer.
+// Nothing is drawn meanwhile: what gets compiled is decided before that, and it takes under a minute instead of seven on a CI machine.
 // A build without the list works too. It only makes the first visit much slower, so on a CI machine a missing browser is an error.
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), { spawn } = require('child_process');
-const DIR = path.resolve(process.argv[2] || path.join(__dirname, '../build/web')), OUT = path.join(DIR, 'shaders.json'), CI = !!process.env.CI, LIMIT = 900;
+const DIR = path.resolve(process.argv[2] || path.join(__dirname, '../build/web')), OUT = path.join(DIR, 'shaders.json'), CI = !!process.env.CI, LIMIT = 300;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
 /** The page runs this before anything else. */
 function listen() {
   const P = WebGL2RenderingContext.prototype, C = HTMLCanvasElement.prototype, get = C.getContext, src = new WeakMap(), kind = new WeakMap(), parts = new WeakMap(), rec = window.pawaRec = { attrs: null, progs: [] };
+  for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements', 'blitFramebuffer']) P[k] = () => {};      // nobody looks at the pictures, and without a graphics card they are nearly all of the time
   const on = (k, f) => { const was = P[k]; P[k] = function (...a) { const r = was.apply(this, a); f(r, ...a); return r; }; };
   C.getContext = function (t, a) { if (this.id === 'canvas' && t === 'webgl2') rec.attrs ??= { ...a }; return get.call(this, t, a); };
   on('createShader', (r, t) => kind.set(r, t)); on('shaderSource', (_, s, t) => src.set(s, t));

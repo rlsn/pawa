@@ -24,7 +24,7 @@ func do_join(code: String) -> int:
 	return Net.my_id
 func do_open_map() -> Array:
 	## Back to the title, and a room on a random map from there. The loading screen has to stay until we are in: the last answer.
-	var m := get_parent(); m.to_title(); await wait(0.3); m.ui.menu.lobby.fresh_map = true; m.ui.menu.lobby.from = ""; m.start("host", ""); while not Net.connecting: await get_tree().process_frame
+	var m := get_parent(); m.to_title(); await wait(0.3); m.ui.menu.lobby.fresh_map = true; m.ui.menu.lobby.from = ""; m.ui.menu.lobby.level = 0; m.start("host", ""); while not Net.connecting: await get_tree().process_frame
 	var hid: bool = m.ui.loading.visible and not m._busy and not get_viewport().disable_3d; await _in(); return [Net.room, Geo.map, hid and not m.ui.loading.visible]
 func do_try_map(code: String) -> bool: var m := get_parent(); m.to_title(); await wait(0.3); m.start("join", code); return await _until(func(): return m._busy)
 func do_after() -> Array: await wait(1.0); await _until(func(): return not get_parent()._busy); await wait(3.5); return [Game.playing, Net.online, Net.retrying(), Net.last.is_empty(), get_parent().ui.in_title(), get_parent().ui.loading.visible]
@@ -48,7 +48,7 @@ func do_see() -> Dictionary:
 	var said := notes; notes = []
 	return {"me": Net.my_id, "pid": P.pid, "host": Net.is_host, "online": Net.online, "room": Net.room, "retry": Net.retrying(), "peers": Net.peers.size(), "pups": Game.puppets.size(), "ids": ids, "tod": World.I.tod, "rain": Weather.I.kind[0], "dry": Enemies.I.dry,
 		"boss": {} if b == null else {"id": b.eid, "phase": b.phase, "arena": [snappedf(b.arena.x, 0.1), snappedf(b.arena.z, 0.1)], "hp": snappedf(b.hpf, 0.001), "party": b.party, "credit": b.credit.keys(), "saved": b.saved.get("credit", {}).keys()},
-		"arcs": Game.poi.arcs.keys().map(func(k): return [k, Game.poi.arcs[k].left, Game.poi.arcs[k].ids.size()]), "open": left, "camps": Enemies.I.camps.filter(func(c): return c.live).map(func(c): return [c.id, c.left.size()]),
+		"arcs": Game.poi.arcs.keys().map(func(k): return [k, Game.poi.arcs[k].left, Game.poi.arcs[k].ids.size()]), "open": left, "camps": Enemies.I.camps.filter(func(c): return c.live).map(func(c): return [c.id, c.left]),
 		"gold": Game.gold, "owing": Game.poi.pend.size(), "ground": Game.drops.shared.keys(), "inv": Game.inv.get("spark", 0), "said": said, "bosses": Game.bosses_down.keys(), "hp": Game.player.max_hp, "gifts": Game.gifts}
 
 func do_boss(t: String) -> bool:
@@ -58,7 +58,7 @@ func do_near_boss() -> bool: P.global_position = Enemies.I.boss.arena + Vector3(
 func do_hurt_boss(f: float) -> bool:
 	Enemies.I.boss.hp = Enemies.I.boss.maxhp * f; await wait(0.4)
 	return true
-func do_step_boss() -> bool: var b := Enemies.I.boss; b.position += Vector3(9, 0, 9); b.act_cd = 999.0; return true
+func do_step_boss() -> bool: var b := Enemies.I.boss; b.position += Vector3(9, 0, 9); b.act_cd = 999.0; b.trick_t = 999.0; return true
 func do_spawn(n: int) -> bool:
 	for i in n: still("thug", P.global_position + Vector3(i * 2 - 5, 0, -12))
 	return true
@@ -86,7 +86,8 @@ func do_grab(id: int) -> bool:
 	return true
 func do_blast(side: float, mine_too: bool, id := "boom", high := 0.1) -> Array:
 	## Sets off a blast on the ground beside you, or only stands there. Returns how high you flew and what it cost you.
-	var o := open_ground(); go(o.x + side, o.z); await wait(1.2); P.god = false; P.iframe = 0.0; P.shaken = 0.0; P.hp = P.max_hp; var y := P.global_position.y; var top := 0.0; var t := 0.0
+	var o := open_ground(); go(o.x + side, o.z); if Net.is_host: Weather.I.change(World.I.biome(o.x, o.z, o.y), "clear", 300.0)      # no lightning: "joining" left a storm here
+	await wait(1.2); P.god = false; P.iframe = 0.0; P.shaken = 0.0; P.hp = P.max_hp; var y := P.global_position.y; var top := 0.0; var t := 0.0
 	if mine_too: var p: Power = Game.powers[1]; p.set_slots([id]); P.send([1, p.cast(), P.global_position + Vector3(0.75, high, 0), Vector3.UP, 7, 1.0, 1.0, 1.0, 0.0, 0.0], {})
 	while t < 2.5: await get_tree().physics_frame; t += get_physics_process_delta_time(); top = maxf(top, P.global_position.y - y)
 	P.god = true; return [snappedf(top, 0.01), P.max_hp - P.hp]
@@ -115,8 +116,8 @@ func do_town(l: int) -> Array:
 	var d := Enemies.I.units.filter(func(e): return e.is_dummy()); return [d.filter(func(e): return Vector2(e.position.x, e.position.z).distance_to(t.p) < t.r).size(), d.filter(func(e): return e.camp <= Enemies.STAND).size()]
 func do_down(id: String) -> bool: Game.bosses_down[id] = true; return true
 func do_offered() -> Array:
-	## The tickets on the screen after a boss, once they are there: [what is to choose from, how many choices are waiting, own perks, all that decides what is offered besides yourself].
-	var o: OverUi = Game.ui.over; await _until(func(): return not o.waiting().is_empty(), 12.0); Game.ui.unfold()
+	## The tickets after a boss, opened as soon as there is a choice: [what is to choose from, how many choices are waiting, own perks, all that decides what is offered besides yourself].
+	var o: OverUi = Game.ui.over; await _until(func(): return Game.owed > 0, 12.0); Game.ui.unfold()
 	return [o.choices if o.visible else [], Game.owed, Game.perks, [Game.world, Floors.n, Game.own.size(), Game.ideas, Game.powers.map(func(p): return p.pot.get("up", 0) + p.pot.get("knows", 0))]]
 func do_reroll() -> Array: Game.gold += 50; var had := Game.gold; await wait(0.6); Game.ui.over._reroll(); await wait(0.3); return [Game.ui.over.choices, had - Game.gold, Game.reroll_cost()]
 func do_choose(i: int) -> Array: await wait(0.6); Game.ui.over._choose(i); await wait(0.3); return [Game.owed, Game.perks]
@@ -124,20 +125,45 @@ func do_loot() -> Array:
 	## What lies in the hidden places, and where: [id, x, z]. Then your coins.
 	await wait(2.0); return [Game.drops.items.filter(func(o): return Geo.where(o.p) > 0).map(func(o): return [str(o.id), snappedf(o.p.x, 0.1), snappedf(o.p.z, 0.1)]), Game.gold + Game.drops.loose()]
 func do_help(side: float) -> Array:
-	## Holds the key beside somebody who is down. Returns how it looked here: [own kneel, their progress, whether they got up with a hop, how many bars it took].
+	## Holds the key beside somebody who is down. Returns how it looked here: [own dance, their progress, whether they got up with a hop, how many bars it took].
 	var o := open_ground(); go(o.x + side, o.z); await wait(0.6); var q: Puppet = Game.puppets.values()[0]; var got := [0.0, 0.0, false]; var t := 0.0; var bars := 0; var was := 0.0; P.bot = {Game.KEYS["use"][0]: true}
-	while t < 3.5: await get_tree().process_frame; t += get_process_delta_time(); got = [maxf(got[0], P.rig.kneel), maxf(got[1], q.rig.helped), got[2] or q.rig.rise > 0.0]; bars += int(Game.poi.hold > 0.0 and was <= 0.0 or Game.poi.hold < was and Game.poi.hold > 0.0); was = Game.poi.hold
+	while t < 3.5: await get_tree().process_frame; t += get_process_delta_time(); got = [maxf(got[0], P.rig.groove), maxf(got[1], q.rig.helped), got[2] or q.rig.rise > 0.0]; bars += int(Game.poi.hold > 0.0 and was <= 0.0 or Game.poi.hold < was and Game.poi.hold > 0.0); was = Game.poi.hold
 	P.bot = {"x": 1}; return got + [bars]
 func do_lie() -> Array:
-	## The same from below: [the friend's kneel, own progress, own hop, on your feet, how far you got away].
+	## The same from below: [the friend's dance, own progress, own hop, on your feet, how far you got away].
 	var q: Puppet = Game.puppets.values()[0]; var got := [0.0, 0.0, false, false]; var t := 0.0; var at := Vector3.INF; var off := 0.0
 	while t < 4.0:
-		await get_tree().process_frame; t += get_process_delta_time(); got = [maxf(got[0], q.rig.kneel), maxf(got[1], P.rig.helped), got[2] or P.rig.rise > 0.0, not P.down]
+		await get_tree().process_frame; t += get_process_delta_time(); got = [maxf(got[0], q.rig.groove), maxf(got[1], P.rig.helped), got[2] or P.rig.rise > 0.0, not P.down]
 		if not P.down: P.bot = {"x": 1}
 		elif Rescue.helper(P):
 			if at == Vector3.INF: at = P.global_position; P.bot = {Game.KEYS["fwd"][0]: true}      # wants to crawl away
 			else: off = maxf(off, P.global_position.distance_to(at))
 	P.god = true; return got + [off]
+func do_toy(what: String, i := 0) -> bool:
+	## At the toys of the first town: goes there, kicks the ball, rings the bell, sits down on side i or gets up.
+	var y: Toys = Game.poi.toys; var q: Dictionary = y.benches[0]
+	match what:
+		"go": var b: Vector3 = y.balls[0].home; go(b.x + 1.2 * (1 - 2 * i), b.z); await wait(0.5)
+		"kick": y._kick(0, Vector3(3.0 - 6.0 * i, 4.0, 1.0), 1.0)
+		"bell": Net.cast_all("bell", [0])
+		"sit": P.global_position = q.xf * Vector3(0, 0.05, 1.0); await wait(0.2); y.sit(q.key, i); await wait(0.6)
+		"up": y._leave(P, true); await wait(0.5)
+	return true
+func do_toys() -> Dictionary:
+	var y: Toys = Game.poi.toys; var b: Dictionary = y.balls[0]; var o: Vector3 = b.body.position; var who := y.sitting.keys(); who.sort()
+	return {"ball": [snappedf(o.x, 0.01), snappedf(o.y, 0.01), snappedf(o.z, 0.01)], "off": o.distance_to(b.home), "awake": b.awake, "seq": b.seq, "own": b.own, "swing": absf(y.bells[0].a) + absf(y.bells[0].w), "sit": who, "side": who.map(func(k): return y.sitting[k][1]), "pose": Game.puppets.values().map(func(p): return snappedf(p.rig.perch, 0.1))}
+func do_open_waves() -> String:
+	## A room for the endless waves, from the title, with the first fight on.
+	var m := get_parent(); m.to_title(); await wait(0.3); m.ui.menu.lobby.fresh_map = false; m.ui.menu.lobby.from = ""; m.ui.menu.lobby.level = Asc.TOP; m.start("host", ""); await _in(); Waves.I._fight(Floors.wave); Waves.I.next_t = 1e9; return Net.room
+func do_next_wave() -> bool: Waves.I._fight(Floors.wave + 1); Waves.I.next_t = 1e9; return true
+func do_drop_dead() -> bool: P.god = false; P.iframe = 0.0; P.hurt(1e9, 0, Vector3.ZERO, null, true); await wait(0.3); return P.down
+func do_quit() -> bool: get_parent().to_title(); await wait(0.5); return not Game.playing
+func do_how() -> Array: return [P.down, P.hp, snappedf(P.global_position.x, 0.1), snappedf(P.global_position.z, 0.1), Game.puppets.values().map(func(q): return q.down), Floors.wave]
+func do_alone() -> Array:
+	## Goes on alone with the world we just left: down at first, whether the run ends, and whether its save is gone.
+	var id := Game.world; Game.open_world(id); get_parent().start("solo", ""); await _until(func(): return Game.playing, 10.0); P = Game.player; var was := P.down
+	for i in 16: if not Game.ended: await get_tree().create_timer(0.5, true).timeout      # the end of a run stops time when you are alone, and us with it
+	var res := [was, Game.ended, Game.worlds.all.has(id)]; get_parent().to_title(); await get_tree().create_timer(0.5, true).timeout; return res
 func do_rejoin() -> bool: Net.rejoin(); return true
 func do_back() -> bool:
 	for i in 200:

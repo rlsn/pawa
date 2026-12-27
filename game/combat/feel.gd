@@ -89,7 +89,10 @@ func _process(dt: float) -> void:
 	var q := loud; loud = {}
 	if q.by != "": Sfx.at(BLOW.get(q.by, "smash"), q.at, -9.0 + 7.0 * q.w, 1.18 - 0.3 * q.w)
 	if q.w > 0.16: Sfx.at("thud", q.at, -17.0 + 13.0 * q.w, 1.3 - 0.5 * q.w)
-	if q.crit and q.w > 0.3: Sfx.at("crunch", q.at, -12.0 + 7.0 * q.w)
+	if q.crit and tired < 2.5:      # a critical one always bites, however small it is: the view snaps in and a golden shell bursts off the monster
+		if pl: pl.fov_now -= 2.2 / (1.0 + tired) * Game.settings.shake; Fx.I.shake = maxf(Fx.I.shake, 0.24 / (1.0 + tired))
+		Fx.shell(q.at, 1.5 + 1.6 * q.w, Color("ffd23f"), 0.2, true)
+	if q.crit and q.w > 0.2: Sfx.at("crunch", q.at, -12.0 + 7.0 * q.w)
 
 # ------------------------------------------------------------------ whoever falls
 func fell(e: Enemy) -> bool:
@@ -98,7 +101,7 @@ func fell(e: Enemy) -> bool:
 	straighten(e); var r := e.rig; var g := r.global_transform; e.remove_child(r); add_child(r); r.global_transform = g
 	var u: Vector3 = e.blow if e.blow_t < 0.35 else Vector3.ZERO; var w := u.length(); var d := Vector3(u.x, 0.0, u.z).normalized(); var light := 1.0 if e.elite < 0 and e.rad < 0.95 else 0.6      # nobody hit it just now: it burnt, or something fell on it
 	var axis := Vector3.UP.cross(d) if d.length() > 0.1 else Fx.rv(); r.fx(1.0, Color(r.glow, 0.8))
-	bodies.append({"rig": r, "at": e.center(), "rel": g.origin - e.center(), "from": g.basis, "v": (d * (5.0 + 15.0 * w) + Vector3.UP * (3.5 + 5.5 * w)) * light, "axis": axis.normalized(), "spin": (5.0 + 11.0 * w) * light, "ang": 0.0, "t": 0.0, "life": 0.32 + 0.4 * w, "hold": 0.03 + 0.05 * w, "c": Color(e.def.rig[1]) if e.def.has("rig") else r.glow, "rad": e.rad})
+	bodies.append({"rig": r, "at": e.center(), "rel": g.origin - e.center(), "from": g.basis, "v": (d * (5.0 + 15.0 * w) + Vector3.UP * (3.5 + 5.5 * w)) * light * (0.35 if Daily.on("gas") else 1.0 + 0.4 * (Daily.push() - 1.0)), "axis": axis.normalized(), "spin": (5.0 + 11.0 * w) * light, "ang": 0.0, "t": 0.0, "life": 0.32 + 0.4 * w + (1.5 if Daily.on("gas") else 0.7 if Daily.on("kick") else 0.0), "hold": 0.03 + 0.05 * w, "c": Color(e.def.rig[1]) if e.def.has("rig") else r.glow, "rad": e.rad})
 	return true
 
 const FALL := 1.15             # seconds a boss takes to go
@@ -129,7 +132,7 @@ func _bodies(dt: float) -> void:
 		if b.hold > 0.0: b.hold -= dt; b.rig.global_position = b.at + b.rel + Fx.rv() * 0.06; continue
 		b.t += dt; var u: float = b.t / b.life
 		if u >= 1.0: Fx.debris(b.at, b.c, 9, 6.0); Fx.sparks(b.at, b.rig.glow, 5, 7.0); b.rig.queue_free(); bodies.remove_at(i); continue
-		b.v.y -= 26.0 * dt; b.at += b.v * dt; b.ang += b.spin * dt; var low: float = World.I.height(b.at.x, b.at.z, b.at.y) + b.rad * 0.7
+		b.v.y += dt * (9.0 if Daily.on("gas") else -26.0 * Daily.grav(1.0)); b.at += b.v * dt; b.ang += b.spin * dt; var low: float = World.I.height(b.at.x, b.at.z, b.at.y) + b.rad * 0.7
 		if b.at.y < low and b.v.y < 0.0: b.at.y = low; b.v = Vector3(b.v.x * 0.6, -b.v.y * 0.45, b.v.z * 0.6); b.spin *= 0.6
 		var q := Basis(b.axis, b.ang); b.rig.global_transform = Transform3D(q * b.from, b.at + q * b.rel)
 		b.rig.fx(maxf(1.0 - u * 3.0, 0.0), Color(b.rig.glow, 0.8 * (1.0 - u))); b.rig.mat.set_shader_parameter("dissolve", smoothstep(0.45, 1.0, u))

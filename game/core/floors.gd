@@ -68,6 +68,13 @@ static func more(f: int) -> float: return 1.0 + 0.3 * (f - 1)      # prices, and
 static func crowd(l: float) -> float: var lv := far(l); return lv if lv <= 11.0 else 11.0 + 7.0 * (1.0 - exp(-(lv - 11.0) / 25.0))      # the level that counts for numbers: screens and computers have limits, health does not
 static func elites(l: float) -> float: var lv := far(l); return (0.05 + 0.018 * lv if lv <= 11.0 else 0.248 + 0.25 * (1.0 - exp(-(lv - 11.0) / 40.0))) * (3.0 if on("elite") else 1.0)
 
+static func tier(l: float, roll: float) -> int:
+	## Of an elite that turns up there. The third tier begins in the middle of the map, and most of them stay in the first. roll: 0 to 1.
+	var lv := far(l); var top := clampf((lv - 5.0) * 0.03, 0.0, 0.2); return 3 if roll < top else (2 if roll < top + clampf((lv - 2.0) * 0.06, 0.0, 0.35) else 1)
+static func pack(l: float, roll: float) -> int:
+	## The tier of a camp, see Enemies.crew. l: the level of its region.
+	var x := clampf(l / 8.5, 0.0, 1.0); var a := 0.18 * x; var b := 0.1 + 0.2 * x; var c := 0.3 + 0.1 * x; return 4 if roll < a else (3 if roll < a + b else (2 if roll < a + b + c else 1))
+
 # ------------------------------------------------------------------ rules
 ## key: [name, what it means, icon]. They change what works, not how much of everything there is.
 const RULES := {

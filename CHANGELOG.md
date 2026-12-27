@@ -1,5 +1,111 @@
 # Changelog
 
+## 0.13.0
+
+**Bosses worth the name**
+- Every world boss has eight attacks of its own: three to begin with and five others once it is angry. Before, most had three or four. The three hidden bosses have eight as well.
+- They fight with real bullet patterns now, each with its own shapes, colours and movement: flowers, sheets with doors in them, shots that stop and come back, rings that close.
+- The level of the region decides how dense the patterns are and how little time there is between two attacks. The first two regions are a little harder than before. From the third on it gets serious.
+- Their health and the damage of a hit stay as they were.
+- Beat a boss and everything it has in the air is gone.
+
+**Every monster has a signature**
+- All 59 kinds have an attack nobody else has, with shots that look like nobody else's. They learn it in the second region, and further out it gets denser and comes more often.
+- Their usual attacks come more often far out as well.
+- Shots of these patterns stop at walls and hills, and the Frying Pan sends them back.
+
+**Elites in three tiers**
+- The first tier has two powers, the second three and the third four. There are twelve to roll from.
+- Each tier has more health, hits harder, fires more and rests less. The colour of its name tells you which: green, blue or purple, like the modules. The names of bosses are gold.
+- They pay better: about four, eight and sixteen times the coins of an ordinary monster, and a slightly better chance of a module with every tier.
+
+**Camps in four tiers, and more of them**
+- There are one and a half times as many camps in every region above ground, and as many more packs on the road. The new camps have a fire and an orange flag. Your worlds keep everything you have opened and found.
+- The first is an ordinary pack. The second has two or three elites of tier 1, the third one or two of tier 2, and the fourth one of tier 3. The map tells you which is which.
+- Harder camps leave more coins, and the two hardest sometimes a module.
+- The camp near a fallen boss is always of the fourth tier.
+- Run away from a camp and the elites you beat there stay beaten.
+
+**The arcade warns you**
+- Start it and a pillar of light shoots up, a horn sounds, and marks on the ground show where the monsters will be. You have three seconds. The pillar stays until the wave is over.
+- Its wave always brings elites, and now and then of the second or the third tier. Those pay a bigger prize, and the colour of the light tells you which it is.
+
+**Something to do while you wait**
+- Every town has a football now. Run into it to dribble, dash through it for a hard shot, or press F to kick it where you look. Everybody in the room plays with the same ball, and one that gets lost comes back.
+- There is a bell to ring beside it. Every town has its own note.
+- You can sit down on benches, two at a time, also on those in the city. Walk, jump or shoot to get up. Stay long enough and you fall asleep.
+
+**Say cheese**
+- Two seconds after a boss falls there is a team photo: everybody who was there in a row, each in a pose of their own, with the boss out cold behind you. Whoever is still down lies in front.
+- Nobody has to stand still for it. You keep your controls, and the photo slides in small above your powers and leaves by itself after 9 seconds.
+- P saves it as a picture, in your downloads. You can change the key in the settings.
+- The last 24 photos are under "Team photos" in the menu until you close the page.
+
+**Dance, wave, taunt**
+- Hold B for a wheel with four dances and four gestures: taunt, laugh, wave and worship. Push the mouse towards one and let go, or press its number. You can change the key in the settings.
+- A short press on B joins whoever is dancing next to you, or repeats what you did last. Everybody dances to the same beat, and two of you are a party.
+- Dances go on until you walk, jump or shoot. Gestures work on the run.
+- A taunt is more than talk: monsters within 22 m go for you for 6 seconds, even when a friend is closer. That can save somebody who is down. It works every 10 seconds, and bosses answer.
+
+**Wear your worst moments**
+- Fifteen absurd feats, each with something to wear or a new dance. Get knocked out by the same boss ten times and you may wear the tombstone. A goose knocks you out? Then the goose sits on your head.
+- "Your look" has a new page that lists them all, with how far you are. Point at one to see it on you before you have it.
+- Eight hats, plasters, a duck float, a sign, a piggy bank, and three dances for the wheel on B: the robot, the worm and air guitar. Press B next to a friend and you can join a dance you have not earned yet.
+- They are yours in every world, and your friends hear about it. The practice room and runs with a cheat do not count.
+
+**And the prize goes to**
+- When a run is over, won or lost, there is a prize-giving first: everybody gets one silly prize for what they did more of than was good for them. Standing in lava, falling over, jumping, pulling the trigger without mana, sitting on the build page. There are 31 of them.
+- Everybody in the room sees the same prizes, and nobody gets the same one as somebody else. Winners dance. Whoever did nothing remarkable is told so.
+- One click or Enter takes you on to the results.
+
+**A silly rule every day**
+- Every day has one silly rule, the same for everybody in the world. Twelve of them take turns: big heads, half the gravity, monsters that walk upside down, that wear party hats, that say sorry before they attack, or that are all called Kevin.
+- The title says what today brings and when the next one comes. The rules never touch health or damage.
+- A world gets its rule when you open it and keeps it while you play. In a room the host's counts. You can turn it off in the settings.
+
+## 0.12.18
+
+- The crosshair opens after a cast by the spread and the recoil of what you cast. A laser barely moves it, Buckshot or Fifth Coffee throw it wide.
+
+**Fixes**
+- The body of TERMS OF SERVICE hits you once as it passes, not again with every part of it, and the cards it throws while it dives do a fifth less damage. When its signatures renew automatically, they do a bit less as well.
+- The runway of BURN RATE burns about a fifth less.
+- In a room, Water Cooler and Group Project no longer miss a hit of a teammate that only landed on their screen, as long as you host.
+
+## 0.12.17
+
+**Hits you can feel**
+- A new crosshair: four needles around a small diamond. Every hit throws them apart and they spring back, further for heavy hits.
+- Critical hits are marked much larger. Four golden blades slam down around the crosshair and fly apart, the camera bites, and the number is bigger. Several in a row climb the scale, and in a hail of them the mark stays up instead of flickering.
+- The mark for a hit grows with how hard it was, and so does its sound. Defeating a monster has a bolder red mark.
+- While a power is not ready, a bracket fills up on the side of its mouse button: orange on the left, violet on the right. It flashes when the power is ready.
+- The blue ring around the crosshair during a dash is gone.
+
+## 0.12.16
+
+**Down is down**
+- Quitting while you are down no longer gets you back up. When you come back to the room you are still down, in the same place, until a friend picks you up or, in the endless waves, the others finish the wave.
+- Going on alone with a world you were down in ends that run, as it does when everybody is down. Its save says so before you choose.
+
+## 0.12.15
+
+**Fixes**
+- The Pawaboard shows everybody who played in a room again, with their builds. Since the Loyalty Card changed in 0.12.7 it only had one of you.
+- Three attacks hit about twice as hard since 0.12.8 as they were meant to: the signatures of TERMS OF SERVICE, the ink of DEEPFAKE, and the powers THE ALGORITHM brings along. They are back to about what they were.
+
+## 0.12.14
+
+**Choose your perks when you like**
+- What a boss offers no longer opens by itself. The choice waits on the page with your powers, behind a button in the upper left, for as long as you want.
+- Beat more bosses before you choose and the button counts them: ×2, ×3 and so on. Each click opens the tickets of one choice, and afterwards you are back on the page.
+- The tickets are dealt when you open them, so they fit the powers you have then. T still opens them from anywhere, and tickets you put away stay the same.
+- In a room you can be hurt while you choose, from the first look on. You pick the moment yourself now, so find a quiet one.
+
+## 0.12.13
+
+**Dance them back to life**
+- Getting a friend back up is a dance now: the floss, Cossack kicks, disco or the chicken. Which one is a surprise, and never the same twice in a row. Your friend hops along on the floor.
+
 ## 0.12.12
 
 **Head over heels**

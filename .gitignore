@@ -6,6 +6,7 @@ shots/
 tools-local/
 .godot-path
 .ci/
+.engine/
 # written by game/tools/make_music.js
 game/audio/mus_*.wav
 game/audio/fight_*.wav
