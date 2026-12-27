@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.12.18
+
+- The crosshair opens after a cast by the spread and the recoil of what you cast. A laser barely moves it, Buckshot or Fifth Coffee throw it wide.
+
+## 0.12.17
+
+**Hits you can feel**
+- A new crosshair: four needles around a small diamond. Every hit throws them apart and they spring back, further for heavy hits.
+- Critical hits are marked much larger. Four golden blades slam down around the crosshair and fly apart, the camera bites, and the number is bigger. Several in a row climb the scale, and in a hail of them the mark stays up instead of flickering.
+- The mark for a hit grows with how hard it was, and so does its sound. Defeating a monster has a bolder red mark.
+- While a power is not ready, a bracket fills up on the side of its mouse button: orange on the left, violet on the right. It flashes when the power is ready.
+- The blue ring around the crosshair during a dash is gone.
+
 ## 0.12.16
 
 **Down is down**
