@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.11
+
+**What a boss offers can wait**
+- The tickets after a boss can be put away: press T, Esc or the button next to the reroll. They become a small card above your powers, and T opens them again whenever it suits you. You can choose another key in the settings.
+- In a room they no longer cover your screen by themselves, because the game goes on around you. They arrive as that card. Alone they open at once as before, and the game waits.
+- Fire, poison, cold and lava could still kill you while you were choosing. Now nothing can, until you choose or put the tickets away for the first time. After that you can be hurt while they are open, and the screen says so.
+
 ## 0.12.10
 
 **Towns are safe**

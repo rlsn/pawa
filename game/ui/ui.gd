@@ -240,6 +240,7 @@ func _input(e: InputEvent) -> void:
 				if map.visible: close_all()
 				else: open_map(false)
 				get_viewport().set_input_as_handled()
+			"perk": if unfold(): get_viewport().set_input_as_handled()
 			"ping": if not Game.ui_open: Game.signal_team(); get_viewport().set_input_as_handled()
 			"":
 				if e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]:
@@ -275,8 +276,21 @@ func _process(dt: float) -> void:
 func _done() -> void: over.visible = false; close_all(); Game.offer(0.4)
 
 func show_perks(ch: Array) -> void:
+	## Alone the game waits, so they open at once. In a room it goes on: they come folded away, and you open them when it suits you.
 	if not Game.playing or over.visible and over.kind == "fallen": return
-	close_all(false); Game.ui_open = true; Game.player.iframe = 1.0; over.perks(ch); _hold(over.aside())
+	if Net.online: over.keep(ch); Sfx.play("pickup_rare", -3.0)
+	else: _open_perks(ch, true)
+
+func _open_perks(ch: Array, safely: bool) -> void:
+	close_all(false); Game.ui_open = true; over.perks(ch, safely); _hold(over.aside())
+	if safely: Game.player.iframe = 1.0
+
+func unfold() -> bool:
+	## Opens the tickets that were folded away. What you built in the meantime can have made one of them useless: then they are dealt again.
+	var l := over.waiting(); if l.is_empty() or over.visible or Game.player.down or (Game.ui_open and not build.visible and not map.visible): return false
+	if Game.stale(l): l = Game.tickets()
+	if l.is_empty(): over.kept = []; return false
+	_open_perks(l, over.safe); return true
 
 func show_lift() -> void:
 	if not Game.lift_open() or over.visible: return
