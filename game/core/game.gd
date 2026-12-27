@@ -1058,7 +1058,7 @@ func _add_puppet(id: int) -> void:
 	if worlds.all.has(world): var w: Dictionary = worlds.all[world]; w.pals = ([Net.peers[id].name] + w.pals.filter(func(n): return n != Net.peers[id].name)).slice(0, 5)      # shown on the save
 	var p := Puppet.new(); p.pid = id; p.pname = Net.peers[id].name; p.color = Net.peers[id].color; p.look = Net.peers[id].get("look", [])
 	World.I.get_parent().add_child(p); puppets[id] = p
-	if not tut.has("emote"): did("emote"); event(Loc.f("Hold {0} to dance with {1}, or to taunt monsters", [key_name("emote"), p.pname]), Color("ffd23f"))
+	if not tut.has("emote"): did("emote"); toast(Loc.f("Hold {0} to dance with {1}, or to taunt monsters", [key_name("emote"), p.pname]), Color("ffd23f"))
 
 func _pulse(full: bool) -> Dictionary:
 	## What a guest needs to agree with the host, and to carry on if the host leaves. Times are sent as what is left, because every clock starts at a different moment.
