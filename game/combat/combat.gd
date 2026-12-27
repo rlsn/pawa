@@ -184,7 +184,7 @@ func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int
 		var d := Mods.at(e[0]); var way := [e[0], n % maxi(form.size(), 1)]; var k: int = gone.get(way, 0); gone[way] = k + 1; var of: int = put.get(way, 1) if d.n == 1 else 1
 		var dr := dir
 		if not form.is_empty(): dr = dr.rotated(up, deg_to_rad(form[n % form.size()]))
-		var sp := deg_to_rad(clampf(d.sp + m.get("spread", 0.0) + d.get("own", {}).get("spread", 0.0) + c.spread, 0.0, 90.0))
+		var sp := deg_to_rad(Mods.spread(d, m, c.spread))
 		if sp > 0.0:
 			var ax := dr.cross(up).normalized()
 			dr = dr.rotated(ax, rng.randf_range(-sp, sp) * 0.5).rotated(up, rng.randf_range(-sp, sp) * 0.5).normalized()

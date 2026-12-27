@@ -2818,7 +2818,11 @@ func s_cross() -> void:
 	equip(0, ["spark"], {"spread": 0.0, "delay": 0.6, "rech": 0.6, "always": "", "affix": {}}); marks = 0; var ready := 0; var was := 9.0; var t := 0.0; P.bot = {"fire0": true}
 	while t < 2.6: await get_tree().process_frame; t += get_process_delta_time(); ready += int(h.ready_t[0] < was); was = h.ready_t[0]
 	check("%d hits are marked" % marks, marks >= 2); check("ready again %d times" % ready, ready >= 1 and ready <= 5); await snap()
-	P.bot = {"x": false}; await wait(1.8); check("nothing left to wait for", h.left_was[0] == 0.0 and h.crit_a > 0.2)
+	var opens := func(build: Array, base: float) -> float:
+		P.bot = {"x": false}; await wait(0.8); equip(0, build, {"spread": base, "delay": 0.05, "rech": 0.05, "always": "", "affix": {}}); P.bloom = 0.0; P._fire(0, Game.powers[0], 0); return P.bloom
+	var o := []; for q in [[["laser"], 0.0], [["spark"], 0.0], [["spark"], 10.0], [["jitter", "spark"], 0.0], [["rc_up", "spark"], 0.0], [["rc_up", "jitter", "spark"], 0.0], [["buck"], 0.0]]: o.append(await opens.call(q[0], q[1])); if q[0][0] == "buck": await get_tree().process_frame; await snap()
+	print("the crosshair opens by ", o.map(func(q): return snappedf(q, 0.1))); check("spread and recoil open the crosshair", o[0] < o[1] and o[1] < o[2] and o[2] < o[3] and o[1] < o[4] and o[3] < o[5] and o[4] < o[5] and o[1] < o[6] and o[5] < Player.OPEN_TOP)
+	P.bot = {"x": false}; await wait(1.8); check("it closes again", P.bloom < 0.1); check("nothing left to wait for", h.left_was[0] == 0.0 and h.crit_a > 0.2)
 	equip(0, ["crit2", "crit2", "crit2", "spark"], {"spread": 0.0, "delay": 0.05, "rech": 0.05, "always": "", "affix": {}}); P.bot = {"fire0": true}; await wait(0.8); await snap(); P.bot = {"x": false}; await wait(0.3); Game.hitmark.emit(true); await wait(0.08); var gone := 0; var again := 0; was = h.crit_a; t = 0.0
 	while t < 1.2: Game.hitmark.emit(true); await get_tree().process_frame; t += get_process_delta_time(); gone += int(h.crit_a >= Hud.CRIT); again += int(h.crit_a < Hud.SLAM * 0.5 and was > Hud.SLAM); was = h.crit_a
 	check("the mark of a hail of criticals stays up (%d gone, %d from the start)" % [gone, again], gone == 0 and again == 0 and h.crit_n > 3); await snap()

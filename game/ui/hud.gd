@@ -256,7 +256,7 @@ func _cross(S: Vector2, p: Player) -> void:
 	var c := S * 0.5; var pop := (4.0 + 9.0 * hit_w) * exp(-hit_t * 13.0) * cos(hit_t * 26.0)      # thrown apart by a hit, and back past where it was
 	for i in 2: _wait_arc(c, i)
 	if touch_t < 0.25 and hit_t > 0.16: draw_arc(c, 17.0, 0, TAU, 28, Color(touch_c, 1.0 - touch_t / 0.25), 2.6, true)      # soaked, oiled or pushed, not hurt
-	var g := maxf(12.0 + p.kick * 260.0 + clampf(Vector2(p.velocity.x, p.velocity.z).length() * 0.18, 0, 5) + pop, 9.0); var gold := Color.WHITE.lerp(Kit.SUN, clampf(1.0 - crit_t / 0.3, 0.0, 1.0))
+	var g := maxf(12.0 + p.bloom + clampf(Vector2(p.velocity.x, p.velocity.z).length() * 0.18, 0, 5) + pop, 9.0); var gold := Color.WHITE.lerp(Kit.SUN, clampf(1.0 - crit_t / 0.3, 0.0, 1.0))
 	for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.DOWN, Vector2.UP]: _blade(c, d, g, g + 12.0, 2.3, gold, 0.72, 1.7)
 	var dot := 3.0 + 2.2 * exp(-hit_t * 16.0); Kit.diamond(self, c, dot + 2.0, Color(Kit.INK, 0.75)); Kit.diamond(self, c, dot, gold)
 	if crit_a < CRIT: _crit_mark(c)

@@ -30,6 +30,10 @@
 - Start it and a pillar of light shoots up, a horn sounds, and marks on the ground show where the monsters will be. You have three seconds. The pillar stays until the wave is over.
 - Its wave always brings elites, and now and then of the second or the third tier. Those pay a bigger prize.
 
+## 0.12.18
+
+- The crosshair opens after a cast by the spread and the recoil of what you cast. A laser barely moves it, Buckshot or Fifth Coffee throw it wide.
+
 ## 0.12.17
 
 **Hits you can feel**
