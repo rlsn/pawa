@@ -2681,10 +2681,10 @@ func s_fold() -> void:
 	# as in a room, where nothing waits for you
 	Net.online = true; Game.ui.unfold(); await wait(0.6); check("in a room they are no shield", o.visible and burnt.call() and P.can_be_hit()); await snap()
 	P.down = true; await wait(0.3); check("going down puts them away", not o.visible and not b.visible and not Game.ui.unfold() and not o.waiting().is_empty()); P.down = false; P.hp = 100.0; Net.online = false
-	# another boss falls in the meantime, and it was THE ALGORITHM
-	Game.owed = 2; Game.deals = [2]; Game.ui.unfold(); await wait(0.6); o._choose(0); check("the choice after it keeps its own tickets", Game.owed == 1 and Game.deals == [1]); await wait(1.2); check("and waits its turn", not o.visible and not Game.ui_open)
+	# another boss falls in the meantime, and it was THE ALGORITHM. What is taken is named, because Second Opinion would leave one more to choose
+	Game.owed = 2; Game.deals = [2]; Game.ui.unfold(); await wait(0.6); o.choices[0] = "crit"; o._choose(0); check("the choice after it keeps its own tickets", Game.owed == 1 and Game.deals == [1]); await wait(1.2); check("and waits its turn", not o.visible and not Game.ui_open)
 	var id: String = "merge:fire:dmg"; o.keep([id, "core:0:slot"]); check("what still fits stays", not Game.stale(o.waiting())); Game.perks = ["vits"]; o.keep(["vits", "crit"]); Game.ui.unfold(); await wait(0.3); check("what you have by now is dealt again", o.visible and not "vits" in o.choices)
-	await wait(0.6); o._choose(0); await wait(1.0); check("chosen, and nothing is left over", Game.owed == 0 and o.waiting().is_empty() and not o.visible and not Game.ui_open)
+	await wait(0.6); o.choices[0] = "thick"; o._choose(0); await wait(1.0); check("chosen, and nothing is left over", Game.owed == 0 and o.waiting().is_empty() and not o.visible and not Game.ui_open)
 
 func s_teamhost() -> void:
 	## Pairs with s_teamjoin through a running server. The host has the perks and the monsters, the guest the water.
