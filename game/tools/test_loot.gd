@@ -57,8 +57,8 @@ func odds(L, rng: RandomNumberGenerator) -> void:
 	check("chances add up, also deep in the waves", tidy); check("each level and each ascension adds a little", up); G.asc = 0
 	var n := [0, 0, 0, 0, 0]; const N := 40000; for i in N: n[Mods.get_mod(L.gacha(rng, 0.0, 0.0).items[0].substr(2)).rar] += 1
 	check("and that is what comes out (%.1f%% epic, %.2f%% legendary)" % [100.0 * n[3] / N, 100.0 * n[4] / N], absf(100.0 * n[3] / N - 5.0) < 0.6 and absf(100.0 * n[4] / N - 0.8) < 0.25)
-	var fits := true; for i in 200: var s: Array = L.shelf(rng, 9, 0.0); fits = fits and Mods.get_mod(s[1].substr(2)).type == Mods.T.PROJ and Mods.get_mod(s[2].substr(2)).type == Mods.T.MOD and Mods.get_mod(s[3].substr(2)).type == Mods.T.MULTI and Mods.get_mod(s[0].substr(2)).rar >= 2 and s[4] is Dictionary and s[5] is Dictionary and G.HEARTS.has(s[6])
-	check("a shelf has a shot, a modifier, a multicast, something rare far out, two potentials and a heart", fits)
+	var seen := {}; var none := 0; var fits := true; for i in 200: var s: Array = L.shelf(rng, 9, 0.0); fits = fits and Mods.get_mod(s[1].substr(2)).type == Mods.T.PROJ and Mods.get_mod(s[2].substr(2)).type == Mods.T.MOD and Mods.get_mod(s[3].substr(2)).type == Mods.T.MULTI and Mods.get_mod(s[0].substr(2)).rar >= 2 and s.size() == 10; var pots: int = s.filter(func(q): return q is Dictionary).size(); var hs: int = s.filter(func(q): return G.HEARTS.has(q)).size(); seen[pots] = true; none += int(hs == 0); fits = fits and pots >= 1 and pots <= 3 and hs <= 1
+	check("a shelf has ten things: a shot, a modifier, a multicast, something rare far out, one to three potentials and at most one heart (none on %d of 200)" % none, fits and seen.size() == 3 and none > 20 and none < 90)
 	var hp: Array = G.HEARTS.keys().map(func(k): return G.HEART_HP[k]); var asc := hp.duplicate(); asc.sort(); check("rarer hearts give more HP, and say how much", hp == asc and G.HEARTS.keys().all(func(k): return G.HEARTS[k][1].begins_with("+%d " % G.HEART_HP[k])))
 	var m := 0; var c := 0; for i in 4000: for q in L.arcade(rng, 3.0).items: m += int(q is String); c += int(q is Dictionary)
 	check("the arcade pays one module, and a potential one time in twenty (%.3f)" % (c / 4000.0), m == 4000 and absf(c / 4000.0 - 0.05) < 0.015); G.asc = was
@@ -88,7 +88,7 @@ func economy(L, rng: RandomNumberGenerator) -> void:
 		var v := 0.0
 		for it in items: v += 0.3 * ([40, 80, 160, 300, 550][it.pot.rar] if it is Dictionary else (Mods.RARITY_PRICE[Mods.get_mod(it.substr(2)).rar] if it.begins_with("m:") else 0))
 		return v
-	print("  at the same progress: kill = coins + scrap a minute at 11 kills; the rest per use"); var worst := 0.0; var profit := -1e9; var pays := true; var single := true
+	print("  at the same progress: kill = coins + scrap a minute at 11 kills; the rest per use"); var profit := -1e9; var pays := true; var single := true
 	for tier in 6:
 		var lv := 0.5 + tier * 0.85; var coins := 0.0; var goods := 0.0; const N := 4000
 		for i in N:
@@ -100,11 +100,10 @@ func economy(L, rng: RandomNumberGenerator) -> void:
 			var v := 0.0
 			for i in 1000: v += scrap.call(L.chest(rng, k, lv)) / 1000.0
 			c.append("%d for %d" % [v, int([25, 70, 160][k] * (1.0 + 0.35 * tier))])
-		var idle := 0.0; for i in 40: idle += L.blood(tier, i) / 10.0       # ten minutes of standing still, one visit every 15 seconds
-		var flat: int = L.blood(tier, 0.0) * 4; var cost: int = L.gacha_cost(tier)
-		print("    %d bosses: kills %d + %d a minute | gacha %d for %d, legendary %.1f%% | chests %s | blood %d a visit, %d a minute for just standing there (was %d)" % [tier, coins, goods, g, cost, 100.0 * top / N, " / ".join(c), L.blood(tier, 0.0), idle, flat])
-		worst = maxf(worst, idle / coins); profit = maxf(profit, g - cost); pays = pays and coins + goods > cost * 0.5 * L.SHARE
-	check("B7 bleeding for coins does not beat fighting (%.0f%% of it at most)" % (worst * 100), worst < 1.0); check("a pull is one module, and nothing else", single); check("B7 the gacha is no money machine (%+.0f coins a pull at best)" % profit, profit < 0.0); check("B7 ten minutes of fighting buy a pull at any point", pays)
+		var cost: int = L.gacha_cost(tier)
+		print("    %d bosses: kills %d + %d a minute | gacha %d for %d, legendary %.1f%% | chests %s" % [tier, coins, goods, g, cost, 100.0 * top / N, " / ".join(c)])
+		profit = maxf(profit, g - cost); pays = pays and coins + goods > cost * 0.5 * L.SHARE
+	check("a pull is one module, and nothing else", single); check("B7 the gacha is no money machine (%+.0f coins a pull at best)" % profit, profit < 0.0); check("B7 ten minutes of fighting buy a pull at any point", pays)
 
 func waves(L, rng: RandomNumberGenerator) -> void:
 	## Five of the endless waves, alone: what they pay against what the shop has in the town after them, hearts and drinks not counted.

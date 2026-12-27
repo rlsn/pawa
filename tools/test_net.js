@@ -37,10 +37,12 @@ const ids = (a, b) => same(a.ids, b.ids);
 
 const scenes = {
   async joining() {
+    await A.do('down', 'hermit');
     await A.do('boss', 'oldgrowth'); await A.do('spawn', 3); await A.do('weather', 0.8, 'storm'); await A.do('hurt_boss', 0.4); await A.do('step_boss');
     await newest(B, () => B.do('join', code));
     const s = await agree('N1 N4 someone who joins in phase two sees the same fight', (a, b) => ids(a, b) && a.boss.phase === 2 && b.boss.phase === 2 && same(a.boss.arena, b.boss.arena) && Math.abs(a.boss.hp - b.boss.hp) < 0.02);
     check('N3 the same hour and the same weather', Math.abs(s.a.tod - s.b.tod) < 0.02 && s.b.rain === 'storm', [s.a.tod, s.b.tod, s.b.rain]);
+    check('someone who comes late has the HP for the boss that is down already', s.b.gifts === 1 && s.b.hp === 125, [s.b.gifts, s.b.hp]);
     check('N7 the newcomer is told whose world this is', B.said.some(t => t.includes('Hosty hosts this world')), B.said);
   },
   async losses() {
@@ -119,10 +121,12 @@ const scenes = {
   async choices() {
     // Goes on from maps: both came in through the title, so they are in the same world with nothing done yet. That is when their tickets used to be the same.
     await A.do('wipe'); await A.do('boss', 'hermit'); await agree('both are at the boss', (a, b) => a.boss.id && a.boss.id === b.boss.id); await B.do('near_boss'); check('it falls', await A.do('beat'));
+    const grew = await see(); check('it makes both of them tougher', grew.a.gifts === 1 && grew.b.gifts === 1 && grew.a.hp === 125 && grew.b.hp === 125, [grew.a.hp, grew.b.hp]);
     const [a, b] = await Promise.all([A.do('offered'), B.do('offered')]); console.log('  offered', a[0].join(' '), '|', b[0].join(' '));
     check('each has one choice of three', a[0].length === 3 && b[0].length === 3 && a[1] === 1 && b[1] === 1, [a, b]); check('with the same behind them', same(a[3], b[3]) && same(a[2], b[2]), [a, b]);
     check('and yet each is offered other perks', !same([...a[0]].sort(), [...b[0]].sort()), [a[0], b[0]]);
-    const got = await A.do('choose', 0), still = await B.do('offered'); check('A takes one', same(got, [0, [a[0][0]]]), got); check('which changes nothing for B', same(still, b), [b, still]);
+    const [other3, paid, next] = await A.do('reroll'), kept = await B.do('offered'); check('A pays 50 coins for three others', paid === 50 && next === 100 && other3.length === 3 && !other3.some(k => a[0].includes(k)), [a[0], other3, paid, next]); check('B keeps theirs', same(kept, b), [b, kept]);
+    const got = await A.do('choose', 0), still = await B.do('offered'); check('A takes one', same(got, [0, [other3[0]]]), got); check('which changes nothing for B', same(still, b), [b, still]);
     const other = await B.do('choose', 1); check('who takes another', same(other, [0, [b[0][1]]]), other);
     await A.do('rich'); await B.do('rich'); await A.do('boss', 'oldgrowth'); await agree('at the next one with the same build', (a, b) => a.boss.id && a.boss.id === b.boss.id); await B.do('near_boss'); await A.do('beat');
     const [c, d] = await Promise.all([A.do('offered'), B.do('offered')]), more = l => l.filter(k => k.includes(':') || k === 'idea').sort(); console.log('  offered', c[0].join(' '), '|', d[0].join(' '));

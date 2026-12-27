@@ -39,6 +39,11 @@ func _init() -> void:
 			for r in d[1]: seen[r] = true
 	seen.erase(""); check("rules: always the same, nothing that does not go together %s" % str(bad.slice(0, 4)), bad.is_empty()); check("every rule and every reward turns up", seen.size() == F.RULES.size() + F.GIFTS.size())
 	check("rules that ask for another way to fight wait until wave 36", range(1, 36, 5).all(func(w): return ["a", "b", "c", "d"].all(func(q): return F.deal(q, w)[1].all(func(r): return w >= F.LATER.get(r, 1)))))
+	# ---- how hard things hit, for each 100 HP of somebody who has beaten every boss on the way there, and of somebody who has beaten none
+	F.clear(); var on := range(11).map(func(l): return F.bite(l * 0.97 + 0.2) / (1.0 + F.BODY * l)); var off := range(11).map(func(l): return F.bite(l * 0.85 + 0.2)); var big := range(11).map(func(l): return F.blow(l) / (1.0 + F.BODY * l))
+	print("  monsters hit %s, without a boss %s; bosses %s" % [on.map(func(v): return snappedf(v, 0.01)), off.map(func(v): return snappedf(v, 0.01)), big.map(func(v): return snappedf(v, 0.01))])
+	var rises := range(10).map(func(i): return on[i + 1] - on[i]); check("every region hits a little harder than the last, in even steps (%.2f to %.2f)" % [rises.min(), rises.max()], rises.min() > 0.1 and rises.max() < 0.3); check("level 5 is no place for somebody who has beaten nobody (%.2f times as hard as it should be)" % (off[4] / on[4]), off[4] > on[4] * 1.6 and off[4] > on[0] * 3.5)
+	F.put([25, [], ""]); var w25: float = F.vigor(9.0); F.put([26, [], ""]); check("in the waves every boss counts once it is down", is_equal_approx(w25, 2.0) and is_equal_approx(F.vigor(9.0), 2.25)); F.put([26, [], "", 6]); F.put([27, [], ""]); check("and so do those from before the lift, for the whole run", is_equal_approx(F.vigor(9.0), 3.75) and F.state() == [27, [], "", 6] and F.fits(F.state())); F.clear()
 	# ---- seals
 	var per := []; var kinds := {}; var twice := 0; var lines := true; F.clear(); check("no seals on the map", Geo.ARENAS.all(func(a): return F.seals(a.boss).is_empty()))
 	for w in range(5, 6000, 5):
@@ -48,7 +53,7 @@ func _init() -> void:
 	check("seals: none before wave 60, then one more whenever the wave doubles", per.all(func(q): return q[1] == (0 if q[0] < 60 else 1 if q[0] < 120 else 2 if q[0] < 240 else 3 if q[0] < 480 else 4) or q[0] >= 960)); check("every kind turns up, never the same twice in a row", kinds.size() == F.SEALS.size() and twice == 0); check("they close one after the other", lines)
 	F.put([60, [], ""]); var g0: Array = F.SEALS.keys().map(func(k): return F.seal_goal(k, 1)); F.put([600, [], ""]); var g1: Array = F.SEALS.keys().map(func(k): return F.seal_goal(k, 1))
 	check("what they want grows slowly: %s, in wave 600 %s" % [str(g0), str(g1)], range(g0.size()).all(func(i): return g1[i] >= g0[i] and g1[i] < g0[i] * 2.5)); F.put([110, [], ""]); check("the last boss has one more", F.seals("algorithm").size() == 2)
-	F.put([12, ["hot", "from the future"], "nobody knows"]); check("what another version knows is left out", F.state() == [12, ["hot"], ""]); check("nonsense is refused", not F.fits([-1, [], ""]) and not F.fits([2, "hot", ""]) and not F.fits(null) and not F.fits([NAN, [], ""])); F.clear(); check("the map is not endless", not F.endless() and F.lv(0) == 0 and F.n == 1)
+	F.put([12, ["hot", "from the future"], "nobody knows"]); check("what another version knows is left out", F.state() == [12, ["hot"], "", 0]); check("nonsense is refused", not F.fits([-1, [], ""]) and not F.fits([2, "hot", ""]) and not F.fits(null) and not F.fits([NAN, [], ""])); F.clear(); check("the map is not endless", not F.endless() and F.lv(0) == 0 and F.n == 1)
 	# ---- mergers
 	var tried := 0; var wrong := []
 	for id in Mods.db:

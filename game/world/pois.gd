@@ -1,6 +1,6 @@
 class_name Pois
 extends Node3D
-## Everything you press F on: chests, gacha machines, shops, drink machines, arcades, blood banks, stations, beacons.
+## Everything you press F on: chests, gacha machines, shops, drink machines, arcades, stations, beacons.
 
 const CHEST := [["Lunchbox", 25, Color("c98a4b")], ["Office Safe", 70, Color("6f8fb8")], ["Briefcase of Importance", 160, Color("ffc93d")]]
 const RESPAWN := 540.0
@@ -19,7 +19,7 @@ var arcs := {}                 # arcade id -> running wave {left, t, ids, lv, fa
 var _camp_of := {}
 
 func _ready() -> void:
-	for p in World.I.data.poi: _make(p)
+	for p in World.I.data.poi: if p.t != "blood": _make(p)      # there used to be blood banks. Their places stay in the map, because saves know all the others by number
 	_relabel(); Game.lang_changed.connect(_relabel)
 	Net.on("open", _on_open); Net.on("opened", _on_opened); Net.on("arcade", _on_arcade); Net.on("summon", _on_summon)
 	Net.on("buy", _on_buy); Net.on("sold", _on_sold); Net.on("restock", _on_restock); Net.on("stock", _on_stock); Net.on("card", _on_card); Net.on("carded", func(_f, a): if stock.has(a[0]): _shelve(a[0], a[1], a[2], 0)); Net.on("nodeal", func(_f, a): refund(a[0]))
@@ -67,9 +67,6 @@ func _make(p: Dictionary) -> void:
 		"arcade":
 			m.box(Vector3(0, 1.0, 0), Vector3(1.1, 2.0, 1.0), Color("2b2350")); m.box(Vector3(0, 1.45, -0.46), Vector3(0.86, 0.7, 0.1), GL); m.box(Vector3(0, 0.98, -0.62), Vector3(1.0, 0.1, 0.4), Color("ff3d81")); m.box(Vector3(0, 2.1, -0.1), Vector3(1.1, 0.3, 1.1), Color("ffd23f")); m.ball(Vector3(-0.25, 1.12, -0.64), Vector3.ONE * 0.08, Color("ff4040"), 6, 4)
 			var n := _mesh(m, pos, yaw, 260.0, Color("5cf2ff")); _label(n, "FREE PLAY", 2.8, 70, Color("5cf2ff")); nodes[id] = {"node": n, "d": p}; _solid(pos, Vector3(1.1, 2.0, 1.0), yaw)
-		"blood":
-			m.box(Vector3(0, 0.9, 0), Vector3(1.0, 1.8, 0.8), Color("f4f6fb")); m.box(Vector3(0, 1.3, -0.42), Vector3(0.5, 0.16, 0.05), GL); m.box(Vector3(0, 1.3, -0.42), Vector3(0.16, 0.5, 0.06), GL); m.box(Vector3(0, 0.5, -0.42), Vector3(0.6, 0.3, 0.06), Color("8a1a2a"))
-			var n := _mesh(m, pos, yaw, 220.0, Color("ff2d4a")); _label(n, "BLOOD BANK", 2.4, 60, Color("ff8a9a")); nodes[id] = {"node": n, "d": p}; _solid(pos, Vector3(1.0, 1.8, 0.8), yaw)
 		"station":
 			for s in [-1, 1]: m.box(Vector3(s * 1.7, 1.6, 0), Vector3(0.35, 3.2, 0.35), Color("3a4152"))
 			m.box(Vector3(0, 3.4, 0), Vector3(4.2, 0.8, 0.6), Color("1f2a5a")); m.box(Vector3(0, 3.4, -0.32), Vector3(3.8, 0.5, 0.05), GL); m.box(Vector3(0, 3.4, 0.32), Vector3(3.8, 0.5, 0.05), GL); m.box(Vector3(0, 0.08, 0), Vector3(4.4, 0.16, 3.0), Color("8f97a8")); m.cyl(Vector3(0, 1.4, 0), 0.06, 0.06, 2.6, Color("b8bfcc"), 6); m.cyl(Vector3(0, 2.4, 0), 0.6, 0.6, 0.12, GL, 14)
@@ -93,9 +90,9 @@ func _make(p: Dictionary) -> void:
 			_mesh(m, pos, 0.0, 420.0, Color("4dffd2")); _solid(pos - Vector3(0, 0.8, 0), Vector3(8, 0.8, 8))
 		"shop":
 			var y: float = p.yaw; var o := Transform3D(Basis(Vector3.UP, y), pos); var list := []
-			for k in 7:
+			for k in Loot.SHELF:
 				var pm := Mk.new(); pm.cyl(Vector3(0, 0.45, 0), 0.5, 0.42, 0.9, Color("3a4152"), 10); pm.cyl(Vector3(0, 0.92, 0), 0.46, 0.46, 0.06, GL, 10)
-				var pp := o * Vector3(-6.2 + k * 2.05, 0, 0.6 if k % 2 else -0.6); var n := _mesh(pm, pp, y, 120.0, Color("ffe9b0"))
+				var pp := o * Vector3(-6.6 + k * 1.45, 0, 0.8 if k % 2 else -0.8); var n := _mesh(pm, pp, y, 120.0, Color("ffe9b0"))
 				var s := Sprite3D.new(); s.pixel_size = 0.0085; s.billboard = BaseMaterial3D.BILLBOARD_ENABLED; s.shaded = false; s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD; s.position.y = 1.65; s.visibility_range_end = 70; n.add_child(s)
 				var nl := _label(n, "", 2.55, 34); nl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM; nl.offset.y = 0.0; nl.width = 310.0; nl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; nl.outline_size = 10; nl.visibility_range_end = 14.0      # what it is, in the colour of its rarity
 				list.append({"p": pp, "s": s, "l": _label(n, "", 2.35, 56, Color("ffe07a")), "name": nl, "glow": n.material_override, "it": null, "price": 0})
@@ -168,7 +165,7 @@ func _beacons() -> void:
 		n.bm.albedo_color = Color(1, 0.8, 0.25, 0.10) if dn else (Color(0.55, 0.55, 0.7, 0.035) if lock else Color(1, 0.2, 0.3, 0.13)); n.node.material_override.set_shader_parameter("glow_col", Color("ffd23f") if dn else (Color("5a5870") if lock else Color("ff3048")))
 		n.l.modulate = Color("ffd23f") if dn else (Color("a9a6bb") if lock else Color("ff8a9a"))
 
-const NOTE := ["gacha", "arcade", "blood", "chest"]
+const NOTE := ["gacha", "arcade", "chest"]
 func refresh() -> void:
 	for id in nodes:
 		if nodes[id].d.t == "chest": _show_open(id, opened.has(id))
@@ -185,7 +182,7 @@ func halt() -> void:
 	arcs.clear()
 
 func reset() -> void:
-	halt(); opened.clear(); bled = 0.0; bled_at = 0; refresh()
+	halt(); opened.clear(); refresh()
 	for id in stock: _shelve(id, randi(), FIRST, 0)
 
 func open_left() -> Dictionary:
@@ -212,10 +209,10 @@ func _show_open(id: int, o: bool) -> void:
 
 const FIRST := -1.0      # the luck of goods nobody has paid for yet: whoever has a Loyalty Card gets them exchanged for free, once, see _card
 func _shelve(id: int, sd: int, luck: float, sold: int) -> void:
-	## The same seed puts the same goods at the same prices on everyone's shelves. Sold is one bit for each of the seven places.
+	## The same seed puts the same goods at the same prices on everyone's shelves. Sold is one bit for each place.
 	var s: Dictionary = stock[id]; var r := RandomNumberGenerator.new(); r.seed = sd; s.seed = sd; s.luck = luck; s.sold = sold
 	var l := Loot.shelf(r, Floors.pay(s.d.b), maxf(luck, 0.0))
-	for k in 7:
+	for k in Loot.SHELF:
 		var e: Dictionary = s.list[k]; var it = l[k]; e.it = it; e.s.modulate = Color.WHITE
 		if it is Dictionary: e.price = int(Game.pot_price(it.pot) * r.randf_range(0.85, 1.2)); e.s.texture = Icons.tex(Icons.pot(it.pot) + ":world")
 		elif it.begins_with("m:"): e.price = int(Game.price(it.substr(2)) * r.randf_range(0.85, 1.25)); e.s.texture = Icons.tex(it.substr(2))
@@ -280,7 +277,7 @@ func _on_stock(_f: int, a: Array) -> void:
 	for e in stock[a[0]].list: Fx.shell(e.p + Vector3.UP * 1.6, 1.2, Color("39d98a"), 0.3)
 
 func _restock_cost(id: int) -> int: return Asc.cost(40 + 10 * Floors.pay(stock[id].d.b))
-static func heart_price(it := "heart2") -> int: return Asc.cost(int((120.0 + 60.0 * Game.hearts) * Game.HEART_HP[it] / 25.0))      # by the HP it gives, and every heart you own makes the next one dearer
+static func heart_price(it := "heart2") -> int: return Asc.cost(int((120.0 + 60.0 * maxf(Game.hearts - Game.gifts, 0.0)) * Game.HEART_HP[it] / 25.0))      # by the HP it gives, and every heart you own makes the next one dearer, except for those of the bosses
 static func drink_price() -> int: return Asc.cost(int(22 * Floors.more(Floors.n)))      # grows with the waves like everything else, or healing would soon be free there
 static func info(it: String) -> Array: return Game.HEARTS[it] if Game.HEARTS.has(it) else Game.DRINKS[it]
 
@@ -327,7 +324,7 @@ func _process(dt: float) -> void:
 	for id in stock:
 		var s: Dictionary = stock[id]
 		if s.d.p.distance_to(c) > 16.0: continue
-		for k in 7:
+		for k in Loot.SHELF:
 			var e: Dictionary = s.list[k]
 			if e.s.visible and Game.HEARTS.has(e.it) and e.price != heart_price(e.it): e.price = heart_price(e.it); e.l.text = Kit.num(e.price)
 			if e.s.visible and e.p.distance_to(c) < minf(bd, 2.5): bd = e.p.distance_to(c); near = {"buy": e, "shop": id, "k": k, "text": Loc.f("Buy {0}", [it_name(e.it)]), "cost": e.price, "it": e.it}      # ui/shop_ui.gd shows the rest
@@ -352,7 +349,6 @@ func _prompt(id: int, d: Dictionary) -> String:
 		"chest": return "" if opened.has(id) or pend.has("c%d" % id) else (Loc.f("Open {0}", [Loc.t(CHEST[d.k][0])]) if _cost(d) > 0 else Loc.f("Open {0}: free, the camp is yours", [Loc.t(CHEST[d.k][0])]))
 		"gacha": return Loc.t("Pull the gacha")
 		"arcade": return "" if opened.has(id) else Loc.t("Play for free: survive the wave, win the prize")
-		"blood": return Loc.f("Sell {0} HP, 40% of your maximum, for {1} coins", [Kit.num(_pint()), Kit.num(Loot.blood(lvl(d.p), _bled()))]) + ("" if _bled() < 0.5 else "  " + Loc.t("(low: go and fight, they will miss you)"))
 		"station": return Loc.t("Ride the metro")
 		"beacon":
 			if d.boss == Geo.DAIS.boss and not Game.boss: return Loc.t("The book is closed. A pressed flower marks the last page") if Game.bosses_down.has(d.boss) else Loc.t("Open the book")
@@ -363,7 +359,6 @@ func _prompt(id: int, d: Dictionary) -> String:
 			return Loc.f("Challenge {0}", [Loc.t(Geo.BOSS_NAME[d.boss])])
 	return ""
 
-static func _pint() -> int: return roundi(Game.player.max_hp * 0.4)
 static func lvl(p: Vector3) -> int: return Floors.pay(World.I.biome(p.x, p.z, p.y))
 func _cost(d: Dictionary) -> int: return 0 if Enemies.I.quiet(camp_of(d.id)) else Asc.cost(int(CHEST[d.k][1] * (1.0 + 0.22 * lvl(d.p))))      # beat its guards and the chest is free
 func _gacha_cost(p: Vector3) -> int: return Asc.cost(Loot.gacha_cost(lvl(p)))
@@ -388,10 +383,6 @@ func use() -> void:
 		"chest": if _pay("c%d" % id, _cost(d)): Net.to_host("open", [id, Game.stat("luck")])
 		"gacha": if Game.spend(_gacha_cost(d.p)): _gacha(d); Game.did("loot")
 		"arcade": Net.to_host("arcade", [id])
-		"blood":
-			var h := Game.player.max_hp * 0.4
-			if Game.player.hp <= h + 1.0: Game.toast(Loc.t("The bank politely declines"), Color("ff8a9a"), "", Loc.f("You need more than {0} HP for that", [Kit.num(_pint() + 1)])); Sfx.play("deny", -6.0); return
-			Game.player.hp -= h; Game.player.hurt_t = 0; Sfx.play("hurt", -4.0); Game.drops.add(d.p + Vector3.UP * 1.5, Loot.blood(lvl(d.p), _bled()), [], -1); bled = _bled() + 1.0; bled_at = Game.stats.kills; Fx.sparks(d.p + Vector3.UP * 1.3, Color("ff2d4a"), 16, 8.0)
 		"station": Game.ui.open_map(true)
 		"beacon":
 			if d.boss == "algorithm" and Game.lift_open() and not Game.boss: Game.ui.show_lift(); return
@@ -410,8 +401,6 @@ func _gacha_pay(w: Dictionary, pos: Vector3) -> void:
 	elif rar == 3: Game.toast(Loc.t("SUPER RARE!"), Color("c084fc"))
 	Fx.shell(pos, 3.0, Drops.rarity(w.items[0]), 0.4); Net.cast_all("drop", [pos, w.gold, w.items, Game.loot_id()])
 
-var bled := 0.0; var bled_at := 0      # recent visits to a blood bank, and the kill count at the last one
-func _bled() -> float: return maxf(bled - maxi(Game.stats.kills - bled_at, 0) / 8.0, 0.0)
 
 func _on_open(from: int, a: Array) -> void:
 	if not Net.is_host: return

@@ -49,7 +49,7 @@ func do_see() -> Dictionary:
 	return {"me": Net.my_id, "pid": P.pid, "host": Net.is_host, "online": Net.online, "room": Net.room, "retry": Net.retrying(), "peers": Net.peers.size(), "pups": Game.puppets.size(), "ids": ids, "tod": World.I.tod, "rain": Weather.I.kind[0], "dry": Enemies.I.dry,
 		"boss": {} if b == null else {"id": b.eid, "phase": b.phase, "arena": [snappedf(b.arena.x, 0.1), snappedf(b.arena.z, 0.1)], "hp": snappedf(b.hpf, 0.001), "party": b.party, "credit": b.credit.keys(), "saved": b.saved.get("credit", {}).keys()},
 		"arcs": Game.poi.arcs.keys().map(func(k): return [k, Game.poi.arcs[k].left, Game.poi.arcs[k].ids.size()]), "open": left, "camps": Enemies.I.camps.filter(func(c): return c.live).map(func(c): return [c.id, c.left.size()]),
-		"gold": Game.gold, "owing": Game.poi.pend.size(), "ground": Game.drops.shared.keys(), "inv": Game.inv.get("spark", 0), "said": said, "bosses": Game.bosses_down.keys()}
+		"gold": Game.gold, "owing": Game.poi.pend.size(), "ground": Game.drops.shared.keys(), "inv": Game.inv.get("spark", 0), "said": said, "bosses": Game.bosses_down.keys(), "hp": Game.player.max_hp, "gifts": Game.gifts}
 
 func do_boss(t: String) -> bool:
 	for a in Geo.ARENAS: if a.boss == t: go(a.p.x, a.p.y + 14)
@@ -113,10 +113,12 @@ func do_town(l: int) -> Array:
 	## Into the l-th town. How many dummies are there after a moment, and how many in all the towns but the first.
 	var t: Dictionary = Geo.TOWNS[l]; go(t.p.x, t.p.y); Enemies.I.paused = false; await wait(4.0); Enemies.I.paused = true
 	var d := Enemies.I.units.filter(func(e): return e.is_dummy()); return [d.filter(func(e): return Vector2(e.position.x, e.position.z).distance_to(t.p) < t.r).size(), d.filter(func(e): return e.camp <= Enemies.STAND).size()]
+func do_down(id: String) -> bool: Game.bosses_down[id] = true; return true
 func do_offered() -> Array:
 	## The tickets on the screen after a boss, once they are there: [what is to choose from, how many choices are waiting, own perks, all that decides what is offered besides yourself].
 	var o: OverUi = Game.ui.over; await _until(func(): return o.visible and o.kind == "perks" and o.choices.size() > 0, 12.0)
 	return [o.choices if o.visible else [], Game.owed, Game.perks, [Game.world, Floors.n, Game.own.size(), Game.ideas, Game.powers.map(func(p): return p.pot.get("up", 0) + p.pot.get("knows", 0))]]
+func do_reroll() -> Array: Game.gold += 50; var had := Game.gold; await wait(0.6); Game.ui.over._reroll(); await wait(0.3); return [Game.ui.over.choices, had - Game.gold, Game.reroll_cost()]
 func do_choose(i: int) -> Array: await wait(0.6); Game.ui.over._choose(i); await wait(0.3); return [Game.owed, Game.perks]
 func do_loot() -> Array:
 	## What lies in the hidden places, and where: [id, x, z]. Then your coins.
