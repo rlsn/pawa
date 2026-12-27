@@ -48,6 +48,7 @@ var cast_t := 0.0
 var since_sig := 0
 var rammed := false; var ram_t := 0.0      # the charge can hit you once
 var bump_cd := 0.0
+var brushed := {}              # TERMS: player id -> when its body last hit them
 var cross := 0.0               # gridlock: seconds until the announced breach is over
 var wave := 0; var wave_t := 99.0      # helpers called so far, and how long ago the last of them were, by the host's own reports
 var saved := {}                # what the old host knew about this fight
@@ -726,8 +727,9 @@ func _move(dt: float) -> void:
 			var c: Vector3 = target.global_position if randf() < 0.6 else arena; var a := randf() * TAU; goal = c + Vector3(cos(a), 0, sin(a)) * randf_range(4, 32); goal.y = arena.y + randf_range(1.5, 15.0)
 		var sp: float = def.sp * (1.2 if phase == 2 else 1.0) * (1.45 if mode_t > 0.0 else 1.0); vel = (vel.normalized() if vel.length() > 0.1 else dir).slerp((goal - position).normalized(), clampf(dt * 2.0, 0, 1)) * sp; position += vel * dt; position.y = maxf(position.y, arena.y + 1.2)
 		for p in _alive():
+			if Fx.I.now - brushed.get(p.pid, -9.0) < 1.2: continue      # it is long, and would hit again with every part that passes
 			for s in range(0, segs.size(), 2):
-				if p.center().distance_to(parts_e[s].global_position + Vector3.UP * 0.4) < 2.5: Net.send_to(p.pid, "bump", [15.0 * dm, (p.center() - parts_e[s].global_position).normalized() * 14.0 + Vector3.UP * 8.0, eid]); break
+				if p.center().distance_to(parts_e[s].global_position + Vector3.UP * 0.4) < 2.5: brushed[p.pid] = Fx.I.now; Net.send_to(p.pid, "bump", [15.0 * dm, (p.center() - parts_e[s].global_position).normalized() * 14.0 + Vector3.UP * 8.0, eid]); break
 		return
 	if type == "deepfake": _prowl(dt); return
 	if mode == "tape": yaw = lerp_angle(yaw, atan2(-dir.x, -dir.z), dt); return

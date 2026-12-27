@@ -23,7 +23,7 @@ func do_join(code: String) -> int:
 	Net.join(Net.default_url(), code, "Joiny", 2); while not Net.online: await wait(0.1)
 	return Net.my_id
 func do_open_map() -> Array:
-	## Back to the title, and a room on a random map from there, never an endless one. The loading screen has to stay until we are in: the last answer.
+	## Back to the title, and a room on a random map from there. The loading screen has to stay until we are in: the last answer.
 	var m := get_parent(); m.to_title(); await wait(0.3); m.ui.menu.lobby.fresh_map = true; m.ui.menu.lobby.from = ""; m.ui.menu.lobby.level = 0; m.start("host", ""); while not Net.connecting: await get_tree().process_frame
 	var hid: bool = m.ui.loading.visible and not m._busy and not get_viewport().disable_3d; await _in(); return [Net.room, Geo.map, hid and not m.ui.loading.visible]
 func do_try_map(code: String) -> bool: var m := get_parent(); m.to_title(); await wait(0.3); m.start("join", code); return await _until(func(): return m._busy)
@@ -48,7 +48,7 @@ func do_see() -> Dictionary:
 	var said := notes; notes = []
 	return {"me": Net.my_id, "pid": P.pid, "host": Net.is_host, "online": Net.online, "room": Net.room, "retry": Net.retrying(), "peers": Net.peers.size(), "pups": Game.puppets.size(), "ids": ids, "tod": World.I.tod, "rain": Weather.I.kind[0], "dry": Enemies.I.dry,
 		"boss": {} if b == null else {"id": b.eid, "phase": b.phase, "arena": [snappedf(b.arena.x, 0.1), snappedf(b.arena.z, 0.1)], "hp": snappedf(b.hpf, 0.001), "party": b.party, "credit": b.credit.keys(), "saved": b.saved.get("credit", {}).keys()},
-		"arcs": Game.poi.arcs.keys().map(func(k): return [k, Game.poi.arcs[k].left, Game.poi.arcs[k].ids.size()]), "open": left, "camps": Enemies.I.camps.filter(func(c): return c.live).map(func(c): return [c.id, c.left.size()]),
+		"arcs": Game.poi.arcs.keys().map(func(k): return [k, Game.poi.arcs[k].left, Game.poi.arcs[k].ids.size()]), "open": left, "camps": Enemies.I.camps.filter(func(c): return c.live).map(func(c): return [c.id, c.left]),
 		"gold": Game.gold, "owing": Game.poi.pend.size(), "ground": Game.drops.shared.keys(), "inv": Game.inv.get("spark", 0), "said": said, "bosses": Game.bosses_down.keys(), "hp": Game.player.max_hp, "gifts": Game.gifts}
 
 func do_boss(t: String) -> bool:
@@ -85,8 +85,9 @@ func do_grab(id: int) -> bool:
 	for o in Game.drops.items: if o.id == id: o.t = 5.0; P.global_position = o.p; o.v = Vector3.ZERO
 	return true
 func do_blast(side: float, mine_too: bool, id := "boom", high := 0.1) -> Array:
-	## Sets off a blast on the ground beside you, or only stands there. Returns how high you flew and what it cost you. The storm of the first scene is over by then, its lightning throws people too.
-	Weather.I.kind.fill("clear"); var o := open_ground(); go(o.x + side, o.z); await wait(1.2); await _until(func(): return Weather.I.falling.is_empty()); P.god = false; P.iframe = 0.0; P.shaken = 0.0; P.hp = P.max_hp; var y := P.global_position.y; var top := 0.0; var t := 0.0
+	## Sets off a blast on the ground beside you, or only stands there. Returns how high you flew and what it cost you.
+	var o := open_ground(); go(o.x + side, o.z); if Net.is_host: Weather.I.change(World.I.biome(o.x, o.z, o.y), "clear", 300.0)      # no lightning: "joining" left a storm here
+	await wait(1.2); P.god = false; P.iframe = 0.0; P.shaken = 0.0; P.hp = P.max_hp; var y := P.global_position.y; var top := 0.0; var t := 0.0
 	if mine_too: var p: Power = Game.powers[1]; p.set_slots([id]); P.send([1, p.cast(), P.global_position + Vector3(0.75, high, 0), Vector3.UP, 7, 1.0, 1.0, 1.0, 0.0, 0.0], {})
 	while t < 2.5: await get_tree().physics_frame; t += get_physics_process_delta_time(); top = maxf(top, P.global_position.y - y)
 	P.god = true; return [snappedf(top, 0.01), P.max_hp - P.hp]

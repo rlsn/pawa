@@ -178,6 +178,6 @@ server.listen(0, async () => {
     for (const [n, f] of Object.entries(scenes)) if (!only || only.split(',').includes(n)) { console.log(n); await f(); }
   } catch (e) { err = e; console.log(String(e.stack || e)); }
   await Promise.all([A.stop(), B.stop()].map(p => p.catch(() => {})));
-  for (const p of [A, B]) { const bad = tally(errors(p.log)); check(p.name + ' ran and left without an error', bad.length === 0 && p.p.exitCode === 0, [p.p.exitCode, ...bad.slice(0, 12)]); }
+  for (const p of [A, B]) { const bad = tally(errors(p.log)); check(p.name + ' ran and left without an error', bad.length === 0 && p.p.exitCode === 0, [p.p.exitCode, ...bad.slice(0, 12)]); if (bad.length) console.log(p.log.split(/\r?\n/).flatMap((l, i, all) => /SCRIPT ERROR|USER ERROR/.test(l) ? all.slice(i, i + 8) : []).slice(0, 40).join('\n')); }      // where it happened
   console.log(`net tests ${fails || err ? 'FAILED' : 'passed'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`); process.exit(fails || err ? 1 : 0);
 });

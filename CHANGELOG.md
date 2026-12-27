@@ -20,7 +20,7 @@
 - They pay better: about four, eight and sixteen times the coins of an ordinary monster, and a slightly better chance of a module with every tier.
 
 **Camps in four tiers, and more of them**
-- There are one and a half times as many camps in every region, and as many more packs on the road. The new camps have a fire and an orange flag. Your worlds keep everything you have opened and found.
+- There are one and a half times as many camps in every region above ground, and as many more packs on the road. The new camps have a fire and an orange flag. Your worlds keep everything you have opened and found.
 - The first is an ordinary pack. The second has two or three elites of tier 1, the third one or two of tier 2, and the fourth one of tier 3. The map tells you which is which.
 - Harder camps leave more coins, and the two hardest sometimes a module.
 - The camp near a fallen boss is always of the fourth tier.
@@ -33,6 +33,10 @@
 ## 0.12.18
 
 - The crosshair opens after a cast by the spread and the recoil of what you cast. A laser barely moves it, Buckshot or Fifth Coffee throw it wide.
+
+**Fixes**
+- The body of TERMS OF SERVICE hits you once as it passes, not again with every part of it.
+- In a room, Water Cooler and Group Project no longer miss a hit of a teammate that only landed on their screen, as long as you host.
 
 ## 0.12.17
 
