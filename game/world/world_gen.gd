@@ -145,6 +145,9 @@ func _bh(b: int, x: float, z: float) -> float:
 			var pk := smoothstep(330.0, 60.0, Vector2(x, z).distance_to(peak))
 			return 24.0 + pk * 34.0 + pow(rg, 3.0) * (34.0 + 116.0 * pk) + n2.get_noise_2d(x, z) * 8.0
 		Geo.B.DESERT:
+			# Legacy placement field only. Changing it reshuffles every
+			# later loot slot. RouteFloor.valley removes these steps before
+			# building the terrain, collision and distant meshes.
 			var m := n1.get_noise_2d(x * 1.3 - 500, z * 1.3)
 			var mesa := smoothstep(0.16, 0.22, m) * 20.0 + smoothstep(0.32, 0.37, m) * 18.0
 			return 9.0 + mesa + absf(n2.get_noise_2d(x * 0.7, z * 1.6)) * 7.0

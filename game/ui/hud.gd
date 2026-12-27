@@ -634,7 +634,7 @@ static func _wanted() -> Array:
 	return b.ties.filter(func(i): return Enemies.I.by_id.has(i)).map(func(i): return Enemies.I.by_id[i].center())
 
 func _physics_process(dt: float) -> void:
-	if of or not Game.playing or biome != Geo.B.PLAINS: return
+	if of or not Game.playing or biome not in BiomeBlend.SURFACES: return
 	sight_due -= dt
 	if sight_due > 0.0: return
 	sight_due = 0.10
@@ -645,7 +645,7 @@ func _physics_process(dt: float) -> void:
 		if e.dead or e.is_dummy() or (e.def.has("ambush") and not e.woken): continue
 		var head: Vector3 = e.position + Vector3.UP * e.half * 1.65
 		if cam.global_position.distance_squared_to(head) > 75.0*75.0 or cam.is_position_behind(head): continue
-		if World.I.biome(e.position.x,e.position.z,e.position.y) != Geo.B.PLAINS: continue
+		if World.I.biome(e.position.x,e.position.z,e.position.y) not in BiomeBlend.SURFACES: continue
 		var ray := PhysicsRayQueryParameters3D.create(cam.global_position,head,1 | 8)
 		if space.intersect_ray(ray).is_empty(): in_sight[e.get_instance_id()] = true
 
@@ -653,14 +653,14 @@ func _world_marks(cam: Camera3D, S: Vector2) -> void:
 	for q in _wanted():
 		var e := _pin(cam, S, q + Vector3.UP * 2.0); Kit.gem(self, e[0], 11.0, Kit.INK); Kit.gem(self, e[0], 8.0, Color("ffd86a")); _pointer(e, Color("ffd86a"), 1.0)
 	var hero := Rect2()
-	if biome == Geo.B.PLAINS and Game.player.rig.visible and not cam.is_position_behind(Game.player.seen_at):
+	if biome in BiomeBlend.SURFACES and Game.player.rig.visible and not cam.is_position_behind(Game.player.seen_at):
 		var feet := cam.unproject_position(Game.player.seen_at)
 		var head := cam.unproject_position(Game.player.seen_at + Vector3.UP*2.25)
 		var width := absf(feet.y-head.y)*0.21
 		hero = Rect2(head,feet-head).abs().grow_individual(width,5.0,width,0.0)
 	for e in Enemies.I.units:
 		if e.dead: continue
-		var mark := biome == Geo.B.PLAINS and in_sight.has(e.get_instance_id())
+		var mark := biome in BiomeBlend.SURFACES and in_sight.has(e.get_instance_id())
 		if not mark and (e.boss or (e.shown <= 0.0 and e.elite < 0)): continue
 		var w: Vector3 = e.global_position + Vector3.UP * (e.half * 2.0 + 0.7); var d := cam.global_position.distance_to(w)
 		if d > 75.0 or cam.is_position_behind(w): continue

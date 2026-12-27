@@ -5,12 +5,17 @@ extends Node3D
 
 static var I: Realms
 const N := Geo.RN
-const C := 32                  # squares per chunk
+const C := 32                  # baked squares per chunk
+const SIDE := (N - 1) * 2 + 1
+const STEP := 2.0 * Geo.RHALF / (SIDE - 1)
+const WIDTH := C * 2 + 1       # runtime vertices per chunk edge
 const ISLES := [[0, 196, 28, 44], [0, -66, 73, 52], [-60, 142, 20, 52], [58, 140, 23, 41], [-122, 88, 32, 47], [118, 90, 30, 57], [-168, 6, 27, 60], [164, 6, 32, 45], [-150, -88, 25, 50], [152, -96, 27, 62], [-112, -172, 30, 45], [104, -180, 26, 53], [0, -196, 32, 66], [-26, 74, 17, 58], [40, 44, 15, 47]]      # x, z, radius, height
 const WHIRL := 30.0            # how far the whirlpool reaches
 const SPOUT := 330.0           # and how high the water it throws into the sky, to be seen from everywhere
 
 var data: RealmData
+var floors: Array[PackedFloat32Array] = []
+var lids: Array[PackedFloat32Array] = []
 var lit: Array = []            # bytes of the light maps
 var tex: Array = [null]        # for the map page
 var ground: Array = []         # one material per realm
@@ -31,16 +36,58 @@ func setup(world: WorldData) -> void:
 	## Adds what stands here to the world's own lists, before anything is built from them.
 	data = _turned(load("res://data/realms.res"))
 	for r in range(1, 4):
+		_refine(r)
 		var o := _origin(r); _move(data.props[r - 1], world.props, r, o, 6, [0, 1, 2]); _move(data.kit[r - 1], world.kit, r, o, 20, [3, 7, 11])
 		var b: PackedFloat32Array = data.boxes[r - 1].duplicate(); for i in range(0, b.size(), 7): var u := _turn(r, b[i], b[i + 2]); b[i] = o.x + u.x; b[i + 1] += o.y; b[i + 2] = o.z + u.y; if r == 3: b[i + 6] += Geo.turns * PI * 0.5
 		world.boxes.append_array(b)
 	_clear(world)
-	for p in data.poi: var d: Dictionary = p.duplicate(); var r := int(d.b) - Geo.MAIN + 1; var u := _turn(r, d.p.x, d.p.z); d.p = _origin(r) + Vector3(u.x, d.p.y, u.y); d.id = world.poi.size(); world.poi.append(d)
+	for p in data.poi:
+		var d: Dictionary = p.duplicate()
+		var r := int(d.b) - Geo.MAIN + 1
+		var u := _turn(r, d.p.x, d.p.z)
+		d.p = _origin(r) + Vector3(u.x, d.p.y + _shift(r, u.x, u.y), u.y)
+		d.id = world.poi.size()
+		world.poi.append(d)
 	world.poi.append({"t": "hatch", "p": Geo.REALMS[2].gate, "b": Geo.B.LAVA, "id": world.poi.size()})
 	for r in 3:
 		lit.append((data.lit[r] as Image).get_data()); tex.append(ImageTexture.create_from_image(data.map[r]))
-		var m := ShaderMaterial.new(); m.shader = load("res://shaders/realm.gdshader"); m.set_shader_parameter("water", 1.0 if r == 2 else 0.0); m.set_shader_parameter("base", Geo.REALMS[r + 1].y); ground.append(m)
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/realm.gdshader")
+		m.set_shader_parameter("water", 1.0 if r == 2 else 0.0)
+		m.set_shader_parameter("base", Geo.REALMS[r + 1].y)
+		m.set_shader_parameter("islands", r == 0)
+		m.set_shader_parameter("ground_detail", preload("res://data/ground_detail.png"))
+		if r == 1: m.set_shader_parameter("lava_line", Geo.LAVA_Y)
+		ground.append(m)
 		for j in 4: for i in 4: jobs.append([r + 1, i, j])
+
+func _refine(r: int) -> void:
+	# Interpolate signed thickness so the two surfaces still meet exactly
+	# at every island rim and tunnel wall, even between baked vertices.
+	var src: PackedFloat32Array = data.floors[r - 1]
+	var floor_grid := GroundGrid.double_grid(src, N)
+	floors.append(floor_grid)
+	if r == 3:
+		lids.append(floor_grid) # no ceiling under water
+		return
+	var gap: PackedFloat32Array = data.tops[r - 1].duplicate()
+	for k in gap.size(): gap[k] -= src[k]
+	var top_grid := GroundGrid.double_grid(gap, N)
+	for k in top_grid.size(): top_grid[k] += floor_grid[k]
+	lids.append(top_grid)
+
+func _shift(r: int, x: float, z: float) -> float:
+	# bake_realms.gd seats props and points of interest by bilinear height.
+	# Keep their original offsets when moving them onto the finer triangles.
+	var fx := (x + Geo.RHALF) / (2.0 * STEP)
+	var fz := (z + Geo.RHALF) / (2.0 * STEP)
+	var i := clampi(int(fx), 0, N - 2)
+	var j := clampi(int(fz), 0, N - 2)
+	var k := j * N + i
+	var src: PackedFloat32Array = data.floors[r - 1]
+	var a := lerpf(src[k], src[k + 1], fx - i)
+	var b := lerpf(src[k + N], src[k + N + 1], fx - i)
+	return _sample(floors[r - 1], x, z) - lerpf(a, b, fz - j)
 
 static func _turn(r: int, x: float, z: float) -> Vector2: return Geo.turn(Vector2(x, z)) if r == 3 else Vector2(x, z)
 static func _turned(from: RealmData) -> RealmData:
@@ -78,6 +125,7 @@ func _move(from: Dictionary, to: Dictionary, r: int, o: Vector3, w: int, at: Arr
 				if r == 3:
 					if w == 6: var u := Geo.turn(Vector2(q[0], q[2])); q[0] = u.x; q[2] = u.y; q[3] += Geo.turns * PI * 0.5
 					else: for k in 4: var u := Geo.turn(Vector2(q[k], q[8 + k])); q[k] = u.x; q[8 + k] = u.y
+				if w == 6: q[1] += _shift(r, q[0], q[2])
 				for k in 3: q[at[k]] += o[k]
 				var h := cell(r, q[at[0]], q[at[2]]); if not by.has(h): by[h] = PackedFloat32Array()
 				by[h].append_array(q)
@@ -132,18 +180,29 @@ func _sheet(mode: int, p: Vector3, size: float, sub: int, a: Color, b: Color) ->
 
 # ------------------------------------------------------------------ asking about the ground of one of them. World says which one it is
 func height(r: int, x: float, z: float) -> float:
-	var c: Vector2 = Geo.REALMS[r].c; var fx := clampf((x - c.x + Geo.RHALF) * 0.25, 0.0, N - 1.01); var fz := clampf((z - c.y + Geo.RHALF) * 0.25, 0.0, N - 1.01); var i := int(fx); var j := int(fz)
-	return _mix(data.floors[r - 1], j * N + i, fx - i, fz - j) + Geo.REALMS[r].y
-func _mix(H: PackedFloat32Array, k: int, fx: float, fz: float) -> float:
-	var a := H[k]; var b := H[k + 1]; var c := H[k + N]; var d := H[k + N + 1]
+	var c: Vector2 = Geo.REALMS[r].c
+	return _sample(floors[r - 1], x - c.x, z - c.y) + Geo.REALMS[r].y
+
+func _sample(h: PackedFloat32Array, x: float, z: float) -> float:
+	var fx := clampf((x + Geo.RHALF) / STEP, 0.0, SIDE - 1)
+	var fz := clampf((z + Geo.RHALF) / STEP, 0.0, SIDE - 1)
+	var i := mini(int(fx), SIDE - 2)
+	var j := mini(int(fz), SIDE - 2)
+	fx -= i
+	fz -= j
+	var k := j * SIDE + i
+	var a := h[k]; var b := h[k + 1]; var c := h[k + SIDE]; var d := h[k + SIDE + 1]
 	return a + (b - a) * fx + (c - a) * fz if fx + fz <= 1.0 else d + (c - d) * (1.0 - fx) + (b - d) * (1.0 - fz)
+
 func open(r: int, x: float, z: float) -> int:
 	## 0 there is no ground, 1 there is, 2 something solid stands on it.
 	var c: Vector2 = Geo.REALMS[r].c; var i := floori((x - c.x + Geo.RHALF) * 0.25); var j := floori((z - c.y + Geo.RHALF) * 0.25)
 	return 0 if i < 0 or j < 0 or i >= N - 1 or j >= N - 1 else data.open[r - 1][j * (N - 1) + i]
 func lid(r: int, x: float, z: float) -> float:
 	## The ceiling of the cave, or the underside of an island.
-	var c: Vector2 = Geo.REALMS[r].c; var fx := clampf((x - c.x + Geo.RHALF) * 0.25, 0.0, N - 1.01); var fz := clampf((z - c.y + Geo.RHALF) * 0.25, 0.0, N - 1.01); return _mix(data.tops[r - 1], int(fz) * N + int(fx), fx - int(fx), fz - int(fz)) + Geo.REALMS[r].y
+	var c: Vector2 = Geo.REALMS[r].c
+	return _sample(lids[r - 1], x - c.x, z - c.y) + Geo.REALMS[r].y
+
 static func walled(a: Vector3, b: Vector3) -> bool:
 	## From within the pit there is rock on all sides, however free the hillside may be that lies above it.
 	return Geo.pit(a.x, a.z) < Geo.PIT + 0.5 and a.y < Geo.REALMS[2].gate.y and a.y > Geo.CAVE_Y and Geo.pit(b.x, b.z) >= Geo.PIT - 0.6
@@ -174,21 +233,71 @@ func ensure(r: int) -> void:
 	for i in range(jobs.size() - 1, -1, -1): if jobs[i][0] == r: _chunk(jobs[i]); jobs.remove_at(i)
 
 func _chunk(q: Array) -> void:
-	var r: int = q[0]; var o := Vector3(Geo.REALMS[r].c.x - Geo.RHALF + q[1] * C * 4.0, Geo.REALMS[r].y, Geo.REALMS[r].c.y - Geo.RHALF + q[2] * C * 4.0); var H: PackedFloat32Array = data.floors[r - 1]; var T: PackedFloat32Array = data.tops[r - 1]; var O: PackedByteArray = data.open[r - 1]
-	var cb: PackedByteArray = data.col[r - 1].get_data(); var lb: PackedByteArray = lit[r - 1]; var layers := 1 if r == 3 else 2; var W := C + 1
-	var v := PackedVector3Array(); var n := PackedVector3Array(); var c := PackedColorArray(); var u := PackedVector2Array(); var w := PackedVector2Array(); var ix := PackedInt32Array()
+	var r: int = q[0]
+	var x0: int = q[1] * C
+	var z0: int = q[2] * C
+	var o := _origin(r) + Vector3(x0 * 2 * STEP - Geo.RHALF, 0, z0 * 2 * STEP - Geo.RHALF)
+	var cells: PackedByteArray = data.open[r - 1]
+	var paint: Image = data.col[r - 1]
+	var light: Image = data.lit[r - 1]
+	var layers := 1 if r == 3 else 2
+	var v := PackedVector3Array(); var n := PackedVector3Array(); var c := PackedColorArray()
+	var u := PackedVector2Array(); var w := PackedVector2Array(); var ix := PackedInt32Array()
+	var ids := PackedInt32Array()
+	ids.resize(WIDTH * WIDTH)
 	for l in layers:
-		var A := H if l == 0 else T
-		for j in W: for i in W:
-			var x: int = q[1] * C + i; var z: int = q[2] * C + j; var k := z * N + x; v.append(Vector3(i * 4.0, A[k], j * 4.0))
-			var d := Vector3(A[z * N + maxi(x - 1, 0)] - A[z * N + mini(x + 1, N - 1)], 8.0, A[maxi(z - 1, 0) * N + x] - A[mini(z + 1, N - 1) * N + x]).normalized(); n.append(d if l == 0 else -d)
-			var s := 1.0 if l == 0 else (0.72 if r == 2 else 0.62); var t := Color(cb[k * 3] / 255.0 * s, cb[k * 3 + 1] / 255.0 * s, cb[k * 3 + 2] / 255.0 * s, 1.0 - l); c.append(t if r != 1 or l == 0 else Color(0.50, 0.46, 0.62, 0.0)); if l == 1 and cb[k * 3] > 240: c[-1] = Color(0.27, 0.21, 0.21, 0.0)
-			u.append(Vector2(lb[k * 3] / 255.0, lb[k * 3 + 1] / 255.0)); w.append(Vector2(lb[k * 3 + 2] / 255.0, 0))
-		var b := l * W * W
-		for j in C: for i in C:
-			if O[(q[2] * C + j) * (N - 1) + q[1] * C + i] == 0: continue
-			if l == 1 and r == 2 and _over(q[1] * C + i, q[2] * C + j): continue
-			var a := b + j * W + i; ix.append_array([a, a + 1, a + W, a + 1, a + W + 1, a + W] if l == 0 else [a, a + W, a + 1, a + 1, a + W, a + W + 1])
+		# Preserve the baked opening and shaft footprint. Split only the solid
+		# squares, with the same diagonal on both sides of each shell.
+		var first := ix.size()
+		for j in C:
+			for i in C:
+				if cells[(z0 + j) * (N - 1) + x0 + i] == 0: continue
+				if l == 1 and r == 2 and _over(x0 + i, z0 + j): continue
+				for dz in 2:
+					for dx in 2:
+						var a := (2 * j + dz) * WIDTH + 2 * i + dx
+						var b := a + WIDTH
+						if l == 0: ix.append_array([a, a + 1, b, a + 1, b + 1, b])
+						else: ix.append_array([a, b, a + 1, a + 1, b, b + 1])
+		# Do not allocate vertices or sample paint for empty sky or solid rock.
+		var surface := floors[r - 1] if l == 0 else lids[r - 1]
+		ids.fill(-1)
+		for index in range(first, ix.size()):
+			var id := ix[index]
+			if ids[id] >= 0:
+				ix[index] = ids[id]
+				continue
+			ids[id] = v.size()
+			ix[index] = ids[id]
+			var i := id % WIDTH
+			var j := id / WIDTH
+			var x := 2 * x0 + i
+			var z := 2 * z0 + j
+			var k := z * SIDE + x
+			v.append(Vector3(i * STEP, surface[k], j * STEP))
+			# All three realms have a margin of empty cells at the map edge.
+			var normal := Vector3(surface[k - 1] - surface[k + 1], 2.0 * STEP,
+					surface[k - SIDE] - surface[k + SIDE]).normalized()
+			n.append(normal if l == 0 else -normal)
+			# The new midpoints lie on an original edge or on the diagonal.
+			# Interpolate the baked paint and lamp values on that same line.
+			var left := x / 2
+			var row := z / 2
+			var right := left + x % 2
+			var tint := paint.get_pixel(right, row)
+			var lamp := light.get_pixel(right, row)
+			if (x | z) & 1:
+				var down := row + z % 2
+				tint = tint.lerp(paint.get_pixel(left, down), 0.5)
+				lamp = lamp.lerp(light.get_pixel(left, down), 0.5)
+			if l == 1:
+				if r == 1: tint = Color(0.50, 0.46, 0.62)
+				elif tint.r > 240.0 / 255.0: tint = Color(0.27, 0.21, 0.21)
+				else: tint *= 0.72
+				tint.a = 0.0
+			c.append(tint)
+			u.append(Vector2(lamp.r, lamp.g))
+			w.append(Vector2(lamp.b, 0.0))
 	if ix.is_empty(): return
 	var arr := []; arr.resize(Mesh.ARRAY_MAX); arr[Mesh.ARRAY_VERTEX] = v; arr[Mesh.ARRAY_NORMAL] = n; arr[Mesh.ARRAY_COLOR] = c; arr[Mesh.ARRAY_TEX_UV] = u; arr[Mesh.ARRAY_TEX_UV2] = w; arr[Mesh.ARRAY_INDEX] = ix
 	var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr); var g := MeshInstance3D.new(); g.mesh = m; g.material_override = ground[r - 1]; g.position = o; land[r].add_child(g)

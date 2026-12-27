@@ -383,10 +383,18 @@ func s_senses() -> void:
 func _ground_marks() -> void:
 	## A warning disc is drawn from the same height texture as the ground. Repeat the shader's sum on the CPU.
 	var W := World.I; var worst := 0.0; var old := 0.0
+	# The runtime texture is finer than the baked world. Read its texels
+	# directly, even with a headless renderer that has no GPU readback.
+	var tex := GroundGrid.height_image(W.H)
+	var metres := 2.0*Geo.HALF/(W.high.get_width()-1)
 	for i in 4000:
-		var x := randf_range(-900, 900); var z := randf_range(-900, 900); var ix := floorf(x / 4.0) * 4.0; var iz := floorf(z / 4.0) * 4.0
-		if W.height(ix, iz) < 1.0 or Geo.pit(x, z) < Geo.PIT + 8.0: continue      # there it is the floor of the cave
-		var a := W.height(ix, iz); var b := W.height(ix + 4, iz); var c := W.height(ix, iz + 4); var d := W.height(ix + 4, iz + 4); var u := (x - ix) / 4.0; var v := (z - iz) / 4.0
+		var x := randf_range(-900, 900); var z := randf_range(-900, 900)
+		var fx := (x+Geo.HALF)/metres; var fz := (z+Geo.HALF)/metres
+		var ix := floori(fx); var iz := floori(fz)
+		var a := tex.get_pixel(ix,iz).r
+		if a < 1.0 or Geo.pit(x, z) < Geo.PIT + 8.0: continue      # there it is the floor of the cave
+		var b := tex.get_pixel(ix+1,iz).r; var c := tex.get_pixel(ix,iz+1).r
+		var d := tex.get_pixel(ix+1,iz+1).r; var u := fx-ix; var v := fz-iz
 		var now := a + (b - a) * u + (c - a) * v if u + v <= 1.0 else d + (c - d) * (1.0 - u) + (b - d) * (1.0 - v)
 		worst = maxf(worst, absf(now - W.height(x, z))); old = maxf(old, absf(lerpf(lerpf(a, b, u), lerpf(c, d, u), v) - W.height(x, z)))
 	check("V2 warnings lie on the ground (off by %.3f m, was up to %.2f)" % [worst, old], worst < 0.02 and old > 0.12)
