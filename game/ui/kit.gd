@@ -113,7 +113,7 @@ static func wrap_h(s: String, w: float, size := 16, kind := "body") -> float: re
 # ------------------------------------------------------------------ shapes
 static func slab(c: CanvasItem, r: Rect2, col: Color, skew := 10.0) -> void:
 	if r.size.x < 0.6: return
-	c.draw_colored_polygon(PackedVector2Array([r.position + Vector2(skew, 0), Vector2(r.end.x + skew, r.position.y), r.end, Vector2(r.position.x, r.end.y)]), col)
+	c.draw_primitive(PackedVector2Array([r.position + Vector2(skew, 0), Vector2(r.end.x + skew, r.position.y), r.end, Vector2(r.position.x, r.end.y)]), PackedColorArray([col]), PackedVector2Array())
 
 # The next three are for what there can be a hundred of. Plain rectangles and pictures are drawn together in one go, polygons are not.
 # They leave no transform behind, so not for where one is set.
@@ -122,14 +122,15 @@ static func lean(c: CanvasItem, r: Rect2, col: Color, skew: float) -> void:
 	c.draw_set_transform_matrix(Transform2D(Vector2(1, 0), Vector2(-skew / maxf(r.size.y, 0.01), 1), r.position + Vector2(skew, 0)))
 	c.draw_rect(Rect2(Vector2.ZERO, r.size), col); c.draw_set_transform_matrix(Transform2D.IDENTITY)
 
-static var _disc: ImageTexture
+static var _disc := {}
 static func disc(c: CanvasItem, p: Vector2, r: float, col: Color) -> void:
-	## A small round dot.
-	if _disc == null:
-		var im := Image.create(32, 32, false, Image.FORMAT_LA8)
-		for y in 32: for x in 32: im.set_pixel(x, y, Color(1, 1, 1, clampf((15.0 - Vector2(x - 15.5, y - 15.5).length()) * 0.5 + 0.5, 0.0, 1.0)))
-		im.generate_mipmaps(); _disc = ImageTexture.create_from_image(im)
-	c.draw_texture_rect(_disc, Rect2(p - Vector2.ONE * r * 16.0 / 15.0, Vector2.ONE * r * 32.0 / 15.0), false, col)
+	## A round dot. draw_circle makes a shape of its own for each and sends it to the graphics card, twice with a smooth edge.
+	var n := 32 if r <= 9.0 else 64 if r <= 20.0 else 128; var m := n * 0.5 - 1.0
+	if not _disc.has(n):
+		var im := Image.create(n, n, false, Image.FORMAT_LA8); var soft := 0.5 if n == 32 else 0.8
+		for y in n: for x in n: im.set_pixel(x, y, Color(1, 1, 1, clampf((m - Vector2(x - m - 0.5, y - m - 0.5).length()) * soft + 0.5, 0.0, 1.0)))
+		im.generate_mipmaps(); _disc[n] = ImageTexture.create_from_image(im)
+	r *= n * 0.5 / m; c.draw_texture_rect(_disc[n], Rect2(p - Vector2.ONE * r, Vector2.ONE * r * 2.0), false, col)
 
 static func gem(c: CanvasItem, p: Vector2, r: float, col: Color) -> void:
 	c.draw_set_transform(p, PI * 0.25); c.draw_rect(Rect2(Vector2.ONE * -r * 0.70711, Vector2.ONE * r * 2.0 * 0.70711), col); c.draw_set_transform(Vector2.ZERO)
@@ -150,8 +151,7 @@ static func plate(c: CanvasItem, r: Rect2, band := Color(0, 0, 0, 0), bg := PLAT
 
 static func stop(c: CanvasItem, p: Vector2, r: float, col: Color, fill := 0.0) -> void:
 	## A station marker. fill 0 = open ring, 1 = solid.
-	c.draw_circle(p, r + 3.0, Color(INK, col.a), true, -1, true); c.draw_circle(p, r, Color(1, 1, 1, col.a), true, -1, true)
-	c.draw_circle(p, r * lerpf(0.52, 0.72, fill), Color(INK.lerp(col, fill), col.a), true, -1, true)
+	disc(c, p, r + 3.0, Color(INK, col.a)); disc(c, p, r, Color(1, 1, 1, col.a)); disc(c, p, r * lerpf(0.52, 0.72, fill), Color(INK.lerp(col, fill), col.a))
 
 static func track(c: CanvasItem, pts: PackedVector2Array, col: Color, w := 8.0) -> void:
 	if pts.size() < 2: return
@@ -263,8 +263,8 @@ static func charges(c: CanvasItem, r: Rect2, id: String, dim := 1.0) -> void:
 	var s := clampi(roundi(r.size.x * 0.36), 13, 20); text(c, r.end + Vector2(1, 1), str(k), s, Color(RED if k == 0 else Color.WHITE, 1.0 if k == 0 else dim), "num", 2, 0.0, 5)
 
 static func skull(c: CanvasItem, p: Vector2, k := 1.0, col := Color.WHITE) -> void:
-	c.draw_circle(p + Vector2(0, -1.5) * k, 6.2 * k, col, true, -1, true); c.draw_rect(Rect2(p + Vector2(-3.4, 2) * k, Vector2(6.8, 5) * k), col)
-	for x in [-2.4, 2.4]: c.draw_circle(p + Vector2(x, -1) * k, 1.8 * k, INK, true, -1, true)
+	disc(c, p + Vector2(0, -1.5) * k, 6.2 * k, col); c.draw_rect(Rect2(p + Vector2(-3.4, 2) * k, Vector2(6.8, 5) * k), col)
+	for x in [-2.4, 2.4]: disc(c, p + Vector2(x, -1) * k, 1.8 * k, INK)
 
 static func tick(c: CanvasItem, p: Vector2, k := 1.0, col := INK) -> void: c.draw_polyline(PackedVector2Array([p + Vector2(-6, 0) * k, p + Vector2(-1, 5) * k, p + Vector2(6, -5) * k]), col, 3.5 * k, true)
 
@@ -274,19 +274,19 @@ static func padlock(c: CanvasItem, p: Vector2, k := 1.0, col := Color.WHITE) -> 
 static func boss(c: CanvasItem, p: Vector2, id: String, k := 1.0) -> void:
 	## The same three states on every map, radar and list: skull to fight, padlock for later, tick when done.
 	var dn: bool = Game.bosses_down.has(id); var lock := Game.boss_locked(id)
-	c.draw_circle(p, 15 * k, INK, true, -1, true); c.draw_circle(p, 12 * k, SUN if dn else (Color("6b6780") if lock else Color("ff3048")), true, -1, true)
+	disc(c, p, 15 * k, INK); disc(c, p, 12 * k, SUN if dn else (Color("6b6780") if lock else Color("ff3048")))
 	if dn: tick(c, p, k)
 	elif lock: padlock(c, p, k)
 	else: skull(c, p, k)
 
-static func diamond(c: CanvasItem, p: Vector2, r: float, col: Color) -> void: c.draw_colored_polygon(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)]), col)
+static func diamond(c: CanvasItem, p: Vector2, r: float, col: Color) -> void: c.draw_primitive(PackedVector2Array([p + Vector2(0, -r), p + Vector2(r, 0), p + Vector2(0, r), p + Vector2(-r, 0)]), PackedColorArray([col]), PackedVector2Array())
 
 static func level(c: CanvasItem, p: Vector2, dy: float, col := Color.WHITE) -> void:
 	## A small arrow when something is well above or below you.
 	if absf(dy) > 7.0: tri(c, p + Vector2(0, 2.0 * signf(dy)), 5.5, -PI * 0.5 if dy > 0.0 else PI * 0.5, INK); tri(c, p + Vector2(0, 1.5 * signf(dy)), 3.6, -PI * 0.5 if dy > 0.0 else PI * 0.5, col)
 
 static func tri(c: CanvasItem, p: Vector2, r: float, ang: float, col: Color) -> void:
-	c.draw_colored_polygon(PackedVector2Array([p + Vector2.from_angle(ang) * r, p + Vector2.from_angle(ang + 2.3) * r, p + Vector2.from_angle(ang - 2.3) * r]), col)
+	c.draw_primitive(PackedVector2Array([p + Vector2.from_angle(ang) * r, p + Vector2.from_angle(ang + 2.3) * r, p + Vector2.from_angle(ang - 2.3) * r]), PackedColorArray([col]), PackedVector2Array())
 
 static func edit(ph: String, t := "", maxl := 16) -> LineEdit:
 	var e := LineEdit.new(); e.placeholder_text = ph; e.text = t; e.max_length = maxl; e.context_menu_enabled = false; e.caret_blink = true; style_edit(e)

@@ -52,7 +52,12 @@ var help_t := 0.0              # how long you have been getting somebody up, set
 var dead_t := 0.0; var dead_max := 4.0
 var insure_cd := 0.0
 var kick := 0.0
+var jar := Vector3.ZERO; var shove := 0.0      # the knock the camera has taken, as angles and as metres back. The aim stays where it is, see Feel
+var stick := 0.0               # a swing has landed: your feet stop with it for so long
+var step_t := 0.0; var step_v := Vector3.ZERO      # closing in on whoever you swing at, see step_in()
+var brace_t := 0.0             # a swing has landed: what hits you now hurts less
 var cam_dist := 5.4
+var sight := Basis()           # where the camera would look without a knock: that is where you aim
 var fov_now := 78.0
 var smooth := Smooth.new(); var seen_at := Vector3.ZERO      # where the body appears to be this frame
 var was_floor := true
@@ -83,7 +88,7 @@ func _ready() -> void:
 		elif a[0] > 0.0: hurt(a[0], 0, a[1], by)
 		else:      # a pull or a push and nothing else
 			velocity += a[1]; ail("pull"); for i in 3: Fx.p(center() - a[1].normalized() * randf_range(1.0, 3.0) + Fx.rv() * 0.8, a[1].normalized() * 14.0, Color(1, 1, 1, 0.6), 0.25, 0.1, 0.03, 0.0, 6.0))
-	Net.on("revive", func(f, _a): if down: _get_up(0.3); Game.toast(Loc.f("{0} picked you up", [Game.name_of(f)]), Color("8dffb0")))
+	Net.on("revive", func(f, _a): if down: _get_up(1.0 if Game.has_perk(f, "aid") else 0.3); Game.toast(Loc.f("{0} picked you up", [Game.name_of(f)]), Color("8dffb0")))
 
 func restyle() -> void:
 	## New clothes, same pose.
@@ -150,7 +155,7 @@ func _wish() -> Vector3:
 func _physics_process(dt: float) -> void:
 	if not Game.playing: return
 	if Game.ui.over.visible and Game.ui.over.kind == "perks": iframe = maxf(iframe, 1.0)      # choosing a perk is not a fight
-	no_dash += dt; dodge_t = maxf(dodge_t - dt, 0.0); iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); shaken = maxf(shaken - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0); stuck_cd = maxf(stuck_cd - dt, 0.0); tap += dt; hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
+	no_dash += dt; dodge_t = maxf(dodge_t - dt, 0.0); iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); shaken = maxf(shaken - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); brace_t = maxf(brace_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0); stuck_cd = maxf(stuck_cd - dt, 0.0); tap += dt; hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
 	dashes = minf(dashes + dt * DASH_BACK * Asc.legs() * (1.0 + Game.stat("dash")), 2.0 + Game.stat("dashes"))
 	_status(dt); var wx: Dictionary = Weather.K[Weather.I.here]; var gale := Weather.I.wind(global_position)
 	var wish := _wish() if not down or can_crawl() else Vector3.ZERO
@@ -211,6 +216,8 @@ func _physics_process(dt: float) -> void:
 		dash_t -= dt
 		velocity = dash_dir * 33.0; if not dive: velocity.y = maxf(velocity.y, 0.5)
 		if dash_t <= 0.0: velocity = dash_dir * maxf(sp, 14.0)
+	elif step_t > 0.0: step_t -= dt; velocity.x = step_v.x; velocity.z = step_v.z; if step_t <= 0.0: velocity.x *= 0.2; velocity.z *= 0.2
+	elif stick > 0.0: stick -= dt; if on: velocity.x *= 0.25; velocity.z *= 0.25
 	var from := center()
 	move_and_slide()
 	if dashing: fx.dashed(from, center())
@@ -268,9 +275,19 @@ func teleport(p: Vector3, quiet := false) -> void:
 	if not quiet: Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -5.0)
 	global_position = p; velocity *= 0.4; iframe = maxf(iframe, 0.2)
 
+var step_from := -9.0
+func step_in(e: Node3D, gap: float) -> bool:
+	## Up to a few metres towards whoever you swing at, so a swing does not end in front of their nose. Whoever walks backwards wants to get away, and stays free to.
+	var o: Vector3 = e.center() - center(); o.y = 0.0
+	if down or dash_t > 0.0 or gap < 0.15 or o.length() < 0.1 or _wish().dot(o.normalized()) < -0.3 or not bot.is_empty() and bot.get("still", false): return false
+	step_v = o.normalized() * STEP_IN; step_t = minf(gap / STEP_IN, 0.18); stick = 0.0
+	if Fx.I.now - step_from > 0.25: Sfx.play("dash", -17.0, 1.3)
+	step_from = Fx.I.now; return true
+const STEP_IN := 26.0
+
 # ------------------------------------------------------------------ casting
 func aim_point() -> Vector3:
-	var o := cam.global_position; var d := -cam.global_basis.z
+	var o := cam.global_position; var d := -sight.z
 	var skip := maxf((center() - o).dot(d), 0.0)
 	var a := o + d * (skip + 0.3)
 	var h := Combat.I._ray(a, a + d * 260.0, 1 | 4 | 8)
@@ -315,12 +332,12 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	var dir := (ap - mz).normalized()
 	if dir.dot(look_dir()) < 0.3: dir = look_dir()
 	var pr := [i, tree, mz, dir, randi(), Game.dmg_mult(), (1.0 + 0.3 * Mods.bonus(af, "speed")) * pw.pot.get("speed", 1.0), 1.0 + 0.25 * Mods.bonus(af, "size"), pw.pot.spread + Weather.K[Weather.I.here].get("spread", 0.0), Game.stat("crit") + 0.12 * Mods.bonus(af, "crit")]
-	send(pr, af); fx.shot(tree, pr, af); _recoil(tree, dir)
 	rig.arm["l" if i == 0 else "r"] = 1.0; Melee.wield(rig, i, tree)
+	send(pr, af); fx.shot(tree, pr, af); _recoil(tree, dir)
 	var el = tree[1][0][0]
 	var d := Mods.at(el)
 	var heavy: float = clampf((d.d + d.xd) / 60.0, 0.1, 1.2)
-	kick += 0.006 + heavy * 0.018
+	kick += 0.006 + heavy * 0.018; if not Melee.swings(d): Feel.I.shot(heavy, mz, dir, d.c)
 	Fx.light(mz, d.c, 1.2, 6.0, 0.08); Fx.p(mz, Vector3.ZERO, d.c, 0.09, 0.5 + heavy * 0.4, 0.1)
 	Sfx.at(_snd(d), mz, -7.0 + heavy * 3.0, randf_range(0.92, 1.08))
 
@@ -355,6 +372,8 @@ static func ctx(pr: Array, auth: bool, src: Node3D, affix := {}) -> Dictionary:
 	return {"team": 0, "auth": auth, "src": src, "dm": pr[5], "sp": pr[6], "xr": pr[7], "spread": pr[8], "crit": pr[9], "rng": r, "i": pr[0], "affix": affix, "add": pr[10] if pr.size() > 10 else {}}
 
 # ------------------------------------------------------------------ damage
+const BRACE := 0.3              # how much of a hit you shrug off for BRACE_T seconds after a swing has landed
+const BRACE_T := 0.6
 const MOST := 0.55              # of your max HP in one hit, everything that lands with it included. Nobody dies of a single mistake, but the second one may do it
 var shaken := 0.0; var volley := 0.0
 var ails := {}                 # what is eating at you without hitting you -> seconds since the last time
@@ -375,7 +394,7 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "", from :=
 	if not dot and Game.has("space"): dmg *= 1.3
 	dmg *= Weather.I.boost(el, global_position, Game.has("umbrella")); if not dot: dmg = minf(dmg, max_hp * MOST)
 	dmg *= (1.0 - Game.stat("eres") if el & 15 else 1.0)
-	dmg *= (1.0 - Game.stat("armor")) * (0.5 if Game.buff.soup > 0.0 else 1.0) * (1.0 - Game.stat("guard") if guard_t > 0.0 else 1.0)
+	dmg *= (1.0 - Game.stat("armor")) * (1.0 - BRACE if brace_t > 0.0 else 1.0) * (0.5 if Game.buff.soup > 0.0 else 1.0) * (1.0 - Game.stat("guard") if guard_t > 0.0 else 1.0)
 	if dmg <= 0.0: velocity += kb; return
 	if not dot:
 		# A direct hit and its own blast, or a volley, land within a moment. The hardest part counts in full and the
@@ -407,11 +426,14 @@ var leech_left := 0.0
 var _sipped := 0.0; var _sip_at := -9.0
 func sip(v: float) -> void:
 	## Healing that comes in with the damage: many drops, one number.
-	v = minf(v, minf(leech_left, max_hp - hp)); if v <= 0.0: return
-	leech_left -= v; var was := hp; heal(v, false); _sipped += hp - was
+	var full := minf(v, leech_left); v = minf(full, max_hp - hp)
+	if Game.has("potluck") and full > 0.0: fx.meal(full); leech_left -= full - v      # there is still somebody to feed when you have had enough
+	if v <= 0.0: return
+	leech_left -= v; var was := hp; heal(v, false, false); _sipped += hp - was
 	if _sipped >= 1.0 and Fx.I.now - _sip_at > 0.6: _sip_at = Fx.I.now; Fx.number(center() + Vector3.UP, _sipped, Color("7dff9a"), false, Kit.plus(roundf(_sipped))); _sipped = 0.0
-func heal(v: float, show: bool) -> void:
+func heal(v: float, show: bool, share := true) -> void:
 	if down: return
+	if share: fx.meal(v)
 	var was := hp
 	hp = minf(hp + v * Asc.heal(), max_hp)
 	if show and hp - was >= 1.0: Fx.number(center() + Vector3.UP, hp - was, Color("7dff9a"), false, Kit.plus(roundf(hp - was))); for i in 4: Fx.p(center() + Fx.rv() * 0.6, Vector3(0, 2.2, 0), Color("7dff9a"), 0.6, 0.2, 0.02)
@@ -431,7 +453,7 @@ func _status(dt: float) -> void:
 	if burn > 0.0: burn -= dt; hurt(4.5 * dt, 1, Vector3.ZERO, null, true, "burn", burn_by)
 	if tox > 0.0: tox -= dt; hurt(2.6 * dt, 8, Vector3.ZERO, null, true, "poison", tox_by)
 	var r: float = Game.stat("hps") + max_hp * Weather.K[Weather.I.here].get("heal", 0.0)
-	if r > 0.0 and hp > 0: hp = minf(hp + r * dt * Asc.heal(), max_hp)
+	if r > 0.0 and hp > 0: hp = minf(hp + r * dt * Asc.heal(), max_hp); fx.meal(r * dt)
 
 var roof_t := 0.0; var roofed := false; var cold := 0.0
 func _exposed(dt: float) -> void:
@@ -540,7 +562,7 @@ func _process(dt: float) -> void:
 		if absf(m.x) > 0.36: yaw -= signf(m.x) * (absf(m.x) - 0.36) * 16.0 * dt
 		if absf(m.y) > 0.40: pitch = clampf(pitch - signf(m.y) * (absf(m.y) - 0.40) * 9.0 * dt, -1.45, 1.4)
 	var aimp := pitch + kick * 0.6
-	kick = lerpf(kick, 0.0, 1.0 - exp(-dt * 14.0))
+	kick = lerpf(kick, 0.0, 1.0 - exp(-dt * 14.0)); jar *= exp(-dt * 13.0); shove *= exp(-dt * 16.0)
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, aimp)
 	seen_at = smooth.at(global_position)
 	var focus := seen_at + Vector3.UP * 1.75 + b.x * 0.95
@@ -554,11 +576,11 @@ func _process(dt: float) -> void:
 	var sh := 1.9 if Game.ui_open and Game.ui.build.visible else 0.0
 	if sh > 0.0 and Combat.I: var from := focus + b.z * cam_dist; h = Combat.I._ray(from, from + b.x * 2.2, 1); sh = minf(sh, maxf(from.distance_to(h.position) - 0.4, 0.0)) if h else sh
 	cam.h_offset = lerpf(cam.h_offset, sh, 1.0 - exp(-dt * 12.0)) if cam.h_offset > 0.01 or sh > 0.0 else 0.0
-	var pos := focus + b.z * cam_dist
+	var pos: Vector3 = focus + b.z * (cam_dist + (minf(shove, maxf(d - cam_dist, 0.0)) if h else shove) * Game.settings.shake)
 	var low := World.I.height(pos.x, pos.z, pos.y); if pos.y > low - 4.0: pos.y = maxf(pos.y, low + 0.25)
 	if swim and not dive: pos.y = maxf(pos.y, 0.3)          # keep the lens dry
 	var s: float = Fx.I.shake * Game.settings.shake
-	cam.global_transform = Transform3D(b * Basis.from_euler(Vector3(sin(Fx.I.now * 57.0), cos(Fx.I.now * 49.0), sin(Fx.I.now * 43.0)) * s * s * 0.045), pos + Fx.rv() * s * s * 0.12)
+	sight = b; cam.global_transform = Transform3D(b * Basis.from_euler(jar * Game.settings.shake) * Basis.from_euler(Vector3(sin(Fx.I.now * 57.0), cos(Fx.I.now * 49.0), sin(Fx.I.now * 43.0)) * s * s * 0.045), pos + Fx.rv() * s * s * 0.12)
 	var sp := Vector2(velocity.x, velocity.z).length()
 	fov_now = lerpf(fov_now, Game.settings.fov + clampf((sp - 9.0) * 0.95, 0.0, 15.0) + (8.0 if dash_t > 0.0 else 0.0), 1.0 - exp(-dt * 7.0)); cam.fov = fov_now
 	if cam.current: World.I.cam_pos = cam.global_position      # on the metro another one looks around
@@ -583,6 +605,7 @@ func _process(dt: float) -> void:
 	elif tox > 0: au = Color(0.5, 0.95, 0.2, 0.6)
 	elif rig.helped > 0.0: au = Color(Rescue.C, 0.75 * rig.helped)
 	elif chill > 0.2: au = Color(0.5, 0.9, 1, 0.7)
+	elif Game.buff.five > 0: au = Color(Team.C, 0.75)
 	elif Game.buff.rage > 0: au = Color(1, 0.7, 0.1, 0.7)
 	rig.fx(clampf(1.0 - hurt_t * 6.0, 0, 1), au)
 	if flow > 0.5 and randf() < flow * 0.5: Fx.p(center() + Fx.rv() * 2.5 + fl * 0.5, -fl * 0.4, Color(1, 1, 1, 0.35), 0.25, 0.05, 0.02, 0.0, 0.0, 1.0, 3.0)

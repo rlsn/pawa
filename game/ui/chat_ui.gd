@@ -29,16 +29,20 @@ func send() -> void:
 	Net.cast_all("chat", [t])
 
 func command(t: String) -> bool:
-	## "-ping" and friends are never sent as chat, and all but -immortal and -fly are for you alone. "-_-" is not a command, it is a face.
-	var w := t.trim_prefix("-").to_lower(); if not t.begins_with("-") or w.is_empty() or not w.is_valid_ascii_identifier() or w.begins_with("_"): return false
+	## "-ping" and friends are never sent as chat, and all but -immortal, -fly and -coin are for you alone. "-_-" is not a command, it is a face.
+	var w := t.trim_prefix("-").to_lower(); var n := ""; if w.begins_with("coin "): n = w.substr(5).strip_edges(); w = "coin"      # the only one that takes a number
+	if not t.begins_with("-") or w.is_empty() or not w.is_valid_ascii_identifier() or w.begins_with("_"): return false
 	match w:
 		"fps": Game.settings.fps = not Game.settings.fps; Game.save()
 		"ping" when not Net.online: note(Loc.t("You are playing alone, so there is no ping"))
 		"ping": Net.ponged.connect(func(): note(Loc.f("Ping: {0} ms to the room server", [Net.ping_ms])), CONNECT_ONE_SHOT); Net.ping()
 		"immortal" when Game.practice: note(Loc.t("No run ends in the practice room"))
-		"immortal", "fly" when not Game.practice and (not Net.is_host or Game.borrowed()): note(Loc.f("{0} chooses, because it is their room.", [Game.name_of(Game._host if Net.is_host else Net.host_id)]))
+		"coin" when Game.practice: note(Loc.t("You need no coins in the practice room"))
+		"immortal", "fly", "coin" when not Game.practice and (not Net.is_host or Game.borrowed()): note(Loc.f("{0} chooses, because it is their room.", [Game.name_of(Game._host if Net.is_host else Net.host_id)]))
 		"immortal": Game.toggle_lives()
 		"fly": Game.toggle_fly()
+		"coin" when n.length() > 9 or not n.is_valid_int() or n.to_int() < 1: note(Loc.f("Type a number from 1 to {0}, like -coin 500", [Game.COINS]))
+		"coin": Game.give_coins(n.to_int())
 		_: note(Loc.f("There is no {0} command. Try -ping or -fps", ["-" + w]))
 	return true
 

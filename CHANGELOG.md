@@ -1,5 +1,51 @@
 # Changelog
 
+## 0.12.4
+
+**The lake**
+- Whoever you meet there has a new look, and takes far less out of your graphics card.
+
+**Play counts**
+- The anonymous counts now know the ascension of a run, the level a boss had, and which boss somebody lost to. That helps with balance, above all on random maps, where every region can have another level.
+- A run in which somebody used a cheat is no longer counted from then on. As before, "Play counts" in the settings turns all of it off, and the README lists what is counted.
+
+## 0.12.3
+
+**-coin**
+- Type `-coin 500` in the chat for 500 coins, or any other number, as often as you like.
+- It is a cheat like `-immortal`: such a run never goes on the Pawaboard and sets no record. In a room only the host can do it, and everybody gets the coins.
+
+## 0.12.2
+
+**Smoother**
+- The game spends less of every frame on the display around the action: about a tenth less work in a normal fight, more with a crowd on the screen. What moves with your view is still drawn every frame, the rest 15 times a second. It looks the same.
+
+**A page for the picture**
+- The settings have a second page, Video. Low, Medium and High are still there, and now you can also set each part by itself: 3D resolution, anti-aliasing, shadows, glow, and grass and distance.
+- Nothing is turned down for you. If the game does not run smoothly, lower 3D resolution first. The text and the display stay sharp.
+
+## 0.12.1
+
+**Hits you can feel**
+- A monster you hit stops for a moment, bends back and swings up again. The harder the hit, the longer. In the endless waves hundreds of hits at once are one good knock, not an earthquake.
+- Whoever dies flies off the way you hit them, spins and falls apart. A red cross tells you that you got them, and kills in a row climb the scale.
+- Every shot has a flash at the muzzle and pushes the camera back a little, the big ones more. The aim never moves with it. Screen shake in the settings turns all of it down.
+- Heavy hits have heavy sounds, and critical ones crack. Six new sounds, and every melee module has its own.
+- Time all but stops for a blink when a boss breaks open and when it falls, and a falling boss goes out with more than one bang. When you play alone, elites get a short one, too.
+
+**Close combat**
+- Aim at somebody up to 3 m out of reach, and a swing takes you there. It waits for you to arrive before it lands. Walk backwards if you want to stay where you are.
+- Every melee module reaches 25 to 45% further, and all but the fire axe do 15 to 30% more damage.
+- A hit up close breaks off whatever a monster was about to do. Elites and the big ones shrug off the next few, and bosses do not care.
+- For 0.6 seconds after a swing has landed you take 30% less damage.
+
+**Eight perks for two**
+- Group Project, Water Cooler, Team Chemistry, Potluck, Shared Budget, High Five, First Aid and Team Lead only mean something with a teammate, so they are only offered while somebody plays with you. One of your choices is usually one of them.
+- Soak a monster and let a teammate's lightning do double damage, dash through each other for 50% more damage, share your healing and your mana, or let one of you take the heat.
+
+**New games**
+- You always start with one or two modifiers and two or three shots, both hands together.
+
 ## 0.12.0
 
 **The lake**

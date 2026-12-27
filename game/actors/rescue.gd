@@ -7,7 +7,7 @@ const C := Color("8dffb0")
 
 static func target(who: Node3D) -> Node3D:
 	## The one this player is kneeling beside.
-	var best: Node3D = null; var d := REACH + 1.0
+	var best: Node3D = null; var d := Team.aid_r(who) + 1.0
 	for p in Game.players():
 		if p == who or not p.down: continue
 		var q: float = p.global_position.distance_to(who.global_position); if q < d: d = q; best = p
@@ -22,7 +22,7 @@ static func helper(who: Node3D) -> Node3D:
 
 static func lie(who: Node3D, dt: float) -> float:
 	## Drawn at the one who is down. Returns how far along it is, 0 to 1. The bar for it is on the screen of the two it is about (Hud), not here.
-	var h := helper(who); var r: Rig = who.rig; r.helped = move_toward(r.helped, clampf(h.help_t / T, 0.0, 1.0) if h else 0.0, dt * 3.0); var k := r.helped
+	var h := helper(who); var r: Rig = who.rig; r.helped = move_toward(r.helped, clampf(h.help_t / Team.aid_t(h), 0.0, 1.0) if h else 0.0, dt * (3.0 if h == null or not Game.has_perk(h.pid, "aid") else 9.0)); var k := r.helped
 	r.rotation.x = lerpf(r.rotation.x, -PI * 0.5 + 0.35 * k + (0.07 * sin(Fx.I.now * 11.0) if h else 0.0), 1.0 - exp(-dt * 9.0)); r.position.y += 0.25
 	r.fx(0.0, Color(C, 0.75 * k)); r.drag(dt, Vector2(who.velocity.x, who.velocity.z).length())
 	if h == null: return k

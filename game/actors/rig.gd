@@ -12,6 +12,7 @@ var k := 1.0                 # scale
 var atk := 0.0               # attack pose, decays
 var arm := {"l": 0.0, "r": 0.0}
 var tool := {}               # hand -> [mesh, id, seconds until it is put away, swing 1..0, kind, side to swing from]
+var hold := 0.0              # a swing has landed: everything stands still for so long
 var land := 0.0
 var spin := 0.0
 var flap := 9.0
@@ -456,6 +457,7 @@ func wield(n: String, id: String, kind: String) -> void:
 
 func animate(dt: float, speed: float, grounded := true, vy := 0.0, aim := 0.0, side := 0.0) -> void:
 	## speed is in m/s; side in -1..1 leans the body into strafes.
+	if hold > 0.0: hold -= dt; dt = 0.0
 	t += dt
 	atk = move_toward(atk, 0.0, dt * 3.5)
 	arm.l = move_toward(arm.l, 0.0, dt * 2.2); arm.r = move_toward(arm.r, 0.0, dt * 2.2)

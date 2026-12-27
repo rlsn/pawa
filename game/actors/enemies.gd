@@ -128,6 +128,7 @@ func _on_hit(from: int, a: Array) -> void:
 			if e.boss: e.struck(h[1], int(h[4]) if h.size() > 4 else 0)
 			e.take(minf(h[1], 1e300), h[2], h[3], from)
 			if h.size() > 4 and int(h[4]) & 2: e.freeze()
+			if h.size() > 4 and int(h[4]) & 16: e.stagger()
 			e.shown = 4.0
 
 func _on_cast(_from: int, a: Array) -> void:
@@ -177,9 +178,10 @@ func _on_die(_from: int, a: Array) -> void:
 	var e: Enemy = by_id.get(a[0])
 	if e == null: return
 	var c: Color = e.rig.glow
-	Fx.debris(a[4], Color(e.def.rig[1]) if e.def.has("rig") else c, 22 if not e.boss else 90, 9.0)
+	var flew := Feel.I.fell(e); if e.boss: Feel.I.toppled(e)
+	Fx.debris(a[4], Color(e.def.rig[1]) if e.def.has("rig") else c, (9 if flew else 22) if not e.boss else 90, 9.0)
 	Fx.sparks(a[4], c, 14, 11.0); Fx.shell(a[4], e.rad * 3.0, c, 0.35)
-	Fx.smoke(a[4], Color(0.3, 0.28, 0.33), 5, e.rad * 1.3)
+	if not flew: Fx.smoke(a[4], Color(0.3, 0.28, 0.33), 5, e.rad * 1.3)
 	Sfx.at("die", a[4], -4.0)
 	var at := World.I.realms.ashore(a[4]); if e.boss and at != a[4]: at = World.I.stand(Geo.arena(e.type)) + Vector3.UP * 1.5
 	if e.boss:

@@ -1314,6 +1314,20 @@ func _hops(n: int) -> int:
 	P.jumps = 1; var got := 0
 	for i in n: P.velocity.y = -1.0; P.coyote = 0.0; P.jbuf = 0.14; await get_tree().physics_frame; await get_tree().physics_frame; got += int(P.velocity.y > 5.0); P.jbuf = 0.0
 	return got
+func s_coin() -> void:
+	## -coin 500: that many coins, and a run that never counts again, like -immortal.
+	var m := get_parent(); var c: ChatUi = Game.ui.chat; var say := func(t: String): c.log.clear(); c.open(); c.line.text = t; c.send(); await wait(0.1)
+	var told := []; Game.toast_added.connect(func(t, _c, _i, _s): told.append(t)); var noted := func(t: String) -> bool: return c.log.any(func(q): return t in q.text)
+	var begun := func(): m.start("solo", ""); await wait(0.4); P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true
+	Game.new_game(3); await begun.call(); Game.stats.time = 500.0; Game.gold = 7; Game.save(); var id := Game.world
+	for t in ["-coin", "-coin ", "-coin x", "-coin 0", "-coin -5", "-coin 1.5", "-coin 5 5", "-coin 99999999999999999999"]: await say.call(t); check("'%s' gives nothing and says how" % t, Game.gold == 7 and Game.run.ok and not Game.run.cheat and noted.call("like -coin 500"))
+	told.clear(); await say.call("-Coin 1500"); check("-coin 1500", Game.gold == 1507 and "You got 1,500 coins" in told); check("said once, and the run is off the Pawaboard", told.size() == 1 and Game.run.cheat and not Game.run.ok and not Game.unlimited() and not Game.flies()); await snap()
+	await say.call("-coin  20"); check("again, on top", Game.gold == 1527); await say.call("-coins 20"); check("no other command", Game.gold == 1527)
+	m.to_title(); await wait(0.3); Game.open_world(id); await begun.call(); check("a save keeps the coins and remembers it", Game.gold == 1527 and Game.run.cheat and not Game.run.ok)
+	await say.call("-coin 999999999"); check("the most at once", Game.gold == 1527 + Game.COINS); m.to_title(); await wait(0.3)
+	Game.new_game(0); await begun.call(); id = Game.world; Game.stats.time = 500.0; Game.save(); m.to_title(); await wait(0.3); Game.enter_practice(); m.start("practice", ""); await wait(0.4); P = Game.player; P.bot = {"x": false}; await say.call("-coin 500"); check("none in the practice room", Game.gold == 0 and noted.call("You need no coins")); m.to_title(); await wait(0.3)
+	Game.open_world(id); await begun.call(); check("and no run hears of it", Game.gold == 0 and Game.run.ok and not Game.run.cheat); m.to_title(); await wait(0.3)
+
 func s_fly() -> void:
 	## -fly: jumps without end, and a run that never counts again, like -immortal.
 	var m := get_parent(); var c: ChatUi = Game.ui.chat; var say := func(t: String): c.open(); c.line.text = t; c.send(); await wait(0.1)
@@ -1378,7 +1392,7 @@ func s_fallhost() -> void:
 	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); await wait(0.3); var o: OverUi = Game.ui.over; _signal(Net.room)
 	check("a friend comes and falls", await _until(func(): return not Game.puppets.is_empty() and Game.puppets.values()[0].down, 40.0)); var q: Node3D = Game.puppets.values()[0]; await wait(16.0); check("nobody gets up alone", q.down and not o.visible and not Game.run.has("over"))
 	Net.send_to(q.pid, "revive", []); check("but with a friend", await _until(func(): return not q.down, 5.0)); await _awaits("asked"); check("a guest cannot give lives", not Game.unlimited() and Game.run.ok)
-	Game.toggle_fly(); Game.toggle_lives(); check("the host can", Game.unlimited() and Game.flies()); _drop_dead(); _signal("lives"); check("both down, and up again", await _until(func(): return q.down, 10.0) and await _until(func(): return not q.down and not P.down, 20.0) and not o.visible)
+	Game.give_coins(500); check("coins from the host", Game.gold == 500); Game.toggle_fly(); Game.toggle_lives(); check("the host can", Game.unlimited() and Game.flies()); _drop_dead(); _signal("lives"); check("both down, and up again", await _until(func(): return q.down, 10.0) and await _until(func(): return not q.down and not P.down, 20.0) and not o.visible)
 	Game.toggle_lives(); check("one life again", not Game.unlimited() and Game.run.cheat); P.iframe = 0.0; _drop_dead(); _signal("one"); check("one is down", await _until(func(): return P.down)); check("both down: over", await _until(func(): return o.visible and o.kind == "fallen", 20.0)); check("the save is gone", Game.worlds.all.is_empty()); check("nobody starts over alone while the room is there", o._hit("fagain").is_empty()); await snap()
 	_signal(Net.room + "!"); await _until(func(): return Game.puppets.is_empty(), 10.0); await _until(func(): return not Game.puppets.is_empty(), 10.0); await _until(func(): return Game.puppets.is_empty(), 10.0)
 	var code := Net.room; var was := Net.world; await wait(1.2); o._press(o._hit("froom")); check("back to the room, alone: a new run at once", await _until(func(): return not o.visible and Game.world != "", 3.0) and Net.room == code and Net.is_host and Net.world == Game.world and Game.world != was)
@@ -1388,9 +1402,9 @@ func s_falljoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.3); var m := get_parent(); var code := FileAccess.get_file_as_string(code_file()); m.start("join", code); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; var o: OverUi = Game.ui.over; await _until(func(): return not Game.puppets.is_empty() and not Game._wait); go(0, 334); await wait(1.0); _drop_dead(); check("down", P.down); await wait(1.0); await snap()
-	check("up with help", await _until(func(): return not P.down, 30.0)); check("with 30%% of your health (%.0f of %.0f)" % [P.hp, P.max_hp], absf(P.hp - P.max_hp * 0.3) < P.max_hp * 0.01); P.god = true; var c: ChatUi = Game.ui.chat; c.open(); for t in ["-immortal", "-fly"]: c.log.clear(); c.open(); c.line.text = t; c.send(); check("%s: not ours to give" % t, c.log.any(func(q): return "chooses, because it is their room" in q.text) and not Game.unlimited() and not Game.flies())
+	check("up with help", await _until(func(): return not P.down, 30.0)); check("with 30%% of your health (%.0f of %.0f)" % [P.hp, P.max_hp], absf(P.hp - P.max_hp * 0.3) < P.max_hp * 0.01); P.god = true; var c: ChatUi = Game.ui.chat; c.open(); for t in ["-immortal", "-fly", "-coin 500"]: c.log.clear(); c.open(); c.line.text = t; c.send(); check("%s: not ours to give" % t, c.log.any(func(q): return "chooses, because it is their room" in q.text) and not Game.unlimited() and not Game.flies() and Game.gold == 0)
 	await wait(0.6); _signal("asked")
-	await _awaits("lives"); check("the host gave us lives", await _until(func(): return Game.unlimited() and Game.flies(), 5.0) and Game.run.cheat); _drop_dead(); check("down and up by ourselves", P.down and await _until(func(): return not P.down, 20.0) and not o.visible); P.god = true
+	await _awaits("lives"); check("the host gave us lives", await _until(func(): return Game.unlimited() and Game.flies(), 5.0) and Game.run.cheat); check("and coins", Game.gold == 500); _drop_dead(); check("down and up by ourselves", P.down and await _until(func(): return not P.down, 20.0) and not o.visible); P.god = true
 	await _awaits("one"); check("and took them back", await _until(func(): return not Game.unlimited(), 5.0) and Game.run.cheat); await wait(1.0); P.god = false; _drop_dead(); check("the end comes here as well", await _until(func(): return o.visible and o.kind == "fallen", 10.0)); check("this save is gone too", Game.worlds.all.is_empty())
 	await _awaits(code + "!"); m.to_title(); await wait(0.5); m.ui.go("join", code); check("coming back is too late", await _until(func(): return m.ui.menu.status == Loc.t("That run has just ended."), 8.0) and not Game.playing and Game.worlds.all.is_empty())
 	await _awaits(code + "?"); m.ui.go("join", code); check("but not for the next run", await _until(func(): return Game.playing and not Game._wait and not Game.puppets.is_empty(), 10.0)); await wait(1.0); check("which the server knows about", Game.playing and Game.world == Net.world and Game.world == Game.room_run and not Game.ended and not Game.player.down); _signal("bye"); m.to_title(); await wait(0.5)
@@ -1657,6 +1671,33 @@ func _swing(slots: Array, sec := 0.35) -> void:      # one cast, straight ahead
 	equip(0, slots); await _hold(0.05); P._fire(0, Game.powers[0], 0); await _hold(sec)
 func _lost(e: Enemy) -> int: var n := roundi(e.maxhp - e.hp); e.hp = e.maxhp; e.hpf = 1.0; e.st = 0; return n
 
+func s_blows() -> void:
+	## What it takes to stand next to a monster, and what it feels like: a swing takes you there, breaks off what they do, and for a moment you take less.
+	Weather.I.set_all("clear"); Enemies.I.paused = true; P.god = true; Game.perks = []; Game.touch(); go(60, 330); P.yaw = 0.0; P.pitch = 0.0; await wait(0.5); Enemies.I.clear()
+	for w in ["jab", "bat", "pan", "chair", "opener", "axe"]:
+		go(60, 330); await wait(0.15); var far: float = Mods.get_mod(w).reach + 2.6; var e := _mob(Vector3(0, 0, -far)); await wait(0.1); var at := P.global_position; await _swing([w], 0.6); check("%s: %.1f m away is close enough, %.1f m with one swing" % [w, far, at.distance_to(P.global_position)], e.hp < e.maxhp and at.distance_to(P.global_position) < 4.5); Enemies.I.clear()
+	go(60, 330); await wait(0.15); var a := _mob(Vector3(0, 0, -12)); await wait(0.1); var was := P.global_position; await _swing(["bat"], 0.5); check("nobody within reach: you stay where you are", was.distance_to(P.global_position) < 0.4 and a.hp == a.maxhp)
+	Enemies.I.clear(); go(60, 330); await wait(0.15); a = _mob(Vector3(0, 0, -7.6), 5.0); var next := _mob(Vector3(0.8, 0, -7.8)); await wait(0.1); equip(0, ["bat"]); P._fire(0, Game.powers[0], 0); var due: bool = Combat.I.projs.any(func(p): return p.waits); Enemies.I._remove(a); await wait(0.4); check("whoever it was for is gone: it is for the next one", due and next.hp < next.maxhp); pinned.clear()
+	Enemies.I.clear(); go(60, 330); await wait(0.15); a = _mob(Vector3(0, 0, -7)); await wait(0.1); was = P.global_position; P.bot = {KEY_S: true}; await wait(0.1); var step := P.step_in(a, 2.0); P.bot = {"x": false}; check("and nobody is dragged forward who walks back", not step)
+	# what they were about to do
+	Enemies.I.clear(); go(60, 330); await wait(0.15); a = _mob(Vector3(0, 0, -3)); await wait(0.1); a.wind = 0.6; a.winding = true; await _swing(["bat"], 0.2); check("a hit breaks off what it was about to do", not a.winding and a.stun > 0.0)
+	Enemies.I.clear(); a = Enemies.I.spawn("thug", P.global_position + Vector3(0, 0, -3), 0.0, 1); a.maxhp = 1e5; a.hp = 1e5; a.stagger(); a.stun = 0.0; a.stagger(); check("an elite only once in a while", a.stun == 0.0)
+	Enemies.I.clear(); a = _mob(Vector3(0, 0, -3)); await wait(0.1); P.brace_t = 0.0; var plain := _took(20.0, 0); await _swing(["bat"], 0.1); var braced := _took(20.0, 0); await wait(0.8); check("for a moment after a hit you take less: %.0f, then %.0f, then %.0f" % [plain, braced, _took(20.0, 0)], is_equal_approx(braced, plain * 0.7) and is_equal_approx(_took(20.0, 0), plain))
+	# what you see of it
+	Enemies.I.clear(); go(60, 330); await wait(0.15); a = _mob(Vector3(0, 0, -3)); await wait(0.1); equip(0, ["bat"]); P._fire(0, Game.powers[0], 0); var held := 0.0; var leant := false; var jarred := 0.0
+	for i in 30: await get_tree().process_frame; held = maxf(held, a.held); leant = leant or a.bent; jarred = maxf(jarred, P.jar.length())
+	check("it stands still for %d ms, bends back, and the camera feels it (%.3f)" % [held * 1000, jarred], held > 0.02 and held < 0.1 and leant and jarred > 0.005); await wait(1.0); check("and all of it goes back to where it was", not a.bent and a.rig.scale.is_equal_approx(a.size0) and P.jar.length() < 0.001)
+	Enemies.I.clear(); await wait(0.1); var aim := (P.aim_point() - P.center()).normalized(); var cam := P.cam.global_basis.z; P.jar = Vector3(0.12, 0.1, 0.0); await get_tree().process_frame; await get_tree().process_frame
+	check("the camera is knocked (%.2f), the aim is not (%.3f)" % [cam.angle_to(P.cam.global_basis.z), aim.angle_to((P.aim_point() - P.center()).normalized())], cam.angle_to(P.cam.global_basis.z) > 0.03 and aim.angle_to((P.aim_point() - P.center()).normalized()) < 0.01); await wait(0.6)
+	# whoever falls
+	Enemies.I.clear(); var marks_ := [0, 0]; var tell := func(big: bool): marks_[int(big)] += 1
+	Game.killmark.connect(tell); a = _mob(Vector3(0, 0, -3), 5.0); await wait(0.1); equip(0, ["bat"]); P._fire(0, Game.powers[0], 0); await wait(0.12); check("the body flies", Feel.I.bodies.size() == 1); await snap(); await wait(1.2); check("and is gone again", Feel.I.bodies.is_empty() and Feel.I.get_child_count() == 0); check("a red cross tells you (%s)" % [marks_], marks_ == [1, 0]); Game.killmark.disconnect(tell)
+	for i in 40: var o := _mob(Vector3(cos(i * 0.4), 0, sin(i * 0.4)) * 3.0, 5.0); Enemies.I.kill(o, P.pid)
+	check("a heap of them does not become a heap of bodies (%d)" % Feel.I.bodies.size(), Feel.I.bodies.size() <= Feel.BODIES); await wait(1.2)
+	Feel.slow(60, 90, 0.05); check("time all but stops", Engine.time_scale < 0.1); var ms := Time.get_ticks_msec(); while Engine.time_scale < 1.0 and Time.get_ticks_msec() - ms < 2000: await get_tree().process_frame
+	check("and is back after %d ms" % (Time.get_ticks_msec() - ms), Engine.time_scale == 1.0 and Time.get_ticks_msec() - ms < 400)
+	Engine.time_scale = 0.5; Feel.slow(60, 90, 0.05); check("but not when somebody else has set the clock", Engine.time_scale == 0.5); Engine.time_scale = 1.0; pinned.clear(); Enemies.I.clear()
+
 func s_melee() -> void:
 	## What every melee module promises.
 	Weather.I.set_all("clear"); Enemies.I.paused = true; P.god = true; Game.perks = []; Game.touch(); go(60, 330); P.yaw = 0.0; P.pitch = 0.0; await wait(0.6)
@@ -1673,7 +1714,7 @@ func s_melee() -> void:
 	P.stamps = 0; P.stamp_t = 0.0; for i in 6: await _swing(["punch", "bat"], 0.1)
 	check("Punch Card: %d stamps" % P.stamps, P.stamps == 10); _lost(a); _lost(b); await _swing(["punch", "bat"]); check("  and %d damage" % (a.maxhp - a.hp), a.maxhp - a.hp >= 50); _lost(a); _lost(b)
 	equip(0, ["grease", "bat"], {"regen": 0}); await wait(0.05); Game.powers[0].mana = 50.0; P._fire(0, Game.powers[0], 0); await _hold(0.1); check("Elbow Grease: 50 - 5 + 8 = %d" % Game.powers[0].mana, absf(Game.powers[0].mana - 53.0) < 0.6)
-	await _swing(["p_guard", "bat"], 0.1); check("Mouthguard: 20 becomes %d" % _took(20.0, 0), is_equal_approx(_took(20.0, 0), 14.0)); P.guard_t = 0.0; _lost(a); _lost(b)
+	await _swing(["p_guard", "bat"], 0.1); P.brace_t = 0.0; check("Mouthguard: 20 becomes %d" % _took(20.0, 0), is_equal_approx(_took(20.0, 0), 14.0)); P.guard_t = 0.0; _lost(a); _lost(b)
 	await _swing(["add_t", "bat", "boom"], 0.4); check("a trigger goes off at everybody it hits (%d, %d)" % [a.maxhp - a.hp, b.maxhp - b.hp], a.maxhp - a.hp >= 120 and b.maxhp - b.hp >= 80); _lost(a); _lost(b); _lost(c); _lost(far)
 	go(60, 330); await _hold(0.4); await _swing(["spark_t", "bat"], 0.5); check("a bolt can swing a bat where it lands (%d)" % (a.maxhp - a.hp), a.maxhp - a.hp >= 38); for e in [a, b, c, far]: _lost(e)
 	h = [999]; for i in 4: await _swing(["axe"]); h[0] = mini(h[0], _lost(a)); a.burn = 0.0      # the least of four, since a lucky one crits as well
@@ -1894,6 +1935,24 @@ func s_frames() -> void:
 		b.mouse = head.call(); await wait(0.7); await snap(); await wait(0.45); check(q[0] + ": the film runs", b.film[0][0] > 0.0); await snap()
 	b.mouse = Vector2(300, 300); equip(0, ["dmg", "spark_t", "x2", "boom", "fire", "nail"], {"cap": 8}); get_window().size = Vector2i(1280, 720); await wait(0.5); await snap(); b.mouse = slot.call(1); await wait(0.3); await snap()
 	b.mouse = Vector2(300, 300); get_window().size = Vector2i(1100, 560); await wait(0.4); await snap(); b.mouse = slot.call(1); await wait(0.3); await snap(); Game.ui.close_all()
+
+func s_video() -> void:
+	## The graphics settings one by one, and the half of the HUD that is only drawn now and then.
+	P.god = true; P.bot = {"x": 1}; Enemies.I.paused = true; go(0, 330); Game.tut = {"move": 1}; await wait(0.8); var u: Ui = Game.ui; var vp := get_viewport(); var W := World.I; var st: Dictionary = Game.settings
+	var now := func() -> Array: return [snappedf(vp.scaling_3d_scale, 0.01), vp.msaa_3d, W.sun.shadow_enabled, W.sun.directional_shadow_max_distance, W.env.glow_enabled, W.grass.multimesh.instance_count if W.grass else 0]
+	var want := [[0.67, 0, false, 0.0, false, 0], [0.85, 0, true, 90.0, true, 6000], [1.0, 1, true, 140.0, true, 12000]]
+	for q in 3: u.apply_quality(q); check("%s is what it was" % ["Low", "Medium", "High"][q], now.call() == want[q])
+	u.set_video("res", 0.5); u.set_video("glow", 0); check("one thing changes and the rest stays", now.call() == [0.5, 1, true, 140.0, false, 12000] and st.video.size() == 2)
+	u.apply_video(); check("it is still so on the next map", now.call()[0] == 0.5)
+	Game.save_me(); st.video = {}; Game._person(Worlds.read(Game.me_file)); check("and the next time you play", st.video.size() == 2 and is_equal_approx(st.video.res, 0.5))
+	u.set_video("res", 1.0); u.set_video("glow", 1); check("back to what High says is High again", st.video.is_empty() and now.call() == want[2])
+	u.open_pause(); var m: MenuUi = u.menu; m._side("settings"); await wait(0.5); await snap(); m._press(m._hit("page1")); await wait(0.4); await snap()
+	m._press(m._hit("res0")); await wait(0.1); check("the buttons do it", is_equal_approx(vp.scaling_3d_scale, 0.5)); await snap(); m._press(m._hit("gfx2")); await wait(0.1); check("High puts everything back", now.call() == want[2] and st.video.is_empty())
+	m._press(m._hit("fps0")); await wait(0.1); check("the frame rate can be shown", st.fps); m._press(m._hit("fps1")); m._press(m._hit("page0")); u.close_all(); await wait(0.5)
+	var h: Hud = u.hud; var n := [0, 0]; h.draw.connect(func(): n[0] += 1); h.still.draw.connect(func(): n[1] += 1); h.toasts.clear(); h.biome_t = 9.0; await wait(2.0)
+	check("the still half of the HUD is drawn %d times, the rest %d times" % [n[1], n[0]], n[1] >= 1 and n[1] <= 36 and n[0] >= n[1]); check("both know the same", h.still.hp_lag == h.hp_lag or absf(h.still.hp_lag - h.hp_lag) < 0.1); check("you are on the radar", h.dial.has("me")); await snap()
+	n[1] = 0; Game.toast("Hello", Kit.SUN); await get_tree().process_frame; await get_tree().process_frame; check("something new shows at once", n[1] >= 1)
+	u.open_map(false); await wait(0.2); check("no radar behind the map", h.dial.is_empty()); u.close_all()
 
 func s_groups() -> void:
 	## A whole cast in hand, modules making room, and Alt to scrap, with real mouse and key events: each picture shows the row as it will be.
@@ -2143,7 +2202,7 @@ func _until(ok: Callable, s := 12.0) -> bool:
 	return ok.call()
 func s_shelf() -> void:
 	## Everything on a shelf explains itself: the card of the bag, in the colour of its rarity, with the price under it.
-	Enemies.I.paused = true; P.god = true; Game.gold = 200; World.I.tod = 0.45; var poi := Game.poi; var id: int = poi.stock.keys().filter(func(k): return Geo.LEVEL[poi.stock[k].d.b] >= 4)[0]; var ui: ShopUi = Game.ui.hud.get_child(0); var ok := true; var fits := true
+	Enemies.I.paused = true; P.god = true; Game.gold = 200; World.I.tod = 0.45; var poi := Game.poi; var id: int = poi.stock.keys().filter(func(k): return Geo.LEVEL[poi.stock[k].d.b] >= 4)[0]; var ui: ShopUi = Game.ui.hud.shop; var ok := true; var fits := true
 	poi._shelve(id, 11, 0.0, 0); for k in 7:
 		await _at_shop(id, k); var e: Dictionary = poi.stock[id].list[k]; ok = ok and ui.visible and ui.modulate.a > 0.9 and is_same(ui.spot, e) and e.name.text == poi.it_name(e.it) and e.name.modulate == Drops.rarity(e.it).lightened(0.15); fits = fits and Rect2(Vector2.ZERO, ui.size).encloses(Rect2(ui.card.position, ui.card.size + Vector2(0, 58))); await snap()
 	check("every thing on the shelf has its card and its name in the colour of its rarity", ok); seen("and the card and price fit on the screen", fits)
@@ -2151,7 +2210,7 @@ func s_shelf() -> void:
 
 func s_vending() -> void:
 	## The drink machine beside every shop: there is room for it in every town, it sells what you stand in front of, and it never runs out.
-	Enemies.I.paused = true; P.god = true; World.I.tod = 0.45; var poi := Game.poi; var ui: ShopUi = Game.ui.hud.get_child(0); var space := World.I.get_world_3d().direct_space_state
+	Enemies.I.paused = true; P.god = true; World.I.tod = 0.45; var poi := Game.poi; var ui: ShopUi = Game.ui.hud.shop; var space := World.I.get_world_3d().direct_space_state
 	check("a machine for every shop, with every drink", poi.stock.size() == Geo.TOWNS.size() + 1 and poi.stock.values().all(func(s): return s.cans.map(func(e): return e.it) == Game.DRINK_KEYS))
 	check("and no drinks on the shelves", poi.stock.values().all(func(s): return s.list.all(func(e): return not e.it is String or not Game.DRINKS.has(e.it))))
 	for id in poi.stock:
@@ -2497,6 +2556,83 @@ func s_perkjoin() -> void:
 	check("joiner sees the monsters", Enemies.I.units.size() == 2); var k0: int = Game.stats.kills; face(Enemies.I.units[0].center()); P.bot = {KEY_W: true}; await wait(0.05); P._dash(); await wait(0.4); P.bot = {"fire0": true}
 	for i in 25: await wait(0.1); var e: Node3D = Combat.I.nearest(P.global_position, 60.0, 0, {}); if e: face(e.center())
 	check("joiner gets the kill (%d)" % (Game.stats.kills - k0), Game.stats.kills > k0); P.bot = {KEY_W: true, KEY_SHIFT: true}; P.yaw = PI; await wait(1.2); go(0, 330, 16.0); P.bot = {KEY_SPACE: true}; await wait(1.4); check("joiner glides", P.gliding); await wait(1.5); P.bot = {"x": 1}
+
+func s_team() -> void:
+	## The perks that take two, with somebody made of cardboard for the other one. s_teamhost has a real one.
+	await _perk_stage(); var g := P.global_position; Net.is_host = true
+	var rolls := func() -> Array: return range(20).map(func(k): Game.luck = 500 + k; return Game.tickets().filter(func(q): return q in Game.TEAM_PERKS).size())
+	Game.owed = 1; Game.perks = []; check("alone nobody is offered a perk that takes two", rolls.call().max() == 0 and Game.perks_left().all(func(k): return not k in Game.TEAM_PERKS))
+	var q := Puppet.new(); q.pid = 99; q.pname = "Pal"; q.color = 3; get_parent().add_child(q); Game.puppets[99] = q; q.visible = true; q.got = true
+	var put := func(o: Vector3): q.position = g + o; q.position.y = World.I.height(q.position.x, q.position.z); q.tp = q.position; q.age = 0.0
+	var r: Array = rolls.call(); check("with somebody else, one of the choices is one of them %s" % [r], r.max() <= 2 and r.count(0) <= 6); Game.peer_perks[99] = ["project"]; check("but none that already works for everybody", not "project" in Game.perks_left() and "five" in Game.perks_left()); Game.owed = 0; put.call(Vector3(-6, 0, 0))
+	var theirs := func(e: Enemy, el: int, n := 5.0): Combat.I.raw_damage(e, n, el, Vector3.ZERO, e.center(), Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, 1, 1.0, 1.0, 1.0, 0.0, 0.0], false, q)); Net.to_host("ehit", [[[e.eid, n, el, Vector3.ZERO, 0]]])
+	var mine := func(e: Enemy, el: int, n := 100.0) -> float: Combat.I.hits.clear(); Combat.I.raw_damage(e, n, el, Vector3.ZERO, e.center(), Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P)); return Combat.I.hits[0][1]
+	# Group Project
+	own([]); Game.peer_perks[99] = []; var e := mob("thug", Vector3(0, 0, -8), 90000.0); await wait(0.1); theirs.call(e, 0); var plain: float = mine.call(e, 0); Game.perks = ["project"]; var ours_: float = mine.call(e, 0); Game.perks = []; Game.peer_perks[99] = ["project"]; var his: float = mine.call(e, 0)
+	check("Group Project: %d becomes %d, whoever of us has it (%d)" % [plain, ours_, his], is_equal_approx(ours_, plain * 1.25) and is_equal_approx(his, ours_)); await snap(); await wait(3.1); check("Group Project: not when they stopped", is_equal_approx(mine.call(e, 0), plain))
+	# Water Cooler
+	own(["cooler"]); Game.peer_perks[99] = []; e = mob("thug", Vector3(0, 0, -8), 90000.0); await wait(0.1); Net.to_host("ehit", [[[e.eid, 1.0, Mods.WET, Vector3.ZERO, 0]]]); await wait(0.1); var alone: float = mine.call(e, Mods.ZAP); theirs.call(e, Mods.WET); await wait(0.1); var two: float = mine.call(e, Mods.ZAP)
+	check("Water Cooler: %d on what I soaked, %d on what they soaked" % [alone, two], is_equal_approx(alone, plain * 1.5) and is_equal_approx(two, plain * 3.0)); await snap()
+	put.call(Vector3(-3, 0, 0)); own(["cooler"]); e = mob("thug", Vector3(0, 0, -8), 90000.0); await wait(0.1); q._cast([0, [0, [{}, [[Mods.get_mod("water").i, 0, 0.0, null]], []], q.center(), (e.center() - q.center()).normalized(), 5, 1.0, 1.0, 1.0, 0.0, 0.0][1], q.center(), (e.center() - q.center()).normalized(), 5, 1.0, 1.0, 1.0, 0.0, 0.0]); await wait(0.6); check("their real water counts as theirs", Team.who(e, Mods.WET) == [99])
+	# Team Chemistry
+	own(["chem"]); e = mob("thug", Vector3(0, 0, -8), 90000.0); var near := mob("thug", Vector3(3, 0, -8), 90000.0); var far := mob("thug", Vector3(14, 0, -8), 90000.0); await wait(0.1); mine.call(e, Mods.ICE, 400.0); await wait(0.2); check("Team Chemistry: nothing without their element", near.hp == near.maxhp)
+	theirs.call(e, Mods.FIRE); await wait(0.1); var h0 := near.hp; Combat.I.raw_damage(e, 400.0, Mods.ICE, Vector3.ZERO, e.center(), Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P)); await wait(0.05); await snap(); await wait(0.2); check("Team Chemistry: it bursts, %d to whoever is near" % (h0 - near.hp), h0 - near.hp > 90.0 and h0 - near.hp < 201.0 and far.hp == far.maxhp)
+	# Potluck
+	own(["potluck"]); put.call(Vector3(-6, 0, 0)); q.hp = 20.0; q.max_hp = 100.0; P.hp = 40.0; P.fx.plate_t = 1.0; P.heal(30.0, true); check("Potluck: half of what heals me is for them (%.2f)" % P.fx.plate, is_equal_approx(P.fx.plate, 15.0 / P.max_hp)); P.hp = P.max_hp; P.leech_left = 10.0; P.sip(8.0); check("also when I need nothing (%.2f)" % P.fx.plate, P.fx.plate > 18.0 / P.max_hp); P.fx.plate_t = 0.0; await wait(0.1); check("and it is served", P.fx.plate == 0.0)
+	own([]); P.hp = 10.0; P.fx._on_pfx(99, ["meal", 0.3]); check("Potluck: what they share heals me (%d)" % P.hp, absf(P.hp - 10.0 - P.max_hp * 0.3 * Asc.heal()) < 1.0); await snap()
+	# Shared Budget
+	own(["budget"]); e = mob("thug", Vector3(0, 0, -8), 50.0); await wait(0.1); var w: Power = Game.powers[0]; w.mana = 0.0; var reg: float = w.pot.regen; w.pot.regen = 0.0; Game.on_kill(e, 99); check("Shared Budget: their kill fills me up (%d of %d)" % [w.mana, w.pot.mana], is_equal_approx(w.mana, w.pot.mana * 0.15)); Game.on_kill(e, P.pid); check("and mine too", is_equal_approx(w.mana, w.pot.mana * 0.3)); w.pot.regen = reg
+	# High Five
+	own(["five"]); put.call(Vector3(0, 0, -4)); P.global_position = g; P.yaw = 0.0; await wait(0.2); var m0 := Game.dmg_mult(); P.bot = {KEY_W: true}; await wait(0.05); P._dash(); await wait(0.25); P.bot = {"x": false}; check("High Five: x%.2f" % (Game.dmg_mult() / m0), is_equal_approx(Game.dmg_mult() / m0, 1.5) and P.fx.five_cd > 9.0); await snap(); Game.buff.five = 0.0; Game.recompute()
+	P.fx._clap(P.center(), false); check("High Five: not for somebody who only watches", Game.buff.five == 0.0); P.fx._on_pfx(99, ["five", P.pid, P.center()]); check("High Five: whoever is dashed through gets it too", Game.buff.five > 5.0); Game.buff.five = 0.01; await wait(0.1); check("and it ends", is_equal_approx(Game.dmg_mult(), m0))
+	# First Aid
+	for k in [[], ["aid"]]:
+		own(k); P.global_position = g; put.call(Vector3(0, 0, -5.0 if k else -2.0)); q.down = true; q.raised = 0.0; await wait(0.1); P.bot = {KEY_F: true}; var t := 0.0
+		while q.down and t < 3.0: await wait(0.05); t += 0.05
+		P.bot = {"x": false}; check("%s: up after %.1f s, from %d m" % ["First Aid" if k else "bare hands", t, 5 if k else 2], t < 0.8 if k else (t > 1.1 and t < 2.0))
+	own([]); Game.peer_perks[99] = ["aid"]; P._die(); P.dead_t = 99.0; await wait(0.1); Net._run(99, "revive", []); check("First Aid: they get you up with all of your HP (%d)" % P.hp, not P.down and P.hp == P.max_hp)
+	# Team Lead
+	for k in [0, 1]:
+		own(["lead"] if k else []); Game.peer_perks[99] = [] if k else ["lead"]; put.call(Vector3(0, 0, -4) if k else Vector3(0, 0, 6)); P.global_position = g; e = mob("thug", Vector3(0, 0, -12), 900.0); await wait(0.1); e._retarget(); check("Team Lead: monsters go for %s, who is further away" % ("me" if k else "them"), e.target == (P if k else q))
+	own([]); P.god = false; P.hp = P.max_hp; P.shaken = 0.0; P.hurt(20.0, 0, Vector3.ZERO, null); var full := P.max_hp - P.hp; own(["lead"]); P.shaken = 0.0; P.grace = 0.0; P.hp = P.max_hp; P.hurt(20.0, 0, Vector3.ZERO, null); check("Team Lead: %.1f becomes %.1f" % [full, P.max_hp - P.hp], is_equal_approx(P.max_hp - P.hp, full * 0.75))
+	# what it looks like
+	own(["five", "project"]); Game.buff.five = 4.0; Game.recompute(); await wait(0.2); await snap(); Game.buff.five = 0.0; P.god = true; Enemies.I.clear(); Game.ui.over.perks(["cooler", "chem", "thick"]); await wait(1.4); await snap(); Game.ui.over.visible = false
+	Game.ui.open_museum(); await wait(0.5); Game.ui.museum._go("perk", "five"); await wait(0.5); await snap(); Game.ui.close_all(); Game.puppets.erase(99); Game.peer_perks.erase(99); q.queue_free()
+
+func s_teamhost() -> void:
+	## Pairs with s_teamjoin through a running server. The host has the perks and the monsters, the guest the water.
+	DirAccess.remove_absolute(code_file()); await _perk_stage(); Enemies.I.paused = true
+	Net.join(Net.default_url(), "", "Hosty", 1); while not Net.online: await wait(0.1)
+	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); go(0, 330); Enemies.I.paused = true; P.god = true; P.yaw = 0.0; Game.perks = ["cooler", "project", "potluck", "budget", "five", "aid"]; Game.touch()
+	while Game.puppets.is_empty(): await wait(0.1)
+	var id: int = Game.puppets.keys()[0]; var q: Puppet = Game.puppets[id]; var t := 0.0; while not Game.has_perk(id, "lead") and t < 8.0: await wait(0.1); t += 0.1
+	var e := Enemies.I.spawn("thug", Vector3(0, World.I.height(0, 320), 320), 0.0, -1, [""]); e.maxhp = 90000.0; e.hp = 90000.0; t = 0.0
+	while Team.who(e, Mods.WET).is_empty() and t < 8.0: await wait(0.1); t += 0.1
+	check("the host sees who soaked it", Team.who(e, Mods.WET) == [id]); await wait(0.15); Combat.I.hits.clear(); Combat.I.raw_damage(e, 100.0, Mods.ZAP, Vector3.ZERO, e.center(), Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P)); var d: float = Combat.I.hits[0][1]; check("lightning of the host on the water of the guest: %d" % d, d > 370.0); await snap()
+	t = 0.0; while e.target != q and t < 3.0: e._retarget(); await wait(0.1); t += 0.1
+	check("monsters go for the guest, who leads", e.target == q)
+	t = 0.0; while q.hp > 60.0 and t < 6.0: await wait(0.1); t += 0.1
+	P.heal(P.max_hp * 0.8, true); t = 0.0; while q.hp < 45.0 and t < 4.0: await wait(0.1); t += 0.1
+	check("what heals the host heals the guest (%d)" % q.hp, q.hp >= 45.0)
+	var a := Enemies.I.spawn("rat", Vector3(4, World.I.height(4, 322), 322), 0.0, -1, [""]); await wait(0.4); Enemies.I.kill(a, P.pid); await wait(0.4)
+	P.global_position = q.global_position + Vector3(0, 0.3, 4); P.yaw = 0.0; await wait(0.4); P.bot = {KEY_W: true}; await wait(0.05); P._dash(); await wait(0.3); P.bot = {"x": false}; check("a hand to slap", Game.buff.five > 4.0); await snap()
+	t = 0.0; while not q.down and t < 6.0: await wait(0.1); t += 0.1
+	P.global_position = q.global_position + Vector3(0, 0.3, 4.6); P.bot = {KEY_F: true}; t = 0.0; while q.down and t < 4.0: await wait(0.05); t += 0.05
+	P.bot = {"x": false}; check("the guest is up again after %.1f s" % t, t < 1.6); await wait(2.0); Net.leave()
+
+func s_teamjoin() -> void:
+	await _perk_stage(); await wait(0.8)
+	while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.2); Net.join(Net.default_url(), FileAccess.get_file_as_string(code_file()), "Joiny", 2); while not Net.online: await wait(0.1)
+	go(3, 331); P.yaw = 0.0; P.god = true; equip(0, ["water"], {"spread": 0.0, "delay": 0.2, "rech": 0.2}); equip(1, []); Game.perks = ["lead"]; Game.touch(); var t := 0.0
+	while Enemies.I.units.is_empty() and t < 12.0: await wait(0.1); t += 0.1
+	check("the guest sees the monster", Enemies.I.units.size() == 1); t = 0.0; var wet := 0
+	while wet < 8 and t < 7.0: face(Enemies.I.units[0].center()); P.bot = {"fire0": true}; await wait(0.1); t += 0.1; wet += int(Enemies.I.units[0].st & Mods.WET != 0)
+	P.bot = {"x": false}; check("the guest soaks it (%.1f s)" % t, wet > 0); await wait(1.5); var fed := false; var clap := false; var full := false; P.hp = 10.0; var w: Power = Game.powers[0]; w.set_pot(w.pot.merged({"regen": 0.0}, true)); w.mana = 0.0; t = 0.0
+	while t < 9.0 and not clap: await wait(0.05); t += 0.05; fed = fed or P.hp > 40.0; full = full or w.mana > 1.0; clap = Game.buff.five > 0.0
+	check("the guest is fed", fed); check("a kill of the host gives the guest mana (%d)" % w.mana, full); check("the guest feels the slap", clap); P.velocity = Vector3.ZERO
+	P.god = false; P._die(); P.dead_t = 99.0; t = 0.0; while P.down and t < 8.0: await wait(0.05); t += 0.05
+	check("picked up with all HP (%d of %d)" % [P.hp, P.max_hp], not P.down and P.hp >= P.max_hp - 1.0)
 
 func s_statics() -> void:
 	## The nine new statics, one after the other, on real monsters.

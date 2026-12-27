@@ -70,7 +70,7 @@ func _perks(S: Vector2) -> void:
 	if chosen != "": out += dt; if out > 0.55: done.call(); return
 	var w := 300.0 if choices.size() < 4 else minf(300.0, (S.x - 60.0) / 4.0 - 24.0); var h := 392.0; var n := choices.size()
 	for i in n:
-		var k: String = choices[i]; var pk: Array = card(k); var t := rise(0.12 + i * 0.1, 2.6); var merge := k.begins_with("merge:"); var col: Color = Kit.LINES[(Game.PERKS.keys().find(k)) % 5] if Game.PERKS.has(k) else (Mods.RARITY_COLOR[Mods.get_mod(k.get_slice(":", 2)).rar] if merge else (Kit.MINT if k == "idea" else Kit.VIO))
+		var k: String = choices[i]; var pk: Array = card(k); var t := rise(0.12 + i * 0.1, 2.6); var merge := k.begins_with("merge:"); var col: Color = Team.C if k in Game.TEAM_PERKS else Kit.LINES[(Game.PERKS.keys().find(k)) % 5] if Game.PERKS.has(k) else (Mods.RARITY_COLOR[Mods.get_mod(k.get_slice(":", 2)).rar] if merge else (Kit.MINT if k == "idea" else Kit.VIO))
 		var x := S.x * 0.5 + (i - (n - 1) * 0.5) * (w + (34 if n < 4 else 22)); var hv := hot("p%d" % i, Rect2(x - w * 0.5, cy - h * 0.5 + 20, w, h), func(): _choose(i))
 		var drop := (1.0 - t) * (S.y * 0.7); var a := 1.0
 		if chosen != "": 
@@ -81,7 +81,7 @@ func _perks(S: Vector2) -> void:
 		Kit.ticket(self, Rect2(r.position + Vector2(7, 9), r.size), Color(0, 0, 0, 0.45 * a), 170); Kit.ticket(self, r, Color(Color("f7f5ff").lerp(Color.WHITE, hv), a), 170)
 		draw_rect(Rect2(r.position, Vector2(w, 158)), Color(col, a)); draw_circle(Vector2(0, r.position.y + 80), 56, Color(Kit.INK, 0.9 * a), true, -1, true); draw_texture_rect(Icons.tex(icon(k)), Rect2(-36, r.position.y + 44, 72, 72), false, Color(1, 1, 1, a))
 		if merge: draw_circle(Vector2(46, r.position.y + 122), 27, Color(Kit.INK, a), true, -1, true); draw_circle(Vector2(46, r.position.y + 122), 24, Color(Color("2a2050"), a), true, -1, true); draw_texture_rect(Icons.tex(k.get_slice(":", 2)), Rect2(28, r.position.y + 104, 36, 36), false, Color(1, 1, 1, a)); draw_circle(Vector2(-46, r.position.y + 122), 15, Color(Kit.SUN, a), true, -1, true); Kit.text(self, Vector2(-46, r.position.y + 131), "+", 26, Color(Kit.INK, a), "num", 1)
-		var kd := Loc.t("Merger") if merge or k == "idea" else (Loc.t("Potential") if k.begins_with("core:") else Loc.t("Perk")); Kit.text(self, Vector2(0, r.position.y + 192), kd, 13, Color(Kit.INK, 0.55 * a), "bold", 1)
+		var kd := Loc.t("Merger") if merge or k == "idea" else (Loc.t("Potential") if k.begins_with("core:") else Loc.t("Team perk" if k in Game.TEAM_PERKS else "Perk")); Kit.text(self, Vector2(0, r.position.y + 192), kd, 13, Color(Kit.INK, 0.55 * a), "bold", 1)
 		var nx := r.position.x + w - 0.0
 		for q in range(int(r.position.x) + 22, int(nx) - 18, 15): draw_rect(Rect2(q, r.position.y + 169, 8, 2), Color(Kit.INK, 0.3 * a))
 		Kit.text(self, Vector2(0, r.position.y + 218), pk[0], 27 if Kit.width(pk[0], 27, "head") < w - 36 else 21, Color(Kit.INK, a), "head", 1, w - 28)

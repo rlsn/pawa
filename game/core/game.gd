@@ -6,6 +6,7 @@ signal toast_added(text: String, col: Color, icon: String, sub: String)
 signal lang_changed
 signal banner(title: String, sub: String, col: Color)
 signal hitmark(crit: bool)
+signal killmark(big: bool)
 signal touched(el: int)        # it took on an element or was pushed, but it was not hurt
 signal perk_offer(choices: Array)
 signal victory
@@ -34,14 +35,22 @@ const PERKS := {
 	"soles": ["Rubber Soles", "A hit with shock in it can't hurt you, whatever else is in it. Lightning that hits you, or nearly does, fills your mana instead.", {}], "rod": ["Lightning Rod", "In a thunderstorm, lightning goes for the monster nearest to you, twice as hard.", {}],
 	"shots": ["Allergy Shots", "Toxic can't hurt you. Half of what it would have done heals you.", {}], "spf": ["SPF 5000", "Fire and lava can't hurt you, and burning monsters take 25% more damage from you.", {}],
 	"umbrella": ["Umbrella", "Whatever falls from the sky bounces off: rain, acid, stars, lightning and lava. What it leaves on the ground still hurts. You never get wet or freeze in a blizzard.", {}], "chaser": ["Storm Chaser", "In any weather but clear skies you deal 25% more damage and run 15% faster.", {}],
+	# these take two, see Team
+	"project": ["Group Project", "A monster that you and a teammate have both just hurt takes 25% more damage from both of you.", {}], "cooler": ["Water Cooler", "Lightning does double damage to monsters that another player has soaked. It works for both of you.", {}],
+	"chem": ["Team Chemistry", "When your element meets a different one that a teammate put on a monster, it bursts: half of your damage again, to it and everything near it.", {}], "potluck": ["Potluck", "Whatever heals you also heals every teammate within 25 m, half as much. That goes for drinks, too.", {}],
+	"budget": ["Shared Budget", "Whenever you or a teammate kills a monster, everybody near you gets 15% of their mana back.", {}], "five": ["High Five", "Dash through a teammate, and you both deal 50% more damage for 6 seconds. Ready again 10 seconds later.", {}],
+	"aid": ["First Aid", "You pick teammates up three times as fast and from twice as far, and they get up with all of their HP.", {}], "lead": ["Team Lead", "Monsters go for you rather than your teammates. You take 25% less damage.", {"armor": 0.25}],
 	"second": ["Second Opinion", "Choose another perk now. Every boss gives you two from here on.", {}], "mystery": ["Mystery Box", "Gives you two random perks.", {}],
 }
 const META_PERKS := ["second", "mystery"]      # only about choosing perks, so they mean nothing in the practice room
+const TEAM_PERKS := ["project", "cooler", "chem", "potluck", "budget", "five", "aid", "lead"]      # and neither do these, with nobody else there
+const FOR_ALL := ["project", "cooler", "budget"]      # one in the team is enough
+static func to_try(k: String) -> bool: return not k in META_PERKS and not k in TEAM_PERKS
 const DRINKS := {
 	"cola": ["Cherry Cola", "Restores 50% HP", Color("ff4d5e")], "brew": ["Cold Brew", "Full mana and recharge done at once, then triple regen for 8 s", Color("4d9dff")],
 	"rage": ["Berserk Energy", "+60% damage for 12 s", Color("ffb02e")], "soup": ["Stone Soup", "Half damage taken for 12 s", Color("9aa7b8")],
 }
-const BUFF_T := {"brew": 8.0, "rage": 12.0, "soup": 12.0}
+const BUFF_T := {"brew": 8.0, "rage": 12.0, "soup": 12.0, "five": 6.0}
 ## By rarity, from common to legendary: heart0 to heart4. The more HP one gives, the rarer it is.
 const HEARTS := {
 	"heart0": ["Faint Heart", "+15 max HP for good, and heals you to full", Color("c9d1e0")], "heart1": ["Kind Heart", "+20 max HP for good, and heals you to full", Color("4ade80")],
@@ -85,7 +94,7 @@ var stats := {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "d
 var won := false
 var asc := 0                   # this world's ascension level, see Asc
 var tut := {}                  # first-steps checklist, by id
-var settings := {"sens": 1.0, "vol": 0.8, "music": 0.6, "quality": 2, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "explain": false, "full": true, "fps": false, "board": true, "map": [], "keys": {}}
+var settings := {"sens": 1.0, "vol": 0.8, "music": 0.6, "quality": 2, "video": {}, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "explain": false, "full": true, "fps": false, "board": true, "map": [], "keys": {}}
 
 var diary: Array = []          # what you chose and what became of it: [seconds played, wave, what, ...]. Only for looking back at a run (tools/diary.py). It stays in the save
 const DIARY := 1500             # pages of it
@@ -99,7 +108,7 @@ var ui: Node
 var playing := false
 var ui_open := false
 var typing := false            # writing in the chat: keys are letters
-var buff := {"brew": 0.0, "rage": 0.0, "soup": 0.0}
+var buff := {"brew": 0.0, "rage": 0.0, "soup": 0.0, "five": 0.0}
 var peer_builds := {}
 var peer_perks := {}
 var peer_powers := {}          # peer id -> [{pot, slots}, {pot, slots}], for looking at
@@ -126,7 +135,7 @@ func _ready() -> void:
 	Net.on("lift", func(f, a): if f == Net.host_id or f == Net.my_id: _on_lift(a))
 	Net.on("fell", func(f, a): if (f == Net.host_id and _heard or f == Net.my_id) and not adrift: fall(int(a[0]), a[1]))
 	Net.on("again", func(f, _a): if (f == Net.host_id or f == Net.my_id) and playing and player.down: player.respawn())
-	Net.on("lives", func(f, a): if (f == Net.host_id or f == Net.my_id) and not adrift and playing and not practice and world != "" and not a.is_empty(): hear_run(a[0]); save())
+	Net.on("lives", func(f, a): if (f == Net.host_id or f == Net.my_id) and not adrift and playing and not practice and world != "" and not a.is_empty(): hear_run(a[0], clampi(a[1], 0, COINS) if a.size() > 1 and a[1] is int else 0); save())
 	Net.on("back", func(f, _a):
 		if not ended or not playing or backs.has(f): return
 		if backs.is_empty(): back_t = BACK
@@ -164,7 +173,7 @@ func reset_profile() -> void:
 	gold = 0; inv = {}; pots = []; perks = []; owed = 0; luck = randi(); hearts = 0.0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; _regrow(); top = 0; moved = ""; run = {}; Floors.clear(); fog.clear()
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "dmg": 0.0}
-	var r := RandomNumberGenerator.new(); r.seed = randi(); powers = [Power.starter(false, r), Power.starter(true, r)]
+	var r := RandomNumberGenerator.new(); r.seed = randi(); powers = Power.starters(r)
 	finds = {}; _picked = false; _dummy = 0; kit = []; for p in powers: kit.append_array(p.slots)
 	for p in powers: for s in p.slots: if s != "": seen_mods[s] = true
 
@@ -476,7 +485,7 @@ func stat(k: String) -> float: return _pas.get(k, 0.0)
 func has(k: String) -> bool: return k in perks
 func has_perk(id: int, k: String) -> bool: return k in (perks if player and id == player.pid else peer_perks.get(id, []))
 func max_hp() -> float: return (100.0 + hearts * 25.0 + stat("hp")) * (0.5 if has("allin") else 1.0) * Asc.body()
-func dmg_mult() -> float: return (1.0 + stat("dmg")) * (1.6 if buff.rage > 0.0 else 1.0) * (2.0 if has("allin") else 1.0) * (1.25 if chasing() else 1.0)
+func dmg_mult() -> float: return (1.0 + stat("dmg")) * (1.6 if buff.rage > 0.0 else 1.0) * (1.5 if buff.five > 0.0 else 1.0) * (2.0 if has("allin") else 1.0) * (1.25 if chasing() else 1.0)
 func chasing() -> bool: return has("chaser") and Weather.I.here != "clear"
 func shot_add() -> Dictionary:
 	## What perks do to every shot you fire. It travels with the cast, so everyone sees the same thing.
@@ -726,17 +735,27 @@ func toggle_fly() -> void:
 	if world == "" or not Net.is_host or borrowed(): return
 	_cheat("fly")
 
-func _cheat(k: String) -> void: var r := Board.shared(); r[k] = not r[k]; r.cheat = true; r.ok = false; Net.cast_all("lives", [r])
+const COINS := 999999999      # the most that -coin gives at once
+func give_coins(n: int) -> void:
+	## -coin 500: that many coins for everybody here, each time. A cheat like -immortal, with the same price.
+	if practice or world == "" or n < 1 or not Net.is_host or borrowed(): return
+	_cheat("", n)
 
-func hear_run(r) -> void:
+func _cheat(k: String, coins := 0) -> void:
+	var r := Board.shared(); r.cheat = true; r.ok = false
+	if k != "": r[k] = not r[k]
+	Net.cast_all("lives", [r, coins])
+
+func hear_run(r, coins := 0) -> void:
 	## What the host says about the run. Things won with a cheat make it one that does not count, whoever brings them along.
 	if not Board.sane(r): return
 	var mine: bool = run.get("cheat", false); var had := unlimited(); var flew := flies(); run.merge(r, true)
 	if unlimited() or not Net.is_host and not all_down(): run.erase("over")
 	if mine and not run.cheat: run.cheat = true; run.ok = false; Net.to_host("cheat", [])
+	if coins > 0: gold += coins; toast(Loc.f("You got {0} coins", [Kit.num(coins)]), Color("ffd23f"), "coin", Loc.t("This run does not count for the Pawaboard.")); Sfx.play("coin"); changed.emit()
 	if unlimited() != had: _say_lives()
 	elif flies() != flew: _say_fly()
-	elif run.cheat and not mine: toast(Loc.t("This run no longer counts for the Pawaboard"), Color("ff8a9a"), "skull", Loc.t("Somebody here has used a cheat."))
+	elif run.cheat and not mine and coins == 0: toast(Loc.t("This run no longer counts for the Pawaboard"), Color("ff8a9a"), "skull", Loc.t("Somebody here has used a cheat."))
 
 func _say_fly() -> void:
 	if flies(): toast(Loc.t("Unlimited jumps"), Color("ffd23f"), "p_jump", Loc.t("Jump in the air as often as you like.") if practice else Loc.t("Jump in the air as often as you like. This run does not count for the Pawaboard."))
@@ -860,8 +879,9 @@ func on_dot(a: Array) -> void:
 func on_kill(e: Enemy, by: int) -> void:
 	if by == Net.my_id:
 		if Floors.on("dry"): for p in powers: p.mana = minf(p.mana + p.pot.mana * 0.25, p.pot.mana)
-		stats.kills += 1; Sfx.play("kill", -9.0); if stats.kills >= 3 and _picked: did("kill")
+		stats.kills += 1; Feel.I.killed(e); if stats.kills >= 3 and _picked: did("kill")
 		if player: player.fx.killed(e)
+	if player: player.fx.shared(e, by)
 	if e.boss: _boss_dead(e)
 
 # ------------------------------------------------------------------ bosses
@@ -912,7 +932,7 @@ func _count_down() -> String:
 	return Loc.f("{0} of {1} world bosses down", [tier(), Geo.ARENAS.size()])
 var deals: Array = []         # the choices that THE ALGORITHM pays in the endless waves, by how many were waiting
 
-func perks_left() -> Array: var l := PERKS.keys().filter(func(k): return not k in perks); l.shuffle(); return l
+func perks_left() -> Array: var l := PERKS.keys().filter(func(k): return not k in perks and Team.offered(k)); l.shuffle(); return l
 func offer(delay: float) -> void:
 	## Shows three tickets as long as you have a choice coming.
 	if owed > 0 and not practice: later(delay, _offer)
@@ -932,7 +952,7 @@ func tickets() -> Array:
 	## Everybody has their own luck with it, or players who are equally far would be offered the same.
 	var l := perks_left()
 	var rng := RandomNumberGenerator.new(); rng.seed = hash([world, Floors.n, owed, perks.size(), own.values().reduce(func(n, q): return n + q.size(), 0), powers.map(func(p): return p.pot.get("up", 0) + p.pot.get("knows", 0)), ideas, luck]); l.sort()
-	return Floors.tickets(rng, powers, grow, l, owed in deals, inv.keys().filter(func(k): return inv[k] > 0 and fits_in(k)), perks.size())
+	return Team.deal(Floors.tickets(rng, powers, grow, l, owed in deals, inv.keys().filter(func(k): return inv[k] > 0 and fits_in(k)), perks.size()), l, rng)
 
 func choose_perk(k: String) -> void:
 	jot("choice", [k, _asked[0], (Time.get_ticks_msec() - int(_asked[1])) / 1000])
