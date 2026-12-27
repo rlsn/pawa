@@ -2,11 +2,18 @@
 
 ## 0.12.18
 
+- The crosshair opens after a cast by the spread and the recoil of what you cast. A laser barely moves it, Buckshot or Fifth Coffee throw it wide.
+
 **Say cheese**
 - Two seconds after a boss falls there is a team photo: everybody who was there in a row, each in a pose of their own, with the boss out cold behind you. Whoever is still down lies in front.
 - Nobody has to stand still for it. You keep your controls, and the photo slides in small above your powers and leaves by itself after 9 seconds.
 - P saves it as a picture, in your downloads. You can change the key in the settings.
 - The last 24 photos are under "Team photos" in the menu until you close the page.
+
+**Fixes**
+- The body of TERMS OF SERVICE hits you once as it passes, not again with every part of it, and the cards it throws while it dives do a fifth less damage. When its signatures renew automatically, they do a bit less as well.
+- The runway of BURN RATE burns about a fifth less.
+- In a room, Water Cooler and Group Project no longer miss a hit of a teammate that only landed on their screen, as long as you host.
 
 ## 0.12.17
 

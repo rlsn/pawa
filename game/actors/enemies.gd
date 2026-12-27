@@ -126,7 +126,7 @@ func _on_hit(from: int, a: Array) -> void:
 		var e: Enemy = by_id.get(h[0])
 		if e:
 			if e.boss: e.struck(h[1], int(h[4]) if h.size() > 4 else 0)
-			e.take(minf(h[1], 1e300), h[2], h[3], from)
+			e.take(minf(h[1], 1e300), h[2], h[3], from); Team.touched(e, h[2], {"src": Game.puppets.get(from)})
 			if h.size() > 4 and int(h[4]) & 2: e.freeze()
 			if h.size() > 4 and int(h[4]) & 16: e.stagger()
 			e.shown = 4.0

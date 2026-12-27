@@ -48,6 +48,7 @@ var cast_t := 0.0
 var since_sig := 0
 var rammed := false; var ram_t := 0.0      # the charge can hit you once
 var bump_cd := 0.0
+var brushed := {}              # TERMS: player id -> when its body last hit them
 var cross := 0.0               # gridlock: seconds until the announced breach is over
 var wave := 0; var wave_t := 99.0      # helpers called so far, and how long ago the last of them were, by the host's own reports
 var saved := {}                # what the old host knew about this fight
@@ -731,8 +732,9 @@ func _move(dt: float) -> void:
 			var c: Vector3 = target.global_position if randf() < 0.6 else arena; var a := randf() * TAU; goal = c + Vector3(cos(a), 0, sin(a)) * randf_range(4, 32); goal.y = arena.y + randf_range(1.5, 15.0)
 		var sp: float = def.sp * (1.2 if phase == 2 else 1.0) * (1.45 if mode_t > 0.0 else 1.0); vel = (vel.normalized() if vel.length() > 0.1 else dir).slerp((goal - position).normalized(), clampf(dt * 2.0, 0, 1)) * sp; position += vel * dt; position.y = maxf(position.y, arena.y + 1.2)
 		for p in _alive():
+			if Fx.I.now - brushed.get(p.pid, -9.0) < 1.2: continue      # it is long, and would hit again with every part that passes
 			for s in range(0, segs.size(), 2):
-				if p.center().distance_to(parts_e[s].global_position + Vector3.UP * 0.4) < 2.5: Net.send_to(p.pid, "bump", [15.0 * dm, (p.center() - parts_e[s].global_position).normalized() * 14.0 + Vector3.UP * 8.0, eid]); break
+				if p.center().distance_to(parts_e[s].global_position + Vector3.UP * 0.4) < 2.5: brushed[p.pid] = Fx.I.now; Net.send_to(p.pid, "bump", [15.0 * dm, (p.center() - parts_e[s].global_position).normalized() * 14.0 + Vector3.UP * 8.0, eid]); break
 		return
 	if type == "deepfake": _prowl(dt); return
 	if mode == "tape": yaw = lerp_angle(yaw, atan2(-dir.x, -dir.z), dt); return
@@ -1243,9 +1245,9 @@ func _a_runway() -> float:      # it burns on both sides of you, then closer, an
 	Net.cast_all("toastx", ["Your runway is getting shorter"])
 	for w in _more(1, float(phase)): _then(3.4 * w, func():
 		var d := _way(); var s := d.cross(Vector3.UP); var c: Vector3 = target.global_position - d * 26.0
-		for i in _more(3, 2.0): for q in [-1.0, 1.0]: _line(_gnd(c + s * q * (6.4 + i * 4.0)), d, 52.0, 2.0, 1.1, 25.0, 1)
-		for q in [-1.0, 1.0]: sched(0.8, func(): _line(_gnd(c + s * q * 3.6), d, 52.0, 1.7, 1.0, 25.0, 1))
-		sched(1.9, func(): _line(_gnd(c), d, 52.0, 2.6, 1.0, 28.0, 1)))
+		for i in _more(3, 2.0): for q in [-1.0, 1.0]: _line(_gnd(c + s * q * (6.4 + i * 4.0)), d, 52.0, 2.0, 1.1, 20.0, 1)
+		for q in [-1.0, 1.0]: sched(0.8, func(): _line(_gnd(c + s * q * 3.6), d, 52.0, 1.7, 1.0, 20.0, 1))
+		sched(1.9, func(): _line(_gnd(c), d, 52.0, 2.6, 1.0, 23.0, 1)))
 	return 1.0 + _more(1, float(phase)) * 3.0
 func _a_margin() -> float:      # a circle of fire closes in on where you stood. Step out over what has burnt already
 	Net.cast_all("toastx", ["Margin call"]); var c: Vector3 = target.global_position; var n := _more(3, 1.4)
@@ -1304,12 +1306,12 @@ func _a_clauses() -> float:
 		var gap := randi() % 8; var row := (w % 9 - 4) * 12.0
 		for k in 9: if k != gap and k != gap + 1: var q := arena + u * row + v * (k - 4) * 12.5; if q.distance_to(arena) < arena_r: _tele(_gnd(q), 6.0, 1.1, 26.0))
 	return 4.4 + phase * 0.6
-func _a_sign() -> float:
+func _a_sign(dmg := 14.0) -> float:
 	Net.cast_all("toastx", ["Sign here, here and here"])
 	for w in 3 + phase * 2: sched(0.7 * w, func():
 		for p in _alive():
 			var g := _gnd(p.global_position + p.velocity * 0.4); var a := PI / 4 + w * 0.3
-			for k in 2: var d := Vector3(cos(a + k * PI / 2), 0, sin(a + k * PI / 2)); _line(g - d * 10.0, d, 20.0, 2.0, 0.9, 14.0))
+			for k in 2: var d := Vector3(cos(a + k * PI / 2), 0, sin(a + k * PI / 2)); _line(g - d * 10.0, d, 20.0, 2.0, 0.9, dmg))
 	return 3.0 + phase * 0.9
 func _a_print() -> float:       # line after line of small letters. There is room between the words
 	var u := _way(); var at: Vector3 = target.global_position; var n := 24
@@ -1320,11 +1322,12 @@ func _a_print() -> float:       # line after line of small letters. There is roo
 	return 4.2
 func _a_renewal() -> float:     # the same again, and again, without anybody having asked for it
 	Net.cast_all("toastx", ["This attack renews automatically"]); var a: String = ["clauses", "sign", "print"][randi() % 3]
-	var t: float = call("_a_" + a); sched(1.9, func(): call("_a_" + a))
+	var act := Callable(self, "_a_" + a); if a == "sign": act = act.bind(10.0)      # two at once: each line does less
+	var t: float = act.call(); sched(1.9, act)
 	return t + 1.6
 func _a_dive() -> float:
 	mode_t = 3.0; goal = target.global_position + Vector3.UP * 1.5; _tele(_gnd(target.global_position), 6.0, 1.0, 26.0)
-	for k in 8 + phase * 4: sched(0.2 * k, func(): if is_instance_valid(target): var s: Vector3 = segs[k % segs.size()].global_position + Vector3.UP; _cast(["home", "s2", "card", "card"], s, _aim(target, s)))
+	for k in 8 + phase * 4: sched(0.2 * k, func(): if is_instance_valid(target): var s: Vector3 = segs[k % segs.size()].global_position + Vector3.UP; _cast(["home", "s2", "card", "card"], s, _aim(target, s), 0, 0.8))
 	return 3.4
 # --- Legacy System
 func _a_cards() -> float:
