@@ -127,6 +127,7 @@ func _shape(v: String) -> Mesh:
 	return m.mesh()
 
 func clear() -> void:
+	if Barrage.I: Barrage.I.wipe()
 	projs.clear(); hits.clear(); _late.clear(); Feel.I.clear()
 	for z in zones: z.node.queue_free()
 	for t in teles: t.node.queue_free()
@@ -162,13 +163,6 @@ func cast(ctx: Dictionary, tree: Array, origin: Vector3, dir: Vector3) -> void:
 	if tree.is_empty(): return
 	var mine := not _stepping; if mine: _hold()      # a hand can cast between two steps, and what hits at once needs the same shortcuts
 	dir = dir.normalized(); Sigs.I.note(ctx, tree, origin, dir); shoot(ctx, tree, origin, dir, 0)
-	if mine: _stepping = false
-
-func volley(ctx: Dictionary, tree: Array, l: PackedVector3Array) -> void:
-	## The same shot from many places at once, see Tricks. l: where from and which way, in turn.
-	var mine := not _stepping; if mine: _hold()
-	for i in range(0, l.size() - 1, 2): shoot(ctx, tree, l[i], l[i + 1].normalized(), 0)
-	foes += l.size() / 2
 	if mine: _stepping = false
 
 func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int, look := Vector3.ZERO) -> void:
@@ -1238,10 +1232,10 @@ func rehearse(at: Vector3) -> void:
 	for v in vis:
 		var mm: MultiMesh = vis[v]; n += 1; mm.visible_instance_count = 1
 		mm.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3.ONE * 0.2), at + Vector3(n * 0.1, 0.5, 0))); mm.set_instance_custom_data(0, Color(1, 1, 1, 2))
-	var z := _tele_node(at, 1.5, Color.WHITE)
+	var z := _tele_node(at, 1.5, Color.WHITE); var B := Barrage.here(); B.multimesh.set_instance_transform(0, Transform3D(Basis(Vector3.UP, Vector3(B.now, 9.0, 0.0), Vector3(0.2, 0.0, 0.0)), at)); B.multimesh.set_instance_custom_data(0, Color(0, 0, 0, 1)); B.visible = true
 	Fx.light(at + Vector3.UP, Color.WHITE, 1.0, 9.0, 0.5); Fx.sparks(at, Color.WHITE, 3, 1.0); Fx.shell(at, 1.0, Color.WHITE); Fx.shell(at, 1.0, Color.WHITE, 0.45, true); Fx.beam(at, at + Vector3.UP, Color.WHITE); Fx.debris(at, Color.WHITE, 2, 1.0)
 	for i in 3: await get_tree().process_frame
-	z.queue_free(); rehearsing = false
+	z.queue_free(); B.multimesh.set_instance_transform(0, Barrage.NONE); rehearsing = false
 
 func _draw_projs(steps := 1) -> void:
 	if rehearsing: return
