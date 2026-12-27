@@ -1896,17 +1896,14 @@
 "Casts the next TWO groups at everything it hits, or where it runs out. They add no cast delay.": "命中した相手すべての場所、または飛び切った場所で次の2組を発動する。その2組の発動間隔はかからない。",
 "Pulse Shot that casts the next group at everything it hits, or where it runs out. That group adds no cast delay.": "命中した相手すべての場所、または飛び切った場所で次の組を発動するパルスショット。その組の発動間隔はかからない。",
 "Pawaboard": "Pawaboard",
-"The best runs of Ascension 10, and what they carried": "アセンション 10の最高記録と、その最終ビルド",
 "Your runs on the Pawaboard": "Pawaboardへの掲載",
 "{0} h {1} min": "{0}時間{1}分",
 "Anonymous": "匿名",
-"The 30 best runs of Ascension 10. Endless waves, one life.": "アセンション 10の上位30ラン。終わらないウェーブ、命は1つ。",
 "Try again": "もう一度",
 "Your run": "自分のラン",
 "One moment...": "少々お待ちを……",
 "Check your connection, or try again in a moment.": "接続を確認するか、少し待ってからもう一度どうぞ。",
 "Nobody is on it yet": "まだ誰も載っていない",
-"Start a new game at Ascension 10. The first place is free.": "アセンション 10で新しいゲームを始めよう。1位は空いている。",
 "This run is no longer on the Pawaboard.": "このランはもうPawaboardにない。",
 "The Pawaboard cannot be reached": "Pawaboardに接続できない",
 "Number {0}": "{0}位",
@@ -2486,5 +2483,8 @@
 "Modules ×{0} · potentials ×{1} · coins ×{2} · perks to choose ×{3}": "モジュール ×{0} · ポテンシャル ×{1} · コイン ×{2} · 選べる特技 ×{3}",
 "For the bosses that were down before you came. {0} opens your powers.": "あなたが来る前に倒されたボスの分です。{0} で能力ページを開けます。",
 "You begin close to them.": "仲間のそばから始まります。",
-"Program your own superpowers.": "自分だけの超能力をプログラムしよう。"
+"Program your own superpowers.": "自分だけの超能力をプログラムしよう。",
+"The best endless runs, and what they carried": "エンドレスの最高記録と、その最終ビルド",
+"The 30 best endless runs. Wave after wave, one life.": "エンドレスの上位30ラン。終わらないウェーブ、命は1つ。",
+"Press Quick run on the title. The first place is free.": "タイトルで「クイックスタート」を押そう。1位は空いている。"
 }

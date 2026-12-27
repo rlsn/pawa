@@ -43,7 +43,7 @@ func stops() -> Array:
 		l.append_array([
 			["join", "Multiplayer", Loc.t("Find a room, open your own, or type a code"), func(): _multi()],
 			["museum", "Museum", Loc.t("Every monster, module and potential, up close"), func(): ui.open_museum()],
-			["board", "Pawaboard", Loc.t("The best runs of Ascension 10, and what they carried"), func(): ui.open_board()],
+			["board", "Pawaboard", Loc.t("The best endless runs, and what they carried"), func(): ui.open_board()],
 			["look", "Your look", Loc.t("Clothes, hair, hats and colours"), func(): ui.open_look()],
 			["keys", "Controls", Loc.t("Every key, and how to change it"), func(): _side("keys")], ["settings", "Settings", Loc.t("Mouse, sound, graphics, language"), func(): _side("settings")]])
 		if not Photo.I.all.is_empty(): l.insert(l.size() - 2, ["album", "Team photos", Loc.t("Everybody together, after every boss"), func(): ui.open_album()])

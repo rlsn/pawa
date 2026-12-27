@@ -1896,17 +1896,14 @@
 "Casts the next TWO groups at everything it hits, or where it runs out. They add no cast delay.": "在每个命中的目标处施放后面两组；没打中就在飞到尽头的地方施放。这两组不计出手间隔。",
 "Pulse Shot that casts the next group at everything it hits, or where it runs out. That group adds no cast delay.": "脉冲弹，在每个命中的目标处施放下一组；没打中就在飞到尽头的地方施放。这一组不计出手间隔。",
 "Pawaboard": "Pawaboard",
-"The best runs of Ascension 10, and what they carried": "进阶 10 的最佳战绩，以及他们最终的配装",
 "Your runs on the Pawaboard": "战绩登上 Pawaboard",
 "{0} h {1} min": "{0} 小时 {1} 分钟",
 "Anonymous": "匿名",
-"The 30 best runs of Ascension 10. Endless waves, one life.": "进阶 10 的前 30 名。无限波次，只有一条命。",
 "Try again": "重试",
 "Your run": "你的战绩",
 "One moment...": "请稍候……",
 "Check your connection, or try again in a moment.": "检查一下网络，或者稍后再试。",
 "Nobody is on it yet": "还没有人上榜",
-"Start a new game at Ascension 10. The first place is free.": "开一局进阶 10 的新游戏吧，第一名还空着。",
 "This run is no longer on the Pawaboard.": "这份战绩已经不在 Pawaboard 上了。",
 "The Pawaboard cannot be reached": "无法连接 Pawaboard",
 "Number {0}": "第 {0} 名",
@@ -2486,5 +2483,8 @@
 "Modules ×{0} · potentials ×{1} · coins ×{2} · perks to choose ×{3}": "模块 ×{0} · 核心 ×{1} · 金币 ×{2} · 待选特长 ×{3}",
 "For the bosses that were down before you came. {0} opens your powers.": "补上你来之前已被打倒的 Boss。按 {0} 打开能力页。",
 "You begin close to them.": "你会出现在队友身边。",
-"Program your own superpowers.": "亲手编写你的超能力。"
+"Program your own superpowers.": "亲手编写你的超能力。",
+"The best endless runs, and what they carried": "无尽模式的最佳战绩，以及他们最终的配装",
+"The 30 best endless runs. Wave after wave, one life.": "无尽模式的前 30 名。无限波次，只有一条命。",
+"Press Quick run on the title. The first place is free.": "在标题页点“快速开局”吧，第一名还空着。"
 }
