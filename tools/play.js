@@ -2,6 +2,7 @@
 // A pair such as rhost+rjoin is played by two games in one room of a private server. --script runs game/tools/<name>.gd instead.
 // A scene only passes when it reached its last line, nothing failed, the engine left with code 0 and reported no error on the way.
 // Several scenes run at the same time, --jobs=N says how many (default: one for every four cores, six at most).
+// --shard=2/4 plays only the second of every four scenes, so that four machines can share a list.
 // Scenes that check nothing themselves are listed as "ran", those that can only be judged by eye or mouse as "skip".
 const { spawn } = require('child_process'), path = require('path'), fs = require('fs'), os = require('os');
 const root = path.join(__dirname, '..'), pin = path.join(root, '.godot-path');
@@ -34,8 +35,9 @@ function run(args, done, secs, env = {}) {
 }
 
 async function main(argv) {
-  const opt = k => argv.find(a => a.startsWith(`--${k}=`))?.slice(k.length + 3), names = argv.filter(a => !a.startsWith('--')), sum = { 'ok  ': 0, 'ran ': 0, skip: 0, FAIL: 0 }, bad = []; let up;
+  const opt = k => argv.find(a => a.startsWith(`--${k}=`))?.slice(k.length + 3), all = argv.filter(a => !a.startsWith('--')), [part, of] = (opt('shard') || '1/1').split('/').map(Number), names = all.filter((_, i) => i % of === part - 1), sum = { 'ok  ': 0, 'ran ': 0, skip: 0, FAIL: 0 }, bad = []; let up;
   const play = opt('play') || 'test_play', secs = +(opt('time') || 240), keep = opt('logs');
+  if (!(part >= 1 && part <= of)) { console.log('--shard=1/4 is the first of four parts'); return 2; }
   if (!names.length) { console.log('which scenes?'); return 2; }
   const one = async n => {
     const t = Date.now(); let runs;

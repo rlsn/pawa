@@ -1,4 +1,4 @@
-# Runs the quick tests on every change and builds it. The long playtests are in play.yml, and no release waits for them.
+# Runs the quick tests on every change and builds it, side by side. The long playtests are in play.yml, and no release waits for them.
 # What reaches main is also published as a GitHub release and put live: tools/next_version.sh picks the number,
 # and nothing is published when players would get nothing new.
 name: build
@@ -38,16 +38,17 @@ jobs:
         run: |
           v=$(sh tools/next_version.sh); echo "number=$v" >> "$GITHUB_OUTPUT"; echo "Release: ${v:-none, nothing new for players}"
           [ -z "$v" ] || sed -i "s/^config\/version=.*/config\/version=\"$v\"/" game/project.godot
+      - uses: actions/cache@v4      # composing the music takes half a minute and gives the same files every time
+        id: music
+        with:
+          path: |
+            game/audio/mus_*.wav
+            game/audio/fight_*.wav
+          key: music-${{ hashFiles('game/tools/make_music.js', 'game/tools/synth.js') }}
       - name: Import
-        run: node game/tools/make_music.js && sh gd.sh --headless --import
-      - name: Test
         run: |
-          sh tools/test_next_version.sh
-          node tools/test_patch_engine.js
-          python3 tools/i18n_check.py
-          node server/test.js
-          node tools/play.js --script test_balance test_cast test_floors test_forge test_loot test_world
-          sh gd.sh --headless -s tools/test_world.gd -- 1 8
+          [ "${{ steps.music.outputs.cache-hit }}" = true ] || node game/tools/make_music.js
+          sh gd.sh --headless --import
       - name: Build
         run: sh build.sh
       - name: Pack
@@ -57,9 +58,58 @@ jobs:
           name: pawa-web
           path: build/pawa-web.zip
           retention-days: 14
+      - name: Look up the compressed engine      # deploy.yml needs it and it takes over a minute to make, so a new Godot is compressed here, once
+        if: github.ref == 'refs/heads/main'
+        id: engine
+        uses: actions/cache@v4
+        with:
+          path: .engine
+          key: engine-${{ hashFiles('build/web/index.wasm', 'cloudflare/prepare.mjs') }}
+      - name: Compress the engine
+        if: github.ref == 'refs/heads/main' && steps.engine.outputs.cache-hit != 'true'
+        working-directory: cloudflare
+        run: WASM_BR=../.engine/index.wasm.br node prepare.mjs ../build/web
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GODOT: ${{ github.workspace }}/.ci/godot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache@v4
+        with:
+          path: .ci
+          key: godot-${{ hashFiles('tools/ci_godot.sh') }}
+      - name: Get Godot
+        run: sh tools/ci_godot.sh "$PWD/.ci"
+      - uses: actions/cache@v4      # composing the music takes half a minute and gives the same files every time
+        id: music
+        with:
+          path: |
+            game/audio/mus_*.wav
+            game/audio/fight_*.wav
+          key: music-${{ hashFiles('game/tools/make_music.js', 'game/tools/synth.js') }}
+      - name: Import
+        run: |
+          [ "${{ steps.music.outputs.cache-hit }}" = true ] || node game/tools/make_music.js
+          sh gd.sh --headless --import
+      - name: Quick tests
+        run: |
+          sh tools/test_next_version.sh
+          node tools/test_patch_engine.js
+          python3 tools/i18n_check.py
+          node server/test.js
+      - name: Game tests
+        run: |
+          sh gd.sh --headless -s tools/test_world.gd -- 1 8 > maps.txt 2>&1 & maps=$!      # beside the others, there are four cores
+          bad=0; node tools/play.js --script --jobs=3 test_cast test_floors test_balance test_loot test_world test_forge || bad=1
+          wait $maps || bad=1; cat maps.txt; exit $bad
   release:
     if: needs.build.outputs.version != ''
-    needs: build
+    needs: [build, test]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
