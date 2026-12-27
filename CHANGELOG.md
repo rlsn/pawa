@@ -6,6 +6,11 @@
 - The card is stronger, and its text now says what it does: modules, potentials and hearts from shops, chests and gachapons have a 1 in 3 chance to be one tier rarer. Before, it was only worth a few levels of better odds.
 - It also counts for the first goods in a shop, not only after you restock. If nobody has bought any of them yet, they are exchanged once for free.
 
+**Easier to read**
+- Every attribute of a potential now has its icon on its own card as well, the same as when you compare two of them.
+- Modules have icons, too: mana, damage, blast, crit chance, each element, charges, cast delay, recharge and the rest. You see them in your bag, in the shops and in the museum.
+- The name of an element has the colour of that element.
+
 ## 0.12.6
 
 **Drop your drinks**

@@ -523,6 +523,18 @@ func _own_perks(off: float) -> void:
 
 ## Potential attributes: label, key, how to write one, how to write a difference, and which way is better.
 const POT_ROWS := [["Shuffle", "shuffle", "", "", -1], ["Per cast", "casts", "%d", "%+d", 1], ["Slots", "cap", "%d", "%+d", 1], ["Cast delay", "delay", "%.2f s", "%+.2f", -1], ["Recharge", "rech", "%.2f s", "%+.2f", -1], ["Mana", "mana", "%d", "%+d", 1], ["Regen", "regen", "%d/s", "%+d", 1], ["Spread", "spread", "%+.1f°", "%+.1f", -1], ["Shot speed", "speed", "×%.2f", "%+.2f", 1]]
+const ROW_ICON := {"Shuffle": "a_shuffle", "Per cast": "a_casts", "Slots": "a_cap", "Cast delay": "a_delay", "Recharge": "a_rech", "Mana": "a_mana", "Regen": "a_regen", "Spread": "a_spread", "Shot speed": "a_speed", "Always casts": "a_always", "Bonus": "a_affix",
+	"Always on": "a_always", "Charges": "a_uses", "Damage": "a_dmg", "Added damage": "a_share", "Speed": "a_speed", "Crit chance": "crit", "Opening": "opener", "Blast": "boom", "Reach": "reach", "Recoil": "a_recoil", "Bounces": "bounce", "Pierces": "pierce", "Jumps": "hop"}
+static func row_icon(l: Array) -> String:
+	## The picture of an attribute, the same on every card: l is a row of mod_rows or of a potential. Nothing for what has none.
+	return "e_%d" % row_elem(l) if l[0] == "Element" else ROW_ICON.get(l[0], "")
+static func row_elem(l: Array) -> int:
+	if l[0] == "Element": for b in Mods.ELEM_NAME: if Loc.t(Mods.ELEM_NAME[b]) == l[1]: return b
+	return 0
+static func row_color(l: Array, bad := Color("ff9a5c")) -> Color:
+	## Green and orange for good and bad news, and an element in its own colour. Oil is yellow like its picture: the brown of the puddles cannot be read here.
+	var b := row_elem(l); if b != 0: return Color("d9c24a") if b == Mods.OIL else Mods.ELEM_COLOR[b].lightened(0.15)
+	var good: float = l[2] if l.size() > 2 else 0.0; return Color.WHITE if good == 0.0 else (Kit.MINT if good > 0.0 else bad)
 static func pot_label(k: String) -> String: return Loc.t(POT_ROWS.filter(func(q): return q[1] == k)[0][0])
 static func pot_word(l: Array, v) -> String: return (Loc.t("Yes") if v else Loc.t("No")) if l[1] == "shuffle" else (l[2].replace("%d", Kit.num(v)) if "%d" in l[2] else l[2] % v)
 static func attrs(p: Dictionary, rech: String) -> Array:
@@ -652,18 +664,20 @@ func _foot(o: Vector2, w: float, h: float, keys: Array) -> void:
 	var gap := clampf((w - 28.0 - used) / maxf(keys.size() - 1.0, 1.0), 6.0, 26.0); var x := o.x + (w - used - gap * (keys.size() - 1)) * 0.5
 	for i in keys.size(): var kw := Kit.key(self, Vector2(x, o.y + h - 18), keys[i][0]); Kit.text(self, Vector2(x + kw + 7.0, o.y + h - 13), keys[i][1], 13, Color.WHITE, "bold"); x += ws[i] + gap
 
+const ICON := 22.0             # the picture in front of a number, and the gap behind it
 static func _cells(ls: Array, w: float) -> Array:
-	## Numbers side by side, the name above each: [[[where, row], ...], height]. What is too long for its place takes the next ones as well.
+	## Numbers side by side, the name above each and its picture in front: [[[where, row], ...], height]. What is too long for its place takes the next ones as well.
 	var out := []; var k := 0; var y := 0.0; var cw := (w - 16.0) / 3.0
 	for l in ls:
-		var need := maxf(Kit.width(l[1], 17, "bold"), Kit.width(Loc.t(l[0]), 13, "bold")); var n := clampi(ceili((need + 8.0) / (cw + 8.0)), 1, 3)
+		var need := maxf(Kit.width(l[1], 17, "bold") + (ICON if row_icon(l) != "" else 0.0), Kit.width(Loc.t(l[0]), 13, "bold")); var n := clampi(ceili((need + 8.0) / (cw + 8.0)), 1, 3)
 		if k + n > 3: k = 0; y += 44.0
 		out.append([Rect2(k * (cw + 8.0), y, n * (cw + 8.0) - 8.0, 44.0), l]); k += n
 	return [out, y + 44.0 if not ls.is_empty() else 0.0]
 func _grid(o: Vector2, cells: Array) -> void:
 	for q in cells:
-		var p: Vector2 = o + q[0].position; var l: Array = q[1]; var good: float = l[2] if l.size() > 2 else 0.0
-		Kit.text(self, p + Vector2(0, 14), Loc.t(l[0]), 13, Kit.DIM, "bold", 0, q[0].size.x); Kit.text(self, p + Vector2(0, 34), l[1], 17, Color.WHITE if good == 0.0 else (Kit.MINT if good > 0.0 else Color("ff9a5c")), "bold", 0, q[0].size.x)
+		var p: Vector2 = o + q[0].position; var l: Array = q[1]; var ic := row_icon(l); var dx := ICON if ic != "" else 0.0
+		if ic != "": draw_texture_rect(Icons.tex(ic), Rect2(p + Vector2(0, 19), Vector2(18, 18)), false)
+		Kit.text(self, p + Vector2(0, 14), Loc.t(l[0]), 13, Kit.DIM, "bold", 0, q[0].size.x); Kit.text(self, p + Vector2(dx, 34), l[1], 17, row_color(l), "bold", 0, q[0].size.x - dx)
 
 static func _strip_h(l: Array, w: float) -> float: return 0.0 if l.is_empty() else 30.0 + ceili(l.size() / float(int((w - 44) / 48))) * 34.0
 func _strip(o: Vector2, l: Array, w: float, head: String) -> void:

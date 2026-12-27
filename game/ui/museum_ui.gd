@@ -271,7 +271,9 @@ func _wall(m: Rect2) -> void:
 func _try() -> void: Game.ui.practice(tab, pick[tab], (rolled if not rolled.is_empty() else _pot()).duplicate() if tab == "pot" else {})
 
 func _head(x: float, y: float, t: String, w := 0.0) -> float: Kit.text(self, Vector2(x, y + 15), t, 17, Kit.SUN, "head", 0, w); return y + 27.0
-func _row(r: Rect2, y: float, a: String, b: String, col := Color.WHITE) -> float: Kit.text(self, Vector2(r.position.x, y + 16), a, 16, Kit.DIM, "body", 0, r.size.x * 0.5); Kit.text(self, Vector2(r.end.x, y + 16), b, 16, col, "bold", 2, r.size.x * 0.55); return y + 25.0
+func _row(r: Rect2, y: float, a: String, b: String, col := Color.WHITE, icon := "") -> float:
+	var dx := 27.0 if icon != "" else 0.0; if icon != "": draw_texture_rect(Icons.tex(icon), Rect2(r.position.x, y + 1, 19, 19), false)
+	Kit.text(self, Vector2(r.position.x + dx, y + 16), a, 16, Kit.DIM, "body", 0, r.size.x * 0.5 - dx); Kit.text(self, Vector2(r.end.x, y + 16), b, 16, col, "bold", 2, r.size.x * 0.55); return y + 25.0
 
 func _scrolled(r: Rect2, total: float) -> void:
 	smax = maxf(total - r.size.y, 0.0); scroll = clampf(scroll, 0.0, smax)
@@ -366,9 +368,9 @@ func _mod_facts(r: Rect2) -> void:
 	var id: String = pick.mod; var m := Mods.get_mod(id); var x := r.position.x; var y := r.position.y; var rows := BuildUi.mod_rows(id); var hid: bool = m.get("hidden", false)
 	if hid: rows.pop_front()      # monsters do not count mana
 	if not rows.is_empty(): y = _head(x, y, Loc.t("Attributes"))
-	for l in rows: y = _row(r, y, Loc.t(l[0]), l[1], Color.WHITE if l.size() < 3 else (Kit.MINT if l[2] > 0 else Kit.RED))
-	if m.type == Mods.T.PROJ and m.s > 0.0: y = _row(r, y, Loc.t("Speed"), Loc.f("{0} m/s", [int(m.s)]))
-	if not hid: y = _row(r, y, Loc.t("Scrap value"), Kit.num(int(Game.price(id) * 0.3)), Kit.SUN)
+	for l in rows: y = _row(r, y, Loc.t(l[0]), l[1], BuildUi.row_color(l, Kit.RED), BuildUi.row_icon(l))
+	if m.type == Mods.T.PROJ and m.s > 0.0: y = _row(r, y, Loc.t("Speed"), Loc.f("{0} m/s", [int(m.s)]), Color.WHITE, "a_speed")
+	if not hid: y = _row(r, y, Loc.t("Scrap value"), Kit.num(int(Game.price(id) * 0.3)), Kit.SUN, "coin")
 	y += 10; y = _head(x, y, Loc.t("How it works")); y += Kit.wrap(self, Vector2(x, y + 14), Loc.t(["Fires when the power reaches it.", "Happens right where it is cast. Put a trigger in front of it to choose the place.", "Changes every shot to its right in the same cast.", "Casts several of the groups after it at once. A group is a shot with the modifiers in front of it and whatever it sets off.", "Decides which modules play, and how often.", "Works as long as it sits in a slot. It is never cast."][m.type]), r.size.x, 15) + 10
 	y = _head(x, y, Loc.t("Where to find it")); var bosses := BossDB.B.keys().filter(func(b): return BossDB.B[b].sig == id)
 	y += Kit.wrap(self, Vector2(x, y + 14), Loc.t("Only monsters can use this one. It never drops.") if hid else (Loc.f("Dropped by {0}. There is only one in each world.", [_mon_name(bosses[0])]) if not bosses.is_empty() else Loc.t("Monsters, shops, chests and machines. Rarer modules show up farther out.")), r.size.x, 15) + 10
