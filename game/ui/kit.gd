@@ -35,12 +35,20 @@ static func font(kind := "body") -> Font:
 	top.fallbacks = fb; _f[kind] = top
 	return top
 
+static func add_font(n: String, f: Font) -> void:
+	## One more for the letters the others lack. The fonts in use learn it themselves: a field that somebody is writing in keeps the font it has.
+	Loc.names[n] = f; _wrap.clear()
+	for v in _f.values(): var fb: Array[Font] = v.fallbacks; fb.append(f); v.fallbacks = fb
+
 static func lacks(s: String) -> Array:
-	## The name fonts still to fetch before every letter of this can be drawn.
+	## The name fonts to fetch next, as long as not every letter of this can be drawn.
 	var out := []; font()
 	for ch in s:
 		var c := ch.unicode_at(0); if c <= 32 or (_src.values() + Loc.names.values()).any(func(f): return f.has_char(c)): continue
-		var n := Loc.names_file(c); if not Loc.names.has(n) and not out.has(n): out.append(n)
+		for n in Loc.names_files(c):
+			if Loc.names.has(n): continue
+			if not out.has(n): out.append(n)
+			break      # the next one only when this turns out not to have it
 	return out
 
 static func width(s: String, size: int, kind := "body") -> float: return font(kind).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x

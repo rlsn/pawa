@@ -1,8 +1,10 @@
-The fonts in this folder and web-extra/names.woff2 are subsets of Noto Sans SC and
-Noto Sans JP, renamed "PAWA UI Latin", "PAWA UI SC", "PAWA UI JP" and "PAWA Names".
+The fonts in this folder and in web-extra are subsets of Noto Sans SC, Noto Sans JP,
+Noto Sans KR and Noto Emoji, renamed "PAWA UI Latin", "PAWA UI SC", "PAWA UI JP",
+"PAWA Names", "PAWA Names KR", "PAWA Names Rare" and "PAWA Names Emoji".
 tools/make_fonts.py cuts them. They are licensed separately from the game's code.
 
 Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
+Copyright 2013, 2022 Google Inc. (Noto Emoji)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
