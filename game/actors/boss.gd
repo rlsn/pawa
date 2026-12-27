@@ -1500,7 +1500,7 @@ func _a_predict() -> float:     # it marks the way you are going, all of it, eac
 		for p in _alive():
 			var v: Vector3 = p.velocity; v.y = 0.0; v = v.limit_length(16.0)
 			for i in (6 if v.length() > 2.0 else 1): _tele(_gnd(p.global_position + v * (0.9 + i * 0.28)), 3.2, 0.95 + i * 0.28, 13.0, 4))
-	_beat(0.5, SPELL, func(i): _volley(9 + i % 2, 1.6, 10.0)); return SPELL
+	_beat(0.7, SPELL, func(i): _volley(7 + i % 2, 1.4, 10.0)); return SPELL
 func _a_feed() -> float:        # it never ends. The gap wanders, so go along with it
 	var u := _way(); var n := 19; var g := [n / 2 - 1]; _beat(0.5, SPELL, func(_i): _sheet(u, n, 1.95, 12.0, [g[0], g[0] + 1] + ([g[0] + 2] if heat < 0.4 else [])); g[0] = clampi(g[0] + [-1, 1, 1, -1, 2, -2][randi() % 6], 3, n - 6)); _beat(1.1, SPELL, func(_i): _volley(6, 0.7, 13.0)); return SPELL
 func _a_recommend() -> float:   # and something to watch in the meantime
