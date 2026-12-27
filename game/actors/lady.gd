@@ -7,6 +7,11 @@ extends Boss
 
 const S := 4.5                 # so much taller than a person
 const K := S / 3.3             # the theatre was staged for a smaller one
+const HEAD := Vector3(0, 1.26, 0)
+const SHOULDER := Vector3(0.174, 0.79, 0.005)
+const BOOK_HOME := Vector3(-0.405, 0.718, -0.273)
+# Pages face local -Z. Pitch them up and turn the spine towards her from her left hand.
+const BOOK_READING := Vector3(1.30, PI + 0.98, 0)
 const ENTRY := 9.0             # seconds of entrance
 const BETWEEN := 5.2           # and of rest between two phases, in which nothing can hurt her
 const BOW := 11.0              # her farewell
@@ -61,17 +66,24 @@ func _model() -> void:
 	rig = Rig.new(); rig.mat = skin(); rig.plan = "boss"; rig.glow = Color("ffb45a"); add_child(rig); rig.add_child(root)
 	parts = (load("res://data/lady.res") as LadyData).parts; rig.mat.set_shader_parameter("glow_col", Color("ffc06a")); rig.mat.set_shader_parameter("dissolve", 1.05); rig.mat.next_pass.set_shader_parameter("dissolve", 1.05)
 	nodes = dress_up(root)
-	var h := _mesh("halo", Vector3(0, 1.36, 0.34), root); h.scale = Vector3.ONE * 0.001; nodes["halo"] = h
-	for d in [-1.0, 1.0]: for i in 7: var f := _mesh("feather", Vector3(d * 0.05, 1.30 - i * 0.022, 0.13), root); f.set_meta("d", d); f.set_meta("i", i); f.scale = Vector3.ONE * 0.001; wings.append(f)
+	var h := _mesh("halo", Vector3(0, 1.26, 0.60), root); h.scale = Vector3.ONE * 0.001; nodes["halo"] = h
+	for d in [-1.0, 1.0]: for i in 7: var f := _mesh("feather", Vector3(d * 0.05, 0.85 - i * 0.022, 0.33), root); f.set_meta("d", d); f.set_meta("i", i); f.scale = Vector3.ONE * 0.001; wings.append(f)
 	for i in 12: var q := _mesh("page", Vector3.ZERO, root); q.visible = false; sheets.append(q)
 	sigil = _mesh("halo", Vector3(0, 0.03, 0), rig); sigil.rotation.x = -PI * 0.5; sigil.scale = Vector3.ONE * 0.001
 	rig.add_child(bud); for q in 3: for i in 8: var f := _mesh("feather", Vector3.ZERO, bud); f.set_meta("a", (i + q * 0.33) * TAU / 8.0); f.set_meta("q", q)
 
 func dress_up(par: Node3D) -> Dictionary:
 	## Puts her together. The portrait in the pictures is made of the same pieces.
-	var o := {"body": _mesh("dress", Vector3.ZERO, par)}; var h := _mesh("face", Vector3(0, 1.460, 0), par); o["head"] = h
-	for k in ["hair", "fringe", "eyes", "lids"]: o[k] = _mesh(k, Vector3.ZERO, h)
-	o.lids.visible = false; o["armr"] = _mesh("armr", Vector3(0.118, 1.325, 0.005), par); o["arml"] = _mesh("arml", Vector3(-0.118, 1.325, 0.005), par); o["book"] = _mesh("book", Vector3(-0.088, 1.205, -0.265), par); o.book.rotation = Vector3(-0.95, PI, 0); return o
+	var o := {"body": _mesh("dress", Vector3.ZERO, par)}
+	o.head = _mesh("face", HEAD, par)
+	o.hair = _mesh("hair", HEAD, par) # Long curls rest on her shoulders as she looks around.
+	for k in ["fringe", "eyes", "lids"]: o[k] = _mesh(k, Vector3.ZERO, o.head)
+	o.lids.visible = false
+	o.armr = _mesh("armr", SHOULDER, par)
+	o.arml = _mesh("arml", SHOULDER * Vector3(-1, 1, 1), par)
+	o.book = _mesh("book", BOOK_HOME, par)
+	o.book.rotation = BOOK_READING
+	return o
 
 func title() -> String: return Loc.t(Geo.BOSS_NAME.claude)
 func center() -> Vector3: return global_position + Vector3.UP * (half + lift)
@@ -434,7 +446,8 @@ func _antic(n: String, a: Array) -> void:
 func _later(t: float, f: Callable) -> void: get_tree().create_timer(t).timeout.connect(func(): if is_instance_valid(self) and is_inside_tree() and not safe(): f.call())
 func _copy(q: Vector3, secs: float) -> void:
 	var g := Node3D.new(); g.top_level = true; add_child(g); g.position = q; g.scale = Vector3.ONE * S; copies.append([g, secs]); Fx.shell(q + Vector3(0, 3, 0), 7.0, Color("ff8ac0"), 0.6)
-	for k in ["dress", "armr", "arml", "face", "hair", "fringe", "eyes"]: _mesh(k, {"dress": Vector3.ZERO, "armr": Vector3(0.118, 1.325, 0.005), "arml": Vector3(-0.118, 1.325, 0.005)}.get(k, Vector3(0, 1.46, 0)), g)
+	var copy := dress_up(g)
+	copy.book.visible = false
 
 func on_act(n: String, a: Array) -> void:
 	match n:
@@ -479,13 +492,19 @@ func _body(dt: float, mv: Vector3) -> void:
 	var lean := Basis(Vector3.UP, -yaw) * sp; root.scale = Vector3.ONE * S; if intro <= 0.0 and bow_t < 0.0: root.position = Vector3(0, lift + 0.12 * sin(t * 1.5), 0); root.rotation = Vector3(clampf(lean.z * 0.028, -0.3, 0.3) - 0.06 * spread, 0, clampf(-lean.x * 0.026, -0.25, 0.25))
 	# her eyes follow you
 	var pl: Node3D = Game.player; var want := Vector2.ZERO
-	if pl and bow_t < 3.0: var o: Vector3 = (rig.global_transform.affine_inverse() * pl.center()) - Vector3(0, 1.55 * S + lift, 0); want = Vector2(clampf(atan2(-o.x, -o.z), -0.75, 0.75), clampf(atan2(o.y, Vector2(o.x, o.z).length()), -0.42, 0.5))
+	if pl and bow_t < 3.0: var o: Vector3 = (rig.global_transform.affine_inverse() * pl.center()) - Vector3(0, 1.14 * S + lift, 0); want = Vector2(clampf(atan2(-o.x, -o.z), -0.75, 0.75), clampf(atan2(o.y, Vector2(o.x, o.z).length()), -0.42, 0.5))
 	look = look.lerp(want, ease_.call(4.0)); nodes.head.rotation = Vector3(look.y * 0.8 - 0.10 * spread + 0.03 * sin(t * 0.9), look.x, 0.05 * sin(t * 0.7) + (0.10 if pose == "think" else 0.0))
 	blink -= dt; var shut := blink < 0.0 or pose == "think" or bow_t > 3.2 and bow_t < 5.0; nodes.lids.visible = shut; nodes.eyes.visible = not shut; if blink < -0.13: blink = randf_range(1.8, 5.5)
 	# one hand conducts, the other holds the book, until the book holds itself
 	var beat := sin(t * TAU * 1.4) * (0.10 + 0.12 * float(card != "")); var ar := Vector3(beat + 0.35 * rig.atk, 0.10 * sin(t * 1.1), 0.08 * sin(t * 1.4)); var al := Vector3(0.04 * sin(t * 1.3), 0.0, 0.03 * sin(t * 1.1)); var free := maxf(spread, 0.75 if phase > 1 else 0.0)
 	nodes.armr.rotation = ar.lerp(Vector3(0.35, -0.55, 0.95), spread); nodes.arml.rotation = al.lerp(Vector3(0.45, 0.65, -1.15), spread).lerp(Vector3(0.15, 0.35, -0.45), clampf(free - spread, 0.0, 1.0))
-	var fly := smoothstep(0.0, 1.0, free); var home_ := Vector3(-0.088, 1.205, -0.265) + Vector3(0, 0.01 * sin(t * 1.3), 0); var up := Vector3(-0.44 + 0.03 * sin(t * 0.8), 1.30 + 0.05 * sin(t * 1.7), -0.34); nodes.book.position = home_.lerp(up, fly); nodes.book.rotation = Vector3(lerpf(-0.95, -0.35, fly), PI + 0.35 * fly * sin(t * 0.7), 0.12 * fly * sin(t * 1.1)); nodes.book.scale = Vector3.ONE * (1.0 + 0.5 * fly)
+	var fly := smoothstep(0.0, 1.0, free)
+	var palm: Vector3 = nodes.arml.transform * (BOOK_HOME - nodes.arml.position)
+	var up := Vector3(-0.735 + 0.03 * sin(t * 0.8), 0.99 + 0.05 * sin(t * 1.7), -0.40)
+	var hover := Vector3(0.58, PI + 1.05 + 0.22 * sin(t * 0.7), 0.12 * sin(t * 1.1))
+	nodes.book.position = palm.lerp(up, fly)
+	nodes.book.rotation = BOOK_READING.lerp(hover, fly)
+	nodes.book.scale = Vector3.ONE * (1.0 + 0.5 * fly)
 	nodes.halo.scale = Vector3.ONE * maxf(halo_k, 0.001); nodes.halo.rotation.z = t * (0.22 + 0.2 * phase); nodes.halo.visible = halo_k > 0.02; sigil.scale = Vector3.ONE * maxf((1.6 + 0.7 * phase) * (0.75 + 0.35 * spread) * (1.0 - ghost) * (0.0 if bow_t > 1.0 else 1.0), 0.001); sigil.rotation.z = -t * 0.5; sigil.position.y = 0.07
 	for f in wings:
 		var d: float = f.get_meta("d"); var i: int = f.get_meta("i"); f.visible = wing_k > 0.02; f.rotation = Vector3(0.30 + 0.05 * i, 0, -d * (0.55 + i * 0.27 + 0.10 * sin(t * 1.6 - i * 0.35) + 0.18 * spread)); f.scale = Vector3(1.35, [1.05, 1.25, 1.34, 1.26, 1.10, 0.90, 0.70][i], 1.35) * maxf(wing_k, 0.001)
@@ -521,7 +540,7 @@ func _entrance(t: float, dt: float) -> void:
 	if _watching() and t < ENTRY - 0.25:
 		if cam == null: cam = Camera3D.new(); cam.far = 1500.0; cam.top_level = true; add_child(cam); cam.make_current()
 		Game.player.iframe = maxf(Game.player.iframe, 0.2)
-		var e := smoothstep(0.0, 6.0, t); var a := lerpf(0.95, 0.14, e); var r := lerpf(25.0, 12.5, e) * K; var eye := c + Vector3(sin(a) * r, lerpf(2.4, 3.2, e) * K, cos(a) * r); var to := c + Vector3(0, lerpf(6.5, 4.4, smoothstep(3.0, 6.2, t)), 0) * K; var z := smoothstep(6.3, 7.6, t); eye = eye.lerp(c + Vector3(0.6, 5.0, 7.0) * K, z); to = to.lerp(c + Vector3(-1.5, 4.55, 0) * K, z); cam.fov = lerpf(58.0, 40.0, z)
+		var e := smoothstep(0.0, 6.0, t); var a := lerpf(0.95, 0.14, e); var r := lerpf(25.0, 12.5, e) * K; var eye := c + Vector3(sin(a) * r, lerpf(2.4, 3.2, e) * K, cos(a) * r); var to := c + Vector3(0, lerpf(6.5, 4.4, smoothstep(3.0, 6.2, t)), 0) * K; var z := smoothstep(6.3, 7.6, t); eye = eye.lerp(c + Vector3(0.6, 4.2, 9.8) * K, z); to = to.lerp(c + Vector3(-2.25, 3.83, 0) * K, z); cam.fov = lerpf(58.0, 40.0, z)
 		var sh := Fx.I.shake * 0.12; cam.look_at_from_position(eye + Fx.rv() * sh, to); World.I.cam_pos = eye
 	elif cam: _curtain()
 
@@ -566,7 +585,7 @@ class Show extends Control:
 		var e := WorldEnvironment.new(); e.environment = Environment.new(); e.environment.background_mode = Environment.BG_COLOR; e.environment.background_color = Color(0, 0, 0, 0); e.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; e.environment.ambient_light_color = Color("e0b8b0"); e.environment.ambient_light_energy = 0.75; view.add_child(e)
 		var s := DirectionalLight3D.new(); s.rotation = Vector3(-0.6, PI + 0.7, 0); s.light_color = Color("fff0dc"); s.light_energy = 1.2; view.add_child(s); var g := Node3D.new(); view.add_child(g)
 		var was := lady.rig.mat; lady.rig.mat = Lady.skin(); var n := lady.dress_up(g); lady.rig.mat.set_shader_parameter("drag", Vector3(0.5, 0.5, 0.4)); lady.rig.mat.next_pass.set_shader_parameter("drag", Vector3(0.5, 0.5, 0.4)); lady.rig.mat = was
-		n.armr.rotation = Vector3(0.1, -0.2, 0.25); n.head.rotation = Vector3(-0.06, 0.28, 0.08); n.book.visible = false; g.rotation.y = PI - 0.45; var c := Camera3D.new(); c.fov = 26.0; view.add_child(c); c.look_at_from_position(Vector3(0.05, 1.52, 1.75), Vector3(0.05, 1.42, 0))
+		n.armr.rotation = Vector3(0.1, -0.2, 0.25); n.head.rotation = Vector3(-0.06, 0.28, 0.08); n.book.visible = false; g.rotation.y = PI - 0.45; var c := Camera3D.new(); c.fov = 26.0; view.add_child(c); c.look_at_from_position(Vector3(0.03, 1.24, 3.2), Vector3(0.03, 1.06, 0))
 	func _process(dt: float) -> void:
 		var L := line.length() * 0.035; if line_t < L and int(line_t / 0.085) != int((line_t + dt) / 0.085): Sfx.play("lady_voice", -15.0, randf_range(0.92, 1.16))
 		line_t += dt; card_t += dt; act_t += dt; name_t += dt; if line_t > L + 1.6 and not next.is_empty(): line = next.pop_front(); line_t = 0.0
