@@ -152,7 +152,8 @@ static func boom(pos: Vector3, r: float, el: int, col: Color) -> void:
 
 func add_shake(v: float) -> void: shake = minf(maxf(shake, v) + v * 0.25, 1.3)
 
-static func word(pos: Vector3, txt: String, col: Color, big := false) -> void: number(pos, 0.0, col, big, txt)      # says what happened, so it stays when damage numbers are off
+static func word(pos: Vector3, txt: String, col: Color, big := false, life := 0.0) -> void:
+	number(pos, 0.0, col, big, txt); if life > 0.0: I.numbers[-1].life = life      # says what happened, so it stays when damage numbers are off
 static func damage(id: int, pos: Vector3, amt: float, col: Color, crit: bool, heft := 0.0) -> void:
 	## Hits on the same target within a moment add up to one number. Criticals keep their own, unless there are more than anybody can read.
 	var busy := I.numbers.size() > 40; if I.numbers.is_empty(): I.sums.clear()

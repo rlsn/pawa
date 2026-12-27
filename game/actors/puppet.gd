@@ -59,9 +59,10 @@ func _process(dt: float) -> void:
 	position = position.lerp(tp, 1.0 - exp(-dt * 14.0)); rig.rotation.y = lerp_angle(rig.rotation.y, ty, 1.0 - exp(-dt * 14.0))
 	help_t = help_t + dt if rig.helping and not down and age < 1.0 else 0.0; var pal: Node3D = Rescue.target(self) if help_t > 0.0 else null; var whom: int = pal.get_instance_id() if pal else 0
 	if whom != help_id: help_id = whom; help_t = minf(help_t, dt)
-	rig.position = Vector3.ZERO
+	rig.position = Vector3.ZERO; Daily.wear(rig, true)
 	rig.under = Geo.where(position) == 3
 	if down: Rescue.lie(self, dt); return
 	rig.rotation.x = 0.0; rig.rotation.z = 0.0
 	rig.tilt = atan2(velocity.y, maxf(Vector2(velocity.x, velocity.z).length(), 1.0)) if rig.under else 0.0
+	Emote.step(self, dt)
 	rig.animate(dt, velocity.length() if rig.under else Vector2(velocity.x, velocity.z).length(), ground or rig.swim, velocity.y, pitch if firing else 0.0, 0.0)

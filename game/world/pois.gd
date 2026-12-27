@@ -17,11 +17,12 @@ var spawnp := Vector3(0, 10, 470)
 var music_box := {}
 var arcs := {}                 # arcade id -> running wave {left, t, ids, lv, fail}; shared so a new host can finish it
 var _camp_of := {}
+var toys := Toys.new()           # the ball, the bell and the benches
 
 func _ready() -> void:
 	for p in World.I.data.poi: if p.t != "blood": _make(p)      # there used to be blood banks. Their places stay in the map, because saves know all the others by number
 	for c in Enemies.I.camps: if c.id >= Extras.CAMPS: _fire(c)
-	_relabel(); Game.lang_changed.connect(_relabel)
+	_relabel(); Game.lang_changed.connect(_relabel); add_child(toys)
 	Net.on("open", _on_open); Net.on("opened", _on_opened); Net.on("arcade", _on_arcade); Net.on("arcon", _on_arcon); Net.on("arcoff", _on_arcoff); Net.on("summon", _on_summon)
 	Net.on("buy", _on_buy); Net.on("sold", _on_sold); Net.on("restock", _on_restock); Net.on("stock", _on_stock); Net.on("loyalty", _on_card); Net.on("carded", func(_f, a): if stock.has(a[0]): _shelve(a[0], a[1], a[2], 0)); Net.on("nodeal", func(_f, a): refund(a[0]))
 
@@ -183,7 +184,7 @@ func halt() -> void:
 	arcs.clear(); relight()
 
 func reset() -> void:
-	halt(); opened.clear(); refresh()
+	halt(); opened.clear(); refresh(); toys.reset()
 	for id in stock: _shelve(id, randi(), FIRST, 0)
 
 func open_left() -> Dictionary:
@@ -343,11 +344,12 @@ func _process(dt: float) -> void:
 			if e.p.distance_to(c) < minf(bd, 2.2): bd = e.p.distance_to(c); near = {"buy": e, "text": Loc.f("Buy {0}", [it_name(e.it)]), "cost": e.price, "it": e.it}      # no shop: nobody can take it away from you, so the host is not asked
 		if s.rp.distance_to(c) < minf(bd, 2.4): bd = s.rp.distance_to(c); near = {"restock": id, "text": Loc.t("Restock the shelves"), "cost": _restock_cost(id), "sub": Loc.t("Everyone in the room shops from the same shelves.") if Net.online else ""}
 		for e in s.cans: e.s.scale = Vector3.ONE * lerpf(e.s.scale.x, 1.3 if is_same(near.get("buy"), e) else 1.0, minf(dt * 14.0, 1.0))      # the one you would get
+	near = toys.offer(pl, bd, near)
 	var pal := Rescue.target(pl)      # the nearest one, the same that everybody sees you dance for
 	if pal and pal.global_position.distance_to(c) < Team.aid_r(pl): near = {"rev": pal.pid, "text": Loc.f("Hold to pick up {0}", [pal.pname])}
 	if near.has("rev") and not Game.typing and pl._key("use") and not pl.down:
 		hold += dt
-		if hold > Team.aid_t(pl): hold = 0.0; Net.send_to(near.rev, "revive", []); pal.raise(); near = {}
+		if hold > Team.aid_t(pl): hold = 0.0; Net.send_to(near.rev, "revive", []); pal.raise(); Awards.note("aid"); near = {}
 	else: hold = 0.0
 	pl.help_t = hold
 	if Net.is_host and fmod(clock, 5.0) < dt:
@@ -374,6 +376,7 @@ func _cost(d: Dictionary) -> int: return 0 if Enemies.I.quiet(camp_of(d.id)) els
 func _gacha_cost(p: Vector3) -> int: return Asc.cost(Loot.gacha_cost(lvl(p)))
 
 func use() -> void:
+	if toys.use(near): return
 	if near.is_empty(): Waves.I.ready(); return
 	if near.has("buy"):
 		if not Game.can_hold(near.buy.it): Game.bag_full(); return
@@ -401,7 +404,7 @@ func use() -> void:
 
 func _gacha(d: Dictionary) -> void:
 	var r := RandomNumberGenerator.new(); r.randomize(); var pos: Vector3 = d.p + Vector3.UP * 1.6
-	Sfx.play("gacha", 0.0); Fx.sparks(pos, Color("ff8ac0"), 20, 9.0)
+	Awards.note("gacha"); Sfx.play("gacha", 0.0); Fx.sparks(pos, Color("ff8ac0"), 20, 9.0)
 	var key := "g%d" % r.randi(); pend[key] = [_gacha_cost(d.p), 5.0]
 	Game.later(0.9, func(): pend.erase(key); _gacha_pay(Loot.gacha(r, lvl(d.p), Game.stat("luck")), pos))
 

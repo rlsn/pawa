@@ -296,7 +296,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 		for b in [1, 2, 4, 8, 16]: if me & b: p.col = Mods.ELEM_COLOR[b]
 	if c.team == 1: p.col = p.col.lerp(Color("ff2038"), 0.35)
 	var wx := Weather.I.at(origin)
-	if wx.has("grav"): p.g *= wx.grav
+	p.g *= Daily.grav(wx.get("grav", 1.0))
 	if wx.has("wind") and d.type != Mods.T.STATIC and d.kind != "meteor": p.wind = Weather.I.wind(origin) * 11.0
 	match d.kind:
 		"wxask":

@@ -34,6 +34,7 @@ func _tour() -> void:
 	for q in [1, 0, 2]: ui.apply_quality(q); for i in 6: await get_tree().process_frame
 	for id in [Worlds.new_id(), Worlds.on_map(1, OS.get_entropy(4))]:      # the classic map, and one of the others: they are drawn with shaders of their own
 		to_title(); Game.new_game(0, id); await start("solo", ""); await get_tree().create_timer(8.0).timeout; for i in 40: await get_tree().process_frame      # some things take a while to turn up
+	Photo.I._take({"type": "hermit", "seed": 1, "at": Game.player.global_position, "ids": [], "boss": "", "sub": ""}); while Photo.I.busy: await get_tree().process_frame
 	await _tour_lake(); JavaScriptBridge.eval("window.pawaToured=true", true)
 
 func _tour_lake() -> void:
@@ -115,7 +116,7 @@ func _begin() -> void:
 	var c := Geo.CITY; p.yaw = atan2(p.global_position.x - c.x, p.global_position.z - c.y)
 	for q in World.I.data.poi: if q.t == "station" and q.n == Geo.TOWNS[0].n: Game.stations[q.n] = true
 	hero.visible = false; World.I.tod = 0.36
-	Enemies.I.paused = Game.practice; Weather.I.reset(); if not Game.practice: Game.begin_world()
+	Enemies.I.paused = Game.practice; Weather.I.reset(); Daily.begin(); if not Game.practice: Game.begin_world()
 	if Game.practice:            # face the training dummies
 		var c0 := Vector3.ZERO; var n := 0
 		for q in World.I.data.poi: if q.t == "dummy": c0 += q.p; n += 1
@@ -134,7 +135,7 @@ func to_title() -> void:
 
 func _end() -> void:
 	## Nothing from this run may reach the next one.
-	var p := Game.player; Game.playing = false; Game.player = null; Game.end_session(); p.queue_free()
+	var p := Game.player; Game.playing = false; Game.player = null; Daily.now = ""; Game.end_session(); p.queue_free()
 	Combat.I.clear(); Game.drops.clear(); Enemies.I.clear(); _dummies()
 
 func renew(id: String, level: int, ask := false) -> void:

@@ -837,7 +837,27 @@ func s_towns() -> void:
 			if came: break
 		check("%s: hit it, and it comes in" % type, came and e.target == P)
 		P.global_position = inside + Vector3(0, 400, 0); P.down = true; await ticks(60); check("%s: it calms down when you are gone" % type, not e.provoked and e.target == null); P.down = false
-	calm(); P.god = false
+	calm(); await _toys(); P.god = false
+
+func _toys() -> void:
+	## The ball, the bell and the bench.
+	var y: Toys = Game.poi.toys; var b: Dictionary = y.balls[0]; var home: Vector3 = b.home; P.global_position = home + Vector3(0, 0.1, 3.0); P.velocity = Vector3.ZERO; P.yaw = 0.0; P.pitch = 0.0; World.I.stream_props(home); await ticks(20)
+	check("the ball waits where it belongs", b.body.position.distance_to(home) < 0.05 and not b.awake)
+	P.bot = {KEY_W: true}; await ticks(45); P.bot = {"x": 1}; check("it rolls when you run into it (%.1f m)" % b.body.position.distance_to(home), b.body.position.distance_to(home) > 1.0 and b.own == Net.my_id)
+	for i in 900:
+		if not b.awake: break
+		await get_tree().physics_frame
+	var at: Vector3 = b.body.position; check("and comes to rest on the ground", not b.awake and at.y - World.I.height(at.x, at.z, at.y) > 0.3)
+	P.global_position = at + Vector3(0, -0.3, 1.2); await wait(0.1); var top := 0.0; check("F kicks it", Game.poi.near.get("toy", "") == "ball"); Game.poi.use()
+	for i in 60: await get_tree().physics_frame; top = maxf(top, b.body.position.y - at.y)
+	check("into the air (%.1f m) and away (%.1f m)" % [top, b.body.position.distance_to(at)], top > 0.8 and b.body.position.distance_to(at) > 5.0)
+	y._put(b, home + Vector3(0, 0, 200), Vector3.ZERO); await ticks(3); check("a lost ball comes back", b.body.position.distance_to(home) < 0.1)
+	P.global_position = y.bells[0].p + Vector3(0.0, -1.9, 1.0); await wait(0.1); check("the bell is in reach", Game.poi.near.get("toy", "") == "bell"); Game.poi.use(); await wait(0.15); check("and it swings", absf(y.bells[0].a) > 0.1)
+	var q: Dictionary = y.benches[0]; P.global_position = q.xf * Vector3(-0.4, 0.05, 1.0); await wait(0.1); check("the bench is in reach", Game.poi.near.get("toy", "") == "bench"); Game.poi.use(); await wait(0.5)
+	check("you sit on it", P.global_position.distance_to(q.xf.origin) < 0.6 and P.rig.perch > 0.9); y.naps[P.pid] = 25.0; await wait(0.2); check("and fall asleep", P.rig.nap >= 1.0)
+	P.bot = {KEY_W: true}; await ticks(3); P.bot = {"x": 1}; await wait(0.4); check("walking gets you up", y.sitting.is_empty() and P.rig.perch < 0.1 and P.global_position.distance_to(q.xf.origin) > 0.7)
+	P.global_position = q.xf * Vector3(-0.4, 0.05, 1.0); await wait(0.1); Game.poi.use(); await wait(0.3); P.hurt(1.0, 0, Vector3.ZERO, null); P.hurt_t = 0.0; await ticks(3); check("so does a blow", y.sitting.is_empty())
+	P.global_position = q.xf * Vector3(-0.4, 0.05, 1.0); await wait(0.1); Game.poi.use(); await wait(0.3); P.global_position += Vector3(0, 0, 60); await ticks(3); check("and whoever is taken away does not come back to it", y.sitting.is_empty() and P.global_position.distance_to(q.xf.origin) > 40.0)
 
 func s_manners() -> void:
 	## Everything around the fighting says what it does, and does what it says.

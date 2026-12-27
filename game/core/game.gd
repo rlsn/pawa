@@ -60,7 +60,8 @@ const HEART_HP := {"heart0": 15, "heart1": 20, "heart2": 25, "heart3": 35, "hear
 const DRINK_KEYS := ["cola", "brew", "rage", "soup"]
 const KEYS := {      # id -> [default physical key, label]. Players can change them in the settings.
 	"fwd": [KEY_W, "Forward"], "left": [KEY_A, "Left"], "back": [KEY_S, "Back"], "right": [KEY_D, "Right"], "jump": [KEY_SPACE, "Jump"], "dash": [KEY_SHIFT, "Dash"], "run": [KEY_C, "Sprint on / off"],
-	"use": [KEY_F, "Use"], "build": [KEY_E, "Powers"], "map": [KEY_M, "World map"], "ping": [KEY_G, "Signal your team"], "d0": [KEY_1, "Cherry Cola"], "d1": [KEY_2, "Cold Brew"], "d2": [KEY_3, "Berserk Energy"], "d3": [KEY_4, "Stone Soup"], "perk": [KEY_T, "Choose a perk"]}
+	"use": [KEY_F, "Use"], "build": [KEY_E, "Powers"], "map": [KEY_M, "World map"], "ping": [KEY_G, "Signal your team"], "photo": [KEY_P, "Save the photo"],
+	"emote": [KEY_B, "Dance or taunt (hold)"], "d0": [KEY_1, "Cherry Cola"], "d1": [KEY_2, "Cold Brew"], "d2": [KEY_3, "Berserk Energy"], "d3": [KEY_4, "Stone Soup"], "perk": [KEY_T, "Choose a perk"]}
 
 # profile
 var pname := "Player"
@@ -96,7 +97,7 @@ var stats := {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "d
 var won := false
 var asc := 0                   # this world's ascension level, see Asc
 var tut := {}                  # first-steps checklist, by id
-var settings := {"sens": 1.0, "vol": 0.8, "music": 0.6, "quality": 2, "video": {}, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "explain": false, "full": true, "fps": false, "board": true, "map": [], "keys": {}}
+var settings := {"sens": 1.0, "vol": 0.8, "music": 0.6, "quality": 2, "video": {}, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "explain": false, "full": true, "fps": false, "board": true, "daily": true, "map": [], "keys": {}}
 
 var diary: Array = []          # what you chose and what became of it: [seconds played, wave, what, ...]. Only for looking back at a run (tools/diary.py). It stays in the save
 const DIARY := 1500             # pages of it
@@ -143,17 +144,19 @@ func _ready() -> void:
 		if backs.is_empty(): back_t = BACK
 		backs[f] = true)
 	Net.on("renew", func(f, a): if (f == Net.host_id or f == Net.my_id) and playing and not practice and not adrift and _next_run(a): _renew(a))
+	Net.on("daily", func(f, a): if (f == Net.host_id or f == Net.my_id) and playing and not practice and not a.is_empty(): Daily.hear(a[0]))
 	Net.on("cheat", func(_f, _a): if Net.is_host and playing and not run.get("cheat", false): var r := Board.shared(); r.cheat = true; r.ok = false; Net.cast_all("lives", [r]))
 	Net.on("take", _on_take); Net.on("taken", _on_taken)
 	Net.on("toastx", func(_f, a): toast(Loc.f(a[0], a.slice(1)), Color("ff6fc8")))      # sent as keys, read in your own language
 	Net.on("look", _on_look)
 	Net.on("build", _on_build); Net.on("score", _on_score)
 	Net.on("prop", func(_f, a): World.I.break_prop(a[0], a[1], a[2], a[3], a[4]))
-	Net.on("mark", _on_mark); Net.on("world", _hear_world); Net.on("wsync", func(_f, a): if not Net.is_host: _apply_state(a[0]))
+	Net.on("mark", _on_mark); Net.on("emote", func(f, a): if playing: Emote.on_msg(f, a)); Net.on("feat", func(f, a): if playing: Feats.heard(f, a))
+	Net.on("world", _hear_world); Net.on("wsync", func(_f, a): if not Net.is_host: _apply_state(a[0]))
 	Net.on("ps", func(f, a): if puppets.has(f): puppets[f]._ps(a[0]))
 	Net.on("pcast", func(f, a): if puppets.has(f): puppets[f]._cast(a))
 	Net.on("pdown", func(f, _a): if puppets.has(f): event(Loc.f("{0} is down! Hold {1} to help", [name_of(f), key_name("use")]), Color("ff7a7a")); Fx.boom(puppets[f].center(), 3.0, 0, Color("ff7a7a")))
-	Net.on("found", _on_found); Net.on("fog", func(_f, a): if playing and not practice and not a.is_empty(): fog.merge(a[0]))
+	Net.on("prize", Awards.hear); Net.on("found", _on_found); Net.on("fog", func(_f, a): if playing and not practice and not a.is_empty(): fog.merge(a[0]))
 	Net.on("dealt", func(f, a): if f == Net.host_id or f == Net.my_id: stats.dmg = minf(stats.dmg + a[0], 1e300))
 	Net.on("edot", func(f, a): if f == Net.host_id or f == Net.my_id: on_dot(a))
 	Net.on("resync", func(f, _a): if Net.is_host and playing: _send_world(f, false))
@@ -172,14 +175,14 @@ func _ready() -> void:
 		if playing and Net.online: event(Loc.t("You are now hosting the world") if Net.is_host else Loc.f("{0} is now hosting", [name_of(Net.host_id)]), Color("9fe8ff")))
 
 func reset_profile() -> void:
-	gold = 0; inv = {}; pots = []; perks = []; owed = 0; luck = randi(); rerolls = 0; passed = []; hearts = 0.0; gifts = 0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; _regrow(); top = 0; moved = ""; run = {}; lying = {}; Floors.clear(); fog.clear()
+	gold = 0; inv = {}; pots = []; perks = []; owed = 0; luck = randi(); rerolls = 0; passed = []; hearts = 0.0; gifts = 0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; Awards.tally = {}; _regrow(); top = 0; moved = ""; run = {}; lying = {}; Floors.clear(); fog.clear()
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "dmg": 0.0}
 	var r := RandomNumberGenerator.new(); r.seed = randi(); powers = Power.starters(r)
 	finds = {}; _picked = false; _dummy = 0; kit = []; for p in powers: kit.append_array(p.slots)
 	for p in powers: for s in p.slots: if s != "": seen_mods[s] = true
 
-func save_me() -> void: if not practice: Worlds.write(me_file, {"v": 2, "color": color, "look": look, "settings": settings, "wave": record, "board": Board.mine})      # what is you, whatever world you are in
+func save_me() -> void: if not practice: Worlds.write(me_file, {"v": 2, "color": color, "look": look, "settings": settings, "wave": record, "board": Board.mine, "feats": Feats.n})      # what is you, whatever world you are in
 func find(id: String) -> void:
 	## You have seen it, so your friends can find it on their maps as well.
 	found[id] = 1; if Net.online and not practice: Net.send_all("found", [[id]])
@@ -238,7 +241,7 @@ func erase_world(id: String) -> void:
 
 func _state(saving := false) -> Dictionary:
 	## What everybody shares. Every clock is different, so times are ages. A save also has whatever lies around.
-	var d := {"room": [Net.world, asc], "wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "over": world == "", "tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": {}, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}
+	var d := {"room": [Net.world, asc], "wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "daily": Daily.now, "over": world == "", "tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": {}, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}
 	for id in poi.opened: d.opened[id] = World.I.gt - poi.opened[id]
 	if saving: d.map = _stamp(); d.items = drops.items.map(func(o): return [o.p, o.it, o.id])
 	return d
@@ -262,6 +265,7 @@ func begin_world() -> void:
 
 func _waves() -> void:
 	if practice: return
+	Daily.say()
 	if unlimited(): _say_lives()
 	if flies(): _say_fly()
 	if asc == Asc.TOP: Waves.I.start(); return
@@ -293,7 +297,7 @@ func new_world() -> void:
 
 func _pack() -> String:
 	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold + (drops.loose() if drops else 0) + (poi.loose() if poi else 0), "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "luck": luck, "rerolls": rerolls, "passed": passed, "hearts": hearts, "gifts": gifts, "pockets": pockets,
-		"stations": stations, "bosses": my_bosses, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "own": own, "ideas": ideas, "diary": diary, "wave": Floors.state(), "top": top, "run": Board.kept(), "lying": _lies(), "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
+		"stations": stations, "bosses": my_bosses, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "own": own, "ideas": ideas, "diary": diary, "tally": Awards.tally, "wave": Floors.state(), "top": top, "run": Board.kept(), "lying": _lies(), "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
 
 func _lies() -> Dictionary:
 	if player == null: return lying
@@ -309,7 +313,7 @@ func load_save() -> void:
 
 func _person(d: Dictionary) -> void:      # what is you, in every world
 	if d.get("settings") is Dictionary: for k in settings: settings[k] = d.settings.get(k, settings[k])
-	color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); record = int(d.get("wave", 0)) if d.get("wave", 0) is float else 0; if d.get("floor", 1) is float and d.get("floor", 1) > 1: record = maxi(record, Floors.wave_at(Floors.FIRST + Floors.STEP * (d.floor - 2)))      # from when there were floors
+	Feats.recall(d.get("feats")); color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); record = int(d.get("wave", 0)) if d.get("wave", 0) is float else 0; if d.get("floor", 1) is float and d.get("floor", 1) > 1: record = maxi(record, Floors.wave_at(Floors.FIRST + Floors.STEP * (d.floor - 2)))      # from when there were floors
 
 func _unpack(t: String) -> void:
 	var d = JSON.parse_string(t)
@@ -319,7 +323,7 @@ func _unpack(t: String) -> void:
 	var gone := perks.filter(func(k): return not PERKS.has(k)); perks = perks.filter(func(k): return PERKS.has(k)); owed += gone.size()      # a perk that no longer exists is a new choice
 	own = {}; for k in d.get("own", {}): if not Mods.get_mod(k).is_empty(): own[k] = Array(d.own[k]).filter(func(q): return Mods.can_merge(k, q))
 	_regrow(); Floors.clear(); if Floors.fits(d.get("wave")): Floors.put(d.wave)
-	top = maxi(int(d.get("top", 0)), Floors.wave - 1); moved = str(d.get("moved", "")); run = d.run if d.get("run") is Dictionary else {}; lying = d.lying if d.get("lying") is Dictionary and d.lying.get("at") is Array and d.lying.at.size() == 3 else {}; ideas = int(d.get("ideas", 0)); diary = Array(d.get("diary", [])); inv = {}
+	top = maxi(int(d.get("top", 0)), Floors.wave - 1); moved = str(d.get("moved", "")); run = d.run if d.get("run") is Dictionary else {}; lying = d.lying if d.get("lying") is Dictionary and d.lying.get("at") is Array and d.lying.at.size() == 3 else {}; ideas = int(d.get("ideas", 0)); diary = Array(d.get("diary", [])); Awards.load_tally(d.get("tally")); inv = {}
 	for k in d.inv: if not Mods.get_mod(k).is_empty(): inv[Mods.proper(k)] = inv.get(Mods.proper(k), 0) + int(d.inv[k])
 	pots = d.get("pots", []).map(_fix_pot)
 	powers = []
@@ -546,7 +550,7 @@ func signal_at(p: Vector3, near: float) -> void:
 
 func _on_mark(f: int, a: Array) -> void:
 	if not playing: return
-	marks[f] = {"p": a[0], "k": a[1], "b": a[2], "t": MARK_LIFE}; var mine := f == Net.my_id
+	marks[f] = {"p": a[0], "k": a[1], "b": a[2], "t": MARK_LIFE}; var mine := f == Net.my_id; if mine: Awards.note("mark")
 	Fx.shell(a[0], 2.5, HERO_COLORS[(color if mine else Net.peers.get(f, {}).get("color", 0)) % HERO_COLORS.size()], 0.5); Sfx.play("horn" if a[1] == "help" and not mine else "ui", -10.0 if a[1] == "help" else -4.0, 1.4)
 	if mine: return
 	var n := name_of(f); var s := ""
@@ -709,7 +713,7 @@ func fall(w: int, r) -> void:
 	## Everybody was down: the run is over for all of us, and the save with it. w: the wave, 0 on the map.
 	if not playing or practice or world == "": return
 	hear_run(r); if Waves.I.on(): Waves.I.s.ph = "over"
-	jot("over", [w]); owed = 0; var card := Board.card(); var gone := world
+	jot("over", [w]); owed = 0; var card := Board.card(); var gone := world; Awards.hand_in()
 	if Floors.endless(): Board.I.fallen(w, card); Net.send_all("card", [card])
 	ui.show_fallen(w)
 	world = ""; worlds.erase(gone); save_me(); ended = true; backs.clear()      # from here on nothing is written any more
@@ -824,7 +828,7 @@ func spend(n: int) -> bool:
 	if gold < n:
 		toast(Loc.f("Not enough coins. That costs {0}", [Kit.num(n)]), Color("ff7a7a")); Sfx.play("deny", -6.0)
 		return false
-	gold -= n; changed.emit()
+	gold -= n; Awards.note("spent", n); changed.emit()
 	return true
 
 func pack_pot(p: Dictionary) -> Dictionary: return {"pot": p}
@@ -847,13 +851,13 @@ func drink(k: String) -> void:
 	if player.down: toast(Loc.t("Not while you are down")); Sfx.play("deny", -8.0); return
 	if drinks.get(k, 0) <= 0: toast(Loc.f("No {0} left", [Loc.t(DRINKS[k][0])]), DRINKS[k][2], k); Sfx.play("deny", -8.0); return
 	if k == "cola" and player.hp >= player.max_hp: toast(Loc.t("Already at full HP")); return
-	if not practice: drinks[k] -= 1
+	if not practice: drinks[k] -= 1; Awards.note("drink")
 	Sfx.play("drink", -2.0)
 	match k:
 		"cola": player.heal(player.max_hp * 0.5, true)
 		"brew": buff.brew = BUFF_T.brew; for p in powers: p.mana = p.pot.mana; p.wait_rech = 0.0
 		_: buff[k] = BUFF_T[k]
-	Fx.shell(player.center(), 2.4, DRINKS[k][2], 0.4)
+	Fx.shell(player.center(), 2.4, DRINKS[k][2], 0.4); Feats.drank(k)
 	touch()
 
 # ------------------------------------------------------------------ loot
@@ -930,11 +934,13 @@ func modules_owned() -> int:
 	return n
 
 func _boss_dead(b: Boss) -> void:
+	Photo.I.due(b)
 	if practice: banner.emit(Loc.f("{0} defeated", [b.title()]), "", Color("ffd23f")); boss = null; boss_changed.emit(); return
 	var first := not bosses_down.has(b.type)
 	var mine: bool = not my_bosses.has(b.type) and (first or b.credit.has(Net.my_id) or player.global_position.distance_to(b.global_position) < 160.0)      # each boss pays everyone one perk, once
 	if mine: my_bosses[b.type] = true; jot("boss", [b.type, int(b.bt), int(stats.deaths)])
 	if mine and not Floors.endless(): count("boss", {"b": b.type, "l": Geo.boss_level(b.type), "t": int(stats.time / 60.0), "mods": modules_owned()})      # how long it took and what they had by then
+	if mine or b.credit.has(Net.my_id): Feats.beat_boss(player)
 	bosses_down[b.type] = true; stats.bosses += 1; Net.tell(bosses_down.keys())
 	if refill(): touch(); later(1.5, func(): toast(Loc.t("Your modules have all their charges again"), Color("8dffb0"), "refresh"))
 	if mine and (Floors.endless() or gifts < maxi(bosses_down.size(), my_bosses.size())): _grow(1)      # not again for one you were made even for
@@ -948,7 +954,7 @@ func _boss_dead(b: Boss) -> void:
 		later(3.5, func(): toast(Loc.t("You can choose a perk"), Color("ffd23f"), "perk", Loc.f("It waits on the page with your powers until you want it. {0} opens that page.", [key_name("build")])); Sfx.play("pickup_rare", -3.0))
 	if Floors.endless() and b.type == "algorithm": deals.append(owed)
 	if b.type == "algorithm" and not won and not Floors.endless():
-		won = true
+		won = true; Awards.hand_in()
 		later(6.0, func(): victory.emit())
 	save()
 
@@ -1064,6 +1070,7 @@ func _add_puppet(id: int) -> void:
 	if worlds.all.has(world): var w: Dictionary = worlds.all[world]; w.pals = ([Net.peers[id].name] + w.pals.filter(func(n): return n != Net.peers[id].name)).slice(0, 5)      # shown on the save
 	var p := Puppet.new(); p.pid = id; p.pname = Net.peers[id].name; p.color = Net.peers[id].color; p.look = Net.peers[id].get("look", [])
 	World.I.get_parent().add_child(p); puppets[id] = p
+	if not tut.has("emote"): did("emote"); toast(Loc.f("Hold {0} to dance with {1}, or to taunt monsters", [key_name("emote"), p.pname]), Color("ffd23f"))
 
 func _pulse(full: bool) -> Dictionary:
 	## What a guest needs to agree with the host, and to carry on if the host leaves. Times are sent as what is left, because every clock starts at a different moment.
@@ -1120,6 +1127,7 @@ func _on_world(_f: int, a: Array) -> void:
 				else: ui.too_late()
 				return
 			hear_run(d.get("run"))
+		Daily.hear(d.get("daily"))
 	World.I.tod = d.tod
 	sigs = d.sigs; bosses_down = d.bosses        # play in the host's world; your own save keeps its own progress
 	World.I.apply_prop_sync(d.props)

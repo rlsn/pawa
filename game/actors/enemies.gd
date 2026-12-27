@@ -181,7 +181,7 @@ func _on_die(_from: int, a: Array) -> void:
 	var e: Enemy = by_id.get(a[0])
 	if e == null: return
 	var c: Color = e.rig.glow
-	var flew := Feel.I.fell(e); if e.boss: Feel.I.toppled(e)
+	Daily.falls(e); var flew := Feel.I.fell(e); if e.boss: Feel.I.toppled(e)
 	if Barrage.I:
 		if e.boss: Barrage.I.wipe()
 		elif e.elite >= 0: Barrage.I.leave(e)      # beat it and its shots are gone with it

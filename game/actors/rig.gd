@@ -24,8 +24,17 @@ var groove := 0.0            # 0 .. 1 while they dance for it
 const DANCES := 4
 var dance := 0                # which one, see _dance
 var dance_t := 0.0
+var act := -1                 # what they do for the fun of it, see Emote
+var act_t := 0.0
+var act_k := 0.0              # 0 .. 1 how much of it shows
+var posed := 0                # the last one, while it fades
+var calm := 0.0               # 1 standing still: the whole body joins in. On the run only the arms do
 var helped := 0.0             # lying down: how far along somebody is with getting this one up
+var worn := ""; var stage: Node3D; var hat: MeshInstance3D      # today's silly rule, see Daily
 var rise := 0.0               # 1 .. 0 while getting to your feet
+var seated := false           # set by Toys: on a bench
+var perch := 0.0              # 0 .. 1 while they sit down
+var nap := 0.0                # 0 awake .. 1 asleep on it
 var float_k := 0.0           # 0 on land .. 1 afloat
 var crawl := 0.0             # 0 treading water .. 1 flat on the water
 var stroke := 0.0
@@ -501,10 +510,12 @@ func animate(dt: float, speed: float, grounded := true, vy := 0.0, aim := 0.0, s
 					_: rot("arm" + n, Vector3(lift, lerpf(1.25, -1.25, u) * q[5], 0) if q[1] != "jab" else Vector3(lift, 0, 0)); parts.body.rotation.y += lerpf(0.35, -0.35, u) * q[5]
 				rot("fore" + n, Vector3(0.05 if q[1] != "jab" else 1.2 * q[3], 0, 0))
 			groove = move_toward(groove, 1.0 if helping and grounded and not swim and not busy and speed < 1.5 else 0.0, dt * 5.0)
-			if groove > 0.0: dance_t += dt; _dance(smoothstep(0.0, 1.0, groove))
+			if groove > 0.0: dance_t += dt; _dance(smoothstep(0.0, 1.0, groove), dance, dance_t)
 			else: dance_t = 0.0
+			_play(dt, grounded and speed < 1.5)
 			if rise > 0.0: rise = move_toward(rise, 0.0, dt * (1.15 + speed * 0.4)); _rise(1.0 - rise)
-			if not look.is_empty(): _flutter(dt, run, grounded, vy)
+			perch = move_toward(perch, 1.0 if seated else 0.0, dt * 5.0); if perch > 0.0: _sit(smoothstep(0.0, 1.0, perch))
+			if not look.is_empty(): _flutter(dt, run if not seated else 0.0, grounded or seated, vy)
 			float_k = move_toward(float_k, 1.0 if swim else 0.0, dt * 5.0)
 			if float_k > 0.0: _afloat(dt, speed, aim, side)
 			else: crawl = 0.0
@@ -559,8 +570,33 @@ func _to(n: String, r: Vector3, k: float) -> void: parts[n].rotation = parts[n].
 func _low(hip: float, k: float) -> void:
 	parts.body.position.y = lerpf(parts.body.position.y, hip, k); parts.legl.position.y = lerpf(parts.legl.position.y, hip, k); parts.legr.position.y = parts.legl.position.y
 
-func _dance(k: float) -> void:
-	## What gets a friend back up is a dance: the floss, Cossack kicks, disco or the chicken.
+func _play(dt: float, stands: bool) -> void:
+	act_t += dt; if act >= 0: posed = act
+	act_k = move_toward(act_k, 1.0 if act >= 0 and not swim and not busy and not helping and (stands or not Emote.dances(act)) else 0.0, dt * 6.0); calm = move_toward(calm, 1.0 if stands else 0.0, dt * 6.0)
+	if act_k <= 0.0: return
+	if Emote.dances(posed): _dance(smoothstep(0.0, 1.0, act_k), posed, Fx.I.now if Fx.I else act_t)      # one clock for all, so they keep time with each other
+	else: _gesture(smoothstep(0.0, 1.0, act_k), smoothstep(0.0, 1.0, calm))
+
+func _gesture(k: float, whole: float) -> void:
+	var u := act_t; var w := k * whole
+	match posed:
+		4:      # come on then: beckoning with one hand, the other on the hip, and then both arms wide open
+			var wide := smoothstep(1.3, 1.6, u); var c := 0.5 + 0.5 * sin(u * 14.0); _to("body", Vector3(0.12 + 0.1 * wide, 0.25 * (1.0 - wide), 0), w); _to("head", Vector3(0.12, 0, 0.12 * sin(u * 7.0)), k)
+			_to("armr", Vector3(1.35, 0, 0.2).lerp(Vector3(0.9, 0, 1.25), wide), k); _to("forer", Vector3(lerpf(0.2, 1.7, c), 0, 0).lerp(Vector3(0.35 + 0.5 * c, 0, 0), wide), k)
+			_to("arml", Vector3(-0.3, 0, -0.85).lerp(Vector3(0.9, 0, -1.25), wide), k); _to("forel", Vector3(0.3, 0, 1.5).lerp(Vector3(0.35 + 0.5 * c, 0, 0), wide), k)
+			for i in 2: var n: String = "lr"[i]; _to("leg" + n, Vector3(0.1, 0, (i * 2 - 1) * 0.22), w)
+		5:      # pointing at it and holding your belly
+			var s := sin(u * 24.0); _low(0.8 + 0.03 * s, w); _to("body", Vector3(-0.32 + 0.08 * s, 0, 0.05 * s), w); _to("head", Vector3(0.45 + 0.2 * s, 0, 0), k)
+			_to("armr", Vector3(1.75, 0, 0.05), k); _to("forer", Vector3(0.05, 0, 0), k); _to("arml", Vector3(0.55, 0, -0.25), k); _to("forel", Vector3(1.1, 0, 0.9), k)
+			for n in ["l", "r"]: _to("leg" + n, Vector3(0.45, 0, 0), w); _to("shin" + n, Vector3(-0.65, 0, 0), w)
+		6:      # the whole arm, so that it can be seen from far away
+			var s := sin(u * 11.0); _to("armr", Vector3(PI * 0.95, 0, 0.35 + 0.35 * s), k); _to("forer", Vector3(0.05, 0, 0.3 * s), k); _to("head", Vector3(0.1, 0, 0.12 * s), k); _to("body", Vector3(0, 0, -0.06 * s), w)
+		_:      # on your knees, up and down
+			var d := 0.5 - 0.5 * cos(u * TAU / 1.2); _low(0.5, w); _to("body", Vector3(lerpf(0.1, -1.05, d), 0, 0), w); _to("head", Vector3(lerpf(0.25, -0.2, d), 0, 0), k)
+			for i in 2: var n: String = "lr"[i]; var o := i * 2 - 1; _to("arm" + n, Vector3(lerpf(PI * 0.92, 2.5, d), 0, o * 0.22), k); _to("fore" + n, Vector3(0.1, 0, 0), k); _to("leg" + n, Vector3(0.1, 0, o * 0.12), w); _to("shin" + n, Vector3(-1.6, 0, 0), w)
+
+func _dance(k: float, dance: int, dance_t: float) -> void:
+	## The floss, Cossack kicks, disco or the chicken: for fun, and to get a friend back up.
 	var s := sin(dance_t * 11.0); var b := absf(cos(dance_t * 11.0)); var arms := []; var legs := []      # [left, right]: upper, lower
 	match dance:
 		0:
@@ -573,10 +609,32 @@ func _dance(k: float) -> void:
 			var w := smoothstep(-0.6, 0.6, sin(dance_t * 5.5)); _low(0.80 + 0.06 * b, k); _to("body", Vector3(0, lerpf(0.35, -0.3, w), lerpf(0.12, -0.14, w)), k); _to("head", Vector3(0.35 * w, -0.3 * w, 0), k)
 			arms = [[Vector3(-0.3, 0, -0.85), Vector3(0.3, 0, 1.5)], [Vector3(lerpf(0.7, 2.95, w), 0, lerpf(-0.55, 0.55, w)), Vector3(0.05, 0, 0)]]
 			legs = [[Vector3(0.35, 0, -0.22), Vector3(-0.6, 0, 0)], [Vector3(0.35 + 0.3 * w, 0, 0.3), Vector3(-0.6 - 0.4 * w, 0, 0)]]
+		8:      # one joint at a time, and each one stops dead
+			var u := dance_t / (Emote.STEP * 2.0); var i := floori(u); var e := smoothstep(0.0, 0.3, u - i); var at := func(l: Array) -> float: return lerpf(l[posmod(i - 1, l.size())], l[posmod(i, l.size())], e)
+			_low(0.86 + 0.03 * e, k); _to("body", Vector3(0, at.call([0.0, 0.5, 0.5, 0.0, -0.5, -0.5]), 0), k); _to("head", Vector3(0, at.call([0.6, 0.6, -0.6, -0.6]), 0), k)
+			arms = [[Vector3(at.call([1.57, 1.57, 0.0, 0.0]), 0, -0.1), Vector3(at.call([0.0, 1.57, 1.57, 1.57]), 0, 0)], [Vector3(at.call([0.0, 0.0, 1.57, 1.57]), 0, 0.1), Vector3(at.call([1.57, 1.57, 0.0, 1.57]), 0, 0)]]
+			legs = [[Vector3(at.call([0.45, 0.0, 0.0, 0.0]), 0, -0.08), Vector3(at.call([-0.8, 0.0, 0.0, 0.0]), 0, 0)], [Vector3(at.call([0.0, 0.0, 0.45, 0.0]), 0, 0.08), Vector3(at.call([0.0, 0.0, -0.8, 0.0]), 0, 0)]]
+		9:      # flat on the belly, and a wave goes through you from the head to the feet
+			var p := dance_t * 5.5; var w := func(late: float) -> float: return sin(p - late)
+			rotation.x = lerpf(rotation.x, -PI * 0.5, k)
+			_low(0.88, k); _to("body", Vector3(0.05 + 0.42 * w.call(0.0), 0, 0), k); _to("head", Vector3(0.45 + 0.35 * w.call(-0.8), 0, 0), k)
+			for i in 2: var o := i * 2 - 1; arms.append([Vector3(-0.3 - 0.2 * w.call(0.6), 0, o * 0.35), Vector3(0.1, 0, 0)]); legs.append([Vector3(-0.05 - 0.45 * w.call(1.0), 0, o * 0.06), Vector3(-0.35 - 0.4 * w.call(2.2), 0, 0)])
+		10:      # knees apart, hair flying
+			var f := sin(dance_t * 22.0); var up := smoothstep(0.7, 0.95, sin(dance_t * 1.375)); _low(0.74 + 0.05 * b, k); _to("body", Vector3(lerpf(-0.18 + 0.12 * s, 0.32, up), 0.25, 0.08 * s), k); _to("head", Vector3(lerpf(-0.15 + 0.45 * s, 0.4, up), 0, 0), k)
+			arms = [[Vector3(lerpf(0.65, 1.25, up), 0, -0.95), Vector3(0.7 + 0.15 * sin(dance_t * 5.5), 0, 0.2)], [Vector3(0.25 + 0.08 * f, 0, 0.3), Vector3(1.0 + 0.35 * f, 0, -1.15)]]
+			legs = [[Vector3(0.75, 0, -0.35), Vector3(-1.05, 0, 0)], [Vector3(0.2 + 0.1 * b, 0, 0.35), Vector3(-0.85, 0, 0)]]
 		_:
 			var f := sin(dance_t * 22.0); _low(0.68 + 0.08 * b, k); _to("body", Vector3(-0.5, s * 0.4, 0), k); _to("head", Vector3(0.45 + 0.3 * f, 0, 0), k)
 			for i in 2: var o := i * 2 - 1; arms.append([Vector3(-0.2, 0, o * (1.05 + 0.5 * f)), Vector3(0, 0, -o * 2.1)]); legs.append([Vector3(1.0, 0, o * 0.25), Vector3(-1.45, 0, 0)])
 	for i in 2: var n: String = "lr"[i]; _to("arm" + n, arms[i][0], k); _to("fore" + n, arms[i][1], k); _to("leg" + n, legs[i][0], k); _to("shin" + n, legs[i][1], k)
+	if dance == 9: var was := position; rest(0.0, false); position = was.lerp(position, k)
+
+func _sit(k: float) -> void:
+	## On a bench, swinging your feet and looking around, until you fall asleep.
+	var w := 1.0 - nap; _low(0.62 + sin(t * 1.6) * 0.01, k); _to("body", Vector3(0.06 - 0.16 * nap, 0, 0.1 * nap), k); _to("head", Vector3(-0.55 * nap + sin(t * 1.6) * 0.05, sin(t * 0.6) * 0.45 * w, 0.18 * nap), k)
+	for q in [["l", 1.0], ["r", -1.0]]:
+		_to("leg" + q[0], Vector3(1.35, 0, 0), k); _to("shin" + q[0], Vector3(-1.3 + sin(t * 2.6) * q[1] * 0.3 * w, 0, 0), k)
+		_to("arm" + q[0], Vector3(0.6, 0, -q[1] * 0.08), k); _to("fore" + q[0], Vector3(0.5, 0, 0), k)
 
 const MID := Vector3(0, 1.0, 0)      # you roll around your middle, not around your feet
 const SOLID := ["body", "head", "arml", "armr", "forel", "forer", "legl", "legr", "shinl", "shinr"]
@@ -611,10 +669,10 @@ func tumble(dt: float, speed: float) -> int:
 	if not look.is_empty(): _flutter(dt, 0.6 * w, true, 0.0)
 	var now := floori(-(tum + PI * 0.5) / PI); return 0 if not go or now <= was else 1 if posmod(now, 2) == 0 else 2
 
-func rest(lift := 0.0) -> void:
+func rest(lift := 0.0, heads := true) -> void:
 	## Turned as far as the owner says: around the middle, and with whatever is lowest right on the ground.
 	var b := basis; var o := b * MID; var low := INF
-	for n in SOLID:
+	for n in SOLID if heads else SOLID.filter(func(q): return q != "head"):
 		var m: MeshInstance3D = parts[n]; var x := Transform3D.IDENTITY; var up: Node3D = m
 		while up != self: x = up.transform * x; up = up.get_parent()
 		var box := m.mesh.get_aabb(); for c in 8: low = minf(low, (b * (x * box.get_endpoint(c))).y)
@@ -639,6 +697,8 @@ func _flutter(dt: float, run: float, grounded: bool, vy: float) -> void:
 	if parts.has("featherl"):
 		var f := sin(t * (2.0 if grounded else 13.0)) * (0.07 if grounded else 0.55) + (0.0 if grounded else 0.35)
 		rot("featherl", Vector3(0, -0.45 + 0.2 * f, -f)); rot("featherr", Vector3(0, 0.45 - 0.2 * f, f))
+	if parts.has("rotor"): parts.rotor.rotation.y += dt * (3.0 + 9.0 * wind + (0.0 if grounded else 26.0))
+	if parts.has("flame"): parts.flame.scale = Vector3(1.0, 1.0 + 0.16 * sin(t * 17.0) + 0.1 * sin(t * 29.0), 1.0); rot("flame", Vector3(0.5 * wind, 0, 0.08 * sin(t * 6.0)))
 	if parts.has("balloon"): rot("balloon", Vector3(0.12 + 0.75 * wind + sin(t * 1.3) * 0.05 - parts.body.rotation.x, 0, sin(t * 1.7) * 0.07))
 
 var under := false             # below the surface, with room above and below

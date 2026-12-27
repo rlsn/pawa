@@ -1,7 +1,9 @@
 class_name LookUi
 extends Scr
-## The wardrobe: you on a turntable, and every option shown on you before you pick it.
-const TABS := ["Outfit", "Hair", "Hat", "Face", "On your back"]
+## The wardrobe: you on a turntable, and every option shown on you before you pick it. What has to be earned first hangs there
+## behind a padlock, and the last page lists all of it, see Feats.
+const TABS := ["Outfit", "Hair", "Hat", "Face", "On your back", "Feats"]
+const FEATS := 5
 const ROWS := [["Main colour", -1], ["Skin", Look.SKIN], ["Hair", Look.HAIR_COL], ["Trousers", Look.LEGS], ["Glow", Look.GLOW]]
 
 var tab := 0
@@ -20,28 +22,37 @@ func close() -> void:
 	if not visible: return
 	visible = false; get_viewport().disable_3d = false; vp.render_target_update_mode = SubViewport.UPDATE_DISABLED; booth.render_target_update_mode = SubViewport.UPDATE_DISABLED; Game.save()
 
-func _go(i: int) -> void: tab = i; goal = PI * 0.86 if i == Look.BACK else 0.0; turn = wrapf(turn, -PI, PI)
+func _go(i: int) -> void: tab = i; turn = wrapf(turn, -PI, PI); _face(i); if trying >= 0: trying = -1; _dress()
+func _face(slot: int) -> void: goal = PI * 0.86 if slot == Look.BACK else 0.0
+var trying := -1         # the feat you point at: you see yourself with what it brings
+func _prize() -> Array: return Feats.LIST[trying][5] if trying >= 0 else [Look.OUTFIT, 0]
+func _try() -> void:
+	var i := int(hover.trim_prefix("f")) if tab == FEATS and hover.length() > 1 and hover[0] == "f" else -1
+	if i == trying: return
+	trying = i; _dress(); if i >= 0: _face(_prize()[0])
 func _dress() -> void:
 	if rig: rig.queue_free()
-	var old := rig; rig = Look.hero(Game.color, Game.look); vp.get_node("hall").add_child(rig); dressed = 0.0
+	var old := rig; var l := Game.look.duplicate(); if trying >= 0 and _prize()[0] != Feats.DANCE: l[_prize()[0]] = _prize()[1]
+	rig = Look.hero(Game.color, l); rig.act = _prize()[1] if trying >= 0 and _prize()[0] == Feats.DANCE else -1; vp.get_node("hall").add_child(rig); dressed = 0.0
 	if old: rig.spin = old.spin; rig.t = old.t; rig.wind = old.wind
 	rig.animate(0.0, 0.0)
 
 func _wear(slot: int, i: int) -> void:
+	if slot >= 0 and slot < Look.SKIN and Feats.locked(slot, i): Sfx.play("deny", -8.0); return
 	if slot < 0: Game.color = i
 	else: Game.look[slot] = i
 	_dress(); Game.ui.on_color.call()
-func _surprise() -> void: Game.color = randi() % Game.HERO_COLORS.size(); Game.look = Look.random(); _dress(); Game.ui.on_color.call()
+func _surprise() -> void: Game.color = randi() % Game.HERO_COLORS.size(); Game.look = Look.random(true); _dress(); Game.ui.on_color.call()
 
 func _process(d: float) -> void:
 	super(d)
 	if not visible: return
-	walk += d; dressed += d
+	walk += d; dressed += d; _try()
 	if held != "stage": grab = -1.0; turn = lerpf(turn, goal, 1.0 - exp(-d * 4.0)) if absf(turn - goal) > 0.01 and grab < 0.0 and not _free else turn
-	rig.rotation.y = PI - 0.45 + turn; var pop := exp(-dressed * 9.0); rig.scale = Vector3(1.0 + pop * 0.12, 1.0 - pop * 0.10, 1.0 + pop * 0.12)
-	var beat := fmod(walk, 8.0); rig.animate(d, 8.0 * (smoothstep(3.0, 3.6, beat) * smoothstep(7.4, 6.8, beat) if tab != Look.BACK else smoothstep(0.0, 1.0, walk)))
+	rig.position = Vector3.ZERO; rig.rotation = Vector3(0, PI - 0.45 + turn, 0); var pop := exp(-dressed * 9.0); rig.scale = Vector3(1.0 + pop * 0.12, 1.0 - pop * 0.10, 1.0 + pop * 0.12)
+	var beat := fmod(walk, 8.0); rig.animate(d, 0.0 if rig.act >= 0 else 8.0 * (smoothstep(3.0, 3.6, beat) * smoothstep(7.4, 6.8, beat) if tab != Look.BACK and _prize()[0] != Look.BACK else smoothstep(0.0, 1.0, walk)))
 	# close on the head for what sits on it, further away for the rest
-	var want: Vector3 = [Vector3(0, 1.04, 5.9), Vector3(0, 1.62, 3.9), Vector3(0, 1.70, 4.1), Vector3(0, 1.62, 3.7), Vector3(0, 1.18, 6.6)][tab]; focus = focus.lerp(want, 1.0 - exp(-d * 6.0))
+	var want: Vector3 = [Vector3(0, 1.04, 5.9), Vector3(0, 1.62, 3.9), Vector3(0, 1.70, 4.1), Vector3(0, 1.62, 3.7), Vector3(0, 1.18, 6.6), Vector3(0, 1.18, 6.6)][tab if trying < 0 or _prize()[0] < 0 else _prize()[0]]; focus = focus.lerp(want, 1.0 - exp(-d * 6.0))
 	cam.look_at_from_position(Vector3(0, focus.y + focus.z * 0.10, focus.z), Vector3(0, focus.y, 0)); _booth()
 
 var _free := false       # they turned it themselves
@@ -51,17 +62,21 @@ func _turn(v: float) -> void:
 
 func _booth() -> void:
 	## One small picture of you per option.
-	var l := Game.look.duplicate(); l[tab] = 0; var key := "%d %d %s" % [tab, Game.color, l]
+	var l := Game.look.duplicate(); var all := tab == FEATS; if not all: l[tab] = 0
+	var key := "%d %d %s" % [tab, Game.color, l]
 	if key != shown:
-		shown = key; thumbs.clear(); queue = range(Look.size(tab)); sit = 0
+		shown = key; thumbs.clear(); queue = range(Feats.LIST.size() if all else Look.size(tab)); sit = 0
 		if sitter: sitter.queue_free(); sitter = null
 	if sit > 0:
 		sit -= 1; if sit > 0: return
 		var t := MuseumUi.photo(booth); if t: thumbs[sitter.get_meta("i")] = t
 		sitter.queue_free(); sitter = null; booth.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	if queue.is_empty(): return
-	var i: int = queue.pop_front(); l[tab] = i; sitter = Look.hero(Game.color, l); sitter.set_meta("i", i); booth.get_node("hall").add_child(sitter); sitter.animate(0.016, 5.0 if tab == Look.BACK else 0.0); sitter.rotation.y = 0.55 if tab == Look.BACK else PI - 0.5
-	var c: Vector3 = [Vector3(0, 0.98, 4.6), Vector3(0, 1.72, 2.9), Vector3(0, 1.86, 3.0), Vector3(0, 1.70, 2.5), Vector3(0, 1.25, 4.4)][tab]
+	var i: int = queue.pop_front(); var slot: int = Feats.LIST[i][5][0] if all else tab; var dance := slot == Feats.DANCE; if not dance: l[slot] = Feats.LIST[i][5][1] if all else i
+	sitter = Look.hero(Game.color, l); sitter.set_meta("i", i); booth.get_node("hall").add_child(sitter); sitter.rotation.y = 0.55 if slot == Look.BACK else PI - (0.9 if dance else 0.5)
+	if dance: sitter.act = Feats.LIST[i][5][1]; sitter.act_k = 1.0; sitter.act_t = 0.4
+	sitter.animate(0.016, 5.0 if slot == Look.BACK else 0.0); if dance: sitter.position = Vector3.ZERO if sitter.rotation.x == 0.0 else Vector3(0.6, 0.7, 0.0)
+	var c: Vector3 = [Vector3(0, 0.98, 4.6), Vector3(0, 1.72, 2.9), Vector3(0, 1.86, 3.0), Vector3(0, 1.70, 2.5), Vector3(0, 1.25, 4.4), Vector3(0, 0.98, 4.6)][slot if slot >= 0 else FEATS]; if all: c = {Look.HAT: Vector3(0, 1.98, 2.4), Look.FACE: Vector3(0, 1.72, 1.7), Look.BACK: Vector3(0, 1.2, 3.2)}.get(slot, c)      # they are small there
 	bcam.look_at_from_position(Vector3(0, c.y + c.z * 0.12, c.z), Vector3(0, c.y, 0)); booth.render_target_update_mode = SubViewport.UPDATE_ALWAYS; sit = 2
 
 func _unhandled_key_input(e: InputEvent) -> void:
@@ -82,14 +97,19 @@ func _draw() -> void:
 	# the wardrobe
 	Kit.box(self, P, Color(Kit.PANEL, 0.96), Color(0, 0, 0, 0), 0, 14); var r := P.grow(-22); var tw := (r.size.x - 8.0 * (TABS.size() - 1)) / TABS.size()
 	for i in TABS.size(): pill("t%d" % i, Rect2(r.position.x + i * (tw + 8), r.position.y, tw, 40), Loc.t(TABS[i]), tab == i, func(): _free = false; _go(i))
+	if tab == FEATS: _feats(Rect2(r.position + Vector2(0, 56), r.size - Vector2(0, 56)), main); return
 	var n := Look.size(tab); var y := r.position.y + 56; var ch := 42.0; var room_h := r.end.y - y - ch * ROWS.size() - 44.0; var per := 5
 	while per < 9 and (r.size.x + 8) / per * ceilf(n / float(per)) > room_h: per += 1
-	var sz := (r.size.x + 8) / per - 8.0; var name: String = Look.NAMES[tab][Game.look[tab]]
+	var sz := (r.size.x + 8) / per - 8.0; var name: String = Look.NAMES[tab][Game.look[tab]]; var want := []
 	for i in n:
 		var q := Rect2(r.position.x + (i % per) * (sz + 8), y + int(i / per) * (sz + 8), sz, sz); var on: bool = Game.look[tab] == i; var h := hot("o%d" % i, q, _wear.bind(tab, i)); if hover == "o%d" % i: name = Look.NAMES[tab][i]
 		q = q.grow(h * 3.0); Kit.box(self, q, Kit.q(main.darkened(0.78).lerp(main.darkened(0.5), maxf(h, 0.8 if on else 0.0))), Kit.q(Color.WHITE if on else Color(main.lerp(Color.WHITE, h), 0.35 + 0.65 * h)), 3 if on else 2, int(sz * 0.15))
-		if thumbs.has(i): draw_texture_rect(thumbs[i], q.grow(-3), false)
-	y += ceilf(n / float(per)) * (sz + 8); Kit.text(self, Vector2(r.position.x, y + 20), Loc.t(name), 20, Kit.SUN, "head", 0, r.size.x)
+		var shut := Feats.locked(tab, i); if thumbs.has(i): draw_texture_rect(thumbs[i], q.grow(-3), false, Color(1, 1, 1, 0.3 if shut else 1.0))
+		if shut: Kit.padlock(self, q.position + Vector2(sz * 0.5, sz * 0.5), 1.0)
+		if shut and hover == "o%d" % i: want = Feats.of(tab, i)
+	y += ceilf(n / float(per)) * (sz + 8);
+	if want.is_empty(): Kit.text(self, Vector2(r.position.x, y + 20), Loc.t(name), 20, Kit.SUN, "head", 0, r.size.x)
+	else: Kit.text(self, Vector2(r.position.x, y + 20), Loc.f("{0}: {1}", [Loc.t(name), Loc.t(want[2])]) + "   " + Feats.so_far(want), 17, Kit.SUN, "bold", 0, r.size.x)
 	y = r.end.y - ch * ROWS.size(); draw_line(Vector2(r.position.x, y - 8), Vector2(r.end.x, y - 8), Color(1, 1, 1, 0.12), 2.0); var lw := minf(r.size.x * 0.24, 170.0)
 	for q in ROWS:
 		var cols: Array = Game.HERO_COLORS if q[1] < 0 else Look.COLORS[q[1]]; var cur: int = Game.color if q[1] < 0 else Game.look[q[1]]; var g := minf((r.size.x - lw) / 12.0, 48.0); Kit.text(self, Vector2(r.position.x, y + ch * 0.5 + 6), Loc.t(q[0]), 17, Color.WHITE, "bold", 0, lw - 10)
@@ -98,3 +118,22 @@ func _draw() -> void:
 			if i == cur: draw_circle(c, 17.0, Color.WHITE, true, -1, true); draw_circle(c, 14.5, Kit.INK, true, -1, true)
 			draw_circle(c, (12.0 if i == cur else 12.5) + h * 2.5, Color(cols[i]), true, -1, true)
 		y += ch
+
+func _feats(r: Rect2, main: Color) -> void:
+	## Everything that can be earned: what to do for it, how far you are, and what it is. Point at one to see it on you.
+	var n := Feats.LIST.size(); var cols := 1 if r.size.y / n >= 34.0 else 2; var rows := ceili(n / float(cols)); var rh := minf(r.size.y / rows, 48.0); var w := (r.size.x + 12.0) / cols - 12.0
+	for i in n:
+		var f: Array = Feats.LIST[i]; var got := Feats.done(f[0]); var q := Rect2(r.position + Vector2((i / rows) * (w + 12.0), (i % rows) * rh), Vector2(w, rh - 4.0)); var on: bool = got and f[5][0] >= 0 and Game.look[f[5][0]] == f[5][1]
+		var h := hot("f%d" % i, q, _pick.bind(f))
+		Kit.box(self, q, Kit.q(main.darkened(0.78).lerp(main.darkened(0.5), maxf(h, 0.6 if on else 0.0))), Kit.q(Color.WHITE if on else Color(main.lerp(Color.WHITE, h), 0.2 + 0.6 * h)), 2, 8)
+		var a := q.size.y; var t := Rect2(q.position + Vector2(4, 1), Vector2(a - 2, a - 2)); if thumbs.has(i): draw_texture_rect(thumbs[i], t, false, Color(1, 1, 1, 1.0 if got else 0.55))
+		var x := q.position.x + a + 10.0; var side := minf(w * 0.27, 190.0); var tw := q.end.x - x - side - 16.0; var cy := q.get_center().y
+		Kit.text(self, Vector2(x, cy - 2), Loc.t(f[1]), 16, Kit.SUN if got else Color.WHITE, "bold", 0, tw); Kit.text(self, Vector2(x, cy + 15), Loc.t(f[2]), 14, Color(1, 1, 1, 0.75), "body", 0, tw)
+		Kit.text(self, Vector2(q.end.x - 34, cy - 2), Feats.prize(f), 15, Kit.SUN if got else Color(1, 1, 1, 0.85), "bold", 2, side - 22.0)
+		if got: Kit.tick(self, Vector2(q.end.x - 18, cy), 1.0, Kit.SUN)
+		else:
+			Kit.padlock(self, Vector2(q.end.x - 18, cy), 0.6, Color(1, 1, 1, 0.8)); Kit.text(self, Vector2(q.end.x - 34, cy + 15), Feats.so_far(f), 14, Color(1, 1, 1, 0.75), "num", 2, side - 22.0)
+
+func _pick(f: Array) -> void:
+	if not Feats.done(f[0]): Sfx.play("deny", -8.0)
+	elif f[5][0] >= 0: _wear(f[5][0], f[5][1])

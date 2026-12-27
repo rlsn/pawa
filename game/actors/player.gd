@@ -106,6 +106,22 @@ func turn(rel: Vector2) -> void:
 	yaw -= rel.x * s
 	pitch = clampf(pitch - rel.y * s * (-1.0 if Game.settings.invert else 1.0), -1.45, 1.4)
 
+var emote_face := 0.0          # where you look while you do it
+var emote_at := -9.0
+func emote(id: int) -> bool:
+	## Dances turn to a friend, or to you behind the camera. The rest is meant for whoever you aim at.
+	if not has_control() or swim or help_t > 0.0 or Fx.I.now - emote_at < 0.4 and Fx.I.now >= emote_at: return false
+	emote_at = Fx.I.now; emote_face = yaw
+	if Emote.dances(id):
+		emote_face = yaw + PI; var best := 12.0
+		for p in Game.puppets.values(): var to: Vector3 = p.global_position - global_position; if to.length() < best: best = to.length(); emote_face = atan2(-to.x, -to.z)
+	Net.cast_all("emote", [id, randi() % 12]); Game.did("emote"); return true
+
+func _emoting(dt: float) -> void:
+	## Walking, jumping or shooting ends a dance. A gesture can be done on the run, but not with a power in your hand.
+	if rig.act >= 0 and (fire_t < 0.35 or swim or help_t > 0.0 or Emote.dances(rig.act) and rig.act_t > 0.35 and (_wish().length() > 0.1 or dash_t > 0.0 or not is_on_floor())): Net.cast_all("emote", [-1, 0])
+	Emote.step(self, dt)
+
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Game.ui.looking() and not Game.ui_open: turn(e.relative)
 	if not has_control(): return
@@ -126,14 +142,14 @@ func _key(id: String) -> bool: return bot.get(Game.KEYS[id][0], false) or ((has_
 
 var no_dash := 9.0             # seconds since a dash was refused
 var dodge_t := 0.0             # the untouchable part of a dash
-func _dodged() -> void: if dodge_t > 0.0 and Fx.I.now - _dodge_at > 0.35: _dodge_at = Fx.I.now; Fx.word(center() + Vector3.UP * 1.3, Loc.t("Dodged"), Color("bfe4ff"))
+func _dodged() -> void: if dodge_t > 0.0 and Fx.I.now - _dodge_at > 0.35: _dodge_at = Fx.I.now; Awards.note("dodge"); Fx.word(center() + Vector3.UP * 1.3, Loc.t("Dodged"), Color("bfe4ff"))
 var _dodge_at := -9.0
 func _dash() -> void:
 	if dash_t > 0.0 or down: return
 	if dashes < 1.0:
 		if no_dash > 0.4: Sfx.play("deny", -14.0)
 		no_dash = 0.0; return
-	dashes -= 1.0; dodge_t = 0.26
+	dashes -= 1.0; dodge_t = 0.26; Awards.note("dash")
 	var d := _dive_wish().normalized() if dive else _wish()
 	dash_dir = d if d.length() > 0.1 else (look_dir() if dive else -aim_flat())
 	fx.dash_start()
@@ -202,7 +218,7 @@ func _physics_process(dt: float) -> void:
 		if jbuf > 0.0: velocity.y = JUMP; jbuf = 0.0; jumps = 1 + int(Game.stat("jumps")); Sfx.play("splash", -10.0); rig.splash(0.4); hop = 0.3
 	else:
 		var g := 24.0 if launched and velocity.y > 0.0 else (GRAV * (0.72 if velocity.y > 0.0 and _key("jump") else 1.0))
-		g *= wx.get("grav", 1.0); velocity.y = maxf(velocity.y - g * dt, -58.0)
+		g *= Daily.grav(wx.get("grav", 1.0)); velocity.y = maxf(velocity.y - g * dt, -58.0)
 		if velocity.y < -2.0 and not on and not down and Game.has("chute") and _key("jump"): gliding = true; velocity.y = minf(lerpf(velocity.y, 0.2, 1.0 - exp(-dt * 9.0)), -2.0)      # settles at 3 m/s
 		if jbuf > 0.0 and not down:
 			if coyote > 0.0: _jump(JUMP); coyote = 0.0
@@ -228,9 +244,10 @@ func _physics_process(dt: float) -> void:
 		if far > EDGE:
 			var to := o * EDGE; if rim.distance_to(lim) < to.distance_to(lim): to = rim
 			global_position.x = to.x; global_position.z = to.y
-	Waves.I.hold(self)
-	fx.step(dt)
+	Waves.I.hold(self); Game.poi.toys.hold(self)
+	fx.step(dt); Feats.step(self, dt)
 	_powers(dt)
+	Awards.watch(self, dt)
 	_net(dt)
 
 func _swim(dt: float, sp: float, gale: Vector3) -> void:
@@ -247,7 +264,7 @@ func _dive_wish() -> Vector3:
 	return (look_dir() * f + aim_flat().cross(Vector3.UP) * r + Vector3.UP * (1.0 if _key("jump") else 0.0)).limit_length(1.0)
 
 func _jump(v: float) -> void:
-	velocity.y = v; jbuf = 0.0; launched = false; Sfx.play("jump", -12.0)
+	velocity.y = v; jbuf = 0.0; launched = false; Sfx.play("jump", -12.0); Awards.note("jump")
 
 func launch(v: float) -> void:
 	velocity.y = maxf(velocity.y, v); launched = true; coyote = 0.0; jumps = maxi(jumps, 1)
@@ -314,7 +331,7 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	var before := pw.mana
 	var tree := pw.cast(); Game.used_charges(pw); if Game.practice: Game.lab_cast(i, pw)
 	if pw.waiting:      # it goes on by itself as soon as it can be paid. Only a long wait is worth a word
-		if pw.lack > 0.4: if trouble[i].k != "mana" or trouble[i].t > 0.7: Sfx.play("fizzle", -14.0)
+		if pw.lack > 0.4: if trouble[i].k != "mana" or trouble[i].t > 0.7: Sfx.play("fizzle", -14.0); Awards.note("fizzle")
 		if pw.lack > 0.4: trouble[i] = {"k": "mana", "t": 0.0}
 		return
 	fire_t = 0.0
@@ -413,6 +430,7 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "", from :=
 	else: cause = [by if by != "" and from[0] == "hit" else from[0], from[1]]
 	hp -= dmg
 	if not dot:
+		Awards.note("hit"); if by == "bolt": Awards.note("bolt")
 		velocity += kb; hurt_t = 0.0; flow = 0.0
 		rig.fx(1.0, Color(0, 0, 0, 0)); Sfx.play("hurt", -6.0); Fx.I.add_shake(clampf(dmg * 0.018, 0.1, 0.6))
 		if is_instance_valid(src): hurt_dirs.append([(src.global_position - global_position).normalized(), 0.0])
@@ -453,7 +471,7 @@ func _status(dt: float) -> void:
 	for k in ails: ails[k] += dt
 	wet_t = maxf(wet_t - dt, 0.0); chill = maxf(chill - dt * 0.35, 0.0)
 	_exposed(dt)
-	if is_on_floor() and World.I.lava(global_position.x, global_position.z, global_position.y) and not Game.has("hotshoe") and not god: burn = 2.0; burn_by = ["lava", ""]; hurt(16.0 * dt, 1, Vector3.ZERO, null, true, "lava")
+	if is_on_floor() and World.I.lava(global_position.x, global_position.z, global_position.y) and not Game.has("hotshoe") and not god: Awards.note("lava", dt); burn = 2.0; burn_by = ["lava", ""]; hurt(16.0 * dt, 1, Vector3.ZERO, null, true, "lava")
 	if burn > 0.0: burn -= dt; hurt(4.5 * dt, 1, Vector3.ZERO, null, true, "burn", burn_by)
 	if tox > 0.0: tox -= dt; hurt(2.6 * dt, 8, Vector3.ZERO, null, true, "poison", tox_by)
 	var r: float = Game.stat("hps") + max_hp * Weather.K[Weather.I.here].get("heal", 0.0)
@@ -495,11 +513,11 @@ func last_words() -> String:
 
 func _die() -> void:
 	if Game.stat("insure") > 0.0 and insure_cd <= 0.0:
-		insure_cd = 180.0; hp = max_hp * 0.5; iframe = 2.0
+		insure_cd = 180.0; hp = max_hp * 0.5; iframe = 2.0; Awards.note("insure")
 		Game.toast(Loc.t("Life Insurance paid out"), Color("ffd23f"), "perk"); Fx.shell(center(), 5.0, Color("ffd23f"), 0.6); return
 	if not Game.practice: Game.count_fall(global_position)
 	hp = 0.0; down = true; fell_in = Geo.where(global_position); Game.stats.deaths += 1; Game.jot("death", [hurt_by, Game.boss.type if is_instance_valid(Game.boss) else ""]); burn = 0.0; tox = 0.0
-	dead_t = 14.0 if not Game.puppets.is_empty() else 4.0; dead_max = dead_t
+	Feats.fell(self); dead_t = 14.0 if not Game.puppets.is_empty() else 4.0; dead_max = dead_t
 	var lost := int(Game.gold * 0.3) if not Floors.endless() and (Game.unlimited() or not Game.all_down()) else 0      # losing the wave or the run is enough
 	Game.gold -= lost
 	if lost > 0: Game.drops.spill(center(), lost); Game.toast(Loc.f("You dropped {0} coins", [Kit.num(lost)]), Color("ffd23f"), "", Loc.t("They come back by themselves within 90 seconds, or at once if you walk over them"))
@@ -599,16 +617,18 @@ func _process(dt: float) -> void:
 	var fl := Vector3(velocity.x, 0, velocity.z)
 	var tgt := yaw if fire_t < 1.0 or fl.length() < 1.0 else atan2(-fl.x, -fl.z)
 	if help_t > 0.0 and fire_t >= 1.0: var pal := Rescue.target(self); if pal: var to := pal.global_position - global_position; tgt = atan2(-to.x, -to.z)
+	if rig.act >= 0 and fl.length() < 1.5: tgt = emote_face
 	if down and fl.length() < 1.0: tgt = face      # looking around does not turn you over
+	tgt = Game.poi.toys.facing(tgt)
 	face = lerp_angle(face, tgt, 1.0 - exp(-dt * 14.0)); rig.rotation.y = face
 	var side := fl.dot(Basis(Vector3.UP, face).x) / 13.0
-	rig.position = seen_at - global_position
+	rig.position = seen_at - global_position; Daily.wear(rig, true)
 	if down: rig.swim = swim; rig.under = dive; Rescue.lie(self, dt)
 	else:
 		rig.rotation.x = 0.0; rig.rotation.z = 0.0; if help_t > 0.0 and not rig.helping: rig.dance = (rig.dance + randi_range(1, Rig.DANCES - 1)) % Rig.DANCES      # never the same one twice in a row
 		rig.helping = help_t > 0.0
 		rig.swim = swim; rig.under = dive; rig.tilt = atan2(velocity.y, maxf(sp, 1.0)) if dive else 0.0; if dive: sp = velocity.length()
-		rig.busy = fire_t < 1.0
+		rig.busy = fire_t < 1.0; _emoting(dt)
 		rig.animate(dt, sp, is_on_floor() or swim, velocity.y, pitch if fire_t < 1.0 else 0.0, side)
 	rig.visible = cam.current and cam_dist > 1.0 and not (iframe > 0.35 and rig.rise <= 0.0 and fmod(Fx.I.now, 0.14) < 0.06)
 	var au := Color(0, 0, 0, 0)
