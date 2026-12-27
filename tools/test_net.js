@@ -146,6 +146,16 @@ const scenes = {
     const { a } = await see(); const n = await A.do('town', 3); check('dummies wait in the next town', n[0] === 3, n); await B.do('town', 3); await agree('and both see them', ids, 8000);
     const far = await Promise.all([A.do('town', 0), B.do('town', 0)]); check('until everybody has left', far[0][1] === 0, far); await agree('for both', ids, 8000); check('those of the first town are always there', far[0][0] === 3, far);
   },
+  async toys() {
+    const both = async (what, f, ms = 12000) => { let s; await until(async () => { s = await Promise.all([A.do('toys'), B.do('toys')]); return f(...s); }, ms); check(what, f(...s), s); return s; };
+    const together = (a, b) => !a.awake && !b.awake && a.seq === b.seq && a.own === b.own && a.ball.every((v, i) => Math.abs(v - b.ball[i]) < 0.05), a0 = (await see()).a.me;
+    await A.do('toy', 'go', 0); await B.do('toy', 'go', 1); await A.do('toy', 'kick', 0); await both('a kicked ball ends up in the same place for both', (a, b) => together(a, b) && a.off > 1);
+    await Promise.all([A.do('toy', 'kick', 0), B.do('toy', 'kick', 1)]); await both('also when both kick at once', together);
+    await B.do('toy', 'bell'); await both('both see the bell swing', (a, b) => a.swing > 0.05 && b.swing > 0.05, 3000);
+    await A.do('toy', 'sit', 0); await both('B sees A sit', (a, b) => same(b.sit, [a0]) && b.pose[0] === 1, 4000); await B.do('toy', 'sit', 0); await both('nobody sits on a lap', (a, b) => a.sit.length === 1 && same(a.sit, b.sit), 4000);
+    await A.do('toy', 'sit', 0); await B.do('toy', 'sit', 1); await both('there is room for two', (a, b) => a.sit.length === 2 && same(a.sit, b.sit) && same(a.side, b.side) && a.pose[0] === 1 && b.pose[0] === 1, 4000);
+    await A.do('toy', 'up'); await B.do('toy', 'up'); await both('and both get up', (a, b) => !a.sit.length && !b.sit.length && a.pose[0] === 0, 4000);
+  },
   async cut_between() {
     // Comes last. B loses the line while the map of the next run is being built: back to the title for good, and A plays on in the room.
     const was = (await A.do('land'))[0]; await Promise.all([A.do('lose'), B.do('lose')]); const on = A.do('again'), up = await B.do('go_back'); [...socks].pop().destroy();      // the last one to come in

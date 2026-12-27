@@ -227,7 +227,7 @@ func _physics_process(dt: float) -> void:
 		if far > EDGE:
 			var to := o * EDGE; if rim.distance_to(lim) < to.distance_to(lim): to = rim
 			global_position.x = to.x; global_position.z = to.y
-	Waves.I.hold(self)
+	Waves.I.hold(self); Game.poi.toys.hold(self)
 	fx.step(dt)
 	_powers(dt)
 	_net(dt)
@@ -588,6 +588,7 @@ func _process(dt: float) -> void:
 	var tgt := yaw if fire_t < 1.0 or fl.length() < 1.0 else atan2(-fl.x, -fl.z)
 	if help_t > 0.0 and fire_t >= 1.0: var pal := Rescue.target(self); if pal: var to := pal.global_position - global_position; tgt = atan2(-to.x, -to.z)
 	if down and fl.length() < 1.0: tgt = face      # looking around does not turn you over
+	tgt = Game.poi.toys.facing(tgt)
 	face = lerp_angle(face, tgt, 1.0 - exp(-dt * 14.0)); rig.rotation.y = face
 	var side := fl.dot(Basis(Vector3.UP, face).x) / 13.0
 	rig.position = seen_at - global_position

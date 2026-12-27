@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.16
+
+**Something to do while you wait**
+- Every town has a football now. Run into it to dribble, dash through it for a hard shot, or press F to kick it where you look. Everybody in the room plays with the same ball, and one that gets lost comes back.
+- There is a bell to ring beside it. Every town has its own note.
+- You can sit down on benches, two at a time, also on those in the city. Walk, jump or shoot to get up. Stay long enough and you fall asleep.
+
 ## 0.12.15
 
 **Fixes**

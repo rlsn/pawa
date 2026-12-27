@@ -138,6 +138,19 @@ func do_lie() -> Array:
 			if at == Vector3.INF: at = P.global_position; P.bot = {Game.KEYS["fwd"][0]: true}      # wants to crawl away
 			else: off = maxf(off, P.global_position.distance_to(at))
 	P.god = true; return got + [off]
+func do_toy(what: String, i := 0) -> bool:
+	## At the toys of the first town: goes there, kicks the ball, rings the bell, sits down on side i or gets up.
+	var y: Toys = Game.poi.toys; var q: Dictionary = y.benches[0]
+	match what:
+		"go": var b: Vector3 = y.balls[0].home; go(b.x + 1.2 * (1 - 2 * i), b.z); await wait(0.5)
+		"kick": y._kick(0, Vector3(3.0 - 6.0 * i, 4.0, 1.0), 1.0)
+		"bell": Net.cast_all("bell", [0])
+		"sit": P.global_position = q.xf * Vector3(0, 0.05, 1.0); await wait(0.2); y.sit(q.key, i); await wait(0.6)
+		"up": y._leave(P, true); await wait(0.5)
+	return true
+func do_toys() -> Dictionary:
+	var y: Toys = Game.poi.toys; var b: Dictionary = y.balls[0]; var o: Vector3 = b.body.position; var who := y.sitting.keys(); who.sort()
+	return {"ball": [snappedf(o.x, 0.01), snappedf(o.y, 0.01), snappedf(o.z, 0.01)], "off": o.distance_to(b.home), "awake": b.awake, "seq": b.seq, "own": b.own, "swing": absf(y.bells[0].a) + absf(y.bells[0].w), "sit": who, "side": who.map(func(k): return y.sitting[k][1]), "pose": Game.puppets.values().map(func(p): return snappedf(p.rig.perch, 0.1))}
 func do_rejoin() -> bool: Net.rejoin(); return true
 func do_back() -> bool:
 	for i in 200:

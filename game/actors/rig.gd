@@ -26,6 +26,9 @@ var dance := 0                # which one, see _dance
 var dance_t := 0.0
 var helped := 0.0             # lying down: how far along somebody is with getting this one up
 var rise := 0.0               # 1 .. 0 while getting to your feet
+var seated := false           # set by Toys: on a bench
+var perch := 0.0              # 0 .. 1 while they sit down
+var nap := 0.0                # 0 awake .. 1 asleep on it
 var float_k := 0.0           # 0 on land .. 1 afloat
 var crawl := 0.0             # 0 treading water .. 1 flat on the water
 var stroke := 0.0
@@ -504,7 +507,8 @@ func animate(dt: float, speed: float, grounded := true, vy := 0.0, aim := 0.0, s
 			if groove > 0.0: dance_t += dt; _dance(smoothstep(0.0, 1.0, groove))
 			else: dance_t = 0.0
 			if rise > 0.0: rise = move_toward(rise, 0.0, dt * (1.15 + speed * 0.4)); _rise(1.0 - rise)
-			if not look.is_empty(): _flutter(dt, run, grounded, vy)
+			perch = move_toward(perch, 1.0 if seated else 0.0, dt * 5.0); if perch > 0.0: _sit(smoothstep(0.0, 1.0, perch))
+			if not look.is_empty(): _flutter(dt, run if not seated else 0.0, grounded or seated, vy)
 			float_k = move_toward(float_k, 1.0 if swim else 0.0, dt * 5.0)
 			if float_k > 0.0: _afloat(dt, speed, aim, side)
 			else: crawl = 0.0
@@ -577,6 +581,13 @@ func _dance(k: float) -> void:
 			var f := sin(dance_t * 22.0); _low(0.68 + 0.08 * b, k); _to("body", Vector3(-0.5, s * 0.4, 0), k); _to("head", Vector3(0.45 + 0.3 * f, 0, 0), k)
 			for i in 2: var o := i * 2 - 1; arms.append([Vector3(-0.2, 0, o * (1.05 + 0.5 * f)), Vector3(0, 0, -o * 2.1)]); legs.append([Vector3(1.0, 0, o * 0.25), Vector3(-1.45, 0, 0)])
 	for i in 2: var n: String = "lr"[i]; _to("arm" + n, arms[i][0], k); _to("fore" + n, arms[i][1], k); _to("leg" + n, legs[i][0], k); _to("shin" + n, legs[i][1], k)
+
+func _sit(k: float) -> void:
+	## On a bench, swinging your feet and looking around, until you fall asleep.
+	var w := 1.0 - nap; _low(0.62 + sin(t * 1.6) * 0.01, k); _to("body", Vector3(0.06 - 0.16 * nap, 0, 0.1 * nap), k); _to("head", Vector3(-0.55 * nap + sin(t * 1.6) * 0.05, sin(t * 0.6) * 0.45 * w, 0.18 * nap), k)
+	for q in [["l", 1.0], ["r", -1.0]]:
+		_to("leg" + q[0], Vector3(1.35, 0, 0), k); _to("shin" + q[0], Vector3(-1.3 + sin(t * 2.6) * q[1] * 0.3 * w, 0, 0), k)
+		_to("arm" + q[0], Vector3(0.6, 0, -q[1] * 0.08), k); _to("fore" + q[0], Vector3(0.5, 0, 0), k)
 
 const MID := Vector3(0, 1.0, 0)      # you roll around your middle, not around your feet
 const SOLID := ["body", "head", "arml", "armr", "forel", "forer", "legl", "legr", "shinl", "shinr"]
