@@ -34,7 +34,17 @@ static func card(k: String) -> Array:
 	return [Loc.t(Game.PERKS[k][0]), Loc.t(Game.PERKS[k][1])]
 static func _perk_icon(k: String) -> String: return PERK_ICON.get(k, "k_" + k)
 
-func perks(c: Array) -> void: kind = "perks"; choices = c; chosen = ""; out = 0.0; dealt = 0.0; show_up()
+func perks(c: Array, safely := true) -> void: kind = "perks"; choices = c; chosen = ""; out = 0.0; dealt = 0.0; safe = safely; kept = []; show_up()
+## Tickets can wait: folded away they are a card on the HUD, and you play on. While they are open nothing can hurt you, but only until you fold
+## them away the first time, or they would be a shield to carry around.
+var kept: Array = []           # the tickets that are folded away
+var kept_in := -1              # the run they belong to, see Game.session
+var safe := true               # nothing can hurt you while these are open
+func waiting() -> Array: return kept if kept_in == Game.session and Game.owed > 0 and not Game.practice else []
+func shields() -> bool: return visible and kind == "perks" and safe
+func keep(c: Array, safely := true) -> void: kept = c; kept_in = Game.session; safe = safely
+func _fold() -> void:
+	if kind == "perks" and chosen == "": keep(choices, false); visible = false; Sfx.play("ui", -8.0); Game.ui.close_all()
 var dealt := 0.0               # the age at which these tickets came
 func victory() -> void: kind = "victory"; show_up()
 func lift() -> void: kind = "lift"; show_up()
@@ -61,9 +71,15 @@ func _reroll_button(S: Vector2) -> void:
 	Kit.text(self, Vector2(x, y + 8), t, 21, Color(Kit.INK, a), "head"); draw_texture_rect(Icons.tex("coin"), Rect2(x + w + 12, y - 11, 22, 22), false, Color(1, 1, 1, a)); Kit.text(self, Vector2(x + w + 40, y + 8), ct, 21, Color(Kit.INK, a), "num")
 	var gt := Kit.num(Game.gold); Kit.text(self, Vector2(r.position.x - 22, y + 8), gt, 21, Color(Kit.SUN if can else Kit.RED, a), "num", 2); draw_texture_rect(Icons.tex("coin"), Rect2(r.position.x - 50 - Kit.width(gt, 21, "num"), y - 11, 22, 22), false, Color(1, 1, 1, a))
 
+func _fold_button(S: Vector2) -> void:
+	var t := Loc.t("Decide later"); var kn := Game.key_name("perk"); var kw := maxf(Kit.width(kn, 15, "num") + 16.0, 28.0); var w := Kit.width(t, 19, "bold") + kw + 38.0; var y := _under(); var a := (1.0 - clampf(out * 4.0, 0.0, 1.0)) * rise(0.4)
+	var r := Rect2(minf(S.x * 0.5 + 250.0, S.x - w - 16.0), y - 21, w, 42); var h := hot("fold", r, _fold)
+	Kit.box(self, r, Color(1, 1, 1, (0.12 + 0.16 * h) * a), Color(1, 1, 1, (0.35 + 0.65 * h) * a), 2, 12); Kit.key(self, Vector2(r.position.x + 13, y + 1), kn, a, 15); Kit.text(self, Vector2(r.position.x + kw + 21, y + 7), t, 19, Color(1, 1, 1, a), "bold")
+
 func _unhandled_key_input(e: InputEvent) -> void:
 	## The number keys also drink potions, so here they only point at a ticket. A permanent choice takes Enter or a click.
 	if visible and kind == "perks" and e.pressed:
+		if not e.echo and (Game.act_of(e) == "perk" or e.physical_keycode in [KEY_ESCAPE, KEY_TAB]): get_viewport().set_input_as_handled(); _fold(); return
 		if e.physical_keycode in [KEY_1, KEY_2, KEY_3, KEY_4]:
 			if not e.echo and e.physical_keycode - KEY_1 < choices.size(): kb = true; _focus("p%d" % (e.physical_keycode - KEY_1))
 			get_viewport().set_input_as_handled(); return
@@ -77,10 +93,15 @@ func _draw() -> void:
 	elif kind == "fallen": _fallen(S)
 	else: _victory(S)
 
+func _calm() -> String:
+	if not Net.online: return Loc.t("Yours for good. Take your time.")      # the game waits
+	return Loc.t("Yours for good. Nothing can hurt you until you choose or put it off.") if safe else Loc.t("Yours for good. Careful, you can be hurt while you choose.")
+
 func _perks(S: Vector2) -> void:
+	if Game.player.down and chosen == "": _fold(); return      # whoever is down has to see what is going on
 	var cy := S.y * 0.5
 	Kit.text(self, Vector2(S.x * 0.5, cy - 268), Loc.t("Choose a perk") if choices.all(func(q): return Game.PERKS.has(q)) else Loc.t("Choose one"), 60, Kit.SUN, "head", 1, S.x - 80, 10)
-	Kit.text(self, Vector2(S.x * 0.5, cy - 228), Loc.t("Yours for good. Nothing can hurt you while you choose.") if Net.online else Loc.t("Yours for good. Take your time."), 19, Color.WHITE, "bold", 1, S.x - 80, 5)
+	Kit.text(self, Vector2(S.x * 0.5, cy - 228), _calm(), 19, Color.WHITE, "bold", 1, S.x - 80, 5)
 	if chosen == "" and _under() + 52.0 < S.y - 10.0: Kit.keys(self, Vector2(S.x * 0.5, _under() + 52.0), [["1", "2", "3"].slice(0, choices.size()) + (["4"] if choices.size() > 3 else []) + [Loc.t("Pick")], ["Enter", Loc.t("Confirm")], ["LMB", Loc.t("Take it")]], rise(0.5), 1)
 	if chosen != "": out += dt; if out > 0.55: done.call(); return
 	var w := 300.0 if choices.size() < 4 else minf(300.0, (S.x - 60.0) / 4.0 - 24.0); var h := 392.0; var n := choices.size()
@@ -105,7 +126,7 @@ func _perks(S: Vector2) -> void:
 		if hover == "p%d" % i and chosen == "": draw_rect(r.grow(5), Kit.SUN, false, 5.0)
 		if a > 0.9: Kit.key(self, Vector2(-14, r.end.y - 36), str(i + 1))
 		draw_set_transform(Vector2.ZERO)
-	_reroll_button(S)
+	_reroll_button(S); _fold_button(S)
 
 func _victory(S: Vector2) -> void:
 	var c := S * 0.5; var s: Dictionary = Game.stats

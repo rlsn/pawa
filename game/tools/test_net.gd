@@ -116,7 +116,7 @@ func do_town(l: int) -> Array:
 func do_down(id: String) -> bool: Game.bosses_down[id] = true; return true
 func do_offered() -> Array:
 	## The tickets on the screen after a boss, once they are there: [what is to choose from, how many choices are waiting, own perks, all that decides what is offered besides yourself].
-	var o: OverUi = Game.ui.over; await _until(func(): return o.visible and o.kind == "perks" and o.choices.size() > 0, 12.0)
+	var o: OverUi = Game.ui.over; await _until(func(): return not o.waiting().is_empty(), 12.0); Game.ui.unfold()
 	return [o.choices if o.visible else [], Game.owed, Game.perks, [Game.world, Floors.n, Game.own.size(), Game.ideas, Game.powers.map(func(p): return p.pot.get("up", 0) + p.pot.get("knows", 0))]]
 func do_reroll() -> Array: Game.gold += 50; var had := Game.gold; await wait(0.6); Game.ui.over._reroll(); await wait(0.3); return [Game.ui.over.choices, had - Game.gold, Game.reroll_cost()]
 func do_choose(i: int) -> Array: await wait(0.6); Game.ui.over._choose(i); await wait(0.3); return [Game.owed, Game.perks]

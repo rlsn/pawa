@@ -96,7 +96,7 @@ func restyle() -> void:
 
 func center() -> Vector3: return global_position + Vector3.UP * 0.95
 func can_be_hit() -> bool: return not down and iframe <= 0.0
-func tossable(own: bool) -> bool: return not down and (own or not (Game.ui.over.visible and Game.ui.over.kind == "perks"))      # nobody else's blast moves you while you choose a perk
+func tossable(own: bool) -> bool: return not down and (own or not Game.ui.over.shields())      # nobody else's blast moves you while you choose a perk
 func aim_flat() -> Vector3: return Vector3(-sin(yaw), 0, -cos(yaw))
 func look_dir() -> Vector3: return Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
 func has_control() -> bool: return not down and can_move()
@@ -154,7 +154,7 @@ func _wish() -> Vector3:
 
 func _physics_process(dt: float) -> void:
 	if not Game.playing: return
-	if Game.ui.over.visible and Game.ui.over.kind == "perks": iframe = maxf(iframe, 1.0)      # choosing a perk is not a fight
+	if Game.ui.over.shields(): iframe = maxf(iframe, 1.0)      # choosing a perk is not a fight
 	no_dash += dt; dodge_t = maxf(dodge_t - dt, 0.0); iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); shaken = maxf(shaken - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); brace_t = maxf(brace_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0); stuck_cd = maxf(stuck_cd - dt, 0.0); tap += dt; hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
 	dashes = minf(dashes + dt * DASH_BACK * Asc.legs() * (1.0 + Game.stat("dash")), 2.0 + Game.stat("dashes"))
 	_status(dt); var wx: Dictionary = Weather.K[Weather.I.here]; var gale := Weather.I.wind(global_position)
@@ -385,6 +385,7 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "", from :=
 	## by: how it hurts, when it is no hit. from: whose doing it is, as [how, name], see Combat.hostile_ctx. The one who shot may be gone by the time it lands.
 	if down or god or not Game.playing or (el != 0 and fx.immune(el, dmg, dot)): return
 	if is_instance_valid(src) and src is Enemy: hurt_by = src.type      # what shot may be gone by the time it lands
+	if dot and Game.ui.over.shields(): return      # fire, poison and cold ask for no iframes
 	if not dot and iframe > 0.0:
 		if dmg > 0.0: _dodged()
 		return
@@ -498,7 +499,7 @@ func _die() -> void:
 	dead_t = 14.0 if not Game.puppets.is_empty() else 4.0; dead_max = dead_t
 	var lost := int(Game.gold * 0.3) if not Floors.endless() and (Game.unlimited() or not Game.all_down()) else 0      # losing the wave or the run is enough
 	Game.gold -= lost
-	if lost > 0: Game.drops.add(center(), lost, [], -1); Game.toast(Loc.f("You dropped {0} coins", [Kit.num(lost)]), Color("ffd23f"), "", Loc.t("They come back by themselves within 90 seconds, or at once if you walk over them"))
+	if lost > 0: Game.drops.spill(center(), lost); Game.toast(Loc.f("You dropped {0} coins", [Kit.num(lost)]), Color("ffd23f"), "", Loc.t("They come back by themselves within 90 seconds, or at once if you walk over them"))
 	Fx.boom(center(), 3.0, 0, Game.HERO_COLORS[Game.color]); Sfx.play("down", 0.0)
 	Net.send_all("pdown", [])
 	Game.last_stand(0.0)

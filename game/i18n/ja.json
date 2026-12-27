@@ -1646,7 +1646,7 @@
 "No open ground nearby. You are back at {0}": "近くに開けた場所がないので{0}に戻った",
 "First steps again": "最初の手順をもう一度",
 "Scrapped {0} for {1} coins": "{0}を分解して{1}コインを得た",
-"Yours for good. Nothing can hurt you while you choose.": "ずっと有効。選んでいる間はダメージを受けない。",
+"Yours for good. Nothing can hurt you until you choose or put it off.": "ずっと有効。選ぶか後回しにするまでダメージを受けない。",
 "{0} s ago": "{0}秒前",
 "How casting works": "ルール図解",
 "Back to the numbers": "数字に戻る",
@@ -2254,5 +2254,7 @@
 "Low, Medium and High set the five rows below them. Lower the 3D resolution first if the game is slow.": "低・中・高は下の5つをまとめて変えます。重いときは、まず3D解像度を下げてください。",
 "Reroll": "引き直す",
 "There is nothing else to offer you": "ほかに出せるものがない",
-"For the bosses your friends have beaten already.": "仲間がすでに倒したボスの分です。"
+"For the bosses your friends have beaten already.": "仲間がすでに倒したボスの分です。",
+"Yours for good. Careful, you can be hurt while you choose.": "ずっと有効。選んでいる間もダメージを受けるので注意。",
+"Decide later": "後で選ぶ"
 }
