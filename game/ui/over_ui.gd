@@ -34,17 +34,16 @@ static func card(k: String) -> Array:
 	return [Loc.t(Game.PERKS[k][0]), Loc.t(Game.PERKS[k][1])]
 static func _perk_icon(k: String) -> String: return PERK_ICON.get(k, "k_" + k)
 
-func perks(c: Array, safely := true) -> void: kind = "perks"; choices = c; chosen = ""; out = 0.0; dealt = 0.0; safe = safely; kept = []; show_up()
-## Tickets can wait: folded away they are a card on the HUD, and you play on. While they are open nothing can hurt you, but only until you fold
-## them away the first time, or they would be a shield to carry around.
+func perks(c: Array) -> void: kind = "perks"; choices = c; chosen = ""; out = 0.0; dealt = 0.0; kept = []; show_up()
+## Choices wait on the build page until you want them, and tickets you have seen can be put back there. In a room they do not protect you
+## while they are open: you open them yourself, and a stack of them would be a shield to carry around.
 var kept: Array = []           # the tickets that are folded away
 var kept_in := -1              # the run they belong to, see Game.session
-var safe := true               # nothing can hurt you while these are open
-func waiting() -> Array: return kept if kept_in == Game.session and Game.owed > 0 and not Game.practice else []
-func shields() -> bool: return visible and kind == "perks" and safe
-func keep(c: Array, safely := true) -> void: kept = c; kept_in = Game.session; safe = safely
+func waiting() -> Array: return kept if kept_in == Game.session and Game.choices() > 0 else []
+func keep(c: Array) -> void: kept = c; kept_in = Game.session
 func _fold() -> void:
-	if kind == "perks" and chosen == "": keep(choices, false); visible = false; Sfx.play("ui", -8.0); Game.ui.close_all()
+	if kind != "perks" or chosen != "": return
+	keep(choices); visible = false; if not Game.ui.back(): Sfx.play("ui", -8.0)
 var dealt := 0.0               # the age at which these tickets came
 func victory() -> void: kind = "victory"; show_up()
 func lift() -> void: kind = "lift"; show_up()
@@ -95,7 +94,7 @@ func _draw() -> void:
 
 func _calm() -> String:
 	if not Net.online: return Loc.t("Yours for good. Take your time.")      # the game waits
-	return Loc.t("Yours for good. Nothing can hurt you until you choose or put it off.") if safe else Loc.t("Yours for good. Careful, you can be hurt while you choose.")
+	return Loc.t("Yours for good. Careful, you can be hurt while you choose.")
 
 func _perks(S: Vector2) -> void:
 	if Game.player.down and chosen == "": _fold(); return      # whoever is down has to see what is going on

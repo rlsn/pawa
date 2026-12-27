@@ -121,7 +121,7 @@ func _begin() -> void:
 		for q in World.I.data.poi: if q.t == "dummy": c0 += q.p; n += 1
 		c0 /= maxi(n, 1); var away := (p.spawn_point - c0) * Vector3(1, 0, 1); var at := c0 + away.normalized() * 9.0; at.y = World.I.height(at.x, at.z, at.y) + 0.3; p.global_position = at; p.yaw = atan2(at.x - c0.x, at.z - c0.z)
 	ui.enter_play()
-	Game.save(); Game.offer(2.0); Game.count_play()
+	Game.save(); Game.count_play()
 
 func to_title() -> void:
 	if Game.playing:

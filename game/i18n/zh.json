@@ -780,7 +780,7 @@
 "Style Points": "花式加分",
 "Monsters you kill while in the air drop three times the coins.": "在空中击杀的怪物掉落三倍金币。",
 "Second Opinion": "第二意见",
-"Choose another perk now. Every boss gives you two from here on.": "现在再选一个特长。此后每个首领让你选两个。",
+"You can choose another perk. Every boss gives you two from here on.": "你可以再选一个特长。此后每个首领让你选两个。",
 "Mystery Box": "盲盒",
 "Gives you two random perks.": "随机获得两个特长。",
 "STATIC": "静置",
@@ -1646,7 +1646,6 @@
 "No open ground nearby. You are back at {0}": "附近没有空地，已送回{0}",
 "First steps again": "重看新手提示",
 "Scrapped {0} for {1} coins": "分解{0}，得到 {1} 金币",
-"Yours for good. Nothing can hurt you until you choose or put it off.": "永久生效。在你选好或收起之前，你不会受到伤害。",
 "{0} s ago": "{0} 秒前",
 "How casting works": "规则图解",
 "Back to the numbers": "返回数字",
@@ -2256,5 +2255,7 @@
 "There is nothing else to offer you": "没有别的可选了",
 "For the bosses your friends have beaten already.": "补上朋友们已经打败的首领。",
 "Yours for good. Careful, you can be hurt while you choose.": "永久生效。小心，选择期间你会受到伤害。",
-"Decide later": "稍后再选"
+"Decide later": "稍后再选",
+"You can choose a perk": "你可以选择一项特长",
+"It waits on the page with your powers until you want it. {0} opens that page.": "它会一直留在能力页面，想选时再选。按 {0} 打开该页面。"
 }
