@@ -22,7 +22,7 @@ func _ready() -> void:
 	for p in World.I.data.poi: _make(p)
 	_relabel(); Game.lang_changed.connect(_relabel)
 	Net.on("open", _on_open); Net.on("opened", _on_opened); Net.on("arcade", _on_arcade); Net.on("summon", _on_summon)
-	Net.on("buy", _on_buy); Net.on("sold", _on_sold); Net.on("restock", _on_restock); Net.on("stock", _on_stock); Net.on("nodeal", func(_f, a): refund(a[0]))
+	Net.on("buy", _on_buy); Net.on("sold", _on_sold); Net.on("restock", _on_restock); Net.on("stock", _on_stock); Net.on("card", _on_card); Net.on("carded", func(_f, a): if stock.has(a[0]): _shelve(a[0], a[1], a[2], 0)); Net.on("nodeal", func(_f, a): refund(a[0]))
 
 func _mesh(m: Mk, p: Vector3, yaw := 0.0, far := 220.0, glow := Color.WHITE) -> MeshInstance3D:
 	var n := MeshInstance3D.new(); n.mesh = m.mesh(); n.position = p; n.rotation.y = yaw; n.visibility_range_end = far
@@ -103,7 +103,7 @@ func _make(p: Dictionary) -> void:
 			var rp := o * Vector3(8.0, 0, 1.6); _label(_mesh(rm, rp, y + PI, 120.0, Color("39d98a")), "RESTOCK", 1.6, 50)
 			var km := Mk.new(); var kp := o * Vector3(-7.6, 0, -2.6)
 			var keeper := Rig.new().build("tourist", Color("ff8a3d"), Color("343a52"), Color("e8c0a0"), Color("4dffb8")); keeper.position = kp; keeper.rotation.y = y + PI; add_child(keeper); anims.append(keeper); _label(keeper, p.n, 2.4, 60, Color("ffe07a"))
-			stock[id] = {"list": list, "rp": rp, "d": p, "cans": _drinks(o * Geo.CANS, y)}; _shelve(id, randi(), 0.0, 0)
+			stock[id] = {"list": list, "rp": rp, "d": p, "cans": _drinks(o * Geo.CANS, y)}; _shelve(id, randi(), FIRST, 0)
 		"spawn": spawnp = pos
 		"hatch":      # nobody has used this lift in years
 			var W := Color("6b4a33"); var R := Geo.PIT + 3.4; var top := 27.0
@@ -186,7 +186,7 @@ func halt() -> void:
 
 func reset() -> void:
 	halt(); opened.clear(); bled = 0.0; bled_at = 0; refresh()
-	for id in stock: _shelve(id, randi(), 0.0, 0)
+	for id in stock: _shelve(id, randi(), FIRST, 0)
 
 func open_left() -> Dictionary:
 	var d := {}
@@ -210,10 +210,11 @@ func _show_open(id: int, o: bool) -> void:
 	n.material_override.set_shader_parameter("tint", Color(0.35, 0.35, 0.38) if o else Color.WHITE); n.material_override.set_shader_parameter("glow_col", Color("20222c") if o else Color("ffe07a"))
 	n.scale = Vector3(1, 0.7, 1) if o else Vector3.ONE
 
+const FIRST := -1.0      # the luck of goods nobody has paid for yet: whoever has a Loyalty Card gets them exchanged for free, once, see _card
 func _shelve(id: int, sd: int, luck: float, sold: int) -> void:
 	## The same seed puts the same goods at the same prices on everyone's shelves. Sold is one bit for each of the seven places.
 	var s: Dictionary = stock[id]; var r := RandomNumberGenerator.new(); r.seed = sd; s.seed = sd; s.luck = luck; s.sold = sold
-	var l := Loot.shelf(r, Floors.pay(s.d.b), luck)
+	var l := Loot.shelf(r, Floors.pay(s.d.b), maxf(luck, 0.0))
 	for k in 7:
 		var e: Dictionary = s.list[k]; var it = l[k]; e.it = it; e.s.modulate = Color.WHITE
 		if it is Dictionary: e.price = int(Game.pot_price(it.pot) * r.randf_range(0.85, 1.2)); e.s.texture = Icons.tex(Icons.pot(it.pot) + ":world")
@@ -261,6 +262,16 @@ func _on_restock(from: int, a: Array) -> void:      # shop, seed of the old stoc
 	if not Net.is_host: return
 	if stock.has(a[0]) and stock[a[0]].seed == a[1]: Net.cast_all("stock", [a[0], randi(), a[2], from, a[1]])
 	else: Net.send_to(from, "nodeal", ["r%d.%d" % [a[0], a[1]]])
+
+func _card() -> void:
+	## Shops are stocked before anybody has a Loyalty Card. So the first goods are exchanged for its owner, unless somebody has bought some of them.
+	if Game.practice or Game.stat("luck") <= 0.0: return
+	for id in stock: if _untouched(id): Net.to_host("card", [id, stock[id].seed, Game.stat("luck")])
+
+func _untouched(id: int) -> bool: return stock[id].luck < 0.0 and stock[id].sold == 0
+
+func _on_card(_f: int, a: Array) -> void:      # shop, seed of the old stock, luck of the owner
+	if Net.is_host and stock.has(a[0]) and stock[a[0]].seed == a[1] and _untouched(a[0]): Net.cast_all("carded", [a[0], randi(), a[2]])
 
 func _on_stock(_f: int, a: Array) -> void:
 	if not stock.has(a[0]): return
@@ -311,6 +322,7 @@ func _process(dt: float) -> void:
 			if d.t == "chest" and _cost(d) > 0: near["cost"] = _cost(d)
 			elif d.t == "gacha": near["cost"] = _gacha_cost(d.p)
 	if fmod(clock, 1.0) < dt:
+		_card()
 		for q in Enemies.I.camps: if q.p.distance_to(c) < 45.0 and not Game.found.has(str(q.id)): Game.find(str(q.id))
 	for id in stock:
 		var s: Dictionary = stock[id]

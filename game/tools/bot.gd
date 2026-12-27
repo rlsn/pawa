@@ -2379,6 +2379,7 @@ func s_shophost() -> void:
 	var inv := str(Game.inv); var g := Game.gold; check("what the friend buys is sold here too", await _until(func(): return _sold(id) == [0, 1])); check("and costs the host nothing", str(Game.inv) == inv and Game.gold == g)
 	var old := _goods(id); var far := _goods(other); check("the friend's restock changes these shelves", await _until(func(): return _goods(id) != old and _sold(id).is_empty())); check("and no other shop, at no cost", _goods(other) == far and Game.gold == g); print("  goods ", hash(_goods(id)))
 	old = _goods(id); await _at_shop(id, 7); print("  prompt: ", poi.near.get("text"), " / ", poi.near.get("sub")); await snap(); poi.use(); check("the host restocks", _goods(id) != old and Game.gold == g - 50 + 10 * (1 - Geo.LEVEL[poi.stock[id].d.b])); print("  goods ", hash(_goods(id)))
+	check("the friend's Loyalty Card changes the first goods of the other shop", await _until(func(): return _goods(other) != far) and poi.stock[other].luck == 1.0); print("  first goods ", hash(_goods(other)))
 	check("the friend leaves", await _until(func(): return Game.puppets.is_empty())); check("a race for one thing has one winner", _sold(id).size() == 1)
 
 func s_shopjoin() -> void:
@@ -2393,6 +2394,7 @@ func s_shopjoin() -> void:
 	var g := Game.gold; poi._pay("lost", 40); check("no answer at all: coins come back", Game.gold == g - 40 and await _until(func(): return Game.gold == g, 7.0))
 	var c: int = poi.nodes.keys().filter(func(q): return poi.nodes[q].d.t == "chest")[0]; poi._pay("c%d" % c, 25); Net.to_host("open", [c]); check("a lootbox opens", await _until(func(): return poi.opened.has(c) and poi.pend.is_empty()) and Game.gold == g - 25)
 	poi._pay("c%d" % c, 25); Net.to_host("open", [c]); check("an open one gives the coins back", await _until(func(): return poi.pend.is_empty()) and Game.gold == g - 25)
+	var other: int = poi.stock.keys()[1]; var far := _goods(other); old = _goods(id); Game.perks.append("luck"); Game.touch(); check("a Loyalty Card changes the first goods, but not what somebody paid for", await _until(func(): return _goods(other) != far) and poi.stock[other].luck == 1.0 and _goods(id) == old); print("  first goods ", hash(_goods(other)))
 	sd = poi.stock[id].seed; for q in 2: Net.to_host("buy", [id, 2, sd])
 	await _until(func(): return _sold(id) == [2]); await wait(0.3); get_parent().to_title(); await wait(0.5)
 

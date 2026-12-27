@@ -23,7 +23,7 @@ func _init() -> void:
 		print("per hour: %d kills, %.1f modules (common %.1f, uncommon %.1f, rare %.1f, epic %.1f, legendary %.2f), %.1f potentials, %d coins, longest dry streak %d, first 10 min %.1f" % [kills / HOURS, mods / float(HOURS), rar[0] / float(HOURS), rar[1] / float(HOURS), rar[2] / float(HOURS), rar[3] / float(HOURS), rar[4] / float(HOURS), pots / float(HOURS), int(gold / HOURS), longest, early / float(HOURS)])
 		check("every kill pays coins (least %.1f)" % mingold, mingold >= 1.0); check("modules are an event (one per %.1f kills)" % (kills / float(mods)), kills / float(mods) > 48.0 and kills / float(mods) < 80.0)
 		check("strong modules stay rare (%.1f%% epic or better)" % (hi * 100), hi < 0.06); check("no endless dry streak", longest < 620); check("signatures never drop from ordinary monsters", rar[5] == 0)
-	odds(L, rng); least(L, rng); economy(L, rng); waves(L, rng)
+	odds(L, rng); card(L, rng); least(L, rng); economy(L, rng); waves(L, rng)
 	var db = load("res://actors/boss_db.gd"); var ok := true; var three := true; var uniq := {}; var spread := {}
 	for b in db.B:
 		uniq[db.B[b].sig] = true; spread[b] = {}
@@ -53,8 +53,8 @@ func odds(L, rng: RandomNumberGenerator) -> void:
 			G.asc = a; o = L.odds(k, l); var sum: float = o.reduce(func(x, y): return x + y, 0.0); tidy = tidy and is_equal_approx(sum, 100.0) and o.min() >= 0.0
 			var far: Array = L.odds(k, l + 1.0); G.asc = a + 1 if a < 9 else 0; var high: Array = L.odds(k, l); for r in [2, 3, 4]: up = up and far[r] > o[r] and (a == 9 or high[r] > o[r])
 		G.asc = 9; o = L.odds(k, 10.0); print("  %s at the very top: %s" % [k, " ".join(o.map(func(x): return "%.1f%%" % x))]); check("%s: still rare at the top (%.1f%% epic or better)" % [k, o[3] + o[4]], o[3] + o[4] < 10.5)
-		o = L.odds(k, 400.0, 2.0); tidy = tidy and is_equal_approx(o.reduce(func(x, y): return x + y, 0.0), 100.0) and o.min() >= 0.0
-	check("chances add up, also deep in the waves with luck", tidy); check("each level and each ascension adds a little", up); G.asc = 0
+		o = L.odds(k, 400.0); tidy = tidy and is_equal_approx(o.reduce(func(x, y): return x + y, 0.0), 100.0) and o.min() >= 0.0
+	check("chances add up, also deep in the waves", tidy); check("each level and each ascension adds a little", up); G.asc = 0
 	var n := [0, 0, 0, 0, 0]; const N := 40000; for i in N: n[Mods.get_mod(L.gacha(rng, 0.0, 0.0).items[0].substr(2)).rar] += 1
 	check("and that is what comes out (%.1f%% epic, %.2f%% legendary)" % [100.0 * n[3] / N, 100.0 * n[4] / N], absf(100.0 * n[3] / N - 5.0) < 0.6 and absf(100.0 * n[4] / N - 0.8) < 0.25)
 	var fits := true; for i in 200: var s: Array = L.shelf(rng, 9, 0.0); fits = fits and Mods.get_mod(s[1].substr(2)).type == Mods.T.PROJ and Mods.get_mod(s[2].substr(2)).type == Mods.T.MOD and Mods.get_mod(s[3].substr(2)).type == Mods.T.MULTI and Mods.get_mod(s[0].substr(2)).rar >= 2 and s[4] is Dictionary and s[5] is Dictionary and G.HEARTS.has(s[6])
@@ -62,6 +62,19 @@ func odds(L, rng: RandomNumberGenerator) -> void:
 	var hp: Array = G.HEARTS.keys().map(func(k): return G.HEART_HP[k]); var asc := hp.duplicate(); asc.sort(); check("rarer hearts give more HP, and say how much", hp == asc and G.HEARTS.keys().all(func(k): return G.HEARTS[k][1].begins_with("+%d " % G.HEART_HP[k])))
 	var m := 0; var c := 0; for i in 4000: for q in L.arcade(rng, 3.0).items: m += int(q is String); c += int(q is Dictionary)
 	check("the arcade pays one module, and a potential one time in twenty (%.3f)" % (c / 4000.0), m == 4000 and absf(c / 4000.0 - 0.05) < 0.015); G.asc = was
+
+func card(L, rng: RandomNumberGenerator) -> void:
+	## The Loyalty Card does what it says, everywhere it says, and is no money machine.
+	const N := 40000
+	for k in L.ODDS:
+		var was: Array = L.odds(k, 3.0); var n := [0, 0, 0, 0, 0]; for i in N: n[L.grade(rng, k, 3.0, 1.0)] += 1
+		var ok := true; for r in 5: var due: float = was[r] * (1.0 if r == 4 else 1.0 - L.LUCK) + (was[r - 1] * L.LUCK if r else 0.0); ok = ok and absf(100.0 * n[r] / N - due) < 1.0
+		print("  %s at level 3 with the card: %s, without: %s" % [k, " ".join(n.map(func(x): return "%.1f%%" % (100.0 * x / N))), " ".join(was.map(func(x): return "%.1f%%" % x))])
+		check("%s: the card lifts one in three by one tier" % k, ok); check("%s: and epics stay special (%.1f%% epic or better)" % [k, 100.0 * (n[3] + n[4]) / N], n[3] + n[4] < N * 0.12)
+	var up := 0; for i in 6000: up += int(L.grade(rng, "goods", 0.0, 1.0, 2) >= 3)
+	check("it also lifts what is rare for certain (%.2f)" % (up / 6000.0), absf(up / 6000.0 - L.LUCK) < 0.04)
+	var profit := -1e9; for lv in 11: var v := 0.0; for i in 4000: v += 0.3 * Mods.RARITY_PRICE[Mods.get_mod(L.gacha(rng, lv, 1.0).items[0].substr(2)).rar] / 4000.0; profit = maxf(profit, v - L.gacha_cost(lv))
+	check("the gacha is no money machine with it either (%+.0f coins a pull at best)" % profit, profit < 0.0)
 
 func least(L, rng: RandomNumberGenerator) -> void:
 	## Nobody dies for nothing, however small the monster is.

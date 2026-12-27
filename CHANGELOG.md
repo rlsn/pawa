@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.7
+
+**Loyalty Card**
+- The card is stronger, and its text now says what it does: modules, potentials and hearts from shops, chests and gachapons have a 1 in 3 chance to be one tier rarer. Before, it was only worth a few levels of better odds.
+- It also counts for the first goods in a shop, not only after you restock. If nobody has bought any of them yet, they are exchanged once for free.
+
 ## 0.12.6
 
 **Drop your drinks**
