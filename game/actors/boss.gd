@@ -632,11 +632,11 @@ func _tele(p: Vector3, r: float, d: float, dmg: float, el := 0) -> void: Net.cas
 func _line(p: Vector3, dir: Vector3, l: float, w: float, d: float, dmg: float, el := 0, sky := false) -> void: Net.cast_all("line", [eid, p, dir.normalized(), l, w, d, dmg, el, sky])
 func _ring(p: Vector3, r: float, sp: float, dmg: float, el := 0) -> void: Net.cast_all("ring", [eid, p, r, sp, dmg, el])
 func _zone(k: String, p: Vector3, r: float, ttl: float, dmg: float) -> void: Net.cast_all("ezone", [eid, k, p, r, ttl, dmg])
-func _cast(slots: Array, from: Vector3, dir: Vector3, nth := 0) -> void:      # nth: a row with several attacks in it goes on with the next one
+func _cast(slots: Array, from: Vector3, dir: Vector3, nth := 0, soft := 1.0) -> void:      # nth: a row with several attacks in it goes on with the next one. soft: part of the damage
 	power.grow = Floors.arm(slots, eid, false); power.pot.cap = maxi(slots.size(), 1); power.set_slots(slots); power.mana = 99999
 	for _i in nth: power.cast(); power.mana = 99999
 	var tree := power.cast()
-	if not tree.is_empty(): Net.cast_all("ecast", [eid, tree, from, dir.normalized(), randi()])
+	if not tree.is_empty(): Net.cast_all("ecast", [eid, tree, from, dir.normalized(), randi()] + ([soft, true] if soft != 1.0 else []))
 
 func _gnd(p: Vector3) -> Vector3: return Vector3(p.x, World.I.height(p.x, p.z, p.y) + (0.15 if type == "algorithm" else 0.0), p.z)
 func _alive() -> Array: return Sigs.I.prey().filter(func(p): return not p.down and p.global_position.distance_to(arena) < arena_r + 60.0)
@@ -996,6 +996,7 @@ func _a_inspect() -> float:     # clears away what stands around it
 	var q := _gnd(position); _tele(q, 24.0, 1.6, 0.0); _tele(q, 8.0, 1.6, 24.0); sched(1.6, func(): _act("purge", [q, 24.0]))
 	return 2.6
 
+const SOFT := {"algorithm": 0.5}      # it fires twice as many shots as anybody else, so each of them does less
 func _build(k: int) -> float:
 	## Uses one of the three rolled powers: a visible wind-up, then a volley. A deep boss brings bigger ones (BossDB.budget) and fires them no less
 	## often for it, and once it is angry every third shot comes from another of the three.
@@ -1008,7 +1009,7 @@ func _build(k: int) -> float:
 		var row: Array = deck[(k + 1) % 3] if weave and i % 3 == 2 else d; var low: bool = "rushhour" in row or "tire" in row
 		power.other = deck[1 + i % 2]; var c := center(); if low: c = _gnd(position) + Vector3.UP * 2.0
 		var lead: Vector3 = target.center() + target.velocity * clampf(c.distance_to(target.center()) / 60.0, 0.0, 0.5); var dir := (lead - c).normalized()
-		_cast(row, c + dir * rad * 0.9, dir, i / 3 if row != d else i))
+		_cast(row, c + dir * rad * 0.9, dir, i / 3 if row != d else i, SOFT.get(type, 1.0)))
 	return 1.4 + n * gap
 # --- Old Growth
 func _a_roots() -> float:       # they fork as they grow towards you: stand between two branches, not in front of the tip
@@ -1308,7 +1309,7 @@ func _a_sign() -> float:
 	for w in 3 + phase * 2: sched(0.7 * w, func():
 		for p in _alive():
 			var g := _gnd(p.global_position + p.velocity * 0.4); var a := PI / 4 + w * 0.3
-			for k in 2: var d := Vector3(cos(a + k * PI / 2), 0, sin(a + k * PI / 2)); _line(g - d * 10.0, d, 20.0, 2.0, 0.9, 27.0))
+			for k in 2: var d := Vector3(cos(a + k * PI / 2), 0, sin(a + k * PI / 2)); _line(g - d * 10.0, d, 20.0, 2.0, 0.9, 14.0))
 	return 3.0 + phase * 0.9
 func _a_print() -> float:       # line after line of small letters. There is room between the words
 	var u := _way(); var at: Vector3 = target.global_position; var n := 24
@@ -1376,7 +1377,7 @@ func _a_fakes() -> float:
 func _a_ink() -> float:
 	_act("ink", [6.0])
 	for w in 4 + phase * 2: sched(0.7 + 0.5 * w, func():
-		for p in _alive(): for k in 1 + phase: _tele(p.center() + p.velocity * 0.45 + (Fx.rv() * randf_range(5, 12) if k else Vector3.ZERO), 5.4, 1.0, 26.0, 8))
+		for p in _alive(): for k in 1 + phase: _tele(p.center() + p.velocity * 0.45 + (Fx.rv() * randf_range(5, 12) if k else Vector3.ZERO), 5.4, 1.0, 14.0, 8))
 	return 4.6
 func _a_gulp() -> float:
 	winding = true; _tele(center(), 14.0, 2.4, 40.0)
