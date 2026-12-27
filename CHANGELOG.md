@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.3
+
+**-coin**
+- Type `-coin 500` in the chat for 500 coins, or any other number, as often as you like.
+- It is a cheat like `-immortal`: such a run never goes on the Pawaboard and sets no record. In a room only the host can do it, and everybody gets the coins.
+
 ## 0.12.2
 
 **Smoother**

@@ -135,7 +135,7 @@ func _ready() -> void:
 	Net.on("lift", func(f, a): if f == Net.host_id or f == Net.my_id: _on_lift(a))
 	Net.on("fell", func(f, a): if (f == Net.host_id and _heard or f == Net.my_id) and not adrift: fall(int(a[0]), a[1]))
 	Net.on("again", func(f, _a): if (f == Net.host_id or f == Net.my_id) and playing and player.down: player.respawn())
-	Net.on("lives", func(f, a): if (f == Net.host_id or f == Net.my_id) and not adrift and playing and not practice and world != "" and not a.is_empty(): hear_run(a[0]); save())
+	Net.on("lives", func(f, a): if (f == Net.host_id or f == Net.my_id) and not adrift and playing and not practice and world != "" and not a.is_empty(): hear_run(a[0], clampi(a[1], 0, COINS) if a.size() > 1 and a[1] is int else 0); save())
 	Net.on("back", func(f, _a):
 		if not ended or not playing or backs.has(f): return
 		if backs.is_empty(): back_t = BACK
@@ -735,17 +735,27 @@ func toggle_fly() -> void:
 	if world == "" or not Net.is_host or borrowed(): return
 	_cheat("fly")
 
-func _cheat(k: String) -> void: var r := Board.shared(); r[k] = not r[k]; r.cheat = true; r.ok = false; Net.cast_all("lives", [r])
+const COINS := 999999999      # the most that -coin gives at once
+func give_coins(n: int) -> void:
+	## -coin 500: that many coins for everybody here, each time. A cheat like -immortal, with the same price.
+	if practice or world == "" or n < 1 or not Net.is_host or borrowed(): return
+	_cheat("", n)
 
-func hear_run(r) -> void:
+func _cheat(k: String, coins := 0) -> void:
+	var r := Board.shared(); r.cheat = true; r.ok = false
+	if k != "": r[k] = not r[k]
+	Net.cast_all("lives", [r, coins])
+
+func hear_run(r, coins := 0) -> void:
 	## What the host says about the run. Things won with a cheat make it one that does not count, whoever brings them along.
 	if not Board.sane(r): return
 	var mine: bool = run.get("cheat", false); var had := unlimited(); var flew := flies(); run.merge(r, true)
 	if unlimited() or not Net.is_host and not all_down(): run.erase("over")
 	if mine and not run.cheat: run.cheat = true; run.ok = false; Net.to_host("cheat", [])
+	if coins > 0: gold += coins; toast(Loc.f("You got {0} coins", [Kit.num(coins)]), Color("ffd23f"), "coin", Loc.t("This run does not count for the Pawaboard.")); Sfx.play("coin"); changed.emit()
 	if unlimited() != had: _say_lives()
 	elif flies() != flew: _say_fly()
-	elif run.cheat and not mine: toast(Loc.t("This run no longer counts for the Pawaboard"), Color("ff8a9a"), "skull", Loc.t("Somebody here has used a cheat."))
+	elif run.cheat and not mine and coins == 0: toast(Loc.t("This run no longer counts for the Pawaboard"), Color("ff8a9a"), "skull", Loc.t("Somebody here has used a cheat."))
 
 func _say_fly() -> void:
 	if flies(): toast(Loc.t("Unlimited jumps"), Color("ffd23f"), "p_jump", Loc.t("Jump in the air as often as you like.") if practice else Loc.t("Jump in the air as often as you like. This run does not count for the Pawaboard."))
