@@ -61,7 +61,7 @@ const HEART_HP := {"heart0": 15, "heart1": 20, "heart2": 25, "heart3": 35, "hear
 const DRINK_KEYS := ["cola", "brew", "rage", "soup"]
 const KEYS := {      # id -> [default physical key, label]. Players can change them in the settings.
 	"fwd": [KEY_W, "Forward"], "left": [KEY_A, "Left"], "back": [KEY_S, "Back"], "right": [KEY_D, "Right"], "jump": [KEY_SPACE, "Jump"], "dash": [KEY_SHIFT, "Dash"], "run": [KEY_C, "Sprint on / off"],
-	"use": [KEY_F, "Use"], "build": [KEY_E, "Powers"], "map": [KEY_M, "World map"], "ping": [KEY_G, "Signal your team"], "d0": [KEY_1, "Cherry Cola"], "d1": [KEY_2, "Cold Brew"], "d2": [KEY_3, "Berserk Energy"], "d3": [KEY_4, "Stone Soup"]}
+	"use": [KEY_F, "Use"], "build": [KEY_E, "Powers"], "map": [KEY_M, "World map"], "ping": [KEY_G, "Signal your team"], "d0": [KEY_1, "Cherry Cola"], "d1": [KEY_2, "Cold Brew"], "d2": [KEY_3, "Berserk Energy"], "d3": [KEY_4, "Stone Soup"], "perk": [KEY_T, "Choose a perk"]}
 
 # profile
 var pname := "Player"
@@ -955,13 +955,21 @@ func offer(delay: float) -> void:
 	## Shows three tickets as long as you have a choice coming.
 	if owed > 0 and not practice: later(delay, _offer)
 func _offer() -> void:
-	if owed <= 0 or not playing or practice or ui.over.visible: return      # closing what is open asks again
+	if owed <= 0 or not playing or practice or ui.over.visible or not ui.over.waiting().is_empty(): return      # closing what is open asks again
 	if player.down: later(1.0, _offer); return
 	if Waves.I.fighting(): return      # when it is over you are asked again
-	var l := tickets()
+	dealt_at = 0; var l := tickets(); dealt_at = owed
 	if l.is_empty(): owed = 0
 	else: _asked = [l, Time.get_ticks_msec()]; perk_offer.emit(l)
 var _asked := [[], 0]
+var dealt_at := 0              # how many choices were waiting when these tickets were dealt. They can lie there while the next boss falls
+func _nth() -> int: return dealt_at if dealt_at in range(1, owed + 1) else owed
+func stale(l: Array) -> bool:
+	## Is there something in it that you have by now, or that fits nowhere any more?
+	return l.any(func(k):
+		var a: PackedStringArray = k.split(":")
+		if a[0] == "merge": return not Mods.can_merge(a[1], a[2])
+		return k in perks or a[0] == "core" and a[2] == "always" and a[3] in Mods.gifts(powers[int(a[1])].pot))
 func jot(what: String, a := []) -> void:
 	if practice or run.get("cheat", false): return
 	diary.append([int(stats.time), Floors.wave, what] + a); if diary.size() > DIARY: diary.pop_front()
@@ -970,11 +978,11 @@ func tickets() -> Array:
 	## Everybody has their own luck with it, or players who are equally far would be offered the same.
 	## Whoever paid for others does not get the same ones, as long as there are enough: see reroll.
 	var l := perks_left(); l.sort(); var others := l.filter(func(k): return not k in passed); if others.size() > Floors.TICKETS: l = others
-	var from := [world, Floors.n, owed, perks.size(), own.values().reduce(func(n, q): return n + q.size(), 0), powers.map(func(p): return p.pot.get("up", 0) + p.pot.get("knows", 0)), ideas, luck]
+	var from := [world, Floors.n, _nth(), perks.size(), own.values().reduce(func(n, q): return n + q.size(), 0), powers.map(func(p): return p.pot.get("up", 0) + p.pot.get("knows", 0)), ideas, luck]
 	var best := []; var least := 99
 	for i in 1 if passed.is_empty() else 4:
 		var rng := RandomNumberGenerator.new(); rng.seed = hash(from + ([rerolls, i] if rerolls > 0 else []))
-		var t := Team.deal(Floors.tickets(rng, powers, grow, l, owed in deals, inv.keys().filter(func(k): return inv[k] > 0 and fits_in(k)), perks.size()), l, rng)
+		var t := Team.deal(Floors.tickets(rng, powers, grow, l, _nth() in deals, inv.keys().filter(func(k): return inv[k] > 0 and fits_in(k)), perks.size()), l, rng)
 		var same := t.filter(func(k): return k in passed).size(); if same < least: best = t; least = same
 		if same == 0: break
 	return best
@@ -993,7 +1001,7 @@ func reroll(shown: Array) -> Array:
 
 func choose_perk(k: String) -> void:
 	jot("choice", [k, _asked[0], (Time.get_ticks_msec() - int(_asked[1])) / 1000])
-	deals.erase(owed); owed = maxi(owed - 1, 0); passed = []
+	var at := _nth(); deals = deals.filter(func(d): return d != at).map(func(d): return d - int(d > at)); owed = maxi(owed - 1, 0); dealt_at = 0; passed = []
 	if k.begins_with("merge:"): _merged(k.get_slice(":", 1), k.get_slice(":", 2)); return
 	if k.begins_with("core:"): _charged(int(k.get_slice(":", 1)), k.get_slice(":", 2) + (":" + k.get_slice(":", 3) if k.count(":") > 2 else "")); return
 	if k == "idea": ideas += 1; tut.erase("idea"); toast(Loc.t("Your Own Idea"), Color("ffd23f"), "omg", Loc.t("Open your powers, point at a module in the bag and press J.")); Sfx.play("pickup_rare", 0.0); save(); return

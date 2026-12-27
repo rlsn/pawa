@@ -2623,6 +2623,25 @@ func s_team() -> void:
 	own(["five", "project"]); Game.buff.five = 4.0; Game.recompute(); await wait(0.2); await snap(); Game.buff.five = 0.0; P.god = true; Enemies.I.clear(); Game.ui.over.perks(["cooler", "chem", "thick"]); await wait(1.4); await snap(); Game.ui.over.visible = false
 	Game.ui.open_museum(); await wait(0.5); Game.ui.museum._go("perk", "five"); await wait(0.5); await snap(); Game.ui.close_all(); Game.puppets.erase(99); Game.peer_perks.erase(99); q.queue_free()
 
+func s_fold() -> void:
+	## What a boss offers can wait: folded away it is a card on the HUD, and only the first look at it is a safe one.
+	var o: OverUi = Game.ui.over; var tap := func(k: int): for on in [true, false]: var e := InputEventKey.new(); e.physical_keycode = k as Key; e.pressed = on; Input.parse_input_event(e)
+	var burnt := func() -> bool: P.hp = 80.0; P.iframe = 0.0; P.hurt(5.0, Mods.FIRE, Vector3.ZERO, null, true, "burn"); return P.hp < 80.0
+	var key: int = Game.KEYS.perk[0]; go(0, 330); Enemies.I.clear(); Enemies.I.paused = true; P.max_hp = 100.0; Game.perks = []; Game.owed = 1; Game.gold = 500; Game._offer(); await wait(1.4)
+	check("alone the tickets open at once", o.visible and Game.ui_open); await snap(); var l: Array = o.choices.duplicate()
+	tap.call(key); await wait(0.4); check("folded away, and you play on", not o.visible and not Game.ui_open and o.waiting() == l and Game.owed == 1); await snap()
+	Game._offer(); await wait(0.2); check("they do not come back by themselves", not o.visible)
+	tap.call(key); await wait(0.6); check("the key opens the same ones", o.visible and o.choices == l); tap.call(KEY_ESCAPE); await wait(0.3); check("Esc folds them, too", not o.visible and not Game.ui_open and o.waiting() == l)
+	# as in a room, where nothing waits for you
+	Net.online = true; o.kept = []; Game._offer(); await wait(0.3); check("in a room they come folded away", not o.visible and not Game.ui_open and not o.waiting().is_empty()); check("and do not protect you like that", burnt.call())
+	Game.ui.unfold(); await wait(0.6); check("nothing hurts you at the first look, not even fire", o.shields() and not burnt.call()); await snap(); o._press(o._hit("fold")); await wait(0.3)
+	Game.ui.unfold(); await wait(0.6); check("after that they are no shield", o.visible and burnt.call() and P.can_be_hit()); await snap()
+	P.down = true; await wait(0.3); check("going down folds them", not o.visible and not Game.ui.unfold() and not o.waiting().is_empty()); P.down = false; P.hp = 100.0; Net.online = false
+	# another boss falls in the meantime, and it was THE ALGORITHM
+	Game.owed = 2; Game.deals = [2]; Game.ui.unfold(); await wait(0.6); o._choose(0); check("the choice after it keeps its own tickets", Game.owed == 1 and Game.deals == [1]); await wait(1.4); check("and is next", o.visible); o._fold()
+	var id: String = "merge:fire:dmg"; o.keep([id, "core:0:slot"]); check("what still fits stays", not Game.stale(o.waiting())); Game.perks = ["vits"]; o.keep(["vits", "crit"]); Game.ui.unfold(); await wait(0.3); check("what you have by now is dealt again", o.visible and not "vits" in o.choices)
+	await wait(0.6); o._choose(0); await wait(1.0); check("chosen, and nothing is left over", Game.owed == 0 and o.waiting().is_empty() and not o.visible and not Game.ui_open)
+
 func s_teamhost() -> void:
 	## Pairs with s_teamjoin through a running server. The host has the perks and the monsters, the guest the water.
 	DirAccess.remove_absolute(code_file()); await _perk_stage(); Enemies.I.paused = true
