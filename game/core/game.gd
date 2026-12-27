@@ -60,7 +60,8 @@ const HEART_HP := {"heart0": 15, "heart1": 20, "heart2": 25, "heart3": 35, "hear
 const DRINK_KEYS := ["cola", "brew", "rage", "soup"]
 const KEYS := {      # id -> [default physical key, label]. Players can change them in the settings.
 	"fwd": [KEY_W, "Forward"], "left": [KEY_A, "Left"], "back": [KEY_S, "Back"], "right": [KEY_D, "Right"], "jump": [KEY_SPACE, "Jump"], "dash": [KEY_SHIFT, "Dash"], "run": [KEY_C, "Sprint on / off"],
-	"use": [KEY_F, "Use"], "build": [KEY_E, "Powers"], "map": [KEY_M, "World map"], "ping": [KEY_G, "Signal your team"], "d0": [KEY_1, "Cherry Cola"], "d1": [KEY_2, "Cold Brew"], "d2": [KEY_3, "Berserk Energy"], "d3": [KEY_4, "Stone Soup"], "perk": [KEY_T, "Choose a perk"]}
+	"use": [KEY_F, "Use"], "build": [KEY_E, "Powers"], "map": [KEY_M, "World map"], "ping": [KEY_G, "Signal your team"], "photo": [KEY_P, "Save the photo"],
+	"d0": [KEY_1, "Cherry Cola"], "d1": [KEY_2, "Cold Brew"], "d2": [KEY_3, "Berserk Energy"], "d3": [KEY_4, "Stone Soup"], "perk": [KEY_T, "Choose a perk"]}
 
 # profile
 var pname := "Player"
@@ -930,6 +931,7 @@ func modules_owned() -> int:
 	return n
 
 func _boss_dead(b: Boss) -> void:
+	Photo.I.due(b)
 	if practice: banner.emit(Loc.f("{0} defeated", [b.title()]), "", Color("ffd23f")); boss = null; boss_changed.emit(); return
 	var first := not bosses_down.has(b.type)
 	var mine: bool = not my_bosses.has(b.type) and (first or b.credit.has(Net.my_id) or player.global_position.distance_to(b.global_position) < 160.0)      # each boss pays everyone one perk, once

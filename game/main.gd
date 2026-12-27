@@ -34,6 +34,7 @@ func _tour() -> void:
 	for q in [1, 0, 2]: ui.apply_quality(q); for i in 6: await get_tree().process_frame
 	for id in [Worlds.new_id(), Worlds.on_map(1, OS.get_entropy(4))]:      # the classic map, and one of the others: they are drawn with shaders of their own
 		to_title(); Game.new_game(0, id); await start("solo", ""); await get_tree().create_timer(8.0).timeout; for i in 40: await get_tree().process_frame      # some things take a while to turn up
+	Photo.I._take({"type": "hermit", "seed": 1, "at": Game.player.global_position, "ids": [], "boss": "", "sub": ""}); while Photo.I.busy: await get_tree().process_frame
 	await _tour_lake(); JavaScriptBridge.eval("window.pawaToured=true", true)
 
 func _tour_lake() -> void:

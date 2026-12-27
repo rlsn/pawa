@@ -126,12 +126,13 @@ const scenes = {
     check('each has one choice of three', a[0].length === 3 && b[0].length === 3 && a[1] === 1 && b[1] === 1, [a, b]); check('with the same behind them', same(a[3], b[3]) && same(a[2], b[2]), [a, b]);
     check('and yet each is offered other perks', !same([...a[0]].sort(), [...b[0]].sort()), [a[0], b[0]]);
     const [other3, paid, next] = await A.do('reroll'), kept = await B.do('offered'); check('A pays 50 coins for three others', paid === 50 && next === 100 && other3.length === 3 && !other3.some(k => a[0].includes(k)), [a[0], other3, paid, next]); check('B keeps theirs', same(kept, b), [b, kept]);
-    const got = await A.do('choose', 0), still = await B.do('offered'); check('A takes one', same(got, [0, [other3[0]]]), got); check('which changes nothing for B', same(still, b), [b, still]);
-    const other = await B.do('choose', 1); check('who takes another', same(other, [0, [b[0][1]]]), other);
+    const plain = l => l.findIndex(k => k !== 'mystery' && k !== 'second');      // those two give more than themselves: other perks, another choice
+    const i = plain(other3), j = plain(b[0]), got = await A.do('choose', i), still = await B.do('offered'); check('A takes one', same(got, [0, [other3[i]]]), got); check('which changes nothing for B', same(still, b), [b, still]);
+    const other = await B.do('choose', j); check('who takes another', same(other, [0, [b[0][j]]]), other);
     await A.do('rich'); await B.do('rich'); await A.do('boss', 'oldgrowth'); await agree('at the next one with the same build', (a, b) => a.boss.id && a.boss.id === b.boss.id); await B.do('near_boss'); await A.do('beat');
     const [c, d] = await Promise.all([A.do('offered'), B.do('offered')]), more = l => l.filter(k => k.includes(':') || k === 'idea').sort(); console.log('  offered', c[0].join(' '), '|', d[0].join(' '));
     check('mergers and potentials are offered to both', more(c[0]).length > 0 && more(d[0]).length > 0 && same(c[3], d[3]), [c, d]); check('and are their own as well', !same(more(c[0]), more(d[0])), [c[0], d[0]]);
-    await Promise.all([A.do('choose', 0), B.do('choose', 0)]);
+    await Promise.all([A.do('choose', plain(c[0])), B.do('choose', plain(d[0]))]);
   },
   async quitters() {
     // Still in that room. Whoever is down and quits comes back down, in the same place, until a friend helps.

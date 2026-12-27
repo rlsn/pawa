@@ -35,6 +35,12 @@
 - There is a bell to ring beside it. Every town has its own note.
 - You can sit down on benches, two at a time, also on those in the city. Walk, jump or shoot to get up. Stay long enough and you fall asleep.
 
+**Say cheese**
+- Two seconds after a boss falls there is a team photo: everybody who was there in a row, each in a pose of their own, with the boss out cold behind you. Whoever is still down lies in front.
+- Nobody has to stand still for it. You keep your controls, and the photo slides in small above your powers and leaves by itself after 9 seconds.
+- P saves it as a picture, in your downloads. You can change the key in the settings.
+- The last 24 photos are under "Team photos" in the menu until you close the page.
+
 ## 0.12.18
 
 - The crosshair opens after a cast by the spread and the recoil of what you cast. A laser barely moves it, Buckshot or Fifth Coffee throw it wide.

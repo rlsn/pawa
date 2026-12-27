@@ -2185,7 +2185,7 @@ func s_maps() -> void:
 		var c := Vector3(a.p.x, 200.0, a.p.y); check("  and there is ground to stand on", absf(World.I.ground_ray(c, 0.0, 250.0) - World.I.height(a.p.x, a.p.y)) < 3.5); await snap()
 	Game.ui.open_map(false); await wait(0.8); await snap(); Game.ui.close_all(); check("the first boss to go for is still the first", Game.next_boss().boss == "hoa")
 	var g: Vector3 = Geo.REALMS[2].gate; go(g.x, g.z + 30.0); P.yaw = 0.0; P.pitch = 0.05; await wait(1.2); check("the old mine stands in The Crunch", range(8).all(func(k): return World.I.biome(g.x + cos(k * TAU / 8) * 20.0, g.z + sin(k * TAU / 8) * 20.0) == Geo.B.LAVA) and P.is_on_floor()); await snap(); P.global_position = g + Vector3(0, 3, 0); P.velocity = Vector3.ZERO
-	var fell := await _until(func(): return P.is_on_floor() and Geo.where(P.global_position) == 2, 9.0); check("  you fall in and land in the cave (%s, pit at %s)" % [P.global_position.snapped(Vector3.ONE), g.snapped(Vector3.ONE)], fell); var l := Realms.lift(); P.global_position = Vector3(l.x, P.global_position.y + 0.3, l.y); check("  and come back up", await _until(func(): return P.is_on_floor() and P.global_position.y > g.y - 4.0 and Geo.pit(P.global_position.x, P.global_position.z) > Geo.PIT, 12.0)); P.global_position = Realms.entry(1) + Vector3.UP; P.velocity = Vector3.ZERO; await wait(1.0); await _until(func(): return P.is_on_floor(), 4.0); check("  the first island is up there (%s)" % P.global_position, P.is_on_floor()); P.global_position = Realms.entry(3); await wait(0.6); check("  and the sea is where it should be", P.dive); go(0, 330)
+	var fell := await _until(func(): return P.is_on_floor() and Geo.where(P.global_position) == 2, 9.0); check("  you fall in and land in the cave (%s, pit at %s)" % [P.global_position.snapped(Vector3.ONE), g.snapped(Vector3.ONE)], fell); var l := Realms.lift(); P.global_position = Vector3(l.x, P.global_position.y + 0.3, l.y); check("  and come back up", await _until(func(): return P.is_on_floor() and Geo.where(P.global_position) == 0 and Geo.pit(P.global_position.x, P.global_position.z) > Geo.PIT and P.global_position.y > World.I.ground(P.global_position.x, P.global_position.z) - 2.0, 12.0)); P.global_position = Realms.entry(1) + Vector3.UP; P.velocity = Vector3.ZERO; await wait(1.0); await _until(func(): return P.is_on_floor(), 4.0); check("  the first island is up there (%s)" % P.global_position, P.is_on_floor()); P.global_position = Realms.entry(3); await wait(0.6); check("  and the sea is where it should be", P.dive); go(0, 330)
 	var pad = Game.poi.pads.filter(func(q): return Vector2(q.p.x, q.p.z).distance_to(Vector2(Geo.town(Geo.B.SNOW).p)) < 700.0 and q.v > 45.0); print("  strong pads near the mountain: ", pad.size())
 	Game.gold = 4242; Game.stats.time = 200.0; Game.poi.opened[Game.poi.nodes.keys()[3]] = World.I.gt; Enemies.I.apply_camps([[2, 900]]); m.to_title(); await wait(0.5); check("the title stands on the same roof", m.hero.position.y > 20.0); await snap()
 	u.menu._side("saves"); await wait(0.4); await snap(); Game.new_game(0); m.start("solo", ""); check("a classic world after it", await _begun() and Geo.map == 0 and Game._stamp() == old and Game.poi.nodes.size() == n0 and Geo.ARENAS[1].boss == "hermit"); await wait(0.5); await snap()
@@ -2371,6 +2371,31 @@ func s_onesig() -> void:
 	for i in 12: await _kill("hermit", far); got += _lying("hermit").size(); Game.drops.clear()
 	check("a signature is rare (%d of 12)" % got, got < 5); Game.reset_profile(); Game.save()
 
+func _pals(n: int) -> Array:
+	## Friends who only stand around, in a half circle ahead.
+	var out := []
+	for i in n:
+		var q := Puppet.new(); q.pid = 90 + i; q.pname = ["Mango", "Pixel", "小橘", "Noodle", "Biscuit"][i]; q.color = i * 2 + 1; q.look = Look.fix([i * 3 % 11, i * 5 % 12, (i * 4 + 1) % 14, i * 3 % 10, i * 7 % 10, i % 6, i * 5 % 12, i, i % 8]); get_parent().add_child(q); Game.puppets[q.pid] = q
+		q.position = P.global_position + Vector3.FORWARD.rotated(Vector3.UP, (i - (n - 1) * 0.5) * 0.5) * 7.0; q.position.y = World.I.height(q.position.x, q.position.z) + 0.05; q.tp = q.position; q.got = true; q.visible = true; q.age = -1e4; out.append(q)
+	return out
+
+func s_photo() -> void:
+	## After a boss there is a picture of everybody, and taking it stops nobody.
+	var I := Photo.I; var a: AlbumUi = Game.ui.album; Enemies.I.paused = true; Enemies.I.clear(); go(0, 330); P.god = true; Game.stats.time = 900.0; await wait(0.4)
+	await tap(Game.KEYS.photo[0]); check("no photo, nothing to open", not Game.ui_open and I.all.is_empty())
+	var l := _pals(3); l[1].down = true; l[2].position += Vector3(400, 0, 0); l[2].tp = l[2].position; await _kill("hermit", 24.0); var was := P.global_position; P.bot = {Game.KEYS.back[0]: true}; var free := true; var n := 0
+	while I.t < 0.0 and n < 80: await wait(0.05); n += 1; free = free and P.has_control() and not Game.ui_open
+	check("a photo after %.1f s, and everybody kept their controls (%.0f m)" % [n * 0.05 + 0.5, P.global_position.distance_to(was)], I.all.size() == 1 and free and P.global_position.distance_to(was) > 5.0); P.bot = {"x": false}
+	check("on it: whoever was there, not who is far away %s" % [I.all[0].who], I.all[0].who.size() == 3 and "Mango" in I.all[0].who and "Pixel" in I.all[0].who); check("the real ones are back in the picture", l[0].find_children("*", "VisualInstance3D", true, false).all(func(v): return v.layers != Photo.HIDDEN))
+	await wait(1.6); check("the print is at the edge and the game goes on", I.showing() and not Game.ui_open and not get_tree().paused); await snap(); seen("it is a real picture", I.all[0].jpg.size() > 50000)
+	P.down = true; await wait(0.1); check("whoever is down sees no print", not I.visible); P.down = false; Game.ui.open_build(); var t := I.t; await wait(0.5); check("it waits behind an open page", not I.visible and I.t == t); Game.ui.close_all(); await wait(0.2); check("and is there again", I.visible)
+	await wait(Photo.STAYS); check("it leaves by itself", not I.visible and I.t < 0.0)
+	await _kill("oldgrowth", 30.0); await wait(3.2); check("the next boss, the next photo", I.all.size() == 2 and I.showing())
+	await wait(Photo.STAYS); await tap(Game.KEYS.photo[0]); await wait(0.6); check("without a print the key opens all of them", a.visible and Game.ui_open and a.at == 1); await snap()
+	await tap(KEY_A); check("one back", a.at == 0); await tap(KEY_ESCAPE); await wait(0.3); check("Esc goes back to the game", not a.visible and not Game.ui_open)
+	Game.ui.open_pause(true); await wait(0.3); check("the pause menu has them", Game.ui.menu.stops().any(func(q): return q[0] == "album")); await snap(); Game.ui.open_album(); await wait(0.2); Game.ui.close_album(); await wait(0.2); check("and gets you back", Game.ui.menu.visible and Game.ui_open and not a.visible); Game.ui.close_all()
+	for q in l: Game.puppets.erase(q.pid); q.queue_free()
+
 func s_bosshost() -> void:
 	## Pairs with s_bossjoin.
 	Loot.sig_chance = 1.0
@@ -2379,6 +2404,7 @@ func s_bosshost() -> void:
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty()))
 	check("the friend takes the signature", await _until(func(): return _lying("hermit").is_empty()) and Game.sigs.has(BossDB.B.hermit.sig)); await wait(0.5); await _kill("hermit", 60.0); check("again: nothing new for the host, no second signature", Game.owed == 1 and _lying("hermit").is_empty())
 	await _kill("oldgrowth", 60.0); check("another boss: another perk, one signature", Game.owed == 2 and _lying("oldgrowth").size() == 1)
+	check("and both of us are on the photo", await _until(func(): return not Photo.I.all.is_empty() and Photo.I.all[-1].who.size() == 2))
 	check("the friend leaves", await _until(func(): return Game.puppets.is_empty()))
 
 func s_bossjoin() -> void:
@@ -2388,7 +2414,7 @@ func s_bossjoin() -> void:
 	for i in 12:      # it tumbles a little when you join
 		if not _lying("hermit").is_empty(): P.global_position = _lying("hermit")[0].p + Vector3.UP * 0.2; await wait(0.4)
 	check("picks it up", await _until(func(): return Game.inv.get(sig, 0) == 1) and Game.sigs.has(sig)); go(0, 330)
-	check("their own first kill of that boss pays a perk", await _until(func(): return Game.owed == 1)); check("and the second boss another", await _until(func(): return Game.owed == 2)); await wait(0.3); check("both see one signature", _lying("oldgrowth").size() == 1 and _lying("hermit").is_empty()); get_parent().to_title(); await wait(0.5)
+	check("their own first kill of that boss pays a perk", await _until(func(): return Game.owed == 1)); check("and the second boss another", await _until(func(): return Game.owed == 2)); await wait(0.3); check("both see one signature", _lying("oldgrowth").size() == 1 and _lying("hermit").is_empty()); check("and both are on the photo", await _until(func(): return not Photo.I.all.is_empty() and Photo.I.all[-1].who.size() == 2)); get_parent().to_title(); await wait(0.5)
 
 func s_lifthost() -> void:
 	## Pairs with s_liftjoin: a finished run in company, and then the lift takes both.
@@ -2719,10 +2745,10 @@ func s_fold() -> void:
 	# as in a room, where nothing waits for you
 	Net.online = true; Game.ui.unfold(); await wait(0.6); check("in a room they are no shield", o.visible and burnt.call() and P.can_be_hit()); await snap()
 	P.down = true; await wait(0.3); check("going down puts them away", not o.visible and not b.visible and not Game.ui.unfold() and not o.waiting().is_empty()); P.down = false; P.hp = 100.0; Net.online = false
-	# another boss falls in the meantime, and it was THE ALGORITHM
-	Game.owed = 2; Game.deals = [2]; Game.ui.unfold(); await wait(0.6); o._choose(0); check("the choice after it keeps its own tickets", Game.owed == 1 and Game.deals == [1]); await wait(1.2); check("and waits its turn", not o.visible and not Game.ui_open)
+	# another boss falls in the meantime, and it was THE ALGORITHM. What is taken is named, because Second Opinion would leave one more to choose
+	Game.owed = 2; Game.deals = [2]; Game.ui.unfold(); await wait(0.6); o.choices[0] = "crit"; o._choose(0); check("the choice after it keeps its own tickets", Game.owed == 1 and Game.deals == [1]); await wait(1.2); check("and waits its turn", not o.visible and not Game.ui_open)
 	var id: String = "merge:fire:dmg"; o.keep([id, "core:0:slot"]); check("what still fits stays", not Game.stale(o.waiting())); Game.perks = ["vits"]; o.keep(["vits", "crit"]); Game.ui.unfold(); await wait(0.3); check("what you have by now is dealt again", o.visible and not "vits" in o.choices)
-	await wait(0.6); o._choose(0); await wait(1.0); check("chosen, and nothing is left over", Game.owed == 0 and o.waiting().is_empty() and not o.visible and not Game.ui_open)
+	await wait(0.6); o.choices[0] = "thick"; o._choose(0); await wait(1.0); check("chosen, and nothing is left over", Game.owed == 0 and o.waiting().is_empty() and not o.visible and not Game.ui_open)
 
 func s_teamhost() -> void:
 	## Pairs with s_teamjoin through a running server. The host has the perks and the monsters, the guest the water.
