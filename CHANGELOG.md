@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.15
+
+**Fixes**
+- The Pawaboard shows everybody who played in a room again, with their builds. Since the Loyalty Card changed in 0.12.7 it only had one of you.
+- Three attacks hit about twice as hard since 0.12.8 as they were meant to: the signatures of TERMS OF SERVICE, the ink of DEEPFAKE, and the powers THE ALGORITHM brings along. They are back to about what they were.
+
 ## 0.12.14
 
 **Choose your perks when you like**

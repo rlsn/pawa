@@ -944,7 +944,7 @@ func s_answers() -> void:
 
 func s_tricks() -> void:
 	## What monsters learn with the level, one trick after the other: each one happens, none fills the air, and nobody knows any at home.
-	Enemies.I.paused = true; Game.hearts = 8; Game.recompute(); go(-40, 330, 1.0); var at := P.global_position; var C := Combat.I; P.god = true; await wait(0.3)
+	Enemies.I.paused = true; _body(9.5); go(-40, 330, 1.0); var at := P.global_position; var C := Combat.I; P.god = true; await wait(0.3)
 	var know := func(ty: String, lv: float, el := -1) -> Array: var e: Enemy = Enemies.I.spawn(ty, at + Vector3(0, 1, -14), lv, el); var l := e.tricks.duplicate(); Enemies.I._remove(e); return l
 	check("nobody at home knows a trick", EnemyDB.E.keys().all(func(k): return know.call(k, 2.0).is_empty()))
 	var kinds := {}; var few := []
@@ -989,6 +989,9 @@ func s_packs() -> void:
 	_haste(1); var most: float = got["deep ones, deep"]; check("what they build makes them more dangerous", most > got["deep ones, deep, born that way"])
 	check("an easy kind that lives deep keeps up (%.1f and %.1f)" % [got["easy ones, deep"], most], got["easy ones, deep"] > most * 0.5); Enemies.I.clear(); C.clear()
 
+func _body(lv: float, bought := -1.0) -> void:
+	## As much HP as somebody who belongs at that level: the hearts they found or bought, and one from every boss before it. What hits them counts on those, see Floors.vigor.
+	Game.hearts = (int(lv * 0.8) if bought < 0.0 else bought) + Floors.felled(lv); Game.recompute()
 func s_acts0() -> void: await _acts(0)
 func s_acts1() -> void: await _acts(1)
 func s_acts2() -> void: await _acts(2)
@@ -999,12 +1002,12 @@ func s_acts6() -> void: await _acts(6)
 func _acts(part: int) -> void:
 	## Every attack of two bosses, as deep as it gets, against somebody who stands still and somebody who runs in circles. PAWA_EDGE=0: as at home.
 	## The Gridlock marks where it breaks the surface half a second ahead, see s_answers.
-	Enemies.I.paused = true; Game.hearts = 8; Game.recompute(); var C := Combat.I; var empty := []; var full := []; var hard := []; var early := []; var own := {}; var ids := Boss.ACTS.keys().slice(part * 2, part * 2 + 2); var deep := float(OS.get_environment("PAWA_EDGE")) if OS.has_environment("PAWA_EDGE") else 1.0
+	Enemies.I.paused = true; var C := Combat.I; var empty := []; var full := []; var hard := []; var early := []; var own := {}; var ids := Boss.ACTS.keys().slice(part * 2, part * 2 + 2); var deep := float(OS.get_environment("PAWA_EDGE")) if OS.has_environment("PAWA_EDGE") else 1.0
 	for id in Boss.ACTS: for a in Boss.ACTS[id]: own.get_or_add(a, {})[id] = true
 	check("no two bosses share an attack", own.values().all(func(d): return d.size() == 1))
 	check("and all of them are there", Boss.ACTS.values().all(func(l): return l.all(func(a): return has_boss_act(a))) and Boss.OVER.values().all(func(l): return l.all(func(a): return has_boss_act(a))) and Boss.SHARED.values().all(func(l): return l.all(func(a): return has_boss_act(a))))
 	for id in ids:
-		_haste(1); Enemies.I.clear(); C.clear(); var c: Vector3; var r := -1
+		_haste(1); Enemies.I.clear(); C.clear(); _body(float(Geo.boss_level(id)), 8.0); var c: Vector3; var r := -1
 		for i in 3: if Geo.HIDDEN[i].boss == id: r = i + 1
 		if r > 0: _realm(r, Vector3(Geo.HIDDEN[r - 1].at.x, 6.0 if r == 3 else 0.0, Geo.HIDDEN[r - 1].at.y + 20)); c = World.I.stand(Geo.hidden(r)); Weather.I.change(Geo.HIDDEN[r - 1].b, "clear", 900.0)
 		else: var ar: Dictionary = Geo.arena(id); go(ar.p.x, ar.p.y + 18.0, 1.0); c = Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y); Weather.I.change(ar.b, "clear", 900.0)
@@ -1052,7 +1055,7 @@ func _volleys(part: int) -> void:
 		_haste(1); Enemies.I.clear(); C.clear(); var ar: Dictionary = Geo.arena(id); go(ar.p.x, ar.p.y + 18.0, 1.0); Weather.I.change(ar.b, "clear", 900.0); var c := Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y); await wait(0.2)
 		var b: Boss = Enemies.I.spawn("boss:" + id, c, 0.0); await wait(2.4); var at := P.global_position; var shots := []; _haste(6)
 		for lv: float in [0.0, 10.0]:
-			Game.hearts = lv; Game.recompute(); var lost := 0.0; var most := 0; var fired := 0; var secs := 0.0; var before := 0
+			_body(lv); var lost := 0.0; var most := 0; var fired := 0; var secs := 0.0; var before := 0
 			for turn in 2:
 				var rng := RandomNumberGenerator.new(); rng.seed = turn * 31 + 7; b.deck = BossDB.roll(rng, id, lv); b.edge = Tricks.press(lv); b.dm = Floors.blow(lv)
 				for k in 3:
@@ -1175,11 +1178,14 @@ func s_crowd() -> void:
 		var x := C.nearest(a, 20.0, 0, {}); wrong += int((x == null) != (best == null) or x != null and absf(x.center().distance_to(a) - x.rad - bd) > 0.01)
 	check("shots find everybody they could touch (%d of %d missed)" % [lost, seen], lost == 0 and seen > 500); check("and in the same order (%d wrong)" % wrong, wrong == 0)
 	var p := Combat.Proj.new(); p.d = Mods.get_mod("spark"); p.c = Player.ctx([0, [], P.center(), Vector3.UP, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P); p.dmg = 10.0; p.chain = 500; C.projs.clear(); C.hits = []; C._late.clear(); C._linked = 0
-	var first: Enemy = L.filter(func(e): return not e.is_dummy())[0]; var way := {}; var from := first.center(); var last: Node3D = first; way[last.eid] = true      # the plain way to walk down a chain
-	while last != null:
-		last = null; var bd := 13.0
-		for e in L: var d: float = e.center().distance_to(from) - e.rad; if not e.dead and not way.has(e.eid) and d < bd: bd = d; last = e
-		if last != null: way[last.eid] = true; from = last.center()
+	var first: Enemy; var way := {}
+	for one in L.filter(func(e): return not e.is_dummy()):      # the plain way to walk down a chain, from wherever it gets farthest: some starts are dead ends
+		var to := {one.eid: true}; var from: Vector3 = one.center(); var last: Node3D = one
+		while last != null:
+			last = null; var bd := 13.0
+			for e in L: var d: float = e.center().distance_to(from) - e.rad; if not e.dead and not to.has(e.eid) and d < bd: bd = d; last = e
+			if last != null: to[last.eid] = true; from = last.center()
+		if to.size() > way.size(): way = to; first = one
 	var n := 20; for i in n: C._strike(p, first, Vector3.FORWARD, first.center())
 	var now := C.hits.size(); check("a chain storm is spread out (%d hits at once)" % now, now == C.LINKS + n); while not C._late.is_empty(): C._catch_up()
 	var got := {}; for h in C.hits: got[h[0]] = got.get(h[0], 0) + 1
@@ -1608,7 +1614,7 @@ func s_victory() -> void:
 	Game.bosses_down = {}; for q in Geo.ARENAS: if not q.boss in ["hermit", "algorithm"]: Game.bosses_down[q.boss] = true
 	P.global_position = Game.poi.nodes[id].d.p + Vector3(0, 0.5, 3); await wait(0.3); Game.poi.use(); await wait(0.3); check("finale locked with one to go", Game.boss == null)
 	Game.bosses_down["hermit"] = true; await wait(0.2); Game.poi.use(); await wait(0.5); check("finale opens when all others are down", Game.boss != null)
-	P.bot = {"x": 1}; go(Geo.CITY.x, Geo.CITY.y, 1.0); await fight(6.0, [5.0], false); Game.boss.take(1e8, 0, Vector3.ZERO, 1); await wait(4.2); check("perk screen", Game.ui.over.visible); check("solo world pauses in menus", get_tree().paused); await snap()
+	P.bot = {"x": 1}; go(Geo.CITY.x, Geo.CITY.y, 1.0); await fight(6.0, [5.0], false); Game.boss.take(1e8, 0, Vector3.ZERO, 1); await wait(4.2); check("the perk waits, nothing opens by itself", Game.owed == 1 and not Game.ui.over.visible); Game.ui.unfold(); await wait(0.6); check("perk screen", Game.ui.over.visible); check("solo world pauses in menus", get_tree().paused); await snap()
 	Game.add_perk("vamp"); Game.ui._done(); await wait(4.0); check("victory screen", Game.won and Game.ui.over.visible); await snap(); Game.ui._done(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; await wait(0.3); check("world resumes", not get_tree().paused)
 
 func s_weather() -> void:
@@ -2088,7 +2094,7 @@ func _fires(id: String) -> bool:
 
 func _rich() -> void:
 	Game.reset_profile(); Game.gold = 500; Game.hearts = 3; Game.inv = {"nuke": 4}; Game.my_bosses = {"hermit": true}; Game.stats.time = 900.0; Game.powers[0].set_slots(["omega", "nuke"]); Game.color = 5
-func _poor() -> bool: return Game.gold < 40 and Game.hearts == 0 and Game.inv.is_empty() and Game.my_bosses.is_empty() and Game.powers[0].pot.name == "Latent Spark" and not "nuke" in Game.powers[0].slots
+func _poor(bosses := 0) -> bool: return Game.gold < 40 and Game.hearts == bosses and Game.inv.is_empty() and Game.my_bosses.is_empty() and Game.powers[0].pot.name == "Latent Spark" and not "nuke" in Game.powers[0].slots
 func _is_rich() -> bool: return Game.gold >= 500 and Game.hearts == 3 and Game.inv == {"nuke": 4.0} or Game.inv == {"nuke": 4} and Game.my_bosses.has("hermit") and Game.powers[0].slots[0] == "omega"
 
 func s_fps() -> void:
@@ -2109,8 +2115,9 @@ func s_maps() -> void:
 	check("it is another one", sd > 0 and Worlds.map_of(id) == sd and mark != old and Geo.ARENAS.map(func(a): return a.boss).slice(1, 10) != ["hermit", "oldgrowth", "headhunter", "gridlock", "innerpeace", "meltdown", "abszero", "burnrate", "bluescreen"]); print("  map ", sd, " ", Geo.ARENAS.map(func(a): return a.boss))
 	check("you stand in the first town, by the dummies", P.is_on_floor() and P.global_position.distance_to(Vector3(0, P.global_position.y, 470)) < 5.0 and Enemies.I.units.size() == dummies and World.I.biome(P.global_position.x, P.global_position.z, P.global_position.y) == Geo.B.PLAINS); await wait(1.0); await snap()
 	check("every camp, station and beacon is on dry land", Game.poi.nodes.values().all(func(q): return not q.d.t in ["station", "beacon"] or Geo.where(q.d.p) > 0 or q.d.p.y > 0.6) and Enemies.I.camps.size() > 60)
-	for l in [1, 4, 8]:      # its bosses are where the map says, as strong as their level asks for
-		var a: Dictionary = Geo.ARENAS[l]; go(a.p.x, a.p.y + 20.0); P.yaw = 0.0; await wait(0.8); check("level %d: %s in %s" % [l + 1, Geo.BOSS_NAME[a.boss], Geo.BIOME_NAME[a.b]], World.I.biome(a.p.x, a.p.y) == a.b and Geo.LEVEL[a.b] == l and absf(World.I.height(a.p.x, a.p.y) - a.h) < 1.5 and is_equal_approx(Boss.health(a.boss), Boss.INFO[a.boss].hp * 1.33 * Enemy.ramp(l)))
+	var home := {1: "hermit", 4: "gridlock", 8: "burnrate"}      # who lives at that level on the classic map
+	for l in [1, 4, 8]:      # its bosses are where the map says, as strong as their level asks for, whoever they are
+		var a: Dictionary = Geo.ARENAS[l]; go(a.p.x, a.p.y + 20.0); P.yaw = 0.0; await wait(0.8); check("level %d: %s in %s" % [l + 1, Geo.BOSS_NAME[a.boss], Geo.BIOME_NAME[a.b]], World.I.biome(a.p.x, a.p.y) == a.b and Geo.LEVEL[a.b] == l and absf(World.I.height(a.p.x, a.p.y) - a.h) < 1.5 and is_equal_approx(Boss.health(a.boss), Boss.INFO[home[l]].hp * 1.33 * Enemy.ramp(l)))
 		var c := Vector3(a.p.x, 200.0, a.p.y); check("  and there is ground to stand on", absf(World.I.ground_ray(c, 0.0, 250.0) - World.I.height(a.p.x, a.p.y)) < 3.5); await snap()
 	Game.ui.open_map(false); await wait(0.8); await snap(); Game.ui.close_all(); check("the first boss to go for is still the first", Game.next_boss().boss == "hoa")
 	var g: Vector3 = Geo.REALMS[2].gate; go(g.x, g.z + 30.0); P.yaw = 0.0; P.pitch = 0.05; await wait(1.2); check("the old mine stands in The Crunch", range(8).all(func(k): return World.I.biome(g.x + cos(k * TAU / 8) * 20.0, g.z + sin(k * TAU / 8) * 20.0) == Geo.B.LAVA) and P.is_on_floor()); await snap(); P.global_position = g + Vector3(0, 3, 0); P.velocity = Vector3.ZERO
@@ -2120,8 +2127,9 @@ func s_maps() -> void:
 	u.menu._side("saves"); await wait(0.4); await snap(); Game.new_game(0); m.start("solo", ""); check("a classic world after it", await _begun() and Geo.map == 0 and Game._stamp() == old and Game.poi.nodes.size() == n0 and Geo.ARENAS[1].boss == "hermit"); await wait(0.5); await snap()
 	m.to_title(); await wait(0.4); Game.open_world(id); m.start("solo", ""); check("the save goes on where it was", await _begun() and Geo.map == sd and Game._stamp() == mark and Game.gold >= 4242); check("  with its camps and chests", Enemies.I.camp_sync().size() == 1 and Game.poi.opened.size() == 1)
 	m.to_title(); await wait(0.4)
+	var deaf := TCPServer.new(); deaf.listen(8090, "127.0.0.1")      # somebody is there but never answers. With nobody there some systems refuse before we have looked
 	u.menu._side("host"); L.fresh_map = true; L._open_room(); var called := await _until(func(): return Net.connecting, 40.0); var map: int = Geo.map; check("a room on a random map: loading until we are in", called and u.loading.visible and not m._busy); L._open_room(); check("  asking twice changes nothing", Net.connecting and u.loading.visible and not m._busy)
-	check("  no server: back at the title, which says so", await _until(func(): return not Net.connecting, 15.0) and Geo.map == map and u.in_title() and not u.loading.visible and u.menu.status_bad and not Game.playing)
+	deaf.stop(); check("  no server: back at the title, which says so", await _until(func(): return not Net.connecting, 15.0) and Geo.map == map and u.in_title() and not u.loading.visible and u.menu.status_bad and not Game.playing)
 
 func s_changes() -> void:
 	## The changelog behind its button, and the language that goes round, on the title and in the settings.
@@ -2275,7 +2283,7 @@ func s_worldhost() -> void:
 func s_worldjoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.3); var m := get_parent(); var u: Ui = m.ui; var L := u.menu.lobby; u.go("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
-	P = Game.player; P.god = true; P.bot = {"x": false}; await wait(0.8); var id := Game.world; check("the friend starts fresh in it", id == Net.world and _poor() and Game.asc == 4 and Game.bosses_down.size() == 2); Game.stats.time = 90.0; Game.gold = 55; Game.add_mod("laser", 1, true); await wait(0.3); m.to_title(); await wait(0.6)
+	P = Game.player; P.god = true; P.bot = {"x": false}; await wait(0.8); var id := Game.world; check("the friend starts fresh in it", id == Net.world and _poor(2) and Game.asc == 4 and Game.bosses_down.size() == 2); Game.stats.time = 90.0; Game.gold = 55; Game.add_mod("laser", 1, true); await wait(0.3); m.to_title(); await wait(0.6)
 	check("saved here too", Game.worlds.saves().size() == 1 and Game.worlds.saves()[0].name == "Our world"); u.menu._side("saves"); await wait(0.4); await snap(); u.menu._press(u.menu._hit("sv00")); await wait(0.6); P = Game.player; P.god = true; Enemies.I.paused = true; check("goes on alone", Game.playing and not Net.online and Game.gold == 55 and Game.asc == 4 and Game.bosses_down.size() == 2)
 	Game.bosses_down["oldgrowth"] = true; m.to_title(); await wait(0.4); u.menu._side("saves"); await wait(0.2); u.menu._press(u.menu._hit("sv01")); await wait(0.2); check("the room keeps its name", L.room_in.text == "Our world"); L._open_room(); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; check("the friend can open it as well", Net.is_host and Game.inv.has("laser") and Net.world == id); var f := FileAccess.open(code_file() + "2", FileAccess.WRITE); f.store_string(Net.room); f.close()
@@ -2589,7 +2597,7 @@ func s_team() -> void:
 	Game.owed = 1; Game.perks = []; check("alone nobody is offered a perk that takes two", rolls.call().max() == 0 and Game.perks_left().all(func(k): return not k in Game.TEAM_PERKS))
 	var q := Puppet.new(); q.pid = 99; q.pname = "Pal"; q.color = 3; get_parent().add_child(q); Game.puppets[99] = q; q.visible = true; q.got = true
 	var put := func(o: Vector3): q.position = g + o; q.position.y = World.I.height(q.position.x, q.position.z); q.tp = q.position; q.age = 0.0
-	var r: Array = rolls.call(); check("with somebody else, one of the choices is one of them %s" % [r], r.max() <= 2 and r.count(0) <= 6); Game.peer_perks[99] = ["project"]; check("but none that already works for everybody", not "project" in Game.perks_left() and "five" in Game.perks_left()); Game.owed = 0; put.call(Vector3(-6, 0, 0))
+	var r: Array = rolls.call(); check("with somebody else, one of the choices is one of them %s" % [r], r.count(1) >= 10 and r.count(3) <= 2 and r.count(0) <= 6); Game.peer_perks[99] = ["project"]; check("but none that already works for everybody", not "project" in Game.perks_left() and "five" in Game.perks_left()); Game.owed = 0; put.call(Vector3(-6, 0, 0))
 	var theirs := func(e: Enemy, el: int, n := 5.0): Combat.I.raw_damage(e, n, el, Vector3.ZERO, e.center(), Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, 1, 1.0, 1.0, 1.0, 0.0, 0.0], false, q)); Net.to_host("ehit", [[[e.eid, n, el, Vector3.ZERO, 0]]])
 	var mine := func(e: Enemy, el: int, n := 100.0) -> float: Combat.I.hits.clear(); Combat.I.raw_damage(e, n, el, Vector3.ZERO, e.center(), Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P)); return Combat.I.hits[0][1]
 	# Group Project

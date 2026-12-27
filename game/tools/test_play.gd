@@ -23,7 +23,7 @@ func calm() -> void:
 	for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I._remove(e)
 	Combat.I.clear(); Combat.I.hits.clear(); P.bot = {"x": 1}; P.god = false; P.max_hp = 5000.0; P.hp = 5000.0; P.iframe = 0.0; P.grace = 0.0; P.shaken = 0.0; P.burn = 0.0; P.tox = 0.0; P.velocity = Vector3.ZERO
 
-func open_ground() -> Vector3:      # level, empty grass outside town protection
+func open_ground() -> Vector3:      # level, empty grass outside town protection, and nothing in the way of what flies past the targets and comes back
 	for i in 400:
 		var a := i * 2.4; var r := 60.0 + i * 0.8; var c := Vector3(20 + cos(a) * r, 0, 330 + sin(a) * r); var h := World.I.height(c.x, c.z, c.y); var ok := h > 1.0
 		# An unprovoked monster cannot acquire the player or cross into town.
@@ -31,8 +31,9 @@ func open_ground() -> Vector3:      # level, empty grass outside town protection
 		for k in 24:
 			var x := c.x + cos(k * 0.262) * 14.0; var z := c.z + sin(k * 0.262) * 14.0
 			ok = ok and absf(World.I.height(x, z) - h) < 1.6 and not World.I.blocked(x, z) and not Enemies.I.in_town(Vector3(x, h, z))
-		if ok and Combat.I._ray(Vector3(c.x - 14, h + 1.5, c.z), Vector3(c.x + 14, h + 1.5, c.z), 1 | 8).is_empty() and Combat.I._ray(Vector3(c.x, h + 1.5, c.z - 14), Vector3(c.x, h + 1.5, c.z + 14), 1 | 8).is_empty(): return Vector3(c.x, h, c.z)
-	return Vector3(120, World.I.height(120, 330), 330)
+		var eye := Vector3(c.x, h + 1.4, c.z - 0.55); var foe := Vector3(c.x, World.I.height(c.x, c.z - Power.RANGE) + 0.95, c.z - Power.RANGE)      # a hubcap thrown at the target only turns round 37 m away
+		if ok and Combat.I._ray(Vector3(c.x - 14, h + 1.5, c.z), Vector3(c.x + 14, h + 1.5, c.z), 1 | 8).is_empty() and Combat.I._ray(Vector3(c.x, h + 1.5, c.z - 14), Vector3(c.x, h + 1.5, c.z + 14), 1 | 8).is_empty() and Combat.I._ray(eye, eye + (foe - eye).normalized() * 37.0, 1 | 8).is_empty(): return Vector3(c.x, h, c.z)
+	print("  no open ground found"); return Vector3(120, World.I.height(120, 330), 330)
 
 # ------------------------------------------------------------------ fighting
 func s_rules() -> void:
@@ -605,7 +606,7 @@ func s_charges() -> void:
 	var fast := {"mana": 9000, "regen": 9000, "delay": 0.05, "rech": 0.05}; var row := func() -> Array: return Game.powers[0].slots.filter(func(s): return s != "")
 	equip(0, ["heal#3", "spark"], fast); Game.inv = {"nuke#2": 1, "nuke": 1, "dmg": 1}; P.bot = {"fire0": true}; await wait(0.25); P.bot = {"x": 1}; var part: String = row.call()[0]; check("S1 firing takes charges (%s)" % part, Mods.left(part) < 3); await snap()
 	P.bot = {"fire0": true}; await _until(func(): return row.call()[0] == "heal#0", 5.0); await wait(0.5); P.bot = {"x": 1}; check("S1 until none are left, and then you hear of it once", row.call() == ["heal#0", "spark"] and said.filter(func(t): return t == Loc.f("{0} has no charges left", [Loc.t("Healing Circle")])).size() == 1)
-	Combat.I.clear(); await wait(0.1); P.bot = {"fire0": true}; await wait(0.3); check("S1 the rest of the row goes on without it", Combat.I.projs.size() > 0 and Combat.I.zones.is_empty()); P.bot = {"x": 1}
+	Combat.I.clear(); await wait(0.1); P.bot = {"fire0": true}; check("S1 the rest of the row goes on without it", await _until(func(): return Combat.I.projs.size() > 0, 1.0) and Combat.I.zones.is_empty()); P.bot = {"x": 1}
 	equip(0, ["heal#0"], fast); P.bot = {"fire0": true}; await wait(0.2); check("S1 a power with nothing left says why", P.trouble[0].k == "spent"); await snap(); P.bot = {"x": 1}
 	# everything about it stays with the very one it belongs to
 	equip(0, ["heal#4", "sigma", "spark"], fast); check("S2 others see what you really have", Game.my_build()[0][0] == ["heal", "sigma", "spark"] and Game.my_build()[2][0].slots[0] == "heal#4"); check("S2 and take it as it is", Game.fair_power(Game.my_build()[2][0]).slots[0] == "heal#4")

@@ -22,7 +22,7 @@ func _ready() -> void:
 	for p in World.I.data.poi: if p.t != "blood": _make(p)      # there used to be blood banks. Their places stay in the map, because saves know all the others by number
 	_relabel(); Game.lang_changed.connect(_relabel)
 	Net.on("open", _on_open); Net.on("opened", _on_opened); Net.on("arcade", _on_arcade); Net.on("summon", _on_summon)
-	Net.on("buy", _on_buy); Net.on("sold", _on_sold); Net.on("restock", _on_restock); Net.on("stock", _on_stock); Net.on("card", _on_card); Net.on("carded", func(_f, a): if stock.has(a[0]): _shelve(a[0], a[1], a[2], 0)); Net.on("nodeal", func(_f, a): refund(a[0]))
+	Net.on("buy", _on_buy); Net.on("sold", _on_sold); Net.on("restock", _on_restock); Net.on("stock", _on_stock); Net.on("loyalty", _on_card); Net.on("carded", func(_f, a): if stock.has(a[0]): _shelve(a[0], a[1], a[2], 0)); Net.on("nodeal", func(_f, a): refund(a[0]))
 
 func _mesh(m: Mk, p: Vector3, yaw := 0.0, far := 220.0, glow := Color.WHITE) -> MeshInstance3D:
 	var n := MeshInstance3D.new(); n.mesh = m.mesh(); n.position = p; n.rotation.y = yaw; n.visibility_range_end = far
@@ -263,7 +263,7 @@ func _on_restock(from: int, a: Array) -> void:      # shop, seed of the old stoc
 func _card() -> void:
 	## Shops are stocked before anybody has a Loyalty Card. So the first goods are exchanged for its owner, unless somebody has bought some of them.
 	if Game.practice or Game.stat("luck") <= 0.0: return
-	for id in stock: if _untouched(id): Net.to_host("card", [id, stock[id].seed, Game.stat("luck")])
+	for id in stock: if _untouched(id): Net.to_host("loyalty", [id, stock[id].seed, Game.stat("luck")])
 
 func _untouched(id: int) -> bool: return stock[id].luck < 0.0 and stock[id].sold == 0
 
