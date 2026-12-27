@@ -616,11 +616,12 @@ func s_ladyhost() -> void:
 
 func s_ladyjoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	var got := []; Count.tap = func(d): got.append([d, Game._wait])
 	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": 1}; check("the terrace is there for a friend too", await _until(func(): return Terrace.I.there, 14.0) and absf(World.I.height(5, 5) - Terrace.Y) < 0.01); P.global_position = Vector3(6, 3.0, 26)
 	check("and so is she", await _until(func(): return Game.boss is Lady, 10.0)); var l := Game.boss as Lady; await wait(1.0); check("in the phase she is in, without another entrance (%d)" % l.phase, l.phase == 2 and l.intro <= 0.0 and l.cam == null); check("her sky as well", Terrace.I.act_to == 2)
 	check("her shots are here (%d)" % Barrage.I.fired, await _until(func(): return Barrage.I.count() > 60, 10.0)); check("the next phase comes at the same time", await _until(func(): return l.phase == 3, 20.0) and Terrace.I.act_to == 3); check("and her farewell", await _until(func(): return l.bow_t >= 0.0, 25.0))
-	check("beaten for everybody", await _until(func(): return Game.bosses_down.has("claude"), 20.0)); await wait(0.5)
+	check("beaten for everybody", await _until(func(): return Game.bosses_down.has("claude"), 20.0)); await wait(0.5); var pl := got.filter(func(q): return q[0].e == "play"); check("counted as one game, once the host had told us about it", pl.size() == 1 and pl[0][0].m == "join" and not pl[0][1]); check("and she counts for us too", got.any(func(q): return q[0].e == "boss" and q[0].b == "claude" and q[0].l == 12)); Count.tap = Callable()
 
 func _ladydodge(l: Lady, secs: float, still: bool) -> Array:
 	## Somebody who looks a second ahead and walks where it is emptiest. How often are they hit?
@@ -2337,15 +2338,31 @@ func s_shopjoin() -> void:
 
 func s_counts() -> void:
 	## What the anonymous counts say, and when.
-	var got := []; Count.tap = func(d): got.append(d)
+	var got := []; var took_ := []; Count.tap = func(d): got.append(d)
 	var take := func() -> Array:
 		var g := got.duplicate(); got.clear(); return g
-	P.god = true; Enemies.I.paused = true; Game.my_bosses = {}; Game.bosses_down = {}; Game._beat = 0.05; await wait(0.2); check("a minute of solo play", take.call() == [{"m": "solo", "e": "beat"}]); await wait(0.5); check("one message a minute", take.call().is_empty())
-	Game.count_play(); check("a game started, and nothing was saved before it", take.call() == [{"m": "solo", "old": false, "e": "play"}]); Game.stats.time = 754.0; var n := Game.modules_owned()
+	P.god = true; Enemies.I.paused = true; Game.my_bosses = {}; Game.bosses_down = {}; Game._beat = 0.05; await wait(0.2); check("a minute of solo play", take.call() == [{"m": "solo", "a": 0, "e": "beat"}]); await wait(0.5); check("one message a minute", take.call().is_empty())
+	Game.count_play(); check("a game started, and nothing was saved before it", take.call() == [{"m": "solo", "old": false, "a": 0, "e": "play"}]); Game.stats.time = 754.0; var n := Game.modules_owned()
 	for k in 2:
 		Enemies.I.spawn("boss:hermit", P.global_position + Vector3(0, 0, -20), 0.0); await wait(0.4); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.4)
-		var bs: Array = take.call(); check("a boss is counted once" if k else "a boss with time and modules: %s" % str(bs), bs.is_empty() if k else bs == [{"b": "hermit", "t": 12, "mods": n, "e": "boss"}])
-	go(0, 330); P.god = false; P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.2); check("going down, with the region's level", P.down and take.call() == [{"l": Pois.lvl(P.global_position), "e": "down"}])
+		var bs: Array = take.call(); check("a boss is counted once" if k else "a boss with time and modules: %s" % str(bs), bs.is_empty() if k else bs == [{"b": "hermit", "l": 1, "t": 12, "mods": n, "a": 0, "e": "boss"}])
+	go(0, 330); P.god = false; P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.2); check("going down, with the region's level", P.down and take.call() == [{"l": Pois.lvl(P.global_position), "a": 0, "e": "down"}])
+	# the last boss: the lake itself has no level
+	var again := func(): P.down = false; P.hp = P.max_hp; P.god = false; P.iframe = 0.0
+	var fall := func() -> Array: again.call(); P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.1); var g: Array = take.call(); again.call(); P.god = true; return g
+	again.call(); P.god = true; Game.asc = 4; var l: Lady = await _lady(); l.intro = 0.05; await wait(0.3); took_ = await fall.call(); check("falling to her: %s" % str(took_), took_ == [{"l": 12, "b": "claude", "a": 4, "e": "down"}])
+	Enemies.I.kill(l, P.pid); await wait(0.4); took_ = take.call(); check("beating her: %s" % str(took_), took_.size() == 1 and took_[0].b == "claude" and took_[0].l == 12 and took_[0].a == 4)
+	Game.asc = Asc.TOP; Floors.put([40, [], ""]); took_ = await fall.call(); check("the endless waves have no regions: %s" % str(took_), took_ == [{"a": 10, "e": "down"}]); Floors.clear(); Game.asc = 0
+	# after a cheat
+	var said: int = Game.diary.size(); Game.toggle_fly(); check("a cheat", Game.run.cheat); await fall.call(); Enemies.I.spawn("boss:gridlock", P.global_position + Vector3(0, 0, -20), 0.0); await wait(0.4); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.3); Game._beat = 0.01; await wait(0.1); Game.count_play()
+	Game.toggle_fly(); await fall.call(); check("nothing is counted or noted after it, not even when it is off again", got.is_empty() and Game.diary.size() == said and Game.my_bosses.has("gridlock"))
+	# a random map: the level goes with the place
+	get_parent().to_title(); await wait(0.3); Game.new_game(2, Worlds.new_id(true)); get_parent().start("solo", ""); await _begun(); took_ = take.call(); check("a new run counts again: %s" % str(took_), took_ == [{"m": "solo", "old": true, "a": 2, "e": "play"}])
+	check("map %d has other levels" % Geo.map, Geo.map > 0 and Geo.ARENAS.map(func(a): return a.boss).slice(1, 10) != ["hermit", "oldgrowth", "headhunter", "gridlock", "innerpeace", "meltdown", "abszero", "burnrate", "bluescreen"]); var off := []
+	for i in 11:
+		if Pois.lvl(Vector3(Geo.ARENAS[i].p.x, Geo.ARENAS[i].h, Geo.ARENAS[i].p.y)) != i or Geo.boss_level(Geo.ARENAS[i].boss) != i: off.append(i)
+	for i in Geo.TOWNS.size(): if Pois.lvl(Vector3(Geo.TOWNS[i].p.x, Geo.TOWNS[i].h, Geo.TOWNS[i].p.y)) != i: off.append(Geo.TOWNS[i].n)
+	check("every town and arena is on the level it is counted at %s" % str(off), off.is_empty()); var third: String = Geo.ARENAS[3].boss; go(Geo.ARENAS[3].p.x, Geo.ARENAS[3].p.y + 20.0); await wait(0.3); Enemies.I.spawn("boss:" + third, P.global_position + Vector3(0, 0, -20), 3.0); await wait(0.4); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.4); took_ = take.call(); check("%s is counted at the level it has here: %s" % [third, str(took_)], took_.size() == 1 and took_[0].b == third and took_[0].l == 3 and took_[0].a == 2); P.god = false
 	get_parent().to_title(); await wait(0.3); got.clear(); Game.enter_practice(); get_parent().start("practice", ""); await wait(0.3); P = Game.player; P.bot = {"x": 1}; Game.target("hermit"); await wait(0.4); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.3); Game.immortal = false; await wait(0.1); P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.2)
 	var pr: Array = take.call(); check("practice is a game, its bosses and falls are not: %s" % str(pr), pr.size() == 1 and pr[0].m == "practice"); Count.tap = Callable()
 

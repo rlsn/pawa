@@ -40,16 +40,25 @@ function saveStats() {
   try { fs.writeFileSync(STATS + '.new', JSON.stringify({ days })); fs.renameSync(STATS + '.new', STATS); dirty = false; } catch (e) { console.error('stats: cannot save:', e.message); }
 }
 setInterval(() => { asks.clear(); wrong.clear(); saveStats(); }, 60000).unref();
-const add = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; }, num = (x, max) => Number.isFinite(x) ? Math.min(Math.max(Math.round(x), 0), max) : 0;
+const add = (o, k, n = 1) => { o[k] = (Object.hasOwn(o, k) ? o[k] : 0) + n; }, num = (x, max) => Number.isFinite(x) ? Math.min(Math.max(Math.round(x), 0), max) : 0;
+const whole = (x, max) => Number.isInteger(x) && x >= 0 && x <= max, boss = b => typeof b === 'string' && /^[a-z]{2,16}$/.test(b), room = (o, b) => !o || Object.hasOwn(o, b) || Object.keys(o).length < 24;
 function count(m) {
-  const now = Date.now(), key = new Date(now).toISOString().slice(0, 10), d = Object.hasOwn(days, key) ? days[key] : {}, sub = k => d[k] ||= {};
+  // a: the ascension of the run, l: a level counted from 0. Pages from before they were sent leave them out
+  if (m.a !== undefined && !whole(m.a, 10) || m.l !== undefined && !whole(m.l, 20)) return false;
+  const now = Date.now(), key = new Date(now).toISOString().slice(0, 10), d = Object.hasOwn(days, key) ? days[key] : {}, sub = k => d[k] ||= {}, rung = () => m.a === undefined ? {} : sub('asc')[m.a] ||= {};
   switch (m.e) {
     case 'open': case 'fail': add(d, m.e); break;                                       // page opened; browser cannot run it
     case 'title': { add(d, 'title'); const s = num(m.ms, 6e5) / 1000, i = LOADS.findIndex(x => s < x); d.load ||= Array(LOADS.length + 1).fill(0); d.load[i < 0 ? LOADS.length : i]++; break; }
-    case 'play': if (!MODES.play.includes(m.m)) return false; add(sub('play'), m.m); if (BACK.includes(m.back)) { add(d, 'players'); add(sub('back'), m.back); } break;      // back: only with the first game of the day
-    case 'beat': if (!MODES.beat.includes(m.m)) return false; add(sub('min'), m.m); beats = beats.filter(t => now - t < 55000); beats.push(now); d.peak = Math.max(d.peak || 0, beats.length); break;      // one a minute from everyone playing
-    case 'down': if (!Number.isInteger(m.l) || m.l < 0 || m.l > 20) return false; add(sub('down'), m.l); break;
-    case 'boss': { if (!/^[a-z]{2,16}$/.test(m.b)) return false; const all = sub('boss'); if (!Object.hasOwn(all, m.b) && Object.keys(all).length >= 24) return false; const b = Object.hasOwn(all, m.b) ? all[m.b] : all[m.b] = {}; add(b, 'n'); add(b, 'min', num(m.t, 6000)); add(b, 'mods', num(m.mods, 2000)); break; }
+    case 'play': if (!MODES.play.includes(m.m)) return false; add(sub('play'), m.m); add(rung(), 'play'); if (BACK.includes(m.back)) { add(d, 'players'); add(sub('back'), m.back); } break;      // back: only with the first game of the day
+    case 'beat': if (!MODES.beat.includes(m.m)) return false; add(sub('min'), m.m); add(rung(), 'min'); beats = beats.filter(t => now - t < 55000); beats.push(now); d.peak = Math.max(d.peak || 0, beats.length); break;      // one a minute from everyone playing
+    case 'down':      // l: of the region, none in the endless waves. b: the boss they were fighting
+      if (m.l === undefined && m.a !== 10 || m.b !== undefined && !(boss(m.b) && room(d.fell, m.b))) return false;
+      add(rung(), 'down'); if (m.l !== undefined) add(sub('down'), m.l); if (m.b !== undefined) add(sub('fell'), m.b); break;
+    case 'boss': {      // by name, by level (on a random map a boss has another one) and by ascension
+      if (!boss(m.b) || !room(d.boss, m.b)) return false; const all = sub('boss'), into = [Object.hasOwn(all, m.b) ? all[m.b] : all[m.b] = {}]; if (m.l !== undefined) into.push(sub('rank')[m.l] ||= {});
+      for (const b of into) { add(b, 'n'); add(b, 'min', num(m.t, 6000)); add(b, 'mods', num(m.mods, 2000)); }
+      if (m.a !== undefined) add(rung().boss ||= {}, m.b); break;
+    }
     default: return false;
   }
   days[key] = d; return dirty = true;

@@ -891,7 +891,7 @@ func _boss_dead(b: Boss) -> void:
 	var first := not bosses_down.has(b.type)
 	var mine: bool = not my_bosses.has(b.type) and (first or b.credit.has(Net.my_id) or player.global_position.distance_to(b.global_position) < 160.0)      # each boss pays everyone one perk, once
 	if mine: my_bosses[b.type] = true; jot("boss", [b.type, int(b.bt), int(stats.deaths)])
-	if mine and not Floors.endless(): Count.say("boss", {"b": b.type, "t": int(stats.time / 60.0), "mods": modules_owned()})      # how long it took and what they had by then
+	if mine and not Floors.endless(): count("boss", {"b": b.type, "l": Geo.boss_level(b.type), "t": int(stats.time / 60.0), "mods": modules_owned()})      # how long it took and what they had by then
 	bosses_down[b.type] = true; stats.bosses += 1; Net.tell(bosses_down.keys())
 	if refill(): touch(); later(1.5, func(): toast(Loc.t("Your modules have all their charges again"), Color("8dffb0"), "refresh"))
 	banner.emit(Loc.f("{0} defeated", [b.title()]), _count_down() if Geo.arena(b.type).b < Geo.MAIN else Loc.t("She left a flower between the pages") if b.type == Geo.DAIS.boss else Loc.t("Hardly anybody knows it was there"), Color("ffd23f"))
@@ -925,7 +925,7 @@ func _offer() -> void:
 	else: _asked = [l, Time.get_ticks_msec()]; perk_offer.emit(l)
 var _asked := [[], 0]
 func jot(what: String, a := []) -> void:
-	if practice: return
+	if practice or run.get("cheat", false): return
 	diary.append([int(stats.time), Floors.wave, what] + a); if diary.size() > DIARY: diary.pop_front()
 func tickets() -> Array:
 	## What the next choice is between. In the endless waves it is the same again after a reload, as long as you carry the same.
@@ -1069,10 +1069,27 @@ func _on_world(_f: int, a: Array) -> void:
 		Net.tell(bosses_down.keys()); for id in puppets: if id != _f: _send_world(id, false)
 	changed.emit(); boss_changed.emit()
 
-var _beat := 60.0
-func count_play() -> void:
-	_beat = 60.0
-	Count.say("play", {"m": "practice" if practice else ("solo" if not Net.online else ("host" if Net.is_host else "join")), "old": not worlds.saves().is_empty()})
+var _beat := 60.0; var _begun := false
+func count(e: String, d := {}) -> void:
+	## What the anonymous counts hear about a run, with its ascension. After a cheat they hear nothing more. The practice room is no run.
+	if not practice:
+		if run.get("cheat", false): return
+		d.a = asc
+	Count.say(e, d)
+
+func count_fall(at: Vector3) -> void:
+	## The level is that of the region, whatever map it is on, and next to a boss it is the boss's: the lake has none of its own. In the endless waves places have no level.
+	var d := {}
+	if not Floors.endless():
+		d.l = Pois.lvl(at)
+		if is_instance_valid(boss) and Geo.together(at, boss.arena) and Vector2(at.x - boss.arena.x, at.z - boss.arena.z).length() < boss.arena_r + 30.0: d.l = Geo.boss_level(boss.type); d.b = boss.type
+	count("down", d)
+
+func count_play() -> void: _beat = 60.0; _begun = true; _say_play()
+func _say_play() -> void:
+	if _wait and not practice: return      # the host has yet to say what kind of run this is
+	_begun = false
+	count("play", {"m": "practice" if practice else ("solo" if not Net.online else ("host" if Net.is_host else "join")), "old": not worlds.saves().is_empty()})
 
 var _tab_t := 1.0; var _told_tab := ""
 func _tabs(dt: float) -> void:
@@ -1090,7 +1107,8 @@ func _process(dt: float) -> void:
 	if not playing or player == null: return
 	if ended: _return(dt)
 	stats.time += dt; _beat -= dt; fog.step(dt); last_stand(dt)
-	if _beat <= 0.0: _beat = 60.0; Count.say("beat", {"m": "practice" if practice else ("coop" if Net.online else "solo")})
+	if _begun: _say_play()
+	if _beat <= 0.0: _beat = 60.0; count("beat", {"m": "practice" if practice else ("coop" if Net.online else "solo")})
 	if practice: _measure(dt); player.god = immortal
 	for f in marks.keys():
 		marks[f].t -= dt
