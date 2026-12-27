@@ -35,6 +35,7 @@ def cut(src, chars, name, out, weight, flavor=None):
     if "fvar" in f: f = instancer.instantiateVariableFont(f, {"wght": weight})
     for r in f["name"].names:
         if r.nameID in (1, 3, 4, 6): r.string = name.replace(" ", "") if r.nameID == 6 else name
+    f["hhea"].ascent, f["hhea"].descent = 1000, -200      # newer releases of Noto have taller lines, which would move every text on the screen
     f.flavor = flavor
     path = os.path.join(OUT, out); f.save(path)
     print(f"{out:14} {len(f.getBestCmap()):6} characters {os.path.getsize(path) / 1024:8.0f} KB")

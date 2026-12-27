@@ -199,10 +199,12 @@ After editing the map baker: `./gd.sh --headless -s tools/bake_world.gd`. After 
 
 ## Releasing
 
-Merging a pull request into `main` is a release. GitHub Actions runs the quick tests, builds it, tags it, publishes the zip and deploys that to Cloudflare from `cloudflare/`. Nobody has to push a tag. The long playtests run beside it in the `play` workflow and hold nothing up, so look there when one turns red.
+`main` is where changes wait. Merging a pull request into it runs the tests and builds the game, but publishes nothing; the build of every run can be downloaded from its page to try it.
 
-- **Small steps** happen by themselves: after 0.5.0 comes 0.5.1, and the notes list the pull requests. The number in `game/project.godot` stays as it is. A merge that only touches tests or texts such as this one releases nothing.
-- **Big steps** are made by hand: set `config/version` in `game/project.godot` to a number above the latest release, such as `0.6.0`, and describe it under the same number in `CHANGELOG.md`.
+To release, start the `release` workflow by hand on `main`: Actions > release > Run workflow, or `gh workflow run release.yml`. That one run tests and builds `main`, tags it, publishes the zip and deploys it to Cloudflare from `cloudflare/`. It does not wait for the long playtests in the `play` workflow, so look there first.
+
+- **The number** is the top entry of `CHANGELOG.md` or `config/version` in `game/project.godot`, whichever is higher. When neither is above the latest release, the last number goes up by one: after 0.5.0 comes 0.5.1. When nothing has changed for players, the run stops.
+- **The notes** are all entries of `CHANGELOG.md` that are newer than the latest release, or a list of the pull requests when there are none.
 
 Co-op rooms run on a small Linux server prepared by `rooms/setup.sh`, which picks up new releases on its own within about ten minutes, once nobody is playing; `/health` on that server shows the version it runs. The Worker can also host rooms in Durable Objects; one line in `cloudflare/prepare.mjs` chooses. To roll back, run the `deploy` workflow with an older version.
 
