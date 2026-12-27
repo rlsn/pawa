@@ -1025,7 +1025,7 @@ func _acts(part: int) -> void:
 					await get_tree().physics_frame; t += 1.0 / 60.0; b.trick_t = 99.0; b.act_cd = 99.0; if body: b.goal = c + Vector3(0, 26, 0) + Vector3(sin(t), 0, cos(t)) * 20.0
 					for q in C.projs: if q.c.team == 1 and way == 0: var o: Vector3 = q.pos - P.center(); if o.length() < near.length(): near = o
 					most = maxi(most, C.foes); marks = maxi(marks, C.teles.size() + C.rings.size())
-					for m in C.teles: if not known.has(m): known[m] = true; if m.get("dmg", 0.0) > 0.0 and m.c.team == 1: sooner = minf(sooner, m.dur)
+					for m in C.teles: if not known.has(m): known[m] = true; if m.get("dmg", 0.0) > 0.0 and m.c.src == b: sooner = minf(sooner, m.dur)
 					if not blind and way == 0 and absf(t - minf(secs * 0.55, 2.2)) < 0.009: face(b.center()); P.pitch = -0.3; _haste(1); await snap(); _haste(6)
 					if way == 1: var ang := t * 0.62; var off := Vector3(sin(ang), 0, cos(ang)) * 13.0; pos = stand + off - Vector3(0, 0, 13.0); if r != 3: pos.y = World.I.height(pos.x, pos.z, stand.y) + 0.1
 					P.global_position = pos; P.velocity = Vector3(cos(t * 0.62), 0, -sin(t * 0.62)) * 8.0 if way == 1 else Vector3.ZERO
