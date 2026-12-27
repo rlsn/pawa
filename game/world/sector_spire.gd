@@ -477,4 +477,3 @@ func _pearl(p: Vector3, normal: Vector3, r: float, vitality: float, hero: bool) 
 			n.append((edge*cos(turn*0.73)+normal*0.87*sin(turn)).normalized())
 			marks.append(Vector2(5.72+0.58*lip,t))
 	_patch(start,sides,8,4 if hero else 0)
-

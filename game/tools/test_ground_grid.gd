@@ -36,6 +36,7 @@ func _run() -> void:
 	await physics_frame
 	await physics_frame
 	_geometry(w, grid)
+	_plant_detail(w)
 	_rays(w)
 	w.free()
 	_realms()
@@ -107,6 +108,28 @@ func _geometry(w, grid) -> void:
 	var far: ArrayMesh = w.terrain_far
 	_check(far.get_aabb().size == size and far.surface_get_array_index_len(0)*4 == mesh.surface_get_array_index_len(0),
 			"2 m distant tiles share the near tile perimeter")
+
+func _plant_detail(w) -> void:
+	# Two separate stands in the same group. Only the second can be near
+	# the camera at the right edge. Jump away and come back through the
+	# hysteresis band, where the previous mesh still matters.
+	var full := BoxMesh.new()
+	var proxy := QuadMesh.new()
+	full.set_meta("proxy", proxy)
+	full.set_meta("blend_end", 40.0)
+	var plants := []
+	for x in [2, 124]:
+		var node := MultiMeshInstance3D.new()
+		node.multimesh = MultiMesh.new()
+		node.multimesh.mesh = full
+		w.surface.add_child(node)
+		w.bind_distance(node, AABB(Vector3(x, 5, 2), Vector3.ZERO), 100.0, 1.0)
+		plants.append(node.multimesh)
+	var ok := true
+	for step in [[164, full], [172, full], [800, proxy], [900, proxy], [172, proxy], [164, full]]:
+		w.update_detail(Vector3(step[0], 5, 2))
+		ok = ok and plants[0].mesh == proxy and plants[1].mesh == step[1]
+	_check(ok, "plant groups keep individual detail thresholds across teleports")
 
 func _rays(w) -> void:
 	var space: PhysicsDirectSpaceState3D = w.get_world_3d().direct_space_state

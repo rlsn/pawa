@@ -45,6 +45,7 @@ func setup(world: WorldData) -> void:
 		var d: Dictionary = p.duplicate()
 		var r := int(d.b) - Geo.MAIN + 1
 		var u := _turn(r, d.p.x, d.p.z)
+		d.save_p = _origin(r) + Vector3(u.x, d.p.y, u.y)
 		d.p = _origin(r) + Vector3(u.x, d.p.y + _shift(r, u.x, u.y), u.y)
 		d.id = world.poi.size()
 		world.poi.append(d)

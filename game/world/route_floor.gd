@@ -55,12 +55,14 @@ static func seat(w: World, src: PackedFloat32Array, floor_grid: PackedFloat32Arr
 			var drop := _drop(src,floor_grid,post)
 			if drop>0.0:
 				_assembly(w.data,post,drop,false)
+				poi.save_p = p
 				poi.p.y -= drop
 		elif poi.t in ["pad","chest","camp","station","arcade","blood"]:
 			var drop := _drop(src,floor_grid,p)
 			if drop>0.0:
 				var ground := w.ground(p.x,p.z)
 				var old := GroundGrid.sample(src,p.x,p.z)
+				poi.save_p = p
 				poi.p.y = ground if absf(p.y-old)<1.1 else p.y-drop
 	# The Route 99 landmark has a single 14 m post and a ring of spheres.
 	var boxes := w.data.boxes

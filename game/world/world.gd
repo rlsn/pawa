@@ -73,7 +73,12 @@ func setup(progress := Callable(), made: WorldData = null) -> void:
 	data = made if made else ResourceLoader.load("res://data/world.res", "", ResourceLoader.CACHE_MODE_IGNORE)      # not from the cache: the hidden places write into it
 	realms = Realms.new(); realms.setup(data); H = realms.carve(data.heights); add_child(surface)
 	blk = data.block
-	if not made: data.poi.append_array(Extras.list(ground))
+	if not made:
+		# The classic map still carries the station's original name.
+		for pin in data.poi:
+			if pin.t == "station" and pin.n == "Pension Point":
+				pin.n = Geo.town(Geo.B.GRAVE).n
+		data.poi.append_array(Extras.list(ground))
 	if progress.is_valid(): await progress.call(0.08, "Unrolling the terrain")
 	springs.build(self)
 	refine_ground()
@@ -335,7 +340,27 @@ class LodCell:
 		detailed = close
 		batch.mesh = full if close else full.get_meta("proxy")
 
-var lod_cells: Array[LodCell] = []
+# A group needs an exact pass when the camera leaves it, so its last
+# detailed meshes can switch back. Subsequent distant passes cost one test.
+class LodGroup:
+	var cells: Array[LodCell] = []
+	var reach: AABB
+	var active := true
+
+	func add(cell: LodCell) -> void:
+		# Full quality has the longest blend. Include the 11 m hysteresis
+		# and a metre of slack for rounding at the edges of the box.
+		var box := cell.bounds.grow(cell.end + 12.0)
+		reach = box if cells.is_empty() else reach.merge(box)
+		cells.append(cell)
+
+	func update(eye: Vector3) -> void:
+		var near := reach.has_point(eye)
+		if not near and not active: return
+		active = near
+		for cell in cells: cell.update(eye)
+
+var lod_groups: Dictionary[Vector2i, LodGroup] = {}
 var lod_eye := Vector3.INF
 
 func bind_distance(node: MultiMeshInstance3D, roots: AABB, far: float, scale_max: float) -> void:
@@ -356,7 +381,10 @@ func bind_distance(node: MultiMeshInstance3D, roots: AABB, far: float, scale_max
 		cell.bounds = roots
 		cell.full = mm.mesh
 		cell.end = mm.mesh.get_meta("blend_end")
-		lod_cells.append(cell)
+		var centre := roots.get_center()
+		var key := Realms.cell(0,centre.x,centre.z)
+		if not lod_groups.has(key): lod_groups[key] = LodGroup.new()
+		lod_groups[key].add(cell)
 
 func update_detail(eye: Vector3) -> void:
 	if eye.distance_squared_to(lod_eye)<25.0: return
@@ -368,7 +396,7 @@ func update_detail(eye: Vector3) -> void:
 		var detailed := tile.mesh==terrain_fine
 		if d<TERRAIN_END+10.0 and not detailed: tile.mesh = terrain_fine
 		elif d>TERRAIN_END+23.0 and detailed: tile.mesh = terrain_far
-	for cell in lod_cells: cell.update(eye)
+	for key in lod_groups: lod_groups[key].update(eye)
 	sector.update_detail(eye)
 
 # Rendering may split one physical prop type into several species. Destruction,
@@ -1069,8 +1097,9 @@ func set_quality(shade: int, glow: bool, far: int) -> void:
 	for mat: ShaderMaterial in [prop_mat,grove_mat,brush_mat,blossom_mat,sector.mat]:
 		mat.set_shader_parameter("detail_scale",distance_scale)
 		mat.set_shader_parameter("canopy_scale",canopy_scale)
-	for cell in lod_cells:
-		cell.end = float(cell.full.get_meta("blend_end"))*canopy_scale
+	for key in lod_groups:
+		for cell in lod_groups[key].cells:
+			cell.end = float(cell.full.get_meta("blend_end"))*canopy_scale
 	lod_eye = Vector3.INF
 	update_detail(cam_pos)
 	for e in ranges:

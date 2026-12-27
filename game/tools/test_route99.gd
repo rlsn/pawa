@@ -27,6 +27,7 @@ func run() -> void:
 		w.blk = d.block
 		var buildings := d.block.duplicate()
 		var saved := d.heights.duplicate()
+		var places := d.poi.map(func(p): return [p.t,p.p])
 		w.springs.build(w)
 		var original := _trunks(w)
 		# Compare to the other regions' normal refinement, not the coarse
@@ -44,12 +45,33 @@ func run() -> void:
 		if buildings!=d.block: _fail("modified the saved building grid")
 		if saved!=d.heights: _fail("modified the saved heights")
 		_check(w,buildings,before)
+		_check_save_stamp(d,places)
 		w.surface.free()
 		w.free()
 		if shuffled>=3: break
 	if shuffled<3: _fail("not enough valid shuffled maps")
 	print("Route 99: ",shuffled," shuffled maps, ",failures," failures")
 	quit(mini(failures,1))
+
+func _check_save_stamp(d: WorldData, places: Array) -> void:
+	# Reconstruct the old save's coordinates independently of the terrain
+	# adjustments, including the rotation of the undersea map.
+	var baked: RealmData = load("res://data/realms.res")
+	for p in baked.poi:
+		var r := int(p.b)-Geo.MAIN+1
+		var at := Vector2(p.p.x,p.p.z)
+		if r==3: at = Geo.turn(at)
+		var origin: Vector2 = Geo.REALMS[r].c
+		places.append([p.t,Vector3(origin.x,Geo.REALMS[r].y,origin.y)+Vector3(at.x,p.p.y,at.y)])
+	places.append(["hatch",Geo.REALMS[2].gate])
+	var realms = load("res://world/realms.gd").new()
+	realms.setup(d)
+	var camps := d.poi.filter(func(p): return p.t=="camp")
+	var old := hash([places,d.props.keys().map(func(k): return d.props[k].keys()),camps.size()])
+	camps.append({"id":Extras.CAMPS})
+	if root.get_node("Game")._map_stamp(d,camps)!=old:
+		_fail("moving landmarks invalidated existing saves")
+	realms.free()
 
 func _valley(data: WorldData, src: PackedFloat32Array, surface: PackedFloat32Array) -> void:
 	var stripped := 0

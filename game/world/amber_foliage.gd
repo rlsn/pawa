@@ -239,4 +239,3 @@ func cluster(p: Vector3, r: float, phase: float, hue: float, far: bool) -> void:
 		var origin := p+r*(side*reach+Vector3.UP*(level*0.54))
 		var colour := tone.darkened(0.035-0.17*level+0.045*sin(a))
 		_tuft(origin,r*(0.65+0.095*sin(j*2.37+phase)),a,0.54-0.31*level,colour,5,false)
-

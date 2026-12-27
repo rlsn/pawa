@@ -27,6 +27,7 @@ float fbm(vec2 p) { return vnoise(p) * 0.55 + vnoise(p * 2.1 + 7.0) * 0.28 + vno
 // Two offset caps per cell share a flat underside. The second field samples
 // towards the sun for a soft, bright shoulder above each blue-grey base.
 vec3 cumulus(vec3 sky, vec3 d) {
+	if (d.y <= 0.023) return sky; // zero opacity below the cloud bank
 	vec2 p = d.xz * (3.95 / (d.y + 0.78)) + vec2(0.007,0.002) * gt;
 	float billow = vnoise(p * 4.4);
 	p += 0.14 * (vec2(billow, vnoise(p * 3.3 + 1.2)) - 0.5);
@@ -81,6 +82,7 @@ vec3 mineral_moon(vec3 sky, vec3 d, vec3 axis, float radius) {
 	return mix(sky,pearl*(1.0-0.65*night),disc*(0.44+0.26*lit))+limb*(0.30*edge+0.145*haze);
 }
 vec3 dust_sky(vec3 d, vec3 sky) {
+	if (d.y <= -0.016) return marine_haze;
 	float y = max(d.y,0.0);
 	float light = (1.0-night)*smoothstep(0.0,0.72,sun_dir.y);
 	vec3 horizon = mix(vec3(0.175,0.116,0.195),vec3(1.0,0.848,0.757),1.0-night);
@@ -191,12 +193,15 @@ void fragment() {
 		haze = mix(haze,vec3(0.269,0.32,0.227),0.89*bank);
 		haze += vec3(0.44,0.321,0.117)*pow(s,5.0);
 		haze = mix(haze,clear_sky,smoothstep(0.975,1.0,s));
-		vec3 layer = normalize(d*vec3(0.86,1.68,0.86)+vec3(0.045,0.086,0.021)*(edge-0.5));
-		vec3 cloud = mix(haze,cumulus(haze,layer),0.86-0.49*bank);
 		float veil = smoothstep(0.50,0.79,edge+0.22*wind)*(1.0-smoothstep(0.18,0.49,y));
-		cloud = mix(cloud,vec3(0.976,0.899,0.469),veil*0.31);
 		float visible = sulphur*(1.0-gloom);
-		c = mix(c,cloud,visible*(1.0-night)*smoothstep(-0.19,0.32,sun_dir.y));
+		float sunlight = visible*(1.0-night)*smoothstep(-0.19,0.32,sun_dir.y);
+		if (sunlight > 0.0) {
+			vec3 layer = normalize(d*vec3(0.86,1.68,0.86)+vec3(0.045,0.086,0.021)*(edge-0.5));
+			vec3 cloud = mix(haze,cumulus(haze,layer),0.86-0.49*bank);
+			cloud = mix(cloud,vec3(0.976,0.899,0.469),veil*0.31);
+			c = mix(c,cloud,sunlight);
+		}
 		// Light from the works catches the underside of the night smog.
 		vec3 dusk = mix(marine_haze,vec3(0.086,0.174,0.176),smoothstep(0.03,0.61,level));
 		dusk += vec3(0.146,0.149,0.024)*veil;

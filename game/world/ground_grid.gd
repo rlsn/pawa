@@ -8,17 +8,6 @@ const CHUNK := int(Geo.CELL/STEP)
 const BLOCKS := (Geo.N-1)*2
 const BLOCK_STRIDE := (N-1)/BLOCKS
 
-# Cubic Hermite at the midpoint. Limiting the tangents keeps level pads flat
-# and prevents overshoot on a steep bank or at the lip of a water channel.
-static func _mid(a: float, b: float, c: float, d: float) -> float:
-	var slope := c-b
-	if absf(slope)<0.0001: return (b+c)*0.5
-	var left := b-a
-	var right := d-c
-	var m0 := 2.0*left*slope/(left+slope) if left*slope>0.0 else 0.0
-	var m1 := 2.0*right*slope/(right+slope) if right*slope>0.0 else 0.0
-	return (b+c)*0.5+0.125*(m0-m1)
-
 static func refine(src: PackedFloat32Array, data: WorldData = null) -> PackedFloat32Array:
 	var mid := double_grid(src,Geo.N)
 	if data: _contours(mid,data)
@@ -29,23 +18,37 @@ static func double_grid(src: PackedFloat32Array, side: int) -> PackedFloat32Arra
 	var n := 2*side-1
 	var h := PackedFloat32Array()
 	h.resize(n*n)
-	# Interpolate along rows first, then across them, including the last row.
-	for j in side:
-		var row := j*side
-		var dst := j*2*n
-		for i in side-1:
-			var k := row+i
-			h[dst+2*i] = src[k]
-			h[dst+2*i+1] = _mid(src[maxi(k-1,row)],src[k],src[k+1],src[mini(k+2,row+side-1)])
-		h[dst+n-1] = src[row+side-1]
-	for j in side-1:
-		var row := j*2*n
-		var prev := maxi(row-2*n,0)
-		var after := mini(row+4*n,(n-1)*n)
-		for i in n:
-			var k := row+i
-			h[k+n] = _mid(h[prev+i],h[k],h[k+2*n],h[after+i])
+	# Fill even rows first. The vertical pass only writes into the gaps.
+	for row in side: _double_line(src,h,side,row,false)
+	for col in n: _double_line(h,h,side,col,true)
 	return h
+
+# Adjacent Hermite segments share a tangent. Carry it at full precision,
+# even across a nearly flat segment whose own midpoint uses the mean.
+static func _double_line(src: PackedFloat32Array, h: PackedFloat32Array, side: int, line: int, vertical: bool) -> void:
+	var n := 2*side-1
+	var start := line if vertical else line*side
+	var stride := 2*n if vertical else 1
+	var dst := line if vertical else line*2*n
+	var gap := n if vertical else 1
+	var last := start+(side-1)*stride
+	var b := src[start]
+	var c := src[mini(start+stride,last)]
+	var slope := c-b
+	var tangent := 0.0
+	for k in range(start+stride,last+1,stride):
+		var d := src[mini(k+stride,last)]
+		var right := d-c
+		# Zero tangents at extrema and endpoints prevent overshoot.
+		var next := 2.0*right*slope/(right+slope) if right*slope>0.0 else 0.0
+		if not vertical: h[dst] = b
+		h[dst+gap] = (b+c)*0.5 if absf(slope)<0.0001 else (b+c)*0.5+0.125*(tangent-next)
+		dst += 2*gap
+		b = c
+		c = d
+		slope = right
+		tangent = next
+	if not vertical: h[dst] = b
 
 # Work at the old 2 m spacing before fitting the final curves. A symmetric
 # nine-point stencil measures bends across the diagonals as well as the axes.
