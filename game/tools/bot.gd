@@ -2668,8 +2668,8 @@ func s_teamhost() -> void:
 	while Game.puppets.is_empty(): await wait(0.1)
 	var id: int = Game.puppets.keys()[0]; var q: Puppet = Game.puppets[id]; var t := 0.0; while not Game.has_perk(id, "lead") and t < 8.0: await wait(0.1); t += 0.1
 	var e := Enemies.I.spawn("thug", Vector3(0, World.I.height(0, 320), 320), 0.0, -1, [""]); e.maxhp = 90000.0; e.hp = 90000.0; t = 0.0
-	while Team.who(e, Mods.WET).is_empty() and t < 8.0: await wait(0.1); t += 0.1
-	check("the host sees who soaked it", Team.who(e, Mods.WET) == [id]); await wait(0.15); Combat.I.hits.clear(); Combat.I.raw_damage(e, 100.0, Mods.ZAP, Vector3.ZERO, e.center(), Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P)); var d: float = Combat.I.hits[0][1]; check("lightning of the host on the water of the guest: %d" % d, d > 370.0); await snap()
+	while (Team.who(e, Mods.WET).is_empty() or not e.st & Mods.WET) and t < 8.0: await wait(0.1); t += 0.1      # the water is seen at once, that it is wet comes with the word of the guest
+	check("the host sees who soaked it", Team.who(e, Mods.WET) == [id]); Combat.I.hits.clear(); Combat.I.raw_damage(e, 100.0, Mods.ZAP, Vector3.ZERO, e.center(), Player.ctx([0, [], Vector3.ZERO, Vector3.ZERO, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P)); var d: float = Combat.I.hits[0][1]; check("lightning of the host on the water of the guest: %d" % d, d > 370.0); await snap()
 	t = 0.0; while e.target != q and t < 3.0: e._retarget(); await wait(0.1); t += 0.1
 	check("monsters go for the guest, who leads", e.target == q)
 	t = 0.0; while q.hp > 60.0 and t < 6.0: await wait(0.1); t += 0.1

@@ -1324,7 +1324,7 @@ func _a_renewal() -> float:     # the same again, and again, without anybody hav
 	return t + 1.6
 func _a_dive() -> float:
 	mode_t = 3.0; goal = target.global_position + Vector3.UP * 1.5; _tele(_gnd(target.global_position), 6.0, 1.0, 26.0)
-	for k in 8 + phase * 4: sched(0.2 * k, func(): if is_instance_valid(target): var s: Vector3 = segs[k % segs.size()].global_position + Vector3.UP; _cast(["home", "s2", "card", "card"], s, _aim(target, s)))
+	for k in 8 + phase * 4: sched(0.2 * k, func(): if is_instance_valid(target): var s: Vector3 = segs[k % segs.size()].global_position + Vector3.UP; _cast(["home", "s2", "card", "card"], s, _aim(target, s), 0, 0.6))
 	return 3.4
 # --- Legacy System
 func _a_cards() -> float:

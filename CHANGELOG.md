@@ -5,6 +5,8 @@
 **Fixes**
 - The Pawaboard shows everybody who played in a room again, with their builds. Since the Loyalty Card changed in 0.12.7 it only had one of you.
 - Three attacks hit about twice as hard since 0.12.8 as they were meant to: the signatures of TERMS OF SERVICE, the ink of DEEPFAKE, and the powers THE ALGORITHM brings along. They are back to about what they were.
+- The cards TERMS OF SERVICE throws while it dives do 40% less damage.
+- In a room, Water Cooler and Group Project no longer miss a hit of a teammate that only landed on their screen, as long as you host.
 
 ## 0.12.14
 
