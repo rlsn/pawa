@@ -1,14 +1,16 @@
 class_name Drops
 extends Node3D
-## Coins and items on the ground. Coins are your own and fly to you. Items are shared: every client
+## Coins and items on the ground. Coins are your own: they are yours the moment they drop, and what flies to you is only for show.
+## Only those you lose when you go down have to be fetched. Items are shared: every client
 ## throws them the same way, and the host decides who touched one first. Things vanish after a while, except
 ## signature modules, because a world has only one of each.
 
-var coins: Array = []          # {p, v, n, t}
+var coins: Array = []          # {p, v, n, t}, n: what it still has to pay, 0 for those that are paid already
 var items: Array = []          # {p, v, it, node, t, id, wait, ask}, and left: you dropped it and have not stepped away yet
 var shared := {}               # id -> item dict
 var gone := {}                 # shared item id -> who got it. Everybody remembers, so any of us can take over as judge
 var mm: MultiMesh
+const SHOW := 150.0            # paid coins do not follow you farther than this
 
 func _ready() -> void:
 	mm = MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -23,16 +25,22 @@ func clear() -> void:
 	items.clear(); shared.clear(); coins.clear(); gone.clear(); mm.visible_instance_count = 0
 
 func add(pos: Vector3, gold: int, its: Array, base := -1, thrown := false) -> void:
-	var n := clampi(int(sqrt(gold) * 1.3), 0, 16) if gold > 0 else 0
-	for i in n:
-		if coins.size() > 210: Game.gold += gold / n + (1 if i < gold % n else 0); continue
-		coins.append({"p": pos, "v": Vector3(randf_range(-5, 5), randf_range(5, 10), randf_range(-5, 5)), "n": gold / n + (1 if i < gold % n else 0), "t": 0.0})
+	if gold > 0: Game.gold += gold; _toss(pos, gold, true); Game.changed.emit()
 	for i in its.size():
 		var id := base + i; if shared.has(id) or gone.has(id): continue
 		var a := fmod(float(hash(id) % 6283) / 1000.0 + i * TAU / its.size(), TAU)      # from the id, so it lands in the same place for everyone
 		var it = its[i]
 		var d := {"p": pos, "v": Vector3(cos(a) * 3.6, 8.5, sin(a) * 3.6), "it": it, "t": 0.0, "id": id, "wait": 1.6 if thrown else 0.7, "ask": 0.0, "node": _visual(it)}
 		items.append(d); shared[id] = d
+
+func spill(pos: Vector3, gold: int) -> void: _toss(pos, gold, false)      # you went down: these are not yours again before you fetch them, or before their time is up
+
+func _toss(pos: Vector3, gold: int, paid: bool) -> void:
+	var n := clampi(int(sqrt(gold) * 1.3), 0, 16) if gold > 0 else 0
+	for i in n:
+		var worth := 0 if paid else gold / n + (1 if i < gold % n else 0)
+		if coins.size() > 210: Game.gold += worth; continue
+		coins.append({"p": pos, "v": Vector3(randf_range(-5, 5), randf_range(5, 10), randf_range(-5, 5)), "n": worth, "t": 0.0})
 
 func loose() -> int:
 	var n := 0
@@ -99,7 +107,8 @@ func _physics_process(dt: float) -> void:
 		var o: Dictionary = coins[i]
 		o.t += dt
 		var to: Vector3 = c - o.p; var d := to.length()
-		if o.t > 0.55 and d < 16.0 and not pl.down:
+		if o.n == 0 and d > SHOW: coins[i] = coins[-1]; coins.pop_back(); continue      # you went somewhere else
+		if o.t > 0.55 and (o.n == 0 or d < 16.0) and not pl.down:
 			o.v = o.v.lerp(to / maxf(d, 0.01) * (16.0 + o.t * 14.0), 1.0 - exp(-dt * 9.0)); o.p += o.v * dt
 			if d < 1.1:
 				Game.gold += o.n; Game.picked_up(); Sfx.play("coin", -14.0, randf_range(0.95, 1.2)); coins[i] = coins[-1]; coins.pop_back(); Game.changed.emit(); continue

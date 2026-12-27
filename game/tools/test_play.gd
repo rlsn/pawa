@@ -810,6 +810,30 @@ func _bosses_too(_o: Vector3) -> void:
 	b.shell_t = 3.0; Fx.I.numbers.clear(); b.bump_cd = 0.0; mine(["laser"], b.center() + Vector3(0, 0, b.rad + 6.0), Vector3(0, 0, -1)); check("13 a laser on the shell says why it did so little %s" % [_told()], "SHELL" in _told()); b.bump_cd = 0.0; Fx.I.numbers.clear(); mine(["spark"], b.center() + Vector3(0, 0, b.rad + 3.0), Vector3(0, 0, -1)); await ticks(12); check("13 and a bolt that it was turned away", "DEFLECTED" in _told())
 	Weather.I.set_all("clear"); Enemies.I.despawn(b); calm()
 
+func s_towns() -> void:
+	## Nobody comes into a town who was not hit first.
+	Enemies.I.paused = true; var t: Dictionary = Geo.TOWNS[0]; var rim: float = t.r + 18.0; var out := Vector3.INF; var inside := Vector3.ZERO
+	for i in 72:      # a way in that nothing blocks
+		var u := Vector2.from_angle(i * TAU / 72.0); var ok := true
+		for k in 30: var q: Vector2 = t.p + u * (rim - 20.0 + k); var h := World.I.height(q.x, q.y); ok = ok and h > 1.0 and not World.I.blocked(q.x, q.y, h) and not World.I.sea(q.x, q.y, h, 0.3)
+		if ok: var a: Vector2 = t.p + u * (rim + 8.0); var b: Vector2 = t.p + u * (rim - 14.0); out = Vector3(a.x, World.I.height(a.x, a.y), a.y); inside = Vector3(b.x, World.I.height(b.x, b.y) + 0.2, b.y); break
+	check("there is a way into town", out != Vector3.INF); if out == Vector3.INF: return
+	for type in ["wolf", "wasp"]:      # one on foot that has to come close, one that flies
+		calm(); P.god = true; P.global_position = inside; var e := Enemies.I.spawn(type, out, 0.0); var came := false
+		for i in 90: await get_tree().physics_frame; came = came or Enemies.I.in_town(e.position)
+		check("%s: leaves you alone in there" % type, not came and e.target == null)
+		var u := (out - inside).normalized(); e.position = out - u * 7.0; e.home = out - u * 40.0; var from := e.position      # one step from the edge, and its way home leads through
+		for i in 150: await get_tree().physics_frame; came = came or Enemies.I.in_town(e.position)
+		check("%s: and does not walk through (%.1f m)" % [type, e.position.distance_to(from)], not came); e.position = out; e.home = out
+		P.global_position = out + (out - inside).normalized() * 10.0 + Vector3.UP; await ticks(60); check("%s: out here it is after you" % type, e.target == P)
+		P.global_position = inside; e.position = out; e.take(1.0, 0, Vector3.ZERO, Net.my_id); e.maxhp = 1e5; e.hp = 1e5; came = false
+		for i in 360:
+			await get_tree().physics_frame; came = Enemies.I.in_town(e.position)
+			if came: break
+		check("%s: hit it, and it comes in" % type, came and e.target == P)
+		P.global_position = inside + Vector3(0, 400, 0); P.down = true; await ticks(60); check("%s: it calms down when you are gone" % type, not e.provoked and e.target == null); P.down = false
+	calm(); P.god = false
+
 func s_manners() -> void:
 	## Everything around the fighting says what it does, and does what it says.
 	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4); calm(); var m: MenuUi = Game.ui.menu; var said: Array = []
@@ -845,7 +869,10 @@ func s_manners() -> void:
 	said.clear(); Game.drinks.soup = 0; Game.drink("soup"); check("#9 an empty slot says so", heard.call("No Stone Soup left")); Game.poi.pend["x"] = [50, -1.0]; g = Game.gold; for i in 2: await get_tree().process_frame      # paid back once a picture, and a slow one holds several ticks
 	check("#11 no answer is not too late", Game.gold == g + 50 and heard.call("No answer from the host"))
 	Game.drops.clear(); for i in 220: Game.drops.coins.append({"p": o + Vector3(200, 0, 0), "v": Vector3.ZERO, "n": 1, "t": 0.0})
-	g = Game.gold; Game.drops.add(o + Vector3(200, 0, 0), 7, [], -1); check("#13 no coin is lost or made up", Game.gold == g + 7); Game.drops.clear()
+	g = Game.gold; Game.drops.add(o + Vector3(200, 0, 0), 7, [], -1); check("#13 no coin is lost or made up", Game.gold == g + 7); Game.drops.spill(o + Vector3(200, 0, 0), 7); check("#13 nor of those you lose", Game.gold == g + 14); Game.drops.clear()
+	g = Game.gold; Game.drops.add(P.global_position + Vector3(40, 1, 0), 30, [], -1); check("coins are yours as they drop", Game.gold == g + 30 and Game.drops.loose() == 0 and Game.drops.coins.size() == 7); await wait(1.2)
+	var gap := func() -> float: return Game.drops.coins.map(func(q): return q.p.distance_to(P.center())).max() if not Game.drops.coins.is_empty() else 0.0
+	check("and fly to you from far away (%.0f m left)" % gap.call(), gap.call() < 35.0); await wait(3.5); check("which pays nothing twice", Game.drops.coins.is_empty() and Game.gold == g + 30)
 	calm(); var paid := []; Net.on("edie", func(f: int, a: Array): paid.append(a[2]); Enemies.I._on_die(f, a)); var pays := true
 	for q in EnemyDB.E.keys().filter(func(k): return k != "dummy"): paid.clear(); Enemies.I.kill(still(q, o + Vector3(0, 0, -9)), Net.my_id); pays = pays and paid.size() == 1 and paid[0] >= 1
 	check("every kind of monster leaves coins", pays); Net.on("edie", Enemies.I._on_die); calm(); Game.drops.clear()

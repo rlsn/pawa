@@ -159,7 +159,7 @@ func kill(e: Enemy, by: int) -> void:
 	if not e.boss: dry = 0.0 if got.module else dry + Loot.worth(e.def)
 	if e.def.get("split", false) and e.rig.k > 0.7 and e.level >= 0 and units.size() < 90:
 		for i in 2:
-			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6 - (e.level if Floors.endless() else 0.0), -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false
+			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6 - (e.level if Floors.endless() else 0.0), -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false; s.provoked = e.provoked; s.home = e.home
 	if "parting" in e.tricks: Tricks.part(e)
 	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, Combat.I._under(e.position) + Vector3.UP * 0.1 if Geo.where(e.position) == 0 else Combat.I._floor(e.position) if e.flying else e.position + Vector3.UP * 0.1, b[0], 0.75, float(b[1]), b[2]])
 	Net.cast_all("edie", [e.eid, by, gold, items, e.center(), Game.loot_id(), e.credit.keys() if e.boss else []])
@@ -169,10 +169,10 @@ func kill(e: Enemy, by: int) -> void:
 
 func _restore(e: Enemy) -> void:
 	## Automatic Backup: it comes back once, as it was a moment ago.
-	var q := e.position; var t := e.type; var lv := e.level; var el := e.elite; var dk := e.deck; var w := epoch
+	var q := e.position; var t := e.type; var lv := e.level; var el := e.elite; var dk := e.deck; var w := epoch; var mad := e.provoked; var from := e.home
 	get_tree().create_timer(1.6).timeout.connect(func():
 		if not Net.is_host or not Game.playing or epoch != w or units.size() > 70: return
-		var o := spawn(t, q, lv, el, dk); o.restored = true; o.hp *= 0.6; Net.cast_all("eblink", [o.eid, q]); Net.cast_all("espeak", [o.eid, "RESTORED"]))
+		var o := spawn(t, q, lv, el, dk); o.restored = true; o.hp *= 0.6; o.provoked = mad; o.home = from; Net.cast_all("eblink", [o.eid, q]); Net.cast_all("espeak", [o.eid, "RESTORED"]))
 
 func _on_die(_from: int, a: Array) -> void:
 	var e: Enemy = by_id.get(a[0])
@@ -369,7 +369,7 @@ func _director() -> void:
 				var n := clampi(EnemyDB.group(rng, t), 1, maxi(cap - cnt, 2))
 				for i in n:
 					var q := s + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4)); q.y = World.I.height(q.x, q.z, q.y)
-					if World.I.blocked(q.x, q.z, s.y) or World.I.sea(q.x, q.z, s.y, -0.2): continue
+					if World.I.blocked(q.x, q.z, s.y) or World.I.sea(q.x, q.z, s.y, -0.2) or in_town(q): continue
 					if EnemyDB.E[t].ai == "fly": q.y += 8.0
 					if Geo.where(s) == 3: q.y = minf(q.y, Geo.DIVE_Y - 1.5)
 					spawn(t, q, lv, rng.randi() % 4 if lv > 0.5 and rng.randf() < Floors.elites(lv) * wx.get("elite", 1.0) * Asc.elites() else -1, [], WANDERER)

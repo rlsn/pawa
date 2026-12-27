@@ -73,6 +73,7 @@ var dash_go := 0.0             # charging
 var dash_dir := Vector3.ZERO
 var dash_hit := {}
 var woken := false
+var provoked := false          # a player has hit it. It forgets when it has nobody left to go for
 var watched := false
 var tricks: Array = []         # what it has learned, see Tricks
 var edge := 0.0                # how good it is at them
@@ -204,7 +205,7 @@ func visuals(dt: float) -> void:
 func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 	if dead: return
 	if is_dummy(): hp = maxhp; rig.atk = 1.0
-	var was := hp; hp = _left(hp - dmg); woken = true; _count(was, from)
+	var was := hp; hp = _left(hp - dmg); woken = true; provoked = provoked or from > 0; _count(was, from)
 	credit[from] = credit.get(from, 0.0) + dmg
 	var heavy := 0.12 if boss else (0.45 if def.get("ai", "") == "tank" or elite >= 0 else 1.0)
 	kbv += kb * heavy
@@ -420,9 +421,15 @@ func _retarget() -> void:
 	for p in Sigs.I.prey():
 		if p.down: continue
 		var d: float = p.global_position.distance_to(global_position) * (0.75 if p == target else 1.0); if d >= far: continue
+		if tame() and Enemies.I.in_town(p.global_position): continue
 		if Game.has_perk(p.pid, "lead"): d *= LEAD
 		if d < best: best = d; b = p
-	target = b
+	target = b; if b == null: provoked = false
+
+func tame() -> bool:
+	## Stays out of towns, and leaves whoever is in one alone. Not when somebody hit it first, or asked for the fight.
+	return not (provoked or boss or Game.practice or Floors.endless() or Game.poi.called(eid))
+func _off_limits(p: Vector3) -> bool: return tame() and Enemies.I.in_town(p) and not Enemies.I.in_town(position)      # whoever is in there already may walk out
 
 func _fire(dist: float) -> void:
 	idle_t = randf_range(0.1, 0.5)
@@ -464,7 +471,9 @@ func _physics(want: Vector3, dt: float) -> void:
 	if flying:
 		vel = vel.lerp(want, 1.0 - exp(-dt * 2.6))
 		if frozen: vel.y -= 20.0 * dt
-		var was := position; position += (vel + kbv) * dt
+		var was := position; var to := was + (vel + kbv) * dt
+		if _off_limits(to): vel.x = 0.0; vel.z = 0.0; to = Vector3(was.x, to.y, was.z)
+		position = to
 		var r := Geo.where(was); if r == 0 and Geo.deep(was.x, was.z) and Geo.where(home) == 3: r = 3
 		# the hidden places have walls and a ceiling, and whoever lives there stays there
 		if r == 1: position.y = maxf(position.y, Geo.SKY_Y + 4.0)
@@ -510,7 +519,7 @@ func _physics(want: Vector3, dt: float) -> void:
 		if position.y <= gy: position.y = gy; grounded = true; vel.y = 0
 
 func _bad(p: Vector3) -> bool:
-	return World.I.blocked(p.x, p.z, p.y) or World.I.sea(p.x, p.z, p.y) and not World.I.sea(position.x, position.z, position.y)
+	return World.I.blocked(p.x, p.z, p.y) or World.I.sea(p.x, p.z, p.y) and not World.I.sea(position.x, position.z, position.y) or _off_limits(p)
 
 func rig_wind(t: float) -> void:
 	winding = true
