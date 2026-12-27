@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.17
+
+**And the prize goes to**
+- When a run is over, won or lost, there is a prize-giving first: everybody gets one silly prize for what they did more of than was good for them. Standing in lava, falling over, jumping, pulling the trigger without mana, sitting on the build page. There are 31 of them.
+- Everybody in the room sees the same prizes, and nobody gets the same one as somebody else. Winners dance. Whoever did nothing remarkable is told so.
+- One click or Enter takes you on to the results.
+
 ## 0.12.15
 
 **Fixes**

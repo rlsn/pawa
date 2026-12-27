@@ -45,7 +45,7 @@ func _ready() -> void:
 				r.rotation.y = PI - 0.4 if page < 2 else 0.5; row.append(r)
 			c.look_at_from_position(Vector3(0, 2.7, 11.6), Vector3(0, 2.5, 0)); await wait(0.3); await snap(); for r in row: r.queue_free()
 		finish(); return
-	if scene in ["maps", "newgame", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin", "ladyhost", "ladyjoin", "worldhost", "worldjoin", "deephost", "deepjoin", "lifthost", "liftjoin", "wavehost", "wavejoin", "endless", "onelife", "boardhost", "boardjoin", "naphost", "napjoin", "permadeath", "fallhost", "falljoin", "backhost", "backjoin"]: await call("s_" + scene); finish(); return
+	if scene in ["maps", "newgame", "awardhost", "awardjoin", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin", "ladyhost", "ladyjoin", "worldhost", "worldjoin", "deephost", "deepjoin", "lifthost", "liftjoin", "wavehost", "wavejoin", "endless", "onelife", "boardhost", "boardjoin", "naphost", "napjoin", "permadeath", "fallhost", "falljoin", "backhost", "backjoin"]: await call("s_" + scene); finish(); return
 	if scene == "roofs":
 		var m := get_parent(); m.ui.menu.visible = false; m.set_process(false); m.hero.rotation.y = 0.5
 		# where could the hero stand? A flat roof, room for the camera behind, a skyline ahead (-z, a little to the left)
@@ -1438,6 +1438,37 @@ func s_boardjoin() -> void:
 	Game.owed = 0; Game.ui.over.visible = false; Game.ui.close_all(); await wait(0.5); W.ready(); await _until(func(): return W.s.ph == "fight", 20.0); P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); check("down first", P.down)
 	check("the end comes here as well", await _until(func(): return Game.ui.over.visible and Game.ui.over.kind == "fallen", 25.0)); check("and is the same place on the list", await _until(func(): return Board.I.state == "done", 15.0) and Board.I.rank == 1); check("this save is gone too", Game.worlds.all.is_empty()); await _until(func(): return FileAccess.get_file_as_string(code_file()).ends_with("!")); m.to_title(); await wait(0.5)
 	m.ui.go("join", FileAccess.get_file_as_string(code_file()).trim_suffix("!")); check("coming back is too late", await _until(func(): return m.ui.menu.status == Loc.t("That run has just ended."), 8.0) and not Game.playing and Game.worlds.all.is_empty())
+
+func _tale(l: Dictionary) -> void: Awards.tally = l; for k in l: l[k] = float(l[k])
+func s_awards() -> void:
+	## The prize-giving: what is counted, who gets what, and that nobody is stuck in it.
+	var o: OverUi = Game.ui.over; Enemies.I.paused = true; Awards.on = true; check("nothing yet", Awards.sheet().keys().all(func(k): return k in ["down", "kill", "bag", "peace", "idle", "run"]))
+	P.god = true; P.bot = {KEY_W: true}; await wait(1.0); P.bot = {"x": false}; P._dash(); P._jump(P.JUMP); Game.gold = 90; Game.spend(70); Game.give("cola", true); P.hp = 10.0; Game.drink("cola"); await wait(1.0); P.god = false; P.iframe = 0.0; P.grace = 0.0; P.hurt(1.0, 0, Vector3.ZERO, null); P.god = true
+	var s := Awards.sheet(); print("  ", s); check("it counts", s.run >= 4.0 and s.dash == 1.0 and s.jump == 1.0 and s.spent == 70.0 and s.drink == 1.0 and s.hit == 1.0)
+	Game.save(); var kept = JSON.parse_string(Game._pack()).tally; Awards.load_tally(kept); check("and is saved with the world", Awards.sheet() == s); check("nonsense is made safe", Awards.tidy({"lava": NAN, "jump": -4, "dash": "x", "what": 3.0, "run": 1e300}) == {"run": 1e12} and Awards.tidy("x").is_empty())
+	var l := {3: {"lava": 9.0, "jump": 200.0, "aid": 1.0}, 1: {"aid": 4.0, "lava": 2.0}, 2: {}}; var g := Awards.give(l); print("  ", g); check("everybody gets one", g.size() == 3 and g[2].k == ""); check("for what they did most", g[1].k == "aid" and g[3].k in ["lava", "jump"])
+	check("the same in every game", Awards.give({2: l[2], 1: l[1], 3: l[3]}).hash() == g.hash() or range(1, 4).all(func(i): return Awards.give({2: l[2], 1: l[1], 3: l[3]})[i] == g[i])); var six := {}; for i in 6: six[i + 1] = {}; for k in Awards.KINDS: six[i + 1][k] = 1000.0
+	var all := Awards.give(six).values().map(func(q): return q.k); check("no prize twice: %s" % [all], range(6).all(func(i): return all.count(all[i]) == 1 and all[i] != "")); check("calm people are pacifists", Awards.give({1: {"peace": 90.0, "kill": 4.0}})[1] == {"k": "peace", "n": 4.0})
+	for k in Awards.KINDS: check("%s has a picture" % k, Icons.ART.has(Awards.KINDS[k][2]))
+	_tale({"lava": 14, "jump": 60}); P.shaken = 0.0; _drop_dead(); check("first the prizes", await _until(func(): return o.visible and o.kind == "fallen" and o.gala and o.cast.size() == 1, 8.0) and o.cast[0].k == "lava"); check("not the buttons yet", o._hit("fagain").is_empty()); await wait(2.4); await snap()
+	var e := InputEventKey.new(); e.physical_keycode = KEY_ENTER; e.pressed = true; Input.parse_input_event(e); await wait(0.3); check("Enter goes on to the end of the run", o.visible and not o.gala and o.rigs.is_empty() and not o._hit("fagain").is_empty()); await wait(1.0); await snap()
+	# six of them, on a won run
+	var names := ["Shun", "Mochi", "小明", "BigKevin_2009", "さくら", "Al"]; for i in range(1, 6): Net.peers[i + 40] = {"name": names[i], "color": i * 2, "look": Look.random()}; Awards.sheets[i + 40] = [[{}, {"aid": 5.0, "jump": 900.0}, {"down": 7.0, "roll": 44.0}, {"chat": 44.0}, {"build": 1500.0}, {}][i], Time.get_ticks_msec()]
+	Game.pname = names[0]; Awards.asked_at = Time.get_ticks_msec(); Awards.sheets[Net.my_id] = [{"lava": 23.0}, Awards.asked_at]; o.victory(); check("six cards", await _until(func(): return o.cast.size() == 6, 5.0) and o.cast[-1].me); await wait(2.0); await snap(); await wait(3.4); await snap(); check("all open", o.turned == 6); o._press(o._hit("on")); await wait(0.6); check("then the victory", o.visible and o.kind == "victory" and not o.gala and not o._hit("lift").is_empty()); Net.peers.clear(); Awards.on = false
+
+func s_awardhost() -> void:
+	## Pairs with s_awardjoin: both see the same prizes, and the way back to the room is behind them.
+	Awards.on = true; var m := get_parent(); var o: OverUi = Game.ui.over; DirAccess.remove_absolute(code_file()); m.start("host", ""); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); _signal(Net.room); check("a friend falls", await _until(func(): return not Game.puppets.is_empty() and Game.puppets.values()[0].down, 40.0)); _tale({"aid": 2}); _drop_dead()
+	check("both sheets are in", await _until(func(): return o.visible and o.gala and o.cast.size() == 2, 12.0)); var l := {}; for q in o.cast: l[q.id] = q.k
+	check("one each: %s" % l, l.get(Net.my_id) == "aid" and l.values().count("lava") == 1 and o.cast[-1].me); await wait(2.6); await snap(); _signal("same"); o._press(o._hit("on")); await wait(1.4); o._press(o._hit("froom")); check("on to the next run", await _until(func(): return not Game.ended and not o.visible, 14.0)); await wait(0.5); check("which counts from nothing", not Awards.tally.has("aid")); await _awaits("bye"); await wait(0.5)
+
+func s_awardjoin() -> void:
+	Awards.on = true; await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.3); var m := get_parent(); var o: OverUi = Game.ui.over; m.start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; await _until(func(): return not Game.puppets.is_empty() and not Game._wait); go(0, 334); await wait(1.0); _tale({"lava": 12}); _drop_dead()
+	check("the prizes come here as well", await _until(func(): return o.visible and o.gala and o.cast.size() == 2, 20.0)); var l := {}; for q in o.cast: l[q.id] = q.k
+	check("the same ones: %s" % l, l.get(Net.my_id) == "lava" and l.get(Net.host_id) == "aid"); await _awaits("same"); check("whoever keeps watching is taken along", await _until(func(): return not Game.ended and not o.visible, 16.0) and o.gala == true); await wait(0.5); check("nobody is left on the stage", o.rigs.is_empty()); _signal("bye"); await wait(0.5)
 
 func s_backhost() -> void:
 	## Pairs with s_backjoin: the shops wait until everybody is ready, and after the end both go on in the same room.
