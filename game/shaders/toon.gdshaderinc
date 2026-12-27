@@ -9,6 +9,12 @@ float vnoise(vec2 p) {
 	vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
 }
+// Project the same broken spots of light across stems, tree trunks and soil.
+float canopy_light(vec2 p) {
+	float pool = vnoise(p*vec2(0.16,0.23));
+	float fleck = vnoise(p*vec2(0.89,1.16)+pool);
+	return smoothstep(0.42,0.66,pool*0.72+fleck*0.28);
+}
 // step(0.5, fract(x)) that fades to its average instead of shimmering once a stripe is thinner than a pixel
 float stripes(float x) {
 	float w = fwidth(x);

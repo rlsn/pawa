@@ -36,6 +36,7 @@ var zone_meshes: Array[PlaneMesh] = []
 var zone_sh: Shader
 var space: PhysicsDirectSpaceState3D
 var rq := PhysicsRayQueryParameters3D.new()
+const PLAYER_RAY := 1 | 8 | 4 | ZenAlpaca.LAYER
 const PCAP := 420
 const FOES := 230              # what patterns may fill of that, see Tricks. The rest is for you
 var foes := 0                  # hostile shots in the air
@@ -357,7 +358,7 @@ func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 			if c.auth and c.team == 0 and Game.player and not c.has("ghost"): Game.player.teleport(to)
 			_trigger(p, to, dir)
 		"orbital", "meteor":
-			var h := _ray(p.pos, p.pos + dir * 90.0, 1 | 8 | (4 if c.team == 0 else 0))
+			var h := _ray(p.pos, p.pos + dir * 90.0, PLAYER_RAY if c.team == 0 else (1 | 8))
 			var at: Vector3 = h.position if h else _floor(p.pos + dir * 60.0)
 			if p.d.kind == "orbital":
 				telegraph(at, p.xr, 1.0, p.dmg + p.m.get("xdmg", 0.0) * p.m.get("dmul", 1.0) * c.dm, p.el, c, "beam", p)
@@ -381,7 +382,7 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 	var ended := false
 	for _i in 24:
 		var h := _within(from, dir, excl) if c.team == 0 else {}; var inside := not h.is_empty()      # what a trigger sets off starts where it hit, and that is in the monster
-		if not inside: h = _ray(from, from + dir * left, (1 | 8 | 4) if c.team == 0 else (1 | 8), excl)
+		if not inside: h = _ray(from, from + dir * left, PLAYER_RAY if c.team == 0 else (1 | 8), excl)
 		var to: Vector3 = h.position if h else from + dir * left
 		var wall: Zone = null; if c.team == 1:      # a bubble stops these too
 			for z in zones: if z.kind == "shield" and z.c.team == 0: var q := _enters(from, to, z); if q.is_finite() and from.distance_to(q) <= from.distance_to(to): wall = z; to = q; h = {}
@@ -396,6 +397,12 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 		if h.is_empty():
 			last = to; _beam(p, from, to); ended = true; break
 		left -= from.distance_to(to); last = to; lastn = h.normal
+		if h.collider is ZenAlpaca:
+			_alpaca_hit(p, h, dir, pierce > 0, bounces > 0 and left > 1.0)
+			if pierce > 0:
+				pierce -= 1; excl.append(h.rid)
+				_beam(p, from, to + dir * (0.8 if inside else 0.0)); from = to
+				continue
 		if h.collider.has_meta("enemy"):
 			var en: Node3D = h.collider.get_meta("enemy")
 			_strike(p, en, dir, to); en.reflects(null, to)
@@ -428,11 +435,19 @@ func _ray(a: Vector3, b: Vector3, mask: int, excl: Array[RID] = []) -> Dictionar
 	rq.from = a; rq.to = b; rq.collision_mask = mask; rq.exclude = excl
 	return space.intersect_ray(rq)
 
-func _within(at: Vector3, dir: Vector3, excl: Array[RID]) -> Dictionary:
-	## The monster this place is inside of, as if it was hit right there.
-	rq.hit_from_inside = true; var h := _ray(at, at + dir * 0.05, 4, excl); rq.hit_from_inside = false
-	if h.is_empty() or h.normal != Vector3.ZERO or not h.collider.has_meta("enemy"): return {}
+func _within(at: Vector3, dir: Vector3, excl: Array[RID], mask := 4 | ZenAlpaca.LAYER) -> Dictionary:
+	## A ray that starts inside a body hits it right here.
+	rq.hit_from_inside = true; var h := _ray(at, at + dir * 0.05, mask, excl); rq.hit_from_inside = false
+	if h.is_empty() or h.normal != Vector3.ZERO or not (h.collider.has_meta("enemy") or h.collider is ZenAlpaca): return {}
 	h.position = at; h.normal = -dir; return h
+
+func _alpaca_hit(p: Proj, h: Dictionary, dir: Vector3, piercing: bool, bouncing: bool) -> void:
+	## A blast supplies its own impulse, either here or when the shot stops.
+	if p.xr > 0.0 and not p.blown and (piercing or not bouncing):
+		if piercing: _blow(p, h.position)
+		return
+	if p.c.team == 0 and p.c.auth:
+		(h.collider as ZenAlpaca).strike(dir, _grown(p, p.dmg), p.kb)
 
 func _floor(p: Vector3) -> Vector3:
 	var h := _ray(p + Vector3.UP * 0.5, p + Vector3.DOWN * 40, 1)
@@ -657,12 +672,28 @@ func _step(p: Proj, dt: float) -> void:
 	elif _mirrors and not p.back and kind != "roll":
 		for z in zones: if z.mirror and z.c.team == 1 and z.pos.distance_to(np) < z.r and z.pos.distance_to(p.pos) >= z.r - 0.5: _bounce_back(p, z); return
 	# ---- world and monster contact
-	if not (p.fl & Mods.F_PHASE):
-		var h := _ray(p.pos, np, 1 | 8)
-		if h and not (p.fl & Mods.F_DROP and p.pos.y > p.org.y + 26.0):
+	var start := p.pos
+	var mask := 0 if p.fl & Mods.F_PHASE else (1 | 8)
+	if not enemy_shot and World.I.pasture.active: mask |= ZenAlpaca.LAYER
+	if mask and not (p.fl & Mods.F_DROP and p.pos.y > p.org.y + 26.0):
+		var passed: Array[RID] = []
+		# The muzzle can be inside an animal when standing right against it.
+		var muzzle := p.age <= dt and (mask & ZenAlpaca.LAYER) != 0
+		var h := _within(start, _head(p), passed, ZenAlpaca.LAYER) if muzzle else _ray(start, np, mask, passed)
+		if muzzle and h.is_empty(): h = _ray(start, np, mask, passed)
+		while h:
 			if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, maxf(p.dmg, p.xd))
-			# check monsters up to the wall first
-			if _touch(p, p.pos, h.position): return
+			# Resolve any monsters in front of this wall or animal first.
+			if _touch(p, start, h.position): return
+			if h.collider is ZenAlpaca:
+				# A pierced animal may have several shapes. Exclude its whole body for the remaining segment.
+				var seen := p.hit.has(h.rid)
+				if not seen: _alpaca_hit(p, h, _head(p), p.pierce > 0, p.bounce > 0)
+				if seen or p.pierce > 0:
+					if not seen: p.pierce -= 1; p.hit[h.rid] = true
+					passed.append(h.rid); start = h.position
+					h = _ray(start, np, mask, passed)
+					continue
 			if p.bounce > 0:
 				p.bounce -= 1; _bounced(p)
 				p.pos = h.position + h.normal * 0.06
@@ -677,7 +708,7 @@ func _step(p: Proj, dt: float) -> void:
 				return
 			p.pos = h.position + h.normal * 0.05
 			_finish(p, h.normal, null); return
-	if _touch(p, p.pos, np): return
+	if _touch(p, start, np): return
 	p.pos = np
 	if p.pos.y < -27.0 and p.pos.y < World.I.height(p.pos.x, p.pos.z, p.pos.y) - 4.0 or p.pos.length() > 6000.0: p.dead = true
 
@@ -985,6 +1016,7 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 	Sfx.at("boom_big" if r > 6.5 else "boom", pos, clampf(-8.0 + r, -8.0, 4.0))
 	if c.team == 0:
 		if c.auth:
+			World.I.pasture.blast(pos, r, dmg, kb)
 			_look_up(); var mid := _mid; var wide := _wide; var who := _who
 			for i in mid.size():
 				var o := mid[i] - pos; var d := maxf(o.length() - wide[i], 0.0)

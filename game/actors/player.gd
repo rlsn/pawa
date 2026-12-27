@@ -75,7 +75,7 @@ var spawn_point := Vector3.ZERO
 
 func _ready() -> void:
 	pid = Net.my_id; pname = Game.pname
-	collision_layer = 2; collision_mask = 1 | 8
+	collision_layer = 2; collision_mask = 1 | 8 | ZenAlpaca.LAYER
 	floor_max_angle = deg_to_rad(52); floor_snap_length = 0.5; safe_margin = 0.02
 	var cs := CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.38; c.height = 1.75; cs.shape = c; cs.position.y = 0.875
 	add_child(cs)
@@ -234,7 +234,13 @@ func _physics_process(dt: float) -> void:
 	elif step_t > 0.0: step_t -= dt; velocity.x = step_v.x; velocity.z = step_v.z; if step_t <= 0.0: velocity.x *= 0.2; velocity.z *= 0.2
 	elif stick > 0.0: stick -= dt; if on: velocity.x *= 0.25; velocity.z *= 0.25
 	var from := center()
+	var incoming := velocity
 	move_and_slide()
+	if World.I.pasture.active:
+		for i in get_slide_collision_count():
+			var contact := get_slide_collision(i)
+			var animal := contact.get_collider() as ZenAlpaca
+			if animal: animal.bump(incoming,contact.get_normal())
 	if dashing: fx.dashed(from, center())
 	if global_position.y < World.I.height(global_position.x, global_position.z, global_position.y) - 3.0: global_position.y = World.I.height(global_position.x, global_position.z, global_position.y) + 0.5; velocity.y = 0
 	var lim := Vector2(global_position.x, global_position.z); var far := lim.length(); var mid: Vector2 = Geo.REALMS[3].c; var rim := mid + (lim - mid).limit_length(Geo.DEEP_R - 2.0)      # part of The Deep End lies past the edge of the map
@@ -306,7 +312,7 @@ func aim_point() -> Vector3:
 	var o := cam.global_position; var d := -sight.z
 	var skip := maxf((center() - o).dot(d), 0.0)
 	var a := o + d * (skip + 0.3)
-	var h := Combat.I._ray(a, a + d * 260.0, 1 | 4 | 8)
+	var h := Combat.I._ray(a, a + d * 260.0, 1 | 4 | 8 | ZenAlpaca.LAYER)
 	return h.position if h else a + d * 260.0
 
 func _powers(dt: float) -> void:

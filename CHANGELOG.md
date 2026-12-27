@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.13.1
+
+**A new landscape**
+- Follow the red stone spires through the Shattered Badlands to Emberwatch. If you unlocked Pension Point, you can still take the metro there.
+- Route 99 winds past rock arches, pools and roadside signs. In Sector 7, look for the cooling towers above the sulphur mist.
+- Follow the trails through Mellow Springs, the Whisperwood and Costa Nada. Grass bends away from attack warnings and enemies in sight.
+- Mindful Meadows has herds of alpacas. Dash into one or catch it in a blast and watch it tumble back to its feet.
+
+**Underfoot and in the distance**
+- The surface, caves and floating islands have finer terrain. The ground you walk on follows the new slopes, while camps, chests and shops keep their place in existing saves.
+- Neighbouring slopes share calculations while the world loads. As you move, the game checks nearby groups of plants for detail changes and skips work on grass that has already faded away.
+
 ## 0.13.0
 
 **Bosses worth the name**
