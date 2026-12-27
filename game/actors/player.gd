@@ -100,7 +100,7 @@ func tossable(own: bool) -> bool: return not down and (own or not (Game.ui.over.
 func aim_flat() -> Vector3: return Vector3(-sin(yaw), 0, -cos(yaw))
 func look_dir() -> Vector3: return Vector3(-sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch))
 func has_control() -> bool: return not down and can_move()
-func can_move() -> bool: return Game.playing and not Game.ui.writing() and (not Game.ui_open or Game.ui.build.visible)      # you can walk while you build, and crawl while you are down
+func can_move() -> bool: return Game.playing and not Game.ui.writing() and (not Game.ui_open or Game.ui.build.visible)      # you can walk while you build, and roll about while you are down
 func turn(rel: Vector2) -> void:
 	var s: float = 0.0023 * Game.settings.sens
 	yaw -= rel.x * s
@@ -145,8 +145,8 @@ func _dash() -> void:
 	Sfx.play("dash", -6.0)
 	for i in 10: Fx.p(center() + Fx.rv() * 0.5, -dash_dir * 6.0, Game.HERO_COLORS[Game.color], 0.35, 0.3, 0.02, 0.0, 2.0)
 
-const CRAWL := 1.8              # m/s, whatever makes you fast otherwise
-func can_crawl() -> bool: return (is_on_floor() or swim) and Rescue.helper(self) == null      # hold still while somebody helps
+const ROLL := 1.8               # m/s while you are down, whatever makes you fast otherwise
+func can_roll() -> bool: return (is_on_floor() or swim) and Rescue.helper(self) == null      # hold still while somebody helps
 func _wish() -> Vector3:
 	var f := (1.0 if _key("fwd") else 0.0) - (1.0 if _key("back") else 0.0)
 	var r := (1.0 if _key("right") else 0.0) - (1.0 if _key("left") else 0.0)
@@ -158,7 +158,7 @@ func _physics_process(dt: float) -> void:
 	no_dash += dt; dodge_t = maxf(dodge_t - dt, 0.0); iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); shaken = maxf(shaken - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); brace_t = maxf(brace_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0); stuck_cd = maxf(stuck_cd - dt, 0.0); tap += dt; hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
 	dashes = minf(dashes + dt * DASH_BACK * Asc.legs() * (1.0 + Game.stat("dash")), 2.0 + Game.stat("dashes"))
 	_status(dt); var wx: Dictionary = Weather.K[Weather.I.here]; var gale := Weather.I.wind(global_position)
-	var wish := _wish() if not down or can_crawl() else Vector3.ZERO
+	var wish := _wish() if not down or can_roll() else Vector3.ZERO
 	var firing := fire_t < 0.35
 	var fwd := wish.dot(aim_flat()) > 0.25
 	run_t = 0.35 if fwd and run_t <= 0.35 else run_t - dt
@@ -169,7 +169,7 @@ func _physics_process(dt: float) -> void:
 	var sp := ((SWIM if swim else WALK) if not sprinting else lerpf(SPRINT, FLOW, smoothstep(0.35, 1.0, flow))) * (1.0 + Game.stat("speed")) * (1.0 - (0.0 if Game.has("frost") else chill) * 0.45)
 	if firing: sp = minf(sp, FIRING * (1.0 + Game.stat("speed")))
 	sp *= (1.0 + wx.get("speed", 0.0)) * (1.15 if Game.chasing() else 1.0) * (1.0 + 0.2 * wish.dot(gale))
-	if down: sp = CRAWL
+	if down: sp = ROLL
 	# deep enough to float; a little slack so bobbing never flickers between swimming and falling
 	var wet_in := swim; var g0 := global_position; var bowl := g0.y < 2.0 and Geo.deep(g0.x, g0.z); under = maxf(under - dt, 0.0)
 	if bowl and swim and not down and pitch < -0.45 and _key("fwd"): under = 0.4      # over The Deep End, look down and swim
@@ -239,7 +239,7 @@ func _swim(dt: float, sp: float, gale: Vector3) -> void:
 	wet_t = 4.0; burn = 0.0; jbuf = 0.0; jumps = 1 + int(Game.stat("jumps")); launched = false; fall_v = 0.0
 	var d := _dive_wish() if not down else Vector3.ZERO; var s := 0.95 * sp * (1.0 + Game.stat("fins")) * (1.35 if _key("dash") and fire_t > 0.35 else 1.0); var v := velocity
 	if d.length() > 0.1: v = v.move_toward(d * maxf(s, minf(v.length(), 40.0)), 34.0 * dt)
-	else: v = v.move_toward(Vector3(0, -0.5, 0) if not down else (_wish() * CRAWL if can_crawl() else Vector3.ZERO) + Vector3.UP, 9.0 * dt)
+	else: v = v.move_toward(Vector3(0, -0.5, 0) if not down else (_wish() * ROLL if can_roll() else Vector3.ZERO) + Vector3.UP, 9.0 * dt)
 	if v.length() > s: v *= exp(-dt * 0.9)
 	velocity = v + gale * 11.0 * dt
 
@@ -593,9 +593,9 @@ func _process(dt: float) -> void:
 	face = lerp_angle(face, tgt, 1.0 - exp(-dt * 14.0)); rig.rotation.y = face
 	var side := fl.dot(Basis(Vector3.UP, face).x) / 13.0
 	rig.position = seen_at - global_position
-	if down: Rescue.lie(self, dt)
+	if down: rig.swim = swim; rig.under = dive; Rescue.lie(self, dt)
 	else:
-		rig.rotation.x = 0.0; rig.helping = help_t > 0.0
+		rig.rotation.x = 0.0; rig.rotation.z = 0.0; rig.helping = help_t > 0.0
 		rig.swim = swim; rig.under = dive; rig.tilt = atan2(velocity.y, maxf(sp, 1.0)) if dive else 0.0; if dive: sp = velocity.length()
 		rig.busy = fire_t < 1.0
 		rig.animate(dt, sp, is_on_floor() or swim, velocity.y, pitch if fire_t < 1.0 else 0.0, side)
@@ -610,7 +610,7 @@ func _process(dt: float) -> void:
 	rig.fx(clampf(1.0 - hurt_t * 6.0, 0, 1), au)
 	if flow > 0.5 and randf() < flow * 0.5: Fx.p(center() + Fx.rv() * 2.5 + fl * 0.5, -fl * 0.4, Color(1, 1, 1, 0.35), 0.25, 0.05, 0.02, 0.0, 0.0, 1.0, 3.0)
 	step_acc += sp * dt
-	if is_on_floor() and step_acc > 2.6: step_acc = 0.0; Sfx.play("step", -22.0, randf_range(0.85, 1.15))
+	if is_on_floor() and not down and step_acc > 2.6: step_acc = 0.0; Sfx.play("step", -22.0, randf_range(0.85, 1.15))
 	var i := hurt_dirs.size() - 1
 	while i >= 0:
 		hurt_dirs[i][1] += dt
