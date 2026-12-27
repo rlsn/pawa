@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.18
+
+- The crosshair opens after a cast by the spread and the recoil of what you cast. A laser barely moves it, Buckshot or Fifth Coffee throw it wide.
+
 ## 0.12.17
 
 **Hits you can feel**

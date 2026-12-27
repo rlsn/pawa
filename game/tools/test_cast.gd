@@ -248,6 +248,7 @@ func _rules() -> void:
 	p = pw(["rc_off", "buck"]); ok("recoil never goes below zero", Mods.recoil(p.cast()), 0.0)
 	p = pw(["rc_up", "boom"]); ok("kickback works on a static", Mods.recoil(p.cast()), 9.0)
 	p = pw(["spark_t", "rocket"]); ok("payloads do not kick", snappedf(Mods.recoil(p.cast()), 0.01), 0.6)
+	for q in [[["spark"], 0.0, 1.0], [["spark"], 6.0, 7.0], [["buck"], 1.0, 10.0], [["jitter", "nail"], 0.0, 22.0], [["focus", "buck"], 0.0, 0.0], [["x2", "nail", "buck"], 0.0, 9.0], [["spark_t", "buck"], 0.0, 1.0], [["boom"], 5.0, 0.0], [["bat"], 5.0, 0.0], [["jitter", "jitter", "jitter", "jitter", "jitter", "nail"], 0.0, 90.0]]: ok("the widest cone of %s" % [q[0]], snappedf(Mods.widest(pw(q[0]).cast(), q[1]), 0.01), q[2])
 	p = pw(["rc_up", "rc_dmg", "nail"]); ok("newton turns recoil into damage", snappedf(p.cast()[0].dmul, 0.001), 1.49)
 	# damage, crit and speed
 	p = pw(["dmgm", "spark"], {"mana": 300}); s = p.cast(); ok("all-nighter burns half", [s[0].dmg, p.mana], [50.0, 145.0])
