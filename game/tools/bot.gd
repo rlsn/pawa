@@ -2307,6 +2307,31 @@ func s_onesig() -> void:
 	for i in 12: await _kill("hermit", far); got += _lying("hermit").size(); Game.drops.clear()
 	check("a signature is rare (%d of 12)" % got, got < 5); Game.reset_profile(); Game.save()
 
+func _pals(n: int) -> Array:
+	## Friends who only stand around, in a half circle ahead.
+	var out := []
+	for i in n:
+		var q := Puppet.new(); q.pid = 90 + i; q.pname = ["Mango", "Pixel", "小橘", "Noodle", "Biscuit"][i]; q.color = i * 2 + 1; q.look = Look.fix([i * 3 % 11, i * 5 % 12, (i * 4 + 1) % 14, i * 3 % 10, i * 7 % 10, i % 6, i * 5 % 12, i, i % 8]); get_parent().add_child(q); Game.puppets[q.pid] = q
+		q.position = P.global_position + Vector3.FORWARD.rotated(Vector3.UP, (i - (n - 1) * 0.5) * 0.5) * 7.0; q.position.y = World.I.height(q.position.x, q.position.z) + 0.05; q.tp = q.position; q.got = true; q.visible = true; q.age = -1e4; out.append(q)
+	return out
+
+func s_photo() -> void:
+	## After a boss there is a picture of everybody, and taking it stops nobody.
+	var I := Photo.I; var a: AlbumUi = Game.ui.album; Enemies.I.paused = true; Enemies.I.clear(); go(0, 330); P.god = true; Game.stats.time = 900.0; await wait(0.4)
+	await tap(Game.KEYS.photo[0]); check("no photo, nothing to open", not Game.ui_open and I.all.is_empty())
+	var l := _pals(3); l[1].down = true; l[2].position += Vector3(400, 0, 0); l[2].tp = l[2].position; await _kill("hermit", 24.0); var was := P.global_position; P.bot = {Game.KEYS.back[0]: true}; var free := true; var n := 0
+	while I.t < 0.0 and n < 80: await wait(0.05); n += 1; free = free and P.has_control() and not Game.ui_open
+	check("a photo after %.1f s, and everybody kept their controls (%.0f m)" % [n * 0.05 + 0.5, P.global_position.distance_to(was)], I.all.size() == 1 and free and P.global_position.distance_to(was) > 5.0); P.bot = {"x": false}
+	check("on it: whoever was there, not who is far away %s" % [I.all[0].who], I.all[0].who.size() == 3 and "Mango" in I.all[0].who and "Pixel" in I.all[0].who); check("the real ones are back in the picture", l[0].find_children("*", "VisualInstance3D", true, false).all(func(v): return v.layers != Photo.HIDDEN))
+	await wait(1.6); check("the print is at the edge and the game goes on", I.showing() and not Game.ui_open and not get_tree().paused); await snap(); seen("it is a real picture", I.all[0].jpg.size() > 50000)
+	P.down = true; await wait(0.1); check("whoever is down sees no print", not I.visible); P.down = false; Game.ui.open_build(); var t := I.t; await wait(0.5); check("it waits behind an open page", not I.visible and I.t == t); Game.ui.close_all(); await wait(0.2); check("and is there again", I.visible)
+	await wait(Photo.STAYS); check("it leaves by itself", not I.visible and I.t < 0.0)
+	await _kill("oldgrowth", 30.0); await wait(3.2); check("the next boss, the next photo", I.all.size() == 2 and I.showing())
+	await wait(Photo.STAYS); await tap(Game.KEYS.photo[0]); await wait(0.6); check("without a print the key opens all of them", a.visible and Game.ui_open and a.at == 1); await snap()
+	await tap(KEY_A); check("one back", a.at == 0); await tap(KEY_ESCAPE); await wait(0.3); check("Esc goes back to the game", not a.visible and not Game.ui_open)
+	Game.ui.open_pause(true); await wait(0.3); check("the pause menu has them", Game.ui.menu.stops().any(func(q): return q[0] == "album")); await snap(); Game.ui.open_album(); await wait(0.2); Game.ui.close_album(); await wait(0.2); check("and gets you back", Game.ui.menu.visible and Game.ui_open and not a.visible); Game.ui.close_all()
+	for q in l: Game.puppets.erase(q.pid); q.queue_free()
+
 func s_bosshost() -> void:
 	## Pairs with s_bossjoin.
 	Loot.sig_chance = 1.0
@@ -2315,6 +2340,7 @@ func s_bosshost() -> void:
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty()))
 	check("the friend takes the signature", await _until(func(): return _lying("hermit").is_empty()) and Game.sigs.has(BossDB.B.hermit.sig)); await wait(0.5); await _kill("hermit", 60.0); check("again: nothing new for the host, no second signature", Game.owed == 1 and _lying("hermit").is_empty())
 	await _kill("oldgrowth", 60.0); check("another boss: another perk, one signature", Game.owed == 2 and _lying("oldgrowth").size() == 1)
+	check("and both of us are on the photo", await _until(func(): return not Photo.I.all.is_empty() and Photo.I.all[-1].who.size() == 2))
 	check("the friend leaves", await _until(func(): return Game.puppets.is_empty()))
 
 func s_bossjoin() -> void:
@@ -2324,7 +2350,7 @@ func s_bossjoin() -> void:
 	for i in 12:      # it tumbles a little when you join
 		if not _lying("hermit").is_empty(): P.global_position = _lying("hermit")[0].p + Vector3.UP * 0.2; await wait(0.4)
 	check("picks it up", await _until(func(): return Game.inv.get(sig, 0) == 1) and Game.sigs.has(sig)); go(0, 330)
-	check("their own first kill of that boss pays a perk", await _until(func(): return Game.owed == 1)); check("and the second boss another", await _until(func(): return Game.owed == 2)); await wait(0.3); check("both see one signature", _lying("oldgrowth").size() == 1 and _lying("hermit").is_empty()); get_parent().to_title(); await wait(0.5)
+	check("their own first kill of that boss pays a perk", await _until(func(): return Game.owed == 1)); check("and the second boss another", await _until(func(): return Game.owed == 2)); await wait(0.3); check("both see one signature", _lying("oldgrowth").size() == 1 and _lying("hermit").is_empty()); check("and both are on the photo", await _until(func(): return not Photo.I.all.is_empty() and Photo.I.all[-1].who.size() == 2)); get_parent().to_title(); await wait(0.5)
 
 func s_lifthost() -> void:
 	## Pairs with s_liftjoin: a finished run in company, and then the lift takes both.

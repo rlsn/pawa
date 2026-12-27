@@ -45,11 +45,13 @@ func stops() -> Array:
 			["board", "Pawaboard", Loc.t("The best runs of Ascension 10, and what they carried"), func(): ui.open_board()],
 			["look", "Your look", Loc.t("Clothes, hair, hats and colours"), func(): ui.open_look()],
 			["keys", "Controls", Loc.t("Every key, and how to change it"), func(): _side("keys")], ["settings", "Settings", Loc.t("Mouse, sound, graphics, language"), func(): _side("settings")]])
+		if not Photo.I.all.is_empty(): l.insert(l.size() - 2, ["album", "Team photos", Loc.t("Everybody together, after every boss"), func(): ui.open_album()])
 		return l
 	var a := [["resume", "Resume", "", func(): ui.close_all()], ["build", "Powers", Loc.t("Rearrange your modules") if Net.online else Loc.t("Rearrange your modules with time stopped"), func(): ui.open_build(true)], ["map", "World map", "", func(): ui.open_map(false)]]
 	if Net.online: a.append(["invite", "Copy invite link", Loc.f("Room {0}", [Net.room]) + "   " + Net.title, func(): ui.copy_invite()])
 	elif not Net.last.is_empty() and not Game.practice: a.append(["rejoin", "Rejoin your friends", Loc.f("Trying to get back into room {0}", [Net.last.room]) if Net.connecting else Loc.f("Room {0}", [Net.last.room]), func(): Net.rejoin()])
 	if not Game.practice: a.append(["look", "Your look", Loc.t("Clothes, hair, hats and colours"), func(): ui.open_look()])
+	if not Photo.I.all.is_empty(): a.append(["album", "Team photos", Loc.t("Everybody together, after every boss"), func(): ui.open_album()])
 	a.append(["keys", "Controls", Loc.t("Every key, and how to change it"), func(): _side("keys")])
 	a.append(["settings", "Settings", Loc.t("Mouse, sound, graphics, language"), func(): _side("settings")])
 	a.append(["unstuck", "Unstuck", Loc.t("A few steps to open ground") if Game.player == null or Game.player.stuck_cd <= 0.0 else Loc.f("Unstuck again in {0} s", [ceili(Game.player.stuck_cd)]), _unstuck])
