@@ -172,7 +172,7 @@ func _ready() -> void:
 		if playing and Net.online: event(Loc.t("You are now hosting the world") if Net.is_host else Loc.f("{0} is now hosting", [name_of(Net.host_id)]), Color("9fe8ff")))
 
 func reset_profile() -> void:
-	gold = 0; inv = {}; pots = []; perks = []; owed = 0; luck = randi(); rerolls = 0; passed = []; hearts = 0.0; gifts = 0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; _regrow(); top = 0; moved = ""; run = {}; Floors.clear(); fog.clear()
+	gold = 0; inv = {}; pots = []; perks = []; owed = 0; luck = randi(); rerolls = 0; passed = []; hearts = 0.0; gifts = 0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; _regrow(); top = 0; moved = ""; run = {}; lying = {}; Floors.clear(); fog.clear()
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "dmg": 0.0}
 	var r := RandomNumberGenerator.new(); r.seed = randi(); powers = Power.starters(r)
@@ -200,6 +200,7 @@ func save() -> void:
 var worlds := Worlds.new()
 var record := 0                # the highest wave ever, in any world
 var run := {}                  # what is true for everybody in it, see Board.begin
+var lying := {}                # you left while you were down: where, and the seq of the wave it was in. See Player.lie
 var moved := ""                # an old save that goes on somewhere else, see Worlds._modern
 var world := ""                # the one you are in, or were in last
 var me_file := "user://me.json"
@@ -254,6 +255,7 @@ func begin_world() -> void:
 	if moved != "": toast(Loc.t("Your build is in the endless waves now") if moved == "floors" else Loc.t("This run goes on at Ascension 9"), Color("ffd23f"), "skull", Loc.t("The floors above the map are gone. You start where the monsters are as strong as they were there.") if moved == "floors" else Loc.t("Ascension 10 is the endless waves now. Take the lift at the end to get there.")); moved = ""
 	if _told_tab != "": toast(_told_tab, Color("ff8a9a"), "door")      # said on the title, where it is easily missed
 	ended = false; backs.clear(); room_run = Net.world if Net.online else ""
+	if not lying.is_empty(): player.lie(lying.at)      # quitting is no way back up
 	_host = -1; adrift = false; _wait = Net.online and not Net.is_host; _heard = not _wait; _lost = 0.0; _hope = false
 	if _wait: _host = Net.host_id      # they will tell
 	else: _restore(); _waves()
@@ -291,7 +293,12 @@ func new_world() -> void:
 
 func _pack() -> String:
 	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold + (drops.loose() if drops else 0) + (poi.loose() if poi else 0), "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "luck": luck, "rerolls": rerolls, "passed": passed, "hearts": hearts, "gifts": gifts, "pockets": pockets,
-		"stations": stations, "bosses": my_bosses, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "own": own, "ideas": ideas, "diary": diary, "wave": Floors.state(), "top": top, "run": Board.kept(), "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
+		"stations": stations, "bosses": my_bosses, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "own": own, "ideas": ideas, "diary": diary, "wave": Floors.state(), "top": top, "run": Board.kept(), "lying": _lies(), "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
+
+func _lies() -> Dictionary:
+	if player == null: return lying
+	if not player.down: return {}
+	var p := player.global_position; return {"at": [p.x, p.y, p.z], "seq": int(Waves.I.s.get("seq", lying.get("seq", 0)))}      # until the host has told us about its wave, it is still the one we fell in
 
 func load_save() -> void:
 	var m := Worlds.read(me_file); worlds.open(worlds.dir); Board.remember(m.get("board"))
@@ -312,7 +319,7 @@ func _unpack(t: String) -> void:
 	var gone := perks.filter(func(k): return not PERKS.has(k)); perks = perks.filter(func(k): return PERKS.has(k)); owed += gone.size()      # a perk that no longer exists is a new choice
 	own = {}; for k in d.get("own", {}): if not Mods.get_mod(k).is_empty(): own[k] = Array(d.own[k]).filter(func(q): return Mods.can_merge(k, q))
 	_regrow(); Floors.clear(); if Floors.fits(d.get("wave")): Floors.put(d.wave)
-	top = maxi(int(d.get("top", 0)), Floors.wave - 1); moved = str(d.get("moved", "")); run = d.run if d.get("run") is Dictionary else {}; ideas = int(d.get("ideas", 0)); diary = Array(d.get("diary", [])); inv = {}
+	top = maxi(int(d.get("top", 0)), Floors.wave - 1); moved = str(d.get("moved", "")); run = d.run if d.get("run") is Dictionary else {}; lying = d.lying if d.get("lying") is Dictionary and d.lying.get("at") is Array and d.lying.at.size() == 3 else {}; ideas = int(d.get("ideas", 0)); diary = Array(d.get("diary", [])); inv = {}
 	for k in d.inv: if not Mods.get_mod(k).is_empty(): inv[Mods.proper(k)] = inv.get(Mods.proper(k), 0) + int(d.inv[k])
 	pots = d.get("pots", []).map(_fix_pot)
 	powers = []

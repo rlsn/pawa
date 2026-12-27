@@ -499,11 +499,17 @@ func _die() -> void:
 	if lost > 0: Game.drops.spill(center(), lost); Game.toast(Loc.f("You dropped {0} coins", [Kit.num(lost)]), Color("ffd23f"), "", Loc.t("They come back by themselves within 90 seconds, or at once if you walk over them"))
 	Fx.boom(center(), 3.0, 0, Game.HERO_COLORS[Game.color]); Sfx.play("down", 0.0)
 	Net.send_all("pdown", [])
-	Game.last_stand(0.0)
+	Game.last_stand(0.0); Game.save()      # at once, see Game.lying
+
+func lie(at: Array) -> void:
+	## You were down when you left, so you are down when you come back, in the same place. With nobody there the run is over, as if they had left you.
+	var p := Vector3(at[0], at[1], at[2]); fell_in = Geo.where(p); if fell_in > 0: Realms.I.ensure(fell_in)
+	p.y = maxf(p.y, World.I.height(p.x, p.z, p.y) + 0.05); global_position = p; velocity = Vector3.ZERO
+	hp = 0.0; down = true; dead_t = 14.0 if not Net.peers.is_empty() else 4.0; dead_max = dead_t
 
 func _get_up(f: float) -> void:
 	down = false; Game.run.erase("over"); hp = max_hp * f; iframe = 2.5; velocity = Vector3.ZERO
-	Rescue.up(self); Sfx.play("pickup_rare", -2.0)
+	Rescue.up(self); Sfx.play("pickup_rare", -2.0); Game.lying = {}; Game.save()
 
 func unstuck() -> void:
 	## Out of whatever you are wedged in, a few steps away. It is not a heal and not a way to travel.
@@ -527,9 +533,9 @@ func respawn() -> void:
 	_get_up(1.0); iframe = 3.0
 	for p in Game.powers: p.mana = p.pot.mana
 
-func land(at: Vector3, whole: bool) -> void:
-	## At the place of the next wave. In town you are as good as new.
-	fell_in = 0; global_position = at; velocity = Vector3.ZERO; dash_t = 0.0; if down: _get_up(0.5)
+func land(at: Vector3, whole: bool, still := false) -> void:
+	## At the place of the next wave. In town you are as good as new. still: you are back in the wave you went down in, and stay down.
+	fell_in = 0; global_position = at; velocity = Vector3.ZERO; dash_t = 0.0; if down and not still: _get_up(0.5)
 	if whole: hp = max_hp; burn = 0.0; tox = 0.0; for p in Game.powers: p.mana = p.pot.mana
 	iframe = 2.5; Fx.shell(center(), 2.4, Color("4dffd2"), 0.5); Fx.shell(global_position + Vector3.UP * 0.2, 4.0, Color("4dffd2"), 0.5, true); Sfx.play("blink", -5.0)
 

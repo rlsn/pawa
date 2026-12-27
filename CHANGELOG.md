@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.16
+
+**Down is down**
+- Quitting while you are down no longer gets you back up. When you come back to the room you are still down, in the same place, until a friend picks you up or, in the endless waves, the others finish the wave.
+- Going on alone with a world you were down in ends that run, as it does when everybody is down. Its save says so before you choose.
+
 ## 0.12.15
 
 **Fixes**
