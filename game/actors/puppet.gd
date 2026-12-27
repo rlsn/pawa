@@ -64,4 +64,5 @@ func _process(dt: float) -> void:
 	if down: Rescue.lie(self, dt); return
 	rig.rotation.x = 0.0; rig.rotation.z = 0.0
 	rig.tilt = atan2(velocity.y, maxf(Vector2(velocity.x, velocity.z).length(), 1.0)) if rig.under else 0.0
+	Emote.step(self, dt)
 	rig.animate(dt, velocity.length() if rig.under else Vector2(velocity.x, velocity.z).length(), ground or rig.swim, velocity.y, pitch if firing else 0.0, 0.0)

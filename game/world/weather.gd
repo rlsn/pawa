@@ -265,7 +265,7 @@ func _land(f: Dictionary) -> void:
 		"spore": Fx.shell(q, r, c, 0.5); Fx.smoke(q + Vector3.UP, c, 10, 2.6, 0.8); Sfx.at("splash", q, -8.0, 0.7); Combat.I.add_zone("tox", q, r, 6.0, (7.0 + lv) * Asc.weather(), 0, Combat.I.hostile_ctx(null, 1.0, 0.6, 0, f.ev)); clouds.append([q, r, clock + 6.0, 9.0, 8]); return
 	var p := Game.player; var o := p.center() - q
 	if o.length() < r + 0.4 and f.by == 0:
-		if f.ev == "bolt": p.fx.shocked()
+		if f.ev == "bolt": p.fx.shocked(); if not p.down: Feats.add("bolt")
 		if not Game.has("umbrella"): if p.can_be_hit(): p.hurt(17.0 * (1.0 + lv * 0.18) * Asc.weather(), el, (o.normalized() + Vector3.UP * 0.6) * 9.0, null, false, f.ev)
 		else: Fx.shell(p.center() + Vector3.UP * 0.6, 1.6, Color("6ab8ff"), 0.3); Sfx.play("bounce", -8.0); Fx.word(p.center() + Vector3.UP * 1.3, Loc.t("Blocked. Now get off the fire") if f.ev == "bomb" else Loc.t("Blocked"), Color("6ab8ff"), true)
 	for e in Enemies.I.units.duplicate():

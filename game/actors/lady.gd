@@ -124,7 +124,7 @@ func host_tick(dt: float) -> void:
 	if rest_t > 0.0: return
 	if not last_word and phase == 3 and hpf < 0.075: last_word = true; queue.clear(); _act("say", ["last"]); act_cd = _spell("last"); return
 	act_cd -= dt * (1.12 if Asc.on(7) else 1.0); if act_cd > 0.0: return
-	target = al[randi() % al.size()]
+	target = al[randi() % al.size()]; var brat := Game.peer_node(Emote.dared(self)); if brat and brat in al: target = brat
 	if last_word: act_cd = _spell("last"); return
 	if bag.is_empty(): bag = CARDS.keys().filter(func(k): return phase in CARDS[k][1]); bag.shuffle(); if bag.size() > 1 and bag[0] == card: bag.push_back(bag.pop_front())
 	act_cd = _spell(bag.pop_front())
