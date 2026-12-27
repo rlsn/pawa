@@ -138,6 +138,18 @@ func do_lie() -> Array:
 			if at == Vector3.INF: at = P.global_position; P.bot = {Game.KEYS["fwd"][0]: true}      # wants to crawl away
 			else: off = maxf(off, P.global_position.distance_to(at))
 	P.god = true; return got + [off]
+func do_open_waves() -> String:
+	## A room for the endless waves, from the title, with the first fight on.
+	var m := get_parent(); m.to_title(); await wait(0.3); m.ui.menu.lobby.fresh_map = false; m.ui.menu.lobby.from = ""; m.ui.menu.lobby.level = Asc.TOP; m.start("host", ""); await _in(); Waves.I._fight(Floors.wave); Waves.I.next_t = 1e9; return Net.room
+func do_next_wave() -> bool: Waves.I._fight(Floors.wave + 1); Waves.I.next_t = 1e9; return true
+func do_drop_dead() -> bool: P.god = false; P.iframe = 0.0; P.hurt(1e9, 0, Vector3.ZERO, null, true); await wait(0.3); return P.down
+func do_quit() -> bool: get_parent().to_title(); await wait(0.5); return not Game.playing
+func do_how() -> Array: return [P.down, P.hp, snappedf(P.global_position.x, 0.1), snappedf(P.global_position.z, 0.1), Game.puppets.values().map(func(q): return q.down), Floors.wave]
+func do_alone() -> Array:
+	## Goes on alone with the world we just left: down at first, whether the run ends, and whether its save is gone.
+	var id := Game.world; Game.open_world(id); get_parent().start("solo", ""); await _until(func(): return Game.playing, 10.0); P = Game.player; var was := P.down
+	for i in 16: if not Game.ended: await get_tree().create_timer(0.5, true).timeout      # the end of a run stops time when you are alone, and us with it
+	var res := [was, Game.ended, Game.worlds.all.has(id)]; get_parent().to_title(); await get_tree().create_timer(0.5, true).timeout; return res
 func do_rejoin() -> bool: Net.rejoin(); return true
 func do_back() -> bool:
 	for i in 200:
