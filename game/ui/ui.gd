@@ -3,6 +3,7 @@ extends CanvasLayer
 ## Screen flow: loading, title, HUD, editor, map, pause, perks, victory. Owns mouse capture and language.
 
 var hud: Hud; var build: BuildUi; var map: MapUi; var menu: MenuUi; var over: OverUi; var loading: LoadUi; var museum: MuseumUi; var chat: ChatUi; var looks: LookUi; var ride: RideUi; var board: BoardUi
+var allow_pointer_capture := true  # scripted previews opt out before entering play
 var want_lock := false; var lock_t := 0.0
 var on_start: Callable            # (mode, code)
 var on_quit: Callable
@@ -164,6 +165,7 @@ func open_pause(keep := false) -> void:
 func looking() -> bool: return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (soft and want_lock)
 func _unlock() -> void: want_lock = false; asked = -1000; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 func _lock() -> void:
+	if not allow_pointer_capture: return
 	want_lock = true; lock_t = 0.6; tries = 3
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and Time.get_ticks_msec() - asked > 400: asked = Time.get_ticks_msec(); Input.mouse_mode = Input.MOUSE_MODE_CAPTURED      # browsers answer late: asking twice shows their notice twice
 func held() -> bool: return Game.playing and Game.ui_open and want_lock and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
@@ -260,7 +262,7 @@ func _process(dt: float) -> void:
 	lock_t -= dt; pointer.queue_redraw()
 	# and they grant it late: a panel may be open by the time we get it. Then it keeps the mouse and shows our cursor
 	if Game.playing and Game.ui_open and not want_lock and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and _panel() != null: _hold(Vector2(pointer.size.x - build.dock_w() * 0.5, pointer.size.y * 0.5) if build.visible else pointer.size * 0.5)
-	if Game.playing and want_lock and not soft and lock_t <= 0.0 and tries > 0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not Game.ui_open: tries -= 1; lock_t = 0.4; asked = Time.get_ticks_msec(); Input.mouse_mode = Input.MOUSE_MODE_CAPTURED      # going full screen can swallow the first request
+	if allow_pointer_capture and Game.playing and want_lock and not soft and lock_t <= 0.0 and tries > 0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not Game.ui_open: tries -= 1; lock_t = 0.4; asked = Time.get_ticks_msec(); Input.mouse_mode = Input.MOUSE_MODE_CAPTURED      # going full screen can swallow the first request
 	if full_t >= 0.0:
 		full_t = maxf(full_t - dt, 0.0)
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or full_t == 0.0 or soft: full()

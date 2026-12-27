@@ -593,7 +593,8 @@ func _process(dt: float) -> void:
 	rig.position = seen_at - global_position
 	if down: rig.swim = swim; rig.under = dive; Rescue.lie(self, dt)
 	else:
-		rig.rotation.x = 0.0; rig.rotation.z = 0.0; rig.helping = help_t > 0.0
+		rig.rotation.x = 0.0; rig.rotation.z = 0.0; if help_t > 0.0 and not rig.helping: rig.dance = (rig.dance + randi_range(1, Rig.DANCES - 1)) % Rig.DANCES      # never the same one twice in a row
+		rig.helping = help_t > 0.0
 		rig.swim = swim; rig.under = dive; rig.tilt = atan2(velocity.y, maxf(sp, 1.0)) if dive else 0.0; if dive: sp = velocity.length()
 		rig.busy = fire_t < 1.0
 		rig.animate(dt, sp, is_on_floor() or swim, velocity.y, pitch if fire_t < 1.0 else 0.0, side)
@@ -622,5 +623,5 @@ func _net(dt: float) -> void:
 	var b := PackedByteArray(); b.resize(24)
 	b.encode_float(0, global_position.x); b.encode_float(4, global_position.y); b.encode_float(8, global_position.z)
 	b.encode_half(12, velocity.x); b.encode_half(14, velocity.y); b.encode_half(16, velocity.z)
-	b.encode_u8(18, int(fposmod(face, TAU) / TAU * 255)); b.encode_s8(19, int(pitch * 80)); b.encode_u8(20, (1 if is_on_floor() else 0) | (2 if down else 0) | (4 if fire_t < 1.0 else 0) | (8 if swim else 0) | (16 if gliding else 0) | (32 if help_t > 0.0 else 0)); b.encode_u16(21, int(maxf(hp, 0))); b.encode_u8(23, int(clampf(max_hp / 5.0, 0, 255)))
+	b.encode_u8(18, int(fposmod(face, TAU) / TAU * 255)); b.encode_s8(19, int(pitch * 80)); b.encode_u8(20, (1 if is_on_floor() else 0) | (2 if down else 0) | (4 if fire_t < 1.0 else 0) | (8 if swim else 0) | (16 if gliding else 0) | (32 if help_t > 0.0 else 0) | rig.dance << 6); b.encode_u16(21, int(maxf(hp, 0))); b.encode_u8(23, int(clampf(max_hp / 5.0, 0, 255)))
 	Net.send_all("ps", [b])
