@@ -173,7 +173,8 @@ func _saves(S: Vector2, k: float) -> void:
 		if int(d.asc) < Asc.TOP: Kit.text(m, Vector2(q.end.x - 22, q.position.y + 55), Loc.f("Bosses {0} / {1}", [_down(d), nb]), 13, Color(Kit.DIM, k), "bold", 2)
 		var tw := bx - q.position.x - 104; Kit.text(m, q.position + Vector2(86, 36), title_of(d), 21, Color(1, 1, 1, k), "bold", 0, tw)
 		var line := Loc.f("{0} min played, last {1}", [int(Worlds.played(d) / 60.0), ago(d.t)]); Kit.text(m, q.position + Vector2(86, 58), line, 14, Color(Kit.DIM, k), "body", 0, tw)
-		if not d.pals.is_empty(): Kit.text(m, q.position + Vector2(86, 80), Loc.f("With {0}", [", ".join(d.pals)]), 14, Color(Kit.ICE, k), "body", 0, w - 110)
+		if d.p.get("lying", {}) and not d.p.get("run", {}).get("lives", false): Kit.text(m, q.position + Vector2(86, 80), Loc.t("You are down here. A friend in the room can pick you up. Alone, the run is over."), 14, Color(Kit.HOT, k), "bold", 0, w - 110)
+		elif not d.pals.is_empty(): Kit.text(m, q.position + Vector2(86, 80), Loc.f("With {0}", [", ".join(d.pals)]), 14, Color(Kit.ICE, k), "body", 0, w - 110)
 		var bt := q.end.y - 54.0; var open := {} if keep else _still_open(d); var ops := []
 		if keep: ops = [[Loc.t("Replace this one"), func(): Game.keep_instead(d.id); m._side("keep"), Kit.RED]]
 		else:

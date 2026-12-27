@@ -1,0 +1,54 @@
+# The only way to the players, and only started by hand: Actions > release > Run workflow, on main.
+# Builds and tests what is on main, publishes it as a GitHub release and puts it on pawa.dev, all in this one run.
+# tools/next_version.sh picks the number. When only the last step fails, "Re-run failed jobs" is enough.
+name: release
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: release
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Only from main
+        run: '[ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::Releases are made from main, not from $GITHUB_REF_NAME"; exit 1; }'
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Something new for players
+        run: '[ -n "$(sh tools/next_version.sh)" ] || { echo "::error::Nothing has changed for players since the last release"; exit 1; }'
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yml
+    with:
+      release: true
+  publish:
+    needs: build      # which includes its tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0      # the notes start after the last release
+      - uses: actions/download-artifact@v4
+        with:
+          name: pawa-web
+      - name: Publish the release
+        run: |
+          mv pawa-web.zip "pawa-web-$VERSION.zip"
+          sh tools/release_notes.sh > notes.md
+          if grep -q . notes.md; then notes="--notes-file notes.md"; else notes=--generate-notes; fi      # nothing in the changelog: list the pull requests
+          gh release create "v$VERSION" "pawa-web-$VERSION.zip" --target "$GITHUB_SHA" --title "PAWA $VERSION" $notes
+  deploy:
+    needs: [build, publish]
+    uses: ./.github/workflows/deploy.yml
+    with:
+      version: ${{ needs.build.outputs.version }}
+    secrets: inherit      # those of the production environment do not reach a called workflow without it
