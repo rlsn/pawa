@@ -8,7 +8,7 @@ var link := ["", ""]           # the room of an invite link, and its password
 var tried := ""                # the code we last asked for
 var room_in: LineEdit; var pass_in: LineEdit; var find_in: LineEdit; var key_in: LineEdit
 var level := 0                   # for the world about to be made
-var fresh_map := false           # on a map nobody has seen, instead of the classic one
+var fresh_map := true            # on a map nobody has seen, instead of the classic one
 var closed := false              # behind a password
 var list: Array = []             # what the server sent, see listRooms() in server.js
 var state := "wait"              # wait | ok | none
@@ -115,10 +115,10 @@ func _levels(r: Rect2, k: float) -> void:
 
 func _maps(at: Vector2, w: float, k: float) -> float:
 	## Which map the new world gets. Says how much room it took.
-	if from != "": fresh_map = Worlds.map_of(from) != 0
+	var fresh := fresh_map if from == "" else Worlds.map_of(from) != 0      # a save keeps its own, which is no choice for the next world
 	var pw := (w * 0.5 - 28.0) * 0.5; Kit.text(m, at + Vector2(0, 16), Loc.t("Map"), 20, Color(1, 1, 1, k), "head"); var x := at.x + w * 0.5 + 20.0
-	for i in 2: m.pill("map%d" % i, Rect2(x + i * (pw + 8), at.y - 6, pw, 38), Loc.t(["Classic", "Random"][i]), fresh_map == (i == 1), func(): if from == "": fresh_map = i == 1, [Kit.MINT, Kit.HOT][i])
-	var tx := at.x + Kit.width(Loc.t("Map"), 20, "head") + 16.0; Kit.text(m, Vector2(tx, at.y + 16), Loc.t("Regions, levels and bosses in a new order") if fresh_map else Loc.t("The world everybody knows"), 14, Color(Kit.DIM, k), "body", 0, x - tx - 12.0)
+	for i in 2: m.pill("map%d" % i, Rect2(x + i * (pw + 8), at.y - 6, pw, 38), Loc.t(["Classic", "Random"][i]), fresh == (i == 1), func(): if from == "": fresh_map = i == 1, [Kit.MINT, Kit.HOT][i])
+	var tx := at.x + Kit.width(Loc.t("Map"), 20, "head") + 16.0; Kit.text(m, Vector2(tx, at.y + 16), Loc.t("Regions, levels and bosses in a new order") if fresh else Loc.t("The world everybody knows"), 14, Color(Kit.DIM, k), "body", 0, x - tx - 12.0)
 	return 54.0
 
 func _new(S: Vector2, k: float) -> void:

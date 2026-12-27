@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.5
+
+**Random maps**
+- A new world is on a random map unless you choose Classic, for solo games and for rooms. Worlds you already have stay as they are.
+
 ## 0.12.4
 
 **The lake**
