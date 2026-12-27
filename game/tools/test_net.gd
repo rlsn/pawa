@@ -86,7 +86,8 @@ func do_grab(id: int) -> bool:
 	return true
 func do_blast(side: float, mine_too: bool, id := "boom", high := 0.1) -> Array:
 	## Sets off a blast on the ground beside you, or only stands there. Returns how high you flew and what it cost you.
-	var o := open_ground(); go(o.x + side, o.z); await wait(1.2); P.god = false; P.iframe = 0.0; P.shaken = 0.0; P.hp = P.max_hp; var y := P.global_position.y; var top := 0.0; var t := 0.0
+	var o := open_ground(); go(o.x + side, o.z); if Net.is_host: Weather.I.change(World.I.biome(o.x, o.z, o.y), "clear", 300.0)      # no lightning: "joining" left a storm here
+	await wait(1.2); P.god = false; P.iframe = 0.0; P.shaken = 0.0; P.hp = P.max_hp; var y := P.global_position.y; var top := 0.0; var t := 0.0
 	if mine_too: var p: Power = Game.powers[1]; p.set_slots([id]); P.send([1, p.cast(), P.global_position + Vector3(0.75, high, 0), Vector3.UP, 7, 1.0, 1.0, 1.0, 0.0, 0.0], {})
 	while t < 2.5: await get_tree().physics_frame; t += get_physics_process_delta_time(); top = maxf(top, P.global_position.y - y)
 	P.god = true; return [snappedf(top, 0.01), P.max_hp - P.hp]
