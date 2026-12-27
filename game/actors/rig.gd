@@ -20,7 +20,10 @@ var glow := Color("ff4060")
 var swim := false            # set by the owner: afloat
 var busy := false            # casting, so stay upright and aim instead of doing the crawl
 var helping := false          # set by the owner: getting a friend back up
-var kneel := 0.0
+var groove := 0.0            # 0 .. 1 while they dance for it
+const DANCES := 4
+var dance := 0                # which one, see _dance
+var dance_t := 0.0
 var helped := 0.0             # lying down: how far along somebody is with getting this one up
 var rise := 0.0               # 1 .. 0 while getting to your feet
 var float_k := 0.0           # 0 on land .. 1 afloat
@@ -497,8 +500,9 @@ func animate(dt: float, speed: float, grounded := true, vy := 0.0, aim := 0.0, s
 					"whirl": rot("arm" + n, Vector3(PI * 0.5, 0, 0)); parts.body.rotation.y += u * TAU * 2.0
 					_: rot("arm" + n, Vector3(lift, lerpf(1.25, -1.25, u) * q[5], 0) if q[1] != "jab" else Vector3(lift, 0, 0)); parts.body.rotation.y += lerpf(0.35, -0.35, u) * q[5]
 				rot("fore" + n, Vector3(0.05 if q[1] != "jab" else 1.2 * q[3], 0, 0))
-			kneel = move_toward(kneel, 1.0 if helping and grounded and not swim and not busy and speed < 1.5 else 0.0, dt * 5.0)
-			if kneel > 0.0: _kneel(smoothstep(0.0, 1.0, kneel))
+			groove = move_toward(groove, 1.0 if helping and grounded and not swim and not busy and speed < 1.5 else 0.0, dt * 5.0)
+			if groove > 0.0: dance_t += dt; _dance(smoothstep(0.0, 1.0, groove))
+			else: dance_t = 0.0
 			if rise > 0.0: rise = move_toward(rise, 0.0, dt * (1.15 + speed * 0.4)); _rise(1.0 - rise)
 			if not look.is_empty(): _flutter(dt, run, grounded, vy)
 			float_k = move_toward(float_k, 1.0 if swim else 0.0, dt * 5.0)
@@ -555,12 +559,24 @@ func _to(n: String, r: Vector3, k: float) -> void: parts[n].rotation = parts[n].
 func _low(hip: float, k: float) -> void:
 	parts.body.position.y = lerpf(parts.body.position.y, hip, k); parts.legl.position.y = lerpf(parts.legl.position.y, hip, k); parts.legr.position.y = parts.legl.position.y
 
-func _kneel(k: float) -> void:
-	## On one knee, both hands on a friend.
-	var u := sin(t * 11.0) * 0.13; _low(0.5 + u * 0.12, k)
-	_to("body", Vector3(-0.55 + u * 0.4, 0, 0), k); _to("head", Vector3(-0.25, 0, 0), k)
-	_to("legl", Vector3(1.45, 0, 0), k); _to("shinl", Vector3(-1.45, 0, 0), k); _to("legr", Vector3(-0.05, 0, 0), k); _to("shinr", Vector3(-1.5, 0, 0), k)
-	for q in [["l", 1.0], ["r", -1.0]]: _to("arm" + q[0], Vector3(1.4 + u, 0, q[1] * 0.16), k); _to("fore" + q[0], Vector3(0.12 - u, 0, 0), k)
+func _dance(k: float) -> void:
+	## What gets a friend back up is a dance: the floss, Cossack kicks, disco or the chicken.
+	var s := sin(dance_t * 11.0); var b := absf(cos(dance_t * 11.0)); var arms := []; var legs := []      # [left, right]: upper, lower
+	match dance:
+		0:
+			var c := 0.55 * signf(sin(dance_t * 5.5)); _low(0.82 + 0.05 * b, k); _to("body", Vector3(0, 0, -s * 0.2), k); _to("head", Vector3(0, 0, s * 0.2), k)
+			for i in 2: arms.append([Vector3(c * (1 - 2 * i), 0, s * 1.0), Vector3(0.05, 0, 0)]); legs.append([Vector3(0.3, 0, s * 0.16), Vector3(-0.5, 0, 0)])
+		1:
+			var w := smoothstep(-0.5, 0.5, s); _low(0.42 + 0.14 * b, k); _to("body", Vector3(0.12, 0, 0), k); _to("head", Vector3(0.1, 0, s * 0.15), k)
+			for i in 2: var o: float = w if i == 0 else 1.0 - w; arms.append([Vector3(1.35, 0, 0.55 - 1.1 * i), Vector3(0.2, 0, 1.2 - 2.4 * i)]); legs.append([Vector3(lerpf(2.0, 1.4, o), 0, (i * 2 - 1) * 0.2), Vector3(lerpf(-2.3, 0.0, o), 0, 0)])
+		2:
+			var w := smoothstep(-0.6, 0.6, sin(dance_t * 5.5)); _low(0.80 + 0.06 * b, k); _to("body", Vector3(0, lerpf(0.35, -0.3, w), lerpf(0.12, -0.14, w)), k); _to("head", Vector3(0.35 * w, -0.3 * w, 0), k)
+			arms = [[Vector3(-0.3, 0, -0.85), Vector3(0.3, 0, 1.5)], [Vector3(lerpf(0.7, 2.95, w), 0, lerpf(-0.55, 0.55, w)), Vector3(0.05, 0, 0)]]
+			legs = [[Vector3(0.35, 0, -0.22), Vector3(-0.6, 0, 0)], [Vector3(0.35 + 0.3 * w, 0, 0.3), Vector3(-0.6 - 0.4 * w, 0, 0)]]
+		_:
+			var f := sin(dance_t * 22.0); _low(0.68 + 0.08 * b, k); _to("body", Vector3(-0.5, s * 0.4, 0), k); _to("head", Vector3(0.45 + 0.3 * f, 0, 0), k)
+			for i in 2: var o := i * 2 - 1; arms.append([Vector3(-0.2, 0, o * (1.05 + 0.5 * f)), Vector3(0, 0, -o * 2.1)]); legs.append([Vector3(1.0, 0, o * 0.25), Vector3(-1.45, 0, 0)])
+	for i in 2: var n: String = "lr"[i]; _to("arm" + n, arms[i][0], k); _to("fore" + n, arms[i][1], k); _to("leg" + n, legs[i][0], k); _to("shin" + n, legs[i][1], k)
 
 const MID := Vector3(0, 1.0, 0)      # you roll around your middle, not around your feet
 const SOLID := ["body", "head", "arml", "armr", "forel", "forer", "legl", "legr", "shinl", "shinr"]

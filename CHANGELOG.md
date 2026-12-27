@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.13
+
+**Dance them back to life**
+- Getting a friend back up is a dance now: the floss, Cossack kicks, disco or the chicken. Which one is a surprise, and never the same twice in a row. Your friend hops along on the floor.
+
 ## 0.12.12
 
 **Head over heels**

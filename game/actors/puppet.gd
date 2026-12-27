@@ -42,7 +42,7 @@ func _ps(b: PackedByteArray) -> void:
 	tp = Vector3(b.decode_float(0), b.decode_float(4), b.decode_float(8)); velocity = Vector3(b.decode_half(12), b.decode_half(14), b.decode_half(16))
 	ty = b.decode_u8(18) / 255.0 * TAU; pitch = b.decode_s8(19) / 80.0
 	var f := b.decode_u8(20); var back := (down or raised > 0.0) and f & 2 == 0; if back: Game.event(Loc.f("{0} is back up", [pname]), Color("8dffb0"))
-	age = 0.0; ground = f & 1 != 0; down = f & 2 != 0 and raised <= 0.0; firing = f & 4 != 0; rig.swim = f & 8 != 0; gliding = f & 16 != 0; rig.helping = f & 32 != 0; rig.busy = firing; hp = b.decode_u16(21); max_hp = b.decode_u8(23) * 5.0
+	age = 0.0; ground = f & 1 != 0; down = f & 2 != 0 and raised <= 0.0; firing = f & 4 != 0; rig.swim = f & 8 != 0; gliding = f & 16 != 0; rig.helping = f & 32 != 0; rig.dance = f >> 6; rig.busy = firing; hp = b.decode_u16(21); max_hp = b.decode_u8(23) * 5.0
 	if not got or position.distance_to(tp) > 25.0: position = tp; got = true; visible = true
 	if back and raised <= 0.0: Rescue.up(self)
 	if back: raised = 0.0

@@ -1,12 +1,12 @@
 class_name Rescue
-## A friend kneels down beside you and gets you back on your feet. Everybody draws it for themselves from who is down and
+## A friend dances beside you until you are back on your feet. Everybody draws it for themselves from who is down and
 ## who says they are helping, so nothing here needs a message of its own.
 const T := 1.6                 # how long it takes
 const REACH := 3.2
 const C := Color("8dffb0")
 
 static func target(who: Node3D) -> Node3D:
-	## The one this player is kneeling beside.
+	## The one this player is dancing for.
 	var best: Node3D = null; var d := Team.aid_r(who) + 1.0
 	for p in Game.players():
 		if p == who or not p.down: continue
@@ -23,8 +23,9 @@ static func helper(who: Node3D) -> Node3D:
 static func lie(who: Node3D, dt: float) -> float:
 	## Drawn at the one who is down. Returns how far along it is, 0 to 1. The bar for it is on the screen of the two it is about (Hud), not here.
 	var h := helper(who); var r: Rig = who.rig; r.helped = move_toward(r.helped, clampf(h.help_t / Team.aid_t(h), 0.0, 1.0) if h else 0.0, dt * (3.0 if h == null or not Game.has_perk(h.pid, "aid") else 9.0)); var k := r.helped
-	var hit := r.tumble(dt, Vector2(who.velocity.x, who.velocity.z).length()); r.rotation.x = r.tum + 0.35 * k + (0.07 * sin(Fx.I.now * 11.0) if h else 0.0); r.rotation.z = 0.16 * sin(r.tum * 0.5) * r.tuck
-	r.rest(0.75 * r.tuck if r.swim and not r.under else 0.0); r.fx(0.0, Color(C, 0.75 * k))
+	var hit := r.tumble(dt, Vector2(who.velocity.x, who.velocity.z).length()); r.rotation.x = r.tum + 0.35 * k + (0.1 * sin(Fx.I.now * 11.0) if h else 0.0); r.rotation.z = 0.16 * sin(r.tum * 0.5) * r.tuck
+	r.rest((0.75 * r.tuck if r.swim and not r.under else 0.0) + (0.22 * absf(sin(Fx.I.now * 11.0)) if h else 0.0));      # hopping to the beat
+	r.fx(0.0, Color(C, 0.75 * k))
 	if hit > 0: _flop(who, hit)
 	if r.dizzy > 0.0 and r.tuck < 0.5: _stars(r)
 	if h == null: return k
