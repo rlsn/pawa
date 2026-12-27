@@ -58,7 +58,7 @@ func do_near_boss() -> bool: P.global_position = Enemies.I.boss.arena + Vector3(
 func do_hurt_boss(f: float) -> bool:
 	Enemies.I.boss.hp = Enemies.I.boss.maxhp * f; await wait(0.4)
 	return true
-func do_step_boss() -> bool: var b := Enemies.I.boss; b.position += Vector3(9, 0, 9); b.act_cd = 999.0; return true
+func do_step_boss() -> bool: var b := Enemies.I.boss; b.position += Vector3(9, 0, 9); b.act_cd = 999.0; b.trick_t = 999.0; return true
 func do_spawn(n: int) -> bool:
 	for i in n: still("thug", P.global_position + Vector3(i * 2 - 5, 0, -12))
 	return true
