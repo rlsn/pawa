@@ -562,19 +562,52 @@ func _kneel(k: float) -> void:
 	_to("legl", Vector3(1.45, 0, 0), k); _to("shinl", Vector3(-1.45, 0, 0), k); _to("legr", Vector3(-0.05, 0, 0), k); _to("shinr", Vector3(-1.5, 0, 0), k)
 	for q in [["l", 1.0], ["r", -1.0]]: _to("arm" + q[0], Vector3(1.4 + u, 0, q[1] * 0.16), k); _to("fore" + q[0], Vector3(0.12 - u, 0, 0), k)
 
-func drag(dt: float, speed: float) -> void:
-	## Lying down: arm over arm, the legs pushing, and flat again when you stop.
-	var go := smoothstep(0.3, 1.2, speed); spin += dt * 2.4 * minf(speed, 2.5); var s := sin(spin); var k := 1.0 - exp(-dt * 9.0)
-	_to("body", Vector3(0, s * 0.14 * go, 0), k); _to("head", Vector3(0.45 * go, 0, 0), k)
-	for q in [["l", 1.0], ["r", -1.0]]:
-		var u: float = s * q[1]
-		_to("arm" + q[0], Vector3(lerpf(0.25, 2.2 + 0.75 * u, go), 0, -q[1] * lerpf(0.35, 0.3, go)), k); _to("fore" + q[0], Vector3(lerpf(0.2, 0.75 - 0.6 * u, go), 0, 0), k)
-		_to("leg" + q[0], Vector3((0.25 - 0.3 * u) * go, 0, 0), k); _to("shin" + q[0], Vector3(-0.1 - (0.45 - 0.4 * u) * go, 0, 0), k)
+const MID := Vector3(0, 1.0, 0)      # you roll around your middle, not around your feet
+const SOLID := ["body", "head", "arml", "armr", "forel", "forer", "legl", "legr", "shinl", "shinr"]
+## A quarter of a somersault each: flat on the face, over the head, flat on the back, sitting up. Then on the face again.
+##               body   head   leg    shin   arm   out   fore
+const TUMBLE := [[0.0,  0.35,  0.0,  -0.15,  2.5,  0.7,  0.2],
+				[-1.0, -0.6,   1.7,  -1.5,   1.5,  0.3,  0.9],
+				[-0.35, -0.3,  1.5,  -0.3,   2.3,  1.0,  0.3],
+				[-0.1,  0.3,   1.55, -0.35,  2.9,  0.5,  0.2]]
+var tum := 0.0                # how far you have tipped over, on and on while you roll
+var tumv := 0.0
+var tuck := 0.0               # 0 lying still .. 1 rolling
+var dizzy := 0.0              # seconds of stars around your head, once you stop
+
+func tumble(dt: float, speed: float) -> int:
+	## Down: head over heels, and never gracefully. When you stop you rock until you are flat on your face.
+	## Returns 1 in the moment the face hits the ground, 2 for the back.
+	dt = minf(dt, 0.05); var go := speed > 0.4; var was := floori(-(tum + PI * 0.5) / PI)
+	if go:
+		var a := -tum - PI * 0.5      # hard work until you are over your head, and from there it goes by itself
+		tumv = lerpf(tumv, -minf(speed, 4.0) * 2.5 * (1.0 - 0.45 * cos(a - 0.9)), 1.0 - exp(-dt * 10.0)); dizzy = minf(dizzy + dt, 2.5)
+	else:
+		var flat := -PI * 0.5 + TAU * roundf((tum + PI * 0.5) / TAU); tumv = clampf(tumv + ((flat - tum) * 55.0 - tumv * 5.0) * dt, -9.0, 9.0); dizzy = maxf(dizzy - dt, 0.0)
+	tum += tumv * dt; tuck = move_toward(tuck, 1.0 if go else 0.0, dt * 4.0); t += dt
+	var ph := fposmod(-tum - PI * 0.5, TAU) / (PI * 0.5); var i := int(ph) % 4; var u := smoothstep(0.0, 1.0, ph - floorf(ph)); var q := []
+	for n in 7: q.append(lerpf(TUMBLE[i][n], TUMBLE[(i + 1) % 4][n], u))
+	var k := 1.0 - exp(-dt * 16.0); var w := tuck; var kick := sin(tum * 2.0) * 0.45 * w
+	_to("body", Vector3(q[0] * w, 0, 0), k); _to("head", Vector3(q[1] * w, 0, sin(t * 7.0) * 0.12 * w), k)
+	for e in [["l", 1.0], ["r", -1.0]]:
+		_to("arm" + e[0], Vector3(lerpf(0.25, q[4] + kick * e[1], w), 0, -e[1] * lerpf(0.35, q[5], w)), k); _to("fore" + e[0], Vector3(lerpf(0.2, q[6], w), 0, 0), k)
+		_to("leg" + e[0], Vector3((q[2] - kick * e[1]) * w, 0, -e[1] * 0.18 * w), k); _to("shin" + e[0], Vector3(lerpf(-0.1, q[3], w), 0, 0), k)
+	if not look.is_empty(): _flutter(dt, 0.6 * w, true, 0.0)
+	var now := floori(-(tum + PI * 0.5) / PI); return 0 if not go or now <= was else 1 if posmod(now, 2) == 0 else 2
+
+func rest(lift := 0.0) -> void:
+	## Turned as far as the owner says: around the middle, and with whatever is lowest right on the ground.
+	var b := basis; var o := b * MID; var low := INF
+	for n in SOLID:
+		var m: MeshInstance3D = parts[n]; var x := Transform3D.IDENTITY; var up: Node3D = m
+		while up != self: x = up.transform * x; up = up.get_parent()
+		var box := m.mesh.get_aabb(); for c in 8: low = minf(low, (b * (x * box.get_endpoint(c))).y)
+	position += Vector3(-o.x, lift - low, -o.z)
 
 func _rise(u: float) -> void:
 	## From the back over a crouch to your feet, with a small hop and a fist in the air.
 	var flat := 1.0 - smoothstep(0.0, 0.5, u); var low := 1.0 - smoothstep(0.35, 0.7, u); var hop := sin(clampf((u - 0.55) / 0.45, 0.0, 1.0) * PI)
-	rotation.x = -PI * 0.5 * flat; position.y += 0.25 * flat + 0.22 * hop
+	rotation.x = -PI * 0.5 * flat; rotation.z = 0.0; var o := basis * MID; position += Vector3(-o.x, 0.25 * flat + 0.22 * hop, -o.z)
 	if low > 0.0:
 		_low(0.5, low); _to("body", Vector3(-0.45 * (1.0 - flat), 0, 0), low)
 		for q in ["l", "r"]: _to("leg" + q, Vector3(1.75, 0, 0), low); _to("shin" + q, Vector3(-1.95, 0, 0), low); _to("arm" + q, Vector3(1.5, 0, 0), low)

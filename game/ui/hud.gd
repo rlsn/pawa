@@ -122,7 +122,8 @@ func _still(S: Vector2, p: Player) -> void:
 	elif Floors.endless(): _wave_bar(S)
 	elif S.x >= 880.0: var w := minf(600.0, S.x - 640.0); dial.way = w; Kit.box(self, Rect2((S.x - w) * 0.5, 21, w, 34), Color(Kit.INK, 0.62), Color(0, 0, 0, 0), 0, 17)
 	var top := _party(40.0 if Game.boss else _steps())      # the boss bar needs that corner
-	if Floors.endless() and ban.is_empty() and not Game.boss: _wave_sign(S)
+	if p.down: pass      # the big word goes where the signs would be
+	elif Floors.endless() and ban.is_empty() and not Game.boss: _wave_sign(S)
 	elif not _arcade(S, p) and biome_t < 4.2 and ban.is_empty() and Game.boss == null: _station_sign(S)
 	if not ban.is_empty() and not p.down: _banner(S)
 	_prompt(S, p); if not p.down: _tickets(S)
@@ -244,7 +245,7 @@ func _cross(S: Vector2, p: Player) -> void:
 			draw_arc(c, 31, a0 + 0.3, a0 + 0.3 + (PI - 0.6) * f, 18, Color(Kit.SUN, 0.85), 3.4, true)
 
 func _down(S: Vector2, p: Player) -> void:
-	draw_rect(Rect2(Vector2.ZERO, S), Color(Kit.INK, 0.35)); var c := S * 0.5
+	draw_rect(Rect2(Vector2.ZERO, S), Color(Kit.INK, 0.35)); var c := Vector2(S.x * 0.5, S.y * 0.29)      # above the show you are putting on
 	Kit.text(self, c + Vector2(0, -16), Loc.t("Down"), 96, Kit.HOT, "head", 1, S.x - 80, 14)
 	var why := p.last_words(); if why != "": Kit.text(self, c + Vector2(0, 26), why, 28, Color.WHITE, "head", 1, S.x - 80, 7); c.y += 38.0
 	var pal := Rescue.helper(p)      # the ring turns green and fills while somebody helps
@@ -252,7 +253,7 @@ func _down(S: Vector2, p: Player) -> void:
 		Kit.text(self, c + Vector2(0, 28), Loc.f("{0} is helping you up", [pal.pname]), 20, Rescue.C, "bold", 1, S.x - 80, 6)
 		draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, PI * 1.5, 40, Color(1, 1, 1, 0.25), 5.0, true); draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, -PI * 0.5 + TAU * clampf(p.rig.helped, 0.01, 1.0), 40, Rescue.C, 7.0, true); return
 	var free := Game.unlimited(); var last := Game.all_down()
-	Kit.text(self, c + Vector2(0, 28), Loc.f("Crawl somewhere safe, so a teammate can pick you up. {0} calls for help.", [Game.key_name("ping")]) if not last else (Loc.t("Your coins and modules are safe") if free or Game.borrowed() else Loc.t("That was your one life.")), 20, Color.WHITE, "bold", 1, S.x - 80, 6)
+	Kit.text(self, c + Vector2(0, 28), Loc.f("Roll somewhere safe, so a teammate can pick you up. {0} calls for help.", [Game.key_name("ping")]) if not last else (Loc.t("Your coins and modules are safe") if free or Game.borrowed() else Loc.t("That was your one life.")), 20, Color.WHITE, "bold", 1, S.x - 80, 6)
 	if Floors.endless() or not free:
 		var say := ""
 		if Floors.endless() and free: say = Loc.t("The wave starts over in a moment.") if last else Loc.t("You get up when the others finish the wave. If they fall too, it starts over.")

@@ -1371,16 +1371,17 @@ func s_lastwords() -> void:
 	o.fell_at = 12; await wait(0.3); await snap()
 
 func s_crawl() -> void:
-	## Down, but not stuck: you crawl, and nothing else. Then a friend helps, and the other way round.
+	## Down, but not stuck: you roll head over heels, slowly, and nothing else. Then a friend helps, and the other way round.
 	Enemies.I.paused = true; Enemies.I.clear(); go(0, 330); P.yaw = 0.0; await wait(0.5); Game.stats.time = 500.0
 	var q := Puppet.new(); q.pid = 99; q.pname = "Pal"; q.color = 3; get_parent().add_child(q); Game.puppets[99] = q; var put := func(o: Vector3): q.position = P.global_position + o; q.position.y = World.I.height(q.position.x, q.position.z) + 0.05; q.tp = q.position; q.got = true; q.visible = true; q.age = -1e4; q.velocity = Vector3.ZERO
 	put.call(Vector3(0, 0, -30)); var w: int = Game.KEYS.fwd[0]; _drop_dead(); await wait(0.4); check("down", P.down); await snap()
-	var a := P.global_position; P.bot = {w: true, Game.KEYS.dash[0]: true, Game.KEYS.jump[0]: true, "fire0": true}; var top := 0.0; var high := 0.0; var shots := 0
+	var a := P.global_position; P.bot = {w: true, Game.KEYS.dash[0]: true, Game.KEYS.jump[0]: true, "fire0": true}; var top := 0.0; var high := 0.0; var shots := 0; var tipped: float = P.rig.tum
 	for i in 20: await wait(0.1); top = maxf(top, Vector2(P.velocity.x, P.velocity.z).length()); high = maxf(high, P.velocity.y); shots = maxi(shots, ours().size()); if i == 8 or i == 14: await snap()
-	var far := Vector2(P.global_position.x - a.x, P.global_position.z - a.z).length(); check("crawls, slowly (%.1f m in 2 s, %.1f m/s at most)" % [far, top], far > 2.0 and far < 5.0 and top < 2.0); check("no jumping, no shooting", high < 1.0 and shots == 0 and P.down)
-	P.bot = {"x": false}; await wait(0.4); a = P.global_position; await wait(0.4); check("and stops", P.global_position.distance_to(a) < 0.05)
+	var far := Vector2(P.global_position.x - a.x, P.global_position.z - a.z).length(); check("rolls, slowly (%.1f m in 2 s, %.1f m/s at most)" % [far, top], far > 2.0 and far < 5.0 and top < 2.0); check("no jumping, no shooting", high < 1.0 and shots == 0 and P.down)
+	check("head over heels (%.1f times)" % ((tipped - P.rig.tum) / TAU), tipped - P.rig.tum > TAU * 0.75)
+	P.bot = {"x": false}; await wait(0.4); a = P.global_position; await wait(1.6); check("and stops", P.global_position.distance_to(a) < 0.05); check("flat on the face, seeing stars", absf(angle_difference(P.rig.rotation.x, -PI * 0.5)) < 0.1 and P.rig.dizzy > 0.0); await snap()
 	put.call(Vector3(1.4, 0, 0)); q.rig.helping = true; await wait(0.2); a = P.global_position; P.bot = {w: true}; await wait(1.0); check("holds still while somebody helps", Rescue.helper(P) == q and P.global_position.distance_to(a) < 0.3); await snap()
-	P.bot = {"x": false}; q.rig.helping = false; P._get_up(0.3); await wait(1.2); check("up again", not P.down); P.bot = {w: true}; top = 0.0; for i in 4: await wait(0.1); top = maxf(top, P.velocity.length())
+	P.bot = {"x": false}; q.rig.helping = false; P._get_up(0.3); await wait(1.2); check("up again", not P.down and P.rig.tum == 0.0); P.bot = {w: true}; top = 0.0; for i in 4: await wait(0.1); top = maxf(top, P.velocity.length())
 	check("and as quick as before (%.1f m/s)" % top, top > 6.0); P.bot = {"x": false}; P.god = true; await wait(0.5)
 	q.down = true; put.call(Vector3(0.6, 0, -1.8)); q.velocity = Vector3(0, 0, -1.8); await wait(0.3); q.velocity = Vector3.ZERO; put.call(Vector3(0.6, 0, -1.8)); P.bot = {Game.KEYS.use[0]: true}; await wait(0.9); check("helping shows how far it is", P.help_t > 0.3 and q.rig.helped > 0.1); await snap()
 	P.bot = {"x": false}; Game.puppets.erase(99); q.queue_free(); await wait(0.1)

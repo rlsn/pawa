@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.12
+
+**Head over heels**
+- When you are down you no longer crawl: you somersault, land on your back, sit up and fall flat on your face again. It is as slow as crawling was, and friends see it too.
+- When you stop you rock until you lie still, with stars around your head.
+- The text on the screen moved up, so that you can see yourself do it.
+
 ## 0.12.11
 
 **What a boss offers can wait**
