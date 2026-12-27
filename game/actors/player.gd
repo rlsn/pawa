@@ -52,6 +52,7 @@ var help_t := 0.0              # how long you have been getting somebody up, set
 var dead_t := 0.0; var dead_max := 4.0
 var insure_cd := 0.0
 var kick := 0.0
+var bloom := 0.0               # how far the last cast has thrown the crosshair open, in pixels, see _open()
 var jar := Vector3.ZERO; var shove := 0.0      # the knock the camera has taken, as angles and as metres back. The aim stays where it is, see Feel
 var stick := 0.0               # a swing has landed: your feet stop with it for so long
 var step_t := 0.0; var step_v := Vector3.ZERO      # closing in on whoever you swing at, see step_in()
@@ -331,13 +332,18 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	if dir.dot(look_dir()) < 0.3: dir = look_dir()
 	var pr := [i, tree, mz, dir, randi(), Game.dmg_mult(), (1.0 + 0.3 * Mods.bonus(af, "speed")) * pw.pot.get("speed", 1.0), 1.0 + 0.25 * Mods.bonus(af, "size"), pw.pot.spread + Weather.K[Weather.I.here].get("spread", 0.0), Game.stat("crit") + 0.12 * Mods.bonus(af, "crit")]
 	rig.arm["l" if i == 0 else "r"] = 1.0; Melee.wield(rig, i, tree)
-	send(pr, af); fx.shot(tree, pr, af); _recoil(tree, dir)
+	send(pr, af); fx.shot(tree, pr, af); _recoil(tree, dir); bloom = maxf(bloom, _open(Mods.widest(tree, pr[8]), Mods.recoil(tree)))
 	var el = tree[1][0][0]
 	var d := Mods.at(el)
 	var heavy: float = clampf((d.d + d.xd) / 60.0, 0.1, 1.2)
 	kick += 0.006 + heavy * 0.018; if not Melee.swings(d): Feel.I.shot(heavy, mz, dir, d.c)
 	Fx.light(mz, d.c, 1.2, 6.0, 0.08); Fx.p(mz, Vector3.ZERO, d.c, 0.09, 0.5 + heavy * 0.4, 0.1)
 	Sfx.at(_snd(d), mz, -7.0 + heavy * 3.0, randf_range(0.92, 1.08))
+
+const OPEN_TOP := 60.0          # the crosshair never opens further than this
+static func _open(spread: float, recoil: float) -> float:
+	## How far a cast opens the crosshair: by its spread in degrees and its recoil in m/s. Wild ones are squeezed, so that it stays in sight.
+	return OPEN_TOP * (1.0 - exp(-(3.0 + 2.0 * spread + 1.6 * recoil) / OPEN_TOP))
 
 const RECOIL_TOP := 24.0        # recoil alone never makes you faster than this
 func _recoil(tree: Array, dir: Vector3) -> void:
@@ -499,11 +505,17 @@ func _die() -> void:
 	if lost > 0: Game.drops.spill(center(), lost); Game.toast(Loc.f("You dropped {0} coins", [Kit.num(lost)]), Color("ffd23f"), "", Loc.t("They come back by themselves within 90 seconds, or at once if you walk over them"))
 	Fx.boom(center(), 3.0, 0, Game.HERO_COLORS[Game.color]); Sfx.play("down", 0.0)
 	Net.send_all("pdown", [])
-	Game.last_stand(0.0)
+	Game.last_stand(0.0); Game.save()      # at once, see Game.lying
+
+func lie(at: Array) -> void:
+	## You were down when you left, so you are down when you come back, in the same place. With nobody there the run is over, as if they had left you.
+	var p := Vector3(at[0], at[1], at[2]); fell_in = Geo.where(p); if fell_in > 0: Realms.I.ensure(fell_in)
+	p.y = maxf(p.y, World.I.height(p.x, p.z, p.y) + 0.05); global_position = p; velocity = Vector3.ZERO
+	hp = 0.0; down = true; dead_t = 14.0 if not Net.peers.is_empty() else 4.0; dead_max = dead_t
 
 func _get_up(f: float) -> void:
 	down = false; Game.run.erase("over"); hp = max_hp * f; iframe = 2.5; velocity = Vector3.ZERO
-	Rescue.up(self); Sfx.play("pickup_rare", -2.0)
+	Rescue.up(self); Sfx.play("pickup_rare", -2.0); Game.lying = {}; Game.save()
 
 func unstuck() -> void:
 	## Out of whatever you are wedged in, a few steps away. It is not a heal and not a way to travel.
@@ -527,9 +539,9 @@ func respawn() -> void:
 	_get_up(1.0); iframe = 3.0
 	for p in Game.powers: p.mana = p.pot.mana
 
-func land(at: Vector3, whole: bool) -> void:
-	## At the place of the next wave. In town you are as good as new.
-	fell_in = 0; global_position = at; velocity = Vector3.ZERO; dash_t = 0.0; if down: _get_up(0.5)
+func land(at: Vector3, whole: bool, still := false) -> void:
+	## At the place of the next wave. In town you are as good as new. still: you are back in the wave you went down in, and stay down.
+	fell_in = 0; global_position = at; velocity = Vector3.ZERO; dash_t = 0.0; if down and not still: _get_up(0.5)
 	if whole: hp = max_hp; burn = 0.0; tox = 0.0; for p in Game.powers: p.mana = p.pot.mana
 	iframe = 2.5; Fx.shell(center(), 2.4, Color("4dffd2"), 0.5); Fx.shell(global_position + Vector3.UP * 0.2, 4.0, Color("4dffd2"), 0.5, true); Sfx.play("blink", -5.0)
 
@@ -560,7 +572,7 @@ func _process(dt: float) -> void:
 		if absf(m.x) > 0.36: yaw -= signf(m.x) * (absf(m.x) - 0.36) * 16.0 * dt
 		if absf(m.y) > 0.40: pitch = clampf(pitch - signf(m.y) * (absf(m.y) - 0.40) * 9.0 * dt, -1.45, 1.4)
 	var aimp := pitch + kick * 0.6
-	kick = lerpf(kick, 0.0, 1.0 - exp(-dt * 14.0)); jar *= exp(-dt * 13.0); shove *= exp(-dt * 16.0)
+	kick = lerpf(kick, 0.0, 1.0 - exp(-dt * 14.0)); bloom *= exp(-dt * 9.0); jar *= exp(-dt * 13.0); shove *= exp(-dt * 16.0)
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, aimp)
 	seen_at = smooth.at(global_position)
 	var focus := seen_at + Vector3.UP * 1.75 + b.x * 0.95

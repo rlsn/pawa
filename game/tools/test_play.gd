@@ -314,9 +314,9 @@ func s_session() -> void:
 	Game.gold = 500; var pay: int = poi._cost(chest); poi.pend["c%d" % chest.id] = [pay, 5.0]; Game.gold -= pay; Net.cast_all("opened", [chest.id, 99, [], 0, true, Game.loot_id()]); poi._on_open(Net.my_id, [chest.id, 0.0]); check("a chest lost to a friend costs nothing", Game.gold == 500 and poi.pend.is_empty())
 	# the arcade, lost and won
 	var ar := {}; for id in poi.nodes: if poi.nodes[id].d.t == "arcade": ar = poi.nodes[id].d; break
-	go(ar.p.x + 2, ar.p.z, 0.5); await wait(0.2); poi._on_arcade(1, [ar.id]); await wait(2.4); check("arcade wave runs (%d)" % poi.arcs[ar.id].ids.size(), poi.arcs.has(ar.id) and poi.opened.has(ar.id))
+	go(ar.p.x + 2, ar.p.z, 0.5); await wait(0.2); poi._on_arcade(1, [ar.id]); await wait(0.6); check("the arcade says so before anybody comes", poi.lit.has(ar.id) and poi.lit[ar.id].b.visible and poi.arcs[ar.id].ids.is_empty()); await _until(func(): return poi.arcs[ar.id].left == 0, 20.0); var came: int = poi.arcs[ar.id].ids.size(); var mob: Array = poi.arcs[ar.id].ids.filter(func(i): return Enemies.I.by_id.has(i)).map(func(i): return Enemies.I.by_id[i]); check("arcade wave runs (%d)" % came, came >= 7 and poi.opened.has(ar.id)); check("with its elites", mob.filter(func(m): return m.elite >= 0 and m.rank == poi.arcs[ar.id].tier).size() == Pois.HEADS[poi.arcs[ar.id].tier])
 	for i in poi.arcs[ar.id].ids.duplicate(): if Enemies.I.by_id.has(i): Enemies.I.despawn(Enemies.I.by_id[i])
-	await wait(0.8); check("a wave that wandered off pays nothing and can be tried again", not poi.arcs.has(ar.id) and not poi.opened.has(ar.id))
+	await wait(0.8); check("a wave that wandered off pays nothing and can be tried again", not poi.arcs.has(ar.id) and not poi.opened.has(ar.id)); check("and its light is out", poi.lit.is_empty())
 	# a camp
 	var camp: Dictionary = {}; var box := {}
 	for id in poi.nodes: if poi.nodes[id].d.t == "chest" and poi.camp_of(id) >= 0: box = poi.nodes[id].d; break
