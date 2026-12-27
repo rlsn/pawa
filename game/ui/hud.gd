@@ -400,7 +400,7 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 	var out: bool = ring.is_empty(); _look_around(mp, hid, reach, Z, out); for q in _spots: dot.call(q[0], q[1], q[2], q[3], q[4], q[5], q[6])
 	for i in mini(Game.drops.items.size(), 40): var q: Dictionary = Game.drops.items[i]; if absf(q.p.y - mp.y) < 45.0: dot.call(q.p, Kit.RARITY(q.it.substr(2)) if q.it is String and q.it.begins_with("m:") else Kit.SUN, 2.4, false, "gem", "")      # what lies around
 	var big := 1.0 if out else 1.25
-	for e in Enemies.I.units: if (e.boss or absf(e.position.x - o.x) < reach) and not e.is_dummy() and Geo.where(e.global_position) == hid: dot.call(e.global_position, Kit.RED if e.elite < 0 else Color("ffb02e"), (2.8 if e.elite < 0 else 4.6) * big, e.boss, "big" if e.boss else ("dot" if e.elite < 0 else "gem"), "")
+	for e in Enemies.I.units: if (e.boss or absf(e.position.x - o.x) < reach) and not e.is_dummy() and Geo.where(e.global_position) == hid: dot.call(e.global_position, Kit.RED if e.elite < 0 else Mods.RARITY_COLOR[e.rank], (2.8 if e.elite < 0 else 4.6) * big, e.boss, "big" if e.boss else ("dot" if e.elite < 0 else "gem"), "")
 	if hid == 0: for q in _wanted(): dot.call(q, Color("ffd86a"), 5.0, true, "gem", "")
 	for k in Game.marks: if Geo.together(Game.marks[k].p, mp): dot.call(Game.marks[k].p, Kit.SUN, 6.0, true, "gem", "")
 	for q in Game.puppets.values(): if Geo.where(q.global_position) == hid: dot.call(q.global_position, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()] if not q.down else Kit.HOT, 5.0, true, "mate", "")
@@ -491,8 +491,8 @@ func _arcade(S: Vector2, p: Player) -> bool:
 	for id in Game.poi.arcs:
 		var d: Dictionary = Game.poi.nodes[id].d
 		if d.p.distance_to(p.global_position) > 110.0: continue
-		var w: Dictionary = Game.poi.arcs[id]; var n: int = w.left + w.ids.filter(func(i): return Enemies.I.by_id.has(i)).size(); var t := Loc.f("Arcade wave: {0} left", [n]); var tw := Kit.width(t, 20, "bold") + 44.0; var y := 158.0 if Game.boss else 92.0
-		Kit.plate(self, Rect2(S.x * 0.5 - tw * 0.5, y, tw, 38), Color("5cf2ff")); Kit.text(self, Vector2(S.x * 0.5 + 6, y + 26), t, 20, Color.WHITE, "bold", 1); return true
+		var w: Dictionary = Game.poi.arcs[id]; var n: int = w.left + w.ids.filter(func(i): return Enemies.I.by_id.has(i)).size(); var t := Loc.f("Arcade wave: {0} left", [n]) if not w.ids.is_empty() or w.left < w.at.size() else Loc.t("Get ready: the arcade sends a wave"); var tw := Kit.width(t, 20, "bold") + 44.0; var y := 158.0 if Game.boss else 92.0
+		Kit.plate(self, Rect2(S.x * 0.5 - tw * 0.5, y, tw, 38), Pois.GLOW[w.tier]); Kit.text(self, Vector2(S.x * 0.5 + 6, y + 26), t, 20, Color.WHITE, "bold", 1); return true
 	return false
 
 static func edge(p: Vector3) -> float: return 0.0 if Geo.where(p) > 0 or Geo.deep(p.x, p.z) else smoothstep(Player.EDGE - 90.0, Player.EDGE - 20.0, Vector2(p.x, p.z).length())      # the hidden places have no such edge
@@ -575,7 +575,7 @@ func _last_few(cam: Camera3D, S: Vector2) -> void:
 
 func _boss_bar(S: Vector2) -> void:
 	var b := Game.boss; var w := clampf(S.x - 620.0, minf(420.0, S.x - 60.0), 760.0); var o := Vector2(S.x * 0.5 - w * 0.5, 64); var her := b is Lady; var col: Color = [Color("ff9a3c"), Color("b04aff"), Color("ff3a24")][b.phase - 1] if her else Color("ff2f55") if b.phase == 1 else Color("ff7a1f")
-	Kit.text(self, Vector2(S.x * 0.5, o.y - 14), b.title(), 32, Color.WHITE, "head", 1, w, 9)
+	Kit.text(self, Vector2(S.x * 0.5, o.y - 14), b.title(), 32, Mods.RARITY_COLOR[4], "head", 1, w, 9)
 	Kit.bar(self, Rect2(o, Vector2(w, 20)), boss_lag, Color(1, 1, 1, 0.65), 8.0); Kit.slab(self, Rect2(o, Vector2(w * b.hpf, 20)), col, 8.0); Kit.slab(self, Rect2(o + Vector2(5, 0), Vector2(w * b.hpf, 6)), Color(1, 1, 1, 0.25), 2.0)
 	if her: for q in [1, 2]: Kit.stop(self, o + Vector2(w * q / 3.0, 10), 9.0, col, 1.0 if b.phase > 3 - q else 0.0)
 	else: Kit.stop(self, o + Vector2(w * 0.55 + 4, 10), 8.0, col, 0.0 if b.phase == 1 else 1.0)
@@ -717,7 +717,7 @@ func _world_marks(cam: Camera3D, S: Vector2) -> void:
 			var r := Rect2(q - Vector2(bw * 0.5, 0), Vector2(bw, 7)); Kit.lean(self, r.grow(3), Color(Kit.INK, 0.8), 2.0); Kit.lean(self, r, Color(0, 0, 0, 0.55), 2.0)      # Kit.bar, for a crowd
 			if e.hpf > 0.001: r.size.x *= clampf(e.hpf, 0.0, 1.0); Kit.lean(self, r, Color("ff4058") if e.elite < 0 else EnemyDB.ELITE[e.elite].c, 2.0)
 		if e.shown > 0.0 and d < 45.0: _states(e, q - Vector2(0, 5 if e.elite < 0 or d >= 48.0 else 28), 19.0)
-		if e.elite >= 0 and d < 48.0: Kit.text(self, q - Vector2(0, 9), e.title(), 16, EnemyDB.ELITE[e.elite].c.lightened(0.35), "bold", 1, 0.0, 6)
+		if e.elite >= 0 and d < 48.0: Kit.text(self, q - Vector2(0, 9), e.title(), 16, Mods.RARITY_COLOR[e.rank], "bold", 1, 0.0, 6)
 		if e.elite >= 0 and d < 30.0 and not e.power.grow.is_empty():      # what is built into its shots
 			var parts: Array = Mods.get_mod(e.power.grow.values()[0]).own_ids; for i in parts.size(): draw_texture_rect(Icons.tex(parts[i]), Rect2(q + Vector2((i - parts.size() * 0.5) * 20.0, -44), Vector2(18, 18)), false)
 	_last_few(cam, S)

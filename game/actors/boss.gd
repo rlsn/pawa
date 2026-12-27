@@ -72,7 +72,7 @@ func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> v
 	var bl := float(Floors.lv(Geo.arena(t).b)) if not Floors.endless() else Floors.level(); tough = ramp(bl); mate = deck[3] if deck.size() > 3 and deck[3] is String and INFO.has(deck[3]) else ""
 	maxhp = health(t, bl) * crowd(party) * Asc.hp(true); hp = maxhp
 	dm = Floors.blow(bl) * Asc.dmg(); might = Floors.vigor(bl)
-	edge = Tricks.press(bl); ammo = AMMO[t]; trick_t = 6.0
+	edge = Tricks.press(bl); heat = Tricks.heat(bl); ammo = AMMO[t]; trick_t = 7.0
 	arena = p; home = p; position = p; net_pos = p; last_pos = p
 	arena_r = Geo.arena(t).r
 	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.1, "rech": 0.1, "mana": 99999, "regen": 9999, "cap": 16, "spread": 2.0, "always": "", "affix": {}}, [])
@@ -615,10 +615,12 @@ func on_act(n: String, args: Array) -> void:
 			if mode == "charge": rammed = false; ram_t = 0.25
 		"burst": Fx.debris(args[0], Color("7a5a40"), 16, 11.0); Fx.shell(args[0], 4.5, rig.glow, 0.35, true); Fx.smoke(args[0], Color(0.5, 0.46, 0.42), 6, 1.6); Sfx.at("boom", args[0], -4.0)
 		"phase":
-			phase = args[0]; Fx.shell(center(), 24.0, rig.glow, 0.9); Fx.I.add_shake(1.0); Sfx.at("roar", position, 4.0); Game.toast(Loc.t(args[1]), rig.glow)
+			phase = args[0]; if Barrage.I: Barrage.I.leave(self)      # a moment of quiet, and then the other five
+			Fx.shell(center(), 24.0, rig.glow, 0.9); Fx.I.add_shake(1.0); Sfx.at("roar", position, 4.0); Game.toast(Loc.t(args[1]), rig.glow)
 		"wave": wave = args[0]; wave_t = 0.0; Fx.shell(center(), rad * 5.0, rig.glow, 0.6); Sfx.at("horn", position, 0.0)
 		"purge": Fx.shell(args[0], args[1], rig.glow, 0.6); Combat.I.sweep(args[0], args[1]); Sfx.at("boom_big", args[0], -2.0)
 		"warp": var c := center(); Fx.shell(c, rad * 2.0, rig.glow, 0.4); position = args[0]; net_pos = position; last_pos = position; Fx.shell(center(), rad * 2.6, rig.glow, 0.4); Fx.beam(c, center(), rig.glow, 0.8, 0.3); Sfx.at("blink", position, 2.0)
+		"hush": if Barrage.I: Barrage.I.leave(self)
 		"roar": Sfx.at("roar", position, 2.0)
 		"horn": Sfx.at("horn", position, 4.0)
 		"ink": Realms.I.ink = args[0]; for i in 26: Fx.p(center() + Fx.rv() * 4.0, Fx.rv() * 9.0, Color(0.05, 0.01, 0.1, 0.9), 4.0, 1.5, 5.0, 0.0, 1.2, 0.0, 0.0, 2.0)
@@ -669,27 +671,20 @@ func host_tick(dt: float) -> void:
 	if wave < WAVES.size() and hpf < WAVES[wave] and wave != 1: var k := wave; _act("wave", [k + 1]); _wave(k)
 	if phase == 1 and hpf < WAVES[1]:
 		_act("phase", [2, {"hoa": "THE HOMEOWNERS call an emergency meeting", "oldgrowth": "OLD GROWTH calls the forest", "abszero": "ABSOLUTE ZERO opens every window", "gridlock": "THE GRIDLOCK: rush hour begins", "meltdown": "MELTDOWN is no longer contained", "hermit": "HERMIT CRUISE sounds the horn", "headhunter": "THE HEADHUNTER opens every position", "innerpeace": "INNER PEACE has lost its patience", "burnrate": "BURN RATE: the runway is on fire", "bluescreen": "BLUE SCREEN is not responding", "algorithm": "THE ALGORITHM has optimised itself", "terms": "TERMS OF SERVICE have been updated", "legacy": "LEGACY SYSTEM switches to manual override", "deepfake": "DEEPFAKE stops pretending"}[type]])
-		act_cd = 2.0; _act("wave", [2]); _wave(1)
+		queue.clear(); todo.clear(); winding = false; if mode in ["brace", "tape"]: _act("mode", [""])
+		act_cd = 2.6; trick_t = maxf(trick_t, 5.0); _act("wave", [2]); _wave(1)
 	_move(dt * (0.4 if frozen else 1.0))
-	act_cd -= dt * (0.5 if frozen else 1.0) * (1.25 if Asc.on(7) else 1.0) * (1.0 + 0.3 * minf(edge, 1.0))
+	act_cd -= dt * (0.5 if frozen else 1.0) * (1.25 if Asc.on(7) else 1.0)
 	trick_t -= dt * (0.4 if frozen else 1.0)
-	if trick_t <= 0.0 and edge > 0.0 and not winding and shell_t <= 0.0 and not mode in ["tape", "charge", "brace"]:      # on top of everything else
-		trick_t = Tricks.wait(self, edge); _over()
+	if trick_t <= 0.0 and not winding and shell_t <= 0.0 and not mode in ["tape", "charge", "brace"]: trick_t = Tricks.wait(self); _cast_build()
 	if act_cd <= 0.0:
-		var pool: Array = ACTS[type]
-		since_sig += 1
 		if al.size() > 1 and randf() < 0.4: eye = al[randi() % al.size()]; eyed = 5.0; target = eye      # nobody in a team is safe because somebody else stands closer
-		var answer := _counter() if hop <= 0.0 and shell_t <= 0.0 else ""
-		if answer != "": last_act = answer; act_cd = call("_a_" + answer) * (1.0 if phase == 1 else 0.72); return
-		if deck.size() >= 3 and hop <= 0.0 and shell_t <= 0.0 and not last_act.begins_with("build") and randf() < 0.6:
-			var k := 0 if since_sig >= 4 or randf() < 0.45 else 1 + randi() % 2
-			if k == 0: since_sig = 0
-			last_act = "build%d" % k; act_cd = _build(k) * (1.0 if phase == 1 else 0.8); return
-		if mate != "" and randf() < 0.45: pool = SHARED[mate]
-		var a: String = pool[randi() % pool.size()]
-		if a == last_act: a = pool[randi() % pool.size()]
-		last_act = a
-		act_cd = call("_a_" + a) * (1.0 if phase == 1 else 0.72)
+		var a := _counter() if hop <= 0.0 and shell_t <= 0.0 else ""
+		if a == "" and mate != "" and randf() < 0.35: a = SHARED[mate][randi() % SHARED[mate].size()]
+		if a == "":      # each once, in any order, and then all of them again
+			if todo.is_empty(): todo = ACTS[type][phase - 1].duplicate(); todo.shuffle(); if todo[0] == last_act: todo.push_back(todo.pop_front())
+			a = todo.pop_front()
+		last_act = a; act_cd = call("_a_" + a) + _rest()
 
 func _crew() -> void:
 	## Everyone who fights here shares the reward, and the health bar follows the number of fighters.
@@ -756,7 +751,7 @@ func _move(dt: float) -> void:
 		if hop > 0.0:
 			hop -= dt; var k := 1.0 - hop
 			position = home.lerp(goal, k); position.y = lerpf(home.y, goal.y, k) + sin(k * PI) * 13.0
-			if hop <= 0.0: position = goal; hop = 0.0; _ring(position, 34.0, 19.0, 22.0, 8); Net.cast_all("espl", [eid, position, 6.5, 26.0, 8]); _zone("tox", position, 6.5, 9.0, 12.0)
+			if hop <= 0.0: position = goal; hop = 0.0; _ring(position, 34.0, 19.0, 22.0, 8); Net.cast_all("espl", [eid, position, 6.5, 26.0, 8]); _zone("tox", position, 6.5, 6.0, 12.0); for q in 2: _then(0.25 * q, func(): _v({"f": "ring", "at": _gnd(position) + Vector3.UP * 1.1, "u": _dir(q * 0.1), "n": _many(34), "s": 9.0 - q, "r0": rad, "life": 6.0}))
 		yaw = lerp_angle(yaw, atan2(-dir.x, -dir.z), dt * 3.0); return
 	if mode == "brace": return     # the lane is drawn from here, so stay here
 	if mode == "charge":
@@ -789,26 +784,69 @@ func _prowl(dt: float) -> void:
 
 func _aim(p: Node3D, from: Vector3) -> Vector3: return (p.center() - from).normalized()
 
-# ---- patterns. The deeper the boss lives, the more of everything
-func _more(a: int, b: float) -> int: return a + int(b * edge)
+# ---- spells. Every attack is about SPELL seconds of a bullet hell (Barrage), often on top of marks on the ground. They are written for the city, where
+# heat is 1. Closer to home there are fewer shots in each volley and more time between two of them, see Tricks.heat
+const SPELL := 6.0
+const HURT := 6.5              # of one shot. What a mark on the ground does is about three times that
+const INK := {      # what they fire: its look and its two colours, see Barrage
+	"hoa": [Barrage.HOUSE, 1, 3], "hermit": [Barrage.PEARL, 9, 5], "oldgrowth": [Barrage.PETAL, 8, 1], "headhunter": [Barrage.MOON, 4, 7], "gridlock": [Barrage.TIRE, 1, 3],
+	"innerpeace": [Barrage.PETAL, 6, 1], "meltdown": [Barrage.FLAME, 15, 8], "abszero": [Barrage.STAR, 10, 5], "burnrate": [Barrage.FLAME, 0, 3], "bluescreen": [Barrage.PIXEL, 9, 2],
+	"algorithm": [Barrage.HEART, 6, 5], "terms": [Barrage.PAGE, 2, 1], "legacy": [Barrage.CROSS, 8, 2], "deepfake": [Barrage.PEARL, 14, 13], "claude": [0, 0, 1],
+}
+var heat := 0.0
+var todo: Array = []           # attacks still to come before any is repeated
+func _many(n: float) -> int: return maxi(roundi(n * lerpf(0.42, 1.0, heat)), 1)
+func _slack() -> float: return lerpf(1.7, 1.0, heat)
+func _pace() -> float: return lerpf(0.85, 1.0, heat)
+func _rest() -> float: return lerpf(1.8, 0.7, heat) * (1.0 if phase == 1 else 0.75)      # from one spell to the next
 func _then(s: float, f: Callable) -> void: sched(s, func(): if is_instance_valid(target): f.call())      # there is still somebody to do it to
-func _shot(speed: float, reach: float, opts := {}, sub = null, tt := 0.0) -> Array:
-	## One shot of a pattern. With sub it lasts tt seconds and turns into that.
-	var t := Tricks.bullet(ammo, speed, reach, Tricks.SHOT * 1.25); t[0].merge(opts, true)
-	if sub != null: t[1][0][1] = Mods.TRIG_TIMER; t[1][0][2] = tt; t[1][0][3] = sub; t[0].lmul = (tt + 0.03) / Mods.get_mod(ammo[0]).l
-	return t
-func _into(t: Array, form: Array) -> Array: var e: Array = t[1][0]; return [t[0], form.map(func(_a): return e), form]      # the same shot several times, at these angles
-func _emit(t: Array, l: PackedVector3Array) -> void: Tricks.fire(self, t, l)
+func _beat(step: float, secs: float, f: Callable, at := 0.6) -> void:
+	## f again and again for so many seconds, and it is told how often it has been called.
+	var gap := step * _slack(); for i in maxi(ceili(secs / gap), 1): _then(at + gap * i, func(): f.call(i))
+func _v(d: Dictionary) -> void: var k: Array = INK[type]; Net.cast_all("espray", [eid, {"look": k[0], "c": k[1], "c2": k[2], "size": 0.56, "dmg": HURT, "el": ammo[1]}.merged(d, true)])
 func _mouth() -> Vector3: return Tricks.mouth(self)
+func _dir(a: float) -> Vector3: return Vector3(sin(a), 0, cos(a))
+func _way() -> Vector3: return _dir(randf() * TAU)
+func _side() -> float: return 1.0 if randf() < 0.5 else -1.0
 func _flat(from: Vector3) -> Vector3: var d: Vector3 = target.global_position - from; d.y = 0.0; return d.normalized() if d.length() > 0.1 else Vector3.FORWARD
-func _way() -> Vector3: return Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU)
-func _row(at: Vector3, u: Vector3, far: float, t: Array, n: int, step: float, gaps: Array, off := randf() - 0.5) -> void:
-	## A row that comes from the side. It starts clear of the ground there and passes at the height of whoever stands at this place, whatever the land is like.
-	var q := at - u * far; q.y = maxf(World.I.height(q.x, q.z, at.y) + 0.8, at.y + 0.95); _emit(t, Tricks.row(q, (at + Vector3.UP * 0.95 - q).normalized(), n, step, gaps, off))
-func _near(r0: float, r1: float) -> Vector3: return _gnd(target.global_position + _way() * randf_range(r0, r1))
-func _over() -> void:
-	var l: Array = OVER[type].filter(func(a): return a != last_act and a != last_trick); last_trick = l[randi() % l.size()] if not l.is_empty() else OVER[type][0]
-	call("_a_" + last_trick)
+func _wheel(n: int, s: float, a: float, o := {}) -> void:
+	## Shots all around it. all: as many at home as in the city. What speeds up or slows down keeps its pace, or it would not come back to where it should.
+	var v := s if o.has("a") else s * _pace(); _v({"f": "ring", "at": _mouth(), "u": _dir(a), "n": n if o.has("all") and o.all else _many(n), "s": v, "r0": rad * 0.6, "life": minf(62.0 / v, 7.5)}.merged(o, true))
+func _volley(n: int, arc: float, s: float, o := {}) -> void:
+	## Side by side, at you.
+	var v := s if o.has("a") else s * _pace(); var c := _mouth(); var u: Vector3 = target.center() + target.velocity * 0.2 - c; u.y = 0.0; _v({"f": "ring", "at": c, "u": u + Vector3(0.01, 0, 0), "n": maxi(_many(n), 2), "arc": arc, "s": v, "r0": rad * 0.6, "life": 60.0 / v}.merged(o, true))
+func _ring_in(n: int, s: float, a: float, o := {}) -> void:
+	## Closes in on where you are, all but one side.
+	var v := s * _pace(); var r := 24.0; _v({"f": "ring", "at": target.center(), "u": _dir(a), "arc": TAU * lerpf(0.68, 0.84, heat), "n": _many(n), "s": -v, "r0": r, "life": r / v}.merged(o, true))
+func _sheet(u: Vector3, n: int, step: float, s: float, gaps: Array, o := {}) -> void:
+	## A wall that comes from the side, as high as you are. to: the place it is for.
+	var v := s * _pace(); var to: Vector3 = o.get("to", target.global_position); var q := to - u * 27.0; q.y = maxf(_gnd(q).y + 0.9, to.y + 0.95) if type != "deepfake" else to.y + 0.95; _v({"f": "wall", "at": q, "u": u, "n": n, "step": step, "gaps": gaps, "h": 1 + int(heat > 0.3), "up": 1.6, "s": v, "life": 56.0 / v}.merged(o, true))
+func _doors(n: int) -> Array:
+	## The way through a wall, near the middle, where you are. Two of them, and wider ones, close to home.
+	var w := 2 + int(heat < 0.4); var g := randi_range(n / 2 - 5, n / 2 - 1); var out := range(g, g + w); if heat < 0.7: g += randi_range(4, 6); out += range(g, g + w)
+	return out
+func _shower(n: int, r: float, s: float, u := Vector3.DOWN, o := {}) -> void:
+	## Out of the sky, all around you.
+	_v({"f": "rain", "at": target.global_position + Vector3.UP * 15.0 - u * Vector3(12, 0, 12), "u": u, "n": _many(n), "r": r, "deep": 5.0, "sd": randi(), "s": s * _pace(), "life": 26.0 / (s * _pace())}.merged(o, true))
+func _bomb(q: Vector3, r: float, t: float, n: int) -> void: _tele(q, r, t, 24.0, ammo[1]); _v({"wait": t, "f": "ring", "at": q + Vector3.UP, "u": _dir(q.x * 3.1), "n": _many(n), "s": 8.5 * _pace(), "r0": 0.8, "life": 4.5})      # and what flies out of it
+func _place(i: int, r0: float, r1: float) -> Vector3:      # where you will be, and every other time somewhere near it
+	var q: Vector3 = target.global_position + (_way() * randf_range(r0, r1) if i % 2 else Vector3(target.velocity.x, 0, target.velocity.z).limit_length(16.0) * 0.8); var f := Vector2(q.x - arena.x, q.z - arena.z).limit_length(arena_r); return _gnd(Vector3(arena.x + f.x, q.y, arena.z + f.y))
+func _pause(n: int, s: float, t: float, a: float, then: Callable, o := {}) -> void:
+	## A ring that flies out and has stopped after t seconds. What becomes of it is up to then(), which gets the places.
+	var c := _mouth(); var m := maxi(_many(n), 4); var r := rad * 0.6; _v({"f": "ring", "at": c, "u": _dir(a), "n": m, "s": s, "a": -s / t, "r0": r, "life": t + 0.06}.merged(o, true))
+	_then(t, func(): then.call(range(m).map(func(k): return c + _dir(a + k * TAU / m) * (r + s * t * 0.5))))
+func _let_go(l: Array, way: Callable, s: float, o := {}) -> void:
+	## One shot from each of these places. way: which way each of them goes, by its place and its number.
+	if l.is_empty(): return
+	var p := PackedVector3Array(); var q := PackedVector3Array(); for k in l.size(): p.append(l[k]); q.append(way.call(l[k], k))
+	_v({"f": "list", "at": l[0], "p": p, "q": q, "s": s, "r0": 0.0, "life": minf(58.0 / s, 6.5)}.merged(o, true))
+func _heart(l: Array) -> Vector3: return l.reduce(func(a, b): return a + b, Vector3.ZERO) / l.size()      # the middle of these places
+
+func _cast_build() -> void:
+	## One of its three powers, on top of everything else: mostly the one with its signature.
+	if deck.size() < 3 or shell_t > 0.0: return
+	since_sig += 1; var k := 0 if since_sig >= 4 or randf() < 0.45 else 1 + randi() % 2; if k == 0: since_sig = 0
+	_build(k)
 
 # ------------------------------------------------------------------ helpers
 func _run(d: Vector3, secs: float, far: float, t := 1.05) -> void:
@@ -833,22 +871,21 @@ const CREW := {
 	"legacy": [["mole", "canary", "canary"], ["canary", "canary", "canary", "geode", "mole"], ["gaslight", "geode"]],
 	"deepfake": [["phish", "phish", "phish"], ["fake", "fake", "shark", "squid"], ["shark", "phish!"]],
 }
+## Everything a boss does by itself: three attacks until it gets angry, and five others from then on. No two bosses share one, and each asks for something
+## else of you: a way of moving, and not only a way out.
+const ACTS := {
+	"hoa": [["mow", "hedge", "sprinkle"], ["fines", "gnomes", "mail", "garage", "meeting"]], "hermit": [["tide", "pearls", "scuttle"], ["cannons", "boats", "hide", "whirl", "foghorn"]],
+	"oldgrowth": [["roots", "canopy", "charge"], ["acorns", "seeds", "pollen", "ages", "bramble"]], "headhunter": [["reap", "souls", "scythes"], ["chairs", "ambush", "offers", "contract", "funnel"]],
+	"gridlock": [["traffic", "tires", "pileup"], ["redlight", "breach", "roundabout", "exhaust", "fastlane"]], "innerpeace": [["breathing", "mandala", "gong"], ["inhale", "lotus", "beads", "palms", "koans"]],
+	"meltdown": [["hop", "leak", "spew"], ["criticality", "halflife", "fallout", "rods", "siren"]], "abszero": [["flake", "stalactites", "spiral"], ["whiteout", "hailstorm", "thermostat", "shatter", "draught"]],
+	"burnrate": [["flames", "spend", "vent"], ["runway", "margin", "meteors", "burnout", "chart"]], "bluescreen": [["lag", "popups", "crash"], ["scan", "tiles", "stackdump", "freeze", "loading"]],
+	"algorithm": [["feed", "ads", "grid"], ["mirror", "predict", "recommend", "trending", "echo"]], "terms": [["clauses", "print", "sign"], ["renewal", "dive", "fineprint", "amend", "initials"]],
+	"legacy": [["cards", "stack", "batch"], ["dump", "rollback", "punch", "spool", "cron"]], "deepfake": [["sonar", "school", "chomp"], ["ink", "gulp", "fakes", "lamps", "chorus"]],
+}
 ## What a boss can do for a partner: attacks that ask for nothing but a place to stand.
 const SHARED := {
-	"hoa": ["fines", "sprinkle", "gnomes"], "oldgrowth": ["roots", "acorns", "canopy"], "abszero": ["spiral", "flake", "stalactites"], "gridlock": ["tires", "traffic", "pileup"], "meltdown": ["spew", "leak", "criticality"], "hermit": ["boats", "pearls", "cannons"],
-	"headhunter": ["reap", "scythes", "souls"], "innerpeace": ["mandala", "breathing", "inhale"], "burnrate": ["spend", "flames", "vent"], "bluescreen": ["popups", "scan", "tiles"], "algorithm": ["ads", "grid", "predict"], "terms": ["clauses", "sign", "print"], "legacy": ["cards", "batch", "stack"], "deepfake": ["sonar"],
-}
-## Everything a boss does by itself. No two of them share an attack, and each asks for something else of you: a way of moving, and not only a way out.
-const ACTS := {
-	"hoa": ["mow", "fines", "sprinkle", "gnomes", "hedge"], "hermit": ["tide", "cannons", "pearls", "boats", "hide", "scuttle"], "oldgrowth": ["roots", "acorns", "canopy", "seeds", "charge"], "headhunter": ["reap", "chairs", "scythes", "ambush", "souls"],
-	"gridlock": ["traffic", "redlight", "tires", "pileup", "breach"], "innerpeace": ["breathing", "mandala", "gong", "inhale", "lotus"], "meltdown": ["hop", "criticality", "halflife", "leak", "spew", "hop"], "abszero": ["flake", "stalactites", "whiteout", "spiral"],
-	"burnrate": ["runway", "margin", "flames", "spend", "vent"], "bluescreen": ["lag", "crash", "popups", "scan", "tiles"], "algorithm": ["mirror", "predict", "feed", "ads", "grid", "recommend", "mirror"],
-	"terms": ["clauses", "sign", "print", "renewal", "dive"], "legacy": ["cards", "dump", "batch", "stack", "rollback"], "deepfake": ["chomp", "fakes", "ink", "gulp", "sonar", "school"],
-}
-## From the third region on they do two things at once, and more often the deeper you are: one of these on top of whatever else is going on.
-const OVER := {
-	"hoa": ["sprinkle", "gnomes"], "hermit": ["pearls", "cannons"], "oldgrowth": ["canopy", "acorns"], "headhunter": ["souls", "scythes"], "gridlock": ["tires", "pileup"], "innerpeace": ["breathing", "mandala"], "meltdown": ["criticality", "leak"],
-	"abszero": ["flake", "stalactites"], "burnrate": ["vent", "spend"], "bluescreen": ["popups", "lag"], "algorithm": ["ads", "feed", "predict"], "terms": ["print", "sign"], "legacy": ["cards", "dump"], "deepfake": ["sonar", "school"],
+	"hoa": ["sprinkle", "gnomes", "mail"], "hermit": ["pearls", "cannons", "foghorn"], "oldgrowth": ["roots", "canopy", "pollen"], "headhunter": ["souls", "scythes", "funnel"], "gridlock": ["pileup"], "innerpeace": ["breathing", "mandala", "koans"], "meltdown": ["leak", "spew", "criticality"],
+	"abszero": ["flake", "stalactites", "spiral"], "burnrate": ["spend", "flames", "meteors"], "bluescreen": ["popups", "scan", "loading"], "algorithm": ["feed", "grid", "trending"], "terms": ["clauses", "print", "fineprint"], "legacy": ["cards", "stack", "cron"], "deepfake": ["sonar"],
 }
 ## What their patterns are made of: a module and an element.
 const AMMO := {
@@ -998,11 +1035,11 @@ func _a_inspect() -> float:     # clears away what stands around it
 
 const SOFT := {"algorithm": 0.5}      # it fires twice as many shots as anybody else, so each of them does less
 func _build(k: int) -> float:
-	## Uses one of the three rolled powers: a visible wind-up, then a volley. A deep boss brings bigger ones (BossDB.budget) and fires them no less
-	## often for it, and once it is angry every third shot comes from another of the three.
+	## Uses one of the three rolled powers: a visible wind-up, then a few volleys. A deep boss brings bigger ones (BossDB.budget), and once it
+	## is angry every third shot comes from another of the three.
 	var d: Array = deck[k]; var heavy := 0.0
 	for m in d: heavy += Mods.get_mod(m).mana
-	var n := clampi(int(260.0 * (1.0 + 2.0 * edge) / maxf(heavy, 26.0)), 2, 6) + phase; var gap := (0.62 if heavy > 70.0 else 0.4) * lerpf(1.0, 0.85, minf(edge, 1.0)); var weave := phase > 1 and edge > 0.5
+	var n := clampi(int(260.0 * (1.0 + 2.0 * edge) / maxf(heavy, 26.0)), 2, 4) + int(phase > 1); var gap := (0.62 if heavy > 70.0 else 0.4) * lerpf(1.0, 0.85, minf(edge, 1.0)); var weave := phase > 1 and edge > 0.5
 	_act("build", [k, 0.8 + n * gap])
 	for i in n: sched(0.8 + i * gap, func():
 		if not is_instance_valid(target) or Combat.I.foes > Combat.FOES: return      # there is always a way through
@@ -1013,389 +1050,416 @@ func _build(k: int) -> float:
 	return 1.4 + n * gap
 # --- Old Growth
 func _a_roots() -> float:       # they fork as they grow towards you: stand between two branches, not in front of the tip
-	_act("roar"); var n := 2 + phase; var a := _flat(position)
-	for i in n: _root(_gnd(position), a.rotated(Vector3.UP, (i - (n - 1) * 0.5) * 0.75), 0)
-	return 3.8
+	for w in 2: _then(2.7 * w, func(): _act("roar"); var n := 3 + int(heat > 0.5); var a := _flat(position); for i in n: _root(_gnd(position), a.rotated(Vector3.UP, (i - (n - 1) * 0.5) * 0.75), 0))
+	_beat(0.5, SPELL, func(i): _wheel(17, 8.5, i * 0.23)); return SPELL
 func _root(p: Vector3, d: Vector3, gen: int) -> void:
 	_line(p, d, 11.0, 1.6, 0.95, 24.0)
-	if gen < 2 + int(edge > 0.55): sched(0.42, func(): for s in [-1.0, 1.0]: _root(_gnd(p + d * 11.0), d.rotated(Vector3.UP, s * randf_range(0.3, 0.6)), gen + 1))
-func _a_acorns() -> float:      # each one sprouts into a thicket that grows twice
-	for k in _more(2 + phase, 4.0): _then(0.3 * k, func():
-		var q := _near(0.0, 13.0) if k % 2 else _gnd(target.global_position + target.velocity * 0.4)
-		for g in 3: _tele(q, 2.4 + g * 1.9, 0.95 + g * 0.8, 22.0))
-	return 3.8
+	if gen < 2 + int(heat > 0.75): sched(0.42, func(): for s in [-1.0, 1.0]: _root(_gnd(p + d * 11.0), d.rotated(Vector3.UP, s * randf_range(0.3, 0.6)), gen + 1))
 func _a_canopy() -> float:      # leaves, swaying down all around you
-	for k in _more(8 + phase * 3, 12.0): _then(0.22 * k, func():
-		var l := PackedVector3Array()
-		for i in 3: var q: Vector3 = target.center() + _way() * randf_range(0.0, 12.0) + Vector3.UP * 15.0; l.append(q); l.append(Vector3.DOWN + _way() * 0.15)
-		_emit(_shot(8.0, 19.0, {"fl": Mods.F_SINE, "size": 1.5}), l))
-	return 3.6
-func _a_seeds() -> float:
-	for k in _more(4 + phase * 2, 5.0): sched(0.25 * k, func(): _cast(["float", "s2", "bees", "cat"] if k % 3 == 0 else ["big", "s3", "spit", "spit", "spit"], center() + Vector3.UP * 4.0, _aim(target, center()) + Vector3.UP * 0.35))
-	return 3.6
+	_beat(0.24, SPELL, func(i): _shower(21, 17.0, 8.5, Vector3(sin(i * 0.5) * 0.6, -1.0, cos(i * 0.5) * 0.6))); _beat(1.0, SPELL, func(i): _wheel(36, 8.0, i * 0.3, {"star": 5.0, "amp": 0.3})); return SPELL
 func _a_charge() -> float:      # and roots come up on both sides of where it ran, but not in the lane: whoever it threw down there has had enough
-	var d := _flat(position); var p := position; var s := d.cross(Vector3.UP)
-	_act("roar"); _run(d, 1.6, 52.0)
-	for i in _more(3 + phase, 3.0): sched(1.3 + 0.2 * i, func(): for q in [-1.0, 1.0]: _line(_gnd(p + d * (6.0 + 7.0 * i) + s * q * (ram_w() + 2.5)), s * q, 10.0, 1.4, 0.95, 20.0))
-	return 4.2
+	for w in 2: _then(3.1 * w, func():
+		var d := _flat(position); var p := position; var s := d.cross(Vector3.UP); _act("roar"); _run(d, 1.6, 52.0)
+		for i in 4 + _many(2): sched(1.3 + 0.2 * i, func(): for q in [-1.0, 1.0]: _line(_gnd(p + d * (6.0 + 7.0 * i) + s * q * (ram_w() + 2.5)), s * q, 10.0, 1.4, 0.95, 20.0))
+		for i in 2: sched(2.75 + 0.3 * i, func(): _wheel(38, 9.0 - i, 0.08 * i)))
+	return SPELL + 0.6
+func _a_acorns() -> float:      # each one sprouts into a thicket that grows, and then it sheds
+	_beat(0.55, SPELL - 1.0, func(i):
+		var q := _place(i, 4.0, 14.0); for g in 3: _tele(q, 2.4 + g * 1.7, 0.95 + g * 0.7, 22.0)
+		_v({"wait": 2.4, "f": "ring", "at": q + Vector3.UP, "u": _dir(i), "n": _many(18), "s": 7.0, "r0": 3.0, "life": 4.0}))
+	_beat(0.8, SPELL, func(i): _volley(7 + i % 2, 0.8, 13.0)); return SPELL
+func _a_seeds() -> float:       # a ring of them hangs in the air and sprouts
+	_beat(1.45, SPELL - 0.8, func(i): _pause(15, 14.0, 1.1, i * 0.4, func(l): for s in [-0.55, 0.0, 0.55]: _let_go(l, func(x, k): return _aim(target, x).rotated(Vector3.UP, s + (0.22 if k % 3 else 0.0)), 11.0)))
+	_beat(0.16, SPELL, func(i): _wheel(4, 9.0, i * 0.19, {"c": 1})); return SPELL
+func _a_pollen() -> float:      # flower after flower
+	_beat(0.62, SPELL, func(i): _wheel(60, 8.2, i * PI / 10.0, {"star": 5.0, "amp": 0.34})); _beat(0.5, SPELL, func(i): _wheel(14, 6.0, -i * 0.3, {"w": 1.4 if i % 2 else -1.4, "look": 0, "c": 1})); return SPELL
+func _a_ages() -> float:        # its rings, one for every year. Each has a gap, and no two in the same place
+	_beat(1.25, SPELL, func(i): for r in 4: _wheel(24 + 4 * r, 6.0 + 2.0 * r, i * 1.3 + r * 0.55, {"arc": TAU * 0.84})); _beat(1.0, SPELL, func(i): _volley(4 + i % 2, 0.5, 14.0)); return SPELL
+func _a_bramble() -> float:     # it grows shut around you
+	_beat(1.2, SPELL - 0.6, func(i): var g := _gnd(_ahead(target, 0.6)); var u := _dir(i * 0.5); var s := u.cross(Vector3.UP); for q in [-1.0, 1.0]: _line(_gnd(g + s * q * 4.6 - u * 15.0), u, 30.0, 1.5, 1.0, 22.0); _line(_gnd(g + u * q * 4.6 - s * 15.0), s, 30.0, 1.5, 1.2, 22.0))
+	_beat(0.42, SPELL, func(i): _volley(9 + i % 2, 1.2, 11.0)); _beat(1.1, SPELL, func(i): _wheel(22, 7.0, i * 0.3)); return SPELL
 # --- Absolute Zero
-func _a_flake() -> float:       # six arms fly out, stop, hang there and shatter
-	for w in _more(phase, 1.6): _then(1.5 * w, func():
-		var d := _flat(position).rotated(Vector3.UP, w * PI / 6); var c := _mouth()
-		for r in 3: _emit(_shot(9.0 + r * 7.0, 20.0, {"fl": Mods.F_DECEL, "size": 1.5}, _into(_shot(15.0, 26.0), [-70.0, 0.0, 70.0] if edge < 0.6 else [-100.0, -45.0, 0.0, 45.0, 100.0]), 1.5), Tricks.circle(c, d, 6, 0.0, rad)))
-	return 3.4 + phase * 0.8
-func _a_stalactites() -> float: # they form above you one by one, look at you, and drop. Each is aimed when it forms
-	for k in _more(6 + phase * 2, 10.0): _then(0.2 * k, func():
-		var q: Vector3 = target.center() + _way() * randf_range(5.0, 13.0) + Vector3.UP * randf_range(7.0, 11.0)
-		_emit(_shot(0.4, 1.0, {"size": 2.4}, _shot(44.0, 40.0, {"size": 1.8}), 0.9), PackedVector3Array([q, _aim(target, q)])))
-	return 3.2
-func _a_whiteout() -> float:    # the wind pushes one way and brings snow from there. Lean into it
-	Net.cast_all("toastx", ["Air flow: maximum"]); var u := _way(); var s := u.cross(Vector3.UP); winding = true
-	for k in 32: sched(0.6 + 0.1 * k, func(): for p in _alive(): if _up(p) < 12.0: Net.send_to(p.pid, "bump", [0.0, u * 1.1, eid]))
-	for k in _more(10 + phase * 4, 10.0): _then(0.6 + 0.15 * k, func():
-		var l := PackedVector3Array(); for i in 3: l.append(target.center() - u * 20.0 + s * randf_range(-13.0, 13.0) + Vector3.UP * randf_range(-0.3, 1.2)); l.append(u)
-		_emit(_shot(19.0, 40.0), l))
-	sched(3.9, func(): winding = false)
-	return 4.4
+func _a_flake() -> float:       # six arms, and a star around them
+	_beat(1.0, SPELL, func(i):
+		for r in 4: _wheel(6, 7.0 + 3.0 * r, i * PI / 6.0, {"size": 0.85, "look": 3, "all": true})
+		_v({"wait": 0.45, "f": "ring", "at": _mouth(), "u": _dir(i * 0.26 + 0.5), "n": _many(54), "star": 6.0, "amp": 0.4, "s": 8.5, "r0": rad * 0.6, "life": 6.5}))
+	return SPELL
+func _a_stalactites() -> float: # they form above you, and drop
+	_beat(0.55, SPELL, func(i):
+		var p := PackedVector3Array(); var q := PackedVector3Array(); var c: Vector3 = target.center(); var n := _many(19)
+		for k in n: var a: float = k * 2.399 + i; var r := 3.0 + 12.0 * sqrt(float(k) / n); var x := c + _dir(a) * r + Vector3.UP * (10.0 + 2.0 * sin(k * 1.7)); p.append(x); q.append(c + _dir(a) * r * 0.45 - x)
+		_v({"f": "list", "at": c, "p": p, "q": q, "s": 0.0, "a": 22.0, "r0": 0.0, "life": 1.7, "size": 0.72})); _beat(0.85, SPELL, func(i): _wheel(20, 8.0, i * 0.27)); return SPELL
 func _a_spiral() -> float:
-	for k in 22 + phase * 8:
-		sched(0.09 * k, func():
-			var a := k * 0.42; _cast(["back", "icicle", "icicle"] if phase == 1 else ["penta", "icicle", "icicle", "icicle", "icicle", "icicle"], center() + Vector3.DOWN * 4.6, Vector3(cos(a), -0.02, sin(a))))
-	return 4.6
+	var a0 := randf() * TAU; var way := _side(); _beat(0.11, SPELL, func(i): _wheel(5, 10.0, a0 + way * i * 0.15)); _beat(0.27, SPELL, func(i): _wheel(6, 7.0, a0 - way * i * 0.21, {"look": 3, "size": 0.66})); return SPELL
+func _a_whiteout() -> float:    # the wind pushes one way and brings snow from there. Lean into it
+	Net.cast_all("toastx", ["Air flow: maximum"]); var u := _way(); winding = true
+	for k in 50: sched(0.6 + 0.1 * k, func(): for p in _alive(): if _up(p) < 12.0: Net.send_to(p.pid, "bump", [0.0, u * 0.9, eid]))
+	_beat(0.46, SPELL - 0.6, func(_i): _sheet(u, 21, 2.0, 13.0, _doors(21))); _beat(1.2, SPELL, func(_i): _volley(7, 0.8, 12.0)); sched(5.6, func(): winding = false); return SPELL
+func _a_hailstorm() -> float:
+	_beat(0.2, SPELL, func(i): _shower(18, 18.0, 13.0, Vector3(sin(i * 0.3) * 0.35, -1.0, 0.2))); _beat(0.75, SPELL - 0.8, func(i): _bomb(_place(i, 5.0, 14.0), 3.6, 1.05, 16)); return SPELL
+func _a_thermostat() -> float:  # off. On again
+	_beat(1.0, SPELL, func(i): _pause(28, 13.0, 1.0, i * 0.2, func(l): var c := _heart(l); _let_go(l, func(x, _k): return (x - c).rotated(Vector3.UP, 0.7 if i % 2 else -0.7), 3.0, {"a": 7.0}))); _beat(0.7, SPELL, func(i): _volley(7 + i % 2, 0.9, 12.0)); return SPELL
+func _a_shatter() -> float:     # every piece breaks into six more
+	_beat(1.35, SPELL - 0.6, func(i): _pause(8, 13.0, 1.1, i * 0.35, func(l): for x in l: _v({"f": "ring", "at": x, "u": _aim(target, x) * Vector3(1, 0, 1) + Vector3(0.01, 0, 0), "n": _many(10), "s": 8.0, "r0": 0.3, "life": 5.0}), {"size": 1.3, "look": 3}))
+	_beat(0.5, SPELL, func(i): _wheel(12, 9.0, -i * 0.31, {"w": 0.8})); return SPELL
+func _a_draught() -> float:     # somebody left two windows open
+	var u := _way(); var v := u.cross(Vector3.UP); _beat(0.85, SPELL, func(i): _sheet(u if i % 2 else -u, 19, 2.1, 9.5, _doors(19)); _sheet(v if i % 4 < 2 else -v, 19, 2.1, 9.5, _doors(19), {"wait": 0.42, "c": 5})); return SPELL
 # --- The Gridlock
+func _car(i: int) -> Vector3: var q: Vector3 = segs[posmod(i, segs.size())].global_position; q.y = maxf(q.y, _gnd(q).y + 1.0); return q      # somewhere along its body, and never under the road
 func _a_traffic() -> float:     # a road with lanes in both directions. Cross it, or find a gap and stay in it
-	_act("horn"); var u := _way(); var s := u.cross(Vector3.UP); var at: Vector3 = target.global_position; var n := _more(3 + phase, 3.0)
+	_act("horn"); var u := _way(); var s := u.cross(Vector3.UP); var at: Vector3 = target.global_position; var n := 4 + _many(4)
 	for i in n:
-		var way := 1.0 if i % 2 else -1.0; var o := at + s * (i - (n - 1) * 0.5) * 4.4; var speed := randf_range(13.0, 19.0) + 4.0 * edge; var off := randf() * 0.5; _line(_gnd(o - u * 27.0), u, 54.0, 1.9, 1.0, 0.0)
-		for k in 6: sched(0.7 + off + k * randf_range(0.75, 0.95), func(): _row(o, u * way, 27.0, _shot(speed, 54.0, {"size": 1.3}), 1, 1.0, []))
-	return 4.8
-func _a_redlight() -> float:    # whoever moves on red pays for it
-	Net.cast_all("toastx", ["RED LIGHT: do not move"]); _act("horn"); winding = true; queue.clear(); goal = arena + Vector3.UP * 17.0; hop = 1.0; var fined := {}
+		var way := 1.0 if i % 2 else -1.0; var o := at + s * (i - (n - 1) * 0.5) * 4.0; var speed := randf_range(13.0, 17.0); _line(_gnd(o - u * 27.0), u, 54.0, 1.7, 1.0, 0.0)
+		_beat(randf_range(0.42, 0.6), SPELL - 0.8, func(_k): _sheet(u * way, 1, 1.0, speed, [], {"to": o, "size": 1.2}), 0.8 + randf() * 0.4)
+	_beat(0.8, SPELL, func(i): _volley(5 + i % 2, 0.7, 12.0), 1.2); return SPELL
+func _a_redlight() -> float:    # whoever moves on red pays for it. Nothing else flies meanwhile
+	Net.cast_all("toastx", ["RED LIGHT: do not move"]); _act("horn"); winding = true; queue.clear(); _act("hush"); trick_t = maxf(trick_t, 6.0); goal = arena + Vector3.UP * 17.0; hop = 1.0; var fined := {}
 	for k in 11 + 3 * phase: sched(1.3 + 0.1 * k, func():
 		for p in _alive():
 			if fined.has(p.pid) or Vector2(p.velocity.x, p.velocity.z).length() < 2.5: continue
 			fined[p.pid] = true; _tele(_gnd(p.global_position), 2.0, 0.1, 0.0); Net.send_to(p.pid, "bump", [24.0 * dm, Vector3.UP * 11.0, eid]))
-	sched(2.5 + 0.3 * phase, func(): winding = false; _act("horn"); Net.cast_all("toastx", ["GREEN LIGHT"]))
-	return 3.0 + 0.3 * phase
+	sched(3.1, func(): winding = false; _act("horn"); Net.cast_all("toastx", ["GREEN LIGHT"]))
+	_beat(0.3, 2.6, func(i): for k in 2: var c := _car(i * 2 + k * 7); _v({"f": "ring", "at": c, "u": _dir(i * 0.3), "n": _many(15), "s": 9.0, "r0": 1.6, "life": 5.0}), 3.3); return SPELL
 func _a_pileup() -> float:      # one crash after the other, all the way to you and a little further
-	for w in _more(1 + phase, 2.6): _then(0.75 * w, func():
-		var u := _way(); var c: Vector3 = target.global_position + target.velocity * 0.5
-		for i in 8: sched(0.13 * i, func(): _tele(_gnd(c + u * (i - 5) * 4.6), 2.6 + i * 0.22, 1.0, 25.0, 1)))
-	return 3.6
-func _a_tires() -> float:
-	for k in _more(5 + phase * 3, 7.0): sched(0.16 * k, func(): _cast(["tire"], position + Vector3.UP * 4.0, _aim(target, position) + Vector3(randf_range(-0.2, 0.2), 0.35, randf_range(-0.2, 0.2))))
-	return 3.4
+	_beat(0.95, SPELL - 1.0, func(_i): var u := _way(); var c: Vector3 = target.global_position + target.velocity * 0.5; for j in 7: sched(0.12 * j, func(): _bomb(_gnd(c + u * (j - 4) * 4.8), 2.6 + j * 0.2, 1.0, 8)))
+	_beat(0.9, SPELL, func(i): _wheel(26, 8.0, i * 0.3)); return SPELL
+func _a_tires() -> float:       # they come off all along it
+	_beat(0.32, SPELL, func(i): _v({"f": "ring", "at": _car(i * 4), "u": _dir(i * 0.7), "n": _many(16), "s": 9.5, "r0": 1.6, "life": 5.0})); _beat(1.0, SPELL, func(i): _volley(5 + i % 2, 0.5, 15.0, {"size": 0.9})); return SPELL
 func _a_breach() -> float:
-	mode_t = 3.0; goal = _gnd(target.global_position) + Vector3.UP * 5.0; hop = 1.0
-	for k in _more(4, 6.0): _then(0.35 * k, func(): var s: Vector3 = segs[(k * 3) % segs.size()].global_position; _emit(_shot(13.0, 26.0), Tricks.circle(s + Vector3.UP * 0.5, _flat(s), 4, 0.5 * (k % 2), 1.5)))      # wheels come off all along it
-	return 3.6
+	mode_t = 4.0; goal = _gnd(target.global_position) + Vector3.UP * 5.0; hop = 1.0
+	_beat(0.3, SPELL - 0.8, func(i): var c := _car(i * 3); _v({"f": "ring", "at": c, "u": _dir(i * 0.4), "n": _many(17), "s": 10.0, "r0": 1.6, "life": 5.0, "h": 2, "up": 1.8} if i % 3 == 0 else {"f": "ring", "at": c, "u": _aim(target, c) * Vector3(1, 0, 1), "n": _many(9), "arc": 1.2, "s": 12.0, "r0": 1.6, "life": 5.0})); return SPELL
+func _a_roundabout() -> float:  # give way to everybody
+	var c := arena; _beat(0.13, SPELL, func(i): for q in [-1.0, 1.0]: _wheel(4, 9.5, q * i * 0.13, {"at": Vector3(c.x, _mouth().y, c.z), "w": 0.9 * q, "c": 1 if q > 0.0 else 3})); _beat(0.9, SPELL, func(i): _volley(7 + i % 2, 0.9, 13.0)); return SPELL
+func _a_exhaust() -> float:     # it hangs in the air behind it
+	_beat(0.17, SPELL, func(i): _v({"f": "ring", "at": _car(i * 2 + 1), "u": _dir(i * 1.1), "n": _many(6), "s": 2.4, "r0": 1.4, "life": 6.0, "size": 0.95, "look": 0, "c": 0})); _beat(0.55, SPELL, func(i): _volley(9 + i % 2, 0.9, 13.0)); return SPELL
+func _a_fastlane() -> float:    # three lanes, and whatever drives in them
+	_beat(1.6, SPELL - 1.0, func(_i):
+		var u := _way(); var s := u.cross(Vector3.UP); var c: Vector3 = target.global_position; for q in [-1.0, 0.0, 1.0]: _line(_gnd(c + s * q * 8.0 - u * 27.0), u, 54.0, 2.1, 1.1, 25.0)
+		sched(0.7, func(): _sheet(u, 21, 2.0, 13.0, _doors(21)); _sheet(-u, 21, 2.0, 11.0, _doors(21), {"wait": 0.5})))
+	_beat(0.7, SPELL, func(i): _wheel(16, 8.5, i * 0.33)); return SPELL
 # --- Meltdown
-func _a_hop() -> float:
-	if hop > 0.0: return 0.4
+func _a_hop() -> float:         # three of them, and everything splashes. See _move
+	_jump(); for w in range(1, 3): _then(2.3 * w, _jump)
+	_beat(0.8, SPELL, func(i): _volley(7 + i % 2, 1.0, 11.0)); return SPELL + 0.8
+func _jump() -> void:
+	if hop > 0.0: return
 	var g := _gnd(target.global_position + target.velocity * 0.5)
 	if g.distance_to(arena) > arena_r: g = _gnd(arena)
-	_tele(g, 6.5, 1.35, 0.0, 8); _act("roar")
-	sched(0.35, func(): home = position; goal = g; hop = 1.0)
-	return 2.5
-func _a_spew() -> float:
-	for k in _more(7 + phase * 4, 10.0): sched(0.12 * k, func(): _cast(["s2", "spit", "spit"], center() + Vector3.UP * 3.4, (_aim(target, center()) + Vector3(randf_range(-0.5, 0.5), 0.9, randf_range(-0.5, 0.5)))))
-	return 3.0
+	_tele(g, 6.5, 1.35, 0.0, 8); _act("roar"); sched(0.35, func(): home = position; goal = g; hop = 1.0)
+func _a_spew() -> float:        # nobody knows what comes next, least of all the reactor
+	_beat(0.1, SPELL, func(_i): _wheel(7, randf_range(6.0, 13.0), randf() * TAU, {"size": randf_range(0.45, 0.8), "look": [0, 3][randi() % 2]})); _beat(0.6, SPELL, func(_i): _shower(14, 14.0, 9.0)); return SPELL
 func _a_criticality() -> float: # one becomes three becomes nine. The further away you are, the more there are
-	for w in _more(phase, 1.3): _then(1.6 * w, func():
-		var last := _into(_shot(13.0, 24.0), [-38.0, 0.0, 38.0]); var t := _shot(12.0, 9.0, {"size": 2.0}, last if edge < 0.55 else _into(_shot(12.0, 9.0, {"size": 1.5}, last, 0.75), [-32.0, 32.0]), 0.8)
-		_emit(t, Tricks.circle(_mouth(), _flat(position), _more(6, 3.0), 0.5 * (w % 2), rad)))
-	return 3.2 + phase * 0.6
+	_beat(1.7, SPELL - 0.8, func(i):
+		var c := _mouth(); var l := []; var n := _many(6); for k in n: var u := _dir(i * 0.4 + k * TAU / n); l.append([c + u * rad, u])
+		_fission(l, 0))
+	_beat(0.6, SPELL, func(i): _wheel(16, 7.0, i * 0.3, {"look": 0})); return SPELL
+func _fission(l: Array, gen: int) -> void:
+	var p := PackedVector3Array(); var q := PackedVector3Array(); for x in l: p.append(x[0]); q.append(x[1])
+	if gen == 2: _v({"f": "list", "at": p[0], "p": p, "q": q, "s": 10.0, "r0": 0.0, "life": 4.0}); return
+	_v({"f": "list", "at": p[0], "p": p, "q": q, "s": 13.0, "a": -14.0, "r0": 0.0, "life": 0.85, "size": 1.0 - gen * 0.2})
+	sched(0.8, func():
+		var out := []; for x in l: for s in [-0.7, 0.0, 0.7]: var u: Vector3 = x[1]; out.append([x[0] + u * 5.9, u.rotated(Vector3.UP, s)])
+		_fission(out, gen + 1))
 func _a_halflife() -> float:    # a big one, then a smaller one sooner, then a smaller one sooner
-	var t := 0.0; var gap := 1.25; var r := 9.0
-	for i in _more(4 + phase, 2.0):
-		var size := maxf(r, 3.4); var d := maxf(1.3 - i * 0.1, 0.9); _then(t, func(): _tele(_gnd(target.global_position + target.velocity * (0.12 * i)), size, d, 26.0, 8))
-		t += maxf(gap, 0.3); gap *= 0.62; r *= 0.8
-	return 3.8
+	for w in 2:
+		var t := 3.0 * w; var gap := 1.0; var r := 8.0
+		for i in 4 + _many(3): var size := maxf(r, 3.2); _then(t, func(): _bomb(_gnd(target.global_position + target.velocity * (0.12 * i)), size, 1.2 - minf(i, 3.0) * 0.08, 20)); t += maxf(gap, 0.26); gap *= 0.62; r *= 0.8
+	_beat(0.65, SPELL, func(i): _wheel(24, 8.0, i * 0.21)); return SPELL
 func _a_leak() -> float:        # puddles, and what is in them boils over
-	for k in _more(3 + phase, 3.0): _then(0.3 * k, func():
-		var q := _near(3.0, 15.0); _tele(q, 3.2, 0.95, 0.0, 8); sched(0.95, func(): _zone("tox", q, 3.2, 5.0, 9.0))
-		sched(2.3, func(): _emit(_shot(11.0, 20.0), Tricks.circle(q + Vector3.UP * 1.0, _way(), _more(6, 5.0)))))
-	return 3.8
+	_beat(0.5, SPELL - 1.0, func(i):
+		var q := _place(i, 3.0, 15.0); _tele(q, 3.0, 0.95, 0.0, 8); sched(0.95, func(): _zone("tox", q, 3.0, 4.0, 9.0))
+		for j in 2: _v({"wait": 1.8 + 0.7 * j, "f": "ring", "at": q + Vector3.UP, "u": _dir(i + j * 0.2), "n": _many(16), "s": 8.0, "r0": 0.5, "life": 5.0})); return SPELL
+func _a_fallout() -> float:     # it comes down, and some of it stays
+	_beat(0.25, SPELL, func(i): _shower(22, 18.0, 7.5, Vector3(sin(i * 0.2) * 0.3, -1.0, cos(i * 0.2) * 0.3))); _beat(0.5, SPELL, func(i): _v({"f": "ring", "at": _place(i * 2 + 1, 6.0, 15.0) + Vector3.UP, "u": _dir(i), "n": _many(9), "s": 2.6, "r0": 0.5, "life": 5.0, "size": 0.9, "look": 0, "c": 1})); return SPELL
+func _a_rods() -> float:        # they turn, and what is between them glows
+	var way := _side(); _beat(0.55, SPELL - 0.5, func(i): for k in 3: var u := _dir(way * i * 0.24 + k * PI / 3.0); _line(_gnd(position - u * 52.0), u, 104.0, 1.5, 1.0, 24.0, 8)); _beat(0.55, SPELL, func(i): _wheel(24, 8.0, -way * i * 0.17)); return SPELL
+func _a_siren() -> float:       # two long arms, and the walls come closer
+	var way := _side(); _beat(0.1, SPELL, func(i): _wheel(3, 13.0, way * i * 0.1, {"size": 0.85, "h": 2, "all": true})); _beat(0.9, SPELL, func(i): _ring_in(30, 8.0, i * 2.2)); return SPELL
 # --- Hermit Cruise
 func _a_tide() -> float:        # it comes in, and it goes out again, and each time the way through is somewhere else
-	Net.cast_all("toastx", ["High tide"]); var u := _way(); var n := _more(16, 6.0); var at: Vector3 = target.global_position
-	for w in _more(1 + phase, 1.5): sched(2.1 * w, func():
-		var v := u if w % 2 == 0 else -u; var gap := [randi_range(n / 2 - 4, n / 2 + 2)]
-		var off := randf() - 0.75
-		for r in 2: _row(at, v, 23.0 + r * 1.8, _shot(13.0, 48.0, {"el": Mods.WET, "size": 1.7}), n, 2.2, gap, off + r * 0.5)
-		for k in 14: sched(1.0 + 0.1 * k, func(): for p in _alive(): if _up(p) < 3.0: Net.send_to(p.pid, "bump", [0.0, v * 0.8, eid])))
-	return 3.0 + phase * 1.5
+	Net.cast_all("toastx", ["High tide"]); var u := _way()
+	_beat(1.15, SPELL, func(i): var v := u if i % 2 == 0 else -u; _sheet(v, 21, 2.1, 12.0, _doors(21), {"h": 3, "size": 0.72}); for k in 9: sched(1.1 + 0.1 * k, func(): for p in _alive(): if _up(p) < 3.0: Net.send_to(p.pid, "bump", [0.0, v * 0.7, eid])))
+	_beat(0.8, SPELL, func(i): _volley(5 + i % 2, 0.6, 13.0)); return SPELL
 func _a_cannons() -> float:     # a row of guns, fired one after the other from bow to stern
-	_act("horn"); var n := _more(5, 3.0)
-	for w in 1 + phase: for i in n: _then(0.5 + w * 1.1 + i * 0.11, func():
-		var d := _flat(position); var s := d.cross(Vector3.UP); var j := i if w % 2 else n - 1 - i; var m := _mouth() + s * (j - (n - 1) * 0.5) * 3.4 + d * rad
-		_emit(_shot(21.0, 46.0, {"size": 2.6}), PackedVector3Array([m, _aim(target, _mouth() + d * rad)])))
-	return 2.2 + phase * 1.1
-func _a_pearls() -> float:      # they hop. Under them is as safe as between them
-	var a0 := _way(); var way := 1.0 if randf() < 0.5 else -1.0
-	for k in _more(8 + phase * 2, 8.0): sched(0.24 * k, func():
-		_emit(_shot(13.0, 44.0, {"grav": 0.0, "size": 1.5}), Tricks.circle(_gnd(position) + Vector3.UP * 2.0, (a0.rotated(Vector3.UP, way * k * 0.3) + Vector3.UP * 0.55).normalized(), 1) + Tricks.circle(_gnd(position) + Vector3.UP * 2.0, (a0.rotated(Vector3.UP, way * k * 0.3 + PI) + Vector3.UP * 0.55).normalized(), 1) + Tricks.circle(_gnd(position) + Vector3.UP * 2.0, (a0.rotated(Vector3.UP, way * k * 0.3 + PI / 2) + Vector3.UP * 0.55).normalized(), 1)))
-	return 3.4
-func _a_boats() -> float:
-	_act("horn")
-	for k in _more(3 + phase, 3.0): _then(0.45 * k, func(): _cast(["lifeboat"], center() + Vector3.UP * 5.0, _aim(target, center()).rotated(Vector3.UP, randf_range(-0.7, 0.7)) + Vector3.UP * 0.8))
-	return 3.6
+	_act("horn"); var n := 3 + _many(5)
+	for w in 3: for i in n: _then(0.5 + w * 1.8 + i * 0.12, func():
+		var d := _flat(position); var s := d.cross(Vector3.UP); var j := i if w % 2 else n - 1 - i; var m := _mouth() + s * (j - (n - 1) * 0.5) * 3.2 + d * rad; _v({"f": "list", "at": m, "p": PackedVector3Array([m]), "q": PackedVector3Array([_aim(target, m if (i + w) % 2 else _mouth() + d * rad)]), "s": 17.0, "r0": 0.0, "size": 1.5, "life": 4.0}))
+	_beat(0.42, SPELL, func(i): _wheel(22, 8.0, i * 0.2)); return SPELL
+func _a_pearls() -> float:      # one ring low, one ring high. Under them is as safe as between them
+	_beat(0.34, SPELL, func(i): _wheel(21, 9.0, i * 0.24, {"at": Vector3(position.x, _gnd(position).y + (0.7 if i % 2 else 2.7), position.z), "c": 5 if i % 2 else 2})); _beat(1.2, SPELL, func(i): _volley(4 + i % 2, 0.7, 11.0, {"size": 1.1})); return SPELL
+func _a_boats() -> float:       # women, children and lawyers first
+	_act("horn"); _beat(0.8, SPELL - 1.0, func(_i): _cast(["lifeboat"], center() + Vector3.UP * 5.0, _aim(target, center()).rotated(Vector3.UP, randf_range(-0.7, 0.7)) + Vector3.UP * 0.8))
+	_beat(0.25, SPELL, func(i): _shower(17, 17.0, 11.0, Vector3(0.5 * sin(i * 0.4), -1.0, 0.0))); _beat(0.9, SPELL, func(i): _wheel(24, 8.0, i * 0.3)); return SPELL
 func _a_hide() -> float:
-	_act("shell", [3.6]); Net.cast_all("toastx", ["DO NOT DISTURB: the shell turns shots away and takes little damage"])
-	sched(0.6, func(): _a_pearls())
-	return 4.4
+	_act("shell", [4.6]); Net.cast_all("toastx", ["DO NOT DISTURB: the shell turns shots away and takes little damage"]); var way := _side()
+	_beat(0.12, SPELL - 0.8, func(i): _wheel(6, 9.5, way * i * 0.14)); _beat(0.8, SPELL - 0.8, func(i): _wheel(30, 7.0, i * 0.3, {"c": 2})); return SPELL
 func _a_scuttle() -> float:     # never straight at you: it runs past, sideways, and turns
-	_act("horn"); var side := 1.0 if randf() < 0.5 else -1.0
-	for k in 2 + phase: _then(1.5 * k, func(): _run(_flat(position).rotated(Vector3.UP, side * (0.75 if k % 2 else -0.75) if k < 1 + phase else 0.0), 0.62, 24.0, 0.8))
-	return 1.0 + (2 + phase) * 1.5
+	_act("horn"); var side := _side()
+	for k in 3: _then(2.0 * k, func(): _run(_flat(position).rotated(Vector3.UP, side * (0.75 if k % 2 else -0.75) if k < 2 else 0.0), 0.7, 26.0, 0.8); _beat(0.2, 1.0, func(i): _v({"f": "ring", "at": _gnd(position) + Vector3.UP * 1.1, "u": _dir(i * 0.4), "n": _many(20), "s": 7.5, "r0": rad * 0.6, "life": 6.0}), 0.8))
+	return SPELL + 0.4
+func _a_whirl() -> float:       # round and round, and always a little closer
+	var way := _side(); _beat(0.55, SPELL, func(i): _ring_in(26, 9.0, way * i * 0.9, {"w": 1.1 * way})); _beat(0.45, SPELL, func(i): _wheel(12, 10.0, -way * i * 0.3, {"h": 2})); _beat(1.1, SPELL, func(i): _volley(4 + i % 2, 0.6, 12.0))
+	for k in 40: sched(0.8 + 0.12 * k, func(): for p in _alive(): var o: Vector3 = position - p.global_position; o.y = 0.0; if o.length() > 9.0 and o.length() < 50.0: Net.send_to(p.pid, "bump", [0.0, (o.normalized() + o.normalized().cross(Vector3.UP) * way) * 0.45, eid]))
+	return SPELL
+func _a_foghorn() -> float:
+	_beat(1.6, SPELL - 0.8, func(_i): _act("horn"); _ring(_gnd(position), 58.0, 19.0, 20.0)); _beat(0.55, SPELL, func(i): _wheel(48, 8.8, i * 0.26, {"star": 6.0, "amp": 0.3})); return SPELL
 # --- The Homeowners
 func _a_mow() -> float:         # up and down in stripes, and the clippings fly out on both sides
-	for w in phase: _then(2.6 * w, func():
-		var d := _flat(position); _run(d, 1.3, 42.0)
-		for k in _more(3, 5.0): sched(1.15 + k * 1.2 / _more(3, 5.0), func():
-			var c := _gnd(position) + Vector3.UP * 1.2; var s := d.cross(Vector3.UP); _emit(_shot(12.0, 24.0), PackedVector3Array([c + s * rad, s, c - s * rad, -s]))))
-	return 1.6 + phase * 2.6
+	for w in 2: _then(3.0 * w, func():
+		var d := _flat(position); var s := d.cross(Vector3.UP); _run(d, 1.3, 42.0); _beat(0.14, 1.3, func(i): for q in [-1.0, 1.0]: _v({"f": "ring", "at": _gnd(position) + Vector3.UP * 1.1, "u": s * q + d * 0.5 * sin(i * 1.3), "n": _many(6), "arc": 1.1, "s": 9.5, "r0": rad, "life": 5.0}), 1.1))
+	_beat(0.85, SPELL, func(i): _volley(6 + i % 2, 0.9, 12.0), 0.4); return SPELL + 0.2
 func _a_fines() -> float:       # your plot is measured, and then what is on it is removed. Do not cross the line while it is drawn
 	Net.cast_all("toastx", ["Your hedge is 2 cm too tall"])
-	for w in _more(phase, 1.2): sched(2.0 * w, func():
+	_beat(2.1, SPELL - 1.4, func(_i):
 		for p in _alive():
 			var c: Vector3 = p.global_position + p.velocity * 0.3; var u := _way()
 			for i in 4: var v := u.rotated(Vector3.UP, i * PI / 2); _line(_gnd(c + v * 6.5 - v.cross(Vector3.UP) * 6.5), v.cross(Vector3.UP), 13.0, 0.9, 0.95, 20.0)
 			_tele(_gnd(c), 5.6, 2.1, 26.0))
-	return 2.6 + phase * 1.2
+	_beat(0.42, SPELL, func(i): _wheel(24, 8.0, i * 0.21)); return SPELL
 func _a_sprinkle() -> float:    # round, and round, and back in one go
-	for k in 16 + phase * 5: sched(0.14 * k, func(): var a := (k % 9) * 0.42 if k % 18 < 9 else (9 - k % 9) * 0.42; _cast(["back", "water", "water"] if edge < 0.6 else ["penta", "water", "water", "water", "water", "water"], center() + Vector3.DOWN * 1.8, Vector3(cos(a), 0.02, sin(a))))
-	return 4.0
+	var a0 := randf() * TAU; _beat(0.12, SPELL, func(i): _wheel(6, 10.0, a0 + 2.8 * sin(i * 0.06), {"look": 0, "c": 5})); _beat(0.85, SPELL, func(i): _wheel(26, 7.0, i * 0.3)); return SPELL
 func _a_gnomes() -> float:      # new ornaments. They turn on their own
-	for k in _more(2 + phase, 4.0): _then(0.25 * k, func():
-		var q := _near(4.0, 14.0); _tele(q, 1.7, 1.0, 18.0)
-		for i in 2: sched(1.0 + 0.7 * i, func(): _emit(_shot(9.0, 17.0), Tricks.circle(q + Vector3.UP * 0.9, Vector3.FORWARD, _more(5, 5.0), 0.5 * i, 0.5))))
-	return 3.4
+	_beat(0.62, SPELL - 1.6, func(i): var q := _place(i, 4.0, 14.0); _tele(q, 1.7, 1.0, 18.0); for j in 3: _v({"wait": 1.0 + 0.65 * j, "f": "ring", "at": q + Vector3.UP * 0.95, "u": _dir(i + j * 0.22), "n": _many(14), "s": 7.5, "r0": 0.5, "life": 4.0}))
+	_beat(0.9, SPELL, func(i): _volley(5 + i % 2, 0.6, 13.0)); return SPELL
 func _a_hedge() -> float:       # rows of hedge, each with a gate
-	for w in _more(1 + phase, 2.0): _then(0.9 * w, func():
-		var n := _more(10, 5.0); var d := _flat(position); _emit(_shot(11.0, 42.0, {"size": 1.6}), Tricks.row(_mouth() + d * rad, d, n, 2.0, [randi_range(n / 2 - 4, n / 2 + 1)])))
-	return 3.0
+	_beat(0.75, SPELL, func(_i): var d := _flat(position); _sheet(d, 17, 1.9, 10.0, _doors(17), {"at": _mouth() + d * rad, "c": 8})); _beat(1.5, SPELL, func(i): _sheet(_flat(position).cross(Vector3.UP) * (1.0 if i % 2 else -1.0), 17, 2.1, 8.5, _doors(17)), 1.3); return SPELL
+func _a_mail() -> float:        # reminders. All of them final
+	_beat(0.24, SPELL, func(i): _shower(20, 17.0, 10.5, Vector3(sin(i * 0.4) * 0.5, -1.0, cos(i * 0.3) * 0.5))); _beat(0.6, SPELL, func(i): _volley(8 + i % 2, 1.0, 12.0, {"c": 3})); return SPELL
+func _a_garage() -> float:      # everything in it comes down the drive
+	_beat(1.25, SPELL - 1.2, func(_i): var u := _way(); var c: Vector3 = target.global_position; for j in 5: sched(0.16 * j, func(): _bomb(_gnd(c + u * (j - 2) * 5.0), 3.3, 1.05, 12))); _beat(0.5, SPELL, func(i): _wheel(24, 8.5, -i * 0.17, {"w": 0.6})); return SPELL
+func _a_meeting() -> float:     # everybody around the table talks at once, and nobody leaves
+	_beat(0.8, SPELL, func(i): _ring_in(34, 8.0, i * 2.3)); _beat(0.42, SPELL, func(i): _wheel(14, 10.0, i * 0.33, {"h": 2})); return SPELL
 # --- The Headhunter
 func _a_reap() -> float:
 	_act("roar")
-	for w in 1 + phase:          # wide swings, one way and then the other
-		for k in 7: sched(w * 1.15 + k * 0.07, func():
-			if not is_instance_valid(target): return
-			var d := target.global_position - position; d.y = 0; var s := (k - 3) * 0.24 * (1 if w % 2 else -1)
-			_line(_gnd(position), d.normalized().rotated(Vector3.UP, s), 30.0, 2.6, 0.8, 26.0))
-	return 2.6 + phase * 0.8
+	_beat(1.35, SPELL - 0.9, func(w):          # wide swings, one way and then the other
+		for k in 7: sched(k * 0.07, func(): if is_instance_valid(target): _line(_gnd(position), _flat(position).rotated(Vector3.UP, (k - 3) * 0.24 * (1 if w % 2 else -1)), 30.0, 2.4, 0.9, 26.0)))
+	_beat(0.5, SPELL, func(i): _volley(10, 2.0, 9.0, {"w": 1.7 if i % 2 else -1.7})); return SPELL
 func _a_chairs() -> float:      # everything is reaped but one place
-	for w in _more(phase, 1.6): _then(2.2 * w, func():
+	for w in 2: _then(2.9 * w, func():
 		Net.cast_all("toastx", ["One position left. Take it"]); var c: Vector3 = target.global_position; var seat := c + _way() * randf_range(5.0, 8.0)
 		for i in range(-3, 4): for j in range(-3, 4):
 			var q := c + Vector3((i + 0.5 * (absi(j) % 2)) * 5.6, 0.0, j * 4.9); var o := q - seat; o.y = 0.0
-			if (q - c).length() < 17.0 and o.length() > 5.6: _tele(_gnd(q), 3.4, 1.9, 28.0))
-	return 1.2 + _more(phase, 1.6) * 2.2
+			if (q - c).length() < 17.0 and o.length() > 5.6: _tele(_gnd(q), 3.4, 1.8, 28.0)
+		for k in 3: sched(1.9 + 0.3 * k, func(): _wheel(38, 9.0, k * 0.09)))
+	_beat(0.7, SPELL, func(i): _wheel(14, 6.5, i * 0.4)); return SPELL + 0.4
 func _a_scythes() -> float:     # out, and back to the hand that threw them
-	for w in 1 + phase: _then(0.85 * w, func(): _emit(_shot(27.0, 60.0, {"fl": Mods.F_BOOMER, "size": 1.9}), Tricks.fan(_mouth(), _aim(target, _mouth()), _more(3 + w % 2, 4.0), 1.3)))
-	return 3.4
+	_beat(0.6, SPELL - 0.6, func(i): _volley(11 + i % 2, 2.3, 18.0, {"a": -11.5, "life": 3.0, "size": 0.8})); _beat(0.75, SPELL, func(i): _wheel(26, 7.0, i * 0.3, {"look": 0})); return SPELL
 func _a_ambush() -> float:
-	for w in phase: sched(w * 1.7, func():
-		if not is_instance_valid(target): return
-		var d := target.global_position - position; d.y = 0; var q := _gnd(target.global_position + d.normalized() * 7.0)
-		if q.distance_to(arena) > arena_r: q = _gnd(arena)
-		_act("warp", [q]); _tele(q, 9.5, 0.85, 30.0))
-	return 1.6 + phase * 1.4
-func _a_souls() -> float:
-	for k in _more(4 + phase * 2, 7.0): sched(0.25 * k, func(): _cast(["home", "float", "pulse"], center() + Vector3.UP * 2.0, _aim(target, center()).rotated(Vector3.UP, (k % 3 - 1) * 0.8) + Vector3.UP * 0.4))
-	return 3.4
+	for w in 3: _then(w * 1.9, func():
+		var d := _flat(position); var q := _gnd(target.global_position + d * 8.0); if q.distance_to(arena) > arena_r: q = _gnd(arena)
+		for j in 2: _v({"wait": 0.25 * j, "f": "ring", "at": _mouth(), "u": _dir(j * 0.1), "n": _many(26), "s": 9.0, "r0": rad, "life": 6.0})
+		_act("warp", [q]); _tele(q, 9.0, 0.95, 30.0); sched(1.0, func(): _wheel(26, 9.0, w * 0.3)))
+	_beat(1.15, SPELL, func(i): _volley(6 + i % 2, 0.8, 12.0)); return SPELL + 0.2
+func _a_souls() -> float:       # they stop, look at you, and come
+	_beat(1.0, SPELL - 0.6, func(i): _pause(13, 12.0, 1.1, i * 0.3, func(l): for g in 3: _then(0.16 * g, func(): _let_go(range(g, l.size(), 3).map(func(k): return l[k]), func(x, k): return _aim(target, x).rotated(Vector3.UP, 0.2 * (k % 3 - 1)), 12.0)), {"look": 3}))
+	_beat(0.16, SPELL, func(i): _wheel(4, 8.0, -i * 0.17)); return SPELL
+func _a_offers() -> float:      # exciting ones, from all four sides
+	var u := _way(); _beat(0.9, SPELL, func(i): _sheet(u.rotated(Vector3.UP, i * PI * 0.5), 19, 1.95, 10.0, _doors(19), {"look": 2, "c": 2})); _beat(1.05, SPELL, func(i): _volley(6 + i % 2, 0.7, 13.0)); return SPELL
+func _a_contract() -> float:    # sign, and go
+	_beat(0.9, SPELL - 0.8, func(i): for p in _alive(): var g := _gnd(_ahead(p, 0.5)); for k in 2: var d := _dir(i * 0.4 + k * PI * 0.5); _line(g - d * 12.0, d, 24.0, 1.6, 0.95, 20.0))
+	var way := _side(); _beat(0.13, SPELL, func(i): _wheel(6, 9.5, way * i * 0.14)); return SPELL
+func _a_funnel() -> float:      # many apply
+	_beat(0.62, SPELL, func(i): _ring_in(22, 8.0, i * 1.7, {"w": 1.0 if i % 2 else -1.0})); _beat(0.75, SPELL, func(i): _wheel(18, 8.0, i * 0.2)); return SPELL
 # --- Inner Peace
 func _a_breathing() -> float:   # out, a pause, and back in through where they came from
-	for w in _more(1 + phase, 1.5): _then(1.2 * w, func():
-		var t := 1.5; _emit(_shot(17.0, 30.0, {"fl": Mods.F_DECEL, "size": 1.3}, _into(_shot(15.0, 48.0), [180.0]), t), Tricks.circle(_mouth(), _flat(position), _more(14, 10.0), 0.5 * (w % 2), rad)))
-	return 4.0
+	_beat(0.95, SPELL - 0.6, func(i): _wheel(36, 16.0, i * 0.1, {"a": -9.6, "life": 3.3})); _beat(0.5, SPELL, func(i): _wheel(9, 8.0, i * 0.35, {"c": 1})); _beat(1.2, SPELL, func(i): _volley(4 + i % 2, 0.6, 11.0, {"c": 1})); return SPELL
 func _a_mandala() -> float:     # two flowers, one turning each way, drawn on top of each other
-	var a0 := _way(); var arms := _more(3, 2.4)
-	for k in _more(12 + phase * 3, 8.0): _then(0.19 * k, func(): _emit(_shot(12.0, 34.0, {"fl": Mods.F_SINE}), Tricks.circle(_mouth(), a0, arms, k * 0.13 * (1.0 if k % 2 else -1.0), rad)))
-	return 4.2
+	_beat(0.19, SPELL, func(i): for q in [-1.0, 1.0]: _wheel(6, 9.0, q * i * 0.12, {"w": 0.9 * q, "c": 6 if q > 0.0 else 1})); _beat(1.1, SPELL, func(i): _wheel(30, 7.0, i * 0.2, {"look": 3, "c": 2})); return SPELL
 func _a_gong() -> float:
-	_act("horn")
-	for k in 3 + phase: sched(0.4 + 0.62 * k, func(): _act("stomp"); _ring(_gnd(position), 58.0, 25.0 if k % 2 else 16.0, 20.0))
-	return 4.2
+	_beat(1.3, SPELL - 0.6, func(i): _act("horn"); _act("stomp"); _ring(_gnd(position), 58.0, 23.0 if i % 2 else 16.0, 15.0)); _beat(0.55, SPELL, func(i): _wheel(36, 9.0, i * 0.7, {"arc": TAU * 0.88})); return SPELL
 func _a_inhale() -> float:
 	## Pulls everybody in, then lets go. Walk against it, or dash.
 	Net.cast_all("toastx", ["Breathe in"]); winding = true; _tele(_gnd(position), 15.0, 2.5, 38.0)
 	for k in 22: sched(0.1 * k, func():
 		for p in _alive():
 			var o: Vector3 = position - p.global_position; o.y = 0
-			if o.length() > 5.0 and o.length() < 50.0: Net.send_to(p.pid, "bump", [0.0, o.normalized() * (1.5 if phase == 1 else 1.9), eid]))
-	sched(2.5, func(): winding = false; Net.cast_all("toastx", ["And out"]); _ring(_gnd(position), 50.0, 26.0, 18.0))
-	return 4.4
+			if o.length() > 5.0 and o.length() < 50.0: Net.send_to(p.pid, "bump", [0.0, o.normalized() * (1.5 if phase == 1 else 1.8), eid]))
+	_beat(0.55, 2.0, func(i): _ring_in(20, 9.0, i * 1.9), 0.3)
+	sched(2.5, func(): winding = false; Net.cast_all("toastx", ["And out"]); _ring(_gnd(position), 50.0, 26.0, 18.0)); _beat(0.4, 3.0, func(i): _wheel(46, 9.5, i * 0.068), 2.7); return SPELL
 func _a_lotus() -> float:       # it opens from the middle, one ring of petals after the other
 	var a0 := randf() * TAU; var c := position
-	for w in phase: for r in _more(4, 1.6): sched(w * 1.5 + r * 0.4, func():
-		var n := 5 + r * 2; for k in n: var a := a0 + w * 0.4 + (k + 0.5 * (r % 2)) * TAU / n; _tele(_gnd(c + Vector3(cos(a), 0, sin(a)) * (6.0 + r * 6.2)), 3.0 + r * 0.35, 1.05, 25.0))
-	return 3.4 + phase * 0.8
+	for w in 2: for r in 4 + int(heat > 0.5): sched(w * 2.8 + r * 0.4, func(): var n := 5 + r * 2; for k in n: _tele(_gnd(c + _dir(a0 + w * 0.4 + (k + 0.5 * (r % 2)) * TAU / n) * (6.0 + r * 6.2)), 3.0 + r * 0.35, 1.05, 25.0))
+	_beat(0.7, SPELL, func(i): _wheel(48, 8.0, i * PI / 8.0, {"star": 8.0, "amp": 0.3})); return SPELL
+func _a_beads() -> float:       # a hundred and eight. They hang there, and then the string breaks
+	_beat(1.15, SPELL - 0.6, func(i): _pause(27, 13.0, 1.1, i * 0.2, func(l): var c := _heart(l); _let_go(l, func(x, k): return (c - x).rotated(Vector3.UP, 0.8 if (k + i) % 2 else -0.8), 8.0), {"look": 0, "c": 1})); _beat(0.6, SPELL, func(i): _volley(7 + i % 2, 0.9, 12.0)); return SPELL
+func _a_palms() -> float:       # one for every breath
+	_beat(0.8, SPELL - 1.0, func(i): _bomb(_place(i, 7.0, 15.0), 6.0, 1.15, 28)); _beat(0.17, SPELL, func(i): for q in [-1.0, 1.0]: _wheel(3, 9.0, q * i * 0.14, {"all": heat > 0.4})); return SPELL
+func _a_koans() -> float:       # what is the sound of one hand? It comes from four sides
+	var a0 := randf() * TAU; var c: Vector3 = target.global_position; _beat(0.3, SPELL, func(i): var o := c + _dir(a0 + i * PI * 0.5) * 24.0; o.y = _mouth().y; _v({"f": "ring", "at": o, "u": _aim(target, o) * Vector3(1, 0, 1), "n": _many(15) + i % 2, "arc": 1.7, "s": 9.0, "r0": 0.5, "life": 5.5, "c": [6, 1, 2, 4][i % 4]})); _beat(0.9, SPELL, func(i): _wheel(24, 7.5, i * 0.3)); return SPELL
 # --- Burn Rate
-func _a_fissure() -> float:
-	for w in 2 + phase: sched(0.8 * w, func():
-		if not is_instance_valid(target): return
-		var g := _gnd(position); var d := target.global_position - g; d.y = 0; d = d.normalized()
+func _a_fissure() -> float:     # for whoever stays far away, see COUNTER
+	for w in 2 + phase: _then(0.8 * w, func():
+		var g := _gnd(position); var d := _flat(position)
 		for s in ([-0.35, 0.35] if w % 2 else [-0.7, 0.0, 0.7]): _line(g, d.rotated(Vector3.UP, s), 48.0, 2.8, 1.0, 26.0, 1)
 		sched(1.0, func(): _zone("fire", _gnd(g + d * 14.0), 4.5, 6.0, 8.0)))
 	return 3.8
 func _a_runway() -> float:      # it burns on both sides of you, then closer, and then something takes off
 	Net.cast_all("toastx", ["Your runway is getting shorter"])
-	for w in _more(1, float(phase)): _then(3.4 * w, func():
+	for w in 2: _then(3.0 * w, func():
 		var d := _way(); var s := d.cross(Vector3.UP); var c: Vector3 = target.global_position - d * 26.0
-		for i in _more(3, 2.0): for q in [-1.0, 1.0]: _line(_gnd(c + s * q * (6.4 + i * 4.0)), d, 52.0, 2.0, 1.1, 25.0, 1)
-		for q in [-1.0, 1.0]: sched(0.8, func(): _line(_gnd(c + s * q * 3.6), d, 52.0, 1.7, 1.0, 25.0, 1))
-		sched(1.9, func(): _line(_gnd(c), d, 52.0, 2.6, 1.0, 28.0, 1)))
-	return 1.0 + _more(1, float(phase)) * 3.0
+		for i in 2 + _many(2): for q in [-1.0, 1.0]: _line(_gnd(c + s * q * (6.4 + i * 4.0)), d, 52.0, 2.0, 1.1, 20.0, 1)
+		for q in [-1.0, 1.0]: sched(0.8, func(): _line(_gnd(c + s * q * 3.6), d, 52.0, 1.7, 1.0, 20.0, 1))
+		sched(1.7, func(): _line(_gnd(c), d, 52.0, 2.4, 1.0, 22.0, 1); _sheet(d, 21, 2.0, 15.0, _doors(21))))
+	_beat(0.55, SPELL, func(i): _wheel(20, 8.5, i * 0.24)); return SPELL + 0.4
 func _a_margin() -> float:      # a circle of fire closes in on where you stood. Step out over what has burnt already
-	Net.cast_all("toastx", ["Margin call"]); var c: Vector3 = target.global_position; var n := _more(3, 1.4)
-	for i in n:
-		var r := (n - i) * 5.8; var m := int(TAU * r / 6.0); sched(0.6 * i, func(): for k in m: var a := k * TAU / m; _tele(_gnd(c + Vector3(cos(a), 0, sin(a)) * r), 3.2, 1.0, 25.0, 1))
-	sched(0.6 * n, func(): _tele(_gnd(c), 4.4, 1.2, 30.0, 1))
-	return 2.6 + n * 0.6
+	Net.cast_all("toastx", ["Margin call"])
+	for w in 2: _then(3.0 * w, func():
+		var c: Vector3 = target.global_position; for i in 3: var r := (3 - i) * 5.8; var m := int(TAU * r / 6.0); sched(0.55 * i, func(): for k in m: _tele(_gnd(c + _dir(k * TAU / m) * r), 3.2, 1.0, 25.0, 1))
+		sched(1.65, func(): _bomb(_gnd(c), 4.4, 1.2, 26)))
+	_beat(0.6, SPELL, func(i): _wheel(30, 8.0, i * 0.17, {"arc": TAU * 0.9})); return SPELL
 func _a_flames() -> float:      # one long breath from side to side. Go with it, or over it
-	_act("roar"); var way := 1.0 if randf() < 0.5 else -1.0; var d := _flat(position); var n := _more(18, 8.0)
-	for w in phase: for k in n: _then(0.6 + w * (n * 0.075 + 0.5) + k * 0.075, func():
-		_emit(_shot(23.0, 30.0, {"size": 1.5}), Tricks.fan(_mouth(), d.rotated(Vector3.UP, way * (1.0 if w == 0 else -1.0) * lerpf(-1.2, 1.2, k / float(n - 1))), 2, 0.09)))
-	return 1.4 + phase * (n * 0.075 + 0.5)
+	_act("roar"); var way := _side(); _beat(0.085, SPELL, func(i): _volley(5, 0.4, 16.0, {"u": _flat(position).rotated(Vector3.UP, way * 1.25 * sin(i * 0.075)), "size": 0.72, "life": 3.2})); _beat(0.8, SPELL, func(i): _wheel(24, 7.5, i * 0.3, {"c": 1})); return SPELL
 func _a_spend() -> float:       # the floor goes, piece by piece, and stays gone for a while
-	for k in _more(4 + phase * 2, 8.0): _then(0.25 * k, func():
-		var q := _near(2.0, 16.0); _tele(q, 3.0, 0.95, 20.0, 1); sched(0.95, func(): _zone("fire", q, 3.0, 7.0, 8.0)))
-	return 3.4
+	_beat(0.5, SPELL - 1.0, func(i): var q := _place(i * 2 + int(i % 3 > 0), 2.0, 16.0); _bomb(q, 3.0, 1.0, 14); sched(1.0, func(): _zone("fire", q, 3.0, 3.0, 3.0))); _beat(0.9, SPELL, func(i): _volley(7 + i % 2, 0.9, 12.0)); return SPELL
 func _a_vent() -> float:
-	for k in _more(7 + phase * 4, 9.0): sched(0.14 * k, func(): _cast(["m_fire", "s2", "spit", "nade"], center() + Vector3.UP * 4.0, _aim(target, center()) + Vector3(randf_range(-0.6, 0.6), 1.0, randf_range(-0.6, 0.6))))
-	return 3.4
+	_beat(0.5, SPELL - 1.0, func(_i): _cast(["m_fire", "s2", "spit", "nade"], center() + Vector3.UP * 4.0, _aim(target, center()) + Vector3(randf_range(-0.6, 0.6), 1.0, randf_range(-0.6, 0.6)))); _beat(0.26, SPELL, func(i): _shower(17, 17.0, 9.5, Vector3(cos(i * 0.4) * 0.4, -1.0, 0.0))); _beat(0.9, SPELL, func(i): _wheel(24, 8.0, i * 0.3)); return SPELL
+func _a_meteors() -> float:     # cleared for landing, all of them
+	_beat(0.27, SPELL - 1.0, func(i): _bomb(_place(i, 4.0, 22.0), 5.4 if i % 5 == 0 else 3.3, 1.15, 20 if i % 5 == 0 else 8)); _beat(0.8, SPELL, func(i): _wheel(24, 8.0, i * 0.3)); return SPELL
+func _a_burnout() -> float:     # starts slowly. Does not stay slow
+	var way := _side(); _beat(0.13, SPELL, func(i): _wheel(7, 4.0, way * i * 0.19, {"a": 5.0, "life": 4.8})); _beat(0.65, SPELL, func(i): _volley(6 + i % 2, 0.8, 12.0)); return SPELL
+func _a_chart() -> float:       # it only goes down, step by step. Go with it
+	var u := _way(); var g := [3]; _beat(0.48, SPELL, func(_i): _sheet(u, 20, 1.95, 11.0, [g[0], g[0] + 1] + ([g[0] + 2] if heat < 0.5 else [])); g[0] = g[0] + 1 if g[0] < 15 else 3); _beat(1.0, SPELL, func(i): _wheel(22, 7.5, i * 0.3)); return SPELL
 # --- Blue Screen
 func _a_crash() -> float:       # it is somewhere else, and where it was something is left
-	for w in 2 + phase: _then(0.95 * w, func():
-		var a := randf() * TAU; var q := _gnd(arena + Vector3(cos(a), 0, sin(a)) * randf_range(8.0, arena_r * 0.7)); var from := _mouth(); _act("warp", [q]); _tele(q, 7.0, 0.95, 26.0, 4)
-		_emit(_stutter(17.0), Tricks.circle(from, _flat(from), _more(10, 8.0), 0.0, rad)))
-	return 2.0 + phase * 1.0
-func _stutter(speed: float) -> Array:
-	## Goes, hangs, goes, hangs, goes.
-	var t := _into(_shot(speed * 1.5, 34.0), [0.0])
-	for i in 2: t = _into(_shot(0.5, 2.0, {}, t, 0.5), [0.0]); t = _into(_shot(speed, 12.0, {}, t, 0.45), [0.0])
-	return t
-func _a_lag() -> float:         # the connection is unstable
+	for w in 4: _then(1.45 * w, func():
+		var q := _gnd(arena + _way() * randf_range(8.0, arena_r * 0.6)); for j in 2: _v({"wait": 0.3 * j, "f": "ring", "at": _mouth(), "u": _dir(w + j * 0.1), "n": _many(32), "s": 9.5, "r0": rad, "life": 6.0})
+		_act("warp", [q]); _tele(q, 7.0, 0.95, 26.0, 4))
+	_beat(0.7, SPELL, func(i): _volley(7 + i % 2, 0.8, 13.0)); return SPELL
+func _a_lag() -> float:         # the connection is unstable: goes, hangs, goes
 	Net.cast_all("toastx", ["Connection unstable"])
-	for w in _more(1 + phase, 2.0): _then(0.8 * w, func(): _emit(_stutter(15.0 + 3.0 * (w % 2)), Tricks.fan(_mouth(), _aim(target, _mouth()), _more(9, 6.0) + w % 2, 2.4)))
-	return 3.8
+	_beat(0.95, SPELL, func(i): _pause(30, 16.0, 0.75, i * 0.2, func(l): var c := _heart(l); _let_go(l, func(x, _k): return x - c, 0.4, {"life": 0.5}); sched(0.45, func(): _let_go(l, func(x, _k): return x - c, 13.0)))); _beat(0.6, SPELL, func(i): _volley(8 + i % 2, 1.1, 12.0)); return SPELL
+func _window(o := {}) -> void:
+	## A small square one, from any side, straight at you.
+	var u := _way(); var q: Vector3 = target.center() - u * 25.0; q.y = maxf(_gnd(q).y + 0.7, target.center().y - 1.6); _v({"f": "wall", "at": q, "u": u, "n": maxi(_many(7), 4), "step": 1.0, "h": 4, "up": 1.0, "s": 11.0, "life": 5.0, "size": 0.5}.merged(o, true))
 func _a_popups() -> float:
-	for k in _more(6 + phase * 3, 8.0): sched(0.2 * k, func(): _cast(["ad"], center() + Vector3(randf_range(-4, 4), randf_range(-2, 3), randf_range(-2, 2)), Fx.rv() + Vector3.UP * 0.6))
-	return 3.2
+	_beat(0.5, SPELL, func(_i): _cast(["ad"], center() + Vector3(randf_range(-4, 4), randf_range(-2, 3), randf_range(-2, 2)), Fx.rv() + Vector3.UP * 0.6)); _beat(0.42, SPELL, func(_i): _window()); _beat(0.9, SPELL, func(i): _wheel(24, 8.0, i * 0.3)); return SPELL
 func _a_scan() -> float:
 	## Bars roll across the whole floor, a step apart.
-	var a := randf() * TAU; var u := Vector3(cos(a), 0, sin(a)); var v := u.cross(Vector3.UP)
-	for w in phase: for k in 10: sched(w * 1.6 + k * 0.24, func(): _line(_gnd(arena + u * ((k - 4.5) * 11.5 * (1 if w == 0 else -1)) - v * 54.0), v, 108.0, 2.4, 1.0, 26.0, 4))
-	return 3.8 + phase * 0.8
+	var u := _way(); var v := u.cross(Vector3.UP); for w in 2: for k in 10: sched(w * 2.9 + k * 0.28, func(): _line(_gnd(arena + u * ((k - 4.5) * 11.5 * (1 if w == 0 else -1)) - v * 54.0), v, 108.0, 2.4, 1.0, 26.0, 4))
+	_beat(0.5, SPELL, func(i): _wheel(26, 8.5, i * 0.21)); return SPELL + 0.3
 func _a_tiles() -> float:
 	## Half the floor is valid. Then the other half.
 	Net.cast_all("toastx", ["Checking the floor for errors"])
-	for w in 2: sched(w * 1.5, func():
+	for w in 4: sched(w * 1.5, func():
 		for i in 7: for j in 7:
 			var q := Vector3((i - 3) * 14.0, 0, (j - 3) * 14.0)
-			if (i + j) % 2 == w and q.length() < arena_r - 4.0: _tele(_gnd(arena + q), 7.0, 1.25, 26.0, 4))
-	return 4.0
+			if (i + j) % 2 == w % 2 and q.length() < arena_r - 4.0: _tele(_gnd(arena + q), 7.0, 1.25, 26.0, 4))
+	_beat(0.75, SPELL, func(i): _wheel(22, 7.5, i * 0.3)); _beat(1.2, SPELL, func(i): _volley(4 + i % 2, 0.6, 12.0)); return SPELL + 0.4
+func _a_stackdump() -> float:   # everything it knew, in no order
+	_beat(0.21, SPELL, func(i): _shower(18, 16.0, 12.0, Vector3(0.0, -1.0, 0.35 * sin(i * 0.5)))); _beat(0.55, SPELL, func(i): _volley(9 + i % 2, 1.3, 11.0)); return SPELL
+func _a_freeze() -> float:      # everything stops in the air. You do not have long
+	var held := []; _beat(0.42, 3.0, func(i): _pause(20, 11.0 + 3.0 * (i % 3), 0.9, i * 0.35, func(l): held.append_array(l); _let_go(l, func(x, _k): return x - position, 0.02, {"life": maxf(4.6 - i * 0.42 * _slack(), 0.4)})), 0.3)
+	for g in 4: sched(5.0 + 0.22 * g, func(): if is_instance_valid(target): _let_go(range(g, held.size(), 4).map(func(k): return held[k]), func(x, _k): return _aim(target, x), 10.0)); 
+	return SPELL + 0.6
+func _a_loading() -> float:     # one piece of the circle is always missing. It is somewhere else each time
+	_beat(0.27, SPELL, func(i): _wheel(24, 9.5, i * PI * 0.25, {"arc": TAU * lerpf(0.72, 0.86, heat)})); _beat(1.2, SPELL, func(_i): _volley(6, 0.7, 14.0)); return SPELL
 # --- Terms of Service
 func _a_clauses() -> float:
 	## Row after row of paragraphs. Each row has two gaps, and nobody reads far enough to find them.
 	Net.cast_all("toastx", ["Please read paragraphs 1 to 97"]); var a := randf() * TAU; var u := Vector3(cos(a), 0, sin(a)); var v := u.cross(Vector3.UP)
-	for w in 6 + phase * 3: sched(0.4 * w, func():
+	for w in 12: sched(0.45 * w, func():
 		var gap := randi() % 8; var row := (w % 9 - 4) * 12.0
 		for k in 9: if k != gap and k != gap + 1: var q := arena + u * row + v * (k - 4) * 12.5; if q.distance_to(arena) < arena_r: _tele(_gnd(q), 6.0, 1.1, 26.0))
-	return 4.4 + phase * 0.6
+	_beat(0.6, SPELL, func(i): _wheel(24, 8.5, i * 0.23)); return SPELL
 func _a_sign() -> float:
 	Net.cast_all("toastx", ["Sign here, here and here"])
-	for w in 3 + phase * 2: sched(0.7 * w, func():
-		for p in _alive():
-			var g := _gnd(p.global_position + p.velocity * 0.4); var a := PI / 4 + w * 0.3
-			for k in 2: var d := Vector3(cos(a + k * PI / 2), 0, sin(a + k * PI / 2)); _line(g - d * 10.0, d, 20.0, 2.0, 0.9, 14.0))
-	return 3.0 + phase * 0.9
+	_beat(0.7, SPELL - 0.8, func(w): for p in _alive(): var g := _gnd(p.global_position + p.velocity * 0.4); for k in 2: var d := _dir(PI / 4 + w * 0.3 + k * PI / 2); _line(g - d * 10.0, d, 20.0, 2.0, 0.95, 13.0))
+	var way := _side(); _beat(0.13, SPELL, func(i): _wheel(5, 9.5, way * i * 0.15)); return SPELL
+func _holes(n: int) -> Array:      # room between the words
+	var out := []; var g := randi_range(1, 4); var w := 2 + int(heat < 0.4)
+	while g < n - w:
+		for k in w: out.append(g + k)
+		g += randi_range(6, 9)
+	return out
 func _a_print() -> float:       # line after line of small letters. There is room between the words
-	var u := _way(); var at: Vector3 = target.global_position; var n := 24
-	for w in _more(3 + phase, 3.0): sched(0.75 * w, func():
-		var gaps := []; var i := randi_range(1, 4)
-		while i < n - 2: gaps.append(i); gaps.append(i + 1); i += randi_range(6, 8)
-		_row(at, u, 20.0, _shot(9.0, 42.0), n, 1.35, gaps))
-	return 4.2
+	var u := _way(); _beat(0.58, SPELL, func(_i): _sheet(u, 28, 1.3, 9.0, _holes(28), {"size": 0.44})); _beat(1.0, SPELL, func(i): _volley(6 + i % 2, 0.7, 13.0)); return SPELL
 func _a_renewal() -> float:     # the same again, and again, without anybody having asked for it
-	Net.cast_all("toastx", ["This attack renews automatically"]); var a: String = ["clauses", "sign", "print"][randi() % 3]
-	var t: float = call("_a_" + a); sched(1.9, func(): call("_a_" + a))
-	return t + 1.6
+	Net.cast_all("toastx", ["This attack renews automatically"]); var u := _way(); var n := 20
+	for w in 3: var g := _doors(n); _beat(0.75, 2.0, func(i): _sheet(u.rotated(Vector3.UP, w * PI / 3.0), n, 1.9, 10.0, g if i % 2 else _doors(n)); _wheel(26, 8.0, i * 0.15), 0.6 + 2.0 * w)
+	return SPELL + 0.3
 func _a_dive() -> float:
-	mode_t = 3.0; goal = target.global_position + Vector3.UP * 1.5; _tele(_gnd(target.global_position), 6.0, 1.0, 26.0)
-	for k in 8 + phase * 4: sched(0.2 * k, func(): if is_instance_valid(target): var s: Vector3 = segs[k % segs.size()].global_position + Vector3.UP; _cast(["home", "s2", "card", "card"], s, _aim(target, s)))
-	return 3.4
+	mode_t = 4.0; goal = target.global_position + Vector3.UP * 1.5; _tele(_gnd(target.global_position), 6.0, 1.0, 26.0)
+	_beat(0.2, SPELL, func(i): var c: Vector3 = segs[(i * 3) % segs.size()].global_position + Vector3.UP; var u := _aim(target, c); _let_go(range(3).map(func(_k): return c), func(_x, k): return u.rotated(Vector3.UP, (k - 1) * 0.28), 11.0)); _beat(0.8, SPELL, func(i): _wheel(26, 8.0, i * 0.3)); return SPELL
+func _a_fineprint() -> float:   # both sides of the paper
+	_beat(0.5, SPELL, func(i): _sheet(_dir(PI * 0.5 * (i % 2)), 26, 1.4, 9.0, _holes(26), {"size": 0.42})); _beat(1.0, SPELL, func(_i): _volley(5, 0.6, 14.0)); return SPELL
+func _a_amend() -> float:       # three parts of it stay, the rest was struck out
+	_beat(0.46, SPELL, func(i): for q in 3: _wheel(10, 9.0, i * 0.3 + q * TAU / 3.0, {"arc": 1.45, "w": 0.7 if i % 2 else -0.7})); _beat(1.0, SPELL, func(i): _ring_in(18, 8.0, i * 1.9)); return SPELL
+func _a_initials() -> float:    # on every page
+	_beat(0.5, SPELL, func(i): var l := range(i % 2, segs.size(), 2).map(func(k): return segs[k].global_position + Vector3.UP); for s in ([0.0] if heat < 0.4 else [-0.2, 0.2]): _let_go(l, func(x, _k): return _aim(target, x).rotated(Vector3.UP, s), 10.0)); _beat(0.55, SPELL, func(i): _wheel(24, 8.0, i * 0.25)); return SPELL
 # --- Legacy System
-func _a_cards() -> float:
-	for k in _more(5 + phase * 4, 7.0): sched(0.24 * k, func(): if is_instance_valid(target): _cast(["penta", "card", "card", "card", "card", "card"] if k % 2 else ["x3", "card", "card", "card"], center() + Vector3.DOWN * 2.6, _aim(target, center() + Vector3.DOWN * 2.6)))
-	return 3.4
-func _a_dump() -> float:        # what it lets go of is never cleared away. Mind how much room is left
+func _a_cards() -> float:       # stack after stack, and every other one fits into the gaps of the last
+	_beat(0.27, SPELL, func(i): _volley(13 + i % 2, 1.5, 10.0 + 2.0 * (i % 3))); _beat(0.9, SPELL, func(i): _wheel(26, 7.5, i * 0.3, {"look": 0})); return SPELL
+func _a_dump() -> float:        # what it lets go of is hardly ever cleared away. Mind how much room is left
 	Net.cast_all("toastx", ["Memory leak"]); _act("stomp"); _tele(_gnd(position), 11.0, 1.25, 30.0, 1)
-	for k in _more(8 + phase * 4, 14.0): _then(1.3 + k * 0.13, func(): _emit(_shot(randf_range(2.0, 5.0), 40.0, {"size": 2.0, "lmul": 9.0 / Mods.get_mod(ammo[0]).l}), PackedVector3Array([_mouth() + _way() * randf_range(rad, 16.0), _way()])))
-	return 4.0
+	_beat(0.15, SPELL, func(i): _v({"f": "ring", "at": _mouth() + _way() * randf_range(rad, 22.0), "u": _way(), "n": _many(6), "s": randf_range(1.6, 3.4), "r0": 0.4, "life": 7.5, "size": 0.9, "look": 0 if i % 2 else 2}), 1.2); _beat(0.8, SPELL, func(i): _volley(6 + i % 2, 0.7, 13.0)); return SPELL + 0.4
 func _a_batch() -> float:
 	## Two thirds of the floor, three times. The free third moves along.
-	for w in 3: sched(w * 1.35, func():
+	for w in 3: sched(w * 1.8, func():
 		Net.cast_all("toastx", ["Batch job {0} of 3", str(w + 1)])
 		for i in 8: for j in 8:
 			var q := Vector3((i - 3.5) * 13.0, 0, (j - 3.5) * 13.0)
-			if (i + j + w) % 3 != 0 and q.length() < arena_r - 2.0: _tele(_gnd(arena + q), 6.6, 1.2, 26.0))
-	return 5.0
+			if (i + j + w) % 3 != 0 and q.length() < arena_r - 2.0: _tele(_gnd(arena + q), 6.6, 1.35, 26.0))
+	_beat(0.65, SPELL, func(i): _wheel(24, 7.5, i * 0.25)); return SPELL + 0.3
 func _a_stack() -> float:
-	var a0 := randf() * TAU; var way := 1.0 if randf() < 0.5 else -1.0
-	for k in 8 + phase * 3: sched(0.34 * k, func(): for q in 4: _line(_gnd(position), Vector3.FORWARD.rotated(Vector3.UP, a0 + way * k * 0.2 + q * PI / 2), 52.0, 1.7, 0.95, 24.0, 4))
-	return 4.0 + phase * 0.7
+	var a0 := randf() * TAU; var way := _side(); _beat(0.42, SPELL - 0.6, func(i): for q in 4: _line(_gnd(position), _dir(a0 + way * i * 0.2 + q * PI * 0.5), 52.0, 1.6, 0.95, 24.0, 4)); _beat(0.5, SPELL, func(i): _wheel(24, 8.0, -way * i * 0.19)); return SPELL
 func _a_rollback() -> float:
-	## Back to the last version that worked, unless somebody breaks the tape first.
-	if hpf > 0.93: return 0.3
+	## Back to the last version that worked, unless somebody breaks the tape first. What it fires meanwhile comes back as well.
+	if hpf > 0.93: return _a_punch()
 	var h0 := hp; _act("mode", ["tape"]); Net.cast_all("toastx", ["Restoring an earlier version. Break the tape!"]); mode_t = 4.0
-	for k in 3: sched(0.6 + k * 1.1, func(): _ring(_gnd(position), 40.0, 18.0, 16.0))
+	_beat(0.5, 3.6, func(i): _wheel(34, 16.0, i * 0.13, {"a": -9.6, "life": 3.3})); _beat(0.9, 3.6, func(i): _volley(4 + i % 2, 0.6, 12.0))
 	sched(4.0, func():
 		_act("mode", [""])
 		if h0 - hp > maxhp * 0.01: Net.cast_all("toastx", ["The tape snapped"]); act_cd = 2.6; frz = 0.0; stun = 1.0
 		else: hp = minf(hp + maxhp * 0.07, maxhp); _act("healed"))
 	return 4.8
+func _a_punch() -> float:       # cards as large as a house, with holes just large enough
+	var u := _way(); _beat(0.85, SPELL, func(i): _sheet(u.rotated(Vector3.UP, (i % 3) * PI / 3.0), 24, 1.5, 9.5, _holes(24), {"h": 4, "up": 1.5, "size": 0.5, "c": 2})); _beat(0.7, SPELL, func(i): _volley(6 + i % 2, 0.8, 13.0)); return SPELL
+func _a_spool() -> float:       # both reels at once, and they do not turn the same way
+	_beat(0.14, SPELL, func(i): var s := _flat(position).cross(Vector3.UP); for q in [-1.0, 1.0]: _wheel(5, 9.0, q * i * 0.17, {"at": _mouth() + s * q * 9.0, "r0": 0.5, "c": 8 if q > 0.0 else 2})); _beat(1.0, SPELL, func(i): _wheel(28, 7.0, i * 0.3, {"look": 0})); return SPELL
+func _a_cron() -> float:        # twelve, one, two: always on time, always from the next hour
+	var c: Vector3 = target.global_position; _beat(0.38, SPELL, func(i): var q := c + _dir(-i * TAU / 12.0) * 19.0; q.y = _mouth().y; _v({"f": "ring", "at": q, "u": _aim(target, q) * Vector3(1, 0, 1), "n": _many(24), "s": 8.5, "r0": 0.4, "life": 6.0})); _beat(1.5, SPELL - 1.0, func(i): _bomb(_place(i, 4.0, 8.0), 3.4, 1.05, 14)); return SPELL
 # --- Deepfake
+func _ball(n: int, s: float, o := {}) -> void: _v({"f": "ball", "at": center(), "turn": randf() * TAU, "n": _many(n), "s": s * _pace(), "r0": rad * 0.8, "life": 6.0}.merged(o, true))
 func _a_school() -> float:      # a shoal comes through, all of them turning together
-	for w in _more(1 + phase, 2.0): _then(1.1 * w, func():
-		var d := (_way() + Vector3.UP * randf_range(-0.4, 0.4)).normalized(); var s := d.cross(Vector3.UP).normalized(); var u := s.cross(d); var l := PackedVector3Array(); var c: Vector3 = target.center() - d * 19.0
-		for i in 5: for j in 3: l.append(c + s * (i - 2) * 2.3 + u * (j - 1) * 2.3 + d * randf_range(-2.0, 2.0)); l.append(d)
-		_emit(_shot(13.0, 40.0, {"fl": Mods.F_SINE, "size": 1.3}), l))
-	return 3.6
+	_beat(0.62, SPELL, func(i):
+		var d := (_way() + Vector3.UP * randf_range(-0.4, 0.4)).normalized(); var s := d.cross(Vector3.UP).normalized(); var u := s.cross(d); var c: Vector3 = target.center() - d * 22.0; var l := []; for a in 3 + _many(4): for b in 5: l.append(c + s * (a - 3) * 2.0 + u * (b - 2) * 2.0 + d * randf_range(-2.5, 2.5))
+		_let_go(l, func(_x, _k): return d, 11.0, {"w": 0.35 if i % 2 else -0.35, "look": 1})); _beat(1.1, SPELL, func(_i): _ball(60, 8.0); _let_go(range(3).map(func(_k): return center()), func(x, k): return _aim(target, x).rotated(Vector3.UP, (k - 1) * 0.25), 12.0)); return SPELL
 func _a_chomp() -> float:
-	for w in phase: sched(w * 2.5, func():
-		if not is_instance_valid(target): return
+	for w in 2: _then(w * 2.9, func():
 		var d: Vector3 = (target.center() + target.velocity * 0.3 - center()).normalized(); winding = true; yaw = atan2(-d.x, -d.z); _act("roar"); _line(center(), d, 42.0, 3.2, 0.95, 0.0)
-		sched(0.95, func(): winding = false; goal = d; mode_t = 1.15; _act("mode", ["charge"])))
-	return 0.6 + phase * 2.4
-func _a_fakes() -> float:
-	if Enemies.I.units.filter(func(e): return e.type == "fake").size() > 3: return 0.3
-	Net.cast_all("toastx", ["Is that you?"])
-	for k in 1 + phase: sched(0.3 * k, func(): if is_instance_valid(target): var a := randf() * TAU; Enemies.I.spawn("fake", target.global_position + Vector3(cos(a) * 12.0, randf_range(0, 5), sin(a) * 12.0), Enemies.I.level_at(arena) - 1.0))
-	return 2.6
+		sched(0.95, func(): winding = false; goal = d; mode_t = 1.15; _act("mode", ["charge"])); sched(2.15, func(): _ball(120, 9.0)))
+	_beat(0.75, SPELL, func(_i): _ball(46, 8.0)); return SPELL
+func _a_fakes() -> float:       # which one of them do you know?
+	Net.cast_all("toastx", ["Is that you?"]); var there := Enemies.I.units.filter(func(e): return e.type == "fake").size()
+	for k in mini(2, 4 - there): _then(0.3 * k, func(): Enemies.I.spawn("fake", target.global_position + _way() * 12.0 + Vector3.UP * randf_range(0, 5), Enemies.I.level_at(arena) - 1.0))
+	var a0 := randf() * TAU; var c: Vector3 = target.center(); _beat(0.36, SPELL, func(i): var o := c + _dir(a0 + i * TAU / 3.0) * 22.0; _let_go(range(_many(9)).map(func(_k): return o), func(x, k): return _aim(target, x).rotated(Vector3.UP, (k - _many(9) * 0.5) * 0.16), 10.5)); _beat(1.2, SPELL, func(_i): _ball(70, 8.0)); return SPELL
 func _a_ink() -> float:
-	_act("ink", [6.0])
-	for w in 4 + phase * 2: sched(0.7 + 0.5 * w, func():
-		for p in _alive(): for k in 1 + phase: _tele(p.center() + p.velocity * 0.45 + (Fx.rv() * randf_range(5, 12) if k else Vector3.ZERO), 5.4, 1.0, 14.0, 8))
-	return 4.6
+	_act("ink", [6.0]); _beat(0.55, SPELL - 0.8, func(_i): for p in _alive(): for k in 2: _tele(p.center() + p.velocity * 0.45 + (Fx.rv() * randf_range(5, 12) if k else Vector3.ZERO), 5.0, 1.0, 14.0, 8)); _beat(0.7, SPELL, func(_i): _ball(56, 8.0)); return SPELL
 func _a_gulp() -> float:
 	winding = true; _tele(center(), 14.0, 2.4, 40.0)
-	for k in 22: sched(0.1 * k, func(): for p in _alive(): var o: Vector3 = center() - p.center(); if o.length() > 4.0 and o.length() < 48.0: Net.send_to(p.pid, "bump", [0.0, o.normalized() * (1.9 if phase == 1 else 2.4), eid]))
-	sched(2.4, func(): winding = false)
-	return 3.6
+	for k in 22: sched(0.1 * k, func(): for p in _alive(): var o: Vector3 = center() - p.center(); if o.length() > 4.0 and o.length() < 48.0: Net.send_to(p.pid, "bump", [0.0, o.normalized() * (1.9 if phase == 1 else 2.3), eid]))
+	sched(2.4, func(): winding = false); _beat(0.55, 2.9, func(_i): _ball(140, 10.0), 2.6); return SPELL
 func _a_sonar() -> float:
 	## Whole balls of shots. Slip through between two of them.
-	_act("horn"); var n := _more(26 + phase * 8, 14.0)
-	for w in 2 + phase: sched(w * 1.0, func():
-		var c := center(); for k in n: var y := 1.0 - 2.0 * (k + 0.5) / n; var a := k * 2.4 + w * 0.7; var d := Vector3(cos(a) * sqrt(1.0 - y * y), y, sin(a) * sqrt(1.0 - y * y)); _cast(["pulse"], c + d * rad, d))
-	return 3.0 + phase * 0.7
+	_beat(0.8, SPELL, func(i):
+		if i % 2 == 0: _act("horn")
+		_ball(110, 9.0))
+	_beat(0.8, SPELL, func(_i): _let_go(range(3).map(func(_k): return center()), func(x, k): return _aim(target, x).rotated(Vector3.UP, (k - 1) * 0.2), 14.0)); return SPELL
+func _a_lamps() -> float:       # small lights all around you. Then they come closer
+	_beat(0.85, SPELL - 1.2, func(i):
+		var c: Vector3 = target.center(); var n := _many(26); var l := []; for k in n: var y := 1.0 - 2.0 * (k + 0.5) / n; var a: float = k * 2.4 + i; l.append(c + Vector3(cos(a) * sqrt(1.0 - y * y), y * 0.8, sin(a) * sqrt(1.0 - y * y)) * 14.0)
+		_let_go(l, func(_x, _k): return Vector3.UP, 0.1, {"life": 1.25, "look": 3}); _then(1.2, func(): _let_go(l, func(x, _k): return _aim(target, x), 8.5)))
+	_beat(0.9, SPELL, func(_i): _ball(50, 8.0)); return SPELL
+func _a_chorus() -> float:      # one voice, many mouths
+	var way := _side(); _beat(0.2, SPELL, func(i): _wheel(5, 9.5, way * i * 0.17, {"h": 3, "up": 2.4, "at": _mouth() - Vector3.UP * 2.4})); _beat(1.0, SPELL, func(_i): _ball(70, 7.5, {"c": 5})); return SPELL
 # --- The Algorithm
 func _a_mirror() -> float:
 	## Casts the players' own builds back at them: their shots, their rhythm, its own damage.
+	_beat(0.75, SPELL, func(i): _wheel(24, 8.0, i * 0.23), 1.0)
 	var al := _alive(); var p: Node3D = al[randi() % al.size()]
 	var b: Array = Game.build_of(p.pid)
-	if b.is_empty(): return 0.5
+	if b.is_empty(): return SPELL
 	var hand := randi() % b.size()
 	var s: Array = b[hand].filter(func(x): return x != "" and (Mods.get_mod(x).type != Mods.T.STATIC or x in ["boom", "cryo", "short"]) and not x in ["blink", "tele", "nuke", "p_heal", "drone", "dnd", "crosspromo"])
 	s = s.map(func(x): return "slash" if Melee.swings(Mods.get_mod(x)) else x)      # it keeps its distance
@@ -1409,7 +1473,7 @@ func _a_mirror() -> float:
 		winding = false
 		power.pot.cap = maxi(s.size(), 1); power.set_slots(s); power.mana = 99999; var tree := power.cast()
 		if not tree.is_empty() and is_instance_valid(p): Net.cast_all("ecast", [eid, tree, center() + _aim(p, center()) * 3.0, _aim(p, center()), randi(), minf(1.0, MIRROR[phase - 1] * might / maxf(peak(tree) * dm, 1.0))]))
-	return 1.6 + gap * n
+	return maxf(1.6 + gap * n, SPELL)
 
 const MIRROR := [50.0, 60.0]   # the hardest single hit a copied build may land, on somebody with 100 HP
 static func peak(shot: Array) -> float:
@@ -1423,28 +1487,28 @@ static func peak(shot: Array) -> float:
 		if e[3] != null and not e[3].is_empty(): v = maxf(v, peak(e[3]))
 	return v
 func _a_ads() -> float:
-	for k in _more(6 + phase * 3, 8.0): sched(0.2 * k, func(): _cast(["ad"], center() + Vector3(randf_range(-4, 4), randf_range(-2, 4), randf_range(-4, 4)), Fx.rv() + Vector3.UP * 0.6))
-	return 3.2
+	_beat(0.45, SPELL, func(_i): _cast(["ad"], center() + Vector3(randf_range(-4, 4), randf_range(-2, 4), randf_range(-4, 4)), Fx.rv() + Vector3.UP * 0.6)); _beat(0.3, SPELL, func(i): _wheel(18, 9.0, i * 0.27, {"h": 1 + i % 2})); return SPELL
 func _a_grid() -> float:
-	var off := randf_range(-4, 4)
-	for k in 7:
-		var o := (k - 3) * 13.0 + off
-		_line(_gnd(arena + Vector3(o, 0, -52)), Vector3(0, 0, 1), 104.0, 1.9, 1.3, 24.0, 4)
-		if phase == 2 or edge > 0.7: sched(0.9, func(): _line(_gnd(arena + Vector3(-52, 0, o)), Vector3(1, 0, 0), 104.0, 1.9, 1.2, 24.0, 4))
-	return 3.4
+	for w in 2: sched(2.8 * w, func():
+		var off := randf_range(-4, 4)
+		for k in 7:
+			var o := (k - 3) * 13.0 + off; _line(_gnd(arena + Vector3(o, 0, -52)), Vector3(0, 0, 1), 104.0, 1.9, 1.3, 24.0, 4)
+			if heat > 0.3: sched(0.9, func(): _line(_gnd(arena + Vector3(-52, 0, o)), Vector3(1, 0, 0), 104.0, 1.9, 1.2, 24.0, 4)))
+	_beat(0.45, SPELL, func(i): _wheel(24, 8.0, i * 0.22)); return SPELL
 func _a_predict() -> float:     # it marks the way you are going, all of it, each place for the moment you would be there. So do not
-	for w in _more(2 + phase, 2.0): sched(1.15 * w, func():
+	_beat(1.05, SPELL - 0.8, func(_i):
 		for p in _alive():
 			var v: Vector3 = p.velocity; v.y = 0.0; v = v.limit_length(16.0)
-			for i in (6 if v.length() > 2.0 else 1): _tele(_gnd(p.global_position + v * (0.9 + i * 0.28)), 3.2, 0.95 + i * 0.28, 25.0, 4))
-	return 3.8
+			for i in (6 if v.length() > 2.0 else 1): _tele(_gnd(p.global_position + v * (0.9 + i * 0.28)), 3.2, 0.95 + i * 0.28, 17.0, 4))
+	_beat(0.5, SPELL, func(i): _volley(9 + i % 2, 1.6, 10.0)); return SPELL
 func _a_feed() -> float:        # it never ends. The gap wanders, so go along with it
-	var u := _way(); var at: Vector3 = target.global_position; var n := 15; var g := [n / 2 - 1]
-	for w in _more(4 + phase * 2, 5.0): sched(0.62 * w, func(): _row(at, u, 22.0, _shot(13.0, 44.0, {"size": 1.5}), n, 2.1, [g[0]]); g[0] = clampi(g[0] + [-1, 1, 1, -1, 2, -2][randi() % 6], 1, n - 3))
-	return 4.4
-func _a_recommend() -> float:
-	if Enemies.I.units.size() > 7: return 0.3
-	Net.cast_all("toastx", ["Because you watched: ELITE MONSTERS"])
-	var ks := EnemyDB.E.keys().filter(func(k): return k != "dummy" and k != "spore")
-	for i in phase: sched(0.5 + i * 0.4, func(): Enemies.I.spawn(ks[randi() % ks.size()], _gnd(arena + Vector3(randf_range(-20, 20), 0, randf_range(-20, 20))), Enemies.I.level_at(arena) - 0.5, randi() % 4))
-	return 3.0
+	var u := _way(); var n := 19; var g := [n / 2 - 1]; _beat(0.5, SPELL, func(_i): _sheet(u, n, 1.95, 12.0, [g[0], g[0] + 1] + ([g[0] + 2] if heat < 0.4 else [])); g[0] = clampi(g[0] + [-1, 1, 1, -1, 2, -2][randi() % 6], 3, n - 6)); _beat(1.1, SPELL, func(_i): _volley(6, 0.7, 13.0)); return SPELL
+func _a_recommend() -> float:   # and something to watch in the meantime
+	if Enemies.I.units.size() < 7:
+		Net.cast_all("toastx", ["Because you watched: ELITE MONSTERS"]); var ks := EnemyDB.E.keys().filter(func(k): return k != "dummy" and k != "spore")
+		sched(0.5, func(): Enemies.I.spawn(ks[randi() % ks.size()], _gnd(arena + Vector3(randf_range(-20, 20), 0, randf_range(-20, 20))), Enemies.I.level_at(arena) - 0.5, randi() % 4))
+	_beat(0.6, SPELL, func(i): _wheel(40, 8.5, i * 0.31, {"star": 4.0, "amp": 0.32})); _beat(0.9, SPELL, func(i): _volley(5 + i % 2, 0.6, 14.0)); return SPELL
+func _a_trending() -> float:    # faster and faster, and then from the top again
+	var way := _side(); _beat(0.15, SPELL, func(i): _wheel(8, 7.0 + (i % 7), way * i * 0.13, {"all": heat > 0.6})); _beat(0.9, SPELL, func(i): _wheel(28, 7.0, i * 0.3, {"look": 0, "c": 5})); return SPELL
+func _a_echo() -> float:        # everybody around you says the same thing
+	var a0 := randf() * TAU; var c: Vector3 = target.global_position; _beat(0.75, SPELL, func(i): for q in 4: var o := c + _dir(a0 + i * 0.35 + q * PI * 0.5) * 24.0; o.y = _mouth().y; _v({"f": "ring", "at": o, "u": _aim(target, o) * Vector3(1, 0, 1), "n": _many(13) + i % 2, "arc": 1.5, "s": 8.5, "r0": 0.4, "life": 6.0, "c": 6 if q % 2 else 5})); _beat(0.6, SPELL, func(i): _wheel(18, 8.0, i * 0.3)); return SPELL

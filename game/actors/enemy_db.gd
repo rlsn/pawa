@@ -208,8 +208,22 @@ static func pick(rng: RandomNumberGenerator, biome: int) -> String:
 		if v <= 0: return k
 	return c[-1] if not c.is_empty() else "thug"
 
+## Elites come in three tiers. The first has two powers and each of the others one more (Tricks.learn), and they do more of it, sooner (Tricks.pause).
+## Everything else that tells them apart is here, with a first row for those who are no elites. gold: coins, mod: how likely a module is, core: a potential.
+const TIER := [
+	{"hp": 1.0, "dmg": 1.0, "size": 1.0, "rest": 1.0, "gold": 1.0, "mod": 0.0, "core": 0.0},
+	{"hp": 3.2, "dmg": 1.25, "size": 1.28, "rest": 1.0, "gold": 4.0, "mod": 0.07, "core": 0.022},
+	{"hp": 5.0, "dmg": 1.35, "size": 1.42, "rest": 0.88, "gold": 8.0, "mod": 0.10, "core": 0.031},
+	{"hp": 7.5, "dmg": 1.45, "size": 1.6, "rest": 0.76, "gold": 16.0, "mod": 0.15, "core": 0.044},
+]
+static func coded(el: int, r: int) -> int: return el + ELITE.size() * (maxi(r, 1) - 1)      # what is wrong with it and its tier, in one number
+static func rank(code: int) -> int: return 0 if code < 0 else clampi(code / ELITE.size() + 1, 1, 3)
+static func wrong(code: int) -> int: return -1 if code < 0 else code % ELITE.size()
+static func elite(rng: RandomNumberGenerator, r: int) -> int: return coded(rng.randi() % ELITE.size(), r)
+static func some_elite(rng: RandomNumberGenerator, lv: float) -> int: return elite(rng, Floors.tier(lv, rng.randf()))
+
 static func build_deck(rng: RandomNumberGenerator, type: String, level: float, elite: int) -> Array:
 	if type == "dummy": return []
-	var d := Forge.make(rng, E[type].decks, level, elite >= 0)
-	if elite >= 0: d.push_front(ELITE[elite].mod)
+	var d := Forge.make(rng, E[type].decks, level, rank(elite))
+	if elite >= 0: d.push_front(ELITE[wrong(elite)].mod)
 	return d

@@ -20,8 +20,9 @@ var _camp_of := {}
 
 func _ready() -> void:
 	for p in World.I.data.poi: if p.t != "blood": _make(p)      # there used to be blood banks. Their places stay in the map, because saves know all the others by number
+	for c in Enemies.I.camps: if c.id >= Extras.CAMPS: _fire(c)
 	_relabel(); Game.lang_changed.connect(_relabel)
-	Net.on("open", _on_open); Net.on("opened", _on_opened); Net.on("arcade", _on_arcade); Net.on("summon", _on_summon)
+	Net.on("open", _on_open); Net.on("opened", _on_opened); Net.on("arcade", _on_arcade); Net.on("arcon", _on_arcon); Net.on("arcoff", _on_arcoff); Net.on("summon", _on_summon)
 	Net.on("buy", _on_buy); Net.on("sold", _on_sold); Net.on("restock", _on_restock); Net.on("stock", _on_stock); Net.on("loyalty", _on_card); Net.on("carded", func(_f, a): if stock.has(a[0]): _shelve(a[0], a[1], a[2], 0)); Net.on("nodeal", func(_f, a): refund(a[0]))
 
 func _mesh(m: Mk, p: Vector3, yaw := 0.0, far := 220.0, glow := Color.WHITE) -> MeshInstance3D:
@@ -179,7 +180,7 @@ func halt() -> void:
 	## Play stops here: money under way comes back, a running arcade wave is off.
 	refund_all(); near = {}; hold = 0.0
 	for id in arcs: opened.erase(id)
-	arcs.clear()
+	arcs.clear(); relight()
 
 func reset() -> void:
 	halt(); opened.clear(); refresh()
@@ -195,6 +196,15 @@ func apply_open(d: Dictionary) -> void:
 	for id in d: opened[id] = World.I.gt - (RESPAWN - d[id])
 	refresh()
 
+func guards(camp: int) -> bool: return nodes.keys().any(func(k): return nodes[k].d.t == "chest" and camp_of(k) == camp)      # is there a chest in this camp?
+func _fire(c: Dictionary) -> void:
+	## What marks a camp that was added after the map was made: a fire, something to sit on, and a flag you can see from afar.
+	var m := Mk.new(); var a0 := fmod(c.id * 2.399, TAU)
+	for k in 7: var a := k * TAU / 7; m.ball(Vector3(cos(a) * 0.95, 0.12, sin(a) * 0.95), Vector3(0.24, 0.2, 0.22), Color("7d8496"), 6, 4)
+	m.cyl(Vector3(0, 0.35, 0), 0.6, 0.12, 0.6, Color("6b4a33"), 6); m.ball(Vector3(0, 0.85, 0), Vector3(0.42, 0.72, 0.42), GL, 8, 6)
+	for k in 3: var a := k * TAU / 3 + 0.5; m.at(Vector3(cos(a) * 3.0, 0.25, sin(a) * 3.0), Vector3(0, PI * 0.5 - a, 0)); m.box(Vector3.ZERO, Vector3(1.7, 0.5, 0.55), Color("8a6242"))
+	m.at(Vector3.ZERO, Vector3.ZERO); m.cyl(Vector3(4.4, 2.2, 0), 0.09, 0.07, 4.4, Color("4a4f60"), 6); m.box(Vector3(5.2, 3.8, 0), Vector3(1.5, 0.95, 0.06), Color("ff7a3d"))
+	_mesh(m, c.p, a0, 240.0, Color("ff9a3d"))
 func camp_of(id: int) -> int:
 	## The monster camp a chest belongs to, or -1.
 	if not _camp_of.has(id):
@@ -288,7 +298,7 @@ func it_name(it) -> String:
 # ------------------------------------------------------------------ interaction
 var _close: Array = []; var _scan := 0.0; var _scan_n := -1; var _scan_at := Vector3.INF      # ids of what is around you
 func _process(dt: float) -> void:
-	clock += dt; _beacons()
+	clock += dt; _beacons(); _pillars(dt)
 	if Net.is_host and Game.playing: _run_arcades(dt)
 	var pl := Game.player
 	if pl == null or not Game.playing: return
@@ -425,8 +435,50 @@ func _on_opened(_f: int, a: Array) -> void:
 func _on_arcade(_from: int, a: Array) -> void:
 	if not Net.is_host or opened.has(a[0]): return
 	var d: Dictionary = nodes[a[0]].d
-	Net.cast_all("opened", [a[0], 0, [], 0, true]); Net.cast_all("toastx", ["ARCADE: defeat the wave!"])
-	arcs[a[0]] = {"left": 6 + _near(d.p), "t": 0.22, "ids": [], "lv": Enemies.I.level_at(d.p) + 0.5, "fail": false}
+	Net.cast_all("opened", [a[0], 0, [], 0, true]); var n := _near(d.p); var lv := Enemies.I.level_at(d.p) + 0.5; var tier := arcade_tier(lv, randf()); var at := PackedVector3Array(); at.resize(6 + n)
+	for i in at.size(): var q := Enemies.I._spot(d.p, 7.0, 16.0); at[i] = q if q != Vector3.INF else d.p + Vector3(randf_range(-6, 6), 0.2, randf_range(-6, 6))
+	arcs[a[0]] = {"left": 6 + n, "t": ALARM, "ids": [], "lv": lv, "fail": false, "tier": tier, "at": at}; Net.cast_all("arcon", [a[0], tier, at])
+
+# ------------------------------------------------------------------ the arcade is on
+const ALARM := 3.2             # seconds from pressing F to the first monster: enough to see what is going on, and to get your back to a wall
+const HEADS := [0, 3, 2, 1]    # elites in its wave, by their tier. Nobody plays against a wave without one
+const GLOW := [Color("5cf2ff"), Color("5cf2ff"), Color("ffb02e"), Color("ff3d81")]
+static func arcade_tier(lv: float, roll: float) -> int:
+	## Now and then it is a harder one, and more often far out. It pays more, too.
+	var x := clampf(lv / 9.0, 0.0, 1.0); var top := lerpf(0.04, 0.18, x); return 3 if roll < top else (2 if roll < top + lerpf(0.16, 0.36, x) else 1)
+var lit := {}                  # arcade id -> its pillar of light
+
+func _on_arcon(_from: int, a: Array) -> void:
+	## The machine wakes up. Everybody around has to notice that, also whoever did not press the button.
+	if not nodes.has(a[0]): return
+	var d: Dictionary = nodes[a[0]].d; var c: Color = GLOW[a[1]]; var top: Vector3 = d.p + Vector3.UP * 2.4; _light(a[0], a[1], ALARM)
+	Fx.shell(top, 9.0, c, 0.6); Fx.shell(d.p + Vector3.UP * 0.3, 18.0, c, 1.0, true); Fx.sparks(top, c, 40, 16.0, 0.9, 0.2, Vector3.UP); Fx.light(top, c, 9.0, 26.0, 1.2); Sfx.at("horn", top, 0.0, 1.25); Sfx.at("chest", top, -2.0, 0.8)
+	for q in a[2]: Combat.I._tele_visual(Combat.I._floor(q) + Vector3.UP * 0.1, 1.7, ALARM, c)
+	var pl := Game.player; if pl == null or pl.global_position.distance_to(d.p) > 120.0: return
+	var near_it := 1.0 - clampf(pl.global_position.distance_to(d.p) / 60.0, 0.0, 1.0); Fx.I.add_shake(0.5 * near_it); Sfx.play("roar", -9.0, 1.3)
+	Game.toast(Loc.t("ARCADE: defeat the wave!"), c, "", Loc.f("Elites of tier {0} are coming out of it", [a[1]]))
+
+func _on_arcoff(_from: int, a: Array) -> void:
+	if lit.has(a[0]) and a[1]: var p: Vector3 = nodes[a[0]].d.p + Vector3.UP * 2.4; Fx.shell(p, 7.0, Kit.SUN, 0.6); Fx.sparks(p, Kit.SUN, 40, 14.0, 0.9, 0.2, Vector3.UP); Sfx.at("chest", p, 0.0)
+	arcs.erase(a[0]); _dark(a[0])
+func _light(id: int, tier: int, t := 0.0) -> void:
+	_dark(id); var d: Dictionary = nodes[id].d; var c: Color = GLOW[tier]; var up := 160.0 if Geo.where(d.p) < 2 else 24.0
+	var b := MeshInstance3D.new(); var q := CylinderMesh.new(); q.top_radius = 1.0; q.bottom_radius = 1.0; q.height = 1.0; q.radial_segments = 14; q.cap_top = false; q.cap_bottom = false; b.mesh = q
+	var bm := StandardMaterial3D.new(); bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; bm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; bm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; bm.albedo_color = Color(c, 0.3); bm.disable_fog = true; bm.cull_mode = BaseMaterial3D.CULL_DISABLED; b.material_override = bm; b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(b)
+	lit[id] = {"b": b, "m": bm, "c": c, "t": t, "was": t, "up": up, "beat": ceili(t)}; nodes[id].node.material_override.set_shader_parameter("glow_col", c)
+func _dark(id: int) -> void:
+	if not lit.has(id): return
+	lit[id].b.queue_free(); lit.erase(id); if nodes.has(id): nodes[id].node.material_override.set_shader_parameter("glow_col", Color("5cf2ff"))
+func relight() -> void:
+	## As the host says: also for somebody who came later, or who did not hear how it ended.
+	for id in lit.keys(): if not arcs.has(id): _dark(id)
+	for id in arcs: if not lit.has(id) and nodes.has(id): _light(id, arcs[id].get("tier", 1))
+func _pillars(dt: float) -> void:
+	for id in lit:
+		var l: Dictionary = lit[id]; l.t = maxf(l.t - dt, 0.0); var p: Vector3 = nodes[id].d.p; var k: float = 1.0 - l.t / l.was if l.was > 0.0 else 1.0; var h: float = l.up * clampf(k * 5.0, 0.02, 1.0)
+		var w: float = (0.55 + 0.12 * sin(clock * 5.0)) if l.t <= 0.0 else 1.3 + 0.7 * absf(sin(clock * 7.0)); l.b.scale = Vector3(w, h, w); l.b.position = p + Vector3.UP * h * 0.5; l.m.albedo_color = Color(l.c, 0.16 if l.t <= 0.0 else 0.3)
+		if l.t > 0.0 and ceili(l.t) < l.beat: l.beat = ceili(l.t); Fx.shell(p + Vector3.UP * 0.3, 14.0, l.c, 0.7, true); Fx.word(p + Vector3.UP * 3.6, str(l.beat), l.c, true); Sfx.at("wind", p + Vector3.UP, 0.0, 1.5)
+		if randf() < dt * 20.0: Fx.p(p + Vector3(randf_range(-0.6, 0.6), 2.2, randf_range(-0.6, 0.6)), Vector3(0, randf_range(3.0, 8.0), 0), l.c, 0.9, 0.18, 0.02)
 
 func _near(p: Vector3) -> int: return Game.players().filter(func(q): return q.global_position.distance_to(p) < 120.0).size()
 
@@ -442,17 +494,16 @@ func _run_arcades(dt: float) -> void:
 		if w.t > 0.0: continue
 		if w.left > 0:
 			w.t = 0.22
-			var q := Enemies.I._spot(d.p, 7.0, 16.0)
-			if q == Vector3.INF: q = d.p + Vector3(randf_range(-6, 6), 0.2, randf_range(-6, 6))
+			var q: Vector3 = w.at[w.left - 1]      # where it said they would be
 			var t := EnemyDB.pick(Enemies.I.rng, World.I.biome(q.x, q.z, q.y)); if EnemyDB.E[t].ai == "fly": q.y += 5
-			w.ids.append(Enemies.I.spawn(t, q, w.lv, randi() % 4 if w.ids.is_empty() else -1).eid); w.left -= 1
+			w.ids.append(Enemies.I.spawn(t, q, w.lv, EnemyDB.elite(Enemies.I.rng, w.tier) if w.at.size() - w.left < HEADS[w.tier] else -1).eid); w.left -= 1
 			continue
 		w.t = 0.5
 		w.ids = w.ids.filter(func(i): return Enemies.I.by_id.has(i))
 		if not w.ids.is_empty(): continue
-		arcs.erase(id)
+		arcs.erase(id); Net.cast_all("arcoff", [id, not w.fail])
 		if w.fail: Net.cast_all("opened", [id, 0, [], 0, false]); Net.cast_all("toastx", ["ARCADE: the wave got away. Try again."]); continue
-		var won := Loot.arcade(Enemies.I.rng, w.lv)
+		var won := Loot.arcade(Enemies.I.rng, w.lv, w.tier)
 		Game.did("loot"); Net.cast_all("toastx", ["HIGH SCORE! Prize dispensed."]); Net.cast_all("drop", [d.p + Vector3.UP * 2, won.gold, won.items, Game.loot_id()])
 
 func _on_summon(_from: int, a: Array) -> void:
