@@ -231,7 +231,7 @@ func _arena() -> void:
 	for l in _cut(pts): draw_polyline(l, Kit.INK, 8.0, true); draw_polyline(l, col, 4.0, true)
 	var put := func(p: Vector3, k: String) -> void:
 		var q: Vector2 = w2.call(p); if _seen(q, -6.0): any[k] = true; glyph(self, q, k, 1.7)
-	for id in Game.poi.nodes: var d: Dictionary = Game.poi.nodes[id].d; if d.t in ["chest", "gacha", "blood"] and Geo.where(d.p) == 0 and not Game.poi.opened.has(id) and Waves.inside(d.p): put.call(d.p, d.t)
+	for id in Game.poi.nodes: var d: Dictionary = Game.poi.nodes[id].d; if d.t in ["chest", "gacha"] and Geo.where(d.p) == 0 and not Game.poi.opened.has(id) and Waves.inside(d.p): put.call(d.p, d.t)
 	for id in Game.poi.stock: if Waves.inside(Game.poi.stock[id].d.p): put.call(Game.poi.stock[id].d.p, "shop")
 	for d in Game.drops.items: var q: Vector2 = w2.call(d.p); if _seen(q, -6.0): Kit.gem(self, q, 7.0, Kit.INK); Kit.gem(self, q, 4.5, Kit.RARITY(d.it.substr(2)) if d.it is String and d.it.begins_with("m:") else Kit.SUN)
 	for e in Enemies.I.units:
@@ -261,7 +261,7 @@ func _arena() -> void:
 	tip = _perks(x, y + 8, bw, tip); _knobs(); _foot(size); _tip(tip)
 
 # ------------------------------------------------------------------ what you have found
-const KINDS := {"shop": ["Shop", Color("ff8ac0")], "chest": ["Chest", Color("ffe07a")], "camp": ["Monster camp", Color("ff9f5a")], "gacha": ["Gacha", Color("ff8ac0")], "arcade": ["Arcade", Color("5cf2ff")], "blood": ["Blood bank", Color("ff6f84")]}
+const KINDS := {"shop": ["Shop", Color("ff8ac0")], "chest": ["Chest", Color("ffe07a")], "camp": ["Monster camp", Color("ff9f5a")], "gacha": ["Gacha", Color("ff8ac0")], "arcade": ["Arcade", Color("5cf2ff")]}
 static func glyph(on: CanvasItem, q: Vector2, t: String, k: float, a := 1.0) -> void:
 	## The same small pictures on the radar and on the map.
 	var c: Color = Color(KINDS[t][1], a); var i := Color(Kit.INK, a)
@@ -269,7 +269,6 @@ static func glyph(on: CanvasItem, q: Vector2, t: String, k: float, a := 1.0) -> 
 		"shop": on.draw_rect(Rect2(q - Vector2(7, 7) * k, Vector2(14, 14) * k), i); on.draw_rect(Rect2(q - Vector2(5, 5) * k, Vector2(10, 10) * k), c); on.draw_rect(Rect2(q - Vector2(5, 0.5) * k, Vector2(10, 5.5) * k), Color(1, 1, 1, a)); on.draw_rect(Rect2(q - Vector2(1.5, -1.5) * k, Vector2(3, 3.5) * k), i)
 		"gacha": on.draw_circle(q, 6.5 * k, i, true, -1, true); on.draw_circle(q, 4.6 * k, c, true, -1, true); on.draw_rect(Rect2(q - Vector2(4.6, 0.8) * k, Vector2(9.2, 1.6) * k), i)
 		"arcade": on.draw_rect(Rect2(q - Vector2(5, 7) * k, Vector2(10, 14) * k), i); on.draw_rect(Rect2(q - Vector2(3, 5) * k, Vector2(6, 5) * k), c)
-		"blood": on.draw_rect(Rect2(q - Vector2(7, 3.6) * k, Vector2(14, 7.2) * k), i); on.draw_rect(Rect2(q - Vector2(3.6, 7) * k, Vector2(7.2, 14) * k), i); on.draw_rect(Rect2(q - Vector2(5.4, 1.8) * k, Vector2(10.8, 3.6) * k), c); on.draw_rect(Rect2(q - Vector2(1.8, 5.4) * k, Vector2(3.6, 10.8) * k), c)
 		"camp": Kit.tri(on, q, 9.0 * k, -PI * 0.5, i); Kit.tri(on, q, 5.6 * k, -PI * 0.5, c)
 		"chest": on.draw_rect(Rect2(q - Vector2(5.5, 4) * k, Vector2(11, 8) * k), i); on.draw_rect(Rect2(q - Vector2(3.7, 2.2) * k, Vector2(7.4, 4.4) * k), c)
 

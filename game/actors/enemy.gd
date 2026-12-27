@@ -96,8 +96,7 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	rad = def.r * sc; half = maxf(def.h, 0.05) * sc; flying = def.ai == "fly"
 	party = Enemies.I.party_in
 	tough = ramp(lv); maxhp = def.hp * EnemyDB.heft("hp", t, lv, p) * tough * (3.2 if el >= 0 else 1.0) * crowd(party) * Asc.hp(false) * Floors.hp() * (0.3 if bit else 1.0); hp = maxhp
-	dm = 0.85 * (1.0 + 0.24 * lv) * (1.25 if el >= 0 else 1.0) * Asc.dmg() * Floors.dmg() * (0.6 if bit else 1.0)
-	if not boss: dm *= lerpf(0.6, 1.0, clampf(lv / 1.5, 0.0, 1.0))   # the starter area forgives
+	dm = Floors.bite(lv) * (1.25 if el >= 0 else 1.0) * Asc.dmg() * Floors.dmg() * (0.6 if bit else 1.0)
 	if not bit and t != "dummy":
 		tricks = Tricks.learn(id, def, lv, el >= 0, Geo.where(p) == 3); edge = Tricks.dense(lv); ammo = Tricks.ammo(dk, 0); trick_t = randf_range(1.2, 4.0)
 		for k in tricks: if k in ["dash", "blink"]: def = def.duplicate(); def[k] = 5.5

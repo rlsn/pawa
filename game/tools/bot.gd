@@ -696,12 +696,12 @@ func s_econ() -> void:
 		var e: Dictionary = poi.stock[id].list[0]; P.global_position = e.p + Vector3(0, 0.3, 1.2).rotated(Vector3.UP, poi.stock[id].d.yaw); P.yaw = poi.stock[id].d.yaw; P.pitch = -0.15; break
 	await wait(0.6); check("shop prompt: " + str(poi.near.get("text", "none")), poi.near.has("buy")); await snap(); g = Game.gold; poi.use(); await wait(0.2); check("shop purchase", Game.gold < g)
 	for id in poi.stock:
-		var e: Dictionary = poi.stock[id].list[6]; P.global_position = e.p + Vector3(0, 0.3, 1.2).rotated(Vector3.UP, poi.stock[id].d.yaw); await wait(0.4); var mh: float = P.max_hp; var pr: int = e.price; check("heart on the shelf for %d: %s" % [pr, poi.near.get("text", "none")], Game.HEARTS.has(poi.near.get("it"))); await snap(); poi.use(); await wait(0.2)
+		var sd := 1; while not Game.HEARTS.has(poi.stock[id].list[-1].it): poi._shelve(id, sd, 0.0, 0); sd += 1
+		var e: Dictionary = poi.stock[id].list[-1]; P.global_position = e.p + Vector3(0, 0.3, 1.2).rotated(Vector3.UP, poi.stock[id].d.yaw); await wait(0.4); var mh: float = P.max_hp; var pr: int = e.price; check("heart on the shelf for %d: %s" % [pr, poi.near.get("text", "none")], Game.HEARTS.has(poi.near.get("it"))); await snap(); poi.use(); await wait(0.2)
 		check("a bought heart adds what it says and the next costs more", is_equal_approx(P.max_hp, mh + Game.HEART_HP[e.it]) and Pois.heart_price(e.it) > pr); break
 	var ga: Dictionary = find.call("gacha"); P.global_position = ga.p + Vector3(0, 0.4, 2); for k in 30: if not str(poi.near.get("text", "")).begins_with("Pull"): await wait(0.1)
 	check("gacha prompt: " + str(poi.near.get("text", "none")), str(poi.near.get("text", "")).begins_with("Pull")); g = Game.gold; poi.use(); await wait(1.5); check("gacha", Game.gold < g)
 	var st: Dictionary = find.call("station"); P.global_position = st.p + Vector3(0, 0.4, 2); await wait(0.4); check("station unlocks", Game.stations.size() >= 1); poi.use(); await wait(0.2); check("metro map opens", Game.ui.map.visible and Game.ui.map.travel); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var bl: Dictionary = find.call("blood"); P.global_position = bl.p + Vector3(0, 0.4, 1.8); await wait(0.3); P.hp = P.max_hp; g = Game.gold; poi.use(); await wait(2.0); check("blood bank", Game.gold > g and P.hp < P.max_hp)
 	var pad: Dictionary = poi.pads[0]; P.global_position = pad.p + Vector3(0, 0.3, 0); var y: float = pad.p.y; var top := y
 	for i in 100: await get_tree().physics_frame; top = maxf(top, P.global_position.y)
 	check("launch pad reaches its roof (%.1f m of %.1f)" % [top - y, pad.v * pad.v / 48.0 - 5.0], top - y > pad.v * pad.v / 48.0 - 5.0)
@@ -1052,9 +1052,9 @@ func _volleys(part: int) -> void:
 		_haste(1); Enemies.I.clear(); C.clear(); var ar: Dictionary = Geo.arena(id); go(ar.p.x, ar.p.y + 18.0, 1.0); Weather.I.change(ar.b, "clear", 900.0); var c := Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y); await wait(0.2)
 		var b: Boss = Enemies.I.spawn("boss:" + id, c, 0.0); await wait(2.4); var at := P.global_position; var shots := []; _haste(6)
 		for lv: float in [0.0, 10.0]:
-			Game.hearts = int(lv * 0.8); Game.recompute(); var lost := 0.0; var most := 0; var fired := 0; var secs := 0.0; var before := 0
+			Game.hearts = lv; Game.recompute(); var lost := 0.0; var most := 0; var fired := 0; var secs := 0.0; var before := 0
 			for turn in 2:
-				var rng := RandomNumberGenerator.new(); rng.seed = turn * 31 + 7; b.deck = BossDB.roll(rng, id, lv); b.edge = Tricks.press(lv); b.dm = 0.95 * (1.0 + 0.17 * lv)
+				var rng := RandomNumberGenerator.new(); rng.seed = turn * 31 + 7; b.deck = BossDB.roll(rng, id, lv); b.edge = Tricks.press(lv); b.dm = Floors.blow(lv)
 				for k in 3:
 					seed(turn * 7 + k); b.queue.clear(); C.clear(); b._act("mode", [""]); b.winding = false; b.shell_t = 0.0; b.hop = 0.0; b.phase = 2; b.wave = 3; b.hp = b.maxhp * 0.9; b.target = P; if not id in Boss.SNAKES: b.position = c
 					P.global_position = at; P.velocity = Vector3.ZERO; P.hp = P.max_hp; P.iframe = 0.0; P.burn = 0.0; P.tox = 0.0; await get_tree().physics_frame
@@ -2196,15 +2196,15 @@ func s_rjoin() -> void:
 	m.start("host", ""); while not Game.playing: await wait(0.1)
 	await wait(0.3); check("a different room starts from nothing", not Game.inv.has("laser") and _poor()); m.to_title()
 
-func _goods(id: int) -> String: return str(Game.poi.stock[id].list.map(func(e): return [e.it, e.price]).slice(0, 6))      # the heart costs everyone something else
-func _sold(id: int) -> Array: return range(7).filter(func(k): return not Game.poi.stock[id].list[k].s.visible)
+func _goods(id: int) -> String: return str(Game.poi.stock[id].list.filter(func(e): return not Game.HEARTS.has(e.it)).map(func(e): return [e.it, e.price]))      # the heart costs everyone something else
+func _sold(id: int) -> Array: return range(Loot.SHELF).filter(func(k): return not Game.poi.stock[id].list[k].s.visible)
 func _until(ok: Callable, s := 12.0) -> bool:
 	while s > 0.0 and not ok.call(): await wait(0.1); s -= 0.1
 	return ok.call()
 func s_shelf() -> void:
 	## Everything on a shelf explains itself: the card of the bag, in the colour of its rarity, with the price under it.
 	Enemies.I.paused = true; P.god = true; Game.gold = 200; World.I.tod = 0.45; var poi := Game.poi; var id: int = poi.stock.keys().filter(func(k): return Geo.LEVEL[poi.stock[k].d.b] >= 4)[0]; var ui: ShopUi = Game.ui.hud.shop; var ok := true; var fits := true
-	poi._shelve(id, 11, 0.0, 0); for k in 7:
+	poi._shelve(id, 11, 0.0, 0); for k in Loot.SHELF:
 		await _at_shop(id, k); var e: Dictionary = poi.stock[id].list[k]; ok = ok and ui.visible and ui.modulate.a > 0.9 and is_same(ui.spot, e) and e.name.text == poi.it_name(e.it) and e.name.modulate == Drops.rarity(e.it).lightened(0.15); fits = fits and Rect2(Vector2.ZERO, ui.size).encloses(Rect2(ui.card.position, ui.card.size + Vector2(0, 58))); await snap()
 	check("every thing on the shelf has its card and its name in the colour of its rarity", ok); seen("and the card and price fit on the screen", fits)
 	poi._shelve(id, 12, 0.0, 1 << 6); await _at_shop(id, 6); check("what is sold has none", poi.stock[id].list[6].name.text == "" and not is_same(ui.spot, poi.stock[id].list[6])); Game.ui.open_build(); await wait(0.3); check("and an open window hides it", not ui.visible); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -2231,7 +2231,7 @@ func s_vending() -> void:
 	var n := Floors.n; Floors.n = 11; check("it grows with the waves (%d)" % Pois.drink_price(), Pois.drink_price() == price * 4); Floors.n = n
 
 func _at_shop(id: int, k: int) -> void:
-	var s: Dictionary = Game.poi.stock[id]; var at: Vector3 = s.list[k].p if k < 7 else s.rp; P.global_position = at + Vector3(0, 0.3, 1.2).rotated(Vector3.UP, s.d.yaw); P.yaw = s.d.yaw; P.pitch = -0.15; await wait(0.4)
+	var s: Dictionary = Game.poi.stock[id]; var at: Vector3 = s.list[k].p if k < Loot.SHELF else s.rp; P.global_position = at + Vector3(0, 0.3, 1.2).rotated(Vector3.UP, s.d.yaw); P.yaw = s.d.yaw; P.pitch = -0.15; await wait(0.4)
 
 func _kill(id: String, d := 20.0) -> void:
 	Enemies.I.spawn("boss:" + id, P.global_position + Vector3(0, 0, -d), 0.0); await wait(0.5); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.5)
@@ -2378,7 +2378,7 @@ func s_shophost() -> void:
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty()))
 	var inv := str(Game.inv); var g := Game.gold; check("what the friend buys is sold here too", await _until(func(): return _sold(id) == [0, 1])); check("and costs the host nothing", str(Game.inv) == inv and Game.gold == g)
 	var old := _goods(id); var far := _goods(other); check("the friend's restock changes these shelves", await _until(func(): return _goods(id) != old and _sold(id).is_empty())); check("and no other shop, at no cost", _goods(other) == far and Game.gold == g); print("  goods ", hash(_goods(id)))
-	old = _goods(id); await _at_shop(id, 7); print("  prompt: ", poi.near.get("text"), " / ", poi.near.get("sub")); await snap(); poi.use(); check("the host restocks", _goods(id) != old and Game.gold == g - 50 + 10 * (1 - Geo.LEVEL[poi.stock[id].d.b])); print("  goods ", hash(_goods(id)))
+	old = _goods(id); await _at_shop(id, Loot.SHELF); print("  prompt: ", poi.near.get("text"), " / ", poi.near.get("sub")); await snap(); poi.use(); check("the host restocks", _goods(id) != old and Game.gold == g - 50 + 10 * (1 - Geo.LEVEL[poi.stock[id].d.b])); print("  goods ", hash(_goods(id)))
 	check("the friend's Loyalty Card changes the first goods of the other shop", await _until(func(): return _goods(other) != far) and poi.stock[other].luck == 1.0); print("  first goods ", hash(_goods(other)))
 	check("the friend leaves", await _until(func(): return Game.puppets.is_empty())); check("a race for one thing has one winner", _sold(id).size() == 1)
 
@@ -2389,7 +2389,7 @@ func s_shopjoin() -> void:
 	check("sees what was sold before", await _until(func(): return _sold(id) == [0]))
 	var sd: int = poi.stock[id].seed; poi._pay("s%d.0.%d" % [id, sd], 300); check("paid while asking", Game.gold == 4700); Net.to_host("buy", [id, 0, sd]); check("too late: coins come back", await _until(func(): return Game.gold == 5000 and poi.pend.is_empty())); await snap()
 	await _at_shop(id, 1); var it: String = poi.stock[id].list[1].it.substr(2); var n: int = Game.inv.get(it, 0); var pr: int = poi.stock[id].list[1].price; poi.use(); poi.use(); check("buys once, even when pressed twice", await _until(func(): return _sold(id) == [0, 1]) and Game.inv.get(it, 0) == n + 1 and Game.gold == 5000 - pr); await snap()
-	await wait(0.6); var old := _goods(id); await _at_shop(id, 7); poi.use(); check("restocks for everyone", await _until(func(): return _goods(id) != old) and _sold(id).is_empty() and poi.pend.is_empty()); print("  goods ", hash(_goods(id))); old = _goods(id)
+	await wait(0.6); var old := _goods(id); await _at_shop(id, Loot.SHELF); poi.use(); check("restocks for everyone", await _until(func(): return _goods(id) != old) and _sold(id).is_empty() and poi.pend.is_empty()); print("  goods ", hash(_goods(id))); old = _goods(id)
 	check("the host's restock arrives", await _until(func(): return _goods(id) != old)); print("  goods ", hash(_goods(id)))
 	var g := Game.gold; poi._pay("lost", 40); check("no answer at all: coins come back", Game.gold == g - 40 and await _until(func(): return Game.gold == g, 7.0))
 	var c: int = poi.nodes.keys().filter(func(q): return poi.nodes[q].d.t == "chest")[0]; poi._pay("c%d" % c, 25); Net.to_host("open", [c]); check("a lootbox opens", await _until(func(): return poi.opened.has(c) and poi.pend.is_empty()) and Game.gold == g - 25)

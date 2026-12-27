@@ -90,7 +90,7 @@ func _init() -> void:
 					var bag := inv.duplicate(); var used := []; var mine := pots.duplicate(); mine.append_array([starts[0].pot, starts[1].pot])
 					for p in ps[k]: mine.erase(p.pot); for s in p.slots: if s != "": bag[s] = bag.get(s, 0) - 1; if bag[s] <= 0: bag.erase(s)
 					var r: Array = tune(ps[k], bag, mine, evals[k], crit); ps[k] = r[1].map(func(q): return Power.new(q.pot, q.slots))
-					print("ROW %d %d %s %.0f %.2f %d %d %.0f" % [run, lv, SKILL[k], r[0], mult, hearts, inv.values().reduce(func(a, c): return a + c, 0), load("res://actors/boss.gd").health(F.boss_of(lv) if endless else Geo.arena_in(b).boss, F.level() if endless else float(lv))]); if show: print("BUILD ", JSON.stringify({"lv": lv, "skill": SKILL[k], "dps": int(r[0]), "mult": mult, "hearts": hearts, "ps": r[1].map(func(q): return [q.pot, q.slots])}))
+					print("ROW %d %d %s %.0f %.2f %d %d %.0f" % [run, lv, SKILL[k], r[0], mult, hearts + (lv / 5 - 1 if endless else lv), inv.values().reduce(func(a, c): return a + c, 0), load("res://actors/boss.gd").health(F.boss_of(lv) if endless else Geo.arena_in(b).boss, F.level() if endless else float(lv))]); if show: print("BUILD ", JSON.stringify({"lv": lv, "skill": SKILL[k], "dps": int(r[0]), "mult": mult, "hearts": hearts, "ps": r[1].map(func(q): return [q.pot, q.slots])}))
 			var types: Array = Geo.ARENAS.filter(func(a): return a.boss == F.boss_of(lv) if endless else a.b == b); for it in L.boss(rng, types[0].boss, lv if not endless else int(F.far(el)), true).items: give(it, inv, pots)
 			gold += L.bounty(lv if not endless else int(F.far(el)))
 			# one of three perks after every boss; five of them make you hit harder

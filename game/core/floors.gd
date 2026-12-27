@@ -12,6 +12,7 @@ static var wave := 0              # of the endless waves, counted from 1. 0: a r
 static var n := 1                 # how far beyond the map its monsters are, see strength(). The map itself is 1
 static var rules: Array = []      # what is different about these five waves, see RULES
 static var gift := ""             # and what they pay, see GIFTS
+static var extra := 0             # bosses beaten before the first of these waves, by those who came with the lift
 
 const FIRST := 11                 # the level from where on things are stronger than anything on the map
 const STEP := 5                   # and how many levels make them one step stronger
@@ -55,6 +56,14 @@ static func ramp(lv: float) -> float:
 	## before, however far you are.
 	var v := clampf(lv, 0.0, TOP); var l := log(maxf(far(lv), TOP) / TOP)
 	return pow(GROW, v) * exp(minf(EASY + RISE * l, POWER) * l)
+
+## How hard things hit. Every boss gives everybody BODY more max HP (Game._boss_dead), so damage counts on it: a hit takes the same part of whoever has
+## beaten what lies before a region, and far more of somebody who walked past it. What is left is one straight line from the first region to the last.
+const BODY := 0.25               # 25 HP of the 100 you begin with
+static func felled(l: float) -> float: return float((wave - 1) / BLOCK + extra) if wave > 0 else maxf(l, 0.0)      # how many bosses somebody has beaten who belongs at that level
+static func vigor(l: float) -> float: return 1.0 + BODY * felled(l)      # and how much more HP they have
+static func bite(l: float) -> float: return maxf(0.55 + 0.23 * l, 0.2) * vigor(l - 0.3)      # of a monster. Even the first ones are a little over the level of their region, see Enemies.level_at
+static func blow(l: float) -> float: return 0.95 * (1.0 + 0.17 * l) * vigor(l)      # of a boss
 static func more(f: int) -> float: return 1.0 + 0.3 * (f - 1)      # prices, and coins that do not come from a monster
 static func crowd(l: float) -> float: var lv := far(l); return lv if lv <= 11.0 else 11.0 + 7.0 * (1.0 - exp(-(lv - 11.0) / 25.0))      # the level that counts for numbers: screens and computers have limits, health does not
 static func elites(l: float) -> float: var lv := far(l); return (0.05 + 0.018 * lv if lv <= 11.0 else 0.248 + 0.25 * (1.0 - exp(-(lv - 11.0) / 40.0))) * (3.0 if on("elite") else 1.0)
@@ -109,10 +118,10 @@ static func _mix(rng: RandomNumberGenerator, l: Array) -> Array:
 	for i in range(l.size() - 1, 0, -1): var j := rng.randi() % (i + 1); var t = l[i]; l[i] = l[j]; l[j] = t
 	return l
 
-static func state() -> Array: return [wave, rules, gift]
-static func fits(d) -> bool: return d is Array and d.size() == 3 and (d[0] is int or d[0] is float) and d[0] >= 0 and d[0] < 1e9 and d[1] is Array and d[1].size() < 12 and d[2] is String
-static func put(d: Array) -> void: wave = maxi(int(d[0]), 0); n = strength(level()) if wave > 0 else 1; rules = d[1].filter(func(k): return RULES.has(k)); gift = d[2] if GIFTS.has(d[2]) else ""      # from another version: what it does not know is left out
-static func clear() -> void: wave = 0; n = 1; rules = []; gift = ""
+static func state() -> Array: return [wave, rules, gift, extra]
+static func fits(d) -> bool: return d is Array and (d.size() == 3 or d.size() == 4 and (d[3] is int or d[3] is float) and d[3] >= 0 and d[3] < 100) and (d[0] is int or d[0] is float) and d[0] >= 0 and d[0] < 1e9 and d[1] is Array and d[1].size() < 12 and d[2] is String
+static func put(d: Array) -> void: wave = maxi(int(d[0]), 0); n = strength(level()) if wave > 0 else 1; rules = d[1].filter(func(k): return RULES.has(k)); gift = d[2] if GIFTS.has(d[2]) else ""; extra = int(d[3]) if d.size() > 3 else extra      # from another version: what it does not know is left out
+static func clear() -> void: wave = 0; n = 1; rules = []; gift = ""; extra = 0
 
 # ------------------------------------------------------------------ monsters
 static func dress(def: Dictionary) -> Dictionary:

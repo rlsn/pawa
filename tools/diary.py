@@ -39,7 +39,7 @@ def main(files):
     days = [d for f in files for d in find(json.load(open(f, encoding="utf-8"))) if d]
     if not days:
         sys.exit("no diary in there")
-    offered, taken, think, first = collections.Counter(), collections.Counter(), [], 0
+    offered, taken, think, first, rerolls = collections.Counter(), collections.Counter(), [], 0, []
     deaths, killers, played, bosses, lifts, ideas = collections.Counter(), collections.Counter(), collections.Counter(), collections.defaultdict(list), [], []
     for d in days:
         last = None
@@ -54,6 +54,8 @@ def main(files):
                 first += bool(asked) and asked[0] == took
                 offered.update({kind(k) for k in asked})
                 taken[kind(took)] += 1
+            elif what == "reroll":
+                rerolls.append(a[0])
             elif what == "death":
                 deaths[floor] += 1
                 killers[(a[1] and "with " + a[1]) or a[0] or "the world"] += 1
@@ -67,6 +69,8 @@ def main(files):
     if think:
         n = len(think)
         print(f"\nChoices: {n}. Thought about for {statistics.median(think)} s in the middle, {sum(s < 3 for s in think) / n:.0%} in under 3 s. The leftmost was taken {first / n:.0%} of the time.")
+        if rerolls:
+            print(f"  Rerolled {len(rerolls)} times, for {sum(rerolls)} coins.")
         for k, m in offered.most_common():
             print(f"  {k:20} on offer {m:4}, taken {taken[k] / m:5.0%}")
     print(f"\nOwn ideas: {len(ideas)} {[' into '.join(reversed(i)) for i in ideas[:8]]}")
