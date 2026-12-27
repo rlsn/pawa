@@ -345,6 +345,12 @@ func s_places() -> void:
 	check("U7 a number key points at a perk but does not take it", Game.ui.over.visible and Game.perks.is_empty()); ev = InputEventKey.new(); ev.physical_keycode = KEY_ENTER; ev.pressed = true; Input.parse_input_event(ev); await wait(0.6)
 	check("U7 Enter takes it", Game.perks == ["crit"] and not Game.ui.over.visible); Game.perks = []
 	var miss := [Kit.lacks("Bob 小明"), Kit.lacks("민준"), Kit.lacks("Žofie")]; check("U9 only names in unusual letters ask for another font %s" % str(miss), miss[0].is_empty() and miss[1] == ["names_kr.woff2"])
+	var chat: ChatUi = Game.ui.chat; Loc.names = {}; Kit.reset_fonts(); chat.open(); chat.line.text = "啊兄弟囧喆👍"; var asked := []      # the browser fetches these one by one, while somebody writes
+	while asked.size() < 9:
+		var l := Kit.lacks(chat.line.text); if l.is_empty(): break
+		for n in l: asked.append(n); var ff := FontFile.new(); ff.data = FileAccess.get_file_as_bytes(ProjectSettings.globalize_path("res://").path_join("../web-extra/" + n)); Kit.add_font(n, ff)
+	check("U9 everyday and rare Chinese and emoji can all be drawn, with one font after another %s" % [asked], asked == ["names.woff2", "names_emoji.woff2", "names_rare.woff2"] and Kit.lacks(chat.line.text).is_empty())
+	check("U9 and the field that is being written in has them at once", Loc.names.values().all(func(x): return x in chat.line.get_theme_font("font").fallbacks)); chat.close(); Loc.names = {}; Kit.reset_fonts(); Game.ui.menu.relang()
 
 # ------------------------------------------------------------------ sight and sound
 func s_senses() -> void:

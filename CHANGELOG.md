@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.8
+
+**Typing in Chinese and Japanese**
+- Everyday characters no longer turn into little boxes while you type a name, chat or search. The font for them now arrives before you need it, and a field you are already typing in uses it at once.
+- Rare characters, Cantonese, more traditional characters and emoji are drawn as well.
+
 ## 0.12.7
 
 **Loyalty Card**
