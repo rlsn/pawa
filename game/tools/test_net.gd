@@ -48,7 +48,7 @@ func do_see() -> Dictionary:
 	var said := notes; notes = []
 	return {"me": Net.my_id, "pid": P.pid, "host": Net.is_host, "online": Net.online, "room": Net.room, "retry": Net.retrying(), "peers": Net.peers.size(), "pups": Game.puppets.size(), "ids": ids, "tod": World.I.tod, "rain": Weather.I.kind[0], "dry": Enemies.I.dry,
 		"boss": {} if b == null else {"id": b.eid, "phase": b.phase, "arena": [snappedf(b.arena.x, 0.1), snappedf(b.arena.z, 0.1)], "hp": snappedf(b.hpf, 0.001), "party": b.party, "credit": b.credit.keys(), "saved": b.saved.get("credit", {}).keys()},
-		"arcs": Game.poi.arcs.keys().map(func(k): return [k, Game.poi.arcs[k].left, Game.poi.arcs[k].ids.size()]), "open": left, "camps": Enemies.I.camps.filter(func(c): return c.live).map(func(c): return [c.id, c.left.size()]),
+		"arcs": Game.poi.arcs.keys().map(func(k): return [k, Game.poi.arcs[k].left, Game.poi.arcs[k].ids.size()]), "open": left, "camps": Enemies.I.camps.filter(func(c): return c.live).map(func(c): return [c.id, c.left]),
 		"gold": Game.gold, "owing": Game.poi.pend.size(), "ground": Game.drops.shared.keys(), "inv": Game.inv.get("spark", 0), "said": said, "bosses": Game.bosses_down.keys(), "hp": Game.player.max_hp, "gifts": Game.gifts}
 
 func do_boss(t: String) -> bool:
