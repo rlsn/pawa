@@ -442,7 +442,7 @@ func _on_arcade(_from: int, a: Array) -> void:
 # ------------------------------------------------------------------ the arcade is on
 const ALARM := 3.2             # seconds from pressing F to the first monster: enough to see what is going on, and to get your back to a wall
 const HEADS := [0, 3, 2, 1]    # elites in its wave, by their tier. Nobody plays against a wave without one
-const GLOW := [Color("5cf2ff"), Color("5cf2ff"), Color("ffb02e"), Color("ff3d81")]
+const GLOW := [Color("5cf2ff"), Color("4ade80"), Color("38bdf8"), Color("c084fc")]      # the same colours as the names of those elites
 static func arcade_tier(lv: float, roll: float) -> int:
 	## Now and then it is a harder one, and more often far out. It pays more, too.
 	var x := clampf(lv / 9.0, 0.0, 1.0); var top := lerpf(0.04, 0.18, x); return 3 if roll < top else (2 if roll < top + lerpf(0.16, 0.36, x) else 1)

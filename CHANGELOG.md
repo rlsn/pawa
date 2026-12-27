@@ -28,7 +28,7 @@
 
 **The arcade warns you**
 - Start it and a pillar of light shoots up, a horn sounds, and marks on the ground show where the monsters will be. You have three seconds. The pillar stays until the wave is over.
-- Its wave always brings elites, and now and then of the second or the third tier. Those pay a bigger prize.
+- Its wave always brings elites, and now and then of the second or the third tier. Those pay a bigger prize, and the colour of the light tells you which it is.
 
 ## 0.12.18
 

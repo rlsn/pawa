@@ -1305,7 +1305,7 @@ func _a_runway() -> float:      # it burns on both sides of you, then closer, an
 func _a_margin() -> float:      # a circle of fire closes in on where you stood. Step out over what has burnt already
 	Net.cast_all("toastx", ["Margin call"])
 	for w in 2: _then(3.0 * w, func():
-		var c: Vector3 = target.global_position; for i in 3: var r := (3 - i) * 5.8; var m := int(TAU * r / 6.0); sched(0.55 * i, func(): for k in m: _tele(_gnd(c + _dir(k * TAU / m) * r), 3.2, 1.0, 25.0, 1))
+		var c: Vector3 = target.global_position; for i in 3: var r := (3 - i) * 5.8; var m := int(TAU * r / 6.0); sched(0.55 * i, func(): for k in m: _tele(_gnd(c + _dir(k * TAU / m) * r), 3.2, 1.0, 18.0, 1))
 		sched(1.65, func(): _bomb(_gnd(c), 4.4, 1.2, 26)))
 	_beat(0.6, SPELL, func(i): _wheel(30, 8.0, i * 0.17, {"arc": TAU * 0.9})); return SPELL
 func _a_flames() -> float:      # one long breath from side to side. Go with it, or over it
@@ -1435,7 +1435,7 @@ func _a_fakes() -> float:       # which one of them do you know?
 	for k in mini(2, 4 - there): _then(0.3 * k, func(): Enemies.I.spawn("fake", target.global_position + _way() * 12.0 + Vector3.UP * randf_range(0, 5), Enemies.I.level_at(arena) - 1.0))
 	var a0 := randf() * TAU; var c: Vector3 = target.center(); _beat(0.36, SPELL, func(i): var o := c + _dir(a0 + i * TAU / 3.0) * 22.0; _let_go(range(_many(9)).map(func(_k): return o), func(x, k): return _aim(target, x).rotated(Vector3.UP, (k - _many(9) * 0.5) * 0.16), 10.5)); _beat(1.2, SPELL, func(_i): _ball(70, 8.0)); return SPELL
 func _a_ink() -> float:
-	_act("ink", [6.0]); _beat(0.55, SPELL - 0.8, func(_i): for p in _alive(): for k in 2: _tele(p.center() + p.velocity * 0.45 + (Fx.rv() * randf_range(5, 12) if k else Vector3.ZERO), 5.0, 1.0, 14.0, 8)); _beat(0.7, SPELL, func(_i): _ball(56, 8.0)); return SPELL
+	_act("ink", [6.0]); _beat(0.55, SPELL - 0.8, func(_i): for p in _alive(): for k in 2: _tele(p.center() + p.velocity * 0.45 + (Fx.rv() * randf_range(5, 12) if k else Vector3.ZERO), 5.0, 1.0, 11.0, 8)); _beat(0.7, SPELL, func(_i): _ball(56, 8.0)); return SPELL
 func _a_gulp() -> float:
 	winding = true; _tele(center(), 14.0, 2.4, 40.0)
 	for k in 22: sched(0.1 * k, func(): for p in _alive(): var o: Vector3 = center() - p.center(); if o.length() > 4.0 and o.length() < 48.0: Net.send_to(p.pid, "bump", [0.0, o.normalized() * (1.9 if phase == 1 else 2.3), eid]))
@@ -1499,7 +1499,7 @@ func _a_predict() -> float:     # it marks the way you are going, all of it, eac
 	_beat(1.05, SPELL - 0.8, func(_i):
 		for p in _alive():
 			var v: Vector3 = p.velocity; v.y = 0.0; v = v.limit_length(16.0)
-			for i in (6 if v.length() > 2.0 else 1): _tele(_gnd(p.global_position + v * (0.9 + i * 0.28)), 3.2, 0.95 + i * 0.28, 17.0, 4))
+			for i in (6 if v.length() > 2.0 else 1): _tele(_gnd(p.global_position + v * (0.9 + i * 0.28)), 3.2, 0.95 + i * 0.28, 13.0, 4))
 	_beat(0.5, SPELL, func(i): _volley(9 + i % 2, 1.6, 10.0)); return SPELL
 func _a_feed() -> float:        # it never ends. The gap wanders, so go along with it
 	var u := _way(); var n := 19; var g := [n / 2 - 1]; _beat(0.5, SPELL, func(_i): _sheet(u, n, 1.95, 12.0, [g[0], g[0] + 1] + ([g[0] + 2] if heat < 0.4 else [])); g[0] = clampi(g[0] + [-1, 1, 1, -1, 2, -2][randi() % 6], 3, n - 6)); _beat(1.1, SPELL, func(_i): _volley(6, 0.7, 13.0)); return SPELL

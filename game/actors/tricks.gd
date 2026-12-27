@@ -122,7 +122,7 @@ static func power(e: Enemy, what: String) -> void:
 				var c: Vector3 = o.call(); var m: int = maxi(n.call(12.0), 5); var u: Vector3 = dir.call(a0 + i * 0.4); spray(e, {"f": "ring", "at": c, "u": u, "n": m, "s": 11.0, "a": -11.0, "r0": e.rad, "life": 1.05, "look": Barrage.FLAME})
 				e.later(1.0, func():
 					if not is_instance_valid(e.target): return
-					var l := PackedVector3Array(); for q in m: var x: Vector3 = c + u.rotated(Vector3.UP, q * TAU / m) * (e.rad + 5.5); l.append(x); l.append((e.target.center() - x).normalized().rotated(Vector3.UP, 0.22 * (q % 4 - 1)))
+					var l := PackedVector3Array(); for q in m: var x: Vector3 = c + u.rotated(Vector3.UP, q * TAU / m) * (e.rad + 5.5); l.append(x); l.append((e.target.center() - x).normalized().rotated(Vector3.UP, 0.3 * (q % 5 - 2)))
 					fire(e, 14.0 * v, 36.0, l, {"look": Barrage.FLAME})))
 		"bombs":     # and each one bursts
 			beat.call(0.34, 2 + 2 * t, func(i): var g := _low(ahead(e.target, 0.7) + (Vector3.ZERO if i % 3 == 0 else dir.call(randf() * TAU) * randf_range(4.0, 9.0))); e.mark(g, 2.8, 1.05, 12.0); spray(e, {"look": Barrage.SUN, "size": 0.45, "wait": 1.05, "f": "ring", "at": g + Vector3.UP * 0.95, "u": dir.call(i * 0.5), "n": n.call(9.0), "s": 8.0 * v, "life": 2.2}))
