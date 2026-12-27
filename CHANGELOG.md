@@ -30,19 +30,17 @@
 - Start it and a pillar of light shoots up, a horn sounds, and marks on the ground show where the monsters will be. You have three seconds. The pillar stays until the wave is over.
 - Its wave always brings elites, and now and then of the second or the third tier. Those pay a bigger prize, and the colour of the light tells you which it is.
 
-**Wear your worst moments**
-- Fifteen absurd feats, each with something to wear or a new dance. Get knocked out by the same boss ten times and you may wear the tombstone. A goose knocks you out? Then the goose sits on your head.
-- "Your look" has a new page that lists them all, with how far you are. Point at one to see it on you before you have it.
-- Eight hats, plasters, a duck float, a sign, a piggy bank, and three dances for the wheel on B: the robot, the worm and air guitar. Press B next to a friend and you can join a dance you have not earned yet.
-- They are yours in every world, and your friends hear about it. The practice room and runs with a cheat do not count.
-
-## 0.12.19
-
 **Dance, wave, taunt**
 - Hold B for a wheel with four dances and four gestures: taunt, laugh, wave and worship. Push the mouse towards one and let go, or press its number. You can change the key in the settings.
 - A short press on B joins whoever is dancing next to you, or repeats what you did last. Everybody dances to the same beat, and two of you are a party.
 - Dances go on until you walk, jump or shoot. Gestures work on the run.
 - A taunt is more than talk: monsters within 22 m go for you for 6 seconds, even when a friend is closer. That can save somebody who is down. It works every 10 seconds, and bosses answer.
+
+**Wear your worst moments**
+- Fifteen absurd feats, each with something to wear or a new dance. Get knocked out by the same boss ten times and you may wear the tombstone. A goose knocks you out? Then the goose sits on your head.
+- "Your look" has a new page that lists them all, with how far you are. Point at one to see it on you before you have it.
+- Eight hats, plasters, a duck float, a sign, a piggy bank, and three dances for the wheel on B: the robot, the worm and air guitar. Press B next to a friend and you can join a dance you have not earned yet.
+- They are yours in every world, and your friends hear about it. The practice room and runs with a cheat do not count.
 
 ## 0.12.18
 
