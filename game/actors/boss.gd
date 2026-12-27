@@ -1243,9 +1243,9 @@ func _a_runway() -> float:      # it burns on both sides of you, then closer, an
 	Net.cast_all("toastx", ["Your runway is getting shorter"])
 	for w in _more(1, float(phase)): _then(3.4 * w, func():
 		var d := _way(); var s := d.cross(Vector3.UP); var c: Vector3 = target.global_position - d * 26.0
-		for i in _more(3, 2.0): for q in [-1.0, 1.0]: _line(_gnd(c + s * q * (6.4 + i * 4.0)), d, 52.0, 2.0, 1.1, 25.0, 1)
-		for q in [-1.0, 1.0]: sched(0.8, func(): _line(_gnd(c + s * q * 3.6), d, 52.0, 1.7, 1.0, 25.0, 1))
-		sched(1.9, func(): _line(_gnd(c), d, 52.0, 2.6, 1.0, 28.0, 1)))
+		for i in _more(3, 2.0): for q in [-1.0, 1.0]: _line(_gnd(c + s * q * (6.4 + i * 4.0)), d, 52.0, 2.0, 1.1, 20.0, 1)
+		for q in [-1.0, 1.0]: sched(0.8, func(): _line(_gnd(c + s * q * 3.6), d, 52.0, 1.7, 1.0, 20.0, 1))
+		sched(1.9, func(): _line(_gnd(c), d, 52.0, 2.6, 1.0, 23.0, 1)))
 	return 1.0 + _more(1, float(phase)) * 3.0
 func _a_margin() -> float:      # a circle of fire closes in on where you stood. Step out over what has burnt already
 	Net.cast_all("toastx", ["Margin call"]); var c: Vector3 = target.global_position; var n := _more(3, 1.4)
