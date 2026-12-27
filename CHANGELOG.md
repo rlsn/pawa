@@ -1,11 +1,65 @@
 # Changelog
 
-## 0.12.17
+## 0.12.19
 
 **And the prize goes to**
 - When a run is over, won or lost, there is a prize-giving first: everybody gets one silly prize for what they did more of than was good for them. Standing in lava, falling over, jumping, pulling the trigger without mana, sitting on the build page. There are 31 of them.
 - Everybody in the room sees the same prizes, and nobody gets the same one as somebody else. Winners dance. Whoever did nothing remarkable is told so.
 - One click or Enter takes you on to the results.
+
+## 0.13.0
+
+**Bosses worth the name**
+- Every world boss has eight attacks of its own: three to begin with and five others once it is angry. Before, most had three or four. The three hidden bosses have eight as well.
+- They fight with real bullet patterns now, each with its own shapes, colours and movement: flowers, sheets with doors in them, shots that stop and come back, rings that close.
+- The level of the region decides how dense the patterns are and how little time there is between two attacks. The first two regions are a little harder than before. From the third on it gets serious.
+- Their health and the damage of a hit stay as they were.
+- Beat a boss and everything it has in the air is gone.
+
+**Every monster has a signature**
+- All 59 kinds have an attack nobody else has, with shots that look like nobody else's. They learn it in the second region, and further out it gets denser and comes more often.
+- Their usual attacks come more often far out as well.
+- Shots of these patterns stop at walls and hills, and the Frying Pan sends them back.
+
+**Elites in three tiers**
+- The first tier has two powers, the second three and the third four. There are twelve to roll from.
+- Each tier has more health, hits harder, fires more and rests less. The colour of its name tells you which: green, blue or purple, like the modules. The names of bosses are gold.
+- They pay better: about four, eight and sixteen times the coins of an ordinary monster, and a slightly better chance of a module with every tier.
+
+**Camps in four tiers, and more of them**
+- There are one and a half times as many camps in every region above ground, and as many more packs on the road. The new camps have a fire and an orange flag. Your worlds keep everything you have opened and found.
+- The first is an ordinary pack. The second has two or three elites of tier 1, the third one or two of tier 2, and the fourth one of tier 3. The map tells you which is which.
+- Harder camps leave more coins, and the two hardest sometimes a module.
+- The camp near a fallen boss is always of the fourth tier.
+- Run away from a camp and the elites you beat there stay beaten.
+
+**The arcade warns you**
+- Start it and a pillar of light shoots up, a horn sounds, and marks on the ground show where the monsters will be. You have three seconds. The pillar stays until the wave is over.
+- Its wave always brings elites, and now and then of the second or the third tier. Those pay a bigger prize, and the colour of the light tells you which it is.
+
+## 0.12.18
+
+- The crosshair opens after a cast by the spread and the recoil of what you cast. A laser barely moves it, Buckshot or Fifth Coffee throw it wide.
+
+**Fixes**
+- The body of TERMS OF SERVICE hits you once as it passes, not again with every part of it, and the cards it throws while it dives do a fifth less damage. When its signatures renew automatically, they do a bit less as well.
+- The runway of BURN RATE burns about a fifth less.
+- In a room, Water Cooler and Group Project no longer miss a hit of a teammate that only landed on their screen, as long as you host.
+
+## 0.12.17
+
+**Hits you can feel**
+- A new crosshair: four needles around a small diamond. Every hit throws them apart and they spring back, further for heavy hits.
+- Critical hits are marked much larger. Four golden blades slam down around the crosshair and fly apart, the camera bites, and the number is bigger. Several in a row climb the scale, and in a hail of them the mark stays up instead of flickering.
+- The mark for a hit grows with how hard it was, and so does its sound. Defeating a monster has a bolder red mark.
+- While a power is not ready, a bracket fills up on the side of its mouse button: orange on the left, violet on the right. It flashes when the power is ready.
+- The blue ring around the crosshair during a dash is gone.
+
+## 0.12.16
+
+**Down is down**
+- Quitting while you are down no longer gets you back up. When you come back to the room you are still down, in the same place, until a friend picks you up or, in the endless waves, the others finish the wave.
+- Going on alone with a world you were down in ends that run, as it does when everybody is down. Its save says so before you choose.
 
 ## 0.12.15
 

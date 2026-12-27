@@ -237,7 +237,7 @@ func _arena() -> void:
 	for e in Enemies.I.units:
 		var q: Vector2 = w2.call(e.global_position); if e.is_dummy() or not _seen(q, -6.0): continue
 		if e.boss: Kit.boss(self, q, e.type, 1.3)
-		elif e.elite >= 0: Kit.gem(self, q, 10.0, Kit.INK); Kit.gem(self, q, 7.0, Color("ffb02e"))
+		elif e.elite >= 0: Kit.gem(self, q, 10.0, Kit.INK); Kit.gem(self, q, 7.0, Mods.RARITY_COLOR[e.rank])
 		else: Kit.disc(self, q, 7.0, Kit.INK); Kit.disc(self, q, 5.0, Kit.RED)
 	for k in Game.marks: _ping(w2.call(Game.marks[k].p))
 	for q in Game.puppets.values(): _mate(w2.call(q.global_position), q)
@@ -293,7 +293,7 @@ const GAP := 17.0
 func _places(w2: Callable, here: Vector3, tip: Dictionary, near: float) -> Dictionary:
 	## What you have come across so far. Nothing here gives away a place you have not seen. What would lie on top of each other stands side by side.
 	var seen := []; var hot_c := Enemies.I.hot_camps(); _any = {}
-	for c in Enemies.I.camps: if Geo.where(c.p + Vector3.UP) == 0 and (hot_c.has(c.id) or Game.found.has(str(c.id))): seen.append(["f" + str(c.id), c.p, "camp", hot_c.get(c.id, ""), 1.0, Loc.t(KINDS.camp[0])])
+	for c in Enemies.I.camps: if Geo.where(c.p + Vector3.UP) == 0 and (hot_c.has(c.id) or Game.found.has(str(c.id))): seen.append(["f" + str(c.id), c.p, "camp", hot_c.get(c.id, ""), 1.0, Loc.f("Monster camp, tier {0}", [Enemies.I.tier_of(c, hot_c)])])
 	seen.sort_custom(func(p, q): return p[3] != "" and q[3] == "")
 	for id in Game.poi.stock: if Game.fog.knows(Game.poi.stock[id].d.p): seen.append(["s%d" % id, Game.poi.stock[id].d.p, "shop", "", 1.0, Loc.t(Game.poi.stock[id].d.n)])
 	for id in Game.poi.nodes:

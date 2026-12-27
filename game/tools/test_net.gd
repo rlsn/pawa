@@ -24,7 +24,7 @@ func do_join(code: String) -> int:
 	return Net.my_id
 func do_open_map() -> Array:
 	## Back to the title, and a room on a random map from there. The loading screen has to stay until we are in: the last answer.
-	var m := get_parent(); m.to_title(); await wait(0.3); m.ui.menu.lobby.fresh_map = true; m.ui.menu.lobby.from = ""; m.start("host", ""); while not Net.connecting: await get_tree().process_frame
+	var m := get_parent(); m.to_title(); await wait(0.3); m.ui.menu.lobby.fresh_map = true; m.ui.menu.lobby.from = ""; m.ui.menu.lobby.level = 0; m.start("host", ""); while not Net.connecting: await get_tree().process_frame
 	var hid: bool = m.ui.loading.visible and not m._busy and not get_viewport().disable_3d; await _in(); return [Net.room, Geo.map, hid and not m.ui.loading.visible]
 func do_try_map(code: String) -> bool: var m := get_parent(); m.to_title(); await wait(0.3); m.start("join", code); return await _until(func(): return m._busy)
 func do_after() -> Array: await wait(1.0); await _until(func(): return not get_parent()._busy); await wait(3.5); return [Game.playing, Net.online, Net.retrying(), Net.last.is_empty(), get_parent().ui.in_title(), get_parent().ui.loading.visible]
@@ -48,7 +48,7 @@ func do_see() -> Dictionary:
 	var said := notes; notes = []
 	return {"me": Net.my_id, "pid": P.pid, "host": Net.is_host, "online": Net.online, "room": Net.room, "retry": Net.retrying(), "peers": Net.peers.size(), "pups": Game.puppets.size(), "ids": ids, "tod": World.I.tod, "rain": Weather.I.kind[0], "dry": Enemies.I.dry,
 		"boss": {} if b == null else {"id": b.eid, "phase": b.phase, "arena": [snappedf(b.arena.x, 0.1), snappedf(b.arena.z, 0.1)], "hp": snappedf(b.hpf, 0.001), "party": b.party, "credit": b.credit.keys(), "saved": b.saved.get("credit", {}).keys()},
-		"arcs": Game.poi.arcs.keys().map(func(k): return [k, Game.poi.arcs[k].left, Game.poi.arcs[k].ids.size()]), "open": left, "camps": Enemies.I.camps.filter(func(c): return c.live).map(func(c): return [c.id, c.left.size()]),
+		"arcs": Game.poi.arcs.keys().map(func(k): return [k, Game.poi.arcs[k].left, Game.poi.arcs[k].ids.size()]), "open": left, "camps": Enemies.I.camps.filter(func(c): return c.live).map(func(c): return [c.id, c.left]),
 		"gold": Game.gold, "owing": Game.poi.pend.size(), "ground": Game.drops.shared.keys(), "inv": Game.inv.get("spark", 0), "said": said, "bosses": Game.bosses_down.keys(), "hp": Game.player.max_hp, "gifts": Game.gifts}
 
 func do_boss(t: String) -> bool:
@@ -58,7 +58,7 @@ func do_near_boss() -> bool: P.global_position = Enemies.I.boss.arena + Vector3(
 func do_hurt_boss(f: float) -> bool:
 	Enemies.I.boss.hp = Enemies.I.boss.maxhp * f; await wait(0.4)
 	return true
-func do_step_boss() -> bool: var b := Enemies.I.boss; b.position += Vector3(9, 0, 9); b.act_cd = 999.0; return true
+func do_step_boss() -> bool: var b := Enemies.I.boss; b.position += Vector3(9, 0, 9); b.act_cd = 999.0; b.trick_t = 999.0; return true
 func do_spawn(n: int) -> bool:
 	for i in n: still("thug", P.global_position + Vector3(i * 2 - 5, 0, -12))
 	return true
@@ -139,6 +139,18 @@ func do_lie() -> Array:
 			if at == Vector3.INF: at = P.global_position; P.bot = {Game.KEYS["fwd"][0]: true}      # wants to crawl away
 			else: off = maxf(off, P.global_position.distance_to(at))
 	P.god = true; return got + [off]
+func do_open_waves() -> String:
+	## A room for the endless waves, from the title, with the first fight on.
+	var m := get_parent(); m.to_title(); await wait(0.3); m.ui.menu.lobby.fresh_map = false; m.ui.menu.lobby.from = ""; m.ui.menu.lobby.level = Asc.TOP; m.start("host", ""); await _in(); Waves.I._fight(Floors.wave); Waves.I.next_t = 1e9; return Net.room
+func do_next_wave() -> bool: Waves.I._fight(Floors.wave + 1); Waves.I.next_t = 1e9; return true
+func do_drop_dead() -> bool: P.god = false; P.iframe = 0.0; P.hurt(1e9, 0, Vector3.ZERO, null, true); await wait(0.3); return P.down
+func do_quit() -> bool: get_parent().to_title(); await wait(0.5); return not Game.playing
+func do_how() -> Array: return [P.down, P.hp, snappedf(P.global_position.x, 0.1), snappedf(P.global_position.z, 0.1), Game.puppets.values().map(func(q): return q.down), Floors.wave]
+func do_alone() -> Array:
+	## Goes on alone with the world we just left: down at first, whether the run ends, and whether its save is gone.
+	var id := Game.world; Game.open_world(id); get_parent().start("solo", ""); await _until(func(): return Game.playing, 10.0); P = Game.player; var was := P.down
+	for i in 16: if not Game.ended: await get_tree().create_timer(0.5, true).timeout      # the end of a run stops time when you are alone, and us with it
+	var res := [was, Game.ended, Game.worlds.all.has(id)]; get_parent().to_title(); await get_tree().create_timer(0.5, true).timeout; return res
 func do_rejoin() -> bool: Net.rejoin(); return true
 func do_back() -> bool:
 	for i in 200:
