@@ -1099,7 +1099,7 @@ func _acts(part: int) -> void:
 			var tag := "%s %s" % [id, a] + (" deep" if deep > 0.0 else ""); print("  %-26s %.1f s, %3d shots, %4d in patterns, %2d marks | stands %.2f lives, runs %.2f, closest %.1v" % [tag, secs, most, shots, marks, lost[0], lost[1], near], "  clock ", Time.get_ticks_msec() / 1000)
 			if most + marks + shots == 0 and not a in ["fakes", "recommend", "mirror"]: empty.append(tag)
 			if most > Combat.PCAP * 0.75: full.append([tag, most])
-			if minf(lost[0], lost[1]) > (1.1 if r < 0 else 1.5): hard.append([tag, lost])      # the hidden ones may be harder than the last one
+			if minf(lost[0], lost[1]) > (1.1 if r < 0 and a != "recommend" else 1.5): hard.append([tag, lost])      # the hidden ones may be harder than the last one, and with recommend comes a whole elite
 			if sooner < 0.75 and id != "gridlock": early.append([tag, snappedf(sooner, 0.01)])
 	_haste(1); check("every attack does something %s" % str(empty), empty.is_empty()); check("none fills the air %s" % str(full), full.is_empty())
 	check("none kills both who stands and who runs %s" % str(hard), hard.is_empty()); check("every mark can be seen in time %s" % str(early), early.is_empty()); Enemies.I.clear(); C.clear()
@@ -1749,7 +1749,7 @@ func s_blows() -> void:
 	for w in ["jab", "bat", "pan", "chair", "opener", "axe"]:
 		go(60, 330); await wait(0.15); var far: float = Mods.get_mod(w).reach + 2.6; var e := _mob(Vector3(0, 0, -far)); await wait(0.1); var at := P.global_position; await _swing([w], 0.6); check("%s: %.1f m away is close enough, %.1f m with one swing" % [w, far, at.distance_to(P.global_position)], e.hp < e.maxhp and at.distance_to(P.global_position) < 4.5); Enemies.I.clear()
 	go(60, 330); await wait(0.15); var a := _mob(Vector3(0, 0, -12)); await wait(0.1); var was := P.global_position; await _swing(["bat"], 0.5); check("nobody within reach: you stay where you are", was.distance_to(P.global_position) < 0.4 and a.hp == a.maxhp)
-	Enemies.I.clear(); go(60, 330); await wait(0.15); a = _mob(Vector3(0, 0, -7.6), 5.0); var next := _mob(Vector3(0.8, 0, -7.8)); await wait(0.1); equip(0, ["bat"]); P._fire(0, Game.powers[0], 0); var due: bool = Combat.I.projs.any(func(p): return p.waits); Enemies.I._remove(a); await wait(0.4); check("whoever it was for is gone: it is for the next one", due and next.hp < next.maxhp); pinned.clear()
+	Enemies.I.clear(); go(60, 330); await wait(0.15); a = _mob(Vector3(0, 0, -7.6), 5.0); var next := _mob(Vector3(0.8, 0, -7.8)); await wait(0.1); equip(0, ["bat"]); P._fire(0, Game.powers[0], 0); var due: bool = Combat.I.projs.any(func(p): return p.waits); Enemies.I._remove(a); await wait(0.4); check("whoever it was for is gone: it is for the next one (%s, %.1f m away)" % [due, next.global_position.distance_to(P.global_position)], due and next.hp < next.maxhp); pinned.clear()
 	Enemies.I.clear(); go(60, 330); await wait(0.15); a = _mob(Vector3(0, 0, -7)); await wait(0.1); was = P.global_position; P.bot = {KEY_S: true}; await wait(0.1); var step := P.step_in(a, 2.0); P.bot = {"x": false}; check("and nobody is dragged forward who walks back", not step)
 	# what they were about to do
 	Enemies.I.clear(); go(60, 330); await wait(0.15); a = _mob(Vector3(0, 0, -3)); await wait(0.1); a.wind = 0.6; a.winding = true; await _swing(["bat"], 0.2); check("a hit breaks off what it was about to do", not a.winding and a.stun > 0.0)

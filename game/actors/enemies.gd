@@ -401,7 +401,7 @@ func _director() -> void:
 			var full := maxi(int((4 + int(Floors.crowd(lv) * 0.5)) * Floors.count()), 2) + pl.size() - 1; var top := crew(tier_of(c, hot), hash([c.id, "crew"])); full = maxi(full, top[0] + 3); c.left = full if c.left <= 0 else mini(c.left, full)      # else: the ones you ran away from
 			for i in c.left:
 				var q: Vector3 = c.p + Vector3(rng.randf_range(-8, 8), 0, rng.randf_range(-8, 8)); q.y = World.I.height(q.x, q.z, q.y)
-				var t := EnemyDB.pick(rng, c.b)
+				var head: bool = i < top[0] - c.fell; var t := EnemyDB.pick(rng, c.b, head)
 				if EnemyDB.E[t].ai == "fly": q.y += 5.0
-				spawn(t, q, lv, EnemyDB.elite(rng, top[1]) if i < top[0] - c.fell else -1, [], ci)
+				spawn(t, q, lv, EnemyDB.elite(rng, top[1]) if head else -1, [], ci)
 		elif d > 200.0: c.live = false

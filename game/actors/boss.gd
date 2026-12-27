@@ -1505,9 +1505,9 @@ func _a_feed() -> float:        # it never ends. The gap wanders, so go along wi
 	var u := _way(); var n := 19; var g := [n / 2 - 1]; _beat(0.5, SPELL, func(_i): _sheet(u, n, 1.95, 12.0, [g[0], g[0] + 1] + ([g[0] + 2] if heat < 0.4 else [])); g[0] = clampi(g[0] + [-1, 1, 1, -1, 2, -2][randi() % 6], 3, n - 6)); _beat(1.1, SPELL, func(_i): _volley(6, 0.7, 13.0)); return SPELL
 func _a_recommend() -> float:   # and something to watch in the meantime
 	if Enemies.I.units.size() < 7:
-		Net.cast_all("toastx", ["Because you watched: ELITE MONSTERS"]); var ks := EnemyDB.E.keys().filter(func(k): return k != "dummy" and k != "spore")
+		Net.cast_all("toastx", ["Because you watched: ELITE MONSTERS"]); var ks := EnemyDB.E.keys().filter(func(k): return k != "dummy" and EnemyDB.E[k].ai != "bomb")
 		sched(0.5, func(): Enemies.I.spawn(ks[randi() % ks.size()], _gnd(arena + Vector3(randf_range(-20, 20), 0, randf_range(-20, 20))), Enemies.I.level_at(arena) - 0.5, randi() % 4))
-	_beat(0.75, SPELL, func(i): _wheel(40, 8.5, i * 0.31, {"star": 4.0, "amp": 0.32})); _beat(1.15, SPELL, func(i): _volley(4 + i % 2, 0.6, 13.0)); return SPELL
+	_beat(0.75, SPELL, func(i): _wheel(40, 8.5, i * 0.31, {"star": 4.0, "amp": 0.32})); return SPELL
 func _a_trending() -> float:    # faster and faster, and then from the top again
 	var way := _side(); _beat(0.15, SPELL, func(i): _wheel(8, 7.0 + (i % 7), way * i * 0.13, {"all": heat > 0.6})); _beat(0.9, SPELL, func(i): _wheel(28, 7.0, i * 0.3, {"look": 0, "c": 5})); return SPELL
 func _a_echo() -> float:        # everybody around you says the same thing

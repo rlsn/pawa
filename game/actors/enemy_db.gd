@@ -197,11 +197,11 @@ static func heft(key: String, t: String, lv: float, p := Vector3.ZERO, first := 
 	for b in E[t].b: if b < Geo.MAIN and (at < 0 or absf(Geo.LEVEL[b] * 0.85 - lv) < absf(Geo.LEVEL[at] * 0.85 - lv)): at = b      # from what everybody is told about it, so it comes out the same for all
 	return mean(key, CLASSIC[Geo.LEVEL[at]]) / mean(key, at) if at >= 0 else 1.0
 
-static func pick(rng: RandomNumberGenerator, biome: int) -> String:
+static func pick(rng: RandomNumberGenerator, biome: int, chief := false) -> String:      # chief: for an elite that has to last, so nobody who blows up
 	var tot := 0.0
 	var c := []
 	for k in E:
-		if biome in E[k].b: c.append(k); tot += E[k].w
+		if biome in E[k].b and not (chief and E[k].ai == "bomb"): c.append(k); tot += E[k].w
 	var v := rng.randf() * tot
 	for k in c:
 		v -= E[k].w

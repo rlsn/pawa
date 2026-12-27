@@ -495,8 +495,8 @@ func _run_arcades(dt: float) -> void:
 		if w.left > 0:
 			w.t = 0.22
 			var q: Vector3 = w.at[w.left - 1]      # where it said they would be
-			var t := EnemyDB.pick(Enemies.I.rng, World.I.biome(q.x, q.z, q.y)); if EnemyDB.E[t].ai == "fly": q.y += 5
-			w.ids.append(Enemies.I.spawn(t, q, w.lv, EnemyDB.elite(Enemies.I.rng, w.tier) if w.at.size() - w.left < HEADS[w.tier] else -1).eid); w.left -= 1
+			var head: bool = w.at.size() - w.left < HEADS[w.tier]; var t := EnemyDB.pick(Enemies.I.rng, World.I.biome(q.x, q.z, q.y), head); if EnemyDB.E[t].ai == "fly": q.y += 5
+			w.ids.append(Enemies.I.spawn(t, q, w.lv, EnemyDB.elite(Enemies.I.rng, w.tier) if head else -1).eid); w.left -= 1
 			continue
 		w.t = 0.5
 		w.ids = w.ids.filter(func(i): return Enemies.I.by_id.has(i))
