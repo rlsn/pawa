@@ -155,7 +155,7 @@ func _ready() -> void:
 	Net.on("ps", func(f, a): if puppets.has(f): puppets[f]._ps(a[0]))
 	Net.on("pcast", func(f, a): if puppets.has(f): puppets[f]._cast(a))
 	Net.on("pdown", func(f, _a): if puppets.has(f): event(Loc.f("{0} is down! Hold {1} to help", [name_of(f), key_name("use")]), Color("ff7a7a")); Fx.boom(puppets[f].center(), 3.0, 0, Color("ff7a7a")))
-	Net.on("found", _on_found); Net.on("fog", func(_f, a): if playing and not practice and not a.is_empty(): fog.merge(a[0]))
+	Net.on("prize", Awards.hear); Net.on("found", _on_found); Net.on("fog", func(_f, a): if playing and not practice and not a.is_empty(): fog.merge(a[0]))
 	Net.on("dealt", func(f, a): if f == Net.host_id or f == Net.my_id: stats.dmg = minf(stats.dmg + a[0], 1e300))
 	Net.on("edot", func(f, a): if f == Net.host_id or f == Net.my_id: on_dot(a))
 	Net.on("resync", func(f, _a): if Net.is_host and playing: _send_world(f, false))
@@ -174,7 +174,7 @@ func _ready() -> void:
 		if playing and Net.online: event(Loc.t("You are now hosting the world") if Net.is_host else Loc.f("{0} is now hosting", [name_of(Net.host_id)]), Color("9fe8ff")))
 
 func reset_profile() -> void:
-	gold = 0; inv = {}; pots = []; perks = []; owed = 0; luck = randi(); rerolls = 0; passed = []; hearts = 0.0; gifts = 0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; _regrow(); top = 0; moved = ""; run = {}; lying = {}; Floors.clear(); fog.clear()
+	gold = 0; inv = {}; pots = []; perks = []; owed = 0; luck = randi(); rerolls = 0; passed = []; hearts = 0.0; gifts = 0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; Awards.tally = {}; _regrow(); top = 0; moved = ""; run = {}; lying = {}; Floors.clear(); fog.clear()
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "dmg": 0.0}
 	var r := RandomNumberGenerator.new(); r.seed = randi(); powers = Power.starters(r)
@@ -295,7 +295,7 @@ func new_world() -> void:
 
 func _pack() -> String:
 	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold + (drops.loose() if drops else 0) + (poi.loose() if poi else 0), "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "luck": luck, "rerolls": rerolls, "passed": passed, "hearts": hearts, "gifts": gifts, "pockets": pockets,
-		"stations": stations, "bosses": my_bosses, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "own": own, "ideas": ideas, "diary": diary, "wave": Floors.state(), "top": top, "run": Board.kept(), "lying": _lies(), "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
+		"stations": stations, "bosses": my_bosses, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "own": own, "ideas": ideas, "diary": diary, "tally": Awards.tally, "wave": Floors.state(), "top": top, "run": Board.kept(), "lying": _lies(), "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
 
 func _lies() -> Dictionary:
 	if player == null: return lying
@@ -321,7 +321,7 @@ func _unpack(t: String) -> void:
 	var gone := perks.filter(func(k): return not PERKS.has(k)); perks = perks.filter(func(k): return PERKS.has(k)); owed += gone.size()      # a perk that no longer exists is a new choice
 	own = {}; for k in d.get("own", {}): if not Mods.get_mod(k).is_empty(): own[k] = Array(d.own[k]).filter(func(q): return Mods.can_merge(k, q))
 	_regrow(); Floors.clear(); if Floors.fits(d.get("wave")): Floors.put(d.wave)
-	top = maxi(int(d.get("top", 0)), Floors.wave - 1); moved = str(d.get("moved", "")); run = d.run if d.get("run") is Dictionary else {}; lying = d.lying if d.get("lying") is Dictionary and d.lying.get("at") is Array and d.lying.at.size() == 3 else {}; ideas = int(d.get("ideas", 0)); diary = Array(d.get("diary", [])); inv = {}
+	top = maxi(int(d.get("top", 0)), Floors.wave - 1); moved = str(d.get("moved", "")); run = d.run if d.get("run") is Dictionary else {}; lying = d.lying if d.get("lying") is Dictionary and d.lying.get("at") is Array and d.lying.at.size() == 3 else {}; ideas = int(d.get("ideas", 0)); diary = Array(d.get("diary", [])); Awards.load_tally(d.get("tally")); inv = {}
 	for k in d.inv: if not Mods.get_mod(k).is_empty(): inv[Mods.proper(k)] = inv.get(Mods.proper(k), 0) + int(d.inv[k])
 	pots = d.get("pots", []).map(_fix_pot)
 	powers = []
@@ -548,7 +548,7 @@ func signal_at(p: Vector3, near: float) -> void:
 
 func _on_mark(f: int, a: Array) -> void:
 	if not playing: return
-	marks[f] = {"p": a[0], "k": a[1], "b": a[2], "t": MARK_LIFE}; var mine := f == Net.my_id
+	marks[f] = {"p": a[0], "k": a[1], "b": a[2], "t": MARK_LIFE}; var mine := f == Net.my_id; if mine: Awards.note("mark")
 	Fx.shell(a[0], 2.5, HERO_COLORS[(color if mine else Net.peers.get(f, {}).get("color", 0)) % HERO_COLORS.size()], 0.5); Sfx.play("horn" if a[1] == "help" and not mine else "ui", -10.0 if a[1] == "help" else -4.0, 1.4)
 	if mine: return
 	var n := name_of(f); var s := ""
@@ -711,7 +711,7 @@ func fall(w: int, r) -> void:
 	## Everybody was down: the run is over for all of us, and the save with it. w: the wave, 0 on the map.
 	if not playing or practice or world == "": return
 	hear_run(r); if Waves.I.on(): Waves.I.s.ph = "over"
-	jot("over", [w]); owed = 0; var card := Board.card(); var gone := world
+	jot("over", [w]); owed = 0; var card := Board.card(); var gone := world; Awards.hand_in()
 	if Floors.endless(): Board.I.fallen(w, card); Net.send_all("card", [card])
 	ui.show_fallen(w)
 	world = ""; worlds.erase(gone); save_me(); ended = true; backs.clear()      # from here on nothing is written any more
@@ -826,7 +826,7 @@ func spend(n: int) -> bool:
 	if gold < n:
 		toast(Loc.f("Not enough coins. That costs {0}", [Kit.num(n)]), Color("ff7a7a")); Sfx.play("deny", -6.0)
 		return false
-	gold -= n; changed.emit()
+	gold -= n; Awards.note("spent", n); changed.emit()
 	return true
 
 func pack_pot(p: Dictionary) -> Dictionary: return {"pot": p}
@@ -849,7 +849,7 @@ func drink(k: String) -> void:
 	if player.down: toast(Loc.t("Not while you are down")); Sfx.play("deny", -8.0); return
 	if drinks.get(k, 0) <= 0: toast(Loc.f("No {0} left", [Loc.t(DRINKS[k][0])]), DRINKS[k][2], k); Sfx.play("deny", -8.0); return
 	if k == "cola" and player.hp >= player.max_hp: toast(Loc.t("Already at full HP")); return
-	if not practice: drinks[k] -= 1
+	if not practice: drinks[k] -= 1; Awards.note("drink")
 	Sfx.play("drink", -2.0)
 	match k:
 		"cola": player.heal(player.max_hp * 0.5, true)
@@ -952,7 +952,7 @@ func _boss_dead(b: Boss) -> void:
 		later(3.5, func(): toast(Loc.t("You can choose a perk"), Color("ffd23f"), "perk", Loc.f("It waits on the page with your powers until you want it. {0} opens that page.", [key_name("build")])); Sfx.play("pickup_rare", -3.0))
 	if Floors.endless() and b.type == "algorithm": deals.append(owed)
 	if b.type == "algorithm" and not won and not Floors.endless():
-		won = true
+		won = true; Awards.hand_in()
 		later(6.0, func(): victory.emit())
 	save()
 

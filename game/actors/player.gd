@@ -142,14 +142,14 @@ func _key(id: String) -> bool: return bot.get(Game.KEYS[id][0], false) or ((has_
 
 var no_dash := 9.0             # seconds since a dash was refused
 var dodge_t := 0.0             # the untouchable part of a dash
-func _dodged() -> void: if dodge_t > 0.0 and Fx.I.now - _dodge_at > 0.35: _dodge_at = Fx.I.now; Fx.word(center() + Vector3.UP * 1.3, Loc.t("Dodged"), Color("bfe4ff"))
+func _dodged() -> void: if dodge_t > 0.0 and Fx.I.now - _dodge_at > 0.35: _dodge_at = Fx.I.now; Awards.note("dodge"); Fx.word(center() + Vector3.UP * 1.3, Loc.t("Dodged"), Color("bfe4ff"))
 var _dodge_at := -9.0
 func _dash() -> void:
 	if dash_t > 0.0 or down: return
 	if dashes < 1.0:
 		if no_dash > 0.4: Sfx.play("deny", -14.0)
 		no_dash = 0.0; return
-	dashes -= 1.0; dodge_t = 0.26
+	dashes -= 1.0; dodge_t = 0.26; Awards.note("dash")
 	var d := _dive_wish().normalized() if dive else _wish()
 	dash_dir = d if d.length() > 0.1 else (look_dir() if dive else -aim_flat())
 	fx.dash_start()
@@ -247,6 +247,7 @@ func _physics_process(dt: float) -> void:
 	Waves.I.hold(self); Game.poi.toys.hold(self)
 	fx.step(dt); Feats.step(self, dt)
 	_powers(dt)
+	Awards.watch(self, dt)
 	_net(dt)
 
 func _swim(dt: float, sp: float, gale: Vector3) -> void:
@@ -263,7 +264,7 @@ func _dive_wish() -> Vector3:
 	return (look_dir() * f + aim_flat().cross(Vector3.UP) * r + Vector3.UP * (1.0 if _key("jump") else 0.0)).limit_length(1.0)
 
 func _jump(v: float) -> void:
-	velocity.y = v; jbuf = 0.0; launched = false; Sfx.play("jump", -12.0)
+	velocity.y = v; jbuf = 0.0; launched = false; Sfx.play("jump", -12.0); Awards.note("jump")
 
 func launch(v: float) -> void:
 	velocity.y = maxf(velocity.y, v); launched = true; coyote = 0.0; jumps = maxi(jumps, 1)
@@ -330,7 +331,7 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	var before := pw.mana
 	var tree := pw.cast(); Game.used_charges(pw); if Game.practice: Game.lab_cast(i, pw)
 	if pw.waiting:      # it goes on by itself as soon as it can be paid. Only a long wait is worth a word
-		if pw.lack > 0.4: if trouble[i].k != "mana" or trouble[i].t > 0.7: Sfx.play("fizzle", -14.0)
+		if pw.lack > 0.4: if trouble[i].k != "mana" or trouble[i].t > 0.7: Sfx.play("fizzle", -14.0); Awards.note("fizzle")
 		if pw.lack > 0.4: trouble[i] = {"k": "mana", "t": 0.0}
 		return
 	fire_t = 0.0
@@ -429,6 +430,7 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "", from :=
 	else: cause = [by if by != "" and from[0] == "hit" else from[0], from[1]]
 	hp -= dmg
 	if not dot:
+		Awards.note("hit"); if by == "bolt": Awards.note("bolt")
 		velocity += kb; hurt_t = 0.0; flow = 0.0
 		rig.fx(1.0, Color(0, 0, 0, 0)); Sfx.play("hurt", -6.0); Fx.I.add_shake(clampf(dmg * 0.018, 0.1, 0.6))
 		if is_instance_valid(src): hurt_dirs.append([(src.global_position - global_position).normalized(), 0.0])
@@ -469,7 +471,7 @@ func _status(dt: float) -> void:
 	for k in ails: ails[k] += dt
 	wet_t = maxf(wet_t - dt, 0.0); chill = maxf(chill - dt * 0.35, 0.0)
 	_exposed(dt)
-	if is_on_floor() and World.I.lava(global_position.x, global_position.z, global_position.y) and not Game.has("hotshoe") and not god: burn = 2.0; burn_by = ["lava", ""]; hurt(16.0 * dt, 1, Vector3.ZERO, null, true, "lava")
+	if is_on_floor() and World.I.lava(global_position.x, global_position.z, global_position.y) and not Game.has("hotshoe") and not god: Awards.note("lava", dt); burn = 2.0; burn_by = ["lava", ""]; hurt(16.0 * dt, 1, Vector3.ZERO, null, true, "lava")
 	if burn > 0.0: burn -= dt; hurt(4.5 * dt, 1, Vector3.ZERO, null, true, "burn", burn_by)
 	if tox > 0.0: tox -= dt; hurt(2.6 * dt, 8, Vector3.ZERO, null, true, "poison", tox_by)
 	var r: float = Game.stat("hps") + max_hp * Weather.K[Weather.I.here].get("heal", 0.0)
@@ -511,7 +513,7 @@ func last_words() -> String:
 
 func _die() -> void:
 	if Game.stat("insure") > 0.0 and insure_cd <= 0.0:
-		insure_cd = 180.0; hp = max_hp * 0.5; iframe = 2.0
+		insure_cd = 180.0; hp = max_hp * 0.5; iframe = 2.0; Awards.note("insure")
 		Game.toast(Loc.t("Life Insurance paid out"), Color("ffd23f"), "perk"); Fx.shell(center(), 5.0, Color("ffd23f"), 0.6); return
 	if not Game.practice: Game.count_fall(global_position)
 	hp = 0.0; down = true; fell_in = Geo.where(global_position); Game.stats.deaths += 1; Game.jot("death", [hurt_by, Game.boss.type if is_instance_valid(Game.boss) else ""]); burn = 0.0; tox = 0.0

@@ -349,7 +349,7 @@ func _process(dt: float) -> void:
 	if pal and pal.global_position.distance_to(c) < Team.aid_r(pl): near = {"rev": pal.pid, "text": Loc.f("Hold to pick up {0}", [pal.pname])}
 	if near.has("rev") and not Game.typing and pl._key("use") and not pl.down:
 		hold += dt
-		if hold > Team.aid_t(pl): hold = 0.0; Net.send_to(near.rev, "revive", []); pal.raise(); near = {}
+		if hold > Team.aid_t(pl): hold = 0.0; Net.send_to(near.rev, "revive", []); pal.raise(); Awards.note("aid"); near = {}
 	else: hold = 0.0
 	pl.help_t = hold
 	if Net.is_host and fmod(clock, 5.0) < dt:
@@ -404,7 +404,7 @@ func use() -> void:
 
 func _gacha(d: Dictionary) -> void:
 	var r := RandomNumberGenerator.new(); r.randomize(); var pos: Vector3 = d.p + Vector3.UP * 1.6
-	Sfx.play("gacha", 0.0); Fx.sparks(pos, Color("ff8ac0"), 20, 9.0)
+	Awards.note("gacha"); Sfx.play("gacha", 0.0); Fx.sparks(pos, Color("ff8ac0"), 20, 9.0)
 	var key := "g%d" % r.randi(); pend[key] = [_gacha_cost(d.p), 5.0]
 	Game.later(0.9, func(): pend.erase(key); _gacha_pay(Loot.gacha(r, lvl(d.p), Game.stat("luck")), pos))
 

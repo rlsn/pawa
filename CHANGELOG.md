@@ -53,6 +53,11 @@
 - Eight hats, plasters, a duck float, a sign, a piggy bank, and three dances for the wheel on B: the robot, the worm and air guitar. Press B next to a friend and you can join a dance you have not earned yet.
 - They are yours in every world, and your friends hear about it. The practice room and runs with a cheat do not count.
 
+**And the prize goes to**
+- When a run is over, won or lost, there is a prize-giving first: everybody gets one silly prize for what they did more of than was good for them. Standing in lava, falling over, jumping, pulling the trigger without mana, sitting on the build page. There are 31 of them.
+- Everybody in the room sees the same prizes, and nobody gets the same one as somebody else. Winners dance. Whoever did nothing remarkable is told so.
+- One click or Enter takes you on to the results.
+
 ## 0.12.18
 
 - The crosshair opens after a cast by the spread and the recoil of what you cast. A laser barely moves it, Buckshot or Fifth Coffee throw it wide.

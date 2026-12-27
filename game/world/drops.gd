@@ -142,7 +142,7 @@ func taken(id: int, by: int) -> void:
 	if not shared.has(id): return
 	var o: Dictionary = shared[id]; shared.erase(id); items.erase(o); if o.it is String and rank(o.it) == 5: Game.sigs[o.it.substr(2)] = true
 	Fx.shell(o.p + Vector3.UP * 0.7, 1.3, rarity(o.it), 0.25); o.node.queue_free()
-	if by == Net.my_id: Game.give(o.it)
+	if by == Net.my_id: Awards.note("grab"); Game.give(o.it)
 
 func _fall(o: Dictionary, dt: float, h: float) -> void:
 	if o.v == Vector3.ZERO: return

@@ -85,7 +85,7 @@ func _ride(d: Dictionary) -> void:
 	var at := {}; var bd := 1e9
 	for n in Game.poi.nodes.values(): if n.d.t == "station" and n.d.p.distance_to(Game.player.global_position) < bd: bd = n.d.p.distance_to(Game.player.global_position); at = n.d
 	if at == d: Game.toast(Loc.t("You are already here"), Kit.SUN); return
-	Game.ui.open_ride(at, d)
+	Awards.note("metro"); Game.ui.open_ride(at, d)
 
 func _hidden(r: int) -> void:
 	## A hidden place has a page of its own, and only while you are in it.
