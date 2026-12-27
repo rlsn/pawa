@@ -44,7 +44,7 @@ The code is `game/core/count.gd`, the first script in `game/web/shell.html`, and
 
 ## Controls
 
-WASD, Space (double jump), Shift (dash, hold to sprint; keep sprinting to build speed), left/right click (two powers), E build, F interact, 1-4 drinks, M map, Tab menu, Enter chat and commands.
+WASD, Space (double jump), Shift (dash, hold to sprint; keep sprinting to build speed), left/right click (two powers), E build, F interact, 1-4 drinks, M map, B dance or taunt (hold for the wheel), Tab menu, Enter chat and commands.
 
 Commands are typed like chat and only you see the answer: `-fps` shows or hides the frame rate, `-ping` measures the delay to the room server. Three are cheats: with `-immortal` a run has unlimited lives, with `-fly` you can jump in the air as often as you like, and `-coin 500` gives everybody 500 coins, or any other number. They work for everybody in the room, only the host can use them, and such a run never goes on the Pawaboard, not even after turning them off again. In the practice room `-fly` is free.
 

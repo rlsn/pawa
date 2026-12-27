@@ -60,7 +60,7 @@ const HEART_HP := {"heart0": 15, "heart1": 20, "heart2": 25, "heart3": 35, "hear
 const DRINK_KEYS := ["cola", "brew", "rage", "soup"]
 const KEYS := {      # id -> [default physical key, label]. Players can change them in the settings.
 	"fwd": [KEY_W, "Forward"], "left": [KEY_A, "Left"], "back": [KEY_S, "Back"], "right": [KEY_D, "Right"], "jump": [KEY_SPACE, "Jump"], "dash": [KEY_SHIFT, "Dash"], "run": [KEY_C, "Sprint on / off"],
-	"use": [KEY_F, "Use"], "build": [KEY_E, "Powers"], "map": [KEY_M, "World map"], "ping": [KEY_G, "Signal your team"], "d0": [KEY_1, "Cherry Cola"], "d1": [KEY_2, "Cold Brew"], "d2": [KEY_3, "Berserk Energy"], "d3": [KEY_4, "Stone Soup"], "perk": [KEY_T, "Choose a perk"]}
+	"use": [KEY_F, "Use"], "build": [KEY_E, "Powers"], "map": [KEY_M, "World map"], "ping": [KEY_G, "Signal your team"], "emote": [KEY_B, "Dance or taunt (hold)"], "d0": [KEY_1, "Cherry Cola"], "d1": [KEY_2, "Cold Brew"], "d2": [KEY_3, "Berserk Energy"], "d3": [KEY_4, "Stone Soup"], "perk": [KEY_T, "Choose a perk"]}
 
 # profile
 var pname := "Player"
@@ -149,7 +149,8 @@ func _ready() -> void:
 	Net.on("look", _on_look)
 	Net.on("build", _on_build); Net.on("score", _on_score)
 	Net.on("prop", func(_f, a): World.I.break_prop(a[0], a[1], a[2], a[3], a[4]))
-	Net.on("mark", _on_mark); Net.on("world", _hear_world); Net.on("wsync", func(_f, a): if not Net.is_host: _apply_state(a[0]))
+	Net.on("mark", _on_mark); Net.on("emote", func(f, a): if playing: Emote.on_msg(f, a))
+	Net.on("world", _hear_world); Net.on("wsync", func(_f, a): if not Net.is_host: _apply_state(a[0]))
 	Net.on("ps", func(f, a): if puppets.has(f): puppets[f]._ps(a[0]))
 	Net.on("pcast", func(f, a): if puppets.has(f): puppets[f]._cast(a))
 	Net.on("pdown", func(f, _a): if puppets.has(f): event(Loc.f("{0} is down! Hold {1} to help", [name_of(f), key_name("use")]), Color("ff7a7a")); Fx.boom(puppets[f].center(), 3.0, 0, Color("ff7a7a")))
@@ -1057,6 +1058,7 @@ func _add_puppet(id: int) -> void:
 	if worlds.all.has(world): var w: Dictionary = worlds.all[world]; w.pals = ([Net.peers[id].name] + w.pals.filter(func(n): return n != Net.peers[id].name)).slice(0, 5)      # shown on the save
 	var p := Puppet.new(); p.pid = id; p.pname = Net.peers[id].name; p.color = Net.peers[id].color; p.look = Net.peers[id].get("look", [])
 	World.I.get_parent().add_child(p); puppets[id] = p
+	if not tut.has("emote"): did("emote"); event(Loc.f("Hold {0} to dance with {1}, or to taunt monsters", [key_name("emote"), p.pname]), Color("ffd23f"))
 
 func _pulse(full: bool) -> Dictionary:
 	## What a guest needs to agree with the host, and to carry on if the host leaves. Times are sent as what is left, because every clock starts at a different moment.

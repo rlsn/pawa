@@ -80,6 +80,8 @@ var dash_go := 0.0             # charging
 var dash_dir := Vector3.ZERO
 var dash_hit := {}
 var woken := false
+var dared := -1               # who has taunted it, and until when, see Emote
+var dared_t := 0.0
 var provoked := false          # a player has hit it. It forgets when it has nobody left to go for
 var watched := false
 var tricks: Array = []         # what it has learned, see Tricks
@@ -435,12 +437,13 @@ func _sees() -> bool:
 
 const LEAD := 0.4             # whoever leads the team seems this much closer
 func _retarget() -> void:
-	var far: float = 1e6 if Floors.endless() else (62.0 if target == null else 85.0) * (Weather.I.at(position).get("see", 1.0) if not boss else 1.0); var best := far; var b: Node3D = null
+	var far: float = 1e6 if Floors.endless() else (62.0 if target == null else 85.0) * (Weather.I.at(position).get("see", 1.0) if not boss else 1.0); var best := far; var b: Node3D = null; var brat := Emote.dared(self)
 	for p in Sigs.I.prey():
 		if p.down: continue
 		var d: float = p.global_position.distance_to(global_position) * (0.75 if p == target else 1.0); if d >= far: continue
 		if tame() and Enemies.I.in_town(p.global_position): continue
 		if Game.has_perk(p.pid, "lead"): d *= LEAD
+		if p.pid == brat: d *= 0.05
 		if d < best: best = d; b = p
 	target = b; if b == null: provoked = false
 

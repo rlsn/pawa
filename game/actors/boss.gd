@@ -665,6 +665,7 @@ func host_tick(dt: float) -> void:
 	target = al[0]
 	for p in al: if p.global_position.distance_to(position) < target.global_position.distance_to(position): target = p
 	eyed -= dt; if eyed > 0.0 and is_instance_valid(eye) and eye in al: target = eye
+	var brat := Game.peer_node(Emote.dared(self)); if brat and brat in al: target = brat
 	_watch(al, dt); _tend(dt)
 	if wave < WAVES.size() and hpf < WAVES[wave] and wave != 1: var k := wave; _act("wave", [k + 1]); _wave(k)
 	if phase == 1 and hpf < WAVES[1]:
@@ -678,7 +679,7 @@ func host_tick(dt: float) -> void:
 	if act_cd <= 0.0:
 		var pool: Array = ACTS[type]
 		since_sig += 1
-		if al.size() > 1 and randf() < 0.4: eye = al[randi() % al.size()]; eyed = 5.0; target = eye      # nobody in a team is safe because somebody else stands closer
+		if al.size() > 1 and brat == null and randf() < 0.4: eye = al[randi() % al.size()]; eyed = 5.0; target = eye      # nobody in a team is safe because somebody else stands closer
 		var answer := _counter() if hop <= 0.0 and shell_t <= 0.0 else ""
 		if answer != "": last_act = answer; act_cd = call("_a_" + answer) * (1.0 if phase == 1 else 0.72); return
 		if deck.size() >= 3 and hop <= 0.0 and shell_t <= 0.0 and not last_act.begins_with("build") and randf() < 0.6:

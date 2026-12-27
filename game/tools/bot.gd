@@ -2632,6 +2632,59 @@ func s_team() -> void:
 	own(["five", "project"]); Game.buff.five = 4.0; Game.recompute(); await wait(0.2); await snap(); Game.buff.five = 0.0; P.god = true; Enemies.I.clear(); Game.ui.over.perks(["cooler", "chem", "thick"]); await wait(1.4); await snap(); Game.ui.over.visible = false
 	Game.ui.open_museum(); await wait(0.5); Game.ui.museum._go("perk", "five"); await wait(0.5); await snap(); Game.ui.close_all(); Game.puppets.erase(99); Game.peer_perks.erase(99); q.queue_free()
 
+func s_emotes() -> void:
+	## Dances and gestures, the wheel, and what a taunt does. The other player is made of cardboard, s_emotehost has a real one.
+	await _perk_stage(); var g := P.global_position; Net.is_host = true; P.god = true; var w: EmoteUi = Game.ui.wheel; var key: int = Game.KEYS.emote[0]
+	var press := func(k: int, down: bool): var e := InputEventKey.new(); e.physical_keycode = k as Key; e.pressed = down; Input.parse_input_event(e)
+	var push := func(v: Vector2): var e := InputEventMouseMotion.new(); e.relative = v; Input.parse_input_event(e)
+	var bare := Emote.LIST.filter(func(q): return not Icons.ART.has("e_" + q[0])); check("every one has an icon", bare.is_empty()); check("every boss has an answer", BossDB.B.keys().all(func(b): return Emote.ANSWER.has(b)))
+	for i in Emote.LIST.size():
+		Game.stats.time += 1.0; P.emote_at = -9.0; P.yaw = PI if not Emote.dances(i) else 0.0; check("%s starts" % Emote.LIST[i][0], P.emote(i) and P.rig.act == i); P.yaw = 0.0; await wait(0.75); await snap()
+		if Emote.dances(i): await wait(2.2); check("  and goes on", P.rig.act == i and P.rig.act_k == 1.0); P.bot = {KEY_W: true}; await wait(0.3); P.bot = {"x": false}; check("  until I walk", P.rig.act == -1); P.global_position = g; P.velocity = Vector3.ZERO; await wait(0.3)
+		else: await wait(Emote.LASTS); check("  and ends by itself", P.rig.act == -1)
+	# on the run, and with a power
+	P.emote_at = -9.0; P.bot = {KEY_W: true}; await wait(0.3); P.emote(4); await wait(0.6); check("a gesture can be done on the run", P.rig.act == 4 and P.rig.calm < 0.1); await snap(); P.bot = {"fire0": true}; await wait(0.2); P.bot = {"x": false}; check("shooting ends it", P.rig.act == -1); P.global_position = g; P.velocity = Vector3.ZERO; await wait(1.2)
+	# the wheel
+	P.emote_at = -9.0; var yaw := P.yaw; press.call(key, true); await wait(0.3); check("the key opens the wheel", w.on and w.visible); push.call(Vector2(60, 0)); await wait(0.1); check("the mouse picks, and does not turn me", w.hot() == 2 and P.yaw == yaw); await snap()
+	press.call(key, false); await wait(0.1); check("letting go does it", not w.on and P.rig.act == 2); await wait(0.6)
+	press.call(key, true); await wait(0.4); press.call(key, false); await wait(0.1); check("without a direction nothing happens", P.rig.act == 2)
+	press.call(key, true); await wait(0.1); press.call(KEY_7, true); await wait(0.1); press.call(KEY_7, false); press.call(key, false); await wait(0.1); check("a number picks at once, and is not drunk", P.rig.act == 6 and not w.on); await wait(0.5)
+	# together
+	var q := Puppet.new(); q.pid = 99; q.pname = "Pal"; q.color = 3; get_parent().add_child(q); Game.puppets[99] = q; q.visible = true; q.got = true; q.position = g + Vector3(2.6, 0, -1.0); q.position.y = World.I.height(q.position.x, q.position.z); q.tp = q.position; q.age = 0.0
+	Net._run(99, "emote", [0, 0]); await wait(0.5); check("I see the friend dance", q.rig.act == 0 and Emote.partner(P) == q); press.call(key, true); await wait(0.05); press.call(key, false); await wait(0.6); check("a short press joins in", P.rig.act == 0)
+	check("in time with each other", P.rig.parts.body.rotation.is_equal_approx(q.rig.parts.body.rotation) and P.rig.parts.arml.rotation.is_equal_approx(q.rig.parts.arml.rotation)); await snap(); Net._run(99, "emote", [-1, 0]); check("and when they stop I see that", q.rig.act == -1)
+	for junk in [[], ["x", 0], [99, 0], [4], [1, "x"], [3, -7]]: Net._run(99, "emote", junk)
+	check("nonsense does no harm", q.rig.act == 3); Net._run(99, "emote", [-1, 0]); P.bot = {KEY_W: true}; await wait(0.2); P.bot = {"x": false}; P.global_position = g; P.velocity = Vector3.ZERO
+	# a taunt
+	q.position = g + Vector3(8, 0, -8); q.tp = q.position; var e := mob("thug", Vector3(0, 0, -6), 900.0); var far := mob("thug", Vector3(0, 0, -40), 900.0); await wait(0.1); e._retarget(); check("monsters go for whoever is close", e.target == P)
+	Net._run(99, "emote", [4, 0]); e._retarget(); far._retarget(); check("until somebody taunts them", e.target == q and Emote.dared(e) == 99); check("not those far away", Emote.dared(far) == -1); await wait(0.3); await snap()
+	e.dared_t = Fx.I.now; e._retarget(); check("for a while", e.target == P); Net._run(99, "emote", [4, 0]); check("and not again right away", Emote.dared(e) == -1)
+	Emote.heard.clear(); q.down = true; Net._run(99, "emote", [4, 0]); check("nobody taunts lying down", Emote.dared(e) == -1); q.down = false
+	Enemies.I.clear(); var b: Enemy = Enemies.I.spawn("boss:hermit", g + Vector3(0, 0, -16), 0.0); await wait(0.2); P.pitch = 0.1; P.emote_at = -9.0; P.emote(4); await wait(1.5); check("a boss answers", Fx.I.numbers.any(func(n): return n.s == Loc.t(Emote.ANSWER.hermit))); check("and turns to me", Emote.dared(b) == P.pid); await snap()
+	Enemies.I.clear(); Game.puppets.erase(99); q.queue_free()
+
+func s_emotehost() -> void:
+	## Pairs with s_emotejoin through a running server: the guest dances and taunts, the host has the monster.
+	DirAccess.remove_absolute(code_file()); await _perk_stage(); Net.join(Net.default_url(), "", "Hosty", 1); while not Net.online: await wait(0.1)
+	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); go(0, 330); Enemies.I.paused = true; P.god = true
+	while Game.puppets.is_empty(): await wait(0.1)
+	var q: Puppet = Game.puppets.values()[0]; var t := 0.0; while q.rig.act != 2 and t < 20.0: await wait(0.05); t += 0.05
+	check("the host sees the guest dance", q.rig.act == 2); P.emote(2); t = 0.0
+	while q.rig.act != -1 and t < 10.0: await wait(0.05); t += 0.05
+	check("and stop", q.rig.act == -1); go(0, 330); var e := mob("thug", Vector3(0, 0, -4), 90000.0); await wait(0.2); e._retarget(); check("the monster is after the host", e.target == P); t = 0.0
+	while Emote.dared(e) != q.pid and t < 10.0: await wait(0.05); t += 0.05
+	e._retarget(); check("the taunt of the guest works on the host", e.target == q); await wait(1.5); Net.leave()
+
+func s_emotejoin() -> void:
+	await _perk_stage(); await wait(0.8)
+	while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.2); Net.join(Net.default_url(), FileAccess.get_file_as_string(code_file()), "Joiny", 2); while not Net.online: await wait(0.1)
+	go(3, 331); P.god = true; var t := 0.0; while (Game.puppets.is_empty() or not Game.puppets.values()[0].got) and t < 10.0: await wait(0.1); t += 0.1
+	var q: Puppet = Game.puppets.values()[0]; await wait(1.0); check("the guest dances", P.emote(2)); t = 0.0; while q.rig.act != 2 and t < 10.0: await wait(0.05); t += 0.05
+	check("and sees the host join in", q.rig.act == 2); await wait(0.5); P.bot = {KEY_S: true}; await wait(0.3); P.bot = {"x": false}; check("walking away ends it", P.rig.act == -1); t = 0.0
+	while Enemies.I.units.is_empty() and t < 10.0: await wait(0.1); t += 0.1
+	await wait(1.0); check("the guest taunts", P.emote(4)); await wait(1.5)
+
 func s_fold() -> void:
 	## What bosses leave you to choose waits on one button of the build page, for as long as you like. Nothing opens by itself.
 	var o: OverUi = Game.ui.over; var b: BuildUi = Game.ui.build; var tap := func(k: int): for on in [true, false]: var e := InputEventKey.new(); e.physical_keycode = k as Key; e.pressed = on; Input.parse_input_event(e)

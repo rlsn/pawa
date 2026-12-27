@@ -105,6 +105,22 @@ func turn(rel: Vector2) -> void:
 	yaw -= rel.x * s
 	pitch = clampf(pitch - rel.y * s * (-1.0 if Game.settings.invert else 1.0), -1.45, 1.4)
 
+var emote_face := 0.0          # where you look while you do it
+var emote_at := -9.0
+func emote(id: int) -> bool:
+	## Dances turn to a friend, or to you behind the camera. The rest is meant for whoever you aim at.
+	if not has_control() or swim or help_t > 0.0 or Fx.I.now - emote_at < 0.4 and Fx.I.now >= emote_at: return false
+	emote_at = Fx.I.now; emote_face = yaw
+	if Emote.dances(id):
+		emote_face = yaw + PI; var best := 12.0
+		for p in Game.puppets.values(): var to: Vector3 = p.global_position - global_position; if to.length() < best: best = to.length(); emote_face = atan2(-to.x, -to.z)
+	Net.cast_all("emote", [id, randi() % 12]); Game.did("emote"); return true
+
+func _emoting(dt: float) -> void:
+	## Walking, jumping or shooting ends a dance. A gesture can be done on the run, but not with a power in your hand.
+	if rig.act >= 0 and (fire_t < 0.35 or swim or help_t > 0.0 or Emote.dances(rig.act) and rig.act_t > 0.35 and (_wish().length() > 0.1 or dash_t > 0.0 or not is_on_floor())): Net.cast_all("emote", [-1, 0])
+	Emote.step(self, dt)
+
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Game.ui.looking() and not Game.ui_open: turn(e.relative)
 	if not has_control(): return
@@ -587,6 +603,7 @@ func _process(dt: float) -> void:
 	var fl := Vector3(velocity.x, 0, velocity.z)
 	var tgt := yaw if fire_t < 1.0 or fl.length() < 1.0 else atan2(-fl.x, -fl.z)
 	if help_t > 0.0 and fire_t >= 1.0: var pal := Rescue.target(self); if pal: var to := pal.global_position - global_position; tgt = atan2(-to.x, -to.z)
+	if rig.act >= 0 and fl.length() < 1.5: tgt = emote_face
 	if down and fl.length() < 1.0: tgt = face      # looking around does not turn you over
 	face = lerp_angle(face, tgt, 1.0 - exp(-dt * 14.0)); rig.rotation.y = face
 	var side := fl.dot(Basis(Vector3.UP, face).x) / 13.0
@@ -596,7 +613,7 @@ func _process(dt: float) -> void:
 		rig.rotation.x = 0.0; rig.rotation.z = 0.0; if help_t > 0.0 and not rig.helping: rig.dance = (rig.dance + randi_range(1, Rig.DANCES - 1)) % Rig.DANCES      # never the same one twice in a row
 		rig.helping = help_t > 0.0
 		rig.swim = swim; rig.under = dive; rig.tilt = atan2(velocity.y, maxf(sp, 1.0)) if dive else 0.0; if dive: sp = velocity.length()
-		rig.busy = fire_t < 1.0
+		rig.busy = fire_t < 1.0; _emoting(dt)
 		rig.animate(dt, sp, is_on_floor() or swim, velocity.y, pitch if fire_t < 1.0 else 0.0, side)
 	rig.visible = cam.current and cam_dist > 1.0 and not (iframe > 0.35 and rig.rise <= 0.0 and fmod(Fx.I.now, 0.14) < 0.06)
 	var au := Color(0, 0, 0, 0)
