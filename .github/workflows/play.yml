@@ -47,7 +47,7 @@ jobs:
         run: node tools/play.js --shard=$SHARD rules common manners towns senses editor explain modules freedom charges depth session start econ victory gridlock algorithm places
       - name: Play as a bot
         if: ${{ !cancelled() }}
-        run: node tools/play.js --shard=$SHARD --play=bot cross museum guide looks maps practice wxrules ascend lobby newgame changes spout starters melee blows team emotes feats feater fold realmsigs mapzoom ways fog answers waves travel endless onelife permadeath fly coin lastwords crawl seals lift sites rules upstairs frames video crowd drones shelf cards vending updraft tricks packs lady ladyagain acts0 acts1 acts2 acts3 acts4 acts5 acts6 volleys0 volleys1 volleys2 volleys3 volleys4 volleys5
+        run: node tools/play.js --shard=$SHARD --play=bot cross museum guide looks maps practice wxrules ascend lobby newgame changes spout starters melee blows team emotes feats feater fold realmsigs mapzoom ways fog answers waves travel endless onelife permadeath fly coin lastwords crawl seals lift sites rules upstairs frames video crowd drones shelf cards vending updraft tricks packs camps lady ladyagain acts0 acts1 acts2 acts3 acts4 acts5 acts6 volleys0 volleys1 volleys2 volleys3 volleys4 volleys5
       - name: Play together
         if: ${{ !cancelled() }}
         run: node tools/play.js --shard=$SHARD --play=bot --time=120 rhost+rjoin bosshost+bossjoin ladyhost+ladyjoin shophost+shopjoin roomhost+roomjoin wxhost+wxjoin worldhost+worldjoin deephost+deepjoin lifthost+liftjoin wavehost+wavejoin boardhost+boardjoin backhost+backjoin naphost+napjoin fallhost+falljoin teamhost+teamjoin emotehost+emotejoin
