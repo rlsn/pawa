@@ -112,7 +112,7 @@ static func power(e: Enemy, what: String) -> void:
 		"cage":      # closes in on where you are. One side stays open
 			beat.call(0.85, t, func(i): var r := 15.0; spray(e, {"look": Barrage.CROSS, "f": "ring", "at": e.target.center(), "u": dir.call(a0 + i * 2.1), "arc": TAU * 0.8, "n": n.call(30.0), "s": -7.0 * v, "r0": r, "life": r / (7.0 * v)}))
 		"lances":
-			beat.call(0.6, 1 + t, func(i): var g := ahead(e.target, 0.6); for q in 1 + int(k > 0.4 and i % 2 == 0): var u: Vector3 = dir.call(a0 + i * 0.7 + q * PI * 0.5); Net.cast_all("line", [e.eid, _low(g - u * 13.0), u, 26.0, 1.3, 1.0, 9.0, e.ammo[1]]))
+			beat.call(0.6, 1 + t, func(i): var g := ahead(e.target, 0.6); for q in 1 + int(k > 0.4 and i % 2 == 0): var u: Vector3 = dir.call(a0 + i * 0.7 + q * PI * 0.5); Net.cast_all("line", [e.eid, _low(g - u * 13.0), u, 26.0, 1.3, 1.0, 7.0, e.ammo[1]]))
 		"hail":      # from above, all around you
 			beat.call(0.3, 3 + 2 * t, func(_i): spray(e, {"look": Barrage.DART, "f": "rain", "at": e.target.global_position + Vector3.UP * 13.0, "u": Vector3(randf_range(-0.25, 0.25), -1.0, randf_range(-0.25, 0.25)), "n": n.call(13.0), "r": 10.0, "deep": 4.0, "sd": randi(), "s": 11.0 * v, "life": 2.0}))
 		"curtain":

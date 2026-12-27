@@ -1507,7 +1507,7 @@ func _a_recommend() -> float:   # and something to watch in the meantime
 	if Enemies.I.units.size() < 7:
 		Net.cast_all("toastx", ["Because you watched: ELITE MONSTERS"]); var ks := EnemyDB.E.keys().filter(func(k): return k != "dummy" and k != "spore")
 		sched(0.5, func(): Enemies.I.spawn(ks[randi() % ks.size()], _gnd(arena + Vector3(randf_range(-20, 20), 0, randf_range(-20, 20))), Enemies.I.level_at(arena) - 0.5, randi() % 4))
-	_beat(0.6, SPELL, func(i): _wheel(40, 8.5, i * 0.31, {"star": 4.0, "amp": 0.32})); _beat(0.9, SPELL, func(i): _volley(5 + i % 2, 0.6, 14.0)); return SPELL
+	_beat(0.75, SPELL, func(i): _wheel(40, 8.5, i * 0.31, {"star": 4.0, "amp": 0.32})); _beat(1.15, SPELL, func(i): _volley(4 + i % 2, 0.6, 13.0)); return SPELL
 func _a_trending() -> float:    # faster and faster, and then from the top again
 	var way := _side(); _beat(0.15, SPELL, func(i): _wheel(8, 7.0 + (i % 7), way * i * 0.13, {"all": heat > 0.6})); _beat(0.9, SPELL, func(i): _wheel(28, 7.0, i * 0.3, {"look": 0, "c": 5})); return SPELL
 func _a_echo() -> float:        # everybody around you says the same thing

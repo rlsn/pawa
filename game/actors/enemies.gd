@@ -42,7 +42,7 @@ func settle() -> void:
 	camps = []; roamed = []; stands = Extras.stands(World.I.data)
 	for p in World.I.data.poi:
 		if p.t == "camp": camps.append({"p": p.p, "b": p.b, "id": p.id, "live": false, "left": 0, "until": 0, "fell": 0})
-	for q in Extras.camps(camps): camps.append(q.merged({"live": false, "left": 0, "until": 0, "fell": 0}))
+	for q in Camps.more(camps): camps.append(q.merged({"live": false, "left": 0, "until": 0, "fell": 0}))
 
 func _ctx(e: Enemy, sd := 0) -> Dictionary: var c := Combat.I.hostile_ctx(e, e.dm, 0.75, sd); c.spread = Weather.I.at(e.global_position).get("spread", 0.0); return c
 

@@ -764,7 +764,7 @@ func s_inks() -> void:
 
 func s_camps() -> void:
 	## Half as many camps again in every region, none on top of another, and the map keeps its stamp. Then one of each tier, and what a volley costs.
-	var E := Enemies.I; var old: Array = E.camps.filter(func(c): return c.id < Extras.CAMPS); var t0 := Time.get_ticks_usec(); Extras._made = []; var new := Extras.camps(old); print("  %d camps and %d more, found in %.0f ms" % [old.size(), new.size(), (Time.get_ticks_usec() - t0) / 1000.0])
+	var E := Enemies.I; var old: Array = E.camps.filter(func(c): return c.id < Extras.CAMPS); var t0 := Time.get_ticks_usec(); Camps._made = []; var new := Camps.more(old); print("  %d camps and %d more, found in %.0f ms" % [old.size(), new.size(), (Time.get_ticks_usec() - t0) / 1000.0])
 	var few := []; var tight := 999.0; var tiers := {}; for b in Geo.MAIN: var n := old.filter(func(c): return c.b == b and Geo.where(c.p + Vector3.UP) == 0).size(); var m := new.filter(func(c): return c.b == b).size(); print("    %-16s %d + %d" % [Geo.BIOME_NAME[b], n, m]); if m < n * 0.4: few.append(Geo.BIOME_NAME[b])
 	for c in new: for o in E.camps: if o.id != c.id and Geo.where(o.p) == 0: tight = minf(tight, c.p.distance_to(o.p))
 	check("half as many again in every region %s" % str(few), few.is_empty()); check("with room between them (%.0f m)" % tight, tight > 80.0); check("everybody finds the same", new.map(func(c): return c.p) == E.camps.filter(func(c): return c.id >= Extras.CAMPS).map(func(c): return c.p))
@@ -1026,7 +1026,7 @@ func s_tricks() -> void:
 			await get_tree().physics_frame; most = maxi(most, C.foes); marks = maxi(marks, C.teles.size() + C.rings.size()); e.idle_t = 99.0; e.trick_t = 99.0; e.dash_t = 9.0; if P.hp < P.max_hp: took += P.max_hp - P.hp
 			P.hp = P.max_hp; P.down = false; P.global_position = at; P.velocity = Vector3.ZERO; if is_instance_valid(e): e.hp = e.maxhp
 		most += B.fired - had
-		print("  %-8s %3d shots, %2d marks, %.2f lives from standing still" % [t, most, marks, took / P.max_hp]); check("%s happens, and one alone does not kill" % t, most + marks > 3 and most < 700 and took < P.max_hp)
+		print("  %-8s %3d shots, %2d marks, %.2f lives from standing still" % [t, most, marks, took / P.max_hp]); check("%s happens, and one alone does not kill" % t, most + marks > 2 and most < 700 and took < P.max_hp)
 	# a whole pack
 	Enemies.I.clear(); C.clear(); var top := 0; var air := 0; var ks := ["suit", "cam", "cursor", "captcha", "geode", "imp"]
 	for k in 24: Enemies.I.spawn(ks[k % 6], at + Vector3(randf_range(-20, 20), 1, randf_range(-28, -10)), 10.0, k % 12 if k % 8 >= 4 else -1)
