@@ -5,7 +5,7 @@ extends Node3D
 ## signature modules, because a world has only one of each.
 
 var coins: Array = []          # {p, v, n, t}
-var items: Array = []          # {p, v, it, node, t, id, wait, ask}
+var items: Array = []          # {p, v, it, node, t, id, wait, ask}, and left: you dropped it and have not stepped away yet
 var shared := {}               # id -> item dict
 var gone := {}                 # shared item id -> who got it. Everybody remembers, so any of us can take over as judge
 var mm: MultiMesh
@@ -115,11 +115,11 @@ func _physics_process(dt: float) -> void:
 		var gap: float = o.p.distance_to(pl.global_position); var room := Game.can_hold(o.it)
 		if alone and room and o.wait < 1.0 and o.t > 0.9 and gap < 7.0 and not pl.down: o.p = o.p.lerp(pl.global_position + Vector3.UP * 0.3, 1.0 - exp(-dt * (9.0 - gap))); o.v = Vector3.ZERO
 		o.node.position = o.p + Vector3.UP * (sin(Fx.I.now * 2.5 + i) * 0.1)
-		o.ask -= dt
+		o.ask -= dt; if o.t > o.wait and gap > 2.3: o.erase("left")
 		if not room:      # it says so once each time you walk up to it
 			if gap > 5.0: o.erase("told")
 			elif o.t > o.wait and gap < 2.3 and not pl.down and not o.has("told"): o["told"] = true; Game.bag_full()
-		elif o.t > o.wait and o.ask <= 0.0 and o.p.distance_to(pl.global_position) < 2.3 and not pl.down:
+		elif o.t > o.wait and o.ask <= 0.0 and o.p.distance_to(pl.global_position) < 2.3 and not pl.down and not o.has("left"):
 			o.ask = 1.5
 			if o.has("own"): taken(o.id, Net.my_id)
 			else: Net.to_host("take", [o.id])
