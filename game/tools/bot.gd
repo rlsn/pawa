@@ -1352,10 +1352,13 @@ func s_endless() -> void:
 
 func s_onelife() -> void:
 	## The end of the endless waves: everybody down, a last look at it, and nothing to go back to. And ways around it that do not work.
-	var m := get_parent(); var W := Waves.I; var o: OverUi = Game.ui.over; m.ui.menu._side("new"); m.ui.menu.lobby.level = 10; await wait(0.6); await snap(); Game.new_game(10); m.start("solo", ""); await wait(0.3); P = Game.player; P.bot = {"x": false}; P.god = true; Game.stats.time = 500.0; Game.save(); var id := Game.world
+	var m := get_parent(); var W := Waves.I; var o: OverUi = Game.ui.over; m.ui.menu._side("new"); m.ui.menu.lobby.level = 10; await wait(0.6); await snap(); m.ui.menu._side(""); await wait(0.3); Game.record = 9
+	var q: Array = m.ui.menu._hit("quick"); check("the endless waves are one press away on the title", not q.is_empty() and m.ui.menu.stops()[0][0] == "quick"); m.ui.menu._press(q)
+	check("no page in between", await _until(func(): return Game.playing and not m._busy, 20.0) and Game.asc == Asc.TOP and Worlds.map_of(Game.world) == 0); await wait(0.3); P = Game.player; P.bot = {"x": false}; P.god = true; Game.stats.time = 500.0; Game.save(); var id := Game.world
 	check("in good health", P.hp > P.max_hp - 0.5); check("a run that counts, saved", Game.run.ok and Game.run.from == 1 and Game.worlds.all[id].kept); W.ready(); await _until(func(): return W.s.ph == "fight"); await wait(1.0); Game.owed = 1
 	P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); await wait(0.3); check("down, and it is written down at once", P.down and Game.worlds.all[id].p.run.get("over", false)); await snap()
 	m.to_title(); await wait(0.3); Game.open_world(id); m.start("solo", ""); check("leaving now does not help", await _until(func(): return o.visible and o.kind == "fallen", 6.0)); P = Game.player; await wait(1.6); await snap()
+	check("playing again has the keyboard, and the end says how far the record was (%d waves short)" % o.to_beat(), o.hover == "fagain" and o.kb and o.fell_at > 0 and o.to_beat() == 10 - o.fell_at)
 	check("the save is gone", not Game.worlds.all.has(id) and not FileAccess.file_exists(Game.worlds.dir + id + ".json") and Game.world == ""); check("without a server it does not count", Board.I.state == "none" and Board.mine.due.is_empty()); check("no perk comes in between", o.kind == "fallen" and o.visible and Game.owed == 0)
 	Game.save(); check("nothing writes it again", Game.worlds.all.is_empty()); o._press(o._hit("fagain")); check("start over: wave 1, and nothing of before", await _until(func(): return W.resting(), 6.0) and Floors.wave == 1 and not o.visible and Game.stats.kills == 0 and Game.stats.time < 20.0 and Game.world != id and Game.run.t < 5.0 and not Game.run.has("over"))
 	# a save from before there was one life
@@ -2088,11 +2091,11 @@ func _pic(tag: String) -> void:
 	i.resize(960, 540); shots.append(i)
 
 func s_card() -> void:
-	## The picture shown when somebody shares the link.
+	## The title in the shape of the picture shown when somebody shares the link, as shots/card_title.jpg. That picture itself, web-extra/card.jpg, is put together by tools/make_card.py.
 	if blind: skip("the card", "a real picture"); return
 	get_parent().to_title(); await wait(1.6); await RenderingServer.frame_post_draw
 	var i := get_viewport().get_texture().get_image(); if OS.get_environment("SHOTS") != "": i.save_png("%s/%s_%s_%02d.png" % [OS.get_environment("SHOTS"), scene, Loc.lang, shots.size()])      # full size, for looking at closely
-	i.convert(Image.FORMAT_RGB8); var h := int(i.get_width() * 630.0 / 1200.0); i = i.get_region(Rect2i(0, 0, i.get_width(), h)); i.resize(1200, 630, Image.INTERPOLATE_LANCZOS); i.save_jpg(ProjectSettings.globalize_path("res://").path_join("../web-extra/card.jpg"), 0.9)
+	i.convert(Image.FORMAT_RGB8); var h := int(i.get_width() * 630.0 / 1200.0); i = i.get_region(Rect2i(0, 0, i.get_width(), h)); i.resize(1200, 630, Image.INTERPOLATE_LANCZOS); i.save_jpg(ProjectSettings.globalize_path("res://").path_join("../shots/card_title.jpg"), 0.9)
 
 func s_sigs() -> void:
 	## Every signature in a player's hands.
@@ -2246,11 +2249,11 @@ func s_changes() -> void:
 
 func s_newgame() -> void:
 	## New game from the title, what a save remembers, and what happens when all three are in use.
-	var m := get_parent(); var u: Ui = m.ui; var L := u.menu.lobby; u.set_lang("en"); m.to_title(); await wait(0.5); check("nothing saved yet: a new game is the first stop, and the only one alone", u.menu.stops()[0][0] == "new" and u.menu.stops()[1][0] == "join"); _rich(); m.start("solo", ""); await wait(0.6); P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true
+	var m := get_parent(); var u: Ui = m.ui; var L := u.menu.lobby; u.set_lang("en"); m.to_title(); await wait(0.5); check("nothing saved yet: the quick run is the first stop, then the adventure, and the only ones alone", u.menu.stops()[0][0] == "quick" and u.menu.stops()[1][0] == "new" and u.menu.stops()[2][0] == "join"); _rich(); m.start("solo", ""); await wait(0.6); P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true
 	var k: Vector2i = World.I.data.props.keys()[0]; var t: String = World.I.data.props[k].keys()[0]; var was: Transform3D = World.I.prop_mm[k][t].get_instance_transform(0); var ch: int = Game.poi.nodes.keys().filter(func(i): return Game.poi.nodes[i].d.t == "chest")[0]; var shop: int = Game.poi.stock.keys()[0]
 	World.I.break_prop(k.x, k.y, t, 0, 1); Game.poi.opened[ch] = World.I.gt - 40.0; Enemies.I.apply_camps([[0, 900]]); Game.drops.add(Vector3(0, 9, 330), 0, ["m:rushhour"], 9100); Game.bosses_down["hoa"] = true; Game.sigs["sprinkler"] = true; Weather.I.change(0, "gale", 77.0); World.I.tod = 0.9
 	Game.poi.stock[shop].sold |= 4; var goods := _goods(shop); await wait(1.0); m.to_title(); await wait(0.5); var id := Game.world
-	check("one save on the title", Game.worlds.saves().size() == 1 and u.menu.stops()[0][0] == "saves"); print("  ", u.menu.stops()[0][2], "   ", FileAccess.get_file_as_string(Game.worlds.dir + id + ".json").length() / 1024, " KB")
+	check("one save on the title, and the quick run right after it", Game.worlds.saves().size() == 1 and u.menu.stops()[0][0] == "saves" and u.menu.stops()[1][0] == "quick"); print("  ", u.menu.stops()[0][2], "   ", FileAccess.get_file_as_string(Game.worlds.dir + id + ".json").length() / 1024, " KB")
 	Game.worlds.open(Game.worlds.dir); Game.reset_profile(); Game.world = ""; Game.load_save(); check("found again after a restart", Game.world == id and _is_rich()); u.menu._side("saves"); await wait(0.5); await snap()
 	u.menu._press(u.menu._hit("sv00")); await wait(0.8); P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; check("quitting and continuing keeps your things", Game.playing and _is_rich() and Game.color == 5)
 	check("and the world: broken things, chests", World.I.dead_props.size() == 1 and Game.poi.opened.has(ch) and absf(World.I.gt - Game.poi.opened[ch] - 42.0) < 3.0); check("camps, bosses, signatures", Enemies.I.camp_sync().size() == 1 and Game.bosses_down.has("hoa") and Game.sigs.has("sprinkler"))
@@ -2381,12 +2384,12 @@ func s_worldhost() -> void:
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 25.0)); check("and goes", await _until(func(): return Game.puppets.is_empty(), 25.0)); m.to_title(); await wait(0.4)
 	var d: Dictionary = Game.worlds.all[id]; check("the save knows its room and friends", d.name == "Our world" and d.pals.size() == 1 and d.kept)
 	check("the friend opens it instead", await _until(func(): return FileAccess.file_exists(code_file() + "2"), 15.0)); await wait(0.3); u.go("join", FileAccess.get_file_as_string(code_file() + "2")); check("joining works", await _until(func(): return Game.playing)); P = Game.player; P.god = true; P.bot = {"x": false}; await wait(0.8)
-	check("my things are still here (%d coins)" % Game.gold, Game.world == id and Game.gold == 777 and Game.inv.has("nuke") and not Net.is_host); check("the world went on without me", Game.bosses_down.has("oldgrowth") and Game.bosses_down.size() == 3); await snap(); m.to_title(); await wait(0.3); check("one save, not two", Game.worlds.saves().size() == 1)
+	check("my things are still here (%d coins)" % Game.gold, Game.world == id and Game.inv.has("nuke") and not Net.is_host); check("and for the bosses that fell without me what they would have brought", Game.made_up.size() == 2 and Game.made_up.has("oldgrowth") and Game.owed == 2 and Game.gold == 777 + 2 * Loot.CATCH_UP.gold[1]); check("the world went on without me", Game.bosses_down.has("oldgrowth") and Game.bosses_down.size() == 3); await snap(); m.to_title(); await wait(0.3); check("one save, not two", Game.worlds.saves().size() == 1)
 
 func s_worldjoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.3); var m := get_parent(); var u: Ui = m.ui; var L := u.menu.lobby; u.go("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
-	P = Game.player; P.god = true; P.bot = {"x": false}; await wait(0.8); var id := Game.world; check("the friend starts fresh in it", id == Net.world and _poor(2) and Game.asc == 4 and Game.bosses_down.size() == 2); Game.stats.time = 90.0; Game.gold = 55; Game.add_mod("laser", 1, true); await wait(0.3); m.to_title(); await wait(0.6)
+	P = Game.player; P.god = true; P.bot = {"x": false}; await wait(0.8); var id := Game.world; check("the friend starts in it with what the two bosses down would have brought", id == Net.world and Game.asc == 4 and Game.bosses_down.size() == 2 and Game.made_up.size() == 2 and Game.owed == 2 and Game.my_bosses.is_empty() and Game.hearts == 2 and Game.gold == Loot.CATCH_UP.gold[0] + 2 * Loot.CATCH_UP.gold[1] and Game.pots.size() == 2 and Game.bag_used() == 2 + Loot.CATCH_UP.mods[0] + 2 * Loot.CATCH_UP.mods[1]); Game.stats.time = 90.0; Game.gold = 55; Game.add_mod("laser", 1, true); await wait(0.3); m.to_title(); await wait(0.6)
 	check("saved here too", Game.worlds.saves().size() == 1 and Game.worlds.saves()[0].name == "Our world"); u.menu._side("saves"); await wait(0.4); await snap(); u.menu._press(u.menu._hit("sv00")); await wait(0.6); P = Game.player; P.god = true; Enemies.I.paused = true; check("goes on alone", Game.playing and not Net.online and Game.gold == 55 and Game.asc == 4 and Game.bosses_down.size() == 2)
 	Game.bosses_down["oldgrowth"] = true; m.to_title(); await wait(0.4); u.menu._side("saves"); await wait(0.2); u.menu._press(u.menu._hit("sv01")); await wait(0.2); check("the room keeps its name", L.room_in.text == "Our world"); L._open_room(); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; check("the friend can open it as well", Net.is_host and Game.inv.has("laser") and Net.world == id); var f := FileAccess.open(code_file() + "2", FileAccess.WRITE); f.store_string(Net.room); f.close()
@@ -2449,11 +2452,11 @@ func s_bosshost() -> void:
 func s_bossjoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
-	P = Game.player; P.god = true; P.bot = {"x": false}; var sig: String = BossDB.B.hermit.sig; check("sees the signature on the ground", await _until(func(): return _lying("hermit").size() == 1)); check("no perk for what happened before", Game.owed == 0)
+	P = Game.player; P.god = true; P.bot = {"x": false}; var sig: String = BossDB.B.hermit.sig; check("sees the signature on the ground", await _until(func(): return _lying("hermit").size() == 1)); check("what happened before is made up for: its perk, to choose", await _until(func(): return Game.made_up.has("hermit")) and Game.owed == 1)
 	for i in 12:      # it tumbles a little when you join
 		if not _lying("hermit").is_empty(): P.global_position = _lying("hermit")[0].p + Vector3.UP * 0.2; await wait(0.4)
 	check("picks it up", await _until(func(): return Game.inv.get(sig, 0) == 1) and Game.sigs.has(sig)); go(0, 330)
-	check("their own first kill of that boss pays a perk", await _until(func(): return Game.owed == 1)); check("and the second boss another", await _until(func(): return Game.owed == 2)); await wait(0.3); check("both see one signature", _lying("oldgrowth").size() == 1 and _lying("hermit").is_empty()); check("and both are on the photo", await _until(func(): return not Photo.I.all.is_empty() and Photo.I.all[-1].who.size() == 2)); get_parent().to_title(); await wait(0.5)
+	check("the next boss pays a perk", await _until(func(): return Game.owed == 2, 45.0)); await wait(0.3); check("and the one made up for nothing more when it falls again", Game.owed == 2 and Game.bosses_down.has("oldgrowth")); check("both see one signature", _lying("oldgrowth").size() == 1 and _lying("hermit").is_empty()); check("and both are on the photo", await _until(func(): return not Photo.I.all.is_empty() and Photo.I.all[-1].who.size() == 2)); get_parent().to_title(); await wait(0.5)
 
 func s_lifthost() -> void:
 	## Pairs with s_liftjoin: a finished run in company, and then the lift takes both.

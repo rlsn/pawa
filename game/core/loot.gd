@@ -38,6 +38,17 @@ static func core(rng: RandomNumberGenerator, level: float, luck := 0.0, least :=
 static func heart(rng: RandomNumberGenerator, level: float, luck := 0.0) -> String: return "heart%d" % grade(rng, "core", level, luck)
 static func rise(level: float) -> float: return 1.0 + 0.03 * clampf(level, 0.0, FAR) + 0.02 * Asc.now()      # and how much more there is of what camps, bosses, waves and the arcade pay
 
+## Joining friends on the map who have beaten bosses already: about four fifths of the modules one finds on the way (half a dozen to begin
+## with and five a region), a potential for every second boss or so, the coins, and a perk for each of those bosses, which nobody can win any
+## more in that world. At the level of the region they are in now. tools/test_balance.gd checks that it is enough to be of use there.
+const CATCH_UP := {"mods": [6, 5], "cores": 0.6, "gold": [150, 120]}
+static func catch_up(rng: RandomNumberGenerator, bosses: int, level: int, room: int, first := true) -> Dictionary:
+	## {items, gold, perks}. room: what the bag has space for. first: they have nothing from this world yet, so the half dozen and the first coins as well.
+	var el := level * 0.97 + 0.3; var cores := ceili(bosses * CATCH_UP.cores); var out := {"items": [], "gold": CATCH_UP.gold[0] * int(first) + CATCH_UP.gold[1] * bosses, "perks": bosses}
+	for i in mini(cores, maxi(room, 0)): out.items.append(core(rng, el, 0.0, 1))
+	for i in mini(CATCH_UP.mods[0] * int(first) + CATCH_UP.mods[1] * bosses, maxi(room - cores, 0)): out.items.append(module(rng, "goods", el, 0.0, [Mods.T.PROJ, Mods.T.MOD, Mods.T.MULTI, -1][i % 4]))
+	return out
+
 static func whole(rng: RandomNumberGenerator, v: float) -> int: return int(v) + int(rng.randf() < fposmod(v, 1.0))      # half a coin is a coin every other time
 static func drink(rng: RandomNumberGenerator) -> String: return ["cola", "cola", "brew", "rage", "soup"][rng.randi() % 5]
 

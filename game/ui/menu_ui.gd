@@ -38,7 +38,8 @@ func stops() -> Array:
 	if mode == "title":
 		var sv: Array = Game.worlds.saves(); var old := not sv.is_empty()
 		var l := [["saves", "Continue", Lobby.title_of(sv[0]) + "   " + Lobby.progress(sv[0]), func(): _side("saves")]] if old else []
-		l.append(["new", "New game", Loc.t("Choose how hard it is, from 0 to 10"), func(): _side("new")])
+		l.append(["quick", "Quick run", Loc.t("Endless waves · about 15 min · a new build every time"), quick])
+		l.append(["new", "Adventure", Loc.f("Open world · {0} bosses · choose how hard it is", [Geo.ARENAS.size()]), func(): _side("new")])
 		l.append_array([
 			["join", "Multiplayer", Loc.t("Find a room, open your own, or type a code"), func(): _multi()],
 			["museum", "Museum", Loc.t("Every monster, module and potential, up close"), func(): ui.open_museum()],
@@ -62,6 +63,10 @@ func stops() -> Array:
 	return a
 
 func _side(s: String) -> void: _settle(); counted = Count.on(); side = "" if side == s else s; side_t = 0.0; status = ""; listen = ""; lobby.opened(side); if side == "changes": changes.open()
+func quick() -> void:
+	## Straight into the endless waves from the title, no page in between, on the map that is already loaded. With all saves in use it is a
+	## visit, as any fourth world is.
+	_settle(); lobby.opened(""); Game.new_game(Asc.TOP, Worlds.new_id()); ui.go("solo", "")
 
 func _draw() -> void:
 	hots.clear(); var S := size; side_t += dt
@@ -76,7 +81,9 @@ func _draw() -> void:
 	pick = mini(pick, list.size() - 1); train = lerpf(train, pick, 1.0 - exp(-dt * 16.0))
 	# the line
 	var top := lerpf(S.y, -10.0, e); draw_line(Vector2(X, top), Vector2(X, S.y + 10), Kit.INK, 18.0); draw_line(Vector2(X, top), Vector2(X, S.y + 10), Kit.HOT, 11.0)
-	if mode == "title": draw_texture_rect(logo, Rect2(Vector2(60 - (1.0 - e) * 80.0, 34), Vector2(520, 201) * z), false, Color(1, 1, 1, e)); Kit.text(self, Vector2(136, 34 + 201 * z + 33), Loc.t("Everyone woke up with powers."), 20, Color(1, 1, 1, 0.95 * e), "bold", 0, 520, 5)
+	if mode == "title":
+		draw_texture_rect(logo, Rect2(Vector2(60 - (1.0 - e) * 80.0, 34), Vector2(520, 201) * z), false, Color(1, 1, 1, e)); Kit.text(self, Vector2(136, 34 + 201 * z + 33), Loc.t("Program your own superpowers."), 20, Color(1, 1, 1, 0.95 * e), "bold", 0, 520, 5)
+		if z > 0.75: Kit.text(self, Vector2(137, 34 + 201 * z + 57), Loc.t("Everyone woke up with powers."), 15, Color(1, 1, 1, 0.62 * e), "body", 0, 520, 4)      # what it is about, under what you do in it
 	else:
 		Kit.text(self, Vector2(136, 118), Loc.t("Paused"), 68, Color.WHITE, "head", 0, 480, 10)
 		Kit.text(self, Vector2(138, 156), Loc.f("Room {0}. The world keeps going while you read this.", [Net.room]) if Net.online else Loc.t("Time has stopped. Take a breath."), 18, Kit.SUN if Net.online else Kit.DIM, "bold", 0, 560, 4)
