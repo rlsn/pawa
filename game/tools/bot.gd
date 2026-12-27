@@ -2379,6 +2379,7 @@ func s_shophost() -> void:
 	var inv := str(Game.inv); var g := Game.gold; check("what the friend buys is sold here too", await _until(func(): return _sold(id) == [0, 1])); check("and costs the host nothing", str(Game.inv) == inv and Game.gold == g)
 	var old := _goods(id); var far := _goods(other); check("the friend's restock changes these shelves", await _until(func(): return _goods(id) != old and _sold(id).is_empty())); check("and no other shop, at no cost", _goods(other) == far and Game.gold == g); print("  goods ", hash(_goods(id)))
 	old = _goods(id); await _at_shop(id, 7); print("  prompt: ", poi.near.get("text"), " / ", poi.near.get("sub")); await snap(); poi.use(); check("the host restocks", _goods(id) != old and Game.gold == g - 50 + 10 * (1 - Geo.LEVEL[poi.stock[id].d.b])); print("  goods ", hash(_goods(id)))
+	check("the friend's Loyalty Card changes the first goods of the other shop", await _until(func(): return _goods(other) != far) and poi.stock[other].luck == 1.0); print("  first goods ", hash(_goods(other)))
 	check("the friend leaves", await _until(func(): return Game.puppets.is_empty())); check("a race for one thing has one winner", _sold(id).size() == 1)
 
 func s_shopjoin() -> void:
@@ -2393,8 +2394,30 @@ func s_shopjoin() -> void:
 	var g := Game.gold; poi._pay("lost", 40); check("no answer at all: coins come back", Game.gold == g - 40 and await _until(func(): return Game.gold == g, 7.0))
 	var c: int = poi.nodes.keys().filter(func(q): return poi.nodes[q].d.t == "chest")[0]; poi._pay("c%d" % c, 25); Net.to_host("open", [c]); check("a lootbox opens", await _until(func(): return poi.opened.has(c) and poi.pend.is_empty()) and Game.gold == g - 25)
 	poi._pay("c%d" % c, 25); Net.to_host("open", [c]); check("an open one gives the coins back", await _until(func(): return poi.pend.is_empty()) and Game.gold == g - 25)
+	var other: int = poi.stock.keys()[1]; var far := _goods(other); old = _goods(id); Game.perks.append("luck"); Game.touch(); check("a Loyalty Card changes the first goods, but not what somebody paid for", await _until(func(): return _goods(other) != far) and poi.stock[other].luck == 1.0 and _goods(id) == old); print("  first goods ", hash(_goods(other)))
 	sd = poi.stock[id].seed; for q in 2: Net.to_host("buy", [id, 2, sd])
 	await _until(func(): return _sold(id) == [2]); await wait(0.3); get_parent().to_title(); await wait(0.5)
+
+func s_cards() -> void:
+	## The cards of modules and potentials side by side, in every language, and whether each attribute has its picture.
+	var bare := {}; var wide := []; var ids := Mods.db.keys(); P.god = true; Enemies.I.paused = true
+	var some := ["dmg", "heavy", "crit", "fire", "zap", "nuke", "buck", "opener", "frost", "water", "acid", "oil", "gossip", "saw", "p_shoes", "ball"].map(func(id): return "m:" + id); var r := RandomNumberGenerator.new(); r.seed = 5
+	for k in 8: some.append({"pot": Mods.roll_type(r, k % Mods.POT_KINDS.size(), k % 5)})
+	for l in ["en", "zh", "ja"]:
+		Game.ui.set_lang(l)
+		for id in ids:
+			var rows := BuildUi.mod_rows(id)
+			for q in rows: var ic := BuildUi.row_icon(q); if not Icons.ART.has(ic): bare[q[0]] = true
+			for c in BuildUi._cells(rows, 286.0)[0]: if Kit.width(c[1][1], 17, "bold") + BuildUi.ICON > c[0].size.x + 1.0: wide.append([l, id, c[1][1]])
+		for n in 3:
+			var cards := []
+			for i in 8:
+				var c := CardUi.new(); var it = some[n * 8 + i]; var at := Rect2(200 + i % 4 * 395, 4 + int(i / 4.0) * 440, 0, 0); c.find = func(): return [it, i, at]
+				Game.ui.add_child(c); cards.append(c)
+			await wait(0.4); check("%d cards are up (%s)" % [cards.size(), l], cards.all(func(c): return c.visible and c.card.size.y > 100.0)); await snap(); for c in cards: c.queue_free()
+	Game.ui.set_lang("en"); for q in BuildUi.POT_ROWS + [["Always casts"], ["Bonus"]]: if not Icons.ART.has(BuildUi.row_icon(q)): bare[q[0]] = true
+	var cols := Mods.ELEM_NAME.keys().map(func(b): return BuildUi.row_color(["Element", Loc.t(Mods.ELEM_NAME[b])])); check("six elements, six colours, and all of them bright enough", cols.size() == 6 and cols.all(func(c): return cols.count(c) == 1 and c != Color.WHITE and c.get_luminance() > 0.3))
+	check("every attribute has a picture %s" % [bare.keys()], bare.is_empty()); check("and every number has room beside it %s" % [wide.slice(0, 5)], wide.is_empty())
 
 func s_counts() -> void:
 	## What the anonymous counts say, and when.

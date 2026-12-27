@@ -21,19 +21,20 @@ const ODDS := {
 	"core": [[34.0, 12.0, 2.5, 0.3], [1.2, 1.0, 0.35, 0.07], [0.4, 0.4, 0.15, 0.03]],       # potentials and hearts
 }
 const FAR := 15.0              # no level counts for more than this, or the endless waves would end in nothing but legendaries
-const LUCK := 4.0              # the Loyalty Card is worth so many levels
-static func odds(k: String, level: float, luck := 0.0) -> Array:
-	var o: Array = ODDS[k]; var l := clampf(level, 0.0, FAR) + luck * LUCK; var w := range(4).map(func(i): return o[0][i] + o[1][i] * l + o[2][i] * Asc.now())
+const LUCK := 1.0 / 3.0        # how often the Loyalty Card makes something one tier rarer. Its text says so, too
+static func odds(k: String, level: float) -> Array:
+	var o: Array = ODDS[k]; var l := clampf(level, 0.0, FAR); var w := range(4).map(func(i): return o[0][i] + o[1][i] * l + o[2][i] * Asc.now())
 	w[0] = minf(w[0], 100.0 - w[1] - w[2] - w[3]); return [maxf(100.0 - w[0] - w[1] - w[2] - w[3], 0.0)] + w
-static func grade(rng: RandomNumberGenerator, k: String, level: float, luck := 0.0) -> int:
-	## Good Stock looks twice and takes the rarer one.
-	var w := odds(k, level, luck); var r := Mods.pick_weighted(rng, w); return maxi(r, Mods.pick_weighted(rng, w)) if Floors.pays("rare") else r
+static func grade(rng: RandomNumberGenerator, k: String, level: float, luck := 0.0, least := 0) -> int:
+	## Good Stock looks twice and takes the rarer one. The Loyalty Card comes last, on top of what is certain anyway, and nothing is rarer than legendary.
+	var w := odds(k, level); var r := Mods.pick_weighted(rng, w); if Floors.pays("rare"): r = maxi(r, Mods.pick_weighted(rng, w))
+	r = maxi(r, least); return mini(r + 1, 4) if luck > 0.0 and rng.randf() < luck * LUCK else r
 static func module(rng: RandomNumberGenerator, k: String, level: float, luck := 0.0, type := -1, least := 0) -> String:
 	if Mods.db.is_empty(): Mods._build()
-	for r in range(maxi(grade(rng, k, level, luck), least), -1, -1):
+	for r in range(grade(rng, k, level, luck, least), -1, -1):
 		var l: Array = Mods.by_rarity[r].filter(func(id): return type < 0 or Mods.db[id].type == type); if not l.is_empty(): return "m:" + l[rng.randi() % l.size()]
 	return "m:spark"
-static func core(rng: RandomNumberGenerator, level: float, luck := 0.0, least := 0) -> Dictionary: return Game.pack_pot(Floors.mature(rng, Mods.roll_type(rng, rng.randi() % Mods.POT_KINDS.size(), maxi(grade(rng, "core", level, luck), least))))
+static func core(rng: RandomNumberGenerator, level: float, luck := 0.0, least := 0) -> Dictionary: return Game.pack_pot(Floors.mature(rng, Mods.roll_type(rng, rng.randi() % Mods.POT_KINDS.size(), grade(rng, "core", level, luck, least))))
 static func heart(rng: RandomNumberGenerator, level: float, luck := 0.0) -> String: return "heart%d" % grade(rng, "core", level, luck)
 static func rise(level: float) -> float: return 1.0 + 0.03 * clampf(level, 0.0, FAR) + 0.02 * Asc.now()      # and how much more there is of what camps, bosses, waves and the arcade pay
 
