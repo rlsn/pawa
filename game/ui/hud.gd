@@ -16,6 +16,8 @@ var ban := {}                  # boss banner
 var hit_t := 9.0; var crit_t := 9.0; var kill_t := 9.0; var kill_big := false; var touch_t := 9.0; var touch_c := Color.WHITE
 var hp_lag := 1.0; var boss_lag := 1.0
 var biome := -1; var biome_t := 9.0
+var in_sight := {}
+var sight_due := 0.0
 var vig: GradientTexture2D
 var gold_show := 0.0; var gold_pop := 0.0; var gold_last := 0
 var step := 0; var step_t := 0.0; var step_done := 0.0
@@ -631,15 +633,48 @@ static func _wanted() -> Array:
 	if b.seal == "visit": return [b.spot] if b.spot.is_finite() else []
 	return b.ties.filter(func(i): return Enemies.I.by_id.has(i)).map(func(i): return Enemies.I.by_id[i].center())
 
+func _physics_process(dt: float) -> void:
+	if of or not Game.playing or biome != Geo.B.PLAINS: return
+	sight_due -= dt
+	if sight_due > 0.0: return
+	sight_due = 0.10
+	in_sight.clear()
+	var cam := Game.player.cam
+	var space := cam.get_world_3d().direct_space_state
+	for e in Enemies.I.units:
+		if e.dead or e.is_dummy() or (e.def.has("ambush") and not e.woken): continue
+		var head: Vector3 = e.position + Vector3.UP * e.half * 1.65
+		if cam.global_position.distance_squared_to(head) > 75.0*75.0 or cam.is_position_behind(head): continue
+		if World.I.biome(e.position.x,e.position.z,e.position.y) != Geo.B.PLAINS: continue
+		var ray := PhysicsRayQueryParameters3D.create(cam.global_position,head,1 | 8)
+		if space.intersect_ray(ray).is_empty(): in_sight[e.get_instance_id()] = true
+
 func _world_marks(cam: Camera3D, S: Vector2) -> void:
 	for q in _wanted():
 		var e := _pin(cam, S, q + Vector3.UP * 2.0); Kit.gem(self, e[0], 11.0, Kit.INK); Kit.gem(self, e[0], 8.0, Color("ffd86a")); _pointer(e, Color("ffd86a"), 1.0)
+	var hero := Rect2()
+	if biome == Geo.B.PLAINS and Game.player.rig.visible and not cam.is_position_behind(Game.player.seen_at):
+		var feet := cam.unproject_position(Game.player.seen_at)
+		var head := cam.unproject_position(Game.player.seen_at + Vector3.UP*2.25)
+		var width := absf(feet.y-head.y)*0.21
+		hero = Rect2(head,feet-head).abs().grow_individual(width,5.0,width,0.0)
 	for e in Enemies.I.units:
-		if e.boss or e.dead or (e.shown <= 0.0 and e.elite < 0): continue
+		if e.dead: continue
+		var mark := biome == Geo.B.PLAINS and in_sight.has(e.get_instance_id())
+		if not mark and (e.boss or (e.shown <= 0.0 and e.elite < 0)): continue
 		var w: Vector3 = e.global_position + Vector3.UP * (e.half * 2.0 + 0.7); var d := cam.global_position.distance_to(w)
 		if d > 75.0 or cam.is_position_behind(w): continue
 		var q := cam.unproject_position(w); var bw := clampf(900.0 / d, 38, 84) * (1.35 if e.elite >= 0 else 1.0)
 		if q.x < -80.0 or q.y < -80.0 or q.x > S.x + 80.0 or q.y > S.y + 80.0: continue
+		if mark and not hero.has_point(q) and not hero.has_point(q-Vector2(0,16)):
+			var a := 1.0 - smoothstep(53.0,75.0,d)
+			var r := lerpf(11.0,6.8,smoothstep(10.0,55.0,d))
+			var tip := q - Vector2(0,r)
+			Kit.tri(self,tip,r+2.5,PI*0.5,Color(Kit.INK,a))
+			Kit.tri(self,tip,r,PI*0.5,Color("ff3148",a))
+			Kit.tri(self,tip-Vector2(0,1),r*0.55,PI*0.5,Color("ff6855",a))
+			q.y -= 2.0*r+13.0
+		if e.boss: continue
 		if e.shown > 0.0:
 			var r := Rect2(q - Vector2(bw * 0.5, 0), Vector2(bw, 7)); Kit.lean(self, r.grow(3), Color(Kit.INK, 0.8), 2.0); Kit.lean(self, r, Color(0, 0, 0, 0.55), 2.0)      # Kit.bar, for a crowd
 			if e.hpf > 0.001: r.size.x *= clampf(e.hpf, 0.0, 1.0); Kit.lean(self, r, Color("ff4058") if e.elite < 0 else EnemyDB.ELITE[e.elite].c, 2.0)

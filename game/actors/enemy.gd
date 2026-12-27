@@ -58,6 +58,13 @@ var lead_skill := 0.7            # 1 = perfect prediction, rolled per attack so 
 var shot_speed := 30.0
 var sep_t := 0
 var fx_key := -1
+var spring_contrast := false
+# Repaint the primary fabric, fur or enamel only. Keep the rig's original trim.
+const SPRING_COATS := {
+	"roomba": Color("d7392e"), "drone": Color("ed7c29"),
+	"rat": Color("c7693e"), "thug": Color("713997"),
+	"gnome": Color("2251cc"), "goose": Color("fff1c5"),
+}
 var anim_skip := 0
 var lazy := 0.0
 var pounce := false; var pounce_t := 0.0
@@ -173,6 +180,16 @@ func _process(dt: float) -> void:
 		position = position.lerp(net_pos, 1.0 - exp(-dt * 11.0)); yaw = lerp_angle(yaw, net_yaw, 1.0 - exp(-dt * 12.0))
 	visuals(dt)
 
+func _spring_palette() -> void:
+	var active := not is_dummy() and type != "fake" and (woken or not def.has("ambush")) \
+			and World.I.biome(position.x,position.z,position.y) == Geo.B.PLAINS
+	if active == spring_contrast: return
+	spring_contrast = active
+	rig.mat.set_shader_parameter("spring_contrast",active)
+	if active and SPRING_COATS.has(type):
+		rig.mat.set_shader_parameter("base_coat",Color(def.rig[1]))
+		rig.mat.set_shader_parameter("spring_coat",SPRING_COATS[type])
+
 func visuals(dt: float) -> void:
 	var far := World.I.cam_pos.distance_to(global_position); Feel.straighten(self)
 	rig.visible = far < 190.0
@@ -183,6 +200,7 @@ func visuals(dt: float) -> void:
 		anim_skip += 1; lazy += dt
 		if anim_skip % 3 != 0: return
 		dt = lazy; lazy = 0.0
+	_spring_palette()
 	rig.rotation.y = yaw
 	if Net.is_host and target != null: rig.position = smooth.at(position) - position
 	if frozen: fx_key = -1; rig.fx(maxf(flash, 0.0), Color(0.5, 0.9, 1.0, 0.8), Color(0.6, 0.85, 1.1)); Feel.bend(self, dt); return
