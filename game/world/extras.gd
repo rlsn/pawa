@@ -38,6 +38,8 @@ static func stands(d: WorldData) -> Array:
 				break
 	return out
 
+const CAMPS := 5000            # their numbers begin here, so no place on the map gets another one See Camps
+
 static func up(rise: float) -> float: return sqrt(48.0 * rise)      # launch speed that peaks this high
 
 static func list(h: Callable) -> Array:

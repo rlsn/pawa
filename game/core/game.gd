@@ -246,7 +246,7 @@ func _state(saving := false) -> Dictionary:
 
 var _map := 0      # 0: not worked out yet for the map that is loaded
 func _stamp() -> int:      # places are saved by number, which only means something on the same map
-	if _map == 0: _map = hash([World.I.data.poi.map(func(p): return [p.t, p.p]), World.I.data.props.keys().map(func(k): return World.I.data.props[k].keys()), Enemies.I.camps.size()])
+	if _map == 0: _map = hash([World.I.data.poi.map(func(p): return [p.t, p.p]), World.I.data.props.keys().map(func(k): return World.I.data.props[k].keys()), Enemies.I.camps.filter(func(c): return c.id < Extras.CAMPS).size()])
 	return _map
 
 func begin_world() -> void:
@@ -1050,7 +1050,7 @@ func _renumber() -> void:
 
 func _old_world() -> void:
 	## Lets go of monsters and unsettled business that belong to a world we are leaving.
-	Waves.I.let_go(); Enemies.I.clear(); Combat.I.clear(); poi.refund_all(); poi.arcs = {}; drops.keep()
+	Waves.I.let_go(); Enemies.I.clear(); Combat.I.clear(); poi.refund_all(); poi.arcs = {}; poi.relight(); drops.keep()
 	if boss: boss = null; boss_changed.emit()
 
 func _peer_out(id: int) -> void:
@@ -1075,7 +1075,7 @@ func _pulse(full: bool) -> Dictionary:
 
 func _apply_state(d: Dictionary) -> void:
 	if absf(World.I.tod - d.tod) > 0.004: World.I.tod = d.tod
-	Enemies.I.apply_state(d.en); poi.arcs = d.arc; Waves.I.hear(d.get("wave", []))
+	Enemies.I.apply_state(d.en); poi.arcs = d.arc; poi.relight(); Waves.I.hear(d.get("wave", []))
 	if d.has("open"): poi.apply_open(d.open); Weather.I.apply(d.wx)
 
 func enter_room() -> void:

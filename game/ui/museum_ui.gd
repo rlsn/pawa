@@ -321,10 +321,10 @@ func _mon_facts(r: Rect2) -> void:
 	y = _head(x, y, Loc.t("Attributes"))
 	if id == "dummy": y = _row(r, y, Loc.t("Health"), Loc.t("Endless"))      # what depends on the level of the region or on how many play is not shown: it is different on every map
 	else:
-		if el: y = _row(r, y, Loc.t("Damage"), "+25%", EnemyDB.ELITE[elite].c.lightened(0.3))
+		if el: var up: Array = EnemyDB.TIER.slice(1); y = _row(r, y, Loc.t("Health, by tier"), " / ".join(up.map(func(q): return "×%.1f" % q.hp)), EnemyDB.ELITE[elite].c.lightened(0.3)); y = _row(r, y, Loc.t("Damage, by tier"), " / ".join(up.map(func(q): return "+%d%%" % roundi((q.dmg - 1.0) * 100.0))), EnemyDB.ELITE[elite].c.lightened(0.3))
 		y = _row(r, y, Loc.t("Speed"), Loc.t("Does not move") if d.sp <= 0.0 else Loc.f("{0} m/s", ["%.1f" % d.sp]))
 		y = _row(r, y, Loc.t("Attacks from"), Loc.f("{0} m away", [str(d.rng[1])])); y = _row(r, y, Loc.t("Warning before a hit"), "%.2f s" % d.wind)
-		var c := [0.75, 1.25].map(func(m): return maxf(d.gold * EnemyDB.heft("gold", id, Geo.LEVEL[d.b[0]] * 0.85 + 0.2, Vector3.ZERO, true) * Loot.COIN * (3.0 if el else 1.0) * m, Loot.LEAST)); c = [int(c[0]), ceili(c[1])]; y = _row(r, y, Loc.t("Coins"), Kit.num(c[0]) if c[0] == c[1] else "%s–%s" % c.map(func(n): return Kit.num(n)), Kit.SUN)
+		var c := [0.75, 1.25].map(func(m): return maxf(d.gold * EnemyDB.heft("gold", id, Geo.LEVEL[d.b[0]] * 0.85 + 0.2, Vector3.ZERO, true) * Loot.COIN * (EnemyDB.TIER[1 if m < 1.0 else 3].gold if el else 1.0) * m, Loot.LEAST)); c = [int(c[0]), ceili(c[1])]; y = _row(r, y, Loc.t("Coins"), Kit.num(c[0]) if c[0] == c[1] else "%s–%s" % c.map(func(n): return Kit.num(n)), Kit.SUN)
 		y = _row(r, y, Loc.t("Seen in"), "")
 		y -= 25; var bx := r.end.x
 		for b in d.b.slice(0, 3): var w := minf(Kit.width(Loc.t(Geo.BIOME_NAME[b]), 14, "bold") + 16, r.size.x * 0.34); bx -= w; Kit.box(self, Rect2(bx, y, w, 22), Color(Geo.BIOME_COLOR[b], 0.24), Color(0, 0, 0, 0), 0, 7); Kit.text(self, Vector2(bx + w * 0.5, y + 16), Loc.t(Geo.BIOME_NAME[b]), 14, Geo.BIOME_COLOR[b].lightened(0.4), "bold", 1, w - 12); bx -= 5
@@ -345,7 +345,7 @@ func _boss_facts(r: Rect2, id: String) -> void:
 	Kit.text(self, Vector2(x, y + 14), Loc.t("Always dropped when it dies."), 15, Kit.MINT, "bold", 0, r.size.x); y += 32
 	y = _head(x, y, Loc.t("Favourite shots")); var shots := []; for s in d.shots: if not s in shots: shots.append(s)
 	for k in shots.size(): _tile(shots[k], Rect2(x + k * 50, y, 42, 42), "s%d" % k)
-	y += 54; y = _head(x, y, Loc.t("How it fights")); Kit.wrap(self, Vector2(x, y + 14), Loc.t("Every summon rolls three powers: one built around the signature, two from its favourite shots. The higher the level of its region, the more goes into them. At half health it changes its ways."), r.size.x, 15)
+	y += 54; y = _head(x, y, Loc.t("How it fights")); Kit.wrap(self, Vector2(x, y + 14), Loc.t("Every summon rolls three powers: one built around the signature, two from its favourite shots. The higher the level of its region, the more goes into them. It also has eight attacks of its own: three to begin with, and five others once it is angry. The deeper you are, the denser they get and the less time there is between them."), r.size.x, 15)
 
 # ------------------------------------------------------------------ modules
 func _mods() -> Array:

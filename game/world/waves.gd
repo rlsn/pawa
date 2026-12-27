@@ -132,7 +132,7 @@ func _bring(dt: float, players: int) -> void:
 	for i in mini(EnemyDB.group(rng, t), s.left):
 		var q := c + Vector3(rng.randf_range(-3, 3), 0, rng.randf_range(-3, 3)); if i > 0 and not _free(q): q = c
 		q.y = World.I.height(q.x, q.z, c.y) + (6.0 if EnemyDB.E[t].ai == "fly" else 0.0); s.left -= 1
-		Enemies.I.spawn(t, q, lv, rng.randi() % 4 if rng.randf() < Floors.elites(lv) * wx.get("elite", 1.0) * Asc.elites() else -1)
+		Enemies.I.spawn(t, q, lv, EnemyDB.some_elite(rng, lv) if rng.randf() < Floors.elites(lv) * wx.get("elite", 1.0) * Asc.elites() else -1)
 
 func _keep(e: Enemy) -> void:
 	## Nobody leaves, and nobody falls out of the world.
