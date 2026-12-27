@@ -2773,3 +2773,14 @@ func s_family() -> void:
 	for q in [["critoil", [0.0, 5.0, 0.0, 0.0]], ["critice", [0.0, 0.0, 0.6, 0.0]], ["crittox", [0.0, 0.0, 0.0, 5.0]]]: var v: float = await one.call([q[0], "sign"], q[1]); check("%s crits (%.0f)" % [q[0], v], v >= 115.0)
 	var x: float = await one.call(["critx", "critoil", "sign"], [0.0, 5.0, 0.0, 0.0]); check("Overkill makes it 4x (%.0f)" % x, x >= 230.0)
 	var m := get_parent(); m.to_title(); await wait(0.3); var u: Ui = Game.ui; u.open_museum(); await wait(2.2); for id in ["light", "critx", "dmgm"]: u.museum._go("mod", id); u.museum.filter = Mods.T.MOD; await wait(0.5); await snap()
+
+func s_cross() -> void:
+	## The crosshair with real shots: every hit throws it apart, a hail of criticals is one steady mark, and a power that is ready again says so.
+	await _perk_stage(); var h: Hud = Game.ui.hud; mob("dummy", Vector3(0, 0, -7)); await wait(0.3); face(Enemies.I.units[0].center())
+	equip(0, ["spark"], {"spread": 0.0, "delay": 0.6, "rech": 0.6, "always": "", "affix": {}}); marks = 0; var ready := 0; var was := 9.0; var t := 0.0; P.bot = {"fire0": true}
+	while t < 2.6: await get_tree().process_frame; t += get_process_delta_time(); ready += int(h.ready_t[0] < was); was = h.ready_t[0]
+	check("%d hits are marked" % marks, marks >= 2); check("ready again %d times" % ready, ready >= 1 and ready <= 5); await snap()
+	P.bot = {"x": false}; await wait(1.8); check("nothing left to wait for", h.left_was[0] == 0.0 and h.crit_a > 0.2)
+	equip(0, ["crit2", "crit2", "crit2", "spark"], {"spread": 0.0, "delay": 0.05, "rech": 0.05, "always": "", "affix": {}}); P.bot = {"fire0": true}; await wait(0.8); await snap(); P.bot = {"x": false}; await wait(0.3); Game.hitmark.emit(true); await wait(0.08); var gone := 0; var again := 0; was = h.crit_a; t = 0.0
+	while t < 1.2: Game.hitmark.emit(true); await get_tree().process_frame; t += get_process_delta_time(); gone += int(h.crit_a >= Hud.CRIT); again += int(h.crit_a < Hud.SLAM * 0.5 and was > Hud.SLAM); was = h.crit_a
+	check("the mark of a hail of criticals stays up (%d gone, %d from the start)" % [gone, again], gone == 0 and again == 0 and h.crit_n > 3); await snap()

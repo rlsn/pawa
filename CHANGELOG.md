@@ -1,12 +1,21 @@
 # Changelog
 
-## 0.12.17
+## 0.12.18
 
 **Say cheese**
 - Two seconds after a boss falls there is a team photo: everybody who was there in a row, each in a pose of their own, with the boss out cold behind you. Whoever is still down lies in front.
 - Nobody has to stand still for it. You keep your controls, and the photo slides in small above your powers and leaves by itself after 9 seconds.
 - P saves it as a picture, in your downloads. You can change the key in the settings.
 - The last 24 photos are under "Team photos" in the menu until you close the page.
+
+## 0.12.17
+
+**Hits you can feel**
+- A new crosshair: four needles around a small diamond. Every hit throws them apart and they spring back, further for heavy hits.
+- Critical hits are marked much larger. Four golden blades slam down around the crosshair and fly apart, the camera bites, and the number is bigger. Several in a row climb the scale, and in a hail of them the mark stays up instead of flickering.
+- The mark for a hit grows with how hard it was, and so does its sound. Defeating a monster has a bolder red mark.
+- While a power is not ready, a bracket fills up on the side of its mouse button: orange on the left, violet on the right. It flashes when the power is ready.
+- The blue ring around the crosshair during a dash is gone.
 
 ## 0.12.16
 
