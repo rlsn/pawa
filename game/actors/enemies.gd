@@ -179,7 +179,7 @@ func _on_die(_from: int, a: Array) -> void:
 	var e: Enemy = by_id.get(a[0])
 	if e == null: return
 	var c: Color = e.rig.glow
-	var flew := Feel.I.fell(e); if e.boss: Feel.I.toppled(e)
+	Daily.falls(e); var flew := Feel.I.fell(e); if e.boss: Feel.I.toppled(e)
 	Fx.debris(a[4], Color(e.def.rig[1]) if e.def.has("rig") else c, (9 if flew else 22) if not e.boss else 90, 9.0)
 	Fx.sparks(a[4], c, 14, 11.0); Fx.shell(a[4], e.rad * 3.0, c, 0.35)
 	if not flew: Fx.smoke(a[4], Color(0.3, 0.28, 0.33), 5, e.rad * 1.3)

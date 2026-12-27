@@ -82,7 +82,7 @@ func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> v
 	Sfx.at("roar", p, 6.0)
 	Fx.I.add_shake(0.9)
 
-func title() -> String: return Loc.t(Geo.BOSS_NAME[type]) + ("" if mate == "" else " × " + Loc.t(Geo.BOSS_NAME[mate]))
+func title() -> String: return Daily.title(Loc.t(Geo.BOSS_NAME[type])) + ("" if mate == "" else " × " + Daily.title(Loc.t(Geo.BOSS_NAME[mate])))
 
 func _model() -> void:
 	rig = Rig.new(); rig.mat = ShaderMaterial.new(); rig.mat.shader = load("res://shaders/actor.gdshader"); rig.plan = "boss"

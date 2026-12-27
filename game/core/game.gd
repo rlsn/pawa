@@ -96,7 +96,7 @@ var stats := {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "d
 var won := false
 var asc := 0                   # this world's ascension level, see Asc
 var tut := {}                  # first-steps checklist, by id
-var settings := {"sens": 1.0, "vol": 0.8, "music": 0.6, "quality": 2, "video": {}, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "explain": false, "full": true, "fps": false, "board": true, "map": [], "keys": {}}
+var settings := {"sens": 1.0, "vol": 0.8, "music": 0.6, "quality": 2, "video": {}, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "explain": false, "full": true, "fps": false, "board": true, "daily": true, "map": [], "keys": {}}
 
 var diary: Array = []          # what you chose and what became of it: [seconds played, wave, what, ...]. Only for looking back at a run (tools/diary.py). It stays in the save
 const DIARY := 1500             # pages of it
@@ -143,6 +143,7 @@ func _ready() -> void:
 		if backs.is_empty(): back_t = BACK
 		backs[f] = true)
 	Net.on("renew", func(f, a): if (f == Net.host_id or f == Net.my_id) and playing and not practice and not adrift and _next_run(a): _renew(a))
+	Net.on("daily", func(f, a): if (f == Net.host_id or f == Net.my_id) and playing and not practice and not a.is_empty(): Daily.hear(a[0]))
 	Net.on("cheat", func(_f, _a): if Net.is_host and playing and not run.get("cheat", false): var r := Board.shared(); r.cheat = true; r.ok = false; Net.cast_all("lives", [r]))
 	Net.on("take", _on_take); Net.on("taken", _on_taken)
 	Net.on("toastx", func(_f, a): toast(Loc.f(a[0], a.slice(1)), Color("ff6fc8")))      # sent as keys, read in your own language
@@ -237,7 +238,7 @@ func erase_world(id: String) -> void:
 
 func _state(saving := false) -> Dictionary:
 	## What everybody shares. Every clock is different, so times are ages. A save also has whatever lies around.
-	var d := {"room": [Net.world, asc], "wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "over": world == "", "tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": {}, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}
+	var d := {"room": [Net.world, asc], "wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "daily": Daily.now, "over": world == "", "tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": {}, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}
 	for id in poi.opened: d.opened[id] = World.I.gt - poi.opened[id]
 	if saving: d.map = _stamp(); d.items = drops.items.map(func(o): return [o.p, o.it, o.id])
 	return d
@@ -260,6 +261,7 @@ func begin_world() -> void:
 
 func _waves() -> void:
 	if practice: return
+	Daily.say()
 	if unlimited(): _say_lives()
 	if flies(): _say_fly()
 	if asc == Asc.TOP: Waves.I.start(); return
@@ -1113,6 +1115,7 @@ func _on_world(_f: int, a: Array) -> void:
 				else: ui.too_late()
 				return
 			hear_run(d.get("run"))
+		Daily.hear(d.get("daily"))
 	World.I.tod = d.tod
 	sigs = d.sigs; bosses_down = d.bosses        # play in the host's world; your own save keeps its own progress
 	World.I.apply_prop_sync(d.props)

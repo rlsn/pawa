@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.16
+
+**A silly rule every day**
+- Every day has one silly rule, the same for everybody in the world. Twelve of them take turns: big heads, half the gravity, monsters that walk upside down, that wear party hats, that say sorry before they attack, or that are all called Kevin.
+- The title says what today brings and when the next one comes. The rules never touch health or damage.
+- A world gets its rule when you open it and keeps it while you play. In a room the host's counts. You can turn it off in the settings.
+
 ## 0.12.15
 
 **Fixes**

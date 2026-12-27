@@ -25,6 +25,7 @@ const DANCES := 4
 var dance := 0                # which one, see _dance
 var dance_t := 0.0
 var helped := 0.0             # lying down: how far along somebody is with getting this one up
+var worn := ""; var stage: Node3D; var hat: MeshInstance3D      # today's silly rule, see Daily
 var rise := 0.0               # 1 .. 0 while getting to your feet
 var float_k := 0.0           # 0 on land .. 1 afloat
 var crawl := 0.0             # 0 treading water .. 1 flat on the water
