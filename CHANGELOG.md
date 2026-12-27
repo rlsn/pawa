@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.4
+
+**The lake**
+- Whoever you meet there has a new look, and takes far less out of your graphics card.
+
+**Play counts**
+- The anonymous counts now know the ascension of a run, the level a boss had, and which boss somebody lost to. That helps with balance, above all on random maps, where every region can have another level.
+- A run in which somebody used a cheat is no longer counted from then on. As before, "Play counts" in the settings turns all of it off, and the README lists what is counted.
+
 ## 0.12.3
 
 **-coin**
