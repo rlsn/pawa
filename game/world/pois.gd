@@ -433,6 +433,8 @@ func _near(p: Vector3) -> int: return Game.players().filter(func(q): return q.gl
 func wandered(eid: int) -> void:      # an arcade monster was left behind rather than beaten
 	for id in arcs: if eid in arcs[id].ids: arcs[id].fail = true
 
+func called(eid: int) -> bool: return arcs.values().any(func(w): return eid in w.ids)      # somebody started an arcade for it
+
 func _run_arcades(dt: float) -> void:
 	for id in arcs.keys():
 		var w: Dictionary = arcs[id]; var d: Dictionary = nodes[id].d

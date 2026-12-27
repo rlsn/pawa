@@ -2503,8 +2503,8 @@ func s_perks() -> void:
 	own(["sever"]); m = mob("thug", Vector3(0, 0, -7)); m2 = mob("thug", Vector3(2.4, 0, -7), 900.0); m.burn = 3.0; m.burn_dps = 1e5; m.credit = {P.pid: 5.0}; await wait(0.2); check("  also when it burns to death", m2.hp < 899.0)
 	own(["style"]); var gold := Game.gold; var pay := [0, 0]
 	for i in 2:
-		Game.drops.coins.clear(); own(["style"]); if i == 1: P.global_position = g + Vector3.UP * 9.0; await get_tree().physics_frame; await get_tree().physics_frame
-		m = mob("thug", Vector3(0, 0, -12)); Enemies.I._on_die(0, [m.eid, P.pid, 40, [], m.center(), 1]); for c in Game.drops.coins: pay[i] += c.n
+		Game.drops.coins.clear(); own(["style"]); gold = Game.gold; if i == 1: P.global_position = g + Vector3.UP * 9.0; await get_tree().physics_frame; await get_tree().physics_frame
+		m = mob("thug", Vector3(0, 0, -12)); Enemies.I._on_die(0, [m.eid, P.pid, 40, [], m.center(), 1]); pay[i] = Game.gold - gold
 	check("Style Points: %d coins, %d from the air" % pay, pay[1] == pay[0] * 3); Game.drops.coins.clear(); go(0, 330)
 
 func s_perkmove() -> void:

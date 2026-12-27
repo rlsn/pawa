@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.10
+
+**Towns are safe**
+- Monsters no longer come into a town by themselves, and they leave you alone while you are in one. Hit one first and it comes after you, town or not.
+
+**Coins**
+- Coins are yours the moment something drops them. They still fly to you, from any distance, but you no longer have to go and get them.
+- What you lose when you go down still has to be fetched, or comes back by itself after 90 seconds.
+
 ## 0.12.9
 
 **Typing in Chinese and Japanese**
