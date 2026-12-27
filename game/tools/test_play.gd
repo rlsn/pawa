@@ -58,7 +58,7 @@ func _rerolls(full: Array) -> void:
 			Game.luck = 2000 + k; Game.rerolls = 0; Game.passed = []; var a := Game.tickets(); var t := Time.get_ticks_msec(); var b := Game.reroll(a); slow = maxi(slow, Time.get_ticks_msec() - t); again += b.filter(func(q): return q in a).size()
 			if b.size() != a.size(): again += 100
 		check("a reroll deals as many tickets, and others (%d of 36 came back, %d ms at most)" % [again, slow], again == 0 if build != full else again <= 3)
-	Game.luck = 1011; Game.rerolls = 0; Game.passed = []; Game.owed = 1; Game.gold = 320; var paid := []; o.visible = false; Game._offer(); await wait(1.0)
+	Game.luck = 1011; Game.rerolls = 0; Game.passed = []; Game.owed = 1; Game.gold = 320; var paid := []; o.visible = false; o.kept = []; Game.ui.unfold(); await wait(1.0)
 	var first: Array = o.choices.duplicate(); check("the cursor does not begin on the button", not o._hit("reroll")[0].has_point(o.aside()) and range(first.size()).all(func(i): return not o._hit("p%d" % i)[0].has_point(o.aside())))
 	for i in 3: var had := Game.gold; o._press(o._hit("reroll")); o._press(o._hit("reroll")); paid.append(had - Game.gold); await wait(0.7)
 	check("50, 100, 150 coins, and a double click pays once %s" % [paid], paid == [50, 100, 150] and Game.rerolls == 3 and o.choices != first)
@@ -878,4 +878,4 @@ func s_manners() -> void:
 	check("every kind of monster leaves coins", pays); Net.on("edie", Enemies.I._on_die); calm(); Game.drops.clear()
 	Game.found = {}; Game._on_found(2, [["12", 5, "a name that is far too long"]]); check("#16 friends' finds arrive, nonsense does not %s" % [Game.found], Game.found == {"12": 1})
 	Game.tut = {"dummy": true, "build": true}; Game.ui.hud.begin(); check("#18 the first steps can be seen again", Game.tut.is_empty() and Game.ui.hud.step == 0)
-	Game.ui.offer(["luck", "crit", "cardio"]) if Game.ui.has_method("offer") else Game.ui.over.perks(["luck", "crit", "cardio"]); P.iframe = 0.0; await ticks(3); check("#15 nothing hurts you while you choose", P.iframe > 0.5); Game.ui.over.visible = false; calm()
+	Game.ui.show_perks(["luck", "crit", "cardio"]); await wait(0.2); check("#15 alone the game waits while you choose", get_tree().paused); Game.ui._done(); await wait(0.2); check("#15 and goes on after it", not get_tree().paused); calm()

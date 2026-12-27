@@ -8,7 +8,6 @@ signal banner(title: String, sub: String, col: Color)
 signal hitmark(crit: bool)
 signal killmark(big: bool)
 signal touched(el: int)        # it took on an element or was pushed, but it was not hurt
-signal perk_offer(choices: Array)
 signal victory
 signal boss_changed
 
@@ -40,7 +39,7 @@ const PERKS := {
 	"chem": ["Team Chemistry", "When your element meets a different one that a teammate put on a monster, it bursts: half of your damage again, to it and everything near it.", {}], "potluck": ["Potluck", "Whatever heals you also heals every teammate within 25 m, half as much. That goes for drinks, too.", {}],
 	"budget": ["Shared Budget", "Whenever you or a teammate kills a monster, everybody near you gets 15% of their mana back.", {}], "five": ["High Five", "Dash through a teammate, and you both deal 50% more damage for 6 seconds. Ready again 10 seconds later.", {}],
 	"aid": ["First Aid", "You pick teammates up three times as fast and from twice as far, and they get up with all of their HP.", {}], "lead": ["Team Lead", "Monsters go for you rather than your teammates. You take 25% less damage.", {"armor": 0.25}],
-	"second": ["Second Opinion", "Choose another perk now. Every boss gives you two from here on.", {}], "mystery": ["Mystery Box", "Gives you two random perks.", {}],
+	"second": ["Second Opinion", "You can choose another perk. Every boss gives you two from here on.", {}], "mystery": ["Mystery Box", "Gives you two random perks.", {}],
 }
 const META_PERKS := ["second", "mystery"]      # only about choosing perks, so they mean nothing in the practice room
 const TEAM_PERKS := ["project", "cooler", "chem", "potluck", "budget", "five", "aid", "lead"]      # and neither do these, with nobody else there
@@ -803,7 +802,7 @@ func _supplies(rng: RandomNumberGenerator, missed: int, w: int) -> void:
 	hearts += int(k * 0.4); _even(int(Floors.felled(l))); owed += ceili(minf(k, 8.0)); gold += int(minf(missed, 60) * (7.0 + 2.4 * l) * Floors.more(up + 1))
 	if up > 0:
 		for p in powers: while p.pot.get("up", 0) < up and p.pot.get("up", 0) < 1000: Mods.charge(p.pot)
-	_regrow(); recompute(); player.hp = player.max_hp; touch(); save(); offer(5.0)
+	_regrow(); recompute(); player.hp = player.max_hp; touch(); save()
 	toast(Loc.f("Your friends are at wave {0}", [w]), Color("ffd23f"), "skull", Loc.t("You got modules, coins and stronger potentials to keep up with them."))
 
 func _even(n: int) -> int:
@@ -938,7 +937,8 @@ func _boss_dead(b: Boss) -> void:
 	var fell := Loc.t(Geo.BOSS_NAME[b.type]); var b_last := b.type == Geo.DAIS.boss; later(9.0, func(): if tier() < Geo.ARENAS.size() and not Floors.endless() and not b_last: toast(Loc.f("The camp near {0} got tougher and richer. It is on your map.", [fell]), Color("ff9f5a")))      # the boss itself is gone by then
 	boss = null; boss_changed.emit()
 	if mine:
-		owed += 2 if has("second") and (not Floors.endless() or perks_left().size() > owed) else 1; offer(3.5)
+		owed += 2 if has("second") and (not Floors.endless() or perks_left().size() > owed) else 1
+		later(3.5, func(): toast(Loc.t("You can choose a perk"), Color("ffd23f"), "perk", Loc.f("It waits on the page with your powers until you want it. {0} opens that page.", [key_name("build")])); Sfx.play("pickup_rare", -3.0))
 	if Floors.endless() and b.type == "algorithm": deals.append(owed)
 	if b.type == "algorithm" and not won and not Floors.endless():
 		won = true
@@ -951,16 +951,14 @@ func _count_down() -> String:
 var deals: Array = []         # the choices that THE ALGORITHM pays in the endless waves, by how many were waiting
 
 func perks_left() -> Array: var l := PERKS.keys().filter(func(k): return not k in perks and Team.offered(k)); l.shuffle(); return l
-func offer(delay: float) -> void:
-	## Shows three tickets as long as you have a choice coming.
-	if owed > 0 and not practice: later(delay, _offer)
-func _offer() -> void:
-	if owed <= 0 or not playing or practice or ui.over.visible or not ui.over.waiting().is_empty(): return      # closing what is open asks again
-	if player.down: later(1.0, _offer); return
-	if Waves.I.fighting(): return      # when it is over you are asked again
-	dealt_at = 0; var l := tickets(); dealt_at = owed
+func choices() -> int: return 0 if practice else owed      # how many are waiting on the build page
+func deal(l: Array) -> Array:
+	## The tickets of your next choice. Nobody sees them before you ask: l are the ones you put away, which stay the same as long as they fit.
+	if l.is_empty(): dealt_at = 0
+	elif not stale(l): return l
+	l = tickets(); dealt_at = _nth(); _asked = [l, Time.get_ticks_msec()]
 	if l.is_empty(): owed = 0
-	else: _asked = [l, Time.get_ticks_msec()]; perk_offer.emit(l)
+	return l
 var _asked := [[], 0]
 var dealt_at := 0              # how many choices were waiting when these tickets were dealt. They can lie there while the next boss falls
 func _nth() -> int: return dealt_at if dealt_at in range(1, owed + 1) else owed

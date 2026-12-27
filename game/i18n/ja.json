@@ -780,7 +780,7 @@
 "Style Points": "スタイル点",
 "Monsters you kill while in the air drop three times the coins.": "空中で倒したモンスターは3倍のコインを落とす。",
 "Second Opinion": "セカンドオピニオン",
-"Choose another perk now. Every boss gives you two from here on.": "今すぐもう1つ選べる。以後、ボスごとに2つ選べる。",
+"You can choose another perk. Every boss gives you two from here on.": "もう1つ選べるようになる。以後、ボスごとに2つ選べる。",
 "Mystery Box": "ミステリーボックス",
 "Gives you two random perks.": "ランダムな特技を2つもらえる。",
 "STATIC": "設置",
@@ -1646,7 +1646,6 @@
 "No open ground nearby. You are back at {0}": "近くに開けた場所がないので{0}に戻った",
 "First steps again": "最初の手順をもう一度",
 "Scrapped {0} for {1} coins": "{0}を分解して{1}コインを得た",
-"Yours for good. Nothing can hurt you until you choose or put it off.": "ずっと有効。選ぶか後回しにするまでダメージを受けない。",
 "{0} s ago": "{0}秒前",
 "How casting works": "ルール図解",
 "Back to the numbers": "数字に戻る",
@@ -2256,5 +2255,7 @@
 "There is nothing else to offer you": "ほかに出せるものがない",
 "For the bosses your friends have beaten already.": "仲間がすでに倒したボスの分です。",
 "Yours for good. Careful, you can be hurt while you choose.": "ずっと有効。選んでいる間もダメージを受けるので注意。",
-"Decide later": "後で選ぶ"
+"Decide later": "後で選ぶ",
+"You can choose a perk": "特技を1つ選べます",
+"It waits on the page with your powers until you want it. {0} opens that page.": "好きなときに能力の画面で選べます。{0}で開きます。"
 }

@@ -27,7 +27,7 @@ func _ready() -> void:
 	if OS.has_feature("web") and bool(JavaScriptBridge.eval("!!window.pawaBoot", true)): loading.visible = false      # the page shows its own bar until loaded()
 	pointer = Control.new(); pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE; pointer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); pointer.draw.connect(_draw_pointer); add_child(pointer)
 	get_window().size_changed.connect(rescale); rescale()
-	Game.perk_offer.connect(show_perks); Game.victory.connect(show_victory)
+	Game.victory.connect(show_victory)
 	Net.lost.connect(func(r):
 		if r.begins_with("Room does not exist"): _spend_invite()
 		if Game.playing: Game.toast(Loc.t(r) + "  " + Loc.t("The world continues solo."), Kit.RED, "", Loc.f("Trying to get back into room {0}", [Net.last.room]) if Net.retrying() else "")
@@ -273,24 +273,25 @@ func _process(dt: float) -> void:
 		else: open_pause()
 
 # ------------------------------------------------------------------ overlays
-func _done() -> void: over.visible = false; close_all(); Game.offer(0.4)
+func _done() -> void: over.visible = false; back()
+
+var _from := ""                # where the tickets were opened: "build", "calm" when that came from the pause menu, or in the middle of the game
+func back() -> bool:
+	## From the tickets to where they were opened. True if that is the build page: the cursor is on the button again when there is more to choose.
+	var page := _from != "" and not Game.player.down; var calm := _from == "calm"; _from = ""
+	if not page: close_all(); return false
+	open_build(calm); if Game.choices() > 0: _hold(build.choose_box().get_center())
+	return true
 
 func show_perks(ch: Array) -> void:
-	## Alone the game waits, so they open at once. In a room it goes on: they come folded away, and you open them when it suits you.
-	if not Game.playing or over.visible and over.kind == "fallen": return
-	if Net.online: over.keep(ch); Sfx.play("pickup_rare", -3.0)
-	else: _open_perks(ch, true)
-
-func _open_perks(ch: Array, safely: bool) -> void:
-	close_all(false); Game.ui_open = true; over.perks(ch, safely); _hold(over.aside())
-	if safely: Game.player.iframe = 1.0
+	_from = "" if not build.visible else ("calm" if build.calm else "build")
+	close_all(false); Game.ui_open = true; over.perks(ch); _hold(over.aside())
 
 func unfold() -> bool:
-	## Opens the tickets that were folded away. What you built in the meantime can have made one of them useless: then they are dealt again.
-	var l := over.waiting(); if l.is_empty() or over.visible or Game.player.down or (Game.ui_open and not build.visible and not map.visible): return false
-	if Game.stale(l): l = Game.tickets()
-	if l.is_empty(): over.kept = []; return false
-	_open_perks(l, over.safe); return true
+	## Opens the tickets of your next choice, from the button on the build page or with the key. They never open by themselves.
+	if Game.choices() <= 0 or over.visible or Game.player.down or (Game.ui_open and not build.visible and not map.visible): return false
+	var l := Game.deal(over.waiting()); if l.is_empty(): over.kept = []; return false
+	show_perks(l); return true
 
 func show_lift() -> void:
 	if not Game.lift_open() or over.visible: return

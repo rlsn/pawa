@@ -238,10 +238,9 @@ func _arrive(from: int) -> void:
 	if from == 0: p.hp = p.max_hp      # until now nobody knew which rules are on
 	if Net.is_host: Board.I.ask()
 	if from == 0 and Game.run.get("ok", false) and (not Net.is_host or Floors.wave == int(Game.run.from)): Game.toast(Loc.t("You have one life"), Color("ff5a5f"), "heart", Loc.t("When everybody is down, the run is over and goes on the public Pawaboard, with your name and build.") if Game.settings.board else Loc.t("When everybody is down, the run is over."))
-	Game.save(); Game.offer(2.5)
+	Game.save()
 
 func _cleared() -> void:
-	Game.offer(1.0)
 	var p := Game.player; if p.down: p._get_up(0.5)
 	if s.boss == "": Game.ui.hud.wave_out()
 

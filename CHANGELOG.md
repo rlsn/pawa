@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.13
+
+**Choose your perks when you like**
+- What a boss offers no longer opens by itself. The choice waits on the page with your powers, behind a button in the upper left, for as long as you want.
+- Beat more bosses before you choose and the button counts them: ×2, ×3 and so on. Each click opens the tickets of one choice, and afterwards you are back on the page.
+- The tickets are dealt when you open them, so they fit the powers you have then. T still opens them from anywhere, and tickets you put away stay the same.
+- In a room you can be hurt while you choose, from the first look on. You pick the moment yourself now, so find a quiet one.
+
 ## 0.12.12
 
 **Head over heels**

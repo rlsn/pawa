@@ -128,7 +128,7 @@ func _still(S: Vector2, p: Player) -> void:
 	if not ban.is_empty() and not p.down: _banner(S)
 	_prompt(S, p); if not p.down: _tickets(S)
 	if p.down: _down(S, p)
-	elif move_t < 6.0 and Game.stats.time < 600.0 and Game.ui.over.waiting().is_empty():
+	elif move_t < 6.0 and Game.stats.time < 600.0 and Game.choices() == 0:
 		Kit.keys(self, Vector2(S.x - 40, S.y - 190), [[Game.key_name("fwd"), Game.key_name("left"), Game.key_name("back"), Game.key_name("right"), Loc.t("Move")], [Game.key_name("jump"), Loc.t("Jump, twice")], [Game.key_name("dash"), Loc.t("Dash, hold to sprint")]], smoothstep(6.0, 4.5, move_t), 2)
 	_toasts(S, top)
 
@@ -584,13 +584,11 @@ func _prompt(S: Vector2, p: Player) -> void:
 	if Game.poi.hold > 0.0: Kit.box(self, Rect2(o + Vector2(0, h - 5), Vector2(w * Game.poi.hold / Team.aid_t(p), 5)), Kit.MINT, Color(0, 0, 0, 0), 0, 2)
 
 func _tickets(S: Vector2) -> void:
-	## A boss owes you a choice, and it waits until you press the key.
-	var l: Array = Game.ui.over.waiting(); if l.is_empty(): return
-	var r := Rect2(S.x - 360, S.y - 232, 320, 58); var beat := 0.5 + 0.5 * sin(Fx.I.now * 4.0); var x := r.end.x - 12.0 - l.size() * 36.0
-	Kit.box(self, r, Kit.PLATE, Kit.q(Color(Kit.SUN, 0.45 + 0.55 * beat)), 3, 12); var kn := Game.key_name("perk"); Kit.key(self, r.position + Vector2(14, 30), kn, 1.0, 15)
-	var tx := r.position.x + 24.0 + maxf(Kit.width(kn, 15, "num") + 16.0, 28.0); var t := (Loc.t("Choose a perk") if l.all(func(k): return Game.PERKS.has(k)) else Loc.t("Choose one")) + (" ×%d" % Game.owed if Game.owed > 1 else "")
-	Kit.text(self, Vector2(tx, r.position.y + 36), t, 18, Kit.SUN, "bold", 0, x - tx - 6.0)
-	for k in l: Kit.box(self, Rect2(x, r.position.y + 13, 32, 32), Color("241a52"), Color(0, 0, 0, 0), 0, 8); draw_texture_rect(Icons.tex(OverUi.icon(k)), Rect2(x + 4, r.position.y + 17, 24, 24), false); x += 36.0
+	## Choices are waiting on the build page. It says so quietly, because they can wait for the whole run.
+	var n := Game.choices(); if n <= 0: return
+	var t := Loc.t("Choose a perk") + (" ×%d" % n if n > 1 else ""); var kn := Game.key_name("build"); var kw := maxf(Kit.width(kn, 15, "num") + 16.0, 28.0); var w := minf(Kit.width(t, 17, "bold"), 240.0) + kw + 68.0
+	var r := Rect2(S.x - 40.0 - w, S.y - 218.0, w, 44); Kit.box(self, r, Kit.PLATE, Color(Kit.SUN, 0.5), 2, 12); Kit.key(self, r.position + Vector2(12, 23), kn, 1.0, 15)
+	draw_texture_rect(Icons.tex("perk"), Rect2(r.position + Vector2(kw + 20.0, 11), Vector2(22, 22)), false); Kit.text(self, r.position + Vector2(kw + 50.0, 28), t, 17, Kit.SUN, "bold", 0, 240.0)
 
 func _toasts(S: Vector2, top := 130.0) -> void:
 	var y: float = S.y - 186.0 - Game.ui.chat.lift

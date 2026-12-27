@@ -1903,7 +1903,7 @@ func s_ui() -> void:
 	Game.perks = ["bogo", "luck"]; Game.bosses_down = {"oldgrowth": true}; Game.stations = {}; for id in Game.poi.nodes: if Game.poi.nodes[id].d.t == "station" and randf() < 0.6: Game.stations[Game.poi.nodes[id].d.n] = true
 	Game.ui.open_map(true); Game.ui.map.hover = "babszero"; Game.ui.map.kb = true; await wait(0.5); await snap(); Game.ui.open_pause(); Game.ui.menu._side("settings"); await wait(0.5); await snap()
 	Game.ui.close_all(); Game.banner.emit(Loc.t("MELTDOWN"), Loc.t("Reactor 4 has feelings now"), Color("8dff3a")); await wait(1.2); await snap()
-	Game.perk_offer.emit(["insure", "crit", "dash"]); await wait(1.2); await snap(); Game.ui._done(); P.down = true; P.dead_t = 3.2; await wait(0.2); await snap(); P.down = false
+	Game.ui.show_perks(["insure", "crit", "dash"]); await wait(1.2); await snap(); Game.ui._done(); P.down = true; P.dead_t = 3.2; await wait(0.2); await snap(); P.down = false
 	Game.ui.show_victory(); await wait(2.6); await snap(); Game.ui._done(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func s_site() -> void:
@@ -2535,7 +2535,7 @@ func s_perkhit() -> void:
 	own(["letter"]); mob("dummy", Vector3(4, 0, -6)); marks = 0; P.fx.letter_cd = 0.0; P.shaken = 0.0; P.hurt(10.0, 0, Vector3.ZERO, null); check("Strongly Worded Letter: %d bolts" % ours().size(), ours().size() == 8); await wait(0.15); await snap(); await wait(1.2); check("  %d hit" % marks, marks >= 4)
 	own(["copay"]); Game.gold = 100; P.hurt(30.0, 0, Vector3.ZERO, null); check("Copay: lost %d HP and %d coins" % [100 - P.hp, 100 - Game.gold], absf(P.hp - 85.0) < 0.1 and Game.gold == 70); Game.gold = 4; P.hp = 100.0; P.iframe = 0.0; P.grace = 0.0; P.shaken = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); check("  short of coins: %d HP" % (100 - P.hp), absf(P.hp - 72.0) < 0.1 and Game.gold == 0)
 	# choosing
-	own([]); var offers := []; Game.perk_offer.connect(func(c): offers.append(c)); Game.owed = 1; Game._offer(); await wait(0.9); await snap(); Game.ui.over.choices = ["mystery", "second", "rubber"]; await wait(0.6); await snap(); Game.ui.over._choose(1); await wait(1.6); check("Second Opinion offers again", Game.perks == ["second"] and offers.size() == 2 and Game.ui.over.visible)
+	own([]); Game.owed = 1; Game.ui.unfold(); await wait(0.9); await snap(); Game.ui.over.choices = ["mystery", "second", "rubber"]; await wait(0.6); await snap(); Game.ui.over._choose(1); await wait(1.6); check("Second Opinion gives another choice, for whenever you like", Game.perks == ["second"] and Game.owed == 1 and not Game.ui.over.visible); Game.ui.unfold(); await wait(0.6)
 	Game.ui.over.choices = ["mystery", "ads", "rubber"]; await wait(0.3); Game.ui.over._choose(0); check("Mystery Box: %s" % str(Game.perks), Game.perks.size() == 4 and Game.owed == 0); await wait(1.2); await snap(); check("  and then you are back in the game", not Game.ui.over.visible and not Game.ui_open)
 	own(Game.PERKS.keys()); Game.ui.open_map(false); await wait(0.6); var mp: MapUi = Game.ui.map; mp.kb = true; mp.hover = "pklanding"; await wait(0.2); await snap(); Game.ui.close_all(); P.bot = {"fire0": true}; mob("dummy", Vector3(0, 0, -12)); await wait(1.0); await snap(); own([]); Game.reset_profile(); Game.save()
 
@@ -2625,21 +2625,30 @@ func s_team() -> void:
 	Game.ui.open_museum(); await wait(0.5); Game.ui.museum._go("perk", "five"); await wait(0.5); await snap(); Game.ui.close_all(); Game.puppets.erase(99); Game.peer_perks.erase(99); q.queue_free()
 
 func s_fold() -> void:
-	## What a boss offers can wait: folded away it is a card on the HUD, and only the first look at it is a safe one.
-	var o: OverUi = Game.ui.over; var tap := func(k: int): for on in [true, false]: var e := InputEventKey.new(); e.physical_keycode = k as Key; e.pressed = on; Input.parse_input_event(e)
+	## What bosses leave you to choose waits on one button of the build page, for as long as you like. Nothing opens by itself.
+	var o: OverUi = Game.ui.over; var b: BuildUi = Game.ui.build; var tap := func(k: int): for on in [true, false]: var e := InputEventKey.new(); e.physical_keycode = k as Key; e.pressed = on; Input.parse_input_event(e)
 	var burnt := func() -> bool: P.hp = 80.0; P.iframe = 0.0; P.hurt(5.0, Mods.FIRE, Vector3.ZERO, null, true, "burn"); return P.hp < 80.0
-	var key: int = Game.KEYS.perk[0]; go(0, 330); Enemies.I.clear(); Enemies.I.paused = true; P.max_hp = 100.0; Game.perks = []; Game.owed = 1; Game.gold = 500; Game._offer(); await wait(1.4)
-	check("alone the tickets open at once", o.visible and Game.ui_open); await snap(); var l: Array = o.choices.duplicate()
-	tap.call(key); await wait(0.4); check("folded away, and you play on", not o.visible and not Game.ui_open and o.waiting() == l and Game.owed == 1); await snap()
-	Game._offer(); await wait(0.2); check("they do not come back by themselves", not o.visible)
-	tap.call(key); await wait(0.6); check("the key opens the same ones", o.visible and o.choices == l); tap.call(KEY_ESCAPE); await wait(0.3); check("Esc folds them, too", not o.visible and not Game.ui_open and o.waiting() == l)
+	var button := func() -> Array: return b.areas.filter(func(a): return a[1] == "choose")
+	var click := func():
+		b.mouse = button.call()[0][0].get_center(); b._down(b._at(b.mouse)); b._up(b._at(b.mouse))
+	var key: int = Game.KEYS.perk[0]; go(0, 330); Enemies.I.clear(); Enemies.I.paused = true; P.max_hp = 100.0; Game.perks = []; Game.owed = 0; Game.gold = 500; Game.my_bosses = {}; Game.bosses_down = {}
+	Game.ui.open_build(); await wait(0.5); check("no button without a choice", button.call().is_empty() and not Game.ui.unfold()); Game.ui.close_all()
+	P.god = true; var at := P.global_position; for id in ["hermit", "oldgrowth"]: Enemies.I.kill(Enemies.I.spawn("boss:" + id, at + Vector3(0, 0, -30), 0.0), Net.my_id); await wait(0.3)
+	await wait(4.5); check("two bosses, two choices, and nothing opens by itself", Game.owed == 2 and not o.visible and not Game.ui_open); await snap(); P.god = false
+	Game.ui.open_build(); await wait(0.6); check("both on one button", button.call().size() == 1 and Game.choices() == 2); await snap()
+	click.call(); await wait(0.9); check("which opens the tickets of one", o.visible and not b.visible and o.choices.size() >= 3); await snap(); var l: Array = o.choices.duplicate()
+	tap.call(KEY_ESCAPE); await wait(0.5); check("Esc puts them back, on the build page", not o.visible and b.visible and Game.ui_open and o.waiting() == l and Game.owed == 2)
+	click.call(); await wait(0.7); check("the same ones again", o.visible and o.choices == l); o.choices[0] = "vits"; o._choose(0); await wait(1.2)
+	check("one chosen: back on the build page, with one left", Game.perks == ["vits"] and Game.owed == 1 and not o.visible and b.visible and button.call().size() == 1); await snap()
+	Game._unpack(Game._pack()); check("a reload keeps what is waiting", Game.owed == 1); Game.ui.close_all(); await wait(0.3)
+	Game.ui.open_build(true); await wait(0.4); click.call(); await wait(0.6); o._fold(); await wait(0.3); check("from the pause menu time stays stopped", b.visible and b.calm and get_tree().paused); Game.ui.close_all(); await wait(0.3)
+	# without the page
+	l = o.waiting(); tap.call(key); await wait(0.6); check("the key opens them from anywhere", o.visible and o.choices == l); tap.call(key); await wait(0.3); check("and puts them away again", not o.visible and not Game.ui_open and o.waiting() == l)
 	# as in a room, where nothing waits for you
-	Net.online = true; o.kept = []; Game._offer(); await wait(0.3); check("in a room they come folded away", not o.visible and not Game.ui_open and not o.waiting().is_empty()); check("and do not protect you like that", burnt.call())
-	Game.ui.unfold(); await wait(0.6); check("nothing hurts you at the first look, not even fire", o.shields() and not burnt.call()); await snap(); o._press(o._hit("fold")); await wait(0.3)
-	Game.ui.unfold(); await wait(0.6); check("after that they are no shield", o.visible and burnt.call() and P.can_be_hit()); await snap()
-	P.down = true; await wait(0.3); check("going down folds them", not o.visible and not Game.ui.unfold() and not o.waiting().is_empty()); P.down = false; P.hp = 100.0; Net.online = false
+	Net.online = true; Game.ui.unfold(); await wait(0.6); check("in a room they are no shield", o.visible and burnt.call() and P.can_be_hit()); await snap()
+	P.down = true; await wait(0.3); check("going down puts them away", not o.visible and not b.visible and not Game.ui.unfold() and not o.waiting().is_empty()); P.down = false; P.hp = 100.0; Net.online = false
 	# another boss falls in the meantime, and it was THE ALGORITHM
-	Game.owed = 2; Game.deals = [2]; Game.ui.unfold(); await wait(0.6); o._choose(0); check("the choice after it keeps its own tickets", Game.owed == 1 and Game.deals == [1]); await wait(1.4); check("and is next", o.visible); o._fold()
+	Game.owed = 2; Game.deals = [2]; Game.ui.unfold(); await wait(0.6); o._choose(0); check("the choice after it keeps its own tickets", Game.owed == 1 and Game.deals == [1]); await wait(1.2); check("and waits its turn", not o.visible and not Game.ui_open)
 	var id: String = "merge:fire:dmg"; o.keep([id, "core:0:slot"]); check("what still fits stays", not Game.stale(o.waiting())); Game.perks = ["vits"]; o.keep(["vits", "crit"]); Game.ui.unfold(); await wait(0.3); check("what you have by now is dealt again", o.visible and not "vits" in o.choices)
 	await wait(0.6); o._choose(0); await wait(1.0); check("chosen, and nothing is left over", Game.owed == 0 and o.waiting().is_empty() and not o.visible and not Game.ui_open)
 
