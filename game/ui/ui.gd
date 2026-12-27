@@ -11,6 +11,7 @@ var on_color := func(): pass
 var had_lock := false             # pointer lock has worked at least once
 var soft := false                 # lock unavailable (some embeds): look with the bare cursor
 var _names := {}                  # name fonts asked for
+var _want := ""                   # what is waiting for them
 var pointer: Control              # our own cursor, for panels opened while the mouse stays captured
 var at := Vector2.ZERO            # where it is
 var tries := 0
@@ -53,21 +54,31 @@ func rescale() -> void:
 
 func set_lang(l: String) -> void:
 	Game.settings.lang = l; Loc.set_lang(l); menu.relang(); Game.lang_changed.emit(); Game.save()
-	_tell_page()
+	_tell_page(); _expect_names()
 
 func _tell_page() -> void:
 	if OS.has_feature("web"): JavaScriptBridge.eval("window.pawaLang&&pawaLang('%s')" % Loc.lang, true)
 
 func want_names(s: String) -> void:
-	## Player names can use any character, so a wider font is fetched the first time a letter is missing.
-	if OS.has_feature("web"): for n in Kit.lacks(s): _fetch_names(n)
+	## Names and chat can use any character, so a wider font is fetched the first time a letter is missing.
+	if not OS.has_feature("web"): return
+	var l := Kit.lacks(s); if l.is_empty(): return
+	_want = (_want + s).right(600); for n in l: _fetch_names(n)
+
+func _expect_names() -> void:
+	## Whoever reads Chinese or Japanese will write it too, and the game's own texts have only a part of the everyday characters.
+	if _open and OS.has_feature("web") and Loc.lang in ["zh", "ja"]: _fetch_names("names.woff2")
+
+func _notification(what: int) -> void:
+	if what != NOTIFICATION_OS_IME_UPDATE or not OS.has_feature("web") or DisplayServer.ime_get_text() == "": return
+	_fetch_names.call_deferred("names.woff2"); want_names.call_deferred(DisplayServer.ime_get_text())      # still being composed, but on screen already. Deferred, because nothing can be added to the tree during a notification
 
 func _fetch_names(n: String) -> void:
 	if _names.has(n): return
-	_names[n] = true; var h := HTTPRequest.new(); add_child(h)
+	_names[n] = true; var h := HTTPRequest.new(); h.download_chunk_size = 1 << 20; add_child(h)      # it reads one chunk a frame, and the usual 64 KB would take seconds on a slow computer
 	h.request_completed.connect(func(res, code, _hd, body):
 		h.queue_free()
-		if res == HTTPRequest.RESULT_SUCCESS and code == 200: var f := FontFile.new(); f.data = body; Loc.names[n] = f; Kit.reset_fonts(); menu.relang()
+		if res == HTTPRequest.RESULT_SUCCESS and code == 200: var f := FontFile.new(); f.data = body; Kit.add_font(n, f); var w := _want; _want = ""; want_names(w)      # another font may have the rest
 		else: _names.erase(n))
 	h.request(str(JavaScriptBridge.eval("new URL('%s',location.href).href" % n, true)))
 
@@ -84,7 +95,7 @@ func loaded() -> void:
 	## The page lets go once the title has really been drawn, so the slow first picture stays behind its bar.
 	for i in 3: await get_tree().process_frame
 	if OS.has_feature("web"): JavaScriptBridge.eval("window.pawaReady&&pawaReady()", true)
-	_open = true
+	_open = true; _expect_names()
 
 func wait_for(on: bool) -> void:
 	## The loading screen, for a map that has to be made first.

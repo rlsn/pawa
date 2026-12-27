@@ -1,11 +1,26 @@
 # Changelog
 
-## 0.12.9
+## 0.12.11
 
 **What a boss offers can wait**
 - The tickets after a boss can be put away: press T, Esc or the button next to the reroll. They become a small card above your powers, and T opens them again whenever it suits you. You can choose another key in the settings.
 - In a room they no longer cover your screen by themselves, because the game goes on around you. They arrive as that card. Alone they open at once as before, and the game waits.
 - Fire, poison, cold and lava could still kill you while you were choosing. Now nothing can, until you choose or put the tickets away for the first time. After that you can be hurt while they are open, and the screen says so.
+
+## 0.12.10
+
+**Towns are safe**
+- Monsters no longer come into a town by themselves, and they leave you alone while you are in one. Hit one first and it comes after you, town or not.
+
+**Coins**
+- Coins are yours the moment something drops them. They still fly to you, from any distance, but you no longer have to go and get them.
+- What you lose when you go down still has to be fetched, or comes back by itself after 90 seconds.
+
+## 0.12.9
+
+**Typing in Chinese and Japanese**
+- Everyday characters no longer turn into little boxes while you type a name, chat or search. The font for them now arrives before you need it, and a field you are already typing in uses it at once.
+- Rare characters, Cantonese, more traditional characters and emoji are drawn as well.
 
 ## 0.12.8
 

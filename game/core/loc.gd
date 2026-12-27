@@ -5,7 +5,7 @@ const LANGS := [["en", "English"], ["zh", "简体中文"], ["ja", "日本語"]]
 static var lang := "en"
 static var dict := {}
 static var missing := {}
-static var names := {}              # file -> Font: wide coverage, fetched only when a player's name needs it
+static var names := {}              # file -> Font: wide coverage, fetched only when somebody writes something that needs it
 
 static func t(s: String) -> String:
 	if lang == "en" or s == "": return s
@@ -31,4 +31,10 @@ static func set_lang(l: String) -> void:
 	dict = {} if lang == "en" else JSON.parse_string(FileAccess.get_file_as_string("res://i18n/%s.json" % lang))
 	Kit.reset_fonts()
 
-static func names_file(c: int) -> String: return "names_kr.woff2" if (c >= 0x1100 and c < 0x1200) or (c >= 0x3130 and c < 0x3190) or (c >= 0xAC00 and c < 0xD7B0) else "names.woff2"
+static func names_files(c: int) -> Array:
+	## Where this letter may be, the likeliest first. See tools/make_fonts.py for what is in them.
+	if (c >= 0x1100 and c < 0x1200) or (c >= 0x3130 and c < 0x3190) or (c >= 0xAC00 and c < 0xD7B0): return ["names_kr.woff2"]
+	if c >= 0x1F000 and c < 0x20000: return ["names_emoji.woff2"]
+	if c >= 0x20000: return ["names_rare.woff2"]
+	if c >= 0x2000 and c < 0x2C00: return ["names.woff2", "names_emoji.woff2", "names_rare.woff2"]      # symbols
+	return ["names.woff2", "names_rare.woff2"] if c >= 0x2E80 else ["names.woff2"]
