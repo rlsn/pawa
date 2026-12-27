@@ -58,6 +58,11 @@
 - Everybody in the room sees the same prizes, and nobody gets the same one as somebody else. Winners dance. Whoever did nothing remarkable is told so.
 - One click or Enter takes you on to the results.
 
+**A silly rule every day**
+- Every day has one silly rule, the same for everybody in the world. Twelve of them take turns: big heads, half the gravity, monsters that walk upside down, that wear party hats, that say sorry before they attack, or that are all called Kevin.
+- The title says what today brings and when the next one comes. The rules never touch health or damage.
+- A world gets its rule when you open it and keeps it while you play. In a room the host's counts. You can turn it off in the settings.
+
 ## 0.12.18
 
 - The crosshair opens after a cast by the spread and the recoil of what you cast. A laser barely moves it, Buckshot or Fifth Coffee throw it wide.

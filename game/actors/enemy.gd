@@ -59,7 +59,7 @@ var lead_skill := 0.7            # 1 = perfect prediction, rolled per attack so 
 var shot_speed := 30.0
 var sep_t := 0
 var fx_key := -1
-var spring_contrast := false
+var spring_contrast := false; var worn := ""
 # Repaint the primary fabric, fur or enamel only. Keep the rig's original trim.
 const SPRING_COATS := {
 	"roomba": Color("d7392e"), "drone": Color("ed7c29"),
@@ -148,7 +148,7 @@ func _hitbox(r: float, hh: float) -> void:
 	body.add_child(cs); add_child(body)
 
 func center() -> Vector3: return global_position + Vector3.UP * half
-func title() -> String: return Loc.f("{0} {1}", [Loc.t(EnemyDB.ELITE[elite].n), Loc.t(def.n)]) if elite >= 0 else Loc.t(def.n)
+func title() -> String: var n := Daily.title(Loc.t(def.n)); return Loc.f("{0} {1}", [Loc.t(EnemyDB.ELITE[elite].n), n]) if elite >= 0 else n
 func armor_at(p: Vector3) -> float:
 	## Asked on the shooter's own machine, so it only uses what everybody can see.
 	if winding or frozen: return 1.0
@@ -209,7 +209,7 @@ func visuals(dt: float) -> void:
 	rig.rotation.y = yaw
 	if Net.is_host and target != null: rig.position = smooth.at(position) - position
 	if frozen: fx_key = -1; rig.fx(maxf(flash, 0.0), Color(0.5, 0.9, 1.0, 0.8), Color(0.6, 0.85, 1.1)); Feel.bend(self, dt); return
-	rig.animate(dt if held <= 0.0 else 0.0, spd, grounded or flying, vel.y, 0.0, 0.0)
+	Daily.wear(rig); rig.animate(dt if held <= 0.0 else 0.0, spd, grounded or flying, vel.y, 0.0, 0.0)
 	if winding: rig.atk = maxf(rig.atk, 0.55)
 	var a := aura
 	if winding: a = Color(rig.glow, 1.0 if fmod(Fx.I.now, 0.12) < 0.06 else 0.4)
@@ -218,7 +218,8 @@ func visuals(dt: float) -> void:
 	elif st & Mods.TOX: a = Color(0.5, 0.95, 0.2, 0.6)
 	elif st & Mods.WET: a = Color(0.2, 0.5, 1.0, 0.5)
 	var key := int(flash * 8.0) | (int(a.a * 15.0) << 4) | (int(a.r * 7.0) << 8) | (st << 12)
-	if key != fx_key: fx_key = key; rig.fx(flash, a, Color(0.45, 0.4, 0.35) if st & Mods.OIL else Color.WHITE)
+	if key != fx_key or worn != Daily.now: fx_key = key; worn = Daily.now; rig.fx(flash, a, Color(0.45, 0.4, 0.35) if st & Mods.OIL else Color.WHITE)
+	if Daily.now != "" and not is_dummy(): Daily.pose(rig, dt if held <= 0.0 else 0.0, half, spd > 0.6, winding, eid)
 	if far <= Feel.FAR: Feel.bend(self, dt)
 	if st & Mods.FIRE and randf() < 0.3: Fx.p(center() + Fx.rv() * rad * 0.7, Vector3(0, 2.5, 0), Color("ff9a3d"), 0.45, 0.3, 0.02, -2.0)
 	if st & Mods.TOX and randf() < 0.12: Fx.p(center() + Fx.rv() * rad * 0.7, Vector3(0, 1.4, 0), Color("a6ff4d"), 0.6, 0.12, 0.2, 0.0, 0.0, 0.3, 0.0, 2.0)
@@ -231,8 +232,7 @@ func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 	var was := hp; hp = _left(hp - dmg); woken = true; provoked = provoked or from > 0; _count(was, from)
 	credit[from] = credit.get(from, 0.0) + dmg
 	var heavy := 0.12 if boss else (0.45 if def.get("ai", "") == "tank" or elite >= 0 else 1.0)
-	kbv += kb * heavy
-	if kbv.length() > 30.0: kbv = kbv.normalized() * 30.0
+	kbv = (kbv + kb * heavy * Daily.push()).limit_length(30.0 * minf(Daily.push(), 2.0))
 	if el & Mods.WET: wet = 6.0; burn = 0.0; oil = 0.0
 	if el & Mods.OIL: oil = 7.0
 	if el & Mods.FIRE:
@@ -481,7 +481,7 @@ func _lob(tree: Array) -> Vector3:
 	## Ballistic launch direction for gravity-bound shots, from the very numbers Combat will fly them with.
 	var d := Mods.at(tree[1][0][0]); var m := Power.mods_of(tree, tree[1][0])
 	var to: Vector3 = target.center() - muzzle(); var x := Vector2(to.x, to.z).length()
-	var v: float = maxf(d.s * m.get("smul", 1.0) * 0.75, 1.0); var g: float = (d.g + m.get("grav", 0.0)) * 24.0 * 0.6 * Weather.I.at(position).get("grav", 1.0)
+	var v: float = maxf(d.s * m.get("smul", 1.0) * 0.75, 1.0); var g: float = (d.g + m.get("grav", 0.0)) * 24.0 * 0.6 * Daily.grav(Weather.I.at(position).get("grav", 1.0))
 	if int(m.get("fl", 0)) & Mods.F_ACCEL: v *= 1.0 + 0.8 * minf(x / v, 1.0)      # average speed on the way there
 	var disc := v * v * v * v - g * (g * x * x + 2.0 * to.y * v * v)
 	var ang := PI / 4 if disc < 0.0 else atan2(v * v - sqrt(disc), g * maxf(x, 0.1))
@@ -514,7 +514,8 @@ func _physics(want: Vector3, dt: float) -> void:
 		return
 	if grounded:
 		var h := Vector3(vel.x, 0, vel.z).lerp(Vector3(want.x, 0, want.z), 1.0 - exp(-dt * 9.0)); vel = Vector3(h.x, 0, h.z)
-	else: vel.y -= 26.0 * dt * Weather.I.at(position).get("grav", 1.0)
+	else: vel.y -= 26.0 * dt * Daily.grav(Weather.I.at(position).get("grav", 1.0))
+	if Daily.on("hop") and grounded and not boss and wind <= 0.0 and Vector2(want.x, want.z).length() > 1.0: vel.y = 7.5; grounded = false; Sfx.at("bounce", position, -20.0, 1.5)
 	if kbv.y > 5.0 and grounded and not boss: vel.y = kbv.y * 0.8; grounded = false
 	var step := Vector3(vel.x + kbv.x, 0, vel.z + kbv.z)
 	sep_t -= 1
@@ -547,7 +548,7 @@ func _bad(p: Vector3) -> bool:
 
 func rig_wind(t: float) -> void:
 	winding = true
-	Sfx.at("wind", center(), -16.0)
+	Sfx.at("wind", center(), -16.0); Daily.attacks(self)
 	if not Net.is_host: get_tree().create_timer(t + 0.1).timeout.connect(func(): if is_instance_valid(self): winding = false)
 
 func rig_fire() -> void: rig.atk = 1.0

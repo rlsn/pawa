@@ -2877,10 +2877,10 @@ func s_fold() -> void:
 	# as in a room, where nothing waits for you
 	Net.online = true; Game.ui.unfold(); await wait(0.6); check("in a room they are no shield", o.visible and burnt.call() and P.can_be_hit()); await snap()
 	P.down = true; await wait(0.3); check("going down puts them away", not o.visible and not b.visible and not Game.ui.unfold() and not o.waiting().is_empty()); P.down = false; P.hp = 100.0; Net.online = false
-	# another boss falls in the meantime, and it was THE ALGORITHM. What is taken is named, because Second Opinion would leave one more to choose. The ticket is a plain one: Second Opinion would bring another choice
-	Game.owed = 2; Game.deals = [2]; Game.ui.unfold(); await wait(0.6); o.choices[0] = "crit"; o.choices[0] = "cardio"; o._choose(0); check("the choice after it keeps its own tickets", Game.owed == 1 and Game.deals == [1]); await wait(1.2); check("and waits its turn", not o.visible and not Game.ui_open)
+	# another boss falls in the meantime, and it was THE ALGORITHM. What is taken is named, because Second Opinion would leave one more to choose
+	Game.owed = 2; Game.deals = [2]; Game.ui.unfold(); await wait(0.6); o.choices[0] = "crit"; o._choose(0); check("the choice after it keeps its own tickets", Game.owed == 1 and Game.deals == [1]); await wait(1.2); check("and waits its turn", not o.visible and not Game.ui_open)
 	var id: String = "merge:fire:dmg"; o.keep([id, "core:0:slot"]); check("what still fits stays", not Game.stale(o.waiting())); Game.perks = ["vits"]; o.keep(["vits", "crit"]); Game.ui.unfold(); await wait(0.3); check("what you have by now is dealt again", o.visible and not "vits" in o.choices)
-	await wait(0.6); o.choices[0] = "thick"; o.choices[0] = "legday"; o._choose(0); await wait(1.0); check("chosen, and nothing is left over", Game.owed == 0 and o.waiting().is_empty() and not o.visible and not Game.ui_open)
+	await wait(0.6); o.choices[0] = "thick"; o._choose(0); await wait(1.0); check("chosen, and nothing is left over", Game.owed == 0 and o.waiting().is_empty() and not o.visible and not Game.ui_open)
 
 func s_teamhost() -> void:
 	## Pairs with s_teamjoin through a running server. The host has the perks and the monsters, the guest the water.
@@ -2929,6 +2929,60 @@ func s_statics() -> void:
 		else: await wait(0.45 if id != "nest" else 1.6); await snap(); await wait(1.6)
 		if id == "well": var n1 := (l[0].position as Vector3).distance_to(l[2].position); check("well drags them together (%.1f > %.1f m)" % [n0, n1], n1 < n0 - 1.5)
 		check("%s: %d hits" % [id, marks], marks > (1 if id != "mine" else 0))
+
+func s_daily() -> void:
+	## Every silly rule of the day: which one it is, that monsters wear it, and that it comes off again.
+	var K: Array = Daily.RULES.keys(); var d0 := Daily.day(); var run: Array = range(d0, d0 + 400).map(func(d): return Daily.of(d)); check("everybody gets the same one", run == range(d0, d0 + 400).map(func(d): return Daily.of(d)))
+	check("never the same two days in a row", range(399).all(func(i): return run[i] != run[i + 1])); check("and all of them come up", K.all(func(k): return k in run.slice(0, K.size() * 2))); check("scripted games have none", Daily.now == "" and Daily.today() == "")
+	await _perk_stage(); P.god = true; var home := P.global_position; var kinds := ["thug", "rat", "goose", "drone", "roomba", "suit"]; var g0 := 0.0
+	for k in [""] + K:
+		Daily.hear(k); go(home.x, home.z); P.velocity = Vector3.ZERO; P.pitch = -0.05; P.yaw = 0.0; await wait(0.4); var es := []
+		for i in kinds.size(): var e := mob(kinds[i], Vector3((i - 2.5) * 2.3, 2.2 if kinds[i] == "drone" else 0.0, -10.0), 200.0); e.yaw = PI; e.def = e.def.duplicate(); e.def.ai = "none"; e.shown = 3.0; es.append(e)
+		await wait(0.7); var e: Enemy = es[0]; var t := e.rig
+		match k:
+			"heads": check("heads: theirs and yours", t.parts.head.scale.x > 2.0 and P.rig.parts.head.scale.x > 1.5 and es[3].rig.stage.scale.x > 1.3)
+			"moon": check("moon: half the gravity", Daily.grav(1.0) == 0.5 and Daily.grav(0.4) == 0.4)
+			"flip": var low: float = t.parts.head.global_position.y - e.position.y; check("flip: the head is at the bottom (%.1f m)" % low, low < 0.6 and t.parts.legl.global_position.y > e.position.y + 0.6)
+			"party": check("party: a hat for everybody", es.all(func(q): return q.rig.hat != null))
+			"names": check("names: %s" % e.title(), es.all(func(q): return q.title() == "Kevin"))
+			"paper": check("paper: flat", absf(t.stage.basis.determinant()) < 0.1)
+			"disco": check("disco: they change colour", t.mat.get_shader_parameter("tint") != Color.WHITE)
+		if k in ["party", "gas", "polite"]: for q in es: q.rig_wind(0.3)
+		if k in ["party", "gas"]: for q in es.slice(0, 4): q.take(1e6, 0, Vector3(0, 4, -8), 1)
+		if k in ["party", "gas"]: check(k + ": they are gone", es.slice(0, 4).all(func(q): return not is_instance_valid(q) or q.dead)); await wait(0.5)
+		await snap()
+		if k == "kick" or k == "": Enemies.I.clear(); await wait(0.1); e = mob("thug", Vector3(0, 0, -6), 1e6); e.def = e.def.duplicate(); e.def.sp = 0.0; e.idle_t = 99.0; var z := e.position.z; e.take(1.0, 0, Vector3(0, 0, -9), 1); await wait(1.2); var far := absf(e.position.z - z); print("  pushed %.1f m" % far); if k == "": g0 = far
+		if k == "kick": check("kick: farther than usual", g0 > 0.5 and absf(e.position.z - (home.z - 6.0)) > g0 * 2.0)
+		if k in ["hop", "spin"]:      # these only show while they walk
+			Enemies.I.clear(); await wait(0.1); var top := 0.0; var turned := 0.0; es = []; for i in 4: var q := mob("suit" if i % 2 else "thug", Vector3((i - 1.5) * 4.0, 0, -22.0), 1e6); q.provoked = true; q.idle_t = 99.0; es.append(q)
+			for i in 26: await wait(0.05); for q in es: top = maxf(top, q.position.y - World.I.height(q.position.x, q.position.z, q.position.y)); if q.rig.stage: turned = maxf(turned, fposmod(q.rig.stage.rotation.y, TAU))
+			check("%s: hop %.1f m, turn %.1f" % [k, top, turned], top > 0.6 if k == "hop" else turned > 3.0); await snap()
+		if k == "moon":
+			var up := 0.0; var was: float = P.global_position.y; P.jbuf = 0.14; for i in 30: await wait(0.05); up = maxf(up, P.global_position.y - was)
+			check("moon: you jump %.1f m" % up, up > 4.0)
+		Enemies.I.clear()
+	var e := mob("thug", Vector3(0, 0, -9), 200.0); e.def = e.def.duplicate(); e.def.ai = "none"
+	for k in K: Daily.hear(k); await wait(0.12)
+	Daily.hear(""); await wait(0.2); check("it all comes off again", e.rig.hat == null and e.rig.parts.head.scale == Vector3.ONE and e.rig.stage.transform == Transform3D.IDENTITY and P.rig.parts.head.scale == Vector3.ONE and e.title() != "Kevin" and e.rig.mat.get_shader_parameter("tint") == Color.WHITE)
+	Daily.hear("nonsense"); check("a rule from another version is left out", Daily.now == ""); Daily.hear("names"); check("whoever comes in hears it", Game._state().daily == "names"); var b := Enemies.I.spawn("boss:gridlock", P.global_position + Vector3(0, 0, -40), 1.0); check("the boss as well: " + b.title(), b.title() == "Kevin"); await wait(0.2)
+
+func s_dailylook() -> void:
+	## The title and the pause menu. Run it with --daily=<rule>.
+	var m := get_parent(); Game.settings.daily = true; m.to_title(); await wait(1.2); await snap(); m.start("solo", ""); await wait(1.0); P = Game.player; P.god = true; await snap(); Game.ui.open_pause(); await wait(0.8); await snap(); Game.ui.menu._side("settings"); await wait(0.6); await snap()
+
+func s_dailyhost() -> void:
+	## Pairs with s_dailyjoin through a running server: the host's rule counts, and changes for both.
+	DirAccess.remove_absolute(code_file()); await _perk_stage(); Daily.hear("heads"); Net.join(Net.default_url(), "", "Hosty", 1); while not Net.online: await wait(0.1)
+	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); while Game.puppets.is_empty(): await wait(0.1)
+	await wait(3.0); check("the friend has a big head here", Game.puppets.values()[0].rig.parts.head.scale.x > 1.5); Daily.turn(false); await wait(0.5); check("off for the host", Daily.now == ""); while not Game.puppets.is_empty(): await wait(0.1)
+
+func s_dailyjoin() -> void:
+	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.3); var m := get_parent(); m.to_title(); m.start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
+	var t := 0.0; while Daily.now != "heads" and t < 5.0: await wait(0.1); t += 0.1
+	check("the rule is the host's", Daily.now == "heads"); await wait(0.3); check("the host has a big head here", Game.puppets.values()[0].rig.parts.head.scale.x > 1.5); Daily.turn(true); await wait(0.2); check("only the host can change it", Daily.now == "heads")
+	t = 0.0; while Daily.now != "" and t < 8.0: await wait(0.1); t += 0.1
+	check("off for both", Daily.now == ""); await wait(0.3)
 
 func s_recoil() -> void:
 	## On the ground, in the air, straight down, and the four modifiers.

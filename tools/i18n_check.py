@@ -46,6 +46,8 @@ emo = read("actors/emote.gd")
 for x in re.findall(r'\["\w+", ' + STR + r"\]", re.search(r"const LIST := (.*)", emo)[1]) + re.findall(STR, re.search(r"const SAY := \{(.*?)\}", emo, re.S)[1]) + re.findall(r'": ' + STR, re.search(r"const ANSWER := \{(.*?)\}", emo, re.S)[1]): add(x, "emote")
 fe = re.search(r"const LIST := \[(.*?)\]\]\]", read("core/feats.gd"), re.S)[1]
 for q in re.findall(r'\["\w+", ' + STR + ", " + STR + r", \d+", fe): add(q[0], "feat"); add(q[1], "feat")
+day = read("core/daily.gd")
+for x in sum(map(list, re.findall(r'": \[' + STR + ", " + STR, day)), []) + re.findall(STR, " ".join(re.findall(r"const (?:SORRY|BYE) := (.*)", day))): add(x, "daily")
 for x in re.findall(r'"sign": ' + STR, read("world/extras.gd")): add(x, "sign")
 for x in re.findall(r'": \[' + STR, re.search(r"const KINDS := (.*)", read("ui/map_ui.gd"))[1]): add(x, "map")
 prizes = read("core/awards.gd")

@@ -100,6 +100,10 @@ Elites come in three tiers with two, three and four powers (`EnemyDB.TIER`), and
 
 Every region has its own **weather**, and it keeps changing. Rain, thunderstorms, fog, gales and heat waves can turn up almost anywhere; each region also has one kind that happens nowhere else, and not all of those are natural. Weather works on everybody: a thunderstorm strengthens shock for you and for the monsters, and its lightning does not care whom it hits. There are perks and modules to be safe from it, or to use it (`game/world/weather.gd`).
 
+## The silly rule of the day
+
+Every day has one rule that is only there to be funny, the same for everybody (`game/core/daily.gd`): big heads, moon gravity, monsters that hop, or all of them called Kevin. The day begins at midnight UTC, and twelve rules take turns in an order that everybody works out alike. They change how things look, sound and move, never health or damage. A world gets its rule when it is opened, in a room it is the host's, and the settings can turn it off. To try one: `./gd.sh -- --daily=heads`.
+
 ## Ascension
 
 A new world gets a level from 0 to 10. Level 0 is the normal game. From 1 to 9 every level adds one rule and keeps those before it, and nothing about the difficulty changes during the run (`game/core/asc.gd`):
@@ -145,6 +149,7 @@ The 30 best runs of Ascension 10, for everybody to see: open it from the title. 
 | `game/core/power.gd` | The casting engine |
 | `game/core/net.gd` | The connection to a room |
 | `game/core/asc.gd` | Ascension rules |
+| `game/core/daily.gd` | The silly rule of the day |
 | `game/core/floors.gd`, `game/world/waves.gd` | The endless waves: how they grow, and how they are played |
 | `game/core/board.gd`, `game/ui/board_ui.gd` | The Pawaboard: sending runs, and its page |
 | `game/combat/` | Projectiles, elements, explosions, effects |

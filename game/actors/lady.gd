@@ -85,7 +85,7 @@ func dress_up(par: Node3D) -> Dictionary:
 	o.book.rotation = BOOK_READING
 	return o
 
-func title() -> String: return Loc.t(Geo.BOSS_NAME.claude)
+func title() -> String: return Daily.title(Loc.t(Geo.BOSS_NAME.claude))
 func center() -> Vector3: return global_position + Vector3.UP * (half + lift)
 func safe() -> bool: return intro > 0.0 or rest_t > 0.0 or bow_t >= 0.0
 func armor_at(_p: Vector3) -> float: return 0.0 if safe() else 1.0

@@ -699,7 +699,8 @@ func _world_marks(cam: Camera3D, S: Vector2) -> void:
 	for e in Enemies.I.units:
 		if e.dead: continue
 		var mark := biome == Geo.B.PLAINS and in_sight.has(e.get_instance_id())
-		if not mark and (e.boss or (e.shown <= 0.0 and e.elite < 0)): continue
+		var kevin: bool = Daily.on("names") and e.elite < 0 and not e.boss and not e.is_dummy()
+		if not mark and not kevin and (e.boss or (e.shown <= 0.0 and e.elite < 0)): continue
 		var w: Vector3 = e.global_position + Vector3.UP * (e.half * 2.0 + 0.7); var d := cam.global_position.distance_to(w)
 		if d > 75.0 or cam.is_position_behind(w): continue
 		var q := cam.unproject_position(w); var bw := clampf(900.0 / d, 38, 84) * (1.35 if e.elite >= 0 else 1.0)
@@ -717,6 +718,7 @@ func _world_marks(cam: Camera3D, S: Vector2) -> void:
 			var r := Rect2(q - Vector2(bw * 0.5, 0), Vector2(bw, 7)); Kit.lean(self, r.grow(3), Color(Kit.INK, 0.8), 2.0); Kit.lean(self, r, Color(0, 0, 0, 0.55), 2.0)      # Kit.bar, for a crowd
 			if e.hpf > 0.001: r.size.x *= clampf(e.hpf, 0.0, 1.0); Kit.lean(self, r, Color("ff4058") if e.elite < 0 else EnemyDB.ELITE[e.elite].c, 2.0)
 		if e.shown > 0.0 and d < 45.0: _states(e, q - Vector2(0, 5 if e.elite < 0 or d >= 48.0 else 28), 19.0)
+		if kevin and d < 26.0: Kit.text(self, q - Vector2(0, 9), e.title(), 15, Color.WHITE, "bold", 1, 0.0, 6)
 		if e.elite >= 0 and d < 48.0: Kit.text(self, q - Vector2(0, 9), e.title(), 16, Mods.RARITY_COLOR[e.rank], "bold", 1, 0.0, 6)
 		if e.elite >= 0 and d < 30.0 and not e.power.grow.is_empty():      # what is built into its shots
 			var parts: Array = Mods.get_mod(e.power.grow.values()[0]).own_ids; for i in parts.size(): draw_texture_rect(Icons.tex(parts[i]), Rect2(q + Vector2((i - parts.size() * 0.5) * 20.0, -44), Vector2(18, 18)), false)

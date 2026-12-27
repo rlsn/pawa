@@ -95,7 +95,7 @@ func _draw() -> void:
 	if mode == "title": _card(S, e)
 	else:
 		Kit.keys(self, Vector2(136, S.y - 46), [["Tab", Loc.t("Resume")], [Game.key_name("build"), Loc.t("Powers")], [Game.key_name("map"), Loc.t("World map")]], e)
-		if side == "": _full_pill(S)
+		if side == "": _full_pill(S); if Daily.now != "": _daily(S, Daily.now, "", S.y - 124.0, e)
 	match side:
 		"settings": _settings(S)
 		"keys": _keys(S)
@@ -116,8 +116,14 @@ func _card(S: Vector2, e: float) -> void:
 	var ct := Loc.t("Changelog"); var cw := Kit.width(ct, 17, "bold") + 34; pill("changes", Rect2(S.x - 40 - cw, S.y - 74, cw, 38), ct, side == "changes", func(): _side("changes"))
 	_language("lang", Rect2(S.x - 48 - cw - LANG_W, S.y - 74, LANG_W, 38))
 	if side != "": return      # the panel covers what follows
-	_full_pill(S)
+	_full_pill(S); if Game.settings.daily: _daily(S, Daily.of(Daily.day()), Loc.f("Next one in {0} h", [Daily.hours()]), 92.0, e)
 	Kit.text(self, Vector2(S.x - 40, S.y - 90), "v" + str(ProjectSettings.get_setting("application/config/version", "dev")), 14, Color(1, 1, 1, 0.75 * e), "bold", 2, 0, 4)
+
+func _daily(S: Vector2, k: String, note: String, y: float, e: float) -> void:
+	## Today's silly rule.
+	var w := 420.0; var r := Rect2(S.x - 40 - w + (1.0 - e) * 60.0, y, w, 92); var q: Array = Daily.RULES[k]; Kit.plate(self, r, Color("ff9ed8"), Color(Kit.PANEL, 0.94 * e)); lobby.draw_icon(q[2], Rect2(r.position + Vector2(28, 28), Vector2(36, 36)), e)
+	Kit.text(self, r.position + Vector2(86, 26), Loc.t("Silly rule of the day"), 13, Color(Kit.DIM, e), "bold", 0, 200); if note != "": Kit.text(self, r.position + Vector2(w - 20, 26), note, 13, Color(Kit.DIM, e), "bold", 2, 130)
+	Kit.text(self, r.position + Vector2(86, 50), Loc.t(q[0]), 21, Color(Kit.SUN, e), "head", 0, w - 106); Kit.wrap(self, r.position + Vector2(86, 69), Loc.t(q[1]), w - 106, 13, Color(1, 1, 1, 0.85 * e))
 
 const LANG_W := 136.0
 func _language(id: String, r: Rect2) -> void:
@@ -140,7 +146,7 @@ func _settings(S: Vector2) -> void:
 	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var st: Dictionary = Game.settings
 	var r := _side_rect(S, k); var w := r.size.x; var hh := r.size.y
 	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Settings"), 32, Color(1, 1, 1, k), "head", 0, w * 0.42 - 50)
-	var web := OS.has_feature("web"); var rows := 11 if video else 9 if web else 8; var foot := 34.0 if web or video else 0.0; var g := minf((hh - 88.0 - foot) / rows, 52.0); var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
+	var web := OS.has_feature("web"); var rows := 11 if video else 10 if web else 9; var foot := 34.0 if web or video else 0.0; var g := minf((hh - 88.0 - foot) / rows, 52.0); var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
 	for i in 2: pill("page%d" % i, Rect2(cx + i * (cw * 0.5 + 4.0), r.position.y + 22, cw * 0.5 - 4.0, 36), Loc.t("Video") if i else Loc.t("General"), video == (i == 1), func(): video = i == 1)
 	var rowy := [y]       # boxed so the helpers below see it move
 	var lab := func(t: String) -> void: Kit.text(self, Vector2(lx, rowy[0] + g * 0.5 + 6), Loc.t(t), 18, Color(1, 1, 1, k), "bold", 0, w * 0.42 - 50)
@@ -159,6 +165,7 @@ func _settings(S: Vector2) -> void:
 	lab.call("Master volume"); sld.call("vol", 0.0, 1.0, pc)
 	lab.call("Music"); sld.call("music", 0.0, 1.0, pc)
 	lab.call("Your runs on the Pawaboard"); seg.call("brd", [Loc.t("On"), Loc.t("Off")], 0 if st.board else 1, func(i): dirty = 0.5; st.board = i == 0)
+	lab.call("Silly rule of the day"); seg.call("day", [Loc.t("On"), Loc.t("Off")], 0 if st.daily else 1, func(i): dirty = 0.5; Daily.turn(i == 0))
 	if not web: return
 	lab.call("Play counts"); seg.call("cnt", [Loc.t("On"), Loc.t("Off")], 0 if counted else 1, func(i): Count.turn(i == 0); counted = Count.on())
 	Kit.text(self, Vector2(lx, rowy[0] + 18), Loc.t("Anonymous totals: games, minutes, loading time, bosses, deaths. No names, no chat, no id."), 14, Color(Kit.DIM, k), "body", 0, w - 72)

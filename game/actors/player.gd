@@ -218,7 +218,7 @@ func _physics_process(dt: float) -> void:
 		if jbuf > 0.0: velocity.y = JUMP; jbuf = 0.0; jumps = 1 + int(Game.stat("jumps")); Sfx.play("splash", -10.0); rig.splash(0.4); hop = 0.3
 	else:
 		var g := 24.0 if launched and velocity.y > 0.0 else (GRAV * (0.72 if velocity.y > 0.0 and _key("jump") else 1.0))
-		g *= wx.get("grav", 1.0); velocity.y = maxf(velocity.y - g * dt, -58.0)
+		g *= Daily.grav(wx.get("grav", 1.0)); velocity.y = maxf(velocity.y - g * dt, -58.0)
 		if velocity.y < -2.0 and not on and not down and Game.has("chute") and _key("jump"): gliding = true; velocity.y = minf(lerpf(velocity.y, 0.2, 1.0 - exp(-dt * 9.0)), -2.0)      # settles at 3 m/s
 		if jbuf > 0.0 and not down:
 			if coyote > 0.0: _jump(JUMP); coyote = 0.0
@@ -622,7 +622,7 @@ func _process(dt: float) -> void:
 	tgt = Game.poi.toys.facing(tgt)
 	face = lerp_angle(face, tgt, 1.0 - exp(-dt * 14.0)); rig.rotation.y = face
 	var side := fl.dot(Basis(Vector3.UP, face).x) / 13.0
-	rig.position = seen_at - global_position
+	rig.position = seen_at - global_position; Daily.wear(rig, true)
 	if down: rig.swim = swim; rig.under = dive; Rescue.lie(self, dt)
 	else:
 		rig.rotation.x = 0.0; rig.rotation.z = 0.0; if help_t > 0.0 and not rig.helping: rig.dance = (rig.dance + randi_range(1, Rig.DANCES - 1)) % Rig.DANCES      # never the same one twice in a row

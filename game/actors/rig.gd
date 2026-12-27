@@ -30,6 +30,7 @@ var act_k := 0.0              # 0 .. 1 how much of it shows
 var posed := 0                # the last one, while it fades
 var calm := 0.0               # 1 standing still: the whole body joins in. On the run only the arms do
 var helped := 0.0             # lying down: how far along somebody is with getting this one up
+var worn := ""; var stage: Node3D; var hat: MeshInstance3D      # today's silly rule, see Daily
 var rise := 0.0               # 1 .. 0 while getting to your feet
 var seated := false           # set by Toys: on a bench
 var perch := 0.0              # 0 .. 1 while they sit down

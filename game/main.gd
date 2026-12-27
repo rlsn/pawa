@@ -116,7 +116,7 @@ func _begin() -> void:
 	var c := Geo.CITY; p.yaw = atan2(p.global_position.x - c.x, p.global_position.z - c.y)
 	for q in World.I.data.poi: if q.t == "station" and q.n == Geo.TOWNS[0].n: Game.stations[q.n] = true
 	hero.visible = false; World.I.tod = 0.36
-	Enemies.I.paused = Game.practice; Weather.I.reset(); if not Game.practice: Game.begin_world()
+	Enemies.I.paused = Game.practice; Weather.I.reset(); Daily.begin(); if not Game.practice: Game.begin_world()
 	if Game.practice:            # face the training dummies
 		var c0 := Vector3.ZERO; var n := 0
 		for q in World.I.data.poi: if q.t == "dummy": c0 += q.p; n += 1
@@ -135,7 +135,7 @@ func to_title() -> void:
 
 func _end() -> void:
 	## Nothing from this run may reach the next one.
-	var p := Game.player; Game.playing = false; Game.player = null; Game.end_session(); p.queue_free()
+	var p := Game.player; Game.playing = false; Game.player = null; Daily.now = ""; Game.end_session(); p.queue_free()
 	Combat.I.clear(); Game.drops.clear(); Enemies.I.clear(); _dummies()
 
 func renew(id: String, level: int, ask := false) -> void:
