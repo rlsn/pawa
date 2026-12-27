@@ -1,5 +1,5 @@
 # Plays the real game, alone and in pairs, on every change. Four machines share the scenes, which takes them about
-# a quarter of an hour, so releases do not wait for it. Not more than four: GitHub runs 20 jobs at a time for us, and builds must not have to queue.
+# a quarter of an hour, so a release does not wait for it: look here before you start one. Not more than four: GitHub runs 20 jobs at a time for us, and builds must not have to queue.
 name: play
 on:
   push:
