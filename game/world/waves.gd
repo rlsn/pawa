@@ -46,7 +46,7 @@ func start() -> void:
 	if not Floors.endless() or Floors.rules.is_empty(): Floors.put(Floors.deal(Game.room_world(), maxi(Floors.wave, 1)))
 	paid = maxi(paid, Floors.first(Floors.wave) - 1); var r := Game.run
 	if r.is_empty(): r = Board.begin(Floors.wave); r.ok = false; Game.run = r; Game.toast(Loc.t("One life from now on"), Color("ff5a5f"), "skull", Loc.t("When everybody is down, this run is over. It began before that was so, and does not count for the Pawaboard."))
-	if r.get("over", false): _rest(Floors.wave); Game._fell.call_deferred(); return      # somebody closed the game to get out of it
+	if r.get("over", false) or Game.all_down() and not Game.unlimited() and not Game.borrowed(): _rest(Floors.wave); Game._fell.call_deferred(); return      # somebody closed the game to get out of it, or came back alone after going down
 	if not r.get("fight", 0): _rest(Floors.wave); return
 	var hp := clampf(float(r.get("hp", 1.0)), 0.05, 1.0); _fight(Floors.wave + int(r.fight) - 1); Game.player.hp = Game.player.max_hp * hp      # 1: in the middle of it, 2: between it and the next
 	Game.toast(Loc.f("Wave {0} starts again", [Floors.wave]) if int(r.fight) == 1 else Loc.f("Wave {0}", [Floors.wave]), Color("ffd23f"), "skull", Loc.t("You left in the middle of it. Your health is what it was."))
@@ -132,7 +132,7 @@ func _bring(dt: float, players: int) -> void:
 	for i in mini(EnemyDB.group(rng, t), s.left):
 		var q := c + Vector3(rng.randf_range(-3, 3), 0, rng.randf_range(-3, 3)); if i > 0 and not _free(q): q = c
 		q.y = World.I.height(q.x, q.z, c.y) + (6.0 if EnemyDB.E[t].ai == "fly" else 0.0); s.left -= 1
-		Enemies.I.spawn(t, q, lv, rng.randi() % 4 if rng.randf() < Floors.elites(lv) * wx.get("elite", 1.0) * Asc.elites() else -1)
+		Enemies.I.spawn(t, q, lv, EnemyDB.some_elite(rng, lv) if rng.randf() < Floors.elites(lv) * wx.get("elite", 1.0) * Asc.elites() else -1)
 
 func _keep(e: Enemy) -> void:
 	## Nobody leaves, and nobody falls out of the world.
@@ -228,14 +228,14 @@ func _arrive(from: int) -> void:
 	if Game.boss: Game.boss = null; Game.boss_changed.emit()
 	if s.boss != "": Game.bosses_down.erase(s.boss); Game.my_bosses.erase(s.boss)      # the next lap pays again
 	var l := Game.players(); l.sort_custom(func(a, b): return a.pid < b.pid); var at := spot(l.find(p), l.size())
-	p.land(at, s.ph == "rest"); var to: Vector3 = (_shop() if s.ph == "rest" else s.c) - at; if Vector2(to.x, to.z).length() > (1.0 if s.ph == "rest" else 7.0): p.yaw = atan2(-to.x, -to.z)
+	p.land(at, s.ph == "rest", from == 0 and s.ph == "fight" and int(Game.lying.get("seq", -1)) == int(s.seq)); var to: Vector3 = (_shop() if s.ph == "rest" else s.c) - at; if Vector2(to.x, to.z).length() > (1.0 if s.ph == "rest" else 7.0): p.yaw = atan2(-to.x, -to.z)
 	p.pitch = -0.08; Game.drops.gather(s.c if s.ph == "fight" and s.boss == "" else spot(0, 1)); for _i in 9: World.I.stream_props(at)
 	Game.recompute(); Game.changed.emit()
 	var news: bool = from > 0 and Floors.first(from) < Floors.first(Floors.wave)      # five new waves, with rules of their own
 	if news and Floors.pays("core") and Floors.wave > paid: Game.gifted()
 	Game.ui.hud.wave_in(s, news); Sfx.play("horn", -4.0)
 	if Net.is_host: Net.tell(Game.bosses_down.keys())
-	if from == 0: p.hp = p.max_hp      # until now nobody knew which rules are on
+	if from == 0 and not p.down: p.hp = p.max_hp      # until now nobody knew which rules are on
 	if Net.is_host: Board.I.ask()
 	if from == 0 and Game.run.get("ok", false) and (not Net.is_host or Floors.wave == int(Game.run.from)): Game.toast(Loc.t("You have one life"), Color("ff5a5f"), "heart", Loc.t("When everybody is down, the run is over and goes on the public Pawaboard, with your name and build.") if Game.settings.board else Loc.t("When everybody is down, the run is over."))
 	Game.save()

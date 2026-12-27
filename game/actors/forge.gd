@@ -6,7 +6,8 @@ class_name Forge
 
 const BASE := 2.0              # what everybody may spend at level 0. The attacks themselves are worth 0 to 6
 const STEP := 1.1              # and more with every level. In the endless waves this never ends, but slots do, and then mergers go on, see Floors.arm
-const ELITE := 2.5
+const ELITE := 2.5             # for an elite, and so much more for each tier above the first
+const TIER := 1.5
 const HARDER := 1.25           # one hit may do so much more than it did
 const MILD := 24.0             # or this, for those who started with next to nothing
 const SLOTS := 16
@@ -15,7 +16,7 @@ const CLOSE := ["kb", "big", "m_boom"]      # of these, what is of use to a claw
 const FORMS := {"s2": [2, 1.0], "fork": [2, 1.0], "back": [2, 1.0], "s3": [3, 2.0], "trident": [3, 2.5], "penta": [5, 4.0]}      # how many, and what they cost
 const LOADS := {"add_d": 2.0, "add_tm": 2.5, "add_t": 2.0}
 
-static func budget(lv: float, elite := false) -> float: return BASE + STEP * maxf(lv, 0.0) + (ELITE if elite else 0.0)
+static func budget(lv: float, rank := 0) -> float: return BASE + STEP * maxf(lv, 0.0) + (ELITE + TIER * (rank - 1) if rank > 0 else 0.0)
 static func shots(lv: float) -> int: return clampi(3 + int(maxf(lv, 0.0) * 0.8), 3, 12)      # in one cast, with everything they let go of
 static func worth(deck: Array) -> float:
 	var v := 0.0; var n := 0
@@ -54,8 +55,8 @@ static func _group() -> int:
 		return c
 	return 0
 
-static func make(rng: RandomNumberGenerator, decks: Array, lv: float, elite := false) -> Array:
-	var d: Array = decks[rng.randi() % decks.size()].duplicate(); return grow(rng, d, decks, budget(lv, elite) * rng.randf_range(0.85, 1.15) - worth(d), shots(lv) + (2 if elite else 0))
+static func make(rng: RandomNumberGenerator, decks: Array, lv: float, rank := 0) -> Array:
+	var d: Array = decks[rng.randi() % decks.size()].duplicate(); return grow(rng, d, decks, budget(lv, rank) * rng.randf_range(0.85, 1.15) - worth(d), shots(lv) + (1 + rank if rank > 0 else 0))
 static func grow(rng: RandomNumberGenerator, d: Array, decks: Array, left: float, shots_: int, ways := WAYS, keep := "") -> Array:
 	## Spends what is left on a deck. keep: a module that stays as it is, for the signature of a boss (BossDB.roll).
 	var was := look(d); var most := maxi(shots_, was[0]); var limit := maxf(was[1] * HARDER, MILD)

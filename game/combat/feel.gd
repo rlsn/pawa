@@ -89,7 +89,10 @@ func _process(dt: float) -> void:
 	var q := loud; loud = {}
 	if q.by != "": Sfx.at(BLOW.get(q.by, "smash"), q.at, -9.0 + 7.0 * q.w, 1.18 - 0.3 * q.w)
 	if q.w > 0.16: Sfx.at("thud", q.at, -17.0 + 13.0 * q.w, 1.3 - 0.5 * q.w)
-	if q.crit and q.w > 0.3: Sfx.at("crunch", q.at, -12.0 + 7.0 * q.w)
+	if q.crit and tired < 2.5:      # a critical one always bites, however small it is: the view snaps in and a golden shell bursts off the monster
+		if pl: pl.fov_now -= 2.2 / (1.0 + tired) * Game.settings.shake; Fx.I.shake = maxf(Fx.I.shake, 0.24 / (1.0 + tired))
+		Fx.shell(q.at, 1.5 + 1.6 * q.w, Color("ffd23f"), 0.2, true)
+	if q.crit and q.w > 0.2: Sfx.at("crunch", q.at, -12.0 + 7.0 * q.w)
 
 # ------------------------------------------------------------------ whoever falls
 func fell(e: Enemy) -> bool:

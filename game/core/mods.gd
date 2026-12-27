@@ -95,6 +95,14 @@ static func recoil(shot: Array) -> float:
 	var r: float = shot[0].get("rec", 0.0)
 	for p in shot[1]: var d := at(p[0]); r += d.rc / maxf(d.n, 1.0) * (p[5] if p.size() > 5 else 1.0)
 	return maxf(r, 0.0)
+static func spread(d: Dictionary, m: Dictionary, base: float) -> float:
+	## The cone a projectile leaves in, in degrees from edge to edge. base: what the potential and the weather add.
+	return clampf(d.sp + m.get("spread", 0.0) + d.get("own", {}).get("spread", 0.0) + base, 0.0, 90.0)
+static func widest(shot: Array, base: float) -> float:
+	## The widest cone in a whole cast. What is put down or swung is not aimed through one.
+	var w := 0.0
+	for p in shot[1]: var d := at(p[0]); if d.type == T.PROJ and not d.has("reach"): w = maxf(w, spread(d, Power.mods_of(shot, p), base))
+	return w
 
 static var db: Dictionary = {}
 static var order: Array[String] = []

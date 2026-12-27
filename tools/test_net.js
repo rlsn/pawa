@@ -133,6 +133,23 @@ const scenes = {
     check('mergers and potentials are offered to both', more(c[0]).length > 0 && more(d[0]).length > 0 && same(c[3], d[3]), [c, d]); check('and are their own as well', !same(more(c[0]), more(d[0])), [c[0], d[0]]);
     await Promise.all([A.do('choose', 0), B.do('choose', 0)]);
   },
+  async quitters() {
+    // Still in that room. Whoever is down and quits comes back down, in the same place, until a friend helps.
+    const room = (await A.do('see')).room; check('B goes down', await B.do('fall', 0)); const was = await B.do('how'); check('and quits', await B.do('quit')); await sleep(500);
+    await B.do('join_map', room); let b = await B.do('how'); check('who quits while down comes back down', b[0] && b[1] === 0, b); check('in the same place', Math.hypot(b[2] - was[2], b[3] - was[3]) < 3, [was, b]); check('and the friend sees it', same((await A.do('how'))[4], [true]));
+    await Promise.all([A.do('help', 1.4), B.do('lie')]); b = await B.do('how'); check('a friend still gets them up', !b[0] && b[1] > 0, b);
+    await B.do('quit'); await B.do('join_map', room); b = await B.do('how'); check('who quits standing comes back standing', !b[0] && b[1] > 0, b);
+    await B.do('drop_dead'); await B.do('quit'); const alone = await B.do('alone'); check('going on alone while down ends the run', same(alone, [true, true, false]), alone);
+    await B.do('join_map', room); b = await B.do('how'); check('and a new one begins on your feet', !b[0] && b[1] > 0, b);
+  },
+  async wave_quitters() {
+    // The same in the endless waves, where the next wave gets you up as well.
+    const room = await A.do('open_waves'); await B.do('join_map', room); check('B goes down in a wave', await B.do('drop_dead')); await B.do('quit'); await B.do('join_map', room);
+    let b = await B.do('how'); check('and is still down after quitting', b[0] && b[1] === 0, b);
+    await B.do('quit'); await A.do('next_wave'); await sleep(500); await B.do('join_map', room); b = await B.do('how'); check('but not once the others are a wave further', !b[0] && b[1] > 0 && b[5] === 2, b);
+    check('B goes down again', await B.do('drop_dead')); await B.do('quit'); const alone = await B.do('alone'); check('going on alone while down ends the run', same(alone, [true, true, false]) || same(alone, [false, true, false]), alone);
+    const [next] = await A.do('open_map'); await B.do('join_map', next);      // where the next ones go on
+  },
   async next_run() {
     // Still in that room on a random map. Both go down, and the next run there has another map, the same one for both.
     const { a } = await see(), was = (await A.do('land'))[0]; check('both are down: the run is over', (await Promise.all([A.do('lose'), B.do('lose')])).every(v => v));
@@ -171,6 +188,6 @@ server.listen(0, async () => {
     for (const [n, f] of Object.entries(scenes)) if (!only || only.split(',').includes(n)) { console.log(n); await f(); }
   } catch (e) { err = e; console.log(String(e.stack || e)); }
   await Promise.all([A.stop(), B.stop()].map(p => p.catch(() => {})));
-  for (const p of [A, B]) { const bad = tally(errors(p.log)); check(p.name + ' ran and left without an error', bad.length === 0 && p.p.exitCode === 0, [p.p.exitCode, ...bad.slice(0, 12)]); }
+  for (const p of [A, B]) { const bad = tally(errors(p.log)); check(p.name + ' ran and left without an error', bad.length === 0 && p.p.exitCode === 0, [p.p.exitCode, ...bad.slice(0, 12)]); if (bad.length) console.log(p.log.split(/\r?\n/).flatMap((l, i, all) => /SCRIPT ERROR|USER ERROR/.test(l) ? all.slice(i, i + 8) : []).slice(0, 40).join('\n')); }      // where it happened
   console.log(`net tests ${fails || err ? 'FAILED' : 'passed'} in ${((Date.now() - t0) / 1000).toFixed(0)} s`); process.exit(fails || err ? 1 : 0);
 });

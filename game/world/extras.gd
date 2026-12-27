@@ -57,6 +57,8 @@ static func toys(d: WorldData) -> Array:
 			out.append({"town": t, "ball": Vector3(m.x, t.h, m.y), "bench": Vector3(bench.x, t.h, bench.y), "bell": Vector3(bell.x, t.h, bell.y), "yaw": atan2(u.x, u.y)}); break
 	return out
 
+const CAMPS := 5000            # their numbers begin here, so no place on the map gets another one See Camps
+
 static func up(rise: float) -> float: return sqrt(48.0 * rise)      # launch speed that peaks this high
 
 static func list(h: Callable) -> Array:

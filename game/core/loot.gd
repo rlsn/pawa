@@ -44,21 +44,21 @@ static func drink(rng: RandomNumberGenerator) -> String: return ["cola", "cola",
 static func worth(def: Dictionary) -> float: return clampf(def.get("gold", 8) / 10.0, 0.5, 1.8)
 
 static func chance(def: Dictionary, elite: int, dry: float) -> float:
-	if elite >= 0: return 0.3 * SHARE
+	if elite >= 0: return EnemyDB.TIER[EnemyDB.rank(elite)].mod
 	if dry * SHARE >= 60.0: return 1.0          # the worst luck there is: about 600 of the smallest monsters
 	return clampf((0.006 + 0.0035 * dry * SHARE) * SHARE * sqrt(worth(def)), 0.0, 1.0)      # the same climb, stretched
 
 static func enemy(rng: RandomNumberGenerator, def: Dictionary, level: float, elite: int, deck: Array, dry: float) -> Dictionary:
-	## The coins are not whole yet, because the weather and the place still change them. See whole.
-	var out := {"items": [], "gold": 0.0, "module": false}; var lv := maxf(Floors.far(level), 0.0)
-	out.gold = maxf(def.get("gold", 8) * COIN * (1.0 + 0.18 * lv) * (3.0 if elite >= 0 else 1.0) * rng.randf_range(0.75, 1.25), LEAST)
+	## The coins are not whole yet, because the weather and the place still change them. See whole. An elite mostly pays coins, more with every tier.
+	var out := {"items": [], "gold": 0.0, "module": false}; var lv := maxf(Floors.far(level), 0.0); var up: Dictionary = EnemyDB.TIER[EnemyDB.rank(elite)]
+	out.gold = maxf(def.get("gold", 8) * COIN * (1.0 + 0.18 * lv) * up.gold * rng.randf_range(0.75, 1.25), LEAST)
 	if rng.randf() < chance(def, elite, dry):
 		out.module = true
 		var n := 1 + (1 if rng.randf() < (0.25 if elite >= 0 else 0.12) else 0) + (1 if rng.randf() < (0.06 if elite >= 0 else 0.02) else 0)
 		var own := []
 		for m in deck: if not Mods.get_mod(m).get("hidden", false) and not m in own: own.append(m)
 		for i in n: out.items.append(_module(rng, own, lv + (2.0 if elite >= 0 else 0.0)))
-	if rng.randf() < (0.11 if elite >= 0 else 0.011) * SHARE: out.items.append(core(rng, lv + (2.0 if elite >= 0 else 0.0)))
+	if rng.randf() < (up.core if elite >= 0 else 0.011 * SHARE): out.items.append(core(rng, lv + (2.0 if elite >= 0 else 0.0)))
 	if rng.randf() < (0.14 if elite >= 0 else 0.05): out.items.append(drink(rng))
 	return out
 
@@ -89,13 +89,16 @@ static func lady(rng: RandomNumberGenerator, level: int) -> Dictionary:
 	for i in 2: out.items.append(core(rng, level + 8.0))
 	return out
 
-static func camp(rng: RandomNumberGenerator, level: float, hot: bool, bosses: int) -> Dictionary:
-	## What the last monster of a camp leaves behind. hot: a boss fell near it.
-	var up := rise(level); var out := {"gold": whole(rng, ((30 if hot else 10) + 5 * bosses) * up * Floors.more(Floors.n) * SHARE), "items": []}
+const CAMP := [1.0, 1.0, 1.6, 2.4, 3.5]      # coins of a camp, by its tier
+static func camp(rng: RandomNumberGenerator, level: float, hot: bool, bosses: int, tier := 1) -> Dictionary:
+	## What the last monster of a camp leaves behind. hot: a boss fell near it. tier: how hard it was.
+	var up := rise(level); var out := {"gold": whole(rng, (10 * CAMP[tier] * (1.5 if hot else 1.0) + 5 * bosses) * up * Floors.more(Floors.n) * SHARE), "items": []}
 	if hot:
 		if rng.randf() < 0.15 * up: out.items.append(module(rng, "goods", level + 2.0))
 		if rng.randf() < 0.15 * up: out.items.append(core(rng, level + 1.0))
-	elif rng.randf() < 0.25 * up: out.items.append(drink(rng))
+	else:
+		if tier > 2 and rng.randf() < 0.05 * (tier - 2) * up: out.items.append(module(rng, "goods", level + 1.0))
+		if rng.randf() < 0.25 * up: out.items.append(drink(rng))
 	return out
 
 static func wave(rng: RandomNumberGenerator, level: float, players: int) -> Dictionary:
@@ -109,9 +112,9 @@ static func wave(rng: RandomNumberGenerator, level: float, players: int) -> Dict
 	for i in players: out.items.append(module(rng, "goods", level + 2.0))
 	return out
 
-static func arcade(rng: RandomNumberGenerator, level: float) -> Dictionary:
+static func arcade(rng: RandomNumberGenerator, level: float, tier := 1) -> Dictionary:
 	## The prize for its wave. The machine works again after a while, so this must not be worth waiting for.
-	var out := {"gold": int(20 * rise(level) * Floors.more(Floors.n)), "items": [module(rng, "goods", level)]}
+	var out := {"gold": int(20 * [1.0, 1.0, 1.5, 2.2][tier] * rise(level) * Floors.more(Floors.n)), "items": [module(rng, "goods", level)]}
 	if rng.randf() < 0.05: out.items.append(core(rng, level))
 	return out
 

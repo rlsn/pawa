@@ -25,11 +25,11 @@ func _ready() -> void:
 	Net.on("espawn", _on_spawn); Net.on("esnap", _on_snap); Net.on("ehit", _on_hit); Net.on("edie", _on_die); Net.on("egone", _on_gone)
 	Net.on("wind", func(_f, a): var e = by_id.get(a[0]); if e: e.rig_wind(a[1]))
 	Net.on("ecast", _on_cast)
-	Net.on("evolley", _on_volley)
+	Net.on("espray", _on_spray)
 	Net.on("eblink", func(_f, a): var e = by_id.get(a[0]); if e: e.blinked(a[1]))
 	Net.on("emend", func(_f, a): var e = by_id.get(a[0]); var o = by_id.get(a[1]); if e and o: Fx.beam(e.center(), o.center(), Color("6dff94"), 0.22, 0.3); Fx.shell(o.center(), o.rad * 1.8, Color("6dff94"), 0.3); o.shown = 2.0)
 	Net.on("espeak", func(_f, a): var e = by_id.get(a[0]); if e: Fx.number(e.center() + Vector3.UP * (e.half + 0.8), 0, Weather.K.backup.c, true, Loc.t(a[1])))
-	Net.on("camp", func(_f, a): apply_camps([a]); if Game.player and Game.player.global_position.distance_to(camps[a[0]].p) < 95.0: Game.toast(Loc.t("Camp cleared. It will be quiet here for a while."), Color("8dffb0"), "", Loc.t("Its chest is free for you now")); Sfx.play("pickup_rare", -2.0))
+	Net.on("camp", func(_f, a): apply_camps([a]); if Game.player and Game.player.global_position.distance_to(camps[a[0]].p) < 95.0: Game.toast(Loc.t("Camp cleared. It will be quiet here for a while."), Color("8dffb0"), "", Loc.t("Its chest is free for you now") if Game.poi.guards(camps[a[0]].id) else ""); Sfx.play("pickup_rare", -2.0))
 	Net.on("tele", func(_f, a): var e = by_id.get(a[0]); if e: if a[4] > 0.0: Combat.I.telegraph(a[1], a[2], a[3], a[4] * e.dm, a[5], _ctx(e) if a.size() < 7 else _ctx(e).merged({"by": [a[6], ""]}, true)) else: Combat.I._tele_visual(a[1], a[2], a[3], Color("ff3048")))
 	Net.on("line", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.line(a[1], a[2], a[3], a[4], a[5], a[6] * e.dm, a[7], _ctx(e), a.size() > 8 and a[8]))
 	Net.on("ring", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.ring(a[1], a[2], a[3], a[4] * e.dm, a[5], _ctx(e)))
@@ -41,7 +41,8 @@ func settle() -> void:
 	## Finds the camps of the map that is there now, and room for the dummies in its towns.
 	camps = []; roamed = []; stands = Extras.stands(World.I.data)
 	for p in World.I.data.poi:
-		if p.t == "camp": camps.append({"p": p.p, "b": p.b, "id": p.id, "live": false, "left": 0, "until": 0})
+		if p.t == "camp": camps.append({"p": p.p, "b": p.b, "id": p.id, "live": false, "left": 0, "until": 0, "fell": 0})
+	for q in Camps.more(camps): camps.append(q.merged({"live": false, "left": 0, "until": 0, "fell": 0}))
 
 func _ctx(e: Enemy, sd := 0) -> Dictionary: var c := Combat.I.hostile_ctx(e, e.dm, 0.75, sd); c.spread = Weather.I.at(e.global_position).get("spread", 0.0); return c
 
@@ -49,7 +50,7 @@ func _ctx(e: Enemy, sd := 0) -> Dictionary: var c := Combat.I.hostile_ctx(e, e.d
 const CAMP_REST := 900          # seconds a cleared camp stays empty
 const CAMP_R := 75.0            # nobody wanders in this close to a camp
 const WANDER_REST := 600        # seconds before another group turns up where one already did
-const WANDER_R := 70.0
+const WANDER_R := 57.0
 const WANDERER := -2            # Enemy.camp of a group that belongs to no camp
 const STAND := -10              # and of the training dummies in the first town after Mellow Springs, one less for each one after it
 var stands: Array = []          # where they stand, by town
@@ -62,7 +63,7 @@ func camp_sync() -> Array:
 	for i in camps.size(): if camps[i].until > now: out.append([i, (camps[i].until - now) / 1000])
 	return out
 func quiet(id: int) -> bool: return camps.any(func(c): return c.id == id and c.until > Time.get_ticks_msec())
-func apply_camps(l: Array) -> void: for a in l: camps[a[0]].until = Time.get_ticks_msec() + int(a[1]) * 1000; camps[a[0]].live = false; camps[a[0]].left = 0
+func apply_camps(l: Array) -> void: for a in l: camps[a[0]].until = Time.get_ticks_msec() + int(a[1]) * 1000; camps[a[0]].live = false; camps[a[0]].left = 0; camps[a[0]].fell = 0
 
 # ------------------------------------------------------------------ spawning
 func spawn(type: String, p: Vector3, level: float, elite := -1, deck := [], camp := -1) -> Enemy:
@@ -103,17 +104,17 @@ func keep_only(ids: Array) -> void:      # the host's full list: whatever is not
 		_remove(e)
 
 func sync_to(id: int) -> void: for e in units: _send(id, e)
-func _send(id: int, e: Enemy) -> void: Net.send_to(id, "espawn", [e.eid, ("boss:" if e.boss else "") + e.type, e.position, e.level, e.elite, e.deck, e.hpf, e.camp, e.party])
+func _send(id: int, e: Enemy) -> void: Net.send_to(id, "espawn", [e.eid, ("boss:" if e.boss else "") + e.type, e.position, e.level, e.code(), e.deck, e.hpf, e.camp, e.party])
 
 # what a new host needs beyond the monsters themselves
 func state() -> Dictionary:
 	var c := {}
-	for i in camps.size(): if camps[i].left > 0: c[i] = camps[i].left
+	for i in camps.size(): if camps[i].left > 0: c[i] = [camps[i].left, camps[i].fell]
 	return {"dry": dry, "camps": c, "boss": boss.state() if boss else {}}
 
 func apply_state(d: Dictionary) -> void:
 	dry = d.dry
-	for i in camps.size(): camps[i].left = d.camps.get(i, 0)
+	for i in camps.size(): var c: Array = d.camps.get(i, [0, 0]); camps[i].left = c[0]; camps[i].fell = c[1]
 	if boss and not d.boss.is_empty(): boss.saved = d.boss; boss.phase = d.boss.phase; boss.wave = d.boss.get("wave", 1 if d.boss.phase == 1 else 2); boss.arena = d.boss.arena; boss.home = boss.arena; boss.shell_t = maxf(boss.shell_t, d.boss.shell); boss.reseal(d.boss.get("seal", []))
 
 func take_over() -> void:
@@ -126,7 +127,7 @@ func _on_hit(from: int, a: Array) -> void:
 		var e: Enemy = by_id.get(h[0])
 		if e:
 			if e.boss: e.struck(h[1], int(h[4]) if h.size() > 4 else 0)
-			e.take(minf(h[1], 1e300), h[2], h[3], from)
+			e.take(minf(h[1], 1e300), h[2], h[3], from); Team.touched(e, h[2], {"src": Game.puppets.get(from)})
 			if h.size() > 4 and int(h[4]) & 2: e.freeze()
 			if h.size() > 4 and int(h[4]) & 16: e.stagger()
 			e.shown = 4.0
@@ -141,17 +142,18 @@ func _on_cast(_from: int, a: Array) -> void:
 	Combat.I.cast(c, a[1], a[2], a[3])
 	Sfx.at("ecast", a[2], -9.0)
 
-func _on_volley(_from: int, a: Array) -> void:
-	## A pattern, see Tricks: the same shot from many places.
+func _on_spray(_from: int, a: Array) -> void:
+	## One volley of a bullet hell, see Barrage.
 	var e: Enemy = by_id.get(a[0]); if e == null: return
-	if not e.boss: e.rig_fire()
-	Combat.I.volley(_ctx(e, a[2]), a[1], a[3]); Sfx.at("ecast", a[3][0], -11.0)
+	if e.boss: e.rig.atk = maxf(e.rig.atk, 0.5)
+	else: e.rig_fire()
+	Barrage.of(e, a[1]); if a[1].get("wait", 0.0) <= 0.0: Sfx.at("ecast", a[1].at, -13.0)
 
 var dry := 999.0               # kills since the last module; the very first kill always pays
 func kill(e: Enemy, by: int) -> void:
 	if e.dead or e.is_dummy(): return
 	e.dead = true
-	var got := Loot.boss(rng, e.type, Floors.pay(Geo.arena(e.type).b), Game.sig_left(e.type) and rng.randf() < Loot.sig_chance) if e.boss and e.type != Geo.DAIS.boss else Loot.lady(rng, Floors.pay(Geo.DAIS.b)) if e.boss else Loot.enemy(rng, e.def, e.level, e.elite, e.deck, dry)
+	var got := Loot.boss(rng, e.type, Floors.pay(Geo.arena(e.type).b), Game.sig_left(e.type) and rng.randf() < Loot.sig_chance) if e.boss and e.type != Geo.DAIS.boss else Loot.lady(rng, Floors.pay(Geo.DAIS.b)) if e.boss else Loot.enemy(rng, e.def, e.level, e.code(), e.deck, dry)
 	if Game.practice: got = {"items": [], "gold": 0, "module": false}
 	var wx := Weather.I.at(e.global_position); var items: Array = got.items; var pay: float = got.gold * wx.get("gold", 1.0) * (1.0 if e.boss else EnemyDB.heft("gold", e.type, e.level, e.home)) * (2.0 if e.restored else 1.0)
 	if not e.boss: pay *= Floors.gold() * (1.5 if e.elite >= 0 and Floors.on("elite") else 1.0)
@@ -165,12 +167,12 @@ func kill(e: Enemy, by: int) -> void:
 	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, Combat.I._under(e.position) + Vector3.UP * 0.1 if Geo.where(e.position) == 0 else Combat.I._floor(e.position) if e.flying else e.position + Vector3.UP * 0.1, b[0], 0.75, float(b[1]), b[2]])
 	Net.cast_all("edie", [e.eid, by, gold, items, e.center(), Game.loot_id(), e.credit.keys() if e.boss else []])
 	if e.camp >= 0:
-		var c: Dictionary = camps[e.camp]; c.left -= 1
+		var c: Dictionary = camps[e.camp]; c.left -= 1; if e.elite >= 0: c.fell += 1
 		if c.left <= 0 and c.live: Net.cast_all("camp", [e.camp, CAMP_REST]); if not Game.practice: _camp_prize(c)
 
 func _restore(e: Enemy) -> void:
 	## Automatic Backup: it comes back once, as it was a moment ago.
-	var q := e.position; var t := e.type; var lv := e.level; var el := e.elite; var dk := e.deck; var w := epoch; var mad := e.provoked; var from := e.home
+	var q := e.position; var t := e.type; var lv := e.level; var el := e.code(); var dk := e.deck; var w := epoch; var mad := e.provoked; var from := e.home
 	get_tree().create_timer(1.6).timeout.connect(func():
 		if not Net.is_host or not Game.playing or epoch != w or units.size() > 70: return
 		var o := spawn(t, q, lv, el, dk); o.restored = true; o.hp *= 0.6; o.provoked = mad; o.home = from; Net.cast_all("eblink", [o.eid, q]); Net.cast_all("espeak", [o.eid, "RESTORED"]))
@@ -180,6 +182,9 @@ func _on_die(_from: int, a: Array) -> void:
 	if e == null: return
 	var c: Color = e.rig.glow
 	var flew := Feel.I.fell(e); if e.boss: Feel.I.toppled(e)
+	if Barrage.I:
+		if e.boss: Barrage.I.wipe()
+		elif e.elite >= 0: Barrage.I.leave(e)      # beat it and its shots are gone with it
 	Fx.debris(a[4], Color(e.def.rig[1]) if e.def.has("rig") else c, (9 if flew else 22) if not e.boss else 90, 9.0)
 	Fx.sparks(a[4], c, 14, 11.0); Fx.shell(a[4], e.rad * 3.0, c, 0.35)
 	if not flew: Fx.smoke(a[4], Color(0.3, 0.28, 0.33), 5, e.rad * 1.3)
@@ -220,7 +225,7 @@ func _remove(e: Enemy) -> void:
 func reset() -> void:
 	## A world nobody has been in yet.
 	roamed.clear(); dry = 999.0
-	for c in camps: c.live = false; c.left = 0; c.until = 0
+	for c in camps: c.live = false; c.left = 0; c.until = 0; c.fell = 0
 
 var epoch := 0
 func clear() -> void:
@@ -323,8 +328,16 @@ func hot_camps() -> Dictionary:
 		if id >= 0: d[id] = p.boss
 	return d
 
+func tier_of(c: Dictionary, hot := hot_camps()) -> int:
+	## How hard a camp is, 1 to 4. It is always the same for everybody, until a boss falls near it: then it is the hardest there is.
+	if hot.has(c.id): return 4
+	return mini(Floors.pack(Floors.at(World.I.biome(c.p.x, c.p.z, c.p.y)), posmod(hash([c.id, Geo.map, "camp"]), 1000) / 1000.0) + int(Asc.on(5)) + int(Floors.on("elite")), 4)
+static func crew(t: int, sd: int) -> Array:
+	## [how many elites, of which tier] among the monsters of a camp: none, two or three of the first, one or two of the second, one of the third.
+	return [[0, 0], [0, 0], [2 + posmod(sd, 2), 1], [1 + posmod(sd, 2), 2], [1, 3]][t]
+
 func _camp_prize(c: Dictionary) -> void:
-	var p := Loot.camp(rng, level_at(c.p), hot_camps().has(c.id), Game.tier())
+	var p := Loot.camp(rng, level_at(c.p), hot_camps().has(c.id), Game.tier(), tier_of(c))
 	if p.gold > 0 or not p.items.is_empty(): Net.cast_all("drop", [c.p + Vector3.UP * 2.0, p.gold, p.items, Game.loot_id()])
 
 func _ceiling() -> void:
@@ -360,9 +373,9 @@ func _director() -> void:
 		var cnt := 0
 		for e in units: if not e.is_dummy() and e.global_position.distance_to(pos) < 110.0: cnt += 1
 		var lv := level_at(pos)
-		var wx := Weather.I.at(pos); var cap := int((7 + Floors.crowd(lv) * 1.1 + World.I.night * 3.0) * Floors.count()) + int(wx.get("more", 0))
+		var wx := Weather.I.at(pos); var cap := int((9 + Floors.crowd(lv) * 1.4 + World.I.night * 3.0) * Floors.count()) + int(wx.get("more", 0))
 		if units.size() > 70: return
-		if cnt < cap and not in_town(pos) and not camps.any(func(c): return c.p.distance_to(pos) < CAMP_R) and rng.randf() < 0.2:
+		if cnt < cap and not in_town(pos) and not camps.any(func(c): return c.p.distance_to(pos) < CAMP_R) and rng.randf() < 0.3:
 			var s := _spot(pos, 34.0, 68.0)
 			if s != Vector3.INF and _free(s):
 				var b := World.I.biome(s.x, s.z, s.y)
@@ -373,7 +386,7 @@ func _director() -> void:
 					if World.I.blocked(q.x, q.z, s.y) or World.I.sea(q.x, q.z, s.y, -0.2) or in_town(q): continue
 					if EnemyDB.E[t].ai == "fly": q.y += 8.0
 					if Geo.where(s) == 3: q.y = minf(q.y, Geo.DIVE_Y - 1.5)
-					spawn(t, q, lv, rng.randi() % 4 if lv > 0.5 and rng.randf() < Floors.elites(lv) * wx.get("elite", 1.0) * Asc.elites() else -1, [], WANDERER)
+					spawn(t, q, lv, EnemyDB.some_elite(rng, lv) if lv > 0.5 and rng.randf() < Floors.elites(lv) * wx.get("elite", 1.0) * Asc.elites() else -1, [], WANDERER)
 	var now := Time.get_ticks_msec(); var hot := hot_camps()
 	for ci in camps.size():
 		var c: Dictionary = camps[ci]
@@ -385,10 +398,10 @@ func _director() -> void:
 			var here := units.filter(func(e): return e.camp == ci).size()
 			if here > 0: c.left = here; continue      # taken over from a host who left
 			var lv := level_at(c.p) + (1.2 if hot.has(c.id) else 0.4)
-			var full := maxi(int((4 + int(Floors.crowd(lv) * 0.5)) * Floors.count()), 2) + pl.size() - 1; c.left = full if c.left <= 0 else mini(c.left, full)      # else: the ones you ran away from
+			var full := maxi(int((4 + int(Floors.crowd(lv) * 0.5)) * Floors.count()), 2) + pl.size() - 1; var top := crew(tier_of(c, hot), hash([c.id, "crew"])); full = maxi(full, top[0] + 3); c.left = full if c.left <= 0 else mini(c.left, full)      # else: the ones you ran away from
 			for i in c.left:
 				var q: Vector3 = c.p + Vector3(rng.randf_range(-8, 8), 0, rng.randf_range(-8, 8)); q.y = World.I.height(q.x, q.z, q.y)
-				var t := EnemyDB.pick(rng, c.b)
+				var head: bool = i < top[0] - c.fell; var t := EnemyDB.pick(rng, c.b, head)
 				if EnemyDB.E[t].ai == "fly": q.y += 5.0
-				spawn(t, q, lv, rng.randi() % 4 if i < (2 if hot.has(c.id) else 1) * int(Asc.elites()) * (3 if Floors.on("elite") else 1) else -1, [], ci)
+				spawn(t, q, lv, EnemyDB.elite(rng, top[1]) if head else -1, [], ci)
 		elif d > 200.0: c.live = false
