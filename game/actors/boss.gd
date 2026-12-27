@@ -379,6 +379,7 @@ func _mk_deepfake() -> void:
 
 # ------------------------------------------------------------------ visuals (all clients)
 func visuals(dt: float) -> void:
+	if not shown_only: _spring_palette()
 	bt += dt
 	intro = maxf(intro - dt, 0.0); cast_t = maxf(cast_t - dt, 0.0); if cast_t <= 0.0: casting = -1
 	var mv := position - last_pos; last_pos = position; Feel.straighten(self)

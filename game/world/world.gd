@@ -8,6 +8,7 @@ const BLK := (Geo.N - 1) * 2        # 2 m cells
 const DAY_LEN := 720.0
 
 var data: WorldData
+var springs := Springs.new()
 var realms: Realms
 var surface := Node3D.new()         # what stands on the open world, to leave it out of the picture down in the caves
 var H: PackedFloat32Array
@@ -24,6 +25,7 @@ var water: MeshInstance3D
 var cam_pos := Vector3.ZERO
 var gt := 0.0
 var prop_mat: ShaderMaterial
+var grove_mat: ShaderMaterial
 var kit_mat: ShaderMaterial
 var prop_mm := {}                  # cell -> {type: MultiMesh}
 var prop_nodes: Array = []
@@ -32,8 +34,11 @@ var prop_shapes := {}
 var dead_props := {}               # "cx,cz,type,i" -> true
 var prop_hp := {}
 var spinners: Array = []
+var meadow := 0.0
 var fog_tint := Color("bcd7ee")
 var grass: MultiMeshInstance3D
+var close_grass: MultiMeshInstance3D
+var short_grass: MultiMeshInstance3D
 var height_err := 0.0
 
 var walls: StaticBody3D; var wall_shapes := {}
@@ -56,14 +61,14 @@ func setup(progress := Callable(), made: WorldData = null) -> void:
 	blk = data.block
 	if not made: data.poi.append_array(Extras.list(ground))
 	if progress.is_valid(): await progress.call(0.08, "Unrolling the terrain")
-	_textures(); if made: _draw_picture()
-	else: picture = load("res://data/map_ui.webp")
+	springs.build(self)
+	_textures(); _draw_picture(not made)
 	_terrain()
 	if progress.is_valid(): await progress.call(0.12, "Pouring concrete")
 	_kit()
 	_colliders()
 	if progress.is_valid(): await progress.call(0.18, "Planting 8,000 trees")
-	_props()
+	_props(); springs.decorate()
 	if progress.is_valid(): await progress.call(0.22, "Hanging the sun")
 	_atmosphere(); add_child(realms); add_child(Terrace.new())
 	_landmarks()
@@ -131,10 +136,13 @@ func _textures() -> void:
 
 static func pit_at() -> Vector3: var g: Vector3 = Geo.REALMS[2].gate; return Vector3(g.x, g.z, Geo.PIT + 1.0)
 var high: ImageTexture; var paint: ImageTexture
-func _draw_picture() -> void:
+func _draw_picture(classic: bool) -> void:
 	## The graphics card is far quicker at this, and nothing in the game depends on what it says.
 	var v := SubViewport.new(); v.size = Vector2i(BLK, BLK); v.render_target_update_mode = SubViewport.UPDATE_ONCE; v.disable_3d = true; add_child(v)
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/mapview.gdshader"); m.set_shader_parameter("ground", paint); m.set_shader_parameter("high", high); m.set_shader_parameter("walls", ImageTexture.create_from_image(Image.create_from_data(BLK, BLK, false, Image.FORMAT_L8, blk)))
+	m.set_shader_parameter("springs", springs.texture)
+	m.set_shader_parameter("classic", classic)
+	if classic: m.set_shader_parameter("baked", load("res://data/map_ui.webp"))
 	var r := ColorRect.new(); r.size = Vector2(BLK, BLK); r.material = m; v.add_child(r); picture = v.get_texture()
 
 func _terrain() -> void:
@@ -150,7 +158,7 @@ func _terrain() -> void:
 	arr[Mesh.ARRAY_VERTEX] = v; arr[Mesh.ARRAY_NORMAL] = nn; arr[Mesh.ARRAY_INDEX] = ix
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/terrain.gdshader"); mat.set_shader_parameter("pit", pit_at())
+	var mat := ShaderMaterial.new(); mat.shader = load("res://shaders/terrain.gdshader"); mat.set_shader_parameter("springs", springs.texture); mat.set_shader_parameter("pit", pit_at())
 	for cz in (Geo.N - 1) / CH:
 		for cx in (Geo.N - 1) / CH:
 			var lo := 999.0; var hi := -999.0
@@ -228,13 +236,19 @@ func _colliders() -> void:
 
 const CAR_TINT := [Color("e84a4a"), Color("4a7de8"), Color("f2f2f2"), Color("ffc93d"), Color("3fb58a"), Color("8a6ae0"), Color("4a4f5e"), Color("ff8a3d")]
 func _props() -> void:
+	grove_mat = ShaderMaterial.new(); grove_mat.shader = load("res://shaders/grove.gdshader")
 	prop_mat = ShaderMaterial.new(); prop_mat.shader = load("res://shaders/prop.gdshader")
 	var meshes := {}
 	for c in data.props:
 		prop_mm[c] = {}
 		for t in data.props[c]:
-			if not meshes.has(t): meshes[t] = PropLib.build(t)
 			var src: PackedFloat32Array = data.props[c][t]
+			var local: bool = Realms.layer(c) == 0 and (t in Springs.TYPES or t == "tent")
+			if local:
+				for o in range(0,src.size(),6):
+					if biome(src[o],src[o+2]) != Geo.B.PLAINS: local = false; break
+			var key: String = "springs_" + t if local else t
+			if not meshes.has(key): meshes[key] = SpringArt.mesh(t) if local else PropLib.build(t)
 			var n := src.size() / 6
 			var bf := PackedFloat32Array(); bf.resize(n * 16)
 			for i in n:
@@ -243,12 +257,14 @@ func _props() -> void:
 				bf[w] = cy; bf[w + 2] = sy; bf[w + 3] = src[o]
 				bf[w + 5] = s; bf[w + 7] = src[o + 1]
 				bf[w + 8] = -sy; bf[w + 10] = cy; bf[w + 11] = src[o + 2]
-				var k := 0.85 + src[o + 5] * 0.3
+				var k := 0.91 + src[o+5]*0.13 if local else 0.85 + src[o + 5] * 0.3
 				var col := Color(k, k, k * (0.94 + 0.12 * fmod(src[o + 5] * 7.0, 1.0)))
 				if t == "car": col = CAR_TINT[int(src[o + 5] * 7.99)]
 				bf[w + 12] = col.r; bf[w + 13] = col.g; bf[w + 14] = col.b; bf[w + 15] = 1.0
-			var node := _mmi(meshes[t], prop_mat, bf, false, PropLib.INFO[t].far, c)
-			prop_nodes.append([node, PropLib.INFO[t].far, PropLib.INFO[t].h > 1.4])
+			var far: float = PropLib.INFO[t].far
+			if local: far = minf(far, 275.0 if t in ["oak", "birch"] else 175.0)
+			var node := _mmi(meshes[key], grove_mat if local and t != "tent" else prop_mat, bf, false, far, c)
+			prop_nodes.append([node, far, PropLib.INFO[t].h > 1.4])
 			prop_mm[c][t] = node.multimesh
 
 func _atmosphere() -> void:
@@ -283,7 +299,7 @@ func _atmosphere() -> void:
 	add_child(dome)
 	var pm := PlaneMesh.new(); pm.size = Vector2(3400, 3400); pm.subdivide_width = 60; pm.subdivide_depth = 60
 	water = MeshInstance3D.new(); water.mesh = pm
-	var wm := ShaderMaterial.new(); wm.shader = load("res://shaders/water.gdshader"); wm.set_shader_parameter("pit", pit_at())
+	var wm := ShaderMaterial.new(); wm.shader = load("res://shaders/water.gdshader"); wm.set_shader_parameter("springs", springs.texture); wm.set_shader_parameter("pit", pit_at())
 	water.material_override = wm; water.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(water)
 	_make_grass(9000)
@@ -292,26 +308,64 @@ var tufts := -1
 func _make_grass(count: int) -> void:
 	if grass: grass.queue_free(); grass = null
 	if count <= 0: return
-	var m := Mk.new()
+	grass = _tuft_patch(count, false)
+	add_child(grass)
+	close_grass = _tuft_patch(count * 2 / 5, true)
+	grass.add_child(close_grass)
+	# A separate carpet of five inexpensive blades fills gaps close to the lens.
+	# Parenting it to the near patch also gates it by biome and quality.
+	var side := 64 if count >= 9000 else 48
+	short_grass = _tuft_patch(side*side,true,true)
+	close_grass.add_child(short_grass)
+
+func _tuft_patch(count: int, close: bool, short_blades := false) -> MultiMeshInstance3D:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 3:
-		var a := k * 2.1; var d := Vector3(cos(a), 0, sin(a)); var o := d.rotated(Vector3.UP, 1.3) * 0.16
+	var blades := 5 if short_blades else 7 if close else 3
+	for k in blades:
+		var a := k * (2.4 if close else 2.1); var d := Vector3(cos(a), 0, sin(a)); var o := d.rotated(Vector3.UP, 1.3) * 0.16
+		if short_blades:
+			var foot := o*(0.36+0.24*k) + Vector3.DOWN*0.045
+			var apex := foot + o*(0.44+0.076*k) + Vector3.UP*(0.255+0.080*fmod(0.61*k,1.0))
+			var width := d*(0.047-0.003*k)
+			for q in [[foot-width,0.0],[foot+width,0.0],[apex,1.0]]:
+				st.set_uv(Vector2(k*0.2,q[1])); st.set_normal(Vector3.UP); st.add_vertex(q[0])
+			continue
+		if close:
+			var root := o * (0.3 + 0.25*k) + Vector3.DOWN * 0.07
+			var tip := root + Vector3.UP*(0.45 + 0.21*fmod(0.618*k,1.0)) + o*(0.58+k*0.092)
+			var mid := root.lerp(tip,0.55) - o*0.24 + d*(0.014*sin(k*3.7))
+			var base := d*0.041; var edge := d*0.024
+			for q in [[root-base,0.0],[root+base,0.0],[mid-edge,0.55],[mid-edge,0.55],[root+base,0.0],[mid+edge,0.55],[mid-edge,0.55],[mid+edge,0.55],[tip,1.0]]:
+				st.set_uv(Vector2(k/7.0,q[1])); st.set_normal(Vector3.UP); st.add_vertex(q[0])
+			continue
 		for q in [[o - d * 0.08, 0.0], [o + d * 0.08, 0.0], [o * 1.9 + Vector3(0, 0.62 + 0.14 * k, 0), 1.0]]:
 			st.set_uv(Vector2(0, q[1])); st.set_normal(Vector3.UP); st.add_vertex(q[0])
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true
+	st.index()
 	mm.mesh = st.commit(); mm.instance_count = count
 	var bf := PackedFloat32Array(); bf.resize(count * 16)
-	var r := RandomNumberGenerator.new(); r.seed = 5
+	var r := RandomNumberGenerator.new(); r.seed = 391 if short_blades else 85 if close else 5
+	var grid := floori(sqrt(count))
 	for i in count:
 		var w := i * 16
 		bf[w] = 1; bf[w + 5] = 1; bf[w + 10] = 1
 		for k in 4: bf[w + 12 + k] = r.randf()
+		# Jitter one root per cell, then scatter any remainder. No empty patches
+		# from random clumping, and the roots still stay fixed as the camera moves.
+		if close and i < grid*grid:
+			bf[w+12] = (i%grid + bf[w+12])/grid
+			bf[w+13] = (i/grid + bf[w+13])/grid
 	mm.buffer = bf
-	grass = MultiMeshInstance3D.new(); grass.multimesh = mm
-	var gm := ShaderMaterial.new(); gm.shader = load("res://shaders/grass.gdshader"); gm.set_shader_parameter("pit", pit_at())
-	grass.material_override = gm; grass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	grass.custom_aabb = AABB(Vector3.ONE * -4000, Vector3.ONE * 8000)
-	add_child(grass)
+	var patch := MultiMeshInstance3D.new(); patch.multimesh = mm
+	var gm := ShaderMaterial.new(); gm.shader = load("res://shaders/grass.gdshader"); gm.set_shader_parameter("springs", springs.texture); gm.set_shader_parameter("pit", pit_at())
+	gm.set_shader_parameter("track_map",springs.track_map)
+	if close:
+		gm.set_shader_parameter("span",16.0 if short_blades else 26.0)
+		gm.set_shader_parameter("understory",true)
+		gm.set_shader_parameter("short_blades",short_blades)
+	patch.material_override = gm; patch.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	patch.custom_aabb = AABB(Vector3.ONE * -4000, Vector3.ONE * 8000)
+	return patch
 
 func _landmarks() -> void:
 	for p in data.poi:
@@ -489,6 +543,7 @@ const FOG_NEAR := {Geo.B.TOXIC: 0.5, Geo.B.GRAVE: 0.42, Geo.B.LAVA: 0.45, Geo.B.
 
 func settle() -> void:
 	## The camera has jumped to another country: its weather is there at once instead of blowing in.
+	meadow = 1.0 if biome(cam_pos.x,cam_pos.z,cam_pos.y) == Geo.B.PLAINS else 0.0
 	Weather.I.shade(60.0); fog_tint = FOG_BIOME[biome(cam_pos.x, cam_pos.z, cam_pos.y)]; wetness = 1.0 if Weather.I.look.rain > 0.3 else 0.0
 
 func _process(dt: float) -> void:
@@ -506,6 +561,9 @@ func _process(dt: float) -> void:
 	W.shade(dt); var L := W.look; rain = L.rain
 	wetness = move_toward(wetness, 1.0 if rain > 0.3 else 0.0, dt * (0.2 if rain > 0.3 else 0.03))
 	var bi := biome(cam_pos.x, cam_pos.z, cam_pos.y)
+	if grass:
+		close_grass.visible = bi == Geo.B.PLAINS or meadow > 0.05
+		if close_grass.visible: springs.part_grass(dt)
 	fog_tint = fog_tint.lerp(FOG_BIOME[bi], 1.0 - exp(-dt * 0.8))
 	var dark := 1.0 - night * (0.78 if L.moon < 0.5 else 0.35)
 	top = top.lerp(W.top * dark, L.t); hor = (hor * fog_tint).lerp(W.hor * dark, L.t); sc = sc.lerp(W.suncol, W.sunk)
@@ -518,8 +576,18 @@ func _process(dt: float) -> void:
 	sun.light_energy = lerpf(a[4], b[4], t) * 0.92 * (1.0 - rain * 0.45) * L.sun + W.flash * 1.4
 	env.ambient_light_color = (a[5] as Color).lerp(b[5], t)
 	env.ambient_light_energy = lerpf(0.46, 0.8, night) + W.flash * 0.9
-	env.fog_light_color = hor
 	env.fog_depth_end = minf(lerpf(860.0, 330.0, FOG_NEAR.get(bi, 0.0)), L.far); env.fog_depth_begin = minf(L.near, env.fog_depth_end * 0.4)
+	# Ease the light across the border. Keep actors and spells colourful.
+	meadow = lerpf(meadow, 1.0 if bi == Geo.B.PLAINS else 0.0, 1.0 - exp(-dt*2.5))
+	env.adjustment_saturation = lerpf(1.12,0.94,meadow)
+	env.adjustment_contrast = lerpf(1.04,0.99,meadow)
+	sun.light_energy *= 1.0 - meadow*0.32
+	env.ambient_light_color = env.ambient_light_color.lerp(Color("c1d9eb").lerp(Color("6480a1"),night),meadow*0.64)
+	env.ambient_light_energy += meadow*0.055
+	env.fog_light_color = hor.lerp(Color("93bdd8").lerp(Color("23335a"),night),meadow*0.65)
+	env.fog_depth_end = lerpf(env.fog_depth_end,minf(env.fog_depth_end,lerpf(495,320,night)),meadow)
+	env.fog_depth_begin = lerpf(env.fog_depth_begin,minf(env.fog_depth_begin,28.0),meadow)
+	top = top.lerp(Color("267fc8"),meadow*(1.0-night)*(1.0-L.t)*0.38)
 	sky_mat.set_shader_parameter("sun_dir", sd)
 	sky_mat.set_shader_parameter("top_col", top); sky_mat.set_shader_parameter("hor_col", hor); sky_mat.set_shader_parameter("sun_col", sc)
 	sky_mat.set_shader_parameter("cover", L.cover)

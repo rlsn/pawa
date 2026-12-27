@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode specular_disabled;
 #include "toon.gdshaderinc"
 #include "height.gdshaderinc"
+#include "meadow.gdshaderinc"
 varying vec3 wp;
 uniform vec3 pit = vec3(0.0);      // where the ground is open: x, z, radius
 void vertex() {
@@ -37,6 +38,27 @@ void fragment() {
 	asphalt = mix(asphalt, vec3(0.95, 0.75, 0.25), smoothstep(0.62, 0.42, d) * stripes((wp.x + wp.z) * 0.11));
 	col = mix(col, col * 0.72, smoothstep(7.5, 5.5, d));
 	col = mix(col, asphalt, road);
+	vec4 field = spring_field(wp.xz);
+	if (field.r > 0.001) {
+		vec2 p = wp.xz;
+		vec3 turf = pasture(p, field.b)*(0.99+0.025*fine);
+		turf = mix(turf,vec3(0.67,0.625,0.486),1.0-smoothstep(0.8,3.2,wp.y+fine*0.4));
+		turf = mix(turf,vec3(0.40,0.46,0.48)*strata,cliff);
+		float path = trail_edge(p,field.g);
+		vec3 soil = mix(vec3(0.556,0.456,0.352),vec3(0.715,0.620,0.480),big*0.53+fine*0.17+path*0.22);
+		float wear = vnoise(p*vec2(0.74,1.65)+vec2(big,0.0));
+		soil *= 0.967+0.062*wear;
+		soil *= 1.0 - 0.038*(1.0-smoothstep(0.0,0.18,abs(path-0.86)));
+		turf = mix(turf,soil,smoothstep(0.32,0.78,path));
+		// Town streets become compacted gravel beyond the last houses.
+		float country = smoothstep(64.0,103.0,length(p-vec2(0.0,470.0)));
+		float edge = d+(fine-0.5)*country*0.84;
+		vec3 lane = mix(vec3(0.30,0.338,0.375)*(0.97+0.06*fine),soil,country);
+		lane = mix(lane,vec3(0.71,0.69,0.58),(1.0-country)*(1.0-smoothstep(0.07,0.21,abs(d-4.55)))*0.72);
+		lane = mix(lane,vec3(0.88,0.67,0.34),(1.0-country)*(1.0-smoothstep(0.35,0.55,d))*stripes((p.x+p.y)*0.11));
+		turf = mix(turf,lane,1.0-smoothstep(5.0-1.65*country,5.65+0.45*country,edge));
+		col = mix(col,turf,field.r);
+	}
 	col = mix(col, col * 0.74, wet * (1.0 - snow));
 	ALBEDO = col;
 	ROUGHNESS = 1.0;

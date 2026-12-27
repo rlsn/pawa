@@ -23,10 +23,14 @@ func calm() -> void:
 	for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I._remove(e)
 	Combat.I.clear(); Combat.I.hits.clear(); P.bot = {"x": 1}; P.god = false; P.max_hp = 5000.0; P.hp = 5000.0; P.iframe = 0.0; P.grace = 0.0; P.shaken = 0.0; P.burn = 0.0; P.tox = 0.0; P.velocity = Vector3.ZERO
 
-func open_ground() -> Vector3:      # level, empty grass
+func open_ground() -> Vector3:      # level, empty grass outside town protection
 	for i in 400:
 		var a := i * 2.4; var r := 60.0 + i * 0.8; var c := Vector3(20 + cos(a) * r, 0, 330 + sin(a) * r); var h := World.I.height(c.x, c.z, c.y); var ok := h > 1.0
-		for k in 24: var x := c.x + cos(k * 0.262) * 14.0; var z := c.z + sin(k * 0.262) * 14.0; ok = ok and absf(World.I.height(x, z) - h) < 1.6 and not World.I.blocked(x, z)
+		# An unprovoked monster cannot acquire the player or cross into town.
+		if Enemies.I.in_town(c): continue
+		for k in 24:
+			var x := c.x + cos(k * 0.262) * 14.0; var z := c.z + sin(k * 0.262) * 14.0
+			ok = ok and absf(World.I.height(x, z) - h) < 1.6 and not World.I.blocked(x, z) and not Enemies.I.in_town(Vector3(x, h, z))
 		if ok and Combat.I._ray(Vector3(c.x - 14, h + 1.5, c.z), Vector3(c.x + 14, h + 1.5, c.z), 1 | 8).is_empty() and Combat.I._ray(Vector3(c.x, h + 1.5, c.z - 14), Vector3(c.x, h + 1.5, c.z + 14), 1 | 8).is_empty(): return Vector3(c.x, h, c.z)
 	return Vector3(120, World.I.height(120, 330), 330)
 
