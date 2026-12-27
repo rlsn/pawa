@@ -265,7 +265,7 @@ func _done() -> void: over.visible = false; close_all(); Game.offer(0.4)
 
 func show_perks(ch: Array) -> void:
 	if not Game.playing or over.visible and over.kind == "fallen": return
-	close_all(false); Game.ui_open = true; Game.player.iframe = 1.0; over.perks(ch); _hold(pointer.size * Vector2(0.5, 0.8))
+	close_all(false); Game.ui_open = true; Game.player.iframe = 1.0; over.perks(ch); _hold(over.aside())
 
 func show_lift() -> void:
 	if not Game.lift_open() or over.visible: return

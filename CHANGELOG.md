@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.12.8
+
+**Reroll what a boss offers**
+- You don't like any of the tickets after a boss? Pay for others, as often as you can afford it. You won't be dealt the ones you just turned down, as long as there is enough else to offer.
+- The first time costs 50 coins, and each time after that 50 more than the last. The price stays up for the whole run, so a new boss does not make it cheap again.
+- In a room everybody rerolls their own tickets at their own price.
+
+**Every boss makes you tougher**
+- Beating a boss gives everybody in the room 25 max HP for good, there and then. It does not make the hearts in the shops dearer.
+- Monsters and bosses hit harder the deeper you go, and count on that HP. If you beat the bosses on your way, every region is one even step harder than the last, and levels 2 to 5 are a little gentler than before. If you walk past them, it hurts: level 5 is no place for somebody who has not beaten a single boss.
+- Saves you already have get the HP for every boss that is down, and so does whoever joins friends later.
+
+**Shops**
+- There are ten things on the shelves instead of seven: up to three potentials, a heart at most, and the rest are modules.
+
+**Blood banks**
+- They are gone.
+
 ## 0.12.7
 
 **Loyalty Card**

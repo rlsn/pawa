@@ -49,6 +49,26 @@ func _hitboxes(o: Vector3) -> void:
 			if hit[1] != want or (want and not hit[0]) or (not want and hit[0] and q.length() * (r if q.y == 0.0 else tall) > (r if q.y == 0.0 else tall) + 0.6): wrong.append([q, hit])
 		check("C1 %s: bolt and orb agree with the model %s" % [t, wrong if wrong else ""], wrong.is_empty()); calm()
 
+func _rerolls(full: Array) -> void:
+	## Other tickets for coins: 50, then 50 more each time, and the next boss goes on from there.
+	var o: OverUi = Game.ui.over; var purse := Game.gold; Game.rerolls = 0; Game.passed = []
+	for build in [["", "spark"], full]:
+		Game.powers = [Power.new(Mods.pot_base(4, 3), build.duplicate()), Power.new(Mods.pot_base(4, 3), build.duplicate())]; var again := 0; var slow := 0; Game.gold = 1000000
+		for k in 12:
+			Game.luck = 2000 + k; Game.rerolls = 0; Game.passed = []; var a := Game.tickets(); var t := Time.get_ticks_msec(); var b := Game.reroll(a); slow = maxi(slow, Time.get_ticks_msec() - t); again += b.filter(func(q): return q in a).size()
+			if b.size() != a.size(): again += 100
+		check("a reroll deals as many tickets, and others (%d of 36 came back, %d ms at most)" % [again, slow], again == 0 if build != full else again <= 3)
+	Game.luck = 1011; Game.rerolls = 0; Game.passed = []; Game.owed = 1; Game.gold = 320; var paid := []; o.visible = false; Game._offer(); await wait(1.0)
+	var first: Array = o.choices.duplicate(); check("the cursor does not begin on the button", not o._hit("reroll")[0].has_point(o.aside()) and range(first.size()).all(func(i): return not o._hit("p%d" % i)[0].has_point(o.aside())))
+	for i in 3: var had := Game.gold; o._press(o._hit("reroll")); o._press(o._hit("reroll")); paid.append(had - Game.gold); await wait(0.7)
+	check("50, 100, 150 coins, and a double click pays once %s" % [paid], paid == [50, 100, 150] and Game.rerolls == 3 and o.choices != first)
+	var now: Array = o.choices.duplicate(); o._press(o._hit("reroll")); check("without the coins nothing happens", Game.gold == 20 and Game.rerolls == 3 and o.choices == now)
+	Game._unpack(Game._pack()); check("a reload gives neither the old tickets nor the old price", Game.tickets() == now and Game.reroll_cost() == 200)
+	await wait(0.6); o._choose(0); await wait(1.2); check("the next boss goes on from that price", Game.owed == 0 and Game.passed.is_empty() and Game.reroll_cost() == 200 and not o.visible)
+	Game.owed = 1; Game.perks = Game.PERKS.keys(); Game.powers = [Power.new(Mods.pot_base(4, 3), ["", ""]), Power.new(Mods.pot_base(4, 3), ["", ""])]; Game.perks.erase("vits"); Game.perks.erase("cardio"); Game.gold = 5000
+	var few := Game.tickets(); var got := Game.reroll(few); check("nobody pays for the same tickets %s %s" % [few, got], got.any(func(q): return not q in few) if not got.is_empty() else Game.gold == 5000 and Game.rerolls == 3)
+	Game.owed = 0; Game.perks = ["cardio", "vits"]; Game.gold = purse; Game.rerolls = 0; Game.passed = []; Game.luck = 1011; check("a new world begins at 50 again", Game.reroll_cost() == 50); Game.owed = 1
+
 func _blows(_o: Vector3) -> void:
 	var lose := func(list: Array) -> float:
 		calm()
@@ -340,7 +360,6 @@ func s_places() -> void:
 	check("W1 bosses are suggested by level, wherever you are %s" % [order], order == range(Geo.ARENAS.size())); Game.bosses_down = {}
 	for a in Geo.ARENAS: if a.boss != "algorithm": Game.bosses_down[a.boss] = true
 	check("W1 and it is once the others are down", Game.next_boss().get("boss", "") == "algorithm" and not Game.boss_locked("algorithm")); Game.bosses_down = {}
-	poi.bled = 0.0; var first := Loot.blood(0, poi._bled()); poi.bled = 1.0; poi.bled_at = Game.stats.kills; var again := Loot.blood(0, poi._bled()); Game.stats.kills += 8; check("B7 the blood bank pays less at once, and in full after a fight (%d, %d, %d)" % [first, again, Loot.blood(0, poi._bled())], again < first and Loot.blood(0, poi._bled()) == first)
 	Game.ui.show_perks(["insure", "crit", "dash"]); await wait(1.2); var ev := InputEventKey.new(); ev.physical_keycode = KEY_2; ev.pressed = true; Input.parse_input_event(ev); await wait(0.3)
 	check("U7 a number key points at a perk but does not take it", Game.ui.over.visible and Game.perks.is_empty()); ev = InputEventKey.new(); ev.physical_keycode = KEY_ENTER; ev.pressed = true; Input.parse_input_event(ev); await wait(0.6)
 	check("U7 Enter takes it", Game.perks == ["crit"] and not Game.ui.over.visible); Game.perks = []
@@ -794,6 +813,11 @@ func s_manners() -> void:
 	for q in Game.drops.coins: q.t = 91.0
 	await ticks(3); check("#1 and it does (%d)" % Game.gold, Game.gold == 1000); P._get_up(1.0); go(o.x, o.z)
 	said.clear(); Enemies.I.spawn("boss:hermit", o + Vector3(0, 0, -30), 0.0); var b: Boss = Enemies.I.boss; Game.my_bosses = {"hermit": true}; Game.bosses_down = {"hermit": true}; Enemies.I.kill(b, Net.my_id); await wait(3.4); check("#7 no second perk, and why", Game.owed == 0 and heard.call("already have the perk")); await wait(6.4); check("#2 the camp near it is announced", heard.call("got tougher and richer"))
+	Game.my_bosses = {}; Game.bosses_down = {}; Game.hearts = 1.0; Game.gifts = 0; Game.recompute(); P.hp = 60.0; var dear := Pois.heart_price(); var fell := func(id: String): Enemies.I.kill(Enemies.I.spawn("boss:" + id, o + Vector3(0, 0, -30), 0.0), Net.my_id)
+	fell.call("hermit"); check("a boss gives 25 max HP, there and then (%d of %d)" % [P.hp, P.max_hp], P.max_hp == 150.0 and P.hp == 85.0 and Game.gifts == 1 and Game.owed == 1); check("which makes no heart in the shops dearer", Pois.heart_price() == dear)
+	fell.call("hermit"); check("but only once", P.max_hp == 150.0); fell.call("oldgrowth"); check("and the next one again", P.max_hp == 175.0); var kept_hp: Dictionary = JSON.parse_string(Game._pack()); Game._unpack(JSON.stringify(kept_hp)); check("a save keeps it", Game.hearts == 3.0 and Game.gifts == 2)
+	kept_hp.erase("gifts"); kept_hp.hearts = 1.0; Game._unpack(JSON.stringify(kept_hp)); check("a save from before gets it for the bosses that are down", Game.hearts == 3.0 and Game.gifts == 2); check("whoever comes late is made even, once", Game._even(5) == 3 and Game._even(5) == 0 and Game.hearts == 6.0)
+	Game.hearts = 0.0; Game.gifts = 0; Game.owed = 0; Game.recompute(); P.hp = P.max_hp
 	# whose tickets are whose: another player at the same point is offered others, mergers and potentials as well, and a reload changes nothing
 	var full := ["fire", "nail", "dmg", "home", "crit", "nade", "spark", "big", "dmg2"]; var kept: Array = [Game.powers, Game.inv, Game.perks, Game.world]; Game.world = "same"; Game.owed = 1; Game.perks = ["cardio", "vits"]
 	var perks_of := func(l: Array) -> Array: return l.filter(func(k): return Game.PERKS.has(k))
@@ -805,6 +829,7 @@ func s_manners() -> void:
 		var rest := {}; for l in rolls: rest[str(l.filter(func(k): return not Game.PERKS.has(k)))] = true
 		if build == full: check("and their own mergers and potentials (%d of 12 differ)" % rest.size(), rest.size() >= 9)
 		Game._unpack(Game._pack()); check("the same again after a reload", Game.luck == 1011 and Game.tickets() == rolls[11])
+	await _rerolls(full)
 	var older: Dictionary = JSON.parse_string(Game._pack()); older.erase("luck"); var lucks := {}
 	for k in 5: Game._unpack(JSON.stringify(older)); lucks[Game.luck] = true
 	check("a save from before gets a luck of its own", lucks.size() == 5); Game.powers = kept[0]; Game.inv = kept[1]; Game.perks = kept[2]; Game.world = kept[3]; Game.owed = 0; Game.recompute()

@@ -117,7 +117,7 @@ func _init() -> void:
 		if not q.is_empty(): for z in q.ps: ps.append(Power.new(z[0], z[1]))
 		else: var pot := Mods.pot_base(k[2][1], 3); pot.cap = maxi(pot.cap, k[2][4].size()); ps.append(Power.new(pot, k[2][4]))
 		var st := {"ps": ps, "own": {}, "gold": 600.0, "hearts": int(q.get("hearts", 5)), "perks": range(36).map(func(i): return "x%d" % i) + ["glass", "crit"], "mult": q.get("mult", float(arg("mult", "1"))), "took": {}, "bag": {}, "rare": 0, "now": 0.0}
-		var d0 := both(st); var h0: float = B.health("algorithm", 10.0); var w0 := 1.0 + 0.24 * 10.0; var f := 1; var last := []
+		var d0 := both(st); var h0: float = B.health("algorithm", 10.0); var w0 := 2.85 * (1.0 + F.BODY * 11.0); var f := 1; var last := []
 		if arg("dump", "") != "": print("BUILD ", JSON.stringify({"skill": "%s-%s" % [k[0], how], "f": 1, "lv": 10, "dps": d0, "ref": d0, "mult": st.mult, "hearts": st.hearts, "ps": hands(st), "own": {}}))
 		while f < top:
 			f = F.wave_far(F.FIRST) if f == 1 else f + 1; var world := "%s%s%d" % [k[0], how, sd]
@@ -134,7 +134,7 @@ func _init() -> void:
 				if F.boss_of(w) != "": deal(st, how); spend(st); F.put([w, F.rules, F.gift])
 			f += F.BLOCK - 1
 			secs = 24.0
-			var v := both(st); var end: float = F.level(); var hp: float = B.health("algorithm", end); var dm: float = (1.0 + 0.24 * end) / w0; var body: float = (100.0 + 25.0 * st.hearts) / 225.0
+			var v := both(st); var end: float = F.level(); var hp: float = B.health("algorithm", end); var dm: float = F.bite(end) / w0; var body: float = (100.0 + 25.0 * (st.hearts + f / F.BLOCK)) / 500.0
 			print("CLIMB|%s|%s|%d|%d|%.2f|%.2f|%.3f|%.2f|%d|%d|%d" % [k[0], how, sd, f, v / d0, hp / h0, (hp / h0) / (v / d0), dm / body, st.own.values().reduce(func(a, q): return a + q.size(), 0), st.ps.reduce(func(a, p): return a + p.pot.get("up", 0), 0), st.rare])
 			if arg("ledger", "") != "": print("LEDGER|%s|%s|%d|%d|%d|%d|%d|%s" % [k[0], how, sd, f, st.get("all", 0.0), st.gold, st.hearts, JSON.stringify(st.took)])
 			if arg("dump", "") != "" and (str(f) in arg("dump", "").split(",")): print("BUILD ", JSON.stringify({"skill": "%s-%s" % [k[0], how], "f": f, "lv": 10, "dps": v, "ref": d0, "mult": st.mult, "hearts": st.hearts, "ps": hands(st), "own": st.own}))

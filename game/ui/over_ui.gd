@@ -34,7 +34,8 @@ static func card(k: String) -> Array:
 	return [Loc.t(Game.PERKS[k][0]), Loc.t(Game.PERKS[k][1])]
 static func _perk_icon(k: String) -> String: return PERK_ICON.get(k, "k_" + k)
 
-func perks(c: Array) -> void: kind = "perks"; choices = c; chosen = ""; out = 0.0; show_up()
+func perks(c: Array) -> void: kind = "perks"; choices = c; chosen = ""; out = 0.0; dealt = 0.0; show_up()
+var dealt := 0.0               # the age at which these tickets came
 func victory() -> void: kind = "victory"; show_up()
 func lift() -> void: kind = "lift"; show_up()
 func fallen(w: int) -> void: kind = "fallen"; fell_at = w; fell_by = Game.player.last_words() if Game.player and Game.player.down else ""; fell_map = Worlds.map_of(Game.world) != 0; show_up()
@@ -43,8 +44,22 @@ var fell_by := ""              # what brought you down, in words
 var fell_map := false          # was it a random one
 
 func _choose(i: int) -> void:
-	if kind != "perks" or chosen != "" or i >= choices.size() or age < 0.5: return
+	if kind != "perks" or chosen != "" or i >= choices.size() or age - dealt < 0.5: return
 	chosen = choices[i]; Game.choose_perk(chosen)
+
+func _reroll() -> void:
+	if kind != "perks" or chosen != "" or age - dealt < 0.5: return
+	var l := Game.reroll(choices); if not l.is_empty(): choices = l; dealt = age
+func _under() -> float: return minf(size.y * 0.5 + 258.0, size.y - 30.0)      # the middle of the row under the tickets
+func aside() -> Vector2: return Vector2(size.x * 0.5 + 210.0, _under())      # where the cursor begins: on nothing, whoever is still shooting buys nothing
+func _reroll_button(S: Vector2) -> void:
+	## What other tickets cost, and what you have.
+	var y := _under(); var a := (1.0 - clampf(out * 4.0, 0.0, 1.0)) * rise(0.4); var cost := Game.reroll_cost(); var can: bool = Game.gold >= cost
+	var r := Rect2(S.x * 0.5 - 130, y - 23, 260, 46); var h := hot("reroll", r, _reroll); var q := r.grow(h * 3.0); var col := Kit.SUN if can else Color("8f8aa8")
+	var t := Loc.t("Reroll"); var ct := Kit.num(cost); var w := Kit.width(t, 21, "head"); var x := S.x * 0.5 - (w + 40.0 + Kit.width(ct, 21, "num")) * 0.5
+	Kit.box(self, Rect2(q.position + Vector2(0, 5), q.size), Color(col.darkened(0.5), a), Color(0, 0, 0, 0), 0, 12); Kit.box(self, q, Color(col.lerp(Color.WHITE, h * 0.35), a), Color(0, 0, 0, 0), 0, 12)
+	Kit.text(self, Vector2(x, y + 8), t, 21, Color(Kit.INK, a), "head"); draw_texture_rect(Icons.tex("coin"), Rect2(x + w + 12, y - 11, 22, 22), false, Color(1, 1, 1, a)); Kit.text(self, Vector2(x + w + 40, y + 8), ct, 21, Color(Kit.INK, a), "num")
+	var gt := Kit.num(Game.gold); Kit.text(self, Vector2(r.position.x - 22, y + 8), gt, 21, Color(Kit.SUN if can else Kit.RED, a), "num", 2); draw_texture_rect(Icons.tex("coin"), Rect2(r.position.x - 50 - Kit.width(gt, 21, "num"), y - 11, 22, 22), false, Color(1, 1, 1, a))
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	## The number keys also drink potions, so here they only point at a ticket. A permanent choice takes Enter or a click.
@@ -66,11 +81,11 @@ func _perks(S: Vector2) -> void:
 	var cy := S.y * 0.5
 	Kit.text(self, Vector2(S.x * 0.5, cy - 268), Loc.t("Choose a perk") if choices.all(func(q): return Game.PERKS.has(q)) else Loc.t("Choose one"), 60, Kit.SUN, "head", 1, S.x - 80, 10)
 	Kit.text(self, Vector2(S.x * 0.5, cy - 228), Loc.t("Yours for good. Nothing can hurt you while you choose.") if Net.online else Loc.t("Yours for good. Take your time."), 19, Color.WHITE, "bold", 1, S.x - 80, 5)
-	if chosen == "": Kit.keys(self, Vector2(S.x * 0.5, minf(cy + 272, S.y - 26)), [["1", "2", "3"].slice(0, choices.size()) + (["4"] if choices.size() > 3 else []) + [Loc.t("Pick")], ["Enter", Loc.t("Confirm")], ["LMB", Loc.t("Take it")]], rise(0.5), 1)
+	if chosen == "" and _under() + 52.0 < S.y - 10.0: Kit.keys(self, Vector2(S.x * 0.5, _under() + 52.0), [["1", "2", "3"].slice(0, choices.size()) + (["4"] if choices.size() > 3 else []) + [Loc.t("Pick")], ["Enter", Loc.t("Confirm")], ["LMB", Loc.t("Take it")]], rise(0.5), 1)
 	if chosen != "": out += dt; if out > 0.55: done.call(); return
 	var w := 300.0 if choices.size() < 4 else minf(300.0, (S.x - 60.0) / 4.0 - 24.0); var h := 392.0; var n := choices.size()
 	for i in n:
-		var k: String = choices[i]; var pk: Array = card(k); var t := rise(0.12 + i * 0.1, 2.6); var merge := k.begins_with("merge:"); var col: Color = Team.C if k in Game.TEAM_PERKS else Kit.LINES[(Game.PERKS.keys().find(k)) % 5] if Game.PERKS.has(k) else (Mods.RARITY_COLOR[Mods.get_mod(k.get_slice(":", 2)).rar] if merge else (Kit.MINT if k == "idea" else Kit.VIO))
+		var k: String = choices[i]; var pk: Array = card(k); var t := rise(dealt + 0.12 + i * 0.1, 2.6); var merge := k.begins_with("merge:"); var col: Color = Team.C if k in Game.TEAM_PERKS else Kit.LINES[(Game.PERKS.keys().find(k)) % 5] if Game.PERKS.has(k) else (Mods.RARITY_COLOR[Mods.get_mod(k.get_slice(":", 2)).rar] if merge else (Kit.MINT if k == "idea" else Kit.VIO))
 		var x := S.x * 0.5 + (i - (n - 1) * 0.5) * (w + (34 if n < 4 else 22)); var hv := hot("p%d" % i, Rect2(x - w * 0.5, cy - h * 0.5 + 20, w, h), func(): _choose(i))
 		var drop := (1.0 - t) * (S.y * 0.7); var a := 1.0
 		if chosen != "": 
@@ -90,6 +105,7 @@ func _perks(S: Vector2) -> void:
 		if hover == "p%d" % i and chosen == "": draw_rect(r.grow(5), Kit.SUN, false, 5.0)
 		if a > 0.9: Kit.key(self, Vector2(-14, r.end.y - 36), str(i + 1))
 		draw_set_transform(Vector2.ZERO)
+	_reroll_button(S)
 
 func _victory(S: Vector2) -> void:
 	var c := S * 0.5; var s: Dictionary = Game.stats

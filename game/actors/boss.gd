@@ -53,6 +53,7 @@ var wave := 0; var wave_t := 99.0      # helpers called so far, and how long ago
 var saved := {}                # what the old host knew about this fight
 var crew_t := 0.0; var fewer := 0
 var mate := ""                 # the boss it brought along, see BossDB.bring
+var might := 1.0               # see Floors.vigor
 var shown_only := false        # standing in the museum
 
 static func health(id: String, lv := -1.0) -> float: var l := lv if lv >= 0.0 else float(Geo.boss_level(id)); return bulk(id, l) * 1.33 * ramp(l)      # the deeper the biome, the tougher the boss
@@ -70,7 +71,7 @@ func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> v
 	party = Enemies.I.party_in; hr = rad
 	var bl := float(Floors.lv(Geo.arena(t).b)) if not Floors.endless() else Floors.level(); tough = ramp(bl); mate = deck[3] if deck.size() > 3 and deck[3] is String and INFO.has(deck[3]) else ""
 	maxhp = health(t, bl) * crowd(party) * Asc.hp(true); hp = maxhp
-	dm = 0.95 * (1.0 + 0.17 * bl) * Asc.dmg()
+	dm = Floors.blow(bl) * Asc.dmg(); might = Floors.vigor(bl)
 	edge = Tricks.press(bl); ammo = AMMO[t]; trick_t = 6.0
 	arena = p; home = p; position = p; net_pos = p; last_pos = p
 	arena_r = Geo.arena(t).r
@@ -1405,10 +1406,10 @@ func _a_mirror() -> float:
 	for k in n: sched(1.0 + gap * k, func():
 		winding = false
 		power.pot.cap = maxi(s.size(), 1); power.set_slots(s); power.mana = 99999; var tree := power.cast()
-		if not tree.is_empty() and is_instance_valid(p): Net.cast_all("ecast", [eid, tree, center() + _aim(p, center()) * 3.0, _aim(p, center()), randi(), minf(1.0, MIRROR[phase - 1] / maxf(peak(tree) * dm, 1.0))]))
+		if not tree.is_empty() and is_instance_valid(p): Net.cast_all("ecast", [eid, tree, center() + _aim(p, center()) * 3.0, _aim(p, center()), randi(), minf(1.0, MIRROR[phase - 1] * might / maxf(peak(tree) * dm, 1.0))]))
 	return 1.6 + gap * n
 
-const MIRROR := [50.0, 60.0]   # the hardest single hit a copied build may land
+const MIRROR := [50.0, 60.0]   # the hardest single hit a copied build may land, on somebody with 100 HP
 static func peak(shot: Array) -> float:
 	## Damage of the hardest hit in a cast, counting everything its payloads carry.
 	var v := 0.0

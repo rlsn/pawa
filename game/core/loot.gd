@@ -8,7 +8,7 @@ class_name Loot
 const OWN_WEIGHT := [1.0, 0.55, 0.22, 0.07, 0.02, 0.0]     # picking among what the monster carried
 const OWN_KEEP := [1.0, 0.9, 0.4, 0.12, 0.04, 0.0]        # and whether the strong ones survive the fall
 
-const SHARE := 0.2             # of what monsters dropped before 0.10.10: coins, modules and potentials. The coins of bosses, camps and the blood bank go by it too
+const SHARE := 0.2             # of what monsters dropped before 0.10.10: coins, modules and potentials. The coins of bosses and camps go by it too
 const SPOILS := 0.2            # how often a boss leaves each of its two modules and its potential, before rise()
 const COIN := 0.34 * SHARE     # coins of a monster for each point of what it is worth
 const LEAST := 1               # and what every one of them pays at least
@@ -72,10 +72,6 @@ static func gacha(rng: RandomNumberGenerator, level: float, luck: float) -> Dict
 
 static func gacha_cost(level: int) -> int: return 50 + 12 * level
 
-static func blood(level: int, lately: float) -> int:
-	## Coins for 40% of your health. Standing at the bank all day must not beat playing, so it goes by the same share as they do, and pays less for each recent visit; kills bring the price back.
-	return maxi(int((22 + 8 * level) * SHARE * pow(0.55, lately)), 1)
-
 static var sig_chance := 0.05      # how often a boss lets go of its signature
 static func bounty(level: int) -> int: return roundi((70 + 30 * level) * SHARE * (1.0 + 0.02 * Asc.now()))
 static func boss(rng: RandomNumberGenerator, type: String, level: int, sig := true) -> Dictionary:
@@ -120,12 +116,15 @@ static func arcade(rng: RandomNumberGenerator, level: float) -> Dictionary:
 	return out
 
 static func shelf(rng: RandomNumberGenerator, level: int, luck: float) -> Array:
-	## Seven things for sale. Rare ones are luck here as everywhere, only the first module is never common away from home, and rare at least far out.
-	## Drinks have a machine of their own, see Pois._drinks.
-	var its := []
-	for k in 4: its.append(module(rng, "goods", level, luck, [-1, Mods.T.PROJ, Mods.T.MOD, Mods.T.MULTI][k], int(level >= 1) + int(level >= 6) if k == 0 else 0))
-	its.append(core(rng, level, luck)); its.append(core(rng, level, luck)); its.append(heart(rng, level, luck))
+	## Ten things for sale: one to three potentials, a heart three times out of four, and the rest are modules. Rare ones are luck here as everywhere,
+	## only the first module is never common away from home, and rare at least far out. Drinks have a machine of their own, see Pois._drinks.
+	var its := []; var cores := 1 + rng.randi() % SHELF_CORES; var hearts := int(rng.randf() < 0.75)
+	for k in SHELF - cores - hearts: its.append(module(rng, "goods", level, luck, [-1, Mods.T.PROJ, Mods.T.MOD, Mods.T.MULTI][k] if k < 4 else -1, int(level >= 1) + int(level >= 6) if k == 0 else 0))
+	for k in cores: its.append(core(rng, level, luck))
+	if hearts: its.append(heart(rng, level, luck))
 	return its
+const SHELF := 10
+const SHELF_CORES := 3
 
 static func chest(rng: RandomNumberGenerator, kind: int, level: float, luck := 0.0) -> Array:
 	## Lunchbox, safe, briefcase. They stand in camps and are free once the camp is beaten, so this is most of what clearing one pays.
