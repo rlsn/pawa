@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.17
+
+**Wear your worst moments**
+- Fifteen absurd feats, each with something to wear or a new dance. Get knocked out by the same boss ten times and you may wear the tombstone. A goose knocks you out? Then the goose sits on your head.
+- "Your look" has a new page that lists them all, with how far you are. Point at one to see it on you before you have it.
+- Eight hats, plasters, a duck float, a sign, a piggy bank, and three dances for the wheel on B: the robot, the worm and air guitar. Press B next to a friend and you can join a dance you have not earned yet.
+- They are yours in every world, and your friends hear about it. The practice room and runs with a cheat do not count.
+
 ## 0.12.16
 
 **Dance, wave, taunt**

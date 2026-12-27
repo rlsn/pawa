@@ -56,6 +56,8 @@ Every room is in that list, locked ones too, so **anybody can see the name of yo
 
 Name cards show each friend's health, kills, deaths and coins. Click one while the build page is open to see their powers, and hover over a module to read what it does.
 
+Absurd feats, such as being knocked out by the same boss ten times, unlock hats and dances. They are listed under "Your look", belong to you rather than to a world, and do not count in the practice room or after a cheat (`game/core/feats.gd`).
+
 ## How building works
 
 Each power is a **potential** (shuffle, casts at once, slots, cast delay, recharge, mana, regen, spread, shot speed, and for some a module they always cast, which is shown locked in front of the row) plus a row of **modules**. The rules:

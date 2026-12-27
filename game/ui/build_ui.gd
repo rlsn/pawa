@@ -996,7 +996,7 @@ func _up(a: Array) -> void:
 		elif k in BAG:
 			for id in _lift(): Game.add_mod(id, 1, true)
 			Sfx.play("slot", -8.0, 0.8)
-		elif k == "scrap": var ids := _lift(); _scrapped(Loc.t(Mods.get_mod(ids[0]).name) if ids.size() == 1 else Loc.f("{0} modules", [ids.size()]), _worth(ids))
+		elif k == "scrap": var ids := _lift(); _scrapped(Loc.t(Mods.get_mod(ids[0]).name) if ids.size() == 1 else Loc.f("{0} modules", [ids.size()]), _worth(ids), ids)
 	else:
 		match k:
 			"slot": place(drag.id, drag.from, a[2])
@@ -1004,7 +1004,7 @@ func _up(a: Array) -> void:
 				var f := _near(_card(a)) if k != "gift" else -1; if f < 0: f = _free(_card(a))
 				if f >= 0: place(drag.id, drag.from, [_card(a), f])
 			_ when k in BAG: if not drag.from.is_empty(): unequip(drag.from)
-			"scrap": if _take(): _scrapped(Loc.t(Mods.get_mod(drag.id).name), int(Game.price(drag.id) * 0.3))
+			"scrap": if _take(): _scrapped(Loc.t(Mods.get_mod(drag.id).name), int(Game.price(drag.id) * 0.3), [drag.id])
 	drag = {}; Game.touch(); _keep(b)
 
 func _let_fall() -> bool:
@@ -1081,7 +1081,9 @@ func _lift() -> Array:
 	p.reset(); return ids
 static func _worth(ids: Array) -> int: return ids.reduce(func(n, id): return n + int(Game.price(id) * 0.3), 0)
 
-func _scrapped(what: String, n: int) -> void: Game.gold += n; Game.toast(Loc.f("Scrapped {0} for {1} coins", [what, Kit.num(n)]), Kit.SUN, "coin"); Sfx.play("coin")
+func _scrapped(what: String, n: int, ids := []) -> void:
+	Game.gold += n; for id in ids: Feats.scrapped(id)
+	Game.toast(Loc.f("Scrapped {0} for {1} coins", [what, Kit.num(n)]), Kit.SUN, "coin"); Sfx.play("coin")
 
 func _take() -> bool:
 	if drag.from.is_empty(): return Game.remove_mod(drag.id)
@@ -1111,7 +1113,7 @@ func _click(i: int) -> void:
 	## A click without dragging. From the bag it goes to power i, the one this button fires. In a power the left button takes it out and the right one hands it to the other power. With Alt it is scrapped.
 	if alt and not Game.practice:
 		if drag.has("pot"): Game.pots.remove_at(drag.k); _scrapped(Loc.pot(drag.pot.name), int(Game.pot_price(drag.pot) * 0.3))
-		elif _take(): _scrapped(Loc.t(Mods.get_mod(drag.id).name), int(Game.price(drag.id) * 0.3))
+		elif _take(): _scrapped(Loc.t(Mods.get_mod(drag.id).name), int(Game.price(drag.id) * 0.3), [drag.id])
 	elif drag.has("pot"):
 		var out: int = _fit(i, drag.pot)[1].size()
 		if out > 0 and drag.k >= 0 and not (is_same(armed.get("pot"), drag.pot) and armed.i == i and open_t - armed.t < 4.0): armed = {"pot": drag.pot, "i": i, "t": open_t}; Game.toast(Loc.f("Fewer slots: {0} modules go back to the bag. Click again to swap.", [out]), Kit.SUN, "pot"); Sfx.play("deny", -10.0); drag = {}; return
@@ -1166,5 +1168,5 @@ func _extra() -> Array:      # [copies beyond two, coins for them]
 func _scrap_extra() -> void:
 	var g := 0
 	for id in Game.inv.keys():
-		while Game.inv.get(id, 0) > 2: Game.remove_mod(id); g += int(Game.price(id) * 0.3)
+		while Game.inv.get(id, 0) > 2: Game.remove_mod(id); Feats.scrapped(id); g += int(Game.price(id) * 0.3)
 	if g > 0: Game.gold += g; Game.toast(Loc.f("Scrapped extras for {0} coins", [Kit.num(g)]), Kit.SUN, "coin"); Sfx.play("buy", -4.0); Game.touch()

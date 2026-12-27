@@ -149,7 +149,7 @@ func _ready() -> void:
 	Net.on("look", _on_look)
 	Net.on("build", _on_build); Net.on("score", _on_score)
 	Net.on("prop", func(_f, a): World.I.break_prop(a[0], a[1], a[2], a[3], a[4]))
-	Net.on("mark", _on_mark); Net.on("emote", func(f, a): if playing: Emote.on_msg(f, a))
+	Net.on("mark", _on_mark); Net.on("emote", func(f, a): if playing: Emote.on_msg(f, a)); Net.on("feat", func(f, a): if playing: Feats.heard(f, a))
 	Net.on("world", _hear_world); Net.on("wsync", func(_f, a): if not Net.is_host: _apply_state(a[0]))
 	Net.on("ps", func(f, a): if puppets.has(f): puppets[f]._ps(a[0]))
 	Net.on("pcast", func(f, a): if puppets.has(f): puppets[f]._cast(a))
@@ -180,7 +180,7 @@ func reset_profile() -> void:
 	finds = {}; _picked = false; _dummy = 0; kit = []; for p in powers: kit.append_array(p.slots)
 	for p in powers: for s in p.slots: if s != "": seen_mods[s] = true
 
-func save_me() -> void: if not practice: Worlds.write(me_file, {"v": 2, "color": color, "look": look, "settings": settings, "wave": record, "board": Board.mine})      # what is you, whatever world you are in
+func save_me() -> void: if not practice: Worlds.write(me_file, {"v": 2, "color": color, "look": look, "settings": settings, "wave": record, "board": Board.mine, "feats": Feats.n})      # what is you, whatever world you are in
 func find(id: String) -> void:
 	## You have seen it, so your friends can find it on their maps as well.
 	found[id] = 1; if Net.online and not practice: Net.send_all("found", [[id]])
@@ -303,7 +303,7 @@ func load_save() -> void:
 
 func _person(d: Dictionary) -> void:      # what is you, in every world
 	if d.get("settings") is Dictionary: for k in settings: settings[k] = d.settings.get(k, settings[k])
-	color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); record = int(d.get("wave", 0)) if d.get("wave", 0) is float else 0; if d.get("floor", 1) is float and d.get("floor", 1) > 1: record = maxi(record, Floors.wave_at(Floors.FIRST + Floors.STEP * (d.floor - 2)))      # from when there were floors
+	Feats.recall(d.get("feats")); color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); record = int(d.get("wave", 0)) if d.get("wave", 0) is float else 0; if d.get("floor", 1) is float and d.get("floor", 1) > 1: record = maxi(record, Floors.wave_at(Floors.FIRST + Floors.STEP * (d.floor - 2)))      # from when there were floors
 
 func _unpack(t: String) -> void:
 	var d = JSON.parse_string(t)
@@ -847,7 +847,7 @@ func drink(k: String) -> void:
 		"cola": player.heal(player.max_hp * 0.5, true)
 		"brew": buff.brew = BUFF_T.brew; for p in powers: p.mana = p.pot.mana; p.wait_rech = 0.0
 		_: buff[k] = BUFF_T[k]
-	Fx.shell(player.center(), 2.4, DRINKS[k][2], 0.4)
+	Fx.shell(player.center(), 2.4, DRINKS[k][2], 0.4); Feats.drank(k)
 	touch()
 
 # ------------------------------------------------------------------ loot
@@ -929,6 +929,7 @@ func _boss_dead(b: Boss) -> void:
 	var mine: bool = not my_bosses.has(b.type) and (first or b.credit.has(Net.my_id) or player.global_position.distance_to(b.global_position) < 160.0)      # each boss pays everyone one perk, once
 	if mine: my_bosses[b.type] = true; jot("boss", [b.type, int(b.bt), int(stats.deaths)])
 	if mine and not Floors.endless(): count("boss", {"b": b.type, "l": Geo.boss_level(b.type), "t": int(stats.time / 60.0), "mods": modules_owned()})      # how long it took and what they had by then
+	if mine or b.credit.has(Net.my_id): Feats.beat_boss(player)
 	bosses_down[b.type] = true; stats.bosses += 1; Net.tell(bosses_down.keys())
 	if refill(): touch(); later(1.5, func(): toast(Loc.t("Your modules have all their charges again"), Color("8dffb0"), "refresh"))
 	if mine and (Floors.endless() or gifts < maxi(bosses_down.size(), my_bosses.size())): _grow(1)      # not again for one you were made even for

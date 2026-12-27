@@ -1,8 +1,8 @@
 class_name Emote
-## What you can do just for the fun of it: four dances and four things to say with your whole body. You pick one on the
-## wheel (EmoteUi). Everybody draws it for themselves, and everybody who dances does it to the same beat.
+## What you can do just for the fun of it: dances, and four things to say with your whole body. You pick one on the
+## wheel (EmoteUi). The last three dances have to be earned, see Feats. Everybody draws it for themselves, and everybody who dances does it to the same beat.
 ## A taunt is more than talk: monsters around you go for you for a while, and a boss answers.
-const LIST := [["floss", "Floss"], ["kicks", "Squat kicks"], ["disco", "Disco"], ["chicken", "Chicken dance"], ["taunt", "Taunt"], ["laugh", "Laugh"], ["wave", "Wave"], ["bow", "Worship"]]
+const LIST := [["floss", "Floss"], ["kicks", "Squat kicks"], ["disco", "Disco"], ["chicken", "Chicken dance"], ["taunt", "Taunt"], ["laugh", "Laugh"], ["wave", "Wave"], ["bow", "Worship"], ["robot", "Robot"], ["worm", "The worm"], ["guitar", "Air guitar"]]
 const TAUNT := 4
 const LASTS := 2.4             # seconds. Dances go on until you walk away
 const SAY := {
@@ -20,7 +20,8 @@ const STEP := PI / 11.0        # seconds between two beats, see Rig._dance
 static var heard := {}         # pid -> when their last taunt worked
 static var beat := 0
 
-static func dances(id: int) -> bool: return id >= 0 and id < Rig.DANCES
+static func dances(id: int) -> bool: return id >= 0 and id < Rig.DANCES or id > 7 and id < LIST.size()
+static func mine() -> Array: return range(LIST.size()).filter(func(i): return not Feats.locked(Feats.DANCE, i))      # what is on your wheel
 static func dancing(who: Node3D) -> bool: return dances(who.rig.act) and not who.down
 
 static func partner(who: Node3D, r := NEAR) -> Node3D:
@@ -37,7 +38,9 @@ static func on_msg(from: int, a: Array) -> void:
 	r.act = id; r.act_t = 0.0
 	if SAY.has(id): var l: Array = SAY[id]; Fx.word(who.center() + Vector3.UP * 1.5, Loc.t(l[posmod(a[1], l.size())]), Game.HERO_COLORS[posmod(Game.color if from == Net.my_id else who.color, Game.HERO_COLORS.size())].lightened(0.3), true, 2.0)
 	match LIST[id][0]:
-		"taunt": Sfx.at("pad", who.center(), -12.0, 1.5); _dare(who, from)
+		"taunt":
+			Sfx.at("pad", who.center(), -12.0, 1.5); _dare(who, from)
+			if from == Net.my_id and is_instance_valid(Game.boss) and Game.boss.global_position.distance_to(who.global_position) < 60.0: Feats.taunt_at = Fx.I.now
 		"laugh": for i in 5: Game.later(i * 0.17, func(): if is_instance_valid(who): Sfx.at("bounce", who.center(), -14.0, 1.5 - i * 0.12))
 		"wave": Sfx.at("chime", who.center(), -14.0, 1.2)
 		"bow": Sfx.at("pickup_rare", who.center(), -16.0, 0.9)
@@ -74,7 +77,7 @@ static func _music(who: Node3D, dt: float) -> void:
 	if pal == null or who.pid < pal.pid:      # one of them plays for both
 		if n % 2 == 0: Sfx.at("thud", o, -17.0, 0.8 if n % 4 else 0.65)
 		else: Sfx.at("slot", o, -19.0, 1.6)
-		var tune: Array = [[0, 0, 7, 0, 5, 0, 3, 5], [0, 7, 0, 7, 3, 7, 10, 7], [0, -1, 3, 5, -1, 7, 5, 3], [7, 7, 5, 3, 0, -1, 0, -1]][r.act]; var k: int = tune[n % 8]
+		var tune: Array = [[0, 0, 7, 0, 5, 0, 3, 5], [0, 7, 0, 7, 3, 7, 10, 7], [0, -1, 3, 5, -1, 7, 5, 3], [7, 7, 5, 3, 0, -1, 0, -1], [0, -1, 0, 12, -1, 0, 10, -1], [0, 2, 3, 5, 7, 5, 3, 2], [0, 0, 3, 5, -1, 6, 5, 3]][r.act if r.act < 4 else r.act - 4]; var k: int = tune[n % 8]
 		if k >= 0: Sfx.at("chime", o, -19.0, 0.75 * pow(2.0, k / 12.0))
 	for i in 3: Fx.p(who.center() + Vector3(randf_range(-0.7, 0.7), 0.9, randf_range(-0.7, 0.7)), Vector3(randf_range(-0.6, 0.6), 1.6, randf_range(-0.6, 0.6)), c, 0.9, 0.16, 0.04, -0.5, 1.0)
 	if n % 2 == 0: Fx.light(who.center() + Vector3.UP * 1.5, c, 1.4 if pal else 0.8, 7.0, 0.3)
