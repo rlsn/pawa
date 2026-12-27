@@ -7,7 +7,7 @@ extends Control
 ## It docks to the side and the world keeps going: keys still move you, dragging the open view looks around.
 
 var areas: Array = []          # [Rect2, kind, data] rebuilt every draw
-var drag := {}                 # {id | pot, from}, {card} or {cast: [power, first slot, last], off: slots between its left edge and the mouse}
+var drag := {}                 # {id | pot, from}, {drink}, {card} or {cast: [power, first slot, last], off: slots between its left edge and the mouse}
 var plan := {}                 # see _plan: the rows are drawn as they will be
 var seats := [[0.0, 1.0], [0.0, 1.0]]      # for each power the left edge of its first slot, and from one slot to the next
 var slide := [0.0, 0.0]        # how far each power card is from its place
@@ -80,7 +80,12 @@ func _bag() -> Array:
 func _hv(id: String, on: bool) -> float:
 	var v: float = lerpf(ease.get(id, 0.0), 1.0 if on else 0.0, 1.0 - exp(-dt * 20.0)); ease[id] = v; return v
 func _hot(r: Rect2) -> bool: return r.has_point(mouse)
-func _carrying() -> bool: return (drag.has("id") or drag.has("pot") or drag.has("cast")) and (drag.has("grab") or mouse.distance_to(press) > 5.0)
+func _carrying() -> bool: return (drag.has("id") or drag.has("pot") or drag.has("cast") or drag.has("drink")) and (drag.has("grab") or mouse.distance_to(press) > 5.0)
+func _outside() -> bool:
+	## Out in the open, left of the dock and not on one of the drinks. What is let go there falls to the ground.
+	if mouse.x >= size.x - dock_w(): return false
+	for i in 4: if Hud.has_drink(Game.DRINK_KEYS[i]) and Hud.drink_rect(size, i).grow(4.0).has_point(mouse): return false
+	return true
 func _swapping() -> bool: return drag.has("card") and absf(slide[drag.card]) > card_h * 0.4
 
 func _draw() -> void:
@@ -116,10 +121,7 @@ func _draw() -> void:
 		Kit.keys(self, Vector2(hx, hy), [[Game.key_name("fwd"), Game.key_name("left"), Game.key_name("back"), Game.key_name("right"), Loc.t("Move")], ["LMB", Loc.t("Drag the view to look around")]], a, 2, 15)
 		Kit.keys(self, Vector2(hx, hy + 38), [["LMB", Loc.t("Hold and drag to arrange")], ["↑", "↓", "←", "→", Loc.t("or with the arrow keys and Enter")]], a, 2, 15)
 	if friend == 0: _why(D.position.x, S); _coach(D.position.x, S)      # a friend's powers take their place
-	if _carrying() and not Game.practice:
-		var tr := Rect2(D.position.x - 206, S.y * 0.5 - 88, 176, 176); var th := _hv("throw", _hot(tr)); areas.append([tr, "throw", 0])
-		Kit.box(self, tr.grow(th * 5), Kit.q(Color(Kit.INK, 0.8)), Kit.q(Kit.SUN.lerp(Color.WHITE, th)), 3, 18); Kit.tri(self, tr.get_center() + Vector2(0, -26 + 6 * th), 20, PI * 0.5, Kit.SUN)
-		Kit.wrap(self, tr.get_center() + Vector2(0, 28), Loc.t("Hand it to your team") if not Game.puppets.is_empty() else Loc.t("Put it on the ground"), 160, 16, Color.WHITE, "bold", 1)
+	if _carrying() and drag.has("grab") and not Game.practice: areas.append([Rect2(D.position.x - 87, S.y * 0.5 - 27, 54, 54), "ground", 0])      # the arrow keys need a place to go to, the mouse can let go anywhere out there
 	if Game.ideas > 0 and not Game.practice and not _carrying():
 		var t := Loc.f("Click the shot that {0} goes into, for good. J cancels.", [Loc.t(Mods.get_mod(putting).name)]) if putting != "" else Loc.t("Your Own Idea: point at a module in the bag and press J.")
 		var tw2 := minf(Kit.width(t, 17, "bold"), D.position.x - 100.0); var tq := Rect2(D.position.x - tw2 - 52.0, S.y * 0.5 - 22.0, tw2 + 40.0, 44.0); Kit.box(self, tq, Color(Kit.INK, 0.9), Kit.MINT, 3, 12); Kit.text(self, tq.position + Vector2(20, 28), t, 17, Color.WHITE, "bold", 0, tw2)
@@ -137,9 +139,13 @@ func _draw() -> void:
 			for k in ids.size(): Kit.tile(self, Rect2(g.position + Vector2(6 + k * 44, 6), Vector2(40, 40)), ids[k], 1.0)
 	elif _carrying():
 		var r := Rect2(mouse - Vector2(27, 27), Vector2(54, 54)); Kit.box(self, Rect2(r.position + Vector2(4, 10), r.size), Color(0, 0, 0, 0.45), Color(0, 0, 0, 0), 0, 14)
-		if drag.has("pot"): Kit.box(self, r, Color("2a1f55"), Mods.RARITY_COLOR[drag.pot.rar], 3, 14); draw_texture_rect(Icons.tex(Icons.pot(drag.pot)), r.grow(-8), false)
+		if drag.has("drink"): Kit.box(self, r, Color("2a1f55"), Game.DRINKS[drag.drink][2], 3, 14); draw_texture_rect(Icons.tex(drag.drink), r.grow(-8), false)
+		elif drag.has("pot"): Kit.box(self, r, Color("2a1f55"), Mods.RARITY_COLOR[drag.pot.rar], 3, 14); draw_texture_rect(Icons.tex(Icons.pot(drag.pot)), r.grow(-8), false)
 		else: Kit.tile(self, r, drag.id, 1.0)
 	elif not tip.is_empty() and drag.is_empty() and (calm or still < 2.0 or Game.player.velocity.length() < 1.0): _tooltip(S, D.position.x)      # walking with an idle mouse: give the view back
+	if _carrying() and _outside() and not Game.practice:
+		var gs := Loc.t("Hand it to your team") if not Game.puppets.is_empty() else Loc.t("Put it on the ground"); var gw2 := Kit.width(gs, 16, "bold") * 0.5 + 8.0
+		Kit.text(self, Vector2(clampf(mouse.x, gw2, S.x - gw2), mouse.y + 52.0 if mouse.y < S.y - 64.0 else mouse.y - 38.0), gs, 16, Color.WHITE, "bold", 1, 0.0, 6)
 
 func _weather(p: Vector2, room: float) -> float:
 	## The weather outside, with the ring running down. Hover for what it does. Returns its width.
@@ -466,7 +472,7 @@ func _shelf(r: Rect2) -> void:
 	if can:
 		var uq := Rect2(r.end.x - 12 - 128, r.end.y - 40, 128, 30); var uh := _hv("undo", _hot(uq)); Kit.box(self, uq, Color(1, 1, 1, 0.06 + 0.16 * uh), Kit.q(Color(1, 1, 1, 0.3 + 0.6 * uh)), 2, 8); areas.append([uq, "undo", 0])
 		var uk := Kit.key(self, uq.position + Vector2(8, 15), "Z", 1.0, 13); Kit.text(self, Vector2(uq.position.x + uk + 16, uq.position.y + 20), Loc.t("Undo"), 14, Color.WHITE, "bold", 0, 128 - uk - 24)
-	var car := _carrying(); var ex := _extra()
+	var car := _carrying() and not drag.has("drink"); var ex := _extra()
 	var sq := Rect2(r.position.x + 12, r.end.y - 40, r.size.x - 24 - (136 if can else 0), 30); var sh := _hv("scrap", _hot(sq)); Kit.box(self, sq, Kit.q(Color(Kit.RED, 0.12 + 0.35 * sh + (0.12 if car else 0.0))), Kit.q(Color(Kit.RED, 0.4 + 0.6 * sh)), 2, 8); areas.append([sq, "scrap", 0])
 	var v := 0
 	if car: v = int(Game.pot_price(drag.pot) * 0.3) if drag.has("pot") else _worth(_group() if drag.has("cast") else [drag.id])
@@ -604,10 +610,11 @@ static func sample(id: String) -> Array:
 	return [id, "spark", "spark"]
 
 func _drink_tip() -> void:
-	var it: Array = Game.DRINKS[tip.drink]; var w := 330.0; var d := Loc.t(it[1]); var h := 146.0 + Kit.wrap_h(d, w - 44, 17, "body"); var o := Vector2(tip.r.position.x, tip.r.position.y - h - 22)
-	_tip_box(o, w, h, tip.drink, Loc.t(it[0]), it[2], [[Loc.t("Consumable"), it[2]]], d); var y := o.y + h - 42
+	var it: Array = Game.DRINKS[tip.drink]; var w := 330.0; var d := Loc.t(it[1]); var kh := 34.0 if not Game.practice and Game.drinks[tip.drink] > 0 else 0.0; var h := 146.0 + kh + Kit.wrap_h(d, w - 44, 17, "body"); var o := Vector2(tip.r.position.x, tip.r.position.y - h - 22)
+	_tip_box(o, w, h, tip.drink, Loc.t(it[0]), it[2], [[Loc.t("Consumable"), it[2]]], d); var y := o.y + h - 42 - kh
 	Kit.text(self, Vector2(o.x + 22, y), Loc.t("Key"), 16, Kit.DIM); Kit.text(self, Vector2(o.x + w - 22, y), Game.key_name("d%d" % Game.DRINK_KEYS.find(tip.drink)), 16, Color.WHITE, "bold", 2)
 	Kit.text(self, Vector2(o.x + 22, y + 25), Loc.t("You have"), 16, Kit.DIM); Kit.text(self, Vector2(o.x + w - 22, y + 25), str(Game.drinks[tip.drink]), 16, Color.WHITE, "bold", 2)
+	if kh > 0.0: _foot(o, w, h, [["LMB", Loc.t("Drag it out to drop one")]])
 
 func _tooltip(S: Vector2, dock: float) -> void:
 	if tip.has("drink"): _drink_tip(); return
@@ -815,7 +822,7 @@ func undo() -> void:
 	Sfx.play("slot", -5.0, 0.75); Game.touch()
 
 # ------------------------------------------------------------------ input
-const NAV := ["slot", "gift", "potslot", "inv", "pot", "more", "filter", "lens", "scrap", "undo", "close", "throw", "answer", "core", "perk", "mine", "target", "sweep", "pack", "immortal", "why", "whytab", "whypage"]
+const NAV := ["slot", "gift", "potslot", "inv", "pot", "more", "filter", "lens", "scrap", "undo", "close", "ground", "drink", "answer", "core", "perk", "mine", "target", "sweep", "pack", "immortal", "why", "whytab", "whypage"]
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not visible or not e.pressed or Game.act_of(e) != "": return
@@ -850,7 +857,7 @@ func _put_in(at: Array) -> void:
 func _nav(d: Vector2) -> void:
 	kb = true; var cur := _at(mouse); var from: Vector2 = cur[0].get_center() if not cur.is_empty() and cur[1] in NAV else mouse; var best := {}
 	for a in areas:
-		if not a[1] in NAV: continue
+		if not a[1] in NAV or (a[1] == "drink" and (d.y != 0.0 or not drag.is_empty())) or (drag.has("drink") and a[1] != "ground"): continue      # a drink can only go to the ground, and nothing goes onto one
 		var v: Vector2 = a[0].get_center() - from; var along := v.dot(d); if along < 6.0: continue
 		var s := along + absf(v.dot(d.orthogonal())) * 2.5; var shelf: bool = a[1] in ["inv", "pot"]
 		if s < best.get(shelf, [1e9])[0]: best[shelf] = [s, a[0].get_center()]
@@ -888,7 +895,7 @@ func _gui_input(e: InputEvent) -> void:
 			if not e.pressed and drag.has("card"): _up([])
 			turning = e.pressed and _at(mouse).is_empty()
 			if e.pressed and not turning: _down(_at(mouse)); if drag.has("id") or drag.has("pot"): var b := _snap(); _click(1); _keep(b)
-			if drag.has("cast"): drag = {}
+			if drag.has("cast") or drag.has("drink"): drag = {}
 		accept_event()
 
 func _down(a: Array) -> void:
@@ -906,6 +913,7 @@ func _down(a: Array) -> void:
 		"gift": Game.toast(Loc.t("It is part of the potential and cannot be moved."), Kit.SUN, "a_always"); Sfx.play("deny", -10.0)
 		"cast": drag = {"cast": a[2], "off": (mouse.x - seats[a[2][0]][0]) / seats[a[2][0]][1] - a[2][1]}
 		"pot": drag = {"pot": Game.pots[a[2]], "k": a[2]}
+		"drink": if not Game.practice and Game.drinks[a[2]] > 0: drag = {"drink": a[2]}
 		"head", "potslot": drag = {"card": a[2]}
 		"scrap", "undo", "answer", "more": drag = {"press": a[1], "data": a[2]}
 		"core": drag = {"pot": Mods.pot_base(a[2] / 5, a[2] % 5), "k": -1}
@@ -944,15 +952,17 @@ func _up(a: Array) -> void:
 	if drag.has("card"):
 		if _swapping(): swap()
 		drag = {}; _keep(b); return
-	if drag.has("cast") and not _carrying(): drag = {}; return
-	if not drag.has("cast") and mouse.distance_to(press) < 6.0 and not (alt and drag.has("far")): _click(focus if kb else 0); _keep(b); return
+	if (drag.has("cast") or drag.has("drink")) and not _carrying(): drag = {}; return
+	if not drag.has("cast") and not drag.has("drink") and mouse.distance_to(press) < 6.0 and not (alt and drag.has("far")): _click(focus if kb else 0); _keep(b); return
 	var to := _plan()
-	if not to.is_empty(): _settle(to)
+	if _outside():
+		if _let_fall(): undos.clear(); b = _snap()
+	elif drag.has("drink"): pass      # back where it was
+	elif not to.is_empty(): _settle(to)
 	elif drag.has("pot"):
 		if k != "why" and _card(a) >= 0: equip_pot(_card(a), drag.k)
 		elif drag.k < 0: pass          # practice potentials come from nowhere and go back there
 		elif k == "scrap": Game.pots.remove_at(drag.k); _scrapped(Loc.pot(drag.pot.name), int(Game.pot_price(drag.pot) * 0.3))
-		elif k == "throw": Game.throw_item(Game.pack_pot(drag.pot)); Game.pots.remove_at(drag.k); undos.clear(); b = _snap()
 	elif drag.has("cast"):
 		if _card(a) >= 0: Game.toast(Loc.t("Not enough slots"), Kit.RED); Sfx.play("deny", -8.0)
 		elif k in BAG and not Game.bag_fits(_group().size()): Game.bag_full()
@@ -960,9 +970,6 @@ func _up(a: Array) -> void:
 			for id in _lift(): Game.add_mod(id, 1, true)
 			Sfx.play("slot", -8.0, 0.8)
 		elif k == "scrap": var ids := _lift(); _scrapped(Loc.t(Mods.get_mod(ids[0]).name) if ids.size() == 1 else Loc.f("{0} modules", [ids.size()]), _worth(ids))
-		elif k == "throw" and not Game.practice:
-			for id in _lift(): Game.throw_item("m:" + id)
-			Sfx.play("dash", -8.0); undos.clear(); b = _snap()
 	else:
 		match k:
 			"slot": place(drag.id, drag.from, a[2])
@@ -971,8 +978,17 @@ func _up(a: Array) -> void:
 				if f >= 0: place(drag.id, drag.from, [_card(a), f])
 			_ when k in BAG: if not drag.from.is_empty(): unequip(drag.from)
 			"scrap": if _take(): _scrapped(Loc.t(Mods.get_mod(drag.id).name), int(Game.price(drag.id) * 0.3))
-			"throw": if _take() and not Game.practice: Game.throw_item("m:" + drag.id); Sfx.play("dash", -8.0); undos.clear(); b = _snap()
 	drag = {}; Game.touch(); _keep(b)
+
+func _let_fall() -> bool:
+	## What you carry lands in front of you, for whoever comes first. Of the drinks only one. True if undo must not bring back what was there before.
+	if Game.practice: return false
+	Sfx.play("dash", -8.0)
+	if drag.has("drink"): Game.throw_drink(drag.drink); return false
+	if drag.has("pot"): Game.throw_item(Game.pack_pot(drag.pot), true); Game.pots.remove_at(drag.k)
+	elif drag.has("cast"): for id in _lift(): Game.throw_item("m:" + id, true)
+	elif _take(): Game.throw_item("m:" + drag.id, true)
+	return true
 
 # ------------------------------------------------------------------ groups, and making room
 const BAG := ["shelf", "inv", "more", "filter", "lens", "seek", "pot", "core", "target", "perk", "sweep", "pack", "immortal"]      # let go here, it goes back to the bag
@@ -1007,7 +1023,7 @@ func _near(i: int) -> int:
 func _plan() -> Dictionary:
 	## How the rows will be if you let go here: {rows: {power: slots}, i, s, n: the power, first slot and length of what you carry}.
 	## With Alt it is pushed in, and the others make room. A group slides along its own row without it, and trades places with what is in the other one. Empty for everything that goes the ordinary way.
-	if not _carrying() or drag.has("pot"): return {}
+	if not _carrying() or drag.has("pot") or drag.has("drink") or _outside(): return {}
 	var i := _card(_at(mouse)); if i < 0: return {}
 	var row: Array = Game.powers[i].slots
 	if drag.has("cast"):

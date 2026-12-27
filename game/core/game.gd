@@ -851,9 +851,14 @@ func spawn_drop(pos: Vector3, g: int, items: Array, base: int, thrown := false) 
 	for it in items: if it is String: sigs.erase(it.substr(2))      # thrown away: if it gets lost, the boss has it again
 	drops.add(pos, int(g * (1.0 + stat("gold")) * (2.0 if Floors.pays("cash") else 1.0)) if player.global_position.distance_to(pos) < 95.0 else 0, items, base, thrown)
 
-func throw_item(it) -> void:
-	var p := player.center() + player.aim_flat() * 1.8
-	Net.cast_all("drop", [p, 0, [it], loot_id(), true])
+func throw_item(it, away := false) -> void:
+	## With away it was dropped on purpose, and you do not pick it up again before you have been out of its reach.
+	var p := player.center() + player.aim_flat() * 1.8; var id := loot_id()
+	Net.cast_all("drop", [p, 0, [it], id, true]); if away and drops.shared.has(id): drops.shared[id]["left"] = true
+
+func throw_drink(k: String) -> void:
+	if practice or drinks.get(k, 0) <= 0: return
+	drinks[k] -= 1; throw_item(k, true)
 
 func _on_take(from: int, a: Array) -> void:       # host arbitrates shared items
 	if not Net.is_host: return

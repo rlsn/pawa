@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.6
+
+**Drop your drinks**
+- In the build page you can drag a consumable out and let go: one of them lands in front of you, for you or a teammate to pick up.
+- The square for dropping things is gone. Let go anywhere outside the page and the consumables, and it falls to the ground. That goes for modules, potentials and whole casts, too.
+
 ## 0.12.5
 
 **Random maps**
