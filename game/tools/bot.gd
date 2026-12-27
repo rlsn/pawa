@@ -1313,6 +1313,20 @@ func _hops(n: int) -> int:
 	P.jumps = 1; var got := 0
 	for i in n: P.velocity.y = -1.0; P.coyote = 0.0; P.jbuf = 0.14; await get_tree().physics_frame; await get_tree().physics_frame; got += int(P.velocity.y > 5.0); P.jbuf = 0.0
 	return got
+func s_coin() -> void:
+	## -coin 500: that many coins, and a run that never counts again, like -immortal.
+	var m := get_parent(); var c: ChatUi = Game.ui.chat; var say := func(t: String): c.log.clear(); c.open(); c.line.text = t; c.send(); await wait(0.1)
+	var told := []; Game.toast_added.connect(func(t, _c, _i, _s): told.append(t)); var noted := func(t: String) -> bool: return c.log.any(func(q): return t in q.text)
+	var begun := func(): m.start("solo", ""); await wait(0.4); P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true
+	Game.new_game(3); await begun.call(); Game.stats.time = 500.0; Game.gold = 7; Game.save(); var id := Game.world
+	for t in ["-coin", "-coin ", "-coin x", "-coin 0", "-coin -5", "-coin 1.5", "-coin 5 5", "-coin 99999999999999999999"]: await say.call(t); check("'%s' gives nothing and says how" % t, Game.gold == 7 and Game.run.ok and not Game.run.cheat and noted.call("like -coin 500"))
+	told.clear(); await say.call("-Coin 1500"); check("-coin 1500", Game.gold == 1507 and "You got 1,500 coins" in told); check("said once, and the run is off the Pawaboard", told.size() == 1 and Game.run.cheat and not Game.run.ok and not Game.unlimited() and not Game.flies()); await snap()
+	await say.call("-coin  20"); check("again, on top", Game.gold == 1527); await say.call("-coins 20"); check("no other command", Game.gold == 1527)
+	m.to_title(); await wait(0.3); Game.open_world(id); await begun.call(); check("a save keeps the coins and remembers it", Game.gold == 1527 and Game.run.cheat and not Game.run.ok)
+	await say.call("-coin 999999999"); check("the most at once", Game.gold == 1527 + Game.COINS); m.to_title(); await wait(0.3)
+	Game.new_game(0); await begun.call(); id = Game.world; Game.stats.time = 500.0; Game.save(); m.to_title(); await wait(0.3); Game.enter_practice(); m.start("practice", ""); await wait(0.4); P = Game.player; P.bot = {"x": false}; await say.call("-coin 500"); check("none in the practice room", Game.gold == 0 and noted.call("You need no coins")); m.to_title(); await wait(0.3)
+	Game.open_world(id); await begun.call(); check("and no run hears of it", Game.gold == 0 and Game.run.ok and not Game.run.cheat); m.to_title(); await wait(0.3)
+
 func s_fly() -> void:
 	## -fly: jumps without end, and a run that never counts again, like -immortal.
 	var m := get_parent(); var c: ChatUi = Game.ui.chat; var say := func(t: String): c.open(); c.line.text = t; c.send(); await wait(0.1)
@@ -1377,7 +1391,7 @@ func s_fallhost() -> void:
 	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); await wait(0.3); var o: OverUi = Game.ui.over; _signal(Net.room)
 	check("a friend comes and falls", await _until(func(): return not Game.puppets.is_empty() and Game.puppets.values()[0].down, 40.0)); var q: Node3D = Game.puppets.values()[0]; await wait(16.0); check("nobody gets up alone", q.down and not o.visible and not Game.run.has("over"))
 	Net.send_to(q.pid, "revive", []); check("but with a friend", await _until(func(): return not q.down, 5.0)); await _awaits("asked"); check("a guest cannot give lives", not Game.unlimited() and Game.run.ok)
-	Game.toggle_fly(); Game.toggle_lives(); check("the host can", Game.unlimited() and Game.flies()); _drop_dead(); _signal("lives"); check("both down, and up again", await _until(func(): return q.down, 10.0) and await _until(func(): return not q.down and not P.down, 20.0) and not o.visible)
+	Game.give_coins(500); check("coins from the host", Game.gold == 500); Game.toggle_fly(); Game.toggle_lives(); check("the host can", Game.unlimited() and Game.flies()); _drop_dead(); _signal("lives"); check("both down, and up again", await _until(func(): return q.down, 10.0) and await _until(func(): return not q.down and not P.down, 20.0) and not o.visible)
 	Game.toggle_lives(); check("one life again", not Game.unlimited() and Game.run.cheat); P.iframe = 0.0; _drop_dead(); _signal("one"); check("one is down", await _until(func(): return P.down)); check("both down: over", await _until(func(): return o.visible and o.kind == "fallen", 20.0)); check("the save is gone", Game.worlds.all.is_empty()); check("nobody starts over alone while the room is there", o._hit("fagain").is_empty()); await snap()
 	_signal(Net.room + "!"); await _until(func(): return Game.puppets.is_empty(), 10.0); await _until(func(): return not Game.puppets.is_empty(), 10.0); await _until(func(): return Game.puppets.is_empty(), 10.0)
 	var code := Net.room; var was := Net.world; await wait(1.2); o._press(o._hit("froom")); check("back to the room, alone: a new run at once", await _until(func(): return not o.visible and Game.world != "", 3.0) and Net.room == code and Net.is_host and Net.world == Game.world and Game.world != was)
@@ -1387,9 +1401,9 @@ func s_falljoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.3); var m := get_parent(); var code := FileAccess.get_file_as_string(code_file()); m.start("join", code); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; var o: OverUi = Game.ui.over; await _until(func(): return not Game.puppets.is_empty() and not Game._wait); go(0, 334); await wait(1.0); _drop_dead(); check("down", P.down); await wait(1.0); await snap()
-	check("up with help", await _until(func(): return not P.down, 30.0)); check("with 30%% of your health (%.0f of %.0f)" % [P.hp, P.max_hp], absf(P.hp - P.max_hp * 0.3) < P.max_hp * 0.01); P.god = true; var c: ChatUi = Game.ui.chat; c.open(); for t in ["-immortal", "-fly"]: c.log.clear(); c.open(); c.line.text = t; c.send(); check("%s: not ours to give" % t, c.log.any(func(q): return "chooses, because it is their room" in q.text) and not Game.unlimited() and not Game.flies())
+	check("up with help", await _until(func(): return not P.down, 30.0)); check("with 30%% of your health (%.0f of %.0f)" % [P.hp, P.max_hp], absf(P.hp - P.max_hp * 0.3) < P.max_hp * 0.01); P.god = true; var c: ChatUi = Game.ui.chat; c.open(); for t in ["-immortal", "-fly", "-coin 500"]: c.log.clear(); c.open(); c.line.text = t; c.send(); check("%s: not ours to give" % t, c.log.any(func(q): return "chooses, because it is their room" in q.text) and not Game.unlimited() and not Game.flies() and Game.gold == 0)
 	await wait(0.6); _signal("asked")
-	await _awaits("lives"); check("the host gave us lives", await _until(func(): return Game.unlimited() and Game.flies(), 5.0) and Game.run.cheat); _drop_dead(); check("down and up by ourselves", P.down and await _until(func(): return not P.down, 20.0) and not o.visible); P.god = true
+	await _awaits("lives"); check("the host gave us lives", await _until(func(): return Game.unlimited() and Game.flies(), 5.0) and Game.run.cheat); check("and coins", Game.gold == 500); _drop_dead(); check("down and up by ourselves", P.down and await _until(func(): return not P.down, 20.0) and not o.visible); P.god = true
 	await _awaits("one"); check("and took them back", await _until(func(): return not Game.unlimited(), 5.0) and Game.run.cheat); await wait(1.0); P.god = false; _drop_dead(); check("the end comes here as well", await _until(func(): return o.visible and o.kind == "fallen", 10.0)); check("this save is gone too", Game.worlds.all.is_empty())
 	await _awaits(code + "!"); m.to_title(); await wait(0.5); m.ui.go("join", code); check("coming back is too late", await _until(func(): return m.ui.menu.status == Loc.t("That run has just ended."), 8.0) and not Game.playing and Game.worlds.all.is_empty())
 	await _awaits(code + "?"); m.ui.go("join", code); check("but not for the next run", await _until(func(): return Game.playing and not Game._wait and not Game.puppets.is_empty(), 10.0)); await wait(1.0); check("which the server knows about", Game.playing and Game.world == Net.world and Game.world == Game.room_run and not Game.ended and not Game.player.down); _signal("bye"); m.to_title(); await wait(0.5)
