@@ -250,8 +250,14 @@ func _state(saving := false) -> Dictionary:
 
 var _map := 0      # 0: not worked out yet for the map that is loaded
 func _stamp() -> int:      # places are saved by number, which only means something on the same map
-	if _map == 0: _map = hash([World.I.data.poi.map(func(p): return [p.t, p.p]), World.I.data.props.keys().map(func(k): return World.I.data.props[k].keys()), Enemies.I.camps.filter(func(c): return c.id < Extras.CAMPS).size()])
+	if _map == 0: _map = _map_stamp(World.I.data, Enemies.I.camps)
 	return _map
+
+func _map_stamp(data: WorldData, camps: Array) -> int:
+	# Moving a place onto the finer terrain must keep the original map's save IDs.
+	var places := data.poi.map(func(p): return [p.t, p.get("save_p", p.p)])
+	var props := data.props.keys().map(func(k): return data.props[k].keys())
+	return hash([places, props, camps.filter(func(c): return c.id < Extras.CAMPS).size()])
 
 func begin_world() -> void:
 	## Called with an untouched world, before anything else happens in it.
@@ -332,6 +338,7 @@ func _unpack(t: String) -> void:
 	for p in d.powers: powers.append(Power.new(_fix_pot(p.pot), p.slots.map(func(s): return Mods.proper(s) if s is String and (s == "" or not Mods.get_mod(s).is_empty()) else "")))
 	for k in drinks: drinks[k] = int(d.get("drinks", {}).get(k, 0))
 	stations = d.get("stations", {}); my_bosses = d.get("bosses", {}); made_up = d.get("made_up", {}); tut = d.get("tut", {}); bosses_down = my_bosses.duplicate(); seen_mods = d.get("seen", {})
+	if stations.erase("Pension Point"): stations[Geo.town(Geo.B.GRAVE).n] = true
 	if d.has("gifts"): gifts = maxi(int(d.gifts), 0)
 	else: gifts = top / Floors.BLOCK if Floors.endless() else my_bosses.size(); hearts += gifts      # from before bosses had hearts. What monsters do to you counts on them
 	found = d.get("found", {}); fog.unpack(d.get("fog"))

@@ -68,8 +68,7 @@ static func build(t: String) -> ArrayMesh:
 			m.box(Vector3(-0.75, 2.5, 0), Vector3(0.8, 0.4, 0.4), g.darkened(0.08)); m.cyl(Vector3(-1.05, 2.95, 0), 0.22, 0.2, 1.2, g.darkened(0.08), 6)
 			m.ball(Vector3(0, 4.05, 0), Vector3.ONE * 0.2, Color("ff6fa8"), 5, 3)
 		"rock":
-			m.ball(Vector3(0, 0.55, 0), Vector3(1.5, 1.25, 1.35), Color("8a8580"), 6, 4, 0.16)
-			m.ball(Vector3(1.1, 0.2, 0.7), Vector3(0.7, 0.6, 0.7), Color("78736f"), 5, 3, 0.15)
+			StoneArt.boulder(m,Geo.B.PLAINS,0)
 		"bush":
 			m.ball(Vector3(0, 0.45, 0), Vector3(1.0, 0.75, 1.0), L.call(Color("4f9c45"), 0.9), 6, 4, 0.12); m.ball(Vector3(0.7, 0.35, 0.3), Vector3(0.65, 0.5, 0.65), L.call(Color("66b350"), 0.9), 6, 3, 0.12)
 			for k in 4: m.ball(Vector3(cos(k * 1.9) * 0.8, 0.75 + 0.1 * (k % 2), sin(k * 1.9) * 0.8), Vector3.ONE * 0.12, Color("ff7ab8") if k % 2 else Color("fff0a0"), 4, 3)
@@ -127,12 +126,17 @@ static func build(t: String) -> ArrayMesh:
 			for s in [-1, 1]: m.at(Vector3(s * 0.2, 0.58, -0.58), Vector3(0, 0, PI / 4)); m.box(Vector3.ZERO, Vector3(0.15, 0.15, 0.1), E.call(Color("ffd75a")))
 			m.at(); m.box(Vector3(0, 0.33, -0.58), Vector3(0.46, 0.1, 0.1), E.call(Color("ffd75a")))
 		"basalt":
-			for k in 7:
-				var a := k * TAU / 6; var r := 0.0 if k == 6 else 0.92; var h := 3.6 if k == 6 else 1.4 + fmod(k * 1.31, 1.9); var c := Color("4a3f42").lightened(fmod(k * 0.37, 0.1))
-				m.cyl(Vector3(cos(a) * r, h * 0.5, sin(a) * r), 0.54, 0.52, h, c, 6)
-			for k in 3: m.box(Vector3(cos(k * 2.1) * 0.95, 0.12, sin(k * 2.1) * 0.95), Vector3(0.9, 0.16, 0.9), E.call(Color("ff7a2f")))
+			StoneArt.basalt(m)
+			# Molten seams continue between the feet of adjacent columns.
+			for k in 3:
+				var d := Vector3(cos(k*2.1),0,sin(k*2.1))
+				var side := Vector3(d.z,0,-d.x)*0.18
+				var p := d*1.13+Vector3.UP*0.20
+				m.quad(p+side,p+d*0.54,p-side,p-d*0.54,E.call(Color("ff7a2f")))
 		"ember":
-			for k in 5: m.ball(Vector3(cos(k * 1.3) * 0.5, 0.12, sin(k * 1.3) * 0.5), Vector3(0.36, 0.24, 0.36), Color("2e2628"), 5, 3, 0.15)
+			for k in 5:
+				var p := Vector3(cos(k*1.26)*0.50,0,sin(k*1.26)*0.50)
+				StoneArt.mass(m,Geo.B.LAVA,StoneArt.Cut.CHIP,p,Vector3(0.28,0.32+0.13*cos(k*1.9),0.40),-k*1.26)
 			m.ball(Vector3(0, 0.1, 0), Vector3(0.5, 0.18, 0.5), E.call(Color("ff8a2f")), 6, 3)
 			for k in 3: m.cyl(Vector3(cos(k * 2.1) * 0.2, 0.5, sin(k * 2.1) * 0.2), 0.13, 0.0, 0.8 - k * 0.15, E.call(Color("ffb84a")), 4)
 		"glitch":
@@ -149,9 +153,9 @@ static func build(t: String) -> ArrayMesh:
 		"puff":
 			for q in [[0, 0.5, 0, 1.5], [1.3, 0.3, 0.3, 1.0], [-1.2, 0.35, -0.2, 1.1], [0.3, 0.3, 1.1, 0.9]]: m.ball(Vector3(q[0], q[1], q[2]), Vector3(q[3], q[3] * 0.7, q[3]), Color("fbfcff"), 8, 5, 0.04)
 		"stalag":
-			m.cyl(Vector3(0, 1.4, 0), 0.75, 0.08, 3.0, Color("6a5a68"), 6); m.cyl(Vector3(0.7, 0.7, 0.3), 0.42, 0.04, 1.6, Color("5c4d5c"), 5); m.cyl(Vector3(-0.5, 0.5, -0.5), 0.38, 0.04, 1.2, Color("75636e"), 5)
+			StoneArt.stalag(m)
 		"gem":
-			m.ball(Vector3(0, 0.15, 0), Vector3(0.9, 0.35, 0.9), Color("4a3f4e"), 6, 4, 0.15)
+			StoneArt.mass(m,Geo.B.CAVE,StoneArt.Cut.SHELF,Vector3.ZERO,Vector3(0.89,0.40,0.82),0.26)
 			for k in 5: m.at(Vector3(cos(k * 1.3) * 0.35, 0.1, sin(k * 1.3) * 0.35), Vector3(sin(k * 1.3) * 0.5, 0, -cos(k * 1.3) * 0.5)); m.cyl(Vector3(0, 0.6, 0), 0.16, 0.2, 1.1 - k * 0.12, E.call([Color("d8a0ff"), Color("ffc46b")][k % 2]), 5); m.cyl(Vector3(0, 1.28 - k * 0.12, 0), 0.2, 0.0, 0.3, E.call(Color("f4e0ff")), 5)
 		"coral":
 			var c1 := [Color("ff7aa8"), Color("ffa05a"), Color("b98aff")]

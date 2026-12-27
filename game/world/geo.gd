@@ -10,12 +10,12 @@ const HALF := 1280.0
 const CELL := 128.0
 
 enum B { PLAINS, FOREST, SNOW, DESERT, TOXIC, ISLAND, CITY, GRAVE, ZEN, LAVA, VOID, CLOUD, CAVE, DEEP }
-const BIOME_NAME := ["Mellow Springs", "The Whisperwood", "Mount Overtime", "Route 99", "Sector 7", "Costa Nada", "Pawa City", "Retirement Acres", "Mindful Meadows", "The Crunch", "404 Flats", "The Cloud", "The Backlog", "The Deep End"]
+const BIOME_NAME := ["Mellow Springs", "The Whisperwood", "Mount Overtime", "Route 99", "Sector 7", "Costa Nada", "Pawa City", "The Shattered Badlands", "Mindful Meadows", "The Crunch", "404 Flats", "The Cloud", "The Backlog", "The Deep End"]
 const MAIN := 11                # the biomes on the map. The rest are hidden, see REALMS
-const BIOME_SUB := ["suburb, population: nervous", "camping permitted, surviving optional", "bring a jacket", "next petrol: 400 km", "do not lick anything", "all-exclusive resort", "it never sleeps, it buffers", "you have earned the rest", "inhale, exhale, reload", "everything is due yesterday", "the place you requested could not be found", "it is just somebody else's island", "everything nobody got round to", "no lifeguard on duty"]
+const BIOME_SUB := ["suburb, population: nervous", "camping permitted, surviving optional", "bring a jacket", "next petrol: 400 km", "do not lick anything", "all-exclusive resort", "it never sleeps, it buffers", "where the red wind carved the sky", "inhale, exhale, reload", "everything is due yesterday", "the place you requested could not be found", "it is just somebody else's island", "everything nobody got round to", "no lifeguard on duty"]
 # What follows up to the arenas is different on a random map, see shuffle(). Written like constants because that is how everybody reads it.
 static var LEVEL := [0, 2, 7, 4, 6, 1, 10, 3, 5, 8, 9, 12, 10, 11]          # by biome; players see it counted from 1
-const BIOME_COLOR := [Color("7fc45a"), Color("3f8a4f"), Color("eaf4ff"), Color("e0a45c"), Color("8a9a3c"), Color("f1d79a"), Color("8c93a8"), Color("b48ad8"), Color("ff9ec4"), Color("ff6a35"), Color("3dd8f5"), Color("a9c8ff"), Color("b07a4a"), Color("2f8fb8")]
+const BIOME_COLOR := [Color("7fc45a"), Color("3f8a4f"), Color("eaf4ff"), Color("e0a45c"), Color("8a9a3c"), Color("f1d79a"), Color("8c93a8"), Color("da7050"), Color("ff9ec4"), Color("ff6a35"), Color("3dd8f5"), Color("a9c8ff"), Color("b07a4a"), Color("2f8fb8")]
 
 # the ring: degrees clockwise from the strait where one biome ends and the next begins
 const STRAIT := 62.0
@@ -30,7 +30,7 @@ static var TOWNS := [                # by level
 	{"n": "Mellow Springs", "p": Vector2(0, 470), "b": 0, "r": 72.0, "shop": "Konbini 24/8", "h": 9.0},
 	{"n": "Costa Nada", "p": Vector2(59, 838), "b": 5, "r": 66.0, "shop": "Duty Free-ish", "h": 4.5},
 	{"n": "Camp Burnout", "p": Vector2(-395, 368), "b": 1, "r": 58.0, "shop": "Bait & Ballistics", "h": 14.0},
-	{"n": "Pension Point", "p": Vector2(-788, 318), "b": 7, "r": 58.0, "shop": "Everything Must Go", "h": 13.0},
+	{"n": "Emberwatch", "p": Vector2(-788, 318), "b": 7, "r": 58.0, "shop": "Everything Must Go", "h": 13.0},
 	{"n": "Route 99 Rest Stop", "p": Vector2(-512, -90), "b": 3, "r": 60.0, "shop": "Last Chance Fuel", "h": 10.0},
 	{"n": "Retreat Reception", "p": Vector2(-632, -569), "b": 8, "r": 58.0, "shop": "The Gift Shop of Letting Go", "h": 14.0},
 	{"n": "Sector 7 Gate", "p": Vector2(-202, -501), "b": 4, "r": 58.0, "shop": "Surplus Store", "h": 5.0},

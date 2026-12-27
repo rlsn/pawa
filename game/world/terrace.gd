@@ -130,14 +130,14 @@ func sink() -> void:
 	_restore()
 
 func _ground(on_: bool) -> void:
-	var W := World.I; var half := int((R + 4.0) / Geo.STEP); var c := (Geo.N - 1) / 2
+	var W := World.I; var half := int((R + 4.0) / GroundGrid.STEP); var c := (GroundGrid.N - 1) / 2
 	for j in range(-half, half + 1):
 		for i in range(-half, half + 1):
-			if Vector2(i, j).length() * Geo.STEP > R - 1.0: continue
-			var q := (c + j) * Geo.N + c + i
+			if Vector2(i, j).length() * GroundGrid.STEP > R - 1.0: continue
+			var q := (c + j) * GroundGrid.N + c + i
 			if on_: was.get_or_add(q, W.H[q]); W.H[q] = Y
 			elif was.has(q): W.H[q] = was[q]
-	W.high.update(Image.create_from_data(Geo.N, Geo.N, false, Image.FORMAT_RF, W.H.to_byte_array()))
+	W.high.update(GroundGrid.height_image(W.H))
 
 func _process(dt: float) -> void:
 	now += dt; if not Game.playing: known = 0.0; if up > 0.0: sink()

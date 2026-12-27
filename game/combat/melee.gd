@@ -93,6 +93,7 @@ static func step(p: Combat.Proj, dt: float) -> void:
 			Fx.p(p.pos + Fx.rv() * 0.6, -p.dirv * 5.0, p.col, 0.25, 0.3, 0.02, 0.0, 2.0)
 			var h := C._ray(p.ppos, p.pos + p.dirv * 0.6, 8)
 			if h and c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg)
+			_sweep_alpacas(p, p.dirv, p.r, 360.0)
 			C._touch(p, p.ppos, p.pos)
 		"slam":
 			var down := true
@@ -117,6 +118,22 @@ static func _within(q: Vector3, rad: float, from: Vector3, dir: Vector3, r: floa
 	if cone >= 360.0 or L < rad + 0.7: return true
 	return o.angle_to(Vector3(dir.x, dir.y * 0.6, dir.z)) < deg_to_rad(cone * 0.5) + asin(clampf(rad / L, 0.0, 1.0))
 
+static func _sweep_alpacas(p: Combat.Proj, dir: Vector3, r: float, cone: float) -> void:
+	## The whole arc pushes grazers, without making them targets for combos or follow-up attacks.
+	if p.c.team != 0 or not p.c.auth or not World.I.pasture.active: return
+	const RAD := 0.55
+	var lunge: bool = p.d.kind == "lunge"
+	var from := p.ppos if lunge else p.pos
+	var span := from.distance_to(p.pos)
+	for a: ZenAlpaca in World.I.pasture.nearby(from, span + (r + RAD) / 0.6):
+		if lunge and p.hit.has(a.get_rid()): continue
+		var q := a.center()
+		var origin := Geometry3D.get_closest_point_to_segment(q, from, p.pos) if span > 0.001 else from
+		if not _within(q, RAD, origin, dir, r, cone) or not Combat.I._ray(from, q, 1 | 8).is_empty(): continue
+		if lunge: p.hit[a.get_rid()] = true
+		var push := dir if lunge else (from.direction_to(q) + Vector3(dir.x, 0.0, dir.z) * 0.5 + Vector3.UP * 0.25).normalized()
+		a.strike(push, Combat.I._grown(p, p.dmg), p.kb)
+
 static func _hit(p: Combat.Proj, dir: Vector3, cone: float, first_time: bool) -> void:
 	## Everybody in the arc, nearest first. A trigger goes off at each of them, or else at the wall.
 	var C := Combat.I; var c := p.c; var r := reach(p); var from := p.pos; var on: Node3D = null; p.age = maxf(p.age, 0.0)
@@ -125,6 +142,7 @@ static func _hit(p: Combat.Proj, dir: Vector3, cone: float, first_time: bool) ->
 		var pl := Game.player
 		if pl and pl.can_be_hit() and _within(pl.center(), 0.42, from, dir, r, cone): pl.hurt(p.dmg, p.el, dir * p.kb, c.src, false, "", c.by); on = pl
 	else:
+		_sweep_alpacas(p, dir, r, cone)
 		var l := Enemies.I.list.filter(func(e): return not e.dead and _within(e.center(), e.rad, from, dir, r, cone) and (p.fl & Mods.F_PHASE != 0 or C._ray(from, e.center(), 1).is_empty()))
 		l.sort_custom(func(a, b): return a.center().distance_squared_to(from) < b.center().distance_squared_to(from))
 		for e in l:

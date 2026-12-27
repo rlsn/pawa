@@ -187,7 +187,7 @@ func _process(dt: float) -> void:
 
 func _spring_palette() -> void:
 	var active := not is_dummy() and type != "fake" and (woken or not def.has("ambush")) \
-			and World.I.biome(position.x,position.z,position.y) == Geo.B.PLAINS
+			and World.I.biome(position.x,position.z,position.y) in BiomeBlend.SURFACES
 	if active == spring_contrast: return
 	spring_contrast = active
 	rig.mat.set_shader_parameter("spring_contrast",active)
