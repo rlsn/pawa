@@ -13,6 +13,7 @@ func _ready() -> void:
 	seed(3); Enemies.I.rng.seed = 3
 	Game.me_file = "user://test_%s_me.json" % scene; Game.world = ""; Game.worlds.open("user://test_%s/" % scene); for id in Game.worlds.all.keys(): Game.worlds.erase(id)      # never the worlds of whoever sits here
 	Game.reset_profile(); if scene != "starters": Game.powers = [Power.classic(false), Power.classic(true)]      # the scenes count on these
+	if scene != "maps": get_parent().ui.menu.lobby.fresh_map = false      # and on places of the classic map
 	Game.look = Look.fix([]); Game.settings.quality = 2; Game.settings.lang = "en"
 	var lang := "en"; for a in OS.get_cmdline_user_args(): if a.begins_with("--lang="): lang = a.trim_prefix("--lang=")
 	get_parent().ui.set_lang(lang)
@@ -2102,7 +2103,7 @@ func s_maps() -> void:
 	## A new world on a random map, from the title: it is another one, it works, a save finds it again, and the classic one is still there.
 	var m := get_parent(); var u: Ui = m.ui; var L := u.menu.lobby; m.to_title(); await wait(0.5); var old: int = Game._stamp(); var n0: int = Game.poi.nodes.size(); var dummies: int = Enemies.I.units.size()
 	check("ids tell the map", Worlds.map_of("0123456789abcdef") == 0 and Worlds.map_of("roomxyz1") == 0 and Worlds.map_of("x0000002a00112233") == 42 and Worlds.map_of("x0000002a00112233a10") == 42 and Worlds.map_of("xylophones1234567") == 0 and Worlds.map_of(Worlds.new_id()) == 0 and Worlds.map_of(Worlds.new_id(true)) > 0 and Worlds.map_of(Worlds.on_map(42, PackedByteArray([1, 2, 3, 4]))) == 42)
-	u.menu._side("new"); await wait(0.4); u.menu._press(u.menu._hit("map1")); check("the choice", L.fresh_map); await wait(0.2); await snap(); var t := Time.get_ticks_msec(); u.menu._press(u.menu._hit("newgo")); await wait(0.6); check("the loading screen is up", u.loading.visible and not Game.playing); await snap()
+	u.menu._side("new"); await wait(0.4); check("random unless you say otherwise", L.fresh_map and Worlds.map_of(L.opts("host").new.world) > 0); u.menu._press(u.menu._hit("map0")); check("classic if you do", not L.fresh_map and Worlds.map_of(L.opts("host").new.world) == 0); u.menu._press(u.menu._hit("map1")); check("the choice", L.fresh_map); await wait(0.2); await snap(); var t := Time.get_ticks_msec(); u.menu._press(u.menu._hit("newgo")); await wait(0.6); check("the loading screen is up", u.loading.visible and not Game.playing); await snap()
 	var up := await _begun(); check("a random map in %.1f s" % ((Time.get_ticks_msec() - t) / 1000.0 - 0.5), up and not u.loading.visible); var id := Game.world; var sd: int = Geo.map; var mark: int = Game._stamp()
 	check("it is another one", sd > 0 and Worlds.map_of(id) == sd and mark != old and Geo.ARENAS.map(func(a): return a.boss).slice(1, 10) != ["hermit", "oldgrowth", "headhunter", "gridlock", "innerpeace", "meltdown", "abszero", "burnrate", "bluescreen"]); print("  map ", sd, " ", Geo.ARENAS.map(func(a): return a.boss))
 	check("you stand in the first town, by the dummies", P.is_on_floor() and P.global_position.distance_to(Vector3(0, P.global_position.y, 470)) < 5.0 and Enemies.I.units.size() == dummies and World.I.biome(P.global_position.x, P.global_position.z, P.global_position.y) == Geo.B.PLAINS); await wait(1.0); await snap()
