@@ -1,7 +1,7 @@
-// Writes the music: one tune per biome plus one for bosses. Usage: node game/tools/make_music.js [names...]
-// Every biome gets two loops in step with each other: mus_<biome>, which always plays, and fight_<biome>,
-// which is laid over it when somebody starts shooting. Same tempo, same chords, half as long.
-const { fs, path, OUT, SR, TAU, rnd, nz, osc, lp, env, wav } = require('./synth.js');
+// Writes the music: one for the title, one tune per biome (the first region's is in plains.js), a plain one for any boss, and by way of themes.js the piece each boss wrote itself. Usage: node game/tools/make_music.js [names...]
+// Every biome gets two loops in step with each other: mus_<biome>, which always plays, and fight_<biome> (combat.js),
+// which is laid over it when somebody starts shooting. Same tempo, same chords, same length.
+const { fs, path, OUT, SR, TAU, rnd, nz, osc, lp, env, wav } = require('./synth.js'), { soften } = require('./dsp.js');
 const hz = m => 440 * Math.pow(2, (m - 69) / 12);
 const N = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
 const note = s => { if (typeof s === 'number') return s; const m = /^([A-G])([#b]?)(\d)$/.exec(s); return 12 * (+m[3] + 1) + N[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0); };
@@ -19,7 +19,7 @@ class Track {
     let i = 0, last = 0; const k = Math.pow(0.001, 1 / (hz(m) * d)); this.add(at, d * 1.1, (t, u) => { const j = (i + 1) % (n + 1), x = buf[i], z = x * (1 - fr) + buf[j] * fr, o = (z + last) * 0.5 * k; last = z; buf[i] = o * (0.4 + bright * 0.6) + z * k * (0.6 - bright * 0.6); i = j; return x * v * Math.min(1, (1 - u) * 10); }); }
   bell(at, m, v, d = 0.9, ratio = 3.5, depth = 1.6) { const f = hz(m); let p = 0, q = 0; this.add(at, d * 4, t => { q += f * ratio / SR; p += f / SR; return Math.sin(p * TAU + Math.sin(q * TAU) * depth * Math.exp(-t * 6 / d)) * env(t, 0.002, d) * v; }); }
   ep(at, m, v, d = 0.6) { const f = hz(m); let p = 0, q = 0, r = 0; this.add(at, d * 3.4, t => { p += f / SR; q += f * 14 / SR; r += f / SR; return Math.sin(p * TAU + Math.sin(r * TAU) * 0.9 * Math.exp(-t * 3) + Math.sin(q * TAU) * 0.16 * Math.exp(-t * 18)) * env(t, 0.004, d) * v * (1 + 0.12 * Math.sin(t * 30)); }); }
-  pad(at, m, v, dur, cut = 620, w = 'saw') { const o = osc(), p = osc(), q = osc(), l = lp(), D = dur * this.beat, f = hz(m); this.add(at, D + 0.9, t => { const e = Math.min(1, t / 0.9) * Math.min(1, Math.max(0, (D + 0.9 - t) / 0.9)); return l(o(f, w) + p(f * 1.006, w) + q(f * 0.995, 'tri'), cut * (1 + 0.4 * Math.sin(t * 0.8))) * e * v; }); }
+  pad(at, m, v, dur, cut = 620, w = 'saw') { const o = osc(), p = osc(), q = osc(), l = lp(), D = dur * this.beat, f = hz(m); this.add(at, D + 0.9, t => { const e = Math.min(1, t / 0.9) * Math.min(1, Math.max(0, (D + 0.9 - t) / 0.9)); return l(o(f, w) + p(f * 1.0025, w) + q(f * 0.9985, 'tri'), cut * (1 + 0.4 * Math.sin(t * 0.8))) * e * v; }); }
   choir(at, m, v, dur) { const o = osc(), p = osc(), a = lp(), b = lp(), D = dur * this.beat, f = hz(m); this.add(at, D + 1.2, t => { const e = Math.min(1, t / 1.1) * Math.min(1, Math.max(0, (D + 1.2 - t) / 1.2)), x = o(f * (1 + 0.004 * Math.sin(t * 31)), 'saw') + p(f * 1.008, 'saw'); return (a(x, 900) - b(x, 260)) * e * v; }); }
   wind(at, m, v, dur, breath = 0.25, slide = 0) { const o = osc(), p = osc(), l = lp(), h = lp(), D = dur * this.beat, f = hz(m); this.add(at, D + 0.12, (t, u) => { const e = Math.min(1, t / 0.07) * Math.min(1, (1 - u) * 7), vib = 1 + 0.007 * Math.min(1, t * 2.2) * Math.sin(t * 33), g = f * vib * (1 - slide * Math.exp(-t * 14)), n = nz(); return (o(g) + p(g * 2) * 0.18 + (l(n, 2600) - h(n, 700)) * breath * (0.4 + Math.exp(-t * 14))) * e * v; }); }
   lead(at, m, v, dur, cut = 1700, w = 'saw') { const o = osc(), p = osc(), l = lp(), D = dur * this.beat, f = hz(m); this.add(at, D + 0.1, (t, u) => l(o(f * (1 + 0.006 * Math.min(1, t * 2) * Math.sin(t * 35)), w) + p(f * 0.502, w) * 0.4, cut * (0.6 + 0.6 * Math.exp(-t * 5))) * Math.min(1, t / 0.02) * Math.min(1, (1 - u) * 8) * v); }
@@ -37,100 +37,89 @@ class Track {
   tune(at, list, play) { let t = at; for (const [m, d] of list) { if (m) play(t, note(m), d); t += d; } return t; }
   echo(beats, fb = 0.4, wet = 0.35, cut = 2400) { const b = this.b, L = b.length, n = Math.round(beats * this.beat * SR), w = new Float64Array(L); let y = 0; const k = 1 - Math.exp(-TAU * cut / SR); for (let r = 0; r < 3; r++) for (let i = 0; i < L; i++) { const x = b[(i - n + L) % L] + w[(i - n + L) % L] * fb; y += k * (x - y); w[i] = y; } for (let i = 0; i < L; i++) b[i] += w[i] * wet; return this; }
   crush(bits, hold) { const q = Math.pow(2, bits); let v = 0; for (let i = 0; i < this.b.length; i++) { if (i % hold === 0) v = Math.round(this.b[i] * q) / q; this.b[i] = v; } return this; }
-  save(name, rms) { // same loudness for all, with the peaks rounded off instead of clipped
-    let e = 0; for (const x of this.b) e += x * x; const g = rms / Math.sqrt(e / this.b.length); wav(name, Array.from(this.b, x => Math.tanh(x * g * 1.05)), true, 1); }
+  save(name, rms) { // same loudness for all, with the peaks rounded off instead of clipped, and nothing shrill
+    const n = this.b.length, two = new Float32Array(n * 2); two.set(this.b); two.set(this.b, n); this.b = soften([two], SR, { mid: -4, top: -3, cap: -17 })[0].slice(n); let e = 0; for (const x of this.b) e += x * x; const g = rms / Math.sqrt(e / this.b.length); wav(name, Array.from(this.b, x => Math.tanh(x * g * 1.05)), true, 1); }
 }
 const CALM = 0.150, FIGHT = 0.200;
 
-/** The layer for fights: drums and bass on the biome's own chords. */
-function fight(name, bpm, beats, bars, chords, o) {
-  const k = new Track(bpm, beats, bars), kick = o.kick || [0, 0.75, 2, 2.5], sn = o.snare || [1, 3];
-  for (let i = 0; i < bars; i++) { const c = chords[i % chords.length], t = k.bar(i);
-    for (const q of kick) (o.taiko ? k.taiko(t + q, 0.95) : k.kick(t + q, 0.95)); for (const q of sn) (o.hit || ((T, a, v) => T.snare(a, v)))(k, t + q, 0.6); if (i % 4 === 3) for (const q of [beats - 0.5, beats - 0.25]) (o.hit || ((T, a, v) => T.snare(a, v)))(k, t + q, 0.4);
-    for (let s = 0; s < beats * 4; s++) k.hat(t + s / 4, s % 4 === 2 ? 0.2 : 0.09, s % 8 === 6 ? 0.05 : 0.015);
-    let r = c[0]; while (r > 45) r -= 12; for (const [q, up, d] of (o.bass || [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map(q => [q, q % 2 === 1.5 ? 12 : 0, 0.42]))) k.bass(t + q, r + up, 0.38, d, o.cut || 900, o.wave || 'saw');
-    for (const q of (o.stab || [0, 0.75, 1.5, 2.5, 3, 3.5])) if (q < beats) (o.play || ((T, a, m) => T.pluck(a, m, 0.13, 0.09, 'saw', 3600)))(k, t + q, c[1 + Math.round(q * 4 + i) % (c.length - 1)] + (o.up ?? 12)); }
-  if (o.after) o.after(k); k.save('fight_' + name, FIGHT);
-}
-
 const SONGS = {
-  // --- the first evening: warm pads and a wandering kalimba. Also the title screen
-  plains() { const C = ['A2 E3 A3 C4 E4', 'F2 F3 A3 C4 F4', 'C3 E3 G3 C4 G4', 'G2 D3 G3 B3 D4'].map(ch), k = new Track(104, 4, 16), mel = [76, 0, 79, 81, 0, 79, 76, 72, 74, 0, 76, 0, 72, 69, 0, 0];
+  // --- the title screen: warm pads and a wandering kalimba
+  title() { const C = ['A2 E3 A3 C4 E4', 'F2 F3 A3 C4 F4', 'C3 E3 G3 C4 G4', 'G2 D3 G3 B3 D4'].map(ch), k = new Track(104, 4, 16), mel = [76, 0, 79, 81, 0, 79, 76, 72, 74, 0, 76, 0, 72, 69, 0, 0];
     for (let i = 0; i < 16; i++) { const c = C[i % 4], t = k.bar(i); for (const n of c.slice(1)) k.pad(t, n, 0.055, 4); k.pluck(t, c[0], 0.42, 0.8, 'sin'); k.pluck(t + 2.5, c[0], 0.22, 0.5, 'sin');
       for (let s = 0; s < 8; s++) if ((s * 5 + i * 3) % 4 !== 0) k.pluck(t + s / 2, c[1 + (s * 2 + i) % 4] + 12, 0.13, 0.22);
       if (i % 8 >= 2) for (let s = 0; s < 4; s++) { const m = mel[(i * 4 + s) % 16]; if (m) { k.pluck(t + s, m, 0.22, 0.42); k.pluck(t + s + 0.75, m, 0.07, 0.3); } }
-      for (let s = 0; s < 8; s++) k.hat(t + (s + 0.5) / 2, 0.035); }
-    k.save('mus_plains', CALM); fight('plains', 104, 4, 8, C, {}); },
+      }
+    k.save('mus_title', CALM); },
   // --- bossa for a resort nobody can leave: nylon guitar, marimba, shaker
   island() { const C = ['D3 F#3 A3 C#4 E4', 'B2 F#3 A3 D4 F#4', 'G2 F#3 B3 D4 A4', 'A2 G3 B3 E4 F#4', 'D3 F#3 A3 C#4 E4', 'F#2 E3 A3 C#4 F#4', 'G2 F#3 B3 D4 A4', 'A2 G3 C#4 E4 B4'].map(ch), k = new Track(96, 4, 16);
     const A = [['F#5', 1.5], ['A5', .5], ['B5', 1], ['A5', 1], ['F#5', 1.5], ['E5', .5], ['D5', 2], ['B4', .5], ['D5', .5], ['F#5', 1], ['G5', 1], ['F#5', 1], ['E5', 3], [0, 1]], B = [['A5', 1.5], ['F#5', .5], ['D5', 1], ['E5', 1], ['F#5', .75], ['E5', .75], ['C#5', 1.5], [0, 1], ['D5', .5], ['E5', .5], ['F#5', .5], ['A5', 1], ['B5', 1.5], ['A5', 1], ['E5', 2], [0, 1]];
     for (let i = 0; i < 16; i++) { const c = C[i % 8], t = k.bar(i); for (const [q, m] of [[0, c[0]], [1.5, c[0] + 7], [2, c[0] + 7], [3.5, c[0]]]) k.sub(t + q, m - (m > 47 ? 12 : 0), 0.34, 0.3); for (const q of i % 2 ? [0.5, 1.5, 3] : [0, 1, 2.5, 3.5]) for (const [j, n] of c.slice(1).entries()) k.string(t + q + j * 0.012, n, 0.16, 0.7, 0.35);
-      for (let s = 0; s < 16; s++) k.hat(t + s / 4, s % 4 === 2 ? 0.06 : 0.03, 0.022, 4200); k.tick(t + [1, 1.5][i % 2], 0.09, 1250); k.tick(t + 3, 0.09, 1250); if (i % 4 === 0) k.pad(t, c[2], 0.02, 14); }
+      for (let s = 0; s < 16; s++) k.hat(t + s / 4, s % 4 === 2 ? 0.06 : 0.03, 0.022, 4200); k.tick(t + [1, 1.5][i % 2], 0.09, 1250); k.tick(t + 3, 0.09, 1250); for (const n of c.slice(1, 4)) k.pad(t, n, 0.016, 4, 520); }
     for (const [at, m] of [[0, A], [16, B], [32, A], [48, B]]) k.tune(at, m, (t, n, d) => { k.bell(t, n, at >= 32 ? 0.13 : 0.17, 0.22, 4, 0.7); if (at >= 32) k.bell(t, n - 12, 0.10, 0.2, 4, 0.7); });
-    k.echo(0.75, 0.3, 0.2).save('mus_island', CALM); fight('island', 96, 4, 8, C, { kick: [0, 1.5, 2, 3.5], snare: [1, 2.5, 3], cut: 700, play: (T, a, m) => T.bell(a, m, 0.2, 0.16, 4, 1.2), bass: [[0, 0, .6], [.75, 0, .3], [1.5, 7, .5], [2, 0, .6], [2.75, 12, .3], [3.5, 7, .4]] }); },
+    k.echo(0.75, 0.3, 0.2).save('mus_island', CALM); },
   // --- something is watching, politely: harp, wooden flute, crickets
   forest() { const C = ['D3 A3 D4 F4 E5', 'D3 B3 D4 G4 B4', 'F2 A3 C4 E4 G4', 'C3 G3 C4 E4 D5', 'D3 A3 D4 F4 A4', 'B2 G3 B3 D4 G4', 'F2 A3 C4 E4 A4', 'G2 B3 D4 F4 G4'].map(ch), k = new Track(78, 4, 16);
     const A = [['A4', 2], ['D5', 1], ['E5', 1], ['F5', 1.5], ['E5', .5], ['D5', 2], ['C5', 1], ['A4', 1], ['C5', 1], ['E5', 1], ['D5', 3], [0, 1]], B = [['F5', 1.5], ['G5', .5], ['A5', 2], ['G5', 1], ['F5', .5], ['E5', .5], ['D5', 2], ['B4', 1], ['D5', 1], ['F5', 1], ['A5', 1], ['G5', 1.5], ['E5', .5], ['C5', 2]];
     for (let i = 0; i < 16; i++) { const c = C[i % 8], t = k.bar(i), up = [0, 1, 2, 3, 4, 3, 2, 1]; for (let s = 0; s < 8; s++) k.string(t + s / 2, c[up[(s + (i % 2 ? 2 : 0)) % 8]] + (s === 6 ? 12 : 0), 0.24, 1.9, 0.18); k.pad(t, c[0] - (c[0] > 48 ? 12 : 0), 0.05, 4, 420); k.choir(t, c[2], 0.05, 4);
       for (let s = 0; s < 3; s++) k.hat(t + 1.4 + s * 0.11 + (i % 3) * 0.6, 0.028, 0.012, 6500); if (i % 4 === 2) for (let s = 0; s < 3; s++) k.wind(t + 2.5 + s * 0.17, 98 + s * 2 - (i % 8), 0.035, 0.1, 0, 0.1); }
     k.tune(16, A, (t, m, d) => k.wind(t, m, 0.20, d * 0.96)); k.tune(32, B, (t, m, d) => k.wind(t, m, 0.20, d * 0.96)); k.tune(48, A, (t, m, d) => { k.wind(t, m, 0.16, d * 0.96); k.wind(t, under(m), 0.07, d * 0.96); });
-    k.echo(0.75, 0.42, 0.34).save('mus_forest', CALM); fight('forest', 78, 4, 8, C, { taiko: true, kick: [0, .75, 1.5, 2, 3.25], snare: [1, 3], hit: (T, a, v) => T.clank(a, v * 0.35, 520), play: (T, a, m) => T.string(a, m, 0.5, 0.5, 0.8), stab: [0, .25, .5, 1, 1.5, 1.75, 2, 2.5, 3, 3.25, 3.5], cut: 500 }); },
+    k.echo(0.75, 0.42, 0.34).save('mus_forest', CALM); },
   // --- a waltz for people who should be resting: tuba, harpsichord, music box, theremin
   grave() { const C = ['A2 E4 A4 C5', 'A2 E4 A4 C5', 'D3 F4 A4 D5', 'E2 E4 G#4 D5', 'A2 E4 A4 C5', 'F2 F4 A4 C5', 'B2 F4 A4 D5', 'E2 E4 G#4 B4', 'A2 E4 A4 C5', 'D3 F4 A4 D5', 'E2 E4 G#4 D5', 'A2 E4 A4 C5'].map(ch), k = new Track(126, 3, 24);
     const A = [['E5', 2], ['A5', 1], ['G#5', 1], ['A5', 1], ['B5', 1], ['C6', 2], ['B5', 1], ['B5', 1], ['G#5', 1], ['E5', 1], ['E5', 2], ['A5', 1], ['C6', 1], ['A5', 1], ['F5', 1], ['D5', 1], ['F5', 1], ['A5', 1], ['G#5', 2], ['E5', 1], ['A5', 1], ['C6', 1], ['E6', 1], ['D6', 1], ['C6', 1], ['B5', 1], ['G#5', 1], ['B5', 1], ['D6', 1], ['A5', 3]];
     const B = [['E5', 6], ['F5', 3], ['E5', 3], ['C5', 3], ['A4', 3], ['D5', 3], ['B4', 3], ['C5', 3], ['D5', 3], ['G#4', 3], ['A4', 3]];
     for (let i = 0; i < 24; i++) { const c = C[i % 12], t = k.bar(i); k.brass(t, i % 2 ? c[0] + (c[0] < 43 ? 7 : -5) : c[0], 0.24, 0.8); for (const q of [1, 2]) for (const n of c.slice(1)) k.pluck(t + q, n - 12, 0.15, 0.1, 'saw', 5200); if (i % 4 === 3) k.tick(t + 2.5, 0.12, 700); if (i % 12 === 7) for (let s = 0; s < 6; s++) k.pluck(t + s / 2, [76, 74, 71, 68, 65, 64][s], 0.12, 0.09, 'saw', 5200); }
     k.tune(0, A, (t, m, d) => k.bell(t, m, 0.20, 0.45, 5.4, 0.5)); k.tune(36, A, (t, m, d) => k.bell(t, m, 0.12, 0.45, 5.4, 0.5)); k.tune(36, B, (t, m, d) => k.wind(t, m + 12, 0.15, d * 0.98, 0.0, 0.08));
-    k.echo(1, 0.35, 0.22).save('mus_grave', CALM); fight('grave', 126, 3, 12, C, { kick: [0, 1.5], snare: [1, 2], stab: [0, .5, 1, 1.5, 2, 2.5], up: 0, play: (T, a, m) => T.pluck(a, m, 0.2, 0.08, 'saw', 5600), bass: [[0, 0, .45], [.5, 12, .4], [1, 0, .45], [1.5, 12, .4], [2, 7, .45], [2.5, 12, .4]] }); },
+    k.echo(1, 0.35, 0.22).save('mus_grave', CALM); },
   // --- four hundred kilometres of nothing: baritone guitar, whistle, one tambourine
   desert() { const C = ['E2 B3 E4 G#4', 'E2 B3 E4 G#4', 'F2 C4 F4 A4', 'E2 B3 E4 G#4', 'A2 C4 E4 A4', 'G2 B3 D4 G4', 'F2 C4 F4 A4', 'E2 B3 E4 G#4'].map(ch), k = new Track(88, 4, 16);
     const T1 = [['E3', .75], ['F3', .25], ['G#3', 1], ['B3', 2], ['A3', .75], ['G#3', .25], ['F3', 1], ['E3', 2], ['F3', .75], ['G3', .25], ['A3', 1], ['C4', 1.5], ['B3', .5], ['G#3', 4]], W = [['E5', 1], ['A5', 2], ['B5', .5], ['C6', .5], ['B5', 1], ['G5', 1], ['D5', 2], ['C5', .5], ['F5', .5], ['A5', 2], ['G5', .5], ['F5', .5], ['E5', 3.5], [0, .5]];
     for (let i = 0; i < 16; i++) { const c = C[i % 8], t = k.bar(i); k.sub(t, c[0], 0.42, 0.6); k.sub(t + 2.5, c[0] + 7, 0.24, 0.35); for (const q of [1, 3]) for (const [j, n] of c.slice(1).entries()) k.string(t + q + j * 0.02, n, 0.15, 0.5, 0.6); k.string(t + 1.75, c[2], 0.12, 0.4, 0.6); for (const q of [1, 3]) k.hat(t + q, 0.09, 0.06, 4800); for (let s = 0; s < 4; s++) k.kick(t + [0, 0.33, 2, 2.33][s], [0.22, 0.13, 0.22, 0.13][s], 70); if (i % 8 === 7) k.clap(t + 3, 0.22); }
     const tw = v => (t, m, d) => { k.string(t, m, v, Math.min(2.4, d * 1.1), 0.75); k.string(t + 0.01, m - 12, v * 0.5, Math.min(2, d), 0.5); }; k.tune(0, T1, tw(0.42)); k.tune(32, T1, tw(0.42)); k.tune(16, W, (t, m, d) => k.wind(t, m, 0.17, d * 0.94, 0.05, 0.06)); k.tune(48, W, (t, m, d) => { k.wind(t, m, 0.17, d * 0.94, 0.05, 0.06); k.choir(t, m - 12, 0.05, d); });
-    k.echo(1.5, 0.35, 0.28).save('mus_desert', CALM); fight('desert', 88, 4, 8, C, { kick: [0, .33, 1, 1.33, 2, 2.33, 3, 3.33], snare: [1, 3], hit: (T, a, v) => T.clap(a, v), play: (T, a, m) => T.string(a, m - 12, 0.6, 0.35, 0.9), stab: [0, .66, 1, 1.66, 2, 2.66, 3, 3.5], cut: 700 }); },
+    k.echo(1.5, 0.35, 0.28).save('mus_desert', CALM); },
   // --- breathe in: koto, shakuhachi, a bowl that rings a little too long
   zen() { const C = ['D3 A3 D4 G4', 'D3 A3 D4 G4', 'G2 D4 G4 Bb4', 'A2 A3 Eb4 G4', 'Bb2 D4 F4 Bb4', 'G2 D4 G4 Bb4', 'A2 A3 Eb4 G4', 'D3 A3 D4 A4'].map(ch), k = new Track(72, 4, 16);
     const A = [['D5', 1.5], ['Eb5', .5], ['D5', 1], ['Bb4', 1], ['A4', 2], ['G4', .5], ['A4', 1.5], ['Bb4', 1], ['D5', 1], ['G5', 2], ['Eb5', 1.5], ['D5', .5], ['A4', 2], ['Bb4', .5], ['D5', .5], ['F5', 1], ['D5', 2], ['G4', 1], ['Bb4', 1], ['D5', 2], ['Eb5', 1], ['D5', .5], ['Bb4', .5], ['A4', 2], ['D4', 4]], F = [[0, 2], ['A5', 6], [0, 1], ['G5', 1], ['Eb5', 2], ['D5', 4], [0, 1], ['Bb5', 3], ['A5', 1], ['G5', 3], ['A5', 6], [0, 2]];
     for (let i = 0; i < 16; i++) { const c = C[i % 8], t = k.bar(i); if (i % 4 === 0) { k.bell(t, 50, 0.22, 2.6, 2.76, 1.1); k.bell(t, 62.1, 0.10, 2.4, 2.76, 0.8); } k.string(t, c[0], 0.36, 2.6, 0.2); k.string(t + 0.5, c[1], 0.18, 2, 0.25); k.string(t + 2 + (i % 2) * 0.5, c[2], 0.18, 2, 0.25); k.pad(t, c[1], 0.028, 4, 380, 'tri'); if (i % 2) k.tick(t + 3, 0.16, 520); k.tick(t + 1.5 + (i % 3) * 0.7, 0.05, 2300 + (i * 337) % 900); }
     k.tune(0, A, (t, m, d) => { k.string(t, m, 0.42, 1.6, 0.62); if (d >= 2) k.string(t - 0.06, m + 1, 0.12, 0.25, 0.6); }); k.tune(32, A, (t, m, d) => k.string(t, m, 0.30, 1.6, 0.55)); k.tune(32, F, (t, m, d) => k.wind(t, m, 0.17, d * 0.97, 0.7, 0.07));
-    k.echo(1, 0.45, 0.34).save('mus_zen', CALM); fight('zen', 72, 4, 8, C, { taiko: true, kick: [0, .5, .75, 1.5, 2, 2.5, 3, 3.25, 3.5], snare: [1, 3], hit: (T, a, v) => T.tick(a, v * 1.2, 900), play: (T, a, m) => T.string(a, m, 0.6, 0.5, 0.9), stab: [0, .25, .75, 1, 1.5, 2, 2.25, 2.75, 3, 3.5], bass: [[0, 0, .9], [1.5, 0, .4], [2, 0, .9], [3.5, 12, .4]], cut: 500 }); },
+    k.echo(1, 0.45, 0.34).save('mus_zen', CALM); },
   // --- do not lick anything: a machine that hums, counts and leaks
   toxic() { const C = ['C2 G3 C4 Eb4', 'C2 G3 C4 Eb4', 'Db2 Ab3 Db4 F4', 'C2 G3 B3 Eb4', 'Ab1 Ab3 C4 Eb4', 'Bb1 F3 Bb3 D4', 'Db2 Ab3 Db4 F4', 'G1 G3 B3 F4'].map(ch), k = new Track(110, 4, 16), arp = [0, 7, 12, 15, 12, 7, 3, 1];
     for (let i = 0; i < 16; i++) { const c = C[i % 8], t = k.bar(i), r = c[0] + 12; for (let s = 0; s < 8; s++) k.bass(t + s / 2, r + (s === 3 ? 12 : s === 6 ? 7 : 0), s % 4 ? 0.13 : 0.2, 0.34, 500, 'sq'); for (const n of c.slice(1)) k.pad(t, n, 0.04, 4, 520, 'sq'); k.clank(t + 1.5, 0.16, 300); k.clank(t + 3.75, 0.09, 460); if (i % 2) k.clank(t + 2.75, 0.10, 220); k.kick(t, 0.26); k.kick(t + 2.5, 0.2);
       for (let s = 0; s < 9; s++) k.tick(t + rnd() * 4, 0.05 + rnd() * 0.05, 3200); if (i >= 4) for (let s = 0; s < 8; s++) if ((s * 3 + i) % 4) k.pluck(t + s / 2 + 0.25, r + 24 + arp[(s + i) % 8], 0.11, 0.12, 'sq', 2600); if (i % 4 === 3) k.add(t + 2, 1.1, (() => { const o = osc(); return (x, u) => o(620 + 240 * Math.sin(x * 9), 'tri') * 0.045 * Math.sin(u * Math.PI); })()); }
     k.tune(32, [['G4', 3], ['Ab4', 1], ['G4', 2], ['Eb4', 2], ['F4', 3], ['Eb4', 1], ['D4', 4], ['C5', 3], ['Bb4', 1], ['Ab4', 2], ['F4', 2], ['Db5', 3], ['C5', 1], ['B4', 4]], (t, m, d) => k.lead(t, m, 0.11, d * 0.95, 1100, 'sq'));
-    k.echo(0.75, 0.45, 0.3).save('mus_toxic', CALM); fight('toxic', 110, 4, 8, C, { kick: [0, 1, 2, 3], snare: [1, 3], hit: (T, a, v) => { T.snare(a, v); T.clank(a, v * 0.4, 380); }, wave: 'sq', bass: Array.from({ length: 16 }, (_, s) => [s / 4, s % 8 === 7 ? 12 : s % 8 === 5 ? 1 : 0, .2]), play: (T, a, m) => T.pluck(a, m, 0.12, 0.08, 'sq', 4200) }); },
+    k.echo(0.75, 0.45, 0.3).save('mus_toxic', CALM); },
   // --- overtime at altitude: celesta, glass, sleigh bells very far away
   snow() { const C = ['F2 C4 E4 A4 G5', 'G2 B3 D4 G4 A5', 'E2 B3 D4 G4 D5', 'A2 C4 E4 G4 B5', 'F2 C4 E4 A4 E5', 'G2 B3 D4 G4 D5', 'C3 G3 C4 E4 B5', 'C3 G3 B3 E4 G5'].map(ch), k = new Track(84, 4, 16);
     const A = [['E6', 1], ['C6', 1], ['A5', 2], ['B5', 1], ['D6', 1], ['G5', 2], ['G5', .5], ['A5', .5], ['B5', 1], ['D6', 2], ['C6', 1], ['B5', 1], ['E5', 2], ['A5', 1], ['C6', 1], ['E6', 1], ['G6', 1], ['F#6', 1], ['D6', 1], ['B5', 2], ['E6', 3], ['D6', .5], ['B5', .5], ['G5', 4]];
     for (let i = 0; i < 16; i++) { const c = C[i % 8], t = k.bar(i); for (const n of c.slice(1, 4)) k.choir(t, n, 0.07, 4); k.sub(t, c[0], 0.28, 1.1); k.pad(t, c[0] + 12, 0.03, 4, 500, 'tri'); for (let s = 0; s < 8; s++) k.bell(t + s / 2, c[1 + (s * 3 + i) % 4] + 12, 0.055, 0.5, 4.01, 0.6); for (let s = 0; s < 4; s++) { k.hat(t + s, 0.035, 0.05, 7000); k.bell(t + s, 105, 0.008, 0.08, 1.7, 1.2); } if (i % 4 === 3) k.add(t, 4 * k.beat, (() => { const l = lp(), h = lp(); return (x, u) => { const n = nz(); return (l(n, 700 + 500 * Math.sin(u * 5)) - h(n, 350)) * 0.10 * Math.sin(u * Math.PI); }; })()); }
     k.tune(0, A, (t, m, d) => k.bell(t, m, 0.15, 0.8, 4.01, 0.9)); k.tune(32, A, (t, m, d) => { k.bell(t, m, 0.12, 0.8, 4.01, 0.9); k.wind(t, m - 12, 0.08, d * 0.97, 0.3); });
-    k.echo(0.75, 0.5, 0.42, 3600).save('mus_snow', CALM); fight('snow', 84, 4, 8, C, { kick: [0, .75, 1.5, 2, 2.75], play: (T, a, m) => T.bell(a, m, 0.2, 0.2, 4.01, 1.6), stab: [0, .25, .5, .75, 1.5, 2, 2.25, 2.5, 3, 3.5], after: T => T.echo(0.75, 0.3, 0.15) }); },
+    k.echo(0.75, 0.5, 0.42, 3600).save('mus_snow', CALM); },
   // --- everything is due: a clock, a furnace, trombones with opinions
   lava() { const C = ['D2 A3 D4 F4', 'D2 A3 D4 F4', 'Eb2 Bb3 Eb4 G4', 'D2 A3 D4 F#4', 'Bb1 Bb3 D4 F4', 'C2 G3 C4 Eb4', 'Eb2 Bb3 Eb4 G4', 'A1 A3 C#4 G4'].map(ch), k = new Track(100, 4, 16);
     const A = [['D3', 1.5], ['Eb3', .5], ['F3', 1], ['D3', 1], ['A3', 3], ['G3', 1], ['G3', 1.5], ['F3', .5], ['Eb3', 2], ['F#3', 4], ['F3', 1.5], ['D3', .5], ['Bb3', 2], ['Eb3', 1], ['G3', 1], ['C4', 2], ['Bb3', 1.5], ['G3', .5], ['Eb3', 2], ['C#3', 1], ['E3', 1], ['A3', 2]];
     for (let i = 0; i < 16; i++) { const c = C[i % 8], t = k.bar(i); for (let s = 0; s < 8; s++) k.tick(t + s / 2, s % 2 ? 0.10 : 0.16, s % 2 ? 1350 : 1900); k.taiko(t, 0.5, 52); k.taiko(t + 1.5, 0.28, 66); k.taiko(t + 3, 0.34, 58); if (i % 2) { k.taiko(t + 3.5, 0.24, 72); k.taiko(t + 3.75, 0.2, 72); } for (const n of c.slice(1)) k.pad(t, n - 12, 0.06, 4, 420); k.pad(t, c[0] + 12, 0.10, 4, 260);
       k.add(t, 4 * k.beat, (() => { const l = lp(), h = lp(); return (x, u) => { const n = nz(); return (l(n, 260) + (rnd() < 0.0012 ? 3 : 0) * h(n, 3000)) * 0.32; }; })()); if (i >= 8 && i % 2 === 0) for (const n of c.slice(1)) k.choir(t, n + 12, 0.05, 6); }
     k.tune(0, A, (t, m, d) => { k.brass(t, m, 0.20, d * 0.9); k.brass(t, m - 12, 0.12, d * 0.9); }); k.tune(32, A, (t, m, d) => { k.brass(t, m, 0.16, d * 0.9); k.brass(t, m + 12, 0.10, d * 0.9); });
-    k.echo(0.5, 0.3, 0.2, 1600).save('mus_lava', CALM); fight('lava', 100, 4, 8, C, { taiko: true, kick: [0, .5, 1, 1.5, 1.75, 2, 2.5, 3, 3.5], play: (T, a, m) => T.brass(a, m - 12, 0.3, 0.22), stab: [0, .75, 1.5, 3], up: 12, cut: 1300 }); },
+    k.echo(0.5, 0.3, 0.2, 1600).save('mus_lava', CALM); },
   // --- the tune you requested could not be found: a chip that keeps losing its place
   void() { const C = ['F#2 A3 C#4 E4', 'F#2 A3 C#4 E4', 'D2 A3 D4 F#4', 'D2 F#3 A3 C#4', 'B1 F#3 B3 D4', 'B1 F#3 A3 D4', 'E2 G#3 B3 E4', 'C#2 G#3 B3 F4'].map(ch), k = new Track(120, 4, 16), ord = [0, 1, 2, 3, 2, 1, 3, 2];
     for (let i = 0; i < 16; i++) { const c = C[i % 8], t = k.bar(i); for (let s = 0; s < 16; s++) { const lost = (s * 7 + i * 5) % 11 === 0; if (!lost) k.chip(t + s / 4, c[1 + ord[(s + (i % 4 === 3 ? s : 0)) % 8] % 3] + (s % 8 > 4 ? 24 : 12), 0.05, 0.2, 0.25); else for (let q = 0; q < 3; q++) k.chip(t + s / 4 + q / 12, c[1] + 24, 0.045, 0.07, 0.12); } for (const n of c.slice(1)) k.choir(t, n, 0.06, 4); k.sub(t, c[0] + 12, 0.32, 0.8); k.sub(t + 2.5, c[0] + 12, 0.18, 0.4); if (i % 4 === 3) k.add(t + 3, 0.5, (() => { const o = osc(); return x => o(900 + 700 * Math.sign(Math.sin(x * 140)) + 300 * Math.sign(Math.sin(x * 61)), 'sq') * 0.022; })()); }
     const M = [['C#5', 3], ['E5', 1], ['F#5', 4], ['A5', 2], ['F#5', 1], ['E5', 1], ['C#5', 4], ['D5', 3], ['F#5', 1], ['B4', 4], ['B4', 1], ['C#5', 1], ['E5', 2], ['F5', 4]]; k.tune(0, M, (t, m, d) => k.lead(t, m, 0.09, d * 0.96, 1900, 'sq')); k.tune(32, M, (t, m, d) => { const s = 1 / 3; for (let q = 0; q < d; q += s) if (((t + q) * 3 | 0) % 7) k.lead(t + q, m, 0.09, s * 0.9, 2300, 'sq'); k.bell(t, m + 12, 0.06, 0.6, 7, 1.5); });
-    k.crush(6, 2).echo(0.75, 0.5, 0.36).save('mus_void', CALM); fight('void', 120, 4, 8, C, { kick: [0, .75, 1.5, 2.25, 3], snare: [1, 3], wave: 'sq', bass: Array.from({ length: 16 }, (_, s) => [s / 4, [0, 0, 12, 0, 7, 0, 12, 10][s % 8], .18]), play: (T, a, m) => T.chip(a, m + 12, 0.14, 0.14, 0.25), stab: [0, .25, .5, 1, 1.25, 2, 2.25, 2.5, 3, 3.25, 3.75], after: T => T.crush(6, 2) }); },
+    k.crush(6, 2).echo(0.75, 0.5, 0.36).save('mus_void', CALM); },
   // --- it never sleeps: electric piano, a bass with somewhere to be, late sax
   city() { const C = ['F2 A3 C4 E4 G4', 'E2 G3 B3 D4 F#4', 'D2 F3 A3 C4 E4', 'G2 F3 B3 D4 E4', 'F2 A3 C4 E4 G4', 'E2 G#3 B3 D4 G4', 'A2 G3 C4 E4 B4', 'G2 F3 A3 C4 E4'].map(ch), k = new Track(106, 4, 16);
     const A = [['E5', 1.5], ['D5', .5], ['C5', .5], ['A4', 1.5], ['B4', 1], ['D5', .5], ['F#5', 1.5], [0, 1], ['E5', .75], ['F5', .25], ['E5', .5], ['C5', 1.5], ['A4', 1], ['D5', 3], [0, 1], ['G5', 1.5], ['E5', .5], ['C5', 1], ['D5', 1], ['E5', .5], ['D5', .5], ['B4', 1], ['G#4', 2], ['C5', .5], ['E5', .5], ['B5', 1.5], ['A5', 1.5], ['G5', 2.5], [0, 1.5]];
-    for (let i = 0; i < 16; i++) { const c = C[i % 8], t = k.bar(i), r = c[0]; for (const [q, m, d] of [[0, r, .7], [.75, r, .2], [1.5, r + 12, .3], [2, r + 7, .4], [2.5, r + 10, .3], [3.25, r + 12, .2], [3.5, r + 7, .4]]) k.bass(t + q, m, 0.22, d, 620, 'tri'); for (const q of i % 2 ? [0.5, 2, 3.5] : [0, 1.5, 2.75]) for (const n of c.slice(1)) k.ep(t + q, n, 0.10, 0.4); k.kick(t, 0.4); k.kick(t + 1.75, 0.22); k.kick(t + 2.5, 0.34); k.snare(t + 1, 0.12, 0.04); k.snare(t + 3, 0.12, 0.04); for (let s = 0; s < 8; s++) k.hat(t + s / 2 + (s % 2 ? 0.06 : 0), s % 2 ? 0.07 : 0.045, s === 5 ? 0.05 : 0.015); if (i % 8 === 0) k.pad(t, c[3] + 12, 0.02, 30); }
+    for (let i = 0; i < 16; i++) { const c = C[i % 8], t = k.bar(i), r = c[0]; for (const [q, m, d] of [[0, r, .7], [.75, r, .2], [1.5, r + 12, .3], [2, r + 7, .4], [2.5, r + 10, .3], [3.25, r + 12, .2], [3.5, r + 7, .4]]) k.bass(t + q, m, 0.22, d, 620, 'tri'); for (const q of i % 2 ? [0.5, 2, 3.5] : [0, 1.5, 2.75]) for (const n of c.slice(1)) k.ep(t + q, n, 0.10, 0.4); k.kick(t, 0.4); k.kick(t + 1.75, 0.22); k.kick(t + 2.5, 0.34); k.snare(t + 1, 0.12, 0.04); k.snare(t + 3, 0.12, 0.04); for (let s = 0; s < 8; s++) k.hat(t + s / 2 + (s % 2 ? 0.06 : 0), s % 2 ? 0.07 : 0.045, s === 5 ? 0.05 : 0.015); for (const n of c.slice(2)) k.pad(t, n, 0.012, 4, 520); }
     k.tune(32, A, (t, m, d) => k.lead(t, m, 0.13, d * 0.95, 1500)); for (let i = 0; i < 8; i++) for (let s = 0; s < 3; s++) k.bell(k.bar(i) + 2.5 + s / 4, C[i][4 - s] + 12, 0.05, 0.3, 2, 0.8);
-    k.echo(0.75, 0.32, 0.22).save('mus_city', CALM); fight('city', 106, 4, 8, C, { kick: [0, .75, 1.5, 2.5], hit: (T, a, v) => { T.snare(a, v); T.clap(a, v * 0.5); }, bass: [[0, 0, .2], [.25, 0, .2], [.75, 12, .2], [1, 0, .4], [1.75, 10, .2], [2, 12, .3], [2.5, 0, .2], [2.75, 7, .2], [3.25, 10, .2], [3.5, 12, .3]], cut: 1500 }); },
+    k.echo(0.75, 0.32, 0.22).save('mus_city', CALM); },
   // --- above the weather: a harp that never touches the ground, a pan flute, air
   cloud() { const C = ['D3 A3 E4 F#4 A4', 'E3 B3 E4 G#4 B4', 'C#3 A3 E4 G#4 C#5', 'F#2 A3 C#4 E4 G#4', 'D3 A3 D4 F#4 C#5', 'E3 G#3 B3 E4 F#4', 'A2 A3 B3 E4 C#5', 'A2 G#3 C#4 E4 B4'].map(ch), k = new Track(92, 4, 16);
     const A = [['A5', 1.5], ['G#5', .5], ['F#5', 1], ['E5', 1], ['G#5', 3], ['B5', 1], ['C#6', 1.5], ['B5', .5], ['G#5', 2], ['E5', 1], ['F#5', 1], ['G#5', 2], ['A5', 1], ['C#6', 1], ['F#6', 1.5], ['E6', .5], ['E6', 2], ['B5', 2], ['C#6', 4], [0, 4]];
     for (let i = 0; i < 16; i++) { const c = C[i % 8], t = k.bar(i), up = [0, 1, 2, 3, 4, 3, 2, 3]; for (let s = 0; s < 8; s++) k.string(t + s / 2, c[up[s]] + (i % 2 ? 12 : 0), 0.17, 1.6, 0.35); for (const n of c.slice(1)) k.choir(t, n, 0.042, 4); k.pad(t, c[0], 0.05, 4, 520, 'tri'); if (i % 2 === 0) k.sub(t, c[0] - 12, 0.2, 1.4);
       k.add(t, 4 * k.beat, (() => { const l = lp(), h = lp(); return (x, u) => { const n = nz(), g = 500 + 420 * Math.sin((i % 4 + u) * Math.PI / 2); return (l(n, g) - h(n, 240)) * 0.05; }; })()); if (i % 4 === 3) for (let s = 0; s < 6; s++) k.bell(t + 2.5 + s / 6, c[1 + s % 4] + 24, 0.035, 0.6, 4.01, 0.5); }
     k.tune(0, A, (t, m, d) => k.wind(t, m, 0.15, d * 0.96, 0.45)); k.tune(32, A, (t, m, d) => { k.wind(t, m, 0.13, d * 0.96, 0.45); k.bell(t, m - 12, 0.07, 0.7, 3, 0.6); if (d >= 1) k.wind(t, under(m), 0.05, d * 0.96, 0.4); });
-    k.echo(0.75, 0.48, 0.4, 3400).save('mus_cloud', CALM); fight('cloud', 92, 4, 8, C, { kick: [0, .75, 1.5, 2, 2.75, 3.5], play: (T, a, m) => T.string(a, m, 0.5, 0.45, 0.85), stab: [0, .25, .5, 1, 1.25, 1.75, 2, 2.5, 2.75, 3.25, 3.5], cut: 760, after: T => T.echo(0.75, 0.3, 0.16) }); },
+    k.echo(0.75, 0.48, 0.4, 3400).save('mus_cloud', CALM); },
   // --- down where the tickets go: water dripping, picks in the distance, somebody humming to keep count
   cave() { const C = ['C2 G2 C3 Eb3 G3', 'C2 G2 C3 Eb3 G3', 'Ab1 Eb2 C3 Eb3 Ab3', 'F2 C3 F3 Ab3 C4', 'C2 G2 C3 Eb3 G3', 'Eb2 Bb2 Eb3 G3 Bb3', 'Db2 Ab2 Db3 F3 Ab3', 'G1 D3 G3 B3 D4'].map(ch), k = new Track(70, 4, 16);
     const H = [['C3', 2], ['Eb3', 1], ['D3', 1], ['C3', 3], ['G2', 1], ['Ab2', 2], ['C3', 1], ['Eb3', 1], ['F3', 2], ['Eb3', 1], ['C3', 1], ['G3', 2], ['F3', 1], ['Eb3', 1], ['Eb3', 2], ['D3', 1], ['Bb2', 1], ['Db3', 2], ['F3', 1], ['Ab3', 1], ['G3', 2], ['D3', 2]];
@@ -138,7 +127,7 @@ const SONGS = {
     for (let i = 0; i < 16; i++) { const c = C[i % 8], t = k.bar(i); k.pad(t, c[0] + 12, 0.07, 4, 260); k.pad(t, c[1] + 12, 0.04, 4, 320, 'tri'); k.sub(t, c[0] + (c[0] < 34 ? 12 : 0), 0.34, 1.6); for (const n of c.slice(2)) k.choir(t, n, 0.03, 4);
       for (const q of i % 2 ? [1, 3] : [1, 2.5, 3]) { k.clank(t + q, 0.10, 620 + (i * 37 + q * 90) % 200); k.taiko(t + q, 0.12, 70); } for (let s = 0; s < 3; s++) k.bell(t + (i * 1.37 + s * 1.61) % 4, 84 + (i * 5 + s * 7) % 15, 0.05, 0.10, 1.41, 0.4); }
     k.tune(0, H, (t, m, d) => k.choir(t, m + 12, 0.16, d * 0.8)); k.tune(32, H, (t, m, d) => { k.choir(t, m + 12, 0.14, d * 0.8); k.choir(t, m + 19, 0.05, d * 0.8); }); k.tune(32, M, (t, m, d) => k.pluck(t, m, 0.16, 0.5, 'tri', 2200));
-    k.echo(0.75, 0.55, 0.5, 1900).save('mus_cave', CALM); fight('cave', 70, 4, 8, C, { taiko: true, kick: [0, .25, .75, 1.5, 1.75, 2, 2.5, 3, 3.25, 3.75], snare: [1, 3], hit: (T, a, v) => { T.clank(a, v * 0.7, 700); T.snare(a, v * 0.5); }, play: (T, a, m) => T.brass(a, m, 0.2, 0.2), stab: [0, .5, .75, 1.5, 2, 2.75, 3.5], up: 12, bass: Array.from({ length: 16 }, (_, s) => [s / 4, [0, 0, 12, 0, 0, 7, 0, 3][s % 8], .2]), cut: 800 }); },
+    k.echo(0.75, 0.55, 0.5, 1900).save('mus_cave', CALM); },
   // --- no lifeguard: a sonar that gets an answer, whales, an electric piano under too much water
   deep() { const C = ['E2 G3 B3 D4 F#4', 'E2 G3 B3 D4 F#4', 'C2 G3 B3 E4 F#4', 'A1 G3 C4 E4 B4', 'F#2 A3 C4 E4 B4', 'B1 F#3 A3 D#4 G4', 'E2 G3 B3 D4 A4', 'D2 F#3 A3 C4 E4'].map(ch), k = new Track(76, 4, 16);
     const W = [['B4', 3], ['D5', 1], ['F#5', 4], ['E5', 3], ['G4', 1], ['B4', 4], ['C5', 3], ['E5', 1], ['D#5', 2], ['B4', 2], ['A4', 3], ['F#4', 1], ['E4', 4]];
@@ -146,52 +135,14 @@ const SONGS = {
       if (i % 2 === 0) { k.bell(t + 1, 95, 0.11, 0.7, 1, 0.1); k.bell(t + 3.25, 94.6, 0.045, 0.7, 1, 0.1); } if (i % 4 === 1) k.add(t + 1, 3.2, (() => { const o = osc(), l = lp(); return (x, u) => l(o(150 + 90 * Math.sin(u * 3.1) + 26 * Math.sin(x * 5), 'saw'), 520) * Math.sin(Math.PI * u) * 0.16; })());
       for (let s = 0; s < 5; s++) { const q = (i * 0.77 + s * 0.83) % 4, o = osc(); k.add(t + q, 0.09, x => o(500 + 5200 * x) * Math.exp(-x * 34) * 0.05); } for (let s = 0; s < 4; s++) k.hat(t + s + 0.5, 0.025, 0.05, 3000); }
     k.tune(16, W, (t, m, d) => k.wind(t, m, 0.13, d * 0.98, 0.05, 0.2)); k.tune(48, W, (t, m, d) => { k.wind(t, m, 0.12, d * 0.98, 0.05, 0.2); k.lead(t, m - 12, 0.05, d * 0.95, 700, 'tri'); });
-    k.echo(1.5, 0.5, 0.42, 1700).save('mus_deep', CALM); fight('deep', 76, 4, 8, C, { kick: [0, .5, 1.25, 2, 2.75, 3.25], snare: [1, 3], play: (T, a, m) => T.ep(a, m, 0.24, 0.16), stab: [0, .25, .75, 1, 1.5, 1.75, 2.25, 2.5, 3, 3.5], bass: [[0, 0, .3], [.5, 0, .2], [.75, 12, .2], [1.25, 7, .3], [2, 0, .3], [2.5, 10, .2], [2.75, 12, .2], [3.25, 0, .5]], cut: 620, up: 12 }); },
+    k.echo(1.5, 0.5, 0.42, 1700).save('mus_deep', CALM); },
   // --- any boss: minor, busy and rude
   boss() { const C = ['E2 E3 G3 B3 E4', 'C2 E3 G3 C4 E4', 'D2 D3 F3 A3 D4', 'B1 Eb3 F#3 B3 Eb4'].map(ch), k = new Track(104, 4, 16), L = [76, 76, 79, 76, 83, 82, 79, 76, 74, 76, 71, 74, 75, 78, 83, 87];
     for (let i = 0; i < 16; i++) { const c = C[Math.floor(i / 2) % 4], t = k.bar(i); for (let s = 0; s < 4; s++) { k.kick(t + s, 1); if (s % 2) k.snare(t + s, 0.7); } for (const q of [0.75, 2.75, 3.5]) k.kick(t + q, 0.7); for (let s = 0; s < 16; s++) { k.hat(t + s / 4, s % 2 ? 0.09 : 0.17); k.bass(t + s / 4, c[0] + (s % 4 === 2 ? 12 : 0) + (s === 15 ? 1 : 0), 0.34, 0.21); } for (const n of c.slice(1)) for (const q of [0, 1.5, 3]) k.pluck(t + q, n + 12, 0.10, 0.2, 'saw', 4200); for (const n of c.slice(1, 4)) k.pad(t, n, 0.05, 4); if (i >= 4) for (let s = 0; s < 8; s++) if ((s + i) % 3 !== 1) k.pluck(t + s / 2, L[(i * 8 + s) % 16], 0.17, 0.2, 'sq', 5200); }
     k.save('mus_boss', FIGHT); },
-  // --- and somebody who has been expecting you: a harpsichord in a hurry, in three layers that all play from the start and are let in one after the other
-  lady() {
-    const BPM = 174, C0 = 'Bb1 Bb3 D4 F4|C2 C4 E4 G4|A1 A3 C4 E4|D2 A3 D4 F4|Bb1 Bb3 D4 F4|C2 C4 E4 G4|F2 A3 C4 F4|A1 A3 C#4 G4|Bb1 Bb3 D4 F4|C2 C4 E4 G4|A1 A3 C4 E4|D2 A3 D4 F4|G1 Bb3 D4 G4|A1 A3 C#4 G4|D2 A3 D4 F4|D2 A3 D4 F#4'.split('|').map(ch);
-    const C1 = 'G1 Bb3 D4 G4|C2 Bb3 E4 G4|F2 A3 C4 F4|Bb1 A3 D4 F4|E2 Bb3 D4 G4|A1 A3 C#4 G4|D2 A3 D4 F4|D2 A3 C4 F#4|G1 Bb3 D4 G4|C2 C4 E4 G4|A1 A3 C4 E4|D2 A3 D4 F4|Bb1 Bb3 D4 F4|G1 Bb3 D4 G4|A1 A3 D4 E4|A1 A3 C#4 G4'.split('|').map(ch);
-    const C2 = [...C0.slice(0, 14).map(c => c.map(n => n + 3)), ch('A1 A3 D4 E4'), ch('A1 A3 C#4 G4')], C = [...C0, ...C1, ...C2];
-    const V0 = [['D5', 1.5], ['F5', .5], ['A5', 1], ['G5', .5], ['F5', .5], ['E5', 1.5], ['G5', .5], ['C6', 1], ['Bb5', .5], ['A5', .5], ['A5', 1], ['E5', .5], ['C5', .5], ['E5', 1], ['A5', 1], ['F5', .5], ['E5', .5], ['D5', 2], ['A4', .5], ['C5', .5],
-      ['D5', 1], ['Bb5', 1.5], ['A5', .5], ['G5', .5], ['F5', .5], ['G5', 1], ['C6', 1.5], ['D6', .5], ['C6', .5], ['Bb5', .5], ['A5', 1], ['C6', 1], ['F6', 1.5], ['E6', .5], ['E6', 1], ['C#6', 1], ['A5', 1], ['G5', .5], ['E5', .5],
-      ['D5', 1.5], ['F5', .5], ['A5', 1], ['D6', 1], ['C6', 1.5], ['G5', .5], ['E5', 1], ['G5', 1], ['A5', .5], ['B5', .5], ['C6', .5], ['D6', .5], ['E6', 1.5], ['C6', .5], ['D6', 3], ['A5', 1], ['Bb5', 1], ['D6', 1], ['G6', 1], ['F6', .5], ['D6', .5], ['E6', 1], ['C#6', 1], ['E6', .5], ['F6', .5], ['E6', .5], ['C#6', .5]];
-    const V1 = [['Bb5', 3], ['A5', 1], ['G5', 2], ['E5', 1], ['G5', 1], ['A5', 3], ['G5', 1], ['F5', 2], ['D5', 1], ['F5', 1], ['G5', 3], ['F5', .5], ['G5', .5], ['E5', 2], ['C#5', 1], ['E5', 1], ['F5', 1], ['E5', 1], ['D5', 1], ['F5', 1], ['A5', 2], ['C6', 1], ['F#5', 1],
-      ['Bb5', 3], ['D6', 1], ['C6', 2], ['G5', 1], ['C6', 1], ['E6', 3], ['D6', 1], ['A5', 2], ['F5', 1], ['A5', 1], ['D6', 2], ['F6', 2], ['G6', 2], ['F6', 1], ['D6', 1], ['E6', 2], ['F6', 1], ['G6', 1], ['A6', 2], ['E6', .5], ['G6', .5], ['C#6', .5], ['E6', .5]];
-    const up = (l, q) => l.map(([m, d]) => [m ? note(m) + q : 0, d]), A = [...V0, ['D6', 3], ['C6', .5], ['A5', .5], ['D6', 2], [0, 2]], Z = [...up(V0, 3), ['E6', 2], ['G6', 2], ['A6', 1], ['G6', .5], ['F6', .5], ['E6', .5], ['D6', .5], ['C#6', .5], ['E6', .5]];
-    const low = (m, c) => { let n = m - 3; while (!c.some(q => (q - n) % 12 === 0)) n--; return n; }, at = t => C[Math.floor(t / 4 + 1e-6) % 48];
-    { // one: the harpsichord, a string section and a music box. It has to stand on its own
-      const k = new Track(BPM, 4, 48), H = (t, m, v, d = 0.32) => { k.string(t, m, v, d, 0.95); k.string(t + 0.01, m + 12, v * 0.42, d * 0.7, 0.95); };
-      const P = [[0, 1, 2, 3, 4, 3, 2, 1, 2, 3, 4, 5, 6, 5, 4, 3], [6, 5, 4, 5, 3, 4, 2, 3, 1, 2, 3, 4, 5, 4, 3, 2], [0, 3, 1, 4, 2, 5, 3, 6, 5, 6, 4, 5, 3, 4, 2, 3]];
-      for (let i = 0; i < 48; i++) { const c = C[i], t = k.bar(i), n = [...c.slice(1), ...c.slice(1).map(m => m + 12), c[1] + 24], p = P[i % 4 === 3 ? 2 : i % 2], hush = i === 15;
-        if (!hush) for (let s = 0; s < 16; s++) H(t + s / 4, n[p[s]] - (i >= 16 && i < 32 ? 0 : 0), s % 4 ? 0.10 : 0.15); else for (let s = 0; s < 8; s++) H(t + 2 + s / 4, [62, 66, 69, 72, 74, 78, 81, 84][s], 0.14 + s * 0.012);
-        H(t, c[0] + 12, 0.24, 0.7); H(t + 2, c[0] + 19 - (i % 2 ? 7 : 0), 0.15, 0.5); for (const m of c.slice(1)) k.pad(t, m, 0.038, 4, 1100); k.pad(t, c[0] + 12, 0.05, 4, 420);
-        if (i >= 16 && i < 32) for (let s = 0; s < 8; s++) if ((s * 3 + i) % 4 !== 1) k.bell(t + s / 2 + 0.25, c[1 + (s + i) % 3] + 24, 0.05, 0.4, 3.0, 0.7); }
-      k.tune(0, A, (t, m, d) => { H(t, m, 0.42, 0.55 + d * 0.15); H(t, low(m, at(t)), 0.17, 0.4); k.bell(t, m + 12, 0.035, 0.5, 3, 0.8); });
-      k.tune(64, V1, (t, m, d) => { k.lead(t, m, 0.115, d * 0.97, 1900); k.lead(t, low(m, at(t)), 0.05, d * 0.97, 1500); H(t, m, 0.26, 0.6); });
-      k.tune(128, Z, (t, m, d) => { H(t, m, 0.42, 0.55 + d * 0.15); H(t, m - 12, 0.2, 0.5); H(t, low(m, at(t)), 0.17, 0.4); });
-      k.echo(0.75, 0.34, 0.24, 3800).save('mus_lady', 0.150); }
-    { // two: everything that drives
-      const k = new Track(BPM, 4, 48); const crash = (t, v) => { const l = lp(); k.add(t, 2.2, x => { const n = nz(); return (n - l(n, 3400)) * Math.exp(-x * 2.4) * Math.min(1, x * 900) * v; }); };
-      for (let i = 0; i < 48; i++) { const c = C[i], t = k.bar(i), B = i >= 16 && i < 32, Zz = i >= 32, r = c[0] < 33 ? c[0] + 12 : c[0]; if (i % 8 === 0) crash(t, 0.34);
-        if (i === 15) { for (const [q, v] of [[0, 1], [.75, .8], [1.5, .9]]) { k.kick(t + q, v); k.snare(t + q, v * 0.6); for (const m of c) k.pluck(t + q, m + (m < 50 ? 12 : 0), 0.13, 0.16, 'saw', 3600); } for (let s = 0; s < 8; s++) k.snare(t + 2 + s / 4, 0.25 + s * 0.06); continue; }
-        for (const q of Zz ? [0, .5, .75, 1, 1.5, 2, 2.5, 2.75, 3, 3.5] : B ? [0, 1.5, 2, 3.25] : [0, 1, 1.5, 2, 3, 3.5]) k.kick(t + q, q % 1 ? 0.75 : 1); for (const q of B ? [1, 3] : [1, 3, ...(i % 2 ? [2.75] : [])]) { k.snare(t + q, q % 1 ? 0.3 : 0.75, 0.075); if (Zz) k.clap(t + q, 0.25); }
-        if (i % 8 === 7) for (let s = 0; s < 8; s++) k.snare(t + 2 + s / 4, 0.3 + s * 0.05); for (let s = 0; s < 16; s++) k.hat(t + s / 4, s % 4 === 2 ? 0.2 : s % 2 ? 0.06 : 0.1, s % 4 === 2 ? 0.045 : 0.014);
-        for (let s = 0; s < 16; s++) { if (B && s % 4 === 1) continue; k.bass(t + s / 4, r + [0, 0, 12, 0, 0, 12, 0, 7, 0, 0, 12, 0, 7, 12, 10, 12][s], 0.34, 0.2, 1500); }
-        for (const q of [0, .75, 1.5, 2.25, 3, 3.5]) for (const m of c.slice(1)) k.pluck(t + q, m + 12, 0.055, 0.09, 'saw', 4200); }
-      k.save('mus_lady2', 0.185); }
-    { // three: a choir, trumpets, timpani, and a violin that has stopped being polite
-      const k = new Track(BPM, 4, 48);
-      for (let i = 0; i < 48; i++) { const c = C[i], t = k.bar(i), B = i >= 16 && i < 32; for (const m of c.slice(1)) { k.choir(t, m + 12, 0.07, i === 15 ? 2 : 4); k.choir(t, m, 0.06, i === 15 ? 2 : 4); } for (const q of i % 2 ? [0, 1.5, 2, 3, 3.5] : [0, 1.5, 3]) k.taiko(t + q, q ? 0.42 : 0.7, 58);
-        for (const [q, d] of B ? [[0, 3.6]] : [[0, .4], [.75, .4], [1.5, 1.2], [3, .4], [3.5, .4]]) { k.brass(t + q, c[0] + (c[0] < 33 ? 24 : 12), 0.10, d); k.brass(t + q, c[1], 0.07, d); k.brass(t + q, c[2], 0.07, d); }
-        if (i % 4 === 3 && i !== 15) for (let s = 0; s < 8; s++) k.lead(t + 2 + s / 4, c[1 + s % 3] + 12 * (1 + Math.floor(s / 3)), 0.05, 0.22, 4200); }
-      const sing = (t, m, d) => { k.lead(t, m, 0.17, d * 0.96, 3600); k.lead(t + 0.015, m + 0.07, 0.08, d * 0.96, 2600); k.brass(t, m - 12, 0.15, d * 0.94); if (d >= 1) k.brass(t, low(m, at(t)) - 12, 0.08, d * 0.94); };
-      k.tune(0, A, sing); k.tune(128, Z, sing); k.tune(64, V1, (t, m, d) => { k.choir(t, m, 0.20, d * 0.96); k.lead(t, m + (d >= 2 ? 12 : 0), 0.08, d * 0.96, 3000); });
-      k.echo(0.5, 0.3, 0.2, 3000).save('mus_lady3', 0.165); }
-  },
 };
-const want = process.argv.slice(2); for (const n of want.length ? want : Object.keys(SONGS)) SONGS[n]();
-let e = 0; for (const f of fs.readdirSync(OUT)) if (/^(mus|fight)_.*wav$/.test(f)) { const s = fs.statSync(path.join(OUT, f)).size; e += s; console.log(f.padEnd(20), (s / 2 / SR).toFixed(1) + ' s'); } console.log((e / 1e6).toFixed(1) + ' MB of music');
+const { THEMES } = require('./themes.js'), want = process.argv.slice(2), theirs = want.filter(n => THEMES[n]), here = want.filter(n => SONGS[n] && n !== 'boss' && n !== 'title'), beside = (file, names) => require('child_process').spawn(process.execPath, [path.join(__dirname, file), ...names], { stdio: 'inherit' }).on('exit', c => { if (c) process.exitCode = 1; });      // on the other cores
+if (!want.length || theirs.length) beside('themes.js', theirs);
+if (!want.length || here.length) beside('combat.js', here); if (!want.length || want.includes('plains')) beside('plains.js', []);
+for (const n of want.length ? want.filter(n => SONGS[n]) : Object.keys(SONGS)) SONGS[n]();
+for (const f of fs.readdirSync(OUT)) if (/^mus_(?!boss_|lady).*wav$/.test(f)) console.log(f.padEnd(20), (fs.statSync(path.join(OUT, f)).size / 2 / SR).toFixed(1) + ' s');

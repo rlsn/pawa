@@ -558,7 +558,7 @@ func signal_at(p: Vector3, near: float) -> void:
 func _on_mark(f: int, a: Array) -> void:
 	if not playing: return
 	marks[f] = {"p": a[0], "k": a[1], "b": a[2], "t": MARK_LIFE}; var mine := f == Net.my_id; if mine: Awards.note("mark")
-	Fx.shell(a[0], 2.5, HERO_COLORS[(color if mine else Net.peers.get(f, {}).get("color", 0)) % HERO_COLORS.size()], 0.5); Sfx.play("horn" if a[1] == "help" and not mine else "ui", -10.0 if a[1] == "help" else -4.0, 1.4)
+	Fx.shell(a[0], 2.5, HERO_COLORS[(color if mine else Net.peers.get(f, {}).get("color", 0)) % HERO_COLORS.size()], 0.5); Sfx.play("ping" if a[1] == "help" and not mine else "ui", -5.0 if a[1] == "help" else -4.0, 1.0 if a[1] == "help" and not mine else 1.4)
 	if mine: return
 	var n := name_of(f); var s := ""
 	match a[1]:

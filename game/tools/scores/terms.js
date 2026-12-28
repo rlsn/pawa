@@ -1,0 +1,38 @@
+// TERMS OF SERVICE: "By Fighting You Agree". For organ, harpsichord, typewriter and a jury, G minor. The hook is the clause: two notes like a stamp, stamp, and then four very quick
+// ones, which are the small print. One voice stamps while the other reads the small print of the one before. The second theme is the oath, in long notes, for everybody to
+// repeat. When it gets quiet they are only turning the page. In the end the oath and the clause are read at the same time
+'use strict';
+const { compose } = require('../score.js');
+const T1 = "g2d'2 z2c'/b/a/g/|a2d2 z2b/a/g/a/|b2g'2 z2f'/e'/d'/c'/|d'2b2 z4|e'2c'2 z2d'/c'/b/c'/|d'2b2 z2c'/b/a/b/|c'2a2 z2b/a/g/a/|^f2d2 z4", C1 = 'Gm D7 Eb Bb Cm Gm D7 D7', T1B = "g2d'2 z2c'/b/a/g/|a2d2 z2b/a/g/a/|b2g'2 z2f'/e'/d'/c'/|d'2b2 z4|e'2c'2 z2d'/c'/b/c'/|d'2b2 z2c'/b/a/b/|c'2a2 ^f2a2|g4 z4", C1B = 'Gm D7 Eb Bb Cm Gm D7 Gm';
+const T2 = "d'8|e'4 d'4|c'8|d'4 c'4|b8|c'4 b4|a4 g4|^f6 z2", C2 = 'Gm Cm F Bb Eb Cm D7 D7', T2B = "d'8|e'4 d'4|c'8|d'4 f'4|g'8|e'4 d'4|c'4 ^f4|g6 z2", C2B = 'Gm Cm F Bb Eb Cm D7 Gm';
+/** Whoever has just stamped reads on, while the other one stamps: two bars apart, an octave below */
+const READS = "z4 G2D2|^F2A2 z4|z4 E2G2|z2f/e/d/c/ d2B2|z4 C2E2|G2B2 z4|z4 D2^F2|z2a/g/^f/e/ d4", READSB = "z4 G2D2|^F2A2 z4|z4 E2G2|z2f/e/d/c/ d2B2|z4 C2E2|G2B2 z4|D2^F2 A2d2|z2d/c/B/A/ G4";
+const type = s => s.drums({ y: 'x.xxx.x.x.xxx.x.' }), court = (s, big) => { type(s); s.drums(big ? { k: 'x.x...x.x.x...x.', s: '....X.......X..o', h: 'x.x.x.x.x.x.x.x.' } : { k: 'x...x...x...x...', r: '....x.......x...' }); }, roll = (s, i) => s.drums({ s: 'x..x..x.x.x.xxxx', g: 'X.......X...X...' }, { from: i, to: i + 1 });
+const jury = [{ p: 'crew' }, { p: 'crew', oct: -1 }], STAMP = { g: 'X...X...........' }, organ = { p: 'pipe', up: 3 }, SIGN = 'G2D2 z4|A2D2 z4|B2G2 z4|B2F2 z4|c2G2 z4|B2G2 z4|A2^F2 z4|D2D2 z4';
+
+compose('terms', { bpm: 154, key: 'Gm', floor: { bass: ['bass', 'low'], fig: 'r.r...r.r.r...5.', lo: 31, pad: 'strings', plo: 55, pv: 0.5 } }, [
+  { n: 'heading', ch: 'Gm Gm Cm Cm Eb Eb D7 D7', dyn: [0.78, 1], floor: { from: 2, pad: 4 }, play(s) { type(s); s.drums(STAMP); s.mel([organ, { p: 'harpsi', up: 4 }], "g2d2 z4|z8|c'2g2 z4|z8|e'2b2 z4|g'2e'2 z4|a'2^f'2 z4|c''2a'2 ^f'2d'2", { v: 1 }); s.mel([organ, 'low'], "G2D2 z4|z8|C2G,2 z4|z8|E2B,2 z4|G2E2 z4|A2^F2 z4|D2D2 D2D2", { v: 1, oct: -1 }); s.drums({ k: 'x...x...x...x...' }, { from: 2 }); s.mel({ p: 'harpsi', up: 3 }, "z4 z2c'/b/a/g/|z8|z4 z2f'/e'/d'/c'/|z8|z4 z2f'/e'/d'/b/|z8|z8|z8", { v: 0.95 }); roll(s, 7); s.rise(8, 6, 0.2); } },
+  // clause one. Clause two, see clause one
+  { n: 'first theme: the clause', ch: C1 + ' ' + C1B, dyn: [0.88, 0.95], play(s, a) {
+    court(s); s.drums(STAMP, { to: 8 }); s.mel([{ p: 'harpsi', up: 6 }, 'oboe'], T1, { v: 1 }); s.mel([{ p: 'harpsi', up: 6 }, 'violin', organ], T1B, { at: 8, v: 1 }); s.mel(['cello', { p: 'harpsi', up: 2 }], READS, { v: 0.85 }); s.mel(['cello', 'trombone', { p: 'harpsi', up: 2 }], READSB, { at: 8, v: 0.9 }); roll(s, 15);
+    a.mel(jury, SIGN, { v: 1 }); a.mel(jury, SIGN.replace('D2D2 z4', 'G2G2 z4'), { at: 8, v: 1, harm: true }); a.stab('gtr', 'X~~~X~~~........', { lo: 38, n: 1, len: 'on', v: 0.9 }); a.drums({ door: 'X...X...........' }); } },
+  // repeat after me
+  { n: 'second theme: the oath', ch: C2 + ' ' + C2B, dyn: [0.95, 1], play(s, a) {
+    court(s, true); s.mel([{ p: 'pipe', up: 5 }, 'strings', 'violin'], T2, { v: 1 }); s.mel([{ p: 'pipe', up: 4 }, 'strings', 'trumpet'], T2B, { at: 8, v: 1, harm: true, hv: 0.6 }); s.mel({ p: 'harpsi', up: 4 }, "z4 z2a/b/a/g/|z4 z2g/f/e/d/|z4 z2a/g/f/c/|z4 z2f/e/d/B/|z4 z2g/f/e/B/|z4 z2g/f/e/d/|z4 z2^f/e/d/c/|z4 d/^f/a/f/ d2", { oct: 1, v: 0.95, free: true }); s.mel({ p: 'harpsi', up: 4 }, "z4 z2a/b/a/g/|z4 z2g/f/e/d/|z4 z2a/g/f/c/|z4 z2f/e/d/B/|z4 z2g/f/e/B/|z4 z2g/f/e/d/|z4 z2^f/e/d/c/|z4 b/a/g/d/ g2", { at: 8, oct: 1, v: 0.95, free: true }); s.mel(['trombone', 'cello'], "G2D2 z4|C2G2 z4|F2C2 z4|B,2F2 z4|E2B,2 z4|C2G2 z4|D2A,2 z4|D2^F2 A2D2|G2D2 z4|C2G2 z4|F2C2 z4|B,2F2 z4|E2B,2 z4|C2G2 z4|D2A,2 z4|G2D2 G4", { v: 0.95 }); s.hit('crash', 0, 0.22); s.hit('crash', 8, 0.2); roll(s, 7);
+    a.mel(jury, T2, { oct: -1, v: 1 }); a.mel(jury, T2B, { at: 8, oct: -1, v: 1, harm: true }); a.stab('gtr', 'X.x...x.X.x...x.', { lo: 38, n: 1, v: 0.85 }); a.drums({ door: 'X.......X.......' }); } },
+  // they are turning the page
+  { n: 'variation 1: small print', ch: C1B, dyn: 0.74, floor: 0.85, play(s, a) {
+    s.mel([{ p: 'harpsi', up: 6 }], "g/b/d'/b/ d'2 z2c'/b/a/g/|a/^f/d/f/ d2 z2b/a/g/a/|b/e'/g'/e'/ g'2 z2f'/e'/d'/c'/|d'/b/f/b/ b2 z4|e'/c'/g/c'/ c'2 z2d'/c'/b/c'/|d'/b/g/b/ b2 z2c'/b/a/b/|c'/a/^f/a/ a2 f/a/d'/a/ c'2|b/g/d/g/ g2 z4", { v: 1 }); s.mel('oboe', "z8|z8|z8|z4 f4|g6 z2|g6 z2|^f8|g6 z2", { v: 0.75, legato: true }); type(s); s.drums({ k: 'x...x...x...x...' }); s.pad('ooh', { lo: 55, v: 0.55 });
+    a.mel(jury, 'G8|^F8|G8|F8|G8|G8|^F8|G8', { v: 0.75 }); a.low({ p: 'pipe', o: { sub: 1 } }, 'r-------r-------', { lo: 31, v: 0.85 }); a.drums({ door: 'X...X...........................' }); } },
+  // objection. Objection to the objection
+  { n: 'development: objections', ch: 'Gm Cm F Bb Eb Cm D7 D7', dyn: [0.84, 1], rises: true, play(s, a) {
+    s.mel(['trumpet', 'violin', organ], "g2d'2 z4|c'2g'2 z4|a2f'2 z4|b2f'2 z4|g'2e'2 b2g'2|g'2e'2 c'2g'2|a'2^f'2 a'2f'2|a'2a'2 a'2a'2", { v: 1 }); s.mel(['trombone', 'cello', { p: 'harpsi', up: 4 }], "z4 G2d2|z4 G2e2|z4 F2c2|z4 F2d2|z8|z8|z8|z8", { v: 1 }); type(s); s.drums({ k: 'x...x...x...x...', g: 'X...X...X...X...' }, { to: 4 }); s.build({ lo: 31 });
+    a.mel(jury, 'G2d2 G2d2|G2e2 G2e2|F2c2 F2c2|F2d2 F2d2|g8|g8|^f8|a8', { v: 1, harm: true }); a.stab('gtr', 'X.xxX.xxX.xxX.xx', { lo: 38, n: 1, v: 0.85 }); a.drums({ door: 'X...X...X...X...' }); } },
+  { n: 'variation 2: full organ', ch: C1 + ' ' + C1B, play(s, a) {
+    court(s, true); s.mel([{ p: 'pipe', up: 6 }, { p: 'pipe', oct: -1, up: 2 }, 'brass'], T1, { v: 1 }); s.mel([{ p: 'pipe', up: 6 }, { p: 'pipe', oct: -1, up: 2 }, 'trumpet'], T1B, { at: 8, v: 1, harm: true, hv: 0.5 }); s.mel(['trombone', 'cello'], READS, { v: 0.95 }); s.mel(['trombone', 'cello'], READSB, { at: 8, v: 0.95 }); s.stab('stacc', 'x...x.....x...x.', { lo: 60, n: 3, v: 0.8 }); s.drums(STAMP); s.pad('choir', { lo: 60, v: 0.65 }); s.hit('crash', 0, 0.24); s.hit('crash', 8, 0.22); roll(s, 7); roll(s, 15);
+    a.mel(jury, SIGN, { v: 1, harm: true }); a.mel(jury, SIGN.replace('D2D2 z4', 'G2G2 z4'), { at: 8, v: 1, harm: true }); a.stab('gtr', 'X~~~X~~~x.xxx.x.', { lo: 38, n: 1, len: 'on', v: 0.9 }); a.drums({ door: 'X...X...........', T: 'X...X.....x.x.x.' }); } },
+  // so help you
+  { n: 'second theme and clause at once', ch: C2 + ' ' + C2B, play(s, a) {
+    court(s, true); s.mel(['trumpet', 'strings', { p: 'pipe', up: 3 }], T2, { v: 1, harm: true, hv: 0.6 }); s.mel(['trumpet', 'strings', 'violin', { p: 'pipe', up: 3 }], T2B, { at: 8, v: 1, harm: true, hv: 0.6 }); s.mel(['trombone', 'cello', { p: 'harpsi', up: 4 }], "G2d2 z2c/B/A/G/|c2G2 z2B/c/d/c/|c2F2 z2G/A/B/A/|B2F2 z2E/D/C/B,/|E2B2 z2A/G/F/E/|G2c2 z2B/A/G/A/|A2D2 z2E/D/C/D/|^F2A2 d4|G2d2 z2c/B/A/G/|c2G2 z2B/c/d/c/|c2F2 z2G/A/B/A/|B2F2 z2E/D/C/B,/|E2B2 z2A/G/F/E/|G2c2 z2B/A/G/A/|A2D2 z2E/D/C/D/|G2D2 G,4", { v: 0.95, free: true }); s.drums(STAMP); s.pad(['choir'], { lo: 57, v: 0.75 }); s.drums({ d: 'x.x.x.x.x.x.x.x.' }); s.hit('crash', 0, 0.26); s.hit('crash', 8, 0.24); roll(s, 7); roll(s, 15);
+    a.mel(jury, T2, { oct: -1, v: 1, harm: true }); a.mel(jury, T2B, { at: 8, oct: -1, v: 1, harm: true }); a.stab('gtr', 'X.x.X.x.X.xxX.x.', { lo: 38, n: 1, v: 0.9 }); a.drums({ door: 'X...X...X.......', T: 'X..x..X.X..x..X.' }); } },
+], { room: { time: 2 } });

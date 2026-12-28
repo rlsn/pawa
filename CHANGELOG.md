@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.14.0
+
+**Every boss wrote its own music**
+- All fourteen bosses besides LADY CLAUDE have a theme of their own, about two minutes long and fast from beginning to end. Each has a theme you can hum, a second one, and variations on them, with somebody else in the lead every time. The Headhunter dances a tango, Meltdown hammers a piano, Hermit Cruise has steel pans and a pool bar, Burn Rate gallops through its volcano, and Terms of Service is a fugue. The Algorithm recommends you tunes, and if you have met the others you will know whose they were.
+- A theme opens while the boss arrives. When the boss gets angry, somebody new joins in, and it is somebody else for every boss: a crew that sings, a mad violin, a voice from the machine, a big band.
+- LADY CLAUDE keeps her piece, half as long again and with a garden in it. It is recorded anew in stereo, with a proper introduction that ends when her entrance does.
+- Mellow Springs has new music: piano, acoustic guitar and a long, unhurried saxophone, with a drummer when there is a fight. Its old tune now plays on the title screen.
+- Every region has its own band for fights: steel pans on the island, drums behind the garden wall, a work song in the mine.
+- In the browser, a theme loads when you come near the boss who wrote it.
+- The parts of a piece now start exactly together. In the browser they could be a little apart.
+
+**New sounds**
+- The blaring horn is gone. Every boss has a call of its own instead, two or three notes in the key of its theme, and a roar of its own.
+- Every sound has been made again: clearer hits, deeper explosions, softer warnings, and less that is sharp or buzzes.
+- What you hear all the time, such as shots, hits and steps, now varies from one time to the next.
+- A friend who asks for help rings a small bell.
+
 ## 0.13.2
 
 **The map has its colours back**

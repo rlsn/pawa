@@ -20,7 +20,7 @@ Open-world co-op action shooter for the browser. Everybody woke up with powers. 
 node server/server.js      # http://localhost:8090  (game and co-op rooms, no npm install)
 ```
 
-The music is composed by a script rather than kept in the repository. `build.sh` runs it when needed; to work in the Godot editor, run `node game/tools/make_music.js` once first.
+The music is composed by scripts rather than kept in the repository. `build.sh` runs it when needed; to work in the Godot editor, run `node game/tools/make_music.js` once first.
 
 `gd.sh` runs `$GODOT`, else the path written in an untracked `.godot-path` file, else `godot` from your PATH. Every [release](../../releases) also has the finished browser build as a zip.
 
@@ -200,7 +200,9 @@ To try a boss: `./gd.sh -- --play=arena` lists all of them, at every level that 
 
 The engine compiles about 150 shaders before the title, one after another, which took most of a first visit. So `build.sh` ends with `tools/shaders.js`: it plays the finished build in a Chrome or Edge without a window (set `CHROME` if it is not found) and writes the shaders down in `shaders.json`. The page compiles them side by side while the game downloads and hands them to the engine, see `warm()` in `game/web/shell.html`. In the browser console, `pawaWarm` says how many were used and how many the engine had to compile on its own. A build without the list still works, only slower. Firefox cannot compile side by side and loads as before.
 
-After editing the map baker: `./gd.sh --headless -s tools/bake_world.gd`. After editing sounds or music: `node game/tools/make_audio.js`, `node game/tools/make_music.js`. The first region's tune ships with the game; `build.sh` puts the others in `music.pck`, which the page fetches in the background.
+After editing the map baker: `./gd.sh --headless -s tools/bake_world.gd`. After editing sounds or music: `node game/tools/make_audio.js`, `node game/tools/make_music.js`. The tune of the title screen ships with the game; `build.sh` puts those of the regions in `music.pck`, which the page fetches in the background. The themes of the bosses are separate files, each fetched when a player comes near that boss.
+
+Each boss's theme is a score in `game/tools/scores`, a list of sections over one key and one tempo (`score.js`, which insists on it: more than 150 beats a minute, four to the bar, sections of eight bars, and a bass figure that goes on through all of them), written in a short notation that `band.js` explains and plays on the instruments in `dsp.js`. What each region plays during a fight is in `combat.js`. `node game/tools/scores/hoa.js` composes one theme, `node game/tools/combat.js snow` one of the others. With `CHECK=1` in front, a theme also says how far the tune is above the band, which long notes are outside the chord, and where two held notes rub against each other.
 
 ## Contributing
 

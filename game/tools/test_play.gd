@@ -447,14 +447,14 @@ func _molds() -> void:
 
 func _alarms() -> void:
 	calm(); await wait(2.2); var at := World.I.cam_pos; var right: Vector3 = P.cam.global_basis.x
-	Sfx.at("horn", at + right * 12.0, 4.0); var v: Sfx.Voice
-	for q in Sfx.alarm: if q.name == "horn" and q.power(Time.get_ticks_msec()) > 0.0: v = q
+	Sfx.at("signal", at + right * 12.0, 4.0); var v: Sfx.Voice
+	for q in Sfx.alarm: if q.name == "signal" and q.power(Time.get_ticks_msec()) > 0.0: v = q
 	var ear := AudioServer.get_bus_index("Alert"); var L := -99.0; var R := -99.0; var top := -99.0
 	for i in 40:
 		for n in ["shoot", "boom", "hit", "break", "zap", "die"]: Sfx.at(n, at + Fx.rv() * 5.0, 2.0); Sfx.play(n, 0.0)
 		await get_tree().process_frame
 		L = maxf(L, AudioServer.get_bus_peak_volume_left_db(ear, 0)); R = maxf(R, AudioServer.get_bus_peak_volume_right_db(ear, 0)); top = maxf(top, maxf(AudioServer.get_bus_peak_volume_left_db(0, 0), AudioServer.get_bus_peak_volume_right_db(0, 0)))
-	check("V3 the horn plays on through a barrage", v != null and v.node.playing and v.name == "horn" and v.node.stream == Sfx.lib.horn)
+	check("V3 the signal plays on through a barrage", v != null and v.node.playing and v.name == "signal" and v.node.stream == Sfx.lib.signal)
 	check("V3 it comes from the right (left %.1f dB, right %.1f)" % [L, R], R > L + 3.0)
 	check("V8 the whole mix stays below clipping (%.1f dB)" % top, top <= 0.0 and top > -40.0)
 	check("V3 the fight steps back for it (%.1f dB)" % AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Sfx")), Sfx.duck > 0.9)
