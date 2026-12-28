@@ -2,12 +2,39 @@
 
 ## 0.17.0
 
+**A hundred and twenty new modules**
+- By far the biggest batch there has ever been. Almost three out of four are common or uncommon, so you meet them from the first minutes on: there are almost three times as many common shots as before, and twice as many common modifiers.
+- **Shots that do more than hurt.** Cease and Desist forbids a monster to attack, Out of Office puts it to sleep, Levitating Expense lifts it off the ground, Sticky Note glues it to the spot, Downsized shrinks it, Stay in Your Lane makes it bleed with every step, and Paperclip Chain ties two together. A Traffic Cone lands on somebody's head. Bosses shrug off most of it, or part of it.
+- **Company.** A Tiny Intern throws fire, Frog Season multiplies, Bare Bones raises a skeleton that recruits whatever falls beside it, and Army of Me is four of you.
+- **Something to do with your hands.** Firm Handshake shakes forty times in a second, Cut First, Explain Later hurts a second afterwards, Networking Event pulls you along on a rope, and you can ride a Shopping Trolley downhill.
+- **Big moments, with charges.** A Grand Piano, the 8:14 Commuter Train, a Dragon on Retainer, a Final Notice, the Moon. And Once, which is one punch.
+- **Three-Course Spell** remembers the last three of fire, ice and shock you cast. There are ten spells to find.
+- **Modifiers that watch how you play.** Grudge likes the same victim, Commuter Miles likes distance, First Impressions Count likes them healthy, This Isn't My Final Form grows until something hits you, Friendship Is Damage counts your teammates, and Wild Card is another one every time. Strong Personal Opinion and Compound Interest grow with everything they finish off, for the whole run.
+- **Places.** Two doors your shots travel through, a wall, a dome where time stands still for everybody but you and your friends, and one in which every hit is a critical one.
+- New ways to cast: in a pair, in a row one after the other, side by side or in a ring. And new conditions: after a dramatic pause, only near a boss, or after ten hits.
+
+**Damage goes by rarity**
+- What a shot does every second, all by itself, now fits how rare it is, for the new ones and the old ones. A rarer shot hits harder than a more common one, fists get a third more because they have to come close, and what runs out may do about twice as much.
+- For that, Lightning, Laser Pointer, Business Card and Tactical Nuke are stronger than they were. The sparks of Fireworks hurt a little less.
+
+**Every region has its favourites**
+- About one module in three you find in a region, whether from monsters, camps, shops or machines, is one the place is fond of: toasters at The Crunch, frogs in The Whisperwood, bananas on Costa Nada. How rare it is does not change. Point at a region on the map to see what is often found there.
+
 **Potentials with room**
 - There are no common potentials any more. Whatever you find or buy is uncommon at least, and the two you wake up with are the only common ones. The rarer ones turn up as often as before.
 - Potentials have more slots, and far more the rarer they are: 6 to 10 for an uncommon one, 9 to 15 for a rare one, 12 to 20 for an epic one and 15 to 25 for a legendary one.
 - Then the type has its say. Vast ones hold half as many again, up to 38. Patient, Deep, Balanced and Crowded ones hold a little more, Gifted, Rapid and Restless ones a little less, and with a Chaotic one anything can happen. A potential that shuffles has two more, as before.
 - What you already have in a saved world stays as it is.
 - Long rows are shown on two lines, so that the modules stay big enough to grab.
+
+**More that runs out, from the start**
+- There are twelve new modules with charges. Nine of them are common or uncommon, so you find them early. They are far stronger than anything else you have by then, for as long as they last, and beating a boss fills them up again.
+- Five of those do something by themselves. Spirit Animal is a hex that turns a monster into an animal of the same size for 3 seconds, Follow-Up is a guided missile, Short Fuse a bundle of TNT, Blunt Feedback a cannonball, and Quick Fix a small healing circle.
+- The other four change what you cast, and are the first modifiers with charges: Crunch Time adds 150% damage, Sure Thing 100% critical chance, Grand Opening a big blast on impact, and Rainy Day Fund 120 mana.
+- Three rare ones are clouds, like Personal Raincloud: Cold Front is a blizzard, Heat Dome rains embers and Smog Alert rains acid. Each hits everything below it for 8 seconds.
+- Gone Viral has 5 charges now, Personal Raincloud 15 and Beehive 30.
+- A new perk, All You Can Eat: modules with charges never run out, and what you have used up is back at once.
+- A cast that brings no shot takes no charges, just as it costs no mana. Modifiers with charges cannot be built into other modules, for in there they would never run out.
 
 **Bosses last longer**
 - A boss is meant to take about two minutes now, from the first one to THE ALGORITHM, and a little more with every level. The early ones were over in half a minute, so they have about three times the health they had. From level 5 to 7 it is about twice as much, then less, and THE ALGORITHM has hardly changed.

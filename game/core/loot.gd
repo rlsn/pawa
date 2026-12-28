@@ -28,9 +28,31 @@ static func grade(rng: RandomNumberGenerator, k: String, level: float, luck := 0
 	## Good Stock looks twice and takes the rarer one. The Loyalty Card comes last, on top of what is certain anyway, and nothing is rarer than legendary.
 	var w := odds(k, level); var r := Mods.pick_weighted(rng, w); if Floors.pays("rare"): r = maxi(r, Mods.pick_weighted(rng, w))
 	r = maxi(r, least); return mini(r + 1, 4) if luck > 0.0 and rng.randf() < luck * LUCK else r
-static func module(rng: RandomNumberGenerator, k: String, level: float, luck := 0.0, type := -1, least := 0) -> String:
+const FOND := 0.35             # how often a module is one that its region is fond of. How rare it is has been rolled before that, so no region is richer than another
+const FAVOURITES := [          # by Geo.B. Every region has something common, uncommon and rare, the first ones are what the map shows
+	["potato", "duck", "dodge", "trolley", "bees", "cat", "ball", "quick", "breakfast", "p_comfy", "broom", "nest", "sedan"],
+	["frogs", "imp", "webs", "stag", "home", "saw", "float", "sidekick", "bees", "nest", "wish", "passon", "credit"],
+	["frost", "snowball", "long", "cryo", "critice", "snowcloud", "m_ice", "later", "attention", "p_layer", "overpaid", "nobody"],
+	["traffic", "miles", "hubcap", "rush", "fire", "mach", "fast", "molotov", "t_fire", "brim", "firecloud", "sedan"],
+	["potion", "strip", "oil", "acid", "venom", "toxcloud", "m_tox", "t_oil", "t_tox", "crittox", "passon", "short"],
+	["banana", "water", "coffee", "grapple", "magnet", "cloud", "duck", "m_wet", "critwet", "p_fins", "inhale", "dance"],
+	["card", "cease", "tips", "invoice", "shake40", "train", "mum", "clip", "ooo", "filler", "micro", "vending", "gossip", "army", "takeover", "orbital"],
+	["quills", "slowburn", "exit", "bleed", "vamp", "crew", "buck", "confetti", "hook", "steal", "nado", "recall", "hole"],
+	["palm", "levit", "shuriken", "slash", "cutfirst", "bubble", "focus", "zerog", "desk", "veil", "if_calm", "heal", "paid"],
+	["toaster", "hotpotato", "crunch", "brim", "critburn", "firecloud", "coffee", "m_fire", "tnt", "fire", "follow", "m_boom", "meteor", "dragon"],
+	["stare", "chaos", "forkspear", "lag", "wildcard", "phase", "later", "glitter", "laser", "echoes", "tele", "dup2", "hole", "nobody"],
+	["lift", "pigeon", "blower", "if_air", "plan", "zap", "float", "zerog", "m_zap", "p_jump", "wish", "call", "orbital"],
+	["nade", "row3", "jab", "mine", "domino", "stasis", "later", "tnt", "heavy", "p_hard", "p_glow", "hammer", "piano"],
+	["water", "kb", "webs", "grapple", "bowl", "well", "frost", "m_wet", "hook", "p_fins", "shark", "inhale", "takeover", "moon"],
+]
+static func module(rng: RandomNumberGenerator, k: String, level: float, luck := 0.0, type := -1, least := 0, b := -1) -> String:
+	## b: the region it is from, -1 if it is from nowhere in particular.
 	if Mods.db.is_empty(): Mods._build()
+	var fond := b >= 0 and rng.randf() < FOND
 	for r in range(grade(rng, k, level, luck, least), -1, -1):
+		if fond:
+			var own: Array = FAVOURITES[b].filter(func(id): return Mods.db[id].rar == r and (type < 0 or Mods.db[id].type == type))
+			if not own.is_empty(): return "m:" + own[rng.randi() % own.size()]
 		var l: Array = Mods.by_rarity[r].filter(func(id): return type < 0 or Mods.db[id].type == type); if not l.is_empty(): return "m:" + l[rng.randi() % l.size()]
 	return "m:spark"
 static func core(rng: RandomNumberGenerator, level: float, luck := 0.0, least := 0) -> Dictionary: return Game.pack_pot(Floors.mature(rng, Mods.roll_type(rng, rng.randi() % Mods.POT_KINDS.size(), grade(rng, "core", level, luck, maxi(least, 1)))))
@@ -67,7 +89,7 @@ static func chance(def: Dictionary, elite: int, dry: float, s := 1.0) -> float:
 	if drought >= 60.0: return 1.0
 	return clampf((0.006 + 0.0035 * drought) * SHARE * sqrt(worth(def)) * s, 0.0, 1.0)
 
-static func enemy(rng: RandomNumberGenerator, def: Dictionary, level: float, elite: int, deck: Array, dry: float, s := 1.0) -> Dictionary:
+static func enemy(rng: RandomNumberGenerator, def: Dictionary, level: float, elite: int, deck: Array, dry: float, s := 1.0, b := -1) -> Dictionary:
 	## The coins are not whole yet, because the weather and the place still change them. See whole. An elite mostly pays coins, more with every tier.
 	var out := {"items": [], "gold": 0.0, "module": false, "dry": dry}; var lv := maxf(Floors.far(level), 0.0); var up: Dictionary = EnemyDB.TIER[EnemyDB.rank(elite)]
 	out.gold = maxf(def.get("gold", 8) * COIN * (1.0 + 0.18 * lv) * up.gold * rng.randf_range(0.75, 1.25), LEAST)
@@ -78,29 +100,29 @@ static func enemy(rng: RandomNumberGenerator, def: Dictionary, level: float, eli
 		for m in deck:
 			var mod := Mods.get_mod(m)
 			if mod.has("rar") and not mod.get("hidden", false) and not m in own: own.append(m)
-		for i in n: out.items.append(_module(rng, own, lv + (2.0 if elite >= 0 else 0.0)))
+		for i in n: out.items.append(_module(rng, own, lv + (2.0 if elite >= 0 else 0.0), b))
 	else: out.dry += worth(def)
 	if rng.randf() < (up.core if elite >= 0 else 0.011 * SHARE) * s: out.items.append(core(rng, lv + (2.0 if elite >= 0 else 0.0)))
 	if rng.randf() < (0.14 if elite >= 0 else 0.05) * s: out.items.append(drink(rng))
 	return out
 
-static func _module(rng: RandomNumberGenerator, own: Array, level: float) -> String:
+static func _module(rng: RandomNumberGenerator, own: Array, level: float, b := -1) -> String:
 	if not own.is_empty() and rng.randf() < 0.65:
 		var id: String = own[Mods.pick_weighted(rng, own.map(func(m): return OWN_WEIGHT[Mods.get_mod(m).rar]))]
 		if rng.randf() < OWN_KEEP[Mods.get_mod(id).rar]: own.erase(id); return "m:" + id
-	return module(rng, "goods", level)
+	return module(rng, "goods", level, 0.0, -1, 0, b)
 
-static func gacha(rng: RandomNumberGenerator, level: float, luck: float) -> Dictionary: return {"gold": 0, "items": [module(rng, "gacha", level, luck)]}      # one capsule, one module
+static func gacha(rng: RandomNumberGenerator, level: float, luck: float, b := -1) -> Dictionary: return {"gold": 0, "items": [module(rng, "gacha", level, luck, -1, 0, b)]}      # one capsule, one module
 
 static func gacha_cost(level: int) -> int: return 50 + 12 * level
 
 static var sig_chance := 0.05      # how often a boss lets go of its signature
 static func bounty(level: int) -> int: return roundi((70 + 30 * level) * SHARE * (1.0 + 0.02 * Asc.now()))
-static func boss(rng: RandomNumberGenerator, type: String, level: int, sig := true) -> Dictionary:
+static func boss(rng: RandomNumberGenerator, type: String, level: int, sig := true, b := -1) -> Dictionary:
 	## With or without its signature, which each fighter can win once per world. Two modules
 	## and a potential each have their own chance, so now and then there are only coins.
 	var up := SPOILS * rise(level); var out := {"gold": bounty(level), "items": ["m:" + BossDB.B[type].sig] if sig else []}
-	for i in 2: if rng.randf() < up: out.items.append(module(rng, "goods", level + 4.0))
+	for i in 2: if rng.randf() < up: out.items.append(module(rng, "goods", level + 4.0, 0.0, -1, 0, b))
 	if rng.randf() < up: out.items.append(core(rng, level + 4.0))
 	return out
 
@@ -112,14 +134,14 @@ static func lady(rng: RandomNumberGenerator, level: int) -> Dictionary:
 	return out
 
 const CAMP := [1.0, 1.0, 1.6, 2.4, 3.5]      # coins of a camp, by its tier
-static func camp(rng: RandomNumberGenerator, level: float, hot: bool, bosses: int, tier := 1) -> Dictionary:
+static func camp(rng: RandomNumberGenerator, level: float, hot: bool, bosses: int, tier := 1, b := -1) -> Dictionary:
 	## What the last monster of a camp leaves behind. hot: a boss fell near it. tier: how hard it was.
 	var up := rise(level); var out := {"gold": whole(rng, (10 * CAMP[tier] * (1.5 if hot else 1.0) + 5 * bosses) * up * Floors.more(Floors.n) * SHARE), "items": []}
 	if hot:
-		if rng.randf() < 0.15 * up: out.items.append(module(rng, "goods", level + 2.0))
+		if rng.randf() < 0.15 * up: out.items.append(module(rng, "goods", level + 2.0, 0.0, -1, 0, b))
 		if rng.randf() < 0.15 * up: out.items.append(core(rng, level + 1.0))
 	else:
-		if tier > 2 and rng.randf() < 0.05 * (tier - 2) * up: out.items.append(module(rng, "goods", level + 1.0))
+		if tier > 2 and rng.randf() < 0.05 * (tier - 2) * up: out.items.append(module(rng, "goods", level + 1.0, 0.0, -1, 0, b))
 		if rng.randf() < 0.25 * up: out.items.append(drink(rng))
 	return out
 
@@ -134,17 +156,17 @@ static func wave(rng: RandomNumberGenerator, level: float, players: int) -> Dict
 	for i in players: out.items.append(module(rng, "goods", level + 2.0))
 	return out
 
-static func arcade(rng: RandomNumberGenerator, level: float, tier := 1) -> Dictionary:
+static func arcade(rng: RandomNumberGenerator, level: float, tier := 1, b := -1) -> Dictionary:
 	## The prize for its wave. The machine works again after a while, so this must not be worth waiting for.
-	var out := {"gold": int(20 * [1.0, 1.0, 1.5, 2.2][tier] * rise(level) * Floors.more(Floors.n)), "items": [module(rng, "goods", level)]}
+	var out := {"gold": int(20 * [1.0, 1.0, 1.5, 2.2][tier] * rise(level) * Floors.more(Floors.n)), "items": [module(rng, "goods", level, 0.0, -1, 0, b)]}
 	if rng.randf() < 0.05: out.items.append(core(rng, level))
 	return out
 
-static func shelf(rng: RandomNumberGenerator, level: int, luck: float) -> Array:
+static func shelf(rng: RandomNumberGenerator, level: int, luck: float, b := -1) -> Array:
 	## Ten things for sale: one to three potentials, a heart three times out of four, and the rest are modules. Rare ones are luck here as everywhere,
 	## only the first module is never common away from home, and rare at least far out. Drinks have a machine of their own, see Pois._drinks.
 	var its := []; var cores := 1 + rng.randi() % SHELF_CORES; var hearts := int(rng.randf() < 0.75)
-	for k in SHELF - cores - hearts: its.append(module(rng, "goods", level, luck, [-1, Mods.T.PROJ, Mods.T.MOD, Mods.T.MULTI][k] if k < 4 else -1, int(level >= 1) + int(level >= 6) if k == 0 else 0))
+	for k in SHELF - cores - hearts: its.append(module(rng, "goods", level, luck, [-1, Mods.T.PROJ, Mods.T.MOD, Mods.T.MULTI][k] if k < 4 else -1, int(level >= 1) + int(level >= 6) if k == 0 else 0, b))
 	for k in cores: its.append(core(rng, level, luck))
 	if hearts: its.append(heart(rng, level, luck))
 	return its

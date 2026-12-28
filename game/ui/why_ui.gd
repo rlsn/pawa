@@ -147,7 +147,7 @@ static func _sheet(c: CanvasItem, x: float, w: float, pw: Power, ch: Array, hot:
 			at.append([Rect2(x - 6, y, w + 12, rh), k]); if k == hot and k >= 0: Kit.box(c, Rect2(x - 6, y, w + 12, rh), Color(1, 1, 1, 0.13), Color(0, 0, 0, 0), 0, 7)
 			if cast.has(k): var up: bool = cast.get(ids[ids.find(k) - 1], -1) == cast[k]; var lo: bool = ids[-1] != k and cast.get(ids[ids.find(k) + 1], -1) == cast[k]; c.draw_rect(Rect2(x - 3, y + (0.0 if up else 3.0), 3, rh - (0.0 if up else 3.0) - (0.0 if lo else 3.0)), Color("8a80b8"))      # one line for each cast
 			if k < 0: c.draw_texture_rect(Icons.tex(Icons.pot(pw.pot)), Rect2(tx, y + 2, sz, sz), false)
-			else: Kit.tile(c, Rect2(tx, y + 2, sz, sz), pw.slots[k], 0.0, dim)
+			else: Kit.tile(c, Rect2(tx, y + 2, sz, sz), pw.slots[k], 0.0, dim, Game.endless())
 			Kit.text(c, Vector2(tx + sz + 8, my), Loc.t("Potential") if k < 0 else Loc.t(Mods.get_mod(pw.slots[k]).name), 15, Color(1, 1, 1, dim), "bold", 0, cols[0] - tx - sz - 16)
 			if bad: Kit.text(c, Vector2(cols[0], my), Loc.f("{0} lost: needs {1} mana", [amount(q.dmg + q.adds), Kit.num(roundf(d.why[0][1]))]) if kind == "mana" and q.dmg + q.adds > 0.05 else say(pw, d.why[0]).get_slice("\n", 0), 13, Kit.RED.lightened(0.2), "bold", 0, (cols[1] - 46.0 if kind == "mana" else x + w) - cols[0])
 			elif q.dmg > 0.05: var bw := maxf((cols[1] - cols[0] - 110.0) * q.dmg / top, 3.0); Kit.box(c, Rect2(cols[0], my - 11, bw, 13), Color(Kit.SUN, 0.9), Color(0, 0, 0, 0), 0, 4); Kit.text(c, Vector2(cols[0] + bw + 7, my), amount(q.dmg), 16, Color.WHITE, "num")

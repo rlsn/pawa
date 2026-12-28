@@ -536,7 +536,7 @@ func _shoot(o: Vector3, row: Array, times: int, crit := -9.0, dm := 1.0) -> floa
 		var from := o + Vector3(0, 1.4, -0.55); var c := Player.ctx([0, [], from, Vector3.FORWARD, i, dm, 1.0, 1.0, 0.0, crit], true, P); Combat.I.cast(c, tree(row), from, (Enemies.I.units[0].center() - from).normalized())
 		for w in 420:
 			P.velocity = Vector3.ZERO; P.global_position = o + Vector3(0, 0.1, 0); P.hurt_t = 0.0; await get_tree().physics_frame      # no healing by itself
-			if w > 12 and Combat.I.projs.is_empty() and Combat.I.zones.is_empty() and Combat.I.teles.is_empty(): break
+			if w > 12 and Combat.I.projs.is_empty() and Combat.I.zones.is_empty() and Combat.I.teles.is_empty() and not Gags.I.busy(): break
 		for e in Enemies.I.units: e.frz = 0.0; e.chill = 0.0; e.wet = 0.0; e.frozen = false
 		Combat.I.clear()
 	Net.on("ehit", Enemies.I._on_hit); healed = P.hp - 1000.0; return got[0] / times
@@ -648,9 +648,35 @@ func s_charges() -> void:
 	# a boss fills everything up
 	said.clear(); var boss: Enemy = Enemies.I.spawn("boss:hoa", World.I.stand(Geo.arena("hoa")), 0.0); await wait(0.2); boss.take(1e9, 0, Vector3.ZERO, Net.my_id); await wait(0.2)
 	check("S6 a boss that falls brings all of them back", Game.powers[0].slots[0] == "heal" and Game.inv.get("nuke", 0) == 2 and not Game.inv.has("nuke#2")); await wait(1.8); check("S6 and you are told", Loc.t("Your modules have all their charges again") in said)
+	# All You Can Eat
+	equip(0, ["heal#0", "crunch#1", "spark"], fast); Game.inv = {"nuke#2": 1, "nuke": 1}; check("S7 without the perk they run out", Game.powers[0].spends and not Game.endless()); Game.add_perk("buffet")
+	check("S7 the perk fills up what you wear and carry", Game.powers[0].slots.slice(0, 3) == ["heal", "crunch", "spark"] and Game.inv == {"nuke": 2}); P.bot = {"fire0": true}; await wait(1.5); P.bot = {"x": 1}
+	check("S7 and nothing is used up after that", Game.powers[0].slots.slice(0, 3) == ["heal", "crunch", "spark"] and not Combat.I.zones.is_empty()); await snap(); Game.add_mod("nuke#1"); check("S7 what a friend has half used up is full in your hands", Game.inv == {"nuke": 3})
+	Game.ui.open_build(); await wait(0.4); await snap(); Game.ui.close_all(); Game.perks.erase("buffet"); Game.touch(); check("S7 it takes the perk", Game.powers[0].spends); Combat.I.clear()
+	# the early ones, with real shots
+	for id in ["missile", "tnt", "cannon"]:
+		Enemies.I.clear(); Combat.I.clear(); go(o.x, o.z); P.yaw = 0.0; P.pitch = 0.0; await wait(0.2); var side := 7.0 if id == "missile" else 0.0; var m: Enemy = Enemies.I.spawn("dummy", Vector3(o.x + side, World.I.height(o.x + side, o.z - 12.0, P.global_position.y), o.z - 12.0), 0.0, -1, [""]); await wait(0.1); var hp := m.hp
+		mine([id], P.center(), Vector3.FORWARD); await wait(0.15); await snap(); check("S8 %s hits (%s)" % [id, "%d m to the side" % side if side > 0.0 else "straight ahead"], await _until(func(): return not is_instance_valid(m) or m.hp < hp - 30.0, 4.0))
+	Enemies.I.clear(); Combat.I.clear()
+	# three clouds: everybody below at once, and nobody beside it
+	Enemies.I.paused = true; var put := func(t: String, x: float, z: float) -> Enemy: var e: Enemy = Enemies.I.spawn(t, Vector3(o.x + x, World.I.height(o.x + x, o.z + z, P.global_position.y), o.z + z), 0.0, -1, [""]); e.maxhp = 90000.0; e.hp = 90000.0; return e
+	for q in [["snowcloud", Mods.ICE], ["firecloud", Mods.FIRE], ["toxcloud", Mods.TOX]]:
+		Enemies.I.clear(); Combat.I.clear(); await wait(0.2); var in_a: Enemy = put.call("dummy", -3.0, -14.0); var in_b: Enemy = put.call("dummy", 3.0, -14.0); var away: Enemy = put.call("dummy", 14.0, -14.0); var said_hit := {}; await wait(0.1)
+		var spy := func(f: int, a: Array) -> void: for h in a[0]: said_hit[h[0]] = said_hit.get(h[0], 0) + 1; said_hit["el"] = said_hit.get("el", 0) | int(h[2]); Enemies.I._on_hit(f, a)
+		Net.on("ehit", spy); mine([q[0]], in_a.global_position + Vector3(3, 1, 0), Vector3.FORWARD); await wait(3.0); await snap(); var st: int = in_a.st; await wait(3.5); var up := Combat.I.projs.size(); await wait(2.0); Net.on("ehit", Enemies.I._on_hit)
+		check("S8 %s hits both below twice a second and nobody beside it (%d, %d, %d)" % [q[0], said_hit.get(in_a.eid, 0), said_hit.get(in_b.eid, 0), said_hit.get(away.eid, 0)], absi(said_hit.get(in_a.eid, 0) - 16) <= 1 and said_hit.get(in_a.eid, 0) == said_hit.get(in_b.eid, 0) and not said_hit.has(away.eid))
+		check("S8 with its element, for eight seconds", said_hit.el == q[1] and (st & q[1] != 0 or in_a.frozen) and up == 1 and Combat.I.projs.is_empty())
+	# a hex
+	Enemies.I.clear(); Combat.I.clear(); Enemies.I.paused = false; await wait(0.2); var th: Enemy = put.call("thug", 0.0, -9.0); var gl: Enemy = put.call("drone", 6.0, -9.0); var was := [th.rig, gl.rig]; var size := [th.rig.bulk(), gl.rig.bulk()]; await wait(0.1)
+	th.wind = 0.5; th.hex(); gl.hex(); await wait(0.3); check("S9 a hex makes animals of them", th.hexed and gl.hexed and th.rig == th.beast and gl.rig == gl.beast and not was[0].visible and th.wind == 0.0)
+	check("S9 as big as they were (%.2f and %.2f, %.2f and %.2f)" % [size[0], th.rig.bulk(), size[1], gl.rig.bulk()], absf(th.rig.bulk() / size[0] - 1.0) < 0.1 and absf(gl.rig.bulk() / size[1] - 1.0) < 0.1); await snap()
+	var shot := [0]; var count := func(_f: int, a: Array) -> void: shot[0] += int(a[0] in [th.eid, gl.eid]); Enemies.I._on_cast(_f, a)
+	Net.on("ecast", count); await wait(2.2); check("S9 an animal does not attack", shot[0] == 0 and th.hexed); await wait(1.0); check("S9 and after three seconds they are themselves again", not th.hexed and th.rig == was[0] and was[0].visible and th.beast == null); Net.on("ecast", Enemies.I._on_cast)
+	th.frz = 2.0; await wait(0.1); mine(["hex"], th.center() + Vector3(0, 0, 4), Vector3.FORWARD); check("S9 the shot does it, too", await _until(func(): return th.hexed, 2.0)); th.take(1e9, 0, Vector3.ZERO, Net.my_id); await wait(0.3); check("S9 whoever falls as an animal falls", not is_instance_valid(th) or th.dead)
+	var bo: Enemy = Enemies.I.spawn("boss:hoa", World.I.stand(Geo.arena("hoa")), 0.0); await wait(0.2); bo.hex(); await wait(0.2); check("S9 a boss stays a boss", not bo.hexed); Enemies.I.clear(); Combat.I.clear(); Game.boss = null; Enemies.I.paused = true
 	# the practice room
 	Game.powers[0].slots[0] = "heal#0"; get_parent().to_title(); await wait(0.3); Game.enter_practice(); get_parent().start("practice", ""); await wait(0.4); P = Game.player; Game.ui.close_all(); equip(0, ["heal"], fast); P.bot = {"fire0": true}; await wait(0.5); P.bot = {"x": 1}
-	check("S7 nothing is used up in the practice room", Game.powers[0].slots[0] == "heal" and not Combat.I.zones.is_empty()); get_parent().to_title(); await wait(0.3)
+	check("S10 nothing is used up in the practice room", Game.powers[0].slots[0] == "heal" and not Combat.I.zones.is_empty()); get_parent().to_title(); await wait(0.3)
 
 func s_depth() -> void:
 	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4); Weather.I.set_all("clear"); Engine.physics_ticks_per_second = 240; Engine.time_scale = 4.0; Engine.max_physics_steps_per_frame = 16
@@ -692,7 +718,7 @@ func s_modules() -> void:
 	await _side_by_side(o)
 	Engine.physics_ticks_per_second = 60; Engine.time_scale = 1.0; Engine.max_physics_steps_per_frame = 8
 
-const AT_FEET := ["boom", "cryo", "brim", "venom", "short", "camp", "popcorn", "lift", "cloud", "well", "nest", "mine", "breath"]      # go off where they are cast, so a spark carries them over
+const AT_FEET := ["boom", "cryo", "brim", "venom", "short", "camp", "popcorn", "lift", "cloud", "snowcloud", "firecloud", "toxcloud", "well", "nest", "mine", "breath"]      # go off where they are cast, so a spark carries them over
 func _with(mod: Array, id: String) -> Array: return (["spark_t"] if id in AT_FEET else []) + mod + [id]
 
 func _side_by_side(o: Vector3) -> void:
@@ -944,3 +970,114 @@ func s_manners() -> void:
 	Game.found = {}; Game._on_found(2, [["12", 5, "a name that is far too long"]]); check("#16 friends' finds arrive, nonsense does not %s" % [Game.found], Game.found == {"12": 1})
 	Game.tut = {"dummy": true, "build": true}; Game.ui.hud.begin(); check("#18 the first steps can be seen again", Game.tut.is_empty() and Game.ui.hud.step == 0)
 	Game.ui.show_perks(["luck", "crit", "cardio"]); await wait(0.2); check("#15 alone the game waits while you choose", get_tree().paused); Game.ui._done(); await wait(0.2); check("#15 and goes on after it", not get_tree().paused); calm()
+
+# ------------------------------------------------------------------ the big batch, see Gags
+const UP_CLOSE := ["mum", "longarm", "palm", "coffee", "confetti", "blower", "bite", "shake40", "cutfirst", "trolley", "wall", "once", "crew", "broom"]      # only reach what is right in front of you
+const NEW_PLAIN := ["rubber", "potato", "shuriken", "pigeon", "longarm", "bite", "shake40", "trolley", "once", "snowball", "shield", "plan", "confetti"]
+func _gag_room() -> Vector3:
+	Enemies.I.paused = true; for k in ["dummy", "build", "lab", "test", "guess", "hit"]: Game.did(k)
+	get_parent().to_title(); await wait(0.4); Game.ui.practice("mod", "spark"); await wait(0.9); P = Game.player; Game.ui.close_all(); Game.immortal = false; Game.ui.soft = false; Game.ui.had_lock = true; Weather.I.set_all("clear"); var o := open_ground(); go(o.x, o.z); await wait(0.3); return o
+func _quick(on: bool) -> void: Engine.physics_ticks_per_second = 240 if on else 60; Engine.time_scale = 4.0 if on else 1.0; Engine.max_physics_steps_per_frame = 16 if on else 8
+func _gag_promise(from: int, step: int) -> void:
+	## What the forecast says each of them does, against one that is really fired: at one target, and at the group of five.
+	var o := await _gag_room(); _quick(true); Game.powers[0].set_slots([]); Game.powers[1].set_slots([]); var off := []; var table := []; var l := Mods.order.filter(func(id): var m := Mods.get_mod(id); return (m.get("gag", false) or id in NEW_PLAIN) and not m.get("hidden", false) and m.tk == 0 and not m.kind in Mods.SOLO and not id in ["crowdfund", "recall", "bottle", "imp", "cutfirst", "trolley", "inhale", "invoice"])      # those have a check of their own
+	for i in range(from, l.size(), step):
+		var id: String = l[i]; var m := Mods.get_mod(id); var here: bool = m.type == Mods.T.STATIC and id != "wall"; var row := ["spark_t", id] if here else [id]; var near: bool = id in UP_CLOSE; var at := o + Vector3(0, 0, (2.6 if id != "wall" else 4.6) - Power.RANGE) if near else o; var late: float = m.aff.drop if m.has("aff") and m.aff.has("drop") else 0.0      # what lands later is told in another way
+		var e := Power.estimate(tree(row), {"dm": 1.0, "crit": -9.0}); await _pack(o, 1); P.global_position = at + Vector3(0, 0.1, 0); P.bot = {"fire0": id == "inhale", "x": 1}; await ticks(16); var one := await _shoot(at, row, 1) + late; await _pack(o, 5); P.global_position = at + Vector3(0, 0.1, 0); P.bot = {"fire0": id == "inhale", "x": 1}; await ticks(16); var five := await _shoot(at, row, 1) + late * minf(blows, 5); table.append("%s %d/%d %d/%d" % [id, e.dmg, one, e.pack, five])
+		if absf(one - e.dmg) > maxf(e.dmg, one) * 0.3 + 2.0: off.append([id, "one", roundf(e.dmg), roundf(one)])
+		if absf(five - e.pack) > maxf(e.pack, five) * 0.4 + 2.0: off.append([id, "five", roundf(e.pack), roundf(five)])
+	_quick(false); print("  promised/real: ", ", ".join(table)); check("G1 %d of the new ones do what their numbers say %s" % [table.size(), off if off else ""], off.is_empty() and table.size() > 10)
+func s_gags1() -> void: await _gag_promise(0, 3)
+func s_gags2() -> void: await _gag_promise(1, 3)
+func s_gags3() -> void: await _gag_promise(2, 3)
+
+func _foe_at(o: Vector3, x: float, z: float, type := "thug", hp := 1e6) -> Enemy:
+	var e: Enemy = Enemies.I.spawn(type, Vector3(o.x + x, World.I.height(o.x + x, o.z + z, o.y + 2.0), o.z + z), 0.0, -1, ["claw"] if type == "thug" else [""]); e.maxhp = hp; e.hp = hp; e.woken = true; return e
+func _fire_at(slots: Array, e: Node3D, back := 4.0, dm := 1.0) -> void: var from: Vector3 = e.center() + Vector3(0, 0.05, back); mine(slots, from, (e.center() - from).normalized(), dm)
+func _clean(o: Vector3) -> void: calm(); P.god = true; Enemies.I.clear(); Combat.I.clear(); go(o.x, o.z, 0.1); P.yaw = 0.0; P.pitch = 0.0; P.velocity = Vector3.ZERO; await wait(0.15)
+func _spy(out: Dictionary) -> void:
+	Net.on("ehit", func(f: int, a: Array) -> void:
+		for h in a[0]: out[h[0]] = out.get(h[0], 0.0) + h[1]; out["n"] = out.get("n", 0) + 1
+		Enemies.I._on_hit(f, a))
+func _unspy() -> void: Net.on("ehit", Enemies.I._on_hit)
+
+func s_gags4() -> void:
+	## What a hit leaves on a monster.
+	var o := await _gag_room(); Enemies.I.paused = true
+	await _clean(o); var e := _foe_at(o, 0, -10); var cast := [0]; Net.on("ecast", func(f: int, a: Array) -> void: cast[0] += 1; Enemies.I._on_cast(f, a))
+	_fire_at(["ooo"], e); check("G2 asleep", await _until(func(): return e.asleep, 1.5)); var at := e.position; await wait(1.0); check("G2 and it neither walks nor fights", e.asleep and e.position.distance_to(at) < 0.3 and cast[0] == 0); await snap()
+	_fire_at(["ooo"], e); await wait(0.4); check("G2 nor does another one of the same wake it", e.asleep)
+	var out := {}; _spy(out); _fire_at(["spark"], e); await wait(0.5); _unspy(); check("G2 the hit that wakes it is a critical one (%.0f)" % out.get(e.eid, 0.0), not e.asleep and out.get(e.eid, 0.0) > 19.0); _fire_at(["ooo"], e); await wait(0.5); check("G2 it does not fall asleep again at once", not e.asleep); Net.on("ecast", Enemies.I._on_cast)
+	await _clean(o); e = _foe_at(o, 0, -10); await wait(0.3); at = e.position; var hp := e.hp; _fire_at(["levit"], e); check("G2 off the ground", await _until(func(): return e.aloft and e.position.y > at.y + 1.5, 1.5)); await snap(); check("G2 and down again, which hurts", await _until(func(): return not e.aloft and e.grounded and hp - e.hp > 33.0, 2.5))
+	await _clean(o); e = _foe_at(o, 0, -12); _fire_at(["webs"], e); await _until(func(): return e.rooted, 1.0); at = e.position; await wait(1.2); check("G2 stuck to the spot (%.1f m)" % e.position.distance_to(at), e.rooted and e.position.distance_to(at) < 0.3); await wait(1.6); check("G2 and free again", not e.rooted)
+	await _clean(o); e = _foe_at(o, 0, -5); await wait(0.2); mine(["mum"], P.center(), Vector3.FORWARD); await wait(0.2); var d0 := e.position.distance_to(P.position); await wait(1.2); check("G2 it runs away from a voicemail (%.1f to %.1f m)" % [d0, e.position.distance_to(P.position)], e.position.distance_to(P.position) > d0 + 1.0)
+	await _clean(o); e = _foe_at(o, 0, -8); await wait(0.2); _fire_at(["traffic"], e, 3.0); await wait(0.6); check("G2 a cone on its head, and it sees nobody", e.lost and e.target == null and e._hat != null); await snap()
+	await _clean(o); e = _foe_at(o, 0, -8); await wait(0.2); _fire_at(["cease"], e); await wait(0.3); check("G2 it may not attack", e.quiet and e.wind <= 0.0)
+	await _clean(o); e = _foe_at(o, 0, -12); await wait(0.2); var tall: float = e.rig.scale.y; _fire_at(["downsized"], e); await wait(0.5); check("G2 half the size and half the damage", e.small and absf(e.rig.scale.y / tall - 0.5) < 0.08 and is_equal_approx(e.bites(), e.dm * 0.5)); await snap(); e.small_t = 0.01; await wait(0.3); check("G2 and as big as before after it", absf(e.rig.scale.y / tall - 1.0) < 0.1)
+	await _clean(o); e = _foe_at(o, 0, -14); await wait(0.2); mine(["hook"], P.center() + Vector3.FORWARD, (e.center() - P.center()).normalized()); await wait(1.0); check("G2 the hook brings it here (%.1f m)" % e.position.distance_to(P.position), e.position.distance_to(P.position) < 4.5)
+	await _clean(o); e = _foe_at(o, 0, -16); hp = e.hp; _fire_at(["bleed"], e); await wait(0.4); var after := e.hp; at = e.position; await wait(1.5); check("G2 it bleeds by the metre (%.0f in %.1f m)" % [after - e.hp, e.position.distance_to(at)], hp - after >= 35.0 and after - e.hp > e.position.distance_to(at) * 3.0 and e.position.distance_to(at) > 1.0)
+	await _clean(o); e = _foe_at(o, 0, -10); var b := _foe_at(o, 3, -10); await wait(0.1); _fire_at(["clip"], e); await wait(0.4); hp = b.hp; _fire_at(["pulse"], e); await wait(0.6); check("G2 linked: the other one feels half of it (%.0f)" % (hp - b.hp), absf(hp - b.hp - 12.0) < 1.5)
+	await _clean(o); e = _foe_at(o, 0, -10); await wait(0.1); hp = e.hp; for i in 3: _fire_at(["invoice"], e); await wait(0.35)
+	check("G2 the third reminder goes off (%.0f)" % (hp - e.hp), hp - e.hp > 140.0)
+	await _clean(o); e = _foe_at(o, 0, -10, "thug", 500.0); await wait(0.1); _fire_at(["final"], e, 3.0); var id := e.eid; check("G2 the Final Notice ends it", await _until(func(): return not Enemies.I.by_id.has(id), 2.0))
+	await _clean(o); var bo: Enemy = Enemies.I.spawn("boss:hoa", World.I.stand(Geo.arena("hoa")), 0.0); await wait(0.2); for k in Enemy.WOES: if k != "bleed": bo.afflict({k: 2.0}, 1)
+	await wait(0.2); check("G2 a boss puts up with none of it", not (bo.asleep or bo.rooted or bo.aloft or bo.small or bo.quiet or bo.lost)); Enemies.I.clear(); Game.boss = null
+	get_parent().to_title(); await wait(0.3)
+
+func s_gags5() -> void:
+	## Those that stand somewhere, run, wait or do something to you.
+	var o := await _gag_room()
+	await _clean(o); var e := _foe_at(o, 0, -9, "dummy"); var out := {}; _spy(out); Game.powers[0].set_slots([]); P.bot = {"fire0": true}; await wait(0.2); mine(["inhale"], P.center(), Vector3.FORWARD); await wait(1.0); check("G3 still breathing in", out.is_empty()); await snap(); await wait(1.0); check("G3 the whole breath (%.0f)" % out.get(e.eid, 0.0), absf(out.get(e.eid, 0.0) - 190.0) < 12.0)
+	out.clear(); P.bot = {"fire0": true}; mine(["inhale"], P.center(), Vector3.FORWARD); await wait(0.6); P.bot = {"x": 1}; await wait(0.3); check("G3 a short one is weaker (%.0f)" % out.get(e.eid, 0.0), out.get(e.eid, 0.0) > 40.0 and out.get(e.eid, 0.0) < 100.0); _unspy()
+	await _clean(o); e = _foe_at(o, 0, -5, "dummy"); out.clear(); _spy(out); mine(["cutfirst"], P.center(), Vector3.FORWARD); await wait(0.6); check("G3 cut first (%.0f)" % out.get(e.eid, 0.0), out.get(e.eid, 0.0) < 1.0); await wait(0.9); check("G3 and explain later (%.0f)" % out.get(e.eid, 0.0), absf(out.get(e.eid, 0.0) - 72.0) < 6.0)
+	await _clean(o); out.clear(); e = _foe_at(o, 0, -7, "dummy"); var z := P.position.z; mine(["trolley"], P.center(), Vector3.FORWARD); await wait(0.8); check("G3 the trolley goes a long way (%.1f m) and through them (%.0f)" % [z - P.position.z, out.get(e.eid, 0.0)], z - P.position.z > 10.0 and out.get(e.eid, 0.0) > 55.0)
+	await _clean(o); out.clear(); e = _foe_at(o, 0, -10, "dummy"); mine(["recall"], P.center(), (e.center() - P.center()).normalized()); await wait(1.2); var l: Array = Combat.I.projs.filter(func(p): return p.d.kind == "recall"); var first: float = out.get(e.eid, 0.0); check("G3 the hammer lies there (%.0f)" % first, l.size() == 1 and l[0].stuck and first > 55.0); await snap(); mine(["recall"], P.center(), Vector3.FORWARD); await wait(1.2); check("G3 and comes back harder (%.0f)" % (out.get(e.eid, 0.0) - first), Combat.I.projs.is_empty() and out.get(e.eid, 0.0) - first > 90.0); _unspy()
+	await _clean(o); e = _foe_at(o, 0, -11, "dummy"); out.clear(); _spy(out); mine(["crowdfund"], P.center(), Vector3.FORWARD); await wait(0.5); for i in 4: mine(["spark"], P.center(), Vector3.UP); await wait(0.1)
+	var orb: Array = Combat.I.projs.filter(func(p): return p.d.kind == "crowdfund"); P.pitch = -0.2; var full: float = orb[0].xd if orb else 0.0; check("G3 everybody chips in (%.0f)" % full, absf(full - 700.0) < 1.0); await snap(); await wait(4.6); check("G3 and then it is thrown (%.0f)" % out.get(e.eid, 0.0), out.get(e.eid, 0.0) > 300.0); _unspy()
+	get_parent().to_title(); await wait(0.3)
+
+func s_gags7() -> void:
+	var o := await _gag_room(); var e: Enemy; var out := {}
+	await _clean(o); mine(["sidedoor"], P.center(), Vector3.FORWARD); await wait(0.2); check("G3 two doors", Gags.I.doors.size() == 1); await snap(); var w: Dictionary = Gags.I.doors.values()[0]; e = _foe_at(o, w.b.x - o.x + 6.0, w.b.z - o.z, "dummy"); await wait(0.1); out.clear(); _spy(out); mine(["spark"], P.center(), (w.a - P.center()).normalized()); await wait(1.0); check("G3 in here, out there, and harder (%.0f)" % out.get(e.eid, 0.0), out.get(e.eid, 0.0) > 14.0); _unspy()
+	await _clean(o); mine(["wall"], P.center(), Vector3.FORWARD); await wait(0.4); check("G3 a wall", Gags.I.walls.size() == 1 and Gags.I.walled(P.position + Vector3(0, 0, -7), P.position)); await snap(); e = _foe_at(o, 0, -12); var c := Combat.I.hostile_ctx(e, 1.0, 1.0, 3); Combat.I.cast(c, tree(["spark"]), P.center() + Vector3(0, 0, -9), Vector3.BACK); P.god = false; var hp := P.hp; await wait(0.8); check("G3 that stops their shots", P.hp == hp)
+	await _clean(o); e = _foe_at(o, 0, -9); await wait(0.6); check("G3 it is after me", e.target == P); mine(["veil"], P.center(), Vector3.FORWARD); await wait(0.8); check("G3 and then it is not", e.target == null and P.veil_t > 0.0); await snap(); Game.powers[0].set_slots(["spark"]); out.clear(); _spy(out); P.bot = {"fire0": true}; await wait(0.12); P.bot = {"x": 1}; check("G3 the next cast ends it", P.veil_t <= 0.0 and not Gags.I.hidden(P.pid)); _unspy()
+	await _clean(o); P.god = false; hp = P.hp; mine(["bottle"], P.center(), Vector3.FORWARD); await wait(0.1); P.hurt(40.0, 0, Vector3.ZERO, null); check("G3 half of it stays in the bottle", absf(hp - P.hp - 20.0) < 1.0 and absf(P.bottled - 20.0) < 1.0); e = _foe_at(o, 0, -4, "dummy"); out.clear(); _spy(out); await wait(5.4); check("G3 until all of it comes out (%.0f)" % out.get(e.eid, 0.0), out.get(e.eid, 0.0) > 75.0 and P.bottled == 0.0); _unspy()
+	await _clean(o); P.god = false; hp = P.hp; mine(["paid"], P.center(), Vector3.FORWARD); await wait(0.1); P.hurt(100.0, 0, Vector3.ZERO, null); check("G3 nothing hurts on leave", P.hp == hp and P.leave_t > 2.0); P.leave_t = 0.0; P.iframe = 0.0
+	await _clean(o); e = _foe_at(o, 0, -6); mine(["nobody"], P.center() + Vector3(0, 0, -5), Vector3.FORWARD); await wait(0.2); var at := e.position; await wait(1.5); check("G3 nobody moves (%.2f m)" % e.position.distance_to(at), e.position.distance_to(at) < 0.15); await snap()
+	await _clean(o); e = _foe_at(o, 0, -12); await wait(0.5); mine(["duck"], e.position + Vector3(3, 1, 0), Vector3.UP); await wait(0.9); check("G3 a duck is more interesting than me", e.target is Gags.Bait); await snap()
+	await _clean(o); mine(["desk"], P.center(), Vector3.FORWARD); await wait(0.3); check("G3 good posture (x%.2f)" % Game.dmg_mult(), absf(Game.dmg_mult() - 1.25) < 0.01); await snap(); Combat.I.clear(); await wait(0.6); check("G3 only near the desk", absf(Game.dmg_mult() - 1.0) < 0.01)
+	await _clean(o); mine(["frenzy"], P.center(), Vector3.FORWARD); check("G3 faster", P.hurry_t > 11.0); P.hurry_t = 0.0; for i in 12: _foe_at(o, (i % 4) * 2.0 - 3.0, -8.0 - i / 4 * 2.0, "thug", 50.0); await wait(0.05)
+	var n := Enemies.I.units.size(); mine(["half"], P.center(), Vector3.FORWARD); await wait(0.4); check("G3 half of %d are left (%d)" % [n, Enemies.I.units.size()], absi(Enemies.I.units.size() - n / 2) <= 1)
+	get_parent().to_title(); await wait(0.3)
+
+func s_gags6() -> void:
+	## What the modifiers look up when they hit, and the small things you carry.
+	var o := await _gag_room(); var off := []; var out := {}
+	var deal := func(slots: Array, before: Callable, secs := 0.8, dist := 4.0) -> float:
+		await _clean(o); var e := _foe_at(o, 0, -8.0, "dummy"); await wait(0.1); if before.is_valid(): before.call(e)
+		out.clear(); _spy(out); seed(7); _fire_at(slots, e, dist); await wait(secs); _unspy(); return out.get(e.eid, 0.0)
+	var none := Callable(); var plain: float = await deal.call(["pulse"], none)
+	for q in [[["first", "pulse"], 1.8, none], [["exit", "pulse"], 1.0, none], [["slowburn", "pulse"], 1.6, none, 5.0], [["echoes", "pulse"], 1.3, none], [["later", "pulse"], 1.8, none, 1.8], [["sidekick", "pulse"], 1.35, none], [["smalltalk", "pulse"], 1.25, none], [["flash", "pulse"], 2.0, func(_e): P.hp = P.max_hp * 0.3], [["flash", "pulse"], 1.0, none], [["breakfast", "pulse"], 39.0 / 24.0, none], [["breakfast", "pulse"], 1.0, func(_e): P.hp = P.max_hp * 0.3], [["shout", "pulse"], 39.0 / 24.0, none], [["finale", "pulse"], 10.0, none], [["plot", "pulse"], 2.1, none], [["miles", "pulse"], 1.0 + 3.0 / 24.0, none], [["glitter", "pulse"], 29.0 / 24.0, none], [["if_calm", "spark", "pulse"], 1.0, none]]:
+		var got: float = await deal.call(q[0], q[2], q[3] if q.size() > 3 else 0.8); if absf(got / plain - q[1]) > 0.09 * q[1] + 0.02: off.append([q[0], snappedf(got / plain, 0.01), q[1]])
+	check("G4 the new modifiers do what they say %s" % [off if off else ""], off.is_empty() and plain > 23.0)
+	get_parent().to_title(); await wait(0.3)
+
+func s_gags8() -> void:
+	var o := await _gag_room(); var out := {}
+	await _clean(o); var e := _foe_at(o, 0, -8, "dummy"); out.clear(); _spy(out); for i in 6: _fire_at(["grudge", "spark"], e); await wait(0.3)
+	check("G4 a grudge grows (%.0f for six)" % out.get(e.eid, 0.0), out.get(e.eid, 0.0) > 72.0 and out.get(e.eid, 0.0) < 125.0)
+	await _clean(o); e = _foe_at(o, 0, -8, "dummy"); out.clear(); for i in 4: mine(["quills"], e.global_position + Vector3(0, 1, 1), Vector3.FORWARD); await wait(0.25)
+	check("G4 quills hurt more every time (%.0f for four)" % out.get(e.eid, 0.0), out.get(e.eid, 0.0) > 4.5 * 9.0); _unspy()
+	await _clean(o); e = _foe_at(o, 0, -8, "thug", 30.0); var b := _foe_at(o, 4, -8, "dummy"); await wait(0.1); out.clear(); _spy(out); _fire_at(["domino", "boulder" if Mods.db.has("boulder") else "cannon"], e); await wait(0.6); check("G4 what one did not need the next one gets (%.0f)" % out.get(b.eid, 0.0), out.get(b.eid, 0.0) > 30.0); _unspy()
+	await _clean(o); e = _foe_at(o, 0, -8, "dummy"); b = _foe_at(o, 2, -8, "dummy"); await wait(0.1); out.clear(); _spy(out); _fire_at(["passon", "pulse"], e); await wait(3.6); check("G4 three seconds later both have it (%.0f and %.0f)" % [out.get(e.eid, 0.0), out.get(b.eid, 0.0)], out.get(b.eid, 0.0) > 8.0); _unspy()
+	await _clean(o); e = _foe_at(o, 0, -8, "thug", 5.0); b = _foe_at(o, 6, -8, "dummy"); await wait(0.1); out.clear(); _spy(out); _fire_at(["encore", "pulse"], e); await wait(1.4); check("G4 an encore for the next one (%.0f)" % out.get(b.eid, 0.0), out.get(b.eid, 0.0) > 20.0); _unspy()
+	Game.powers[0].set_slots(["super", "spark"]); await _clean(o); P.super_n = 0; P.bot = {"fire0": true}; await wait(1.0); P.bot = {"x": 1}; var n: int = P.super_n; P.god = false; P.hurt(5.0, 0, Vector3.ZERO, null); check("G4 a form builds up (%d) and is gone with a hit" % n, n >= 2 and P.super_n == 0)
+	Game.powers[0].set_slots(["if_combo", "pulse"]); Game.combo = 0; await _clean(o); P.bot = {"fire0": true}; await wait(0.4); var quiet: bool = Combat.I.projs.is_empty(); Game.combo = 10; await wait(0.6); check("G4 ten hits, then it goes off and starts over", quiet and Game.combo < 10); P.bot = {"x": 1}
+	for id in ["p_rock", "p_wrap"]:
+		Game.powers[0].set_slots([id, "spark"]); Game.recompute(); await _clean(o); P.god = false; P.hurt_t = 20.0; P.rock_t = 0.0; P.max_hp = 1000.0; P.hp = 1000.0; await wait(0.1); P.iframe = 0.0; P.hurt(100.0, 0, Vector3.ZERO, null); var lost := 1000.0 - P.hp; check("G4 %s (%.0f of 100)" % [id, lost], absf(lost - (0.0 if id == "p_rock" else 50.0)) < 1.0); await snap()
+	Game.practice = false; Game.grown.opinion = 0; Game.learn("opinion", 3); Game.practice = true; out.clear(); await _clean(o); e = _foe_at(o, 0, -8, "dummy"); await wait(0.1); _spy(out); _fire_at(["opinion"], e); await wait(0.4); _unspy(); var grown: float = out.get(e.eid, 0.0); Game.grown.opinion = 0; check("G4 an opinion that has grown (%.0f)" % grown, absf(grown - 65.0) < 2.0)
+	Game.powers[0].set_slots(["wildcard", "pulse"]); var seen := {}; for i in 30: var t := Game.powers[0]; t.reset(); t.wait_cast = 0.0; t.mana = 500.0; seen[str(t.cast()[0])] = true
+	check("G4 a Wild Card is something else every time (%d)" % seen.size(), seen.size() > 6)
+	for i in 30: mine([["frogs", "crew", "imp", "swords", "disco", "army", "stag", "train", "dragon", "piano", "moon", "takeover", "vending", "micro", "broom"][i % 15]], P.center(), Vector3(randf() - 0.5, 0, -1).normalized()); await wait(0.08)
+	await snap(); await wait(1.5); check("G4 all of them at once", true)
+	get_parent().to_title(); await wait(0.3)

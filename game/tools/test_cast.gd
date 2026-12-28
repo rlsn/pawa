@@ -382,7 +382,7 @@ func _why() -> void:
 	_tells("a cast of more than the pool holds plays what fits", ["fire", "fire", "fire"], 2, Why.NOT, "mana_never", {"casts": 3, "mana": 50}); _tells("a group beyond the pool", ["omg", "omg", "omg", "fire"], 3, Why.NOT, "mana_big_group"); _tells("more than the pool holds", ["nuke", "spark"], 0, Why.NOT, "mana_big")
 	# small number, good module
 	_tells("bounce", ["bounce", "spark", "spark"], 0, Why.WORKS, "does"); ok("why: what bounce does", Why.look(_at(["bounce", "spark", "spark"]))[0].why[0], ["does", "bounce"]); _tells("pierce", ["pierce", "spark", "spark"], 0, Why.WORKS, "crowd")
-	var l := _at(["laser", "laser"]).sustained(); ok("why: a laser goes through three of the group", [snappedf(l.dmg, 0.1), snappedf(l.pack / l.dmg, 0.1)], [66.9, 3.0])
+	var l := _at(["laser", "laser"]).sustained(); ok("why: a laser goes through three of the group", [snappedf(l.dmg, 0.1), snappedf(l.pack / l.dmg, 0.1)], [75.8, 3.0])
 	var sp: Dictionary = Power.estimate(pw(["split", "spark"]).cast()); ok("why: splitting hits again", snappedf(sp.dmg / 10.5, 0.01), 2.26)
 	# modules that do nothing where they are
 	ok("why: quicker is always quicker", Why.look(_at(["quick", "spark"]))[0].st, Why.WORKS); ok("why: less recharge from anywhere", [["rech", "spark", "spark"], ["spark", "rech", "spark"]].map(func(s): var p := _at(s, RICH); return [Why.look(p)[s.find("rech")].st, p.sustained().time < _at(["spark", "spark"], RICH).sustained().time - 0.1]), [[Why.WORKS, true], [Why.WORKS, true]])
@@ -481,13 +481,13 @@ func _laws() -> void:
 				p.mana = full; p.wait_cast = 0.0; continue
 			if p.mana < -0.001 or p.mana > full + 0.001: fail.call("mana stays between empty and full", [name, p.mana])
 			var paid: float = 0.0 if tree.is_empty() else p.trace.reduce(func(n, t): return n + Mods.get_mod(row[t[0]]).mana, 0.0)      # nothing came out: nothing to pay
-			if not burns and not row.has("mana") and (had - p.mana > paid + 0.01 or (not p._starved and paid - had + p.mana > 0.01)): fail.call("every module drawn is paid, nothing else is", [name, had, p.mana, paid])
+			if not burns and row.all(func(s): return Mods.get_mod(s).mana >= 0) and (had - p.mana > paid + 0.01 or (not p._starved and paid - had + p.mana > 0.01)): fail.call("every module drawn is paid, nothing else is", [name, had, p.mana, paid])
 			if tree.is_empty() and p._starved and p.pot.casts == 1: dry += 1; if had - p.mana > 0.01: fail.call("a cast that fails for want of mana costs nothing", [name, had, p.mana])
 			var now: Array = p.deck + p.discard + p.hand + p._skipped; now.sort(); if now != cards: fail.call("no module is lost or doubled", [name, now])
 			var got := p.trace.map(func(t): return t[0]); if not p._refresh and got.any(func(i): return got.count(i) > 1): fail.call("a module is drawn once", name)
 			if easy:
 				var sum := {}; var under := {}; for t in p.trace: var m := Mods.get_mod(row[t[0]]); if m.has("m") and not m.has("rnd") and not m.has("burn") or m.has("gives"): p._merge(sum if t[1] == 0 else under, m.gives if m.has("gives") else m.m)
-				if not tree.is_empty() and not burns and not row.has("dmgr"):
+				if not tree.is_empty() and not burns and not row.has("dmgr") and not row.has("wildcard"):
 					var want := Power._settle(sum, tree); if want.keys().any(func(k): return absf(float(want[k]) - float(tree[0].get(k, 0.0))) > 0.001) or tree[0].size() != want.size(): fail.call("a cast carries its own modifiers and no others", [name, tree[0], want])
 				if not tree.is_empty(): for t in p.trace: Power._slower(saved, Mods.get_mod(row[t[0]]).rt)
 				seen.append_array(got)
@@ -593,7 +593,15 @@ func _charges() -> void:
 	r = _spend(["nuke#1", "spark"], 4); ok("what is used up leaves the row, the rest goes on", r, [[["nuke"], ["spark"], ["spark"], ["spark"]], ["nuke#0", "spark"]])
 	r = _spend(["dmg", "nuke#0", "spark"], 1); ok("a modifier in front goes to the next shot", r[0], [["spark"]])
 	r = _spend(["spark_t", "nuke"], 2); ok("a load is drawn, so it pays", [many.call(r[0], "nuke"), r[1]], [2, ["spark_t", "nuke#3"]])
-	r = _spend(["div10", "nuke"], 1); ok("ten at once cost one", [many.call(r[0], "nuke"), r[1]], [10, ["div10", "nuke#4"]])
+	r = _spend(["div10", "nuke"], 1); ok("ten at once cost one", [many.call(r[0], "nuke"), r[1]], [10, ["div10#4", "nuke#4"]])
+	# modifiers and logic have charges of their own
+	r = _spend(["crunch#1", "spark"], 2); ok("a modifier pays with its shot, and then the shot goes alone", r, [[["spark"], ["spark"]], ["crunch#0", "spark"]])
+	r = _spend(["div10", "spark"], 7); ok("Gone Viral works five times", [r[0].map(func(c): return c.size()), r[1]], [[10, 10, 10, 10, 10, 1, 1], ["div10#0", "spark"]])
+	r = _spend(["spark", "crunch"], 5); ok("without a shot to its right a modifier has no turn, and pays nothing", r[1], ["spark", "crunch"])
+	r = _spend(["crunch", "if_low", "spark"], 5); ok("a cast that brings no shot costs none", [r[0], r[1]], [[[], [], [], [], []], ["crunch", "if_low", "spark"]])
+	r = _spend(["crunch#1", "refresh", "if_low", "spark"], 5); ok("not even when it starts over on the way, and the last one stays in the row", [str(r[0]).count("spark"), r[1][0]], [0, "crunch#1"])
+	var rich := pw(["fund", "spark"], {"mana": 200, "regen": 0}); rich.spends = true; rich.mana = 20.0; rich.cast(); ok("Rainy Day Fund pays in (%d)" % rich.mana, [rich.mana, rich.slots[0]], [135.0, "fund#9"])
+	ok("no modifier that runs out can be built in, but one can be built into it", [["crunch", "sure", "opening", "fund"].filter(func(k): return Mods.can_merge("spark", k) or Mods.can_merge("dmg", k)), Mods.can_merge("crunch", "dmg")], [[], true])
 	# copies cost nothing
 	for q in [["phi", "spark", "refresh", "nuke"], ["gamma", "refresh", "nuke"], ["omega", "refresh", "nuke"]]: r = _spend(q, 40); ok("copied for free for ever: %s" % [q], [many.call(r[0], "nuke") >= 20, r[1][-1]], [true, "nuke"])
 	r = _spend(["zeta"], 9, {}, ["nuke#1"]); ok("so is one of the other power", [many.call(r[0], "nuke"), r[1]], [9, ["zeta"]]); r = _spend(["crosspromo"], 9, {}, ["nuke#1", "spark"]); ok("in both ways", many.call(r[0], "nuke"), 9)
@@ -613,12 +621,12 @@ func _charges() -> void:
 	ok("the editor says so", Why.look(k0)[0], {"st": Why.NOT, "why": [["spent"]]})
 	p = pw(["nuke#2", "spark"]); p.grow = {"nuke": "nuke~m_ice"}; ok("what is built in stays", int(p.card(0).own.el), Mods.ICE); ok("and so can more be", Mods.can_merge("nuke#2", "m_ice"), true)
 	# whatever row: never more nukes drawn than it had, and copies never pay
-	var rng := RandomNumberGenerator.new(); rng.seed = 5; var from := ["nuke", "nuke#1", "heal#2", "orbital#1", "bubble#0", "spark", "spark_t", "x2", "x3", "refresh", "phi", "echo", "omega", "sigma", "dup3", "p_loop", "add_t", "if_alt", "tau", "dmg"]; var bad := []
+	var rng := RandomNumberGenerator.new(); rng.seed = 5; var from := ["nuke", "nuke#1", "heal#2", "orbital#1", "bubble#0", "spark", "spark_t", "x2", "x3", "refresh", "phi", "echo", "omega", "sigma", "dup3", "p_loop", "add_t", "if_alt", "tau", "dmg", "crunch", "sure#1", "fund#2", "div10#2", "if_low"]; var bad := []
 	for b in 3000:
 		var row := []; for i in 1 + rng.randi() % 9: row.append(from[rng.randi() % from.size()])
 		p = pw(row, {"mana": 1000000, "shuffle": rng.randf() < 0.3, "casts": 1 + rng.randi() % 2}); p.spends = true; p.rng.seed = b; p.reset()
 		for c in 12:
-			var had := p.slots.duplicate(); p.mana = 1000000.0; p.trace.clear(); p.cast(); var paid := 0; var drew := p.trace.reduce(func(n, t): return n + int(t[0] >= 0 and Mods.left(row[t[0]]) >= 0), 0) as int
+			var had := p.slots.duplicate(); p.mana = 1000000.0; p.trace.clear(); var none: bool = p.cast().is_empty(); var paid := 0; var drew := 0 if none else p.trace.reduce(func(n, t): return n + int(t[0] >= 0 and Mods.left(row[t[0]]) >= 0), 0) as int
 			for i in row.size():
 				var d := Mods.left(had[i]) - Mods.left(p.slots[i]); paid += d; if d < 0 or Mods.base(had[i]) != Mods.base(p.slots[i]) or Mods.spent(had[i]) and p.trace.any(func(t): return t[0] == i): bad.append([row, had, p.slots.duplicate()])
 			if paid != p.used or paid != drew: bad.append([row, "paid %d, said %d, drew %d" % [paid, p.used, drew]])

@@ -245,7 +245,7 @@ static func with(powers: Array, grown: Dictionary, k: String) -> float:
 	for i in powers.size(): powers[i].pot = was[i][0]; powers[i].grow = was[i][1]
 	return v
 const LOSS := 0.92           # what costs more damage than this is a trap when it is for good
-const DOES := ["home", "pierce", "hop", "chain", "split", "bounce", "steal", "el", "tr", "size", "kb"]      # what no forecast counts
+const DOES := ["home", "pierce", "hop", "chain", "split", "bounce", "steal", "el", "tr", "size", "kb", "daze", "floaty", "strip", "drag", "infect", "spill", "encore"]      # what no forecast counts
 const SURE := {Mods.F_CRITWET: Mods.WET, Mods.F_CRITBURN: Mods.FIRE, Mods.F_CRITOIL: Mods.OIL, Mods.F_CRITTOX: Mods.TOX, Mods.F_CRITICE: Mods.ICE}      # crits that need somebody to set them up
 static func _good(v: float, m: Dictionary, powers: Array) -> bool:
 	if v < LOSS: return false
@@ -301,7 +301,7 @@ static func lesson(rng: RandomNumberGenerator) -> String:
 	if v < 0.6: return "cast"
 	if v < 0.8: return "affix:" + Mods.AFFIX[rng.randi() % Mods.AFFIX.size()].k
 	var id := ""; var hits := rng.randf() < 0.5      # half of them hit harder, half of them do something else
-	while id == "" or Mods.db[id].type != Mods.T.MOD or Mods.astray(Mods.db[id].m) or ["star", "pay", "blood"].any(func(q): return Mods.db[id].m.has(q)) or not Mods.db[id].m.keys().any(func(q): return q in Mods.SCALED if hits else q in DOES): id = Mods.roll(rng, 4.0, Mods.T.MOD)
+	while id == "" or Mods.db[id].type != Mods.T.MOD or Mods.db[id].has("uses") or Mods.db[id].has("wild") or Mods.astray(Mods.db[id].m) or ["star", "pay", "blood", "interest", "wait", "shout"].any(func(q): return Mods.db[id].m.has(q)) or not Mods.db[id].m.keys().any(func(q): return q in Mods.SCALED if hits else q in DOES): id = Mods.roll(rng, 4.0, Mods.T.MOD)
 	return "always:" + id
 static func mature(rng: RandomNumberGenerator, p: Dictionary, f := n) -> Dictionary:
 	## A potential as good as the monsters it is from. Now and then one of them has learned something on the way that no other has.

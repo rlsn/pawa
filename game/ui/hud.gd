@@ -191,6 +191,7 @@ static func _elem(el: int) -> Color:
 ## What is on somebody, side by side, each with its own picture.
 static func states(e: Enemy) -> Array:
 	var l := ["cryo"] if e.frozen else (["m_ice"] if e.st & Mods.ICE else [])
+	for q in [[e.hexed, "hex"], [e.asleep, "ooo"], [e.rooted, "webs"], [e.quiet, "cease"], [e.lost, "traffic"], [e.aloft, "levit"], [e.small, "downsized"]]: if q[0]: l.append(q[1])
 	for q in [[Mods.FIRE, "m_fire"], [Mods.WET, "m_wet"], [Mods.OIL, "t_oil"], [Mods.TOX, "m_tox"]]: if e.st & q[0]: l.append(q[1])
 	return l
 func _states(e: Enemy, at: Vector2, sz: float) -> void:
@@ -220,7 +221,7 @@ func _power(i: int, o: Vector2, pw: Power) -> void:
 	for n in ids.size():
 		var s: int = ids[n]; var x := o.x + 52 + (n % per) * (sz + 3); var r := Rect2(x, o.y + 8 + ((30 - sz) * 0.5 if per == ids.size() else floorf(n / float(per)) * (sz + 2)), sz, sz); var md := Mods.get_mod(pw.slots[s]); var nx: bool = s in up[1]; var st: Dictionary = told.get(s, {}); var idle: bool = not st.is_empty() and st.st == Why.NOT and not nx      # framed: what the next cast draws. Faded: what does nothing where it is
 		Kit.box(self, r, Mods.TYPE_COLOR[md.type].darkened(0.62), Color.WHITE if nx else Color(0, 0, 0, 0), 2, 7); draw_texture_rect(Icons.tex(pw.slots[s]), r.grow(-minf(3.0, sz * 0.12)), false, Color(1, 1, 1, (1.0 if pw.wait_rech <= 0.0 else 0.45) * (0.3 if idle else 1.0)))
-		Kit.charges(self, r, pw.slots[s])
+		Kit.charges(self, r, pw.slots[s], 1.0, Game.endless())
 		if WhyUi.copied(st): WhyUi.badge(self, r.position + Vector2(sz - 2, 2), 0.6)      # it never gets a turn, and is played all the same
 	if ids.is_empty(): Kit.text(self, o + Vector2(54, 32), Loc.f("Empty. Press {0} to fit modules", [Game.key_name("build")]), 16, Color.WHITE, "bold", 0, w - 70)
 	# the mark on the mana bar is what the next cast costs: below it, the bar is red

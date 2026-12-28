@@ -652,12 +652,12 @@ func _cast(slots: Array, from: Vector3, dir: Vector3, nth := 0, soft := 1.0) -> 
 	if not tree.is_empty(): Net.cast_all("ecast", [eid, tree, from, dir.normalized(), randi()] + ([soft, true] if soft != 1.0 else []))
 
 func _gnd(p: Vector3) -> Vector3: return Vector3(p.x, World.I.height(p.x, p.z, p.y) + (0.15 if type == "algorithm" else 0.0), p.z)
-func _alive() -> Array: return Sigs.I.prey().filter(func(p): return not p.down and p.global_position.distance_to(arena) < arena_r + 60.0)
+func _alive() -> Array: return Sigs.I.prey().filter(func(p): return not p.down and not p is Gags.Bait and p.global_position.distance_to(arena) < arena_r + 60.0)
 
 func host_tick(dt: float) -> void:
 	for n in ["burn", "tox", "wet", "oil", "frz"]: set(n, maxf(get(n) - dt, 0.0))
 	chill = maxf(chill - dt * 0.08, 0.0); _soak(Weather.I.at(position), dt)
-	_smoulder(dt)
+	_smoulder(dt); _bleed(dt); bleed_t = maxf(bleed_t - dt, 0.0); var drag: float = Combat.I.slow_at(position, true)
 	st = (1 if burn > 0 else 0) | (2 if chill > 0.05 else 0) | (8 if tox > 0 else 0) | (16 if wet > 0 else 0) | (32 if oil > 0 else 0)
 	frozen = frz > 0.0; hpf = clampf(hp / maxhp, 0, 1)
 	if hp <= 0.0: Enemies.I.kill(self, top_hand()); return
@@ -685,8 +685,8 @@ func host_tick(dt: float) -> void:
 		_act("phase", [2, {"hoa": "THE HOMEOWNERS call an emergency meeting", "oldgrowth": "OLD GROWTH calls the forest", "abszero": "ABSOLUTE ZERO opens every window", "gridlock": "THE GRIDLOCK: rush hour begins", "meltdown": "MELTDOWN is no longer contained", "hermit": "HERMIT CRUISE sounds the horn", "headhunter": "THE HEADHUNTER opens every position", "innerpeace": "INNER PEACE has lost its patience", "burnrate": "BURN RATE: the runway is on fire", "bluescreen": "BLUE SCREEN is not responding", "algorithm": "THE ALGORITHM has optimised itself", "terms": "TERMS OF SERVICE have been updated", "legacy": "LEGACY SYSTEM switches to manual override", "deepfake": "DEEPFAKE stops pretending"}[type]])
 		queue.clear(); todo.clear(); winding = false; if mode in ["brace", "tape"]: _act("mode", [""])
 		act_cd = 2.6; trick_t = maxf(trick_t, 5.0); _act("wave", [2]); _wave(1)
-	_move(dt * (0.4 if frozen else 1.0))
-	act_cd -= dt * (0.5 if frozen else 1.0) * (1.25 if Asc.on(7) else 1.0)
+	_move(dt * (0.4 if frozen else 1.0) * drag)
+	act_cd -= dt * drag * (0.5 if frozen else 1.0) * (1.25 if Asc.on(7) else 1.0)
 	trick_t -= dt * (0.4 if frozen else 1.0)
 	if trick_t <= 0.0 and not winding and shell_t <= 0.0 and not mode in ["tape", "charge", "brace"]: trick_t = Tricks.wait(self); _cast_build()
 	if act_cd <= 0.0:
@@ -1475,7 +1475,7 @@ func _a_mirror() -> float:
 	if b.is_empty(): return SPELL
 	var hand := randi() % b.size()
 	var s: Array = b[hand].filter(func(x): return x != "" and (Mods.get_mod(x).type != Mods.T.STATIC or x in ["boom", "cryo", "short"]) and not x in ["blink", "tele", "nuke", "p_heal", "drone", "dnd", "crosspromo"])
-	s = s.map(func(x): return "slash" if Melee.swings(Mods.get_mod(x)) else x)      # it keeps its distance
+	s = s.map(func(x): return "slash" if Melee.swings(Mods.get_mod(x)) else Gags.plain(x))      # it keeps its distance
 	if s.is_empty(): s = ["home", "spark"]
 	Net.cast_all("toastx", ["THE ALGORITHM copies {0}'s right hand" if hand == 1 else "THE ALGORITHM copies {0}'s left hand", p.pname])
 	var heavy := 0.0

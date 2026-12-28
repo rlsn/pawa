@@ -248,14 +248,14 @@ static func grown(c: CanvasItem, r: Rect2, word: String) -> void:
 	for i in mini(m.own_ids.size(), 6): var p := Vector2(r.position.x + 6 + i * 7.5, r.end.y - 4); c.draw_circle(p, 4.6, INK, true, -1, true); c.draw_circle(p, 3.1, RARITY(m.own_ids[i]), true, -1, true)
 static func RARITY(id: String) -> Color: return Mods.RARITY_COLOR[Mods.get_mod(id).rar]
 
-static func tile(c: CanvasItem, r: Rect2, id: String, hot := 0.0, dim := 1.0) -> void:
+static func tile(c: CanvasItem, r: Rect2, id: String, hot := 0.0, dim := 1.0, endless := false) -> void:
 	var rad := int(r.size.x * 0.2)
 	if id == "":
 		box(c, r, q(Color(1, 1, 1, 0.05 + 0.14 * hot)), q(Color(1, 1, 1, 0.14 + 0.6 * hot)), 2, rad); return
 	var m := Mods.get_mod(id); var tc: Color = Mods.TYPE_COLOR[m.type]; var rc: Color = Mods.RARITY_COLOR[m.rar]
 	r = r.grow(hot * 3.0); if Mods.spent(id): dim *= 0.45
 	box(c, r, q(Color(tc.darkened(0.66).lerp(tc.darkened(0.4), hot), dim)), q(Color(rc.lerp(Color.WHITE, hot), dim)), 2 if m.rar < 2 else 3, rad)
-	c.draw_texture_rect(Icons.tex(id), r.grow(-r.size.x * 0.14), false, Color(1, 1, 1, dim)); charges(c, r, id, dim)
+	c.draw_texture_rect(Icons.tex(id), r.grow(-r.size.x * 0.14), false, Color(1, 1, 1, dim)); charges(c, r, id, dim, endless)
 
 static func gift(c: CanvasItem, r: Rect2, q: Array, hot := 0.0, dim := 1.0) -> void:
 	## A module that belongs to the potential, see BuildUi.gift_tiles: it looks like the others, but is framed and marked as always there.
@@ -265,9 +265,13 @@ static func gift(c: CanvasItem, r: Rect2, q: Array, hot := 0.0, dim := 1.0) -> v
 	if r.size.x >= 26.0: c.draw_circle(b.get_center(), s * 0.56, INK, true, -1, true); c.draw_texture_rect(Icons.tex("a_always"), b.grow(-1.0), false, Color(1, 1, 1, dim))
 	if q[1] > 1: text(c, r.end + Vector2(1, 1), "×%d" % q[1], clampi(roundi(r.size.x * 0.34), 9, 18), Color(Color.WHITE, dim), "num", 2, 0.0, 5 if r.size.x >= 26.0 else 3)
 
-static func charges(c: CanvasItem, r: Rect2, id: String, dim := 1.0) -> void:
-	## In the corner of a module that can be used up: how many times it is still good for.
+static func charges(c: CanvasItem, r: Rect2, id: String, dim := 1.0, endless := false) -> void:
+	## In the corner of a module that can be used up: how many times it is still good for. endless: whoever it belongs to has All You Can Eat.
 	var k := Mods.left(id); if k < 0: return
+	if endless:      # a lying eight. The fonts have none
+		var e := clampf(r.size.x * 0.1, 3.2, 5.5); var p := r.end + Vector2(-e * 1.7, -e * 1.1)
+		for q in [[INK, 5.5], [Color(MINT, dim), 2.0]]: for x in [-1.0, 1.0]: c.draw_arc(p + Vector2(x * e, 0), e, 0.0, TAU, 18, q[0], q[1], true)
+		return
 	var s := clampi(roundi(r.size.x * 0.36), 13, 20); text(c, r.end + Vector2(1, 1), str(k), s, Color(RED if k == 0 else Color.WHITE, 1.0 if k == 0 else dim), "num", 2, 0.0, 5)
 
 static func skull(c: CanvasItem, p: Vector2, k := 1.0, col := Color.WHITE) -> void:

@@ -22,6 +22,7 @@ const PERKS := {
 	# the ones below change how you play. PerkFx does the work
 	"ads": ["Targeted Ads", "Your shots curve toward monsters.", {}], "rubber": ["Bouncy Castle", "Your shots bounce off walls twice more, and hit 25% harder after every bounce.", {}],
 	"bogo": ["Buy One, Get One", "Every third cast fires twice.", {}], "intern": ["Unpaid Intern", "A ghost follows you and repeats your shots for half the damage.", {}],
+	"buffet": ["All You Can Eat", "Modules with charges never run out. Those that have used some up have all of them again at once.", {}],
 	"filing": ["Filing System", "Potentials never shuffle, and they recharge 30% faster.", {}], "commis": ["Commission", "Every kill refills a quarter of your mana and ends the recharge.", {}],
 	"deadline": ["Deadline", "Below 35% HP, your powers fire twice as fast.", {}], "allin": ["All In", "You deal double damage. Your max HP is halved.", {}],
 	"sever": ["Severance Package", "Monsters you kill explode and hurt the others.", {}], "static": ["Wool Socks", "Running charges you up. Every 25 m, lightning jumps to the nearest monsters.", {}],
@@ -48,7 +49,7 @@ const PERK_KINDS := {
 	"attack": ["crit", "allin", "deadline", "ads", "rubber", "bogo", "intern", "sever", "letter", "frost", "rod", "chaser"],
 	"defence": ["vits", "thick", "vamp", "insure", "block", "space", "copay", "soles", "shots", "spf", "umbrella"],
 	"move": ["cardio", "legday", "dash", "skip", "rush", "refund", "landing", "chute", "static", "hotshoe"],
-	"supply": ["fiber", "commis", "filing", "luck", "style", "second", "mystery"],
+	"supply": ["fiber", "commis", "filing", "buffet", "luck", "style", "second", "mystery"],
 }
 static func perk_kind(k: String) -> String:
 	for t in PERK_KINDS: if k in PERK_KINDS[t]: return t
@@ -89,6 +90,8 @@ var drinks := {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 var perks: Array = []
 var own := {}                  # module id -> modifiers merged into it, see Mods._grown
 var grow := {}                 # and that as one word, for the powers
+var grown := {"opinion": 0, "interest": 0}      # what two modules have learned in this run
+var combo := 0                 # hits since the last Combo Meter went off, up to ten
 var ideas := 0                 # mergers you may still make yourself, see build_in
 var top := 0                   # the highest wave you have been in here
 var owed := 0                  # perks you have earned but not chosen yet
@@ -195,7 +198,7 @@ func _ready() -> void:
 
 func reset_profile() -> void:
 	dry = 999.0
-	gold = 0; inv = {}; pots = []; perks = []; owed = 0; luck = randi(); rerolls = 0; passed = []; hearts = 0.0; gifts = 0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; made_up = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; Awards.tally = {}; _regrow(); top = 0; rec_from = -1; moved = ""; run = {}; lying = {}; Floors.clear(); fog.clear()
+	gold = 0; inv = {}; pots = []; perks = []; owed = 0; luck = randi(); rerolls = 0; passed = []; hearts = 0.0; gifts = 0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; made_up = {}; grown = {"opinion": 0, "interest": 0}; combo = 0; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; Awards.tally = {}; _regrow(); top = 0; rec_from = -1; moved = ""; run = {}; lying = {}; Floors.clear(); fog.clear()
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "dmg": 0.0}
 	var r := RandomNumberGenerator.new(); r.seed = randi(); powers = Power.starters(r)
@@ -330,7 +333,7 @@ func new_world() -> void:
 
 func _pack() -> String:
 	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold + (drops.loose() if drops else 0) + (poi.loose() if poi else 0), "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "luck": luck, "rerolls": rerolls, "passed": passed, "hearts": hearts, "gifts": gifts, "pockets": pockets,
-		"stations": stations, "bosses": my_bosses, "made_up": made_up, "dry": dry, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "own": own, "ideas": ideas, "diary": diary, "tally": Awards.tally, "wave": Floors.state(), "top": top, "rec_from": rec_from, "run": Board.kept(), "lying": _lies(), "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
+		"stations": stations, "bosses": my_bosses, "made_up": made_up, "dry": dry, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "own": own, "grown": grown, "ideas": ideas, "diary": diary, "tally": Awards.tally, "wave": Floors.state(), "top": top, "rec_from": rec_from, "run": Board.kept(), "lying": _lies(), "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
 
 func _lies() -> Dictionary:
 	if player == null: return lying
@@ -355,6 +358,7 @@ func _unpack(t: String) -> void:
 	color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); gold = int(d.get("gold", 0)); perks = d.get("perks", []); owed = int(d.get("owed", 0)); luck = int(d.get("luck", randi())); rerolls = maxi(int(d.get("rerolls", 0)), 0); passed = d.passed if d.get("passed") is Array else []; asc = clampi(int(d.get("asc", 0)), 0, Asc.TOP); hearts = float(d.get("hearts", 0)); pockets = maxi(int(d.get("pockets", 0)), 0); won = d.get("won", false) and d.get("bosses", {}).has("algorithm")
 	var gone := perks.filter(func(k): return not PERKS.has(k)); perks = perks.filter(func(k): return PERKS.has(k)); owed += gone.size()      # a perk that no longer exists is a new choice
 	own = {}; for k in d.get("own", {}): if not Mods.get_mod(k).is_empty(): own[k] = Array(d.own[k]).filter(func(q): return Mods.can_merge(k, q))
+	for k in grown: grown[k] = clampi(int(d.get("grown", {}).get(k, 0)) if d.get("grown", {}) is Dictionary else 0, 0, 100000)
 	_regrow(); Floors.clear(); if Floors.fits(d.get("wave")): Floors.put(d.wave)
 	top = maxi(int(d.get("top", 0)), Floors.wave - 1); rec_from = int(d.get("rec_from", -1)); moved = str(d.get("moved", "")); run = d.run if d.get("run") is Dictionary else {}; lying = d.lying if d.get("lying") is Dictionary and d.lying.get("at") is Array and d.lying.at.size() == 3 else {}; ideas = int(d.get("ideas", 0)); diary = Array(d.get("diary", [])); Awards.load_tally(d.get("tally")); inv = {}
 	for k in d.inv: if not Mods.get_mod(k).is_empty(): inv[Mods.proper(k)] = inv.get(Mods.proper(k), 0) + int(d.inv[k])
@@ -522,16 +526,18 @@ func recompute() -> void:
 	for k in perks:
 		if PERKS.has(k): for s in PERKS[k][2]: _wear(s, PERKS[k][2][s])
 	for p in powers: if p.tidy != has("filing"): p.tidy = has("filing"); p.reset()
-	for p in powers: p.grow = grow; p.spends = not practice
+	for p in powers: p.grow = grow; p.spends = not practice and not endless()
+	if endless() and not practice: refill()      # also what a friend had half used up, or an older save
 	if powers.size() == 2: powers[0].other = powers[1].slots; powers[1].other = powers[0].slots; powers[0].other_pot = powers[1].pot; powers[1].other_pot = powers[0].pot
 	late = _late_cap()
-	for p in powers: p.regen_mult = (1.0 + stat("regen")) * (0.5 if Floors.on("dry") else 1.0) * (3.0 if buff.brew > 0.0 else 1.0); p.boost = {"dm": dmg_mult() * late, "crit": stat("crit"), "melee": stat("melee"), "gold": _hundreds()}
+	for p in powers: p.regen_mult = (1.0 + stat("regen")) * (0.5 if Floors.on("dry") else 1.0) * (3.0 if buff.brew > 0.0 else 1.0); p.boost = {"dm": dmg_mult() * late, "crit": stat("crit"), "melee": stat("melee"), "gold": _hundreds(), "opinion": grown.opinion, "interest": grown.interest}
 	if player: player.max_hp = max_hp(); player.hp = minf(player.hp, player.max_hp)
 
 ## What makes you take less works on what the others let through, so it always helps and never makes anybody immune. Everything else adds up.
 func _wear(k: String, v: float) -> void: _pas[k] = 1.0 - (1.0 - _pas.get(k, 0.0)) * (1.0 - v) if k in ["armor", "eres", "guard"] else _pas.get(k, 0.0) + v
 func stat(k: String) -> float: return _pas.get(k, 0.0)
 func has(k: String) -> bool: return k in perks
+func endless() -> bool: return has("buffet")      # its owner never runs out of charges
 func has_perk(id: int, k: String) -> bool: return k in (perks if player and id == player.pid else peer_perks.get(id, []))
 func max_hp() -> float: return (100.0 + hearts * 25.0 + stat("hp")) * (0.5 if has("allin") else 1.0) * Asc.body()
 func _late_cap() -> float:
@@ -554,7 +560,11 @@ static func strength(l: Array, ks: Array, gold: int) -> float:
 	var n := 0.0
 	for p in ps: p.tidy = "filing" in ks; p.regen_mult = 1.0 + s.get("regen", 0.0); p.boost = {"dm": (1.0 + s.get("dmg", 0.0)) * (2.0 if "allin" in ks else 1.0), "crit": s.get("crit", 0.0), "melee": s.get("melee", 0.0), "gold": gold}; p.reset(); n += p.sustained().dmg
 	return n
-func dmg_mult() -> float: return (1.0 + stat("dmg")) * (1.6 if buff.rage > 0.0 else 1.0) * (1.5 if buff.five > 0.0 else 1.0) * (2.0 if has("allin") else 1.0) * (1.25 if chasing() else 1.0)
+func dmg_mult() -> float: return (1.0 + stat("dmg")) * (1.6 if buff.rage > 0.0 else 1.0) * (1.5 if buff.five > 0.0 else 1.0) * (2.0 if has("allin") else 1.0) * (1.25 if chasing() else 1.0) * (Gags.DESK_K if Gags.I and Gags.I.desk > Fx.I.now else 1.0) * (1.0 + (stat("theme") if is_instance_valid(boss) and player and boss.position.distance_to(player.position) < 140.0 else 0.0))
+func learn(k: String, n: int) -> void:
+	## A module gets better for the rest of the run.
+	if practice: return
+	grown[k] += n; for p in powers: p.boost[k] = grown[k]
 func chasing() -> bool: return has("chaser") and Weather.I.here != "clear"
 func shot_add() -> Dictionary:
 	## What perks do to every shot you fire. It travels with the cast, so everyone sees the same thing.
@@ -671,6 +681,7 @@ func picked_up() -> void: _picked = true; if stats.kills >= 3: did("kill")
 # ------------------------------------------------------------------ inventory
 func add_mod(id: String, n := 1, quiet := false) -> void:
 	if practice: return      # there is always one more
+	if endless(): id = Mods.base(id)
 	inv[id] = inv.get(id, 0) + n
 	var m := Mods.get_mod(id); var b := Mods.base(id)
 	if not quiet:
@@ -979,7 +990,7 @@ func _on_taken(_f: int, a: Array) -> void: drops.taken(a[0], a[1])
 func on_hit(crit: bool, dmg: float, e: Node3D = null) -> void:
 	if e and e.is_dummy(): _dummy += 1; if _dummy > 1: did("dummy")
 	if tut.has("lab") and not ui_open: did("test")
-	hitmark.emit(crit); if practice: _hits.append([0.0, dmg])
+	combo = mini(combo + 1, 10); hitmark.emit(crit); if practice: _hits.append([0.0, dmg])
 	stats.best = maxf(stats.best, dmg)
 	var st: float = stat("steal") + Weather.K[Weather.I.here].get("bite", 0.0)
 	if st > 0.0: player.sip(dmg * st)
@@ -989,7 +1000,7 @@ func on_touch(el: int) -> void: if Fx.I.now - _touch_at > 0.15: _touch_at = Fx.I
 var dots := []                 # practice: [age, damage] from burning and poison, which no number counts
 func on_dot(a: Array) -> void:
 	var e = Enemies.I.by_id.get(a[0]); if e == null: return
-	Fx.number(e.center() + Vector3.UP * e.half, a[1], Mods.ELEM_COLOR[1] if int(a[2]) & 1 else Mods.ELEM_COLOR[8]); if practice: dots.append([0.0, a[1]])
+	Fx.number(e.center() + Vector3.UP * e.half, a[1], Mods.ELEM_COLOR[1] if int(a[2]) & 1 else (Mods.ELEM_COLOR[8] if int(a[2]) & 8 else Color("ff8a94"))); if practice: dots.append([0.0, a[1]])
 
 func on_kill(e: Enemy, by: int) -> void:
 	if by == Net.my_id:

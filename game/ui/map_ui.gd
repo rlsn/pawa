@@ -109,8 +109,11 @@ func _hidden(r: int) -> void:
 	Kit.text(self, Vector2(x, y), Loc.f("Level {0}", [Floors.lv(b) + 1]) + "   " + Loc.t(Geo.BIOME_SUB[b]), 17, col.lightened(0.35), "bold", 0, bw); y += 44
 	Kit.boss(self, Vector2(x + 13, y), a.boss, 0.93); Kit.text(self, Vector2(x + 40, y + 1), Loc.t(Geo.BOSS_NAME[a.boss]), 20, Color.WHITE, "bold", 0, bw - 42); Kit.text(self, Vector2(x + 40, y + 18), Loc.t("Defeated") if dn else Loc.t(Geo.BOSS_SUB[a.boss]), 14, Kit.SUN if dn else Kit.DIM, "body", 0, bw - 42); y += 56
 	var wk: String = Weather.I.kind[b]; var wd: Dictionary = Weather.K[wk]; draw_circle(Vector2(x + 13, y), 15, Color("2a2440"), true, -1, true); draw_texture_rect(Icons.tex("w_" + wk), Rect2(x + 3, y - 10, 20, 20), false); Kit.text(self, Vector2(x + 40, y + 6), Loc.t(wd.n), 20, wd.c.lightened(0.3), "bold", 0, bw - 42); y += 38
-	y += Kit.wrap(self, Vector2(x, y), Loc.t(wd.d), bw, 16, Color(1, 1, 1, 0.85)) + 24; Kit.wrap(self, Vector2(x, y), Loc.t(Realms.HINT[r]), bw, 16, Kit.SUN)
+	y += Kit.wrap(self, Vector2(x, y), Loc.t(wd.d), bw, 16, Color(1, 1, 1, 0.85)) + 24; y += Kit.wrap(self, Vector2(x, y), Loc.t(Realms.HINT[r]), bw, 16, Kit.SUN) + 24; Kit.wrap(self, Vector2(x, y), _fond(b), bw, 16, Color(1, 1, 1, 0.85))
 	_knobs(); _foot(S)
+
+func _fond(b: int) -> String:
+	return Loc.f("Often found here: {0}", [Loc.t(", ").join(Loot.FAVOURITES[b].slice(0, 6).map(func(id): return Loc.t(Mods.db[id].name)))])
 
 func _mate(v: Vector2, q: Puppet) -> void:
 	## A friend, faded once they have not been heard of for a while.
@@ -171,7 +174,7 @@ func _world() -> void:
 		put.append(box); var x := box.position.x; Kit.box(self, Rect2(x, q.y - 11, 26, 22), Geo.BIOME_COLOR[i].darkened(0.42), Kit.INK, 2, 7); Kit.text(self, Vector2(x + 13, q.y + 5), n, 14, Color.WHITE, "num", 1); Kit.text(self, Vector2(x + 32, q.y + 6), t, 16, Color.WHITE, "bold", 0, 0.0, 7)
 		var wk: String = Weather.I.kind[i]; var wd: Dictionary = Weather.K[wk]
 		if sky > 0.02: var wc := Vector2(x + 32 + tw + 15, q.y); draw_circle(wc, 11, Color(Kit.INK, sky), true, -1, true); draw_texture_rect(Icons.tex("w_" + wk), Rect2(wc - Vector2(8, 8), Vector2(16, 16)), false, Color(1, 1, 1, sky))      # elsewhere it is a line in the box
-		if hot("bio%d" % i, box) > 0.0 and hover == "bio%d" % i: tip = {"p": q + Vector2(0, -8), "t": t, "s": Loc.f("Level {0}", [Floors.lv(i) + 1]) + "   " + Loc.t(Geo.BIOME_SUB[i]) + "\n" + Loc.f("{0}, then {1}", [Loc.t(wd.n), Loc.t(Weather.K[Weather.I.next[i]].n)]) + "\n" + Loc.t(wd.d)}
+		if hot("bio%d" % i, box) > 0.0 and hover == "bio%d" % i: tip = {"p": q + Vector2(0, -8), "t": t, "s": Loc.f("Level {0}", [Floors.lv(i) + 1]) + "   " + Loc.t(Geo.BIOME_SUB[i]) + "\n" + Loc.f("{0}, then {1}", [Loc.t(wd.n), Loc.t(Weather.K[Weather.I.next[i]].n)]) + "\n" + Loc.t(wd.d) + "\n" + _fond(i)}
 	for f in Game.marks: if Geo.where(Game.marks[f].p) == 0: _ping(w2.call(Game.marks[f].p))
 	for q in Game.puppets.values(): if Geo.where(q.global_position) == 0: _mate(w2.call(q.global_position), q)
 	_me(w2.call(here)); if not travel: tip = _chips(_any, true, tip)
