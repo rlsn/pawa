@@ -178,6 +178,12 @@ func s_music() -> void:
 		for q in f: e += q.x * q.x; pk = maxf(pk, absf(q.x))
 		e = sqrt(e / maxi(f.size(), 1)); check("%s plays %s (rms %.3f, peak %.2f)" % [Geo.BIOME_NAME[b], Sfx.TUNES[b], e, pk], Sfx.tune[Sfx.deck] == b and Sfx.gain[Sfx.deck] > 0.95 and Sfx.gain[1 - Sfx.deck] == 0.0 and e > 0.008 and pk < 0.95)
 		AudioServer.lock(); var apart: float = absf(Sfx.mus[Sfx.deck * 2].get_playback_position() - Sfx.mus[Sfx.deck * 2 + 1].get_playback_position()); AudioServer.unlock(); check("  and its two layers are in step (%.2f ms apart)" % (apart * 1000.0), apart < 0.0001)
+	if part > 0: return
+	# hitting a training dummy is practice, not a fight: the drummer only comes in for something that bites
+	Enemies.I.clear(); go(Geo.town(0).p.x, Geo.town(0).p.y, 1.0); Sfx.heat = 0.0; await wait(0.2)
+	for t in ["dummy", "thug"]:
+		var u: Enemy = Enemies.I.spawn(t, P.global_position + Vector3(0, 0, -4), 0.0, -1, [""]); u.target = P; u.provoked = true; await wait(1.0)
+		check("a %s %s the drummer (heat %.2f)" % [t, "does not call" if t == "dummy" else "calls", Sfx.heat], u.target == P and (Sfx.heat == 0.0 if t == "dummy" else Sfx.heat > 0.3)); Enemies.I.clear()
 
 func wait(s: float) -> void: await get_tree().create_timer(s).timeout
 

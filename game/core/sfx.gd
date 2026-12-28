@@ -200,7 +200,7 @@ func _process(dt: float) -> void:
 	if Game.playing and World.I:
 		b = World.I.biome(World.I.cam_pos.x, World.I.cam_pos.z, World.I.cam_pos.y); boss = Game.boss != null; var hot := false
 		for e in Enemies.I.units:
-			if is_instance_valid(e.target) and e.global_position.distance_to(World.I.cam_pos) < 45.0: hot = true; break
+			if not e.is_dummy() and is_instance_valid(e.target) and e.global_position.distance_to(World.I.cam_pos) < 45.0: hot = true; break
 		heat = move_toward(heat, 1.0 if hot else 0.0, dt * (0.7 if hot else 0.12)); fight = heat
 	# change records once somebody has really settled in the next place, not on every step over the border
 	stay = stay + dt if b != tune[deck] else 0.0

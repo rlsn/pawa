@@ -7,7 +7,7 @@
 - A theme opens while the boss arrives. When the boss gets angry, somebody new joins in, and it is somebody else for every boss: a crew that sings, a mad violin, a voice from the machine, a big band.
 - LADY CLAUDE keeps her piece, half as long again and with a garden in it. It is recorded anew in stereo, with a proper introduction that ends when her entrance does.
 - Mellow Springs has new music: piano, acoustic guitar and a long, unhurried saxophone, with a drummer when there is a fight. Its old tune now plays on the title screen.
-- Every region has its own band for fights: steel pans on the island, drums behind the garden wall, a work song in the mine.
+- Every region has its own band for fights: steel pans on the island, drums behind the garden wall, a work song in the mine. They leave you alone while you practise on the training dummies.
 - In the browser, a theme loads when you come near the boss who wrote it.
 - The parts of a piece now start exactly together. In the browser they could be a little apart.
 
