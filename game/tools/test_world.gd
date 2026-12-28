@@ -7,13 +7,22 @@ var fails := 0
 func check(t: String, ok: bool) -> void: print("  ", "ok   " if ok else "FAIL ", t); if not ok: fails += 1
 
 func _init() -> void:
-	var a := OS.get_cmdline_user_args(); if a.is_empty(): var w: WorldData = load("res://data/world.res"); _map(w, true); _stack(w); _cans(w); _stands(w); await _same(); print(fails, " failures"); quit(fails); return
+	var a := OS.get_cmdline_user_args(); if a.is_empty(): var w: WorldData = load("res://data/world.res"); _map(w, true); _stack(w); _cans(w); _stands(w); _slots(); await _same(); print(fails, " failures"); quit(fails); return
 	var turned := []; var marks := {}
 	for sd in range(int(a[0]), int(a[1]) + 1):
 		var g := WorldGen.new(sd); if not await g.land(): turned.append(sd); continue
 		var d := await g.finish(); print("map ", sd, ": ", " > ".join(Geo.ARENAS.map(func(q): return Geo.B.keys()[q.b]))); _map(d, false); _stack(d); _cans(d); _stands(d)
 		check("a way down to The Backlog, on dry land in The Crunch, away from everything", _gate(d, g)); _clear_roads(g); check("no two maps are the same", not marks.has(g.mark())); marks[g.mark()] = true
 	print("turned down before anybody saw them: ", turned); check("most numbers give a good map", turned.size() * 2 <= int(a[1]) - int(a[0]) + 1); Geo.shuffle(0); print(fails, " failures"); quit(fails)
+
+func _slots() -> void:
+	## In a browser the 2D renderer keeps the texture slots from 8 up for itself, and slot 0. What a 2D shader puts there is lost without an error.
+	var over := []; var seen := 0
+	for f in DirAccess.get_files_at("res://shaders"):
+		if not f.ends_with(".gdshader"): continue
+		var s: Shader = load("res://shaders/" + f); if s.get_mode() != Shader.MODE_CANVAS_ITEM: continue
+		var n := s.get_shader_uniform_list().filter(func(u): return u.type == TYPE_OBJECT).size(); seen += n; if n > 7: over.append("%s: %d" % [f, n])
+	check("no 2D shader has more textures than a browser has room for %s" % [over], over.is_empty() and seen > 0)
 
 func _same() -> void:
 	## The generator still makes the map that ships, and the same number always makes the same map.
