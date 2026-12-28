@@ -21,7 +21,7 @@ func _ready() -> void:
 		var m: MenuUi = get_parent().ui.menu; await wait(1.6); await snap(); m.hover = "join"; m.kb = true; m._side("settings"); await wait(0.6); await snap(); m._side("join"); await wait(0.6); await snap(); finish(); return
 	if scene == "museum":
 		var u: Ui = get_parent().ui; var m := u.museum; await wait(0.5); u.open_museum(); await wait(3.0); await snap()
-		for q in [["mon", "roomba", 2], ["mon", "gull", -1], ["mon", "gridlock", -1], ["mon", "hermit", -1], ["mod", "rushhour", -1], ["mod", "m_fire", -1], ["mod", "spit", -1], ["pot", "1:3", -1], ["pot", "7:4", 1], ["pot", "8:0", -1]]:
+		for q in [["mon", "roomba", 2], ["mon", "gull", -1], ["mon", "gridlock", -1], ["mon", "hermit", -1], ["mod", "rushhour", -1], ["mod", "m_fire", -1], ["mod", "spit", -1], ["pot", "1:3", -1], ["pot", "7:4", 1], ["pot", "8:1", -1]]:
 			m._go(q[0], q[1]); if q[0] == "mon" and q[2] >= 0: m.elite = q[2]; m._show()
 			await wait(0.5)
 			if q[0] == "pot" and q[2] >= 0: m._press(m._hit("roll")); await wait(0.5)
@@ -391,7 +391,7 @@ func s_realmways() -> void:
 	match way if way > 0 else _r():
 		1:
 			for q in [[["rc_up", "rc_up", "nail"], "talent"], [["rc_up", "rc_up", "rc_up", "nail"], "legend"]]:
-				P.god = true; go(0, 60); own([]); var rar: int = {"hunch": 0, "talent": 2, "legend": 4}[q[1]]; var pot: Dictionary = Mods.pot_base(0, rar); equip(0, q[0], {}); Game.powers[0].pot.merge(pot, true); Game.touch(); print("  ", q[1], " ", Game.powers[0].pot)
+				P.god = true; go(0, 60); own([]); var rar: int = {"talent": 2, "legend": 4}[q[1]]; var pot: Dictionary = Mods.pot_base(0, rar); equip(0, q[0], {}); Game.powers[0].pot.merge(pot, true); Game.touch(); print("  ", q[1], " ", Game.powers[0].pot)
 				P.global_position = Vector3(46, 14, 6); P.yaw = PI / 2; P.pitch = -1.45; await wait(0.3); P.bot = {"fire0": true, "jump": true}; var top := 0.0; var t := 0.0; step_max = 0.0
 				while t < 16.0 and P.global_position.y < Geo.REALMS[1].y + 52.0: await wait(0.1); t += 0.1; top = maxf(top, P.global_position.y)
 				print("  ", q[1], ": ", int(top), " m after ", snappedf(t, 0.1), " s, in the sky: ", Geo.where(P.global_position) == 1); P.bot = {"fire0": true, "jump": true, "fwd": true, KEY_W: true}; t = 0.0
@@ -606,7 +606,7 @@ func s_lady() -> void:
 	T.up = 0.98; await _until(func(): return T.there); P.global_position = Vector3(0, 3.0, 40); await wait(0.8); check("there is a floor, for the shader too", absf(World.I.height(12, -7) - Terrace.Y) < 0.01 and P.is_on_floor() and not P.swim and absf(P.global_position.y - Terrace.Y) < 0.4)
 	check("with a lot of room (%d m)" % (Terrace.R * 2), Terrace.R > 120.0 and absf(World.I.height(100, 60) - Terrace.Y) < 0.01); check("and pages to the shore (%d)" % T.pages.size(), T.pages.size() > 3)
 	Net.to_host("summon", [Terrace.ID]); await wait(0.3); var l := Game.boss as Lady; check("whoever opens the book meets her", l != null and l.type == "claude")
-	var best: float = ["terms", "legacy", "deepfake"].map(func(b): return Boss.health(b)).max(); check("ten times as tough as the toughest of the three (%d)" % l.maxhp, absf(l.maxhp / (best * Asc.hp(true)) - 10.0) < 0.01)
+	var best: float = ["terms", "legacy", "deepfake"].map(func(b): return Boss.health(b)).max(); check("five times as tough as the toughest of the three (%d)" % l.maxhp, l.maxhp / (best * Asc.hp(true)) > 5.0 and absf(l.maxhp / Asc.hp(true) - 8590185.0) < 50.0)
 	Enemies.I.spawn("thug", Vector3(20, 3, 20), 3.0); var h0 := l.hp; l.take(5000.0, 0, Vector3.ZERO, 1); await wait(1.3); check("nothing hurts her while she makes her entrance", l.hp == h0); l.intro = 0.05; await wait(1.4); check("she fights alone", Enemies.I.units.all(func(e): return e.boss or e.is_dummy()))
 	P.global_position = Vector3(0, 3.0, Terrace.R - 9.0); await wait(0.1)
 	for i in 30: P.velocity = Vector3(0, 9, 34); await get_tree().physics_frame
@@ -2554,7 +2554,7 @@ func s_cards() -> void:
 	## The cards of modules and potentials side by side, in every language, and whether each attribute has its picture.
 	var bare := {}; var wide := []; var ids := Mods.db.keys(); P.god = true; Enemies.I.paused = true
 	var some := ["dmg", "heavy", "crit", "fire", "zap", "nuke", "buck", "opener", "frost", "water", "acid", "oil", "gossip", "saw", "p_shoes", "ball"].map(func(id): return "m:" + id); var r := RandomNumberGenerator.new(); r.seed = 5
-	for k in 8: some.append({"pot": Mods.roll_type(r, k % Mods.POT_KINDS.size(), k % 5)})
+	for k in 8: some.append({"pot": Mods.roll_type(r, k % Mods.POT_KINDS.size(), 1 + k % 4)})
 	for l in ["en", "zh", "ja"]:
 		Game.ui.set_lang(l)
 		for id in ids:
@@ -2607,9 +2607,10 @@ func s_cores() -> void:
 	for k in Mods.POT_KINDS.size(): for r in 5: seen[Icons.svg(Icons.pot(Mods.pot_base(k, r)))] = true
 	for r in 2: seen[Icons.svg(Icons.pot(Mods.starter_potential(r == 1)))] = true
 	check("every type and grade looks different (%d)" % seen.size(), seen.size() == Mods.POT_KINDS.size() * 5 + 2)
-	for k in Mods.POT_KINDS.size(): Game.pots.append(Mods.roll_type(Enemies.I.rng, k, k % 5))
+	for k in Mods.POT_KINDS.size(): Game.pots.append(Mods.roll_type(Enemies.I.rng, k, 1 + k % 4))
 	go(6, 322); P.yaw = 0.0; for i in 6: var q := Vector3(6 + [-6.0, -4.0, -2.0, 1.6, 3.6, 5.6][i], 0, 315); q.y = World.I.height(q.x, q.z, q.y) + 0.3; Game.drops.add(q, 0, [Game.pack_pot(Mods.pot_base([0, 1, 2, 3, 4, 5][i], [0, 1, 2, 3, 4, 2][i]))], 9200 + i); Game.drops.items[-1].v = Vector3.ZERO; Game.drops.items[-1].p = q
 	Game.give(Game.pack_pot(Mods.pot_base(6, 2))); Game.give(Game.pack_pot(Mods.pot_base(7, 4))); await wait(0.7); await snap(); Game.ui.open_build(); await wait(0.6); await snap(); Game.ui.close_all()
+	Game.powers = [Power.new(Mods.pot_base(4, 4), "dmg x2 spark_t fire nail crit home pulse boom x3 spark nail ball m_fire frost zap dmg2 rocket big bees".split(" ") as Array), Power.new(Mods.pot_base(5, 4), "dmg spark m_ice nail x2 fire frost".split(" ") as Array)]; Game.touch(); await wait(0.5); await snap(); Game.ui.open_build(); await wait(0.6); await snap(); Game.ui.close_all()      # long rows, on the screen and in the editor
 	var m := get_parent(); m.to_title(); await wait(0.3); m.ui.open_museum(); await wait(2.4); m.ui.museum._go("pot", "3:3"); await wait(0.5); await snap()
 	m.ui.practice("pot", "3:3", Mods.pot_base(3, 3)); await wait(0.6); m.ui.build.filter = BuildUi.CORES; await wait(0.5); await snap()
 

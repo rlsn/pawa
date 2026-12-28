@@ -30,7 +30,7 @@ const LESSONS := [
 	{"id": "pot", "lv": 1, "n": "A potential that fits the row", "t": "Rapid and Restless potentials suit many cheap shots. Patient and Deep ones pay for heavy casts, and Vast ones hold long rows. One that shuffles is stronger for its rarity, but plays the row in a random order. Keep such a row simple.", "ex": [
 		{"n": "Cheap shots, Patient potential", "d": "Most of the time goes by with waiting.", "pot": [1, 2], "row": "dmg card nail nail", "wrong": true},
 		{"n": "Cheap shots, Rapid potential", "d": "The same row with hardly any wait between the shots.", "pot": [0, 2], "row": "dmg card nail nail", "up": true},
-		{"n": "Heavy cast, Patient potential", "d": "One big cast hardly notices the wait. A Rapid potential has too few slots for this row.", "pot": [1, 2], "row": "dmg2 glass crit2 critx dup3 fire_t boom", "up": true}]},
+		{"n": "Heavy cast, Patient potential", "d": "One big cast hardly notices the wait. A Rapid potential has too little mana for this row.", "pot": [1, 2], "row": "dmg2 glass crit2 critx dup3 fire_t boom", "up": true}]},
 	{"id": "add", "lv": 1, "n": "Add first, then multiply", "t": "Flat damage, like Creatine, goes on top of every hit, so it is worth most on shots with many pellets. Percentages, like Blood Drive, then multiply the sum. Among themselves percentages only add up. So mix both kinds instead of piling up one.", "ex": [
 		{"n": "Flat damage on one big hit", "d": "The javelin hits hard already, so the bonus is a small part of it.", "pot": [6, 2], "row": "dmg2 sign"},
 		{"n": "Flat damage on six pellets", "d": "A weaker shot, but every pellet takes a share of the bonus.", "pot": [6, 2], "row": "dmg2 buck", "up": true},

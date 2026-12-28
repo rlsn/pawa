@@ -12,7 +12,7 @@ const SPOILS := 0.2            # how often a boss leaves each of its two modules
 const COIN := 0.34 * SHARE     # coins of a monster for each point of what it is worth
 const LEAST := 1               # minimum before sharing and rounding
 
-## Everything that is handed out goes by these: monsters, bosses, waves, camps, the arcade, the shops and the gacha. Chances in percent of an uncommon, a rare, an epic and a legendary one, the rest is common. Then what every
+## Everything that is handed out goes by these: monsters, bosses, waves, camps, the arcade, the shops and the gacha. Chances in percent of an uncommon, a rare, an epic and a legendary one, the rest is common, and a potential that would be is uncommon instead. Then what every
 ## level of the place adds to each, and every level of ascension. tools/test_loot.gd counts them.
 const ODDS := {
 	"gacha": [[27.0, 9.0, 5.0, 0.8], [1.0, 0.6, 0.2, 0.05], [0.5, 0.3, 0.12, 0.03]],
@@ -33,7 +33,7 @@ static func module(rng: RandomNumberGenerator, k: String, level: float, luck := 
 	for r in range(grade(rng, k, level, luck, least), -1, -1):
 		var l: Array = Mods.by_rarity[r].filter(func(id): return type < 0 or Mods.db[id].type == type); if not l.is_empty(): return "m:" + l[rng.randi() % l.size()]
 	return "m:spark"
-static func core(rng: RandomNumberGenerator, level: float, luck := 0.0, least := 0) -> Dictionary: return Game.pack_pot(Floors.mature(rng, Mods.roll_type(rng, rng.randi() % Mods.POT_KINDS.size(), grade(rng, "core", level, luck, least))))
+static func core(rng: RandomNumberGenerator, level: float, luck := 0.0, least := 0) -> Dictionary: return Game.pack_pot(Floors.mature(rng, Mods.roll_type(rng, rng.randi() % Mods.POT_KINDS.size(), grade(rng, "core", level, luck, maxi(least, 1)))))
 static func heart(rng: RandomNumberGenerator, level: float, luck := 0.0) -> String: return "heart%d" % grade(rng, "core", level, luck)
 static func rise(level: float) -> float: return 1.0 + 0.03 * clampf(level, 0.0, FAR) + 0.02 * Asc.now()      # and how much more there is of what camps, bosses, waves and the arcade pay
 
