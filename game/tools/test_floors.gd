@@ -95,6 +95,13 @@ func _init() -> void:
 		for q in l: if l.count(q) > 1 or q == "merge:fire:home" or q.begins_with("merge:") and (not Mods.can_merge(q.get_slice(":", 1), q.get_slice(":", 2)) or Mods.astray(Mods.get_mod(q.get_slice(":", 2)).get("m", {}))): odd.append(q)
 		for q in l: if ":" in q and F.with(ps, grown, q) < F.force(ps) * F.LOSS: odd.append([q, "a trap"])
 	check("a boss always has three offers (%d short), all of them good %s" % [short, str(odd.slice(0, 4))], short == 0 and odd.is_empty())
+	# Second Opinion: five, however few perks are left
+	short = 0; odd = []
+	for i in 200:
+		var ps := [Power.new(Mods.pot_base(4, 3), row), Power.new(Mods.pot_base(4, 3), row)]; var l: Array = F.tickets(rng, ps, {}, ["cardio", "glass", "crit", "vits", "luck", "dash"].slice(0, i % 7), i % 10 == 0, [], 0, 2)
+		if l.size() != 5: short += 1
+		for q in l: if l.count(q) > 1: odd.append(q)
+	check("with Second Opinion it is five (%d short), none of them twice %s" % [short, str(odd.slice(0, 4))], short == 0 and odd.is_empty())
 	var empty: Array = F.tickets(rng, [Power.new(Mods.pot_base(0, 3), []), Power.new(Mods.pot_base(0, 3), [])], {}, []); check("even for somebody with empty hands", not empty.is_empty()); F.clear()
 	# ---- cores
 	var pot := Mods.pot_base(0, 3); var was := pot.duplicate(true); for i in 400: Mods.charge(pot)

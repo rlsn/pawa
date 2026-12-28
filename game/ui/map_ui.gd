@@ -218,7 +218,7 @@ func _perks(x: float, y: float, bw: float, tip: Dictionary) -> Dictionary:
 	var pz := 50.0; while pz > 26.0 and y + ceilf(Game.perks.size() / floorf((bw + 8) / (pz + 8))) * (pz + 8) > size.y - 66.0: pz -= 2.0
 	var per := int((bw + 8) / (pz + 8))
 	for i in Game.perks.size():
-		var k: String = Game.perks[i]; var r := Rect2(x + (i % per) * (pz + 8), y + int(i / per) * (pz + 8), pz, pz); hot("pk" + k, r); Kit.box(self, r, Color("f7f5ff"), Color(0, 0, 0, 0), 0, 10); draw_circle(r.get_center(), pz * 0.42, Kit.INK, true, -1, true); draw_texture_rect(Icons.tex(OverUi.icon(k)), r.grow(-pz * 0.22), false)
+		var k: String = Game.perks[i]; var r := Rect2(x + (i % per) * (pz + 8), y + int(i / per) * (pz + 8), pz, pz); hot("pk" + k, r); Kit.box(self, r, OverUi.tint(k), Color(0, 0, 0, 0), 0, 10); draw_circle(r.get_center(), pz * 0.42, Kit.INK, true, -1, true); draw_texture_rect(Icons.tex(OverUi.icon(k)), r.grow(-pz * 0.22), false)
 		if hover == "pk" + k: tip = {"p": r.position + Vector2(pz * 0.5, -4), "t": Loc.t(Game.PERKS[k][0]), "s": Loc.t(Game.PERKS[k][1])}
 	return tip
 

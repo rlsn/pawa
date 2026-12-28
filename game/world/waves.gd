@@ -57,7 +57,7 @@ func _rest(w: int) -> void:
 	var b := Geo.arena(Floors.boss_of(w - 1 if w > 1 and w == Floors.first(w) else Floors.first(w) + Floors.BLOCK - 1)).b as int if w > 1 else Geo.TOWNS[0].b as int      # the town of the boss that just fell
 	var l := Geo.TOWNS.filter(func(t): return t.b == b); var town: Dictionary = l[0] if not l.is_empty() else Geo.TOWNS[rng.randi() % Geo.TOWNS.size()]
 	_move({"ph": "rest", "b": town.b, "boss": "", "c": World.I.stand(town), "r": town.r + 24.0, "cast": [], "left": 0, "all": 0, "t": 0.0, "ready": {}})
-	for id in Game.poi.stock: if Game.poi.stock[id].d.b == town.b: Net.cast_all("stock", [id, rng.randi(), 0.0, 0, 0])      # new goods, once everybody knows how far we are
+	for id in Game.poi.stock: if Game.poi.stock[id].d.b == town.b: Net.cast_all("stock", [id, rng.randi(), 0.0])      # new goods, once everybody knows how far we are
 
 func _fight(w: int) -> void:
 	if Floors.first(w) != Floors.first(Floors.wave): Floors.put(Floors.deal(Game.room_world(), w, Floors.rules))

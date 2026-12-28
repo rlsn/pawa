@@ -73,6 +73,7 @@ menu = read("ui/menu_ui.gd")
 for x in re.findall(r'\["\w+", (?:"Continue" if old else )?"([^"]+)", (?:Loc|"")', menu): add(x, "menu")
 for x in ["Continue", "New game", "Save this world", "Quit", "Save and quit"]: add(x, "menu")
 for x in ["saves", "join"]: keys.pop(x, None)      # names of pages, caught by the pattern above
+for x in re.findall(r'": \[' + STR, re.search(r"const KIND := \{(.*?)\}", read("ui/over_ui.gd"), re.S)[1]): add(x, "ticket")
 b = read("ui/build_ui.gd")
 for x in re.findall(STR, re.search(r"TABS := \[(.*?)\]", b)[1]): add(x, "tab")
 for x in re.findall(r'\["([A-Z][a-z ]+)", ', b): add(x, "stat")

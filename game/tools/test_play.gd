@@ -888,6 +888,7 @@ func s_manners() -> void:
 	fell.call("hermit"); check("a boss gives 25 max HP, there and then (%d of %d)" % [P.hp, P.max_hp], P.max_hp == 150.0 and P.hp == 85.0 and Game.gifts == 1 and Game.owed == 1); check("which makes no heart in the shops dearer", Pois.heart_price() == dear)
 	fell.call("hermit"); check("but only once", P.max_hp == 150.0); fell.call("oldgrowth"); check("and the next one again", P.max_hp == 175.0); var kept_hp: Dictionary = JSON.parse_string(Game._pack()); Game._unpack(JSON.stringify(kept_hp)); check("a save keeps it", Game.hearts == 3.0 and Game.gifts == 2)
 	kept_hp.erase("gifts"); kept_hp.hearts = 1.0; Game._unpack(JSON.stringify(kept_hp)); check("a save from before gets it for the bosses that are down", Game.hearts == 3.0 and Game.gifts == 2); check("whoever comes late is made even, once", Game._even(5) == 3 and Game._even(5) == 0 and Game.hearts == 6.0)
+	var had: Array = Game.perks; var was: int = Game.owed; Game.perks = ["second"]; fell.call("gridlock"); check("one choice for every boss, with Second Opinion as well", Game.owed == was + 1); Game.perks = had
 	Game.hearts = 0.0; Game.gifts = 0; Game.owed = 0; Game.recompute(); P.hp = P.max_hp
 	# whose tickets are whose: another player at the same point is offered others, mergers and potentials as well, and a reload changes nothing
 	var full := ["fire", "nail", "dmg", "home", "crit", "nade", "spark", "big", "dmg2"]; var kept: Array = [Game.powers, Game.inv, Game.perks, Game.world]; Game.world = "same"; Game.owed = 1; Game.perks = ["cardio", "vits"]
@@ -924,10 +925,10 @@ func s_manners() -> void:
 	far.last_hit[Net.my_id] -= 0.1; check("an older hit does not", Enemies.I.participants(far).is_empty())
 	far._drain(1.0, Net.my_id, 8); check("poison counts too", Enemies.I.participants(far) == [Net.my_id]); calm()
 	var group := still("thug", P.global_position + Vector3(14, 0, 0)); group.rescale(3)
-	var prior := Game.dry; Game.dry = 0.0; Game.shared_loot = true; Enemies.I.rng.seed = 731
+	var prior := Game.dry; Game.dry = 0.0; Enemies.I.rng.seed = 731
 	var step := Loot.worth(group.def); group.take(1e9, 0, Vector3.ZERO, Net.my_id)
-	check("the shared pile keeps three rolls even if two walked away", is_equal_approx(Game.dry, step * 3))
-	Game.shared_loot = false; Game.dry = prior
+	check("one roll each, also when two others walked away", is_equal_approx(Game.dry, step))
+	Game.dry = prior
 	Game.found = {}; Game._on_found(2, [["12", 5, "a name that is far too long"]]); check("#16 friends' finds arrive, nonsense does not %s" % [Game.found], Game.found == {"12": 1})
 	Game.tut = {"dummy": true, "build": true}; Game.ui.hud.begin(); check("#18 the first steps can be seen again", Game.tut.is_empty() and Game.ui.hud.step == 0)
 	Game.ui.show_perks(["luck", "crit", "cardio"]); await wait(0.2); check("#15 alone the game waits while you choose", get_tree().paused); Game.ui._done(); await wait(0.2); check("#15 and goes on after it", not get_tree().paused); calm()

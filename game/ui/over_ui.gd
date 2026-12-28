@@ -5,6 +5,14 @@ var kind := ""; var choices: Array = []; var chosen := ""; var out := 0.0
 var done: Callable
 const PERK_ICON := {"cardio": "p_shoes", "legday": "p_jump", "vits": "heart", "fiber": "p_batt", "thick": "p_hard", "vamp": "steal", "luck": "p_crit", "insure": "bubble", "dash": "p_dash", "crit": "crit"}
 
+## Every kind of ticket: what it is called, and its colour.
+const KIND := {"attack": ["Attack perk", Kit.HOT], "defence": ["Defence perk", Color("a9b8cc")], "move": ["Movement perk", Kit.ICE], "supply": ["Supply perk", Kit.SUN], "team": ["Team perk", Team.C],
+	"core": ["Potential", Kit.VIO], "merge": ["Merger", Color("ff8a3d")]}
+static func kind_of(k: String) -> String:
+	return "merge" if k == "idea" or k.begins_with("merge:") else ("core" if k.begins_with("core:") else Game.perk_kind(k))
+static func tint(k: String) -> Color: return KIND[kind_of(k)][1]
+static func label(k: String) -> String: return Loc.t(KIND[kind_of(k)][0])
+
 static func icon(k: String) -> String:
 	if k.begins_with("merge:"): return k.get_slice(":", 1)
 	if k.begins_with("core:"): return Icons.pot(Game.powers[int(k.get_slice(":", 1))].pot)
@@ -105,29 +113,29 @@ func _perks(S: Vector2) -> void:
 	var cy := S.y * 0.5
 	Kit.text(self, Vector2(S.x * 0.5, cy - 268), Loc.t("Choose a perk") if choices.all(func(q): return Game.PERKS.has(q)) else Loc.t("Choose one"), 60, Kit.SUN, "head", 1, S.x - 80, 10)
 	Kit.text(self, Vector2(S.x * 0.5, cy - 228), _calm(), 19, Color.WHITE, "bold", 1, S.x - 80, 5)
-	if chosen == "" and _under() + 52.0 < S.y - 10.0: Kit.keys(self, Vector2(S.x * 0.5, _under() + 52.0), [["1", "2", "3"].slice(0, choices.size()) + (["4"] if choices.size() > 3 else []) + [Loc.t("Pick")], ["Enter", Loc.t("Confirm")], ["LMB", Loc.t("Take it")]], rise(0.5), 1)
+	if chosen == "" and _under() + 52.0 < S.y - 10.0: Kit.keys(self, Vector2(S.x * 0.5, _under() + 52.0), [range(choices.size()).map(func(i): return str(i + 1)) + [Loc.t("Pick")], ["Enter", Loc.t("Confirm")], ["LMB", Loc.t("Take it")]], rise(0.5), 1)
 	if chosen != "": out += dt; if out > 0.55: done.call(); return
-	var w := 300.0 if choices.size() < 4 else minf(300.0, (S.x - 60.0) / 4.0 - 24.0); var h := 392.0; var n := choices.size()
+	var n := choices.size(); var gap := 34.0 if n < 4 else 22.0; var room := (S.x - 60.0) / n - gap; var w := clampf(room, 240.0, 300.0); var z := minf(room / w, 1.0); var h := 392.0      # z: narrower than that and they get smaller instead
 	for i in n:
-		var k: String = choices[i]; var pk: Array = card(k); var t := rise(dealt + 0.12 + i * 0.1, 2.6); var merge := k.begins_with("merge:"); var col: Color = Team.C if k in Game.TEAM_PERKS else Kit.LINES[(Game.PERKS.keys().find(k)) % 5] if Game.PERKS.has(k) else (Mods.RARITY_COLOR[Mods.get_mod(k.get_slice(":", 2)).rar] if merge else (Kit.MINT if k == "idea" else Kit.VIO))
-		var x := S.x * 0.5 + (i - (n - 1) * 0.5) * (w + (34 if n < 4 else 22)); var hv := hot("p%d" % i, Rect2(x - w * 0.5, cy - h * 0.5 + 20, w, h), func(): _choose(i))
+		var k: String = choices[i]; var pk: Array = card(k); var t := rise(dealt + 0.12 + i * 0.1, 2.6); var merge := k.begins_with("merge:"); var col := tint(k)
+		var x := S.x * 0.5 + (i - (n - 1) * 0.5) * (w * z + gap); var hv := hot("p%d" % i, Rect2(x - w * z * 0.5, cy - h * z * 0.5 + 20, w * z, h * z), func(): _choose(i))
 		var drop := (1.0 - t) * (S.y * 0.7); var a := 1.0
 		if chosen != "": 
 			if chosen == k: hv = 1.0; drop = -out * out * 900.0
 			else: a = clampf(1.0 - out * 3.0, 0, 1)
-		draw_set_transform(Vector2(x, cy + 20 + drop - hv * 14.0), (i - (n - 1) * 0.5) * 0.035 * (1.0 - hv) + (1.0 - t) * 0.3, Vector2.ONE * (1.0 + hv * 0.03))
+		draw_set_transform(Vector2(x, cy + 20 + drop - hv * 14.0), (i - (n - 1) * 0.5) * 0.035 * (1.0 - hv) + (1.0 - t) * 0.3, Vector2.ONE * (1.0 + hv * 0.03) * z)
 		var r := Rect2(-w * 0.5, -h * 0.5, w, h)
 		Kit.ticket(self, Rect2(r.position + Vector2(7, 9), r.size), Color(0, 0, 0, 0.45 * a), 170); Kit.ticket(self, r, Color(Color("f7f5ff").lerp(Color.WHITE, hv), a), 170)
 		draw_rect(Rect2(r.position, Vector2(w, 158)), Color(col, a)); draw_circle(Vector2(0, r.position.y + 80), 56, Color(Kit.INK, 0.9 * a), true, -1, true); draw_texture_rect(Icons.tex(icon(k)), Rect2(-36, r.position.y + 44, 72, 72), false, Color(1, 1, 1, a))
 		if merge: draw_circle(Vector2(46, r.position.y + 122), 27, Color(Kit.INK, a), true, -1, true); draw_circle(Vector2(46, r.position.y + 122), 24, Color(Color("2a2050"), a), true, -1, true); draw_texture_rect(Icons.tex(k.get_slice(":", 2)), Rect2(28, r.position.y + 104, 36, 36), false, Color(1, 1, 1, a)); draw_circle(Vector2(-46, r.position.y + 122), 15, Color(Kit.SUN, a), true, -1, true); Kit.text(self, Vector2(-46, r.position.y + 131), "+", 26, Color(Kit.INK, a), "num", 1)
-		var kd := Loc.t("Merger") if merge or k == "idea" else (Loc.t("Potential") if k.begins_with("core:") else Loc.t("Team perk" if k in Game.TEAM_PERKS else "Perk")); Kit.text(self, Vector2(0, r.position.y + 192), kd, 13, Color(Kit.INK, 0.55 * a), "bold", 1)
+		Kit.text(self, Vector2(0, r.position.y + 192), label(k), 13, Color(Kit.INK, 0.55 * a), "bold", 1)
 		var nx := r.position.x + w - 0.0
 		for q in range(int(r.position.x) + 22, int(nx) - 18, 15): draw_rect(Rect2(q, r.position.y + 169, 8, 2), Color(Kit.INK, 0.3 * a))
 		Kit.text(self, Vector2(0, r.position.y + 218), pk[0], 27 if Kit.width(pk[0], 27, "head") < w - 36 else 21, Color(Kit.INK, a), "head", 1, w - 28)
-		var fs := 19; while fs > 13 and Kit.wrap_h(pk[1], w - 44, fs, "bold") > 100.0: fs -= 1
+		var fs := 19; while fs > 11 and Kit.wrap_h(pk[1], w - 44, fs, "bold") > 126.0: fs -= 1
 		Kit.wrap(self, Vector2(0, r.position.y + 248), pk[1], w - 44, fs, Color(Kit.INK, 0.8 * a), "bold", 1)
 		if hover == "p%d" % i and chosen == "": draw_rect(r.grow(5), Kit.SUN, false, 5.0)
-		if a > 0.9: Kit.key(self, Vector2(-14, r.end.y - 36), str(i + 1))
+		if a > 0.9: Kit.key(self, r.position + Vector2(14, 28), str(i + 1))
 		draw_set_transform(Vector2.ZERO)
 	_reroll_button(S); _fold_button(S)
 

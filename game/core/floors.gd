@@ -218,17 +218,17 @@ static func deep(powers: Array, grown: Dictionary) -> float:
 	for k in grown: n += grown[k].count("~")
 	return clampf((n - DEEP[0]) / float(DEEP[1]), 0.0, 1.0)
 
-static func tickets(rng: RandomNumberGenerator, powers: Array, grown: Dictionary, perks: Array, special := false, bag: Array = [], had := 0) -> Array:
+static func tickets(rng: RandomNumberGenerator, powers: Array, grown: Dictionary, perks: Array, special := false, bag: Array = [], had := 0, more := 0) -> Array:
 	## One of these is yours: a perk nobody has given you yet ("perk"), a merger ("merge:module:what goes in"), a merger you make yourself ("idea")
 	## or something for a potential ("core:0:slot", see Mods.learn). Each is for another part of the build, so it is not only a question of which number is bigger.
-	## bag: modules that could go into something. had: how many perks there are already.
+	## bag: modules that could go into something. had: how many perks there are already. more: tickets on top of the usual ones.
 	## special: a hidden boss fell. It only deals in the rarest.
-	var out := []; var k := TICKETS + (1 if pays("merge") else 0); var most := ripe(powers, had) if perks.size() >= k else 1.0; var left := _mix(rng, perks.duplicate()); var now := force(powers)
+	var out := []; var k := TICKETS + more + (1 if pays("merge") else 0); var most := ripe(powers, had) if perks.size() >= k else 1.0; var left := _mix(rng, perks.duplicate()); var now := force(powers)
 	if not special:
 		if not left.is_empty(): out.append(left.pop_back())
 		if left.is_empty() or rng.randf() < most: out.append(core_offer(rng, powers, grown, now))
 	if special or left.is_empty() or rng.randf() < most:
-		var l := merge_offers(rng, powers, grown, k - out.size() if special or pays("merge") or left.is_empty() else 1, special, now)
+		var l := merge_offers(rng, powers, grown, k - out.size() if special or pays("merge") or left.is_empty() else maxi(k - out.size() - left.size(), 1), special, now)
 		if not special and bag.size() >= 5 and not l.is_empty() and rng.randf() < 0.2: l[-1] = "idea"
 		for q in l: out.push_front(q)
 	while out.size() < k and not left.is_empty(): out.append(left.pop_back())

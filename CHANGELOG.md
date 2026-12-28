@@ -1,6 +1,21 @@
 # Changelog
 
+## 0.16.1
+
+**Perks in their own colours**
+- The colour of a perk now says what it is for: pink for attack, grey for defence, blue for movement, yellow for supplies and green for the team. Potentials are purple and mergers orange. The ticket names the kind as well, and perks look the same in your powers, on the map, in the museum and on the Pawaboard.
+
+**Second Opinion is weaker**
+- It no longer gives you two perks for every boss. From now on it lets you choose one out of five instead of one out of three.
+
+**Burn Rate has a station you can reach**
+- The metro station at Burn Rate stood halfway up the wall of the crater. It is on the crater floor now, at the edge of the arena.
+
 ## 0.16.0
+
+**Everybody gets their own loot**
+- Free-for-all is gone. Every room has personal loot now: only you see your drops, and only you buy from your shelves. To give a friend something, drop it from your bag.
+- Worlds you saved with Free-for-all go on with personal loot.
 
 **Every boss wrote its own music**
 - All fourteen bosses besides LADY CLAUDE have a theme of their own, about two minutes long and fast from beginning to end, and no two are the same kind of thing. THE HOMEOWNERS ring and will not leave, Old Growth stamps through its forest, Meltdown plays you something nice to show how calm it is, and Burn Rate throws a disco in a burning building. The Headhunter dances a tango, Hermit Cruise has steel pans and a pool bar, Absolute Zero has one voice and a storm, Blue Screen is always one beat short, and Terms of Service is a fugue with a typewriter. The Algorithm recommends you a tune, and if you have been to a certain front door you will know whose it was.

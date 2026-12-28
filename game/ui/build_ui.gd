@@ -73,7 +73,7 @@ func _bag() -> Array:
 	if Game.practice:
 		if filter == CORES: return seek.pick(range(Mods.POT_KINDS.size() * 5).map(func(k): return (k % Mods.POT_KINDS.size()) * 5 + 4 - int(k / float(Mods.POT_KINDS.size()))), func(k): return Seek.of_pot(Mods.pot_base(k / 5, k % 5)))
 		if filter == TARGETS: return seek.pick(MuseumUi._monsters(), func(k): return [MuseumUi._mon_name(k), ""])
-		if filter == PERKS: return seek.pick(Game.PERKS.keys().filter(Game.to_try), func(k): return [Loc.t(Game.PERKS[k][0]), Loc.t(Game.PERKS[k][1])])
+		if filter == PERKS: return seek.pick(Game.perks_by_kind().filter(Game.to_try), func(k): return [Loc.t(Game.PERKS[k][0]), Loc.t(Game.PERKS[k][1])])
 		return seek.pick(_sorted(), Seek.of_mod)
 	var a := []; for id in _sorted(): for n in int(Game.inv[id]): a.append(id)
 	if filter < 0 or filter == CORES: var p := range(Game.pots.size()); p.sort_custom(func(x, y): return Game.pots[x].rar > Game.pots[y].rar or Game.pots[x].rar == Game.pots[y].rar and x < y); a += p
@@ -186,7 +186,7 @@ func _friends(dock: float) -> void:
 	if ps.is_empty(): Kit.text(self, r.position + Vector2(24, 60), Loc.t("Nothing to see yet."), 14, Kit.DIM, "bold")
 	if pk.is_empty(): return
 	Kit.text(self, Vector2(r.position.x + 24, y + 14), Loc.t("Perks"), 15, Kit.SUN, "head"); y += 24
-	for k in pk.size(): var t := Rect2(r.position.x + 24 + (k % (per + 1)) * 40.0, y + int(k / float(per + 1)) * 40.0, 34, 34); var o := _hot(t) and drag.is_empty(); Kit.box(self, t, Color("241a52"), Color(Kit.SUN, 1.0 if o else 0.4), 2, 9); draw_texture_rect(Icons.tex(OverUi.icon(pk[k])), t.grow(-6), false); if o: tip = {"perk": pk[k], "by": r}
+	for k in pk.size(): var t := Rect2(r.position.x + 24 + (k % (per + 1)) * 40.0, y + int(k / float(per + 1)) * 40.0, 34, 34); var o := _hot(t) and drag.is_empty(); Kit.box(self, t, Color("241a52"), Color(OverUi.tint(pk[k]), 1.0 if o else 0.6), 2, 9); draw_texture_rect(Icons.tex(OverUi.icon(pk[k])), t.grow(-6), false); if o: tip = {"perk": pk[k], "by": r}
 
 func _tip_at(w: float, h: float, dock: float) -> Vector2:
 	## Beside the dock, never over what is being edited; or beside a friend's card.
@@ -576,7 +576,7 @@ func _own_perks(off: float) -> void:
 		if i == n:
 			Kit.box(self, q, Color("241a52"), Color(Kit.SUN, 1.0 if on else 0.5), 2, 7); Kit.text(self, q.get_center() + Vector2(0, 5), "+%d" % (l.size() - n), 12, Kit.SUN, "num", 1); areas.append([q, "mine", ""]); if on: tip = {"perks": l.slice(n), "by": r}
 			continue
-		var hv := _hv("own" + str(l[i]), on); Kit.box(self, q.grow(hv * 2), Color("241a52"), Color(Kit.SUN, 0.5 + 0.5 * hv), 2, 7); draw_texture_rect(Icons.tex(OverUi.icon(l[i])), q.grow(-4), false); areas.append([q, "mine", l[i]])
+		var hv := _hv("own" + str(l[i]), on); Kit.box(self, q.grow(hv * 2), Color("241a52"), Color(OverUi.tint(l[i]), 0.65 + 0.35 * hv), 2, 7); draw_texture_rect(Icons.tex(OverUi.icon(l[i])), q.grow(-4), false); areas.append([q, "mine", l[i]])
 		if on: tip = {"perk": l[i], "by": r}
 
 ## Potential attributes: label, key, how to write one, how to write a difference, and which way is better.
@@ -644,7 +644,7 @@ func _practice_tile(q: Rect2, it, a: float, live: bool) -> void:
 		var p := Mods.pot_base(it / 5, it % 5); var c: Color = Mods.RARITY_COLOR[p.rar]; Kit.box(self, q.grow(hv * 2), Kit.q(Color("241a52", a)), Kit.q(Color(c.lerp(Color.WHITE, hv), a)), 2, 9); Kit.core(self, q, p, a)
 		if h: tip = {"pot": p, "bag": true}
 	elif filter == PERKS:
-		var own: bool = Game.has(it); Kit.box(self, q.grow(hv * 2), Kit.q(Color(Kit.SUN.darkened(0.45) if own else Color("241a52"), a)), Kit.q(Color(Kit.SUN if own else Color(1, 1, 1, 0.25 + 0.6 * hv), a * (1.0 if own else 0.25 + 0.6 * hv))), 3 if own else 2, 9); draw_texture_rect(Icons.tex(OverUi.icon(it)), q.grow(-sz_pad(q)), false, Color(1, 1, 1, a))
+		var own: bool = Game.has(it); var c := OverUi.tint(it); Kit.box(self, q.grow(hv * 2), Kit.q(Color(c.darkened(0.45) if own else Color("241a52"), a)), Kit.q(Color(c, a * (1.0 if own else 0.4 + 0.5 * hv))), 3 if own else 2, 9); draw_texture_rect(Icons.tex(OverUi.icon(it)), q.grow(-sz_pad(q)), false, Color(1, 1, 1, a))
 		if h: tip = {"perk": it}
 	else:
 		var b := MuseumUi._biome(it); var c: Color = Geo.BIOME_COLOR[b] if b >= 0 else Kit.DIM; Kit.box(self, q.grow(hv * 2), Kit.q(Color(c.darkened(0.7), a)), Kit.q(Color(c.lerp(Color.WHITE, hv), a)), 2, 9)
@@ -691,7 +691,7 @@ func _tooltip(S: Vector2, dock: float) -> void:
 	if tip.has("attr"): var ww := Kit.width(tip.attr, 15, "bold") + 24.0; var wr := Rect2(clampf(tip.r.get_center().x - ww * 0.5, 6.0, S.x - ww - 6.0), tip.r.position.y - 32.0, ww, 28); Kit.box(self, wr, Color.WHITE, Color(0, 0, 0, 0), 0, 8); Kit.text(self, wr.get_center() + Vector2(0, 5), tip.attr, 15, Kit.INK, "bold", 1); return
 	if tip.has("mon"): var t: String = MuseumUi._mon_name(tip.mon); var tw := Kit.width(t, 16, "bold") + 26; var q := Vector2(clampf(mouse.x - tw * 0.5, dock + 6, S.x - tw - 6), mouse.y - 50); Kit.box(self, Rect2(q, Vector2(tw, 32)), Color.WHITE, Color(0, 0, 0, 0), 0, 8); Kit.text(self, q + Vector2(tw * 0.5, 22), t, 16, Kit.INK, "bold", 1); return
 	if tip.has("perk"):
-		var pk: Array = Game.PERKS[tip.perk]; var pw := 340.0; var pd := Loc.t(pk[1]); var ph := 100.0 + Kit.wrap_h(pd, pw - 44, 17); var po := _tip_at(pw, ph, dock) if tip.has("by") or tip.has("mine") else Vector2(dock - pw - 24 if dock - pw - 24 > 0 else dock, clampf(mouse.y - ph * 0.5, 12, S.y - ph - 12)); _tip_box(po, pw, ph, OverUi.icon(tip.perk), Loc.t(pk[0]), Kit.SUN, [[Loc.t("Perk"), Kit.SUN]] + ([[Loc.t("Click to take it off") if Game.has(tip.perk) else Loc.t("Click to try it"), Color.WHITE]] if Game.practice else []), pd); return
+		var pk: Array = Game.PERKS[tip.perk]; var pw := 340.0; var pd := Loc.t(pk[1]); var ph := 100.0 + Kit.wrap_h(pd, pw - 44, 17); var po := _tip_at(pw, ph, dock) if tip.has("by") or tip.has("mine") else Vector2(dock - pw - 24 if dock - pw - 24 > 0 else dock, clampf(mouse.y - ph * 0.5, 12, S.y - ph - 12)); _tip_box(po, pw, ph, OverUi.icon(tip.perk), Loc.t(pk[0]), OverUi.tint(tip.perk), [[OverUi.label(tip.perk), OverUi.tint(tip.perk)]] + ([[Loc.t("Click to take it off") if Game.has(tip.perk) else Loc.t("Click to try it"), Color.WHITE]] if Game.practice else []), pd); return
 	if tip.has("pot"): _pot_tip(S, dock, tip.pot); return
 	if tip.has("perks") or tip.has("gifts"): _rest_tip(dock); return
 	if tip.has("wx"): _wx_tip(dock); return

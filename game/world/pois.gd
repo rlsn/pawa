@@ -9,7 +9,7 @@ var nodes := {}                # poi id -> {node, mat, d}
 var near: Dictionary = {}      # interaction currently in reach
 var pads: Array = []
 var stock := {}                # shop id -> {list, rp, d, seed, luck, sold}: one stock for the whole room, kept by the host
-var pend := {}                 # what you paid for and the host has not confirmed yet: key -> [price, seconds left]
+var pend := {}                 # chests you paid for and the host has not confirmed yet: key -> [price, seconds left]
 var anims: Array = []
 var hold := 0.0
 var clock := 0.0
@@ -24,7 +24,7 @@ func _ready() -> void:
 	for c in Enemies.I.camps: if c.id >= Extras.CAMPS: _fire(c)
 	_relabel(); Game.lang_changed.connect(_relabel); add_child(toys)
 	Net.on("open", _on_open); Net.on("opened", _on_opened); Net.on("arcade", _on_arcade); Net.on("arcon", _on_arcon); Net.on("arcoff", _on_arcoff); Net.on("summon", _on_summon)
-	Net.on("buy", _on_buy); Net.on("sold", _on_sold); Net.on("restock", _on_restock); Net.on("stock", _on_stock); Net.on("loyalty", _on_card); Net.on("carded", func(_f, a): if Game.shared_loot and stock.has(a[0]): _shelve(a[0], a[1], a[2], 0)); Net.on("nodeal", func(_f, a): refund(a[0]))
+	Net.on("stock", func(_f, a): if stock.has(a[0]): _restock(a[0], a[1], a[2])); Net.on("nodeal", func(_f, a): refund(a[0]))
 
 func _mesh(m: Mk, p: Vector3, yaw := 0.0, far := 220.0, glow := Color.WHITE) -> MeshInstance3D:
 	var n := MeshInstance3D.new(); n.mesh = m.mesh(); n.position = p; n.rotation.y = yaw; n.visibility_range_end = far
@@ -183,8 +183,8 @@ func halt() -> void:
 	for id in arcs: opened.erase(id)
 	arcs.clear(); relight()
 
-func _stock_seed(sd: int) -> int:
-	return sd if Game.shared_loot or not Net.online else hash([sd, Game.luck, Net.my_id])
+func _stock_seed(sd: int) -> int:      # everybody has shelves of their own
+	return hash([sd, Game.luck, Net.my_id]) if Net.online else sd
 
 func reset() -> void:
 	halt(); opened.clear(); refresh(); toys.reset()
@@ -257,43 +257,21 @@ func refund(key: String, quiet := false, late := false) -> void:
 
 func refund_all() -> void: for k in pend.keys(): refund(k, true)
 
-func _on_buy(from: int, a: Array) -> void:      # shop, place, seed of the stock it was seen in
-	if not Net.is_host or not Game.shared_loot: return
-	if stock.has(a[0]) and stock[a[0]].seed == a[2] and not stock[a[0]].sold >> a[1] & 1: Net.cast_all("sold", [a[0], a[1], a[2], from])
-	else: Net.send_to(from, "nodeal", ["s%d.%d.%d" % [a[0], a[1], a[2]]])
-
-func _on_sold(_f: int, a: Array) -> void:
-	if not Game.shared_loot and _f != Net.my_id: return
-	var s: Dictionary = stock.get(a[0], {}); if s.is_empty() or s.seed != a[2]: return
-	var e: Dictionary = s.list[a[1]]; var key := "s%d.%d.%d" % [a[0], a[1], a[2]]
-	s.sold |= 1 << a[1]; _sell(e); Fx.shell(e.p + Vector3.UP * 1.6, 1.4, Color("ffe07a"), 0.3)
-	if a[3] == Net.my_id and pend.has(key): pend.erase(key); Game.give(e.it); Game.did("loot"); Sfx.play("buy", -2.0)
-	else: Sfx.at("buy", e.p, -6.0)
-
-func _on_restock(from: int, a: Array) -> void:      # shop, seed of the old stock, luck of whoever pays
-	if not Net.is_host or not Game.shared_loot: return
-	if stock.has(a[0]) and stock[a[0]].seed == a[1]: Net.cast_all("stock", [a[0], randi(), a[2], from, a[1]])
-	else: Net.send_to(from, "nodeal", ["r%d.%d" % [a[0], a[1]]])
+func _buy(id: int, k: int) -> void:
+	var s: Dictionary = stock[id]; var e: Dictionary = s.list[k]
+	if s.sold >> k & 1 or not Game.spend(e.price): return
+	s.sold |= 1 << k; _sell(e); Fx.shell(e.p + Vector3.UP * 1.6, 1.4, Color("ffe07a"), 0.3)
+	Game.give(e.it); Game.did("loot"); Sfx.play("buy", -2.0)
 
 func _card() -> void:
-	## Shops are stocked before anybody has a Loyalty Card. So the first goods are exchanged for its owner, unless somebody has bought some of them.
+	## Shops are stocked before anybody has a Loyalty Card. So the first goods are exchanged for its owner, unless they have bought some of them.
 	if Game.practice or Game.stat("luck") <= 0.0: return
 	for id in stock:
-		if not _untouched(id): continue
-		if Game.shared_loot: Net.to_host("loyalty", [id, stock[id].seed, Game.stat("luck")])
-		else: _shelve(id, _stock_seed(randi()), Game.stat("luck"), 0)
+		if stock[id].luck < 0.0 and stock[id].sold == 0: _shelve(id, _stock_seed(randi()), Game.stat("luck"), 0)
 
-func _untouched(id: int) -> bool: return stock[id].luck < 0.0 and stock[id].sold == 0
-
-func _on_card(_f: int, a: Array) -> void:      # shop, seed of the old stock, luck of the owner
-	if Game.shared_loot and Net.is_host and stock.has(a[0]) and stock[a[0]].seed == a[1] and _untouched(a[0]): Net.cast_all("carded", [a[0], randi(), a[2]])
-
-func _on_stock(_f: int, a: Array) -> void:
-	if not Game.shared_loot and a[3] != 0 and _f != Net.my_id: return
-	if not stock.has(a[0]): return
-	if a[3] == Net.my_id: pend.erase("r%d.%d" % [a[0], a[4]])
-	_shelve(a[0], _stock_seed(a[1]), a[2], 0); Sfx.at("buy", stock[a[0]].rp, -2.0)
-	for e in stock[a[0]].list: Fx.shell(e.p + Vector3.UP * 1.6, 1.2, Color("39d98a"), 0.3)
+func _restock(id: int, sd: int, luck: float) -> void:
+	_shelve(id, _stock_seed(sd), luck, 0); Sfx.at("buy", stock[id].rp, -2.0)
+	for e in stock[id].list: Fx.shell(e.p + Vector3.UP * 1.6, 1.2, Color("39d98a"), 0.3)
 
 func _restock_cost(id: int) -> int: return Asc.cost(40 + 10 * Floors.pay(stock[id].d.b))
 static func heart_price(it := "heart2") -> int: return Asc.cost(int((120.0 + 60.0 * maxf(Game.hearts - Game.gifts, 0.0)) * Game.HEART_HP[it] / 25.0))      # by the HP it gives, and every heart you own makes the next one dearer, except for those of the bosses
@@ -350,7 +328,7 @@ func _process(dt: float) -> void:
 		for e in s.cans:
 			if e.price != drink_price(): e.price = drink_price(); e.l.text = Kit.num(e.price)
 			if e.p.distance_to(c) < minf(bd, 2.2): bd = e.p.distance_to(c); near = {"buy": e, "text": Loc.f("Buy {0}", [it_name(e.it)]), "cost": e.price, "it": e.it}      # no shop: nobody can take it away from you, so the host is not asked
-		if s.rp.distance_to(c) < minf(bd, 2.4): bd = s.rp.distance_to(c); near = {"restock": id, "text": Loc.t("Restock the shelves"), "cost": _restock_cost(id), "sub": (Loc.t("Everyone in the room shops from the same shelves.") if Game.shared_loot else Loc.t("Only your shelves will change.")) if Net.online else ""}
+		if s.rp.distance_to(c) < minf(bd, 2.4): bd = s.rp.distance_to(c); near = {"restock": id, "text": Loc.t("Restock the shelves"), "cost": _restock_cost(id), "sub": Loc.t("Only your shelves will change.") if Net.online else ""}
 		for e in s.cans: e.s.scale = Vector3.ONE * lerpf(e.s.scale.x, 1.3 if is_same(near.get("buy"), e) else 1.0, minf(dt * 14.0, 1.0))      # the one you would get
 	near = toys.offer(pl, bd, near)
 	var pal := Rescue.target(pl)      # the nearest one, the same that everybody sees you dance for
@@ -391,16 +369,9 @@ func use() -> void:
 		if not near.has("shop"):
 			if Game.spend(near.buy.price): Game.give(near.it); Sfx.play("buy", -2.0); Fx.shell(near.buy.p + Vector3.UP * 1.6, 0.9, Game.DRINKS[near.it][2], 0.3)
 			return
-		var sd: int = stock[near.shop].seed
-		if not stock[near.shop].sold >> near.k & 1 and _pay("s%d.%d.%d" % [near.shop, near.k, sd], near.buy.price):
-			if Game.shared_loot: Net.to_host("buy", [near.shop, near.k, sd])
-			else: _on_sold(Net.my_id, [near.shop, near.k, sd, Net.my_id])
-		return
+		_buy(near.shop, near.k); return
 	if near.has("restock"):
-		var sd: int = stock[near.restock].seed
-		if _pay("r%d.%d" % [near.restock, sd], _restock_cost(near.restock)):
-			if Game.shared_loot: Net.to_host("restock", [near.restock, sd, Game.stat("luck")])
-			else: _on_stock(Net.my_id, [near.restock, randi(), Game.stat("luck"), Net.my_id, sd])
+		if Game.spend(_restock_cost(near.restock)): _restock(near.restock, randi(), Game.stat("luck"))
 		return
 	if not near.has("id"): return
 	var id: int = near.id; var d: Dictionary = near.d
@@ -425,8 +396,7 @@ func _gacha_pay(w: Dictionary, pos: Vector3) -> void:
 	if rar == 4: Game.toast(Loc.t("*** JACKPOT ***"), Color("fbbf24")); Sfx.play("victory", -2.0)
 	elif rar == 3: Game.toast(Loc.t("SUPER RARE!"), Color("c084fc"))
 	Fx.shell(pos, 3.0, Drops.rarity(w.items[0]), 0.4)
-	if Game.shared_loot: Net.cast_all("drop", [pos, w.gold, w.items, Game.loot_id()])
-	else: Game.spawn_drop(pos, w.gold, w.items, Game.loot_id(), false, true)
+	Game.spawn_drop(pos, w.gold, w.items, Game.loot_id(), false, true)
 
 
 func _on_open(from: int, a: Array) -> void:

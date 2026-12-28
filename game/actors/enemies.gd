@@ -182,7 +182,7 @@ func participants(e: Enemy) -> Array:
 	ids.sort()
 	return ids
 
-func _roll(e: Enemy, id: int, wx: Dictionary, count: int) -> Dictionary:
+func _roll(e: Enemy, id: int, wx: Dictionary) -> Dictionary:
 	var book: Dictionary = {"dry": Game.dry, "sigs": Game.sigs} if id == Net.my_id else books[id]
 	var got: Dictionary
 	if e.boss:
@@ -195,7 +195,7 @@ func _roll(e: Enemy, id: int, wx: Dictionary, count: int) -> Dictionary:
 		got.gold = Loot.whole(rng, got.gold * wx.get("gold", 1.0))
 	else:
 		var s := Loot.share(e.party)
-		got = Loot.enemy(rng, e.def, e.level, e.code(), e.deck, book.dry, s, count)
+		got = Loot.enemy(rng, e.def, e.level, e.code(), e.deck, book.dry, s)
 		book.dry = got.dry
 		var pay: float = got.gold * wx.get("gold", 1.0) * EnemyDB.heft("gold", e.type, e.level, e.home) * (2.0 if e.restored else 1.0)
 		pay *= Floors.gold() * (1.5 if e.elite >= 0 and Floors.on("elite") else 1.0)
@@ -207,23 +207,16 @@ func kill(e: Enemy, by: int) -> void:
 	e.dead = true
 	var wx := Weather.I.at(e.global_position); var rolls := {}; var ids := participants(e)
 	if not Game.practice:
-		var ready := ids.filter(func(id): return id == Net.my_id or books.has(id))
-		# People can enter or leave after scaling. Split the shared rolls evenly, rotating who gets the remainder.
-		var count: int = e.party if Game.shared_loot and not e.boss else ready.size()
-		var start := rng.randi_range(0, ready.size() - 1) if not ready.is_empty() and count != ready.size() else 0
-		for i in ready.size():
-			var id: int = ready[(i + start) % ready.size()]
-			rolls[id] = _roll(e, id, wx, count / ready.size() + int(i < count % ready.size()))
+		for id in ids: if id == Net.my_id or books.has(id): rolls[id] = _roll(e, id, wx)
 	if wx.has("restore") and not e.boss and not e.restored and e.def.ai != "bomb" and randf() < wx.restore: _restore(e)
 	if e.def.get("split", false) and e.rig.k > 0.7 and e.level >= 0 and units.size() < 90:
 		for i in 2:
 			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6 - (e.level if Floors.endless() else 0.0), -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false; s.provoked = e.provoked; s.home = e.home
 	if "parting" in e.tricks: Tricks.part(e)
 	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, Combat.I._under(e.position) + Vector3.UP * 0.1 if Geo.where(e.position) == 0 else Combat.I._floor(e.position) if e.flying else e.position + Vector3.UP * 0.1, b[0], 0.75, float(b[1]), b[2]])
-	var piles := Loot.piles(rolls, Game.shared_loot); var base := Game.loot_id()
 	for id in Net.peers.keys() + [Net.my_id]:
 		var got: Dictionary = rolls.get(id, {})
-		Net.send_to(id, "edie", [e.eid, by, got.get("gold", 0), piles.get(0 if Game.shared_loot else id, []), e.center(), base if Game.shared_loot else Game.loot_id(), ids if e.boss else [], got.get("dry"), got.get("sig")])
+		Net.send_to(id, "edie", [e.eid, by, got.get("gold", 0), got.get("items", []), e.center(), Game.loot_id(), ids if e.boss else [], got.get("dry"), got.get("sig")])
 	if e.camp >= 0:
 		var c: Dictionary = camps[e.camp]; c.left -= 1; if e.elite >= 0: c.fell += 1
 		if c.left <= 0 and c.live: Net.cast_all("camp", [e.camp, CAMP_REST]); if not Game.practice: _camp_prize(c, ids)
@@ -258,9 +251,9 @@ func _on_die(_from: int, a: Array) -> void:
 		var to := Game.player.center() + Vector3.UP * 2.0
 		if Net.peers.is_empty(): at = to      # and with nobody else around, so does the rest
 		else:
-			Game.spawn_drop(to, worth, [], -1); worth = 0      # everybody has to see the same items in the same place
+			Game.spawn_drop(to, worth, [], -1); worth = 0
 			if not a[3].is_empty(): Game.toast(Loc.t("The loot lies where the boss fell"), Color("ffd23f"))
-	Game.spawn_drop(at, worth, a[3], a[5], false, not Game.shared_loot, true)
+	Game.spawn_drop(at, worth, a[3], a[5], false, true, true)
 	Game.on_kill(e, a[1])
 	_remove(e)
 
