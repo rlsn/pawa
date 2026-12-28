@@ -138,7 +138,7 @@ function hall(L, R, o = {}) { // eight echoes that feed each other, darker every
 }
 function shelf(fc, gain, q = 0.7071) { const A = Math.pow(10, gain / 40), w = TAU * fc / SR, c = Math.cos(w), al = Math.sin(w) / (2 * q), k = 2 * Math.sqrt(A) * al, a0 = (A + 1) - (A - 1) * c + k; return [A * ((A + 1) + (A - 1) * c + k) / a0, -2 * A * ((A - 1) + (A + 1) * c) / a0, A * ((A + 1) + (A - 1) * c - k) / a0, 2 * ((A - 1) - (A + 1) * c) / a0, ((A + 1) - (A - 1) * c - k) / a0]; }
 /** Easy on the ears: everything above 2.5 kHz comes down, above 6.5 kHz once more, and where a lead still gets shrill for a moment, that band is held at so many dB under the whole. */
-function soften(ch, sr = SR, { mid = -5, top = -4, cap = -15 } = {}) {
+function soften(ch, sr = SR, { mid = -3, top = -2.5, cap = -13 } = {}) {
   const at = f => f * SR / sr, hp = hipass(at(2200), 0.6); let e = 0, m = 0; for (const c of ch) for (const v of c) e += v * v; e /= ch[0].length * ch.length; ch = ch.map(c => biquad(biquad(c, shelf(at(2500), mid, 0.6)), shelf(at(6500), top, 0.6)));
   const hi = ch.map(c => biquad(c, hp)), n = ch[0].length, a = 1 - Math.exp(-1 / (0.012 * sr)), r = 1 - Math.exp(-1 / (0.14 * sr)), lim = e * dB(cap) ** 2; let g = 1; for (let i = 0; i < n; i++) { let p = 0; for (const h of hi) p += h[i] * h[i]; p /= ch.length; m += (p - m) * (p > m ? a : r); if ((i & 7) === 0) g = m > lim ? Math.sqrt(lim / m) : 1; for (let k = 0; k < ch.length; k++) ch[k][i] -= hi[k][i] * (1 - g); }
   return ch; }

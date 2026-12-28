@@ -38,7 +38,7 @@ class Track {
   echo(beats, fb = 0.4, wet = 0.35, cut = 2400) { const b = this.b, L = b.length, n = Math.round(beats * this.beat * SR), w = new Float64Array(L); let y = 0; const k = 1 - Math.exp(-TAU * cut / SR); for (let r = 0; r < 3; r++) for (let i = 0; i < L; i++) { const x = b[(i - n + L) % L] + w[(i - n + L) % L] * fb; y += k * (x - y); w[i] = y; } for (let i = 0; i < L; i++) b[i] += w[i] * wet; return this; }
   crush(bits, hold) { const q = Math.pow(2, bits); let v = 0; for (let i = 0; i < this.b.length; i++) { if (i % hold === 0) v = Math.round(this.b[i] * q) / q; this.b[i] = v; } return this; }
   save(name, rms) { // same loudness for all, with the peaks rounded off instead of clipped, and nothing shrill
-    const n = this.b.length, two = new Float32Array(n * 2); two.set(this.b); two.set(this.b, n); this.b = soften([two], SR, { mid: -4, top: -3, cap: -17 })[0].slice(n); let e = 0; for (const x of this.b) e += x * x; const g = rms / Math.sqrt(e / this.b.length); wav(name, Array.from(this.b, x => Math.tanh(x * g * 1.05)), true, 1); }
+    const n = this.b.length, two = new Float32Array(n * 2); two.set(this.b); two.set(this.b, n); this.b = soften([two], SR, { mid: -2, top: -1.5, cap: -15 })[0].slice(n); let e = 0; for (const x of this.b) e += x * x; const g = rms / Math.sqrt(e / this.b.length); wav(name, Array.from(this.b, x => Math.tanh(x * g * 1.05)), true, 1); }
 }
 const CALM = 0.150, FIGHT = 0.200;
 
