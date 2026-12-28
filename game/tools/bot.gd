@@ -2868,6 +2868,7 @@ func s_gaghost() -> void:
 	var q: Puppet = Game.puppets.values()[0]; var is_so := [func(e): return e.asleep, func(e): return e.quiet, func(e): return e.small, func(e): return e.lost, func(e): return e.rooted, func(e): return e.aloft]; var got := {}
 	await _until(func(): return range(6).filter(func(i): return is_so[i].call(es[i])).map(func(i): got[i] = true).size() > -1 and got.size() == 6, 30.0); check("what the guest does to six monsters happens at the host %s" % [got.keys()], got.size() == 6)
 	check("the guest is out of sight", await _until(func(): return Gags.I.hidden(q.pid), 15.0)); var e: Enemy = es[2]; e._retarget(); check("and nobody goes for them", e.target != q)
+	for k in es: k.def = k.def.duplicate(); k.def.ai = "none"; k.scared_t = 0.0      # they stand still from here on, or they walk out of the way of a train
 	await _awaits("cheer"); P.hurry_t = 0.0; check("the frenzy of the guest is for the host as well", await _until(func(): return P.hurry_t > 5.0, 10.0)); await _awaits("train"); var hp: float = es.reduce(func(n, k): return n + k.hp, 0.0)
 	check("the train of the guest hits what the host moves", await _until(func(): return es.reduce(func(n, k): return n + k.hp, 0.0) < hp - 100.0, 12.0)); P.yaw = 0.0; P.pitch = 0.0; Game.powers[0].set_slots(["wall"]); Game.touch(); P.bot = {"fire0": true}; await wait(0.3); P.bot = {"x": false}; await wait(3.0); _signal("bye"); await wait(1.0); Net.leave()
 
@@ -2884,7 +2885,9 @@ func s_gagjoin() -> void:
 			if ids[i] in ok: break
 			go(es[i].position.x, es[i].position.z + 5.0); P.yaw = 0.0; await wait(0.5); face(es[i].center()); await wait(0.2); await cast.call(ids[i]); if await _until(func(): return is_so[i].call(es[i]), 1.5): ok.append(ids[i])
 	check("and what they do to them shows here %s" % [ok], ok.size() == 6); go(8, 336); await wait(0.4); await cast.call("veil"); check("out of sight", P.veil_t > 0.0); await wait(1.5)
-	_signal("cheer"); go(3, 331); await wait(0.8); await cast.call("frenzy"); await wait(1.0); _signal("train"); go(0, 334); await wait(0.6); face(Vector3(0, P.center().y - 0.3, 321)); await wait(0.15); await cast.call("train")
+	_signal("cheer"); go(3, 331); await wait(0.8); await cast.call("frenzy"); await wait(1.0); _signal("train"); go(0, 334); await wait(0.6)
+	for _k in 3: face(es[2].center()); await wait(0.2)      # the camera swings around with every turn
+	await cast.call("train")
 	await _awaits("bye"); check("the wall of the host stands here too", not Gags.I.walls.is_empty()); await wait(0.5)
 
 func s_emotejoin() -> void:

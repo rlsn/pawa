@@ -1076,6 +1076,11 @@ func s_gags8() -> void:
 	for id in ["p_rock", "p_wrap"]:
 		Game.powers[0].set_slots([id, "spark"]); Game.recompute(); await _clean(o); P.god = false; P.hurt_t = 20.0; P.rock_t = 0.0; P.max_hp = 1000.0; P.hp = 1000.0; await wait(0.1); P.iframe = 0.0; P.hurt(100.0, 0, Vector3.ZERO, null); var lost := 1000.0 - P.hp; check("G4 %s (%.0f of 100)" % [id, lost], absf(lost - (0.0 if id == "p_rock" else 50.0)) < 1.0); await snap()
 	Game.practice = false; Game.grown.opinion = 0; Game.learn("opinion", 3); Game.practice = true; out.clear(); await _clean(o); e = _foe_at(o, 0, -8, "dummy"); await wait(0.1); _spy(out); _fire_at(["opinion"], e); await wait(0.4); _unspy(); var grown: float = out.get(e.eid, 0.0); Game.grown.opinion = 0; check("G4 an opinion that has grown (%.0f)" % grown, absf(grown - 65.0) < 2.0)
+	var off := []; _spy(out)
+	for id in ["train", "piano", "takeover", "moon"]:      # these come down where you aim, and whoever aims at a monster means the monster
+		await _clean(o); e = _foe_at(o, 0, -14, "dummy"); b = _foe_at(o, 0, -30, "dummy"); await wait(0.1); out.clear(); mine([id], P.center(), (e.center() - P.center()).normalized()); await wait(2.6 if id == "moon" else 1.8); if out.get(e.eid, 0.0) < 50.0: off.append([id, out.duplicate()])
+	_unspy()
+	check("G4 what comes from above comes down on whoever you aim at %s" % [off if off else ""], off.is_empty())
 	Game.powers[0].set_slots(["wildcard", "pulse"]); var seen := {}; for i in 30: var t := Game.powers[0]; t.reset(); t.wait_cast = 0.0; t.mana = 500.0; seen[str(t.cast()[0])] = true
 	check("G4 a Wild Card is something else every time (%d)" % seen.size(), seen.size() > 6)
 	for i in 30: mine([["frogs", "crew", "imp", "swords", "disco", "army", "stag", "train", "dragon", "piano", "moon", "takeover", "vending", "micro", "broom"][i % 15]], P.center(), Vector3(randf() - 0.5, 0, -1).normalized()); await wait(0.08)
