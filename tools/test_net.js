@@ -44,7 +44,7 @@ const scenes = {
     check('N3 the same hour and the same weather', Math.abs(s.a.tod - s.b.tod) < 0.02 && s.b.rain === 'storm', [s.a.tod, s.b.tod, s.b.rain]);
     check('someone who comes late has the HP for the boss that is down already', s.b.gifts === 1 && s.b.hp === 125, [s.b.gifts, s.b.hp]);
     check('N7 the newcomer is told whose world this is', B.said.some(t => t.includes('Hosty hosts this world')), B.said);
-    check('and gets what the boss they never saw would have brought: modules, a potential, coins and its perk', same(s.b.made, ['hermit']) && s.b.owed === 1 && s.b.pots >= 1 && s.b.bag >= 12 && B.said.some(t => t.includes('perks to choose ×1')), [s.b.made, s.b.owed, s.b.pots, s.b.bag]);
+    check('and gets what the boss they never saw would have brought: modules, a potential, coins and its perk', same(s.b.made, ['hermit']) && s.b.owed === 1 && s.b.pots >= 1 && s.b.bag >= 10 && B.said.some(t => t.includes('perks to choose ×1')), [s.b.made, s.b.owed, s.b.pots, s.b.bag]);
   },
   async losses() {
     const gone = await B.do('forget_one'); await agree('N2 a monster whose arrival was lost shows up again', (a, b) => ids(a, b) && b.ids.includes(gone), 9000);

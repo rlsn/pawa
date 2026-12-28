@@ -84,12 +84,13 @@ func _init() -> void:
 
 	print("joining late")      # who comes to friends on the map when five bosses are down gets what it takes to be of use there, see core/loot.gd catch_up
 	var late := _late(5, 5, 250); check("a friend who joins at the sixth boss does a quarter of the damage or more (%d%%, %d%% with the starters alone)" % [roundi(late[0] * 100), roundi(late[1] * 100)], late[0] >= 0.25 and late[1] < 0.2)
+	check("but less than the friend who was there (%d%% of theirs, at the median)" % [roundi(late[2] * 100)], late[2] < 0.8)
 	print("failures: %d" % fails); quit(1 if fails else 0)
 
 func _late(runs: int, lv: int, evals: int) -> Array:
-	## The median share of all the damage of someone who joins a friend with lv bosses down, with the kit and without: [kit, starters].
+	## The median share of all the damage of someone who joins a friend with lv bosses down, with the kit and without, and how much of the friend's they did: [kit, starters, of the friend's].
 	## The friend plays as tools/balance.gd does, and both put together their powers as well as a good player, in so many tries.
-	var Bal = load("res://tools/balance.gd"); var L = load("res://core/loot.gd"); var T = load("res://tools/tuner.gd").new(); T.rng.seed = 5; var rng: RandomNumberGenerator = T.rng; var kit := []; var bare := []
+	var Bal = load("res://tools/balance.gd"); var L = load("res://core/loot.gd"); var T = load("res://tools/tuner.gd").new(); T.rng.seed = 5; var rng: RandomNumberGenerator = T.rng; var kit := []; var bare := []; var vs := []
 	for run in runs:
 		var inv := {}; var pots := []; var gold := 0; var dry := 0.0; var mult := [1.0, 0.0]; var perks := [2.0, 1.33, 1.5, 1.0, 1.2]; var ps: Array = Power.starters(rng); var st := ps.map(func(p): return p.pot)
 		for p in ps: for s in p.slots: if s != "": inv[s] = inv.get(s, 0) + 1
@@ -115,8 +116,8 @@ func _late(runs: int, lv: int, evals: int) -> Array:
 		var got: Dictionary = L.catch_up(rng, lv, lv, root.get_node("Game").BAG); for it in got.items: _give(it, jinv, mine)
 		var jm := [1.0, 0.0]; var jp := [2.0, 1.33, 1.5, 1.0, 1.2]; for i in got.perks: _perk(rng, jp, jm)
 		T.mult = jm[0]; T.purse = got.gold; var now: float = T.build(js, jinv, mine, evals, jm[1])[0]
-		kit.append(now / (now + host)); bare.append(was / (was + host)); print("  run %d: the friend %.0f, who joins %.0f with the kit and %.0f without" % [run, host, now, was])
-	kit.sort(); bare.sort(); return [kit[runs / 2], bare[runs / 2]]
+		vs.append(now / host); kit.append(now / (now + host)); bare.append(was / (was + host)); print("  run %d: the friend %.0f, who joins %.0f with the kit and %.0f without" % [run, host, now, was])
+	kit.sort(); bare.sort(); vs.sort(); return [kit[runs / 2], bare[runs / 2], vs[runs / 2]]
 
 func _give(it, inv: Dictionary, pots: Array) -> void:
 	if it is Dictionary: pots.append(it.pot)
