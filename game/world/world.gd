@@ -78,6 +78,9 @@ func setup(progress := Callable(), made: WorldData = null) -> void:
 		for pin in data.poi:
 			if pin.t == "station" and pin.n == "Pension Point":
 				pin.n = Geo.town(Geo.B.GRAVE).n
+			# And this one up on the wall of the crater.
+			if pin.t == "station" and pin.n == Geo.BOSS_NAME.burnrate + " Outskirts":
+				var stop := WorldGen.crater_stop(Geo.arena("burnrate")); pin.p = Vector3(stop.x, ground(stop.x, stop.y), stop.y)
 		data.poi.append_array(Extras.list(ground))
 	if progress.is_valid(): await progress.call(0.08, "Unrolling the terrain")
 	springs.build(self)

@@ -39,10 +39,21 @@ const PERKS := {
 	"chem": ["Team Chemistry", "When your element meets a different one that a teammate put on a monster, it bursts: half of your damage again, to it and everything near it.", {}], "potluck": ["Potluck", "Whatever heals you also heals every teammate within 25 m, half as much. That goes for drinks, too.", {}],
 	"budget": ["Shared Budget", "Whenever you or a teammate kills a monster, everybody near you gets 15% of their mana back.", {}], "five": ["High Five", "Dash through a teammate, and you both deal 50% more damage for 6 seconds. Ready again 10 seconds later.", {}],
 	"aid": ["First Aid", "You pick teammates up three times as fast and from twice as far, and they get up with all of their HP.", {}], "lead": ["Team Lead", "Monsters go for you rather than your teammates. You take 25% less damage.", {"armor": 0.25}],
-	"second": ["Second Opinion", "You can choose another perk. Every boss gives you two from here on.", {}], "mystery": ["Mystery Box", "Gives you two random perks.", {}],
+	"second": ["Second Opinion", "From now on, you choose one out of five instead of one out of three.", {}], "mystery": ["Mystery Box", "Gives you two random perks.", {}],
 }
 const META_PERKS := ["second", "mystery"]      # only about choosing perks, so they mean nothing in the practice room
 const TEAM_PERKS := ["project", "cooler", "chem", "potluck", "budget", "five", "aid", "lead"]      # and neither do these, with nobody else there
+## What a perk is for. Every kind has one colour, wherever perks are shown: see OverUi.tint. Whatever is not in here belongs to the team.
+const PERK_KINDS := {
+	"attack": ["crit", "allin", "deadline", "ads", "rubber", "bogo", "intern", "sever", "letter", "frost", "rod", "chaser"],
+	"defence": ["vits", "thick", "vamp", "insure", "block", "space", "copay", "soles", "shots", "spf", "umbrella"],
+	"move": ["cardio", "legday", "dash", "skip", "rush", "refund", "landing", "chute", "static", "hotshoe"],
+	"supply": ["fiber", "commis", "filing", "luck", "style", "second", "mystery"],
+}
+static func perk_kind(k: String) -> String:
+	for t in PERK_KINDS: if k in PERK_KINDS[t]: return t
+	return "team"
+static func perks_by_kind() -> Array: return PERK_KINDS.values().reduce(func(l, q): return l + q, []) + TEAM_PERKS
 const FOR_ALL := ["project", "cooler", "budget"]      # one in the team is enough
 static func to_try(k: String) -> bool: return not k in META_PERKS and not k in TEAM_PERKS
 const DRINKS := {
@@ -1026,7 +1037,7 @@ func _boss_dead(b: Boss) -> void:
 	var fell := Loc.t(Geo.BOSS_NAME[b.type]); var b_last := b.type == Geo.DAIS.boss; later(9.0, func(): if tier() < Geo.ARENAS.size() and not Floors.endless() and not b_last: toast(Loc.f("The camp near {0} got tougher and richer. It is on your map.", [fell]), Color("ff9f5a")))      # the boss itself is gone by then
 	boss = null; boss_changed.emit()
 	if mine:
-		owed += 2 if has("second") and (not Floors.endless() or perks_left().size() > owed) else 1
+		owed += 1
 		later(3.5, func(): toast(Loc.t("You can choose a perk"), Color("ffd23f"), "perk", Loc.f("It waits on the page with your powers until you want it. {0} opens that page.", [key_name("build")])); Sfx.play("pickup_rare", -3.0))
 	if Floors.endless() and b.type == "algorithm": deals.append(owed)
 	if b.type == "algorithm" and not won and not Floors.endless():
@@ -1060,16 +1071,17 @@ func stale(l: Array) -> bool:
 func jot(what: String, a := []) -> void:
 	if practice or run.get("cheat", false): return
 	diary.append([int(stats.time), Floors.wave, what] + a); if diary.size() > DIARY: diary.pop_front()
+const SECOND := 2             # so many tickets more with Second Opinion
 func tickets() -> Array:
 	## What the next choice is between. In the endless waves it is the same again after a reload, as long as you carry the same.
 	## Everybody has their own luck with it, or players who are equally far would be offered the same.
 	## Whoever paid for others does not get the same ones, as long as there are enough: see reroll.
-	var l := perks_left(); l.sort(); var others := l.filter(func(k): return not k in passed); if others.size() > Floors.TICKETS: l = others
+	var l := perks_left(); l.sort(); var others := l.filter(func(k): return not k in passed); var more := SECOND if has("second") else 0; if others.size() > Floors.TICKETS + more: l = others
 	var from := [world, Floors.n, _nth(), perks.size(), own.values().reduce(func(n, q): return n + q.size(), 0), powers.map(func(p): return p.pot.get("up", 0) + p.pot.get("knows", 0)), ideas, luck]
 	var best := []; var least := 99
 	for i in 1 if passed.is_empty() else 4:
 		var rng := RandomNumberGenerator.new(); rng.seed = hash(from + ([rerolls, i] if rerolls > 0 else []))
-		var t := Team.deal(Floors.tickets(rng, powers, grow, l, _nth() in deals, inv.keys().filter(func(k): return inv[k] > 0 and fits_in(k)), perks.size()), l, rng)
+		var t := Team.deal(Floors.tickets(rng, powers, grow, l, _nth() in deals, inv.keys().filter(func(k): return inv[k] > 0 and fits_in(k)), perks.size(), more), l, rng)
 		var same := t.filter(func(k): return k in passed).size(); if same < least: best = t; least = same
 		if same == 0: break
 	return best
@@ -1093,7 +1105,6 @@ func choose_perk(k: String) -> void:
 	if k.begins_with("core:"): _charged(int(k.get_slice(":", 1)), k.get_slice(":", 2) + (":" + k.get_slice(":", 3) if k.count(":") > 2 else "")); return
 	if k == "idea": ideas += 1; tut.erase("idea"); toast(Loc.t("Your Own Idea"), Color("ffd23f"), "omg", Loc.t("Open your powers, point at a module in the bag and press J.")); Sfx.play("pickup_rare", 0.0); save(); return
 	add_perk(k)
-	if k == "second": owed += 1
 	if k == "mystery": for q in perks_left().filter(func(x): return x != "second").slice(0, 2): add_perk(q)
 	save()
 
@@ -1102,7 +1113,7 @@ func toggle_perk(k: String) -> void:      # practice room
 	else: perks.append(k)
 	touch()
 func add_perk(k: String) -> void:
-	perks.append(k); toast(Loc.f("Perk: {0}", [Loc.t(PERKS[k][0])]), Color("ffd23f"), OverUi.icon(k), Loc.t(PERKS[k][1])); Sfx.play("pickup_rare", 0.0); touch(); save()
+	perks.append(k); toast(Loc.f("Perk: {0}", [Loc.t(PERKS[k][0])]), OverUi.tint(k), OverUi.icon(k), Loc.t(PERKS[k][1])); Sfx.play("pickup_rare", 0.0); touch(); save()
 
 # ------------------------------------------------------------------ peers
 func _peer_in(id: int) -> void:

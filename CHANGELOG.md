@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.1
+
+**Perks in their own colours**
+- The colour of a perk now says what it is for: pink for attack, grey for defence, blue for movement, yellow for supplies and green for the team. Potentials are purple and mergers orange. The ticket names the kind as well, and perks look the same in your powers, on the map, in the museum and on the Pawaboard.
+
+**Second Opinion is weaker**
+- It no longer gives you two perks for every boss. From now on it lets you choose one out of five instead of one out of three.
+
+**Burn Rate has a station you can reach**
+- The metro station at Burn Rate stood halfway up the wall of the crater. It is on the crater floor now, at the edge of the arena.
+
 ## 0.16.0
 
 **Everybody gets their own loot**

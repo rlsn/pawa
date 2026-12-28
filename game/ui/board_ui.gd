@@ -105,8 +105,8 @@ func _run(r: Rect2) -> void:
 	if p.perks.is_empty(): return
 	Kit.text(self, Vector2(r.position.x, y + 16), Loc.t("Perks"), 17, Kit.SUN, "head"); y += 28.0; g *= 0.8; per = maxi(int(r.size.x / g), 1); u = g - 5.0
 	for k in p.perks.size():
-		var t := Rect2(r.position.x + (k % per) * g, y + int(k / float(per)) * g, u, u); var o := t.has_point(mouse); Kit.box(self, t, Color("241a52"), Color(Kit.SUN, 1.0 if o else 0.4), 2, 9); draw_texture_rect(Icons.tex(OverUi.icon(p.perks[k])), t.grow(-u * 0.16), false)
-		if o: var c := OverUi.card(p.perks[k]); tip = {"title": c[0], "icon": OverUi.icon(p.perks[k]), "col": Kit.SUN, "tags": [[Loc.t("Perk"), Kit.SUN]], "text": c[1], "at": t}
+		var t := Rect2(r.position.x + (k % per) * g, y + int(k / float(per)) * g, u, u); var o := t.has_point(mouse); Kit.box(self, t, Color("241a52"), Color(OverUi.tint(p.perks[k]), 1.0 if o else 0.6), 2, 9); draw_texture_rect(Icons.tex(OverUi.icon(p.perks[k])), t.grow(-u * 0.16), false)
+		if o: var c := OverUi.card(p.perks[k]); tip = {"title": c[0], "icon": OverUi.icon(p.perks[k]), "col": OverUi.tint(p.perks[k]), "tags": [[OverUi.label(p.perks[k]), OverUi.tint(p.perks[k])]], "text": c[1], "at": t}
 
 static func _pot_text(p: Dictionary) -> String:
 	var l := BuildUi.POT_ROWS.map(func(q): return Loc.t(q[0]) + " " + BuildUi.pot_word(q, p[q[1]]))
