@@ -22,9 +22,11 @@ class Proj:
 	var waits := false         # a swing on its way to somebody just out of reach, see Melee.LATE
 	var mark: Node3D           # and who that is
 	var look := Vector3.ZERO; var start := Vector3.ZERO      # where it is drawn, next to where it is: copies would hide each other
+	# see Gags: whether it is one of those, what its hits leave on a monster, how long it waits before it starts and where next to you, whether it lies somewhere, has been through a door, where it goes after a bounce, and when it drags again
+	var gag := false; var aff := {}; var hold := 0.0; var rel := Vector3.INF; var stuck := false; var warped := false; var aim := Vector3.ZERO; var pull := 0.0
 
 class Zone:
-	var kind: String; var pos: Vector3; var r: float; var ttl: float; var life: float; var dmg: float; var c: Dictionary; var node: MeshInstance3D; var tick := 0.0; var mirror := false; var steal := 0.0
+	var kind: String; var pos: Vector3; var r: float; var ttl: float; var life: float; var dmg: float; var c: Dictionary; var node: MeshInstance3D; var tick := 0.0; var mirror := false; var steal := 0.0; var hard := false
 
 var projs: Array[Proj] = []
 var zones: Array[Zone] = []
@@ -44,22 +46,22 @@ var _full := false               # said once: the pool has run dry
 const STAGE := 100
 const AGAIN := 4               # as many copies of Legacy Code really run, each as strong as all it stands for
 const ACTS := ["plasma", "hole", "well", "cloud", "nest", "sentry", "mine", "nado", "drone"]      # what does something of its own on the way
-const POSE := {"disc": 1, "scythe": 1, "ball": 2, "bigball": 2, "bigorb": 2, "car": 2, "card": 3, "hole": 4, "nado": 5, "orb": 6, "drone": 6, "cloud": 6, "nest": 6, "mine": 6, "gnome": 7, "lotus": 8, "well": 9}
+const POSE := {"disc": 1, "scythe": 1, "ball": 2, "tnt": 2, "bigball": 2, "bigorb": 2, "car": 2, "card": 3, "hole": 4, "nado": 5, "orb": 6, "drone": 6, "cloud": 6, "nest": 6, "mine": 6, "gnome": 7, "lotus": 8, "well": 9}
 var prof := 0
 var prof_n := 0
 
 func _init() -> void: I = self
 
 func _ready() -> void:
-	add_child(Melee.new()); add_child(Sigs.new()); add_child(Feel.new())
+	add_child(Melee.new()); add_child(Sigs.new()); add_child(Feel.new()); add_child(Gags.new())
 	for n in [12, 24, 48]: var pm := PlaneMesh.new(); pm.size = Vector2(2, 2); pm.subdivide_width = n; pm.subdivide_depth = n; zone_meshes.append(pm)
 	zone_sh = load("res://shaders/zone.gdshader")
 	var mt := ShaderMaterial.new(); mt.shader = load("res://shaders/proj.gdshader")
 	var rim := ShaderMaterial.new(); rim.shader = load("res://shaders/proj_rim.gdshader"); mt.next_pass = rim
-	for v in ["bolt", "orb", "bigorb", "shard", "disc", "rocket", "ball", "bigball", "card", "sign", "bee", "cat", "wave", "hole", "nado", "car", "drone", "cloud", "well", "nest", "mine", "scythe", "lotus", "gnome"]:
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = v == "drone"; mm.use_custom_data = true
-		mm.mesh = _shape(v); mm.instance_count = PCAP; mm.visible_instance_count = 0
-		if mm.use_colors: for i in PCAP: mm.set_instance_color(i, Color.WHITE)      # without this the painted parts glow as well
+	for v in ["bolt", "orb", "bigorb", "shard", "disc", "rocket", "ball", "tnt", "bigball", "card", "sign", "bee", "cat", "wave", "hole", "nado", "car", "drone", "cloud", "well", "nest", "mine", "scythe", "lotus", "gnome"] + Props.ALL:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = v in ["drone", "tnt"] or v in Props.ALL; mm.use_custom_data = true
+		mm.mesh = _shape(v) if not v in Props.ALL else Props.shape(v); mm.instance_count = PCAP if not v in Props.ALL else Props.MOST; mm.visible_instance_count = 0
+		if mm.use_colors: for i in mm.instance_count: mm.set_instance_color(i, Color.WHITE)      # without this the painted parts glow as well
 		var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = mt
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.custom_aabb = AABB(Vector3.ONE * -5000, Vector3.ONE * 10000)
@@ -79,6 +81,9 @@ func _shape(v: String) -> Mesh:
 			m.at(Vector3.ZERO, Vector3(-PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.16, 0.16, 0.8, Color("e8ecf4"), 8); m.cyl(Vector3(0, 0.55, 0), 0.16, 0.0, 0.32, Color("e8463a"), 8); m.cyl(Vector3(0, -0.5, 0), 0.05, 0.13, 0.25, G, 6)
 			for k in 4: m.at(Vector3.ZERO, Vector3(-PI / 2, 0, 0)); m.box(Vector3(cos(k * PI / 2) * 0.2, -0.32, sin(k * PI / 2) * 0.2), Vector3(0.16, 0.24, 0.16), Color("e8463a"), 0.4)
 		"ball": m.ball(Vector3.ZERO, Vector3.ONE * 0.3, G, 7, 5)
+		"tnt":
+			for k in 3: var a := k * TAU / 3; m.at(Vector3(cos(a) * 0.17, 0, sin(a) * 0.17)); m.cyl(Vector3.ZERO, 0.17, 0.17, 0.72, Color("d8342e"), 8)
+			m.at(); m.cyl(Vector3.ZERO, 0.37, 0.37, 0.14, Color("f2e2b8"), 10); m.cyl(Vector3(0, 0.46, 0), 0.035, 0.03, 0.24, Color("3a2a20"), 5); m.ball(Vector3(0, 0.62, 0), Vector3.ONE * 0.12, G, 6, 4)      # the fuse is lit
 		"bigball": m.ball(Vector3.ZERO, Vector3.ONE * 0.7, Color("2f3478"), 10, 7); m.ball(Vector3(0.2, 0.55, 0.3), Vector3.ONE * 0.13, G, 5, 3); m.ball(Vector3(-0.1, 0.62, 0.22), Vector3.ONE * 0.13, G, 5, 3)
 		"card": m.box(Vector3.ZERO, Vector3(0.42, 0.03, 0.62), G); m.box(Vector3(0, 0.02, 0.1), Vector3(0.28, 0.02, 0.06), Color("3a3f55"))
 		"sign":
@@ -129,7 +134,7 @@ func _shape(v: String) -> Mesh:
 
 func clear() -> void:
 	if Barrage.I: Barrage.I.wipe()
-	projs.clear(); hits.clear(); _late.clear(); Feel.I.clear()
+	projs.clear(); hits.clear(); _late.clear(); Feel.I.clear(); Gags.I.clear()
 	for z in zones: z.node.queue_free()
 	for t in teles: t.node.queue_free()
 	for g in rings: g.n.queue_free()
@@ -163,7 +168,9 @@ func _add(p: Proj) -> void:
 func cast(ctx: Dictionary, tree: Array, origin: Vector3, dir: Vector3) -> void:
 	if tree.is_empty(): return
 	var mine := not _stepping; if mine: _hold()      # a hand can cast between two steps, and what hits at once needs the same shortcuts
-	dir = dir.normalized(); Sigs.I.note(ctx, tree, origin, dir); shoot(ctx, tree, origin, dir, 0)
+	dir = dir.normalized(); Sigs.I.note(ctx, tree, origin, dir); ctx["tree"] = tree
+	if ctx.team == 0: Gags.I.pledge(ctx); for e in tree[1]: var el := int(Mods.at(e[0]).e) | int(Power.mods_of(tree, e).get("el", 0)); if el & 7: Gags.I.taste(ctx, el)
+	shoot(ctx, tree, origin, dir, 0)
 	if mine: _stepping = false
 
 func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int, look := Vector3.ZERO) -> void:
@@ -201,8 +208,12 @@ func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int
 			var luck := rng.randf()
 			if luck < 0.18: Fx.shell(origin + dr * 1.5, 0.6, Color("ff3d9a"), 0.25); Fx.number(origin + dr * 2.0, 0, Color("3dd8f5"), false, "404"); continue
 			if luck > 0.72: _spawn(c, mw, d, e, origin + dr * 0.4 + up * 0.35, dr, depth)
-		_spawn(c, mw, d, e, origin, dr, depth, look, k, of)
+		_nth = n - 1; var from := origin; var flies: bool = (mw.has("abreast") or mw.has("halo") or mw.has("mini")) and not "mini" in Mods.deaf(d)[0]
+		if flies: var put2: Array = Gags.I.place(mw, n - 1, shot[1].size(), origin, dr, up); if not put2.is_empty(): from = put2[0]; dr = put2[1]
+		_spawn(c, mw, d, e, from, dr, depth, look, k, of)
+		if flies and mw.has("mini"): var m3 := mw.duplicate(); m3["dmul"] = mw.get("dmul", 1.0) * mw.mini; m3["size"] = mw.get("size", 1.0) * 0.5; m3.erase("mini"); m3.erase("credit"); _spawn(c, m3, d, [e[0], 0, 0.0, null], from + dr.cross(up).normalized() * 0.45, dr, depth)
 
+var _nth := 0                   # which one of its cast is being made, for those that leave one after the other
 const DOOR_R := 40.0
 func _doorstep(from: Vector3, dir: Vector3, depth: int, through: bool) -> Array:
 	## House Call: right in front of the monster nearest to the aim, or, out of a trigger, nearest to where that went off: [place, direction].
@@ -264,7 +275,7 @@ func _drone_size(p: Proj, at: Vector3) -> float:
 
 static func _plus(c: Dictionary, m: Dictionary) -> float:
 	## Added damage. With Pay to Win it depends on what the one who shoots has in the purse: for anybody else's shots that is not ours to know, and they count the hits.
-	return m.get("dmg", 0.0) + (Mods.pays(m, Mods.PURSE / 2 if c.team == 1 else Game.purse() if c.auth else 0) if m.has("pay") else 0.0)
+	return m.get("dmg", 0.0) + (Mods.pays(m, Mods.PURSE / 2 if c.team == 1 else Game.purse() if c.auth else 0) if m.has("pay") else 0.0) + (Gags.plus(c, m) if m.has("n_on") else 0.0)
 
 func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vector3, dir: Vector3, depth: int, start := Vector3.ZERO, k := 0, of := 1) -> void:
 	var p := Proj.new(); p.start = start
@@ -296,6 +307,9 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	if me != 0:
 		for b in [1, 2, 4, 8, 16]: if me & b: p.col = Mods.ELEM_COLOR[b]
 	if c.team == 1: p.col = p.col.lerp(Color("ff2038"), 0.35)
+	p.gag = d.kind in Gags.KINDS
+	if d.has("gag") or m.has("n_on") or m.has("late") or m.has("waltz"):
+		Gags.I.dress(p, _nth); if p.hold > 0.0 and depth < STAGE and is_instance_valid(c.get("src")) and not m.has("wait"): p.rel = origin - c.src.center()
 	var wx := Weather.I.at(origin)
 	p.g *= Daily.grav(wx.get("grav", 1.0))
 	if wx.has("wind") and d.type != Mods.T.STATIC and d.kind != "meteor": p.wind = Weather.I.wind(origin) * 11.0
@@ -309,6 +323,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 		"swing", "whirl", "lunge", "slam": Melee.begin(p, dir, depth)
 		"again": Sigs.I.again(p, dir, depth); _trigger(p, origin, dir)
 		"decoy": Sigs.I.copy(p, dir); _trigger(p, origin, dir)
+		_ when p.gag: Gags.I.begin(p, dir, k)
 		_:
 			if d.type == Mods.T.STATIC: _settle(p)
 			_add(p)
@@ -318,6 +333,8 @@ func _settle(p: Proj) -> void:
 	p.vel = Vector3.ZERO; p.g = 0.0; p.home = 0.0; p.fl &= ~(Mods.F_BOOMER | Mods.F_ACCEL | Mods.F_DECEL | Mods.F_SPIRAL | Mods.F_SINE | Mods.F_AUTOAIM)
 	match p.d.kind:
 		"cloud": var h := _ray(p.pos, p.pos + Vector3.UP * 5.5, 1); p.pos = h.position - Vector3.UP * 0.8 if h else p.pos + Vector3.UP * 5.0
+		"nest", "mine", "sentry": if p.d.has("ahead") and p.depth < STAGE: p.pos += Vector3(p.dirv.x, 0.0, p.dirv.z).normalized() * p.d.ahead
+	match p.d.kind:
 		"nest", "mine", "sentry": p.pos = _floor(p.pos) + Vector3.UP * (0.02 if p.d.kind != "mine" else 0.12)
 	if p.d.kind == "sentry": p.trig = 0; p.tick = 0.35; p.burst = Power.THROWS - 1 if _bred else 0; p.life = minf(p.life, 1.6) if _bred else p.life      # a gnome out of a gnome throws once, or they would multiply without end
 	p.ppos = p.pos; p.org = p.pos; Fx.shell(p.pos + p.look, 1.4 * p.size, p.col, 0.25)
@@ -350,7 +367,9 @@ func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 		"shield":
 			var mir: bool = p.d.get("mirror", false); add_zone("shield", p.pos, p.r * (2.3 if c.team == 1 else 1.0), p.life, 0, 0, c); _trigger(p, p.pos, dir)
 			if mir: _mirrors = true; zones[-1].mirror = true; zones[-1].node.material_override.albedo_color = Color(1.0, 0.85, 0.35, 0.22)
-		"slow": add_zone("slow", _floor(p.pos), p.r, p.life, 0, 0, c); _trigger(p, p.pos, dir)
+		"slow":
+			add_zone("slow", _floor(p.pos), p.r, p.life, 0, 0, c); if p.d.has("hard"): zones[-1].hard = true; zones[-1].node.material_override.set_shader_parameter("col", p.col); Fx.shell(p.pos, p.r, p.col, 0.5); Sfx.at("magic", p.pos, 2.0, 0.4)
+			_trigger(p, p.pos, dir)
 		"blink":
 			var h := _ray(p.pos, p.pos + dir * p.life, 1 | 8)
 			var to: Vector3 = h.position - dir * 0.8 if h else p.pos + dir * p.life
@@ -523,7 +542,10 @@ func _step(p: Proj, dt: float) -> void:
 	var enemy_shot: bool = c.team == 1
 	if enemy_shot and _slows:
 		for z in zones:
-			if z.kind == "slow" and z.pos.distance_to(p.pos) < z.r: dt *= 0.25; break
+			if z.kind == "slow" and z.pos.distance_to(p.pos) < z.r: dt *= 0.25 if not z.hard else 0.0; break
+	if p.hold > 0.0:      # not yet
+		p.hold -= dt; if p.rel.is_finite() and is_instance_valid(c.src): p.pos = c.src.center() + p.rel; p.org = p.pos
+		p.ppos = p.pos; return
 	p.age += dt
 	p.ppos = p.pos
 	var kind: String = p.d.kind
@@ -535,6 +557,7 @@ func _step(p: Proj, dt: float) -> void:
 	if p.age >= p.life:
 		_finish(p, Vector3.UP, null); return
 	# ---- steering
+	if p.d.has("sure"): p.home += dt * 4.0; if p.age > 1.6: p.fl |= Mods.F_PHASE
 	var sp := p.vel.length()
 	if p.wind != Vector3.ZERO: p.vel += p.wind * dt
 	if p.g != 0.0: p.vel.y -= p.g * 24.0 * dt * (0.6 if enemy_shot else 1.0)
@@ -553,16 +576,18 @@ func _step(p: Proj, dt: float) -> void:
 			if p.fl & Mods.F_AUTOAIM and p.age > 0.12: p.vel = want * p.vel.length(); p.fl &= ~Mods.F_AUTOAIM
 	if p.fl & Mods.F_BOOMER:
 		var tt := p.age / p.life
-		if tt > 0.42 and is_instance_valid(c.src):
+		if (tt > 0.42 or p.back) and is_instance_valid(c.src):
 			if not p.back: p.back = true; p.hit.clear()
 			var home: Vector3 = c.src.center() - p.pos
 			p.vel = p.vel.lerp(home.normalized() * maxf(p.d.s, 24.0), clampf(dt * 7.0, 0, 1))
-			if home.length() < 1.6: p.dead = true; if p.trig == Mods.TRIG_DEATH: _trigger(p, p.pos, p.vel.normalized()); return
+			if home.length() < 1.6: p.dead = true; Gags.I.caught(p); if p.trig == Mods.TRIG_DEATH: _trigger(p, p.pos, p.vel.normalized()); return
 	if enemy_shot:
 		for q in PerkFx.repel:       # Social Distancing: a nudge sideways, stronger the closer it gets
 			if not is_instance_valid(q): continue
 			var o: Vector3 = p.pos - q.center(); var near := 1.0 - o.length() / PerkFx.REPEL_R
 			if near > 0.0 and p.vel.dot(o) < 0.0: var u := p.vel.normalized(); var off := o - u * o.dot(u); p.vel = (u + (off.normalized() if off.length() > 0.05 else p.side) * near * 0.65 * p.vel.length() * dt / PerkFx.REPEL_R).normalized() * p.vel.length()
+	if p.gag and Gags.I.step(p, dt): return
+	if p.m.has("drag"): Gags.I.drag(p, dt)
 	var mv := p.vel * dt
 	if p.fl & Mods.F_SPIRAL:
 		var u := p.side.cross(p.vel.normalized())
@@ -605,6 +630,7 @@ func _step(p: Proj, dt: float) -> void:
 						elif c.auth: _damage(p, t, p.dmg, o.normalized() * clampf(o.length() * 2.6, 0.0, 14.0), t.center())
 			p.pos += mv; return
 		"cloud":
+			if p.d.has("rain"): _shed(p, dt); p.pos += mv; return
 			p.tick -= dt; Fx.p(p.pos + Vector3(randf_range(-1, 1) * p.r * 0.7, -0.6, randf_range(-1, 1) * p.r * 0.7), Vector3(0, -14, 0), Color(0.55, 0.75, 1.0, 0.6), 0.45, 0.06, 0.05, 6.0, 0.0, 1.0, 2.5)
 			if p.tick <= 0.0:
 				p.tick = 0.5; var low: Array = targets(c.team).filter(func(t): var o: Vector3 = t.center() - p.pos; return o.y < 1.0 and Vector2(o.x, o.z).length() < p.r * p.size)
@@ -630,7 +656,7 @@ func _step(p: Proj, dt: float) -> void:
 			p.pos += mv; return
 		"mine":
 			p.tick += dt; if fmod(p.tick, 1.0) < dt: Fx.light(p.pos + Vector3.UP * 0.4, p.col, 0.8, 3.0, 0.2)
-			if p.age > 0.5 and nearest(p.pos, 3.0 * p.size, c.team, {}) != null: Sfx.at("wind", p.pos, -4.0, 1.5); _finish(p, Vector3.UP, null)
+			if p.age > 0.5 and nearest(p.pos, p.d.get("near", 3.0) * p.size, c.team, {}) != null: Sfx.at("wind", p.pos, -4.0, 1.5); _finish(p, Vector3.UP, null)
 			else: p.pos += mv
 			return
 		"nado":
@@ -663,6 +689,9 @@ func _step(p: Proj, dt: float) -> void:
 		if p.tr != 0:
 			var l := []; for q in [[1, "fire"], [8, "tox"], [32, "oil"]]: if p.tr & q[0]: l.append(q[1])      # several take turns
 			if fmod(p.age, 0.14) < 0.035: add_zone(l[int(p.age / 0.14) % l.size()], _floor(p.pos), 1.5 * p.size, 3.0, 6.0 * c.dm * Mods.n(p.m, "n_trail"), 0, world(c, LEFT), p.m.get("steal", 0.0))
+	if enemy_shot:
+		if not Gags.I.walls.is_empty() and Gags.I.walled(p.pos, np): Fx.sparks(p.pos, Color("c0a890"), 5, 6.0); Sfx.at("bounce", p.pos, -16.0, 0.7); p.dead = true; return
+	elif not Gags.I.doors.is_empty() and not p.warped and not p.back and Gags.I.through(p, p.pos, np): return
 	if not _shields: pass
 	elif enemy_shot:
 		for z in zones:
@@ -703,6 +732,7 @@ func _step(p: Proj, dt: float) -> void:
 				else:
 					p.vel = p.vel.bounce(h.normal) * (0.62 if kind == "nade" else 0.92)
 					if kind == "ball": p.dmg *= 1.2; p.size *= 1.07
+					if p.aim != Vector3.ZERO: p.vel = p.aim * p.vel.length(); p.aim = Vector3.ZERO
 					if p.vel.length() > 3.0: Fx.sparks(p.pos, p.col, 3, 5.0, 0.25); Sfx.at("bounce", p.pos, -14.0)
 					if p.trig == Mods.TRIG_HIT: _trigger(p, p.pos, p.vel.normalized())
 				return
@@ -712,13 +742,29 @@ func _step(p: Proj, dt: float) -> void:
 	p.pos = np
 	if p.pos.y < -27.0 and p.pos.y < World.I.height(p.pos.x, p.pos.z, p.pos.y) - 4.0 or p.pos.length() > 6000.0: p.dead = true
 
+## How it falls out of the clouds that are no Personal Raincloud: [how fast, how it drifts, size, how long, pulled down by, drawn out by].
+const FALLS := {Mods.ICE: [6.0, 3.0, 0.12, 0.9, 0.0, 0.0], Mods.FIRE: [7.0, 1.4, 0.16, 0.75, 2.0, 0.6], Mods.TOX: [13.0, 0.0, 0.08, 0.45, 6.0, 2.0]}
+func _shed(p: Proj, dt: float) -> void:
+	## A cloud that hits everybody below it at once, twice a second.
+	var c := p.c; var r: float = p.r; var f: Array = FALLS[p.d.e]; var col := Color(Mods.ELEM_COLOR[int(p.d.e)], 0.9)
+	for _i in 3: Fx.p(p.pos + Vector3(randf_range(-0.7, 0.7) * r, -0.6, randf_range(-0.7, 0.7) * r), Vector3(randf_range(-f[1], f[1]), -f[0], randf_range(-f[1], f[1])), col, f[3], f[2], f[2] * 0.7, f[4], 0.0, 0.2, f[5])
+	p.tick -= dt; if p.tick > 0.0: return
+	p.tick = 0.5; var beat := int(p.age * 2.0) % 3
+	if beat == 0: element_at(_floor(p.pos), r * 0.8, p.el, p)      # it lights oil, freezes puddles and puts out fires
+	for t in targets(c.team):
+		var o: Vector3 = t.center() - p.pos; if o.y >= 1.0 or Vector2(o.x, o.z).length() >= r: continue
+		if c.team == 1: t.hurt(p.dmg, p.el, Vector3.ZERO, c.src, false, "", c.by)
+		else: _strike(p, t, Vector3.DOWN, t.center(), 1.0, false)
+
 static func _enters(a: Vector3, b: Vector3, z: Zone) -> Vector3:
 	## Where a straight line meets a bubble, or INF. One that starts inside meets it at once.
 	if a.distance_to(z.pos) < z.r: return a
 	var q := Geometry3D.segment_intersects_sphere(a, b, z.pos, z.r); return q[0] if not q.is_empty() else Vector3.INF
 func _stopped(at: Vector3, z: Zone) -> void:
 	var u := (at - z.pos).normalized(); Fx.sparks(at, Color("6ab8ff") if not z.mirror else Color("ffe27a"), 5, 6.0, 0.3, 0.12, u); Fx.shell(at, 0.9, Color("bfe4ff"), 0.22); Sfx.at("bounce", at, -14.0, 1.4)
-func _bounced(p: Proj) -> void: if p.c.get("add", {}).has("bounce"): p.dmg *= 1.25; p.xd *= 1.25      # Bouncy Castle
+func _bounced(p: Proj) -> void:
+	if p.c.get("add", {}).has("bounce"): p.dmg *= 1.25; p.xd *= 1.25      # Bouncy Castle
+	if p.m.has("n_on"): Gags.bounce(p)
 
 func _bounce_back(p: Proj, z: Zone) -> void:
 	## Same shot, new owner, returned to sender.
@@ -775,6 +821,7 @@ func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 			_strike(p, e, p.vel.normalized() if L > 0.001 else Vector3.UP, cp)
 			if e.reflects(p, cp): p.vel = p.vel.bounce(-p.vel.normalized()); return false
 			if p.hop > 0 and _hop(p, e, cp): return true
+			if p.d.has("catch") and not p.back: p.age = maxf(p.age, p.life * 0.43)      # off somebody's chest and back to you
 			if p.pierce > 0:
 				p.pierce -= 1; _blow(p, cp)
 				if p.trig == Mods.TRIG_HIT: _trigger(p, cp, p.vel.normalized(), false)
@@ -786,7 +833,7 @@ func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 const HOP_R := 16.0
 func _hop(p: Proj, e: Enemy, at: Vector3) -> bool:
 	## Office Gossip, Word of Mouth: on to the nearest monster it has not met yet.
-	var seen := p.hit.duplicate(); var t: Node3D = null; var from := e.center()
+	var seen := p.hit.duplicate() if not p.d.has("grows") else {e.eid: true}; var t: Node3D = null; var from := e.center()
 	for _i in 4:
 		t = nearest(from, HOP_R, 0, seen); if t == null: return false
 		if p.fl & Mods.F_PHASE or _ray(from, t.center(), 1).is_empty(): break
@@ -794,6 +841,7 @@ func _hop(p: Proj, e: Enemy, at: Vector3) -> bool:
 	if t == null: return false
 	var o: Vector3 = t.center() - from; var u := o.normalized(); var sp := maxf(p.vel.length(), 32.0); p.hop -= 1; _blow(p, at)
 	if p.trig == Mods.TRIG_HIT: _trigger(p, at, u, false)
+	if p.d.has("grows"): p.hit = {e.eid: true}; p.dmg *= 1.0 + p.d.grows; p.size = minf(p.size * 1.08, 3.0)
 	p.pos = from; p.vel = u * sp; p.g = 0.0; p.wind = Vector3.ZERO; p.tgt = t; p.back = false; p.fl &= ~(Mods.F_ORBIT | Mods.F_BOOMER | Mods.F_DECEL)      # it knows where it is going
 	p.life = maxf(p.life, p.age + o.length() / sp + 0.25); Fx.beam(from, from + u * minf(o.length(), 3.0), p.col, 0.2, 0.14); return true
 
@@ -812,6 +860,7 @@ func _strike(p: Proj, e: Node3D, dir: Vector3, at: Vector3, mult := 1.0, fx := t
 	if fx: Fx.sparks(at, p.col, 6, 8.0, 0.3, 0.12, -dir)
 	if p.c.team == 1: return
 	if not p.billed and p.m.has("credit"): p.billed = true; _credit(p)
+	if p.d.has("mend"): Gags.I.mend(p, at)
 	if p.fl & Mods.F_SHATTER and p.depth % STAGE < 9 and p.burst < 3 and (e.frozen or e.st & Mods.ICE): p.burst += 1; _icicles(p, at, 5)
 	if p.fl & Mods.F_COPY and p.depth % STAGE < 8 and p.d.type != Mods.T.STATIC: _copy(p, e, at)
 	var links := p.chain + (1 if p.el & Mods.ZAP and e.st & Mods.WET else 0)
@@ -857,7 +906,9 @@ func _on(way: Array, e: Node3D) -> bool:
 	return bi >= 0
 
 func _damage(p: Proj, e: Node3D, dmg: float, kb: Vector3, at: Vector3) -> void:
-	_by = p.d.id; raw_damage(e, _grown(p, dmg), p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0), p.m); _by = ""; _landed(p)
+	if p.m.has("miles"): dmg += p.m.miles * minf(p.org.distance_to(at), 40.0) * p.d.share * p.c.dm * p.m.get("dmul", 1.0)
+	if p.d.has("stretch"): dmg *= Bets.stretch(p.org.distance_to(at))
+	_by = p.d.id; _aff = p.aff; raw_damage(e, _grown(p, dmg), p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0), p.m); _by = ""; _aff = {}; _landed(p)
 	if p.d.has("open") and p.c.auth: e.open_by = p.d.open; e.open_until = Fx.I.now + 3.0
 
 func _grown(p: Proj, dmg: float) -> float:
@@ -873,14 +924,17 @@ func _landed(p: Proj) -> void:
 static func world(c: Dictionary, k := 1.0) -> Dictionary: return c.merged({"world": k}, true)
 var _clank := -9.0
 var _by := ""                  # the module whose shot is landing right now
+var _aff := {}                 # and what it leaves on whoever it hits, see Gags
 const SURE := Mods.F_CRITWET | Mods.F_CRITBURN | Mods.F_CRITOIL | Mods.F_CRITTOX | Mods.F_CRITICE | Mods.F_OPEN
 func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0, m := {}) -> void:
 	## m: the modifiers of the shot, for how many of a kind there are
 	if not c.auth:
 		if not e.dead and e is Enemy and c.team == 0:      # a friend's: only to be seen, and to be remembered
 			Team.touched(e, el, c); if dmg >= 0.5: Feel.I.struck(e, dmg, kb, at, c, false, _by)
+			e.last = {"by": _by, "c": c, "m": m, "t": Fx.I.now}; Gags.seen(e, m, _aff)
 		return
 	if e.dead: return
+	var aff := _aff; var one: Enemy = e.own if e is Boss.Part else e; var on: bool = m.has("n_on") or not aff.is_empty() or not one.notes.is_empty()
 	var af: Dictionary = c.get("affix", {})
 	var bio = _sky.get(e) if _stepping else null
 	if bio == null: bio = World.I.biome(e.global_position.x, e.global_position.z, e.global_position.y); _sky[e] = bio
@@ -888,7 +942,9 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	if sky.has("el") or sky.has("all"): dmg *= Weather.I.boost(el, e.global_position)
 	if e.st & Mods.FIRE and Game.has("spf"): dmg *= 1.25
 	dmg *= Mods.hot(af, el)
-	crit = maxf(crit, 0.0)
+	crit = maxf(crit, 0.0); if e is Enemy and e.asleep and not aff.has("asleep"): crit += 1.0
+	for z in zones: if z.kind == "domain" and z.c.team == 0 and z.pos.distance_to(e.center()) < z.r + e.rad: crit += 1.0; break
+	if on: Gags.seen(one, m, aff); dmg *= Gags.I.odds(one, m, aff)
 	if fl & SURE: for sure in [fl & Mods.F_CRITWET and e.st & Mods.WET, fl & Mods.F_CRITBURN and e.st & Mods.FIRE, fl & Mods.F_CRITOIL and e.st & Mods.OIL, fl & Mods.F_CRITTOX and e.st & Mods.TOX, fl & Mods.F_CRITICE and (e.frozen or e.st & Mods.ICE), fl & Mods.F_OPEN and e.hpf > 0.999]: if sure: crit += 1.0
 	var crits := int(crit) + int(randf() < crit - int(crit)); var iscrit := crits > 0      # a chance of 170% is one for sure and another seven times out of ten
 	dmg *= 1.0 + crits * (1.0 + 2.0 * Mods.n(m, "n_critx") if fl & Mods.F_CRITX else 1.0)
@@ -900,11 +956,15 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	if fl & Mods.F_REAP and e.boss: dmg *= 1.0 + 1.5 * (1.0 - e.hpf)
 	if not Floors.rules.is_empty(): dmg *= e.ruled(at, c, _by)
 	dmg *= Team.bonus(e, el, at)
-	var plate: float = e.armor_at(at); dmg *= plate
+	var plate: float = e.armor_at(at) if not m.has("plot") and one.bare_until < Fx.I.now else 1.0; dmg *= plate
+	if aff.has("doom") and not e.boss and not e.is_dummy(): dmg = maxf(dmg, e.hp * 1.5 + 5.0); Fx.sparks(at, Color("3dff6a"), 18, 12.0); Fx.shell(e.center(), e.rad * 2.5, Color("3dff6a"), 0.3)
+	if aff.has("owed"): Gags.I.owe(e, dmg, aff.owed); dmg = 0.0; e.flash = 1.0
 	if fl & Mods.F_REAP and not e.boss and not e.is_dummy() and e.hpf < 0.34: dmg = maxf(dmg, e.hp * 1.5 + 5.0); plate = 1.0; Fx.sparks(at, Color("a58bff"), 14, 10.0)      # the end is the end, armour or not
-	if dmg < 0.5 and el == 0 and kb == Vector3.ZERO: return
+	var woe: Dictionary = Gags.I.woes(one, m, aff) if on else {}; if m.has("night"): steal *= 1.0 + m.night * World.I.night
+	if dmg < 0.5 and el == 0 and kb == Vector3.ZERO and woe.is_empty(): return
 	var other := 0; if e.boss and _by != "": other = 4 if _by != e.used else 8; e.used = _by      # another module than the last one, or the same, see Boss.struck
-	hits.append([e.eid, dmg, el, kb, int(iscrit) | (2 if fl & Mods.F_FREEZE else 0) | other | (16 if _by != "" and Mods.get_mod(_by).get("melee", false) else 0)]); if not e.sealed(): Sigs.I.tally(e, dmg, fl)
+	hits.append([e.eid, dmg, el, kb, int(iscrit) | (2 if fl & Mods.F_FREEZE else 0) | (32 if fl & Mods.F_HEX else 0) | other | (16 if _by != "" and Mods.get_mod(_by).get("melee", false) else 0)] + ([woe] if not woe.is_empty() else [])); Gags.I.fought = Fx.I.now; one.last = {"by": _by, "c": c, "m": m, "t": Fx.I.now}; if on and not e.sealed(): Gags.I.after(one, dmg, m, aff, c)
+	if not e.sealed(): Sigs.I.tally(e, dmg, fl)
 	var col: Color = Color("ffd23f") if iscrit else (Mods.ELEM_COLOR[el] if Mods.ELEM_COLOR.has(el) and el != 0 else Color.WHITE)
 	if e.sealed():
 		e.flash = 1.0; if Fx.I.now - _clank > 1.2: _clank = Fx.I.now; Fx.word(at + Vector3.UP * 0.5, Loc.t("SEALED"), Color("ffd86a"))
@@ -921,6 +981,7 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 
 func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 	if p.dead: return
+	if (p.gag or p.d.has("returns") or p.m.has("trophy")) and Gags.I.gone(p, on): return
 	p.dead = true; var had := hits.size(); var faded := on == null and p.age >= p.life      # ran out in mid-air: that is no impact
 	var c := p.c
 	var dir := p.vel.normalized() if p.vel.length() > 0.1 else p.dirv
@@ -1008,7 +1069,7 @@ func _nested(p: Proj, bred: bool, s: Array, at: Vector3, dir: Vector3, look: Vec
 
 func burst(p: Proj, pos: Vector3, r: float, dmg: float, kb: float, col: Color) -> void:
 	## A blast that belongs to a shot has the shot's critical chance and heals like it does.
-	_by = p.d.id; explode(pos, r, dmg, p.el, p.c, kb, col, p.crit, p.fl, p.m.get("steal", 0.0), p.m); _by = ""
+	_by = p.d.id; _aff = p.aff; explode(pos, r, dmg, p.el, p.c, kb, col, p.crit, p.fl, p.m.get("steal", 0.0), p.m); _by = ""; _aff = {}
 
 func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8.0, col := Color("ffb35c"), crit := 0.0, fl := 0, steal := 0.0, m := {}) -> void:
 	r *= Weather.I.at(pos).get("blast", 1.0)
@@ -1046,12 +1107,12 @@ func prop_boom(pos: Vector3, r: float, dmg: float, by: int) -> void:
 
 # ------------------------------------------------------------------ elemental zones
 const LEFT := 0.75             # see world()
-const ZCOL := {"fire": Color("ff7a2f"), "tox": Color("8fe03a"), "oil": Color("4a3a1e"), "wet": Color("3f9ae8"), "ice": Color("a8ecff"), "heal": Color("6dff94"), "shield": Color("6ab8ff"), "slow": Color("b793ff")}
+const ZCOL := {"fire": Color("ff7a2f"), "tox": Color("8fe03a"), "oil": Color("4a3a1e"), "wet": Color("3f9ae8"), "ice": Color("a8ecff"), "heal": Color("6dff94"), "domain": Color("ff3d6a"), "shield": Color("6ab8ff"), "slow": Color("b793ff")}
 func add_zone(kind: String, pos: Vector3, r: float, ttl: float, dmg: float, by := 0, c := {}, steal := 0.0) -> void:
 	if c.get("team", 0) == 1 and c.get("src") != null: dmg = minf(dmg, 20.0 * c.dm)      # it gets past the limit on single hits. Weather keeps its own strength
 	for z in zones:
 		var d := z.pos.distance_to(pos)
-		if z.kind == kind and d < maxf(z.r, r) * 0.55 and kind not in ["shield", "slow", "heal"] and z.c.get("team", 0) == c.get("team", 0) and z.c.get("src") == c.get("src") and z.c.get("world", 0.0) == c.get("world", 0.0):      # never mine with theirs, and see world()
+		if z.kind == kind and d < maxf(z.r, r) * 0.55 and kind not in ["shield", "slow", "heal", "domain"] and z.c.get("team", 0) == c.get("team", 0) and z.c.get("src") == c.get("src") and z.c.get("world", 0.0) == c.get("world", 0.0):      # never mine with theirs, and see world()
 			z.dmg = maxf(z.dmg, dmg); z.ttl = maxf(z.ttl, ttl); z.life = maxf(z.life, ttl); z.r = maxf(z.r, r); z.steal = maxf(z.steal, steal); return
 	if c.is_empty(): c = {"team": 0, "auth": by == Net.my_id, "src": null, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new()}
 	if zones.size() > 96: zones[0].node.queue_free(); zones.pop_front()
@@ -1068,7 +1129,7 @@ func add_zone(kind: String, pos: Vector3, r: float, ttl: float, dmg: float, by :
 	else:
 		z.node.mesh = _drape(r); mt.shader = zone_sh; z.node.material_override = mt
 		mt.set_shader_parameter("col", ZCOL[kind]); mt.set_shader_parameter("seed", randf() * 50.0)
-		mt.set_shader_parameter("mode", 1 if kind == "fire" else (2 if kind in ["heal", "slow"] else 0))
+		mt.set_shader_parameter("mode", 1 if kind == "fire" else (2 if kind in ["heal", "slow", "domain"] else 0))
 		mt.set_shader_parameter("hug", 1.0 if Geo.where(pos) == 0 and absf(pos.y - World.I.height(pos.x, pos.z, pos.y)) < 1.4 else 0.0); mt.set_shader_parameter("foe", 1.0 if c.team == 1 and kind in ["fire", "tox"] else 0.0)
 	z.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	z.node.custom_aabb = AABB(Vector3(-1, -3, -1), Vector3(2, 6, 2))
@@ -1133,8 +1194,10 @@ func _zone_tick(z: Zone) -> void:
 		elif z.c.team == 1 and el != 0: pl.hurt(z.dmg * 0.4, el, Vector3.ZERO, null, true, "ground", z.c.by)
 		elif z.kind == "wet": pl.wet_t = 3.0
 
-func slow_at(p: Vector3) -> float:
-	if _slows: for z in zones: if z.kind == "slow" and z.c.team == 0 and z.pos.distance_to(p) < z.r: return 0.25
+func slow_at(p: Vector3, boss := false) -> float:
+	if _slows: for z in zones: if z.kind == "slow" and z.c.team == 0 and z.pos.distance_to(p) < z.r and (z.hard or not boss):
+		if not z.hard: return 0.25
+		return 0.0 if not boss else 0.4
 	return 1.0
 
 # ------------------------------------------------------------------ telegraphs and shock rings (bosses, orbital)
@@ -1208,6 +1271,7 @@ func _step_teles(dt: float) -> void:
 					if al > 0 and al < t.len and (o - t.dir * al).length() < t.w and up < 4.0 and up > -1.5: pl.hurt(t.dmg, t.el, Vector3.UP * 12.0, t.c.src, false, "", t.c.by)
 			"thorn": _owned(t, 4.5, Color("b8ff4a")); Fx.debris(t.pos, Color("6b4a33"), 6, 8.0)
 			"react": _owned(t, 4.5, Color("c8ff4a"))
+			"star": Gags.star(t); _owned(t, 3.0, Color("ffe27a"))
 			_: explode(t.pos, t.r, t.dmg, t.el, t.c, 12.0, Color("ff5a4a"))
 
 func ring(pos: Vector3, maxr: float, speed: float, dmg: float, el: int, c: Dictionary) -> void:
@@ -1295,6 +1359,9 @@ func _draw_projs(steps := 1) -> void:
 			5: p.spin += 0.14 * steps; b = Basis(Vector3.UP, p.spin)
 			7: p.spin = lerp_angle(p.spin, atan2(-p.dirv.x, -p.dirv.z), 1.0 - pow(0.8, steps)); b = Basis(Vector3.UP, p.spin) * Basis(Vector3.RIGHT, 0.0 if not idle(p) else -0.35); s *= 1.15 if not idle(p) else 0.85
 			8: p.spin += 0.03 * steps; b = Basis(Vector3.UP, p.spin); s *= 1.5 + 1.6 * (1.0 - p.age / maxf(p.life, 0.01))
+			10:
+				if not p.stuck: p.spin += 0.3 * steps
+				b = (_look(p.vel) if not p.stuck else Basis(Vector3.UP, p.phase)) * Basis(Vector3.RIGHT, -p.spin if not p.stuck else -1.1)
 			9: p.spin += 0.09 * steps; b = Basis(Vector3(0.4, 1, 0.2).normalized(), p.spin)
 		if v == "wave": s *= maxf(p.d.r, 0.6)
 		elif v == "bigball": s *= p.d.r / 0.7

@@ -8,7 +8,7 @@ const DASH_R := 2.3            # how close to your dash a shot has to be to go b
 const FROST_R := 7.0
 const REPEL_R := 5.0
 const CHARGE := 25.0           # metres of running per lightning
-const NOT_FOR_INTERNS := ["blink", "tele", "drone", "swing", "whirl", "lunge", "slam", "again"]
+const NOT_FOR_INTERNS := ["blink", "tele", "drone", "swing", "whirl", "lunge", "slam", "again"] + Gags.HERE + Gags.SOLO + ["recall", "grapple"]
 
 static var repel: Array = []   # everybody enemy shots bend away from
 

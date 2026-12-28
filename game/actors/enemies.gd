@@ -31,12 +31,13 @@ func _ready() -> void:
 	Net.on("emend", func(_f, a): var e = by_id.get(a[0]); var o = by_id.get(a[1]); if e and o: Fx.beam(e.center(), o.center(), Color("6dff94"), 0.22, 0.3); Fx.shell(o.center(), o.rad * 1.8, Color("6dff94"), 0.3); o.shown = 2.0)
 	Net.on("espeak", func(_f, a): var e = by_id.get(a[0]); if e: Fx.number(e.center() + Vector3.UP * (e.half + 0.8), 0, Weather.K.backup.c, true, Loc.t(a[1])))
 	Net.on("camp", func(_f, a): apply_camps([a]); if Game.player and Game.player.global_position.distance_to(camps[a[0]].p) < 95.0: Game.toast(Loc.t("Camp cleared. It will be quiet here for a while."), Color("8dffb0"), "", Loc.t("Its chest is free for you now") if Game.poi.guards(camps[a[0]].id) else ""); Sfx.play("pickup_rare", -2.0))
-	Net.on("tele", func(_f, a): var e = by_id.get(a[0]); if e: if a[4] > 0.0: Combat.I.telegraph(a[1], a[2], a[3], a[4] * e.dm, a[5], _ctx(e) if a.size() < 7 else _ctx(e).merged({"by": [a[6], ""]}, true)) else: Combat.I._tele_visual(a[1], a[2], a[3], Color("ff3048")))
-	Net.on("line", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.line(a[1], a[2], a[3], a[4], a[5], a[6] * e.dm, a[7], _ctx(e), a.size() > 8 and a[8]))
-	Net.on("ring", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.ring(a[1], a[2], a[3], a[4] * e.dm, a[5], _ctx(e)))
-	Net.on("ezone", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.add_zone(a[1], a[2], a[3], a[4], a[5] * e.dm, 0, _ctx(e)))
+	Net.on("tele", func(_f, a): var e = by_id.get(a[0]); if e: if a[4] > 0.0: Combat.I.telegraph(a[1], a[2], a[3], a[4] * e.bites(), a[5], _ctx(e) if a.size() < 7 else _ctx(e).merged({"by": [a[6], ""]}, true)) else: Combat.I._tele_visual(a[1], a[2], a[3], Color("ff3048")))
+	Net.on("line", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.line(a[1], a[2], a[3], a[4], a[5], a[6] * e.bites(), a[7], _ctx(e), a.size() > 8 and a[8]))
+	Net.on("ring", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.ring(a[1], a[2], a[3], a[4] * e.bites(), a[5], _ctx(e)))
+	Net.on("thump", func(_f, a): var e = by_id.get(a[0]); if e: Fx.debris(e.global_position, Color("8a7a66"), 6, 6.0); Fx.shell(e.global_position + Vector3.UP * 0.2, e.rad * 2.0 + 0.6, Color("e8dcc8"), 0.3, true); Sfx.at("thud", e.global_position, -4.0, 0.9))
+	Net.on("ezone", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.add_zone(a[1], a[2], a[3], a[4], a[5] * e.bites(), 0, _ctx(e)))
 	Net.on("bact", func(_f, a): var e = by_id.get(a[0]); if e and e.boss: e.on_act(a[1], a[2]))
-	Net.on("espl", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.explode(a[1], a[2], a[3] * e.dm, a[4], _ctx(e), 14.0, Color("ff5a4a")))
+	Net.on("espl", func(_f, a): var e = by_id.get(a[0]); if e: Combat.I.explode(a[1], a[2], a[3] * e.bites(), a[4], _ctx(e), 14.0, Color("ff5a4a")))
 
 func settle() -> void:
 	## Finds the camps of the map that is there now, and room for the dummies in its towns.
@@ -45,7 +46,7 @@ func settle() -> void:
 		if p.t == "camp": camps.append({"p": p.p, "b": p.b, "id": p.id, "live": false, "left": 0, "until": 0, "fell": 0})
 	for q in Camps.more(camps): camps.append(q.merged({"live": false, "left": 0, "until": 0, "fell": 0}))
 
-func _ctx(e: Enemy, sd := 0) -> Dictionary: var c := Combat.I.hostile_ctx(e, e.dm, 0.75, sd); c.spread = Weather.I.at(e.global_position).get("spread", 0.0); return c
+func _ctx(e: Enemy, sd := 0) -> Dictionary: var c := Combat.I.hostile_ctx(e, e.bites(), 0.75, sd); c.spread = Weather.I.at(e.global_position).get("spread", 0.0); return c
 
 # ------------------------------------------------------------------ camps
 const CAMP_REST := 900          # seconds a cleared camp stays empty
@@ -136,9 +137,11 @@ func _on_hit(from: int, a: Array) -> void:
 		var e: Enemy = by_id.get(h[0])
 		if e:
 			if e.boss: e.struck(h[1], int(h[4]) if h.size() > 4 else 0)
-			e.take(minf(h[1], 1e300), h[2], h[3], from); Team.touched(e, h[2], {"src": Game.puppets.get(from)})
+			var nap := e.sleep_t; e.take(minf(h[1], 1e300), h[2], h[3], from); Team.touched(e, h[2], {"src": Game.puppets.get(from)})
 			if h.size() > 4 and int(h[4]) & 2: e.freeze()
+			if h.size() > 4 and int(h[4]) & 32: e.hex()
 			if h.size() > 4 and int(h[4]) & 16: e.stagger()
+			if h.size() > 5 and h[5] is Dictionary: e.sleep_t = nap if h[5].has("asleep") else e.sleep_t; e.afflict(h[5], from)      # whoever is put to sleep twice does not wake up from it
 			e.shown = 4.0
 
 func _on_cast(_from: int, a: Array) -> void:
@@ -190,12 +193,12 @@ func _roll(e: Enemy, id: int, wx: Dictionary) -> Dictionary:
 		else:
 			var sig: String = BossDB.B[e.type].sig
 			var won: bool = not book.sigs.has(sig) and rng.randf() < Loot.sig_chance
-			got = Loot.boss(rng, e.type, Floors.pay(Geo.arena(e.type).b), won)
+			got = Loot.boss(rng, e.type, Floors.pay(Geo.arena(e.type).b), won, Geo.arena(e.type).b)
 			if won: book.sigs[sig] = true; got.sig = sig
 		got.gold = Loot.whole(rng, got.gold * wx.get("gold", 1.0))
 	else:
 		var s := Loot.share(e.party)
-		got = Loot.enemy(rng, e.def, e.level, e.code(), e.deck, book.dry, s)
+		got = Loot.enemy(rng, e.def, e.level, e.code(), e.deck, book.dry, s, World.I.biome(e.position.x, e.position.z, e.position.y))
 		book.dry = got.dry
 		var pay: float = got.gold * wx.get("gold", 1.0) * EnemyDB.heft("gold", e.type, e.level, e.home) * (2.0 if e.restored else 1.0)
 		pay *= Floors.gold() * (1.5 if e.elite >= 0 and Floors.on("elite") else 1.0)
@@ -209,7 +212,7 @@ func kill(e: Enemy, by: int) -> void:
 	if not Game.practice:
 		for id in ids: if id == Net.my_id or books.has(id): rolls[id] = _roll(e, id, wx)
 	if wx.has("restore") and not e.boss and not e.restored and e.def.ai != "bomb" and randf() < wx.restore: _restore(e)
-	if e.def.get("split", false) and e.rig.k > 0.7 and e.level >= 0 and units.size() < 90:
+	if e.def.get("split", false) and e.own_rig().k > 0.7 and e.level >= 0 and units.size() < 90:
 		for i in 2:
 			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6 - (e.level if Floors.endless() else 0.0), -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false; s.provoked = e.provoked; s.home = e.home
 	if "parting" in e.tricks: Tricks.part(e)
@@ -254,7 +257,7 @@ func _on_die(_from: int, a: Array) -> void:
 			Game.spawn_drop(to, worth, [], -1); worth = 0
 			if not a[3].is_empty(): Game.toast(Loc.t("The loot lies where the boss fell"), Color("ffd23f"))
 	Game.spawn_drop(at, worth, a[3], a[5], false, true, true)
-	Game.on_kill(e, a[1])
+	Game.on_kill(e, a[1]); Gags.I.fell(e, a[1])
 	_remove(e)
 
 func _on_gone(_from: int, a: Array) -> void:
@@ -315,7 +318,7 @@ func _pack() -> PackedByteArray:
 	var o := 0
 	for e in units:
 		b.encode_u16(o, e.eid); b.encode_float(o + 2, e.position.x); b.encode_float(o + 6, e.position.y); b.encode_float(o + 10, e.position.z)
-		b.encode_u8(o + 14, int(fposmod(e.yaw, TAU) / TAU * 255.0)); b.encode_u8(o + 15, e.st | (64 if e.frozen else 0) | (128 if e.grounded else 0)); b.encode_u16(o + 16, int(e.hpf * 65535.0)); b.encode_u8(o + 18, 1 if e.winding else 0)
+		b.encode_u8(o + 14, int(fposmod(e.yaw, TAU) / TAU * 255.0)); b.encode_u8(o + 15, e.st | (64 if e.frozen else 0) | (128 if e.grounded else 0)); b.encode_u16(o + 16, int(e.hpf * 65535.0)); b.encode_u8(o + 18, int(e.winding) | int(e.hexed) << 1 | int(e.rooted) << 2 | int(e.asleep) << 3 | int(e.aloft) << 4 | int(e.small) << 5 | int(e.quiet) << 6 | int(e.lost) << 7)
 		o += 19
 	return b
 
@@ -334,7 +337,7 @@ func _on_snap(_from: int, a: Array) -> void:
 		var s := b.decode_u8(o + 15); e.st = s & 63; e.frozen = s & 64 != 0; e.grounded = s & 128 != 0
 		var h := b.decode_u16(o + 16) / 65535.0
 		if h < e.hpf - 0.002: e.shown = 4.0
-		e.hpf = h; e.hp = h * e.maxhp; e.winding = b.decode_u8(o + 18) == 1
+		e.hpf = h; e.hp = h * e.maxhp; var w := b.decode_u8(o + 18); e.winding = w & 1 != 0; e.hexed = w & 2 != 0; e.rooted = w & 4 != 0; e.asleep = w & 8 != 0; e.aloft = w & 16 != 0; e.small = w & 32 != 0; e.quiet = w & 64 != 0; e.lost = w & 128 != 0
 	# the snapshot is the full list: ask for monsters we never heard of, drop the ones that are gone
 	if not ask.is_empty() and Time.get_ticks_msec() > ask_t: ask_t = Time.get_ticks_msec() + 700; Net.to_host("eask", [ask])
 	for e in units.duplicate():
@@ -391,7 +394,7 @@ static func crew(t: int, sd: int) -> Array:
 
 func _camp_prize(c: Dictionary, ids: Array) -> void:
 	var rolls := {}; var hot := hot_camps(); var tier := tier_of(c, hot)
-	for id in ids: rolls[id] = Loot.camp(rng, level_at(c.p), hot.has(c.id), Game.tier(), tier)
+	for id in ids: rolls[id] = Loot.camp(rng, level_at(c.p), hot.has(c.id), Game.tier(), tier, World.I.biome(c.p.x, c.p.z, c.p.y))
 	Game.prizes(c.p + Vector3.UP * 2.0, rolls)
 
 func _ceiling() -> void:

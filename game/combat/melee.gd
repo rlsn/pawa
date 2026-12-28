@@ -38,12 +38,13 @@ static func begin(p: Combat.Proj, dir: Vector3, depth: int) -> void:
 	p.org = p.pos; p.ppos = p.pos; p.vel = dir * (Vector3(c.src.velocity).length() if p.held and "velocity" in c.src else 0.0)      # a Speeding Ticket counts how fast you run
 	match p.d.kind:
 		"swing":
-			p.life = 0.22; if not _close_in(p): _hit(p, p.dirv, p.d.cone, true)
+			p.life = 0.22; if p.d.has("stays") or not _close_in(p): _hit(p, p.dirv, p.d.cone, true)
 			if p.d.get("parry", false): _parry(p)
 			if p.waits or p.d.get("parry", false): Combat.I._add(p)
-		"whirl": p.life = 0.6; p.tick = 0.0; _close_in(p); p.waits = false; Combat.I._add(p); step(p, 0.0)
+		"whirl": p.life = p.d.get("dur", 0.6); p.tick = 0.0; _close_in(p); p.waits = false; Combat.I._add(p); step(p, 0.0)
 		"lunge":
-			p.life = 0.27; p.vel = dir * RUSH; p.r = reach(p); Combat.I._add(p); I.arc(p, dir, 1.3, 2.6, 0.27)
+			p.life = p.d.get("dur", 0.27); p.vel = dir * RUSH; if p.d.has("ride"): var fl := Vector3(dir.x, 0.0, dir.z).normalized() * 6.0; p.dmg *= 1.0 + clampf((World.I.height(p.pos.x, p.pos.z, p.pos.y) - World.I.height(p.pos.x + fl.x, p.pos.z + fl.z, p.pos.y)) * 0.27, 0.0, 0.8)      # downhill
+			p.r = reach(p); Combat.I._add(p); I.arc(p, dir, 1.3, 2.6, p.life)
 			if p.held and c.auth and c.team == 0: Game.player.lunge(dir, p.life)
 		"slam": p.life = 3.0; Combat.I._add(p)
 
@@ -82,7 +83,11 @@ static func step(p: Combat.Proj, dt: float) -> void:
 		"whirl":
 			if p.held: p.pos = c.src.center()
 			p.tick -= dt
-			if p.tick <= 0.0: p.tick += 0.155; _hit(p, p.dirv, 360.0, not p.back)
+			if p.d.has("beat"):      # so many of them that they come in handfuls
+				if p.held and Gags.mine(c): p.dirv = Gags.face(c.src, p.pos)
+				var due := mini(int(p.age / p.d.beat) + 1, int(p.d.hits)); if p.tick <= 0.0 or p.age >= p.life: p.tick += 0.05; while p.burst < due: p.burst += 1; _hit(p, p.dirv, p.d.cone, not p.back)
+				if p.age >= p.life: var was := p.dmg; var kb := p.kb; p.dmg = p.d.last * p.dmg / p.d.d; p.kb = 16.0; _hit(p, p.dirv, p.d.cone, false); p.dmg = was; p.kb = kb
+			elif p.tick <= 0.0: p.tick += 0.155; _hit(p, p.dirv, 360.0, not p.back)
 			if p.age >= p.life:
 				p.dead = true
 				if p.trig in [Mods.TRIG_TIMER, Mods.TRIG_DEATH, Mods.TRIG_DRIP]: C._trigger(p, p.pos, p.dirv)
@@ -246,5 +251,5 @@ static func tool(id: String) -> Mesh:
 		"opener": m.cyl(Vector3(0, -0.08, 0), 0.05, 0.05, 0.3, Color("b98a2f"), 6); m.box(Vector3(0, -0.24, 0), Vector3(0.06, 0.05, 0.26), Color("ffd23f")); m.box(Vector3(0, -0.85, 0), Vector3(0.03, 1.2, 0.1), Color(1, 1, 1, 0), 1.0)
 		"hammer": m.cyl(Vector3(0, -0.5, 0), 0.05, 0.05, 1.2, wood, 7); m.box(Vector3(0, -1.1, 0), Vector3(0.34, 0.34, 0.72), Color("6b7488"))
 		"axe": m.cyl(Vector3(0, -0.5, 0), 0.045, 0.045, 1.2, wood, 7); m.box(Vector3(0, -1.0, -0.2), Vector3(0.07, 0.36, 0.4), Color("ff3b3b")); m.box(Vector3(0, -1.0, -0.42), Vector3(0.05, 0.46, 0.08), steel); m.box(Vector3(0, -1.0, 0.14), Vector3(0.06, 0.1, 0.22), steel)
-		_: return null
+		_: return Props.tool(id)
 	return m.mesh()

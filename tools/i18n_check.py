@@ -31,6 +31,7 @@ for m in re.finditer(r"_add\(" + STR + ", " + STR + r", \w+, \d+, -?\d+, " + STR
 for name in ("TYPE_NAME", "RARITY_NAME", "ELEM_NAME", "POT_NOUN"): [add(x, name) for x in re.findall(STR, re.search(name + r" := [\[{](.*?)[\]}]", mods)[1])]
 for x in re.findall(r'"n": ' + STR, mods) + re.findall(r'"t": ' + STR, mods) + re.findall(r'"d": ' + STR, mods) + re.findall(r'"name": ' + STR, mods): add(x, "potential") if "%" != x[:1] else None
 add("Chaotic", "potential"); keys.pop("%s %s", None)
+for x in re.findall(r'"\d{3}": \[' + STR, read("core/bets.gd")): add(x, "spell")
 game = read("core/game.gd")
 for m in re.finditer(r'\["([A-Z][^"]*)", ' + STR + ", [{C]", game): add(m[1], "perk/drink"); add(m[2], "perk/drink")
 for x in re.findall(r"\[KEY_\w+, " + STR, re.search(r"const KEYS := \{(.*?)\n\n", game, re.S)[1]): add(x, "key")

@@ -69,6 +69,14 @@ var send_t := 0.0
 var alt_wanted := false
 var god := false               # tests
 var fx: PerkFx
+# what the big batch of modules does to you, see Gags
+var veil_t := 0.0              # monsters do not see you, and the next cast hits three times as hard
+var hurry_t := 0.0             # everything you cast comes sooner
+var leave_t := 0.0             # nothing can touch you, and you cannot fire
+var bottle_t := 0.0; var bottled := 0.0; var bottle_m := {}      # half of what hits you stays in there until it is over
+var super_n := 0               # casts since something hit you
+var rock_t := 0.0; var rock: MeshInstance3D = null
+var holding := [false, false]  # the triggers, as they are right now
 var gliding := false
 var bot := {}                  # scripted input for automated playtests
 var spawn_point := Vector3.ZERO
@@ -172,7 +180,7 @@ func _physics_process(dt: float) -> void:
 	if not Game.playing: return
 	no_dash += dt; dodge_t = maxf(dodge_t - dt, 0.0); iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); shaken = maxf(shaken - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); brace_t = maxf(brace_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0); stuck_cd = maxf(stuck_cd - dt, 0.0); tap += dt; hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
 	dashes = minf(dashes + dt * DASH_BACK * Asc.legs() * (1.0 + Game.stat("dash")), 2.0 + Game.stat("dashes"))
-	_status(dt); var wx: Dictionary = Weather.K[Weather.I.here]; var gale := Weather.I.wind(global_position)
+	_moods(dt); _status(dt); var wx: Dictionary = Weather.K[Weather.I.here]; var gale := Weather.I.wind(global_position)
 	var wish := _wish() if not down or can_roll() else Vector3.ZERO
 	var firing := fire_t < 0.35
 	var fwd := wish.dot(aim_flat()) > 0.25
@@ -315,25 +323,35 @@ func aim_point() -> Vector3:
 	var h := Combat.I._ray(a, a + d * 260.0, 1 | 4 | 8 | ZenAlpaca.LAYER)
 	return h.position if h else a + d * 260.0
 
+func _moods(dt: float) -> void:
+	veil_t = maxf(veil_t - dt, 0.0); hurry_t = maxf(hurry_t - dt, 0.0); leave_t = maxf(leave_t - dt, 0.0); rock_t = maxf(rock_t - dt, 0.0); if leave_t > 0.0: iframe = maxf(iframe, 0.1)
+	if bottle_t <= 0.0: return
+	bottle_t -= dt; if randf() < 0.2 + bottled * 0.01: Fx.p(center() + Fx.rv() * 0.8, Vector3.UP, Color("ff8a5a"), 0.5, 0.16, 0.02)
+	if bottle_t > 0.0 or down: return
+	var m := bottle_m.duplicate(); m["xdmg"] = m.get("xdmg", 0.0) + bottled * Gags.BOTTLE_K; bottled = 0.0
+	send([2, [m, [[Mods.idx("release"), 0, 0.0, null]], []], center(), aim_flat(), randi(), Game.dmg_mult(), 1.0, 1.0, 0.0, Game.stat("crit")], {})
+
 func _powers(dt: float) -> void:
 	var hurry := 2 if Game.has("deadline") and hp < max_hp * 0.35 else 1
 	var wx: Dictionary = Weather.K[Weather.I.here]
 	for p in Game.powers:
 		p.tick(dt * wx.get("rate", 1.0))
 		if wx.has("mana"): p.mana = minf(p.mana + p.pot.regen * p.regen_mult * wx.mana * dt, p.pot.mana)
+		if hurry_t > 0.0: p.wait_cast = maxf(p.wait_cast - dt * Gags.HURRY, 0.0); p.wait_rech = maxf(p.wait_rech - dt * Gags.HURRY, 0.0)
 		if hurry > 1: p.wait_cast = maxf(p.wait_cast - dt, 0.0); p.wait_rech = maxf(p.wait_rech - dt, 0.0)
-	if down or Game.ui_open or not (has_control() or not bot.is_empty()): return
+	holding = [false, false]; if down or Game.ui_open or leave_t > 0.0 or not (has_control() or not bot.is_empty()): return
 	var near := 0
 	for e in Enemies.I.units: if e.global_position.distance_to(global_position) < 18.0: near += 1
 	for i in 2:
 		var held: bool = bot.get("fire%d" % i, false) if not bot.is_empty() else (Game.ui.looking() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT if i == 0 else MOUSE_BUTTON_RIGHT))
-		var pw: Power = Game.powers[i]
+		var pw: Power = Game.powers[i]; holding[i] = held
 		if held and pw.ready(): _fire(i, pw, near)
 		elif held and trouble[i].t < 9.0: trouble[i].t += dt
 
 var trouble := [{"k": "", "t": 9.0}, {"k": "", "t": 9.0}]      # for each hand: why the last pull of the trigger brought nothing, and how long ago
 func _fire(i: int, pw: Power, near: int) -> void:
 	pw.cond.low = hp < max_hp * 0.5; pw.cond.air = not is_on_floor(); pw.cond.mob = near >= 3; pw.cond.swarm = Combat.I.projs.reduce(func(n, p): return n + int(p.c.team == 0 and p.c.auth), 0) >= 12
+	pw.cond.calm = fire_t > 2.0; pw.cond.boss = is_instance_valid(Game.boss) and Game.boss.position.distance_to(global_position) < 80.0; pw.cond.combo = Game.combo >= 10
 	var before := pw.mana
 	var tree := pw.cast(); Game.used_charges(pw); if Game.practice: Game.lab_cast(i, pw)
 	if pw.waiting:      # it goes on by itself as soon as it can be paid. Only a long wait is worth a word
@@ -342,10 +360,11 @@ func _fire(i: int, pw: Power, near: int) -> void:
 		return
 	fire_t = 0.0
 	if tree.is_empty():
-		var k := "mana" if pw._starved else ("spent" if pw.slots.any(Mods.spent) else ("cond" if pw.said_no() else "none"))
+		var k := "mana" if pw._starved else ("spent" if pw.slots.any(Mods.spent) and not pw.slots.any(func(s): return s != "" and not Mods.spent(s) and Mods.is_shot(Mods.get_mod(s))) else ("cond" if pw.said_no() else "none"))
 		if pw.has_cards() or pw._starved or k == "spent": if trouble[i].k != k or trouble[i].t > 0.7: Sfx.play("fizzle", -14.0)
 		trouble[i] = {"k": k, "t": 0.0}; return
-	trouble[i] = {"k": "", "t": 9.0}
+	trouble[i] = {"k": "", "t": 9.0}; if pw.combo_used: Game.combo = 0; Fx.shell(center(), 1.8, Color("c77dff"), 0.25)
+	var sly: float = Gags.VEIL_K if veil_t > 0.0 else 1.0; veil_t = 0.0
 	var af: Dictionary = pw.pot.affix; if not af.is_empty() and randf() > pow(0.85, Mods.bonus(af, "save")): if before > pw.mana: pw.mana = before; Fx.word(center() + Vector3.UP * 1.4, Loc.t("Free cast"), Color("6fb4ff"))
 	var toll := _bloody(tree); if toll > 0: hp = maxf(hp - 3.0 * toll, 1.0)
 	var side := aim_flat().cross(Vector3.UP) * (0.42 if i == 1 else -0.42)
@@ -353,8 +372,9 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	var ap := aim_point()
 	var dir := (ap - mz).normalized()
 	if dir.dot(look_dir()) < 0.3: dir = look_dir()
-	var pr := [i, tree, mz, dir, randi(), Game.dmg_mult(), (1.0 + 0.3 * Mods.bonus(af, "speed")) * pw.pot.get("speed", 1.0), 1.0 + 0.25 * Mods.bonus(af, "size"), pw.pot.spread + Weather.K[Weather.I.here].get("spread", 0.0), Game.stat("crit") + 0.12 * Mods.bonus(af, "crit")]
+	var pr := [i, tree, mz, dir, randi(), Game.dmg_mult() * sly, (1.0 + 0.3 * Mods.bonus(af, "speed")) * pw.pot.get("speed", 1.0), 1.0 + 0.25 * Mods.bonus(af, "size"), pw.pot.spread + Weather.K[Weather.I.here].get("spread", 0.0), Game.stat("crit") + 0.12 * Mods.bonus(af, "crit")]
 	rig.arm["l" if i == 0 else "r"] = 1.0; Melee.wield(rig, i, tree)
+	if _asks(tree, "super"): super_n += 1; if super_n == 15: Fx.shell(center(), 3.5, Color("ffd23f"), 0.5); Fx.word(center() + Vector3.UP * 1.6, Loc.t("Final form"), Color("ffd23f"), true); Sfx.play("pickup_rare", -4.0)
 	send(pr, af); fx.shot(tree, pr, af); _recoil(tree, dir); bloom = maxf(bloom, _open(Mods.widest(tree, pr[8]), Mods.recoil(tree)))
 	var el = tree[1][0][0]
 	var d := Mods.at(el)
@@ -363,6 +383,7 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	Fx.light(mz, d.c, 1.2, 6.0, 0.08); Fx.p(mz, Vector3.ZERO, d.c, 0.09, 0.5 + heavy * 0.4, 0.1)
 	Sfx.at(_snd(d), mz, -7.0 + heavy * 3.0, randf_range(0.92, 1.08))
 
+static func _asks(shot: Array, k: String) -> bool: return shot[0].has(k) or shot[1].any(func(p): return p.size() > 6 and p[6].has(k) or p[3] != null and _asks(p[3], k))
 const OPEN_TOP := 60.0          # the crosshair never opens further than this
 static func _open(spread: float, recoil: float) -> float:
 	## How far a cast opens the crosshair: by its spread in degrees and its recoil in m/s. Wild ones are squeezed, so that it stays in sight.
@@ -371,7 +392,7 @@ static func _open(spread: float, recoil: float) -> float:
 const RECOIL_TOP := 24.0        # recoil alone never makes you faster than this
 func _recoil(tree: Array, dir: Vector3) -> void:
 	## Every cast pushes you away from your aim. On the ground your feet hold; in the air it can carry you.
-	var r := Mods.recoil(tree); if r <= 0.0 or down: return
+	var r := Mods.recoil(tree) * maxf(1.0 - Game.stat("steady"), 0.0); if r <= 0.0 or down: return
 	var v := dir * (r if int(tree[0].get("fl", 0)) & Mods.F_REV else -r)
 	if is_on_floor() and v.y < 5.0: v.y = 0.0
 	var most := maxf(velocity.length(), RECOIL_TOP); velocity = (velocity + v).limit_length(most); kick += r * 0.0012
@@ -416,7 +437,8 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "", from :=
 		if dmg > 0.0: _dodged()
 		return
 	if not dot and dmg > 0.0 and shaken > 0.0 and grace <= 0.0: return      # a moment to breathe after a hit, longer after a big one
-	if not dot and dmg > 0.0 and fx.blocks(): return
+	if not dot and dmg > 0.0 and (fx.blocks() or _rocky()): return
+	if not dot and dmg > 0.0 and Game.stat("wrap") > 0.0 and hurt_t > 8.0: dmg *= pow(0.5, Game.stat("wrap")); Fx.word(center() + Vector3.UP * 1.3, Loc.t("Pop"), Color("bfe4ff")); Sfx.play("bounce", -8.0, 1.8)
 	if dot and by != "": ail(by)
 	if not dot and Game.has("space"): dmg *= 1.3
 	dmg *= Weather.I.boost(el, global_position, Game.has("umbrella")); if not dot: dmg = minf(dmg, max_hp * MOST)
@@ -432,12 +454,13 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "", from :=
 		else: grace = 0.12; worst = dmg; more = 0; volley = 0.0
 		shaken = maxf(shaken, grace + 0.8 * worst / max_hp); dmg = clampf(max_hp * MOST - volley, 0.0, dmg); volley += dmg; if dmg <= 0.0: return
 		dmg = fx.pays(dmg)
+	if bottle_t > 0.0 and by != "cold": dmg *= 0.5; bottled += dmg
 	if from.is_empty(): cause = ["hit", src.title()] if by == "" and is_instance_valid(src) and src is Enemy else [by, ""]
 	else: cause = [by if by != "" and from[0] == "hit" else from[0], from[1]]
 	hp -= dmg
 	if not dot:
 		Awards.note("hit"); if by == "bolt": Awards.note("bolt")
-		velocity += kb; hurt_t = 0.0; flow = 0.0
+		velocity += kb; hurt_t = 0.0; flow = 0.0; super_n = 0
 		rig.fx(1.0, Color(0, 0, 0, 0)); Sfx.play("hurt", -6.0); Fx.I.add_shake(clampf(dmg * 0.018, 0.1, 0.6))
 		if is_instance_valid(src): hurt_dirs.append([(src.global_position - global_position).normalized(), 0.0])
 		if el & Mods.FIRE and wet_t <= 0.0 and not Game.has("hotshoe"): burn_by = cause; burn = 2.5 / Weather.K[Weather.I.here].get("burn", 1.0)
@@ -448,6 +471,20 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "", from :=
 	if Weather.I.here == "blood" and not dot and is_instance_valid(src) and src is Enemy: Net.to_host("bite", [src.eid, dmg])
 	if hp <= 0.0: _die()
 	elif not dot: fx.was_hit()
+
+const ROCK_T := 14.0            # seconds until the Pet Rock is back
+func _rocky() -> bool:
+	if Game.stat("rock") <= 0.0 or rock_t > 0.0: return false
+	rock_t = ROCK_T / Game.stat("rock"); iframe = maxf(iframe, 0.3); var at := rock.global_position if rock else center(); Fx.debris(at, Color("8f8a80"), 8, 7.0); Sfx.play("clang", -6.0, 0.7); Fx.word(center() + Vector3.UP * 1.3, Loc.t("Good rock"), Color("c9c4b8"), true); return true
+static func _rock() -> Mesh:
+	var m := Mk.new(); m.ball(Vector3.ZERO, Vector3(0.24, 0.19, 0.22), Color("8f8a80"), 7, 5, 0.09); for s in [-0.07, 0.07]: m.ball(Vector3(s, 0.06, -0.19), Vector3.ONE * 0.05, Color.WHITE, 6, 4); m.ball(Vector3(s, 0.06, -0.235), Vector3.ONE * 0.025, Color("1a1420"), 5, 3)
+	return m.mesh()
+func _pet(_dt: float) -> void:
+	var on := Game.stat("rock") > 0.0 and not down
+	if on and rock == null: rock = MeshInstance3D.new(); rock.mesh = _rock();
+	if on and rock.get_parent() == null: rock.material_override = Props.paint(); add_child(rock)
+	if rock == null: return
+	var a := Fx.I.now * 1.7; rock.visible = on and rock_t <= 0.0 and rig.visible; rock.position = rig.position + Vector3(cos(a) * 1.25, 1.35 + sin(Fx.I.now * 2.6) * 0.12, sin(a) * 1.25); rock.rotation.y = -a
 
 const LEECH := 0.1              # damage can heal you by this part of your max HP every second, no matter how much you deal
 var leech_left := 0.0
@@ -560,7 +597,7 @@ var fell_in := 0               # which of the hidden places you went down in. Th
 func respawn() -> void:
 	var hid := fell_in      # getting in was hard enough, so you wake up at the way in
 	global_position = Realms.entry(hid) if hid > 0 else _camp()
-	_get_up(1.0); iframe = 3.0
+	_get_up(1.0); iframe = 3.0; bottle_t = 0.0; bottled = 0.0; veil_t = 0.0; leave_t = 0.0
 	for p in Game.powers: p.mana = p.pot.mana
 
 func land(at: Vector3, whole: bool, still := false) -> void:
@@ -642,9 +679,11 @@ func _process(dt: float) -> void:
 	elif tox > 0: au = Color(0.5, 0.95, 0.2, 0.6)
 	elif rig.helped > 0.0: au = Color(Rescue.C, 0.75 * rig.helped)
 	elif chill > 0.2: au = Color(0.5, 0.9, 1, 0.7)
+	elif super_n >= 5: au = Color(1.0, 0.85, 0.25, clampf(super_n / 15.0, 0.3, 1.0))
 	elif Game.buff.five > 0: au = Color(Team.C, 0.75)
 	elif Game.buff.rage > 0: au = Color(1, 0.7, 0.1, 0.7)
-	rig.fx(clampf(1.0 - hurt_t * 6.0, 0, 1), au)
+	if super_n >= 5 and randf() < super_n * 0.03: Fx.p(center() + Fx.rv() * 0.8 - Vector3.UP * 0.5, Vector3.UP * randf_range(3.0, 7.0), Color("ffd23f"), 0.35, 0.16, 0.02)
+	rig.fx(clampf(1.0 - hurt_t * 6.0, 0, 1), au); _pet(dt)
 	if flow > 0.5 and randf() < flow * 0.5: Fx.p(center() + Fx.rv() * 2.5 + fl * 0.5, -fl * 0.4, Color(1, 1, 1, 0.35), 0.25, 0.05, 0.02, 0.0, 0.0, 1.0, 3.0)
 	step_acc += sp * dt
 	if is_on_floor() and not down and step_acc > 2.6: step_acc = 0.0; Sfx.play("step", -22.0, randf_range(0.85, 1.15))

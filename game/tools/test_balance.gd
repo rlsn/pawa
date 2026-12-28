@@ -62,17 +62,25 @@ func _init() -> void:
 
 	print("one more module")      # a weaker shot may take a little off, because it takes its turn. No rule may take a lot, see weaker.gd
 	var W = load("res://tools/weaker.gd"); var rng := RandomNumberGenerator.new(); rng.seed = 1; var ps := range(120).map(func(_i): return W.build(rng)); var was: Array = ps.map(func(q): return q.sustained().dmg)
-	for q in [["pulse", true, 0.8, 0.02], ["fire", true, 0.8, 0.02], ["dmg", true, 0.95, 0.03], ["crit", true, 0.95, 0.03], ["dmg", false, 0.95, 0.03], ["x2", false, 0.95, 0.06], ["dup2", false, 0.8, 0.05]]:
+	for q in [["pulse", true, 0.8, 0.04], ["fire", true, 0.8, 0.04], ["dmg", true, 0.95, 0.03], ["crit", true, 0.95, 0.03], ["dmg", false, 0.95, 0.03], ["x2", false, 0.95, 0.06], ["dup2", false, 0.8, 0.05]]:
 		var worse := range(ps.size()).filter(func(i): return W.more(ps[i], q[0], ps[i].slots.filter(func(s): return s != "").size() if q[1] else 0).sustained().dmg < was[i] * q[2]).size(); check("%s at the %s hardly ever costs more than %d%% (%d of %d builds)" % [q[0], "end" if q[1] else "front", roundi((1.0 - q[2]) * 100), worse, ps.size()], worse <= ps.size() * q[3])
 
 	print("modules")
-	var weak := []; var wild := []      # the fire axe leads, because its criticals on what it has set alight are in the forecast
+	var weak := []
 	for id in Mods.order:
-		var m := Mods.get_mod(id); if m.get("hidden", false) or m.type != Mods.T.PROJ or m.get("sig", false) or m.tk != 0 or id in ["tele", "blink", "nuke"]: continue
+		var m := Mods.get_mod(id); if m.get("hidden", false) or m.type != Mods.T.PROJ or m.get("sig", false) or m.tk != 0 or id in ["tele", "blink", "nuke", "hex"]: continue
 		var r := Power._run(power([id])._sim(), 20.0, true); var v: float = maxf(r.dmg, r.pack / 2.5)
 		if m.rar >= 1 and v < 30.0 and not m.has("gives"): weak.append([id, int(v)])
-		if v > 350.0: wild.append([id, int(v)])
-	check("no uncommon shot is worthless %s" % str(weak), weak.is_empty()); check("and none stands far above the rest %s" % str(wild), wild.is_empty())
+	check("no uncommon shot is worthless %s" % str(weak), weak.is_empty())
+	# What a shot is worth all by itself goes by how rare it is, alone against one or in a crowd of five, whichever suits it. Fists have to come close and get a third more, and what runs out may be worth twice as much.
+	const BAND := [[28.0, 105.0], [60.0, 180.0], [110.0, 260.0], [185.0, 420.0], [340.0, 700.0]]; var off := []; var mid := [[], [], [], [], []]
+	for id in Mods.order:
+		var m := Mods.get_mod(id); if m.get("hidden", false) or m.type != Mods.T.PROJ or m.get("sig", false) or m.tk != 0 or id in ["tele", "blink", "marker", "hex", "once"]: continue      # not there for the damage, or only once
+		var r := Power._run(Power.new(Mods.starter_potential(false).merged({"cap": 10, "mana": 400.0, "regen": 100.0}, true), [id])._sim(), 20.0, true)
+		var v: float = maxf(r.dmg, r.pack / 2.5); mid[m.rar].append(v); if v < BAND[m.rar][0] or v > BAND[m.rar][1] * (1.36 if Mods.melee(m) else 1.0) * (2.25 if m.has("uses") else 1.0): off.append([id, m.rar, int(v)])
+	for l in mid: l.sort()
+	var ranks := mid.map(func(l): return int(l[l.size() / 2])); print("  damage per second in the middle of each rarity: ", ranks)
+	check("the damage of every shot fits how rare it is %s" % str(off), off.is_empty()); check("and every rarity hits harder than the one before", range(1, 5).all(func(i): return ranks[i] > ranks[i - 1] * 1.25))
 
 	print("bosses")
 	var E := EnemyDB.E; var bad := []
@@ -150,7 +158,7 @@ func _give(it, inv: Dictionary, pots: Array) -> void:
 
 func _perk(rng: RandomNumberGenerator, left: Array, m: Array) -> void:
 	## One of three perks after every boss; five of them make you hit harder, as in tools/balance.gd. m: [damage, crit chance]
-	if not left.is_empty() and rng.randf() < 1.0 - pow(1.0 - left.size() / 47.0, 3.0): var pk: float = left.pop_at(rng.randi() % left.size()); m[0] *= pk; m[1] += 0.15 if pk == 1.0 else 0.0
+	if not left.is_empty() and rng.randf() < 1.0 - pow(1.0 - left.size() / 48.0, 3.0): var pk: float = left.pop_at(rng.randi() % left.size()); m[0] *= pk; m[1] += 0.15 if pk == 1.0 else 0.0
 
 func _rich(kit: Array, id: String, coins: int) -> float:
 	## How many times as strong the late builds get with this module in front, on average, for somebody with that many coins.

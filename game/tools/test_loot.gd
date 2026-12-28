@@ -44,7 +44,7 @@ func _init() -> void:
 		print("per hour: %d kills, %.1f modules (common %.1f, uncommon %.1f, rare %.1f, epic %.1f, legendary %.2f), %.1f potentials, %d coins, longest dry streak %d, first 10 min %.1f" % [kills / HOURS, mods / float(HOURS), rar[0] / float(HOURS), rar[1] / float(HOURS), rar[2] / float(HOURS), rar[3] / float(HOURS), rar[4] / float(HOURS), pots / float(HOURS), int(gold / HOURS), longest, early / float(HOURS)])
 		check("every kill pays coins (least %.1f)" % mingold, mingold >= 1.0); check("modules are an event (one per %.1f kills)" % (kills / float(mods)), kills / float(mods) > 48.0 and kills / float(mods) < 80.0)
 		check("strong modules stay rare (%.1f%% epic or better)" % (hi * 100), hi < 0.06); check("no endless dry streak", longest < 620); check("signatures never drop from ordinary monsters", rar[5] == 0)
-	odds(L, rng); card(L, rng); cores(L, rng); least(L, rng); economy(L, rng); waves(L, rng)
+	odds(L, rng); card(L, rng); regions(L, rng); cores(L, rng); least(L, rng); economy(L, rng); waves(L, rng)
 	var db = load("res://actors/boss_db.gd"); var ok := true; var three := true; var uniq := {}; var spread := {}
 	for b in db.B:
 		uniq[db.B[b].sig] = true; spread[b] = {}
@@ -83,6 +83,22 @@ func odds(L, rng: RandomNumberGenerator) -> void:
 	var hp: Array = G.HEARTS.keys().map(func(k): return G.HEART_HP[k]); var asc := hp.duplicate(); asc.sort(); check("rarer hearts give more HP, and say how much", hp == asc and G.HEARTS.keys().all(func(k): return G.HEARTS[k][1].begins_with("+%d " % G.HEART_HP[k])))
 	var m := 0; var c := 0; for i in 4000: for q in L.arcade(rng, 3.0).items: m += int(q is String); c += int(q is Dictionary)
 	check("the arcade pays one module, and a potential one time in twenty (%.3f)" % (c / 4000.0), m == 4000 and absf(c / 4000.0 - 0.05) < 0.015); G.asc = was
+
+func regions(L, rng: RandomNumberGenerator) -> void:
+	## Every region has modules of its own that turn up more often, and that never makes it richer than another.
+	var B: Array = L.FAVOURITES; var known := true; var wide := true
+	for l in B:
+		known = known and l.size() >= 10 and l.all(func(id): return Mods.db.has(id) and not Mods.db[id].get("hidden", false) and not Mods.db[id].get("sig", false) and l.count(id) == 1)
+		wide = wide and range(3).all(func(r): return l.any(func(id): return Mods.db[id].rar == r))
+	check("all %d regions have favourites that exist" % B.size(), known and B.size() == Geo.BIOME_NAME.size()); check("of every kind up to rare", wide)
+	const N := 20000; var least := 1.0; var most := 0.0; var fair := true; var base := [0, 0, 0, 0, 0]; for i in N: base[Mods.db[L.module(rng, "goods", 4.0).substr(2)].rar] += 1
+	for b in B.size():
+		var own := 0; var n := [0, 0, 0, 0, 0]
+		for i in N: var id: String = L.module(rng, "goods", 4.0, 0.0, -1, 0, b).substr(2); own += int(id in B[b]); n[Mods.db[id].rar] += 1
+		least = minf(least, own / float(N)); most = maxf(most, own / float(N)); fair = fair and range(5).all(func(r): return absf(n[r] - base[r]) < N * 0.02)
+	check("about two in five are favourites there (%d%% to %d%%)" % [least * 100, most * 100], least > 0.33 and most < 0.5); check("and what is rare stays as rare as elsewhere", fair)
+	var ok := true; for i in 2000: ok = ok and Mods.db[L.module(rng, "goods", 6.0, 0.0, Mods.T.MOD, 1, i % B.size()).substr(2)].type == Mods.T.MOD
+	check("whoever asks for a modifier gets one", ok)
 
 func card(L, rng: RandomNumberGenerator) -> void:
 	## The Loyalty Card does what it says, everywhere it says, and is no money machine.

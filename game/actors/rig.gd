@@ -750,5 +750,15 @@ func splash(k: float) -> void:
 	var at := global_position; at.y = 0.08; Fx.shell(at, 1.0 + k * 2.4, Color(0.85, 0.96, 1.0, 0.7), 0.5, true)
 	for i in int(8 + k * 18): Fx.p(at + Fx.rv() * Vector3(0.4, 0, 0.4), Vector3(randf_range(-3, 3), randf_range(3, 7), randf_range(-3, 3)) * (0.5 + k * 0.6), Color(0.85, 0.96, 1.0, 0.85), 0.6, 0.14, 0.03, 14.0)
 
+func bulk() -> float:
+	## How big it looks: between its height and its longest side, in metres. Standing still, whatever its limbs are doing.
+	var all := AABB(); var first := true
+	for n in parts:
+		var q = parts[n]; if not q is MeshInstance3D or q.mesh == null: continue
+		var at := Vector3.ZERO; var o: Node = q
+		while o != null and o != self: at += o.position; o = o.get_parent()
+		var b: AABB = q.mesh.get_aabb(); b.position += at; all = b if first else all.merge(b); first = false
+	return sqrt(all.size.y * maxf(all.size.x, all.size.z)) * k
+
 func fx(flash: float, aura: Color, tint := Color.WHITE) -> void:
 	mat.set_shader_parameter("flash", flash * 0.85); mat.set_shader_parameter("aura", aura); mat.set_shader_parameter("tint", tint)

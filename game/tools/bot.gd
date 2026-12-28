@@ -2233,9 +2233,8 @@ func s_maps() -> void:
 	check("it is another one", sd > 0 and Worlds.map_of(id) == sd and mark != old and Geo.ARENAS.map(func(a): return a.boss).slice(1, 10) != ["hermit", "oldgrowth", "headhunter", "gridlock", "innerpeace", "meltdown", "abszero", "burnrate", "bluescreen"]); print("  map ", sd, " ", Geo.ARENAS.map(func(a): return a.boss))
 	check("you stand in the first town, by the dummies", P.is_on_floor() and P.global_position.distance_to(Vector3(0, P.global_position.y, 470)) < 5.0 and Enemies.I.units.size() == dummies and World.I.biome(P.global_position.x, P.global_position.z, P.global_position.y) == Geo.B.PLAINS); await wait(1.0); await snap()
 	check("every camp, station and beacon is on dry land", Game.poi.nodes.values().all(func(q): return not q.d.t in ["station", "beacon"] or Geo.where(q.d.p) > 0 or q.d.p.y > 0.6) and Enemies.I.camps.size() > 60)
-	var home := {1: "hermit", 4: "gridlock", 8: "burnrate"}      # who lives at that level on the classic map
 	for l in [1, 4, 8]:      # its bosses are where the map says, as strong as their level asks for, whoever they are
-		var a: Dictionary = Geo.ARENAS[l]; go(a.p.x, a.p.y + 20.0); P.yaw = 0.0; await wait(0.8); check("level %d: %s in %s" % [l + 1, Geo.BOSS_NAME[a.boss], Geo.BIOME_NAME[a.b]], World.I.biome(a.p.x, a.p.y) == a.b and Geo.LEVEL[a.b] == l and absf(World.I.height(a.p.x, a.p.y) - a.h) < 1.5 and is_equal_approx(Boss.health(a.boss), Boss.INFO[home[l]].hp * 1.33 * Enemy.ramp(l)))
+		var a: Dictionary = Geo.ARENAS[l]; go(a.p.x, a.p.y + 20.0); P.yaw = 0.0; await wait(0.8); check("level %d: %s in %s" % [l + 1, Geo.BOSS_NAME[a.boss], Geo.BIOME_NAME[a.b]], World.I.biome(a.p.x, a.p.y) == a.b and Geo.LEVEL[a.b] == l and absf(World.I.height(a.p.x, a.p.y) - a.h) < 1.5 and is_equal_approx(Boss.health(a.boss), roundf(Boss.build_at(l) * Boss.LANDS * (Boss.LASTS + Boss.LONGER * l))))
 		var c := Vector3(a.p.x, 200.0, a.p.y); check("  and there is ground to stand on", absf(World.I.ground_ray(c, 0.0, 250.0) - World.I.height(a.p.x, a.p.y)) < 3.5); await snap()
 	Game.ui.open_map(false); await wait(0.8); await snap(); Game.ui.close_all(); check("the first boss to go for is still the first", Game.next_boss().boss == "hoa")
 	var g: Vector3 = Geo.REALMS[2].gate; go(g.x, g.z + 30.0); P.yaw = 0.0; P.pitch = 0.05; await wait(1.2); check("the old mine stands in The Crunch", range(8).all(func(k): return World.I.biome(g.x + cos(k * TAU / 8) * 20.0, g.z + sin(k * TAU / 8) * 20.0) == Geo.B.LAVA) and P.is_on_floor()); await snap(); P.global_position = g + Vector3(0, 3, 0); P.velocity = Vector3.ZERO
@@ -2860,6 +2859,36 @@ func s_emotehost() -> void:
 	check("and stop", q.rig.act == -1); go(0, 330); var e := mob("thug", Vector3(0, 0, -4), 90000.0); await wait(0.2); e._retarget(); check("the monster is after the host", e.target == P); t = 0.0
 	while Emote.dared(e) != q.pid and t < 10.0: await wait(0.05); t += 0.05
 	e._retarget(); check("the taunt of the guest works on the host", e.target == q); await wait(1.5); Net.leave()
+
+func s_gaghost() -> void:
+	## Pairs with s_gagjoin through a running server: the guest tries what holds monsters up on the ones the host moves, and both help each other.
+	DirAccess.remove_absolute(code_file()); await _perk_stage(); Net.join(Net.default_url(), "", "Hosty", 1); while not Net.online: await wait(0.1)
+	Enemies.I.paused = true; P.god = true; go(0, 330); var es := []; for i in 6: es.append(mob("thug", Vector3(-10.0 + i * 4.0, 0, -9), 90000.0))
+	_signal(Net.room); while Game.puppets.is_empty(): await wait(0.1)
+	var q: Puppet = Game.puppets.values()[0]; var is_so := [func(e): return e.asleep, func(e): return e.quiet, func(e): return e.small, func(e): return e.lost, func(e): return e.rooted, func(e): return e.aloft]; var got := {}
+	await _until(func(): return range(6).filter(func(i): return is_so[i].call(es[i])).map(func(i): got[i] = true).size() > -1 and got.size() == 6, 30.0); check("what the guest does to six monsters happens at the host %s" % [got.keys()], got.size() == 6)
+	check("the guest is out of sight", await _until(func(): return Gags.I.hidden(q.pid), 15.0)); var e: Enemy = es[2]; e._retarget(); check("and nobody goes for them", e.target != q)
+	for k in es: k.def = k.def.duplicate(); k.def.ai = "none"; k.scared_t = 0.0      # they stand still from here on, or they walk out of the way of a train
+	await _awaits("cheer"); P.hurry_t = 0.0; check("the frenzy of the guest is for the host as well", await _until(func(): return P.hurry_t > 5.0, 10.0)); await _awaits("train"); var hp: float = es.reduce(func(n, k): return n + k.hp, 0.0)
+	check("the train of the guest hits what the host moves", await _until(func(): return es.reduce(func(n, k): return n + k.hp, 0.0) < hp - 100.0, 12.0)); P.yaw = 0.0; P.pitch = 0.0; Game.powers[0].set_slots(["wall"]); Game.touch(); P.bot = {"fire0": true}; await wait(0.3); P.bot = {"x": false}; await wait(3.0); _signal("bye"); await wait(1.0); Net.leave()
+
+func s_gagjoin() -> void:
+	await _perk_stage(); await wait(0.8); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.2); Net.join(Net.default_url(), FileAccess.get_file_as_string(code_file()), "Joiny", 2); while not Net.online: await wait(0.1)
+	P.god = true; P.bot = {"x": false}; await _until(func(): return Enemies.I.units.filter(func(e): return e.type == "thug").size() >= 6 and not Game.puppets.is_empty(), 15.0); await wait(0.5)
+	var es: Array = Enemies.I.units.filter(func(e): return e.type == "thug" and e.position.distance_to(Vector3(0, e.position.y, 321)) < 14.0); es.sort_custom(func(a, b): return a.eid < b.eid); check("the guest sees six of them (%d)" % es.size(), es.size() == 6)
+	var is_so := [func(e): return e.asleep, func(e): return e.quiet, func(e): return e.small, func(e): return e.lost, func(e): return e.rooted, func(e): return e.aloft]; var ids := ["ooo", "cease", "downsized", "traffic", "webs", "levit"]; var ok := []
+	var cast := func(id: String) -> void: Game.powers[0].set_slots([id]); Game.touch(); var p: Power = Game.powers[0]; p.reset(); p.mana = 500.0; p.wait_cast = 0.0; p.wait_rech = 0.0; P.bot = {"fire0": true}; await wait(0.2); P.bot = {"x": false}
+	P.pitch = 1.2; await cast.call("spark"); await wait(0.6)
+	for i in 6:
+		for _try in 4:      # aiming is not what this is about
+			if ids[i] in ok: break
+			go(es[i].position.x, es[i].position.z + 5.0); P.yaw = 0.0; await wait(0.5); face(es[i].center()); await wait(0.2); await cast.call(ids[i]); if await _until(func(): return is_so[i].call(es[i]), 1.5): ok.append(ids[i])
+	check("and what they do to them shows here %s" % [ok], ok.size() == 6); go(8, 336); await wait(0.4); await cast.call("veil"); check("out of sight", P.veil_t > 0.0); await wait(1.5)
+	_signal("cheer"); go(3, 331); await wait(0.8); await cast.call("frenzy"); await wait(1.0); _signal("train"); go(0, 334); await wait(0.6)
+	for _k in 3: face(es[2].center()); await wait(0.2)      # the camera swings around with every turn
+	await cast.call("train")
+	await _awaits("bye"); check("the wall of the host stands here too", not Gags.I.walls.is_empty()); await wait(0.5)
 
 func s_emotejoin() -> void:
 	await _perk_stage(); await wait(0.8)

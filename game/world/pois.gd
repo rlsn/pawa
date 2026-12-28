@@ -225,7 +225,7 @@ const FIRST := -1.0      # the luck of goods nobody has paid for yet: whoever ha
 func _shelve(id: int, sd: int, luck: float, sold: int) -> void:
 	## The same seed puts the same goods at the same prices on everyone's shelves. Sold is one bit for each place.
 	var s: Dictionary = stock[id]; var r := RandomNumberGenerator.new(); r.seed = sd; s.seed = sd; s.luck = luck; s.sold = sold
-	var l := Loot.shelf(r, Floors.pay(s.d.b), maxf(luck, 0.0))
+	var l := Loot.shelf(r, Floors.pay(s.d.b), maxf(luck, 0.0), s.d.b)
 	for k in Loot.SHELF:
 		var e: Dictionary = s.list[k]; var it = l[k]; e.it = it; e.s.modulate = Color.WHITE
 		if it is Dictionary: e.price = int(Game.pot_price(it.pot) * r.randf_range(0.85, 1.2)); e.s.texture = Icons.tex(Icons.pot(it.pot) + ":world")
@@ -389,7 +389,7 @@ func _gacha(d: Dictionary) -> void:
 	var r := RandomNumberGenerator.new(); r.randomize(); var pos: Vector3 = d.p + Vector3.UP * 1.6
 	Awards.note("gacha"); Sfx.play("gacha", 0.0); Fx.sparks(pos, Color("ff8ac0"), 20, 9.0)
 	var key := "g%d" % r.randi(); pend[key] = [_gacha_cost(d.p), 5.0]
-	Game.later(0.9, func(): pend.erase(key); _gacha_pay(Loot.gacha(r, lvl(d.p), Game.stat("luck")), pos))
+	Game.later(0.9, func(): pend.erase(key); _gacha_pay(Loot.gacha(r, lvl(d.p), Game.stat("luck"), World.I.biome(d.p.x, d.p.z, d.p.y)), pos))
 
 func _gacha_pay(w: Dictionary, pos: Vector3) -> void:
 	var rar := Drops.rank(w.items[0])
@@ -495,7 +495,7 @@ func _run_arcades(dt: float) -> void:
 		arcs.erase(id); Net.cast_all("arcoff", [id, not w.fail])
 		if w.fail: Net.cast_all("opened", [id, 0, [], 0, false]); Net.cast_all("toastx", ["ARCADE: the wave got away. Try again."]); continue
 		var rolls := {}
-		for pid in Game.nearby(d.p): rolls[pid] = Loot.arcade(Enemies.I.rng, w.lv, w.tier)
+		for pid in Game.nearby(d.p): rolls[pid] = Loot.arcade(Enemies.I.rng, w.lv, w.tier, World.I.biome(d.p.x, d.p.z, d.p.y))
 		Game.did("loot"); Net.cast_all("toastx", ["HIGH SCORE! Prize dispensed."]); Game.prizes(d.p + Vector3.UP * 2, rolls)
 
 func _on_summon(_from: int, a: Array) -> void:

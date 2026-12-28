@@ -65,5 +65,5 @@ func _init() -> void:
 			var types: Array = Geo.ARENAS.filter(func(a): return a.boss == F.boss_of(lv) if endless else a.b == b); for it in L.boss(rng, types[0].boss, lv if not endless else int(F.far(el)), true).items: give(it, inv, pots)
 			gold += L.bounty(lv if not endless else int(F.far(el)))
 			# one of three perks after every boss; five of them make you hit harder
-			if not perks.is_empty() and rng.randf() < 1.0 - pow(1.0 - perks.size() / 47.0, 3.0): var pk: float = perks.pop_at(rng.randi() % perks.size()); mult *= pk; crit += 0.15 if pk == 1.0 else 0.0
+			if not perks.is_empty() and rng.randf() < 1.0 - pow(1.0 - perks.size() / 48.0, 3.0): var pk: float = perks.pop_at(rng.randi() % perks.size()); mult *= pk; crit += 0.15 if pk == 1.0 else 0.0
 	quit()

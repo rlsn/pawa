@@ -102,7 +102,8 @@ func _farewell() -> void: queue.clear(); bow_t = 0.0; _act("bow")
 
 func host_tick(dt: float) -> void:
 	for n in ["burn", "tox", "wet", "oil", "frz"]: set(n, maxf(get(n) - dt, 0.0))
-	chill = maxf(chill - dt * 0.2, 0.0); _soak(Weather.I.at(position), dt); if not safe(): _smoulder(dt)
+	chill = maxf(chill - dt * 0.2, 0.0); _soak(Weather.I.at(position), dt); if not safe(): _smoulder(dt); _bleed(dt)
+	bleed_t = maxf(bleed_t - dt, 0.0)
 	st = (1 if burn > 0 else 0) | (2 if chill > 0.05 else 0) | (8 if tox > 0 else 0) | (16 if wet > 0 else 0) | (32 if oil > 0 else 0); frozen = false; hpf = clampf(hp / maxhp, 0, 1)
 	if bow_t >= 0.0:
 		position.y = _y(); vel = Vector3.ZERO
@@ -120,7 +121,7 @@ func host_tick(dt: float) -> void:
 		if queue[i][0] > bt: i += 1; continue
 		var f: Callable = queue[i][1]; queue.remove_at(i); f.call(); if rest_t > 0.0: return
 	if fmod(bt, 1.0) < dt: for e in Enemies.I.units.duplicate(): if not e.boss and not e.is_dummy() and e.position.distance_to(arena) < 190.0: Enemies.I.despawn(e)      # she fights alone
-	_glide(dt)
+	_glide(dt * Combat.I.slow_at(position, true))
 	if rest_t > 0.0: return
 	if not last_word and phase == 3 and hpf < 0.075: last_word = true; queue.clear(); _act("say", ["last"]); act_cd = _spell("last"); return
 	act_cd -= dt * (1.12 if Asc.on(7) else 1.0); if act_cd > 0.0: return
@@ -311,7 +312,7 @@ func _s_legacy() -> float:      # everything she fired comes back out of the pas
 func _s_algorithm() -> float:      # she has read your build too, and she likes it. Both hands of it
 	var al := _alive(); var p: Node3D = al[randi() % al.size()]; var b: Array = Game.build_of(p.pid)
 	for hand in b.size():
-		var s: Array = b[hand].filter(func(x): return x != "" and (Mods.get_mod(x).type != Mods.T.STATIC or x in ["boom", "cryo", "short"]) and not x in ["blink", "tele", "nuke", "p_heal", "drone", "dnd", "crosspromo", "decoy"]).map(func(x): return "slash" if Melee.swings(Mods.get_mod(x)) else x); if s.is_empty(): continue
+		var s: Array = b[hand].filter(func(x): return x != "" and (Mods.get_mod(x).type != Mods.T.STATIC or x in ["boom", "cryo", "short"]) and not x in ["blink", "tele", "nuke", "p_heal", "drone", "dnd", "crosspromo", "decoy"]).map(func(x): return "slash" if Melee.swings(Mods.get_mod(x)) else Gags.plain(x)); if s.is_empty(): continue
 		_every(0.55, 7, func(k: int): power.pot.cap = maxi(s.size(), 1); power.set_slots(s); power.mana = 99999; var tree := power.cast(); if not tree.is_empty() and is_instance_valid(p): var o := center() + _dir(k * 1.3) * 5.0; Net.cast_all("ecast", [eid, tree, o, _aim(p, o), randi(), minf(1.0, 60.0 / maxf(Boss.peak(tree) * dm, 1.0))]), 0.9 + hand * 0.27)
 	_every(0.45, 17, func(i: int): var g := 4 + int(4.0 * sin(i * 0.6)) + 8; var u := _dir(0.9); _v({"f": "wall", "at": Vector3(target.global_position.x, _y() + 1.0, target.global_position.z) - u * 26.0, "u": u, "n": 24, "step": 2.0, "h": 3, "gaps": [g, g + 1], "s": 13.0, "life": 4.6, "size": 0.66, "look": 2, "c": 6, "c2": 5})); return 8.2
 func _s_teapot() -> float:      # one lump or two? The pot is the size of a house, and she pours it out over you
