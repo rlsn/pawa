@@ -16,12 +16,13 @@ func grow(w: World, region: Springs, plants: Dictionary, anchors: Array[Vector3]
 	area = region
 	groups = plants
 	rng.seed = 35891+Geo.map
-	_rosettes(shrubs)
+	await _rosettes(shrubs)
 	rng.seed = 64327+Geo.map
 	for key in WIDTH:
 		for xf: Transform3D in groups[key]:
 			anchors.append(Vector3(xf.origin.x,xf.origin.z,xf.basis.x.length()*WIDTH[key]))
 	for root in anchors:
+		await w.breathe()
 		_drift(Vector2(root.x,root.y),clampf(root.z,0.31,2.24))
 
 # The old scatter supplies potential centres. Give saved plants first
@@ -46,6 +47,7 @@ func _rosettes(shrubs: Array[Vector3]) -> void:
 				_family(p,"sage",knot.z,false,Vector2.from_angle(knot.w))
 	for kind in candidates:
 		for xf: Transform3D in candidates[kind]:
+			await world.breathe()
 			var p := Vector2(xf.origin.x,xf.origin.z)
 			var strength := area.density.get_noise_2dv(p*1.5)
 			var roadside := Extras.road(world.data,p)<15.0

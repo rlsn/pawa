@@ -655,6 +655,7 @@ static func _hollows(w: World, shrubs: Array, grass: Array) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 43759+Geo.map
 	for z in range(0,area.size_m.y,21):
+		await w.breathe()
 		for x in range(0,area.size_m.x,21):
 			var p := Vector2(area.origin)+Vector2(x+rng.randf()*21,z+rng.randf()*21)
 			if not area._free(p,false) or area._cliff(p): continue
@@ -684,6 +685,7 @@ func _moisture_channels(w: World, shrubs: Array, rng: RandomNumberGenerator) -> 
 		_index(neighbours,p,24.0,24.0)
 		anchors.append(p)
 	for p in anchors:
+		await w.breathe()
 		var dest := p
 		var best := INF
 		var level := w.ground(p.x,p.y)
@@ -771,6 +773,7 @@ static func _islands(w: World, sites: Array, banks: Array) -> Dictionary:
 	for xf: Transform3D in sites:
 		centres.append(Vector2(xf.origin.x,xf.origin.z))
 	for index in centres.size():
+		await w.breathe()
 		var p := centres[index]
 		var feature := index<saddles.size()
 		if not feature and not _clear(spacing,p,20.0): continue
@@ -883,9 +886,9 @@ static func _islands(w: World, sites: Array, banks: Array) -> Dictionary:
 				var seat := edges[flowers.randi_range(0,edges.size()-1)]
 				_bloom_patch(w,Vector2(seat.x,seat.y)+Vector2(seat.z,seat.w),flowers,blooms,roots)
 			_verge(w,edges,roots,flowers,fringe)
-	for v in elders.size(): area._scatter(tall_scrub(v),{0:elders[v]},132.0,true)
-	area._scatter(_sedge(),{0:fringe},46.0,true)
-	area._scatter(_yarrow(),{0:blooms},46.0,true)
+	for v in elders.size(): await area._scatter(tall_scrub(v),{0:elders[v]},132.0,true)
+	await area._scatter(_sedge(),{0:fringe},46.0,true)
+	await area._scatter(_yarrow(),{0:blooms},46.0,true)
 	return roots
 
 # Start at real outer stems, not at an idealised ellipse. Short fans
@@ -1089,6 +1092,7 @@ static func _grass_stands(w: World, sites: Array, roots: Dictionary) -> Array[Tr
 	exposure.frequency = 0.028
 	exposure.fractal_octaves = 2
 	for xf: Transform3D in sites:
+		await w.breathe()
 		var p := Vector2(xf.origin.x,xf.origin.z)
 		if not _clear(room,p,9.0) or not _clear(roots,p,1.0): continue
 		var growth := smoothstep(-0.61,0.59,exposure.get_noise_2dv(p))
@@ -1137,9 +1141,9 @@ static func _grass() -> Mesh:
 func build(w: World) -> void:
 	var area := w.springs.wastes
 	if w.grove_mat and w.brush_mat:
-		w.brush_mat.set_shader_parameter("amber_spray",Amber.petal_mask())
-		w.grove_mat.set_shader_parameter("amber_spray",Amber.mask())
-	_shale(w,area)
+		w.brush_mat.set_shader_parameter("amber_spray",await Amber.petal_mask(w))
+		w.grove_mat.set_shader_parameter("amber_spray",await Amber.mask(w))
+	await _shale(w,area)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 84131+Geo.map
 	var groups := [[],[],[]]
@@ -1147,6 +1151,7 @@ func build(w: World) -> void:
 	# larger plants, trailing off to a few grass blades and scattered chips.
 	for cell in w.data.props:
 		if Realms.layer(cell)!=0: continue
+		await w.breathe()
 		for kind in ["maple","dead","grave","rock"]:
 			var src: PackedFloat32Array = w.data.props[cell].get(kind,PackedFloat32Array())
 			for i in range(0,src.size(),6):
@@ -1172,6 +1177,7 @@ func build(w: World) -> void:
 	# Clumps wrap the sheltered flank of a mesa. Keep gaps between banks
 	# and let the outer, wind-exposed rim grade into shorter straw.
 	for rock: Vector4 in w.mesas.pillars:
+		await w.breathe()
 		var centre := Vector2(rock.x,rock.y)
 		var side := _wind(centre)+rng.randf_range(-0.55,0.55)
 		for j in ceili(rock.z*3.0):
@@ -1185,17 +1191,17 @@ func build(w: World) -> void:
 			var yaw := rng.randf()*TAU if k==0 else rng.randf_range(-0.51,0.18)
 			var pos := Vector3(q.x,w.ground(q.x,q.y)-0.03,q.y)
 			groups[k].append(Transform3D(Basis(Vector3.UP,yaw).scaled(Vector3.ONE*s),pos))
-	_hollows(w,groups[0],groups[1])
+	await _hollows(w,groups[0],groups[1])
 	var banks := [[],[],[]]
-	var roots := _islands(w,groups[0],banks)
+	var roots := await _islands(w,groups[0],banks)
 	# Derive the damp soil and moss from the plants that actually grew.
 	var damp: Array = banks[0]+banks[1]+banks[2]
-	_moisture_channels(w,damp,rng)
-	area.texture.update(moss_image(area,damp))
-	var straw := _grass_stands(w,groups[1],roots)
-	for v in banks.size(): area._scatter(_scrub(v),{0:banks[v]},123.0,true)
-	area._scatter(_grass(),{0:straw},59.0,true)
-	area._scatter(SpringArt.mesh("gravel",REGION),{0:groups[2]},76.0)
+	await _moisture_channels(w,damp,rng)
+	area.texture.update(await moss_image(area,damp))
+	var straw := await _grass_stands(w,groups[1],roots)
+	for v in banks.size(): await area._scatter(_scrub(v),{0:banks[v]},123.0,true)
+	await area._scatter(_grass(),{0:straw},59.0,true)
+	await area._scatter(SpringArt.mesh("gravel",REGION),{0:groups[2]},76.0)
 
 # Use the red channel of the GPU copy for a single, untiled moisture map.
 # The planning image retains its region mask. Sheltered scrub clumps hold
@@ -1215,6 +1221,7 @@ static func moss_image(area: Springs, shrubs: Array) -> Image:
 	moisture.convert(Image.FORMAT_L8)
 	var mask := moisture.get_data()
 	for bush: Transform3D in shrubs:
+		await area.world.breathe()
 		var p := Vector2(bush.origin.x,bush.origin.z)-Vector2(area.origin)-Vector2(0.5,0.5)
 		var r := clampf(bush.basis.x.length()*3.4,1.9,4.7)
 		for y in range(maxi(0,ceili(p.y-r)),mini(size.y,floori(p.y+r)+1)):
@@ -1223,7 +1230,9 @@ static func moss_image(area: Springs, shrubs: Array) -> Image:
 				var k := y*size.x+x
 				if t>0.0: mask[k] = maxi(mask[k],int(211.0*t))
 	var pixels := area.field.get_data()
-	for i in mask.size(): pixels[4*i] = mask[i]
+	for i in mask.size():
+		if i & 0x7fff == 0: await area.world.breathe()
+		pixels[4*i] = mask[i]
 	return Image.create_from_data(size.x,size.y,false,Image.FORMAT_RGBA8,pixels)
 
 # Flat pieces weather off the red beds in narrow fans. A few tilted flakes
@@ -1239,6 +1248,7 @@ static func _shale(w: World, area: Springs) -> void:
 	# Prefer the break in slope below each exposed crest. Keep open sand,
 	# town approaches and the flat arena free of evenly scattered pebbles.
 	for j in range(0,area.size_m.y,16):
+		await w.breathe()
 		for i in range(0,area.size_m.x,16):
 			var p := Vector2(area.origin)+Vector2(i+random.randf()*16.0,j+random.randf()*16.0)
 			if not area._free(p,false): continue
@@ -1261,4 +1271,4 @@ static func _shale(w: World, area: Springs) -> void:
 				var basis := Basis(Quaternion(Vector3.UP,up))*Basis(Vector3.UP,yaw)
 				basis = basis.scaled_local(Vector3(scale,scale*random.randf_range(0.64,1.14),scale))
 				chips.append(Transform3D(basis,Vector3(q.x,w.ground(q.x,q.y)-0.046*scale,q.y)))
-	area._scatter(stone.mesh(),{0:chips},78.0)
+	await area._scatter(stone.mesh(),{0:chips},78.0)

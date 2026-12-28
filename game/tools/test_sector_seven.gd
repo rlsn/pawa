@@ -79,7 +79,7 @@ func _run() -> void:
 			_check(not d.kit[c].has("tower"),"duplicate original cooling tower")
 		_check(heights==d.heights and occupied==d.block,"changed original save grid")
 		_check(_pins(d)==pins,"changed POI list")
-		sector.build(w)
+		await sector.build(w)
 		var mist := w.surface.get_node_or_null("SulphurVapour") as MultiMeshInstance3D
 		# The headless renderer does not store per-instance transforms.
 		var sources: Array[Vector4] = sector.vapour_sources(w)
@@ -110,7 +110,7 @@ func _run() -> void:
 			sector.update_detail(centre+Vector3.RIGHT*(item.distance+16.0))
 			_check(item.node.mesh==far,"missing distant surface")
 			if seed_id==0: print("Surface ",item.style,": ",count," close, ",reduced," distant triangles")
-		load("res://world/sector_flora.gd").build(w,sector.colonies)
+		await load("res://world/sector_flora.gd").build(w,sector.colonies)
 		print("Map ",seed_id,": ",sector.stacks.size()," vents, ",sector.colonies.size()," colonies, ",refinery.get_child_count() if refinery else 0," plant colliders")
 		w.surface.free()
 		w.free()

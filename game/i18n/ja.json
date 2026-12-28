@@ -2490,5 +2490,8 @@
 "The best endless runs, and what they carried": "エンドレスの最高記録と、その最終ビルド",
 "The 30 best endless runs. Wave after wave, one life.": "エンドレスの上位30ラン。終わらないウェーブ、命は1つ。",
 "Press Quick run on the title. The first place is free.": "タイトルで「クイックスタート」を押そう。1位は空いている。",
-"With it you do at most four fifths of the host's damage.": "そのかわり、与えるダメージはホストの8割までになる。"
+"With it you do at most four fifths of the host's damage.": "そのかわり、与えるダメージはホストの8割までになる。",
+"Close the game": "ゲームを終了する",
+"That room runs another version of the game. The latest one is at github.com/rlsn/pawa/releases": "その部屋はゲームのバージョンが違います。最新版は github.com/rlsn/pawa/releases にあります",
+"The open rooms run a newer version of the game. It is at github.com/rlsn/pawa/releases": "今開いている部屋は新しいバージョンのものです。github.com/rlsn/pawa/releases から入手できます"
 }

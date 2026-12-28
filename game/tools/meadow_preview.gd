@@ -30,7 +30,7 @@ func _ready() -> void:
 		print("Meadow herd, terrain contact and visibility: ",grazing)
 		var caps := _check_mesas(World.I)
 		print("Badlands landmark and walkable caps: ",caps)
-		var moss := _check_moss(World.I)
+		var moss : bool = await _check_moss(World.I)
 		print("Badlands moss batches and paths: ",moss)
 		get_tree().quit(0 if safe and readable and intact and aligned and grazing and caps and moss else 1)
 		return
@@ -290,7 +290,7 @@ func _check_moss(w: World) -> bool:
 	# The headless renderer has no GPU texture readback. Exercise the
 	# packing code with a known shrub, then check all three saved masks.
 	var shrub := Transform3D(Basis.IDENTITY,Vector3(-894.5,24,186.5))
-	var live := World.RustArt.moss_image(area,[shrub])
+	var live: Image = await World.RustArt.moss_image(area,[shrub])
 	if not live or live.get_size()!=area.size_m: return false
 	if live.get_pixelv(Vector2i(-895,186)-area.origin).r<0.80: return false
 	var lo := 1.0

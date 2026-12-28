@@ -1,8 +1,8 @@
 // node tools/test_patch_engine.js: hours of play must not make the lists of WebGL objects longer.
 'use strict';
-const assert = require('assert'), { patch, OLD, KINDS } = require('./patch_engine.js');
+const assert = require('assert'), { patch, OLD, KINDS, ASK } = require('./patch_engine.js');
 // what matters of index.js: the numbers, and one way to delete each kind of object
-const src = `var GL={counter:1,${KINDS.map(k => k + ':[]').join()},${OLD}};var gone={${KINDS.map(k => `${k}:${k === 'contexts' ? 'contextHandle=>{GL.contexts[contextHandle]=null}' : `id=>{GL.${k}[id]=null}`}`).join()}};return {GL,gone}`;
+const src = `var GL={counter:1,${KINDS.map(k => k + ':[]').join()},${OLD}};var gone={${KINDS.map(k => `${k}:${k === 'contexts' ? 'contextHandle=>{GL.contexts[contextHandle]=null}' : `id=>{GL.${k}[id]=null}`}`).join()}};var FS={readFile(path){}};var GodotAudio={createStream(streamId,sourceBuffer,options={}){}};function removeStream(id){}${ASK}return 0}return {GL,gone,ask:_godot_audio_sample_stream_is_registered,GodotAudio}`;
 const engine = js => new Function(js)();
 
 function play({ GL, gone }, frames, live, churn) {
@@ -20,4 +20,5 @@ function play({ GL, gone }, frames, live, churn) {
 const before = play(engine(src), 2000, 5000, 200), after = play(engine(patch(src)), 20000, 5000, 200);
 assert(before > 400000, 'the old way grows'); assert.strictEqual(after, 5201, 'the new way has room for what is there at once, and for number 0');
 assert.strictEqual(patch(patch(src)), patch(src)); assert.throws(() => patch('something else')); assert.throws(() => patch(src.replace('GL.vaos[id]=null', '')));
+const heard = engine(patch(src)); heard.ask(''); assert.strictEqual(globalThis.pawaAudio, heard.GodotAudio, 'the page gets at the sounds'); assert.throws(() => patch(src.replace(ASK, 'function other(){')));
 console.log(`ok: ${before} places after 2000 frames without the patch, ${after} after 20000 frames with it`);

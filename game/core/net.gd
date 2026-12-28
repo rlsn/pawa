@@ -87,7 +87,13 @@ func default_url() -> String:
 		var u = JavaScriptBridge.eval("(window.PAWA_WS||((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws'))", true)
 		return str(u)
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--ws="): return a.trim_prefix("--ws=")
-	return "ws://localhost:8090/ws"
+	return "wss://rooms.pawa.dev/ws" if OS.has_feature("template") else "ws://localhost:8090/ws"      # a build for players, or one started from the project
+
+const SITE := "https://pawa.dev/"
+static func newer(v: String) -> bool:
+	## Whether that version came after ours. A page is always the latest, but a downloaded game stays what it is.
+	var a := v.split("."); var b := version().split("."); for i in mini(a.size(), b.size()): if int(a[i]) != int(b[i]): return int(a[i]) > int(b[i])
+	return false
 
 static func version() -> String: return str(ProjectSettings.get_setting("application/config/version", "dev"))
 

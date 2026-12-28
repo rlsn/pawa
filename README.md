@@ -11,7 +11,7 @@ An open-world co-op action shooter: everybody woke up with powers, and yours are
 - **Ascension 0 to 9** for when the world gets too friendly: pick how hard a run is before it starts, and it stays that way.
 - **Endless mode has no end**, one press away on the title (Quick run). Wave after wave, each somewhere else on the map, a boss every fifth, and the monsters grow with every wave. So does your build: shots built into other shots, potentials that learn.
 
-**Play: [pawa.dev](https://pawa.dev)** (desktop browser, mouse and keyboard). English, 简体中文, 日本語.
+**Play: [pawa.dev](https://pawa.dev)** (desktop browser, mouse and keyboard), or download the [Windows version](../../releases/latest). English, 简体中文, 日本語.
 
 ![PAWA](web-extra/card.jpg)
 
@@ -19,12 +19,13 @@ An open-world co-op action shooter: everybody woke up with powers, and yours are
 
 ```
 ./build.sh                 # exports the browser build to build/web (needs Godot 4.8 + web templates)
+./build.sh windows         # exports build/windows/PAWA.exe, one file with everything in it (needs the Windows template)
 node server/server.js      # http://localhost:8090  (game and co-op rooms, no npm install)
 ```
 
 The music is composed by scripts rather than kept in the repository. `build.sh` runs it when needed; to work in the Godot editor, run `node game/tools/make_music.js` once first.
 
-`gd.sh` runs `$GODOT`, else the path written in an untracked `.godot-path` file, else `godot` from your PATH. Every [release](../../releases) also has the finished browser build as a zip.
+`gd.sh` runs `$GODOT`, else the path written in an untracked `.godot-path` file, else `godot` from your PATH. Every [release](../../releases) also has the finished browser build and the Windows build as zips. The Windows build uses the rooms and the Pawaboard of pawa.dev (`Net.default_url`); `PAWA.exe -- --ws=ws://localhost:8090/ws` takes yours instead. It is not signed, so Windows warns about it the first time.
 
 ## Put it on the internet
 
@@ -192,6 +193,7 @@ node tools/play.js rules explain modules      # the running game, scene by scene
 node tools/play.js --play=bot museum looks   # the same for the playtest bot's scenes; what needs a picture or a mouse is listed as skipped
 node tools/test_net.js                       # two real clients in one room (set GODOT to the engine)
 python tools/i18n_check.py                   # translations
+node tools/test_tunes.js                     # the page's own music decoder
 node server/test.js                          # rooms, list, passwords, relay, host hand-off
 ./shots.sh econ life victory algorithm       # scripted playtests; contact sheets land in shots/
 ```
@@ -202,7 +204,11 @@ To see for yourself how a late wave plays: `./gd.sh -- --play=try --wave=80` dro
 
 To try a boss: `./gd.sh -- --play=arena` lists all of them, at every level that random maps can give them, and puts you in front of the one you choose. It appears when you press F at its sign. You have 10,000 HP, 999 of every drink and a machine gun that takes about 15 seconds to the second phase. F1 brings the list back, F2 starts the same fight over. `--boss=hermit --level=4` skips the list, and `--secs=10` makes the gun three times as strong (30 is normal: the seconds it needs for the whole health bar when every shot hits). The top of `game/tools/arena.gd` says how to check all of them without a window.
 
-The engine compiles about 150 shaders before the title, one after another, which took most of a first visit. So `build.sh` ends with `tools/shaders.js`: it plays the finished build in a Chrome or Edge without a window (set `CHROME` if it is not found) and writes the shaders down in `shaders.json`. The page compiles them side by side while the game downloads and hands them to the engine, see `warm()` in `game/web/shell.html`. In the browser console, `pawaWarm` says how many were used and how many the engine had to compile on its own. A build without the list still works, only slower. Firefox cannot compile side by side and loads as before.
+The engine compiles about 150 shaders before the title, one after another, which took most of a first visit. So `build.sh` ends with `tools/shaders.js`: it plays the finished build in three windowless Chromes or Edges (set `CHROME` if it is not found) and writes the shaders down in `shaders.json`, with the graphics setting they belong to. The page compiles those of the title side by side while the game downloads, those of a game a few at a time while the title is there, and hands them to the engine, see `warm()` in `game/web/shell.html`. What the tour does not come across (`_tour()` in `game/main.gd`) makes the browser stand still when it first turns up in a game, so new effects belong in there. In the browser console, `pawaWarm` says how many were used and how many the engine had to compile on its own. A build without the list still works, only slower. Firefox cannot compile side by side and loads as before.
+
+The engine would also stand still for every piece of music it decodes, so in the browser a worker does it (`web-extra/tunes.js`, `_at_hand()` in `game/core/sfx.gd`).
+
+Building the world takes a browser about fifteen seconds of plain computing, and two things keep most of that away from the title. `tools/bake_classic.gd` runs before every export and writes what is slow to find but short to say, such as the course of the trails, to `data/classic.bin`; only an exported game reads it, see `World.once()`. And the regions out of sight of the title roof are added while the menu is up, a few milliseconds per frame, see `World.finish()`. Whoever starts a game before that waits for the rest behind the loading screen, and a new builder that runs there should `await world.breathe()` between two pieces of its work.
 
 After editing the map baker: `./gd.sh --headless -s tools/bake_world.gd`. After editing sounds or music: `node game/tools/make_audio.js`, `node game/tools/make_music.js`. The tune of the title screen ships with the game; `build.sh` puts those of the regions in `music.pck`, which the page fetches in the background. The themes of the bosses are separate files, each fetched when a player comes near that boss.
 
@@ -216,7 +222,7 @@ Each boss's theme is a score in `game/tools/scores`, a list of sections over one
 
 `main` is where changes wait. Merging a pull request into it runs the tests and builds the game, but publishes nothing; the build of every run can be downloaded from its page to try it.
 
-To release, start the `release` workflow by hand on `main`: Actions > release > Run workflow, or `gh workflow run release.yml`. That one run tests and builds `main`, tags it, publishes the zip and deploys it to Cloudflare from `cloudflare/`. It does not wait for the long playtests in the `play` workflow, so look there first.
+To release, start the `release` workflow by hand on `main`: Actions > release > Run workflow, or `gh workflow run release.yml`. That one run tests and builds `main`, tags it, publishes the zips for the browser and for Windows, and deploys the first it to Cloudflare from `cloudflare/`. It does not wait for the long playtests in the `play` workflow, so look there first.
 
 - **The number** is the top entry of `CHANGELOG.md` or `config/version` in `game/project.godot`, whichever is higher. When neither is above the latest release, the last number goes up by one: after 0.5.0 comes 0.5.1. When nothing has changed for players, the run stops.
 - **The notes** are all entries of `CHANGELOG.md` that are newer than the latest release, or a list of the pull requests when there are none.

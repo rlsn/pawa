@@ -39,13 +39,14 @@ jobs:
           fetch-depth: 0      # the notes start after the last release
       - uses: actions/download-artifact@v4
         with:
-          name: pawa-web
+          pattern: pawa-*
+          merge-multiple: true
       - name: Publish the release
         run: |
-          mv pawa-web.zip "pawa-web-$VERSION.zip"
+          mv pawa-web.zip "pawa-web-$VERSION.zip"; mv pawa-windows.zip "pawa-windows-$VERSION.zip"
           sh tools/release_notes.sh > notes.md
           if grep -q . notes.md; then notes="--notes-file notes.md"; else notes=--generate-notes; fi      # nothing in the changelog: list the pull requests
-          gh release create "v$VERSION" "pawa-web-$VERSION.zip" --target "$GITHUB_SHA" --title "PAWA $VERSION" $notes
+          gh release create "v$VERSION" "pawa-web-$VERSION.zip" "pawa-windows-$VERSION.zip" --target "$GITHUB_SHA" --title "PAWA $VERSION" $notes
   deploy:
     needs: [build, publish]
     uses: ./.github/workflows/deploy.yml

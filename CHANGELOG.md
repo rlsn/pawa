@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.17.0
+
+**PAWA for Windows**
+- There is a Windows version now, next to the browser one: download the zip from the release page on GitHub, unpack it and start PAWA.exe. It has everything, music included.
+- It plays with everybody else. Rooms and the Pawaboard are the same ones as in the browser, as long as both have the same version of the game. When there is a newer one, the room list says so.
+- Its worlds are saved on your computer, apart from those in your browser.
+
+**Smoother in the browser**
+- A new run no longer stands still for seconds just after it begins, and the first shots no longer stutter.
+- Music for a new place or a boss is prepared on the side, without a hitch when it starts.
+- The title comes up sooner. Regions you cannot see from there are finished while you look at the menu, and if you are quicker than that, a loading screen covers the rest.
+
 ## 0.16.1
 
 **Perks in their own colours**

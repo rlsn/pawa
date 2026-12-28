@@ -205,8 +205,9 @@ func build(w: World) -> void:
 	w.surface.add_child(body)
 	var forms := {}
 	for item in stacks:
+		await w.breathe()
 		var style: int = item.style
-		if not forms.has(style): forms[style] = Spire.form("spire",style)
+		if not forms.has(style): forms[style] = await Spire.spire(w,style)
 		var mesh: ArrayMesh = forms[style]
 		var xf: Transform3D = item.xf
 		var pillar := MeshInstance3D.new()

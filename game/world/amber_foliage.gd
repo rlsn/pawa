@@ -67,7 +67,7 @@ static func _leaf(img: Image, root: Vector2, axis: Vector2, width: float, tone: 
 			vein += (1.0-smoothstep(0.01,0.12,veinlet))*0.28*cover
 			img.set_pixel(x,y,Color(1.0,lum,t*0.69+rim*0.27,vein))
 
-static func mask() -> ImageTexture:
+static func mask(w: World) -> ImageTexture:
 	var img := Image.create_empty(320,320,false,Image.FORMAT_RGBA8)
 	# Different lengths and unequal side shoots break up the perimeter.
 	for i: int in [0,4,1,3,2]:
@@ -77,6 +77,7 @@ static func mask() -> ImageTexture:
 		var stem := d*(246.0-131.0*absf(a)+10.0*sin(i*3.7))
 		_leaf(img,base,stem,4.3,0.19,0)
 		for j in 7:
+			await w.breathe()
 			var t := 0.086+j*0.123
 			var sign_side := -1.0 if j%2 else 1.0
 			var dir := d.rotated(sign_side*(1.05-t*0.44+0.17*sin(i*1.1+j)))
@@ -162,11 +163,12 @@ static func _petal(img: Image, p: Vector2, axis: Vector2, radius: float, tint: f
 
 # Offset rosettes overlap densely at the centre of a tuft, breaking into
 # individual petals at its edge. The shrub material owns this whole tile.
-static func petal_mask() -> ImageTexture:
+static func petal_mask(w: World) -> ImageTexture:
 	var img := Image.create_empty(352,352,false,Image.FORMAT_RGBA8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 47129
 	for i in range(68,-1,-1):
+		await w.breathe()
 		var a := i*2.39996+rng.randf_range(-0.085,0.085)
 		var r := 139.0*pow((i+0.5)/69.0,0.67)*(1.0+0.084*sin(5*a)+0.06*cos(9*a))
 		var root := Vector2(176,176)+Vector2.from_angle(a)*r

@@ -16,11 +16,13 @@ func collect(world: World, feet: Array[Vector3], lips: Array[Vector4], roots: Ar
 	rng.seed = 66211+Geo.map
 	for i in VARIANTS: deposits[i] = []
 	for lip in lips:
+		await w.breathe()
 		# The lower shelf has priority over the buried side of a wall.
 		var p := Vector2(lip.x,lip.y)
 		var axis := Vector2(lip.z,lip.w)
 		_fan(p,axis,rng.randf_range(3.8,8.7),rng.randf_range(0.83,1.32))
 	for foot in feet:
+		await w.breathe()
 		var p := Vector2(foot.x,foot.y)
 		var phase := rng.randf_range(0,TAU)
 		var n := clampi(ceili(foot.z*1.25),4,12)
@@ -30,6 +32,7 @@ func collect(world: World, feet: Array[Vector3], lips: Array[Vector4], roots: Ar
 	# The same stone and straw vocabulary at a smaller scale, on just
 	# one flank of mature trees and cacti. Leave space between families.
 	for root in roots:
+		await w.breathe()
 		if root.z<0.89: continue
 		var p := Vector2(root.x,root.y)
 		var a := 1.43*area.density.get_noise_2dv(p*0.82)+0.39
@@ -41,6 +44,7 @@ func collect(world: World, feet: Array[Vector3], lips: Array[Vector4], roots: Ar
 	soil = Image.create_empty(area.size_m.x*2,area.size_m.y*2,false,Image.FORMAT_RG8)
 	for group: Array in deposits.values():
 		for xf: Transform3D in group:
+			await w.breathe()
 			var span := xf.basis.x.length()
 			var p := Vector2(xf.origin.x,xf.origin.z)
 			if span>0.15: _shade(soil,p,span)
@@ -53,9 +57,11 @@ func collect(world: World, feet: Array[Vector3], lips: Array[Vector4], roots: Ar
 const TUFT := {"runner":0.47, "straw":0.55, "bunch":0.86, "mane":1.24, "gold":0.42}
 func finish(plants: Dictionary, roots: Array[Vector3]) -> void:
 	for root in roots:
+		await w.breathe()
 		_litter(Vector2(root.x,root.y),root.z*0.93)
 	for kind in TUFT:
 		for xf: Transform3D in plants[kind]:
+			await w.breathe()
 			var size := xf.basis.x.length()
 			var p := Vector2(xf.origin.x,xf.origin.z)
 			_litter(p,size*TUFT[kind])

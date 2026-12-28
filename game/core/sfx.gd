@@ -78,7 +78,13 @@ func apply_volume() -> void: AudioServer.set_bus_volume_db(0, linear_to_db(maxf(
 func start_music() -> void:
 	if started: return
 	started = true
-	_spin(0, TITLE); mus[4].play(); _fetch()
+	_spin(0, TITLE); _fetch()
+
+func prepare() -> void:
+	## While the title is still opening, so that the first click finds its music ready.
+	if started: return
+	if _stream(mus[0], "mus_title"): _at_hand(mus[0].stream)
+	_at_hand(mus[4].stream)
 
 func play(n: String, db := 0.0, pitch := 1.0) -> void:
 	if lib.has(n) and _fresh(n, db): _start(flat, n, db, pitch, Vector3.INF)
@@ -121,17 +127,37 @@ func _start(from: Array[Voice], n: String, db: float, pitch: float, pos: Vector3
 	return true
 
 func _stream(p: AudioStreamPlayer, n: String) -> bool:
-	var f := _where(n); if f == "": return false
-	var s: AudioStreamWAV = load(f); p.stream = s
+	if _where(n) == "": return false
+	p.stream = _piece(n); return true
+
+func _piece(n: String) -> AudioStreamWAV:
+	var s: AudioStreamWAV = load(_where(n))
 	if s.loop_mode == AudioStreamWAV.LOOP_DISABLED: s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_begin = 0; s.loop_end = roundi(s.get_length() * s.mix_rate)      # a piece with an introduction says itself where it goes back to
-	return true
+	return s
 
 func _together(l: Array, from := 0.0) -> void:
-	## Layers of one piece, all on the same sample. A browser is given every piece before the first one starts, because that takes a while and its clock does
-	## not wait; elsewhere the mixer must not come by between two of them.
-	if OS.has_feature("web"): for p in l: if not AudioServer.is_stream_registered_as_sample(p.stream): AudioServer.register_stream_as_sample(p.stream)
+	## Layers of one piece, all on the same sample. In a browser all of them have to be at hand, because its clock does not wait; elsewhere the mixer must not
+	## come by between two of them.
 	AudioServer.lock(); for p in l: p.play(from)
 	AudioServer.unlock()
+
+# A browser plays nothing that has not been decoded in full. The engine does that between two pictures, and a piece of music takes it a tenth of a second.
+# So the page has a worker for it, see pawaTunes in web/shell.html.
+var _tunes: JavaScriptObject; var _sent := {}      # id -> the stream it is
+func _at_hand(s: AudioStreamWAV) -> bool:
+	## Whether it can start right now. If not, it is on its way: ask again.
+	if not OS.has_feature("web") or AudioServer.is_stream_registered_as_sample(s): return true
+	if _tunes == null: _tunes = JavaScriptBridge.get_interface("pawaTunes")
+	var id := str(s.get_instance_id()); var known := _sent.has(id); _sent[id] = s
+	if _tunes == null or _tunes.broken or s.format != AudioStreamWAV.FORMAT_QOA: AudioServer.register_stream_as_sample(s); return true
+	if not known:
+		var f := FileAccess.open("/tmp/tune", FileAccess.WRITE); f.store_buffer(s.data); f.close(); _tunes.make(id, "/tmp/tune", s.loop_begin, s.loop_end)      # bytes only get to the page as a file, and that one is in memory
+	return false
+
+func _let_go(near: String) -> void:
+	## Decoded, a minute of music is up to 15 MB. So whatever nobody plays or is about to play goes again.
+	var used := (mus + hers + foe).map(func(p): return p.stream) + airs.values().map(func(a): return a[0].stream) + (files(near).filter(func(n): return _where(n) != "").map(_piece) if near != "" else [])
+	for id in _sent.keys(): if not _sent[id] in used: _sent.erase(id); if _tunes: _tunes.drop(id)
 
 func _where(n: String) -> String:
 	for f in ["res://audio/%s.wav" % n, "/tmp/%s.sample" % n]: if ResourceLoader.exists(f): return f
@@ -140,7 +166,7 @@ func _where(n: String) -> String:
 # ---- the pieces of the bosses. On the web each is fetched when you come near the one who wrote it: a few megabytes that most visitors never need
 static func files(b: String) -> Array: return ["mus_lady", "mus_lady2", "mus_lady3"] if b == Geo.DAIS.boss else ["mus_boss_" + b, "fight_boss_" + b]
 func have(b: String) -> bool:
-	if files(b).all(func(n): return _where(n) != ""): return true
+	if files(b).all(func(n): return _where(n) != ""): return not OS.has_feature("web") or files(b).map(func(n): return _at_hand(_piece(n))).all(func(x): return x)
 	if OS.has_feature("web"): for n in files(b): if _where(n) == "": _ask_for(n)
 	return false
 
@@ -157,8 +183,9 @@ func _url(f: String) -> String: return str(JavaScriptBridge.eval("new URL('%s?v=
 
 func _ahead(dt: float) -> void:
 	near_t -= dt; if near_t > 0.0 or not OS.has_feature("web") or not Game.playing or World.I == null: return
-	near_t = 2.0; var c := World.I.cam_pos; var here := Geo.where(c)
-	for a in Geo.ARENAS + Geo.HIDDEN + [Geo.DAIS]: if Geo.where(Vector3(a.p.x, c.y, a.p.y)) == here and Vector2(c.x, c.z).distance_to(a.p) < 260.0: have(a.boss); return
+	near_t = 2.0; var c := World.I.cam_pos; var here := Geo.where(c); var near := ""
+	for a in Geo.ARENAS + Geo.HIDDEN + [Geo.DAIS]: if Geo.where(Vector3(a.p.x, c.y, a.p.y)) == here and Vector2(c.x, c.z).distance_to(a.p) < 260.0: near = a.boss; have(near); break
+	_let_go(near)
 
 func _foe(b: Boss, v: float, dt: float) -> bool:
 	## True while a boss has its own piece on.
@@ -174,9 +201,10 @@ func _foe(b: Boss, v: float, dt: float) -> bool:
 
 func _spin(d: int, b: int) -> bool:
 	## Put a biome's record on deck d, tune and fight layer starting together.
-	if b == TITLE: tune[d] = b; mus[d * 2 + 1].stop(); _stream(mus[d * 2], "mus_title"); mus[d * 2].play(); return true      # nobody shoots there
-	if not _stream(mus[d * 2], "mus_" + TUNES[b]) or not _stream(mus[d * 2 + 1], "fight_" + TUNES[b]): return false
-	tune[d] = b; _together([mus[d * 2], mus[d * 2 + 1]]); return true
+	var l := [mus[d * 2]] if b == TITLE else [mus[d * 2], mus[d * 2 + 1]]; mus[d * 2 + 1].stop()      # nobody shoots at the title
+	for i in l.size(): if not _stream(l[i], ["mus_", "fight_"][i] + TUNES[b]): return false
+	if l.map(func(p): return _at_hand(p.stream)).has(false): return false
+	tune[d] = b; _together(l); return true
 
 func _fetch() -> void:
 	## On the web only the tune of the title comes with the game. The rest follows in the background, so nobody waits for it.
@@ -204,7 +232,8 @@ func _process(dt: float) -> void:
 		heat = move_toward(heat, 1.0 if hot else 0.0, dt * (0.7 if hot else 0.12)); fight = heat
 	# change records once somebody has really settled in the next place, not on every step over the border
 	stay = stay + dt if b != tune[deck] else 0.0
-	if stay > 1.6 and gain[1 - deck] <= 0.0: stay = 0.0; if _spin(1 - deck, b): deck = 1 - deck
+	if (stay > 1.6 or tune[deck] < 0) and gain[1 - deck] <= 0.0: stay = 1.4; if _spin(1 - deck, b): stay = 0.0; deck = 1 - deck
+	if not mus[4].playing and _at_hand(mus[4].stream): mus[4].play()
 	boss_gain = move_toward(boss_gain, 1.0 if boss else 0.0, dt * 0.8)
 	clock += dt; var rest: float = lerpf(CALM[int(clock / PART) % CALM.size()] if Game.playing else 1.0, 1.0, fight)
 	swell = move_toward(swell, rest, dt * (0.8 if fight > 0.1 else 0.15))
@@ -248,7 +277,8 @@ func _airs(dt: float) -> void:
 	for m in airs:
 		var a: Array = airs[m]; var p: AudioStreamPlayer = a[0]
 		a[1] = move_toward(a[1], want.get(m, 0.0), dt * 0.4)
-		if a[1] > 0.0 and not p.playing: p.play()
+		if a[1] > 0.0 and not p.playing:
+			if _at_hand(p.stream): p.play()
 		elif a[1] <= 0.0 and p.playing: p.stop()
 		if m == "wind" and absf(p.pitch_scale - thin) > 0.004: p.pitch_scale = move_toward(p.pitch_scale, thin, dt * 0.1)
 		if p.playing: p.volume_db = linear_to_db(maxf(a[1] * 0.16, 0.0001))

@@ -9,7 +9,7 @@ const BOWL := Vector2(437, -711)      # a camp in a hollow: easy to drop into, t
 const RIM := 98.0
 
 const STANDS := 3                # training dummies in a town
-static func road(d: WorldData, p: Vector2) -> float: return d.map.get_pixel(clampi(int((p.x + Geo.HALF) * 0.5), 0, d.map.get_width() - 1), clampi(int((p.y + Geo.HALF) * 0.5), 0, d.map.get_height() - 1)).a * 24.0      # how far away it is
+static func road(d: WorldData, p: Vector2) -> float: return d.road(p.x, p.y)      # how far away it is
 static func _around(d: WorldData) -> Array:
 	## What is in each town: walls, things, places.
 	var near := Geo.TOWNS.map(func(_t): return [[], [], []]); var b := d.boxes

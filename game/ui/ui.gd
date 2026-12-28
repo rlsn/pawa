@@ -29,8 +29,10 @@ func _ready() -> void:
 	if OS.has_feature("web") and bool(JavaScriptBridge.eval("!!window.pawaBoot", true)): loading.visible = false      # the page shows its own bar until loaded()
 	pointer = Control.new(); pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE; pointer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); pointer.draw.connect(_draw_pointer); add_child(pointer)
 	get_window().size_changed.connect(rescale); rescale()
+	if OS.has_feature("template") and Game.settings.full: full(true)      # a page needs a click first, and whoever works on the game wants a window
 	Game.victory.connect(show_victory)
 	Net.lost.connect(func(r):
+		if not OS.has_feature("web") and r.begins_with("That room runs another version"): r = Loc.t("That room runs another version of the game. The latest one is at github.com/rlsn/pawa/releases")      # there is no page to reload
 		if r.begins_with("Room does not exist"): _spend_invite()
 		if Game.playing: Game.toast(Loc.t(r) + "  " + Loc.t("The world continues solo."), Kit.RED, "", Loc.f("Trying to get back into room {0}", [Net.last.room]) if Net.retrying() else "")
 		else: menu.lobby.refused(r); say(Loc.t(r), true))
@@ -97,7 +99,7 @@ func loaded() -> void:
 	## The page lets go once the title has really been drawn, so the slow first picture stays behind its bar.
 	for i in 3: await get_tree().process_frame
 	if OS.has_feature("web"): JavaScriptBridge.eval("window.pawaReady&&pawaReady()", true)
-	_open = true; _expect_names()
+	_open = true; _expect_names(); Sfx.prepare()
 
 func wait_for(on: bool) -> void:
 	## The loading screen, for a map that has to be made first.
@@ -117,7 +119,7 @@ func go(mode: String, code: String) -> void:
 	Game.pname = n if n != "" else Loc.t(["Yuzu", "Biscuit", "Turnip", "Mango", "Pixel", "Noodle"][randi() % 6])
 	if mode != "join": _spend_invite()
 	Game.settings.name = n; say(Loc.t("Connecting...") if mode in ["host", "join"] else "")
-	_lock(); full(); Sfx.start_music(); on_start.call(mode, code.strip_edges())
+	_lock(); full(); Sfx.start_music(); await on_start.call(mode, code.strip_edges())
 
 func enter_play() -> void: menu.close(); museum.close(); board.close(); looks.close(); album.close(); loading.visible = false; close_all()
 
@@ -129,18 +131,19 @@ func set_video(k: String, x: float) -> void:
 	Game.settings.video[k] = x; if is_equal_approx(x, VIDEO[int(Game.settings.quality)][k]): Game.settings.video.erase(k)
 	apply_video()
 func apply_video() -> void:
+	if OS.has_feature("web"): JavaScriptBridge.eval("window.pawaQuality&&pawaQuality(%d)" % int(Game.settings.quality), true)      # it compiles the shaders for that first
 	var v := video(); var far := clampi(int(v.far), 0, 2); World.I.set_quality(clampi(int(v.shade), 0, 2), v.glow > 0, far); Fx.I.detail = [0.4, 0.75, 1.0][far]
 	get_viewport().scaling_3d_scale = clampf(v.res, 0.25, 1.0); get_viewport().msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][clampi(int(v.aa), 0, 2)]
 
 func copy_invite() -> void:
 	var u := Net.room
-	if OS.has_feature("web"): u = str(JavaScriptBridge.eval("location.origin+location.pathname", true)) + "?room=" + Net.room + ("#p=" + Net.pass_word.uri_encode() if Net.pass_word != "" else "")      # what comes after # never leaves the browser
+	if OS.has_feature("web") or OS.has_feature("template"): u = (str(JavaScriptBridge.eval("location.origin+location.pathname", true)) if OS.has_feature("web") else Net.SITE) + "?room=" + Net.room + ("#p=" + Net.pass_word.uri_encode() if Net.pass_word != "" else "")      # what comes after # never leaves the browser
 	DisplayServer.clipboard_set(u); menu.status = Loc.f("Copied: {0}", [u]); menu.status_bad = false
 
 func open_museum() -> void: menu.close(); museum.open()
 func practice(what: String, id: String, pot := {}) -> void:
 	## From an exhibit straight to trying it.
-	Game.enter_practice(); go("practice", "")
+	Game.enter_practice(); await go("practice", ""); if not Game.playing: return
 	match what:
 		"mon": Game.target(id)
 		"mod": Game.powers[0].set_pot(Mods.pot_base(6, 3)); Game.powers[0].set_slots(BuildUi.sample(id)); Game.touch(); open_build()

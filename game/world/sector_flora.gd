@@ -23,9 +23,10 @@ static func build(world: World, colonies: Array) -> void:
 	bed.town = Geo.town(Geo.B.TOXIC).p
 	bed.arena = Geo.arena_in(Geo.B.TOXIC).p
 	for colony: Vector3 in colonies:
+		await world.breathe()
 		bed._skirt(world,Vector2(colony.x,colony.z),colony.y)
 		if colony.y>=2.1 or colony.y<1.0: bed._runners(world,Vector2(colony.x,colony.z),colony.y)
-	bed._draw(world)
+	await bed._draw(world)
 
 # A broken chain of younger growth follows one or two fissures per
 # chimney. Make the outermost buds small enough to disappear in sedge.
@@ -132,6 +133,7 @@ func _draw(w: World) -> void:
 	material.shader = preload("res://shaders/sector_flora.gdshader")
 	var forms := [_sedge(),_fern(),_bells(),_shale(),preload("res://world/sector_spire.gd").form("bud",3)]
 	for cell: Vector3i in batches:
+		await w.breathe()
 		var roots: Array = batches[cell]
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
