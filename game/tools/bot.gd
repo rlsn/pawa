@@ -2630,6 +2630,7 @@ func s_perks() -> void:
 	await _perk_stage(); var g := P.global_position
 	var old: Dictionary = JSON.parse_string(Game._pack()); old.perks = ["promo", "cardio"]; Game._unpack(JSON.stringify(old)); check("an old save trades the removed perk for a new choice", Game.perks == ["cardio"] and Game.owed == 1); Game.owed = 0
 	var bare := Game.PERKS.keys().filter(func(k): return not Icons.ART.has(OverUi.icon(k))); check("all %d perks have an icon %s" % [Game.PERKS.size(), bare], bare.is_empty())
+	var kinds := Game.perks_by_kind(); check("every perk is of one kind", kinds.size() == Game.PERKS.size() and Game.PERKS.keys().all(func(k): return kinds.count(k) == 1))
 	equip(0, ["spark"], {"spread": 0.0, "delay": 0.05, "rech": 0.05}); equip(1, [])
 	# shots
 	for on in [false, true]: own(["ads"] if on else []); mob("dummy", Vector3(4, 0, -16)); marks = 0; await wait(0.1); P.send([0, [{}, [[Mods.get_mod("pulse").i if not Mods.get_mod("pulse").is_empty() else Mods.get_mod("spark").i, 0, 0.0, null]], []], P.center(), Vector3(0, 0, -1), 5, 1.0, 1.0, 1.0, 0.0, 0.0], {}); await wait(0.9); check("Targeted Ads %s: hits %d" % [on, marks], (marks > 0) == on)
@@ -2686,7 +2687,8 @@ func s_perkhit() -> void:
 	own(["letter"]); mob("dummy", Vector3(4, 0, -6)); marks = 0; P.fx.letter_cd = 0.0; P.shaken = 0.0; P.hurt(10.0, 0, Vector3.ZERO, null); check("Strongly Worded Letter: %d bolts" % ours().size(), ours().size() == 8); await wait(0.15); await snap(); await wait(1.2); check("  %d hit" % marks, marks >= 4)
 	own(["copay"]); Game.gold = 100; P.hurt(30.0, 0, Vector3.ZERO, null); check("Copay: lost %d HP and %d coins" % [100 - P.hp, 100 - Game.gold], absf(P.hp - 85.0) < 0.1 and Game.gold == 70); Game.gold = 4; P.hp = 100.0; P.iframe = 0.0; P.grace = 0.0; P.shaken = 0.0; P.hurt(30.0, 0, Vector3.ZERO, null); check("  short of coins: %d HP" % (100 - P.hp), absf(P.hp - 72.0) < 0.1 and Game.gold == 0)
 	# choosing
-	own([]); Game.owed = 1; Game.ui.unfold(); await wait(0.9); await snap(); Game.ui.over.choices = ["mystery", "second", "rubber"]; await wait(0.6); await snap(); Game.ui.over._choose(1); await wait(1.6); check("Second Opinion gives another choice, for whenever you like", Game.perks == ["second"] and Game.owed == 1 and not Game.ui.over.visible); Game.ui.unfold(); await wait(0.6)
+	own([]); Game.owed = 1; Game.ui.unfold(); await wait(0.9); await snap(); Game.ui.over.choices = ["mystery", "second", "rubber"]; await wait(0.6); await snap(); Game.ui.over._choose(1); await wait(1.6); check("Second Opinion takes the choice it came from", Game.perks == ["second"] and Game.owed == 0 and not Game.ui.over.visible)
+	Game.owed = 1; Game.ui.unfold(); await wait(1.4); check("  and the next one is between five", Game.ui.over.choices.size() == 5 and Game.owed == 1); await snap()
 	Game.ui.over.choices = ["mystery", "ads", "rubber"]; await wait(0.3); Game.ui.over._choose(0); check("Mystery Box: %s" % str(Game.perks), Game.perks.size() == 4 and Game.owed == 0); await wait(1.2); await snap(); check("  and then you are back in the game", not Game.ui.over.visible and not Game.ui_open)
 	own(Game.PERKS.keys()); Game.ui.open_map(false); await wait(0.6); var mp: MapUi = Game.ui.map; mp.kb = true; mp.hover = "pklanding"; await wait(0.2); await snap(); Game.ui.close_all(); P.bot = {"fire0": true}; mob("dummy", Vector3(0, 0, -12)); await wait(1.0); await snap(); own([]); Game.reset_profile(); Game.save()
 

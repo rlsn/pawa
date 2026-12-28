@@ -217,7 +217,16 @@ func _flats_final() -> void:
 		if classic or a.boss == "algorithm": continue
 		var s := _stop_at(a); if hat(s.x, s.y) < 2.0: _flat(s, 9.0, 14.0, 2.4)      # its station may lie past the beach of a small island
 
-func _stop_at(a: Dictionary) -> Vector2: return a.p + (Geo.CITY - a.p).normalized() * (a.r + 18)      # the station of an arena
+func _stop_at(a: Dictionary) -> Vector2:      # the station of an arena
+	return crater_stop(a, func(p): return rd_at(p.x, p.y) > 12.0) if a.boss == "burnrate" else a.p + (Geo.CITY - a.p).normalized() * (a.r + 18)
+static func crater_stop(a: Dictionary, free := Callable()) -> Vector2:
+	## Outside this arena there is only the wall of its crater, too steep to walk. So the station stands inside, at the edge of the floor:
+	## between two of the 14 rocks around it (see _arenas), as close to the side of the city as the road leaves room for.
+	var to: float = (Geo.CITY - a.p).angle(); var l := range(14).map(func(k): return (k + 0.5) * TAU / 14 + 0.2)
+	l.sort_custom(func(x, y): return absf(angle_difference(x, to)) < absf(angle_difference(y, to)))
+	var at := l.map(func(an): return a.p + Vector2.from_angle(an) * (a.r - 2))
+	if free.is_valid(): for p in at: if free.call(p): return p
+	return at[0]
 
 func _edges() -> Array:
 	## From where to where the roads run.

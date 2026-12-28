@@ -888,6 +888,7 @@ func s_manners() -> void:
 	fell.call("hermit"); check("a boss gives 25 max HP, there and then (%d of %d)" % [P.hp, P.max_hp], P.max_hp == 150.0 and P.hp == 85.0 and Game.gifts == 1 and Game.owed == 1); check("which makes no heart in the shops dearer", Pois.heart_price() == dear)
 	fell.call("hermit"); check("but only once", P.max_hp == 150.0); fell.call("oldgrowth"); check("and the next one again", P.max_hp == 175.0); var kept_hp: Dictionary = JSON.parse_string(Game._pack()); Game._unpack(JSON.stringify(kept_hp)); check("a save keeps it", Game.hearts == 3.0 and Game.gifts == 2)
 	kept_hp.erase("gifts"); kept_hp.hearts = 1.0; Game._unpack(JSON.stringify(kept_hp)); check("a save from before gets it for the bosses that are down", Game.hearts == 3.0 and Game.gifts == 2); check("whoever comes late is made even, once", Game._even(5) == 3 and Game._even(5) == 0 and Game.hearts == 6.0)
+	var had: Array = Game.perks; var was: int = Game.owed; Game.perks = ["second"]; fell.call("gridlock"); check("one choice for every boss, with Second Opinion as well", Game.owed == was + 1); Game.perks = had
 	Game.hearts = 0.0; Game.gifts = 0; Game.owed = 0; Game.recompute(); P.hp = P.max_hp
 	# whose tickets are whose: another player at the same point is offered others, mergers and potentials as well, and a reload changes nothing
 	var full := ["fire", "nail", "dmg", "home", "crit", "nade", "spark", "big", "dmg2"]; var kept: Array = [Game.powers, Game.inv, Game.perks, Game.world]; Game.world = "same"; Game.owed = 1; Game.perks = ["cardio", "vits"]

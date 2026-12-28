@@ -253,7 +253,7 @@ func _wall(m: Rect2) -> void:
 			var b := _biome(pick.mon); note = Loc.t(BossDB.NOTES[pick.mon] if BossDB.B.has(pick.mon) else EnemyDB.NOTES[pick.mon])
 			tags.append([Loc.t("World boss") if BossDB.B.has(pick.mon) else Loc.t("Monster"), Kit.HOT]); if b >= 0: tags.append([Loc.t(Geo.BIOME_NAME[b]), Geo.BIOME_COLOR[b]])
 		"mod": var d := Mods.get_mod(pick.mod); name = Loc.t(d.name); col = Mods.RARITY_COLOR[d.rar]; note = BuildUi.card_text(d); tags = [[Loc.t(Mods.RARITY_NAME[d.rar]), col], [Loc.t(Mods.TYPE_NAME[d.type]), Mods.TYPE_COLOR[d.type]]] + ([[Loc.t("MELEE"), Kit.SUN]] if Mods.melee(d) else [])
-		"perk": var pk: Array = Game.PERKS[pick.perk]; name = Loc.t(pk[0]); col = Kit.SUN; note = Loc.t(pk[1]); tags = [[Loc.t("Team perk" if pick.perk in Game.TEAM_PERKS else "Perk"), Kit.SUN]] + ([[Loc.t("Yours"), Kit.MINT]] if Game.has(pick.perk) else [])
+		"perk": var pk: Array = Game.PERKS[pick.perk]; name = Loc.t(pk[0]); col = OverUi.tint(pick.perk); note = Loc.t(pk[1]); tags = [[OverUi.label(pick.perk), col]] + ([[Loc.t("Yours"), Kit.MINT]] if Game.has(pick.perk) else [])
 		"wx": var wk: Dictionary = Weather.K[pick.wx]; var own := Weather.home(pick.wx); name = Loc.t(wk.n); col = wk.c; note = Loc.t(wk.d); tags = [[Loc.t("Weather"), col], [Loc.t(Geo.BIOME_NAME[own]), Geo.BIOME_COLOR[own]] if own >= 0 else [Loc.t("Shared"), Color.WHITE]]
 		"use": var it := _item(pick.use); name = Loc.t(it[0]); col = it[2]; note = Loc.t(it[1]); tags = [[Loc.t("Consumable") if not Game.HEARTS.has(pick.use) else Loc.t(Mods.RARITY_NAME[Drops.rank(pick.use)]), col]]
 		"pot":
@@ -432,10 +432,10 @@ func _pot_facts(r: Rect2) -> void:
 
 # ------------------------------------------------------------------ perks
 func _perk_list(r: Rect2) -> void:
-	var ids := Game.PERKS.keys(); var g := Rect2(r.position + Vector2(4, 4), r.size - Vector2(8, 8)); var h := 58.0; _scrolled(g, ids.size() * (h + 7) - 7)
+	var ids := Game.perks_by_kind(); var g := Rect2(r.position + Vector2(4, 4), r.size - Vector2(8, 8)); var h := 58.0; _scrolled(g, ids.size() * (h + 7) - 7)
 	for i in ids.size():
 		var id: String = ids[i]; var q := Rect2(g.position.x, g.position.y + i * (h + 7) - scroll, g.size.x, h); var on: bool = pick.perk == id; var a := _seen(g, q, on); if a < 0.05: continue
-		var v := hot("k" + id, q, _choose.bind(id)); Kit.box(self, q, Kit.q(Color(Color("241a52").lerp(Kit.SUN.darkened(0.6), maxf(v, 0.6 if on else 0.0)), a)), Kit.q(Color(Color.WHITE if on else Kit.SUN, a * (1.0 if on else 0.2 + 0.8 * v))), 3 if on else 2, 12)
+		var c := OverUi.tint(id); var v := hot("k" + id, q, _choose.bind(id)); Kit.box(self, q, Kit.q(Color(Color("241a52").lerp(c.darkened(0.6), maxf(v, 0.6 if on else 0.0)), a)), Kit.q(Color(Color.WHITE if on else c, a * (1.0 if on else 0.4 + 0.6 * v))), 3 if on else 2, 12)
 		draw_texture_rect(Icons.tex(OverUi.icon(id)), Rect2(q.position + Vector2(14, h * 0.5 - 18), Vector2(36, 36)), false, Color(1, 1, 1, a)); Kit.text(self, q.position + Vector2(64, h * 0.5 + 7), Loc.t(Game.PERKS[id][0]), 19, Color(1, 1, 1, a), "head", 0, g.size.x - 112)
 		if Game.has(id): var m := q.position + Vector2(g.size.x - 24, h * 0.5); draw_polyline(PackedVector2Array([m + Vector2(-7, 0), m + Vector2(-2, 6), m + Vector2(8, -6)]), Color(Kit.MINT, a), 4.0, true)
 
@@ -477,7 +477,7 @@ func _wx_facts(r: Rect2) -> void:
 	y += 40; if id == "clear": return
 	y = _head(x, y, Loc.t("Perks that turn it around"))
 	for pk in Weather.COUNTER.get(id, []) + ["chaser"]:
-		var q := Rect2(x, y, r.size.x, 40); var v := hot("wp" + pk, q, func(): _go("perk", pk)); Kit.box(self, q, Color("241a52").lerp(Kit.SUN.darkened(0.6), v), Color(Kit.SUN, 0.2 + 0.8 * v), 2, 10); draw_texture_rect(Icons.tex(OverUi.icon(pk)), Rect2(x + 10, y + 7, 26, 26), false); Kit.text(self, Vector2(x + 48, y + 26), Loc.t(Game.PERKS[pk][0]), 16, Color.WHITE, "bold", 0, r.size.x - 60); y += 46
+		var q := Rect2(x, y, r.size.x, 40); var v := hot("wp" + pk, q, func(): _go("perk", pk)); var c := OverUi.tint(pk); Kit.box(self, q, Color("241a52").lerp(c.darkened(0.6), v), Color(c, 0.4 + 0.6 * v), 2, 10); draw_texture_rect(Icons.tex(OverUi.icon(pk)), Rect2(x + 10, y + 7, 26, 26), false); Kit.text(self, Vector2(x + 48, y + 26), Loc.t(Game.PERKS[pk][0]), 16, Color.WHITE, "bold", 0, r.size.x - 60); y += 46
 		if y + 40 > r.end.y: break
 
 # ------------------------------------------------------------------ consumables

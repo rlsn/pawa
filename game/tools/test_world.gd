@@ -70,6 +70,22 @@ func _cans(d: WorldData) -> void:
 			if absf(h - q.y) > 0.4: bad.append([s.n, "ground", snappedf(h - q.y, 0.1)])
 	check("room for a drink machine beside every shop %s" % [bad if bad else ""], bad.is_empty())
 
+func _crater(d: WorldData, classic: bool) -> void:
+	## The station of Burn Rate stands on the floor of the crater, with nothing in the way of whoever steps out of the train.
+	var a := Geo.arena("burnrate"); var c: Vector2 = a.p; var all := d.poi.filter(func(p): return p.t == "station" and p.n == Geo.BOSS_NAME.burnrate + " Outskirts"); var s := Vector2(all[0].p.x, all[0].p.z)
+	if classic: s = WorldGen.crater_stop(a)      # the file still has the old place, see World.setup
+	var bad := []; if all.size() != 1 or s.distance_to(c) > a.r + 0.1: bad.append("not in the crater")
+	for x in range(-3, 4): for z in range(-3, 6):
+		var h: float = d.heights[clampi(roundi((s.y + z + Geo.HALF) / 4.0), 0, Geo.N - 1) * Geo.N + clampi(roundi((s.x + x + Geo.HALF) / 4.0), 0, Geo.N - 1)]
+		if absf(h - a.h) > 1.5: bad.append("ground %.1f" % (h - a.h))
+	for p in d.poi: if p != all[0] and Vector2(p.p.x, p.p.z).distance_to(s) < 7.0: bad.append(p.t)
+	for q in d.props: for t in d.props[q]:
+		var l: PackedFloat32Array = d.props[q][t]
+		for i in range(0, l.size(), 6): if Vector2(l[i], l[i + 2]).distance_to(s) < 4.0: bad.append(t)
+	var b := d.boxes
+	for i in range(0, b.size(), 7): if Vector2(b[i], b[i + 2]).distance_to(s) < 4.0 + maxf(b[i + 3], b[i + 5]) * 0.5: bad.append("wall")
+	check("the station of Burn Rate is in the crater, on level ground and with room around it %s" % [bad if bad else ""], bad.is_empty())
+
 func _stands(d: WorldData) -> void:
 	## Every town has training dummies: on the ground, in nothing and nobody's way.
 	var bad := []; var l := Extras.stands(d); var b := d.boxes
@@ -152,6 +168,7 @@ func _map(d: WorldData, all: bool) -> void:
 	var names := {}; for p in d.poi: if p.t == "station": names[p.n] = names.get(p.n, 0) + 1
 	var low: float = d.poi.filter(func(p): return p.t in ["station", "beacon"]).map(func(p): return p.p.y).min(); check("no station and no boss stands in the water (the lowest at %.1f m)" % low, low > 0.6)
 	check("station names are unique (%d)" % names.size(), names.values().all(func(n): return n == 1))
+	_crater(d, all)
 	if not all: return
 	# the hidden places
 	var rd: RealmData = load("res://data/realms.res"); var R := Geo.RN
