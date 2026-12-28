@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.15.0
+
+**Your own loot, or a race for it**
+- New rooms start with Personal loot. Only you see your drops, they fly to you even with friends around, and buying or restocking at a shop changes only your shelves.
+- Want to race for the good stuff? Pick Free-for-all when you host. Everybody sees the same pile and shops from the same shelves. The world remembers your choice, and friends can see it in the room list and in play.
+- In either mode, hit a monster in its last ten seconds or be on your feet within 40 metres when it falls. Tougher monsters pay the party more, and your luck after a dry spell is yours alone.
+- Hit a boss to earn your share. Everyone who does gets a full roll, including their own chance at its signature. Open a chest and friends within 40 metres get a full roll too.
+- Found just what a friend needs? Drop it from your bag for them to pick up. In Personal loot, whoever gives away the most gets Generous Soul.
+
 ## 0.14.0
 
 **Straight into the waves**

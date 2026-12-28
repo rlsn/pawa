@@ -7,8 +7,25 @@ func check(n: String, ok: bool) -> void: print("  ", "ok   " if ok else "FAIL ",
 func power(row: Array, over := {}) -> Power: return Power.new(Mods.pot_base(6, 2).merged({"cap": maxi(row.size(), 10)}, true).merged(over, true), row)
 func dps(row: Array, over := {}, secs := 20.0, free := true) -> float: return Power._run(power(row, over)._sim(), secs, free).dmg
 
+func party_yield(L) -> void:
+	var rng := RandomNumberGenerator.new(); var def := {"gold": 8}; var solo := 0.0
+	for n in range(1, 5):
+		rng.seed = 48333
+		var s: float = L.share(n); var mods := 0; var coins := 0; var kills := 120000
+		for id in n:
+			var dry := 0.0
+			for k in kills:
+				var got: Dictionary = L.enemy(rng, def, 0.0, -1, ["spark"], dry, s)
+				dry = got.dry
+				for it in got.items: if it is String and it.begins_with("m:"): mods += 1
+				coins += L.whole(rng, got.gold * s)
+		var hp: float = kills * L.crowd(n)
+		if n == 1: solo = mods / hp
+		check("%d players: modules per damage %.3f of solo, coins %.3f" % [n, mods / hp / solo, coins / hp], absf(mods / hp / solo - 1.0) < 0.05 and absf(coins / hp - 1.0) < 0.01)
+
 func _init() -> void:
 	await process_frame
+	party_yield(load("res://core/loot.gd"))
 	var B = load("res://actors/boss.gd"); var K = load("res://tools/builds.gd"); Mods.get_mod("spark")
 	print("mana")
 	var held := {}

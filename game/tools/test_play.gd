@@ -634,7 +634,7 @@ func s_charges() -> void:
 	Game.drops.clear(); Game.remove_mod("nuke#2"); Game.throw_item("m:nuke#2"); await wait(0.2); check("S5 on the ground it is still the same one", Game.drops.items.size() == 1 and Game.drops.items[0].it == "m:nuke#2"); await wait(1.8); for q in Game.drops.items: q.p = P.global_position
 	check("S5 and in the bag of whoever picks it up", await _until(func(): return Game.inv.get("nuke#2", 0) == 1, 4.0)); check("S5 it is no new kind of module", Game.seen_mods.has("nuke") and not Game.seen_mods.has("nuke#2"))
 	# a boss fills everything up
-	said.clear(); var boss: Enemy = Enemies.I.spawn("boss:hoa", World.I.stand(Geo.arena("hoa")), 0.0); await wait(0.2); Enemies.I.kill(boss, Net.my_id); await wait(0.2)
+	said.clear(); var boss: Enemy = Enemies.I.spawn("boss:hoa", World.I.stand(Geo.arena("hoa")), 0.0); await wait(0.2); boss.take(1e9, 0, Vector3.ZERO, Net.my_id); await wait(0.2)
 	check("S6 a boss that falls brings all of them back", Game.powers[0].slots[0] == "heal" and Game.inv.get("nuke", 0) == 2 and not Game.inv.has("nuke#2")); await wait(1.8); check("S6 and you are told", Loc.t("Your modules have all their charges again") in said)
 	# the practice room
 	Game.powers[0].slots[0] = "heal#0"; get_parent().to_title(); await wait(0.3); Game.enter_practice(); get_parent().start("practice", ""); await wait(0.4); P = Game.player; Game.ui.close_all(); equip(0, ["heal"], fast); P.bot = {"fire0": true}; await wait(0.5); P.bot = {"x": 1}
@@ -883,8 +883,8 @@ func s_manners() -> void:
 	Game.run["lives"] = true; Game.gold = 1000; P._die(); check("#1 what you drop comes back by itself, and you are told", Game.gold == 700 and heard.call("They come back by themselves")); P.global_position = o + Vector3(300, 0, 0); P.dead_t = 99.0
 	for q in Game.drops.coins: q.t = 91.0
 	await ticks(3); check("#1 and it does (%d)" % Game.gold, Game.gold == 1000); P._get_up(1.0); go(o.x, o.z)
-	said.clear(); Enemies.I.spawn("boss:hermit", o + Vector3(0, 0, -30), 0.0); var b: Boss = Enemies.I.boss; Game.my_bosses = {"hermit": true}; Game.bosses_down = {"hermit": true}; Enemies.I.kill(b, Net.my_id); await wait(3.4); check("#7 no second perk, and why", Game.owed == 0 and heard.call("already have the perk")); await wait(6.4); check("#2 the camp near it is announced", heard.call("got tougher and richer"))
-	Game.my_bosses = {}; Game.bosses_down = {}; Game.hearts = 1.0; Game.gifts = 0; Game.recompute(); P.hp = 60.0; var dear := Pois.heart_price(); var fell := func(id: String): Enemies.I.kill(Enemies.I.spawn("boss:" + id, o + Vector3(0, 0, -30), 0.0), Net.my_id)
+	said.clear(); Enemies.I.spawn("boss:hermit", o + Vector3(0, 0, -30), 0.0); var b: Boss = Enemies.I.boss; Game.my_bosses = {"hermit": true}; Game.bosses_down = {"hermit": true}; b.take(1e9, 0, Vector3.ZERO, Net.my_id); await wait(3.4); check("#7 no second perk, and why", Game.owed == 0 and heard.call("already have the perk")); await wait(6.4); check("#2 the camp near it is announced", heard.call("got tougher and richer"))
+	Game.my_bosses = {}; Game.bosses_down = {}; Game.hearts = 1.0; Game.gifts = 0; Game.recompute(); P.hp = 60.0; var dear := Pois.heart_price(); var fell := func(id: String): Enemies.I.spawn("boss:" + id, o + Vector3(0, 0, -30), 0.0).take(1e9, 0, Vector3.ZERO, Net.my_id)
 	fell.call("hermit"); check("a boss gives 25 max HP, there and then (%d of %d)" % [P.hp, P.max_hp], P.max_hp == 150.0 and P.hp == 85.0 and Game.gifts == 1 and Game.owed == 1); check("which makes no heart in the shops dearer", Pois.heart_price() == dear)
 	fell.call("hermit"); check("but only once", P.max_hp == 150.0); fell.call("oldgrowth"); check("and the next one again", P.max_hp == 175.0); var kept_hp: Dictionary = JSON.parse_string(Game._pack()); Game._unpack(JSON.stringify(kept_hp)); check("a save keeps it", Game.hearts == 3.0 and Game.gifts == 2)
 	kept_hp.erase("gifts"); kept_hp.hearts = 1.0; Game._unpack(JSON.stringify(kept_hp)); check("a save from before gets it for the bosses that are down", Game.hearts == 3.0 and Game.gifts == 2); check("whoever comes late is made even, once", Game._even(5) == 3 and Game._even(5) == 0 and Game.hearts == 6.0)
@@ -917,6 +917,17 @@ func s_manners() -> void:
 	calm(); var paid := []; Net.on("edie", func(f: int, a: Array): paid.append(a[2]); Enemies.I._on_die(f, a)); var pays := true
 	for q in EnemyDB.E.keys().filter(func(k): return k != "dummy"): paid.clear(); Enemies.I.kill(still(q, o + Vector3(0, 0, -9)), Net.my_id); pays = pays and paid.size() == 1 and paid[0] >= 1
 	check("every kind of monster leaves coins", pays); Net.on("edie", Enemies.I._on_die); calm(); Game.drops.clear()
+	var far := still("thug", P.global_position + Vector3(41, 0, 0))
+	check("outside 40 m needs damage", Enemies.I.participants(far).is_empty())
+	far.take(1.0, 0, Vector3.ZERO, Net.my_id); far.last_hit[Net.my_id] = World.I.gt - 10.0
+	check("a hit ten seconds ago still counts", Enemies.I.participants(far) == [Net.my_id])
+	far.last_hit[Net.my_id] -= 0.1; check("an older hit does not", Enemies.I.participants(far).is_empty())
+	far._drain(1.0, Net.my_id, 8); check("poison counts too", Enemies.I.participants(far) == [Net.my_id]); calm()
+	var group := still("thug", P.global_position + Vector3(14, 0, 0)); group.rescale(3)
+	var prior := Game.dry; Game.dry = 0.0; Game.shared_loot = true; Enemies.I.rng.seed = 731
+	var step := Loot.worth(group.def); group.take(1e9, 0, Vector3.ZERO, Net.my_id)
+	check("the shared pile keeps three rolls even if two walked away", is_equal_approx(Game.dry, step * 3))
+	Game.shared_loot = false; Game.dry = prior
 	Game.found = {}; Game._on_found(2, [["12", 5, "a name that is far too long"]]); check("#16 friends' finds arrive, nonsense does not %s" % [Game.found], Game.found == {"12": 1})
 	Game.tut = {"dummy": true, "build": true}; Game.ui.hud.begin(); check("#18 the first steps can be seen again", Game.tut.is_empty() and Game.ui.hud.step == 0)
 	Game.ui.show_perks(["luck", "crit", "cardio"]); await wait(0.2); check("#15 alone the game waits while you choose", get_tree().paused); Game.ui._done(); await wait(0.2); check("#15 and goes on after it", not get_tree().paused); calm()

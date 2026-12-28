@@ -1,9 +1,8 @@
 class_name Drops
 extends Node3D
 ## Coins and items on the ground. Coins are your own: they are yours the moment they drop, and what flies to you is only for show.
-## Only those you lose when you go down have to be fetched. Items are shared: every client
-## throws them the same way, and the host decides who touched one first. Things vanish after a while, except
-## signature modules, because a world has only one of each.
+## Only those you lose when you go down have to be fetched. Private drops never enter the shared index,
+## the host's pickup arbitration or a world snapshot sent to a peer. Thrown gifts are always shared.
 
 var coins: Array = []          # {p, v, n, t}, n: what it still has to pay, 0 for those that are paid already
 var items: Array = []          # {p, v, it, node, t, id, wait, ask}, and left: you dropped it and have not stepped away yet
@@ -24,14 +23,16 @@ func clear() -> void:
 	for o in items: o.node.queue_free()
 	items.clear(); shared.clear(); coins.clear(); gone.clear(); mm.visible_instance_count = 0
 
-func add(pos: Vector3, gold: int, its: Array, base := -1, thrown := false) -> void:
+func add(pos: Vector3, gold: int, its: Array, base := -1, thrown := false, mine := false) -> void:
 	if gold > 0: Game.gold += gold; _toss(pos, gold, true); Game.changed.emit()
 	for i in its.size():
 		var id := base + i; if shared.has(id) or gone.has(id): continue
 		var a := fmod(float(hash(id) % 6283) / 1000.0 + i * TAU / its.size(), TAU)      # from the id, so it lands in the same place for everyone
 		var it = its[i]
 		var d := {"p": pos, "v": Vector3(cos(a) * 3.6, 8.5, sin(a) * 3.6), "it": it, "t": 0.0, "id": id, "wait": 1.6 if thrown else 0.7, "ask": 0.0, "node": _visual(it)}
-		items.append(d); shared[id] = d
+		items.append(d)
+		if mine: d.mine = true
+		else: shared[id] = d
 
 func spill(pos: Vector3, gold: int) -> void: _toss(pos, gold, false)      # you went down: these are not yours again before you fetch them, or before their time is up
 
@@ -54,15 +55,15 @@ func gather(at: Vector3) -> void:
 	for o in items:
 		var a := float(hash(o.id) % 6283) / 1000.0; o.p = at + Vector3(cos(a), 0.0, sin(a)) * (2.6 + float(hash(o.id) % 97) / 60.0); o.p.y = World.I.height(o.p.x, o.p.z, at.y) + 0.6; o.v = Vector3(0, -1, 0); o.t = minf(o.t, 60.0); o.node.position = o.p
 
-func shared_list() -> Array: return items.map(func(o): return [o.p, o.it, o.id])
+func shared_list() -> Array: return shared.values().filter(func(o): return not o.has("own")).map(func(o): return [o.p, o.it, o.id])
 
-func keep() -> void: for o in items: o["own"] = true      # we were cut off: what fell since then is unknown to the host, so nobody else can want it
+func keep() -> void: for o in shared.values(): o["own"] = true      # we were cut off: what fell since then is unknown to the host, so nobody else can want it
 
 func agree(loot: Array, taken_by: Dictionary) -> void:
 	## The host's list of what lies around. What fell while we were cut off stays ours alone.
 	gone = taken_by; var ids := {}
 	for l in loot: ids[l[2]] = true
-	for o in items.duplicate():
+	for o in shared.values():
 		if ids.has(o.id): o.erase("own")
 		elif gone.has(o.id) or not o.has("own"): _lose(o)
 	for l in loot: if not shared.has(l[2]): add(l[0], 0, [l[1]], l[2])
@@ -122,7 +123,7 @@ func _physics_process(dt: float) -> void:
 		var o: Dictionary = items[i]
 		o.t += dt; _fall(o, dt, 0.05)
 		var gap: float = o.p.distance_to(pl.global_position); var room := Game.can_hold(o.it)
-		if alone and room and o.wait < 1.0 and o.t > 0.9 and gap < 7.0 and not pl.down: o.p = o.p.lerp(pl.global_position + Vector3.UP * 0.3, 1.0 - exp(-dt * (9.0 - gap))); o.v = Vector3.ZERO
+		if (alone or o.has("mine")) and room and o.wait < 1.0 and o.t > 0.9 and gap < 7.0 and not pl.down: o.p = o.p.lerp(pl.global_position + Vector3.UP * 0.3, 1.0 - exp(-dt * (9.0 - gap))); o.v = Vector3.ZERO
 		o.node.position = o.p + Vector3.UP * (sin(Fx.I.now * 2.5 + i) * 0.1)
 		o.ask -= dt; if o.t > o.wait and gap > 2.3: o.erase("left")
 		if not room:      # it says so once each time you walk up to it
@@ -130,7 +131,8 @@ func _physics_process(dt: float) -> void:
 			elif o.t > o.wait and gap < 2.3 and not pl.down and not o.has("told"): o["told"] = true; Game.bag_full()
 		elif o.t > o.wait and o.ask <= 0.0 and o.p.distance_to(pl.global_position) < 2.3 and not pl.down and not o.has("left"):
 			o.ask = 1.5
-			if o.has("own"): taken(o.id, Net.my_id)
+			if o.has("mine"): _collect(o, Net.my_id)
+			elif o.has("own"): taken(o.id, Net.my_id)
 			else: Net.to_host("take", [o.id])
 			if not shared.has(o.id): continue      # ours already; ask again later if the host went quiet
 		o.node.visible = o.t < 210.0 or rank(o.it) >= 5 or fmod(o.t, 0.8 if o.t < 230.0 else 0.3) < (0.6 if o.t < 230.0 else 0.2)      # about to go
@@ -139,10 +141,15 @@ func _physics_process(dt: float) -> void:
 
 func taken(id: int, by: int) -> void:
 	gone[id] = by
-	if not shared.has(id): return
-	var o: Dictionary = shared[id]; shared.erase(id); items.erase(o); if o.it is String and rank(o.it) == 5: Game.sigs[o.it.substr(2)] = true
-	Fx.shell(o.p + Vector3.UP * 0.7, 1.3, rarity(o.it), 0.25); o.node.queue_free()
-	if by == Net.my_id: Awards.note("grab"); Game.give(o.it)
+	if shared.has(id): _collect(shared[id], by)
+
+func _collect(o: Dictionary, by: int) -> void:
+	_lose(o); Fx.shell(o.p + Vector3.UP * 0.7, 1.3, rarity(o.it), 0.25)
+	if by != Net.my_id:
+		if o.has("gift") and not Game.shared_loot: Awards.note("give")
+		return
+	if Game.shared_loot: Awards.note("grab")
+	Game.give(o.it)
 
 func _fall(o: Dictionary, dt: float, h: float) -> void:
 	if o.v == Vector3.ZERO: return
