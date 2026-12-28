@@ -106,6 +106,7 @@ func wait_for(on: bool) -> void:
 
 func show_title() -> void:
 	loading.visible = false; museum.close(); board.close(); over.visible = false; close_all(false); Game.ui_open = true; want_lock = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.status = ""; menu.open("title"); Board.I.retry()
+	if not OS.has_feature("web"): Sfx.start_music()      # a browser only lets us once somebody has clicked, see _input
 	if OS.has_feature("web"):
 		var c = JavaScriptBridge.eval("new URLSearchParams(location.search).get('room')||''", true)
 		if c: menu.code_in.text = str(c).to_upper().left(6); menu._side("join"); menu.lobby.link = [menu.code_in.text, str(JavaScriptBridge.eval("new URLSearchParams(location.hash.slice(1)).get('p')||''", true))]; say(Loc.f("You're invited to room {0}. Press Join.", [menu.code_in.text]))
@@ -233,6 +234,7 @@ func open_map(travel: bool) -> void: close_all(false); map.open(travel); Game.ui
 
 func writing() -> bool: return Game.typing or get_viewport().gui_get_focus_owner() is LineEdit      # keys are letters
 func _input(e: InputEvent) -> void:
+	if not Sfx.started and _open and e.is_pressed() and (e is InputEventMouseButton or e is InputEventKey or e is InputEventScreenTouch): Sfx.start_music()
 	if e is InputEventMouse and held(): _to_panel(e); get_viewport().set_input_as_handled(); return
 	if not Game.playing or over.visible: return
 	if Game.typing:

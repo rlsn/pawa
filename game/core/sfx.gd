@@ -1,6 +1,7 @@
 extends Node
 ## Pooled playback, positional falloff by hand, layered adaptive music and the sound of each place.
-const DANGER := ["wind", "ring", "roar", "horn"]      # what warns you: own voices, own bus, everything else steps back
+const DANGER := ["wind", "ring", "roar", "signal"]      # what warns you, and the call_ and roar_ of every boss: own voices, own bus, everything else steps back
+const STEP_BACK := 900                                 # milliseconds that takes at most. What comes after is the echo of a roar, and the music may have that
 const ROOM := 0.7                                     # how much power each side may add up to before new sounds are turned down
 const PART := 18.0                                    # seconds, about eight bars
 const CALM := [1.0, 0.7, 1.0, 0.5, 0.85, 1.0, 0.0]    # the theme comes and goes, and once in a while it rests
@@ -15,10 +16,15 @@ class Voice:
 var lib := {}
 var flat: Array[Voice] = []; var space: Array[Voice] = []; var alarm: Array[Voice] = []
 var last := {}
-var mus: Array[AudioStreamPlayer] = []      # two decks of [tune, fight layer], then the boss
+var takes := {}; var took := {}      # a sound you hear all the time was recorded more than once: name -> [streams], and which one was last
+var mus: Array[AudioStreamPlayer] = []      # two decks of [tune, fight layer], then the tune for a boss whose own has not arrived yet
+var foe: Array[AudioStreamPlayer] = []; var foe_id := ""; var foe_gain := 0.0; var rage := 0.0      # every boss wrote a piece of its own: what always plays, and what comes on top when it is angry
+var near_t := 0.0; var asked := {}
+const LEAD := 6 * 4 * 60.0 / 174.0      # seconds before the first bar of LADY CLAUDE's piece, see tools/themes.js. That bar comes when her entrance ends
 var hers: Array[AudioStreamPlayer] = []; var her := [0.0, 0.0, 0.0]; var her_on := false      # LADY CLAUDE has a piece of her own, in three layers: one more with every movement
-var deck := 0; var tune := [-1, -1]; var gain := [0.0, 0.0]; var boss_gain := 0.0; var stay := 0.0
-const TUNES := ["plains", "forest", "snow", "desert", "toxic", "island", "city", "grave", "zen", "lava", "void", "cloud", "cave", "deep"]      # by biome
+var deck := 0; var tune: Array[int] = [-1, -1]; var gain := [0.0, 0.0]; var boss_gain := 0.0; var plain := 0.0; var stay := 0.0
+const TUNES := ["plains", "forest", "snow", "desert", "toxic", "island", "city", "grave", "zen", "lava", "void", "cloud", "cave", "deep", "title"]      # by biome, and the last one is for whoever has not started yet
+const TITLE := 14
 var airs := {}; var duck := 0.0
 var heat := 0.0; var clock := 0.0; var swell := 1.0
 var started := false
@@ -29,16 +35,28 @@ func _ready() -> void:
 		if AudioServer.get_bus_index(b) < 0: AudioServer.add_bus(); AudioServer.set_bus_name(AudioServer.bus_count - 1, b)
 	if not OS.has_feature("web"):            # browsers play samples directly, without bus effects
 		var lim := AudioEffectHardLimiter.new(); lim.ceiling_db = -0.5; AudioServer.add_bus_effect(0, lim)
-	for f in ["bell", "thunder", "swing", "thwack", "thud", "crunch", "smack", "smash", "slice", "burst", "clang", "shoot", "heavy", "fire", "ice", "zap", "laser", "magic", "boom", "boom_big", "bounce", "splash", "break", "hit", "crit", "kill", "die", "hurt", "down", "jump", "land", "step", "dash", "blink", "pad", "coin", "pickup", "pickup_rare", "buy", "deny", "drink", "chest", "gacha", "fizzle", "ecast", "wind", "ring", "roar", "horn", "victory", "ui", "slot", "train", "doors", "chime", "graze", "lady_shot", "lady_spell", "lady_wipe", "lady_bell", "lady_bloom", "lady_rise", "lady_page", "lady_think", "lady_voice"]:
-		lib[f] = load("res://audio/%s.wav" % f)
+	for f in ["bell", "thunder", "swing", "thwack", "thud", "crunch", "smack", "smash", "slice", "burst", "clang", "shoot", "heavy", "fire", "ice", "zap", "laser", "magic", "boom", "boom_big", "bounce", "splash", "break", "hit", "crit", "kill", "die", "hurt", "down", "jump", "land", "step", "dash", "blink", "pad", "coin", "pickup", "pickup_rare", "buy", "deny", "drink", "chest", "gacha", "fizzle", "ecast", "wind", "ring", "roar", "signal", "ping", "pass", "victory", "ui", "slot", "train", "doors", "chime", "graze", "lady_shot", "lady_spell", "lady_wipe", "lady_bell", "lady_bloom", "lady_rise", "lady_page", "lady_think", "lady_voice"] + voices():
+		lib[f] = load("res://audio/%s.wav" % f); var k := 2
+		while ResourceLoader.exists("res://audio/%s_%d.wav" % [f, k]): takes.get_or_add(f, [lib[f]]).append(load("res://audio/%s_%d.wav" % [f, k])); k += 1
 	for i in 14: var p := AudioStreamPlayer.new(); p.bus = "Sfx"; flat.append(_voice(p))
 	for i in 20: space.append(_voice(_placed("Sfx")))
 	for i in 8: alarm.append(_voice(_placed("Alert")))
 	for i in 5: var p := AudioStreamPlayer.new(); p.volume_db = -80.0; p.bus = "Music"; add_child(p); mus.append(p)
 	_stream(mus[4], "mus_boss")
 	for i in 3: var p := AudioStreamPlayer.new(); p.volume_db = -80.0; p.bus = "Music"; add_child(p); hers.append(p)
+	for i in 2: var p := AudioStreamPlayer.new(); p.volume_db = -80.0; p.bus = "Music"; add_child(p); foe.append(p)
 	for m in AIRS: airs[m] = [_loop("amb_" + m, "Air"), 0.0]
 	apply_volume()
+
+static func voices() -> Array:      # what each boss sounds like: a call before something you should look at, and a roar
+	var l := []; for b in Geo.BOSS_NAME: if b != Geo.DAIS.boss: l.append("call_" + b); l.append("roar_" + b)
+	return l
+
+static func warns(n: String) -> bool: return n in DANGER or n.begins_with("call_") or n.begins_with("roar_")
+
+func _take(n: String) -> AudioStream:
+	if not takes.has(n): return lib[n]
+	var l: Array = takes[n]; var i: int = (took.get(n, 0) + randi_range(1, l.size() - 1)) % l.size(); took[n] = i; return l[i]      # never the same twice in a row
 
 func _voice(n: Node) -> Voice: add_child(n); var v := Voice.new(); v.node = n; return v
 
@@ -60,7 +78,7 @@ func apply_volume() -> void: AudioServer.set_bus_volume_db(0, linear_to_db(maxf(
 func start_music() -> void:
 	if started: return
 	started = true
-	_spin(0, 0); mus[4].play(); _fetch()
+	_spin(0, TITLE); mus[4].play(); _fetch()
 
 func play(n: String, db := 0.0, pitch := 1.0) -> void:
 	if lib.has(n) and _fresh(n, db): _start(flat, n, db, pitch, Vector3.INF)
@@ -70,9 +88,10 @@ func at(n: String, pos: Vector3, db := 0.0, pitch := 1.0) -> void:
 	var d := World.I.cam_pos.distance_to(pos)
 	if d > 140.0: return
 	db -= d * 0.16 + (6.0 if d > 40.0 else 0.0)
-	if not _fresh(n if not n in DANGER else "%s %s" % [n, (pos / 8.0).round()], db): return      # a warning from over there is not this one
-	pitch *= randf_range(0.95, 1.05) * (Daily.pitch() if not n in DANGER else 1.0)
-	if n in DANGER and _start(alarm, n, db, pitch, pos): return
+	var warn := warns(n)
+	if not _fresh(n if not warn else "%s %s" % [n, (pos / 8.0).round()], db): return      # a warning from over there is not this one
+	if not n.begins_with("call_"): pitch *= randf_range(0.95, 1.05) * (Daily.pitch() if not warn else 1.0)      # a call is in the key of the music
+	if warn and _start(alarm, n, db, pitch, pos): return
 	_start(space, n, db, pitch, pos)
 
 func _fresh(n: String, db: float) -> bool:
@@ -87,7 +106,7 @@ func _start(from: Array[Voice], n: String, db: float, pitch: float, pos: Vector3
 	var pick: Voice; var least := INF
 	for v in from:
 		var w := v.power(now); sum += w
-		if w < least: least = w; pick = v
+		if w < least or w == least and v.t0 < pick.t0: least = w; pick = v      # of the silent ones the one that has been silent longest: what is still ringing out may finish
 	if from == alarm and least > amp * amp: return false        # every warning still sounding matters more than this one
 	if from != alarm:
 		sum = 0.0
@@ -96,62 +115,114 @@ func _start(from: Array[Voice], n: String, db: float, pitch: float, pos: Vector3
 	# full already: come in quieter, but never vanish
 	amp = minf(amp, sqrt(maxf(ROOM - sum + least, minf(amp * amp, ROOM) * 0.25)))
 	pick.amp = amp; pick.t0 = now; pick.name = n; pick.len = maxi(int(lib[n].get_length() / pitch * 1000.0), 1)
-	var p: Node = pick.node; p.stream = lib[n]; p.pitch_scale = pitch; p.volume_db = linear_to_db(maxf(amp, 0.0001))
+	var p: Node = pick.node; p.stream = _take(n); p.pitch_scale = pitch; p.volume_db = linear_to_db(maxf(amp, 0.0001))
 	if pos.is_finite(): p.global_position = pos; p.volume_db += 3.0      # straight ahead the engine plays 3 dB under
 	p.play()
 	return true
 
 func _stream(p: AudioStreamPlayer, n: String) -> bool:
-	var f := "res://audio/%s.wav" % n; if not ResourceLoader.exists(f): return false
-	var s: AudioStreamWAV = load(f); s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_begin = 0; s.loop_end = roundi(s.get_length() * s.mix_rate); p.stream = s; return true
+	var f := _where(n); if f == "": return false
+	var s: AudioStreamWAV = load(f); p.stream = s
+	if s.loop_mode == AudioStreamWAV.LOOP_DISABLED: s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_begin = 0; s.loop_end = roundi(s.get_length() * s.mix_rate)      # a piece with an introduction says itself where it goes back to
+	return true
+
+func _together(l: Array, from := 0.0) -> void:
+	## Layers of one piece, all on the same sample. A browser is given every piece before the first one starts, because that takes a while and its clock does
+	## not wait; elsewhere the mixer must not come by between two of them.
+	if OS.has_feature("web"): for p in l: if not AudioServer.is_stream_registered_as_sample(p.stream): AudioServer.register_stream_as_sample(p.stream)
+	AudioServer.lock(); for p in l: p.play(from)
+	AudioServer.unlock()
+
+func _where(n: String) -> String:
+	for f in ["res://audio/%s.wav" % n, "/tmp/%s.sample" % n]: if ResourceLoader.exists(f): return f
+	return ""
+
+# ---- the pieces of the bosses. On the web each is fetched when you come near the one who wrote it: a few megabytes that most visitors never need
+static func files(b: String) -> Array: return ["mus_lady", "mus_lady2", "mus_lady3"] if b == Geo.DAIS.boss else ["mus_boss_" + b, "fight_boss_" + b]
+func have(b: String) -> bool:
+	if files(b).all(func(n): return _where(n) != ""): return true
+	if OS.has_feature("web"): for n in files(b): if _where(n) == "": _ask_for(n)
+	return false
+
+func _ask_for(n: String) -> void:
+	if asked.get(n, 0) >= 3 or asked.has(n + "?"): return      # three tries, one at a time
+	asked[n] = asked.get(n, 0) + 1; asked[n + "?"] = true; var h := HTTPRequest.new(); h.process_mode = Node.PROCESS_MODE_ALWAYS; h.accept_gzip = false; add_child(h)
+	h.request_completed.connect(func(res, code, _hd, body):
+		h.queue_free(); asked.erase(n + "?"); var ok: bool = res == HTTPRequest.RESULT_SUCCESS and code == 200 and body.size() > 1000 and body.slice(0, 4).get_string_from_ascii() in ["RSRC", "RSCC"]
+		if ok: var f := FileAccess.open("/tmp/%s.sample" % n, FileAccess.WRITE); if f: f.store_buffer(body); f.close()
+		print("Music: %s %s" % [n, "is here" if ok and _where(n) != "" else "did not come"]))
+	h.request(_url(n + ".sample"))
+
+func _url(f: String) -> String: return str(JavaScriptBridge.eval("new URL('%s?v=%s',location.href).href" % [f, ProjectSettings.get_setting("application/config/version", "dev")], true))
+
+func _ahead(dt: float) -> void:
+	near_t -= dt; if near_t > 0.0 or not OS.has_feature("web") or not Game.playing or World.I == null: return
+	near_t = 2.0; var c := World.I.cam_pos; var here := Geo.where(c)
+	for a in Geo.ARENAS + Geo.HIDDEN + [Geo.DAIS]: if Geo.where(Vector3(a.p.x, c.y, a.p.y)) == here and Vector2(c.x, c.z).distance_to(a.p) < 260.0: have(a.boss); return
+
+func _foe(b: Boss, v: float, dt: float) -> bool:
+	## True while a boss has its own piece on.
+	var id: String = b.type if b else ""
+	if id != "" and foe_gain <= 0.0 and id != foe_id and have(id):
+		foe_id = id; rage = 0.0; var ok := true; for i in 2: ok = _stream(foe[i], files(id)[i]) and ok
+		var s: AudioStreamWAV = foe[0].stream; var from := 0.0 if b.bt < 2.0 else float(s.loop_begin) / s.mix_rate if s else 0.0      # whoever joins later has missed the introduction
+		if ok: _together(foe, from)
+	var on := id != "" and id == foe_id; foe_gain = move_toward(foe_gain, 1.0 if on else 0.0, dt * (4.0 if on else 0.7)); rage = move_toward(rage, 1.0 if on and b.phase > 1 else 0.0, dt * 0.8)
+	if foe_id != "" and not on and foe_gain <= 0.0: foe_id = ""; for p in foe: p.stop()
+	foe[0].volume_db = linear_to_db(maxf(foe_gain * v * (1.0 - 0.15 * rage), 0.0001)); foe[1].volume_db = linear_to_db(maxf(foe_gain * rage * v * 0.9, 0.0001))
+	return foe_id != ""
 
 func _spin(d: int, b: int) -> bool:
 	## Put a biome's record on deck d, tune and fight layer starting together.
+	if b == TITLE: tune[d] = b; mus[d * 2 + 1].stop(); _stream(mus[d * 2], "mus_title"); mus[d * 2].play(); return true      # nobody shoots there
 	if not _stream(mus[d * 2], "mus_" + TUNES[b]) or not _stream(mus[d * 2 + 1], "fight_" + TUNES[b]): return false
-	tune[d] = b; mus[d * 2].play(); mus[d * 2 + 1].play(); return true
+	tune[d] = b; _together([mus[d * 2], mus[d * 2 + 1]]); return true
 
 func _fetch() -> void:
-	## On the web only the first tune comes with the game. The rest follows in the background, so nobody waits for it.
+	## On the web only the tune of the title comes with the game. The rest follows in the background, so nobody waits for it.
 	if not OS.has_feature("web") or ResourceLoader.exists("res://audio/mus_city.wav"): return
 	var h := HTTPRequest.new(); h.process_mode = Node.PROCESS_MODE_ALWAYS; h.accept_gzip = false; add_child(h)      # the browser has already unpacked it
 	h.request_completed.connect(func(res, code, _hd, body):
 		h.queue_free()
-		if res != HTTPRequest.RESULT_SUCCESS or code != 200: print("Music: no answer, staying with the first tune"); return
+		if res != HTTPRequest.RESULT_SUCCESS or code != 200: print("Music: no answer, staying with the title tune"); return
 		var f := FileAccess.open("/tmp/music.pck", FileAccess.WRITE)      # memory, not the player's saved files
 		if f: f.store_buffer(body); f.close()
 		print("Music: ", "all tunes are here" if f and ProjectSettings.load_resource_pack("/tmp/music.pck", false) and ResourceLoader.exists("res://audio/mus_city.wav") else "could not open the pack"))
-	h.request(str(JavaScriptBridge.eval("new URL('music.pck?v=%s',location.href).href" % ProjectSettings.get_setting("application/config/version", "dev"), true)))
+	h.request(_url("music.pck"))
 
 func _process(dt: float) -> void:
 	var now := Time.get_ticks_msec(); var loud := false
-	for v in alarm: if v.amp > 0.25 and v.power(now) > 0.004: loud = true
+	for v in alarm: if v.amp > 0.25 and v.power(now) > 0.004 and now - v.t0 < STEP_BACK: loud = true
 	duck = move_toward(duck, 1.0 if loud else 0.0, dt * (12.0 if loud else 2.5))
 	_bus("Sfx", -4.0 * duck); _bus("Music", -3.0 * duck); _bus("Air", -6.0 * duck)
 	if not started: return
-	var b := 0; var fight := 0.0; var boss := false
+	var b := TITLE; var fight := 0.0; var boss := false
 	if Game.playing and World.I:
 		b = World.I.biome(World.I.cam_pos.x, World.I.cam_pos.z, World.I.cam_pos.y); boss = Game.boss != null; var hot := false
 		for e in Enemies.I.units:
-			if is_instance_valid(e.target) and e.global_position.distance_to(World.I.cam_pos) < 45.0: hot = true; break
+			if not e.is_dummy() and is_instance_valid(e.target) and e.global_position.distance_to(World.I.cam_pos) < 45.0: hot = true; break
 		heat = move_toward(heat, 1.0 if hot else 0.0, dt * (0.7 if hot else 0.12)); fight = heat
 	# change records once somebody has really settled in the next place, not on every step over the border
 	stay = stay + dt if b != tune[deck] else 0.0
 	if stay > 1.6 and gain[1 - deck] <= 0.0: stay = 0.0; if _spin(1 - deck, b): deck = 1 - deck
 	boss_gain = move_toward(boss_gain, 1.0 if boss else 0.0, dt * 0.8)
-	clock += dt; var rest: float = lerpf(maxf(CALM[int(clock / PART) % CALM.size()], 0.0 if Game.playing else 0.4), 1.0, fight)
+	clock += dt; var rest: float = lerpf(CALM[int(clock / PART) % CALM.size()] if Game.playing else 1.0, 1.0, fight)
 	swell = move_toward(swell, rest, dt * (0.8 if fight > 0.1 else 0.15))
 	var v: float = Game.settings.music * 0.55
 	for d in 2:
 		var want := (1.0 if d == deck else 0.0) * (0.0 if boss else 1.0)
 		if d == deck and gain[1 - d] > 0.35: want = 0.0      # let the last one leave first: they are in different keys
-		gain[d] = move_toward(gain[d], want, dt * 0.55)
+		gain[d] = move_toward(gain[d], want, dt * (1.4 if boss else 0.55))
 		if gain[d] <= 0.0 and d != deck and mus[d * 2].playing: mus[d * 2].stop(); mus[d * 2 + 1].stop()
 		mus[d * 2].volume_db = linear_to_db(maxf(gain[d] * (0.95 - fight * 0.3) * swell * v, 0.0001)); mus[d * 2 + 1].volume_db = linear_to_db(maxf(gain[d] * fight * 0.8 * v, 0.0001))
-	var lady: Lady = Game.boss if Game.playing and is_instance_valid(Game.boss) and Game.boss is Lady else null; _hers(lady, v, dt); mus[4].volume_db = linear_to_db(maxf(boss_gain * v * (0.0 if her_on else 1.0), 0.0001))
+	var lady: Lady = Game.boss if Game.playing and is_instance_valid(Game.boss) and Game.boss is Lady else null; _hers(lady, v, dt); _ahead(dt)
+	var own := _foe(Game.boss if Game.playing and lady == null and is_instance_valid(Game.boss) and Game.boss is Boss else null, v, dt); plain = move_toward(plain, 0.0 if own or her_on else 1.0, dt * 1.5); mus[4].volume_db = linear_to_db(maxf(boss_gain * v * plain, 0.0001))
 	_airs(dt)
 
 func _hers(l: Lady, v: float, dt: float) -> void:
-	if l and not her_on and ResourceLoader.exists("res://audio/mus_lady.wav"): her_on = true; her = [0.0, 0.0, 0.0]; for i in 3: _stream(hers[i], ["mus_lady", "mus_lady2", "mus_lady3"][i]); hers[i].play()
+	if l and not her_on and l.intro <= LEAD and have(l.type):
+		her_on = true; her = [0.0, 0.0, 0.0]; for i in 3: _stream(hers[i], files(l.type)[i])
+		_together(hers, LEAD - l.intro)
 	if not her_on: return
 	var still: bool = l == null or l.bow_t >= 0.0; var hush: float = 0.25 if l and l.rest_t > 1.2 else 1.0
 	for i in 3:

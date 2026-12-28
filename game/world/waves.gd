@@ -236,7 +236,7 @@ func _arrive(from: int) -> void:
 	Game.recompute(); Game.changed.emit()
 	var news: bool = from > 0 and Floors.first(from) < Floors.first(Floors.wave)      # five new waves, with rules of their own
 	if news and Floors.pays("core") and Floors.wave > paid: Game.gifted()
-	Game.ui.hud.wave_in(s, news); Sfx.play("horn", -4.0)
+	Game.ui.hud.wave_in(s, news); Sfx.play("signal", -2.0)
 	if Net.is_host: Net.tell(Game.bosses_down.keys())
 	if from == 0 and not p.down: p.hp = p.max_hp      # until now nobody knew which rules are on
 	if Net.is_host: Board.I.ask()

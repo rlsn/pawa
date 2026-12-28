@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://2pd1oabecli7"
-path="res://.godot/imported/horn.wav-def4ad9b5f6ce8131f0bb9dfbd016b61.sample"
+uid="uid://chh1m84vgyupr"
+path="res://.godot/imported/roar_hoa.wav-6d057ebbd002229a69182b4c24993a65.sample"
 
 [deps]
 
-source_file="res://audio/horn.wav"
-dest_files=["res://.godot/imported/horn.wav-def4ad9b5f6ce8131f0bb9dfbd016b61.sample"]
+source_file="res://audio/roar_hoa.wav"
+dest_files=["res://.godot/imported/roar_hoa.wav-6d057ebbd002229a69182b4c24993a65.sample"]
 
 [params]
 

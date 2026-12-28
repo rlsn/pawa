@@ -43,13 +43,13 @@ jobs:
         run: |
           v=$(sh tools/next_version.sh); [ -n "$v" ]; echo "number=$v" >> "$GITHUB_OUTPUT"; echo "Release: $v"
           sed -i "s/^config\/version=.*/config\/version=\"$v\"/" game/project.godot
-      - uses: actions/cache@v4      # composing the music takes half a minute and gives the same files every time
+      - uses: actions/cache@v4      # composing the music takes a minute and gives the same files every time
         id: music
         with:
           path: |
             game/audio/mus_*.wav
             game/audio/fight_*.wav
-          key: music-${{ hashFiles('game/tools/make_music.js', 'game/tools/synth.js') }}
+          key: music-${{ hashFiles('game/tools/make_music.js', 'game/tools/synth.js', 'game/tools/themes.js', 'game/tools/band.js', 'game/tools/dsp.js', 'game/tools/combat.js', 'game/tools/plains.js', 'game/tools/score.js', 'game/tools/scores/*.js') }}
       - name: Import
         run: |
           [ "${{ steps.music.outputs.cache-hit }}" = true ] || node game/tools/make_music.js
@@ -90,13 +90,13 @@ jobs:
           key: godot-${{ hashFiles('tools/ci_godot.sh') }}
       - name: Get Godot
         run: sh tools/ci_godot.sh "$PWD/.ci"
-      - uses: actions/cache@v4      # composing the music takes half a minute and gives the same files every time
+      - uses: actions/cache@v4      # composing the music takes a minute and gives the same files every time
         id: music
         with:
           path: |
             game/audio/mus_*.wav
             game/audio/fight_*.wav
-          key: music-${{ hashFiles('game/tools/make_music.js', 'game/tools/synth.js') }}
+          key: music-${{ hashFiles('game/tools/make_music.js', 'game/tools/synth.js', 'game/tools/themes.js', 'game/tools/band.js', 'game/tools/dsp.js', 'game/tools/combat.js', 'game/tools/plains.js', 'game/tools/score.js', 'game/tools/scores/*.js') }}
       - name: Import
         run: |
           [ "${{ steps.music.outputs.cache-hit }}" = true ] || node game/tools/make_music.js

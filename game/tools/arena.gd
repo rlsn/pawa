@@ -142,7 +142,7 @@ func _check(who: PackedStringArray) -> void:
 				loud = maxf(loud, AudioServer.get_bus_peak_volume_left_db(bus, 0)); await get_tree().process_frame
 			Engine.time_scale = 1.0; Engine.physics_ticks_per_second = 60
 			_say("%s: the gun gets it to its second phase (%.0f s)" % [n, x.bt - t0 if is_instance_valid(x) else -1.0], is_instance_valid(x) and x.phase > 1)
-			_say("%s: with its music (%.0f dB)" % [n, loud], loud > -40.0 and (Sfx.her_on if b == Geo.DAIS.boss else Sfx.boss_gain > 0.9))
+			_say("%s: with its music (%.0f dB)" % [n, loud], loud > -40.0 and (Sfx.her_on if b == Geo.DAIS.boss else Sfx.foe_id == b and Sfx.foe_gain > 0.9 and Sfx.foe[0].playing and Sfx.foe[1].playing))
 	id = who[0]; level = levels(id)[0]; await fight(); Game.player.bot = {"x": 1}; await _wait(0.5); Game.player.global_position += Vector3(0, 0, 60); Game.player.hurt_by = ""; Game.player._die(); await _wait(0.3); _say("down", Game.player.down); await _wait(6.0)
 	_say("and back in front of it, with all of your HP", not Game.player.down and Game.player.global_position.distance_to(World.I.stand(Geo.arena(id))) < 45.0 and Game.player.hp == HP)
 	get_tree().paused = true; Sfx.set_process(false); Sfx.lib.clear(); for p in Sfx.get_children(): if p.has_method("stop"): p.stop()

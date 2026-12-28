@@ -473,7 +473,7 @@ func _on_arcon(_from: int, a: Array) -> void:
 	## The machine wakes up. Everybody around has to notice that, also whoever did not press the button.
 	if not nodes.has(a[0]): return
 	var d: Dictionary = nodes[a[0]].d; var c: Color = GLOW[a[1]]; var top: Vector3 = d.p + Vector3.UP * 2.4; _light(a[0], a[1], ALARM)
-	Fx.shell(top, 9.0, c, 0.6); Fx.shell(d.p + Vector3.UP * 0.3, 18.0, c, 1.0, true); Fx.sparks(top, c, 40, 16.0, 0.9, 0.2, Vector3.UP); Fx.light(top, c, 9.0, 26.0, 1.2); Sfx.at("horn", top, 0.0, 1.25); Sfx.at("chest", top, -2.0, 0.8)
+	Fx.shell(top, 9.0, c, 0.6); Fx.shell(d.p + Vector3.UP * 0.3, 18.0, c, 1.0, true); Fx.sparks(top, c, 40, 16.0, 0.9, 0.2, Vector3.UP); Fx.light(top, c, 9.0, 26.0, 1.2); Sfx.at("signal", top, 1.0, 1.12); Sfx.at("chest", top, -2.0, 0.8)
 	for q in a[2]: Combat.I._tele_visual(Combat.I._floor(q) + Vector3.UP * 0.1, 1.7, ALARM, c)
 	var pl := Game.player; if pl == null or pl.global_position.distance_to(d.p) > 120.0: return
 	var near_it := 1.0 - clampf(pl.global_position.distance_to(d.p) / 60.0, 0.0, 1.0); Fx.I.add_shake(0.5 * near_it); Sfx.play("roar", -9.0, 1.3)

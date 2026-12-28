@@ -410,7 +410,7 @@ func _swing(dt: float) -> void:
 		for i in chain.size():
 			var r := (5.0 + i * 3.75) * out; var m: MeshInstance3D = chain[i]; m.global_position = hub + d * r - side * 0.0016 * r * r + Vector3(0, -0.9 + 0.35 * absf(sin(t * 9.0 + i * 1.3)) + (6.0 - 6.0 * out), 0); m.rotation = Vector3(0, a + 0.004 * r, 0.10 * sin(t * 11.0 + i))
 			if randf() < 0.35: Fx.p(m.global_position, side * -6.0 + Vector3(0, 3, 0), [Color("ffb060"), Color("ffe0a0")][i % 2], 0.5, 0.35, 0.05, 8.0)
-		Fx.beam(center(), hub + d * 5.0 * out, Color("ffd890"), 0.3, 0.05); if int(t * 2.2) != int((t - dt) * 2.2): Sfx.at("swing", hub + d * 12.0, 2.0, 0.45); Sfx.play("horn", -14.0, randf_range(0.8, 1.2))
+		Fx.beam(center(), hub + d * 5.0 * out, Color("ffd890"), 0.3, 0.05); if int(t * 2.2) != int((t - dt) * 2.2): Sfx.at("swing", hub + d * 12.0, 2.0, 0.45); Sfx.play("pass", -9.0, randf_range(0.85, 1.15))
 		if pl and t > 1.1 and pl.can_be_hit() and Geometry3D.get_closest_point_to_segment(pl.center(), hub, hub + d * 58.0).distance_to(pl.center()) < 2.0: pl.hurt(38.0 * dm, 0, side * 20.0 + Vector3.UP * 13.0, self, false, "", ["hit", title()])
 		if t > secs: flail.clear()
 	elif not chain.is_empty():
@@ -429,8 +429,8 @@ func _mushroom(at: Vector3) -> void:
 func _antic(n: String, a: Array) -> void:
 	match n:
 		"hurl": _toss(a[0], a[1], a[2], a[3], a[4]); rig.atk = 1.0; if not a[0].begins_with("meteor") and a[1].y < 30.0: Sfx.at("swing", a[1], -4.0, 0.6)
-		"send": _strike("cast", 1.0); Sfx.play("horn", -3.0, 0.6 if a[0][0] == "liner" else 1.0); for i in a[0].size(): _later(a[3] + i * 0.13, func(): _toss(a[0][i], a[1], a[1] + a[2] * 124.0, 1.55, 0.0, true))
-		"flail": flail = [a[0], a[1], a[2], 0.0]; _strike("cast", a[2]); Sfx.play("roar", -10.0, 1.3)
+		"send": _strike("cast", 1.0); Sfx.play("pass", 0.0, 0.6 if a[0][0] == "liner" else 0.9); for i in a[0].size(): _later(a[3] + i * 0.13, func(): _toss(a[0][i], a[1], a[1] + a[2] * 124.0, 1.55, 0.0, true))
+		"flail": flail = [a[0], a[1], a[2], 0.0]; _strike("cast", a[2]); Sfx.play("roar_gridlock", -8.0, 1.1)
 		"stomp": _strike("cast", 0.8); Fx.shell(_gnd(position), 14.0, Color("b8e06a"), 0.6, true); Fx.I.add_shake(0.25); Sfx.play("boom", -6.0, 0.6)
 		"thorn": var h := _prop("thorn", a[0] + a[1] * 8.0, 1.0); h.rotation.y = atan2(a[1].x, a[1].z); h.visible = false; thorns.append([h, 0.0, a[2]])
 		"reap":

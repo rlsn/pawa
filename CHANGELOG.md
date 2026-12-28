@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.16.0
+
+**Every boss wrote its own music**
+- All fourteen bosses besides LADY CLAUDE have a theme of their own, about two minutes long and fast from beginning to end, and no two are the same kind of thing. THE HOMEOWNERS ring and will not leave, Old Growth stamps through its forest, Meltdown plays you something nice to show how calm it is, and Burn Rate throws a disco in a burning building. The Headhunter dances a tango, Hermit Cruise has steel pans and a pool bar, Absolute Zero has one voice and a storm, Blue Screen is always one beat short, and Terms of Service is a fugue with a typewriter. The Algorithm recommends you a tune, and if you have been to a certain front door you will know whose it was.
+- A theme opens while the boss arrives. When the boss gets angry, somebody new joins in, and it is somebody else for every boss: fists on the door, a jury, a blizzard, a voice from the machine.
+- LADY CLAUDE keeps her piece, half as long again and with a garden in it. It is recorded anew in stereo, with a proper introduction that ends when her entrance does.
+- Mellow Springs has new music: piano, acoustic guitar and a long, unhurried saxophone, with a drummer when there is a fight. Its old tune now plays on the title screen.
+- Every region has its own band for fights: steel pans on the island, drums behind the garden wall, a work song in the mine. They leave you alone while you practise on the training dummies.
+- In the browser, a theme loads when you come near the boss who wrote it.
+- The parts of a piece now start exactly together. In the browser they could be a little apart.
+
+**New sounds**
+- The blaring horn is gone. Every boss has a call of its own instead, two or three notes in the key of its theme, and a roar of its own.
+- Every sound has been made again: clearer hits, deeper explosions, softer warnings, and less that is sharp or buzzes.
+- What you hear all the time, such as shots, hits and steps, now varies from one time to the next.
+- A friend who asks for help rings a small bell.
+
 ## 0.15.0
 
 **Your own loot, or a race for it**
