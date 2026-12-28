@@ -146,9 +146,8 @@ func taken(id: int, by: int) -> void:
 func _collect(o: Dictionary, by: int) -> void:
 	_lose(o); Fx.shell(o.p + Vector3.UP * 0.7, 1.3, rarity(o.it), 0.25)
 	if by != Net.my_id:
-		if o.has("gift") and not Game.shared_loot: Awards.note("give")
+		if o.has("gift"): Awards.note("give")
 		return
-	if Game.shared_loot: Awards.note("grab")
 	Game.give(o.it)
 
 func _fall(o: Dictionary, dt: float, h: float) -> void:

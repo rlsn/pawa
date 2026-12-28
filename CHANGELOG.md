@@ -2,6 +2,10 @@
 
 ## 0.16.0
 
+**Everybody gets their own loot**
+- Free-for-all is gone. Every room has personal loot now: only you see your drops, and only you buy from your shelves. To give a friend something, drop it from your bag.
+- Worlds you saved with Free-for-all go on with personal loot.
+
 **Every boss wrote its own music**
 - All fourteen bosses besides LADY CLAUDE have a theme of their own, about two minutes long and fast from beginning to end, and no two are the same kind of thing. THE HOMEOWNERS ring and will not leave, Old Growth stamps through its forest, Meltdown plays you something nice to show how calm it is, and Burn Rate throws a disco in a burning building. The Headhunter dances a tango, Hermit Cruise has steel pans and a pool bar, Absolute Zero has one voice and a storm, Blue Screen is always one beat short, and Terms of Service is a fugue with a typewriter. The Algorithm recommends you a tune, and if you have been to a certain front door you will know whose it was.
 - A theme opens while the boss arrives. When the boss gets angry, somebody new joins in, and it is somebody else for every boss: fists on the door, a jury, a blizzard, a voice from the machine.

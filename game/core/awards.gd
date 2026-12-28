@@ -31,7 +31,6 @@ const KINDS := {
 	"insure": ["Insurance Fraud", "Payouts from Life Insurance: {0}", "bubble", 2.0, 1.0],
 	"idle": ["Garden Statue", "Seconds without moving a finger: {0}", "stasis", 300.0, 60.0],
 	"alone": ["Single Player", "Seconds far away from everybody: {0}", "w_fog", 240.0, 60.0],
-	"grab": ["Light Fingers", "Things picked up before anybody else could: {0}", "steal", 50.0, 12.0],
 	"give": ["Generous Soul", "Gifts picked up by friends: {0}", "heart", 5.0, 1.0],
 	"bag": ["Never Throws Anything Away", "Things in the bag at the end: {0}", "trash", 40.0, 20.0],
 	"metro": ["Commuter", "Metro rides: {0}", "door", 12.0, 4.0],
@@ -95,7 +94,6 @@ static func give(l: Dictionary) -> Dictionary:
 	var ids := l.keys(); ids.sort(); var luck := hash(ids.map(func(id): return KINDS.keys().map(func(k): return int(l[id].get(k, 0)))))
 	var best := []; var rest := []; var out := {}; var gone := {}
 	for k in KINDS:
-		if k == ("give" if Game.shared_loot else "grab"): continue
 		var top: float = ids.reduce(func(m, id): return maxf(m, l[id].get(k, 0.0)), 0.0)
 		if k == "give" and top > 0.0:
 			var giver: int = ids.filter(func(id): return l[id].get(k, 0.0) == top)[0]

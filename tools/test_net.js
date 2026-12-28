@@ -55,7 +55,7 @@ const scenes = {
     await Promise.all([A.do('use', id, 1), B.do('use', id, 3)]);
     const s = await agree('N3 two people pay for one chest, one of them gets it back', (a, b) => a.owing + b.owing === 0 && [a.gold, b.gold].filter(g => g >= 1000).length === 1 && [a.gold, b.gold].filter(g => g < 1000).length === 1);
     check('N3 both see it open', String(id) in s.a.open && String(id) in s.b.open && Math.abs(s.a.open[id] - s.b.open[id]) < 3, [s.a.open, s.b.open]);
-    check('personal by default: a full private pile each', !s.a.shared && !s.b.shared && s.a.mine.length && s.b.mine.length && !s.a.mine.some(k => s.b.mine.includes(k)) && !s.a.ground.length && !s.b.ground.length, [s.a.mine, s.b.mine]);
+    check('a full private pile each', s.a.mine.length && s.b.mine.length && !s.a.mine.some(k => s.b.mine.includes(k)) && !s.a.ground.length && !s.b.ground.length, [s.a.mine, s.b.mine]);
     const item = s.a.mine[0];
     check('even with its id a guest cannot claim a private item', !(await B.do('claim', item)));
     const next = await B.do('see');

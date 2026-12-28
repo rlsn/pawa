@@ -1905,24 +1905,19 @@ func s_roomhost() -> void:
 	## Pairs with s_roomjoin: a locked room at ascension 4, seen in the list, joined with its password.
 	DirAccess.remove_absolute(code_file()); var m := get_parent(); var u: Ui = m.ui; var L := u.menu.lobby; u.menu.name_in.text = "Hosty"
 	u.menu._side("host"); L.room_in.text = "Test room"; L.closed = true; L.pass_in.text = "pw 1"; L.level = 4; await wait(0.4)
-	check("personal is the default", not L.opts("host").new.shared); u.menu._press(u.menu._hit("shared")); check("the toggle selects shared", L.opts("host").new.shared)
 	L._open_room(); while not Game.playing: await wait(0.1)
-	Game.save(); check("shared is saved with this world", Game.shared_loot and Game.worlds.all[Game.world].p.shared)
 	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); check("ascension 4", Game.asc == 4 and Net.title == "Test room"); Weather.I.change(0, "clear", 500.0)
 	Game.gold = 250; Game.stats.kills = 12; Game.stats.deaths = 1; Game.stats.dmg = 1234567.0; equip(0, ["home", "x2", "spark_t", "m_fire", "fire", "nail", "dmg", "pulse"]); Game.perks = ["umbrella", "static"]; Game.touch(); Game.bosses_down = {"hoa": true, "hermit": true}; Net.tell(Game.bosses_down.keys())
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 25.0))
 	await wait(2.5); check("the friend's level is the same", Game.peer_score.size() == 1); P.god = false; P.hp = P.max_hp; var hp := P.hp; await wait(4.0); check("a friend's shots do nothing to the host (%.0f HP left)" % P.hp, P.hp >= hp); P.god = true
 	await _until(func(): return Game.puppets.is_empty(), 20.0)
-	var saved := Game.world; m.to_title(); await wait(0.4); Game.reset_profile(); Game.open_world(saved)
-	L.from = saved; L.shared = false
-	check("reopening the save keeps its mode, not the default", Game.shared_loot and L.opts("host").new.shared)
 
 func s_roomjoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.4); var m := get_parent(); var u: Ui = m.ui; var L := u.menu.lobby; u.menu.name_in.text = "Joiny"; u.menu._side("join"); check("the room is in the list", await _until(func(): return not L.list.is_empty())); var r: Dictionary = L.list.filter(func(q): return q.name == "Test room")[0]; await wait(0.3); await snap()
-	check("with host, lock, level, loot and bosses", r.host == "Hosty" and r.locked and r.asc == 4 and r.shared and r.bosses.size() == 2); u.menu.code_in.text = r.code; u.go("join", r.code); check("a code alone is not enough", await _until(func(): return not L.ask.is_empty()) and not Game.playing)
+	check("with host, lock, level and bosses", r.host == "Hosty" and r.locked and r.asc == 4 and r.bosses.size() == 2); u.menu.code_in.text = r.code; u.go("join", r.code); check("a code alone is not enough", await _until(func(): return not L.ask.is_empty()) and not Game.playing)
 	L.key_in.text = "wrong"; L._enter(); check("neither is a wrong password", await _until(func(): return u.menu.status == Loc.t("Wrong password"))); await snap(); L.ask = r; L.key_in.text = "pw 1"; L._enter(); check("the right one is", await _until(func(): return Game.playing))
-	P = Game.player; P.god = true; P.bot = {"x": false}; go(3, 334); check("same ascension level and loot mode", Game.asc == 4 and Game.shared_loot); check("name card and build arrive", await _until(func(): return Game.peer_powers.size() == 1 and Game.peer_score.get(Game.puppets.keys()[0], [0])[0] == 12)); await wait(0.8); await snap()
+	P = Game.player; P.god = true; P.bot = {"x": false}; go(3, 334); check("same ascension level", Game.asc == 4); check("name card and build arrive", await _until(func(): return Game.peer_powers.size() == 1 and Game.peer_score.get(Game.puppets.keys()[0], [0])[0] == 12)); await wait(0.8); await snap()
 	var id: int = Game.puppets.keys()[0]; check("their score", Game.peer_score[id] == [12, 1, 250, 1234567.0]); u.open_build(); await wait(0.6); var B := u.build; B.mouse = u.hud.cards[id].get_center(); B._down(B._at(B.mouse)); await wait(0.4); check("a click opens the card", B.friend == id and B.drag.is_empty())
 	for a in B.areas: if a[1] == "friendbox": B.mouse = a[0].position + Vector2(24 + 45 * 2 + 20, 46 + 48 + 20)
 	B.still = 0.0; await wait(0.3); check("modules explain themselves", B.tip.get("id", "") == "spark_t"); await snap(); B.mouse = B.mouse + Vector2(-90, -48); await wait(0.3); check("so do potentials", B.tip.has("pot")); await snap(); B._down([Rect2(), "friend", id]); check("another click closes it", B.friend == 0); u.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -2463,25 +2458,22 @@ func s_photo() -> void:
 func s_bosshost() -> void:
 	## Pairs with s_bossjoin.
 	Loot.sig_chance = 1.0
-	get_parent().ui.menu.lobby.shared = true
 	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); await _kill("hermit", 60.0); check("alone: perk and signature", Game.owed == 1 and _lying("hermit").size() == 1)
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty()))
-	check("the friend takes the signature", await _until(func(): return _lying("hermit").is_empty()) and Game.sigs.has(BossDB.B.hermit.sig)); await wait(0.5); await _kill("hermit", 60.0); check("again: nothing new for the host, no second signature", Game.owed == 1 and _lying("hermit").is_empty())
+	await wait(3.0); await _kill("hermit", 60.0); check("again: nothing new for the host, no second signature", Game.owed == 1 and _lying("hermit").size() == 1 and Game.sigs.has(BossDB.B.hermit.sig))
 	var b := Enemies.I.spawn("boss:oldgrowth", P.global_position + Vector3(0, 0, -60), 0.0)
 	await wait(0.5); b.take(1.0, 0, Vector3.ZERO, Game.puppets.keys()[0]); b.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.5)
-	check("another boss: another perk, a shared signature per fighter", Game.owed == 2 and _lying("oldgrowth").size() == 2)
+	check("another boss: another perk, and only my own signature", Game.owed == 2 and _lying("oldgrowth").size() == 1)
 	check("and both of us are on the photo", await _until(func(): return not Photo.I.all.is_empty() and Photo.I.all[-1].who.size() == 2))
 	check("the friend leaves", await _until(func(): return Game.puppets.is_empty()))
 
 func s_bossjoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
-	P = Game.player; P.god = true; P.bot = {"x": false}; var sig: String = BossDB.B.hermit.sig; check("sees the signature on the ground", await _until(func(): return _lying("hermit").size() == 1)); check("what happened before is made up for: its perk, to choose", await _until(func(): return Game.made_up.has("hermit")) and Game.owed == 1)
-	for i in 12:      # it tumbles a little when you join
-		if not _lying("hermit").is_empty(): P.global_position = _lying("hermit")[0].p + Vector3.UP * 0.2; await wait(0.4)
-	check("picks up the host's roll without using their own", await _until(func(): return Game.inv.get(sig, 0) == 1) and Game.sig_left("hermit") and Game.shared_loot); go(0, 330)
-	check("the next boss pays a perk", await _until(func(): return Game.owed == 2, 45.0)); await wait(0.3); check("and the one made up for nothing more when it falls again", Game.owed == 2 and Game.bosses_down.has("oldgrowth")); check("both see both signatures, none for just standing near the hermit", _lying("oldgrowth").size() == 2 and _lying("hermit").is_empty()); check("and both are on the photo", await _until(func(): return not Photo.I.all.is_empty() and Photo.I.all[-1].who.size() == 2)); get_parent().to_title(); await wait(0.5)
+	P = Game.player; P.god = true; P.bot = {"x": false}; var sig: String = BossDB.B.hermit.sig; check("what happened before is made up for: its perk, to choose", await _until(func(): return Game.made_up.has("hermit")) and Game.owed == 1)
+	check("the host's signature is nowhere to be seen", _lying("hermit").is_empty() and Game.inv.get(sig, 0) == 0 and Game.sig_left("hermit")); go(0, 330)
+	check("the next boss pays a perk", await _until(func(): return Game.owed == 2, 45.0)); await wait(0.3); check("and the one made up for nothing more when it falls again", Game.owed == 2 and Game.bosses_down.has("oldgrowth")); check("sees only their own signature, none for just standing near the hermit", _lying("oldgrowth").size() == 1 and _lying("hermit").is_empty()); check("and both are on the photo", await _until(func(): return not Photo.I.all.is_empty() and Photo.I.all[-1].who.size() == 2)); get_parent().to_title(); await wait(0.5)
 
 func s_lifthost() -> void:
 	## Pairs with s_liftjoin: a finished run in company, and then the lift takes both.
@@ -2536,34 +2528,27 @@ func s_napjoin() -> void:
 	check("the host leaves", await _until(func(): return Game.puppets.is_empty(), 20.0)); await wait(0.5); check("and it goes on", Floors.wave == 25 and Waves.I.fighting() and Game.boss != null)
 
 func s_shophost() -> void:
-	## Pairs with s_shopjoin: one stock for the room, bought and restocked by both.
-	get_parent().ui.menu.lobby.shared = true
+	## Pairs with s_shopjoin: each has shelves of their own, and nothing the other buys or restocks changes them.
 	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; Game.gold = 5000; var poi := Game.poi; var id: int = poi.stock.keys()[0]; var other: int = poi.stock.keys()[1]
 	for b in Geo.LEVEL.size(): Weather.I.change(b, "clear", 900.0)      # some weathers rain coins, and every coin is counted here
 	await _at_shop(id, 0); poi.use(); check("the host buys the first thing", _sold(id) == [0] and Game.gold < 5000 and poi.pend.is_empty())
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty()))
-	var inv := str(Game.inv); var g := Game.gold; check("what the friend buys is sold here too", await _until(func(): return _sold(id) == [0, 1])); check("and costs the host nothing", str(Game.inv) == inv and Game.gold == g)
-	var old := _goods(id); var far := _goods(other); check("the friend's restock changes these shelves", await _until(func(): return _goods(id) != old and _sold(id).is_empty())); check("and no other shop, at no cost", _goods(other) == far and Game.gold == g); print("  goods ", hash(_goods(id)))
-	old = _goods(id); await _at_shop(id, Loot.SHELF); print("  prompt: ", poi.near.get("text"), " / ", poi.near.get("sub")); await snap(); poi.use(); check("the host restocks", _goods(id) != old and Game.gold == g - 50 + 10 * (1 - Geo.LEVEL[poi.stock[id].d.b])); print("  goods ", hash(_goods(id)))
-	check("the friend's Loyalty Card changes the first goods of the other shop", await _until(func(): return _goods(other) != far) and poi.stock[other].luck == 1.0); print("  first goods ", hash(_goods(other)))
-	check("the friend leaves", await _until(func(): return Game.puppets.is_empty())); check("a race for one thing has one winner", _sold(id).size() == 1)
+	var old := _goods(id); var far := _goods(other); var g := Game.gold; await _at_shop(id, Loot.SHELF); print("  prompt: ", poi.near.get("text"), " / ", poi.near.get("sub")); await snap(); poi.use(); check("the host restocks", _goods(id) != old and _sold(id).is_empty() and Game.gold == g - 50 + 10 * (1 - Geo.LEVEL[poi.stock[id].d.b])); old = _goods(id); g = Game.gold; var inv := str(Game.inv)
+	check("the friend leaves", await _until(func(): return Game.puppets.is_empty(), 40.0)); check("whatever they bought, restocked or had a Loyalty Card for, it is all as it was here", _goods(id) == old and _sold(id).is_empty() and _goods(other) == far and Game.gold == g and str(Game.inv) == inv)
 
 func s_shopjoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; Game.gold = 5000; var poi := Game.poi; var id: int = poi.stock.keys()[0]
-	check("sees what was sold before", await _until(func(): return _sold(id) == [0]))
-	var sd: int = poi.stock[id].seed; poi._pay("s%d.0.%d" % [id, sd], 300); check("paid while asking", Game.gold == 4700); Net.to_host("buy", [id, 0, sd]); check("too late: coins come back", await _until(func(): return Game.gold == 5000 and poi.pend.is_empty())); await snap()
-	await _at_shop(id, 1); var it: String = poi.stock[id].list[1].it.substr(2); var n: int = Game.inv.get(it, 0); var pr: int = poi.stock[id].list[1].price; poi.use(); poi.use(); check("buys once, even when pressed twice", await _until(func(): return _sold(id) == [0, 1]) and Game.inv.get(it, 0) == n + 1 and Game.gold == 5000 - pr); await snap()
-	await wait(0.6); var old := _goods(id); await _at_shop(id, Loot.SHELF); poi.use(); check("restocks for everyone", await _until(func(): return _goods(id) != old) and _sold(id).is_empty() and poi.pend.is_empty()); print("  goods ", hash(_goods(id))); old = _goods(id)
-	check("the host's restock arrives", await _until(func(): return _goods(id) != old)); print("  goods ", hash(_goods(id)))
+	await wait(1.0); check("what the host bought is still here", _sold(id).is_empty())
+	await _at_shop(id, 1); var it: String = poi.stock[id].list[1].it.substr(2); var n: int = Game.inv.get(it, 0); var pr: int = poi.stock[id].list[1].price; poi.use(); poi.use(); check("buys once, even when pressed twice", _sold(id) == [1] and Game.inv.get(it, 0) == n + 1 and Game.gold == 5000 - pr); await snap()
+	await wait(0.6); var old := _goods(id); await _at_shop(id, Loot.SHELF); poi.use(); check("restocks", _goods(id) != old and _sold(id).is_empty() and poi.pend.is_empty())
 	var g := Game.gold; poi._pay("lost", 40); check("no answer at all: coins come back", Game.gold == g - 40 and await _until(func(): return Game.gold == g, 7.0))
 	var c: int = poi.nodes.keys().filter(func(q): return poi.nodes[q].d.t == "chest")[0]; poi._pay("c%d" % c, 25); Net.to_host("open", [c]); check("a lootbox opens", await _until(func(): return poi.opened.has(c) and poi.pend.is_empty()) and Game.gold == g - 25)
 	poi._pay("c%d" % c, 25); Net.to_host("open", [c]); check("an open one gives the coins back", await _until(func(): return poi.pend.is_empty()) and Game.gold == g - 25)
-	var other: int = poi.stock.keys()[1]; var far := _goods(other); old = _goods(id); Game.perks.append("luck"); Game.touch(); check("a Loyalty Card changes the first goods, but not what somebody paid for", await _until(func(): return _goods(other) != far) and poi.stock[other].luck == 1.0 and _goods(id) == old); print("  first goods ", hash(_goods(other)))
-	sd = poi.stock[id].seed; for q in 2: Net.to_host("buy", [id, 2, sd])
-	await _until(func(): return _sold(id) == [2]); await wait(0.3); get_parent().to_title(); await wait(0.5)
+	var other: int = poi.stock.keys()[1]; var far := _goods(other); old = _goods(id); Game.perks.append("luck"); Game.touch(); check("a Loyalty Card changes the first goods, but not those they paid for", await _until(func(): return _goods(other) != far) and poi.stock[other].luck == 1.0 and _goods(id) == old); print("  first goods ", hash(_goods(other)))
+	get_parent().to_title(); await wait(0.5)
 
 func s_cards() -> void:
 	## The cards of modules and potentials side by side, in every language, and whether each attribute has its picture.

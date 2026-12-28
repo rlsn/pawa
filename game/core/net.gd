@@ -22,7 +22,6 @@ var room := ""
 var title := ""                    # what the room is called
 var world := ""                    # which world is played there, see Game.world
 var asc := 0                       # its ascension level, fixed when it was made
-var shared_loot := false
 var pass_word := ""                # what we got in with, for the invite link. Never saved
 var peers := {}                    # id -> {name, color}
 var ping_ms := 0
@@ -45,7 +44,7 @@ var _key := "%08x%08x" % [randi(), randi()]     # tells the server that a return
 var _seen := 0
 # only the host may say these: a host that slept through being replaced must not talk over the new one
 # "world" is not among them: a host that slept while you came in has been replaced by the time it speaks, see Game._host
-const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "espray", "arcon", "arcoff", "tele", "line", "ring", "ezone", "edot", "dealt", "bitten", "espeak", "emend", "eblink", "bact", "espl", "camp", "opened", "haul", "taken", "sold", "stock", "carded", "nodeal", "wsync", "weather", "wx", "wave", "fell", "lives", "again", "renew"]
+const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "espray", "arcon", "arcoff", "tele", "line", "ring", "ezone", "edot", "dealt", "bitten", "espeak", "emend", "eblink", "bact", "espl", "camp", "opened", "haul", "taken", "stock", "nodeal", "wsync", "weather", "wx", "wave", "fell", "lives", "again", "renew"]
 
 var held := false              # somebody is still building the world: what the others say waits in line
 var _hold_t := 0.0
@@ -93,7 +92,7 @@ func default_url() -> String:
 static func version() -> String: return str(ProjectSettings.get_setting("application/config/version", "dev"))
 
 func join(url: String, code: String, pname: String, color: int, opts := {}, back := false) -> void:
-	## opts: {"pass": password} to join, {"new": {"name", "pass", "asc", "world", "shared"}} to make a room.
+	## opts: {"pass": password} to join, {"new": {"name", "pass", "asc", "world"}} to make a room.
 	leave()
 	if not back: forget()
 	pass_word = opts.new.get("pass", "") if opts.has("new") else opts.get("pass", "")
@@ -114,7 +113,7 @@ func rejoin() -> void:
 	tries = RETRY.size() - 1; by_hand = true; _retry()
 func _retry() -> void:
 	## With what the room was like: when everybody lost the line at once, the first one back opens it again.
-	join(last.url, last.room, last.name, last.color, {"pass": last.pass, "new": {"name": last.title, "pass": last.pass, "asc": last.asc, "world": last.world, "shared": last.shared}}, true)
+	join(last.url, last.room, last.name, last.color, {"pass": last.pass, "new": {"name": last.title, "pass": last.pass, "asc": last.asc, "world": last.world}}, true)
 func forget() -> void: last = {}; tries = -1; by_hand = false
 
 func tell(bosses: Array) -> void:
@@ -187,8 +186,7 @@ func _ctl(s: String) -> void:
 			if not m.has("asc"): _drop("The room server is being updated. Try again in a few minutes"); return      # it would lose the password and the ascension level
 			my_id = int(m.id); host_id = int(m.host); is_host = my_id == host_id; room = str(m.room); title = str(m.get("name", "")); asc = clampi(int(m.get("asc", 0)), 0, 10); world = str(m.get("world", ""))
 			if world == "": world = _mine if _mine != "" else "room" + room.to_lower()      # an older server
-			shared_loot = m.get("shared", false)
-			online = true; connecting = false; last = _join.duplicate(); last.merge({"room": room, "title": title, "asc": asc, "world": world, "shared": shared_loot})
+			online = true; connecting = false; last = _join.duplicate(); last.merge({"room": room, "title": title, "asc": asc, "world": world})
 			for p in m.peers: peers[int(p.id)] = {"name": str(p.name), "color": int(p.color)}
 			joined.emit(); tries = -1; by_hand = false
 		"in":
