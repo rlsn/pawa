@@ -88,7 +88,8 @@ func fight() -> void:
 	var at: int = Geo.arena(id).b; Geo.LEVEL = home.duplicate(); var other := Geo.LEVEL.find(level)      # on a random map two regions trade places. Here only their levels do
 	if level != home[at]: Geo.LEVEL[other] = home[at]; Geo.LEVEL[at] = level
 	Game.world = ""; Game.new_game(0); Game.run.merge({"cheat": true, "lives": true, "ok": false}, true)      # it counts for nothing, and going down does not end it
-	await m.start("solo", ""); Enemies.I.paused = true; Weather.I.change(at, "clear", 3600.0)
+	Sfx.start_music(); await m.start("solo", "");      # the button on the title does this otherwise
+	Enemies.I.paused = true; Weather.I.change(at, "clear", 3600.0)
 	if Game.boss_locked(id): for a in Geo.ARENAS: if a.boss != id: Game.bosses_down[a.boss] = true
 	if id == Geo.DAIS.boss: for b in Terrace.KEYS: Game.bosses_down[b] = true
 	if id == Geo.DAIS.boss: Terrace.I.raise(true)
@@ -135,12 +136,13 @@ func _check(who: PackedStringArray) -> void:
 			P.teleport(sign + Vector3(0, 0.4, 3)); P.velocity = Vector3.ZERO; await _wait(0.4); Game.poi.use(); await _wait(0.3); var x := Game.boss
 			_say("%s: the sign calls it" % n, x != null and x.type == b); if x == null: continue
 			_say("%s: with the health of that level (%d)" % [n, x.maxhp], absf(x.maxhp - health()) < 1.0 and Geo.boss_level(b) == l)
-			_stand(); Engine.time_scale = 4.0; Engine.physics_ticks_per_second = 240; var t0 := -1.0
+			_stand(); Engine.time_scale = 4.0; Engine.physics_ticks_per_second = 240; var t0 := -1.0; var loud := -200.0; var bus := AudioServer.get_bus_index("Music")
 			while is_instance_valid(x) and x.phase == 1 and x.bt < 120.0:
 				var d := (x.center() - P.cam.global_position).normalized(); P.yaw = atan2(-d.x, -d.z); P.pitch = asin(clampf(d.y, -1.0, 1.0)); P.hp = P.max_hp; P.bot = {"fire0": true}; if t0 < 0.0 and x.hp < x.maxhp: t0 = x.bt
-				await get_tree().process_frame
+				loud = maxf(loud, AudioServer.get_bus_peak_volume_left_db(bus, 0)); await get_tree().process_frame
 			Engine.time_scale = 1.0; Engine.physics_ticks_per_second = 60
 			_say("%s: the gun gets it to its second phase (%.0f s)" % [n, x.bt - t0 if is_instance_valid(x) else -1.0], is_instance_valid(x) and x.phase > 1)
+			_say("%s: with its music (%.0f dB)" % [n, loud], loud > -40.0 and (Sfx.her_on if b == Geo.DAIS.boss else Sfx.boss_gain > 0.9))
 	id = who[0]; level = levels(id)[0]; await fight(); Game.player.bot = {"x": 1}; await _wait(0.5); Game.player.global_position += Vector3(0, 0, 60); Game.player.hurt_by = ""; Game.player._die(); await _wait(0.3); _say("down", Game.player.down); await _wait(6.0)
 	_say("and back in front of it, with all of your HP", not Game.player.down and Game.player.global_position.distance_to(World.I.stand(Geo.arena(id))) < 45.0 and Game.player.hp == HP)
 	get_tree().paused = true; Sfx.set_process(false); Sfx.lib.clear(); for p in Sfx.get_children(): if p.has_method("stop"): p.stop()
