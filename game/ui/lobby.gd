@@ -61,7 +61,9 @@ func _process(dt: float) -> void:
 func _got(res: int, code: int, _h: PackedStringArray, body: PackedByteArray) -> void:
 	var d = JSON.parse_string(body.get_string_from_utf8()) if res == HTTPRequest.RESULT_SUCCESS and code == 200 else null
 	if not d is Dictionary or not d.get("rooms") is Array: state = "none"; list = []; return
-	state = "ok"; list = d.rooms.filter(func(r): return r is Dictionary and r.has_all(["code", "name", "host", "players", "max", "locked", "asc", "bosses", "v"]) and r.v is String and r.v == Net.version())
+	state = "ok"; list = d.rooms.filter(func(r): return r is Dictionary and r.has_all(["code", "name", "host", "players", "max", "locked", "asc", "bosses", "v"]) and r.v is String)
+	if not OS.has_feature("web") and not list.is_empty() and list.all(func(r): return Net.newer(r.v)): state = "old"
+	list = list.filter(func(r): return r.v == Net.version())
 	for r in list: m.ui.want_names(str(r.name) + str(r.host))
 
 func shown() -> Array:
@@ -213,7 +215,7 @@ func _rooms(S: Vector2, k: float) -> void:
 	for i in LEVELS: m.pill("fa%d" % i, Rect2(x + lw + aw + 5 + i * (pw + 5), y, pw * (2.6 if i == Asc.TOP else 1.0), 30), Asc.label(i), want == i, func(): want = i; scroll = 0.0, Asc.color(i))
 	var foot := r.end.y - 70.0; var box := Rect2(x, y + 42, w, foot - y - 56); var rh := 66.0; smax = maxf(l.size() * (rh + 6) - 6 - box.size.y, 0.0); scroll = clampf(scroll, 0.0, smax)
 	if l.is_empty():
-		var t := Loc.t("Looking for rooms...") if state == "wait" else (Loc.t("The room list is not available right now. Codes still work.") if state == "none" else (Loc.t("Nobody has a room open right now. Open one, and others will find you here.") if list.is_empty() else Loc.t("No room fits that search.")))
+		var t := Loc.t("Looking for rooms...") if state == "wait" else (Loc.t("The room list is not available right now. Codes still work.") if state == "none" else Loc.t("The open rooms run a newer version of the game. It is at github.com/rlsn/pawa/releases") if state == "old" else (Loc.t("Nobody has a room open right now. Open one, and others will find you here.") if list.is_empty() else Loc.t("No room fits that search.")))
 		Kit.wrap(m, box.position + Vector2(box.size.x * 0.5, box.size.y * 0.4), t, w - 80, 17, Color(Kit.DIM, k), "bold", 1)
 	for i in l.size():
 		var q := Rect2(box.position.x, box.position.y + i * (rh + 6) - scroll, w - (12 if smax > 0.0 else 0), rh); var a: float = clampf(1.0 + minf(q.position.y - box.position.y, box.end.y - q.end.y) / (rh * 0.5), 0.0, 1.0) * k

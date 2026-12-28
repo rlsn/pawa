@@ -81,6 +81,7 @@ func plan(w: World) -> void:
 func build(w: World) -> void:
 	var cells := {}
 	for id in pillars.size():
+		await w.breathe()
 		var v := pillars[id]
 		var cell := Vector2i(floori(v.x/128),floori(v.y/128))
 		if not cells.has(cell): cells[cell] = Mk.new()
@@ -116,6 +117,7 @@ func build(w: World) -> void:
 	body.set_meta("mesa",true)
 	w.surface.add_child(body)
 	for m: Mk in cells.values():
+		await w.breathe()
 		var node := MeshInstance3D.new()
 		node.mesh = m.mesh()
 		node.material_override = mat

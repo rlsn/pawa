@@ -1,7 +1,7 @@
 // Writes down every shader the web build uses, so the page can compile them while the game is still downloading (see warm() in game/web/shell.html).
 //   node tools/shaders.js <folder with a web build>     build.sh does it after every export
 // Runs the build in a Chrome or Edge without a window ($CHROME, or wherever they usually are) and listens to what the engine compiles: up to
-// the title, at every graphics setting, and in the first moments of a game on two maps (_tour() in game/main.gd). The sources are the same on every computer.
+// the title and in a game, at every graphics setting. Three browsers side by side play a part of that each, see _tour() in game/main.gd. The sources are the same on every computer.
 // Nothing is drawn meanwhile: what gets compiled is decided before that, and it takes under a minute instead of seven on a CI machine.
 // A build without the list works too. It only makes the first visit much slower, so on a CI machine a missing browser is an error.
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), { spawn } = require('child_process');
@@ -10,18 +10,20 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
 /** The page runs this before anything else. */
 function listen() {
-  const P = WebGL2RenderingContext.prototype, C = HTMLCanvasElement.prototype, get = C.getContext, src = new WeakMap(), kind = new WeakMap(), parts = new WeakMap(), rec = window.pawaRec = { attrs: null, progs: [] };
+  const P = WebGL2RenderingContext.prototype, C = HTMLCanvasElement.prototype, get = C.getContext, src = new WeakMap(), kind = new WeakMap(), parts = new WeakMap(), rec = window.pawaRec = { attrs: null, progs: [] }, nr = new WeakMap(); window.pawaStage = 2;      // a new visitor sees the title at High;
   for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements', 'blitFramebuffer']) P[k] = () => {};      // nobody looks at the pictures, and without a graphics card they are nearly all of the time
   const on = (k, f) => { const was = P[k]; P[k] = function (...a) { const r = was.apply(this, a); f(r, ...a); return r; }; };
   C.getContext = function (t, a) { if (this.id === 'canvas' && t === 'webgl2') rec.attrs ??= { ...a }; return get.call(this, t, a); };
   on('createShader', (r, t) => kind.set(r, t)); on('shaderSource', (_, s, t) => src.set(s, t));
   on('attachShader', (_, p, s) => parts.set(p, [...parts.get(p) || [], s]));
-  on('linkProgram', (_, p) => { const l = parts.get(p) || [], of = t => src.get(l.find(s => kind.get(s) === t)); rec.progs.push([of(P.VERTEX_SHADER), of(P.FRAGMENT_SHADER)]); });
+  on('linkProgram', (_, p) => { const l = parts.get(p) || [], of = t => src.get(l.find(s => kind.get(s) === t)); nr.set(p, rec.progs.push([of(P.VERTEX_SHADER), of(P.FRAGMENT_SHADER), 1 << pawaStage]) - 1); });
+  on('useProgram', (_, p) => { if (nr.has(p)) rec.progs[nr.get(p)][2] |= 1 << pawaStage; });
 }
 
-/** Nearly all shaders are the same text with a few other lines on top, so each is kept as stretches of one long list of lines: [from, how many, from, how many...]. */
+/** Each program also says when it was used, one bit for each: the title at Low, Medium and High, then a game at Low, Medium and High.
+ * Nearly all shaders are the same text with a few other lines on top, so each is kept as stretches of one long list of lines: [from, how many, from, how many...]. */
 function pack({ attrs, progs }) {
-  const lines = [], at = new Map(), texts = [], ids = new Map(), seen = new Set(), out = [];
+  const lines = [], at = new Map(), texts = [], ids = new Map(), seen = new Map(), out = [];
   const id = t => {
     if (ids.has(t)) return ids.get(t);
     const l = t.split('\n'), runs = [], known = lines.length;
@@ -34,7 +36,7 @@ function pack({ attrs, progs }) {
     for (let k = known; k < lines.length; k++) { const p = at.get(lines[k]); if (!p) at.set(lines[k], [k]); else if (p.length < 40) p.push(k); }
     ids.set(t, texts.push(runs) - 1); return texts.length - 1;
   };
-  for (const [v, f] of progs) { if (!v || !f) continue; const p = [id(v), id(f)], k = p.join(); if (!seen.has(k)) { seen.add(k); out.push(p); } }
+  for (const [v, f, when] of progs) { if (!v || !f) continue; const p = [id(v), id(f), when], k = id(v) + ',' + id(f), was = seen.get(k); if (was) was[2] |= when; else { seen.set(k, p); out.push(p); } }
   return { attrs, lines, texts, progs: out };
 }
 const unpack = d => d.texts.map(r => { const l = []; for (let i = 0; i < r.length; i += 2) l.push(...d.lines.slice(r[i], r[i] + r[i + 1])); return l.join('\n'); });
@@ -46,7 +48,7 @@ function browser() {
   return l.find(f => f && fs.existsSync(f));
 }
 
-async function record(exe) {
+async function record(exe, part) {
   const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm' };
   const server = http.createServer((q, r) => { const f = path.join(DIR, path.basename(new URL(q.url, 'http://x').pathname) || 'index.html'); fs.readFile(f, (e, b) => e ? r.writeHead(404).end() : r.writeHead(200, { 'content-type': TYPES[path.extname(f)] || 'application/octet-stream' }).end(b)); });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
@@ -63,7 +65,7 @@ async function record(exe) {
     ws.onclose = () => { for (const k in back) back[k][1](new Error('the browser closed')); };
     const ask = async s => (await call('Runtime.evaluate', { expression: s, returnByValue: true })).result?.value;
     await call('Page.enable'); await call('Runtime.enable'); await call('Emulation.setFocusEmulationEnabled', { enabled: true });
-    await call('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.setItem('pawa_count','off')}catch{};window.PAWA_ARGS=['--','--shaders'];(${listen})()` });
+    await call('Page.addScriptToEvaluateOnNewDocument', { source: `try{localStorage.setItem('pawa_count','off')}catch{};window.PAWA_ARGS=['--','--shaders=${part}'];(${listen})()` });
     await call('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
     for (const end = Date.now() + LIMIT * 1000; !await ask('!!window.pawaToured');) { const b = bad.find(x => !/pointer lock/i.test(x)); if (b) throw new Error(b); if (Date.now() > end) throw new Error(`the game did not get through its tour in ${LIMIT} s, it said "${await ask("document.getElementById('msg').textContent")}"`); await wait(250); }
     return JSON.parse(await ask('JSON.stringify(pawaRec)'));
@@ -76,10 +78,10 @@ async function record(exe) {
 async function main() {
   fs.rmSync(OUT, { force: true });      // an old list would be used while we listen
   const exe = browser(), t = Date.now(); if (!exe) { console.error('shaders: no Chrome or Edge found, set CHROME to one. The first visit to this build will be slow.'); return CI ? 1 : 0; }
-  const rec = await record(exe), d = pack(rec), same = unpack(d);
+  const took = [], l = await Promise.all([0, 1, 2].map(n => record(exe, n).finally(() => took[n] = Math.round((Date.now() - t) / 1000)))), rec = { attrs: l[0].attrs, progs: l.flatMap(r => r.progs) }, d = pack(rec), same = unpack(d);
   if (!d.attrs || d.progs.length < 50) throw new Error(`only ${d.progs.length} shaders heard, something is wrong`);
-  const want = new Set(rec.progs.filter(p => p[0] && p[1]).map(p => p.join('\0'))); if (want.size !== d.progs.length || !d.progs.every(([v, f]) => want.has(same[v] + '\0' + same[f]))) throw new Error('the packed list is not what was heard');
-  fs.writeFileSync(OUT, JSON.stringify(d)); console.log(`shaders: ${d.progs.length} programs in ${Math.round(fs.statSync(OUT).size / 1024)} KB, ${((Date.now() - t) / 1000).toFixed(0)} s`); return 0;
+  const want = new Set(rec.progs.filter(p => p[0] && p[1]).map(p => p[0] + '\0' + p[1])); if (want.size !== d.progs.length || !d.progs.every(([v, f]) => want.has(same[v] + '\0' + same[f]))) throw new Error('the packed list is not what was heard');
+  fs.writeFileSync(OUT, JSON.stringify(d)); console.log(`shaders: ${d.progs.length} programs (${[0, 1, 2, 3, 4, 5].map(n => d.progs.filter(p => p[2] >> n & 1).length).join(' ')}) in ${Math.round(fs.statSync(OUT).size / 1024)} KB, ${took.join(' ')} s`); return 0;
 }
 module.exports = { pack, unpack };
 if (require.main === module) main().then(c => process.exit(c), e => { console.error('shaders: ' + e.message); process.exit(1); });

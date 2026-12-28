@@ -9,6 +9,7 @@ var indices := PackedInt32Array()
 var hull := PackedVector3Array()
 var rng := RandomNumberGenerator.new()
 var large := false
+var world: World
 
 var proxy
 var sockets := PackedVector4Array()
@@ -20,15 +21,29 @@ const SHOOT := 32
 const SCALE_BUD := 24
 
 static func form(kind: String, style: int) -> ArrayMesh:
+	var art = _start(kind,style)
+	art._grow(kind,style)
+	return art._done()
+
+## A chimney in several sittings, for World.finish().
+static func spire(w: World, style: int) -> ArrayMesh:
+	var art = _start("spire",style)
+	art.world = w
+	await art._grow("spire",style)
+	return art._done()
+
+static func _start(kind: String, style: int):
 	var art = new()
 	art.rng.seed = 1073 + 521*style + 139*kind.length()
 	art.large = kind=="spire"
 	if art.large: art.proxy = new()
-	art._grow(kind, style)
-	var m: ArrayMesh = art._mesh()
-	if art.large:
-		m.set_meta("hull",art.hull)
-		m.set_meta("distant",art.proxy._mesh())
+	return art
+
+func _done() -> ArrayMesh:
+	var m := _mesh()
+	if large:
+		m.set_meta("hull",hull)
+		m.set_meta("distant",proxy._mesh())
 	return m
 
 func _mesh() -> ArrayMesh:
@@ -81,7 +96,7 @@ func _grow(kind: String, style: int) -> void:
 	var dark := kind=="rock"
 	var origin := Vector3.DOWN*scale*0.69
 	if large:
-		_spire(style,origin,tip,height)
+		await _spire(style,origin,tip,height)
 		return
 	var fruit := 0 if dark else (6 if kind=="bud" else 1)
 	_lobe(origin,tip,height+0.69*scale,scale*0.81,0.06 if dark else 0.73,fruit,flares,true)
@@ -108,6 +123,7 @@ func _spire(style: int, origin: Vector3, tip: Vector3, height: float) -> void:
 	var forks := [1.63,-1.42,2.91,-2.26,0.89,-0.77,2.16,-0.27]
 	var lengths := [reach,0.41,0.53,0.25,0.239,0.146,0.17,0.078]
 	for i in forks.size():
+		if world: await world.breathe()
 		var a: float = front+hand*forks[i]+rng.randf_range(-0.16,0.16)
 		var axis := Vector3(cos(a),0,sin(a))
 		var t: float = lengths[i]*rng.randf_range(0.8,1.14)
@@ -126,6 +142,7 @@ func _spire(style: int, origin: Vector3, tip: Vector3, height: float) -> void:
 	# Nested fans at three scales. Angles here are in the local, untwisted
 	# frame. Each root is picked from the finished mesh including its bend.
 	for i in 6:
+		if world: await world.breathe()
 		var theta := front+hand*(1.03+2.39996*i)
 		var level: float = [0.48,0.73,0.32,0.62,0.26,0.7][i]
 		var size := rng.randf_range(0.185,0.265)
@@ -134,6 +151,7 @@ func _spire(style: int, origin: Vector3, tip: Vector3, height: float) -> void:
 		if i%2==0:
 			_sprout(0,TRUNK,theta-0.21*hand,level+0.076,size*0.56,2.4,0.73,-hand,1)
 	for i in 8:
+		if world: await world.breathe()
 		var a := front+TAU*i/8.0+rng.randf_range(-0.23,0.23)
 		var axis := Vector3(cos(a),0,sin(a))
 		var r := rng.randf_range(0.142,0.239)

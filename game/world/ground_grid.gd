@@ -19,36 +19,60 @@ static func double_grid(src: PackedFloat32Array, side: int) -> PackedFloat32Arra
 	var h := PackedFloat32Array()
 	h.resize(n*n)
 	# Fill even rows first. The vertical pass only writes into the gaps.
-	for row in side: _double_line(src,h,side,row,false)
-	for col in n: _double_line(h,h,side,col,true)
+	for row in side: _double_row(src,h,side,row)
+	for col in n: _double_column(h,side,col)
 	return h
 
 # Adjacent Hermite segments share a tangent. Carry it at full precision,
 # even across a nearly flat segment whose own midpoint uses the mean.
-static func _double_line(src: PackedFloat32Array, h: PackedFloat32Array, side: int, line: int, vertical: bool) -> void:
-	var n := 2*side-1
-	var start := line if vertical else line*side
-	var stride := 2*n if vertical else 1
-	var dst := line if vertical else line*2*n
-	var gap := n if vertical else 1
-	var last := start+(side-1)*stride
+static func _double_row(src: PackedFloat32Array, h: PackedFloat32Array, side: int, row: int) -> void:
+	var start := row*side
+	var dst := row*2*(2*side-1)
+	var last := start+side-1
 	var b := src[start]
-	var c := src[mini(start+stride,last)]
+	var c := src[start+1]
 	var slope := c-b
 	var tangent := 0.0
-	for k in range(start+stride,last+1,stride):
-		var d := src[mini(k+stride,last)]
+	for k in range(start+1,last+1):
+		var d := src[k+1] if k<last else c
 		var right := d-c
-		# Zero tangents at extrema and endpoints prevent overshoot.
-		var next := 2.0*right*slope/(right+slope) if right*slope>0.0 else 0.0
-		if not vertical: h[dst] = b
-		h[dst+gap] = (b+c)*0.5 if absf(slope)<0.0001 else (b+c)*0.5+0.125*(tangent-next)
-		dst += 2*gap
+		h[dst] = b
+		if slope==0.0: # Level ground, most of it the sea.
+			h[dst+1] = b
+			tangent = 0.0
+		else:
+			# Zero tangents at extrema and endpoints prevent overshoot.
+			var next := 2.0*right*slope/(right+slope) if right*slope>0.0 else 0.0
+			h[dst+1] = (b+c)*0.5 if absf(slope)<0.0001 else (b+c)*0.5+0.125*(tangent-next)
+			tangent = next
+		dst += 2
 		b = c
 		c = d
 		slope = right
-		tangent = next
-	if not vertical: h[dst] = b
+	h[dst] = b
+
+static func _double_column(h: PackedFloat32Array, side: int, col: int) -> void:
+	var n := 2*side-1
+	var last := col+(side-1)*2*n
+	var gap := col+n
+	var b := h[col]
+	var c := h[col+2*n]
+	var slope := c-b
+	var tangent := 0.0
+	for k in range(col+2*n,last+1,2*n):
+		var d := h[k+2*n] if k<last else c
+		var right := d-c
+		if slope==0.0:
+			h[gap] = b
+			tangent = 0.0
+		else:
+			var next := 2.0*right*slope/(right+slope) if right*slope>0.0 else 0.0
+			h[gap] = (b+c)*0.5 if absf(slope)<0.0001 else (b+c)*0.5+0.125*(tangent-next)
+			tangent = next
+		gap += 2*n
+		b = c
+		c = d
+		slope = right
 
 # Work at the old 2 m spacing before fitting the final curves. A symmetric
 # nine-point stencil measures bends across the diagonals as well as the axes.
@@ -111,6 +135,12 @@ static func _contours(h: PackedFloat32Array, data: WorldData) -> void:
 # terraces. Fade to the original heights at every route, pad and shore.
 static func dunes(h: PackedFloat32Array, data: WorldData, area: Springs) -> void:
 	var town := Geo.town(area.region)
+	var town_at: Vector2 = town.p
+	var town_r: float = town.r
+	var arena_at: Vector2 = area.arena.p
+	var arena_r: float = area.arena.r
+	var pit := World.pit_at()
+	var field := area.field
 	var rock := FastNoiseLite.new()
 	rock.seed = 5237+Geo.map
 	rock.frequency = 0.013
@@ -136,12 +166,14 @@ static func dunes(h: PackedFloat32Array, data: WorldData, area: Springs) -> void
 			var y := h[k]
 			if y<2.0 or data.block[(row/BLOCK_STRIDE)*BLOCKS+col/BLOCK_STRIDE]!=0: continue
 			var x := col*step_m-int(Geo.HALF)
-			var pixel := area.field.get_pixel(x-area.origin.x,z-area.origin.y)
+			var pixel := field.get_pixel(x-area.origin.x,z-area.origin.y)
 			if pixel.r<0.84 or pixel.g>0.0 or pixel.a>0.0: continue
 			var p := Vector2(x,z)
-			var room := minf(p.distance_to(town.p)-town.r,p.distance_to(area.arena.p)-area.arena.r)
-			if room<6.0 or Geo.pit(x,z)<Geo.PIT+14.0: continue
-			var margin := smoothstep(7.0,19.0,Extras.road(data,p))*smoothstep(6.0,27.0,room)
+			var road := data.road(x,z)
+			if road<=7.0: continue
+			var room := minf(p.distance_to(town_at)-town_r,p.distance_to(arena_at)-arena_r)
+			if room<6.0 or Vector2(x-pit.x,z-pit.y).length()<Geo.PIT+14.0: continue
+			var margin := smoothstep(7.0,19.0,road)*smoothstep(6.0,27.0,room)
 			if margin<=0.0: continue
 			var grade := Vector2(h[k-1]-h[k+1],h[k-N]-h[k+N]).length()/(2.0*STEP)
 			margin *= smoothstep(0.84,1.0,pixel.r)*smoothstep(2.0,7.0,y)*(1.0-smoothstep(0.375,0.875,grade))

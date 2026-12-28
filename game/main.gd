@@ -11,7 +11,7 @@ func _ready() -> void:
 	ui = Ui.new(); add_child(ui)
 	ui.on_start = start; ui.on_quit = to_title; ui.on_renew = renew; ui.on_color = _restyle
 	await ui.progress(0.05, "Unrolling the terrain")
-	var w := World.new(); add_child(w)
+	var w := World.new(); w.later = true; add_child(w)
 	await w.setup(ui.progress)
 	add_child(Fx.new()); add_child(Combat.new()); add_child(Enemies.new()); add_child(Weather.new()); add_child(Waves.new())
 	Game.drops = Drops.new(); add_child(Game.drops)
@@ -23,19 +23,34 @@ func _ready() -> void:
 	tcam.make_current(); _process(0.0); await Combat.I.rehearse(roof + Vector3(-1.0, 0.1, -1.0))
 	await ui.progress(1.0, "Ready")
 	Net.joined.connect(_joined); Net.lost.connect(func(_r): if not _busy: ui.wait_for(false))      # no room after all, see start()
-	to_title(); ui.loaded(); Count.say("title")
+	to_title(); ui.loaded(); Count.say("title"); w.finish(); if not args.is_empty(): await _whole()
 	for a in args:
 		if a.begins_with("--play="): add_child(load("res://tools/%s.gd" % a.trim_prefix("--play=")).new())
 	if args.has("--shots"): add_child(load("res://tools/shots.gd").new())
-	if args.has("--shaders"): _tour()
+	for a in args: if a.begins_with("--shaders="): _tour(int(a.get_slice("=", 1)))
 
-func _tour() -> void:
-	## For tools/shaders.js, which listens to what gets compiled: every graphics setting, then the first seconds of a game.
-	for q in [1, 0, 2]: ui.apply_quality(q); for i in 6: await get_tree().process_frame
-	for id in [Worlds.new_id(), Worlds.on_map(1, OS.get_entropy(4))]:      # the classic map, and one of the others: they are drawn with shaders of their own
-		to_title(); Game.new_game(0, id); await start("solo", ""); await get_tree().create_timer(8.0).timeout; for i in 40: await get_tree().process_frame      # some things take a while to turn up
-	Photo.I._take({"type": "hermit", "seed": 1, "at": Game.player.global_position, "ids": [], "boss": "", "sub": ""}); while Photo.I.busy: await get_tree().process_frame
-	await _tour_lake(); JavaScriptBridge.eval("window.pawaToured=true", true)
+func _tour(part: int) -> void:
+	## For tools/shaders.js, which listens to what gets compiled, and at which graphics setting: the title, then what happens in a game. What is missed here makes a browser stand still later.
+	## Three parts, for three browsers side by side: the endless waves, the classic map, and one of the others. They are drawn with shaders of their own.
+	if part == 0: for q in [1, 0, 2]: await _stage(false, q)
+	JavaScriptBridge.eval("window.pawaStage=5", true); Game.new_game(Asc.TOP if part == 0 else 0, Worlds.new_id() if part < 2 else Worlds.on_map(1, OS.get_entropy(4))); await start("solo", ""); Game.player.god = true
+	await get_tree().create_timer(8.0).timeout; for i in 40: await get_tree().process_frame      # some things take a while to turn up
+	await _tour_fight(); for q in [1, 0, 2]: await _stage(true, q); await _tour_fight()
+	if part == 0: Photo.I._take({"type": "hermit", "seed": 1, "at": Game.player.global_position, "ids": [], "boss": "", "sub": ""}); while Photo.I.busy: await get_tree().process_frame
+	else:
+		var l := Geo.TOWNS + Geo.ARENAS + Geo.HIDDEN; for i in l.size(): if i % 2 == part - 1: var a: Dictionary = l[i]; Game.player.global_position = World.I.stand(a) + Vector3.UP; await get_tree().create_timer(0.5).timeout; await _tour_fight(); for q in [1, 0, 2]: await _stage(true, q)
+		if part == 1: await _tour_lake()
+	JavaScriptBridge.eval("window.pawaToured=true", true)
+
+func _stage(run: bool, q: int) -> void: JavaScriptBridge.eval("window.pawaStage=%d" % (q + 3 * int(run)), true); ui.apply_quality(q); for i in 6: await get_tree().process_frame
+
+func _tour_fight() -> void:
+	## Shots, blasts and a flash that reaches everything around: whatever a lamp shines on has another shader.
+	var p := Game.player; var at := p.global_position; var e := Enemies.I.spawn("thug", at + Vector3(3, 0.5, 0), 1.0)
+	Fx.light(at + Vector3.UP * 2.0, Color.WHITE, 1.0, 60.0, 60.0); Combat.I.ring(at, 4.0, 9.0, 0.0, 0, Combat.I.hostile_ctx(null, 0.0)); await Combat.I.rehearse(at)
+	for i in 4: p.yaw += PI * 0.5; for k in 2: await get_tree().process_frame      # what is behind you is not drawn
+	if is_instance_valid(e): Enemies.I.despawn(e)
+	for l in Fx.I.lights: l[1] = minf(l[1], 0.001)      # it had to last until we had turned round, however slow this computer is
 
 func _tour_lake() -> void:
 	## Once through everything of LADY CLAUDE's, or her entrance would stand still for a second each time she shows something new. Three times as fast: a CI machine draws two pictures a second.
@@ -46,6 +61,7 @@ func _tour_lake() -> void:
 	for q in [[1, ["pages", "gridlock"]], [2, ["attend", "bluescreen"]], [3, ["bloom", "teapot"]]]:
 		l._next(q[0]); await get_tree().create_timer(1.0).timeout; l.rest_t = 0.0
 		for k in q[1]: l.queue.clear(); l.act_cd = l._spell(k); await get_tree().create_timer(2.5).timeout
+	for q in [1, 0, 2]: await _stage(true, q)
 	l._farewell(); await get_tree().create_timer(3.0).timeout; Engine.time_scale = 1.0
 
 func _dummies() -> void:
@@ -54,7 +70,7 @@ func _dummies() -> void:
 func start(mode: String, code: String) -> void:
 	if _busy or Net.connecting and ui.loading.visible: return
 	Net.leave(); Net.forget()      # a room may still be answering
-	if mode == "practice": _begin(); return      # on whatever map is there
+	if mode == "practice": await _whole(); _begin(); return      # on whatever map is there
 	if mode == "solo": Game.world = await _ground(Game.world, Game.worlds.all.has(Game.world)); _begin(); return
 	var o: Dictionary = ui.menu.lobby.opts(mode, code)
 	if o.has("new"):
@@ -63,12 +79,19 @@ func start(mode: String, code: String) -> void:
 	Net.join(Net.default_url(), code if mode == "join" else "", Game.pname, Game.color, o)
 
 var _busy := false
+func _whole(stay := false) -> void:
+	## Waits for what World.finish() still has to build, faster than behind the title.
+	if World.I.whole: return
+	_busy = true; ui.wait_for(true); World.I.finish(100000); await ui.progress(0.9, "Planting 8,000 trees")
+	if not World.I.whole: await World.I.completed
+	_busy = false; if not stay: ui.wait_for(false)
+
 func _ground(id: String, known: bool, stay := false) -> String:
 	## Sees to it that the right map is there for a world, which may take some seconds. A new one gets another number when its paths
 	## turn out to be blocked, so it is asked before anybody else hears of it. Returns the id it has in the end.
 	## stay: leaves the loading screen up when there was something to build.
-	if Worlds.map_of(id) == Geo.map: return id
-	_busy = true; ui.wait_for(true); await ui.progress(0.02, "Moving the regions around" if Worlds.map_of(id) else "Unrolling the terrain")
+	if Worlds.map_of(id) == Geo.map: await _whole(stay); return id
+	World.I.dropped = true; _busy = true; ui.wait_for(true); await ui.progress(0.02, "Moving the regions around" if Worlds.map_of(id) else "Unrolling the terrain")
 	var made: WorldData = null
 	if Worlds.map_of(id) == 0: Geo.shuffle(0)
 	else:
@@ -98,7 +121,7 @@ func _rebuild(made: WorldData) -> void:
 func _joined() -> void:
 	var back := false
 	if not Game.playing:
-		if Worlds.map_of(Net.world) != Geo.map:      # the others are playing already. What they say meanwhile waits
+		if Worlds.map_of(Net.world) != Geo.map or not World.I.whole:      # the others are playing already. What they say meanwhile waits
 			var w := Net.world; Net.held = true; await _ground(w, true); Net.held = false
 			if not Net.online or Net.world != w: Net.leave(); Net.forget(); ui.show_title(); ui.say(Loc.t("Connection lost"), true); return
 		back = Game.enter_room_world(Net.world); _begin()

@@ -63,6 +63,15 @@ jobs:
           name: pawa-web
           path: build/pawa-web.zip
           retention-days: 14
+      - name: Build for Windows
+        run: sh build.sh windows
+      - name: Pack for Windows
+        run: cp LICENSE build/windows/LICENSE.txt && cp game/fonts/OFL.txt build/windows/FONTS-LICENSE.txt && cd build/windows && zip -qr9 ../pawa-windows.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pawa-windows
+          path: build/pawa-windows.zip
+          retention-days: 14
       - name: Look up the compressed engine      # deploy.yml needs it and it takes over a minute to make, so a new Godot is compressed here, once
         if: github.ref == 'refs/heads/main'
         id: engine
@@ -105,6 +114,7 @@ jobs:
         run: |
           sh tools/test_next_version.sh
           node tools/test_patch_engine.js
+          node tools/test_tunes.js
           python3 tools/i18n_check.py
           node server/test.js
       - name: Game tests

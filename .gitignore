@@ -12,3 +12,4 @@ game/audio/mus_*.wav
 game/audio/fight_*.wav
 # copied here by build.sh
 game/data/changelog.md
+game/data/classic.bin

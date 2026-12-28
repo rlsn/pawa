@@ -14,6 +14,19 @@ static func build(area: Springs) -> void:
 	var stone_mat := w.terrain_material(true)
 	var foot := Mk.new()
 	StoneArt.mass(foot,Geo.B.ISLAND,StoneArt.Cut.DIP,Vector3.ZERO,Vector3.ONE,0.0)
+	for site: Array in w.once("cliffs",_sites.bind(area)):
+		var mid: Vector2 = site[0]
+		var cell := Vector2i((mid/TILE).floor())
+		if not patches.has(cell):
+			patches[cell] = Mk.new()
+			tufts[cell] = SpringArt.Crown.new()
+		_face(w,patches[cell],tufts[cell],mid,site[1],site[2],foot)
+	_draw(w,patches,stone_mat)
+	_draw(w,tufts,w.grove_mat)
+
+static func _sites(area: Springs) -> Array:
+	var w := area.world
+	var sites := []
 	var centres := {}
 	# Each grid edge crosses the height contour at most once, independently
 	# of the coastline's orientation. Do not decorate beaches or access paths.
@@ -48,13 +61,8 @@ static func build(area: Springs) -> void:
 						if mid.distance_to(Vector2(c.x,c.y))<maxf(3.4,0.57*(c.z+size)): overlap = true
 				if overlap: continue
 				centres[id] = Vector3(mid.x,mid.y,size)
-				var cell := Vector2i((mid/TILE).floor())
-				if not patches.has(cell):
-					patches[cell] = Mk.new()
-					tufts[cell] = SpringArt.Crown.new()
-				_face(w,patches[cell],tufts[cell],mid,out,size,foot)
-	_draw(w,patches,stone_mat)
-	_draw(w,tufts,w.grove_mat)
+				sites.append([mid,out,size])
+	return sites
 
 static func _draw(w: World, patches: Dictionary, material: ShaderMaterial) -> void:
 	for k in patches:

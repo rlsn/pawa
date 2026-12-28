@@ -77,7 +77,16 @@ func _build_region(w: World) -> void:
 	for d in w.data.poi:
 		if d.t in STOPS and w.biome(d.p.x, d.p.z, d.p.y) == region:
 			stops.append(d)
-	_routes()
+	var trails: Array = world.once("trails%d" % region,func() -> Array:
+		_routes()
+		return [field.save_webp_to_buffer(false) if World.notes is Dictionary else null,paths,trail_edges,buoys])
+	if field == null:
+		field = Image.new()
+		field.load_webp_from_buffer(trails[0])
+		field.convert(Image.FORMAT_RGBA8)
+		paths.assign(trails[1])
+		trail_edges = trails[2]
+		buoys = trails[3]
 	if region == Geo.B.ZEN:
 		blend.zen_field = field
 		ZenMeadow.new().plant(self)
@@ -191,14 +200,21 @@ func _routes() -> void:
 	grid.default_compute_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	grid.default_estimate_heuristic = AStarGrid2D.HEURISTIC_OCTILE
 	grid.update()
-	var mask := Image.create_empty(grid.region.size.x, grid.region.size.y, false, Image.FORMAT_RGBA8)
-	mask.fill(Color(0,0,0,0))
-	for j in grid.region.size.y:
-		for i in grid.region.size.x:
+	# Most of the square is another region or too steep, so open what can be walked.
+	grid.fill_solid_region(grid.region)
+	var side := grid.region.size
+	var marks := PackedByteArray()
+	marks.resize(side.x*side.y*4)
+	var steep := 4.35 if region in [Geo.B.ISLAND,Geo.B.GRAVE,Geo.B.DESERT] else 3.8
+	for j in side.y:
+		var z := float(origin.y+j*STEP+1)
+		for i in side.x:
+			var x := float(origin.x+i*STEP+1)
+			var inside := world.biome(x,z) == region
+			if not inside and region not in [Geo.B.GRAVE,Geo.B.DESERT]: continue
 			var k := Vector2i(i,j)
-			var p := Vector2(origin + k * STEP) + CENTER
-			var inside := world.biome(p.x,p.y) == region
-			if inside: mask.set_pixelv(k, Color(1,0,0,0))
+			var p := Vector2(x,z)
+			if inside: marks[4*(j*side.x+i)] = 255
 			# A shuffled basin can have an isolated camp on the other side of
 			# a shallow saddle. Allow a short detour along the blended fringe.
 			elif region==Geo.B.DESERT and Geo.map!=0:
@@ -211,26 +227,20 @@ func _routes() -> void:
 						if world.biome(near.x,near.y)==region:
 							fringe = true
 							break
-				if not fringe:
-					grid.set_point_solid(k)
-					continue
-			elif region!=Geo.B.GRAVE or blend.sample_wastes(Vector3(p.x,0,p.y))<0.09:
-				grid.set_point_solid(k)
-				continue
-			var h := world.ground(p.x,p.y)
+				if not fringe: continue
+			elif region!=Geo.B.GRAVE or blend.sample_wastes(Vector3(p.x,0,p.y))<0.09: continue
+			var h := world.ground(x,z)
 			# Swimming is only a fallback for outlying islets. Stay away
 			# from the whirlpool and keep the landing on a gentle slope.
 			if region == Geo.B.ISLAND and h < 0.65 and not Geo.deep(p.x,p.y):
+				grid.set_point_solid(k,false)
 				grid.set_point_weight_scale(k,22.0)
 				continue
-			if h < 0.65 or world.blocked(p.x,p.y):
-				grid.set_point_solid(k)
-				continue
-			var grade := maxf(absf(world.ground(p.x+2,p.y)-world.ground(p.x-2,p.y)), absf(world.ground(p.x,p.y+2)-world.ground(p.x,p.y-2)))
-			if grade > (4.35 if region in [Geo.B.ISLAND,Geo.B.GRAVE,Geo.B.DESERT] else 3.8):
-				grid.set_point_solid(k)
-				continue
-			var road := Extras.road(world.data,p)
+			if h < 0.65 or world.blocked(x,z): continue
+			var grade := maxf(absf(world.ground(x+2,z)-world.ground(x-2,z)), absf(world.ground(x,z+2)-world.ground(x,z-2)))
+			if grade > steep: continue
+			var road := world.data.road(x,z)
+			grid.set_point_solid(k,false)
 			grid.set_point_weight_scale(k, 16.0 if not inside else 1.0 if road < 4.5 else 3.2 + grade * grade + 0.55 * density.get_noise_2dv(p))
 	# A camp's three tents are physical props, outside the building grid.
 	for k in world.data.props:
@@ -244,6 +254,7 @@ func _routes() -> void:
 				for y in range(-2,3):
 					var q := cell + Vector2i(x,y)
 					if p.distance_to(Vector2(origin+q*STEP)+CENTER) < 3.4: grid.set_point_solid(q)
+	var mask := Image.create_from_data(side.x,side.y,false,Image.FORMAT_RGBA8,marks)
 	mask.resize(size_m.x / 12, size_m.y / 12, Image.INTERPOLATE_BILINEAR)
 	mask.resize(size_m.x, size_m.y, Image.INTERPOLATE_BILINEAR)
 	field = mask
@@ -376,11 +387,11 @@ func _cliff(p: Vector2) -> bool:
 
 func _free(p: Vector2, tree: bool, shore := false) -> bool:
 	var uv := Vector2i((p - Vector2(origin)).floor())
-	if not Rect2i(Vector2i.ZERO,size_m).has_point(uv): return false
+	if uv.x<0 or uv.y<0 or uv.x>=size_m.x or uv.y>=size_m.y: return false
 	var c := field.get_pixelv(uv)
 	if c.r < 0.55 or c.g > 0.02 or c.a > 0.02 or c.b > (0.44 if tree else 0.94): return false
-	if Extras.road(world.data,p) < (9.5 if tree else 7.3) or world.blocked(p.x,p.y): return false
-	if world.biome(p.x,p.y) != region or world.ground(p.x,p.y) < (0.12 if shore else 0.95): return false
+	if world.data.road(p.x,p.y) < (9.5 if tree else 7.3) or world.ground(p.x,p.y) < (0.12 if shore else 0.95): return false
+	if world.blocked(p.x,p.y) or world.biome(p.x,p.y) != region: return false
 	if region == Geo.B.ISLAND and _cliff(p): return false
 	if tree:
 		for dir in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
@@ -1168,6 +1179,7 @@ func _scatter(mesh: Mesh, groups: Dictionary, distance := 112.0, brush := false,
 			if not cells.has(key): cells[key] = []
 			cells[key].append(xf)
 	for instances: Array in cells.values():
+		await world.breathe()
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.mesh = mesh

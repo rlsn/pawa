@@ -70,6 +70,7 @@ var picture: Texture2D              # the map as the map page and the radar show
 
 func setup(progress := Callable(), made: WorldData = null) -> void:
 	## The classic world is a file. For any other, the result of WorldGen comes in.
+	_gate = Geo.REALMS[2].gate; _low = _gate.y - 25.0
 	data = made if made else ResourceLoader.load("res://data/world.res", "", ResourceLoader.CACHE_MODE_IGNORE)      # not from the cache: the hidden places write into it
 	realms = Realms.new(); realms.setup(data); H = realms.carve(data.heights); add_child(surface)
 	blk = data.block
@@ -94,14 +95,47 @@ func setup(progress := Callable(), made: WorldData = null) -> void:
 	pasture.plan(springs.zen)
 	Net.on("flock",pasture.remote_launch)
 	sun_gate.build(self)
-	mesas.build(self)
-	badlands.build(self)
-	highway.build(self)
-	sector.build(self)
-	preload("res://world/sector_flora.gd").build(self,sector.colonies)
+	if later: whole = false
+	else: await _far()
 	if progress.is_valid(): await progress.call(0.22, "Hanging the sun")
 	_atmosphere(); add_child(realms); add_child(Terrace.new())
 	_landmarks()
+
+# ------------------------------------------------------------------ what can wait
+# From the roof behind the title you cannot see the mesas, the rust valley, the highway and the vents. With `later` set, setup() leaves them out and finish() adds
+# them while the title is up, a few milliseconds per frame. Nobody may start playing before `whole` is true, see _whole() in main.gd.
+signal completed
+signal _next
+var later := false; var whole := true
+var dropped := false      # another map is on its way, so the rest is not needed any more
+var _slice := 0; var _due := 0      # how long to work in one frame, in microseconds, and until when in this one. 0 = without a break
+var _quality := []
+func breathe() -> void:
+	## Awaited between two pieces of work. Waits for _process() and not for the tree: when the world is taken down meanwhile, the rest is simply never done.
+	if _slice > 0 and Time.get_ticks_usec() > _due: await _next; _due = Time.get_ticks_usec() + _slice
+
+func finish(slice := 5000) -> void:
+	## Asked again, it only changes the pace.
+	if whole: return
+	if _slice > 0: _slice = slice; return
+	_slice = slice; await breathe(); await _far(); _slice = 0; whole = true
+	if _quality: set_quality.callv(_quality)
+	completed.emit()
+
+func _far() -> void:
+	await mesas.build(self); await badlands.build(self); await highway.build(self); await sector.build(self)
+	await preload("res://world/sector_flora.gd").build(self,sector.colonies)
+
+# ------------------------------------------------------------------ worked out beforehand
+# What takes long to find but little to write down, such as the course of the trails, comes with the game for the classic map. tools/bake_classic.gd writes it
+# during build.sh. Only an exported game reads it: whoever works on this code always sees what it does now.
+const KNOWN := "res://data/classic.bin"
+static var known := {}; static var notes = null      # what was read, and what is being written down
+func once(key: String, work: Callable):
+	if Geo.map != 0: return work.call()
+	if notes is Dictionary: notes[key] = work.call(); return notes[key]
+	if known.is_empty(): known = {"": 0}; if OS.has_feature("template") and FileAccess.file_exists(KNOWN): known = bytes_to_var(FileAccess.get_file_as_bytes(KNOWN))
+	return known[key].duplicate(true) if known.has(key) else work.call()      # a copy: some of it is added to while building
 
 # ------------------------------------------------------------------ queries
 func height(x: float, z: float, y := 0.0) -> float:
@@ -120,8 +154,15 @@ func sea(x: float, z: float, y := 0.0, d := 0.6) -> bool:
 
 func swims(x: float, z: float, y: float, d: float) -> bool: return sea(x, z, y, d) and Geo.pit(x, z) > Geo.PIT + 0.5      # that you could swim in
 
+# These three are asked millions of times while the world is built, so they do on their own what GroundGrid.sample() and Geo.realm_at() would.
+var _gate := Vector3.ZERO; var _low := 0.0      # the way down to the cave, and how deep it gets dark in it
 func ground(x: float, z: float) -> float:
-	return GroundGrid.sample(H,x,z)
+	var n := GroundGrid.N; var fx := (x + Geo.HALF) / GroundGrid.STEP; var fz := (z + Geo.HALF) / GroundGrid.STEP
+	if H.size() == Geo.N * Geo.N: n = Geo.N; fx = (x + Geo.HALF) / Geo.STEP; fz = (z + Geo.HALF) / Geo.STEP      # not refined yet
+	if fx < 0.0 or fz < 0.0 or fx >= n - 1 or fz >= n - 1: return -26.0
+	var i := int(fx); var j := int(fz); var k := j * n + i; fx -= i; fz -= j
+	if fx + fz <= 1.0: var a := H[k]; return a + (H[k + 1] - a) * fx + (H[k + n] - a) * fz
+	var b := H[k + n + 1]; return b + (H[k + n] - b) * (1.0 - fx) + (H[k + 1] - b) * (1.0 - fz)
 
 # Keep paths, object IDs and deterministic placement on the authored grid.
 # Only after planting, re-seat the same roots on the final collision surface.
@@ -163,7 +204,9 @@ func refine_ground() -> void:
 	sector.plan(self)
 
 func biome(x: float, z: float, y := 0.0) -> int:
-	var r := Geo.realm_at(x, z, y); if r > 0: return Geo.REALMS[r].b
+	if y > Geo.SKY_Y or y <= Geo.DIVE_Y:
+		var r := Geo.realm_at(x, z, y); if r > 0: return Geo.REALMS[r].b
+	elif y < _low and Vector2(x - _gate.x, z - _gate.z).length() < Geo.PIT + 0.5: return Geo.REALMS[2].b
 	if Vector2(x, z).distance_to(Geo.CITY) < Geo.CITY_R + 14: return Geo.B.CITY
 	return data.biome[clampi(roundi((z + Geo.HALF) * 0.25), 0, Geo.N - 1) * Geo.N + clampi(roundi((x + Geo.HALF) * 0.25), 0, Geo.N - 1)]
 
@@ -172,7 +215,9 @@ func roof(x: float, z: float, y := 0.0) -> float:      # nothing flies higher th
 	var r := Geo.realm_at(x, z, y); return 1e9 if r < 2 or r == 2 and Geo.pit(x, z) < Geo.PIT else realms.lid(2, x, z) if r == 2 else Geo.DIVE_Y + 0.5
 
 func blocked(x: float, z: float, y := 0.0) -> bool:
-	var r := Geo.realm_at(x, z, y); if r > 0: return realms.open(r, x, z) != 1
+	if y > Geo.SKY_Y or y <= Geo.DIVE_Y:
+		var r := Geo.realm_at(x, z, y); if r > 0: return realms.open(r, x, z) != 1
+	elif y < _low and Vector2(x - _gate.x, z - _gate.z).length() < Geo.PIT + 0.5: return realms.open(2, x, z) != 1
 	var i := int((x + Geo.HALF) * 0.5); var j := int((z + Geo.HALF) * 0.5)
 	if i < 0 or j < 0 or i >= BLK or j >= BLK: return true
 	return blk[j * BLK + i] != 0
@@ -356,7 +401,7 @@ class LodGroup:
 		# and a metre of slack for rounding at the edges of the box.
 		var box := cell.bounds.grow(cell.end + 12.0)
 		reach = box if cells.is_empty() else reach.merge(box)
-		cells.append(cell)
+		cells.append(cell); active = true      # its turn at the next update(), even when it comes late
 
 	func update(eye: Vector3) -> void:
 		var near := reach.has_point(eye)
@@ -901,6 +946,7 @@ func settle() -> void:
 	Weather.I.shade(60.0); fog_tint = FOG_BIOME[biome(cam_pos.x, cam_pos.z, cam_pos.y)]; wetness = 1.0 if Weather.I.look.rain > 0.3 else 0.0
 
 func _process(dt: float) -> void:
+	if not dropped: _next.emit()
 	if env == null: return
 	update_detail(cam_pos)
 	gt += dt
@@ -1095,7 +1141,7 @@ func _mote(b: int) -> void:
 
 func set_quality(shade: int, glow: bool, far: int) -> void:
 	## Each from 0 to 2: how far shadows reach, and how much grows and how far away it can be seen.
-	sun.shadow_enabled = shade > 0
+	_quality = [shade, glow, far]; sun.shadow_enabled = shade > 0
 	sun.directional_shadow_max_distance = [0.0, 90.0, 140.0][shade]
 	env.glow_enabled = glow
 	if tufts != far: tufts = far; _make_grass([0, 6000, 12000][far])

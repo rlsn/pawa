@@ -44,7 +44,7 @@ func run() -> void:
 		_groves(w,original)
 		if buildings!=d.block: _fail("modified the saved building grid")
 		if saved!=d.heights: _fail("modified the saved heights")
-		_check(w,buildings,before)
+		await _check(w,buildings,before)
 		_check_save_stamp(d,places)
 		w.surface.free()
 		w.free()
@@ -179,9 +179,9 @@ func _check(w, buildings: PackedByteArray, before: PackedFloat32Array) -> void:
 	# Match build order: scree changes shade and advances the scatter RNG.
 	var body := StaticBody3D.new()
 	w.surface.add_child(body)
-	route._scree(w,body)
-	if Geo.map==0: _ground_cover(w)
-	else: _roots(w,route._plantings(w))
+	await route._scree(w,body)
+	if Geo.map==0: await _ground_cover(w)
+	else: _roots(w,await route._plantings(w))
 	print("Map ",Geo.map," outcrops ",route.outcrops.size(),", arches ",arches,
 			", feet ",route.feet.size(),", signs ",route.signs.size(),", trails ",area.paths.size(),
 			", wash ",route.wash,", changed heights ",changed,", trailers ",route.trailer.size())
@@ -214,10 +214,10 @@ func _ground_cover(w) -> void:
 	for kind in groups:
 		if not groups[kind].is_empty():
 			_fail("%s in the shallows at %s" % [kind,groups[kind][0].origin])
-	var plants: Dictionary = route._plantings(w)
+	var plants: Dictionary = await route._plantings(w)
 	_roots(w,plants)
 	_roadside(w,plants)
-	route._draw_plantings(plants)
+	await route._draw_plantings(plants)
 	var tall: Mesh = route.Flora.mesh("mane",0)
 	var short: Mesh = route.Flora.mesh("bunch",0)
 	if tall.get_aabb().end.y<short.get_aabb().end.y*1.25:

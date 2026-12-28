@@ -1265,9 +1265,13 @@ func rehearse(at: Vector3) -> void:
 		var mm: MultiMesh = vis[v]; n += 1; mm.visible_instance_count = 1
 		mm.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3.ONE * 0.2), at + Vector3(n * 0.1, 0.5, 0))); mm.set_instance_custom_data(0, Color(1, 1, 1, 2))
 	var z := _tele_node(at, 1.5, Color.WHITE); var B := Barrage.here(); B.multimesh.set_instance_transform(0, Transform3D(Basis(Vector3.UP, Vector3(B.now, 9.0, 0.0), Vector3(0.2, 0.0, 0.0)), at)); B.multimesh.set_instance_custom_data(0, Color(0, 0, 0, 1)); B.visible = true
+	var signs := []; for turn in [BaseMaterial3D.BILLBOARD_ENABLED, BaseMaterial3D.BILLBOARD_DISABLED]:      # as on loot and in shops
+		var s := Sprite3D.new(); s.texture = Icons.tex("cola"); s.pixel_size = 0.002; s.billboard = turn; s.shaded = false; s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD; s.position = at + Vector3(0.2, 0.6, 0.0); add_child(s); signs.append(s)
+	for i in 2: await get_tree().process_frame      # once without a lamp and once with one: those are different shaders
 	Fx.light(at + Vector3.UP, Color.WHITE, 1.0, 9.0, 0.5); Fx.sparks(at, Color.WHITE, 3, 1.0); Fx.shell(at, 1.0, Color.WHITE); Fx.shell(at, 1.0, Color.WHITE, 0.45, true); Fx.beam(at, at + Vector3.UP, Color.WHITE); Fx.debris(at, Color.WHITE, 2, 1.0)
 	for i in 3: await get_tree().process_frame
-	z.queue_free(); B.multimesh.set_instance_transform(0, Barrage.NONE); rehearsing = false
+	z.queue_free(); for s in signs: s.queue_free()
+	B.multimesh.set_instance_transform(0, Barrage.NONE); rehearsing = false
 
 func _draw_projs(steps := 1) -> void:
 	if rehearsing: return

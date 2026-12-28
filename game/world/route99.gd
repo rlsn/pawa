@@ -522,6 +522,7 @@ func build(w: World) -> void:
 	body.collision_mask = 0
 	w.surface.add_child(body)
 	for item in outcrops:
+		await w.breathe()
 		var key: String = item.kind+str(item.v)
 		if not rocks.has(key):
 			rocks[key] = Rock.mesh(item.kind,item.v)
@@ -538,7 +539,7 @@ func build(w: World) -> void:
 			flag.transform = instance.transform.translated_local(Vector3(-8.62,15.85,0.24))
 			flag.visibility_range_end = 250.0
 			w.surface.add_child(flag)
-	_scree(w,body)
+	await _scree(w,body)
 	for xf in trailer:
 		var cart := MeshInstance3D.new()
 		cart.mesh = preload("res://world/route_trailer.gd").mesh()
@@ -560,7 +561,7 @@ func build(w: World) -> void:
 		node.visibility_range_end = 210.0
 		w.surface.add_child(node)
 	if wash.is_finite(): _pool(w)
-	_scatter(w)
+	await _scatter(w)
 
 func _solid(body: StaticBody3D, node: MeshInstance3D) -> void:
 	# Bake non-uniform ridge scales into the triangles, not the shape node.
@@ -576,9 +577,10 @@ func _scree(w: World, body: StaticBody3D) -> void:
 	lips.clear()
 	var tiles := {}
 	var saved := rng.state
-	_shelves(w,tiles)
+	await _shelves(w,tiles)
 	rng.state = saved
 	for f in feet:
+		await w.breathe()
 		var p := Vector2(f.x,f.y)
 		var key := Vector2i((p/64.0).floor())
 		if not tiles.has(key): tiles[key] = Mk.new()
@@ -605,6 +607,7 @@ func _scree(w: World, body: StaticBody3D) -> void:
 			area._stamp(base,width*1.42,2,0.43)
 			area._stamp(base,width*0.83,3,0.9)
 	for m: Mk in tiles.values():
+		await w.breathe()
 		if m.v.is_empty(): continue
 		var node := MeshInstance3D.new()
 		node.mesh = m.mesh()
@@ -622,6 +625,7 @@ func _near_trunk(p: Vector2, reach: float) -> bool:
 # strike and leave gaps, especially where a path or a wash cuts across it.
 func _shelves(w: World, tiles: Dictionary) -> void:
 	for item in outcrops:
+		await w.breathe()
 		if item.kind!="fin": continue
 		var xf: Transform3D = item.xf
 		var p := Vector2(xf.origin.x,xf.origin.z)
@@ -674,6 +678,7 @@ func _plantings(w: World) -> Dictionary:
 			"ocotillo","shale","barrel","column","brush","gold","mane","runner"]: groups[type] = []
 	for cell in w.data.props:
 		if Realms.layer(cell)!=0: continue
+		await w.breathe()
 		for type in SKINS:
 			var g: PackedFloat32Array = w.data.props[cell].get(type,PackedFloat32Array())
 			for i in range(0,g.size(),6):
@@ -692,6 +697,7 @@ func _plantings(w: World) -> Dictionary:
 				else:
 					_patch(w,groups,p,3 if type=="drybush" else 8,size)
 	for foot in feet:
+		await w.breathe()
 		var p := Vector2(foot.x,foot.y)
 		var wind := rng.randf()*TAU
 		for i in 2:
@@ -709,6 +715,7 @@ func _plantings(w: World) -> Dictionary:
 				_patch(w,groups,p,rng.randi_range(5,10),rng.randf_range(0.75,1.1))
 	# Weathering follows the actual asphalt even on a new map.
 	for j in range(area.origin.y,area.origin.y+area.size_m.y,6):
+		await w.breathe()
 		for i in range(area.origin.x,area.origin.x+area.size_m.x,6):
 			var p := Vector2(i+rng.randf()*6,j+rng.randf()*6)
 			if w.biome(p.x,p.y)!=DESERT: continue
@@ -726,14 +733,14 @@ func _plantings(w: World) -> Dictionary:
 		var p := Vector2(xf.origin.x,xf.origin.z)
 		_scrub(w,groups,p+Vector2(-1.5,0.8),Vector2.LEFT)
 		_patch(w,groups,p+Vector2(0.8,-1.5),17,1.12)
-	_long_grass(w,groups)
-	for plant in nurses: _understorey(w,groups,plant)
+	await _long_grass(w,groups)
+	for plant in nurses: await w.breathe(); _understorey(w,groups,plant)
 	if wash.is_finite(): _banks(w,groups)
 	var talus := Talus.new()
-	var deposits := talus.collect(w,feet,lips,roots)
+	var deposits := await talus.collect(w,feet,lips,roots)
 	_rock_gardens(w,groups,talus.pockets)
-	Cover.new().grow(w,area,groups,roots,shrubs)
-	talus.finish(groups,roots)
+	await Cover.new().grow(w,area,groups,roots,shrubs)
+	await talus.finish(groups,roots)
 	for key in deposits: groups[key] = deposits[key]
 	return groups
 
@@ -761,13 +768,13 @@ func _rock_gardens(w: World, groups: Dictionary, pockets: Array[Vector4]) -> voi
 			_put(w,groups,kind,q,size*(1.14-0.15*j))
 
 func _scatter(w: World) -> void:
-	_draw_plantings(_plantings(w))
+	await _draw_plantings(await _plantings(w))
 
 func _draw_plantings(groups: Dictionary) -> void:
 	for type in groups:
 		if groups[type].is_empty(): continue
 		if type is int:
-			area._scatter(Rock.pebble(type),{0:groups[type]},82.0,false,true,Rock.material())
+			await area._scatter(Rock.pebble(type),{0:groups[type]},82.0,false,true,Rock.material())
 			continue
 		if type in ["sage","yucca"]:
 			var ages := [[],[],[]]
@@ -776,7 +783,7 @@ func _draw_plantings(groups: Dictionary) -> void:
 				ages[0 if s>=1.01 else 1 if s<0.66 else 2].append(xf)
 			for age in ages.size():
 				if not ages[age].is_empty():
-					area._scatter(Flora.mesh(type,age),{0:ages[age]},54.0 if age==1 else 84.0,true)
+					await area._scatter(Flora.mesh(type,age),{0:ages[age]},54.0 if age==1 else 84.0,true)
 			continue
 		var mesh: Mesh
 		match type:
@@ -790,7 +797,7 @@ func _draw_plantings(groups: Dictionary) -> void:
 		if type=="bunch": dist = 42.0
 		if type=="mane": dist = 38.0
 		var shadows: bool = type in ["column","offshoot","brush","pear","shale","barrel"]
-		area._scatter(mesh,{0:groups[type]},dist,type not in ["chips","shale"],shadows)
+		await area._scatter(mesh,{0:groups[type]},dist,type not in ["chips","shale"],shadows)
 	area.texture.update(area.field)
 
 # Low shelves on alternate dry banks. Always measure from the current
@@ -943,6 +950,7 @@ func _long_grass(w: World, groups: Dictionary) -> void:
 			var q := p+Vector2.from_angle(a)*(foot.z+2.53)
 			if _colony(w,groups,sites,q,rng.randf_range(0.78,1.31),a+1.46): break
 	for j in range(area.origin.y,area.origin.y+area.size_m.y,11):
+		await w.breathe()
 		for i in range(area.origin.x,area.origin.x+area.size_m.x,11):
 			var p := Vector2(i+rng.randf()*11,j+rng.randf()*11)
 			if w.biome(p.x,p.y)!=DESERT: continue

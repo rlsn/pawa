@@ -26,6 +26,12 @@ static func sculpt(a: Springs, heights: PackedFloat32Array) -> void:
 	pads.resize(a.size_m.x,a.size_m.y,Image.INTERPOLATE_BILINEAR)
 	a.pads = ImageTexture.create_from_image(pads)
 	var town := Geo.town(a.region)
+	var town_at: Vector2 = town.p
+	var town_r: float = town.r+8
+	var arena_at: Vector2 = a.arena.p
+	var arena_r: float = a.arena.r+10
+	var field := a.field
+	var w := a.world
 	var stride := int(GroundGrid.STEP)
 	# The grid is aligned to the world, while generated region origins can be odd.
 	for z in range(a.origin.y+posmod(-a.origin.y,stride),a.origin.y+a.size_m.y,stride):
@@ -38,12 +44,14 @@ static func sculpt(a: Springs, heights: PackedFloat32Array) -> void:
 			var y := heights[k]
 			if y<0.05 or y>7.5: continue
 			var uv := Vector2i(x,z)-a.origin
-			var mask := a.field.get_pixelv(uv)
+			var mask := field.get_pixelv(uv)
 			if mask.r<0.88 or mask.a>0.0 or mask.g>0.0 or mask.b>0.18: continue
 			var p := Vector2(x,z)
-			if p.distance_to(town.p)<town.r+8 or p.distance_to(a.arena.p)<a.arena.r+10: continue
-			if a.world.blocked(x,z) or a.world.biome(x,z)!=a.region: continue
-			var margin := smoothstep(6.5,12.0,Extras.road(a.world.data,p))*smoothstep(0.88,1.0,mask.r)
+			var road := w.data.road(x,z)
+			if road<=6.5: continue
+			if p.distance_to(town_at)<town_r or p.distance_to(arena_at)<arena_r: continue
+			if w.blocked(x,z) or w.biome(x,z)!=a.region: continue
+			var margin := smoothstep(6.5,12.0,road)*smoothstep(0.88,1.0,mask.r)
 			if margin<=0.0: continue
 			var seam := pads.get_pixelv(uv).r
 			var pad := smoothstep(0.012,0.205,seam)
