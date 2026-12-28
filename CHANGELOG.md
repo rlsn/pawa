@@ -2,6 +2,18 @@
 
 ## 0.17.0
 
+**Potentials with room**
+- There are no common potentials any more. Whatever you find or buy is uncommon at least, and the two you wake up with are the only common ones. The rarer ones turn up as often as before.
+- Potentials have more slots, and far more the rarer they are: 6 to 10 for an uncommon one, 9 to 15 for a rare one, 12 to 20 for an epic one and 15 to 25 for a legendary one.
+- Then the type has its say. Vast ones hold half as many again, up to 38. Patient, Deep, Balanced and Crowded ones hold a little more, Gifted, Rapid and Restless ones a little less, and with a Chaotic one anything can happen. A potential that shuffles has two more, as before.
+- What you already have in a saved world stays as it is.
+- Long rows are shown on two lines, so that the modules stay big enough to grab.
+
+**Bosses last longer**
+- A boss is meant to take about two minutes now, from the first one to THE ALGORITHM, and a little more with every level. The early ones were over in half a minute, so they have about three times the health they had. From level 5 to 7 it is about twice as much, then less, and THE ALGORITHM has hardly changed.
+- Legacy System, Deepfake and Terms of Service take about five minutes, with about twice the health. LADY CLAUDE keeps hers.
+- Every player more in the fight brings a boss as much health again as it has for one. It was two thirds of that.
+
 **PAWA for Windows**
 - There is a Windows version now, next to the browser one: download the zip from the release page on GitHub, unpack it and start PAWA.exe. It has everything, music included.
 - It plays with everybody else. Rooms and the Pawaboard are the same ones as in the browser, as long as both have the same version of the game. When there is a newer one, the room list says so.

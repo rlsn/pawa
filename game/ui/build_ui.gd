@@ -9,7 +9,7 @@ extends Control
 var areas: Array = []          # [Rect2, kind, data] rebuilt every draw
 var drag := {}                 # {id | pot, from}, {drink}, {card} or {cast: [power, first slot, last], off: slots between its left edge and the mouse}
 var plan := {}                 # see _plan: the rows are drawn as they will be
-var seats := [[0.0, 1.0], [0.0, 1.0]]      # for each power the left edge of its first slot, and from one slot to the next
+var seats := [[0.0, 1.0, 0.0, 1.0, 1, 1.0, 1], [0.0, 1.0, 0.0, 1.0, 1, 1.0, 1]]      # for each power the left edge of its first slot, from one slot to the next, the top, the size, slots in a line, from one line to the next, and lines
 var slide := [0.0, 0.0]        # how far each power card is from its place
 var card_h := 0.0              # distance between the two cards
 var press := Vector2.ZERO
@@ -71,7 +71,7 @@ func _sorted() -> Array:
 func _bag() -> Array:
 	## What the shelf shows: module ids, a second copy after the first one, then spare potentials as their number in Game.pots.
 	if Game.practice:
-		if filter == CORES: return seek.pick(range(Mods.POT_KINDS.size() * 5).map(func(k): return (k % Mods.POT_KINDS.size()) * 5 + 4 - int(k / float(Mods.POT_KINDS.size()))), func(k): return Seek.of_pot(Mods.pot_base(k / 5, k % 5)))
+		if filter == CORES: return seek.pick(range(Mods.POT_KINDS.size() * 4).map(func(k): return (k % Mods.POT_KINDS.size()) * 5 + 4 - int(k / float(Mods.POT_KINDS.size()))), func(k): return Seek.of_pot(Mods.pot_base(k / 5, k % 5)))
 		if filter == TARGETS: return seek.pick(MuseumUi._monsters(), func(k): return [MuseumUi._mon_name(k), ""])
 		if filter == PERKS: return seek.pick(Game.perks_by_kind().filter(Game.to_try), func(k): return [Loc.t(Game.PERKS[k][0]), Loc.t(Game.PERKS[k][1])])
 		return seek.pick(_sorted(), Seek.of_mod)
@@ -106,7 +106,7 @@ func _draw() -> void:
 		if stw > 12.0:      # the weather goes first
 			Kit.box(self, Rect2(wx, 13, stw + 36, 26), Color(Kit.SUN, 0.2), Kit.SUN, 2, 13); for k in 2: draw_rect(Rect2(wx + 10 + k * 6, 20, 3.5, 12), Kit.SUN)
 			Kit.text(self, Vector2(wx + 26, 31), st, 14, Color.WHITE, "bold", 0, stw)
-	var ph := clampf((S.y - 78.0 - 290.0) * 0.5, 146.0, 176.0)
+	var ph := clampf((S.y - 78.0 - 290.0) * 0.5, 146.0, 210.0 if Game.powers.any(func(p): return _long(p.pot)) else 176.0)
 	card_h = ph + 8.0; var top: int = drag.get("card", 0); var sw := _swapping()
 	if drag.has("card"): slide[top] = clampf(mouse.y - press.y, -card_h * top, card_h * (1 - top))
 	for i in 2: if i != top or not drag.has("card"): slide[i] = lerpf(slide[i], (card_h if i == 0 else -card_h) if sw else 0.0, 1.0 - exp(-dt * 16.0))
@@ -228,9 +228,13 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 	elif not hide: WhyUi.mana(self, Rect2(r.position + Vector2(24, 68), Vector2(r.size.x - 40, 18)) if tall else Rect2(x, y + 9, r.size.x - 220, 18), pw)
 	# slots
 	var gf := gift_tiles(pot); var bar := 12.0 if not gf.is_empty() else 0.0      # what it always casts comes first, and nothing moves it
-	var n: int = pot.cap; var all := n + gf.size(); var gapx := 8.0 if all <= 12 else (5.0 if all <= 17 else 2.0); var sz := minf(48.0, (r.size.x - 40.0 - bar + gapx) / all - gapx); var y0 := r.position.y + (98.0 if tall else 66.0); var left := r.position.x + 24; var x0 := left + gf.size() * (sz + gapx) + bar
-	var at := func(k: int) -> Rect2: return Rect2(x0 + k * (sz + gapx), y0, sz, sz)
-	seats[i] = [x0, sz + gapx, y0, sz]; var next: bool = not plan.is_empty() and plan.rows.has(i); var row: Array = plan.rows[i] if next else pw.slots
+	var n: int = pot.cap; var y0 := r.position.y + (98.0 if tall else 66.0); var gapx := 0.0; var sz := 0.0; var per := n; var lines := 1
+	for l in range(1, 5 if _long(pot) else 2):      # as many lines as make the slots biggest
+		var c := ceili(n / float(l)); var w := c + gf.size(); var g := 8.0 if w <= 12 else (5.0 if w <= 17 else 2.0); var s := minf(minf(48.0, (r.size.x - 40.0 - bar + g) / w - g), (r.end.y - 30.0 - y0 + LINE) / l - LINE if l > 1 else 48.0)
+		if s > sz: sz = s; gapx = g; per = c; lines = l
+	var left := r.position.x + 24; var x0 := left + gf.size() * (sz + gapx) + bar; var y1 := y0 + (lines - 1) * (sz + LINE)      # the top of the last line
+	var at := _seat.bind(i)
+	seats[i] = [x0, sz + gapx, y0, sz, per, sz + LINE, lines]; var next: bool = not plan.is_empty() and plan.rows.has(i); var row: Array = plan.rows[i] if next else pw.slots
 	var gs := Why.groups(pw) if not hide and not _carrying() else []; var mixed: bool = pot.shuffle and not pw.tidy
 	var saying: bool = not gs.is_empty() and _useless(gs[0]) and not (inside or kb or not drag.is_empty() or coach() != "")      # a sentence needs the line below the slots
 	var over := -1; if inside and drag.is_empty() and not hide: for k in n: if pw.slots[k] != "" and _hot(at.call(k)): over = k
@@ -245,7 +249,7 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 	for k in gf.size(): Kit.gift(self, Rect2(left + k * (sz + gapx), y0, sz, sz), gf[k], _hv("g%d_%d" % [i, k], k == gh), 0.35 if gh < 0 and not show.lit.is_empty() and over >= 0 else 1.0)
 	if bar > 0.0: draw_line(Vector2(x0 - (bar + gapx) * 0.5, y0 + 5), Vector2(x0 - (bar + gapx) * 0.5, y0 + sz - 5), Color(Kit.SUN, 0.55), 2.0)
 	if not hide and not mixed and not next: _frames(i, pw, pv, at, show)
-	if next and plan.i == i: Kit.box(self, at.call(plan.s).merge(at.call(plan.s + plan.n - 1)).grow(4), Color(Kit.SUN, 0.25), Kit.SUN, 3, 11)
+	if next and plan.i == i: for q in _spread(i, plan.s, plan.s + plan.n - 1): Kit.box(self, q.grow(4), Color(Kit.SUN, 0.25), Kit.SUN, 3, 11)
 	for k in n:
 		var q: Rect2 = at.call(k); var h := _hot(q); var car := drag.has("id") and _carrying(); var src: bool = not next and (drag.get("from", []) == [i, k] or drag.has("cast") and _carrying() and drag.cast[0] == i and k >= drag.cast[1] and k <= drag.cast[2]); var id: String = row[k]
 		var hv := _hv("s%d_%d" % [i, k], h and (car or id != "")); if car and id == "": hv = maxf(hv, 0.35 + 0.15 * sin(open_t * 7.0))
@@ -255,11 +259,11 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 		if show.lit.has(k) or show.from.has(k): Kit.box(self, q.grow(1), Color(0, 0, 0, 0), Kit.SUN if show.lit.has(k) else Color.WHITE, 3, 10)
 		if out: Kit.box(self, q.grow(2), Color(0, 0, 0, 0), Kit.RED, 3, 10); draw_line(q.position + Vector2(8, 8), q.end - Vector2(8, 8), Kit.RED, 4.0, true)
 		if id != "" and h and drag.is_empty(): tip = {"id": id, "at": [i, k]} if not hide else {"id": id}
-	if hide: Kit.text(self, Vector2(left, y0 + sz + 30), Loc.t("How many shots will the first cast fire?"), 15, Kit.SUN, "bold", 0, r.size.x - 44); return
+	if hide: Kit.text(self, Vector2(left, y1 + sz + 30), Loc.t("How many shots will the first cast fire?"), 15, Kit.SUN, "bold", 0, r.size.x - 44); return
 	# only what needs a look is marked: a frame around what mana does not reach, a sign on the rest
 	for g in gs:
 		if g.k == "wait" or g.k == "mana" and not _useless(g): continue
-		elif g.k == "mana": for q in _runs(pw, g.slots): Kit.box(self, at.call(q[0]).merge(at.call(q[1])).grow(2), Color(0, 0, 0, 0), WhyUi.COL[Why.NOT], 3, 10)
+		elif g.k == "mana": for q in _runs(pw, g.slots): for b in _spread(i, q[0], q[1]): Kit.box(self, b.grow(2), Color(0, 0, 0, 0), WhyUi.COL[Why.NOT], 3, 10)
 		else: for k in g.slots: WhyUi.mark(self, at.call(k).position + Vector2(sz - 5, 5), Why.NOT if g.k == "idle" else Why.PARTLY)
 	var many := {}; for g in pv: for q in g.fan: if q[3]: many[q[1][0]] = maxi(many.get(q[1][0], 0), q[2])
 	if next or over < 0: many.clear()
@@ -267,15 +271,27 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 		var t := "×%d" % many[k]; var w := Kit.width(t, 13, "num") + 8.0; var p: Vector2 = at.call(k).end + Vector2(3.0 - w, -14); Kit.box(self, Rect2(p, Vector2(w, 17)), Kit.q(Kit.INK), Color.WHITE, 2, 6); Kit.text(self, p + Vector2(w * 0.5, 13), t, 13, Color.WHITE, "num", 1)
 	if mixed: _turns(pw.deal(dealt[i]), at, show)
 	_arrows(pw, at, show, over)
-	if show.cool > 0.0: var a: Rect2 = at.call(0).merge(at.call(n - 1)); draw_rect(Rect2(a.position.x, a.position.y - 9.0, a.size.x * show.cool, 3), Kit.ICE)      # the recharge running down
+	if show.cool > 0.0: var a: Rect2 = _spread(i, 0, n - 1)[0]; draw_rect(Rect2(a.position.x, a.position.y - 9.0, a.size.x * show.cool, 3), Kit.ICE)      # the recharge running down
 	# one sentence below: what the module under the mouse does to the others, or what is wrong
-	var ly := y0 + sz + 23.0; var lw := r.size.x - 44.0
+	var ly := y1 + sz + 23.0; var lw := r.size.x - 44.0
 	if over < 0 and _hot(head) and drag.is_empty() and not saying and pw.slots.any(func(id): return id != ""): Kit.keys(self, Vector2(left, ly - 5), [["X", Loc.t("Everything back to the bag")]], 1.0, 0, 13)
 	elif over >= 0 and not mixed: Kit.text(self, Vector2(left, ly), _scope(pw, pv, over), 14, Color.WHITE, "bold", 0, lw)
 	elif not versus[i].is_empty() and over < 0: _versus_line(versus[i], Vector2(left, ly), lw)
 	elif saying:
 		var g: Dictionary = gs[0]; var s := WhyUi.short(g) if g.k == "mana" else WhyUi.say(pw, g.why); var w := minf(Kit.width(s, 14, "bold"), lw); var col: Color = WhyUi.COL[Why.NOT]
 		Kit.text(self, Vector2(minf(at.call(g.slots[0]).position.x, left + lw - w), ly), s.get_slice("\n", 0), 14, col, "bold", 0, w)
+
+const LINE := 14.0             # between two lines of slots
+const LONG := 18               # more than this, and one line would make them too small to use
+static func _long(pot: Dictionary) -> bool: return int(pot.cap) + gift_tiles(pot).size() > LONG
+func _seat(k: int, i: int) -> Rect2: var q: Array = seats[i]; return Rect2(q[0] + (k % q[4]) * q[1], q[2] + floori(k / float(q[4])) * q[5], q[3], q[3])
+func _spread(i: int, a: int, b: int) -> Array:
+	## The slots from a to b of power i as rectangles, one for each line they are on.
+	var out := []; var per: int = seats[i][4]
+	while a <= b: var e := mini(b, (floori(a / float(per)) + 1) * per - 1); out.append(_seat(a, i).merge(_seat(e, i))); a = e + 1
+	return out
+func _line(i: int, y: float) -> int: var q: Array = seats[i]; return clampi(floori((y - q[2] + LINE * 0.5) / q[5]), 0, q[6] - 1)      # the line of power i closest to this height
+func _along(i: int, y: float) -> float: return _line(i, y) * seats[i][4] + (mouse.x - seats[i][0]) / seats[i][1]      # how far along its row the mouse is, in slots, counted from the left edge of the first one
 
 static func _useless(g: Dictionary) -> bool: return g.k == "idle" or g.k == "mana" and g.pct >= 100.0      # something to act on, not just to know
 
@@ -336,18 +352,18 @@ static func spans(l: Array, all: Dictionary) -> Array:
 func _frames(i: int, pw: Power, pv: Array, at: Callable, show: Dictionary) -> void:
 	## One frame for each cast, from left to right as they come, and one inside for what a trigger sets off. Beside the slots it can be picked up. The only cast there is needs no frame.
 	var l := Why.casts(pv); var all := {}; for c in l: for s in c: all[s] = true
-	var side: float = clampf((at.call(1).position.x - at.call(0).end.x) * 0.5 - 1.0, 0.5, 3.0); var alone := l.size() == 1
+	var side: float = clampf((seats[i][1] - seats[i][3]) * 0.5 - 1.0, 0.5, 3.0); var alone := l.size() == 1
 	for n in l.size():
 		var on: bool = show.on == n; var g: Dictionary = pv[n]; var ss := spans(l[n], all); var col := Kit.SUN if on else Color("8a80b8")
 		for k in ss.size():
-			var a: Rect2 = at.call(ss[k][0]).merge(at.call(ss[k][1])); var f := a.grow_individual(side, 4, side, 4)
-			var grip := a.grow_individual(side, 4, side, 18); areas.append([grip, "cast", [i, ss[k][0], ss[k][1]]])      # the slots come later and lie on top
-			var hv := _hv("cast%d_%d" % [i, ss[k][0]], drag.is_empty() and _hot(grip) and not range(ss[k][0], ss[k][1] + 1).any(func(s): return _hot(at.call(s))))
-			if not alone or hv > 0.02: var fa := hv if alone else 1.0; Kit.box(self, f, Kit.q(Color(col, ((0.2 if on else 0.1) + 0.2 * hv) * fa)), Kit.q(Color(col.lerp(Color.WHITE, hv), lerpf(1.0 if on else 0.6, 1.0, hv) * fa)), 2, 11)
+			var parts := _spread(i, ss[k][0], ss[k][1]); var grips := parts.map(func(a): return a.grow_individual(side, 4, side, 18.0 if _line(i, a.position.y) == seats[i][6] - 1 else LINE - 4.0))
+			for q in grips: areas.append([q, "cast", [i, ss[k][0], ss[k][1]]])      # the slots come later and lie on top
+			var hv := _hv("cast%d_%d" % [i, ss[k][0]], drag.is_empty() and grips.any(_hot) and not range(ss[k][0], ss[k][1] + 1).any(func(s): return _hot(at.call(s))))
+			if not alone or hv > 0.02: var fa := hv if alone else 1.0; for a in parts: Kit.box(self, a.grow_individual(side, 4, side, 4), Kit.q(Color(col, ((0.2 if on else 0.1) + 0.2 * hv) * fa)), Kit.q(Color(col.lerp(Color.WHITE, hv), lerpf(1.0 if on else 0.6, 1.0, hv) * fa)), 2, 11)
 			for q in _loaded(g):
 				var mine := spans(q[2].filter(func(s): return l[n].has(s) and s >= ss[k][0] and s <= ss[k][1]), all)
 				for m in mine:
-					var b: Rect2 = at.call(m[0]).merge(at.call(m[1])); var hot: bool = q[2].any(func(s): return show.lit.has(s)); Kit.box(self, b.grow_individual(1, 2, 1, 2), Kit.q(Color(Kit.ICE, 0.24 if hot else 0.13)), Kit.q(Color(Kit.ICE, 0.9 if hot else 0.4)), 1, 9)
+					var hot: bool = q[2].any(func(s): return show.lit.has(s)); for b in _spread(i, m[0], m[1]): Kit.box(self, b.grow_individual(1, 2, 1, 2), Kit.q(Color(Kit.ICE, 0.24 if hot else 0.13)), Kit.q(Color(Kit.ICE, 0.9 if hot else 0.4)), 1, 9)
 
 static func _loaded(g: Dictionary) -> Array:
 	## What each trigger of a cast sets off, all its copies together: [slot, kind, slots].
@@ -983,7 +999,7 @@ func _down(a: Array) -> void:
 		"inv": drag = {"id": a[2], "from": []}
 		"slot": var s: String = Game.powers[a[2][0]].slots[a[2][1]]; if s != "": drag = {"id": s, "from": a[2]}
 		"gift": Game.toast(Loc.t("It is part of the potential and cannot be moved."), Kit.SUN, "a_always"); Sfx.play("deny", -10.0)
-		"cast": drag = {"cast": a[2], "off": (mouse.x - seats[a[2][0]][0]) / seats[a[2][0]][1] - a[2][1]}
+		"cast": drag = {"cast": a[2], "off": _along(a[2][0], a[0].position.y + 4.0) - a[2][1], "low": mouse.y - a[0].position.y - 4.0}
 		"pot": drag = {"pot": Game.pots[a[2]], "k": a[2]}
 		"drink": if not Game.practice and Game.drinks[a[2]] > 0: drag = {"drink": a[2]}
 		"head", "potslot": drag = {"card": a[2]}
@@ -1091,8 +1107,8 @@ static func squeezed(row: Array, g: int, block: Array) -> Array:
 
 func _near(i: int) -> int:
 	## The slot of power i closest to the mouse, or -1 if it is not on the row.
-	var q: Array = seats[i]; if mouse.y < q[2] - 8.0 or mouse.y > q[2] + q[3] + 8.0: return -1
-	return clampi(roundi((mouse.x - q[0] - q[3] * 0.5) / q[1]), 0, Game.powers[i].slots.size() - 1)
+	var q: Array = seats[i]; if mouse.y < q[2] - 8.0 or mouse.y > q[2] + (q[6] - 1) * q[5] + q[3] + 8.0: return -1
+	return mini(_line(i, mouse.y) * q[4] + clampi(roundi((mouse.x - q[0] - q[3] * 0.5) / q[1]), 0, q[4] - 1), Game.powers[i].slots.size() - 1)
 func _plan() -> Dictionary:
 	## How the rows will be if you let go here: {rows: {power: slots}, i, s, n: the power, first slot and length of what you carry}.
 	## With Alt it is pushed in, and the others make room. A group slides along its own row without it, and trades places with what is in the other one. Empty for everything that goes the ordinary way.
@@ -1101,7 +1117,7 @@ func _plan() -> Dictionary:
 	var row: Array = Game.powers[i].slots
 	if drag.has("cast"):
 		var c: Array = drag.cast; var n: int = c[2] - c[1] + 1; if n > row.size(): return {}
-		var s := clampi(roundi((mouse.x - seats[i][0]) / seats[i][1] - drag.off), 0, row.size() - n)
+		var s := clampi(roundi(_along(i, mouse.y - drag.low + seats[i][3] * 0.5) - drag.off), 0, row.size() - n)
 		if c[0] == i: return {"rows": {i: slid(row, c[1], n, s)}, "i": i, "s": s, "n": n}
 		var old: Array = Game.powers[c[0]].slots; var block := old.slice(c[1], c[2] + 1); var back := row.slice(s, s + n); var to := row.slice(0, s) + block + row.slice(s + n); var put := squeezed(row, s, block) if alt and back.any(func(id): return id != "") else []
 		if not put.is_empty(): to = put[0]; s = put[1]; back.fill("")

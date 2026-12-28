@@ -44,7 +44,7 @@ func _init() -> void:
 		print("per hour: %d kills, %.1f modules (common %.1f, uncommon %.1f, rare %.1f, epic %.1f, legendary %.2f), %.1f potentials, %d coins, longest dry streak %d, first 10 min %.1f" % [kills / HOURS, mods / float(HOURS), rar[0] / float(HOURS), rar[1] / float(HOURS), rar[2] / float(HOURS), rar[3] / float(HOURS), rar[4] / float(HOURS), pots / float(HOURS), int(gold / HOURS), longest, early / float(HOURS)])
 		check("every kill pays coins (least %.1f)" % mingold, mingold >= 1.0); check("modules are an event (one per %.1f kills)" % (kills / float(mods)), kills / float(mods) > 48.0 and kills / float(mods) < 80.0)
 		check("strong modules stay rare (%.1f%% epic or better)" % (hi * 100), hi < 0.06); check("no endless dry streak", longest < 620); check("signatures never drop from ordinary monsters", rar[5] == 0)
-	odds(L, rng); card(L, rng); least(L, rng); economy(L, rng); waves(L, rng)
+	odds(L, rng); card(L, rng); cores(L, rng); least(L, rng); economy(L, rng); waves(L, rng)
 	var db = load("res://actors/boss_db.gd"); var ok := true; var three := true; var uniq := {}; var spread := {}
 	for b in db.B:
 		uniq[db.B[b].sig] = true; spread[b] = {}
@@ -96,6 +96,15 @@ func card(L, rng: RandomNumberGenerator) -> void:
 	check("it also lifts what is rare for certain (%.2f)" % (up / 6000.0), absf(up / 6000.0 - L.LUCK) < 0.04)
 	var profit := -1e9; for lv in 11: var v := 0.0; for i in 4000: v += 0.3 * Mods.RARITY_PRICE[Mods.get_mod(L.gacha(rng, lv, 1.0).items[0].substr(2)).rar] / 4000.0; profit = maxf(profit, v - L.gacha_cost(lv))
 	check("the gacha is no money machine with it either (%+.0f coins a pull at best)" % profit, profit < 0.0)
+
+func cores(L, rng: RandomNumberGenerator) -> void:
+	## Only the two starters are common. Whatever pays a potential pays an uncommon one at least, and the rarer ones are as rare as they were.
+	var n := [0, 0, 0, 0, 0]; const N := 20000; for i in N: n[L.core(rng, 0.0).pot.rar] += 1
+	var o: Array = L.odds("core", 0.0); check("no potential is common (%s)" % " ".join(n.map(func(x): return "%.1f%%" % (100.0 * x / N))), n[0] == 0 and [2, 3, 4].all(func(r): return absf(100.0 * n[r] / N - o[r]) < 1.0))
+	var low := 0; var all := 0
+	for i in 3000:
+		for l in [{"items": L.chest(rng, i % 3, 0.0)}, L.boss(rng, "hoa", 0, false), L.arcade(rng, 0.0), {"items": L.shelf(rng, 0, 0.0)}]: for q in l.items: if q is Dictionary: all += 1; low += int(q.pot.rar < 1)
+	check("not from chests, bosses, the arcade or a shop either (%d of %d)" % [low, all], low == 0 and all > 1000)
 
 func least(L, rng: RandomNumberGenerator) -> void:
 	## Nobody dies for nothing, however small the monster is.

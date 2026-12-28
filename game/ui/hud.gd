@@ -215,13 +215,13 @@ func _power(i: int, o: Vector2, pw: Power) -> void:
 	Kit.box(self, m, Color(1, 1, 1, 0.92), Color(0, 0, 0, 0), 0, 13); Kit.box(self, Rect2(o + Vector2(16 if i == 0 else 27, 15), Vector2(9, 15)), Kit.HOT if hot else Kit.INK, Color(0, 0, 0, 0), 0, 4)
 	var ids := []; var up := pw.upcoming(); var told := _told(i, pw)
 	for s in pw.slots.size(): if pw.slots[s] != "": ids.append(s)
-	var sz := minf(30.0, (w - 66.0) / maxf(ids.size(), 1) - 3.0); var x := o.x + 52
-	for s in ids:
-		var r := Rect2(x, o.y + 8 + (30 - sz) * 0.5, sz, sz); var md := Mods.get_mod(pw.slots[s]); var nx: bool = s in up[1]; var st: Dictionary = told.get(s, {}); var idle: bool = not st.is_empty() and st.st == Why.NOT and not nx      # framed: what the next cast draws. Faded: what does nothing where it is
-		Kit.box(self, r, Mods.TYPE_COLOR[md.type].darkened(0.62), Color.WHITE if nx else Color(0, 0, 0, 0), 2, 7); draw_texture_rect(Icons.tex(pw.slots[s]), r.grow(-3), false, Color(1, 1, 1, (1.0 if pw.wait_rech <= 0.0 else 0.45) * (0.3 if idle else 1.0)))
+	var sz := minf(30.0, (w - 66.0) / maxf(ids.size(), 1) - 3.0); var per := ids.size(); var two := minf(14.0, (w - 66.0) / maxf(ceilf(per * 0.5), 1.0) - 3.0)
+	if two > sz: sz = two; per = ceili(per * 0.5)      # a long row takes two lines
+	for n in ids.size():
+		var s: int = ids[n]; var x := o.x + 52 + (n % per) * (sz + 3); var r := Rect2(x, o.y + 8 + ((30 - sz) * 0.5 if per == ids.size() else floorf(n / float(per)) * (sz + 2)), sz, sz); var md := Mods.get_mod(pw.slots[s]); var nx: bool = s in up[1]; var st: Dictionary = told.get(s, {}); var idle: bool = not st.is_empty() and st.st == Why.NOT and not nx      # framed: what the next cast draws. Faded: what does nothing where it is
+		Kit.box(self, r, Mods.TYPE_COLOR[md.type].darkened(0.62), Color.WHITE if nx else Color(0, 0, 0, 0), 2, 7); draw_texture_rect(Icons.tex(pw.slots[s]), r.grow(-minf(3.0, sz * 0.12)), false, Color(1, 1, 1, (1.0 if pw.wait_rech <= 0.0 else 0.45) * (0.3 if idle else 1.0)))
 		Kit.charges(self, r, pw.slots[s])
 		if WhyUi.copied(st): WhyUi.badge(self, r.position + Vector2(sz - 2, 2), 0.6)      # it never gets a turn, and is played all the same
-		x += sz + 3
 	if ids.is_empty(): Kit.text(self, o + Vector2(54, 32), Loc.f("Empty. Press {0} to fit modules", [Game.key_name("build")]), 16, Color.WHITE, "bold", 0, w - 70)
 	# the mark on the mana bar is what the next cast costs: below it, the bar is red
 	var b := Rect2(o + Vector2(52, 44), Vector2(w - 66, 11)); Kit.box(self, b, Color(1, 1, 1, 0.15), Color(0, 0, 0, 0), 0, 5); var f := clampf(pw.mana / pw.pot.mana, 0.0, 1.0); var cost := pw.next_cost(); var enough: bool = pw.mana >= cost if cost > 0.0 else f > 0.2

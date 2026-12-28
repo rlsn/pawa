@@ -2027,7 +2027,7 @@
 "Cheap shots, Rapid potential": "安い弾と、早撃ちのポテンシャル",
 "The same row with hardly any wait between the shots.": "同じ列なのに、弾と弾の間をほとんど待たない。",
 "Heavy cast, Patient potential": "重い発動と、辛抱強いポテンシャル",
-"One big cast hardly notices the wait. A Rapid potential has too few slots for this row.": "大きな一発なら、待ち時間はほとんど気にならない。早撃ちのポテンシャルでは、この列にスロットが足りない。",
+"One big cast hardly notices the wait. A Rapid potential has too little mana for this row.": "大きな一発なら、待ち時間はほとんど気にならない。早撃ちのポテンシャルでは、この列にはマナが足りない。",
 "Add first, then multiply": "足してから、掛ける",
 "Flat damage, like Creatine, goes on top of every hit, so it is worth most on shots with many pellets. Percentages, like Blood Drive, then multiply the sum. Among themselves percentages only add up. So mix both kinds instead of piling up one.": "クレアチンのような固定ダメージは、命中のたびに足される。だから粒の多い弾でいちばん得をする。献血カーのような割合は、その合計に掛かる。割合どうしは足し算にしかならない。1種類を積むより、両方を混ぜよう。",
 "Flat damage on one big hit": "大きな一発に固定ダメージ",

@@ -4,15 +4,15 @@ extends Enemy
 ## (telegraphed blasts, line eruptions, shock rings, real module casts, summons).
 
 const INFO := {
-	"hoa": {"hp": 2700, "r": 3.4, "h": 3.6, "sp": 5.0},
-	"oldgrowth": {"hp": 3000, "r": 3.0, "h": 4.2, "sp": 4.5}, "abszero": {"hp": 2900, "r": 3.0, "h": 6.5, "sp": 7.0},
-	"gridlock": {"hp": 3400, "r": 2.2, "h": 0.5, "sp": 21.0}, "meltdown": {"hp": 3200, "r": 3.6, "h": 3.4, "sp": 0.0},
-	"headhunter": {"hp": 2900, "r": 2.4, "h": 4.4, "sp": 8.0}, "innerpeace": {"hp": 3300, "r": 3.6, "h": 5.0, "sp": 3.4},
-	"burnrate": {"hp": 3600, "r": 3.4, "h": 4.6, "sp": 4.4}, "bluescreen": {"hp": 3100, "r": 3.8, "h": 4.6, "sp": 7.0},
-	"hermit": {"hp": 2900, "r": 3.6, "h": 3.6, "sp": 5.0}, "algorithm": {"hp": 3750, "r": 3.6, "h": 9.0, "sp": 6.0},
+	"hoa": {"r": 3.4, "h": 3.6, "sp": 5.0},
+	"oldgrowth": {"r": 3.0, "h": 4.2, "sp": 4.5}, "abszero": {"r": 3.0, "h": 6.5, "sp": 7.0},
+	"gridlock": {"r": 2.2, "h": 0.5, "sp": 21.0}, "meltdown": {"r": 3.6, "h": 3.4, "sp": 0.0},
+	"headhunter": {"r": 2.4, "h": 4.4, "sp": 8.0}, "innerpeace": {"r": 3.6, "h": 5.0, "sp": 3.4},
+	"burnrate": {"r": 3.4, "h": 4.6, "sp": 4.4}, "bluescreen": {"r": 3.8, "h": 4.6, "sp": 7.0},
+	"hermit": {"r": 3.6, "h": 3.6, "sp": 5.0}, "algorithm": {"r": 3.6, "h": 9.0, "sp": 6.0},
 	# nobody has to find these three. Whoever does gets a fight at least as hard as the last one
-	"legacy": {"hp": 4000, "r": 3.8, "h": 6.0, "sp": 4.6}, "deepfake": {"hp": 3500, "r": 4.2, "h": 3.6, "sp": 9.0}, "terms": {"hp": 3400, "r": 2.4, "h": 0.6, "sp": 20.0},
-	# and one behind them, with ten times the health of the toughest of the three. See lady.gd
+	"legacy": {"r": 3.8, "h": 6.0, "sp": 4.6}, "deepfake": {"r": 4.2, "h": 3.6, "sp": 9.0}, "terms": {"r": 2.4, "h": 0.6, "sp": 20.0},
+	# and one behind them, with a health of her own, five times that of the three. See lady.gd
 	"claude": {"hp": 34000, "r": 2.0, "h": 3.9, "sp": 16.0},
 }
 const SNAKES := ["gridlock", "terms"]      # a head, and a body that follows it
@@ -57,11 +57,21 @@ var mate := ""                 # the boss it brought along, see BossDB.bring
 var might := 1.0               # see Floors.vigor
 var shown_only := false        # standing in the museum
 
-static func health(id: String, lv := -1.0) -> float: var l := lv if lv >= 0.0 else float(Geo.boss_level(id)); return bulk(id, l) * 1.33 * ramp(l)      # the deeper the biome, the tougher the boss
-static func bulk(id: String, lv: float) -> float:
-	## Before the level multiplies it. On a random map a boss has as much as the one who lives at that level on the classic map, like monsters do
-	## (EnemyDB.heft): the level decides, not the name. The hidden ones never move and keep their own.
-	return INFO[Geo.arena_in(EnemyDB.CLASSIC[clampi(roundi(lv), 0, 10)]).boss if Geo.ARENAS.any(func(a): return a.boss == id) else id].hp
+## How long a boss lasts, for one player: what a fair build of that level does a second, how much of it lands while you dodge, and the seconds it should take.
+## A little longer with every level. The level decides, not the name, so on a random map a boss has as much as whoever lives at that level. Counted from 0.
+const BUILDS := [[0.0, 125.0], [1.0, 250.0], [4.0, 650.0], [7.0, 2100.0], [10.0, 6500.0]]      # [level, damage a second], in between on a straight line
+const LANDS := 0.85
+const LASTS := 110.0
+const LONGER := 2.0            # seconds more with every level
+const HIDDEN := 300.0          # and the three that nobody has to find
+static func build_at(lv: float) -> float:
+	for k in range(1, BUILDS.size()): if lv <= BUILDS[k][0]: return remap(lv, BUILDS[k - 1][0], BUILDS[k][0], BUILDS[k - 1][1], BUILDS[k][1])
+	return BUILDS[-1][1]
+static func health(id: String, lv := -1.0) -> float:
+	## Beyond the map, in the endless waves, it grows like that of everything else, see Floors.ramp.
+	var own := float(Geo.boss_level(id)); var l := lv if lv >= 0.0 else own; if INFO[id].has("hp"): return INFO[id].hp * 1.33 * ramp(l)
+	var top := maxf(own, Floors.TOP); var on_map := minf(l, top)
+	return roundf(build_at(on_map) * LANDS * (HIDDEN if Geo.HIDDEN.any(func(h): return h.boss == id) else LASTS + LONGER * on_map) * ramp(l) / ramp(on_map))
 static func make(t: String) -> Boss: return Lady.new() if t == Geo.DAIS.boss else Boss.new()
 
 func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> void:

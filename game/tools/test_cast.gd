@@ -307,7 +307,7 @@ func _rules() -> void:
 	ok("preview groups", pw(["dmg", "spark", "nail"]).preview().map(func(c): return c.trace.map(func(t): return t[0])), [[0, 1], [2]])
 	# potentials: every drop stays inside the range of its type, and the rolls really differ
 	var bad := 0; var same := 0
-	for kind in Mods.POT_KINDS.size(): for rar in 5:
+	for kind in Mods.POT_KINDS.size(): for rar in range(1, 5):
 		var seen := {}
 		for i in 200:
 			var pt := Mods.roll_type(rng, kind, rar); seen[str([pt.delay, pt.rech, pt.mana, pt.regen, pt.cap, pt.spread])] = true
@@ -315,9 +315,11 @@ func _rules() -> void:
 			for a in ["delay", "rech", "mana", "regen", "cap", "spread"]: var g := Mods.pot_range(b, a); if pt[a] < g[0] - 0.001 or pt[a] > g[1] + 0.001 or typeof(pt[a]) != typeof(b[a]): bad += 1
 			if Mods.pot_type(pt) != Mods.pot_base(kind, rar): bad += 1
 		if seen.size() < 190: same += 1
+	var plain := Mods.POT_KINDS.find_custom(func(k): return k.n == "Precise"); ok("slots by grade, before the type has its say", range(1, 5).map(func(r): return Mods.pot_range(Mods.pot_base(plain, r), "cap")), [[6, 10], [9, 15], [12, 20], [15, 25]])
+	ok("every type has more slots with every grade, Vast the most", range(1, 5).all(func(r): return range(Mods.POT_KINDS.size()).all(func(k): var c: int = Mods.pot_base(k, r).cap; return c > Mods.pot_base(k, r - 1).cap and (k == 4 or c < Mods.pot_base(4, r).cap))), true)
 	ok("potential rolls stay in range and know their type", bad, 0); ok("same type, different rolls", same, 0)
 	var gifted := 0; for i in 4000: gifted += int(Mods.roll_potential(rng, i % 5).always != "")
-	var shuf := [0, 0]; for i in 1000: shuf[0] += int(Mods.roll_type(rng, Mods.CHAOTIC, i % 5).shuffle); shuf[1] += int(Mods.roll_type(rng, 4, i % 5).shuffle)
+	var shuf := [0, 0]; for i in 1000: shuf[0] += int(Mods.roll_type(rng, Mods.CHAOTIC, 1 + i % 4).shuffle); shuf[1] += int(Mods.roll_type(rng, 4, 1 + i % 4).shuffle)
 	ok("Chaotic always shuffles, others seldom", shuf[0] == 1000 and shuf[1] < 400, true)
 	ok("only a few potentials always cast something", gifted > 400 and gifted < 700, true)
 

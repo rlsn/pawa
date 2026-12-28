@@ -5,7 +5,7 @@ extends Scr
 const TABS := [["mon", "Monsters"], ["mod", "Modules"], ["pot", "Potentials"], ["perk", "Perks"], ["wx", "Weather"], ["use", "Consumables"], ["craft", "Crafting"]]
 
 var tab := "mon"
-var pick := {"mon": "thug", "mod": "spark", "pot": "0:0", "right": false, "perk": "ads", "wx": "storm", "use": "cola", "craft": "row"}
+var pick := {"mon": "thug", "mod": "spark", "pot": "0:1", "right": false, "perk": "ads", "wx": "storm", "use": "cola", "craft": "row"}
 var filter := -1                # module type
 var seek := Seek.new()
 var elite := -1
@@ -392,16 +392,16 @@ func _gem(key: String, q: Rect2, rar: int, cap: int, on: bool, cb: Callable, nam
 
 func kind_of() -> int: return -1 if _starter() else int(pick.pot.get_slice(":", 0))
 func _pot_list(r: Rect2) -> void:
-	smax = 0.0; scroll = 0.0; var lw := minf(118.0, r.size.x * 0.27); var cw := (r.size.x - lw - 4 * 8.0) / 5.0; var rh := minf(66.0, (r.size.y - 60.0) / (Mods.POT_KINDS.size() + 1.0) - 8.0)
-	for g in 5: Kit.text(self, Vector2(r.position.x + lw + g * (cw + 8) + cw * 0.5, r.position.y + 14), Loc.t(Mods.POT_NOUN[g]), 14, Mods.RARITY_COLOR[g], "bold", 1, cw)
+	smax = 0.0; scroll = 0.0; var lw := minf(118.0, r.size.x * 0.27); var cw := (r.size.x - lw - 3 * 8.0) / 4.0; var rh := minf(66.0, (r.size.y - 60.0) / (Mods.POT_KINDS.size() + 1.0) - 8.0)
+	for g in 4: Kit.text(self, Vector2(r.position.x + lw + g * (cw + 8) + cw * 0.5, r.position.y + 14), Loc.t(Mods.POT_NOUN[g + 1]), 14, Mods.RARITY_COLOR[g + 1], "bold", 1, cw)
 	var N := Mods.POT_KINDS.size()
 	for k in N + 1:
 		var y := r.position.y + 28 + k * (rh + 8); if k == N: y += 10
 		Kit.text(self, Vector2(r.position.x, y + rh * 0.5 + 6), Loc.t("Starters") if k == N else Loc.t(Mods.POT_KINDS[k].n), 17, Color.WHITE, "head", 0, lw - 10)
-		for g in 2 if k == N else 5:
+		for g in 2 if k == N else 4:
 			var q := Rect2(r.position.x + lw + g * (cw + 8), y, cw, rh)
 			if k == N: var p := Mods.starter_potential(g == 1); _gem("st%d" % g, q, 0, p.cap, _starter() and pick.right == (g == 1), func(): pick["right"] = g == 1; _choose("s:0"), p.name)
-			else: var b := Mods.pot_base(k, g); var id := "%d:%d" % [k, g]; _gem("p" + id, q, g, b.cap, pick.pot == id, _choose.bind(id), b.name)
+			else: var b := Mods.pot_base(k, g + 1); var id := "%d:%d" % [k, g + 1]; _gem("p" + id, q, g + 1, b.cap, pick.pot == id, _choose.bind(id), b.name)
 
 func _pot_facts(r: Rect2) -> void:
 	var pc := func(v: float) -> String: return "%d%%" % roundi(v * 100)
