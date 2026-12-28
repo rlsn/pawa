@@ -1,14 +1,18 @@
 // World-space masks. RGB weights are blurred across real biome IDs, including
 // shuffled maps. Local, metre-resolution textures only hold trails and planting.
+// A layer of the map picture leaves out what it does not read, see mapview.gdshaderinc.
 uniform sampler2D regions : filter_linear, repeat_disable;
+#ifndef WITHOUT_TRAILS
 uniform sampler2D springs : filter_linear, repeat_disable;
 uniform sampler2D forest_field : filter_linear, repeat_disable;
 uniform sampler2D coast_field : filter_linear, repeat_disable;
 uniform vec2 forest_origin;
 uniform vec2 coast_origin;
+#endif
 uniform sampler2D zen_field : filter_linear, repeat_disable;
 uniform vec2 zen_origin;
 
+#ifndef WITHOUT_ROCKLANDS
 uniform sampler2D waste_field : filter_linear, repeat_disable;
 uniform vec2 waste_origin;
 uniform sampler2D route_field : filter_linear, repeat_disable;
@@ -18,6 +22,7 @@ vec4 highway_mask(vec2 p) {
 	if (min(uv.x,uv.y)<0.0 || max(uv.x,uv.y)>=1.0) return vec4(0.0);
 	return textureLod(route_field,uv,0.0);
 }
+#endif
 
 vec4 surface_weights(vec2 p) {
 	return textureLod(regions,(p+1280.0)/2560.0,0.0);
@@ -35,6 +40,7 @@ vec4 zen_mask(vec2 p) {
 	if (min(uv.x,uv.y)<0.0 || max(uv.x,uv.y)>=1.0) return vec4(0.0);
 	return textureLod(zen_field,uv,0.0);
 }
+#ifndef WITHOUT_TRAILS
 vec4 spring_field(vec2 p, vec3 weights, out float zen) {
 	// Keep narrow paths intact even where two neighbouring maps overlap.
 	vec3 data = local_field(springs,p+vec2(512.0,0.0));
@@ -46,3 +52,4 @@ vec4 spring_field(vec2 p, vec3 weights, out float zen) {
 	data = max(data,vec3(terrace.g,0.0,terrace.a));
 	return vec4(coverage(weights),data);
 }
+#endif

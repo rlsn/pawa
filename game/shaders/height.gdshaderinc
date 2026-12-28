@@ -12,4 +12,6 @@ float hsample(vec2 xz) {
 	float b = hfetch(i + ivec2(1, 0)), c = hfetch(i + ivec2(0, 1));
 	return lower ? apex + (b - apex) * f.x + (c - apex) * f.y : apex + (c - apex) * (1.0 - f.x) + (b - apex) * (1.0 - f.y);
 }
+// The terrace in the lake, see world/terrace.gd: the ground is lifted to its floor while it is up, and nothing grows there.
+bool on_marble(vec2 xz, float h) { return length(xz) <= 127.0 && abs(h - 2.4) <= 0.02; }
 vec4 mapsample(vec2 xz) { return textureLod(map_tex, (xz + 1280.0) / 2560.0, 0.0); }

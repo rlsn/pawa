@@ -15,7 +15,7 @@ func _ready() -> void:
 	var fits := l.filter(func(q): return q.f <= f); var most: float = fits.reduce(func(n, q): return maxf(n, q.f), 1.0); fits = fits.filter(func(q): return q.f == most); var q: Dictionary = fits[posmod(int(arg("build", str(randi() % 100))), fits.size())]
 	Game.me_file = "user://try_me.json"; Game.world = ""; Game.worlds.open("user://try/"); for id in Game.worlds.all.keys(): Game.worlds.erase(id)
 	Game.reset_profile(); get_parent().ui.set_lang(arg("lang", Game.settings.lang if Game.settings.lang != "" else OS.get_locale_language()))
-	Game.new_game(Asc.TOP, ""); get_parent().start("solo", ""); await get_tree().create_timer(0.5).timeout
+	Sfx.start_music(); Game.new_game(Asc.TOP, ""); get_parent().start("solo", ""); await get_tree().create_timer(0.5).timeout
 	var rng := RandomNumberGenerator.new(); rng.randomize()
 	Game.hearts = int(q.hearts); Game.perks = PERKS.duplicate(); Game.drinks = {"cola": 5, "brew": 3, "rage": 2, "soup": 2}
 	for i in 2: Game.powers[i] = Power.new(Game._fix_pot(q.ps[i][0]), q.ps[i][1])

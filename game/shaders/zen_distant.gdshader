@@ -40,7 +40,7 @@ void vertex() {
 		if (space>0.001) {
 			float h = hsample(root);
 			vec3 bank = zen_banks(root,h);
-			float stand = fade*space*smoothstep(0.15,0.93,h);
+			float stand = on_marble(root,h) ? 0.0 : fade*space*smoothstep(0.15,0.93,h);
 			float up = 1.0-UV.y;
 			// Vary the angle of each fan to break parallel rows seen from above.
 			float twist = (INSTANCE_CUSTOM.x-0.5)*1.20;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.2
+
+**The map has its colours back**
+- In the browser, the map and the minimap show land, sea, hills and roads again. On random maps most of the land was white, and on the classic one some roads, hills and water were missing.
+
 ## 0.13.1
 
 **A new landscape**
