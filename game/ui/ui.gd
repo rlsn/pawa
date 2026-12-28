@@ -319,7 +319,7 @@ func show_victory() -> void:
 
 func show_fallen(w: int) -> void:
 	## The end of a run. Nothing else is open any more.
-	over.visible = false; close_all(false); chat.close(); Game.ui_open = true; over.fallen(w); _hold(pointer.size * Vector2(0.5, 0.75)); Sfx.play("down", 0.0)
+	over.visible = false; close_all(false); chat.close(); Game.ui_open = true; over.fallen(w); _hold(pointer.size * Vector2(0.5, 0.75)); over.aim(); Sfx.play("down", 0.0)
 
 func too_late() -> void: _too_late.call_deferred()      # not in the middle of what the server says
 func _too_late() -> void: if Game.playing: Game.worlds.erase(Game.world); Game.world = ""; on_quit.call(); say(Loc.t("That run has just ended."), true)

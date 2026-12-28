@@ -35,10 +35,10 @@ func _draw() -> void:
 	hots.clear(); tip = {}; var S := size; var e := rise(0.0, 3.0); draw_rect(Rect2(Vector2.ZERO, S), Kit.INK); draw_rect(Rect2(0, S.y * 0.66, S.x, S.y * 0.34), Color("17122c"))
 	var L := clampf(S.x * 0.38, 400.0, 600.0); var left := Rect2(32 - (1.0 - e) * 60.0, 104, L, S.y - 130); var right := Rect2(left.end.x + 22 + (1.0 - e) * 120.0, 104, S.x - 32 - L - 54, S.y - 130)
 	var w := Kit.text(self, Vector2(34, 66), Loc.t("Pawaboard"), 44, Color.WHITE, "head"); var bt := Loc.t("Back"); var bx := S.x - 40.0 - Kit.width(bt, 17, "bold"); var bh := hot("back", Rect2(bx - 56, 30, S.x - bx + 40, 44), func(): Game.ui.close_board())
-	Kit.text(self, Vector2(bx, 58), bt, 17, Color.WHITE.lerp(Kit.SUN, bh), "bold"); Kit.key(self, Vector2(bx - 48, 52), "Tab"); Kit.text(self, Vector2(34 + w + 30, 60), Loc.t("The 30 best runs of Ascension 10. Endless waves, one life."), 17, Kit.DIM, "bold", 0, bx - 100 - w - 64)
+	Kit.text(self, Vector2(bx, 58), bt, 17, Color.WHITE.lerp(Kit.SUN, bh), "bold"); Kit.key(self, Vector2(bx - 48, 52), "Tab"); Kit.text(self, Vector2(34 + w + 30, 60), Loc.t("The 30 best endless runs. Wave after wave, one life."), 17, Kit.DIM, "bold", 0, bx - 100 - w - 64)
 	Kit.box(self, left, Color(Kit.PANEL, 0.96), Color(0, 0, 0, 0), 0, 14); Kit.box(self, right, Color(Kit.PANEL, 0.96), Color(0, 0, 0, 0), 0, 14)
 	if state != "ok" or top.is_empty():
-		var t: Array = {"wait": [Loc.t("One moment..."), ""], "none": [Loc.t("The Pawaboard cannot be reached"), Loc.t("Check your connection, or try again in a moment.")], "ok": [Loc.t("Nobody is on it yet"), Loc.t("Start a new game at Ascension 10. The first place is free.")]}[state]
+		var t: Array = {"wait": [Loc.t("One moment..."), ""], "none": [Loc.t("The Pawaboard cannot be reached"), Loc.t("Check your connection, or try again in a moment.")], "ok": [Loc.t("Nobody is on it yet"), Loc.t("Press Quick run on the title. The first place is free.")]}[state]
 		Kit.text(self, left.get_center(), t[0], 22, Color.WHITE, "head", 1, L - 50); Kit.wrap(self, left.get_center() + Vector2(0, 32), t[1], L - 80, 16, Kit.DIM, "body", 1)
 		if state == "none": big("again", Rect2(left.get_center() + Vector2(-110, 80), Vector2(220, 50)), Loc.t("Try again"), func(): state = "wait"; _load())
 		return

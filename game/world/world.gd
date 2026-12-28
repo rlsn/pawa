@@ -839,7 +839,10 @@ func break_prop(cx: int, cz: int, t: String, i: int, by: int) -> void:
 		Sfx.at("break", pos, -4.0)
 	if inf.has("boom"): Combat.I.prop_boom(pos + Vector3.UP * 0.6, inf.boom, inf.bd, by)
 	if inf.has("water"): Combat.I.add_zone("wet", pos, 4.0, 20.0, 0.0, by)
-	if inf.has("loot") and Net.is_host: Game.host_drop(pos + Vector3.UP, [Loot.drink(Enemies.I.rng)], 8)
+	if inf.has("loot") and Net.is_host:
+		var rolls := {}
+		for id in Game.nearby(pos, by): rolls[id] = {"items": [Loot.drink(Enemies.I.rng)], "gold": 8}
+		Game.prizes(pos + Vector3.UP, rolls)
 
 func _disable_prop(k: Vector2i, t: String, i: int) -> void:
 	if not prop_body.has(k): return

@@ -1,13 +1,15 @@
 # PAWA
 
-Open-world co-op action shooter for the browser. Everybody woke up with powers. Yours are built out of whatever falls off the monsters: wire modules together, run fast, and take down eleven world bosses, alone or with up to five others.
+Program your own superpowers and take down eleven world bosses with up to five friends. Free, in your browser.
+
+An open-world co-op action shooter: everybody woke up with powers, and yours are built out of whatever falls off the monsters. Wire modules together, run fast, and play alone or with up to five others.
 
 - **Build your own powers** from shots, modifiers, multicasts, triggers and logic. The order you put them in is the program.
 - **Eleven regions**, each with its own monsters, music, weather and boss, on one map you can cross on foot, by dash or by metro.
 - **Rooms for up to six players.** Browse open rooms, search, or lock yours with a password.
 - **Three saved worlds**, each to be continued alone or with friends.
 - **Ascension 0 to 9** for when the world gets too friendly: pick how hard a run is before it starts, and it stays that way.
-- **Ascension 10 has no end.** Wave after wave, each somewhere else on the map, a boss every fifth, and the monsters grow with every wave. So does your build: shots built into other shots, potentials that learn.
+- **Endless mode has no end**, one press away on the title (Quick run). Wave after wave, each somewhere else on the map, a boss every fifth, and the monsters grow with every wave. So does your build: shots built into other shots, potentials that learn.
 
 **Play: [pawa.dev](https://pawa.dev)** (desktop browser, mouse and keyboard). English, 简体中文, 日本語.
 
@@ -82,13 +84,15 @@ Point at a power in the editor, and the frames around its modules show exactly w
 
 ## Loot and bosses
 
-Every monster pays at least one coin. Modules are rare: the chance climbs with each kill that drops nothing and resets when one drops, so hunting more pays slowly and nobody stays unlucky forever. Strong modules rarely survive the fall (`game/core/loot.gd`).
+A monster pays at least one coin alone. In a party, hurt it in the last ten seconds or be on your feet within 40 metres when it falls to earn a roll. Coins and drop rates follow the monster's health per player: 70% each for two, 60% for three, 55% for four. Fractions of a coin are rounded up or down by chance. Modules are rare: each player's chance climbs with each dry kill and resets when a module drops for them. Strong modules rarely survive the fall (`game/core/loot.gd`).
 
-In co-op, items are shared: everyone sees the same pile and the first to touch something gets it. A kill, a boss or a chest holds the same for any number of players. Coins and perks are each player's own. Eight perks only mean something with a teammate and are only offered while there is one (`game/actors/team.gd`). Every world is its own run: everyone starts from nothing in a new one. Worlds save themselves in the browser of everybody who plays in them, up to three each, and any save goes on alone or as a room. The world's id travels through the room server, so your things wait for you whoever opens it again. Hearts, the only lasting way to more max HP besides perks, come from shops and chests.
+New rooms default to **Personal loot**. Your drops fly to you and only you can see and pick them up. Your shop shelves are yours to buy from and restock. To give something away, drop it from your bag: anyone can pick it up. Choose **Free-for-all** instead when you host and the same rolls land in one pile, first come, first served, with one shop for everybody. The mode stays with the save and is shown in the room list and in play. The chest opener and friends within 40 metres get a full roll each, as do participants in camp, arcade and wave rewards. Coins and perks are each player's own.
+
+Eight perks only mean something with a teammate and are only offered while there is one (`game/actors/team.gd`). Every world is its own run: everyone starts from nothing in a new one. Worlds save themselves in the browser of everybody who plays in them, up to three each, and any save goes on alone or as a room. The world's id travels through the room server, so your things wait for you whoever opens it again. Hearts, the only lasting way to more max HP besides perks, come from shops and chests.
 
 There is **one life**, at every difficulty. Whoever goes down stays down until a friend helps. When everybody is down, the run is over and its save is gone (`Game.last_stand`). First everybody gets a silly prize for what they did too much of (`game/core/awards.gd`). A room stays open after that: go back to it, and a new run begins with the same people and at the same level (`Game.go_back`). A room on a random map gets another one each time.
 
-Each of the eleven bosses owns a **signature module** that never appears anywhere else. It drops 5% of the time, and there is one of each in a world, for whoever picks it up; coins come every time, and two modules and a potential each have a 30% chance. A boss can be beaten once in a world, and those who fight it get 25 max HP and one perk each, out of three. Other choices cost 50 coins, and 50 more each time you ask in a run (`Game.reroll`). If somebody survives, you can try again. In the endless waves bosses come back. Every boss has eight attacks, three to begin with and five others once it is angry. No two bosses share one (`Boss.ACTS`), and the deeper one lives, the denser they are and the sooner the next one comes. A boss also has three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). The one it is casting is shown under its health bar.
+Each of the eleven bosses owns a **signature module** that never appears anywhere else. Everyone who deals damage gets a 5% chance of its signature, up to one successful roll per player per world, plus coins and separate chances at two modules and a potential. A boss can be beaten once in a world, and those who fight it get 25 max HP and one perk each, out of three. Other choices cost 50 coins, and 50 more each time you ask in a run (`Game.reroll`). If somebody survives, you can try again. In the endless waves bosses come back. Every boss has eight attacks, three to begin with and five others once it is angry. No two bosses share one (`Boss.ACTS`), and the deeper one lives, the denser they are and the sooner the next one comes. A boss also has three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). The one it is casting is shown under its health bar.
 
 ## The world
 

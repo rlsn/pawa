@@ -44,6 +44,7 @@ const scenes = {
     check('N3 the same hour and the same weather', Math.abs(s.a.tod - s.b.tod) < 0.02 && s.b.rain === 'storm', [s.a.tod, s.b.tod, s.b.rain]);
     check('someone who comes late has the HP for the boss that is down already', s.b.gifts === 1 && s.b.hp === 125, [s.b.gifts, s.b.hp]);
     check('N7 the newcomer is told whose world this is', B.said.some(t => t.includes('Hosty hosts this world')), B.said);
+    check('and gets what the boss they never saw would have brought: modules, a potential, coins and its perk', same(s.b.made, ['hermit']) && s.b.owed === 1 && s.b.pots >= 1 && s.b.bag >= 10 && B.said.some(t => t.includes('perks to choose ×1')), [s.b.made, s.b.owed, s.b.pots, s.b.bag]);
   },
   async losses() {
     const gone = await B.do('forget_one'); await agree('N2 a monster whose arrival was lost shows up again', (a, b) => ids(a, b) && b.ids.includes(gone), 9000);
@@ -54,11 +55,23 @@ const scenes = {
     await Promise.all([A.do('use', id, 1), B.do('use', id, 3)]);
     const s = await agree('N3 two people pay for one chest, one of them gets it back', (a, b) => a.owing + b.owing === 0 && [a.gold, b.gold].filter(g => g >= 1000).length === 1 && [a.gold, b.gold].filter(g => g < 1000).length === 1);
     check('N3 both see it open', String(id) in s.a.open && String(id) in s.b.open && Math.abs(s.a.open[id] - s.b.open[id]) < 3, [s.a.open, s.b.open]);
+    check('personal by default: a full private pile each', !s.a.shared && !s.b.shared && s.a.mine.length && s.b.mine.length && !s.a.mine.some(k => s.b.mine.includes(k)) && !s.a.ground.length && !s.b.ground.length, [s.a.mine, s.b.mine]);
+    const item = s.a.mine[0];
+    check('even with its id a guest cannot claim a private item', !(await B.do('claim', item)));
+    const next = await B.do('see');
+    check('resync never exposes private loot or overwrites your shelves', !next.mine.includes(item) && !next.ground.includes(item) && next.shop === s.b.shop, [item, s.a.shop, s.b.shop, next]);
+    check('a restock changes only your shop', (await B.do('restock')) !== next.shop && (await A.do('see')).shop === s.a.shop);
   },
   async ground() {
-    await A.do('go', 120, 330); await B.do('go', 160, 330); const it = await A.do('throw');
+    await A.do('go', 120, 330); await B.do('go', 160, 330); const it = await A.do('throw', true);
     const s = await agree('N3 a thrown item lies there for both', (a, b) => a.ground.includes(it) && same(a.ground, b.ground)); const had = s.b.inv;
-    await B.do('grab', it); await agree('N3 and only one of them picks it up', (a, b) => !a.ground.includes(it) && !b.ground.includes(it) && b.inv === had + 1);
+    await B.do('grab', it); await agree('N3 and only one of them picks it up, crediting the giver once', (a, b) => !a.ground.includes(it) && !b.ground.includes(it) && b.inv === had + 1 && a.given === 1 && b.given === 0);
+    await B.do('go', 180, 330);
+    const before = await see();
+    check('the monster has health for two', await A.do('hunt') === 2);
+    await agree('a kill outside 40 m spends only the hunter’s first guarantee', (a, b) => a.dry === 0 && b.dry === before.b.dry && b.dry > 600 && a.mine.length > before.a.mine.length && !a.mine.some(id => b.mine.includes(id)));
+    await B.do('go', 120, 330); await A.do('hunt');
+    await agree('the guest still gets a private first drop when nearby', (a, b) => b.dry === 0 && b.mine.length > before.b.mine.length && !a.mine.some(id => b.mine.includes(id)));
   },
   async blast() {
     const still = await Promise.all([A.do('blast', 0, false), B.do('blast', 1.5, false)]); check('nobody flies without a blast', still.every(v => v[0] < 0.2), still);
@@ -74,10 +87,11 @@ const scenes = {
     check('the helper sees it: dancing, progress, back up with a hop', a[0] > 0.9 && a[1] > 0.8 && a[2], a); check('one bar is enough, however long the key is held', a[3] === 1, a[3]); check('and so does the one who is down', b[0] > 0.9 && b[1] > 0.8 && b[2] && b[3], b); check('who holds still for it', b[4] < 0.5, b[4]); console.log('  helper', a, 'helped', b);
   },
   async cut_guest() {
-    const n = (await A.do('see')).ids.length; cut(B);
+    const n = (await A.do('see')).ids.length, kit = await B.do('see'); cut(B);
     const g = await until(async () => { const b = await B.do('see'); return !b.online && b; }, 6000);
     check('N1 a cut line leaves the guest playing on alone', g && g.host && g.pid === 1 && g.me === 1 && g.retry, g);
-    await agree('N1 and it finds its own way back', (a, b) => b.online && b.room === code && !b.host && a.pups === 1 && b.pups === 1 && ids(a, b) && b.pid === b.me && a.ids.length >= n, 15000);
+    const s = await agree('N1 and it finds its own way back', (a, b) => b.online && b.room === code && !b.host && a.pups === 1 && b.pups === 1 && ids(a, b) && b.pid === b.me && a.ids.length >= n, 15000);
+    check('without being paid for the missed boss again', s.b.owed === kit.owed && same(s.b.made, kit.made) && s.b.bag === kit.bag && s.b.gold === kit.gold, [kit.owed, s.b.owed, kit.bag, s.b.bag, kit.gold, s.b.gold]);
     B.port = [...socks].map(s => s.remotePort).find(p => p !== A.port && p);
   },
   async sleeper() {
@@ -105,9 +119,9 @@ const scenes = {
   async spoils() {
     // One of them waits at the way in, far from the fight, while the other beats the boss of the cave.
     await Promise.all([A.do('cave', 0), B.do('cave', 0)]); await A.do('cave_boss'); await sleep(1500);
-    const [had, off] = await B.do('cave', 1); check('B is far from the fight', off > 95, off); check('A beats the boss', await A.do('beat'));
-    const [a, b] = await Promise.all([A.do('loot'), B.do('loot')]); const at = new Map(a[0].map(o => [o[0], o])); const far = Math.max(...b[0].map(o => at.has(o[0]) ? Math.hypot(o[1] - at.get(o[0])[1], o[2] - at.get(o[0])[2]) : 1e9));
-    check('the loot lies in the same place for both', a[0].length > 0 && a[0].length === b[0].length && far < 3, [a, b]); check('and B still gets coins for the fight', b[1] > had, [had, b[1]]); console.log('  items', a[0].length, 'apart at most', far, 'coins', had, '->', b[1]);
+    await B.do('tag'); const [had, off] = await B.do('cave', 1); check('B is far from the fight', off > 95, off); check('A beats the boss', await A.do('beat'));
+    const [a, b] = await Promise.all([A.do('loot'), B.do('loot')]);
+    check('both fighters have loot where the boss fell, with no shared ids', a[0].length && b[0].length && a[0].every(x => b[0].every(y => x[0] !== y[0])), [a, b]); check('and B still gets coins for the fight', b[1] > had, [had, b[1]]);
   },
   async maps() {
     // A opens a room on a random map, and B, who has the classic one, comes in while things are happening there.
@@ -117,6 +131,7 @@ const scenes = {
     const got = B.do('join_map', room); await sleep(1500); await A.do('spawn', 2); check('B builds the same map', await got === map);
     const [a, b] = await Promise.all([A.do('land'), B.do('land')]); check('to the last stone', same(a, b), [a, b]);
     await agree('and sees what happened while it was being built', (a, b) => a.ids.length > 5 && ids(a, b) && a.pups === 1 && b.pups === 1 && b.room === room);
+    await agree('personal shelves in a new world start with different stock', (a, b) => a.shop !== b.shop);
   },
   async choices() {
     // Goes on from maps: both came in through the title, so they are in the same world with nothing done yet. That is when their tickets used to be the same.
@@ -173,6 +188,14 @@ const scenes = {
     await A.do('toy', 'sit', 0); await both('B sees A sit', (a, b) => same(b.sit, [a0]) && b.pose[0] === 1, 4000); await B.do('toy', 'sit', 0); await both('nobody sits on a lap', (a, b) => a.sit.length === 1 && same(a.sit, b.sit), 4000);
     await A.do('toy', 'sit', 0); await B.do('toy', 'sit', 1); await both('there is room for two', (a, b) => a.sit.length === 2 && same(a.sit, b.sit) && same(a.side, b.side) && a.pose[0] === 1 && b.pose[0] === 1, 4000);
     await A.do('toy', 'up'); await B.do('toy', 'up'); await both('and both get up', (a, b) => !a.sit.length && !b.sit.length && a.pose[0] === 0, 4000);
+  },
+  async late() {
+    // Still in that room. A beats a boss B never saw, and B comes in again from the title: next to A, with what it missed, and only once.
+    const room = (await A.do('see')).room; await A.do('down', 'hermit'); const at = await A.do('stand'); await B.do('quit'); await B.do('join_map', room);
+    const s = await agree('who comes in from the title gets what the missed boss would have brought', (a, b) => same(b.made, ['hermit']) && b.owed === 1 && b.pots >= 1, 10000);
+    check('and begins next to the host', Math.hypot(s.b.at[0] - at[0], s.b.at[1] - at[1]) < 4 && Math.hypot(at[2] - at[0], at[3] - at[1]) < 1, [at, s.b.at]);
+    await B.do('quit'); await B.do('join_map', room); const t = await agree('coming back in does not pay again', (a, b) => b.online && same(b.made, s.b.made), 10000);
+    check('not a module, a coin or a perk more', t.b.owed === s.b.owed && t.b.bag === s.b.bag && t.b.gold === s.b.gold, [s.b.owed, t.b.owed, s.b.bag, t.b.bag, s.b.gold, t.b.gold]);
   },
   async cut_between() {
     // Comes last. B loses the line while the map of the next run is being built: back to the title for good, and A plays on in the room.

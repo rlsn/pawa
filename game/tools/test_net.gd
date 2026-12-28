@@ -46,15 +46,19 @@ func do_see() -> Dictionary:
 	var open: Dictionary = Game.poi.open_left()
 	for k in open: left[str(k)] = snappedf(open[k], 0.1)
 	var said := notes; notes = []
-	return {"me": Net.my_id, "pid": P.pid, "host": Net.is_host, "online": Net.online, "room": Net.room, "retry": Net.retrying(), "peers": Net.peers.size(), "pups": Game.puppets.size(), "ids": ids, "tod": World.I.tod, "rain": Weather.I.kind[0], "dry": Enemies.I.dry,
+	return {"me": Net.my_id, "pid": P.pid, "host": Net.is_host, "online": Net.online, "room": Net.room, "retry": Net.retrying(), "peers": Net.peers.size(), "pups": Game.puppets.size(), "ids": ids, "tod": World.I.tod, "rain": Weather.I.kind[0], "dry": Game.dry,
+		"shared": Game.shared_loot, "mine": Game.drops.items.filter(func(o): return o.has("mine")).map(func(o): return o.id), "given": Awards.tally.get("give", 0), "shop": Game.poi.stock.values()[0].seed,
 		"boss": {} if b == null else {"id": b.eid, "phase": b.phase, "arena": [snappedf(b.arena.x, 0.1), snappedf(b.arena.z, 0.1)], "hp": snappedf(b.hpf, 0.001), "party": b.party, "credit": b.credit.keys(), "saved": b.saved.get("credit", {}).keys()},
 		"arcs": Game.poi.arcs.keys().map(func(k): return [k, Game.poi.arcs[k].left, Game.poi.arcs[k].ids.size()]), "open": left, "camps": Enemies.I.camps.filter(func(c): return c.live).map(func(c): return [c.id, c.left]),
-		"gold": Game.gold, "owing": Game.poi.pend.size(), "ground": Game.drops.shared.keys(), "inv": Game.inv.get("spark", 0), "said": said, "bosses": Game.bosses_down.keys(), "hp": Game.player.max_hp, "gifts": Game.gifts}
+		"gold": Game.gold, "owing": Game.poi.pend.size(), "ground": Game.drops.shared.keys(), "inv": Game.inv.get("spark", 0), "said": said, "bosses": Game.bosses_down.keys(), "hp": Game.player.max_hp, "gifts": Game.gifts,
+		"owed": Game.owed, "made": Game.made_up.keys(), "pots": Game.pots.size(), "bag": Game.bag_used(), "at": [snappedf(P.global_position.x, 0.1), snappedf(P.global_position.z, 0.1)]}
 
 func do_boss(t: String) -> bool:
 	for a in Geo.ARENAS: if a.boss == t: go(a.p.x, a.p.y + 14)
 	var b := Enemies.I.spawn("boss:" + t, P.global_position + Vector3(0, 0, -14), 0) as Boss; b.intro = 0.0; b.act_cd = 999.0; return true
-func do_near_boss() -> bool: P.global_position = Enemies.I.boss.arena + Vector3(4, 3, 6); await wait(1.3); return true
+func do_tag() -> bool:
+	Net.to_host("ehit", [[[Enemies.I.boss.eid, 1.0, 0, Vector3.ZERO]]]); await wait(0.3); return true
+func do_near_boss() -> bool: P.global_position = Enemies.I.boss.arena + Vector3(4, 3, 6); await wait(1.3); return await do_tag()
 func do_hurt_boss(f: float) -> bool:
 	Enemies.I.boss.hp = Enemies.I.boss.maxhp * f; await wait(0.4)
 	return true
@@ -77,13 +81,22 @@ func do_use(id: int, times: int) -> bool:
 	Game.gold = 1000
 	for i in times: Game.poi.near = {"id": id, "d": Game.poi.nodes[id].d}; Game.poi.use()
 	return true
-func do_throw() -> int:
-	var had := Game.drops.shared.keys(); Game.throw_item("m:spark"); await wait(0.2)
+func do_throw(gift := false) -> int:
+	var had := Game.drops.shared.keys(); Game.throw_item("m:spark", gift); await wait(0.2)
 	for k in Game.drops.shared: if not had.has(k): return k
 	return -1
 func do_grab(id: int) -> bool:
 	for o in Game.drops.items: if o.id == id: o.t = 5.0; P.global_position = o.p; o.v = Vector3.ZERO
 	return true
+func do_claim(id: int) -> bool:
+	Net.to_host("take", [id]); Net.to_host("resync", []); await wait(0.5); return Game.drops.gone.has(id)
+func do_restock() -> int:
+	var id: int = Game.poi.stock.keys()[0]; Game.gold = 500
+	Game.poi.near = {"restock": id}; Game.poi.use(); return Game.poi.stock[id].seed
+func do_hunt() -> int:
+	var e := still("thug", P.global_position + Vector3(-15, 0, 0))
+	e.take(1e9, 0, Vector3.ZERO, Net.my_id)
+	return e.party
 func do_blast(side: float, mine_too: bool, id := "boom", high := 0.1) -> Array:
 	## Sets off a blast on the ground beside you, or only stands there. Returns how high you flew and what it cost you.
 	var o := open_ground(); go(o.x + side, o.z); if Net.is_host: Weather.I.change(World.I.biome(o.x, o.z, o.y), "clear", 300.0)      # no lightning: "joining" left a storm here
@@ -115,6 +128,10 @@ func do_town(l: int) -> Array:
 	var t: Dictionary = Geo.TOWNS[l]; go(t.p.x, t.p.y); Enemies.I.paused = false; await wait(4.0); Enemies.I.paused = true
 	var d := Enemies.I.units.filter(func(e): return e.is_dummy()); return [d.filter(func(e): return Vector2(e.position.x, e.position.z).distance_to(t.p) < t.r).size(), d.filter(func(e): return e.camp <= Enemies.STAND).size()]
 func do_down(id: String) -> bool: Game.bosses_down[id] = true; return true
+func do_stand() -> Array:
+	## Out on open ground with nothing around: where you are, and where somebody who comes in now begins.
+	var o := open_ground(); go(o.x, o.z); for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I.despawn(e)
+	await wait(1.0); var m := Game.meet(); return [P.global_position.x, P.global_position.z, m.x, m.z]
 func do_offered() -> Array:
 	## The tickets after a boss, opened as soon as there is a choice: [what is to choose from, how many choices are waiting, own perks, all that decides what is offered besides yourself].
 	var o: OverUi = Game.ui.over; await _until(func(): return Game.owed > 0, 12.0); Game.ui.unfold()

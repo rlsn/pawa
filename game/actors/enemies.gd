@@ -20,6 +20,7 @@ func _init() -> void: I = self
 
 func _ready() -> void:
 	rng.randomize(); settle()
+	Net.on("ledger", _ledger)
 	Net.on("eask", func(f, a): if Net.is_host: for i in a[0]: if by_id.has(i): _send(f, by_id[i]))
 	Net.on("escale", func(_f, a): var e = by_id.get(a[0]); if e: e.rescale(a[1]))
 	Net.on("espawn", _on_spawn); Net.on("esnap", _on_snap); Net.on("ehit", _on_hit); Net.on("edie", _on_die); Net.on("egone", _on_gone)
@@ -110,10 +111,18 @@ func _send(id: int, e: Enemy) -> void: Net.send_to(id, "espawn", [e.eid, ("boss:
 func state() -> Dictionary:
 	var c := {}
 	for i in camps.size(): if camps[i].left > 0: c[i] = [camps[i].left, camps[i].fell]
-	return {"dry": dry, "camps": c, "boss": boss.state() if boss else {}}
+	var recent := {}
+	for e in units:
+		if e.boss: continue
+		for id in e.last_hit:
+			var age: float = World.I.gt - e.last_hit[id]
+			if age <= 10.0: recent.get_or_add(e.eid, {})[id] = age
+	return {"recent": recent, "camps": c, "boss": boss.state() if boss else {}}
 
 func apply_state(d: Dictionary) -> void:
-	dry = d.dry
+	for eid in d.get("recent", {}):
+		if by_id.has(eid):
+			for id in d.recent[eid]: by_id[eid].last_hit[id] = World.I.gt - d.recent[eid][id]
 	for i in camps.size(): var c: Array = d.camps.get(i, [0, 0]); camps[i].left = c[0]; camps[i].fell = c[1]
 	if boss and not d.boss.is_empty(): boss.saved = d.boss; boss.phase = d.boss.phase; boss.wave = d.boss.get("wave", 1 if d.boss.phase == 1 else 2); boss.arena = d.boss.arena; boss.home = boss.arena; boss.shell_t = maxf(boss.shell_t, d.boss.shell); boss.reseal(d.boss.get("seal", []))
 
@@ -149,26 +158,75 @@ func _on_spray(_from: int, a: Array) -> void:
 	else: e.rig_fire()
 	Barrage.of(e, a[1]); if a[1].get("wait", 0.0) <= 0.0: Sfx.at("ecast", a[1].at, -13.0)
 
-var dry := 999.0               # kills since the last module; the very first kill always pays
+var books := {}                 # host's working copies. Each player carries their own through saves and host changes.
+func report_loot() -> void:
+	books.clear()
+	if not Net.is_host: Net.to_host("ledger", [Game.dry, Game.sigs.keys()])
+
+func _ledger(from: int, a: Array) -> void:
+	if not Net.is_host or books.has(from) or a.size() != 2 or not a[0] is float or not is_finite(a[0]) or not a[1] is Array: return
+	var sigs := {}
+	for b in BossDB.B:
+		var sig: String = BossDB.B[b].sig
+		if sig in a[1]: sigs[sig] = true
+	books[from] = {"dry": clampf(a[0], 0.0, 999.0), "sigs": sigs}
+
+func participants(e: Enemy) -> Array:
+	var ids := []
+	for p in Game.players():
+		if p.pid < 1: continue
+		if e.boss:
+			if e.credit.get(p.pid, 0.0) > 0.0: ids.append(p.pid)
+		elif World.I.gt - e.last_hit.get(p.pid, -INF) <= 10.0 or not p.down and p.global_position.distance_to(e.global_position) <= 40.0:
+			ids.append(p.pid)
+	ids.sort()
+	return ids
+
+func _roll(e: Enemy, id: int, wx: Dictionary, count: int) -> Dictionary:
+	var book: Dictionary = {"dry": Game.dry, "sigs": Game.sigs} if id == Net.my_id else books[id]
+	var got: Dictionary
+	if e.boss:
+		if e.type == Geo.DAIS.boss: got = Loot.lady(rng, Floors.pay(Geo.DAIS.b))
+		else:
+			var sig: String = BossDB.B[e.type].sig
+			var won: bool = not book.sigs.has(sig) and rng.randf() < Loot.sig_chance
+			got = Loot.boss(rng, e.type, Floors.pay(Geo.arena(e.type).b), won)
+			if won: book.sigs[sig] = true; got.sig = sig
+		got.gold = Loot.whole(rng, got.gold * wx.get("gold", 1.0))
+	else:
+		var s := Loot.share(e.party)
+		got = Loot.enemy(rng, e.def, e.level, e.code(), e.deck, book.dry, s, count)
+		book.dry = got.dry
+		var pay: float = got.gold * wx.get("gold", 1.0) * EnemyDB.heft("gold", e.type, e.level, e.home) * (2.0 if e.restored else 1.0)
+		pay *= Floors.gold() * (1.5 if e.elite >= 0 and Floors.on("elite") else 1.0)
+		got.gold = Loot.whole(rng, maxf(pay, Loot.LEAST) * s)
+	return got
+
 func kill(e: Enemy, by: int) -> void:
 	if e.dead or e.is_dummy(): return
 	e.dead = true
-	var got := Loot.boss(rng, e.type, Floors.pay(Geo.arena(e.type).b), Game.sig_left(e.type) and rng.randf() < Loot.sig_chance) if e.boss and e.type != Geo.DAIS.boss else Loot.lady(rng, Floors.pay(Geo.DAIS.b)) if e.boss else Loot.enemy(rng, e.def, e.level, e.code(), e.deck, dry)
-	if Game.practice: got = {"items": [], "gold": 0, "module": false}
-	var wx := Weather.I.at(e.global_position); var items: Array = got.items; var pay: float = got.gold * wx.get("gold", 1.0) * (1.0 if e.boss else EnemyDB.heft("gold", e.type, e.level, e.home)) * (2.0 if e.restored else 1.0)
-	if not e.boss: pay *= Floors.gold() * (1.5 if e.elite >= 0 and Floors.on("elite") else 1.0)
-	var gold := Loot.whole(rng, pay); if not e.boss and not Game.practice: gold = maxi(gold, Loot.LEAST)
+	var wx := Weather.I.at(e.global_position); var rolls := {}; var ids := participants(e)
+	if not Game.practice:
+		var ready := ids.filter(func(id): return id == Net.my_id or books.has(id))
+		# People can enter or leave after scaling. Split the shared rolls evenly, rotating who gets the remainder.
+		var count: int = e.party if Game.shared_loot and not e.boss else ready.size()
+		var start := rng.randi_range(0, ready.size() - 1) if not ready.is_empty() and count != ready.size() else 0
+		for i in ready.size():
+			var id: int = ready[(i + start) % ready.size()]
+			rolls[id] = _roll(e, id, wx, count / ready.size() + int(i < count % ready.size()))
 	if wx.has("restore") and not e.boss and not e.restored and e.def.ai != "bomb" and randf() < wx.restore: _restore(e)
-	if not e.boss: dry = 0.0 if got.module else dry + Loot.worth(e.def)
 	if e.def.get("split", false) and e.rig.k > 0.7 and e.level >= 0 and units.size() < 90:
 		for i in 2:
 			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6 - (e.level if Floors.endless() else 0.0), -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false; s.provoked = e.provoked; s.home = e.home
 	if "parting" in e.tricks: Tricks.part(e)
 	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, Combat.I._under(e.position) + Vector3.UP * 0.1 if Geo.where(e.position) == 0 else Combat.I._floor(e.position) if e.flying else e.position + Vector3.UP * 0.1, b[0], 0.75, float(b[1]), b[2]])
-	Net.cast_all("edie", [e.eid, by, gold, items, e.center(), Game.loot_id(), e.credit.keys() if e.boss else []])
+	var piles := Loot.piles(rolls, Game.shared_loot); var base := Game.loot_id()
+	for id in Net.peers.keys() + [Net.my_id]:
+		var got: Dictionary = rolls.get(id, {})
+		Net.send_to(id, "edie", [e.eid, by, got.get("gold", 0), piles.get(0 if Game.shared_loot else id, []), e.center(), base if Game.shared_loot else Game.loot_id(), ids if e.boss else [], got.get("dry"), got.get("sig")])
 	if e.camp >= 0:
 		var c: Dictionary = camps[e.camp]; c.left -= 1; if e.elite >= 0: c.fell += 1
-		if c.left <= 0 and c.live: Net.cast_all("camp", [e.camp, CAMP_REST]); if not Game.practice: _camp_prize(c)
+		if c.left <= 0 and c.live: Net.cast_all("camp", [e.camp, CAMP_REST]); if not Game.practice: _camp_prize(c, ids)
 
 func _restore(e: Enemy) -> void:
 	## Automatic Backup: it comes back once, as it was a moment ago.
@@ -178,6 +236,8 @@ func _restore(e: Enemy) -> void:
 		var o := spawn(t, q, lv, el, dk); o.restored = true; o.hp *= 0.6; o.provoked = mad; o.home = from; Net.cast_all("eblink", [o.eid, q]); Net.cast_all("espeak", [o.eid, "RESTORED"]))
 
 func _on_die(_from: int, a: Array) -> void:
+	if a.size() > 7 and a[7] != null: Game.dry = a[7]
+	if a.size() > 8 and a[8] != null: Game.sigs[a[8]] = true
 	var e: Enemy = by_id.get(a[0])
 	if e == null: return
 	var c: Color = e.rig.glow
@@ -200,7 +260,7 @@ func _on_die(_from: int, a: Array) -> void:
 		else:
 			Game.spawn_drop(to, worth, [], -1); worth = 0      # everybody has to see the same items in the same place
 			if not a[3].is_empty(): Game.toast(Loc.t("The loot lies where the boss fell"), Color("ffd23f"))
-	Game.spawn_drop(at, worth, a[3], a[5])
+	Game.spawn_drop(at, worth, a[3], a[5], false, not Game.shared_loot, true)
 	Game.on_kill(e, a[1])
 	_remove(e)
 
@@ -224,7 +284,7 @@ func _remove(e: Enemy) -> void:
 
 func reset() -> void:
 	## A world nobody has been in yet.
-	roamed.clear(); dry = 999.0
+	roamed.clear(); books.clear()
 	for c in camps: c.live = false; c.left = 0; c.until = 0; c.fell = 0
 
 var epoch := 0
@@ -336,9 +396,10 @@ static func crew(t: int, sd: int) -> Array:
 	## [how many elites, of which tier] among the monsters of a camp: none, two or three of the first, one or two of the second, one of the third.
 	return [[0, 0], [0, 0], [2 + posmod(sd, 2), 1], [1 + posmod(sd, 2), 2], [1, 3]][t]
 
-func _camp_prize(c: Dictionary) -> void:
-	var p := Loot.camp(rng, level_at(c.p), hot_camps().has(c.id), Game.tier(), tier_of(c))
-	if p.gold > 0 or not p.items.is_empty(): Net.cast_all("drop", [c.p + Vector3.UP * 2.0, p.gold, p.items, Game.loot_id()])
+func _camp_prize(c: Dictionary, ids: Array) -> void:
+	var rolls := {}; var hot := hot_camps(); var tier := tier_of(c, hot)
+	for id in ids: rolls[id] = Loot.camp(rng, level_at(c.p), hot.has(c.id), Game.tier(), tier)
+	Game.prizes(c.p + Vector3.UP * 2.0, rolls)
 
 func _ceiling() -> void:
 	## Loose Ceiling: a tile comes down where you will be, but only while somebody is after you.

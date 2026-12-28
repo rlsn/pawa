@@ -90,7 +90,13 @@ var pockets := 0              # how often you bought more places for the bag
 var stations := {}
 var bosses_down := {}          # this world's progress (the host's, in co-op)
 var my_bosses := {}            # what this profile has personally beaten, and had its perk for
-var sigs := {}                 # signature modules somebody in this world has picked up (the host's, in co-op)
+var made_up := {}              # the bosses that were down when you came to friends, which you got what they would have given for. See make_up
+const LATE_CAP := 0.8          # with that, never more than four fifths of the host's damage per second, see _late_cap
+var late := 1.0                # what is left of every shot of yours for it
+var _late_key := 0; var _host_key := 0; var _host_dps := 0.0
+var shared_loot := false
+var dry := 999.0               # personal dry streak; the first ordinary kill always pays
+var sigs := {}                 # signatures rolled for me in this world, even if I gave them away
 var seen_mods := {}
 var fresh := {}                # new since the editor was last looked at
 var stats := {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "dmg": 0.0}
@@ -135,6 +141,7 @@ func _ready() -> void:
 	load_save()
 	if OS.has_feature("web"): _ask_caps()
 	Net.on("drop", func(_f, a): spawn_drop(a[0], a[1], a[2], a[3] if a.size() > 3 else -1, a.size() > 4))
+	Net.on("haul", func(_f, a): spawn_drop(a[0], a[1], a[2], a[3], false, not shared_loot, true))
 	Net.on("lift", func(f, a): if f == Net.host_id or f == Net.my_id: _on_lift(a))
 	Net.on("fell", func(f, a): if (f == Net.host_id and _heard or f == Net.my_id) and not adrift: fall(int(a[0]), a[1]))
 	Net.on("again", func(f, _a): if (f == Net.host_id or f == Net.my_id) and playing and player.down: player.respawn())
@@ -164,10 +171,12 @@ func _ready() -> void:
 	Net.woke.connect(func(): if playing and not Net.is_host: Net.to_host("resync", []))      # messages may have been dropped while this tab slept
 	Net.host_changed.connect(func():
 		_renumber()
+		if playing: Enemies.I.report_loot()
 		if playing and _wait and Net.is_host: _wait = false; _restore(); _waves()      # the host never got to tell us, and now it is ours
 		if playing and Net.is_host: Enemies.I.take_over()
 		elif playing and _ran_world: _old_world(); adrift = true; Net.to_host("resync", [])      # we were replaced while asleep: what we simulated since then never happened
 		_ran_world = Net.is_host; if Net.is_host: adrift = false
+		if not made_up.is_empty(): recompute(); changed.emit()
 		if playing and _wait and not Net.is_host: _host = Net.host_id      # then the next one will
 		if playing and Net.online and Net.is_host: Net.send_all("world", [_state()])      # for whoever is still waiting. The others do not listen
 		if playing and not practice and Net.online: Net.send_all("found", [found.keys()]); Net.send_all("fog", [fog.pages()])      # whoever came in just now has heard from nobody
@@ -175,7 +184,8 @@ func _ready() -> void:
 		if playing and Net.online: event(Loc.t("You are now hosting the world") if Net.is_host else Loc.f("{0} is now hosting", [name_of(Net.host_id)]), Color("9fe8ff")))
 
 func reset_profile() -> void:
-	gold = 0; inv = {}; pots = []; perks = []; owed = 0; luck = randi(); rerolls = 0; passed = []; hearts = 0.0; gifts = 0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; Awards.tally = {}; _regrow(); top = 0; moved = ""; run = {}; lying = {}; Floors.clear(); fog.clear()
+	shared_loot = false; dry = 999.0
+	gold = 0; inv = {}; pots = []; perks = []; owed = 0; luck = randi(); rerolls = 0; passed = []; hearts = 0.0; gifts = 0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; made_up = {}; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; Awards.tally = {}; _regrow(); top = 0; rec_from = -1; moved = ""; run = {}; lying = {}; Floors.clear(); fog.clear()
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "dmg": 0.0}
 	var r := RandomNumberGenerator.new(); r.seed = randi(); powers = Power.starters(r)
@@ -202,6 +212,7 @@ func save() -> void:
 ## who joins, so your things wait for you whoever opens it again, and any save goes on alone or with friends.
 var worlds := Worlds.new()
 var record := 0                # the highest wave ever, in any world
+var rec_from := -1             # what it was when this run began, so the end can say how far off it was. -1: not known
 var run := {}                  # what is true for everybody in it, see Board.begin
 var lying := {}                # you left while you were down: where, and the seq of the wave it was in. See Player.lie
 var moved := ""                # an old save that goes on somewhere else, see Worlds._modern
@@ -227,9 +238,9 @@ func enter_room_world(id: String) -> bool:
 	var lifted: bool = Net.asc == Asc.TOP and worlds.all.has(id)      # the others took the lift since you left. What is yours is still yours
 	if worlds.all.has(id) and int(worlds.all[id].asc) != Net.asc and not lifted: id += "a%d" % Net.asc      # cannot be the same one
 	if worlds.all.has(id):
-		open_world(id); asc = Net.asc; if lifted: top = maxi(top, 1)
+		open_world(id); asc = Net.asc; shared_loot = Net.shared_loot; if lifted: top = maxi(top, 1)
 		return true
-	var steps := tut; new_game(Net.asc, id); tut = steps; return false
+	var steps := tut; new_game(Net.asc, id); shared_loot = Net.shared_loot; tut = steps; return false
 
 func keep_instead(id: String) -> void:
 	## This world takes the place of a save.
@@ -241,9 +252,9 @@ func erase_world(id: String) -> void:
 
 func _state(saving := false) -> Dictionary:
 	## What everybody shares. Every clock is different, so times are ages. A save also has whatever lies around.
-	var d := {"room": [Net.world, asc], "wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "daily": Daily.now, "over": world == "", "tod": World.I.tod, "bosses": bosses_down, "sigs": sigs, "props": World.I.prop_sync(), "opened": {}, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync()}
+	var d := {"room": [Net.world, asc], "shared": shared_loot, "wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "daily": Daily.now, "over": world == "", "tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "opened": {}, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync() if saving or shared_loot else {}}
 	for id in poi.opened: d.opened[id] = World.I.gt - poi.opened[id]
-	if saving: d.map = _stamp(); d.items = drops.items.map(func(o): return [o.p, o.it, o.id])
+	if saving: d.map = _stamp(); d.items = drops.items.map(func(o): return [o.p, o.it, o.id, o.has("mine") or o.has("own")])
 	return d
 
 var _map := 0      # 0: not worked out yet for the map that is loaded
@@ -265,8 +276,8 @@ func begin_world() -> void:
 	if _told_tab != "": toast(_told_tab, Color("ff8a9a"), "door")      # said on the title, where it is easily missed
 	ended = false; backs.clear(); room_run = Net.world if Net.online else ""
 	if not lying.is_empty(): player.lie(lying.at)      # quitting is no way back up
-	_host = -1; adrift = false; _wait = Net.online and not Net.is_host; _heard = not _wait; _lost = 0.0; _hope = false
-	if _wait: _host = Net.host_id      # they will tell
+	_host = -1; adrift = false; _wait = Net.online and not Net.is_host; _heard = not _wait; _lost = 0.0; _hope = false; _arrived = _wait
+	if _wait: _host = Net.host_id
 	else: _restore(); _waves()
 
 func _waves() -> void:
@@ -281,18 +292,24 @@ func _waves() -> void:
 	elif stats.time < 1.0: toast(Loc.t("You have one life"), Color("ff5a5f"), "heart", Loc.t("When everybody is down, the run is over and its save is gone."))
 	elif old: toast(Loc.t("One life from now on"), Color("ff5a5f"), "skull", Loc.t("When everybody is down, the run is over and its save is gone."))
 
-func _restore() -> void:
+func _restore(personal_only := false) -> void:
 	## The world as this save remembers it.
 	var w: String = worlds.all.get(world, {}).get("w", ""); var d = Marshalls.base64_to_variant(w) if w != "" else null
-	if not d is Dictionary or not d.has_all(["tod", "bosses", "sigs", "props", "opened", "wx", "camps", "shops", "items"]): return
+	if not d is Dictionary or not d.has_all(["tod", "bosses", "props", "opened", "wx", "camps", "shops", "items"]): return
 	if not Floors.fits(d.get("wave", [0, [], ""])) or (int(d.get("wave", [0])[0]) > 0) != Floors.endless(): return      # from before you took the lift
 	Waves.I.paid = int(d.get("paid", 0))
 	if d.get("map") != _stamp(): for k in ["props", "camps"]: d[k] = []
 	if d.get("map") != _stamp(): found = {}      # those numbers mean other places now
 	if d.get("map") != _stamp(): for k in ["opened", "shops"]: d[k] = {}
 	if not _sane([d]): return
-	_on_world(0, [d]); bosses_down.merge(my_bosses)      # it may come from a friend's older copy
-	for o in d.items: if o[0].x < 1900.0 and not (o[1] is String and o[1].begins_with("m:") and Mods.get_mod(o[1].substr(2)).is_empty()): drops.add(o[0], 0, [o[1]], o[2])
+	if personal_only:
+		if not shared_loot: poi.apply_shops(d.shops)
+	else:
+		_on_world(0, [d]); bosses_down.merge(my_bosses)      # it may come from a friend's older copy
+	for o in d.items:
+		var mine: bool = o.size() > 3 and o[3]
+		if personal_only and not mine: continue
+		if o[0].x < 1900.0 and not (o[1] is String and o[1].begins_with("m:") and Mods.get_mod(o[1].substr(2)).is_empty()): drops.add(o[0], 0, [o[1]], o[2], false, mine)
 
 func _swap(t: String) -> void:
 	## Another profile, same person: settings and colour stay.
@@ -303,7 +320,7 @@ func new_world() -> void:
 
 func _pack() -> String:
 	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold + (drops.loose() if drops else 0) + (poi.loose() if poi else 0), "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "luck": luck, "rerolls": rerolls, "passed": passed, "hearts": hearts, "gifts": gifts, "pockets": pockets,
-		"stations": stations, "bosses": my_bosses, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "own": own, "ideas": ideas, "diary": diary, "tally": Awards.tally, "wave": Floors.state(), "top": top, "run": Board.kept(), "lying": _lies(), "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
+		"stations": stations, "bosses": my_bosses, "made_up": made_up, "shared": shared_loot, "dry": dry, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "own": own, "ideas": ideas, "diary": diary, "tally": Awards.tally, "wave": Floors.state(), "top": top, "rec_from": rec_from, "run": Board.kept(), "lying": _lies(), "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
 
 func _lies() -> Dictionary:
 	if player == null: return lying
@@ -329,18 +346,18 @@ func _unpack(t: String) -> void:
 	var gone := perks.filter(func(k): return not PERKS.has(k)); perks = perks.filter(func(k): return PERKS.has(k)); owed += gone.size()      # a perk that no longer exists is a new choice
 	own = {}; for k in d.get("own", {}): if not Mods.get_mod(k).is_empty(): own[k] = Array(d.own[k]).filter(func(q): return Mods.can_merge(k, q))
 	_regrow(); Floors.clear(); if Floors.fits(d.get("wave")): Floors.put(d.wave)
-	top = maxi(int(d.get("top", 0)), Floors.wave - 1); moved = str(d.get("moved", "")); run = d.run if d.get("run") is Dictionary else {}; lying = d.lying if d.get("lying") is Dictionary and d.lying.get("at") is Array and d.lying.at.size() == 3 else {}; ideas = int(d.get("ideas", 0)); diary = Array(d.get("diary", [])); Awards.load_tally(d.get("tally")); inv = {}
+	top = maxi(int(d.get("top", 0)), Floors.wave - 1); rec_from = int(d.get("rec_from", -1)); moved = str(d.get("moved", "")); run = d.run if d.get("run") is Dictionary else {}; lying = d.lying if d.get("lying") is Dictionary and d.lying.get("at") is Array and d.lying.at.size() == 3 else {}; ideas = int(d.get("ideas", 0)); diary = Array(d.get("diary", [])); Awards.load_tally(d.get("tally")); inv = {}
 	for k in d.inv: if not Mods.get_mod(k).is_empty(): inv[Mods.proper(k)] = inv.get(Mods.proper(k), 0) + int(d.inv[k])
 	pots = d.get("pots", []).map(_fix_pot)
 	powers = []
 	for p in d.powers: powers.append(Power.new(_fix_pot(p.pot), p.slots.map(func(s): return Mods.proper(s) if s is String and (s == "" or not Mods.get_mod(s).is_empty()) else "")))
 	for k in drinks: drinks[k] = int(d.get("drinks", {}).get(k, 0))
-	stations = d.get("stations", {}); my_bosses = d.get("bosses", {}); tut = d.get("tut", {}); bosses_down = my_bosses.duplicate(); seen_mods = d.get("seen", {})
+	stations = d.get("stations", {}); my_bosses = d.get("bosses", {}); made_up = d.get("made_up", {}); tut = d.get("tut", {}); bosses_down = my_bosses.duplicate(); seen_mods = d.get("seen", {})
 	if stations.erase("Pension Point"): stations[Geo.town(Geo.B.GRAVE).n] = true
 	if d.has("gifts"): gifts = maxi(int(d.gifts), 0)
 	else: gifts = top / Floors.BLOCK if Floors.endless() else my_bosses.size(); hearts += gifts      # from before bosses had hearts. What monsters do to you counts on them
 	found = d.get("found", {}); fog.unpack(d.get("fog"))
-	sigs = d.get("sigs", {})
+	shared_loot = d.get("shared", false); dry = float(d.get("dry", 999.0)); sigs = d.get("sigs", {})
 	if not d.has("sigs"):      # a game from before there was only one of each: what you own is yours, the others can still drop
 		for b in BossDB.B: var g: String = BossDB.B[b].sig; if inv.has(g) or powers.any(func(p): return g in p.slots): sigs[g] = true
 	for k in stats: stats[k] = d.get("stats", {}).get(k, stats[k])
@@ -497,7 +514,8 @@ func recompute() -> void:
 	for p in powers: if p.tidy != has("filing"): p.tidy = has("filing"); p.reset()
 	for p in powers: p.grow = grow; p.spends = not practice
 	if powers.size() == 2: powers[0].other = powers[1].slots; powers[1].other = powers[0].slots; powers[0].other_pot = powers[1].pot; powers[1].other_pot = powers[0].pot
-	for p in powers: p.regen_mult = (1.0 + stat("regen")) * (0.5 if Floors.on("dry") else 1.0) * (3.0 if buff.brew > 0.0 else 1.0); p.boost = {"dm": dmg_mult(), "crit": stat("crit"), "melee": stat("melee"), "gold": _hundreds()}
+	late = _late_cap()
+	for p in powers: p.regen_mult = (1.0 + stat("regen")) * (0.5 if Floors.on("dry") else 1.0) * (3.0 if buff.brew > 0.0 else 1.0); p.boost = {"dm": dmg_mult() * late, "crit": stat("crit"), "melee": stat("melee"), "gold": _hundreds()}
 	if player: player.max_hp = max_hp(); player.hp = minf(player.hp, player.max_hp)
 
 ## What makes you take less works on what the others let through, so it always helps and never makes anybody immune. Everything else adds up.
@@ -506,6 +524,26 @@ func stat(k: String) -> float: return _pas.get(k, 0.0)
 func has(k: String) -> bool: return k in perks
 func has_perk(id: int, k: String) -> bool: return k in (perks if player and id == player.pid else peer_perks.get(id, []))
 func max_hp() -> float: return (100.0 + hearts * 25.0 + stat("hp")) * (0.5 if has("allin") else 1.0) * Asc.body()
+func _late_cap() -> float:
+	## Whoever came late and was given what the bosses before them would have brought does not beat the host with it, however they build:
+	## as long as they play with them, their shots do at most four fifths of what the host's build does per second, both as they are built.
+	if made_up.is_empty() or practice or not Net.online or Net.is_host: _late_key = 0; return 1.0
+	var hp: Array = peer_powers.get(Net.host_id, []); if hp.is_empty(): return late      # not told yet, or for a moment not there
+	var hk: Array = peer_perks.get(Net.host_id, []); var k := hash([hp, hk]); if k != _host_key: _host_key = k; _host_dps = strength(hp, hk, 0)
+	var mine := powers.map(func(p): return {"pot": p.pot, "slots": p.slots, "grow": _worn(p.slots)}); var mk := hash([mine, perks, _hundreds(), _host_dps])
+	if mk == _late_key: return late
+	_late_key = mk; var a := strength(mine, perks, _hundreds())
+	return 1.0 if a <= LATE_CAP * _host_dps else clampf(LATE_CAP * _host_dps / a, 0.0, 1.0)
+static func strength(l: Array, ks: Array, gold: int) -> float:
+	## Damage per second of a build, both powers held: {pot, slots, grow} for each, with the perks. Drinks and moments of luck left out.
+	var ps := []; var s := {}
+	for q in l.slice(0, 2): var p := Power.new(q.pot, q.slots); p.grow = q.get("grow", {}); ps.append(p)
+	for p in ps: var d: Dictionary = p.passives(); for k in d: s[k] = s.get(k, 0.0) + d[k]
+	for k in ks: if PERKS.has(k): for t in PERKS[k][2]: s[t] = s.get(t, 0.0) + PERKS[k][2][t]
+	if ps.size() == 2: ps[0].other = ps[1].slots; ps[1].other = ps[0].slots; ps[0].other_pot = ps[1].pot; ps[1].other_pot = ps[0].pot
+	var n := 0.0
+	for p in ps: p.tidy = "filing" in ks; p.regen_mult = 1.0 + s.get("regen", 0.0); p.boost = {"dm": (1.0 + s.get("dmg", 0.0)) * (2.0 if "allin" in ks else 1.0), "crit": s.get("crit", 0.0), "melee": s.get("melee", 0.0), "gold": gold}; p.reset(); n += p.sustained().dmg
+	return n
 func dmg_mult() -> float: return (1.0 + stat("dmg")) * (1.6 if buff.rage > 0.0 else 1.0) * (1.5 if buff.five > 0.0 else 1.0) * (2.0 if has("allin") else 1.0) * (1.25 if chasing() else 1.0)
 func chasing() -> bool: return has("chaser") and Weather.I.here != "clear"
 func shot_add() -> Dictionary:
@@ -591,6 +629,7 @@ func _on_build(f: int, a: Array) -> void:
 	peer_builds[f] = a[0].slice(0, 2).map(_known); peer_perks[f] = a[1].slice(0, 200).filter(func(k): return k is String and PERKS.has(k)); var l := []
 	if a.size() > 2 and a[2] is Array: for q in a[2].slice(0, 2): var w := fair_power(q); if not w.is_empty(): w["grow"] = _words(q.get("grow")); l.append(w)
 	peer_powers[f] = l
+	if f == Net.host_id and not made_up.is_empty(): recompute(); changed.emit()      # the bar for what you may do moved, see _late_cap
 static func fair_power(q) -> Dictionary:
 	## {pot, slots} as somebody else describes a power, or nothing when it makes no sense.
 	if not (q is Dictionary and q.get("pot") is Dictionary and q.pot.has_all(["name", "rar", "cap", "delay", "rech", "mana", "regen", "casts", "spread", "shuffle", "always", "affix"]) and q.get("slots") is Array and _plain(q.pot)): return {}
@@ -796,7 +835,7 @@ func take_lift() -> void:
 
 func _on_lift(a: Array) -> void:
 	if not playing or practice or a.is_empty() or Floors.endless(): return
-	var was := run; jot("lift", [int(a[0])]); poi.halt(); drops.bank(); asc = Asc.TOP; Floors.put([int(a[0]), [], "", maxi(bosses_down.size() - (int(a[0]) - 1) / Floors.BLOCK, 0)]); top = maxi(int(a[0]) - 1, 1); my_bosses = {}; bosses_down = {}; won = false; run = Board.begin(int(a[0])); Waves.I.forget()
+	var was := run; jot("lift", [int(a[0])]); poi.halt(); drops.bank(); asc = Asc.TOP; Floors.put([int(a[0]), [], "", maxi(bosses_down.size() - (int(a[0]) - 1) / Floors.BLOCK, 0)]); top = maxi(int(a[0]) - 1, 1); rec_from = record; my_bosses = {}; made_up = {}; bosses_down = {}; won = false; run = Board.begin(int(a[0])); Waves.I.forget()
 	for k in ["ok", "cheat", "lives", "fly"]: run[k] = was.get(k, run[k])
 	ui.over.visible = false; ui.close_all(); recompute(); changed.emit()
 
@@ -806,7 +845,8 @@ func gifted() -> void:      # Power Contract pays as it is signed
 func keep_up(w: int) -> void:
 	## Every wave you see for the first time. Whoever joins friends further on gets enough to be of use there, not as much as they won on the way.
 	if w <= top or practice: return
-	var new := top == 0; var missed := w - 1 - top; top = w; if w > record and not run.get("cheat", false): record = w; save_me()
+	var new := top == 0; var missed := w - 1 - top; if new: rec_from = record
+	top = w; if w > record and not run.get("cheat", false): record = w; save_me()
 	var rng := RandomNumberGenerator.new(); rng.randomize()
 	if new:      # there is no map to look around on first
 		owed += 1; gold += 150; give(Loot.core(rng, 1.0, 0.0, 1), true); for i in 5: add_mod(Loot.module(rng, "goods", 1.0, 0.0, [Mods.T.MOD, Mods.T.PROJ, Mods.T.MULTI, Mods.T.MOD, -1][i]).substr(2), 1, true)
@@ -822,6 +862,29 @@ func _supplies(rng: RandomNumberGenerator, missed: int, w: int) -> void:
 		for p in powers: while p.pot.get("up", 0) < up and p.pot.get("up", 0) < 1000: Mods.charge(p.pot)
 	_regrow(); recompute(); player.hp = player.max_hp; touch(); save()
 	toast(Loc.f("Your friends are at wave {0}", [w]), Color("ffd23f"), "skull", Loc.t("You got modules, coins and stronger potentials to keep up with them."))
+
+func make_up() -> void:
+	## Whoever comes to friends on the map later can never beat the bosses that are down already. Once for each of them they get about
+	## what it would have brought by now, see Loot.catch_up, and choose its perk on the page with their powers. Whoever comes back keeps what they got.
+	var missed := bosses_down.keys().filter(func(b): return not my_bosses.has(b) and not made_up.has(b))
+	if missed.is_empty() or practice or Floors.endless(): return
+	var rng := RandomNumberGenerator.new(); rng.randomize(); var kit := Loot.catch_up(rng, missed.size(), tier(), bag_size() - bag_used(), my_bosses.is_empty() and made_up.is_empty())
+	var mods := 0
+	for it in kit.items:
+		if it is Dictionary: pots.append(it.pot)
+		else: var id: String = it.substr(2); add_mod(id, 1, true); mods += 1; if not seen_mods.has(Mods.base(id)): fresh[id] = true
+	gold += kit.gold; owed += kit.perks; for b in missed: made_up[b] = true
+	recompute(); touch(); save()
+	toast(Loc.f("Modules ×{0} · potentials ×{1} · coins ×{2} · perks to choose ×{3}", [mods, kit.items.size() - mods, kit.gold, kit.perks]), Color("ffd23f"), "perk", Loc.f("For the bosses that were down before you came. {0} opens your powers.", [key_name("build")]) + " " + Loc.t("With it you do at most four fifths of the host's damage.")); Sfx.play("pickup_rare", -3.0)
+
+func meet() -> Vector3:
+	## Where whoever comes in now begins, on the map: next to the host, or at the station nearest to them while they fight or are down. INF: in town, as always.
+	if player == null or practice or Floors.endless(): return Vector3.INF
+	var at := player.global_position
+	if not player.down and player.is_on_floor() and Geo.where(at) == 0 and not (boss and boss.global_position.distance_to(at) < 150.0) and Enemies.I.units.all(func(e): return e.is_dummy() or e.global_position.distance_to(at) > 30.0): return at + Vector3(0, 0.3, 0)
+	var best := {}
+	for q in World.I.data.poi: if q.t == "station" and Geo.where(q.p) == 0 and (best.is_empty() or q.p.distance_to(at) < best.p.distance_to(at)): best = q
+	return Vector3.INF if best.is_empty() else best.p + Vector3(0, 0.3, 3.0)
 
 func _even(n: int) -> int:
 	## Whoever comes later could never beat the bosses that are down already, and everything there hits as hard as if they had. So they get the hearts.
@@ -841,7 +904,11 @@ func spend(n: int) -> bool:
 func pack_pot(p: Dictionary) -> Dictionary: return {"pot": p}
 
 func give(it, quiet := false) -> void:
-	if not can_hold(it): bag_full(); throw_item(it); return      # it stays yours to pick up
+	if not can_hold(it):
+		bag_full()
+		if shared_loot: throw_item(it)
+		else: drops.add(player.center(), 0, [it], loot_id(), true, true)
+		return
 	if not quiet: picked_up()
 	if it is Dictionary:
 		pots.append(it.pot); toast(Loc.f("Potential: {0}", [Loc.pot(it.pot.name)]), Mods.RARITY_COLOR[it.pot.rar], Icons.pot(it.pot)); Sfx.play("pickup_rare", -4.0); changed.emit()
@@ -871,19 +938,25 @@ func drink(k: String) -> void:
 var _lid := randi() << 6
 func loot_id() -> int: _lid += 64; return (Net.my_id << 44) | _lid      # room for 64 items in one go
 
-func host_drop(pos: Vector3, items: Array, g: int) -> void: Net.cast_all("drop", [pos, g, items, loot_id()])
+func nearby(pos: Vector3, include := -1) -> Array:
+	return players().filter(func(p): return p.pid == include or p.global_position.distance_to(pos) <= 40.0).map(func(p): return p.pid)
 
-func spawn_drop(pos: Vector3, g: int, items: Array, base: int, thrown := false) -> void:
-	## Items are shared: everyone sees the same ones, and whoever touches one first has it. Coins are not
-	## worth a fight, so everybody nearby gets their own.
+func prizes(pos: Vector3, rolls: Dictionary) -> void:
+	var piles := Loot.piles(rolls, shared_loot); var base := loot_id()
+	for id in (Net.peers.keys() + [Net.my_id] if shared_loot else rolls.keys()):
+		var coins: int = rolls.get(id, {}).get("gold", 0)
+		var items: Array = piles.get(0 if shared_loot else id, [])
+		if coins > 0 or not items.is_empty(): Net.send_to(id, "haul", [pos, coins, items, base if shared_loot else loot_id()])
+
+func spawn_drop(pos: Vector3, g: int, items: Array, base: int, thrown := false, mine := false, earned := false) -> void:
 	if player == null: return
-	for it in items: if it is String: sigs.erase(it.substr(2))      # thrown away: if it gets lost, the boss has it again
-	drops.add(pos, int(g * (1.0 + stat("gold")) * (2.0 if Floors.pays("cash") else 1.0)) if player.global_position.distance_to(pos) < 95.0 else 0, items, base, thrown)
+	drops.add(pos, int(g * (1.0 + stat("gold")) * (2.0 if Floors.pays("cash") else 1.0)) if earned or player.global_position.distance_to(pos) < 95.0 else 0, items, base, thrown, mine)
 
 func throw_item(it, away := false) -> void:
 	## With away it was dropped on purpose, and you do not pick it up again before you have been out of its reach.
 	var p := player.center() + player.aim_flat() * 1.8; var id := loot_id()
-	Net.cast_all("drop", [p, 0, [it], id, true]); if away and drops.shared.has(id): drops.shared[id]["left"] = true
+	Net.cast_all("drop", [p, 0, [it], id, true])
+	if away and drops.shared.has(id): drops.shared[id]["left"] = true; drops.shared[id]["gift"] = true
 
 func throw_drink(k: String) -> void:
 	if practice or drinks.get(k, 0) <= 0: return
@@ -892,7 +965,7 @@ func throw_drink(k: String) -> void:
 func _on_take(from: int, a: Array) -> void:       # host arbitrates shared items
 	if not Net.is_host: return
 	if drops.gone.has(a[0]): Net.send_to(from, "taken", [a[0], drops.gone[a[0]]])      # decided before, but the answer got lost
-	else: Net.cast_all("taken", [a[0], from])
+	elif drops.shared.has(a[0]) and not drops.shared[a[0]].has("own"): Net.cast_all("taken", [a[0], from])
 func _on_taken(_f: int, a: Array) -> void: drops.taken(a[0], a[1])
 
 func on_hit(crit: bool, dmg: float, e: Node3D = null) -> void:
@@ -929,10 +1002,10 @@ func boss_fled(b: Boss) -> void:
 	event(Loc.f("{0} got bored and left", [b.title()]), Color("c9d1e0")); boss = null; boss_changed.emit()
 
 func sig_left(type: String) -> bool:
-	## Whether a boss still has its signature to drop: nobody picked it up yet, and it is not lying around either.
+	## A gift or another player's roll does not use up my chance.
 	if not BossDB.B.has(type): return false
 	var g: String = BossDB.B[type].sig
-	return not sigs.has(g) and not drops.items.any(func(o): return o.it is String and o.it == "m:" + g)
+	return not sigs.has(g)
 
 func modules_owned() -> int:
 	var n := 0
@@ -943,8 +1016,7 @@ func modules_owned() -> int:
 func _boss_dead(b: Boss) -> void:
 	Photo.I.due(b)
 	if practice: banner.emit(Loc.f("{0} defeated", [b.title()]), "", Color("ffd23f")); boss = null; boss_changed.emit(); return
-	var first := not bosses_down.has(b.type)
-	var mine: bool = not my_bosses.has(b.type) and (first or b.credit.has(Net.my_id) or player.global_position.distance_to(b.global_position) < 160.0)      # each boss pays everyone one perk, once
+	var mine: bool = not my_bosses.has(b.type) and not made_up.has(b.type) and b.credit.has(Net.my_id)
 	if mine: my_bosses[b.type] = true; jot("boss", [b.type, int(b.bt), int(stats.deaths)])
 	if mine and not Floors.endless(): count("boss", {"b": b.type, "l": Geo.boss_level(b.type), "t": int(stats.time / 60.0), "mods": modules_owned()})      # how long it took and what they had by then
 	if mine or b.credit.has(Net.my_id): Feats.beat_boss(player)
@@ -952,7 +1024,7 @@ func _boss_dead(b: Boss) -> void:
 	if refill(): touch(); later(1.5, func(): toast(Loc.t("Your modules have all their charges again"), Color("8dffb0"), "refresh"))
 	if mine and (Floors.endless() or gifts < maxi(bosses_down.size(), my_bosses.size())): _grow(1)      # not again for one you were made even for
 	banner.emit(Loc.f("{0} defeated", [b.title()]), _count_down() if Geo.arena(b.type).b < Geo.MAIN else Loc.t("She left a flower between the pages") if b.type == Geo.DAIS.boss else Loc.t("Hardly anybody knows it was there"), Color("ffd23f"))
-	if not mine: later(3.0, func(): toast(Loc.t("You already have the perk of this boss"), Color("ffd23f")))
+	if not mine and b.credit.has(Net.my_id): later(3.0, func(): toast(Loc.t("You already have the perk of this boss"), Color("ffd23f")))
 	Sfx.play("victory", 0.0); if Net.online: event(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Color("ffd23f"))
 	var fell := Loc.t(Geo.BOSS_NAME[b.type]); var b_last := b.type == Geo.DAIS.boss; later(9.0, func(): if tier() < Geo.ARENAS.size() and not Floors.endless() and not b_last: toast(Loc.f("The camp near {0} got tougher and richer. It is on your map.", [fell]), Color("ff9f5a")))      # the boss itself is gone by then
 	boss = null; boss_changed.emit()
@@ -1044,7 +1116,9 @@ func _peer_in(id: int) -> void:
 	if Net.is_host: _send_world(id, true)
 
 func _send_world(id: int, fresh: bool) -> void:
-	Net.send_to(id, "world", [_state().merged({"ids": Enemies.I.by_id.keys(), "loot": drops.shared_list(), "gone": drops.gone, "fresh": fresh, "found": found.keys(), "fog": fog.pages()})])
+	var d := _state().merged({"ids": Enemies.I.by_id.keys(), "loot": drops.shared_list(), "gone": drops.gone, "fresh": fresh, "found": found.keys(), "fog": fog.pages()})
+	var at := meet() if fresh else Vector3.INF; if at.is_finite(): d.meet = at
+	Net.send_to(id, "world", [d])
 	Enemies.I.sync_to(id)
 	Net.send_to(id, "wsync", [_pulse(true)])      # after the monsters: part of it belongs to the boss
 
@@ -1052,12 +1126,13 @@ var _ran_world := true            # we were the host until the last change
 func _renumber() -> void:
 	## Numbers belong to a room. Whatever is filed under ours has to move when it changes.
 	if player == null or player.pid == Net.my_id: return
-	var b := Enemies.I.boss
-	if b:
-		for c in [b.credit, b.saved.get("credit", {})]:
-			var mine: bool = c.has(player.pid)
+	for e in Enemies.I.units:
+		var records := [e.credit, e.last_hit]
+		if e.boss: records.append(e.saved.get("credit", {}))
+		for c in records:
+			var mine = c.get(player.pid)
 			c.clear()
-			if mine: c[Net.my_id] = 0.0
+			if mine != null: c[Net.my_id] = mine
 	player.pid = Net.my_id
 
 func _old_world() -> void:
@@ -1066,6 +1141,10 @@ func _old_world() -> void:
 	if boss: boss = null; boss_changed.emit()
 
 func _peer_out(id: int) -> void:
+	Enemies.I.books.erase(id)
+	for e in Enemies.I.units:
+		e.last_hit.erase(id); e.credit.erase(id)
+		if e.boss: e.saved.get("credit", {}).erase(id)
 	if id == _host: _host = -1      # the next one with this number is somebody else
 	if puppets.has(id):
 		if Net.online: event(Loc.f("{0} left", [puppets[id].pname]), Color("c9d1e0"))
@@ -1096,6 +1175,7 @@ func enter_room() -> void:
 	puppets.clear(); for d in [peer_builds, peer_perks, peer_powers, peer_score]: d.clear()
 	for id in Net.peers: _add_puppet(id)
 	_renumber(); _ran_world = Net.is_host; if room_run == "": room_run = Net.world      # we came with a run of our own
+	shared_loot = Net.shared_loot; Enemies.I.report_loot()
 	if not Net.is_host: _old_world()
 	Net.send_all("build", my_build()); Net.send_all("score", _my_score()); send_look(0); Net.tell(bosses_down.keys())
 
@@ -1111,17 +1191,19 @@ func _on_look(f: int, a: Array) -> void:
 	if puppets.has(f): puppets[f].restyle(c, l)
 
 var _greeted := ""              # the room whose welcome we have already read
+var _arrived := false           # we came in just now and stand in town. The host says where to begin instead, see meet
 func _hear_world(f: int, a: Array) -> void:
 	if f == Net.my_id or not _sane(a) or not (f == _host or not Net.is_host and f == Net.host_id and a[0].has("ids")): return
 	var r = a[0].get("room")
 	if playing and not Net.is_host and _next_run(r) and r[0] != room_run:      # they went on to another run while our line was dead, or before the server knew
 		if Worlds.map_of(r[0]) != Geo.map: _renew(r, true); return      # nothing of this fits the map we are on. We ask again once we have theirs
 		_renew(r)
+	if _wait: _restore(true)      # only once, and only if the host actually supplied the rest of the world
 	_host = -1; _wait = false; adrift = false; _on_world(f, a)
 
 static func _sane(a: Array) -> bool:
 	if a.is_empty() or not a[0] is Dictionary or not a[0].get("tod") is float or not is_finite(a[0].tod): return false
-	for k in ["bosses", "sigs", "opened", "shops"]: if not a[0].get(k) is Dictionary: return false
+	for k in ["bosses", "opened", "shops"]: if not a[0].get(k) is Dictionary: return false
 	return a[0].get("props") is Array and a[0].get("camps") is Array and a[0].get("wx") is Array
 
 func _on_world(_f: int, a: Array) -> void:
@@ -1136,10 +1218,11 @@ func _on_world(_f: int, a: Array) -> void:
 			hear_run(d.get("run"))
 		Daily.hear(d.get("daily"))
 	World.I.tod = d.tod
-	sigs = d.sigs; bosses_down = d.bosses        # play in the host's world; your own save keeps its own progress
+	shared_loot = d.get("shared", shared_loot); bosses_down = d.bosses
 	World.I.apply_prop_sync(d.props)
 	poi.opened = {}; for id in d.opened: poi.opened[id] = World.I.gt - maxf(float(d.opened[id]), 0.0)
-	poi.refresh(); poi.apply_shops(d.shops); Enemies.I.apply_camps(d.camps)
+	poi.refresh(); Enemies.I.apply_camps(d.camps)
+	if _f == 0 or shared_loot: poi.apply_shops(d.shops)
 	if not d.has("ids"): Weather.I.apply(d.wx); changed.emit(); boss_changed.emit(); return      # from a save
 	_on_found(0, [d.get("found", [])]); if not found.is_empty(): Net.send_all("found", [found.keys()])
 	fog.merge(d.get("fog")); Net.send_all("fog", [fog.pages()])
@@ -1148,11 +1231,15 @@ func _on_world(_f: int, a: Array) -> void:
 		if Net.is_host: Waves.I.take(w)
 		else: Waves.I._on_wave(w)
 	Enemies.I.keep_only(d.ids); drops.agree(d.loot, d.gone)
+	var met := false
 	if not Floors.endless():
 		var more := _even(bosses_down.size())
 		if more > 0: _grown(more, Loc.t("For the bosses your friends have beaten already."))
+		if d.fresh and _arrived and not Net.is_host and d.get("meet") is Vector3 and d.meet.is_finite() and player and not player.down: player.land(d.meet, false); met = true
+	if not Net.is_host: _arrived = false
 	if d.fresh and _greeted != Net.room and Floors.endless(): _greeted = Net.room; toast(Loc.f("{0} hosts this world: wave {1}", [name_of(Net.host_id), Floors.wave]), Color("9fe8ff"))
-	if d.fresh and _greeted != Net.room: _greeted = Net.room; toast(Loc.f("{0} hosts this world: {1} of {2} bosses down", [name_of(Net.host_id), tier(), Geo.ARENAS.size()]), Color("9fe8ff"), "", Loc.t("Use a station to reach a friend."))
+	if d.fresh and _greeted != Net.room: _greeted = Net.room; toast(Loc.f("{0} hosts this world: {1} of {2} bosses down", [name_of(Net.host_id), tier(), Geo.ARENAS.size()]), Color("9fe8ff"), "", Loc.t("You begin close to them.") if met else Loc.t("Use a station to reach a friend."))
+	if d.fresh and not Net.is_host and not Floors.endless(): make_up()
 	if Net.is_host:      # they were late, see Net.host_changed: everybody else followed the world that we began without them
 		Net.tell(bosses_down.keys()); for id in puppets: if id != _f: _send_world(id, false)
 	changed.emit(); boss_changed.emit()

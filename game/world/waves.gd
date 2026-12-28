@@ -92,7 +92,10 @@ func _won() -> void:
 	var w := Floors.wave; var c: Vector3 = s.c + Vector3.UP * 2.0
 	for e in Enemies.I.units.duplicate(): if here(e): Enemies.I.despawn(e)      # whoever came to help the boss leaves with it
 	s.ph = "break"; s.t = AFTER if s.boss != "" else PAUSE; s.left = 0; _tell()
-	if w > paid and s.boss == "": var p := Loot.wave(rng, Floors.level(), Game.players().size()); Net.cast_all("drop", [c, p.gold, p.items, Game.loot_id()])
+	if w > paid and s.boss == "":
+		var rolls := {}
+		for p in Game.players(): rolls[p.pid] = Loot.wave(rng, Floors.level(), 1)
+		Game.prizes(c, rolls)
 	paid = maxi(paid, w)
 
 func again() -> void: _rest(Floors.wave)      # a lost wave starts over from town, when losing it was not the end

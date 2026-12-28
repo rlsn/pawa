@@ -169,7 +169,7 @@ func _fallen(S: Vector2) -> void:
 	Kit.text(self, Vector2(c.x, c.y - (232 if fell_by == "" else 276)), Loc.t("The run is over"), 40, Kit.HOT, "head", 1, S.x - 120, 8)
 	Kit.text(self, Vector2(c.x, c.y - 240), fell_by, 22, Color.WHITE, "bold", 1, S.x - 120, 5)
 	Kit.text(self, Vector2(c.x, c.y - 120 + (1.0 - e) * 40.0), Loc.f("Wave {0}", [fell_at]), 104, Color(Kit.SUN, e), "head", 1, S.x - 120, 12)
-	Kit.text(self, Vector2(c.x, c.y - 84), Loc.f("Your record: wave {0}", [Game.record]), 18, Color.WHITE, "bold", 1, S.x - 120, 4)
+	Kit.text(self, Vector2(c.x, c.y - 84), Loc.f("Your record: wave {0}", [Game.record]) + _to_beat_text(), 18, Kit.SUN if to_beat() == 0 else Color.WHITE, "bold", 1, S.x - 120, 4)
 	var cols := [["Monsters defeated", Kit.num(st.kills)], ["Minutes in the waves", Kit.num(Game.run.get("t", 0.0) / 60.0)], ["Biggest hit", Kit.num(st.best)]]
 	for i in 3: var x := c.x + (i - 1.0) * 250.0; Kit.text(self, Vector2(x, c.y - 8), cols[i][1], 46, Color.WHITE, "num", 1, 230, 6); Kit.text(self, Vector2(x, c.y + 20), Loc.t(cols[i][0]), 16, Kit.DIM, "bold", 1, 230)
 	var r := Rect2(c.x - minf(360.0, S.x * 0.5 - 40.0), c.y + 48, minf(720.0, S.x - 80.0), 68); var won := b.state == "done" and b.rank > 0; Kit.plate(self, r, Kit.SUN if won else Kit.DIM, Color(Kit.PANEL, 0.96))
@@ -197,9 +197,21 @@ func _ways(S: Vector2, l: Array, y: float) -> void:
 
 func _onward() -> Array:
 	## Alone you start over. In a room you go back to it, all together: when everybody wants to, or a moment after the first one does.
-	if not Net.online: return ["fagain", Loc.t("Start over"), Kit.SUN, _again]
+	if not Net.online: return ["fagain", Loc.t("Play again") if fell_at > 0 else Loc.t("Start over"), Kit.SUN, _again]
 	var t := Loc.t("Back to the room"); if not Game.backs.is_empty(): t += "  %d/%d" % [Game.backs.size(), Net.peers.size() + 1]
 	return ["froom", t, Kit.MINT if Game.backs.has(Net.my_id) else Kit.SUN, Game.go_back]
+
+func aim() -> void:
+	## The way to the next run has the keyboard as the end comes up, so Enter is enough. The mouse takes it back as it moves.
+	if visible and kind == "fallen" and not gala: hover = _onward()[0]; kb = true
+
+func to_beat() -> int:
+	## How many more waves this run needed to beat the record it set out against: 0 when it did, -1 when that is not known.
+	if fell_at <= 0 or Game.rec_from < 0 or Game.run.get("cheat", false): return -1
+	return maxi(Game.rec_from + 1 - fell_at, 0)
+func _to_beat_text() -> String:
+	var n := to_beat(); if n < 0: return ""
+	return "   " + (Loc.t("New record!") if n == 0 else (Loc.t("One more wave would have beaten it") if n == 1 else Loc.f("{0} more waves would have beaten it", [n])))
 
 func _to_board(id: String) -> void:
 	if not Net.online: Game.ui.on_quit.call()      # a room is not left just for a look
@@ -217,7 +229,7 @@ var cast_at := 0.0
 var turned := 0                # how many cards lie open
 var stand: SubViewport; var rigs: Array = []      # everybody on one stage, side by side. Each card shows its part of it
 func _prizes() -> void: gala = Awards.on; cast = []; turned = 0; _strike()
-func _go_on() -> void: gala = false; _strike(); Sfx.play("ui", -8.0); show_up()
+func _go_on() -> void: gala = false; _strike(); Sfx.play("ui", -8.0); show_up(); aim()
 func _strike() -> void:
 	for r in rigs: r.queue_free()
 	rigs = []; if stand: stand.render_target_update_mode = SubViewport.UPDATE_DISABLED

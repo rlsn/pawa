@@ -1,10 +1,10 @@
 # Changelog
 
-## 0.14.0
+## 0.16.0
 
 **Every boss wrote its own music**
-- All fourteen bosses besides LADY CLAUDE have a theme of their own, about two minutes long and fast from beginning to end. Each has a theme you can hum, a second one, and variations on them, with somebody else in the lead every time. The Headhunter dances a tango, Meltdown hammers a piano, Hermit Cruise has steel pans and a pool bar, Burn Rate gallops through its volcano, and Terms of Service is a fugue. The Algorithm recommends you tunes, and if you have met the others you will know whose they were.
-- A theme opens while the boss arrives. When the boss gets angry, somebody new joins in, and it is somebody else for every boss: a crew that sings, a mad violin, a voice from the machine, a big band.
+- All fourteen bosses besides LADY CLAUDE have a theme of their own, about two minutes long and fast from beginning to end, and no two are the same kind of thing. THE HOMEOWNERS ring and will not leave, Old Growth stamps through its forest, Meltdown plays you something nice to show how calm it is, and Burn Rate throws a disco in a burning building. The Headhunter dances a tango, Hermit Cruise has steel pans and a pool bar, Absolute Zero has one voice and a storm, Blue Screen is always one beat short, and Terms of Service is a fugue with a typewriter. The Algorithm recommends you a tune, and if you have been to a certain front door you will know whose it was.
+- A theme opens while the boss arrives. When the boss gets angry, somebody new joins in, and it is somebody else for every boss: fists on the door, a jury, a blizzard, a voice from the machine.
 - LADY CLAUDE keeps her piece, half as long again and with a garden in it. It is recorded anew in stereo, with a proper introduction that ends when her entrance does.
 - Mellow Springs has new music: piano, acoustic guitar and a long, unhurried saxophone, with a drummer when there is a fight. Its old tune now plays on the title screen.
 - Every region has its own band for fights: steel pans on the island, drums behind the garden wall, a work song in the mine. They leave you alone while you practise on the training dummies.
@@ -16,6 +16,35 @@
 - Every sound has been made again: clearer hits, deeper explosions, softer warnings, and less that is sharp or buzzes.
 - What you hear all the time, such as shots, hits and steps, now varies from one time to the next.
 - A friend who asks for help rings a small bell.
+
+## 0.15.0
+
+**Your own loot, or a race for it**
+- New rooms start with Personal loot. Only you see your drops, they fly to you even with friends around, and buying or restocking at a shop changes only your shelves.
+- Want to race for the good stuff? Pick Free-for-all when you host. Everybody sees the same pile and shops from the same shelves. The world remembers your choice, and friends can see it in the room list and in play.
+- In either mode, hit a monster in its last ten seconds or be on your feet within 40 metres when it falls. Tougher monsters pay the party more, and your luck after a dry spell is yours alone.
+- Hit a boss to earn your share. Everyone who does gets a full roll, including their own chance at its signature. Open a chest and friends within 40 metres get a full roll too.
+- Found just what a friend needs? Drop it from your bag for them to pick up. In Personal loot, whoever gives away the most gets Generous Soul.
+
+## 0.14.0
+
+**Straight into the waves**
+- Quick run is on the title, right after Continue. One press and you are in the endless waves, with no page in between. A run takes about fifteen minutes, and you put together a new build every time.
+- New game is called Adventure now: the open world and its eleven bosses, at the difficulty you choose.
+- Ascension 10 is called Endless mode, in a colour of its own. Runs reach the Pawaboard as before.
+- When a run ends, Play again is chosen already. Under the wave you fell at is your record on this computer and how many more waves would have beaten it.
+
+**One target and five**
+- Some changes to a power cost damage on a single target and pay off on a group, or the other way round. Then the editor shows both numbers under the modules, such as "One target 30→26 | Five in all 30→57", and what made the difference. It stays until you change that power again.
+- Point at it to see how five are counted: packed together 13 m away, with every hit landing. Fists are counted from up close.
+
+**Friends who come late**
+- Join friends on the map after some bosses are down, and you get about what those bosses would have brought you by now: modules, potentials, coins and a perk to choose for each of them. You get it once for each boss, however often you leave and come back.
+- With it you do at most four fifths of the host's damage.
+- You begin next to the host when it is calm around them, and otherwise at the nearest station.
+
+**What PAWA is, at first sight**
+- The page, the picture you see when somebody shares the link, and the title screen now start with what you do here: program your own superpowers and take down eleven bosses with up to five friends, free in your browser.
 
 ## 0.13.2
 

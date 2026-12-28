@@ -38,6 +38,8 @@ var film := [[0.0, 0], [0.0, 0]]      # one round, played while the mouse rests 
 var dealt := [0, 0]           # which order of a shuffled row the film shows. After each round comes another one
 var dps := [-1.0, -1.0]; var delta := [0.0, 0.0]; var delta_t := [9.0, 9.0]
 var was := [{}, {}]; var change := [[], []]      # the numbers before the last edit, and [what each cause did to them, damage per second, group]
+var versus := [{}, {}]         # the last edit, when one target and a packed group of five took it differently: {one: [before, after], five: [..], why}
+var seen := [{}, {}]           # what the next edit is measured against, see _compare
 const TABS := ["All", "Shots", "Static", "Mods", "Multi", "Logic", "Passive"]
 const CORES := 6               # spare potentials. The practice room has all of them, and two more shelves
 const PERKS := 7
@@ -50,7 +52,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); visible = false
 	Game.changed.connect(queue_redraw); add_child(seek); seek.text_changed.connect(func(_t): scroll = 0.0)
 
-func open(stop_time := false) -> void: visible = true; alt = false; calm = stop_time; turning = false; still = 0.0; drag = {}; armed = {}; peek = {}; guess = {}; kb = false; slide = [0.0, 0.0]; open_t = 0.0; dps = [-1.0, -1.0]; delta_t = [9.0, 9.0]; was = [{}, {}]; change = [[], []]; queue_redraw()
+func open(stop_time := false) -> void: visible = true; alt = false; calm = stop_time; turning = false; still = 0.0; drag = {}; armed = {}; peek = {}; guess = {}; kb = false; slide = [0.0, 0.0]; open_t = 0.0; dps = [-1.0, -1.0]; delta_t = [9.0, 9.0]; was = [{}, {}]; change = [[], []]; versus = [{}, {}]; seen = [{}, {}]; queue_redraw()
 func close() -> void: visible = false; seek.leave(); putting = ""; friend = 0; drag = {}; turning = false
 func dock_w() -> float: return clampf(size.x * 0.37, 520.0, 600.0)
 
@@ -216,9 +218,10 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 		if absf(ss.dmg - was[i].dmg) > 0.05 or absf(ss.pack - was[i].pack) > 0.05 or absf(ss.round - was[i].round) > 0.05 or absf(ss.time - was[i].time) > 0.004: change[i] = [Why.split(was[i], ss), ss.dmg - was[i].dmg, ss.pack - was[i].pack]
 		was[i] = ss
 	var odd: String = ss.tags.keys()[0] if now < 0.5 and not ss.tags.is_empty() else ""      # it does something, only not damage
+	_compare(i, pw, pv, ss, heals or odd != "" or hide)
 	dps[i] = now; var rx := r.end.x - 16
 	Kit.text(self, Vector2(rx, y + 5), "?" if hide else ("-" if odd != "" else (Kit.num(roundf(now)) if now >= 10.0 or not heals else "%.1f" % now)), 34, Kit.MINT if heals else Kit.SUN, "num", 2, 110)
-	if delta_t[i] < 2.2 and not hide: var good: bool = delta[i] > 0; var dc := Color(Kit.MINT if good else Kit.RED, smoothstep(2.2, 1.6, delta_t[i])); var dw := Kit.text(self, Vector2(rx, y + 23), Kit.plus(roundf(delta[i])), 16, dc, "num", 2); Kit.tri(self, Vector2(rx - dw - 11, y + 17), 6.0, -PI * 0.5 if good else PI * 0.5, dc)
+	if delta_t[i] < 2.2 and not hide and versus[i].is_empty(): var good: bool = delta[i] > 0; var dc := Color(Kit.MINT if good else Kit.RED, smoothstep(2.2, 1.6, delta_t[i])); var dw := Kit.text(self, Vector2(rx, y + 23), Kit.plus(roundf(delta[i])), 16, dc, "num", 2); Kit.tri(self, Vector2(rx - dw - 11, y + 17), 6.0, -PI * 0.5 if good else PI * 0.5, dc)
 	else: Kit.text(self, Vector2(rx, y + 22), Loc.t(Why.TAGS[odd]) if odd != "" else (Loc.t("Healing per second") if heals else Loc.t("Damage per second")), 13, Kit.DIM, "bold", 2, 140)
 	# what the mana allows. What is wrong with single modules is marked on them
 	if pv.is_empty(): Kit.text(self, Vector2(x, y + (52 if tall else 21)), Loc.t("Nothing to cast yet. Drop a shot in here."), 14, Kit.RED, "bold", 0, r.size.x - 236)
@@ -269,11 +272,54 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 	var ly := y0 + sz + 23.0; var lw := r.size.x - 44.0
 	if over < 0 and _hot(head) and drag.is_empty() and not saying and pw.slots.any(func(id): return id != ""): Kit.keys(self, Vector2(left, ly - 5), [["X", Loc.t("Everything back to the bag")]], 1.0, 0, 13)
 	elif over >= 0 and not mixed: Kit.text(self, Vector2(left, ly), _scope(pw, pv, over), 14, Color.WHITE, "bold", 0, lw)
+	elif not versus[i].is_empty() and over < 0: _versus_line(versus[i], Vector2(left, ly), lw)
 	elif saying:
 		var g: Dictionary = gs[0]; var s := WhyUi.short(g) if g.k == "mana" else WhyUi.say(pw, g.why); var w := minf(Kit.width(s, 14, "bold"), lw); var col: Color = WhyUi.COL[Why.NOT]
 		Kit.text(self, Vector2(minf(at.call(g.slots[0]).position.x, left + lw - w), ly), s.get_slice("\n", 0), 14, col, "bold", 0, w)
 
 static func _useless(g: Dictionary) -> bool: return g.k == "idle" or g.k == "mana" and g.pct >= 100.0      # something to act on, not just to know
+
+func _compare(i: int, pw: Power, pv: Array, ss: Dictionary, quiet: bool) -> void:
+	## One edit can cost a single target and pay off on a group, or the other way round. Then one number with one arrow would mislead,
+	## so the line below the slots shows both until the next edit of this power. quiet: healing, something that is not damage, or hidden.
+	var key := pw._key(); var a: Dictionary = seen[i]; if a.get("key", 0) == key: return
+	var five := Why.crowd(pw); var one := 0.0; var all := 0.0; var sets := 0.0
+	for g in pv: one += g.est.dmg; all += g.est.pack; sets += g.est.sets[1]
+	var b := {"key": key, "sig": hash([pw.pot, pw.slots]), "one": ss.dmg, "five": five.pack, "sets": sets, "reach": all / one if one > 0.01 else 0.0, "ss": ss}
+	seen[i] = b
+	if a.is_empty() or a.sig == b.sig: return      # the conditions in the practice room, or the other power: no edit of this one
+	versus[i] = {} if quiet else _versus(a, b, pw)
+
+static func _versus(a: Dictionary, b: Dictionary, pw: Power) -> Dictionary:
+	## Both numbers and what did it, or nothing when they agree: both went the same way by about as much.
+	var s0: float = a.one; var s1: float = b.one; var p0: float = a.five; var p1: float = b.five; var ds := s1 - s0; var dp := p1 - p0
+	var moved := func(d: float, from: float) -> bool: return absf(d) > maxf(0.5, absf(from) * 0.02)
+	var against: bool = moved.call(ds, s0) and moved.call(dp, p0) and ds * dp < 0.0
+	var apart: bool = absf(dp) > 0.5 and absf(log((p1 + 1.0) / (p0 + 1.0)) - log((s1 + 1.0) / (s0 + 1.0))) > log(1.1)
+	if not (against or apart): return {}
+	var why := PackedStringArray(); var n := func(v: float) -> String: return str(roundi(v)) if absf(v - roundf(v)) < 0.05 else "%.1f" % v
+	if absf(b.sets - a.sets) > 0.5: why.append(Loc.f("Payload {0} → up to {1} times", [n.call(a.sets), n.call(b.sets)]) if b.sets > a.sets else Loc.f("Payload {0} → {1} times", [n.call(a.sets), n.call(b.sets)]))
+	elif absf(b.reach - a.reach) > 0.05 * maxf(a.reach, 1.0) and a.reach > 0.0 and b.reach > 0.0: why.append(Loc.f("Group multiplier ×{0} → ×{1}", ["%.1f" % a.reach, "%.1f" % b.reach]))
+	if moved.call(ds, s0) and (why.is_empty() or against): why.append(_cause(a.ss, b.ss))
+	var fist := pw.slots.any(func(s): return s != "" and Mods.melee(pw.word_of(s)))
+	return {"one": [s0, s1], "five": [p0, p1], "why": " · ".join(why), "fist": fist}
+
+static func _cause(a: Dictionary, b: Dictionary) -> String:
+	## The biggest of the three parts damage per second is made of, as it was and as it is.
+	var f: Array = Why.split(a, b); f.sort_custom(func(x, y): return absf(x[3]) > absf(y[3])); var q: Array = f[0]
+	match q[0]:
+		"time": return Loc.t("Time for a round") + " " + Loc.f("{0} s", ["%.2f" % q[1]]) + " → " + Loc.f("{0} s", ["%.2f" % q[2]])
+		"keep": return Loc.t("What mana allows") + " %d%% → %d%%" % [roundi(q[1] * 100.0), roundi(q[2] * 100.0)]
+	return Loc.t("Damage a round") + " " + WhyUi.amount(q[1]) + " → " + WhyUi.amount(q[2])
+
+func _versus_line(v: Dictionary, p: Vector2, w: float) -> void:
+	## One target 30→26 | Five in all 30→57 · what did it. Each in its own colour: which way it went.
+	var col := func(d: float) -> Color: return Kit.MINT if d > 0.5 else (Kit.RED.lightened(0.15) if d < -0.5 else Color.WHITE)
+	var parts := [[Loc.f("One target {0}→{1}", [Kit.num(roundf(v.one[0])), Kit.num(roundf(v.one[1]))]), col.call(v.one[1] - v.one[0])], ["  |  ", Kit.DIM], [Loc.f("Five in all {0}→{1}", [Kit.num(roundf(v.five[0])), Kit.num(roundf(v.five[1]))]), col.call(v.five[1] - v.five[0])]]
+	var x := p.x; for q in parts: x += Kit.text(self, Vector2(x, p.y), q[0], 14, q[1], "bold")
+	if v.why != "" and p.x + w - x > 40.0: x += Kit.text(self, Vector2(x, p.y), "  ·  ", 14, Kit.DIM, "bold"); Kit.text(self, Vector2(x, p.y), v.why, 14, Color(1, 1, 1, 0.85), "bold", 0, p.x + w - x)
+	var box := Rect2(p.x, p.y - 16.0, w, 22.0)
+	if _hot(box) and drag.is_empty(): tip = {"attr": Loc.t("Five in all: five packed together 13 m away, every hit landing") + (Loc.t(", fists from up close") if v.fist else "") + ("  ·  " + v.why if v.why != "" else ""), "r": box}
 
 # ------------------------------------------------------------------ which modules play together, and what changes what
 const WHEN := {Mods.TRIG_HIT: "After the hit", Mods.TRIG_TIMER: "Later", Mods.TRIG_DEATH: "When it is gone", Mods.TRIG_DRIP: "Again and again"}
@@ -1150,7 +1196,7 @@ func unequip(at: Array) -> void:
 func swap() -> void:
 	## The two powers trade places, so left click fires what right click did. Mana and recharge go along.
 	about = 1 - about
-	for a in [Game.powers, dps, delta, delta_t, was, change, slide]: a.reverse()
+	for a in [Game.powers, dps, delta, delta_t, was, change, versus, seen, slide]: a.reverse()
 	slide[0] += card_h; slide[1] -= card_h; Sfx.play("slot", -4.0, 0.9); Game.touch()
 
 func equip_pot(i: int, k: int) -> void:
