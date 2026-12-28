@@ -91,6 +91,9 @@ var stations := {}
 var bosses_down := {}          # this world's progress (the host's, in co-op)
 var my_bosses := {}            # what this profile has personally beaten, and had its perk for
 var made_up := {}              # the bosses that were down when you came to friends, which you got what they would have given for. See make_up
+const LATE_CAP := 0.8          # with that, never more than four fifths of the host's damage per second, see _late_cap
+var late := 1.0                # what is left of every shot of yours for it
+var _late_key := 0; var _host_key := 0; var _host_dps := 0.0
 var sigs := {}                 # signature modules somebody in this world has picked up (the host's, in co-op)
 var seen_mods := {}
 var fresh := {}                # new since the editor was last looked at
@@ -169,6 +172,7 @@ func _ready() -> void:
 		if playing and Net.is_host: Enemies.I.take_over()
 		elif playing and _ran_world: _old_world(); adrift = true; Net.to_host("resync", [])      # we were replaced while asleep: what we simulated since then never happened
 		_ran_world = Net.is_host; if Net.is_host: adrift = false
+		if not made_up.is_empty(): recompute(); changed.emit()
 		if playing and _wait and not Net.is_host: _host = Net.host_id      # then the next one will
 		if playing and Net.online and Net.is_host: Net.send_all("world", [_state()])      # for whoever is still waiting. The others do not listen
 		if playing and not practice and Net.online: Net.send_all("found", [found.keys()]); Net.send_all("fog", [fog.pages()])      # whoever came in just now has heard from nobody
@@ -499,7 +503,8 @@ func recompute() -> void:
 	for p in powers: if p.tidy != has("filing"): p.tidy = has("filing"); p.reset()
 	for p in powers: p.grow = grow; p.spends = not practice
 	if powers.size() == 2: powers[0].other = powers[1].slots; powers[1].other = powers[0].slots; powers[0].other_pot = powers[1].pot; powers[1].other_pot = powers[0].pot
-	for p in powers: p.regen_mult = (1.0 + stat("regen")) * (0.5 if Floors.on("dry") else 1.0) * (3.0 if buff.brew > 0.0 else 1.0); p.boost = {"dm": dmg_mult(), "crit": stat("crit"), "melee": stat("melee"), "gold": _hundreds()}
+	late = _late_cap()
+	for p in powers: p.regen_mult = (1.0 + stat("regen")) * (0.5 if Floors.on("dry") else 1.0) * (3.0 if buff.brew > 0.0 else 1.0); p.boost = {"dm": dmg_mult() * late, "crit": stat("crit"), "melee": stat("melee"), "gold": _hundreds()}
 	if player: player.max_hp = max_hp(); player.hp = minf(player.hp, player.max_hp)
 
 ## What makes you take less works on what the others let through, so it always helps and never makes anybody immune. Everything else adds up.
@@ -508,6 +513,26 @@ func stat(k: String) -> float: return _pas.get(k, 0.0)
 func has(k: String) -> bool: return k in perks
 func has_perk(id: int, k: String) -> bool: return k in (perks if player and id == player.pid else peer_perks.get(id, []))
 func max_hp() -> float: return (100.0 + hearts * 25.0 + stat("hp")) * (0.5 if has("allin") else 1.0) * Asc.body()
+func _late_cap() -> float:
+	## Whoever came late and was given what the bosses before them would have brought does not beat the host with it, however they build:
+	## as long as they play with them, their shots do at most four fifths of what the host's build does per second, both as they are built.
+	if made_up.is_empty() or practice or not Net.online or Net.is_host: _late_key = 0; return 1.0
+	var hp: Array = peer_powers.get(Net.host_id, []); if hp.is_empty(): return late      # not told yet, or for a moment not there
+	var hk: Array = peer_perks.get(Net.host_id, []); var k := hash([hp, hk]); if k != _host_key: _host_key = k; _host_dps = strength(hp, hk, 0)
+	var mine := powers.map(func(p): return {"pot": p.pot, "slots": p.slots, "grow": _worn(p.slots)}); var mk := hash([mine, perks, _hundreds(), _host_dps])
+	if mk == _late_key: return late
+	_late_key = mk; var a := strength(mine, perks, _hundreds())
+	return 1.0 if a <= LATE_CAP * _host_dps else clampf(LATE_CAP * _host_dps / a, 0.0, 1.0)
+static func strength(l: Array, ks: Array, gold: int) -> float:
+	## Damage per second of a build, both powers held: {pot, slots, grow} for each, with the perks. Drinks and moments of luck left out.
+	var ps := []; var s := {}
+	for q in l.slice(0, 2): var p := Power.new(q.pot, q.slots); p.grow = q.get("grow", {}); ps.append(p)
+	for p in ps: var d: Dictionary = p.passives(); for k in d: s[k] = s.get(k, 0.0) + d[k]
+	for k in ks: if PERKS.has(k): for t in PERKS[k][2]: s[t] = s.get(t, 0.0) + PERKS[k][2][t]
+	if ps.size() == 2: ps[0].other = ps[1].slots; ps[1].other = ps[0].slots; ps[0].other_pot = ps[1].pot; ps[1].other_pot = ps[0].pot
+	var n := 0.0
+	for p in ps: p.tidy = "filing" in ks; p.regen_mult = 1.0 + s.get("regen", 0.0); p.boost = {"dm": (1.0 + s.get("dmg", 0.0)) * (2.0 if "allin" in ks else 1.0), "crit": s.get("crit", 0.0), "melee": s.get("melee", 0.0), "gold": gold}; p.reset(); n += p.sustained().dmg
+	return n
 func dmg_mult() -> float: return (1.0 + stat("dmg")) * (1.6 if buff.rage > 0.0 else 1.0) * (1.5 if buff.five > 0.0 else 1.0) * (2.0 if has("allin") else 1.0) * (1.25 if chasing() else 1.0)
 func chasing() -> bool: return has("chaser") and Weather.I.here != "clear"
 func shot_add() -> Dictionary:
@@ -593,6 +618,7 @@ func _on_build(f: int, a: Array) -> void:
 	peer_builds[f] = a[0].slice(0, 2).map(_known); peer_perks[f] = a[1].slice(0, 200).filter(func(k): return k is String and PERKS.has(k)); var l := []
 	if a.size() > 2 and a[2] is Array: for q in a[2].slice(0, 2): var w := fair_power(q); if not w.is_empty(): w["grow"] = _words(q.get("grow")); l.append(w)
 	peer_powers[f] = l
+	if f == Net.host_id and not made_up.is_empty(): recompute(); changed.emit()      # the bar for what you may do moved, see _late_cap
 static func fair_power(q) -> Dictionary:
 	## {pot, slots} as somebody else describes a power, or nothing when it makes no sense.
 	if not (q is Dictionary and q.get("pot") is Dictionary and q.pot.has_all(["name", "rar", "cap", "delay", "rech", "mana", "regen", "casts", "spread", "shuffle", "always", "affix"]) and q.get("slots") is Array and _plain(q.pot)): return {}
@@ -838,7 +864,7 @@ func make_up() -> void:
 		else: var id: String = it.substr(2); add_mod(id, 1, true); mods += 1; if not seen_mods.has(Mods.base(id)): fresh[id] = true
 	gold += kit.gold; owed += kit.perks; for b in missed: made_up[b] = true
 	recompute(); touch(); save()
-	toast(Loc.f("Modules ×{0} · potentials ×{1} · coins ×{2} · perks to choose ×{3}", [mods, kit.items.size() - mods, kit.gold, kit.perks]), Color("ffd23f"), "perk", Loc.f("For the bosses that were down before you came. {0} opens your powers.", [key_name("build")])); Sfx.play("pickup_rare", -3.0)
+	toast(Loc.f("Modules ×{0} · potentials ×{1} · coins ×{2} · perks to choose ×{3}", [mods, kit.items.size() - mods, kit.gold, kit.perks]), Color("ffd23f"), "perk", Loc.f("For the bosses that were down before you came. {0} opens your powers.", [key_name("build")]) + " " + Loc.t("With it you do at most four fifths of the host's damage.")); Sfx.play("pickup_rare", -3.0)
 
 func meet() -> Vector3:
 	## Where whoever comes in now begins, on the map: next to the host, or at the station nearest to them while they fight or are down. INF: in town, as always.
