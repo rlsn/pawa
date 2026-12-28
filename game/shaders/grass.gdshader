@@ -40,7 +40,8 @@ void vertex() {
 	// The square wraps outside the last fade of every layer (at most
 	// half a span). Skip whole collapsed tufts, except at the player's
 	// feet where the contact displacement is independent of blade height.
-	if (dist > span * 0.501 && distance(w, hero_pos.xz) > 2.0) {
+	// The same goes for the marble, whatever would grow there. Only looks up the height on the lake.
+	if ((dist > span * 0.501 && distance(w, hero_pos.xz) > 2.0) || (length(w) <= 127.0 && on_marble(w, hsample(w)))) {
 		VERTEX = vec3(0.0);
 		NORMAL = vec3(0.0, 1.0, 0.0);
 		vc = vec3(0.0);
@@ -61,7 +62,6 @@ void vertex() {
 			s *= (1.0-smoothstep(span*0.23,span*0.5,dist)) * (0.55 + INSTANCE_CUSTOM.z * 0.75) * step(0.3, vnoise(w * 0.12) + INSTANCE_CUSTOM.w * 0.35);
 			s *= smoothstep(1.2, 5.0, length(vec3(w.x, h, w.y) - cam_pos)) * 0.82;
 			s *= step(pit.z + 9.0, distance(w, pit.xy));
-			s *= 1.0 - step(length(w), 127.0) * step(abs(h - 2.4), 0.02);      // nor on marble, see world/terrace.gd
 		}
 		vec4 habitat = surface_weights(w);
 		vec3 weights = habitat.rgb;
@@ -257,7 +257,7 @@ void vertex() {
 		}
 		vec3 seep = sector_field(w);
 		float toxic = seep.x*(1.0-meadow)*(1.0-rust)*(1.0-route.r);
-		if (distance(w,pit.xy)<pit.z+9.0 || (length(w)<=127.0 && abs(h-2.4)<=0.02)) toxic = 0.0;
+		if (distance(w,pit.xy)<pit.z+9.0) toxic = 0.0;
 		vec3 brine = vec3(0.0);
 		if (toxic>0.0) {
 			vec3 bed = brine_mat(w,h,seep,m.a*24.0);
