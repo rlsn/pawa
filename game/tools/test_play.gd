@@ -924,10 +924,10 @@ func s_manners() -> void:
 	far.last_hit[Net.my_id] -= 0.1; check("an older hit does not", Enemies.I.participants(far).is_empty())
 	far._drain(1.0, Net.my_id, 8); check("poison counts too", Enemies.I.participants(far) == [Net.my_id]); calm()
 	var group := still("thug", P.global_position + Vector3(14, 0, 0)); group.rescale(3)
-	var prior := Game.dry; Game.dry = 0.0; Game.shared_loot = true; Enemies.I.rng.seed = 731
+	var prior := Game.dry; Game.dry = 0.0; Enemies.I.rng.seed = 731
 	var step := Loot.worth(group.def); group.take(1e9, 0, Vector3.ZERO, Net.my_id)
-	check("the shared pile keeps three rolls even if two walked away", is_equal_approx(Game.dry, step * 3))
-	Game.shared_loot = false; Game.dry = prior
+	check("one roll each, also when two others walked away", is_equal_approx(Game.dry, step))
+	Game.dry = prior
 	Game.found = {}; Game._on_found(2, [["12", 5, "a name that is far too long"]]); check("#16 friends' finds arrive, nonsense does not %s" % [Game.found], Game.found == {"12": 1})
 	Game.tut = {"dummy": true, "build": true}; Game.ui.hud.begin(); check("#18 the first steps can be seen again", Game.tut.is_empty() and Game.ui.hud.step == 0)
 	Game.ui.show_perks(["luck", "crit", "cardio"]); await wait(0.2); check("#15 alone the game waits while you choose", get_tree().paused); Game.ui._done(); await wait(0.2); check("#15 and goes on after it", not get_tree().paused); calm()

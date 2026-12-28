@@ -17,13 +17,7 @@ func party_loot(L) -> void:
 		check("drought scales the rate to %.3f, p99 %d, guarantee %d" % [solo / kills, p99, k], absf(solo / kills / s - 1.0) < 0.05 and absi(p99 - roundi(292.0 / s)) <= 3 and absi(k - ceili(375.0 / s)) <= 1)
 		check("elite odds are fixed per player", is_equal_approx(L.chance(def, 0, 999.0, s), EnemyDB.TIER[EnemyDB.rank(0)].mod * s))
 		var rng := RandomNumberGenerator.new(); rng.seed = 671
-		var rolls := {}; var combined := []
-		for id in range(1, n + 1):
-			rolls[id] = L.enemy(rng, def, 2.0, -1, ["spark"], 999.0, s)
-			rolls[id].items.append_array(L.wave(rng, 2.0, 1).items)
-			combined.append_array(rolls[id].items)
-		var personal: Dictionary = L.piles(rolls, false); var shared: Dictionary = L.piles(rolls, true)
-		check("private piles and public pile have exactly the same contents", personal.size() == n and rolls.keys().all(func(id): return personal[id] == rolls[id].items) and shared.keys() == [0] and shared[0] == combined)
+		check("the first kill pays everybody a module", range(n).all(func(_i): return L.enemy(rng, def, 2.0, -1, ["spark"], 999.0, s).module))
 
 func _init() -> void:
 	await process_frame

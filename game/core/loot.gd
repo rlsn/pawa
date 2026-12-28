@@ -1,8 +1,7 @@
 class_name Loot
 ## What falls off things. Kept free of nodes so tools/test_loot.gd can play thousands of hours of it.
 ##
-## One private roll per participant by default. Free-for-all puts the rolls in a common pile, with one roll
-## per player the monster's health was scaled for. Chests and event prizes pay in full. Repeatable kills pay
+## One private roll per participant, which nobody else sees. Chests and event prizes pay in full. Repeatable kills pay
 ## in proportion to health per player, stretching each player's own dry streak by the inverse of that share.
 
 const OWN_WEIGHT := [1.0, 0.55, 0.22, 0.07, 0.02, 0.0]     # picking among what the monster carried
@@ -68,31 +67,22 @@ static func chance(def: Dictionary, elite: int, dry: float, s := 1.0) -> float:
 	if drought >= 60.0: return 1.0
 	return clampf((0.006 + 0.0035 * drought) * SHARE * sqrt(worth(def)) * s, 0.0, 1.0)
 
-static func enemy(rng: RandomNumberGenerator, def: Dictionary, level: float, elite: int, deck: Array, dry: float, s := 1.0, rolls := 1) -> Dictionary:
+static func enemy(rng: RandomNumberGenerator, def: Dictionary, level: float, elite: int, deck: Array, dry: float, s := 1.0) -> Dictionary:
 	## The coins are not whole yet, because the weather and the place still change them. See whole. An elite mostly pays coins, more with every tier.
 	var out := {"items": [], "gold": 0.0, "module": false, "dry": dry}; var lv := maxf(Floors.far(level), 0.0); var up: Dictionary = EnemyDB.TIER[EnemyDB.rank(elite)]
 	out.gold = maxf(def.get("gold", 8) * COIN * (1.0 + 0.18 * lv) * up.gold * rng.randf_range(0.75, 1.25), LEAST)
-	for roll in rolls:
-		if rng.randf() < chance(def, elite, out.dry, s):
-			out.module = true; out.dry = 0.0
-			var n := 1 + (1 if rng.randf() < (0.25 if elite >= 0 else 0.12) else 0) + (1 if rng.randf() < (0.06 if elite >= 0 else 0.02) else 0)
-			var own := []
-			for m in deck:
-				var mod := Mods.get_mod(m)
-				if mod.has("rar") and not mod.get("hidden", false) and not m in own: own.append(m)
-			for i in n: out.items.append(_module(rng, own, lv + (2.0 if elite >= 0 else 0.0)))
-		else: out.dry += worth(def)
-		if rng.randf() < (up.core if elite >= 0 else 0.011 * SHARE) * s: out.items.append(core(rng, lv + (2.0 if elite >= 0 else 0.0)))
-		if rng.randf() < (0.14 if elite >= 0 else 0.05) * s: out.items.append(drink(rng))
+	if rng.randf() < chance(def, elite, out.dry, s):
+		out.module = true; out.dry = 0.0
+		var n := 1 + (1 if rng.randf() < (0.25 if elite >= 0 else 0.12) else 0) + (1 if rng.randf() < (0.06 if elite >= 0 else 0.02) else 0)
+		var own := []
+		for m in deck:
+			var mod := Mods.get_mod(m)
+			if mod.has("rar") and not mod.get("hidden", false) and not m in own: own.append(m)
+		for i in n: out.items.append(_module(rng, own, lv + (2.0 if elite >= 0 else 0.0)))
+	else: out.dry += worth(def)
+	if rng.randf() < (up.core if elite >= 0 else 0.011 * SHARE) * s: out.items.append(core(rng, lv + (2.0 if elite >= 0 else 0.0)))
+	if rng.randf() < (0.14 if elite >= 0 else 0.05) * s: out.items.append(drink(rng))
 	return out
-
-static func piles(rolls: Dictionary, shared: bool) -> Dictionary:
-	## A single public pile at key 0 or a private one per player. Coins always stay with the roller.
-	var piles_by_id := {}
-	for id in rolls:
-		var items: Array = rolls[id].items
-		if not items.is_empty(): piles_by_id.get_or_add(0 if shared else id, []).append_array(items)
-	return piles_by_id
 
 static func _module(rng: RandomNumberGenerator, own: Array, level: float) -> String:
 	if not own.is_empty() and rng.randf() < 0.65:

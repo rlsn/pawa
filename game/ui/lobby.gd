@@ -8,7 +8,6 @@ var link := ["", ""]           # the room of an invite link, and its password
 var tried := ""                # the code we last asked for
 var room_in: LineEdit; var pass_in: LineEdit; var find_in: LineEdit; var key_in: LineEdit
 var level := 0                   # for the world about to be made
-var shared := false
 var fresh_map := true            # on a map nobody has seen, instead of the classic one
 var closed := false              # behind a password
 var list: Array = []             # what the server sent, see listRooms() in server.js
@@ -34,10 +33,8 @@ func _edit(n: int) -> LineEdit:
 	var e := Kit.edit("", "", n); m.add_child(e); e.visible = false; e.text_changed.connect(func(t): scroll = 0.0; m.ui.want_names(t)); return e
 func edits() -> Array: return [room_in, pass_in, find_in, key_in]
 func relang() -> void: for e in edits(): Kit.style_edit(e)
-static func loot_name(race: bool) -> String: return Loc.t("Free-for-all") if race else Loc.t("Personal loot")
-func _shared() -> bool: return Game.worlds.all[from].p.get("shared", false) if from != "" else shared
 func opts(mode: String, code := "") -> Dictionary:
-	if mode == "host": var n := room_in.text.strip_edges(); return {"new": {"name": n if n != "" else _default_name(), "pass": pass_in.text if closed else "", "asc": int(Game.worlds.all[from].asc) if from != "" else level, "shared": _shared(), "world": from if from != "" else Worlds.new_id(fresh_map)}}
+	if mode == "host": var n := room_in.text.strip_edges(); return {"new": {"name": n if n != "" else _default_name(), "pass": pass_in.text if closed else "", "asc": int(Game.worlds.all[from].asc) if from != "" else level, "world": from if from != "" else Worlds.new_id(fresh_map)}}
 	if mode != "join": return {}
 	tried = code.to_upper(); var p: String = key_in.text if not ask.is_empty() and str(ask.code) == tried else (link[1] if link[0] == tried else "")
 	return {"pass": p} if p != "" else {}
@@ -48,7 +45,7 @@ func opened(side: String) -> void:
 	ask = {}; level = 0; scroll = 0.0; from = ""; swap = ""; sure = ""; Game.swap = ""
 	if side == "join": key_in.text = ""
 	if side in ["join", "saves"]: next = 0.0
-	if side == "host": shared = false; room_in.placeholder_text = _default_name()
+	if side == "host": room_in.placeholder_text = _default_name()
 
 # ------------------------------------------------------------------ the list
 static func address() -> String: var u := Net.default_url().replace("wss://", "https://").replace("ws://", "http://"); return u.trim_suffix("/ws") + "/rooms"
@@ -195,14 +192,7 @@ func _host(S: Vector2, k: float) -> void:
 	var x2 := x + hw + 20; Kit.text(m, Vector2(x2, y + 16), Loc.t("Who can come in"), 16, Color(1, 1, 1, k), "bold"); var pw := (hw - 8) * 0.5
 	m.pill("pub", Rect2(x2, y + 25, pw, 40), Loc.t("Everybody"), not closed, func(): closed = false, Kit.MINT); m.pill("prv", Rect2(x2 + pw + 8, y + 25, pw, 40), Loc.t("With a password"), closed, func(): closed = true; pass_in.grab_focus.call_deferred(), Kit.SUN)
 	y += 78; Kit.text(m, Vector2(x, y + 26 if closed else y + 14), Loc.t("Everybody sees it in the list. To get in, they need:") if closed else Loc.t("Your room appears in the list, and anybody can join you."), 14, Color(Kit.DIM, k), "body", 0, hw if closed else w); pass_in.position = Vector2(x2, y); pass_in.size = Vector2(hw, 42)
-	var ly := y + (58.0 if closed else 32.0); var race := _shared()
-	var tx := x + Kit.text(m, Vector2(x, ly + 16), Loc.t("Loot"), 20, Color(1, 1, 1, k), "head") + 16.0
-	Kit.text(m, Vector2(tx, ly + 16), Loc.t("First to pick it up keeps it") if race else Loc.t("Everyone gets their own"), 14, Color(Kit.DIM, k), "body", 0, x2 - tx - 12)
-	if from == "":
-		m.pill("personal", Rect2(x2, ly - 6, pw, 38), loot_name(false), not race, func(): shared = false, Kit.MINT)
-		m.pill("shared", Rect2(x2 + pw + 8, ly - 6, pw, 38), loot_name(true), race, func(): shared = true, Kit.SUN)
-	else: Kit.text(m, Vector2(x2, ly + 16), loot_name(race), 16, Color(Kit.SUN if race else Kit.MINT, k), "bold", 0, hw)
-	ly += 50; ly += _maps(Vector2(x, ly), w, k); _levels(Rect2(x, ly, w, r.end.y - 88 - ly - _slots(Rect2(x, r.end.y - 88, w, 0), k)), k)
+	var ly := y + (58.0 if closed else 32.0); ly += _maps(Vector2(x, ly), w, k); _levels(Rect2(x, ly, w, r.end.y - 88 - ly - _slots(Rect2(x, r.end.y - 88, w, 0), k)), k)
 	m.big("hostgo", Rect2(x, r.end.y - 72, w, 52), Loc.t("Erase and open the room") if swap != "" else Loc.t("Open the room"), _open_room, Kit.RED if swap != "" else Kit.ICE)
 
 func _rooms(S: Vector2, k: float) -> void:
@@ -237,9 +227,7 @@ func _row(q: Rect2, r: Dictionary, a: float, i: int) -> void:
 	else: for b in nb: var dn: bool = Geo.ARENAS[b].boss in r.bosses if Geo.map == 0 and not r.get("rnd", false) else b < n; Kit.stop(m, Vector2(bx + b * bw + 8, q.position.y + 23), 6.0, Color(Kit.SUN if dn else Color("6b6780"), al), 1.0 if dn else 0.0)
 	if int(r.asc) < Asc.TOP: Kit.text(m, Vector2(bx, q.position.y + 50), Loc.f("Bosses {0} / {1}", [n, nb]), 13, Color(Kit.DIM, al), "bold")
 	var lv := int(r.asc); var ac := Asc.color(lv); var ax := bx - 62; Kit.box(m, Rect2(ax, q.position.y + 10, 42, 26), Kit.q(Color(ac, al)), Color(0, 0, 0, 0), 0, 8); Kit.text(m, Vector2(ax + 21, q.position.y + 30), str(lv), 18, Color(Kit.INK, al), "num", 1); Kit.text(m, Vector2(ax + 21, q.position.y + 50), Loc.t("Endless mode") if lv == Asc.TOP else Loc.t("Ascension"), 13, Color(Kit.DIM, al), "bold", 1, 70)
-	var race: bool = r.get("shared", false)
-	Kit.text(m, Vector2(ax - 24, q.position.y + 29), loot_name(race), 14, Color(Kit.SUN if race else Kit.MINT, al), "bold", 2, 114)
-	Kit.text(m, q.position + Vector2(60, 29), str(r.name), 19, Color(1, 1, 1, al), "bold", 0, ax - q.position.x - 210); Kit.text(m, q.position + Vector2(60, 51), Loc.f("Host: {0}", [r.host]) + ("   " + Loc.t("Random map") if r.get("rnd", false) else ""), 14, Color(Kit.DIM, al), "body", 0, ax - q.position.x - 84)
+	Kit.text(m, q.position + Vector2(60, 29), str(r.name), 19, Color(1, 1, 1, al), "bold", 0, ax - q.position.x - 84); Kit.text(m, q.position + Vector2(60, 51), Loc.f("Host: {0}", [r.host]) + ("   " + Loc.t("Random map") if r.get("rnd", false) else ""), 14, Color(Kit.DIM, al), "body", 0, ax - q.position.x - 84)
 
 func _wave(S: Vector2, k: float) -> void:
 	## Beside the ascension card: how far you are, what is different about these waves, and what they pay.
