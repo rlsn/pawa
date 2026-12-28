@@ -1,36 +1,43 @@
-// OLD GROWTH: "It Remembers the Paper Mill". E minor, for cellos, a harp, and a drum made of a tree. The first theme is one long story in four sentences: it stands up, it looks
-// round, it climbs, and from the top it sees the road and comes down again. The second theme is the wind in the crown, long notes that go on turning. The step of the root under it
-// never stops: it has been walking for nine hundred years and it has nearly arrived
+// OLD GROWTH: "It Remembers the Paper Mill". A ritual in twelve eight, E minor, for tree trunks, cellos and a great many men who should not be in this forest. The root stays on its E and
+// stamps, three to every step, and the tune gets up on it like something that has been asleep for nine hundred years. Then the crown opens. In the clearing a flute remembers
+// how it was before the mill, and after that the saws start, and it remembers those too
 'use strict';
-const { compose } = require('../score.js');
-const T1 = "E3F G2B2|c3B G4|B3A G2D2|F3G A4|G3F E2B2|A2c2 e3d|c2A2 F2A2|^D2F2 B4|e3d c2e2|f3e d2f2|a2f2 d3f|g4 e4|a3g e2c2|b2g2 e3B|c2e2 ^d2f2|e6 z2", C1 = 'Em C G D Em Am F#m7b5 B7 C D Bm7 Em Am Em/G F#m7b5:2 B7:2 Em';
-const T2 = "g6 fe|d4 f4|e6 Bd|g4 b4|c'6 bg|a4 f4|b3a f2d2|e6 z2|c'3b a2e2|f2a2 d'4|b3a g2d2|e2g2 c'4|a4 c'3b|^d4 f2a2|g3f e2^d2|e6 z2", C2 = 'C D Em G C D Bm Em Am D G C F#m7b5 B7 Em:2 B7:2 Em';
-/** The harp and later the violins, in the places where the story takes a breath */
-const LEAF = "z8|z4 z2g'e'|z8|z4 z2a'f'|z8|z8|z8|z4 b.^d'.f'z|z8|z8|z8|z4 b.e'.g'z|z8|z8|z8|z2B.e. g.b.e'z", DEEP = "E,4 G,4|C4 E4|D4 B,4|A,4 F,4|G,4 E,4|A,4 C4|C4 A,4|B,4 ^D4|C4 E4|D4 F4|F4 D4|E4 G4|C4 E4|B,4 G,4|A,4 B,4|E,6 z2", WIND = "E4 G4|F4 A4|G4 E4|D4 G4|E4 G4|F4 D4|D4 F4|G4 E4|C4 E4|D4 F4|D4 B,4|E4 G4|E4 C4|^D4 F4|E4 F4|G6 z2";
-const peck = s => s.drums({ w: '............................x.xx' }), trunk = (s, big) => s.drums(big ? { T: 'X..X....X.X...x.', k: 'x..x....x.x.....', s: '....X.......X...', x: 'x.x.x.x.x.x.x.x.' } : { T: 'X..X....X.X.....', x: '..o...o...o...o.', k: 'x.......x.......' }), harp = (s, v = 0.7) => s.arp('harp', '0.2.3.4.3.2.4.2.', { lo: 47, v }), roll = (s, i) => s.drums({ 3: 'x..x..x.x.x.xxxx' }, { from: i, to: i + 1 });
-const grove = [{ p: 'crew' }, { p: 'crew', oct: -1 }], HUM = 'E8|E8|D8|D8|E8|E8|F8|^D8|E8|F8|F8|G8|E8|E8|F4 ^D4|E8', STAND = 'X~~X~~~~X~X~~~~~';
+const { compose } = require('../score.js'), { read } = require('../band.js');
+/** Written in twelve eighths to the bar and played three to the beat */
+const tri = src => { const l = read(src, 'Em', 6, false, true), q = l.map(n => ({ ...n, t: n.t * 2 / 3, d: n.d * 2 / 3 })); q.len = l.len * 2 / 3; return q; }, T = { step: 1 / 3 };
+const ROOT = 'Em F/E Em D/E Em C Am B7 Em F/E Em D/E C Am B7 Em', CROWN = 'C D Em G C Am F B7 C D Em G Am F B7 Em';
+const WAKE = "E3 G2A B6|c3 B2A =F6|E3 G2A B3 e3|d2e d2B A6|B3 e2d B2A G3|c3 e2d c6|A3 c2B A2G E3|^D3 F3 B6|e3 g2f e6|=f3 e2c A6|e3 g2a b3 g3|a2b a2f d6|g3 e2c g3 e3|a3 e2c a3 c'3|b3 a2f ^d3 f3|e9 z3";
+const SKY = "g9 e3|a9 f3|b6 g3 b3|d'9 b3|e'6 c'3 g3|c'9 a3|=f3 a3 c'3 a3|b6 ^d3 f3|g3 g2a g3 e3|a3 a2b a3 f3|b3 b2c' b3 g3|d'9 d'3|e'6 c'3 a3|=f3 a3 c'6|b3 a2f ^d3 f3|e9 z3";
+/** Something further off that answers, in the half of the bar where the tune stands still */
+const FAR = "z6 e3 b3|z6 c3 =f3|z6 g3 b3|z6 f3 a3|z6 e3 g3|z6 e3 g3|z6 c3 e3|z6 f3 ^d3|z6 g3 b3|z6 =f3 a3|z6 e3 b3|z6 f3 a3|z6 e3 g3|z6 e3 a3|z6 f3 b3|b3 g3 e6";
+const BOUGH = "E2G c2G E2G c3|F2A d2A F2A d3|G2B e2B G2B e3|G2B d2B G2B d3|E2G c2G E2G c3|E2A c2A E2A c3|=F2A c2A F2A c3|^D2F B2F ^D2F B3|E2G c2G E2G c3|F2A d2A F2A d3|G2B e2B G2B e3|G2B d2B G2B d3|E2A c2A E2A c3|=F2A c2A F2A c3|^D2F B2F ^D2F B3|E3 B,3 E6";
+const stamp = (s, big, o = {}) => s.drums(big ? { T: 'X.xx.xX.xx.x', k: 'x..x..x..x..', s: '...X.....X..', 3: '........x.xx' } : { T: 'X....xX.....', k: 'x.....x.....', x: 'x.xx.xx.xx.x', w: '...x.....x.x' }, { ...T, ...o }), fall = (s, i) => s.drums({ T: 'X.xX.xXxxXXX', s: 'x..x..x.xxxx' }, { ...T, from: i, to: i + 1 });
+const saw = (s, v, o = {}) => s.stab('stacc', 'X.xx.xX.xx.x', { ...T, lo: 40, n: 2, v, len: 0.2, ...o }), leaves = (s, v, o = {}) => s.arp('harp', '024354230213', { ...T, lo: 57, v, acc: 3, ...o });
+const amps = (a, v = 0.85) => { a.stab('gtr', 'X.xX.xX.xX.x', { ...T, lo: 40, n: 1, v, len: 0.26 }); a.low('growl', 'r-----r-----', { ...T, lo: 28, v: 0.8 }); };
 
-compose('oldgrowth', { bpm: 154, key: 'Em', floor: { bass: [{ p: 'low', up: 2 }, 'bass'], fig: 'r..r....r.r.....', lo: 28, pad: 'strings', plo: 52, pv: 0.6 } }, [
-  { n: 'seed', ch: 'Em C G D Em Am B7 B7', dyn: [0.7, 1], floor: { pad: 2 }, play(s) { s.drums({ T: 'X..X....X.X.....' }); peck(s); harp(s, 0.75); s.mel('cello', 'z8|z8|z8|z8|E3F G2B2|c3B A2E2|F3G A2B2|^d4 f4', { v: 0.9, legato: true }); s.drums({ x: '..o...o...o...o.' }, { from: 4 }); roll(s, 7); s.rise(8, 6, 0.2); } },
-  { n: 'first theme: cello', ch: C1, dyn: [0.88, 0.95], play(s, a) {
-    trunk(s); peck(s); harp(s, 0.6); s.mel([{ p: 'cello', up: 4 }], T1, { v: 1, legato: true }); s.mel({ p: 'violin', up: -2 }, T1.split('|').slice(8).join('|'), { at: 8, v: 0.8, legato: true }); s.mel('harp', LEAF, { v: 0.9, free: true }); roll(s, 15);
-    a.mel(grove, HUM, { v: 0.95 }); a.stab('gtr', STAND, { lo: 40, n: 1, len: 'on', v: 0.85 }); a.drums({ door: 'X...............' }); } },
-  // up there it is always moving
-  { n: 'second theme: the crown', ch: C2, dyn: [0.95, 1], play(s, a) {
-    trunk(s, true); harp(s, 0.6); s.mel(['violin', 'strings'], T2, { v: 1, legato: true }); s.mel(['trombone', 'cello'], WIND, { v: 0.8, legato: true }); s.stab('stacc', '..x...x...x...x.', { lo: 57, n: 3, v: 0.6, from: 8 }); s.hit('crash', 0, 0.2); s.hit('crash', 8, 0.18); roll(s, 7);
-    a.mel(grove, T2, { oct: -1, v: 0.95 }); a.stab('gtr', STAND, { lo: 40, n: 1, len: 'on', v: 0.85 }); a.drums({ door: 'X.......X.......' }); } },
-  // somebody used to sit here
-  { n: 'variation 1: flute and leaves', ch: 'Em C G D Em Am F#m7b5 B7', dyn: 0.76, floor: 0.85, play(s, a) {
-    s.mel(['flute', { p: 'cello', oct: -1, up: -3 }], "EGFE G2B2|cdcB G4|BcBA G2D2|FAGF A4|GBAF E2B2|A2c2 edcA|c2A2 F2A2|^D2F2 B4", { oct: 0, v: 1, legato: true }); harp(s, 0.8); s.drums({ T: 'x..x....x.x.....', x: 'o.o.o.o.o.o.o.o.' }); peck(s);
-    a.mel('sopr', "g8|g8|g8|f8|g8|e8|f8|^d8", { v: 0.75, legato: true }); a.low('growl', 'r---------------', { lo: 40, v: 0.75 }); a.drums({ door: 'X...............................' }); } },
-  // the saws
-  { n: 'development: the saws', ch: 'C D Em G Am Am B7 B7', dyn: [0.84, 1], rises: true, play(s, a) {
-    s.mel(['trombone', 'brass', 'cello'], 'E3F G2c2|F3G A2d2|G3A B2e2|d3e f2g2|e3f e2c2|A2c2 e4|^d3e f2d2|B2^d2 f2a2', { v: 1 }); s.mel(['violin', 'strings'], "z4 c'2g2|z4 d'2a2|z4 b2g2|z4 b2d'2|c'4 a4|e'4 c'4|b4 a4|b8", { v: 0.8, legato: true }); s.drums({ T: 'X..X....X.X.....', a: '....x.......x...', x: 'x.x.x.x.x.x.x.x.' }, { to: 4 }); s.build({ lo: 28 });
-    a.stab('gtr', 'X.xxX.xxX.xxX.xx', { lo: 40, n: 1, v: 0.9 }); a.drums({ a: 'x...x...x...x...', crack: '......x.........' }); a.mel(grove, 'E8|F8|G8|G8|E8|E8|^D8|^D8', { v: 1 }); } },
-  { n: 'variation 2: the ground moves', ch: C1, play(s, a) {
-    trunk(s, true); s.mel([{ p: 'trombone', up: 4 }, 'brass', { p: 'cello', up: 2 }], T1, { v: 1 }); s.mel(['strings', 'violin'], "g8|g4 e4|d8|f4 a4|g8|e4 c'4|a4 c'4|b4 a4|g4 c'4|a4 d'4|f4 a4|b4 g4|c'8|b8|a4 b4|g6 z2", { v: 0.75, legato: true, free: true }); s.stab('stacc', 'x..x....x.x.....', { lo: 57, n: 3, v: 0.7 }); s.mel('harp', LEAF, { v: 0.95, free: true }); peck(s); s.hit('crash', 0, 0.22); s.hit('crash', 8, 0.2); roll(s, 7); roll(s, 15);
-    a.mel(grove, DEEP, { oct: 1, v: 1 }); a.stab('gtr', 'X~~X~~~~X~X~x.x.', { lo: 40, n: 1, len: 'on', v: 0.95 }); a.drums({ door: 'X.......X.......', a: '....x.......x...' }); } },
-  { n: 'second theme, all of it', ch: C2, play(s, a) {
-    trunk(s, true); harp(s, 0.6); s.stab('stacc', '..xx..xx..xx..xx', { lo: 57, n: 3, v: 0.55 }); s.mel(['strings', 'violin', 'trumpet'], T2, { v: 1, legato: true, harm: true, hv: 0.5 }); s.mel(['trombone', 'cello'], WIND, { v: 0.95 }); s.pad(['choir'], { lo: 55, v: 0.7 }); s.hit('crash', 0, 0.24); s.hit('crash', 8, 0.22); roll(s, 7); roll(s, 15);
-    a.mel(grove, T2, { oct: -1, v: 1, harm: true }); a.stab('gtr', 'X~~X~~~~X~X~x.x.', { lo: 40, n: 1, len: 'on', v: 0.95 }); a.drums({ door: 'X.......X.......', a: '....x.......x...' }); } },
-], { room: { time: 2.2 } });
+compose('oldgrowth', { bpm: 152, key: 'Em', metre: '12/8', floor: { play: (s, k, at) => { s.low(['low', 'bass'], 'r.rr.rr.rr.5', { ...T, ...at, lo: 28, v: 0.9 * k }); }, pad: 'strings', plo: 52, pv: 0.4 } }, [
+  // it was only a tree a moment ago
+  { n: 'nine hundred years', ch: 'Em Em F/E F/E Em Em B7 B7', dyn: [0.65, 1], floor: { from: 4, pad: 2 }, play(s) {
+    s.low('growl', 'r-----------', { ...T, lo: 28, v: 0.9, to: 4 }); s.drums({ T: 'X....x......' }, { ...T, to: 4 }); s.drums({ creak: 'x.......................' }, { ...T, to: 4 }); s.mel('crew', tri("E6 B6|z12|=F6 c6|z12|E3 G2A B6|e3 d2B G6|F3 A3 B3 A3|B9 z3"), { oct: -1, v: 0.95 }); stamp(s, false, { from: 4, to: 7 }); saw(s, 0.6, { from: 4 }); fall(s, 7); s.rise(8, 6, 0.22); } },
+  { n: 'it gets up', ch: ROOT, dyn: [0.88, 0.96], play(s, a) {
+    stamp(s); saw(s, 0.6); s.mel([{ p: 'cello', up: 4 }, { p: 'trombone', oct: -1 }, 'crew'], tri(WAKE), { v: 1 }); s.mel('strings', tri(WAKE.split('|').slice(8).join('|')), { at: 8, v: 0.9 }); leaves(s, 0.45, { from: 8 }); s.drums({ crack: 'x...........' }, { ...T, from: 7, to: 8 }); fall(s, 7); fall(s, 15);
+    amps(a); a.mel('shred', tri(FAR), { v: 0.95 }); a.drums({ T: 'X..x..X..x.x', a: '...x.....x..' }, T); } },
+  // and then you see how far up it goes
+  { n: 'the crown opens', ch: CROWN, dyn: [0.94, 1], play(s, a) {
+    stamp(s, true); leaves(s, 0.5); s.mel(['strings', 'violin', { p: 'sopr', up: -2 }], tri(SKY), { v: 1, legato: true }); s.mel(['cello', { p: 'trombone', up: -3 }], tri(BOUGH), { v: 0.8 }); s.hit('crash', 0, 0.22); s.hit('crash', 8, 0.2); fall(s, 7); fall(s, 15);
+    amps(a); a.mel('shred', tri(SKY), { oct: -1, v: 0.9, harm: true, legato: true }); a.stab('mantra', 'X.....X..X..', { ...T, lo: 52, n: 2, v: 0.9, len: 0.3 }); } },
+  // a clearing. There used to be more of them, or fewer, it depends how you count
+  { n: 'before the mill', ch: 'Em C Am Em F C B7 B7', dyn: 0.72, floor: 0.6, play(s, a) {
+    leaves(s, 0.6); s.mel('flute', tri("b6 a2g e3|g9 e3|a6 g2e c3|e9 z3|=f3 a2c' c'6|e3 g2a g6|f3 a2b c'2b a3|b9 z3"), { v: 1, legato: true }); s.mel('cello', tri("E12|G12|E12|G12|A12|G12|F12|^D12"), { v: 0.7, legato: true }); s.drums({ T: 'x.....x.....', x: '..x..x..x..x' }, T); s.drums({ creak: 'x.......................' }, { ...T, from: 3 });
+    a.low('growl', 'r-----------', { ...T, lo: 28, v: 0.95 }); a.stab('mantra', 'x..x..x..x.x', { ...T, lo: 52, n: 1, v: 0.75, len: 0.25 }); } },
+  // here they come. Every bar they are one tree nearer
+  { n: 'the saws', ch: 'Em F G Ab Am Bb B7 B7', dyn: [0.82, 1], play(s, a) {
+    const UP = tri("e3 g2e b6|=f3 a2f c'6|g3 b2g d'6|_a3 =c'2_a _e'6|a3 c'2a e'6|_b3 d'2_b =f3 _b3|b3 ^d'2b a3 f3|b2b b2b b3 z3"); stamp(s, false, { to: 4 }); stamp(s, true, { from: 4, to: 7 }); fall(s, 7); saw(s, 0.75); s.mel(['trumpet', 'strings', { p: 'trombone', oct: -1 }], UP, { v: 1 }); s.low('reese', 'r-----------', { ...T, lo: 40, v: 0.8 }); s.drums({ crack: 'x...........' }, T); s.rise(8, 8, 0.3);
+    amps(a, 0.95); a.mel('shred', UP, { oct: -1, v: 0.95, harm: true }); a.drums({ a: 'x..x..x..x..' }, T); } },
+  { n: 'it walks', ch: ROOT, play(s, a) {
+    stamp(s, true); saw(s, 0.7); leaves(s, 0.45); s.mel([{ p: 'trombone', up: 3 }, 'brass', 'crew'], tri(WAKE), { oct: -1, v: 1 }); s.mel(['strings', 'violin'], tri(WAKE), { v: 0.85 }); s.mel('tubular', tri(FAR), { v: 0.5 }); s.hit('crash', 0, 0.26); s.hit('crash', 8, 0.24); fall(s, 7); fall(s, 15);
+    amps(a, 0.95); a.mel('shred', tri(FAR), { v: 1, harm: true }); a.stab('mantra', 'X..X..X..X.x', { ...T, lo: 52, n: 2, v: 0.9, len: 0.25 }); a.drums({ T: 'X.xX.xX.xX.x', a: '...x.....x..' }, T); } },
+  { n: 'the whole forest', ch: CROWN, play(s, a) {
+    stamp(s, true); leaves(s, 0.5); s.mel(['strings', 'trumpet', 'sopr'], tri(SKY), { v: 1, legato: true, harm: true, hv: 0.5 }); s.mel(['cello', 'trombone', { p: 'brass', up: -3 }], tri(BOUGH), { v: 0.9 }); s.pad('choir', { lo: 55, v: 0.75 }); for (const i of [0, 4, 8, 12]) s.hit('crash', i, 0.24); fall(s, 7); fall(s, 15);
+    amps(a, 0.95); a.mel('shred', tri(SKY), { oct: -1, v: 0.95, harm: true, legato: true }); a.stab('mantra', 'X..X..X..X.x', { ...T, lo: 52, n: 2, v: 0.9, len: 0.25 }); a.drums({ T: 'X.xX.xX.xXxx', a: '...x.....x..' }, T); } },
+], { room: { time: 2 } });
