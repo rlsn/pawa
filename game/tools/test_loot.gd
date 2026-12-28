@@ -4,9 +4,36 @@ extends SceneTree
 var fails := 0
 func check(n: String, ok: bool) -> void: print("  ", "ok   " if ok else "FAIL ", n); fails += 0 if ok else 1
 
+func party_loot(L) -> void:
+	var def := {"gold": 8}; var solo := 0.0
+	for n in range(1, 5):
+		var s: float = L.share(n)
+		check("%d players: share %.2f" % [n, s], is_equal_approx(s, [1.0, 0.70, 0.60, 0.55][n - 1]))
+		var miss := 1.0; var kills := 0.0; var p99 := 0; var k := 0
+		while miss > 0.0 and k < 1000:
+			kills += miss; miss *= 1.0 - L.chance(def, -1, k * L.worth(def), s); k += 1
+			if p99 == 0 and miss <= 0.01: p99 = k
+		if n == 1: solo = kills
+		check("drought scales the rate to %.3f, p99 %d, guarantee %d" % [solo / kills, p99, k], absf(solo / kills / s - 1.0) < 0.05 and absi(p99 - roundi(292.0 / s)) <= 3 and absi(k - ceili(375.0 / s)) <= 1)
+		check("elite odds are fixed per player", is_equal_approx(L.chance(def, 0, 999.0, s), EnemyDB.TIER[EnemyDB.rank(0)].mod * s))
+		var rng := RandomNumberGenerator.new(); rng.seed = 671
+		var rolls := {}; var combined := []
+		for id in range(1, n + 1):
+			rolls[id] = L.enemy(rng, def, 2.0, -1, ["spark"], 999.0, s)
+			rolls[id].items.append_array(L.wave(rng, 2.0, 1).items)
+			combined.append_array(rolls[id].items)
+		var personal: Dictionary = L.piles(rolls, false); var shared: Dictionary = L.piles(rolls, true)
+		check("private piles and public pile have exactly the same contents", personal.size() == n and rolls.keys().all(func(id): return personal[id] == rolls[id].items) and shared.keys() == [0] and shared[0] == combined)
+
 func _init() -> void:
 	await process_frame
 	var L = load("res://core/loot.gd"); var rng := RandomNumberGenerator.new(); rng.seed = 7; const HOURS := 60; const KPM := 11.0
+	party_loot(L)
+	var empty := RandomNumberGenerator.new(); empty.seed = 3; var valid := true
+	for i in 12:
+		var first: Dictionary = L.enemy(empty, {"gold": 8}, 0.0, -1, [""], 999.0, L.share(2))
+		valid = valid and not first.items.is_empty() and first.items[0].begins_with("m:") and not Mods.get_mod(first.items[0].substr(2)).is_empty()
+	check("a blank slot cannot be dropped as the guaranteed module", valid)
 	for _once in 1:
 		var rar := [0, 0, 0, 0, 0, 0]; var kills := 0; var mods := 0; var pots := 0; var gold := 0.0; var none := 0; var longest := 0; var run := 0; var early := 0; var mingold := 999.0
 		for h in HOURS:

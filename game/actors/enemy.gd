@@ -53,6 +53,7 @@ var aim_dir := Vector3.FORWARD
 var idle_t := 0.0
 var camp := -1
 var credit := {}               # peer id -> damage, for kill credit
+var last_hit := {}             # peer id -> game time of the last hit that cost health
 var home := Vector3.ZERO
 var sep := Vector3.ZERO
 var lead_skill := 0.7            # 1 = perfect prediction, rolled per attack so dodging stays possible
@@ -127,7 +128,7 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	ai_t = randf() * 0.4; idle_t = randf_range(0.4, 1.2)
 	Fx.shell(center(), rad * 2.4, Color("ff4060") if el < 0 else EnemyDB.ELITE[el].c, 0.35)
 
-func crowd(n: int) -> float: return 1.0 + (0.65 if boss else 0.4) * (n - 1)
+func crowd(n: int) -> float: return 1.0 + 0.65 * (n - 1) if boss else Loot.crowd(n)
 
 func rescale(n: int) -> void:
 	## Players joined or left the fight: same share of health left, different total.
@@ -230,7 +231,7 @@ func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 	if dead: return
 	if is_dummy(): hp = maxhp; rig.atk = 1.0
 	var was := hp; hp = _left(hp - dmg); woken = true; provoked = provoked or from > 0; _count(was, from)
-	credit[from] = credit.get(from, 0.0) + dmg
+	if hp < was: credit[from] = credit.get(from, 0.0) + dmg
 	var heavy := 0.12 if boss else (0.45 if def.get("ai", "") == "tank" or elite >= 0 else 1.0)
 	kbv = (kbv + kb * heavy * Daily.push()).limit_length(30.0 * minf(Daily.push(), 2.0))
 	if el & Mods.WET: wet = 6.0; burn = 0.0; oil = 0.0
@@ -275,10 +276,11 @@ func _tell_dots() -> void:
 
 func _drain(d: float, by: int, el: int) -> void:
 	var was := hp; hp = _left(hp - d); _count(was, by); if by != 0 and not sealed(): var q: Array = dots.get_or_add(by, [0.0, 0]); q[0] += d; q[1] |= el
-	if by != 0: credit[by] = credit.get(by, 0.0) + d      # fire without an owner never takes the kill
+	if by != 0 and hp < was: credit[by] = credit.get(by, 0.0) + d      # fire without an owner never takes the kill
 
 func _count(was: float, by: int) -> void:
 	## What it really lost, for the numbers of whoever did it: not what a blow had left over, nor what a seal kept out.
+	if by > 0 and hp < was: last_hit[by] = World.I.gt
 	if by > 0 and not is_dummy() and not Game.practice: Enemies.I.dealt[by] = Enemies.I.dealt.get(by, 0.0) + maxf(was - maxf(hp, 0.0), 0.0)
 
 func top_hand() -> int: return credit.keys().reduce(func(a, b): return a if credit[a] >= credit[b] else b) if not credit.is_empty() else 0

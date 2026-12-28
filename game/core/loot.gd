@@ -1,9 +1,9 @@
 class_name Loot
 ## What falls off things. Kept free of nodes so tools/test_loot.gd can play thousands of hours of it.
 ##
-## Every monster pays a coin or a few more. Modules are an event: the chance starts near zero after a drop and
-## climbs with every dry kill, so more spawns do not mean proportionally more loot and nobody
-## goes unlucky forever. Items are shared, and a kill, a boss or a chest holds the same for any number of players.
+## One private roll per participant by default. Free-for-all puts the rolls in a common pile, with one roll
+## per player the monster's health was scaled for. Chests and event prizes pay in full. Repeatable kills pay
+## in proportion to health per player, stretching each player's own dry streak by the inverse of that share.
 
 const OWN_WEIGHT := [1.0, 0.55, 0.22, 0.07, 0.02, 0.0]     # picking among what the monster carried
 const OWN_KEEP := [1.0, 0.9, 0.4, 0.12, 0.04, 0.0]        # and whether the strong ones survive the fall
@@ -11,7 +11,7 @@ const OWN_KEEP := [1.0, 0.9, 0.4, 0.12, 0.04, 0.0]        # and whether the stro
 const SHARE := 0.2             # of what monsters dropped before 0.10.10: coins, modules and potentials. The coins of bosses and camps go by it too
 const SPOILS := 0.2            # how often a boss leaves each of its two modules and its potential, before rise()
 const COIN := 0.34 * SHARE     # coins of a monster for each point of what it is worth
-const LEAST := 1               # and what every one of them pays at least
+const LEAST := 1               # minimum before sharing and rounding
 
 ## Everything that is handed out goes by these: monsters, bosses, waves, camps, the arcade, the shops and the gacha. Chances in percent of an uncommon, a rare, an epic and a legendary one, the rest is common. Then what every
 ## level of the place adds to each, and every level of ascension. tools/test_loot.gd counts them.
@@ -59,24 +59,40 @@ static func drink(rng: RandomNumberGenerator) -> String: return ["cola", "cola",
 
 static func worth(def: Dictionary) -> float: return clampf(def.get("gold", 8) / 10.0, 0.5, 1.8)
 
-static func chance(def: Dictionary, elite: int, dry: float) -> float:
-	if elite >= 0: return EnemyDB.TIER[EnemyDB.rank(elite)].mod
-	if dry * SHARE >= 60.0: return 1.0          # the worst luck there is: about 600 of the smallest monsters
-	return clampf((0.006 + 0.0035 * dry * SHARE) * SHARE * sqrt(worth(def)), 0.0, 1.0)      # the same climb, stretched
+static func crowd(n: int) -> float: return 1.0 + 0.4 * (n - 1)
+static func share(n: int) -> float: return crowd(n) / n
 
-static func enemy(rng: RandomNumberGenerator, def: Dictionary, level: float, elite: int, deck: Array, dry: float) -> Dictionary:
+static func chance(def: Dictionary, elite: int, dry: float, s := 1.0) -> float:
+	if elite >= 0: return EnemyDB.TIER[EnemyDB.rank(elite)].mod * s
+	var drought := dry * SHARE * s
+	if drought >= 60.0: return 1.0
+	return clampf((0.006 + 0.0035 * drought) * SHARE * sqrt(worth(def)) * s, 0.0, 1.0)
+
+static func enemy(rng: RandomNumberGenerator, def: Dictionary, level: float, elite: int, deck: Array, dry: float, s := 1.0, rolls := 1) -> Dictionary:
 	## The coins are not whole yet, because the weather and the place still change them. See whole. An elite mostly pays coins, more with every tier.
-	var out := {"items": [], "gold": 0.0, "module": false}; var lv := maxf(Floors.far(level), 0.0); var up: Dictionary = EnemyDB.TIER[EnemyDB.rank(elite)]
+	var out := {"items": [], "gold": 0.0, "module": false, "dry": dry}; var lv := maxf(Floors.far(level), 0.0); var up: Dictionary = EnemyDB.TIER[EnemyDB.rank(elite)]
 	out.gold = maxf(def.get("gold", 8) * COIN * (1.0 + 0.18 * lv) * up.gold * rng.randf_range(0.75, 1.25), LEAST)
-	if rng.randf() < chance(def, elite, dry):
-		out.module = true
-		var n := 1 + (1 if rng.randf() < (0.25 if elite >= 0 else 0.12) else 0) + (1 if rng.randf() < (0.06 if elite >= 0 else 0.02) else 0)
-		var own := []
-		for m in deck: if not Mods.get_mod(m).get("hidden", false) and not m in own: own.append(m)
-		for i in n: out.items.append(_module(rng, own, lv + (2.0 if elite >= 0 else 0.0)))
-	if rng.randf() < (up.core if elite >= 0 else 0.011 * SHARE): out.items.append(core(rng, lv + (2.0 if elite >= 0 else 0.0)))
-	if rng.randf() < (0.14 if elite >= 0 else 0.05): out.items.append(drink(rng))
+	for roll in rolls:
+		if rng.randf() < chance(def, elite, out.dry, s):
+			out.module = true; out.dry = 0.0
+			var n := 1 + (1 if rng.randf() < (0.25 if elite >= 0 else 0.12) else 0) + (1 if rng.randf() < (0.06 if elite >= 0 else 0.02) else 0)
+			var own := []
+			for m in deck:
+				var mod := Mods.get_mod(m)
+				if mod.has("rar") and not mod.get("hidden", false) and not m in own: own.append(m)
+			for i in n: out.items.append(_module(rng, own, lv + (2.0 if elite >= 0 else 0.0)))
+		else: out.dry += worth(def)
+		if rng.randf() < (up.core if elite >= 0 else 0.011 * SHARE) * s: out.items.append(core(rng, lv + (2.0 if elite >= 0 else 0.0)))
+		if rng.randf() < (0.14 if elite >= 0 else 0.05) * s: out.items.append(drink(rng))
 	return out
+
+static func piles(rolls: Dictionary, shared: bool) -> Dictionary:
+	## A single public pile at key 0 or a private one per player. Coins always stay with the roller.
+	var piles_by_id := {}
+	for id in rolls:
+		var items: Array = rolls[id].items
+		if not items.is_empty(): piles_by_id.get_or_add(0 if shared else id, []).append_array(items)
+	return piles_by_id
 
 static func _module(rng: RandomNumberGenerator, own: Array, level: float) -> String:
 	if not own.is_empty() and rng.randf() < 0.65:
@@ -91,7 +107,7 @@ static func gacha_cost(level: int) -> int: return 50 + 12 * level
 static var sig_chance := 0.05      # how often a boss lets go of its signature
 static func bounty(level: int) -> int: return roundi((70 + 30 * level) * SHARE * (1.0 + 0.02 * Asc.now()))
 static func boss(rng: RandomNumberGenerator, type: String, level: int, sig := true) -> Dictionary:
-	## With or without its signature, which whoever kills it rolls for: there is one of each in a world, and none once somebody has it. Two modules
+	## With or without its signature, which each fighter can win once per world. Two modules
 	## and a potential each have their own chance, so now and then there are only coins.
 	var up := SPOILS * rise(level); var out := {"gold": bounty(level), "items": ["m:" + BossDB.B[type].sig] if sig else []}
 	for i in 2: if rng.randf() < up: out.items.append(module(rng, "goods", level + 4.0))
@@ -119,7 +135,7 @@ static func camp(rng: RandomNumberGenerator, level: float, hot: bool, bosses: in
 
 static func wave(rng: RandomNumberGenerator, level: float, players: int) -> Dictionary:
 	## What a wave leaves behind, the first time it is beaten. There are no chests to look for between two of them, so this is what they would have held:
-	## one module for everybody, because all of it is shared, and now and then something better.
+	## one module per player and now and then something better.
 	level = Floors.far(level)
 	var up := rise(level); var out := {"gold": int((10 + 3 * level) * (1.0 + 0.02 * Asc.now()) * Floors.more(Floors.n)), "items": []}
 	if rng.randf() < 0.2 * up: out.items.append(core(rng, level + 1.0))

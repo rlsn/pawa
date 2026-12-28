@@ -689,7 +689,7 @@ func host_tick(dt: float) -> void:
 		last_act = a; act_cd = call("_a_" + a) + _rest()
 
 func _crew() -> void:
-	## Everyone who fights here shares the reward, and the health bar follows the number of fighters.
+	## Health follows the crowd. Only positive damage earns a roll, not standing in the arena.
 	var n := 0
 	for p in Game.players():
 		var d: float = p.global_position.distance_to(arena)
