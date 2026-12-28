@@ -1,13 +1,15 @@
 # PAWA
 
-Open-world co-op action shooter for the browser. Everybody woke up with powers. Yours are built out of whatever falls off the monsters: wire modules together, run fast, and take down eleven world bosses, alone or with up to five others.
+Program your own superpowers and take down eleven world bosses with up to five friends. Free, in your browser.
+
+An open-world co-op action shooter: everybody woke up with powers, and yours are built out of whatever falls off the monsters. Wire modules together, run fast, and play alone or with up to five others.
 
 - **Build your own powers** from shots, modifiers, multicasts, triggers and logic. The order you put them in is the program.
 - **Eleven regions**, each with its own monsters, music, weather and boss, on one map you can cross on foot, by dash or by metro.
 - **Rooms for up to six players.** Browse open rooms, search, or lock yours with a password.
 - **Three saved worlds**, each to be continued alone or with friends.
 - **Ascension 0 to 9** for when the world gets too friendly: pick how hard a run is before it starts, and it stays that way.
-- **Ascension 10 has no end.** Wave after wave, each somewhere else on the map, a boss every fifth, and the monsters grow with every wave. So does your build: shots built into other shots, potentials that learn.
+- **Endless mode has no end**, one press away on the title (Quick run). Wave after wave, each somewhere else on the map, a boss every fifth, and the monsters grow with every wave. So does your build: shots built into other shots, potentials that learn.
 
 **Play: [pawa.dev](https://pawa.dev)** (desktop browser, mouse and keyboard). English, 简体中文, 日本語.
 

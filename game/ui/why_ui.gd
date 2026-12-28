@@ -158,7 +158,7 @@ static func _sheet(c: CanvasItem, x: float, w: float, pw: Power, ch: Array, hot:
 		line.call(y + 3); Kit.text(c, Vector2(x, y + 23), Loc.t("In one round"), 15, Color.WHITE, "bold", 0, 180.0); Kit.text(c, Vector2(cols[0], y + 23), amount(b.dmg), 16, Color.WHITE, "num"); Kit.text(c, Vector2(cols[1], y + 23), "%.2f" % b.time, 15, Color.WHITE, "num", 2); Kit.text(c, Vector2(cols[2], y + 23), amount(b.mana), 15, Color("9db0ff"), "num", 2)])
 	out.append([26.0, func(y: float) -> void: Kit.text(c, Vector2(x, y + 15), Loc.t("Mana back in that time"), 15, Kit.DIM, "bold", 0, 300.0); Kit.text(c, Vector2(cols[2], y + 15), amount(b.back), 15, Kit.MINT if b.back >= b.mana else Kit.RED.lightened(0.25), "num", 2)])
 	var also := PackedStringArray()
-	if ss.pack > ss.dmg * 1.05: also.append(Loc.f("On a group of five: {0} a second", [amount(ss.pack)]))
+	var five := Why.crowd(pw); if five.pack > ss.dmg * 1.05: also.append(Loc.f("On a group of five: {0} a second", [amount(five.pack)]))
 	if ss.dmg >= 0.5 and ss.heal > 0.05: also.append(Loc.f("Heals {0}/s", [amount(ss.heal)]))
 	if mixed: also.append(Loc.t("Shuffled: averages of many rounds"))
 	for s in also: out.append([22.0, func(y: float) -> void: Kit.text(c, Vector2(x, y + 14), s, 14, Kit.DIM, "bold", 0, w)])

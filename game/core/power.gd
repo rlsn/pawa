@@ -811,8 +811,9 @@ static func estimate(shot: Array, b := {}, af := {}, bred := false, copies := [1
 	## dmg: to one target that every part reaches, crits averaged in. pack: to a crowd of five together. heal in HP, ctrl in seconds.
 	## tags: what it also does and no number here counts. Checked against real shots in tools/test_play.gd.
 	## copies: how many of this shot there are, for one target and for the crowd. left: how much of SPARE is, for both. deep: how many triggers it comes out of.
+	## sets: how often what the triggers carry goes off, for one target and for the crowd. Only told, never counted in the damage.
 	if left.is_empty(): left = [SPARE, SPARE]
-	var out := {"dmg": 0.0, "pack": 0.0, "heal": 0.0, "ctrl": 0.0, "tags": {}}
+	var out := {"dmg": 0.0, "pack": 0.0, "heal": 0.0, "ctrl": 0.0, "tags": {}, "sets": [0.0, 0.0]}
 	if shot.is_empty(): return out
 	var luck: float = b.get("crit", 0.0) + 0.12 * Mods.bonus(af, "crit"); var af_size := 1.0 + 0.25 * Mods.bonus(af, "size"); var af_speed: float = (1.0 + 0.3 * Mods.bonus(af, "speed")) * af.get("fly", 1.0)
 	for p in shot[1]:
@@ -895,6 +896,7 @@ static func estimate(shot: Array, b := {}, af := {}, bred := false, copies := [1
 				for i in 2: var again: float = minf(maxf(many[i] - 1.0, 0.0) * copies[i], left[i]); left[i] -= again; many[i] = minf(many[i], 1.0) + again / copies[i]
 			var sub := estimate(p[3], b, af, bred or d.kind == "sentry", [copies[0] * maxf(many[0], 0.01), copies[1] * maxf(many[1], 0.01)], left, deep + 1); out.tags.merge(sub.tags); times = many[0] * weak; wide = many[1] * weak
 			for k in SUMS: out[k] += sub[k] * (wide if k == "pack" else times)
+			for k in 2: out.sets[k] += many[k] * (1.0 + sub.sets[k])
 	return out
 
 static func _sure(fl: int, st: int) -> int: return range(5).filter(func(k): return fl & [Mods.F_CRITWET, Mods.F_CRITBURN, Mods.F_CRITOIL, Mods.F_CRITTOX, Mods.F_CRITICE][k] and st & [Mods.WET, Mods.FIRE, Mods.OIL, Mods.TOX, Mods.ICE][k]).size() if fl & SURE else 0      # criticals that are certain on a target in that state

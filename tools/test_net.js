@@ -44,6 +44,7 @@ const scenes = {
     check('N3 the same hour and the same weather', Math.abs(s.a.tod - s.b.tod) < 0.02 && s.b.rain === 'storm', [s.a.tod, s.b.tod, s.b.rain]);
     check('someone who comes late has the HP for the boss that is down already', s.b.gifts === 1 && s.b.hp === 125, [s.b.gifts, s.b.hp]);
     check('N7 the newcomer is told whose world this is', B.said.some(t => t.includes('Hosty hosts this world')), B.said);
+    check('and gets what the boss they never saw would have brought: modules, a potential, coins and its perk', same(s.b.made, ['hermit']) && s.b.owed === 1 && s.b.pots >= 1 && s.b.bag >= 10 && B.said.some(t => t.includes('perks to choose ×1')), [s.b.made, s.b.owed, s.b.pots, s.b.bag]);
   },
   async losses() {
     const gone = await B.do('forget_one'); await agree('N2 a monster whose arrival was lost shows up again', (a, b) => ids(a, b) && b.ids.includes(gone), 9000);
@@ -74,10 +75,11 @@ const scenes = {
     check('the helper sees it: dancing, progress, back up with a hop', a[0] > 0.9 && a[1] > 0.8 && a[2], a); check('one bar is enough, however long the key is held', a[3] === 1, a[3]); check('and so does the one who is down', b[0] > 0.9 && b[1] > 0.8 && b[2] && b[3], b); check('who holds still for it', b[4] < 0.5, b[4]); console.log('  helper', a, 'helped', b);
   },
   async cut_guest() {
-    const n = (await A.do('see')).ids.length; cut(B);
+    const n = (await A.do('see')).ids.length, kit = await B.do('see'); cut(B);
     const g = await until(async () => { const b = await B.do('see'); return !b.online && b; }, 6000);
     check('N1 a cut line leaves the guest playing on alone', g && g.host && g.pid === 1 && g.me === 1 && g.retry, g);
-    await agree('N1 and it finds its own way back', (a, b) => b.online && b.room === code && !b.host && a.pups === 1 && b.pups === 1 && ids(a, b) && b.pid === b.me && a.ids.length >= n, 15000);
+    const s = await agree('N1 and it finds its own way back', (a, b) => b.online && b.room === code && !b.host && a.pups === 1 && b.pups === 1 && ids(a, b) && b.pid === b.me && a.ids.length >= n, 15000);
+    check('without being paid for the missed boss again', s.b.owed === kit.owed && same(s.b.made, kit.made) && s.b.bag === kit.bag && s.b.gold === kit.gold, [kit.owed, s.b.owed, kit.bag, s.b.bag, kit.gold, s.b.gold]);
     B.port = [...socks].map(s => s.remotePort).find(p => p !== A.port && p);
   },
   async sleeper() {
@@ -173,6 +175,14 @@ const scenes = {
     await A.do('toy', 'sit', 0); await both('B sees A sit', (a, b) => same(b.sit, [a0]) && b.pose[0] === 1, 4000); await B.do('toy', 'sit', 0); await both('nobody sits on a lap', (a, b) => a.sit.length === 1 && same(a.sit, b.sit), 4000);
     await A.do('toy', 'sit', 0); await B.do('toy', 'sit', 1); await both('there is room for two', (a, b) => a.sit.length === 2 && same(a.sit, b.sit) && same(a.side, b.side) && a.pose[0] === 1 && b.pose[0] === 1, 4000);
     await A.do('toy', 'up'); await B.do('toy', 'up'); await both('and both get up', (a, b) => !a.sit.length && !b.sit.length && a.pose[0] === 0, 4000);
+  },
+  async late() {
+    // Still in that room. A beats a boss B never saw, and B comes in again from the title: next to A, with what it missed, and only once.
+    const room = (await A.do('see')).room; await A.do('down', 'hermit'); const at = await A.do('stand'); await B.do('quit'); await B.do('join_map', room);
+    const s = await agree('who comes in from the title gets what the missed boss would have brought', (a, b) => same(b.made, ['hermit']) && b.owed === 1 && b.pots >= 1, 10000);
+    check('and begins next to the host', Math.hypot(s.b.at[0] - at[0], s.b.at[1] - at[1]) < 4 && Math.hypot(at[2] - at[0], at[3] - at[1]) < 1, [at, s.b.at]);
+    await B.do('quit'); await B.do('join_map', room); const t = await agree('coming back in does not pay again', (a, b) => b.online && same(b.made, s.b.made), 10000);
+    check('not a module, a coin or a perk more', t.b.owed === s.b.owed && t.b.bag === s.b.bag && t.b.gold === s.b.gold, [s.b.owed, t.b.owed, s.b.bag, t.b.bag, s.b.gold, t.b.gold]);
   },
   async cut_between() {
     // Comes last. B loses the line while the map of the next run is being built: back to the title for good, and A plays on in the room.

@@ -486,6 +486,14 @@ func _words() -> void:
 	p.set_slots(["spark", "spark", "fire"]); Game.touch(); await wait(0.1); p.set_slots(["spark", "spark", "fire", "fire"]); Game.touch(); await wait(0.1); var c: Array = b.change[0]
 	check("E2 the last edit is taken apart: %s" % [c[0]], c.size() == 3 and c[0].filter(func(q): return absf(q[2] - q[1]) > 0.004).size() == 3 and absf(c[0].reduce(func(a, q): return a + q[3], 0.0) - c[1]) < 0.01)
 	b.swap(); check("E2 and moves along when the powers trade places", b.change[1] == c); b.swap()
+	var vs := func(pot: Dictionary, a: Array, z: Array) -> Dictionary: p.set_pot(pot); p.set_slots(a); Game.touch(); await wait(0.1); p.set_slots(z); Game.touch(); await wait(0.1); return b.versus[0]
+	var v1: Dictionary = await vs.call(Mods.starter_potential(false), ["spark"], ["chain", "spark"])
+	check("E8 a Chain Letter costs one target and pays off on a group: both numbers, and why %s" % [v1], not v1.is_empty() and v1.one[1] < v1.one[0] - 1.0 and v1.five[1] > v1.five[0] * 1.5 and v1.why.begins_with("Group multiplier ×1.0 → ×2.2"))
+	var v2: Dictionary = await vs.call(Mods.pot_base(6, 2), ["spark_t", "hop", "boom"], ["hop", "spark_t", "boom"])
+	check("E8 Word of Mouth moved in front of the trigger: one target the same, the group four times, the payload says why %s" % [v2], not v2.is_empty() and absf(v2.one[1] - v2.one[0]) < 0.5 and v2.five[1] > v2.five[0] * 3.0 and v2.why == "Payload 1 → up to 4 times")
+	var v3: Dictionary = await vs.call(Mods.starter_potential(false), ["spark"], ["dmg", "spark"]); check("E8 what helps both alike keeps one number and its arrow", v3.is_empty() and b.delta_t[0] < 2.2 and b.delta[0] > 0.0)
+	p.set_pot(Mods.pot_base(6, 2)); p.set_slots(["if_mob", "spark", "boom"]); var mob: float = Why.crowd(p).pack; var sure: float = Power.new(p.pot, ["spark", "boom"]).sustained().pack
+	check("E8 a packed group counts as surrounded for If: Surrounded (%.0f, as if it were not there %.0f, plain play %.0f)" % [mob, sure, p.sustained().pack], absf(mob - sure) < 0.5 and absf(p.sustained().pack - sure) > 10.0); p.set_pot(pot0); p.set_slots(["spark", "spark", "fire", "fire"]); Game.touch(); await wait(0.1)
 	var key := func(k: Key) -> void: var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = true; Input.parse_input_event(e); await wait(0.08)
 	Game.settings.explain = true; var w0 := b.why_w(); await key.call(KEY_H); if Game.settings.explain: await key.call(KEY_H)
 	check("E5 H puts the explanation away and brings it back", w0 > 200.0 and b.why_w() == 0.0); await key.call(KEY_H); check("E5 and it is remembered", Game.settings.explain and JSON.parse_string(Game._pack()).settings.explain)

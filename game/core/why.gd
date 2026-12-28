@@ -316,6 +316,17 @@ static func _credit(sim: Power, shot: Array, all: float, rows: Dictionary) -> vo
 		if q[0][3] != null: _credit(sim, q[0][3], (q[2] - q[1]) * k, rows)
 
 # ------------------------------------------------------------------ what changed
+static var _crowds := {}
+static func crowd(pw: Power) -> Dictionary:
+	## What holding the trigger does to a packed group of five. Being surrounded is what such a group means, so If: Surrounded holds
+	## here, while plain play (sustained) leaves it false.
+	var ss := pw.sustained()
+	if pw.live.get("mob", false) or not pw.slots.any(func(s): return s != "" and pw.word_of(s).get("cond", "") == "mob"): return ss
+	var k := pw._key(); if _crowds.has(k): return _crowds[k]
+	var p := Power.new(pw.pot, pw.slots); p.other = pw.other; p.other_pot = pw.other_pot; p.grow = pw.grow; p.regen_mult = pw.regen_mult; p.tidy = pw.tidy; p.boost = pw.boost; p.live = pw.live.merged({"mob": true}, true)
+	if _crowds.size() > 20: _crowds.clear()
+	_crowds[k] = p.sustained(); return _crowds[k]
+
 static func split(a: Dictionary, b: Dictionary) -> Array:
 	## Damage per second is  round / time * keep.  [[factor, before, after, its share of the change], ...]; the shares add up exactly.
 	var f := [["round", a.round, b.round, 1.0], ["time", a.time, b.time, -1.0], ["keep", a.keep, b.keep, 1.0]]; var d: float = b.dmg - a.dmg

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.14.0
+
+**Straight into the waves**
+- Quick run is on the title, right after Continue. One press and you are in the endless waves, with no page in between. A run takes about fifteen minutes, and you put together a new build every time.
+- New game is called Adventure now: the open world and its eleven bosses, at the difficulty you choose.
+- Ascension 10 is called Endless mode, in a colour of its own. Runs reach the Pawaboard as before.
+- When a run ends, Play again is chosen already. Under the wave you fell at is your record on this computer and how many more waves would have beaten it.
+
+**One target and five**
+- Some changes to a power cost damage on a single target and pay off on a group, or the other way round. Then the editor shows both numbers under the modules, such as "One target 30→26 | Five in all 30→57", and what made the difference. It stays until you change that power again.
+- Point at it to see how five are counted: packed together 13 m away, with every hit landing. Fists are counted from up close.
+
+**Friends who come late**
+- Join friends on the map after some bosses are down, and you get about what those bosses would have brought you by now: modules, potentials, coins and a perk to choose for each of them. You get it once for each boss, however often you leave and come back.
+- With it you do at most four fifths of the host's damage.
+- You begin next to the host when it is calm around them, and otherwise at the nearest station.
+
+**What PAWA is, at first sight**
+- The page, the picture you see when somebody shares the link, and the title screen now start with what you do here: program your own superpowers and take down eleven bosses with up to five friends, free in your browser.
+
 ## 0.13.2
 
 **The map has its colours back**

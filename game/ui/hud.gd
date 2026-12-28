@@ -320,7 +320,7 @@ func _corner(S: Vector2) -> void:
 		Kit.text(self, Vector2(cx, y), Loc.f("Wave {0}", [Floors.wave]) + "   " + Loc.f("Level {0}", [int(Floors.level()) + 1]), 17, Kit.SUN, "head", 1, 220, 5); var l := Floors.rules.map(func(k): return Floors.RULES[k][2]) + ([Floors.GIFTS[Floors.gift][2]] if Floors.gift != "" else []); var rn := l.size()
 		for i in rn: var rc := Vector2(cx + (i - (rn - 1) * 0.5) * 30.0, y + 21); draw_circle(rc, 13, Color(Kit.INK, 0.85) if i < Floors.rules.size() else Color(Color("6a5200"), 0.9), true, -1, true); draw_texture_rect(Icons.tex(l[i]), Rect2(rc - Vector2(9, 9), Vector2(18, 18)), false)
 		y += 54.0 if rn > 0 else 22.0
-	if Game.asc > 0: Kit.text(self, Vector2(cx, y), Loc.f("Ascension {0}", [Game.asc]), 15, Asc.color(Game.asc), "bold", 1, 220, 5)
+	if Game.asc > 0: Kit.text(self, Vector2(cx, y), Asc.title(Game.asc), 15, Asc.color(Game.asc), "bold", 1, 220, 5)
 
 func _weather(S: Vector2) -> void:
 	## What it is doing now. The words are there while it is news, then the picture and the ring that runs down stay.

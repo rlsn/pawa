@@ -49,7 +49,8 @@ func do_see() -> Dictionary:
 	return {"me": Net.my_id, "pid": P.pid, "host": Net.is_host, "online": Net.online, "room": Net.room, "retry": Net.retrying(), "peers": Net.peers.size(), "pups": Game.puppets.size(), "ids": ids, "tod": World.I.tod, "rain": Weather.I.kind[0], "dry": Enemies.I.dry,
 		"boss": {} if b == null else {"id": b.eid, "phase": b.phase, "arena": [snappedf(b.arena.x, 0.1), snappedf(b.arena.z, 0.1)], "hp": snappedf(b.hpf, 0.001), "party": b.party, "credit": b.credit.keys(), "saved": b.saved.get("credit", {}).keys()},
 		"arcs": Game.poi.arcs.keys().map(func(k): return [k, Game.poi.arcs[k].left, Game.poi.arcs[k].ids.size()]), "open": left, "camps": Enemies.I.camps.filter(func(c): return c.live).map(func(c): return [c.id, c.left]),
-		"gold": Game.gold, "owing": Game.poi.pend.size(), "ground": Game.drops.shared.keys(), "inv": Game.inv.get("spark", 0), "said": said, "bosses": Game.bosses_down.keys(), "hp": Game.player.max_hp, "gifts": Game.gifts}
+		"gold": Game.gold, "owing": Game.poi.pend.size(), "ground": Game.drops.shared.keys(), "inv": Game.inv.get("spark", 0), "said": said, "bosses": Game.bosses_down.keys(), "hp": Game.player.max_hp, "gifts": Game.gifts,
+		"owed": Game.owed, "made": Game.made_up.keys(), "pots": Game.pots.size(), "bag": Game.bag_used(), "at": [snappedf(P.global_position.x, 0.1), snappedf(P.global_position.z, 0.1)]}
 
 func do_boss(t: String) -> bool:
 	for a in Geo.ARENAS: if a.boss == t: go(a.p.x, a.p.y + 14)
@@ -115,6 +116,10 @@ func do_town(l: int) -> Array:
 	var t: Dictionary = Geo.TOWNS[l]; go(t.p.x, t.p.y); Enemies.I.paused = false; await wait(4.0); Enemies.I.paused = true
 	var d := Enemies.I.units.filter(func(e): return e.is_dummy()); return [d.filter(func(e): return Vector2(e.position.x, e.position.z).distance_to(t.p) < t.r).size(), d.filter(func(e): return e.camp <= Enemies.STAND).size()]
 func do_down(id: String) -> bool: Game.bosses_down[id] = true; return true
+func do_stand() -> Array:
+	## Out on open ground with nothing around: where you are, and where somebody who comes in now begins.
+	var o := open_ground(); go(o.x, o.z); for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I.despawn(e)
+	await wait(1.0); var m := Game.meet(); return [P.global_position.x, P.global_position.z, m.x, m.z]
 func do_offered() -> Array:
 	## The tickets after a boss, opened as soon as there is a choice: [what is to choose from, how many choices are waiting, own perks, all that decides what is offered besides yourself].
 	var o: OverUi = Game.ui.over; await _until(func(): return Game.owed > 0, 12.0); Game.ui.unfold()

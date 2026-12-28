@@ -1191,7 +1191,7 @@ func _step_teles(dt: float) -> void:
 				else: burst(t.p, t.pos, t.r, t.dmg, 14.0, Color("5cf2ff")); if t.p.fl & Mods.F_REACT: _echoes(t.p, t.pos)
 				if t.p != null: _trigger(t.p, t.pos + Vector3.UP * 0.5, Vector3.UP)
 			"line":
-				var hers: bool = t.free and t.c.get("src") is Lady; if hers: Fx.beam(t.pos, t.pos + t.dir * t.len, Color("ffb860"), t.w * 2.2, 0.32); Fx.beam(t.pos, t.pos + t.dir * t.len, Color("fff4dc"), t.w * 1.0, 0.24)      # she draws so many that each is one stroke
+				var hers: bool = t.free and is_instance_valid(t.c.get("src")) and t.c.src is Lady; if hers: Fx.beam(t.pos, t.pos + t.dir * t.len, Color("ffb860"), t.w * 2.2, 0.32); Fx.beam(t.pos, t.pos + t.dir * t.len, Color("fff4dc"), t.w * 1.0, 0.24)      # she draws so many that each is one stroke
 				var steps := 0 if hers else int(t.len / 4.0)
 				for k in steps:
 					var q: Vector3 = t.pos + t.dir * (k + 0.5) * 4.0

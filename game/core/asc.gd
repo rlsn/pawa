@@ -29,4 +29,6 @@ static func cost(n: int) -> int: return int(n * 1.5) if on(6) else n
 static func body() -> float: return 0.7 if on(8) else 1.0
 static func weather() -> float: return 2.0 if on(9) else 1.0
 
-static func color(n: int) -> Color: return Color("8dffb0").lerp(Color("ffd23f"), clampf(n / 4.0, 0.0, 1.0)).lerp(Color("ff3b4e"), clampf((n - 4) / 5.0, 0.0, 1.0))
+static func color(n: int) -> Color: return Color("b98cff") if n == TOP else Color("8dffb0").lerp(Color("ffd23f"), clampf(n / 4.0, 0.0, 1.0)).lerp(Color("ff3b4e"), clampf((n - 4) / 5.0, 0.0, 1.0))      # the tenth is another game, and looks it
+static func label(n: int) -> String: return Loc.t("Endless mode") if n == TOP else str(n)
+static func title(n: int) -> String: return Loc.t("Endless mode") if n == TOP else Loc.f("Ascension {0}", [n])

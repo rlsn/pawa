@@ -101,8 +101,10 @@ func _levels(r: Rect2, k: float) -> void:
 	## Eleven stops, and what each one adds.
 	if from != "": level = int(Game.worlds.all[from].asc)
 	Kit.text(m, r.position + Vector2(0, 16), Loc.t("Ascension"), 20, Color(1, 1, 1, k), "head"); Kit.text(m, Vector2(r.end.x, r.position.y + 16), Loc.t("One life, and the same level for the whole run") if level < Asc.TOP else Loc.t("One life, and the monsters grow with every wave"), 14, Color(Kit.DIM, k), "body", 2)
-	var g := 6.0; var w := (r.size.x - g * (LEVELS - 1)) / LEVELS
-	for i in LEVELS: m.pill("asc%d" % i, Rect2(r.position.x + i * (w + g), r.position.y + 28, w, 38), str(i), i == level, func(): if from == "": level = i, Asc.color(i))
+	var g := 6.0; var wide := 2.6; var w := (r.size.x - g * (LEVELS - 1)) / (LEVELS - 1 + wide)      # the endless waves are no number on a scale
+	for i in LEVELS:
+		var q := Rect2(r.position.x + i * (w + g), r.position.y + 28, w * (wide if i == Asc.TOP else 1.0), 38); m.pill("asc%d" % i, q, Asc.label(i), i == level, func(): if from == "": level = i, Asc.color(i))
+		if i == Asc.TOP and level != i: Kit.box(m, q, Color(0, 0, 0, 0), Color(Asc.color(i), 0.75 * k), 2, 12)
 	var y := r.position.y + 80.0; var rh := minf((r.end.y - y) / Asc.TOP, 38.0)
 	if level == 0: Kit.text(m, Vector2(r.position.x, y + 14), Loc.t("The world as it comes. Each level adds a rule and keeps those before it."), 14, Color(Kit.DIM, k), "body", 0, r.size.x)
 	if level == 0: y += 24.0; rh = minf((r.end.y - y) / Asc.TOP, 38.0)
@@ -166,7 +168,7 @@ func _saves(S: Vector2, k: float) -> void:
 		var q := Rect2(x, r.position.y + 92 + i * (h + g), w, h)
 		if i >= l.size(): Kit.box(m, q, Color(1, 1, 1, 0.03 * k), Color(1, 1, 1, 0.12 * k), 2, 12); Kit.text(m, q.get_center() + Vector2(0, 6), Loc.t("Empty"), 17, Color(Kit.DIM, 0.7 * k), "bold", 1); continue
 		var d: Dictionary = l[i]; var c := Asc.color(int(d.asc)); Kit.box(m, q, Color(Color("241a52"), k), Color(c, 0.45 * k), 2, 12)
-		Kit.box(m, Rect2(q.position + Vector2(18, 16), Vector2(46, 34)), Color(c, k), Color(0, 0, 0, 0), 0, 9); Kit.text(m, q.position + Vector2(41, 41), str(int(d.asc)), 21, Color(Kit.INK, k), "num", 1); Kit.text(m, q.position + Vector2(41, 66), Loc.t("Ascension"), 11, Color(Kit.DIM, k), "bold", 1, 76)
+		Kit.box(m, Rect2(q.position + Vector2(18, 16), Vector2(46, 34)), Color(c, k), Color(0, 0, 0, 0), 0, 9); Kit.text(m, q.position + Vector2(41, 41), str(int(d.asc)), 21, Color(Kit.INK, k), "num", 1); Kit.text(m, q.position + Vector2(41, 66), Loc.t("Endless mode") if int(d.asc) == Asc.TOP else Loc.t("Ascension"), 11, Color(Kit.DIM, k), "bold", 1, 76)
 		var nb := Geo.ARENAS.size(); var bw := 16.0; var bx := q.end.x - 22 - nb * bw
 		if int(d.asc) == Asc.TOP: Kit.text(m, Vector2(q.end.x - 22, q.position.y + 40), Loc.f("Wave {0}", [maxi(wave_of(d), 1)]), 26, Color(Kit.SUN, k), "head", 2, 200)
 		else: for b in nb: var dn: bool = Geo.ARENAS[b].boss in d.bosses if Worlds.map_of(d.id) == Geo.map else b < _down(d); Kit.stop(m, Vector2(bx + b * bw + 8, q.position.y + 27), 6.0, Color(Kit.SUN if dn else Color("6b6780"), k), 1.0 if dn else 0.0)
@@ -197,8 +199,8 @@ func _rooms(S: Vector2, k: float) -> void:
 	var r := panel(S, 900.0, 720.0, k); Kit.plate(m, r, Kit.ICE, Color(Kit.PANEL, k)); var x := r.position.x + 32; var w := r.size.x - 60; Kit.text(m, r.position + Vector2(32, 46), Loc.t("Find a room"), 30, Color(1, 1, 1, k), "head"); var nt := Loc.t("Open a room"); var nw := Kit.width(nt, 22, "head") + 44; m.big("newroom", Rect2(r.end.x - 28 - nw, r.position.y + 14, nw, 40), nt, func(): m._side("host"), Kit.SUN)
 	var l := shown(); if state == "ok": Kit.text(m, Vector2(r.end.x - 48 - nw, r.position.y + 42), Loc.f("Rooms: {0}   Players: {1}", [list.size(), int(list.reduce(func(a, q): return a + q.players, 0))]), 15, Color(Kit.DIM, k), "bold", 2)
 	var y := r.position.y + 64; find_in.position = Vector2(x, y); find_in.size = Vector2(w - 190, 40); find_in.placeholder_text = Loc.t("Search by room or host"); m.pill("fopen", Rect2(x + w - 180, y, 180, 40), Loc.t("Hide locked rooms"), open_only, func(): open_only = not open_only; scroll = 0.0, Kit.MINT)
-	y += 50; var lw := Kit.text(m, Vector2(x, y + 21), Loc.t("Ascension"), 15, Color(1, 1, 1, k), "bold") + 12; var aw := Kit.width(Loc.t("Any"), 14, "bold") + 26; m.pill("fany", Rect2(x + lw, y, aw, 30), Loc.t("Any"), want < 0, func(): want = -1; scroll = 0.0, Color.WHITE); var pw := minf((w - lw - aw) / LEVELS - 5.0, 48.0)
-	for i in LEVELS: m.pill("fa%d" % i, Rect2(x + lw + aw + 5 + i * (pw + 5), y, pw, 30), str(i), want == i, func(): want = i; scroll = 0.0, Asc.color(i))
+	y += 50; var lw := Kit.text(m, Vector2(x, y + 21), Loc.t("Ascension"), 15, Color(1, 1, 1, k), "bold") + 12; var aw := Kit.width(Loc.t("Any"), 14, "bold") + 26; m.pill("fany", Rect2(x + lw, y, aw, 30), Loc.t("Any"), want < 0, func(): want = -1; scroll = 0.0, Color.WHITE); var pw := minf((w - lw - aw) / (LEVELS + 1.6) - 5.0, 48.0)
+	for i in LEVELS: m.pill("fa%d" % i, Rect2(x + lw + aw + 5 + i * (pw + 5), y, pw * (2.6 if i == Asc.TOP else 1.0), 30), Asc.label(i), want == i, func(): want = i; scroll = 0.0, Asc.color(i))
 	var foot := r.end.y - 70.0; var box := Rect2(x, y + 42, w, foot - y - 56); var rh := 66.0; smax = maxf(l.size() * (rh + 6) - 6 - box.size.y, 0.0); scroll = clampf(scroll, 0.0, smax)
 	if l.is_empty():
 		var t := Loc.t("Looking for rooms...") if state == "wait" else (Loc.t("The room list is not available right now. Codes still work.") if state == "none" else (Loc.t("Nobody has a room open right now. Open one, and others will find you here.") if list.is_empty() else Loc.t("No room fits that search.")))
@@ -224,7 +226,7 @@ func _row(q: Rect2, r: Dictionary, a: float, i: int) -> void:
 	if int(r.asc) == Asc.TOP: Kit.text(m, Vector2(bx, q.position.y + 33), Loc.f("Wave {0}", [maxi(int(r.get("wave", 1)), 1)]), 25, Color(Kit.SUN, al), "head", 0, nb * bw); Kit.text(m, Vector2(bx, q.position.y + 51), Loc.t("Join any time, you get what it takes"), 13, Color(Kit.DIM, al), "bold", 0, nb * bw + 40.0)
 	else: for b in nb: var dn: bool = Geo.ARENAS[b].boss in r.bosses if Geo.map == 0 and not r.get("rnd", false) else b < n; Kit.stop(m, Vector2(bx + b * bw + 8, q.position.y + 23), 6.0, Color(Kit.SUN if dn else Color("6b6780"), al), 1.0 if dn else 0.0)
 	if int(r.asc) < Asc.TOP: Kit.text(m, Vector2(bx, q.position.y + 50), Loc.f("Bosses {0} / {1}", [n, nb]), 13, Color(Kit.DIM, al), "bold")
-	var lv := int(r.asc); var ac := Asc.color(lv); var ax := bx - 62; Kit.box(m, Rect2(ax, q.position.y + 10, 42, 26), Kit.q(Color(ac, al)), Color(0, 0, 0, 0), 0, 8); Kit.text(m, Vector2(ax + 21, q.position.y + 30), str(lv), 18, Color(Kit.INK, al), "num", 1); Kit.text(m, Vector2(ax + 21, q.position.y + 50), Loc.t("Ascension"), 13, Color(Kit.DIM, al), "bold", 1, 70)
+	var lv := int(r.asc); var ac := Asc.color(lv); var ax := bx - 62; Kit.box(m, Rect2(ax, q.position.y + 10, 42, 26), Kit.q(Color(ac, al)), Color(0, 0, 0, 0), 0, 8); Kit.text(m, Vector2(ax + 21, q.position.y + 30), str(lv), 18, Color(Kit.INK, al), "num", 1); Kit.text(m, Vector2(ax + 21, q.position.y + 50), Loc.t("Endless mode") if lv == Asc.TOP else Loc.t("Ascension"), 13, Color(Kit.DIM, al), "bold", 1, 70)
 	Kit.text(m, q.position + Vector2(60, 29), str(r.name), 19, Color(1, 1, 1, al), "bold", 0, ax - q.position.x - 84); Kit.text(m, q.position + Vector2(60, 51), Loc.f("Host: {0}", [r.host]) + ("   " + Loc.t("Random map") if r.get("rnd", false) else ""), 14, Color(Kit.DIM, al), "body", 0, ax - q.position.x - 84)
 
 func _wave(S: Vector2, k: float) -> void:
@@ -240,5 +242,5 @@ func rules(S: Vector2, k: float) -> void:
 	## In the pause menu: what this world is like.
 	if Floors.endless(): _wave(S, k)
 	if Game.asc == 0: return
-	var l := range(Asc.now()) + ([Asc.TOP - 1] if Floors.endless() else []); var h := 74.0 + l.size() * 48.0; var r := Rect2(S.x - 460, maxf((S.y - h) * 0.5, 30.0), 420, h); Kit.plate(m, r, Asc.color(Game.asc), Color(Kit.PANEL, 0.94 * k)); Kit.text(m, r.position + Vector2(30, 42), Loc.f("Ascension {0}", [Game.asc]), 26, Color(1, 1, 1, k), "head")
+	var l := range(Asc.now()) + ([Asc.TOP - 1] if Floors.endless() else []); var h := 74.0 + l.size() * 48.0; var r := Rect2(S.x - 460, maxf((S.y - h) * 0.5, 30.0), 420, h); Kit.plate(m, r, Asc.color(Game.asc), Color(Kit.PANEL, 0.94 * k)); Kit.text(m, r.position + Vector2(30, 42), Asc.title(Game.asc), 26, Color(1, 1, 1, k), "head")
 	for j in l.size(): var i: int = l[j]; var y := r.position.y + 66 + j * 48.0; Kit.text(m, Vector2(r.position.x + 30, y + 16), Loc.t(Asc.RULES[i][0]), 16, Color(Asc.color(i + 1), k), "bold"); Kit.text(m, Vector2(r.position.x + 30, y + 35), Loc.t(Asc.RULES[i][1]), 13, Color(1, 1, 1, 0.8 * k), "body", 0, 366)

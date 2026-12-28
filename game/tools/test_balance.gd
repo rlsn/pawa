@@ -81,7 +81,53 @@ func _init() -> void:
 		var many: float = [2.0, 4.0, 6.0][["early", "mid", "late"].find(q[0])]; var ts := []
 		for k in held: if k.ends_with(q[0]): ts.append(B.health(Geo.ARENAS[q[1]].boss) / (held[k].held * many))
 		ts.sort(); print("  %s, seconds to beat the boss: %s" % [q[0], ts.map(func(x): return int(x))]); check("%s: the usual build takes a while, but not for ever (%d s)" % [q[0], ts[5]], ts[5] > q[2] and ts[5] < q[3])
+
+	print("joining late")      # who comes to friends on the map when five bosses are down gets what it takes to be of use there, see core/loot.gd catch_up
+	var late := _late(5, 5, 250); check("a friend who joins at the sixth boss does a quarter of the damage or more (%d%%, %d%% with the starters alone)" % [roundi(late[0] * 100), roundi(late[1] * 100)], late[0] >= 0.25 and late[1] < 0.2)
+	check("but less than the friend who was there (%d%% of theirs, at the median)" % [roundi(late[2] * 100)], late[2] < 0.8)
+	check("and never more than four fifths of theirs (at most %d%%)" % [roundi(late[3] * 100)], late[3] <= root.get_node("Game").LATE_CAP + 0.001)
 	print("failures: %d" % fails); quit(1 if fails else 0)
+
+func _late(runs: int, lv: int, evals: int) -> Array:
+	## The median share of all the damage of someone who joins a friend with lv bosses down, with the kit and without, how much of the friend's their build would do, and the most of it the game lets them do: [kit, starters, of the friend's, most].
+	## The friend plays as tools/balance.gd does, and both put together their powers as well as a good player, in so many tries.
+	var Bal = load("res://tools/balance.gd"); var L = load("res://core/loot.gd"); var T = load("res://tools/tuner.gd").new(); T.rng.seed = 5; var rng: RandomNumberGenerator = T.rng; var kit := []; var bare := []; var vs := []; var most := 0.0
+	for run in runs:
+		var inv := {}; var pots := []; var gold := 0; var dry := 0.0; var mult := [1.0, 0.0]; var perks := [2.0, 1.33, 1.5, 1.0, 1.2]; var ps: Array = Power.starters(rng); var st := ps.map(func(p): return p.pot)
+		for p in ps: for s in p.slots: if s != "": inv[s] = inv.get(s, 0) + 1
+		for l in lv:
+			var b: int = Geo.LEVEL.find(l); var el := l * 0.97 + 0.3
+			for k in Bal.KILLS:
+				var ty := EnemyDB.pick(rng, b); var e := rng.randi() % 4 if rng.randf() < (0.25 if k % 6 == 0 else 0.05 + 0.018 * el) else -1; var d: Dictionary = L.enemy(rng, EnemyDB.E[ty], el, e, EnemyDB.build_deck(rng, ty, el, e), dry)
+				dry = 0.0 if d.module else dry + L.worth(EnemyDB.E[ty]); gold += L.whole(rng, d.gold); for it in d.items: _give(it, inv, pots)
+			for kind in [2, 1, 0]: for i in Bal.CHESTS[l][kind]:
+				var cost := int([25, 70, 160][kind] * (1.0 + 0.22 * l)); if gold < cost or rng.randf() < 0.35: continue
+				gold -= cost; for it in L.chest(rng, kind, el, 0.0): _give(it, inv, pots)
+			var shelf: Array = L.shelf(rng, l, 0.0); shelf.reverse()
+			for it in shelf:
+				var cost: int = [40, 80, 160, 300, 550][it.pot.rar] if it is Dictionary else (Mods.RARITY_PRICE[Mods.get_mod(it.substr(2)).rar] if it.begins_with("m:") else 99999)
+				if gold >= cost: gold -= cost; _give(it, inv, pots)
+			pots.sort_custom(func(x, y): return x.rar * 10 + x.cap > y.rar * 10 + y.cap); if pots.size() > 14: pots.resize(14)
+			if l == lv / 2: T.mult = mult[0]; T.purse = gold; ps = T.build(ps, inv, pots + st, evals, mult[1])[1]
+			var types: Array = Geo.ARENAS.filter(func(a): return a.b == b); for it in L.boss(rng, types[0].boss, l, true).items: _give(it, inv, pots)
+			gold += L.bounty(l); _perk(rng, perks, mult)
+		T.mult = mult[0]; T.purse = gold; var host: float = T.build(ps, inv, pots + st, evals, mult[1])[0]
+		var js: Array = Power.starters(rng); var mine := js.map(func(p): return p.pot); var jinv := {}; for p in js: for s in p.slots: if s != "": jinv[s] = jinv.get(s, 0) + 1
+		T.mult = 1.0; T.purse = 0; var was: float = T.build(js, jinv, mine, evals, 0.0)[0]
+		var got: Dictionary = L.catch_up(rng, lv, lv, root.get_node("Game").BAG); for it in got.items: _give(it, jinv, mine)
+		var jm := [1.0, 0.0]; var jp := [2.0, 1.33, 1.5, 1.0, 1.2]; for i in got.perks: _perk(rng, jp, jm)
+		T.mult = jm[0]; T.purse = got.gold; var now: float = T.build(js, jinv, mine, evals, jm[1])[0]
+		var held := minf(now, root.get_node("Game").LATE_CAP * host); most = maxf(most, held / host)      # what the game lets them do with it, see Game._late_cap
+		vs.append(now / host); kit.append(held / (held + host)); bare.append(was / (was + host)); print("  run %d: the friend %.0f, who joins %.0f with the kit (%.0f as built) and %.0f without" % [run, host, held, now, was])
+	kit.sort(); bare.sort(); vs.sort(); return [kit[runs / 2], bare[runs / 2], vs[runs / 2], most]
+
+func _give(it, inv: Dictionary, pots: Array) -> void:
+	if it is Dictionary: pots.append(it.pot)
+	elif it.begins_with("m:"): inv[it.substr(2)] = inv.get(it.substr(2), 0) + 1
+
+func _perk(rng: RandomNumberGenerator, left: Array, m: Array) -> void:
+	## One of three perks after every boss; five of them make you hit harder, as in tools/balance.gd. m: [damage, crit chance]
+	if not left.is_empty() and rng.randf() < 1.0 - pow(1.0 - left.size() / 47.0, 3.0): var pk: float = left.pop_at(rng.randi() % left.size()); m[0] *= pk; m[1] += 0.15 if pk == 1.0 else 0.0
 
 func _rich(kit: Array, id: String, coins: int) -> float:
 	## How many times as strong the late builds get with this module in front, on average, for somebody with that many coins.
