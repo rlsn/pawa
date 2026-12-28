@@ -196,15 +196,19 @@ func _textures() -> void:
 
 static func pit_at() -> Vector3: var g: Vector3 = Geo.REALMS[2].gate; return Vector3(g.x, g.z, Geo.PIT + 1.0)
 var high: ImageTexture; var paint: ImageTexture
+const MAP_LAYERS := ["mapview", "mapview_regions", "mapview_trails", "mapview_sector"]      # one on top of the other: together they need more textures than a browser has room for
 func _draw_picture(classic: bool) -> void:
 	## The graphics card is far quicker at this, and nothing in the game depends on what it says.
 	var v := SubViewport.new(); v.size = Vector2i(BLK, BLK); v.render_target_update_mode = SubViewport.UPDATE_ONCE; v.disable_3d = true; add_child(v)
-	var m := ShaderMaterial.new(); m.shader = load("res://shaders/mapview.gdshader"); m.set_shader_parameter("ground", paint); m.set_shader_parameter("high", high); m.set_shader_parameter("walls", ImageTexture.create_from_image(Image.create_from_data(BLK, BLK, false, Image.FORMAT_L8, blk)))
-	springs.bind(m)
-	sector.bind(m)
-	m.set_shader_parameter("classic", classic)
-	if classic: m.set_shader_parameter("baked", load("res://data/map_ui.webp"))
-	var r := ColorRect.new(); r.size = Vector2(BLK, BLK); r.material = m; v.add_child(r); picture = v.get_texture()
+	var houses := ImageTexture.create_from_image(Image.create_from_data(BLK, BLK, false, Image.FORMAT_L8, blk))
+	for layer in MAP_LAYERS:
+		var m := ShaderMaterial.new(); m.shader = load("res://shaders/%s.gdshader" % layer); m.set_shader_parameter("ground", paint); m.set_shader_parameter("high", high); m.set_shader_parameter("walls", houses)
+		springs.bind(m)
+		sector.bind(m)
+		m.set_shader_parameter("classic", classic)
+		if classic: m.set_shader_parameter("baked", load("res://data/map_ui.webp"))
+		var r := ColorRect.new(); r.size = Vector2(BLK, BLK); r.material = m; v.add_child(r)
+	picture = v.get_texture()
 
 # Both grids read the same height texture. Beyond TERRAIN_END the extra
 # midpoints lie on the coarse triangles before a batch releases them.
