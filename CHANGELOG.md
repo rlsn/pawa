@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.17.1
+
+**No more stutter in Firefox**
+- In a new world Firefox stood still for up to several seconds at your first steps, your first shot and your first fight. All of that is prepared before you start now, partly while you look at the title and the rest behind the loading screen, so starting can take a little longer there.
+- In every browser, the first swing of a melee weapon and the first loot on the ground no longer cause a hitch.
+
 ## 0.17.0
 
 **A hundred and twenty new modules**

@@ -10,17 +10,18 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
 /** The page runs this before anything else. */
 function listen() {
-  const P = WebGL2RenderingContext.prototype, C = HTMLCanvasElement.prototype, get = C.getContext, src = new WeakMap(), kind = new WeakMap(), parts = new WeakMap(), rec = window.pawaRec = { attrs: null, progs: [] }, nr = new WeakMap(); window.pawaStage = 2;      // a new visitor sees the title at High;
+  const P = WebGL2RenderingContext.prototype, C = HTMLCanvasElement.prototype, get = C.getContext, src = new WeakMap(), kind = new WeakMap(), parts = new WeakMap(), rec = window.pawaRec = { attrs: null, progs: [] }, nr = new WeakMap(); window.pawaStage = 2; window.pawaFirst = 0;      // a new visitor sees the title at High;
   for (const k of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements', 'blitFramebuffer']) P[k] = () => {};      // nobody looks at the pictures, and without a graphics card they are nearly all of the time
   const on = (k, f) => { const was = P[k]; P[k] = function (...a) { const r = was.apply(this, a); f(r, ...a); return r; }; };
   C.getContext = function (t, a) { if (this.id === 'canvas' && t === 'webgl2') rec.attrs ??= { ...a }; return get.call(this, t, a); };
   on('createShader', (r, t) => kind.set(r, t)); on('shaderSource', (_, s, t) => src.set(s, t));
   on('attachShader', (_, p, s) => parts.set(p, [...parts.get(p) || [], s]));
-  on('linkProgram', (_, p) => { const l = parts.get(p) || [], of = t => src.get(l.find(s => kind.get(s) === t)); nr.set(p, rec.progs.push([of(P.VERTEX_SHADER), of(P.FRAGMENT_SHADER), 1 << pawaStage]) - 1); });
-  on('useProgram', (_, p) => { if (nr.has(p)) rec.progs[nr.get(p)][2] |= 1 << pawaStage; });
+  on('linkProgram', (_, p) => { const l = parts.get(p) || [], of = t => src.get(l.find(s => kind.get(s) === t)); nr.set(p, rec.progs.push([of(P.VERTEX_SHADER), of(P.FRAGMENT_SHADER), 1 << pawaStage | pawaFirst]) - 1); });
+  on('useProgram', (_, p) => { if (nr.has(p)) rec.progs[nr.get(p)][2] |= 1 << pawaStage | pawaFirst; });
 }
 
 /** Each program also says when it was used, one bit for each: the title at Low, Medium and High, then a game at Low, Medium and High.
+ * 64 is for what a game may need right away: whatever turned up at the beginning of any of the three, or in more than one of them, for on a new map you may begin next to anything.
  * Nearly all shaders are the same text with a few other lines on top, so each is kept as stretches of one long list of lines: [from, how many, from, how many...]. */
 function pack({ attrs, progs }) {
   const lines = [], at = new Map(), texts = [], ids = new Map(), seen = new Map(), out = [];
@@ -78,10 +79,13 @@ async function record(exe, part) {
 async function main() {
   fs.rmSync(OUT, { force: true });      // an old list would be used while we listen
   const exe = browser(), t = Date.now(); if (!exe) { console.error('shaders: no Chrome or Edge found, set CHROME to one. The first visit to this build will be slow.'); return CI ? 1 : 0; }
-  const took = [], l = await Promise.all([0, 1, 2].map(n => record(exe, n).finally(() => took[n] = Math.round((Date.now() - t) / 1000)))), rec = { attrs: l[0].attrs, progs: l.flatMap(r => r.progs) }, d = pack(rec), same = unpack(d);
+  const took = [], l = await Promise.all([0, 1, 2].map(n => record(exe, n).finally(() => took[n] = Math.round((Date.now() - t) / 1000)))), rec = { attrs: l[0].attrs, progs: l.flatMap(r => r.progs) }, met = new Map(), key = p => p[0] + '\0' + p[1];
+  for (const r of l) for (const k of new Set(r.progs.filter(p => p[2] & 56).map(key))) met.set(k, (met.get(k) || 0) + 1);
+  for (const p of rec.progs) if (met.get(key(p)) > 1) p[2] |= 64;
+  const d = pack(rec), same = unpack(d);
   if (!d.attrs || d.progs.length < 50) throw new Error(`only ${d.progs.length} shaders heard, something is wrong`);
   const want = new Set(rec.progs.filter(p => p[0] && p[1]).map(p => p[0] + '\0' + p[1])); if (want.size !== d.progs.length || !d.progs.every(([v, f]) => want.has(same[v] + '\0' + same[f]))) throw new Error('the packed list is not what was heard');
-  fs.writeFileSync(OUT, JSON.stringify(d)); console.log(`shaders: ${d.progs.length} programs (${[0, 1, 2, 3, 4, 5].map(n => d.progs.filter(p => p[2] >> n & 1).length).join(' ')}) in ${Math.round(fs.statSync(OUT).size / 1024)} KB, ${took.join(' ')} s`); return 0;
+  fs.writeFileSync(OUT, JSON.stringify(d)); console.log(`shaders: ${d.progs.length} programs (${[0, 1, 2, 3, 4, 5].map(n => d.progs.filter(p => p[2] >> n & 1).length).join(' ')}, early at High ${d.progs.filter(p => p[2] & 64 && p[2] & 32).length}) in ${Math.round(fs.statSync(OUT).size / 1024)} KB, ${took.join(' ')} s`); return 0;
 }
 module.exports = { pack, unpack };
 if (require.main === module) main().then(c => process.exit(c), e => { console.error('shaders: ' + e.message); process.exit(1); });
