@@ -76,7 +76,7 @@ func _init() -> void:
 	const BAND := [[28.0, 105.0], [60.0, 180.0], [110.0, 260.0], [185.0, 420.0], [340.0, 700.0]]; var off := []; var mid := [[], [], [], [], []]
 	for id in Mods.order:
 		var m := Mods.get_mod(id); if m.get("hidden", false) or m.type != Mods.T.PROJ or m.get("sig", false) or m.tk != 0 or id in ["tele", "blink", "marker", "hex", "once"]: continue      # not there for the damage, or only once
-		var r := Power._run(Power.new(Mods.starter_potential(false).merged({"cap": 10, "mana": 400.0, "regen": 100.0}, true), [id])._sim(), 20.0, true)
+		var r := Power._run(Power.new(Mods.starter_potential(Mods.LATENT).merged({"cap": 10, "mana": 400.0, "regen": 100.0}, true), [id])._sim(), 20.0, true)
 		var v: float = maxf(r.dmg, r.pack / 2.5); mid[m.rar].append(v); if v < BAND[m.rar][0] or v > BAND[m.rar][1] * (1.36 if Mods.melee(m) else 1.0) * (2.25 if m.has("uses") else 1.0): off.append([id, m.rar, int(v)])
 	for l in mid: l.sort()
 	var ranks := mid.map(func(l): return int(l[l.size() / 2])); print("  damage per second in the middle of each rarity: ", ranks)

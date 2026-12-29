@@ -33,7 +33,7 @@ func both(st: Dictionary) -> float:
 	return n
 
 func hands(st: Dictionary) -> Array:      # both of them, for the real fight
-	var l: Array = st.ps.map(func(p): return [p.pot, p.slots]); if l.size() < 2: l.append([Mods.starter_potential(true), []])
+	var l: Array = st.ps.map(func(p): return [p.pot, p.slots]); if l.size() < 2: l.append([Mods.starter_potential(Mods.TEMPER), []])
 	return l
 func word(st: Dictionary, id: String) -> void:
 	for p in st.ps: p.grow[id] = Mods.word(id, st.own.get(id, []))

@@ -222,7 +222,7 @@ func go(x: float, z: float, up := 0.5) -> void:
 	P.global_position = Vector3(x, World.I.height(x, z) + up, z); P.velocity = Vector3.ZERO; World.I.cam_pos = P.global_position; World.I.stream_props(P.global_position)
 
 func equip(i: int, slots: Array, pot := {}) -> void:
-	var p := Mods.starter_potential(i == 1).duplicate(); p.cap = 10; p.mana = 600; p.regen = 200; p.rar = 3; p.name = "Restless Obsession"; p.merge(pot, true)
+	var p := Mods.starter_potential(Mods.TEMPER if i == 1 else Mods.LATENT).duplicate(); p.cap = 10; p.mana = 600; p.regen = 200; p.rar = 3; p.name = "Restless Obsession"; p.merge(pot, true)
 	Game.powers[i] = Power.new(p, slots); Game.touch()
 
 func fight(sec: float, snaps: Array, fire1 := true) -> void:
@@ -1977,12 +1977,17 @@ func s_starters() -> void:
 		if i == 4: Game.ui.build.mouse = Vector2(Game.ui.build.size.x - Game.ui.build.dock_w() + 14 + 40, 90); Game.ui.build.still = 0.0; await wait(0.3)
 		await snap(); Game.ui.close_all()
 		for b in 2: var dummy := mob("dummy", Vector3(0, 0, -2.4)); marks = 0; P.yaw = 0.0; P.pitch = -0.1; P.bot = {"fire%d" % b: true}; await wait(1.6); P.bot = {"x": false}; check("%s hurts" % str(now[b].filter(func(s): return s != "")), marks > 0); Enemies.I.clear(); await wait(0.1)
-		if i == 0: var was := [Game.powers[0].to_save(), Game.powers[1].to_save()]; Game.save(); Game.open_world(Game.world); check("a save keeps them", range(2).all(func(k): return was[k].slots == Game.powers[k].slots and ["delay", "rech", "mana", "regen", "spread", "cap"].all(func(a): return is_equal_approx(was[k].pot[a], Game.powers[k].pot[a]))))
-	check("five different starts", seen.size() == 5)
+		if i == 0: var was := [Game.powers[0].to_save(), Game.powers[1].to_save()]; Game.save(); Game.open_world(Game.world); check("a save keeps them", range(2).all(func(k): return was[k].slots == Game.powers[k].slots and was[k].pot.name == Game.powers[k].pot.name and was[k].pot.casts == Game.powers[k].pot.casts and ["delay", "speed", "rech", "mana", "regen", "spread", "cap"].all(func(a): return is_equal_approx(was[k].pot[a], Game.powers[k].pot[a]))))
+	check("five different starts", seen.size() == 5); m.to_title(); await wait(0.2)
+	var two := func() -> bool: var of := Game.powers.map(func(p): return Mods.starter_of(p.pot)); return of[0] >= 0 and of[1] >= 0 and of[0] != of[1]
+	for q in [["alone", func(): Game.new_game(0)], ["in Endless mode", func(): Game.new_game(Asc.TOP)], ["in somebody's room", func(): Game.enter_room_world(Worlds.new_id())]]:
+		var pots := {}; var good := true; for i in 20: q[1].call(); good = good and two.call(); for p in Game.powers: pots[p.pot.name] = true
+		check("a new run %s: two different starters, and all four turn up" % q[0], good and pots.size() == Mods.STARTERS.size())
+	Game.powers = [Power.classic(false), Power.classic(true)]; var old := Game._pack(); Game.reset_profile(); Game._unpack(old); check("a world from before keeps its potentials", Game.powers.map(func(p): return p.pot.name) == ["Latent Spark", "Bad Temper"]); Game.world = ""; Game.reset_profile(); m.start("solo", ""); await wait(0.5)
 	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; var fly := []
 	for v in [1.0, 2.0, 0.5]: equip(0, ["spark"], {"speed": v, "spread": 0.0, "casts": 1, "always": "", "affix": {}}); Combat.I.projs.clear(); P._fire(0, Game.powers[0], 0); fly.append(Combat.I.projs[0].vel.length() if not Combat.I.projs.is_empty() else 0.0)
 	check("a potential makes shots faster and slower (%s m/s)" % [fly.map(func(q): return roundi(q))], fly[0] > 1.0 and absf(fly[1] / fly[0] - 2.0) < 0.05 and absf(fly[2] / fly[0] - 0.5) < 0.05)
-	m.to_title(); await wait(0.3); Game.ui.open_museum(); await wait(0.6); Game.ui.museum._go("pot", "s:0"); await wait(0.5); await snap()
+	m.to_title(); await wait(0.3); Game.ui.open_museum(); await wait(0.6); for k in Mods.STARTERS.size(): Game.ui.museum._go("pot", "s:%d" % k); await wait(0.5); await snap()
 
 func s_wxground() -> void:
 	## Whatever falls lands on something, however high the player is, and the whole circle lies on it. So does a Rain Dance.
@@ -2215,7 +2220,7 @@ func _fires(id: String) -> bool:
 
 func _rich() -> void:
 	Game.reset_profile(); Game.gold = 500; Game.hearts = 3; Game.inv = {"nuke": 4}; Game.my_bosses = {"hermit": true}; Game.stats.time = 900.0; Game.powers[0].set_slots(["omega", "nuke"]); Game.color = 5
-func _poor(bosses := 0) -> bool: return Game.gold < 40 and Game.hearts == bosses and Game.inv.is_empty() and Game.my_bosses.is_empty() and Game.powers[0].pot.name == "Latent Spark" and not "nuke" in Game.powers[0].slots
+func _poor(bosses := 0) -> bool: return Game.gold < 40 and Game.hearts == bosses and Game.inv.is_empty() and Game.my_bosses.is_empty() and Game.powers.all(func(p): return Mods.starter_of(p.pot) >= 0) and not "nuke" in Game.powers[0].slots
 func _is_rich() -> bool: return Game.gold >= 500 and Game.hearts == 3 and Game.inv == {"nuke": 4.0} or Game.inv == {"nuke": 4} and Game.my_bosses.has("hermit") and Game.powers[0].slots[0] == "omega"
 
 func s_fps() -> void:
@@ -2607,8 +2612,8 @@ func s_cores() -> void:
 	## Every potential icon: museum, bag, practice shelf, tooltip, on the ground, toast.
 	P.god = true; Enemies.I.paused = true; Enemies.I.clear(); var seen := {}
 	for k in Mods.POT_KINDS.size(): for r in 5: seen[Icons.svg(Icons.pot(Mods.pot_base(k, r)))] = true
-	for r in 2: seen[Icons.svg(Icons.pot(Mods.starter_potential(r == 1)))] = true
-	check("every type and grade looks different (%d)" % seen.size(), seen.size() == Mods.POT_KINDS.size() * 5 + 2)
+	for k in Mods.STARTERS.size(): seen[Icons.svg(Icons.pot(Mods.starter_potential(k)))] = true
+	check("every type and grade looks different (%d)" % seen.size(), seen.size() == Mods.POT_KINDS.size() * 5 + Mods.STARTERS.size())
 	for k in Mods.POT_KINDS.size(): Game.pots.append(Mods.roll_type(Enemies.I.rng, k, 1 + k % 4))
 	go(6, 322); P.yaw = 0.0; for i in 6: var q := Vector3(6 + [-6.0, -4.0, -2.0, 1.6, 3.6, 5.6][i], 0, 315); q.y = World.I.height(q.x, q.z, q.y) + 0.3; Game.drops.add(q, 0, [Game.pack_pot(Mods.pot_base([0, 1, 2, 3, 4, 5][i], [0, 1, 2, 3, 4, 2][i]))], 9200 + i); Game.drops.items[-1].v = Vector3.ZERO; Game.drops.items[-1].p = q
 	Game.give(Game.pack_pot(Mods.pot_base(6, 2))); Game.give(Game.pack_pot(Mods.pot_base(7, 4))); await wait(0.7); await snap(); Game.ui.open_build(); await wait(0.6); await snap(); Game.ui.close_all()
@@ -3056,8 +3061,8 @@ func s_updraft() -> void:
 		go(0, 330); own([]); equip(0, ["lift"]); Game.powers[0].pot = pot; Game.powers[0].reset(); await wait(0.6); var y0: float = P.global_position.y; var top := 0.0; var air := 0.0; var most := 0.0; P.bot = {"fire0": true}
 		for i in 300: await get_tree().physics_frame; top = maxf(top, P.global_position.y - y0); air = 0.0 if P.is_on_floor() else air + get_physics_process_delta_time(); most = maxf(most, air)
 		P.bot = {"x": 1}; await wait(2.5); return [top, most]
-	var a: Array = await go_up.call(Mods.starter_potential(false)); check("a starter lifts you %.1f m, for %.1f s at a time" % a, a[0] > 6.0 and a[0] < 13.0 and a[1] < 4.0)
-	var rich := Mods.starter_potential(false); rich.mana = 99999; rich.regen = 9999; rich.delay = 0.05; rich.rech = 0.05
+	var a: Array = await go_up.call(Mods.starter_potential(Mods.LATENT)); check("a starter lifts you %.1f m, for %.1f s at a time" % a, a[0] > 6.0 and a[0] < 13.0 and a[1] < 4.0)
+	var rich := Mods.starter_potential(Mods.LATENT); rich.mana = 99999; rich.regen = 9999; rich.delay = 0.05; rich.rech = 0.05
 	a = await go_up.call(rich); check("and all the mana there is %.1f m, for %.1f s" % a, a[0] > 6.0 and a[0] < 14.0 and a[1] < 4.0)
 
 func s_family() -> void:

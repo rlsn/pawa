@@ -617,7 +617,7 @@ static func attrs(p: Dictionary, rech: String) -> Array:
 static func pot_note(p: Dictionary) -> String:
 	## What its type is about.
 	for k in Mods.POT_KINDS: if str(p.name).begins_with(k.n + " "): return Loc.t(k.d)
-	return Loc.t("You wake up with this one. It never drops.")
+	var s := Mods.starter_of(p); return (Loc.t(Mods.STARTERS[s].d) + (" " if Loc.lang == "en" else "") if s >= 0 else "") + Loc.t("Some wake up with this one. It never drops.")
 
 static func card_text(m: Dictionary, endless := false) -> String:
 	if not m.has("uses"): return Loc.t(m.desc)

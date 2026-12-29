@@ -4,14 +4,14 @@ extends "res://tools/bot.gd"
 const POT := {"mana": 600.0, "regen": 200.0, "cap": 10}
 
 func tree(slots: Array) -> Array:
-	var p := Mods.starter_potential(false).duplicate(); p.merge(POT, true); if slots.size() > 10: p.mana = 9000.0; p.cap = 26
+	var p := Mods.starter_potential(Mods.LATENT).duplicate(); p.merge(POT, true); if slots.size() > 10: p.mana = 9000.0; p.cap = 26
 	return Power.new(p, slots).cast()
 
 func mine(slots: Array, from: Vector3, dir: Vector3, dm := 1.0) -> void:
 	var c := Player.ctx([0, [], from, dir, randi(), dm, 1.0, 1.0, 0.0, 0.0], true, P); Combat.I.cast(c, tree(slots), from, dir)
 
 func _fresh() -> void:      # a new game with the modules the lesson is made for
-	Game.reset_profile(); Game.powers = [Power.new(Mods.starter_potential(false), ["", "", "spark", "spark"]), Power.new(Mods.starter_potential(true), ["nade"])]; Game.inv = {"dmg": 1, "x2": 1, "bounce": 1}; Game.kit = ["spark", "nade", "dmg", "x2", "bounce"]
+	Game.reset_profile(); Game.powers = [Power.new(Mods.starter_potential(Mods.LATENT), ["", "", "spark", "spark"]), Power.new(Mods.starter_potential(Mods.TEMPER), ["nade"])]; Game.inv = {"dmg": 1, "x2": 1, "bounce": 1}; Game.kit = ["spark", "nade", "dmg", "x2", "bounce"]
 	for id in Game.kit: Game.seen_mods[id] = true
 
 func still(type: String, at: Vector3, deck := []) -> Enemy:      # a monster that only stands there
@@ -192,7 +192,7 @@ func s_editor() -> void:
 	await pull.call(pos.call("drink", "cola"), open); check("U3 out in the open one of them falls", Game.drinks.cola == 1 and lies.call() == ["cola"]); await pull.call(pos.call("drink", "brew"), open); check("U3 the last one, too", Game.drinks.brew == 0 and lies.call() == ["cola", "brew"] and pos.call("drink", "brew") == Vector2(-1, -1))
 	b.mouse = pos.call("drink", "cola"); await key.call(KEY_ENTER); await key.call(KEY_RIGHT); await key.call(KEY_ENTER); check("U3 and with the keys", Game.drinks.cola == 0 and lies.call() == ["cola", "brew", "cola"] and b.drag.is_empty())
 	var lying: Dictionary = Game.drops.items[0]; lying.p = P.global_position; lying.v = Vector3.ZERO; lying.t = 2.0; lying["left"] = true; await wait(0.3); check("U3 it stays down while you stand there", Game.drinks.cola == 0); lying.p += Vector3(6, 0, 0); await wait(0.1); lying.p = P.global_position; await wait(0.3); check("U3 once you were away you can have it back", Game.drinks.cola >= 1); Game.drops.clear(); Game.drinks = cans; Game._picked = false; await wait(0.1)
-	var small := Mods.starter_potential(true); p.set_slots(["dmg", "x2", "spark", "spark", "spark"]); Game.pots = [small]; var was := p.pot; Game.touch(); b.mouse = pos.call("slot", [0, 0]); await wait(0.1); await tap.call(pos.call("pot", 0)); check("U3 a smaller core asks first", is_same(p.pot, was)); await tap.call(pos.call("pot", 0)); check("U3 then swaps, spilling two", is_same(p.pot, small) and Game.inv.get("spark", 0) == 2); Game.pots.append(Mods.starter_potential(false)); b.undo(); check("U3 undo restores core and order, keeps new loot", is_same(p.pot, was) and p.slots == ["dmg", "x2", "spark", "spark", "spark"] and Game.pots.size() == 2 and not Game.inv.has("spark"))
+	var small := Mods.starter_potential(Mods.TEMPER); p.set_slots(["dmg", "x2", "spark", "spark", "spark"]); Game.pots = [small]; var was := p.pot; Game.touch(); b.mouse = pos.call("slot", [0, 0]); await wait(0.1); await tap.call(pos.call("pot", 0)); check("U3 a smaller core asks first", is_same(p.pot, was)); await tap.call(pos.call("pot", 0)); check("U3 then swaps, spilling two", is_same(p.pot, small) and Game.inv.get("spark", 0) == 2); Game.pots.append(Mods.starter_potential(Mods.LATENT)); b.undo(); check("U3 undo restores core and order, keeps new loot", is_same(p.pot, was) and p.slots == ["dmg", "x2", "spark", "spark", "spark"] and Game.pots.size() == 2 and not Game.inv.has("spark"))
 	# your perks
 	Game.perks = ["block", "hotshoe"]; Game.touch(); await wait(0.1); b.mouse = pos.call("mine", "hotshoe"); b.still = 0.0; await wait(0.1); check("your perks are on the page and explain themselves", b.areas.filter(func(a): return a[1] == "mine").size() == 2 and b.tip.get("perk", "") == "hotshoe")
 	await tap.call(b.mouse); check("a click does not take them away", Game.perks == ["block", "hotshoe"]); var bag: int = Game.inv.get("spark", 0); await pull.call(pos.call("slot", [0, 4]), pos.call("mine", "block")); check("a module let go on them falls to the ground", Game.inv.get("spark", 0) == bag and p.slots[4] == "" and lies.call() == ["m:spark"]); Game.drops.clear(); p.set_slots(["dmg", "x2", "spark", "spark", "spark"]); Game.touch(); await wait(0.1)
@@ -289,7 +289,7 @@ func _bag(b: BuildUi, pos: Callable, tap: Callable, pull: Callable) -> void:
 	# full
 	p.set_slots(["spark", "spark"]); Game.inv = {"dmg": 34}; Game.touch(); await wait(0.1); check("K3 all thirty-six fit on the page", n.call("inv") == 34 and n.call("pot") == 2 and b.maxs < 1.0 and not Game.bag_fits())
 	await tap.call(pos.call("slot", [0, 0])); check("K3 nothing goes into a full bag", p.slots[0] == "spark" and not Game.inv.has("spark")); await pull.call(pos.call("inv", "dmg"), pos.call("slot", [0, 0])); check("K3 trading places works", p.slots[0] == "dmg" and Game.inv == {"dmg": 33, "spark": 1})
-	b.undo(); var was := p.pot; p.pot = {"cap": 9}.merged(was); p.set_slots(["dmg", "dmg", "dmg", "dmg", "dmg", "dmg", "dmg", "dmg", "dmg"]); Game.pots[1] = Mods.starter_potential(true); var low: Dictionary = Game.pots[1]; b.equip_pot(0, 1); check("K3 no smaller potential when what it spills has no place", not is_same(p.pot, low) and Game.inv.dmg == 34 and p.slots.size() == 9); p.pot = was; p.set_slots(["spark", "spark"])
+	b.undo(); var was := p.pot; p.pot = {"cap": 9}.merged(was); p.set_slots(["dmg", "dmg", "dmg", "dmg", "dmg", "dmg", "dmg", "dmg", "dmg"]); Game.pots[1] = Mods.starter_potential(Mods.TEMPER); var low: Dictionary = Game.pots[1]; b.equip_pot(0, 1); check("K3 no smaller potential when what it spills has no place", not is_same(p.pot, low) and Game.inv.dmg == 34 and p.slots.size() == 9); p.pot = was; p.set_slots(["spark", "spark"])
 	Game.ui.close_all(); await wait(0.1); Game.drops.clear(); var at := P.global_position; Game.drops.add(at + Vector3.UP, 0, ["m:zap", Game.pack_pot(Mods.pot_base(1, 1)), "cola"], 991000); var cola: int = Game.drinks.cola; await wait(2.6); for o in Game.drops.items: o.p = P.global_position; await wait(0.5)
 	check("K4 modules and potentials stay on the ground, a drink does not", Game.drops.items.size() == 2 and Game.drinks.cola == cola + 1 and Game.bag_used() == 36); Game.inv.dmg = 33; for o in Game.drops.items: o.p = P.global_position
 	await wait(1.8); check("K4 with one place free one of them comes along", Game.drops.items.size() == 1 and Game.bag_used() == 36); Game.give("m:nuke"); await wait(0.1); check("K4 a gift for a full bag falls at your feet", not Game.inv.has("nuke") and Game.drops.items.any(func(o): return o.it is String and o.it == "m:nuke")); Game.drops.clear()
@@ -499,11 +499,11 @@ func _words() -> void:
 	check("E2 the last edit is taken apart: %s" % [c[0]], c.size() == 3 and c[0].filter(func(q): return absf(q[2] - q[1]) > 0.004).size() == 3 and absf(c[0].reduce(func(a, q): return a + q[3], 0.0) - c[1]) < 0.01)
 	b.swap(); check("E2 and moves along when the powers trade places", b.change[1] == c); b.swap()
 	var vs := func(pot: Dictionary, a: Array, z: Array) -> Dictionary: p.set_pot(pot); p.set_slots(a); Game.touch(); await wait(0.1); p.set_slots(z); Game.touch(); await wait(0.1); return b.versus[0]
-	var v1: Dictionary = await vs.call(Mods.starter_potential(false), ["spark"], ["chain", "spark"])
+	var v1: Dictionary = await vs.call(Mods.starter_potential(Mods.LATENT), ["spark"], ["chain", "spark"])
 	check("E8 a Chain Letter costs one target and pays off on a group: both numbers, and why %s" % [v1], not v1.is_empty() and v1.one[1] < v1.one[0] - 1.0 and v1.five[1] > v1.five[0] * 1.5 and v1.why.begins_with("Group multiplier ×1.0 → ×2.2"))
 	var v2: Dictionary = await vs.call(Mods.pot_base(6, 2), ["spark_t", "hop", "boom"], ["hop", "spark_t", "boom"])
 	check("E8 Word of Mouth moved in front of the trigger: one target the same, the group four times, the payload says why %s" % [v2], not v2.is_empty() and absf(v2.one[1] - v2.one[0]) < 0.5 and v2.five[1] > v2.five[0] * 3.0 and v2.why == "Payload 1 → up to 4 times")
-	var v3: Dictionary = await vs.call(Mods.starter_potential(false), ["spark"], ["dmg", "spark"]); check("E8 what helps both alike keeps one number and its arrow", v3.is_empty() and b.delta_t[0] < 2.2 and b.delta[0] > 0.0)
+	var v3: Dictionary = await vs.call(Mods.starter_potential(Mods.LATENT), ["spark"], ["dmg", "spark"]); check("E8 what helps both alike keeps one number and its arrow", v3.is_empty() and b.delta_t[0] < 2.2 and b.delta[0] > 0.0)
 	p.set_pot(Mods.pot_base(6, 2)); p.set_slots(["if_mob", "spark", "boom"]); var mob: float = Why.crowd(p).pack; var sure: float = Power.new(p.pot, ["spark", "boom"]).sustained().pack
 	check("E8 a packed group counts as surrounded for If: Surrounded (%.0f, as if it were not there %.0f, plain play %.0f)" % [mob, sure, p.sustained().pack], absf(mob - sure) < 0.5 and absf(p.sustained().pack - sure) > 10.0); p.set_pot(pot0); p.set_slots(["spark", "spark", "fire", "fire"]); Game.touch(); await wait(0.1)
 	var key := func(k: Key) -> void: var e := InputEventKey.new(); e.physical_keycode = k; e.keycode = k; e.pressed = true; Input.parse_input_event(e); await wait(0.08)
@@ -568,7 +568,7 @@ func _heavy(o: Vector3) -> void:
 	print("  promised/real when it is heavy: ", ", ".join(table)); check("E3 and for very heavy hits %s" % [off if off else ""], off.is_empty())
 
 func _volley(row: Array, secs: float, at: Vector3 = Vector3.INF) -> void:
-	Game.powers[1].set_slots([]); var p: Power = Game.powers[0]; p.set_pot(Mods.starter_potential(false)); p.set_slots(row); p.mana = p.pot.mana; Game.touch(); Game.lab_reset(); P.bot = {"fire0": true}; var g := P.global_position
+	Game.powers[1].set_slots([]); var p: Power = Game.powers[0]; p.set_pot(Mods.starter_potential(Mods.LATENT)); p.set_slots(row); p.mana = p.pot.mana; Game.touch(); Game.lab_reset(); P.bot = {"fire0": true}; var g := P.global_position
 	for i in int(secs * 60.0): Game.ui.want_lock = false; Game.ui.soft = false; face(at if at.is_finite() else Enemies.I.units[0].center()); P.velocity = Vector3.ZERO; P.global_position = g; await get_tree().physics_frame
 	P.bot = {"x": 1}
 
@@ -577,7 +577,7 @@ func _builds_up(o: Vector3) -> void:
 	for row in [["punch", "saw0", "axe"], ["quick", "m_fire", "m_zap", "punch", "saw0", "axe"]]:
 		await _pack(o, 1); var e: Enemy = Enemies.I.units[0]; var at := o + Vector3(0, 0, -2.2); at.y = World.I.height(at.x, at.z, at.y); e.position = at; await ticks(2)      # it is held there, a push would take it out of reach
 		var got := [0.0]; var count := func(_f: int, a: Array) -> void: for h in a[0]: got[0] += h[1]
-		Game.powers[1].set_slots([]); var p: Power = Game.powers[0]; p.set_pot(Mods.starter_potential(false).merged({"casts": 5, "regen": 155.0, "mana": 200.0, "delay": 0.36, "rech": 0.19, "cap": 10}, true)); p.set_slots(row); p.mana = 0.0; Game.touch(); Game.lab_reset(); P.stamps = 0; P.bot = {"fire0": true}; var g := P.global_position; Net.on("ehit", func(f: int, a: Array) -> void: count.call(f, a); Enemies.I._on_hit(f, a))
+		Game.powers[1].set_slots([]); var p: Power = Game.powers[0]; p.set_pot(Mods.starter_potential(Mods.LATENT).merged({"casts": 5, "regen": 155.0, "mana": 200.0, "delay": 0.36, "rech": 0.19, "cap": 10}, true)); p.set_slots(row); p.mana = 0.0; Game.touch(); Game.lab_reset(); P.stamps = 0; P.bot = {"fire0": true}; var g := P.global_position; Net.on("ehit", func(f: int, a: Array) -> void: count.call(f, a); Enemies.I._on_hit(f, a))
 		for i in 480: Game.ui.want_lock = false; Game.ui.soft = false; e.position = at; face(e.center()); P.velocity = Vector3.ZERO; P.global_position = g; await get_tree().physics_frame
 		Net.on("ehit", Enemies.I._on_hit); P.bot = {"x": 1}; var r: float = got[0] / 8.0 / p.sustained().dmg; check("E4 %s up close, short of mana: promised %d, measured %d" % ["+".join(row), p.sustained().dmg, got[0] / 8.0], r > 0.75 and r < 1.3)
 
@@ -801,7 +801,7 @@ func _prices(o: Vector3) -> void:
 	## Donate Plasma costs 3 HP each, wherever in the cast it sits.
 	var off := []
 	for row in [["blood", "spark"], ["spark_t", "blood", "nail"], ["blood", "blood", "spark"]]:
-		await _pack(o, 1); Game.powers[1].set_slots([]); var p: Power = Game.powers[0]; p.set_pot(Mods.starter_potential(false)); p.set_slots(row); p.mana = p.pot.mana; P.max_hp = 5000.0; P.hp = 1000.0; P.hurt_t = 0.0; P._fire(0, p, 0); if absf(P.hp - (1000.0 - 3.0 * row.count("blood"))) > 0.01: off.append([row, 1000.0 - P.hp])
+		await _pack(o, 1); Game.powers[1].set_slots([]); var p: Power = Game.powers[0]; p.set_pot(Mods.starter_potential(Mods.LATENT)); p.set_slots(row); p.mana = p.pot.mana; P.max_hp = 5000.0; P.hp = 1000.0; P.hurt_t = 0.0; P._fire(0, p, 0); if absf(P.hp - (1000.0 - 3.0 * row.count("blood"))) > 0.01: off.append([row, 1000.0 - P.hp])
 	check("R5 Donate Plasma always asks its price %s" % [off if off else ""], off.is_empty())
 
 # ------------------------------------------------------------------ what everybody would expect

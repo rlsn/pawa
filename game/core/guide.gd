@@ -108,7 +108,7 @@ static func lesson(id: String) -> Dictionary:
 static func example(key: String) -> Dictionary: return lesson(key.get_slice(":", 0)).ex[int(key.get_slice(":", 1))]      # "mods:1"
 
 static func many(e: Dictionary) -> bool: return e.get("at", "one") in ["five", "near5"]
-static func potential(e: Dictionary) -> Dictionary: return Mods.starter_potential(false) if e.pot is String else Mods.pot_base(e.pot[0], e.pot[1])
+static func potential(e: Dictionary) -> Dictionary: return Mods.starter_potential(Mods.LATENT) if e.pot is String else Mods.pot_base(e.pot[0], e.pot[1])
 
 static var _made := {}
 static func powers(key: String) -> Array:

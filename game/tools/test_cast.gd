@@ -361,7 +361,7 @@ func _depth() -> void:
 	ok("Breadcrumbs: slow shots drop more", Power.estimate(pw(["add_drip", "nado", "spark"]).cast()).dmg - Power.estimate(pw(["nado"]).cast()).dmg > 1.9 * (Power.estimate(pw(["add_drip", "nail", "spark"]).cast()).dmg - Power.estimate(pw(["nail"]).cast()).dmg), true)
 
 # ---- what the editor tells you about a build
-func _at(slots: Array, o := {}) -> Power: var p := Mods.starter_potential(false).duplicate(); p.merge(o, true); return Power.new(p, slots)
+func _at(slots: Array, o := {}) -> Power: var p := Mods.starter_potential(Mods.LATENT).duplicate(); p.merge(o, true); return Power.new(p, slots)
 func _codes(p: Power, i: int) -> Array: return Why.look(p)[i].why.map(func(w): return w[0])
 func _tells(name: String, slots: Array, i: int, st: int, code: String, o := {}) -> void:
 	var p := _at(slots, o); var l: Dictionary = Why.look(p)[i]; ok("why: %s (%s)" % [name, l], [l.st, code in _codes(p, i)], [st, true])
@@ -416,7 +416,7 @@ func _why() -> void:
 	# a module that never gets a turn can still be played
 	_tells("behind Refresh, but copied", ["phi", "spark", "refresh", "nail"], 3, Why.WORKS, "copied_only", RICH); _tells("behind Refresh, and not copied", ["x2", "spark", "refresh", "nail"], 3, Why.NOT, "cut", RICH); _tells("past the last shot, but copied", ["mu", "spark", "dmg"], 2, Why.WORKS, "copied_only", RICH); _tells("played and copied", ["omega", "spark"], 1, Why.WORKS, "copied", RICH)
 	_tells("too dear for a turn, free as a copy", ["alpha", "spark", "nuke"], 2, Why.NOT, "mana_big"); _tells("a copier at the front", ["phi", "spark", "nuke"], 2, Why.PARTLY, "copied_only")
-	var lend := _at(["spark", "refresh", "nail"], RICH); lend.other = ["zeta", "spark"]; lend.other_pot = Mods.starter_potential(true); var told := Why.look(lend); ok("why: lent to the other power", [told[2].st, told[2].why[0]], [Why.WORKS, ["lent_only", "zeta"]]); lend.other = ["spark"]; ok("why: and not without the Wi-Fi", Why.look(lend)[2].st, Why.NOT)
+	var lend := _at(["spark", "refresh", "nail"], RICH); lend.other = ["zeta", "spark"]; lend.other_pot = Mods.starter_potential(Mods.TEMPER); var told := Why.look(lend); ok("why: lent to the other power", [told[2].st, told[2].why[0]], [Why.WORKS, ["lent_only", "zeta"]]); lend.other = ["spark"]; ok("why: and not without the Wi-Fi", Why.look(lend)[2].st, Why.NOT)
 	_tells("nothing left to shorten", ["rech", "rech", "rech", "rech", "spark"], 3, Why.NOT, "late", {"mana": 2000, "regen": 900, "rech": 0.35}); _tells("while the first one works", ["rech", "rech", "spark"], 0, Why.WORKS, "ok", {"mana": 2000, "regen": 900, "rech": 0.35})
 	_tells("a door that turns", ["spark", "x3", "p_loop"], 2, Why.WORKS, "loops", RICH); _tells("what goes round says so", ["spark", "nail", "x2", "p_loop"], 2, Why.WORKS, "wrap", RICH); _tells("not enough even so", ["spark", "x3", "p_loop"], 1, Why.PARTLY, "short_round", RICH); _tells("a door that does not", ["spark", "spark", "p_loop"], 2, Why.NOT, "loops_not", RICH); _tells("a highlighter with nobody to its right", ["marker", "spark"], 0, Why.PARTLY, "gives_none", RICH)
 	ok("what the next cast is", [_at(["dmg", "x2", "spark", "nail", "fire"], RICH).upcoming()[1], _at(["if_low", "nuke", "spark"], RICH).upcoming()[1]], [[0, 1, 2, 3], [0, 2]])
@@ -556,26 +556,37 @@ func _branches() -> void:
 func _starters() -> void:
 	Mods.at(0)
 	var rng := RandomNumberGenerator.new(); rng.seed = 11
-	# starting powers: different for everybody, about equally strong, with modules anybody may own, and always some of both kinds
-	var kinds := [{}, {}]; var builds := [{}, {}]; var off := 0; var lo := [1e9, 1e9]; var hi := [0.0, 0.0]; var fell := 0; var has := {}; var t1 := Time.get_ticks_usec()
-	for i in 1000:
-		var both := Power.starters(rng); var mods := 0; var shots := 0
+	# starting powers: two different potentials out of four, any of them in either hand. About equally strong, with modules anybody may own, and always some of both kinds
+	var N := Mods.STARTERS.size(); var kinds := [{}, {}]; var builds := []; var lo := []; var hi := []; var drawn := {}; var off := {}; var fell := 0; var has := {}; var t1 := Time.get_ticks_usec(); var sum := [1e9, 0.0]; var pairs := {}; var far := 0.0
+	for i in N: builds.append({}); lo.append(1e9); hi.append(0.0)
+	var no := func(what: String) -> void: off[what] = off.get(what, 0) + 1
+	for i in 1200:
+		var both := Power.starters(rng); var mods := 0; var shots := 0; var of := both.map(func(w): return Mods.starter_of(w.pot)); drawn[str(of)] = drawn.get(str(of), 0) + 1; var all := 0.0
 		for h in 2:
-			var w := both[h]; var base := Mods.starter_potential(h == 1); var r := w.rate(); var sl := w.slots.filter(func(s): return s != ""); lo[h] = minf(lo[h], r[0]); hi[h] = maxf(hi[h], r[0]); builds[h][str(sl)] = true
-			if not Power.first_fair(h == 1, sl[-1], r) and not Power.first_fair(h == 1, sl[mini(1, sl.size() - 1)], r): off += 1
-			if w.pot.cap != base.cap or Mods.pot_type(w.pot) != base: off += 1
+			var w: Power = both[h]; var k: int = of[h]; var heavy: bool = k > of[1 - h]; var base := Mods.starter_potential(k); var x: float = w.rate()[0]; var sl := w.slots.filter(func(s): return s != ""); lo[k] = minf(lo[k], x); hi[k] = maxf(hi[k], x); builds[k][str(sl)] = true; all += x
+			if i < 60: far = maxf(far, absf(w.sustained().dmg / x - 1.0))
+			var main: Array = sl.filter(func(s): return s in Power.FIRST_SHOTS[int(heavy)]); if main.is_empty() or not Power.first_fair(Power.first_range(heavy, main[0]), w.rate()): no.call("strength")
+			if not heavy and sl.any(func(s): return Mods.melee(Mods.get_mod(s))): no.call("the quick one reaches far")
+			if w.pot.cap != base.cap or w.pot.casts != base.casts or w.pot.speed != base.speed or w.pot.rar != 0 or Mods.pot_type(w.pot) != base: no.call("the potential")
 			if w.pot == base: fell += 1
-			for a in ["delay", "rech", "mana", "regen", "spread"]: var g := Mods.pot_range(base, a); if w.pot[a] < g[0] - 0.001 or w.pot[a] > g[1] + 0.001: off += 1
+			for a in ["delay", "rech", "mana", "regen", "spread"]: var g := Mods.pot_range(base, a); if w.pot[a] < g[0] - 0.001 or w.pot[a] > g[1] + 0.001: no.call(a)
+			var own := 0
 			for s in sl:
-				var m := Mods.get_mod(s); kinds[h][s] = kinds[h].get(s, 0) + 1; if m.rar > 1 or m.get("hidden", false): off += 1
+				var m := Mods.get_mod(s); kinds[int(heavy)][s] = kinds[int(heavy)].get(s, 0) + 1; if m.rar > 1 or m.get("hidden", false): no.call(s)
 				if m.type == Mods.T.MOD: mods += 1
-				else: shots += 1
-			if Mods.get_mod(sl[-1]).type == Mods.T.MOD: off += 1      # a modifier with nothing after it does nothing
-		has["%d+%d" % [mods, shots]] = has.get("%d+%d" % [mods, shots], 0) + 1
-	print("starters: %d and %d builds, %d-%d and %d-%d damage per second, %d fell back, %d us each, modifiers+shots %s  %s" % [builds[0].size(), builds[1].size(), lo[0], hi[0], lo[1], hi[1], fell, (Time.get_ticks_usec() - t1) / 1000, has, kinds])
-	ok("starters are fair", off, 0); ok("starters differ", builds[0].size() > 60 and builds[1].size() > 30 and fell < 4, true)
+				else: own += 1
+			shots += own; if own < base.casts: no.call("something for every cast")
+			if Mods.get_mod(sl[-1]).type == Mods.T.MOD: no.call("a modifier at the end")      # with nothing after it, it does nothing
+		has["%d+%d" % [mods, shots]] = has.get("%d+%d" % [mods, shots], 0) + 1; sum = [minf(sum[0], all), maxf(sum[1], all)]; of.sort(); pairs[str(of)] = pairs.get(str(of), []) + [all]
+	print("starters: ", range(N).map(func(k): return "%s: %d builds, %d-%d damage per second" % [Mods.STARTERS[k].name, builds[k].size(), lo[k], hi[k]]), " both hands %d-%d, %d fell back, %d us each, modifiers+shots %s  %s" % [sum[0], sum[1], fell, (Time.get_ticks_usec() - t1) / 1200, has, kinds]); print("drawn: ", drawn)
+	var mean := {}; for k in pairs: mean[k] = snappedf(pairs[k].reduce(func(a, b): return a + b) / pairs[k].size(), 0.1)
+	print("both hands on average, by pair: ", mean); ok("any two together do about 90 damage per second", [sum[0] >= 81.9 and sum[1] <= 98.1, mean.values().filter(func(x): return absf(x - 90.0) > 5.0)], [true, []])
+	ok("what the editor shows is the same number (at most %.0f%% off)" % (far * 100.0), far < 0.12, true)
+	ok("starters are fair", off, {}); ok("starters differ", builds.all(func(b): return b.size() > 40) and fell == 0, true)
+	ok("any two of the four, never the same twice", [drawn.size(), range(N).any(func(k): return drawn.has(str([k, k])))], [N * (N - 1), false]); ok("and none is rarer than the others", drawn.values().all(func(n_): return n_ > 60 and n_ < 145), true)      # 100 each
 	ok("a new game has one or two modifiers and two or three shots", has.keys().filter(func(k): return not k in ["1+2", "1+3", "2+2", "2+3"]), [])
 	for h in 2: ok("every first shot turns up", Power.FIRST_SHOTS[h].filter(func(s): return not kinds[h].has(s)), [])
+	ok("a potential knows whether it is a starter", [Mods.starter_of({"name": "Bad Temper"}), Mods.starter_of(Mods.pot_base(0, 0)), Mods.starter_of({})], [Mods.TEMPER, -1, -1])
 
 func _spend(slots: Array, casts: int, o := {}, twin := []) -> Array:
 	## What comes out of so many casts by somebody who pays with charges, and the row afterwards.

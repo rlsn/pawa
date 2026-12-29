@@ -100,7 +100,7 @@ func _say(code: String, slot: int, a = 0.0, b = 0.0) -> void:
 	var n: int = said[slot][code][0] if said[slot].has(code) else 0; said[slot][code] = [n + 1, a, b]
 
 func _init(p := {}, s: Array = []) -> void:
-	pot = p if not p.is_empty() else Mods.starter_potential(false)
+	pot = p if not p.is_empty() else Mods.starter_potential(Mods.LATENT)
 	set_slots(s)
 	mana = pot.mana
 	rng.randomize()
@@ -740,7 +740,7 @@ func _ideal(mixed: bool, luck: int) -> Array:
 		sim._alt.clear()
 		var before := sim.mana
 		var tree := sim.cast()
-		out.append({"trace": sim.trace.duplicate(), "delay": sim.wait_cast, "mana": before - sim.mana, "est": est(tree), "plain": _plain(tree), "n": volley(tree), "fan": sim._fan.duplicate(true), "lanes": sim._lanes.duplicate(true), "cargo": sim._cargo.duplicate(true), "links": sim._links(), "loads": sim._loads.duplicate(true), "wrap": sim._wrapped, "cd": sim._cd.duplicate(), "nowait": sim._nowait})
+		out.append({"trace": sim.trace.duplicate(), "delay": sim.wait_cast, "mana": before - sim.mana, "est": est(tree), "n": volley(tree), "fan": sim._fan.duplicate(true), "lanes": sim._lanes.duplicate(true), "cargo": sim._cargo.duplicate(true), "links": sim._links(), "loads": sim._loads.duplicate(true), "wrap": sim._wrapped, "cd": sim._cd.duplicate(), "nowait": sim._nowait})
 		if sim._fresh:
 			out[-1]["rech"] = maxf(sim.wait_rech - sim.wait_cast, 0.0)
 			break
@@ -1031,25 +1031,20 @@ static func _tag(t: Dictionary, m: Dictionary, d: Dictionary, el: int, fl: int, 
 	if fl & (Mods.F_REAP | Mods.F_SHATTER | Mods.F_OPEN): t["sometimes"] = true
 	if fist or fl & Mods.F_ORBIT or (not here and not ray and d.type == Mods.T.PROJ and d.s * m.get("smul", 1.0) * d.l * m.get("lmul", 1.0) < 9.0): t["near"] = true
 
-static func _plain(shot: Array) -> float:
-	## Every hit once, nothing extra: the yardstick for starting powers, where a round trip or a fire on the floor is luck.
-	if shot.is_empty(): return 0.0
-	var t := 0.0
-	for p in shot[1]: var d := Mods.at(p[0]); var m := Mods.with_own(mods_of(shot, p), d); t += ((maxf(d.d + m.get("dmg", 0.0), 1.0) * d.get("hits", 1) if d.d > 0.0 else 0.0) + maxf(d.xd + m.get("xdmg", 0.0), 0.0)) * m.get("dmul", 1.0) * (p[4] * p[5] if p.size() > 5 else 1.0) + (_plain(p[3]) if p[3] != null else 0.0)
-	return t
-
 func rate() -> Array:
-	## Damage per second over one full cycle, and the share of it the mana can sustain.
+	## Damage per second over one full cycle, as in sustained() but without playing it through, and the share of it the mana can sustain.
 	var d := 0.0; var m := 0.0; var t := 0.0
-	for g in preview(): d += g.plain; m += g.mana; t += g.delay + g.get("rech", 0.0)
+	for g in preview(): d += g.est.dmg; m += g.mana; t += g.delay + g.get("rech", 0.0)
 	t = maxf(t, 0.02); return [d / t, clampf(pot.regen * t / maxf(m, 0.01), 0.0, 1.0)]
 
 # ------------------------------------------------------------------ what you wake up with
-const FIRST_DPS := [40.0, 52.0]      # left, right: everybody starts about as strong
+## Two different potentials out of Mods.STARTERS, each hand as likely to get any of them. The quicker of the two shoots light things and always
+## reaches far. The slower one has something heavy, which may be for close up. So any two of them are about as strong as any other two.
+const FIRST_DPS := [40.0, 52.0]      # light, heavy, as the power editor shows it: everybody starts about as strong
 const FIRST_OFF := 0.12
+const FIRST_BOTH := [82.0, 98.0]      # the two together: about 90, whatever is drawn
 const FIRST_CLOSE := 1.3             # a swing may hit this much harder than a shot: whoever has one stands where it hurts
-## The left one always reaches far. The right one is slower and heavier, and may be for close up.
-const FIRST_SHOTS := [["spark", "nail", "card", "ball", "frost", "laser", "hubcap", "flare"], ["nade", "buck", "fire", "sign", "bowl", "bees", "slash", "bat", "pan", "chair", "lunge"]]
+const FIRST_SHOTS := [["spark", "nail", "card", "ball", "frost", "laser", "flare"], ["nade", "buck", "fire", "bowl", "bees", "slash", "bat", "pan"]]
 const FIRST_MODS := ["dmg", "crit"]                                     # good with anything
 const FIRST_ELEMS := ["m_fire", "m_ice", "m_tox"]                       # only without an element of its own: water and ice put out a fire
 const FIRST_FLY := ["fast", "home", "bounce", "pierce", "big"]          # only with something that flies. Nothing that makes it miss
@@ -1059,32 +1054,39 @@ const FIRST_FLY := ["fast", "home", "bounce", "pierce", "big"]          # only w
 const FIRST_HAS := {"mods": [1, 2], "shots": [2, 3]}
 
 static func starters(rng: RandomNumberGenerator) -> Array[Power]:
-	## The two powers of a new game. Which hand the modifiers go to is luck. An extra shot goes left: right has one heavy one.
-	for go in 8:
+	## The two powers of a new game. Which one the modifiers go to is luck. The potentials are drawn once and for all, so that none is rarer for being harder to fill.
+	var n := Mods.STARTERS.size(); var a := rng.randi() % n; var b := (a + 1 + rng.randi() % (n - 1)) % n; var pots := [a, b]; var out: Array[Power] = []
+	for go in 300:
 		var m := [0, 0]; for k in rng.randi_range(FIRST_HAS.mods[0], FIRST_HAS.mods[1]): m[rng.randi() % 2] += 1
-		var l := starter(false, rng.randi_range(FIRST_HAS.shots[0], FIRST_HAS.shots[1]) - 1, m[0], rng); var r := starter(true, 1, m[1], rng) if l else null
-		if r: return [l, r]
-	return [Power.new(Mods.starter_potential(false), ["dmg", "spark"]), classic(true)]
+		var more := rng.randi_range(FIRST_HAS.shots[0], FIRST_HAS.shots[1]) - 2; out.clear()
+		for i in 2:
+			var heavy: bool = pots[i] > pots[1 - i]; var pair: bool = Mods.STARTERS[pots[i]].casts > 1      # what casts two at once has two shots. Otherwise an extra one is a light one
+			var p := starter(pots[i], heavy, 2 if pair else 1 + (more if not heavy and Mods.STARTERS[pots[1 - i]].casts == 1 else 0), m[i], rng, out[0].rate()[0] if i else 0.0); if p == null: break
+			out.append(p)
+		if out.size() == 2: return out
+	out.clear(); for i in 2: out.append(Power.new(Mods.starter_potential(pots[i]), ["nade"] if pots[i] > pots[1 - i] else ["spark", "spark"]))
+	return out
 
-static func starter(right: bool, shots: int, mods: int, rng: RandomNumberGenerator) -> Power:
-	## A small power nobody else has: its own potential, one kind of shot and what changes it. Null if none is about as strong as it should be.
-	var i := int(right); if shots + mods > Mods.starter_potential(right).cap: return null
-	for shot_try in 12:
-		var s: String = FIRST_SHOTS[i][rng.randi() % FIRST_SHOTS[i].size()]; var m := Mods.get_mod(s); var flies: bool = m.kind != "laser" and not Mods.melee(m)
+static func starter(which: int, heavy: bool, shots: int, mods: int, rng: RandomNumberGenerator, other := 0.0) -> Power:
+	## A small power nobody else has: its own potential, one kind of shot, sometimes a light one with it, and what changes them. Null if none is about as strong as it should be
+	## next to the other hand, which does this much damage per second. 0: that one comes later.
+	var light: Array = FIRST_SHOTS[0]; var main: Array = FIRST_SHOTS[int(heavy)]
+	for try in 6:      # not for long: some numbers of modules never fit some potentials
+		var s: String = main[rng.randi() % main.size()]; var m := Mods.get_mod(s); var flies: bool = m.kind != "laser" and not Mods.melee(m)
 		var more: Array = FIRST_MODS + (FIRST_FLY if flies else []) + (FIRST_ELEMS if m.e == 0 else [])
-		for fill in 24:
-			var sl := []
-			while sl.size() < mods: var x: String = more[rng.randi() % more.size()]; if not sl.has(x): sl.append(x)
-			for k in shots: sl.append(s if k == 0 or right or rng.randf() < 0.65 else FIRST_SHOTS[0][rng.randi() % FIRST_SHOTS[0].size()])
-			var p := Power.new(Mods.roll_starter(rng, right), sl); var r := p.rate()
-			if first_fair(right, s, r): return p
+		var sl := []
+		while sl.size() < mods: var x: String = more[rng.randi() % more.size()]; if not sl.has(x): sl.append(x)
+		for k in shots: sl.append(s if k == 0 or not heavy and rng.randf() < 0.65 else light[rng.randi() % light.size()])
+		var p := Power.new(Mods.roll_starter(rng, which), sl); if first_fair(first_range(heavy, s, other), p.rate()): return p
 	return null
 
-static func first_fair(right: bool, shot: String, r: Array) -> bool:
-	var x: float = r[0] / FIRST_DPS[int(right)]
-	return r[1] >= 0.9 and x >= 1.0 - FIRST_OFF and x <= (1.0 + FIRST_OFF) * (FIRST_CLOSE if Mods.melee(Mods.get_mod(shot)) else 1.0)
+static func first_range(heavy: bool, shot: String, other := 0.0) -> Array:
+	## The least and the most damage per second a power of a new game may do.
+	var x: float = FIRST_DPS[int(heavy)]; var a := x * (1.0 - FIRST_OFF); var b := x * (1.0 + FIRST_OFF) * (FIRST_CLOSE if Mods.melee(Mods.get_mod(shot)) else 1.0)
+	return [a, b] if other <= 0.0 else [maxf(a, FIRST_BOTH[0] - other), minf(b, FIRST_BOTH[1] - other)]
+static func first_fair(is_: Array, r: Array) -> bool: return r[1] >= 0.9 and r[0] >= is_[0] and r[0] <= is_[1]
 
-static func classic(right: bool) -> Power: return Power.new(Mods.starter_potential(right), ["nade"] if right else ["spark", "spark"])
+static func classic(right: bool) -> Power: return Power.new(Mods.starter_potential(Mods.TEMPER if right else Mods.LATENT), ["nade"] if right else ["spark", "spark"])      # always the same two, for the tests
 
 func to_save() -> Dictionary:
 	return {"pot": pot, "slots": slots}

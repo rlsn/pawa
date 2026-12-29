@@ -698,12 +698,12 @@ const CROWDED := 8
 const GIFTED := 9
 const LONGER := 0.5            # more cast delay for every module more per cast
 ## Slots in the middle of each grade, before the type has its say. With what a drop strays that is 6 to 10 for an uncommon one, 9 to 15, 12 to 20, and 15 to 25 for a legendary one.
-## Nothing common drops any more: that grade is for the two starters, which have slots of their own, and for what older worlds still have in the bag.
+## Nothing common drops any more: that grade is for the starters, which have slots of their own, and for what older worlds still have in the bag.
 const SLOTS := [4, 8, 12, 16, 20]
 ## How far a drop strays from its type: the lowest and the highest share of it, and for spread what is taken off and added.
 const POT_ROLL := {"delay": [0.7, 1.3], "rech": [0.7, 1.3], "mana": [0.75, 1.25], "regen": [0.75, 1.25], "speed": [0.85, 1.15], "cap": [0.75, 1.25], "spread": [-3.0, 3.0]}
 const POT_WILD := {"delay": [0.3, 1.6], "rech": [0.2, 1.8], "mana": [0.4, 2.2], "regen": [0.4, 2.0], "speed": [0.5, 2.0], "cap": [0.5, 1.6], "spread": [-12.0, 10.0]}      # a Chaotic one
-const POT_FIRST := {"delay": [0.8, 1.2], "rech": [0.8, 1.2], "mana": [0.85, 1.15], "regen": [0.85, 1.15], "speed": [1.0, 1.0], "cap": [1.0, 1.0], "spread": [-2.0, 2.0]}      # the two everybody starts with
+const POT_FIRST := {"delay": [0.8, 1.2], "rech": [0.8, 1.2], "mana": [0.85, 1.15], "regen": [0.85, 1.15], "speed": [1.0, 1.0], "cap": [1.0, 1.0], "spread": [-2.0, 2.0]}      # the ones you may wake up with
 ## What a potential can be born with: a few mild modifiers, the same for every rarity. No shots, nothing that makes a build much stronger by itself, and
 ## nothing that saves time or gives mana, for it would do so for free, for ever.
 const POT_ALWAYS := ["m_fire", "m_ice", "m_zap", "m_tox", "m_wet", "bounce", "home", "fast", "big", "kb", "crit", "accel", "spiral", "long"]
@@ -798,13 +798,13 @@ static func tally(ids: Array) -> Array:
 
 static func pot_type(p: Dictionary) -> Dictionary:
 	## The base attributes behind a potential, read from its name.
-	for right in [false, true]: var s := starter_potential(right); if p.name == s.name: return s
+	if starter_of(p) >= 0: return starter_potential(starter_of(p))
 	for k in POT_KINDS.size(): if p.name == "%s %s" % [POT_KINDS[k].n, POT_NOUN[p.rar]]: return pot_base(k, p.rar)
 	return {}
 
-static func roll_starter(rng: RandomNumberGenerator, right: bool) -> Dictionary:
+static func roll_starter(rng: RandomNumberGenerator, which: int) -> Dictionary:
 	## The potential somebody wakes up with: as far from its base as a drop from its type, but always with the same slots.
-	var p := starter_potential(right)
+	var p := starter_potential(which)
 	for a in ["delay", "rech", "mana", "regen", "spread"]: _stray(rng, p, a)
 	return p
 
@@ -815,8 +815,16 @@ static func _stray(rng: RandomNumberGenerator, p: Dictionary, a: String) -> void
 	elif p[a] is int: p[a] = rng.randi_range(r[0], r[1])
 	else: p[a] = clampf(snappedf(rng.randf_range(r[0], r[1]), 0.01), r[0], r[1])
 
-static func starter_potential(right: bool) -> Dictionary:
-	## The base of the two everyone starts with.
-	if right:
-		return {"name": "Bad Temper", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.18, "rech": 0.45, "mana": 90, "regen": 26, "cap": 3, "spread": 0.0, "speed": 1.0, "always": "", "affix": {}, "v": 2}
-	return {"name": "Latent Spark", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.08, "rech": 0.22, "mana": 110, "regen": 42, "cap": 5, "spread": 1.0, "speed": 1.0, "always": "", "affix": {}, "v": 2}
+## What a new game can begin with: two of these, see Power.starters. From the quickest to the slowest, and about equally good at what they do. d: what each is like.
+const STARTERS := [
+	{"name": "Latent Spark", "d": "Quick, with room for a few ideas.", "casts": 1, "delay": 0.08, "rech": 0.22, "mana": 110, "regen": 42, "cap": 5, "spread": 1.0, "speed": 1.0},
+	{"name": "One-Track Mind", "d": "Straight ahead. Its shots are fast and never stray far.", "casts": 1, "delay": 0.15, "rech": 0.28, "mana": 80, "regen": 38, "cap": 4, "spread": -8.0, "speed": 1.5},
+	{"name": "Mixed Feelings", "d": "Cannot decide, so it casts two modules at once.", "casts": 2, "delay": 0.28, "rech": 0.5, "mana": 130, "regen": 36, "cap": 4, "spread": 3.0, "speed": 1.0},
+	{"name": "Bad Temper", "d": "Takes its time. Best with something that hurts.", "casts": 1, "delay": 0.18, "rech": 0.45, "mana": 90, "regen": 26, "cap": 3, "spread": 0.0, "speed": 1.0},
+]
+const LATENT := 0
+const TEMPER := 3
+static func starter_potential(which: int) -> Dictionary:
+	## The base of a starter.
+	var p := {"rar": 0, "shuffle": false, "always": "", "affix": {}, "v": 2}.merged(STARTERS[which]); p.erase("d"); return p
+static func starter_of(p: Dictionary) -> int: return STARTERS.find_custom(func(s): return s.name == p.get("name", ""))      # which of them this is, or -1

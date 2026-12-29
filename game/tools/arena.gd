@@ -101,7 +101,7 @@ func health() -> float: return Boss.health(id) * Asc.hp(true)
 
 func _arm() -> void:
 	Game.hearts = (HP - 100.0) / 25.0; for k in Game.drinks: Game.drinks[k] = DRINKS
-	var pot := Mods.starter_potential(false).duplicate(); pot.merge({"cap": 10, "mana": 100000, "regen": 100000, "delay": RATE, "rech": 0.0, "spread": 0.0}, true)
+	var pot := Mods.starter_potential(Mods.LATENT).duplicate(); pot.merge({"cap": 10, "mana": 100000, "regen": 100000, "delay": RATE, "rech": 0.0, "spread": 0.0}, true)
 	Game.powers[0] = Power.new(pot, [GUN]); Game.powers[1] = Power.classic(true); Game.own = {}
 	var gun := Mods.get_mod(GUN); var left: float = health() / secs * RATE / (1.0 + gun.cr) - gun.d; var into := []      # what every shot is short of. It is built into the bullet, where it costs no time
 	for q in ["dmg3", "dmg2", "dmg"]: var d: float = Mods.get_mod(q).m.dmg; while left > d * 0.5 if q == "dmg" else left >= d: into.append(q); left -= d
