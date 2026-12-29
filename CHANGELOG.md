@@ -51,6 +51,11 @@
 - Music for a new place or a boss is prepared on the side, without a hitch when it starts.
 - The title comes up sooner. Regions you cannot see from there are finished while you look at the menu, and if you are quicker than that, a loading screen covers the rest.
 
+**A shorter title menu**
+- Your look is a button next to your name and colour now.
+- The controls are a page of the settings, on the title and in the pause menu.
+- Quick run is gone. The endless waves are under Adventure: choose Endless mode there.
+
 ## 0.16.1
 
 **Perks in their own colours**
