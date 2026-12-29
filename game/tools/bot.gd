@@ -18,7 +18,10 @@ func _ready() -> void:
 	var lang := "en"; for a in OS.get_cmdline_user_args(): if a.begins_with("--lang="): lang = a.trim_prefix("--lang=")
 	get_parent().ui.set_lang(lang)
 	if scene == "title":
-		var m: MenuUi = get_parent().ui.menu; await wait(1.6); await snap(); m.hover = "join"; m.kb = true; m._side("settings"); await wait(0.6); await snap(); m._side("join"); await wait(0.6); await snap(); finish(); return
+		var m: MenuUi = get_parent().ui.menu; await wait(1.6); await snap(); m.hover = "join"; m.kb = true; m._side("settings"); await wait(0.6); await snap(); m._press(m._hit("page2")); await wait(0.3); await snap()
+		m._press(m._hit("key_use")); check("a key waits for its new one", m.listen == "use"); m._press(m._hit("page0")); check("and no longer on another page", m.listen == ""); m._side("join"); await wait(0.6); await snap()
+		m._press(m._hit("look")); await wait(0.3); check("the wardrobe is next to your name", get_parent().ui.looks.visible); get_parent().ui.close_look(); if blind: finish(); return      # a window nobody sees has no size to change
+		Game.settings.uisize = 2; get_window().size = Vector2i(900, 506); get_parent().ui.rescale(); await wait(0.6); check("a small window with large text: it keeps clear of the language", not m._hit("look")[0].grow(12).intersects(m._hit("lang")[0])); await snap(); m._side("settings"); await wait(0.3); m._press(m._hit("page2")); await wait(0.5); await snap(); Game.settings.uisize = 1; finish(); return
 	if scene == "museum":
 		var u: Ui = get_parent().ui; var m := u.museum; await wait(0.5); u.open_museum(); await wait(3.0); await snap()
 		for q in [["mon", "roomba", 2], ["mon", "gull", -1], ["mon", "gridlock", -1], ["mon", "hermit", -1], ["mod", "rushhour", -1], ["mod", "m_fire", -1], ["mod", "spit", -1], ["pot", "1:3", -1], ["pot", "7:4", 1], ["pot", "8:1", -1]]:
@@ -1362,9 +1365,9 @@ func s_endless() -> void:
 
 func s_onelife() -> void:
 	## The end of the endless waves: everybody down, a last look at it, and nothing to go back to. And ways around it that do not work.
-	var m := get_parent(); var W := Waves.I; var o: OverUi = Game.ui.over; m.ui.menu._side("new"); m.ui.menu.lobby.level = 10; await wait(0.6); await snap(); m.ui.menu._side(""); await wait(0.3); Game.record = 9
-	var q: Array = m.ui.menu._hit("quick"); check("the endless waves are one press away on the title", not q.is_empty() and m.ui.menu.stops()[0][0] == "quick"); m.ui.menu._press(q)
-	check("no page in between", await _until(func(): return Game.playing and not m._busy, 20.0) and Game.asc == Asc.TOP and Worlds.map_of(Game.world) == 0); await wait(0.3); P = Game.player; P.bot = {"x": false}; P.god = true; Game.stats.time = 500.0; Game.save(); var id := Game.world
+	var m := get_parent(); var W := Waves.I; var o: OverUi = Game.ui.over; m.ui.menu._side("new"); m.ui.menu.lobby.level = 10; m.ui.menu.lobby.fresh_map = false; await wait(0.6); await snap(); Game.record = 9
+	var q: Array = m.ui.menu._hit("newgo"); check("the endless waves are on the page of the adventure", not q.is_empty()); m.ui.menu._press(q)
+	check("and they begin", await _until(func(): return Game.playing and not m._busy, 20.0) and Game.asc == Asc.TOP and Worlds.map_of(Game.world) == 0); await wait(0.3); P = Game.player; P.bot = {"x": false}; P.god = true; Game.stats.time = 500.0; Game.save(); var id := Game.world
 	check("in good health", P.hp > P.max_hp - 0.5); check("a run that counts, saved", Game.run.ok and Game.run.from == 1 and Game.worlds.all[id].kept); W.ready(); await _until(func(): return W.s.ph == "fight"); await wait(1.0); Game.owed = 1
 	P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); await wait(0.3); check("down, and it is written down at once", P.down and Game.worlds.all[id].p.run.get("over", false)); await snap()
 	m.to_title(); await wait(0.3); Game.open_world(id); m.start("solo", ""); check("leaving now does not help", await _until(func(): return o.visible and o.kind == "fallen", 6.0)); P = Game.player; await wait(1.6); await snap()
@@ -2074,7 +2077,7 @@ func s_video() -> void:
 	u.set_video("res", 1.0); u.set_video("glow", 1); check("back to what High says is High again", st.video.is_empty() and now.call() == want[2])
 	u.open_pause(); var m: MenuUi = u.menu; m._side("settings"); await wait(0.5); await snap(); m._press(m._hit("page1")); await wait(0.4); await snap()
 	m._press(m._hit("res0")); await wait(0.1); check("the buttons do it", is_equal_approx(vp.scaling_3d_scale, 0.5)); await snap(); m._press(m._hit("gfx2")); await wait(0.1); check("High puts everything back", now.call() == want[2] and st.video.is_empty())
-	m._press(m._hit("fps0")); await wait(0.1); check("the frame rate can be shown", st.fps); m._press(m._hit("fps1")); m._press(m._hit("page0")); u.close_all(); await wait(0.5)
+	m._press(m._hit("fps0")); await wait(0.1); check("the frame rate can be shown", st.fps); m._press(m._hit("fps1")); m._press(m._hit("page2")); await wait(0.3); await snap(); m._press(m._hit("page0")); u.close_all(); await wait(0.5)
 	var h: Hud = u.hud; var n := [0, 0]; h.draw.connect(func(): n[0] += 1); h.still.draw.connect(func(): n[1] += 1); h.toasts.clear(); h.biome_t = 9.0; await wait(2.0)
 	check("the still half of the HUD is drawn %d times, the rest %d times" % [n[1], n[0]], n[1] >= 1 and n[1] <= 36 and n[0] >= n[1]); check("both know the same", h.still.hp_lag == h.hp_lag or absf(h.still.hp_lag - h.hp_lag) < 0.1); check("you are on the radar", h.dial.has("me")); await snap()
 	n[1] = 0; Game.toast("Hello", Kit.SUN); await get_tree().process_frame; await get_tree().process_frame; check("something new shows at once", n[1] >= 1)
@@ -2260,12 +2263,12 @@ func s_changes() -> void:
 
 func s_newgame() -> void:
 	## New game from the title, what a save remembers, and what happens when all three are in use.
-	var m := get_parent(); var u: Ui = m.ui; var L := u.menu.lobby; u.set_lang("en"); m.to_title(); await wait(0.5); check("nothing saved yet: the quick run is the first stop, then the adventure, and the only ones alone", u.menu.stops()[0][0] == "quick" and u.menu.stops()[1][0] == "new" and u.menu.stops()[2][0] == "join"); _rich(); m.start("solo", ""); await wait(0.6); P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true
+	var m := get_parent(); var u: Ui = m.ui; var L := u.menu.lobby; u.set_lang("en"); m.to_title(); await wait(0.5); check("nothing saved yet: the adventure is the first stop, and the only one alone", u.menu.stops()[0][0] == "new" and u.menu.stops()[1][0] == "join"); _rich(); m.start("solo", ""); await wait(0.6); P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true
 	var k: Vector2i = World.I.data.props.keys()[0]; var t: String = World.I.data.props[k].keys()[0]; var was: Transform3D = World.I.prop_mm[k][t].get_instance_transform(0); var ch: int = Game.poi.nodes.keys().filter(func(i): return Game.poi.nodes[i].d.t == "chest")[0]; var shop: int = Game.poi.stock.keys()[0]
 	World.I.break_prop(k.x, k.y, t, 0, 1); Game.poi.opened[ch] = World.I.gt - 40.0; Enemies.I.apply_camps([[0, 900]]); Game.drops.add(Vector3(0, 9, 330), 0, ["m:rushhour"], 9100); Game.bosses_down["hoa"] = true; Game.sigs["sprinkler"] = true; Weather.I.change(0, "gale", 77.0); World.I.tod = 0.9
 	Game.dry = 72.0; Game.drops.add(Vector3(0, 9, 330), 0, ["m:spark"], 9110, false, true)
 	Game.poi.stock[shop].sold |= 4; var goods := _goods(shop); await wait(1.0); m.to_title(); await wait(0.5); var id := Game.world
-	check("one save on the title, and the quick run right after it", Game.worlds.saves().size() == 1 and u.menu.stops()[0][0] == "saves" and u.menu.stops()[1][0] == "quick"); print("  ", u.menu.stops()[0][2], "   ", FileAccess.get_file_as_string(Game.worlds.dir + id + ".json").length() / 1024, " KB")
+	check("one save on the title, and the adventure right after it", Game.worlds.saves().size() == 1 and u.menu.stops()[0][0] == "saves" and u.menu.stops()[1][0] == "new"); print("  ", u.menu.stops()[0][2], "   ", FileAccess.get_file_as_string(Game.worlds.dir + id + ".json").length() / 1024, " KB")
 	Game.worlds.open(Game.worlds.dir); Game.reset_profile(); Game.world = ""; Game.load_save(); check("found again after a restart", Game.world == id and _is_rich()); u.menu._side("saves"); await wait(0.5); await snap()
 	u.menu._press(u.menu._hit("sv00")); await wait(0.8); P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; check("quitting and continuing keeps your things", Game.playing and _is_rich() and Game.color == 5)
 	check("and the world: broken things, chests", World.I.dead_props.size() == 1 and Game.poi.opened.has(ch) and absf(World.I.gt - Game.poi.opened[ch] - 42.0) < 3.0); check("camps, bosses, signatures", Enemies.I.camp_sync().size() == 1 and Game.bosses_down.has("hoa") and Game.sigs.has("sprinkler"))

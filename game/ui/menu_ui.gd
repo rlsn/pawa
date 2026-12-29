@@ -2,7 +2,7 @@ class_name MenuUi
 extends Scr
 ## Title and pause share one idea: the options are stops on a line, and a train sits at the one you mean.
 var mode := "title"             # title | pause
-var side := ""                  # "" | saves | settings | keys | join | host | new | keep | changes
+var side := ""                  # "" | saves | settings | join | host | new | keep | changes
 var listen := ""                # the action waiting for its new key
 var status := ""; var status_bad := false
 var name_in: LineEdit; var code_in: LineEdit
@@ -38,15 +38,13 @@ func stops() -> Array:
 	if mode == "title":
 		var sv: Array = Game.worlds.saves(); var old := not sv.is_empty()
 		var l := [["saves", "Continue", Lobby.title_of(sv[0]) + "   " + Lobby.progress(sv[0]), func(): _side("saves")]] if old else []
-		l.append(["quick", "Quick run", Loc.t("Endless waves · about 15 min · a new build every time"), quick])
 		l.append(["new", "Adventure", Loc.f("Open world · {0} bosses · choose how hard it is", [Geo.ARENAS.size()]), func(): _side("new")])
 		l.append_array([
 			["join", "Multiplayer", Loc.t("Find a room, open your own, or type a code"), func(): _multi()],
 			["museum", "Museum", Loc.t("Every monster, module and potential, up close"), func(): ui.open_museum()],
 			["board", "Pawaboard", Loc.t("The best endless runs, and what they carried"), func(): ui.open_board()],
-			["look", "Your look", Loc.t("Clothes, hair, hats and colours"), func(): ui.open_look()],
-			["keys", "Controls", Loc.t("Every key, and how to change it"), func(): _side("keys")], ["settings", "Settings", Loc.t("Mouse, sound, graphics, language"), func(): _side("settings")]])
-		if not Photo.I.all.is_empty(): l.insert(l.size() - 2, ["album", "Team photos", Loc.t("Everybody together, after every boss"), func(): ui.open_album()])
+			["settings", "Settings", Loc.t("Keys, mouse, sound, graphics, language"), func(): _side("settings")]])
+		if not Photo.I.all.is_empty(): l.insert(l.size() - 1, ["album", "Team photos", Loc.t("Everybody together, after every boss"), func(): ui.open_album()])
 		if not OS.has_feature("web"): l.append(["exit", "Quit", Loc.t("Close the game"), func(): _settle(); get_tree().quit()])      # a browser has a tab to close
 		return l
 	var a := [["resume", "Resume", "", func(): ui.close_all()], ["build", "Powers", Loc.t("Rearrange your modules") if Net.online else Loc.t("Rearrange your modules with time stopped"), func(): ui.open_build(true)], ["map", "World map", "", func(): ui.open_map(false)]]
@@ -54,8 +52,7 @@ func stops() -> Array:
 	elif not Net.last.is_empty() and not Game.practice: a.append(["rejoin", "Rejoin your friends", Loc.f("Trying to get back into room {0}", [Net.last.room]) if Net.connecting else Loc.f("Room {0}", [Net.last.room]), func(): Net.rejoin()])
 	if not Game.practice: a.append(["look", "Your look", Loc.t("Clothes, hair, hats and colours"), func(): ui.open_look()])
 	if not Photo.I.all.is_empty(): a.append(["album", "Team photos", Loc.t("Everybody together, after every boss"), func(): ui.open_album()])
-	a.append(["keys", "Controls", Loc.t("Every key, and how to change it"), func(): _side("keys")])
-	a.append(["settings", "Settings", Loc.t("Mouse, sound, graphics, language"), func(): _side("settings")])
+	a.append(["settings", "Settings", Loc.t("Keys, mouse, sound, graphics, language"), func(): _side("settings")])
 	a.append(["unstuck", "Unstuck", Loc.t("A few steps to open ground") if Game.player == null or Game.player.stuck_cd <= 0.0 else Loc.f("Unstuck again in {0} s", [ceili(Game.player.stuck_cd)]), _unstuck])
 	if Game.practice: a.append(["wx", "Change the weather", Loc.f("Now: {0}", [Loc.t(Weather.K[Weather.I.here].n)]), func(): var l := Weather.K.keys(); Weather.I.set_all(l[(l.find(Weather.I.here) + 1) % l.size()])])
 	if Game.practice: a.append(["quit", "Leave the practice room", Loc.t("Back to the museum. Nothing here is saved"), func(): ui.on_quit.call()]); return a
@@ -64,10 +61,6 @@ func stops() -> Array:
 	return a
 
 func _side(s: String) -> void: _settle(); counted = Count.on(); side = "" if side == s else s; side_t = 0.0; status = ""; listen = ""; lobby.opened(side); if side == "changes": changes.open()
-func quick() -> void:
-	## Straight into the endless waves from the title, no page in between, on the map that is already loaded. With all saves in use it is a
-	## visit, as any fourth world is.
-	_settle(); lobby.opened(""); Game.new_game(Asc.TOP, Worlds.new_id()); ui.go("solo", "")
 
 func _draw() -> void:
 	hots.clear(); var S := size; side_t += dt
@@ -106,22 +99,23 @@ func _draw() -> void:
 		if side == "": _full_pill(S); if Daily.now != "": _daily(S, Daily.now, "", S.y - 124.0, e)
 	match side:
 		"settings": _settings(S)
-		"keys": _keys(S)
 		"changes": changes.draw(self, _side_rect(S, pk), pk)
 	if status != "": 
 		var sw := minf(Kit.width(status, 17, "bold") + 52, 640.0); var sy := S.y - (176.0 if mode == "title" else 124.0)
 		Kit.plate(self, Rect2(134, sy, sw, 44), Kit.RED if status_bad else Kit.SUN); Kit.text(self, Vector2(160, sy + 28), status, 17, Color.WHITE, "bold", 0, 590)
 
 func _card(S: Vector2, e: float) -> void:
-	## Who you are, which language you read, and what is new.
-	var y := S.y - 112.0
-	Kit.plate(self, Rect2(134, y, 516, 72), Game.HERO_COLORS[Game.color]); name_in.position = Vector2(162, y + 14); name_in.size = Vector2(196, 44)
+	## Who you are and what you wear, which language you read, and what is new.
+	var y := S.y - 112.0; var ct := Loc.t("Changelog"); var cw := Kit.width(ct, 17, "bold") + 34; var lt := Loc.t("Your look"); var lw := Kit.width(lt, 17, "bold") + 62
+	if 654.0 + lw + 14.0 > S.x - 60.0 - cw - LANG_W: lt = ""; lw = 44.0      # no room next to the language: only the hat
+	Kit.plate(self, Rect2(134, y, 534 + lw, 72), Game.HERO_COLORS[Game.color]); name_in.position = Vector2(162, y + 14); name_in.size = Vector2(196, 44)
 	for i in Game.HERO_COLORS.size():
 		var c := Vector2(378 + i * 22, y + 36); var h := hot("c%d" % i, Rect2(c - Vector2(11, 20), Vector2(22, 40)), func(): dirty = 0.5; Game.color = i; ui.on_color.call())
 		var on: bool = i == Game.color
 		if on: draw_circle(c, 11.5, Color.WHITE, true, -1, true)
 		draw_circle(c, (8.5 if on else 7.5) + h * 2.0, Game.HERO_COLORS[i], true, -1, true)
-	var ct := Loc.t("Changelog"); var cw := Kit.width(ct, 17, "bold") + 34; pill("changes", Rect2(S.x - 40 - cw, S.y - 74, cw, 38), ct, side == "changes", func(): _side("changes"))
+	var lr := Rect2(654, y + 14, lw, 44); pill("look", lr, "", false, func(): ui.open_look()); draw_texture_rect(Icons.tex("hat"), Rect2(lr.position + Vector2(10, 9), Vector2(24, 24)), false); Kit.text(self, lr.position + Vector2(44, 28), lt, 17, Color.WHITE, "bold")
+	pill("changes", Rect2(S.x - 40 - cw, S.y - 74, cw, 38), ct, side == "changes", func(): _side("changes"))
 	_language("lang", Rect2(S.x - 48 - cw - LANG_W, S.y - 74, LANG_W, 38))
 	if side != "": return      # the panel covers what follows
 	_full_pill(S); if Game.settings.daily: _daily(S, Daily.of(Daily.day()), Loc.f("Next one in {0} h", [Daily.hours()]), 92.0, e)
@@ -149,13 +143,15 @@ func _side_rect(S: Vector2, k: float) -> Rect2:
 	var w := clampf(S.x - 640.0, 480.0, 640.0); var top := 20.0 if S.y < 760.0 else 55.0; var hh := minf(S.y - top - 95.0, 690.0)      # ends above the language row
 	return Rect2(S.x - w - 40 + (1.0 - k) * 60.0, maxf(top, (S.y - hh) * 0.5 - 20), w, hh)
 
-var video := false              # which half of the settings is open
+var page := 0                  # of the settings: general, video, controls
 func _settings(S: Vector2) -> void:
 	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var st: Dictionary = Game.settings
 	var r := _side_rect(S, k); var w := r.size.x; var hh := r.size.y
 	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Settings"), 32, Color(1, 1, 1, k), "head", 0, w * 0.42 - 50)
-	var web := OS.has_feature("web"); var rows := 11 if video else 10 if web else 9; var foot := 34.0 if web or video else 0.0; var g := minf((hh - 88.0 - foot) / rows, 52.0); var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
-	for i in 2: pill("page%d" % i, Rect2(cx + i * (cw * 0.5 + 4.0), r.position.y + 22, cw * 0.5 - 4.0, 36), Loc.t("Video") if i else Loc.t("General"), video == (i == 1), func(): video = i == 1)
+	var web := OS.has_feature("web"); var rows := 11 if page == 1 else 10 if web else 9; var foot := 34.0 if web or page == 1 else 0.0; var g := minf((hh - 88.0 - foot) / rows, 52.0); var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
+	var tw := (cw - 16.0) / 3.0; var tabs := [Loc.t("General"), Loc.t("Video"), Loc.t("Controls")]
+	for i in 3: pill("page%d" % i, Rect2(cx + i * (tw + 8.0), r.position.y + 22, tw, 36), tabs[i], page == i, func(): page = i; listen = "")
+	if page == 2: _keys(r, k); return
 	var rowy := [y]       # boxed so the helpers below see it move
 	var lab := func(t: String) -> void: Kit.text(self, Vector2(lx, rowy[0] + g * 0.5 + 6), Loc.t(t), 18, Color(1, 1, 1, k), "bold", 0, w * 0.42 - 50)
 	var seg := func(id: String, opts: Array, cur: int, cb: Callable) -> void:
@@ -165,7 +161,7 @@ func _settings(S: Vector2) -> void:
 	var sld := func(id: String, lo: float, hi: float, fmt: Callable) -> void:
 		slider(id, Rect2(cx, rowy[0] + g * 0.5 - 4, cw - 78, 8), inverse_lerp(lo, hi, st[id]), _set_slider.bind(id, lo, hi)); Kit.text(self, Vector2(cx + cw, rowy[0] + g * 0.5 + 6), fmt.call(st[id]), 17, Kit.SUN, "num", 2); rowy[0] += g
 	var pc := func(x: float) -> String: return "%d%%" % roundi(x * 100)
-	if video: _video(lab, seg, sld, pc); Kit.text(self, Vector2(lx, rowy[0] + 18), Loc.t("Low, Medium and High set the five rows below them. Lower the 3D resolution first if the game is slow."), 14, Color(Kit.DIM, k), "body", 0, w - 72); return
+	if page == 1: _video(lab, seg, sld, pc); Kit.text(self, Vector2(lx, rowy[0] + 18), Loc.t("Low, Medium and High set the five rows below them. Lower the 3D resolution first if the game is slow."), 14, Color(Kit.DIM, k), "body", 0, w - 72); return
 	lab.call("Language"); _language("sl", Rect2(cx, rowy[0] + g * 0.5 - minf(18.0, g * 0.5 - 2.0), minf(cw, LANG_W + 40.0), minf(36.0, g - 4.0))); rowy[0] += g
 	lab.call("Mouse sensitivity"); sld.call("sens", 0.2, 3.0, func(x): return "%.2f" % x)
 	lab.call("Vertical look"); seg.call("inv", [Loc.t("Normal"), Loc.t("Inverted")], int(st.invert), func(i): dirty = 0.5; st.invert = i == 1)
@@ -195,22 +191,24 @@ func _video(lab: Callable, seg: Callable, sld: Callable, pc: Callable) -> void:
 	lab.call("Screen shake"); sld.call("shake", 0.0, 1.0, pc)
 	lab.call("Show frames per second"); seg.call("fps", [Loc.t("On"), Loc.t("Off")], 0 if st.fps else 1, func(i): dirty = 0.5; st.fps = i == 0)
 
-func _keys(S: Vector2) -> void:
+func _keys(r: Rect2, k: float) -> void:
 	## What every key does. Click one, then press the key you would rather use.
-	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var r := _side_rect(S, k); var w := r.size.x; var hh := r.size.y
-	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Controls"), 32, Color(1, 1, 1, k), "head", 0, w * 0.42)
-	pill("keysreset", Rect2(r.end.x - 36 - w * 0.42 * (0.5 if mode == "pause" and not Game.practice else 1.0), r.position.y + 22, w * 0.42 * (0.5 if mode == "pause" and not Game.practice else 1.0), 36), Loc.t("Back to the usual keys"), false, func(): Game.settings.keys = {}; listen = ""; Game.save(); Game.changed.emit())
-	var ids: Array = Game.KEYS.keys(); var g := (hh - 146.0) / (ids.size() + 1); var y := r.position.y + 72.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.62; var cw := w * 0.38 - 36
+	var w := r.size.x; var low := r.size.y < 560.0; var by := r.end.y - (44.0 if low else 94.0)      # a low window keeps the keys and leaves out the two hints
+	var ids: Array = Game.KEYS.keys(); var y := r.position.y + 72.0; var g := (by - 8.0 - y) / (ids.size() + 1); var lx := r.position.x + 36; var cx := r.position.x + w * 0.62; var cw := w * 0.38 - 36
 	for i in ids.size():
 		var id: String = ids[i]; var info := Loc.t(Game.KEYS[id][1]); var on: bool = listen == id
 		if id.length() == 2: info += "   " + Loc.t(Game.DRINKS[Game.DRINK_KEYS[int(id[1])]][1])
 		Kit.text(self, Vector2(lx, y + g * 0.5 + 6), info, 16, Color(1, 1, 1, k), "bold", 0, w * 0.62 - 50)
-		pill("key_" + id, Rect2(cx, y + 2, cw, g - 5), Loc.t("Press a key") if on else Game.key_name(id), on, func(): listen = "" if listen == id else id)
+		pill("key_" + id, Rect2(cx, y + 2, cw, g - 5), "", on, func(): listen = "" if listen == id else id)
+		Kit.text(self, Vector2(cx + cw * 0.5, y + g * 0.5 + 4.5), Loc.t("Press a key") if on else Game.key_name(id), int(clampf(g - 9.0, 10.0, 15.0)), Kit.INK if on else Color.WHITE, "bold", 1, cw - 14)
 		y += g
 	Kit.text(self, Vector2(lx, y + g * 0.5 + 6), Loc.t("Fire your two powers"), 16, Color(1, 1, 1, k), "bold", 0, w * 0.62 - 50); Kit.text(self, Vector2(cx + cw * 0.5, y + g * 0.5 + 6), Loc.t("Left and right mouse button"), 14, Color(Kit.DIM, k), "bold", 1, cw)
-	if mode == "pause" and not Game.practice: pill("again", Rect2(r.end.x - 36 - w * 0.42, r.position.y + 22, w * 0.42 * 0.48, 36), Loc.t("First steps again"), false, func(): Game.ui.hud.begin(); ui.close_all())
-	Kit.text(self, Vector2(lx, r.end.y - 42), Loc.t("Tab opens this menu. Enter opens the chat when you play together."), 14, Color(Kit.DIM, k), "body", 0, w - 72)
-	Kit.text(self, Vector2(lx, r.end.y - 21), Loc.t("Forward twice also sprints. Dashing makes you untouchable for a moment."), 14, Color(Kit.DIM, k), "body", 0, w - 72)
+	var both := mode == "pause" and not Game.practice; var bw := (w - 80.0) * 0.5
+	pill("keysreset", Rect2(r.end.x - 36 - bw, by, bw, 32), Loc.t("Back to the usual keys"), false, func(): Game.settings.keys = {}; listen = ""; Game.save(); Game.changed.emit())
+	if both: pill("again", Rect2(lx, by, bw, 32), Loc.t("First steps again"), false, func(): Game.ui.hud.begin(); ui.close_all())
+	if low: return
+	Kit.text(self, Vector2(lx, r.end.y - 38), Loc.t("Tab opens this menu. Enter opens the chat when you play together."), 14, Color(Kit.DIM, k), "body", 0, w - 72)
+	Kit.text(self, Vector2(lx, r.end.y - 18), Loc.t("Forward twice also sprints. Dashing makes you untouchable for a moment."), 14, Color(Kit.DIM, k), "body", 0, w - 72)
 
 func _input(e: InputEvent) -> void:
 	if listen == "" or not visible: return

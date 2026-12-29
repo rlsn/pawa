@@ -38,7 +38,7 @@ func _draw() -> void:
 	Kit.text(self, Vector2(bx, 58), bt, 17, Color.WHITE.lerp(Kit.SUN, bh), "bold"); Kit.key(self, Vector2(bx - 48, 52), "Tab"); Kit.text(self, Vector2(34 + w + 30, 60), Loc.t("The 30 best endless runs. Wave after wave, one life."), 17, Kit.DIM, "bold", 0, bx - 100 - w - 64)
 	Kit.box(self, left, Color(Kit.PANEL, 0.96), Color(0, 0, 0, 0), 0, 14); Kit.box(self, right, Color(Kit.PANEL, 0.96), Color(0, 0, 0, 0), 0, 14)
 	if state != "ok" or top.is_empty():
-		var t: Array = {"wait": [Loc.t("One moment..."), ""], "none": [Loc.t("The Pawaboard cannot be reached"), Loc.t("Check your connection, or try again in a moment.")], "ok": [Loc.t("Nobody is on it yet"), Loc.t("Press Quick run on the title. The first place is free.")]}[state]
+		var t: Array = {"wait": [Loc.t("One moment..."), ""], "none": [Loc.t("The Pawaboard cannot be reached"), Loc.t("Check your connection, or try again in a moment.")], "ok": [Loc.t("Nobody is on it yet"), Loc.t("Choose Endless mode under Adventure. The first place is free.")]}[state]
 		Kit.text(self, left.get_center(), t[0], 22, Color.WHITE, "head", 1, L - 50); Kit.wrap(self, left.get_center() + Vector2(0, 32), t[1], L - 80, 16, Kit.DIM, "body", 1)
 		if state == "none": big("again", Rect2(left.get_center() + Vector2(-110, 80), Vector2(220, 50)), Loc.t("Try again"), func(): state = "wait"; _load())
 		return

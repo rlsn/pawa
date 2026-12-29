@@ -9,7 +9,7 @@ An open-world co-op action shooter: everybody woke up with powers, and yours are
 - **Rooms for up to six players.** Browse open rooms, search, or lock yours with a password.
 - **Three saved worlds**, each to be continued alone or with friends.
 - **Ascension 0 to 9** for when the world gets too friendly: pick how hard a run is before it starts, and it stays that way.
-- **Endless mode has no end**, one press away on the title (Quick run). Wave after wave, each somewhere else on the map, a boss every fifth, and the monsters grow with every wave. So does your build: shots built into other shots, potentials that learn.
+- **Endless mode has no end**, under Adventure on the title. Wave after wave, each somewhere else on the map, a boss every fifth, and the monsters grow with every wave. So does your build: shots built into other shots, potentials that learn.
 
 **Play: [pawa.dev](https://pawa.dev)** (desktop browser, mouse and keyboard), or download the [Windows version](../../releases/latest). English, 简体中文, 日本語.
 
