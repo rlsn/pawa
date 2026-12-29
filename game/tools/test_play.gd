@@ -1025,13 +1025,13 @@ func s_gags4() -> void:
 	get_parent().to_title(); await wait(0.3)
 
 func s_gags5() -> void:
-	## Those that stand somewhere, run, wait or do something to you.
-	var o := await _gag_room()
+	## Those that stand somewhere, run, wait or do something to you. A lucky hit would do twice what is asked for.
+	var o := await _gag_room(); for id in ["inhale", "recall"]: Mods.get_mod(id).cr = 0.0
 	await _clean(o); var e := _foe_at(o, 0, -9, "dummy"); var out := {}; _spy(out); Game.powers[0].set_slots([]); P.bot = {"fire0": true}; await wait(0.2); mine(["inhale"], P.center(), Vector3.FORWARD); await wait(1.0); check("G3 still breathing in", out.is_empty()); await snap(); await wait(1.0); check("G3 the whole breath (%.0f)" % out.get(e.eid, 0.0), absf(out.get(e.eid, 0.0) - 190.0) < 12.0)
 	out.clear(); P.bot = {"fire0": true}; mine(["inhale"], P.center(), Vector3.FORWARD); await wait(0.6); P.bot = {"x": 1}; await wait(0.3); check("G3 a short one is weaker (%.0f)" % out.get(e.eid, 0.0), out.get(e.eid, 0.0) > 40.0 and out.get(e.eid, 0.0) < 100.0); _unspy()
 	await _clean(o); e = _foe_at(o, 0, -5, "dummy"); out.clear(); _spy(out); mine(["cutfirst"], P.center(), Vector3.FORWARD); await wait(0.6); check("G3 cut first (%.0f)" % out.get(e.eid, 0.0), out.get(e.eid, 0.0) < 1.0); await wait(0.9); check("G3 and explain later (%.0f)" % out.get(e.eid, 0.0), absf(out.get(e.eid, 0.0) - 72.0) < 6.0)
 	await _clean(o); out.clear(); e = _foe_at(o, 0, -7, "dummy"); var z := P.position.z; mine(["trolley"], P.center(), Vector3.FORWARD); await wait(0.8); check("G3 the trolley goes a long way (%.1f m) and through them (%.0f)" % [z - P.position.z, out.get(e.eid, 0.0)], z - P.position.z > 10.0 and out.get(e.eid, 0.0) > 55.0)
-	await _clean(o); out.clear(); e = _foe_at(o, 0, -10, "dummy"); mine(["recall"], P.center(), (e.center() - P.center()).normalized()); await wait(1.2); var l: Array = Combat.I.projs.filter(func(p): return p.d.kind == "recall"); var first: float = out.get(e.eid, 0.0); check("G3 the hammer lies there (%.0f)" % first, l.size() == 1 and l[0].stuck and first > 55.0); await snap(); mine(["recall"], P.center(), Vector3.FORWARD); await wait(1.2); check("G3 and comes back harder (%.0f)" % (out.get(e.eid, 0.0) - first), Combat.I.projs.is_empty() and out.get(e.eid, 0.0) - first > 90.0); _unspy()
+	await _clean(o); out.clear(); e = _foe_at(o, 0, -10, "dummy"); mine(["recall"], P.center(), (e.center() - P.center()).normalized()); await wait(1.2); var l: Array = Combat.I.projs.filter(func(p): return p.d.kind == "recall"); var first: float = out.get(e.eid, 0.0); check("G3 the hammer lies there (%.0f)" % first, l.size() == 1 and l[0].stuck and first > 55.0); await snap(); mine(["recall"], P.center(), Vector3.FORWARD); await _until(func(): return Combat.I.projs.is_empty(), 3.0); await wait(0.1); check("G3 and comes back harder (%.0f)" % (out.get(e.eid, 0.0) - first), Combat.I.projs.is_empty() and out.get(e.eid, 0.0) - first > 90.0); _unspy()
 	await _clean(o); e = _foe_at(o, 0, -11, "dummy"); out.clear(); _spy(out); mine(["crowdfund"], P.center(), Vector3.FORWARD); await wait(0.5); for i in 4: mine(["spark"], P.center(), Vector3.UP); await wait(0.1)
 	var orb: Array = Combat.I.projs.filter(func(p): return p.d.kind == "crowdfund"); P.pitch = -0.2; var full: float = orb[0].xd if orb else 0.0; check("G3 everybody chips in (%.0f)" % full, absf(full - 700.0) < 1.0); await snap(); await wait(4.6); check("G3 and then it is thrown (%.0f)" % out.get(e.eid, 0.0), out.get(e.eid, 0.0) > 300.0); _unspy()
 	get_parent().to_title(); await wait(0.3)
@@ -1049,6 +1049,33 @@ func s_gags7() -> void:
 	await _clean(o); mine(["frenzy"], P.center(), Vector3.FORWARD); check("G3 faster", P.hurry_t > 11.0); P.hurry_t = 0.0; for i in 12: _foe_at(o, (i % 4) * 2.0 - 3.0, -8.0 - i / 4 * 2.0, "thug", 50.0); await wait(0.05)
 	var n := Enemies.I.units.size(); mine(["half"], P.center(), Vector3.FORWARD); await wait(0.4); check("G3 half of %d are left (%d)" % [n, Enemies.I.units.size()], absi(Enemies.I.units.size() - n / 2) <= 1)
 	get_parent().to_title(); await wait(0.3)
+
+func _look_at(q: Vector3) -> void:      # puts the crosshair on it
+	for _i in 12: var u := (q - P.cam.global_position).normalized(); P.yaw = atan2(-u.x, -u.z); P.pitch = asin(u.y); await get_tree().process_frame
+func s_gags9() -> void:
+	## A Dodgeball comes back, whatever it hits, and when it hits nothing.
+	var o := await _gag_room()
+	var got := func() -> int: return Gags.I._count(P.pid, "catch")
+	var gone := func() -> bool: return not Combat.I.projs.any(func(p): return p.d.id == "dodge")
+	var wall := StaticBody3D.new(); wall.collision_layer = 1; wall.collision_mask = 0; var c := CollisionShape3D.new(); var x := BoxShape3D.new(); x.size = Vector3(8, 6, 0.5); c.shape = x; wall.add_child(c); add_child(wall); wall.global_position = o + Vector3(0, -60, -9)
+	for w in [["the sky", Vector3(0, 30, -60)], ["the ground", Vector3(0, 0, -9)], ["a wall", Vector3(0, 1.5, -9)], ["a monster", Vector3(0, 1.0, -9)], ["the sky, running away", Vector3(0, 30, -60)]]:
+		await _clean(o); Gags.I.stacks.clear(); wall.global_position.y = o.y + (2.0 if w[0] == "a wall" else -60.0); var e: Enemy = _foe_at(o, 0, -9, "dummy") if w[0] == "a monster" else null; var out := {}; _spy(out)
+		await ticks(3); await _look_at(e.center() if e else o + w[1]); equip(0, ["dodge"], {"spread": 0.0}); P.bot = {KEY_S: true} if "away" in w[0] else {"x": 1}; P._fire(0, Game.powers[0], 0); await ticks(2); var flew: bool = not gone.call(); await _until(gone, 4.0); _unspy()
+		check("G5 a Dodgeball comes back from %s (%d caught%s)" % [w[0], got.call(), ", %d hits" % out.get("n", 0) if e else ""], flew and got.call() == 1 and (e == null or out.get("n", 0) >= 1))
+	wall.queue_free()
+
+func s_gags10() -> void:
+	## A Microwave shoots where the crosshair is, and nothing hangs in the air that should not be seen.
+	var o := await _gag_room(); await _clean(o); var hang := {}; var seen := 0
+	for id in Mods.order:
+		var m := Mods.get_mod(id); if not m.type in [Mods.T.PROJ, Mods.T.STATIC] or m.kind in ["tele", "blink", "wxask"]: continue
+		Combat.I.clear(); seen += 1; mine([id], P.center() + Vector3(0, 0.4, -0.5), Vector3.FORWARD); await ticks(3)
+		for p in Combat.I.projs: if p.d.v != "none" and p.pose == 0 and p.vel.length() < 0.1: hang[p.d.id] = p.d.v
+	await _clean(o); mine(["micro"], P.center(), Vector3.RIGHT); await ticks(20); var box: Array = Combat.I.projs.filter(func(p): return p.d.id == "micro"); check("G5 a Microwave faces the way it shoots", box.size() == 1 and absf(angle_difference(box[0].spin, atan2(-box[0].dirv.x, -box[0].dirv.z))) < 0.05 and absf(box[0].spin) > 1.0)
+	check("G5 none of %d modules leaves a shape behind that points nowhere %s" % [seen, hang if hang else ""], hang.is_empty() and seen > 100)
+	for w in [["a monster", 9.0, true], ["a monster far away", 13.0, true], ["the ground in front of one", 13.0, false], ["one right in front of you", 1.6, true]]:
+		await _clean(o); var e := _foe_at(o, 0, -w[1], "dummy"); var hp := e.hp; await ticks(3); await _look_at(e.center() if w[2] else o + Vector3(0, 0, -7)); equip(0, ["micro"], {"spread": 0.0}); P._fire(0, Game.powers[0], 0); await ticks(2)
+		var l := Combat.I.projs.filter(func(p): return p.d.id == "micro"); var u: Vector3 = l[0].dirv if l else Vector3.ZERO; await wait(2.6); check("G5 a Microwave aimed at %s cooks it (%.0f degrees up)" % [w[0], rad_to_deg(asin(u.y))], e.hp < hp)
 
 func s_gags6() -> void:
 	## What the modifiers look up when they hit, and the small things you carry.

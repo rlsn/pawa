@@ -128,7 +128,9 @@ func begin(p: Combat.Proj, dir: Vector3, k: int) -> void:
 			if d.has("across"): p.dirv = flat.cross(Vector3.UP); p.pos = at - p.dirv * d.s * p.life * 0.5; Sfx.at("horn" if Sfx.lib.has("horn") else "wind", at, 0.0, 0.7)
 			else: p.dirv = flat; p.pos = p.pos - flat * 26.0 + Vector3.UP * 11.0; Sfx.at("roar", p.pos, 2.0, 0.6)
 			p.vel = p.dirv * d.s; p.ppos = p.pos; p.org = p.pos
-		"micro": p.pos = _stand(p.pos + flat * 2.0, 1.0) if first else p.pos; p.dirv = dir if first else flat; p.org = p.pos; p.vel = Vector3.ZERO
+		"micro":
+			p.dirv = flat; if first: _set_up(p, dir, flat)
+			p.org = p.pos; p.vel = Vector3.ZERO
 		"charge", "crowdfund": p.vel = Vector3.ZERO; p.held = first; p.burst = 0
 		"recall":
 			if _call_back(p): return
@@ -162,6 +164,11 @@ static func _stand(q: Vector3, h: float) -> Vector3: return Combat.I._floor(q) +
 func _aimed(p: Combat.Proj, dir: Vector3) -> Vector3:
 	if p.depth >= Combat.STAGE: return Combat.I._floor(p.pos)
 	var h := Combat.I._ray(p.pos, p.pos + dir * 80.0, Combat.PLAYER_RAY); return Combat.I._floor(h.position + Vector3.UP * 0.5) if h else Combat.I._floor(p.pos + dir * 50.0)
+func _set_up(p: Combat.Proj, dir: Vector3, flat: Vector3) -> void:
+	## A Microwave stands lower than your hand and in front of it, so it takes aim from there: at whatever is under the crosshair, and along the ground if that is the ground.
+	var h := Combat.I._ray(p.pos, p.pos + dir * 80.0, Combat.PLAYER_RAY); var to: Vector3 = h.position if h else p.pos + dir * 80.0; var o := to - p.pos
+	if h and h.normal.y > 0.6 and h.collider.collision_layer & 1: to.y += 1.0
+	p.pos = _stand(p.pos + flat * minf(2.0, Vector2(o.x, o.z).length() * 0.5), 1.0); if to.distance_to(p.pos) > 0.3: p.dirv = (to - p.pos).normalized()
 static func face(src: Node3D, from: Vector3) -> Vector3:
 	## Where somebody looks right now.
 	if src is Player: return (src.aim_point() - from).normalized()
@@ -315,7 +322,7 @@ func step(p: Combat.Proj, dt: float) -> bool:
 			var run: float = d.s * p.m.get("smul", 1.0); if p.fl & Mods.F_ACCEL: run = maxf(run, sp)
 			var next := p.pos + f * run * dt; var want: float = World.I.height(next.x, next.z, p.pos.y) + d.tall + absf(sin(p.age * 6.5 + p.phase)) * d.get("bob", 0.0); if World.I.sea(next.x, next.z, p.pos.y, -0.4): want = maxf(want, d.tall)
 			if absf(want - p.pos.y) > 9.0: want = p.pos.y - 9.0 * dt      # over an edge it falls
-			p.vel = f * run; p.vel.y = clampf((want - p.pos.y) / maxf(dt, 0.001), -26.0, 26.0); return false
+			p.dirv = f; p.vel = f * run; p.vel.y = clampf((want - p.pos.y) / maxf(dt, 0.001), -26.0, 26.0); return false
 		"totem":
 			if Game.player and c.team == 0 and Game.player.global_position.distance_to(p.pos) < p.r: _at_desk()
 			if fmod(p.age, 0.5) < dt: Fx.shell(p.pos + Vector3.UP * 0.2, p.r, Color(p.col, 0.5), 0.5, true)
@@ -443,8 +450,14 @@ func gone(p: Combat.Proj, on: Node3D) -> bool:
 			if mine(c) and (on != null or p.age < p.life):
 				var pl := Game.player; var o := p.pos - pl.center(); pl.velocity = o.normalized() * clampf(o.length() * 2.1, 14.0, 38.0) + Vector3.UP * (5.0 if on == null else 3.0); pl.launched = true; pl.coyote = 0.0; Sfx.play("dash", -6.0)
 	if p.d.has("returns") and on != null and not p.back and src and p.trig != Mods.TRIG_DEATH: go_home(p); return true
+	if p.d.has("catch") and on == null and not p.back and src and p.age < p.life and p.split == 0:      # off a wall or the ground
+		if p.xr > 0.0: C._blow(p, p.pos)
+		C.element_at(p.pos, maxf(p.xr, 0.8), p.el, p); if p.trig == Mods.TRIG_HIT: C._trigger(p, p.pos, p.vel.normalized(), false)
+		Fx.sparks(p.pos, p.col, 5, 6.0, 0.25); Sfx.at("bounce", p.pos, -10.0); p.vel *= -0.4; turn_back(p); return true
 	if p.m.has("trophy") and not p.did and on == null and mine(c) and not c.has("prize"): c["prize"] = true; var w: Power = Game.powers[clampi(c.get("i", 0), 0, 1)]; w.mana = minf(w.mana + maxf(p.d.mana, 0.0), w.pot.mana); Fx.word(p.pos, Loc.t("Well tried"), Color("6fb4ff"))
 	return false
+static func turn_back(p: Combat.Proj) -> void:
+	p.back = true; p.hit.clear(); if p.d.has("catch"): p.life = p.age + 3.0; p.fl |= Mods.F_PHASE      # nothing keeps a Dodgeball from its way home
 static func go_home(p: Combat.Proj) -> void: p.back = true; p.fl |= Mods.F_BOOMER; p.hit.clear(); p.pierce = 99; p.age = 0.0; p.life = 3.0; p.vel *= 0.4; p.g = 0.0
 func caught(p: Combat.Proj) -> void:
 	## It is back in your hand.

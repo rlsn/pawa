@@ -49,7 +49,7 @@ const LESSONS := [
 		{"n": "Water, then shock", "d": "Dry Humour always crits what is already wet.", "pot": [6, 2], "row": "water critwet zap", "at": "five"},
 		{"n": "Ice, then a hard hit", "d": "Cold Case always crits what is already chilled. Keep going and it freezes.", "pot": [6, 2], "row": "frost critice pulse"},
 		{"n": "Oil, then fire", "d": "Watch how hard they burn afterwards.", "pot": [6, 2], "row": "oil fire", "at": "five"}]},
-	{"id": "melee", "lv": 1, "n": "Close combat", "t": "Swings hit hard for their mana and have no recoil. Aim at somebody up to 3 m out of reach, and the swing takes you there. A hit breaks off what most monsters are doing, and for a moment you take 30% less damage. Elbow Grease gives mana back, and Punch Card gets better with every hit. Modifiers about flying do nothing for a swing.", "ex": [
+	{"id": "melee", "lv": 1, "n": "Close combat", "t": "Swings hit hard for their mana and have no recoil. A hit breaks off what most monsters are doing, and for a moment you take 30% less damage. Elbow Grease gives mana back, and Punch Card gets better with every hit. Modifiers about flying do nothing for a swing.", "ex": [
 		{"n": "Quick jabs", "d": "Cheap and fast, right in front of you.", "pot": [6, 2], "row": "dmg2 jab", "at": "near"},
 		{"n": "Close is good", "d": "In Your Face costs little, and a swing is always close enough.", "pot": [6, 2], "row": "near dmg2 jab", "at": "near", "up": true},
 		{"n": "In the middle of them", "d": "Walk in between them. The chair hits everybody around you four times.", "pot": [6, 2], "row": "reach near dmg2 chair", "at": "near5", "up": true}]},

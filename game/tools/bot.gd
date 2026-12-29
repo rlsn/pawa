@@ -1800,13 +1800,17 @@ func _swing(slots: Array, sec := 0.35) -> void:      # one cast, straight ahead
 func _lost(e: Enemy) -> int: var n := roundi(e.maxhp - e.hp); e.hp = e.maxhp; e.hpf = 1.0; e.st = 0; return n
 
 func s_blows() -> void:
-	## What it takes to stand next to a monster, and what it feels like: a swing takes you there, breaks off what they do, and for a moment you take less.
+	## What it takes to stand next to a monster, and what it feels like: a swing leaves your feet where they are, breaks off what they do, and for a moment you take less.
 	Weather.I.set_all("clear"); Enemies.I.paused = true; P.god = true; Game.perks = []; Game.touch(); go(60, 330); P.yaw = 0.0; P.pitch = 0.0; await wait(0.5); Enemies.I.clear()
-	for w in ["jab", "bat", "pan", "chair", "opener", "axe"]:
-		go(60, 330); await wait(0.15); var far: float = Mods.get_mod(w).reach + 2.6; var e := _mob(Vector3(0, 0, -far)); await wait(0.1); var at := P.global_position; await _swing([w], 0.6); check("%s: %.1f m away is close enough, %.1f m with one swing" % [w, far, at.distance_to(P.global_position)], e.hp < e.maxhp and at.distance_to(P.global_position) < 4.5); Enemies.I.clear()
-	go(60, 330); await wait(0.15); var a := _mob(Vector3(0, 0, -12)); await wait(0.1); var was := P.global_position; await _swing(["bat"], 0.5); check("nobody within reach: you stay where you are", was.distance_to(P.global_position) < 0.4 and a.hp == a.maxhp)
-	Enemies.I.clear(); go(60, 330); await wait(0.15); a = _mob(Vector3(0, 0, -7.6), 5.0); var next := _mob(Vector3(0.8, 0, -7.8)); await wait(0.1); equip(0, ["bat"]); P._fire(0, Game.powers[0], 0); var due: bool = Combat.I.projs.any(func(p): return p.waits); Enemies.I._remove(a); await wait(0.4); check("whoever it was for is gone: it is for the next one (%s, %.1f m away)" % [due, next.global_position.distance_to(P.global_position)], due and next.hp < next.maxhp); pinned.clear()
-	Enemies.I.clear(); go(60, 330); await wait(0.15); a = _mob(Vector3(0, 0, -7)); await wait(0.1); was = P.global_position; P.bot = {KEY_S: true}; await wait(0.1); var step := P.step_in(a, 2.0); P.bot = {"x": false}; check("and nobody is dragged forward who walks back", not step)
+	for w in ["jab", "bat", "pan", "chair", "opener", "axe", "longarm", "bite", "shake40", "once"]:
+		var r: float = Mods.get_mod(w).reach; var moved := 0.0; var hurt := []; var near := minf(r - 0.6, 8.0)      # there is a hump in the ground 10 m ahead
+		for far in [near, r + 2.4]:
+			go(60, 330); await wait(0.15); var e := _mob(Vector3(0, 0, -far)); await wait(0.1); var at := P.global_position; await _swing([w], 0.6); moved = maxf(moved, at.distance_to(P.global_position)); hurt.append(e.hp < e.maxhp); Enemies.I.clear()
+		check("%s: hits at %.1f m, not at %.1f m, and you stay where you are (%.2f m)" % [w, near, r + 2.4, moved], hurt == [true, false] and moved < 0.4)
+	for w in ["", "shake40"]:
+		go(60, 330); await wait(0.15); var e := _mob(Vector3(0, 0, -3)); await wait(0.1); equip(0, [w] if w != "" else []); var at := P.global_position; if w != "": P._fire(0, Game.powers[0], 0)
+		P.bot = {KEY_S: true}; await _hold(0.5); P.bot = {"x": false}; var way := at.distance_to(P.global_position); check("you can walk away%s (%.1f m in half a second)" % [" while you shake hands" if w != "" else "", way], way > 2.0 and (w == "" or e.hp < e.maxhp)); await wait(0.6); Enemies.I.clear()
+	var a: Enemy
 	# what they were about to do
 	Enemies.I.clear(); go(60, 330); await wait(0.15); a = _mob(Vector3(0, 0, -3)); await wait(0.1); a.wind = 0.6; a.winding = true; await _swing(["bat"], 0.2); check("a hit breaks off what it was about to do", not a.winding and a.stun > 0.0)
 	Enemies.I.clear(); a = Enemies.I.spawn("thug", P.global_position + Vector3(0, 0, -3), 0.0, 1); a.maxhp = 1e5; a.hp = 1e5; a.stagger(); a.stun = 0.0; a.stagger(); check("an elite only once in a while", a.stun == 0.0)
@@ -1876,7 +1880,7 @@ func s_melee() -> void:
 func s_meleelook() -> void:
 	## Every swing halfway through, from the front and from behind.
 	Weather.I.set_all("clear"); Enemies.I.paused = true; P.god = true; go(60, 330); P.yaw = 0.4; P.pitch = -0.1; await wait(0.8); var a := _mob(Vector3(0.4, 0, -3.2)); _mob(Vector3(-2, 0, -2.4)); await wait(0.3)
-	for w in ["jab", "bat", "pan", "chair", "opener", "axe", "lunge", "hammer"]:
+	for w in ["jab", "bat", "pan", "chair", "opener", "axe", "lunge", "hammer", "longarm", "bite"]:
 		go(60, 330); await _hold(0.25); equip(0, [w]); await _hold(0.05); P._fire(0, Game.powers[0], 0); await _hold(0.12 if w != "hammer" else 0.16); await snap()
 	Game.ui.open_build(); await wait(0.4); Game.inv = {}; for m in ["jab", "bat", "pan", "chair", "opener", "axe", "lunge", "hammer", "near", "reach", "grease", "punch", "follow", "p_melee", "p_guard"]: Game.inv[m] = 1
 	Game.changed.emit(); await wait(0.4); await snap(); var b: BuildUi = Game.ui.build

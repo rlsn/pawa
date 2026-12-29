@@ -55,7 +55,6 @@ var kick := 0.0
 var bloom := 0.0               # how far the last cast has thrown the crosshair open, in pixels, see _open()
 var jar := Vector3.ZERO; var shove := 0.0      # the knock the camera has taken, as angles and as metres back. The aim stays where it is, see Feel
 var stick := 0.0               # a swing has landed: your feet stop with it for so long
-var step_t := 0.0; var step_v := Vector3.ZERO      # closing in on whoever you swing at, see step_in()
 var brace_t := 0.0             # a swing has landed: what hits you now hurts less
 var cam_dist := 5.4
 var sight := Basis()           # where the camera would look without a knock: that is where you aim
@@ -239,7 +238,6 @@ func _physics_process(dt: float) -> void:
 		dash_t -= dt
 		velocity = dash_dir * 33.0; if not dive: velocity.y = maxf(velocity.y, 0.5)
 		if dash_t <= 0.0: velocity = dash_dir * maxf(sp, 14.0)
-	elif step_t > 0.0: step_t -= dt; velocity.x = step_v.x; velocity.z = step_v.z; if step_t <= 0.0: velocity.x *= 0.2; velocity.z *= 0.2
 	elif stick > 0.0: stick -= dt; if on: velocity.x *= 0.25; velocity.z *= 0.25
 	var from := center()
 	var incoming := velocity
@@ -304,16 +302,6 @@ func teleport(p: Vector3, quiet := false) -> void:
 	p.y = maxf(p.y, World.I.height(p.x, p.z, p.y) + 0.05)
 	if not quiet: Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -5.0)
 	global_position = p; velocity *= 0.4; iframe = maxf(iframe, 0.2)
-
-var step_from := -9.0
-func step_in(e: Node3D, gap: float) -> bool:
-	## Up to a few metres towards whoever you swing at, so a swing does not end in front of their nose. Whoever walks backwards wants to get away, and stays free to.
-	var o: Vector3 = e.center() - center(); o.y = 0.0
-	if down or dash_t > 0.0 or gap < 0.15 or o.length() < 0.1 or _wish().dot(o.normalized()) < -0.3 or not bot.is_empty() and bot.get("still", false): return false
-	step_v = o.normalized() * STEP_IN; step_t = minf(gap / STEP_IN, 0.18); stick = 0.0
-	if Fx.I.now - step_from > 0.25: Sfx.play("dash", -17.0, 1.3)
-	step_from = Fx.I.now; return true
-const STEP_IN := 26.0
 
 # ------------------------------------------------------------------ casting
 func aim_point() -> Vector3:

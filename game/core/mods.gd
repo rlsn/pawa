@@ -283,7 +283,7 @@ static func _add(id: String, name: String, type: int, rar: int, mana: int, desc:
 			# share: how much of the added damage each hit of something that hits again and again takes.
 			"b": 0, "p": 0, "k": 2.0, "cr": 0.05, "sp": 0.0, "n": 1, "kind": "", "tk": 0, "tn": 0, "tt": 0.35, "home": 0.0, "chain": 0, "share": 1.0}
 		base.merge(m, true)
-		m = base
+		m = base; if m.s == 0.0 and not d.has("v"): m.v = "none"      # what does not fly is no bolt, or one would hang in the air where you stand
 		m["rc"] = RECOIL.get(id.trim_suffix("_t").trim_suffix("_tm").trim_suffix("_2t"), 0.0) if type == T.PROJ else 0.0
 		if m.kind in KINDS or GAGS.any(func(k): return m.has(k)): m["gag"] = true
 	m["i"] = order.size(); m["key"] = order.size()
@@ -360,7 +360,7 @@ static func _build() -> void:
 	_add("potion", "Unstable Potion", P, 0, 17, "Nobody labelled it. Goes off as fire, ice, shock, acid or a sleeping draught, new every time.", {"d": 8.0, "s": 29.0, "l": 3.0, "g": 0.45, "x": 3.8, "xd": 27.0, "v": "flask", "kind": "potion", "cd": 0.2, "c": Color("e07cff")})
 	_add("forkspear", "Split Decision", P, 0, 10, "A spear that cannot make up its mind: a little way out it becomes three.", {"d": 14.0, "s": 56.0, "l": 1.2, "v": "spear", "kind": "forks", "cd": 0.08, "c": Color("9be8c8")})
 	_add("filler", "Filler Content", P, 0, 9, "Five little darts, one after the other. All of them find somebody.", {"d": 4.0, "s": 40.0, "l": 2.2, "n": 5, "share": 0.35, "home": 9.0, "queue": 0.08, "cd": 0.08, "c": Color("c9a4ff")})
-	_add("imp", "Tiny Intern", P, 0, 26, "An imp that walks beside you for 10 s and throws small balls of fire. Unpaid, but keen.", {"d": 8.0, "s": 10.0, "l": 10.0, "p": 99, "e": FIRE, "kind": "helper", "every": 1.0, "ball": "impfire", "far": 30.0, "beside": true, "share": 0.4, "v": "imp", "rt": 0.45, "c": Color("ff7a4a")})
+	_add("imp", "Tiny Intern", P, 0, 26, "An imp that walks beside you for 6 s and throws small balls of fire. Unpaid, but keen.", {"d": 8.0, "s": 10.0, "l": 6.0, "p": 99, "e": FIRE, "kind": "helper", "every": 1.0, "ball": "impfire", "far": 30.0, "beside": true, "share": 0.4, "v": "imp", "rt": 1.2, "c": Color("ff7a4a")})
 	_add("frogs", "Frog Season", P, 0, 16, "Three frogs hop at the nearest monster. A frog that finishes one off comes back as two.", {"d": 11.0, "s": 11.0, "l": 5.0, "r": 0.5, "n": 3, "share": 0.5, "sp": 40.0, "home": 8.0, "kind": "runner", "bob": 1.5, "tall": 0.3, "v": "frog", "cd": 0.25, "c": Color("7bdc4a")})
 	_add("longarm", "Long Arm of HR", P, 0, 7, "Your fist, but twelve metres long.", _x(MEL, {"d": 24.0, "reach": 12.0, "cone": 16.0, "stays": true, "cd": 0.05, "k": 7.0, "c": Color("ff9a4a")}))
 	_add("webs", "Sticky Note", P, 0, 7, "Sticks a monster to the spot for 2.5 s. It can still shout and shoot. Bosses walk it off.", {"d": 12.0, "s": 58.0, "l": 1.2, "r": 0.35, "aff": {"rooted": 2.5}, "v": "note", "cd": 0.05, "c": Color("ffe95c")})

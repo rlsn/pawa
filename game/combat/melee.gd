@@ -12,8 +12,6 @@ const STAMP_T := Mods.STAMP_T
 const GREASE := Mods.GREASE
 const GUARD_T := 2.0
 const RUSH := 33.0             # as fast as a dash
-const CLOSER := 3.2            # metres beyond its reach from which a swing still takes you there
-const LATE := 0.17             # seconds it waits for that. It lands the moment you arrive
 const AIM := 50.0              # degrees around the crosshair in which it looks for somebody
 static var I: Melee
 var mesh: ArrayMesh
@@ -38,31 +36,27 @@ static func begin(p: Combat.Proj, dir: Vector3, depth: int) -> void:
 	p.org = p.pos; p.ppos = p.pos; p.vel = dir * (Vector3(c.src.velocity).length() if p.held and "velocity" in c.src else 0.0)      # a Speeding Ticket counts how fast you run
 	match p.d.kind:
 		"swing":
-			p.life = 0.22; if p.d.has("stays") or not _close_in(p): _hit(p, p.dirv, p.d.cone, true)
-			if p.d.get("parry", false): _parry(p)
-			if p.waits or p.d.get("parry", false): Combat.I._add(p)
-		"whirl": p.life = p.d.get("dur", 0.6); p.tick = 0.0; _close_in(p); p.waits = false; Combat.I._add(p); step(p, 0.0)
+			p.life = 0.22; if not p.d.has("stays"): _turn(p)
+			_hit(p, p.dirv, p.d.cone, true)
+			if p.d.get("parry", false): _parry(p); Combat.I._add(p)
+		"whirl": p.life = p.d.get("dur", 0.6); p.tick = 0.0; _turn(p); Combat.I._add(p); step(p, 0.0)
 		"lunge":
 			p.life = p.d.get("dur", 0.27); p.vel = dir * RUSH; if p.d.has("ride"): var fl := Vector3(dir.x, 0.0, dir.z).normalized() * 6.0; p.dmg *= 1.0 + clampf((World.I.height(p.pos.x, p.pos.z, p.pos.y) - World.I.height(p.pos.x + fl.x, p.pos.z + fl.z, p.pos.y)) * 0.27, 0.0, 0.8)      # downhill
 			p.r = reach(p); Combat.I._add(p); I.arc(p, dir, 1.3, 2.6, p.life)
 			if p.held and c.auth and c.team == 0: Game.player.lunge(dir, p.life)
 		"slam": p.life = 3.0; Combat.I._add(p)
 
-static func _close_in(p: Combat.Proj) -> bool:
-	## Finds whoever you swing at, turns the swing to them, and takes you there if they are a little too far away. True: the swing waits until you have arrived.
-	p.waits = false; var c := p.c; if not p.held or c.team != 0: return false
-	var r := reach(p); var best := 1e9; var on: Enemy; var gap := 0.0; var f := Vector3(p.dirv.x, 0.0, p.dirv.z).normalized()
+static func _turn(p: Combat.Proj) -> void:
+	## Finds whoever you swing at within its reach, and turns the swing to them. Your feet stay where they are.
+	if not p.held or p.c.team != 0: return
+	var r := reach(p); var best := 1e9; var on: Enemy; var f := Vector3(p.dirv.x, 0.0, p.dirv.z).normalized()
 	for e: Enemy in Enemies.I.list:
 		if e.dead or absf(e.center().y - p.pos.y) * 0.6 - e.rad > r: continue
-		var o := e.center() - p.pos; o.y *= 0.6; var g := o.length() - e.rad; if g > r + CLOSER: continue
+		var o := e.center() - p.pos; o.y *= 0.6; var g := o.length() - e.rad; if g > r: continue
 		var a := rad_to_deg(f.angle_to(Vector3(o.x, 0.0, o.z))) if g > 0.7 else 0.0; if a > AIM: continue
 		var s := g + a * 0.06
-		if s < best and Combat.I._ray(p.pos, e.center(), 1).is_empty(): best = s; on = e; gap = g
-	if on == null: return false
-	p.dirv = (on.center() - p.pos).normalized()
-	var goes: bool = not c.src is Player or gap > r * 0.7 and c.src.step_in(on, gap - r * 0.6)
-	if gap < r * 0.95 or not goes: return false
-	p.mark = on; p.waits = true; return true
+		if s < best and Combat.I._ray(p.pos, e.center(), 1).is_empty(): best = s; on = e
+	if on != null: p.dirv = (on.center() - p.pos).normalized()
 
 static func _arm(p: Combat.Proj, u: float) -> void:
 	## Where the swing of the hand is: 1 drawn back, 0 through.
@@ -74,11 +68,7 @@ static func step(p: Combat.Proj, dt: float) -> void:
 	match p.d.kind:
 		"swing":
 			p.pos = c.src.center() + Vector3.UP * 0.2 if p.held else p.pos
-			if p.waits:      # whoever it was for may be gone by now, then it is for whoever is left
-				var there: bool = is_instance_valid(p.mark) and not p.mark.dead; if there: p.dirv = (p.mark.center() - p.pos).normalized()
-				if there and p.age < LATE and not _within(p.mark.center(), p.mark.rad, p.pos, p.dirv, reach(p) * 0.75, 360.0): _arm(p, 1.0); return
-				p.waits = false; p.age = 0.0; _hit(p, p.dirv, p.d.cone, true)
-			if p.age >= p.life or not p.d.get("parry", false): p.dead = true
+			if p.age >= p.life: p.dead = true
 			else: _parry(p)
 		"whirl":
 			if p.held: p.pos = c.src.center()
@@ -215,9 +205,9 @@ static func landed(p: Combat.Proj) -> void:
 func arc(p: Combat.Proj, dir: Vector3, r: float, cone: float, life: float) -> void:
 	if arcs.size() > 40: arcs[0].n.queue_free(); arcs.pop_front()
 	var n := MeshInstance3D.new(); var mt := ShaderMaterial.new(); mt.shader = preload("res://shaders/swing.gdshader"); n.mesh = mesh; n.material_override = mt; flip = -flip
-	for q in [["col", Vector3(p.col.r, p.col.g, p.col.b)], ["cone", cone], ["len", r], ["flip", flip], ["prog", 0.0]]: mt.set_shader_parameter(q[0], q[1])
+	for q in [["col", Vector3(p.col.r, p.col.g, p.col.b)], ["cone", cone], ["len", r], ["flip", flip], ["prog", 0.0], ["dip", 0.7 if cone < 6.0 else 0.0]]: mt.set_shader_parameter(q[0], q[1])
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.custom_aabb = AABB(Vector3.ONE * -r, Vector3.ONE * 2.0 * r); add_child(n)
-	n.position = p.pos + p.look; n.basis = Combat._look(dir) * Basis(Vector3.BACK, (0.2 if cone < 6.0 else 0.13) * flip) * Basis(Vector3.RIGHT, 0.4 if cone < 6.0 else 0.0)      # tilted, or you would only see its edge from behind
+	n.position = p.pos + p.look; n.basis = Combat._look(dir) * Basis(Vector3.BACK, (clampf(0.45 / cone, 0.2, 0.9) if cone < 6.0 else 0.13) * flip)      # rolled around the aim, the narrow ones most, or you would only see its edge from behind. Its middle stays on whoever it is meant for
 	arcs.append({"n": n, "t": 0.0, "hold": 0.0, "life": life, "src": p.c.src if p.held else null, "off": p.pos + p.look - p.c.src.global_position if p.held else Vector3.ZERO})
 
 static func hold(src: Node3D) -> void:
