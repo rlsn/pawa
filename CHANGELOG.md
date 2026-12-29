@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.1
+
+**Play on your own server**
+- The Windows version can use a room server of your own: start it with `PAWA.exe --server 192.168.1.20`, or type the address under Room server in the settings. The rooms and the Pawaboard then come from there. How to run one is in the README.
+
 ## 0.17.0
 
 **A hundred and twenty new modules**
