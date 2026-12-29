@@ -20,8 +20,14 @@
 **Every region has its favourites**
 - About one module in three you find in a region, whether from monsters, camps, shops or machines, is one the place is fond of: toasters at The Crunch, frogs in The Whisperwood, bananas on Costa Nada. How rare it is does not change. Point at a region on the map to see what is often found there.
 
+**Four potentials to wake up with**
+- There are two more potentials to begin with: One-Track Mind shoots fast and straight ahead, and Mixed Feelings casts two modules at once.
+- Every new run gives you two different ones out of the four, in either hand, whether you play alone, in a room or in Endless mode. They never drop.
+- Whichever two you get, you start about equally strong: the quicker one has something light that reaches far, the slower one something heavy, and together they do about 90 damage per second. The power editor shows the same number. Nobody starts with an Office Chair, a Closing Argument, a Street Sign Javelin or a Hubcap Boomerang any more, because those hit too hard for it. You can still find them.
+- Worlds you have saved keep the potentials they have.
+
 **Potentials with room**
-- There are no common potentials any more. Whatever you find or buy is uncommon at least, and the two you wake up with are the only common ones. The rarer ones turn up as often as before.
+- There are no common potentials any more. Whatever you find or buy is uncommon at least, and the ones you wake up with are the only common ones. The rarer ones turn up as often as before.
 - Potentials have more slots, and far more the rarer they are: 6 to 10 for an uncommon one, 9 to 15 for a rare one, 12 to 20 for an epic one and 15 to 25 for a legendary one.
 - Then the type has its say. Vast ones hold half as many again, up to 38. Patient, Deep, Balanced and Crowded ones hold a little more, Gifted, Rapid and Restless ones a little less, and with a Chaotic one anything can happen. A potential that shuffles has two more, as before.
 - What you already have in a saved world stays as it is.

@@ -118,7 +118,7 @@ func _cast(a: ZenAlpaca, id: String, auth := true) -> void:
 	if id == "blast":
 		Combat.I.explode(from + dir * 0.4, 3.6, 10000.0, 0, context, 5.0)
 	else:
-		var power := Mods.starter_potential(false).duplicate()
+		var power := Mods.starter_potential(Mods.LATENT).duplicate()
 		power.mana = 600.0
 		Combat.I.cast(context, Power.new(power, [id]).cast(), from, dir)
 

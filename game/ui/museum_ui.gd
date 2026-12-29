@@ -5,7 +5,7 @@ extends Scr
 const TABS := [["mon", "Monsters"], ["mod", "Modules"], ["pot", "Potentials"], ["perk", "Perks"], ["wx", "Weather"], ["use", "Consumables"], ["craft", "Crafting"]]
 
 var tab := "mon"
-var pick := {"mon": "thug", "mod": "spark", "pot": "0:1", "right": false, "perk": "ads", "wx": "storm", "use": "cola", "craft": "row"}
+var pick := {"mon": "thug", "mod": "spark", "pot": "0:1", "perk": "ads", "wx": "storm", "use": "cola", "craft": "row"}
 var filter := -1                # module type
 var seek := Seek.new()
 var elite := -1
@@ -87,7 +87,7 @@ func _build(t: String, id: String, el := -1) -> Node3D:
 			var mi := MeshInstance3D.new(); mi.mesh = m.mesh(); mi.material_override = mat_of(rc); n.add_child(mi)
 			for s in [1, -1]: var sp := Sprite3D.new(); sp.texture = Icons.tex(id); sp.pixel_size = 1.45 / 96.0; sp.position = Vector3(0, 1.5, 0.125 * s); sp.rotation.y = 0.0 if s > 0 else PI; sp.double_sided = false; sp.shaded = false; n.add_child(sp)
 		"pot":
-			var q := id.split(":"); var kind := Mods.POT_KINDS.size() if q[0] == "s" else int(q[0]); var rar := int(q[1]); var c: Color = Mods.RARITY_COLOR[rar]; var m := Mk.new(); var sides: int = [3, 8, 6, 4, 9, 5, 7, 4, 10, 4, 6][kind]
+			var q := id.split(":"); var kind := Mods.POT_KINDS.size() if q[0] == "s" else int(q[0]); var rar := 0 if q[0] == "s" else int(q[1]); var c: Color = Mods.RARITY_COLOR[rar]; var m := Mk.new(); var sides: int = [3, 8, 6, 4, 9, 5, 7, 4, 10, 4, 6][kind]
 			var w: float = [0.62, 0.85, 1.05, 0.7, 1.25, 0.6, 0.85, 0.95, 1.15, 1.0, 0.7][kind] * (0.85 + rar * 0.07); var h: float = [1.3, 1.25, 1.0, 1.05, 0.95, 1.55, 1.15, 1.1, 0.8, 0.8, 1.0][kind] * (0.85 + rar * 0.07)
 			m.cyl(Vector3(0, 1.6 + h * 0.5, 0), w, 0.0, h, c.darkened(0.12), sides); m.cyl(Vector3(0, 1.6 - h * 0.5, 0), 0.0, w, h, c.darkened(0.4), sides); m.torus(Vector3(0, 1.6, 0), w * 1.02, 0.035, Color(1, 1, 1, 0), sides, 4)
 			for k in rar: var a := k * TAU / rar; m.at(Vector3(cos(a) * (w + 0.45), 1.6, sin(a) * (w + 0.45)), Vector3(0, -a, 0.35 if kind == Mods.CHAOTIC else 0.0)); m.cyl(Vector3(0, 0.14, 0), 0.1, 0.0, 0.28, c, 4); m.cyl(Vector3(0, -0.14, 0), 0.0, 0.1, 0.28, c.darkened(0.3), 4)
@@ -258,7 +258,7 @@ func _wall(m: Rect2) -> void:
 		"use": var it := _item(pick.use); name = Loc.t(it[0]); col = it[2]; note = Loc.t(it[1]); tags = [[Loc.t("Consumable") if not Game.HEARTS.has(pick.use) else Loc.t(Mods.RARITY_NAME[Drops.rank(pick.use)]), col]]
 		"pot":
 			var p := _pot(); name = Loc.pot(p.name); col = Mods.RARITY_COLOR[p.rar]; tags = [[Loc.t(Mods.RARITY_NAME[p.rar]), col], [Loc.t("Potential"), Kit.VIO]]
-			note = Loc.t("You wake up with this one. It never drops.") if _starter() else Loc.t(Mods.POT_KINDS[int(pick.pot.get_slice(":", 0))].d)
+			note = BuildUi.pot_note(p)
 	var k := 1.0 - pow(1.0 - clampf(picked_t * 4.0, 0, 1), 3.0); var nh := Kit.wrap_h(note, m.size.x - 44, 17); var ph := 86.0 + nh; var plaque := Rect2(m.position.x, m.end.y - ph - 60, m.size.x, ph); var st := Rect2(m.position, Vector2(m.size.x, m.size.y - ph - 70)); var cx := m.get_center().x
 	for i in 2: var a := m.size.x * (0.10 + i * 0.06); var bb := m.size.x * (0.44 + i * 0.06); draw_colored_polygon(PackedVector2Array([Vector2(cx - a, 84), Vector2(cx + a, 84), Vector2(cx + bb, st.end.y - 20), Vector2(cx - bb, st.end.y - 20)]), Color(col.lerp(Color.WHITE, 0.6), 0.045))
 	hot("stage", st, Callable(), _turn)
@@ -383,7 +383,7 @@ func _mod_facts(r: Rect2) -> void:
 
 # ------------------------------------------------------------------ potentials
 func _starter() -> bool: return pick.pot.begins_with("s:")
-func _pot() -> Dictionary: var q: PackedStringArray = pick.pot.split(":"); return Mods.starter_potential(pick.right) if q[0] == "s" else Mods.pot_base(int(q[0]), int(q[1]))
+func _pot() -> Dictionary: var q: PackedStringArray = pick.pot.split(":"); return Mods.starter_potential(int(q[1])) if q[0] == "s" else Mods.pot_base(int(q[0]), int(q[1]))
 
 func _gem(key: String, q: Rect2, rar: int, cap: int, on: bool, cb: Callable, name: String) -> void:
 	var h := hot(key, q, cb); var c: Color = Mods.RARITY_COLOR[rar]; if on: Kit.box(self, q.grow(4), Color(0, 0, 0, 0), Color.WHITE, 3, 14)
@@ -398,9 +398,9 @@ func _pot_list(r: Rect2) -> void:
 	for k in N + 1:
 		var y := r.position.y + 28 + k * (rh + 8); if k == N: y += 10
 		Kit.text(self, Vector2(r.position.x, y + rh * 0.5 + 6), Loc.t("Starters") if k == N else Loc.t(Mods.POT_KINDS[k].n), 17, Color.WHITE, "head", 0, lw - 10)
-		for g in 2 if k == N else 4:
+		for g in Mods.STARTERS.size() if k == N else 4:
 			var q := Rect2(r.position.x + lw + g * (cw + 8), y, cw, rh)
-			if k == N: var p := Mods.starter_potential(g == 1); _gem("st%d" % g, q, 0, p.cap, _starter() and pick.right == (g == 1), func(): pick["right"] = g == 1; _choose("s:0"), p.name)
+			if k == N: var p := Mods.starter_potential(g); var id := "s:%d" % g; _gem("p" + id, q, 0, p.cap, pick.pot == id, _choose.bind(id), p.name)
 			else: var b := Mods.pot_base(k, g + 1); var id := "%d:%d" % [k, g + 1]; _gem("p" + id, q, g + 1, b.cap, pick.pot == id, _choose.bind(id), b.name)
 
 func _pot_facts(r: Rect2) -> void:

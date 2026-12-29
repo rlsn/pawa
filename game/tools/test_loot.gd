@@ -114,12 +114,12 @@ func card(L, rng: RandomNumberGenerator) -> void:
 	check("the gacha is no money machine with it either (%+.0f coins a pull at best)" % profit, profit < 0.0)
 
 func cores(L, rng: RandomNumberGenerator) -> void:
-	## Only the two starters are common. Whatever pays a potential pays an uncommon one at least, and the rarer ones are as rare as they were.
+	## Only the starters are common, and none of them is ever paid. Whatever pays a potential pays an uncommon one at least, and the rarer ones are as rare as they were.
 	var n := [0, 0, 0, 0, 0]; const N := 20000; for i in N: n[L.core(rng, 0.0).pot.rar] += 1
 	var o: Array = L.odds("core", 0.0); check("no potential is common (%s)" % " ".join(n.map(func(x): return "%.1f%%" % (100.0 * x / N))), n[0] == 0 and [2, 3, 4].all(func(r): return absf(100.0 * n[r] / N - o[r]) < 1.0))
 	var low := 0; var all := 0
 	for i in 3000:
-		for l in [{"items": L.chest(rng, i % 3, 0.0)}, L.boss(rng, "hoa", 0, false), L.arcade(rng, 0.0), {"items": L.shelf(rng, 0, 0.0)}]: for q in l.items: if q is Dictionary: all += 1; low += int(q.pot.rar < 1)
+		for l in [{"items": L.chest(rng, i % 3, 0.0)}, L.boss(rng, "hoa", 0, false), L.arcade(rng, 0.0), {"items": L.shelf(rng, 0, 0.0)}]: for q in l.items: if q is Dictionary: all += 1; low += int(q.pot.rar < 1 or Mods.starter_of(q.pot) >= 0)
 	check("not from chests, bosses, the arcade or a shop either (%d of %d)" % [low, all], low == 0 and all > 1000)
 
 func least(L, rng: RandomNumberGenerator) -> void:
