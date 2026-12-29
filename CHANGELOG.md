@@ -5,6 +5,10 @@
 **Play on your own server**
 - The Windows version can use a room server of your own: start it with `PAWA.exe --server 192.168.1.20`, or type the address under Room server in the settings. The rooms and the Pawaboard then come from there. How to run one is in the README.
 
+**No more stutter in Firefox**
+- In a new world Firefox stood still for up to several seconds at your first steps, your first shot and your first fight. All of that is prepared before you start now, partly while you look at the title and the rest behind the loading screen, so starting can take a little longer there.
+- In every browser, the first swing of a melee weapon and the first loot on the ground no longer cause a hitch.
+
 ## 0.17.0
 
 **A hundred and twenty new modules**
