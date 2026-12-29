@@ -35,7 +35,7 @@ func _draw() -> void:
 	hots.clear(); tip = {}; var S := size; var e := rise(0.0, 3.0); draw_rect(Rect2(Vector2.ZERO, S), Kit.INK); draw_rect(Rect2(0, S.y * 0.66, S.x, S.y * 0.34), Color("17122c"))
 	var L := clampf(S.x * 0.38, 400.0, 600.0); var left := Rect2(32 - (1.0 - e) * 60.0, 104, L, S.y - 130); var right := Rect2(left.end.x + 22 + (1.0 - e) * 120.0, 104, S.x - 32 - L - 54, S.y - 130)
 	var w := Kit.text(self, Vector2(34, 66), Loc.t("Pawaboard"), 44, Color.WHITE, "head"); var bt := Loc.t("Back"); var bx := S.x - 40.0 - Kit.width(bt, 17, "bold"); var bh := hot("back", Rect2(bx - 56, 30, S.x - bx + 40, 44), func(): Game.ui.close_board())
-	Kit.text(self, Vector2(bx, 58), bt, 17, Color.WHITE.lerp(Kit.SUN, bh), "bold"); Kit.key(self, Vector2(bx - 48, 52), "Tab"); Kit.text(self, Vector2(34 + w + 30, 60), Loc.t("The 30 best endless runs. Wave after wave, one life."), 17, Kit.DIM, "bold", 0, bx - 100 - w - 64)
+	Kit.text(self, Vector2(bx, 58), bt, 17, Color.WHITE.lerp(Kit.SUN, bh), "bold"); Kit.key(self, Vector2(bx - 48, 52), Pad.cap("Tab")); Kit.text(self, Vector2(34 + w + 30, 60), Loc.t("The 30 best endless runs. Wave after wave, one life."), 17, Kit.DIM, "bold", 0, bx - 100 - w - 64)
 	Kit.box(self, left, Color(Kit.PANEL, 0.96), Color(0, 0, 0, 0), 0, 14); Kit.box(self, right, Color(Kit.PANEL, 0.96), Color(0, 0, 0, 0), 0, 14)
 	if state != "ok" or top.is_empty():
 		var t: Array = {"wait": [Loc.t("One moment..."), ""], "none": [Loc.t("The Pawaboard cannot be reached"), Loc.t("Check your connection, or try again in a moment.")], "ok": [Loc.t("Nobody is on it yet"), Loc.t("Choose Endless mode under Adventure. The first place is free.")]}[state]
@@ -88,24 +88,28 @@ func _run(r: Rect2) -> void:
 		g -= 2.0
 	var per := maxi(int(r.size.x / g), 1); var u := g - 6.0
 	for i in p.powers.size():
-		var pot: Dictionary = p.powers[i].pot; var rc: Color = Mods.RARITY_COLOR[pot.rar]; var q := Rect2(r.position.x, y, 48, 48); var on := q.has_point(mouse); Kit.box(self, q, Color("241a52"), Kit.q(rc.lerp(Color.WHITE, 0.7 if on else 0.0)), 2, 11); draw_texture_rect(Icons.tex(Icons.pot(pot)), q.grow(-6), false); if pot.get("shuffle", false): Kit.mixed(self, Vector2(q.end.x - 3, q.position.y + 3))
+		var pot: Dictionary = p.powers[i].pot; var rc: Color = Mods.RARITY_COLOR[pot.rar]; var q := Rect2(r.position.x, y, 48, 48); if Pad.live(): hot("pot%d" % i, q)
+		var on := q.has_point(mouse); Kit.box(self, q, Color("241a52"), Kit.q(rc.lerp(Color.WHITE, 0.7 if on else 0.0)), 2, 11); draw_texture_rect(Icons.tex(Icons.pot(pot)), q.grow(-6), false); if pot.get("shuffle", false): Kit.mixed(self, Vector2(q.end.x - 3, q.position.y + 3))
 		if on: tip = {"title": Loc.pot(pot.name), "icon": Icons.pot(pot), "col": rc, "tags": [[Loc.t(Mods.RARITY_NAME[pot.rar]), rc], [Loc.t("Potential"), Kit.VIO]], "text": _pot_text(pot), "at": q}
 		Kit.key(self, q.position + Vector2(-9, 4), "LMB" if i == 0 else "RMB"); Kit.text(self, Vector2(q.end.x + 14, y + 21), Loc.pot(pot.name), 20, rc.lightened(0.15), "head", 0, r.size.x - 80)
 		Kit.stats(self, Vector2(q.end.x + 14, y + 43), BuildUi.attrs(pot, p.powers[i].rech) + [["regen", Kit.num(pot.regen), Color.WHITE], ["speed", "×%.2f" % pot.speed, Color.WHITE]], r.size.x - 80, 15); y += 60.0
 		var sl: Array = p.powers[i].slots; var gf := BuildUi.gift_tiles(pot); var f := gf.size()
 		for k in f:
-			var t := Rect2(r.position.x + (k % per) * g, y + int(k / float(per)) * g, u, u); var o: bool = t.has_point(mouse); Kit.gift(self, t, gf[k], 1.0 if o else 0.0); if not o: continue
+			var t := Rect2(r.position.x + (k % per) * g, y + int(k / float(per)) * g, u, u); if Pad.live(): hot("gift%d_%d" % [i, k], t)
+			var o: bool = t.has_point(mouse); Kit.gift(self, t, gf[k], 1.0 if o else 0.0); if not o: continue
 			var rest: Array = gf[k][2] if gf[k][0] == "" else [gf[k]]; var m := Mods.get_mod(rest[0][0])
 			tip = {"title": Loc.t(m.name) if rest.size() == 1 else Loc.t("Always casts"), "icon": rest[0][0] if rest.size() == 1 else "a_always", "col": Kit.SUN, "tags": [[Loc.t("Always casts"), Kit.SUN]], "text": Loc.t(m.desc) + "\n" + BuildUi.gift_note(rest[0][0]) if rest.size() == 1 else ", ".join(rest.map(func(z): return BuildUi._bonus([Mods.get_mod(z[0]).name, z[1]]))), "at": t}
 		for k in sl.size():
-			var c := k + f; var t := Rect2(r.position.x + (c % per) * g, y + int(c / float(per)) * g, u, u); var o: bool = sl[k] != "" and t.has_point(mouse); Kit.tile(self, t, sl[k], 1.0 if o else 0.0, 1.0, p.perks.has("buffet")); var word: String = p.powers[i].grow.get(Mods.base(sl[k]), Mods.base(sl[k])); if sl[k] != "": Kit.grown(self, t, word)
+			var c := k + f; var t := Rect2(r.position.x + (c % per) * g, y + int(c / float(per)) * g, u, u); if Pad.live() and sl[k] != "": hot("slot%d_%d" % [i, k], t)
+			var o: bool = sl[k] != "" and t.has_point(mouse); Kit.tile(self, t, sl[k], 1.0 if o else 0.0, 1.0, p.perks.has("buffet")); var word: String = p.powers[i].grow.get(Mods.base(sl[k]), Mods.base(sl[k])); if sl[k] != "": Kit.grown(self, t, word)
 			if o: var m := Mods.get_mod(word); tip = {"title": Loc.t(m.name), "icon": sl[k], "col": Mods.RARITY_COLOR[m.rar], "tags": [[Loc.t(Mods.RARITY_NAME[m.rar]), Mods.RARITY_COLOR[m.rar]], [Loc.t(Mods.TYPE_NAME[m.type]), Mods.TYPE_COLOR[m.type]]], "text": Loc.t(m.desc) + ("\n" + Loc.f("Built in: {0}", [", ".join(m.own_ids.map(func(z): return Loc.t(Mods.get_mod(z).name)))]) if m.get("own_ids", []) else ""), "at": t}
 		y += rows.call(maxi(sl.size() + f, 1), g) * g + 14.0
 	if p.powers.is_empty(): Kit.text(self, Vector2(r.position.x, y + 20), Loc.t("Nothing to see yet."), 16, Kit.DIM, "bold"); y += 34.0
 	if p.perks.is_empty(): return
 	Kit.text(self, Vector2(r.position.x, y + 16), Loc.t("Perks"), 17, Kit.SUN, "head"); y += 28.0; g *= 0.8; per = maxi(int(r.size.x / g), 1); u = g - 5.0
 	for k in p.perks.size():
-		var t := Rect2(r.position.x + (k % per) * g, y + int(k / float(per)) * g, u, u); var o := t.has_point(mouse); Kit.box(self, t, Color("241a52"), Color(OverUi.tint(p.perks[k]), 1.0 if o else 0.6), 2, 9); draw_texture_rect(Icons.tex(OverUi.icon(p.perks[k])), t.grow(-u * 0.16), false)
+		var t := Rect2(r.position.x + (k % per) * g, y + int(k / float(per)) * g, u, u); if Pad.live(): hot("perk%d" % k, t)
+		var o := t.has_point(mouse); Kit.box(self, t, Color("241a52"), Color(OverUi.tint(p.perks[k]), 1.0 if o else 0.6), 2, 9); draw_texture_rect(Icons.tex(OverUi.icon(p.perks[k])), t.grow(-u * 0.16), false)
 		if o: var c := OverUi.card(p.perks[k]); tip = {"title": c[0], "icon": OverUi.icon(p.perks[k]), "col": OverUi.tint(p.perks[k]), "tags": [[OverUi.label(p.perks[k]), OverUi.tint(p.perks[k])]], "text": c[1], "at": t}
 
 static func _pot_text(p: Dictionary) -> String:

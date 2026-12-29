@@ -141,12 +141,15 @@ func _lit() -> void:
 	_busy = was
 
 var _shaders := {}                # a shader that nobody uses is forgotten, and compiling it again for the next world took a browser 18 seconds
+static func _kind(m: BaseMaterial3D) -> Array:
+	## Materials with the same switches share one shader. The engine does not tell which one that is.
+	return m.get_property_list().filter(func(p): return p.type in [TYPE_BOOL, TYPE_INT] and p.usage & PROPERTY_USAGE_STORAGE and p.name != "render_priority").map(func(p): return m.get(p.name))
 func _rebuild(made: WorldData) -> void:
 	## Takes the world down and puts another one in its place. Only while nobody is playing in it.
 	var away := [Combat.I, Enemies.I, Weather.I, Game.drops, Fx.I]; for n in away: n.process_mode = Node.PROCESS_MODE_DISABLED
 	get_viewport().disable_3d = true      # half a world looks different, and would have its own shaders compiled behind the loading screen
 	for f in ResourceLoader.list_directory("res://shaders/"): if f.ends_with(".gdshader") and ResourceLoader.has_cached("res://shaders/" + f): _shaders[f] = load("res://shaders/" + f)
-	for n in Game.poi.find_children("*", "MeshInstance3D", true, false): var mt := (n as MeshInstance3D).material_override as BaseMaterial3D; if mt: _shaders[mt.get_shader_rid()] = mt      # the beams over bosses and shops have one of their own as well
+	for n in Game.poi.find_children("*", "MeshInstance3D", true, false): var mt := (n as MeshInstance3D).material_override as BaseMaterial3D; if mt: _shaders[_kind(mt)] = mt      # the beams over bosses and shops have one of their own as well
 	Combat.I.clear(); Game.drops.clear(); Enemies.I.clear(); Game.poi.free(); Game.poi = null; World.I.free(); Game._map = 0
 	var w := World.new(); add_child(w); move_child(w, 1)
 	var p := func(f: float, t: String): await ui.progress(0.7 + f, t)

@@ -87,13 +87,13 @@ func _draw() -> void:
 	hots.clear(); var S := size; var e := rise(0.0, 3.0); draw_rect(Rect2(Vector2.ZERO, S), Kit.INK); draw_rect(Rect2(0, S.y * 0.66, S.x, S.y * 0.34), Color("17122c"))
 	var main: Color = Game.HERO_COLORS[Game.color]; var pw := clampf(S.x * 0.52, 600.0, 860.0); var P := Rect2(S.x - 40 - pw + (1.0 - e) * 60.0, 100, pw, S.y - 126); var st := Rect2(20, 84, P.position.x - 40, S.y - 190)
 	Kit.text(self, Vector2(40, 66), Loc.t("Your look"), 44, Color.WHITE, "head")
-	var bt := Loc.t("Back to the menu"); var bx := S.x - 40.0 - Kit.width(bt, 17, "bold"); var bh := hot("back", Rect2(bx - 60, 30, S.x - bx + 40, 44), func(): Game.ui.close_look()); Kit.text(self, Vector2(bx, 58), bt, 17, Color.WHITE.lerp(Kit.SUN, bh), "bold"); Kit.key(self, Vector2(bx - 48, 52), "Tab")
+	var bt := Loc.t("Back to the menu"); var bx := S.x - 40.0 - Kit.width(bt, 17, "bold"); var bh := hot("back", Rect2(bx - 60, 30, S.x - bx + 40, 44), func(): Game.ui.close_look()); Kit.text(self, Vector2(bx, 58), bt, 17, Color.WHITE.lerp(Kit.SUN, bh), "bold"); Kit.key(self, Vector2(bx - 48, 52), Pad.cap("Tab"))
 	# you
 	var cx := st.get_center().x
 	for i in 2: var a := st.size.x * (0.10 + i * 0.06); var b := st.size.x * (0.36 + i * 0.07); draw_colored_polygon(PackedVector2Array([Vector2(cx - a, 84), Vector2(cx + a, 84), Vector2(cx + b, st.end.y - 10), Vector2(cx - b, st.end.y - 10)]), Color(main.lerp(Color.WHITE, 0.6), 0.05))
 	hot("stage", st, Callable(), _turn); var k := get_window().content_scale_factor * minf(get_window().size.x / 1536.0, get_window().size.y / 864.0); var px := Vector2i((st.size * k).clamp(Vector2(64, 64), Vector2(1400, 1400))); if vp.size != px: vp.size = px
 	draw_texture_rect(vp.get_texture(), st, false)
-	Kit.text(self, Vector2(cx, S.y - 86), Loc.t("Drag to turn"), 15, Kit.DIM, "bold", 1); big("rnd", Rect2(cx - 130, S.y - 72, 260, 46), Loc.t("Surprise me"), _surprise, Kit.SUN)
+	Kit.text(self, Vector2(cx, S.y - 86), Loc.t("The right stick turns you") if Pad.live() else Loc.t("Drag to turn"), 15, Kit.DIM, "bold", 1); big("rnd", Rect2(cx - 130, S.y - 72, 260, 46), Loc.t("Surprise me"), _surprise, Kit.SUN)
 	# the wardrobe
 	Kit.box(self, P, Color(Kit.PANEL, 0.96), Color(0, 0, 0, 0), 0, 14); var r := P.grow(-22); var tw := (r.size.x - 8.0 * (TABS.size() - 1)) / TABS.size()
 	for i in TABS.size(): pill("t%d" % i, Rect2(r.position.x + i * (tw + 8), r.position.y, tw, 40), Loc.t(TABS[i]), tab == i, func(): _free = false; _go(i))

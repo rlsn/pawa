@@ -32,6 +32,25 @@ func _ready() -> void:
 		check("every monster stood on the small stage", m.queue.is_empty() and m.sitter == null)
 		seen("every monster has a portrait", m.faces.size() == EnemyDB.E.size() + BossDB.B.size() and m.faces.values().all(func(t): return t != null))
 		var e := InputEventKey.new(); e.physical_keycode = KEY_ESCAPE; e.pressed = true; Input.parse_input_event(e); await wait(0.3); check("Esc goes back to the title", u.in_title() and not m.visible and not get_viewport().disable_3d); finish(); return
+	if scene == "padtitle":
+		## Every page of the title with a controller: what it begins with, and that everything on it can be reached.
+		var u: Ui = get_parent().ui; var m := u.menu; await wait(0.5); u.pad.away = false
+		var hit := func(b: int) -> void:
+			for on in [true, false]: var e := InputEventJoypadButton.new(); e.button_index = b as JoyButton; e.pressed = on; Input.parse_input_event(e); await wait(0.1)
+		check("nothing is lit up for the mouse", m.hover == ""); await hit.call(Pad.A); await wait(0.3); check("the first press only lights up the top of the title (%s)" % m.hover, m.side == "" and m.hover == m.stops()[0][0]); await hit.call(Pad.DOWN); check("  the next one goes on", m.hover == m.stops()[1][0]); _reach(m, "the title"); await snap()
+		for q in [["new", "map0"], ["join", ""], ["settings", "page0"]]:
+			m.hover = q[0]; await wait(0.1); await hit.call(Pad.A); await wait(0.5); check("A opens %s and goes there (%s)" % [q[0], m.hover], m.side == q[0] and m._hit(m.hover)[0].position.x > 540.0 and (q[1] == "" or m.hover == q[1])); _reach(m, q[0]); await snap()
+			if q[0] == "join": var h: Array = m.hots.filter(func(a): return "host" in a[1]); if not h.is_empty(): m._press(h[0]); await wait(0.4); print("  ", m.side); _reach(m, "opening a room"); await snap(); m.side = "join"; await wait(0.2)
+			await hit.call(Pad.B); await wait(0.2); check("  B goes back to it", m.side == "" and m.hover == q[0])
+		m.hover = "changes"; await wait(0.1); await hit.call(Pad.A); await wait(0.5); var e := InputEventJoypadMotion.new(); e.axis = JOY_AXIS_RIGHT_Y; e.axis_value = 1.0; Input.parse_input_event(e); await wait(0.6); e = e.duplicate(); e.axis_value = 0.0; Input.parse_input_event(e); check("the right stick scrolls the changelog (%d)" % m.changes.scroll, m.changes.scroll > 100.0); await snap(); await hit.call(Pad.B)
+		m.hover = "museum"; await wait(0.1); await hit.call(Pad.A); await wait(1.2)
+		for t in MuseumUi.TABS: check("the museum shows %s, and the light is on it" % t[0], u.museum.tab == t[0] and u.museum.hover == "tab" + t[0]); _reach(u.museum, "museum, " + t[0]); await snap(); await hit.call(Pad.RB); await wait(0.6)
+		await hit.call(Pad.B); await wait(0.2); check("back at the title, where you were", u.in_title() and m.hover == "museum")
+		m.hover = "look"; await wait(0.1); await hit.call(Pad.A); await wait(1.0)
+		for i in LookUi.TABS.size(): _reach(u.looks, "looks, " + LookUi.TABS[i]); await snap(); await hit.call(Pad.RB); await wait(0.4)
+		await hit.call(Pad.B); await wait(0.2)
+		m.hover = "board"; await wait(0.1); await hit.call(Pad.A); await wait(0.5); var o := u.board; o.top = range(12).map(func(i): return {"id": "r%d" % i, "wave": 40 - i, "names": ["Mochi"], "colors": [i], "time": 4000, "day": 1766900000000.0, "at": 1766900000000.0}); o.state = "ok"; o.pick = "r0"; o.runs["r0"] = {"wave": 40, "time": 4000, "at": 1766900000000.0, "players": [{"name": "Mochi", "color": 2, "kills": 900, "best": 5000.0, "hearts": 3, "perks": ["crit", "vits", "cardio"], "powers": [{"pot": Mods.pot_base(6, 3), "slots": ["dmg", "spark", "", "nail"], "grow": {}, "rech": "1.0 s"}, {"pot": Mods.pot_base(2, 2), "slots": ["nade", "x2"], "grow": {}, "rech": "1.0 s"}]}]}
+		await wait(0.5); check("the Pawaboard begins with the best run", o.hover == "run0"); _reach(o, "the Pawaboard"); await snap(); await hit.call(Pad.B); finish(); return
 	if scene == "looks":
 		var u: Ui = get_parent().ui; await wait(0.5); await snap(); u.open_look(); await wait(2.0); await snap()
 		var l := u.looks; l._wear(Look.OUTFIT, 5); l._go(1); await wait(1.0); l._wear(Look.HAIR, 4); l._go(2); await wait(1.0); await snap(); l._wear(Look.HAT, 0); l._go(3); await wait(1.0); await snap(); l._wear(Look.BACK, 2); l._go(4); await wait(1.0); await snap()
@@ -507,6 +526,96 @@ func s_fog() -> void:
 	var br := Geo.arena("burnrate").p as Vector2; var t4 := Geo.TOWNS[4].p as Vector2; check("  knows the places where you found something", not F.old and F.known(0, c.p.x, c.p.z) and F.known(0, t4.x, t4.y) and F.known(0, br.x, br.y) and not F.known(0, o.x, o.y)); var hc := Enemies.I.hot_camps(); Game.ui.open_map(false); await wait(0.6); await snap(); check("the camp that got tougher is on it, fog or not", hc.size() == 2 and m._hit("f" + str(hc.find_key("burnrate"))).size() > 0); Game.ui.close_all()
 	us = Time.get_ticks_usec(); for i in 20: F.clear(); F.reveal(0, 0, 0, 300.0)
 	print("  the widest look around takes %.2f ms" % ((Time.get_ticks_usec() - us) / 20000.0)); F.reveal(0, 0, 0, 4000.0); check("and in the end you know it all", _share(0) == 1.0); Game.bosses_down = {}; Game.ui.open_map(false); await wait(0.6); await snap(); check("  with everything on the map", m.hots.filter(func(h): return h[1] in bosses).size() == Geo.ARENAS.size() and ids.call("bio").size() == Geo.MAIN); Game.ui.close_all()
+
+const WAYS := [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]
+func _reach(p: Scr, what: String) -> void:
+	## With a pad there is no cursor, so everything has to be reachable from what is lit up, one step at a time.
+	var seen_ := {p.hover: true}; var line := [p.hover]
+	while not line.is_empty():
+		var a := p._hit(line.pop_front()); if a.is_empty(): continue
+		for d in WAYS: if d.x == 0.0 or not a[3].is_valid(): var n := p.beside(a, d); if n != "" and not seen_.has(n): seen_[n] = true; line.append(n)
+	var lost := p.hots.map(func(a): return a[1]).filter(func(k): return k != "stage" and not seen_.has(k)); check("%s: all %d things can be reached %s" % [what, p.hots.size(), lost if lost else ""], lost.is_empty() and p.hots.size() > 1)
+func _reach_build(what: String) -> void:
+	var b: BuildUi = Game.ui.build; var from := b.mouse; var all := b.areas.filter(func(a): return a[1] in BuildUi.NAV and a[1] != "drink"); var seen_ := {str(b._at(b.mouse)): true}; var line := [b.mouse]
+	while not line.is_empty():
+		var at: Vector2 = line.pop_front()
+		for d in WAYS: b.mouse = at; b._nav(d); var k := str(b._at(b.mouse)); if not seen_.has(k): seen_[k] = true; line.append(b.mouse)
+	b.mouse = from; b.scroll = 0.0; var lost := all.filter(func(a): return not seen_.has(str(b._at(a[0].get_center())))).map(func(a): return a.slice(1)); check("%s: all %d things can be reached %s" % [what, all.size(), lost if lost else ""], lost.is_empty() and all.size() > 10)
+
+func s_pad() -> void:
+	## A controller, from walking to rearranging a power. The events are made up, everything behind them is real.
+	Enemies.I.paused = true; P.god = true; P.bot = {}; var u: Ui = Game.ui; var pad := u.pad; u.close_all(); await wait(0.3); pad.away = false; Game.settings.pad = {}; Game.settings.assist = true
+	var press := func(b: int, down: bool) -> void: var e := InputEventJoypadButton.new(); e.button_index = b as JoyButton; e.pressed = down; Input.parse_input_event(e); await wait(0.08)
+	var hit := func(b: int) -> void: await press.call(b, true); await press.call(b, false)
+	var axis := func(a: int, v: float) -> void: var e := InputEventJoypadMotion.new(); e.axis = a as JoyAxis; e.axis_value = v; Input.parse_input_event(e)
+	var key := Game.key_name("use"); go(20.0, 330.0); await wait(0.6)
+	# in play
+	var from := P.global_position; axis.call(JOY_AXIS_LEFT_Y, -1.0); await wait(0.7); var v := Vector2(P.velocity.x, P.velocity.z).length(); check("the left stick walks (%.1f m/s), and the pad is in use" % v, pad.on and v > 7.0 and (P.global_position - from).dot(P.aim_flat()) > 2.0)
+	axis.call(JOY_AXIS_LEFT_Y, -0.5); await wait(0.5); v = Vector2(P.velocity.x, P.velocity.z).length(); check("  slowly when it is pushed a little (%.1f m/s)" % v, v > 1.5 and v < 6.0)
+	axis.call(JOY_AXIS_LEFT_Y, -1.0); await press.call(Pad.LB, true); await wait(0.6); check("holding LB dashes and sprints", P.sprinting and P.dashes < 2.0); var y0 := P.yaw; P.fire_t = 9.0; axis.call(JOY_AXIS_RIGHT_X, 0.6); axis.call(JOY_AXIS_TRIGGER_RIGHT, 1.0); await wait(0.4); check("  while you look around and fire", P.sprinting and P.yaw < y0 - 0.1 and P.fire_t < 0.5); axis.call(JOY_AXIS_RIGHT_X, 0.0); axis.call(JOY_AXIS_TRIGGER_RIGHT, 0.0); await press.call(Pad.LB, false); axis.call(JOY_AXIS_LEFT_Y, 0.0); await wait(0.5)
+	var yaw := P.yaw; var pitch := P.pitch; axis.call(JOY_AXIS_RIGHT_X, 1.0); await wait(0.3); axis.call(JOY_AXIS_RIGHT_X, 0.0); axis.call(JOY_AXIS_RIGHT_Y, -1.0); await wait(0.2); axis.call(JOY_AXIS_RIGHT_Y, 0.0); await wait(0.1); check("the right stick looks to the right and up", P.yaw < yaw - 0.3 and P.pitch > pitch + 0.1); P.pitch = -0.05
+	await press.call(Pad.RB, true); await wait(0.1); check("RB jumps", P.velocity.y > 1.0); await press.call(Pad.RB, false); await wait(1.4); await press.call(Pad.A, true); await wait(0.1); check("and so does A", P.velocity.y > 1.0); await press.call(Pad.A, false); await wait(1.2)
+	for i in 2: P.fire_t = 9.0; axis.call(JOY_AXIS_TRIGGER_LEFT + i, 1.0); await wait(0.4); check("%s fires the %s power" % ["LT" if i == 0 else "RT", "left" if i == 0 else "right"], P.fire_t < 0.5 and P.holding == [i == 0, i == 1]); axis.call(JOY_AXIS_TRIGGER_LEFT + i, 0.0); await wait(0.2)
+	check("and stops", P.holding == [false, false])
+	for i in 4: Game.drinks[Game.DRINK_KEYS[i]] = 1; P.hp = P.max_hp * 0.3; await hit.call([Pad.UP, Pad.RIGHT, Pad.DOWN, Pad.LEFT][i]); check("the D-pad drinks %s" % Game.DRINK_KEYS[i], Game.drinks[Game.DRINK_KEYS[i]] == 0)
+	Game._mark_t = -9.0; await hit.call(Pad.R3); check("R3 signals the team", Game._mark_t >= 0.0)
+	check("the hints name its buttons", Game.key_name("use") == "X" and Game.key_name("dash") == "LB" and Game.key_name("jump") == "RB" and Game.key_name("d0") == "↑" and Pad.cap("Tab") == "B" and Pad.mouse("RMB") == "RT"); await snap()
+	for s in [JOY_AXIS_RIGHT_X, JOY_AXIS_LEFT_X]:
+		await press.call(Pad.B, true); await wait(0.3); check("B holds the wheel open", u.wheel.on); await snap(); from = P.global_position; axis.call(s, 1.0); await wait(0.3); var i2 := u.wheel.hot(); check("  the %s stick points at one" % ("right" if s == JOY_AXIS_RIGHT_X else "left"), i2 == 2); await snap()
+		await press.call(Pad.B, false); await wait(0.7); check("  letting go does it, and nobody walks", not u.wheel.on and P.rig.act == u.wheel.l[i2] and P.global_position.distance_to(from) < 0.3); axis.call(s, 0.0); await wait(0.5)
+	axis.call(JOY_AXIS_LEFT_X, 1.0); await wait(0.3); from = P.global_position; await press.call(Pad.B, true); await wait(0.4); check("whoever is walking goes on, and picks nothing by it", u.wheel.on and u.wheel.hot() < 0 and P.global_position.distance_to(from) > 1.0); axis.call(JOY_AXIS_LEFT_X, 0.0); await press.call(Pad.B, false); await wait(0.4)
+	# vibration
+	var ow: Array = [P.iframe, P.shaken]; P.iframe = 0.0; P.shaken = 0.0; P.grace = 0.0; P.hp = P.max_hp; pad.buzz = Vector2.ZERO; pad.buzz_end = -9.0; await wait(0.2); Game.hitmark.emit(false); var tick0 := pad.buzz; var at0 := pad.buzz_at; check("a hit is a short tick", tick0.x > 0.1 and tick0.y == 0.0 and pad.buzz_end - at0 < 0.1); await wait(0.03); Game.hitmark.emit(false); check("  a hail of them does not become one long buzz", pad.buzz_at == at0)
+	P.god = false; P.hurt(P.max_hp * 0.05, 0, Vector3.ZERO, null); var soft := pad.buzz; check("being hit can be felt more", soft.y > 0.4 and pad.buzz_end - pad.buzz_at > 0.15); await wait(0.16); Game.hitmark.emit(true); check("  a tick does not cut it short", pad.buzz == soft); await wait(1.2)
+	P.iframe = 0.0; P.shaken = 0.0; P.hurt(P.max_hp * 0.3, 0, Vector3.ZERO, null); check("  and the harder the hit, the stronger", pad.buzz.length() > soft.length() + 0.1); await wait(0.5); pad.buzz = Vector2.ZERO; P.hurt(1.0, Mods.FIRE, Vector3.ZERO, null, true); check("burning is no hit", pad.buzz == Vector2.ZERO)
+	Game.settings.rumble = 0.0; Game.hitmark.emit(true); check("  and it can be turned off", pad.buzz == Vector2.ZERO); Game.settings.rumble = 1.0; P.god = true; P.hp = P.max_hp; P.iframe = ow[0]
+	# aim assist
+	var o := P.global_position; var e := Enemies.I.spawn("thug", o + P.aim_flat() * 14.0, 0.0); e.def = e.def.duplicate(); e.def.ai = "none"; await wait(0.4); var to := e.center() - P.cam.global_position; P.pitch = atan2(to.y, Vector2(to.x, to.z).length()); P.yaw = atan2(-to.x, -to.z) + 0.07; await wait(0.1)
+	var off := func() -> float: return (-P.sight.z).angle_to(e.center() - P.cam.global_position)
+	var a0: float = off.call(); await wait(0.5); check("nothing turns while you do not", absf(off.call() - a0) < 0.01); axis.call(JOY_AXIS_RIGHT_X, 0.24); await wait(0.6); var a1: float = off.call(); axis.call(JOY_AXIS_RIGHT_X, 0.0); check("near a monster the aim is drawn to it (%.3f to %.3f)" % [a0, a1], a1 < a0 * 0.6); Enemies.I.clear()
+	# menus: no cursor, something is always lit up instead
+	axis.call(JOY_AXIS_LEFT_X, 1.0); await hit.call(Pad.Y); await wait(0.5); var b := u.build; check("Y opens the powers, and the first slot is lit up", b.visible and b._at(b.mouse).slice(1) == ["slot", [0, 0]] and b.kb); check("  whoever was walking does not run through them", P.velocity.length() < 1.0)
+	axis.call(JOY_AXIS_LEFT_X, 0.0); await wait(0.1); axis.call(JOY_AXIS_LEFT_X, 1.0); await wait(0.15); axis.call(JOY_AXIS_LEFT_X, 0.0); await wait(0.1); check("one push of the left stick is one step", b._at(b.mouse).slice(1) == ["slot", [0, 1]]); await snap()
+	var at := [0, 1]; var id: String = Game.powers[0].slots[1]; var had: int = Game.inv.get(id, 0); await hit.call(Pad.A); check("A takes the module out", id != "" and Game.powers[0].slots[1] == "" and Game.inv.get(id, 0) == had + 1); await hit.call(Pad.L3); check("L3 takes that back", Game.powers[0].slots[1] == id)
+	await press.call(Pad.A, true); await hit.call(Pad.RIGHT); await hit.call(Pad.RIGHT); await snap(); await press.call(Pad.A, false); check("held, it comes along to another slot", Game.powers[0].slots[1] == "" and Game.powers[0].slots[3] == id); await hit.call(Pad.L3)
+	for i in 2: await hit.call(Pad.LEFT)
+	await hit.call(Pad.X); check("X hands it to the other power", Game.powers[1].slots.has(id) and Game.powers[0].slots.count(id) == 1); await hit.call(Pad.L3)
+	for k in ["zap", "dmg", "x2", "nail", "frost", "bounce", "nade", "laser"]: Game.add_mod(k, 1, true)
+	Game.ideas = 1; Game.gold = 500; await wait(0.2); _reach_build("the powers"); b.mouse = b.areas.filter(func(q): return q[1] == "inv")[0][0].get_center(); await wait(0.1); await hit.call(Pad.R3); check("R3 on a module in the bag is your own idea", b.putting != "" or Game.ideas == 1 and not Game.fits_in(b._at(b.mouse)[2])); await snap(); await hit.call(Pad.B); check("  B puts it back", b.putting == "" and b.visible); Game.ideas = 0
+	await hit.call(Pad.RB); check("RB is the next kind", b.filter == 0); await hit.call(Pad.LB); check("LB goes back", b.filter == -1)
+	axis.call(JOY_AXIS_TRIGGER_LEFT, 1.0); await wait(0.1); check("LT is there to scrap", b.alt and b.selling()); await snap(); axis.call(JOY_AXIS_TRIGGER_LEFT, 0.0); await wait(0.1); check("  as long as it is held", not b.alt); await hit.call(Pad.Y); check("Y closes them", not b.visible and not Game.ui_open)
+	await hit.call(Pad.VIEW); await wait(0.2); var mp: MapUi = u.map; check("View opens the map, with the cursor on you", mp.visible and pad.tip.distance_to(mp._on(mp._here())) < 3.0 and u.at == pad.tip); await snap()
+	for w in [[JOY_AXIS_LEFT_X, 1.0], [JOY_AXIS_LEFT_Y, 1.0], [JOY_AXIS_LEFT_X, -1.0], [JOY_AXIS_LEFT_Y, -1.0]]:
+		var t0 := pad.tip; axis.call(w[0], w[1]); await wait(0.15); var t1 := pad.tip; await wait(1.6 if w[0] == JOY_AXIS_LEFT_X else 2.4); axis.call(w[0], 0.0); await wait(0.1); var far: bool = absf((pad.tip - (mp.area.end if w[1] > 0.0 else mp.area.position))[0 if w[0] == JOY_AXIS_LEFT_X else 1]) < Pad.RIM + 1.0
+		check("  the left stick moves it to the edge and no further", (t1 != t0 or t0 == pad.tip) and far and mp.area.has_point(pad.tip) and u.at == pad.tip and mp.zoom == 1.0)
+	var spot: Array = mp.hots.filter(func(q): return mp.area.has_point(q[0].get_center()) and q[1].begins_with("b"))[0]; pad.tip = spot[0].get_center(); mp.kb = false; await wait(0.15); check("  what it is on says what it is (%s)" % mp.hover, mp.hover == spot[1]); await snap()
+	pad.tip = mp.area.get_center(); mp.kb = false; await wait(0.1); var uv := mp._uv(pad.tip); axis.call(JOY_AXIS_RIGHT_Y, -1.0); await wait(0.5); axis.call(JOY_AXIS_RIGHT_Y, 0.0); await wait(0.5); check("  the right stick looks closer (x%.1f), at the cursor" % mp.zoom, mp.zoom > 1.2 and mp._uv(pad.tip).distance_to(uv) < 0.01)
+	var tl := mp.tl; axis.call(JOY_AXIS_LEFT_X, 1.0); await wait(1.6); axis.call(JOY_AXIS_LEFT_X, 0.0); await wait(0.1); check("  and at the edge the map moves", mp.tl.x > tl.x and mp.area.has_point(pad.tip)); await snap()
+	var marks := Game.marks.size(); await hit.call(Pad.R3); await wait(0.2); check("  R3 signals from the cursor", Game.marks.size() > marks or marks > 0); mp._whole(); await wait(0.1); await hit.call(Pad.UP); _reach(mp, "the map")
+	var beside := false; var put := true; var kept: Vector2
+	for i in 60: kept = pad.tip; await hit.call(Pad.RB); put = put and mp.area.has_point(pad.tip); if mp.kb and not mp.area.has_point(pad.lit): beside = true; break
+	check("  RB lights up what is beside the map, and the cursor stays", beside and put and pad.tip == kept); await snap(); await hit.call(Pad.DOWN); check("  the D-pad goes on from there", mp.kb and not mp._hit(mp.hover).is_empty()); axis.call(JOY_AXIS_LEFT_X, -0.7); await wait(0.15); axis.call(JOY_AXIS_LEFT_X, 0.0); check("  and the stick takes over again", not mp.kb and mp.area.has_point(pad.tip)); await hit.call(Pad.B); check("  B closes it", not Game.ui_open)
+	for n in Game.poi.nodes.values(): if n.d.t == "station": Game.stations[n.d.n] = true
+	u.open_map(true); await wait(0.4); check("at a station it begins with a station", u.map.hover.begins_with("t") and mp.area.has_point(pad.tip) and pad.tip == pad.lit); _reach(u.map, "the metro"); await snap(); var been := {}; for i in u.map.hots.size(): been[u.map.hover] = true; u.pad._page(u.map, 1)
+	check("RB goes through all of them (%d of %d)" % [been.size(), u.map.hots.size()], been.size() == u.map.hots.size()); u.close_all(); await wait(0.1)
+	await hit.call(Pad.MENU); await wait(0.6); check("Menu pauses, on Resume", u.menu.visible and u.menu.mode == "pause" and u.menu.hover == "resume"); _reach(u.menu, "the pause menu"); u.menu.hover = "settings"; u.menu.kb = true; await wait(0.1); await hit.call(Pad.A); await wait(0.2); check("A opens the settings, and goes there", u.menu.side == "settings" and u.menu.hover == "page0"); for i in 3: _reach(u.menu, "settings %d" % u.menu.page); await hit.call(Pad.RB); await wait(0.1)
+	u.menu.page = 1; await hit.call(Pad.RB); check("RB turns to the controls", u.menu.page == 2); await wait(0.4); await snap()
+	u.menu.hover = "key_use"; u.menu.kb = true; await wait(0.1); await hit.call(Pad.A); check("a button waits for its new place", u.menu.listen == "use"); await hit.call(Pad.RB); check("it has it, and the two are swapped", u.menu.listen == "" and Pad.button("use") == Pad.RB and Pad.button("jump") == Pad.X); await snap()
+	u.menu.hover = "padsens"; u.menu.kb = true; await wait(0.1); var sens: float = Game.settings.padsens; await hit.call(Pad.RIGHT); check("the D-pad moves a slider", Game.settings.padsens > sens); u.menu.hover = "keysreset"; await wait(0.1); await hit.call(Pad.A); check("back to the usual buttons", Game.settings.pad.is_empty() and Pad.button("use") == Pad.X); Game.settings.padsens = 1.0
+	await hit.call(Pad.B); await wait(0.1); check("B leaves the settings first", u.menu.visible and u.menu.side == "" and u.menu.hover == "settings"); await hit.call(Pad.B); check("  then the menu", not Game.ui_open)
+	Game.owed = 1
+	if Game.choices() > 0:
+		await hit.call(Pad.Y); await wait(0.5); check("Y opens the powers at the perk that waits", b.visible and b._at(b.mouse)[1] == "choose"); await snap(); await hit.call(Pad.RIGHT); check("  the rest is a step away", b._at(b.mouse)[1] != "choose"); b.mouse = b.areas.filter(func(q): return q[1] == "slot")[0][0].get_center(); _reach_build("the powers with a perk to choose"); await hit.call(Pad.Y); await hit.call(Pad.Y); await wait(0.5); await hit.call(Pad.A); await wait(0.3); check("  A opens its tickets", u.over.visible); await wait(1.0); await snap(); _reach(u.over, "the tickets"); await hit.call(Pad.RIGHT); check("  the D-pad goes to the next", u.over.hover == "p1"); await hit.call(Pad.B); await wait(0.3); check("  B decides later", not u.over.visible and Game.choices() == 1)
+		if not b.visible: await hit.call(Pad.Y)
+		await wait(0.5); await hit.call(Pad.A); await wait(1.0); await hit.call(Pad.RIGHT); await hit.call(Pad.A); await wait(0.9); check("  A takes it", Game.perks.size() >= 1 and not u.over.visible)
+	if Game.ui_open: u.close_all()
+	Photo.I.all.append({"boss": "x", "sub": "", "day": "", "file": "x.jpg", "who": [], "jpg": PackedByteArray(), "thumb": null}); Photo.I.t = 0.0; Photo.I.said = -1.0; await wait(0.3); check("a photo names the button of the map", Game.key_name("photo") == "View"); await press.call(Pad.VIEW, true); check("  which saves it", pad.held[Pad.VIEW].get_bound_arguments()[0] == Game.key("photo") and not u.map.visible); await press.call(Pad.VIEW, false); Photo.I.said = 0.0; await hit.call(Pad.VIEW); await wait(0.1); check("  and is the map again", u.map.visible); await hit.call(Pad.B); Photo.I.t = -1.0; Photo.I.all.clear()
+	# every family has its own letters, and the keyboard takes over again
+	pad.kind = "ps"; check("on a PlayStation pad", Game.key_name("use") == "□" and Game.key_name("map") == "Share"); u.open_build(); await wait(0.5); await snap(); u.close_all(); pad.kind = "nin"; check("on a Nintendo pad", Game.key_name("jump") == "R" and Game.key_name("use") == "Y"); pad.kind = "xbox"
+	axis.call(JOY_AXIS_LEFT_Y, -1.0); await wait(0.2); await tap(KEY_H); check("a key, and the hints are for the keyboard", not pad.on and Game.key_name("use") == key and Pad.cap("Tab") == "Tab"); await wait(0.6); check("and the stick holds nobody any more", P.velocity.length() < 1.0); axis.call(JOY_AXIS_LEFT_Y, 0.0); await wait(0.1)
+	# without the mouse, as in a browser that does not give it to a pad
+	await hit.call(Pad.A); u.allow_pointer_capture = false; u.want_lock = true; u.had_lock = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; await wait(0.8); check("no mouse is no reason to pause", not Game.ui_open and not u.soft and u.looking()); await hit.call(Pad.Y); await wait(0.3); await hit.call(Pad.RIGHT); check("and the menus work", b.visible and b._at(b.mouse).slice(1) == ["slot", [0, 1]]); await hit.call(Pad.B); check("  and close", not Game.ui_open)
+	await press.call(Pad.A, true); Input.joy_connection_changed.emit(0, false); await wait(0.2); check("a pad that goes out pauses", u.menu.visible and not pad.on and pad.held.is_empty()); u.allow_pointer_capture = true; u.close_all()
 
 func s_mapzoom() -> void:
 	## The map page: wheel, buttons, keys and dragging, on the world map and on the one of a hidden place.

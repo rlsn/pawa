@@ -1,6 +1,6 @@
 class_name EmoteUi
 extends Control
-## The wheel of dances and gestures. Hold the key, push the mouse towards one, let go. A number picks one at once.
+## The wheel of dances and gestures. Hold the key, push the mouse or a stick towards one, let go. A number picks one at once.
 ## A short press joins whoever is dancing next to you, even in a dance you have not earned yet, or repeats what you did last. The world keeps running.
 const TAP := 0.22
 const R := 172.0
@@ -63,4 +63,4 @@ func _draw() -> void:
 		Kit.text(self, q + Vector2(0, 58 * k + 4), Loc.t(Emote.LIST[l[i]][1]), 16, col, "bold", 1, 116.0, 6)
 		Kit.text(self, q + Vector2(-34, -28) * k, str(i + 1) if i < 9 else "", 13, Color(1, 1, 1, 0.6), "num", 1, 0.0, 4)
 	if pull.length() > 4.0: Kit.disc(self, c + pull * 0.6, 7.0, Kit.SUN)
-	else: Kit.text(self, c + Vector2(0, 6), Loc.t("Push the mouse"), 15, Color(1, 1, 1, 0.8), "bold", 1, 136.0)
+	else: Kit.text(self, c + Vector2(0, 6), Loc.t("Push a stick") if Pad.live() else Loc.t("Push the mouse"), 15, Color(1, 1, 1, 0.8), "bold", 1, 136.0)

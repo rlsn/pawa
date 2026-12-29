@@ -134,7 +134,9 @@ func _still(S: Vector2, p: Player) -> void:
 	_prompt(S, p); if not p.down: _tickets(S)
 	if p.down: _down(S, p)
 	elif move_t < 6.0 and Game.stats.time < 600.0 and Game.choices() == 0:
-		Kit.keys(self, Vector2(S.x - 40, S.y - 190), [[Game.key_name("fwd"), Game.key_name("left"), Game.key_name("back"), Game.key_name("right"), Loc.t("Move")], [Game.key_name("jump"), Loc.t("Jump, twice")], [Game.key_name("dash"), Loc.t("Dash, hold to sprint")]], smoothstep(6.0, 4.5, move_t), 2)
+		var l := [Pad.steer() + [Loc.t("Move")], [Game.key_name("jump"), Loc.t("Jump, twice")], [Game.key_name("dash"), Loc.t("Dash, hold to sprint")]]
+		var fits := Kit.keys_w(l) < S.x - 800.0      # between your health and your powers. In a narrow window there is only room above the powers
+		Kit.keys(self, Vector2(S.x * 0.5, S.y - 44.0) if fits else Vector2(S.x - 40.0, S.y - 190.0), l, smoothstep(6.0, 4.5, move_t), 1 if fits else 2)
 	_toasts(S, top)
 
 func _hurt_from(S: Vector2, p: Player) -> void:
@@ -213,7 +215,8 @@ func _told(i: int, pw: Power) -> Dictionary:
 func _power(i: int, o: Vector2, pw: Power) -> void:
 	var w := 320.0; Kit.box(self, Rect2(o, Vector2(w, 64)), Kit.PLATE, Color(0, 0, 0, 0), 0, 12)
 	var hot := pw.wait_cast > 0.0 and Game.player.fire_t < 0.2; var m := Rect2(o + Vector2(12, 11), Vector2(28, 42))
-	Kit.box(self, m, Color(1, 1, 1, 0.92), Color(0, 0, 0, 0), 0, 13); Kit.box(self, Rect2(o + Vector2(16 if i == 0 else 27, 15), Vector2(9, 15)), Kit.HOT if hot else Kit.INK, Color(0, 0, 0, 0), 0, 4)
+	if Pad.live(): Kit.box(self, Rect2(o + Vector2(8, 16), Vector2(37, 32)), Kit.HOT if hot else Color(1, 1, 1, 0.92), Color(0, 0, 0, 0), 0, 9); Kit.text(self, o + Vector2(26.5, 37.5), Pad.label(Pad.button("fire%d" % i)), 16, Color.WHITE if hot else Kit.INK, "num", 1, 33.0)
+	else: Kit.box(self, m, Color(1, 1, 1, 0.92), Color(0, 0, 0, 0), 0, 13); Kit.box(self, Rect2(o + Vector2(16 if i == 0 else 27, 15), Vector2(9, 15)), Kit.HOT if hot else Kit.INK, Color(0, 0, 0, 0), 0, 4)
 	var ids := []; var up := pw.upcoming(); var told := _told(i, pw)
 	for s in pw.slots.size(): if pw.slots[s] != "": ids.append(s)
 	var sz := minf(30.0, (w - 66.0) / maxf(ids.size(), 1) - 3.0); var per := ids.size(); var two := minf(14.0, (w - 66.0) / maxf(ceilf(per * 0.5), 1.0) - 3.0)
@@ -478,7 +481,7 @@ func _steps() -> float:
 	if step >= STEPS.size() or Floors.endless(): return 40.0
 	var q: Array = STEPS[step]; var a := smoothstep(0.0, 0.3, step_t); var fin := step_done > 0.0; var s := Loc.t(q[1]); var kw := 0.0
 	var kn: Array = q[2].map(func(k): return k if k in ["LMB", "RMB"] else Game.key_name(k))
-	for k in kn: kw += 25.0 if k in ["LMB", "RMB"] else maxf(Kit.width(k, 15, "num") + 16.0, 28.0) + 6.0
+	for k in kn: kw += Kit.key_w(k) + 5.5
 	var w := minf(Kit.width(s, 18, "bold"), 380.0) + 66.0 + kw; var x := 36.0 - (1.0 - a) * 50.0
 	Kit.plate(self, Rect2(x, 34, w, 58), Kit.MINT if fin else Kit.SUN); Kit.text(self, Vector2(x + 26, 54), Loc.f("First steps {0} / {1}", [step + 1, STEPS.size()]), 14, Kit.MINT if fin else Kit.SUN, "bold")
 	Kit.text(self, Vector2(x + 26, 79), s, 18, Color(1, 1, 1, 0.55 if fin else 1.0), "bold", 0, 380)

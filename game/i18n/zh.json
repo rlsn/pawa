@@ -2810,5 +2810,21 @@
 "Room server": "房间服务器",
 "The room server at {0} does not answer.": "房间服务器 {0} 没有响应。",
 "Chosen with --server when the game was started. The one in the settings comes back without it.": "启动游戏时用 --server 指定。不加它启动，就会恢复设置里的服务器。",
-"Yours or a friend's, such as 192.168.1.20. Everybody in a room needs the same one.": "填你自己或朋友的服务器，例如 192.168.1.20。同一房间的人要用同一个。"
+"Yours or a friend's, such as 192.168.1.20. Everybody in a room needs the same one.": "填你自己或朋友的服务器，例如 192.168.1.20。同一房间的人要用同一个。",
+"Jump from one to the next": "从一个跳到下一个",
+"Push a stick": "推动摇杆选择",
+"Fire the left power": "使用左手的能力",
+"Fire the right power": "使用右手的能力",
+"Press a button": "请按手柄键",
+"Stick sensitivity": "摇杆灵敏度",
+"Aim assist": "辅助瞄准",
+"Vibration": "手柄震动",
+"Back to the usual buttons": "恢复默认按键",
+"{0} opens this menu. Names and room codes need a keyboard.": "{0} 打开此菜单。输入名字和房间码需要键盘。",
+"Hold dash to sprint. Dashing makes you untouchable for a moment.": "按住闪避可以疾跑。闪避的一瞬间不会受伤。",
+"{1} on the shot that {0} goes into, for good. {2} cancels.": "在要永久装进{0}的那发弹药上按 {1}。按 {2} 取消。",
+"Your Own Idea: go to a module in the bag and press {0}.": "自己的主意：指着背包里的模块按 {0}。",
+"Open your powers, go to a module in the bag and press {0}.": "打开能力页，指着背包里的模块按 {0}。",
+"Move the cursor": "移动光标",
+"The right stick turns you": "右摇杆转动角色"
 }

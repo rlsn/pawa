@@ -171,22 +171,30 @@ static func bar(c: CanvasItem, r: Rect2, v: float, col: Color, skew := 6.0, back
 	if v > 0.001: slab(c, Rect2(r.position, Vector2(r.size.x * clampf(v, 0, 1), r.size.y)), col, skew)
 
 static func key(c: CanvasItem, p: Vector2, k: String, a := 1.0, size := 15) -> float:
-	## A keycap with its left-middle at p. "LMB", "RMB" and "MMB" draw a mouse. Returns its width.
+	## A keycap with its left-middle at p. "LMB", "RMB" and "MMB" draw a mouse, see also Pad.mouse. Returns its width.
+	k = Pad.mouse(k)
 	if k in ["LMB", "RMB", "MMB"]:
 		var m := Rect2(p.x, p.y - 14, 20, 28); box(c, m, q(Color(1, 1, 1, 0.94 * a)), q(Color(INK, a)), 2, 10)
 		c.draw_rect(Rect2(p.x + {"LMB": 3.0, "RMB": 11.0, "MMB": 6.75}[k], p.y - 11, 6.5, 10), Color(HOT, a)); return 20.0
-	var w := maxf(width(k, size, "num") + 16, 28.0)
+	var w := key_w(k, size)
 	box(c, Rect2(p.x, p.y - 13, w, 29), q(Color(0.62, 0.60, 0.74, a)), Color(0, 0, 0, 0), 0, 7); box(c, Rect2(p.x, p.y - 15, w, 27), q(Color(1, 1, 1, a)), Color(0, 0, 0, 0), 0, 7)
 	text(c, Vector2(p.x + w * 0.5, p.y + size * 0.36 - 1), k, size, Color(INK, a), "num", 1)
 	return w
 
-static func keys(c: CanvasItem, p: Vector2, list: Array, a := 1.0, align := 0, size := 16) -> float:
-	## [[key, ..., label], ...] in a row; the strip is centred on p when align is 1.
+static func key_w(k: String, size := 15) -> float:
+	k = Pad.mouse(k); return 20.0 if k in ["LMB", "RMB", "MMB"] else maxf(width(k, size, "num") + 16.0, 28.0)
+
+static func keys_w(list: Array, size := 16) -> float:
 	var total := 0.0
 	for it in list:
-		for i in it.size() - 1: total += (20.0 if it[i] in ["LMB", "RMB", "MMB"] else maxf(width(it[i], 15, "num") + 16, 28.0)) + 5
+		for i in it.size() - 1: total += key_w(it[i]) + 5
 		total += width(it[-1], size, "bold") + 32
 	total -= 28
+	return total
+
+static func keys(c: CanvasItem, p: Vector2, list: Array, a := 1.0, align := 0, size := 16) -> float:
+	## [[key, ..., label], ...] in a row; the strip is centred on p when align is 1.
+	var total := keys_w(list, size)
 	if align == 1: p.x -= total * 0.5
 	elif align == 2: p.x -= total
 	for it in list:

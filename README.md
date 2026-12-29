@@ -11,7 +11,7 @@ An open-world co-op action shooter: everybody woke up with powers, and yours are
 - **Ascension 0 to 9** for when the world gets too friendly: pick how hard a run is before it starts, and it stays that way.
 - **Endless mode has no end**, under Adventure on the title. Wave after wave, each somewhere else on the map, a boss every fifth, and the monsters grow with every wave. So does your build: shots built into other shots, potentials that learn.
 
-**Play: [pawa.dev](https://pawa.dev)** (desktop browser, mouse and keyboard), or download the [Windows version](../../releases/latest). English, 简体中文, 日本語.
+**Play: [pawa.dev](https://pawa.dev)** (desktop browser, mouse and keyboard or a controller), or download the [Windows version](../../releases/latest). English, 简体中文, 日本語.
 
 ![PAWA](web-extra/card.jpg)
 
@@ -70,6 +70,8 @@ The code is `game/core/count.gd`, the first script in `game/web/shell.html`, and
 ## Controls
 
 WASD, Space (double jump), Shift (dash, hold to sprint; keep sprinting to build speed), left/right click (two powers), E build, F interact, 1-4 drinks, M map, P save the team photo, B dance or taunt (hold for the wheel), Tab menu, Enter chat and commands.
+
+With a controller: left stick to walk, right stick to look, LT and RT (two powers), LB dash (hold to sprint), RB or A jump, X interact, Y build (it begins at a perk that waits to be chosen), D-pad drinks, R3 signal, B dance wheel (hold, and point with either stick), L3 sprint on or off, View map or save the photo, Menu menu. Menus have no cursor then: what you are at has a frame around it, the left stick and the D-pad go on to the next thing, A presses it, B goes back, the right stick scrolls and LB and RB turn the tabs. In the power editor, hold A to carry a module, X puts it into the other hand, LT and A scrap it, L3 takes the last change back. Only the map has a cursor, a circle: the left stick moves it, it stays inside the map, and once you have zoomed in with the right stick, pushing it against the edge moves the map. The D-pad and LB and RB still go from one thing to the next there, also to those beside the map. It vibrates when you hit and are hit, in browsers that support it and in the Windows version. PlayStation and Nintendo controllers show their own symbols. There is no typing with a controller, so names, room codes and chat need a keyboard. `game/ui/pad.gd` is where all of this happens.
 
 Commands are typed like chat and only you see the answer: `-fps` shows or hides the frame rate, `-ping` measures the delay to the room server. Three are cheats: with `-immortal` a run has unlimited lives, with `-fly` you can jump in the air as often as you like, and `-coin 500` gives everybody 500 coins, or any other number. They work for everybody in the room, only the host can use them, and such a run never goes on the Pawaboard, not even after turning them off again. In the practice room `-fly` is free.
 

@@ -79,7 +79,7 @@ func _reroll_button(S: Vector2) -> void:
 	var gt := Kit.num(Game.gold); Kit.text(self, Vector2(r.position.x - 22, y + 8), gt, 21, Color(Kit.SUN if can else Kit.RED, a), "num", 2); draw_texture_rect(Icons.tex("coin"), Rect2(r.position.x - 50 - Kit.width(gt, 21, "num"), y - 11, 22, 22), false, Color(1, 1, 1, a))
 
 func _fold_button(S: Vector2) -> void:
-	var t := Loc.t("Decide later"); var kn := Game.key_name("perk"); var kw := maxf(Kit.width(kn, 15, "num") + 16.0, 28.0); var w := Kit.width(t, 19, "bold") + kw + 38.0; var y := _under(); var a := (1.0 - clampf(out * 4.0, 0.0, 1.0)) * rise(0.4)
+	var t := Loc.t("Decide later"); var kn := Pad.cap("Tab") if Pad.live() else Game.key_name("perk"); var kw := maxf(Kit.width(kn, 15, "num") + 16.0, 28.0); var w := Kit.width(t, 19, "bold") + kw + 38.0; var y := _under(); var a := (1.0 - clampf(out * 4.0, 0.0, 1.0)) * rise(0.4)
 	var r := Rect2(minf(S.x * 0.5 + 250.0, S.x - w - 16.0), y - 21, w, 42); var h := hot("fold", r, _fold)
 	Kit.box(self, r, Color(1, 1, 1, (0.12 + 0.16 * h) * a), Color(1, 1, 1, (0.35 + 0.65 * h) * a), 2, 12); Kit.key(self, Vector2(r.position.x + 13, y + 1), kn, a, 15); Kit.text(self, Vector2(r.position.x + kw + 21, y + 7), t, 19, Color(1, 1, 1, a), "bold")
 
@@ -113,7 +113,7 @@ func _perks(S: Vector2) -> void:
 	var cy := S.y * 0.5
 	Kit.text(self, Vector2(S.x * 0.5, cy - 268), Loc.t("Choose a perk") if choices.all(func(q): return Game.PERKS.has(q)) else Loc.t("Choose one"), 60, Kit.SUN, "head", 1, S.x - 80, 10)
 	Kit.text(self, Vector2(S.x * 0.5, cy - 228), _calm(), 19, Color.WHITE, "bold", 1, S.x - 80, 5)
-	if chosen == "" and _under() + 52.0 < S.y - 10.0: Kit.keys(self, Vector2(S.x * 0.5, _under() + 52.0), [range(choices.size()).map(func(i): return str(i + 1)) + [Loc.t("Pick")], ["Enter", Loc.t("Confirm")], ["LMB", Loc.t("Take it")]], rise(0.5), 1)
+	if chosen == "" and _under() + 52.0 < S.y - 10.0: Kit.keys(self, Vector2(S.x * 0.5, _under() + 52.0), [["←", "→", Loc.t("Pick")], ["click", Loc.t("Take it")]] if Pad.live() else [range(choices.size()).map(func(i): return str(i + 1)) + [Loc.t("Pick")], ["Enter", Loc.t("Confirm")], ["click", Loc.t("Take it")]], rise(0.5), 1)
 	if chosen != "": out += dt; if out > 0.55: done.call(); return
 	var n := choices.size(); var gap := 34.0 if n < 4 else 22.0; var room := (S.x - 60.0) / n - gap; var w := clampf(room, 240.0, 300.0); var z := minf(room / w, 1.0); var h := 392.0      # z: narrower than that and they get smaller instead
 	for i in n:
@@ -135,7 +135,7 @@ func _perks(S: Vector2) -> void:
 		var fs := 19; while fs > 11 and Kit.wrap_h(pk[1], w - 44, fs, "bold") > 126.0: fs -= 1
 		Kit.wrap(self, Vector2(0, r.position.y + 248), pk[1], w - 44, fs, Color(Kit.INK, 0.8 * a), "bold", 1)
 		if hover == "p%d" % i and chosen == "": draw_rect(r.grow(5), Kit.SUN, false, 5.0)
-		if a > 0.9: Kit.key(self, r.position + Vector2(14, 28), str(i + 1))
+		if a > 0.9 and not Pad.live(): Kit.key(self, r.position + Vector2(14, 28), str(i + 1))
 		draw_set_transform(Vector2.ZERO)
 	_reroll_button(S); _fold_button(S)
 
