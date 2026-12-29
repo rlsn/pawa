@@ -201,7 +201,7 @@ func _keys(r: Rect2, k: float) -> void:
 	## What every key does, or every button for whoever holds a pad. Click one, then press the one you would rather use.
 	var pad := Pad.live()
 	var w := r.size.x; var low := r.size.y < 560.0; var by := r.end.y - (44.0 if low else 94.0)      # a low window keeps the keys and leaves out the two hints
-	var ids: Array = Pad.DEF.keys() if pad else Game.KEYS.keys(); var y := r.position.y + 72.0; var g := (by - 8.0 - y) / (ids.size() + (2 if pad else 1)); var lx := r.position.x + 36; var cx := r.position.x + w * 0.62; var cw := w * 0.38 - 36
+	var ids: Array = Pad.DEF.keys() if pad else Game.KEYS.keys(); var y := r.position.y + 72.0; var g := (by - 8.0 - y) / (ids.size() + (3 if pad else 1)); var lx := r.position.x + 36; var cx := r.position.x + w * 0.62; var cw := w * 0.38 - 36
 	for i in ids.size():
 		var id: String = ids[i]; var info := Loc.t(Game.KEYS[id][1]) if Game.KEYS.has(id) else (Loc.t("Fire the left power") if id == "fire0" else Loc.t("Fire the right power")); var on: bool = listen == id
 		if id.length() == 2: info += "   " + Loc.t(Game.DRINKS[Game.DRINK_KEYS[int(id[1])]][1])
@@ -211,7 +211,8 @@ func _keys(r: Rect2, k: float) -> void:
 		Kit.text(self, Vector2(cx + cw * 0.5, y + g * 0.5 + 4.5), (Loc.t("Press a button") if pad else Loc.t("Press a key")) if on else Game.key_name(id), int(clampf(g - 9.0, 10.0, 15.0)), Kit.INK if on else Color.WHITE, "bold", 1, cw - 14)
 		y += g
 	if pad:
-		var mid := y + g * 0.5; Kit.text(self, Vector2(lx, mid + 6), Loc.t("Stick sensitivity"), 16, Color(1, 1, 1, k), "bold", 0, w * 0.62 - 50); slider("padsens", Rect2(cx, mid - 4, cw - 56, 8), inverse_lerp(0.3, 2.5, Game.settings.padsens), _set_slider.bind("padsens", 0.3, 2.5)); Kit.text(self, Vector2(cx + cw, mid + 6), "%.2f" % Game.settings.padsens, 15, Kit.SUN, "num", 2); y += g
+		for q in [["padsens", Loc.t("Stick sensitivity"), 0.3, 2.5, "%.2f" % Game.settings.padsens], ["rumble", Loc.t("Vibration"), 0.0, 1.0, "%d%%" % roundi(Game.settings.rumble * 100.0)]]:
+			var mid := y + g * 0.5; Kit.text(self, Vector2(lx, mid + 6), q[1], 16, Color(1, 1, 1, k), "bold", 0, w * 0.62 - 50); slider(q[0], Rect2(cx, mid - 4, cw - 56, 8), inverse_lerp(q[2], q[3], Game.settings[q[0]]), _set_slider.bind(q[0], q[2], q[3])); Kit.text(self, Vector2(cx + cw, mid + 6), q[4], 15, Kit.SUN, "num", 2); y += g
 		Kit.text(self, Vector2(lx, y + g * 0.5 + 6), Loc.t("Aim assist"), 16, Color(1, 1, 1, k), "bold", 0, w * 0.62 - 50)
 		for i in 2: pill("assist%d" % i, Rect2(cx + i * (cw * 0.5 + 4), y + 2, cw * 0.5 - 4, g - 5), Loc.t("On") if i == 0 else Loc.t("Off"), Game.settings.assist == (i == 0), func(): dirty = 0.5; Game.settings.assist = i == 0)
 	else: Kit.text(self, Vector2(lx, y + g * 0.5 + 6), Loc.t("Fire your two powers"), 16, Color(1, 1, 1, k), "bold", 0, w * 0.62 - 50); Kit.text(self, Vector2(cx + cw * 0.5, y + g * 0.5 + 6), Loc.t("Left and right mouse button"), 14, Color(Kit.DIM, k), "bold", 1, cw)
@@ -236,6 +237,7 @@ func _input(e: InputEvent) -> void:
 
 func _set_slider(x: float, id: String, lo: float, hi: float) -> void:
 	dirty = 0.5; Game.settings[id] = lerpf(lo, hi, x); if id == "vol": Sfx.apply_volume()
+	elif id == "rumble": Pad.I.struck(0.1)      # so that you feel what you choose
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if is_visible_in_tree() and side == "changes" and e.pressed:

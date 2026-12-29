@@ -122,6 +122,13 @@ window.pawaQuality = q => { if (q !== quality) { quality = q; try { localStorage
 let first = false; window.pawaPlay = () => { first = true; window.pawaMore?.(); };      // a game is about to start, see _lit() in main.gd
 let touched = 0; for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel']) window.addEventListener(e, () => { touched = performance.now(); }, { capture: true, passive: true });
 window.pawaTouch = () => { touched = performance.now(); };      // a pad, which the page hears nothing of
+window.pawaRumble = (i, weak, strong, ms) => {      // the engine cannot do it in a browser, and not every browser can. Some have only the older way, with one motor
+  try {
+    const p = navigator.getGamepads()[i], v = p?.vibrationActuator, h = p?.hapticActuators?.[0];
+    if (v?.playEffect) v.playEffect('dual-rumble', { startDelay: 0, duration: ms, weakMagnitude: weak, strongMagnitude: strong })?.catch?.(() => {});
+    else if (h?.pulse) h.pulse(Math.max(weak, strong), ms)?.catch?.(() => {});
+  } catch {}
+};
 async function warm() {
   const c = $('canvas'), get = c.getContext; let late = false; c.getContext = function (...a) { late = true; return get.apply(this, a); };
   const r = await fetch('shaders.json'); if (!r.ok) return;

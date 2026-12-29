@@ -451,7 +451,7 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "", from :=
 	if not dot:
 		Awards.note("hit"); if by == "bolt": Awards.note("bolt")
 		velocity += kb; hurt_t = 0.0; flow = 0.0; super_n = 0
-		rig.fx(1.0, Color(0, 0, 0, 0)); Sfx.play("hurt", -6.0); Fx.I.add_shake(clampf(dmg * 0.018, 0.1, 0.6))
+		rig.fx(1.0, Color(0, 0, 0, 0)); Sfx.play("hurt", -6.0); Fx.I.add_shake(clampf(dmg * 0.018, 0.1, 0.6)); Pad.I.struck(dmg / max_hp)
 		if is_instance_valid(src): hurt_dirs.append([(src.global_position - global_position).normalized(), 0.0])
 		if el & Mods.FIRE and wet_t <= 0.0 and not Game.has("hotshoe"): burn_by = cause; burn = 2.5 / Weather.K[Weather.I.here].get("burn", 1.0)
 		if el & Mods.TOX: tox_by = cause; tox = 4.0

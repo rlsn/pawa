@@ -10,8 +10,8 @@ const OURS := 77                      # the device of events that are made in he
 const A := JOY_BUTTON_A; const B := JOY_BUTTON_B; const X := JOY_BUTTON_X; const Y := JOY_BUTTON_Y; const LB := JOY_BUTTON_LEFT_SHOULDER; const RB := JOY_BUTTON_RIGHT_SHOULDER
 const L3 := JOY_BUTTON_LEFT_STICK; const R3 := JOY_BUTTON_RIGHT_STICK; const VIEW := JOY_BUTTON_BACK; const MENU := JOY_BUTTON_START
 const UP := JOY_BUTTON_DPAD_UP; const DOWN := JOY_BUTTON_DPAD_DOWN; const LEFT := JOY_BUTTON_DPAD_LEFT; const RIGHT := JOY_BUTTON_DPAD_RIGHT
-## Action -> button. Players can change them in the settings. The menu button always opens the menu. A perk and a photo share one.
-const DEF := {"fire0": LT, "fire1": RT, "jump": A, "dash": B, "use": X, "build": Y, "run": L3, "emote": LB, "ping": RB, "map": VIEW, "perk": R3, "d0": UP, "d1": RIGHT, "d2": DOWN, "d3": LEFT}
+## Action -> button. What a fight needs is on the triggers and the bumpers, so that no thumb has to leave its stick. Players can change them in the settings. The menu button always opens the menu. A perk and a photo share one.
+const DEF := {"fire0": LT, "fire1": RT, "dash": LB, "jump": RB, "ping": A, "emote": B, "use": X, "build": Y, "run": L3, "map": VIEW, "perk": R3, "d0": UP, "d1": RIGHT, "d2": DOWN, "d3": LEFT}
 const NAV := {UP: KEY_UP, DOWN: KEY_DOWN, LEFT: KEY_LEFT, RIGHT: KEY_RIGHT}
 ## What is printed on the buttons, by where they are.
 const ARROWS := {UP: "↑", DOWN: "↓", LEFT: "←", RIGHT: "→", L3: "L3", R3: "R3"}
@@ -37,11 +37,15 @@ var side := ""                 # and what was open beside it
 var lit := Vector2.ZERO        # where the thing is that is lit up
 var moved := false             # since this page was opened
 var woke := false              # this press was the first one, see _press
+var aims := false              # the left stick points at a dance and does not walk
 var lean := -1                 # the way the left stick is pushed, as a button of the D-pad. Until it has been let go of on a new page it counts for nothing: NOT_YET
 const NOT_YET := -2
+var buzz := Vector2.ZERO       # the last vibration: the small motor and the big one
+var buzz_at := -9.0; var buzz_end := -9.0
 
 func _ready() -> void:
 	I = self; process_mode = PROCESS_MODE_ALWAYS
+	Game.hitmark.connect(func(crit: bool): if _now() - buzz_at > TICKS: rumble(0.45 if crit else 0.28, 0.0, 0.06))
 	Input.joy_connection_changed.connect(func(d: int, there: bool):
 		if there or d != id: return
 		known = -1; if not on: return
@@ -270,6 +274,20 @@ func _click(b: int, down: bool, at := Vector2.INF) -> void:
 	## Where the light is, for what only knows a mouse.
 	var e := InputEventMouseButton.new(); e.button_index = b as MouseButton; e.pressed = down; e.factor = 1.0; e.device = OURS; Game.ui.at = lit if at == Vector2.INF else at; e.position = Game.ui.at; e.global_position = e.position; e.alt_pressed = alt; get_viewport().push_input(e, true)
 
+# ------------------------------------------------------------------ vibration
+const TICKS := 0.14            # a hail of hits is a row of short ticks this far apart, not one long buzz
+func _now() -> float: return Time.get_ticks_msec() * 0.001
+func struck(part: float) -> void:
+	## You were hit for this part of your health: anything can be felt, and a third of it is as hard as it gets.
+	var k := clampf(part * 3.0, 0.0, 1.0); rumble(0.4 + 0.5 * k, 0.5 + 0.5 * k, 0.18 + 0.2 * k)
+func rumble(small: float, big: float, secs: float) -> void:
+	## A weaker one never cuts a stronger one short.
+	var f := float(Game.settings.rumble); var v := Vector2(small, big) * f; var t := _now()
+	if not on or away or f <= 0.01 or t < buzz_end and v.length() < buzz.length(): return
+	buzz = v; buzz_at = t; buzz_end = t + secs
+	if OS.has_feature("web"): JavaScriptBridge.eval("window.pawaRumble&&pawaRumble(%d,%.2f,%.2f,%d)" % [id, v.x, v.y, int(secs * 1000.0)], true)
+	else: Input.start_joy_vibration(id, v.x, v.y, secs)
+
 # ------------------------------------------------------------------ sticks
 func _stick(x: JoyAxis, y: JoyAxis) -> Vector2:
 	var v := Vector2(Input.get_joy_axis(id, x), Input.get_joy_axis(id, y)); return v.normalized() * clampf(inverse_lerp(0.18, 0.94, v.length()), 0.0, 1.0)
@@ -285,8 +303,12 @@ func _process(dt: float) -> void:
 	if p != null: _light(p); _steer(p, l, r, dt); return
 	page = null; side = ""; nav = -1; if not Game.playing or Game.ui_open or Game.player == null: return
 	move = l
-	if ui.wheel.on: ui.wheel.pull = r * EmoteUi.PULL * 2.5
-	elif ui.looking(): _look(Game.player, r, l, dt)
+	if ui.wheel.on:      # either stick points at a dance, as one thumb is busy holding the button. Whoever is walking goes on until the left one has been let go of once
+		if l == Vector2.ZERO: aims = true
+		ui.wheel.pull = (l if aims and l.length() > r.length() else r) * EmoteUi.PULL * 2.5
+	elif l == Vector2.ZERO: aims = false      # not before, or it would walk right out of the dance
+	if aims: move = Vector2.ZERO
+	if not ui.wheel.on and ui.looking(): _look(Game.player, r, move, dt)
 
 func _steer(p: Control, l: Vector2, r: Vector2, dt: float) -> void:
 	var ui: Ui = Game.ui; var m := ui.map
