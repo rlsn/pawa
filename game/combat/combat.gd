@@ -19,8 +19,6 @@ class Proj:
 	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var held := false; var did := false; var bred := false; var blown := false
 	var sets := 0; var weak := 1.0; var hop := 0; var billed := false; var own := 1.0      # how often its load went off, how hard what comes out of it hits, monsters it may still jump to, whether it took its credit, and how much of its damage is its own since
 	var acts := false; var melee := false; var pose := 0      # looked up once, see ACTS and POSE
-	var waits := false         # a swing on its way to somebody just out of reach, see Melee.LATE
-	var mark: Node3D           # and who that is
 	var look := Vector3.ZERO; var start := Vector3.ZERO      # where it is drawn, next to where it is: copies would hide each other
 	# see Gags: whether it is one of those, what its hits leave on a monster, how long it waits before it starts and where next to you, whether it lies somewhere, has been through a door, where it goes after a bounce, and when it drags again
 	var gag := false; var aff := {}; var hold := 0.0; var rel := Vector3.INF; var stuck := false; var warped := false; var aim := Vector3.ZERO; var pull := 0.0
@@ -301,7 +299,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	var add: Dictionary = c.get("add", {}); if not add.is_empty(): p.bounce += add.get("bounce", 0); p.home = maxf(p.home, add.get("home", 0.0))
 	p.phase = c.rng.randf() * TAU
 	p.side = dir.cross(Vector3.UP).normalized() if absf(dir.y) < 0.98 else Vector3.RIGHT
-	p.acts = d.kind in ACTS; p.melee = d.kind in Melee.KINDS; p.pose = POSE.get(d.v, 0)
+	p.acts = d.kind in ACTS; p.melee = d.kind in Melee.KINDS; p.pose = POSE.get(d.v, Props.POSE.get(d.v, 0)); if p.pose == 7: p.spin = atan2(-dir.x, -dir.z)
 	p.col = d.c; if of > 1: p.look = _beside(p, k, of)
 	var me: int = int(m.get("el", 0))
 	if me != 0:
@@ -577,7 +575,7 @@ func _step(p: Proj, dt: float) -> void:
 	if p.fl & Mods.F_BOOMER:
 		var tt := p.age / p.life
 		if (tt > 0.42 or p.back) and is_instance_valid(c.src):
-			if not p.back: p.back = true; p.hit.clear()
+			if not p.back: Gags.turn_back(p)
 			var home: Vector3 = c.src.center() - p.pos
 			p.vel = p.vel.lerp(home.normalized() * maxf(p.d.s, 24.0), clampf(dt * 7.0, 0, 1))
 			if home.length() < 1.6: p.dead = true; Gags.I.caught(p); if p.trig == Mods.TRIG_DEATH: _trigger(p, p.pos, p.vel.normalized()); return
@@ -981,7 +979,7 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 
 func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 	if p.dead: return
-	if (p.gag or p.d.has("returns") or p.m.has("trophy")) and Gags.I.gone(p, on): return
+	if (p.gag or p.d.has("returns") or p.d.has("catch") or p.m.has("trophy")) and Gags.I.gone(p, on): return
 	p.dead = true; var had := hits.size(); var faded := on == null and p.age >= p.life      # ran out in mid-air: that is no impact
 	var c := p.c
 	var dir := p.vel.normalized() if p.vel.length() > 0.1 else p.dirv
@@ -1357,7 +1355,7 @@ func _draw_projs(steps := 1) -> void:
 			3: p.spin += 0.16 * steps; b = _look(p.vel) * Basis(Vector3.UP, p.spin * 2.0)
 			4: p.spin += 0.14 * steps; b = Basis(Vector3(0.2, 1, 0).normalized(), p.spin)
 			5: p.spin += 0.14 * steps; b = Basis(Vector3.UP, p.spin)
-			7: p.spin = lerp_angle(p.spin, atan2(-p.dirv.x, -p.dirv.z), 1.0 - pow(0.8, steps)); b = Basis(Vector3.UP, p.spin) * Basis(Vector3.RIGHT, 0.0 if not idle(p) else -0.35); s *= 1.15 if not idle(p) else 0.85
+			7: p.spin = lerp_angle(p.spin, atan2(-p.dirv.x, -p.dirv.z), 1.0 - pow(0.8, steps)); b = Basis(Vector3.UP, p.spin) * Basis(Vector3.RIGHT, 0.0 if not idle(p) else -0.35); s *= 1.0 if p.d.kind != "sentry" else (1.15 if not idle(p) else 0.85)
 			8: p.spin += 0.03 * steps; b = Basis(Vector3.UP, p.spin); s *= 1.5 + 1.6 * (1.0 - p.age / maxf(p.life, 0.01))
 			10:
 				if not p.stuck: p.spin += 0.3 * steps

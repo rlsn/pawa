@@ -70,7 +70,9 @@ func shot(heavy: float, from: Vector3, dir: Vector3, col: Color) -> void:
 
 func swung(p: Combat.Proj, side: float) -> void:
 	## Your swing hit something: the arm stops where it landed, and so do you, for a moment.
-	var pl := Game.player; var w: float = loud.get("w", 0.3); pl.stick = maxf(pl.stick, lerpf(HOLD[0], HOLD[1], w) * 1.2) if p.d.kind != "lunge" else 0.0; pl.rig.hold = maxf(pl.rig.hold, lerpf(HOLD[0], HOLD[1], w))
+	## Not with a Firm Handshake: forty stops in a second are one long one.
+	var pl := Game.player; var w: float = loud.get("w", 0.3); var many: bool = p.d.has("beat"); if not many: pl.stick = maxf(pl.stick, lerpf(HOLD[0], HOLD[1], w) * 1.2) if p.d.kind != "lunge" else 0.0
+	if not many or p.burst <= 1: pl.rig.hold = maxf(pl.rig.hold, lerpf(HOLD[0], HOLD[1], w))
 	pl.jar += Vector3(-0.012 - 0.02 * w, side * 0.012, side * (0.01 + 0.025 * w)) / (1.0 + tired)
 
 func killed(e: Enemy) -> void:

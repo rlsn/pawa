@@ -26,6 +26,11 @@
 - Whichever two you get, you start about equally strong: the quicker one has something light that reaches far, the slower one something heavy, and together they do about 90 damage per second. The power editor shows the same number. Nobody starts with an Office Chair, a Closing Argument, a Street Sign Javelin or a Hubcap Boomerang any more, because those hit too hard for it. You can still find them.
 - Worlds you have saved keep the potentials they have.
 
+**Swings leave your feet alone**
+- A melee swing no longer pulls you towards somebody who is just out of reach. It hits whoever is within its reach and still turns towards them. Closing Argument, Cut First, Explain Later and Shopping Trolley rush forward as before, because that is what they are for.
+- The arc of a swing is drawn where the swing hits. It used to point up into the sky, most of all with a long reach.
+- You can walk while a Firm Handshake ×40 is going on.
+
 **Potentials with room**
 - There are no common potentials any more. Whatever you find or buy is uncommon at least, and the ones you wake up with are the only common ones. The rarer ones turn up as often as before.
 - Potentials have more slots, and far more the rarer they are: 6 to 10 for an uncommon one, 9 to 15 for a rare one, 12 to 20 for an epic one and 15 to 25 for a legendary one.
