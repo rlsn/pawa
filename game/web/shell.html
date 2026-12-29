@@ -112,48 +112,58 @@ else if (touch) {      // nothing is downloaded until they say so
 // The engine compiles its shaders one after another and waits for each, which is most of a first visit. So the page compiles the same ones side
 // by side while the game is still downloading, in the canvas the engine is going to use, and hands it the finished programs when it asks for
 // them. tools/shaders.js writes the list down after every export. Anything that is not on it, or did not work, the engine compiles itself.
+// Firefox compiles one after another, but in another process: the page can go on as long as nobody asks how it went and nothing is drawn. So there
+// everything is handed over early, a fence behind each program says when it is done, and the loading screen waits for the rest. At the title it does
+// one at a time, and only while nobody touches anything: each holds up the picture a little. In a game it never begins one.
 // Only what the title needs is asked for at once, because the engine has to wait for all of it. What a game needs follows a few at a time
 // while the title is there. Both go by the graphics setting, which the game tells us as soon as it knows.
 let quality = 2; try { quality = +(localStorage.getItem('pawa_quality') ?? 2); } catch {}
 window.pawaQuality = q => { if (q !== quality) { quality = q; try { localStorage.setItem('pawa_quality', q); } catch {} window.pawaMore?.(); } };
+let first = false; window.pawaPlay = () => { first = true; window.pawaMore?.(); };      // a game is about to start, see _lit() in main.gd
+let touched = 0; for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel']) window.addEventListener(e, () => { touched = performance.now(); }, { capture: true, passive: true });
 async function warm() {
   const c = $('canvas'), get = c.getContext; let late = false; c.getContext = function (...a) { late = true; return get.apply(this, a); };
   const r = await fetch('shaders.json'); if (!r.ok) return;
   const d = await r.json(); if (late) return;
-  const g = get.call(c, 'webgl2', d.attrs); if (!g?.getExtension('KHR_parallel_shader_compile')) return;      // without it they would only stand in line here instead
+  const g = get.call(c, 'webgl2', d.attrs); if (!g) return; const side = !!g.getExtension('KHR_parallel_shader_compile'), DEEP = side ? 4 : window.PAWA_DEEP || 32;      // how many are under way at once
   const text = d.texts.map(r => { const l = []; for (let i = 0; i < r.length; i += 2) for (let k = 0; k < r[i + 1]; k++) l.push(d.lines[r[i] + k]); return l.join('\n'); });
-  const known = new Map(text.map((t, i) => [t, i])), todo = new Map(), begun = new Set(), busy = new Set(), ready = new Map(), num = window.pawaWarm = { all: d.progs.length, used: 0, own: 0, left: 0 }, DONE = 0x91B1;
+  const known = new Map(text.map((t, i) => [t, i])), todo = new Map(), begun = new Set(), busy = new Map(), soon = new Set(), ready = new Map(), untold = [], num = window.pawaWarm = { all: d.progs.length, used: 0, own: 0, left: 0, first: 0, lone: !side }, DONE = 0x91B1;
   const gl = {}, src = new WeakMap(), parts = new WeakMap(), real = new WeakMap(), put = new WeakSet();      // put: shaders of the engine that were not compiled, because their program is ready
   for (const k of ['createShader', 'createProgram', 'shaderSource', 'compileShader', 'getShaderParameter', 'attachShader', 'linkProgram', 'deleteShader', 'deleteProgram', 'getProgramParameter']) gl[k] = g[k].bind(g);
+  const done = (o, f) => side ? gl.getProgramParameter(o, DONE) : g.getSyncParameter(f, g.SYNC_STATUS) === g.SIGNALED;
+  const wantFirst = () => { for (const [v, f, when] of d.progs) { const k = v + ',' + f; if (!(when & 64 && when >> quality + 3 & 1) || begun.has(k) && !busy.has(k)) continue; soon.add(k); if (!begun.has(k)) { todo.delete(k); todo.set(k, [v, f]); } } };
   const want = run => { for (const n of new Set([quality + run, 2 + run])) for (const [v, f, when] of d.progs) { const k = v + ',' + f; if (when >> n & 1 && !begun.has(k)) todo.set(k, [v, f]); } };      // High as well: some are made before the game knows its setting, and a few it only needs once
+  const urgent = () => soon.size && [...todo].find(e => soon.has(e[0]));
   const next = () => {
-    const [k, p] = todo.entries().next().value, o = gl.createProgram(); todo.delete(k); begun.add(k); if (!o) return;
+    const [k, p] = urgent() || todo.entries().next().value, o = gl.createProgram(); todo.delete(k); begun.add(k); if (!o) return;
     p.forEach((i, n) => { const s = gl.createShader(n ? g.FRAGMENT_SHADER : g.VERTEX_SHADER); gl.shaderSource(s, text[i]); gl.compileShader(s); gl.attachShader(o, s); gl.deleteShader(s); });
-    gl.linkProgram(o); ready.set(k, o); return o;
+    gl.linkProgram(o); ready.set(k, o); busy.set(k, [o, side ? null : g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0)]);
   };
   let on = false, game = false;
   const pump = () => {
-    if (over && !game) { game = true; want(3); }
-    if (!over) for (const end = performance.now() + 8; todo.size && performance.now() < end;) next();      // a little at a time, the page has a bar to move
+    if (over && !game) { game = true; side ? want(3) : wantFirst(); }
+    if (over || !side) for (const [k, [o, f]] of busy) if (done(o, f)) { busy.delete(k); soon.delete(k); if (f) { g.deleteSync(f); untold.push(o); } }
+    if (!side) { const most = !over ? DEEP : first ? 16 : performance.now() - touched > 1500 ? 1 : 0; while (todo.size && busy.size < most && (!over || urgent())) next(); if (over && !busy.size) for (const o of untold.splice(0)) gl.getProgramParameter(o, g.LINK_STATUS); g.flush(); }      // the first question about each takes a while, so ask before the game does
+    else if (!over) for (const end = performance.now() + 8; todo.size && performance.now() < end;) next();      // a little at a time, the page has a bar to move
     else {      // now there is something to look at, so never more than the graphics driver does on the side
-      for (const o of busy) if (gl.getProgramParameter(o, DONE)) busy.delete(o);
-      while (todo.size && busy.size < 4) { const o = next(); if (o) busy.add(o); }
+      while (todo.size && busy.size < (soon.size ? 16 : DEEP)) next();
     }
-    num.left = todo.size + busy.size; on = !over || num.left > 0; if (on) setTimeout(pump, over ? 16 : todo.size ? 0 : 100);
+    for (const k of soon) if (!todo.has(k) && !busy.has(k)) soon.delete(k);
+    num.left = todo.size + busy.size; num.first = soon.size + (over ? untold.length : 0); on = !over || busy.size > 0 || (side ? todo : soon).size > 0; if (on) setTimeout(pump, over || !side ? 16 : todo.size ? 0 : 100);
   };
-  window.pawaMore = () => { want(0); if (game) want(3); if (!on) pump(); };
+  window.pawaMore = () => { want(0); if (game && side) want(3); if (first || game && !side) wantFirst(); num.first = soon.size; if (!on) pump(); };
   g.shaderSource = (s, t) => { src.set(s, known.get(t)); gl.shaderSource(s, t); };
   g.compileShader = s => { src.get(s) === undefined ? gl.compileShader(s) : put.add(s); };
   g.getShaderParameter = (s, q) => put.has(s) && q === g.COMPILE_STATUS || gl.getShaderParameter(s, q);
   g.attachShader = (p, s) => { parts.set(p, [...parts.get(p) || [], s]); gl.attachShader(p, s); };
   g.linkProgram = p => {
-    const l = parts.get(p) || [], i = l.map(s => src.get(s)), k = [i, [...i].reverse()].map(String).find(k => ready.has(k) || todo.has(k)), o = ready.get(k); ready.delete(k); todo.delete(k); busy.delete(o); begun.add(String(i)).add(String([...i].reverse()));
-    if (o && gl.getProgramParameter(o, g.LINK_STATUS)) { real.set(p, o); num.used++; return; }
+    const l = parts.get(p) || [], i = l.map(s => src.get(s)), k = [i, [...i].reverse()].map(String).find(k => ready.has(k) || todo.has(k)), o = ready.get(k); ready.delete(k); todo.delete(k); busy.delete(k); begun.add(String(i)).add(String([...i].reverse()));
+    if (o && gl.getProgramParameter(o, g.LINK_STATUS)) { real.set(p, [o, k]); num.used++; return; }
     for (const s of l) if (put.delete(s)) gl.compileShader(s);
-    gl.linkProgram(p); num.own++;
+    gl.linkProgram(p); num.own++; if (!i.includes(undefined)) real.set(p, [p, String(i)]);
   };
-  for (const k of ['getProgramParameter', 'getProgramInfoLog', 'getUniformLocation', 'getUniformBlockIndex', 'getActiveUniform', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getActiveUniforms', 'getUniformIndices', 'getUniform', 'getActiveAttrib', 'getAttribLocation', 'getFragDataLocation', 'getTransformFeedbackVarying', 'uniformBlockBinding', 'useProgram', 'validateProgram']) { const f = g[k].bind(g); g[k] = (p, ...a) => f(real.get(p) || p, ...a); }
-  g.deleteProgram = p => { if (real.has(p)) { gl.deleteProgram(real.get(p)); real.delete(p); } gl.deleteProgram(p); };
+  for (const k of ['getProgramParameter', 'getProgramInfoLog', 'getUniformLocation', 'getUniformBlockIndex', 'getActiveUniform', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getActiveUniforms', 'getUniformIndices', 'getUniform', 'getActiveAttrib', 'getAttribLocation', 'getFragDataLocation', 'getTransformFeedbackVarying', 'uniformBlockBinding', 'useProgram', 'validateProgram']) { const f = g[k].bind(g); g[k] = (p, ...a) => f(real.get(p)?.[0] || p, ...a); }
+  g.deleteProgram = p => { const [o, k] = real.get(p) || []; real.delete(p); if (o) ready.set(k, o); if (o !== p) gl.deleteProgram(p); };      // the next world wants the same ones again
   want(0); pump();
 }
 function start() { show(0, T[1]); warm().catch(() => {}); new Engine(CONFIG).startGame({ args: window.PAWA_ARGS || [], onProgress: (c, t) => { if (t > 0) { const k = Math.min(c / t, 1); k < 1 ? show(k * LOADED, `${T[1]}  ${Math.round(k * LOADED * 100)}%`) : show(STARTED, T[2], 4); } } })
