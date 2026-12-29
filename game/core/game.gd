@@ -116,7 +116,7 @@ var stats := {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "d
 var won := false
 var asc := 0                   # this world's ascension level, see Asc
 var tut := {}                  # first-steps checklist, by id
-var settings := {"sens": 1.0, "vol": 0.8, "music": 0.6, "quality": 2, "video": {}, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "explain": false, "full": true, "fps": false, "board": true, "daily": true, "map": [], "keys": {}, "server": ""}
+var settings := {"sens": 1.0, "vol": 0.8, "music": 0.6, "quality": 2, "video": {}, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "explain": false, "full": true, "fps": false, "board": true, "daily": true, "map": [], "keys": {}, "pad": {}, "padsens": 1.0, "assist": true, "server": ""}
 
 var diary: Array = []          # what you chose and what became of it: [seconds played, wave, what, ...]. Only for looking back at a run (tools/diary.py). It stays in the save
 const DIARY := 1500             # pages of it
@@ -387,7 +387,8 @@ func _fix_pot(p: Dictionary) -> Dictionary:      # JSON turns ints into floats
 # ------------------------------------------------------------------ keys
 func key(id: String) -> int: return int(settings.keys.get(id, KEYS[id][0]))
 func key_name(id: String) -> String:
-	## What is printed on the key, on this player's own keyboard layout.
+	## What is printed on the key, on this player's own keyboard layout, or on the button for whoever holds a pad.
+	if Pad.live(): return Pad.name_of(id)
 	var k := key(id)
 	if OS.has_feature("web"): var n := OS.get_keycode_string(k as Key); return str(caps.get("Key" + n, n)).to_upper() if n.length() == 1 else n
 	if DisplayServer.get_name() != "headless": var l := DisplayServer.keyboard_get_label_from_physical(k as Key); if l != KEY_NONE: k = l
@@ -1114,7 +1115,7 @@ func choose_perk(k: String) -> void:
 	var at := _nth(); deals = deals.filter(func(d): return d != at).map(func(d): return d - int(d > at)); owed = maxi(owed - 1, 0); dealt_at = 0; passed = []
 	if k.begins_with("merge:"): _merged(k.get_slice(":", 1), k.get_slice(":", 2)); return
 	if k.begins_with("core:"): _charged(int(k.get_slice(":", 1)), k.get_slice(":", 2) + (":" + k.get_slice(":", 3) if k.count(":") > 2 else "")); return
-	if k == "idea": ideas += 1; tut.erase("idea"); toast(Loc.t("Your Own Idea"), Color("ffd23f"), "omg", Loc.t("Open your powers, point at a module in the bag and press J.")); Sfx.play("pickup_rare", 0.0); save(); return
+	if k == "idea": ideas += 1; tut.erase("idea"); toast(Loc.t("Your Own Idea"), Color("ffd23f"), "omg", Loc.f("Open your powers, go to a module in the bag and press {0}.", [Pad.cap("clear")]) if Pad.live() else Loc.t("Open your powers, point at a module in the bag and press J.")); Sfx.play("pickup_rare", 0.0); save(); return
 	add_perk(k)
 	if k == "mystery": for q in perks_left().filter(func(x): return x != "second").slice(0, 2): add_perk(q)
 	save()

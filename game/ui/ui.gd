@@ -14,6 +14,7 @@ var had_lock := false             # pointer lock has worked at least once
 var soft := false                 # lock unavailable (some embeds): look with the bare cursor
 var _names := {}                  # name fonts asked for
 var _want := ""                   # what is waiting for them
+var pad: Pad
 var pointer: Control              # our own cursor, for panels opened while the mouse stays captured
 var at := Vector2.ZERO            # where it is
 var tries := 0
@@ -28,6 +29,7 @@ func _ready() -> void:
 	menu = MenuUi.new(); menu.ui = self; add_child(menu); over = OverUi.new(); over.done = _done; add_child(over); museum = MuseumUi.new(); add_child(museum); looks = LookUi.new(); add_child(looks); ride = RideUi.new(); add_child(ride); add_child(Board.new()); board = BoardUi.new(); add_child(board); add_child(album); loading = LoadUi.new(); add_child(loading)
 	if OS.has_feature("web") and bool(JavaScriptBridge.eval("!!window.pawaBoot", true)): loading.visible = false      # the page shows its own bar until loaded()
 	pointer = Control.new(); pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE; pointer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); pointer.draw.connect(_draw_pointer); add_child(pointer)
+	pad = Pad.new(); add_child(pad)      # the last one, so that it hears of everything first
 	get_window().size_changed.connect(rescale); rescale()
 	if OS.has_feature("template") and Game.settings.full: full(true)      # a page needs a click first, and whoever works on the game wants a window
 	Game.victory.connect(show_victory)
@@ -174,7 +176,7 @@ func open_pause(keep := false) -> void:
 	else: _unlock()
 
 # ------------------------------------------------------------------ panels and mouse
-func looking() -> bool: return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (soft and want_lock)
+func looking() -> bool: return Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or (want_lock and (soft or pad.on))      # a pad looks around without the mouse
 func _unlock() -> void: want_lock = false; asked = -1000; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 func _lock() -> void:
 	if not allow_pointer_capture: return
@@ -191,6 +193,7 @@ func _hold(start: Vector2) -> void:
 func _panel() -> Control:
 	for p in [board, ride, over, album, looks, build, map, menu]: if p.visible: return p
 	return null
+func top() -> Control: return museum if museum.visible else _panel()      # what a pad steers
 
 func _to_panel(e: InputEventMouse) -> void:
 	var p := _panel(); if p == null: return
@@ -198,6 +201,7 @@ func _to_panel(e: InputEventMouse) -> void:
 	e = e.duplicate(); e.position = at; e.global_position = at; p._gui_input(e)
 
 func _draw_pointer() -> void:
+	if pad.on: pad.frame(pointer); return      # there is no cursor then
 	if not held() or ride.visible: return
 	if build.selling(): var on: bool = build._value(build._at(build.mouse)) >= 0; pointer.draw_texture_rect(Icons.tex("trash"), Rect2(at - BuildUi.BIN_TIP, Vector2(34, 34)), false, Color(1, 1, 1, 1.0 if on else 0.6)); return
 	var pts := PackedVector2Array(); for q in [Vector2(0, 0), Vector2(0, 25), Vector2(6.5, 19.5), Vector2(11, 29), Vector2(16, 26.6), Vector2(11.6, 17.4), Vector2(19, 17)]: pts.append(at + q)
@@ -286,8 +290,8 @@ func _process(dt: float) -> void:
 	elif Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and lock_t <= 0.0: tries = 0
 	get_tree().paused = Game.playing and Game.ui_open and not Net.online and not ride.visible and not (build.visible and not build.calm)     # solo menus stop time; a shared world cannot, and the editor only does from the pause menu
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: had_lock = true; soft = false
-	if Game.playing and want_lock and not had_lock and lock_t <= 0.0 and not soft: soft = true; Game.toast(Loc.t("This page blocks mouse capture. Push the cursor to the edges to turn."), Kit.SUN)
-	if Game.playing and want_lock and lock_t <= 0.0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not soft and Game.player.bot.is_empty():
+	if Game.playing and want_lock and not had_lock and lock_t <= 0.0 and not soft and not pad.on: soft = true; Game.toast(Loc.t("This page blocks mouse capture. Push the cursor to the edges to turn."), Kit.SUN)
+	if Game.playing and want_lock and lock_t <= 0.0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not soft and not pad.on and Game.player.bot.is_empty():
 		if over.visible: want_lock = false       # finish choosing with the real cursor
 		else: open_pause()
 

@@ -158,7 +158,7 @@ func _dash() -> void:
 		no_dash = 0.0; return
 	dashes -= 1.0; dodge_t = 0.26; Awards.note("dash")
 	var d := _dive_wish().normalized() if dive else _wish()
-	dash_dir = d if d.length() > 0.1 else (look_dir() if dive else -aim_flat())
+	dash_dir = d.normalized() if d.length() > 0.1 else (look_dir() if dive else -aim_flat())
 	fx.dash_start()
 	var to := fx.blink_to(dash_dir) if Game.has("skip") else Vector3.INF
 	if to != Vector3.INF:
@@ -171,9 +171,11 @@ func _dash() -> void:
 const ROLL := 1.8               # m/s while you are down, whatever makes you fast otherwise
 func can_roll() -> bool: return (is_on_floor() or swim) and Rescue.helper(self) == null      # hold still while somebody helps
 func _wish() -> Vector3:
-	var f := (1.0 if _key("fwd") else 0.0) - (1.0 if _key("back") else 0.0)
-	var r := (1.0 if _key("right") else 0.0) - (1.0 if _key("left") else 0.0)
-	return (aim_flat() * f + aim_flat().cross(Vector3.UP) * r).normalized()
+	var s := _steer(); return aim_flat() * s.y + aim_flat().cross(Vector3.UP) * s.x
+func _steer() -> Vector2:
+	## Where you want to go, right and forward. Only a stick knows anything between standing and walking.
+	var k := Vector2((1.0 if _key("right") else 0.0) - (1.0 if _key("left") else 0.0), (1.0 if _key("fwd") else 0.0) - (1.0 if _key("back") else 0.0)).normalized()
+	return k if k != Vector2.ZERO or not bot.is_empty() or not Pad.live() or not can_move() else Vector2(Pad.I.move.x, -Pad.I.move.y)
 
 func _physics_process(dt: float) -> void:
 	if not Game.playing: return
@@ -194,7 +196,7 @@ func _physics_process(dt: float) -> void:
 	if down: sp = ROLL
 	# deep enough to float; a little slack so bobbing never flickers between swimming and falling
 	var wet_in := swim; var g0 := global_position; var bowl := g0.y < 2.0 and Geo.deep(g0.x, g0.z); under = maxf(under - dt, 0.0)
-	if bowl and swim and not down and pitch < -0.45 and _key("fwd"): under = 0.4      # over The Deep End, look down and swim
+	if bowl and swim and not down and pitch < -0.45 and _steer().y > 0.5: under = 0.4      # over The Deep End, look down and swim
 	dive = bowl and (g0.y < (-1.7 if dive else -2.6) or under > 0.0 and g0.y < -0.5); swim = dive or g0.y < (-0.55 if swim else -0.8) and World.I.swims(g0.x, g0.z, g0.y, 1.15)
 	if swim and not wet_in and fall_v < -4.0: rig.splash(clampf(-fall_v / 20.0, 0.3, 1.0)); Sfx.play("splash", clampf(-20.0 - fall_v * 0.7, -16.0, -4.0))
 	elif swim or global_position.y < -0.4 and World.I.swims(g0.x, g0.z, g0.y, 0.4): wet_t = maxf(wet_t, 2.0); burn = 0.0
@@ -272,8 +274,8 @@ func _swim(dt: float, sp: float, gale: Vector3) -> void:
 	velocity = v + gale * 11.0 * dt
 
 func _dive_wish() -> Vector3:
-	var f := (1.0 if _key("fwd") else 0.0) - (1.0 if _key("back") else 0.0); var r := (1.0 if _key("right") else 0.0) - (1.0 if _key("left") else 0.0)
-	return (look_dir() * f + aim_flat().cross(Vector3.UP) * r + Vector3.UP * (1.0 if _key("jump") else 0.0)).limit_length(1.0)
+	var s := _steer()
+	return (look_dir() * s.y + aim_flat().cross(Vector3.UP) * s.x + Vector3.UP * (1.0 if _key("jump") else 0.0)).limit_length(1.0)
 
 func _jump(v: float) -> void:
 	velocity.y = v; jbuf = 0.0; launched = false; Sfx.play("jump", -12.0); Awards.note("jump")
@@ -331,7 +333,7 @@ func _powers(dt: float) -> void:
 	var near := 0
 	for e in Enemies.I.units: if e.global_position.distance_to(global_position) < 18.0: near += 1
 	for i in 2:
-		var held: bool = bot.get("fire%d" % i, false) if not bot.is_empty() else (Game.ui.looking() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT if i == 0 else MOUSE_BUTTON_RIGHT))
+		var held: bool = bot.get("fire%d" % i, false) if not bot.is_empty() else (Game.ui.looking() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT if i == 0 else MOUSE_BUTTON_RIGHT) or Pad.I.fires(i))
 		var pw: Power = Game.powers[i]; holding[i] = held
 		if held and pw.ready(): _fire(i, pw, near)
 		elif held and trouble[i].t < 9.0: trouble[i].t += dt
@@ -616,7 +618,7 @@ func _cam_ray(a: Vector3, b: Vector3) -> Dictionary:
 # ------------------------------------------------------------------ camera and looks
 func _process(dt: float) -> void:
 	if cam == null: return
-	if Game.ui.soft and has_control() and not Game.ui_open:
+	if Game.ui.soft and not Pad.live() and has_control() and not Game.ui_open:
 		var v := get_viewport().get_visible_rect().size; var m := get_viewport().get_mouse_position() / v - Vector2(0.5, 0.5)
 		if absf(m.x) > 0.36: yaw -= signf(m.x) * (absf(m.x) - 0.36) * 16.0 * dt
 		if absf(m.y) > 0.40: pitch = clampf(pitch - signf(m.y) * (absf(m.y) - 0.40) * 9.0 * dt, -1.45, 1.4)

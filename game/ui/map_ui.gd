@@ -25,6 +25,7 @@ static func _seals(boss: String) -> String:
 	for k in Floors.seals(boss): if not had.has(k): had[k] = true; out += "\n" + Loc.t(Floors.SEALS[k][0]) + ": " + Loc.t(Floors.SEALS[k][1])
 	return out
 
+func _init() -> void: rows = false
 func open(t: bool) -> void: travel = t; _whole(); show_up()
 func _whole() -> void: zoom = 1.0; goal = 1.0; tl = Vector2.ZERO; drag = false
 func _uv(q: Vector2) -> Vector2: return tl + (q - area.position) / (area.size.x * zoom)
@@ -76,7 +77,7 @@ func _knobs() -> void:
 		var r := Rect2(x, y, 34, 34); var h := hot(k[0], r, closer.bind(k[2]) if k[3] else Callable()); Kit.box(self, r.grow(h * 2.0 if k[3] else 0.0), Color(1, 1, 1, 0.94 if k[3] else 0.45), Color(0, 0, 0, 0), 0, 8); var c := r.get_center(); draw_line(c - Vector2(8, 0), c + Vector2(8, 0), Kit.INK, 4.0); if k[1] == "+": draw_line(c - Vector2(0, 8), c + Vector2(0, 8), Kit.INK, 4.0)
 		y += 40.0
 	if zoom > 1.01: Kit.box(self, Rect2(x - 8, y, 50, 24), Color(Kit.INK, 0.85), Color(0, 0, 0, 0), 0, 7); Kit.text(self, Vector2(x + 17, y + 17), "x%.1f" % zoom, 15, Color.WHITE, "num", 1)
-func _foot(S: Vector2) -> void: Kit.keys(self, Vector2(S.x - 36, S.y - 44), [[Loc.t("Wheel"), Loc.t("Zoom")], ["LMB", Loc.t("Drag the map")], ["MMB", Loc.t("Signal your team")], [Game.key_name("map"), Loc.t("Close")]], 1.0, 2)
+func _foot(S: Vector2) -> void: Kit.keys(self, Vector2(S.x - 36, S.y - 44), [["RS" if Pad.live() else Loc.t("Wheel"), Loc.t("Zoom")], ["LS", Loc.t("Move the map")] if Pad.live() else ["click", Loc.t("Drag the map")], ["click3", Loc.t("Signal your team")], [Game.key_name("map"), Loc.t("Close")]], 1.0, 2)
 
 func close() -> void: visible = false
 
@@ -189,7 +190,7 @@ func _world() -> void:
 	else: y += 14
 	var l := Geo.ARENAS.filter(func(a): return travel or a != nxt); var lh := clampf((S.y - y - 210.0) / l.size(), 25.0, 33.0)
 	for a in l:
-		var dn: bool = Game.bosses_down.has(a.boss); var r := Rect2(x, y - lh * 0.5, bw, lh); if not kb: hot("r" + a.boss, r)
+		var dn: bool = Game.bosses_down.has(a.boss); var r := Rect2(x, y - lh * 0.5, bw, lh); if not kb or Pad.live(): hot("r" + a.boss, r)
 		var on: bool = hover in ["r" + a.boss, "b" + a.boss]; if on: Kit.box(self, r, Color(1, 1, 1, 0.09), Color(0, 0, 0, 0), 0, 8)
 		Kit.boss(self, Vector2(x + 14, y), a.boss, 0.72); var lt := Loc.f("Level {0}", [Floors.lv(a.b) + 1]); var lw := Kit.width(lt, 14) + 16; Kit.text(self, Vector2(x + 38, y + 6), Loc.t(Geo.BOSS_NAME[a.boss]), 17, Color.WHITE if on else Kit.DIM if dn or Game.boss_locked(a.boss) else Color(1, 1, 1, 0.92), "bold", 0, bw - 44 - lw); Kit.text(self, Vector2(x + bw - 8, y + 5), lt, 14, Kit.DIM, "body", 2)
 		if hover == "r" + a.boss: tip = _about(a.boss, r.position + Vector2(bw * 0.5, 0))

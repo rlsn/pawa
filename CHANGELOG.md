@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.18.0
+
+**Play with a controller**
+- Plug one in and press a button, in the browser or in the Windows version. The left stick walks, as slowly as you like, and the right one looks around. LT and RT fire your left and right power, A jumps, B dashes and sprints while you hold it, X uses whatever is in front of you, Y opens your powers, and the D-pad drinks.
+- LB holds the dance wheel open, RB signals your team, View is the map and Menu the menu. All of it can be changed under Controls in the settings, which show the buttons as long as you use them.
+- Every menu works with it, and without a cursor: whatever you are at has a frame around it, and the left stick or the D-pad goes on to the next thing. In the power editor you hold A to carry a module.
+- The hints on the screen name the buttons of your controller, for Xbox, PlayStation and Nintendo ones, and go back to the keys as soon as you touch the keyboard or the mouse.
+- A little aim assist slows the view down near a monster. It can be turned off, and the sensitivity of the stick is next to it.
+- Names, room codes and the chat still need a keyboard.
+- With the arrow keys, too, you now get to every switch in the settings.
+
 ## 0.17.1
 
 **Play on your own server**

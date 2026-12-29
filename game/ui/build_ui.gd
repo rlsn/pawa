@@ -120,12 +120,13 @@ func _draw() -> void:
 	_friends(D.position.x); _me((e - 1.0) * 320.0); _choices((e - 1.0) * 320.0); _own_perks((e - 1.0) * 320.0)
 	if not calm and open_t < 7.0 and not tip.has("drink") and not Game.tut.has("equip"):      # until you have fitted something
 		var a := smoothstep(0.1, 0.4, open_t) * smoothstep(7.0, 6.0, open_t); var hx := D.position.x - 24.0; var hy := S.y - (72.0 if hx > 900.0 else 190.0)      # beside the health bar when there is room
-		Kit.keys(self, Vector2(hx, hy), [[Game.key_name("fwd"), Game.key_name("left"), Game.key_name("back"), Game.key_name("right"), Loc.t("Move")], ["LMB", Loc.t("Drag the view to look around")]], a, 2, 15)
-		Kit.keys(self, Vector2(hx, hy + 38), [["LMB", Loc.t("Hold and drag to arrange")], ["↑", "↓", "←", "→", Loc.t("or with the arrow keys and Enter")]], a, 2, 15)
+		if not Pad.live(): Kit.keys(self, Vector2(hx, hy), [Pad.steer() + [Loc.t("Move")], ["click", Loc.t("Drag the view to look around")]], a, 2, 15)
+		Kit.keys(self, Vector2(hx, hy + 38), [["click", Loc.t("Hold and drag to arrange")], ["↑", "↓", "←", "→", Loc.t("or with the arrow keys and Enter") if not Pad.live() else Loc.t("Jump from one to the next")]], a, 2, 15)
 	if friend == 0: _why(D.position.x, S); _coach(D.position.x, S)      # a friend's powers take their place
 	if _carrying() and drag.has("grab") and not Game.practice: areas.append([Rect2(D.position.x - 87, S.y * 0.5 - 27, 54, 54), "ground", 0])      # the arrow keys need a place to go to, the mouse can let go anywhere out there
 	if Game.ideas > 0 and not Game.practice and not _carrying():
 		var t := Loc.f("Click the shot that {0} goes into, for good. J cancels.", [Loc.t(Mods.get_mod(putting).name)]) if putting != "" else Loc.t("Your Own Idea: point at a module in the bag and press J.")
+		if Pad.live(): t = Loc.f("{1} on the shot that {0} goes into, for good. {2} cancels.", [Loc.t(Mods.get_mod(putting).name), Pad.cap("click"), Pad.cap("Tab")]) if putting != "" else Loc.f("Your Own Idea: go to a module in the bag and press {0}.", [Pad.cap("clear")])
 		var tw2 := minf(Kit.width(t, 17, "bold"), D.position.x - 100.0); var tq := Rect2(D.position.x - tw2 - 52.0, S.y * 0.5 - 22.0, tw2 + 40.0, 44.0); Kit.box(self, tq, Color(Kit.INK, 0.9), Kit.MINT, 3, 12); Kit.text(self, tq.position + Vector2(20, 28), t, 17, Color.WHITE, "bold", 0, tw2)
 		if putting != "": var pq := Rect2(mouse + Vector2(14, 10), Vector2(36, 36)); Kit.tile(self, pq, putting, 1.0, 1.0, Game.endless())
 	var sale := _at(mouse) if selling() else []; var coins := _value(sale)
@@ -176,17 +177,18 @@ func _friends(dock: float) -> void:
 		if not ps[i].has("rech"):
 			var fp := Power.new(ps[i].pot, ps[i].slots); fp.tidy = pk.has("filing"); if ps.size() == 2: fp.other = ps[1 - i].slots
 			ps[i]["rech"] = _span(fp.clock().slice(2))
-		var pot: Dictionary = ps[i].pot; var rc: Color = Mods.RARITY_COLOR[clampi(int(pot.rar), 0, 5)]; var q := Rect2(r.position.x + 24, y, 40, 40); var on := _hot(q) and drag.is_empty(); Kit.box(self, q, Color("241a52"), Kit.q(rc.lerp(Color.WHITE, 0.7 if on else 0.0)), 2, 10); draw_texture_rect(Icons.tex(Icons.pot(pot)), q.grow(-5), false); if on: tip = {"pot": pot, "by": r}
+		var pot: Dictionary = ps[i].pot; var rc: Color = Mods.RARITY_COLOR[clampi(int(pot.rar), 0, 5)]; var q := Rect2(r.position.x + 24, y, 40, 40); areas.append([q, "look", 0]); var on := _hot(q) and drag.is_empty(); Kit.box(self, q, Color("241a52"), Kit.q(rc.lerp(Color.WHITE, 0.7 if on else 0.0)), 2, 10); draw_texture_rect(Icons.tex(Icons.pot(pot)), q.grow(-5), false); if on: tip = {"pot": pot, "by": r}
 		Kit.key(self, q.position + Vector2(-9, 4), "LMB" if i == 0 else "RMB"); Kit.text(self, Vector2(q.end.x + 12, y + 18), Loc.pot(str(pot.name)), 17, rc.lightened(0.15), "head", 0, w - 100); if pot.get("shuffle", false): Kit.mixed(self, Vector2(q.end.x - 2, q.position.y + 2), 8.0)
 		Kit.stats(self, Vector2(q.end.x + 12, y + 36), attrs(pot, ps[i].rech), w - 92, 13); y += 48
 		var sl: Array = ps[i].slots; var gf := gift_tiles(pot); var f := gf.size(); var cell := func(k: int) -> Rect2: return Rect2(r.position.x + 24 + (k % per) * 45.0, y + int(k / float(per)) * 45.0, 40, 40)
-		for k in f: var t: Rect2 = cell.call(k); var o := _hot(t) and drag.is_empty(); Kit.gift(self, t, gf[k], 1.0 if o else 0.0); if o: tip = {"id": gf[k][0], "by": r, "word": ps[i].get("grow", {}).get(Mods.base(gf[k][0]), gf[k][0]), "gift": true} if gf[k][0] != "" else {"gifts": gf[k][2], "by": r}
+		for k in f: var t: Rect2 = cell.call(k); areas.append([t, "look", 0]); var o := _hot(t) and drag.is_empty(); Kit.gift(self, t, gf[k], 1.0 if o else 0.0); if o: tip = {"id": gf[k][0], "by": r, "word": ps[i].get("grow", {}).get(Mods.base(gf[k][0]), gf[k][0]), "gift": true} if gf[k][0] != "" else {"gifts": gf[k][2], "by": r}
+		for k in sl.size(): var t: Rect2 = cell.call(k + f); if sl[k] != "": areas.append([t, "look", 0])
 		for k in sl.size(): var t: Rect2 = cell.call(k + f); var o: bool = sl[k] != "" and _hot(t) and drag.is_empty(); Kit.tile(self, t, sl[k], 1.0 if o else 0.0, 1.0, pk.has("buffet")); Kit.grown(self, t, ps[i].get("grow", {}).get(Mods.base(sl[k]), "")); if o: tip = {"id": sl[k], "by": r, "endless": pk.has("buffet"), "word": ps[i].get("grow", {}).get(Mods.base(sl[k]), sl[k])}
 		y += ceili(maxi(sl.size() + f, 1) / float(per)) * 45.0 + 14.0
 	if ps.is_empty(): Kit.text(self, r.position + Vector2(24, 60), Loc.t("Nothing to see yet."), 14, Kit.DIM, "bold")
 	if pk.is_empty(): return
 	Kit.text(self, Vector2(r.position.x + 24, y + 14), Loc.t("Perks"), 15, Kit.SUN, "head"); y += 24
-	for k in pk.size(): var t := Rect2(r.position.x + 24 + (k % (per + 1)) * 40.0, y + int(k / float(per + 1)) * 40.0, 34, 34); var o := _hot(t) and drag.is_empty(); Kit.box(self, t, Color("241a52"), Color(OverUi.tint(pk[k]), 1.0 if o else 0.6), 2, 9); draw_texture_rect(Icons.tex(OverUi.icon(pk[k])), t.grow(-6), false); if o: tip = {"perk": pk[k], "by": r}
+	for k in pk.size(): var t := Rect2(r.position.x + 24 + (k % (per + 1)) * 40.0, y + int(k / float(per + 1)) * 40.0, 34, 34); areas.append([t, "look", 0]); var o := _hot(t) and drag.is_empty(); Kit.box(self, t, Color("241a52"), Color(OverUi.tint(pk[k]), 1.0 if o else 0.6), 2, 9); draw_texture_rect(Icons.tex(OverUi.icon(pk[k])), t.grow(-6), false); if o: tip = {"perk": pk[k], "by": r}
 
 func _tip_at(w: float, h: float, dock: float) -> Vector2:
 	## Beside the dock, never over what is being edited; or beside a friend's card.
@@ -274,7 +276,7 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 	if show.cool > 0.0: var a: Rect2 = _spread(i, 0, n - 1)[0]; draw_rect(Rect2(a.position.x, a.position.y - 9.0, a.size.x * show.cool, 3), Kit.ICE)      # the recharge running down
 	# one sentence below: what the module under the mouse does to the others, or what is wrong
 	var ly := y1 + sz + 23.0; var lw := r.size.x - 44.0
-	if over < 0 and _hot(head) and drag.is_empty() and not saying and pw.slots.any(func(id): return id != ""): Kit.keys(self, Vector2(left, ly - 5), [["X", Loc.t("Everything back to the bag")]], 1.0, 0, 13)
+	if over < 0 and _hot(head) and drag.is_empty() and not saying and pw.slots.any(func(id): return id != ""): Kit.keys(self, Vector2(left, ly - 5), [[Pad.cap("clear"), Loc.t("Everything back to the bag")]], 1.0, 0, 13)
 	elif over >= 0 and not mixed: Kit.text(self, Vector2(left, ly), _scope(pw, pv, over), 14, Color.WHITE, "bold", 0, lw)
 	elif not versus[i].is_empty() and over < 0: _versus_line(versus[i], Vector2(left, ly), lw)
 	elif saying:
@@ -462,8 +464,8 @@ static func _runs(pw: Power, l: Array) -> Array:
 
 func _more(x: float) -> float:
 	## Everything there is to know, for whoever wants it. Ends at x, returns where the next thing may end.
-	var on: bool = Game.settings.explain; var t := Loc.t("Hide") if on else Loc.t("Take apart"); var tw := Kit.width(t, 15, "bold"); var b := Rect2(x - tw - 38, 6, tw + 42, 38); var h := _hv("why", _hot(b) and drag.is_empty()); var c := Color(1, 1, 1, lerpf(0.7, 1.0, maxf(h, float(on))))
-	Kit.key(self, Vector2(x - tw - 34, 26), "H", c.a); Kit.text(self, Vector2(x, 31), t, 15, c, "bold", 2); areas.append([b, "why", about if on else focus]); return b.position.x - 18.0
+	var on: bool = Game.settings.explain; var t := Loc.t("Hide") if on else Loc.t("Take apart"); var hk := Pad.cap("H"); var tw := Kit.width(t, 15, "bold") + Kit.key_w(hk) - 28.0; var b := Rect2(x - tw - 38, 6, tw + 42, 38); var h := _hv("why", _hot(b) and drag.is_empty()); var c := Color(1, 1, 1, lerpf(0.7, 1.0, maxf(h, float(on))))
+	Kit.key(self, Vector2(x - tw - 34, 26), hk, c.a); Kit.text(self, Vector2(x, 31), t, 15, c, "bold", 2); areas.append([b, "why", about if on else focus]); return b.position.x - 18.0
 
 static func _span(a: Array) -> String: return "%.2f s" % a[1] if a[1] - a[0] < 0.005 else "%.2f-%.2f s" % a
 
@@ -533,7 +535,7 @@ func _shelf(r: Rect2) -> void:
 	var can := can_undo()
 	if can:
 		var uq := Rect2(r.end.x - 12 - 128, r.end.y - 40, 128, 30); var uh := _hv("undo", _hot(uq)); Kit.box(self, uq, Color(1, 1, 1, 0.06 + 0.16 * uh), Kit.q(Color(1, 1, 1, 0.3 + 0.6 * uh)), 2, 8); areas.append([uq, "undo", 0])
-		var uk := Kit.key(self, uq.position + Vector2(8, 15), "Z", 1.0, 13); Kit.text(self, Vector2(uq.position.x + uk + 16, uq.position.y + 20), Loc.t("Undo"), 14, Color.WHITE, "bold", 0, 128 - uk - 24)
+		var uk := Kit.key(self, uq.position + Vector2(8, 15), Pad.cap("Z"), 1.0, 13); Kit.text(self, Vector2(uq.position.x + uk + 16, uq.position.y + 20), Loc.t("Undo"), 14, Color.WHITE, "bold", 0, 128 - uk - 24)
 	var car := _carrying() and not drag.has("drink"); var ex := _extra()
 	var sq := Rect2(r.position.x + 12, r.end.y - 40, r.size.x - 24 - (136 if can else 0), 30); var sh := _hv("scrap", _hot(sq)); Kit.box(self, sq, Kit.q(Color(Kit.RED, 0.12 + 0.35 * sh + (0.12 if car else 0.0))), Kit.q(Color(Kit.RED, 0.4 + 0.6 * sh)), 2, 8); areas.append([sq, "scrap", 0])
 	var v := 0
@@ -705,7 +707,7 @@ func _drink_tip() -> void:
 	_tip_box(o, w, h, tip.drink, Loc.t(it[0]), it[2], [[Loc.t("Consumable"), it[2]]], d); var y := o.y + h - 42 - kh
 	Kit.text(self, Vector2(o.x + 22, y), Loc.t("Key"), 16, Kit.DIM); Kit.text(self, Vector2(o.x + w - 22, y), Game.key_name("d%d" % Game.DRINK_KEYS.find(tip.drink)), 16, Color.WHITE, "bold", 2)
 	Kit.text(self, Vector2(o.x + 22, y + 25), Loc.t("You have"), 16, Kit.DIM); Kit.text(self, Vector2(o.x + w - 22, y + 25), str(Game.drinks[tip.drink]), 16, Color.WHITE, "bold", 2)
-	if kh > 0.0: _foot(o, w, h, [["LMB", Loc.t("Drag it out to drop one")]])
+	if kh > 0.0: _foot(o, w, h, [["click", Loc.t("Drag it out to drop one")]])
 
 func _tooltip(S: Vector2, dock: float) -> void:
 	if tip.has("drink"): _drink_tip(); return
@@ -733,13 +735,13 @@ func _tooltip(S: Vector2, dock: float) -> void:
 func _keys() -> Array:
 	## What a click on the thing under the mouse does: [[key, label], ...]. From the breakdown nothing can be moved.
 	var a := _at(mouse); if a.is_empty() or not a[1] in ["inv", "pot", "slot", "core"]: return []
-	var out := [["LMB", Loc.t("Take out")], ["RMB", Loc.t("Other hand")]] if a[1] == "slot" else [["LMB", Loc.t("On the left")], ["RMB", Loc.t("On the right")]]
-	if not Game.practice: out.append([OS.get_keycode_string(KEY_ALT), Loc.f("Scrap +{0}", [Kit.num(_value(a))])])
+	var out := [["click", Loc.t("Take out")], ["click2", Loc.t("Other hand")]] if a[1] == "slot" else [["click", Loc.t("On the left")], ["click2", Loc.t("On the right")]]
+	if not Game.practice: out.append([Pad.cap("Alt"), Loc.f("Scrap +{0}", [Kit.num(_value(a))])])
 	return out
 func _foot(o: Vector2, w: float, h: float, keys: Array) -> void:
 	## The keys at the bottom of a card, spread out as far as there is room.
 	draw_line(o + Vector2(14, h - 38), o + Vector2(w - 14, h - 38), Color(1, 1, 1, 0.14), 1.0)
-	var ws := keys.map(func(k): return (20.0 if k[0] in ["LMB", "RMB"] else maxf(Kit.width(k[0], 15, "num") + 16.0, 28.0)) + 7.0 + Kit.width(k[1], 13, "bold")); var used: float = ws.reduce(func(a, b): return a + b, 0.0)
+	var ws := keys.map(func(k): return Kit.key_w(k[0]) + 7.0 + Kit.width(k[1], 13, "bold")); var used: float = ws.reduce(func(a, b): return a + b, 0.0)
 	var gap := clampf((w - 28.0 - used) / maxf(keys.size() - 1.0, 1.0), 6.0, 26.0); var x := o.x + (w - used - gap * (keys.size() - 1)) * 0.5
 	for i in keys.size(): var kw := Kit.key(self, Vector2(x, o.y + h - 18), keys[i][0]); Kit.text(self, Vector2(x + kw + 7.0, o.y + h - 13), keys[i][1], 13, Color.WHITE, "bold"); x += ws[i] + gap
 
@@ -915,7 +917,7 @@ func undo() -> void:
 	Sfx.play("slot", -5.0, 0.75); Game.touch()
 
 # ------------------------------------------------------------------ input
-const NAV := ["slot", "gift", "potslot", "inv", "pot", "more", "filter", "lens", "scrap", "undo", "close", "ground", "drink", "answer", "core", "perk", "mine", "choose", "target", "sweep", "pack", "immortal", "why", "whytab", "whypage"]
+const NAV := ["friend", "look", "slot", "gift", "potslot", "inv", "pot", "more", "filter", "lens", "scrap", "undo", "close", "ground", "drink", "answer", "core", "perk", "mine", "choose", "target", "sweep", "pack", "immortal", "why", "whytab", "whypage"]
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if not visible or not e.pressed or Game.act_of(e) != "": return
@@ -972,13 +974,17 @@ func _at(p: Vector2) -> Array:
 	for i in range(areas.size() - 1, -1, -1): if areas[i][0].has_point(p): return areas[i]
 	return []
 
+func tab(d: int) -> void:
+	## The next kind of thing in the bag.
+	var to := clampi(filter + d, -1, TARGETS if Game.practice else CORES); if to != filter: filter = to; scroll = 0.0; Sfx.play("ui", -10.0)
+
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouse: mouse = e.position; still = 0.0; kb = false
 	if e is InputEventMouseMotion and turning and not calm: Game.player.turn(e.relative * (1.0 if Game.ui.held() else 1.8))
 	if e is InputEventMouseButton:
 		var a := _at(mouse)
 		if e.button_index in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP] and not a.is_empty() and a[1] == "filter":      # over the tabs it goes through them
-			if e.pressed: var to := clampi(filter + (1 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1), -1, TARGETS if Game.practice else CORES); if to != filter: filter = to; scroll = 0.0; Sfx.play("ui", -10.0)
+			if e.pressed: tab(1 if e.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1)
 		elif e.button_index == MOUSE_BUTTON_WHEEL_DOWN and e.pressed: scroll += 60
 		elif e.button_index == MOUSE_BUTTON_WHEEL_UP and e.pressed: scroll -= 60
 		elif e.button_index == MOUSE_BUTTON_LEFT:

@@ -8,6 +8,7 @@ var mouse := Vector2(-99, -99)
 var hover := ""
 var held := ""
 var kb := false                  # last input was the keyboard
+var rows := true                 # they stand in rows and columns, and do not lie about anywhere as on a map
 var nav := true                  # arrow keys move between hot areas
 var age := 0.0
 var dt := 0.016
@@ -77,13 +78,18 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		if not hots.is_empty(): _focus(hots[0][1])
 		return
 	if cur[3].is_valid() and d.x != 0.0: cur[3].call(clampf(ease.get("v:" + cur[1], 0.5) + d.x * 0.05, 0.0, 1.0)); return
+	var best := beside(cur, d); if best != "": _focus(best)
+
+func beside(cur: Array, d: Vector2) -> String:
+	## The next hot area in this direction.
 	var best := ""; var bd := 1e9; var c: Vector2 = cur[0].get_center()
 	for a in hots:
 		var v: Vector2 = a[0].get_center() - c; var along := v.dot(d)
-		if a[1] == hover or along < 4.0: continue
-		var s := along + absf(v.dot(d.orthogonal())) * 2.4
+		if a[1] == cur[1] or a[1] == "stage" or along < 4.0: continue      # a stage is only there to be dragged
+		var o := d.orthogonal().abs(); var gap := maxf(absf(v.dot(o)) - (cur[0].size + a[0].size).dot(o) * 0.5, 0.0)      # what lies straight ahead comes first, however wide it is
+		var s := along + (absf(v.dot(o)) * 2.4 if not rows else (gap * 2.4 + 120.0 if gap > 0.0 else 0.0) + absf(v.dot(o)) * 0.3)
 		if s < bd: bd = s; best = a[1]
-	if best != "": _focus(best)
+	return best
 
 # ------------------------------------------------------------------ shared widgets
 func pill(id: String, r: Rect2, t: String, on: bool, press: Callable, col := Kit.SUN) -> void:

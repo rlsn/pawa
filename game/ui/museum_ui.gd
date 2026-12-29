@@ -231,7 +231,7 @@ func _tips(S: Vector2) -> void:
 func _header(S: Vector2) -> void:
 	var tight := S.x < 1200.0; var w := Kit.text(self, Vector2(34, 66), Loc.t("Museum"), 32 if tight else 44, Color.WHITE, "head"); var x0 := 34 + w + (46.0 if tight else 70.0); var y := 52.0
 	var bt := Loc.t("Back"); var bx := S.x - 40.0 - Kit.width(bt, 17, "bold"); var bh := hot("back", Rect2(bx - 56, y - 22, S.x - bx + 40, 44), func(): ui_close()); var x1 := bx - (72.0 if tight else 90.0); var ind := 20.0 if tight else 30.0
-	Kit.text(self, Vector2(bx, y + 6), bt, 17, Color.WHITE.lerp(Kit.SUN, bh), "bold"); Kit.key(self, Vector2(bx - 48, y), "Tab")
+	Kit.text(self, Vector2(bx, y + 6), bt, 17, Color.WHITE.lerp(Kit.SUN, bh), "bold"); Kit.key(self, Vector2(bx - 48, y), Pad.cap("Tab"))
 	draw_line(Vector2(x0 - 30, y), Vector2(x1, y), Kit.HOT, 8.0, true); var on := 0; var fs := 22; var wide := func(f: int) -> Array: return TABS.map(func(t): return Kit.width(Loc.t(t[1]), f, "head"))
 	while fs > 11 and wide.call(fs).reduce(func(n, w): return n + w, TABS.size() * (ind + (14.0 if tight else 28.0))) > x1 - x0: fs -= 1
 	var ws: Array = wide.call(fs); var gap: float = (x1 - x0 - ws.reduce(func(n, w): return n + w, 0.0)) / TABS.size(); var px := x0; var to := x0      # every name has the room it needs

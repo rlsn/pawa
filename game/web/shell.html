@@ -60,9 +60,9 @@ html,body,#canvas{margin:0;padding:0;border:0}body{background:#100d1e;color:#fff
 <script src="$GODOT_URL"></script>
 <script>
 const CONFIG = $GODOT_CONFIG, THREADS = $GODOT_THREADS_ENABLED, $ = id => document.getElementById(id);
-const L = { en: ['Program your own superpowers. Take down eleven bosses with up to five friends. Free, in your browser.', 'Downloading the world', 'Starting up', 'This browser is missing something PAWA needs:', 'PAWA is played with a mouse and keyboard. There are no touch controls yet.', 'Download anyway ({0} MB)', 'Everyone woke up with powers.'],
-  zh: ['亲手编写你的超能力。和最多五位好友一起击败十一个 Boss。免费，打开浏览器就能玩。', '正在下载世界', '正在启动', '此浏览器缺少 PAWA 所需的功能：', 'PAWA 需要鼠标和键盘，目前没有触屏操作。', '仍要下载（{0} MB）', '一觉醒来，人人都有了超能力。'],
-  ja: ['自分だけの超能力をプログラムしよう。最大5人の仲間と11体のボスを倒せ。無料、ブラウザですぐ遊べる。', '世界をダウンロードしています', '起動しています', 'このブラウザには PAWA に必要な機能がありません：', 'PAWA はマウスとキーボードで遊びます。タッチ操作にはまだ対応していません。', 'それでもダウンロード（{0} MB）', 'ある朝、誰もが能力に目覚めた。'] };
+const L = { en: ['Program your own superpowers. Take down eleven bosses with up to five friends. Free, in your browser.', 'Downloading the world', 'Starting up', 'This browser is missing something PAWA needs:', 'PAWA is played with a mouse and keyboard or a controller. There are no touch controls yet.', 'Download anyway ({0} MB)', 'Everyone woke up with powers.'],
+  zh: ['亲手编写你的超能力。和最多五位好友一起击败十一个 Boss。免费，打开浏览器就能玩。', '正在下载世界', '正在启动', '此浏览器缺少 PAWA 所需的功能：', 'PAWA 需要鼠标和键盘，或者手柄，目前没有触屏操作。', '仍要下载（{0} MB）', '一觉醒来，人人都有了超能力。'],
+  ja: ['自分だけの超能力をプログラムしよう。最大5人の仲間と11体のボスを倒せ。無料、ブラウザですぐ遊べる。', '世界をダウンロードしています', '起動しています', 'このブラウザには PAWA に必要な機能がありません：', 'PAWA はマウスとキーボード、またはコントローラーで遊びます。タッチ操作にはまだ対応していません。', 'それでもダウンロード（{0} MB）', 'ある朝、誰もが能力に目覚めた。'] };
 const TIPS = {/*TIPS*/}, hint = Math.random(), touch = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches;      // the tips come from game/ui/load_ui.gd, see tools/make_site.js
 let T = L.en, far = 0, heard = false, over = false;
 const lang = l => { T = L[l] || L.en; document.documentElement.lang = { en: 'en', zh: 'zh-Hans', ja: 'ja' }[l]; $('tag').textContent = T[0]; $('sub').textContent = T[6]; const t = TIPS[l] || ['']; $('tip').textContent = touch ? T[4] : t[Math.floor(hint * t.length)]; };
@@ -121,6 +121,7 @@ let quality = 2; try { quality = +(localStorage.getItem('pawa_quality') ?? 2); }
 window.pawaQuality = q => { if (q !== quality) { quality = q; try { localStorage.setItem('pawa_quality', q); } catch {} window.pawaMore?.(); } };
 let first = false; window.pawaPlay = () => { first = true; window.pawaMore?.(); };      // a game is about to start, see _lit() in main.gd
 let touched = 0; for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel']) window.addEventListener(e, () => { touched = performance.now(); }, { capture: true, passive: true });
+window.pawaTouch = () => { touched = performance.now(); };      // a pad, which the page hears nothing of
 async function warm() {
   const c = $('canvas'), get = c.getContext; let late = false; c.getContext = function (...a) { late = true; return get.apply(this, a); };
   const r = await fetch('shaders.json'); if (!r.ok) return;
