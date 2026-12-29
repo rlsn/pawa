@@ -137,7 +137,7 @@ func apply_video() -> void:
 
 func copy_invite() -> void:
 	var u := Net.room
-	if OS.has_feature("web") or OS.has_feature("template"): u = (str(JavaScriptBridge.eval("location.origin+location.pathname", true)) if OS.has_feature("web") else Net.SITE) + "?room=" + Net.room + ("#p=" + Net.pass_word.uri_encode() if Net.pass_word != "" else "")      # what comes after # never leaves the browser
+	if OS.has_feature("web") or OS.has_feature("template") and Net.custom() == "": u = (str(JavaScriptBridge.eval("location.origin+location.pathname", true)) if OS.has_feature("web") else Net.SITE) + "?room=" + Net.room + ("#p=" + Net.pass_word.uri_encode() if Net.pass_word != "" else "")      # what comes after # never leaves the browser. pawa.dev cannot open a room on another server, so there it is only the code
 	DisplayServer.clipboard_set(u); menu.status = Loc.f("Copied: {0}", [u]); menu.status_bad = false
 
 func open_museum() -> void: menu.close(); museum.open()

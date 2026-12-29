@@ -50,6 +50,8 @@ func opened(side: String) -> void:
 # ------------------------------------------------------------------ the list
 static func address() -> String: var u := Net.default_url().replace("wss://", "https://").replace("ws://", "http://"); return u.trim_suffix("/ws") + "/rooms"
 
+func moved() -> void: http.cancel_request(); list = []; state = "wait"; next = 0.0      # another server
+
 func _process(dt: float) -> void:
 	if not m.visible or not (m.side == "join" or m.side == "saves"): return
 	next -= dt
@@ -205,7 +207,7 @@ func _rooms(S: Vector2, k: float) -> void:
 	for i in LEVELS: m.pill("fa%d" % i, Rect2(x + lw + aw + 5 + i * (pw + 5), y, pw * (2.6 if i == Asc.TOP else 1.0), 30), Asc.label(i), want == i, func(): want = i; scroll = 0.0, Asc.color(i))
 	var foot := r.end.y - 70.0; var box := Rect2(x, y + 42, w, foot - y - 56); var rh := 66.0; smax = maxf(l.size() * (rh + 6) - 6 - box.size.y, 0.0); scroll = clampf(scroll, 0.0, smax)
 	if l.is_empty():
-		var t := Loc.t("Looking for rooms...") if state == "wait" else (Loc.t("The room list is not available right now. Codes still work.") if state == "none" else Loc.t("The open rooms run a newer version of the game. It is at github.com/rlsn/pawa/releases") if state == "old" else (Loc.t("Nobody has a room open right now. Open one, and others will find you here.") if list.is_empty() else Loc.t("No room fits that search.")))
+		var t := Loc.t("Looking for rooms...") if state == "wait" else (Loc.f("The room server at {0} does not answer.", [Net.custom()]) if state == "none" and Net.custom() != "" else Loc.t("The room list is not available right now. Codes still work.") if state == "none" else Loc.t("The open rooms run a newer version of the game. It is at github.com/rlsn/pawa/releases") if state == "old" else (Loc.t("Nobody has a room open right now. Open one, and others will find you here.") if list.is_empty() else Loc.t("No room fits that search.")))
 		Kit.wrap(m, box.position + Vector2(box.size.x * 0.5, box.size.y * 0.4), t, w - 80, 17, Color(Kit.DIM, k), "bold", 1)
 	for i in l.size():
 		var q := Rect2(box.position.x, box.position.y + i * (rh + 6) - scroll, w - (12 if smax > 0.0 else 0), rh); var a: float = clampf(1.0 + minf(q.position.y - box.position.y, box.end.y - q.end.y) / (rh * 0.5), 0.0, 1.0) * k

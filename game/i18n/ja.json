@@ -2804,5 +2804,11 @@
 "Chef's Special": "シェフのおすすめ",
 "Bare Bones": "骨と皮",
 "Often found here: {0}": "ここでよく見つかる：{0}",
-"So far": "これまで"
+"So far": "これまで",
+"Copy room code": "ルームコードをコピー",
+"On the server {0}": "サーバー {0} を使用中",
+"Room server": "ルームサーバー",
+"The room server at {0} does not answer.": "ルームサーバー {0} から応答がありません。",
+"Chosen with --server when the game was started. The one in the settings comes back without it.": "起動時に --server で指定されています。付けずに起動すると、設定のサーバーに戻ります。",
+"Yours or a friend's, such as 192.168.1.20. Everybody in a room needs the same one.": "自分や友だちのサーバー（例：192.168.1.20）。同じルームの全員が同じものを使います。"
 }

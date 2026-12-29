@@ -1907,6 +1907,14 @@ func s_lobby() -> void:
 	await wait(0.4); await snap(); check("open rooms first, full ones last", not L.shown()[0].locked and L.shown()[-1].players == 6)
 	L.want = 10; check("by level", L.shown().size() == 2); L.want = -1; L.open_only = true; check("without locked ones", L.shown().size() == 6); L.open_only = false; L.find_in.text = "MISO"; check("by name or host", L.shown().size() == 1); await wait(0.3); L.pick(L.shown()[0]); await wait(0.3); check("a locked one asks for its password", L.key_in.visible and not L.ask.is_empty()); await snap()
 	L.find_in.text = ""; L.ask = {}; L.list = []; await wait(0.3); await snap()
+	# a room server of your own
+	var odd := {"192.168.1.20": "ws://192.168.1.20:8090/ws", " my.place:9000 ": "ws://my.place:9000/ws", "https://My.place": "wss://my.place/ws", "http://my.place/": "ws://my.place/ws", "wss://my.place/ws": "wss://my.place/ws", "https://my.place/pawa/?room=ABC#p=x": "wss://my.place/pawa/ws", "ws://127.0.0.1:81/ws": "ws://127.0.0.1:81/ws", "::1": "ws://[::1]:8090/ws", "[::1]:81": "ws://[::1]:81/ws", "pawa.dev": Net.ROOMS, "https://pawa.dev/": Net.ROOMS, "": "", " ": "", "https://": ""}; for q in odd: check("the server in '%s'" % q, Net.where(q) == odd[q])
+	var told := Net.told; Net.told = ""; u.menu._side("settings"); u.menu.page = 0; await wait(0.4); check("the settings have a place for it", u.menu.serve_in.visible and Net.custom() == ""); await snap()
+	u.menu.serve_in.text = "10.0.0.7"; u.menu.serve_in.text_changed.emit("10.0.0.7"); check("rooms and the Pawaboard come from there", Net.default_url() == "ws://10.0.0.7:8090/ws" and Lobby.address() == "http://10.0.0.7:8090/rooms" and L.list.is_empty()); await wait(0.3); await snap()
+	Net.room = "ABC123"; u.copy_invite(); check("an invite is only the code", u.menu.status == Loc.f("Copied: {0}", ["ABC123"])); Net.room = ""; u.menu.status = ""
+	Board.mine.due = [{"run": "a.1", "to": "https://rooms.pawa.dev/rooms"}, {"run": "b.1"}, {"run": "c.1", "to": Lobby.address()}]; var was := Board.I; var B := Board.new(); Board.loud = true; B.busy = {"c.1": true}; B.retry(); check("runs from another server wait until you are back there", B.busy.size() == 1 and Board.mine.due.size() == 3); Board.loud = false; Board.mine.due = []; B.free(); Board.I = was
+	Net.told = Net.where("10.0.0.8:99"); await wait(0.3); check("the command line goes first", Net.default_url() == "ws://10.0.0.8:99/ws" and not u.menu.serve_in.visible); await snap()
+	L.state = "none"; L.list = []; u.menu._side("join"); L.next = 1e9; await wait(0.4); await snap(); Net.told = told; Game.settings.server = ""; u.menu.serve_in.text = ""
 
 func s_roomhost() -> void:
 	## Pairs with s_roomjoin: a locked room at ascension 4, seen in the list, joined with its password.

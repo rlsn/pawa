@@ -61,18 +61,18 @@ func _note() -> void:
 	## Written down before it is sent, so that nothing is lost when the game is closed or the line is dead.
 	if state != "sending": return
 	var tok: String = last.run.tok; mine.due = mine.due.filter(func(d): return d.run != tok).slice(-9)
-	mine.due.append({"run": tok, "wave": last.wave, "from": last.run.from, "time": int(last.run.t), "v": Net.version(), "players": last.cards.values()}); Game.save_me()
+	mine.due.append({"run": tok, "wave": last.wave, "from": last.run.from, "time": int(last.run.t), "v": Net.version(), "players": last.cards.values(), "to": Lobby.address()}); Game.save_me()
 
 func _send(tok: String) -> void:
 	var l: Array = mine.due.filter(func(d): return d.run == tok); if l.is_empty() or busy.has(tok) or not loud: return
-	busy[tok] = true; _call("", l[0], func(d):
+	var card: Dictionary = l[0].duplicate(); card.erase("to"); busy[tok] = true; _call("", card, func(d):
 		busy.erase(tok); var now: bool = last.get("run", {}).get("tok", "") == tok; var failed: bool = d.get("error", "") in ["net", "busy"]
 		if not failed: mine.due = mine.due.filter(func(q): return q.run != tok); Game.save_me()
 		if now: state = "later" if failed else ("no" if d.has("error") else "done"); rank = int(d.get("rank", 0)))
 
 func retry() -> void:
 	if not Game.settings.board: mine.due = []; return
-	for d in mine.due.duplicate(): _send(d.run)
+	for d in mine.due.duplicate(): if d.get("to", Lobby.address() if Net.custom() == "" else "") == Lobby.address(): _send(d.run)      # only the server that signed its ticket takes it: the others wait until you are back there
 
 static func id_of(tok: String) -> String: return tok.get_slice(".", 0)
 static func remember(d) -> void:

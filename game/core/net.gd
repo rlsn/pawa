@@ -86,8 +86,34 @@ func default_url() -> String:
 	if OS.has_feature("web"):
 		var u = JavaScriptBridge.eval("(window.PAWA_WS||((location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws'))", true)
 		return str(u)
-	for a in OS.get_cmdline_user_args(): if a.begins_with("--ws="): return a.trim_prefix("--ws=")
-	return "wss://rooms.pawa.dev/ws" if OS.has_feature("template") else "ws://localhost:8090/ws"      # a build for players, or one started from the project
+	var u := _chosen(); if u != "": return u
+	return ROOMS if OS.has_feature("template") else "ws://localhost:%d/ws" % PORT      # a build for players, or one started from the project
+
+const ROOMS := "wss://rooms.pawa.dev/ws"
+const PORT := 8090               # what server.js listens on unless told otherwise
+var told := _told()              # the server from the command line. It goes before the one in the settings, and is not kept
+func _told() -> String:
+	## PAWA.exe --server 192.168.1.20, also with a = and also behind the -- that Godot wants for a game's own arguments. --ws is its older name.
+	var l := OS.get_cmdline_args() + OS.get_cmdline_user_args()
+	for i in l.size(): for k in ["--server", "--ws"]:
+		if l[i].begins_with(k + "="): return where(l[i].trim_prefix(k + "="))
+		if l[i] == k and i + 1 < l.size() and not l[i + 1].begins_with("-"): return where(l[i + 1])
+	return ""
+func _chosen() -> String: return "" if OS.has_feature("web") else told if told != "" else where(str(Game.settings.server))
+func custom() -> String:
+	## The server somebody chose instead of the usual one, the way people write it, or "".
+	var u := _chosen(); return "" if u == ROOMS else u.get_slice("://", 1).trim_suffix("/ws")
+
+static func where(s: String) -> String:
+	## The address of a room server from whatever somebody types: 192.168.1.20, my.place:9000, https://my.place. Without a scheme it is a bare server.js, with one it is what stands there.
+	s = s.replace(" ", "").get_slice("?", 0).get_slice("#", 0); var way := ""
+	for k in ["wss://", "https://", "ws://", "http://"]: if s.to_lower().begins_with(k): way = "wss://" if k in ["wss://", "https://"] else "ws://"; s = s.substr(k.length()); break
+	var host := s.get_slice("/", 0).to_lower(); var path := s.substr(host.length()).trim_suffix("/").trim_suffix("/ws")
+	if host == "": return ""
+	if host in ["pawa.dev", "rooms.pawa.dev"]: return ROOMS
+	if host.count(":") > 1 and not host.begins_with("["): host = "[%s]" % host      # IPv6
+	if way == "": way = "ws://"; if not host.get_slice("]", 1 if host.begins_with("[") else 0).contains(":"): host += ":%d" % PORT
+	return way + host + path + "/ws"
 
 const SITE := "https://pawa.dev/"
 static func newer(v: String) -> bool:

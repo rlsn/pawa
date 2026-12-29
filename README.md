@@ -25,7 +25,7 @@ node server/server.js      # http://localhost:8090  (game and co-op rooms, no np
 
 The music is composed by scripts rather than kept in the repository. `build.sh` runs it when needed; to work in the Godot editor, run `node game/tools/make_music.js` once first.
 
-`gd.sh` runs `$GODOT`, else the path written in an untracked `.godot-path` file, else `godot` from your PATH. Every [release](../../releases) also has the finished browser build and the Windows build as zips. The Windows build uses the rooms and the Pawaboard of pawa.dev (`Net.default_url`); `PAWA.exe -- --ws=ws://localhost:8090/ws` takes yours instead. It is not signed, so Windows warns about it the first time.
+`gd.sh` runs `$GODOT`, else the path written in an untracked `.godot-path` file, else `godot` from your PATH. Every [release](../../releases) also has the finished browser build and the Windows build as zips. The Windows build uses the rooms and the Pawaboard of pawa.dev, or [your own server](#your-own-server-for-the-windows-version). It is not signed, so Windows warns about it the first time.
 
 ## Put it on the internet
 
@@ -36,6 +36,28 @@ The whole game is static files plus one small Node process that relays rooms.
 - **Static host + separate relay:** upload `build/web` anywhere (itch.io, Pages) and set `window.PAWA_WS = "wss://your-relay/ws"` in `index.html`. Solo works with no server at all.
 
 The server is only a relay. One player's browser runs the monsters; if they leave or their tab goes to sleep, another player takes over within about 2.5 seconds with the fight intact. Clients are trusted, so this suits playing together, not competitive play. `PAWA_ORIGINS` limits which sites may open and list rooms on it.
+
+### Your own server for the Windows version
+
+The Windows version needs no web build and no HTTPS, only the relay. `server/server.js` is a single file without dependencies:
+
+```
+node server.js             # port 8090, or: node server.js 9000
+```
+
+Then everybody who wants to play together, you included, points the game at it, for one session or for good:
+
+- `PAWA.exe --server 192.168.1.20` (or `--server=...`) for as long as the game runs.
+- Settings > General > **Room server** on the title screen, which is remembered. The command line goes first.
+
+| You write | It connects to |
+|---|---|
+| `192.168.1.20` | `ws://192.168.1.20:8090/ws` |
+| `my.place:9000` | `ws://my.place:9000/ws` |
+| `https://my.place` | `wss://my.place/ws`, for a server behind an HTTPS proxy |
+| nothing, or `pawa.dev` | the usual rooms |
+
+Friends on the same network use the local address of the computer that runs the server, and its firewall has to let the port in. Over the internet, forward the port or use a VPN; without HTTPS nothing on the way is encrypted, room passwords included. Everybody needs the same version of the game. "Copy room code" in the pause menu copies only the code, because invite links open pawa.dev. The Pawaboard is that of your server too, and stays in memory unless you set `PAWA_BOARD=/some/where/board.json`.
 
 ## What is counted
 

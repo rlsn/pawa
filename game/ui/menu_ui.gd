@@ -5,7 +5,7 @@ var mode := "title"             # title | pause
 var side := ""                  # "" | saves | settings | join | host | new | keep | changes
 var listen := ""                # the action waiting for its new key
 var status := ""; var status_bad := false
-var name_in: LineEdit; var code_in: LineEdit
+var name_in: LineEdit; var code_in: LineEdit; var serve_in: LineEdit
 var train := 0.0; var pick := 0
 var lobby: Lobby; var changes := Changes.new()
 var counted := true
@@ -21,8 +21,9 @@ func _ready() -> void:
 	code_in = Kit.edit("", "", 6); add_child(code_in); code_in.add_theme_font_size_override("font_size", 30); code_in.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	code_in.text_changed.connect(func(t): var c := code_in.caret_column; code_in.text = t.to_upper(); code_in.caret_column = c); code_in.text_submitted.connect(func(_t): ui.go("join", code_in.text))
 	lobby = Lobby.new(self); add_child(lobby)
+	serve_in = Kit.edit("pawa.dev", Game.settings.server, 120); serve_in.visible = false; add_child(serve_in); serve_in.text_changed.connect(func(t): dirty = 0.5; Game.settings.server = t.strip_edges(); lobby.moved())
 
-func relang() -> void: lobby.relang(); Kit.style_edit(name_in); Kit.style_edit(code_in); code_in.add_theme_font_size_override("font_size", 30); name_in.placeholder_text = Loc.t("Your name")
+func relang() -> void: lobby.relang(); Kit.style_edit(serve_in); Kit.style_edit(name_in); Kit.style_edit(code_in); code_in.add_theme_font_size_override("font_size", 30); name_in.placeholder_text = Loc.t("Your name")
 
 func open(m: String) -> void: mode = m; side = ""; listen = ""; status = "" if m == "pause" else status; show_up(); relang()
 func _unstuck() -> void:
@@ -40,7 +41,7 @@ func stops() -> Array:
 		var l := [["saves", "Continue", Lobby.title_of(sv[0]) + "   " + Lobby.progress(sv[0]), func(): _side("saves")]] if old else []
 		l.append(["new", "Adventure", Loc.f("Open world · {0} bosses · choose how hard it is", [Geo.ARENAS.size()]), func(): _side("new")])
 		l.append_array([
-			["join", "Multiplayer", Loc.t("Find a room, open your own, or type a code"), func(): _multi()],
+			["join", "Multiplayer", Loc.t("Find a room, open your own, or type a code") if Net.custom() == "" else Loc.f("On the server {0}", [Net.custom()]), func(): _multi()],
 			["museum", "Museum", Loc.t("Every monster, module and potential, up close"), func(): ui.open_museum()],
 			["board", "Pawaboard", Loc.t("The best endless runs, and what they carried"), func(): ui.open_board()],
 			["settings", "Settings", Loc.t("Keys, mouse, sound, graphics, language"), func(): _side("settings")]])
@@ -48,7 +49,7 @@ func stops() -> Array:
 		if not OS.has_feature("web"): l.append(["exit", "Quit", Loc.t("Close the game"), func(): _settle(); get_tree().quit()])      # a browser has a tab to close
 		return l
 	var a := [["resume", "Resume", "", func(): ui.close_all()], ["build", "Powers", Loc.t("Rearrange your modules") if Net.online else Loc.t("Rearrange your modules with time stopped"), func(): ui.open_build(true)], ["map", "World map", "", func(): ui.open_map(false)]]
-	if Net.online: a.append(["invite", "Copy invite link", Loc.f("Room {0}", [Net.room]) + "   " + Net.title, func(): ui.copy_invite()])
+	if Net.online: a.append(["invite", "Copy invite link", Loc.f("Room {0}", [Net.room]) + "   " + Net.title, func(): ui.copy_invite()] if Net.custom() == "" else ["invite", "Copy room code", Loc.f("Room {0}", [Net.room]) + "   " + Net.title, func(): ui.copy_invite()])
 	elif not Net.last.is_empty() and not Game.practice: a.append(["rejoin", "Rejoin your friends", Loc.f("Trying to get back into room {0}", [Net.last.room]) if Net.connecting else Loc.f("Room {0}", [Net.last.room]), func(): Net.rejoin()])
 	if not Game.practice: a.append(["look", "Your look", Loc.t("Clothes, hair, hats and colours"), func(): ui.open_look()])
 	if not Photo.I.all.is_empty(): a.append(["album", "Team photos", Loc.t("Everybody together, after every boss"), func(): ui.open_album()])
@@ -91,7 +92,7 @@ func _draw() -> void:
 	# the train
 	var ty := y0 + train * gap; Kit.box(self, Rect2(X - 15, ty - 25, 30, 50), Kit.INK, Color(0, 0, 0, 0), 0, 11); Kit.box(self, Rect2(X - 11, ty - 21, 22, 42), Kit.SUN, Color(0, 0, 0, 0), 0, 8); Kit.box(self, Rect2(X - 7, ty - 16, 14, 11), Kit.INK, Color(0, 0, 0, 0), 0, 3)
 	draw_circle(Vector2(X - 4, ty + 14), 2.4, Color.WHITE); draw_circle(Vector2(X + 4, ty + 14), 2.4, Color.WHITE)
-	name_in.visible = mode == "title"; code_in.visible = side == "join" and lobby.ask.is_empty()
+	name_in.visible = mode == "title"; code_in.visible = side == "join" and lobby.ask.is_empty(); serve_in.visible = side == "settings" and page == 0 and _serves() and Net.told == ""
 	var pk := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); lobby.draw(S, pk); if mode == "pause" and side == "": lobby.rules(S, e)
 	if mode == "title": _card(S, e)
 	else:
@@ -143,12 +144,13 @@ func _side_rect(S: Vector2, k: float) -> Rect2:
 	var w := clampf(S.x - 640.0, 480.0, 640.0); var top := 20.0 if S.y < 760.0 else 55.0; var hh := minf(S.y - top - 95.0, 690.0)      # ends above the language row
 	return Rect2(S.x - w - 40 + (1.0 - k) * 60.0, maxf(top, (S.y - hh) * 0.5 - 20), w, hh)
 
+func _serves() -> bool: return mode == "title" and not OS.has_feature("web")      # where the server can be chosen: a page has its own, and a room stays where it is
 var page := 0                  # of the settings: general, video, controls
 func _settings(S: Vector2) -> void:
 	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var st: Dictionary = Game.settings
 	var r := _side_rect(S, k); var w := r.size.x; var hh := r.size.y
 	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Settings"), 32, Color(1, 1, 1, k), "head", 0, w * 0.42 - 50)
-	var web := OS.has_feature("web"); var rows := 11 if page == 1 else 10 if web else 9; var foot := 34.0 if web or page == 1 else 0.0; var g := minf((hh - 88.0 - foot) / rows, 52.0); var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
+	var web := OS.has_feature("web"); var more := web or _serves(); var rows := 11 if page == 1 else 10 if more else 9; var foot := 34.0 if more or page == 1 else 0.0; var g := minf((hh - 88.0 - foot) / rows, 52.0); var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
 	var tw := (cw - 16.0) / 3.0; var tabs := [Loc.t("General"), Loc.t("Video"), Loc.t("Controls")]
 	for i in 3: pill("page%d" % i, Rect2(cx + i * (tw + 8.0), r.position.y + 22, tw, 36), tabs[i], page == i, func(): page = i; listen = "")
 	if page == 2: _keys(r, k); return
@@ -170,6 +172,10 @@ func _settings(S: Vector2) -> void:
 	lab.call("Music"); sld.call("music", 0.0, 1.0, pc)
 	lab.call("Your runs on the Pawaboard"); seg.call("brd", [Loc.t("On"), Loc.t("Off")], 0 if st.board else 1, func(i): dirty = 0.5; st.board = i == 0)
 	lab.call("Silly rule of the day"); seg.call("day", [Loc.t("On"), Loc.t("Off")], 0 if st.daily else 1, func(i): dirty = 0.5; Daily.turn(i == 0))
+	if _serves():
+		lab.call("Room server"); var top := maxf(g * 0.5 - 20.0, 3.0); serve_in.position = Vector2(cx, rowy[0] + top); serve_in.size = Vector2(cw, 40.0); serve_in.modulate.a = k
+		if Net.told != "": Kit.text(self, Vector2(cx, rowy[0] + g * 0.5 + 6), Net.custom() if Net.custom() != "" else "pawa.dev", 18, Color(Kit.SUN, k), "bold", 0, cw)
+		rowy[0] += maxf(g, top + 44.0); Kit.wrap(self, Vector2(lx, rowy[0] + 18), Loc.t("Chosen with --server when the game was started. The one in the settings comes back without it.") if Net.told != "" else Loc.t("Yours or a friend's, such as 192.168.1.20. Everybody in a room needs the same one."), w - 72, 14, Color(Kit.DIM, k))
 	if not web: return
 	lab.call("Play counts"); seg.call("cnt", [Loc.t("On"), Loc.t("Off")], 0 if counted else 1, func(i): Count.turn(i == 0); counted = Count.on())
 	Kit.text(self, Vector2(lx, rowy[0] + 18), Loc.t("Anonymous totals: games, minutes, loading time, bosses, deaths. No names, no chat, no id."), 14, Color(Kit.DIM, k), "body", 0, w - 72)
