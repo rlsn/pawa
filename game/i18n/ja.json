@@ -2825,6 +2825,6 @@
 "{1} on the shot that {0} goes into, for good. {2} cancels.": "{0}を組み込むショットで {1}（元には戻せない）。{2} でやめる。",
 "Your Own Idea: go to a module in the bag and press {0}.": "自分のアイデア：バッグのモジュールを指して {0}。",
 "Open your powers, go to a module in the bag and press {0}.": "パワー画面を開き、バッグのモジュールを指して {0} を押す。",
-"Move the map": "地図を動かす",
+"Move the cursor": "カーソルを動かす",
 "The right stick turns you": "右スティックで回す"
 }

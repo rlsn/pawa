@@ -3,9 +3,9 @@
 ## 0.18.0
 
 **Play with a controller**
-- Plug one in and press a button, in the browser or in the Windows version. The left stick walks, as slowly as you like, and the right one looks around. LT and RT fire your left and right power, LB dashes and sprints while you hold it, and RB jumps, so your thumbs can stay on the sticks. X uses whatever is in front of you, Y opens your powers, and the D-pad drinks.
-- A signals your team, B holds the dance wheel open for either stick to point at one, View is the map and Menu the menu. All of it can be changed under Controls in the settings, which show the buttons as long as you use them.
-- Every menu works with it, and without a cursor: whatever you are at has a frame around it, and the left stick or the D-pad goes on to the next thing. In the power editor you hold A to carry a module.
+- Plug one in and press a button, in the browser or in the Windows version. The left stick walks, as slowly as you like, and the right one looks around. LT and RT fire your left and right power, LB dashes and sprints while you hold it, and RB jumps, so your thumbs can stay on the sticks. A jumps as well. X uses whatever is in front of you, Y opens your powers, and the D-pad drinks.
+- R3 signals your team, B holds the dance wheel open for either stick to point at one, View is the map and saves the photo after a boss, and Menu the menu. All of it can be changed under Controls in the settings, which show the buttons as long as you use them.
+- Every menu works with it, and without a cursor: whatever you are at has a frame around it, and the left stick or the D-pad goes on to the next thing. In the power editor you hold A to carry a module. Only the map has a cursor, a circle that the left stick moves and that stays on the map.
 - The hints on the screen name the buttons of your controller, for Xbox, PlayStation and Nintendo ones, and go back to the keys as soon as you touch the keyboard or the mouse.
 - It vibrates: a short tick when you hit something, and the harder you are hit, the stronger. How strong, or not at all, is up to you in the settings. Not every browser can do it.
 - A little aim assist slows the view down near a monster. It can be turned off, and the sensitivity of the stick is next to it.

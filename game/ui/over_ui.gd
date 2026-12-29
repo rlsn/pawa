@@ -79,7 +79,7 @@ func _reroll_button(S: Vector2) -> void:
 	var gt := Kit.num(Game.gold); Kit.text(self, Vector2(r.position.x - 22, y + 8), gt, 21, Color(Kit.SUN if can else Kit.RED, a), "num", 2); draw_texture_rect(Icons.tex("coin"), Rect2(r.position.x - 50 - Kit.width(gt, 21, "num"), y - 11, 22, 22), false, Color(1, 1, 1, a))
 
 func _fold_button(S: Vector2) -> void:
-	var t := Loc.t("Decide later"); var kn := Game.key_name("perk"); var kw := maxf(Kit.width(kn, 15, "num") + 16.0, 28.0); var w := Kit.width(t, 19, "bold") + kw + 38.0; var y := _under(); var a := (1.0 - clampf(out * 4.0, 0.0, 1.0)) * rise(0.4)
+	var t := Loc.t("Decide later"); var kn := Pad.cap("Tab") if Pad.live() else Game.key_name("perk"); var kw := maxf(Kit.width(kn, 15, "num") + 16.0, 28.0); var w := Kit.width(t, 19, "bold") + kw + 38.0; var y := _under(); var a := (1.0 - clampf(out * 4.0, 0.0, 1.0)) * rise(0.4)
 	var r := Rect2(minf(S.x * 0.5 + 250.0, S.x - w - 16.0), y - 21, w, 42); var h := hot("fold", r, _fold)
 	Kit.box(self, r, Color(1, 1, 1, (0.12 + 0.16 * h) * a), Color(1, 1, 1, (0.35 + 0.65 * h) * a), 2, 12); Kit.key(self, Vector2(r.position.x + 13, y + 1), kn, a, 15); Kit.text(self, Vector2(r.position.x + kw + 21, y + 7), t, 19, Color(1, 1, 1, a), "bold")
 

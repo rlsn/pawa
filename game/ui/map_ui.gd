@@ -77,7 +77,7 @@ func _knobs() -> void:
 		var r := Rect2(x, y, 34, 34); var h := hot(k[0], r, closer.bind(k[2]) if k[3] else Callable()); Kit.box(self, r.grow(h * 2.0 if k[3] else 0.0), Color(1, 1, 1, 0.94 if k[3] else 0.45), Color(0, 0, 0, 0), 0, 8); var c := r.get_center(); draw_line(c - Vector2(8, 0), c + Vector2(8, 0), Kit.INK, 4.0); if k[1] == "+": draw_line(c - Vector2(0, 8), c + Vector2(0, 8), Kit.INK, 4.0)
 		y += 40.0
 	if zoom > 1.01: Kit.box(self, Rect2(x - 8, y, 50, 24), Color(Kit.INK, 0.85), Color(0, 0, 0, 0), 0, 7); Kit.text(self, Vector2(x + 17, y + 17), "x%.1f" % zoom, 15, Color.WHITE, "num", 1)
-func _foot(S: Vector2) -> void: Kit.keys(self, Vector2(S.x - 36, S.y - 44), [["RS" if Pad.live() else Loc.t("Wheel"), Loc.t("Zoom")], ["LS", Loc.t("Move the map")] if Pad.live() else ["click", Loc.t("Drag the map")], ["click3", Loc.t("Signal your team")], [Game.key_name("map"), Loc.t("Close")]], 1.0, 2)
+func _foot(S: Vector2) -> void: Kit.keys(self, Vector2(S.x - 36, S.y - 44), [["RS" if Pad.live() else Loc.t("Wheel"), Loc.t("Zoom")], ["LS", Loc.t("Move the cursor")] if Pad.live() else ["click", Loc.t("Drag the map")], ["click3", Loc.t("Signal your team")], [Game.key_name("map"), Loc.t("Close")]], 1.0, 2)
 
 func close() -> void: visible = false
 
@@ -319,7 +319,7 @@ func _places(w2: Callable, here: Vector3, tip: Dictionary, near: float) -> Dicti
 			Kit.box(self, Rect2(g.q - Vector2(w * 0.5, 11), Vector2(w, 22)), Kit.q(Color(Kit.INK, 0.62 * a)), Color(0, 0, 0, 0), 0, 11)
 		for k in g.k:
 			var l: Array = g.k[k]; var e: Array = l[0]; var id: String = e[0]; var q: Vector2 = g.q + Vector2((i - (n - 1) * 0.5) * GAP, 0); i += 1
-			if not kb: hot(id, Rect2(q - Vector2(8, 9), Vector2(16, 18)))      # the keyboard steps between stations and bosses only
+			if not kb or Pad.live(): hot(id, Rect2(q - Vector2(8, 9), Vector2(16, 18)))      # the keyboard steps between stations and bosses only
 			if e[3] != "": draw_arc(q, 12.0 + sin(age * 4.0) * 1.5, 0, TAU, 20, Kit.HOT, 3.5, true)
 			glyph(self, q, k, 1.35 if hover == id else 1.0, e[4] * e[6]); if l.size() > 1: Kit.text(self, q + Vector2(7, 11), str(l.size()), 12, Color(1, 1, 1, e[6]), "num", 1, 0.0, 5)
 			if hover == id:

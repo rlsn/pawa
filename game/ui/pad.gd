@@ -2,6 +2,7 @@ class_name Pad
 extends Node
 ## Playing with a controller. In play the sticks walk and look, and a button presses the key of its action, so everything a key does works the same.
 ## The menus have no cursor then. Something is always lit up instead, the left stick and the D-pad go on to the next thing, and the right stick scrolls.
+## Only the map has one, as things lie about anywhere there: the left stick moves it, and it never leaves the map. What is beside the map lights up as everywhere else.
 ## Whatever was touched last counts: every hint on the screen names the keys or the buttons of that, see Game.key_name and cap.
 static var I: Pad
 
@@ -10,8 +11,9 @@ const OURS := 77                      # the device of events that are made in he
 const A := JOY_BUTTON_A; const B := JOY_BUTTON_B; const X := JOY_BUTTON_X; const Y := JOY_BUTTON_Y; const LB := JOY_BUTTON_LEFT_SHOULDER; const RB := JOY_BUTTON_RIGHT_SHOULDER
 const L3 := JOY_BUTTON_LEFT_STICK; const R3 := JOY_BUTTON_RIGHT_STICK; const VIEW := JOY_BUTTON_BACK; const MENU := JOY_BUTTON_START
 const UP := JOY_BUTTON_DPAD_UP; const DOWN := JOY_BUTTON_DPAD_DOWN; const LEFT := JOY_BUTTON_DPAD_LEFT; const RIGHT := JOY_BUTTON_DPAD_RIGHT
-## Action -> button. What a fight needs is on the triggers and the bumpers, so that no thumb has to leave its stick. Players can change them in the settings. The menu button always opens the menu. A perk and a photo share one.
-const DEF := {"fire0": LT, "fire1": RT, "dash": LB, "jump": RB, "ping": A, "emote": B, "use": X, "build": Y, "run": L3, "map": VIEW, "perk": R3, "d0": UP, "d1": RIGHT, "d2": DOWN, "d3": LEFT}
+## Action -> button. What a fight needs is on the triggers and the bumpers, so that no thumb has to leave its stick. Players can change them in the settings. The menu button always opens the menu. There are two for jumping, and
+## none for a perk, which waits on the page with your powers. The button of the map saves a photo as long as there is one to save.
+const DEF := {"fire0": LT, "fire1": RT, "dash": LB, "jump": RB, "jump2": A, "emote": B, "ping": R3, "use": X, "build": Y, "run": L3, "map": VIEW, "d0": UP, "d1": RIGHT, "d2": DOWN, "d3": LEFT}
 const NAV := {UP: KEY_UP, DOWN: KEY_DOWN, LEFT: KEY_LEFT, RIGHT: KEY_RIGHT}
 ## What is printed on the buttons, by where they are.
 const ARROWS := {UP: "↑", DOWN: "↓", LEFT: "←", RIGHT: "→", L3: "L3", R3: "R3"}
@@ -35,6 +37,7 @@ var wheel := 0.0; var next := 0.0; var nav := -1; var fast := 0.0; var jog := 0.
 var page: Control = null       # the menu that was open in the last frame,
 var side := ""                 # and what was open beside it
 var lit := Vector2.ZERO        # where the thing is that is lit up
+var tip := Vector2.ZERO        # the cursor on the map
 var moved := false             # since this page was opened
 var woke := false              # this press was the first one, see _press
 var aims := false              # the left stick points at a dance and does not walk
@@ -70,7 +73,7 @@ static func live() -> bool: return I != null and I.on
 static func label(b: int) -> String: return ARROWS.get(b, NAMES[I.kind if I else "xbox"].get(b, "?"))
 static func name_of(act: String) -> String:
 	if act in Player.STEER: return "LS"
-	return label(button("perk" if act == "photo" else act))
+	return label(A if act == "perk" else button("map" if act == "photo" else act))      # on the page with your powers it is pressed like everything else
 static func steer() -> Array: return ["LS"] if live() else ["fwd", "left", "back", "right"].map(func(k): return Game.key_name(k))
 static func cap(k: String) -> String:
 	## The name of a key that always does the same in the menus, on what is being used.
@@ -141,8 +144,9 @@ func _down(b: int) -> void:
 	elif Game.playing and not Game.ui_open:
 		if b == MENU: ui.open_pause(true); return
 		var a := act_of(b)
-		if a == "perk" and not ui.unfold(): a = "photo"
-		if a in ["", "perk", "fire0", "fire1"]: return
+		if a == "jump2": a = "jump"
+		elif a == "map" and Photo.I.showing() and Photo.I.said < 0.0: a = "photo"
+		if a in ["", "fire0", "fire1"]: return
 		var k := Game.key(a); _key(k, true); held[b] = _key.bind(k, false)
 func _up(b: int) -> void:
 	if not held.has(b): return
@@ -178,9 +182,7 @@ func _press(b: int, p: Control) -> void:
 		L3: if p == build: _tap(KEY_Z)
 		R3:
 			if p == build: _tap(KEY_J if Game.ideas > 0 and (build.putting != "" or _on_bag()) else KEY_X)
-			elif p == ui.map: _click(MOUSE_BUTTON_MIDDLE, true, lit if ui.map.area.has_point(lit) else ui.map.area.get_center())
-			elif p == ui.over: _tap(Game.key("perk"))
-			elif p == ui.album: _tap(Game.key("photo"))
+			elif p == ui.map: _click(MOUSE_BUTTON_MIDDLE, true, tip)
 		_: if act in ["build", "map"] and Game.playing: _tap(Game.key(act))
 
 func _on_bag() -> bool: var a: Array = Game.ui.build._at(Game.ui.build.mouse); return not a.is_empty() and a[1] == "inv"
@@ -204,14 +206,15 @@ func _light(p: Control) -> void:
 		var b := ui.build; b.kb = true; if b.areas.is_empty(): return
 		page = p; side = ""; if fresh: lean = NOT_YET
 		var a := b._at(b.mouse)
-		if a.is_empty() or not a[1] in BuildUi.NAV or fresh and not a[1] == "choose":
-			var best := INF; var from := Vector2.ZERO if fresh else b.mouse
+		if a.is_empty() or not a[1] in BuildUi.NAV or fresh:
+			var first := "choose" if Game.choices() > 0 else "slot"; var best := INF; var from := Vector2.ZERO if fresh else b.mouse
 			for q in b.areas:
-				if not q[1] in BuildUi.NAV or fresh and q[1] != "slot": continue
+				if not q[1] in BuildUi.NAV or fresh and q[1] != first: continue
 				var d: float = q[0].get_center().distance_to(from); if d < best: best = d; b.mouse = q[0].get_center()
 		lit = b.mouse; ui.at = lit; return
 	if not p is Scr: page = p; return
 	var s: Scr = p; if s.hots.is_empty(): return      # not drawn yet
+	if s == ui.map: _on_map(ui.map, fresh); return
 	var old := page; var was := side; page = p; s.kb = true; if fresh: lean = NOT_YET
 	var id := _first(s, old, was) if fresh or turned else ""
 	if fresh or not turned or id != "": side = beside      # else it is not drawn yet, or there is nothing in it
@@ -220,10 +223,28 @@ func _light(p: Control) -> void:
 	if id != "": s._focus(id)
 	elif s._hit(s.hover).is_empty(): s._focus(_nearest(s))
 	var a: Array = s._hit(s.hover); if not a.is_empty(): lit = _spot(a); s.mouse = lit; ui.at = lit
+func _on_map(m: MapUi, fresh: bool) -> void:
+	## The cursor begins at a station for whoever takes the metro, else at you. The D-pad and the bumpers still go from one thing to the next, and it comes along.
+	page = m; side = ""
+	if fresh:
+		lean = NOT_YET; moved = false; var id := _first(m, null, "") if m.travel else ""; m.kb = id.begins_with("t"); tip = m._on(m._here())
+		if m.kb: m._focus(id)
+	var a: Array = m._hit(m.hover) if m.kb else []; m.kb = not a.is_empty(); lit = _spot(a) if m.kb else tip
+	if m.kb and m.area.has_point(lit): tip = lit
+	_keep_tip(m)
+const RIM := 18.0              # so that all of the circle stays on the map
+func _keep_tip(m: MapUi) -> void:
+	tip = tip.clamp(m.area.position + Vector2.ONE * RIM, m.area.end - Vector2.ONE * RIM); if not m.kb: lit = tip
+	m.mouse = tip; Game.ui.at = tip
+func _drift(m: MapUi, l: Vector2, dt: float) -> void:
+	## Slower over what there is something to say about. Zoomed in, pushing on at the edge moves the map.
+	if l == Vector2.ZERO: return
+	m.kb = false; moved = true; var to := tip + l * l.length() * m.area.size.x * dt * (0.45 if m.hover != "" else 0.9); tip = to; _keep_tip(m)
+	if to != tip and m.zoom > 1.01: m.tl += (to - tip) / (m.area.size.x * m.zoom); m.goal = m.zoom; m._keep()
 func frame(c: Control) -> void:
-	## Around what is lit up. The power editor draws its own, and the stops of the menu and the tickets cannot be mistaken as they are.
+	## Around what is lit up. The power editor draws its own, and the stops of the menu and the tickets cannot be mistaken as they are, and on the map there is the cursor.
 	var ui: Ui = Game.ui; var p := ui.top(); if ui.loading.visible or ui.ride.visible or not p is Scr or not p.kb: return
-	var a: Array = p._hit(p.hover); if a.is_empty() or p == ui.over and str(a[1]).length() == 2 and a[1][0] == "p" or p == ui.menu and a[0].position.x < 120.0: return
+	var a: Array = p._hit(p.hover); if a.is_empty() or p == ui.map and ui.map.area.has_point(lit) or p == ui.over and str(a[1]).length() == 2 and a[1][0] == "p" or p == ui.menu and a[0].position.x < 120.0: return
 	var r: Rect2 = a[0].grow(5.0); var e := minf(12.0, minf(r.size.x, r.size.y) * 0.4); Kit.box(c, r.grow(1.5), Color(0, 0, 0, 0), Color(Kit.INK, 0.8), 6, int(e) + 1); Kit.box(c, r, Color(0, 0, 0, 0), Color.WHITE, 3, int(e))
 func _first(p: Scr, old: Control, was: String) -> String:
 	## What a page begins with.
@@ -244,7 +265,7 @@ func _nearest(p: Scr) -> String:
 	for a in p.hots: var d := lit.distance_to(lit.clamp(a[0].position, a[0].end)); if a[1] != "stage" and d < bd: bd = d; best = a[1]
 	return best
 
-func _zoom(by: float) -> void: var m: MapUi = Game.ui.map; m.closer(by, m._uv(lit) if m.area.has_point(lit) else Vector2.INF)
+func _zoom(by: float) -> void: var m: MapUi = Game.ui.map; m.closer(by, m._uv(tip))
 
 func _alt(down: bool) -> void:
 	alt = down; var e := InputEventKey.new(); e.device = OURS; e.physical_keycode = KEY_ALT; e.keycode = KEY_ALT; e.pressed = down; get_viewport().push_input(e, true)
@@ -257,7 +278,7 @@ func _page(p: Control, d: int) -> void:
 	elif p == ui.museum: var l := MuseumUi.TABS.map(func(t): return t[0]); ui.museum._go(l[posmod(l.find(ui.museum.tab) + d, l.size())]); Sfx.play("ui", -10.0)
 	elif p == ui.looks: ui.looks._go(posmod(ui.looks.tab + d, LookUi.TABS.size())); Sfx.play("ui", -10.0)
 	elif p == ui.album: ui.album._go(d)
-	elif p == ui.map: var l := ui.map.hots.map(func(a): return a[1]); moved = true; if not l.is_empty(): ui.map._focus(l[posmod(l.find(ui.map.hover) + d, l.size())]); _light(p)      # one after the other, wherever they are
+	elif p == ui.map: var l := ui.map.hots.map(func(a): return a[1]).filter(func(k): return not k.left(1) in ["f", "s"]); ui.map.kb = true; if not l.is_empty(): ui.map._focus(l[posmod(l.find(ui.map.hover) + d, l.size())]); _light(p)      # one after the other, wherever they are, but for the many small finds
 	else: _tap(KEY_PAGEDOWN if d > 0 else KEY_PAGEUP)
 	if on_tab and _tab(p) != "": p._focus(_tab(p))      # it goes along
 func _tab(p: Control) -> String:
@@ -267,7 +288,10 @@ func _tab(p: Control) -> String:
 func _step(b: int, again: bool) -> void:
 	var p: Control = Game.ui.top(); if p == null: return
 	var f := get_viewport().gui_get_focus_owner(); if f is LineEdit and p != Game.ui.build: f.release_focus()
-	_light(p); moved = true; _tap(NAV[b], again); if Game.ui.top() == p: _light(p)
+	_light(p); moved = true
+	if p == Game.ui.map and p._hit(p.hover).is_empty(): p.kb = true; p._focus(_nearest(p))
+	else: _tap(NAV[b], again)
+	if Game.ui.top() == p: _light(p)
 
 static func _spot(a: Array) -> Vector2: return a[0].get_center()
 func _click(b: int, down: bool, at := Vector2.INF) -> void:
@@ -312,7 +336,7 @@ func _process(dt: float) -> void:
 
 func _steer(p: Control, l: Vector2, r: Vector2, dt: float) -> void:
 	var ui: Ui = Game.ui; var m := ui.map
-	if p == m and m.zoom > 1.01 and lean != NOT_YET: m.tl += l * dt * 0.9 / m.zoom; m.goal = m.zoom; m._keep()      # there it moves the map
+	if p == m and lean != NOT_YET: _drift(m, l, dt)
 	elif l.length() < 0.3: lean = -1
 	elif l.length() > 0.6 and lean != NOT_YET:
 		var d: int = (RIGHT if l.x > 0.0 else LEFT) if absf(l.x) > absf(l.y) else (DOWN if l.y > 0.0 else UP)

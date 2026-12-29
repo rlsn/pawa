@@ -201,11 +201,20 @@ func _to_panel(e: InputEventMouse) -> void:
 	e = e.duplicate(); e.position = at; e.global_position = at; p._gui_input(e)
 
 func _draw_pointer() -> void:
-	if pad.on: pad.frame(pointer); return      # there is no cursor then
+	if pad.on:      # there is no cursor then, but on the map
+		pad.frame(pointer); if top() == map and not loading.visible: _ring(map.hover != "" and map.area.has_point(pad.lit))
+		return
 	if not held() or ride.visible: return
 	if build.selling(): var on: bool = build._value(build._at(build.mouse)) >= 0; pointer.draw_texture_rect(Icons.tex("trash"), Rect2(at - BuildUi.BIN_TIP, Vector2(34, 34)), false, Color(1, 1, 1, 1.0 if on else 0.6)); return
+	var col := Kit.SUN if build.visible and build.turning else Color.WHITE
 	var pts := PackedVector2Array(); for q in [Vector2(0, 0), Vector2(0, 25), Vector2(6.5, 19.5), Vector2(11, 29), Vector2(16, 26.6), Vector2(11.6, 17.4), Vector2(19, 17)]: pts.append(at + q)
-	pointer.draw_colored_polygon(pts, Kit.SUN if build.visible and build.turning else Color.WHITE); pts.append(pts[0]); pointer.draw_polyline(pts, Kit.INK, 2.6, true)
+	pointer.draw_colored_polygon(pts, col); pts.append(pts[0]); pointer.draw_polyline(pts, Kit.INK, 2.6, true)
+var ring := 0.0                # how much of something is under it
+func _ring(over_it: bool) -> void:
+	## What a pad has on the map: a circle around the spot, wider and yellow where there is something.
+	ring = lerpf(ring, 1.0 if over_it else 0.0, 1.0 - exp(-get_process_delta_time() * 18.0)); var r := 14.0 + 7.0 * ring; var col := Color.WHITE.lerp(Kit.SUN, ring)
+	pointer.draw_arc(at, r, 0, TAU, 40, Kit.INK, 7.0, true); pointer.draw_arc(at, r, 0, TAU, 40, col, 3.0, true)
+	pointer.draw_circle(at, 4.5, Color(Kit.INK, 1.0 - ring), true, -1, true); pointer.draw_circle(at, 2.5, Color(1, 1, 1, 1.0 - ring), true, -1, true)      # the dot makes way for what is under it
 
 # ------------------------------------------------------------------ full screen
 func full(toggle := false) -> void:

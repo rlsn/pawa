@@ -203,9 +203,9 @@ func _keys(r: Rect2, k: float) -> void:
 	var w := r.size.x; var low := r.size.y < 560.0; var by := r.end.y - (44.0 if low else 94.0)      # a low window keeps the keys and leaves out the two hints
 	var ids: Array = Pad.DEF.keys() if pad else Game.KEYS.keys(); var y := r.position.y + 72.0; var g := (by - 8.0 - y) / (ids.size() + (3 if pad else 1)); var lx := r.position.x + 36; var cx := r.position.x + w * 0.62; var cw := w * 0.38 - 36
 	for i in ids.size():
-		var id: String = ids[i]; var info := Loc.t(Game.KEYS[id][1]) if Game.KEYS.has(id) else (Loc.t("Fire the left power") if id == "fire0" else Loc.t("Fire the right power")); var on: bool = listen == id
+		var id: String = ids[i]; var info := Loc.t(Game.KEYS["jump"][1]) if id == "jump2" else Loc.t(Game.KEYS[id][1]) if Game.KEYS.has(id) else (Loc.t("Fire the left power") if id == "fire0" else Loc.t("Fire the right power")); var on: bool = listen == id
 		if id.length() == 2: info += "   " + Loc.t(Game.DRINKS[Game.DRINK_KEYS[int(id[1])]][1])
-		if pad and id == "perk": info += "   " + Loc.t("Save the photo")
+		if pad and id == "map": info += "   " + Loc.t("Save the photo")
 		Kit.text(self, Vector2(lx, y + g * 0.5 + 6), info, 16, Color(1, 1, 1, k), "bold", 0, w * 0.62 - 50)
 		pill("key_" + id, Rect2(cx, y + 2, cw, g - 5), "", on, func(): listen = "" if listen == id else id)
 		Kit.text(self, Vector2(cx + cw * 0.5, y + g * 0.5 + 4.5), (Loc.t("Press a button") if pad else Loc.t("Press a key")) if on else Game.key_name(id), int(clampf(g - 9.0, 10.0, 15.0)), Kit.INK if on else Color.WHITE, "bold", 1, cw - 14)

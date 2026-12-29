@@ -2825,6 +2825,6 @@
 "{1} on the shot that {0} goes into, for good. {2} cancels.": "在要永久装进{0}的那发弹药上按 {1}。按 {2} 取消。",
 "Your Own Idea: go to a module in the bag and press {0}.": "自己的主意：指着背包里的模块按 {0}。",
 "Open your powers, go to a module in the bag and press {0}.": "打开能力页，指着背包里的模块按 {0}。",
-"Move the map": "移动地图",
+"Move the cursor": "移动光标",
 "The right stick turns you": "右摇杆转动角色"
 }
