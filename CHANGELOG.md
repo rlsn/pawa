@@ -11,6 +11,10 @@
 - Names, room codes and the chat still need a keyboard.
 - With the arrow keys, too, you now get to every switch in the settings.
 
+**Tidier screens**
+- The keys for moving, jumping and dashing are shown at the bottom in the middle when you start, no longer above your powers.
+- The loading screen in the browser no longer explains what the game is.
+
 ## 0.17.1
 
 **Play on your own server**

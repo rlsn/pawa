@@ -134,7 +134,9 @@ func _still(S: Vector2, p: Player) -> void:
 	_prompt(S, p); if not p.down: _tickets(S)
 	if p.down: _down(S, p)
 	elif move_t < 6.0 and Game.stats.time < 600.0 and Game.choices() == 0:
-		Kit.keys(self, Vector2(S.x - 40, S.y - 190), [Pad.steer() + [Loc.t("Move")], [Game.key_name("jump"), Loc.t("Jump, twice")], [Game.key_name("dash"), Loc.t("Dash, hold to sprint")]], smoothstep(6.0, 4.5, move_t), 2)
+		var l := [Pad.steer() + [Loc.t("Move")], [Game.key_name("jump"), Loc.t("Jump, twice")], [Game.key_name("dash"), Loc.t("Dash, hold to sprint")]]
+		var fits := Kit.keys_w(l) < S.x - 800.0      # between your health and your powers. In a narrow window there is only room above the powers
+		Kit.keys(self, Vector2(S.x * 0.5, S.y - 44.0) if fits else Vector2(S.x - 40.0, S.y - 190.0), l, smoothstep(6.0, 4.5, move_t), 1 if fits else 2)
 	_toasts(S, top)
 
 func _hurt_from(S: Vector2, p: Player) -> void:

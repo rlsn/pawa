@@ -184,13 +184,17 @@ static func key(c: CanvasItem, p: Vector2, k: String, a := 1.0, size := 15) -> f
 static func key_w(k: String, size := 15) -> float:
 	k = Pad.mouse(k); return 20.0 if k in ["LMB", "RMB", "MMB"] else maxf(width(k, size, "num") + 16.0, 28.0)
 
-static func keys(c: CanvasItem, p: Vector2, list: Array, a := 1.0, align := 0, size := 16) -> float:
-	## [[key, ..., label], ...] in a row; the strip is centred on p when align is 1.
+static func keys_w(list: Array, size := 16) -> float:
 	var total := 0.0
 	for it in list:
 		for i in it.size() - 1: total += key_w(it[i]) + 5
 		total += width(it[-1], size, "bold") + 32
 	total -= 28
+	return total
+
+static func keys(c: CanvasItem, p: Vector2, list: Array, a := 1.0, align := 0, size := 16) -> float:
+	## [[key, ..., label], ...] in a row; the strip is centred on p when align is 1.
+	var total := keys_w(list, size)
 	if align == 1: p.x -= total * 0.5
 	elif align == 2: p.x -= total
 	for it in list:
