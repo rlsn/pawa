@@ -196,7 +196,7 @@ func s_editor() -> void:
 	# your perks
 	Game.perks = ["block", "hotshoe"]; Game.touch(); await wait(0.1); b.mouse = pos.call("mine", "hotshoe"); b.still = 0.0; await wait(0.1); check("your perks are on the page and explain themselves", b.areas.filter(func(a): return a[1] == "mine").size() == 2 and b.tip.get("perk", "") == "hotshoe")
 	await tap.call(b.mouse); check("a click does not take them away", Game.perks == ["block", "hotshoe"]); var bag: int = Game.inv.get("spark", 0); await pull.call(pos.call("slot", [0, 4]), pos.call("mine", "block")); check("a module let go on them falls to the ground", Game.inv.get("spark", 0) == bag and p.slots[4] == "" and lies.call() == ["m:spark"]); Game.drops.clear(); p.set_slots(["dmg", "x2", "spark", "spark", "spark"]); Game.touch(); await wait(0.1)
-	var box := b.perks_box(); check("they are in the upper left, over the cards of friends", box.end.x < 330.0 and box.position.y < 120.0 and not b.me_box().intersects(box) and b.areas.filter(func(a): return a[1] == "mine").all(func(a): return box.encloses(a[0]))); Game.ui.close_all(); await wait(0.1); check("and only while you build", b.perks_box().size.y == 0.0); Game.ui.open_build(); await wait(0.4); Game.perks = []; Game.touch()
+	var box := b.me_box(); check("they are on your own card in the upper left, over the cards of friends", box.end.x < 330.0 and box.position.y < 120.0 and b.own_end() > box.end.y and b.areas.filter(func(a): return a[1] == "mine").all(func(a): return box.encloses(a[0]))); Game.ui.close_all(); await wait(0.1); check("and only while you build", b.me_box().size.y == 0.0); Game.ui.open_build(); await wait(0.4); Game.perks = []; Game.touch()
 	# whole casts, and making room
 	var alt := func(down: bool) -> void: var e := InputEventKey.new(); e.keycode = KEY_ALT; e.physical_keycode = KEY_ALT; e.pressed = down; Input.parse_input_event(e); await wait(0.06)
 	var o: Power = Game.powers[1]; var pp := p.pot; var op := o.pot; var row := func(a: Array, c: Array) -> void: b.drag = {}; p.pot = {"cap": 8}.merged(pp); p.set_slots(a); o.pot = {"cap": 6}.merged(op); o.set_slots(c); b.undos.clear(); Game.inv = {"fire": 1}; Game.touch(); b.mouse = Vector2(300, 300); await wait(0.1)
@@ -455,6 +455,12 @@ func _molds() -> void:
 		a.animate(0.1, 3.0, true, 0.0, 0.0, 0.0); b.animate(0.1, 3.0, true, 0.0, 0.0, 0.0); a.free(); b.free()
 	var one: Array = Look.fix([]); var two := one.duplicate(); two[Look.OUTFIT] = (one[Look.OUTFIT] + 1) % 3; var h := Look.hero(0, one); var i := Look.hero(0, two)
 	var worn: bool = h.parts.body.mesh.get_faces() != i.parts.body.mesh.get_faces(); check("V6 friends in the same colour keep their own clothes", worn); h.free(); i.free()
+	var hues := func(back: int, paint: int) -> Array:
+		var l := Look.fix([]); l[Look.BACK] = back; l[Look.BACK_COL] = paint; var r := Look.hero(0, l); var out := []
+		for n in r.parts: out.append(r.parts[n].mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR])
+		r.free(); return out
+	var plain := range(Look.size(Look.BACK)).filter(func(k): return hues.call(k, 0) == hues.call(k, 1)); check("everything on your back can be painted %s" % [plain], plain == [1])      # 1 is nothing
+	check("a look from before has no paint on it", Look.fix([0, 0, 0, 0, 3, 0, 0, 0, 0])[Look.BACK_COL] == 0)
 	check("V6 a second monster of a kind reuses the model (%d µs, then %d)" % [slow, fast], same and fast * 3 < slow)
 
 func _alarms() -> void:

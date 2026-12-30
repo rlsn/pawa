@@ -55,7 +55,7 @@ func _ready() -> void:
 		var u: Ui = get_parent().ui; await wait(0.5); await snap(); u.open_look(); await wait(2.0); await snap()
 		var l := u.looks; l._wear(Look.OUTFIT, 5); l._go(1); await wait(1.0); l._wear(Look.HAIR, 4); l._go(2); await wait(1.0); await snap(); l._wear(Look.HAT, 0); l._go(3); await wait(1.0); await snap(); l._wear(Look.BACK, 2); l._go(4); await wait(1.0); await snap()
 		check("every option was tried on", l.queue.is_empty() and l.sitter == null); seen("a thumbnail for every option", l.thumbs.size() == Look.size(4) and l.thumbs.values().all(func(t): return t != null)); check("looks survive saving", Look.fix(JSON.parse_string(Game._pack()).look) == Game.look and Game.look[0] == 5)
-		check("nonsense is made safe", Look.fix([99, -4, "x", null]) == [Look.size(0) - 1, 0, 0, 0, 0, 0, 0, 0, 0])
+		check("nonsense is made safe", Look.fix([99, -4, "x", null]) == [Look.size(0) - 1, 0, 0, 0, 0, 0, 0, 0, 0, 0])
 		u.close_look(); await wait(0.2); check("closing goes back to the title", u.in_title() and not get_viewport().disable_3d)
 		var vp := MuseumUi.room(self, Vector2i(1920, 1080)); var c: Camera3D = vp.get_node("cam"); vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; u.visible = false
 		var tr := TextureRect.new(); var cl := CanvasLayer.new(); cl.layer = 50; add_child(cl); var bg := ColorRect.new(); bg.color = Color("241d3d"); bg.set_anchors_preset(Control.PRESET_FULL_RECT); cl.add_child(bg); tr.texture = vp.get_texture(); tr.set_anchors_preset(Control.PRESET_FULL_RECT); tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; cl.add_child(tr)
@@ -2431,7 +2431,7 @@ func s_newgame() -> void:
 
 func s_rhost() -> void:
 	## Hosts through the menu's own path and waits for s_rjoin to come, go and come back.
-	Game.color = 9; Game.look = Look.fix([5, 4, 2, 1, 2, 3, 4, 5, 6]); DirAccess.remove_absolute(code_file()); _rich(); Game.color = 9; var m := get_parent(); m.to_title(); await wait(0.3); m.start("host", ""); while not Game.playing: await wait(0.1)
+	Game.color = 9; Game.look = Look.fix([5, 4, 2, 1, 2, 3, 4, 5, 6, 1]); DirAccess.remove_absolute(code_file()); _rich(); Game.color = 9; var m := get_parent(); m.to_title(); await wait(0.3); m.start("host", ""); while not Game.playing: await wait(0.1)
 	Game.player.god = true; check("the host starts from nothing", _poor() and Game.bosses_down.is_empty()); var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close()
 	var seen := 0; var here := false; var t := 0.0; var worn := []; var changed := false
 	while t < 30.0 and not (seen == 2 and not here):
@@ -2444,7 +2444,7 @@ func s_rjoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.3); var code := FileAccess.get_file_as_string(code_file()); _rich(); var m := get_parent(); m.start("join", code); while not Game.playing: await wait(0.1)
 	Game.player.god = true; await wait(0.8); check("the friend starts from nothing", _poor() and Net.room == code and Game.world == Net.world); await snap()
-	var c: ChatUi = Game.ui.chat; check("sees what the host wears", Game.puppets.size() == 1 and Game.puppets.values()[0].look == [5, 4, 2, 1, 2, 3, 4, 5, 6] and Game.puppets.values()[0].color == 9 and Net.peers.values()[0].color == 9)
+	var c: ChatUi = Game.ui.chat; check("sees what the host wears", Game.puppets.size() == 1 and Game.puppets.values()[0].look == [5, 4, 2, 1, 2, 3, 4, 5, 6, 1] and Game.puppets.values()[0].color == 9 and Net.peers.values()[0].color == 9)
 	await tap(KEY_ENTER); check("Enter opens the chat", Game.typing and c.line.has_focus() and not Game.player.has_control()); c.line.text = "hello from the lake"; await wait(0.2); await snap(); await tap(KEY_ENTER); await wait(0.4)
 	check("Enter sends it and gives control back", not Game.typing and c.log.size() == 1 and c.log[0].text == "hello from the lake"); c.open(); c.line.text = "-_- 你好"; c.send(); c.open(); c.line.text = "-Ping"; c.send(); await wait(0.4); c.open(); c.line.text = "-dance"; c.send(); await wait(0.2)
 	print("  ", c.log.map(func(q): return q.text)); check("-ping answers, only here", c.log.size() == 4 and c.log[2].text == "Ping: %d ms to the room server" % Net.ping_ms and c.log[3].text.contains("-dance")); await snap()
