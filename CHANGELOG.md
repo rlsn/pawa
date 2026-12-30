@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.18.4
+
+**Your look**
+- What you wear on your back has a colour of its own now, whether that is wings, a cape or a piggy bank. Gold wings, for example. The first choice takes the paint off again.
+
+**Your powers**
+- Your perks are on your own name card, no longer on a card below it.
+
 ## 0.18.1
 
 **Sound**

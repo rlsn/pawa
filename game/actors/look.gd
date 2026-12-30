@@ -1,9 +1,9 @@
 class_name Look
 ## What a player wears. A look is a short list of numbers, one per slot, so it is cheap to save and to send:
-## outfit, hair, hat, face, back, skin, hair colour, trousers, glow. The main colour lives apart, in Game.color,
+## outfit, hair, hat, face, back, skin, hair colour, trousers, glow, the colour of what is on the back. The main colour lives apart, in Game.color,
 ## because it is also your colour on the map. All zeros is the outfit everyone woke up in.
-enum { OUTFIT, HAIR, HAT, FACE, BACK, SKIN, HAIR_COL, LEGS, GLOW }
-const SLOTS := 9
+enum { OUTFIT, HAIR, HAT, FACE, BACK, SKIN, HAIR_COL, LEGS, GLOW, BACK_COL }
+const SLOTS := 10
 const NAMES := [
 	["Hoodie", "Puffer jacket", "Suit and tie", "Overalls", "Team jersey", "Robe", "Dress", "Knight's armour", "Spacesuit", "Raincoat", "Dinosaur"],
 	["Spikes", "Buzz cut", "Bob", "Long", "Ponytail", "Bun", "Afro", "Mohawk", "Twin tails", "Curls", "Side part", "Bald"],
@@ -14,7 +14,8 @@ const COLORS := {
 	SKIN: ["f0c8a4", "ffe0c8", "d9a27a", "b57a50", "8a5636", "5c3825", "8fd46a", "7ab8f0", "c9a0f0", "c9d1e0"],
 	HAIR_COL: ["2a2238", "15141a", "4a2f20", "8a5a30", "d9a441", "f4e3b0", "c8442e", "ff6fc8", "39d98a", "2ec8e8", "8a6ae0", "f4f7ff"],
 	LEGS: ["343a52", "1d1f2a", "5b7bb0", "6b4a34", "c9b48a", "e8ecf4", "8a2f3c", "3f6b4a", "ff6fc8", "ffc93d"],
-	GLOW: ["9ff4ff", "ffffff", "ffe45c", "8dff7a", "ff7ac0", "ff5a4a", "b48aff", "ff9a3d"]}
+	GLOW: ["9ff4ff", "ffffff", "ffe45c", "8dff7a", "ff7ac0", "ff5a4a", "b48aff", "ff9a3d"],
+	BACK_COL: ["00000000", "ffc93d", "f4f7ff", "b8c2d0", "1d1f2a", "d8344a", "ff8a3d", "39d98a", "2ec8e8", "4d7dff", "8a6ae0", "ff6fc8"]}      # the first one is no paint: it looks as it was made
 const COVERS := [2, 3, 4, 5, 10, 11, 14, 15, 16, 17, 18, 19, 20, 21]        # hats that sit where the top of the hair would be
 
 static func size(slot: int) -> int: return NAMES[slot].size() if slot < SKIN else COLORS[slot].size()
@@ -26,6 +27,7 @@ static func random(mine := false) -> Array:
 	## Strangers wear nothing that has to be earned. You may get what you have, see Feats.
 	var out := []; for i in SLOTS: out.append(range(size(i)).filter(func(k): return Feats.of(i, k).is_empty() or mine and not Feats.locked(i, k)).pick_random())
 	if randf() < 0.75: out[SKIN] = randi() % 6      # mostly human
+	if randf() < 0.5: out[BACK_COL] = 0
 	return out
 static func col(l: Array, slot: int) -> Color: return Color(COLORS[slot][l[slot]])
 static func hero(color: int, look: Array) -> Rig:
@@ -93,8 +95,8 @@ static func dress(rig: Rig, top: Color, bot: Color, skin: Color) -> void:
 			for i in 4: m.box(Vector3(0, -0.02 - i * 0.05, 0.28 + i * 0.14), Vector3(0.34 - i * 0.075, 0.3 - i * 0.06, 0.17), top)
 			for i in 3: m.at(Vector3(0, 0.52 - i * 0.19, 0.22 + i * 0.015), Vector3(PI * 0.4, 0, 0)); m.cyl(Vector3.ZERO, 0.09, 0.0, 0.18, trim if pale else GOLD, 4)
 			m.at(); thigh = top; shin = top.darkened(0.08); shoe = top.darkened(0.25); puff = 1.1
-	_back_flat(m, l[BACK], top, trim, g, {1: 0.235, 5: 0.215, 7: 0.205, 8: 0.215, 9: 0.23, 10: 0.33}.get(fit, 0.215))
-	var body := rig._p("body", m, Vector3(0, 0.88, 0)); _back_moving(rig, body, l[BACK], top, trim)
+	var paint := col(l, BACK_COL); _back_flat(m, l[BACK], top, paint, g, {1: 0.235, 5: 0.215, 7: 0.205, 8: 0.215, 9: 0.23, 10: 0.33}.get(fit, 0.215))
+	var body := rig._p("body", m, Vector3(0, 0.88, 0)); _back_moving(rig, body, l[BACK], top, trim, paint)
 	_hat_moving(rig, rig._p("head", _head(l, top, skin, hair, trim, fit == 10), Vector3(0, 0.64, 0), body), l[HAT])
 	for s in [-1, 1]:
 		var n := "l" if s < 0 else "r"
@@ -122,45 +124,47 @@ static func _word(m: Mk, w: String, at: Vector3, px: float, col: Color, turn := 
 static func _rod(m: Mk, a: Vector3, b: Vector3, r: float, col: Color) -> void:
 	m.xf = Transform3D(Basis(Quaternion(Vector3.UP, (b - a).normalized())), (a + b) * 0.5); m.cyl(Vector3.ZERO, r, r, a.distance_to(b), col, 5); m.at()
 
-static func _back_flat(m: Mk, id: int, top: Color, trim: Color, g: Color, deep: float) -> void:
-	## deep: how far the outfit sticks out behind.
+static func _or(paint: Color, c: Color) -> Color: return paint if paint.a > 0.0 else c
+static func _back_flat(m: Mk, id: int, top: Color, paint: Color, g: Color, deep: float) -> void:
+	## deep: how far the outfit sticks out behind. paint goes on the main part of the thing, see BACK_COL.
 	match id:
 		9:
-			var duck := Color("ffd23f"); m.torus(Vector3(0, 0.05, 0), 0.43, 0.13, duck, 16, 7); m.ball(Vector3(0, 0.30, -0.52), Vector3(0.15, 0.16, 0.15), duck, 9, 6); m.box(Vector3(0, 0.27, -0.70), Vector3(0.13, 0.05, 0.12), Color("ff8a3d")); m.at(Vector3(0, 0.17, 0.58), Vector3(0.7, 0, 0)); m.cyl(Vector3.ZERO, 0.09, 0.0, 0.2, duck, 5); m.at()
+			var duck := _or(paint, Color("ffd23f")); m.torus(Vector3(0, 0.05, 0), 0.43, 0.13, duck, 16, 7); m.ball(Vector3(0, 0.30, -0.52), Vector3(0.15, 0.16, 0.15), duck, 9, 6); m.box(Vector3(0, 0.27, -0.70), Vector3(0.13, 0.05, 0.12), Color("ff8a3d")); m.at(Vector3(0, 0.17, 0.58), Vector3(0.7, 0, 0)); m.cyl(Vector3.ZERO, 0.09, 0.0, 0.2, duck, 5); m.at()
 			for s in [-1, 1]: m.ball(Vector3(s * 0.085, 0.35, -0.63), Vector3.ONE * 0.032, INK, 6, 4)
 		10:
-			var t := Vector3(0, 0, 0.09); m.at(Vector3(0, 0.32, deep), t); m.box(Vector3.ZERO, Vector3(0.46, 0.36, 0.02), Color.WHITE); m.box(Vector3(0, 0.18, 0.008), Vector3(0.14, 0.07, 0.02), Color("f0dca0")); m.at()
+			var t := Vector3(0, 0, 0.09); m.at(Vector3(0, 0.32, deep), t); m.box(Vector3.ZERO, Vector3(0.46, 0.36, 0.02), _or(paint, Color.WHITE)); m.box(Vector3(0, 0.18, 0.008), Vector3(0.14, 0.07, 0.02), Color("f0dca0")); m.at()
 			_word(m, "KICK", Vector3(0, 0.39, deep + 0.013), 0.026, Color("d8344a"), t); _word(m, "ME", Vector3(0, 0.235, deep + 0.013), 0.026, Color("d8344a"), t)
 		11:
-			var pig := Color("ff9ac0"); var z := deep + 0.19; m.ball(Vector3(0, 0.30, z), Vector3(0.27, 0.22, 0.24), pig, 10, 7); m.at(Vector3(0, 0.29, z + 0.24), Vector3(PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.10, 0.09, 0.08, pig.darkened(0.12), 9); m.at()
+			var pig := _or(paint, Color("ff9ac0")); var z := deep + 0.19; m.ball(Vector3(0, 0.30, z), Vector3(0.27, 0.22, 0.24), pig, 10, 7); m.at(Vector3(0, 0.29, z + 0.24), Vector3(PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.10, 0.09, 0.08, pig.darkened(0.12), 9); m.at()
 			for s in [-1, 1]: m.box(Vector3(s * 0.035, 0.29, z + 0.285), Vector3(0.025, 0.045, 0.01), INK); m.ball(Vector3(s * 0.12, 0.38, z + 0.18), Vector3.ONE * 0.03, INK, 6, 4); m.at(Vector3(s * 0.15, 0.49, z + 0.06), Vector3(0.2, 0, -s * 0.4)); m.cyl(Vector3.ZERO, 0.07, 0.0, 0.14, pig.darkened(0.08), 4); m.at(); for q in [-0.1, 0.1]: m.cyl(Vector3(s * 0.13, 0.08, z + q), 0.045, 0.05, 0.12, pig.darkened(0.12), 6)
 			m.at(Vector3(0, 0.56, z - 0.03), Vector3(PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.09, 0.09, 0.03, GOLD, 12); m.at()
-		0: m.box(Vector3(0, 0.30, 0.27), Vector3(0.42, 0.5, 0.2), INK, 0.9); m.box(Vector3(0, 0.38, 0.38), Vector3(0.24, 0.14, 0.04), g)
+		0: m.box(Vector3(0, 0.30, 0.27), Vector3(0.42, 0.5, 0.2), _or(paint, INK), 0.9); m.box(Vector3(0, 0.38, 0.38), Vector3(0.24, 0.14, 0.04), g)
 		4:
-			var wood := Color("d8792f"); m.at(Vector3(0.02, 0.3, 0.29), Vector3(0, 0, 0.7)); m.cyl(Vector3.ZERO, 0, 0, 0, wood); m.at(Vector3(-0.1, 0.12, 0.29), Vector3(PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.25, 0.25, 0.12, wood, 10); m.at(Vector3(0.06, 0.3, 0.29), Vector3(PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.19, 0.19, 0.12, wood, 10); m.at(Vector3(-0.06, 0.17, 0.35), Vector3(PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.08, 0.08, 0.03, INK, 9)
+			var wood := _or(paint, Color("d8792f")); m.at(Vector3(0.02, 0.3, 0.29), Vector3(0, 0, 0.7)); m.cyl(Vector3.ZERO, 0, 0, 0, wood); m.at(Vector3(-0.1, 0.12, 0.29), Vector3(PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.25, 0.25, 0.12, wood, 10); m.at(Vector3(0.06, 0.3, 0.29), Vector3(PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.19, 0.19, 0.12, wood, 10); m.at(Vector3(-0.06, 0.17, 0.35), Vector3(PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.08, 0.08, 0.03, INK, 9)
 			m.at(Vector3(0.28, 0.58, 0.32), Vector3(0, 0, -0.72)); m.box(Vector3.ZERO, Vector3(0.07, 0.72, 0.06), Color("5a3a2a")); m.box(Vector3(0, 0.42, 0), Vector3(0.14, 0.18, 0.05), INK); m.at()
 		5:
-			for s in [-1, 1]: m.cyl(Vector3(s * 0.14, 0.3, 0.3), 0.12, 0.12, 0.5, STEEL, 9); m.cyl(Vector3(s * 0.14, 0.61, 0.3), 0.12, 0.02, 0.14, top, 9); m.cyl(Vector3(s * 0.14, 0.0, 0.3), 0.12, 0.07, 0.1, INK, 9); m.cyl(Vector3(s * 0.14, -0.09, 0.3), 0.0, 0.08, 0.14, g, 7)
+			for s in [-1, 1]: m.cyl(Vector3(s * 0.14, 0.3, 0.3), 0.12, 0.12, 0.5, _or(paint, STEEL), 9); m.cyl(Vector3(s * 0.14, 0.61, 0.3), 0.12, 0.02, 0.14, top, 9); m.cyl(Vector3(s * 0.14, 0.0, 0.3), 0.12, 0.07, 0.1, INK, 9); m.cyl(Vector3(s * 0.14, -0.09, 0.3), 0.0, 0.08, 0.14, g, 7)
 			m.box(Vector3(0, 0.34, 0.27), Vector3(0.14, 0.12, 0.14), INK)
 		6:
-			m.at(Vector3(0, 0.3, 0.26), Vector3(0, 0, 0.62)); m.box(Vector3(0, -0.24, 0), Vector3(0.2, 1.1, 0.05), STEEL, 1.0); m.box(Vector3(0, -0.24, 0), Vector3(0.05, 1.0, 0.07), STEEL.lightened(0.4)); m.box(Vector3(0, 0.36, 0), Vector3(0.42, 0.08, 0.1), GOLD); m.box(Vector3(0, 0.52, 0), Vector3(0.07, 0.26, 0.07), Color("5a3a2a")); m.ball(Vector3(0, 0.67, 0), Vector3.ONE * 0.06, top, 6, 4); m.at()
+			m.at(Vector3(0, 0.3, 0.26), Vector3(0, 0, 0.62)); m.box(Vector3(0, -0.24, 0), Vector3(0.2, 1.1, 0.05), _or(paint, STEEL), 1.0); m.box(Vector3(0, -0.24, 0), Vector3(0.05, 1.0, 0.07), _or(paint, STEEL).lightened(0.4)); m.box(Vector3(0, 0.36, 0), Vector3(0.42, 0.08, 0.1), GOLD); m.box(Vector3(0, 0.52, 0), Vector3(0.07, 0.26, 0.07), Color("5a3a2a")); m.ball(Vector3(0, 0.67, 0), Vector3.ONE * 0.06, top, 6, 4); m.at()
 		7:
-			m.ball(Vector3(0, 0.28, 0.2), Vector3(0.36, 0.42, 0.24), Color("4f8a3c"), 8, 6); m.torus(Vector3(0, 0.28, 0.0), 0.0, 0.0, W, 3, 3); m.at(Vector3(0, 0.28, 0.2), Vector3(PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.4, 0.38, 0.1, Color("e8d9a0"), 10); m.at()
-			for q in [[0, 0.3], [0.17, 0.42], [-0.17, 0.42], [0.17, 0.16], [-0.17, 0.16], [0, 0.52], [0, 0.07]]: m.ball(Vector3(q[0], q[1], 0.385 - Vector2(q[0], q[1] - 0.28).length() * 0.36), Vector3(0.075, 0.075, 0.05), Color("7ab85a"), 6, 4)
+			m.ball(Vector3(0, 0.28, 0.2), Vector3(0.36, 0.42, 0.24), _or(paint, Color("4f8a3c")), 8, 6); m.torus(Vector3(0, 0.28, 0.0), 0.0, 0.0, W, 3, 3); m.at(Vector3(0, 0.28, 0.2), Vector3(PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.4, 0.38, 0.1, Color("e8d9a0"), 10); m.at()
+			for q in [[0, 0.3], [0.17, 0.42], [-0.17, 0.42], [0.17, 0.16], [-0.17, 0.16], [0, 0.52], [0, 0.07]]: m.ball(Vector3(q[0], q[1], 0.385 - Vector2(q[0], q[1] - 0.28).length() * 0.36), Vector3(0.075, 0.075, 0.05), paint.lightened(0.3) if paint.a > 0.0 else Color("7ab85a"), 6, 4)
 
-static func _back_moving(rig: Rig, body: Node3D, id: int, top: Color, trim: Color) -> void:
+static func _back_moving(rig: Rig, body: Node3D, id: int, top: Color, trim: Color, paint: Color) -> void:
+	var main := _or(paint, top)
 	match id:
 		2:
-			var c := Mk.new(); c.box(Vector3(0, -0.26, 0), Vector3(0.56, 0.52, 0.035), top, 0.86); rig._p("cape", c, Vector3(0, 0.60, 0.22), body)
-			var d := Mk.new(); d.box(Vector3(0, -0.24, 0), Vector3(0.70, 0.48, 0.035), top.darkened(0.08), 0.8); d.box(Vector3(0, -0.46, 0), Vector3(0.71, 0.05, 0.04), trim); rig._p("cape2", d, Vector3(0, -0.5, 0), rig.parts.cape)
+			var c := Mk.new(); c.box(Vector3(0, -0.26, 0), Vector3(0.56, 0.52, 0.035), main, 0.86); rig._p("cape", c, Vector3(0, 0.60, 0.22), body)
+			var d := Mk.new(); d.box(Vector3(0, -0.24, 0), Vector3(0.70, 0.48, 0.035), main.darkened(0.08), 0.8); d.box(Vector3(0, -0.46, 0), Vector3(0.71, 0.05, 0.04), trim); rig._p("cape2", d, Vector3(0, -0.5, 0), rig.parts.cape)
 			var k := Mk.new(); k.box(Vector3.ZERO, Vector3(0.5, 0.08, 0.42), GOLD); rig._p("clasp", k, Vector3(0, 0.60, 0.02), body)
 		3:
 			for s in [-1, 1]:
 				var w := Mk.new()
-				for i in 5: w.at(Vector3(s * (0.10 + i * 0.13), 0.12 - i * 0.055, 0.02 * i), Vector3(0, 0, s * (0.32 + i * 0.17))); w.box(Vector3(0, -0.12, 0), Vector3(0.15, 0.62 - i * 0.075, 0.04), W if i % 2 == 0 else top.lightened(0.55), 0.7)
+				for i in 5: w.at(Vector3(s * (0.10 + i * 0.13), 0.12 - i * 0.055, 0.02 * i), Vector3(0, 0, s * (0.32 + i * 0.17))); w.box(Vector3(0, -0.12, 0), Vector3(0.15, 0.62 - i * 0.075, 0.04), _or(paint, W) if i % 2 == 0 else paint.lightened(0.35) if paint.a > 0.0 else top.lightened(0.55), 0.7)
 				rig._p("feather" + ("l" if s < 0 else "r"), w, Vector3(s * 0.08, 0.42, 0.2), body)
 		8:
-			var b := Mk.new(); b.box(Vector3(0, 0.75, 0), Vector3(0.018, 1.5, 0.018), W); b.ball(Vector3(0, 1.75, 0), Vector3(0.3, 0.36, 0.3), top, 12, 8); b.cyl(Vector3(0, 1.38, 0), 0.06, 0.0, 0.07, top.darkened(0.2), 6); b.ball(Vector3(-0.12, 1.86, -0.17), Vector3(0.07, 0.1, 0.05), Color.WHITE, 6, 4); rig._p("balloon", b, Vector3(0.12, 0.46, 0.2), body)
+			var b := Mk.new(); b.box(Vector3(0, 0.75, 0), Vector3(0.018, 1.5, 0.018), W); b.ball(Vector3(0, 1.75, 0), Vector3(0.3, 0.36, 0.3), main, 12, 8); b.cyl(Vector3(0, 1.38, 0), 0.06, 0.0, 0.07, main.darkened(0.2), 6); b.ball(Vector3(-0.12, 1.86, -0.17), Vector3(0.07, 0.1, 0.05), Color.WHITE, 6, 4); rig._p("balloon", b, Vector3(0.12, 0.46, 0.2), body)
 
 static func _hat_moving(rig: Rig, head: Node3D, id: int) -> void:
 	match id:
