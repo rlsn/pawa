@@ -110,6 +110,7 @@ func host_tick(dt: float) -> void:
 		if bow_t >= BOW: hp = 0.0; Enemies.I.kill(self, top_hand())
 		return
 	if hp <= 0.0: _farewell(); return
+	_clock(dt)
 	if intro > 0.0: return
 	var al := _alive(); crew_t -= dt; if crew_t <= 0.0: crew_t = 1.0; _crew()
 	away = 0.0 if not al.is_empty() else away + dt
@@ -142,7 +143,7 @@ func _glide(dt: float) -> void:
 
 func state() -> Dictionary: var d := super(); d["last"] = last_word; return d
 func take_over() -> void:
-	queue.clear(); bag.clear(); winding = false; act_cd = 1.2; away = 0.0; credit = saved.get("credit", {}).duplicate(); last_word = saved.get("last", false); position.y = _y()
+	queue.clear(); bag.clear(); winding = false; act_cd = 1.2; away = 0.0; credit = saved.get("credit", {}).duplicate(); shares = saved.get("shares", {}).duplicate(true); last_word = saved.get("last", false); position.y = _y()
 	if hpf <= 0.001 and bow_t < 0.0: _farewell()
 
 # ---- spells. Heights: everything flies at the height of whoever it is for, and in storeys, so that jumping is an answer but not the only one

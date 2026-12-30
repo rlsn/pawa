@@ -219,7 +219,7 @@ func kill(e: Enemy, by: int) -> void:
 	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, Combat.I._under(e.position) + Vector3.UP * 0.1 if Geo.where(e.position) == 0 else Combat.I._floor(e.position) if e.flying else e.position + Vector3.UP * 0.1, b[0], 0.75, float(b[1]), b[2]])
 	for id in Net.peers.keys() + [Net.my_id]:
 		var got: Dictionary = rolls.get(id, {})
-		Net.send_to(id, "edie", [e.eid, by, got.get("gold", 0), got.get("items", []), e.center(), Game.loot_id(), ids if e.boss else [], got.get("dry"), got.get("sig")])
+		Net.send_to(id, "edie", [e.eid, by, got.get("gold", 0), got.get("items", []), e.center(), Game.loot_id(), ids if e.boss else [], got.get("dry"), got.get("sig"), e.shares.get(id)])
 	if e.camp >= 0:
 		var c: Dictionary = camps[e.camp]; c.left -= 1; if e.elite >= 0: c.fell += 1
 		if c.left <= 0 and c.live: Net.cast_all("camp", [e.camp, CAMP_REST]); if not Game.practice: _camp_prize(c, ids)
@@ -249,6 +249,7 @@ func _on_die(_from: int, a: Array) -> void:
 	if e.boss:
 		e.credit = {}
 		for i in a[6]: e.credit[i] = true
+		if a.size() > 9 and a[9] is Array: e.my_part = a[9]
 	var worth: int = a[2] * (3 if a[1] == Net.my_id and Game.has("style") and Game.player and Game.player.fx.airborne() else 1)
 	if e.boss and Game.player and e.credit.has(Net.my_id) and Game.player.global_position.distance_to(at) > 90.0:      # you fought and got carried off, or died: your coins follow
 		var to := Game.player.center() + Vector3.UP * 2.0

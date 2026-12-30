@@ -2031,7 +2031,7 @@ func s_roomhost() -> void:
 	u.menu._side("host"); L.room_in.text = "Test room"; L.closed = true; L.pass_in.text = "pw 1"; L.level = 4; await wait(0.4)
 	L._open_room(); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); check("ascension 4", Game.asc == 4 and Net.title == "Test room"); Weather.I.change(0, "clear", 500.0)
-	Game.gold = 250; Game.stats.kills = 12; Game.stats.deaths = 1; Game.stats.dmg = 1234567.0; equip(0, ["home", "x2", "spark_t", "m_fire", "fire", "nail", "dmg", "pulse"]); Game.perks = ["umbrella", "static"]; Game.touch(); Game.bosses_down = {"hoa": true, "hermit": true}; Net.tell(Game.bosses_down.keys())
+	Game.gold = 250; Game.stats.kills = 12; Game.stats.deaths = 1; Game.stats.dmg = 1234567.0; Game.grown.interest = 40; equip(0, ["home", "x2", "spark_t", "m_fire", "fire", "nail", "dmg", "interest", "pulse"]); Game.perks = ["umbrella", "static"]; Game.touch(); Game.bosses_down = {"hoa": true, "hermit": true}; Net.tell(Game.bosses_down.keys())
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 25.0))
 	await wait(2.5); check("the friend's level is the same", Game.peer_score.size() == 1); P.god = false; P.hp = P.max_hp; var hp := P.hp; await wait(4.0); check("a friend's shots do nothing to the host (%.0f HP left)" % P.hp, P.hp >= hp); P.god = true
 	await _until(func(): return Game.puppets.is_empty(), 20.0)
@@ -2042,9 +2042,13 @@ func s_roomjoin() -> void:
 	check("with host, lock, level and bosses", r.host == "Hosty" and r.locked and r.asc == 4 and r.bosses.size() == 2); u.menu.code_in.text = r.code; u.go("join", r.code); check("a code alone is not enough", await _until(func(): return not L.ask.is_empty()) and not Game.playing)
 	L.key_in.text = "wrong"; L._enter(); check("neither is a wrong password", await _until(func(): return u.menu.status == Loc.t("Wrong password"))); await snap(); L.ask = r; L.key_in.text = "pw 1"; L._enter(); check("the right one is", await _until(func(): return Game.playing))
 	P = Game.player; P.god = true; P.bot = {"x": false}; go(3, 334); check("same ascension level", Game.asc == 4); check("name card and build arrive", await _until(func(): return Game.peer_powers.size() == 1 and Game.peer_score.get(Game.puppets.keys()[0], [0])[0] == 12)); await wait(0.8); await snap()
-	var id: int = Game.puppets.keys()[0]; check("their score", Game.peer_score[id] == [12, 1, 250, 1234567.0]); u.open_build(); await wait(0.6); var B := u.build; B.mouse = u.hud.cards[id].get_center(); B._down(B._at(B.mouse)); await wait(0.4); check("a click opens the card", B.friend == id and B.drag.is_empty())
-	for a in B.areas: if a[1] == "friendbox": B.mouse = a[0].position + Vector2(24 + 45 * 2 + 20, 46 + 48 + 20)
-	B.still = 0.0; await wait(0.3); check("modules explain themselves", B.tip.get("id", "") == "spark_t"); await snap(); B.mouse = B.mouse + Vector2(-90, -48); await wait(0.3); check("so do potentials", B.tip.has("pot")); await snap(); B._down([Rect2(), "friend", id]); check("another click closes it", B.friend == 0); u.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var id: int = Game.puppets.keys()[0]; check("their score", Game.peer_score[id] == [12, 1, 250, 1234567.0, 0, 40, 1.0]); u.open_build(); await wait(0.6); var B := u.build; B.mouse = u.hud.cards[id].get_center(); B._down(B._at(B.mouse)); await wait(0.4); check("a click opens the card", B.friend == id and B.drag.is_empty())
+	for a in B.areas: if a[1] == "friendbox": B.mouse = a[0].position + Vector2(24 + 45 * 2 + 20, 46 + 70 + 20)
+	B.still = 0.0; await wait(0.3); check("modules explain themselves", B.tip.get("id", "") == "spark_t"); await snap(); B.mouse = B.mouse + Vector2(-90, -70); await wait(0.3); check("so do potentials", B.tip.has("pot")); await snap(); B._down([Rect2(), "friend", id]); check("another click closes it", B.friend == 0); u.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# they see the number that we see ourselves
+	Game.gold = 730; Game.grown = {"opinion": 9, "interest": 60}; Game.perks = ["crit", "vits"]; equip(0, ["interest", "dmg", "spark_t", "fire", "opinion"]); equip(1, ["gold", "x2", "nail"]); Game._on_build(id, JSON.parse_string(JSON.stringify(Game.my_build()))); Game._on_score(id, Game._my_score()); var own_: Array = Game.powers.map(func(p): return p.sustained().dmg); var theirs: Array = Game.peer_sums(id).map(func(q): return q.dmg)
+	check("a friend's card says what their own page says: %s, %s" % [own_, theirs], own_.size() == 2 and own_.min() > 1.0 and range(2).all(func(i): return absf(own_[i] - theirs[i]) < own_[i] * 0.001)); check("and is only worked out once", is_same(Game.peer_sums(id), Game.peer_sums(id)))
+	Game.gold = 0; Game.grown = {"opinion": 0, "interest": 0}; Game.perks = []
 	var pu: Puppet = Game.puppets[id]; equip(0, ["pulse"]); P.global_position = pu.global_position + Vector3(0, 0, 6); P.yaw = 0.0; P.pitch = -0.05; await wait(0.6); var h: float = pu.hp
 	for i in 12: P.send([0, [{}, [[Mods.get_mod("pulse").i, 0, 0.0, null]], []], P.center(), (pu.center() - P.center()).normalized(), i, 1.0, 1.0, 1.0, 0.0, 0.0], {}); await wait(0.25)
 	await wait(1.0); m.to_title(); await wait(0.5)
@@ -2708,7 +2712,11 @@ func s_counts() -> void:
 	Game.count_play(); check("a game started, and nothing was saved before it", take.call() == [{"m": "solo", "old": false, "a": 0, "e": "play"}]); Game.stats.time = 754.0; var n := Game.modules_owned()
 	for k in 2:
 		Enemies.I.spawn("boss:hermit", P.global_position + Vector3(0, 0, -20), 0.0); await wait(0.4); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.4)
-		var bs: Array = take.call(); check("a boss is counted once" if k else "a boss with time and modules: %s" % str(bs), bs.is_empty() if k else bs == [{"b": "hermit", "l": 1, "t": 12, "mods": n, "a": 0, "e": "boss"}])
+		var bs: Array = take.call(); check("a boss is counted once" if k else "a boss with time and modules: %s" % str(bs), bs.is_empty() if k else bs.size() == 1 and bs[0].get("dps", 0) > 0 and bs[0] == {"b": "hermit", "l": 1, "t": 12, "mods": n, "dps": bs[0].dps, "s": bs[0].s, "p": 1, "a": 0, "e": "boss"})
+	# two seconds of a fight, two of us: each hears their own part, and the time before the first hit is nobody's
+	Enemies.I.spawn("boss:oldgrowth", P.global_position + Vector3(0, 0, -20), 0.0); await wait(1.0); var fb: Boss = Game.boss; var whole := fb.hp; fb.take(whole * 0.1, 0, Vector3.ZERO, P.pid); await wait(2.0); fb.take(whole * 0.1, 0, Vector3.ZERO, 77); var kept: Dictionary = fb.state().shares.duplicate(true); fb.take(whole * 0.1, 0, Vector3.ZERO, P.pid); var part: Array = fb.shares[P.pid].duplicate()
+	check("what each of us did to it, since their own first hit: %s" % str(fb.shares), absf(part[0] - whole * 0.2) < whole * 0.001 and absf(part[1] - 2.0) < 0.4 and absf(kept[77][0] - whole * 0.1) < whole * 0.001 and kept[77][1] == 0.0)
+	fb.take(1e30, 0, Vector3.ZERO, 77); await wait(0.4); var fs: Array = take.call(); check("only our part is counted: %s" % str(fs), fs.size() == 1 and absf(fs[0].get("dps", 0) - part[0] / part[1]) < part[0] * 0.03 and fs[0].s in [2, 3])
 	go(0, 330); P.god = false; P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.2); check("going down, with the region's level", P.down and take.call() == [{"l": Pois.lvl(P.global_position), "a": 0, "e": "down"}])
 	# the last boss: the lake itself has no level
 	var again := func(): P.down = false; P.hp = P.max_hp; P.god = false; P.iframe = 0.0

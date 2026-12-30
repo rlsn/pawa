@@ -134,7 +134,7 @@ var buff := {"brew": 0.0, "rage": 0.0, "soup": 0.0, "five": 0.0}
 var peer_builds := {}
 var peer_perks := {}
 var peer_powers := {}          # peer id -> [{pot, slots}, {pot, slots}], for looking at
-var peer_score := {}           # peer id -> [kills, deaths, coins, damage]
+var peer_score := {}           # peer id -> [kills, deaths, coins, damage, what two modules have learned (see grown), and the late cap]
 var _score := []; var _score_t := 0.0
 var boss: Boss
 var finds := {}                # modules picked up this run
@@ -553,14 +553,16 @@ func _late_cap() -> float:
 	return 1.0 if a <= LATE_CAP * _host_dps else clampf(LATE_CAP * _host_dps / a, 0.0, 1.0)
 static func strength(l: Array, ks: Array, gold: int) -> float:
 	## Damage per second of a build, both powers held: {pot, slots, grow} for each, with the perks. Drinks and moments of luck left out.
+	return _crew(l, ks, {"gold": gold}).reduce(func(n, p): return n + p.sustained().dmg, 0.0)
+static func _crew(l: Array, ks: Array, more: Dictionary) -> Array:
+	## The powers of a build, ready for a forecast. more: gold, opinion, interest as in recompute(), and late, the cap of whoever came late.
 	var ps := []; var s := {}
 	for q in l.slice(0, 2): var p := Power.new(q.pot, q.slots); p.grow = q.get("grow", {}); ps.append(p)
 	for p in ps: var d: Dictionary = p.passives(); for k in d: s[k] = s.get(k, 0.0) + d[k]
 	for k in ks: if PERKS.has(k): for t in PERKS[k][2]: s[t] = s.get(t, 0.0) + PERKS[k][2][t]
 	if ps.size() == 2: ps[0].other = ps[1].slots; ps[1].other = ps[0].slots; ps[0].other_pot = ps[1].pot; ps[1].other_pot = ps[0].pot
-	var n := 0.0
-	for p in ps: p.tidy = "filing" in ks; p.regen_mult = 1.0 + s.get("regen", 0.0); p.boost = {"dm": (1.0 + s.get("dmg", 0.0)) * (2.0 if "allin" in ks else 1.0), "crit": s.get("crit", 0.0), "melee": s.get("melee", 0.0), "gold": gold}; p.reset(); n += p.sustained().dmg
-	return n
+	for p in ps: p.tidy = "filing" in ks; p.regen_mult = (1.0 + s.get("regen", 0.0)) * (0.5 if Floors.on("dry") else 1.0); p.boost = {"dm": (1.0 + s.get("dmg", 0.0)) * (2.0 if "allin" in ks else 1.0) * more.get("late", 1.0), "crit": s.get("crit", 0.0), "melee": s.get("melee", 0.0), "gold": more.get("gold", 0), "opinion": more.get("opinion", 0), "interest": more.get("interest", 0)}; p.reset()
+	return ps
 func dmg_mult() -> float: return (1.0 + stat("dmg")) * (1.6 if buff.rage > 0.0 else 1.0) * (1.5 if buff.five > 0.0 else 1.0) * (2.0 if has("allin") else 1.0) * (1.25 if chasing() else 1.0) * (Gags.DESK_K if Gags.I and Gags.I.desk > Fx.I.now else 1.0) * (1.0 + (stat("theme") if is_instance_valid(boss) and player and boss.position.distance_to(player.position) < 140.0 else 0.0))
 func learn(k: String, n: int) -> void:
 	## A module gets better for the rest of the run.
@@ -668,7 +670,14 @@ static func _safe(p: Dictionary) -> Dictionary:
 	if not fx.is_empty() and p.affix.has("more"): own_fx["more"] = few.call(p.affix.more).filter(func(q): return q is String and Mods.can_learn("affix:" + q))
 	return {"name": p.name, "rar": clampi(int(p.rar), 0, 5), "shuffle": p.shuffle is bool and p.shuffle, "casts": clampi(int(p.casts), 1, 1000), "delay": clampf(p.delay, 0.0, 10.0), "rech": clampf(p.rech, 0.0, 10.0), "mana": clampi(int(p.mana), 1, 1 << 50), "regen": clampi(int(p.regen), 0, 1 << 50), "cap": clampi(int(p.cap), 1, 400), "spread": clampf(p.spread, -90.0, 90.0), "speed": clampf(p.speed, 0.1, 10.0) if p.get("speed") is float and is_finite(p.speed) else 1.0, "always": al, "affix": own_fx, "also": few.call(p.get("also")).filter(func(q): return q is String and Mods.can_learn("always:" + q)), "knows": int(p.knows) if p.get("knows") is int or p.get("knows") is float else 0, "up": clampi(int(p.up), 0, 1000000000) if p.get("up") is int or p.get("up") is float else 0}
 static func _plain(p: Dictionary) -> bool: return ["rar", "cap", "delay", "rech", "mana", "regen", "casts", "spread"].all(func(k): return (p[k] is int or p[k] is float) and is_finite(p[k])) and p.name is String and p.name.length() < 60
-func _on_score(f: int, a: Array) -> void: if a.size() == 4 and a.slice(0, 3).all(func(n): return n is int) and a[3] is float and is_finite(a[3]): peer_score[f] = a
+func _on_score(f: int, a: Array) -> void: if a.size() == 7 and a.slice(0, 3).all(func(n): return n is int) and a[4] is int and a[5] is int and a[3] is float and is_finite(a[3]) and a[6] is float and is_finite(a[6]): peer_score[f] = a
+func peer_sums(id: int) -> Array:
+	## What each power of somebody else does when held, see Power.sustained(). Worked out here, when we look, from what they told us, without
+	## their drinks and moments of luck. Their coins count as well, so it is only made again when a hundred more or a kill changes something.
+	var ps: Array = peer_powers.get(id, []); var ks: Array = peer_perks.get(id, []); var s: Array = peer_score.get(id, [0, 0, 0, 0.0, 0, 0, 1.0]); var more := {"gold": maxi(s[2], 0) / Mods.PAY_PER * Mods.PAY_PER, "opinion": maxi(s[4], 0), "interest": maxi(s[5], 0), "late": clampf(s[6], 0.0, 1.0)}
+	var k := hash([ps.map(func(p): return [p.pot, p.slots, p.get("grow", {})]), ks, more, Floors.on("dry")]); if _sums.get(id, [0])[0] != k: _sums[id] = [k, _crew(ps, ks, more).map(func(p): return p.sustained())]
+	return _sums[id][1]
+var _sums := {}                # peer id -> [what it was made of, the forecasts]
 
 func event(t: String, c: Color) -> void:
 	## News about the room and the people in it. It goes in the chat feed, where you can scroll back to it by opening the chat.
@@ -1033,12 +1042,17 @@ func modules_owned() -> int:
 	for p in powers: n += p.slots.filter(func(s): return s != "").size()
 	return n
 
+static func _fight(b: Boss) -> Dictionary:
+	## Our own part in it, for tuning bosses: damage per second and seconds, both from our first hit on, and for how many its health was.
+	if b.my_part.is_empty() or b.my_part[0] < 1.0: return {}
+	return {"dps": int(clampf(b.my_part[0] / maxf(b.my_part[1], 1.0), 1.0, 1e15)), "s": ceili(b.my_part[1]), "p": b.party}
+
 func _boss_dead(b: Boss) -> void:
 	Photo.I.due(b)
 	if practice: banner.emit(Loc.f("{0} defeated", [b.title()]), "", Color("ffd23f")); boss = null; boss_changed.emit(); return
 	var mine: bool = not my_bosses.has(b.type) and not made_up.has(b.type) and b.credit.has(Net.my_id)
 	if mine: my_bosses[b.type] = true; jot("boss", [b.type, int(b.bt), int(stats.deaths)])
-	if mine and not Floors.endless(): count("boss", {"b": b.type, "l": Geo.boss_level(b.type), "t": int(stats.time / 60.0), "mods": modules_owned()})      # how long it took and what they had by then
+	if mine and not Floors.endless(): count("boss", {"b": b.type, "l": Geo.boss_level(b.type), "t": int(stats.time / 60.0), "mods": modules_owned()}.merged(_fight(b)))      # how long it took and what they had by then
 	if mine or b.credit.has(Net.my_id): Feats.beat_boss(player)
 	bosses_down[b.type] = true; stats.bosses += 1; Net.tell(bosses_down.keys())
 	if refill(): touch(); later(1.5, func(): toast(Loc.t("Your modules have all their charges again"), Color("8dffb0"), "refresh"))
@@ -1148,7 +1162,7 @@ func _renumber() -> void:
 	if player == null or player.pid == Net.my_id: return
 	for e in Enemies.I.units:
 		var records := [e.credit, e.last_hit]
-		if e.boss: records.append(e.saved.get("credit", {}))
+		if e.boss: records.append_array([e.shares, e.saved.get("credit", {}), e.saved.get("shares", {})])
 		for c in records:
 			var mine = c.get(player.pid)
 			c.clear()
@@ -1164,7 +1178,7 @@ func _peer_out(id: int) -> void:
 	Enemies.I.books.erase(id)
 	for e in Enemies.I.units:
 		e.last_hit.erase(id); e.credit.erase(id)
-		if e.boss: e.saved.get("credit", {}).erase(id)
+		if e.boss: for c in [e.shares, e.saved.get("credit", {}), e.saved.get("shares", {})]: c.erase(id)
 	if id == _host: _host = -1      # the next one with this number is somebody else
 	if puppets.has(id):
 		if Net.online: event(Loc.f("{0} left", [puppets[id].pname]), Color("c9d1e0"))
@@ -1199,7 +1213,7 @@ func enter_room() -> void:
 	if not Net.is_host: _old_world()
 	Net.send_all("build", my_build()); Net.send_all("score", _my_score()); send_look(0); Net.tell(bosses_down.keys())
 
-func _my_score() -> Array: return [int(stats.kills), int(stats.deaths), gold, float(stats.dmg)]
+func _my_score() -> Array: return [int(stats.kills), int(stats.deaths), gold, float(stats.dmg), int(grown.opinion), int(grown.interest), late]
 
 func send_look(id: int) -> void:      # 0: everyone
 	if id == 0: Net.send_all("look", [color, look])

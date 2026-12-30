@@ -51,6 +51,7 @@ var bump_cd := 0.0
 var brushed := {}              # TERMS: player id -> when its body last hit them
 var cross := 0.0               # gridlock: seconds until the announced breach is over
 var wave := 0; var wave_t := 99.0      # helpers called so far, and how long ago the last of them were, by the host's own reports
+var my_part: Array = []         # of what it lost, once it is down: [damage, seconds], see Enemy.shares
 var saved := {}                # what the old host knew about this fight
 var crew_t := 0.0; var fewer := 0
 var mate := ""                 # the boss it brought along, see BossDB.bring
@@ -661,6 +662,7 @@ func host_tick(dt: float) -> void:
 	st = (1 if burn > 0 else 0) | (2 if chill > 0.05 else 0) | (8 if tox > 0 else 0) | (16 if wet > 0 else 0) | (32 if oil > 0 else 0)
 	frozen = frz > 0.0; hpf = clampf(hp / maxhp, 0, 1)
 	if hp <= 0.0: Enemies.I.kill(self, top_hand()); return
+	_clock(dt)
 	if intro > 0.0: return
 	var al := _alive()
 	crew_t -= dt
@@ -708,12 +710,12 @@ func _crew() -> void:
 	n = maxi(n, 1); fewer = fewer + 1 if n < party else 0
 	if n > party or fewer >= 5: fewer = 0; Net.cast_all("escale", [eid, n])
 
-func state() -> Dictionary: return {"phase": phase, "wave": wave, "arena": arena, "sig": since_sig, "shell": shell_t, "credit": credit, "seal": seal_state()}
+func state() -> Dictionary: return {"phase": phase, "wave": wave, "arena": arena, "sig": since_sig, "shell": shell_t, "credit": credit, "shares": shares, "seal": seal_state()}
 
 func take_over() -> void:
 	## The old host left mid-fight: start the next attack from a clean slate instead of a stuck one.
 	queue.clear(); winding = false; hop = 0.0; goal = Vector3.ZERO; cross = 0.0; act_cd = 2.0; away = 0.0; home = arena
-	since_sig = saved.get("sig", 0); credit = saved.get("credit", {}).duplicate()
+	since_sig = saved.get("sig", 0); credit = saved.get("credit", {}).duplicate(); shares = saved.get("shares", {}).duplicate(true)
 	if type != "gridlock": position = Vector3(position.x, World.I.height(position.x, position.z, position.y), position.z)
 	_act("mode", [""])
 	if seal == "staff" and ties.size() < int(seal_goal): _hold_on(int(seal_goal) - ties.size())

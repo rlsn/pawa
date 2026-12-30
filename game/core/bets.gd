@@ -2,6 +2,7 @@ class_name Bets
 ## What a forecast makes of the big batch of modules: no scene, no players, only numbers. What they really do is in Gags.
 
 const BACK_K := 1.6            # HR-Approved Hammer on its way home
+const INTEREST := 0.05         # Compound Interest: damage for every monster it has finished off
 
 ## The ten spells of a Three-Course Spell, by how many of fire, ice and shock are in the mix: [name, modules, damage on top].
 const SPELLS := {"300": ["Roast Dinner", ["meteor"], 1.35], "030": ["Frozen Dessert", ["snowcloud", "cryo"], 1.4], "003": ["Power Lunch", ["orbital"], 1.1],
@@ -11,7 +12,7 @@ const SPELLS := {"300": ["Roast Dinner", ["meteor"], 1.35], "030": ["Frozen Dess
 static func brains(m: Dictionary, mana: float) -> float: return m.brain * minf(floorf(mana / 12.0), 40.0)
 static func guess(m: Dictionary, b: Dictionary) -> float:
 	## Added damage.
-	return m.get("fed", 0.0) + (brains(m, b.get("pool", 100.0)) if m.has("brain") else 0.0) + m.get("interest", 0.0) * 0.5 * b.get("interest", 0) + minf(m.get("miles", 0.0) * Power.RANGE, 40.0 * m.get("miles", 0.0))
+	return m.get("fed", 0.0) + (brains(m, b.get("pool", 100.0)) if m.has("brain") else 0.0) + m.get("interest", 0.0) * INTEREST * b.get("interest", 0) + minf(m.get("miles", 0.0) * Power.RANGE, 40.0 * m.get("miles", 0.0))
 static func bet(m: Dictionary, d: Dictionary, b: Dictionary) -> float:
 	## And how much harder it hits on average.
 	var k := 1.0; var no: Array = Mods.deaf(d)[0]

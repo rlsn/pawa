@@ -69,7 +69,7 @@ static func plus(c: Dictionary, m: Dictionary) -> float:
 	var v := 0.0; var pl := Game.player
 	if m.has("fed") and pl.hp >= pl.max_hp * FULL: v += m.fed
 	if m.has("brain"): v += Bets.brains(m, Game.powers[clampi(c.get("i", 0), 0, 1)].pot.mana)
-	if m.has("interest"): v += m.interest * 0.5 * Game.grown.get("interest", 0)
+	if m.has("interest"): v += m.interest * Bets.INTEREST * Game.grown.get("interest", 0)
 	return v
 
 func dress(p: Combat.Proj, n: int) -> void:

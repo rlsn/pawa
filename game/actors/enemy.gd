@@ -56,6 +56,7 @@ var aim_dir := Vector3.FORWARD
 var idle_t := 0.0
 var camp := -1
 var credit := {}               # peer id -> damage, for kill credit
+var shares := {}               # of a boss: peer id -> [what it really lost to them, seconds since their first hit]
 var last_hit := {}             # peer id -> game time of the last hit that cost health
 var home := Vector3.ZERO
 var sep := Vector3.ZERO
@@ -401,6 +402,8 @@ func _count(was: float, by: int) -> void:
 	## What it really lost, for the numbers of whoever did it: not what a blow had left over, nor what a seal kept out.
 	if by > 0 and hp < was: last_hit[by] = World.I.gt
 	if by > 0 and not is_dummy() and not Game.practice: Enemies.I.dealt[by] = Enemies.I.dealt.get(by, 0.0) + maxf(was - maxf(hp, 0.0), 0.0)
+	if boss and by > 0 and hp < was: shares.get_or_add(by, [0.0, 0.0])[0] += was - maxf(hp, 0.0)
+func _clock(dt: float) -> void: for by in shares: shares[by][1] += dt
 
 func top_hand() -> int: return credit.keys().reduce(func(a, b): return a if credit[a] >= credit[b] else b) if not credit.is_empty() else 0
 

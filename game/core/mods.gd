@@ -578,7 +578,7 @@ static func _build() -> void:
 	_add("overpaid", "Overtime Pay", M, 2, 12, "+4% damage for every second a fight goes on, up to +120%. Five quiet seconds end it.", {"m": {"otp": 0.04, "n_on": 1}})
 	_add("encore", "Encore", M, 2, 20, "A kill plays the whole cast again, from where the monster fell, at the next one. Copies do not ask for another.", {"m": {"encore": 1, "dmg": 6.0, "n_on": 1}})
 	_add("super", "This Isn't My Final Form", M, 3, 22, "+10% damage with every cast of it, up to +150%, until something hits you. You will notice when it is ready.", {"m": {"super": 0.1, "n_on": 1}})
-	_add("interest", "Compound Interest", M, 3, 16, "+6 damage, and half a point more for every monster it finishes off, for the whole run.", {"m": {"dmg": 6.0, "interest": 1, "n_on": 1}})
+	_add("interest", "Compound Interest", M, 3, 16, "+6 damage, and 0.05 more for every monster it finishes off, for the whole run.", {"m": {"dmg": 6.0, "interest": 1, "n_on": 1}})
 	_add("plot", "Plot Armour", M, 3, 24, "+110% damage. No armour, shell or cover makes it any smaller.", {"m": {"dmul": 2.1, "plot": 1, "n_on": 1}, "uses": 25})
 	_add("finale", "Season Finale", M, 4, 60, "Ten times the damage. Then a very long break.", {"m": {"dmul": 10.0}, "uses": 4, "rt": 3.5})
 
