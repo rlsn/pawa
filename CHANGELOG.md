@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.18.2
+## 0.18.3
 
 **Much shorter waits in Firefox**
 - On a first visit the title is there in less than half the time, and so is a game on the classic map. Two in five of the shaders that were prepared were never used for anything, so they are left out now. A random map still has to be made first, so there you save about a quarter at best. Other browsers start a game on the classic map sooner as well.
