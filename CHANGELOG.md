@@ -12,6 +12,13 @@
 - Names, room codes and the chat still need a keyboard.
 - With the arrow keys, too, you now get to every switch in the settings.
 
+**Powers**
+- Compound Interest now gains 0.05 damage for every monster it finishes off, no longer half a point. What it has learned in a run that is still going is worth less from now on, too.
+- A friend's powers show what they do per second, like your own: click their name card while your powers are open.
+
+**What is counted**
+- When you beat a boss for the first time in a run, the anonymous play counts now include how much damage per second you did to it, for how long, and how many of you there were. It helps to make bosses neither too hard nor too easy. As before, a run in which somebody used a cheat is not counted, and "Play counts" in the settings turns all of it off.
+
 **Tidier screens**
 - The keys for moving, jumping and dashing are shown at the bottom in the middle when you start, no longer above your powers.
 - The loading screen in the browser no longer explains what the game is.

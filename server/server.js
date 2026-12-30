@@ -57,7 +57,12 @@ function count(m) {
     case 'boss': {      // by name, by level (on a random map a boss has another one) and by ascension
       if (!boss(m.b) || !room(d.boss, m.b)) return false; const all = sub('boss'), into = [Object.hasOwn(all, m.b) ? all[m.b] : all[m.b] = {}]; if (m.l !== undefined) into.push(sub('rank')[m.l] ||= {});
       for (const b of into) { add(b, 'n'); add(b, 'min', num(m.t, 6000)); add(b, 'mods', num(m.mods, 2000)); }
-      if (m.a !== undefined) add(rung().boss ||= {}, m.b); break;
+      if (m.a !== undefined) add(rung().boss ||= {}, m.b);
+      if (m.dps > 0 && Number.isFinite(m.dps) && m.l !== undefined && m.a !== undefined) {      // what this player did to it per second, apart for every level and ascension, because its health differs. In steps of a quarter doubling, so that a few wild builds cannot bend the middle
+        const all = sub('fight'), of = Object.hasOwn(all, m.b) ? all[m.b] : all[m.b] = {}, f = of[`${m.l}.${m.a}`] ||= {};
+        add(f, 'n'); add(f, 's', num(m.s, 6000)); add(f, 'p', num(m.p, 6)); add(f.dps ||= {}, Math.min(Math.max(Math.round(4 * Math.log2(m.dps)), 0), 200));
+      }
+      break;
     }
     default: return false;
   }

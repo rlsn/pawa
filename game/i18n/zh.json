@@ -2744,7 +2744,7 @@
 "This Isn't My Final Form": "这不是我的最终形态",
 "+10% damage with every cast of it, up to +150%, until something hits you. You will notice when it is ready.": "每次施放伤害 +10%，最多 +150%，直到你被打中。练成的时候你会知道的。",
 "Compound Interest": "复利",
-"+6 damage, and half a point more for every monster it finishes off, for the whole run.": "伤害 +6，它每解决一只怪物再 +0.5，整局有效。",
+"+6 damage, and 0.05 more for every monster it finishes off, for the whole run.": "伤害 +6，它每解决一只怪物再 +0.05，整局有效。",
 "Plot Armour": "主角光环",
 "+110% damage. No armour, shell or cover makes it any smaller.": "伤害 +110%。护甲、外壳和掩护都无法削弱它。",
 "Season Finale": "季终大结局",

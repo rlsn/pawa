@@ -170,7 +170,7 @@ func _friends(dock: float) -> void:
 		Kit.tri(self, Vector2(q.end.x - 14, q.end.y - 16), 6.0, PI if friend == id else 0.0, Color(1, 1, 1, 0.5 + 0.5 * h))
 	if friend == 0: return
 	var c: Rect2 = cards[friend]; var col: Color = Game.HERO_COLORS[Game.puppets[friend].color % Game.HERO_COLORS.size()]; var x := c.end.x + 10.0; var w := clampf(dock - x - 14.0, 300.0, 430.0); var per := maxi(int((w - 34.0) / 45.0), 5); var ps: Array = Game.peer_powers.get(friend, []); var pk: Array = Game.peer_perks.get(friend, []).filter(func(k): return Game.PERKS.has(k))
-	var h := 48.0; for p in ps: h += 62.0 + ceili(maxi(p.slots.size() + gift_tiles(p.pot).size(), 1) / float(per)) * 45.0
+	var h := 48.0; for p in ps: h += 84.0 + ceili(maxi(p.slots.size() + gift_tiles(p.pot).size(), 1) / float(per)) * 45.0
 	if not pk.is_empty(): h += 34.0 + ceili(pk.size() / float(per + 1)) * 40.0
 	var r := Rect2(x, clampf(c.position.y, 10.0, maxf(size.y - h - 10.0, 10.0)), w, h); Kit.plate(self, r, col, Color(Kit.PANEL, 0.95), 12); areas.append([r, "friendbox", 0]); Kit.text(self, r.position + Vector2(24, 32), Loc.f("{0}'s powers", [Game.name_of(friend)]), 20, Color.WHITE, "head", 0, w - 40); var y := r.position.y + 46.0
 	for i in ps.size():
@@ -180,6 +180,7 @@ func _friends(dock: float) -> void:
 		var pot: Dictionary = ps[i].pot; var rc: Color = Mods.RARITY_COLOR[clampi(int(pot.rar), 0, 5)]; var q := Rect2(r.position.x + 24, y, 40, 40); areas.append([q, "look", 0]); var on := _hot(q) and drag.is_empty(); Kit.box(self, q, Color("241a52"), Kit.q(rc.lerp(Color.WHITE, 0.7 if on else 0.0)), 2, 10); draw_texture_rect(Icons.tex(Icons.pot(pot)), q.grow(-5), false); if on: tip = {"pot": pot, "by": r}
 		Kit.key(self, q.position + Vector2(-9, 4), "LMB" if i == 0 else "RMB"); Kit.text(self, Vector2(q.end.x + 12, y + 18), Loc.pot(str(pot.name)), 17, rc.lightened(0.15), "head", 0, w - 100); if pot.get("shuffle", false): Kit.mixed(self, Vector2(q.end.x - 2, q.position.y + 2), 8.0)
 		Kit.stats(self, Vector2(q.end.x + 12, y + 36), attrs(pot, ps[i].rech), w - 92, 13); y += 48
+		var n: Array = _in_short(Game.peer_sums(friend)[i]); var nw: float = Kit.text(self, Vector2(r.position.x + 24, y + 13), n[0], 20, n[2], "num"); Kit.text(self, Vector2(r.position.x + 32 + nw, y + 12), n[1], 13, Kit.DIM, "bold", 0, w - 56 - nw); y += 22
 		var sl: Array = ps[i].slots; var gf := gift_tiles(pot); var f := gf.size(); var cell := func(k: int) -> Rect2: return Rect2(r.position.x + 24 + (k % per) * 45.0, y + int(k / float(per)) * 45.0, 40, 40)
 		for k in f: var t: Rect2 = cell.call(k); areas.append([t, "look", 0]); var o := _hot(t) and drag.is_empty(); Kit.gift(self, t, gf[k], 1.0 if o else 0.0); if o: tip = {"id": gf[k][0], "by": r, "word": ps[i].get("grow", {}).get(Mods.base(gf[k][0]), gf[k][0]), "gift": true} if gf[k][0] != "" else {"gifts": gf[k][2], "by": r}
 		for k in sl.size(): var t: Rect2 = cell.call(k + f); if sl[k] != "": areas.append([t, "look", 0])
@@ -190,11 +191,19 @@ func _friends(dock: float) -> void:
 	Kit.text(self, Vector2(r.position.x + 24, y + 14), Loc.t("Perks"), 15, Kit.SUN, "head"); y += 24
 	for k in pk.size(): var t := Rect2(r.position.x + 24 + (k % (per + 1)) * 40.0, y + int(k / float(per + 1)) * 40.0, 34, 34); areas.append([t, "look", 0]); var o := _hot(t) and drag.is_empty(); Kit.box(self, t, Color("241a52"), Color(OverUi.tint(pk[k]), 1.0 if o else 0.6), 2, 9); draw_texture_rect(Icons.tex(OverUi.icon(pk[k])), t.grow(-6), false); if o: tip = {"perk": pk[k], "by": r}
 
+static func _cents(v: float) -> String: return str(snappedf(v, 0.01)) if v < 100.0 else Kit.num(v)      # small steps have to show
+
 func _tip_at(w: float, h: float, dock: float) -> Vector2:
 	## Beside the dock, never over what is being edited; or beside a friend's card.
 	var S := size; if tip.has("by"): return Vector2(minf(tip.by.end.x + 10.0, S.x - w - 10.0), clampf(mouse.y - 40.0, 10, maxf(S.y - h - 10, 10)))
 	var x := dock - w - 14.0 - why_w(); if x < 10.0: x = minf(10.0, dock - w - 14.0) if why_w() > 0.0 else dock - w - 14.0      # nor over the explanation, as far as there is room
 	return Vector2(x, clampf(mouse.y - 40.0, 10, S.y - h - 10))
+
+static func _in_short(ss: Dictionary) -> Array:
+	## What a power does, in one number: [the number, what it says, its colour].
+	if ss.dmg < 0.5 and ss.heal > 0.05: return [Kit.num(roundf(ss.heal)) if ss.heal >= 10.0 else "%.1f" % ss.heal, Loc.t("Healing per second"), Kit.MINT]
+	if ss.dmg < 0.5 and not ss.tags.is_empty(): return ["-", Loc.t(Why.TAGS[ss.tags.keys()[0]]), Kit.SUN]      # it does something, only not damage
+	return [Kit.num(roundf(ss.dmg)), Loc.t("Damage per second"), Kit.SUN]
 
 func _panel(i: int, r: Rect2, seat: int) -> void:
 	var pw: Power = Game.powers[i]; var pot: Dictionary = pw.pot; var rc: Color = Mods.RARITY_COLOR[pot.rar]; var lc: Color = Kit.HOT if seat == 0 else Kit.ICE; var inside := _hot(r); var tall := r.size.y > 165.0
@@ -633,7 +642,7 @@ static func mod_rows(id: String, one := "", endless := false) -> Array:
 	if m.has("m") and m.m.has("rec"): ls.append(["Recoil", Loc.f("{0} m/s", ["%+d" % m.m.rec])])
 	if m.type == Mods.T.MOD and m.m.get("dmg", 0.0) != 0.0: ls.append(["Damage", ("+" if m.m.dmg > 0.0 else "") + Kit.num(m.m.dmg), signf(m.m.dmg)])
 	if m.type == Mods.T.MOD and m.m.has("pay"): var up := Mods.pays(m.m, Game.purse()); ls.append(["Damage", "+" + Kit.num(up), signf(up)])
-	if Game.grown.get(Mods.base(id), 0) > 0: ls.append(["So far", Loc.f("{0} damage", ["+" + Kit.num(Game.grown[Mods.base(id)] * (0.5 if Mods.base(id) == "interest" else 1.0))]), 1.0])
+	if Game.grown.get(Mods.base(id), 0) > 0: ls.append(["So far", Loc.f("{0} damage", ["+" + (_cents(Game.grown.interest * Bets.INTEREST) if Mods.base(id) == "interest" else Kit.num(Game.grown[Mods.base(id)]))]), 1.0])
 	if m.type == Mods.T.MOD and m.m.has("smul"): ls.append(["Speed", "× %s" % str(snappedf(m.m.smul, 0.01))])
 	if m.type == Mods.T.MOD and m.m.has("crit"): ls.append(["Crit chance", "+%d%%" % roundi(m.m.crit * 100)])
 	if Mods.is_shot(m):

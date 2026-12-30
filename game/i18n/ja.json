@@ -2744,7 +2744,7 @@
 "This Isn't My Final Form": "これは最終形態ではない",
 "+10% damage with every cast of it, up to +150%, until something hits you. You will notice when it is ready.": "発動するたびにダメージ+10%、最大+150%。攻撃を受けるまで続く。完成すれば見てわかる。",
 "Compound Interest": "複利",
-"+6 damage, and half a point more for every monster it finishes off, for the whole run.": "ダメージ+6。とどめを刺すたびに、この冒険の間ずっと0.5ずつ増える。",
+"+6 damage, and 0.05 more for every monster it finishes off, for the whole run.": "ダメージ+6。とどめを刺すたびに、この冒険の間ずっと0.05ずつ増える。",
 "Plot Armour": "主人公補正",
 "+110% damage. No armour, shell or cover makes it any smaller.": "ダメージ+110%。装甲も殻も援護も、これを弱められない。",
 "Season Finale": "シーズン最終回",
