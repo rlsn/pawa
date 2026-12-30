@@ -114,7 +114,7 @@ else if (touch) {      // nothing is downloaded until they say so
 // them. tools/shaders.js writes the list down after every export. Anything that is not on it, or did not work, the engine compiles itself.
 // Firefox compiles one after another, but in another process: the page can go on as long as nobody asks how it went and nothing is drawn. So there
 // everything is handed over early, a fence behind each program says when it is done, and the loading screen waits for the rest. At the title it does
-// one at a time, and only while nobody touches anything: each holds up the picture a little. In a game it never begins one.
+// one at a time, and only while nobody touches anything: each holds up the picture a little. What a game needs first comes first, then the rest. In a game it never begins one.
 // Only what the title needs is asked for at once, because the engine has to wait for all of it. What a game needs follows a few at a time
 // while the title is there. Both go by the graphics setting, which the game tells us as soon as it knows.
 let quality = 2; try { quality = +(localStorage.getItem('pawa_quality') ?? 2); } catch {}
@@ -149,17 +149,17 @@ async function warm() {
   };
   let on = false, game = false;
   const pump = () => {
-    if (over && !game) { game = true; side ? want(3) : wantFirst(); }
+    if (over && !game) { game = true; if (!side) wantFirst(); want(3); }
     if (over || !side) for (const [k, [o, f]] of busy) if (done(o, f)) { busy.delete(k); soon.delete(k); if (f) { g.deleteSync(f); untold.push(o); } }
-    if (!side) { const most = !over ? DEEP : first ? 16 : performance.now() - touched > 1500 ? 1 : 0; while (todo.size && busy.size < most && (!over || urgent())) next(); if (over && !busy.size) for (const o of untold.splice(0)) gl.getProgramParameter(o, g.LINK_STATUS); g.flush(); }      // the first question about each takes a while, so ask before the game does
+    if (!side) { const most = !over ? DEEP : first ? 16 : performance.now() - touched > 1500 ? 1 : 0; while (todo.size && busy.size < most && (!first || urgent())) next(); if (over && !busy.size) for (const o of untold.splice(0)) gl.getProgramParameter(o, g.LINK_STATUS); g.flush(); }      // the first question about each takes a while, so ask before the game does
     else if (!over) for (const end = performance.now() + 8; todo.size && performance.now() < end;) next();      // a little at a time, the page has a bar to move
     else {      // now there is something to look at, so never more than the graphics driver does on the side
       while (todo.size && busy.size < (soon.size ? 16 : DEEP)) next();
     }
     for (const k of soon) if (!todo.has(k) && !busy.has(k)) soon.delete(k);
-    num.left = todo.size + busy.size; num.first = soon.size + (over ? untold.length : 0); on = !over || busy.size > 0 || (side ? todo : soon).size > 0; if (on) setTimeout(pump, over || !side ? 16 : todo.size ? 0 : 100);
+    num.left = todo.size + busy.size; num.first = soon.size + (over ? untold.length : 0); on = !over || busy.size > 0 || (side || !first ? todo : soon).size > 0; if (on) setTimeout(pump, over || !side ? 16 : todo.size ? 0 : 100);
   };
-  window.pawaMore = () => { want(0); if (game && side) want(3); if (first || game && !side) wantFirst(); num.first = soon.size; if (!on) pump(); };
+  window.pawaMore = () => { want(0); if (game) want(3); if (first || game && !side) wantFirst(); num.first = soon.size; if (!on) pump(); };
   g.shaderSource = (s, t) => { src.set(s, known.get(t)); gl.shaderSource(s, t); };
   g.compileShader = s => { src.get(s) === undefined ? gl.compileShader(s) : put.add(s); };
   g.getShaderParameter = (s, q) => put.has(s) && q === g.COMPILE_STATUS || gl.getShaderParameter(s, q);

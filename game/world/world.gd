@@ -987,7 +987,7 @@ func _process(dt: float) -> void:
 	var ld := sd if sd.y > 0.03 else Vector3(-sd.x, maxf(-sd.y, 0.12) + 0.3, -sd.z).normalized()
 	if ld.y < 0.14: ld.y = 0.14; ld = ld.normalized()
 	sun.look_at_from_position(ld * 100.0, Vector3.ZERO, Vector3.UP)
-	sun.light_color = sc; sun.visible = true
+	sun.light_color = sc; sun.visible = true; _reach()
 	sun.light_energy = lerpf(a[4], b[4], t) * 0.92 * (1.0 - rain * 0.45) * L.sun + W.flash * 1.4
 	env.ambient_light_color = (a[5] as Color).lerp(b[5], t)
 	env.ambient_light_energy = lerpf(0.46, 0.8, night) + W.flash * 0.9
@@ -1142,10 +1142,16 @@ func _mote(b: int) -> void:
 		Fx.air(p,Vector3(5,0.12,1.5),Color(0.9,0.61,0.43,0.14),2.3,0.26,0.82,0.0,1.72)
 	else: Fx.air(c + Vector3(randf_range(-18, 18), randf_range(-3, 3), randf_range(-18, 18)), Vector3(randf_range(-0.8, 0.8), randf_range(-0.1, 0.5), randf_range(-0.8, 0.8)), Color(1.0, 0.92, 0.35, 1.0), 3.0, 0.10, 0.04)
 
+func _reach() -> void:
+	## How far away the sun still casts shadows. In the cave it is black, so there is no need to draw them.
+	if _quality.is_empty(): return
+	var d: float = [0.0, 90.0, 140.0][_quality[0]] * (0.01 if Realms.I.here == 2 and cam_pos.y < Geo.CAVE_Y else 1.0)
+	if not is_equal_approx(sun.directional_shadow_max_distance, d): sun.directional_shadow_max_distance = d
+
 func set_quality(shade: int, glow: bool, far: int) -> void:
 	## Each from 0 to 2: how far shadows reach, and how much grows and how far away it can be seen.
 	_quality = [shade, glow, far]; sun.shadow_enabled = shade > 0
-	sun.directional_shadow_max_distance = [0.0, 90.0, 140.0][shade]
+	_reach()
 	env.glow_enabled = glow
 	if tufts != far: tufts = far; _make_grass([0, 6000, 12000][far])
 	var distance_scale: float = [0.55,0.8,1.0][far]

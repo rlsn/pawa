@@ -21,7 +21,7 @@ function listen() {
 }
 
 /** Each program also says when it was used, one bit for each: the title at Low, Medium and High, then a game at Low, Medium and High.
- * 64 is for what a game may need right away: whatever turned up at the beginning of any of the three, or in more than one of them, for on a new map you may begin next to anything.
+ * 64 is for what has to be ready before a game: whatever turned up at the beginning of any of the three, in more than one of them, or in any region. Only the lake and the photo may come later.
  * Nearly all shaders are the same text with a few other lines on top, so each is kept as stretches of one long list of lines: [from, how many, from, how many...]. */
 function pack({ attrs, progs }) {
   const lines = [], at = new Map(), texts = [], ids = new Map(), seen = new Map(), out = [];

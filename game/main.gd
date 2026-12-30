@@ -36,12 +36,13 @@ func _tour(part: int) -> void:
 	if part == 0: for q in [1, 0, 2]: await _stage(false, q)
 	JavaScriptBridge.eval("window.pawaStage=5;window.pawaFirst=64", true); Game.new_game(Asc.TOP if part == 0 else 0, Worlds.new_id() if part < 2 else Worlds.on_map(1, OS.get_entropy(4))); await start("solo", ""); Game.player.god = true
 	await get_tree().create_timer(8.0).timeout; for i in 40: await get_tree().process_frame      # some things take a while to turn up
-	await _tour_fight(); for q in [1, 0, 2]: await _stage(true, q); await _tour_fight()
-	JavaScriptBridge.eval("window.pawaFirst=0", true)      # nothing after this has to be ready before you may start, see _lit()
-	if part == 0: Photo.I._take({"type": "hermit", "seed": 1, "at": Game.player.global_position, "ids": [], "boss": "", "sub": ""}); while Photo.I.busy: await get_tree().process_frame
+	var all := _tour_world(); await _tour_fight(); for q in [1, 0, 2]: await _stage(true, q); await _tour_fight()
+	for n in all: n.queue_free()
+	var later := func() -> void: JavaScriptBridge.eval("window.pawaFirst=0", true)      # what comes after this need not be ready before you may start, see _lit(). Every region has to: some have shaders of their own, and Firefox stood still for seconds when you got there
+	if part == 0: later.call(); Photo.I._take({"type": "hermit", "seed": 1, "at": Game.player.global_position, "ids": [], "boss": "", "sub": ""}); while Photo.I.busy: await get_tree().process_frame
 	else:
 		var l := Geo.TOWNS + Geo.ARENAS + Geo.HIDDEN; for i in l.size(): if i % 2 == part - 1: var a: Dictionary = l[i]; Game.player.global_position = World.I.stand(a) + Vector3.UP; await get_tree().create_timer(0.5).timeout; await _tour_fight(); for q in [1, 0, 2]: await _stage(true, q)
-		if part == 1: await _tour_lake()
+		later.call(); if part == 1: await _tour_lake()
 	JavaScriptBridge.eval("window.pawaToured=true", true)
 
 func _stage(run: bool, q: int) -> void: JavaScriptBridge.eval("window.pawaStage=%d" % (q + 3 * int(run)), true); ui.apply_quality(q); for i in 6: await get_tree().process_frame
@@ -62,6 +63,20 @@ func _tour_things(at: Vector3) -> Array:
 	var l := [Game.drops._visual("m:cola")]; l[0].position = at + Vector3(0, 0, -2)
 	for q in [[Props.shape("cone"), Props.paint()], [QuadMesh.new(), ShaderMaterial.new()]]: var n := MeshInstance3D.new(); n.mesh = q[0]; n.material_override = q[1]; add_child(n); n.position = at + Vector3(0, 1.0, -2); l.append(n)
 	l[2].material_override.shader = load("res://shaders/pane.gdshader"); return l
+
+func _tour_world() -> Array:
+	## One of everything the world is made of, right beside you. Much of it is only drawn close by, somewhere in its own region, and no tour gets to all of that.
+	var at := Game.player.global_position; var seen := {}; var l := []; var wool := ShaderMaterial.new(); wool.shader = load("res://shaders/zen_wool.gdshader"); var pet := ZenAlpaca.new(); add_child(pet); pet.setup(wool, 0); pet.position = at; pet.visible = true; l.append(pet)      # they only turn up when somebody comes
+	for n: GeometryInstance3D in World.I.find_children("*", "GeometryInstance3D", true, false) + Game.poi.find_children("*", "GeometryInstance3D", true, false):
+		var many := n is MultiMeshInstance3D; if not many and not n is MeshInstance3D or Terrace.I.is_ancestor_of(n): continue      # the lake has a tour of its own
+		var mesh: Mesh = (n.multimesh.mesh if n.multimesh else null) if many else n.mesh; if mesh == null or mesh.get_surface_count() == 0: continue
+		var mt: Material = n.material_override if n.material_override else mesh.surface_get_material(0); if mt == null: continue
+		var k := [mt.shader if mt is ShaderMaterial else _kind(mt), many, n.cast_shadow]; if seen.has(k): continue
+		seen[k] = true; var c: GeometryInstance3D
+		if many: var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = n.multimesh.use_colors; mm.use_custom_data = n.multimesh.use_custom_data; mm.mesh = mesh; mm.instance_count = 1; mm.set_instance_transform(0, Transform3D()); c = MultiMeshInstance3D.new(); c.multimesh = mm
+		else: c = MeshInstance3D.new(); c.mesh = mesh
+		c.material_override = mt; c.cast_shadow = n.cast_shadow; c.custom_aabb = AABB(Vector3.ONE * -4.0, Vector3.ONE * 8.0); add_child(c); c.position = at; l.append(c)
+	return l
 
 func _tour_lake() -> void:
 	## Once through everything of LADY CLAUDE's, or her entrance would stand still for a second each time she shows something new. Three times as fast: a CI machine draws two pictures a second.

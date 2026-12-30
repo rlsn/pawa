@@ -33,7 +33,7 @@ var rings: Array = []
 var hits: Array = []               # outgoing damage, flushed once per tick
 var vis := {}                      # visual name -> MultiMesh
 var zone_meshes: Array[PlaneMesh] = []
-var zone_sh: Shader
+var zone_sh: Shader; var ball_sh: Shader
 var space: PhysicsDirectSpaceState3D
 var rq := PhysicsRayQueryParameters3D.new()
 const PLAYER_RAY := 1 | 8 | 4 | ZenAlpaca.LAYER
@@ -53,7 +53,7 @@ func _init() -> void: I = self
 func _ready() -> void:
 	add_child(Melee.new()); add_child(Sigs.new()); add_child(Feel.new()); add_child(Gags.new())
 	for n in [12, 24, 48]: var pm := PlaneMesh.new(); pm.size = Vector2(2, 2); pm.subdivide_width = n; pm.subdivide_depth = n; zone_meshes.append(pm)
-	zone_sh = load("res://shaders/zone.gdshader")
+	zone_sh = load("res://shaders/zone.gdshader"); ball_sh = load("res://shaders/ball.gdshader")
 	var mt := ShaderMaterial.new(); mt.shader = load("res://shaders/proj.gdshader")
 	var rim := ShaderMaterial.new(); rim.shader = load("res://shaders/proj_rim.gdshader"); mt.next_pass = rim
 	for v in ["bolt", "orb", "bigorb", "shard", "disc", "rocket", "ball", "tnt", "bigball", "card", "sign", "bee", "cat", "wave", "hole", "nado", "car", "drone", "cloud", "well", "nest", "mine", "scythe", "lotus", "gnome"] + Props.ALL:
@@ -1205,7 +1205,7 @@ func _drape(r: float) -> PlaneMesh:      # fine enough to follow the ground at a
 func _open(p: Vector3) -> bool: return Geo.where(p) > 0 and p.y > World.I.height(p.x, p.z, p.y) + 1.6      # in the hidden places things also go off in mid-air
 func _tele_node(pos: Vector3, r: float, col: Color, mode := 3) -> MeshInstance3D:
 	if mode == 5 or mode == 3 and (_open(pos) or pos.y > _under(pos).y + 1.6):      # a flat circle only where it lies on something
-		var b := MeshInstance3D.new(); var bm := ShaderMaterial.new(); bm.shader = load("res://shaders/ball.gdshader"); bm.set_shader_parameter("col", col); b.material_override = bm; b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; b.position = pos; add_child(b)
+		var b := MeshInstance3D.new(); var bm := ShaderMaterial.new(); bm.shader = ball_sh; bm.set_shader_parameter("col", col); b.material_override = bm; b.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; b.position = pos; add_child(b)
 		if mode == 5: b.mesh = BoxMesh.new(); b.mesh.size = Vector3.ONE * 2.0; bm.set_shader_parameter("along", 1.0)
 		else: b.mesh = SphereMesh.new(); b.mesh.radius = 1.0; b.mesh.height = 2.0; b.mesh.radial_segments = 32; b.mesh.rings = 16; b.scale = Vector3.ONE * r
 		return b
@@ -1326,14 +1326,14 @@ func rehearse(at: Vector3) -> void:
 	for v in vis:
 		var mm: MultiMesh = vis[v]; n += 1; mm.visible_instance_count = 1
 		mm.set_instance_transform(0, Transform3D(Basis.from_scale(Vector3.ONE * 0.2), at + Vector3(n * 0.1, 0.5, 0))); mm.set_instance_custom_data(0, Color(1, 1, 1, 2))
-	var z := _tele_node(at, 1.5, Color.WHITE); var B := Barrage.here(); B.multimesh.set_instance_transform(0, Transform3D(Basis(Vector3.UP, Vector3(B.now, 9.0, 0.0), Vector3(0.2, 0.0, 0.0)), at)); B.multimesh.set_instance_custom_data(0, Color(0, 0, 0, 1)); B.visible = true
+	var z := [_tele_node(at, 1.5, Color.WHITE), _tele_node(at, 0.5, Color.WHITE, 5)]; var B := Barrage.here(); B.multimesh.set_instance_transform(0, Transform3D(Basis(Vector3.UP, Vector3(B.now, 9.0, 0.0), Vector3(0.2, 0.0, 0.0)), at)); B.multimesh.set_instance_custom_data(0, Color(0, 0, 0, 1)); var gone := B.gone; B.gone = INF; B.visible = true      # or it hides again at once, for nothing is in the air
 	var signs := []; for turn in [BaseMaterial3D.BILLBOARD_ENABLED, BaseMaterial3D.BILLBOARD_DISABLED]:      # as on loot and in shops
 		var s := Sprite3D.new(); s.texture = Icons.tex("cola"); s.pixel_size = 0.002; s.billboard = turn; s.shaded = false; s.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD; s.position = at + Vector3(0.2, 0.6, 0.0); add_child(s); signs.append(s)
 	for i in 2: await get_tree().process_frame      # once without a lamp and once with one: those are different shaders
 	Fx.light(at + Vector3.UP, Color.WHITE, 1.0, 9.0, 0.5); Fx.sparks(at, Color.WHITE, 3, 1.0); Fx.shell(at, 1.0, Color.WHITE); Fx.shell(at, 1.0, Color.WHITE, 0.45, true); Fx.beam(at, at + Vector3.UP, Color.WHITE); Fx.debris(at, Color.WHITE, 2, 1.0)
 	for i in 3: await get_tree().process_frame
-	z.queue_free(); for s in signs: s.queue_free()
-	B.multimesh.set_instance_transform(0, Barrage.NONE); rehearsing = false
+	for s in z + signs: s.queue_free()
+	B.multimesh.set_instance_transform(0, Barrage.NONE); B.gone = gone; rehearsing = false
 
 func _draw_projs(steps := 1) -> void:
 	if rehearsing: return
