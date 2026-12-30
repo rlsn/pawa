@@ -19,9 +19,9 @@ func _ready() -> void:
 	get_parent().ui.set_lang(lang)
 	if scene == "title":
 		var m: MenuUi = get_parent().ui.menu; await wait(1.6); await snap(); m.hover = "join"; m.kb = true; m._side("settings"); await wait(0.6); await snap(); m._press(m._hit("page2")); await wait(0.3); await snap()
-		m._press(m._hit("key_use")); check("a key waits for its new one", m.listen == "use"); m._press(m._hit("page0")); check("and no longer on another page", m.listen == ""); m._side("join"); await wait(0.6); await snap()
+		m._press(m._hit("key_use")); check("a key waits for its new one", m.listen == "use"); m._press(m._hit("page0")); check("and no longer on another page", m.listen == ""); await wait(0.3); await snap(); m._press(m._hit("page3")); await wait(0.3); check("the audio tab has the three volumes", ["vol", "music", "sfx"].all(func(id): return not m._hit(id).is_empty())); await snap(); m._side("join"); await wait(0.6); await snap()
 		m._press(m._hit("look")); await wait(0.3); check("the wardrobe is next to your name", get_parent().ui.looks.visible); get_parent().ui.close_look(); if blind: finish(); return      # a window nobody sees has no size to change
-		Game.settings.uisize = 2; get_window().size = Vector2i(900, 506); get_parent().ui.rescale(); await wait(0.6); check("a small window with large text: it keeps clear of the language", not m._hit("look")[0].grow(12).intersects(m._hit("lang")[0])); await snap(); m._side("settings"); await wait(0.3); m._press(m._hit("page2")); await wait(0.5); await snap(); Game.settings.uisize = 1; finish(); return
+		Game.settings.uisize = 2; get_window().size = Vector2i(900, 506); get_parent().ui.rescale(); await wait(0.6); check("a small window with large text: it keeps clear of the language", not m._hit("look")[0].grow(12).intersects(m._hit("lang")[0])); await snap(); m._side("settings"); await wait(0.3); m._press(m._hit("page2")); await wait(0.5); await snap(); m._press(m._hit("page3")); await wait(0.5); await snap(); m._press(m._hit("page0")); await wait(0.5); await snap(); Game.settings.uisize = 1; finish(); return
 	if scene == "museum":
 		var u: Ui = get_parent().ui; var m := u.museum; await wait(0.5); u.open_museum(); await wait(3.0); await snap()
 		for q in [["mon", "roomba", 2], ["mon", "gull", -1], ["mon", "gridlock", -1], ["mon", "hermit", -1], ["mod", "rushhour", -1], ["mod", "m_fire", -1], ["mod", "spit", -1], ["pot", "1:3", -1], ["pot", "7:4", 1], ["pot", "8:1", -1]]:
@@ -191,7 +191,7 @@ func tap(k: Key) -> void:
 func s_music() -> void:
 	## Stand in every biome in turn and listen: the right record, at a sensible loudness, never silence.
 	check("the title had a tune of its own", Sfx.tune.has(Sfx.TITLE))
-	P.god = true; Enemies.I.paused = true; Sfx.start_music(); var cap := AudioEffectCapture.new(); cap.buffer_length = 6.0; AudioServer.add_bus_effect(0, cap); Game.settings.vol = 0.8; Game.settings.music = 0.6; Sfx.apply_volume(); Fx.I.set_process(true)
+	P.god = true; Enemies.I.paused = true; Sfx.start_music(); var cap := AudioEffectCapture.new(); cap.buffer_length = 6.0; AudioServer.add_bus_effect(0, cap); Game.settings.vol = 0.6; Game.settings.music = 1.0; Sfx.apply_volume(); Fx.I.set_process(true)
 	var part := 0; for a in OS.get_cmdline_user_args(): if a.begins_with("--r="): part = int(a.trim_prefix("--r="))      # three parts, to listen to at the same time
 	for b in range(part * 5, mini(part * 5 + 5, Geo.B.size())):
 		if b >= Geo.MAIN: _realm(b - Geo.MAIN + 1)
@@ -598,7 +598,7 @@ func s_pad() -> void:
 	for n in Game.poi.nodes.values(): if n.d.t == "station": Game.stations[n.d.n] = true
 	u.open_map(true); await wait(0.4); check("at a station it begins with a station", u.map.hover.begins_with("t") and mp.area.has_point(pad.tip) and pad.tip == pad.lit); _reach(u.map, "the metro"); await snap(); var been := {}; for i in u.map.hots.size(): been[u.map.hover] = true; u.pad._page(u.map, 1)
 	check("RB goes through all of them (%d of %d)" % [been.size(), u.map.hots.size()], been.size() == u.map.hots.size()); u.close_all(); await wait(0.1)
-	await hit.call(Pad.MENU); await wait(0.6); check("Menu pauses, on Resume", u.menu.visible and u.menu.mode == "pause" and u.menu.hover == "resume"); _reach(u.menu, "the pause menu"); u.menu.hover = "settings"; u.menu.kb = true; await wait(0.1); await hit.call(Pad.A); await wait(0.2); check("A opens the settings, and goes there", u.menu.side == "settings" and u.menu.hover == "page0"); for i in 3: _reach(u.menu, "settings %d" % u.menu.page); await hit.call(Pad.RB); await wait(0.1)
+	await hit.call(Pad.MENU); await wait(0.6); check("Menu pauses, on Resume", u.menu.visible and u.menu.mode == "pause" and u.menu.hover == "resume"); _reach(u.menu, "the pause menu"); u.menu.hover = "settings"; u.menu.kb = true; await wait(0.1); await hit.call(Pad.A); await wait(0.2); check("A opens the settings, and goes there", u.menu.side == "settings" and u.menu.hover == "page0"); for i in 4: _reach(u.menu, "settings %d" % u.menu.page); await hit.call(Pad.RB); await wait(0.1)
 	u.menu.page = 1; await hit.call(Pad.RB); check("RB turns to the controls", u.menu.page == 2); await wait(0.4); await snap()
 	u.menu.hover = "key_use"; u.menu.kb = true; await wait(0.1); await hit.call(Pad.A); check("a button waits for its new place", u.menu.listen == "use"); await hit.call(Pad.RB); check("it has it, and the two are swapped", u.menu.listen == "" and Pad.button("use") == Pad.RB and Pad.button("jump") == Pad.X); await snap()
 	u.menu.hover = "padsens"; u.menu.kb = true; await wait(0.1); var sens: float = Game.settings.padsens; await hit.call(Pad.RIGHT); check("the D-pad moves a slider", Game.settings.padsens > sens); u.menu.hover = "keysreset"; await wait(0.1); await hit.call(Pad.A); check("back to the usual buttons", Game.settings.pad.is_empty() and Pad.button("use") == Pad.X); Game.settings.padsens = 1.0

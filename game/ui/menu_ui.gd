@@ -145,14 +145,15 @@ func _side_rect(S: Vector2, k: float) -> Rect2:
 	return Rect2(S.x - w - 40 + (1.0 - k) * 60.0, maxf(top, (S.y - hh) * 0.5 - 20), w, hh)
 
 func _serves() -> bool: return mode == "title" and not OS.has_feature("web")      # where the server can be chosen: a page has its own, and a room stays where it is
-var page := 0                  # of the settings: general, video, controls
+var page := 0                  # of the settings: general, video, controls, audio
 func _settings(S: Vector2) -> void:
 	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var st: Dictionary = Game.settings
 	var r := _side_rect(S, k); var w := r.size.x; var hh := r.size.y
 	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Settings"), 32, Color(1, 1, 1, k), "head", 0, w * 0.42 - 50)
-	var web := OS.has_feature("web"); var more := web or _serves(); var rows := 11 if page == 1 else 10 if more else 9; var foot := 34.0 if more or page == 1 else 0.0; var g := minf((hh - 88.0 - foot) / rows, 52.0); var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
-	var tw := (cw - 16.0) / 3.0; var tabs := [Loc.t("General"), Loc.t("Video"), Loc.t("Controls")]
-	for i in 3: pill("page%d" % i, Rect2(cx + i * (tw + 8.0), r.position.y + 22, tw, 36), tabs[i], page == i, func(): page = i; listen = "")
+	var web := OS.has_feature("web"); var more := web or _serves(); var rows := 11 if page == 1 else 8 if more else 7; var foot := 34.0 if more or page == 1 else 0.0; var g := minf((hh - 88.0 - foot) / rows, 52.0); var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
+	var tabs := [Loc.t("General"), Loc.t("Video"), Loc.t("Controls"), Loc.t("Audio")]; var wide := tabs.map(func(t): return Kit.width(t, 15, "bold")); var all: float = wide.reduce(func(a, b): return a + b, 24.0)
+	var tx := cx if all + 64.0 <= cw else maxf(r.end.x - 36 - all - 64.0, lx + minf(Kit.width(Loc.t("Settings"), 32, "head"), w * 0.42 - 50) + 14.0); var pad := (r.end.x - 36 - tx - all) / tabs.size()      # a narrow window lets them come closer to the title
+	for i in tabs.size(): pill("page%d" % i, Rect2(tx, r.position.y + 22, wide[i] + pad, 36), tabs[i], page == i, func(): page = i; listen = ""); tx += wide[i] + pad + 8.0
 	if page == 2: _keys(r, k); return
 	var rowy := [y]       # boxed so the helpers below see it move
 	var lab := func(t: String) -> void: Kit.text(self, Vector2(lx, rowy[0] + g * 0.5 + 6), Loc.t(t), 18, Color(1, 1, 1, k), "bold", 0, w * 0.42 - 50)
@@ -164,12 +165,15 @@ func _settings(S: Vector2) -> void:
 		slider(id, Rect2(cx, rowy[0] + g * 0.5 - 4, cw - 78, 8), inverse_lerp(lo, hi, st[id]), _set_slider.bind(id, lo, hi)); Kit.text(self, Vector2(cx + cw, rowy[0] + g * 0.5 + 6), fmt.call(st[id]), 17, Kit.SUN, "num", 2); rowy[0] += g
 	var pc := func(x: float) -> String: return "%d%%" % roundi(x * 100)
 	if page == 1: _video(lab, seg, sld, pc); Kit.text(self, Vector2(lx, rowy[0] + 18), Loc.t("Low, Medium and High set the five rows below them. Lower the 3D resolution first if the game is slow."), 14, Color(Kit.DIM, k), "body", 0, w - 72); return
+	if page == 3:
+		lab.call("Master volume"); sld.call("vol", 0.0, 1.0, pc)
+		lab.call("Music"); sld.call("music", 0.0, 1.0, pc)
+		lab.call("Sound effects"); sld.call("sfx", 0.0, 1.0, pc)
+		return
 	lab.call("Language"); _language("sl", Rect2(cx, rowy[0] + g * 0.5 - minf(18.0, g * 0.5 - 2.0), minf(cw, LANG_W + 40.0), minf(36.0, g - 4.0))); rowy[0] += g
 	lab.call("Mouse sensitivity"); sld.call("sens", 0.2, 3.0, func(x): return "%.2f" % x)
 	lab.call("Vertical look"); seg.call("inv", [Loc.t("Normal"), Loc.t("Inverted")], int(st.invert), func(i): dirty = 0.5; st.invert = i == 1)
 	lab.call("Damage numbers"); seg.call("dn", [Loc.t("On"), Loc.t("Off")], 0 if st.numbers else 1, func(i): dirty = 0.5; st.numbers = i == 0)
-	lab.call("Master volume"); sld.call("vol", 0.0, 1.0, pc)
-	lab.call("Music"); sld.call("music", 0.0, 1.0, pc)
 	lab.call("Your runs on the Pawaboard"); seg.call("brd", [Loc.t("On"), Loc.t("Off")], 0 if st.board else 1, func(i): dirty = 0.5; st.board = i == 0)
 	lab.call("Silly rule of the day"); seg.call("day", [Loc.t("On"), Loc.t("Off")], 0 if st.daily else 1, func(i): dirty = 0.5; Daily.turn(i == 0))
 	if _serves():
