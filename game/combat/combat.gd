@@ -18,6 +18,8 @@ class Proj:
 	var hit := {}; var wind := Vector3.ZERO; var dead := false; var tick := 0.0; var trail := 0.0; var tgt: Node3D; var retgt := 0.0
 	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var held := false; var did := false; var bred := false; var blown := false
 	var sets := 0; var weak := 1.0; var hop := 0; var billed := false; var own := 1.0      # how often its load went off, how hard what comes out of it hits, monsters it may still jump to, whether it took its credit, and how much of its damage is its own since
+	var hand := false       # direct local hand attack
+	var trail_count := 0
 	var acts := false; var melee := false; var pose := 0      # looked up once, see ACTS and POSE
 	var look := Vector3.ZERO; var start := Vector3.ZERO      # where it is drawn, next to where it is: copies would hide each other
 	# see Gags: whether it is one of those, what its hits leave on a monster, how long it waits before it starts and where next to you, whether it lies somewhere, has been through a door, where it goes after a bounce, and when it drags again
@@ -131,6 +133,7 @@ func _shape(v: String) -> Mesh:
 	return m.mesh()
 
 func clear() -> void:
+	if is_instance_valid(Game.player): Game.player.blade = BladeSkills.new()
 	if Barrage.I: Barrage.I.wipe()
 	projs.clear(); hits.clear(); _late.clear(); Feel.I.clear(); Gags.I.clear()
 	for z in zones: z.node.queue_free()
@@ -205,8 +208,11 @@ func shoot(c: Dictionary, shot: Array, origin: Vector3, dir: Vector3, depth: int
 		if lossy:      # everybody rolls the same dice, so it goes missing on every screen
 			var luck := rng.randf()
 			if luck < 0.18: Fx.shell(origin + dr * 1.5, 0.6, Color("ff3d9a"), 0.25); Fx.number(origin + dr * 2.0, 0, Color("3dd8f5"), false, "404"); continue
-			if luck > 0.72: _spawn(c, mw, d, e, origin + dr * 0.4 + up * 0.35, dr, depth)
-		_nth = n - 1; var from := origin; var flies: bool = (mw.has("abreast") or mw.has("halo") or mw.has("mini")) and not "mini" in Mods.deaf(d)[0]
+			if luck > 0.72:
+				var copy := c
+				if c.has("blade"): copy = c.duplicate(); copy.erase("blade")
+				_spawn(copy, mw, d, e, origin + dr * 0.4 + up * 0.35, dr, depth)
+		_nth = n - 1; var from := origin; var flies: bool = not Melee.swings(d) and (mw.has("abreast") or mw.has("halo") or mw.has("mini")) and not "mini" in Mods.deaf(d)[0]
 		if flies: var put2: Array = Gags.I.place(mw, n - 1, shot[1].size(), origin, dr, up); if not put2.is_empty(): from = put2[0]; dr = put2[1]
 		_spawn(c, mw, d, e, from, dr, depth, look, k, of)
 		if flies and mw.has("mini"): var m3 := mw.duplicate(); m3["dmul"] = mw.get("dmul", 1.0) * mw.mini; m3["size"] = mw.get("size", 1.0) * 0.5; m3.erase("mini"); m3.erase("credit"); _spawn(c, m3, d, [e[0], 0, 0.0, null], from + dr.cross(up).normalized() * 0.45, dr, depth)
@@ -277,6 +283,7 @@ static func _plus(c: Dictionary, m: Dictionary) -> float:
 
 func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vector3, dir: Vector3, depth: int, start := Vector3.ZERO, k := 0, of := 1) -> void:
 	var p := Proj.new(); p.start = start
+	p.hand = c.has("blade") and depth == 0 and c.auth and c.team == 0 and not c.has("ghost") and not _bred and Melee.swings(d) and Mods.hand_part(e)
 	p.d = d; p.m = m; p.c = c; p.pos = origin; p.ppos = origin; p.org = origin; p.dirv = dir; p.depth = depth; p.bred = _bred; p.weak = _weak
 	var dm: float = m.get("dmul", 1.0) * c.dm; var plus: float = _plus(c, m) * d.share
 	p.dmg = maxf(d.d + plus, 1.0) * dm if d.d > 0.0 else 0.0
@@ -484,6 +491,7 @@ func _physics_process(dt: float) -> void:
 	_hold(); _slows = false; _shields = false; _mirrors = false
 	for z in zones: _slows = _slows or z.kind == "slow"; _shields = _shields or z.kind == "shield"; _mirrors = _mirrors or z.mirror
 	_linked = 0; if not _late.is_empty(): _catch_up()
+	if is_instance_valid(Game.player): Game.player.blade.advance(Game.player, dt)
 	var i := 0; var theirs := 0
 	while i < projs.size():
 		var p := projs[i]
@@ -886,7 +894,7 @@ func _strike(p: Proj, e: Node3D, dir: Vector3, at: Vector3, mult := 1.0, fx := t
 			from = t.center(); _linked += 1
 			if _linked <= LINKS: _damage(p, t, p.dmg * 0.6, Vector3.ZERO, from)
 			else: _late.append([t, _grown(p, p.dmg * 0.6), p.el, p.c, p.crit, p.fl, p.m.get("steal", 0.0), p.d.id, p.m]); _landed(p)      # as the shot is now: it flies on, and may change hands
-	_damage(p, e, p.dmg * mult, dir * p.kb, at)
+	_damage(p, e, p.dmg * mult, dir * p.kb, at, p.hand)
 
 func _credit(p: Proj) -> void:
 	## Taking Credit: a part of what the strongest of your other shots around here would do.
@@ -917,10 +925,10 @@ func _on(way: Array, e: Node3D) -> bool:
 	if bi >= 0: way.append(who[bi])
 	return bi >= 0
 
-func _damage(p: Proj, e: Node3D, dmg: float, kb: Vector3, at: Vector3) -> void:
+func _damage(p: Proj, e: Node3D, dmg: float, kb: Vector3, at: Vector3, direct := false) -> void:
 	if p.m.has("miles"): dmg += p.m.miles * minf(p.org.distance_to(at), 40.0) * p.d.share * p.c.dm * p.m.get("dmul", 1.0)
 	if p.d.has("stretch"): dmg *= Bets.stretch(p.org.distance_to(at))
-	_by = p.d.id; _aff = p.aff; raw_damage(e, _grown(p, dmg), p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0), p.m); _by = ""; _aff = {}; _landed(p)
+	_by = p.d.id; _aff = p.aff; raw_damage(e, _grown(p, dmg), p.el, kb, at, p.c, p.crit, p.fl, p.m.get("steal", 0.0), p.m, p if direct else null); _by = ""; _aff = {}; _landed(p)
 	if p.d.has("open") and p.c.auth: e.open_by = p.d.open; e.open_until = Fx.I.now + 3.0
 
 func _grown(p: Proj, dmg: float) -> float:
@@ -938,7 +946,16 @@ var _clank := -9.0
 var _by := ""                  # the module whose shot is landing right now
 var _aff := {}                 # and what it leaves on whoever it hits, see Gags
 const SURE := Mods.F_CRITWET | Mods.F_CRITBURN | Mods.F_CRITOIL | Mods.F_CRITTOX | Mods.F_CRITICE | Mods.F_OPEN
-func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0, m := {}) -> void:
+func blade_cut(p: Proj, e: Enemy, dmg: float) -> void:
+	# A rapid cut carries no projectiles, payload or extra on-hit spells.
+	var was := _by
+	_by = p.d.id
+	var flags := p.fl & (SURE | Mods.F_CRITX | Mods.F_NEAR)
+	var m := {"n_critx": Mods.n(p.m, "n_critx"), "n_near": Mods.n(p.m, "n_near")}
+	raw_damage(e, dmg, 0, Vector3.ZERO, e.center(), p.c, p.crit, flags, p.m.get("steal", 0.0), m, p, true)
+	_by = was
+
+func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0, m := {}, weapon: Proj = null, repeat := false) -> void:
 	## m: the modifiers of the shot, for how many of a kind there are
 	if not c.auth:
 		if not e.dead and e is Enemy and c.team == 0:      # a friend's: only to be seen, and to be remembered
@@ -947,6 +964,17 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 		return
 	if e.dead: return
 	var aff := _aff; var one: Enemy = e.own if e is Boss.Part else e; var on: bool = m.has("n_on") or not aff.is_empty() or not one.notes.is_empty()
+	if weapon != null and not one.sealed():
+		var work: BladeSkills = Game.player.blade
+		if not repeat and weapon.m.has("drag") and not e.boss: kb = BladeSkills.pull(weapon, e)
+		if not repeat and weapon.m.has("shrine") and weapon.d.kind in ["slam", "lunge"]:
+			work.repeat_impact(weapon, e, dmg)
+		if not repeat or c.blade.first:
+			var bonus := work.bonus(weapon, one)
+			if bonus > 0.0:
+				var scale: float = m.get("dmul", 1.0)
+				dmg *= Mods.both(scale, 1.0 + bonus) / maxf(0.001, scale)
+		if weapon.m.has("shrine"): dmg /= BladeSkills.CUTS
 	var af: Dictionary = c.get("affix", {})
 	var bio = _sky.get(e) if _stepping else null
 	if bio == null: bio = World.I.biome(e.global_position.x, e.global_position.z, e.global_position.y); _sky[e] = bio
@@ -958,11 +986,14 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	for z in zones: if z.kind == "domain" and z.c.team == 0 and z.pos.distance_to(e.center()) < z.r + e.rad: crit += 1.0; break
 	if on: Gags.seen(one, m, aff); dmg *= Gags.I.odds(one, m, aff)
 	if fl & SURE: for sure in [fl & Mods.F_CRITWET and e.st & Mods.WET, fl & Mods.F_CRITBURN and e.st & Mods.FIRE, fl & Mods.F_CRITOIL and e.st & Mods.OIL, fl & Mods.F_CRITTOX and e.st & Mods.TOX, fl & Mods.F_CRITICE and (e.frozen or e.st & Mods.ICE), fl & Mods.F_OPEN and e.hpf > 0.999]: if sure: crit += 1.0
+	if weapon != null and is_same(c.blade.get("sure"), one): crit = maxf(crit, 1.0)
 	var crits := int(crit) + int(randf() < crit - int(crit)); var iscrit := crits > 0      # a chance of 170% is one for sure and another seven times out of ten
 	dmg *= 1.0 + crits * (1.0 + 2.0 * Mods.n(m, "n_critx") if fl & Mods.F_CRITX else 1.0)
 	if e.frozen: dmg *= 1.6; Fx.sparks(at, Color("c8f6ff"), 10, 9.0)
 	elif el & Mods.ZAP and e.st & Mods.WET: dmg *= 1.5
-	if fl & Mods.F_NEAR and is_instance_valid(c.src) and e.center().distance_to(c.src.center()) - e.rad < Melee.NEAR: dmg *= 1.0 + 0.7 * Mods.n(m, "n_near")
+	if fl & Mods.F_NEAR and is_instance_valid(c.src):
+		var dist: float = BladeSkills.gap(c.src.center(), e) if weapon != null else e.center().distance_to(c.src.center()) - e.rad
+		if dist < Melee.NEAR: dmg *= 1.0 + 0.7 * Mods.n(m, "n_near")
 	dmg = dmg * pow(e.tough, c.world) if c.has("world") else dmg
 	if e.open_until > Fx.I.now and not fl & Mods.F_OPEN: dmg *= 1.0 + e.open_by      # Letter Opener
 	if fl & Mods.F_REAP and e.boss: dmg *= 1.0 + 1.5 * (1.0 - e.hpf)
@@ -973,7 +1004,12 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	if aff.has("owed"): Gags.I.owe(e, dmg, aff.owed); dmg = 0.0; e.flash = 1.0
 	if fl & Mods.F_REAP and not e.boss and not e.is_dummy() and e.hpf < 0.34: dmg = maxf(dmg, e.hp * 1.5 + 5.0); plate = 1.0; Fx.sparks(at, Color("a58bff"), 14, 10.0)      # the end is the end, armour or not
 	var woe: Dictionary = Gags.I.woes(one, m, aff) if on else {}; if m.has("night"): steal *= 1.0 + m.night * World.I.night
-	if dmg < 0.5 and el == 0 and kb == Vector3.ZERO and woe.is_empty(): return
+	_resolve(e, one, dmg, el, kb, at, c, iscrit, fl, steal, m, weapon, repeat, plate, woe, on, aff)
+
+# Countersign and the return cut are shares of final damage. Do not apply
+# criticals, vulnerability and armour to that share a second time.
+func _resolve(e: Enemy, one: Enemy, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, iscrit := false, fl := 0, steal := 0.0, m := {}, weapon: Proj = null, repeat := false, plate := 1.0, woe := {}, on := false, aff := {}) -> void:
+	if dmg < 0.5 and el == 0 and kb == Vector3.ZERO and woe.is_empty() and (weapon == null or dmg <= 0.0): return
 	var other := 0; if e.boss and _by != "": other = 4 if _by != e.used else 8; e.used = _by      # another module than the last one, or the same, see Boss.struck
 	hits.append([e.eid, dmg, el, kb, int(iscrit) | (2 if fl & Mods.F_FREEZE else 0) | (32 if fl & Mods.F_HEX else 0) | other | (16 if _by != "" and Mods.get_mod(_by).get("melee", false) else 0)] + ([woe] if not woe.is_empty() else [])); Gags.I.fought = Fx.I.now; one.last = {"by": _by, "c": c, "m": m, "t": Fx.I.now}; if on and not e.sealed(): Gags.I.after(one, dmg, m, aff, c)
 	if not e.sealed(): Sigs.I.tally(e, dmg, fl)
@@ -989,6 +1025,10 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	if dmg >= 0.5: Game.on_hit(iscrit, dmg, e)
 	else: Game.on_touch(el)
 	if steal > 0.0 and Game.player: Game.player.sip(dmg * steal)
+	if weapon != null:
+		var saved := _by; _by = ""; _aff = {}
+		Game.player.blade.landed(Game.player, weapon, e, dmg, el, iscrit, repeat)
+		_by = saved; _aff = aff
 	if Game.has("chem") and dmg >= 0.5 and not e.sealed() and Team.reacts(e, el): Game.player.fx.react(e, dmg)
 
 func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
@@ -1081,9 +1121,9 @@ func _nested(p: Proj, bred: bool, s: Array, at: Vector3, dir: Vector3, look: Vec
 
 func burst(p: Proj, pos: Vector3, r: float, dmg: float, kb: float, col: Color) -> void:
 	## A blast that belongs to a shot has the shot's critical chance and heals like it does.
-	_by = p.d.id; _aff = p.aff; explode(pos, r, dmg, p.el, p.c, kb, col, p.crit, p.fl, p.m.get("steal", 0.0), p.m); _by = ""; _aff = {}
+	_by = p.d.id; _aff = p.aff; explode(pos, r, dmg, p.el, p.c, kb, col, p.crit, p.fl, p.m.get("steal", 0.0), p.m, p if p.hand and p.d.kind == "slam" else null); _by = ""; _aff = {}
 
-func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8.0, col := Color("ffb35c"), crit := 0.0, fl := 0, steal := 0.0, m := {}) -> void:
+func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8.0, col := Color("ffb35c"), crit := 0.0, fl := 0, steal := 0.0, m := {}, weapon: Proj = null) -> void:
 	r *= Weather.I.at(pos).get("blast", 1.0)
 	Fx.boom(pos, r, el, col)
 	Sfx.at("boom_big" if r > 6.5 else "boom", pos, clampf(-8.0 + r, -8.0, 4.0))
@@ -1093,9 +1133,11 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 			_look_up(); var mid := _mid; var wide := _wide; var who := _who
 			for i in mid.size():
 				var o := mid[i] - pos; var d := maxf(o.length() - wide[i], 0.0)
-				if d >= r: continue
 				var e: Enemy = who[i]
-				if not e.dead: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, e.center(), c, crit, fl, steal, m)
+				if e.dead: continue
+				if d < r: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, e.center(), c, crit, fl, steal, m, weapon)
+				elif weapon != null and m.has("broomswing") and d < r + 1.5:
+					raw_damage(e, dmg * 0.6, el, Vector3.ZERO, e.center(), c, crit)
 			World.I.blast_props(pos, r * 0.85, dmg)
 		# It throws you, whoever of you set it off. Everybody works this out for themselves, so it happens where you see yourself.
 		var pl: Player = Game.player

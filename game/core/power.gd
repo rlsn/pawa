@@ -752,6 +752,15 @@ func clock() -> Array:
 	var w: Array = sustained().waits
 	return w if not w.is_empty() else [pot.delay, pot.delay, _rech(), _rech()]
 
+func distant_damage() -> float:
+	# Reuse the real cast order and mana costs. Only remove the close-range multiplier.
+	var ss := sustained()
+	if not ss.has("distant"):
+		var sim := _sim()
+		sim.boost = sim.boost.merged({"distant": true})
+		ss.distant = _run(sim, 20.0, false).dmg
+	return ss.distant
+
 func sustained(secs := 20.0) -> Dictionary:
 	## What holding the trigger gives per second, from a full pool: real mana, real order, conditions as they are in plain play.
 	## The number is always  round / time * keep: damage in one round with mana to spare, how long a round takes, and what is left of that on real mana.
@@ -802,7 +811,7 @@ const WATCHED := 12.0            # a forecast looks this many seconds ahead: wha
 const RANGE := 13.0              # metres to the targets
 ## The crowd: x to the side, y further back. The practice room sets up its group of dummies the same way.
 const PACK := [Vector2(0, 0), Vector2(-2.4, 1.2), Vector2(2.4, 1.2), Vector2(0, 2.6), Vector2(0, 5.2)]
-const FIST := ["swing", "whirl", "lunge", "slam"]
+const FIST := Mods.HAND_KINDS
 static func _arc(r: float, cone: float) -> float:
 	## How many of the crowd one swing reaches when the first of them stands two metres in front of you.
 	return maxf(PACK.filter(func(q): var at := Vector2(q.x, q.y + 2.0); return at.length() - 0.6 <= r and (cone >= 360.0 or absf(at.angle_to(Vector2(0, 1))) < deg_to_rad(cone * 0.5) + asin(0.6 / at.length()))).size(), 1.0)
@@ -826,6 +835,7 @@ static func estimate(shot: Array, b := {}, af := {}, bred := false, copies := [1
 	var out := {"dmg": 0.0, "pack": 0.0, "heal": 0.0, "ctrl": 0.0, "tags": {}, "sets": [0.0, 0.0]}
 	if shot.is_empty(): return out
 	var luck: float = b.get("crit", 0.0) + 0.12 * Mods.bonus(af, "crit"); var af_size := 1.0 + 0.25 * Mods.bonus(af, "size"); var af_speed: float = (1.0 + 0.3 * Mods.bonus(af, "speed")) * af.get("fly", 1.0)
+	var first_hand := deep == 0 and not bred
 	for p in shot[1]:
 		var d := Mods.at(p[0]); var m := Mods.with_own(mods_of(shot, p), d); var mul: float = m.get("dmul", 1.0) * b.get("dm", 1.0) * (p[4] * p[5] if p.size() > 5 else 1.0); var add: float = m.get("dmg", 0.0) + Mods.pays(m, b.get("gold", 0)) + (Bets.guess(m, b) if m.has("n_on") else 0.0) + (float(b.get("opinion", 0)) if d.has("learns") else 0.0); var size: float = m.get("size", 1.0); var fl := int(m.get("fl", 0)) | int(d.get("fl", 0)); var life: float = minf(d.l * m.get("lmul", 1.0), maxf(d.l, WATCHED)); var fist: bool = d.kind in FIST
 		if d.get("melee", false): mul *= (1.0 + b.get("melee", 0.0)) * (1.0 + (Mods.STAMP * b.get("stamps", 0) if fl & Mods.F_PUNCH else 0.0))
@@ -844,6 +854,11 @@ static func estimate(shot: Array, b := {}, af := {}, bred := false, copies := [1
 			var speed: float = d.s * m.get("smul", 1.0) * af_speed; var here: bool = d.type == Mods.T.STATIC; var ray: bool = d.kind in ["zap", "laser"]
 			var pierce: int = d.p + int(m.get("pierce", 0)); var far: bool = not here and not ray and not fist
 			var cr := maxf(d.cr + m.get("crit", 0.0) + luck, 0.0) + _sure(fl, int(b.get("st", 0))); var big := 1.0 + 2.0 * Mods.n(m, "n_critx") if fl & Mods.F_CRITX else 1.0
+			var direct := fist and deep == 0 and not bred and Mods.hand_part(p)
+			var primary := direct and first_hand
+			if primary:
+				first_hand = false
+				if m.has("strike3") and b.get("third", 0) == 2: cr = maxf(cr, 1.0)
 			if d.kind == "orbital": hit += m.get("xdmg", 0.0) * mul
 			if m.has("credit") and d.d > 0.0 and not here and d.kind != "orbital": hit += m.credit * _others(shot, p, b)
 			var hit0 := hit; var boom0 := boom; var ticks := func(x: float) -> float: return 2.0 * x      # two seconds on burning or poisoned ground
@@ -862,7 +877,7 @@ static func estimate(shot: Array, b := {}, af := {}, bred := false, copies := [1
 				"well": one = hit * life / 0.25; all = one * _within(d.r * size)
 				"nest": one = hit * life / 0.5; all = one
 				"swing": met = _arc(d.reach * size * (1.0 + m.get("reach", 0.0)), d.cone); all = hit * met
-				"whirl": met = _arc(d.reach * size * (1.0 + m.get("reach", 0.0)), 360.0); one = hit * d.hits; all = one * met
+				"whirl": met = _arc(d.reach * size * (1.0 + m.get("reach", 0.0)), d.cone if d.has("beat") else 360.0); one = hit * d.hits; all = one * met
 				"lunge": met = PACK.filter(func(q): return absf(q.x) < d.reach * size * (1.0 + m.get("reach", 0.0)) + 0.6).size(); all = hit * met
 				"slam": xr *= 1.0 + m.get("reach", 0.0)
 				"flare": var n: float = ticks.call(maxf(hit0 * 0.5, 3.0)); one = hit + n; all = hit + n * _within(1.8)      # two seconds where it burns
@@ -889,6 +904,18 @@ static func estimate(shot: Array, b := {}, af := {}, bred := false, copies := [1
 			if d.kind == "domain": boom *= 2.0      # its own blast is the first to be a critical one
 			if d.has("catch"): met = 1.0; all = one      # it comes back from the first one it hits
 			if d.has("last"): one += d.last * mul; all += d.last * mul * met
+			if direct and m.has("broomswing") and d.id != "divineblade":
+				if d.kind in ["swing", "whirl"]:
+					var cone: float = d.cone if d.has("beat") or d.kind == "swing" else 360.0
+					var radius: float = d.reach * size * (1.0 + m.get("reach", 0.0))
+					var rim := _arc(radius + (1.5 if cone >= 360.0 else 0.0), minf(cone + 100.0, 360.0))
+					all += one * 0.6 * maxf(0.0, rim - met)
+				elif d.kind == "slam": all += boom * 0.6 * (_within(xr + 1.5) - _within(xr))
+			if primary and m.has("annual") and not d.has("uses") and not b.has("busy"):
+				var scale: float = m.get("dmul", 1.0)
+				var extra := (boom if d.kind == "slam" else hit) * (Mods.both(scale, 2.6) / maxf(0.001, scale) - 1.0)
+				if m.has("shrine"): extra *= 0.1
+				one += extra; all += extra
 			if d.has("grows"): var g: float = 1.0 + d.grows; var sum: float = (pow(g, hops + 1.0) - 1.0) / d.grows; all = maxf(all, hit * sum)
 			if d.has("returns"): one += hit; all += hit * met
 			if d.has("mend"): out.heal += d.mend * m.get("dmul", 1.0) * met
@@ -919,7 +946,7 @@ static func estimate(shot: Array, b := {}, af := {}, bred := false, copies := [1
 			var k2 := 1.0
 			if fl & Mods.F_SPEED and not here and not ray and not fist: k2 *= 1.0 + speed * 0.01 * Mods.n(m, "n_mach")
 			if fl & Mods.F_FAR and not here and not ray and not fist: k2 *= 1.0 + minf(RANGE / maxf(speed, 1.0), life) * FLOWN * Mods.n(m, "n_accel")
-			if fl & Mods.F_NEAR and fist: k2 *= 1.0 + 0.7 * Mods.n(m, "n_near")
+			if fl & Mods.F_NEAR and fist and not b.get("distant", false): k2 *= 1.0 + 0.7 * Mods.n(m, "n_near")
 			if fl & Mods.F_PRINT: k2 *= 1.0 + 0.4
 			k2 *= Mods.hot(af, el)
 			if el & Mods.ZAP and int(b.get("st", 0)) & Mods.WET: k2 *= 1.5
@@ -948,11 +975,16 @@ const SURE := Mods.F_CRITWET | Mods.F_CRITBURN | Mods.F_CRITOIL | Mods.F_CRITTOX
 var mark := {}                   # what the target and you carry right now: {st: its elements, stamps: on the Punch Card, open: what a Letter Opener adds}
 var _until := {}                 # element, "stamps" or "open" -> when it is over
 const LASTS := {Mods.FIRE: 3.5, Mods.WET: 6.0, Mods.OIL: 7.0, Mods.TOX: 5.0, Mods.ICE: 1.4}      # as in Enemy.hit
-func _leave(tree: Array, t: float) -> float:
+func _leave(tree: Array, t: float, root := true) -> float:
 	## The target after this cast, as Enemy.hit does it. Returns the mana that Elbow Grease brings back.
 	var back := 0.0
+	var first_hand := root
+	if root and not tree.is_empty(): mark["busy"] = true; _until["busy"] = t + 1.6
 	for p in tree[1] if not tree.is_empty() else []:
 		var d := Mods.at(p[0]); var m := Mods.with_own(mods_of(tree, p), d); var el := int(m.get("el", 0)) | int(d.e); var fl := int(m.get("fl", 0)) | int(d.get("fl", 0))
+		if first_hand and d.kind in FIST and Mods.hand_part(p):
+			first_hand = false
+			mark["third"] = (int(mark.get("third", 0)) + 1) % 3 if m.has("strike3") else 0
 		if el & Mods.WET: for q in [Mods.FIRE, Mods.OIL]: _until.erase(q)
 		for q in [Mods.WET, Mods.OIL, Mods.TOX, Mods.ICE]: if el & q: _until[q] = t + LASTS[q]
 		if el & Mods.FIRE:
@@ -970,7 +1002,7 @@ func _leave(tree: Array, t: float) -> float:
 		if d.get("melee", false):
 			if fl & Mods.F_PUNCH: mark["stamps"] = mini((mark.get("stamps", 0) if _until.get("stamps", -1.0) > t else 0) + Mods.n(m, "n_punch") * int(d.get("hits", 1)), Mods.STAMPS); _until["stamps"] = t + Mods.STAMP_T
 			if fl & Mods.F_GREASE: back = maxf(back, Mods.GREASE * Mods.n(m, "n_grease"))
-		if p[3] != null: back = maxf(back, _leave(p[3], t))
+		if p[3] != null: back = maxf(back, _leave(p[3], t, false))
 	return back
 var _tasted := []                # the last three elements, for a Three-Course Spell
 func _more(k: String, n: int, most: int, t: float, secs: float) -> void: mark[k] = mini((mark.get(k, 0) if _until.get(k, -1.0) > t else 0) + n, most); _until[k] = t + secs
@@ -978,7 +1010,7 @@ func _fade(t: float) -> void:
 	## What of it is still there at that time.
 	mark["st"] = LASTS.keys().reduce(func(n, q): return n | (q if _until.get(q, -1.0) > t else 0), 0)
 	mark["fight"] = t
-	for q in ["stamps", "open", "ramp", "caught", "prick", "rage", "super"]: if _until.get(q, -1.0) <= t: mark.erase(q)
+	for q in ["busy", "stamps", "open", "ramp", "caught", "prick", "rage", "super"]: if _until.get(q, -1.0) <= t: mark.erase(q)
 
 const SETS := 8                  # a load goes off at no more targets than this,
 const SPARE := 24.0              # and shots that came out of a trigger share this many repeats in one cast. Without it triggers inside of triggers multiply each other: eight, sixty-four, five hundred
@@ -1006,7 +1038,7 @@ static func _tag(t: Dictionary, m: Dictionary, d: Dictionary, el: int, fl: int, 
 	if fl & Mods.F_DOOR and not int(Mods.deaf(d)[1]) & Mods.F_DOOR: t["door"] = true
 	if m.has("credit") and not "credit" in Mods.deaf(d)[0]: t["credit"] = true
 	if d.get("parry", false): t["parry"] = true
-	if fl & Mods.F_NEAR and not fist: t["close"] = true
+	if fl & Mods.F_NEAR: t["close"] = true
 	if fl & Mods.F_PUNCH and d.get("melee", false): t["stamps"] = true
 	if fl & Mods.F_GREASE and d.get("melee", false): t["manaback"] = true
 	if d.kind == "wxask": t["storm"] = true
@@ -1025,11 +1057,16 @@ static func _tag(t: Dictionary, m: Dictionary, d: Dictionary, el: int, fl: int, 
 	if fl & Mods.F_WX: t["weather"] = true
 	if fl & Mods.F_HEX: t["hex"] = true
 	if d.kind in ["well", "hole"]: t["pull"] = true
-	if m.get("tr", 0) and not here and not ray and not fist: t["trail"] = true
+	if m.get("tr", 0) and (d.kind == "lunge" or not here and not ray and not fist): t["trail"] = true
+	if fist:
+		if m.has("critsip") or m.has("reclaim"): t["steal"] = true
+		if m.has("drag"): t["pull"] = true
+		if m.has("decline"): t["shield"] = true
+		if d.kind in ["swing", "whirl"] and (m.has("roundtrip") or m.has("advance") and d.id != "divineblade"): t["move"] = true
 	if fl & Mods.F_PHASE and not here and not ray and not fist: t["phase"] = true
 	if fl & (Mods.F_CRITWET | Mods.F_CRITBURN | Mods.F_CRITOIL | Mods.F_CRITICE | Mods.F_CRITTOX): t["critif"] = true
 	if fl & (Mods.F_REAP | Mods.F_SHATTER | Mods.F_OPEN): t["sometimes"] = true
-	if fist or fl & Mods.F_ORBIT or (not here and not ray and d.type == Mods.T.PROJ and d.s * m.get("smul", 1.0) * d.l * m.get("lmul", 1.0) < 9.0): t["near"] = true
+	if d.id != "divineblade" and (fist or fl & Mods.F_ORBIT or (not here and not ray and d.type == Mods.T.PROJ and d.s * m.get("smul", 1.0) * d.l * m.get("lmul", 1.0) < 9.0)): t["near"] = true
 
 func rate() -> Array:
 	## Damage per second over one full cycle, as in sustained() but without playing it through, and the share of it the mana can sustain.

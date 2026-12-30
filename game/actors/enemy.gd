@@ -26,6 +26,7 @@ var hexed := false             # an animal for a moment, see hex()
 var open_until := 0.0; var open_by := 0.0      # a Letter Opener was here: how long, and what it adds. Everybody has their own
 var winding := false
 var rooted := false; var asleep := false; var aloft := false; var small := false; var quiet := false; var lost := false      # what the woes look like, for everybody, see afflict()
+var blade_pull_at := -1.0
 var bare_until := -9.0; var hat_until := -9.0; var glitters := false; var notes := {}; var last := {}      # everybody has their own, see Gags
 var flash := 0.0
 var shown := 0.0               # seconds the health bar stays visible

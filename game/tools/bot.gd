@@ -1939,6 +1939,100 @@ func s_blows() -> void:
 	check("and is back after %d ms" % (Time.get_ticks_msec() - ms), Engine.time_scale == 1.0 and Time.get_ticks_msec() - ms < 400)
 	Engine.time_scale = 0.5; Feel.slow(60, 90, 0.05); check("but not when somebody else has set the clock", Engine.time_scale == 0.5); Engine.time_scale = 1.0; pinned.clear(); Enemies.I.clear()
 
+func s_blades() -> void:
+	## Local hand attacks only. Compare on a real enemy with no random crits.
+	Weather.I.set_all("clear"); Enemies.I.paused = true; P.god = true; Game.perks = []; Game.touch()
+	go(60, 330); P.yaw = 0.0; P.pitch = 0.0; await wait(0.6)
+	var a := _mob(Vector3(0, 0, -3)); await _hold(0.15)
+	var odds := {}
+	for id in ["bat", "divineblade", "pulse", "chair", "shake40", "boom"]:
+		var mod := Mods.get_mod(id); odds[id] = mod.cr; mod.cr = 0.0
+	await _swing(["bat"]); var base := _lost(a)
+	P.hp = P.max_hp - 40.0; var hp := P.hp
+	var combo := []
+	for i in 3:
+		await _swing(["strike3", "critsip", "bat"]); combo.append(_lost(a))
+	check("3 swings %s, %.2f HP restored" % [combo, P.hp - hp], combo == [base, base, 2 * base] and absf(P.hp - hp - base * 0.06) < 0.04)
+	await _swing(["strike3", "chair"], 0.85); _lost(a)
+	await _swing(["strike3", "shake40"], 1.25); _lost(a)
+	check("multi-hit weapons count once each", P.blade.count == 2)
+	a.set_meta("home", P.global_position + Vector3.BACK * 9.0); await _swing(["strike3", "bat"])
+	a.set_meta("home", P.global_position + Vector3.FORWARD * 3.0); await _swing(["strike3", "bat"])
+	check("a miss breaks the streak", _lost(a) == base and P.blade.count == 1)
+	var moments := []
+	var hit := func(_critical: bool): moments.append(Engine.get_physics_frames())
+	Game.hitmark.connect(hit)
+	await _swing(["shrine", "strike3", "bat"], 1.2); var cuts := _lost(a)
+	Game.hitmark.disconnect(hit)
+	check("10 separate impacts over the cycle (%d)" % moments.size(), moments.size() == 10 and moments[-1] > moments[0] + 4)
+	check("ten cuts, %d vs %d, one count" % [cuts, base], absi(cuts - base) <= 1 and P.blade.count == 2 and P.blade.pending.is_empty())
+	hp = P.hp
+	equip(1, ["sure", "pulse"]); P._fire(1, Game.powers[1], 0); await _hold(0.5); var bullet := _lost(a)
+	equip(1, ["critsip", "strike3", "shrine", "sure", "pulse"]); P._fire(1, Game.powers[1], 0); await _hold(0.5)
+	var other := _lost(a)
+	check("other hand bullet %d vs %d, no heal or streak" % [other, bullet], other == bullet and bullet > 0 and absf(P.hp - hp) < 0.01 and P.blade.count == 2)
+	await _swing(["critsip", "strike3", "shrine", "bat"], 1.2)
+	check("third rapid swing crits, heals 3% in total", absi(_lost(a) - 2 * base) <= 1 and absf(P.hp - hp - base * 0.06) < 0.04)
+	await _swing(["sidekick", "bat"], 0.4); var shadow := _lost(a)
+	check("one delayed 35%% swing (%d)" % shadow, absi(shadow - roundi(base * 1.35)) <= 1)
+	await _hold(1.7); await _swing(["annual", "bat"]); var first := _lost(a); await _swing(["annual", "bat"])
+	check("one year-end bonus (%d)" % first, absi(first - roundi(base * 2.6)) <= 1 and _lost(a) == base)
+	await _swing(["decline", "reclaim", "bat"], 0.05); _lost(a)
+	P.brace_t = 0.0; P.iframe = 0.0; P.god = false; hp = P.hp; P.hurt(20, 0, Vector3.BACK, a); P.god = true
+	check("guarded loss %.2f, gray %.2f" % [hp - P.hp, P.blade.gray], absf(hp - P.hp - 9.0) < 0.1 and absf(P.blade.gray - 3.15) < 0.1)
+	hp = P.hp; await _swing(["reclaim", "bat"])
+	check("counterattack and reclaim", _lost(a) == roundi(base * 1.5) and absf(P.hp - hp - minf(3.15, 0.025 * P.max_hp)) < 0.1)
+	# Shoot through a trigger: even a guaranteed critical hand weapon is a proxy.
+	P.hp = P.max_hp - 40.0; hp = P.hp
+	await _swing(["spark_t", "strike3", "critsip", "sure", "shrine", "bat"], 0.6)
+	check("a triggered bat is not a hand attack", _lost(a) >= base * 2 and absf(P.hp - hp) < 0.01 and P.blade.count == 0 and P.blade.pending.is_empty())
+	await _swing(["sure", "x2", "bat", "pulse"], 1.0); var mixed := _lost(a)
+	hp = P.hp
+	await _swing(["critsip", "shrine", "sure", "x2", "bat", "pulse"], 1.0); var rapid := _lost(a)
+	check("mixed cast %d vs %d, bat alone heals %.2f" % [mixed, rapid, P.hp - hp], mixed == rapid and mixed > 2 * base and absf(P.hp - hp - 0.06 * base) < 0.04)
+	await _swing(["add_t", "bat", "boom"], 1.0); var loaded := _lost(a)
+	await _swing(["shrine", "add_t", "bat", "boom"], 1.0); var payload := _lost(a)
+	check("payload fires once (%d vs %d)" % [loaded, payload], absf(loaded - payload) <= 1 and loaded > base)
+	await _swing(["magnet", "bat"], 0.1)
+	check("magnet pulls once", a.blade_pull_at > Fx.I.now and _lost(a) >= base + 6)
+	var b := _mob(Vector3(0, 0, -9)); var side := _mob(Vector3(3.2, 0, 0.6))
+	await _swing(["divineblade"]); var line := [_lost(a), _lost(b), _lost(side)]
+	check("blade pierces only the line %s" % [line], line == [96, 96, 0])
+	check("80 m reach", Melee.pierced(a, a.center() + Vector3.BACK * 79.9, Vector3.FORWARD, 80.0, 1.0) and not Melee.pierced(a, a.center() + Vector3.BACK * 82.0, Vector3.FORWARD, 80.0, 1.0))
+	var wall := StaticBody3D.new(); var shape := CollisionShape3D.new(); var box := BoxShape3D.new()
+	box.size = Vector3(8, 5, 0.25); shape.shape = box; wall.add_child(shape); add_child(wall)
+	wall.global_position = P.center() + Vector3.FORWARD * 5.0
+	await _swing(["divineblade"]); var blocked := [_lost(a), _lost(b)]
+	check("cover stops the blade %s" % [blocked], blocked == [96, 0])
+	wall.queue_free(); await _hold(0.1)
+	equip(0, ["near", "divineblade"]); var spear: Power = Game.powers[0]
+	var far := spear.distant_damage()
+	check("near and distant forecasts", far > 0 and absf(spear.sustained().dmg / far - 1.7) < 0.01)
+	await _swing(["near", "divineblade"]); var ranged := [_lost(a), _lost(b)]
+	check("no distant point-blank bonus %s" % [ranged], ranged == [163, 96])
+	await _swing(["broomswing", "bat"]); var edge := _lost(side)
+	check("sweep rim %d, centre full" % edge, edge == roundi(0.6 * base) and _lost(a) == base)
+	await _swing(["cosign", "bat"]); _lost(a); equip(1, ["bat"]); P._fire(1, Game.powers[1], 0); await _hold(0.3)
+	var stamped := _lost(a); check("other hand tears mark %d" % stamped, stamped == roundi(1.4 * base))
+	a.set_meta("home", P.global_position + Vector3.LEFT * 10.0); await _hold(0.15)
+	var start := P.global_position; equip(0, ["roundtrip", "bat"]); P.blade.pressed[0] = true; P._fire(0, Game.powers[0], 0)
+	await _hold(0.12); var travel := P.global_position.distance_to(start)
+	var back := P.blade.back(P, 0); await _hold(0.12)
+	check("round trip %.2f m and back" % travel, travel > 5.0 and back and P.global_position.distance_to(start) < 0.3 and _lost(b) >= base)
+	b.set_meta("home", start + Vector3.FORWARD * 7.5)
+	side.set_meta("home", start + Vector3.RIGHT * 14.0)
+	await _hold(0.95)
+	equip(0, ["fast", "bat"]); P.bot = {KEY_W: true}; P._fire(0, Game.powers[0], 0); P.bot = {"x": 1}
+	var step := P.global_position.distance_to(start); await _hold(0.15)
+	check("walking forward steps %.2f m into range" % step, step > 1.8 and step < 3.1 and _lost(b) >= base)
+	go(60, 330); await _hold(0.5); var home := P.global_position
+	await _swing(["shrine", "t_oil", "lunge"], 1.15)
+	var oil := Combat.I.zones.filter(func(z): return z.kind == "oil").size()
+	check("one lunge %.1f m, %d trail patches" % [P.global_position.distance_to(home), oil], oil == 3 and P.global_position.distance_to(home) < 12.0 and P.global_position.distance_to(home) > 6.0)
+	check("no melee upgrades on bullets or flying blades", Mods.HAND_MODS.all(func(k): return not Mods.can_merge("pulse", k) and not Mods.can_merge("slash", k) and not Mods.can_merge("saw0", k)))
+	for id in odds: Mods.get_mod(id).cr = odds[id]
+	pinned.clear(); Enemies.I.clear()
+
 func s_melee() -> void:
 	## What every melee module promises.
 	Weather.I.set_all("clear"); Enemies.I.paused = true; P.god = true; Game.perks = []; Game.touch(); go(60, 330); P.yaw = 0.0; P.pitch = 0.0; await wait(0.6)

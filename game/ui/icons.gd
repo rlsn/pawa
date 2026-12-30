@@ -4,6 +4,16 @@ class_name Icons
 
 const Y := "ffd23f"; const R := "ff5a5f"; const B := "4d9dff"; const G := "39d98a"; const W := "f4f7ff"; const O := "ff8a3d"; const V := "b98aff"; const C := "7fe8ff"; const K := "2a2440"; const T := "8dff4a"
 const ART := {
+	"divineblade": "f 87dafa M7 22L25 4L31 1L28 7L10 25z;f ffffff M8 22L31 1L10 24z;s ffd260 M5 17L15 27;s bf85ff M3 29L9 23;s 66ecff M3 14L14 3M18 22L28 12",
+	"reclaim": "f e5eaf9 M5 3H22L27 8V29L21 26L16 29L11 26L5 29z;f ff516e M13 8H19V13H24V18H19V23H13V18H8V13H13z",
+	"broomswing": "s ffd273 M5 27L21 11;f 6cc4fa M12 14L20 6L30 11L18 23z;s ffffff M15 14L23 7M18 18L27 10;s 6cf8ed M3 17Q5 5 18 2",
+	"decline": "f 56c7ed M16 2L29 7V14Q28 24 16 31Q4 24 3 14V7z;f 345498 M16 6L25 10V15L16 26L7 15V10z;s ffffff M11 11L21 20M11 20L21 11",
+	"cosign": "f 95c3ff M2 7H18V26H2z;f ffe2ac M14 3H30V22H14z;s 384b8b M5 12H10M18 8H26;s de526b M8 19L13 23L24 12",
+	"annual": "f ff6778 M3 13H29V29H3z;f ffa748 M1 9H31V15H1z;f ffe56d M13 9H19V29H13z;s ffe56d M16 9Q5 9 7 4Q11 0 16 9Q21 0 25 4Q27 9 16 9",
+	"roundtrip": "f 6de4ff M2 7H21V2L31 10L21 18V13H2z;f f3be66 M30 25H11V30L1 22L11 14V19H30z",
+	"critsip": "f ff4467 M16 29L3 16Q-1 4 10 5L16 9L22 5Q33 4 29 16z;s ffffff M3 16H10L13 12L17 21L21 15H30",
+	"strike3": "c 67d9ff 6 22 4;c 67d9ff 15 22 4;f ffd034 M22 1L26 9L32 9L27 15L30 23L22 18L15 20L18 14L12 9L20 9z;c ffffff 22 12 2",
+	"shrine": "f ee455b M2 5Q16 9 30 5L28 11H4z;f fd9962 M7 10H11V29H7zM21 10H25V29H21z;s ff475e M4 16H28;s ffffff M3 27L24 5M12 30L30 11",
 	# the wheel of dances, white because it is tinted
 	"e_robot": "c ffffff 16 6 0.1;f ffffff M12 3h8v7h-8z;s ffffff M16 11v9M13 20v9M19 20v9M16 13H8V6M16 13h8v7", "e_worm": "c ffffff 27 17 3;s ffffff M24 19q-4 5-7-1t-7 1-7 5M23 20v5", "e_guitar": "c ffffff 14 6 3.5;s ffffff M14 11v9M14 20l-6 9M14 20l6 4-1 5M14 13l-5 5 6 2M14 13l8 1 4-5;s ffffff M12 21L29 7",
 	"hat": "f ff5a5f M9 5h14v15H9z;f ffd23f M9 15h14v5H9z;f ff5a5f M3 20h26v5H3z;f ffffff M12 7h2v7h-2z",
