@@ -2,6 +2,12 @@
 
 ## 0.18.4
 
+**Combat and camps**
+- After a world boss falls, you have five minutes to collect your rewards and adjust your powers. Monsters stop chasing you in the arena, at the loot and in the nearby camp marked on your map. The camp waits to spawn its next group until the break ends.
+- Enemy mines now trigger at half the previous distance. Their blasts are just as powerful. Your own mines work as before.
+- Shots fired directly from your hands catch monsters a little more easily when you graze them.
+- The stone fire rings at camps now have flickering orange-red flames, drifting sparks and warm light.
+
 **Your look**
 - What you wear on your back has a colour of its own now, whether that is wings, a cape or a piggy bank. Gold wings, for example. The first choice takes the paint off again.
 

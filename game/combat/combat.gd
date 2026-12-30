@@ -654,7 +654,9 @@ func _step(p: Proj, dt: float) -> void:
 			p.pos += mv; return
 		"mine":
 			p.tick += dt; if fmod(p.tick, 1.0) < dt: Fx.light(p.pos + Vector3.UP * 0.4, p.col, 0.8, 3.0, 0.2)
-			if p.age > 0.5 and nearest(p.pos, p.d.get("near", 3.0) * p.size, c.team, {}) != null: Sfx.at("wind", p.pos, -4.0, 1.5); _finish(p, Vector3.UP, null)
+			# Measured to the player's centre, about 0.83 m above a mine on flat ground.
+			var trigger_radius: float = p.d.get("near", 1.5 if enemy_shot else 3.0) * p.size
+			if p.age > 0.5 and nearest(p.pos, trigger_radius, c.team, {}) != null: Sfx.at("wind", p.pos, -4.0, 1.5); _finish(p, Vector3.UP, null)
 			else: p.pos += mv
 			return
 		"nado":
@@ -777,6 +779,8 @@ func _bounce_back(p: Proj, z: Zone) -> void:
 
 func _shake_off(p: Proj) -> void: p.home = 0.0; p.fl &= ~Mods.F_AUTOAIM      # dodged: it flies on instead of turning around for another try
 
+const SHOT_MARGIN := 0.22
+
 func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 	## Swept contact with whoever this shot can hurt. Returns true when the projectile goes no further in this step: it is spent, or on its way to the next monster.
 	var c := p.c
@@ -801,7 +805,10 @@ func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 			if Geometry3D.get_closest_point_to_segment(t.center(), a, b).distance_to(t.center()) < p.r + 0.6: p.pos = t.center(); _finish(p, -p.vel.normalized(), t); return true
 		return false
 	var seg := b - a; var L := seg.length()
-	_look_up(); var r := p.r; var mid := _mid; var thick := _thick; var who := _who
+	# Give direct shots a little leeway without scaling their visuals, blasts or splinters.
+	var assist: bool = p.depth == 0 and p.d.type == Mods.T.PROJ and not c.has("ghost")
+	var r := p.r + (SHOT_MARGIN if assist else 0.0)
+	_look_up(); var mid := _mid; var thick := _thick; var who := _who
 	for i: int in around(a, r + L):
 		var q := mid[i]; var ox := q.x - a.x
 		if ox > 9.0 or ox < -9.0: continue
@@ -814,7 +821,11 @@ func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 			if L < 0.001: q.y = clampf(a.y, q.y - e.hs, q.y + e.hs)
 			else: var two := Geometry3D.get_closest_points_between_segments(a, b, q - Vector3.UP * e.hs, q + Vector3.UP * e.hs); cp = two[0]; q = two[1]
 		elif L >= 0.001: cp = Geometry3D.get_closest_point_to_segment(q, a, b)
-		if cp.distance_squared_to(q) < reach * reach:
+		var gap := cp.distance_squared_to(q)
+		if gap < reach * reach:
+			# The extra margin must not reach a target on the other side of cover.
+			var direct := thick[i] + p.r
+			if gap >= direct * direct and not (p.fl & Mods.F_PHASE) and not _ray(cp, q, 1 | 8).is_empty(): continue
 			p.hit[e.eid] = true
 			_strike(p, e, p.vel.normalized() if L > 0.001 else Vector3.UP, cp)
 			if e.reflects(p, cp): p.vel = p.vel.bounce(-p.vel.normalized()); return false
