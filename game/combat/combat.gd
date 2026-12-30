@@ -823,9 +823,12 @@ func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 		elif L >= 0.001: cp = Geometry3D.get_closest_point_to_segment(q, a, b)
 		var gap := cp.distance_squared_to(q)
 		if gap < reach * reach:
-			# The extra margin must not reach a target on the other side of cover.
 			var direct := thick[i] + p.r
-			if gap >= direct * direct and not (p.fl & Mods.F_PHASE) and not _ray(cp, q, 1 | 8).is_empty(): continue
+			if gap >= direct * direct:
+				# Count a graze at closest approach. A head-on shot must still arrive
+				# at its usual impact point before it drops a nest or other payload.
+				if L < 0.001 or (q - b).dot(seg) > 0.0 or (q - a).dot(seg) < 0.0: continue
+				if not (p.fl & Mods.F_PHASE) and not _ray(cp, q, 1 | 8).is_empty(): continue
 			p.hit[e.eid] = true
 			_strike(p, e, p.vel.normalized() if L > 0.001 else Vector3.UP, cp)
 			if e.reflects(p, cp): p.vel = p.vel.bounce(-p.vel.normalized()); return false
