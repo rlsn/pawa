@@ -55,6 +55,7 @@ var kick := 0.0
 var bloom := 0.0               # how far the last cast has thrown the crosshair open, in pixels, see _open()
 var jar := Vector3.ZERO; var shove := 0.0      # the knock the camera has taken, as angles and as metres back. The aim stays where it is, see Feel
 var stick := 0.0               # a swing has landed: your feet stop with it for so long
+var blade := BladeSkills.new()
 var brace_t := 0.0             # a swing has landed: what hits you now hurts less
 var cam_dist := 5.4
 var sight := Basis()           # where the camera would look without a knock: that is where you aim
@@ -329,12 +330,15 @@ func _powers(dt: float) -> void:
 		if wx.has("mana"): p.mana = minf(p.mana + p.pot.regen * p.regen_mult * wx.mana * dt, p.pot.mana)
 		if hurry_t > 0.0: p.wait_cast = maxf(p.wait_cast - dt * Gags.HURRY, 0.0); p.wait_rech = maxf(p.wait_rech - dt * Gags.HURRY, 0.0)
 		if hurry > 1: p.wait_cast = maxf(p.wait_cast - dt, 0.0); p.wait_rech = maxf(p.wait_rech - dt, 0.0)
+	var previous := holding
 	holding = [false, false]; if down or Game.ui_open or leave_t > 0.0 or not (has_control() or not bot.is_empty()): return
 	var near := 0
 	for e in Enemies.I.units: if e.global_position.distance_to(global_position) < 18.0: near += 1
 	for i in 2:
 		var held: bool = bot.get("fire%d" % i, false) if not bot.is_empty() else (Game.ui.looking() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT if i == 0 else MOUSE_BUTTON_RIGHT) or Pad.I.fires(i))
 		var pw: Power = Game.powers[i]; holding[i] = held
+		blade.pressed[i] = held and not previous[i]
+		if blade.pressed[i] and blade.back(self, i): continue
 		if held and pw.ready(): _fire(i, pw, near)
 		elif held and trouble[i].t < 9.0: trouble[i].t += dt
 
@@ -357,15 +361,17 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	var sly: float = Gags.VEIL_K if veil_t > 0.0 else 1.0; veil_t = 0.0
 	var af: Dictionary = pw.pot.affix; if not af.is_empty() and randf() > pow(0.85, Mods.bonus(af, "save")): if before > pw.mana: pw.mana = before; Fx.word(center() + Vector3.UP * 1.4, Loc.t("Free cast"), Color("6fb4ff"))
 	var toll := _bloody(tree); if toll > 0: hp = maxf(hp - 3.0 * toll, 1.0)
+	var ticket := blade.prepare(self, tree, i, pw.wait_all)
 	var side := aim_flat().cross(Vector3.UP) * (0.42 if i == 1 else -0.42)
 	var mz := center() + Vector3.UP * 0.42 + side + look_dir() * 0.55
 	var ap := aim_point()
+	if not ticket.is_empty(): ticket.aim = ap
 	var dir := (ap - mz).normalized()
 	if dir.dot(look_dir()) < 0.3: dir = look_dir()
 	var pr := [i, tree, mz, dir, randi(), Game.dmg_mult() * sly, (1.0 + 0.3 * Mods.bonus(af, "speed")) * pw.pot.get("speed", 1.0), 1.0 + 0.25 * Mods.bonus(af, "size"), pw.pot.spread + Weather.K[Weather.I.here].get("spread", 0.0), Game.stat("crit") + 0.12 * Mods.bonus(af, "crit")]
 	rig.arm["l" if i == 0 else "r"] = 1.0; Melee.wield(rig, i, tree)
 	if _asks(tree, "super"): super_n += 1; if super_n == 15: Fx.shell(center(), 3.5, Color("ffd23f"), 0.5); Fx.word(center() + Vector3.UP * 1.6, Loc.t("Final form"), Color("ffd23f"), true); Sfx.play("pickup_rare", -4.0)
-	send(pr, af); fx.shot(tree, pr, af); _recoil(tree, dir); bloom = maxf(bloom, _open(Mods.widest(tree, pr[8]), Mods.recoil(tree)))
+	send(pr, af, false, ticket); fx.shot(tree, pr, af); _recoil(tree, dir); bloom = maxf(bloom, _open(Mods.widest(tree, pr[8]), Mods.recoil(tree)))
 	var el = tree[1][0][0]
 	var d := Mods.at(el)
 	var heavy: float = clampf((d.d + d.xd) / 60.0, 0.1, 1.2)
@@ -391,10 +397,12 @@ func _recoil(tree: Array, dir: Vector3) -> void:
 static func _bloody(shot: Array) -> int:      # how often this cast asks for blood. A trigger's load is part of it
 	return int(shot[0].get("blood", 0)) + shot[1].reduce(func(n, p): return n + (_bloody(p[3]) if p[3] != null else 0), 0)
 
-func send(pr: Array, af: Dictionary, perk := false) -> void:
+func send(pr: Array, af: Dictionary, perk := false, ticket := {}) -> void:
 	## Fire here and on every other screen.
 	pr = pr.slice(0, 10); var add := Game.shot_add(); if not add.is_empty(): pr.append(add)
-	var c := ctx(pr, true, self, af); Combat.I.cast(Combat.world(c) if perk else c, pr[1], pr[2], pr[3]); Net.send_all("pcast", pr)
+	var c := ctx(pr, true, self, af)
+	if not ticket.is_empty(): c.blade = ticket
+	Combat.I.cast(Combat.world(c) if perk else c, pr[1], pr[2], pr[3]); Net.send_all("pcast", pr)
 
 static func _snd(d: Dictionary) -> String:
 	if Melee.swings(d): return "swing"
@@ -435,6 +443,7 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "", from :=
 	dmg *= (1.0 - Game.stat("eres") if el & 15 else 1.0)
 	dmg *= (1.0 - Game.stat("armor")) * (1.0 - BRACE if brace_t > 0.0 else 1.0) * (0.5 if Game.buff.soup > 0.0 else 1.0) * (1.0 - Game.stat("guard") if guard_t > 0.0 else 1.0)
 	if dmg <= 0.0: velocity += kb; return
+	if not dot and blade.block(self, src, kb): dmg *= 0.45; kb = Vector3.ZERO
 	if not dot:
 		# A direct hit and its own blast, or a volley, land within a moment. The hardest part counts in full and the
 		# rest adds a little, in whichever order they arrive, so a direct hit is never milder than a near miss.
@@ -448,6 +457,7 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "", from :=
 	if from.is_empty(): cause = ["hit", src.title()] if by == "" and is_instance_valid(src) and src is Enemy else [by, ""]
 	else: cause = [by if by != "" and from[0] == "hit" else from[0], from[1]]
 	hp -= dmg
+	if not dot and is_instance_valid(src) and src is Enemy: blade.wound(self, dmg)
 	if not dot:
 		Awards.note("hit"); if by == "bolt": Awards.note("bolt")
 		velocity += kb; hurt_t = 0.0; flow = 0.0; super_n = 0
@@ -491,6 +501,7 @@ func heal(v: float, show: bool, share := true) -> void:
 	if share: fx.meal(v)
 	var was := hp
 	hp = minf(hp + v * Asc.heal(), max_hp)
+	if blade.gray > 0.0: blade.recovered(hp - was)
 	if show and hp - was >= 1.0: Fx.number(center() + Vector3.UP, hp - was, Color("7dff9a"), false, Kit.plus(roundf(hp - was))); for i in 4: Fx.p(center() + Fx.rv() * 0.6, Vector3(0, 2.2, 0), Color("7dff9a"), 0.6, 0.2, 0.02)
 
 func _status(dt: float) -> void:

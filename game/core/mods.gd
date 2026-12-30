@@ -79,7 +79,12 @@ const RECOIL := {"spark": 0.6, "pulse": 1.5, "nail": 0.8, "buck": 5.0, "card": 0
 	"nuke": 20.0, "gossip": 1.2, "stapler": 0.3, "marker": 0.2, "drone": 1.0, "saw0": 0.2, "tele": 0.8, "rushhour": 14.0, "interview": 2.5, "yesterday": 5.0, "flare": 1.0, "missile": 3.0, "tnt": 2.0, "cannon": 9.0, "hex": 1.0,
 	"cease": 0.8, "levit": 0.8, "ooo": 0.6, "mum": 3, "potion": 1.6, "forkspear": 1.6, "filler": 0.8, "imp": 0.8, "frogs": 0.8, "webs": 0.6, "palm": 1.2, "stare": 0.1, "rubber": 0.8, "clip": 0.8, "coffee": 1.5, "potato": 2, "dodge": 1.5, "traffic": 1.5, "duck": 1.2, "confetti": 4, "shuriken": 0.6, "blower": 4, "toaster": 1.5, "pigeon": 0.6, "restrain": 2, "broom": 1.5, "hook": 2, "bleed": 1.5, "invoice": 1, "plan": 1.2, "shield": 1.5, "grapple": 0.5, "downsized": 1.2, "vending": 1, "micro": 1, "disco": 0.5, "stag": 1.5, "snowball": 2, "wish": 0.5, "crew": 0.5, "inhale": 6, "army": 1, "swords": 0.5, "recall": 3, "takeover": 1, "opinion": 0.5, "piano": 1, "train": 1, "final": 6, "dragon": 2, "crowdfund": 10, "moon": 1, "course": 2}
 const MEL := {"melee": true, "kind": "swing", "v": "none", "s": 0.0, "l": 0.2, "p": 99, "r": 1.0}      # what all swings share
-static func melee(m: Dictionary) -> bool: return m.get("melee", false) or m.id in ["reach", "grease", "punch", "follow", "p_melee", "p_guard"]
+const HAND_MODS := ["reclaim", "broomswing", "decline", "cosign", "annual", "roundtrip", "critsip", "strike3", "shrine"]
+const HAND_KINDS := ["swing", "whirl", "lunge", "slam"]
+static func hand_part(part: Array) -> bool:
+	return part.size() < 6 or (part.size() > 6 and part[4] == 1.0 and part[5] == 1.0)
+
+static func melee(m: Dictionary) -> bool: return m.get("melee", false) or m.id in HAND_MODS or m.id in ["reach", "grease", "punch", "follow", "p_melee", "p_guard"]
 static func merge(a: Dictionary, b: Dictionary) -> Dictionary:
 	for k in b:
 		if k in MUL_KEYS: a[k] = both(a.get(k, 1.0), b[k])
@@ -203,9 +208,18 @@ const CLOSE := F_PUNCH | F_GREASE | F_GUST
 static func deaf(d: Dictionary) -> Array:
 	var k: String = d.kind; var out := _deaf(d, k); if k == "again": return [[], 0]
 	if k in ["drone", "blink", "tele", "decoy"] or d.has("reach"): out[1] |= F_DOOR
+	if k not in HAND_KINDS: out[0].append_array(HAND_MODS)
+	if k not in ["swing", "whirl"] or d.id == "divineblade": out[0].append("advance")
+	if k in ["lunge", "slam"]: out[0].append("roundtrip")
+	if k == "lunge" or d.id == "divineblade": out[0].append("broomswing")
+	if k in HAND_KINDS and d.has("uses"): out[0].append("annual")
 	if not d.get("melee", false): out[0].append("reach"); out[1] |= CLOSE
 	elif not k in ["swing", "whirl"]: out[1] |= F_GUST
 	if d.type != T.PROJ or k in HERE or k in SOLO or k in ["zap", "laser", "orbital", "drone", "blink", "decoy", "wxask", "swing", "whirl", "lunge", "slam"]: out[0].append_array(FLY)
+	if k in HAND_KINDS: out[0].erase("drag")
+	if k == "swing": out[0].erase("mini")
+	if k == "lunge": out[0].erase("tr")
+	if d.id == "divineblade": out[0].append("reach")
 	if k in SOLO or k in ["blink", "decoy", "wxask", "heal", "shield", "slow", "sentry"]: out[0].append_array(HIT + OWN)
 	elif k == "zone": out[0].append_array(HIT)
 	return out
@@ -475,7 +489,7 @@ static func _build() -> void:
 	_add("rage_m", "Road Rage", M, 1, 6, "+20 damage, 6 degrees more spread, +3 m/s recoil.", {"m": {"dmg": 20.0, "spread": 6.0, "rec": 3.0}, "cd": 0.08})
 	_add("light", "Skip Leg Day", M, 1, 4, "3x speed, tighter aim, less recoil. -6 damage.", {"m": {"dmg": -6.0, "smul": 3.0, "spread": -6.0, "rec": -2.0}, "cd": -0.05})
 	_add("crit", "Sharp Eye", M, 1, 5, "+18% critical chance. Beyond 100%, crits hit harder still.", {"m": {"crit": 0.18}})
-	_add("fast", "Tailwind", M, 0, 3, "Projectiles fly 80% faster.", {"m": {"smul": 1.8, "dmg": 2.0}})
+	_add("fast", "Tailwind", M, 0, 3, "Projectiles fly 80% faster. Hold forward to step up to 3 m into a swing or spin.", {"m": {"smul": 1.8, "dmg": 2.0, "advance": 1}})
 	_add("crit2", "Tunnel Vision", M, 2, 14, "+40% critical chance. Beyond 100%, crits hit harder still.", {"m": {"crit": 0.4}})
 	_add("sure", "Sure Thing", M, 1, 8, "+100% critical chance. Beyond 100%, crits hit harder still.", {"m": {"crit": 1.0}, "uses": 30})
 	_add("critx", "Overkill", M, 3, 20, "Critical hits deal 4x damage instead of 2x. Every further one adds 2x more.", {"m": {"fl": F_CRITX, "n_critx": 1}})
@@ -512,9 +526,9 @@ static func _build() -> void:
 	_add("boomr", "Return to Sender", M, 1, 6, "Projectiles come back to you.", {"m": {"fl": F_BOOMER, "pierce": 1, "lmul": 1.4}})
 	_add("accel", "Momentum", M, 0, 5, "Accelerates forever. Direct hits do 40% more for every second the shot has flown.", {"m": {"fl": F_ACCEL | F_FAR, "n_accel": 1}})
 	_add("phase", "Noclip", M, 2, 12, "Passes through walls and terrain. +25% lifetime.", {"m": {"fl": F_PHASE, "lmul": 1.25}})
-	_add("t_fire", "Burnout", M, 1, 10, "Leaves a trail of fire. A second one makes any trail hurt more.", {"m": {"tr": FIRE, "n_trail": 1}})
-	_add("t_tox", "Slug Trail", M, 1, 8, "Leaves a trail of acid. A second one makes any trail hurt more.", {"m": {"tr": TOX, "n_trail": 1}})
-	_add("t_oil", "Leaky Tank", M, 0, 4, "Leaves a trail of oil. Now find a spark. A second one makes any trail hurt more.", {"m": {"tr": OIL, "n_trail": 1}})
+	_add("t_fire", "Burnout", M, 1, 10, "Shots and lunges leave a trail of fire. Stacking boosts trail damage.", {"m": {"tr": FIRE, "n_trail": 1}})
+	_add("t_tox", "Slug Trail", M, 1, 8, "Shots and lunges leave a trail of acid. Stacking boosts trail damage.", {"m": {"tr": TOX, "n_trail": 1}})
+	_add("t_oil", "Leaky Tank", M, 0, 4, "Shots and lunges leave a trail of oil. Stacking boosts trail damage.", {"m": {"tr": OIL, "n_trail": 1}})
 	_add("kb", "Rejection", M, 0, 3, "Huge knockback.", {"m": {"kb": 16.0, "dmg": 3.0}})
 	_add("quick", "Quick Hands", M, 0, 4, "0.12 s less cast delay.", {"cd": -0.12, "m": {}})
 	_add("rech", "Power Nap", M, 1, 8, "0.35 s less recharge.", {"rt": -0.35, "m": {}})
@@ -562,14 +576,14 @@ static func _build() -> void:
 	_add("slowburn", "Slow Burn", M, 0, 7, "Everything it does, it does again: another 60% of the damage, over 4 s.", {"m": {"linger": 0.6, "n_on": 1}})
 	_add("zerog", "Zero-G Meeting", M, 0, 6, "+3 damage. Whoever is hit floats for a moment. Bosses are too heavy.", {"m": {"floaty": 0.7, "dmg": 3.0, "n_on": 1}})
 	_add("tips", "Tip Jar", M, 0, 3, "+3 damage. Hits on monsters sometimes knock a coin loose.", {"m": {"tips": 0.06, "dmg": 3.0, "n_on": 1}})
-	_add("sidekick", "Sidekick", M, 0, 8, "A tiny second shot flies alongside. It does 35% of the damage and carries nothing.", {"m": {"mini": 0.35, "n_on": 1}})
+	_add("sidekick", "Sidekick", M, 0, 8, "A small shot follows for 35% damage. A hand swing leaves a 35% afterimage after 0.22 s. Neither carries a payload.", {"m": {"mini": 0.35, "n_on": 1}})
 	_add("later", "Procrastination", M, 0, 5, "The shot hangs in the air for a second first. Then it does 80% more damage.", {"m": {"wait": 1.0, "n_on": 1}})
 	_add("glitter", "Glitter", M, 0, 2, "+5 damage. It never comes off.", {"m": {"dmg": 5.0, "glitter": 1, "n_on": 1}})
 	_add("passon", "Pass It On", M, 1, 12, "Three seconds later the victim bursts, for 40% of what it took from you until then, and everybody next to it catches it as well.", {"m": {"infect": 0.4, "n_on": 1}})
 	_add("domino", "Domino", M, 1, 8, "Damage that a monster did not need to fall goes on to the next one.", {"m": {"spill": 1, "dmg": 4.0, "n_on": 1}})
 	_add("echoes", "Echo Chamber", M, 1, 10, "Every hit repeats a moment later, at 30% of its damage.", {"m": {"echo": 0.3, "n_on": 1}})
 	_add("shark", "Pool Shark", M, 1, 6, "+3 bounces, and every one of them goes for a monster.", {"m": {"bounce": 3, "shark": 1, "n_on": 1}})
-	_add("magnet", "Magnetised", M, 1, 8, "+6 damage. Shots drag the monsters they pass along with them. Bosses hold on to something.", {"m": {"drag": 1.0, "dmg": 6.0, "n_on": 1}})
+	_add("magnet", "Magnetised", M, 1, 8, "+6 damage. Shots drag foes along. Hand strikes pull them in once per 0.6 s. Bosses resist.", {"m": {"drag": 1.0, "dmg": 6.0, "n_on": 1}})
 	_add("brain", "Big Brain", M, 1, 8, "+1 damage for every 12 points of mana your potential holds, up to +40.", {"m": {"brain": 1.0, "n_on": 1}})
 	_add("rush", "Rush Order", M, 1, 6, "+3% damage for every m/s you are moving at when you cast.", {"m": {"rush": 0.03, "n_on": 1}})
 	_add("pals", "Friendship Is Damage", M, 1, 8, "+10% damage, and +20% for every teammate within 25 m.", {"m": {"pals": 0.2, "dmul": 1.1, "n_on": 1}})
@@ -672,6 +686,18 @@ static func _build() -> void:
 	_add("p_rock", "Pet Rock", S, 1, 0, "Circles around you and catches one hit for you every 14 s. Very loyal. Is a rock.", {"pas": {"rock": 1.0}})
 	_add("p_theme", "Theme Music", S, 2, 0, "+20% damage while a boss is after you. It is your music now.", {"pas": {"theme": 0.2}})
 	_add("p_crit", "Horoscope", S, 2, 0, "+10% crit on everything. The stars insist.", {"pas": {"crit": 0.1}})
+
+	# Append only. Earlier module numbers also travel over the network.
+	_add("divineblade", "Divine Spear", P, 2, 24, "An 80 m instant sword thrust. Zabuza's weapon among the Seven Ninja Swordsmen.", _x(MEL, {"d": 96.0, "reach": 80.0, "cone": 0.0, "stays": true, "cd": 0.26, "k": 2.0, "c": Color("97eaff")}))
+	_add("reclaim", "Workers' Comp", M, 0, 4, "Recover 35% of recent wounds with close melee hits for 2.5 s. Up to 2.5% max HP per half second.", {"m": {"reclaim": 1}})
+	_add("broomswing", "Clean Sweep", M, 0, 4, "Swings gain 50 degrees on each side, spins and slams gain a 1.5 m rim. Added area deals 60% damage.", {"m": {"broomswing": 1}})
+	_add("decline", "Refused Delivery", M, 1, 8, "Melee guards for 0.4 s every 2.2 s. Block 55% of one frontal hit and its push. Next melee hit within 2 s gains 50%.", {"m": {"decline": 1}})
+	_add("cosign", "Countersign", M, 1, 8, "Melee marks one foe for 3 s. Hit it with the other hand in melee for a 40% elemental shockwave. Once per 0.6 s.", {"m": {"cosign": 1}})
+	_add("annual", "Year-End Bonus", M, 2, 14, "Rest this hand 1.6 s for +160% on the first direct melee hit. One charge across both hands. No limited-use weapons.", {"m": {"annual": 1}})
+	_add("roundtrip", "Round Trip Pass", M, 2, 14, "Tap to blink to a visible foe within 12 m and swing. Tap again in 1.2 s to cut for 35% and return. Recharges in 2.4 s.", {"m": {"roundtrip": 1}})
+	_add("critsip", "Instant Crit Rebate", M, 1, 8, "Each direct melee critical hit heals for 3% of damage dealt. Shares the life steal limit.", {"m": {"critsip": 1}})
+	_add("strike3", "Three Strikes", M, 1, 6, "On the same enemy, every third consecutive melee attack is a guaranteed critical. One count per cast.", {"m": {"strike3": 1}})
+	_add("shrine", "Malevolent Kitchen", M, 2, 12, "Ten melee strikes in the normal interval, each at 10% damage. No extra mana, movement or trigger casts.", {"m": {"shrine": 1}})
 
 static func _x(a: Dictionary, b: Dictionary) -> Dictionary:
 	var d := a.duplicate()

@@ -30,7 +30,7 @@ static func grade(rng: RandomNumberGenerator, k: String, level: float, luck := 0
 	r = maxi(r, least); return mini(r + 1, 4) if luck > 0.0 and rng.randf() < luck * LUCK else r
 const FOND := 0.35             # how often a module is one that its region is fond of. How rare it is has been rolled before that, so no region is richer than another
 const FAVOURITES := [          # by Geo.B. Every region has something common, uncommon and rare, the first ones are what the map shows
-	["potato", "duck", "dodge", "trolley", "bees", "cat", "ball", "quick", "breakfast", "p_comfy", "broom", "nest", "sedan"],
+	["potato", "duck", "dodge", "trolley", "bees", "cat", "ball", "quick", "breakfast", "p_comfy", "broom", "nest", "sedan", "reclaim"],
 	["frogs", "imp", "webs", "stag", "home", "saw", "float", "sidekick", "bees", "nest", "wish", "passon", "credit"],
 	["frost", "snowball", "long", "cryo", "critice", "snowcloud", "m_ice", "later", "attention", "p_layer", "overpaid", "nobody"],
 	["traffic", "miles", "hubcap", "rush", "fire", "mach", "fast", "molotov", "t_fire", "brim", "firecloud", "sedan"],
@@ -38,7 +38,7 @@ const FAVOURITES := [          # by Geo.B. Every region has something common, un
 	["banana", "water", "coffee", "grapple", "magnet", "cloud", "duck", "m_wet", "critwet", "p_fins", "inhale", "dance"],
 	["card", "cease", "tips", "invoice", "shake40", "train", "mum", "clip", "ooo", "filler", "micro", "vending", "gossip", "army", "takeover", "orbital"],
 	["quills", "slowburn", "exit", "bleed", "vamp", "crew", "buck", "confetti", "hook", "steal", "nado", "recall", "hole"],
-	["palm", "levit", "shuriken", "slash", "cutfirst", "bubble", "focus", "zerog", "desk", "veil", "if_calm", "heal", "paid"],
+	["palm", "levit", "shuriken", "slash", "cutfirst", "bubble", "focus", "zerog", "desk", "veil", "if_calm", "heal", "paid", "roundtrip", "divineblade"],
 	["toaster", "hotpotato", "crunch", "brim", "critburn", "firecloud", "coffee", "m_fire", "tnt", "fire", "follow", "m_boom", "meteor", "dragon"],
 	["stare", "chaos", "forkspear", "lag", "wildcard", "phase", "later", "glitter", "laser", "echoes", "tele", "dup2", "hole", "nobody"],
 	["lift", "pigeon", "blower", "if_air", "plan", "zap", "float", "zerog", "m_zap", "p_jump", "wish", "call", "orbital"],

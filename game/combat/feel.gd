@@ -9,7 +9,7 @@ static var I: Feel
 const HOLD := [0.02, 0.085]    # seconds a monster stands still, after a light hit and after the heaviest
 const REST := 3.0              # and this many times as long until it can be held again, or a hail of hits would freeze it on your screen
 const FAR := 65.0              # further away nobody sees any of it
-const BLOW := {"jab": "smack", "bat": "smash", "chair": "smash", "lunge": "smash", "hammer": "smash", "pan": "clang", "opener": "slice", "axe": "slice", "slash": "slice", "saw0": "slice", "longarm": "smack", "bite": "smack", "shake40": "smack", "once": "smash", "cutfirst": "slice", "trolley": "clang"}      # what a melee module sounds like when it lands
+const BLOW := {"divineblade": "slice", "jab": "smack", "bat": "smash", "chair": "smash", "lunge": "smash", "hammer": "smash", "pan": "clang", "opener": "slice", "axe": "slice", "slash": "slice", "saw0": "slice", "longarm": "smack", "bite": "smack", "shake40": "smack", "once": "smash", "cutfirst": "slice", "trolley": "clang"}      # what a melee module sounds like when it lands
 const BODIES := 14             # that many fly at once, the rest fall apart where they stand
 const STREAK := 1.8            # seconds between two kills that belong together
 

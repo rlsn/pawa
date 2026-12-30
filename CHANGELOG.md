@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.18.5
+
+**Ten new melee modules**
+- Divine Spear is a sword that stretches 80 metres in an instant. It deals 96 damage to each monster in a straight line and stops at cover.
+- Three Strikes guarantees a critical on your third consecutive attack against the same monster. Instant Crit Rebate heals you for 3% of direct melee critical damage, up to the usual life steal limit.
+- Malevolent Kitchen fits ten strikes into one attack, each at 10% damage. You pay mana once and any attached spell fires as often as it did before.
+- Rest a hand for a big Year-End Bonus, or use Round Trip Pass to blink in and tap again to cut your way back. Countersign rewards switching hands with an elemental shockwave.
+- Refused Delivery guards against a frontal hit and powers up your counterattack. Workers' Comp lets you win back recent wounds. Clean Sweep extends the edges of your swings, spins and ground slams.
+
+**New tricks for familiar modules**
+- Hold forward with Tailwind to step into reach. Magnetised pulls enemies closer and Sidekick repeats a swing where you stood. Burnout, Slug Trail and Leaky Tank leave trails when you lunge.
+- In Your Face now measures direct melee hits from the surface of the target. Hover over close-range damage in the power editor to see how much a hit beyond five metres would do.
+
 ## 0.18.4
 
 **Combat and camps**
