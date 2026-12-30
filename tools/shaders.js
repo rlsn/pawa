@@ -7,6 +7,8 @@
 const fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), { spawn } = require('child_process');
 const DIR = path.resolve(process.argv[2] || path.join(__dirname, '../build/web')), OUT = path.join(DIR, 'shaders.json'), CI = !!process.env.CI, LIMIT = 300;
 const wait = ms => new Promise(r => setTimeout(r, ms));
+/** What the engine makes with every material without ever drawing with it: this game has no sky that is mirrored in things. */
+const DEFAULT = /^#define USE_RADIANCE_MAP$/m;
 
 /** The page runs this before anything else. */
 function listen() {
@@ -17,11 +19,12 @@ function listen() {
   on('createShader', (r, t) => kind.set(r, t)); on('shaderSource', (_, s, t) => src.set(s, t));
   on('attachShader', (_, p, s) => parts.set(p, [...parts.get(p) || [], s]));
   on('linkProgram', (_, p) => { const l = parts.get(p) || [], of = t => src.get(l.find(s => kind.get(s) === t)); nr.set(p, rec.progs.push([of(P.VERTEX_SHADER), of(P.FRAGMENT_SHADER), 1 << pawaStage | pawaFirst]) - 1); });
-  on('useProgram', (_, p) => { if (nr.has(p)) rec.progs[nr.get(p)][2] |= 1 << pawaStage | pawaFirst; });
+  on('useProgram', (_, p) => { const q = rec.progs[nr.get(p)]; if (q) { q[2] |= 1 << pawaStage | pawaFirst; q[3] = (q[3] || 0) + 1; } });      // once to set it up, after that to draw with it
 }
 
 /** Each program also says when it was used, one bit for each: the title at Low, Medium and High, then a game at Low, Medium and High.
  * 64 is for what has to be ready before a game: whatever turned up at the beginning of any of the three, in more than one of them, or in any region. Only the lake and the photo may come later.
+ * 128 is for what nothing was ever drawn with, so the page need not compile it: what the engine makes with every material just in case, and what it only asked for before a game. Anything else that was not drawn may just have been out of sight. Nor what is not Godot's own, which is set up in another way.
  * Nearly all shaders are the same text with a few other lines on top, so each is kept as stretches of one long list of lines: [from, how many, from, how many...]. */
 function pack({ attrs, progs }) {
   const lines = [], at = new Map(), texts = [], ids = new Map(), seen = new Map(), out = [];
@@ -82,10 +85,12 @@ async function main() {
   const took = [], l = await Promise.all([0, 1, 2].map(n => record(exe, n).finally(() => took[n] = Math.round((Date.now() - t) / 1000)))), rec = { attrs: l[0].attrs, progs: l.flatMap(r => r.progs) }, met = new Map(), key = p => p[0] + '\0' + p[1];
   for (const r of l) for (const k of new Set(r.progs.filter(p => p[2] & 56).map(key))) met.set(k, (met.get(k) || 0) + 1);
   for (const p of rec.progs) if (met.get(key(p)) > 1) p[2] |= 64;
+  const drawn = new Set(rec.progs.filter(p => p[3] > 1).map(key)), inGame = new Set(rec.progs.filter(p => p[2] & 56).map(key)); for (const p of rec.progs) if (p[1]?.startsWith('#version 300 es') && !drawn.has(key(p)) && (DEFAULT.test(p[1]) || !inGame.has(key(p)))) p[2] |= 128;
   const d = pack(rec), same = unpack(d);
   if (!d.attrs || d.progs.length < 50) throw new Error(`only ${d.progs.length} shaders heard, something is wrong`);
   const want = new Set(rec.progs.filter(p => p[0] && p[1]).map(p => p[0] + '\0' + p[1])); if (want.size !== d.progs.length || !d.progs.every(([v, f]) => want.has(same[v] + '\0' + same[f]))) throw new Error('the packed list is not what was heard');
-  fs.writeFileSync(OUT, JSON.stringify(d)); console.log(`shaders: ${d.progs.length} programs (${[0, 1, 2, 3, 4, 5].map(n => d.progs.filter(p => p[2] >> n & 1).length).join(' ')}, early at High ${d.progs.filter(p => p[2] & 64 && p[2] & 32).length}) in ${Math.round(fs.statSync(OUT).size / 1024)} KB, ${took.join(' ')} s`); return 0;
+  if (process.env.DUMP) fs.writeFileSync(process.env.DUMP, JSON.stringify(rec));
+  fs.writeFileSync(OUT, JSON.stringify(d)); console.log(`shaders: ${d.progs.length} programs (${[0, 1, 2, 3, 4, 5].map(n => d.progs.filter(p => p[2] >> n & 1).length).join(' ')}, early at High ${d.progs.filter(p => p[2] & 64 && p[2] & 32).length}, never drawn ${d.progs.filter(p => p[2] & 128).length}) in ${Math.round(fs.statSync(OUT).size / 1024)} KB, ${took.join(' ')} s`); return 0;
 }
 module.exports = { pack, unpack };
 if (require.main === module) main().then(c => process.exit(c), e => { console.error('shaders: ' + e.message); process.exit(1); });

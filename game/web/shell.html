@@ -117,6 +117,9 @@ else if (touch) {      // nothing is downloaded until they say so
 // one at a time, and only while nobody touches anything: each holds up the picture a little. What a game needs first comes first, then the rest. In a game it never begins one.
 // Only what the title needs is asked for at once, because the engine has to wait for all of it. What a game needs follows a few at a time
 // while the title is there. Both go by the graphics setting, which the game tells us as soon as it knows.
+// With every material the engine also makes a version of it that nothing here is ever drawn with, two in five of all programs. tools/shaders.js marks those (128). They are
+// not compiled: the engine gets a stand-in that says yes to everything and writes down how it was set up. The engine sets each up once, right after making it. Whatever it does
+// with one after that means it is needed after all, so then it is made on the spot and set up as written down (wake), and only that moment is slower. Nothing is ever missing.
 let quality = 2; try { quality = +(localStorage.getItem('pawa_quality') ?? 2); } catch {}
 window.pawaQuality = q => { if (q !== quality) { quality = q; try { localStorage.setItem('pawa_quality', q); } catch {} window.pawaMore?.(); } };
 let first = false; window.pawaPlay = () => { first = true; window.pawaMore?.(); };      // a game is about to start, see _lit() in main.gd
@@ -135,17 +138,22 @@ async function warm() {
   const d = await r.json(); if (late) return;
   const g = get.call(c, 'webgl2', d.attrs); if (!g) return; const side = !!g.getExtension('KHR_parallel_shader_compile'), DEEP = side ? 4 : window.PAWA_DEEP || 32;      // how many are under way at once
   const text = d.texts.map(r => { const l = []; for (let i = 0; i < r.length; i += 2) for (let k = 0; k < r[i + 1]; k++) l.push(d.lines[r[i] + k]); return l.join('\n'); });
-  const known = new Map(text.map((t, i) => [t, i])), todo = new Map(), begun = new Set(), busy = new Map(), soon = new Set(), ready = new Map(), untold = [], num = window.pawaWarm = { all: d.progs.length, used: 0, own: 0, left: 0, first: 0, lone: !side }, DONE = 0x91B1;
+  const known = new Map(text.map((t, i) => [t, i])), todo = new Map(), begun = new Set(), busy = new Map(), soon = new Set(), ready = new Map(), untold = [], num = window.pawaWarm = { all: d.progs.length, used: 0, own: 0, left: 0, first: 0, spare: 0, woken: 0, lone: !side }, DONE = 0x91B1;
   const gl = {}, src = new WeakMap(), parts = new WeakMap(), real = new WeakMap(), put = new WeakSet();      // put: shaders of the engine that were not compiled, because their program is ready
-  for (const k of ['createShader', 'createProgram', 'shaderSource', 'compileShader', 'getShaderParameter', 'attachShader', 'linkProgram', 'deleteShader', 'deleteProgram', 'getProgramParameter']) gl[k] = g[k].bind(g);
+  for (const k of ['createShader', 'createProgram', 'shaderSource', 'compileShader', 'getShaderParameter', 'attachShader', 'linkProgram', 'deleteShader', 'deleteProgram', 'getProgramParameter', 'getUniformLocation', 'getUniformBlockIndex', 'uniformBlockBinding', 'useProgram']) gl[k] = g[k].bind(g);
   const done = (o, f) => side ? gl.getProgramParameter(o, DONE) : g.getSyncParameter(f, g.SYNC_STATUS) === g.SIGNALED;
+  const spare = new Set(); d.progs = d.progs.filter(([v, f, when]) => !(when & 128 && spare.add(v + ',' + f)));
   const wantFirst = () => { for (const [v, f, when] of d.progs) { const k = v + ',' + f; if (!(when & 64 && when >> quality + 3 & 1) || begun.has(k) && !busy.has(k)) continue; soon.add(k); if (!begun.has(k)) { todo.delete(k); todo.set(k, [v, f]); } } };
   const want = run => { for (const n of new Set([quality + run, 2 + run])) for (const [v, f, when] of d.progs) { const k = v + ',' + f; if (when >> n & 1 && !begun.has(k)) todo.set(k, [v, f]); } };      // High as well: some are made before the game knows its setting, and a few it only needs once
   const urgent = () => soon.size && [...todo].find(e => soon.has(e[0]));
-  const next = () => {
-    const [k, p] = urgent() || todo.entries().next().value, o = gl.createProgram(); todo.delete(k); begun.add(k); if (!o) return;
+  const make = p => {
+    const o = gl.createProgram(); if (!o) return o;
     p.forEach((i, n) => { const s = gl.createShader(n ? g.FRAGMENT_SHADER : g.VERTEX_SHADER); gl.shaderSource(s, text[i]); gl.compileShader(s); gl.attachShader(o, s); gl.deleteShader(s); });
-    gl.linkProgram(o); ready.set(k, o); busy.set(k, [o, side ? null : g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0)]);
+    gl.linkProgram(o); return o;
+  };
+  const next = () => {
+    const [k, p] = urgent() || todo.entries().next().value, o = make(p); todo.delete(k); begun.add(k); if (!o) return;
+    ready.set(k, o); busy.set(k, [o, side ? null : g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0)]);
   };
   let on = false, game = false;
   const pump = () => {
@@ -167,10 +175,43 @@ async function warm() {
   g.linkProgram = p => {
     const l = parts.get(p) || [], i = l.map(s => src.get(s)), k = [i, [...i].reverse()].map(String).find(k => ready.has(k) || todo.has(k)), o = ready.get(k); ready.delete(k); todo.delete(k); busy.delete(k); begun.add(String(i)).add(String([...i].reverse()));
     if (o && gl.getProgramParameter(o, g.LINK_STATUS)) { real.set(p, [o, k]); num.used++; return; }
+    const idle = o ? undefined : [i, [...i].reverse()].map(String).find(k => spare.has(k)); if (idle) { real.set(p, [null, idle, { places: [], blocks: [], bound: new Map(), sets: [], met: false }]); num.spare++; return; }
     for (const s of l) if (put.delete(s)) gl.compileShader(s);
     gl.linkProgram(p); num.own++; if (!i.includes(undefined)) real.set(p, [p, String(i)]);
   };
-  for (const k of ['getProgramParameter', 'getProgramInfoLog', 'getUniformLocation', 'getUniformBlockIndex', 'getActiveUniform', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getActiveUniforms', 'getUniformIndices', 'getUniform', 'getActiveAttrib', 'getAttribLocation', 'getFragDataLocation', 'getTransformFeedbackVarying', 'uniformBlockBinding', 'useProgram', 'validateProgram']) { const f = g[k].bind(g); g[k] = (p, ...a) => f(real.get(p)?.[0] || p, ...a); }
+  for (const k of ['getProgramInfoLog', 'getActiveUniform', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getActiveUniforms', 'getUniformIndices', 'getUniform', 'getActiveAttrib', 'getAttribLocation', 'getFragDataLocation', 'getTransformFeedbackVarying', 'validateProgram']) { const f = g[k].bind(g); g[k] = (p, ...a) => f(whole(p), ...a); }
+  // Stand-ins: real has [nothing yet, which one, its set-up]. The engine knows places by numbers, which its JavaScript part keeps with the program. tools/patch_engine.js checks that it still does.
+  class Place { constructor(name) { this.name = name; this.at = null; } }
+  const wake = (p, r) => {
+    const [, k, n] = r, was = g.getParameter(g.CURRENT_PROGRAM), o = r[0] = ready.get(k) || make(k.split(',').map(Number)); ready.delete(k); num.woken++;
+    if (!gl.getProgramParameter(o, g.LINK_STATUS)) console.error('a shader does not work: ' + g.getProgramInfoLog(o));
+    for (const [i, to] of n.bound) { const at = gl.getUniformBlockIndex(o, n.blocks[i]); if (at !== g.INVALID_INDEX) gl.uniformBlockBinding(o, at, to); }
+    gl.useProgram(o); for (const l of n.places) l.at = gl.getUniformLocation(o, l.name); for (const [f, l, v] of n.sets) if (l.at) plain[f].call(g, l.at, v); gl.useProgram(was);
+    const by = p.uniformLocsById; for (const id in by) if (by[id] instanceof Place) by[id] = by[id].at;      // null for what this one has not got, which WebGL ignores
+    return o;
+  };
+  const whole = p => { const r = real.get(p); return r ? r[0] || wake(p, r) : p; }, asleep = p => { const r = real.get(p); return r && !r[0] ? r[2] : null; };
+  const plain = {}; let held = false; for (const k of Object.getOwnPropertyNames(WebGL2RenderingContext.prototype)) if (/^(uniform(Matrix)?\d|draw(Arrays|Elements|Range)|beginTransformFeedback)/.test(k)) plain[k] = g[k];
+  const free = () => { held = false; Object.assign(g, plain); };
+  const hold = (p, r) => {      // while a stand-in is set up, and only then, the calls that go to the program in use are looked at
+    held = r[2].met = true; gl.useProgram(null);
+    for (const k in plain) g[k] = (l, ...a) => {
+      if (l instanceof Place && k === 'uniform1i') { r[2].sets.push([k, l, a[0]]); return; }
+      if (l instanceof Place && k === 'uniform1iv') { r[2].sets.push([k, l, a[0].slice(a[1] || 0, a[2] ? (a[1] || 0) + a[2] : undefined)]); return; }
+      free(); gl.useProgram(whole(p)); plain[k].call(g, l instanceof Place ? l.at : l, ...a);
+    };
+  };
+  g.useProgram = p => { if (held) free(); const r = real.get(p); if (r && !r[0] && !r[2].met) hold(p, r); else gl.useProgram(r ? r[0] || wake(p, r) : p); };
+  g.getProgramParameter = (p, q) => {
+    if (asleep(p)) {
+      if (q === g.LINK_STATUS) return true;
+      if (q === g.ACTIVE_UNIFORMS) { p.uniformSizeAndIdsByName = new Proxy({}, { get: (t, name) => t[name] ??= [1024, (p.uniformIdCounter += 1024) - 1024] }); return 0; }      // whatever it asks for is there
+    }
+    return gl.getProgramParameter(whole(p), q);
+  };
+  g.getUniformLocation = (p, name) => { const n = asleep(p); if (!n) return gl.getUniformLocation(whole(p), name); const l = new Place(name); n.places.push(l); return l; };
+  g.getUniformBlockIndex = (p, name) => { const n = asleep(p); if (!n) return gl.getUniformBlockIndex(whole(p), name); const i = n.blocks.indexOf(name); return i < 0 ? n.blocks.push(name) - 1 : i; };
+  g.uniformBlockBinding = (p, i, to) => { const n = asleep(p); n ? n.bound.set(i, to) : gl.uniformBlockBinding(whole(p), i, to); };
   g.deleteProgram = p => { const [o, k] = real.get(p) || []; real.delete(p); if (o) ready.set(k, o); if (o !== p) gl.deleteProgram(p); };      // the next world wants the same ones again
   want(0); pump();
 }
