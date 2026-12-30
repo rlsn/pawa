@@ -56,6 +56,8 @@ func _contact_ranges(o: Vector3) -> void:
 	mine(["spark"], P.center(), Vector3.FORWARD)
 	var shot: Combat.Proj = ours().back()
 	var edge := e.center() + Vector3.RIGHT * (e.hr + shot.r + 0.16)
+	var approaching := e.center() + Vector3.BACK * (e.hr + shot.r + 0.12)
+	check("a head-on shot does not drop its payload early", not combat._touch(shot, approaching + Vector3.BACK, approaching))
 	var wide := edge + Vector3.RIGHT * 0.15
 	var covered := e.center() + Vector3.LEFT * (e.hr + shot.r + 0.16)
 	check("the extra margin cannot reach through cover", not combat._touch(shot, covered + Vector3.BACK, covered + Vector3.FORWARD))
