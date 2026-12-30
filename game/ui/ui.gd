@@ -36,18 +36,26 @@ func _ready() -> void:
 	Net.lost.connect(func(r):
 		if not OS.has_feature("web") and r.begins_with("That room runs another version"): r = Loc.t("That room runs another version of the game. The latest one is at github.com/rlsn/pawa/releases")      # there is no page to reload
 		if r.begins_with("Room does not exist"): _spend_invite()
+		if r.begins_with("Could not reach") and not Game.playing and Net.barred() != "": r = Net.barred()
 		if Game.playing: Game.toast(Loc.t(r) + "  " + Loc.t("The world continues solo."), Kit.RED, "", Loc.f("Trying to get back into room {0}", [Net.last.room]) if Net.retrying() else "")
 		else: menu.lobby.refused(r); say(Loc.t(r), true))
 	Net.gave_up.connect(func(r):
 		Game.toast(Loc.t(r), Kit.RED, "", Loc.f("You can try room {0} again from the pause menu.", [Net.last.room]))
 		if menu.visible: say(Loc.t(r), true))
 	Net.peer_in.connect(func(id): want_names(Game.name_of(id)))
-	Net.joined.connect(func(): _spend_invite(); for p in Net.peers.values(): want_names(p.name))
+	Net.joined.connect(func(): _spend_invite(true); for p in Net.peers.values(): want_names(p.name))
 	want_names(Game.settings.name)
 
-func _spend_invite() -> void:
+func _spend_invite(inside := false) -> void:
 	## An invite in the address is for one visit: used or dead, it must not come up again at the title.
+	if not inside and in_title(): _invited("")
 	if OS.has_feature("web"): JavaScriptBridge.eval("(u=>{if(u.searchParams.has('room')){u.searchParams.delete('room');history.replaceState(null,'',u)}})(new URL(location.href))", true)
+
+func _invited(code: String) -> void:
+	## An invite link is for a room on the server of its page, whatever the settings say. Until we are back at the title without one.
+	if not OS.has_feature("web"): return
+	var to := Net.page if code != "" and Net.where(Game.settings.server) != "" else Net._told()
+	if to != Net.told: Net.told = to; menu.lobby.moved()
 
 func say(t: String, bad := false) -> void:
 	menu.status = t; menu.status_bad = bad
@@ -109,11 +117,10 @@ func wait_for(on: bool) -> void:
 	else: loading.visible = false
 
 func show_title() -> void:
+	var c := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('room')||''", true)) if OS.has_feature("web") else ""; _invited(c)
 	loading.visible = false; museum.close(); board.close(); over.visible = false; close_all(false); Game.ui_open = true; want_lock = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; menu.status = ""; menu.open("title"); Board.I.retry()
 	if not OS.has_feature("web"): Sfx.start_music()      # a browser only lets us once somebody has clicked, see _input
-	if OS.has_feature("web"):
-		var c = JavaScriptBridge.eval("new URLSearchParams(location.search).get('room')||''", true)
-		if c: menu.code_in.text = str(c).to_upper().left(6); menu._side("join"); menu.lobby.link = [menu.code_in.text, str(JavaScriptBridge.eval("new URLSearchParams(location.hash.slice(1)).get('p')||''", true))]; say(Loc.f("You're invited to room {0}. Press Join.", [menu.code_in.text]))
+	if c != "": menu.code_in.text = c.to_upper().left(6); menu._side("join"); menu.lobby.link = [menu.code_in.text, str(JavaScriptBridge.eval("new URLSearchParams(location.hash.slice(1)).get('p')||''", true))]; say(Loc.f("You're invited to room {0}. Press Join.", [menu.code_in.text]))
 
 func go(mode: String, code: String) -> void:
 	if mode == "join" and code.strip_edges().length() < 3: say(Loc.t("Type the room code first."), true); return
@@ -139,7 +146,7 @@ func apply_video() -> void:
 
 func copy_invite() -> void:
 	var u := Net.room
-	if OS.has_feature("web") or OS.has_feature("template") and Net.custom() == "": u = (str(JavaScriptBridge.eval("location.origin+location.pathname", true)) if OS.has_feature("web") else Net.SITE) + "?room=" + Net.room + ("#p=" + Net.pass_word.uri_encode() if Net.pass_word != "" else "")      # what comes after # never leaves the browser. pawa.dev cannot open a room on another server, so there it is only the code
+	if Net.custom() == "" and (OS.has_feature("web") or OS.has_feature("template")): u = (str(JavaScriptBridge.eval("location.origin+location.pathname", true)) if OS.has_feature("web") else Net.SITE) + "?room=" + Net.room + ("#p=" + Net.pass_word.uri_encode() if Net.pass_word != "" else "")      # what comes after # never leaves the browser. A page only opens rooms on its own server, so for any other it is only the code
 	DisplayServer.clipboard_set(u); menu.status = Loc.f("Copied: {0}", [u]); menu.status_bad = false
 
 func open_museum() -> void: menu.close(); museum.open()

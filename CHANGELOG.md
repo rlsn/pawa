@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.2
+
+**Your own server, in the browser too**
+- The browser version can use a room server of your own now, like the Windows version: type its address under Room server in the settings on the title screen. Players of both versions meet there. Firefox only reaches servers with `https://` in front of their address from pawa.dev, or one on your own computer. How to run a server is in the README.
+- An invite link always leads to its room, whatever server you have chosen. Yours comes back afterwards.
+
 ## 0.18.1
 
 **Sound**

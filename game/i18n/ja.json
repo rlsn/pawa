@@ -2812,6 +2812,8 @@
 "Room server": "ルームサーバー",
 "The room server at {0} does not answer.": "ルームサーバー {0} から応答がありません。",
 "Chosen with --server when the game was started. The one in the settings comes back without it.": "起動時に --server で指定されています。付けずに起動すると、設定のサーバーに戻ります。",
+"From this page, some browsers only reach servers with https:// in front of their address.": "このページからは、先頭に https:// が付くサーバーにしか接続できないブラウザーがあります。",
+"Your invite is for a room here. The server you chose comes back after it.": "この招待はここのルームのものです。終わると、選んだサーバーに戻ります。",
 "Yours or a friend's, such as 192.168.1.20. Everybody in a room needs the same one.": "自分や友だちのサーバー（例：192.168.1.20）。同じルームの全員が同じものを使います。",
 "Jump from one to the next": "次の項目へ移動",
 "Push a stick": "スティックで選ぶ",

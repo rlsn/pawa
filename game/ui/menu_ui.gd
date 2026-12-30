@@ -21,7 +21,7 @@ func _ready() -> void:
 	code_in = Kit.edit("", "", 6); add_child(code_in); code_in.add_theme_font_size_override("font_size", 30); code_in.alignment = HORIZONTAL_ALIGNMENT_CENTER
 	code_in.text_changed.connect(func(t): var c := code_in.caret_column; code_in.text = t.to_upper(); code_in.caret_column = c); code_in.text_submitted.connect(func(_t): ui.go("join", code_in.text))
 	lobby = Lobby.new(self); add_child(lobby)
-	serve_in = Kit.edit("pawa.dev", Game.settings.server, 120); serve_in.visible = false; add_child(serve_in); serve_in.text_changed.connect(func(t): dirty = 0.5; Game.settings.server = t.strip_edges(); lobby.moved())
+	serve_in = Kit.edit(Net.home(), Game.settings.server, 120); serve_in.visible = false; add_child(serve_in); serve_in.text_changed.connect(func(t): dirty = 0.5; Game.settings.server = t.strip_edges(); lobby.moved())
 
 func relang() -> void: lobby.relang(); Kit.style_edit(serve_in); Kit.style_edit(name_in); Kit.style_edit(code_in); code_in.add_theme_font_size_override("font_size", 30); name_in.placeholder_text = Loc.t("Your name")
 
@@ -144,13 +144,13 @@ func _side_rect(S: Vector2, k: float) -> Rect2:
 	var w := clampf(S.x - 640.0, 480.0, 640.0); var top := 20.0 if S.y < 760.0 else 55.0; var hh := minf(S.y - top - 95.0, 690.0)      # ends above the language row
 	return Rect2(S.x - w - 40 + (1.0 - k) * 60.0, maxf(top, (S.y - hh) * 0.5 - 20), w, hh)
 
-func _serves() -> bool: return mode == "title" and not OS.has_feature("web")      # where the server can be chosen: a page has its own, and a room stays where it is
+func _serves() -> bool: return mode == "title"      # where the server can be chosen: a room stays where it is
 var page := 0                  # of the settings: general, video, controls, audio
 func _settings(S: Vector2) -> void:
 	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var st: Dictionary = Game.settings
 	var r := _side_rect(S, k); var w := r.size.x; var hh := r.size.y
 	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Settings"), 32, Color(1, 1, 1, k), "head", 0, w * 0.42 - 50)
-	var web := OS.has_feature("web"); var more := web or _serves(); var rows := 11 if page == 1 else 8 if more else 7; var foot := 34.0 if more or page == 1 else 0.0; var g := minf((hh - 88.0 - foot) / rows, 52.0); var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
+	var web := OS.has_feature("web"); var more := web or _serves(); var rows := 11 if page == 1 else 9 if web and _serves() else 8 if more else 7; var foot := 34.0 if more or page == 1 else 0.0; var g := minf((hh - 88.0 - foot) / rows, 52.0); var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
 	var tabs := [Loc.t("General"), Loc.t("Video"), Loc.t("Controls"), Loc.t("Audio")]; var wide := tabs.map(func(t): return Kit.width(t, 15, "bold")); var all: float = wide.reduce(func(a, b): return a + b, 24.0)
 	var tx := cx if all + 64.0 <= cw else maxf(r.end.x - 36 - all - 64.0, lx + minf(Kit.width(Loc.t("Settings"), 32, "head"), w * 0.42 - 50) + 14.0); var pad := (r.end.x - 36 - tx - all) / tabs.size()      # a narrow window lets them come closer to the title
 	for i in tabs.size(): pill("page%d" % i, Rect2(tx, r.position.y + 22, wide[i] + pad, 36), tabs[i], page == i, func(): page = i; listen = ""); tx += wide[i] + pad + 8.0
@@ -176,13 +176,15 @@ func _settings(S: Vector2) -> void:
 	lab.call("Damage numbers"); seg.call("dn", [Loc.t("On"), Loc.t("Off")], 0 if st.numbers else 1, func(i): dirty = 0.5; st.numbers = i == 0)
 	lab.call("Your runs on the Pawaboard"); seg.call("brd", [Loc.t("On"), Loc.t("Off")], 0 if st.board else 1, func(i): dirty = 0.5; st.board = i == 0)
 	lab.call("Silly rule of the day"); seg.call("day", [Loc.t("On"), Loc.t("Off")], 0 if st.daily else 1, func(i): dirty = 0.5; Daily.turn(i == 0))
+	if web:
+		lab.call("Play counts"); seg.call("cnt", [Loc.t("On"), Loc.t("Off")], 0 if counted else 1, func(i): Count.turn(i == 0); counted = Count.on())
+		Kit.text(self, Vector2(lx, rowy[0] + 14), Loc.t("Anonymous totals: games, minutes, loading time, bosses, deaths. No names, no chat, no id."), 14, Color(Kit.DIM, k), "body", 0, w - 72); rowy[0] += 24.0
 	if _serves():
 		lab.call("Room server"); var top := maxf(g * 0.5 - 20.0, 3.0); serve_in.position = Vector2(cx, rowy[0] + top); serve_in.size = Vector2(cw, 40.0); serve_in.modulate.a = k
-		if Net.told != "": Kit.text(self, Vector2(cx, rowy[0] + g * 0.5 + 6), Net.custom() if Net.custom() != "" else "pawa.dev", 18, Color(Kit.SUN, k), "bold", 0, cw)
-		rowy[0] += maxf(g, top + 44.0); Kit.wrap(self, Vector2(lx, rowy[0] + 18), Loc.t("Chosen with --server when the game was started. The one in the settings comes back without it.") if Net.told != "" else Loc.t("Yours or a friend's, such as 192.168.1.20. Everybody in a room needs the same one."), w - 72, 14, Color(Kit.DIM, k))
-	if not web: return
-	lab.call("Play counts"); seg.call("cnt", [Loc.t("On"), Loc.t("Off")], 0 if counted else 1, func(i): Count.turn(i == 0); counted = Count.on())
-	Kit.text(self, Vector2(lx, rowy[0] + 18), Loc.t("Anonymous totals: games, minutes, loading time, bosses, deaths. No names, no chat, no id."), 14, Color(Kit.DIM, k), "body", 0, w - 72)
+		if Net.told != "": Kit.text(self, Vector2(cx, rowy[0] + g * 0.5 + 6), Net.custom() if Net.custom() != "" else Net.home(), 18, Color(Kit.SUN, k), "bold", 0, cw)
+		var no := Net.barred(); var note := no if no != "" else Loc.t("Yours or a friend's, such as 192.168.1.20. Everybody in a room needs the same one.")
+		if Net.told != "": note = Loc.t("Your invite is for a room here. The server you chose comes back after it.") if web else Loc.t("Chosen with --server when the game was started. The one in the settings comes back without it.")
+		rowy[0] += maxf(g, top + 44.0); Kit.wrap(self, Vector2(lx, rowy[0] + 18), note, w - 72, 14, Color(Kit.DIM if no == "" or Net.told != "" else Kit.SUN, k))
 
 func _video(lab: Callable, seg: Callable, sld: Callable, pc: Callable) -> void:
 	## What you see, and what it costs: the graphics settings one by one, for whoever wants something between Low and High.
