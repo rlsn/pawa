@@ -73,7 +73,7 @@ func _loop(f: String, bus: String) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new(); p.stream = s; p.volume_db = -80.0; p.bus = bus; add_child(p)
 	return p
 
-func apply_volume() -> void: AudioServer.set_bus_volume_db(0, linear_to_db(maxf(Game.settings.vol if Game else 0.8, 0.0001)))
+func apply_volume() -> void: AudioServer.set_bus_volume_db(0, linear_to_db(maxf(Game.settings.vol if Game else 0.6, 0.0001)))
 
 func start_music() -> void:
 	if started: return
@@ -222,7 +222,7 @@ func _process(dt: float) -> void:
 	var now := Time.get_ticks_msec(); var loud := false
 	for v in alarm: if v.amp > 0.25 and v.power(now) > 0.004 and now - v.t0 < STEP_BACK: loud = true
 	duck = move_toward(duck, 1.0 if loud else 0.0, dt * (12.0 if loud else 2.5))
-	_bus("Sfx", -4.0 * duck); _bus("Music", -3.0 * duck); _bus("Air", -6.0 * duck)
+	var fx := linear_to_db(maxf(Game.settings.sfx, 0.0001)); _bus("Sfx", fx - 4.0 * duck); _bus("Air", fx - 6.0 * duck); _bus("Alert", fx); _bus("Music", -3.0 * duck)
 	if not started: return
 	var b := TITLE; var fight := 0.0; var boss := false
 	if Game.playing and World.I:

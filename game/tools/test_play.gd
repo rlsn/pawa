@@ -944,6 +944,11 @@ func s_manners() -> void:
 	for k in 5: Game._unpack(JSON.stringify(older)); lucks[Game.luck] = true
 	check("a save from before gets a luck of its own", lucks.size() == 5); Game.powers = kept[0]; Game.inv = kept[1]; Game.perks = kept[2]; Game.world = kept[3]; Game.owed = 0; Game.recompute()
 	calm(); m._set_slider(0.13, "vol", 0.0, 1.0); m._settle(); check("#3 a setting is written down at once", absf(Worlds.read(Game.me_file).settings.vol - 0.13) < 0.001); m._set_slider(0.0, "vol", 0.0, 1.0); m._settle()
+	var level := func(b: String) -> float: return AudioServer.get_bus_volume_db(AudioServer.get_bus_index(b))
+	m._set_slider(0.0, "sfx", 0.0, 1.0); m._settle(); for i in 2: await get_tree().process_frame
+	check("the sound effects can be silent while the music plays on", ["Sfx", "Air", "Alert"].all(func(b): return level.call(b) < -75.0) and level.call("Music") > -4.0)
+	m._set_slider(1.0, "sfx", 0.0, 1.0); m._settle(); for i in 2: await get_tree().process_frame
+	check("  and come back", absf(level.call("Alert")) < 0.01 and level.call("Sfx") > -4.1)
 	said.clear(); var bu: BuildUi = Game.ui.build; Game.inv = {"dmg": 2}; Game.touch(); var g := Game.gold; bu.drag = {"id": "dmg", "from": []}; bu.press = Vector2.ZERO; bu.mouse = Vector2(bu.size.x - 60.0, 400); bu._up([Rect2(), "scrap", 0]); check("#4 scrapping says what it paid", Game.gold > g and heard.call("Scrapped Protein Shake")); check("#4 and can be undone", bu.can_undo()); bu.undo(); check("#4 all of it", Game.gold == g and Game.inv.dmg == 2)
 	said.clear(); P.stuck_cd = 0.0; P.unstuck(); var at := P.global_position; P.unstuck(); check("#5 not ready yet is said, not swallowed", P.global_position == at and heard.call("Unstuck again in 5 s"))
 	said.clear(); Game.drinks.soup = 0; Game.drink("soup"); check("#9 an empty slot says so", heard.call("No Stone Soup left")); Game.poi.pend["x"] = [50, -1.0]; g = Game.gold; for i in 2: await get_tree().process_frame      # paid back once a picture, and a slow one holds several ticks

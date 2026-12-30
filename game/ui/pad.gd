@@ -274,7 +274,7 @@ func _page(p: Control, d: int) -> void:
 	## The bumpers go through the tabs of a page.
 	var ui: Ui = Game.ui; var on_tab: bool = p is Scr and p.hover == _tab(p) and p.hover != ""; moved = true
 	if p == ui.build: ui.build.tab(d)
-	elif p == ui.menu and ui.menu.side == "settings": ui.menu.page = posmod(ui.menu.page + d, 3); ui.menu.listen = ""; Sfx.play("ui", -10.0)
+	elif p == ui.menu and ui.menu.side == "settings": ui.menu.page = posmod(ui.menu.page + d, 4); ui.menu.listen = ""; Sfx.play("ui", -10.0)
 	elif p == ui.museum: var l := MuseumUi.TABS.map(func(t): return t[0]); ui.museum._go(l[posmod(l.find(ui.museum.tab) + d, l.size())]); Sfx.play("ui", -10.0)
 	elif p == ui.looks: ui.looks._go(posmod(ui.looks.tab + d, LookUi.TABS.size())); Sfx.play("ui", -10.0)
 	elif p == ui.album: ui.album._go(d)

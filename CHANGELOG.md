@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.1
+
+**Sound**
+- The settings have an Audio tab, with the master volume, the music and, new, a slider for the sound effects alone.
+- The music is louder next to the sound effects when you play for the first time: master volume 60%, music 100%. If you have played before, your settings stay as they are.
+
 ## 0.18.0
 
 **Play with a controller**
