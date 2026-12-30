@@ -6,6 +6,9 @@
 - The settings have an Audio tab, with the master volume, the music and, new, a slider for the sound effects alone.
 - The music is louder next to the sound effects when you play for the first time: master volume 60%, music 100%. If you have played before, your settings stay as they are.
 
+**No more stutter in Firefox when you get far**
+- The game stood still for up to several seconds when you first got to The Backlog, Sector 7 or Mindful Meadows. Every region is prepared before you start now, so starting can take a little longer there.
+
 ## 0.18.0
 
 **Play with a controller**

@@ -381,8 +381,8 @@ func shade(W: World, dt: float, top_c: Color, hor_c: Color) -> void:
 		1:
 			var k := smoothstep(Geo.SKY_Y - 80.0, Geo.SKY_Y + 30.0, cy); var h := hor_c.lerp(Color.WHITE * (1.0 - W.night * 0.75), 0.35 * k); E.fog_light_color = h; E.fog_depth_end = lerpf(far, minf(700.0, L.far), k); W.sky_mat.set_shader_parameter("hor_col", h)
 		2:
-			var g: float = Geo.REALMS[2].gate.y; var k := smoothstep(g + 2.0, g - 75.0, cy) if cy > Geo.CAVE_Y else 1.0; var on: float = L.lit * k
-			W.sun.light_energy *= 1.0 - k; W.sun.visible = k < 0.98; E.ambient_light_color = E.ambient_light_color.lerp(Color(0.075, 0.065, 0.10) + amb * 0.62 + Color(0.62, 0.60, 0.52) * on + Color(1, 1, 1) * f, k); E.ambient_light_energy = lerpf(E.ambient_light_energy, 1.0, k)
+			var g: float = Geo.REALMS[2].gate.y; var k := smoothstep(g + 2.0, g - 75.0, cy) if cy > Geo.CAVE_Y else 1.0; var on: float = L.lit * k      # the sun goes black but stays: without one everything has other shaders, and a browser stood still for five seconds to compile them
+			W.sun.light_energy *= 1.0 - k; E.ambient_light_color = E.ambient_light_color.lerp(Color(0.075, 0.065, 0.10) + amb * 0.62 + Color(0.62, 0.60, 0.52) * on + Color(1, 1, 1) * f, k); E.ambient_light_energy = lerpf(E.ambient_light_energy, 1.0, k)
 			var h := (Color(0.020, 0.014, 0.028) + amb * 0.10).lerp(Color(0.34, 0.31, 0.27), on * 0.8).lerp(Weather.I.hor, L.t * 0.18 * k); E.fog_light_color = was.lerp(h, k); E.fog_depth_begin = lerpf(E.fog_depth_begin, 12.0, k); E.fog_depth_end = lerpf(far, lerpf(190.0, 330.0, on), k); ground[1].set_shader_parameter("glow", 1.0 + on)
 			if cy < Geo.CAVE_Y:      # no daylight through the cracks
 				var dark := smoothstep(30.0, 45.0, Geo.pit(W.cam_pos.x, W.cam_pos.z)); for q in ["top_col", "hor_col", "sun_col"]: var was_q: Color = W.sky_mat.get_shader_parameter(q); W.sky_mat.set_shader_parameter(q, was_q.lerp(h, dark))
