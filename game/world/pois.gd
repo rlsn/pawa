@@ -201,14 +201,56 @@ func apply_open(d: Dictionary) -> void:
 	refresh()
 
 func guards(camp: int) -> bool: return nodes.keys().any(func(k): return nodes[k].d.t == "chest" and camp_of(k) == camp)      # is there a chest in this camp?
+var _flames: ArrayMesh
+
+func _fire_mesh() -> ArrayMesh:
+	# Each tongue has its own phase (red) and height (green). Blue marks the rising embers.
+	var m := Mk.new()
+	for i in 6:
+		var a := i * TAU / 5
+		var h := 1.38 if i == 0 else 0.74 + 0.17 * sin(i * 4.0)
+		var r := 0.39 if i == 0 else 0.19
+		var col := Color(i / 6.0, h / 1.5, 0)
+		var offset := Vector3.ZERO if i == 0 else Vector3(cos(a), 0, sin(a)) * 0.34
+		m.at(offset + Vector3.UP * 0.29)
+		m.cyl(Vector3.UP * h * 0.12, r * 0.64, r, h * 0.24, col, 7, false)
+		m.cyl(Vector3.UP * h * 0.41, r, r * 0.54, h * 0.34, col, 7, false)
+		m.cyl(Vector3.UP * h * 0.79, r * 0.54, 0.0, h * 0.42, col, 7, false)
+	m.at()
+	for i in 9: m.box(Vector3.ZERO, Vector3(0.036, 0.075, 0.036), Color(i / 9.0, 0, 1))
+	var mesh := m.mesh()
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/campfire.gdshader")
+	mesh.surface_set_material(0, mat)
+	mesh.custom_aabb = AABB(Vector3(-0.9, 0, -0.9), Vector3(1.8, 2.6, 1.8))
+	return mesh
+
 func _fire(c: Dictionary) -> void:
 	## What marks a camp that was added after the map was made: a fire, something to sit on, and a flag you can see from afar.
 	var m := Mk.new(); var a0 := fmod(c.id * 2.399, TAU)
 	for k in 7: var a := k * TAU / 7; m.ball(Vector3(cos(a) * 0.95, 0.12, sin(a) * 0.95), Vector3(0.24, 0.2, 0.22), Color("7d8496"), 6, 4)
-	m.cyl(Vector3(0, 0.35, 0), 0.6, 0.12, 0.6, Color("6b4a33"), 6); m.ball(Vector3(0, 0.85, 0), Vector3(0.42, 0.72, 0.42), GL, 8, 6)
+	m.cyl(Vector3(0, 0.35, 0), 0.6, 0.12, 0.6, Color("6b4a33"), 6)
 	for k in 3: var a := k * TAU / 3 + 0.5; m.at(Vector3(cos(a) * 3.0, 0.25, sin(a) * 3.0), Vector3(0, PI * 0.5 - a, 0)); m.box(Vector3.ZERO, Vector3(1.7, 0.5, 0.55), Color("8a6242"))
 	m.at(Vector3.ZERO, Vector3.ZERO); m.cyl(Vector3(4.4, 2.2, 0), 0.09, 0.07, 4.4, Color("4a4f60"), 6); m.box(Vector3(5.2, 3.8, 0), Vector3(1.5, 0.95, 0.06), Color("ff7a3d"))
-	_mesh(m, c.p, a0, 240.0, Color("ff9a3d"))
+	var camp := _mesh(m, c.p, a0, 240.0)
+	if not _flames: _flames = _fire_mesh()
+	var fire := MeshInstance3D.new()
+	fire.mesh = _flames
+	fire.visibility_range_end = camp.visibility_range_end
+	fire.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	camp.add_child(fire)
+	# A small pool of light on the stones and nearby grass, only at close range.
+	var light := OmniLight3D.new()
+	light.position.y = 1.06
+	light.light_color = Color("ff6729")
+	light.light_energy = 2.4
+	light.light_specular = 0.0
+	light.omni_range = 4.2
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 20.0
+	light.distance_fade_length = 10.0
+	camp.add_child(light)
+
 func camp_of(id: int) -> int:
 	## The monster camp a chest belongs to, or -1.
 	if not _camp_of.has(id):
