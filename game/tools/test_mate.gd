@@ -192,6 +192,13 @@ func s_mate_kits() -> void:
 		put(o + Vector3(3, 0.3, 0)); P.global_position = o + Vector3(3, 0.3, -1.5); P.max_hp = 100.0 * Floors.vigor(lv); P.hp = 1.0; M.wear(k); var t := 0.0; var fire := [hand == 0, hand == 1]; M.bot = {"go": Vector3.INF, "look": P.global_position, "fire": fire}
 		while t < 12.0 and P.hp < P.max_hp * 0.95: await ticks(1); t += 1.0 / 60.0; P.velocity = Vector3.ZERO
 		M.bot = {"go": Vector3.INF}; var part := (P.hp - 1.0) / P.max_hp / t; is_so("level %d: standing in it heals %.1f%% of your health a second" % [lv, part * 100.0], part > 0.005 and part < 0.09, [P.hp, P.max_hp, t]); Combat.I.clear(); await wait(0.3)
+	# it can be sent home with its shots still in the air, and with more to come out of them. Nobody may ask a freed one anything
+	calm(); P.god = true; go(o.x, o.z)
+	for q in 16:
+		if not is_instance_valid(M) or not M in Mates.I.list: mate()
+		M.wear(MateKit.make([5, 12, 24, 30][q % 4], ["damage", "guard", "support"][q % 3], q * 31 + 7)); put(o + Vector3(3, 0.3, 0)); var e := Enemies.I.spawn("thug", o + Vector3(0, 0, -14), 24.0); e.maxhp = 1e9; e.hp = 1e9; e.stun = 99.0
+		M.bot = {"go": Vector3.INF, "look": e.center(), "fire": [true, true]}; await wait(0.3 + 0.1 * (q % 5)); Mates.I.dismiss(M); await wait(1.4); e.take(1e12, 0, Vector3.ZERO, 0); calm()
+	is_so("nothing of it is left behind", Mates.I.list.is_empty() and Mates.here.is_empty())
 
 func s_mate_live() -> void:
 	## Everything at once: its own mind, legs, build, words and the wheel of commands. Nobody steers it here.
