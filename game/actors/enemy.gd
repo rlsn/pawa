@@ -6,6 +6,7 @@ var eid := 0
 var type := ""
 var def: Dictionary
 var level := 0.0
+var spawn_biome := -1          # keep the same health across region borders, including for late joiners
 var elite := -1                # what is wrong with it, see EnemyDB.ELITE
 var rank := 0                  # and how much: the tier of an elite, 1 to 3. 0 for everybody else
 var deck: Array = []
@@ -116,7 +117,10 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	var sc: float = up.size * (0.7 if bit else 1.0)
 	rad = def.r * sc; half = maxf(def.h, 0.05) * sc; flying = def.ai == "fly"
 	party = Enemies.I.party_in
-	tough = ramp(Floors.place(lv) if t != "dummy" else lv); maxhp = (Floors.lasts(Floors.COMMON) * EnemyDB.part(t, lv, p) if t != "dummy" else float(def.hp)) * tough * up.hp * crowd(party) * Asc.hp(false) * Floors.hp() * (0.3 if bit else 1.0); hp = maxhp
+	if spawn_biome < 0: spawn_biome = World.I.biome(p.x, p.z, p.y)
+	tough = ramp(Floors.place(lv) if t != "dummy" else lv)
+	var base_hp := Floors.monster_hp(spawn_biome) * EnemyDB.part(t, lv, p) if t != "dummy" else float(def.hp)
+	maxhp = base_hp * tough * up.hp * crowd(party) * Asc.hp(false) * Floors.hp() * (0.3 if bit else 1.0); hp = maxhp
 	dm = Floors.bite(lv) * up.dmg * Asc.dmg() * Floors.dmg() * (0.6 if bit else 1.0)
 	rush = Tricks.rush(lv)
 	if not bit and t != "dummy":
