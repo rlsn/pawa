@@ -33,6 +33,8 @@ const MOST_OWN := 6              # mergers in one hand
 ## a, b     the two hands: [potential at level 0 (Mods.STARTERS), kind of potential from then on (Mods.POT_KINDS), a shot, rows by the level they begin at].
 ##          * is that shot. "nail|rubber" is one of them, and always the same one for the same teammate
 ## perks    what this idea cannot do without. They come before those of the role
+## real     what really lands next to what the forecast says, measured in the running game. Frozen monsters take 60% more, which no forecast counts, but bosses hardly
+##          freeze, so ice is half way between the two. Puddles of oil do not add up
 const THEMES := {
 	"damage": {
 		"sharpshooter": {"good": ["far"], "el": 0,
@@ -40,12 +42,12 @@ const THEMES := {
 				7: "omg dmg3 crit2 critx x3 * * *", 9: "omg dmg3 dmg3 crit2 critx x4 * * * *", 10: "omg dmg3 dmg3 crit2 crit2 critx x4 * * * *"}],
 			"b": [3, 5, "laser|palm", {0: "*", 1: "crit x2 * *", 2: "dmg2 crit x2 * *", 4: "dmg3 crit2 x2 * *", 5: "dmg3 crit2 critx x2 * *", 8: "omg dmg3 crit2 critx x2 * *"}]},
 		"storm": {"good": ["pack", "zap", "far"], "el": Mods.WET | Mods.ZAP,
-			"a": [0, 6, "nail|spark|rubber", {0: "m_wet * *", 1: "critwet m_wet m_zap *", 2: "critwet m_wet zap", 3: "critwet m_wet dmg2 zap", 4: "critwet m_wet dmg3 zap", 6: "critwet critx m_wet dmg3 zap", 7: "omg critwet critx m_wet dmg3 zap", 10: "omg critwet critx m_wet dmg3 dmg3 dup2 zap"}],
+			"a": [0, 6, "nail|spark|rubber", {0: "m_wet m_zap *", 1: "critwet m_wet m_zap *", 2: "critwet m_wet zap", 3: "critwet m_wet dmg2 zap", 4: "critwet m_wet dmg3 zap", 6: "critwet critx m_wet dmg3 zap", 7: "omg critwet critx m_wet dmg3 zap", 10: "omg critwet critx m_wet dmg3 dmg3 dup2 zap"}],
 			"b": [3, 6, "nail|spark|rubber", {0: "*", 1: "critwet m_wet *", 2: "critwet m_wet dmg x2 * *", 3: "critwet m_wet dmg2 x2 * *", 4: "critwet m_wet dmg3 x2 * *", 6: "critwet critx m_wet dmg3 x2 * *", 9: "omg critwet critx m_wet dmg3 x2 * *"}]},
 		"arson": {"good": ["pack", "fire"], "el": Mods.FIRE,
 			"a": [0, 6, "toaster", {0: "*", 1: "critburn * *", 2: "critburn dmg x2 * *", 3: "critburn dmg2 x2 * *", 4: "critburn dmg3 x2 * *", 6: "critburn critx dmg3 x2 * *", 9: "omg critburn critx dmg3 x3 * * *"}],
 			"b": [3, 6, "fire", {0: "*", 1: "critburn *", 2: "critburn dmg x2 * *", 3: "critburn dmg2 x2 * *", 4: "critburn dmg3 x2 * *", 5: "critburn critx dmg3 x2 * *", 7: "omg critburn critx dmg3 x2 * *", 10: "omg critburn critx dmg3 dmg3 x2 * *"}]},
-		"hail": {"good": ["pack", "ice", "ctrl"], "el": Mods.ICE,
+		"hail": {"good": ["pack", "ice", "ctrl"], "el": Mods.ICE, "real": 1.25,
 			"a": [0, 6, "frost", {0: "crit *", 1: "critice crit x2 * *", 2: "critice dmg2 x2 * *", 4: "critice dmg3 x2 * *", 5: "critice critx dmg3 x2 * *", 7: "omg critice critx dmg3 x2 * *", 9: "omg critice critx dmg3 dmg3 x3 * * *"}],
 			"b": [3, 1, "pulse|potato", {0: "*", 1: "dmg crit *", 2: "dmg2 crit x2 * *", 4: "dmg3 crit2 x2 * *", 5: "dmg3 crit2 critx x2 * *", 9: "omg dmg3 crit2 critx x2 * *"}]},
 		"copycat": {"good": ["far"], "el": 0,
@@ -57,7 +59,7 @@ const THEMES := {
 			"b": [3, 6, "pigeon|filler", {0: "spark", 1: "crit filler", 2: "dmg2 crit x2 filler *", 4: "dmg3 crit2 x2 filler *", 7: "dmg3 crit2 critx x2 filler *", 9: "omg dmg3 crit2 critx x2 filler *"}]},
 	},
 	"guard": {
-		"cold front": {"good": ["ctrl", "ice", "pack"], "el": Mods.ICE,
+		"cold front": {"good": ["ctrl", "ice", "pack"], "el": Mods.ICE, "real": 1.25,
 			"a": [0, 3, "frost", {0: "crit * *", 1: "critice crit x2 * *", 2: "critice dmg2 x2 * *", 4: "critice dmg3 x2 * *", 5: "critice critx dmg3 x2 * *", 7: "omg critice critx dmg3 x2 * *", 9: "omg critice critx dmg3 dmg3 x3 * * *"}],
 			"b": [3, 6, "cryo", {0: "m_ice nail", 1: "spark_t *", 2: "dmg pulse_t *", 4: "dmg3 pulse_t *", 5: "dmg3 crit2 pulse_t *", 9: "omg dmg3 crit2 pulse_t *"}]},
 		"sit down": {"good": ["ctrl", "far"], "el": 0,
@@ -77,41 +79,40 @@ const THEMES := {
 		"health plan": {"good": ["heal", "pack"], "el": 0, "perks": ["buffet"],
 			"a": [0, 3, "nail|spark|rubber", {0: "crit plan", 1: "crit x3 plan * *", 2: "dmg2 crit x3 plan * *", 3: "dmg2 crit2 x3 plan * *", 4: "dmg3 crit2 x3 plan * *", 5: "dmg3 dmg2 crit2 critx x3 plan * *", 6: "dmg3 dmg3 crit2 critx x3 plan * *",
 				7: "omg dmg3 crit2 critx x3 plan * *", 9: "omg dmg3 dmg3 crit2 critx x4 plan * * *"}],
-			"b": [3, 2, "nail", {0: "*", 1: "patch", 2: "heal", 4: "big heal", 7: "big long heal"}]},
+			"b": [3, 2, "plan", {0: "*", 1: "patch", 2: "heal", 4: "big heal", 7: "big long heal"}]},
 		"rainmaker": {"good": ["wet", "heal", "far"], "el": Mods.WET, "perks": ["buffet"],
 			"a": [0, 3, "nail|spark|rubber", {0: "m_wet * *", 2: "critwet m_wet x2 * *", 3: "critwet m_wet dmg x3 * * *", 4: "critwet m_wet dmg2 x3 * * *", 5: "critwet m_wet dmg3 x3 * * *", 7: "critwet critx m_wet dmg3 x3 * * *", 9: "omg critwet critx m_wet dmg3 x3 * * *",
 				10: "omg critwet critx m_wet dmg3 dmg3 x3 * * *"}],
-			"b": [3, 2, "nail|spark|rubber", {0: "*", 1: "patch", 2: "heal", 4: "big heal", 7: "big long heal"}]},
-		"pep talk": {"good": ["heal", "cheer"], "el": 0, "perks": ["buffet"],
+			"b": [3, 2, "plan", {0: "*", 1: "patch", 2: "heal", 4: "big heal", 7: "big long heal"}]},
+		"waiting room": {"good": ["heal", "ctrl"], "el": 0, "perks": ["buffet"],
 			"a": [0, 3, "nail|spark|rubber", {0: "gossip *", 1: "crit x3 gossip * *", 2: "dmg2 crit x3 gossip * *", 3: "dmg2 crit2 x3 gossip * *", 4: "dmg3 crit2 x3 gossip * *", 5: "dmg3 dmg2 crit2 critx x3 gossip * *", 6: "dmg3 dmg3 crit2 critx x3 gossip * *",
 				7: "omg dmg3 crit2 critx x3 gossip * *", 9: "omg dmg3 dmg3 crit2 critx x4 gossip * * *"}],
-			"b": [3, 2, "desk", {0: "*", 1: "x2 * patch", 3: "x2 * heal", 7: "big x2 * heal"}]},
-		"oil change": {"good": ["oil", "heal", "pack"], "el": Mods.OIL, "perks": ["buffet"],
-			"a": [0, 3, "nail|spark|rubber", {0: "oil *", 1: "dmg x2 oil *", 2: "critoil dmg x2 oil *", 3: "critoil dmg x3 oil * *", 4: "critoil dmg2 x3 oil * *", 5: "critoil dmg3 x3 oil * *", 7: "critoil critx dmg3 x3 oil * *", 9: "omg critoil critx dmg3 x3 oil * *", 10: "omg critoil critx dmg3 dmg3 x3 oil * *"}],
-			"b": [3, 2, "nail", {0: "*", 1: "patch", 2: "heal", 4: "big heal", 7: "big long heal"}]},
+			"b": [3, 2, "plan", {0: "*", 1: "patch", 2: "x2 stasis heal", 4: "big x2 stasis heal", 7: "big long x2 stasis heal"}]},
+		"oil change": {"good": ["oil", "heal", "pack"], "el": Mods.OIL, "real": 0.8, "perks": ["buffet"],
+			"a": [0, 3, "nail|spark|rubber", {0: "oil *", 1: "dmg x2 oil *", 2: "critoil dmg x2 oil *", 3: "critoil dmg x3 oil * *", 4: "critoil dmg2 x3 oil * *", 5: "critoil dmg3 x3 oil * *", 7: "critoil critx dmg3 x3 oil * *", 8: "omg critoil critx dmg3 x3 oil * *", 10: "omg critoil critx dmg3 dmg3 x3 oil * *"}],
+			"b": [3, 2, "plan", {0: "*", 1: "patch", 2: "heal", 4: "big heal", 7: "big long heal"}]},
 	},
 }
-## Only what works for a teammate as well: plain numbers, and what Game.has_perk() is asked about. The first two of a role are what it is.
+## All out of Mate.PERKS. The first two of a role are what it is. Nothing that adds damage which no forecast counts.
 const PERKS := {
-	"damage": ["crit", "fiber", "dash", "cardio", "vits", "filing", "thick", "legday", "budget"],
-	"guard": ["lead", "thick", "vits", "fiber", "aid", "dash", "cardio", "crit", "budget", "legday"],
-	"support": ["aid", "vits", "budget", "fiber", "cardio", "thick", "dash", "crit", "legday"],
+	"damage": ["crit", "fiber", "ads", "dash", "cardio", "filing", "vits", "commis", "thick", "legday", "block", "umbrella"],
+	"guard": ["lead", "thick", "vits", "vamp", "block", "insure", "fiber", "aid", "dash", "cardio", "umbrella", "legday"],
+	"support": ["aid", "vits", "fiber", "cardio", "thick", "dash", "block", "insure", "crit", "umbrella", "legday"],
 }
 ## What goes into its shots beyond the map, one merger after the other. Nothing that fills the screen.
 const OWN := ["dmg2", "crit2", "dmg3", "crit", "pierce", "dmg", "critx", "dmg2", "dmg3", "crit2"]
 
 # ------------------------------------------------------------------ what it never carries
-## What moves, blinds or robs the people around it, needs better hands, or counts what only the player here has. The rest is judged by its numbers, see why_not().
+## What a teammate could use (the rest is in Mate.NOT_FOR) and still leaves alone, because it moves, blinds or throws the people around it, needs better hands, or makes
+## a row nobody can read. Whatever only its numbers speak against is in why_not().
 const NEVER := {
-	"blink": "moves the player here, not the teammate", "tele": "moves the player here, not the teammate", "grapple": "moves the player here, not the teammate", "lift": "throws friends into the air", "hook": "takes the monster away from whoever is aiming at it",
-	"hole": "fills the screen and drags everything along", "nado": "fills the screen and throws monsters about", "fworks": "covers the fight in sparks", "popcorn": "covers the fight in blasts", "flare": "lights up the dark for 14 s", "wall": "puts a wall in front of friends", "sidedoor": "bends the shots of friends",
-	"overflow": "fills the screen with copies", "heartwood": "fills the ground with thorns", "halo6": "starts shots all around", "bylaw": "leaves gnomes everywhere", "broom": "throws monsters about",
-	"inhale": "has to be held and let go", "micro": "takes two seconds to go off, and nobody waits for it", "recall": "has to be called back", "dodge": "has to be caught",
-	"vending": "leaves drinks, and a teammate leaves no loot", "p_gold": "makes coins", "course": "depends on the three casts before it", "legacycode": "repeats what the player here has cast", "decoy": "copies the player here", "opinion": "counts the kills of the player here",
-	"clip": "its damage is booked to the player here", "invoice": "its last blast throws friends", "duck": "draws monsters to where friends stand", "potion": "nobody knows which element comes out", "chaos": "nobody knows which element comes out", "wildcard": "nobody knows what comes out", "wxrep": "nobody knows which element comes out",
-	"gold": "counts the coins of the player here", "steal": "heals the player here, not the teammate", "blood": "costs health with every cast", "crosspromo": "plays the other hand, which has another job", "zeta": "plays the other hand, which has another job",
-	"refresh": "makes a row nobody can read", "omega": "makes a row nobody can read", "phi": "makes a row nobody can read", "p_loop": "makes a row nobody can read", "back": "fires behind", "penta": "fires all around",
-	"p_glow": "lights up the dark", "p_theme": "belongs to the player here", "p_rock": "needs the body of a player", "p_wrap": "needs the body of a player", "p_guard": "needs close combat", "p_melee": "needs close combat",
+	"lift": "throws friends into the air", "hook": "takes the monster away from whoever is aiming at it", "duck": "draws monsters to where friends stand", "invoice": "its last blast throws friends", "wall": "puts a wall in front of friends", "sidedoor": "bends the shots of friends",
+	"hole": "fills the screen and drags everything along", "nado": "fills the screen and throws monsters about", "fworks": "covers the fight in sparks", "popcorn": "covers the fight in blasts", "flare": "lights up the dark for 14 s", "overflow": "fills the screen with copies", "heartwood": "fills the ground with thorns",
+	"halo6": "starts shots all around", "bylaw": "leaves gnomes everywhere", "broom": "throws monsters about", "shout": "shouts all the time", "glitter": "never comes off", "back": "fires behind", "penta": "fires all around",
+	"inhale": "has to be held and let go", "micro": "takes two seconds to go off, and nobody waits for it", "later": "hangs in the air for a second first", "recall": "has to be called back", "dodge": "has to be caught", "course": "depends on the three casts before it", "legacycode": "depends on the two casts before it",
+	"potion": "nobody knows which element comes out", "chaos": "nobody knows which element comes out", "wildcard": "nobody knows what comes out", "wxrep": "nobody knows which element comes out", "blood": "costs health with every cast", "flash": "only works for somebody half dead",
+	"crosspromo": "plays the other hand, which has another job", "zeta": "plays the other hand, which has another job", "refresh": "makes a row nobody can read", "omega": "makes a row nobody can read", "phi": "makes a row nobody can read", "p_loop": "makes a row nobody can read",
+	"p_guard": "needs close combat", "p_melee": "needs close combat",
 }
 const KEEPS := ["heal", "patch", "bubble"]      # they have charges, but with All You Can Eat they never run out, and nothing else looks after people like that
 const THROWS := 5.0              # a blast that pushes harder than this throws friends as well, see Combat.explode
@@ -120,6 +121,7 @@ static func why_not(id: String, perks: Array = []) -> String:
 	## Why a teammate does not carry this module, or nothing. New modules are judged by what they do.
 	var m := Mods.get_mod(id); if m.is_empty(): return "does not exist"
 	if m.get("hidden", false): return "is a part of something else"
+	if id in Mate.NOT_FOR: return "does nothing in its hands, or goes wrong"
 	if NEVER.has(id): return NEVER[id]
 	if m.has("uses") and not (id in KEEPS and "buffet" in perks): return "runs out"
 	if Mods.melee(m): return "needs close combat"
@@ -131,7 +133,6 @@ static func why_not(id: String, perks: Array = []) -> String:
 		if m.kind == "cone": return "needs to be close"
 		if m.k >= 8.0: return "knocks monsters away from whoever is aiming at them"
 	elif not m.get("m", {}).is_empty():
-		if m.m.has("n_on"): return "is looked up for the player here, see Gags"
 		if m.m.has("kb") or m.m.has("rec"): return "throws somebody about"
 		if Mods.astray(m.m): return "makes shots miss"
 		if m.m.has("tr"): return "leaves the ground covered"
@@ -139,15 +140,16 @@ static func why_not(id: String, perks: Array = []) -> String:
 
 # ------------------------------------------------------------------ how strong
 static func target(level: int, role: String) -> float: return SHARE * WORK[_base(role)] * Floors.NEW * Floors.ramp(level)
-static func _past(level: int) -> float: return maxf(log(Floors.NEW * Floors.ramp(level) / (Floors.BUILD * pow(Floors.GROW, Floors.TOP))) / log(Floors.ONWARD), 0.0)      # levels of NG+ beyond the city, or as much of something else
+static func _past(level: int) -> float: return maxf(log(Floors.NEW * Floors.ramp(level) / (Floors.BUILD * pow(Floors.GROW, Floors.TOP))) / log(Floors.ONWARD), 0.0) + 1e-4      # levels of NG+ beyond the city, or as much of something else. A little more, for it is counted in whole ones and has to be the same on every machine
 static func _base(role: String) -> String: var r := role.get_slice(" ", 0); return r if THEMES.has(r) else "damage"
 
 # ------------------------------------------------------------------ putting it together
 static func make(level: int, role: String, seed: int) -> Dictionary:
-	## {powers: [{pot, slots, grow, dm, use}, ...], perks, stats: {dmg}, max_hp, level, role, plan, theme}. Plain values only, for it travels to friends.
+	## {powers: [{pot, slots, grow, dm, use}, ...], perks, stats: {dmg}, max_hp, level, role, plan, theme, real}. Plain values only, for it travels to friends.
 	##   grow   module -> the word it has become by mergers, for Power.grow
 	##   dm     what the shots of this hand are multiplied with: 1 + stats.dmg for a gun, and a number of its own for a hand that heals
 	##   use    what this hand is for, see use()
+	##   real   what lands next to what the forecast says, see THEMES
 	##   plan   the whole role, with what auto() wished for. grow() goes by it
 	var job := _job(level, role, seed)
 	while not job.step(): pass
@@ -162,8 +164,11 @@ static func grow(kit: Dictionary, level: int, role: String, seed: int) -> Dictio
 static func same(kit: Dictionary, role := "auto") -> String: return kit.plan if role == "auto" or role == kit.role else role      # "auto" was answered when it was called in. It does not change its trade in the middle of a run
 
 static var _jobs := {}
+static var _asked := {}
 static func _job(level: int, role: String, seed: int) -> Job:
-	if role == "auto": role = auto()
+	if role == "auto":
+		if not _asked.has(seed): _asked = {seed: auto()}      # once for everybody who is called in, however many bites it takes
+		role = _asked[seed]
 	level = maxi(level, 0); var k := hash([level, role, seed, Floors.ramp(level), Floors.vigor(level)])      # the same number is another strength in the endless waves
 	if not _jobs.has(k):
 		if _jobs.size() > 24: _jobs.erase(_jobs.keys()[0])
@@ -172,21 +177,24 @@ static func _job(level: int, role: String, seed: int) -> Job:
 
 class Job:
 	## One kit in the making. Every step is one cast at most.
-	var kit: Dictionary; var _left: Array = []; var _sum := 0.0; var _m: Meter; var _again := 0.0
+	var kit: Dictionary; var _left: Array = []; var _sum := 0.0; var _m: Meter; var _again := 0.0; var _twice := false
 	func _init(level: int, role: String, seed: int) -> void:
-		kit = MateKit._draft(level, role, seed); var l := MateKit.arm(kit)
+		kit = MateKit._draft(level, role, seed); _twice = kit.powers.any(func(q): return q.slots.any(func(s): return s != "" and Mods.get_mod(s).get("kind", "") == "pool")); _begin()
+	func _begin() -> void:
+		_sum = 0.0; var l := MateKit.arm(kit, false)
 		for i in 2: if MateKit.hits(kit.powers[i]): _left.append([l[i], kit.powers[i].use.again])
 	func step() -> bool:
 		if kit.stats.has("dmg"): return true
 		if _m == null:
-			if _left.is_empty(): _done(); return true
+			if _left.is_empty(): return _done()
 			var q: Array = _left.pop_front(); _again = q[1]; _m = Meter.new(q[0], MateKit.SECS if _again <= 0.0 else 4.0)
 		if _m.bite(): _sum += _m.per_second(_again); _m = null
 		return false
-	func _done() -> void:
-		var dm: float = MateKit.target(kit.level, kit.role) / maxf(_sum, 0.01); kit.stats["dmg"] = dm - 1.0
-		for q in kit.powers: if MateKit.hits(q): q.dm = dm
-
+	func _done() -> bool:
+		var guns: Array = kit.powers.filter(MateKit.hits); var dm: float = guns[0].dm * MateKit.target(kit.level, kit.role) / kit.real / maxf(_sum, 0.01)
+		for q in guns: q.dm = dm
+		if _twice: _twice = false; _begin(); return false      # puddles do at least a little however weak the shot is, so half the bonus is not half the damage. The second time it is close enough
+		kit.stats["dmg"] = dm - 1.0; return true
 class Meter:
 	## Power.sustained() in bites: holds the trigger and adds up what lands, whole rounds only. tools/test_mate_kit.gd holds the two against each other.
 	var _sim: Power; var _secs: float; var _t := 0.0; var _dmg := 0.0; var _full := 0.0; var _end := 0.0; var _rounds := 0; var _work := 0
@@ -217,18 +225,18 @@ static func _dice(what: Array) -> RandomNumberGenerator: var r := RandomNumberGe
 
 static func _draft(level: int, role: String, seed: int) -> Dictionary:
 	var base := _base(role); var theme := _pick(role, seed); var t: Dictionary = THEMES[base][theme]; var past := _past(level)
-	var perks := _perks(base, t, level, seed); var out := {"powers": [], "perks": perks, "stats": {}, "max_hp": 0.0, "level": level, "role": base, "plan": role if THEMES.has(role.get_slice(" ", 0)) else base, "theme": theme}
+	var perks := _perks(base, t, level, seed); var out := {"powers": [], "perks": perks, "stats": {}, "max_hp": 0.0, "level": level, "role": base, "plan": role if THEMES.has(role.get_slice(" ", 0)) else base, "theme": theme, "real": t.get("real", 1.0)}
 	for h in ["a", "b"]:
 		var hand: Array = t[h]; var at: int = hand[3].keys().filter(func(k): return k <= level).max(); var shots: PackedStringArray = hand[2].split("|"); var shot := shots[_dice([seed, theme, h, "shot"]).randi() % shots.size()]
 		var row := Array(hand[3][at].split(" ")).map(func(w): return shot if w == "*" else w); var own := _own(row, past, h, _dice([seed, theme, h, "own"]))
 		var pot := _pot(hand, row, level, past, _dice([seed, theme, h])); while row.size() < pot.cap: row.append("")
 		var p := Power.new(pot, row); p.grow = own; out.powers.append({"pot": pot, "slots": row, "grow": own, "dm": 1.0, "use": use(p)})
-	var hp := 100.0 * Floors.vigor(level); out.max_hp = roundf(hp * BODY[base] + _worn(perks).get("hp", 0.0))
+	var hp := 100.0 * Floors.vigor(level); out.max_hp = roundf(hp * BODY[base])
 	for q in out.powers: if q.use.for == "friend": q.dm = _soothe(q, hp)
 	return out
 
 static func _worn(perks: Array) -> Dictionary:
-	## What perks add up to, as far as it matters here. The body adds them up for itself, see Mate.recompute, so they are not in kit.stats as well.
+	## What perks add up to, as far as it matters here. The body adds them up for itself, health included, see Mate.recompute.
 	var s := {}
 	for p in perks: for k in Game.PERKS[p][2]: s[k] = s.get(k, 0.0) + Game.PERKS[p][2][k]
 	return s
@@ -264,11 +272,11 @@ static func _soothe(q: Dictionary, hp: float) -> float:
 	var sim := Power.new(q.pot, q.slots)._sim(); var tree := sim.cast(); if tree.is_empty(): return 1.0
 	var e := sim.est(tree); return MEND * hp * q.use.again / e.heal if e.heal > 0.0 else 1.0
 
-static func arm(kit: Dictionary) -> Array[Power]:
-	## Both powers with everything the perks do for them. Do it again when the rules of the waves change.
+static func arm(kit: Dictionary, now := true) -> Array[Power]:
+	## Both powers with everything the perks do for them. now: with the rules of these waves. How strong it is made does not depend on them, they are as hard for it as for everybody.
 	var out: Array[Power] = []; var s := _worn(kit.perks)
 	for q in kit.powers:
-		var p := Power.new(q.pot, q.slots); p.grow = q.grow; p.tidy = "filing" in kit.perks; p.regen_mult = (1.0 + s.get("regen", 0.0)) * (0.5 if Floors.on("dry") else 1.0)
+		var p := Power.new(q.pot, q.slots); p.grow = q.grow; p.tidy = "filing" in kit.perks; p.regen_mult = (1.0 + s.get("regen", 0.0)) * (0.5 if now and Floors.on("dry") else 1.0)
 		p.boost = {"dm": q.dm, "crit": s.get("crit", 0.0), "melee": 0.0, "gold": 0}; p.reset(); out.append(p)
 	for i in 2: out[i].other = out[1 - i].slots; out[i].other_pot = out[1 - i].pot
 	return out
@@ -280,7 +288,7 @@ static func use(p: Power) -> Dictionary:
 	##   far, near     metres it reaches, and how close to it a friend has to stand (0: does not matter)
 	##   speed, drop   how fast it flies (0: it is there at once) and how much it falls, to aim ahead and above.  wide: how far its blast reaches
 	##   again         seconds until it is worth casting again, because what it leaves is still there. 0: hold the trigger
-	var out := {"for": "foe", "far": 0.0, "near": 0.0, "speed": 0.0, "drop": 0.0, "wide": 0.0, "again": 0.0}; var fast := 1.0; var big := 1.0; var long := 1.0; var gun := false
+	var out := {"for": "foe", "far": 0.0, "near": 0.0, "speed": 0.0, "drop": 0.0, "wide": 0.0, "again": 0.0}; var fast: float = 1.0 + 0.3 * Mods.bonus(p.pot.affix, "speed"); var big := 1.0; var long := 1.0; var gun := false
 	for s in p.slots:
 		if s == "": continue
 		var m := p.word_of(s); var x: Dictionary = m.get("m", {})
@@ -288,16 +296,18 @@ static func use(p: Power) -> Dictionary:
 		var stays := 0.0; out.wide = maxf(out.wide, m.x * big)
 		if m.kind in ["heal", "totem"]: out.for = "friend"; out.near = minf(out.near if out.near > 0.0 else INF, m.r * big * 0.8); stays = m.l * long
 		elif m.kind == "shield": out.for = "ward"; out.near = m.r * big * 0.8; stays = m.l * long
-		elif m.kind == "well": stays = m.l * long
+		elif m.kind in ["well", "slow"]: stays = m.l * long
 		elif int(m.get("fl", 0)) & Mods.F_FREEZE: stays = 4.4      # half the time: monsters are there to be fought, not to stand still
 		elif m.x > 0.0 and m.get("aff", {}).has("rooted"): stays = m.aff.rooted * 1.5
 		if stays > 0.0 and out.for == "foe": out.for = "pack"
 		out.again = maxf(out.again, stays)
 		if m.type == Mods.T.PROJ and not gun: gun = true; var ray: bool = m.kind in ["zap", "laser"]; out.speed = 0.0 if ray else m.s * fast * p.pot.get("speed", 1.0); out.drop = m.g; out.far = minf(m.l if ray else out.speed * m.l * long * 0.9, 45.0)
+		if m.tk != 0: fast = 1.0; big = 1.0; long = 1.0      # what comes out of a trigger starts without the modifiers of what carried it
 	return out
 
 # ------------------------------------------------------------------ what a team is missing
 const HOLDS := ["chill", "stuns", "sleeps", "roots", "hushes", "scares", "slow", "shield", "lifts", "pull", "hex"]
+const WEARS := {"burn": Mods.FIRE, "chill": Mods.ICE, "poison": Mods.TOX, "wet": Mods.WET, "oil": Mods.OIL}      # what a forecast says of elements
 static func auto(crew: Array = []) -> String:
 	## A role and what the build should bring, the most urgent first: "damage pack -water". crew: [[powers], [perks]] for everybody who plays. Left out, it is whoever is here.
 	if crew.is_empty(): crew = _here()
@@ -307,7 +317,8 @@ static func auto(crew: Array = []) -> String:
 		for p in q[0]:
 			var s: Dictionary = p.sustained(); dmg += s.dmg; pack += s.pack; if use(p).far >= 14.0: far += s.dmg
 			heals = heals or s.heal > 0.0 or s.tags.has("steal"); holds = holds or HOLDS.any(func(k): return s.tags.has(k))
-			for w in p.slots: if w != "": var m := Mods.get_mod(w); for e in Mods.ELEM_NAME: if Floors._wets(m, e): els |= e
+			for k in WEARS: if s.tags.has(k): els |= WEARS[k]
+			for w in p.slots + Mods.gifts(p.pot): if w != "": var m: Dictionary = p.word_of(w); if (int(m.get("e", 0)) | int(m.get("m", {}).get("el", 0)) | int(m.get("own", {}).get("el", 0))) & Mods.ZAP: els |= Mods.ZAP
 	if dmg <= 0.0: return "damage"
 	var need := [[1.0 - far / dmg, "damage far"], [0.9 * clampf((2.0 - pack / dmg) / 0.9, 0.0, 1.0), "damage pack"], [0.0 if heals else 0.7, "support heal"], [0.0 if holds else 0.6, "guard ctrl"]]
 	if els & Mods.ZAP and not els & Mods.WET: need.append([0.8, "support wet"])

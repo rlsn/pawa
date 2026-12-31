@@ -4,7 +4,7 @@ extends SceneTree
 ##   ./gd.sh --headless -s tools/test_mate_kit.gd -- --sweep=50 [--levels=0,1,2] [--roles=damage] [--world=map|plus|waves]
 ## --sweep takes that many teammates of every role at every level and prints how strong they are, whether their mana lasts and how long each took to make.
 const EARLIEST := [0, 0, 2, 3, 7, 5]      # the level from where on modules of each rarity turn up in builds
-var K; var fails := 0
+var K; var fails := 0; var parts := 0      # parts: how many of the five got to their end. A script that breaks off fails nothing by itself
 func check(n: String, ok: bool) -> void: print("  ", "ok   " if ok else "FAIL ", n); fails += 0 if ok else 1
 func arg(k: String, d: String) -> String:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--%s=" % k): return a.get_slice("=", 1)
@@ -20,19 +20,21 @@ func held(kit: Dictionary) -> Dictionary:
 		if not K.hits(kit.powers[i]): out.heal += s.heal; continue
 		out.dmg += (s.dmg if again <= 0.0 else s.round / maxf(again, s.time)); out.pack += s.pack * part; out.shots += ps[i].preview().reduce(func(n, g): return n + g.n, 0) / maxf(s.time, 0.02) * part
 		if again <= 0.0: out.keep = minf(out.keep, s.keep); out.lasts = minf(out.lasts, s.lasts)
-	return out
+	out.dmg *= kit.real; return out
 
 func _init() -> void:
 	await process_frame
 	K = load("res://actors/mate_kit.gd"); Mods.get_mod("spark")
 	if arg("sweep", "") != "": sweep(int(arg("sweep", "50"))); quit(); return
 	rows(); same(); strong(); worlds(); missing()
-	print("FAILED: %d" % fails if fails else "all good"); quit(1 if fails else 0)
+	check("every part got to its end", parts == 5); print("%d failures" % fails); quit(1 if fails else 0)
 
 func rows() -> void:
 	print("builds")
 	check("every banned module exists", K.NEVER.keys().all(func(k): return not Mods.get_mod(k).is_empty())); var pg = root.get_node("Game").PERKS
-	check("and every perk", K.PERKS.values().all(func(l): return l.all(func(k): return pg.has(k))))
+	var mine: Array = K.PERKS.values().reduce(func(n, l): return n + l, [])
+	for r in K.THEMES: for t in K.THEMES[r]: mine.append_array(K.THEMES[r][t].get("perks", []))
+	check("and every perk works for a teammate", mine.all(func(k): return pg.has(k) and k in load("res://actors/mate.gd").PERKS))
 	var bad := []; var idle := []; var early := []; var tight := []; var none := []
 	for role in K.THEMES: for name in K.THEMES[role]:
 		var t: Dictionary = K.THEMES[role][name]
@@ -48,7 +50,8 @@ func rows() -> void:
 			if not Power.new(b, l).slots.any(func(s): return s != "" and Mods.is_shot(Mods.get_mod(s))): none.append(at)
 	check("nothing in them that a teammate should not carry %s" % str(bad), bad.is_empty()); check("nothing that nobody has yet at that level %s" % str(early), early.is_empty())
 	check("every row fits a potential that can drop %s" % str(tight), tight.is_empty()); check("every module does something %s" % str(idle), idle.is_empty()); check("every hand has a shot %s" % str(none), none.is_empty())
-	for id in ["nade", "rocket", "boom", "tnt", "tele", "blink", "lift", "nuke", "bat", "if_low", "grudge", "rc_up", "kb", "steal"]: if K.why_not(id) == "": check("%s stays out" % id, false)
+	for id in ["nade", "rocket", "boom", "tnt", "tele", "blink", "lift", "nuke", "bat", "if_low", "grudge", "rc_up", "kb", "desk"]: if K.why_not(id) == "": check("%s stays out" % id, false)
+	parts += 1
 
 func same() -> void:
 	print("the same everywhere")
@@ -65,6 +68,7 @@ func same() -> void:
 		check("%s: %d builds among 50 teammates of one level" % [role, kinds.size()], kinds.size() >= 9)
 	var g: Dictionary = K.make(2, "guard", 5); var up: Dictionary = K.grow(g, 8, "guard", 5); check("it keeps its idea and its perks when it grows (%s)" % g.theme, up.theme == g.theme and g.perks == up.perks.slice(0, g.perks.size()))
 	g.powers[0].slots[0] = "nuke"; check("whoever changes a kit does not change the next one", K.make(2, "guard", 5).powers[0].slots[0] != "nuke")
+	parts += 1
 
 func strong() -> void:
 	print("strength")
@@ -80,6 +84,7 @@ func strong() -> void:
 	for lv in [2, 6, 10]: for sd in 6:
 		var kit := fresh(lv, "support", sd); var q: Dictionary = kit.powers[1]; var p: Power = K.arm(kit)[1]; mend.append(p.est(p._sim().cast()).heal / q.use.again / (100.0 * Floors.vigor(lv)))
 	check("a healing hand gives back %.1f%% to %.1f%% of your health a second" % [mend.min() * 100, mend.max() * 100], mend.all(func(v): return absf(v / K.MEND - 1.0) < 0.05))
+	parts += 1
 
 func worlds() -> void:
 	print("beyond the map")
@@ -88,14 +93,29 @@ func worlds() -> void:
 	Floors.plus = 1; ok.call(10, "NG+1"); ok.call(24, "NG+1"); Floors.plus = 9; ok.call(100, "NG+9"); Floors.plus = 0
 	Floors.put([8, [], ""]); ok.call(int(Floors.level()), "wave 8"); Floors.put([120, [], ""]); ok.call(int(Floors.level()), "wave 120"); Floors.put([600, [], ""]); ok.call(int(Floors.level()), "wave 600"); Floors.clear()
 	var a := fresh(12, "damage", 1); Floors.plus = 1; var b: Dictionary = K.make(12, "damage", 1); Floors.plus = 0; check("the same level in another kind of world is another kit", a.stats.dmg != b.stats.dmg)
+	parts += 1
 
 func missing() -> void:
 	print("what a team is missing")
 	var pot := Mods.pot_base(6, 2); var one := func(a: Array, b: Array, perks := []) -> String: return K.auto([[[Power.new(pot, a), Power.new(pot, b)], perks]])
 	for q in [[["bat", "pan"], ["jab"], "damage far"], [["nail", "nail"], ["pulse"], "damage pack"], [["laser", "laser"], ["frost", "slash"], "support heal"], [["zap"], ["m_zap", "laser"], "support wet"], [["water", "slash"], ["laser", "plan"], "damage zap"], [["laser", "plan"], ["laser"], "guard ctrl"]]:
 		var r: String = one.call(q[0], q[1]); var kit := fresh(4, r, 1); check("%s and %s: %s, so %s" % [q[0], q[1], r, kit.theme], r.begins_with(q[2]) and q[2].get_slice(" ", 1) in K.THEMES[kit.role][kit.theme].good)
+	var lame := []; for lv in [0, 1, 4]: for sd in 12:      # whoever is called in for something does it from the first level on
+		for q in [["support heal", "heal"], ["damage zap", "zap"], ["guard ctrl", "ctrl"], ["support wet", "wet"], ["damage pack", "pack"]]:
+			var kit := fresh(lv, q[0], sd); var got: Array = K.arm(kit).map(func(p): return p.sustained()); var ids: Array = row(kit.powers[0]) + row(kit.powers[1]); var ok := false
+			match q[1]:
+				"heal": ok = got.any(func(s): return s.heal > 0.0)
+				"zap": ok = ids.any(func(id): return Floors._wets(Mods.get_mod(id), Mods.ZAP))
+				"wet": ok = got.any(func(s): return s.tags.has("wet"))
+				"ctrl": ok = got.any(func(s): return K.HOLDS.any(func(k): return s.tags.has(k)))
+				"pack": ok = lv < 2 or got.any(func(s): return s.pack > s.dmg * 1.3)
+			if not ok: lame.append([lv, q[0], kit.theme])
+	check("and does what it came for from the first level on %s" % str(lame), lame.is_empty())
+	var hot := Mods.pot_base(6, 2); hot.always = "m_fire"; check("a team counts as burning when its potential does it", "-water" in K.auto([[[Power.new(hot, ["nail"]), Power.new(pot, ["laser"])], []]]))
+	Floors.put([8, [], ""]); var free := fresh(2, "damage", 2); Floors.put([8, ["dry"], ""]); var dry := fresh(2, "damage", 2); Floors.clear(); check("rules that are hard for everybody do not make it any stronger", free.stats.dmg == dry.stats.dmg)
 	var wet := 0; for sd in 40: wet += int(K.THEMES.damage[fresh(4, "damage pack -water -ice", sd).theme].el & (Mods.WET | Mods.ICE) != 0)
 	check("nobody puts out a friend's fire", wet == 0); check("an empty team gets somebody who shoots", K.auto([[[Power.new(pot, []), Power.new(pot, [])], []]]) == "damage"); check("whoever is asked for something odd still comes", fresh(1, "chef", 1).role == "damage")
+	parts += 1
 
 func sweep(n: int) -> void:
 	var kind := arg("world", "map"); var steps := range(15) if kind == "map" else ([10, 15, 20, 24, 30, 40, 60, 100] if kind == "plus" else [5, 20, 40, 80, 150, 300, 600]); if arg("levels", "") != "": steps = Array(arg("levels", "").split(",")).map(func(x): return int(x))
