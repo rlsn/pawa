@@ -1,57 +1,50 @@
 extends "res://tools/bot.gd"
-## The mind of an AI teammate (actors/mate_mind.gd) in the running world. A real Player lends it a body here, so the game itself says what hits, what misses and
-## who gets up again. The one it goes with is a Puppet that the scene moves about.
+## The mind of an AI teammate (actors/mate_mind.gd) in the running world. It sits in a real Mate here, so the game itself says what
+## hits, what misses and who gets up again. The one it goes with is the player, whom the scene moves about.
 ##   ./gd.sh --headless --audio-driver Dummy --fixed-fps 60 -- --play=test_mate_mind --scene=mind
 ##   --scene=mindacts [--boss=hoa,terms]    every attack of every boss, against somebody who just stands there: how much of it still lands
 ##   --scene=mindaim                        how many of its shots hit
 ##   --scene=mindfights                     whole fights with ordinary monsters, what they cost and how long a frame takes
 
-class Body extends Player:
-	var mind := MateMind.new(7)
-	var leader: Node3D = null; var orders := {}; var role := "auto"; var perks := []; var said := []
-	var powers: Array: get: return Game.powers
-	var out := {}; var on := true; var still := false
-	var us := 0; var n := 0; var worst := 0; var took := 0.0; var hits := 0; var dashed := 0; var hopped := 0; var push := Vector3.ZERO; var forgiving := false; var whys := {}
-	func stat(k: String) -> float: return Game.stat(k)
-	func has(k: String) -> bool: return Game.has(k)
-	func say(k: String, a := []) -> void: said.append([k, a])
+class Body extends Mate:
+	## The real one, and it takes notes.
+	var said := []; var idle := false; var us := 0; var n := 0; var worst_us := 0; var took := 0.0; var hits := 0; var dashed := 0; var hopped := 0; var forgiving := false; var whys := {}; var run_over := 0.0
+	static var bare := [not (load("res://combat/barrage.gd") as GDScript).source_code.contains("Mate"), not (load("res://actors/boss.gd") as GDScript).source_code.contains("Mate")]      # what the body does not feel yet, see _feel
 	func heard(k: String) -> bool: return said.any(func(q): return q[0] == k)
-	func _physics_process(dt: float) -> void:
-		if on and Game.playing:
-			var t := Time.get_ticks_usec(); out = mind.think(self, dt); t = Time.get_ticks_usec() - t; us += t; n += 1; worst = maxi(worst, t); whys[out.why.get_slice(" ", 0)] = true
-			var o: Vector3 = out.look - (global_position + Vector3.UP * 1.37); yaw = atan2(-o.x, -o.z); pitch = atan2(o.y, Vector2(o.x, o.z).length())
-			bot = {"x": 1, "fire0": out.fire[0], "fire1": out.fire[1], Game.KEYS.use[0]: out.help, Game.KEYS.jump[0]: out.jump or velocity.y > 0.0, Game.KEYS.dash[0]: out.run}
-			if out.jump: jbuf = 0.14; hopped += 1
-			push = out.dash; if push != Vector3.ZERO and dashes >= 1.0: _dash(); dashed += 1
-			push = Vector3.ZERO
-		elif still: bot = {"x": 1}
-		super(dt)
-	func _wish() -> Vector3:
-		## The simplest legs there are: straight on, and around whatever stands there.
-		if not on: return Vector3.ZERO
-		if push != Vector3.ZERO: return push
-		if out.is_empty() or not out.go.is_finite(): return Vector3.ZERO
-		var o: Vector3 = out.go - global_position; o.y = 0.0; if o.length() < maxf(out.near, 0.12): return Vector3.ZERO
-		var u := o.normalized(); var a := global_position + Vector3.UP * 0.7
-		for q in [0.0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9]: var w := u.rotated(Vector3.UP, q); if Combat.I._ray(a, a + w * 1.3, 1 | 8).is_empty(): return w
-		return u
-	func aim_point() -> Vector3: return out.get("look", center() + look_dir() * 20.0) if on else super()
+	func say(k: String, a := []) -> void: said.append([k, a])
+	func _decide(dt: float) -> Dictionary:
+		if down or idle: return {}
+		var t := Time.get_ticks_usec(); var out := mind.think(self, dt); t = Time.get_ticks_usec() - t; us += t; n += 1; worst_us = maxi(worst_us, t); whys[out.why.get_slice(" ", 0)] = true
+		dashed += int(out.dash != Vector3.ZERO and dashes >= 1.0); hopped += int(out.jump); return out
+	func _physics_process(dt: float) -> void: super(dt); _feel(dt)
+	func _feel(dt: float) -> void:
+		if bare[0] and Barrage.I and not Barrage.I.live.is_empty() and can_be_hit() and not Barrage.I._safe(center()):
+			var hit := Barrage.I.touch(center(), Barrage.I.now); if not hit.is_empty() and hit[0] <= 0.0: hurt(hit[1].dmg * hit[1].dm, hit[1].el, Vector3.ZERO, null)
+		run_over = maxf(run_over - dt, 0.0); var b := Enemies.I.boss
+		if bare[1] and b and run_over <= 0.0 and b.intro <= 0.0:
+			if b.type == "gridlock": for q in b.parts_e: if (center() - q.global_position - Vector3.UP).length() < 2.7: run_over = 0.8; hurt(14.0 * b.dm, 0, Vector3.UP * 8.0, b); return
+			elif b.type != "terms" and b.mode == "charge" and absf(global_position.y - b.position.y) < b.half + 2.5 and Vector2(global_position.x - b.position.x, global_position.z - b.position.z).length() < b.ram_w(): run_over = 1.5; hurt(30.0 * b.dm, 0, Vector3.UP * 13.0, b)
 	func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "", from := []) -> void:
 		var was := hp; super(dmg, el, kb, src, dot, by, from); if was - hp > 0.0: took += (was - hp) / max_hp; hits += int(not dot)
 		if forgiving: hp = max_hp; down = false
 
-var L: Puppet
+var L: Player                  # whom it goes with: you
+var F: Puppet                  # and a friend, who is far away until somebody has to be down
 var B: Body
 func _become() -> void:
-	## Another body for the one who plays, and somebody to go with.
-	var old := P; var at := P.global_position; P = null; Game.player = null; old.free()
-	B = Body.new(); P = B; Game.player = B; get_parent().add_child(B); B.global_position = at; B.max_hp = 100.0; B.hp = 100.0; L = Puppet.new(); L.pid = 77; L.pname = "Mochi"; L.look = Look.fix([]); get_parent().add_child(L); Game.puppets[77] = L; L.got = true; L.visible = true; L.hp = 100.0; put(at + Vector3(3, 0, 0)); B.leader = L
-func put(p: Vector3, yaw := 0.0, v := Vector3.ZERO) -> void: L.age = 0.0; L.tp = p; L.position = p; L.ty = yaw; L.rig.rotation.y = yaw; L.velocity = v
-func ticks(k: int) -> void: for i in k: L.age = 0.0; await get_tree().physics_frame
+	L = P; P.god = true; P.bot = {"x": 1}; Mates.I.clear(); B = Body.new(); B.pid = Mates.PID; B.pname = "Waffles"; B.look = Look.fix([]); Mates.I.add_child(B); B.wear({"max_hp": 100.0, "powers": []}); Mates.I.list.append(B); Mates.I._sort_out(); B.leader = P; B.powers = [Power.new(), Power.new()]
+	F = Puppet.new(); F.pid = 77; F.pname = "Mochi"; F.look = Look.fix([]); get_parent().add_child(F); Game.puppets[77] = F; F.got = true; F.visible = true
+func put(p: Vector3, yaw := 0.0, v := Vector3.ZERO) -> void: L.global_position = p + Vector3.UP * 0.05; L.yaw = yaw; L.pitch = 0.0; L.velocity = v
+func friend(p: Vector3, down := false) -> void: F.age = 0.0; F.tp = p; F.position = p; F.velocity = Vector3.ZERO; F.down = down; F.raised = 0.0; F.hp = 100.0
+func arm(i: int, slots: Array, pot := {}) -> void:
+	var p := Mods.starter_potential(Mods.LATENT).duplicate(); p.cap = 10; p.mana = 600; p.regen = 200; p.merge(pot, true); B.powers[i] = Power.new(p, slots)
+func free_again() -> bool: return B.orders.k == "follow" and B.orders.by == 0
+func ticks(k: int) -> void: for i in k: F.age = 0.0; await get_tree().physics_frame
 func secs(s: float) -> void: await ticks(int(s * 60.0))
 func until(f: Callable, s: float) -> bool:
-	for i in int(s * 60.0): if f.call(): return true
-		else: await ticks(1)
+	for i in int(s * 60.0):
+		if f.call(): return true
+		await ticks(1)
 	return f.call()
 func ground(p: Vector3) -> Vector3: p.y = World.I.height(p.x, p.z, p.y); return p
 func fresh(at: Vector3, gap := Vector3(3, 0, 2)) -> void:
@@ -59,13 +52,14 @@ func fresh(at: Vector3, gap := Vector3(3, 0, 2)) -> void:
 	for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I._remove(e)
 	if Game.boss: Game.boss = null
 	Combat.I.clear(); Combat.I.hits.clear(); if Barrage.I: Barrage.I.wipe()
-	Game.poi.arcs.clear(); B.down = false; B.max_hp = 100.0; B.hp = 100.0; B.dashes = 2.0; B.iframe = 0.0; B.grace = 0.0; B.shaken = 0.0; B.burn = 0.0; B.tox = 0.0; B.chill = 0.0; B.velocity = Vector3.ZERO; B.on = true; B.forgiving = false; B.dash_t = 0.0; B.help_t = 0.0
-	B.orders = {}; B.said = []; B.mind = MateMind.new(7); B.took = 0.0; B.hits = 0; B.us = 0; B.n = 0; B.worst = 0; B.dashed = 0; B.hopped = 0; B.whys = {}; B.global_position = ground(at) + Vector3.UP * 0.05; L.down = false; L.hp = 100.0; L.max_hp = 100.0; put(ground(at + gap)); World.I.cam_pos = at; World.I.stream_props(at); for p in Game.powers: p.mana = p.pot.mana; p.reset(); p.wait_cast = 0.0; p.wait_rech = 0.0
+	Game.poi.arcs.clear(); B.down = false; B.max_hp = 100.0; B.hp = 100.0; B.dashes = 2.0; B.iframe = 0.0; B.grace = 0.0; B.shaken = 0.0; B.burn = 0.0; B.tox = 0.0; B.chill = 0.0; B.velocity = Vector3.ZERO; B.idle = false; B.forgiving = false; B.dash_t = 0.0; B.help_t = 0.0; B.run_over = 0.0
+	B.orders = {"k": "follow", "at": Vector3.INF, "eid": 0, "by": 0}; B.said = []; B.mind = MateMind.new(7); B.legs = MateLegs.new(); B.took = 0.0; B.hits = 0; B.us = 0; B.n = 0; B.worst_us = 0; B.dashed = 0; B.hopped = 0; B.whys = {}; World.I.stream_props(at); World.I.cam_pos = at; B.global_position = ground(at) + Vector3.UP * 0.05; put(ground(at + gap)); friend(at + Vector3(900, 0, 0))
+	for p in B.powers: p.mana = p.pot.mana; p.reset(); p.wait_cast = 0.0; p.wait_rech = 0.0
 	seed(11); Enemies.I.rng.seed = 11
 func foe(t: String, at: Vector3, still_ := false, hp := 1e5) -> Enemy:
 	var e := Enemies.I.spawn(t, ground(at), 0.0, -1, ["nail"] if still_ else []); e.maxhp = hp; e.hp = hp; if still_: e.def = e.def.duplicate(); e.def.ai = "none"
 	return e
-func order(k: String, at := Vector3.INF, eid := 0) -> void: B.said = []; B.orders = {"k": k, "at": at, "eid": eid, "by": 77}
+func order(k: String, at := Vector3.INF, eid := 0) -> void: B.said = []; B.orders = {"k": k, "at": at, "eid": eid, "by": 1}
 
 func open_ground() -> Vector3:      # level, empty grass far from towns and camps
 	for i in 900:
@@ -75,7 +69,7 @@ func open_ground() -> Vector3:      # level, empty grass far from towns and camp
 	print("  no open ground found"); return Vector3(120, World.I.height(120, 330), 330)
 
 func _setup() -> Vector3:
-	Enemies.I.paused = true; Floors.sealing = false; var o := open_ground(); go(o.x, o.z); _become(); equip(0, ["spark"], {"spread": 0.0, "delay": 0.2, "rech": 0.2}); equip(1, []); await secs(0.5); print("  on open ground at ", o.snapped(Vector3.ONE)); return o
+	Enemies.I.paused = true; Floors.sealing = false; var o := open_ground(); go(o.x, o.z); _become(); arm(0, ["spark"], {"spread": 0.0, "delay": 0.2, "rech": 0.2}); arm(1, []); await secs(0.5); print("  on open ground at ", o.snapped(Vector3.ONE)); return o
 
 # ------------------------------------------------------------------ what it has to be able to do
 func s_mind() -> void:
@@ -86,41 +80,41 @@ func _idles(o: Vector3) -> void:
 	print(" with nothing to do"); fresh(o); put(o + Vector3(0, 0, -4)); await secs(2.0)
 	var way := 0.0; var was := B.global_position; var near := INF; var turns := 0; var dir := Vector3.ZERO; var front := 0
 	for i in 60 * 20:
-		await ticks(1); var v := B.global_position - was; was = B.global_position; v.y = 0.0; way += v.length(); near = minf(near, B.global_position.distance_to(L.position)); if v.length() > 0.03: if dir.dot(v.normalized()) < -0.5: turns += 1
+		await ticks(1); var v := B.global_position - was; was = B.global_position; v.y = 0.0; way += v.length(); near = minf(near, B.global_position.distance_to(L.global_position)); if v.length() > 0.03: if dir.dot(v.normalized()) < -0.5: turns += 1
 			dir = v.normalized()
-		var q := B.global_position - L.position; if q.length() < 9.0 and MateMind.facing(L).dot(q.normalized()) > 0.92: front += 1
+		var q := B.global_position - L.global_position; if q.length() < 9.0 and MateMind.facing(L).dot(q.normalized()) > 0.92: front += 1
 	check("it wanders about a little (%.1f m in 20 s)" % way, way > 2.0 and way < 60.0); check("  and does not tremble (%d turns)" % turns, turns <= 6); check("  nor stand in your face (%.1f m)" % near, near > 1.3); check("  nor in your view (%.1f s of 20)" % (front / 60.0), front < 150)
 	check("  it looks where you look", MateMind.facing(B).dot(MateMind.facing(L)) > 0.6)
-	var far := 0.0; for i in 60 * 6: put(ground(L.position + Vector3(0, 0, -8.0 / 60.0)), 0.0, Vector3(0, 0, -8)); await ticks(1); if i > 120: far = maxf(far, B.global_position.distance_to(L.position))
-	check("it keeps up with somebody who walks off (%.1f m behind at most)" % far, far < 12.0)
+	var far := 0.0; for i in 60 * 6: L.bot = {Game.KEYS.fwd[0]: true}; await ticks(1); if i > 120: far = maxf(far, B.global_position.distance_to(L.global_position))
+	L.bot = {"x": 1}; check("it keeps up with somebody who walks off (%.1f m behind at most)" % far, far < 12.0)
 
 func _picks(o: Vector3) -> void:
 	print(" whom it fights"); fresh(o); var a := foe("thug", o + Vector3(0, 0, -14), true); var b := foe("thug", o + Vector3(8, 0, -12), true); a.provoked = true; b.provoked = true; a.target = L; b.target = B
-	a.last_hit[77] = World.I.gt; await secs(0.8); check("the one you fight comes first", B.mind.tgt == a)
+	a.last_hit[1] = World.I.gt; await secs(0.8); check("the one you fight comes first", B.mind.tgt == a)
 	var swaps := 0; var last := B.mind.tgt
-	for i in 240: a.last_hit[77] = World.I.gt if i % 60 < 30 else a.last_hit[77]; b.last_hit[77] = World.I.gt if i % 60 >= 30 else -99.0; await ticks(1); if B.mind.tgt != last: swaps += 1; last = B.mind.tgt
+	for i in 240: a.last_hit[1] = World.I.gt if i % 60 < 30 else a.last_hit[1]; b.last_hit[1] = World.I.gt if i % 60 >= 30 else -99.0; await ticks(1); if B.mind.tgt != last: swaps += 1; last = B.mind.tgt
 	check("it does not jump between two of them (%d times in 4 s)" % swaps, swaps <= 3)
-	fresh(o); a = foe("thug", o + Vector3(0, 0, -14), true); b = foe("thug", o + Vector3(6, 0, -14), true); for e in [a, b]: e.provoked = true; e.target = B; e.last_hit[77] = World.I.gt
+	fresh(o); a = foe("thug", o + Vector3(0, 0, -14), true); b = foe("thug", o + Vector3(6, 0, -14), true); for e in [a, b]: e.provoked = true; e.target = B; e.last_hit[1] = World.I.gt
 	b.hp = b.maxhp * 0.05; b.hpf = 0.05; await secs(0.6); check("of two equal ones it finishes off the one that is nearly down", B.mind.tgt == b)
 
 func _manners(o: Vector3) -> void:
 	print(" whom it leaves alone"); fresh(o); var e := foe("thug", o + Vector3(0, 0, -15), true); await secs(1.5); check("nobody who has done nothing", B.mind.tgt == null and not B.out.fire[0])
-	e.last_hit[77] = World.I.gt; e.provoked = true; await secs(0.6); check("until you begin", B.mind.tgt == e)
+	e.last_hit[1] = World.I.gt; e.provoked = true; await secs(0.6); check("until you begin", B.mind.tgt == e)
 	fresh(o); e = foe("thug", o + Vector3(0, 0, -30), true); e.camp = 0; e.target = L; var f := foe("rat", o + Vector3(5, 0, -30), true); f.camp = 0; await secs(1.5); check("no camp that has only noticed you", B.mind.tgt == null)
-	f.last_hit[77] = World.I.gt; await secs(0.7); check("the whole camp once you have begun with it", B.mind.tgt != null)
+	f.last_hit[1] = World.I.gt; await secs(0.7); check("the whole camp once you have begun with it", B.mind.tgt != null)
 	var t: Dictionary = Geo.TOWNS[0]; var c := ground(Vector3(t.p.x, 0, t.p.y)); fresh(c); e = foe("thug", c + Vector3(10, 0, 0), true); e.target = L; await secs(1.2); check("nobody in a town", B.mind.tgt == null)
-	e.last_hit[77] = World.I.gt; await secs(0.6); check("unless you do", B.mind.tgt == e)
+	e.last_hit[1] = World.I.gt; await secs(0.6); check("unless you do", B.mind.tgt == e)
 
 func _shoots(o: Vector3) -> void:
-	print(" how it shoots"); fresh(o); var e := foe("thug", o + Vector3(0, 0, -14), true); e.provoked = true; e.target = B; e.last_hit[77] = World.I.gt
+	print(" how it shoots"); fresh(o); var e := foe("thug", o + Vector3(0, 0, -14), true); e.provoked = true; e.target = B; e.last_hit[1] = World.I.gt
 	var t := 0; while not B.out.get("fire", [false])[0] and t < 120: await ticks(1); t += 1
 	check("it takes a moment before the first shot (%.2f s)" % (t / 60.0), t > 11 and t < 60); check("and then hits what stands still (%d%%)" % (100 * await _rate(4.0)), _last_rate > 0.75)
 	var wall := StaticBody3D.new(); var cs := CollisionShape3D.new(); var box := BoxShape3D.new(); box.size = Vector3(60, 12, 0.6); cs.shape = box; wall.add_child(cs); add_child(wall); wall.global_position = o + Vector3(0, 4, -7); B.global_position = o + Vector3(0, 0.1, 0); order("hold", o); await secs(1.2)
 	var fired := 0; for i in 60: fired += int(B.out.fire[0]); await ticks(1)
 	check("it does not shoot at a wall (%d of 60 frames)" % fired, fired < 6); wall.queue_free(); await ticks(2)
-	fresh(o); equip(0, ["nade"], {"delay": 0.5, "mana": 60.0, "regen": 10.0}); e = foe("thug", o + Vector3(0, 0, -14), true); e.last_hit[77] = World.I.gt; e.target = B; var held := 0; var low := 0
-	for i in 60 * 10: await ticks(1); if Game.powers[0].mana < 20.0: low += 1; held += int(B.out.fire[0])
-	check("without mana it lets go (%d of %d frames)" % [held, low], low > 60 and held < low * 0.15); equip(0, ["spark"], {"spread": 0.0, "delay": 0.2, "rech": 0.2})
+	fresh(o); arm(0, ["nade"], {"delay": 0.5, "mana": 60.0, "regen": 10.0}); e = foe("thug", o + Vector3(0, 0, -14), true); e.last_hit[1] = World.I.gt; e.target = B; var held := 0; var low := 0
+	for i in 60 * 10: await ticks(1); if B.powers[0].mana < 20.0: low += 1; held += int(B.out.fire[0])
+	check("without mana it lets go (%d of %d frames)" % [held, low], low > 60 and held < low * 0.15); arm(0, ["spark"], {"spread": 0.0, "delay": 0.2, "rech": 0.2})
 	var pr := MateMind.profile(Mods.get_mod("nade"), {}, {}); var r := MateMind.solve(pr, Vector3.ZERO, Vector3(0, 0, -15), Vector3.ZERO); var q := Vector3.ZERO; var v: Vector3 = r[0] * pr.s; var gap := INF
 	for i in 200: v.y -= pr.g / 60.0; q += v / 60.0; gap = minf(gap, q.distance_to(Vector3(0, 0, -15)))
 	check("what falls is thrown in an arc (%.1f m off)" % gap, gap < 0.7)
@@ -165,44 +159,44 @@ func _orders(o: Vector3) -> void:
 	order("goto", ground(o + Vector3(18, 0, -10))); await secs(0.35); check("it says that it has heard you", B.heard("ack_goto")); var there := await until(func(): return B.heard("done_goto"), 6.0); check("goto: it goes there and says so", there and p.call().distance_to(ground(o + Vector3(18, 0, -10))) < 3.0)
 	check("  and holds that place from then on", B.orders.get("k") == "hold"); put(ground(o + Vector3(-12, 0, 6))); await secs(3.0); check("  also when you walk off", p.call().distance_to(o + Vector3(18, 0, -10)) < 6.0)
 	var wet := Vector3.INF; for i in 3000: var a := i * 2.4; var q := o + Vector3(cos(a), 0, sin(a)) * i * 0.05; if World.I.blocked(q.x, q.z) and range(22).all(func(j): var c := q + Vector3(cos(j * 2.4), 0, sin(j * 2.4)) * 5.0 * sqrt(j / 21.0); return not MateMind.stands(ground(c))): wet = ground(q); break
-	fresh(o); order("goto", o + Vector3(400, 0, 0)); await secs(0.4); check("goto: too far, and it says why", B.said.any(func(q): return q[0] == "cant_goto" and q[1] == [MateMind.WHY.far]) and B.orders.is_empty())
+	fresh(o); order("goto", o + Vector3(400, 0, 0)); await secs(0.4); check("goto: too far, and it says why", B.said.any(func(q): return q[0] == "cant_goto" and q[1] == [MateMind.WHY.far]) and free_again())
 	if wet.is_finite(): fresh(o); order("goto", wet); await secs(0.4); check("goto: into a rock, and it says why", B.said.any(func(q): return q[0] == "cant_goto" and q[1] == [MateMind.WHY.spot]))
 	var pen := []; fresh(o); for k in 4: var w := StaticBody3D.new(); var cs := CollisionShape3D.new(); var box := BoxShape3D.new(); box.size = Vector3(5, 8, 0.4); cs.shape = box; w.add_child(cs); add_child(w); var u := Vector3(0, 0, 1).rotated(Vector3.UP, k * PI * 0.5); w.global_position = o + u * 2.4 + Vector3.UP * 3.0; w.rotation.y = k * PI * 0.5; pen.append(w)
 	order("goto", ground(o + Vector3(15, 0, 0))); check("goto: no way through, and it says why", await until(func(): return B.said.any(func(q): return q[0] == "cant_goto" and q[1] == [MateMind.WHY.way]), 12.0)); for w in pen: w.queue_free()
-	await ticks(2); fresh(o); order("hold"); put(ground(o + Vector3(24, 0, 0))); var e := foe("thug", o + Vector3(0, 0, -44), true); e.last_hit[77] = World.I.gt; e.target = L; await secs(4.0); check("hold: it stays (%.1f m off)" % p.call().distance_to(o), p.call().distance_to(o) < 5.5); check("  and lets those far away be", B.mind.tgt == null)
-	var near := foe("thug", o + Vector3(0, 0, -11), true); near.target = B; near.last_hit[77] = World.I.gt; await secs(1.2); check("  but not those who come close", B.mind.tgt == near and p.call().distance_to(o) < 5.5)
-	fresh(o); order("hold"); await secs(0.4); put(ground(o + Vector3(130, 0, 0))); await secs(0.5); check("hold: over when you are long gone", B.heard("cant_hold") and B.orders.is_empty())
-	fresh(o); var a1 := foe("thug", o + Vector3(-9, 0, -10), true); a1.last_hit[77] = World.I.gt; a1.target = B; var a2 := foe("rat", o + Vector3(12, 0, -14), true, 60.0); order("attack", Vector3.INF, a2.eid); await secs(1.0); check("attack: that one and nobody else, even if it did nothing", B.mind.tgt == a2 and B.heard("ack_attack"))
-	check("  until it is down, and it says so", await until(func(): return B.heard("done_attack"), 9.0)); check("  and then it comes along again", B.orders.is_empty())
+	await ticks(2); fresh(o); order("hold"); put(ground(o + Vector3(24, 0, 0))); var e := foe("thug", o + Vector3(0, 0, -44), true); e.last_hit[1] = World.I.gt; e.target = L; await secs(4.0); check("hold: it stays (%.1f m off)" % p.call().distance_to(o), p.call().distance_to(o) < 5.5); check("  and lets those far away be", B.mind.tgt == null)
+	var near := foe("thug", o + Vector3(0, 0, -11), true); near.target = B; near.last_hit[1] = World.I.gt; await secs(1.2); check("  but not those who come close", B.mind.tgt == near and p.call().distance_to(o) < 5.5)
+	fresh(o); order("hold"); await secs(0.4); put(ground(o + Vector3(130, 0, 0))); await secs(0.5); check("hold: over when you are long gone", B.heard("cant_hold") and free_again())
+	fresh(o); var a1 := foe("thug", o + Vector3(-9, 0, -10), true); a1.last_hit[1] = World.I.gt; a1.target = B; var a2 := foe("rat", o + Vector3(12, 0, -14), true, 60.0); order("attack", Vector3.INF, a2.eid); await secs(1.0); check("attack: that one and nobody else, even if it did nothing", B.mind.tgt == a2 and B.heard("ack_attack"))
+	check("  until it is down, and it says so", await until(func(): return B.heard("done_attack"), 9.0)); check("  and then it comes along again", free_again())
 	fresh(o); a2 = foe("rat", o + Vector3(12, 0, -14), true); order("attack", a2.center() + Vector3(2, 0, 0)); await secs(1.0); check("attack: whoever is next to where you point", B.mind.tgt == a2); Enemies.I.despawn(a2); fresh(o); order("attack", o + Vector3(20, 0, 0)); await secs(0.5); check("attack: nobody there, and it says so", B.said.any(func(q): return q[0] == "cant_attack" and q[1] == [MateMind.WHY.none]))
-	fresh(o, Vector3(30, 0, 0)); e = foe("thug", o + Vector3(0, 0, -9), true); e.last_hit[77] = World.I.gt; e.target = B; await secs(0.8); order("retreat"); var shots := 0; var back := false
+	fresh(o, Vector3(30, 0, 0)); e = foe("thug", o + Vector3(0, 0, -9), true); e.last_hit[1] = World.I.gt; e.target = B; await secs(0.8); order("retreat"); var shots := 0; var back := false
 	for i in 60 * 6: await ticks(1); if i > 15 and not back: shots += int(B.out.fire[0]); back = back or B.heard("done_retreat")
-	check("retreat: back to you (%.1f m), and it says so" % p.call().distance_to(L.position), back and p.call().distance_to(L.position) < 8.0); check("  without stopping to fight (%d frames)" % shots, shots < 12); await secs(3.0); check("  and then it is over", B.orders.is_empty())
-	fresh(o, Vector3(12, 0, 0)); order("follow"); await secs(2.5); check("follow: right beside you (%.1f m)" % p.call().distance_to(L.position), p.call().distance_to(L.position) < 6.0); e = foe("thug", L.position + Vector3(0, 0, -40), true); e.last_hit[77] = World.I.gt; e.target = L; await secs(2.5); check("  and it does not run off after somebody (%.1f m)" % p.call().distance_to(L.position), p.call().distance_to(L.position) < 12.0)
+	check("retreat: back to you (%.1f m), and it says so" % p.call().distance_to(L.global_position), back and p.call().distance_to(L.global_position) < 8.0); check("  without stopping to fight (%d frames)" % shots, shots < 12); await secs(3.0); check("  and then it is over", free_again())
+	fresh(o, Vector3(12, 0, 0)); order("follow"); await secs(2.5); check("follow: right beside you (%.1f m)" % p.call().distance_to(L.global_position), p.call().distance_to(L.global_position) < 6.0); e = foe("thug", L.global_position + Vector3(0, 0, -40), true); e.last_hit[1] = World.I.gt; e.target = L; await secs(2.5); check("  and it does not run off after somebody (%.1f m)" % p.call().distance_to(L.global_position), p.call().distance_to(L.global_position) < 12.0)
 	order("free"); await secs(0.4); check("free: it does what it thinks best", B.heard("ack_free")); await secs(1.5); check("  and goes further for it", B.mind.tgt == e)
-	fresh(o); order("rescue"); await secs(2.0); check("rescue: with nobody down it stays right beside you (%.1f m)" % p.call().distance_to(L.position), p.call().distance_to(L.position) < 4.5); check("  until it has been quiet for a while", await until(func(): return B.heard("done_rescue"), 11.0) and B.orders.is_empty())
-	fresh(o); order("boss"); await secs(0.5); var near_b: bool = Game.poi.nodes.values().any(func(q): return q.d.t == "beacon" and q.d.p.distance_to(L.position) < 160.0); check("boss: no beacon nearby, and it says so", near_b or B.said.any(func(q): return q[0] == "cant_boss" and q[1] == [MateMind.WHY.beacon]))
+	fresh(o); order("rescue"); await secs(2.0); check("rescue: with nobody down it stays right beside you (%.1f m)" % p.call().distance_to(L.global_position), p.call().distance_to(L.global_position) < 4.5); check("  until it has been quiet for a while", await until(func(): return B.heard("done_rescue"), 11.0) and free_again())
+	fresh(o); order("boss"); await secs(0.5); var near_b: bool = Game.poi.nodes.values().any(func(q): return q.d.t == "beacon" and q.d.p.distance_to(L.global_position) < 160.0); check("boss: no beacon nearby, and it says so", near_b or B.said.any(func(q): return q[0] == "cant_boss" and q[1] == [MateMind.WHY.beacon]))
 	var bc := Vector3.INF; for q in Game.poi.nodes.values(): if q.d.t == "beacon" and q.d.boss == "hoa": bc = q.d.p
 	fresh(bc + Vector3(24, 0, 20)); order("boss"); var got := await until(func(): return B.heard("done_boss"), 8.0); check("boss: it waits beside the beacon (%.1f m) and calls nobody" % p.call().distance_to(bc), got and p.call().distance_to(bc) < 10.0 and p.call().distance_to(bc) > 3.5 and Enemies.I.boss == null)
-	var b := Enemies.I.spawn("boss:hoa", bc + Vector3(0, 0, 8), 0.0); b.intro = 0.0; await secs(1.0); check("  and fights when it begins", B.mind.tgt == b and B.orders.is_empty()); fresh(o)
+	var b := Enemies.I.spawn("boss:hoa", bc + Vector3(0, 0, 8), 0.0); b.intro = 0.0; await secs(1.0); check("  and fights when it begins", B.mind.tgt == b and free_again()); fresh(o)
 
 # ------------------------------------------------------------------ friends
 func _helps(o: Vector3) -> void:
-	print(" somebody is down"); fresh(o, Vector3(14, 0, 0)); L.down = true; check("it picks you up", await until(func(): return not L.down, 6.0))
-	fresh(o, Vector3(16, 0, 0)); L.down = true; var pack := []; for i in 7: var e := foe("thug", L.position + Vector3(cos(i), 0, sin(i)) * 4.0, true); e.target = B; e.provoked = true; e.last_hit[77] = World.I.gt; pack.append(e)
-	B.hp = 45.0; await secs(3.0); check("not into the middle of seven of them while it is hurt", L.down and B.help_t == 0.0 and not B.mind._brave); check("  it shoots at those around you instead", B.mind.tgt != null); for e in pack: Enemies.I._remove(e)
-	check("  and comes as soon as it can", await until(func(): return not L.down, 6.0))
-	fresh(o, Vector3(14, 0, 0)); order("rescue"); L.down = true; await secs(0.4); check("rescue: heard", B.heard("ack_rescue")); check("  done, and it says so", await until(func(): return B.heard("done_rescue"), 7.0) and not L.down)
-	fresh(o, Vector3(1.5, 0, 0)); L.down = true; await until(func(): return B.help_t > 0.3, 3.0); var src := foe("thug", o + Vector3(0, 0, -24), true); Combat.I.telegraph(B.global_position, 5.0, 1.0, 30.0, 0, Combat.I.hostile_ctx(src, 1.0)); await secs(1.2); var h := B.hits; check("it gets out of the way even then, and comes back", h == 0 and await until(func(): return not L.down, 6.0))
+	print(" somebody is down"); fresh(o); friend(ground(o + Vector3(14, 0, 0)), true); check("it picks them up", await until(func(): return not F.down, 6.0))
+	fresh(o); friend(ground(o + Vector3(16, 0, 0)), true); var pack := []; for i in 7: var e := foe("thug", F.position + Vector3(cos(i), 0, sin(i)) * 4.0, true); e.target = B; e.provoked = true; e.last_hit[1] = World.I.gt; pack.append(e)
+	B.hp = 45.0; await secs(3.0); check("not into the middle of seven of them while it is hurt", F.down and B.help_t == 0.0 and not B.mind._brave); check("  it shoots at those around them instead", B.mind.tgt != null); for e in pack: Enemies.I._remove(e)
+	check("  and comes as soon as it can", await until(func(): return not F.down, 6.0))
+	fresh(o); friend(ground(o + Vector3(14, 0, 0)), true); order("rescue", F.position); await secs(0.4); check("rescue: heard", B.heard("ack_rescue")); check("  done, and it says so", await until(func(): return B.heard("done_rescue"), 7.0) and not F.down)
+	fresh(o); friend(ground(o + Vector3(1.5, 0, 0)), true); await until(func(): return B.help_t > 0.3, 3.0); var src := foe("thug", o + Vector3(0, 0, -24), true); Combat.I.telegraph(B.global_position, 5.0, 1.0, 30.0, 0, Combat.I.hostile_ctx(src, 1.0)); await secs(1.2); var h := B.hits; check("it gets out of the way even then, and comes back", h == 0 and await until(func(): return not F.down, 6.0))
 	fresh(o, Vector3(20, 0, 0)); B.hp = 22.0; for i in 2: var e := foe("thug", o + Vector3(i * 3 - 1, 0, -6), true); e.target = B; e.provoked = true
-	var was := B.global_position.distance_to(L.position); await secs(2.0); check("nearly down it backs off towards you (%.0f m, was %.0f)" % [B.global_position.distance_to(L.position), was], B.global_position.distance_to(L.position) < was and Enemies.I.units.all(func(e): return e.position.distance_to(B.global_position) > 8.0))
+	var was := B.global_position.distance_to(L.global_position); await secs(2.0); check("nearly down it backs off towards you (%.0f m, was %.0f)" % [B.global_position.distance_to(L.global_position), was], B.global_position.distance_to(L.global_position) < was and Enemies.I.units.all(func(e): return e.position.distance_to(B.global_position) > 8.0))
 
 # ------------------------------------------------------------------ what else there is to win
 func _goals(o: Vector3) -> void:
 	print(" goals"); var id = Game.poi.nodes.keys().filter(func(k): return Game.poi.nodes[k].d.t == "arcade")[0]
 	var start := func(k: String) -> Dictionary: var g := Goals.make(k, ground(o + Vector3(12, 0, 0)), 6, 0.0); Game.poi.arcs[id] = {"left": 1, "t": 999.0, "ids": [], "lv": 0.0, "fail": false, "tier": 1, "at": PackedVector3Array(), "goal": g}; return g
 	fresh(o); var g: Dictionary = start.call("hold"); Game.poi.arcs[id].left = 0; await secs(4.0); check("hold the circle: it stands in it (%.1f m)" % B.global_position.distance_to(g.p), Goals.within(g, B.global_position))
-	fresh(o); g = start.call("hunt"); var r := foe("thug", o + Vector3(8, 0, -22), true); var x := foe("rat", o + Vector3(-6, 0, -9), true); for e in [r, x]: e.target = B; e.provoked = true; e.last_hit[77] = World.I.gt; Game.poi.arcs[id].ids.append(e.eid)
+	fresh(o); g = start.call("hunt"); var r := foe("thug", o + Vector3(8, 0, -22), true); var x := foe("rat", o + Vector3(-6, 0, -9), true); for e in [r, x]: e.target = B; e.provoked = true; e.last_hit[1] = World.I.gt; Game.poi.arcs[id].ids.append(e.eid)
 	g.eid = r.eid; await secs(1.0); check("catch the runner: it goes for that one", B.mind.tgt == r)
 	fresh(o); g = start.call("guard"); await ticks(3); var relic = Goals.I.relics(); x = foe("rat", o + Vector3(-4, 0, -10), true); r = foe("thug", g.p + Vector3(3, 0, -2), true); for e in [r, x]: e.provoked = true; Game.poi.arcs[id].ids.append(e.eid)
 	x.target = B; r.target = relic[0] if not relic.is_empty() else L; await secs(1.0); check("protect the machine: it goes for whoever is at it", not relic.is_empty() and B.mind.tgt == r); fresh(o)
@@ -232,7 +226,7 @@ func s_mindacts() -> void:
 			var got := []
 			for way in 2:
 				var res := await _act(t, a, c, ph + 1, act, way == 1); got.append(res); of[way] += res.took; sum[way] += res.took; sum[2 + way] += res.hits
-				if way == 1: us += B.us; n += B.n; worst = maxi(worst, B.worst)
+				if way == 1: us += B.us; n += B.n; worst = maxi(worst, B.worst_us)
 			line.append("%s %d>%d%%" % [act, roundi(got[0].took * 100), roundi(got[1].took * 100)]); rows.append([t + " " + act, got[0].took, got[1].took, got[1].hits]); sum[4] += 1
 		print("  %-11s still %4d%%  mind %4d%%  avoids %3d%%   %s" % [t, roundi(of[0] * 100), roundi(of[1] * 100), roundi(100.0 * (1.0 - of[1] / maxf(of[0], 0.01))), "  ".join(line)])
 	rows.sort_custom(func(p, q): return p[2] > q[2]); print("  worst: ", rows.slice(0, 12).map(func(q): return "%s %d>%d%% (%d)" % [q[0], q[1] * 100, q[2] * 100, q[3]]))
@@ -242,18 +236,18 @@ func s_mindacts() -> void:
 func _act(t: String, a: Dictionary, c: Vector3, ph: int, act: String, mind: bool) -> Dictionary:
 	var deep := t == "deepfake"; fresh(c + Vector3(0, 0, 18), Vector3(4, 0, 6)); if deep: B.global_position = c + Vector3(0, 0, 18); put(c + Vector3(4, 0, 24))
 	var b := Enemies.I.spawn("boss:" + t, c + (Vector3(0, 0, -20) if t in Boss.SNAKES else Vector3.ZERO), float(Geo.boss_level(t))); var k := Floors.vigor(float(Geo.boss_level(t)))
-	b.maxhp = 1e30; b.hp = 1e30; b.intro = 0.0; b.phase = ph; b.wave = 3; b.act_cd = 1e9; b.trick_t = 1e9; b.eye = B; b.eyed = 1e9; b.answered = 1e9; B.max_hp = 100.0 * k; B.hp = B.max_hp; B.forgiving = true; B.on = mind; B.still = not mind; await secs(0.6)
+	b.maxhp = 1e30; b.hp = 1e30; b.intro = 0.0; b.phase = ph; b.wave = 3; b.act_cd = 1e9; b.trick_t = 1e9; b.eye = B; b.eyed = 1e9; b.answered = 1e9; B.max_hp = 100.0 * k; B.hp = B.max_hp; B.forgiving = true; B.idle = not mind; await secs(0.6)
 	B.took = 0.0; B.hits = 0; b.last_act = act; var len_: float = b.call("_a_" + act); await secs(len_ + 1.6); return {"took": B.took, "hits": B.hits}
 
 func s_mindaim() -> void:
 	var o := await _setup()
 	for w in [["spark"], ["nail"], ["buck"], ["pulse"], ["fire"], ["nade"], ["rocket"], ["laser"], ["frost"], ["card"], ["slash"], ["bat"], ["potato"], ["saw"], ["fast2", "pulse"]]:
-		equip(0, w, {"spread": 0.0, "delay": 0.2, "rech": 0.25}); var l := []
+		arm(0, w, {"spread": 0.0, "delay": 0.2, "rech": 0.25}); var l := []
 		for kind in ["still", "walk", "zigzag", "wasp"]:
-			fresh(o); B.forgiving = true; var e := foe("thug" if kind != "wasp" else "wasp", o + Vector3(0, 0, -13), kind != "wasp"); e.provoked = true; e.last_hit[77] = World.I.gt; e.maxhp = 1e9; e.hp = 1e9; var hp := e.hp; var side := 1.0; var t := 0.0; order("attack", Vector3.INF, e.eid); await secs(0.7)
+			fresh(o); B.forgiving = true; var e := foe("thug" if kind != "wasp" else "wasp", o + Vector3(0, 0, -13), kind != "wasp"); e.provoked = true; e.last_hit[1] = World.I.gt; e.maxhp = 1e9; e.hp = 1e9; var hp := e.hp; var side := 1.0; var t := 0.0; order("attack", Vector3.INF, e.eid); await secs(0.7)
 			var seen_ := {}; var hit := 0; var all := 0
 			for i in 60 * 10:
-				t += 1.0 / 60.0; e.last_hit[77] = World.I.gt
+				t += 1.0 / 60.0; e.last_hit[1] = World.I.gt
 				if kind in ["walk", "zigzag"]: if fmod(t, 2.4 if kind == "walk" else 0.9) < 1.0 / 60.0: side = -side
 					e.vel = Vector3(side * 5.2, 0, 0); e.position += e.vel / 60.0; e.position.y = World.I.height(e.position.x, e.position.z, e.position.y)
 				await ticks(1); for p in Combat.I.projs: if p.c.team == 0 and p.depth == 0: seen_[p] = true
@@ -266,10 +260,10 @@ func s_mindfights() -> void:
 	var o := await _setup(); var us := 0; var n := 0; var worst := 0; var all := 0.0; var falls := 0; var beats := 0; var woke := 0
 	for lv in [0.4, 2.0, 5.0, 8.0]:
 		for t in [["thug", "thug", "gnome"], ["wolf", "wolf", "wolf"], ["raider", "scorp"], ["wasp", "wasp", "treant"], ["roomba", "roomba", "thug", "drone"], ["zombie", "zombie", "zombie", "skel"], ["monk", "koi"], ["imp", "imp", "rock"]]:
-			fresh(o); Game.powers = [Power.new(Mods.pot_base(6, 2), ["dmg", "spark", "spark"]), Power.new(Mods.pot_base(6, 2), ["fire"])]; var k := Floors.vigor(Floors.place(lv)); B.max_hp = 100.0 * k; B.hp = B.max_hp; put(L.position); var l := []
-			for i in t.size(): var e := Enemies.I.spawn(t[i], ground(o + Vector3(i * 4 - 6, 0, -24)), lv); e.maxhp = 190.0 * (0.4 + Mods.get_mod("dmg").m.dmg * 0.02); e.hp = e.maxhp; e.last_hit[77] = World.I.gt; e.provoked = true; e.camp = 1; l.append(e.eid)
+			fresh(o); B.powers = [Power.new(Mods.pot_base(6, 2), ["dmg", "spark", "spark"]), Power.new(Mods.pot_base(6, 2), ["fire"])]; var k := Floors.vigor(Floors.place(lv)); B.max_hp = 100.0 * k; B.hp = B.max_hp; put(L.global_position); var l := []
+			for i in t.size(): var e := Enemies.I.spawn(t[i], ground(o + Vector3(i * 4 - 6, 0, -24)), lv); e.maxhp = 190.0 * (0.4 + Mods.get_mod("dmg").m.dmg * 0.02); e.hp = e.maxhp; e.last_hit[1] = World.I.gt; e.provoked = true; e.camp = 1; l.append(e.eid)
 			var quiet := foe("thug", o + Vector3(26, 0, 16), true); quiet.camp = 2; quiet.target = null; var s := 0.0
 			while s < 40.0 and not B.down and l.any(func(i): return Enemies.I.by_id.has(i)): await ticks(30); s += 0.5
-			var won := not B.down; falls += int(not won); beats += 1; all += B.took; us += B.us; n += B.n; worst = maxi(worst, B.worst); woke += int(is_instance_valid(quiet) and quiet.hpf < 0.9999)
+			var won := not B.down; falls += int(not won); beats += 1; all += B.took; us += B.us; n += B.n; worst = maxi(worst, B.worst_us); woke += int(is_instance_valid(quiet) and quiet.hpf < 0.9999)
 			print("  level %.1f %-34s %s in %4.1f s, lost %3d%% of its health, %d dashes" % [lv, "+".join(t), "won " if won else "FELL", s, B.took * 100, B.dashed])
 	print("  %d fights, %d lost, %d%% of its health each, camps woken by mistake: %d" % [beats, falls, 100 * all / beats, woke]); print("  thinking: %.0f us a frame, %d at most" % [us / maxf(n, 1.0), worst])

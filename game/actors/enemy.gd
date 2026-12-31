@@ -258,7 +258,7 @@ func _wear_hat() -> void:
 func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 	if dead: return
 	if is_dummy(): hp = maxhp; rig.atk = 1.0
-	var was := hp; hp = _left(hp - dmg); woken = true; sleep_t = 0.0 if dmg >= 0.5 else sleep_t; provoked = provoked or from > 0; _count(was, from)
+	var was := hp; hp = _left(hp - dmg); woken = true; sleep_t = 0.0 if dmg >= 0.5 else sleep_t; provoked = provoked or from > 0 or from <= Mates.PID; _count(was, from)
 	if hp < was: credit[from] = credit.get(from, 0.0) + dmg
 	var heavy := 0.12 if boss else (0.45 if def.get("ai", "") == "tank" or elite >= 0 else 1.0)
 	kbv = (kbv + kb * heavy * Daily.push()).limit_length(30.0 * minf(Daily.push(), 2.0))

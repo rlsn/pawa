@@ -227,6 +227,14 @@ func light_at(p: Vector3) -> Color:
 func dark(p: Vector3) -> bool: return Geo.where(p) > 1 and light_at(p).get_luminance() < 0.22 and Weather.I.at(p).get("lit", 0.0) == 0.0
 static func spot(r: int, p: Vector3) -> Vector3:
 	var u := _turn(r, p.x, p.z); var x: float = Geo.REALMS[r].c.x + u.x; var z: float = Geo.REALMS[r].c.y + u.y; return Vector3(x, World.I.height(x, z, [0.0, 1e4, Geo.CAVE_Y - 5.0, Geo.DIVE_Y - 1.0][r]) + p.y, z)
+static func reach(from: Vector3, p: Vector3) -> Vector3:
+	## Where a teleport from one place to another ends: through a ceiling it only goes as far as it can.
+	var ok := func(q: Vector3) -> bool: return inside(q) and not (walled(from, q) and q.y < World.I.ground(q.x, q.z))      # out of the pit's mouth and over the hill is fine
+	if not ok.call(p):
+		var step := (from - p).limit_length(0.4); var n := mini(int(from.distance_to(p) / 0.4), 40)
+		while n > 0 and not ok.call(p): p += step; n -= 1
+		if not ok.call(p): p = from
+	p.y = maxf(p.y, World.I.height(p.x, p.z, p.y) + 0.05); return p
 static func entry(r: int) -> Vector3: return spot(r, Geo.REALMS[r].in)
 
 # ------------------------------------------------------------------ building it, a chunk at a time while nobody is looking

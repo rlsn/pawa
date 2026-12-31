@@ -8,7 +8,7 @@ const C := Color("8dffb0")
 static func target(who: Node3D) -> Node3D:
 	## The one this player is dancing for.
 	var best: Node3D = null; var d := Team.aid_r(who) + 1.0
-	for p in Game.players():
+	for p in Game.crew():
 		if p == who or not p.down: continue
 		var q: float = p.global_position.distance_to(who.global_position); if q < d: d = q; best = p
 	return best
@@ -16,7 +16,7 @@ static func target(who: Node3D) -> Node3D:
 static func helper(who: Node3D) -> Node3D:
 	## Whoever is furthest along with getting this one up.
 	var best: Node3D = null
-	for p in Game.players():
+	for p in Game.crew():
 		if p != who and p.help_t > 0.0 and not p.down and (best == null or p.help_t > best.help_t) and target(p) == who: best = p
 	return best
 
