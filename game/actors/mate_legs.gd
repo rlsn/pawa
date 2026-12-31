@@ -385,7 +385,8 @@ func _walk(m: Mate, me: Vector3, go: Vector3, near: float, run: bool, on: bool, 
 	out.run = (run or d > near + 12.0) and kind < HOPS and last > 3.0 and _slip <= 0.0
 	_manners(m, me, out)
 	# out of reach of the others and with a free way ahead: catch up. One dash always stays for dodging
-	if d > near + 7.0 and _free_way and on and _dash_cd <= 0.0 and m.dashes >= 2.0: out.dash = true; _dash_cd = 1.2
+	# Nobody runs faster than somebody at full speed, so behind one of those it is the only way to close up
+	if d > near + (2.5 if m.flow > 0.9 else 7.0) and _free_way and on and _dash_cd <= 0.0 and m.dashes >= 2.0: out.dash = true; _dash_cd = 1.2
 
 func _seat(go: Vector3) -> Vector3:
 	## The spot on the ground that was meant: whoever it follows may be in the air, and a place beside them inside a wall.

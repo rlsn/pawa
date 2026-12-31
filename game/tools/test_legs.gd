@@ -131,8 +131,8 @@ func s_follow() -> void:
 			s.air += int(not m.is_on_floor() and not m.swim)
 			s.hops += int(m.out.get("jump", false))
 			if W.lava(m.global_position.x, m.global_position.z, m.global_position.y) and m.is_on_floor(): s.hot += 1
-			if m.global_position.distance_to(j.mark) > 1.0 or m.legs._there: j.mark = m.global_position; j.mt = 0.0
-			else: j.mt += 1.0 / 60.0; if j.mt > 3.0: j.mt = 0.0; s.stuck += 1
+			if m.global_position.distance_to(j.mark) > 1.0 or m.legs._there or m.legs.why == "waits on the shore": j.mark = m.global_position; j.mt = 0.0
+			else: j.mt += 1.0 / 60.0; if j.mt > 3.0: j.mt = 0.0; s.stuck += 1; if arg("stuck", "") != "": print("    still: ", j.b, " ", m.global_position.snappedf(0.1), " leader ", l.global_position.snappedf(0.1), " ", m.legs.why, " idle %.1f tries %d snag %d near_t %.1f | leader: %s" % [m.legs._idle, m.legs._tries, m.legs._snag, m.legs._near_t, l.legs.why])
 			j.lost = j.lost + 1.0 / 60.0 if m.legs.lost else 0.0
 			if j.lost > 0.8:
 				s.lost += 1; bad.append([j.b, "from", m.global_position.snappedf(0.1), "to", l.global_position.snappedf(0.1), m.legs.why]); var q := MateLegs.beside(l, rng); drops.append(_drop(l, q)); m.put(q); j.lost = 0.0
@@ -250,7 +250,7 @@ func s_rules() -> void:
 		var from := Vector3(-560, 254.6, 0); L.put(from); await start.call(from - Vector3(gap, 0, 0)); M.near = 4.0; var asked := 0; var far := 0.0; air = 0
 		for i in 4320:
 			await get_tree().physics_frame; L.global_position.x += 16.0 / 60.0; L.velocity = Vector3(16, 0, 0); M.go = L.global_position; M.tick(1.0 / 60.0); asked += int(M.legs.lost); far = maxf(far, L.global_position.distance_to(M.global_position)); air += int(M.out.jump)
-		check("72 s of sprinting, %.0f m behind at the start: %.0f m behind at the end, %.0f m at most, %d jumps, asked to be carried in %d frames" % [gap, L.global_position.distance_to(M.global_position), far, air, asked], asked == 0 and M.global_position.y > 250.0 and air < 4)
+		check("72 s of sprinting, %.0f m behind at the start: %.0f m behind at the end, %.0f m at most, %d jumps, asked to be carried in %d frames" % [gap, L.global_position.distance_to(M.global_position), far, air, asked], asked == 0 and M.global_position.y > 250.0 and air < 4 and L.global_position.distance_to(M.global_position) < 8.0)
 	tidy()
 	# held fast while the goal jumps about: it has to notice
 	for b in [[Vector3(1.2, 3, 0), Vector3(0.6, 9, 3.2)], [Vector3(-0.2, 3, 1.4), Vector3(3.4, 9, 0.6)], [Vector3(-0.2, 3, -1.4), Vector3(3.4, 9, 0.6)]]: box(o + b[0], b[1])
