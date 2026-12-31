@@ -162,11 +162,16 @@ func s_mate_cost() -> void:
 	## What it costs every step, with a crowd around it: 0.5 ms is what a browser can spare.
 	Enemies.I.paused = true; Weather.I.set_all("clear"); var o := open_ground(); go(o.x, o.z); P.god = true; mate(); M.god = true; await wait(1.0)
 	for i in 14: Enemies.I.spawn(["thug", "rat", "drone", "goose"][i % 4], o + Vector3(cos(i * 0.45), 0, sin(i * 0.45)) * 18.0 + Vector3(0, 1, 0), 3.0)
-	for part in ["walking along", "in a fight"]:
-		if part == "in a fight": pass
-		Mate.prof = 0; var n := Engine.get_physics_frames(); var worst := 0; var was := 0
-		for i in 600: await ticks(1); worst = maxi(worst, Mate.prof - was); was = Mate.prof
-		var ms := Mate.prof / 1000.0 / (Engine.get_physics_frames() - n); is_so("%s it takes %.3f ms a step, %.1f at worst" % [part, ms, worst / 1000.0], ms < 0.5)
+	for part in ["in a fight", "running after you across the map", "through a town"]:
+		if part != "in a fight": for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I._remove(e)
+		if part == "through a town": var t: Dictionary = Geo.TOWNS[3]; go(t.p.x + t.r, t.p.y); M.catch_up(); await wait(1.0)
+		if part != "in a fight": keys(["fwd", "dash"]); P.run = true
+		Mate.prof = 0; var n := Engine.get_physics_frames(); var worst := []; var was := 0; var far := 0.0
+		for i in 900:
+			await ticks(1); worst.append(Mate.prof - was); was = Mate.prof; far = maxf(far, M.global_position.distance_to(P.global_position))
+			if part != "in a fight": P.run = true; P.run_t = 0.5; P.yaw += 0.004 if i % 300 < 200 else -0.01; if P.is_on_wall(): P.yaw += 0.05; P.jbuf = 0.14
+		keys([]); worst.sort(); var ms := Mate.prof / 1000.0 / (Engine.get_physics_frames() - n); is_so("%s it takes %.3f ms a step, %.1f in the worst of a hundred, %.1f at worst (%.0f m behind at most)" % [part, ms, worst[-9] / 1000.0, worst[-1] / 1000.0, far], ms < 0.5)
+
 # ------------------------------------------------------------------ with what the others made
 func s_mate_kits() -> void:
 	## The builds of MateKit in this body: nothing that does not work here, and what the kit says is what leaves its hands.
