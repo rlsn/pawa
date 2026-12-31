@@ -211,7 +211,7 @@ class Straight extends MateLegs:
 func do_mates() -> Array:
 	return Mates.I.list.map(func(m): return {"pid": m.pid, "name": m.pname, "remote": m.remote, "down": m.down, "hp": snappedf(m.hp, 1.0), "max": snappedf(m.max_hp, 1.0), "at": [snappedf(m.global_position.x, 0.1), snappedf(m.global_position.z, 0.1)], "k": m.orders.k, "by": m.orders.by, "leader": m.leader.pid if is_instance_valid(m.leader) else 0, "casts": m.casts, "guns": m.powers.map(func(p): return p.slots), "seen": m.visible, "here": Mates.here.size(), "busy": m.rig.helping})
 func do_mate(on: bool) -> String:
-	if on: Game.boss = null; Mates.I.rest = 0.0; Mates.I.call_in(); return Mates.I.list[0].pname if not Mates.I.list.is_empty() else Mates.I.can_call()
+	if on: Game.boss = null; Mates.I.rest = 0.0; Mates.I.call_in(); Mates.I.hurry(); return Mates.I.list[0].pname if not Mates.I.list.is_empty() else Mates.I.can_call()
 	Mates.I.dismiss(Mates.I.list[0]); return ""
 func do_mate_bot(x: float, z: float, help := false, fire := false) -> bool:
 	## Steers it by hand, on whichever machine runs it.

@@ -6,11 +6,12 @@ var M: Mate
 func is_so(n: String, ok: bool, saw = null) -> void: check(n if ok or saw == null else "%s   %s" % [n, saw], ok)
 
 func mate(role := "auto") -> Mate:
-	Mates.I.clear(); Mates.I.rest = 0.0; Mates.I.call_in(role); M = Mates.I.list[0]; return M
+	Mates.I.clear(); Mates.I.rest = 0.0; Mates.I.call_in(role); Mates.I.hurry(); M = Mates.I.list[0]; return M
 
 func s_mate_basics() -> void:
 	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4); calm()
-	is_so("it can be called", Mates.I.can_call() == ""); mate(); await wait(0.5)
+	is_so("it can be called", Mates.I.can_call() == ""); Mates.I.call_in(); is_so("it is on its way, and nobody else is", Mates.I.can_call() != "" and not Mates.I.coming.is_empty() and Mates.I.list.is_empty()); for i in 40: if Mates.I.list.is_empty(): await wait(0.1)
+	M = Mates.I.list[0]; _armed(["spark"]); await wait(0.5)
 	is_so("it stands beside you", M.global_position.distance_to(P.global_position) < 6.0 and M.is_on_floor(), M.global_position - P.global_position)
 	is_so("and there is only one of them", Mates.I.can_call() != "" and Game.players().size() == 1 and Game.crew().size() == 2)
 	P.global_position += Vector3(12, 0.3, 0); await wait(3.0)
@@ -139,7 +140,8 @@ func s_mate_run() -> void:
 	is_so("and it is back when you load it, once, as it was", Mates.I.list.size() == 1 and Mates.I.list[0].pname == name and Mates.I.list[0].kit.powers.map(func(q): return [q.slots, q.pot.name, q.pot.mana]) == kit.powers.map(func(q): return [q.slots, q.pot.name, q.pot.mana]) and Mates.I.list[0].leader == P and Game.run.get("mate", false), Mates.I.list.map(func(q): return [q.pname, q.kit.powers.size()])); M = Mates.I.list[0]
 	# the lift
 	Game.bosses_down[Geo.DAIS.boss] = true; Game.take_lift(); while get_parent()._busy or not Game.playing: await wait(0.2)
-	await wait(1.0); P = Game.player; P.bot = {"x": 1}; Enemies.I.paused = true; M = Mates.I.list[0] if not Mates.I.list.is_empty() else null; is_so("it takes the lift with you, and its build is made for up there", Floors.plus == 1 and M != null and M.global_position.distance_to(P.global_position) < 8.0 and M.level >= Floors.STRIDE, [Floors.plus, Mates.I.list.size(), M.level if M else -1])
+	await wait(1.0); for i in 40: if not Mates.I.list.is_empty() and Mates.I.list[0].level < Floors.STRIDE: await wait(0.25)
+	P = Game.player; P.bot = {"x": 1}; Enemies.I.paused = true; M = Mates.I.list[0] if not Mates.I.list.is_empty() else null; is_so("it takes the lift with you, and its build is made for up there", Floors.plus == 1 and M != null and M.global_position.distance_to(P.global_position) < 8.0 and M.level >= Floors.STRIDE, [Floors.plus, Mates.I.list.size(), M.level if M else -1])
 	# both down
 	P.god = false; P.iframe = 0.0; M.iframe = 0.0; M.fall(); P.max_hp = 100.0; P.hurt(1e9, 0, Vector3.ZERO, null, true); await ticks(3); is_so("when both are down it is over", P.down and Game.all_down()); await wait(3.6); is_so("and so is the run", Game.ended and Game.world == ""); await get_tree().create_timer(0.2, true).timeout
 
@@ -165,3 +167,21 @@ func s_mate_cost() -> void:
 		Mate.prof = 0; var n := Engine.get_physics_frames(); var worst := 0; var was := 0
 		for i in 600: await ticks(1); worst = maxi(worst, Mate.prof - was); was = Mate.prof
 		var ms := Mate.prof / 1000.0 / (Engine.get_physics_frames() - n); is_so("%s it takes %.3f ms a step, %.1f at worst" % [part, ms, worst / 1000.0], ms < 0.5)
+# ------------------------------------------------------------------ with what the others made
+func s_mate_kits() -> void:
+	## The builds of MateKit in this body: nothing that does not work here, and what the kit says is what leaves its hands.
+	Enemies.I.paused = true; Weather.I.set_all("clear"); var o := open_ground(); go(o.x, o.z); await wait(0.4); calm(); mate(); var bad := []; var n := 0
+	for lv in [0, 2, 5, 9, 12, 24]: for role in ["damage", "guard", "support"]: for sd in 4:
+		var k := MateKit.make(lv, role, sd * 77 + 5); n += 1; M.wear(k); var back: Dictionary = Mates.sane(Mates.I.state()[0]); if back.is_empty() or back.kit.perks != k.perks or [0, 1].any(func(i): var a: Dictionary = k.powers[i]; var b: Dictionary = back.kit.powers[i]; return a.slots != b.slots or a.grow != b.grow or a.dm != b.dm or a.use != b.use or a.pot.keys().any(func(q): return q != "v" and a.pot[q] != b.pot.get(q))): bad.append([lv, role, sd, "does not travel", back.get("kit", {}).get("powers"), k.powers])
+		for q in k.perks: if not q in Mate.PERKS: bad.append([lv, role, sd, q])
+		for i in 2:
+			for id in k.powers[i].slots: if id in Mate.NOT_FOR: bad.append([lv, role, sd, id])
+			if M.powers[i].grow != k.powers[i].grow or not is_equal_approx(M.dmg_mult(i), k.powers[i].dm * (2.0 if "allin" in k.perks else 1.0)): bad.append([lv, role, sd, "hand %d" % i, M.dmg_mult(i), k.powers[i].dm])
+	is_so("%d builds work in its hands and travel unharmed" % n, bad.is_empty(), bad.slice(0, 3))
+	# whoever stands in what a supporter puts down, on the map and far beyond it
+	for lv in [3, 12, 24]:
+		var k := {}; var hand := -1; for sd in 30: k = MateKit.make(lv, "support heal", sd); hand = [0, 1].filter(func(i): return k.powers[i].use.for == "friend").front() if k.powers.any(func(q): return q.use.for == "friend") else -1; if hand >= 0: break
+		if hand < 0: is_so("a supporter of level %d can heal" % lv, false, k.powers.map(func(q): return q.use)); continue
+		put(o + Vector3(3, 0.3, 0)); P.global_position = o + Vector3(3, 0.3, -1.5); P.max_hp = 100.0 * Floors.vigor(lv); P.hp = 1.0; M.wear(k); var t := 0.0; var fire := [hand == 0, hand == 1]; M.bot = {"go": Vector3.INF, "look": P.global_position, "fire": fire}
+		while t < 12.0 and P.hp < P.max_hp * 0.95: await ticks(1); t += 1.0 / 60.0; P.velocity = Vector3.ZERO
+		M.bot = {"go": Vector3.INF}; var part := (P.hp - 1.0) / P.max_hp / t; is_so("level %d: standing in it heals %.1f%% of your health a second" % [lv, part * 100.0], part > 0.005 and part < 0.09, [P.hp, P.max_hp, t]); Combat.I.clear(); await wait(0.3)

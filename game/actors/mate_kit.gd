@@ -15,7 +15,7 @@ class_name MateKit
 ## level is counted from 0 as in Floors: the bosses you have beaten on the map, ten more for every world of NG+, or Floors.level() in the endless waves.
 
 ## How much of the damage Floors.build() asks for at a level a teammate does while it holds both triggers. The one number to tune.
-const SHARE := 0.6
+const SHARE := 0.35              # for now. At 0.6 it does more than most people at levels 2 to 9
 ## Guards and supporters pay with damage for what else they do.
 const WORK := {"damage": 1.0, "guard": 0.85, "support": 0.7}
 const BODY := {"damage": 1.0, "guard": 1.35, "support": 1.1}      # of the health of somebody who belongs there, see Floors.vigor
