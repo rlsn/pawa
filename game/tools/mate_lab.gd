@@ -7,6 +7,7 @@ extends Node
 ##          boss    "boss", in its own arena
 ##          camp    a camp of tier "r" in the region of that level, as the game itself fills it
 ##          wave    the endless wave "w". "goal": hold, hunt or guard
+##          orders  no fight: every order once, and whether the teammate answers and does it
 ##   trace  1: also a line for everything that hits them, and what it was
 ##   over   {"sway": 0.0}: other numbers than those of the skill
 ##   mate   auto, damage, guard or support: with an AI teammate. "part": what it does, as a share of Floors.build (MateKit.SHARE if it is not said), or "follow0.55": as that
@@ -69,12 +70,13 @@ func play(q: Dictionary) -> void:
 		"boss": await _boss(q.boss)
 		"camp": await _camp(int(lv), int(q.r), sd)
 		"wave": await _wave(int(q.w), q.get("goal", ""))
+		"orders": await _orders(int(lv)); return
 	on = false; P.bot = {"x": 1}; if m.is_empty(): return
 	m["real"] = snappedf((Time.get_ticks_msec() - real) / 1000.0, 0.1); print("LAB ", JSON.stringify(q.merged(_sum())))
 
 func _reset() -> void:
 	on = false; m = {}; Floors.clear(); Waves.I.forget(); Goals.next = ""; Game.asc = 0; Game.bosses_down = {}; Game.my_bosses = {}; Game.boss = null; Game.owed = 0; Game.perks = []; Game.own = {}; Game.won = false
-	Game.inv = {}; Game.pots = []; Game.sigs = {}; Game.dry = 0.0; Game.run = Board.begin(0); Game.run.merge({"lives": true, "ok": false, "cheat": true}, true); Game.lying = {}
+	Game.inv = {}; Game.pots = []; Game.sigs = {}; Game.dry = 0.0; Game.run = Board.begin(0); Game.run.merge({"lives": true, "ok": false, "cheat": true}, true); Game.lying = {}; P.god = false
 	Enemies.I.clear(); Enemies.I.reset(); Combat.I.clear(); Game.drops.clear(); if Barrage.I: Barrage.I.wipe()
 	Game.ui.close_all(); Weather.I.set_all("clear"); Enemies.I.paused = true; Game.drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}; for b in Game.buff: Game.buff[b] = 0.0
 	if P.down: P._get_up(1.0)
@@ -113,12 +115,12 @@ func _company(lv: float, boss: bool) -> void:
 	var part: float = MateKit.SHARE; var want: String = str(job.get("part", part)); var line := Floors.ramp(lv) * Floors.NEW
 	part = clampf(float(want.trim_prefix("follow")) * forecast, 0.2 * line, 0.6 * line) / line if want.begins_with("follow") else float(want)
 	for i in mate.powers.size(): if MateKit.hits(mate.kit.powers[i]): mate.kit.powers[i].dm *= part / MateKit.SHARE
-	mate.recompute(); mate.hp = mate.max_hp; mate_at = mate.global_position; mate_down = false; mate_why = ""
+	mate.recompute(); mate.hp = mate.max_hp; mate_at = mate.global_position; mate_down = false; mate_why = ""; mate_kills = 0
 	if job.get("order", "") != "": M.order(mate, job.order)
 
 func _begin(mid: Vector3, room: float) -> void:
 	hero.mid = mid; hero.room = room; _whole()
-	m = {"t": 0.0, "win": false, "falls": 0, "wipes": 0, "first": -1.0, "took": 0.0, "hits": 0, "dealt": {}, "gold": 0, "mods": 0, "pots": 0, "drank": 0, "dist": 0.0, "fire": 0.0, "seen": {}, "by": {}, "low": 1.0, "back": 0.0, "stuck": 0.0, "err": 0.0, "errn": 0, "blind": 0.0, "kills": int(Game.stats.kills), "n": 0, "phys": 0.0, "lost": 0.0}
+	m = {"t": 0.0, "win": false, "falls": 0, "wipes": 0, "first": -1.0, "took": 0.0, "hits": 0, "dealt": {}, "gold": 0, "mods": 0, "pots": 0, "drank": 0, "dist": 0.0, "fire": 0.0, "seen": {}, "by": {}, "low": 1.0, "back": 0.0, "stuck": 0.0, "err": 0.0, "errn": 0, "blind": 0.0, "walks": 0, "kills": int(Game.stats.kills), "n": 0, "phys": 0.0, "lost": 0.0}
 	health = {}; if mate: m.merge({"mfalls": 0, "mtook": 0.0, "saved": 0, "saves": 0, "helpt": 0.0, "mfar": 0.0, "mstuck": 0.0, "mcarried": 0, "mred": 0.0, "mblock": 0.0, "mflips": 0, "mfire": 0.0, "mcost": float(Mate.prof), "mup": 0.0, "nohelp": 0.0, "whys": {}}); mate_hp = mate.hp
 	Game.gold = PURSE; spilt = Game.drops.loose(); down_t = 0.0; was_down = false; dealt_was = {}; Enemies.I.dealt.clear(); on = true
 
@@ -138,7 +140,7 @@ func _pack(lv: int, r: int, n: int) -> void:
 		var q := at + Vector3(Enemies.I.rng.randf_range(-7, 7), 0, Enemies.I.rng.randf_range(-7, 7)); q.y = World.I.height(q.x, q.z, q.y); if World.I.blocked(q.x, q.z, q.y): q = at
 		var t := EnemyDB.pick(Enemies.I.rng, b, i == 0 and r > 0); if EnemyDB.E[t].ai == "fly": q.y += 6.0
 		Enemies.I.spawn(t, q, el, EnemyDB.elite(Enemies.I.rng, r) if i == 0 and r > 0 else -1)
-	_begin(at, 160.0); await _until(func(): return Enemies.I.units.is_empty(), 240.0)
+	_begin(at, 160.0); await _until(func(): return Enemies.I.units.is_empty(), 240.0 if r < 0 else 360.0)
 
 func _wet(q: Vector3) -> bool: return World.I.blocked(q.x, q.z, q.y) or World.I.sea(q.x, q.z, q.y, 0.2) or World.I.lava(q.x, q.z)
 
@@ -172,6 +174,31 @@ func _wave(w: int, goal: String) -> void:
 	if W.s.has("goal") and (W.s.goal.get("lost", false) or W.s.goal.k == "hunt" and W.s.goal.have >= W.s.goal.need): m["missed"] = true
 	if W.s.has("goal"): m["goal_left"] = snappedf(W.s.goal.have / W.s.goal.need, 0.01)
 
+func _dry(d: float) -> Vector3:
+	## Somewhere to stand, so far from them.
+	for i in 40:
+		var q := P.global_position + Vector3(cos(i * 2.4), 0, sin(i * 2.4)) * d; q.y = World.I.height(q.x, q.z, q.y); if not _wet(q) and absf(q.y - P.global_position.y) < 4.0: return q
+	return P.global_position
+func _orders(lv: int) -> void:
+	## Nobody can get hurt, and nobody but the teammate does anything. An answer counts when it comes within a second.
+	var b := Geo.LEVEL.find(lv); var at := Waves.I.site(b, 40.0); _go(at, at + Vector3.FORWARD); await wait(0.3); _company(lv, false); if mate == null: return
+	mate.god = true; P.god = true; var M := Mates.I; var said := []; var old: Callable = Net._h["matesay"]; Net._h["matesay"] = func(f, a): said.append([Fx.I.now, a[1]]); old.call(f, a)
+	var ok := {}; var ack := {}; var far := func(q: Vector3) -> float: return Vector2(mate.global_position.x - q.x, mate.global_position.z - q.z).length()
+	var tell := func(k: String, q := Vector3.INF, eid := 0) -> void: said.clear(); var t0 := Fx.I.now; M.order(mate, k, q, eid); await wait(1.0); ack[k] = said.any(func(s): return s[1] == "ack_" + k)
+	var there: Vector3 = _dry(22.0); await tell.call("goto", there); await wait(5.0); ok["goto"] = far.call(there) < 5.0
+	await tell.call("hold"); var post := mate.global_position; var home := P.global_position; P.teleport(_dry(26.0)); await wait(6.0); ok["hold"] = far.call(post) < 9.0
+	await tell.call("follow"); await wait(6.0); ok["follow"] = far.call(P.global_position) < 9.0
+	P.teleport(home); await wait(2.0); var l := []; for i in 5: var q: Vector3 = _dry(14.0 + i * 2.0); l.append(Enemies.I.spawn(EnemyDB.pick(Enemies.I.rng, b), q, lv * 0.97 + 0.2)); l[-1].maxhp *= 1000.0; l[-1].hp = l[-1].maxhp
+	await wait(1.0); l.sort_custom(func(x, y): return x.global_position.distance_to(mate.global_position) < y.global_position.distance_to(mate.global_position)); var foe: Enemy = l[3]; await tell.call("attack", foe.global_position, foe.eid); var on_it := 0; for i in 240: await get_tree().physics_frame; on_it += int(mate.aim.distance_to(foe.center()) < foe.rad + 2.5)
+	ok["attack"] = on_it > 140
+	await tell.call("retreat"); await wait(4.0); var shot := 0; for i in 60: await get_tree().physics_frame; shot += int(mate.fire_t < 0.1)
+	ok["retreat"] = far.call(P.global_position) < 9.0
+	await tell.call("free"); await wait(3.0); ok["free"] = mate.plan.get("fire", [false, false]).has(true) or mate.fire_t < 2.0
+	M.order(mate, "goto", there); await wait(4.0); P.god = false; P.iframe = 0.0; P.grace = 0.0; P.shaken = 0.0; P.hp = 1.0; P.hurt(1e6, 0, Vector3.ZERO, null); await tell.call("rescue"); var t := 1.0; while P.down and t < 20.0: await get_tree().physics_frame; t += 1.0 / 60.0
+	ok["rescue"] = not P.down; if P.down: P._get_up(1.0)
+	P.god = true; Enemies.I.clear(); Combat.I.clear(); await wait(0.5); var sign: Vector3 = Comm.boss_spot()[0] if Comm.boss_spot().size() > 0 and Comm.boss_spot()[0] is Vector3 else World.I.stand(Geo.arena_in(b)); var from: float = far.call(sign); await tell.call("boss", sign); await wait(8.0); ok["boss"] = far.call(sign) < maxf(from - 30.0, 14.0)
+	Net._h["matesay"] = old; P.god = false; print("LAB ", JSON.stringify(job.merged({"ok": ok, "ack": ack, "rescue_t": snappedf(t, 0.1), "shot_in_retreat": shot})))
+
 # ------------------------------------------------------------------ measuring
 var mate: Mate = null; var mate_at := Vector3.ZERO; var mate_down := false; var mate_why := ""
 var dice := 0; var step_n := 0
@@ -185,11 +212,14 @@ func _physics_process(dt: float) -> void:
 	for by in Enemies.I.dealt: var v: float = Enemies.I.dealt[by]; var w: float = dealt_was.get(by, 0.0); m.dealt[by] = m.dealt.get(by, 0.0) + (v - w if v >= w else v)
 	for by in dealt_was: if not Enemies.I.dealt.has(by): dealt_was.erase(by)
 	for by in Enemies.I.dealt: dealt_was[by] = Enemies.I.dealt[by]
-	for e in Enemies.I.units:      # everything they lose, whoever it was
-		if e.is_dummy(): continue
-		var was: Array = health.get(e.eid, [e.maxhp, e.maxhp]); if was[1] == e.maxhp: m.lost += maxf(was[0] - e.hp, 0.0)
-		health[e.eid] = [e.hp, e.maxhp, m.t]
-	for id in health.keys(): if not Enemies.I.by_id.has(id): m.lost += maxf(health[id][0], 0.0); health.erase(id)
+	if mate:      # what the teammate really took from them. Nobody else counts it: who falls off a mountain or blows up is no work of anybody
+		var gone := mate.kills - mate_kills; mate_kills = mate.kills
+		for e in Enemies.I.units:
+			var was: Array = health.get(e.eid, [e.maxhp, 0.0]); var did: float = e.credit.get(mate.pid, 0.0); m.lost += minf(did - was[1], maxf(was[0], 0.0)); health[e.eid] = [e.hp, did]
+		for id in health.keys():
+			if Enemies.I.by_id.has(id): continue
+			if gone > 0: gone -= 1; m.lost += maxf(health[id][0], 0.0)
+			health.erase(id)
 	if mate: _watch(dt)
 	if not P.down and P.hp < hp_was - 0.01:
 		m.took += (hp_was - P.hp) / P.max_hp; var why := "%s %s" % P.cause; m.by[why] = m.by.get(why, 0.0) + (hp_was - P.hp) / P.max_hp
@@ -208,7 +238,7 @@ func _physics_process(dt: float) -> void:
 			Game._lost = 0.0; was_down = false
 		return
 	lost_t = 0.0; hero.step(self, dt); if job.has("trace") and int(m.t * 60.0) % 600 == 0: print("AT %.0f s, %d%% health, %.0f m from the middle, foe %s %.0f m away, %s, left: %s" % [m.t, int(100.0 * P.hp / P.max_hp), P.global_position.distance_to(hero.mid), hero.foe.type if is_instance_valid(hero.foe) and hero.foe is Enemy else "-", hero.foe.global_position.distance_to(P.global_position) if is_instance_valid(hero.foe) else 0.0, "in sight" if hero.sees else "hidden", Enemies.I.units.map(func(e): return "%s %d%% %s" % [e.type, int(e.hpf * 100), e.position.round()])])
-var health := {}; var mate_hp := 0.0; var lost_t := 0.0; var spilt := 0      # coins on the ground that are still theirs
+var health := {}; var mate_kills := 0; var mate_hp := 0.0; var lost_t := 0.0; var spilt := 0      # coins on the ground that are still theirs
 
 func _watch(dt: float) -> void:
 	## What the teammate does, and what about it would get on somebody's nerves.
@@ -251,11 +281,11 @@ func _loot() -> void:
 		elif o.it.begins_with("m:"): m.mods += 1
 
 func _sum() -> Dictionary:
-	var mine: float = m.dealt.get(Net.my_id, 0.0); var all := maxf(m.lost, mine); var by := {}; for w in m.by: by[w.strip_edges()] = snappedf(m.by[w], 0.01)
+	var mine: float = m.dealt.get(Net.my_id, 0.0); var all: float = mine + m.lost; var by := {}; for w in m.by: by[w.strip_edges()] = snappedf(m.by[w], 0.01)
 	var more := {}; var T := maxf(m.t, 0.1); if mate: more = {"role": mate.role, "theme": mate.kit.get("theme", ""), "mfalls": m.mfalls, "mtook": snappedf(m.mtook, 0.01), "saved": m.saved, "saves": m.saves, "helpt": snappedf(m.helpt, 0.1), "nohelp": snappedf(m.nohelp, 0.1), "mfar": snappedf(m.mfar / T, 0.1), "mstuck": snappedf(m.mstuck, 0.1), "mcarried": m.mcarried, "mred": snappedf(m.mred, 0.1), "mblock": snappedf(m.mblock, 0.1), "mflips": m.mflips, "mfire": snappedf(m.mfire / T, 0.01), "mms": snappedf((Mate.prof - m.mcost) / 1000.0 / (T * 60.0), 0.001), "whys": m.whys}
 	return {"win": m.win, "t": snappedf(m.t, 0.1), "falls": m.falls, "wipes": m.wipes, "first": snappedf(m.first, 0.1), "took": snappedf(m.took, 0.001), "back": snappedf(m.back, 0.001), "hits": m.hits, "low": snappedf(m.low, 0.01),
 		"dealt": roundf(all), "share": snappedf(mine / maxf(all, 1.0), 0.001), "lands": snappedf(mine / maxf(forecast * m.t, 1.0), 0.001), "gold": m.gold, "mods": m.mods, "pots": m.pots, "drank": m.drank, "n": m.n, "kills": int(Game.stats.kills) - (m.kills if job.do != "boss" else 0),
-		"dist": snappedf(m.dist / maxf(m.t * 60.0, 1.0), 0.1), "fire": snappedf(m.fire / maxf(m.t, 0.1), 0.01), "stuck": snappedf(m.stuck, 0.1), "err": snappedf(m.err / maxf(m.errn, 1.0), 0.01), "blind": snappedf(m.blind / maxf(m.t, 0.1), 0.01), "phys": snappedf(m.phys / maxf(m.t * 60.0, 1.0) * 1000.0, 0.01), "real": m.real, "by": by}.merged({"left": m.left} if m.has("left") else {}).merged({"missed": true} if m.has("missed") else {}).merged({"fled": true} if m.has("fled") else {}).merged({"goal_left": m.goal_left} if m.has("goal_left") else {}).merged(more)
+		"dist": snappedf(m.dist / maxf(m.t * 60.0, 1.0), 0.1), "fire": snappedf(m.fire / maxf(m.t, 0.1), 0.01), "stuck": snappedf(m.stuck, 0.1), "walks": m.walks, "err": snappedf(m.err / maxf(m.errn, 1.0), 0.01), "blind": snappedf(m.blind / maxf(m.t, 0.1), 0.01), "phys": snappedf(m.phys / maxf(m.t * 60.0, 1.0) * 1000.0, 0.01), "real": m.real, "by": by}.merged({"left": m.left} if m.has("left") else {}).merged({"missed": true} if m.has("missed") else {}).merged({"fled": true} if m.has("fled") else {}).merged({"goal_left": m.goal_left} if m.has("goal_left") else {}).merged(more)
 
 # ------------------------------------------------------------------ the person
 var hero := Person.new()
@@ -265,7 +295,7 @@ class Person:
 	var foe: Node3D = null; var foe_t := 0.0; var trail: Array = []      # where it was lately
 	var off := Vector2.ZERO; var go := Vector3.ZERO; var fast := false; var think := 0.0;      # go: which keys, so seen from where they look. -z is forward
 	var side := 1.0; var side_t := 0.0
-	var sip_t := 0.0; var stuck_t := 0.0; var free_t := 0.0; var free := Vector3.ZERO; var last := Vector3.ZERO; var sees := false; var fear := 0.0; var aid := false; var lost := 0.0; var falls := []      # lost: seconds without seeing whom they want to shoot. falls: [where, in how many seconds, how wide] something lobbed comes down
+	var sip_t := 0.0; var stuck_t := 0.0; var free_t := 0.0; var free := Vector3.ZERO; var last := Vector3.ZERO; var sees := false; var fear := 0.0; var aid := false; var far_t := 0.0; var lost := 0.0; var falls := []      # lost: seconds without seeing whom they want to shoot. falls: [where, in how many seconds, how wide] something lobbed comes down
 
 	func step(L, dt: float) -> void:
 		var P: Player = L.P; var k: Dictionary = L.k
@@ -278,6 +308,9 @@ class Person:
 		keys[Game.KEYS["dash"][0]] = fast; if P.swim: keys[KEY_SPACE] = true
 		if foe != null and sees and foe.center().distance_to(P.center()) < (7.0 + foe.rad if L.near else 48.0) and _miss(P) < 0.16 + foe.rad / maxf(foe.center().distance_to(P.center()), 1.0): keys["fire0"] = true; keys["fire1"] = true; L.m.fire += dt
 		lost = 0.0 if foe == null or sees else lost + dt
+		# they look for a way round. Finding one is not what is tested here: after ten seconds they have found it
+		far_t = 0.0 if foe == null or sees and foe.global_position.distance_to(P.global_position) < 32.0 else far_t + dt
+		if far_t > 10.0: far_t = 0.0; _round(L)
 		if foe: L.m.blind += 0.0 if sees else dt; if keys.has("fire0"): L.m.err += rad_to_deg((-P.sight.z).angle_to(foe.center() - P.cam.global_position)); L.m.errn += 1
 		if aid and L.mate != null and L.mate.down and L.mate.global_position.distance_to(P.global_position) < Rescue.REACH - 0.4: keys[Game.KEYS["use"][0]] = true; keys.erase(Game.KEYS["fwd"][0]); keys.erase(Game.KEYS["back"][0]); keys.erase(Game.KEYS["left"][0]); keys.erase(Game.KEYS["right"][0])      # they stay with a friend until they are up
 		P.bot = keys; _hop(L); if foe: L.m.dist += foe.global_position.distance_to(P.global_position)
@@ -286,6 +319,13 @@ class Person:
 		if stuck_t > 0.0: L.m.stuck += dt
 		if stuck_t > 0.7: stuck_t = 0.0; free_t = 0.8; free = go.rotated(Vector3.UP, L.rng.randf_range(1.2, 2.6) * (1.0 if L.rng.randf() < 0.5 else -1.0)); P.jbuf = 0.14
 
+	func _round(L) -> void:
+		var P: Player = L.P; var at := foe.global_position
+		for i in 60:
+			var q := at + Vector3(cos(i * 2.4), 0, sin(i * 2.4)) * (10.0 + i * 0.2); q.y = World.I.height(q.x, q.z, at.y)
+			if L._wet(q) or absf(q.y - at.y) > 9.0 or not Combat.I._ray(q + Vector3.UP * 1.6, foe.center(), 1 | 8).is_empty(): continue
+			P.global_position = q + Vector3.UP * 0.3; P.velocity = Vector3.ZERO; lost = 0.0; L.m.walks += 1; if L.mate and not L.mate.down: L.mate.put(MateLegs.beside(P, Mates.I.rng)); L.mate_at = L.mate.global_position
+			return
 	func _robot(L) -> void:
 		var P: Player = L.P; var e: Node3D = Game.boss if is_instance_valid(Game.boss) else Combat.I.nearest(P.global_position, 120.0, 0, {}); if e == null: P.bot = {"x": 1}; return
 		var d: Vector3 = (e.center() - P.cam.global_position).normalized(); P.yaw = atan2(-d.x, -d.z); P.pitch = asin(clampf(d.y, -1.0, 1.0)); L.m.fire += 1.0 / 60.0; var a := fmod(L.m.t, 5.0) < 2.5; L.m.dist += e.global_position.distance_to(P.global_position)

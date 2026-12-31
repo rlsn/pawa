@@ -65,11 +65,13 @@ async function run(set) {
   console.log(`${done} played in ${((Date.now() - t0) / 60e3).toFixed(1)} min`);
 }
 
+/** How long it takes, or would have taken: a boss that was still there when they gave up goes on at the same rate. */
+const took = q => q.left > 0.02 && q.left < 0.98 ? q.t / (1 - q.left) : q.t;
 const mean = l => l.length ? l.reduce((a, b) => a + b, 0) / l.length : NaN, mid = l => { l = [...l].sort((a, b) => a - b); return l.length ? (l[(l.length - 1) >> 1] + l[l.length >> 1]) / 2 : NaN; };
 /** What a list of fights says. Rates are of all of them together, so that a long one counts for more. */
 function tell(l) {
   const sum = f => l.reduce((a, q) => a + (f(q) || 0), 0), min = sum(q => q.t) / 60;
-  return { n: l.length, win: mean(l.map(q => +q.win)), clean: mean(l.map(q => +(q.win && q.wipes === 0 && !q.missed))), t: mid(l.map(q => q.t)), falls: sum(q => q.falls) / l.length, fallsMin: sum(q => q.falls) / min, took: sum(q => q.took) / l.length, tookMin: sum(q => q.took) / min,
+  return { n: l.length, win: mean(l.map(q => +q.win)), clean: mean(l.map(q => +(q.win && q.wipes === 0 && !q.missed))), t: mid(l.map(took)), falls: sum(q => q.falls * took(q) / q.t) / l.length, fallsMin: sum(q => q.falls) / min, took: sum(q => q.took) / l.length, tookMin: sum(q => q.took) / min,
     share: sum(q => q.share * q.dealt) / Math.max(sum(q => q.dealt), 1), lands: mean(l.map(q => q.lands)), goldMin: sum(q => q.gold) / min, modsMin: sum(q => q.mods + q.pots) / min, gold: sum(q => q.gold) / l.length, phys: mean(l.map(q => q.phys)) };
 }
 const HEAD = { n: [0, '场'], win: [2, '打赢'], clean: [2, '一次没倒'], t: [0, '秒(中位)'], falls: [2, '倒下/场'], fallsMin: [2, '倒下/分'], took: [2, '掉血(条)/场'], tookMin: [2, '掉血/分'], share: [2, '玩家占比'], lands: [2, '命中率'], goldMin: [1, '金币/分'], modsMin: [2, '掉落/分'], phys: [1, 'ms/帧'] };
@@ -84,7 +86,7 @@ const alone = q => key({ ...q, mate: undefined, part: undefined, weigh: undefine
 function against(l, base, by) {
   const was = new Map(base.map(q => [key(q), q])), pairs = l.map(q => [q, was.get(alone(q))]).filter(p => p[1]); let sd = 1; const rnd = () => (sd = sd * 48271 % 2147483647) / 2147483647;
   const range95 = (ps, f) => { const all = Array.from({ length: 1000 }, () => f(ps.map(() => ps[Math.floor(rnd() * ps.length)]))).sort((x, y) => x - y); return [f(ps), all[25], all[974]]; };
-  const time = ps => Math.exp(mean(ps.map(([q, p]) => Math.log(Math.max(q.t, 1) / Math.max(p.t, 1))))), falls = ps => ps.reduce((n, p) => n + p[0].falls, 0) / Math.max(ps.reduce((n, p) => n + p[1].falls, 0), 0.5), sum = (ps, f, i = 0) => ps.reduce((n, p) => n + (f(p[i]) || 0), 0);
+  const time = ps => Math.exp(mean(ps.map(([q, p]) => Math.log(Math.max(took(q), 1) / Math.max(took(p), 1))))), fell = q => q.falls * took(q) / q.t, falls = ps => ps.reduce((n, p) => n + fell(p[0]), 0) / Math.max(ps.reduce((n, p) => n + fell(p[1]), 0), 0.5), sum = (ps, f, i = 0) => ps.reduce((n, p) => n + (f(p[i]) || 0), 0);
   const cols = { '场': ps => ps.length, '时间比': ps => span(range95(ps, time)), '倒下比': ps => span(range95(ps, falls)), '玩家占比': ps => (sum(ps, q => q.share * q.dealt) / sum(ps, q => q.dealt)).toFixed(2), '一次没倒': ps => mean(ps.map(p => +(p[1].win && !p[1].falls))).toFixed(2) + ' → ' + mean(ps.map(p => +(p[0].win && !p[0].falls))).toFixed(2), '团灭/场': ps => (sum(ps, q => q.wipes, 1) / ps.length).toFixed(2) + ' → ' + (sum(ps, q => q.wipes) / ps.length).toFixed(2),
     '被救/倒下': ps => `${sum(ps, q => q.saved)}/${sum(ps, q => q.falls)}`, '队友倒下/场': ps => (sum(ps, q => q.mfalls) / ps.length).toFixed(2), '金币比': ps => (sum(ps, q => q.gold) / Math.max(sum(ps, q => q.gold, 1), 1)).toFixed(2) };
   const span = r => `${r[0].toFixed(2)} (${r[1].toFixed(2)}–${r[2].toFixed(2)})`; console.log('| ' + by.join(' ') + ' | ' + Object.keys(cols).join(' | ') + ' |\n|' + '---|'.repeat(Object.keys(cols).length + 1));
