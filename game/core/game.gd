@@ -652,7 +652,7 @@ func players() -> Array:
 	a.append_array(puppets.values())
 	return a
 
-func crew() -> Array: return players() if Mates.I == null or Mates.I.list.is_empty() else players() + Mates.I.list      # everybody on your side in a fight, with the AI teammates. Loot, waves and the end of a run only ask the players
+func crew() -> Array: return players() if Mates.all.is_empty() else players() + Mates.all      # everybody on your side in a fight, with the AI teammates. Loot, waves and the end of a run only ask the players
 
 func peer_node(id: int) -> Node3D: return player if id == Net.my_id else (puppets.get(id) if id > Mates.PID else Mates.I.by_id(id))
 func name_of(id: int) -> String: return pname if id == Net.my_id else Net.peers.get(id, {"name": "Someone"}).name if id > Mates.PID else Mates.name_of(id)

@@ -17,14 +17,15 @@ const HOPE := 45.0             # seconds for which the run goes on while every h
 const REST := 30.0             # seconds before another one comes, when the last one left in the middle of a fight. It is no way to heal
 static var weight := 0.5       # what one adds to the health of monsters, next to 1 for a human, see Enemy.crowd. The lab says how much
 
+static var all: Array[Mate] = []      # the same as list, for those who ask thousands of times
 var list: Array[Mate] = []
 var alone := 0.0               # how long all humans have been down
 var rest := 0.0
-var grow_t := 0.0
+var coming := {}               # the next one, as long as its build is being worked out, see _bring
 var rng := RandomNumberGenerator.new()
 var hits := {}                 # the host: pid -> what its shots did in this step, see Combat.bill
 
-func _init() -> void: I = self
+func _init() -> void: I = self; all = list
 func _ready() -> void:
 	rng.randomize(); Comm.listen()
 	Net.on("mates", func(_f, a): if not Net.is_host and Game.playing and not a.is_empty() and a[0] is Array: hear(a[0]))
@@ -69,6 +70,7 @@ func can_call() -> String:
 	if list.size() >= MOST: return "Your AI teammate is already here"
 	if is_instance_valid(Game.boss): return "Not in the middle of a boss fight"      # its health would change under your hands
 	if Game.players().size() + list.size() >= FULL: return "The room is full"
+	if not coming.is_empty(): return "Your AI teammate is on its way"
 	if rest > 0.0: return "Your AI teammate is catching its breath"
 	return ""
 static func weigh(p: Vector3, r: float) -> float:
@@ -85,10 +87,25 @@ static func last_hope() -> String:
 	return ""
 
 func call_in(role := "auto") -> void:
+	## It takes a moment: working out a build is too much for one picture. Meanwhile there is a light where it will land.
 	if can_call() != "": return
+	coming = {"role": role if role != "auto" else MateKit.auto(), "luck": rng.randi(), "level": level(), "at": MateLegs.beside(Game.player, rng), "t": 0.0}; changed.emit(); Sfx.play("signal", -10.0, 1.3)
+	Game.toast(Loc.t("Your AI teammate is on its way"), Game.HERO_COLORS[MateTalk.COLOR])
+
+const HASTE := 1000            # microseconds of every step that go into the build of one who is on the way
+func _bring(dt: float, usec := HASTE) -> void:
+	if not Net.is_host or Game.player == null or Game.ended: coming = {}; changed.emit(); return
+	var c := coming; var was: float = c.t; c.t += dt; if fmod(c.t, 0.3) < fmod(was, 0.3) or was == 0.0: Fx.shell(c.at + Vector3.UP * 0.15, 1.6, Game.HERO_COLORS[MateTalk.COLOR], 0.4, true); Fx.beam(c.at + Vector3.UP * 14.0, c.at, Game.HERO_COLORS[MateTalk.COLOR], 0.25, 0.3)
+	if not MateKit.ahead(c.level, c.role, c.luck, usec) or c.t < 0.6 and usec == HASTE: return
+	coming = {}; _land_one(c)
+func hurry() -> void:
+	## Tests: no waiting.
+	while not coming.is_empty(): _bring(0.1, 1000000)
+
+func _land_one(c: Dictionary) -> void:
 	var id := PID; while by_id(id) != null: id -= 1
-	var d := {"pid": id, "name": MateTalk.NAMES[list.size() % MateTalk.NAMES.size()], "color": MateTalk.COLOR, "look": MateTalk.LOOK, "role": role, "luck": rng.randi(), "level": level()}
-	d.kit = MateKit.make(d.level, role, d.luck); var m := _make(d); m.global_position = MateLegs.beside(Game.player, rng); m.leader = Game.player; m.yaw = Game.player.yaw; m.face = m.yaw; Game.run["mate"] = true      # from here on it is no run for the Pawaboard
+	var d := {"pid": id, "name": MateTalk.NAMES[list.size() % MateTalk.NAMES.size()], "color": MateTalk.COLOR, "look": MateTalk.LOOK, "role": c.role, "luck": c.luck, "level": c.level}
+	d.kit = MateKit.make(c.level, c.role, c.luck); d.role = d.kit.get("role", c.role); var m := _make(d); m.global_position = c.at if c.at.distance_to(Game.player.global_position) < 12.0 else MateLegs.beside(Game.player, rng); m.leader = Game.player; m.yaw = Game.player.yaw; m.face = m.yaw; Game.run["mate"] = true      # from here on it is no run for the Pawaboard
 	Fx.shell(m.center(), 2.4, Color("4dffd2"), 0.5); Sfx.at("blink", m.center(), -4.0); if Net.online: Net.cast_all("lives", [Board.shared()])
 	tell(); m.say("hello"); Game.save()
 
@@ -122,7 +139,7 @@ func _make(d: Dictionary) -> Mate:
 func _drop(m: Mate) -> void: list.erase(m); Fx.shell(m.center(), 2.4, Color("4dffd2"), 0.4); m.queue_free(); _sort_out()
 func clear() -> void:
 	for m in list: m.queue_free()
-	list.clear(); hits.clear(); _sort_out()
+	list.clear(); hits.clear(); coming = {}; _sort_out()
 func _sort_out() -> void:
 	here = list.filter(func(m): return not m.remote); changed.emit()
 
@@ -130,14 +147,21 @@ func state() -> Array:
 	## All there is to know about them, for whoever comes in, and for whoever may have to go on with them.
 	return list.map(func(m): return {"pid": m.pid, "name": m.called, "color": m.color, "look": m.look, "role": m.role, "luck": m.luck, "level": m.level, "kit": m.kit, "hp": m.hp, "down": m.down, "orders": m.orders, "leader": m.leader.pid if is_instance_valid(m.leader) else 0, "at": m.global_position})
 func tell() -> void: changed.emit(); if Net.is_host and Net.online: Net.send_all("mates", [state()])
+static func _fair(q) -> Dictionary:
+	## One hand of a build from somewhere else, see MateKit.make.
+	var out := Game.fair_power(q); if out.is_empty(): return {"pot": Mods.starter_potential(Mods.LATENT), "slots": ["spark"]}
+	out["grow"] = Game._words(q.get("grow")); if q.get("dm") is float and is_finite(q.dm): out["dm"] = clampf(q.dm, 0.0, 1e200)
+	var use := {}; if q.get("use") is Dictionary: for k in q.use.keys().slice(0, 16): if k is String and (q.use[k] is String and q.use[k].length() < 16 or (q.use[k] is float or q.use[k] is int) and is_finite(q.use[k])): use[k] = q.use[k]
+	out["use"] = use; return out
 static func sane(d) -> Dictionary:
 	## What a save or a host says about one, with only what can be true, or nothing.
 	if not d is Dictionary or not d.has_all(["pid", "name", "color", "look", "role", "luck", "level", "kit", "hp", "down", "orders", "leader", "at"]): return {}
 	if not d.pid is int or d.pid > PID or not d.name is String or not d.role is String or not d.luck is int or not d.level is int or not d.at is Vector3 or not d.at.is_finite() or not d.hp is float or not is_finite(d.hp) or not d.kit is Dictionary or not d.down is bool or not d.leader is int: return {}
 	d = d.duplicate(); d.name = d.name.left(24); d.color = posmod(int(d.color), Game.HERO_COLORS.size()); d.look = Look.fix(d.look); var k: Dictionary = d.kit.duplicate()
-	k.powers = (k.get("powers", []) as Array).slice(0, 2).map(func(q): return Game.fair_power(q)).filter(func(q): return not q.is_empty()) if k.get("powers") is Array else []
+	k.powers = (k.get("powers", []) as Array).slice(0, 2).map(_fair) if k.get("powers") is Array else []
 	k.perks = (k.get("perks", []) as Array).filter(func(q): return q is String and Game.PERKS.has(q)) if k.get("perks") is Array else []
 	var st := {}; if k.get("stats") is Dictionary: for q in k.stats: if q is String and (k.stats[q] is float or k.stats[q] is int) and is_finite(k.stats[q]): st[q] = float(k.stats[q])
+	for q in ["role", "plan", "theme"]: if k.has(q) and not (k[q] is String and k[q].length() < 80): k.erase(q)
 	k.stats = st; k.max_hp = clampf(float(k.max_hp), 1.0, 1e12) if k.get("max_hp") is float or k.get("max_hp") is int else 100.0; d.kit = k
 	if not d.orders is Dictionary or not d.orders.get("k") in ORDERS or not d.orders.get("at") is Vector3 or not d.orders.get("eid") is int or not d.orders.get("by") is int: d.orders = {"k": "follow", "at": Vector3.INF, "eid": 0, "by": 0}
 	return d
@@ -150,19 +174,21 @@ func restore(l) -> void:
 		var m := _make(d); m.leader = Game.player; m.hp = clampf(d.hp, 1.0, m.max_hp); m.global_position = MateLegs.beside(Game.player, rng); m.yaw = Game.player.yaw; m.face = m.yaw; Game.run["mate"] = true
 		if d.down: m.hp = 0.0; m.down = true
 		else: m.iframe = 2.5
-	_keep_up(); tell()
+	tell()
 
 func land(whole: bool) -> void:
 	## Everybody goes to the place of the next wave, and in town all are as good as new, see Waves._arrive.
 	for m in here:
 		m.put(MateLegs.beside(Game.player, rng)); m.get_up(0.5); m.iframe = 2.5; if whole: m.hp = m.max_hp; m.burn = 0.0; m.tox = 0.0; for p in m.powers: p.mana = p.pot.mana
 		if not m.orders.k in ["follow", "free"]: m.orders = {"k": "follow", "at": Vector3.INF, "eid": 0, "by": m.orders.by}
-	if not here.is_empty(): _keep_up(); tell()
+	if not here.is_empty(): tell()
 
 func _keep_up() -> void:
 	## Its build grows as the world gets harder. What it has it keeps, see MateKit.grow.
 	var lv := level()
-	for m in here: if lv > m.level: m.level = lv; m.wear(MateKit.grow(m.kit, lv, m.role, m.luck), false); tell(); m.say("grown")
+	for m in here:
+		if lv <= m.level or m.down or m.fire_t < 3.0 or not MateKit.ahead(lv, MateKit.same(m.kit), m.luck): continue
+		m.level = lv; m.wear(MateKit.grow(m.kit, lv, "auto", m.luck), false); tell(); m.say("grown")
 
 func hear(all) -> void:
 	if not all is Array: return
@@ -182,9 +208,10 @@ func _host_changed() -> void:
 	_sort_out(); tell()
 
 func _physics_process(dt: float) -> void:
-	rest = maxf(rest - dt, 0.0); if list.is_empty() or not Game.playing: alone = 0.0; return
+	rest = maxf(rest - dt, 0.0); if not coming.is_empty(): _bring(dt)
+	if list.is_empty() or not Game.playing: alone = 0.0; return
 	alone = alone + dt if Game.players().all(func(p): return p.down) else 0.0
-	grow_t -= dt; if grow_t <= 0.0: grow_t = 2.0; if here.all(func(m): return m.fire_t > 3.0 and not m.down): _keep_up()
+	_keep_up()
 	for m in here: if not is_instance_valid(m.leader): m.leader = nearest(m)
 static func nearest(m: Mate) -> Node3D:
 	## The human closest to it, one on their feet before anybody else.
