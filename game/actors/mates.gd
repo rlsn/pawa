@@ -16,6 +16,7 @@ const ORDERS := ["follow", "hold", "attack", "goto", "rescue", "retreat", "free"
 const HOPE := 45.0             # seconds for which the run goes on while every human is down and one of these is not. They get there in time, or not at all
 const REST := 30.0             # seconds before another one comes, when the last one left in the middle of a fight. It is no way to heal
 static var weight := 0.5       # what one adds to the health of monsters, next to 1 for a human, see Enemy.crowd. The lab says how much
+static var boss_weight := 0.15      # and to the health of a boss. A human doubles it, and one of these does far less to a boss than a human
 
 static var all: Array[Mate] = []      # the same as list, for those who ask thousands of times
 var list: Array[Mate] = []
@@ -73,9 +74,9 @@ func can_call() -> String:
 	if not coming.is_empty(): return "Your AI teammate is on its way"
 	if rest > 0.0: return "Your AI teammate is catching its breath"
 	return ""
-static func weigh(p: Vector3, r: float) -> float:
+static func weigh(p: Vector3, r: float, boss := false) -> float:
 	## How much stronger monsters at this place are because of them. Nothing without one.
-	var n := 0.0; for m in here: if m.global_position.distance_to(p) < r: n += weight
+	var n := 0.0; for m in here: if m.global_position.distance_to(p) < r: n += boss_weight if boss else weight
 	return n
 static func hope() -> bool:
 	## Every human is down, but somebody is on the way to get them up.
