@@ -38,7 +38,7 @@ func do_go(x: float, z: float) -> bool: go(x, z); await wait(0.5); return true
 func do_scout(x: float, z: float) -> bool: Game.fog.reveal(0, x, z, 60.0); return true
 func do_map(x: float, z: float) -> bool: return Game.fog.known(0, x, z)
 func do_leave() -> bool: Net.leave(); return true
-func do_call() -> bool: Mates.I.clear(); Mates.I.call_in(); return Mates.I.list.size() == 1
+func do_call() -> bool: Mates.I.clear(); Mates.I.call_in(); Mates.I.hurry(); return Mates.I.list.size() == 1
 func do_dismiss_all() -> bool:
 	for m in Mates.I.list.duplicate(): Mates.I.dismiss(m)
 	return true
