@@ -8,13 +8,16 @@ extends "res://tools/bot.gd"
 
 class Body extends Mate:
 	## The real one, and it takes notes.
-	var said := []; var idle := false; var us := 0; var n := 0; var worst_us := 0; var took := 0.0; var hits := 0; var dashed := 0; var hopped := 0; var forgiving := false; var whys := {}; var run_over := 0.0
-	static var bare := [not (load("res://combat/barrage.gd") as GDScript).source_code.contains("Mate"), not (load("res://actors/boss.gd") as GDScript).source_code.contains("Mate")]      # what the body does not feel yet, see _feel
+	var log_ := []; var said := []; var idle := false; var us := 0; var n := 0; var worst_us := 0; var took := 0.0; var hits := 0; var dashed := 0; var hopped := 0; var forgiving := false; var whys := {}; var run_over := 0.0
+	static var bare := [not (load("res://combat/barrage.gd") as GDScript).source_code.contains("Mates."), not (load("res://actors/boss.gd") as GDScript).source_code.contains("Mates.")]      # what the body does not feel yet, see _feel
 	func heard(k: String) -> bool: return said.any(func(q): return q[0] == k)
 	func say(k: String, a := []) -> void: said.append([k, a])
 	func _decide(dt: float) -> Dictionary:
 		if down or idle: return {}
 		var t := Time.get_ticks_usec(); var out := mind.think(self, dt); t = Time.get_ticks_usec() - t; us += t; n += 1; worst_us = maxi(worst_us, t); whys[out.why.get_slice(" ", 0)] = true
+		if "--trace" in OS.get_cmdline_user_args():
+			var b: Array = mind._cands.reduce(func(x, y): return y if y[3] < x[3] else x) if not mind._cands.is_empty() else [0, 0, 0, 0, 0]; var near := INF; if Barrage.I: var h := Barrage.I.touch(center(), Barrage.I.now); near = h[0] if not h.is_empty() else INF
+			log_.append("%5.2f at %6.2f %6.2f v %5.1f %5.1f go %6.2f %6.2f ph %d esc %s best %4.1f %4.1f D %.1f c %.2f stay %.2f n %d gap %.2f %s" % [mind._t, global_position.x - 306, global_position.z - 368, velocity.x, velocity.z, out.go.x - 306, out.go.z - 368, mind._phase, "y" if not mind._esc.is_empty() else "-", b[0], b[1], b[2], b[3], mind._cands[0][3] if not mind._cands.is_empty() else 0.0, mind._sh.size() / 8, near, out.why]); if log_.size() > 45: log_.pop_front()
 		dashed += int(out.dash != Vector3.ZERO and dashes >= 1.0); hopped += int(out.jump); return out
 	func _physics_process(dt: float) -> void: super(dt); _feel(dt)
 	func _feel(dt: float) -> void:
@@ -22,11 +25,33 @@ class Body extends Mate:
 			var hit := Barrage.I.touch(center(), Barrage.I.now); if not hit.is_empty() and hit[0] <= 0.0: hurt(hit[1].dmg * hit[1].dm, hit[1].el, Vector3.ZERO, null)
 		run_over = maxf(run_over - dt, 0.0); var b := Enemies.I.boss
 		if bare[1] and b and run_over <= 0.0 and b.intro <= 0.0:
-			if b.type == "gridlock": for q in b.parts_e: if (center() - q.global_position - Vector3.UP).length() < 2.7: run_over = 0.8; hurt(14.0 * b.dm, 0, Vector3.UP * 8.0, b); return
+			if b.type == "gridlock":
+				for q in b.parts_e: if (center() - q.global_position - Vector3.UP).length() < 2.7: run_over = 0.8; hurt(14.0 * b.dm, 0, Vector3.UP * 8.0, b); return
 			elif b.type != "terms" and b.mode == "charge" and absf(global_position.y - b.position.y) < b.half + 2.5 and Vector2(global_position.x - b.position.x, global_position.z - b.position.z).length() < b.ram_w(): run_over = 1.5; hurt(30.0 * b.dm, 0, Vector3.UP * 13.0, b)
+	static var tally := {}; static var traced := 0
+	func diag(_by: String, _d: float) -> void:
+		## What had it thought when it was hit?
+		if idle: return
+		if not log_.is_empty() and traced < 4: traced += 1; print("--- hit"); for l in log_: print(l)
+		log_.clear()
+		var h := Barrage.I.touch(center(), Barrage.I.now) if Barrage.I else []; var k := "other"; var q := mind
+		if not h.is_empty() and h[0] <= 0.0: var v: Barrage.Volley = h[1]; k = "shot " + ("curve " if v.w != 0.0 else "") + ("speeds " if v.a != 0.0 else "") + ("row" if v.row.is_finite() and v.row != Vector3.ZERO else ("list" if not v.row.is_finite() else ("ring" if v.flat else "ball"))) + (" young" if Barrage.I.now - v.t0 < 0.5 else "")
+		var best := INF; for c in q._cands: best = minf(best, c[3])
+		k += " | best " + ("low" if best < 0.12 else ("mid" if best < 0.4 else "high")) + (" full" if q._sh.size() >= 8 * 48 else "") + (" dodging" if not q._esc.is_empty() else " " + q.why.left(12)) + (" air" if not is_on_floor() else ""); tally[k] = tally.get(k, 0) + 1
+	static var plain := not (load("res://actors/mate.gd") as GDScript).source_code.contains("volley +=")
 	func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "", from := []) -> void:
-		var was := hp; super(dmg, el, kb, src, dot, by, from); if was - hp > 0.0: took += (was - hp) / max_hp; hits += int(not dot)
+		var was := hp; var fresh_ := grace <= 0.0
+		if plain and not dot:      # as Player.hurt: of what lands in the same moment only the hardest counts in full
+			if down or iframe > 0.0 or shaken > 0.0 and grace <= 0.0 or grace > 0.0 and more >= 4: return
+			dmg = minf(dmg, max_hp * Player.MOST)
+			if grace > 0.0: more += 1; var d := maxf(dmg - worst, 0.0) + 0.2 * minf(dmg, worst); worst = maxf(worst, dmg); dmg = d
+			else: grace = 0.12; worst = dmg; more = 0; volley = 0.0; velocity += kb
+			shaken = maxf(shaken, grace + 0.8 * worst / max_hp); dmg = clampf(max_hp * Player.MOST - volley, 0.0, dmg); volley += dmg; hp -= dmg
+		else: super(dmg, el, kb, src, dot, by, from)
+		if was - hp > 0.0 and "--diag" in OS.get_cmdline_user_args() and not dot and fresh_: diag(by, dmg)
+		if was - hp > 0.0: took += (was - hp) / max_hp; hits += int(not dot and fresh_)
 		if forgiving: hp = max_hp; down = false
+		elif hp <= 0.0 and not down: fall()
 
 var L: Player                  # whom it goes with: you
 var F: Puppet                  # and a friend, who is far away until somebody has to be down
@@ -53,7 +78,7 @@ func fresh(at: Vector3, gap := Vector3(3, 0, 2)) -> void:
 	if Game.boss: Game.boss = null
 	Combat.I.clear(); Combat.I.hits.clear(); if Barrage.I: Barrage.I.wipe()
 	Game.poi.arcs.clear(); B.down = false; B.max_hp = 100.0; B.hp = 100.0; B.dashes = 2.0; B.iframe = 0.0; B.grace = 0.0; B.shaken = 0.0; B.burn = 0.0; B.tox = 0.0; B.chill = 0.0; B.velocity = Vector3.ZERO; B.idle = false; B.forgiving = false; B.dash_t = 0.0; B.help_t = 0.0; B.run_over = 0.0
-	B.orders = {"k": "follow", "at": Vector3.INF, "eid": 0, "by": 0}; B.said = []; B.mind = MateMind.new(7); B.legs = MateLegs.new(); B.took = 0.0; B.hits = 0; B.us = 0; B.n = 0; B.worst_us = 0; B.dashed = 0; B.hopped = 0; B.whys = {}; World.I.stream_props(at); World.I.cam_pos = at; B.global_position = ground(at) + Vector3.UP * 0.05; put(ground(at + gap)); friend(at + Vector3(900, 0, 0))
+	B.orders = {"k": "follow", "at": Vector3.INF, "eid": 0, "by": 0}; B.said = []; B.plan = {}; B.mind = MateMind.new(7); B.legs = MateLegs.new(); B.took = 0.0; B.hits = 0; B.us = 0; B.n = 0; B.worst_us = 0; B.dashed = 0; B.hopped = 0; B.whys = {}; World.I.stream_props(at); World.I.cam_pos = at; B.global_position = ground(at) + Vector3.UP * 0.05; put(ground(at + gap)); friend(at + Vector3(900, 0, 0))
 	for p in B.powers: p.mana = p.pot.mana; p.reset(); p.wait_cast = 0.0; p.wait_rech = 0.0
 	seed(11); Enemies.I.rng.seed = 11
 func foe(t: String, at: Vector3, still_ := false, hp := 1e5) -> Enemy:
@@ -80,8 +105,8 @@ func _idles(o: Vector3) -> void:
 	print(" with nothing to do"); fresh(o); put(o + Vector3(0, 0, -4)); await secs(2.0)
 	var way := 0.0; var was := B.global_position; var near := INF; var turns := 0; var dir := Vector3.ZERO; var front := 0
 	for i in 60 * 20:
-		await ticks(1); var v := B.global_position - was; was = B.global_position; v.y = 0.0; way += v.length(); near = minf(near, B.global_position.distance_to(L.global_position)); if v.length() > 0.03: if dir.dot(v.normalized()) < -0.5: turns += 1
-			dir = v.normalized()
+		await ticks(1); var v := B.global_position - was; was = B.global_position; v.y = 0.0; way += v.length(); near = minf(near, B.global_position.distance_to(L.global_position))
+		if v.length() > 0.03: turns += int(dir.dot(v.normalized()) < -0.5); dir = v.normalized()
 		var q := B.global_position - L.global_position; if q.length() < 9.0 and MateMind.facing(L).dot(q.normalized()) > 0.92: front += 1
 	check("it wanders about a little (%.1f m in 20 s)" % way, way > 2.0 and way < 60.0); check("  and does not tremble (%d turns)" % turns, turns <= 6); check("  nor stand in your face (%.1f m)" % near, near > 1.3); check("  nor in your view (%.1f s of 20)" % (front / 60.0), front < 150)
 	check("  it looks where you look", MateMind.facing(B).dot(MateMind.facing(L)) > 0.6)
@@ -98,7 +123,7 @@ func _picks(o: Vector3) -> void:
 	b.hp = b.maxhp * 0.05; b.hpf = 0.05; await secs(0.6); check("of two equal ones it finishes off the one that is nearly down", B.mind.tgt == b)
 
 func _manners(o: Vector3) -> void:
-	print(" whom it leaves alone"); fresh(o); var e := foe("thug", o + Vector3(0, 0, -15), true); await secs(1.5); check("nobody who has done nothing", B.mind.tgt == null and not B.out.fire[0])
+	print(" whom it leaves alone"); fresh(o); var e := foe("thug", o + Vector3(0, 0, -15), true); await secs(1.5); check("nobody who has done nothing", B.mind.tgt == null and not B.plan.fire[0])
 	e.last_hit[1] = World.I.gt; e.provoked = true; await secs(0.6); check("until you begin", B.mind.tgt == e)
 	fresh(o); e = foe("thug", o + Vector3(0, 0, -30), true); e.camp = 0; e.target = L; var f := foe("rat", o + Vector3(5, 0, -30), true); f.camp = 0; await secs(1.5); check("no camp that has only noticed you", B.mind.tgt == null)
 	f.last_hit[1] = World.I.gt; await secs(0.7); check("the whole camp once you have begun with it", B.mind.tgt != null)
@@ -107,13 +132,13 @@ func _manners(o: Vector3) -> void:
 
 func _shoots(o: Vector3) -> void:
 	print(" how it shoots"); fresh(o); var e := foe("thug", o + Vector3(0, 0, -14), true); e.provoked = true; e.target = B; e.last_hit[1] = World.I.gt
-	var t := 0; while not B.out.get("fire", [false])[0] and t < 120: await ticks(1); t += 1
+	var t := 0; while not B.plan.get("fire", [false])[0] and t < 120: await ticks(1); t += 1
 	check("it takes a moment before the first shot (%.2f s)" % (t / 60.0), t > 11 and t < 60); check("and then hits what stands still (%d%%)" % (100 * await _rate(4.0)), _last_rate > 0.75)
 	var wall := StaticBody3D.new(); var cs := CollisionShape3D.new(); var box := BoxShape3D.new(); box.size = Vector3(60, 12, 0.6); cs.shape = box; wall.add_child(cs); add_child(wall); wall.global_position = o + Vector3(0, 4, -7); B.global_position = o + Vector3(0, 0.1, 0); order("hold", o); await secs(1.2)
-	var fired := 0; for i in 60: fired += int(B.out.fire[0]); await ticks(1)
+	var fired := 0; for i in 60: fired += int(B.plan.fire[0]); await ticks(1)
 	check("it does not shoot at a wall (%d of 60 frames)" % fired, fired < 6); wall.queue_free(); await ticks(2)
 	fresh(o); arm(0, ["nade"], {"delay": 0.5, "mana": 60.0, "regen": 10.0}); e = foe("thug", o + Vector3(0, 0, -14), true); e.last_hit[1] = World.I.gt; e.target = B; var held := 0; var low := 0
-	for i in 60 * 10: await ticks(1); if B.powers[0].mana < 20.0: low += 1; held += int(B.out.fire[0])
+	for i in 60 * 10: await ticks(1); if B.powers[0].mana < 20.0: low += 1; held += int(B.plan.fire[0])
 	check("without mana it lets go (%d of %d frames)" % [held, low], low > 60 and held < low * 0.15); arm(0, ["spark"], {"spread": 0.0, "delay": 0.2, "rech": 0.2})
 	var pr := MateMind.profile(Mods.get_mod("nade"), {}, {}); var r := MateMind.solve(pr, Vector3.ZERO, Vector3(0, 0, -15), Vector3.ZERO); var q := Vector3.ZERO; var v: Vector3 = r[0] * pr.s; var gap := INF
 	for i in 200: v.y -= pr.g / 60.0; q += v / 60.0; gap = minf(gap, q.distance_to(Vector3(0, 0, -15)))
@@ -130,28 +155,29 @@ func _rate(s: float) -> float:
 		for p in seen_.keys(): if p.dead: all += 1; hit += int(p.did); seen_.erase(p)
 	_last_rate = hit / maxf(all, 1.0); return _last_rate
 
+var _src: Enemy; var _ctx := {}      # who fires
 func _marks(o: Vector3) -> void:
-	print(" what it gets out of"); var C := Combat.I; var src: Enemy; var ctx: Dictionary
+	print(" what it gets out of"); var C := Combat.I
 	var again := func(name_: String, f: Callable, secs_: float, most := 0.25) -> void:
 		## Five times, from another side each time.
 		var hit := 0
 		for k in 5:
-			fresh(o); src = foe("thug", o + Vector3(sin(k * 1.3), 0, cos(k * 1.3)) * 24.0, true); src.dm = 1.0; ctx = C.hostile_ctx(src, 1.0, 1.0, k); await secs(0.3); f.call(B.global_position, k); await secs(secs_); hit += int(B.hits > 0)
+			fresh(o); _src = foe("thug", o + Vector3(sin(k * 1.3), 0, cos(k * 1.3)) * 24.0, true); _src.dm = 1.0; _ctx = C.hostile_ctx(_src, 1.0, 1.0, k); await secs(0.3); f.call(B.global_position, k); await secs(secs_); hit += int(B.hits > 0)
 		check("%s (hit %d times of 5)" % [name_, hit], hit <= 5.0 * most)
-	await again.call("a mark on the ground", func(p, _k): C.telegraph(p, 5.0, 1.0, 20.0, 0, ctx), 1.4)
-	await again.call("a big one with little time", func(p, _k): C.telegraph(p, 7.5, 0.95, 25.0, 0, ctx), 1.4)
-	await again.call("a lane", func(p, k): var u := Vector3(sin(k), 0, cos(k)); C.line(p - u * 15.0, u, 30.0, 2.4, 1.0, 20.0, 0, ctx), 1.4)
-	await again.call("a beam in the air", func(p, k): var u := Vector3(sin(k), 0, cos(k)); C.line(p - u * 20.0 + Vector3.UP, u, 40.0, 1.5, 1.0, 20.0, 0, ctx, true), 1.4)
-	await again.call("a shock ring", func(p, k): C.ring(p + Vector3(sin(k), 0, cos(k)) * 14.0, 40.0, 19.0, 20.0, 0, ctx), 2.4)
-	await again.call("fire on the ground", func(p, _k): C.add_zone("fire", p, 4.0, 5.0, 10.0, 0, ctx), 2.0)
+	await again.call("a mark on the ground", func(p, _k): C.telegraph(p, 5.0, 1.0, 20.0, 0, _ctx), 1.4)
+	await again.call("a big one with little time", func(p, _k): C.telegraph(p, 7.5, 0.95, 25.0, 0, _ctx), 1.4)
+	await again.call("a lane", func(p, k): var u := Vector3(sin(k), 0, cos(k)); C.line(p - u * 15.0, u, 30.0, 2.4, 1.0, 20.0, 0, _ctx), 1.4)
+	await again.call("a beam in the air", func(p, k): var u := Vector3(sin(k), 0, cos(k)); C.line(p - u * 20.0 + Vector3.UP, u, 40.0, 1.5, 1.0, 20.0, 0, _ctx, true), 1.4)
+	await again.call("a shock ring", func(p, k): C.ring(p + Vector3(sin(k), 0, cos(k)) * 14.0, 40.0, 19.0, 20.0, 0, _ctx), 2.4)
+	await again.call("fire on the ground", func(p, _k): C.add_zone("fire", p, 4.0, 5.0, 10.0, 0, _ctx), 2.0)
 	check("  and it is out of it", C.zones.all(func(z): return z.pos.distance_to(B.global_position) > z.r))
-	var shot := func(id: String, p: Vector3, k: int) -> void: var from := src.center(); C.cast(ctx, Power.new(Mods.starter_potential(0), [id]).cast(), from + (p - from).normalized(), (p + Vector3.UP * 0.9 - from).normalized())
+	var shot := func(id: String, p: Vector3, k: int) -> void: var from := _src.center(); C.cast(_ctx, Power.new(Mods.starter_potential(0), [id]).cast(), from + (p - from).normalized(), (p + Vector3.UP * 0.9 - from).normalized())
 	await again.call("a slow ball", func(p, k): shot.call("pulse", p, k), 2.0); await again.call("a javelin", func(p, k): shot.call("sign", p, k), 1.5, 0.45)
-	await again.call("a wall of shots with a gap", func(p, k): var u := Vector3(sin(k), 0, cos(k)); Barrage.of(src, {"f": "wall", "at": p - u * 20.0 + Vector3.UP * 0.95, "u": u, "n": 17, "step": 1.6, "gaps": [6 + k % 4, 7 + k % 4], "s": 11.0, "life": 4.0}), 3.0, 0.45)
-	await again.call("a ring of shots", func(p, k): Barrage.of(src, {"f": "ring", "at": p + Vector3(sin(k) * 12.0, 0.95, cos(k) * 12.0), "u": Vector3(1, 0, 0.1 * k), "n": 30, "s": 10.0, "r0": 1.0}), 3.0)
+	await again.call("a wall of shots with a gap", func(p, k): var u := Vector3(sin(k), 0, cos(k)); Barrage.of(_src, {"f": "wall", "at": p - u * 20.0 + Vector3.UP * 0.95, "u": u, "n": 17, "step": 1.6, "gaps": [6 + k % 4, 7 + k % 4], "s": 11.0, "life": 4.0}), 3.0, 0.45)
+	await again.call("a ring of shots", func(p, k): Barrage.of(_src, {"f": "ring", "at": p + Vector3(sin(k) * 12.0, 0.95, cos(k) * 12.0), "u": Vector3(1, 0, 0.1 * k), "n": 30, "s": 10.0, "r0": 1.0}), 3.0)
 	fresh(o); B.forgiving = true; var b := Enemies.I.spawn("roomba", o + Vector3(0, 0, -16), 0.0); b.provoked = true; b.target = B; b.maxhp = 1e5; b.hp = 1e5; await secs(6.0); check("somebody who blows up beside it (%d hits)" % B.hits, B.hits <= 1)
-	fresh(o); B.dashes = 0.0; B.set_meta("x", 1); src = foe("thug", o + Vector3(0, 0, -24), true); ctx = C.hostile_ctx(src, 1.0); C.telegraph(o, 4.0, 1.0, 20.0, 0, ctx); await secs(1.3); check("it gets out on foot when it has no dash left", B.hits == 0 and B.dashed == 0)
-	var e := foe("thug", o + Vector3(0, 0, 200), true); fresh(o); for i in 40: C.telegraph(o + Vector3(30 + i, 0, 0), 2.0, 5.0, 10.0, 0, C.hostile_ctx(e, 1.0)); await secs(1.5); check("marks far away do not bother it", not "dodge," in B.whys and B.dashed == 0)
+	fresh(o); B.dashes = 0.0; B.set_meta("x", 1); _src = foe("thug", o + Vector3(0, 0, -24), true); _ctx = C.hostile_ctx(_src, 1.0); C.telegraph(o, 4.0, 1.0, 20.0, 0, _ctx); await secs(1.3); check("it gets out on foot when it has no dash left", B.hits == 0 and B.dashed == 0)
+	fresh(o); for i in 40: C.telegraph(o + Vector3(30 + i, 0, 0), 2.0, 5.0, 10.0, 0, C.hostile_ctx(null, 1.0)); await secs(1.5); check("marks far away do not bother it", not "dodge," in B.whys and B.dashed == 0)
 
 # ------------------------------------------------------------------ orders
 func _orders(o: Vector3) -> void:
@@ -170,7 +196,7 @@ func _orders(o: Vector3) -> void:
 	check("  until it is down, and it says so", await until(func(): return B.heard("done_attack"), 9.0)); check("  and then it comes along again", free_again())
 	fresh(o); a2 = foe("rat", o + Vector3(12, 0, -14), true); order("attack", a2.center() + Vector3(2, 0, 0)); await secs(1.0); check("attack: whoever is next to where you point", B.mind.tgt == a2); Enemies.I.despawn(a2); fresh(o); order("attack", o + Vector3(20, 0, 0)); await secs(0.5); check("attack: nobody there, and it says so", B.said.any(func(q): return q[0] == "cant_attack" and q[1] == [MateMind.WHY.none]))
 	fresh(o, Vector3(30, 0, 0)); e = foe("thug", o + Vector3(0, 0, -9), true); e.last_hit[1] = World.I.gt; e.target = B; await secs(0.8); order("retreat"); var shots := 0; var back := false
-	for i in 60 * 6: await ticks(1); if i > 15 and not back: shots += int(B.out.fire[0]); back = back or B.heard("done_retreat")
+	for i in 60 * 6: await ticks(1); if i > 15 and not back: shots += int(B.plan.fire[0]); back = back or B.heard("done_retreat")
 	check("retreat: back to you (%.1f m), and it says so" % p.call().distance_to(L.global_position), back and p.call().distance_to(L.global_position) < 8.0); check("  without stopping to fight (%d frames)" % shots, shots < 12); await secs(3.0); check("  and then it is over", free_again())
 	fresh(o, Vector3(12, 0, 0)); order("follow"); await secs(2.5); check("follow: right beside you (%.1f m)" % p.call().distance_to(L.global_position), p.call().distance_to(L.global_position) < 6.0); e = foe("thug", L.global_position + Vector3(0, 0, -40), true); e.last_hit[1] = World.I.gt; e.target = L; await secs(2.5); check("  and it does not run off after somebody (%.1f m)" % p.call().distance_to(L.global_position), p.call().distance_to(L.global_position) < 12.0)
 	order("free"); await secs(0.4); check("free: it does what it thinks best", B.heard("ack_free")); await secs(1.5); check("  and goes further for it", B.mind.tgt == e)
@@ -200,9 +226,9 @@ func _goals(o: Vector3) -> void:
 	g.eid = r.eid; await secs(1.0); check("catch the runner: it goes for that one", B.mind.tgt == r)
 	fresh(o); g = start.call("guard"); await ticks(3); var relic = Goals.I.relics(); x = foe("rat", o + Vector3(-4, 0, -10), true); r = foe("thug", g.p + Vector3(3, 0, -2), true); for e in [r, x]: e.provoked = true; Game.poi.arcs[id].ids.append(e.eid)
 	x.target = B; r.target = relic[0] if not relic.is_empty() else L; await secs(1.0); check("protect the machine: it goes for whoever is at it", not relic.is_empty() and B.mind.tgt == r); fresh(o)
-	await _wave()
+	await _wave2()
 
-func _wave() -> void:
+func _wave2() -> void:
 	Game.asc = Asc.TOP; Floors.put([1, [], ""]); var c := open_ground(); Waves.I.s = {"ph": "fight", "b": 0, "boss": "", "c": c, "r": 40.0, "cast": ["thug"], "left": 0, "all": 6, "t": 0.0, "ready": {}, "seq": 1}; Waves.I.set_physics_process(false); fresh(c)
 	var e := foe("thug", c + Vector3(20, 0, 0), true); e.target = L; await secs(1.0); check("the endless waves: everybody there is fair game", B.mind.tgt == e); order("boss"); await secs(0.5); check("  and nobody waits at a beacon", B.said.any(func(q): return q[0] == "cant_boss" and q[1] == [MateMind.WHY.waves]))
 	fresh(c + Vector3(34, 0, 0), Vector3(2, 0, 0)); for i in 5: e = foe("thug", c + Vector3(16, 0, i * 3 - 6), true); e.target = B
@@ -223,6 +249,7 @@ func s_mindacts() -> void:
 		var c := World.I.stand(a); var of := [0.0, 0.0]; var line := []
 		if t == "deepfake": c.y = maxf(c.y + 8.0, -40.0)
 		for ph in 2: for act in Boss.ACTS[t][ph]:
+			if _arg("act") != "" and act != _arg("act"): continue
 			var got := []
 			for way in 2:
 				var res := await _act(t, a, c, ph + 1, act, way == 1); got.append(res); of[way] += res.took; sum[way] += res.took; sum[2 + way] += res.hits
@@ -231,7 +258,7 @@ func s_mindacts() -> void:
 		print("  %-11s still %4d%%  mind %4d%%  avoids %3d%%   %s" % [t, roundi(of[0] * 100), roundi(of[1] * 100), roundi(100.0 * (1.0 - of[1] / maxf(of[0], 0.01))), "  ".join(line)])
 	rows.sort_custom(func(p, q): return p[2] > q[2]); print("  worst: ", rows.slice(0, 12).map(func(q): return "%s %d>%d%% (%d)" % [q[0], q[1] * 100, q[2] * 100, q[3]]))
 	print("  all %d attacks: still %d%% of its health (%d hits), mind %d%% (%d hits), avoids %d%%, clean %d" % [sum[4], sum[0] * 100 / sum[4], sum[2], sum[1] * 100 / sum[4], sum[3], 100 * (1.0 - sum[1] / sum[0]), rows.filter(func(q): return q[2] < 0.005).size()])
-	print("  thinking: %.0f us a frame, %d at most" % [us / maxf(n, 1.0), worst])
+	print("  thinking: %.0f us a frame, %d at most" % [us / maxf(n, 1.0), worst]); var ks := Body.tally.keys(); ks.sort_custom(func(a, b): return Body.tally[a] > Body.tally[b]); for k in ks: print("   %4d %s" % [Body.tally[k], k])
 
 func _act(t: String, a: Dictionary, c: Vector3, ph: int, act: String, mind: bool) -> Dictionary:
 	var deep := t == "deepfake"; fresh(c + Vector3(0, 0, 18), Vector3(4, 0, 6)); if deep: B.global_position = c + Vector3(0, 0, 18); put(c + Vector3(4, 0, 24))
@@ -248,7 +275,8 @@ func s_mindaim() -> void:
 			var seen_ := {}; var hit := 0; var all := 0
 			for i in 60 * 10:
 				t += 1.0 / 60.0; e.last_hit[1] = World.I.gt
-				if kind in ["walk", "zigzag"]: if fmod(t, 2.4 if kind == "walk" else 0.9) < 1.0 / 60.0: side = -side
+				if kind in ["walk", "zigzag"]:
+					if fmod(t, 2.4 if kind == "walk" else 0.9) < 1.0 / 60.0: side = -side
 					e.vel = Vector3(side * 5.2, 0, 0); e.position += e.vel / 60.0; e.position.y = World.I.height(e.position.x, e.position.z, e.position.y)
 				await ticks(1); for p in Combat.I.projs: if p.c.team == 0 and p.depth == 0: seen_[p] = true
 				for p in seen_.keys(): if p.dead: all += 1; hit += int(p.did); seen_.erase(p)
