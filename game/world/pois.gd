@@ -558,7 +558,7 @@ func _run_arcades(dt: float) -> void:
 			var q: Vector3 = w.at[w.left - 1]      # where it said they would be
 			var head: bool = w.at.size() - w.left < HEADS[w.tier]; var t := EnemyDB.pick(Enemies.I.rng, World.I.biome(q.x, q.z, q.y), head); var first: bool = g.get("k", "") == "hunt" and int(g.eid) <= 0
 			if first: t = EnemyDB.runner(Enemies.I.rng, World.I.biome(q.x, q.z, q.y))
-			if EnemyDB.E[t].ai == "fly": q.y += 5
+			t = Goals.fit(g, Enemies.I.rng, t, q, World.I.biome(q.x, q.z, q.y)); if EnemyDB.E[t].ai == "fly": q.y += 5
 			w.ids.append(Enemies.I.spawn(t, q, w.lv, EnemyDB.elite(Enemies.I.rng, w.tier) if head else -1).eid); w.left -= 1
 			if first: g.eid = w.ids[-1]
 			continue

@@ -19,6 +19,7 @@ const HOLD := 25.0             # seconds
 const HOLD_R := 7.0
 const HUNT := 75.0             # seconds. A runner is an elite, which takes a build of its level 11 to 25 s of hitting
 const TOUGH := 22             # attacks that the machine takes, for every monster that comes. When there are more than ten it also has to stand longer
+const BANG := 12.0             # as many attacks is one who blows up worth, for it is gone after that
 const LATE := 5.0              # and so much more for the share of elites among them, who take two to four times as long to beat. The bot's scene guardtune plays it
 const SULK := 5.0              # so long after you hit it, a monster goes for you and not for the machine
 const COL := {"hold": Color("ffd23f"), "hunt": Color("ff9a3c"), "guard": Color("5cf2ff")}
@@ -65,6 +66,12 @@ static func sound(g) -> bool: return g is Dictionary and g.get("k") in KINDS and
 static func within(g: Dictionary, p: Vector3) -> bool: return Vector2(p.x - g.p.x, p.z - g.p.z).length() < HOLD_R and absf(p.y - g.p.y) < 6.0
 static func runner(g: Dictionary) -> Enemy: return Enemies.I.by_id.get(int(g.eid)) if g.k == "hunt" and int(g.eid) > 0 else null
 
+static func fit(g: Dictionary, rng: RandomNumberGenerator, t: String, q: Vector3, b: int) -> String:
+	## Whoever is rooted to the spot and could not reach the machine from there lets somebody with legs go instead.
+	if g.get("k", "") != "guard" or EnemyDB.E[t].ai != "turret": return t
+	var a := q + Vector3.UP * 1.4; var c: Vector3 = g.p + Vector3.UP * 1.2
+	return t if a.distance_to(c) < EnemyDB.E[t].rng[1] - 1.0 and Combat.I._ray(a, c + (a - c).limit_length(1.5), 1).is_empty() else EnemyDB.runner(rng, b)
+
 func count(g: Dictionary, dt: float) -> void:
 	match g.k:
 		"hold": if Game.players().any(func(p): return not p.down and within(g, p.global_position)): g.have = minf(g.have + dt, g.need)
@@ -84,7 +91,7 @@ func run(g: Dictionary, dt: float) -> String:
 func harm(r: Relic, e: Enemy) -> void:
 	## A monster has attacked the machine.
 	var g := of(r.key); if g.is_empty() or g.k != "guard" or World.I.gt - e.gnawed < 1.0: return
-	e.gnawed = World.I.gt; g.have = maxf(g.have - 1.0, 0.0); sync_t = minf(sync_t, 0.15)
+	e.gnawed = World.I.gt; g.have = maxf(g.have - (BANG if e.def.ai == "bomb" else 1.0), 0.0); sync_t = minf(sync_t, 0.15)
 
 func relics() -> Array: return shown.values().filter(func(q): return q.node is Relic and is_instance_valid(q.node)).map(func(q): return q.node)
 

@@ -3381,8 +3381,9 @@ func s_goals() -> void:
 	# the machine
 	g = await _goal(19, "guard"); P.global_position = W.s.c + Vector3(0, 0.4, 9); await wait(0.5); check("a machine stands there", G.relics().size() == 1); face(G.relics()[0].center()); await wait(0.3); await snap(); check("nobody walks through it", not Combat.I._ray(W.s.c + Vector3(0, 1, 6), W.s.c + Vector3(0, 1, 0), 8).is_empty())
 	await _until(func(): return W.alive() >= 4, 12.0); check("they go for it", await _until(func(): return Enemies.I.units.any(func(q): return q.target is Goals.Relic), 6.0)); e = Enemies.I.units.filter(func(q): return q.target is Goals.Relic)[0]; e.maxhp *= 100.0; e.hp = e.maxhp; e.take(1.0, 0, Vector3.ZERO, 1); await wait(0.8); check("whoever you hit comes for you", e.target == P); var t := 0.0; var full: float = W.s.goal.need
-	while W.s.goal.have > full * 0.5 and t < 60.0: await wait(0.25); t += 0.25
-	print("    half of the machine is gone after %.0f s, with nobody helping it" % t); check("left alone it takes harm, slowly", t > 8.0 and t < 60.0); await snap()
+	while W.s.goal.have > full * 0.75 and t < 60.0: await wait(0.25); t += 0.25
+	print("    a quarter of the machine is gone after %.0f s, with nobody helping it" % t); check("left alone it takes harm, slowly", t > 4.0 and t < 60.0); await snap()
+	check("nobody is rooted where the machine is out of reach", Goals.fit(W.s.goal, W.rng, "cat", W.s.c + Vector3(300, 0, 0), 8) != "cat" and Goals.fit({}, W.rng, "cat", W.s.c + Vector3(300, 0, 0), 8) == "cat" and Enemies.I.units.all(func(q): return q.is_dummy() or q.def.ai != "turret" or q.target != G.relics()[0] or q._sees()))
 	W.s.goal.have = 0.0; check("broken: the wave goes on without a goal", await _until(func(): return W.s.goal.lost, 3.0) and W.s.ph == "fight" and Goals.of("wave").is_empty()); await wait(0.4); await snap(); check("the machine is gone", G.relics().is_empty()); check("and it ends as always", await _through())
 	g = await _goal(22, "guard"); await wait(1.0); check("beaten in time: the prize", await _through() and not W.s.goal.lost and W.paid == 22)
 	var kinds := {}; Goals.always = ""; for i in 30: Goals.next = ""; W._fight(12 + 5 * i); if W.s.has("goal"): kinds[W.s.goal.k] = kinds.get(W.s.goal.k, 0) + 1; check("a sound state", W._sound([W.s, Floors.state(), 0])) if i == 0 else null
