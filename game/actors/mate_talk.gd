@@ -16,6 +16,7 @@ const CHARGE := 4              # bars on that battery. They are its health
 const LINES := {
 	"hello": ["Beep! Reporting for fun.", "You called? I was charging.", "Fully charged. Mostly."],
 	"bye": ["Bye! Back to my charger.", "Call me when it gets fun!"],
+	"bye_full": ["A real human! Take my seat.", "Full house! I'll wait outside."],      # it makes room for somebody who joins
 	"ack_follow": ["Right behind you!", "Glued to you.", "Lead the way!"],
 	"ack_attack": ["That one? With pleasure.", "Target locked. Beep.", "Oh, it's toast."],
 	"ack_goto": ["On my way!", "There? There.", "Recalculating route."],
@@ -33,7 +34,7 @@ const LINES := {
 	"done_retreat": ["Phew. Safe.", "All part of the plan."],
 	"done_free": ["That was fun. What now?", "All sorted. Mostly."],
 	"done_boss": ["In position. Your button.", "Ready. My knees rattle."],
-	"cant": ["No can do. {0}", "Sorry! {0}", "Beep, error. {0}"],
+	"cant": ["No can do: {0}.", "Sorry, {0}.", "Beep, error: {0}."],      # a reason is the rest of a sentence, see MateMind.WHY
 	"cant_follow": ["I can't get to you!", "Wait! I'm stuck!"],
 	"cant_attack": ["I can't reach that one.", "Which one? I see nothing."],
 	"cant_goto": ["There's no way over there.", "My legs say no."],
@@ -50,6 +51,7 @@ const LINES := {
 	"saved": ["Rebooted! Thanks, {0}!", "{0}, you're my favourite!", "And I'm back!"],
 	"boss": ["That's a big one.", "{0}? I read the reviews.", "Deep breath. Oh. No lungs."],
 	"win": ["We did it! Beep beep!", "Easy. My fan is screaming.", "{0}: one star."],
+	"grown": ["Upgrade installed!", "New parts! Feel the hum.", "I got smarter. Ask me why."],
 	"hurt": ["I just polished that!", "Smoke! That's my smoke!"],
 	"dance": ["My jam!", "Dance.exe is running!", "Watch these hinges!"],
 	"hi": ["Hi! Hi! Hi!", "I saw that wave!"],
@@ -61,14 +63,14 @@ const LINES := {
 		"What does lunch feel like?", "You walk very well.", "I'd blink, but it's extra.", "I named every pebble here."],
 }
 ## What it does with its body meanwhile, see Emote.LIST. Shooting comes first, so in a fight only the words are left.
-const MOVES := {"hello": 6, "bye": 6, "ack_follow": 6, "ack_goto": 6, "ack_hold": 6, "ack_rescue": 6, "ack_cover": 6, "ack_retreat": 6, "ack_free": 5, "ack_attack": 4, "ack_boss": 4, "win": 5, "hi": 6, "bow": 7, "saved": 6}
+const MOVES := {"hello": 6, "bye": 6, "bye_full": 6, "ack_follow": 6, "ack_goto": 6, "ack_hold": 6, "ack_rescue": 6, "ack_cover": 6, "ack_retreat": 6, "ack_free": 5, "ack_attack": 4, "ack_boss": 4, "win": 5, "hi": 6, "bow": 7, "saved": 6}
 
 # ------------------------------------------------------------------ when it says it
 class Manners extends RefCounted:
 	## Whether this is the moment, and which line it gets. It knows nothing of the game, so that a test can run through an hour of it.
 	const WORTH := {"ack": 5, "cant": 5, "bye": 5, "done": 4, "down": 4, "saved": 4, "low": 3, "help": 3, "elite": 2, "elite_down": 1, "boss": 2, "win": 2, "hello": 2}      # everything else is 1, and small talk 0
 	const IDLE := ["chat", "bored", "rain", "night"]
-	const AGAIN := {"ack": 2.5, "done": 3.0, "cant": 3.0, "bye": 0.0, "down": 5.0, "saved": 3.0, "low": 25.0, "help": 6.0, "elite": 20.0, "elite_down": 30.0, "boss": 60.0, "win": 10.0, "hurt": 40.0, "dance": 20.0, "hi": 8.0, "bow": 8.0}      # seconds before the same thing may be said again
+	const AGAIN := {"ack": 2.5, "done": 3.0, "cant": 3.0, "bye": 0.0, "down": 5.0, "saved": 3.0, "low": 25.0, "help": 6.0, "elite": 20.0, "elite_down": 30.0, "boss": 60.0, "win": 10.0, "hurt": 40.0, "grown": 20.0, "dance": 20.0, "hi": 8.0, "bow": 8.0}      # seconds before the same thing may be said again
 	const SAME := {"helped": "done_rescue"}      # two ways to hear of one thing
 	const GAP := 4.0; const GAP_FIGHT := 8.0; const GAP_URGENT := 1.0      # silence after a line, for whatever is not about an order
 	const FLOOD := 3; const FLOOD_T := 6.0      # that many orders are answered in words. Whoever keeps pressing only gets a nod
@@ -89,8 +91,9 @@ class Manners extends RefCounted:
 		return w == 3 and now < till or now - till >= (GAP_URGENT if w == 3 else GAP_FIGHT if fight else GAP)
 	func pick(key: String, ok: Array) -> int:
 		## One of these lines, and all of them before one comes again. Never the same twice in a row.
-		var b: Array = bag.get(key, []).filter(func(i): return i in ok); if b.is_empty(): b = ok.filter(func(i): return i != bag.get(key + "!", -1) or ok.size() == 1)
-		var i: int = b[rng.randi() % b.size()]; b.erase(i); bag[key] = b; bag[key + "!"] = i; return i
+		var b: Array = bag.get(key, []).filter(func(i): return i in ok); if b.is_empty(): b = ok.duplicate()
+		var new: Array = b.filter(func(i): return i != bag.get(key + "!", -1)); if new.is_empty(): new = b
+		var i: int = new[rng.randi() % new.size()]; b.erase(i); bag[key] = b; bag[key + "!"] = i; return i
 	func said(key: String, now: float, long: float) -> void:
 		last[key] = now; till = now + long; worth = value(key); if key.begins_with("ack_"): acks.append(now)
 
@@ -108,21 +111,22 @@ var m: Node3D                  # the Mate it belongs to
 var manners := Manners.new()
 var text := ""; var left := 0.0; var age := 0.0      # what stands over its head on this screen
 var fight_t := 99.0            # since there was a fight
-var _t := 0.0; var _due := 0.0; var _greet := 1.0
+var _t := 0.0; var _due := 0.0
 
 static func of(who: Node3D) -> MateTalk:
 	var t: MateTalk = who.get_node_or_null("Talk"); if t: return t
 	t = MateTalk.new(); t.name = "Talk"; t.m = who; t.manners.rng.randomize(); t._chat = randf_range(50.0, 90.0); who.add_child(t); if who.rig: suit(who.rig)
 	return t
 
-static func say(who: Node3D, key: String, args := []) -> void:
-	if not Net.is_host or not is_instance_valid(who): return
+static func say(who: Node3D, key: String, args := []) -> bool:
+	## Returns whether it did.
+	if not Net.is_host or not is_instance_valid(who): return false
 	key = Manners.SAME.get(key, key); var me := of(who); var file := "ack_cover" if key == "ack_rescue" and not Game.players().any(func(p): return p.down) else key; var ls := lines(file, args.size())
 	var act: int = MOVES.get(file, -1) if not who.down else -1; var talks: bool = not ls[1].is_empty() and me.manners.may(key, me._t, me.fight_t < 5.0)
-	if not talks and not is_answer(key): return      # an answer goes out in any case: the ring shows it as well, see Comm.answer
+	if not talks and not is_answer(key): return false      # an answer goes out in any case: the ring shows it as well, see Comm.answer
 	var i := -1; if talks: i = me.manners.pick(ls[0], ls[1]); me.manners.said(key, me._t, long(LINES[ls[0]][i]))
 	if act >= 0: me._own = -1
-	Net.cast_all("matesay", [who.pid, key, [ls[0], i, act] + args])
+	Net.cast_all("matesay", [who.pid, key, [ls[0], i, act] + args]); return talks
 static func is_answer(key: String) -> bool: return key.get_slice("_", 0) in ["ack", "done", "cant"]
 static func _move(who: Node3D, act: int) -> void: Net.cast_all("matesay", [who.pid, "", ["", -1, act]])      # without a word. -1 ends whatever it was doing
 
@@ -133,8 +137,8 @@ static func show(who: Node3D, key: String, a: Array) -> void:
 	elif key == "": who.rig.act = -1
 	var l: Array = LINES.get(a[0], []); if a[1] < 0 or a[1] >= l.size() or not Game.settings.mate_talk: return
 	var t := Loc.f(l[a[1]], a.slice(3).map(_word)); var pip := 1.55 + 0.12 * (posmod(who.pid, 5))
-	for i in 2: Game.later(i * 0.09, func(): if is_instance_valid(who): Sfx.at("slot", who.center(), -17.0, pip * (1.0 if i == 0 else randf_range(1.1, 1.35))))
-	if key == "bye": Fx.word(who.center() + Vector3.UP * 1.4, t, TINT.lightened(0.3), true, 2.4); return      # it is gone in a moment, and its bubble with it
+	var at: Vector3 = who.center(); for i in 2: Game.later(i * 0.09, func(): Sfx.at("slot", at, -17.0, pip * (1.0 if i == 0 else randf_range(1.1, 1.35))))
+	if key.begins_with("bye"): Fx.word(who.center() + Vector3.UP * 1.4, t, TINT.lightened(0.3), true, 2.4); return      # it is gone in a moment, and its bubble with it
 	me.text = t; me.left = long(t); me.age = 0.0; Game.ui.want_names(t)
 
 static func _word(a) -> String:
@@ -151,17 +155,17 @@ var _met := {}                 # elites it has pointed at
 var _fancy := 0; var _fancy_t := 0.0; var _fancy_hp := 1.0
 var _low := {}; var _was := {"down": false, "hurt": false, "help": null, "by": ""}
 var _boss: Enemy; var _boss_t := 0.0
+var _soon: Array = []          # [when, what]: it takes a moment before it says something. Gone together with it, unlike Game.later
 var _acts := {}                # what everybody was doing for fun when we last looked
 
 func _process(dt: float) -> void:
 	_t += dt; age += dt; left = maxf(left - dt, 0.0); fight_t += dt
+	for q in _soon.filter(func(l): return l[0] <= _t): _soon.erase(q); q[1].call()
 	_due -= dt; if _due > 0.0: return
 	var d := 0.25 - _due; _due = 0.25; _charge()
-	if not Net.is_host: _greet = 0.0; return      # whoever takes over does not say hello again
-	if Game.playing and Game.player: _look(d)
+	if Net.is_host and Game.playing and Game.player: _look(d)
 
 func _look(d: float) -> void:
-	if _greet > 0.0: _greet -= d; if _greet <= 0.0 and not manners.last.has("hello"): say(m, "hello")
 	_foes(); _pals(); _self(); _bosses(d)
 	if fight_t > 1.5 and not m.down: _fun()
 	_small(d)
@@ -176,7 +180,7 @@ func _foes() -> void:
 	if _fancy == 0: return
 	var f: Enemy = Enemies.I.by_id.get(_fancy)
 	if f and not f.dead: _fancy_hp = f.hpf; return
-	_fancy = 0; if (f or _fancy_hp < 0.3) and _t - _fancy_t < 60.0 and not m.down: Game.later(4.5, func(): if is_instance_valid(m): say(m, "elite_down"))      # and not because everybody went away
+	_fancy = 0; if (f or _fancy_hp < 0.3) and _t - _fancy_t < 60.0 and not m.down: _soon.append([_t + 4.5, say.bind(m, "elite_down")])      # and not because everybody went away
 
 func _pals() -> void:
 	for p in Game.players():
@@ -200,7 +204,7 @@ func _self() -> void:
 func _bosses(d: float) -> void:
 	var b: Enemy = Game.boss if is_instance_valid(Game.boss) else null
 	if b and b != _boss: _boss = b; _boss_t = 0.0
-	if b == null: if _boss_t > 0.0: _boss_t = 0.0; if _boss_hp <= 0.02 and not m.down: Game.later(1.5, func(): if is_instance_valid(m): say(m, "win", [_boss_n]))
+	if b == null: if _boss_t > 0.0: _boss_t = 0.0; if _boss_hp <= 0.02 and not m.down: _soon.append([_t + 1.5, say.bind(m, "win", [_boss_n])])
 	if b == null: _boss = null; return
 	var t := _boss_t; _boss_t += d; _boss_hp = 0.0 if b.dead else b.hpf; _boss_n = Geo.BOSS_NAME.get(b.type.trim_prefix("boss:"), "")
 	if t < 5.2 and _boss_t >= 5.2 and b.hpf > 0.05 and not m.down: say(m, "boss", [_boss_n])      # after its entrance
@@ -212,8 +216,8 @@ func _fun() -> void:
 	for p in Game.players():
 		var a: int = p.rig.act if not p.down else -1; var was: int = _acts.get(p.pid, -1); _acts[p.pid] = a; var o: float = p.global_position.distance_to(m.global_position)
 		if a < 0 or o > near: continue
-		if Emote.dances(a): if p.rig.act_t > 0.4: tune = a; near = o
-		elif a != was: Game.later(0.7, _back.bind(a))
+		if Emote.dances(a) and p.rig.act_t > 0.4: tune = a; near = o
+		if not Emote.dances(a) and a != was: _soon.append([_t + 0.7, _back.bind(a)])
 	if m.help_t > 0.0: return
 	if tune >= 0 and m.rig.act != tune and (m.rig.act < 0 or Emote.dances(m.rig.act)): _own = tune; _move(m, tune); say(m, "dance")
 	elif tune < 0 and _own >= 0: _own = -1; _move(m, -1)
@@ -221,8 +225,8 @@ func _fun() -> void:
 func _back(a: int) -> void:
 	if m.down or fight_t < 1.5: return
 	match a:
-		6: say(m, "hi")
-		7: say(m, "bow")
+		6: if not say(m, "hi"): _move(m, a)      # it never leaves you hanging
+		7: if not say(m, "bow"): _move(m, a)
 		4, 5: _move(m, a)
 
 func _small(d: float) -> void:

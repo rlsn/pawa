@@ -5,10 +5,10 @@ class_name MateUi
 const CARD_H := 88.0           # of a name card. The one of a human is 66 high
 ## role -> [name, what to expect of it, icon, colour]
 const ROLES := {
-	"auto": ["All-rounder", "A bit of everything. You can't go wrong with it.", "a_shuffle", Kit.SUN],
+	"auto": ["Up to you", "Fills in what you are missing. When in doubt, take this one.", "a_shuffle", Kit.SUN],
 	"damage": ["Bruiser", "Shoots first and never asks. The most damage.", "dealt", Kit.HOT],
-	"guard": ["Bodyguard", "Hard to bring down, and stays close to you.", "k_block", Kit.ICE],
-	"support": ["Medic", "Slows monsters down and keeps you on your feet.", "heart1", Kit.MINT]}
+	"guard": ["Bodyguard", "Takes a beating, so that you don't have to.", "k_block", Kit.ICE],
+	"support": ["Medic", "Good at healing, slowing and picking you up. Less damage.", "heart1", Kit.MINT]}
 ## What it has been told. {0} is whoever or whatever that is about.
 const ORDERS := {"follow": "Following {0}", "hold": "Guarding this spot", "attack": "Hunting {0}", "goto": "Going there", "rescue": "On rescue duty", "retreat": "Falling back", "free": "Doing its own thing", "boss": "Waiting by the boss"}
 
@@ -67,17 +67,23 @@ static func card(c: CanvasItem, m: Node3D, r: Rect2, on: bool) -> void:
 	if m.down:
 		var l := Kit.lines(doing(m), w, 15, "bold"); for i in mini(l.size(), 2): Kit.text(c, Vector2(x, y + 54 + i * 20), l[i], 15, Rescue.C if up > 0.0 else Color.WHITE, "bold", 0, w)
 		return
-	var by := boss_of(m); var bw := Kit.text(c, Vector2(r.end.x - 14, y + 54), by, 13, Kit.DIM, "body", 2, w * 0.42) if by != "" else 0.0
-	Kit.text(c, Vector2(x, y + 54), order(m), 15, col.lightened(0.35), "bold", 0, w - bw - (10.0 if bw > 0.0 else 0.0)); Kit.text(c, Vector2(x, y + 74), doing(m), 14, Color(1, 1, 1, 0.8), "body", 0, w)
+	var by := boss_of(m); var bw := Kit.text(c, Vector2(r.end.x - 14, y + 74), by, 13, Kit.DIM, "body", 2, w * 0.5) if by != "" else 0.0
+	Kit.text(c, Vector2(x, y + 54), order(m), 15, col.lightened(0.35), "bold", 0, w); Kit.text(c, Vector2(x, y + 74), doing(m), 14, Color(1, 1, 1, 0.8), "body", 0, w - bw - (10.0 if bw > 0.0 else 0.0))
 
 static func heard(m: Node3D, cam: Camera3D, S: Vector2) -> bool:
 	## Whether the bubble over its head can be read from here. If not, its words are under its card.
 	var w: Vector3 = m.global_position + Vector3.UP * 2.4; return Hud.near_me(m.global_position) and w.distance_to(cam.global_position) < 45.0 and not cam.is_position_behind(w) and Rect2(120, 60, S.x - 240, S.y - 120).has_point(cam.unproject_position(w))
 
+static func _even(t: String, w: float, fs: int) -> PackedStringArray:
+	## In lines of about the same length. One word on a line of its own looks lost.
+	var l := Kit.lines(t, w, fs, "bold"); var n := l.size(); if n < 2: return l
+	var k := Kit.width(t, fs, "bold") / n
+	while k < w: k += 14.0; var q := Kit.lines(t, minf(k, w), fs, "bold"); if q.size() == n: return q
+	return l
 static func bubble(c: CanvasItem, m: Node3D, p: Vector2, under := false) -> void:
 	## What it says, with the tip of the bubble at p: over its head, or under its card. Beside the card it would be in the way of the compass and a boss.
 	var t := MateTalk.of(m); if t.left <= 0.0 or t.text == "": return
-	var a := smoothstep(0.0, 0.1, t.age) * smoothstep(0.0, 0.25, t.left); var fs := 17; var l := Kit.lines(t.text, 250.0, fs, "bold"); var w := 0.0; for s in l: w = maxf(w, Kit.width(s, fs, "bold"))
+	var a := smoothstep(0.0, 0.1, t.age) * smoothstep(0.0, 0.25, t.left); var fs := 17; var l := _even(t.text, 250.0, fs); var w := 0.0; for s in l: w = maxf(w, Kit.width(s, fs, "bold"))
 	var lead := Kit.leading(fs); var b := Vector2(w + 26.0, l.size() * lead + 10.0); var o := p + (Vector2(-34.0, 9.0) if under else Vector2(-b.x * 0.5, -b.y - 9.0)); var paper := Color(1, 1, 1, 0.96 * a); var ink := Color(Kit.INK, a)
 	var tip := PackedVector2Array([p, p + Vector2(8, 11), p + Vector2(-8, 11)] if under else [p, p + Vector2(-8, -11), p + Vector2(8, -11)])
 	Kit.box(c, Rect2(o, b).grow(2.5), Kit.q(Color(Kit.INK, 0.9 * a)), Color(0, 0, 0, 0), 0, 13); c.draw_colored_polygon(tip, paper); Kit.box(c, Rect2(o, b), Kit.q(paper), Color(0, 0, 0, 0), 0, 11)
@@ -110,7 +116,7 @@ static func _pick(role: String) -> void:
 static func _have(u: MenuUi, r: Rect2, k: float, m: Node3D) -> void:
 	## Who it is, what it is up to, and the way home.
 	var x := r.position.x + 36.0; var w := r.size.x - 72.0; var y := r.position.y + 76.0; card(u, m, Rect2(x, y, w, CARD_H), false); y += CARD_H + 30.0
-	var q: Array = ROLES.get(m.role, ROLES.auto); u.draw_texture_rect(Icons.tex(q[2]), Rect2(x, y - 17, 26, 26), false, Color(1, 1, 1, k)); var nw := Kit.text(u, Vector2(x + 36, y + 4), Loc.t(q[0]), 21, Color(q[3], k), "head"); y += 32.0
+	var q: Array = ROLES.get(str(m.kit.get("role", m.role)).get_slice(" ", 0), ROLES.auto); u.draw_texture_rect(Icons.tex(q[2]), Rect2(x, y - 17, 26, 26), false, Color(1, 1, 1, k)); var nw := Kit.text(u, Vector2(x + 36, y + 4), Loc.t(q[0]), 21, Color(q[3], k), "head"); y += 32.0
 	y += Kit.wrap(u, Vector2(x, y), Loc.t(q[1]), w, 16, Color(1, 1, 1, 0.85 * k)) + 12.0
 	if Game.KEYS.has("comm"): y += Kit.wrap(u, Vector2(x, y), Loc.f("Hold {0} to tell it what to do.", [Game.key_name("comm")]), w, 16, Color(Kit.SUN, k), "bold") + 12.0
 	u.big("matepow", Rect2(x, y, w, 48), Loc.t("See its powers"), func(): Game.ui.open_build(true); Game.ui.build.friend = m.pid, Kit.ICE); y += 62.0

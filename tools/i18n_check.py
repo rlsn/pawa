@@ -111,7 +111,9 @@ for q in re.findall(r'"\w+": \[(.*?)\]', talk, re.S): [add(x, "mate talk") for x
 for x in re.findall(STR, re.search(r"const NAMES := \[(.*?)\]", read("actors/mate_talk.gd"))[1]): add(x, "mate name")
 mate = read("ui/mate_ui.gd")
 for x in sum(re.findall(r'": \[' + STR + ", " + STR + ', "', re.search(r"const ROLES := \{(.*?)\}\n", mate, re.S)[1]), ()) + tuple(re.findall(r'": ' + STR, re.search(r"const ORDERS := \{(.*?)\}\n", mate)[1])): add(x, "mate")
-for x in re.findall(r"return " + STR, re.search(r"func can_call\(\) -> String:(.*?)\nfunc ", read("actors/mates.gd"), re.S)[1]): add(x, "mate")
+why_not = re.search(r"const WHY := \{(.*?)\}", read("actors/mate_mind.gd"), re.S)
+for x in re.findall(r'": ' + STR, why_not[1]) if why_not else []: add(x, "mate reason")
+for x in ["Not in the middle of a boss fight", "The room is full"] + re.findall(r"return " + STR, re.search(r"func can_call\(\) -> String:(.*?)\nfunc ", read("actors/mates.gd"), re.S)[1]): add(x, "mate")
 for junk in ("{0} {1}",): pass
 
 if "--list" in sys.argv:

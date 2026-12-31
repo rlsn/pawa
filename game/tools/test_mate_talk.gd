@@ -1,0 +1,71 @@
+extends "res://tools/test_mate.gd"
+## What an AI teammate says, when it keeps quiet, and the pages and cards that belong to it.
+##   node tools/play.js --play=test_mate_talk mate_manners mate_lines mate_talk mate_page
+var told: Array = []           # what came over the wire: [key, line or -1]
+
+func quiet() -> MateTalk:
+	## One that has nothing to say of its own accord and has been silent for long enough.
+	var t := MateTalk.of(M); t.manners = MateTalk.Manners.new(); t._chat = 1e6; t.left = 0.0; t.fight_t = 99.0; return t
+
+func s_mate_manners() -> void:
+	## Without the game: an hour of being asked for everything all the time.
+	var T := MateTalk.Manners; var a := T.new(); a.rng.seed = 7
+	a.said("chat", 0.0, 3.0); is_so("an order is answered in the middle of small talk", a.may("ack_hold", 0.1, false)); is_so("so is one in a fight", a.may("ack_attack", 0.1, true))
+	a.said("ack_hold", 0.1, 2.0); is_so("the same order again gets no second line", not a.may("ack_hold", 1.0, false)); is_so("another one does", a.may("ack_goto", 1.0, false)); is_so("and what comes of it goes before what it said first", a.may("done_hold", 0.6, false) and a.may("cant_hold", 0.6, true))
+	is_so("small talk never cuts in", not a.may("chat", 1.0, false)); is_so("nor right after a line", not a.may("chat", 4.0, false)); is_so("but later", a.may("chat", 80.0, false)); is_so("not in a fight", not a.may("chat", 80.0, true) and not a.may("dance", 80.0, true))
+	a.said("elite", 100.0, 2.0); is_so("somebody about to fall goes before an elite", a.may("low", 100.5, true)); is_so("an elite does not cut off a cry for help", not (func(): a.said("low", 100.5, 2.0); return a.may("boss", 101.0, true)).call())
+	var b := T.new(); var acks := 0; var t := 0.0
+	for i in 50: var k: String = ["ack_follow", "ack_hold", "ack_free", "ack_goto"][i % 4]; t = i * 0.1; if b.may(k, t, false): b.said(k, t, 2.0); acks += 1
+	is_so("whoever hammers on the ring gets three lines, not fifty", acks == T.FLOOD, acks); is_so("and is heard again later", b.may("ack_hold", 20.0, false))
+	for fight in [true, false]:
+		var c := T.new(); c.rng.seed = 3; var n := 0; var last := -99.0; var least := 99.0; t = 0.0
+		for i in 14400:
+			t = i * 0.25
+			for k in ["chat", "rain", "dance", "hurt", "elite_down", "win", "boss", "elite"]: if c.may(k, t, fight): c.said(k, t, 2.5); n += 1; least = minf(least, t - last); last = t
+		is_so("an hour of everything at once %s: %d lines, with silence after each" % ["in a fight" if fight else "in peace", n], least >= 2.5 + (T.GAP_FIGHT if fight else T.GAP), [n, least])
+	var d := T.new(); var l: Array = MateTalk.lines("chat", 0)[1]; var got := []; for i in l.size() * 20: got.append(d.pick("chat", l))
+	is_so("every line comes up before one comes again", range(20).all(func(i): var q := got.slice(i * l.size(), (i + 1) * l.size()); q.sort(); return q == l)); is_so("and never one twice in a row", range(1, got.size()).all(func(i): return got[i] != got[i - 1]))
+	is_so("no name, no line with a gap in it", MateTalk.lines("saved", 0)[1] == [2] and MateTalk.lines("low", 0)[1].is_empty()); is_so("a reason goes behind a plain no", MateTalk.lines("cant_goto", 1)[0] == "cant" and MateTalk.lines("cant_goto", 0)[0] == "cant_goto")
+
+func s_mate_lines() -> void:
+	## Every line in every language: there, short enough for its bubble, and with letters we have.
+	for k in Mates.ORDERS: for w in ["ack_", "done_", "cant_"]: if not MateTalk.LINES.has(w + k): is_so("there is a line for %s%s" % [w, k], false)
+	var was := Loc.lang; var all := []; for k in MateTalk.LINES: all.append_array(MateTalk.LINES[k])
+	is_so("nothing is said in two places", all.size() == all.reduce(func(d, s): d[s] = true; return d, {}).size())
+	for lang in ["en", "zh", "ja"]:
+		get_parent().ui.set_lang(lang); Kit.font(); var missing := []; var wide := []; var blank := []; var same := {}
+		for s in all + MateTalk.NAMES + MateUi.ORDERS.values() + MateUi.ROLES.values().map(func(q): return q[0]):
+			if lang != "en" and (not Loc.dict.has(s) or Loc.dict[s] == s or Loc.dict[s].count("{0}") != s.count("{0}")): missing.append(s)
+			var x := Loc.t(s); same[x] = same.get(x, 0) + 1; if s in all and Kit.lines(x.format(["BigKevin_2009"]), 250.0, 17, "bold").size() > 2: wide.append(x)
+			for ch in x: if ch.unicode_at(0) > 32 and not Kit._src.values().any(func(f): return f.has_char(ch.unicode_at(0))): blank.append(ch)
+		is_so("%s: all of it is there" % lang, missing.is_empty(), missing); is_so("%s: two rows at most, even with a long name" % lang, wide.is_empty(), wide); is_so("%s: no letter without a picture (tools/make_fonts.py)" % lang, blank.is_empty(), blank)
+		is_so("%s: no two lines read the same" % lang, same.values().max() == 1, same.keys().filter(func(q): return same[q] > 1))
+	get_parent().ui.set_lang(was)
+
+func s_mate_talk() -> void:
+	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4); calm(); mate(); M.bot = {"go": Vector3.INF}; Game.settings.mate_talk = true
+	var hear := Net._h["matesay"] as Callable; Net.on("matesay", func(f, a): told.append([a[1], a[2][1]]); hear.call(f, a))
+	var t := MateTalk.of(M); is_so("it says hello", t.text in MateTalk.LINES.hello and t.left > 0.0, t.text); await wait(0.5); is_so("and wears its battery", M.rig.parts.has("pack") and M.rig.parts.bar3.visible)
+	M.hp = M.max_hp * 0.4; await wait(0.4); is_so("which runs down with its health", M.rig.parts.bar1.visible and not M.rig.parts.bar2.visible); M.hp = M.max_hp
+	quiet(); told.clear(); M.say("ack_hold"); is_so("an order is answered at once, with a wave", t.left > 0.0 and M.rig.act == 6 and told == [["ack_hold", told[0][1]]] and told[0][1] >= 0, told); M.say("ack_hold"); is_so("pressed twice: only a nod", told.size() == 2 and told[1][1] == -1, told)
+	M.say("cant_goto", ["Not right now"]); is_so("it says why it can't", t.text.contains("Not right now"), t.text); M.say("ack_rescue"); is_so("told to help while nobody is down, it covers you", t.text in MateTalk.LINES.ack_cover, t.text)
+	Game.settings.mate_talk = false; quiet(); told.clear(); M.say("ack_follow"); M.say("chat"); is_so("switched off: not a word on this screen, but the answer still goes to the ring", t.left <= 0.0 and told[0][0] == "ack_follow" and M.rig.act == 6, told); Game.settings.mate_talk = true
+	quiet(); told.clear(); P.hp = P.max_hp * 0.2; await wait(0.6); is_so("you are nearly down", told.any(func(q): return q[0] == "low") and t.text.contains(Game.pname), t.text); P.hp = P.max_hp
+	quiet(); told.clear(); M.fall(); await wait(0.6); is_so("it falls", told[0][0] == "down", told); M.get_up(1.0); await wait(0.6); is_so("and gets up", told[-1][0] == "saved", told)
+	quiet(); M.rig.act = -1; await wait(1.2); Emote.on_msg(P.pid, [2, 0]); await wait(1.4); is_so("you dance, it dances the same", M.rig.act == 2, M.rig.act); Emote.on_msg(P.pid, [-1, 0]); await wait(0.6); is_so("until you stop", M.rig.act == -1, M.rig.act)
+	Emote.on_msg(P.pid, [6, 0]); await wait(1.4); is_so("you wave, it waves back, even when it has just said something", M.rig.act == 6, told)
+	quiet(); told.clear(); var e: Enemy = Enemies.I.spawn("thug", P.global_position + Vector3(0, 0.3, -12), 1.0, 1); await wait(0.6); is_so("it points out an elite by its name", told.any(func(q): return q[0] == "elite") and t.text.contains(e.title()), t.text); Enemies.I.clear()
+	MateTalk.show(M, "ack_hold", ["nonsense", 99, 99]); MateTalk.show(M, "ack_hold", [1, 2]); is_so("nonsense from the network does nothing", true)
+	quiet(); told.clear(); Mates.I.dismiss(M); is_so("it says goodbye, and the words stay behind", told[0][0] == "bye" and Fx.I.numbers.any(func(n): return n.s in MateTalk.LINES.bye), told); await wait(1.0)
+
+func s_mate_page() -> void:
+	## Two steps from the pause menu, and nothing on the screen for whoever does without.
+	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4); calm(); Mates.I.clear(); var u: Ui = Game.ui; var m := u.menu; Game.settings.mate_known = true
+	is_so("without one there is no card and no room taken", MateUi.room() == 0.0 and not u.hud.cards.keys().any(func(k): return k < 0))
+	u.open_pause(true); await wait(0.1); m._press(m._hit("mate")); await wait(0.1); is_so("the page offers four kinds", MateUi.ROLES.keys().all(func(k): return not m._hit("role_" + k).is_empty())); m._press(m._hit("role_guard")); await wait(0.5)
+	is_so("one click and it is there, and the menu is gone", Mates.I.list.size() == 1 and Mates.I.list[0].role == "guard" and not m.visible); M = Mates.I.list[0]; M.bot = {"go": Vector3.INF}; await wait(0.4); is_so("with a card", u.hud.cards.has(M.pid))
+	M.orders = {"k": "hold", "at": M.global_position, "eid": 0, "by": Net.my_id}; is_so("which says what it was told, and by whom", MateUi.order(M) == "Guarding this spot" and MateUi.boss_of(M) == "you said so"); M.orders = {"k": "attack", "at": Vector3.INF, "eid": 987654, "by": 0}; is_so("also when that is gone by now", MateUi.order(M) == "Hunting" and MateUi.boss_of(M) == "")
+	u.open_pause(true); await wait(0.1); m._press(m._hit("mate")); await wait(0.1); Net.is_host = false; Net.host_id = 2; Net.peers[2] = {"name": "Mango", "color": 1}; await wait(0.1); is_so("a guest can look at it, but not send it away", not m._hit("matepow").is_empty() and m._hit("matebye").is_empty()); Mates.I.clear(); await wait(0.1); is_so("nor call one, and reads why", m._hit("role_auto").is_empty() and MateUi.why_not().contains("Mango"))
+	Net.is_host = true; Net.host_id = 1; Net.peers.clear(); u.close_all(false); mate(); u.open_pause(true); await wait(0.1); m._press(m._hit("mate")); await wait(0.1); m._press(m._hit("matebye")); await wait(0.3); is_so("home in two steps as well", Mates.I.list.is_empty() and not m.visible)
+	Game.settings.mate_known = false; Game.stats.time = 10.0; Game.stats.deaths = 0; u.hud.toasts.clear(); P.fire_t = 99.0; P.hurt_t = 99.0; await wait(0.3); is_so("nobody is told about it in the first minutes", not Game.settings.mate_known); Game.stats.time = 300.0; P.fire_t = 99.0; P.hurt_t = 99.0; await wait(0.3); is_so("later on, once", Game.settings.mate_known and u.hud.toasts.any(func(q): return q.s == "All alone out here?"))
+	Game.stats.time = 0.0
