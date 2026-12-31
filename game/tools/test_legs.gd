@@ -90,7 +90,7 @@ func ideal(d: float) -> float:
 
 # ------------------------------------------------------------------ from anywhere to anywhere
 func s_walk() -> void:
-	var n := int(arg("n", "240")); var jobs := []; var stats := {}; var bad := []; var costs := PackedInt32Array(); var only := int(arg("biome", "-1"))
+	var n := int(arg("n", "240")); var jobs := []; var stats := {}; var bad := []; var burnt := []; var costs := PackedInt32Array(); var only := int(arg("biome", "-1"))
 	while jobs.size() < n:
 		var a := anywhere(jobs.size() % Geo.MAIN if only < 0 else only); var b := around(a, 20.0, 110.0); if b != Vector3.INF: jobs.append([a, b])
 	if arg("from", "") != "": var q := Array(arg("from", "").split(",")).map(func(v): return float(v)); jobs = [[seat(q[0], q[1]), seat(q[2], q[3])]]
@@ -111,11 +111,13 @@ func s_walk() -> void:
 			var s: Dictionary = stats[name]; s.n += 1; s.stuck += j.stuck; s.hot += j.hot
 			if there: s.ok += 1; s.x.append(j.t / ideal(j.d - 1.8))
 			else: bad.append([name, j.a.snappedf(0.1), b.go.snappedf(0.1), "stopped at", p.snappedf(0.1), b.legs.why, "%.0f s" % j.t])
+			if j.hot > 0.5: burnt.append([name, "%.1f s" % j.hot, "%.1f,%.1f,%.1f,%.1f" % [j.a.x, j.a.z, b.go.x, b.go.z]])
 			searches += b.legs.plans; squares += b.legs.looked; b.queue_free(); live.remove_at(i)
 	var all := {"n": 0, "ok": 0, "x": [], "stuck": 0, "hot": 0.0}
 	for k in stats: var s: Dictionary = stats[k]; print("  %-24s %4d of %4d  x%.2f  stuck %d  lava %.1f s" % [k, s.ok, s.n, mean(s.x), s.stuck, s.hot]); all.n += s.n; all.ok += s.ok; all.x += s.x; all.stuck += s.stuck; all.hot += s.hot
 	all.x.sort(); print("  ALL  %d of %d on foot (%.1f%%)  time x%.2f (median %.2f, worst %.1f)  stuck for 3 s: %d  lava %.1f s  searches %.1f a trip, %.0f squares each" % [all.ok, all.n, 100.0 * all.ok / all.n, mean(all.x), all.x[all.x.size() / 2] if all.x else 0.0, all.x[-1] if all.x else 0.0, all.stuck, all.hot, float(searches) / all.n, float(squares) / maxi(searches, 1)]); _cost(costs)
 	for q in bad.slice(0, int(arg("show", "12"))): print("    lost: ", q)
+	for q in burnt.slice(0, 6): print("    burnt: ", q)
 	check("98%% get there on foot (%.1f%%)" % (100.0 * all.ok / all.n), all.ok >= all.n * 0.98)
 
 static func mean(l: Array) -> float: return l.reduce(func(a, b): return a + b, 0.0) / maxi(l.size(), 1)

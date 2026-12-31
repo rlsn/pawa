@@ -121,7 +121,7 @@ func _square(cx: int, cz: int) -> int:
 		if _space.intersect_shape(q, 1).is_empty(): f = BARE
 		if h <= FLOAT + 0.01: f |= WET
 		elif _steep(_r, x, z, h): f |= STEEP
-		if _hot(_r, x, z, h): t = 25.0
+		if _hot(_r, x, z, h): t = 60.0
 		for v: Vector4 in _heat: if absf(v.y - h) < 2.4 and (v.x - x) * (v.x - x) + (v.z - z) * (v.z - z) < v.w * v.w: t += 6.0
 	if not _ban.is_empty(): t += 10.0 * _ban.get(Vector2i(roundi(x / CELL), roundi(z / CELL)), 0)
 	_high.append(h); _sort.append(f); _toll.append(t); return n
@@ -145,7 +145,9 @@ func _edge(a: Vector3, x: float, z: float) -> float:
 	var h := _earth(_r, x, z); var dx := x - a.x; var dz := z - a.z; var flat := sqrt(dx * dx + dz * dz)
 	var own := _earth(_r, a.x, a.z); var n := _square(roundi(x / _size), roundi(z / _size)); var cost: float
 	if absf(own - a.y) < 0.6 and h > NONE and _sort[n] & BARE and _bare(a.x, a.z): _y = h; cost = _open_edge(h - a.y, flat, (WET if h <= FLOAT + 0.01 else (STEEP if _steep(_r, x, z, h) else 0)))
-	else: cost = _climb(a, x, z, h, own, flat)
+	else:
+		cost = _climb(a, x, z, h, own, flat)
+		if cost >= 0.0 and not _fits(Vector3(x, _y, z)): return -1.0      # the inside of a rock is hollow, and somebody who starts in there gets everywhere
 	return cost if cost < 0.0 else cost + (_toll[n] * flat if _y < h + 1.0 else 0.0)
 
 func _leave(me: Vector3, x: float, z: float) -> float: _body.shape = _slim; var c := _edge(me, x, z); _body.shape = _wide; return c      # from where the body is now
@@ -281,7 +283,7 @@ func _done(i: int, whole: bool) -> void:
 		if k < 0 and _draft and _i < _way.size():      # back the way it came
 			k = 0; for n in _i: way.insert(0, _way[n]); kind.insert(0, WALK)
 		if k < 0: _wait = true; _plan_t = 0.0; _ask = 0.0; return      # nowhere. Once more, and this time it stays put
-	_draft = false; _wait = false; _whole = whole; _end = _goal; _way = way; _kind = kind; _i = k; _rest = INF
+	_draft = false; _wait = false; _shots = 0; _whole = whole; _end = _goal; _way = way; _kind = kind; _i = k; _rest = INF
 
 # ------------------------------------------------------------------ the feet
 var _t := 0.0
@@ -290,7 +292,7 @@ var _free_way := false
 var _last := Vector3.INF       # where the body was in the last frame
 var _pressed := false; var _press_t := 0.0; var _jumps := 0; var _air := 0.0
 var _slow := 0.0; var _rest := INF; var _snag := 0      # how long it has not come any closer to the next point, how far that is, and how often in a row
-var _slip := 0.0; var _slip_to := Vector3.ZERO
+var _slip := 0.0; var _slip_to := Vector3.ZERO; var _off := Vector3.ZERO; var _shots := 0      # where it left the ground, and how often it has tried this jump
 var _near_d := INF; var _near_t := 0.0      # the closest it has been to the goal, and for how long it has not got closer
 var _apart := 0.0; var _left := 0.0
 var _goal_was := Vector3.INF; var _there := false
@@ -336,6 +338,7 @@ func _walk(m: CharacterBody3D, me: Vector3, go: Vector3, near: float, run: bool,
 		if _way.size() > _i: aim = _follow(me, on); kind = _kind[_i]; last = me.distance_to(aim) + _way[-1].distance_to(aim)
 		elif _wait or not on: aim = me
 		else: aim = me + _grope(me, to) * 3.0
+	if aim == me and on and _burns(me): _flee(me, out); return      # not here
 	why = "straight" if _free_way else ("path %d/%d %s" % [_i, _way.size(), "" if _whole else "(as far as it goes)"] if _way.size() > _i else "groping")
 	_drive(m, me, aim, kind, on, out, dt)
 	out.run = (run or d > near + 12.0) and kind < HOPS and last > 3.0 and _slip <= 0.0
@@ -356,7 +359,7 @@ func _follow(me: Vector3, on: bool) -> Vector3:
 	while _i < _way.size() - 1:
 		var p := _way[_i]; var flat := Vector2(p.x - me.x, p.z - me.z).length(); var tight := _kind[_i + 1] >= HOPS or _kind[_i] >= HOPS
 		if flat > (0.45 if tight else 0.8) or absf(p.y - me.y) > 1.3 or tight and not on: break
-		_i += 1; _slow = 0.0
+		_i += 1; _slow = 0.0; _shots = 0
 	if on and _ask > 0.0 and fmod(_t, 0.133) < 0.017 and _kind[_i] < HOPS:
 		var k := _i
 		while k < _way.size() - 1 and k < _i + 8 and _kind[k + 1] < HOPS: k += 1
@@ -376,25 +379,40 @@ func _grope(me: Vector3, to: Vector3) -> Vector3:
 	return _side
 
 func _drive(m: CharacterBody3D, me: Vector3, aim: Vector3, kind: int, on: bool, out: Dictionary, dt: float) -> void:
-	var to := Vector3(aim.x - me.x, 0.0, aim.z - me.z); var d := to.length(); var v := Vector3(m.velocity.x, 0.0, m.velocity.z)
 	if _slip > 0.0: _slip -= dt; out.wish = _slip_to; return
-	if d < 0.05: return
-	out.wish = to / d if on or kind < HOPS else (to * 5.0 - v).limit_length(8.0) / 8.0      # in the air it has to brake by itself
-	if out.wish.length() < 0.12: out.wish = to / d * 0.12
-	var rise := aim.y - me.y
-	if on:
-		if kind >= HOPS and (rise > STEP or kind == OVER) and d < 2.6: _press(0.3)
-		elif m.is_on_wall() and m.get_wall_normal().dot(out.wish) < -0.45 and v.length() < 3.0: _press(0.12)      # a kerb, a step, the edge of a pavement
-	elif _jumps == 1 and m.velocity.y < 1.5 and _press_t <= 0.0 and (rise > 0.15 and (kind >= HOPS or m.is_on_wall()) or kind == OVER and m.is_on_wall()): _press(0.3)
+	var v := Vector3(m.velocity.x, 0.0, m.velocity.z); var rise := aim.y - me.y; var tall := kind == LEAPS or kind == HOPS and aim.y - _off.y > 1.6
+	var to := Vector3(aim.x - me.x, 0.0, aim.z - me.z); var d := to.length(); var ahead := to / d if d > 0.05 else Vector3.ZERO
 	# not getting anywhere
 	var rest := d + maxf(rise, 0.0) + 2.0 * (_way.size() - _i)
 	if rest < _rest - 0.4: _rest = rest; _slow = 0.0
-	else: _slow += dt
-	if _slow > (1.7 if kind >= HOPS or not on else 0.5): _rest = INF; _unstick(me, to / d, aim)
+	elif aim != me: _slow += dt
+	if _slow > (1.7 if kind >= HOPS or not on else 0.5): _rest = INF; _unstick(me, ahead, aim); return
+	if on: out.wish = ahead
+	# up first and across afterwards: that is what _climb() has looked at. Pressed against the rock it would slide off to the side
+	elif tall and _jumps > 0 and rise > -0.05: out.wish = _brake(Vector3(_off.x - me.x, 0.0, _off.z - me.z), v)
+	elif kind >= HOPS or d < 2.5: out.wish = _brake(to, v)
+	else: out.wish = ahead
+	if on:
+		_off = me
+		if kind >= HOPS and (rise > STEP or kind == OVER):
+			# only from where the jump was worked out for. Next to it there may be a rock overhead, or nothing to land on
+			var src := _way[_i - 1] if _i > 0 else _start; var back := Vector3(src.x - me.x, 0.0, src.z - me.z); var b := back.length()
+			if absf(src.y - me.y) > 1.5 or b > 6.0 or _shots >= 3: _shots = 0; _rest = INF; _unstick(me, ahead, aim); return
+			if b > (0.6 if rise > 1.6 else 1.1): out.wish = back / b * clampf(b * 0.5, 0.35, 1.0)
+			elif rise > 1.6 and v.length() > 4.0: out.wish = -v / v.length() * 0.5
+			elif _press_t <= 0.0: _press(0.3); _off = src; _shots += 1
+		elif m.is_on_wall() and m.get_wall_normal().dot(out.wish) < -0.45 and v.length() < 3.0: _press(0.12)      # a kerb, a step, the edge of a pavement
+	elif _jumps == 1 and m.velocity.y < 1.5 and _press_t <= 0.0 and (rise > 0.15 and (kind >= HOPS or m.is_on_wall()) or kind == OVER and m.is_on_wall()): _press(0.3)
+
+static func _brake(to: Vector3, v: Vector3) -> Vector3:
+	## In the air it has to come to a stop by itself.
+	var w := (to * 6.0 - v).limit_length(8.0) / 8.0; return w if w.length() > 0.12 else to.normalized() * 0.12
 
 func _unstick(me: Vector3, d: Vector3, aim: Vector3) -> void:
 	## First a hop, then a step aside, then another way.
 	_slow = 0.0; _snag += 1; _ask = minf(_ask, 0.05)
+	if _snag >= 3: _body.shape = _slim; if not _fits(me): _snag = 99
+	_body.shape = _wide      # inside a rock: nobody gets out of there on foot
 	if _snag % 3 == 1: _press(0.3); return
 	var c := Vector2i(roundi(aim.x / CELL), roundi(aim.z / CELL)); _ban[c] = _ban.get(c, 0) + 1
 	var s := 1.0 if _snag % 2 else -1.0; _slip = 0.35
@@ -436,16 +454,19 @@ func _burns(p: Vector3) -> bool:
 
 func _stand(m: CharacterBody3D, me: Vector3, out: Dictionary, _dt: float) -> void:
 	## Nowhere to go, but not in the fire, and not in anybody's way.
-	if (not _heat.is_empty() or _r in [0, 2]) and _burns(me):
-		if _side_t <= 0.0:
-			_side_t = 0.3; _side = Vector3.ZERO
-			for r: float in [1.5, 3.0, 4.5, 7.0]:
-				for k in 8:
-					var q := Vector3.RIGHT.rotated(Vector3.UP, k * TAU / 8.0); var p := me + q * r; p.y = _earth(_r, p.x, p.z)
-					if p.y > NONE and not _burns(p) and _leave(me, me.x + q.x * 1.5, me.z + q.z * 1.5) >= 0.0: _side = q; break
-				if _side != Vector3.ZERO: break
-		out.wish = _side; why = "out of the fire"; return
+	if (not _heat.is_empty() or _r in [0, 2]) and _burns(me): _flee(me, out); return
 	_manners(m, me, out)
+
+func _flee(me: Vector3, out: Dictionary) -> void:
+	## The nearest place where nothing burns.
+	if _side_t <= 0.0:
+		_side_t = 0.3; _side = Vector3.ZERO
+		for r: float in [1.5, 3.0, 4.5, 7.0, 11.0, 16.0]:
+			for k in 8:
+				var q := Vector3.RIGHT.rotated(Vector3.UP, k * TAU / 8.0); var p := me + q * r; p.y = _earth(_r, p.x, p.z)
+				if p.y > NONE and not _burns(p) and _leave(me, me.x + q.x * 1.5, me.z + q.z * 1.5) >= 0.0: _side = q; break
+			if _side != Vector3.ZERO: break
+	out.wish = _side; why = "out of the fire"
 
 const SHY := 1.7               # closer than this feels like being pushed
 func _manners(m: CharacterBody3D, me: Vector3, out: Dictionary) -> void:
