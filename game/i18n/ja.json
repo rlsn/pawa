@@ -2859,5 +2859,20 @@
 "There is no way back to this world.": "この世界には戻れない。",
 "Everybody in the room comes along and keeps everything.": "部屋の全員が一緒に行き、持ち物はすべてそのまま。",
 "LIFT": "エレベーター",
-"Her book is a lift now": "あの本はエレベーターになった"
+"Her book is a lift now": "あの本はエレベーターになった",
+"Hold the circle": "円を守れ",
+"Stand in it until it is full. They keep coming until then, but only the first ones carry anything.": "円がいっぱいになるまで中に立とう。それまで敵は来つづけるけど、何か落とすのは最初の敵だけ。",
+"Catch the runner": "逃げるエリートをつかまえろ",
+"It does not fight, it only runs. Bring it down before the time is up. The others do not count.": "戦わずに逃げるだけ。時間切れになる前に倒そう。ほかの敵は数えない。",
+"Protect the machine": "マシンを守れ",
+"They want to break it. Whoever you shoot comes for you instead.": "敵はこれを壊したい。撃たれた敵は、かわりにあなたを狙う。",
+"Hold the circle: {0} s": "円を守れ：あと{0}秒",
+"Runner: {0} s left": "逃げるエリート：残り{0}秒",
+"Machine {0}%, {1} to go": "マシン{0}%、残り{1}体",
+"ARCADE: {0}": "アーケード：{0}",
+"ARCADE: they broke the machine. Try again.": "アーケード：マシンを壊された。もう一度どうぞ。",
+"The runner got away": "エリートに逃げられた",
+"No prize for this wave.": "このウェーブの賞品はなし。",
+"The machine is broken": "マシンが壊れた",
+"No prize for this wave. The rest of them still has to go.": "このウェーブの賞品はなし。残りの敵は倒さないと進めない。"
 }

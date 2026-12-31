@@ -245,12 +245,12 @@ func kill(e: Enemy, by: int) -> void:
 	if e.dead or e.is_dummy(): return
 	e.dead = true
 	var wx := Weather.I.at(e.global_position); var rolls := {}; var ids := participants(e)
-	if not Game.practice:
+	if not Game.practice and not e.bare:
 		for id in ids: if id == Net.my_id or books.has(id): rolls[id] = _roll(e, id, wx)
 	if wx.has("restore") and not e.boss and not e.restored and e.def.ai != "bomb" and randf() < wx.restore: _restore(e)
 	if e.def.get("split", false) and e.own_rig().k > 0.7 and e.level >= 0 and units.size() < 90:
 		for i in 2:
-			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6 - (e.level if Floors.endless() or Floors.plus > 0 else 0.0), -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false; s.provoked = e.provoked; s.home = e.home
+			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6 - (e.level if Floors.endless() or Floors.plus > 0 else 0.0), -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false; s.provoked = e.provoked; s.home = e.home; s.bare = e.bare
 	if "parting" in e.tricks: Tricks.part(e)
 	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, Combat.I._under(e.position) + Vector3.UP * 0.1 if Geo.where(e.position) == 0 else Combat.I._floor(e.position) if e.flying else e.position + Vector3.UP * 0.1, b[0], 0.75, float(b[1]), b[2]])
 	for id in Net.peers.keys() + [Net.my_id]:
@@ -262,10 +262,10 @@ func kill(e: Enemy, by: int) -> void:
 
 func _restore(e: Enemy) -> void:
 	## Automatic Backup: it comes back once, as it was a moment ago.
-	var q := e.position; var t := e.type; var lv := e.level; var el := e.code(); var dk := e.deck; var w := epoch; var mad := e.provoked; var from := e.home
+	var q := e.position; var t := e.type; var lv := e.level; var el := e.code(); var dk := e.deck; var w := epoch; var mad := e.provoked; var from := e.home; var bare := e.bare
 	get_tree().create_timer(1.6).timeout.connect(func():
 		if not Net.is_host or not Game.playing or epoch != w or units.size() > 70: return
-		var o := spawn(t, q, lv, el, dk); o.restored = true; o.hp *= 0.6; o.provoked = mad; o.home = from; Net.cast_all("eblink", [o.eid, q]); Net.cast_all("espeak", [o.eid, "RESTORED"]))
+		var o := spawn(t, q, lv, el, dk); o.restored = true; o.bare = bare; o.hp *= 0.6; o.provoked = mad; o.home = from; Net.cast_all("eblink", [o.eid, q]); Net.cast_all("espeak", [o.eid, "RESTORED"]))
 
 func _on_die(_from: int, a: Array) -> void:
 	if a.size() > 7 and a[7] != null: Game.dry = a[7]

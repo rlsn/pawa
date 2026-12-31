@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.0
+
+**Waves and arcades that want something else**
+- Hold the circle: stand in it until it is full. Monsters keep coming until then, but only the first ones carry anything.
+- Catch the runner: one elite does not fight, it only runs. Bring it down in time, the others do not count.
+- Protect the machine: they want to break it, and whoever you shoot comes for you instead.
+- Two of the four waves before every boss in Endless mode are like that, and more than half of the arcades. They pay half as many coins again and a drink. If the runner gets away or the machine breaks, you only lose the prize.
+
 ## 0.19.0
 
 **Shops open one by one**

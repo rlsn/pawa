@@ -145,21 +145,24 @@ static func camp(rng: RandomNumberGenerator, level: float, hot: bool, bosses: in
 		if rng.randf() < 0.25 * up: out.items.append(drink(rng))
 	return out
 
-static func wave(rng: RandomNumberGenerator, level: float, players: int) -> Dictionary:
+static func wave(rng: RandomNumberGenerator, level: float, players: int, goal := false) -> Dictionary:
 	## What a wave leaves behind, the first time it is beaten. There are no chests to look for between two of them, so this is what they would have held:
-	## one module per player and now and then something better.
+	## one module per player and now and then something better. goal: it asked for more than beating it, see Goals.
 	level = Floors.far(level)
 	var up := rise(level); var out := {"gold": int((10 + 3 * level) * (1.0 + 0.02 * Asc.now()) * Floors.more(Floors.n)), "items": []}
 	if rng.randf() < 0.2 * up: out.items.append(core(rng, level + 1.0))
 	if rng.randf() < 0.08 * up: out.items.append(heart(rng, level))
-	if rng.randf() < 0.3: out.items.append(drink(rng))
+	if goal: out.gold = int(out.gold * GOAL)
+	if goal or rng.randf() < 0.3: out.items.append(drink(rng))
 	for i in players: out.items.append(module(rng, "goods", level + 2.0))
 	return out
 
-static func arcade(rng: RandomNumberGenerator, level: float, tier := 1, b := -1) -> Dictionary:
+const GOAL := 1.5              # coins of a wave or an arcade that had a goal of its own, and a drink on top
+static func arcade(rng: RandomNumberGenerator, level: float, tier := 1, b := -1, goal := false) -> Dictionary:
 	## The prize for its wave. The machine works again after a while, so this must not be worth waiting for.
 	var out := {"gold": int(20 * [1.0, 1.0, 1.5, 2.2][tier] * rise(level) * Floors.more(Floors.n)), "items": [module(rng, "goods", level, 0.0, -1, 0, b)]}
 	if rng.randf() < 0.05: out.items.append(core(rng, level))
+	if goal: out.gold = int(out.gold * GOAL); out.items.append(drink(rng))
 	return out
 
 static func shelf(rng: RandomNumberGenerator, level: int, luck: float, b := -1) -> Array:

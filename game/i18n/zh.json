@@ -2859,5 +2859,20 @@
 "There is no way back to this world.": "去了就不能再回到这个世界。",
 "Everybody in the room comes along and keeps everything.": "房间里的所有人一起去，所有东西都会保留。",
 "LIFT": "电梯",
-"Her book is a lift now": "她的书现在是一部电梯"
+"Her book is a lift now": "她的书现在是一部电梯",
+"Hold the circle": "守住这个圈",
+"Stand in it until it is full. They keep coming until then, but only the first ones carry anything.": "站在圈里，直到它充满。在那之前怪物会一直来，但只有最先来的那些会掉东西。",
+"Catch the runner": "抓住逃跑的精英",
+"It does not fight, it only runs. Bring it down before the time is up. The others do not count.": "它不还手，只会跑。在时间用完之前打倒它，其他怪物不用管。",
+"Protect the machine": "保护这台机器",
+"They want to break it. Whoever you shoot comes for you instead.": "它们想拆了它。你打谁，谁就会转过来打你。",
+"Hold the circle: {0} s": "守住这个圈：还要 {0} 秒",
+"Runner: {0} s left": "逃跑的精英：还剩 {0} 秒",
+"Machine {0}%, {1} to go": "机器 {0}%，还剩 {1} 只",
+"ARCADE: {0}": "街机：{0}",
+"ARCADE: they broke the machine. Try again.": "街机：机器被拆了。再试一次吧。",
+"The runner got away": "逃跑的精英跑掉了",
+"No prize for this wave.": "这一波没有奖励。",
+"The machine is broken": "机器被拆了",
+"No prize for this wave. The rest of them still has to go.": "这一波没有奖励，剩下的怪物还是要打完。"
 }

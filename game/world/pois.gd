@@ -492,9 +492,12 @@ func _on_arcade(_from: int, a: Array) -> void:
 	var d: Dictionary = nodes[a[0]].d
 	Net.cast_all("opened", [a[0], 0, [], 0, true]); var n := _near(d.p); var lv := Enemies.I.level_at(d.p) + 0.5; var tier := arcade_tier(lv, randf()); var at := PackedVector3Array(); at.resize(6 + n)
 	for i in at.size(): var q := Enemies.I._spot(d.p, 7.0, 16.0); at[i] = q if q != Vector3.INF else d.p + Vector3(randf_range(-6, 6), 0.2, randf_range(-6, 6))
-	arcs[a[0]] = {"left": 6 + n, "t": ALARM, "ids": [], "lv": lv, "fail": false, "tier": tier, "at": at}; Net.cast_all("arcon", [a[0], tier, at])
+	arcs[a[0]] = {"left": 6 + n, "t": ALARM, "ids": [], "lv": lv, "fail": false, "tier": tier, "at": at}
+	var k := Goals.pick(Enemies.I.rng) if Goals.due(Enemies.I.rng.randf() < ASKS) else ""; if k != "": arcs[a[0]]["goal"] = Goals.make(k, d.p, 6 + n, lv)
+	Net.cast_all("arcon", [a[0], tier, at, k])
 
 # ------------------------------------------------------------------ the arcade is on
+const ASKS := 0.6              # how often it wants something else than everybody dead, see Goals
 const ALARM := 3.2             # seconds from pressing F to the first monster: enough to see what is going on, and to get your back to a wall
 const HEADS := [0, 3, 2, 1]    # elites in its wave, by their tier. Nobody plays against a wave without one
 const GLOW := [Color("5cf2ff"), Color("4ade80"), Color("38bdf8"), Color("c084fc")]      # the same colours as the names of those elites
@@ -511,7 +514,7 @@ func _on_arcon(_from: int, a: Array) -> void:
 	for q in a[2]: Combat.I._tele_visual(Combat.I._floor(q) + Vector3.UP * 0.1, 1.7, ALARM, c)
 	var pl := Game.player; if pl == null or pl.global_position.distance_to(d.p) > 120.0: return
 	var near_it := 1.0 - clampf(pl.global_position.distance_to(d.p) / 60.0, 0.0, 1.0); Fx.I.add_shake(0.5 * near_it); Sfx.play("roar", -9.0, 1.3)
-	Game.toast(Loc.t("ARCADE: defeat the wave!"), c, "", Loc.f("Elites of tier {0} are coming out of it", [a[1]]))
+	Game.toast(Loc.t("ARCADE: defeat the wave!") if a.size() < 4 or a[3] == "" else Loc.f("ARCADE: {0}", [Loc.t(Goals.TEXT[a[3]][0])]), c, "", Loc.f("Elites of tier {0} are coming out of it", [a[1]]) if a.size() < 4 or a[3] == "" else Loc.t(Goals.TEXT[a[3]][1]))
 
 func _on_arcoff(_from: int, a: Array) -> void:
 	if lit.has(a[0]) and a[1]: var p: Vector3 = nodes[a[0]].d.p + Vector3.UP * 2.4; Fx.shell(p, 7.0, Kit.SUN, 0.6); Fx.sparks(p, Kit.SUN, 40, 14.0, 0.9, 0.2, Vector3.UP); Sfx.at("chest", p, 0.0)
@@ -545,22 +548,35 @@ func called(eid: int) -> bool: return arcs.values().any(func(w): return eid in w
 func _run_arcades(dt: float) -> void:
 	for id in arcs.keys():
 		var w: Dictionary = arcs[id]; var d: Dictionary = nodes[id].d
-		w.t -= dt
+		var g: Dictionary = w.get("goal", {}); w.t -= dt
+		if not g.is_empty() and w.left < w.at.size():
+			var how := Goals.I.run(g, dt); if w.fail: how = "lost"
+			if how != "": _settle(id, how == "won"); continue
 		if w.t > 0.0: continue
 		if w.left > 0:
 			w.t = 0.22
 			var q: Vector3 = w.at[w.left - 1]      # where it said they would be
-			var head: bool = w.at.size() - w.left < HEADS[w.tier]; var t := EnemyDB.pick(Enemies.I.rng, World.I.biome(q.x, q.z, q.y), head); if EnemyDB.E[t].ai == "fly": q.y += 5
+			var head: bool = w.at.size() - w.left < HEADS[w.tier]; var t := EnemyDB.pick(Enemies.I.rng, World.I.biome(q.x, q.z, q.y), head); var first: bool = g.get("k", "") == "hunt" and int(g.eid) <= 0
+			if first: t = EnemyDB.runner(Enemies.I.rng, World.I.biome(q.x, q.z, q.y))
+			t = Goals.fit(g, Enemies.I.rng, t, q, World.I.biome(q.x, q.z, q.y)); if EnemyDB.E[t].ai == "fly": q.y += 5
 			w.ids.append(Enemies.I.spawn(t, q, w.lv, EnemyDB.elite(Enemies.I.rng, w.tier) if head else -1).eid); w.left -= 1
+			if first: g.eid = w.ids[-1]
 			continue
 		w.t = 0.5
 		w.ids = w.ids.filter(func(i): return Enemies.I.by_id.has(i))
-		if not w.ids.is_empty(): continue
-		arcs.erase(id); Net.cast_all("arcoff", [id, not w.fail])
-		if w.fail: Net.cast_all("opened", [id, 0, [], 0, false]); Net.cast_all("toastx", ["ARCADE: the wave got away. Try again."]); continue
-		var rolls := {}
-		for pid in Game.nearby(d.p): rolls[pid] = Loot.arcade(Enemies.I.rng, w.lv, w.tier, World.I.biome(d.p.x, d.p.z, d.p.y))
-		Game.did("loot"); Net.cast_all("toastx", ["HIGH SCORE! Prize dispensed."]); Game.prizes(d.p + Vector3.UP * 2, rolls)
+		if g.get("k", "") == "hold":      # they keep coming until it is full, with empty pockets
+			w.t = 1.6; if w.ids.size() < 4 + 2 * _near(d.p): var q := Enemies.I._spot(d.p, 14.0, 24.0); if q != Vector3.INF: var e := Enemies.I.spawn(EnemyDB.pick(Enemies.I.rng, World.I.biome(q.x, q.z, q.y)), q, w.lv); e.bare = true; w.ids.append(e.eid)
+			continue
+		if w.ids.is_empty(): _settle(id, not w.fail)
+
+func _settle(id: int, won: bool) -> void:
+	## The arcade is over. Whoever is left goes home when it was won, and stays when it was not, except for a runner.
+	var w: Dictionary = arcs[id]; var d: Dictionary = nodes[id].d; var g: Dictionary = w.get("goal", {}); arcs.erase(id); Net.cast_all("arcoff", [id, won])
+	for i in w.ids: if Enemies.I.by_id.has(i) and (won or i == g.get("eid", 0)): Enemies.I.despawn(Enemies.I.by_id[i])
+	if not won: Net.cast_all("opened", [id, 0, [], 0, false]); Net.cast_all("toastx", ["ARCADE: they broke the machine. Try again." if g.get("k", "") == "guard" and g.have <= 0.0 else "ARCADE: the wave got away. Try again."]); return
+	var rolls := {}
+	for pid in Game.nearby(d.p): rolls[pid] = Loot.arcade(Enemies.I.rng, w.lv, w.tier, World.I.biome(d.p.x, d.p.z, d.p.y), not g.is_empty())
+	Game.did("loot"); Net.cast_all("toastx", ["HIGH SCORE! Prize dispensed."]); Game.prizes(d.p + Vector3.UP * 2, rolls)
 
 func _on_summon(_from: int, a: Array) -> void:
 	if not Net.is_host or Enemies.I.boss: return
