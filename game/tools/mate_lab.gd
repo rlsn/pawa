@@ -115,9 +115,9 @@ func _company(lv: float) -> void:
 	if weights.is_empty(): weights = [Mates.weight, Mates.boss_weight]
 	Mates.weight = float(job.get("weigh", weights[0])); Mates.boss_weight = float(job.get("weighboss", weights[1])); var M := Mates.I; M.rng.seed = dice + 5; M.rest = 0.0; M.coming = {}
 	if M.can_call() != "": print("LAB NOBODY COMES: ", M.can_call()); return
-	M.call_in(job.mate); M.hurry(); mate = M.list[0]; for p in mate.powers: p.rng.seed = dice + 6
+	M.call_in(job.mate); M.hurry(); mate = M.list[0]; mate.mind.rng.seed = dice + 7; mate.legs = Legs.new(); mate.pace = Pace.new(); for p in mate.powers: p.rng.seed = dice + 6
 	MateKit.fixed = float(job.get("part", 0.0)); _mighty()      # how strong it is goes by what they carry. Working that out takes a few steps, more of them on a busy computer, so here it is done before the fight
-	for i in 40: mate.pace.step(mate.kit, P, Mates.level(), 1.0, 1000000)
+	for i in 40: mate.pace.step(mate.kit, P, Mates.level(), 1.0)
 	mate.recompute(); mate.hp = mate.max_hp; mate_at = mate.global_position; mate_down = false; mate_why = ""; mate_kills = 0
 	if job.get("order", "") != "": M.order(mate, job.order)
 
@@ -260,8 +260,14 @@ func _physics_process(dt: float) -> void:
 	lost_t = 0.0; hero.step(self, dt); _mighty(); if job.has("trace") and int(m.t * 60.0) % 600 == 0: print("AT %.0f s, %d%% health, %.0f m from the middle, foe %s %.0f m away, %s, left: %s" % [m.t, int(100.0 * P.hp / P.max_hp), P.global_position.distance_to(hero.mid), hero.foe.type if is_instance_valid(hero.foe) and hero.foe is Enemy else "-", hero.foe.global_position.distance_to(P.global_position) if is_instance_valid(hero.foe) else 0.0, "in sight" if hero.sees else "hidden", Enemies.I.units.map(func(e): return "%s %d%% %s" % [e.type, int(e.hpf * 100), e.position.round()])])
 var health := {}; var mate_kills := 0; var mate_hp := 0.0; var lost_t := 0.0; var spilt := 0      # coins on the ground that are still theirs
 
+class Legs extends MateLegs:
+	## They look for a way for so many microseconds a step, which is another way on a busy computer. Here they look until they have it.
+	func _work(_slice: int) -> void: super(10000000)
+class Pace extends MateKit.Pace:
+	func step(kit: Dictionary, who: Node3D, level: int, dt: float, _usec := 0) -> void: super(kit, who, level, dt, 10000000)
 func _watch(dt: float) -> void:
 	## What the teammate does, and what about it would get on somebody's nerves.
+	if not mate.legs is Legs: mate.legs = Legs.new()      # it gets new ones wherever it is put down
 	var c := mate.center(); var gone := mate.global_position.distance_to(mate_at); var v := Vector2(mate.velocity.x, mate.velocity.z).length(); m.mup += dt
 	if gone > 5.0: m.mcarried += 1; _note("carried %.0f m" % gone)
 	elif not mate.down and mate.step.get("wish", Vector3.ZERO).length() > 0.5 and gone < 0.02: m.mstuck += dt
