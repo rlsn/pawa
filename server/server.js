@@ -44,7 +44,7 @@ const add = (o, k, n = 1) => { o[k] = (Object.hasOwn(o, k) ? o[k] : 0) + n; }, n
 const whole = (x, max) => Number.isInteger(x) && x >= 0 && x <= max, boss = b => typeof b === 'string' && /^[a-z]{2,16}$/.test(b), room = (o, b) => !o || Object.hasOwn(o, b) || Object.keys(o).length < 24;
 function count(m) {
   // a: the ascension of the run, l: a level counted from 0. Pages from before they were sent leave them out
-  if (m.a !== undefined && !whole(m.a, 10) || m.l !== undefined && !whole(m.l, 20)) return false;
+  if (m.a !== undefined && !whole(m.a, 10) || m.l !== undefined && !whole(m.l, 60)) return false;
   const now = Date.now(), key = new Date(now).toISOString().slice(0, 10), d = Object.hasOwn(days, key) ? days[key] : {}, sub = k => d[k] ||= {}, rung = () => m.a === undefined ? {} : sub('asc')[m.a] ||= {};
   switch (m.e) {
     case 'open': case 'fail': add(d, m.e); break;                                       // page opened; browser cannot run it
@@ -215,7 +215,7 @@ const cut = (s, n) => [...s].slice(0, n).join('');                              
 const clean = (s, n) => cut(str(s).replace(/[^\p{L}\p{N} _.\-!?'’]/gu, '').trim(), n);
 // What anybody can see before joining. A room that did not ask to be listed (an older game) is not, and passwords never leave this process.
 const wrong = new Map();      // address -> wrong passwords this minute
-const listRooms = () => [...rooms.values()].filter(r => r.listed && r.peers.size).map(r => ({ code: r.code, name: r.name, host: r.peers.get(r.host)?.name || '', players: r.peers.size, max: MAX_PEERS, locked: !!r.pass, asc: r.asc, rnd: r.world[0] === 'x', bosses: r.bosses, wave: r.wave, v: r.v, min: Math.floor((Date.now() - r.born) / 60000) }));
+const listRooms = () => [...rooms.values()].filter(r => r.listed && r.peers.size).map(r => ({ code: r.code, name: r.name, host: r.peers.get(r.host)?.name || '', players: r.peers.size, max: MAX_PEERS, locked: !!r.pass, asc: r.asc, rnd: r.world[0] === 'x', plus: +(/p(\d{1,2})/.exec(r.world.slice(8))?.[1] || 0), bosses: r.bosses, wave: r.wave, v: r.v, min: Math.floor((Date.now() - r.born) / 60000) }));
 const int = (x, lo, hi) => Number.isInteger(x) ? Math.min(Math.max(x, lo), hi) : lo;
 const ver = s => typeof s === 'string' && /^[\w.\-]{1,16}$/.test(s) ? s : '';
 const WORLD = /^[a-z0-9]{8,24}$/, worldId = s => typeof s === 'string' && WORLD.test(s) ? s : crypto.randomBytes(8).toString('hex');      // which world is played: the game saves by it. Told to those who join, not in the list
@@ -235,7 +235,7 @@ function attach(ws, from) {
       let j; try { j = JSON.parse(m.toString()); } catch { return; }
       if (!j || typeof j !== 'object') return;
       if (j.t === 'ping') return ws.json({ t: 'pong', c: Number.isFinite(j.c) ? j.c : 0 });
-      if (j.t === 'info') {      // the host says how far they are, and nobody else can. Whoever takes the lift goes on at Ascension 10, and after the end of a run the room goes on in a new world
+      if (j.t === 'info') {      // the host says how far they are, and nobody else can. After the end of a run, or with the lift, the room goes on in a new world
         if (me && room.host === me.id) { room.wave = int(j.wave, 0, 1e6); if (j.asc === 10) room.asc = 10; if (WORLD.test(str(j.world))) room.world = j.world; }
         if (me && room.host === me.id && Array.isArray(j.bosses)) room.bosses = [...new Set(j.bosses.filter(b => typeof b === 'string' && /^[a-z]{2,16}$/.test(b)))].slice(0, 24);
         return;

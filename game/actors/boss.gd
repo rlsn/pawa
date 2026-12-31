@@ -12,8 +12,8 @@ const INFO := {
 	"hermit": {"r": 3.6, "h": 3.6, "sp": 5.0}, "algorithm": {"r": 3.6, "h": 9.0, "sp": 6.0},
 	# nobody has to find these three. Whoever does gets a fight at least as hard as the last one
 	"legacy": {"r": 3.8, "h": 6.0, "sp": 4.6}, "deepfake": {"r": 4.2, "h": 3.6, "sp": 9.0}, "terms": {"r": 2.4, "h": 0.6, "sp": 20.0},
-	# and one behind them, with a health of her own, five times that of the three. See lady.gd
-	"claude": {"hp": 34000, "r": 2.0, "h": 3.9, "sp": 16.0},
+	# and one behind them, with two levels further up. See lady.gd
+	"claude": {"r": 2.0, "h": 3.9, "sp": 16.0},
 }
 const SNAKES := ["gridlock", "terms"]      # a head, and a body that follows it
 
@@ -58,21 +58,9 @@ var mate := ""                 # the boss it brought along, see BossDB.bring
 var might := 1.0               # see Floors.vigor
 var shown_only := false        # standing in the museum
 
-## How long a boss lasts, for one player: what a fair build of that level does a second, how much of it lands while you dodge, and the seconds it should take.
-## A little longer with every level. The level decides, not the name, so on a random map a boss has as much as whoever lives at that level. Counted from 0.
-const BUILDS := [[0.0, 125.0], [1.0, 250.0], [4.0, 650.0], [7.0, 2100.0], [10.0, 6500.0]]      # [level, damage a second], in between on a straight line
-const LANDS := 0.85
-const LASTS := 110.0
-const LONGER := 2.0            # seconds more with every level
-const HIDDEN := 300.0          # and the three that nobody has to find
-static func build_at(lv: float) -> float:
-	for k in range(1, BUILDS.size()): if lv <= BUILDS[k][0]: return remap(lv, BUILDS[k - 1][0], BUILDS[k][0], BUILDS[k - 1][1], BUILDS[k][1])
-	return BUILDS[-1][1]
 static func health(id: String, lv := -1.0) -> float:
-	## Beyond the map, in the endless waves, it grows like that of everything else, see Floors.ramp.
-	var own := float(Geo.boss_level(id)); var l := lv if lv >= 0.0 else own; if INFO[id].has("hp"): return INFO[id].hp * 1.33 * ramp(l)
-	var top := maxf(own, Floors.TOP); var on_map := minf(l, top)
-	return roundf(build_at(on_map) * LANDS * (HIDDEN if Geo.HIDDEN.any(func(h): return h.boss == id) else LASTS + LONGER * on_map) * ramp(l) / ramp(on_map))
+	## For one player. The level decides, not the name, so on a random map a boss has as much as whoever lives at that level: Floors.BOSS seconds of a good build there.
+	return roundf(Floors.lasts(Floors.BOSS) * ramp(lv if lv >= 0.0 else float(Geo.boss_level(id))))
 static func make(t: String) -> Boss: return Lady.new() if t == Geo.DAIS.boss else Boss.new()
 
 func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> void:
@@ -81,10 +69,10 @@ func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> v
 	def = {"n": Geo.BOSS_NAME[t], "ai": "boss", "sp": inf.sp, "rng": [0, 99], "gold": 0, "rig": ["", "8a8f9c"], "split": false}
 	rad = inf.r; half = inf.h; flying = t in ["abszero", "algorithm", "gridlock", "headhunter", "innerpeace", "bluescreen", "terms", "legacy", "deepfake"]
 	party = Enemies.I.party_in; hr = rad
-	var bl := float(Floors.lv(Geo.arena(t).b)) if not Floors.endless() else Floors.level(); tough = ramp(bl); mate = deck[3] if deck.size() > 3 and deck[3] is String and INFO.has(deck[3]) else ""
+	var bl := float(Geo.boss_level(t)) if not Floors.endless() else Floors.level(); tough = ramp(bl); mate = deck[3] if deck.size() > 3 and deck[3] is String and INFO.has(deck[3]) else ""
 	maxhp = health(t, bl) * crowd(party) * Asc.hp(true); hp = maxhp
 	dm = Floors.blow(bl) * Asc.dmg(); might = Floors.vigor(bl)
-	edge = Tricks.press(bl); heat = Tricks.heat(bl); ammo = AMMO[t]; trick_t = 7.0
+	edge = Tricks.press(bl); heat = Tricks.heat(bl); rush = Floors.rush(bl); ammo = AMMO[t]; trick_t = 7.0
 	arena = p; home = p; position = p; net_pos = p; last_pos = p
 	arena_r = Geo.arena(t).r
 	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": 0.1, "rech": 0.1, "mana": 99999, "regen": 9999, "cap": 16, "spread": 2.0, "always": "", "affix": {}}, [])
@@ -647,9 +635,10 @@ func _line(p: Vector3, dir: Vector3, l: float, w: float, d: float, dmg: float, e
 func _ring(p: Vector3, r: float, sp: float, dmg: float, el := 0) -> void: Net.cast_all("ring", [eid, p, r, sp, dmg, el])
 func _zone(k: String, p: Vector3, r: float, ttl: float, dmg: float) -> void: Net.cast_all("ezone", [eid, k, p, r, ttl, dmg])
 func _cast(slots: Array, from: Vector3, dir: Vector3, nth := 0, soft := 1.0) -> void:      # nth: a row with several attacks in it goes on with the next one. soft: part of the damage
-	power.grow = Floors.arm(slots, eid, false); power.pot.cap = maxi(slots.size(), 1); power.set_slots(slots); power.mana = 99999
+	power.grow = Floors.arm(slots, eid, false, Floors.force_of(Geo.boss_level(type))); power.pot.cap = maxi(slots.size(), 1); power.set_slots(slots); power.mana = 99999
 	for _i in nth: power.cast(); power.mana = 99999
 	var tree := power.cast()
+	soft *= Floors.hit(peak(tree) * Floors.BLOW)
 	if not tree.is_empty(): Net.cast_all("ecast", [eid, tree, from, dir.normalized(), randi()] + ([soft, true] if soft != 1.0 else []))
 
 func _gnd(p: Vector3) -> Vector3: return Vector3(p.x, World.I.height(p.x, p.z, p.y) + (0.15 if type == "algorithm" else 0.0), p.z)
@@ -766,7 +755,7 @@ func _move(dt: float) -> void:
 		if hop > 0.0:
 			hop -= dt; var k := 1.0 - hop
 			position = home.lerp(goal, k); position.y = lerpf(home.y, goal.y, k) + sin(k * PI) * 13.0
-			if hop <= 0.0: position = goal; hop = 0.0; _ring(position, 34.0, 19.0, 22.0, 8); Net.cast_all("espl", [eid, position, 6.5, 26.0, 8]); _zone("tox", position, 6.5, 6.0, 12.0); for q in 2: _then(0.25 * q, func(): _v({"f": "ring", "at": _gnd(position) + Vector3.UP * 1.1, "u": _dir(q * 0.1), "n": _many(34), "s": 9.0 - q, "r0": rad, "life": 6.0}))
+			if hop <= 0.0: position = goal; hop = 0.0; _ring(position, 34.0, 19.0, 14.0, 8); Net.cast_all("espl", [eid, position, 6.5, 22.0, 8]); _zone("tox", position, 6.5, 6.0, 8.0); for q in 2: _then(0.25 * q, func(): _v({"f": "ring", "at": _gnd(position) + Vector3.UP * 1.1, "u": _dir(q * 0.1), "n": _many(34), "s": 9.0 - q, "r0": rad, "life": 6.0}))
 		yaw = lerp_angle(yaw, atan2(-dir.x, -dir.z), dt * 3.0); return
 	if mode == "brace": return     # the lane is drawn from here, so stay here
 	if mode == "charge":
@@ -800,9 +789,9 @@ func _prowl(dt: float) -> void:
 func _aim(p: Node3D, from: Vector3) -> Vector3: return (p.center() - from).normalized()
 
 # ---- spells. Every attack is about SPELL seconds of a bullet hell (Barrage), often on top of marks on the ground. They are written for the city, where
-# heat is 1. Closer to home there are fewer shots in each volley and more time between two of them, see Tricks.heat
+# heat is 1. Closer to home there are fewer shots in each volley, see Tricks.heat, and more time between two of them, see Floors.rush
 const SPELL := 6.0
-const HURT := 6.5              # of one shot. What a mark on the ground does is about three times that
+const HURT := 6.5              # of one shot. What a mark on the ground does is about three times that, and less where many of them come one after another
 const INK := {      # what they fire: its look and its two colours, see Barrage
 	"hoa": [Barrage.HOUSE, 1, 3], "hermit": [Barrage.PEARL, 9, 5], "oldgrowth": [Barrage.PETAL, 8, 1], "headhunter": [Barrage.MOON, 4, 7], "gridlock": [Barrage.TIRE, 1, 3],
 	"innerpeace": [Barrage.PETAL, 6, 1], "meltdown": [Barrage.FLAME, 15, 8], "abszero": [Barrage.STAR, 10, 5], "burnrate": [Barrage.FLAME, 0, 3], "bluescreen": [Barrage.PIXEL, 9, 2],
@@ -811,9 +800,9 @@ const INK := {      # what they fire: its look and its two colours, see Barrage
 var heat := 0.0
 var todo: Array = []           # attacks still to come before any is repeated
 func _many(n: float) -> int: return maxi(roundi(n * lerpf(0.42, 1.0, heat)), 1)
-func _slack() -> float: return lerpf(1.7, 1.0, heat)
+func _slack() -> float: return lerpf(1.7, 1.0, rush)
 func _pace() -> float: return lerpf(0.85, 1.0, heat)
-func _rest() -> float: return lerpf(1.8, 0.7, heat) * (1.0 if phase == 1 else 0.75)      # from one spell to the next
+func _rest() -> float: return lerpf(1.8, 0.7, rush) * (1.0 if phase == 1 else 0.75)      # from one spell to the next
 func _then(s: float, f: Callable) -> void: sched(s, func(): if is_instance_valid(target): f.call())      # there is still somebody to do it to
 func _beat(step: float, secs: float, f: Callable, at := 0.6) -> void:
 	## f again and again for so many seconds, and it is told how often it has been called.
@@ -843,7 +832,7 @@ func _doors(n: int) -> Array:
 func _shower(n: int, r: float, s: float, u := Vector3.DOWN, o := {}) -> void:
 	## Out of the sky, all around you.
 	_v({"f": "rain", "at": target.global_position + Vector3.UP * 15.0 - u * Vector3(12, 0, 12), "u": u, "n": _many(n), "r": r, "deep": 5.0, "sd": randi(), "s": s * _pace(), "life": 26.0 / (s * _pace())}.merged(o, true))
-func _bomb(q: Vector3, r: float, t: float, n: int) -> void: _tele(q, r, t, 24.0, ammo[1]); _v({"wait": t, "f": "ring", "at": q + Vector3.UP, "u": _dir(q.x * 3.1), "n": _many(n), "s": 8.5 * _pace(), "r0": 0.8, "life": 4.5})      # and what flies out of it
+func _bomb(q: Vector3, r: float, t: float, n: int, dmg := 24.0) -> void: _tele(q, r, t, dmg, ammo[1]); _v({"wait": t, "f": "ring", "at": q + Vector3.UP, "u": _dir(q.x * 3.1), "n": _many(n), "s": 8.5 * _pace(), "r0": 0.8, "life": 4.5})      # and what flies out of it
 func _place(i: int, r0: float, r1: float) -> Vector3:      # where you will be, and every other time somewhere near it
 	var q: Vector3 = target.global_position + (_way() * randf_range(r0, r1) if i % 2 else Vector3(target.velocity.x, 0, target.velocity.z).limit_length(16.0) * 0.8); var f := Vector2(q.x - arena.x, q.z - arena.z).limit_length(arena_r); return _gnd(Vector3(arena.x + f.x, q.y, arena.z + f.y))
 func _pause(n: int, s: float, t: float, a: float, then: Callable, o := {}) -> void:
@@ -1111,7 +1100,7 @@ func _a_whiteout() -> float:    # the wind pushes one way and brings snow from t
 	for k in 50: sched(0.6 + 0.1 * k, func(): for p in _alive(): if _up(p) < 12.0: Net.send_to(p.pid, "bump", [0.0, u * 0.9, eid]))
 	_beat(0.46, SPELL - 0.6, func(_i): _sheet(u, 21, 2.0, 13.0, _doors(21))); _beat(1.2, SPELL, func(_i): _volley(7, 0.8, 12.0)); sched(5.6, func(): winding = false); return SPELL
 func _a_hailstorm() -> float:
-	_beat(0.2, SPELL, func(i): _shower(18, 18.0, 13.0, Vector3(sin(i * 0.3) * 0.35, -1.0, 0.2))); _beat(0.75, SPELL - 0.8, func(i): _bomb(_place(i, 5.0, 14.0), 3.6, 1.05, 16)); return SPELL
+	_beat(0.2, SPELL, func(i): _shower(18, 18.0, 13.0, Vector3(sin(i * 0.3) * 0.35, -1.0, 0.2))); _beat(0.75, SPELL - 0.8, func(i): _bomb(_place(i, 5.0, 14.0), 3.6, 1.05, 16, 11.0)); return SPELL
 func _a_thermostat() -> float:  # off. On again
 	_beat(1.0, SPELL, func(i): _pause(28, 13.0, 1.0, i * 0.2, func(l): var c := _heart(l); _let_go(l, func(x, _k): return (x - c).rotated(Vector3.UP, 0.7 if i % 2 else -0.7), 3.0, {"a": 7.0}))); _beat(0.7, SPELL, func(i): _volley(7 + i % 2, 0.9, 12.0)); return SPELL
 func _a_shatter() -> float:     # every piece breaks into six more
@@ -1149,7 +1138,7 @@ func _a_exhaust() -> float:     # it hangs in the air behind it
 	_beat(0.17, SPELL, func(i): _v({"f": "ring", "at": _car(i * 2 + 1), "u": _dir(i * 1.1), "n": _many(6), "s": 2.4, "r0": 1.4, "life": 6.0, "size": 0.95, "look": 0, "c": 0})); _beat(0.55, SPELL, func(i): _volley(9 + i % 2, 0.9, 13.0)); return SPELL
 func _a_fastlane() -> float:    # three lanes, and whatever drives in them
 	_beat(1.6, SPELL - 1.0, func(_i):
-		var u := _way(); var s := u.cross(Vector3.UP); var c: Vector3 = target.global_position; for q in [-1.0, 0.0, 1.0]: _line(_gnd(c + s * q * 8.0 - u * 27.0), u, 54.0, 2.1, 1.1, 25.0)
+		var u := _way(); var s := u.cross(Vector3.UP); var c: Vector3 = target.global_position; for q in [-1.0, 0.0, 1.0]: _line(_gnd(c + s * q * 8.0 - u * 27.0), u, 54.0, 2.1, 1.1, 13.0)
 		sched(0.7, func(): _sheet(u, 21, 2.0, 13.0, _doors(21)); _sheet(-u, 21, 2.0, 11.0, _doors(21), {"wait": 0.5})))
 	_beat(0.7, SPELL, func(i): _wheel(16, 8.5, i * 0.33)); return SPELL
 # --- Meltdown
@@ -1178,7 +1167,7 @@ func _fission(l: Array, gen: int) -> void:
 func _a_halflife() -> float:    # a big one, then a smaller one sooner, then a smaller one sooner
 	for w in 2:
 		var t := 3.0 * w; var gap := 1.0; var r := 8.0
-		for i in 4 + _many(3): var size := maxf(r, 3.2); _then(t, func(): _bomb(_gnd(target.global_position + target.velocity * (0.12 * i)), size, 1.2 - minf(i, 3.0) * 0.08, 20)); t += maxf(gap, 0.26); gap *= 0.62; r *= 0.8
+		for i in 4 + _many(3): var size := maxf(r, 3.2); _then(t, func(): _bomb(_gnd(target.global_position + target.velocity * (0.12 * i)), size, 1.2 - minf(i, 3.0) * 0.08, 20, 14.0)); t += maxf(gap, 0.26); gap *= 0.62; r *= 0.8
 	_beat(0.65, SPELL, func(i): _wheel(24, 8.0, i * 0.21)); return SPELL
 func _a_leak() -> float:        # puddles, and what is in them boils over
 	_beat(0.5, SPELL - 1.0, func(i):
@@ -1272,7 +1261,7 @@ func _a_souls() -> float:       # they stop, look at you, and come
 func _a_offers() -> float:      # exciting ones, from all four sides
 	var u := _way(); _beat(0.9, SPELL, func(i): _sheet(u.rotated(Vector3.UP, i * PI * 0.5), 19, 1.95, 10.0, _doors(19), {"look": 2, "c": 2})); _beat(1.05, SPELL, func(i): _volley(6 + i % 2, 0.7, 13.0)); return SPELL
 func _a_contract() -> float:    # sign, and go
-	_beat(0.9, SPELL - 0.8, func(i): for p in _alive(): var g := _gnd(_ahead(p, 0.5)); for k in 2: var d := _dir(i * 0.4 + k * PI * 0.5); _line(g - d * 12.0, d, 24.0, 1.6, 0.95, 20.0))
+	_beat(0.9, SPELL - 0.8, func(i): for p in _alive(): var g := _gnd(_ahead(p, 0.5)); for k in 2: var d := _dir(i * 0.4 + k * PI * 0.5); _line(g - d * 12.0, d, 24.0, 1.6, 0.95, 9.0))
 	var way := _side(); _beat(0.13, SPELL, func(i): _wheel(6, 9.5, way * i * 0.14)); return SPELL
 func _a_funnel() -> float:      # many apply
 	_beat(0.62, SPELL, func(i): _ring_in(22, 8.0, i * 1.7, {"w": 1.0 if i % 2 else -1.0})); _beat(0.75, SPELL, func(i): _wheel(18, 8.0, i * 0.2)); return SPELL
@@ -1282,7 +1271,7 @@ func _a_breathing() -> float:   # out, a pause, and back in through where they c
 func _a_mandala() -> float:     # two flowers, one turning each way, drawn on top of each other
 	_beat(0.19, SPELL, func(i): for q in [-1.0, 1.0]: _wheel(6, 9.0, q * i * 0.12, {"w": 0.9 * q, "c": 6 if q > 0.0 else 1})); _beat(1.1, SPELL, func(i): _wheel(30, 7.0, i * 0.2, {"look": 3, "c": 2})); return SPELL
 func _a_gong() -> float:
-	_beat(1.3, SPELL - 0.6, func(i): _act("call"); _act("stomp"); _ring(_gnd(position), 58.0, 23.0 if i % 2 else 16.0, 15.0)); _beat(0.55, SPELL, func(i): _wheel(36, 9.0, i * 0.7, {"arc": TAU * 0.88})); return SPELL
+	_beat(1.3, SPELL - 0.6, func(i): _act("call"); _act("stomp"); _ring(_gnd(position), 58.0, 23.0 if i % 2 else 16.0, 9.0)); _beat(0.55, SPELL, func(i): _wheel(36, 9.0, i * 0.7, {"arc": TAU * 0.88})); return SPELL
 func _a_inhale() -> float:
 	## Pulls everybody in, then lets go. Walk against it, or dash.
 	Net.cast_all("toastx", ["Breathe in"]); winding = true; _tele(_gnd(position), 15.0, 2.5, 38.0)
@@ -1299,7 +1288,7 @@ func _a_lotus() -> float:       # it opens from the middle, one ring of petals a
 func _a_beads() -> float:       # a hundred and eight. They hang there, and then the string breaks
 	_beat(1.15, SPELL - 0.6, func(i): _pause(27, 13.0, 1.1, i * 0.2, func(l): var c := _heart(l); _let_go(l, func(x, k): return (c - x).rotated(Vector3.UP, 0.8 if (k + i) % 2 else -0.8), 8.0), {"look": 0, "c": 1})); _beat(0.6, SPELL, func(i): _volley(7 + i % 2, 0.9, 12.0)); return SPELL
 func _a_palms() -> float:       # one for every breath
-	_beat(0.8, SPELL - 1.0, func(i): _bomb(_place(i, 7.0, 15.0), 6.0, 1.15, 28)); _beat(0.17, SPELL, func(i): for q in [-1.0, 1.0]: _wheel(3, 9.0, q * i * 0.14, {"all": heat > 0.4})); return SPELL
+	_beat(0.8, SPELL - 1.0, func(i): _bomb(_place(i, 7.0, 15.0), 6.0, 1.15, 28, 14.0)); _beat(0.17, SPELL, func(i): for q in [-1.0, 1.0]: _wheel(3, 9.0, q * i * 0.14, {"all": heat > 0.4})); return SPELL
 func _a_koans() -> float:       # what is the sound of one hand? It comes from four sides
 	var a0 := randf() * TAU; var c: Vector3 = target.global_position; _beat(0.3, SPELL, func(i): var o := c + _dir(a0 + i * PI * 0.5) * 24.0; o.y = _mouth().y; _v({"f": "ring", "at": o, "u": _aim(target, o) * Vector3(1, 0, 1), "n": _many(15) + i % 2, "arc": 1.7, "s": 9.0, "r0": 0.5, "life": 5.5, "c": [6, 1, 2, 4][i % 4]})); _beat(0.9, SPELL, func(i): _wheel(24, 7.5, i * 0.3)); return SPELL
 # --- Burn Rate
@@ -1313,9 +1302,9 @@ func _a_runway() -> float:      # it burns on both sides of you, then closer, an
 	Net.cast_all("toastx", ["Your runway is getting shorter"])
 	for w in 2: _then(3.0 * w, func():
 		var d := _way(); var s := d.cross(Vector3.UP); var c: Vector3 = target.global_position - d * 26.0
-		for i in 2 + _many(2): for q in [-1.0, 1.0]: _line(_gnd(c + s * q * (6.4 + i * 4.0)), d, 52.0, 2.0, 1.1, 16.0, 1)
-		for q in [-1.0, 1.0]: sched(0.8, func(): _line(_gnd(c + s * q * 3.6), d, 52.0, 1.7, 1.0, 16.0, 1))
-		sched(1.7, func(): _line(_gnd(c), d, 52.0, 2.4, 1.0, 18.0, 1); _sheet(d, 21, 2.0, 15.0, _doors(21))))
+		for i in 2 + _many(2): for q in [-1.0, 1.0]: _line(_gnd(c + s * q * (6.4 + i * 4.0)), d, 52.0, 2.0, 1.1, 10.0, 1)
+		for q in [-1.0, 1.0]: sched(0.8, func(): _line(_gnd(c + s * q * 3.6), d, 52.0, 1.7, 1.0, 10.0, 1))
+		sched(1.7, func(): _line(_gnd(c), d, 52.0, 2.4, 1.0, 13.0, 1); _sheet(d, 21, 2.0, 15.0, _doors(21))))
 	_beat(0.55, SPELL, func(i): _wheel(20, 8.5, i * 0.24)); return SPELL + 0.4
 func _a_margin() -> float:      # a circle of fire closes in on where you stood. Step out over what has burnt already
 	Net.cast_all("toastx", ["Margin call"])
@@ -1326,7 +1315,7 @@ func _a_margin() -> float:      # a circle of fire closes in on where you stood.
 func _a_flames() -> float:      # one long breath from side to side. Go with it, or over it
 	_act("roar"); var way := _side(); _beat(0.085, SPELL, func(i): _volley(5, 0.4, 16.0, {"u": _flat(position).rotated(Vector3.UP, way * 1.25 * sin(i * 0.075)), "size": 0.72, "life": 3.2})); _beat(0.8, SPELL, func(i): _wheel(24, 7.5, i * 0.3, {"c": 1})); return SPELL
 func _a_spend() -> float:       # the floor goes, piece by piece, and stays gone for a while
-	_beat(0.5, SPELL - 1.0, func(i): var q := _place(int(i % 5 > 0), 5.5, 17.0); _bomb(q, 3.0, 1.0, 12); sched(1.0, func(): _zone("fire", q, 3.0, 3.0, 3.0))); _beat(1.5, SPELL, func(i): _volley(6 + i % 2, 1.0, 12.0)); _beat(1.0, SPELL, func(i): _wheel(18, 7.5, i * 0.3)); return SPELL
+	_beat(0.5, SPELL - 1.0, func(i): var q := _place(int(i % 5 > 0), 5.5, 17.0); _bomb(q, 3.0, 1.0, 12, 12.0); sched(1.0, func(): _zone("fire", q, 3.0, 3.0, 3.0))); _beat(1.5, SPELL, func(i): _volley(6 + i % 2, 1.0, 12.0)); _beat(1.0, SPELL, func(i): _wheel(18, 7.5, i * 0.3)); return SPELL
 func _a_vent() -> float:
 	_beat(0.5, SPELL - 1.0, func(_i): _cast(["m_fire", "s2", "spit", "nade"], center() + Vector3.UP * 4.0, _aim(target, center()) + Vector3(randf_range(-0.6, 0.6), 1.0, randf_range(-0.6, 0.6)))); _beat(0.26, SPELL, func(i): _shower(17, 17.0, 9.5, Vector3(cos(i * 0.4) * 0.4, -1.0, 0.0))); _beat(0.9, SPELL, func(i): _wheel(24, 8.0, i * 0.3)); return SPELL
 func _a_meteors() -> float:     # cleared for landing, all of them
@@ -1379,7 +1368,7 @@ func _a_clauses() -> float:
 	_beat(0.6, SPELL, func(i): _wheel(24, 8.5, i * 0.23)); return SPELL
 func _a_sign() -> float:
 	Net.cast_all("toastx", ["Sign here, here and here"])
-	_beat(0.7, SPELL - 0.8, func(w): for p in _alive(): var g := _gnd(p.global_position + p.velocity * 0.4); for k in 2: var d := _dir(PI / 4 + w * 0.3 + k * PI / 2); _line(g - d * 10.0, d, 20.0, 2.0, 0.95, 13.0))
+	_beat(0.7, SPELL - 0.8, func(w): for p in _alive(): var g := _gnd(p.global_position + p.velocity * 0.4); for k in 2: var d := _dir(PI / 4 + w * 0.3 + k * PI / 2); _line(g - d * 10.0, d, 20.0, 2.0, 0.95, 7.0))
 	var way := _side(); _beat(0.13, SPELL, func(i): _wheel(5, 9.5, way * i * 0.15)); return SPELL
 func _holes(n: int) -> Array:      # room between the words
 	var out := []; var g := randi_range(1, 4); var w := 2 + int(heat < 0.4)
@@ -1404,10 +1393,10 @@ func _a_initials() -> float:    # on every page
 	_beat(0.5, SPELL, func(i): var l := range(i % 2, segs.size(), 2).map(func(k): return segs[k].global_position + Vector3.UP); for s in ([0.0] if heat < 0.4 else [-0.2, 0.2]): _let_go(l, func(x, _k): return _aim(target, x).rotated(Vector3.UP, s), 10.0)); _beat(0.55, SPELL, func(i): _wheel(24, 8.0, i * 0.25)); return SPELL
 # --- Legacy System
 func _a_cards() -> float:       # stack after stack, and every other one fits into the gaps of the last
-	_beat(0.27, SPELL, func(i): _volley(13 + i % 2, 1.5, 10.0 + 2.0 * (i % 3))); _beat(0.9, SPELL, func(i): _wheel(26, 7.5, i * 0.3, {"look": 0})); return SPELL
+	_beat(0.3, SPELL, func(i): _volley(13 + i % 2, 1.5, 10.0 + 2.0 * (i % 3))); _beat(0.9, SPELL, func(i): _wheel(26, 7.5, i * 0.3, {"look": 0})); return SPELL
 func _a_dump() -> float:        # what it lets go of is hardly ever cleared away. Mind how much room is left
-	Net.cast_all("toastx", ["Memory leak"]); _act("stomp"); _tele(_gnd(position), 11.0, 1.25, 30.0, 1)
-	_beat(0.15, SPELL, func(i): _v({"f": "ring", "at": _mouth() + _way() * randf_range(rad, 22.0), "u": _way(), "n": _many(6), "s": randf_range(1.6, 3.4), "r0": 0.4, "life": 7.5, "size": 0.9, "look": 0 if i % 2 else 2}), 1.2); _beat(0.8, SPELL, func(i): _volley(6 + i % 2, 0.7, 13.0)); return SPELL + 0.4
+	Net.cast_all("toastx", ["Memory leak"]); _act("stomp"); _tele(_gnd(position), 11.0, 1.25, 20.0, 1)
+	_beat(0.2, SPELL, func(i): _v({"f": "ring", "at": _mouth() + _way() * randf_range(rad, 22.0), "u": _way(), "n": _many(6), "s": randf_range(1.6, 3.4), "r0": 0.4, "life": 7.5, "size": 0.9, "look": 0 if i % 2 else 2}), 1.2); _beat(0.8, SPELL, func(i): _volley(6 + i % 2, 0.7, 13.0)); return SPELL + 0.4
 func _a_batch() -> float:
 	## Two thirds of the floor, three times. The free third moves along.
 	for w in 3: sched(w * 1.8, func():
@@ -1417,7 +1406,7 @@ func _a_batch() -> float:
 			if (i + j + w) % 3 != 0 and q.length() < arena_r - 2.0: _tele(_gnd(arena + q), 6.6, 1.35, 26.0))
 	_beat(0.65, SPELL, func(i): _wheel(24, 7.5, i * 0.25)); return SPELL + 0.3
 func _a_stack() -> float:
-	var a0 := randf() * TAU; var way := _side(); _beat(0.42, SPELL - 0.6, func(i): for q in 4: _line(_gnd(position), _dir(a0 + way * i * 0.2 + q * PI * 0.5), 52.0, 1.6, 0.95, 24.0, 4)); _beat(0.5, SPELL, func(i): _wheel(24, 8.0, -way * i * 0.19)); return SPELL
+	var a0 := randf() * TAU; var way := _side(); _beat(0.42, SPELL - 0.6, func(i): for q in 4: _line(_gnd(position), _dir(a0 + way * i * 0.2 + q * PI * 0.5), 52.0, 1.6, 0.95, 11.0, 4)); _beat(0.5, SPELL, func(i): _wheel(24, 8.0, -way * i * 0.19)); return SPELL
 func _a_rollback() -> float:
 	## Back to the last version that worked, unless somebody breaks the tape first. What it fires meanwhile comes back as well.
 	if hpf > 0.93: return _a_punch()
@@ -1450,7 +1439,7 @@ func _a_fakes() -> float:       # which one of them do you know?
 	for k in mini(2, 4 - there): _then(0.3 * k, func(): Enemies.I.spawn("fake", target.global_position + _way() * 12.0 + Vector3.UP * randf_range(0, 5), Enemies.I.level_at(arena) - 1.0))
 	var a0 := randf() * TAU; var c: Vector3 = target.center(); _beat(0.36, SPELL, func(i): var o := c + _dir(a0 + i * TAU / 3.0) * 22.0; _let_go(range(_many(9)).map(func(_k): return o), func(x, k): return _aim(target, x).rotated(Vector3.UP, (k - _many(9) * 0.5) * 0.16), 10.5)); _beat(1.2, SPELL, func(_i): _ball(70, 8.0)); return SPELL
 func _a_ink() -> float:
-	_act("ink", [6.0]); _beat(0.55, SPELL - 0.8, func(_i): for p in _alive(): for k in 2: _tele(p.center() + p.velocity * 0.45 + (Fx.rv() * randf_range(5, 12) if k else Vector3.ZERO), 5.0, 1.0, 11.0, 8)); _beat(0.7, SPELL, func(_i): _ball(56, 8.0)); return SPELL
+	_act("ink", [6.0]); _beat(0.55, SPELL - 0.8, func(_i): for p in _alive(): for k in 2: _tele(p.center() + p.velocity * 0.45 + (Fx.rv() * randf_range(5, 12) if k else Vector3.ZERO), 5.0, 1.0, 8.0, 8)); _beat(0.7, SPELL, func(_i): _ball(56, 8.0)); return SPELL
 func _a_gulp() -> float:
 	winding = true; _tele(center(), 14.0, 2.4, 40.0)
 	for k in 22: sched(0.1 * k, func(): for p in _alive(): var o: Vector3 = center() - p.center(); if o.length() > 4.0 and o.length() < 48.0: Net.send_to(p.pid, "bump", [0.0, o.normalized() * (1.9 if phase == 1 else 2.3), eid]))
@@ -1514,7 +1503,7 @@ func _a_predict() -> float:     # it marks the way you are going, all of it, eac
 	_beat(1.05, SPELL - 0.8, func(_i):
 		for p in _alive():
 			var v: Vector3 = p.velocity; v.y = 0.0; v = v.limit_length(16.0)
-			for i in (6 if v.length() > 2.0 else 1): _tele(_gnd(p.global_position + v * (0.9 + i * 0.28)), 3.2, 0.95 + i * 0.28, 13.0, 4))
+			for i in (6 if v.length() > 2.0 else 1): _tele(_gnd(p.global_position + v * (0.9 + i * 0.28)), 3.2, 0.95 + i * 0.28, 10.0, 4))
 	_beat(0.7, SPELL, func(i): _volley(7 + i % 2, 1.4, 10.0)); return SPELL
 func _a_feed() -> float:        # it never ends. The gap wanders, so go along with it
 	var u := _way(); var n := 19; var g := [n / 2 - 1]; _beat(0.5, SPELL, func(_i): _sheet(u, n, 1.95, 12.0, [g[0], g[0] + 1] + ([g[0] + 2] if heat < 0.4 else [])); g[0] = clampi(g[0] + [-1, 1, 1, -1, 2, -2][randi() % 6], 3, n - 6)); _beat(1.1, SPELL, func(_i): _volley(6, 0.7, 13.0)); return SPELL

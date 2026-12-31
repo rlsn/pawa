@@ -37,8 +37,10 @@ func _solid(p: Vector3, s: Vector3, yaw := 0.0) -> void:
 
 var signs: Array = []          # [Label3D, English text, format args]
 func _relabel() -> void:
+	_lit = ""
 	for s in signs: s[0].font = Kit.font("bold"); s[0].text = Loc.f(s[1], s[2].map(func(a): return place(a)))
-	for id in stock: for e in stock[id].list: e.l.font = Kit.font("num"); e.name.font = Kit.font("bold"); if e.it != null: e.name.text = it_name(e.it) if e.s.visible else ""; if not e.s.visible: e.l.text = Loc.t("SOLD")
+	for id in stock: for e in stock[id].list: e.l.font = Kit.font("num"); e.name.font = Kit.font("bold"); e.name.text = ""
+	for id in stock: stock[id].lock.font = Kit.font("bold"); if stock[id].list[0].it != null: _show(id)
 	for id in stock: for e in stock[id].cans: e.l.font = Kit.font("num")
 
 static func place(n: String) -> String:
@@ -102,7 +104,8 @@ func _make(p: Dictionary) -> void:
 			var rp := o * Vector3(8.0, 0, 1.6); _label(_mesh(rm, rp, y + PI, 120.0, Color("39d98a")), "RESTOCK", 1.6, 50)
 			var km := Mk.new(); var kp := o * Vector3(-7.6, 0, -2.6)
 			var keeper := Rig.new().build("tourist", Color("ff8a3d"), Color("343a52"), Color("e8c0a0"), Color("4dffb8")); keeper.position = kp; keeper.rotation.y = y + PI; add_child(keeper); anims.append(keeper); _label(keeper, p.n, 2.4, 60, Color("ffe07a"))
-			stock[id] = {"list": list, "rp": rp, "d": p, "cans": _drinks(o * Geo.CANS, y)}; _shelve(id, randi(), FIRST, 0)
+			var hung := Node3D.new(); hung.position = o * Vector3(-0.1, 0, 0); add_child(hung); var ll := _label(hung, "", 3.3, 72, Color("ff8a9a")); ll.visibility_range_end = 70.0
+			stock[id] = {"list": list, "rp": rp, "d": p, "lock": ll, "cans": _drinks(o * Geo.CANS, y)}; _shelve(id, randi(), FIRST, 0)
 		"spawn": spawnp = pos
 		"hatch":      # nobody has used this lift in years
 			var W := Color("6b4a33"); var R := Geo.PIT + 3.4; var top := 27.0
@@ -157,14 +160,16 @@ func _drinks(at: Vector3, yaw: float) -> Array:
 var _lit := ""
 func _beacons() -> void:
 	## Red burns, gold is done, grey and faint is still asleep.
-	var sig := str(Game.bosses_down.keys())
+	var sig := str([Game.bosses_down.keys(), Floors.endless(), Game.practice])
 	if sig == _lit: return
 	_lit = sig
+	for id in stock: _show(id)
 	for id in nodes:
 		var n: Dictionary = nodes[id]
 		if n.d.t != "beacon": continue
 		var dn: bool = Game.bosses_down.has(n.d.boss); var lock := Game.boss_locked(n.d.boss)
 		n.bm.albedo_color = Color(1, 0.8, 0.25, 0.10) if dn else (Color(0.55, 0.55, 0.7, 0.035) if lock else Color(1, 0.2, 0.3, 0.13)); n.node.material_override.set_shader_parameter("glow_col", Color("ffd23f") if dn else (Color("5a5870") if lock else Color("ff3048")))
+		if id == Terrace.ID: n.l.text = Loc.t("LIFT") if dn else "?"      # once she is beaten, see Game.lift_open
 		n.l.modulate = Color("ffd23f") if dn else (Color("a9a6bb") if lock else Color("ff8a9a"))
 
 const NOTE := ["gacha", "arcade", "chest"]
@@ -269,13 +274,27 @@ func _shelve(id: int, sd: int, luck: float, sold: int) -> void:
 	var s: Dictionary = stock[id]; var r := RandomNumberGenerator.new(); r.seed = sd; s.seed = sd; s.luck = luck; s.sold = sold
 	var l := Loot.shelf(r, Floors.pay(s.d.b), maxf(luck, 0.0), s.d.b)
 	for k in Loot.SHELF:
-		var e: Dictionary = s.list[k]; var it = l[k]; e.it = it; e.s.modulate = Color.WHITE
+		var e: Dictionary = s.list[k]; var it = l[k]; e.it = it
 		if it is Dictionary: e.price = int(Game.pot_price(it.pot) * r.randf_range(0.85, 1.2)); e.s.texture = Icons.tex(Icons.pot(it.pot) + ":world")
 		elif it.begins_with("m:"): e.price = int(Game.price(it.substr(2)) * r.randf_range(0.85, 1.25)); e.s.texture = Icons.tex(it.substr(2))
 		else: e.price = heart_price(it); e.s.texture = Icons.tex(it)
 		if not Game.HEARTS.has(it): e.price = Asc.cost(e.price)
-		e.s.visible = true; e.l.text = Kit.num(e.price); var c := Drops.rarity(it); e.name.text = it_name(it); e.name.modulate = c.lightened(0.15); e.glow.set_shader_parameter("glow_col", c)
-		if sold >> k & 1: _sell(e)
+	_show(id)
+
+func _show(id: int) -> void:
+	## What is on the shelves, and as long as the shop is shut only its outline.
+	var s: Dictionary = stock[id]; var n := shut(id); s.lock.text = "" if n == 0 else shut_text(n)
+	for k in Loot.SHELF:
+		var e: Dictionary = s.list[k]; if s.sold >> k & 1: _sell(e); continue
+		var c := Drops.rarity(e.it); e.s.visible = true; e.s.modulate = Color("1d1830") if n else Color.WHITE; e.l.text = "" if n else Kit.num(e.price); e.name.text = "" if n else it_name(e.it); e.name.modulate = c.lightened(0.15); e.glow.set_shader_parameter("glow_col", Color("3a4152") if n else c)
+
+func shut(id: int) -> int:
+	## How many bosses still have to fall before this shop opens, 0 when it is open. Every one that falls opens the shop of the next level, whichever it was.
+	return 0 if Game.practice or Floors.endless() else maxi(Geo.LEVEL[stock[id].d.b] - Game.tier(), 0)
+static func shut_text(n: int) -> String: return Loc.t("Opens after one more boss") if n == 1 else Loc.f("Opens after {0} more bosses", [n])
+func opening(lv: int) -> void:
+	## The boss that just fell opens the shop of this level.
+	for id in stock: if Geo.LEVEL[stock[id].d.b] == lv: var d: Dictionary = stock[id].d; Game.later(6.5, func(): Game.toast(Loc.f("Now open: {0}", [Loc.t(d.n)]), Color("ff8ac0"), "coin", Loc.f("The shop in {0} sells to you now.", [Loc.t(Geo.BIOME_NAME[d.b])])))
 
 func _sell(e: Dictionary) -> void: e.s.visible = false; e.l.text = Loc.t("SOLD"); e.name.text = ""; e.glow.set_shader_parameter("glow_col", Color("3a4152"))
 
@@ -301,7 +320,7 @@ func refund_all() -> void: for k in pend.keys(): refund(k, true)
 
 func _buy(id: int, k: int) -> void:
 	var s: Dictionary = stock[id]; var e: Dictionary = s.list[k]
-	if s.sold >> k & 1 or not Game.spend(e.price): return
+	if shut(id) or s.sold >> k & 1 or not Game.spend(e.price): return
 	s.sold |= 1 << k; _sell(e); Fx.shell(e.p + Vector3.UP * 1.6, 1.4, Color("ffe07a"), 0.3)
 	Game.give(e.it); Game.did("loot"); Sfx.play("buy", -2.0)
 
@@ -363,14 +382,17 @@ func _process(dt: float) -> void:
 	for id in stock:
 		var s: Dictionary = stock[id]
 		if s.d.p.distance_to(c) > 16.0: continue
-		for k in Loot.SHELF:
+		var n := shut(id)
+		if n:
+			for q in s.list.map(func(e): return e.p) + [s.rp]: if q.distance_to(c) < minf(bd, 2.5): bd = q.distance_to(c); near = {"shut": id, "text": shut_text(n)}
+		else: for k in Loot.SHELF:
 			var e: Dictionary = s.list[k]
 			if e.s.visible and Game.HEARTS.has(e.it) and e.price != heart_price(e.it): e.price = heart_price(e.it); e.l.text = Kit.num(e.price)
 			if e.s.visible and e.p.distance_to(c) < minf(bd, 2.5): bd = e.p.distance_to(c); near = {"buy": e, "shop": id, "k": k, "text": Loc.f("Buy {0}", [it_name(e.it)]), "cost": e.price, "it": e.it}      # ui/shop_ui.gd shows the rest
 		for e in s.cans:
 			if e.price != drink_price(): e.price = drink_price(); e.l.text = Kit.num(e.price)
 			if e.p.distance_to(c) < minf(bd, 2.2): bd = e.p.distance_to(c); near = {"buy": e, "text": Loc.f("Buy {0}", [it_name(e.it)]), "cost": e.price, "it": e.it}      # no shop: nobody can take it away from you, so the host is not asked
-		if s.rp.distance_to(c) < minf(bd, 2.4): bd = s.rp.distance_to(c); near = {"restock": id, "text": Loc.t("Restock the shelves"), "cost": _restock_cost(id), "sub": Loc.t("Only your shelves will change.") if Net.online else ""}
+		if n == 0 and s.rp.distance_to(c) < minf(bd, 2.4): bd = s.rp.distance_to(c); near = {"restock": id, "text": Loc.t("Restock the shelves"), "cost": _restock_cost(id), "sub": Loc.t("Only your shelves will change.") if Net.online else ""}
 		for e in s.cans: e.s.scale = Vector3.ONE * lerpf(e.s.scale.x, 1.3 if is_same(near.get("buy"), e) else 1.0, minf(dt * 14.0, 1.0))      # the one you would get
 	near = toys.offer(pl, bd, near)
 	var pal := Rescue.target(pl)      # the nearest one, the same that everybody sees you dance for
@@ -391,9 +413,8 @@ func _prompt(id: int, d: Dictionary) -> String:
 		"arcade": return "" if opened.has(id) else Loc.t("Play for free: survive the wave, win the prize")
 		"station": return Loc.t("Ride the metro")
 		"beacon":
-			if d.boss == Geo.DAIS.boss and not Game.boss: return Loc.t("The book is closed. A pressed flower marks the last page") if Game.bosses_down.has(d.boss) else Loc.t("Open the book")
+			if d.boss == Geo.DAIS.boss and not Game.boss: return Loc.t("Take the lift to the next world") if Game.lift_open() else Loc.t("Open the book")
 			if Game.boss: return Loc.f("{0} is being fought right now. One at a time.", [Loc.t(Geo.BOSS_NAME[Game.boss.type])])
-			if d.boss == "algorithm" and Game.lift_open(): return Loc.t("Take the lift to the endless waves")
 			if Game.boss_locked(d.boss): return Loc.f("THE ALGORITHM ignores you. Defeat other bosses first: {0} of {1}", [Game.tier(), Game.to_wake()])
 			if Game.bosses_down.has(d.boss): return Loc.f("{0} is defeated and will not come back", [Loc.t(Geo.BOSS_NAME[d.boss])])
 			return Loc.f("Challenge {0}", [Loc.t(Geo.BOSS_NAME[d.boss])])
@@ -406,6 +427,7 @@ func _gacha_cost(p: Vector3) -> int: return Asc.cost(Loot.gacha_cost(lvl(p)))
 func use() -> void:
 	if toys.use(near): return
 	if near.is_empty(): Waves.I.ready(); return
+	if near.has("shut"): Sfx.play("deny", -4.0); return
 	if near.has("buy"):
 		if not Game.can_hold(near.buy.it): Game.bag_full(); return
 		if not near.has("shop"):
@@ -423,7 +445,7 @@ func use() -> void:
 		"arcade": Net.to_host("arcade", [id])
 		"station": Game.ui.open_map(true)
 		"beacon":
-			if d.boss == "algorithm" and Game.lift_open() and not Game.boss: Game.ui.show_lift(); return
+			if d.boss == Geo.DAIS.boss and Game.lift_open() and not Game.boss: Game.ui.show_lift(); return
 			if Game.boss or Game.boss_locked(d.boss) or Game.bosses_down.has(d.boss): Sfx.play("deny", -4.0); return
 			Net.to_host("summon", [id])
 
@@ -545,5 +567,5 @@ func _on_summon(_from: int, a: Array) -> void:
 	if not nodes.has(a[0]): return
 	var d: Dictionary = nodes[a[0]].d
 	if Game.bosses_down.has(d.boss): return      # each one falls once in a world
-	if d.boss == Geo.DAIS.boss: Enemies.I.spawn("boss:" + d.boss, Vector3(0, Terrace.Y + 0.05, -9.0), float(Geo.LEVEL[Geo.DAIS.b])); return
+	if d.boss == Geo.DAIS.boss: Enemies.I.spawn("boss:" + d.boss, Vector3(0, Terrace.Y + 0.05, -9.0), float(Geo.boss_level(d.boss))); return
 	Enemies.I.spawn("boss:" + d.boss, d.p + Vector3(0, 0, 8 if d.boss != "gridlock" else 20), lvl(d.p))

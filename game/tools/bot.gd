@@ -718,7 +718,7 @@ func s_lady() -> void:
 	T.up = 0.98; await _until(func(): return T.there); P.global_position = Vector3(0, 3.0, 40); await wait(0.8); check("there is a floor, for the shader too", absf(World.I.height(12, -7) - Terrace.Y) < 0.01 and P.is_on_floor() and not P.swim and absf(P.global_position.y - Terrace.Y) < 0.4)
 	check("with a lot of room (%d m)" % (Terrace.R * 2), Terrace.R > 120.0 and absf(World.I.height(100, 60) - Terrace.Y) < 0.01); check("and pages to the shore (%d)" % T.pages.size(), T.pages.size() > 3)
 	Net.to_host("summon", [Terrace.ID]); await wait(0.3); var l := Game.boss as Lady; check("whoever opens the book meets her", l != null and l.type == "claude")
-	var best: float = ["terms", "legacy", "deepfake"].map(func(b): return Boss.health(b)).max(); check("five times as tough as the toughest of the three (%d)" % l.maxhp, l.maxhp / (best * Asc.hp(true)) > 5.0 and absf(l.maxhp / Asc.hp(true) - 8590185.0) < 50.0)
+	var best: float = ["terms", "legacy", "deepfake"].map(func(b): return Boss.health(b)).max(); check("two levels tougher than the three (%d)" % l.maxhp, absf(l.maxhp / (best * Asc.hp(true)) - pow(Floors.GROW, 2.0)) < 0.01)
 	Enemies.I.spawn("thug", Vector3(20, 3, 20), 3.0); var h0 := l.hp; l.take(5000.0, 0, Vector3.ZERO, 1); await wait(1.3); check("nothing hurts her while she makes her entrance", l.hp == h0); l.intro = 0.05; await wait(1.4); check("she fights alone", Enemies.I.units.all(func(e): return e.boss or e.is_dummy()))
 	P.global_position = Vector3(0, 3.0, Terrace.R - 9.0); await wait(0.1)
 	for i in 30: P.velocity = Vector3(0, 9, 34); await get_tree().physics_frame
@@ -726,7 +726,7 @@ func s_lady() -> void:
 	l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.2); check("the first phase ends at two thirds", l.phase == 2 and absf(l.hpf - 2.0 / 3.0) < 0.01 and l.rest_t > 0.0); l.take(1e8, 0, Vector3.ZERO, 1); check("she cannot be hurt between two phases", l.phase == 2); await wait(Lady.BETWEEN + 0.6)
 	check("then she goes on", l.card != "" and l.phase == 2); l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.2); check("the second at one third", l.phase == 3 and absf(l.hpf - 1.0 / 3.0) < 0.01); await wait(Lady.BETWEEN + 0.3); l.hp = l.maxhp * 0.05; await wait(0.3); check("she has one last spell", l.last_word)
 	await wait(1.5); check("the sky is full of it (%d)" % Barrage.I.count(), Barrage.I.count() > 300); l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.4); check("she takes a bow, and every shot is gone", l.bow_t >= 0.0 and Barrage.I.count() == 0 and not Game.bosses_down.has("claude"))
-	await _until(func(): return Game.boss == null); await wait(0.5); check("and is gone", Game.bosses_down.has("claude") and Game.drops.items.size() > 5); Net.to_host("summon", [Terrace.ID]); await wait(0.3); check("once in a world", Game.boss == null and T.there); await wait(1.0)
+	await _until(func(): return Game.boss == null); await wait(0.5); check("and is gone", Game.bosses_down.has("claude") and Game.drops.items.size() > 5); Net.to_host("summon", [Terrace.ID]); await wait(0.3); check("once in a world", Game.boss == null and T.there); check("her book is a lift now", Game.lift_open() and Game.poi.nodes.has(Terrace.ID) and Game.poi._prompt(Terrace.ID, Game.poi.nodes[Terrace.ID].d).contains("lift")); await wait(1.0)
 
 func s_ladyagain() -> void:
 	## When everybody leaves her, the book opens again. And a new world knows nothing of her.
@@ -752,7 +752,7 @@ func s_ladyjoin() -> void:
 	check("her shots are here (%d)" % Barrage.I.fired, await _until(func(): return Barrage.I.count() > 60, 10.0))
 	Net.to_host("ehit", [[[l.eid, 1.0, 0, Vector3.ZERO]]])
 	check("the next phase comes at the same time", await _until(func(): return l.phase == 3, 20.0) and Terrace.I.act_to == 3); check("and her farewell", await _until(func(): return l.bow_t >= 0.0, 25.0))
-	check("beaten for everybody", await _until(func(): return Game.bosses_down.has("claude"), 20.0)); await wait(0.5); var pl := got.filter(func(q): return q[0].e == "play"); check("counted as one game, once the host had told us about it", pl.size() == 1 and pl[0][0].m == "join" and not pl[0][1]); check("and she counts for us too", got.any(func(q): return q[0].e == "boss" and q[0].b == "claude" and q[0].l == 12)); Count.tap = Callable()
+	check("beaten for everybody", await _until(func(): return Game.bosses_down.has("claude"), 20.0)); await wait(0.5); var pl := got.filter(func(q): return q[0].e == "play"); check("counted as one game, once the host had told us about it", pl.size() == 1 and pl[0][0].m == "join" and not pl[0][1]); check("and she counts for us too", got.any(func(q): return q[0].e == "boss" and q[0].b == "claude" and q[0].l == 14)); Count.tap = Callable()
 
 func _dodge(secs: float, still: bool, mid := Vector3.ZERO, room := 100.0) -> Array:
 	## Somebody who looks a second ahead and walks where it is emptiest. How often are they hit?
@@ -816,7 +816,7 @@ func _dance(part: int) -> void:
 		_haste(1); Barrage.here().set_process(true); Enemies.I.clear(); Combat.I.clear(); var r := Geo.HIDDEN.map(func(h): return h.boss).find(id) + 1; var c: Vector3
 		if r > 0: _realm(r, Vector3(Geo.HIDDEN[r - 1].at.x, 6.0 if r == 3 else 0.0, Geo.HIDDEN[r - 1].at.y + 20)); c = World.I.stand(Geo.hidden(r)); Weather.I.change(Geo.HIDDEN[r - 1].b, "clear", 900.0)
 		else: var ar: Dictionary = Geo.arena(id); go(ar.p.x, ar.p.y + 18.0, 1.0); c = Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y); Weather.I.change(ar.b, "clear", 900.0)
-		await wait(0.2); var b: Boss = Enemies.I.spawn("boss:" + id, c, 0.0); await wait(2.4); var from := P.global_position; b.edge = Tricks.press(lv); b.heat = Tricks.heat(lv); _haste(6); Barrage.I.set_process(false); var sum := [0, 0]; var top := 0; var n := 0      # the shots are judged at every step here, not at every picture
+		await wait(0.2); var b: Boss = Enemies.I.spawn("boss:" + id, c, 0.0); await wait(2.4); var from := P.global_position; b.edge = Tricks.press(lv); b.heat = Tricks.heat(lv); b.rush = Floors.rush(lv); _haste(6); Barrage.I.set_process(false); var sum := [0, 0]; var top := 0; var n := 0      # the shots are judged at every step here, not at every picture
 		for ph in 2: for a in Boss.ACTS[id][ph]:
 			var out := []; var secs := 0.0
 			for still in [true, false]:
@@ -859,10 +859,10 @@ func s_econ() -> void:
 	var c: Dictionary = find.call("chest"); P.global_position = c.p + Vector3(1.6, 0.4, 0); await wait(0.3)
 	check("chest prompt: " + str(poi.near.get("text", "none")), poi.near.has("id")); await snap(); var before := Game.inv.duplicate(); var g := Game.gold; poi.use(); await wait(2.2)
 	check("chest pays out and charges", Game.inv != before and Game.gold < g); check("chest cannot be reopened", not (poi.near.has("id") and poi.near.d.t == "chest"))
-	for id in poi.stock:
+	for id in [_first_shop()]:
 		var e: Dictionary = poi.stock[id].list[0]; P.global_position = e.p + Vector3(0, 0.3, 1.2).rotated(Vector3.UP, poi.stock[id].d.yaw); P.yaw = poi.stock[id].d.yaw; P.pitch = -0.15; break
 	await wait(0.6); check("shop prompt: " + str(poi.near.get("text", "none")), poi.near.has("buy")); await snap(); g = Game.gold; poi.use(); await wait(0.2); check("shop purchase", Game.gold < g)
-	for id in poi.stock:
+	for id in [_first_shop()]:
 		var sd := 1; while not Game.HEARTS.has(poi.stock[id].list[-1].it): poi._shelve(id, sd, 0.0, 0); sd += 1
 		var e: Dictionary = poi.stock[id].list[-1]; P.global_position = e.p + Vector3(0, 0.3, 1.2).rotated(Vector3.UP, poi.stock[id].d.yaw); await wait(0.4); var mh: float = P.max_hp; var pr: int = e.price; check("heart on the shelf for %d: %s" % [pr, poi.near.get("text", "none")], Game.HEARTS.has(poi.near.get("it"))); await snap(); poi.use(); await wait(0.2)
 		check("a bought heart adds what it says and the next costs more", is_equal_approx(P.max_hp, mh + Game.HEART_HP[e.it]) and Pois.heart_price(e.it) > pr); break
@@ -1210,7 +1210,7 @@ func _acts(part: int) -> void:
 		for a in acts:
 			var lost := []; var near := Vector3.ONE * 99.0; var most := 0; var marks := 0; var sooner := 9.0; var secs := 0.0; var shots := 0
 			for way in 2:
-				b.queue.clear(); C.clear(); b._act("mode", [""]); b.winding = false; b.shell_t = 0.0; b.hop = 0.0; b.goal = Vector3.ZERO; b.edge = deep; b.heat = maxf(deep, 0.08); b.phase = acts[a]; b.trick_t = 99.0; b.act_cd = 99.0; b.wave = 3; b.hp = b.maxhp * 0.9; b.target = P; b.stun = 0.0
+				b.queue.clear(); C.clear(); b._act("mode", [""]); b.winding = false; b.shell_t = 0.0; b.hop = 0.0; b.goal = Vector3.ZERO; b.edge = deep; b.heat = maxf(deep, 0.08); b.rush = deep; b.phase = acts[a]; b.trick_t = 99.0; b.act_cd = 99.0; b.wave = 3; b.hp = b.maxhp * 0.9; b.target = P; b.stun = 0.0
 				Enemies.I.units.filter(func(e): return not e.boss).map(func(e): Enemies.I._remove(e)); if not id in Boss.SNAKES and id != "deepfake": b.position = c
 				P.global_position = stand; P.velocity = Vector3.ZERO; P.hp = P.max_hp; P.iframe = 0.0; P.shaken = 0.0; P.burn = 0.0; P.tox = 0.0; var took := 0.0; var known := {}; var t := 0.0; var pos := stand; var had := Barrage.here().fired; var body: bool = id in Boss.SNAKES and not a in ["dive", "breach"]; if body: b.position = c + Vector3.UP * 26.0      # its body is not what is tested
 				await get_tree().physics_frame
@@ -1505,8 +1505,7 @@ func s_permadeath() -> void:
 	# unlimited lives
 	say.call("-Immortal"); check("-immortal", Game.unlimited() and Game.run.cheat and not Game.run.ok and heard.call("Unlimited lives")); await snap(); _drop_dead(); await wait(0.5); await snap(); check("up again by yourself", await _until(func(): return not P.down, 6.0) and Game.world == id and not o.visible)
 	m.to_title(); await wait(0.3); Game.open_world(id); await begun.call(); check("a save remembers it", Game.unlimited() and Game.run.cheat and heard.call("Unlimited lives"))
-	for a in Geo.ARENAS: Game.bosses_down[a.boss] = true
-	var best := Game.record; Game.take_lift(); await wait(0.6); check("and so does the lift", W.resting() and Game.unlimited() and Game.run.cheat and not Game.run.ok and Game.run.tok == ""); check("no record for that", Game.record == best); Game.owed = 0; Game.ui.close_all(); var w := Floors.wave
+	var best := Game.record; await _wave(26); await wait(0.4); check("and it stays that way in the waves", W.resting() and Game.unlimited() and Game.run.cheat and not Game.run.ok and Game.run.tok == ""); check("no record for that", Game.record == best); Game.owed = 0; Game.ui.close_all(); var w := Floors.wave
 	W._fight(w); await wait(0.6); P = Game.player; _drop_dead(); await wait(0.4); check("down in a wave", P.down); await snap(); check("it starts over, from town", await _until(func(): return W.resting() and not P.down, 6.0) and Floors.wave == w and P.hp > P.max_hp - 1.0 and Game.world == id and not o.visible)
 	say.call("-immortal"); check("off again, and still not one that counts", not Game.unlimited() and Game.run.cheat and not Game.run.ok and heard.call("You have one life")); W._fight(w); await wait(0.6); _drop_dead(); check("now it is over", await _until(func(): return o.visible and o.kind == "fallen", 6.0) and o.fell_at == w)
 	check("and kept off the Pawaboard", Board.I.state == "cheat" and Board.mine.due.is_empty() and not Game.worlds.all.has(id)); await wait(1.2); await snap(); m.to_title(); await wait(0.3)
@@ -1542,8 +1541,7 @@ func s_fly() -> void:
 	go(0, 0); P.global_position.y = 200.0; for i in 40: P.jbuf = 0.14; await wait(0.2)
 	check("up into The Cloud that way (%d m)" % P.global_position.y, P.global_position.y > Geo.SKY_Y and not P.down); go(0, 330)
 	m.to_title(); await wait(0.3); Game.open_world(id); told.clear(); await begun.call(); check("a save remembers it", Game.flies() and Game.run.cheat and heard.call("Unlimited jumps"))
-	for a in Geo.ARENAS: Game.bosses_down[a.boss] = true
-	var best := Game.record; Game.take_lift(); await wait(0.6); check("and so does the lift, without a record", Game.flies() and Game.run.cheat and not Game.run.ok and Game.run.tok == "" and Game.record == best); Game.owed = 0; Game.ui.close_all()
+	var best := Game.record; await _wave(26); await wait(0.4); check("and it stays that way in the waves, without a record", Game.flies() and Game.run.cheat and not Game.run.ok and Game.run.tok == "" and Game.record == best); Game.owed = 0; Game.ui.close_all()
 	await say.call("-fly"); P = Game.player; few = await _hops(5); check("off again, and still not one that counts", few == 1 and not Game.flies() and Game.run.cheat and not Game.run.ok and heard.call("No more unlimited jumps"))
 	var w := Floors.wave; Waves.I._fight(w); await wait(0.6); _drop_dead(); check("the end is kept off the Pawaboard", await _until(func(): return Game.ui.over.visible, 6.0) and Board.I.state == "cheat" and Board.mine.due.is_empty()); await wait(1.2); await snap(); m.to_title(); await wait(0.3)
 	Game.new_game(0); await begun.call(); id = Game.world; Game.stats.time = 500.0; Game.save(); m.to_title(); await wait(0.3); Game.enter_practice(); m.start("practice", ""); await wait(0.4); P = Game.player; P.bot = {"x": false}; await say.call("-fly"); many = await _hops(5); check("free in the practice room", many == 5 and not Game.run.get("cheat", false)); m.to_title(); await wait(0.3)
@@ -1652,7 +1650,7 @@ func s_awards() -> void:
 	var e := InputEventKey.new(); e.physical_keycode = KEY_ENTER; e.pressed = true; Input.parse_input_event(e); await wait(0.3); check("Enter goes on to the end of the run", o.visible and not o.gala and o.rigs.is_empty() and not o._hit("fagain").is_empty()); await wait(1.0); await snap()
 	# six of them, on a won run
 	var names := ["Shun", "Mochi", "小明", "BigKevin_2009", "さくら", "Al"]; for i in range(1, 6): Net.peers[i + 40] = {"name": names[i], "color": i * 2, "look": Look.random()}; Awards.sheets[i + 40] = [[{}, {"aid": 5.0, "jump": 900.0}, {"down": 7.0, "roll": 44.0}, {"chat": 44.0}, {"build": 1500.0}, {}][i], Time.get_ticks_msec()]
-	Game.pname = names[0]; Awards.asked_at = Time.get_ticks_msec(); Awards.sheets[Net.my_id] = [{"lava": 23.0}, Awards.asked_at]; o.victory(); check("six cards", await _until(func(): return o.cast.size() == 6, 5.0) and o.cast[-1].me); await wait(2.0); await snap(); await wait(3.4); await snap(); check("all open", o.turned == 6); o._press(o._hit("on")); await wait(0.6); check("then the victory", o.visible and o.kind == "victory" and not o.gala and not o._hit("lift").is_empty()); Net.peers.clear(); Awards.on = false
+	Game.pname = names[0]; Awards.asked_at = Time.get_ticks_msec(); Awards.sheets[Net.my_id] = [{"lava": 23.0}, Awards.asked_at]; o.victory(); check("six cards", await _until(func(): return o.cast.size() == 6, 5.0) and o.cast[-1].me); await wait(2.0); await snap(); await wait(3.4); await snap(); check("all open", o.turned == 6); o._press(o._hit("on")); await wait(0.6); check("then the victory", o.visible and o.kind == "victory" and not o.gala and not o._hit("keep").is_empty()); o._press(o._hit("keep")); await wait(0.3); check("one button, and the run goes on", not o.visible and Game.playing and not Game.ui_open); Net.peers.clear(); Awards.on = false
 
 func s_awardhost() -> void:
 	## Pairs with s_awardjoin: both see the same prizes, and the way back to the room is behind them.
@@ -1705,8 +1703,7 @@ func s_wavelook() -> void:
 	## What the endless waves say on the screen, one after another. --r=1: the pages around them, --r=2: a boss, and losing to it.
 	get_viewport().scaling_3d_scale = 0.4; P.god = true; Enemies.I.paused = true; Game.top = 17; Game.record = 23
 	if _r() == 1 and _tag() != "":
-		for q in Geo.ARENAS: Game.bosses_down[q.boss] = true
-		Game.ui.show_lift(); await wait(1.5); await snap(); Game.take_lift(); await wait(1.2); Game.ui.open_map(false); await wait(0.6); await snap(); Game.ui.close_all(); Game.ui.open_pause(); await wait(0.6); await snap(); Game.save(); get_parent().to_title(); await wait(0.5)
+		await _wave(26); await wait(1.2); Game.ui.open_map(false); await wait(0.6); await snap(); Game.ui.close_all(); Game.ui.open_pause(); await wait(0.6); await snap(); Game.save(); get_parent().to_title(); await wait(0.5)
 		var u: Ui = Game.ui; u.menu._side("saves"); await wait(0.6); await snap(); u.menu._side("new"); u.menu.lobby.level = 10; await wait(0.6); await snap(); return
 	await _wave(18, ["hot", "tiles"], "merge"); Game.owed = 0; await wait(1.4); await snap()
 	if _tag() != "2": Waves.I._fight(18); await wait(1.4); await snap(); await wait(4.0); await snap(); await _through(); await wait(0.6); await snap(); return
@@ -1729,15 +1726,38 @@ func s_waveramp() -> void:
 		print("WAVE %d %s dps %d: %s in %.0f s, %.1f lives, %d at once%s" % [w - 1 + k, q.skill, q.dps, W.s.boss if W.s.boss != "" else Geo.BIOME_NAME[W.s.b], t, took / P.max_hp, most, "" if W.s.ph != "fight" else ", not done (%d left, boss at %d%%)" % [W.remaining(), int(Game.boss.hpf * 100) if is_instance_valid(Game.boss) else 0]], "" if log.is_empty() else "  seals %s" % log)
 	_haste(1)
 
+func _no_one_left() -> void: for b in Geo.ARENAS.map(func(a): return a.boss) + Terrace.KEYS + ["claude"]: Game.bosses_down[b] = true
 func s_lift() -> void:
-	## A finished run at another level: the beacon is a lift now, and goes up into the endless waves. And saves from when there were floors.
-	P.god = true; Enemies.I.paused = true; Game.asc = 3; var id := -1; for n in Game.poi.nodes: if Game.poi.nodes[n].d.get("boss", "") == "algorithm": id = n
-	check("no lift before the finale", not Game.lift_open()); Game.add_mod("home", 2, true); Game.powers[0].set_slots(["dmg", "spark", "fire", "", ""]); Game.touch(); Game.gold = 50000; Game.perks = ["cardio"]; Game.sigs = {"bylaw": true}
-	for q in Geo.ARENAS: Game.bosses_down[q.boss] = true
-	Game.my_bosses = Game.bosses_down.duplicate(); check("levels stay what they are on the map", Floors.lv(Geo.B.PLAINS) == 0)
-	P.global_position = Game.poi.nodes[id].d.p + Vector3(0, 0.5, 3); await wait(0.4); check("the beacon is a lift now", Game.poi.near.get("text", "").contains("lift")); Game.poi.use(); await wait(0.7); var o: OverUi = Game.ui.over; check("it says where it goes", o.visible and o.kind == "lift"); await snap()
-	o._press(o._hit("go")); await wait(1.0); check("the endless waves, as hard as the end of the map (wave %d, level %.1f)" % [Floors.wave, Floors.level()], Game.asc == 10 and Floors.wave == Game.lift_to() and Waves.I.resting() and absf(Floors.level() - Floors.FIRST) < 2.0)
-	check("you keep everything", Game.powers[0].slots[1] == "spark" and Game.inv.get("home", 0) == 2 and Game.gold == 50000 and Game.perks == ["cardio"] and Game.sigs.has("bylaw") and Game.owed == 0); check("nobody has been beaten here", Game.bosses_down.is_empty() and Game.my_bosses.is_empty() and not o.visible)
+	## Once LADY CLAUDE is beaten, her book is a lift to the next world, ten levels higher. THE ALGORITHM leaves none behind.
+	P.god = true; P.bot = {"x": 1}; Enemies.I.paused = true; Game.asc = 3; var poi := Game.poi; var id := -1; for n in poi.nodes: if poi.nodes[n].d.get("boss", "") == "algorithm": id = n
+	Game.add_mod("home", 2, true); Game.powers[0].set_slots(["dmg", "spark", "fire", "", ""]); Game.touch(); Game.gold = 50000; Game.perks = ["cardio"]; Game.sigs = {"bylaw": true}; Game.hearts = 14.0; Game.gifts = 14; Game.stats.time = 500.0; Game.stats.kills = 77; Game.won = true; _no_one_left(); Game.bosses_down.erase("claude"); Terrace.I.raise(true)
+	P.global_position = poi.nodes[id].d.p + Vector3(0, 0.5, 3); await wait(0.4); poi.use(); check("no lift where THE ALGORITHM stood", not Game.lift_open() and poi.near.get("text", "").contains("will not come back") and not Game.ui.over.visible)
+	P.global_position = Vector3(0, Terrace.Y + 0.5, 3); await wait(0.4); check("the book opens a fight", poi.near.get("text", "") == "Open the book" and poi.nodes[Terrace.ID].l.text == "?"); Game.bosses_down["claude"] = true; Game.my_bosses = Game.bosses_down.duplicate(); await wait(0.4); check("and is a lift when she is beaten", poi.near.get("text", "").contains("lift") and poi.nodes[Terrace.ID].l.text == "LIFT"); await snap()
+	var was := Game.world; var end := Boss.health("algorithm"); poi.use(); await wait(0.7); var o: OverUi = Game.ui.over; check("it says where it goes", o.visible and o.kind == "lift"); await snap(); o._press(o._hit("stay")); await wait(0.3); check("not yet", not o.visible and Game.world == was); poi.use(); await wait(0.7)
+	Game.save(); check("the first world is saved", Game.worlds.all[was].kept); o._press(o._hit("go")); check("another world", await _until(func(): return Game.world != was and Game.playing and Game.player != null, 30.0)); P = Game.player; P.god = true; P.bot = {"x": 1}; Enemies.I.paused = true; await wait(0.8); poi = Game.poi
+	check("NG+1, at the same ascension", Floors.plus == 1 and Game.asc == 3 and not Floors.endless() and Worlds.after(was) == Game.world); _levels(1); check("the first boss has as much as the last one had", is_equal_approx(Boss.health("hoa"), end)); await snap()
+	check("you keep everything", Game.powers[0].slots[1] == "spark" and Game.inv.get("home", 0) == 2 and Game.gold == 50000 and Game.perks == ["cardio"] and Game.sigs.has("bylaw") and Game.owed == 0 and Game.stats.kills == 77 and Game.hearts == 14.0 and Game.skipped == 0)
+	check("nobody has been beaten here", Game.bosses_down.is_empty() and Game.my_bosses.is_empty() and not Game.won and not o.visible); check("the shops open one by one again", poi.stock.keys().all(func(k): return poi.shut(k) == mini(Geo.LEVEL[poi.stock[k].d.b], 10)))
+	check("the terrace is gone, and the book with it", not Terrace.I.there and not poi.nodes.has(Terrace.ID) and World.I.height(0, 0) < -1.0); check("it takes the place of the old save", not Game.worlds.all.has(was) and Game.worlds.all[Game.world].kept and Game.worlds.saves().size() == 1)
+	go(0, 330); Enemies.I.spawn("thug", P.global_position + Vector3(0, 0, -9), Enemies.I.level_at(P.global_position)); await wait(0.2); var e: Enemy = Enemies.I.units[-1]; check("its monsters are at level 11 (%.1f, %s HP)" % [e.level + 1.0, Kit.num(e.maxhp)], e.level >= 10.0 and e.level < 10.5 and e.maxhp > Floors.lasts(1.0) * Floors.ramp(9.5)); Enemies.I.clear()
+	var hp: float = P.max_hp; await _kill("hoa", 60.0); check("a boss pays a choice and max HP again", Game.owed == 1 and Game.hearts == 15.0 and P.max_hp > hp and Game.my_bosses.has("hoa")); check("and what is for sale grows with it (x%d)" % Floors.n, Floors.n > 1 and Game.poi.stock.keys().any(func(k): return poi.shut(k) == 0 and Geo.LEVEL[poi.stock[k].d.b] == 1))
+	var m := get_parent(); id = Floors.n; was = Game.world; m.to_title(); await wait(0.5); m.ui.menu._side("saves"); await wait(0.4); check("the save says which world it is", m.ui.menu.lobby.title_of(Game.worlds.all[was]).contains("NG+1")); await snap(); Game.open_world(was); m.ui.go("solo", ""); await _begun()
+	check("and goes on there", Floors.plus == 1 and Floors.n == id and Game.tier() == 1 and Game.gold >= 50000 and Game.hearts == 15.0); Game.enter_practice(); check("the practice room is not harder for it", Floors.base() == 0); Game.leave_practice(); check("and the world still is", Floors.base() == 10)
+	_no_one_left(); Game.my_bosses = Game.bosses_down.duplicate(); Game.take_lift(); check("and on to NG+2", await _until(func(): return Game.world != was and Game.playing and Game.player != null, 30.0)); P = Game.player; P.god = true; P.bot = {"x": 1}; Enemies.I.paused = true; await wait(0.5); _levels(2); check("still with everything", Game.gold >= 50000 and Game.inv.get("home", 0) == 2 and Game.hearts == 15.0)
+
+func _levels(k: int) -> void:
+	var by := 10 * k + 1; check("NG+%d: the regions from level %d, THE ALGORITHM at %d, the hidden three at %d, LADY CLAUDE at %d" % [k, by, by + 10, by + 12, by + 14], Floors.plus == k and range(11).all(func(l): return Floors.lv(Geo.ARENAS[l].b) + 1 == by + l and Geo.boss_level(Geo.ARENAS[l].boss) + 1 == by + l) and Geo.boss_level("algorithm") + 1 == by + 10 and Geo.HIDDEN.all(func(h): return Geo.boss_level(h.boss) + 1 == by + 12) and Geo.boss_level("claude") + 1 == by + 14)
+
+func s_liftmap() -> void:
+	## From a random map the lift goes to another random one.
+	var m := get_parent(); m.to_title(); await wait(0.5); Game.new_game(2, Worlds.on_map(42, PackedByteArray([1, 2, 3, 4]))); m.ui.go("solo", ""); check("a random map", await _begun(90.0) and Geo.map > 0); var sd: int = Geo.map; var was := Game.world; Game.gold = 4321; Game.stats.time = 500.0; _no_one_left(); Game.my_bosses = Game.bosses_down.duplicate(); Game.found = {"1": 1}
+	Game.take_lift(); check("on we go", await _until(func(): return Game.world != was and Game.playing and not m._busy, 90.0)); P = Game.player; P.god = true; await wait(0.8); check("another random map (%d, then %d)" % [sd, Geo.map], Geo.map > 0 and Geo.map != sd and Worlds.map_of(Game.world) == Geo.map); _levels(1)
+	check("with what we had, and nothing of the old map", Game.gold == 4321 and not Game.found.has("1") and Game.tier() == 0 and Worlds.follows(Game.world, was) and not Game.worlds.all.has(was) and P.is_on_floor()); await snap()
+
+func s_learning() -> void:
+	## What builds learn in the endless waves: mergers, stronger potentials, your own idea. And saves from when there were floors.
+	P.god = true; Enemies.I.paused = true; Game.powers[0].set_slots(["dmg", "spark", "fire", "", ""]); check("levels stay what they are on the map", Floors.lv(Geo.B.PLAINS) == 0)
+	await _wave(26); Game.add_mod("home", 2, true); Game.touch(); Game.gold = 50000; Game.inv["home"] = 2; check("the endless waves", Game.asc == 10 and Floors.wave == 26 and Waves.I.resting())
 	Game.choose_perk("merge:spark:home"); Game.owed = 0; check("a merger takes no slot", Game.own.spark == ["home"] and Game.powers[0].slots.count("home") == 0 and Mods.get_mod(Game.grow.spark).own_ids == ["home"])
 	var twice := 2 if Floors.pays("core") else 1; var pm: int = Game.powers[1].pot.mana; Game.choose_perk("core:1"); check("a stronger potential", Game.powers[1].pot.mana > pm and Game.powers[1].pot.up == twice)
 	var cap: int = Game.powers[0].pot.cap; for k in ["slot", "always:kb", "always:home", "affix:crit", "affix:crit"]: Game.choose_perk("core:0:" + k)
@@ -1823,7 +1843,7 @@ func s_rules() -> void:
 		for k in EnemyDB.E:
 			if k == "dummy": continue
 			var e := Enemies.I.spawn(k, P.global_position + Vector3(n % 7 * 3 - 9, 3.0 if EnemyDB.E[k].ai == "fly" else 0.0, -9.0 - n / 7 * 3), Enemies.I.level_at(P.global_position), n % 4 if n % 5 == 0 else -1); n += 1
-			if not is_finite(e.maxhp) or e.maxhp < 100.0 or e.maxhp > 3e6: bad.append([k, e.maxhp])
+			if not is_finite(e.maxhp) or e.maxhp < 100.0 or e.maxhp > 1e7: bad.append([k, e.maxhp])
 		check("%s: all monsters of wave 85 %s" % [r, bad], bad.is_empty()); await wait(1.6)
 		for e in Enemies.I.units.duplicate(): if not e.boss and not e.is_dummy() and not e.dead: e.take(1e12, 0, Vector3.ZERO, 1)
 		await wait(0.3); var left := Enemies.I.units.filter(func(e): return not e.is_dummy()).size(); check("%s: %d pieces left" % [r, left], (left > 20) if r == "split" else left < 24)
@@ -2455,13 +2475,15 @@ func s_maps() -> void:
 	## A new world on a random map, from the title: it is another one, it works, a save finds it again, and the classic one is still there.
 	var m := get_parent(); var u: Ui = m.ui; var L := u.menu.lobby; m.to_title(); await wait(0.5); var old: int = Game._stamp(); var n0: int = Game.poi.nodes.size(); var dummies: int = Enemies.I.units.size()
 	check("ids tell the map", Worlds.map_of("0123456789abcdef") == 0 and Worlds.map_of("roomxyz1") == 0 and Worlds.map_of("x0000002a00112233") == 42 and Worlds.map_of("x0000002a00112233a10") == 42 and Worlds.map_of("xylophones1234567") == 0 and Worlds.map_of(Worlds.new_id()) == 0 and Worlds.map_of(Worlds.new_id(true)) > 0 and Worlds.map_of(Worlds.on_map(42, PackedByteArray([1, 2, 3, 4]))) == 42)
+	var w1 := Worlds.after("0123456789abcdef"); var r0 := "x0000002a00112233"; var r1 := Worlds.after(r0); check("and which world they follow (%s, %s)" % [w1, r1], w1 == "0123456789abcdefp1" and Worlds.after(w1) == "0123456789abcdefp2" and Worlds.plus_of(w1) == 1 and Worlds.plus_of(w1 + "a10") == 1 and Worlds.plus_of("0123456789abcdef") == 0 and Worlds.plus_of(r0) == 0 and Worlds.plus_of(Worlds.after(r1)) == 2 and Worlds.map_of(r1) > 0 and r1.length() == 19)
+	check("only what comes after goes on", Worlds.follows(w1, "0123456789abcdef") and Worlds.follows(Worlds.after(Worlds.after(r1)), r0) and not Worlds.follows("0123456789abcdef", w1) and not Worlds.follows(w1, w1) and not Worlds.follows(w1, r0) and not Worlds.follows(w1, "") and not Worlds.follows(Worlds.new_id(), "0123456789abcdef"))
 	u.menu._side("new"); await wait(0.4); check("random unless you say otherwise", L.fresh_map and Worlds.map_of(L.opts("host").new.world) > 0); u.menu._press(u.menu._hit("map0")); check("classic if you do", not L.fresh_map and Worlds.map_of(L.opts("host").new.world) == 0); u.menu._press(u.menu._hit("map1")); check("the choice", L.fresh_map); await wait(0.2); await snap(); var t := Time.get_ticks_msec(); u.menu._press(u.menu._hit("newgo")); await wait(0.6); check("the loading screen is up", u.loading.visible and not Game.playing); await snap()
 	var up := await _begun(); check("a random map in %.1f s" % ((Time.get_ticks_msec() - t) / 1000.0 - 0.5), up and not u.loading.visible); var id := Game.world; var sd: int = Geo.map; var mark: int = Game._stamp()
 	check("it is another one", sd > 0 and Worlds.map_of(id) == sd and mark != old and Geo.ARENAS.map(func(a): return a.boss).slice(1, 10) != ["hermit", "oldgrowth", "headhunter", "gridlock", "innerpeace", "meltdown", "abszero", "burnrate", "bluescreen"]); print("  map ", sd, " ", Geo.ARENAS.map(func(a): return a.boss))
 	check("you stand in the first town, by the dummies", P.is_on_floor() and P.global_position.distance_to(Vector3(0, P.global_position.y, 470)) < 5.0 and Enemies.I.units.size() == dummies and World.I.biome(P.global_position.x, P.global_position.z, P.global_position.y) == Geo.B.PLAINS); await wait(1.0); await snap()
 	check("every camp, station and beacon is on dry land", Game.poi.nodes.values().all(func(q): return not q.d.t in ["station", "beacon"] or Geo.where(q.d.p) > 0 or q.d.p.y > 0.6) and Enemies.I.camps.size() > 60)
 	for l in [1, 4, 8]:      # its bosses are where the map says, as strong as their level asks for, whoever they are
-		var a: Dictionary = Geo.ARENAS[l]; go(a.p.x, a.p.y + 20.0); P.yaw = 0.0; await wait(0.8); check("level %d: %s in %s" % [l + 1, Geo.BOSS_NAME[a.boss], Geo.BIOME_NAME[a.b]], World.I.biome(a.p.x, a.p.y) == a.b and Geo.LEVEL[a.b] == l and absf(World.I.height(a.p.x, a.p.y) - a.h) < 1.5 and is_equal_approx(Boss.health(a.boss), roundf(Boss.build_at(l) * Boss.LANDS * (Boss.LASTS + Boss.LONGER * l))))
+		var a: Dictionary = Geo.ARENAS[l]; go(a.p.x, a.p.y + 20.0); P.yaw = 0.0; await wait(0.8); check("level %d: %s in %s" % [l + 1, Geo.BOSS_NAME[a.boss], Geo.BIOME_NAME[a.b]], World.I.biome(a.p.x, a.p.y) == a.b and Geo.LEVEL[a.b] == l and absf(World.I.height(a.p.x, a.p.y) - a.h) < 1.5 and is_equal_approx(Boss.health(a.boss), roundf(Floors.build(l) * Floors.LANDS * Floors.BOSS)))
 		var c := Vector3(a.p.x, 200.0, a.p.y); check("  and there is ground to stand on", absf(World.I.ground_ray(c, 0.0, 250.0) - World.I.height(a.p.x, a.p.y)) < 3.5); await snap()
 	Game.ui.open_map(false); await wait(0.8); await snap(); Game.ui.close_all(); check("the first boss to go for is still the first", Game.next_boss().boss == "hoa")
 	var g: Vector3 = Geo.REALMS[2].gate; go(g.x, g.z + 30.0); P.yaw = 0.0; P.pitch = 0.05; await wait(1.2); check("the old mine stands in The Crunch", range(8).all(func(k): return World.I.biome(g.x + cos(k * TAU / 8) * 20.0, g.z + sin(k * TAU / 8) * 20.0) == Geo.B.LAVA) and P.is_on_floor()); await snap(); P.global_position = g + Vector3(0, 3, 0); P.velocity = Vector3.ZERO
@@ -2558,11 +2580,28 @@ func _until(ok: Callable, s := 12.0) -> bool:
 	return ok.call()
 func s_shelf() -> void:
 	## Everything on a shelf explains itself: the card of the bag, in the colour of its rarity, with the price under it.
-	Enemies.I.paused = true; P.god = true; Game.gold = 200; World.I.tod = 0.45; var poi := Game.poi; var id: int = poi.stock.keys().filter(func(k): return Geo.LEVEL[poi.stock[k].d.b] >= 4)[0]; var ui: ShopUi = Game.ui.hud.shop; var ok := true; var fits := true
+	Enemies.I.paused = true; P.god = true; Game.gold = 200; World.I.tod = 0.45; var poi := Game.poi; var id: int = poi.stock.keys().filter(func(k): return Geo.LEVEL[poi.stock[k].d.b] >= 4)[0]; var ui: ShopUi = Game.ui.hud.shop; var ok := true; var fits := true; _fell(10)
 	poi._shelve(id, 11, 0.0, 0); for k in Loot.SHELF:
 		await _at_shop(id, k); var e: Dictionary = poi.stock[id].list[k]; ok = ok and ui.visible and ui.modulate.a > 0.9 and is_same(ui.spot, e) and e.name.text == poi.it_name(e.it) and e.name.modulate == Drops.rarity(e.it).lightened(0.15); fits = fits and Rect2(Vector2.ZERO, ui.size).encloses(Rect2(ui.card.position, ui.card.size + Vector2(0, 58))); await snap()
 	check("every thing on the shelf has its card and its name in the colour of its rarity", ok); seen("and the card and price fit on the screen", fits)
 	poi._shelve(id, 12, 0.0, 1 << 6); await _at_shop(id, 6); check("what is sold has none", poi.stock[id].list[6].name.text == "" and not is_same(ui.spot, poi.stock[id].list[6])); Game.ui.open_build(); await wait(0.3); check("and an open window hides it", not ui.visible); Game.ui.close_all(); Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+func _first_shop() -> int: return Game.poi.stock.keys().filter(func(k): return Geo.LEVEL[Game.poi.stock[k].d.b] == 0)[0]      # the one that is open from the start
+func _fell(n: int) -> void:
+	Game.bosses_down = {}; for a in Geo.ARENAS.slice(0, n): Game.bosses_down[a.boss] = true
+func s_shoplock() -> void:
+	## Every boss opens the shop of the next level. Until then nobody buys or restocks anything there.
+	Enemies.I.paused = true; P.god = true; World.I.tod = 0.45; Game.gold = 100000; var poi := Game.poi; var by := {}; for id in poi.stock: by[Geo.LEVEL[poi.stock[id].d.b]] = id
+	var open := func() -> Array: var l := by.keys().filter(func(l): return poi.shut(by[l]) == 0); l.sort(); return l
+	check("a shop at every level", by.size() == Geo.MAIN); var ok := true; for n in Geo.ARENAS.size(): _fell(n); ok = ok and open.call() == range(n + 1)
+	check("every boss opens the next one", ok); _fell(0); Game.bosses_down["claude"] = true; Game.bosses_down["terms"] = true; check("the hidden ones do not count", open.call() == [0]); _fell(0); await wait(0.1)
+	var id: int = by[1]; var s: Dictionary = poi.stock[id]; var g := Game.gold; var goods := _goods(id)
+	for k in [0, 5, Loot.SHELF]: await _at_shop(id, k); check("shut: %s" % poi.near.get("text", "none"), poi.near.get("shut", -1) == id and poi.near.text == "Opens after one more boss" and not Game.ui.hud.shop.visible); poi.use()
+	await snap(); poi._buy(id, 0); check("nothing is sold", Game.gold == g and s.sold == 0 and _goods(id) == goods); check("only outlines, and a sign", s.lock.text == "Opens after one more boss" and s.list.all(func(e): return e.l.text == "" and e.name.text == "" and e.s.visible and e.s.modulate != Color.WHITE))
+	Game.bosses_down = {}; await _at_shop(by[3], 2); check("further on it takes more", poi.near.get("text", "") == "Opens after 3 more bosses"); var can: Dictionary = poi.stock[id].cans[0]; P.global_position = can.p + Basis(Vector3.UP, s.d.yaw) * Vector3(0, 0.3, 0.9); await wait(0.4); check("the drink machine is on", is_same(poi.near.get("buy"), can))
+	var told := []; Game.toast_added.connect(func(t, _c, _i, _s): told.append(t)); go(0, 330); await _kill("oldgrowth"); check("a boss of another level falls: the next shop opens, no other", open.call() == [0, 1]); check("and everybody hears of it", await _until(func(): return told.has("Now open: " + s.d.n), 9.0))
+	Game.gold = 100000; Game.owed = 0; await _at_shop(id, 0); var e: Dictionary = s.list[0]; check("the same goods, with a price", _goods(id) == goods and s.lock.text == "" and e.l.text == Kit.num(e.price) and e.s.modulate == Color.WHITE and is_same(poi.near.get("buy"), e)); await snap(); g = Game.gold; poi.use(); check("sold", s.sold == 1 and Game.gold == g - e.price)
+	_fell(0); Floors.put([1, [], ""]); check("in the endless waves they are all open", open.call().size() == by.size()); Floors.clear()
 
 func s_vending() -> void:
 	## The drink machine beside every shop: there is room for it in every town, it sells what you stand in front of, and it never runs out.
@@ -2599,7 +2638,7 @@ func s_deephost() -> void:
 	check("the friend is in the sea, here too", await _until(func(): return Geo.where(pu.global_position) == 3)); check("and clears the fog for both", await _until(func(): return Game.fog.knows(pu.global_position) and Geo.where(pu.global_position) == 3)); check("  as on their way before", Game.fog.known(0, -900, 100)); check("monsters turn up around them", await _until(func(): return Enemies.I.units.any(func(e): return Geo.where(e.position) == 3 and not e.boss), 15.0))
 	check("the friend wakes the boss", await _until(func(): return Game.boss != null, 15.0)); var h: float = Game.boss.hp; check("and hurts it", await _until(func(): return Game.boss != null and Game.boss.hp < h - 50.0, 12.0)); print("  ", h, " -> ", Game.boss.hp if Game.boss else 0.0); print("  fps ", Engine.get_frames_per_second(), "  kB/s out ", Net.bytes_out / 1024)
 	check("the copy of the friend shows here", await _until(func(): return not Sigs.I.decoys.is_empty(), 6.0))
-	await wait(3.0); if Game.boss: Game.boss.take(1e7, 0, Vector3.ZERO, 1); await wait(0.6); check("beaten for both", Game.bosses_down.has("deepfake")); check("the friend leaves", await _until(func(): return Game.puppets.is_empty(), 25.0))
+	await wait(3.0); if Game.boss: Game.boss.take(1e9, 0, Vector3.ZERO, 1); await wait(0.6); check("beaten for both", Game.bosses_down.has("deepfake")); check("the friend leaves", await _until(func(): return Game.puppets.is_empty(), 25.0))
 
 func s_deepjoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
@@ -2702,20 +2741,25 @@ func s_bossjoin() -> void:
 	check("the next boss pays a perk", await _until(func(): return Game.owed == 2, 45.0)); await wait(0.3); check("and the one made up for nothing more when it falls again", Game.owed == 2 and Game.bosses_down.has("oldgrowth")); check("sees only their own signature, none for just standing near the hermit", _lying("oldgrowth").size() == 1 and _lying("hermit").is_empty()); check("and both are on the photo", await _until(func(): return not Photo.I.all.is_empty() and Photo.I.all[-1].who.size() == 2)); get_parent().to_title(); await wait(0.5)
 
 func s_lifthost() -> void:
-	## Pairs with s_liftjoin: a finished run in company, and then the lift takes both.
-	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
-	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); Enemies.I.clear(); await wait(0.3)
-	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty())); for q in Geo.ARENAS: Game.bosses_down[q.boss] = true
-	await wait(5.0); check("the friend cannot call the lift", not Floors.endless()); Game.take_lift(); await wait(0.5)
-	check("up into the endless waves", Game.asc == 10 and Floors.wave == Game.lift_to() and Waves.I.resting() and Game.bosses_down.is_empty()); check("the friend stands there too", await _until(func(): return not Game.puppets.is_empty() and Game.puppets.values()[0].global_position.distance_to(P.global_position) < 12.0))
-	await wait(1.0); check("one of two is not enough", Waves.I.resting()); Waves.I.ready(); check("both are ready: off they go", await _until(func(): return Waves.I.s.ph == "fight")); await wait(2.0); check("the friend is in the ring", Game.puppets.values()[0].global_position.distance_to(Waves.I.s.c) < Waves.I.s.r); check("the friend leaves", await _until(func(): return Game.puppets.is_empty(), 25.0))
+	## Pairs with s_liftjoin: a finished world in company, and then the lift takes both to the next one. The friend leaves, and misses the one after that.
+	DirAccess.remove_absolute(code_file()); var m := get_parent(); m.start("host", ""); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); Enemies.I.clear(); await wait(0.3); var code := Net.room; var was := Game.world; var next := func(): return Game.world != was and Game.playing and Game.player != null
+	_signal(code); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 25.0)); await _awaits("in"); _no_one_left(); Game.my_bosses = Game.bosses_down.duplicate(); await wait(1.5); check("the friend cannot call the lift", Game.world == was); Game.take_lift()
+	check("on to the next world, in the same room", await _until(next, 20.0) and Net.online and Net.room == code and Net.is_host and Net.world == Game.world and Game.bosses_down.is_empty()); P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; _levels(1); check("the friend is there too", await _until(func(): return Game.puppets.size() == 1 and Game.puppets.values()[0].global_position.distance_to(P.global_position) < 30.0, 15.0) and not Game.peer_builds.is_empty())
+	check("the friend leaves", await _awaits("gone") and await _until(func(): return Game.puppets.is_empty(), 10.0)); was = Game.world; _no_one_left(); Game.my_bosses = Game.bosses_down.duplicate(); Game.take_lift(); check("and once more, alone", await _until(next, 20.0)); P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; _levels(2); await wait(0.5); Net.tell([]); await wait(0.3); _signal("later")
+	check("the friend comes back", await _until(func(): return not Game.puppets.is_empty(), 25.0)); check("and is done", await _awaits("done", 60.0)); m.to_title(); await wait(0.3)
 
 func s_liftjoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
-	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
-	P = Game.player; P.god = true; P.bot = {"x": false}; Game.owed = 0; for q in Geo.ARENAS: Game.bosses_down[q.boss] = true
-	Game.take_lift(); await wait(0.3); check("the host presses the button, nobody else", not Floors.endless()); var keep := Game.modules_owned(); check("both arrive", await _until(func(): return Floors.endless() and Waves.I.resting()) and Game.asc == 10 and Floors.wave == Game.lift_to()); check("with everything, and nothing for nothing", Game.modules_owned() == keep and Game.owed == 0)
-	await wait(1.0); Waves.I.ready(); check("off they go", await _until(func(): return Waves.I.s.ph == "fight")); check("the same monsters come here", await _until(func(): return Waves.I.alive() > 0) and Waves.I.remaining() > 3); await wait(1.5); get_parent().to_title(); await wait(0.5)
+	await wait(0.3); var m := get_parent(); var code := FileAccess.get_file_as_string(code_file()); m.start("join", code); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; await _until(func(): return not Game._wait); Game.add_mod("nuke", 1, true); Game.gold = 999; Game.hearts = 14.0; Game.stats.time = 500.0; var was := Game.world; _signal("in"); check("all of them fall", await _until(func(): return not Game._wait and Game.world == was, 5.0)); _no_one_left(); Game.take_lift(); await wait(0.2); check("the host presses the button, nobody else", Game.world == was); var keep := Game.modules_owned()
+	check("both arrive", await _until(func(): return Game.world != was and Game.playing and Game.player != null and not Game._wait, 25.0) and Net.online and not Net.is_host and Game.world == Net.world); P = Game.player; P.god = true; P.bot = {"x": false}; await wait(1.0); _levels(1)
+	check("with everything, and nothing for nothing (%d modules, %d before)" % [Game.modules_owned(), keep], Game.modules_owned() == keep and Game.inv.has("nuke") and Game.gold == 999 and Game.owed == 0 and Game.hearts == 14.0 and Game.skipped == 0); check("in the place of the old world", not Game.worlds.all.has(was) and Game.worlds.saves().size() == 1); was = Game.world
+	m.to_title(); await wait(0.5); _signal("gone"); await _awaits("later"); m.start("join", code); check("they went on without us", await _until(func(): return Game.playing and not Game._wait, 25.0) and Game.world == Net.world and Game.world != was); P = Game.player; P.god = true; P.bot = {"x": false}; await wait(0.8); _levels(2)
+	check("our things are here, and something for the bosses we missed (%d choices, %d coins, %d hearts)" % [Game.owed, Game.gold, Game.hearts], Game.inv.has("nuke") and Game.owed == Game.EVERY and Game.gold > 999 and Game.hearts == 14.0 + 18.0 and Game.skipped == 0 and not Game.worlds.all.has(was))
+	m.to_title(); await wait(0.5); Game.erase_world(Net.world if Net.world != "" else Game.worlds.all.keys()[0]); for k in Game.worlds.all.keys(): Game.worlds.erase(k)
+	m.start("join", code); check("somebody new comes", await _until(func(): return Game.playing and not Game._wait, 25.0)); P = Game.player; P.god = true; P.bot = {"x": false}; await wait(0.8); check("and gets what it takes (%d modules, %d choices, %d hearts, potentials +%d)" % [Game.modules_owned(), Game.owed, Game.hearts, Game.powers[0].pot.get("up", 0)], Game.bag_used() >= Game.bag_size() - 1 and Game.pots.size() == 8 and Game.owed == 2 * Game.EVERY and Game.hearts == 36.0 and Game.skipped == 0 and Game.powers.all(func(p): return p.pot.get("up", 0) == Floors.n - 1))
+	m.to_title(); await wait(0.3); _signal("done")
 
 func s_wavehost() -> void:
 	## Pairs with s_wavejoin: a stranger comes in the middle of wave 23, fights along, gets up again, and has to go on alone.
@@ -2756,7 +2800,7 @@ func s_napjoin() -> void:
 func s_shophost() -> void:
 	## Pairs with s_shopjoin: each has shelves of their own, and nothing the other buys or restocks changes them.
 	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
-	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; Game.gold = 5000; var poi := Game.poi; var id: int = poi.stock.keys()[0]; var other: int = poi.stock.keys()[1]
+	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; Game.gold = 5000; var poi := Game.poi; var id := _first_shop(); var other: int = poi.stock.keys().filter(func(q): return q != id)[0]
 	for b in Geo.LEVEL.size(): Weather.I.change(b, "clear", 900.0)      # some weathers rain coins, and every coin is counted here
 	await _at_shop(id, 0); poi.use(); check("the host buys the first thing", _sold(id) == [0] and Game.gold < 5000 and poi.pend.is_empty())
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty()))
@@ -2766,14 +2810,14 @@ func s_shophost() -> void:
 func s_shopjoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
-	P = Game.player; P.god = true; P.bot = {"x": false}; Game.gold = 5000; var poi := Game.poi; var id: int = poi.stock.keys()[0]
+	P = Game.player; P.god = true; P.bot = {"x": false}; Game.gold = 5000; var poi := Game.poi; var id := _first_shop()
 	await wait(1.0); check("what the host bought is still here", _sold(id).is_empty())
 	await _at_shop(id, 1); var it: String = poi.stock[id].list[1].it.substr(2); var n: int = Game.inv.get(it, 0); var pr: int = poi.stock[id].list[1].price; poi.use(); poi.use(); check("buys once, even when pressed twice", _sold(id) == [1] and Game.inv.get(it, 0) == n + 1 and Game.gold == 5000 - pr); await snap()
 	await wait(0.6); var old := _goods(id); await _at_shop(id, Loot.SHELF); poi.use(); check("restocks", _goods(id) != old and _sold(id).is_empty() and poi.pend.is_empty())
 	var g := Game.gold; poi._pay("lost", 40); check("no answer at all: coins come back", Game.gold == g - 40 and await _until(func(): return Game.gold == g, 7.0))
 	var c: int = poi.nodes.keys().filter(func(q): return poi.nodes[q].d.t == "chest")[0]; poi._pay("c%d" % c, 25); Net.to_host("open", [c]); check("a lootbox opens", await _until(func(): return poi.opened.has(c) and poi.pend.is_empty()) and Game.gold == g - 25)
 	poi._pay("c%d" % c, 25); Net.to_host("open", [c]); check("an open one gives the coins back", await _until(func(): return poi.pend.is_empty()) and Game.gold == g - 25)
-	var other: int = poi.stock.keys()[1]; var far := _goods(other); old = _goods(id); Game.perks.append("luck"); Game.touch(); check("a Loyalty Card changes the first goods, but not those they paid for", await _until(func(): return _goods(other) != far) and poi.stock[other].luck == 1.0 and _goods(id) == old); print("  first goods ", hash(_goods(other)))
+	var other: int = poi.stock.keys().filter(func(q): return q != id)[0]; var far := _goods(other); old = _goods(id); Game.perks.append("luck"); Game.touch(); check("a Loyalty Card changes the first goods, but not those they paid for", await _until(func(): return _goods(other) != far) and poi.stock[other].luck == 1.0 and _goods(id) == old); print("  first goods ", hash(_goods(other)))
 	get_parent().to_title(); await wait(0.5)
 
 func s_cards() -> void:

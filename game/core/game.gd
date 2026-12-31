@@ -104,6 +104,8 @@ var pockets := 0              # how often you bought more places for the bag
 var stations := {}
 var bosses_down := {}          # this world's progress (the host's, in co-op)
 var my_bosses := {}            # what this profile has personally beaten, and had its perk for
+const EVERY := 15              # bosses in a world, with the hidden ones and LADY CLAUDE
+var skipped := 0               # how many of the worlds before this one fell without us, and we have nothing for yet, see make_up
 var made_up := {}              # the bosses that were down when you came to friends, which you got what they would have given for. See make_up
 const LATE_CAP := 0.8          # with that, never more than four fifths of the host's damage per second, see _late_cap
 var late := 1.0                # what is left of every shot of yours for it
@@ -155,7 +157,6 @@ func _ready() -> void:
 	if OS.has_feature("web"): _ask_caps()
 	Net.on("drop", func(_f, a): spawn_drop(a[0], a[1], a[2], a[3] if a.size() > 3 else -1, a.size() > 4))
 	Net.on("haul", func(_f, a): spawn_drop(a[0], a[1], a[2], a[3], false, true, true))
-	Net.on("lift", func(f, a): if f == Net.host_id or f == Net.my_id: _on_lift(a))
 	Net.on("fell", func(f, a): if (f == Net.host_id and _heard or f == Net.my_id) and not adrift: fall(int(a[0]), a[1]))
 	Net.on("again", func(f, _a): if (f == Net.host_id or f == Net.my_id) and playing and player.down: player.respawn())
 	Net.on("lives", func(f, a): if (f == Net.host_id or f == Net.my_id) and not adrift and playing and not practice and world != "" and not a.is_empty(): hear_run(a[0], clampi(a[1], 0, COINS) if a.size() > 1 and a[1] is int else 0); save())
@@ -198,7 +199,7 @@ func _ready() -> void:
 
 func reset_profile() -> void:
 	dry = 999.0
-	gold = 0; inv = {}; pots = []; perks = []; owed = 0; luck = randi(); rerolls = 0; passed = []; hearts = 0.0; gifts = 0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; made_up = {}; grown = {"opinion": 0, "interest": 0}; combo = 0; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; Awards.tally = {}; _regrow(); top = 0; rec_from = -1; moved = ""; run = {}; lying = {}; Floors.clear(); fog.clear()
+	gold = 0; inv = {}; pots = []; perks = []; owed = 0; luck = randi(); rerolls = 0; passed = []; hearts = 0.0; gifts = 0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; made_up = {}; skipped = 0; grown = {"opinion": 0, "interest": 0}; combo = 0; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; Awards.tally = {}; _regrow(); top = 0; rec_from = -1; moved = ""; run = {}; lying = {}; Floors.clear(); fog.clear()
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "dmg": 0.0}
 	var r := RandomNumberGenerator.new(); r.seed = randi(); powers = Power.starters(r)
@@ -229,7 +230,8 @@ var rec_from := -1             # what it was when this run began, so the end can
 var run := {}                  # what is true for everybody in it, see Board.begin
 var lying := {}                # you left while you were down: where, and the seq of the wave it was in. See Player.lie
 var moved := ""                # an old save that goes on somewhere else, see Worlds._modern
-var world := ""                # the one you are in, or were in last
+var world := "":               # the one you are in, or were in last
+	set(v): world = v; Floors.plus = Worlds.plus_of(v)
 var me_file := "user://me.json"
 var swap := ""                 # the save the next new world takes the place of
 var _told := false
@@ -244,7 +246,7 @@ func open_world(id: String) -> void:
 
 func new_game(level := 0, id := "") -> void:
 	reset_profile(); asc = clampi(level, 0, Asc.TOP); run = Board.begin(1 if asc == Asc.TOP else 0)
-	fresh = {}; world = id if id != "" else Worlds.new_id(); _told = false
+	fresh = {}; world = id if id != "" else Worlds.new_id(); _told = false; skipped = Floors.plus * EVERY
 
 func enter_room_world(id: String) -> bool:
 	## True when you have been in this world before.
@@ -253,6 +255,7 @@ func enter_room_world(id: String) -> bool:
 	if worlds.all.has(id):
 		open_world(id); asc = Net.asc; if lifted: top = maxi(top, 1)
 		return true
+	if Net.asc < Asc.TOP and follow(id): return true
 	var steps := tut; new_game(Net.asc, id); tut = steps; return false
 
 func keep_instead(id: String) -> void:
@@ -286,13 +289,14 @@ func begin_world() -> void:
 	## Called with an untouched world, before anything else happens in it.
 	if swap != "" and swap != world: worlds.erase(swap)
 	swap = ""; bosses_down = my_bosses.duplicate(); Waves.I.forget(); if world == "": world = Worlds.new_id()
-	if moved != "": toast(Loc.t("Your build is in the endless waves now") if moved == "floors" else Loc.t("This run goes on at Ascension 9"), Color("ffd23f"), "skull", Loc.t("The floors above the map are gone. You start where the monsters are as strong as they were there.") if moved == "floors" else Loc.t("Ascension 10 is the endless waves now. Take the lift at the end to get there.")); moved = ""
+	if moved != "": toast(Loc.t("Your build is in the endless waves now") if moved == "floors" else Loc.t("This run goes on at Ascension 9"), Color("ffd23f"), "skull", Loc.t("The floors above the map are gone. You start where the monsters are as strong as they were there.") if moved == "floors" else Loc.t("Ascension 10 is the endless waves now. Start a new game to get there.")); moved = ""
 	if _told_tab != "": toast(_told_tab, Color("ff8a9a"), "door")      # said on the title, where it is easily missed
 	ended = false; backs.clear(); room_run = Net.world if Net.online else ""
 	if not lying.is_empty(): player.lie(lying.at)      # quitting is no way back up
 	_host = -1; adrift = false; _wait = Net.online and not Net.is_host; _heard = not _wait; _lost = 0.0; _hope = false; _arrived = _wait
 	if _wait: _host = Net.host_id
 	else: _restore(); _waves()
+	Floors.climb(tier())
 
 func _waves() -> void:
 	if practice: return
@@ -334,7 +338,7 @@ func new_world() -> void:
 
 func _pack() -> String:
 	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold + (drops.loose() if drops else 0) + (poi.loose() if poi else 0), "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "luck": luck, "rerolls": rerolls, "passed": passed, "hearts": hearts, "gifts": gifts, "pockets": pockets,
-		"stations": stations, "bosses": my_bosses, "made_up": made_up, "dry": dry, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "own": own, "grown": grown, "ideas": ideas, "diary": diary, "tally": Awards.tally, "wave": Floors.state(), "top": top, "rec_from": rec_from, "run": Board.kept(), "lying": _lies(), "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
+		"stations": stations, "bosses": my_bosses, "made_up": made_up, "skipped": skipped, "dry": dry, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "own": own, "grown": grown, "ideas": ideas, "diary": diary, "tally": Awards.tally, "wave": Floors.state(), "top": top, "rec_from": rec_from, "run": Board.kept(), "lying": _lies(), "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
 
 func _lies() -> Dictionary:
 	if player == null: return lying
@@ -367,7 +371,7 @@ func _unpack(t: String) -> void:
 	powers = []
 	for p in d.powers: powers.append(Power.new(_fix_pot(p.pot), p.slots.map(func(s): return Mods.proper(s) if s is String and (s == "" or not Mods.get_mod(s).is_empty()) else "")))
 	for k in drinks: drinks[k] = int(d.get("drinks", {}).get(k, 0))
-	stations = d.get("stations", {}); my_bosses = d.get("bosses", {}); made_up = d.get("made_up", {}); tut = d.get("tut", {}); bosses_down = my_bosses.duplicate(); seen_mods = d.get("seen", {})
+	stations = d.get("stations", {}); my_bosses = d.get("bosses", {}); made_up = d.get("made_up", {}); skipped = maxi(int(d.get("skipped", 0)), 0); tut = d.get("tut", {}); bosses_down = my_bosses.duplicate(); seen_mods = d.get("seen", {})
 	if stations.erase("Pension Point"): stations[Geo.town(Geo.B.GRAVE).n] = true
 	if d.has("gifts"): gifts = maxi(int(d.gifts), 0)
 	else: gifts = top / Floors.BLOCK if Floors.endless() else my_bosses.size(); hearts += gifts      # from before bosses had hearts. What monsters do to you counts on them
@@ -440,14 +444,14 @@ var lesson := {}               # the example from the guide being tried, see Gui
 
 func enter_practice() -> void:
 	poi.refund_all(); drops.bank(); save(); _keep = {"save": _pack(), "fresh": fresh.duplicate()}; practice = true; refill(); immortal = true; lab_fly = false; lesson = {}; _hits = []; dps_now = 0.0; dps_best = 0.0; lab_reset()
-	Mods.get_mod("spark"); inv = {}; pots = []; perks = []; owed = 0; fresh = {}; bosses_down = {}; gold = 0; asc = 0; Floors.clear()
+	Mods.get_mod("spark"); inv = {}; pots = []; perks = []; owed = 0; fresh = {}; bosses_down = {}; gold = 0; asc = 0; Floors.clear(); Floors.plus = 0
 	for id in Mods.order: if not Mods.db[id].get("hidden", false): inv[id] = 1
 	for k in drinks: drinks[k] = 9
 
 func leave_practice() -> void:
 	if not practice: return
 	practice = false; lesson = {}; for k in buff: buff[k] = 0.0
-	_swap(_keep.save); fresh = _keep.fresh; save()
+	Floors.plus = Worlds.plus_of(world); _swap(_keep.save); fresh = _keep.fresh; save()
 
 func target(id: String) -> void:
 	## Put something to shoot at in front of the player. Bosses get their own arena.
@@ -857,19 +861,22 @@ func _say_lives() -> void:
 	if unlimited(): toast(Loc.t("Unlimited lives"), Color("ffd23f"), "heart", Loc.t("This run does not end when everybody is down, and does not count for the Pawaboard."))
 	else: toast(Loc.t("You have one life"), Color("ff5a5f"), "heart", Loc.t("When everybody is down, the run is over. It still does not count for the Pawaboard."))
 
-# ------------------------------------------------------------------ the lift, and the endless waves
+# ------------------------------------------------------------------ the lift to the next world, and the endless waves
 func room_world() -> String: return Net.world if Net.online and Net.world != "" else world
-func lift_open() -> bool: return playing and not practice and not Floors.endless() and bosses_down.has("algorithm")
-func lift_to() -> int: return Floors.wave_far(Floors.FIRST)      # the wave that is as hard as the end of the map
+func lift_open() -> bool: return playing and not practice and not Floors.endless() and bosses_down.has(Geo.DAIS.boss)      # it is the book she leaves behind, see Pois.lectern
 func take_lift() -> void:
-	## Out of a finished run and into the endless waves, with everything you carry. The host decides, and there is no way back.
-	if Net.is_host and lift_open() and not boss: Net.cast_all("lift", [lift_to()]); Waves.I.start()
+	## Out of a world where LADY CLAUDE is beaten and into the next one (NG+), Floors.STRIDE levels higher, with everything you carry. The host decides, and there is no way back.
+	if Net.is_host and lift_open() and not boss: Net.cast_all("renew", [Worlds.after(room_world()), asc])
 
-func _on_lift(a: Array) -> void:
-	if not playing or practice or a.is_empty() or Floors.endless(): return
-	var was := run; jot("lift", [int(a[0])]); poi.halt(); drops.bank(); asc = Asc.TOP; Floors.put([int(a[0]), [], "", maxi(bosses_down.size() - (int(a[0]) - 1) / Floors.BLOCK, 0)]); top = maxi(int(a[0]) - 1, 1); rec_from = record; my_bosses = {}; made_up = {}; bosses_down = {}; won = false; run = Board.begin(int(a[0])); Waves.I.forget()
-	for k in ["ok", "cheat", "lives", "fly"]: run[k] = was.get(k, run[k])
-	ui.over.visible = false; ui.close_all(); recompute(); changed.emit()
+func follow(id: String) -> bool:
+	## Goes on in a world that comes after one of ours, with everything from there, and in its place among the saves. Whoever left before the others took the lift comes in this way, too.
+	var was := worlds.before(id); if was == "": return false
+	open_world(was); var o: Dictionary = worlds.all[was]; var l: Array = o.bosses + my_bosses.keys() + made_up.keys(); var seen := {}; for b in l: seen[b] = true
+	skipped += (0 if seen.has(Geo.DAIS.boss) else maxi(EVERY - seen.size(), 0)) + EVERY * (Worlds.plus_of(id) - Worlds.plus_of(was) - 1)
+	world = id; my_bosses = {}; made_up = {}; bosses_down = {}; stations = {}; found = {}; fog.clear(); won = false; lying = {}; gifts = 0; rerolls = 0; passed = []; luck = randi(); jot("plus", [Floors.plus])
+	worlds.put(id, {"name": o.name, "code": o.code, "pals": o.pals, "asc": asc, "t": Worlds.now(), "kept": o.kept, "p": JSON.parse_string(_pack())}); worlds.erase(was); return true
+
+func say_plus() -> void: toast(Loc.f("NG+{0}", [Floors.plus]), Color("ffce8a"), "door", Loc.f("Everything here is {0} levels higher than in the first world. You still have all that you carried.", [Floors.base()]))
 
 func gifted() -> void:      # Power Contract pays as it is signed
 	var rng := RandomNumberGenerator.new(); rng.randomize(); give(pack_pot(Floors.mature(rng, Mods.roll_type(rng, rng.randi() % Mods.POT_KINDS.size(), 4))))
@@ -899,13 +906,17 @@ func make_up() -> void:
 	## Whoever comes to friends on the map later can never beat the bosses that are down already. Once for each of them they get about
 	## what it would have brought by now, see Loot.catch_up, and choose its perk on the page with their powers. Whoever comes back keeps what they got.
 	var missed := bosses_down.keys().filter(func(b): return not my_bosses.has(b) and not made_up.has(b))
-	if missed.is_empty() or practice or Floors.endless(): return
-	var rng := RandomNumberGenerator.new(); rng.randomize(); var kit := Loot.catch_up(rng, missed.size(), tier(), bag_size() - bag_used(), my_bosses.is_empty() and made_up.is_empty())
+	if missed.is_empty() and skipped == 0 or practice or Floors.endless(): return
+	var rng := RandomNumberGenerator.new(); rng.randomize(); var kit := Loot.catch_up(rng, missed.size() + skipped, int(Floors.far(Floors.base() + tier())), bag_size() - bag_used(), my_bosses.is_empty() and made_up.is_empty() and skipped == Floors.plus * EVERY)
+	kit.gold = int(kit.gold * Floors.more(Floors.n))
 	var mods := 0
 	for it in kit.items:
 		if it is Dictionary: pots.append(it.pot)
 		else: var id: String = it.substr(2); add_mod(id, 1, true); mods += 1; if not seen_mods.has(Mods.base(id)): fresh[id] = true
 	gold += kit.gold; owed += kit.perks; for b in missed: made_up[b] = true
+	if skipped > 0:      # worlds before this one: also the max HP that people have who come from there, and potentials as strong as those around here
+		hearts += roundi((Floors.vigor(Floors.STRIDE) - 1.0) * 4.0 * skipped / EVERY); skipped = 0; _regrow(); recompute(); if not player.down: player.hp = player.max_hp
+		for p in powers: while p.pot.get("up", 0) < mini(Floors.n - 1, 1000): Mods.charge(p.pot)
 	recompute(); touch(); save()
 	toast(Loc.f("Modules ×{0} · potentials ×{1} · coins ×{2} · perks to choose ×{3}", [mods, kit.items.size() - mods, kit.gold, kit.perks]), Color("ffd23f"), "perk", Loc.f("For the bosses that were down before you came. {0} opens your powers.", [key_name("build")]) + " " + Loc.t("With it you do at most four fifths of the host's damage.")); Sfx.play("pickup_rare", -3.0)
 
@@ -1055,7 +1066,8 @@ func _boss_dead(b: Boss, loot: Vector3) -> void:
 	if mine: my_bosses[b.type] = true; jot("boss", [b.type, int(b.bt), int(stats.deaths)])
 	if mine and not Floors.endless(): count("boss", {"b": b.type, "l": Geo.boss_level(b.type), "t": int(stats.time / 60.0), "mods": modules_owned()}.merged(_fight(b)))      # how long it took and what they had by then
 	if mine or b.credit.has(Net.my_id): Feats.beat_boss(player)
-	bosses_down[b.type] = true; stats.bosses += 1; Net.tell(bosses_down.keys())
+	var was := tier(); bosses_down[b.type] = true; Floors.climb(tier()); stats.bosses += 1; Net.tell(bosses_down.keys())
+	if tier() > was and not Floors.endless(): poi.opening(tier())
 	if not Floors.endless(): Enemies.I.after_boss(b, loot)
 	if refill(): touch(); later(1.5, func(): toast(Loc.t("Your modules have all their charges again"), Color("8dffb0"), "refresh"))
 	if mine and (Floors.endless() or gifts < maxi(bosses_down.size(), my_bosses.size())): _grow(1)      # not again for one you were made even for
@@ -1063,6 +1075,7 @@ func _boss_dead(b: Boss, loot: Vector3) -> void:
 	if not mine and b.credit.has(Net.my_id): later(3.0, func(): toast(Loc.t("You already have the perk of this boss"), Color("ffd23f")))
 	Sfx.play("victory", 0.0); if Net.online: event(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Color("ffd23f"))
 	var fell := Loc.t(Geo.BOSS_NAME[b.type]); var b_last := b.type == Geo.DAIS.boss; later(9.0, func(): if tier() < Geo.ARENAS.size() and not Floors.endless() and not b_last: toast(Loc.f("The camp near {0} got tougher and richer. It is on your map.", [fell]), Color("ff9f5a")))      # the boss itself is gone by then
+	if b_last and not Floors.endless(): later(8.0, func(): if lift_open(): toast(Loc.t("Her book is a lift now"), Color("ffce8a"), "door", Loc.t("It goes to the next world, ten levels higher, and you keep everything. It waits on the terrace.")))
 	boss = null; boss_changed.emit()
 	if mine:
 		owed += 1
@@ -1254,7 +1267,7 @@ func _on_world(_f: int, a: Array) -> void:
 			hear_run(d.get("run"))
 		Daily.hear(d.get("daily"))
 	World.I.tod = d.tod
-	bosses_down = d.bosses
+	bosses_down = d.bosses; Floors.climb(tier())
 	World.I.apply_prop_sync(d.props)
 	poi.opened = {}; for id in d.opened: poi.opened[id] = World.I.gt - maxf(float(d.opened[id]), 0.0)
 	poi.refresh(); Enemies.I.apply_camps(d.camps)
@@ -1293,7 +1306,7 @@ func count_fall(at: Vector3) -> void:
 	## The level is that of the region, whatever map it is on, and next to a boss it is the boss's: the lake has none of its own. In the endless waves places have no level.
 	var d := {}
 	if not Floors.endless():
-		d.l = Pois.lvl(at)
+		d.l = Floors.lv(World.I.biome(at.x, at.z, at.y))
 		if is_instance_valid(boss) and Geo.together(at, boss.arena) and Vector2(at.x - boss.arena.x, at.z - boss.arena.z).length() < boss.arena_r + 30.0: d.l = Geo.boss_level(boss.type); d.b = boss.type
 	count("down", d)
 

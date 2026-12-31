@@ -3,25 +3,33 @@ class_name Floors
 ## changes until THE ALGORITHM falls. Ascension 10 has no end: wave after wave, each in another place, a boss every BLOCK waves, and the level rises
 ## on and on (level, far). world/waves.gd plays it. Everything that grows further than the map does lives here, the rest of the game only asks.
 ##
+## The lift behind LADY CLAUDE starts the next world (NG+): the whole map once more, STRIDE levels higher every time, see base().
+##
 ## Two things grow on the way, each for a different reason:
 ##   mergers   bosses offer to build a modifier into a module for good, and later whole shots. It takes no slot, but half its mana is still paid.
 ##   cores     mana for all of that, but also more slots, more modules at once and what comes free with every cast. The other thing a boss can offer.
-## Health follows a power of the level, and the power itself rises, see ramp().
+## On the map health is exponential and damage a straight line. Beyond it health follows a power of the level, and the power itself rises, see ramp().
 
 static var wave := 0              # of the endless waves, counted from 1. 0: a run across the map
 static var n := 1                 # how far beyond the map its monsters are, see strength(). The map itself is 1
 static var rules: Array = []      # what is different about these five waves, see RULES
 static var gift := ""             # and what they pay, see GIFTS
+static var plus := 0              # how many worlds were finished before this one: 1 in NG+1. It is in the name of the world, see Worlds.plus_of, and Game.world sets it
 static var extra := 0             # bosses beaten before the first of these waves, by those who came with the lift
 
+const STRIDE := 10                # levels that every place is higher in the next world
 const FIRST := 11                 # the level from where on things are stronger than anything on the map
 const STEP := 5                   # and how many levels make them one step stronger
 const BLOCK := 5                  # waves from one boss to the next
 const START := 1.0                # the level of the first wave, counted from 0 like all of them
 const PACE := 0.25                # how much the second one adds
 const HASTE := 0.0035             # and every wave adds more than the one before, because builds grow by multiplying (tools/climb.gd). The boss of wave 30 is about as tough as the last one on the map
-const GROW := 1.65                # health on the map: this much more with every level
+const GROW := 1.608               # what a good build does a second, and with it all health: this much more with every level of the map
+const BUILD := 309.2              # and what the line begins with at the first level. Both are fitted to test runs, thirteen measurements from level 3 to 11
+const NEW := 125.0                # but nobody has a build yet at first. This is what people really do there
+const EASED := 2.0                # up to this level, counted from 0, it climbs from there to the line
 const TOP := 10.0                 # the level of the city
+const ONWARD := 1.25              # the same in the worlds after the lift, above the level of the city. Builds have most of what they need by then and grow more slowly
 const SLOW := 10.0                # waves for one level more above that
 const EASY := 0.05                # how health grows with the level from there on, see ramp()
 const RISE := 0.42
@@ -35,7 +43,11 @@ static func endless() -> bool: return wave > 0
 static func far_of(w: float) -> float: return START + (PACE + HASTE * (w - 1.0)) * (w - 1.0)
 static func bend() -> float: return 1.0 + (sqrt(PACE * PACE + 4.0 * HASTE * (TOP - START)) - PACE) / (2.0 * HASTE)      # where they part
 static func level(w := wave) -> float: return minf(far_of(w), TOP) + maxf(w - bend(), 0.0) / SLOW
-static func far(l: float) -> float: return l if l <= TOP else far_of(bend() + (l - TOP) * SLOW)
+static func far(l: float) -> float: return l if l <= TOP else (far_of(bend() + (l - TOP) * SLOW) if base() == 0 else peer(l))
+static func peer(l: float) -> float:
+	## The same for a level of NG+: as far as the waves are whose monsters are as many times tougher as GROW says. That is more than health grows there (ONWARD), and on purpose:
+	## a world has far fewer bosses than so many waves, so loot has to do more for builds.
+	var q := (l - TOP) * log(GROW); var x := (sqrt(EASY * EASY + 4.0 * RISE * q) - EASY) / (2.0 * RISE); return minf(TOP * exp(x if EASY + RISE * x < POWER else q / POWER), 1e12)
 static func strength(l: float) -> int: return 1 if far(l) < FIRST else 2 + int((far(l) - FIRST) / STEP)
 static func first(w: int) -> int: return w - posmod(w - 1, BLOCK)      # of the five waves this one belongs to. Whoever loses starts there again
 static func wave_at(l: float) -> int: return wave_far(l) if l <= TOP else first(int(bend() + (l - TOP) * SLOW))
@@ -43,27 +55,48 @@ static func wave_far(l: float) -> int: return first(1 + maxi(int((sqrt(PACE * PA
 static func boss_of(w: int) -> String: return "" if w % BLOCK else str(Geo.ARENAS[posmod(w / BLOCK - 1, Geo.ARENAS.size())].boss)      # in order, and then once more from the top
 static func lap(w: int) -> int: return (w - 1) / (BLOCK * Geo.ARENAS.size())
 
-static func lv(b: int) -> int: return Geo.LEVEL[b] if wave <= 0 else int(level())      # the level of a region, counted from 0. In the endless waves every place is as hard as the wave
-static func pay(b: int) -> int: return Geo.LEVEL[b] if wave <= 0 else int(far_of(wave))      # the same for prices and loot, see far
-static func at(b: int) -> float: return Geo.LEVEL[b] * 0.85 if wave <= 0 else level()      # of its monsters
+static func base() -> int: return plus * STRIDE if wave <= 0 else 0      # the level of the first region, counted from 0
+static func lv(b: int) -> int: return Geo.LEVEL[b] + base() if wave <= 0 else int(level())      # the level of a region, counted from 0. In the endless waves every place is as hard as the wave
+static func pay(b: int) -> int: return (Geo.LEVEL[b] if plus == 0 else int(far(Geo.LEVEL[b] + base()))) if wave <= 0 else int(far_of(wave))      # the same for prices and loot, see far
+static func at(b: int) -> float: return Geo.LEVEL[b] * 0.85 + base() if wave <= 0 else level()      # of its monsters
 
+static func build(lv: float) -> float:
+	## The damage a second that things of this level are made for, on the map. Counted from 0.
+	var l := maxf(lv, 0.0); if l > TOP and base() > 0: return BUILD * pow(GROW, TOP) * pow(ONWARD, l - TOP)
+	return BUILD * pow(GROW, l) if l >= EASED else NEW * pow(BUILD * pow(GROW, EASED) / NEW, l / EASED)
 static func ramp(lv: float) -> float:
-	## How much more health things have, by level counted from 0. What players can build grows by multiplying, so on the map this does too:
-	## every level has GROW times the health of the one before. tools/balance.gd plays whole runs to find out how fast builds grow.
-	##    Above the city it is a power of the level. What people build there is a product of parts that each grow a little all the time: a few
+	## How much more health things have, by level counted from 0: as much more as builds do damage. Whatever hurts monsters and is nobody's own shot goes by it as well.
+	##    Above the city it is a power of the level in the endless waves. What people build there is a product of parts that each grow a little all the time: a few
 	## parts at first, more with every merger (tools/climb.gd). So the exponent starts at EASY, rises with the logarithm of the level and stays at
 	## POWER, which is about as many parts as a build has. Up there it is not exponential any more: one level more is always a smaller step than the one
-	## before, however far you are.
-	var v := clampf(lv, 0.0, TOP); var l := log(maxf(far(lv), TOP) / TOP)
-	return pow(GROW, v) * exp(minf(EASY + RISE * l, POWER) * l)
+	## before, however far you are. The hidden places of the map are above the city too, and go on as the map does.
+	if lv <= TOP or wave <= 0: return build(lv) / NEW
+	var l := log(maxf(far(lv), TOP) / TOP); return build(TOP) / NEW * exp(minf(EASY + RISE * l, POWER) * l)
 
-## How hard things hit. Every boss gives everybody BODY more max HP (Game._boss_dead), so damage counts on it: a hit takes the same part of whoever has
-## beaten what lies before a region, and far more of somebody who walked past it. What is left is one straight line from the first region to the last.
+## How long things last against such a build, in seconds, when so much of it lands. The elites are in EnemyDB.TIER.
+const LANDS := 0.9
+const COMMON := 6.0              # an ordinary monster, on average. Which kind it is makes the rest, see EnemyDB.part
+const BOSS := 200.0
+static func lasts(secs: float) -> float: return NEW * LANDS * secs      # as health at the first level, before ramp()
+
+## How hard things hit. Somebody at a level has HEALTH more max HP for every boss before it: BODY from each of them (Game._boss_dead) and FOUND from hearts out of
+## shops and chests. Damage is the same straight line, so a hit takes the same part of whoever belongs there, on every level, and more of somebody who walked past the bosses.
+## A monster's hit of 12.5 takes an eighth of them and one of 50 a half: two to eight hits, by what it is, see hit(). A boss hits BLOW times as hard as its numbers say.
 const BODY := 0.25               # 25 HP of the 100 you begin with
+const FOUND := 0.2
+const BLOW := 2.0
+const LEAST := 12.5
+const MOST := 50.0
+static func hit(v: float) -> float: return clampf(v, LEAST, MOST) / v if v > 0.0 else 1.0      # what to multiply a cast with, whose hardest hit is v
 static func felled(l: float) -> float: return float((wave - 1) / BLOCK + extra) if wave > 0 else maxf(l, 0.0)      # how many bosses somebody has beaten who belongs at that level
-static func vigor(l: float) -> float: return 1.0 + BODY * felled(l)      # and how much more HP they have
-static func bite(l: float) -> float: return maxf(0.55 + 0.23 * l, 0.2) * vigor(l - 0.3)      # of a monster. Even the first ones are a little over the level of their region, see Enemies.level_at
-static func blow(l: float) -> float: return 0.95 * (1.0 + 0.17 * l) * vigor(l)      # of a boss
+static func vigor(l: float) -> float: return 1.0 + (BODY + FOUND) * felled(l)      # and how much more HP they have
+static func beyond(l: float) -> float: return 1.0 + 0.06 * (l - TOP) if wave > 0 and l > TOP else 1.0      # the endless waves have to end some time
+static func place(l: float) -> float: return l if wave > 0 else base() + (l - base() - 0.2) / 0.97      # the level of a region, from that of its monsters once every boss before it is down, see Enemies.level_at
+static func bite(l: float) -> float: return vigor(place(l)) * beyond(l)      # of a monster
+static func blow(l: float) -> float: return BLOW * vigor(l) * beyond(l)      # of a boss
+
+## How soon things attack again, from 0 to 1: fast at first and then less and less, and nothing is faster than in the city.
+static func rush(l: float) -> float: return clampf(log(1.0 + maxf(l, 0.0)) / log(1.0 + TOP), 0.0, 1.0)
 static func more(f: int) -> float: return 1.0 + 0.3 * (f - 1)      # prices, and coins that do not come from a monster
 static func crowd(l: float) -> float: var lv := far(l); return lv if lv <= 11.0 else 11.0 + 7.0 * (1.0 - exp(-(lv - 11.0) / 25.0))      # the level that counts for numbers: screens and computers have limits, health does not
 static func elites(l: float) -> float: var lv := far(l); return (0.05 + 0.018 * lv if lv <= 11.0 else 0.248 + 0.25 * (1.0 - exp(-(lv - 11.0) / 40.0))) * (3.0 if on("elite") else 1.0)
@@ -128,6 +161,8 @@ static func _mix(rng: RandomNumberGenerator, l: Array) -> Array:
 static func state() -> Array: return [wave, rules, gift, extra]
 static func fits(d) -> bool: return d is Array and (d.size() == 3 or d.size() == 4 and (d[3] is int or d[3] is float) and d[3] >= 0 and d[3] < 100) and (d[0] is int or d[0] is float) and d[0] >= 0 and d[0] < 1e9 and d[1] is Array and d[1].size() < 12 and d[2] is String
 static func put(d: Array) -> void: wave = maxi(int(d[0]), 0); n = strength(level()) if wave > 0 else 1; rules = d[1].filter(func(k): return RULES.has(k)); gift = d[2] if GIFTS.has(d[2]) else ""; extra = int(d[3]) if d.size() > 3 else extra      # from another version: what it does not know is left out
+static func climb(tier: int) -> void: if wave <= 0: n = strength(base() + tier) if plus > 0 else 1      # in NG+ it goes on with every boss. tier: how many are down
+static func force_of(l: float) -> int: return strength(l) if wave <= 0 and plus > 0 else n      # of what lives at that level
 static func clear() -> void: wave = 0; n = 1; rules = []; gift = ""; extra = 0
 
 # ------------------------------------------------------------------ monsters
@@ -148,11 +183,11 @@ static func gold() -> float: return 0.67 if on("many") else (2.0 if on("few") el
 static func count() -> float: return 1.5 if on("many") else (0.5 if on("few") else 1.0)
 
 const PARTS := ["m_fire", "m_ice", "m_zap", "m_tox", "t_fire", "t_tox", "split", "bounce", "big", "kb"]      # nothing that makes a shot impossible to dodge
-static func arm(deck: Array, sd: int, elite: bool) -> Dictionary:
+static func arm(deck: Array, sd: int, elite: bool, f := n) -> Dictionary:
 	## Monsters work on their modules as well. The stronger, the more is built into their shots, elites first, so it is what they do that grows
 	## and not only their health. Everybody works out the same from the number of the monster.
-	if n <= 1: return {}
-	var r := RandomNumberGenerator.new(); r.seed = hash([sd, n, deck]); var k := int(log(n) * (0.8 if elite else 0.25) + r.randf()); var out := {}
+	if f <= 1: return {}
+	var r := RandomNumberGenerator.new(); r.seed = hash([sd, f, deck]); var k := int(log(f) * (0.8 if elite else 0.25) + r.randf()); var out := {}
 	for id in deck:
 		if not id is String or id == "" or out.has(id) or not Mods.is_shot(Mods.get_mod(id)): continue
 		var own := []; for q in _mix(r, PARTS.duplicate()): if own.size() < k and Mods.can_merge(id, q): own.append(q)
@@ -161,7 +196,7 @@ static func arm(deck: Array, sd: int, elite: bool) -> Dictionary:
 
 static func partner(boss: String, sd: int) -> String:
 	## Who comes along with a boss, or nobody.
-	if not on("joint") and lap(wave) == 0 and not (boss == "algorithm" and n >= VENTURE): return ""      # the second time around nobody comes alone
+	if not endless() or not on("joint") and lap(wave) == 0 and not (boss == "algorithm" and n >= VENTURE): return ""      # the second time around nobody comes alone
 	var l: Array = Geo.ARENAS.map(func(a): return a.boss).filter(func(b): return b != boss and b != "algorithm"); return l[posmod(hash([sd, n, boss]), l.size())]
 
 # ------------------------------------------------------------------ seals

@@ -5,13 +5,13 @@ class_name Tricks
 ##   elites     have the signature of their kind and powers of their own (ELITES): one in the first tier and one more in each of the next
 ##   bosses     have attacks of their own (Boss.ACTS)
 ## Patterns are a small bullet hell (Barrage) of slow, weak shots with a way through: each is about where you stand, not about how much it hurts. A shot of
-## a pattern does less than any other hit, and Player.hurt() lets only the hardest of a volley count in full.
+## a pattern does no more than the weakest other hit, and Player.hurt() lets only the hardest of a volley count in full.
 ## The host decides and sends finished volleys (Enemies "espray"), everybody else only draws them.
 
 const FROM := 0.9              # the level, counted from 0, where they learn their signature: that is the second region
 const EACH := 2.5              # and one habit more every so many levels
 const FAR := 36.0              # from further away nobody bothers
-const SHOT := 6.0              # damage of one shot of a pattern, before the level. An ordinary bullet has 9
+const SHOT := 12.5             # damage of one shot of a pattern, before the level: eight of them are the end of you, see Floors.hit
 const SIGN := "sign"
 const POOL := {
 	"strafe": ["dodge", "blink", "parting"], "leap": ["dash", "dodge", "parting"], "tank": ["dash", "parting"], "fly": ["blink", "dash", "parting"], "turret": ["parting"], "bomb": ["parting", "dodge", "blink"],
@@ -27,6 +27,7 @@ static func heat(l: float) -> float:
 	return lerpf(0.08, 0.2, clampf(l, 0.0, 1.0)) if l <= 1.0 else (lerpf(0.2, 0.45, l - 1.0) if l <= 2.0 else lerpf(0.45, 1.0, clampf((l - 2.0) / 8.0, 0.0, 1.0)))
 static func many(lv: float) -> int: return 0 if lv < FROM else mini(1 + int((lv - FROM) / EACH), 4)
 static func dense(lv: float) -> float: return heat((lv - 0.2) / 0.85) + clampf((lv - 9.0) * 0.02, 0.0, 0.2)      # for monsters, who are a little under the level of their region (Enemies.level_at). A little more far up in the endless waves
+static func rush(lv: float) -> float: return Floors.rush(Floors.place(lv))      # for monsters
 static func press(bl: float) -> float: return clampf((bl - 1.0) / 9.0, 0.0, 1.0)        # what else a boss can do, from the third region on
 
 static func learn(id: int, type: String, def: Dictionary, lv: float, rank := 0, wet := false) -> Array:
@@ -83,9 +84,9 @@ static func ready(e: Enemy) -> bool: return e.elite >= 0 or Fx.I.now >= free_at 
 static func choose(e: Enemy) -> String:
 	var l: Array = e.tricks.filter(func(t): return (t == SIGN or t in ELITES) and t != e.last_trick); if l.is_empty() and SIGN in e.tricks: l = [SIGN]
 	if l.is_empty(): return ""
-	if e.elite < 0: free_at = Fx.I.now + lerpf(0.7, 0.2, minf(e.edge, 1.0))
+	if e.elite < 0: free_at = Fx.I.now + lerpf(0.7, 0.2, e.rush)
 	return l[randi() % l.size()]
-static func pause(e: Enemy) -> float: return (lerpf(5.4, 3.0, minf(e.edge, 1.0)) * [1.0, 1.0, 0.84, 0.7][e.rank] if e.elite >= 0 else lerpf(6.6, 2.7, minf(e.edge, 1.0))) * randf_range(0.8, 1.25)
+static func pause(e: Enemy) -> float: return (lerpf(5.4, 3.0, e.rush) * [1.0, 1.0, 0.84, 0.7][e.rank] if e.elite >= 0 else lerpf(6.6, 2.7, e.rush)) * randf_range(0.8, 1.25)
 
 static func play(e: Enemy, what: String) -> void:
 	## Host only, at the end of the wind-up.
@@ -141,7 +142,7 @@ static func ahead(p: Node3D, t: float) -> Vector3:
 	var v: Vector3 = p.velocity; v.y *= 0.4; var q: Vector3 = p.center() + v.limit_length(20.0) * t; var g := _low(q); return g if q.y - g.y < 3.0 else q
 
 # ------------------------------------------------------------------ bosses
-static func wait(b: Boss) -> float: return lerpf(12.0, 7.5, b.heat) * (1.0 if b.phase == 1 else 0.85) * randf_range(0.85, 1.15)      # until it uses one of its three builds again, on top of everything else
+static func wait(b: Boss) -> float: return lerpf(12.0, 7.5, b.rush) * (1.0 if b.phase == 1 else 0.85) * randf_range(0.85, 1.15)      # until it uses one of its three builds again, on top of everything else
 static func mouth(b: Boss) -> Vector3:
 	## Bosses are taller than houses. A pattern leaves them at the height of whoever it is for.
 	var g := _low(b.position).y; var c := b.center(); return Vector3(c.x, clampf(b.target.center().y, g + 1.0, maxf(c.y + b.half, g + 1.2)), c.z)

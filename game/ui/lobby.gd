@@ -148,7 +148,8 @@ func _slots(r: Rect2, k: float) -> float:
 	return 80.0
 
 # ------------------------------------------------------------------ saves
-static func title_of(d: Dictionary) -> String: return str(d.name) if str(d.name) != "" else (Loc.t("Solo world") if Worlds.map_of(d.id) == 0 else Loc.t("Solo world, random map"))
+static func title_of(d: Dictionary) -> String: return (str(d.name) if str(d.name) != "" else (Loc.t("Solo world") if Worlds.map_of(d.id) == 0 else Loc.t("Solo world, random map"))) + _plus(Worlds.plus_of(d.id))
+static func _plus(n: int) -> String: return "   " + Loc.f("NG+{0}", [n]) if n > 0 else ""
 static func _down(d: Dictionary) -> int: return Geo.ARENAS.reduce(func(n, a): return n + int(a.boss in d.bosses), 0)
 static func progress(d: Dictionary) -> String: return (Loc.f("Wave {0}   {1} min", [wave_of(d), int(Worlds.played(d) / 60.0)]) if wave_of(d) > 0 else Loc.f("{0} of {1} bosses   {2} min", [_down(d), Geo.ARENAS.size(), int(Worlds.played(d) / 60.0)]))
 static func wave_of(d: Dictionary) -> int: var f = d.get("p", {}).get("wave"); return int(f[0]) if Floors.fits(f) else 0
@@ -231,7 +232,7 @@ func _row(q: Rect2, r: Dictionary, a: float, i: int) -> void:
 	else: for b in nb: var dn: bool = Geo.ARENAS[b].boss in r.bosses if Geo.map == 0 and not r.get("rnd", false) else b < n; Kit.stop(m, Vector2(bx + b * bw + 8, q.position.y + 23), 6.0, Color(Kit.SUN if dn else Color("6b6780"), al), 1.0 if dn else 0.0)
 	if int(r.asc) < Asc.TOP: Kit.text(m, Vector2(bx, q.position.y + 50), Loc.f("Bosses {0} / {1}", [n, nb]), 13, Color(Kit.DIM, al), "bold")
 	var lv := int(r.asc); var ac := Asc.color(lv); var ax := bx - 62; Kit.box(m, Rect2(ax, q.position.y + 10, 42, 26), Kit.q(Color(ac, al)), Color(0, 0, 0, 0), 0, 8); Kit.text(m, Vector2(ax + 21, q.position.y + 30), str(lv), 18, Color(Kit.INK, al), "num", 1); Kit.text(m, Vector2(ax + 21, q.position.y + 50), Loc.t("Endless mode") if lv == Asc.TOP else Loc.t("Ascension"), 13, Color(Kit.DIM, al), "bold", 1, 70)
-	Kit.text(m, q.position + Vector2(60, 29), str(r.name), 19, Color(1, 1, 1, al), "bold", 0, ax - q.position.x - 84); Kit.text(m, q.position + Vector2(60, 51), Loc.f("Host: {0}", [r.host]) + ("   " + Loc.t("Random map") if r.get("rnd", false) else ""), 14, Color(Kit.DIM, al), "body", 0, ax - q.position.x - 84)
+	Kit.text(m, q.position + Vector2(60, 29), str(r.name), 19, Color(1, 1, 1, al), "bold", 0, ax - q.position.x - 84); Kit.text(m, q.position + Vector2(60, 51), Loc.f("Host: {0}", [r.host]) + _plus(int(r.get("plus", 0))) + ("   " + Loc.t("Random map") if r.get("rnd", false) else ""), 14, Color(Kit.DIM, al), "body", 0, ax - q.position.x - 84)
 
 func _wave(S: Vector2, k: float) -> void:
 	## Beside the ascension card: how far you are, what is different about these waves, and what they pay.

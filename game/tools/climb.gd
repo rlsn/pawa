@@ -117,7 +117,7 @@ func _init() -> void:
 		if not q.is_empty(): for z in q.ps: ps.append(Power.new(z[0], z[1]))
 		else: var pot := Mods.pot_base(k[2][1], 3); pot.cap = maxi(pot.cap, k[2][4].size()); ps.append(Power.new(pot, k[2][4]))
 		var st := {"ps": ps, "own": {}, "gold": 600.0, "hearts": int(q.get("hearts", 5)), "perks": range(36).map(func(i): return "x%d" % i) + ["glass", "crit"], "mult": q.get("mult", float(arg("mult", "1"))), "took": {}, "bag": {}, "rare": 0, "now": 0.0}
-		var d0 := both(st); var h0: float = B.health("algorithm", 10.0); var w0 := 2.85 * (1.0 + F.BODY * 11.0); var f := 1; var last := []
+		var d0 := both(st); var h0: float = B.health("algorithm", 10.0); var w0: float = F.bite(10.0); var f := 1; var last := []
 		if arg("dump", "") != "": print("BUILD ", JSON.stringify({"skill": "%s-%s" % [k[0], how], "f": 1, "lv": 10, "dps": d0, "ref": d0, "mult": st.mult, "hearts": st.hearts, "ps": hands(st), "own": {}}))
 		while f < top:
 			f = F.wave_far(F.FIRST) if f == 1 else f + 1; var world := "%s%s%d" % [k[0], how, sd]
