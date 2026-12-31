@@ -244,7 +244,7 @@ func _here(m: Dictionary, bolt: int, at: Vector3) -> Dictionary:
 var _called := {}                # module -> [when, how many], so that quick powers do not fill the screen with it
 func _count_out(c: Dictionary, same: Dictionary, at: Vector3, dir: Vector3, full := {}) -> void:
 	## "x3" at the muzzle when several of a kind leave at once.
-	if not c.auth or not c.src is Player: return
+	if not c.auth or c.has("mate") or not c.src is Player: return
 	var row := 0
 	for id in same:
 		var d := Mods.at(id); var k: int = same[id] / int(d.n); var was: Array = _called.get(id, [-9.0, 0])

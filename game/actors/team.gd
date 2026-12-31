@@ -17,8 +17,8 @@ static func alone() -> bool: return Game.puppets.is_empty()
 
 static func touched(e: Enemy, el: int, c: Dictionary) -> void:
 	## A shot of somebody else has hit it, here on our screen.
-	if not c.get("src") is Puppet: return
-	var d: Dictionary = e.pals.get_or_add(c.src.pid, {}); d[0] = Fx.I.now
+	var by = c.get("src"); if not is_instance_valid(by) or not by is Puppet: return      # they may have left before it lands
+	var d: Dictionary = e.pals.get_or_add(by.pid, {}); d[0] = Fx.I.now
 	for b in WEARS: if el & b: d[b] = Fx.I.now
 
 static func who(e: Enemy, what: int) -> Array:
