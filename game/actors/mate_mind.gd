@@ -31,7 +31,7 @@ const H := 1.1                 # seconds that shots are followed ahead
 const DIRS := 8                # ways out that are looked at
 const FAR := [0.9, 2.3, 7.0]   # and how far along each of them. Between shots half a step is worth more than a long run
 const FADE := 0.7              # what is still far off counts for less: by then it will have thought again
-const STEPS := 13              # how many of them in one frame
+const STEPS := 9               # how many of them in one frame
 const LEASH := {"": 17.0, "follow": 8.0, "hold": 4.5, "attack": 45.0, "goto": 6.0, "rescue": 5.0, "retreat": 4.0, "free": 32.0, "boss": 9.0}      # how far from its place it fights
 const LONG := 160.0            # nobody is sent further than this
 const COVER_T := 20.0          # how long it stays right beside somebody who asked for help and was not down
@@ -84,6 +84,7 @@ func _forget() -> void:
 	if not is_instance_valid(_boss) or _boss.dead: _boss = null
 	if not is_instance_valid(lead): lead = null
 	if not is_instance_valid(pal): pal = null
+	if not is_instance_valid(_ways_for): _ways_for = null
 	var i := _foes.size() - 1
 	while i >= 0:
 		if not _alive(_foes[i]): _foes.remove_at(i)
@@ -227,6 +228,8 @@ func _place(m: Mate) -> void:
 	var tie := _tether(); var at := _part(tgt); var R := _best; var lo := minf(tgt.rad + 1.6, R); var hi := _far * 0.92 + tgt.rad
 	if _low and _far > 10.0: R = minf(maxf(R * 1.35, 14.0), hi)
 	if tgt.boss and _far > 10.0: R = clampf(maxf(R, tgt.rad + 10.0), lo, maxf(hi, lo))
+	if not _low and not tgt.boss: for i in mini(m.powers.size(), 2):      # what works all around it only works from close by. So in, once, and out again
+		var h: Dictionary = _hands[i]; if h.get("use", "") == "here" and _uses[i].get("for", "") == "pack" and m.powers[i].mana >= h.need and _pays(i): R = maxf(h.far * 0.6, tgt.rad + 1.2); lo = minf(lo, R)
 	var L: Vector3 = lead.global_position if lead else Vector3.INF; var lane := (at - L) if L.is_finite() else Vector3.ZERO; lane.y = 0.0; var ll := lane.length(); if ll > 0.1: lane /= ll
 	var a0 := atan2(_me.x - at.x, _me.z - at.z); var stale := _spot_for != tgt or _t - _spot_t > 2.6; var best := Vector3.INF; var bs := -INF; var l := []
 	for i in 11:
@@ -273,7 +276,7 @@ func _intent(m: Mate, dt: float) -> void:
 	if m.rig and Emote.dances(m.rig.act) and tgt == null and pal == null and _foes.is_empty() and _heard_t < 0.0 and gap < 9.0 and (_ord.is_empty() or _t - _ord_t > m.rig.act_t and k in ["follow", "hold", "free"]): _go(Vector3.INF, 0.6, false, "dance"); return      # the first step would end it
 	if _low and pal == null and k != "goto" and not _foes.is_empty(): if _flee(home): return
 	if _medic(m, k): return
-	if not k in ["retreat", "goto"] and _kite(_tether()): return
+	if not k in ["retreat", "goto"] and _kite(): return
 	match k:
 		"retreat": _quiet = true; _go(_beside(), 1.2, gap > 5.0, "retreat"); return
 		"goto": _go(_at, 1.4, _me.distance_to(_at) > 7.0, "go there"); return
@@ -307,15 +310,18 @@ func _flee(home: Vector3) -> bool:
 	if l.is_empty() or not _back_off(l, home, 60.0): return false
 	_go(_off_to, 0.8, true, "hurt, get away"); return true
 
-func _kite(tie: Array) -> bool:
+var _kite_t := 0.0
+func _kite() -> bool:
 	## Somebody with claws comes closer, and it would rather shoot: backwards, in time.
 	if _far < 8.0 or tgt == null: return false
+	if _t < _kite_t: return false
+	if _off_to.is_finite() and _t - _off_t < 0.25 and why.contains("keep off") and _flat(_off_to, _me) > 1.0: _go(_off_to, 0.6, true, "keep off " + tgt.type); return true
 	var l := []; var near := false
 	for e in _foes:
 		if e.target != _m or e.frozen or e.stun > 0.4 or not e.def.ai in ["leap", "bomb", "tank"] or float(e.def.rng[0]) > 1.0: continue
 		var d: float = _flat(e.position, _me) - e.rad; if d < 10.0: l.append(e); near = near or d < (6.5 if e.def.ai != "tank" else 4.5)
-	if not near and (l.is_empty() or _t - _off_t > 0.7): return false
-	if not _back_off(l, tie[0], tie[1] + 3.0): return false
+	if not near and (l.is_empty() or _t - _off_t > 0.7): _kite_t = _t + 0.1; return false
+	var tie := _tether(); if not _back_off(l, tie[0], tie[1] + 3.0): return false
 	_go(_off_to, 0.6, true, "keep off " + tgt.type); return true
 
 func _back_off(l: Array, home: Vector3, r: float) -> bool:
@@ -331,7 +337,12 @@ func _back_off(l: Array, home: Vector3, r: float) -> bool:
 	if not to.is_finite(): return false
 	_off_to = to; _off_way = way; _off_t = _t; return true
 
+var _by_o := Vector3.ZERO; var _by_t := -1.0
 func _beside() -> Vector3:
+	if lead == null: return _me
+	if _t - _by_t > 0.15 or _t < _by_t: _by_t = _t; _by_o = _beside_now() - lead.global_position
+	return lead.global_position + _by_o
+func _beside_now() -> Vector3:
 	## A place right next to whoever it goes with: a little behind, on the side where it is already.
 	if lead == null: return _me
 	var f := facing(lead); f.y = 0.0; f = f.normalized(); var r := f.cross(Vector3.UP); var L := lead.global_position; var o: Vector3 = _me - L; if absf(o.dot(r)) > 0.8: _side = signf(o.dot(r))
@@ -624,8 +635,10 @@ static func solve(p: Dictionary, from: Vector3, at: Vector3, v: Vector3) -> Arra
 	var vv: float = p.s * p.s; var g: float = p.g; var disc := vv * vv - g * (g * x * x + 2.0 * o.y * vv); if disc < 0.0: return []
 	var a := atan2(vv - sqrt(disc), g * x); return [(Vector3(o.x, 0.0, o.z) / x * cos(a) + Vector3.UP * sin(a)).normalized(), x / maxf(p.s * cos(a), 0.1)]
 
+var _half := false; var _ways := [[], []]; var _ways_for: Enemy = null; var _shy := false
 func _aim(m: Mate, dt: float) -> void:
-	_look_at_hands(m); var eye := _me + Vector3.UP * 1.37; var want := Vector3.ZERO; var dist := 20.0; var fast: float = skill.turn; var fire := [false, false]
+	_half = not _half or tgt != _ways_for; if _half: _look_at_hands(m)      # the sums are done every other frame, the hand moves in each
+	var eye := _me + Vector3.UP * 1.37; var want := Vector3.ZERO; var dist := 20.0; var fast: float = skill.turn; var fire := [false, false]
 	if tgt != null and _alive(tgt):
 		var at := _part(tgt)
 		if _tp.is_finite():
@@ -633,8 +646,9 @@ func _aim(m: Mate, dt: float) -> void:
 			if (at - _tp).length() > 2.5: _tv = Vector3.ZERO; _seen = _t - skill.react * 0.5      # it is suddenly somewhere else
 			else: _tv = _tv.lerp(v, 1.0 - exp(-dt / 0.16))
 		_tp = at; _open_t -= dt; if _open_t <= 0.0: _open_t = 0.17; _open = _sees(tgt)
-		var hold: bool = _out.help or _quiet and _flat(_me, at) > 7.5 or tgt.boss and (tgt.shell_t > 0.0 or tgt.intro > 0.0) or _turned_back(tgt); var ways := [[], []]; dist = maxf(eye.distance_to(at), 1.0); var tv := _tv * _guess; tv.y *= 0.6 if not tgt.flying else 1.0
-		for i in mini(m.powers.size(), 2):
+		var hold: bool = _out.help or _quiet and _flat(_me, at) > 7.5 or tgt.boss and (tgt.shell_t > 0.0 or tgt.intro > 0.0) or _turned_back(tgt); if _half: _ways = [[], []]; _ways_for = tgt
+		var ways := _ways; dist = maxf(eye.distance_to(at), 1.0); var tv := _tv * _guess; tv.y *= 0.6 if not tgt.flying else 1.0
+		for i in mini(m.powers.size(), 2) if _half else 0:
 			var h: Dictionary = _hands[i]; if h.is_empty(): continue
 			var pw: Power = m.powers[i]
 			if _rest[i]: _rest[i] = pw.mana < minf(h.need * 3.0, pw.pot.mana * 0.7)
@@ -646,12 +660,14 @@ func _aim(m: Mate, dt: float) -> void:
 			var was := _main; var s := [_worth(m, 0, ways[0]), _worth(m, 1, ways[1])]; _main = 1 if s[1] > s[0] else 0; if was != _main: _main_t = 0.35
 		want = ways[_main][0] if not ways[_main].is_empty() else (at - eye).normalized()
 		var on: bool = _t - _seen > skill.react and not hold and (_open or _through) and m.look_dir().dot(_dir) > 0.8      # the body turns as well, and it fires where it looks
-		if on and _risky(eye, dist): on = false
+		if on:
+			if _half: _shy = _risky(eye, dist)
+			on = not _shy
 		for i in 2 if on else 0:
 			if ways[i].is_empty() or _rest[i]: continue
 			var tol: float = atan((tgt.rad * 0.8 + 0.35 + (_hands[i].xr * 0.4 if _hands[i].use == "fly" else 0.0)) / dist) + _hands[i].tol + (0.1 if _hands[i].home > 4.0 else 0.0); if _hands[i].use in ["arm", "here", "set"]: tol = 0.6
 			fire[i] = _dir.angle_to(ways[i][0]) < tol
-	else: _tp = Vector3.INF
+	else: _tp = Vector3.INF; _ways_for = null
 	_aids(m, fire)
 	if want == Vector3.ZERO:
 		fast *= 0.42; if pal != null and _out.help: want = (pal.global_position + Vector3.UP * 0.4 - eye).normalized()
@@ -675,7 +691,7 @@ func _risky(eye: Vector3, dist: float) -> bool:
 		if not _alive(e): continue
 		var o: Vector3 = e.center() - eye; var d := o.length(); if d > _far * 1.3 + 6.0: continue
 		if o.normalized().angle_to(_dir) < atan((e.rad + 0.8) / maxf(d, 1.0)) + loose or e.center().distance_to(_part(tgt)) < wide + e.rad + 1.0:
-			_blocked += 1; if _blocked % 12 == 0: _place_t = 0.0      # so it goes a few steps to the side
+			_blocked += 1; if _blocked % 6 == 0: _place_t = 0.0      # so it goes a few steps to the side
 			return true
 	return false
 var _blocked := 0
@@ -724,7 +740,8 @@ func _gaze(dt: float, eye: Vector3) -> Vector3:
 ##   _pl   places not to be in: x, z, radius, cost
 var _mk := PackedFloat32Array(); var _bm := PackedFloat32Array(); var _sh := PackedFloat32Array(); var _pl := PackedFloat32Array()
 var _phase := 0; var _pause := 0.0; var _cands: Array = []; var _done := 0; var _esc: Array = []; var _esc_t := 0.0; var _peril := 0.0; var _soon := INF; var _from := Vector3.ZERO; var _v0 := Vector3.ZERO; var _grip := 95.0; var _lag := 0.05; var _quick := WALK; var _last_way := Vector2.ZERO; var _hop_t := 0.0; var _dash_cd := 0.0
-var stat_us := 0               # microseconds of the last frame's share of it, for the tests
+var _swift := false
+var _lim := INF                # whatever costs more than this is no way out, so it need not be known how much more
 
 func _hush() -> bool:
 	## The Gridlock's red light: whoever moves pays. It gives a second to stop.
@@ -748,11 +765,13 @@ func _dodge(m: Mate, dt: float) -> void:
 				else: _peril = 0.0; _esc = []; _pause = 0.07
 		1:
 			var n := mini(_done + STEPS, _cands.size())
-			while _done < n: _weigh(_cands[_done]); _done += 1
+			while _done < n:
+				_weigh(_cands[_done]); _done += 1
+				if _done == 2 and _plan()[3] < 0.05: _done = _cands.size()      # nothing in the way, so the other ways do not matter
 			if _done >= _cands.size(): _decide(m, ready); _phase = 0; _pause = 0.0
 	if _out.dash != Vector3.ZERO: _esc = []
 	if not _esc.is_empty() and _t - _esc_t < 0.4:
-		var q := Vector3(_esc[0], _me.y, _esc[1]); _out.near = 0.25; _out.run = _esc[2] and _run
+		var q := Vector3(_esc[0], _me.y, _esc[1]); _out.near = 0.25; _out.run = _esc[2] and _swift
 		if _flat(q, _me) > 0.3: _out.go = q
 		why = "dodge, " + why if not why.begins_with("dodge") else why; return
 	_on_course()
@@ -760,14 +779,16 @@ func _dodge(m: Mate, dt: float) -> void:
 	elif _hot(): _sway(dt)
 
 var _step := Vector3.INF; var _step_t := 0.0; var _step_side := 1.0; var _turn_t := 0.0
+var _hot_t := 0.0; var _was_hot := false
 func _hot() -> bool:
 	## Somebody is after it who does not need to come close.
 	if tgt == null or _out.help or why.begins_with("hold still"): return false
-	var hot := false
+	if _t < _hot_t: return _was_hot
+	_hot_t = _t + 0.05; var hot := false
 	for e in _foes:
 		if e.target != _m or not e.boss and float(e.def.rng[1]) <= 6.0 or _flat(e.position, _me) > 34.0: continue
 		hot = true; if e.winding and e.wind < 0.2 and e.wind > 0.02 and _t - _turn_t > 0.5: _turn_t = _t; if rng.randf() < 0.8: _step_t = 0.0      # it is about to let go, at where it thinks we are going
-	return hot
+	_was_hot = hot; return hot
 func _sway(dt: float) -> void:
 	## Whoever stands still is hit by everything that is aimed well. So it goes a few steps to one side and then, at no fixed time, to the other.
 	_step_t -= dt
@@ -791,7 +812,7 @@ func _cost(dmg: float) -> float: return clampf(dmg / maxf(_m.max_hp, 1.0), 0.03,
 
 func _sense(m: Mate, lag: float) -> void:
 	## lag: when what is worked out here will be acted on. All of it is about that moment, not about now.
-	_mk.clear(); _bm.clear(); _sh.clear(); _pl.clear(); var C := Combat.I; var see: float = skill.see; _v0 = Vector3(m.velocity.x, 0.0, m.velocity.z); _from = _me + _v0.limit_length(12.0) * lag; _grip = 95.0 if m.is_on_floor() else 42.0; _lag = lag; var c := _from + Vector3.UP * 0.95; _quick = (RUN if _run else WALK) * (1.0 + m.stat("speed"))
+	_mk.clear(); _bm.clear(); _sh.clear(); _pl.clear(); var C := Combat.I; var see: float = skill.see; _v0 = Vector3(m.velocity.x, 0.0, m.velocity.z); _from = _me + _v0.limit_length(12.0) * lag; _grip = 95.0 if m.is_on_floor() else 42.0; _lag = lag; var c := _from + Vector3.UP * 0.95; _swift = _run or m.fire_t > 0.45; _quick = (RUN if _swift else WALK) * (1.0 + m.stat("speed"))
 	var x := _from.x; var z := _from.z; var room := _quick * 1.3 + 1.0
 	for t in C.teles:
 		if t.t < minf(see, t.dur * 0.6): continue
@@ -827,7 +848,7 @@ func _sense(m: Mate, lag: float) -> void:
 	_bodies(c)
 	if _mk.is_empty() and _bm.is_empty() and _sh.is_empty() and _pl.is_empty(): return
 	# where one could go
-	_cands.clear(); _done = 0; _cands.append([0.0, 0.0, 0.0, INF, INF])
+	_cands.clear(); _done = 0; _lim = INF; _cands.append([0.0, 0.0, 0.0, INF, INF])
 	var to := _want - _from if _want.is_finite() else Vector3.ZERO; var wl := Vector2(to.x, to.z).length(); var a0 := atan2(to.x, to.z) if wl > 0.5 else rng.randf() * TAU
 	if wl > 0.5: _cands.append([to.x / wl, to.z / wl, minf(wl, 7.0), INF, INF])
 	for i in DIRS: var a := a0 + i * TAU / DIRS; for f in FAR: _cands.append([sin(a), cos(a), f, INF, INF])
@@ -846,10 +867,12 @@ func _shot(o: Vector3, v: Vector3, g: float, r: float, life: float, cost: float)
 	## One shot, from where it is next to our middle. Only if it can get to where we could be.
 	var sp := Vector2(v.x, v.z).length(); var far := Vector2(o.x, o.z).length(); var ta := 0.0; var tb := life
 	if absf(v.y) > 0.6 or g > 0.5:      # when is it at our height?
-		var hi := TALL + r + 0.2; ta = INF; tb = -INF
-		for i in 9: var t := life * i / 8.0; var y := o.y + v.y * t - 0.5 * g * t * t; if absf(y) < hi + absf(v.y) * life * 0.0625: ta = minf(ta, t); tb = maxf(tb, t)
-		if ta == INF: return
-		ta = maxf(ta - life * 0.0625, 0.0); tb = minf(tb + life * 0.0625, life)
+		var hi := TALL + r + 0.2
+		if g > 0.5:
+			var q := v.y * v.y + 2.0 * g * (o.y + hi); if q < 0.0: return
+			tb = minf((v.y + sqrt(q)) / g, life); if o.y > hi: ta = (v.y + sqrt(maxf(v.y * v.y + 2.0 * g * (o.y - hi), 0.0))) / g
+		else: var a := (-hi - o.y) / v.y; var b := (hi - o.y) / v.y; ta = maxf(minf(a, b), 0.0); tb = minf(maxf(a, b), life)
+		if ta >= tb: return
 	elif absf(o.y) > TALL + r: return
 	if sp > 0.1:
 		var t := clampf(-(o.x * v.x + o.z * v.z) / (sp * sp), ta, tb); var qx := o.x + v.x * t; var qz := o.z + v.z * t; if qx * qx + qz * qz > pow(r + 0.6 + _quick * minf(t + 0.12, 1.1), 2.0): return
@@ -931,8 +954,8 @@ func _weigh(q: Array) -> void:
 	## Feet do not turn at once: on the way to another speed they have slid on a little.
 	var sp := _quick if q[2] > 0.0 else 0.0; var ax: float = _v0.x - q[0] * sp; var az: float = _v0.z - q[1] * sp; var k := sqrt(ax * ax + az * az) * 0.5 / _grip
 	var c := _pay(_from.x + ax * k, _from.z + az * k, 0.0, q[0], q[1], q[2], _quick); var soon := _soon
-	if q[2] > 1.0: c += _ground(_from.x + q[0] * q[2], _from.z + q[1] * q[2]); if q[2] > 4.0: c += _ground(_from.x + q[0] * 3.0, _from.z + q[1] * 3.0) * 0.7
-	q[3] = c; q[4] = soon
+	if q[2] > 1.0 and c < _lim: c += _ground(_from.x + q[0] * q[2], _from.z + q[1] * q[2]); if q[2] > 4.0: c += _ground(_from.x + q[0] * 3.0, _from.z + q[1] * 3.0) * 0.7
+	q[3] = c; q[4] = soon; _lim = minf(_lim, c + 0.4 / maxf(skill.care, 0.2))
 
 func _pay(sx: float, sz: float, t0: float, dx: float, dz: float, far: float, sp: float) -> float:
 	## What it would cost to start at s at the time t0, go that way so far, and stay there. Until t0 nothing can touch us.
@@ -943,7 +966,7 @@ func _pay(sx: float, sz: float, t0: float, dx: float, dz: float, far: float, sp:
 			var k := minf((t - t0) * sp, far); var ox := sx + dx * k - _mk[i]; var oz := sz + dz * k - _mk[i + 1]; var r := _mk[i + 2]; var d := sqrt(ox * ox + oz * oz)
 			if d < r:
 				var late := t - (r - d) / sp; all += _mk[i + 4] * (0.22 if late > 1.0 and t > 1.1 else 1.0); if t < _soon: _soon = t      # there will still be time to leave
-			elif d < r + 0.7: all += _mk[i + 4] * 0.12
+			elif d < r + 0.8: all += _mk[i + 4] * (0.3 if t < 0.6 else 0.12)      # not back in again before it is over
 		i += 5
 	i = 0; n = _bm.size()
 	while i < n:
@@ -956,6 +979,7 @@ func _pay(sx: float, sz: float, t0: float, dx: float, dz: float, far: float, sp:
 				if w >= _bm[i + 5]: all += _bm[i + 8] * 0.12; continue
 				all += _bm[i + 8]; _soon = minf(_soon, t); break
 		i += 9
+	if all > _lim: return all
 	i = 0; n = _sh.size(); var bx := sx - dx * sp * t0; var bz := sz - dz * sp * t0
 	while i < n:
 		var a := maxf(_sh[i + 4], t0); var e := _sh[i + 5]; var r := _sh[i + 6]; var best := INF; var at := 0.0
@@ -967,7 +991,9 @@ func _pay(sx: float, sz: float, t0: float, dx: float, dz: float, far: float, sp:
 			if e > t1:      # and once there
 				var ox := px - ex; var oz := pz - ez; var uu := vx * vx + vz * vz; var t := clampf(-(ox * vx + oz * vz) / uu, maxf(a, t1), e) if uu > 0.01 else maxf(a, t1)
 				ox += vx * t; oz += vz * t; var d := ox * ox + oz * oz; if d < best: best = d; at = t
-			if best < r * r: all += _sh[i + 7] * exp(-FADE * at); _soon = minf(_soon, at)
+			if best < r * r:
+				all += _sh[i + 7] * exp(-FADE * at); _soon = minf(_soon, at)
+				if all > _lim: return all
 			elif best < (r + GRAZE) * (r + GRAZE): all += _sh[i + 7] * exp(-FADE * at) * 0.2
 		i += 8
 	i = 0; n = _pl.size()
@@ -977,14 +1003,19 @@ func _pay(sx: float, sz: float, t0: float, dx: float, dz: float, far: float, sp:
 		i += 4
 	return all
 
+func _plan() -> Array:
+	## The candidate that is what it wants to do anyway.
+	var moving := _want.is_finite() and Vector2(_from.x - _want.x, _from.z - _want.z).length() > _near and not _settled
+	return _cands[1] if moving and _cands.size() % DIRS == 2 else _cands[0]
+
 func _decide(m: Mate, ready: bool) -> void:
 	var here := Vector2(_from.x, _from.z); var to := Vector2(_want.x, _want.z) if _want.is_finite() else here; var wl := here.distance_to(to); var care: float = skill.care; var moving := wl > _near and not _settled
-	var plan: Array = _cands[1] if moving and _cands.size() % DIRS == 2 else _cands[0]; _peril = _cands[0][3]
+	var plan := _plan(); _peril = _cands[0][3]
 	var best: Array = []; var bs := INF
 	for q in _cands:
 		var end: Vector2 = here + Vector2(q[0], q[1]) * q[2]; var s: float = q[3] * care + clampf((end.distance_to(to) - wl) / 7.0, -1.0, 1.0) * (0.22 if moving else 0.12) + rng.randf() * 0.02
 		if q[2] == 0.0: s -= 0.02
-		elif _last_way != Vector2.ZERO: s -= 0.05 * _last_way.dot(Vector2(q[0], q[1]))      # not to and fro
+		elif _last_way != Vector2.ZERO: s -= (0.05 if _esc.is_empty() else 0.14) * _last_way.dot(Vector2(q[0], q[1]))      # not to and fro
 		if s < bs: bs = s; best = q
 	if plan[3] < 0.05 or is_same(plan, best): _esc = []; _last_way = Vector2.ZERO
 	else: var end: Vector2 = here + Vector2(best[0], best[1]) * best[2]; _esc = [end.x, end.y, best[2] > 4.0]; _esc_t = _t; _last_way = Vector2(best[0], best[1])
