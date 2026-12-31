@@ -18,7 +18,8 @@ const KINDS := ["hold", "hunt", "guard"]
 const HOLD := 25.0             # seconds
 const HOLD_R := 7.0
 const HUNT := 75.0             # seconds. A runner is an elite, which takes a build of its level 11 to 25 s of hitting
-const TOUGH := 24              # what the machine takes, for every monster that comes: one attack is one, that of an elite one more for each tier
+const TOUGH := 22             # attacks that the machine takes, for every monster that comes. When there are more than ten it also has to stand longer
+const LATE := 5.0              # and so much more for the share of elites among them, who take two to four times as long to beat. The bot's scene guardtune plays it
 const SULK := 5.0              # so long after you hit it, a monster goes for you and not for the machine
 const COL := {"hold": Color("ffd23f"), "hunt": Color("ff9a3c"), "guard": Color("5cf2ff")}
 const TEXT := {
@@ -44,8 +45,8 @@ static func pick(rng: RandomNumberGenerator, last := "") -> String:
 	if next != "": var k := next; next = ""; return k
 	if always != "": return always
 	var l := KINDS.filter(func(k): return k != last); return l[rng.randi() % l.size()]
-static func make(k: String, p: Vector3, monsters: int) -> Dictionary:
-	var need := {"hold": HOLD, "hunt": HUNT, "guard": float(TOUGH * monsters)}[k] as float
+static func make(k: String, p: Vector3, monsters: int, level: float) -> Dictionary:
+	var need := {"hold": HOLD, "hunt": HUNT, "guard": roundf(TOUGH * monsters * maxf(monsters / 10.0, 1.0) * (1.0 + LATE * Floors.elites(level)))}[k] as float
 	return {"k": k, "p": p, "have": need if k == "guard" else 0.0, "need": need, "eid": 0, "lost": false}
 
 static func of(key) -> Dictionary:
@@ -83,7 +84,7 @@ func run(g: Dictionary, dt: float) -> String:
 func harm(r: Relic, e: Enemy) -> void:
 	## A monster has attacked the machine.
 	var g := of(r.key); if g.is_empty() or g.k != "guard" or World.I.gt - e.gnawed < 1.0: return
-	e.gnawed = World.I.gt; g.have = maxf(g.have - 1.0 - e.rank, 0.0); sync_t = minf(sync_t, 0.15)
+	e.gnawed = World.I.gt; g.have = maxf(g.have - 1.0, 0.0); sync_t = minf(sync_t, 0.15)
 
 func relics() -> Array: return shown.values().filter(func(q): return q.node is Relic and is_instance_valid(q.node)).map(func(q): return q.node)
 

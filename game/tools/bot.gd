@@ -1717,7 +1717,7 @@ func s_waveramp() -> void:
 	Floors.sealing = OS.get_environment("PAWA_SEALS") != "0"; Game._regrow(); Game.recompute(); Game.touch(); P.god = false; _haste(5)
 	for k in 2:
 		W._fight(w - 1 + k); var t := 0.0; var took := 0.0; var most := 0; var log := {}
-		while W.s.ph == "fight" and t < 150.0:
+		while W.s.ph == "fight" and t < 240.0:
 			var e: Node3D = Game.boss if is_instance_valid(Game.boss) else Combat.I.nearest(P.global_position, 120.0, 0, {}); if e != null and e == Game.boss and e.seal == "staff": e = _tied(e)
 			if e: face(e.center())
 			P.bot = {"fire0": e != null, "fire1": e != null, KEY_W: e != null and e.global_position.distance_to(P.global_position) > 11.0 + e.rad, KEY_A: fmod(t, 5.0) < 2.5, KEY_D: fmod(t, 5.0) >= 2.5}; most = maxi(most, W.alive())
@@ -3428,7 +3428,7 @@ func s_goalhost() -> void:
 	var m := get_parent(); DirAccess.remove_absolute(code_file()); m.ui.menu.lobby.level = 10; m.start("host", ""); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; await _wave(12); var g := await _goal(12, "hold"); P.global_position = Waves.I.s.c + Vector3(Waves.I.s.r - 4.0, 2.0, 0); g.have = 5.0; var W := Waves.I
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("somebody comes", await _until(func(): return not Game.puppets.is_empty(), 40.0))
-	check("they fill the circle, also for us", await _until(func(): return W.s.ph == "break", 50.0)); W.s.t = 99.0; g = await _goal(14, "guard"); check("a machine", g.k == "guard"); await wait(1.0); W.s.goal.have = W.s.goal.need * 0.4; await wait(8.0); W._fight(15); check("a boss", await _until(func(): return Game.boss != null)); await wait(1.0)
+	check("they fill the circle, also for us", await _until(func(): return W.s.ph == "break", 50.0)); W.s.t = 99.0; await wait(2.0); g = await _goal(14, "guard"); check("a machine", g.k == "guard"); await wait(1.0); W.s.goal.have = W.s.goal.need * 0.4; await wait(8.0); W._fight(15); check("a boss", await _until(func(): return Game.boss != null)); await wait(1.0)
 	for p in Game.players(): Game.boss.credit[p.pid] = 1.0
 	Game.picks = []; Enemies.I.kill(Game.boss, 1); check("three for us", await _until(func(): return Game.picks.size() == 1)); await wait(2.0); W.s.t = 99.0; await _goal(17, "hunt"); check("a runner", await _until(func(): return int(W.s.goal.eid) > 0)); await wait(3.0)
 	var n := FileAccess.open(code_file(), FileAccess.WRITE); n.store_string("over"); n.close(); await wait(0.5); m.to_title(); await wait(0.5)
@@ -3436,7 +3436,7 @@ func s_goalhost() -> void:
 func s_goaljoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
 	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
-	P = Game.player; P.god = true; P.bot = {"x": false}; var W := Waves.I; check("a circle that has begun to fill (%.1f s)" % W.s.get("goal", {}).get("have", -1.0), await _until(func(): return W.on() and W.s.has("goal") and W.s.goal.k == "hold" and W.s.goal.have >= 5.0))
+	P = Game.player; P.god = true; P.bot = {"x": false}; var W := Waves.I; check("a circle that has begun to fill", await _until(func(): return W.on() and W.s.has("goal") and W.s.goal.k == "hold" and W.s.goal.have >= 5.0))
 	P.global_position = W.s.goal.p + Vector3.UP * 0.5; await wait(4.0); check("we fill it (%.1f s)" % W.s.goal.have, W.s.goal.have > 8.0 and Goals.I.shown.has("wave")); check("the wave is won", await _until(func(): return W.s.ph == "break", 40.0))
 	check("a machine to protect", await _until(func(): return W.s.ph == "fight" and W.s.has("goal") and W.s.goal.k == "guard", 12.0) and await _until(func(): return Goals.I.relics().size() == 1, 3.0)); check("we see what it has taken (%d%%)" % (100.0 * W.s.goal.have / W.s.goal.need), await _until(func(): return W.s.goal.have < W.s.goal.need * 0.5, 4.0))
 	check("a boss", await _until(func(): return Game.boss != null, 15.0)); Game.picks = []; check("three of our own", await _until(func(): return Game.picks.size() == 1, 15.0)); print("    ", Game.picks)
@@ -3451,3 +3451,15 @@ func s_goallook() -> void:
 		var to: Vector3 = Goals.runner(g).center() if k == "hunt" else g.p + Vector3.UP * 1.5; if k == "hunt": P.global_position = to + (P.global_position - to).normalized() * 12.0; P.global_position.y = World.I.height(P.global_position.x, P.global_position.z, P.global_position.y) + 0.5
 		face(to); await wait(0.5); face(Goals.runner(g).center() if k == "hunt" else to); await wait(0.1); await snap(); await wait(5.0); await snap()
 	W.forget(); Game.asc = 0; Floors.clear(); Enemies.I.clear(); go(0, 330); Game.picks = [["coffee", "grapple", "p_fins"]]; Game.owed = 1; await wait(0.6); Game.ui.open_build(); await wait(0.6); await snap(); Game.ui.close_all(); Game.ui.unfold(); await wait(1.6); await snap()
+
+func s_guardtune() -> void:
+	## For tuning, not pass or fail: how much of the machine is left when somebody shoots one monster after the other, as long as each should last at its level. --r=<wave>
+	P.god = true; P.bot = {"x": false}; var w := maxi(_r(), 2); await _wave(w); var W := Waves.I
+	for i in 3:
+		await _goal(w, "guard"); var t := 0.0; var e: Enemy = null; var left := 0.0; var n: int = W.s.all; P.global_position = W.s.goal.p + Vector3(6.0, 0.5, 0.0)
+		while W.s.ph == "fight" and t < 240.0:
+			if not is_instance_valid(e) or e.dead:
+				var l := Enemies.I.units.filter(Waves.here); l.sort_custom(func(a, b): return a.position.distance_to(W.s.goal.p) < b.position.distance_to(W.s.goal.p)); e = l[0] if not l.is_empty() else null; left = [6.0, 11.0, 16.0, 25.0][e.rank] if e else 0.0
+			if e: left -= 0.25; e.take(e.maxhp * 0.001, 0, Vector3.ZERO, 1); if left <= 0.0: e.take(1e12, 0, Vector3.ZERO, 1)
+			await wait(0.25); t += 0.25
+		print("    wave %d, %d monsters: %.0f s, machine %d%%" % [w, n, t, 100.0 * W.s.goal.have / W.s.goal.need])

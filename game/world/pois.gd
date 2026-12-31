@@ -493,7 +493,7 @@ func _on_arcade(_from: int, a: Array) -> void:
 	Net.cast_all("opened", [a[0], 0, [], 0, true]); var n := _near(d.p); var lv := Enemies.I.level_at(d.p) + 0.5; var tier := arcade_tier(lv, randf()); var at := PackedVector3Array(); at.resize(6 + n)
 	for i in at.size(): var q := Enemies.I._spot(d.p, 7.0, 16.0); at[i] = q if q != Vector3.INF else d.p + Vector3(randf_range(-6, 6), 0.2, randf_range(-6, 6))
 	arcs[a[0]] = {"left": 6 + n, "t": ALARM, "ids": [], "lv": lv, "fail": false, "tier": tier, "at": at}
-	var k := Goals.pick(Enemies.I.rng) if Goals.due(Enemies.I.rng.randf() < ASKS) else ""; if k != "": arcs[a[0]]["goal"] = Goals.make(k, d.p, 6 + n)
+	var k := Goals.pick(Enemies.I.rng) if Goals.due(Enemies.I.rng.randf() < ASKS) else ""; if k != "": arcs[a[0]]["goal"] = Goals.make(k, d.p, 6 + n, lv)
 	Net.cast_all("arcon", [a[0], tier, at, k])
 
 # ------------------------------------------------------------------ the arcade is on

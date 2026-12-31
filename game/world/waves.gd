@@ -78,7 +78,7 @@ func _fight(w: int) -> void:
 		for t in 40:      # not in a wall, and not in a shop
 			at.y = World.I.height(at.x, at.z, c.y); if _free(at) and not Game.poi.nodes.values().any(func(q): return q.d.p.distance_to(at) < 4.5): break
 			at = c + Vector3.FORWARD.rotated(Vector3.UP, t * 2.4) * (3.0 + t * 0.4)
-		d["goal"] = Goals.make(g, at, n)
+		d["goal"] = Goals.make(g, at, n, Floors.level())
 	_move(d)
 
 func take(a: Array) -> void:
