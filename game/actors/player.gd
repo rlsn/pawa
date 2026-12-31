@@ -333,6 +333,7 @@ func _powers(dt: float) -> void:
 	for e in Enemies.I.units: if e.global_position.distance_to(global_position) < 18.0: near += 1
 	for i in 2:
 		var held: bool = bot.get("fire%d" % i, false) if not bot.is_empty() else (Game.ui.looking() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT if i == 0 else MOUSE_BUTTON_RIGHT) or Pad.I.fires(i))
+		if RingUi.mutes(i, held, previous[i]): held = false
 		var pw: Power = Game.powers[i]; holding[i] = held
 		blade.pressed[i] = held and not previous[i]
 		if blade.pressed[i] and blade.back(self, i): continue
@@ -626,7 +627,7 @@ func _cam_ray(a: Vector3, b: Vector3) -> Dictionary:
 # ------------------------------------------------------------------ camera and looks
 func _process(dt: float) -> void:
 	if cam == null: return
-	if Game.ui.soft and not Pad.live() and has_control() and not Game.ui_open:
+	if Game.ui.soft and not Pad.live() and has_control() and not Game.ui_open and RingUi.up == null:
 		var v := get_viewport().get_visible_rect().size; var m := get_viewport().get_mouse_position() / v - Vector2(0.5, 0.5)
 		if absf(m.x) > 0.36: yaw -= signf(m.x) * (absf(m.x) - 0.36) * 16.0 * dt
 		if absf(m.y) > 0.40: pitch = clampf(pitch - signf(m.y) * (absf(m.y) - 0.40) * 9.0 * dt, -1.45, 1.4)
