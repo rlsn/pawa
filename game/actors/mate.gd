@@ -10,6 +10,14 @@ const LOST_T := 0.8            # its legs have to say for so long that there is 
 const BACK_UP := 60.0          # seconds after which it gets up by itself when everybody has walked away. It is no reason to turn round
 const FLAGS := {"ground": 1, "down": 2, "firing": 4, "swim": 8, "gliding": 16, "helping": 32}
 
+## What works in its hands. MateKit only builds with these, and test_mate checks that.
+## Perks: the ones that are numbers, and those that this file knows. The rest lives in PerkFx, which belongs to the player's own screen.
+const PERKS := ["cardio", "legday", "vits", "fiber", "thick", "vamp", "insure", "dash", "crit", "ads", "rubber", "bogo", "buffet", "filing", "commis", "deadline", "allin", "space", "block", "soles", "shots", "spf", "umbrella", "chaser", "aid", "lead"]
+## Modules that would do nothing for it or go wrong: they need a purse, a run, a grudge or a blade of its own (BladeSkills), or carry it off without asking its legs.
+## They never reach the player instead, see Combat.doer.
+const NOT_FOR := ["gold", "interest", "tips", "vending", "opinion", "super", "overpaid", "grudge", "passon", "encore", "fineprint", "decoy", "bottle", "desk", "dance", "blink", "tele", "grapple", "p_gold", "p_rock", "p_glow",
+	"reclaim", "broomswing", "decline", "cosign", "annual", "roundtrip", "critsip", "strike3", "shrine"]
+
 # who it is
 var pid := 0                   # below zero, see Mates.PID: it is nobody in the room, so loot, credit and messages pass it by
 var pname := ""
@@ -48,6 +56,8 @@ var step := {}                 # and the legs
 var aim := Vector3.ZERO        # where it wants to look
 var bot := {}                  # tests: what to do instead of asking the mind, see MateMind.think
 var god := false               # tests
+
+static var prof := 0           # microseconds spent on them so far, for tests
 
 # the body, as in Player
 var jumps := 0; var coyote := 0.0; var jbuf := 0.0; var lifts := 0; var launched := false; var held := false; var hop := 0.0; var under := 0.0; var pad_t := 0.0
@@ -104,14 +114,14 @@ func recompute() -> void:
 		p.regen_mult = (1.0 + stat("regen")) * (0.5 if Floors.on("dry") else 1.0); p.boost = {"dm": dmg_mult(), "crit": stat("crit"), "melee": stat("melee"), "gold": 0, "opinion": 0, "interest": 0}
 	max_hp = maxf((float(kit.get("max_hp", 100.0)) + stat("hp")) * (0.5 if has("allin") else 1.0) * Asc.body(), 1.0)
 func _wear(k: String, v: float) -> void: _pas[k] = 1.0 - (1.0 - _pas.get(k, 0.0)) * (1.0 - v) if k in ["armor", "eres", "guard"] else _pas.get(k, 0.0) + v
-func dmg_mult() -> float: return (1.0 + stat("dmg")) * (2.0 if has("allin") else 1.0) * (1.25 if _chasing() else 1.0)
+func dmg_mult() -> float: return (1.0 + stat("dmg")) * (2.0 if has("allin") else 1.0) * (1.25 if _chasing() else 1.0) * (1.0 + (stat("theme") if is_instance_valid(Game.boss) and Game.boss.position.distance_to(global_position) < 140.0 else 0.0))
 
 # ------------------------------------------------------------------ every step
 func _physics_process(dt: float) -> void:
 	if remote or not Game.playing: return
-	_clocks(dt); wx = Weather.I.at(global_position)
+	var t0 := Time.get_ticks_usec(); _clocks(dt); wx = Weather.I.at(global_position)
 	plan = _decide(dt); var to: Vector3 = plan.get("look", Vector3.INF); if to.is_finite(): aim = to
-	_status(dt); _turn(dt); _move(dt); _powers(dt); _help(dt); _net(dt)
+	_status(dt); _turn(dt); _move(dt); _powers(dt); _help(dt); _net(dt); prof += Time.get_ticks_usec() - t0
 
 func _decide(dt: float) -> Dictionary:
 	if down: return {}
