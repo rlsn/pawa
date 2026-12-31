@@ -10,7 +10,7 @@ const ROLES := {
 	"guard": ["Bodyguard", "Hard to bring down, and stays close to you.", "k_block", Kit.ICE],
 	"support": ["Medic", "Slows monsters down and keeps you on your feet.", "heart1", Kit.MINT]}
 ## What it has been told. {0} is whoever or whatever that is about.
-const ORDERS := {"follow": "Following {0}", "hold": "Guarding this spot", "attack": "Hunting {0}", "goto": "Off to where you pointed", "rescue": "On rescue duty", "retreat": "Falling back", "free": "Doing its own thing", "boss": "Waiting by the boss"}
+const ORDERS := {"follow": "Following {0}", "hold": "Guarding this spot", "attack": "Hunting {0}", "goto": "Going there", "rescue": "On rescue duty", "retreat": "Falling back", "free": "Doing its own thing", "boss": "Waiting by the boss"}
 
 static func list() -> Array: return Mates.I.list.filter(func(m): return is_instance_valid(m) and not m.is_queued_for_deletion()) if Mates.I else []
 static func by_id(id: int) -> Node3D:
@@ -32,20 +32,19 @@ static func stop() -> String:
 
 static func order(m: Node3D) -> String:
 	var k: String = m.orders.get("k", "follow"); var s: String = ORDERS.get(k, ORDERS.free)
-	if k == "follow": return Loc.f(s, [_you(m.leader)]) if is_instance_valid(m.leader) else Loc.t("Looking for you")
+	if k == "follow": return Loc.t("Looking for you") if not is_instance_valid(m.leader) else Loc.t("Following you") if m.leader == Game.player else Loc.f(s, [Game.name_of(m.leader.pid)])
 	if k == "attack": var e: Enemy = Enemies.I.by_id.get(m.orders.get("eid", 0)); return Loc.f(s, [e.title()]) if e else Loc.t("Hunting")
 	return Loc.t(s)
 static func boss_of(m: Node3D) -> String:
 	## Who told it so, or "" when nobody did.
 	var by: int = m.orders.get("by", 0); if by == 0: return ""
 	return Loc.t("you said so") if by == Net.my_id else Loc.f("{0} said so", [Game.name_of(by)])
-static func _you(p: Node3D) -> String: return Loc.t("you") if p == Game.player else Game.name_of(p.pid)
 
 static func doing(m: Node3D) -> String:
 	if m.down:
-		var h := Rescue.helper(m); return Loc.f("{0} is getting it up", [Game.name_of(h.pid)]) if h and h != Game.player else Loc.t("You are getting it up") if h else Loc.f("Go there and hold {0} to get it up", [Game.key_name("use")])
+		var h := Rescue.helper(m); return Loc.f("{0} is getting it up", [Game.name_of(h.pid)]) if h and h != Game.player else Loc.t("You are getting it up") if h else Loc.f("Go close and hold {0}", [Game.key_name("use")])
 	var pal: Node3D = Rescue.target(m) if m.help_t > 0.0 else null
-	if pal: return Loc.f("Getting {0} up", [_you(pal)])
+	if pal: return Loc.t("Getting you up") if pal == Game.player else Loc.f("Getting {0} up", [Game.name_of(pal.pid)])
 	if m.rig.busy: return Loc.t("Shooting")
 	if Emote.dancing(m): return Loc.t("Dancing")
 	if m.swim: return Loc.t("Swimming")
@@ -65,20 +64,22 @@ static func card(c: CanvasItem, m: Node3D, r: Rect2, on: bool) -> void:
 	var dw := Kit.text(c, Vector2(r.end.x - 14, y + 21), Hud.whereabouts(m), 15, Kit.HOT if m.down else Color(1, 1, 1, 0.8), "bold", 2); face(c, Vector2(x + 9, y + 14), 18.0, col); Kit.text(c, Vector2(x + 25, y + 21), m.pname, 16, Color.WHITE, "bold", 0, w - 35 - dw)
 	var up: float = m.rig.helped if m.down else 0.0; var f: float = up if m.down else clampf(m.hp / maxf(m.max_hp, 1.0), 0.0, 1.0); Kit.box(c, Rect2(x, y + 28, w, 7), Color(1, 1, 1, 0.15) if not m.down else Color(Kit.HOT, 0.45), Color(0, 0, 0, 0), 0, 4)
 	if f > 0.03: Kit.box(c, Rect2(x, y + 28, maxf(w * f, 8), 7), Rescue.C if m.down else Kit.MINT if f > 0.35 else Kit.RED, Color(0, 0, 0, 0), 0, 4)
-	if m.down: var l := Kit.lines(doing(m), w, 14, "bold"); for i in mini(l.size(), 2): Kit.text(c, Vector2(x, y + 54 + i * 19), l[i], 14, Rescue.C if up > 0.0 else Color.WHITE, "bold", 0, w); return
+	if m.down:
+		var l := Kit.lines(doing(m), w, 15, "bold"); for i in mini(l.size(), 2): Kit.text(c, Vector2(x, y + 54 + i * 20), l[i], 15, Rescue.C if up > 0.0 else Color.WHITE, "bold", 0, w)
+		return
 	var by := boss_of(m); var bw := Kit.text(c, Vector2(r.end.x - 14, y + 54), by, 13, Kit.DIM, "body", 2, w * 0.42) if by != "" else 0.0
 	Kit.text(c, Vector2(x, y + 54), order(m), 15, col.lightened(0.35), "bold", 0, w - bw - (10.0 if bw > 0.0 else 0.0)); Kit.text(c, Vector2(x, y + 74), doing(m), 14, Color(1, 1, 1, 0.8), "body", 0, w)
 
 static func heard(m: Node3D, cam: Camera3D, S: Vector2) -> bool:
-	## Whether the bubble over its head can be read from here. If not, its words are next to its card.
+	## Whether the bubble over its head can be read from here. If not, its words are under its card.
 	var w: Vector3 = m.global_position + Vector3.UP * 2.4; return Hud.near_me(m.global_position) and w.distance_to(cam.global_position) < 45.0 and not cam.is_position_behind(w) and Rect2(120, 60, S.x - 240, S.y - 120).has_point(cam.unproject_position(w))
 
-static func bubble(c: CanvasItem, m: Node3D, p: Vector2, beside := false) -> void:
-	## What it says, with the tip of the bubble at p: above it, or to the right of its card.
+static func bubble(c: CanvasItem, m: Node3D, p: Vector2, under := false) -> void:
+	## What it says, with the tip of the bubble at p: over its head, or under its card. Beside the card it would be in the way of the compass and a boss.
 	var t := MateTalk.of(m); if t.left <= 0.0 or t.text == "": return
 	var a := smoothstep(0.0, 0.1, t.age) * smoothstep(0.0, 0.25, t.left); var fs := 17; var l := Kit.lines(t.text, 250.0, fs, "bold"); var w := 0.0; for s in l: w = maxf(w, Kit.width(s, fs, "bold"))
-	var lead := Kit.leading(fs); var b := Vector2(w + 26.0, l.size() * lead + 10.0); var o := p + (Vector2(9.0, -b.y * 0.5) if beside else Vector2(-b.x * 0.5, -b.y - 9.0)); var paper := Color(1, 1, 1, 0.96 * a); var ink := Color(Kit.INK, a)
-	var tip := PackedVector2Array([p, p + Vector2(11, -7), p + Vector2(11, 7)] if beside else [p, p + Vector2(-8, -11), p + Vector2(8, -11)])
+	var lead := Kit.leading(fs); var b := Vector2(w + 26.0, l.size() * lead + 10.0); var o := p + (Vector2(-34.0, 9.0) if under else Vector2(-b.x * 0.5, -b.y - 9.0)); var paper := Color(1, 1, 1, 0.96 * a); var ink := Color(Kit.INK, a)
+	var tip := PackedVector2Array([p, p + Vector2(8, 11), p + Vector2(-8, 11)] if under else [p, p + Vector2(-8, -11), p + Vector2(8, -11)])
 	Kit.box(c, Rect2(o, b).grow(2.5), Kit.q(Color(Kit.INK, 0.9 * a)), Color(0, 0, 0, 0), 0, 13); c.draw_colored_polygon(tip, paper); Kit.box(c, Rect2(o, b), Kit.q(paper), Color(0, 0, 0, 0), 0, 11)
 	for i in l.size(): Kit.text(c, o + Vector2(b.x * 0.5, 5.0 + lead * 0.74 + i * lead), l[i], fs, ink, "bold", 1)
 

@@ -537,7 +537,7 @@ func _party(y: float) -> float:
 		y += 73
 	for q in MateUi.list():
 		cards[q.pid] = Rect2(36, y, w, MateUi.CARD_H); MateUi.card(self, q, cards[q.pid], full and Game.ui.build.friend == q.pid)
-		if not full and not MateUi.heard(q, Game.player.cam, size): MateUi.bubble(self, q, Vector2(36 + w + 4, y + 21), true)
+		if not full and not MateUi.heard(q, Game.player.cam, size): MateUi.bubble(self, q, Vector2(70, y + MateUi.CARD_H + 3.0), true)
 		y += MateUi.CARD_H + 7.0
 	return y
 

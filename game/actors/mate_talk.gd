@@ -117,20 +117,22 @@ static func of(who: Node3D) -> MateTalk:
 
 static func say(who: Node3D, key: String, args := []) -> void:
 	if not Net.is_host or not is_instance_valid(who): return
-	key = Manners.SAME.get(key, key); var me := of(who); var ls := lines(key, args.size()); if key == "ack_rescue" and not Game.players().any(func(p): return p.down): key = "ack_cover"; ls = lines(key, 0)
-	var act: int = MOVES.get(key, -1) if not who.down else -1; var talks: bool = not ls[1].is_empty() and me.manners.may(key, me._t, me.fight_t < 5.0)
-	if not talks and (not key.begins_with("ack_") or act < 0): return
+	key = Manners.SAME.get(key, key); var me := of(who); var file := "ack_cover" if key == "ack_rescue" and not Game.players().any(func(p): return p.down) else key; var ls := lines(file, args.size())
+	var act: int = MOVES.get(file, -1) if not who.down else -1; var talks: bool = not ls[1].is_empty() and me.manners.may(key, me._t, me.fight_t < 5.0)
+	if not talks and not is_answer(key): return      # an answer goes out in any case: the ring shows it as well, see Comm.answer
 	var i := -1; if talks: i = me.manners.pick(ls[0], ls[1]); me.manners.said(key, me._t, long(LINES[ls[0]][i]))
 	if act >= 0: me._own = -1
-	Net.cast_all("matesay", [who.pid, ls[0], [i, act] + args])
+	Net.cast_all("matesay", [who.pid, key, [ls[0], i, act] + args])
+static func is_answer(key: String) -> bool: return key.get_slice("_", 0) in ["ack", "done", "cant"]
+static func _move(who: Node3D, act: int) -> void: Net.cast_all("matesay", [who.pid, "", ["", -1, act]])      # without a word. -1 ends whatever it was doing
 
 static func show(who: Node3D, key: String, a: Array) -> void:
-	## a: [which line or -1 for none, which move or -1 for none, whatever goes into the line...]
-	if a.size() < 2 or not a[0] is int or not a[1] is int or a.size() > 6: return
-	var me := of(who); if a[1] >= 0 and a[1] < Emote.LIST.size() and not who.down: who.rig.act = a[1]; who.rig.act_t = 0.0
-	elif key == "still": who.rig.act = -1
-	var l: Array = LINES.get(key, []); if a[0] < 0 or a[0] >= l.size() or not Game.settings.mate_talk: return
-	var t := Loc.f(l[a[0]], a.slice(2).map(_word)); var pip := 1.55 + 0.12 * (posmod(who.pid, 5))
+	## a: [what the line is filed under in LINES, which one or -1 for none, which move or -1 for none, whatever goes into the line...]
+	if a.size() < 3 or a.size() > 8 or not a[0] is String or not a[1] is int or not a[2] is int: return
+	Comm.answer(who, key, a.slice(3)); var me := of(who); if a[2] >= 0 and a[2] < Emote.LIST.size() and not who.down: who.rig.act = a[2]; who.rig.act_t = 0.0
+	elif key == "": who.rig.act = -1
+	var l: Array = LINES.get(a[0], []); if a[1] < 0 or a[1] >= l.size() or not Game.settings.mate_talk: return
+	var t := Loc.f(l[a[1]], a.slice(3).map(_word)); var pip := 1.55 + 0.12 * (posmod(who.pid, 5))
 	for i in 2: Game.later(i * 0.09, func(): if is_instance_valid(who): Sfx.at("slot", who.center(), -17.0, pip * (1.0 if i == 0 else randf_range(1.1, 1.35))))
 	if key == "bye": Fx.word(who.center() + Vector3.UP * 1.4, t, TINT.lightened(0.3), true, 2.4); return      # it is gone in a moment, and its bubble with it
 	me.text = t; me.left = long(t); me.age = 0.0; Game.ui.want_names(t)
@@ -213,15 +215,15 @@ func _fun() -> void:
 		if Emote.dances(a): if p.rig.act_t > 0.4: tune = a; near = o
 		elif a != was: Game.later(0.7, _back.bind(a))
 	if m.help_t > 0.0: return
-	if tune >= 0 and m.rig.act != tune and (m.rig.act < 0 or Emote.dances(m.rig.act)): _own = tune; Net.cast_all("matesay", [m.pid, "still", [-1, tune]]); say(m, "dance")
-	elif tune < 0 and _own >= 0: _own = -1; Net.cast_all("matesay", [m.pid, "still", [-1, -1]])
+	if tune >= 0 and m.rig.act != tune and (m.rig.act < 0 or Emote.dances(m.rig.act)): _own = tune; _move(m, tune); say(m, "dance")
+	elif tune < 0 and _own >= 0: _own = -1; _move(m, -1)
 
 func _back(a: int) -> void:
 	if m.down or fight_t < 1.5: return
 	match a:
 		6: say(m, "hi")
 		7: say(m, "bow")
-		4, 5: Net.cast_all("matesay", [m.pid, "", [-1, a]])
+		4, 5: _move(m, a)
 
 func _small(d: float) -> void:
 	## Only when there is really nothing going on.

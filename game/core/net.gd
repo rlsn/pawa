@@ -44,7 +44,7 @@ var _key := "%08x%08x" % [randi(), randi()]     # tells the server that a return
 var _seen := 0
 # only the host may say these: a host that slept through being replaced must not talk over the new one
 # "world" is not among them: a host that slept while you came in has been replaced by the time it speaks, see Game._host
-const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "espray", "arcon", "arcoff", "tele", "thump", "line", "ring", "ezone", "edot", "dealt", "bitten", "espeak", "emend", "eblink", "bact", "espl", "camp", "opened", "haul", "taken", "stock", "nodeal", "wsync", "weather", "wx", "wave", "fell", "lives", "again", "renew"]
+const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast", "espray", "arcon", "arcoff", "tele", "thump", "line", "ring", "ezone", "edot", "dealt", "bitten", "espeak", "emend", "eblink", "bact", "espl", "camp", "opened", "haul", "taken", "stock", "nodeal", "wsync", "weather", "wx", "wave", "fell", "lives", "again", "renew", "mates", "matepos", "matecast", "matedown", "matesay"]
 
 var held := false              # somebody is still building the world: what the others say waits in line
 var _hold_t := 0.0
@@ -65,7 +65,7 @@ func send_all(op: String, args: Array) -> void:
 	if online and not peers.is_empty(): _tx(0, op, args)
 
 func send_to(id: int, op: String, args: Array) -> void:
-	if id < 0: return      # a copy of somebody
+	if id < 0: Mates.post(id, op, args); return      # an AI teammate, or a copy of somebody
 	if id == my_id: _run(my_id, op, args)
 	elif online: _tx(id, op, args)
 

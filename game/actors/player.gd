@@ -297,12 +297,7 @@ func lunge(d: Vector3, t: float) -> void:
 	Sfx.play("dash", -8.0)
 
 func teleport(p: Vector3, quiet := false) -> void:
-	var from := global_position; var ok := func(q: Vector3) -> bool: return Realms.inside(q) and not (Realms.walled(from, q) and q.y < World.I.ground(q.x, q.z))      # out of the pit's mouth and over the hill is fine
-	if not ok.call(p):      # through a ceiling: as far as it goes
-		var step := (from - p).limit_length(0.4); var n := mini(int(from.distance_to(p) / 0.4), 40)
-		while n > 0 and not ok.call(p): p += step; n -= 1
-		if not ok.call(p): p = from
-	p.y = maxf(p.y, World.I.height(p.x, p.z, p.y) + 0.05)
+	p = Realms.reach(global_position, p)
 	if not quiet: Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -5.0)
 	global_position = p; velocity *= 0.4; iframe = maxf(iframe, 0.2)
 

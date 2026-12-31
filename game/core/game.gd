@@ -416,7 +416,7 @@ func rebind(id: String, k: int) -> void:
 
 # ------------------------------------------------------------------ one run of play
 func end_session() -> void:
-	session += 1
+	session += 1; Mates.I.clear()
 	for id in puppets: puppets[id].queue_free()
 	puppets.clear(); peer_builds.clear(); peer_perks.clear(); marks.clear()
 	for k in buff: buff[k] = 0.0
@@ -544,7 +544,7 @@ func _wear(k: String, v: float) -> void: _pas[k] = 1.0 - (1.0 - _pas.get(k, 0.0)
 func stat(k: String) -> float: return _pas.get(k, 0.0)
 func has(k: String) -> bool: return k in perks
 func endless() -> bool: return has("buffet")      # its owner never runs out of charges
-func has_perk(id: int, k: String) -> bool: return k in (perks if player and id == player.pid else peer_perks.get(id, []))
+func has_perk(id: int, k: String) -> bool: return k in (perks if player and id == player.pid else peer_perks.get(id, [])) if id > Mates.PID else Mates.has_perk(id, k)
 func max_hp() -> float: return (100.0 + hearts * 25.0 + stat("hp")) * (0.5 if has("allin") else 1.0) * Asc.body()
 func _late_cap() -> float:
 	## Whoever came late and was given what the bosses before them would have brought does not beat the host with it, however they build:
@@ -642,8 +642,10 @@ func players() -> Array:
 	a.append_array(puppets.values())
 	return a
 
-func peer_node(id: int) -> Node3D: return player if id == Net.my_id else puppets.get(id)
-func name_of(id: int) -> String: return pname if id == Net.my_id else Net.peers.get(id, {"name": "Someone"}).name
+func crew() -> Array: return players() if Mates.I == null or Mates.I.list.is_empty() else players() + Mates.I.list      # everybody on your side in a fight, with the AI teammates. Loot, waves and the end of a run only ask the players
+
+func peer_node(id: int) -> Node3D: return player if id == Net.my_id else (puppets.get(id) if id > Mates.PID else Mates.I.by_id(id))
+func name_of(id: int) -> String: return pname if id == Net.my_id else Net.peers.get(id, {"name": "Someone"}).name if id > Mates.PID else Mates.name_of(id)
 func build_of(id: int) -> Array: return powers.map(func(p): return p.slots.filter(func(s): return s != "" and not Mods.spent(s)).map(Mods.base)) if id == Net.my_id else peer_builds.get(id, [])
 func my_build() -> Array:
 	return [build_of(Net.my_id), perks, powers.map(func(p): return {"pot": p.pot, "slots": p.slots, "grow": _worn(p.slots)})]
