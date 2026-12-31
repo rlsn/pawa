@@ -71,8 +71,8 @@ const HEARTS := {
 const HEART_HP := {"heart0": 15, "heart1": 20, "heart2": 25, "heart3": 35, "heart4": 50}
 const DRINK_KEYS := ["cola", "brew", "rage", "soup"]
 const KEYS := {      # id -> [default physical key, label]. Players can change them in the settings.
-	"fwd": [KEY_W, "Forward"], "left": [KEY_A, "Left"], "back": [KEY_S, "Back"], "right": [KEY_D, "Right"], "jump": [KEY_SPACE, "Jump"], "dash": [KEY_SHIFT, "Dash"], "run": [KEY_C, "Sprint on / off"],
-	"use": [KEY_F, "Use"], "build": [KEY_E, "Powers"], "map": [KEY_M, "World map"], "ping": [KEY_G, "Signal your team"], "photo": [KEY_P, "Save the photo"],
+	"fwd": [KEY_W, "Forward"], "left": [KEY_A, "Left"], "back": [KEY_S, "Back"], "right": [KEY_D, "Right"], "jump": [KEY_SPACE, "Jump"], "dash": [KEY_SHIFT, "Dash"], "run": [KEY_X, "Sprint on / off"],
+	"use": [KEY_F, "Use"], "build": [KEY_E, "Powers"], "map": [KEY_M, "World map"], "ping": [KEY_G, "Signal your team"], "comm": [KEY_C, "Give commands (hold)"], "photo": [KEY_P, "Save the photo"],
 	"emote": [KEY_B, "Dance or taunt (hold)"], "d0": [KEY_1, "Cherry Cola"], "d1": [KEY_2, "Cold Brew"], "d2": [KEY_3, "Berserk Energy"], "d3": [KEY_4, "Stone Soup"], "perk": [KEY_T, "Choose a perk"]}
 
 # profile
@@ -354,12 +354,13 @@ func load_save() -> void:
 
 func _person(d: Dictionary) -> void:      # what is you, in every world
 	if d.get("settings") is Dictionary: for k in settings: settings[k] = d.settings.get(k, settings[k])
-	Feats.recall(d.get("feats")); color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); record = int(d.get("wave", 0)) if d.get("wave", 0) is float else 0; if d.get("floor", 1) is float and d.get("floor", 1) > 1: record = maxi(record, Floors.wave_at(Floors.FIRST + Floors.STEP * (d.floor - 2)))      # from when there were floors
+	_fit_keys(); Feats.recall(d.get("feats")); color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); record = int(d.get("wave", 0)) if d.get("wave", 0) is float else 0; if d.get("floor", 1) is float and d.get("floor", 1) > 1: record = maxi(record, Floors.wave_at(Floors.FIRST + Floors.STEP * (d.floor - 2)))      # from when there were floors
 
 func _unpack(t: String) -> void:
 	var d = JSON.parse_string(t)
 	if not d is Dictionary or not d.has("powers"): return
 	for k in settings: settings[k] = d.get("settings", {}).get(k, settings[k])
+	_fit_keys()
 	color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); gold = int(d.get("gold", 0)); perks = d.get("perks", []); owed = int(d.get("owed", 0)); luck = int(d.get("luck", randi())); rerolls = maxi(int(d.get("rerolls", 0)), 0); passed = d.passed if d.get("passed") is Array else []; asc = clampi(int(d.get("asc", 0)), 0, Asc.TOP); hearts = float(d.get("hearts", 0)); pockets = maxi(int(d.get("pockets", 0)), 0); won = d.get("won", false) and d.get("bosses", {}).has("algorithm")
 	var gone := perks.filter(func(k): return not PERKS.has(k)); perks = perks.filter(func(k): return PERKS.has(k)); owed += gone.size()      # a perk that no longer exists is a new choice
 	own = {}; for k in d.get("own", {}): if not Mods.get_mod(k).is_empty(): own[k] = Array(d.own[k]).filter(func(q): return Mods.can_merge(k, q))
@@ -414,11 +415,20 @@ func rebind(id: String, k: int) -> void:
 	for o in KEYS: if o != id and key(o) == k: settings.keys[o] = was
 	settings.keys[id] = k; save(); changed.emit()
 
+const SPARE := [KEY_X, KEY_V, KEY_Q, KEY_R, KEY_Z, KEY_H, KEY_N, KEY_Y, KEY_U, KEY_K, KEY_L, KEY_J, KEY_I, KEY_O]
+func _fit_keys() -> void:
+	## C was for sprinting before there were commands, and X for nothing. Whoever had put something of their own on X keeps sprinting on C, and
+	## whoever uses C for anything gets the commands on a key that is free. What they have chosen themselves stays where it is.
+	var mine: Dictionary = settings.keys; var used := func(k: int, but: String) -> bool: return KEYS.keys().any(func(o): return o != but and key(o) == k)
+	if not mine.has("run") and mine.keys().any(func(o): return KEYS.has(o) and int(mine[o]) == KEY_X): mine["run"] = KEY_C
+	if not mine.has("comm") and used.call(KEY_C, "comm"):
+		for k in SPARE: if not used.call(k, "comm"): mine["comm"] = k; break
+
 # ------------------------------------------------------------------ one run of play
 func end_session() -> void:
 	session += 1; Mates.I.clear()
 	for id in puppets: puppets[id].queue_free()
-	puppets.clear(); peer_builds.clear(); peer_perks.clear(); marks.clear()
+	puppets.clear(); peer_builds.clear(); peer_perks.clear(); marks.clear(); Comm.clear()
 	for k in buff: buff[k] = 0.0
 	if boss: boss = null; boss_changed.emit()
 
@@ -1340,6 +1350,7 @@ func _process(dt: float) -> void:
 	for f in marks.keys():
 		marks[f].t -= dt
 		if marks[f].t <= 0.0: marks.erase(f)
+	Comm.tick(dt)
 	for k in buff:
 		if buff[k] > 0.0:
 			buff[k] -= dt
