@@ -14,6 +14,9 @@
 - Hold C for a wheel of commands: follow me, attack this, go there, hold here, help me, fall back, your own call, ready for a boss. A short press repeats the last one. An AI teammate does it and answers, and friends read what you want and see where.
 - Sprinting on and off is on X now, because C is for commands. If you have changed your keys yourself, they stay as they are.
 
+**Fixes**
+- A monster that runs after a Rubber Duck no longer stops in its tracks because it cannot tell where the duck looks.
+
 ## 0.20.0
 
 **Waves and arcades that want something else**
