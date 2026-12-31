@@ -58,6 +58,7 @@ var bot := {}                  # tests: what to do instead of asking the mind, s
 var god := false               # tests
 
 static var prof := 0           # microseconds spent on them so far, for tests
+static var prof_mind := 0      # and how many of those thinking
 
 # the body, as in Player
 var jumps := 0; var coyote := 0.0; var jbuf := 0.0; var lifts := 0; var launched := false; var held := false; var hop := 0.0; var under := 0.0; var pad_t := 0.0
@@ -128,7 +129,8 @@ func _physics_process(dt: float) -> void:
 
 func _decide(dt: float) -> Dictionary:
 	if down: return {}
-	return bot if not bot.is_empty() else mind.think(self, dt)
+	if not bot.is_empty(): return bot
+	var t0 := Time.get_ticks_usec(); var out := mind.think(self, dt); prof_mind += Time.get_ticks_usec() - t0; return out
 
 func _clocks(dt: float) -> void:
 	dodge_t = maxf(dodge_t - dt, 0.0); iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); shaken = maxf(shaken - dt, 0.0); hurt_t += dt; fire_t += dt; brace_t = maxf(brace_t - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0)
@@ -149,7 +151,7 @@ func _move(dt: float) -> void:
 	var to: Vector3 = plan.get("dash", Vector3.ZERO); if to == Vector3.ZERO and step.get("dash", false): to = wish
 	if to != Vector3.ZERO: dash(to)
 	lost_t = lost_t + dt if step.get("lost", false) else 0.0; if lost_t > LOST_T: catch_up(); return
-	var gale := Weather.I.wind(global_position)
+	var gale := Weather.I.wind(global_position) if wx.has("wind") else Vector3.ZERO
 	sprinting = (plan.get("run", false) or step.get("run", false)) and flat.length() > 0.5 and not swim and fire_t > 0.35 and not down
 	flow = move_toward(flow, 1.0 if sprinting and fire_t > 1.2 and hurt_t > 2.0 else 0.0, dt * (0.4 if sprinting and fire_t > 1.2 else 3.0))
 	var sp := ((Player.SWIM if swim else Player.WALK) if not sprinting else lerpf(Player.SPRINT, Player.FLOW, smoothstep(0.35, 1.0, flow))) * (1.0 + stat("speed")) * (1.0 - (0.0 if has("frost") else chill) * 0.45)
@@ -186,7 +188,7 @@ func _move(dt: float) -> void:
 		dash_t -= dt; velocity = dash_dir * 33.0; if not dive: velocity.y = maxf(velocity.y, 0.5)
 		if dash_t <= 0.0: velocity = dash_dir * maxf(sp, 14.0)
 	move_and_slide(); _bounds(); Waves.I.hold(self)
-	if pad_t <= 0.0 and not down: for q in Game.poi.pads: if Vector2(q.p.x - global_position.x, q.p.z - global_position.z).length() < 1.6 and absf(global_position.y - q.p.y) < 1.2: pad_t = 0.8; launch(q.v); Sfx.at("pad", q.p, -6.0)
+	if pad_t <= 0.0 and not down and Engine.get_physics_frames() % 4 == 0: for q in Game.poi.pads: if Vector2(q.p.x - global_position.x, q.p.z - global_position.z).length() < 1.6 and absf(global_position.y - q.p.y) < 1.2: pad_t = 0.8; launch(q.v); Sfx.at("pad", q.p, -6.0)
 
 func _wade(wish: Vector3) -> void:
 	## Deep enough to float, or to dive. Under water it goes in every direction, as it is told.
