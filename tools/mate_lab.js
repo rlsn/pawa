@@ -5,6 +5,7 @@
 //   node tools/mate_lab.js again <file> '<part of its key>' [--trace=1]      a fight out of a file once more, with all that was played before it in the same game: only that comes out the same to the last digit
 //   node tools/mate_lab.js sum <file> [<file to compare with>] [--by=do,lv,skill]                 a table, or how much the first one differs from the same fights in the second one
 //   node tools/mate_lab.js mates <file> [<older file>]                                             what a mate changes, next to the same fights alone in that file, and how that was in the older one
+//   node tools/mate_lab.js net                                                                     how much more a room has to hear because of a mate
 //   node tools/mate_lab.js nags <file>                                                              what the mate does that gets on somebody's nerves, how often, and in which fights to look for it
 //   node tools/mate_lab.js builds <output of tools/balance.gd --show=1>                           makes game/tools/mate_lab_builds.txt, tries each of them for 35 seconds on a boss, and keeps those that work in practice
 // --game=<folder> plays a copy of the game instead of this one. GODOT is the engine. Never more than two of them at once, at low priority: somebody may be using this computer.
@@ -33,15 +34,15 @@ const key = q => ['do', 'lv', 'r', 'boss', 'w', 'goal', 'skill', 'seed', 'mate',
 const read = f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(JSON.parse) : [];
 
 /** Plays these fights in one game. Calls back with each result, resolves with the log. */
-function play(list, each) {
+function play(list, each, more = [], heard = () => {}) {
   return new Promise(res => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'pawa-lab-')), plan = path.join(home, 'plan.json'); fs.writeFileSync(plan, JSON.stringify(list)); let log = '', rest = '', t;
-    const p = spawn(godot, ['--headless', '--audio-driver', 'Dummy', '--fixed-fps', '60', '--path', opt('game', path.join(root, 'game')), '--', '--play=mate_lab', '--plan=' + plan],
+    const p = spawn(godot, ['--headless', '--audio-driver', 'Dummy', '--fixed-fps', '60', '--path', opt('game', path.join(root, 'game')), '--', '--play=mate_lab', '--plan=' + plan, ...more],
       { windowsHide: true, env: { ...process.env, APPDATA: home, LOCALAPPDATA: home, HOME: home, XDG_DATA_HOME: home, XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home } });
     const stop = () => { log += '\nERROR: stopped'; if (process.platform === 'win32') spawn('taskkill', ['/T', '/F', '/PID', String(p.pid)], { windowsHide: true }); else p.kill('SIGKILL'); }, alive = () => { clearTimeout(t); t = setTimeout(stop, 600e3); };
     try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
     alive();
-    for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', d => { alive(); log += d; if (/Failed to load script "res:\/\/tools\//.test(d)) setTimeout(stop, 1500); if (s !== p.stdout) return; rest += d; const l = rest.split('\n'); rest = l.pop(); for (const x of l) if (x.startsWith('LAB {')) each(JSON.parse(x.slice(4))); else if (/^LAB NONE/.test(x)) console.log(x.trim()); });
+    for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', d => { alive(); log += d; if (/Failed to load script "res:\/\/tools\//.test(d)) setTimeout(stop, 1500); if (s !== p.stdout) return; rest += d; const l = rest.split('\n'); rest = l.pop(); for (const x of l) if (x.startsWith('LAB {')) each(JSON.parse(x.slice(4))); else if (x.startsWith('LAB ROOM ')) heard(x.slice(9).trim()); else if (/^LAB NONE/.test(x)) console.log(x.trim()); });
     p.on('error', e => { log += '\nERROR: ' + e.message; }).on('close', code => { clearTimeout(t); try { fs.rmSync(home, { recursive: true, force: true }); } catch {} res({ log, code }); });
   });
 }
@@ -131,6 +132,16 @@ async function builds(file) {
   for (const q of got.concat(had)) { const g = kept.filter(x => x.skill === q.over.tier && x.lv === q.over.bank)[q.seed - 1]; if (g) g.real = +q.lands.toFixed(2); }
   const n = kept.length; kept = kept.filter(q => q.real >= 0.45); save(); console.log(`${kept.length} of ${n} builds -> ${out}`);
 }
+async function net() {
+  const { server } = require('../server/server.js'); await new Promise(r => server.listen(0, '127.0.0.1', r)); const url = `ws://127.0.0.1:${server.address().port}/ws`; let guest;
+  const list = [[1, 'damage'], [4, 'support'], [8, 'damage']], { version } = { version: fs.readFileSync(path.join(root, 'game', 'project.godot'), 'utf8').match(/config\/version="([^"]*)"/)?.[1] };
+  for (const [lv, mate] of list) {
+    const { log } = await play([{ do: 'net', lv, mate, seed: 1, skill: 'normal' }], q => console.log(JSON.stringify(q)), ['--ws=' + url], room => { guest = new WebSocket(url); guest.onmessage = e => { if (typeof e.data === 'string') { const m = JSON.parse(e.data); if (['error', 'locked'].includes(m.t)) console.log('the guest is not let in:', e.data); } }; guest.onopen = () => guest.send(JSON.stringify({ t: 'join', room, name: 'Ear', color: 1, v: 1, ver: version, key: 'lab' })); });
+    guest?.close(); errors(log).slice(0, 5).forEach(e => console.log(e)); if (!/LAB DONE/.test(log)) console.log(log.slice(-800));
+  }
+  server.close(); process.exit(0);
+}
+
 async function main() {
   const [what, a, b] = words, by = opt('by', 'do,lv,r,boss,w,goal,skill').split(',');
   if (what === 'run') return run(a || 'quick');
@@ -139,6 +150,7 @@ async function main() {
     const was = read(a).find(q => key(q).includes(b)); if (!was) return console.log('no such fight'); const l = read(a + '.games').find(g => g.game === was.game).list, i = l.findIndex(q => key(q) === key(was)); if (opt('trace')) l[i].trace = 1;
     const { log } = await play(l.slice(0, i + 1), q => { if (key(q) === key(was)) console.log(JSON.stringify(q)); }); console.log(JSON.stringify(was)); if (opt('trace')) console.log(log.split(/\r?\n/).filter(x => /^(HIT|AT|MATE) /.test(x)).join('\n')); return;
   }
+  if (what === 'net') return net();
   if (what === 'builds') return builds(a);
   if (what === 'mates') return mateTable(read(a), b && read(b));
   if (what === 'nags') return nags(read(a));
