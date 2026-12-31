@@ -152,11 +152,19 @@ func _safe(c: Vector3) -> bool: return Combat.I.zones.any(func(z): return z.kind
 const BODY := 0.18             # you are this thin here, or nobody would ever get through
 const TALL := 0.62             # half as high as what can be hit of you
 static func gap(o: Vector3) -> float: o.y = maxf(absf(o.y) - TALL, 0.0); return o.length()
+const THANKS := 0.03           # of all the mana a hand can hold, for every shot that only just misses you. At most eleven of them count in a second
+static func thank() -> bool:
+	## Whoever stays close to a pattern can fire more. False if there was no room for it.
+	var got := false
+	for p in Game.powers: if p.mana < p.pot.mana: p.mana = minf(p.mana + p.pot.mana * THANKS, p.pot.mana); got = true
+	return got
 func judge(pl: Player) -> void:
 	var c := pl.center(); var hit := touch(c, now)
 	if hit.is_empty(): return
 	if hit[0] > 0.0:
-		if graze_t <= 0.0: graze_t = 0.09; grazed += 1; Fx.sparks(c.lerp(hit[2], 0.6), Color("ffd890"), 2, 5.0); Sfx.play("graze", -17.0, randf_range(0.95, 1.12))
+		if graze_t <= 0.0:
+			graze_t = 0.09; grazed += 1; var paid := thank(); Fx.sparks(c.lerp(hit[2], 0.6), Color("5cb8ff") if paid else Color("ffd890"), 4 if paid else 2, 5.0); Sfx.play("graze", -13.0 if paid else -17.0, randf_range(0.95, 1.12))
+			if paid and not Game.tut.has("graze"): Game.did("graze"); Game.toast(Loc.t("That was close"), Color("5cb8ff"), "a_mana", Loc.t("Every shot of a pattern that only brushes past you gives you some mana back."))
 		return
 	var o: Vector3 = c - hit[2]; o.y = 0.0; var v: Volley = hit[1]; pl.hurt(v.dmg * v.dm, v.el, o.normalized() * 3.0, v.own if is_instance_valid(v.own) else null, false, "", ["hit", v.who])
 

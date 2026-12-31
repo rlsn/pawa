@@ -63,6 +63,7 @@ func _init() -> void:
 					var r: Array = tune(ps[k], bag, mine, evals[k], crit); ps[k] = r[1].map(func(q): return Power.new(q.pot, q.slots))
 					print("ROW %d %d %s %.0f %.2f %d %d %.0f" % [run, lv, SKILL[k], r[0], mult, hearts + (lv / 5 - 1 if endless else lv), inv.values().reduce(func(a, c): return a + c, 0), load("res://actors/boss.gd").health(F.boss_of(lv) if endless else Geo.arena_in(b).boss, F.level() if endless else float(lv))]); if show: print("BUILD ", JSON.stringify({"lv": lv, "skill": SKILL[k], "dps": int(r[0]), "mult": mult, "hearts": hearts, "ps": r[1].map(func(q): return [q.pot, q.slots])}))
 			var types: Array = Geo.ARENAS.filter(func(a): return a.boss == F.boss_of(lv) if endless else a.b == b); for it in L.boss(rng, types[0].boss, lv if not endless else int(F.far(el)), true).items: give(it, inv, pots)
+			give("m:" + L.choice(rng, lv if not endless else int(F.far(el)), types[0].b)[rng.randi() % L.CHOICE], inv, pots)
 			gold += L.bounty(lv if not endless else int(F.far(el)))
 			# one of three perks after every boss; five of them make you hit harder
 			if not perks.is_empty() and rng.randf() < 1.0 - pow(1.0 - perks.size() / 48.0, 3.0): var pk: float = perks.pop_at(rng.randi() % perks.size()); mult *= pk; crit += 0.15 if pk == 1.0 else 0.0

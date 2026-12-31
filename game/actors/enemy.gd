@@ -97,6 +97,7 @@ var edge := 0.0                # how good it is at them
 var ammo: Array = []           # what its patterns are made of
 var trick_t := 3.0; var plan := ""; var last_trick := ""; var dodge_t := 1.0
 var cue: Array = []            # [seconds left, Callable]: the rest of a pattern
+var bare := false; var gnawed := -9.0; var runs := Vector3.INF; var run_to := Vector3.INF; var run_t := 0.0      # see Goals: carries nothing, when it last hit the machine, and the middle of where it runs about
 var restored := false          # has died once already, see Weather "backup"
 var poise_t := 0.0             # an elite or something big that was staggered up close stands firm for so long
 # how the last hit looks, see Feel: which way and how hard, since when, standing still for, and what is bent for it
@@ -462,6 +463,7 @@ func _drop_target() -> void:
 
 func think(dt: float) -> void:
 	if def.ai == "none": return
+	if runs.is_finite(): _bolt(dt); return
 	ai_t -= dt
 	if ai_t <= 0.0:
 		ai_t = 0.35 + randf() * 0.2
@@ -490,6 +492,7 @@ func think(dt: float) -> void:
 		if def.ai == "bomb": want = dir * def.sp * 0.8
 		if wind <= 0.0:
 			winding = false
+			if target is Goals.Relic: Goals.I.harm(target, self)
 			if plan != "": idle_t = maxf(idle_t, 0.35); Tricks.play(self, plan); last_trick = plan; plan = ""
 			else: _fire(dist)
 		_physics(want, dt); return
@@ -524,7 +527,23 @@ func think(dt: float) -> void:
 		Net.cast_all("wind", [eid, wind])
 	_physics(want, dt)
 
+const RUN_R := 30.0           # how far from the middle
+func _bolt(dt: float) -> void:
+	## Always to the place that is furthest from everybody, and never through them. It has no time to fight.
+	run_t -= dt; winding = false; var pl := Game.players().filter(func(p): return not p.down)
+	if run_t <= 0.0 or run_to.distance_to(Vector3(position.x, run_to.y, position.z)) < 2.5:
+		run_t = 2.2; var best := -INF; var r := minf(RUN_R, Waves.I.s.r * 0.85) if Waves.I.on() else RUN_R
+		for i in 14:
+			var a := randf() * TAU; var q := runs + Vector3(cos(a), 0, sin(a)) * r * sqrt(randf_range(0.1, 1.0)); q.y = World.I.height(q.x, q.z, runs.y)
+			if not Waves._free(q) or absf(q.y - runs.y) > 14.0 or q.distance_to(position) < 6.0: continue
+			var v := 40.0; for p in pl: v = minf(v, minf(q.distance_to(p.global_position), Geometry3D.get_closest_point_to_segment(p.global_position, position, q).distance_to(p.global_position) * 2.0))
+			if v > best: best = v; run_to = q
+	var o := run_to - position if run_to.is_finite() else Vector3.ZERO; o.y = 0.0; var u := o.normalized()
+	if u != Vector3.ZERO: yaw = lerp_angle(yaw, atan2(-u.x, -u.z), 1.0 - exp(-dt * 9.0)); aim_dir = u
+	_physics(u * clampf(def.sp * 1.2, 5.5, 7.5), dt)      # you walk 8
+
 func _looks(p: Node3D) -> bool:
+	if p is Goals.Relic: return false
 	var a: float = p.yaw if "yaw" in p else p.rig.rotation.y
 	var o: Vector3 = center() - p.center(); return o.length() < 60.0 and Vector3(o.x, 0, o.z).normalized().dot(Vector3(-sin(a), 0, -cos(a))) > 0.62
 
@@ -545,6 +564,7 @@ func _charge(dt: float, to: Vector3, dist: float) -> bool:
 		return true
 	dash_t -= dt
 	if dash_t > 0.0 or wind > 0.0 or rooted or not grounded and not flying or dist < 4.0 or dist > 19.0 or not _sees(): return false
+	if target is Goals.Relic: Goals.I.harm(target, self)
 	dash_t = def.dash * randf_range(0.8, 1.3); dash_w = 0.7; dash_dir = to.normalized() if flying else Vector3(to.x, 0, to.z).normalized()
 	Net.cast_all("wind", [eid, 0.7]); var up := flying and Geo.where(position) > 0; Net.cast_all("line", [eid, center() if up else Vector3(position.x, World.I.height(position.x, position.z, position.y) + 0.1, position.z), dash_dir if up else Vector3(to.x, 0, to.z).normalized(), 17.0, ram_w() if not up else rad * 1.1, 0.7, 0.0, 0])
 	return true
@@ -575,7 +595,8 @@ func _lead(to: Vector3) -> Vector3:
 	return (to + v * clampf(to.length() / shot_speed, 0.0, 0.9) * lead_skill).normalized()
 
 func _sees() -> bool:
-	return Combat.I._ray(center() + Vector3.UP * 0.4, target.center(), 1).is_empty()
+	var a := center() + Vector3.UP * 0.4; var b: Vector3 = target.center()
+	return Combat.I._ray(a, b + (a - b).limit_length(1.5) if target is Goals.Relic else b, 1).is_empty()      # a machine does not hide itself
 
 const LEAD := 0.4             # whoever leads the team seems this much closer
 func _retarget() -> void:
@@ -586,6 +607,9 @@ func _retarget() -> void:
 		if p is Gags.Bait:
 			if boss or d > 18.0: continue
 			d *= 0.05
+		if p is Goals.Relic:
+			if boss or World.I.gt - last_hit.values().reduce(func(a, b): return maxf(a, b), -99.0) < Goals.SULK: continue
+			d *= 0.3
 		if not boss and Enemies.I.sheltered(p.global_position): continue
 		if tame() and Enemies.I.in_town(p.global_position): continue
 		if Game.has_perk(p.pid, "lead"): d *= LEAD

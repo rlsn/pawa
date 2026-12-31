@@ -44,7 +44,7 @@ func _init() -> void:
 		print("per hour: %d kills, %.1f modules (common %.1f, uncommon %.1f, rare %.1f, epic %.1f, legendary %.2f), %.1f potentials, %d coins, longest dry streak %d, first 10 min %.1f" % [kills / HOURS, mods / float(HOURS), rar[0] / float(HOURS), rar[1] / float(HOURS), rar[2] / float(HOURS), rar[3] / float(HOURS), rar[4] / float(HOURS), pots / float(HOURS), int(gold / HOURS), longest, early / float(HOURS)])
 		check("every kill pays coins (least %.1f)" % mingold, mingold >= 1.0); check("modules are an event (one per %.1f kills)" % (kills / float(mods)), kills / float(mods) > 48.0 and kills / float(mods) < 80.0)
 		check("strong modules stay rare (%.1f%% epic or better)" % (hi * 100), hi < 0.06); check("no endless dry streak", longest < 620); check("signatures never drop from ordinary monsters", rar[5] == 0)
-	odds(L, rng); card(L, rng); regions(L, rng); cores(L, rng); least(L, rng); economy(L, rng); waves(L, rng)
+	front(L, rng); choice(L, rng); odds(L, rng); card(L, rng); regions(L, rng); cores(L, rng); least(L, rng); economy(L, rng); waves(L, rng)
 	var db = load("res://actors/boss_db.gd"); var ok := true; var three := true; var uniq := {}; var spread := {}
 	for b in db.B:
 		uniq[db.B[b].sig] = true; spread[b] = {}
@@ -55,7 +55,7 @@ func _init() -> void:
 	var m := 0; var c := 0; var most := 0; var bare := 0; var coins := 0; var odd := false; const FIGHTS := 6000
 	for i in FIGHTS:
 		var got: Dictionary = L.boss(rng, "hermit", 2, false); var cs: int = got.items.filter(func(q): return q is Dictionary).size(); m += got.items.size() - cs; c += cs; most = maxi(most, got.items.size()); bare += int(got.items.is_empty()); coins += got.gold; odd = odd or got.items.any(func(q): return q is String and q.begins_with("heart")) or ("m:" + db.B.hermit.sig) in got.items
-	check("a boss rolls for two modules and a potential (%.2f and %.2f a fight, %d coins, nothing in %d%%)" % [m / float(FIGHTS), c / float(FIGHTS), coins / FIGHTS, bare * 100 / FIGHTS], absf(m / float(FIGHTS) - 2.0 * L.SPOILS * L.rise(2)) < 0.04 and absf(c / float(FIGHTS) - L.SPOILS * L.rise(2)) < 0.03 and most == 3 and bare > 0 and absf(coins / float(FIGHTS) - 130.0 * L.SHARE) < 1.0); check("no hearts, and no signature unless it is due", not odd)
+	check("a boss leaves a potential now and then, and its module is a choice (%.2f and %.2f a fight, %d coins, nothing in %d%%)" % [m / float(FIGHTS), c / float(FIGHTS), coins / FIGHTS, bare * 100 / FIGHTS], m == 0 and absf(c / float(FIGHTS) - L.SPOILS * L.rise(2)) < 0.03 and most == 1 and bare > 0 and absf(coins / float(FIGHTS) - 130.0 * L.SHARE) < 1.0); check("no hearts, and no signature unless it is due", not odd)
 	var full := 0.0; for i in 6000: full += L.whole(rng, 0.3) / 6000.0
 	check("parts of a coin add up (%.2f)" % full, absf(full - 0.3) < 0.03)
 	var hearts := [0, 0, 0]; var cores := [0, 0, 0]
@@ -64,6 +64,31 @@ func _init() -> void:
 	check("every boss can drop its signature, at 5%", ok and is_equal_approx(L.sig_chance, 0.05)); check("fourteen different signatures", uniq.size() == 14); check("three valid builds, one with the signature", three)
 	check("builds vary between runs (fewest distinct in 300: %d)" % spread.values().map(func(x): return x.size()).min(), spread.values().all(func(x): return x.size() > 200))
 	print("loot tests: %d failures" % fails); quit(1 if fails else 0)
+
+func front(L, rng: RandomNumberGenerator) -> void:
+	## More modules in the first three regions, fewer after that, and as many as ever by the time you meet the last boss.
+	const RUNS := 150; var by := []; var dry := [[], []]; for q in 2: dry[q].resize(RUNS); dry[q].fill(0.0)
+	var F = load("res://core/floors.gd")
+	for lv in 11:
+		var b: int = Geo.LEVEL.find(lv); var el: float = lv * 0.97 + 0.3; var got := [0.0, 0.0]; var k: float = L.front(el)
+		for run in RUNS: for i in 60:      # as tools/balance.gd plays a region
+			var ty := EnemyDB.pick(rng, b); var e := EnemyDB.coded(0, 1) if rng.randf() < (0.25 if i % 6 == 0 else 0.05 + 0.018 * el) else -1; var d: Dictionary = EnemyDB.E[ty]
+			for q in 2:
+				if rng.randf() < L.chance(d, e, dry[q][run], [1.0, k][q]): got[q] += (1.33 if e >= 0 else 1.14) / RUNS; dry[q][run] = 0.0
+				else: dry[q][run] += L.worth(d)
+		by.append(got)
+	# before 0.20.0 each of the ten bosses on the way rolled twice for a module, now it is one for certain
+	var bosses := range(10).map(func(l): return 2.0 * L.SPOILS * L.rise(l)); var sum := func(i: int, to: int) -> float: return by.slice(0, to).reduce(func(a, q): return a + q[i], 0.0) + (bosses.slice(0, to - 1).reduce(func(a, q): return a + q, 0.0) if i == 0 else to - 1.0)
+	print("modules by the time you meet a boss, before and now: ", ", ".join([1, 2, 3, 5, 8, 11].map(func(t): return "%d: %.1f, %.1f" % [t, sum.call(0, t), sum.call(1, t)])))
+	check("half as many again and more by the third boss", sum.call(1, 3) > sum.call(0, 3) * 1.5); check("the same by the last one", absf(sum.call(1, 11) / sum.call(0, 11) - 1.0) < 0.1)
+	check("it falls from region to region and never to nothing", range(10).all(func(l): return L.front(l) >= L.front(l + 1.0)) and L.front(99.0) > 0.0); F.plus = 1; check("in the next world everybody has a build", L.front(10.0) == 1.0); F.plus = 0
+
+func choice(L, rng: RandomNumberGenerator) -> void:
+	## What a boss lets you choose from.
+	var ok := true; var rare := 0; const N := 300
+	for b in L.FAVOURITES.size(): for i in N:
+		var l: Array = L.choice(rng, i % 11, b); ok = ok and l.size() == L.CHOICE and l.all(func(id): return id in L.FAVOURITES[b] and l.count(id) == 1) and Mods.db[l[0]].rar > 0; rare += int(l.any(func(id): return Mods.db[id].rar > 1))
+	check("three different ones of its region, the first never common", ok); check("something rare in %d%% of them" % (100 * rare / N / L.FAVOURITES.size()), rare > 0)
 
 func odds(L, rng: RandomNumberGenerator) -> void:
 	## Rare things are rare everywhere, and a little less so further out and higher up.
@@ -160,7 +185,7 @@ func waves(L, rng: RandomNumberGenerator) -> void:
 			var dry := 0.0
 			for w in range(first, first + 5):
 				F.put([w, [], ""]); var lv: float = F.level(); var got := []
-				if w % 5 == 0: got.append(L.boss(rng, "hoa", int(lv), false))
+				if w % 5 == 0: got.append(L.boss(rng, "hoa", int(lv), false)); got.append({"gold": 0, "items": ["m:" + L.choice(rng, int(lv), Geo.arena("hoa").b)[0]]})
 				else:
 					got.append(L.wave(rng, lv, 1)); var b := rng.randi() % Geo.MAIN
 					for k in roundi(8.0 + F.crowd(lv) * 0.8): var ty := EnemyDB.pick(rng, b); var el := rng.randi() % 4 if rng.randf() < F.elites(lv) else -1; got.append(L.enemy(rng, EnemyDB.E[ty], lv, el, EnemyDB.build_deck(rng, ty, lv, el), dry)); dry = 0.0 if got[-1].module else dry + L.worth(EnemyDB.E[ty])

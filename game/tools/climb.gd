@@ -130,6 +130,7 @@ func _init() -> void:
 						for it in d.items: _find(st, it)
 					var p: Dictionary = L.wave(rng, lv, 1); got += p.gold; for it in p.items: _find(st, it)
 				else: var p: Dictionary = L.boss(rng, "hoa", int(F.far(lv)), false); got += p.gold; for it in p.items: _find(st, it)
+				if F.boss_of(w) != "": _find(st, "m:" + L.choice(rng, int(F.far(lv)), Geo.arena(F.boss_of(w)).b)[rng.randi() % L.CHOICE])
 				got *= 2.0 if F.pays("cash") else 1.0; st.gold += got; st.all = st.get("all", 0.0) + got
 				if F.boss_of(w) != "": deal(st, how); spend(st); F.put([w, F.rules, F.gift])
 			f += F.BLOCK - 1

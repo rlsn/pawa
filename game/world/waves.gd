@@ -10,6 +10,7 @@ const AFTER := 11.0            # and after a boss, whose loot takes longer
 const HEAD := 2.4              # before the first monster turns up
 const R := 40.0                # of a ring for one player
 const MARGIN := 7.0            # what a boss arena has around it
+const ASKS := [1, 3]           # which of the five waves up to a boss want something else than everybody dead, see Goals
 const LAST := 4                # so few left: they are marked, and come to you if you cannot find them
 
 ## {ph: "rest", "fight" or "break", b: region, boss, c: middle, r: radius, seq: goes up whenever everybody moves, cast: who comes, left: how many are
@@ -18,6 +19,7 @@ var s := {}
 var paid := 0                  # the highest wave that has paid its prize. Loading a run plays a wave again, but nobody gets rich that way
 var next_t := 0.0              # until the next group
 var calm := 0.0                # how long nobody has been left
+var last_goal := ""            # so the same one never comes twice in a row
 var stuck := 0.0               # how long the last few have been left alone
 var rng := RandomNumberGenerator.new()
 var wall: MeshInstance3D
@@ -68,7 +70,16 @@ func _fight(w: int) -> void:
 	var b := rng.randi() % Geo.MAIN; while b == s.get("b", -1): b = rng.randi() % Geo.MAIN
 	var r := R + 2.0 * (k - 1); var cast := []; for i in 3: var t := EnemyDB.pick(rng, b); if not t in cast: cast.append(t)
 	var n := maxi(roundi((8.0 + Floors.crowd(Floors.level()) * 0.8 + 2.0 * (k - 1)) * Floors.count()), 3)
-	_move({"ph": "fight", "b": b, "boss": "", "c": site(b, r), "r": r, "cast": cast, "left": n, "all": n, "t": 0.0, "ready": {}})
+	var c := site(b, r); var d := {"ph": "fight", "b": b, "boss": "", "c": c, "r": r, "cast": cast, "left": n, "all": n, "t": 0.0, "ready": {}}
+	var g := Goals.pick(rng, last_goal) if Goals.due((w - 1) % Floors.BLOCK in ASKS) else ""
+	if g != "":
+		last_goal = g; if g == "hunt": d.left = ceili(n * 0.6); d.all = d.left
+		var at: Vector3 = c if g != "hold" else c + Vector3.FORWARD.rotated(Vector3.UP, rng.randf() * TAU) * r * 0.35;
+		for t in 40:      # not in a wall, and not in a shop
+			at.y = World.I.height(at.x, at.z, c.y); if _free(at) and not Game.poi.nodes.values().any(func(q): return q.d.p.distance_to(at) < 4.5): break
+			at = c + Vector3.FORWARD.rotated(Vector3.UP, t * 2.4) * (3.0 + t * 0.4)
+		d["goal"] = Goals.make(g, at, n)
+	_move(d)
 
 func take(a: Array) -> void:
 	## The host slept while we came in, so we began a world of our own. Now it says how far the room really is, and we go on from there. Its monsters
@@ -88,13 +99,14 @@ func let_go() -> void:
 	## Another host takes over from us. Should the wave come back to us before we hear from them, everybody who was here comes once more.
 	if fighting(): s.left = int(s.left) + (alive() if s.boss == "" else int(Enemies.I.boss != null))
 
-func _won() -> void:
+func _won(prize := true) -> void:
 	var w := Floors.wave; var c: Vector3 = s.c + Vector3.UP * 2.0
 	for e in Enemies.I.units.duplicate(): if here(e): Enemies.I.despawn(e)      # whoever came to help the boss leaves with it
 	s.ph = "break"; s.t = AFTER if s.boss != "" else PAUSE; s.left = 0; _tell()
-	if w > paid and s.boss == "":
+	var g: Dictionary = s.get("goal", {})
+	if w > paid and s.boss == "" and prize and not g.get("lost", false):
 		var rolls := {}
-		for p in Game.players(): rolls[p.pid] = Loot.wave(rng, Floors.level(), 1)
+		for p in Game.players(): rolls[p.pid] = Loot.wave(rng, Floors.level(), 1, not g.is_empty())
 		Game.prizes(c, rolls)
 	paid = maxi(paid, w)
 
@@ -120,8 +132,16 @@ func _physics_process(dt: float) -> void:
 		"fight":
 			s.t += dt
 			if s.left > 0: _bring(dt, pl.size())
+			var g: Dictionary = s.get("goal", {}); if g.get("lost", false): g = {}
+			if not g.is_empty():
+				var how := Goals.I.run(g, dt)
+				if how == "won": _won(); return
+				if how == "lost":
+					s.goal.lost = true; if g.k == "hunt": _won(false); return
+					_tell()
+				elif g.k == "hold" and s.left <= 0: _more(dt, pl.size())
 			for e in Enemies.I.units: if here(e) and not e.boss: _keep(e)
-			var k := alive(); calm = calm + dt if s.left <= 0 and (k == 0 or s.boss != "" and Enemies.I.boss == null) else 0.0
+			var k := alive(); calm = calm + dt if s.left <= 0 and g.get("k", "") != "hold" and (k == 0 or s.boss != "" and Enemies.I.boss == null) else 0.0
 			if calm > (2.2 if Weather.I.at(s.c).has("restore") and s.boss == "" else 0.5): _won(); return      # some of them come back once
 			_fetch(dt, k)
 
@@ -132,10 +152,18 @@ func _bring(dt: float, players: int) -> void:
 	next_t = 0.9; var cap := 9 + int(Floors.crowd(Floors.level()) * 0.6) + 3 * players
 	if alive() >= cap: return
 	var t: String = s.cast[rng.randi() % s.cast.size()]; var c := edge(); var lv := Floors.level(); var wx := Weather.I.at(s.c)
+	if s.has("goal") and s.goal.k == "hunt" and int(s.goal.eid) <= 0:      # the runner comes first
+		var fast: Array = s.cast.filter(func(q): return EnemyDB.E[q].ai in EnemyDB.RUNS); var e := Enemies.I.spawn(fast[rng.randi() % fast.size()] if not fast.is_empty() else EnemyDB.runner(rng, s.b), c, lv, EnemyDB.some_elite(rng, lv)); s.goal.eid = e.eid; return
 	for i in mini(EnemyDB.group(rng, t), s.left):
 		var q := c + Vector3(rng.randf_range(-3, 3), 0, rng.randf_range(-3, 3)); if i > 0 and not _free(q): q = c
 		q.y = World.I.height(q.x, q.z, c.y) + (6.0 if EnemyDB.E[t].ai == "fly" else 0.0); s.left -= 1
 		Enemies.I.spawn(t, q, lv, EnemyDB.some_elite(rng, lv) if rng.randf() < Floors.elites(lv) * wx.get("elite", 1.0) * Asc.elites() else -1)
+
+func _more(dt: float, players: int) -> void:
+	## A circle that is not full yet: they keep coming, a few at a time and with empty pockets.
+	next_t -= dt; if next_t > 0.0 or alive() >= 4 + 2 * players: return
+	next_t = 1.6; var t: String = s.cast[rng.randi() % s.cast.size()]; var c := edge(); if EnemyDB.E[t].ai == "fly": c.y += 6.0
+	Enemies.I.spawn(t, c, Floors.level()).bare = true
 
 func _keep(e: Enemy) -> void:
 	## Nobody leaves, and nobody falls out of the world.
@@ -207,7 +235,7 @@ func spot(i: int, k: int) -> Vector3:
 	return at + Vector3.UP * 0.4
 
 # ------------------------------------------------------------------ everybody follows
-func _sound(a: Array) -> bool: return Game.playing and not Game.practice and a.size() > 2 and a[0] is Dictionary and a[0].has_all(["ph", "c", "r", "seq", "b", "boss"]) and Floors.fits(a[1])
+func _sound(a: Array) -> bool: return Game.playing and not Game.practice and a.size() > 2 and a[0] is Dictionary and a[0].has_all(["ph", "c", "r", "seq", "b", "boss"]) and Floors.fits(a[1]) and (not a[0].has("goal") or Goals.sound(a[0].goal))
 func _on_wave(a: Array) -> void:
 	if not _sound(a): return
 	if a[0].ph == "over":      # it ended before we came, or while our line was dead
@@ -219,6 +247,10 @@ func _on_wave(a: Array) -> void:
 	var was := _was; var ph: String = was.get("ph", ""); _was = {"seq": int(s.seq), "ph": s.ph, "wave": Floors.wave}
 	if was.get("seq", -1) != int(s.seq): _arrive(int(was.get("wave", 0)))
 	elif ph == "fight" and s.ph == "break": _cleared()
+	if s.has("goal") and s.goal.get("lost", false) and not was.get("lost", false):
+		if s.goal.k == "hunt": Game.toast(Loc.t("The runner got away"), Color("ff7a7a"), "p_shoes", Loc.t("No prize for this wave."))
+		else: Goals.I.burst(s.goal.p); Game.toast(Loc.t("The machine is broken"), Color("ff7a7a"), "p_guard", Loc.t("No prize for this wave. The rest of them still has to go."))
+	_was["lost"] = s.has("goal") and s.goal.get("lost", false)
 
 var _was := {}                 # what we were told before that
 func forget() -> void: s = {}; paid = 0; _was = {}; wall.visible = false

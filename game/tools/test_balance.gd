@@ -171,7 +171,7 @@ func _late(runs: int, lv: int, evals: int) -> Array:
 			pots.sort_custom(func(x, y): return x.rar * 10 + x.cap > y.rar * 10 + y.cap); if pots.size() > 14: pots.resize(14)
 			if l == lv / 2: T.mult = mult[0]; T.purse = gold; ps = T.build(ps, inv, pots + st, evals, mult[1])[1]
 			var types: Array = Geo.ARENAS.filter(func(a): return a.b == b); for it in L.boss(rng, types[0].boss, l, true).items: _give(it, inv, pots)
-			gold += L.bounty(l); _perk(rng, perks, mult)
+			_give("m:" + L.choice(rng, l, b)[rng.randi() % L.CHOICE], inv, pots); gold += L.bounty(l); _perk(rng, perks, mult)
 		T.mult = mult[0]; T.purse = gold; var host: float = T.build(ps, inv, pots + st, evals, mult[1])[0]
 		var js: Array = Power.starters(rng); var mine := js.map(func(p): return p.pot); var jinv := {}; for p in js: for s in p.slots: if s != "": jinv[s] = jinv.get(s, 0) + 1
 		T.mult = 1.0; T.purse = 0; var was: float = T.build(js, jinv, mine, evals, 0.0)[0]

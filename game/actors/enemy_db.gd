@@ -229,6 +229,10 @@ const TIER := [
 static func coded(el: int, r: int) -> int: return el + ELITE.size() * (maxi(r, 1) - 1)      # what is wrong with it and its tier, in one number
 static func rank(code: int) -> int: return 0 if code < 0 else clampi(code / ELITE.size() + 1, 1, 3)
 static func wrong(code: int) -> int: return -1 if code < 0 else code % ELITE.size()
+const RUNS := ["strafe", "tank", "leap"]
+static func runner(rng: RandomNumberGenerator, b: int) -> String:
+	## Somebody who can run away: with legs, and who does not hide or blow up.
+	var l := E.keys().filter(func(k): return b in E[k].b and E[k].ai in RUNS and not E[k].has("ambush") and not E[k].has("shy")); return l[rng.randi() % l.size()] if not l.is_empty() else pick(rng, b, true)
 static func elite(rng: RandomNumberGenerator, r: int) -> int: return coded(rng.randi() % ELITE.size(), r)
 static func some_elite(rng: RandomNumberGenerator, lv: float) -> int: return elite(rng, Floors.tier(lv, rng.randf()))
 
