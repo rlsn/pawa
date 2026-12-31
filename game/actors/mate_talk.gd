@@ -7,7 +7,7 @@ extends Node
 # ------------------------------------------------------------------ who it is
 const NAMES := ["Beepo", "Toasty", "Fusebox"]      # nobody is called that by default, unlike the names in Ui.go
 const COLOR := 9               # of its trims and its dot on the map, see Game.HERO_COLORS
-const LOOK := [8, 11, 17, 3, 1, 9, 0, 0, 3, 0]      # a spacesuit, a screen for a face and a TV aerial. The battery on its back comes from suit()
+const LOOK := [8, 11, 17, 0, 1, 9, 0, 0, 3, 0]      # a spacesuit, no hair and a TV aerial. The paint, the screen in its face and the battery on its back come from suit()
 const TINT := Color("a8e05a")  # Game.HERO_COLORS[COLOR]
 const CHARGE := 4              # bars on that battery. They are its health
 
@@ -242,17 +242,32 @@ func _small(d: float) -> void:
 	say(m, l.pick_random())
 
 # ------------------------------------------------------------------ what it wears
-static var _pack: Array = []   # the mesh of the battery, and of one bar on it
+## A spacesuit is white, and white is all you see of it from ten metres in the sun. So it is painted: these are for whatever is pale on each part.
+## Colours of a mesh count as they are, not as on a screen, and look a good deal lighter than they do here.
+const PAINT := {"head": Color("8f9ab2"), "body": Color("5a6890"), "arm": Color("8490ac"), "fore": Color("8490ac"), "leg": Color("353d60"), "shin": Color("8490ac")}
+const TRIM := Color("7ed321"); const DARK := Color("0b0d18")
+static var _pack: Array = []   # the meshes of the battery, of one bar on it, and of the screen in its face
+static var _coats := {}        # part -> [the mesh as it was, and painted], the same for all of them
 static func suit(rig: Rig) -> void:
-	## What no player can put on: a battery with AI on it, and the same on the chest.
+	## What no player can put on: paint, a screen with two eyes, a battery with AI on it, and the same on the chest.
 	if rig.parts.has("pack"): return
 	if _pack.is_empty():
-		var p := Mk.new(); var dark := Color("23263a"); p.box(Vector3(0, 0.33, 0.33), Vector3(0.46, 0.56, 0.2), dark, 0.94); p.box(Vector3(0, 0.64, 0.33), Vector3(0.18, 0.07, 0.12), Look.STEEL); p.box(Vector3(0, 0.33, 0.33), Vector3(0.49, 0.06, 0.22), TINT)
-		_ai(p, Vector3(0, 0.49, 0.437), 0.034, Color.WHITE, Vector3.ZERO)
-		p.box(Vector3(0, 0.29, -0.246), Vector3(0.36, 0.23, 0.03), dark); _ai(p, Vector3(0, 0.29, -0.268), 0.034, TINT, Vector3(0, PI, 0))
-		var c := Mk.new(); c.box(Vector3.ZERO, Vector3(0.075, 0.15, 0.03), Rig.G()); _pack = [p.mesh(), c.mesh()]
-	rig._part("pack", _pack[0], Vector3.ZERO, rig.parts.body)
+		var p := Mk.new(); p.box(Vector3(0, 0.33, 0.33), Vector3(0.46, 0.56, 0.2), DARK, 0.94); p.box(Vector3(0, 0.64, 0.33), Vector3(0.18, 0.07, 0.12), PAINT.arm); p.box(Vector3(0, 0.33, 0.33), Vector3(0.49, 0.07, 0.22), TRIM)
+		_ai(p, Vector3(0, 0.49, 0.437), 0.036, Rig.G(), Vector3.ZERO)      # both signs glow, or nobody could read them at night
+		p.box(Vector3(0, 0.30, -0.246), Vector3(0.45, 0.32, 0.03), TRIM); p.box(Vector3(0, 0.30, -0.256), Vector3(0.38, 0.25, 0.03), DARK); _ai(p, Vector3(0, 0.30, -0.276), 0.040, Rig.G(), Vector3(0, PI, 0))
+		var c := Mk.new(); c.box(Vector3.ZERO, Vector3(0.075, 0.15, 0.03), Rig.G()); var s := Mk.new(); s.box(Vector3(0, 0.215, -0.196), Vector3(0.37, 0.27, 0.025), DARK); _pack = [p.mesh(), c.mesh(), s.mesh()]
+	for n in rig.parts: var k: String = n.trim_suffix("l").trim_suffix("r"); if PAINT.has(n) or PAINT.has(k): rig.parts[n].mesh = _coat(n, rig.parts[n].mesh, PAINT.get(n, PAINT.get(k)))
+	rig._part("pack", _pack[0], Vector3.ZERO, rig.parts.body); rig._part("screen", _pack[2], Vector3.ZERO, rig.parts.head)
 	for i in CHARGE: rig._part("bar%d" % i, _pack[1], Vector3((i - 1.5) * 0.1, 0.19, 0.43), rig.parts.body)
+static func _coat(n: String, was: Mesh, col: Color) -> Mesh:
+	## Somebody else may wear the same suit, so theirs stays as it is.
+	if _coats.has(n) and _coats[n][0] == was: return _coats[n][1]
+	var a := was.surface_get_arrays(0); var cs: PackedColorArray = a[Mesh.ARRAY_COLOR]; var top: Color = Game.HERO_COLORS[COLOR]
+	for i in cs.size():
+		var c := cs[i]; if c.a < 0.5: continue      # it glows
+		if c.is_equal_approx(top): cs[i] = TRIM
+		elif c.s < 0.25 and c.v > 0.5: cs[i] = Color(col * c.v, c.a)
+	a[Mesh.ARRAY_COLOR] = cs; var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a); _coats[n] = [was, m]; return m
 static func _ai(k: Mk, at: Vector3, px: float, col: Color, turn: Vector3) -> void:
 	var b := Basis.from_euler(turn); var w := ["010101111101101", "111010010010111"]
 	for i in 2: for q in 15: if w[i][q] == "1": k.at(at + b * Vector3((i * 4 + q % 3 - 3) * px, (2 - q / 3) * px, 0), turn); k.box(Vector3.ZERO, Vector3(px, px, 0.012), col)
