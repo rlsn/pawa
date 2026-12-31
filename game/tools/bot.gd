@@ -1797,8 +1797,8 @@ func s_firsthp() -> void:
 	for el in [-1, EnemyDB.coded(0, 2)]:
 		var lv := E.level_at(here) + (0.5 if el >= 0 else 0.0)
 		var a := E.spawn("thug", here, lv, el); var b := E.spawn("thug", there, lv, el)
-		check("level 1, rank %d: %.1f HP instead of %.1f, same damage" % [a.rank, a.hp, b.hp], is_equal_approx(a.maxhp, 0.65 * b.maxhp) and a.hp == a.maxhp and a.dm == b.dm and a.tough == b.tough)
-		a.rescale(3); b.rescale(3); check("the same ratio with three players", is_equal_approx(a.hp, 0.65 * b.hp))
+		check("level 1, rank %d: %.1f HP instead of %.1f, same damage" % [a.rank, a.hp, b.hp], is_equal_approx(a.maxhp, Floors.FIRST_MONSTER_HP * b.maxhp) and a.hp == a.maxhp and a.dm == b.dm and a.tough == b.tough)
+		a.rescale(3); b.rescale(3); check("the same ratio with three players", is_equal_approx(a.hp, Floors.FIRST_MONSTER_HP * b.hp))
 	var dummy := E.spawn("dummy", here, 0.0, -1, [""]); check("practice dummies keep full health", dummy.hp == EnemyDB.E.dummy.hp)
 
 func s_learning() -> void:
