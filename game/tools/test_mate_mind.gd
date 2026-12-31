@@ -186,13 +186,19 @@ func _orders(o: Vector3) -> void:
 	var b := Enemies.I.spawn("boss:hoa", bc + Vector3(0, 0, 8), 0.0); b.intro = 0.0; await secs(1.0); check("  and fights when it begins", B.mind.tgt == b and free_again()); fresh(o)
 
 # ------------------------------------------------------------------ friends
+func _spit(e: Enemy) -> void: var from := e.center(); var d := (B.center() - from).normalized(); Combat.I.cast(Combat.I.hostile_ctx(e, 1.0), Power.new(Mods.starter_potential(0), ["pulse"]).cast(), from + d, d)
 func _helps(o: Vector3) -> void:
 	print(" somebody is down"); fresh(o); friend(ground(o + Vector3(14, 0, 0)), true); check("it picks them up", await until(func(): return not F.down, 6.0))
 	fresh(o); friend(ground(o + Vector3(16, 0, 0)), true); var pack := []; for i in 7: var e := foe("thug", F.position + Vector3(cos(i), 0, sin(i)) * 4.0, true); e.target = B; e.provoked = true; e.last_hit[1] = World.I.gt; pack.append(e)
 	B.hp = 45.0; await secs(3.0); check("not into the middle of seven of them while it is hurt", F.down and B.help_t == 0.0 and not B.mind._brave); check("  it shoots at those around them instead", B.mind.tgt != null); for e in pack: Enemies.I._remove(e)
 	check("  and comes as soon as it can", await until(func(): return not F.down, 6.0))
 	fresh(o); friend(ground(o + Vector3(14, 0, 0)), true); order("rescue", F.position); await secs(0.4); check("rescue: heard", B.heard("ack_rescue")); check("  done, and it says so", await until(func(): return B.heard("done_rescue"), 7.0) and not F.down)
-	fresh(o); friend(ground(o + Vector3(1.5, 0, 0)), true); await until(func(): return B.help_t > 0.3, 3.0); var src := foe("thug", o + Vector3(0, 0, -24), true); Combat.I.telegraph(B.global_position, 5.0, 1.0, 30.0, 0, Combat.I.hostile_ctx(src, 1.0)); await secs(1.2); var h := B.hits; check("it gets out of the way even then, and comes back", h == 0 and await until(func(): return not F.down, 6.0))
+	fresh(o); friend(ground(o + Vector3(1.5, 0, 0)), true); await until(func(): return B.help_t > 0.3, 3.0); var src := foe("thug", o + Vector3(0, 0, -24), true); Combat.I.telegraph(B.global_position, 5.0, 1.0, 30.0, 0, Combat.I.hostile_ctx(src, 1.0)); await secs(1.2); var h := B.hits; check("it gets out of a mark even then, for that would throw it out of reach, and comes back", h == 0 and await until(func(): return not F.down, 6.0))
+	for hp in [90.0, 14.0]:
+		fresh(o); friend(ground(o + Vector3(1.5, 0, 0)), true); await until(func(): return B.help_t > 0.2, 3.0); B.hp = hp; src = foe("thug", o + Vector3(0, 0, -18), true); src.dm = 1.0; _spit(src); var broke := false; var t := 0.0
+		while t < 6.0 and F.down: await ticks(1); t += 1.0 / 60.0; broke = broke or B.help_t <= 0.0 and F.down
+		if hp > 50.0: check("a shot it can take does not stop it (%d hits, %.1f s)" % [B.hits, t], not F.down and not broke)
+		else: check("one that would fell it does (%d hits, %.1f s)" % [B.hits, t], not F.down and not B.down)
 	fresh(o, Vector3(20, 0, 0)); B.hp = 22.0; for i in 2: var e := foe("thug", o + Vector3(i * 3 - 1, 0, -6), true); e.target = B; e.provoked = true
 	var was := B.global_position.distance_to(L.global_position); await secs(2.0); check("nearly down it backs off towards you (%.0f m, was %.0f)" % [B.global_position.distance_to(L.global_position), was], B.global_position.distance_to(L.global_position) < was and Enemies.I.units.all(func(e): return e.position.distance_to(B.global_position) > 8.0))
 
