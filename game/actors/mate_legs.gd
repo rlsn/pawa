@@ -243,7 +243,7 @@ func _work(slice: int) -> void:
 	var end := Time.get_ticks_usec() + slice
 	while true:
 		while _low < _bins.size() and _bins[_low].is_empty(): _low += 1
-		if _low >= _bins.size() or _seen >= MOST or _seen - _fresh > STALE: _done(_best, false); return
+		if _low >= _bins.size() or _seen >= MOST or _seen - _fresh > (STALE if _tries < 1 else MOST): _done(_best, false); return
 		var bin: PackedInt32Array = _bins[_low]; var i := bin[-1]; bin.resize(bin.size() - 1); _bins[_low] = bin
 		if _shut[i]: continue
 		_shut[i] = 1; _seen += 1; looked += 1
@@ -368,7 +368,7 @@ func _walk(m: Mate, me: Vector3, go: Vector3, near: float, run: bool, on: bool, 
 		if _free_way: _busy = false; _way = PackedVector3Array(); _end = Vector3.INF; _tries = 0
 		else:
 			var off := _end.distance_to(goal) if _end != Vector3.INF else INF
-			if not _busy and on and _plan_t <= 0.0 and (_way.is_empty() or off > 2.0 + d * 0.12 or _i >= _way.size()): _plan_t = 0.3; _size = CELL if _tries < 1 else FINE; _search(me, goal)
+			if not _busy and on and _plan_t <= 0.0 and (_way.is_empty() or off > 2.0 + d * 0.12 or _i >= _way.size()): _plan_t = 0.3; _size = CELL if _tries < 1 or d < 12.0 else WIDE; _search(me, goal)
 	if _busy: _work(HURRY if _way.size() <= _i or _wait or _draft else SLICE)
 	if _busy and not _draft and _way.size() <= _i and _t - _begun > 0.35 and me.distance_to(_start) < 1.5: _sketch()
 	var aim := goal; var kind := WALK; var last := d
