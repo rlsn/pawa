@@ -26,6 +26,7 @@ const SLICE := 200             # microseconds of searching per frame while there
 const HURRY := 700             # and while it stands there waiting for the answer
 const MOST := 7000             # squares looked at before it makes do with the best one so far,
 const STALE := 2500            # and how many without getting any closer
+const PATIENCE := 7.0          # seconds it may stand or pace about without knowing the way. A slow computer searches slowly, and nobody should have to watch that
 const FAR := 85.0              # further behind than this nobody catches up on foot
 enum { WALK, SWIM, DOWN, HOPS, LEAPS, OVER }
 
@@ -97,9 +98,10 @@ static func _steep(r: int, x: float, z: float, h: float) -> bool:
 	var a := _earth(r, x + 0.8, z) - h; var b := _earth(r, x, z + 0.8) - h
 	return a * a + b * b > 0.98      # 1.24 to 1
 
-static func _hot(r: int, x: float, z: float, h: float) -> bool:
-	if r == 0: return h < Geo.LAVA_Y and _of.lava(x, z, h)
-	return r == 2 and h - Geo.REALMS[2].y < Geo.LAVA_Y
+const SHORE := 0.45            # so much higher than the lava it stays, or one step too many ends in it
+static func _hot(r: int, x: float, z: float, h: float, shore := 0.0) -> bool:
+	if r == 0: return h < Geo.LAVA_Y + shore and h > FLOAT + 0.01 and _of.biome(x, z) == Geo.B.LAVA
+	return r == 2 and h - Geo.REALMS[2].y < Geo.LAVA_Y + shore
 
 # ------------------------------------------------------------------ one step from here to there
 var _r := 0                    # which of the places it is in, see Geo.REALMS
@@ -123,10 +125,18 @@ func _square(cx: int, cz: int) -> int:
 		if _space.intersect_shape(q, 1).is_empty(): f = BARE
 		if h <= FLOAT + 0.01: f |= WET
 		elif _steep(_r, x, z, h): f |= STEEP
-		if _hot(_r, x, z, h): t = 60.0
+		if _hot(_r, x, z, h, SHORE): t = 60.0
+		elif f & WET == 0: t = _brink(x, z, h)
 		for v: Vector4 in _heat: if absf(v.y - h) < 2.4 and (v.x - x) * (v.x - x) + (v.z - z) * (v.z - z) < v.w * v.w: t += 6.0
 	if not _ban.is_empty(): t += 10.0 * _ban.get(Vector2i(roundi(x / CELL), roundi(z / CELL)), 0)
 	_high.append(h); _sort.append(f); _toll.append(t); return n
+
+func _brink(x: float, z: float, h: float) -> float:
+	## Right beside a cliff it would rather not run, least of all with lava below.
+	var a := _earth(_r, x + 0.8, z) - h; var b := _earth(_r, x, z + 0.8) - h; if a * a + b * b < 0.02: return 0.0
+	var low := minf(minf(_earth(_r, x + 1.7, z), _earth(_r, x - 1.7, z)), minf(_earth(_r, x, z + 1.7), _earth(_r, x, z - 1.7)))
+	if low > h - 2.6 or low <= NONE: return 0.0
+	return 3.0 if _r == 2 or _of.biome(x, z) == Geo.B.LAVA else 0.7
 
 func _forget() -> void: _open.clear(); _open_t = 0.0; _high = PackedFloat32Array(); _sort = PackedByteArray(); _toll = PackedFloat32Array()
 func _bare(x: float, z: float) -> bool: return _sort[_square(roundi(x / _size), roundi(z / _size))] & BARE != 0
@@ -234,7 +244,7 @@ func _work(slice: int) -> void:
 	var end := Time.get_ticks_usec() + slice
 	while true:
 		while _low < _bins.size() and _bins[_low].is_empty(): _low += 1
-		if _low >= _bins.size() or _seen >= MOST or _seen - _fresh > STALE: _done(_best, false); return
+		if _low >= _bins.size() or _seen >= MOST or _seen - _fresh > (MOST if _tries > 0 and _size == WIDE else STALE): _done(_best, false); return
 		var bin: PackedInt32Array = _bins[_low]; var i := bin[-1]; bin.resize(bin.size() - 1); _bins[_low] = bin
 		if _shut[i]: continue
 		_shut[i] = 1; _seen += 1; looked += 1
@@ -296,7 +306,10 @@ func _done(i: int, whole: bool) -> void:
 	if not whole and _size == CELL: var d := _best_d; _size = WIDE; _search(_start, _goal, true); _spare = [way, kind, d]; return
 	if not whole and _spare and _best_d > _spare[2] - 6.0: way = _spare[0]; kind = _spare[1]
 	# never into lava, whoever may be standing there: it waits on the shore
-	if not _lava(_start): for n in way.size(): if _lava(way[n]): way.resize(n); kind.resize(n); whole = false; break
+	var shore := SHORE if _lava(_goal) else 0.0
+	if not _lava(_start): for n in way.size(): if _lava(way[n], shore):
+		while n > 0 and _steep(_r, way[n - 1].x, way[n - 1].z, way[n - 1].y): n -= 1      # nor stop on a bank it would slide down
+		way.resize(n); kind.resize(n); whole = false; break
 	_spare = []; if _size != CELL: _size = CELL; _forget()
 	# it has walked on meanwhile: where does it get onto this way from here?
 	var k := 0
@@ -307,6 +320,7 @@ func _done(i: int, whole: bool) -> void:
 		if k < 0 and _draft and _i < _way.size():      # back the way it came
 			k = 0; for n in _i: way.insert(0, _way[n]); kind.insert(0, WALK)
 		if k < 0: _wait = true; _plan_t = 0.0; _ask = 0.0; return      # nowhere. Once more, and this time it stays put
+	if way.is_empty(): _tries += 1; _plan_t = 0.4      # not one step from here
 	_draft = false; _wait = false; _shots = 0; _vain = 0.0; _whole = whole; _end = _goal; _way = way; _kind = kind; _i = k; _rest = INF
 
 # ------------------------------------------------------------------ the feet
@@ -319,14 +333,14 @@ var _slow := 0.0; var _mark := Vector3.INF      # how long it has been in one sp
 var _vain := 0.0; var _rest := INF; var _snag := 0      # how long it has not come any closer to the next point, how far that is, and how often it had to free itself
 var _slip := 0.0; var _slip_to := Vector3.ZERO; var _off := Vector3.ZERO; var _shots := 0      # where it left the ground, and how often it has tried this jump
 var _near_d := INF; var _near_t := 0.0      # the closest it has been to the goal, and for how long it has not got closer
-var _apart := 0.0; var _left := 0.0; var _scald := 0.0; var _chase := 0.0; var _trek := Vector3.INF; var _trek_t := 0.0
+var _idle := 0.0; var _apart := 0.0; var _left := 0.0; var _scald := 0.0; var _chase := 0.0; var _trek := Vector3.INF; var _trek_t := 0.0
 var _goal_was := Vector3.INF; var _there := false
 var _dash_cd := 0.0; var _plan_t := 0.0
 var _side := Vector3.ZERO; var _side_t := 0.0
 
 func reset() -> void:
 	## Somebody has put the body somewhere else.
-	lost = false; _busy = false; _way = PackedVector3Array(); _end = Vector3.INF; _i = 0; _ask = 0.0; _free_way = false; _snag = 0; _slow = 0.0; _vain = 0.0; _mark = Vector3.INF; _rest = INF; _slip = 0.0; _wait = false; _near_d = INF; _near_t = 0.0; _apart = 0.0; _left = 0.0; _scald = 0.0; _chase = 0.0; _there = false; _tries = 0; _size = CELL; _ban.clear(); _forget()
+	lost = false; _busy = false; _way = PackedVector3Array(); _end = Vector3.INF; _i = 0; _ask = 0.0; _free_way = false; _snag = 0; _slow = 0.0; _vain = 0.0; _mark = Vector3.INF; _rest = INF; _slip = 0.0; _wait = false; _near_d = INF; _near_t = 0.0; _idle = 0.0; _apart = 0.0; _left = 0.0; _scald = 0.0; _chase = 0.0; _there = false; _tries = 0; _size = CELL; _ban.clear(); _forget()
 
 func step(m: Mate, go: Vector3, near: float, run: bool, dt: float) -> Dictionary:
 	var w := World.I; var me := m.global_position; _t += dt; _look(w)
@@ -347,15 +361,16 @@ func _walk(m: Mate, me: Vector3, go: Vector3, near: float, run: bool, on: bool, 
 	var goal := _seat(go); var to := goal - me; var d := Vector2(to.x, to.z).length()
 	if _goal_was == Vector3.INF or goal.distance_to(_goal_was) > 3.0: _goal_was = goal; _near_d = INF; _near_t = 0.0; _tries = 0
 	# a little slack, or it would shuffle after every step of whoever it follows
-	if d <= near + (0.8 if _there else 0.0) and absf(to.y) < 2.6: _there = true; _tries = 0; _snag = 0; _slow = 0.0; _near_t = 0.0; _busy = false; why = "there"; _stand(m, me, out); return
+	if d <= near + (0.8 if _there else 0.0) and absf(to.y) < 2.6: _there = true; _tries = 0; _idle = 0.0; _snag = 0; _slow = 0.0; _near_t = 0.0; _busy = false; why = "there"; _stand(m, me, out); return
 	_there = false
+	if d < 12.0 and on and _lava(goal) and not _burns(me): _busy = false; _way = PackedVector3Array(); _end = Vector3.INF; _idle = 0.0; _slow = 0.0; why = "waits on the shore"; _stand(m, me, out); return
 	if _ask <= 0.0 and (on or _air > 0.6):
 		_ask = 0.2 + minf(d, 40.0) * 0.004
 		_free_way = _straight(me, goal)
 		if _free_way: _busy = false; _way = PackedVector3Array(); _end = Vector3.INF; _tries = 0
 		else:
 			var off := _end.distance_to(goal) if _end != Vector3.INF else INF
-			if not _busy and on and _plan_t <= 0.0 and (_way.is_empty() or off > 2.0 + d * 0.12 or _i >= _way.size()): _plan_t = 0.3; _size = CELL if _tries < 1 else FINE; _search(me, goal)
+			if not _busy and on and _plan_t <= 0.0 and (_way.is_empty() or off > 2.0 + d * 0.12 or _i >= _way.size()): _plan_t = 0.3; _size = CELL if _tries < 1 or d < 12.0 else WIDE; _search(me, goal)
 	if _busy: _work(HURRY if _way.size() <= _i or _wait or _draft else SLICE)
 	if _busy and not _draft and _way.size() <= _i and _t - _begun > 0.35 and me.distance_to(_start) < 1.5: _sketch()
 	var aim := goal; var kind := WALK; var last := d
@@ -363,13 +378,15 @@ func _walk(m: Mate, me: Vector3, go: Vector3, near: float, run: bool, on: bool, 
 		if _way.size() > _i: aim = _follow(me, on); kind = _kind[_i]; last = me.distance_to(aim) + _way[-1].distance_to(aim)
 		elif _wait or not on: aim = me
 		else: aim = me + _grope(me, to) * 3.0
-	if aim == me and on and _burns(me): _flee(me, out); return      # not here
+	if on and (aim == me and _burns(me) or _lava(me) and _lava(goal)): _flee(me, out); return      # not here
+	_idle = _idle + dt if on and not _free_way and _way.size() <= _i else maxf(_idle - dt * 0.5, 0.0)
 	why = "straight" if _free_way else ("path %d/%d %s" % [_i, _way.size(), "" if _whole else "(as far as it goes)"] if _way.size() > _i else "groping")
 	_drive(m, me, aim, kind, on, out, dt)
 	out.run = (run or d > near + 12.0) and kind < HOPS and last > 3.0 and _slip <= 0.0
 	_manners(m, me, out)
 	# out of reach of the others and with a free way ahead: catch up. One dash always stays for dodging
-	if d > near + 7.0 and _free_way and on and _dash_cd <= 0.0 and m.dashes >= 2.0: out.dash = true; _dash_cd = 1.2
+	# Nobody runs faster than somebody at full speed, so behind one of those it is the only way to close up
+	if d > near + (2.5 if m.flow > 0.9 else 7.0) and _free_way and on and _dash_cd <= 0.0 and m.dashes >= 2.0: out.dash = true; _dash_cd = 1.2
 
 func _seat(go: Vector3) -> Vector3:
 	## The spot on the ground that was meant: whoever it follows may be in the air, and a place beside them inside a wall.
@@ -400,7 +417,8 @@ func _grope(me: Vector3, to: Vector3) -> Vector3:
 	var d := Vector3(to.x, 0.0, to.z).normalized(); _side_t = 0.12; _side = Vector3.ZERO
 	for a: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6]:
 		var q := d.rotated(Vector3.UP, a); var p := me + q * 2.0
-		if p.distance_to(_start) < 6.0 and _leave(me, p.x, p.z) >= 0.0 and _k == WALK and _toll[_square(roundi(p.x / _size), roundi(p.z / _size))] == 0.0: _side = q; break
+		if p.distance_to(_start) > 6.0 or _leave(me, p.x, p.z) < 0.0 or _k != WALK or absf(_y - me.y) > 1.5: continue
+		var n := _square(roundi(p.x / _size), roundi(p.z / _size)); if _sort[n] & STEEP == 0 and _toll[n] < 3.0: _side = q; break
 	return _side
 
 func _drive(m: Mate, me: Vector3, aim: Vector3, kind: int, on: bool, out: Dictionary, dt: float) -> void:
@@ -425,6 +443,10 @@ func _drive(m: Mate, me: Vector3, aim: Vector3, kind: int, on: bool, out: Dictio
 	else: out.wish = ahead
 	if on:
 		_off = me
+		if kind <= DOWN and rise > 2.0 + d * 1.3 and _way.size() > _i and not _free_way and _slip <= 0.0: _way = PackedVector3Array(); _end = Vector3.INF; _plan_t = 0.0; _ask = 0.0; out.wish = Vector3.ZERO; return      # it has fallen off: from here there is another way
+		# round a corner on a ledge, not over it
+		if kind == WALK and rise > -1.5 and v.length() > 6.0:
+			var h := _earth(_r, me.x + v.x * 0.3, me.z + v.z * 0.3); if h < me.y - 2.6 and h < aim.y - 2.0 and me.y < _earth(_r, me.x, me.z) + 0.6: out.wish *= 0.5
 		if kind >= HOPS and (rise > STEP or kind == OVER):
 			# only from where the jump was worked out for. Next to it there may be a rock overhead, or nothing to land on
 			var src := _way[_i - 1] if _i > 0 else _start; var back := Vector3(src.x - me.x, 0.0, src.z - me.z); var b := back.length()
@@ -482,7 +504,7 @@ func _feel_heat(me: Vector3) -> void:
 	if not _busy: _forget()
 	_ask = 0.0; for i in range(_i, mini(_i + 30, _way.size())): if _burns(_way[i]): _end = Vector3.INF; _plan_t = 0.0; break
 
-func _lava(p: Vector3) -> bool: var h := _earth(_r, p.x, p.z); return p.y < h + 1.0 and _hot(_r, p.x, p.z, h)
+func _lava(p: Vector3, shore := 0.0) -> bool: var h := _earth(_r, p.x, p.z); return p.y < h + 1.0 and _hot(_r, p.x, p.z, h, shore)
 func _burns(p: Vector3) -> bool:
 	if _lava(p): return true
 	for q: Vector4 in _heat: if absf(q.y - p.y) < 2.4 and Vector2(q.x - p.x, q.z - p.z).length() < q.w: return true
@@ -493,16 +515,23 @@ func _stand(m: Mate, me: Vector3, out: Dictionary) -> void:
 	if (not _heat.is_empty() or _r in [0, 2]) and _burns(me): _flee(me, out); return
 	_manners(m, me, out)
 
+var _exit := Vector3.ZERO; var _exit_t := 0.0
 func _flee(me: Vector3, out: Dictionary) -> void:
 	## The nearest place where nothing burns.
-	if _side_t <= 0.0:
-		_side_t = 0.3; _side = Vector3.ZERO
+	if _t >= _exit_t:
+		_exit_t = _t + 0.3; _exit = Vector3.ZERO
 		for r: float in [1.5, 3.0, 4.5, 7.0, 11.0, 16.0]:
 			for k in 8:
 				var q := Vector3.RIGHT.rotated(Vector3.UP, k * TAU / 8.0); var p := me + q * r; p.y = _earth(_r, p.x, p.z)
-				if p.y > NONE and not _burns(p) and _leave(me, me.x + q.x * 1.5, me.z + q.z * 1.5) >= 0.0: _side = q; break
-			if _side != Vector3.ZERO: break
-	out.wish = _side; why = "out of the fire"
+				if p.y > NONE and not _burns(p) and _leave(me, me.x + q.x * 1.5, me.z + q.z * 1.5) >= 0.0: _exit = q; break
+			if _exit != Vector3.ZERO: break
+		if _exit == Vector3.ZERO:      # a steep bank all around: up it as well as it can, where it is not far
+			for r: float in [2.0, 4.0, 6.0, 9.0, 13.0]:
+				for k in 12:
+					var q := Vector3.RIGHT.rotated(Vector3.UP, k * TAU / 12.0); var p := me + q * r; p.y = _earth(_r, p.x, p.z)
+					if p.y > NONE and p.y < me.y + LEAP and not _burns(p): _exit = q; _press(0.3); break
+				if _exit != Vector3.ZERO: break
+	out.wish = _exit; why = "out of the fire"
 
 const SHY := 1.7               # closer than this feels like being pushed
 func _manners(m: Mate, me: Vector3, out: Dictionary) -> void:
@@ -562,7 +591,7 @@ func _give_up(m: Mate, me: Vector3, go: Vector3, near: float, out: Dictionary, d
 	elif _scald > 2.0: no = "standing in lava"      # and dead before it has found a way out
 	elif _left > 2.5 or _chase > 20.0: no = "left behind"
 	elif close and _scald < 2.0: no = ""
-	elif _tries >= 2: no = "no way there"
+	elif _tries >= 2 or _idle > PATIENCE: no = "no way there"
 	elif _snag >= 9: no = "stuck"
 	elif _near_t > 14.0 + d * 0.25: no = "getting nowhere"
 	# it was put there a moment ago and they have not moved: once more would not bring it any closer
@@ -588,7 +617,7 @@ static func beside(leader: Node3D, rng: RandomNumberGenerator) -> Vector3:
 			if Geo.where(p) != r: continue
 			var h := _earth(r, p.x, p.z); if h <= NONE: continue
 			var u := _under(p.x, at.y + 2.6, p.z, 7.0); if u: h = maxf(h, u.position.y) if h < at.y + 2.6 else h; if u.normal.y < 0.7: continue
-			if absf(h - at.y) > (3.0 if k < 44 else (9.0 if k < 66 else 25.0)) or not wet and h < -0.55 or _hot(r, p.x, p.z, _earth(r, p.x, p.z)) or h < _earth(r, p.x, p.z) + 0.3 and _steep(r, p.x, p.z, h): continue
+			if absf(h - at.y) > (3.0 if k < 44 else (9.0 if k < 66 else 25.0)) or not wet and h < -0.55 or _hot(r, p.x, p.z, _earth(r, p.x, p.z), SHORE) or h < _earth(r, p.x, p.z) + 0.3 and _steep(r, p.x, p.z, h): continue
 			p.y = h + 0.05
 		if not _fits(p): continue
 		var eye := at + Vector3.UP * 1.3; _ray.from = eye; _ray.to = p + Vector3.UP * 1.3; if k < 44 and not _space.intersect_ray(_ray).is_empty(): continue
