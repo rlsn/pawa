@@ -97,9 +97,10 @@ static func _steep(r: int, x: float, z: float, h: float) -> bool:
 	var a := _earth(r, x + 0.8, z) - h; var b := _earth(r, x, z + 0.8) - h
 	return a * a + b * b > 0.98      # 1.24 to 1
 
-static func _hot(r: int, x: float, z: float, h: float) -> bool:
-	if r == 0: return h < Geo.LAVA_Y and _of.lava(x, z, h)
-	return r == 2 and h - Geo.REALMS[2].y < Geo.LAVA_Y
+const SHORE := 0.45            # so much higher than the lava it stays, or one step too many ends in it
+static func _hot(r: int, x: float, z: float, h: float, shore := 0.0) -> bool:
+	if r == 0: return h < Geo.LAVA_Y + shore and h > FLOAT + 0.01 and _of.biome(x, z) == Geo.B.LAVA
+	return r == 2 and h - Geo.REALMS[2].y < Geo.LAVA_Y + shore
 
 # ------------------------------------------------------------------ one step from here to there
 var _r := 0                    # which of the places it is in, see Geo.REALMS
@@ -123,7 +124,7 @@ func _square(cx: int, cz: int) -> int:
 		if _space.intersect_shape(q, 1).is_empty(): f = BARE
 		if h <= FLOAT + 0.01: f |= WET
 		elif _steep(_r, x, z, h): f |= STEEP
-		if _hot(_r, x, z, h): t = 60.0
+		if _hot(_r, x, z, h, SHORE): t = 60.0
 		elif f & WET == 0: t = _brink(x, z, h)
 		for v: Vector4 in _heat: if absf(v.y - h) < 2.4 and (v.x - x) * (v.x - x) + (v.z - z) * (v.z - z) < v.w * v.w: t += 6.0
 	if not _ban.is_empty(): t += 10.0 * _ban.get(Vector2i(roundi(x / CELL), roundi(z / CELL)), 0)
@@ -304,7 +305,10 @@ func _done(i: int, whole: bool) -> void:
 	if not whole and _size == CELL: var d := _best_d; _size = WIDE; _search(_start, _goal, true); _spare = [way, kind, d]; return
 	if not whole and _spare and _best_d > _spare[2] - 6.0: way = _spare[0]; kind = _spare[1]
 	# never into lava, whoever may be standing there: it waits on the shore
-	if not _lava(_start): for n in way.size(): if _lava(way[n]): way.resize(n); kind.resize(n); whole = false; break
+	var shore := SHORE if _lava(_goal) else 0.0
+	if not _lava(_start): for n in way.size(): if _lava(way[n], shore):
+		while n > 0 and _steep(_r, way[n - 1].x, way[n - 1].z, way[n - 1].y): n -= 1      # nor stop on a bank it would slide down
+		way.resize(n); kind.resize(n); whole = false; break
 	_spare = []; if _size != CELL: _size = CELL; _forget()
 	# it has walked on meanwhile: where does it get onto this way from here?
 	var k := 0
@@ -372,7 +376,7 @@ func _walk(m: Mate, me: Vector3, go: Vector3, near: float, run: bool, on: bool, 
 		if _way.size() > _i: aim = _follow(me, on); kind = _kind[_i]; last = me.distance_to(aim) + _way[-1].distance_to(aim)
 		elif _wait or not on: aim = me
 		else: aim = me + _grope(me, to) * 3.0
-	if aim == me and on and _burns(me): _flee(me, out); return      # not here
+	if on and (aim == me and _burns(me) or _lava(me) and _lava(goal)): _flee(me, out); return      # not here
 	why = "straight" if _free_way else ("path %d/%d %s" % [_i, _way.size(), "" if _whole else "(as far as it goes)"] if _way.size() > _i else "groping")
 	_drive(m, me, aim, kind, on, out, dt)
 	out.run = (run or d > near + 12.0) and kind < HOPS and last > 3.0 and _slip <= 0.0
@@ -409,7 +413,8 @@ func _grope(me: Vector3, to: Vector3) -> Vector3:
 	var d := Vector3(to.x, 0.0, to.z).normalized(); _side_t = 0.12; _side = Vector3.ZERO
 	for a: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6]:
 		var q := d.rotated(Vector3.UP, a); var p := me + q * 2.0
-		if p.distance_to(_start) < 6.0 and _leave(me, p.x, p.z) >= 0.0 and _k == WALK and _toll[_square(roundi(p.x / _size), roundi(p.z / _size))] < 6.0: _side = q; break
+		if p.distance_to(_start) > 6.0 or _leave(me, p.x, p.z) < 0.0 or _k != WALK or absf(_y - me.y) > 1.5: continue
+		var n := _square(roundi(p.x / _size), roundi(p.z / _size)); if _sort[n] & STEEP == 0 and _toll[n] < 3.0: _side = q; break
 	return _side
 
 func _drive(m: Mate, me: Vector3, aim: Vector3, kind: int, on: bool, out: Dictionary, dt: float) -> void:
@@ -495,7 +500,7 @@ func _feel_heat(me: Vector3) -> void:
 	if not _busy: _forget()
 	_ask = 0.0; for i in range(_i, mini(_i + 30, _way.size())): if _burns(_way[i]): _end = Vector3.INF; _plan_t = 0.0; break
 
-func _lava(p: Vector3) -> bool: var h := _earth(_r, p.x, p.z); return p.y < h + 1.0 and _hot(_r, p.x, p.z, h)
+func _lava(p: Vector3, shore := 0.0) -> bool: var h := _earth(_r, p.x, p.z); return p.y < h + 1.0 and _hot(_r, p.x, p.z, h, shore)
 func _burns(p: Vector3) -> bool:
 	if _lava(p): return true
 	for q: Vector4 in _heat: if absf(q.y - p.y) < 2.4 and Vector2(q.x - p.x, q.z - p.z).length() < q.w: return true
@@ -506,16 +511,23 @@ func _stand(m: Mate, me: Vector3, out: Dictionary) -> void:
 	if (not _heat.is_empty() or _r in [0, 2]) and _burns(me): _flee(me, out); return
 	_manners(m, me, out)
 
+var _exit := Vector3.ZERO; var _exit_t := 0.0
 func _flee(me: Vector3, out: Dictionary) -> void:
 	## The nearest place where nothing burns.
-	if _side_t <= 0.0:
-		_side_t = 0.3; _side = Vector3.ZERO
+	if _t >= _exit_t:
+		_exit_t = _t + 0.3; _exit = Vector3.ZERO
 		for r: float in [1.5, 3.0, 4.5, 7.0, 11.0, 16.0]:
 			for k in 8:
 				var q := Vector3.RIGHT.rotated(Vector3.UP, k * TAU / 8.0); var p := me + q * r; p.y = _earth(_r, p.x, p.z)
-				if p.y > NONE and not _burns(p) and _leave(me, me.x + q.x * 1.5, me.z + q.z * 1.5) >= 0.0: _side = q; break
-			if _side != Vector3.ZERO: break
-	out.wish = _side; why = "out of the fire"
+				if p.y > NONE and not _burns(p) and _leave(me, me.x + q.x * 1.5, me.z + q.z * 1.5) >= 0.0: _exit = q; break
+			if _exit != Vector3.ZERO: break
+		if _exit == Vector3.ZERO:      # a steep bank all around: up it as well as it can, where it is not far
+			for r: float in [2.0, 4.0, 6.0, 9.0, 13.0]:
+				for k in 12:
+					var q := Vector3.RIGHT.rotated(Vector3.UP, k * TAU / 12.0); var p := me + q * r; p.y = _earth(_r, p.x, p.z)
+					if p.y > NONE and p.y < me.y + LEAP and not _burns(p): _exit = q; _press(0.3); break
+				if _exit != Vector3.ZERO: break
+	out.wish = _exit; why = "out of the fire"
 
 const SHY := 1.7               # closer than this feels like being pushed
 func _manners(m: Mate, me: Vector3, out: Dictionary) -> void:
@@ -601,7 +613,7 @@ static func beside(leader: Node3D, rng: RandomNumberGenerator) -> Vector3:
 			if Geo.where(p) != r: continue
 			var h := _earth(r, p.x, p.z); if h <= NONE: continue
 			var u := _under(p.x, at.y + 2.6, p.z, 7.0); if u: h = maxf(h, u.position.y) if h < at.y + 2.6 else h; if u.normal.y < 0.7: continue
-			if absf(h - at.y) > (3.0 if k < 44 else (9.0 if k < 66 else 25.0)) or not wet and h < -0.55 or _hot(r, p.x, p.z, _earth(r, p.x, p.z)) or h < _earth(r, p.x, p.z) + 0.3 and _steep(r, p.x, p.z, h): continue
+			if absf(h - at.y) > (3.0 if k < 44 else (9.0 if k < 66 else 25.0)) or not wet and h < -0.55 or _hot(r, p.x, p.z, _earth(r, p.x, p.z), SHORE) or h < _earth(r, p.x, p.z) + 0.3 and _steep(r, p.x, p.z, h): continue
 			p.y = h + 0.05
 		if not _fits(p): continue
 		var eye := at + Vector3.UP * 1.3; _ray.from = eye; _ray.to = p + Vector3.UP * 1.3; if k < 44 and not _space.intersect_ray(_ray).is_empty(): continue

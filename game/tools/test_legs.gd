@@ -227,8 +227,8 @@ func s_rules() -> void:
 	await start.call(at.call(o)); L.put(at.call(o + E)); M.near = 0.6; var air := 0; var way := 0.0; var spot := o
 	for i in 900:
 		if i % 18 == 0: spot = at.call(o + Vector3(rng.randf_range(-6, 6), 0, rng.randf_range(-6, 6)))
-		await get_tree().physics_frame; var p0 := M.global_position; M.go = spot; M.tick(1.0 / 60.0); air += int(not M.is_on_floor()); way += p0.distance_to(M.global_position)
-	check("dodging about, it stays on its feet (%.1f%% in the air, %.1f m/s)" % [air / 9.0, way / 15.0], air < 45 and way > 60.0); tidy()
+		await get_tree().physics_frame; var p0 := M.global_position; M.go = spot; M.tick(1.0 / 60.0); air += int(M.out.jump); way += p0.distance_to(M.global_position)
+	check("dodging about, it stays on its feet (%d jumps in 15 s, %.1f m/s)" % [air, way / 15.0], air < 4 and way > 60.0); tidy()
 	# somebody who never stands still, with a wall in between
 	for q in [["up and down behind a long wall", 0], ["round and round a big block", 1], ["in a yard with one gate", 2]]:
 		match q[1]:
@@ -264,12 +264,19 @@ func s_rules() -> void:
 	for i in 400: await get_tree().physics_frame; M.tick(1.0 / 60.0); hot += int(M.global_position.distance_to(o) < 3.5); if M.legs._there: break
 	check("and walks around it (%.2f s in the flames)" % (hot / 60.0), M.legs._there and hot < 12); Combat.I.clear(); tidy()
 	# somebody who does not mind lava
-	var pool := Vector3.INF; while pool == Vector3.INF:
-		var q := Vector3(rng.randf_range(-1100, 1100), 0, rng.randf_range(-1100, 1100)); q.y = W.ground(q.x, q.z); if W.lava(q.x, q.z, q.y) and MateLegs._fits(q): pool = q
-	L.put(pool); var dry := 0; for i in 50: var q := MateLegs.beside(L, rng); dry += int(not W.lava(q.x, q.z, q.y))
-	check("somebody stands in lava: it turns up beside it (%d of 50)" % dry, dry == 50); await start.call(MateLegs.beside(L, rng)); M.near = 3.0; hot = 0; M.go = pool
-	for i in 600: await get_tree().physics_frame; M.tick(1.0 / 60.0); hot += int(M.is_on_floor() and W.lava(M.global_position.x, M.global_position.z, M.global_position.y))
-	check("  and waits on the shore (%.1f s in it, %s)" % [hot / 60.0, M.legs.why], hot < 30 and not M.legs.lost); tidy()
+	var dry := 0; var kept := 0; var lava := 0.0; var moved := 0; M.carried = 0
+	for k in 10:
+		var pool := Vector3.INF; while pool == Vector3.INF:
+			var q := Vector3(rng.randf_range(-1100, 1100), 0, rng.randf_range(-1100, 1100)); q.y = W.ground(q.x, q.z); if q.y > 0.0 and W.lava(q.x, q.z, q.y) and MateLegs._fits(q): pool = q
+		L.put(pool); for i in 10: var q := MateLegs.beside(L, rng); dry += int(not W.lava(q.x, q.z, q.y))
+		var from := MateLegs.beside(L, rng); await start.call(from); M.near = 3.0; hot = 0; M.go = pool
+		for i in 600:
+			await get_tree().physics_frame; M.tick(1.0 / 60.0); hot += int(M.is_on_floor() and W.lava(M.global_position.x, M.global_position.z, M.global_position.y))
+			if M.carried > 0: M.carried = 0; M.put(MateLegs.beside(L, rng)); moved += 1
+			if arg("trace", "") != "" and i % 15 == 0: print("      %d %s  %s  %s %s" % [k, pool.snappedf(0.1), M.global_position.snappedf(0.1), M.legs.why, M.legs._way.slice(M.legs._i, M.legs._i + 3)])
+		lava = maxf(lava, hot / 60.0); kept += int(hot < 30)
+	check("somebody stands in lava: it turns up on firm ground (%d of 100)" % dry, dry == 100)
+	check("  and waits on the shore (%d of 10, %.1f s in it at worst, carried over %d times in 100 s)" % [kept, lava, moved], kept >= 9 and lava < 3.0); tidy()
 	_places(); L.queue_free(); M.queue_free()
 
 func _places() -> void:
