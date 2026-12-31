@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.2
+
+**An easier first level**
+- Regular monsters and elites in the level 1 region have 35% less health than in 0.20.1. Bosses and enemies in later regions, New Game Plus and Endless mode keep their previous health.
+
 ## 0.20.1
 
 **Controller auto-aim**
