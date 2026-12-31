@@ -150,6 +150,15 @@ func s_mate_run() -> void:
 func s_mate_hope() -> void:
 	## It has its time, but not forever: a run must end when nobody gets to you.
 	Enemies.I.paused = true; Weather.I.set_all("clear"); var o := open_ground(); go(o.x, o.z); await wait(0.4); calm(); Game.run = Board.begin(0); mate(); bare(); _alone(o); await wait(0.3); P.max_hp = 100.0; P.hp = 100.0; P.iframe = 0.0; P.hurt(1e9, 0, Vector3.ZERO, null, true)
+	# nothing throws it about while it gets you up
+	var e := still("thug", o + Vector3(3, 0, -14), ["spark"]); var c := Combat.I.hostile_ctx(e, 1.0, 1.0); var hit := func() -> float:
+		M.hp = M.max_hp; M.iframe = 0.0; M.grace = 0.0; M.shaken = 0.0; Combat.I.telegraph(M.global_position, 3.0, 0.2, 20.0, 0, c); var from := M.global_position; var far := 0.0
+		for i in 40: await ticks(1); far = maxf(far, from.distance_to(M.global_position))
+		return far
+	put(P.global_position + Vector3(1.5, 0.2, 0)); M.bot = {"go": Vector3.INF}; await wait(0.5); var thrown: float = await hit.call(); is_so("a mark throws it", thrown > 1.0 and M.hp < M.max_hp, [thrown, M.hp])
+	put(P.global_position + Vector3(1.5, 0.2, 0)); M.velocity = Vector3.ZERO; await wait(0.5); M.bot = {"go": Vector3.INF, "help": true}; await wait(0.3); var began := M.help_t > 0.0; thrown = await hit.call(); is_so("but not while it gets you up, and it hurts all the same", began and thrown < 0.4 and M.hp < M.max_hp, [began, thrown, M.hp])
+	var v := M.velocity; Combat.I.explode(M.center() + Vector3(1, 0, 0), 5.0, 0.0, 0, Combat.world({"team": 0, "auth": true}), 20.0); M.bump([0.0, Vector3(9, 9, 0), e.eid]); is_so("no blast and no monster does either", M.help_t > 0.0 and M.velocity == v, [M.help_t, v, M.velocity]); await wait(1.2); is_so("so you are up again", not P.down)
+	calm(); _alone(o); P.iframe = 0.0; P.hurt(1e9, 0, Vector3.ZERO, null, true)
 	await wait(1.0); is_so("the clock runs", Mates.I.alone > 0.5 and Mates.last_hope() == M.pname); Mates.I.alone = Mates.HOPE - 0.5; await wait(1.0); is_so("and when it is out nobody is coming", Game.all_down()); await wait(3.4); is_so("so the run is over", Game.ended)
 
 func s_mate_waves() -> void:

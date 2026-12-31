@@ -1153,7 +1153,7 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 			World.I.blast_props(pos, r * 0.85, dmg, by_whom(c))
 		# It throws you, whoever of you set it off. Everybody works this out for themselves, so it happens where you see yourself.
 		if kb > 5.0: for pl in judged():
-			var po: Vector3 = pl.center() - pos; if pl.down or po.length() >= r: continue
+			var po: Vector3 = pl.center() - pos; if pl.down or po.length() >= r or pl is Mate and pl.steady(): continue
 			var push := (po.normalized() + Vector3.UP * 0.7) * kb * 0.95      # a volley throws no harder than recoil does, or than its strongest blast
 			pl.velocity = (pl.velocity + push).limit_length(maxf(maxf(pl.velocity.length(), push.length()), Player.RECOIL_TOP))
 	else:
