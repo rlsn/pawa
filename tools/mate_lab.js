@@ -30,7 +30,7 @@ function fights(set, n) {
   for (const w of set === 'quick' ? [16] : [1, 6, 11, 16, 21, 26, 31, 41]) add({ do: 'wave', w });
   return l;
 }
-const key = q => ['do', 'lv', 'r', 'boss', 'w', 'goal', 'skill', 'seed', 'mate', 'part', 'weigh', 'weighboss', 'order', 'force'].filter(k => q[k] !== undefined).map(k => k + q[k]).join(' ') + (q.over ? ' ' + JSON.stringify(q.over) : '');
+const key = q => ['do', 'lv', 'r', 'boss', 'w', 'goal', 'skill', 'seed', 'mate', 'part', 'weigh', 'weighboss', 'order', 'less', 'force'].filter(k => q[k] !== undefined).map(k => k + q[k]).join(' ') + (q.over ? ' ' + JSON.stringify(q.over) : '');
 const read = f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(JSON.parse) : [];
 
 /** Plays these fights in one game. Calls back with each result, resolves with the log. */
@@ -85,7 +85,7 @@ function table(l, by) {
   for (const [k, v] of rows) console.log(['| ' + k, ...Object.entries(HEAD).map(([h, [d]]) => v[h].toFixed(d))].join(' | ') + ' |');
 }
 
-const alone = q => key({ ...q, mate: undefined, part: undefined, weigh: undefined, weighboss: undefined, order: undefined });
+const alone = q => key({ ...q, mate: undefined, part: undefined, weigh: undefined, weighboss: undefined, order: undefined, less: undefined });
 /** The same fights with and without a mate. Everything is a difference within pairs, and the range is where it lies nineteen times out of twenty (a thousand draws of the pairs). */
 function against(l, base, by) {
   const was = new Map(base.map(q => [key(q), q])), pairs = l.map(q => [q, was.get(alone(q))]).filter(p => p[1]); let sd = 1; const rnd = () => (sd = sd * 48271 % 2147483647) / 2147483647;
@@ -102,7 +102,7 @@ function against(l, base, by) {
 const onFeet = q => q.t - (q.lying ?? (q.helpt || 0) + 1.5 * q.wipes), done = q => q.do === 'boss' ? Math.max(1 - (q.left || 0), 0.02) : q.win ? 1 : Math.min(Math.max(q.kills / (q.n || (q.do === 'elite' ? 3 : 5)), 0.1), 0.95);
 function mates(l) {
   const base = new Map(l.filter(q => !q.mate).map(q => [key(q), q])), g = new Map(), rows = [];
-  for (const q of l) { const p = q.mate && base.get(alone(q)); if (!p) continue; const k = [q.do, q.skill + (q.force ? ' x' + q.force : ''), q.mate, q.part ?? '', (q.do === 'boss' ? q.weighboss : q.weigh) ?? q.weigh ?? ''].join(' | '); if (!g.has(k)) g.set(k, []); g.get(k).push([q, p]); }
+  for (const q of l) { const p = q.mate && base.get(alone(q)); if (!p) continue; const k = [q.do, q.skill + (q.force ? ' x' + q.force : ''), q.mate + (q.less ? ' -' + q.less : ''), q.part ?? '', (q.do === 'boss' ? q.weighboss : q.weigh) ?? q.weigh ?? ''].join(' | '); if (!g.has(k)) g.set(k, []); g.get(k).push([q, p]); }
   for (const [k, ps] of [...g].sort(([a], [b]) => a < b ? -1 : 1)) {
     const sum = (f, i = 0) => ps.reduce((n, p) => n + (f(p[i]) || 0), 0), per = (f, i) => sum(f, i) / sum(done, i), all = sum(q => q.dealt);
     rows.push([k, { n: ps.length, time: Math.exp(mean(ps.map(([q, p]) => Math.log(onFeet(q) / done(q) / (onFeet(p) / done(p)))))), share: sum(q => q.share * q.dealt) / all, falls: [per(q => q.falls, 1), per(q => q.falls, 0)], wipes: [per(q => q.wipes, 1), per(q => q.wipes, 0)], saved: [sum(q => q.saved), sum(q => q.falls)], mfalls: per(q => q.mfalls, 0), saves: sum(q => q.saves), red: sum(q => q.mred) / sum(q => q.t) * 60 }]);

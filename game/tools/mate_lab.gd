@@ -9,6 +9,7 @@ extends Node
 ##          wave    the endless wave "w". "goal": hold, hunt or guard
 ##          orders  no fight: every order once, and whether the teammate answers and does it
 ##   trace  1: also a line for everything that hits them, and what it was
+##   less   body, lead or ctrl: a teammate without its extra health, without drawing monsters to itself, or without what holds them
 ##   over   {"sway": 0.0}: other numbers than those of the skill
 ##          net     what a room hears of a fight, with and without: tools/mate_lab.js net runs it, for somebody has to be there to listen
 ##   mate   auto, damage, guard or support: with an AI teammate. "part": what it does, as a share of Floors.build
@@ -110,13 +111,26 @@ func _go(at: Vector3, to: Vector3) -> void:
 	at.y = World.I.height(at.x, at.z, at.y) + 0.4; P.global_position = at; P.velocity = Vector3.ZERO; var d := to - at; P.yaw = atan2(-d.x, -d.z); P.pitch = -0.08; World.I.cam_pos = at; for i in 9: World.I.stream_props(at)
 
 var weights := []             # those of the game, for fights that do not ask for others
+const PLAIN := {"webs": "nail", "cease": "nail", "downsized": "nail", "restrain": "potato", "stasis": "", "cryo": "potato", "well": "potato", "bubble": "potato", "frost": "nail", "critice": "crit", "m_ice": ""}      # what holds monsters, and what comes closest to it without
+func _without(what: String) -> void:
+	## Takes one thing away from it that keeps people alive, to see how much that is worth. What it does to monsters stays as much as it was.
+	var k: Dictionary = mate.kit.duplicate(true); var sum := func() -> float: return MateKit.arm(k).reduce(func(n, p): return n + p.sustained().dmg, 0.0)
+	match what:
+		"body": k.max_hp = roundf(k.max_hp / MateKit.BODY[MateKit._base(k.role)])
+		"lead": k.perks = k.perks.filter(func(q): return q != "lead")
+		"ctrl":
+			var was: float = sum.call()
+			for q in k.powers: q.slots = q.slots.map(func(s): return PLAIN.get(s, s)); q.use = MateKit.use(Power.new(q.pot, q.slots))
+			var now: float = sum.call(); for q in k.powers: if MateKit.hits(q): q.dm *= was / maxf(now, 0.01)
+	mate.wear(k)
 func _company(lv: float) -> void:
 	## Calls the teammate, before anybody it would make stronger is there.
 	if not job.has("mate"): return
 	if weights.is_empty(): weights = [Mates.weight, Mates.boss_weight]
 	Mates.weight = float(job.get("weigh", weights[0])); Mates.boss_weight = float(job.get("weighboss", weights[1])); var M := Mates.I; M.rng.seed = dice + 5; M.rest = 0.0; M.coming = {}
 	if M.can_call() != "": print("LAB NOBODY COMES: ", M.can_call()); return
-	M.call_in(job.mate); M.hurry(); mate = M.list[0]; mate.mind.rng.seed = dice + 7; mate.legs = Legs.new(); mate.pace = Pace.new(); for p in mate.powers: p.rng.seed = dice + 6
+	M.call_in(job.mate); M.hurry(); mate = M.list[0]; if job.has("less"): _without(job.less)
+	mate.mind.rng.seed = dice + 7; mate.legs = Legs.new(); mate.pace = Pace.new(); for p in mate.powers: p.rng.seed = dice + 6
 	MateKit.fixed = float(job.get("part", 0.0)); _mighty()      # how strong it is goes by what they carry. Working that out takes a few steps, more of them on a busy computer, so here it is done before the fight
 	for i in 40: mate.pace.step(mate.kit, P, Mates.level(), 1.0)
 	mate.recompute(); mate.hp = mate.max_hp; mate_at = mate.global_position; mate_down = false; mate_why = ""; mate_kills = 0
