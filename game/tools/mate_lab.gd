@@ -11,7 +11,7 @@ extends Node
 ##   trace  1: also a line for everything that hits them, and what it was
 ##   over   {"sway": 0.0}: other numbers than those of the skill
 ##   mate   auto, damage, guard or support: with an AI teammate. "part": what it does, as a share of Floors.build (MateKit.SHARE if it is not said), or "follow0.55": as that
-##          share of what the player's own build does, but never less than 0.2 or more than 0.6 of Floors.build. "weigh", "weighboss": Mates.weight against monsters and against bosses.
+##          share of what the player's own build does, but never less than 0.2 or more than 0.6 of Floors.build. "weigh", "weighboss": Mates.weight and Mates.boss_weight, those of the game if they are not said.
 ##          "order": what it is told once the fight begins, "": nothing, and "free" lets it decide
 ##   skill  new, normal, good, afk, who does nothing at all, or robot, who plays like the bot's scene ramp: perfect aim, in circles, never out of the way
 ## Everything runs at 60 steps a second and without a clock (--fixed-fps 60), so the same fight with the same seed goes the same way again.
@@ -106,10 +106,12 @@ func _whole() -> void:
 func _go(at: Vector3, to: Vector3) -> void:
 	at.y = World.I.height(at.x, at.z, at.y) + 0.4; P.global_position = at; P.velocity = Vector3.ZERO; var d := to - at; P.yaw = atan2(-d.x, -d.z); P.pitch = -0.08; World.I.cam_pos = at; for i in 9: World.I.stream_props(at)
 
-func _company(lv: float, boss: bool) -> void:
+var weights := []             # those of the game, for fights that do not ask for others
+func _company(lv: float) -> void:
 	## Calls the teammate, before anybody it would make stronger is there.
 	if not job.has("mate"): return
-	Mates.weight = float(job.get("weighboss" if boss else "weigh", job.get("weigh", 0.5))); var M := Mates.I; M.rng.seed = dice + 5; M.rest = 0.0; M.coming = {}
+	if weights.is_empty(): weights = [Mates.weight, Mates.boss_weight]
+	Mates.weight = float(job.get("weigh", weights[0])); Mates.boss_weight = float(job.get("weighboss", weights[1])); var M := Mates.I; M.rng.seed = dice + 5; M.rest = 0.0; M.coming = {}
 	if M.can_call() != "": print("LAB NOBODY COMES: ", M.can_call()); return
 	M.call_in(job.mate); M.hurry(); mate = M.list[0]; mate.kit = mate.kit.duplicate(true); for p in mate.powers: p.rng.seed = dice + 6
 	var part: float = MateKit.SHARE; var want: String = str(job.get("part", part)); var line := Floors.ramp(lv) * Floors.NEW
@@ -135,7 +137,7 @@ func _until(over: Callable, most: float) -> void:
 func _pack(lv: int, r: int, n: int) -> void:
 	var b := Geo.LEVEL.find(lv); var at := Waves.I.site(b, 40.0); Weather.I.change(b, "clear", 3600.0); var a := rng.randf() * TAU; var from := at + Vector3(cos(a), 0, sin(a)) * 24.0
 	for i in 24: if _wet(from): a += 0.5; from = at + Vector3(cos(a), 0, sin(a)) * (24.0 - i * 0.5)
-	_go(from, at); await wait(0.3); _company(lv, false); var el := lv * 0.97 + 0.2
+	_go(from, at); await wait(0.3); _company(lv); var el := lv * 0.97 + 0.2
 	for i in n:
 		var q := at + Vector3(Enemies.I.rng.randf_range(-7, 7), 0, Enemies.I.rng.randf_range(-7, 7)); q.y = World.I.height(q.x, q.z, q.y); if World.I.blocked(q.x, q.z, q.y): q = at
 		var t := EnemyDB.pick(Enemies.I.rng, b, i == 0 and r > 0); if EnemyDB.E[t].ai == "fly": q.y += 6.0
@@ -148,7 +150,7 @@ func _boss(id: String) -> void:
 	var ar := Geo.arena(id); var c := World.I.stand(ar); if Geo.where(c) > 0: Realms.I.ensure(Geo.where(c))
 	if id == Geo.DAIS.boss: for b in Terrace.KEYS: Game.bosses_down[b] = true
 	if id == Geo.DAIS.boss: Terrace.I.raise(true); c = World.I.stand(ar)
-	Weather.I.change(ar.b, "clear", 3600.0); _go(c + Vector3(0, 0, 24.0), c); await wait(0.4); _company(Geo.boss_level(id), true); Game.stats.kills = 0
+	Weather.I.change(ar.b, "clear", 3600.0); _go(c + Vector3(0, 0, 24.0), c); await wait(0.4); _company(Geo.boss_level(id)); Game.stats.kills = 0
 	var x := Enemies.I.spawn("boss:" + id, c + Vector3(0, 0, -6.0), Geo.boss_level(id)); await wait(2.4 if id != Geo.DAIS.boss else Lady.ENTRY); _begin(c, ar.r - 4.0)
 	var over := func() -> bool:
 		if not is_instance_valid(x) or x.dead: return true
@@ -164,11 +166,11 @@ func _camp(lv: int, r: int, sd: int) -> void:
 	for i in 24:
 		from = c.p + Vector3(cos(a), 0, sin(a)) * (34.0 - i * 0.5); if not _wet(from): break
 		a += 0.6
-	_go(from, c.p); await wait(0.3); _company(lv, false); E.paused = false; E.dir_t = 0.0; for i in 200: await get_tree().physics_frame; if c.live: break
+	_go(from, c.p); await wait(0.3); _company(lv); E.paused = false; E.dir_t = 0.0; for i in 200: await get_tree().physics_frame; if c.live: break
 	_begin(c.p, 160.0); m["n"] = int(c.left); await _until(func(): return not c.live, 300.0); E.paused = true
 
 func _wave(w: int, goal: String) -> void:
-	Game.asc = Asc.TOP; Game.top = w; Floors.put([w, [], ""]); Game.owed = 0; Game.recompute(); var W := Waves.I; W.paid = w - 1; Goals.next = goal; _company(Floors.level(), Floors.boss_of(w) != ""); W._fight(w); Goals.next = ""; Game.ui.close_all()
+	Game.asc = Asc.TOP; Game.top = w; Floors.put([w, [], ""]); Game.owed = 0; Game.recompute(); var W := Waves.I; W.paid = w - 1; Goals.next = goal; _company(Floors.level()); W._fight(w); Goals.next = ""; Game.ui.close_all()
 	Weather.I.change(W.s.b, "clear", 3600.0); await get_tree().physics_frame; _begin(W.s.c, W.s.r - 3.0); m["n"] = int(W.s.all)
 	await _until(func(): return W.s.ph != "fight", 420.0)
 	if W.s.has("goal") and (W.s.goal.get("lost", false) or W.s.goal.k == "hunt" and W.s.goal.have >= W.s.goal.need): m["missed"] = true
@@ -181,7 +183,7 @@ func _dry(d: float) -> Vector3:
 	return P.global_position
 func _orders(lv: int) -> void:
 	## Nobody can get hurt, and nobody but the teammate does anything. An answer counts when it comes within a second.
-	var b := Geo.LEVEL.find(lv); var at := Waves.I.site(b, 40.0); _go(at, at + Vector3.FORWARD); await wait(0.3); _company(lv, false); if mate == null: return
+	var b := Geo.LEVEL.find(lv); var at := Waves.I.site(b, 40.0); _go(at, at + Vector3.FORWARD); await wait(0.3); _company(lv); if mate == null: return
 	mate.god = true; P.god = true; var M := Mates.I; var said := []; var old: Callable = Net._h["matesay"]; Net._h["matesay"] = func(f, a): said.append([Fx.I.now, a[1]]); old.call(f, a)
 	var ok := {}; var ack := {}; var far := func(q: Vector3) -> float: return Vector2(mate.global_position.x - q.x, mate.global_position.z - q.z).length()
 	var tell := func(k: String, q := Vector3.INF, eid := 0) -> void: said.clear(); var t0 := Fx.I.now; M.order(mate, k, q, eid); await wait(1.0); ack[k] = said.any(func(s): return s[1] == "ack_" + k)
