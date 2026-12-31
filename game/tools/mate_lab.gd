@@ -193,7 +193,7 @@ func _orders(lv: int) -> void:
 	await tell.call("hold"); var post := mate.global_position; var home := P.global_position; P.teleport(_dry(26.0)); await wait(6.0); ok["hold"] = far.call(post) < 9.0
 	await tell.call("follow"); await wait(6.0); ok["follow"] = far.call(P.global_position) < 9.0
 	P.teleport(home); await wait(2.0); var l := []; for i in 5: var q: Vector3 = _dry(14.0 + i * 2.0); l.append(Enemies.I.spawn(EnemyDB.pick(Enemies.I.rng, b), q, lv * 0.97 + 0.2)); l[-1].maxhp *= 1000.0; l[-1].hp = l[-1].maxhp
-	await wait(1.0); l.sort_custom(func(x, y): return x.global_position.distance_to(mate.global_position) < y.global_position.distance_to(mate.global_position)); var foe: Enemy = l[3]; await tell.call("attack", foe.global_position, foe.eid); var on_it := 0; for i in 240: await get_tree().physics_frame; on_it += int(mate.aim.distance_to(foe.center()) < foe.rad + 2.5)
+	await wait(1.0); l.sort_custom(func(x, y): return x.global_position.distance_to(mate.global_position) < y.global_position.distance_to(mate.global_position)); var foe: Enemy = l[3]; await tell.call("attack", foe.global_position, foe.eid); var on_it := 0; for i in 240: await get_tree().physics_frame; on_it += int(is_instance_valid(foe) and mate.aim.distance_to(foe.center()) < foe.rad + 2.5)
 	ok["attack"] = on_it > 140
 	await tell.call("retreat"); await wait(4.0); var shot := 0; for i in 60: await get_tree().physics_frame; shot += int(mate.fire_t < 0.1)
 	ok["retreat"] = far.call(P.global_position) < 9.0
