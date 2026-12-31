@@ -45,6 +45,7 @@ for f, n in (("enemy_db", "NOTES"), ("enemy_db", "HABIT"), ("boss_db", "NOTES"))
     for x in re.findall(r'": ' + STR, re.search(n + r" := \{(.*?)\n\}", read(f"actors/{f}.gd"), re.S)[1]): add(x, "museum")
 emo = read("actors/emote.gd")
 for x in re.findall(r'\["\w+", ' + STR + r"\]", re.search(r"const LIST := (.*)", emo)[1]) + re.findall(STR, re.search(r"const SAY := \{(.*?)\}", emo, re.S)[1]) + re.findall(r'": ' + STR, re.search(r"const ANSWER := \{(.*?)\}", emo, re.S)[1]): add(x, "emote")
+for x in re.findall(r'\["\w+", ' + STR + ", Color", re.search(r"const LIST := \[(.*?)\]\]", read("core/comm.gd"), re.S)[1] + "]"): add(x, "command")
 fe = re.search(r"const LIST := \[(.*?)\]\]\]", read("core/feats.gd"), re.S)[1]
 for q in re.findall(r'\["\w+", ' + STR + ", " + STR + r", \d+", fe): add(q[0], "feat"); add(q[1], "feat")
 day = read("core/daily.gd")

@@ -212,7 +212,8 @@ func _keys(r: Rect2, k: float) -> void:
 		var id: String = ids[i]; var info := Loc.t(Game.KEYS["jump"][1]) if id == "jump2" else Loc.t(Game.KEYS[id][1]) if Game.KEYS.has(id) else (Loc.t("Fire the left power") if id == "fire0" else Loc.t("Fire the right power")); var on: bool = listen == id
 		if id.length() == 2: info += "   " + Loc.t(Game.DRINKS[Game.DRINK_KEYS[int(id[1])]][1])
 		if pad and id == "map": info += "   " + Loc.t("Save the photo")
-		Kit.text(self, Vector2(lx, y + g * 0.5 + 6), info, 16, Color(1, 1, 1, k), "bold", 0, w * 0.62 - 50)
+		if pad and id == "ping": info += "   " + Loc.t(Game.KEYS.comm[1])
+		Kit.text(self, Vector2(lx, y + g * 0.5 + 6), info, clampi(int(g) - 2, 11, 16), Color(1, 1, 1, k), "bold", 0, w * 0.62 - 50)
 		pill("key_" + id, Rect2(cx, y + 2, cw, g - 5), "", on, func(): listen = "" if listen == id else id)
 		Kit.text(self, Vector2(cx + cw * 0.5, y + g * 0.5 + 4.5), (Loc.t("Press a button") if pad else Loc.t("Press a key")) if on else Game.key_name(id), int(clampf(g - 9.0, 10.0, 15.0)), Kit.INK if on else Color.WHITE, "bold", 1, cw - 14)
 		y += g

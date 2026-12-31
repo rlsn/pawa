@@ -758,6 +758,7 @@ func _world_marks(cam: Camera3D, S: Vector2) -> void:
 	_last_few(cam, S); _goals(cam, S)
 	for f in Game.marks:
 		if not near_me(Game.marks[f].p): continue
+		if Game.marks[f].has("o"): CommUi.mark(self, cam, S, f, Game.marks[f]); continue
 		var m: Dictionary = Game.marks[f]; var e := _pin(cam, S, m.p); var a := smoothstep(0.0, 2.0, m.t); var col := Kit.HOT if m.k == "help" else Kit.SUN; var up := Vector2(0, -7.0 * absf(sin(m.t * 4.0)))
 		Kit.diamond(self, e[0] + up, 15.0, Color(Kit.INK, a)); Kit.diamond(self, e[0] + up, 10.5, Color(col, a)); _pointer(e, col, a)
 		Kit.text(self, e[0] + Vector2(0, 32), (Loc.t("You") if f == Net.my_id else Game.name_of(f)) + "  " + Loc.f("{0} m", [int(m.p.distance_to(Game.player.global_position))]), 15, Color(1, 1, 1, a), "bold", 1, 0.0, 6)

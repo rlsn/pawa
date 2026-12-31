@@ -38,6 +38,23 @@ func do_go(x: float, z: float) -> bool: go(x, z); await wait(0.5); return true
 func do_scout(x: float, z: float) -> bool: Game.fog.reveal(0, x, z, 60.0); return true
 func do_map(x: float, z: float) -> bool: return Game.fog.known(0, x, z)
 func do_leave() -> bool: Net.leave(); return true
+func do_call() -> bool: Mates.I.clear(); Mates.I.call_in(); return Mates.I.list.size() == 1
+func do_dismiss_all() -> bool:
+	for m in Mates.I.list.duplicate(): Mates.I.dismiss(m)
+	return true
+func do_comm(k: String, i := -1) -> bool: return Comm.send(k, P.global_position if i < 0 else Enemies.I.by_id[i].global_position, maxi(i, 0))
+func do_deaf(on: bool) -> bool:      # a game from before there were commands
+	if on: Net._h.erase("comm")
+	else: Comm.listen()
+	return true
+func do_reply(key: String) -> bool:
+	for m in Mates.I.list: Comm.answer(m, key)
+	return true
+func do_heard() -> Dictionary:
+	## What there is of commands here: the marks, the last one, and what the AI teammate goes by.
+	var out := {"marks": {}, "now": [Comm.now.get("k", ""), Comm.now.get("by", 0), Comm.now.get("st", "")], "mate": Mates.I.list.map(func(m): return [m.orders.get("k", ""), m.orders.get("by", 0), m.orders.get("eid", 0)]), "said": notes, "plate": Game.ui.comm.visible}; notes = []
+	for f in Game.marks: out.marks[str(f)] = [Game.marks[f].get("o", ""), Game.marks[f].get("eid", 0), snappedf(Game.marks[f].get("at", Vector3.ZERO).x, 0.1), Game.marks[f].get("st", "")]
+	return out
 func do_sleep(t: float) -> bool: OS.delay_msec(int(t * 1000)); return true      # what a hidden browser tab does
 
 func do_see() -> Dictionary:

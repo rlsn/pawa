@@ -86,6 +86,19 @@ const scenes = {
     check('B goes down', await B.do('fall', 0)); const [a, b] = await Promise.all([A.do('help', 1.4), B.do('lie')]);
     check('the helper sees it: dancing, progress, back up with a hop', a[0] > 0.9 && a[1] > 0.8 && a[2], a); check('one bar is enough, however long the key is held', a[3] === 1, a[3]); check('and so does the one who is down', b[0] > 0.9 && b[1] > 0.8 && b[2] && b[3], b); check('who holds still for it', b[4] < 0.5, b[4]); console.log('  helper', a, 'helped', b);
   },
+  async commands() {
+    // Both can command the AI teammate of the host, and each reads and sees what the other wants.
+    if (!(await B.do('see')).online) await newest(B, () => B.do('join', code));
+    const said = [[], []], both = async (what, f, ms = 5000) => { let s; await until(async () => { s = await Promise.all([A.do('heard'), B.do('heard')]); s.forEach((v, i) => { said[i].push(...v.said); v.said = said[i]; }); return f(...s); }, ms); check(what, f(...s), s); return s; };
+    const { a: { me: a, ids: had } } = await see(), { b: { me: b } } = await see(); await A.do('spawn', 1); const e = (await agree('a monster for both', (x, y) => x.ids.length === had.length + 1 && ids(x, y))).a.ids.find(i => !had.includes(i));
+    check('the host calls an AI teammate', await A.do('call')); await both('and both have it', (x, y) => x.mate.length === 1 && y.mate.length === 1);
+    check('B says attack', await B.do('comm', 'attack', e)); await both('the AI teammate does what the guest says, and both know who said it', (x, y) => same(x.mate, [['attack', b, e]]) && same(y.mate, [['attack', b, e]]) && same(x.now, ['attack', b, 'sent']) && same(y.now, x.now));
+    await both('the same monster is marked for both, and A reads it', (x, y) => x.marks[b]?.[1] === e && y.marks[b]?.[1] === e && x.said.some(t => t.startsWith('Joiny: attack ')) && !y.said.some(t => t.includes('attack')));
+    await Promise.all([A.do('reply', 'ack_attack'), B.do('reply', 'ack_attack')]); await both('both see that it was heard, and only who asked has the plate', (x, y) => x.marks[b]?.[3] === 'ack' && y.marks[b]?.[3] === 'ack' && !x.plate && y.plate);
+    check('A says hold', await A.do('comm', 'hold')); await both('the last word counts, whoever it comes from', (x, y) => same(x.mate, [['hold', a, 0]]) && same(y.mate, x.mate) && y.marks[a]?.[0] === 'hold' && x.marks[a]?.[2] === y.marks[a]?.[2] && y.said.some(t => t.startsWith('Hosty: hold')));
+    await B.do('deaf', true); await sleep(1500); check('a game that does not know commands', await A.do('comm', 'follow')); await sleep(400); await both('  goes on as before', (x, y) => x.now[0] === 'follow' && y.now[0] === 'hold' && same(y.mate, [['follow', a, 0]])); await B.do('deaf', false);
+    await A.do('dismiss_all'); await A.do('wipe'); await agree('and it is gone for both', (x, y) => x.ids.length === y.ids.length && ids(x, y), 9000);
+  },
   async cut_guest() {
     const n = (await A.do('see')).ids.length, kit = await B.do('see'); cut(B);
     const g = await until(async () => { const b = await B.do('see'); return !b.online && b; }, 6000);
