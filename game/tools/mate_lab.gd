@@ -85,6 +85,7 @@ func _arm(lv: float, sd: int) -> void:
 	var l: Array = bank["%s %d" % [k.tier, int(k.get("bank", clampi(roundi(lv * 0.5) * 2, 0, 10)))]]; var q: Dictionary = l[posmod(sd - 1, l.size())]
 	var felled := lv if job.do != "wave" else float((int(job.w) - 1) / Floors.BLOCK); Game.hearts = snappedf((Floors.BODY + Floors.FOUND) * 4.0 * felled, 0.1)      # what the damage of things counts on, see Floors.vigor
 	for i in 2: Game.powers[i] = Power.new(q.ps[i][0].duplicate(true), q.ps[i][1])
+	if job.do != "wave": for a in Geo.ARENAS: if Geo.LEVEL[a.b] < int(lv): Game.bosses_down[a.boss] = true      # everybody before this level is beaten: monsters go by it a little, and a mate a lot
 	Game.perks = PERKS.slice(0, clampi(roundi(felled), 0, PERKS.size())); Game.drinks.cola = 2 + int(felled / 3.0); Game.drinks.soup = int(felled / 5.0)
 	Game._regrow(); Game.recompute(); var raw := 0.0; for p in Game.powers: p.rng.seed = sd * 7 + 3; p.reset(); raw += p.sustained().dmg
 	forecast = Floors.ramp(lv) * Floors.NEW * float(k.force) * float(job.get("force", 1.0)); might = forecast / maxf(raw * float(q.real) / 0.85, 1.0) - 1.0
