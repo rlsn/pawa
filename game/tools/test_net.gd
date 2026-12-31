@@ -209,7 +209,15 @@ func do_back() -> bool:
 class Straight extends MateLegs:
 	func step(m: Mate, go: Vector3, near: float, run: bool, _dt: float) -> Dictionary: var o := (go - m.global_position) * Vector3(1, 0, 1); return {"wish": o.normalized() if o.length() > near else Vector3.ZERO, "jump": false, "dash": false, "run": run, "lost": false}
 func do_mates() -> Array:
-	return Mates.I.list.map(func(m): return {"pid": m.pid, "name": m.pname, "remote": m.remote, "down": m.down, "hp": snappedf(m.hp, 1.0), "max": snappedf(m.max_hp, 1.0), "at": [snappedf(m.global_position.x, 0.1), snappedf(m.global_position.z, 0.1)], "k": m.orders.k, "by": m.orders.by, "leader": m.leader.pid if is_instance_valid(m.leader) else 0, "casts": m.casts, "guns": m.powers.map(func(p): return p.slots), "seen": m.visible, "here": Mates.here.size(), "busy": m.rig.helping})
+	return Mates.I.list.map(func(m): return {"pid": m.pid, "name": m.pname, "remote": m.remote, "down": m.down, "hp": snappedf(m.hp, 1.0), "max": snappedf(m.max_hp, 1.0), "at": [snappedf(m.global_position.x, 0.1), snappedf(m.global_position.z, 0.1)], "k": m.orders.k, "by": m.orders.by, "leader": m.leader.pid if is_instance_valid(m.leader) else 0, "casts": m.casts, "guns": m.powers.map(func(p): return p.slots), "seen": m.visible, "here": Mates.here.size(), "busy": m.rig.helping, "force": m.kit.get("force", 0.0), "shown": _card(m), "work": MateKit.WORK[m.kit.role]})
+func _card(m: Mate) -> float:
+	var n := 0.0
+	for i in m.powers.size(): var p := m.powers[i]; n += MateKit.shown(m, i, p.sustained(), p.boost.dm).dmg
+	return snappedf(n, 0.1)
+func do_wear(row: Array) -> float:
+	## Both hands of whoever plays here: what they do a second.
+	for i in 2: Game.powers[i] = Power.new(Mods.pot_base(6, 2).merged({"cap": 12}, true), row)
+	Game.touch(); return Game.powers.reduce(func(n, p): return n + p.sustained().dmg, 0.0)
 func do_mate(on: bool) -> String:
 	if on: Game.boss = null; Mates.I.rest = 0.0; Mates.I.call_in(); Mates.I.hurry(); return Mates.I.list[0].pname if not Mates.I.list.is_empty() else Mates.I.can_call()
 	Mates.I.dismiss(Mates.I.list[0]); return ""

@@ -51,6 +51,7 @@ var rig: Rig
 # what it is up to
 var mind := MateMind.new()
 var legs := MateLegs.new()
+var pace := MateKit.Pace.new()      # how strong it is next to its leader
 var plan := {}                 # what the mind said last
 var step := {}                 # and the legs
 var aim := Vector3.ZERO        # where it wants to look
@@ -118,7 +119,7 @@ func _wear(k: String, v: float) -> void: _pas[k] = 1.0 - (1.0 - _pas.get(k, 0.0)
 func use(i: int) -> Dictionary: var l: Array = kit.get("powers", []); return l[i].get("use", {}) if i < l.size() else {}      # what a hand is for, see MateKit.use
 func dmg_mult(i := -1) -> float:
 	## i: which hand. One that heals grows by another measure than one that shoots, see MateKit.
-	var hand: Dictionary = kit.powers[i] if i >= 0 and i < kit.get("powers", []).size() else {}; return float(hand.get("dm", 1.0 + stat("dmg"))) * (2.0 if has("allin") else 1.0) * (1.25 if _chasing() else 1.0) * (1.0 + (stat("theme") if is_instance_valid(Game.boss) and Game.boss.position.distance_to(global_position) < 140.0 else 0.0))
+	var hand: Dictionary = kit.powers[i] if i >= 0 and i < kit.get("powers", []).size() else {}; return float(hand.get("dm", 1.0 + stat("dmg"))) * (MateKit.pull(kit) if MateKit.hits(hand) else 1.0) * (2.0 if has("allin") else 1.0) * (1.25 if _chasing() else 1.0) * (1.0 + (stat("theme") if is_instance_valid(Game.boss) and Game.boss.position.distance_to(global_position) < 140.0 else 0.0))
 
 # ------------------------------------------------------------------ every step
 func _physics_process(dt: float) -> void:

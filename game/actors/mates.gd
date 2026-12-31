@@ -34,6 +34,7 @@ func _ready() -> void:
 	Net.on("matecast", func(_f, a): var m := by_id(a[0]); if m and m.remote: m.heard_cast(a.slice(1)))
 	Net.on("matedown", func(_f, a): var m := by_id(a[0]); if m: m.down = true; Fx.boom(m.center(), 3.0, 0, Game.HERO_COLORS[m.color]); Sfx.at("down", m.center(), -4.0))
 	Net.on("mateup", func(f, a): var m := by_id(a[0]); if Net.is_host and m: m.get_up(1.0 if Game.has_perk(f, "aid") else 0.3); tell())
+	Net.on("mateforce", func(_f, a): var m := by_id(a[0]) if a.size() == 2 and a[0] is int else null; if m and m.remote and a[1] is float and is_finite(a[1]) and a[1] > 0.0: m.kit["force"] = a[1])
 	Net.on("matesay", func(_f, a): var m := by_id(a[0]); if m: MateTalk.show(m, a[1], a[2]))
 	Net.on("mateask", _on_ask)
 	Net.host_changed.connect(_host_changed); Net.peer_in.connect(_peer_in)
@@ -163,6 +164,7 @@ static func sane(d) -> Dictionary:
 	k.perks = (k.get("perks", []) as Array).filter(func(q): return q is String and Game.PERKS.has(q)) if k.get("perks") is Array else []
 	var st := {}; if k.get("stats") is Dictionary: for q in k.stats: if q is String and (k.stats[q] is float or k.stats[q] is int) and is_finite(k.stats[q]): st[q] = float(k.stats[q])
 	for q in ["role", "plan", "theme"]: if k.has(q) and not (k[q] is String and k[q].length() < 80): k.erase(q)
+	for q in ["force", "does", "real"]: if k.has(q) and not (k[q] is float and is_finite(k[q]) and k[q] > 0.0): k.erase(q)
 	k.stats = st; k.max_hp = clampf(float(k.max_hp), 1.0, 1e12) if k.get("max_hp") is float or k.get("max_hp") is int else 100.0; d.kit = k
 	if not d.orders is Dictionary or not d.orders.get("k") in ORDERS or not d.orders.get("at") is Vector3 or not d.orders.get("eid") is int or not d.orders.get("by") is int: d.orders = {"k": "follow", "at": Vector3.INF, "eid": 0, "by": 0}
 	return d
@@ -189,7 +191,8 @@ func _keep_up() -> void:
 	var lv := level()
 	for m in here:
 		if lv <= m.level or m.down or m.fire_t < 3.0 or not MateKit.ahead(lv, MateKit.same(m.kit), m.luck): continue
-		m.level = lv; m.wear(MateKit.grow(m.kit, lv, "auto", m.luck), false); tell(); m.say("grown")
+		var k := MateKit.grow(m.kit, lv, "auto", m.luck); if m.kit.has("force"): k["force"] = m.kit.force
+		m.level = lv; m.wear(k, false); tell(); m.say("grown")
 
 func hear(all) -> void:
 	if not all is Array: return
@@ -199,6 +202,7 @@ func hear(all) -> void:
 		var m := by_id(d.pid); if m == null: m = _make(d); m.position = d.at; m.tp = d.at; m.got = true; m.visible = true
 		m.role = d.role; m.orders = d.orders; m.leader = Game.peer_node(d.leader); m.hp = d.hp; m.down = d.down
 		if m.level != d.level: m.level = d.level; m.wear(d.kit, false)
+		elif d.kit.has("force"): m.kit["force"] = d.kit.force
 	changed.emit()
 
 func _host_changed() -> void:
@@ -214,6 +218,15 @@ func _physics_process(dt: float) -> void:
 	alone = alone + dt if Game.players().all(func(p): return p.down) else 0.0
 	_keep_up()
 	for m in here: if not is_instance_valid(m.leader): m.leader = nearest(m)
+	_force(dt)
+var _force_t := 0.0; var _dry := false
+func _force(dt: float) -> void:
+	## Each is as strong as the human it goes with asks for, see MateKit.Pace. The others only need it to show it: a shot brings its own damage.
+	if _dry != Floors.on("dry"): _dry = not _dry; for m in list: m.recompute()      # the rules of the waves have changed, and their mana goes by them
+	for m in here: m.pace.step(m.kit, m.leader, level(), dt)
+	_force_t -= dt; if _force_t > 0.0 or not Net.online: return
+	_force_t = 0.5
+	for m in here: if m.kit.has("force") and m.pace.told != m.kit.force: m.pace.told = m.kit.force; Net.send_all("mateforce", [m.pid, m.kit.force])
 static func nearest(m: Mate) -> Node3D:
 	## The human closest to it, one on their feet before anybody else.
 	var best: Node3D = Game.player; var bd := INF

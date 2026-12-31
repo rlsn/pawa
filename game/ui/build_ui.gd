@@ -180,7 +180,7 @@ func _friends(dock: float) -> void:
 		var pot: Dictionary = ps[i].pot; var rc: Color = Mods.RARITY_COLOR[clampi(int(pot.rar), 0, 5)]; var q := Rect2(r.position.x + 24, y, 40, 40); areas.append([q, "look", 0]); var on := _hot(q) and drag.is_empty(); Kit.box(self, q, Color("241a52"), Kit.q(rc.lerp(Color.WHITE, 0.7 if on else 0.0)), 2, 10); draw_texture_rect(Icons.tex(Icons.pot(pot)), q.grow(-5), false); if on: tip = {"pot": pot, "by": r}
 		Kit.key(self, q.position + Vector2(-9, 4), "LMB" if i == 0 else "RMB"); Kit.text(self, Vector2(q.end.x + 12, y + 18), Loc.pot(str(pot.name)), 17, rc.lightened(0.15), "head", 0, w - 100); if pot.get("shuffle", false): Kit.mixed(self, Vector2(q.end.x - 2, q.position.y + 2), 8.0)
 		Kit.stats(self, Vector2(q.end.x + 12, y + 36), attrs(pot, ps[i].rech), w - 92, 13); y += 48
-		var n: Array = _in_short(_sums[i] if bot else Game.peer_sums(friend)[i]); var nw: float = Kit.text(self, Vector2(r.position.x + 24, y + 13), n[0], 20, n[2], "num"); Kit.text(self, Vector2(r.position.x + 32 + nw, y + 12), n[1], 13, Kit.DIM, "bold", 0, w - 56 - nw); y += 22
+		var n: Array = _in_short(MateKit.shown(bot, i, _sums[i][1], _sums[i][0]) if bot else Game.peer_sums(friend)[i]); var nw: float = Kit.text(self, Vector2(r.position.x + 24, y + 13), n[0], 20, n[2], "num"); Kit.text(self, Vector2(r.position.x + 32 + nw, y + 12), n[1], 13, Kit.DIM, "bold", 0, w - 56 - nw); y += 22
 		var sl: Array = ps[i].slots; var gf := gift_tiles(pot); var f := gf.size(); var cell := func(k: int) -> Rect2: return Rect2(r.position.x + 24 + (k % per) * 45.0, y + int(k / float(per)) * 45.0, 40, 40)
 		for k in f: var t: Rect2 = cell.call(k); areas.append([t, "look", 0]); var o := _hot(t) and drag.is_empty(); Kit.gift(self, t, gf[k], 1.0 if o else 0.0); if o: tip = {"id": gf[k][0], "by": r, "word": ps[i].get("grow", {}).get(Mods.base(gf[k][0]), gf[k][0]), "gift": true} if gf[k][0] != "" else {"gifts": gf[k][2], "by": r}
 		for k in sl.size(): var t: Rect2 = cell.call(k + f); if sl[k] != "": areas.append([t, "look", 0])
@@ -193,8 +193,8 @@ func _friends(dock: float) -> void:
 
 var _packs := {}; var _sums := []      # what an AI teammate carries, worked out again only when that changes
 func _packed(m: Mate) -> Array:
-	var k := hash([m.pid, m.powers.map(func(p): return [p.pot, p.slots]), m.max_hp, m.dmg_mult()])
-	if _packs.get("k") != k: _packs = {"k": k, "l": m.powers.map(func(p): return {"pot": p.pot, "slots": p.slots})}; _sums = m.powers.map(func(p): return p.sustained())
+	var k := hash([m.pid, m.powers.map(func(p): return [p.pot, p.slots, p.grow, p.regen_mult]), m.perks])
+	if _packs.get("k") != k: _packs = {"k": k, "l": m.powers.map(func(p): return {"pot": p.pot, "slots": p.slots, "grow": p.grow})}; _sums = m.powers.map(func(p): return [p.boost.dm, p.sustained()])      # how strong it is right now comes on top, see MateKit.shown
 	return _packs.l
 
 static func _cents(v: float) -> String: return str(snappedf(v, 0.01)) if v < 100.0 else Kit.num(v)      # small steps have to show

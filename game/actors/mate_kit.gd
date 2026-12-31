@@ -6,18 +6,28 @@ class_name MateKit
 ##   grow(kit, level, ...)      what the same teammate carries at another level. The idea of the build stays, there is only more of it
 ##   arm(kit)                   the two powers, ready to cast. A shot leaves with the boost of its own power (boost.dm, boost.crit)
 ##   why_not(id)                why a teammate never carries this module
+##   Pace                       keeps it as strong as the human it goes with asks for, all the time. Only its guns follow, the build stays
 ##
 ## A build is one idea (THEMES) that grows by the modules somebody of that level would have found by then. It is legal: every row fits its potential, and
 ## every potential is one that could have dropped. So whoever reads it off the name plate can build the same.
 ## How hard it hits is measured, not guessed: the row is played through with the casting rules, just as Power.sustained() does it, and whatever is missing to
-## the target, or too much, goes into the damage bonus. So a module that gets better or worse changes that bonus and never how strong the teammate is.
+## the target (as much as it may ever do, see MOST), or too much, goes into the damage bonus. So a module that gets better or worse changes that bonus and never how strong the teammate is.
 ##
 ## level is counted from 0 as in Floors: the bosses you have beaten on the map, ten more for every world of NG+, or Floors.level() in the endless waves.
 
-## How much of the damage Floors.build() asks for at a level a teammate does while it holds both triggers. The one number to tune.
-const SHARE := 0.35              # for now. At 0.6 it does more than most people at levels 2 to 9
+## How hard it hits while it holds both triggers: this much of what the build of the human it goes with does by the same forecast, so it helps whoever is weak and never
+## outdoes them. But at least and at most so much of what Floors.build() asks for at that level.
+const FOLLOW := 0.55
+const LEAST := 0.2
+const MOST := 0.35
+const SHARE := MOST              # what make() gives it. Pace takes away from that
+static var fixed := 0.0          # the lab: always this share of Floors.build(), whoever it goes with. 0: it follows them
+## It gains fast and loses slowly, for who changes their modules has an empty hand for a while.
+const RISE := 0.2                # how much more every second
+const WAIT := 20.0               # so many seconds after they got weaker it begins to lose,
+const FALL := 0.01               # and this much every second
 ## Guards and supporters pay with damage for what else they do.
-const WORK := {"damage": 1.0, "guard": 0.85, "support": 0.7}
+const WORK := {"damage": 1.0, "guard": 0.65, "support": 0.7}
 const BODY := {"damage": 1.0, "guard": 1.35, "support": 1.1}      # of the health of somebody who belongs there, see Floors.vigor
 const MEND := 0.04               # of a player's health, what a healing hand gives back a second to whoever stands in it
 const ROLES := ["damage", "guard", "support"]
@@ -139,17 +149,25 @@ static func why_not(id: String, perks: Array = []) -> String:
 	return ""
 
 # ------------------------------------------------------------------ how strong
-static func target(level: int, role: String) -> float: return SHARE * WORK[_base(role)] * Floors.NEW * Floors.ramp(level)
+static func line(level: int) -> float: return Floors.NEW * Floors.ramp(level)      # what everybody there is made for
+static func target(level: int, role: String) -> float: return SHARE * WORK[_base(role)] * line(level)
+static func pull(kit: Dictionary) -> float: return kit.force / kit.does if kit.has("force") and kit.get("does", 0.0) > 0.0 else 1.0      # what is left of the bonus of its guns
+static func shown(m: Mate, i: int, s: Dictionary, dm: float) -> Dictionary:
+	## What a hand really does a second, for whoever looks at it. s: its forecast, made when its shots were multiplied with dm. A hand that waits for its own effect to end does one round in that time.
+	var again: float = m.use(i).get("again", 0.0); var k: float = m.dmg_mult(i) / maxf(dm, 1e-9); var own: Dictionary = m.kit.powers[i] if i < m.kit.get("powers", []).size() else {}
+	if again > s.time: k *= s.round / again / s.dmg if s.dmg > 0.0 else s.time / again
+	return s.merged({"dmg": s.dmg * k * (float(m.kit.get("real", 1.0)) if hits(own) else 1.0), "pack": s.pack * k, "heal": s.heal * k}, true)
 static func _past(level: int) -> float: return maxf(log(Floors.NEW * Floors.ramp(level) / (Floors.BUILD * pow(Floors.GROW, Floors.TOP))) / log(Floors.ONWARD), 0.0) + 1e-4      # levels of NG+ beyond the city, or as much of something else. A little more, for it is counted in whole ones and has to be the same on every machine
 static func _base(role: String) -> String: var r := role.get_slice(" ", 0); return r if THEMES.has(r) else "damage"
 
 # ------------------------------------------------------------------ putting it together
 static func make(level: int, role: String, seed: int) -> Dictionary:
-	## {powers: [{pot, slots, grow, dm, use}, ...], perks, stats: {dmg}, max_hp, level, role, plan, theme, real}. Plain values only, for it travels to friends.
+	## {powers: [{pot, slots, grow, dm, use}, ...], perks, stats: {dmg}, max_hp, level, role, plan, theme, real, does}. Plain values only, for it travels to friends.
 	##   grow   module -> the word it has become by mergers, for Power.grow
 	##   dm     what the shots of this hand are multiplied with: 1 + stats.dmg for a gun, and a number of its own for a hand that heals
 	##   use    what this hand is for, see use()
 	##   real   what lands next to what the forecast says, see THEMES
+	##   does   the damage a second all of that comes to. Pace adds "force", what it is to do right now
 	##   plan   the whole role, with what auto() wished for. grow() goes by it
 	var job := _job(level, role, seed)
 	while not job.step(): pass
@@ -194,10 +212,57 @@ class Job:
 		var guns: Array = kit.powers.filter(MateKit.hits); var dm: float = guns[0].dm * MateKit.target(kit.level, kit.role) / kit.real / maxf(_sum, 0.01)
 		for q in guns: q.dm = dm
 		if _twice: _twice = false; _begin(); return false      # puddles do at least a little however weak the shot is, so half the bonus is not half the damage. The second time it is close enough
-		kit.stats["dmg"] = dm - 1.0; return true
+		kit.stats["dmg"] = dm - 1.0; kit["does"] = MateKit.target(kit.level, kit.role); return true
+
+class Pace:
+	## How strong one teammate is to be, next to the human it goes with. The host asks every step, and kit.force goes wherever the kit goes: to friends, into the save, to the next host.
+	const BITE := 200            # microseconds of a step for playing through a build that has changed
+	var told := 0.0              # what the others in the room know of it, see Mates._force
+	var _known := {}             # pid of a human -> [what they carried, the damage it does a second]
+	var _ask_t := 0.0; var _left: Array = []; var _m: Meter; var _now := []; var _sum := 0.0; var _low_t := 0.0; var _new := false
+	func step(kit: Dictionary, who: Node3D, level: int, dt: float, usec := BITE) -> void:
+		if not kit.has("does"): return
+		var line := MateKit.line(level); var work: float = WORK[MateKit._base(str(kit.get("role", "")))]
+		if MateKit.fixed > 0.0: kit["force"] = MateKit.fixed * line * work; return
+		if not kit.has("force"): kit["force"] = LEAST * line * work; _new = true
+		kit.force = clampf(kit.force, LEAST * line * work, MOST * line * work); if not is_instance_valid(who): return
+		_look(who, dt, usec); if not _known.has(who.pid): return
+		var goal := clampf(FOLLOW * _known[who.pid][1], LEAST * line, MOST * line) * work
+		if _new: _new = false; kit.force = goal
+		elif goal >= kit.force: _low_t = 0.0; kit.force = minf(goal, kit.force * exp(RISE * dt))
+		else: _low_t += dt; if _low_t > WAIT: kit.force = maxf(goal, kit.force * exp(-FALL * dt))
+	func _look(who: Node3D, dt: float, usec: int) -> void:
+		_ask_t -= dt
+		if _now.is_empty():
+			if _ask_t > 0.0: return
+			_ask_t = 0.5; var b := MateKit.carries(who); if b.is_empty(): return
+			var k := hash(b); if _known.has(who.pid) and _known[who.pid][0] == k: return
+			_now = [who.pid, k]; _sum = 0.0; _m = null; _left = MateKit.ready(b)
+		var end := Time.get_ticks_usec() + usec      # what has begun is finished first, or somebody who earns coins all the time would never be known
+		while true:
+			if _m == null:
+				if _left.is_empty(): _known[_now[0]] = [_now[1], _sum]; _now = []; return
+				_m = Meter.new(_left.pop_front(), SECS)
+			if _m.bite(): _sum += _m.per_second(0.0); _m = null
+			if Time.get_ticks_usec() >= end: return
+
+static func carries(who: Node3D) -> Array:
+	## The build of a human as far as this machine knows it, or nothing yet: [powers, perks, what else counts]. Without drinks and other moments of luck, they would only make it nervous.
+	if who == Game.player:
+		return [Game.powers.map(func(p): return {"pot": p.pot, "slots": Power.sorts(p.slots), "grow": Game._worn(p.slots)}), Game.perks, {"gold": Game._hundreds(), "opinion": Game.grown.opinion, "interest": Game.grown.interest, "late": Game.late, "dmg": Game.stat("dmg")}]
+	var l: Array = Game.peer_powers.get(who.pid, []); if l.is_empty(): return []
+	var s: Array = Game.peer_score.get(who.pid, [0, 0, 0, 0.0, 0, 0, 1.0])      # as in Game.peer_sums
+	return [l, Game.peer_perks.get(who.pid, []), {"gold": maxi(s[2], 0) / Mods.PAY_PER * Mods.PAY_PER, "opinion": maxi(s[4], 0), "interest": maxi(s[5], 0), "late": clampf(s[6], 0.0, 1.0)}]
+static func ready(b: Array) -> Array:
+	var ps: Array = Game._crew(b[0], b[1], b[2])
+	for p in ps:
+		if b[2].has("dmg"): p.boost.dm = (1.0 + b[2].dmg) * (2.0 if "allin" in b[1] else 1.0) * b[2].late      # whatever it comes from
+		if Floors.on("dry"): p.regen_mult *= 2.0      # as hard for the teammate as for them, so it does not count twice
+	return ps
+
 class Meter:
 	## Power.sustained() in bites: holds the trigger and adds up what lands, whole rounds only. tools/test_mate_kit.gd holds the two against each other.
-	var _sim: Power; var _secs: float; var _t := 0.0; var _dmg := 0.0; var _full := 0.0; var _end := 0.0; var _rounds := 0; var _work := 0
+	var _sim: Power; var _secs: float; var _t := 0.0; var _dmg := 0.0; var _full := 0.0; var _end := 0.0; var _rounds := 0; var _work := 0; var _greased := -9.0
 	func _init(p: Power, secs: float) -> void: _sim = p._sim(); _secs = secs
 	func bite() -> bool:
 		if _t >= _secs or _work >= 2500: return true
@@ -205,15 +270,16 @@ class Meter:
 		if _sim.waiting: var nap := _frames(_sim.wait_cast); _work += 4; _sim.tick(nap); _t += nap; return false
 		if tree.is_empty() and not _sim.has_cards(): return true
 		_work += _sim.trace.size() + _sim._count + 4; _sim._fade(_t); if not tree.is_empty(): _dmg += _sim.est(tree).dmg
-		_sim._leave(tree, _t); var dt := _frames(maxf(_sim.wait_cast, _sim.wait_rech)); _sim.tick(dt); _t += dt
-		if _sim._fresh: _rounds += 1; _end = _t; _full = _dmg
+		var back := _sim._leave(tree, _t); if back > 0.0 and _t - _greased > 0.2: _greased = _t; _sim.mana = minf(_sim.mana + back, _sim.pot.mana)
+		var dt := _frames(maxf(_sim.wait_cast, _sim.wait_rech)); _sim.tick(dt); _t += dt
+		if _sim._fresh or _sim._refresh: _rounds += 1; _end = _t; _full = _dmg
 		return false
 	static func _frames(s: float) -> float: return ceilf(s * 60.0 - 0.01) / 60.0
 	func per_second(again: float) -> float:
 		if _rounds == 0: return _dmg / maxf(_t, 0.02)
 		return _full / _rounds / maxf(again, _end / _rounds)      # a hand that waits for its own effect to end does one round in that time
 
-static func hits(q: Dictionary) -> bool: return q.use.for in ["foe", "pack"]
+static func hits(q: Dictionary) -> bool: return q.get("use", {}).get("for", "foe") in ["foe", "pack"]
 
 static func _pick(role: String, seed: int) -> String:
 	## The idea: one that has what the role asks for, the first wish counting the most, and does not undo what the team does.
@@ -277,7 +343,7 @@ static func arm(kit: Dictionary, now := true) -> Array[Power]:
 	var out: Array[Power] = []; var s := _worn(kit.perks)
 	for q in kit.powers:
 		var p := Power.new(q.pot, q.slots); p.grow = q.grow; p.tidy = "filing" in kit.perks; p.regen_mult = (1.0 + s.get("regen", 0.0)) * (0.5 if now and Floors.on("dry") else 1.0)
-		p.boost = {"dm": q.dm, "crit": s.get("crit", 0.0), "melee": 0.0, "gold": 0}; p.reset(); out.append(p)
+		p.boost = {"dm": q.dm * (pull(kit) if hits(q) else 1.0), "crit": s.get("crit", 0.0), "melee": 0.0, "gold": 0}; p.reset(); out.append(p)
 	for i in 2: out[i].other = out[1 - i].slots; out[i].other_pot = out[1 - i].pot
 	return out
 
