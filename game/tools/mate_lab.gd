@@ -10,8 +10,9 @@ extends Node
 ##          orders  no fight: every order once, and whether the teammate answers and does it
 ##   trace  1: also a line for everything that hits them, and what it was
 ##   over   {"sway": 0.0}: other numbers than those of the skill
-##   mate   auto, damage, guard or support: with an AI teammate. "part": what it does, as a share of Floors.build (MateKit.SHARE if it is not said), or "follow0.55": as that
-##          share of what the player's own build does, but never less than 0.2 or more than 0.6 of Floors.build. "weigh", "weighboss": Mates.weight and Mates.boss_weight, those of the game if they are not said.
+##          net     what a room hears of a fight, with and without: tools/mate_lab.js net runs it, for somebody has to be there to listen
+##   mate   auto, damage, guard or support: with an AI teammate. "part": what it does, as a share of Floors.build
+##          (MateKit.fixed). If it is not said it follows the build of the player, as in the game. "weigh", "weighboss": Mates.weight and Mates.boss_weight, those of the game if they are not said.
 ##          "order": what it is told once the fight begins, "": nothing, and "free" lets it decide
 ##   skill  new, normal, good, afk, who does nothing at all, or robot, who plays like the bot's scene ramp: perfect aim, in circles, never out of the way
 ## Everything runs at 60 steps a second and without a clock (--fixed-fps 60), so the same fight with the same seed goes the same way again.
@@ -71,6 +72,7 @@ func play(q: Dictionary) -> void:
 		"camp": await _camp(int(lv), int(q.r), sd)
 		"wave": await _wave(int(q.w), q.get("goal", ""))
 		"orders": await _orders(int(lv)); return
+		"net": await _net(int(lv)); return
 	on = false; P.bot = {"x": 1}; if m.is_empty(): return
 	m["real"] = snappedf((Time.get_ticks_msec() - real) / 1000.0, 0.1); print("LAB ", JSON.stringify(q.merged(_sum())))
 
@@ -113,10 +115,9 @@ func _company(lv: float) -> void:
 	if weights.is_empty(): weights = [Mates.weight, Mates.boss_weight]
 	Mates.weight = float(job.get("weigh", weights[0])); Mates.boss_weight = float(job.get("weighboss", weights[1])); var M := Mates.I; M.rng.seed = dice + 5; M.rest = 0.0; M.coming = {}
 	if M.can_call() != "": print("LAB NOBODY COMES: ", M.can_call()); return
-	M.call_in(job.mate); M.hurry(); mate = M.list[0]; mate.kit = mate.kit.duplicate(true); for p in mate.powers: p.rng.seed = dice + 6
-	var part: float = MateKit.SHARE; var want: String = str(job.get("part", part)); var line := Floors.ramp(lv) * Floors.NEW
-	part = clampf(float(want.trim_prefix("follow")) * forecast, 0.2 * line, 0.6 * line) / line if want.begins_with("follow") else float(want)
-	for i in mate.powers.size(): if MateKit.hits(mate.kit.powers[i]): mate.kit.powers[i].dm *= part / MateKit.SHARE
+	M.call_in(job.mate); M.hurry(); mate = M.list[0]; for p in mate.powers: p.rng.seed = dice + 6
+	MateKit.fixed = float(job.get("part", 0.0)); _mighty()      # how strong it is goes by what they carry. Working that out takes a few steps, more of them on a busy computer, so here it is done before the fight
+	for i in 40: mate.pace.step(mate.kit, P, Mates.level(), 1.0, 1000000)
 	mate.recompute(); mate.hp = mate.max_hp; mate_at = mate.global_position; mate_down = false; mate_why = ""; mate_kills = 0
 	if job.get("order", "") != "": M.order(mate, job.order)
 
@@ -181,6 +182,18 @@ func _dry(d: float) -> Vector3:
 	for i in 40:
 		var q := P.global_position + Vector3(cos(i * 2.4), 0, sin(i * 2.4)) * d; q.y = World.I.height(q.x, q.z, q.y); if not _wet(q) and absf(q.y - P.global_position.y) < 4.0: return q
 	return P.global_position
+func _net(lv: int) -> void:
+	## Bytes a second that the host sends to the room. Nobody dies, so both halves are the same fight. The guest is only a line that listens (tools/mate_lab.js).
+	var main := get_parent(); main.to_title(); await wait(0.3); main.ui.menu.lobby.level = 0; main.start("host", ""); while not Game.playing or Net.room == "": await wait(0.1)
+	P = Game.player; print("LAB ROOM ", Net.room); while Net.peers.is_empty(): await wait(0.1)
+	await wait(1.0); Enemies.I.paused = true; Game.ui.want_lock = false; _arm(lv, int(job.get("seed", 1))); var b := Geo.LEVEL.find(lv); var at := Waves.I.site(b, 40.0); _go(at + Vector3(0, 0, 14), at); await wait(0.3); var out := {}
+	for with in [false, true]:
+		Enemies.I.clear(); Combat.I.clear(); if with: _company(lv); mate.god = true
+		for i in 5: var q := at + Vector3(i * 3.0 - 6.0, 0, 0); q.y = World.I.height(q.x, q.z, q.y) + 1.0; var e := Enemies.I.spawn(EnemyDB.pick(Enemies.I.rng, b), q, lv * 0.97 + 0.2); e.maxhp *= 1000.0; e.hp = e.maxhp
+		_begin(at, 60.0); P.god = true; var was := Net.bytes_out; while m.t < 60.0: await get_tree().physics_frame
+		on = false; out["with" if with else "without"] = roundi((Net.bytes_out - was) / m.t); if with: out["casts"] = snappedf(mate.casts / m.t, 0.1); out["peers"] = Net.peers.size()
+	print("LAB ", JSON.stringify(job.merged(out)))
+
 var said_all := []
 func _where(what: String, to: Vector3) -> void: print("MATE %s: %.0f m to go, %.1f m/s, health %d%%, down %s, order %s, %s, said %s" % [what, mate.global_position.distance_to(to), mate.velocity.length(), int(100.0 * mate.hp / mate.max_hp), mate.down, mate.orders.k, mate.plan.get("why", ""), said_all.map(func(s): return s[1])])
 func _orders(lv: int) -> void:
@@ -244,7 +257,7 @@ func _physics_process(dt: float) -> void:
 			lost_t = 0.0; m.wipes += 1; P._get_up(1.0); _whole(); if mate: mate.get_up(1.0); mate.hp = mate.max_hp; mate_down = false; Mates.I.alone = 0.0
 			Game._lost = 0.0; was_down = false
 		return
-	lost_t = 0.0; hero.step(self, dt); if job.has("trace") and int(m.t * 60.0) % 600 == 0: print("AT %.0f s, %d%% health, %.0f m from the middle, foe %s %.0f m away, %s, left: %s" % [m.t, int(100.0 * P.hp / P.max_hp), P.global_position.distance_to(hero.mid), hero.foe.type if is_instance_valid(hero.foe) and hero.foe is Enemy else "-", hero.foe.global_position.distance_to(P.global_position) if is_instance_valid(hero.foe) else 0.0, "in sight" if hero.sees else "hidden", Enemies.I.units.map(func(e): return "%s %d%% %s" % [e.type, int(e.hpf * 100), e.position.round()])])
+	lost_t = 0.0; hero.step(self, dt); _mighty(); if job.has("trace") and int(m.t * 60.0) % 600 == 0: print("AT %.0f s, %d%% health, %.0f m from the middle, foe %s %.0f m away, %s, left: %s" % [m.t, int(100.0 * P.hp / P.max_hp), P.global_position.distance_to(hero.mid), hero.foe.type if is_instance_valid(hero.foe) and hero.foe is Enemy else "-", hero.foe.global_position.distance_to(P.global_position) if is_instance_valid(hero.foe) else 0.0, "in sight" if hero.sees else "hidden", Enemies.I.units.map(func(e): return "%s %d%% %s" % [e.type, int(e.hpf * 100), e.position.round()])])
 var health := {}; var mate_kills := 0; var mate_hp := 0.0; var lost_t := 0.0; var spilt := 0      # coins on the ground that are still theirs
 
 func _watch(dt: float) -> void:
@@ -291,7 +304,7 @@ func _loot() -> void:
 
 func _sum() -> Dictionary:
 	var mine: float = m.dealt.get(Net.my_id, 0.0); var all: float = mine + m.lost; var by := {}; for w in m.by: by[w.strip_edges()] = snappedf(m.by[w], 0.01)
-	var more := {}; var T := maxf(m.t, 0.1); if mate: more = {"role": mate.role, "theme": mate.kit.get("theme", ""), "mfalls": m.mfalls, "mtook": snappedf(m.mtook, 0.01), "saved": m.saved, "saves": m.saves, "helpt": snappedf(m.helpt, 0.1), "nohelp": snappedf(m.nohelp, 0.1), "mfar": snappedf(m.mfar / T, 0.1), "mstuck": snappedf(m.mstuck, 0.1), "mcarried": m.mcarried, "mred": snappedf(m.mred, 0.1), "mblock": snappedf(m.mblock, 0.1), "mflips": m.mflips, "mturns": m.mturns, "mfire": snappedf(m.mfire / T, 0.01), "mms": snappedf((Mate.prof - m.mcost) / 1000.0 / (T * 60.0), 0.001), "whys": m.whys}
+	var more := {}; var T := maxf(m.t, 0.1); if mate: more = {"role": mate.role, "force_line": snappedf(float(mate.kit.get("force", 0.0)) / MateKit.line(Mates.level()), 0.001), "theme": mate.kit.get("theme", ""), "mfalls": m.mfalls, "mtook": snappedf(m.mtook, 0.01), "saved": m.saved, "saves": m.saves, "helpt": snappedf(m.helpt, 0.1), "nohelp": snappedf(m.nohelp, 0.1), "mfar": snappedf(m.mfar / T, 0.1), "mstuck": snappedf(m.mstuck, 0.1), "mcarried": m.mcarried, "mred": snappedf(m.mred, 0.1), "mblock": snappedf(m.mblock, 0.1), "mflips": m.mflips, "mturns": m.mturns, "mfire": snappedf(m.mfire / T, 0.01), "mms": snappedf((Mate.prof - m.mcost) / 1000.0 / (T * 60.0), 0.001), "whys": m.whys}
 	return {"win": m.win, "t": snappedf(m.t, 0.1), "falls": m.falls, "wipes": m.wipes, "first": snappedf(m.first, 0.1), "took": snappedf(m.took, 0.001), "back": snappedf(m.back, 0.001), "hits": m.hits, "low": snappedf(m.low, 0.01),
 		"dealt": roundf(all), "share": snappedf(mine / maxf(all, 1.0), 0.001), "lands": snappedf(mine / maxf(forecast * m.t, 1.0), 0.001), "gold": m.gold, "mods": m.mods, "pots": m.pots, "drank": m.drank, "n": m.n, "kills": int(Game.stats.kills) - (m.kills if job.do != "boss" else 0),
 		"dist": snappedf(m.dist / maxf(m.t * 60.0, 1.0), 0.1), "fire": snappedf(m.fire / maxf(m.t, 0.1), 0.01), "stuck": snappedf(m.stuck, 0.1), "lying": snappedf(m.lying, 0.1), "walks": m.walks, "err": snappedf(m.err / maxf(m.errn, 1.0), 0.01), "blind": snappedf(m.blind / maxf(m.t, 0.1), 0.01), "phys": snappedf(m.phys / maxf(m.t * 60.0, 1.0) * 1000.0, 0.01), "real": m.real, "by": by}.merged({"left": m.left} if m.has("left") else {}).merged({"missed": true} if m.has("missed") else {}).merged({"fled": true} if m.has("fled") else {}).merged({"goal_left": m.goal_left} if m.has("goal_left") else {}).merged(more)
