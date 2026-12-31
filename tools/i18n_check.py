@@ -72,7 +72,7 @@ for x in re.findall(r'\["\w+", "([^"]+)", \[', read("ui/hud.gd")): add(x, "first
 lady = read("actors/lady.gd")
 for x in re.findall(r'": \[' + STR + r", \[", re.search(r"const CARDS := \{(.*?)\n\}", lady, re.S)[1]) + re.findall(r'": ' + STR, re.search(r"const LINES := \{(.*?)\n\}", lady, re.S)[1]) + re.findall(STR, re.search(r"const ACT_NAME := (.*)", lady)[1]): add(x, "lady")
 menu = read("ui/menu_ui.gd")
-for x in re.findall(r'\["\w+", (?:"Continue" if old else )?"([^"]+)", (?:Loc|"")', menu): add(x, "menu")
+for x in re.findall(r'\["\w+", (?:"Continue" if old else )?"([^"]+)", (?:Loc|MateUi|"")', menu): add(x, "menu")
 for x in ["Continue", "New game", "Save this world", "Quit", "Save and quit"]: add(x, "menu")
 for x in ["saves", "join"]: keys.pop(x, None)      # names of pages, caught by the pattern above
 for x in re.findall(r'": \[' + STR, re.search(r"const KIND := \{(.*?)\}", read("ui/over_ui.gd"), re.S)[1]): add(x, "ticket")
@@ -106,6 +106,12 @@ for x in ["In many places", "Only in one place"] + re.findall(r'\["\w+", ' + STR
 for x in ["Wrong password", "Too many wrong passwords. Wait a minute", "That room runs another version of the game. Reload the page and try again", "Too many rooms from your network. Close one first", "The room server is being updated. Try again in a few minutes"]: add(x, "net")
 gd = read("core/guide.gd")
 for x in re.findall(STR, re.search(r"LEVELS := \[(.*?)\]", gd)[1]) + re.findall(r'"[ntd]": ' + STR, gd): add(x, "guide")
+talk = re.search(r"const LINES := \{(.*?)\n\}", read("actors/mate_talk.gd"), re.S)[1]
+for q in re.findall(r'"\w+": \[(.*?)\]', talk, re.S): [add(x, "mate talk") for x in re.findall(STR, q)]
+for x in re.findall(STR, re.search(r"const NAMES := \[(.*?)\]", read("actors/mate_talk.gd"))[1]): add(x, "mate name")
+mate = read("ui/mate_ui.gd")
+for x in sum(re.findall(r'": \[' + STR + ", " + STR + ', "', re.search(r"const ROLES := \{(.*?)\}\n", mate, re.S)[1]), ()) + tuple(re.findall(r'": ' + STR, re.search(r"const ORDERS := \{(.*?)\}\n", mate)[1])): add(x, "mate")
+for x in re.findall(r"return " + STR, re.search(r"func can_call\(\) -> String:(.*?)\nfunc ", read("actors/mates.gd"), re.S)[1]): add(x, "mate")
 for junk in ("{0} {1}",): pass
 
 if "--list" in sys.argv:

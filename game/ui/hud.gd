@@ -73,7 +73,7 @@ func _process(dt: float) -> void:
 	var b := World.I.biome(p.global_position.x, p.global_position.z, p.global_position.y)
 	if b != biome and not Terrace.on(Game.player.global_position): biome = b; biome_t = 0.0
 	var bn: int = Game.tier(); fell_t = 0.0 if fell >= 0 and bn > fell else fell_t + dt; fell = bn
-	deck_n = lerpf(deck_n, _boss_build().size(), 1.0 - exp(-dt * 14.0))
+	deck_n = lerpf(deck_n, _boss_build().size(), 1.0 - exp(-dt * 14.0)); MateUi.hint()
 	if step < STEPS.size():
 		var id: String = STEPS[step][0]
 		if id == "dummy" and Game.tut.has("kill"): Game.did("dummy")
@@ -419,7 +419,7 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 	for e in Enemies.I.units: if (e.boss or absf(e.position.x - o.x) < reach) and not e.is_dummy() and Geo.where(e.global_position) == hid: dot.call(e.global_position, Kit.RED if e.elite < 0 else Mods.RARITY_COLOR[e.rank], (2.8 if e.elite < 0 else 4.6) * big, e.boss, "big" if e.boss else ("dot" if e.elite < 0 else "gem"), "")
 	if hid == 0: for q in _wanted(): dot.call(q, Color("ffd86a"), 5.0, true, "gem", "")
 	for k in Game.marks: if Geo.together(Game.marks[k].p, mp): dot.call(Game.marks[k].p, Kit.SUN, 6.0, true, "gem", "")
-	for q in Game.puppets.values(): if Geo.where(q.global_position) == hid: dot.call(q.global_position, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()] if not q.down else Kit.HOT, 5.0, true, "mate", "")
+	for q in pals(): if Geo.where(q.global_position) == hid: dot.call(q.global_position, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()] if not q.down else Kit.HOT, 5.0, true, "mate", "")
 	Kit.disc(self, c + Vector2(0, -r - 2), 9.0, Kit.INK); Kit.text(self, c + Vector2(0, -r + 2.5), Loc.t("N"), 12, Color.WHITE, "num", 1)
 
 func _over() -> void:
@@ -452,7 +452,7 @@ func _compass(S: Vector2, p: Player, w: float) -> void:
 		Kit.disc(over, Vector2(v.x, c.y), 11.5, Color(Kit.RED, v.y)); Kit.skull(over, Vector2(v.x, c.y), 0.95, Color(1, 1, 1, v.y))
 		if ad < bd: bd = ad; best = {"x": v.x, "s": Loc.t(Geo.BOSS_NAME[a.boss]), "d": int(d.length()), "a": v.y}
 	if not best.is_empty() and bd < w * 0.52 and biome_t > 4.0: Kit.text(over, Vector2(best.x, c.y + 38), best.s + "  " + Loc.f("{0} m", [best.d]), 16, Color(1, 1, 1, best.a), "bold", 1, 0.0, 5)
-	for q in Game.puppets.values():
+	for q in pals():
 		if Geo.where(q.global_position) != hid: continue
 		var d := Vector2(q.global_position.x, q.global_position.z) - pos; var v: Vector2 = at.call(atan2(d.x, -d.y)); if v.y > 0.0: Kit.tri(over, Vector2(v.x, c.y - 20), 9.0, PI * 0.5, Color(Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()], v.y))
 
@@ -535,6 +535,10 @@ func _party(y: float) -> float:
 		if full: score(self, Vector2(58, y + 42), [s[0], s[1], s[3], s[2]])
 		else: for k in 3: var x: float = 58.0 + [0, 68, 116][k]; draw_texture_rect(Icons.tex(["kills", "deaths", "coin"][k]), Rect2(x, y + 41, 17, 17), false); Kit.text(self, Vector2(x + 21, y + 56), Kit.num(s[k]) if s.size() > k else "0", 15, Kit.SUN if k == 2 else Color.WHITE, "num", 0, [45, 25, 59][k])
 		y += 73
+	for q in MateUi.list():
+		cards[q.pid] = Rect2(36, y, w, MateUi.CARD_H); MateUi.card(self, q, cards[q.pid], full and Game.ui.build.friend == q.pid)
+		if not full and not MateUi.heard(q, Game.player.cam, size): MateUi.bubble(self, q, Vector2(36 + w + 4, y + 21), true)
+		y += MateUi.CARD_H + 7.0
 	return y
 
 # ------------------------------------------------------------------ the endless waves
@@ -688,8 +692,9 @@ func _pointer(e: Array, col: Color, a: float) -> void:
 	if e[1]: Kit.tri(self, e[0] + e[2] * 25.0, 9.0, e[2].angle(), Color(Kit.INK, a)); Kit.tri(self, e[0] + e[2] * 25.0, 5.5, e[2].angle(), Color(col, a))
 
 static func near_me(p: Vector3) -> bool: var me := Game.player.global_position; return Geo.together(p, me) or p.distance_to(me) < 40.0      # the surface of the sea is no wall
-static func tagged() -> Array: return Game.puppets.values().filter(func(q): return q.got and near_me(q.global_position))      # friends whose name floats over their head
-static func whereabouts(q: Puppet) -> String:
+static func pals() -> Array: return Game.puppets.values() + MateUi.list()      # everybody on your side but you
+static func tagged() -> Array: return pals().filter(func(q): return (q.got or q is Mate and not q.remote) and near_me(q.global_position))      # friends whose name floats over their head
+static func whereabouts(q: Node3D) -> String:
 	if q.down: return Loc.t("Down")
 	var p := q.global_position; return Loc.f("{0} m", [int(p.distance_to(Game.player.global_position))]) if near_me(p) else Loc.t("On the surface") if Geo.where(p) == 0 else Loc.t(Geo.BIOME_NAME[Geo.REALMS[Geo.where(p)].b])
 
@@ -761,7 +766,9 @@ func _world_marks(cam: Camera3D, S: Vector2) -> void:
 		if q.down and e[1]: Kit.stop(self, e[0], 13.0, Kit.HOT, 1.0); _pointer(e, Kit.HOT, 1.0); Kit.text(self, e[0] + Vector2(0, 32), q.pname + "  " + Loc.t("Down"), 16, Color.WHITE, "bold", 1, 0.0, 6)
 		if cam.is_position_behind(w): continue
 		var s := cam.unproject_position(w); Kit.text(self, s, q.pname, 17, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()].lightened(0.2), "bold", 1, 0.0, 6)
+		if q is Mate: MateUi.face(self, s - Vector2(Kit.width(q.pname, 17, "bold") * 0.5 + 14.0, 6), 17.0, MateUi.tint(q))
 		if q.down: Kit.text(self, s - Vector2(0, 24), Loc.t("Down"), 20, Kit.HOT, "head", 1, 0.0, 7)
+		if q is Mate and MateUi.heard(q, cam, S): MateUi.bubble(self, q, s - Vector2(0, 46 if q.down else 22))
 	for n in Fx.I.numbers:
 		if cam.is_position_behind(n.p) or not (Game.settings.numbers or n.word): continue      # words explain what happened, they are not numbers
 		var t: float = n.t / n.life; var q := cam.unproject_position(n.p) + Vector2(n.dx * t, -46.0 * (1.0 - pow(1.0 - t, 3.0)) + 18.0 * t * t); var pop := 1.0 + 0.7 * pow(1.0 - minf(t * 5.0, 1.0), 2.0)

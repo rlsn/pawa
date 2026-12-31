@@ -2,7 +2,7 @@ class_name MenuUi
 extends Scr
 ## Title and pause share one idea: the options are stops on a line, and a train sits at the one you mean.
 var mode := "title"             # title | pause
-var side := ""                  # "" | saves | settings | join | host | new | keep | changes
+var side := ""                  # "" | saves | settings | join | host | new | keep | changes | mate
 var listen := ""                # the action waiting for its new key
 var status := ""; var status_bad := false
 var name_in: LineEdit; var code_in: LineEdit; var serve_in: LineEdit
@@ -48,7 +48,7 @@ func stops() -> Array:
 		if not Photo.I.all.is_empty(): l.insert(l.size() - 1, ["album", "Team photos", Loc.t("Everybody together, after every boss"), func(): ui.open_album()])
 		if not OS.has_feature("web"): l.append(["exit", "Quit", Loc.t("Close the game"), func(): _settle(); get_tree().quit()])      # a browser has a tab to close
 		return l
-	var a := [["resume", "Resume", "", func(): ui.close_all()], ["build", "Powers", Loc.t("Rearrange your modules") if Net.online else Loc.t("Rearrange your modules with time stopped"), func(): ui.open_build(true)], ["map", "World map", "", func(): ui.open_map(false)]]
+	var a := [["resume", "Resume", "", func(): ui.close_all()], ["build", "Powers", Loc.t("Rearrange your modules") if Net.online else Loc.t("Rearrange your modules with time stopped"), func(): ui.open_build(true)], ["map", "World map", "", func(): ui.open_map(false)], ["mate", "AI teammate", MateUi.stop(), func(): _side("mate")]]
 	if Net.online: a.append(["invite", "Copy invite link", Loc.f("Room {0}", [Net.room]) + "   " + Net.title, func(): ui.copy_invite()] if Net.custom() == "" else ["invite", "Copy room code", Loc.f("Room {0}", [Net.room]) + "   " + Net.title, func(): ui.copy_invite()])
 	elif not Net.last.is_empty() and not Game.practice: a.append(["rejoin", "Rejoin your friends", Loc.f("Trying to get back into room {0}", [Net.last.room]) if Net.connecting else Loc.f("Room {0}", [Net.last.room]), func(): Net.rejoin()])
 	if not Game.practice: a.append(["look", "Your look", Loc.t("Clothes, hair, hats and colours"), func(): ui.open_look()])
@@ -101,6 +101,7 @@ func _draw() -> void:
 	match side:
 		"settings": _settings(S)
 		"changes": changes.draw(self, _side_rect(S, pk), pk)
+		"mate": MateUi.draw(self, _side_rect(S, pk), pk)
 	if status != "": 
 		var sw := minf(Kit.width(status, 17, "bold") + 52, 640.0); var sy := S.y - (176.0 if mode == "title" else 124.0)
 		Kit.plate(self, Rect2(134, sy, sw, 44), Kit.RED if status_bad else Kit.SUN); Kit.text(self, Vector2(160, sy + 28), status, 17, Color.WHITE, "bold", 0, 590)
@@ -150,7 +151,7 @@ func _settings(S: Vector2) -> void:
 	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var st: Dictionary = Game.settings
 	var r := _side_rect(S, k); var w := r.size.x; var hh := r.size.y
 	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k)); Kit.text(self, r.position + Vector2(36, 50), Loc.t("Settings"), 32, Color(1, 1, 1, k), "head", 0, w * 0.42 - 50)
-	var web := OS.has_feature("web"); var more := web or _serves(); var rows := 11 if page == 1 else 8 if more else 7; var foot := 34.0 if more or page == 1 else 0.0; var g := minf((hh - 88.0 - foot) / rows, 52.0); var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
+	var web := OS.has_feature("web"); var more := web or _serves(); var rows := 11 if page == 1 else 9 if more else 8; var foot := 34.0 if more or page == 1 else 0.0; var g := minf((hh - 88.0 - foot) / rows, 52.0); var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
 	var tabs := [Loc.t("General"), Loc.t("Video"), Loc.t("Controls"), Loc.t("Audio")]; var wide := tabs.map(func(t): return Kit.width(t, 15, "bold")); var all: float = wide.reduce(func(a, b): return a + b, 24.0)
 	var tx := cx if all + 64.0 <= cw else maxf(r.end.x - 36 - all - 64.0, lx + minf(Kit.width(Loc.t("Settings"), 32, "head"), w * 0.42 - 50) + 14.0); var pad := (r.end.x - 36 - tx - all) / tabs.size()      # a narrow window lets them come closer to the title
 	for i in tabs.size(): pill("page%d" % i, Rect2(tx, r.position.y + 22, wide[i] + pad, 36), tabs[i], page == i, func(): page = i; listen = ""); tx += wide[i] + pad + 8.0
@@ -176,6 +177,7 @@ func _settings(S: Vector2) -> void:
 	lab.call("Damage numbers"); seg.call("dn", [Loc.t("On"), Loc.t("Off")], 0 if st.numbers else 1, func(i): dirty = 0.5; st.numbers = i == 0)
 	lab.call("Your runs on the Pawaboard"); seg.call("brd", [Loc.t("On"), Loc.t("Off")], 0 if st.board else 1, func(i): dirty = 0.5; st.board = i == 0)
 	lab.call("Silly rule of the day"); seg.call("day", [Loc.t("On"), Loc.t("Off")], 0 if st.daily else 1, func(i): dirty = 0.5; Daily.turn(i == 0))
+	lab.call("AI teammate talks"); seg.call("mt", [Loc.t("On"), Loc.t("Off")], 0 if st.mate_talk else 1, func(i): dirty = 0.5; st.mate_talk = i == 0)
 	if _serves():
 		lab.call("Room server"); var top := maxf(g * 0.5 - 20.0, 3.0); serve_in.position = Vector2(cx, rowy[0] + top); serve_in.size = Vector2(cw, 40.0); serve_in.modulate.a = k
 		if Net.told != "": Kit.text(self, Vector2(cx, rowy[0] + g * 0.5 + 6), Net.custom() if Net.custom() != "" else "pawa.dev", 18, Color(Kit.SUN, k), "bold", 0, cw)
