@@ -15,7 +15,7 @@ class Timed extends MateLegs:
 	var usec := 0; var told := {}      # told: what to do instead of thinking
 	static var searching := 0
 	func _work(slice: int) -> void: var t := Time.get_ticks_usec(); super(slice); searching += Time.get_ticks_usec() - t
-	func step(m: CharacterBody3D, to: Vector3, near: float, run: bool, dt: float) -> Dictionary:
+	func step(m: Mate, to: Vector3, near: float, run: bool, dt: float) -> Dictionary:
 		if not told.is_empty(): return told
 		var t := Time.get_ticks_usec(); var out := super(m, to, near, run, dt); usec = Time.get_ticks_usec() - t; return out
 
@@ -244,6 +244,14 @@ func s_rules() -> void:
 			if M.global_position.distance_to(mark) > 1.0 or M.legs._there: mark = M.global_position; still = 0.0
 			else: still += 1.0 / 60.0; worst = maxf(worst, still)
 		check("%s: with them after %.1f s and %d%% of the time, never stuck for more than %.1f s, %.0f%% in the air%s" % [q[0], first, near / 18, worst, air / 18.0, ", asked to be carried" if sent else ""], (first < 12.0 or sent) and worst < 3.0 and air < 180); L.velocity = Vector3.ZERO; tidy()
+	# a long sprint with nothing in the way: as fast as it can run itself, so whatever it is behind at first it stays behind
+	box(Vector3(0, 254, 0), Vector3(1260, 1, 40))
+	for gap in [3.0, 13.0, 30.0]:
+		var from := Vector3(-560, 254.6, 0); L.put(from); await start.call(from - Vector3(gap, 0, 0)); M.near = 4.0; var asked := 0; var far := 0.0; air = 0
+		for i in 4320:
+			await get_tree().physics_frame; L.global_position.x += 16.0 / 60.0; L.velocity = Vector3(16, 0, 0); M.go = L.global_position; M.tick(1.0 / 60.0); asked += int(M.legs.lost); far = maxf(far, L.global_position.distance_to(M.global_position)); air += int(not M.is_on_floor())
+		check("72 s of sprinting, %.0f m behind at the start: %.0f m behind at the end, %.0f m at most, asked to be carried in %d frames" % [gap, L.global_position.distance_to(M.global_position), far, asked], asked == 0 and M.global_position.y > 250.0 and air < 100)
+	tidy()
 	# held fast while the goal jumps about: it has to notice
 	for b in [[Vector3(1.2, 3, 0), Vector3(0.6, 9, 3.2)], [Vector3(-0.2, 3, 1.4), Vector3(3.4, 9, 0.6)], [Vector3(-0.2, 3, -1.4), Vector3(3.4, 9, 0.6)]]: box(o + b[0], b[1])
 	await start.call(at.call(o)); M.near = 0.8; var out_at := INF
