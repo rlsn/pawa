@@ -24,10 +24,13 @@ const RUN := 11.5
 const DASH := 5.6              # metres a dash takes you
 const DASH_T := 0.26           # and for how long nothing can touch you
 const TALL := 0.62             # as Barrage: how much of you above and below the middle a shot can meet
+const PAD := 0.14              # how much wider than it is a shot counts
+const GRAZE := 0.35            # and how much further it is still a little uncomfortable
+const DARE := 0.42             # what it has to cost before one of two dashes is worth it
 const H := 1.1                 # seconds that shots are followed ahead
-const DIRS := 12               # ways out that are looked at
+const DIRS := 8                # ways out that are looked at
 const FAR := [0.9, 2.3, 7.0]   # and how far along each of them. Between shots half a step is worth more than a long run
-const FADE := 1.7              # what is still far off counts for less: by then it will have thought again
+const FADE := 0.7              # what is still far off counts for less: by then it will have thought again
 const STEPS := 13              # how many of them in one frame
 const LEASH := {"": 17.0, "follow": 8.0, "hold": 4.5, "attack": 45.0, "goto": 6.0, "rescue": 5.0, "retreat": 4.0, "free": 32.0, "boss": 9.0}      # how far from its place it fights
 const LONG := 160.0            # nobody is sent further than this
@@ -567,7 +570,7 @@ func _purpose(m: Mate, i: int) -> Dictionary:
 		u.again = maxf(u.again, stays)
 	var l = m.kit.get("powers", []); if l is Array and i < l.size() and l[i] is Dictionary and l[i].get("use") is Dictionary: for k in ["for", "again", "near", "wide"]: if typeof(l[i].use.get(k)) == typeof(u[k]): u[k] = l[i].use[k]
 	return u
-func _wait(i: int) -> bool: return (_m.again[i] > 0.0 if "again" in _m else _t - _cast_at[i] < _uses[i].again) or _t - _cast_at[i] < 0.3 and _uses[i].again > 0.0
+func _wait(i: int) -> bool: return _m.again[i] > 0.0 or _t - _cast_at[i] < maxf(_uses[i].again, 0.3)
 func _pays(i: int) -> bool:
 	## Is it the moment for something that lasts, or that is meant for several?
 	var u := _uses[i]; if u.again <= 0.0: return true
@@ -855,7 +858,7 @@ func _volleys(B: Barrage, c: Vector3, see: float) -> void:
 	var now := B.now; var budget := 900; var speed := B.rate
 	for v in B.live:
 		var age: float = now - v.t0 + _lag * speed; if age < see * 0.5 or age > v.life - 0.1: continue
-		var r0: float = v.far(age); var r1: float = v.far(minf(age + H, v.life)); var o := c - v.at; var turns: bool = v.w != 0.0; var reach: float = v.size + Barrage.BODY + 0.14
+		var r0: float = v.far(age); var r1: float = v.far(minf(age + H, v.life)); var o := c - v.at; var turns: bool = v.w != 0.0; var reach: float = v.size + Barrage.BODY + PAD
 		if v.row == Vector3.ZERO:
 			if v.flat: o.y = 0.0
 			var d := o.length(); var lo := minf(r0 * v.k0, r1 * v.k0) - reach - 6.0; var hi := maxf(r0 * v.k1, r1 * v.k1) + reach + 6.0; if d < lo or d > hi: continue
@@ -963,7 +966,7 @@ func _pay(sx: float, sz: float, t0: float, dx: float, dz: float, far: float, sp:
 				var ox := px - ex; var oz := pz - ez; var uu := vx * vx + vz * vz; var t := clampf(-(ox * vx + oz * vz) / uu, maxf(a, t1), e) if uu > 0.01 else maxf(a, t1)
 				ox += vx * t; oz += vz * t; var d := ox * ox + oz * oz; if d < best: best = d; at = t
 			if best < r * r: all += _sh[i + 7] * exp(-FADE * at); _soon = minf(_soon, at)
-			elif best < (r + 0.35) * (r + 0.35): all += _sh[i + 7] * exp(-FADE * at) * 0.2
+			elif best < (r + GRAZE) * (r + GRAZE): all += _sh[i + 7] * exp(-FADE * at) * 0.2
 		i += 8
 	i = 0; n = _pl.size()
 	while i < n:
@@ -984,7 +987,7 @@ func _decide(m: Mate, ready: bool) -> void:
 	if plan[3] < 0.05 or is_same(plan, best): _esc = []; _last_way = Vector2.ZERO
 	else: var end: Vector2 = here + Vector2(best[0], best[1]) * best[2]; _esc = [end.x, end.y, best[2] > 4.0]; _esc_t = _t; _last_way = Vector2(best[0], best[1])
 	var c: float = best[3]; var soon: float = best[4]
-	if not ready or c < (0.42 if m.dashes >= 2.0 else 0.75) or soon > 0.3: return
+	if not ready or c < (DARE if m.dashes >= 2.0 else 0.75) or soon > 0.3: return
 	var top := c - (0.3 if m.dashes >= 2.0 else 0.5); var way := Vector2.ZERO
 	for i in 9:
 		var a := i * TAU / 9.0 + 0.2; var u := Vector2(sin(a), cos(a)) if i > 0 or _last_way == Vector2.ZERO else _last_way; var p := here + u * DASH; var g := _ground(p.x, p.y); if g > 1.0: continue
@@ -1034,7 +1037,7 @@ func _sense_deep(m: Mate, lag: float) -> void:
 		var B := Barrage.I; var budget := 700
 		for v in B.live:
 			var age: float = B.now - v.t0 + lag; if age < skill.see * 0.5 or age > v.life - 0.1: continue
-			var o := c - v.at; var reach: float = v.size + Barrage.BODY + 0.14; var r1: float = v.far(age + H)
+			var o := c - v.at; var reach: float = v.size + Barrage.BODY + PAD; var r1: float = v.far(age + H)
 			if v.row == Vector3.ZERO: var d := Vector3(o.x, 0.0, o.z).length() if v.flat else o.length(); if d < minf(v.far(age), r1) * v.k0 - 7.0 or d > maxf(v.far(age), r1) * v.k1 + 7.0: continue
 			budget -= v.dirs.size(); if budget < 0: break
 			var step := minf(0.45, v.life - age); if step < 0.03: continue

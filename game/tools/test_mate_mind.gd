@@ -8,23 +8,18 @@ extends "res://tools/bot.gd"
 
 class Body extends Mate:
 	## The real one, and it takes notes.
-	var log_ := []; var said := []; var idle := false; var us := 0; var n := 0; var worst_us := 0; var took := 0.0; var hits := 0; var dashed := 0; var hopped := 0; var forgiving := false; var _fly := false; var air := 0; var _was_on := true; static var ups := {}; var whys := {}; var pains := {}; var shots_ := 0; var bl := 0; var does := {}
+	var said := []; var idle := false; var us := 0; var n := 0; var worst_us := 0; var took := 0.0; var hits := 0; var dashed := 0; var hopped := 0; var forgiving := false; var _fly := false; var air := 0; var _was_on := true; static var ups := {}; var whys := {}; var pains := {}; var does := {}
 	func heard(k: String) -> bool: return said.any(func(q): return q[0] == k)
 	func say(k: String, a := []) -> void: said.append([k, a])
 	func _decide(dt: float) -> Dictionary:
 		if down or idle: return {}
 		var t := Time.get_ticks_usec(); var out := mind.think(self, dt); t = Time.get_ticks_usec() - t; us += t; n += 1; worst_us = maxi(worst_us, t); whys[out.why.get_slice(" ", 0)] = true; var w: String = out.why.trim_prefix("dodge, ").trim_prefix("dash, ").get_slice(" ", 0); does[w] = does.get(w, 0) + 1
-		if "--trace" in OS.get_cmdline_user_args():
-			var b: Array = mind._cands.reduce(func(x, y): return y if y[3] < x[3] else x) if not mind._cands.is_empty() else [0, 0, 0, 0, 0]; var near := INF; if Barrage.I: var h := Barrage.I.touch(center(), Barrage.I.now); near = h[0] if not h.is_empty() else INF
-			log_.append("%5.2f at %6.2f %6.2f v %5.1f %5.1f go %6.2f %6.2f ph %d esc %s best %4.1f %4.1f D %.1f c %.2f stay %.2f n %d gap %.2f %s" % [mind._t, global_position.x - 306, global_position.z - 368, velocity.x, velocity.z, out.go.x - 306, out.go.z - 368, mind._phase, "y" if not mind._esc.is_empty() else "-", b[0], b[1], b[2], b[3], mind._cands[0][3] if not mind._cands.is_empty() else 0.0, mind._sh.size() / 8, near, out.why]); if log_.size() > 45: log_.pop_front()
 		air += int(not is_on_floor()); if not is_on_floor() and _was_on: ups[("jump " if velocity.y > 5.0 else "slip ") + legs.why.get_slice(" ", 0)] = ups.get(("jump " if velocity.y > 5.0 else "slip ") + legs.why.get_slice(" ", 0), 0) + 1
 		_was_on = is_on_floor(); dashed += int(out.dash != Vector3.ZERO and dashes >= 1.0); hopped += int(out.jump); return out
-	static var tally := {}; static var traced := 0
+	static var tally := {}
 	func diag(_by: String, _d: float) -> void:
 		## What had it thought when it was hit?
 		if idle: return
-		if not log_.is_empty() and traced < 4: traced += 1; print("--- hit"); for l in log_: print(l)
-		log_.clear()
 		var h := Barrage.I.touch(center(), Barrage.I.now) if Barrage.I else []; var k := "other " + (_by if _by != "" else "?"); var q := mind; var pb := INF; for p in Combat.I.projs: if p.c.team == 1 and p.pos.distance_to(center()) < pb: pb = p.pos.distance_to(center()); if pb < 2.5: k = "proj %s v%d age %.1f" % [p.d.id, snappedf(p.vel.length(), 5), snappedf(p.age, 0.2)]
 		if not h.is_empty() and h[0] <= 0.0: var v: Barrage.Volley = h[1]; k = "shot " + ("curve " if v.w != 0.0 else "") + ("speeds " if v.a != 0.0 else "") + ("row" if v.row.is_finite() and v.row != Vector3.ZERO else ("list" if not v.row.is_finite() else ("ring" if v.flat else "ball"))) + (" young" if Barrage.I.now - v.t0 < 0.5 else "")
 		var best := INF; for c in q._cands: best = minf(best, c[3])
@@ -81,7 +76,7 @@ func _setup() -> Vector3:
 # ------------------------------------------------------------------ what it has to be able to do
 func s_mind() -> void:
 	var o := await _setup()
-	await _idles(o); await _picks(o); await _manners(o); await _shoots(o); await _marks(o); await _orders(o); await _helps(o); await _goals(o)
+	await _idles(o); await _picks(o); await _manners(o); await _shoots(o); await _marks(o); await _orders(o); await _helps(o); await _goals(o); await _dances(o); await _gifts(o)
 
 func _idles(o: Vector3) -> void:
 	print(" with nothing to do"); fresh(o); put(o + Vector3(0, 0, -4)); await secs(2.0)
@@ -159,7 +154,8 @@ func _marks(o: Vector3) -> void:
 	await again.call("a ring of shots", func(p, k): Barrage.of(_src, {"f": "ring", "at": p + Vector3(sin(k) * 12.0, 0.95, cos(k) * 12.0), "u": Vector3(1, 0, 0.1 * k), "n": 30, "s": 10.0, "r0": 1.0}), 3.0)
 	fresh(o); B.forgiving = true; var b := Enemies.I.spawn("roomba", o + Vector3(0, 0, -16), 0.0); b.provoked = true; b.target = B; b.maxhp = 1e5; b.hp = 1e5; await secs(6.0); check("somebody who blows up beside it (%d hits)" % B.hits, B.hits <= 1)
 	fresh(o); B.dashes = 0.0; B.set_meta("x", 1); _src = foe("thug", o + Vector3(0, 0, -24), true); _ctx = C.hostile_ctx(_src, 1.0); C.telegraph(o, 4.0, 1.0, 20.0, 0, _ctx); await secs(1.3); check("it gets out on foot when it has no dash left", B.hits == 0 and B.dashed == 0)
-	fresh(o); for i in 40: C.telegraph(o + Vector3(30 + i, 0, 0), 2.0, 5.0, 10.0, 0, C.hostile_ctx(null, 1.0)); await secs(1.5); check("marks far away do not bother it", not "dodge," in B.whys and B.dashed == 0)
+	fresh(o); for i in 40: C.telegraph(o + Vector3(30 + i, 0, 0), 2.0, 5.0, 10.0, 0, C.hostile_ctx(null, 1.0))
+	await secs(1.5); check("marks far away do not bother it", not "dodge," in B.whys and B.dashed == 0)
 
 # ------------------------------------------------------------------ orders
 func _orders(o: Vector3) -> void:
@@ -284,3 +280,24 @@ func s_mindfights() -> void:
 			if "--diag" in OS.get_cmdline_user_args(): var by := B.pains.keys(); by.sort_custom(func(a, b): return B.pains[a] > B.pains[b]); print("      ", ", ".join(by.slice(0, 6).map(func(k): return "%s %d%%" % [k, B.pains[k] * 100])), " | ", ", ".join(B.does.keys().map(func(k): return "%s %.0f" % [k, B.does[k] / 60.0])), " | hands ", kit.powers.map(func(p): return "/".join(p.slots.filter(func(x): return x != ""))), " left ", l.filter(func(k): return Enemies.I.by_id.has(k)).map(func(k): return "%s %d%%" % [Enemies.I.by_id[k].type, Enemies.I.by_id[k].hpf * 100]))
 	print("  %d fights, %d lost, %d%% of its health each, camps woken by mistake: %d" % [beats, falls, 100 * all / beats, woke]); print("  thinking: %.0f us a frame, %d at most. In the air %d%% of the time" % [us / maxf(n, 1.0), worst, 100 * aloft / maxi(n, 1)])
 	print("  left the ground: ", Body.ups); if "--diag" in OS.get_cmdline_user_args(): var ks := Body.tally.keys(); ks.sort_custom(func(a, b): return Body.tally[a] > Body.tally[b]); for k in ks.slice(0, 25): print("  %3d  %s" % [Body.tally[k], k])
+
+func _dances(o: Vector3) -> void:
+	print(" when it dances"); var id := Emote.LIST.find_custom(func(q): return q[0] == "robot"); var start := func() -> void: B.rig.act = id; B.rig.act_t = 0.0
+	fresh(o); await secs(1.5); await until(func(): return B.velocity.length() < 0.2, 6.0); start.call(); var p := B.global_position; await secs(6.0); check("it stays where it is (%.2f m) and goes on" % B.global_position.distance_to(p), B.global_position.distance_to(p) < 0.4 and B.rig.act == id)
+	var e := foe("thug", B.global_position + Vector3(0, 0, -12), true); e.provoked = true; e.target = L; e.last_hit[1] = World.I.gt; check("  until there is something to fight", await until(func(): return B.mind.tgt == e and B.mind.why != "dance", 1.0))
+	fresh(o); await secs(1.0); start.call(); await secs(1.0); Combat.I.telegraph(B.global_position, 3.0, 1.2, 20.0, 0, Combat.I.hostile_ctx(null, 1.0)); check("  or a mark under its feet", await until(func(): return B.mind.why.contains("dodge"), 1.0))
+	fresh(o); await secs(1.0); start.call(); await secs(1.0); friend(ground(o + Vector3(8, 0, 8)), true); check("  or somebody goes down", await until(func(): return B.mind.why.begins_with("pick up"), 2.0))
+	fresh(o); await secs(1.0); start.call(); await secs(1.0); order("goto", ground(o + Vector3(12, 0, 0))); check("  or somebody wants something", await until(func(): return B.mind.why == "go there", 1.0)); B.rig.act = -1
+
+func _gifts(o: Vector3) -> void:
+	print(" hands that do not shoot"); fresh(o); arm(0, ["heal"]); arm(1, ["spark"]); await secs(1.0); check("one that mends rests while nobody is hurt", not B.mind._hands[0].is_empty() and B.powers[0].mana >= B.powers[0].pot.mana - 0.5)
+	put(ground(o + Vector3(14, 0, 4))); L.hp = L.max_hp * 0.3; var casts := 0; var was: float = B.powers[0].mana; var far := INF; var t := 0.0; var gap := INF; var last := -99.0
+	while t < 14.0:
+		L.hp = L.max_hp * 0.3; await ticks(1); t += 1.0 / 60.0; var now: float = B.powers[0].mana; if now < was - 5.0: casts += 1; far = minf(far, B.global_position.distance_to(L.global_position)); gap = minf(gap, t - last); last = t
+		was = now
+	L.hp = L.max_hp; check("it goes to whoever is hurt and mends them (%d times, from %.1f m)" % [casts, far], casts >= 1 and far < 4.5); check("  and not on top of what is there already (%.1f s apart)" % gap, casts < 2 or gap > 5.5)
+	fresh(o); arm(0, ["cryo"]); arm(1, ["spark"]); var l := range(4).map(func(i): return foe("thug", B.global_position + Vector3(i - 1.5, 0, -3.5), true)); for e in l: e.provoked = true; e.target = L; e.last_hit[1] = World.I.gt
+	casts = 0; var other := 0; was = B.powers[0].mana; var w2: float = B.powers[1].mana; t = 0.0
+	while t < 9.0: await ticks(1); t += 1.0 / 60.0; casts += int(B.powers[0].mana < was - 5.0); other += int(B.powers[1].mana < w2 - 1.0); was = B.powers[0].mana; w2 = B.powers[1].mana; for e in l: e.last_hit[1] = World.I.gt
+	check("it freezes them now and then, not for good (%d times in 9 s)" % casts, casts >= 1 and casts <= 3); check("  and shoots with the other hand meanwhile (%d)" % other, other > 5)
+	fresh(o); arm(0, ["spark"], {"spread": 0.0, "delay": 0.2, "rech": 0.2}); arm(1, []); var b := Enemies.I.spawn("boss:hoa", o + Vector3(0, 0, -20), 0.0); b.intro = 0.0; await secs(0.6); order("boss", b.position, b.eid); await secs(0.8); var on: bool = B.mind.tgt == b and B.orders.k == "boss"; b.take(b.hp * 3.0 + 1e6, 0, Vector3.ZERO, 1); check("boss: everything at the one that is here, and it says so when it is over", on and await until(func(): return B.heard("done_boss"), 6.0)); fresh(o)
