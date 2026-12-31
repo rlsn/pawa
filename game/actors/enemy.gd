@@ -544,7 +544,7 @@ func _bolt(dt: float) -> void:
 	_physics(u * clampf(def.sp * 1.2, 5.5, 7.5), dt)      # you walk 8
 
 func _looks(p: Node3D) -> bool:
-	if p is Goals.Relic: return false
+	if p is Goals.Relic or p is Gags.Bait: return false      # a machine and a rubber duck face nowhere
 	var a: float = p.yaw if "yaw" in p else p.rig.rotation.y
 	var o: Vector3 = center() - p.center(); return o.length() < 60.0 and Vector3(o.x, 0, o.z).normalized().dot(Vector3(-sin(a), 0, -cos(a))) > 0.62
 

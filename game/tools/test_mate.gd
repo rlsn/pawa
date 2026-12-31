@@ -192,6 +192,45 @@ func s_mate_kits() -> void:
 		put(o + Vector3(3, 0.3, 0)); P.global_position = o + Vector3(3, 0.3, -1.5); P.max_hp = 100.0 * Floors.vigor(lv); P.hp = 1.0; M.wear(k); var t := 0.0; var fire := [hand == 0, hand == 1]; M.bot = {"go": Vector3.INF, "look": P.global_position, "fire": fire}
 		while t < 12.0 and P.hp < P.max_hp * 0.95: await ticks(1); t += 1.0 / 60.0; P.velocity = Vector3.ZERO
 		M.bot = {"go": Vector3.INF}; var part := (P.hp - 1.0) / P.max_hp / t; is_so("level %d: standing in it heals %.1f%% of your health a second" % [lv, part * 100.0], part > 0.005 and part < 0.09, [P.hp, P.max_hp, t]); Combat.I.clear(); await wait(0.3)
+	# it can be sent home with its shots still in the air, and with more to come out of them. Nobody may ask a freed one anything
+	calm(); P.god = true; go(o.x, o.z)
+	for q in 16:
+		if not is_instance_valid(M) or not M in Mates.I.list: mate()
+		M.wear(MateKit.make([5, 12, 24, 30][q % 4], ["damage", "guard", "support"][q % 3], q * 31 + 7)); put(o + Vector3(3, 0.3, 0)); var e := Enemies.I.spawn("thug", o + Vector3(0, 0, -14), 24.0); e.maxhp = 1e9; e.hp = 1e9; e.stun = 99.0
+		M.bot = {"go": Vector3.INF, "look": e.center(), "fire": [true, true]}; await wait(0.3 + 0.1 * (q % 5)); Mates.I.dismiss(M); await wait(1.4); e.take(1e12, 0, Vector3.ZERO, 0); calm()
+	is_so("nothing of it is left behind", Mates.I.list.is_empty() and Mates.here.is_empty())
+
+func s_mate_force() -> void:
+	## It is as strong as your build asks for: what it says, what the card says and what a monster feels.
+	Enemies.I.paused = true; Weather.I.set_all("clear"); var o := open_ground(); go(o.x, o.z); await wait(0.4); calm(); P.god = true
+	for a in Geo.ARENAS: if Geo.LEVEL[a.b] < 5: Game.bosses_down[a.boss] = true
+	var line := MateKit.line(Mates.level()); var hold := func(l: Array) -> void:
+		for i in 2: Game.powers[i] = Power.new(Mods.pot_base(6, 2).merged({"cap": 12}, true), l[i])
+		Game.touch()
+	var card := func() -> float:
+		var u: BuildUi = Game.ui.build; u._packed(M); var n := 0.0
+		for i in 2: n += MateKit.shown(M, i, u._sums[i][1], u._sums[i][0]).dmg
+		return n
+	var mid := [["dmg3", "crit2", "critx", "x2", "nail", "nail"], ["dmg3", "crit2", "x3", "nail", "nail", "nail"]]; hold.call(mid); var yours: float = Game.powers.reduce(func(n, p): return n + p.sustained().dmg, 0.0)
+	mate("damage"); await wait(3.0); var f: float = M.kit.force; is_so("level %d: it does %.0f a second next to your %.0f, %.2f of the line" % [M.level, f, yours, f / line], absf(f / yours - MateKit.FOLLOW) < 0.01 and M.level == Mates.level(), [M.level, Mates.level()])
+	is_so("its card says the same (%.0f)" % card.call(), absf(card.call() / f - 1.0) < 0.02)
+	put(o + Vector3(3, 0.3, 0)); for q in [mid, [["spark"], [""]]]:
+		if q != mid: hold.call(q); await wait(2.0); M.kit.force = 0.0; await wait(0.5)      # straight down to the least, not in its own time
+		var e := still("thug", o + Vector3(3, 0, -9)); e.maxhp = 1e9; e.hp = 1e9; M.bot = {"go": Vector3.INF, "look": e.center(), "fire": [true, true]}; await wait(1.0); var h := e.hp; await wait(10.0); var did := (h - e.hp) / 10.0; M.bot = {"go": Vector3.INF}
+		is_so("a monster that stands still feels %.0f a second, it says %.0f and the card %.0f" % [did, M.kit.force, card.call()], absf(did / M.kit.force - 1.0) < 0.35 and absf(card.call() / M.kit.force - 1.0) < 0.02); await wait(1.0); calm()
+	is_so("next to a weak build it does the least there is", absf(M.kit.force / line - MateKit.LEAST) < 0.001, M.kit.force / line)
+	# you take a build apart and put it together again
+	hold.call(mid); await wait(6.0); f = M.kit.force; var rows := M.powers.map(func(p): return p.slots.duplicate()); var hands := M.powers.duplicate(); hold.call([mid[0], []]); await wait(6.0); is_so("an empty hand for a moment makes no difference", is_equal_approx(M.kit.force, f), [M.kit.force, f]); hold.call(mid); await wait(1.0)
+	Game.buff.rage = 5.0; Game.recompute(); await wait(2.0); is_so("neither does a drink", is_equal_approx(M.kit.force, f), [M.kit.force, f]); Game.buff.rage = 0.0; Game.recompute()
+	is_so("its build is the very same", M.powers.map(func(p): return p.slots) == rows and M.powers == hands)
+	# a boss falls
+	for a in Geo.ARENAS: if Geo.LEVEL[a.b] == 5: Game.bosses_down[a.boss] = true
+	var lv := M.level; await wait(5.0); is_so("a level higher it wears another build and is no weaker for it", M.level == lv + 1 and M.kit.force >= f * 0.999 and M.kit.force <= MateKit.MOST * MateKit.line(lv + 1) * 1.001, [M.level, M.kit.force, f])
+	# a save
+	f = M.kit.force; Game.save(); var id := Game.world; var m := get_parent(); m.to_title(); Game.open_world(id); await m.start("solo", ""); P = Game.player; P.bot = {"x": 1}; Enemies.I.paused = true; await wait(3.0); M = Mates.I.list[0]; is_so("loaded again it is as strong as it was", absf(M.kit.force / f - 1.0) < 0.01, [M.kit.force, f])
+	var regen: float = M.powers[0].regen_mult; Floors.rules = ["dry"]; await ticks(2); is_so("no free refills go for it as well, from the moment they are the rule", is_equal_approx(M.powers[0].regen_mult, regen * 0.5)); Floors.rules = []; await ticks(2); is_so("and no longer", is_equal_approx(M.powers[0].regen_mult, regen))
+	var worst := 0; hold.call([["dmg", "x3", "nail", "nail", "nail"], mid[1]]); for i in 90: var t := Time.get_ticks_usec(); Mates.I._force(1.0 / 60.0); worst = maxi(worst, Time.get_ticks_usec() - t); await ticks(1)
+	print("  the longest step %.2f ms" % (worst / 1000.0))
 
 func s_mate_live() -> void:
 	## Everything at once: its own mind, legs, build, words and the wheel of commands. Nobody steers it here.
@@ -204,7 +243,7 @@ func s_mate_live() -> void:
 	var tough := func(at: Vector3) -> Enemy: var e := Enemies.I.spawn("thug", at, 1.0, -1, ["spark"]); e.maxhp *= 40.0; e.hp = e.maxhp; return e
 	await wait(2.5)
 	# it fights on its own account
-	var e: Enemy = tough.call(o + Vector3(0, 0.3, -13)); is_so("it finds the monster", await until.call(func(): return e.hp < e.maxhp, 8.0)); var a := e.hp; await wait(10.0); var dps := (a - e.hp) / 10.0; is_so("and does %d damage a second, %d%% of what its build promises" % [dps, roundi(dps / MateKit.target(M.level, M.role) * 100.0)], dps > MateKit.target(M.level, M.role) * 0.4); is_so("none of it is yours", Game.combo == 0 and not e.credit.has(Net.my_id), e.credit)
+	var e: Enemy = tough.call(o + Vector3(0, 0.3, -13)); is_so("it finds the monster", await until.call(func(): return e.hp < e.maxhp, 8.0)); var a := e.hp; await wait(10.0); var dps := (a - e.hp) / 10.0; is_so("and does %d damage a second, %d%% of what it is to do" % [dps, roundi(dps / M.kit.force * 100.0)], dps > M.kit.force * 0.4); is_so("none of it is yours", Game.combo == 0 and not e.credit.has(Net.my_id), e.credit)
 	# commands
 	var f: Enemy = tough.call(o + Vector3(12, 0.3, 4)); await wait(0.5); heard.clear(); f.hp = f.maxhp; Comm.send("attack", f.global_position, f.eid); is_so("told to attack the other one, it says so", await until.call(func(): return told.call("ack_attack"), 1.5), heard)
 	is_so("and does", await until.call(func(): return f.hp < f.maxhp * 0.998, 15.0), [f.hp / f.maxhp, M.orders]); f.take(1e12, 0, Vector3.ZERO, Net.my_id); is_so("when it falls it reports that, and is back to following", await until.call(func(): return told.call("done_attack") and M.orders.k == "follow", 6.0), [heard, M.orders.k])
