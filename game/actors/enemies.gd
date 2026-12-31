@@ -214,7 +214,7 @@ func kill(e: Enemy, by: int) -> void:
 	if wx.has("restore") and not e.boss and not e.restored and e.def.ai != "bomb" and randf() < wx.restore: _restore(e)
 	if e.def.get("split", false) and e.own_rig().k > 0.7 and e.level >= 0 and units.size() < 90:
 		for i in 2:
-			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6 - (e.level if Floors.endless() else 0.0), -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false; s.provoked = e.provoked; s.home = e.home
+			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6 - (e.level if Floors.endless() or Floors.plus > 0 else 0.0), -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false; s.provoked = e.provoked; s.home = e.home
 	if "parting" in e.tricks: Tricks.part(e)
 	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, Combat.I._under(e.position) + Vector3.UP * 0.1 if Geo.where(e.position) == 0 else Combat.I._floor(e.position) if e.flying else e.position + Vector3.UP * 0.1, b[0], 0.75, float(b[1]), b[2]])
 	for id in Net.peers.keys() + [Net.my_id]:

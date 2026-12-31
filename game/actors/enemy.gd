@@ -35,6 +35,7 @@ var body: AnimatableBody3D
 var power: Power
 var aura := Color(0, 0, 0, 0)
 var dm := 0.5
+var rush := 0.0                # how soon it attacks again, see Floors.rush
 # replication
 var net_pos := Vector3.ZERO
 var net_yaw := 0.0
@@ -109,12 +110,13 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	rank = EnemyDB.rank(el); el = EnemyDB.wrong(el); var up: Dictionary = EnemyDB.TIER[rank]
 	eid = id; type = t; level = lv; elite = el; deck = dk; home = p
 	def = Floors.dress(EnemyDB.E[t]) if t != "dummy" else EnemyDB.E[t]
-	var bit := lv < -1.7; if bit: lv = -1.6 - lv      # what splits in the endless waves leaves pieces of its own level
+	var bit := lv < -1.7; if bit: lv = -1.6 - lv      # what splits further up leaves pieces of its own level
 	var sc: float = up.size * (0.7 if bit else 1.0)
 	rad = def.r * sc; half = maxf(def.h, 0.05) * sc; flying = def.ai == "fly"
 	party = Enemies.I.party_in
-	tough = ramp(lv); maxhp = def.hp * EnemyDB.heft("hp", t, lv, p) * tough * up.hp * crowd(party) * Asc.hp(false) * Floors.hp() * (0.3 if bit else 1.0); hp = maxhp
+	tough = ramp(Floors.place(lv) if t != "dummy" else lv); maxhp = (Floors.lasts(Floors.COMMON) * EnemyDB.part(t, lv, p) if t != "dummy" else float(def.hp)) * tough * up.hp * crowd(party) * Asc.hp(false) * Floors.hp() * (0.3 if bit else 1.0); hp = maxhp
 	dm = Floors.bite(lv) * up.dmg * Asc.dmg() * Floors.dmg() * (0.6 if bit else 1.0)
+	rush = Tricks.rush(lv)
 	if not bit and t != "dummy":
 		tricks = Tricks.learn(id, t, def, lv, rank, Geo.where(p) == 3); edge = Tricks.dense(lv); ammo = Tricks.ammo(dk, 0); trick_t = randf_range(1.2, 4.0)
 		for k in tricks: if k in ["dash", "blink"]: def = def.duplicate(); def[k] = 5.5
@@ -124,7 +126,7 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	else: rig = Rig.new().build(r[0], Color(r[1]), Color(r[2]), Color(r[3]), Color(r[4]) if el < 0 else EnemyDB.ELITE[el].c, sc * def.get("k", 1.0))
 	add_child(rig)
 	if el >= 0: aura = Color(EnemyDB.ELITE[el].c, 0.9)
-	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": def.get("delay", 0.5), "rech": maxf(def.get("rech", 1.5) * lerpf(0.66, 0.46, minf(edge, 1.0)) * up.rest - def.get("delay", 0.5), 0.1), "mana": 9999, "regen": 999, "cap": dk.size(), "spread": 3.0, "always": "", "affix": {}}, dk); power.grow = Floors.arm(dk, id, el >= 0)
+	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": def.get("delay", 0.5), "rech": maxf(def.get("rech", 1.5) * lerpf(0.66, 0.46, rush) * up.rest - def.get("delay", 0.5), 0.1), "mana": 9999, "regen": 999, "cap": dk.size(), "spread": 3.0, "always": "", "affix": {}}, dk); power.grow = Floors.arm(dk, id, el >= 0, Floors.force_of(Floors.place(lv)))
 	for m in dk:
 		var md := Mods.get_mod(m)
 		if not md.is_empty() and Mods.is_shot(md): shot_speed = maxf(md.s * 0.75, 12.0) if md.s > 0.0 else 400.0; break
@@ -585,7 +587,7 @@ func tame() -> bool:
 func _off_limits(p: Vector3) -> bool: return tame() and Enemies.I.in_town(p) and not Enemies.I.in_town(position)      # whoever is in there already may walk out
 
 func _fire(dist: float) -> void:
-	idle_t = randf_range(0.1, 0.5) * lerpf(1.0, 0.5, minf(edge, 1.0))
+	idle_t = randf_range(0.1, 0.5) * lerpf(1.0, 0.5, rush)
 	if def.ai == "leap" and not pounce and "claw" in deck:
 		var d := aim_dir; d.y = 0
 		vel = d.normalized() * minf(6.0 + dist * 1.9, 17.0) + Vector3.UP * clampf(5.0 + maxf(target.global_position.y - position.y, 0.0) * 1.5, 5.0, 15.0); grounded = false
@@ -598,7 +600,7 @@ func _fire(dist: float) -> void:
 	if tree.is_empty(): return
 	var dir := aim_dir
 	if _arc(tree): dir = _lob(tree)
-	Net.cast_all("ecast", [eid, tree, muzzle(), dir, randi()])
+	var k := Floors.hit(Boss.peak(tree)); Net.cast_all("ecast", [eid, tree, muzzle(), dir, randi()] + ([k, true] if k != 1.0 else []))
 	if def.ai == "bomb": hp = 0.0; Enemies.I.kill(self, 0)
 
 func _arc(tree: Array) -> bool:

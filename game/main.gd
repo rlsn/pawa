@@ -135,7 +135,7 @@ func _ground(id: String, known: bool, stay := false) -> String:
 		while true:
 			g = WorldGen.new(Worlds.map_of(id)); g.tick = func(f: float): ui.loading.goal = f * 0.7; await get_tree().process_frame
 			if (known or Geo.beach_at_sea()) and (await g.land() or known): break      # who was there before gets the same map, whatever it is like
-			id = Worlds.on_map(Worlds.map_of(id) + 1, id.substr(9, 8).hex_decode())      # everybody who begins with the same id ends up with the same one
+			id = Worlds.on_map(Worlds.map_of(id) + 1, id.substr(9, 8).hex_decode()) + id.substr(17)      # everybody who begins with the same id ends up with the same one
 		made = await g.finish()
 	await _rebuild(made); await _lit(); _busy = false; if not stay: ui.wait_for(false)
 	return id
@@ -218,16 +218,20 @@ func _end() -> void:
 
 func renew(id: String, level: int, ask := false) -> void:
 	## A new run in the same room: the same people, and everybody starts from nothing. The host's world follows, as for somebody who joins.
+	## Or the lift, also without a room: the next world, where everybody keeps what they carry, see Game.follow. Until we are there the save is the old one.
 	## If it is on another map, everybody builds that first, and what the others say meanwhile waits. ask: the host has told us already, but we could not use it yet.
 	var known := [Game.peer_builds, Game.peer_perks, Game.peer_powers, Game.peer_score].map(func(d): return d.duplicate())
-	Game.poi.halt(); Game.save(); ui.over.visible = false; _end()
+	var on := Worlds.follows(id, Game.world); var alone := not Net.online
+	Game.poi.halt(); Game.drops.bank(); Game.save(); ui.over.visible = false; _end()
 	if Worlds.map_of(id) != Geo.map:
 		Net.held = true; tcam.make_current(); id = await _ground(id, false, true); Net.held = false
-		if not Net.online: Net.leave(); Net.forget(); ui.show_title(); ui.say(Loc.t("Connection lost"), true); return
+		if not Net.online and not alone: Net.leave(); Net.forget(); ui.show_title(); ui.say(Loc.t("Connection lost"), true); return
+	if alone: Game.follow(id); _begin(); Game.say_plus(); return
 	Net.move_on(id, level); Game.enter_room_world(id); _begin(); Game.enter_room()
 	Game.peer_builds = known[0]; Game.peer_perks = known[1]; Game.peer_powers = known[2]; Game.peer_score = known[3]      # nobody says it again just because we begin anew
 	if Net.is_host: for q in Net.peers: Game._send_world(q, true)
 	elif ask: Net.to_host("resync", [])
+	if on: Game.say_plus(); return
 	Game.toast(Loc.t("A new run begins"), Kit.MINT, "door", Loc.f("Still room {0}. Everybody starts from nothing.", [Net.room]))
 
 var _st := 0.0

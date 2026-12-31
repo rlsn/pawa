@@ -34,7 +34,9 @@ func due(b: Boss) -> void:
 func _where(b: Boss) -> String:
 	var l := [Loc.t(Geo.BIOME_NAME[World.I.biome(b.global_position.x, b.global_position.z, b.global_position.y)])]
 	if Floors.endless(): l.append(Loc.f("Wave {0}", [Floors.wave]))
-	elif Game.asc > 0: l.append(Loc.f("Ascension {0}", [Game.asc]))
+	else:
+		if Floors.plus > 0: l.append(Loc.f("NG+{0}", [Floors.plus]))
+		if Game.asc > 0: l.append(Loc.f("Ascension {0}", [Game.asc]))
 	return "   ".join(l)
 
 static func _cast(d: Dictionary) -> Array:

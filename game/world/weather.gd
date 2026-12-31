@@ -254,7 +254,7 @@ func _prey(f: Dictionary) -> Node3D:
 
 func _land(f: Dictionary) -> void:
 	var aim = _prey(f); if aim: f.pos = aim.center()      # a rod does not miss what flies or runs
-	var q: Vector3 = f.pos; var r: float = FALL[f.ev][0]; var el: int = FALL[f.ev][2]; var lv: float = Pois.lvl(q); var c: Color = FALL_COL[f.ev]
+	var q: Vector3 = f.pos; var r: float = FALL[f.ev][0]; var el: int = FALL[f.ev][2]; var lv: float = Pois.lvl(q) if Floors.endless() else Floors.lv(World.I.biome(q.x, q.z, q.y)); var c: Color = FALL_COL[f.ev]
 	match f.ev:
 		"bolt":
 			for k in 3: var s := q + Vector3(randf_range(-7, 7), 58.0, randf_range(-7, 7)); Fx.bolt(s, q, c.lerp(Color.WHITE, 0.4), 0.95 - k * 0.3)

@@ -40,7 +40,7 @@ def main(files):
     if not days:
         sys.exit("no diary in there")
     offered, taken, think, first, rerolls = collections.Counter(), collections.Counter(), [], 0, []
-    deaths, killers, played, bosses, lifts, ideas = collections.Counter(), collections.Counter(), collections.Counter(), collections.defaultdict(list), [], []
+    deaths, killers, played, bosses, lifts, pluses, ideas = collections.Counter(), collections.Counter(), collections.Counter(), collections.defaultdict(list), [], [], []
     for d in days:
         last = None
         for t, wave, what, *a in d:
@@ -61,6 +61,8 @@ def main(files):
                 killers[(a[1] and "with " + a[1]) or a[0] or "the world"] += 1
             elif what == "boss":
                 bosses[floor].append(a[1])
+            elif what == "plus":      # the lift to the next world
+                pluses.append((t, a[0]))
             elif what == "lift":
                 lifts.append((t, a[0]))
             elif what == "idea":
@@ -81,6 +83,8 @@ def main(files):
         print(f"{f:5}  {m:7.0f}  {deaths[f]:6}  {deaths[f] / m * 60 if m else 0:8.1f}  {len(b):6}  {statistics.median(b) if b else '-':>8}")
     if killers:
         print("\nKilled by: " + ", ".join(f"{k} {n}" for k, n in killers.most_common(8)))
+    for t, k in pluses:
+        print(f"\nOn to NG+{k} after {t / 60:.0f} minutes")
     for t, w in lifts:
         print(f"\nLift to wave {w} after {t / 60:.0f} minutes")
 

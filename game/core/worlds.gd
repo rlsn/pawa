@@ -18,6 +18,17 @@ static func new_id(random := false) -> String:
 	return on_map(OS.get_entropy(4).decode_u32(0), OS.get_entropy(4)) if random else OS.get_entropy(8).hex_encode()
 static func on_map(sd: int, rest: PackedByteArray) -> String: return "x%08x%s" % [maxi(sd & 0x3fffffff, 1), rest.hex_encode()]
 static func map_of(id: String) -> int: return maxi(id.substr(1, 8).hex_to_int() & 0x3fffffff, 1) if id.length() >= 17 and id[0] == "x" and id.substr(1, 8).is_valid_hex_number() else 0
+## The lift leads from a world to the next one (NG+). That goes on with the name of the one before and says at the end how many there were: p1, p2 and so on.
+## So a save, a friend who comes later and whoever lost the line on the way all know which world it follows, and how hard it is, without being told.
+const MOST := 99
+static func _mark(id: String) -> int: return id.find("p", 8)      # the rest is hexadecimal
+static func plus_of(id: String) -> int: return clampi(id.substr(_mark(id) + 1).get_slice("a", 0).to_int(), 0, MOST) if _mark(id) > 0 else 0
+static func _line(id: String) -> String: var s := id.left(_mark(id)) if _mark(id) > 0 else id; return "x" + s.substr(9, 8) if map_of(s) > 0 else s.left(16)      # what all of them share. A random map is another one every time
+static func after(id: String) -> String: return (new_id(true).left(9) + _line(id).substr(1) if map_of(id) > 0 else _line(id)) + "p%d" % mini(plus_of(id) + 1, MOST)
+static func follows(id: String, was: String) -> bool: return was != "" and plus_of(id) > plus_of(was) and _line(id) == _line(was) and (map_of(id) > 0) == (map_of(was) > 0)
+func before(id: String) -> String:
+	## The world of ours that this one goes on from, or nothing.
+	var l := all.keys().filter(func(k): return follows(id, k) and int(all[k].asc) < Asc.TOP); l.sort_custom(func(a, b): return plus_of(a) > plus_of(b) or plus_of(a) == plus_of(b) and all[a].t > all[b].t); return "" if l.is_empty() else l[0]
 static func now() -> float: return Time.get_unix_time_from_system()
 static func read(path: String) -> Dictionary:
 	var d = JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null

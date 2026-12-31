@@ -193,9 +193,19 @@ static func heft(key: String, t: String, lv: float, p := Vector3.ZERO, first := 
 		var b0: int = E[t].b.reduce(func(a, b): return b if b < Geo.MAIN and a < 0 else a, -1) if E.has(t) else -1
 		return mean(key, CLASSIC[clampi(roundi(lv), 0, 10)]) / mean(key, b0) if b0 >= 0 else 1.0
 	if Geo.map == 0 or not E.has(t) or Geo.where(p) > 0 or Vector2(p.x, p.z).distance_to(Geo.CITY) < Geo.CITY_R + 14.0: return 1.0      # the city and the hidden places keep their level
-	var at := -1
+	var at := -1; if not first: lv -= Floors.base()
 	for b in E[t].b: if b < Geo.MAIN and (at < 0 or absf(Geo.LEVEL[b] * 0.85 - lv) < absf(Geo.LEVEL[at] * 0.85 - lv)): at = b      # from what everybody is told about it, so it comes out the same for all
 	return mean(key, CLASSIC[Geo.LEVEL[at]]) / mean(key, at) if at >= 0 else 1.0
+
+static func part(t: String, lv: float, p := Vector3.ZERO) -> float:
+	## How much more health this kind has than the usual monster of its place. So however tough those who live somewhere are among themselves, on average they last as long as everywhere.
+	var l: Array = E[t].b; if l.is_empty(): return 1.0
+	lv -= Floors.base()
+	var at: int = l[0]; var here := [-1, B_CLOUD, B_CAVE, B_DEEP][Geo.where(p)] as int
+	if here in l: at = here
+	elif not Floors.endless(): for b in l: if absf(Geo.LEVEL[b] * 0.85 - lv) < absf(Geo.LEVEL[at] * 0.85 - lv): at = b
+	return E[t].hp / mean("hp", at)
+const B_CLOUD := Geo.B.CLOUD; const B_CAVE := Geo.B.CAVE; const B_DEEP := Geo.B.DEEP
 
 static func pick(rng: RandomNumberGenerator, biome: int, chief := false) -> String:      # chief: for an elite that has to last, so nobody who blows up
 	var tot := 0.0
@@ -209,12 +219,12 @@ static func pick(rng: RandomNumberGenerator, biome: int, chief := false) -> Stri
 	return c[-1] if not c.is_empty() else "thug"
 
 ## Elites come in three tiers. The first has two powers and each of the others one more (Tricks.learn), and they do more of it, sooner (Tricks.pause).
-## Everything else that tells them apart is here, with a first row for those who are no elites. gold: coins, mod: how likely a module is, core: a potential.
+## Everything else that tells them apart is here, with a first row for those who are no elites. hp: they last 11, 16 and 25 seconds where the others last 6, see Floors.COMMON. gold: coins, mod: how likely a module is, core: a potential.
 const TIER := [
 	{"hp": 1.0, "dmg": 1.0, "size": 1.0, "rest": 1.0, "gold": 1.0, "mod": 0.0, "core": 0.0},
-	{"hp": 3.2, "dmg": 1.25, "size": 1.28, "rest": 1.0, "gold": 4.0, "mod": 0.07, "core": 0.022},
-	{"hp": 5.0, "dmg": 1.35, "size": 1.42, "rest": 0.88, "gold": 8.0, "mod": 0.10, "core": 0.031},
-	{"hp": 7.5, "dmg": 1.45, "size": 1.6, "rest": 0.76, "gold": 16.0, "mod": 0.15, "core": 0.044},
+	{"hp": 11.0 / 6.0, "dmg": 1.25, "size": 1.28, "rest": 1.0, "gold": 4.0, "mod": 0.07, "core": 0.022},
+	{"hp": 16.0 / 6.0, "dmg": 1.35, "size": 1.42, "rest": 0.88, "gold": 8.0, "mod": 0.10, "core": 0.031},
+	{"hp": 25.0 / 6.0, "dmg": 1.45, "size": 1.6, "rest": 0.76, "gold": 16.0, "mod": 0.15, "core": 0.044},
 ]
 static func coded(el: int, r: int) -> int: return el + ELITE.size() * (maxi(r, 1) - 1)      # what is wrong with it and its tier, in one number
 static func rank(code: int) -> int: return 0 if code < 0 else clampi(code / ELITE.size() + 1, 1, 3)
