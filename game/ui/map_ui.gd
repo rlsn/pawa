@@ -180,7 +180,7 @@ func _world() -> void:
 	for q in Game.puppets.values(): if Geo.where(q.global_position) == 0: _mate(w2.call(q.global_position), q)
 	_me(w2.call(here)); if not travel: tip = _chips(_any, true, tip)
 	# side board
-	var x: float = b.x; var y: float = b.y; var bw: float = b.w; Kit.text(self, Vector2(x, y), Loc.t("Metro") if travel else Loc.t("World map"), 46, Color.WHITE, "head", 0, bw); y += 34
+	var x: float = b.x; var y: float = b.y; var bw: float = b.w; Kit.text(self, Vector2(x, y), Loc.t("Metro") if travel else Loc.t("World map") + ("" if Floors.plus == 0 else "   " + Loc.f("NG+{0}", [Floors.plus])), 46, Color.WHITE, "head", 0, bw); y += 34
 	if travel: Kit.text(self, Vector2(x, y), Loc.t("Pick a blue station and you're there."), 17, Kit.SUN, "bold", 0, bw); y += 34
 	elif Game.stations.size() < 2: Kit.text(self, Vector2(x, y), Loc.t("Find metro stations to travel between them."), 17, Kit.DIM, "bold", 0, bw); y += 34
 	if not nxt.is_empty() and not travel:
@@ -299,7 +299,7 @@ func _places(w2: Callable, here: Vector3, tip: Dictionary, near: float) -> Dicti
 	var seen := []; var hot_c := Enemies.I.hot_camps(); _any = {}
 	for c in Enemies.I.camps: if Geo.where(c.p + Vector3.UP) == 0 and (hot_c.has(c.id) or Game.found.has(str(c.id))): seen.append(["f" + str(c.id), c.p, "camp", hot_c.get(c.id, ""), 1.0, Loc.f("Monster camp, tier {0}", [Enemies.I.tier_of(c, hot_c)])])
 	seen.sort_custom(func(p, q): return p[3] != "" and q[3] == "")
-	for id in Game.poi.stock: if Game.fog.knows(Game.poi.stock[id].d.p): seen.append(["s%d" % id, Game.poi.stock[id].d.p, "shop", "", 1.0, Loc.t(Game.poi.stock[id].d.n)])
+	for id in Game.poi.stock: if Game.fog.knows(Game.poi.stock[id].d.p): seen.append(["s%d" % id, Game.poi.stock[id].d.p, "shop", "", 0.45 if Game.poi.shut(id) else 1.0, Loc.t(Game.poi.stock[id].d.n)])
 	for id in Game.poi.nodes:
 		var d: Dictionary = Game.poi.nodes[id].d
 		if KINDS.has(d.t) and Geo.where(d.p + Vector3.UP) == 0 and Game.found.has(str(id)) and not (d.t == "chest" and Game.poi.opened.has(id)): seen.append(["f" + str(id), d.p, d.t, "", 0.45 if Game.poi.opened.has(id) else 1.0, Loc.t(KINDS[d.t][0])])
@@ -325,6 +325,7 @@ func _places(w2: Callable, here: Vector3, tip: Dictionary, near: float) -> Dicti
 			if hover == id:
 				var dy: float = e[1].y - here.y; var s := Loc.f("{0} m away", [int(here.distance_to(e[1]))])
 				if absf(dy) > 7.0: s += "   " + (Loc.f("{0} m above you", [int(dy)]) if dy > 0.0 else Loc.f("{0} m below you", [int(-dy)]))
+				if k == "shop": var need: int = Game.poi.shut(int(id.substr(1))); if need: s = Pois.shut_text(need) + "   " + s
 				if e[3] != "": s = Loc.f("Tougher since {0} fell, with a better prize", [Loc.t(Geo.BOSS_NAME[e[3]])]) + "   " + s
 				tip = {"p": q, "t": e[5], "s": s}
 	return tip

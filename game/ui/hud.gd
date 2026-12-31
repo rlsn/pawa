@@ -158,6 +158,17 @@ func _vitals(S: Vector2, p: Player) -> void:
 	var o := Vector2(40, S.y - 78); var w := minf(300.0 + (p.max_hp - 100.0) * 0.5, 460.0); var hr := clampf(p.hp / p.max_hp, 0, 1); var hc := Color("ff4d6a").lerp(Kit.MINT, smoothstep(0.2, 0.6, hr))
 	Kit.bar(self, Rect2(o, Vector2(w, 30)), hp_lag, Color(1, 1, 1, 0.55), 7.0)
 	Kit.slab(self, Rect2(o, Vector2(w * hr, 30)), hc, 7.0); Kit.slab(self, Rect2(o + Vector2(5, 0), Vector2(w * hr, 9)), Color(1, 1, 1, 0.22), 2.0)
+	if p.blade.gray > 0.0:
+		var gray := minf(p.blade.gray / p.max_hp, 1.0 - hr)
+		draw_rect(Rect2(o + Vector2(w * hr, 1), Vector2(w * gray, 28)), Color("b9ccd9"))
+	if p.blade.count > 0 and is_instance_valid(p.blade.third_target) and not p.blade.third_target.dead:
+		for j in 3:
+			var pos := S * 0.5 + Vector2((j - 1) * 10, 27)
+			draw_circle(pos, 4.0, Kit.INK)
+			draw_circle(pos, 2.8, BladeSkills.AMBER if j < p.blade.count else Kit.DIM)
+	if p.blade.return_hand >= 0 and p.blade.return_until > Fx.I.now:
+		var anchor := S * 0.5
+		draw_arc(anchor, 15, -PI / 2, TAU * (p.blade.return_until - Fx.I.now) / 1.2 - PI / 2, 28, BladeSkills.ICE, 3.0, true)
 	for k in range(1, int(p.max_hp / 25.0)): var x := o.x + w * k * 25.0 / p.max_hp; draw_line(Vector2(x + 7, o.y), Vector2(x, o.y + 30), Color(Kit.INK, 0.45), 2.0, true)
 	var nw := Kit.text(self, o + Vector2(14, 24), Kit.num(ceilf(p.hp)), 27, Color.WHITE, "num", 0, 0.0, 8); Kit.text(self, o + Vector2(20 + nw, 24), "/ " + Kit.num(p.max_hp), 16, Color(1, 1, 1, 0.9), "bold", 0, 0.0, 5)
 	var nd := 2 + int(Game.stat("dashes"))
@@ -324,6 +335,7 @@ func _corner(S: Vector2) -> void:
 		Kit.text(self, Vector2(cx, y), Loc.f("Wave {0}", [Floors.wave]) + "   " + Loc.f("Level {0}", [int(Floors.level()) + 1]), 17, Kit.SUN, "head", 1, 220, 5); var l := Floors.rules.map(func(k): return Floors.RULES[k][2]) + ([Floors.GIFTS[Floors.gift][2]] if Floors.gift != "" else []); var rn := l.size()
 		for i in rn: var rc := Vector2(cx + (i - (rn - 1) * 0.5) * 30.0, y + 21); draw_circle(rc, 13, Color(Kit.INK, 0.85) if i < Floors.rules.size() else Color(Color("6a5200"), 0.9), true, -1, true); draw_texture_rect(Icons.tex(l[i]), Rect2(rc - Vector2(9, 9), Vector2(18, 18)), false)
 		y += 54.0 if rn > 0 else 22.0
+	if Floors.plus > 0: Kit.text(self, Vector2(cx, y), Loc.f("NG+{0}", [Floors.plus]), 17, Kit.SUN, "head", 1, 220, 5); y += 21.0
 	if Game.asc > 0: Kit.text(self, Vector2(cx, y), Asc.title(Game.asc), 15, Asc.color(Game.asc), "bold", 1, 220, 5)
 
 func _weather(S: Vector2) -> void:

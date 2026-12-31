@@ -30,7 +30,7 @@ static func grade(rng: RandomNumberGenerator, k: String, level: float, luck := 0
 	r = maxi(r, least); return mini(r + 1, 4) if luck > 0.0 and rng.randf() < luck * LUCK else r
 const FOND := 0.35             # how often a module is one that its region is fond of. How rare it is has been rolled before that, so no region is richer than another
 const FAVOURITES := [          # by Geo.B. Every region has something common, uncommon and rare, the first ones are what the map shows
-	["potato", "duck", "dodge", "trolley", "bees", "cat", "ball", "quick", "breakfast", "p_comfy", "broom", "nest", "sedan"],
+	["potato", "duck", "dodge", "trolley", "bees", "cat", "ball", "quick", "breakfast", "p_comfy", "broom", "nest", "sedan", "reclaim"],
 	["frogs", "imp", "webs", "stag", "home", "saw", "float", "sidekick", "bees", "nest", "wish", "passon", "credit"],
 	["frost", "snowball", "long", "cryo", "critice", "snowcloud", "m_ice", "later", "attention", "p_layer", "overpaid", "nobody"],
 	["traffic", "miles", "hubcap", "rush", "fire", "mach", "fast", "molotov", "t_fire", "brim", "firecloud", "sedan"],
@@ -38,7 +38,7 @@ const FAVOURITES := [          # by Geo.B. Every region has something common, un
 	["banana", "water", "coffee", "grapple", "magnet", "cloud", "duck", "m_wet", "critwet", "p_fins", "inhale", "dance"],
 	["card", "cease", "tips", "invoice", "shake40", "train", "mum", "clip", "ooo", "filler", "micro", "vending", "gossip", "army", "takeover", "orbital"],
 	["quills", "slowburn", "exit", "bleed", "vamp", "crew", "buck", "confetti", "hook", "steal", "nado", "recall", "hole"],
-	["palm", "levit", "shuriken", "slash", "cutfirst", "bubble", "focus", "zerog", "desk", "veil", "if_calm", "heal", "paid"],
+	["palm", "levit", "shuriken", "slash", "cutfirst", "bubble", "focus", "zerog", "desk", "veil", "if_calm", "heal", "paid", "roundtrip", "divineblade"],
 	["toaster", "hotpotato", "crunch", "brim", "critburn", "firecloud", "coffee", "m_fire", "tnt", "fire", "follow", "m_boom", "meteor", "dragon"],
 	["stare", "chaos", "forkspear", "lag", "wildcard", "phase", "later", "glitter", "laser", "echoes", "tele", "dup2", "hole", "nobody"],
 	["lift", "pigeon", "blower", "if_air", "plan", "zap", "float", "zerog", "m_zap", "p_jump", "wish", "call", "orbital"],
@@ -65,7 +65,7 @@ static func rise(level: float) -> float: return 1.0 + 0.03 * clampf(level, 0.0, 
 const CATCH_UP := {"mods": [6, 5], "cores": 0.6, "gold": [150, 120], "cut": 0.8}      # cut: a fifth less, so whoever comes late stays below those who were there
 static func catch_up(rng: RandomNumberGenerator, bosses: int, level: int, room: int, first := true) -> Dictionary:
 	## {items, gold, perks}. room: what the bag has space for. first: they have nothing from this world yet, so the half dozen and the first coins as well.
-	var el := level * 0.97 + 0.3; var n := kit_size(bosses, first); var cores: int = n.cores; var out := {"items": [], "gold": n.gold, "perks": bosses}
+	var el := level * 0.97 + 0.3; var n := kit_size(bosses, first); var cores := mini(n.cores, 8); var out := {"items": [], "gold": n.gold, "perks": bosses}
 	for i in mini(cores, maxi(room, 0)): out.items.append(core(rng, el, 0.0, 1))
 	for i in mini(n.mods, maxi(room - cores, 0)): out.items.append(module(rng, "goods", el, 0.0, [Mods.T.PROJ, Mods.T.MOD, Mods.T.MULTI, -1][i % 4]))
 	return out

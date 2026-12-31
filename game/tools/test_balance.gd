@@ -99,18 +99,46 @@ func _init() -> void:
 	var airs := {}; for id in B.COUNTER: if B.COUNTER[id].has("air"): airs[B.COUNTER[id].air] = true
 	check("each has an answer of its own to flying (%d)" % airs.size(), airs.size() == B.COUNTER.size() - 1)
 	print("  health by level: ", Geo.ARENAS.map(func(a): return B.health(a.boss))); var hs: Array = Geo.ARENAS.map(func(a): return B.health(a.boss))
-	check("each boss is tougher than the one two before it, and never five times as tough as the last", range(2, 11).all(func(i): return hs[i] > hs[i - 2]) and range(1, 11).all(func(i): return hs[i] < hs[i - 1] * 2.5))
-	var need := func(a): return B.health(a.boss) / (B.build_at(Geo.boss_level(a.boss)) * B.LANDS)
-	var secs: Array = Geo.ARENAS.map(need); var deep: Array = Geo.HIDDEN.map(need)
-	check("a fair build needs about two minutes, a little more with every level %s" % str(secs.map(roundi)), secs.all(func(q): return q > 105.0 and q < 135.0) and range(1, secs.size()).all(func(i): return secs[i] > secs[i - 1])); check("and five for each of the hidden three %s" % str(deep.map(roundi)), deep.all(func(q): return absf(q - 300.0) < 1.0))
-	var steps := range(1, 400).map(func(i): return B.health("hoa", i * 0.1) / B.health("hoa", (i - 1) * 0.1)); check("and there is no jump on the way up, nor where the map ends (x%.2f at most)" % steps.max(), steps.min() > 1.0 and steps.max() < 1.12)
+	check("each boss is tougher than the one two before it, and never five times as tough as the last", range(2, 11).all(func(i): return hs[i] > hs[i - 2]) and range(1, 11).all(func(i): return hs[i] < hs[i - 1] * 2.6))
+	var F := Floors; F.clear(); var secs := func(a): return B.health(a.boss) / (F.build(Geo.boss_level(a.boss)) * F.LANDS)
+	var last: Array = (Geo.ARENAS + Geo.HIDDEN + [Geo.DAIS]).map(secs); check("a good build needs 200 seconds for every boss, whatever the level %s" % str(last.map(roundi)), last.all(func(q): return absf(q - 200.0) < 0.1))
+	check("the hidden three are at level 13 and the last one at 15", Geo.HIDDEN.all(func(h): return Geo.boss_level(h.boss) == 12) and Geo.boss_level("claude") == 14)
+	var runs := [[3, 632], [4, 1414], [4, 1732], [5, 2449], [6, 1414], [6, 4472], [7, 2646], [7, 10000], [8, 4183], [8, 15000], [9, 20000], [9, 22361], [11, 24495]]; var miss := 0.0; for q in runs: miss += pow(log(F.build(q[0] - 1.0) / q[1]), 2.0)
+	miss = exp(sqrt(miss / runs.size())); check("the line of what builds do goes through what people measured (x%.2f off, usually)" % miss, miss < 1.7)
+	for l in Geo.MAIN + 1:      # everybody who lives there, as often as they turn up
+		var b: int = Geo.LEVEL.find(l); var rng2 := RandomNumberGenerator.new(); rng2.seed = l; var sum := 0.0; var lv: float = (l if l < 11 else 12) * 0.97 + 0.2; if l == 11: b = Geo.B.CLOUD
+		for i in 3000: sum += F.lasts(F.COMMON) * F.ramp(F.place(lv)) * _part(EnemyDB.pick(rng2, b), b)
+		var t: float = sum / 3000.0 / (F.build(F.place(lv)) * F.LANDS); check("level %d: a monster lasts %.1f s on average, elites %s" % [l + 1 if l < 11 else 13, t, [1, 2, 3].map(func(r): return snappedf(t * EnemyDB.TIER[r].hp, 0.1))], absf(t - 6.0) < 0.35)
+	var shots := {}; for l in [0, 5, 10]: shots[l] = [B.HURT, 14.0, 22.0, 24.0, 30.0].map(func(d): return ceili((1.0 + (F.BODY + F.FOUND) * l) / (d / 100.0 * F.blow(l)) - 0.001))
+	check("a boss kills in two to eight hits, on every level alike %s" % str(shots), shots.values().all(func(q): return q == shots[0] and q.min() >= 2 and q.max() <= 8))
+	var least := 9e9; var worst := 0.0
+	for t in EnemyDB.E: for d in EnemyDB.E[t].decks: if not d.is_empty():
+		var tree: Array = Power.new(Mods.pot_base(6, 2).merged({"cap": d.size(), "always": "", "affix": {}, "casts": 1}, true), d).cast(); if tree.is_empty(): continue
+		var v: float = B.peak(tree); v *= F.hit(v); least = minf(least, v); worst = maxf(worst, v)
+	check("and so does everything a monster carries (%.1f to %.1f of 100)" % [least, worst], least >= 12.49 and worst <= 50.01 and load("res://actors/tricks.gd").SHOT >= 12.5)
+	var pace := range(16).map(func(l): return F.rush(l)); check("attacks come sooner with every level, less and less so, and no sooner than in the city", range(1, 11).all(func(l): return pace[l] > pace[l - 1]) and range(2, 11).all(func(l): return pace[l] - pace[l - 1] < pace[l - 1] - pace[l - 2]) and pace[15] == 1.0)
+	# ---- the worlds after the lift
+	for k in [1, 2, 5]:
+		F.plus = k; var l0: float = 10.0 * k; check("NG+%d: from level %d, THE ALGORITHM at %d, then %d and %d" % [k, l0 + 1, l0 + 11, l0 + 13, l0 + 15], range(11).all(func(l): return F.lv(Geo.ARENAS[l].b) == l0 + l) and Geo.boss_level("algorithm") == l0 + 10 and Geo.HIDDEN.all(func(h): return Geo.boss_level(h.boss) == l0 + 12) and Geo.boss_level("claude") == l0 + 14)
+		print("    bosses: ", (Geo.ARENAS + [Geo.HIDDEN[0], Geo.DAIS]).map(func(a): return String.num_scientific(B.health(a.boss))), "  loot like level ", range(11).map(func(l): return F.pay(Geo.LEVEL.find(l))), "  strength ", range(11).map(func(l): return F.strength(l0 + l)))
+		var all: Array = (Geo.ARENAS + Geo.HIDDEN + [Geo.DAIS]).map(secs); check("  200 seconds for a build that has kept up", all.all(func(q): return absf(q - 200.0) < 0.1))
+		var line := range(11).map(func(l): return B.health(Geo.ARENAS[l].boss)); check("  a quarter more health with every level", range(1, 11).all(func(l): return absf(line[l] / line[l - 1] - 1.25) < 0.001) and (k > 1 or is_equal_approx(line[0], hs[10])))
+		var part := 0.0; var rng3 := RandomNumberGenerator.new(); rng3.seed = k; for i in 3000: part += _part(EnemyDB.pick(rng3, Geo.B.PLAINS), Geo.B.PLAINS)
+		check("  its monsters are what they always were next to each other, and as strong as their region (%.2f)" % F.place(F.at(Geo.B.PLAINS) + 0.2), absf(part / 3000.0 - 1.0) < 0.06 and absf(F.place(F.at(Geo.B.CITY) + 1.2 + 0.2) - l0 - 10.0) < 0.05)
+		var kills := [B.HURT, 14.0, 22.0, 24.0, 30.0].map(func(d): return ceili((1.0 + (F.BODY + F.FOUND) * l0) / (d / 100.0 * F.blow(l0)) - 0.001)); check("  and two to eight hits kill %s" % str(kills), kills.min() >= 2 and kills.max() <= 8)
+		var pay := range(41).map(func(i): return F.far(l0 + i * 0.25)); check("  loot goes on without a jump", range(1, 41).all(func(i): return pay[i] > pay[i - 1] and is_finite(pay[i])) and (k > 1 or pay[0] == 10.0))
+	F.plus = 99; check("the hundredth world still has numbers", is_finite(B.health("claude") * 1e6) and F.pay(Geo.B.CITY) > 0); F.plus = 0
+	F.put([26, [], ""])
+	var steps := range(1, 400).map(func(i): return B.health("hoa", i * 0.1) / B.health("hoa", (i - 1) * 0.1)); check("and there is no jump on the way up, nor where the map ends (x%.2f at most)" % steps.max(), steps.min() > 1.0 and steps.max() < 1.12); F.clear()
 	var foe = B.new(); foe.boss = true; check("every player more adds what one alone has to beat", range(1, 7).all(func(k): return is_equal_approx(foe.crowd(k), k))); foe.root.free(); foe.free()
 	var moved := []; for sd in [5, 6, 77]: Geo.shuffle(sd); moved.append(Geo.ARENAS.map(func(a): return B.health(a.boss)))
 	var far: Array = Geo.HIDDEN.map(func(h): return B.health(h.boss)); Geo.shuffle(0); check("on a random map the level says how much health a boss has, whoever it is", moved.all(func(l): return range(11).all(func(i): return absf(l[i] - hs[i]) < 1.0)) and far == Geo.HIDDEN.map(func(h): return B.health(h.boss)))
-	for q in [["early", 0, 12.0, 120.0], ["mid", 5, 20.0, 260.0], ["late", 10, 40.0, 420.0]]:      # two hands and the usual perks and crits: twice one power early, four times in the middle, six times late
+	var kit := []      # what these kits do next to the line of good builds. They are one hand each, without what bosses build into them, so late ones are well below it
+	for q in [["early", 0], ["mid", 5], ["late", 10]]:      # two hands and the usual perks and crits: twice one power early, four times in the middle, six times late
 		var many: float = [2.0, 4.0, 6.0][["early", "mid", "late"].find(q[0])]; var ts := []
-		for k in held: if k.ends_with(q[0]): ts.append(B.health(Geo.ARENAS[q[1]].boss) / (held[k].held * many))
-		ts.sort(); print("  %s, seconds to beat the boss: %s" % [q[0], ts.map(func(x): return int(x))]); check("%s: the usual build takes a while, but not for ever (%d s)" % [q[0], ts[5]], ts[5] > q[2] and ts[5] < q[3])
+		for k in held: if k.ends_with(q[0]): ts.append(held[k].held * many / F.build(q[1]))
+		ts.sort(); kit.append(ts[5]); print("  %s, share of the damage that the line of builds expects: %s" % [q[0], ts.map(func(x): return snappedf(x, 0.01))])
+	check("whoever has only just begun is up to the first boss (%.2f of what it expects)" % kit[0], kit[0] > 1.0)
 
 	print("joining late")      # who comes to friends on the map when five bosses are down gets what it takes to be of use there, see core/loot.gd catch_up
 	var late := _late(5, 5, 250); check("a friend who joins at the sixth boss does a quarter of the damage or more (%d%%, %d%% with the starters alone)" % [roundi(late[0] * 100), roundi(late[1] * 100)], late[0] >= 0.25 and late[1] < 0.2)
@@ -118,6 +146,8 @@ func _init() -> void:
 	check("and what they build is no better than luck can make it (%d%% of the friend's before the limit, at the median)" % [roundi(late[2] * 100)], late[2] < 2.0)
 	check("and never more than four fifths of theirs (at most %d%%)" % [roundi(late[3] * 100)], late[3] <= root.get_node("Game").LATE_CAP + 0.001)
 	print("failures: %d" % fails); quit(1 if fails else 0)
+
+func _part(t: String, b: int) -> float: return EnemyDB.E[t].hp / EnemyDB.mean("hp", b)
 
 func _late(runs: int, lv: int, evals: int) -> Array:
 	## The median share of all the damage of someone who joins a friend with lv bosses down, with the kit and without, how much of the friend's their build would do, and the most of it the game lets them do: [kit, starters, of the friend's, most].

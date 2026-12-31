@@ -14,7 +14,7 @@ const BIOME_NAME := ["Mellow Springs", "The Whisperwood", "Mount Overtime", "Rou
 const MAIN := 11                # the biomes on the map. The rest are hidden, see REALMS
 const BIOME_SUB := ["suburb, population: nervous", "camping permitted, surviving optional", "bring a jacket", "next petrol: 400 km", "do not lick anything", "all-exclusive resort", "it never sleeps, it buffers", "where the red wind carved the sky", "inhale, exhale, reload", "everything is due yesterday", "the place you requested could not be found", "it is just somebody else's island", "everything nobody got round to", "no lifeguard on duty"]
 # What follows up to the arenas is different on a random map, see shuffle(). Written like constants because that is how everybody reads it.
-static var LEVEL := [0, 2, 7, 4, 6, 1, 10, 3, 5, 8, 9, 12, 10, 11]          # by biome; players see it counted from 1
+static var LEVEL := [0, 2, 7, 4, 6, 1, 10, 3, 5, 8, 9, 12, 12, 12]          # by biome; players see it counted from 1
 const BIOME_COLOR := [Color("7fc45a"), Color("3f8a4f"), Color("eaf4ff"), Color("e0a45c"), Color("8a9a3c"), Color("f1d79a"), Color("8c93a8"), Color("da7050"), Color("ff9ec4"), Color("ff6a35"), Color("3dd8f5"), Color("a9c8ff"), Color("b07a4a"), Color("2f8fb8")]
 
 # the ring: degrees clockwise from the strait where one biome ends and the next begins
@@ -111,8 +111,8 @@ static var HIDDEN := [               # nobody has to beat these. "at" is within 
 	{"boss": "legacy", "p": Vector2(532, -616), "y": -106.0, "at": Vector2(0, -84), "b": B.CAVE, "r": 60.0},
 	{"boss": "deepfake", "p": Vector2.ZERO, "y": -78.0, "at": Vector2(0, -90), "b": B.DEEP, "r": 62.0},
 ]
-## And one more that is on no list, not even in the museum. It has no region of its own and counts as hard as the hardest of them, see world/terrace.gd.
-const DAIS := {"boss": "claude", "p": Vector2.ZERO, "y": 3.0, "b": B.CLOUD, "r": 118.0}
+## And one more that is on no list, not even in the museum. It has no region of its own, but a level: two above theirs, see world/terrace.gd.
+const DAIS := {"boss": "claude", "p": Vector2.ZERO, "y": 3.0, "b": B.CLOUD, "r": 118.0, "lv": 14}
 static func pit(x: float, z: float) -> float: var g: Vector3 = REALMS[2].gate; return Vector2(x - g.x, z - g.z).length()      # how far from the middle of the way down
 static func deep(x: float, z: float) -> bool: return Vector2(x, z).distance_squared_to(REALMS[3].c) < DEEP_R * DEEP_R
 static func _in(r: int, x: float, z: float) -> bool: var c: Vector2 = REALMS[r].c; return absf(x - c.x) < RHALF and absf(z - c.y) < RHALF
@@ -125,7 +125,7 @@ static func realm_at(x: float, z: float, y: float) -> int:
 static func where(p: Vector3) -> int: return realm_at(p.x, p.z, p.y)
 static func together(a: Vector3, b: Vector3) -> bool: return where(a) == where(b)      # on the same map
 static func hidden(r: int) -> Dictionary: return HIDDEN[r - 1]
-static func boss_level(id: String) -> int: return LEVEL[arena(id).b]
+static func boss_level(id: String) -> int: var a := arena(id); return a.get("lv", LEVEL[a.b]) + Floors.base()
 
 static func weights(x: float, z: float) -> Array:
 	## How much of each biome is here, fading over about 60 m at the borders. Adds up to 1.

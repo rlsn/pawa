@@ -117,7 +117,7 @@ func _draw() -> void:
 		var k: String = Game.DRINK_KEYS[i]; var dr := Hud.drink_rect(S, i); if dr.end.x > D.position.x: break
 		if not Hud.has_drink(k): continue
 		areas.append([dr, "drink", k]); if _hot(dr) and drag.is_empty(): tip = {"drink": k, "r": dr}
-	_friends(D.position.x); _me((e - 1.0) * 320.0); _choices((e - 1.0) * 320.0); _own_perks((e - 1.0) * 320.0)
+	_friends(D.position.x); _me((e - 1.0) * 320.0); _choices((e - 1.0) * 320.0)
 	if not calm and open_t < 7.0 and not tip.has("drink") and not Game.tut.has("equip"):      # until you have fitted something
 		var a := smoothstep(0.1, 0.4, open_t) * smoothstep(7.0, 6.0, open_t); var hx := D.position.x - 24.0; var hy := S.y - (72.0 if hx > 900.0 else 190.0)      # beside the health bar when there is room
 		if not Pad.live(): Kit.keys(self, Vector2(hx, hy), [Pad.steer() + [Loc.t("Move")], ["click", Loc.t("Drag the view to look around")]], a, 2, 15)
@@ -231,9 +231,12 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 	var odd: String = ss.tags.keys()[0] if now < 0.5 and not ss.tags.is_empty() else ""      # it does something, only not damage
 	_compare(i, pw, pv, ss, heals or odd != "" or hide)
 	dps[i] = now; var rx := r.end.x - 16
+	var close: bool = ss.tags.has("close") and pw.slots.any(func(id): return id != "" and pw.word_of(id).get("kind", "") in Mods.HAND_KINDS)
+	if close and not hide and _hot(Rect2(rx - 138, y - 25, 140, 54)):
+		tip = {"attr": Loc.f("DPS on hit under 5 m  {0}    |    5 m or more  {1}", [Kit.num(roundf(now)), Kit.num(roundf(pw.distant_damage()))]), "r": Rect2(rx - 138, y - 25, 140, 54)}
 	Kit.text(self, Vector2(rx, y + 5), "?" if hide else ("-" if odd != "" else (Kit.num(roundf(now)) if now >= 10.0 or not heals else "%.1f" % now)), 34, Kit.MINT if heals else Kit.SUN, "num", 2, 110)
 	if delta_t[i] < 2.2 and not hide and versus[i].is_empty(): var good: bool = delta[i] > 0; var dc := Color(Kit.MINT if good else Kit.RED, smoothstep(2.2, 1.6, delta_t[i])); var dw := Kit.text(self, Vector2(rx, y + 23), Kit.plus(roundf(delta[i])), 16, dc, "num", 2); Kit.tri(self, Vector2(rx - dw - 11, y + 17), 6.0, -PI * 0.5 if good else PI * 0.5, dc)
-	else: Kit.text(self, Vector2(rx, y + 22), Loc.t(Why.TAGS[odd]) if odd != "" else (Loc.t("Healing per second") if heals else Loc.t("Damage per second")), 13, Kit.DIM, "bold", 2, 140)
+	else: Kit.text(self, Vector2(rx, y + 22), Loc.t(Why.TAGS[odd]) if odd != "" else (Loc.t("Healing per second") if heals else (Loc.t("Close-range DPS") if close else Loc.t("Damage per second"))), 13, Kit.DIM, "bold", 2, 140)
 	# what the mana allows. What is wrong with single modules is marked on them
 	if pv.is_empty(): Kit.text(self, Vector2(x, y + (52 if tall else 21)), Loc.t("Nothing to cast yet. Drop a shot in here."), 14, Kit.RED, "bold", 0, r.size.x - 236)
 	elif not hide: WhyUi.mana(self, Rect2(r.position + Vector2(24, 68), Vector2(r.size.x - 40, 18)) if tall else Rect2(x, y + 9, r.size.x - 220, 18), pw)
@@ -562,24 +565,34 @@ func _pocket(q: Rect2, a: float, live: bool) -> void:
 const PERK_ROW := 7
 const PERK_ROWS := 4
 func _mine() -> Array: return [] if Game.practice else Game.perks.filter(func(k): return Game.PERKS.has(k))      # the practice room has them all on a shelf
+const SCORE_H := 50.0          # the part of your card over the perks
 func me_box() -> Rect2:
-	## Upper left, under a boss's health. The practice room keeps no score.
-	return Rect2(36, 40.0 if Game.boss == null else 130.0, Hud.CARD, 50) if visible and not Game.practice else Rect2()
+	## Your own card, upper left, under a boss's health: how you are doing and every perk you have. The practice room keeps no score.
+	if not visible or Game.practice: return Rect2()
+	var rows := mini(ceili(_mine().size() / float(PERK_ROW)), PERK_ROWS); return Rect2(36, 40.0 if Game.boss == null else 130.0, Hud.CARD, SCORE_H + (rows * 34.0 + 11.0 if rows > 0 else 0.0))
 func own_end() -> float:
 	## Where your friends' cards begin, or 0 when nothing of yours is above them.
-	var r := perks_box(); if r.size.y <= 0.0: r = _above()
-	return r.end.y + 8.0 if r.size.y > 0.0 else 0.0
+	var r := choose_box(); if r.size.y > 0.0: return r.end.y + (14.0 if Game.choices() > 1 else 8.0)
+	r = me_box(); return r.end.y + 8.0 if r.size.y > 0.0 else 0.0
 
 func _me(off: float) -> void:
-	## How you are doing in this run, the same numbers your friends' cards have.
+	## How you are doing in this run, the same numbers your friends' cards have, and below them your perks in the order you got them.
 	var r := me_box(); if r.size.y <= 0.0: return
 	r.position.x += off; Kit.plate(self, r, Game.HERO_COLORS[Game.color % Game.HERO_COLORS.size()]); areas.append([r, "me", 0])
 	Kit.text(self, r.position + Vector2(24, 21), Game.name_of(Net.my_id), 16, Color.WHITE, "bold", 0, r.size.x - 40); Hud.score(self, r.position + Vector2(22, 27), Game._my_score().slice(0, 2) + [Game.stats.dmg])
-	if _hot(r) and drag.is_empty(): tip = {"attr": Loc.t("Kills, deaths and damage dealt in this run"), "r": Rect2(r.position + Vector2(0, r.size.y + 34), r.size)}
+	if _hot(Rect2(r.position, Vector2(r.size.x, SCORE_H))) and drag.is_empty(): tip = {"attr": Loc.t("Kills, deaths and damage dealt in this run"), "r": Rect2(r.position + Vector2(0, r.size.y + 34), r.size)}
+	var l := _mine(); var room := PERK_ROW * PERK_ROWS; var n := l.size() if l.size() <= room else room - 1
+	if not l.is_empty(): draw_line(r.position + Vector2(20, SCORE_H + 1), Vector2(r.end.x - 14, r.position.y + SCORE_H + 1), Color(1, 1, 1, 0.14), 2.0)
+	for i in mini(l.size(), room):
+		var q := Rect2(r.position + Vector2(20 + (i % PERK_ROW) * 34.0, SCORE_H + 8.0 + int(i / float(PERK_ROW)) * 34.0), Vector2(29, 29)); var on := _hot(q) and drag.is_empty()
+		if i == n:
+			Kit.box(self, q, Color("241a52"), Color(Kit.SUN, 1.0 if on else 0.5), 2, 7); Kit.text(self, q.get_center() + Vector2(0, 5), "+%d" % (l.size() - n), 12, Kit.SUN, "num", 1); areas.append([q, "mine", ""]); if on: tip = {"perks": l.slice(n), "by": r}
+			continue
+		var hv := _hv("own" + str(l[i]), on); Kit.box(self, q.grow(hv * 2), Color("241a52"), Color(OverUi.tint(l[i]), 0.65 + 0.35 * hv), 2, 7); draw_texture_rect(Icons.tex(OverUi.icon(l[i])), q.grow(-4), false); areas.append([q, "mine", l[i]])
+		if on: tip = {"perk": l[i], "by": r}
 func choose_box() -> Rect2:
 	## Under your own card, as long as there is something to choose.
 	return Rect2(36, me_box().end.y + 7.0, Hud.CARD, 46) if visible and Game.choices() > 0 else Rect2()
-func _above() -> Rect2: var r := choose_box(); return r if r.size.y > 0.0 else me_box()
 func _choices(off: float) -> void:
 	## Every perk you may still choose lies on this one button. It opens the tickets of one of them.
 	var r := choose_box(); if r.size.y <= 0.0: return
@@ -588,23 +601,6 @@ func _choices(off: float) -> void:
 	Kit.box(self, r, Kit.q(Kit.SUN.lerp(Color.WHITE, h * 0.4)), Kit.INK, 2, 12); areas.append([r, "choose", 0]); var kw := Kit.key(self, r.position + Vector2(12, 24), Game.key_name("perk"))
 	var ct := "×%d" % n; var cw := Kit.width(ct, 21, "num") if n > 1 else 0.0; if n > 1: Kit.text(self, Vector2(r.end.x - 14, r.position.y + 31), ct, 21, Kit.INK, "num", 2)
 	Kit.text(self, r.position + Vector2(kw + 24.0, 30), Loc.t("Choose a perk"), 19, Kit.INK, "head", 0, r.size.x - kw - cw - 46.0)
-func perks_box() -> Rect2:
-	## Under your own card and the button, over your friends'.
-	var n := _mine().size(); if not visible or n == 0: return Rect2()
-	return Rect2(36, _above().end.y + (13.0 if Game.choices() > 1 else 7.0), Hud.CARD, 38.0 + mini(ceili(n / float(PERK_ROW)), PERK_ROWS) * 34.0)
-
-func _own_perks(off: float) -> void:
-	## Every perk you have, in the order you got them. Point at one for what it does.
-	var r := perks_box(); if r.size.y <= 0.0: return
-	r.position.x += off; var l := _mine(); Kit.plate(self, r, Kit.SUN); areas.append([r, "perkbox", 0]); Kit.text(self, r.position + Vector2(24, 22), Loc.t("Perks"), 15, Kit.SUN, "head"); Kit.text(self, Vector2(r.end.x - 14, r.position.y + 22), str(l.size()), 14, Kit.DIM, "num", 2)
-	var room := PERK_ROW * PERK_ROWS; var n := l.size() if l.size() <= room else room - 1
-	for i in mini(l.size(), room):
-		var q := Rect2(r.position + Vector2(20 + (i % PERK_ROW) * 34.0, 31 + int(i / float(PERK_ROW)) * 34.0), Vector2(29, 29)); var on := _hot(q) and drag.is_empty()
-		if i == n:
-			Kit.box(self, q, Color("241a52"), Color(Kit.SUN, 1.0 if on else 0.5), 2, 7); Kit.text(self, q.get_center() + Vector2(0, 5), "+%d" % (l.size() - n), 12, Kit.SUN, "num", 1); areas.append([q, "mine", ""]); if on: tip = {"perks": l.slice(n), "by": r}
-			continue
-		var hv := _hv("own" + str(l[i]), on); Kit.box(self, q.grow(hv * 2), Color("241a52"), Color(OverUi.tint(l[i]), 0.65 + 0.35 * hv), 2, 7); draw_texture_rect(Icons.tex(OverUi.icon(l[i])), q.grow(-4), false); areas.append([q, "mine", l[i]])
-		if on: tip = {"perk": l[i], "by": r}
 
 ## Potential attributes: label, key, how to write one, how to write a difference, and which way is better.
 const POT_ROWS := [["Shuffle", "shuffle", "", "", -1], ["Per cast", "casts", "%d", "%+d", 1], ["Slots", "cap", "%d", "%+d", 1], ["Cast delay", "delay", "%.2f s", "%+.2f", -1], ["Recharge", "rech", "%.2f s", "%+.2f", -1], ["Mana", "mana", "%d", "%+d", 1], ["Regen", "regen", "%d/s", "%+d", 1], ["Spread", "spread", "%+.1f°", "%+.1f", -1], ["Shot speed", "speed", "×%.2f", "%+.2f", 1]]
@@ -704,7 +700,8 @@ static func sample(id: String) -> Array:
 	if with.has(id): return with[id]
 	with = {"marker": ["x3", id, "pulse", "pulse"], "credit": ["x3", id, "spark", "spark", "spark"], "add_drip": [id, "ball", "spark"], "p_loop": ["spark", "nail", "x3", id], "nowait": [id, "sign", "spark"], "rech2": [id, "rocket"], "jitter": [id, "spark", "spark"], "mana": [id, "fire"], "fund": [id, "fire"]}
 	if with.has(id): return with[id]
-	if id in ["reach", "grease", "punch", "follow", "near"]: return [id, "bat"]
+	if id == "critsip": return [id, "sure", "bat"]
+	if id in Mods.HAND_MODS or id in ["reach", "grease", "punch", "follow", "near"]: return [id, "bat"]
 	if id == "p_melee" or id == "p_guard": return [id, "bat"]
 	if id == "legacycode": return ["pulse", "nade", id]
 	if id == "refresh": return ["x3", "spark", "nail", id]

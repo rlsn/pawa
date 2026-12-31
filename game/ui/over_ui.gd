@@ -139,11 +139,12 @@ func _perks(S: Vector2) -> void:
 		draw_set_transform(Vector2.ZERO)
 	_reroll_button(S); _fold_button(S)
 
+static func _which() -> String: return "   ".join(([Loc.f("NG+{0}", [Floors.plus])] if Floors.plus > 0 else []) + ([Loc.f("Ascension {0}", [Game.asc])] if Game.asc > 0 else []))      # what kind of run it was
 func _victory(S: Vector2) -> void:
 	var c := S * 0.5; var s: Dictionary = Game.stats
 	Kit.text(self, Vector2(c.x, c.y - 180), Loc.t("The world is yours again"), 76, Kit.SUN, "head", 1, S.x - 120, 12)
-	if Game.asc > 0: Kit.text(self, Vector2(c.x, c.y - 262), Loc.f("Ascension {0}", [Game.asc]), 30, Asc.color(Game.asc), "head", 1, S.x - 120, 8)
-	Kit.text(self, Vector2(c.x, c.y - 132), Loc.t("The Algorithm fell through the ceiling. There is a lift now, and it goes up."), 21, Color.WHITE, "bold", 1, S.x - 120, 5)
+	if Game.asc > 0 or Floors.plus > 0: Kit.text(self, Vector2(c.x, c.y - 262), _which(), 30, Asc.color(Game.asc), "head", 1, S.x - 120, 8)
+	Kit.text(self, Vector2(c.x, c.y - 132), Loc.t("THE ALGORITHM is switched off. Nobody tells you what to do next."), 21, Color.WHITE, "bold", 1, S.x - 120, 5)
 	var w := minf(980.0, S.x - 160.0); var x0 := c.x - w * 0.5; var y := c.y - 50.0; var go := rise(0.4, 0.55)
 	draw_line(Vector2(x0, y), Vector2(x0 + w, y), Color(1, 1, 1, 0.14), 12.0, true); draw_line(Vector2(x0, y), Vector2(x0 + w * go, y), Kit.HOT, 12.0, true)
 	var nb := Geo.ARENAS.size() - 1.0
@@ -154,21 +155,18 @@ func _victory(S: Vector2) -> void:
 	var cols := [["Monsters defeated", Kit.num(s.kills)], ["Deaths", str(int(s.deaths))], ["Minutes played", Kit.num(s.time / 60.0)], ["Biggest hit", Kit.num(s.best)]]
 	for i in 4:
 		var x := c.x + (i - 1.5) * 230.0; Kit.text(self, Vector2(x, c.y + 98), cols[i][1], 50, Color.WHITE, "num", 1, 210, 6); Kit.text(self, Vector2(x, c.y + 126), Loc.t(cols[i][0]), 16, Kit.DIM, "bold", 1, 210)
-	big("keep", Rect2(c.x - 320, c.y + 176, 300, 58), Loc.t("Stay here for now"), done, Color("8f8aa8"))
-	big("lift", Rect2(c.x + 20, c.y + 176, 300, 58), Loc.t("Take the lift"), func(): lift())
-	Kit.text(self, Vector2(c.x, c.y + 262), Loc.t("It goes to the endless waves, and you keep everything. It waits where THE ALGORITHM stood."), 16, Kit.DIM, "bold", 1, S.x - 120, 4)
+	big("keep", Rect2(c.x - 150, c.y + 176, 300, 58), Loc.t("Keep playing"), func(): if age > 0.4: done.call())      # the run goes on
 
 func _lift(S: Vector2) -> void:
 	## Where the lift goes, and that it only goes there once.
-	var c := S * 0.5; var w := Game.lift_to(); var e := rise(0.05)
-	Kit.text(self, Vector2(c.x, c.y - 190 - (1.0 - e) * 30.0), Loc.t(Asc.RULES[Asc.TOP - 1][0]), 64, Kit.SUN, "head", 1, S.x - 80, 10)
-	Kit.text(self, Vector2(c.x, c.y - 148), Loc.t(Asc.RULES[Asc.TOP - 1][1]), 19, Color.WHITE, "bold", 1, S.x - 80, 5)
-	var l := [["skull", Loc.f("You start at wave {0}, about as hard as the end of the map.", [w])], ["door", Loc.t("Everybody in the room comes along and keeps everything.")], ["p_crit", Loc.t("Every boss adds the next Ascension rule, until all nine are on.")], ["blink", Loc.t("There is no way back to this map.")]]
+	var c := S * 0.5; var e := rise(0.05); var lv := (Floors.plus + 1) * Floors.STRIDE + 1; var top := Floors.STRIDE + 1 + Geo.boss_level(Geo.DAIS.boss)
+	Kit.text(self, Vector2(c.x, c.y - 190 - (1.0 - e) * 30.0), Loc.f("NG+{0}", [Floors.plus + 1]), 64, Kit.SUN, "head", 1, S.x - 80, 10)
+	Kit.text(self, Vector2(c.x, c.y - 148), Loc.t("The next world, ten levels higher") if Geo.map == 0 else Loc.t("The next world, on another map and ten levels higher"), 19, Color.WHITE, "bold", 1, S.x - 80, 5)
+	var l := [["map", Loc.f("It begins at level {0}. The hardest boss is at level {1}.", [lv, top])], ["door", Loc.t("Everybody in the room comes along and keeps everything.")], ["p_crit", Loc.t("Every boss is back and pays a choice and max HP again.")], ["blink", Loc.t("There is no way back to this world.")]]
 	for i in l.size(): var t := rise(0.12 + i * 0.07); var y := c.y - 98.0 + i * 41.0; var x := c.x - 300.0 + (1.0 - t) * 40.0; draw_circle(Vector2(x, y), 18, Color(Kit.VIO, 0.9 * t), true, -1, true); draw_texture_rect(Icons.tex(l[i][0]), Rect2(x - 11, y - 11, 22, 22), false, Color(1, 1, 1, t)); Kit.text(self, Vector2(x + 32, y + 6), l[i][1], 18, Color(1, 1, 1, t), "bold", 0, 600)
 	big("stay", Rect2(c.x - 320, c.y + 120, 300, 58), Loc.t("Not yet"), done, Color("8f8aa8"))
 	if Net.is_host: big("go", Rect2(c.x + 20, c.y + 120, 300, 58), Loc.t("Take the lift"), func(): if age > 0.4: Game.take_lift())
 	else: Kit.text(self, Vector2(c.x + 170, c.y + 155), Loc.f("{0} chooses, because it is their room.", [Game.name_of(Net.host_id)]), 16, Kit.DIM, "bold", 1, 300)
-	if Game.record > 0: Kit.text(self, Vector2(c.x, c.y + 216), Loc.f("Your record: wave {0}", [Game.record]), 16, Kit.DIM, "bold", 1, S.x - 60, 4)
 
 func _fallen(S: Vector2) -> void:
 	## One life, and that was it. How far it went, and where that is on the Pawaboard if it was in the endless waves.
@@ -191,7 +189,7 @@ func _fallen_map(S: Vector2) -> void:
 	var c := S * 0.5; var st: Dictionary = Game.stats; var e := rise(0.1, 2.0)
 	Kit.text(self, Vector2(c.x, c.y - (120 if fell_by == "" else 156) + (1.0 - e) * 40.0), Loc.t("The run is over"), 84, Color(Kit.HOT, e), "head", 1, S.x - 120, 12)
 	Kit.text(self, Vector2(c.x, c.y - 112), fell_by, 24, Color.WHITE, "bold", 1, S.x - 120, 5)
-	Kit.text(self, Vector2(c.x, c.y - 72), Loc.f("{0} of {1} world bosses down", [Game.tier(), Geo.ARENAS.size()]) + ("   " + Loc.f("Ascension {0}", [Game.asc]) if Game.asc > 0 else ""), 22, Kit.SUN, "bold", 1, S.x - 120, 4)
+	Kit.text(self, Vector2(c.x, c.y - 72), Loc.f("{0} of {1} world bosses down", [Game.tier(), Geo.ARENAS.size()]) + ("" if _which() == "" else "   " + _which()), 22, Kit.SUN, "bold", 1, S.x - 120, 4)
 	var cols := [["Monsters defeated", str(int(st.kills))], ["Minutes played", str(int(st.time / 60.0))], ["Biggest hit", Kit.num(st.best)]]
 	for i in 3: var x := c.x + (i - 1.0) * 250.0; Kit.text(self, Vector2(x, c.y + 14), cols[i][1], 46, Color.WHITE, "num", 1, 230, 6); Kit.text(self, Vector2(x, c.y + 42), Loc.t(cols[i][0]), 16, Kit.DIM, "bold", 1, 230)
 	var l := [["fback", Loc.t("Back to the title"), Color("8f8aa8"), func(): Game.ui.on_quit.call()], _onward()]

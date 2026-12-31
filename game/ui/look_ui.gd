@@ -4,7 +4,7 @@ extends Scr
 ## behind a padlock, and the last page lists all of it, see Feats.
 const TABS := ["Outfit", "Hair", "Hat", "Face", "On your back", "Feats"]
 const FEATS := 5
-const ROWS := [["Main colour", -1], ["Skin", Look.SKIN], ["Hair", Look.HAIR_COL], ["Trousers", Look.LEGS], ["Glow", Look.GLOW]]
+const ROWS := [["Main colour", -1], ["Skin", Look.SKIN], ["Hair", Look.HAIR_COL], ["Trousers", Look.LEGS], ["On your back", Look.BACK_COL], ["Glow", Look.GLOW]]
 
 var tab := 0
 var vp: SubViewport; var cam: Camera3D; var rig: Rig; var base: MeshInstance3D
@@ -41,6 +41,7 @@ func _wear(slot: int, i: int) -> void:
 	if slot >= 0 and slot < Look.SKIN and Feats.locked(slot, i): Sfx.play("deny", -8.0); return
 	if slot < 0: Game.color = i
 	else: Game.look[slot] = i
+	if slot < 0 or slot >= Look.SKIN: _face(Look.BACK if slot == Look.BACK_COL else tab)      # look at what you are painting
 	_dress(); Game.ui.on_color.call()
 func _surprise() -> void: Game.color = randi() % Game.HERO_COLORS.size(); Game.look = Look.random(true); _dress(); Game.ui.on_color.call()
 
@@ -116,7 +117,8 @@ func _draw() -> void:
 		for i in cols.size():
 			var c := Vector2(r.position.x + lw + (i + 0.5) * g, y + ch * 0.5); var h := hot("c%d_%d" % [q[1], i], Rect2(c - Vector2(g, ch) * 0.5, Vector2(g, ch)), _wear.bind(q[1], i))
 			if i == cur: draw_circle(c, 17.0, Color.WHITE, true, -1, true); draw_circle(c, 14.5, Kit.INK, true, -1, true)
-			draw_circle(c, (12.0 if i == cur else 12.5) + h * 2.5, Color(cols[i]), true, -1, true)
+			var rad := (12.0 if i == cur else 12.5) + h * 2.5; var cc := Color(cols[i]); if cc.a > 0.0: draw_circle(c, rad, cc, true, -1, true); continue
+			var u := Vector2(rad - 1.0, 1.0 - rad) * 0.7; draw_circle(c, rad - 1.0, Color(1, 1, 1, 0.7), false, 2.0, true); draw_line(c - u, c + u, Kit.RED, 2.5, true)      # no paint
 		y += ch
 
 func _feats(r: Rect2, main: Color) -> void:

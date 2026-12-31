@@ -26,6 +26,7 @@ var hexed := false             # an animal for a moment, see hex()
 var open_until := 0.0; var open_by := 0.0      # a Letter Opener was here: how long, and what it adds. Everybody has their own
 var winding := false
 var rooted := false; var asleep := false; var aloft := false; var small := false; var quiet := false; var lost := false      # what the woes look like, for everybody, see afflict()
+var blade_pull_at := -1.0
 var bare_until := -9.0; var hat_until := -9.0; var glitters := false; var notes := {}; var last := {}      # everybody has their own, see Gags
 var flash := 0.0
 var shown := 0.0               # seconds the health bar stays visible
@@ -35,6 +36,7 @@ var body: AnimatableBody3D
 var power: Power
 var aura := Color(0, 0, 0, 0)
 var dm := 0.5
+var rush := 0.0                # how soon it attacks again, see Floors.rush
 # replication
 var net_pos := Vector3.ZERO
 var net_yaw := 0.0
@@ -109,12 +111,13 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	rank = EnemyDB.rank(el); el = EnemyDB.wrong(el); var up: Dictionary = EnemyDB.TIER[rank]
 	eid = id; type = t; level = lv; elite = el; deck = dk; home = p
 	def = Floors.dress(EnemyDB.E[t]) if t != "dummy" else EnemyDB.E[t]
-	var bit := lv < -1.7; if bit: lv = -1.6 - lv      # what splits in the endless waves leaves pieces of its own level
+	var bit := lv < -1.7; if bit: lv = -1.6 - lv      # what splits further up leaves pieces of its own level
 	var sc: float = up.size * (0.7 if bit else 1.0)
 	rad = def.r * sc; half = maxf(def.h, 0.05) * sc; flying = def.ai == "fly"
 	party = Enemies.I.party_in
-	tough = ramp(lv); maxhp = def.hp * EnemyDB.heft("hp", t, lv, p) * tough * up.hp * crowd(party) * Asc.hp(false) * Floors.hp() * (0.3 if bit else 1.0); hp = maxhp
+	tough = ramp(Floors.place(lv) if t != "dummy" else lv); maxhp = (Floors.lasts(Floors.COMMON) * EnemyDB.part(t, lv, p) if t != "dummy" else float(def.hp)) * tough * up.hp * crowd(party) * Asc.hp(false) * Floors.hp() * (0.3 if bit else 1.0); hp = maxhp
 	dm = Floors.bite(lv) * up.dmg * Asc.dmg() * Floors.dmg() * (0.6 if bit else 1.0)
+	rush = Tricks.rush(lv)
 	if not bit and t != "dummy":
 		tricks = Tricks.learn(id, t, def, lv, rank, Geo.where(p) == 3); edge = Tricks.dense(lv); ammo = Tricks.ammo(dk, 0); trick_t = randf_range(1.2, 4.0)
 		for k in tricks: if k in ["dash", "blink"]: def = def.duplicate(); def[k] = 5.5
@@ -124,7 +127,7 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	else: rig = Rig.new().build(r[0], Color(r[1]), Color(r[2]), Color(r[3]), Color(r[4]) if el < 0 else EnemyDB.ELITE[el].c, sc * def.get("k", 1.0))
 	add_child(rig)
 	if el >= 0: aura = Color(EnemyDB.ELITE[el].c, 0.9)
-	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": def.get("delay", 0.5), "rech": maxf(def.get("rech", 1.5) * lerpf(0.66, 0.46, minf(edge, 1.0)) * up.rest - def.get("delay", 0.5), 0.1), "mana": 9999, "regen": 999, "cap": dk.size(), "spread": 3.0, "always": "", "affix": {}}, dk); power.grow = Floors.arm(dk, id, el >= 0)
+	power = Power.new({"name": "", "rar": 0, "shuffle": false, "casts": 1, "delay": def.get("delay", 0.5), "rech": maxf(def.get("rech", 1.5) * lerpf(0.66, 0.46, rush) * up.rest - def.get("delay", 0.5), 0.1), "mana": 9999, "regen": 999, "cap": dk.size(), "spread": 3.0, "always": "", "affix": {}}, dk); power.grow = Floors.arm(dk, id, el >= 0, Floors.force_of(Floors.place(lv)))
 	for m in dk:
 		var md := Mods.get_mod(m)
 		if not md.is_empty() and Mods.is_shot(md): shot_speed = maxf(md.s * 0.75, 12.0) if md.s > 0.0 else 400.0; break
@@ -271,7 +274,9 @@ func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 		chill += (0.22 + dmg / maxhp * 1.5) * (2.0 if wet > 0.0 else 1.0) * (0.12 if boss else (0.5 if elite >= 0 else 1.0))
 		if chill >= 1.0: chill = 0.0; frz = 0.8 if boss else 2.2; wind = 0.0
 	if el & Mods.ZAP and not boss: stun = maxf(stun, 0.18 if wet <= 0.0 else 0.5)
-	if target == null and Game.peer_node(from) and not Gags.I.hidden(from): target = Game.peer_node(from)
+	if target == null:
+		var attacker := Game.peer_node(from)
+		if attacker and not Gags.I.hidden(from) and (boss or not Enemies.I.sheltered(attacker.global_position)): target = attacker
 	if hp <= 0.0: Enemies.I.kill(self, from)
 
 const STAGGER := 0.34          # seconds
@@ -413,6 +418,11 @@ func _soak(wx: Dictionary, dt: float) -> void:
 	elif wx.has("dry"): wet = 0.0; if burn > 0.0: burn += dt * 0.5
 
 func host_tick(dt: float) -> void:
+	# Stop even a queued volley before its next callback, without waiting for a retarget.
+	if not boss and is_instance_valid(target) and Enemies.I.sheltered(target.global_position):
+		_drop_target()
+		provoked = false
+		vel.x = 0.0; vel.z = 0.0
 	burn = maxf(burn - dt, 0.0); tox = maxf(tox - dt, 0.0); wet = maxf(wet - dt, 0.0); oil = maxf(oil - dt, 0.0); frz = maxf(frz - dt, 0.0); stun = maxf(stun - dt, 0.0); hex_t = maxf(hex_t - dt, 0.0); poise_t = maxf(poise_t - dt, 0.0)
 	chill = maxf(chill - dt * 0.12, 0.0); var wx := Weather.I.at(position)
 	_soak(wx, dt)
@@ -447,6 +457,9 @@ func mark(q: Vector3, r: float, d: float, dmg: float) -> void: Net.cast_all("tel
 var fought := 0.0               # seconds since it found somebody to fight
 static func overtime(t: float) -> float: return 1.0 + 0.9 * (1.0 - exp(-maxf(t - 6.0, 0.0) / 12.0))
 
+func _drop_target() -> void:
+	target = null; winding = false; wind = 0.0; pounce = false; cue.clear(); plan = ""
+
 func think(dt: float) -> void:
 	if def.ai == "none": return
 	ai_t -= dt
@@ -455,7 +468,7 @@ func think(dt: float) -> void:
 		_retarget()
 		if randf() < 0.22: strafe = -strafe
 	if not is_instance_valid(target) or target.down:
-		target = null; winding = false; wind = 0.0; pounce = false; cue.clear(); plan = ""
+		_drop_target()
 		_physics((home - position).limit_length(1.0) * def.sp * 0.3 if position.distance_to(home) > 6.0 else Vector3.ZERO, dt); return
 	var to: Vector3 = target.center() - center()
 	var flat := Vector3(to.x, 0, to.z); var dist := flat.length()
@@ -542,7 +555,7 @@ func _blink(dt: float, dist: float) -> void:
 	blink_t = def.blink * randf_range(0.7, 1.3)
 	for i in 8:
 		var a := randf() * TAU; var q: Vector3 = target.global_position + Vector3(cos(a), 0, sin(a)) * randf_range(maxf(def.rng[0], 5.0), def.rng[1] * 0.8); q.y = World.I.height(q.x, q.z, q.y)
-		if World.I.sea(q.x, q.z, target.global_position.y, 0.5) or World.I.blocked(q.x, q.z, q.y) or Enemies.I.in_town(q) or absf(q.y - target.global_position.y) > 12.0 or Geo.where(q) != Geo.where(position): continue
+		if World.I.sea(q.x, q.z, target.global_position.y, 0.5) or World.I.blocked(q.x, q.z, q.y) or Enemies.I.in_town(q) or Enemies.I.sheltered(q) or absf(q.y - target.global_position.y) > 12.0 or Geo.where(q) != Geo.where(position): continue
 		if flying: q.y = World.I.float_y(q.x, q.z, q.y) + def.alt
 		Net.cast_all("eblink", [eid, q]); return
 
@@ -573,6 +586,7 @@ func _retarget() -> void:
 		if p is Gags.Bait:
 			if boss or d > 18.0: continue
 			d *= 0.05
+		if not boss and Enemies.I.sheltered(p.global_position): continue
 		if tame() and Enemies.I.in_town(p.global_position): continue
 		if Game.has_perk(p.pid, "lead"): d *= LEAD
 		if p.pid == brat: d *= 0.05
@@ -582,10 +596,13 @@ func _retarget() -> void:
 func tame() -> bool:
 	## Stays out of towns, and leaves whoever is in one alone. Not when somebody hit it first, or asked for the fight.
 	return not (provoked or boss or Game.practice or Floors.endless() or Game.poi.called(eid))
-func _off_limits(p: Vector3) -> bool: return tame() and Enemies.I.in_town(p) and not Enemies.I.in_town(position)      # whoever is in there already may walk out
+func _off_limits(p: Vector3) -> bool:
+	# Whoever is in there already may walk out.
+	if not boss and Enemies.I.sheltered(p) and not Enemies.I.sheltered(position): return true
+	return tame() and Enemies.I.in_town(p) and not Enemies.I.in_town(position)
 
 func _fire(dist: float) -> void:
-	idle_t = randf_range(0.1, 0.5) * lerpf(1.0, 0.5, minf(edge, 1.0))
+	idle_t = randf_range(0.1, 0.5) * lerpf(1.0, 0.5, rush)
 	if def.ai == "leap" and not pounce and "claw" in deck:
 		var d := aim_dir; d.y = 0
 		vel = d.normalized() * minf(6.0 + dist * 1.9, 17.0) + Vector3.UP * clampf(5.0 + maxf(target.global_position.y - position.y, 0.0) * 1.5, 5.0, 15.0); grounded = false
@@ -598,7 +615,7 @@ func _fire(dist: float) -> void:
 	if tree.is_empty(): return
 	var dir := aim_dir
 	if _arc(tree): dir = _lob(tree)
-	Net.cast_all("ecast", [eid, tree, muzzle(), dir, randi()])
+	var k := Floors.hit(Boss.peak(tree)); Net.cast_all("ecast", [eid, tree, muzzle(), dir, randi()] + ([k, true] if k != 1.0 else []))
 	if def.ai == "bomb": hp = 0.0; Enemies.I.kill(self, 0)
 
 func _arc(tree: Array) -> bool:

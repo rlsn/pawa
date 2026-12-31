@@ -15,14 +15,14 @@ func _init() -> void:
 	await process_frame
 	var F = load("res://core/floors.gd"); Mods.get_mod("spark"); var rng := RandomNumberGenerator.new(); rng.seed = 5
 	# ---- difficulty
-	var last := 0.0; var up := true; var fin := true; var jump := 0.0; var steps := []
+	var last := 0.0; var up := true; var fin := true; var jump := 0.0; var steps := []; F.put([1, [], ""])
 	for w in range(1, 20001):
 		var h: float = F.ramp(F.level(w)); up = up and h > last; fin = fin and is_finite(h)
 		if w > 1: steps.append(h / last)
 		last = h
 	for i in 2000: jump = maxf(jump, F.ramp(i * 0.01 + 0.01) / F.ramp(i * 0.01))
 	check("20000 waves, every one is tougher, no number breaks", up and fin); check("no wall: never more than a third on top at once (%.2f)" % steps.max(), steps.max() < 1.34)
-	check("no jump where the levels of the map end (%.3f)" % jump, jump < 1.02); check("the last wave there can be is still a number", is_finite(F.ramp(F.level(999999999)) * 1e9) and F.ramp(F.level(999999999)) > 1e60); check("on the map health is exponential: every level the same step (x%.2f)" % F.GROW, range(10).all(func(l): return is_equal_approx(F.ramp(l + 1.0) / F.ramp(l), F.GROW)))
+	check("no jump where the levels of the map end (%.3f)" % jump, jump < 1.02); check("the last wave there can be is still a number", is_finite(F.ramp(F.level(999999999)) * 1e9) and F.ramp(F.level(999999999)) > 1e60); F.clear(); check("on the map health is exponential: from the third level on every one is the same step (x%.2f), up to the hidden places and beyond" % F.GROW, range(2, 14).all(func(l): return is_equal_approx(F.ramp(l + 1.0) / F.ramp(l), F.GROW))); check("and the first two lead up to it", is_equal_approx(F.build(0.0), F.NEW) and is_equal_approx(F.build(1.0) / F.build(0.0), F.build(2.0) / F.build(1.0)) and absf(F.build(1.9999) / F.build(2.0) - 1.0) < 0.001); F.put([1, [], ""])
 	check("the first wave is as easy as the second region, the boss of wave 30 as hard as the city", absf(F.level(1) - 1.0) < 0.01 and absf(F.level(30) - 10.0) < 1.5); check("and from there on one level takes ten waves, however far", absf(F.level(130) - F.level(30) - 10.0) < 0.01 and absf(F.level(5030) - F.level(30) - 500.0) < 0.1); check("health still goes by the wave", is_equal_approx(F.far(F.level(100)), F.far_of(100)) and F.ramp(F.level(100)) > F.ramp(10.0) * 3.0); check("and back: which wave a level belongs to", range(1, 2000).all(func(w): return F.wave_at(F.level(w) + 1e-4) == F.first(w)))
 	# ---- bosses, rules and pay, by five waves
 	var bad := []; var seen := {}; var who := []
@@ -40,10 +40,10 @@ func _init() -> void:
 	seen.erase(""); check("rules: always the same, nothing that does not go together %s" % str(bad.slice(0, 4)), bad.is_empty()); check("every rule and every reward turns up", seen.size() == F.RULES.size() + F.GIFTS.size())
 	check("rules that ask for another way to fight wait until wave 36", range(1, 36, 5).all(func(w): return ["a", "b", "c", "d"].all(func(q): return F.deal(q, w)[1].all(func(r): return w >= F.LATER.get(r, 1)))))
 	# ---- how hard things hit, for each 100 HP of somebody who has beaten every boss on the way there, and of somebody who has beaten none
-	F.clear(); var on := range(11).map(func(l): return F.bite(l * 0.97 + 0.2) / (1.0 + F.BODY * l)); var off := range(11).map(func(l): return F.bite(l * 0.85 + 0.2)); var big := range(11).map(func(l): return F.blow(l) / (1.0 + F.BODY * l))
+	F.clear(); var on := range(11).map(func(l): return F.bite(l * 0.97 + 0.2) / (1.0 + (F.BODY + F.FOUND) * l)); var off := range(11).map(func(l): return F.bite(l * 0.85 + 0.2)); var big := range(11).map(func(l): return F.blow(l) / (1.0 + (F.BODY + F.FOUND) * l))
 	print("  monsters hit %s, without a boss %s; bosses %s" % [on.map(func(v): return snappedf(v, 0.01)), off.map(func(v): return snappedf(v, 0.01)), big.map(func(v): return snappedf(v, 0.01))])
-	var rises := range(10).map(func(i): return on[i + 1] - on[i]); check("every region hits a little harder than the last, in even steps (%.2f to %.2f)" % [rises.min(), rises.max()], rises.min() > 0.1 and rises.max() < 0.3); check("level 5 is no place for somebody who has beaten nobody (%.2f times as hard as it should be)" % (off[4] / on[4]), off[4] > on[4] * 1.6 and off[4] > on[0] * 3.5)
-	F.put([25, [], ""]); var w25: float = F.vigor(9.0); F.put([26, [], ""]); check("in the waves every boss counts once it is down", is_equal_approx(w25, 2.0) and is_equal_approx(F.vigor(9.0), 2.25)); F.put([26, [], "", 6]); F.put([27, [], ""]); check("and so do those from before the lift, for the whole run", is_equal_approx(F.vigor(9.0), 3.75) and F.state() == [27, [], "", 6] and F.fits(F.state())); F.clear()
+	var rises := range(10).map(func(i): return on[i + 1] - on[i]); check("a hit takes the same part of whoever belongs there, on every level (%.3f to %.3f apart)" % [rises.min(), rises.max()], rises.min() > -0.01 and rises.max() < 0.01); check("because damage is a straight line, as max HP is", range(1, 10).all(func(l): return is_equal_approx(F.blow(l + 1.0) - F.blow(l), F.blow(l) - F.blow(l - 1.0)))); check("level 5 is no place for somebody who has beaten nobody (%.2f times as hard as it should be)" % (off[4] / on[4]), off[4] > on[4] * 1.6 and off[4] > on[0] * 2.3)
+	F.put([25, [], ""]); var w25: float = F.vigor(9.0); F.put([26, [], ""]); check("in the waves every boss counts once it is down", is_equal_approx(w25, 2.8) and is_equal_approx(F.vigor(9.0), 3.25)); F.put([26, [], "", 6]); F.put([27, [], ""]); check("and so do those from before the lift, for the whole run", is_equal_approx(F.vigor(9.0), 5.95) and F.state() == [27, [], "", 6] and F.fits(F.state())); F.clear()
 	# ---- seals
 	var per := []; var kinds := {}; var twice := 0; var lines := true; F.clear(); check("no seals on the map", Geo.ARENAS.all(func(a): return F.seals(a.boss).is_empty()))
 	for w in range(5, 6000, 5):

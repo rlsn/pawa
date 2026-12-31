@@ -41,7 +41,7 @@ func _ready() -> void:
 
 func settle() -> void:
 	## Finds the camps of the map that is there now, and room for the dummies in its towns.
-	camps = []; roamed = []; stands = Extras.stands(World.I.data)
+	camps = []; roamed = []; shelters.clear(); stands = Extras.stands(World.I.data)
 	for p in World.I.data.poi:
 		if p.t == "camp": camps.append({"p": p.p, "b": p.b, "id": p.id, "live": false, "left": 0, "until": 0, "fell": 0})
 	for q in Camps.more(camps): camps.append(q.merged({"live": false, "left": 0, "until": 0, "fell": 0}))
@@ -50,6 +50,41 @@ func _ctx(e: Enemy, sd := 0) -> Dictionary: var c := Combat.I.hostile_ctx(e, e.b
 
 # ------------------------------------------------------------------ camps
 const CAMP_REST := 900          # seconds a cleared camp stays empty
+const BOSS_REST_MS := 300_000
+const LOOT_RADIUS := 26.0
+var shelters := []              # [centre, radius, expiry in local ticks], independent of camp prizes and respawn
+
+func after_boss(b: Boss, loot: Vector3) -> void:
+	# Cover the fight, the actual drop (it can be moved ashore), and the camp shown on the map.
+	var until := Time.get_ticks_msec() + BOSS_REST_MS
+	var radius := b.arena_r + 8.0
+	shelters.append([b.arena, radius, until])
+	if b.arena.distance_to(loot) + LOOT_RADIUS > radius:
+		shelters.append([loot, LOOT_RADIUS, until])
+	var id = hot_camps().find_key(b.type)
+	for c in camps:
+		if c.id == id:
+			shelters.append([c.p, LOOT_RADIUS, until])
+			break
+
+func sheltered(p: Vector3) -> bool:
+	for s in shelters:
+		var at: Vector3 = s[0]
+		var dx := p.x - at.x; var dz := p.z - at.z
+		if dx * dx + dz * dz <= s[1] * s[1] and Geo.together(p, at) and Time.get_ticks_msec() < s[2]: return true
+	return false
+
+func shelter_sync() -> Array:
+	var now := Time.get_ticks_msec(); var out := []
+	for s in shelters:
+		if s[2] > now: out.append([s[0], s[1], s[2] - now])
+	return out
+
+func apply_shelters(saved: Array) -> void:
+	var now := Time.get_ticks_msec()
+	shelters.clear()
+	for s in saved: shelters.append([s[0], s[1], now + s[2]])
+
 const CAMP_R := 75.0            # nobody wanders in this close to a camp
 const WANDER_REST := 600        # seconds before another group turns up where one already did
 const WANDER_R := 57.0
@@ -118,9 +153,10 @@ func state() -> Dictionary:
 		for id in e.last_hit:
 			var age: float = World.I.gt - e.last_hit[id]
 			if age <= 10.0: recent.get_or_add(e.eid, {})[id] = age
-	return {"recent": recent, "camps": c, "boss": boss.state() if boss else {}}
+	return {"recent": recent, "camps": c, "boss": boss.state() if boss else {}, "shelters": shelter_sync()}
 
 func apply_state(d: Dictionary) -> void:
+	apply_shelters(d.get("shelters", []))
 	for eid in d.get("recent", {}):
 		if by_id.has(eid):
 			for id in d.recent[eid]: by_id[eid].last_hit[id] = World.I.gt - d.recent[eid][id]
@@ -214,7 +250,7 @@ func kill(e: Enemy, by: int) -> void:
 	if wx.has("restore") and not e.boss and not e.restored and e.def.ai != "bomb" and randf() < wx.restore: _restore(e)
 	if e.def.get("split", false) and e.own_rig().k > 0.7 and e.level >= 0 and units.size() < 90:
 		for i in 2:
-			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6 - (e.level if Floors.endless() else 0.0), -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false; s.provoked = e.provoked; s.home = e.home
+			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6 - (e.level if Floors.endless() or Floors.plus > 0 else 0.0), -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false; s.provoked = e.provoked; s.home = e.home
 	if "parting" in e.tricks: Tricks.part(e)
 	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, Combat.I._under(e.position) + Vector3.UP * 0.1 if Geo.where(e.position) == 0 else Combat.I._floor(e.position) if e.flying else e.position + Vector3.UP * 0.1, b[0], 0.75, float(b[1]), b[2]])
 	for id in Net.peers.keys() + [Net.my_id]:
@@ -258,7 +294,7 @@ func _on_die(_from: int, a: Array) -> void:
 			Game.spawn_drop(to, worth, [], -1); worth = 0
 			if not a[3].is_empty(): Game.toast(Loc.t("The loot lies where the boss fell"), Color("ffd23f"))
 	Game.spawn_drop(at, worth, a[3], a[5], false, true, true)
-	Game.on_kill(e, a[1]); Gags.I.fell(e, a[1])
+	Game.on_kill(e, a[1], at); Gags.I.fell(e, a[1])
 	_remove(e)
 
 func _on_gone(_from: int, a: Array) -> void:
@@ -281,7 +317,7 @@ func _remove(e: Enemy) -> void:
 
 func reset() -> void:
 	## A world nobody has been in yet.
-	roamed.clear(); books.clear()
+	roamed.clear(); books.clear(); shelters.clear()
 	for c in camps: c.live = false; c.left = 0; c.until = 0; c.fell = 0
 
 var epoch := 0
@@ -401,7 +437,7 @@ func _camp_prize(c: Dictionary, ids: Array) -> void:
 func _ceiling() -> void:
 	## Loose Ceiling: a tile comes down where you will be, but only while somebody is after you.
 	for p in Game.players():
-		if p.down: continue
+		if p.down or sheltered(p.global_position): continue
 		var e = null; var bd := 45.0
 		for u in units: if u.target != null and not u.is_dummy(): var d: float = u.global_position.distance_to(p.global_position); if d < bd: bd = d; e = u
 		if e == null or rng.randf() < 0.3: continue
@@ -418,6 +454,7 @@ func _stand_in() -> void:
 		elif near < 130.0 and here.is_empty(): for q in stands[l]: spawn("dummy", q, 0.0, -1, [""], STAND - l)
 
 func _director() -> void:
+	while not shelters.is_empty() and shelters.front()[2] <= Time.get_ticks_msec(): shelters.pop_front()
 	var pl := Game.players()
 	for e in units.duplicate():
 		if e.boss or e.is_dummy(): continue
@@ -427,6 +464,7 @@ func _director() -> void:
 	for p in pl:
 		if p.down: continue
 		var pos: Vector3 = p.global_position
+		if sheltered(pos): continue
 		if boss and pos.distance_to(boss.arena) < boss.arena_r + 70.0: continue      # only the arena goes quiet, not the whole world
 		var cnt := 0
 		for e in units: if not e.is_dummy() and e.global_position.distance_to(pos) < 110.0: cnt += 1
@@ -441,7 +479,7 @@ func _director() -> void:
 				var n := clampi(EnemyDB.group(rng, t), 1, maxi(cap - cnt, 2))
 				for i in n:
 					var q := s + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4)); q.y = World.I.height(q.x, q.z, q.y)
-					if World.I.blocked(q.x, q.z, s.y) or World.I.sea(q.x, q.z, s.y, -0.2) or in_town(q): continue
+					if World.I.blocked(q.x, q.z, s.y) or World.I.sea(q.x, q.z, s.y, -0.2) or in_town(q) or sheltered(q): continue
 					if EnemyDB.E[t].ai == "fly": q.y += 8.0
 					if Geo.where(s) == 3: q.y = minf(q.y, Geo.DIVE_Y - 1.5)
 					spawn(t, q, lv, EnemyDB.some_elite(rng, lv) if lv > 0.5 and rng.randf() < Floors.elites(lv) * wx.get("elite", 1.0) * Asc.elites() else -1, [], WANDERER)
@@ -451,7 +489,7 @@ func _director() -> void:
 		if boss and c.p.distance_to(boss.arena) < boss.arena_r + 30.0: continue
 		var d := 9999.0
 		for p in pl: d = minf(d, p.global_position.distance_to(c.p))
-		if d < 85.0 and now >= c.until and not c.live:
+		if d < 85.0 and now >= c.until and not c.live and not sheltered(c.p):
 			c.live = true
 			var here := units.filter(func(e): return e.camp == ci).size()
 			if here > 0: c.left = here; continue      # taken over from a host who left
