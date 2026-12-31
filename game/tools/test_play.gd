@@ -1212,3 +1212,99 @@ func s_gags8() -> void:
 	for i in 30: mine([["frogs", "crew", "imp", "swords", "disco", "army", "stag", "train", "dragon", "piano", "moon", "takeover", "vending", "micro", "broom"][i % 15]], P.center(), Vector3(randf() - 0.5, 0, -1).normalized()); await wait(0.08)
 	await snap(); await wait(1.5); check("G4 all of them at once", true)
 	get_parent().to_title(); await wait(0.3)
+
+# ------------------------------------------------------------------ commands
+func _bound(k: Dictionary) -> Dictionary:      # what every action is on after these settings were read from a file
+	Game._person(JSON.parse_string(JSON.stringify({"settings": {"keys": k}}))); return Game.KEYS.keys().reduce(func(d, id): d[id] = Game.key(id); return d, {})
+
+func s_commkeys() -> void:
+	## C was for sprinting before 0.21.0. Nobody may lose a key of their own to the wheel, and no key may do two things.
+	var free := func(d: Dictionary) -> bool: return d.values().all(func(k): return d.values().count(k) == 1)
+	var d := _bound({}); check("whoever never changed a key: commands on C, sprinting on X", d.comm == KEY_C and d.run == KEY_X and free.call(d))
+	for q in [
+			["sprinting moved to R", {"run": KEY_R}, KEY_R, KEY_C], ["sprinting moved to R and C taken by the map", {"run": KEY_R, "map": KEY_C}, KEY_R, KEY_X], ["C and M swapped", {"map": KEY_C, "run": KEY_M}, KEY_M, KEY_X],
+			["something else on X", {"map": KEY_X}, KEY_C, 0], ["X and C both taken", {"map": KEY_X, "use": KEY_C, "run": KEY_F}, KEY_F, 0], ["sprinting put on C by hand", {"run": KEY_C}, KEY_C, KEY_X], ["sprinting on X already", {"run": KEY_X}, KEY_X, KEY_C],
+			["X and the next spare key taken", {"map": KEY_X, "use": KEY_V}, KEY_C, 0]]:
+		d = _bound(q[1]); var same: bool = q[1].keys().all(func(id): return d[id] == q[1][id]); check("%s: theirs stay (%s), sprinting where it was (%s), commands on %s" % [q[0], q[1].keys(), OS.get_keycode_string(d.run), OS.get_keycode_string(d.comm)], same and d.run == q[2] and (q[3] == 0 or d.comm == q[3]) and free.call(d))
+		check("  the same after another start", _bound(Game.settings.keys.duplicate()) == d)
+	Game.settings.keys = {"map": KEY_X}; Game._fit_keys(); var c := Game.key("comm"); Game.save(); Game.settings.keys = {}; Game.load_save(); check("and in the save of a world", Game.key("map") == KEY_X and Game.key("run") == KEY_C and Game.key("comm") == c)
+	Game.ui.menu._usual(); d = _bound(Game.settings.keys); check("back to the usual keys", d.comm == KEY_C and d.run == KEY_X and free.call(d)); Game.rebind("comm", KEY_X); check("taking a used key still swaps", Game.key("run") == KEY_C and Game.key("comm") == KEY_X); Game.settings.keys = {}; Game.save()
+
+func s_comm() -> void:
+	## The wheel of commands: opening it, what it means, who hears it. The friend is made of cardboard and the AI teammate only hears what it is told, it does not do it; tools/test_net.js has a real friend.
+	await _perk_stage(); var u: Ui = Game.ui; var w: CommUi = u.comm; var o := open_ground(); go(o.x, o.z); calm(); P.bot = {}; P.god = true; u.allow_pointer_capture = false; u.want_lock = false; u.close_all(); Game.tut["comm"] = true; await wait(0.3); var key := Game.key("comm")
+	var press := func(k: int, down: bool): var e := InputEventKey.new(); e.physical_keycode = k as Key; e.pressed = down; Input.parse_input_event(e)
+	var push := func(v: Vector2): var e := InputEventMouseMotion.new(); e.relative = v; Input.parse_input_event(e)
+	var click := func(down: bool): var e := InputEventMouseButton.new(); e.button_index = MOUSE_BUTTON_LEFT; e.pressed = down; Input.parse_input_event(e)
+	var told := []; Game.toast_added.connect(func(t, _c, _i, s): told.append(t + "/" + s)); var rest := func(): Comm.purse = {}; Comm.read = {}; told.clear()
+	check("every command has an icon", Comm.LIST.all(func(q): return Icons.ART.has("c_" + q[0])))
+	# nobody there
+	Comm._hint_t = -9999; press.call(key, true); await wait(0.1); check("alone there is no empty wheel but a word on what to do (%s)" % [told], not w.on and told.any(func(t): return "Nobody is here" in t and not t.ends_with("/"))); var n := told.size(); press.call(key, false); await wait(0.05); press.call(key, true); await wait(0.05); press.call(key, false); check("  and not twice at once", told.size() == n)
+	Pad.I.on = true; check("  a pad only signals then", not w.can_open()); Pad.I.on = false
+	# one AI teammate
+	Mates.I.call_in(); Mates.I.hurry(); var m := Mates.I.list[0]; m.pname = "Biscuit"; m.set_process(false); m.set_physics_process(false); m.global_position = o + Vector3(3, 0, 2); var said := func() -> Dictionary: return m.orders
+	rest.call(); var yaw := P.yaw; var gold := Comm.last; press.call(key, true); await wait(0.3); check("the key opens the wheel with eight", w.on and w.visible and w.l.size() == 8 and gold == ""); press.call(KEY_W, true); var from := P.global_position; push.call(Vector2(0, 60)); await wait(0.4); check("the mouse picks and does not turn me, and I go on walking", Comm.LIST[w.hot()][0] == "rescue" and P.yaw == yaw and P.global_position.distance_to(from) > 1.5); press.call(KEY_W, false)
+	push.call(Vector2(0, -120)); await wait(0.05); press.call(key, false); await wait(0.1); check("letting go gives the command, to the AI teammate as well", not w.on and said.call().k == "follow" and said.call().by == Net.my_id); rest.call()
+	press.call(key, true); await wait(0.4); press.call(key, false); await wait(0.1); check("without a direction nothing is said", Comm.now.k == "follow" and Comm.purse.is_empty())
+	press.call(key, true); await wait(0.08); press.call(KEY_7, true); await wait(0.05); press.call(KEY_7, false); press.call(key, false); await wait(0.1); check("a number picks at once", said.call().k == "free" and not w.on); rest.call()
+	m.orders = {}; press.call(key, true); await wait(0.05); press.call(key, false); await wait(0.1); check("a short press says the last one again", said.call().get("k", "") == "free"); rest.call(); m.orders = {}
+	press.call(key, true); await wait(0.3); press.call(KEY_ESCAPE, true); await wait(0.05); check("Esc calls it off and does not pause", not w.on and not Game.ui_open and m.orders.is_empty()); press.call(KEY_ESCAPE, false); press.call(key, false); await wait(0.1)
+	# the triggers
+	u.want_lock = true; u.soft = true; P.fire_t = 9.0; press.call(key, true); await wait(0.3); click.call(true); await wait(0.3); check("a click at nothing fires nothing", P.fire_t > 0.5 and w.on); click.call(false); await wait(0.05); push.call(Vector2(60, 0)); click.call(true); await wait(0.3); check("a click picks, and still fires nothing while it is held", not w.on and said.call().get("k", "") == "goto" and P.fire_t > 0.5); click.call(false); press.call(key, false); await wait(0.1); rest.call()
+	click.call(true); await wait(0.5); check("afterwards it fires again", P.fire_t < 0.5); press.call(key, true); await wait(0.9); check("whoever is firing goes on through it", w.on and P.fire_t < 0.6); click.call(false); press.call(key, false); u.want_lock = false; u.soft = false; await wait(0.2)
+	# not two wheels, and not in a menu
+	press.call(key, true); await wait(0.1); press.call(Game.key("emote"), true); await wait(0.1); check("one wheel at a time", w.on and not u.wheel.on); press.call(Game.key("emote"), false); press.call(key, false); await wait(0.1)
+	for q in [["the powers", func(): u.open_build()], ["the map", func(): u.open_map(false)], ["the pause menu", func(): u.open_pause(true)]]: q[1].call(); await wait(0.15); press.call(key, true); await wait(0.15); check("not over %s" % q[0], not w.on and Game.ui_open); press.call(key, false); u.close_all(); await wait(0.15)
+	Game.powers[0].set_slots(["spark"]); u.open_build(); await wait(0.3); var b := u.build; b.mouse = b.areas.filter(func(q): return q[1] == "slot" and q[2] == [0, 0])[0][0].get_center(); var ran := P.run; press.call(KEY_X, true); await wait(0.1); press.call(KEY_X, false); check("X still clears a card there, and does not sprint", Game.powers[0].slots.all(func(s): return s == "") and P.run == ran); Game.powers[0].set_slots(["spark"]); u.close_all(); await wait(0.1)
+	u.chat.open(); await wait(0.1); press.call(key, true); await wait(0.1); check("not while you write", not w.on); press.call(key, false); u.chat.close(); await wait(0.1)
+	press.call(key, true); await wait(0.3); u.open_build(); await wait(0.1); check("a menu closes it", not w.on and RingUi.up == null); press.call(key, false); u.close_all(); await wait(0.2)
+	# a pad: the button that signals opens it when it is held
+	var but := func(down: bool): var e := InputEventJoypadButton.new(); e.button_index = Pad.R3; e.pressed = down; Input.parse_input_event(e)
+	var stick := func(v: float): var e := InputEventJoypadMotion.new(); e.axis = JOY_AXIS_RIGHT_X; e.axis_value = v; Input.parse_input_event(e)
+	u.pad.away = false; Game.marks.clear(); Game._mark_t = -9.0; but.call(true); await wait(0.08); but.call(false); await wait(0.1); check("a short press of R3 is the signal it always was", not w.on and Game.marks.has(Net.my_id) and not Game.marks[Net.my_id].has("o")); rest.call(); m.orders = {}
+	but.call(true); await wait(0.3); check("held, it opens the wheel", w.on and w.by_pad); yaw = P.yaw; stick.call(1.0); await wait(0.2); check("  the right stick points and does not turn me", Comm.LIST[w.hot()][0] == "goto" and P.yaw == yaw); but.call(false); await wait(0.1); stick.call(0.0); check("  letting go gives the command", said.call().get("k", "") == "goto" and not w.on and RingUi.up == null); check("  and the hints name that button", Game.key_name("comm") == Pad.label(Pad.R3)); press.call(KEY_H, true); await wait(0.05); press.call(KEY_H, false); await wait(0.1)
+	await _comm_aim(o); rest.call(); await _comm_heard(o, m, told, rest); rest.call()
+	# down
+	P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); await wait(0.3); m.orders = {}; press.call(key, true); await wait(0.3); check("down, it begins at Help me", P.down and w.on and w.hot() == Comm.RESCUE); press.call(key, false); await wait(0.1); check("  so letting go asks for help", said.call().get("k", "") == "rescue" and said.call().at.distance_to(P.global_position) < 1.0 and Game.marks[Net.my_id].k == "help")
+	P._get_up(1.0); P.god = true; Mates.I.clear(); Comm.clear()
+
+func _comm_aim(o: Vector3) -> void:
+	## What the crosshair means.
+	calm(); P.bot = {}; P.god = true; go(o.x, o.z); P.yaw = 0.0; P.pitch = -0.05; await wait(0.5)
+	var face := func(at: Vector3): for i in 3: var d := at - P.cam.global_position; P.yaw = atan2(-d.x, -d.z); P.pitch = atan2(d.y, Vector2(d.x, d.z).length()); await wait(0.1)
+	var a := still("thug", o + Vector3(-3.0, 0, -11)); var b := still("thug", o + Vector3(3.0, 0, -11)); await face.call(b.center()); check("the monster under the crosshair", Comm.aim("attack")[1] == b.eid)
+	await face.call(a.center() + Vector3(-1.6, 0.6, 0)); check("  else the closest beside it", Comm.look().eid == a.eid); var seen := Comm.look(); await face.call(b.center()); check("  the one from when the wheel opened, wherever you look now", Comm.aim("attack", seen)[1] == a.eid); a.dead = true; check("  unless it has died since", Comm.aim("attack", seen)[1] == b.eid); a.dead = false
+	P.yaw += PI; await wait(0.2); check("nobody behind you", Comm.look().eid == 0); var wall := StaticBody3D.new(); var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(16, 8, 0.5); cs.shape = bx; wall.add_child(cs); add_child(wall); wall.global_position = o + Vector3(0, 3, -7); await face.call(b.center()); var c := Comm.look(); check("nor behind a wall", c.eid == 0); check("  you send them in front of it, on the ground %s" % (c.at - o).snapped(Vector3.ONE * 0.1), c.at.z - o.z > -6.6 and c.at.z - o.z < -5.0 and absf(c.at.y - World.I.height(c.at.x, c.at.z)) < 0.3); wall.queue_free(); Enemies.I.clear()
+	P.pitch = 1.2; await wait(0.2); c = Comm.look(); check("the sky is no place to go, the ground ahead is", c.at.is_finite() and absf(c.at.y - World.I.ground_ray(c.at, 1.0)) < 0.3 and c.at.distance_to(P.global_position) < Comm.FAR + 1.0); P.pitch = 0.0
+	var l := Comm.boss_spot(); check("the closest boss that can be fought is %s" % l[2], l[0].is_finite() and l[2] != ""); for id in BossDB.B: Game.bosses_down[id] = true
+	check("  none when all are down", Comm.boss_spot()[0] == Vector3.INF); Game.bosses_down = {}
+
+func _comm_heard(o: Vector3, m: Mate, told: Array, rest: Callable) -> void:
+	## A friend and an AI teammate: marks, words, limits, answers, and what a stranger may send.
+	var q: Puppet = _pals(1)[0]; Net.peers[90] = {"name": "Mango", "color": 2}; await wait(0.1); told.clear(); m.orders = {}; var e := still("thug", o + Vector3(0, 0, -9)); await wait(0.1)
+	Net._run(90, "comm", ["attack", e.global_position, e.eid]); check("a friend's command is read, marked and done (%s)" % [told], told.any(func(t): return "Mango" in t and e.title() in t) and Game.marks[90].o == "attack" and m.orders.k == "attack" and m.orders.eid == e.eid and m.orders.by == 90)
+	e.position += Vector3(5, 0, 0); await wait(0.15); check("the mark goes along with the monster", Game.marks[90].at.distance_to(e.global_position) < 0.6); e.dead = true; await wait(0.1); check("  and goes away when it falls", Game.marks.get(90, {"t": 0.0}).t <= 1.0); e.dead = false; Enemies.I.clear()
+	Comm.read = {}; told.clear(); for i in 3: Comm.purse = {}; Net._run(90, "comm", ["hold", q.global_position, 0])
+	check("the same thing over and over is read once", told.size() == 1 and Game.marks[90].o == "hold"); Comm.purse = {}; Net._run(90, "comm", ["free", Vector3.INF, 0]); check("whoever wants something else takes the mark away", not Game.marks.has(90) and m.orders.k == "free")
+	rest.call(); var ok := range(10).filter(func(_i): return Comm.send("follow")).size(); check("a hail of commands is one", ok == 1); await wait(0.4); check("  a moment later they may again", Comm.send("hold", o)); await wait(0.4); Comm.send("free"); await wait(0.4); check("  but not for long", not Comm.send("follow") and m.orders.k == "free"); rest.call()
+	var was: Dictionary = m.orders; for junk in [[], ["free"], [3, Vector3.ZERO, 0], ["dance", Vector3.ZERO, 0], ["goto", "x", 0], ["goto", Vector3(NAN, 0, 0), 0], ["goto", Vector3.ZERO, "x"], ["goto", null, 0]]: Net._run(90, "comm", junk)
+	Net._run(55, "comm", ["goto", Vector3.ZERO, 0]); check("nonsense and strangers change nothing", m.orders == was); Net._run(90, "comm", ["goto", o, 0, "from a later version"]); check("more than we know of is fine", m.orders.k == "goto"); Net._run(90, "no_such_op", ["x"])
+	# the three steps
+	rest.call(); Comm.send("goto", o + Vector3(4, 0, 0)); var w: CommUi = Game.ui.comm; await wait(0.1); check("the plate shows the command until it is heard", w.visible and Comm.now.st == "sent" and w._news()); Comm.answer(m, "ack_goto"); await wait(0.05); check("heard", CommUi.says(Comm.now) == "Biscuit: on it" and Game.marks[Net.my_id].st == "ack" and w.visible); Comm.answer(m, "done_attack"); check("  an answer to something else is none", Comm.now.st == "ack"); await wait(CommUi.SHOWN + 0.1); check("  then it makes room", not w.visible)
+	Comm.answer(m, "done_goto"); await wait(0.1); check("done", w.visible and CommUi.says(Comm.now) == "Biscuit: done" and Game.marks[Net.my_id].t < 2.6); Comm.purse = {}; Comm.send("boss", o); Comm.answer(m, "cant_boss", ["Not right now"]); check("or why not", CommUi.says(Comm.now) == "Biscuit can't: Not right now" and Game.marks[Net.my_id].st == "cant"); await wait(0.1)
+	Game.puppets.erase(90); Net.peers.erase(90); q.queue_free(); Game.marks.clear()
+
+func s_commlook() -> void:
+	## Pictures: the wheel as it opens, with something lit up, and while you are down; then the marks, the plate, and the page with the keys. Needs a window; SHOTS=<folder> keeps them in full size.
+	await _perk_stage(); var u: Ui = Game.ui; var w: CommUi = u.comm; u.allow_pointer_capture = false; u.want_lock = false; var o := open_ground(); go(o.x, o.z); calm(); P.god = true; P.yaw = 0.0; P.pitch = -0.08; Game.tut["comm"] = true; Weather.I.set_all("clear"); World.I.tod = 0.42; Mates.I.call_in(); Mates.I.hurry(); var m := Mates.I.list[0]; m.pname = "Biscuit"; m.set_physics_process(false); m.global_position = o + Vector3(2.2, 0, -3.0); m.global_position.y = World.I.height(m.position.x, m.position.z); Game.stats.time = 700.0; await wait(4.6)
+	var e := still("thug", o + Vector3(-4.0, 0, -13)); var d := e.center() - P.cam.global_position; P.yaw = atan2(-d.x, -d.z); P.pitch = atan2(d.y, Vector2(d.x, d.z).length()) - 0.02; await wait(0.6)
+	w.open(); w.t = 1.0; await wait(0.2); await snap(); w.pull = Vector2(60, -60); await wait(0.2); await snap(); w.pick(1); Comm.answer(m, "ack_attack"); await wait(0.4); await snap(); e.hp = 0.0; Enemies.I.clear(); Comm.answer(m, "done_attack"); await wait(0.3); await snap()
+	Comm.purse = {}; P.pitch = -0.25; await wait(0.2); Comm.order("goto"); Comm.answer(m, "cant_goto", ["Not right now"]); await wait(0.3); await snap()
+	P.god = false; P.hp = 1.0; P.iframe = 0.0; P.grace = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null); await wait(1.2); w.open(); w.t = 1.0; await wait(0.2); await snap(); w.shut(); P._get_up(1.0); P.god = true
+	u.open_pause(true); u.menu._side("settings"); u.menu.page = 2; await wait(0.8); await snap(); u.pad.on = true; await wait(0.4); await snap(); u.pad.on = false; u.close_all(); u.want_lock = false
+	var was: Vector2i = get_window().size; for q in [[Vector2i(900, 506), 2], [Vector2i(2560, 1440), 2], [Vector2i(1024, 768), 0]]:
+		Game.settings.uisize = q[1]; get_window().size = q[0]; u.rescale(); await wait(0.6); w.open(); w.t = 1.0; w.pull = Vector2(-60, 60); await wait(0.2); check("all of the wheel is on the screen at %s (%s)" % [q[0], w.size.round()], w.size.y * 0.47 > RingUi.R + 84.0 and w.size.y * 0.53 > RingUi.R + 84.0); await snap()
+		if q[0].x == 900: w.shut(); u.open_pause(true); u.menu._side("settings"); u.menu.page = 2; await wait(0.6); await snap(); u.close_all(); u.want_lock = false
+		w.shut()
+	Game.settings.uisize = 1; get_window().size = was; u.rescale(); Mates.I.clear()
+	for t in Comm.LIST: check("%s fits its place" % Loc.t(t[1]), Kit.width(Loc.t(t[1]), 16, "bold") <= 116.0)

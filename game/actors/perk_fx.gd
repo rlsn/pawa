@@ -41,7 +41,7 @@ func _ctx(dm: float, auth: bool, src: Node3D) -> Dictionary: return Combat.world
 
 # ------------------------------------------------------------------ every tick
 func step(dt: float) -> void:
-	repel = Game.players().filter(func(p): return not p.down and Game.has_perk(p.pid, "space"))
+	repel = Game.crew().filter(func(p): return not p.down and Game.has_perk(p.pid, "space"))
 	letter_cd -= dt; five_cd = maxf(five_cd - dt, 0.0); _serve(dt); _burst()
 	if shield_cd > 0.0:
 		shield_cd -= dt

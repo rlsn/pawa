@@ -61,7 +61,7 @@ static func begin(p: Combat.Proj, dir: Vector3, depth: int) -> void:
 		"lunge":
 			p.life = p.d.get("dur", 0.27); p.vel = dir * RUSH; if p.d.has("ride"): var fl := Vector3(dir.x, 0.0, dir.z).normalized() * 6.0; p.dmg *= 1.0 + clampf((World.I.height(p.pos.x, p.pos.z, p.pos.y) - World.I.height(p.pos.x + fl.x, p.pos.z + fl.z, p.pos.y)) * 0.27, 0.0, 0.8)      # downhill
 			p.r = reach(p); Combat.I._add(p); I.arc(p, dir, 1.3, 2.6, p.life)
-			if p.held and c.auth and c.team == 0: Game.player.lunge(dir, p.life)
+			if p.held and Combat.doer(c): Combat.doer(c).lunge(dir, p.life)
 		"slam": p.life = 3.0; Combat.I._add(p)
 
 static func _turn(p: Combat.Proj) -> void:
@@ -105,7 +105,7 @@ static func step(p: Combat.Proj, dt: float) -> void:
 			p.pos = c.src.center() + p.dirv * 0.9 if p.held else p.pos + p.vel * dt
 			Fx.p(p.pos + Fx.rv() * 0.6, -p.dirv * 5.0, p.col, 0.25, 0.3, 0.02, 0.0, 2.0)
 			var h := C._ray(p.ppos, p.pos + p.dirv * 0.6, 8)
-			if h and c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg)
+			if h and c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg, Combat.by_whom(c))
 			BladeSkills.trail(p)
 			_sweep_alpacas(p, p.dirv, p.r, 360.0)
 			C._touch(p, p.ppos, p.pos)
@@ -113,16 +113,16 @@ static func step(p: Combat.Proj, dt: float) -> void:
 			var down := true
 			if p.held:
 				p.pos = c.src.center(); p.org.y = maxf(p.org.y, p.pos.y)
-				if c.src is Player:
+				if c.src is Player or c.src is Mate and not c.src.remote:
 					down = c.src.is_on_floor() or c.src.swim or c.src.down
 					if not down: c.src.dash_t = 0.0; c.src.velocity.y = minf(c.src.velocity.y, -42.0)
-				elif c.src is Puppet: down = c.src.ground
+				elif c.src is Puppet or c.src is Mate: down = c.src.ground
 			if (down and p.age > 0.11) or p.age >= p.life:
 				var k := clampf((p.org.y - p.pos.y) / 12.0, 0.0, 2.0); var f := Vector3(p.dirv.x, 0.0, p.dirv.z).normalized()
 				p.pos = C._floor(p.pos + f * (1.6 if p.held else 0.0)) + Vector3.UP * 0.3; p.xd *= 1.0 + k; p.xr *= (1.0 + p.m.get("reach", 0.0)) * (1.0 + 0.2 * k); p.dirv = f if p.held else Vector3.UP
 				Fx.debris(p.pos, Color("8a7a66"), 8 + int(6 * k), 9.0 + 4.0 * k); Fx.shell(p.pos, p.xr, p.col, 0.35, true)
 				if c.auth and c.team == 0:
-					Fx.I.add_shake(0.25 + 0.2 * k)
+					if Combat.ours(c): Fx.I.add_shake(0.25 + 0.2 * k)
 					if C.nearest(p.pos, p.xr, 0, {}) != null: landed(p)
 				p.vel = Vector3.ZERO; C._finish(p, Vector3.UP, null)
 
@@ -158,8 +158,7 @@ static func _hit(p: Combat.Proj, dir: Vector3, cone: float, first_time: bool) ->
 	else: I.arc(p, dir, r, deg_to_rad(cone), 0.26 if cone < 360.0 else 0.2)
 	if p.hand: Game.player.blade.repeat_arc(p, dir, reach(p), cone)
 	if c.team == 1:
-		var pl := Game.player
-		if pl and pl.can_be_hit() and _within(pl.center(), 0.42, from, dir, r, cone): pl.hurt(p.dmg, p.el, dir * p.kb, c.src, false, "", c.by); on = pl
+		for pl in Combat.judged(): if pl.can_be_hit() and _within(pl.center(), 0.42, from, dir, r, cone): pl.hurt(p.dmg, p.el, dir * p.kb, c.src, false, "", c.by); on = pl
 	else:
 		_sweep_alpacas(p, dir, r, cone)
 		var l := Enemies.I.list.filter(func(e):
@@ -178,8 +177,8 @@ static func _hit(p: Combat.Proj, dir: Vector3, cone: float, first_time: bool) ->
 		var d := dir.rotated(Vector3.UP, a); var h := C._ray(from, from + d * r, 1 | 8)
 		if h.is_empty(): continue
 		if wall.is_empty(): wall = h
-		if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg)
-	if on and p.held and c.team == 0 and c.auth: _arm(p, 0.7); Feel.I.swung(p, I.flip); hold(c.src)
+		if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg, Combat.by_whom(c))
+	if on and p.held and c.team == 0 and Combat.ours(c): _arm(p, 0.7); Feel.I.swung(p, I.flip); hold(c.src)
 	elif on: Sfx.at("thwack", from, -5.0, randf_range(0.9, 1.1))
 	if p.fl & Mods.F_GUST and p.depth % Combat.STAGE < 6: _gust(p, dir)
 	if not first_time: return
@@ -208,15 +207,17 @@ static func _parry(p: Combat.Proj) -> void:
 		for q in l.slice(0, 6): if is_instance_valid(q[1]) and Combat.I.projs.size() < Combat.PCAP: Combat.I.shoot(p.c, Tricks.bullet(["pulse", 0], 40.0, 70.0, 12.0), q[0], (q[1].center() - q[0]).normalized(), p.depth + 1)
 	if n == 0: return
 	Sfx.at("clang", p.pos, -3.0, randf_range(0.95, 1.08))
-	if p.c.auth: Fx.I.add_shake(0.1); Fx.word(p.pos + Vector3.UP * 1.4, Loc.t("Returned!"), Color("ffd23f"), true)
+	if Combat.ours(p.c): Fx.I.add_shake(0.1); Fx.word(p.pos + Vector3.UP * 1.4, Loc.t("Returned!"), Color("ffd23f"), true)
 
 # ------------------------------------------------------------------ what hitting somebody up close gives you
 static func power(p: Combat.Proj) -> float:
 	## Only asked on the attacker's own screen, where the damage is dealt.
-	var pl := Game.player; return (1.0 + Game.stat("melee")) * (1.0 + (STAMP * pl.stamps if p.fl & Mods.F_PUNCH and pl.stamp_t > 0.0 else 0.0))
+	var pl := Combat.doer(p.c); if pl == null: return 1.0
+	return (1.0 + Combat.stat_of(pl, "melee")) * (1.0 + (STAMP * pl.stamps if p.fl & Mods.F_PUNCH and pl.stamp_t > 0.0 else 0.0))
 
 static func landed(p: Combat.Proj) -> void:
-	var pl := Game.player; pl.brace_t = Player.BRACE_T
+	var pl := Combat.doer(p.c); if pl == null: return
+	pl.brace_t = Player.BRACE_T
 	if p.fl & Mods.F_PUNCH:
 		if pl.stamp_t <= 0.0: pl.stamps = 0
 		pl.stamp_t = STAMP_T
@@ -224,8 +225,8 @@ static func landed(p: Combat.Proj) -> void:
 			var had: int = pl.stamps; pl.stamps = mini(had + Mods.n(p.m, "n_punch"), STAMPS)
 			if had < 5 and pl.stamps >= 5 or pl.stamps == STAMPS: Fx.number(pl.center() + Vector3.UP * 1.5, 0, Color("ffb84d"), true, "+%d%%" % roundi(pl.stamps * STAMP * 100.0))
 	if p.fl & Mods.F_GREASE and Fx.I.now - pl.grease_at > 0.2:
-		pl.grease_at = Fx.I.now; var w: Power = Game.powers[clampi(p.c.get("i", 0), 0, 1)]; w.mana = minf(w.mana + GREASE * Mods.n(p.m, "n_grease"), w.pot.mana)
-	if Game.stat("guard") > 0.0:
+		pl.grease_at = Fx.I.now; var w: Power = Combat.powers_of(pl)[clampi(p.c.get("i", 0), 0, 1)]; w.mana = minf(w.mana + GREASE * Mods.n(p.m, "n_grease"), w.pot.mana)
+	if Combat.stat_of(pl, "guard") > 0.0:
 		if pl.guard_t <= 0.0: Fx.shell(pl.center(), 1.4, Color("ffb84d"), 0.3)
 		pl.guard_t = GUARD_T
 

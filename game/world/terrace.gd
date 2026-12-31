@@ -122,7 +122,7 @@ func raise(at_once := false) -> void:
 func _arrive() -> void:
 	up = 1.0; there = true; deck.position.y = 0.0; body.collision_layer = 1; _ground(true); Game.poi.lectern(true)
 	for i in pages.size(): pages[i].visible = true; pages[i].position = pages[i].get_meta("at")
-	var p := Game.player; if p and Vector2(p.global_position.x, p.global_position.z).length() < R and p.global_position.y < Y: p.global_position.y = Y + 0.3; p.velocity = Vector3.ZERO
+	for p in Combat.judged(): if Vector2(p.global_position.x, p.global_position.z).length() < R and p.global_position.y < Y: p.global_position.y = Y + 0.3; p.velocity = Vector3.ZERO
 
 func sink() -> void:
 	if there: _ground(false)

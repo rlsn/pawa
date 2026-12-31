@@ -86,6 +86,42 @@ const scenes = {
     check('B goes down', await B.do('fall', 0)); const [a, b] = await Promise.all([A.do('help', 1.4), B.do('lie')]);
     check('the helper sees it: dancing, progress, back up with a hop', a[0] > 0.9 && a[1] > 0.8 && a[2], a); check('one bar is enough, however long the key is held', a[3] === 1, a[3]); check('and so does the one who is down', b[0] > 0.9 && b[1] > 0.8 && b[2] && b[3], b); check('who holds still for it', b[4] < 0.5, b[4]); console.log('  helper', a, 'helped', b);
   },
+  async commands() {
+    // Both can command the AI teammate of the host, and each reads and sees what the other wants.
+    if (!(await B.do('see')).online) await newest(B, () => B.do('join', code));
+    const said = [[], []], both = async (what, f, ms = 5000) => { let s; await until(async () => { s = await Promise.all([A.do('heard'), B.do('heard')]); s.forEach((v, i) => { said[i].push(...v.said); v.said = said[i]; }); return f(...s); }, ms); check(what, f(...s), s); return s; };
+    await A.do('wipe'); await agree('  nothing around', ids, 9000);      // nobody can be called in the middle of a boss fight
+    const { a: { me: a, ids: had } } = await see(), { b: { me: b } } = await see(); await A.do('spawn', 1); const e = (await agree('a monster for both', (x, y) => x.ids.length === had.length + 1 && ids(x, y))).a.ids.find(i => !had.includes(i));
+    check('the host calls an AI teammate', await A.do('call')); await both('and both have it', (x, y) => x.mate.length === 1 && y.mate.length === 1);
+    check('B says attack', await B.do('comm', 'attack', e)); await both('the AI teammate does what the guest says, and both know who said it', (x, y) => same(x.mate, [['attack', b, e]]) && same(y.mate, [['attack', b, e]]) && same(x.now, ['attack', b, 'sent']) && same(y.now, x.now));
+    await both('the same monster is marked for both, and A reads it', (x, y) => x.marks[b]?.[1] === e && y.marks[b]?.[1] === e && x.said.some(t => t.startsWith('Joiny: attack ')) && !y.said.some(t => t.includes('attack')));
+    await Promise.all([A.do('reply', 'ack_attack'), B.do('reply', 'ack_attack')]); await both('both see that it was heard, and only who asked has the plate', (x, y) => x.marks[b]?.[3] === 'ack' && y.marks[b]?.[3] === 'ack' && !x.plate && y.plate);
+    check('A says hold', await A.do('comm', 'hold')); await both('the last word counts, whoever it comes from', (x, y) => same(x.mate, [['hold', a, 0]]) && same(y.mate, x.mate) && y.marks[a]?.[0] === 'hold' && x.marks[a]?.[2] === y.marks[a]?.[2] && y.said.some(t => t.startsWith('Hosty: hold')));
+    await B.do('deaf', true); await sleep(1500); check('a game that does not know commands', await A.do('comm', 'follow')); await sleep(400); await both('  goes on as before', (x, y) => x.now[0] === 'follow' && y.now[0] === 'hold' && same(y.mate, [['follow', a, 0]])); await B.do('deaf', false);
+    await A.do('dismiss_all'); await A.do('wipe'); await agree('and it is gone for both', (x, y) => x.ids.length === y.ids.length && ids(x, y), 9000);
+  },
+  async mate() {
+    // The host has an AI teammate. Everybody sees the same one, and it outlives its host.
+    await A.do('wipe'); await B.do('wipe'); const o = await A.do('stand'); await B.do('go', o[0] + 4, o[1]);
+    const mates = async (what, f, ms = 6000) => { let v; await until(async () => { v = await Promise.all([A.do('mates'), B.do('mates')]); return f(...v); }, ms); check(what, f(...v), v); return v; };
+    const near = (p, q, d) => Math.hypot(p[0] - q[0], p[1] - q[1]) < d, one = (a, b) => a.length === 1 && b.length === 1 && a[0].pid === b[0].pid && a[0].name === b[0].name && a[0].remote !== b[0].remote;
+    const no = await B.do('mate', true); check('a guest cannot call one', no === 'Only the host can call an AI teammate', no); await A.do('mate', true);
+    await mates('both have the same one, and the host runs it', (a, b) => one(a, b) && !a[0].remote && b[0].remote && b[0].seen && b[0].here === 0 && same(a[0].guns, b[0].guns));
+    await A.do('mate_bot', o[0] - 6, o[1] - 6); await mates('the guest sees it walk', (a, b) => near(a[0].at, [o[0] - 6, o[1] - 6], 2) && near(a[0].at, b[0].at, 1.5));
+    await A.do('spawn', 1); await sleep(600); const t0 = await B.do('mate_target'), t1 = await A.do('mate_target'); check('a monster is made for two humans and a part of a third', t0[1] === 2 && t0[2] > 0, t0);
+    await A.do('mate_bot', o[0] - 6, o[1] - 6, false, true); await until(async () => (await B.do('mate_target'))[0] < 1, 8000); const [ta, tb] = await Promise.all([A.do('mate_target'), B.do('mate_target')]);
+    check('it hurts the monster for both, and nobody is paid for that', ta[0] < 1 && tb[0] < 1 && ta[3] === t1[3] && tb[3] === t0[3], [t1, ta, t0, tb]); await mates('the guest hears its shots', (a, b) => b[0].casts > 0);
+    await A.do('mate_bot', o[0], o[1]); await B.do('mate_order', 'hold'); await mates('the guest can give it an order', (a, b) => a[0].k === 'hold' && b[0].k === 'hold' && a[0].by === 2 && b[0].by === 2 && a[0].leader === 2);
+    await A.do('wipe'); await A.do('mate_fall'); await mates('both see it go down', (a, b) => a[0].down && b[0].down && b[0].hp === 0); await B.do('mate_help', 2.6); await mates('the guest gets it up', (a, b) => !a[0].down && !b[0].down && a[0].hp > 0 && Math.abs(a[0].hp - b[0].hp) < 3);
+    await B.do('drop_dead'); const s = await B.do('see'); await A.do('mate_bot', s.at[0], s.at[1], true); check('it gets the guest up', await until(() => B.do('up'), 9000)); await A.do('mate_free'); await B.do('undie');
+    const p = A.do('sleep', 3.8); await until(async () => (await B.do('see')).host, 6000); await p; await mates('the host falls asleep: the other one runs it now, and nobody has two', (a, b) => one(a, b) && a[0].remote && !b[0].remote && b[0].here === 1 && a[0].here === 0, 10000);
+    await B.do('mate_bot', o[0] + 9, o[1]); await mates('and it still walks for both', (a, b) => near(b[0].at, [o[0] + 9, o[1]], 2) && near(a[0].at, b[0].at, 1.5));
+    cut(A); const alone = await until(async () => { const v = await A.do('mates'); return v.length === 1 && !v[0].remote && v; }, 8000); check('whose line is cut goes on with one of their own', !!alone, alone);
+    await A.do('back'); await mates('and back in the room there is only the one', (a, b) => one(a, b) && a[0].remote, 12000); A.port = [...socks].map(s => s.remotePort).find(q => q !== B.port && q);
+    await B.do('leave'); await until(async () => (await A.do('see')).host, 6000); let a = await A.do('mates'); check('the host leaves: it stays with us', a.length === 1 && !a[0].remote && a[0].here === 1 && a[0].leader === (await A.do('see')).me, a);
+    await newest(B, async () => { await B.do('rejoin'); return B.do('back'); }); await mates('who comes in later sees it as well', (a, b) => one(a, b) && b[0].remote && b[0].seen, 9000);
+    await A.do('mate', false); await mates('and when it is sent away it is gone for both', (a, b) => !a.length && !b.length);
+  },
   async cut_guest() {
     const n = (await A.do('see')).ids.length, kit = await B.do('see'); cut(B);
     const g = await until(async () => { const b = await B.do('see'); return !b.online && b; }, 6000);

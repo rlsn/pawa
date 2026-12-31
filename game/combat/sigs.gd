@@ -105,7 +105,7 @@ func copy(p: Combat.Proj, dir: Vector3) -> void:
 
 func prey() -> Array:
 	## Whom monsters go for. A copy stands in for its owner.
-	return Game.players().map(func(p): return decoys[p.pid] if decoys.has(p.pid) and not p.down else p) + Gags.I.baits + Goals.I.relics()
+	return Game.crew().map(func(p): return decoys[p.pid] if decoys.has(p.pid) and not p.down else p) + Gags.I.baits + Goals.I.relics()
 
 func clear() -> void:
 	prints.clear(); past.clear(); rested.clear()

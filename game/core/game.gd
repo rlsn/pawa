@@ -71,8 +71,8 @@ const HEARTS := {
 const HEART_HP := {"heart0": 15, "heart1": 20, "heart2": 25, "heart3": 35, "heart4": 50}
 const DRINK_KEYS := ["cola", "brew", "rage", "soup"]
 const KEYS := {      # id -> [default physical key, label]. Players can change them in the settings.
-	"fwd": [KEY_W, "Forward"], "left": [KEY_A, "Left"], "back": [KEY_S, "Back"], "right": [KEY_D, "Right"], "jump": [KEY_SPACE, "Jump"], "dash": [KEY_SHIFT, "Dash"], "run": [KEY_C, "Sprint on / off"],
-	"use": [KEY_F, "Use"], "build": [KEY_E, "Powers"], "map": [KEY_M, "World map"], "ping": [KEY_G, "Signal your team"], "photo": [KEY_P, "Save the photo"],
+	"fwd": [KEY_W, "Forward"], "left": [KEY_A, "Left"], "back": [KEY_S, "Back"], "right": [KEY_D, "Right"], "jump": [KEY_SPACE, "Jump"], "dash": [KEY_SHIFT, "Dash"], "run": [KEY_X, "Sprint on / off"],
+	"use": [KEY_F, "Use"], "build": [KEY_E, "Powers"], "map": [KEY_M, "World map"], "ping": [KEY_G, "Signal your team"], "comm": [KEY_C, "Give commands (hold)"], "photo": [KEY_P, "Save the photo"],
 	"emote": [KEY_B, "Dance or taunt (hold)"], "d0": [KEY_1, "Cherry Cola"], "d1": [KEY_2, "Cold Brew"], "d2": [KEY_3, "Berserk Energy"], "d3": [KEY_4, "Stone Soup"], "perk": [KEY_T, "Choose a perk"]}
 
 # profile
@@ -118,7 +118,7 @@ var stats := {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "d
 var won := false
 var asc := 0                   # this world's ascension level, see Asc
 var tut := {}                  # first-steps checklist, by id
-var settings := {"sens": 1.0, "vol": 0.6, "music": 1.0, "sfx": 1.0, "quality": 2, "video": {}, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "explain": false, "full": true, "fps": false, "board": true, "daily": true, "map": [], "keys": {}, "pad": {}, "padsens": 1.0, "assist": true, "rumble": 1.0, "server": ""}
+var settings := {"sens": 1.0, "vol": 0.6, "music": 1.0, "sfx": 1.0, "quality": 2, "video": {}, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "explain": false, "full": true, "fps": false, "board": true, "daily": true, "mate_talk": true, "mate_known": false, "map": [], "keys": {}, "pad": {}, "padsens": 1.0, "assist": true, "rumble": 1.0, "server": ""}
 
 var diary: Array = []          # what you chose and what became of it: [seconds played, wave, what, ...]. Only for looking back at a run (tools/diary.py). It stays in the save
 const DIARY := 1500             # pages of it
@@ -269,7 +269,7 @@ func erase_world(id: String) -> void:
 func _state(saving := false) -> Dictionary:
 	## What everybody shares. Every clock is different, so times are ages. A save also has whatever lies around.
 	var d := {"room": [Net.world, asc], "wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "daily": Daily.now, "over": world == "", "tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "opened": {}, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync() if saving else {}}
-	d.shelters = Enemies.I.shelter_sync()
+	d.shelters = Enemies.I.shelter_sync(); if not Mates.I.list.is_empty() and (Net.is_host or not saving): d.mates = Mates.I.state()      # whose guest you were, their teammate stays with them
 	for id in poi.opened: d.opened[id] = World.I.gt - poi.opened[id]
 	if saving: d.map = _stamp(); d.items = drops.items.map(func(o): return [o.p, o.it, o.id, o.has("mine") or o.has("own")])
 	return d
@@ -354,12 +354,13 @@ func load_save() -> void:
 
 func _person(d: Dictionary) -> void:      # what is you, in every world
 	if d.get("settings") is Dictionary: for k in settings: settings[k] = d.settings.get(k, settings[k])
-	Feats.recall(d.get("feats")); color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); record = int(d.get("wave", 0)) if d.get("wave", 0) is float else 0; if d.get("floor", 1) is float and d.get("floor", 1) > 1: record = maxi(record, Floors.wave_at(Floors.FIRST + Floors.STEP * (d.floor - 2)))      # from when there were floors
+	_fit_keys(); Feats.recall(d.get("feats")); color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); record = int(d.get("wave", 0)) if d.get("wave", 0) is float else 0; if d.get("floor", 1) is float and d.get("floor", 1) > 1: record = maxi(record, Floors.wave_at(Floors.FIRST + Floors.STEP * (d.floor - 2)))      # from when there were floors
 
 func _unpack(t: String) -> void:
 	var d = JSON.parse_string(t)
 	if not d is Dictionary or not d.has("powers"): return
 	for k in settings: settings[k] = d.get("settings", {}).get(k, settings[k])
+	_fit_keys()
 	color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); gold = int(d.get("gold", 0)); perks = d.get("perks", []); owed = int(d.get("owed", 0)); luck = int(d.get("luck", randi())); rerolls = maxi(int(d.get("rerolls", 0)), 0); passed = d.passed if d.get("passed") is Array else []; asc = clampi(int(d.get("asc", 0)), 0, Asc.TOP); hearts = float(d.get("hearts", 0)); pockets = maxi(int(d.get("pockets", 0)), 0); won = d.get("won", false) and d.get("bosses", {}).has("algorithm")
 	var gone := perks.filter(func(k): return not PERKS.has(k)); perks = perks.filter(func(k): return PERKS.has(k)); owed += gone.size()      # a perk that no longer exists is a new choice
 	own = {}; for k in d.get("own", {}): if not Mods.get_mod(k).is_empty(): own[k] = Array(d.own[k]).filter(func(q): return Mods.can_merge(k, q))
@@ -414,11 +415,20 @@ func rebind(id: String, k: int) -> void:
 	for o in KEYS: if o != id and key(o) == k: settings.keys[o] = was
 	settings.keys[id] = k; save(); changed.emit()
 
+const SPARE := [KEY_X, KEY_V, KEY_Q, KEY_R, KEY_Z, KEY_H, KEY_N, KEY_Y, KEY_U, KEY_K, KEY_L, KEY_J, KEY_I, KEY_O]
+func _fit_keys() -> void:
+	## C was for sprinting before there were commands, and X for nothing. Whoever had put something of their own on X keeps sprinting on C, and
+	## whoever uses C for anything gets the commands on a key that is free. What they have chosen themselves stays where it is.
+	var mine: Dictionary = settings.keys; var used := func(k: int, but: String) -> bool: return KEYS.keys().any(func(o): return o != but and key(o) == k)
+	if not mine.has("run") and mine.keys().any(func(o): return KEYS.has(o) and int(mine[o]) == KEY_X): mine["run"] = KEY_C
+	if not mine.has("comm") and used.call(KEY_C, "comm"):
+		for k in SPARE: if not used.call(k, "comm"): mine["comm"] = k; break
+
 # ------------------------------------------------------------------ one run of play
 func end_session() -> void:
-	session += 1
+	session += 1; Mates.I.clear()
 	for id in puppets: puppets[id].queue_free()
-	puppets.clear(); peer_builds.clear(); peer_perks.clear(); marks.clear()
+	puppets.clear(); peer_builds.clear(); peer_perks.clear(); marks.clear(); Comm.clear()
 	for k in buff: buff[k] = 0.0
 	if boss: boss = null; boss_changed.emit()
 
@@ -544,7 +554,7 @@ func _wear(k: String, v: float) -> void: _pas[k] = 1.0 - (1.0 - _pas.get(k, 0.0)
 func stat(k: String) -> float: return _pas.get(k, 0.0)
 func has(k: String) -> bool: return k in perks
 func endless() -> bool: return has("buffet")      # its owner never runs out of charges
-func has_perk(id: int, k: String) -> bool: return k in (perks if player and id == player.pid else peer_perks.get(id, []))
+func has_perk(id: int, k: String) -> bool: return k in (perks if player and id == player.pid else peer_perks.get(id, [])) if id > Mates.PID else Mates.has_perk(id, k)
 func max_hp() -> float: return (100.0 + hearts * 25.0 + stat("hp")) * (0.5 if has("allin") else 1.0) * Asc.body()
 func _late_cap() -> float:
 	## Whoever came late and was given what the bosses before them would have brought does not beat the host with it, however they build:
@@ -642,8 +652,10 @@ func players() -> Array:
 	a.append_array(puppets.values())
 	return a
 
-func peer_node(id: int) -> Node3D: return player if id == Net.my_id else puppets.get(id)
-func name_of(id: int) -> String: return pname if id == Net.my_id else Net.peers.get(id, {"name": "Someone"}).name
+func crew() -> Array: return players() if Mates.all.is_empty() else players() + Mates.all      # everybody on your side in a fight, with the AI teammates. Loot, waves and the end of a run only ask the players
+
+func peer_node(id: int) -> Node3D: return player if id == Net.my_id else (puppets.get(id) if id > Mates.PID else Mates.I.by_id(id))
+func name_of(id: int) -> String: return pname if id == Net.my_id else Net.peers.get(id, {"name": "Someone"}).name if id > Mates.PID else Mates.name_of(id)
 func build_of(id: int) -> Array: return powers.map(func(p): return p.slots.filter(func(s): return s != "" and not Mods.spent(s)).map(Mods.base)) if id == Net.my_id else peer_builds.get(id, [])
 func my_build() -> Array:
 	return [build_of(Net.my_id), perks, powers.map(func(p): return {"pot": p.pot, "slots": p.slots, "grow": _worn(p.slots)})]
@@ -773,7 +785,7 @@ var _heard := true             # we know the world we are in, because it is ours
 func unlimited() -> bool: return practice or run.get("lives", false)
 var lab_fly := false           # -fly in the practice room, where there is no run to spoil
 func flies() -> bool: return lab_fly if practice else run.get("fly", false)
-func all_down() -> bool: return player != null and players().all(func(p): return p.down or borrowed() and p.pid == _host)
+func all_down() -> bool: return player != null and players().all(func(p): return p.down or borrowed() and p.pid == _host) and not Mates.hope()
 
 func last_stand(dt: float) -> void:
 	if practice or world == "": return
@@ -1025,6 +1037,7 @@ func on_dot(a: Array) -> void:
 	Fx.number(e.center() + Vector3.UP * e.half, a[1], Mods.ELEM_COLOR[1] if int(a[2]) & 1 else (Mods.ELEM_COLOR[8] if int(a[2]) & 8 else Color("ff8a94"))); if practice: dots.append([0.0, a[1]])
 
 func on_kill(e: Enemy, by: int, loot := Vector3.INF) -> void:
+	if by <= Mates.PID: var m := Mates.I.by_id(by); if m and not m.remote: m.killed(e)
 	if by == Net.my_id:
 		if Floors.on("dry"): for p in powers: p.mana = minf(p.mana + p.pot.mana * 0.25, p.pot.mana)
 		stats.kills += 1; Feel.I.killed(e); if stats.kills >= 3 and _picked: did("kill")
@@ -1056,7 +1069,7 @@ func modules_owned() -> int:
 
 static func _fight(b: Boss) -> Dictionary:
 	## Our own part in it, for tuning bosses: damage per second and seconds, both from our first hit on, and for how many its health was.
-	if b.my_part.is_empty() or b.my_part[0] < 1.0: return {}
+	if b.my_part.is_empty() or b.my_part[0] < 1.0 or Game.run.get("mate", false): return {}      # with an AI teammate it says nothing about our build
 	return {"dps": int(clampf(b.my_part[0] / maxf(b.my_part[1], 1.0), 1.0, 1e15)), "s": ceili(b.my_part[1]), "p": b.party}
 
 func _boss_dead(b: Boss, loot: Vector3) -> void:
@@ -1225,7 +1238,7 @@ func enter_room() -> void:
 	for id in Net.peers: _add_puppet(id)
 	_renumber(); _ran_world = Net.is_host; if room_run == "": room_run = Net.world      # we came with a run of our own
 	Enemies.I.report_loot()
-	if not Net.is_host: _old_world()
+	if not Net.is_host: _old_world(); Mates.I.clear()      # what we carried on with while the line was dead. The host says who there is
 	Net.send_all("build", my_build()); Net.send_all("score", _my_score()); send_look(0); Net.tell(bosses_down.keys())
 
 func _my_score() -> Array: return [int(stats.kills), int(stats.deaths), gold, float(stats.dmg), int(grown.opinion), int(grown.interest), late]
@@ -1273,6 +1286,8 @@ func _on_world(_f: int, a: Array) -> void:
 	poi.refresh(); Enemies.I.apply_camps(d.camps)
 	Enemies.I.apply_shelters(d.get("shelters", []))
 	if _f == 0: poi.apply_shops(d.shops)
+	if _f == 0: Mates.I.restore(d.get("mates", []))
+	elif not Net.is_host: Mates.I.hear(d.get("mates", []))
 	if not d.has("ids"): Weather.I.apply(d.wx); changed.emit(); boss_changed.emit(); return      # from a save
 	_on_found(0, [d.get("found", [])]); if not found.is_empty(): Net.send_all("found", [found.keys()])
 	fog.merge(d.get("fog")); Net.send_all("fog", [fog.pages()])
@@ -1338,6 +1353,7 @@ func _process(dt: float) -> void:
 	for f in marks.keys():
 		marks[f].t -= dt
 		if marks[f].t <= 0.0: marks.erase(f)
+	Comm.tick(dt)
 	for k in buff:
 		if buff[k] > 0.0:
 			buff[k] -= dt

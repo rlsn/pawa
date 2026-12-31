@@ -77,6 +77,7 @@ var anim_skip := 0
 var lazy := 0.0
 var pounce := false; var pounce_t := 0.0
 var party := 1                 # how many players its health was made for
+var aid := 0.0                 # and how much more for the AI teammates, see Mates.weight
 var miss := 0                  # snapshots in a row that did not mention it
 var hr := 0.6; var hs := 0.0   # shots hit a capsule: this radius, this far up and down from the middle
 # traits, see EnemyDB.TRAIT
@@ -115,8 +116,8 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	var bit := lv < -1.7; if bit: lv = -1.6 - lv      # what splits further up leaves pieces of its own level
 	var sc: float = up.size * (0.7 if bit else 1.0)
 	rad = def.r * sc; half = maxf(def.h, 0.05) * sc; flying = def.ai == "fly"
-	party = Enemies.I.party_in
-	tough = ramp(Floors.place(lv) if t != "dummy" else lv); maxhp = (Floors.lasts(Floors.COMMON) * EnemyDB.part(t, lv, p) if t != "dummy" else float(def.hp)) * tough * up.hp * crowd(party) * Asc.hp(false) * Floors.hp() * (0.3 if bit else 1.0); hp = maxhp
+	party = Enemies.I.party_in; aid = Enemies.I.aid_in
+	tough = ramp(Floors.place(lv) if t != "dummy" else lv); maxhp = (Floors.lasts(Floors.COMMON) * EnemyDB.part(t, lv, p) if t != "dummy" else float(def.hp)) * tough * up.hp * crowd(party + aid) * Asc.hp(false) * Floors.hp() * (0.3 if bit else 1.0); hp = maxhp
 	dm = Floors.bite(lv) * up.dmg * Asc.dmg() * Floors.dmg() * (0.6 if bit else 1.0)
 	rush = Tricks.rush(lv)
 	if not bit and t != "dummy":
@@ -136,11 +137,11 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	ai_t = randf() * 0.4; idle_t = randf_range(0.4, 1.2)
 	Fx.shell(center(), rad * 2.4, Color("ff4060") if el < 0 else EnemyDB.ELITE[el].c, 0.35)
 
-func crowd(n: int) -> float: return float(n) if boss else Loot.crowd(n)      # every player more brings a boss as much again as one alone
+func crowd(n: float) -> float: return n if boss else Loot.crowd(n)      # every player more brings a boss as much again as one alone
 
-func rescale(n: int) -> void:
+func rescale(n: int, a := 0.0) -> void:
 	## Players joined or left the fight: same share of health left, different total.
-	maxhp *= crowd(n) / crowd(party); party = n; hp = hpf * maxhp
+	maxhp *= crowd(n + a) / crowd(party + aid); party = n; aid = a; hp = hpf * maxhp
 
 func _who() -> Node3D:
 	## The same friend on every screen.
@@ -258,7 +259,7 @@ func _wear_hat() -> void:
 func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 	if dead: return
 	if is_dummy(): hp = maxhp; rig.atk = 1.0
-	var was := hp; hp = _left(hp - dmg); woken = true; sleep_t = 0.0 if dmg >= 0.5 else sleep_t; provoked = provoked or from > 0; _count(was, from)
+	var was := hp; hp = _left(hp - dmg); woken = true; sleep_t = 0.0 if dmg >= 0.5 else sleep_t; provoked = provoked or from > 0 or from <= Mates.PID; _count(was, from)
 	if hp < was: credit[from] = credit.get(from, 0.0) + dmg
 	var heavy := 0.12 if boss else (0.45 if def.get("ai", "") == "tank" or elite >= 0 else 1.0)
 	kbv = (kbv + kb * heavy * Daily.push()).limit_length(30.0 * minf(Daily.push(), 2.0))
@@ -483,7 +484,7 @@ func think(dt: float) -> void:
 	if def.has("dash") and _charge(dt, to, dist): return
 	if def.has("blink"): _blink(dt, dist)
 	if def.has("shy"):
-		watched = Game.players().any(func(p): return not p.down and _looks(p))
+		watched = Game.crew().any(func(p): return not p.down and _looks(p))
 		if watched and wind <= 0.0: winding = false; _physics(Vector3.ZERO, dt); return
 	if wind > 0.0:
 		wind -= dt; winding = true
@@ -530,7 +531,7 @@ func think(dt: float) -> void:
 const RUN_R := 30.0           # how far from the middle
 func _bolt(dt: float) -> void:
 	## Always to the place that is furthest from everybody, and never through them. It has no time to fight.
-	run_t -= dt; winding = false; var pl := Game.players().filter(func(p): return not p.down)
+	run_t -= dt; winding = false; var pl := Game.crew().filter(func(p): return not p.down)
 	if run_t <= 0.0 or run_to.distance_to(Vector3(position.x, run_to.y, position.z)) < 2.5:
 		run_t = 2.2; var best := -INF; var r := minf(RUN_R, Waves.I.s.r * 0.85) if Waves.I.on() else RUN_R
 		for i in 14:
@@ -557,7 +558,7 @@ func _charge(dt: float, to: Vector3, dist: float) -> bool:
 		_physics(Vector3.ZERO, dt); return true
 	if dash_go > 0.0:
 		dash_go -= dt; vel = dash_dir * 27.0 + (Vector3.ZERO if flying else Vector3(0, vel.y, 0)); _physics(dash_dir * 27.0, dt)
-		for p in Game.players():
+		for p in Game.crew():
 			if p.down or dash_hit.has(p.pid) or p.center().distance_to(center()) > ram_w(): continue
 			dash_hit[p.pid] = true; Net.send_to(p.pid, "bump", [15.0 * bites(), dash_dir * 12.0 + Vector3.UP * 6.0, eid])
 		if dash_go <= 0.0: idle_t = 0.5; vel *= 0.25
@@ -602,7 +603,7 @@ const LEAD := 0.4             # whoever leads the team seems this much closer
 func _retarget() -> void:
 	var far: float = 1e6 if Floors.endless() else (62.0 if target == null else 85.0) * (Weather.I.at(position).get("see", 1.0) if not boss else 1.0); var best := far; var b: Node3D = null; var brat := Emote.dared(self)
 	for p in Sigs.I.prey():
-		if p.down or not boss and p.pid >= 0 and Gags.I.hidden(p.pid): continue
+		if p.down or not boss and (p.pid >= 0 or p.pid <= Mates.PID) and Gags.I.hidden(p.pid): continue
 		var d: float = p.global_position.distance_to(global_position) * (0.75 if p == target else 1.0); if d >= far: continue
 		if p is Gags.Bait:
 			if boss or d > 18.0: continue
