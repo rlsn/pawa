@@ -106,8 +106,8 @@ func _init() -> void:
 	var runs := [[3, 632], [4, 1414], [4, 1732], [5, 2449], [6, 1414], [6, 4472], [7, 2646], [7, 10000], [8, 4183], [8, 15000], [9, 20000], [9, 22361], [11, 24495]]; var miss := 0.0; for q in runs: miss += pow(log(F.build(q[0] - 1.0) / q[1]), 2.0)
 	miss = exp(sqrt(miss / runs.size())); check("the line of what builds do goes through what people measured (x%.2f off, usually)" % miss, miss < 1.7)
 	var start: int = Geo.LEVEL.find(0); var full: float = F.lasts(F.COMMON)
-	var first_hp := 0.65
-	check("only level 1 monsters have 65% of base health", start >= 0 and range(Geo.LEVEL.size()).all(func(b): return is_equal_approx(F.monster_hp(b), full * (first_hp if b == start else 1.0))))
+	var first_hp := 0.65 * 0.5  # half of the 0.20.3 multiplier
+	check("only Mellow Springs monsters have half their 0.20.3 health", start == Geo.B.PLAINS and range(Geo.LEVEL.size()).all(func(b): return is_equal_approx(F.monster_hp(b), full * (first_hp if b == start else 1.0))))
 	F.wave = 1; check("the first endless wave keeps full health even in the starting region", F.monster_hp(start) == full); F.clear()
 	for l in Geo.MAIN + 1:      # everybody who lives there, as often as they turn up
 		var b: int = Geo.LEVEL.find(l); var rng2 := RandomNumberGenerator.new(); rng2.seed = l; var sum := 0.0; var lv: float = (l if l < 11 else 12) * 0.97 + 0.2; if l == 11: b = Geo.B.CLOUD

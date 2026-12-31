@@ -1797,7 +1797,7 @@ func s_firsthp() -> void:
 	var first := E.camps.find_custom(func(c): return c.b == Geo.B.PLAINS)
 	var second := E.camps.find_custom(func(c): return c.b == Geo.B.ISLAND)
 	check("both regions have camps", first >= 0 and second >= 0)
-	for el in [-1, EnemyDB.coded(0, 2)]:
+	for el in [-1, EnemyDB.coded(0, 1), EnemyDB.coded(0, 2), EnemyDB.coded(0, 3)]:
 		var lv := E.level_at(here) + (0.5 if el >= 0 else 0.0)
 		var a := E.spawn("thug", here, lv, el); var b := E.spawn("thug", there, lv, el)
 		check("level 1, rank %d: %.1f HP instead of %.1f, same damage" % [a.rank, a.hp, b.hp], is_equal_approx(a.maxhp, Floors.FIRST_MONSTER_HP * b.maxhp) and a.hp == a.maxhp and a.dm == b.dm and a.tough == b.tough)

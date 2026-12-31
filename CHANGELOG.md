@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.4
+
+**Mellow Springs**
+- Regular monsters and elites in level 1 now have half as much health as in 0.20.3. Bosses, later regions, New Game Plus and Endless mode keep their previous health.
+
 ## 0.20.3
 
 **Mellow Springs camps**
