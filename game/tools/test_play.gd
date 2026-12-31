@@ -38,7 +38,51 @@ func open_ground() -> Vector3:      # level, empty grass outside town protection
 # ------------------------------------------------------------------ fighting
 func s_rules() -> void:
 	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); print("  on open ground at ", o.snapped(Vector3.ONE)); await wait(0.4)
-	await _hitboxes(o); await _blows(o); await _dodges(o); await _boss_ram(); await _mirror(); await _payback(o); await _thrown(o); await _crowd(o)
+	await _contact_ranges(o); await _hitboxes(o); await _blows(o); await _dodges(o); await _boss_ram(); await _mirror(); await _payback(o); await _thrown(o); await _crowd(o)
+
+func _contact_ranges(o: Vector3) -> void:
+	calm()
+	var e := still("gnome", o + Vector3.FORWARD * 6.0)
+	var wall := StaticBody3D.new()
+	var collider := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.08, 3, 3)
+	collider.shape = box
+	wall.add_child(collider)
+	add_child(wall)
+	wall.global_position = e.center() + Vector3.LEFT * (e.hr + 0.1)
+	await ticks(2)
+	var combat := Combat.I
+	mine(["spark"], P.center(), Vector3.FORWARD)
+	var shot: Combat.Proj = ours().back()
+	var edge := e.center() + Vector3.RIGHT * (e.hr + shot.r + 0.16)
+	var approaching := e.center() + Vector3.BACK * (e.hr + shot.r + 0.12)
+	check("a head-on shot does not drop its payload early", not combat._touch(shot, approaching + Vector3.BACK, approaching))
+	var wide := edge + Vector3.RIGHT * 0.15
+	var covered := e.center() + Vector3.LEFT * (e.hr + shot.r + 0.16)
+	check("the extra margin cannot reach through cover", not combat._touch(shot, covered + Vector3.BACK, covered + Vector3.FORWARD))
+	wall.queue_free()
+	check("a clear miss still misses", not combat._touch(shot, wide + Vector3.BACK, wide + Vector3.FORWARD))
+	shot.depth = Combat.STAGE
+	check("triggered shots keep their radius", not combat._touch(shot, edge + Vector3.BACK, edge + Vector3.FORWARD))
+	shot.depth = 0
+	check("a direct spark catches a grazing shot", combat._touch(shot, edge + Vector3.BACK, edge + Vector3.FORWARD) and shot.hit.has(e.eid))
+	mine(["mine"], e.center() + Vector3.RIGHT * 2.5, Vector3.FORWARD)
+	var friendly: Combat.Proj = ours().back()
+	combat._step(friendly, 0.51)
+	check("a player mine still fires at 2.5 m", friendly.dead)
+	combat.cast(combat.hostile_ctx(e, 1.0), tree(["mine"]), P.center(), Vector3.FORWARD)
+	var trap: Combat.Proj = combat.projs.back()
+	trap.pos = P.position + Vector3(1.0, 0.12, 0)
+	combat._step(trap, 0.45)
+	check("a mine takes time to arm", not trap.dead)
+	trap.pos.x += 0.6
+	combat._step(trap, 0.1)
+	check("passing 1.6 m from an armed enemy mine is safe", not trap.dead)
+	trap.pos.x -= 0.6
+	combat._step(trap, 0.02)
+	check("stepping within 1 m triggers the full blast", trap.dead and is_equal_approx(trap.xr, 4.8))
+	calm()
 
 func _hitboxes(o: Vector3) -> void:
 	## What the crosshair says is a hit, is a hit; for the slow shot and for the instant one.
@@ -898,6 +942,50 @@ func s_towns() -> void:
 		check("%s: hit it, and it comes in" % type, came and e.target == P)
 		P.global_position = inside + Vector3(0, 400, 0); P.down = true; await ticks(60); check("%s: it calms down when you are gone" % type, not e.provoked and e.target == null); P.down = false
 	calm(); await _toys(); P.god = false
+	await _boss_rest()
+
+func _boss_rest() -> void:
+	calm()
+	var E := Enemies.I
+	var at := World.I.stand(Geo.arena("oldgrowth"))
+	go(at.x, at.z); await ticks(3)
+	var b := E.spawn("boss:oldgrowth", at, 0.0) as Boss
+	var e := E.spawn("wolf", at + Vector3.RIGHT * 6, 0.0)
+	e.target = P; e.winding = true; e.wind = 0.1; e.pounce = true; e.provoked = true
+	var fired := [false]
+	e.later(0.001, func(): fired[0] = true)
+	check("a live boss gives no shelter", not E.sheltered(at))
+	b.credit[P.pid] = 1.0
+	b.position = at + Vector3.BACK * 72.0
+	var drop := b.center()
+	E.kill(b, P.pid)
+	await ticks(3)
+	check("loot beyond the arena is sheltered too", E.sheltered(drop))
+	check("the kill stops pursuit, a pounce and a queued attack", E.sheltered(at) and e.target == null and not e.winding and not e.pounce and not fired[0])
+	var id = E.hot_camps().find_key("oldgrowth")
+	var ci := E.camps.find_custom(func(c): return c.id == id)
+	check("the boss has a camp", ci >= 0)
+	if ci < 0: return
+	var c: Dictionary = E.camps[ci]
+	P.global_position = c.p + Vector3.UP
+	var outside: Vector3 = c.p + Vector3.RIGHT * 32.0
+	e.position = outside; e.home = outside
+	e.take(1.0, 0, Vector3.ZERO, Net.my_id); e._retarget()
+	check("no retaliation or entry into the protected camp", e.target == null and e._off_limits(c.p))
+	E._director()
+	check("resting does not spawn a camp or award a clear", not c.live and c.until == 0 and not E.units.any(func(u): return u.camp == ci))
+	var saved: Array = Game._state(true).shelters
+	check("the save holds five minutes from the kill", saved[0][2] > 295000 and saved[0][2] <= 300000)
+	var state := E.state()
+	E.apply_shelters([]); E.apply_state(state)
+	check("a new host keeps the remaining time", E.sheltered(c.p) and E.shelter_sync()[0][2] <= saved[0][2])
+	P.global_position = outside; e._retarget()
+	check("outside camp the hunt still runs", not E.sheltered(outside) and e.target == P)
+	P.global_position = c.p + Vector3.UP
+	for s in E.shelters: s[2] = Time.get_ticks_msec() - 1
+	e._retarget(); E._director()
+	check("after five minutes targeting and camp spawns resume", not E.sheltered(c.p) and e.target == P and c.live)
+	calm()
 
 func _toys() -> void:
 	## The ball, the bell and the bench.

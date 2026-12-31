@@ -26,6 +26,7 @@ var hexed := false             # an animal for a moment, see hex()
 var open_until := 0.0; var open_by := 0.0      # a Letter Opener was here: how long, and what it adds. Everybody has their own
 var winding := false
 var rooted := false; var asleep := false; var aloft := false; var small := false; var quiet := false; var lost := false      # what the woes look like, for everybody, see afflict()
+var blade_pull_at := -1.0
 var bare_until := -9.0; var hat_until := -9.0; var glitters := false; var notes := {}; var last := {}      # everybody has their own, see Gags
 var flash := 0.0
 var shown := 0.0               # seconds the health bar stays visible
@@ -273,7 +274,9 @@ func take(dmg: float, el: int, kb: Vector3, from: int) -> void:
 		chill += (0.22 + dmg / maxhp * 1.5) * (2.0 if wet > 0.0 else 1.0) * (0.12 if boss else (0.5 if elite >= 0 else 1.0))
 		if chill >= 1.0: chill = 0.0; frz = 0.8 if boss else 2.2; wind = 0.0
 	if el & Mods.ZAP and not boss: stun = maxf(stun, 0.18 if wet <= 0.0 else 0.5)
-	if target == null and Game.peer_node(from) and not Gags.I.hidden(from): target = Game.peer_node(from)
+	if target == null:
+		var attacker := Game.peer_node(from)
+		if attacker and not Gags.I.hidden(from) and (boss or not Enemies.I.sheltered(attacker.global_position)): target = attacker
 	if hp <= 0.0: Enemies.I.kill(self, from)
 
 const STAGGER := 0.34          # seconds
@@ -415,6 +418,11 @@ func _soak(wx: Dictionary, dt: float) -> void:
 	elif wx.has("dry"): wet = 0.0; if burn > 0.0: burn += dt * 0.5
 
 func host_tick(dt: float) -> void:
+	# Stop even a queued volley before its next callback, without waiting for a retarget.
+	if not boss and is_instance_valid(target) and Enemies.I.sheltered(target.global_position):
+		_drop_target()
+		provoked = false
+		vel.x = 0.0; vel.z = 0.0
 	burn = maxf(burn - dt, 0.0); tox = maxf(tox - dt, 0.0); wet = maxf(wet - dt, 0.0); oil = maxf(oil - dt, 0.0); frz = maxf(frz - dt, 0.0); stun = maxf(stun - dt, 0.0); hex_t = maxf(hex_t - dt, 0.0); poise_t = maxf(poise_t - dt, 0.0)
 	chill = maxf(chill - dt * 0.12, 0.0); var wx := Weather.I.at(position)
 	_soak(wx, dt)
@@ -449,6 +457,9 @@ func mark(q: Vector3, r: float, d: float, dmg: float) -> void: Net.cast_all("tel
 var fought := 0.0               # seconds since it found somebody to fight
 static func overtime(t: float) -> float: return 1.0 + 0.9 * (1.0 - exp(-maxf(t - 6.0, 0.0) / 12.0))
 
+func _drop_target() -> void:
+	target = null; winding = false; wind = 0.0; pounce = false; cue.clear(); plan = ""
+
 func think(dt: float) -> void:
 	if def.ai == "none": return
 	ai_t -= dt
@@ -457,7 +468,7 @@ func think(dt: float) -> void:
 		_retarget()
 		if randf() < 0.22: strafe = -strafe
 	if not is_instance_valid(target) or target.down:
-		target = null; winding = false; wind = 0.0; pounce = false; cue.clear(); plan = ""
+		_drop_target()
 		_physics((home - position).limit_length(1.0) * def.sp * 0.3 if position.distance_to(home) > 6.0 else Vector3.ZERO, dt); return
 	var to: Vector3 = target.center() - center()
 	var flat := Vector3(to.x, 0, to.z); var dist := flat.length()
@@ -544,7 +555,7 @@ func _blink(dt: float, dist: float) -> void:
 	blink_t = def.blink * randf_range(0.7, 1.3)
 	for i in 8:
 		var a := randf() * TAU; var q: Vector3 = target.global_position + Vector3(cos(a), 0, sin(a)) * randf_range(maxf(def.rng[0], 5.0), def.rng[1] * 0.8); q.y = World.I.height(q.x, q.z, q.y)
-		if World.I.sea(q.x, q.z, target.global_position.y, 0.5) or World.I.blocked(q.x, q.z, q.y) or Enemies.I.in_town(q) or absf(q.y - target.global_position.y) > 12.0 or Geo.where(q) != Geo.where(position): continue
+		if World.I.sea(q.x, q.z, target.global_position.y, 0.5) or World.I.blocked(q.x, q.z, q.y) or Enemies.I.in_town(q) or Enemies.I.sheltered(q) or absf(q.y - target.global_position.y) > 12.0 or Geo.where(q) != Geo.where(position): continue
 		if flying: q.y = World.I.float_y(q.x, q.z, q.y) + def.alt
 		Net.cast_all("eblink", [eid, q]); return
 
@@ -575,6 +586,7 @@ func _retarget() -> void:
 		if p is Gags.Bait:
 			if boss or d > 18.0: continue
 			d *= 0.05
+		if not boss and Enemies.I.sheltered(p.global_position): continue
 		if tame() and Enemies.I.in_town(p.global_position): continue
 		if Game.has_perk(p.pid, "lead"): d *= LEAD
 		if p.pid == brat: d *= 0.05
@@ -584,7 +596,10 @@ func _retarget() -> void:
 func tame() -> bool:
 	## Stays out of towns, and leaves whoever is in one alone. Not when somebody hit it first, or asked for the fight.
 	return not (provoked or boss or Game.practice or Floors.endless() or Game.poi.called(eid))
-func _off_limits(p: Vector3) -> bool: return tame() and Enemies.I.in_town(p) and not Enemies.I.in_town(position)      # whoever is in there already may walk out
+func _off_limits(p: Vector3) -> bool:
+	# Whoever is in there already may walk out.
+	if not boss and Enemies.I.sheltered(p) and not Enemies.I.sheltered(position): return true
+	return tame() and Enemies.I.in_town(p) and not Enemies.I.in_town(position)
 
 func _fire(dist: float) -> void:
 	idle_t = randf_range(0.1, 0.5) * lerpf(1.0, 0.5, rush)

@@ -231,9 +231,12 @@ func _panel(i: int, r: Rect2, seat: int) -> void:
 	var odd: String = ss.tags.keys()[0] if now < 0.5 and not ss.tags.is_empty() else ""      # it does something, only not damage
 	_compare(i, pw, pv, ss, heals or odd != "" or hide)
 	dps[i] = now; var rx := r.end.x - 16
+	var close: bool = ss.tags.has("close") and pw.slots.any(func(id): return id != "" and pw.word_of(id).get("kind", "") in Mods.HAND_KINDS)
+	if close and not hide and _hot(Rect2(rx - 138, y - 25, 140, 54)):
+		tip = {"attr": Loc.f("DPS on hit under 5 m  {0}    |    5 m or more  {1}", [Kit.num(roundf(now)), Kit.num(roundf(pw.distant_damage()))]), "r": Rect2(rx - 138, y - 25, 140, 54)}
 	Kit.text(self, Vector2(rx, y + 5), "?" if hide else ("-" if odd != "" else (Kit.num(roundf(now)) if now >= 10.0 or not heals else "%.1f" % now)), 34, Kit.MINT if heals else Kit.SUN, "num", 2, 110)
 	if delta_t[i] < 2.2 and not hide and versus[i].is_empty(): var good: bool = delta[i] > 0; var dc := Color(Kit.MINT if good else Kit.RED, smoothstep(2.2, 1.6, delta_t[i])); var dw := Kit.text(self, Vector2(rx, y + 23), Kit.plus(roundf(delta[i])), 16, dc, "num", 2); Kit.tri(self, Vector2(rx - dw - 11, y + 17), 6.0, -PI * 0.5 if good else PI * 0.5, dc)
-	else: Kit.text(self, Vector2(rx, y + 22), Loc.t(Why.TAGS[odd]) if odd != "" else (Loc.t("Healing per second") if heals else Loc.t("Damage per second")), 13, Kit.DIM, "bold", 2, 140)
+	else: Kit.text(self, Vector2(rx, y + 22), Loc.t(Why.TAGS[odd]) if odd != "" else (Loc.t("Healing per second") if heals else (Loc.t("Close-range DPS") if close else Loc.t("Damage per second"))), 13, Kit.DIM, "bold", 2, 140)
 	# what the mana allows. What is wrong with single modules is marked on them
 	if pv.is_empty(): Kit.text(self, Vector2(x, y + (52 if tall else 21)), Loc.t("Nothing to cast yet. Drop a shot in here."), 14, Kit.RED, "bold", 0, r.size.x - 236)
 	elif not hide: WhyUi.mana(self, Rect2(r.position + Vector2(24, 68), Vector2(r.size.x - 40, 18)) if tall else Rect2(x, y + 9, r.size.x - 220, 18), pw)
@@ -697,7 +700,8 @@ static func sample(id: String) -> Array:
 	if with.has(id): return with[id]
 	with = {"marker": ["x3", id, "pulse", "pulse"], "credit": ["x3", id, "spark", "spark", "spark"], "add_drip": [id, "ball", "spark"], "p_loop": ["spark", "nail", "x3", id], "nowait": [id, "sign", "spark"], "rech2": [id, "rocket"], "jitter": [id, "spark", "spark"], "mana": [id, "fire"], "fund": [id, "fire"]}
 	if with.has(id): return with[id]
-	if id in ["reach", "grease", "punch", "follow", "near"]: return [id, "bat"]
+	if id == "critsip": return [id, "sure", "bat"]
+	if id in Mods.HAND_MODS or id in ["reach", "grease", "punch", "follow", "near"]: return [id, "bat"]
 	if id == "p_melee" or id == "p_guard": return [id, "bat"]
 	if id == "legacycode": return ["pulse", "nade", id]
 	if id == "refresh": return ["x3", "spark", "nail", id]

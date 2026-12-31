@@ -1,12 +1,6 @@
 # Changelog
 
-## 0.18.4
-
-**Your look**
-- What you wear on your back has a colour of its own now, whether that is wings, a cape or a piggy bank. Gold wings, for example. The first choice takes the paint off again.
-
-**Your powers**
-- Your perks are on your own name card, no longer on a card below it.
+## 0.19.0
 
 **Shops open one by one**
 - The shop in the first town is open from the start. Every boss you beat opens the shop of the next level, whichever boss it was, and the last one opens in the city after ten. Until then you only see the outlines of what is on the shelves, and the shop and the map tell you how many bosses are missing. The drink machines beside the shops are always on.
@@ -23,6 +17,33 @@
 - It leads to a new world, NG+1, and no longer to the endless waves. The whole room goes along with everything it carries. The first region is at level 11 there, THE ALGORITHM at 21 and the last hidden boss at 25, and all of them pay a choice and max HP again. The same lift leads on to NG+2, which begins at level 21, and so on.
 - Health there grows more slowly from level to level than in the first world, about as fast as complete builds still do. Loot, prices and new potentials grow with these levels. Friends who join such a world with nothing get modules, choices, coins and max HP for the bosses they missed.
 - The next world takes the place of the old one among your saves.
+
+## 0.18.5
+
+**Ten new melee modules**
+- Divine Spear is a sword that stretches 80 metres in an instant. It deals 96 damage to each monster in a straight line and stops at cover.
+- Three Strikes guarantees a critical on your third consecutive attack against the same monster. Instant Crit Rebate heals you for 3% of direct melee critical damage, up to the usual life steal limit.
+- Malevolent Kitchen fits ten strikes into one attack, each at 10% damage. You pay mana once and any attached spell fires as often as it did before.
+- Rest a hand for a big Year-End Bonus, or use Round Trip Pass to blink in and tap again to cut your way back. Countersign rewards switching hands with an elemental shockwave.
+- Refused Delivery guards against a frontal hit and powers up your counterattack. Workers' Comp lets you win back recent wounds. Clean Sweep extends the edges of your swings, spins and ground slams.
+
+**New tricks for familiar modules**
+- Hold forward with Tailwind to step into reach. Magnetised pulls enemies closer and Sidekick repeats a swing where you stood. Burnout, Slug Trail and Leaky Tank leave trails when you lunge.
+- In Your Face now measures direct melee hits from the surface of the target. Hover over close-range damage in the power editor to see how much a hit beyond five metres would do.
+
+## 0.18.4
+
+**Combat and camps**
+- After a world boss falls, you have five minutes to collect your rewards and adjust your powers. Monsters stop chasing you in the arena, at the loot and in the nearby camp marked on your map. The camp waits to spawn its next group until the break ends.
+- Enemy mines now trigger at half the previous distance. Their blasts are just as powerful. Your own mines work as before.
+- Shots fired directly from your hands catch monsters a little more easily when you graze them.
+- The stone fire rings at camps now have flickering orange-red flames, drifting sparks and warm light.
+
+**Your look**
+- What you wear on your back has a colour of its own now, whether that is wings, a cape or a piggy bank. Gold wings, for example. The first choice takes the paint off again.
+
+**Your powers**
+- Your perks are on your own name card, no longer on a card below it.
 
 ## 0.18.1
 

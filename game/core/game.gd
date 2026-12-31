@@ -269,6 +269,7 @@ func erase_world(id: String) -> void:
 func _state(saving := false) -> Dictionary:
 	## What everybody shares. Every clock is different, so times are ages. A save also has whatever lies around.
 	var d := {"room": [Net.world, asc], "wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "daily": Daily.now, "over": world == "", "tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "opened": {}, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync() if saving else {}}
+	d.shelters = Enemies.I.shelter_sync()
 	for id in poi.opened: d.opened[id] = World.I.gt - poi.opened[id]
 	if saving: d.map = _stamp(); d.items = drops.items.map(func(o): return [o.p, o.it, o.id, o.has("mine") or o.has("own")])
 	return d
@@ -1023,13 +1024,13 @@ func on_dot(a: Array) -> void:
 	var e = Enemies.I.by_id.get(a[0]); if e == null: return
 	Fx.number(e.center() + Vector3.UP * e.half, a[1], Mods.ELEM_COLOR[1] if int(a[2]) & 1 else (Mods.ELEM_COLOR[8] if int(a[2]) & 8 else Color("ff8a94"))); if practice: dots.append([0.0, a[1]])
 
-func on_kill(e: Enemy, by: int) -> void:
+func on_kill(e: Enemy, by: int, loot := Vector3.INF) -> void:
 	if by == Net.my_id:
 		if Floors.on("dry"): for p in powers: p.mana = minf(p.mana + p.pot.mana * 0.25, p.pot.mana)
 		stats.kills += 1; Feel.I.killed(e); if stats.kills >= 3 and _picked: did("kill")
 		if player: player.fx.killed(e)
 	if player: player.fx.shared(e, by)
-	if e.boss: _boss_dead(e)
+	if e.boss: _boss_dead(e, loot if loot.is_finite() else e.center())
 
 # ------------------------------------------------------------------ bosses
 func boss_started(b: Boss) -> void:
@@ -1058,7 +1059,7 @@ static func _fight(b: Boss) -> Dictionary:
 	if b.my_part.is_empty() or b.my_part[0] < 1.0: return {}
 	return {"dps": int(clampf(b.my_part[0] / maxf(b.my_part[1], 1.0), 1.0, 1e15)), "s": ceili(b.my_part[1]), "p": b.party}
 
-func _boss_dead(b: Boss) -> void:
+func _boss_dead(b: Boss, loot: Vector3) -> void:
 	Photo.I.due(b)
 	if practice: banner.emit(Loc.f("{0} defeated", [b.title()]), "", Color("ffd23f")); boss = null; boss_changed.emit(); return
 	var mine: bool = not my_bosses.has(b.type) and not made_up.has(b.type) and b.credit.has(Net.my_id)
@@ -1067,6 +1068,7 @@ func _boss_dead(b: Boss) -> void:
 	if mine or b.credit.has(Net.my_id): Feats.beat_boss(player)
 	var was := tier(); bosses_down[b.type] = true; Floors.climb(tier()); stats.bosses += 1; Net.tell(bosses_down.keys())
 	if tier() > was and not Floors.endless(): poi.opening(tier())
+	if not Floors.endless(): Enemies.I.after_boss(b, loot)
 	if refill(): touch(); later(1.5, func(): toast(Loc.t("Your modules have all their charges again"), Color("8dffb0"), "refresh"))
 	if mine and (Floors.endless() or gifts < maxi(bosses_down.size(), my_bosses.size())): _grow(1)      # not again for one you were made even for
 	banner.emit(Loc.f("{0} defeated", [b.title()]), _count_down() if Geo.arena(b.type).b < Geo.MAIN else Loc.t("She left a flower between the pages") if b.type == Geo.DAIS.boss else Loc.t("Hardly anybody knows it was there"), Color("ffd23f"))
@@ -1269,6 +1271,7 @@ func _on_world(_f: int, a: Array) -> void:
 	World.I.apply_prop_sync(d.props)
 	poi.opened = {}; for id in d.opened: poi.opened[id] = World.I.gt - maxf(float(d.opened[id]), 0.0)
 	poi.refresh(); Enemies.I.apply_camps(d.camps)
+	Enemies.I.apply_shelters(d.get("shelters", []))
 	if _f == 0: poi.apply_shops(d.shops)
 	if not d.has("ids"): Weather.I.apply(d.wx); changed.emit(); boss_changed.emit(); return      # from a save
 	_on_found(0, [d.get("found", [])]); if not found.is_empty(): Net.send_all("found", [found.keys()])

@@ -4,7 +4,7 @@ extends Node3D
 ## there on triggers, modifiers and copies treat it like any other shot. Cast by a trigger it swings where the trigger went off.
 ##   swing  an arc in front of you          whirl  all the way round, four times
 ##   lunge  you rush forward, it comes along slam  you drop, and it goes off when you land
-const KINDS := ["swing", "whirl", "lunge", "slam"]
+const KINDS := Mods.HAND_KINDS
 const NEAR := 5.0              # "within 5 m of you"
 const STAMPS := Mods.STAMPS
 const STAMP := Mods.STAMP
@@ -27,12 +27,30 @@ func _init() -> void:
 	mesh = ArrayMesh.new(); mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 
 static func swings(d: Dictionary) -> bool: return d.get("kind", "") in KINDS
-static func reach(p: Combat.Proj) -> float: return p.d.reach * p.size * (1.0 + p.m.get("reach", 0.0))
+static func reach(p: Combat.Proj) -> float:
+	return 80.0 if p.d.id == "divineblade" else p.d.reach * p.size * (1.0 + p.m.get("reach", 0.0))
+
+static func thrust_length(at: Vector3, dir: Vector3, r: float) -> float:
+	var wall := Combat.I._ray(at, at + dir * r, 1 | 8)
+	return at.distance_to(wall.position) if wall else r
+
+static func pierced(e: Enemy, at: Vector3, dir: Vector3, r: float, size: float) -> bool:
+	if r < 0.01: return false
+	var mid := e.center()
+	var tip := at + dir * r
+	var radius := maxf(e.hr, e.rad) + 0.19 * size
+	if e.hs > 0.0:
+		var half := Vector3.UP * e.hs
+		var points := Geometry3D.get_closest_points_between_segments(at, tip, mid - half, mid + half)
+		return points[0].distance_to(points[1]) <= radius
+	return Geometry3D.get_closest_point_to_segment(mid, at, tip).distance_to(mid) <= radius
 
 # ------------------------------------------------------------------ what a swing does
 static func begin(p: Combat.Proj, dir: Vector3, depth: int) -> void:
 	var c := p.c; p.held = depth == 0 and is_instance_valid(c.src); p.dirv = dir
 	if p.held: p.pos = c.src.center() + Vector3.UP * 0.2
+	if p.hand and p.d.id == "divineblade":
+		p.dirv = p.pos.direction_to(c.blade.aim)
 	p.org = p.pos; p.ppos = p.pos; p.vel = dir * (Vector3(c.src.velocity).length() if p.held and "velocity" in c.src else 0.0)      # a Speeding Ticket counts how fast you run
 	match p.d.kind:
 		"swing":
@@ -88,6 +106,7 @@ static func step(p: Combat.Proj, dt: float) -> void:
 			Fx.p(p.pos + Fx.rv() * 0.6, -p.dirv * 5.0, p.col, 0.25, 0.3, 0.02, 0.0, 2.0)
 			var h := C._ray(p.ppos, p.pos + p.dirv * 0.6, 8)
 			if h and c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg)
+			BladeSkills.trail(p)
 			_sweep_alpacas(p, p.dirv, p.r, 360.0)
 			C._touch(p, p.ppos, p.pos)
 		"slam":
@@ -132,19 +151,28 @@ static func _sweep_alpacas(p: Combat.Proj, dir: Vector3, r: float, cone: float) 
 static func _hit(p: Combat.Proj, dir: Vector3, cone: float, first_time: bool) -> void:
 	## Everybody in the arc, nearest first. A trigger goes off at each of them, or else at the wall.
 	var C := Combat.I; var c := p.c; var r := reach(p); var from := p.pos; var on: Node3D = null; p.age = maxf(p.age, 0.0)
-	I.arc(p, dir, r, deg_to_rad(cone), 0.26 if cone < 360.0 else 0.2)
+	var blade_id: bool = p.d.id == "divineblade"
+	if blade_id:
+		r = thrust_length(from, dir, r)
+		I.blade(from, dir, r, p, 0.24)
+	else: I.arc(p, dir, r, deg_to_rad(cone), 0.26 if cone < 360.0 else 0.2)
+	if p.hand: Game.player.blade.repeat_arc(p, dir, reach(p), cone)
 	if c.team == 1:
 		var pl := Game.player
 		if pl and pl.can_be_hit() and _within(pl.center(), 0.42, from, dir, r, cone): pl.hurt(p.dmg, p.el, dir * p.kb, c.src, false, "", c.by); on = pl
 	else:
 		_sweep_alpacas(p, dir, r, cone)
-		var l := Enemies.I.list.filter(func(e): return not e.dead and _within(e.center(), e.rad, from, dir, r, cone) and (p.fl & Mods.F_PHASE != 0 or C._ray(from, e.center(), 1).is_empty()))
+		var l := Enemies.I.list.filter(func(e):
+			if e.dead: return false
+			if blade_id: return pierced(e, from, dir, r, p.size) and C._ray(from, e.center(), 1 | 8).is_empty()
+			return _within(e.center(), e.rad, from, dir, r, cone) and (p.fl & Mods.F_PHASE != 0 or C._ray(from, e.center(), 1).is_empty()))
 		l.sort_custom(func(a, b): return a.center().distance_squared_to(from) < b.center().distance_squared_to(from))
 		for e in l:
 			var o: Vector3 = (e.center() - from).normalized(); var push := (o + Vector3(dir.x, 0.0, dir.z) * 0.5 + Vector3.UP * 0.25).normalized(); p.hit[e.eid] = true
 			C._strike(p, e, push, e.center() - o * e.rad * 0.8)
 			if on != null and first_time and p.trig == Mods.TRIG_HIT and p.sets < Power.SETS - 1: C._trigger(p, e.center(), o, false)      # the first one gets it from _finish() below
 			if on == null: on = e; p.fl &= ~Mods.F_COPY      # one copy per swing, or a crowd would never stop copying
+		BladeSkills.rim(p, from, dir, r, cone)
 	var wall := {}
 	for a in ([0.0, -0.6, 0.6] if cone >= 90.0 else [0.0]):
 		var d := dir.rotated(Vector3.UP, a); var h := C._ray(from, from + d * r, 1 | 8)
@@ -210,11 +238,56 @@ func arc(p: Combat.Proj, dir: Vector3, r: float, cone: float, life: float) -> vo
 	n.position = p.pos + p.look; n.basis = Combat._look(dir) * Basis(Vector3.BACK, (clampf(0.45 / cone, 0.2, 0.9) if cone < 6.0 else 0.13) * flip)      # rolled around the aim, the narrow ones most, or you would only see its edge from behind. Its middle stays on whoever it is meant for
 	arcs.append({"n": n, "t": 0.0, "hold": 0.0, "life": life, "src": p.c.src if p.held else null, "off": p.pos + p.look - p.c.src.global_position if p.held else Vector3.ZERO})
 
+var blades := []
+var steel_mesh: ArrayMesh
+
+func blade(at: Vector3, dir: Vector3, length: float, p: Combat.Proj, life: float) -> void:
+	if length < 0.1 or blades.size() >= 24: return
+	if not steel_mesh:
+		var m := Mk.new()
+		# Diamond cross-section, dark spine and bevels tapering to a single point.
+		var ring := [Vector3(-0.042, 0, 0), Vector3(0, 0.101, 0), Vector3(0.042, 0, 0), Vector3(0, -0.101, 0)]
+		for j in 4:
+			var a: Vector3 = ring[j]; var b: Vector3 = ring[(j + 1) % 4]
+			var color := Color(["80cedc", "deffff", "6485a8", "f5ffff"][j])
+			var v := Vector3.FORWARD * 0.972
+			m.quad(a, b, b + v, a + v, color)
+			m.tri(a + v, b + v, Vector3.FORWARD, Color("ffffff"))
+		steel_mesh = m.mesh()
+		var mat := StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo = true; mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		steel_mesh.surface_set_material(0, mat)
+	var n := MeshInstance3D.new()
+	n.mesh = steel_mesh; n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+	var src: Node3D = p.c.src if p.held else null
+	var hand := "l" if p.c.get("i", 0) == 0 else "r"
+	n.position = at
+	n.basis = Combat._look(dir).scaled_local(Vector3(1, 1, length * 0.45))
+	blades.append({"n": n, "src": src, "hand": hand, "tip": at + dir * length, "t": 0.0, "life": life})
+	Fx.beam(at, at + dir * length, Color("94efff"), 0.055, life * 0.75)
+
+func _draw_blades(dt: float) -> void:
+	for i in range(blades.size() - 1, -1, -1):
+		var b: Dictionary = blades[i]
+		b.t += dt
+		var u: float = b.t / b.life
+		if u >= 1.0:
+			b.n.queue_free(); blades.remove_at(i); continue
+		if is_instance_valid(b.src) and "rig" in b.src and b.src.rig.tool.has(b.hand):
+			var grip: MeshInstance3D = b.src.rig.tool[b.hand][0]
+			b.n.position = grip.to_global(Vector3(0, -0.29, 0))
+		var line: Vector3 = b.tip - b.n.position
+		var k := (0.45 + 0.55 * smoothstep(0.0, 0.12, u)) * (1.0 - smoothstep(0.42, 1.0, u))
+		b.n.basis = Combat._look(line.normalized()).scaled_local(Vector3(1, 1, maxf(0.05, line.length() * k)))
+
 static func hold(src: Node3D) -> void:
 	## The arc of a swing that landed stops where it hit, together with the arm.
 	for a in I.arcs: if a.src != null and is_same(a.src, src) and a.t < 0.02: a.hold = src.rig.hold; a.t = a.life * 0.42
 
 func _process(dt: float) -> void:
+	_draw_blades(dt)
 	for i in range(arcs.size() - 1, -1, -1):
 		var a: Dictionary = arcs[i]; if a.hold > 0.0: a.hold -= dt; a.t -= dt
 		a.t += dt
@@ -227,12 +300,18 @@ static func wield(rig: Rig, hand: int, tree: Array) -> void:
 	if hand > 1 or tree.size() < 2: return
 	for q in tree[1]:
 		var d := Mods.at(q[0])
-		if swings(d): rig.wield("l" if hand == 0 else "r", d.id, d.kind); return
+		if swings(d): rig.wield("l" if hand == 0 else "r", d.id, "lunge" if d.id == "divineblade" else d.kind); return
 
 static func tool(id: String) -> Mesh:
 	## Held by the grip, pointing away from the hand (-Y).
 	var m := Mk.new(); var wood := Color("c98d4e"); var steel := Color("c9d1e0"); var dark := Color("2f3444")
 	match id:
+		"divineblade":
+			m.cyl(Vector3(0, -0.06, 0), 0.055, 0.055, 0.37, Color("172841"), 8)
+			for k in 4: m.cyl(Vector3(0, -0.01 - k * 0.065, 0), 0.057, 0.057, 0.023, Color("239792"), 8)
+			m.box(Vector3(0, -0.26, 0), Vector3(0.18, 0.055, 0.34), Color("d6a34e"))
+			m.box(Vector3(0, -0.66, 0), Vector3(0.044, 0.78, 0.12), Color("e2f9ff"))
+			m.box(Vector3(0, -0.66, -0.058), Vector3(0.025, 0.78, 0.024), Color("52d6e9"))
 		"bat": m.cyl(Vector3(0, -0.12, 0), 0.05, 0.05, 0.4, dark, 7); m.cyl(Vector3(0, -0.75, 0), 0.12, 0.055, 0.9, wood, 9); m.ball(Vector3(0, -1.2, 0), Vector3(0.12, 0.06, 0.12), wood, 9, 4)
 		"jab": m.ball(Vector3(0, -0.08, 0), Vector3(0.2, 0.23, 0.22), Color("ff4d4d"), 9, 6); m.cyl(Vector3(0, 0.12, 0), 0.13, 0.13, 0.14, Color("ffffff"), 9)
 		"pan": m.cyl(Vector3(0, -0.2, 0), 0.04, 0.04, 0.5, dark, 6); m.at(Vector3(0, -0.75, 0), Vector3(PI / 2, 0, 0)); m.cyl(Vector3.ZERO, 0.34, 0.28, 0.1, Color("454c60"), 14)
