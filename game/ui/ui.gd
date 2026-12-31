@@ -2,7 +2,7 @@ class_name Ui
 extends CanvasLayer
 ## Screen flow: loading, title, HUD, editor, map, pause, perks, victory. Owns mouse capture and language.
 
-var hud: Hud; var build: BuildUi; var map: MapUi; var menu: MenuUi; var over: OverUi; var loading: LoadUi; var museum: MuseumUi; var chat: ChatUi; var looks: LookUi; var ride: RideUi; var board: BoardUi; var wheel: EmoteUi
+var hud: Hud; var build: BuildUi; var map: MapUi; var menu: MenuUi; var over: OverUi; var loading: LoadUi; var museum: MuseumUi; var chat: ChatUi; var looks: LookUi; var ride: RideUi; var board: BoardUi; var wheel: EmoteUi; var comm: CommUi
 var album: AlbumUi
 var allow_pointer_capture := true  # scripted previews opt out before entering play
 var want_lock := false; var lock_t := 0.0
@@ -25,7 +25,7 @@ func _ready() -> void:
 	layer = 5; Game.ui = self; process_mode = Node.PROCESS_MODE_ALWAYS
 	if Game.settings.lang == "": Game.settings.lang = Loc.detect()
 	Loc.set_lang(Game.settings.lang); _tell_page()
-	hud = Hud.new(); add_child(hud); add_child(Photo.new()); album = AlbumUi.new(); wheel = EmoteUi.new(); add_child(wheel); chat = ChatUi.new(); add_child(chat); build = BuildUi.new(); add_child(build); map = MapUi.new(); add_child(map)
+	hud = Hud.new(); add_child(hud); add_child(Photo.new()); album = AlbumUi.new(); wheel = EmoteUi.new(); add_child(wheel); comm = CommUi.new(); add_child(comm); chat = ChatUi.new(); add_child(chat); build = BuildUi.new(); add_child(build); map = MapUi.new(); add_child(map)
 	menu = MenuUi.new(); menu.ui = self; add_child(menu); over = OverUi.new(); over.done = _done; add_child(over); museum = MuseumUi.new(); add_child(museum); looks = LookUi.new(); add_child(looks); ride = RideUi.new(); add_child(ride); add_child(Board.new()); board = BoardUi.new(); add_child(board); add_child(album); loading = LoadUi.new(); add_child(loading)
 	if OS.has_feature("web") and bool(JavaScriptBridge.eval("!!window.pawaBoot", true)): loading.visible = false      # the page shows its own bar until loaded()
 	pointer = Control.new(); pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE; pointer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); pointer.draw.connect(_draw_pointer); add_child(pointer)
@@ -257,7 +257,7 @@ func _input(e: InputEvent) -> void:
 		if e is InputEventKey and e.pressed and e.physical_keycode in [KEY_ESCAPE, KEY_TAB]: chat.close(); get_viewport().set_input_as_handled()
 		return
 	if ride.visible: return
-	if wheel.eats(e): get_viewport().set_input_as_handled(); return
+	if RingUi.up and RingUi.up.eats(e): get_viewport().set_input_as_handled(); return
 	if e is InputEventKey and e.pressed and not e.echo:
 		var a := "" if get_viewport().gui_get_focus_owner() is LineEdit or menu.listen != "" else Game.act_of(e)
 		match a:
@@ -273,6 +273,7 @@ func _input(e: InputEvent) -> void:
 			"photo": if not Game.ui_open and Photo.I.press(): get_viewport().set_input_as_handled()
 			"ping": if not Game.ui_open: Game.signal_team(); get_viewport().set_input_as_handled()
 			"emote": if not Game.ui_open: wheel.open(e.physical_keycode); get_viewport().set_input_as_handled()
+			"comm": if not Game.ui_open: comm.open(e.physical_keycode); get_viewport().set_input_as_handled()
 			"":
 				if e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]:
 					if not Game.ui_open: chat.open(); get_viewport().set_input_as_handled()

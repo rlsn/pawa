@@ -74,7 +74,7 @@ static func fit(g: Dictionary, rng: RandomNumberGenerator, t: String, q: Vector3
 
 func count(g: Dictionary, dt: float) -> void:
 	match g.k:
-		"hold": if Game.players().any(func(p): return not p.down and within(g, p.global_position)): g.have = minf(g.have + dt, g.need)
+		"hold": if Game.crew().any(func(p): return not p.down and within(g, p.global_position)): g.have = minf(g.have + dt, g.need)
 		"hunt": if int(g.eid) > 0: g.have = minf(g.have + dt, g.need)
 func run(g: Dictionary, dt: float) -> String:
 	## The host, every frame. "won", "lost", or nothing yet. A machine is never "won" here: they all have to go first.
