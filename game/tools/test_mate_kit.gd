@@ -4,7 +4,7 @@ extends SceneTree
 ##   ./gd.sh --headless -s tools/test_mate_kit.gd -- --sweep=50 [--levels=0,1,2] [--roles=damage] [--world=map|plus|waves]
 ## --sweep takes that many teammates of every role at every level and prints how strong they are, whether their mana lasts and how long each took to make.
 const EARLIEST := [0, 0, 2, 3, 7, 5]      # the level from where on modules of each rarity turn up in builds
-var K; var fails := 0; var parts := 0      # parts: how many of the five got to their end. A script that breaks off fails nothing by itself
+var K; var fails := 0; var parts := 0      # parts: how many of the six got to their end. A script that breaks off fails nothing by itself
 func check(n: String, ok: bool) -> void: print("  ", "ok   " if ok else "FAIL ", n); fails += 0 if ok else 1
 func arg(k: String, d: String) -> String:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--%s=" % k): return a.get_slice("=", 1)
@@ -26,8 +26,8 @@ func _init() -> void:
 	await process_frame
 	K = load("res://actors/mate_kit.gd"); Mods.get_mod("spark")
 	if arg("sweep", "") != "": sweep(int(arg("sweep", "50"))); quit(); return
-	rows(); same(); strong(); worlds(); missing()
-	check("every part got to its end", parts == 5); print("%d failures" % fails); quit(1 if fails else 0)
+	rows(); same(); strong(); worlds(); missing(); follows()
+	check("every part got to its end", parts == 6); print("%d failures" % fails); quit(1 if fails else 0)
 
 func rows() -> void:
 	print("builds")
@@ -74,7 +74,7 @@ func strong() -> void:
 	print("strength")
 	var off := []; var dry := []; var bonus := []; var odd := []; var hp := []
 	for lv in 11: for role in K.ROLES: for sd in 8:
-		var kit := fresh(lv, role, sd); var s := held(kit); var k: float = s.dmg / K.target(lv, role); bonus.append(1.0 + kit.stats.dmg); if bonus[-1] < 0.75 * K.SHARE or bonus[-1] > 3.33 * K.SHARE: odd.append([lv, role, kit.theme, snappedf(bonus[-1], 0.01)])
+		var kit := fresh(lv, role, sd); var s := held(kit); var k: float = s.dmg / K.target(lv, role); bonus.append(1.0 + kit.stats.dmg); if bonus[-1] < 0.7 * K.SHARE * K.WORK[role] or bonus[-1] > 3.33 * K.SHARE: odd.append([lv, role, kit.theme, snappedf(bonus[-1], 0.01)])
 		if absf(k - 1.0) > (0.03 if lv > 0 else 0.06): off.append([lv, role, kit.theme, snappedf(k, 0.01)])
 		if s.keep < 0.85: dry.append([lv, role, kit.theme, snappedf(s.keep, 0.01)])
 		if kit.max_hp < 100.0 * Floors.vigor(lv) - 1.0: hp.append([lv, role])
@@ -115,6 +115,63 @@ func missing() -> void:
 	Floors.put([8, [], ""]); var free := fresh(2, "damage", 2); Floors.put([8, ["dry"], ""]); var dry := fresh(2, "damage", 2); Floors.clear(); check("rules that are hard for everybody do not make it any stronger", free.stats.dmg == dry.stats.dmg)
 	var wet := 0; for sd in 40: wet += int(K.THEMES.damage[fresh(4, "damage pack -water -ice", sd).theme].el & (Mods.WET | Mods.ICE) != 0)
 	check("nobody puts out a friend's fire", wet == 0); check("an empty team gets somebody who shoots", K.auto([[[Power.new(pot, []), Power.new(pot, [])], []]]) == "damage"); check("whoever is asked for something odd still comes", fresh(1, "chef", 1).role == "damage")
+	parts += 1
+
+class Who extends Node3D:
+	var pid := 7
+var people := []
+func human(id: int, l: Array) -> Who: var w := Who.new(); people.append(w); w.pid = id; wears(id, l); return w
+func wears(id: int, l: Array) -> void: root.get_node("Game").peer_powers[id] = l.map(func(p): return {"pot": p.pot, "slots": p.slots.duplicate(), "grow": {}})
+func does(l: Array) -> float: return l.reduce(func(n, p): return n + Power.new(p.pot, p.slots).sustained().dmg, 0.0)
+func run(pace, kit: Dictionary, who, lv: int, secs: float) -> Array:
+	## Plays that many seconds: [the least, the most, the biggest step up, the biggest step down], steps as a factor.
+	var out := [INF, 0.0, 1.0, 1.0]
+	for i in int(secs * 60.0):
+		var was: float = kit.get("force", 0.0); pace.step(kit, who, lv, 1.0 / 60.0, 1000000); var now: float = kit.force; out[0] = minf(out[0], now); out[1] = maxf(out[1], now); if was > 0.0: out[2] = maxf(out[2], now / was); out[3] = minf(out[3], now / was)
+	return out
+
+func follows() -> void:
+	print("as strong as the human it goes with asks for")
+	var G = root.get_node("Game"); var lv := 5; var line: float = K.line(lv); var one := func(row: Array) -> Power: return Power.new(Mods.pot_base(6, 2).merged({"cap": 12}, true), row)
+	# somebody in the middle, somebody weak, somebody far too strong
+	var mid := [one.call(["dmg3", "crit2", "critx", "x2", "nail", "nail"]), one.call(["dmg3", "crit2", "x3", "nail", "nail", "nail"])]; var weak := [one.call(["spark"]), one.call(["nail"])]; var wild := [one.call(["omg", "dmg3", "dmg3", "crit2", "critx", "x3", "nail", "nail", "nail"]), one.call(["omg", "dmg3", "x2", "fire", "fire"])]; var none := [one.call([]), one.call([])]
+	check("the builds of this test are what they are meant to be (%.2f, %.2f, %.2f)" % [does(weak) / line, does(mid) / line, does(wild) / line], K.FOLLOW * does(weak) < K.LEAST * line and K.FOLLOW * does(wild) > K.MOST * line and K.FOLLOW * does(mid) > K.LEAST * line * 1.1 and K.FOLLOW * does(mid) < K.MOST * line * 0.95)
+	for role in K.ROLES:
+		var work: float = K.WORK[role]; var got := []
+		for l in [weak, mid, wild, none]: var kit := fresh(lv, role, 2); run(K.Pace.new(), kit, human(7, l), lv, 0.5); got.append(kit.force / line / work)
+		check("%s: with somebody weak %.3f of the line, in the middle %.3f, strong %.3f, with nothing in their hands %.3f" % [role, got[0], got[1], got[2], got[3]], absf(got[0] - K.LEAST) < 0.001 and absf(got[1] * line / does(mid) - K.FOLLOW) < 0.005 and absf(got[2] - K.MOST) < 0.001 and absf(got[3] - K.LEAST) < 0.001)
+	# its measure is the one of the editor
+	var W = load("res://tools/weaker.gd"); var rng := RandomNumberGenerator.new(); rng.seed = 5; var off := []; var worst := 0
+	for i in 40:
+		var l := [W.build(rng), W.build(rng)]; var pace = K.Pace.new(); var who := human(8, l); var t := 0
+		while not pace._known.has(8): t = Time.get_ticks_usec(); pace._look(who, 1.0, K.Pace.BITE); worst = maxi(worst, Time.get_ticks_usec() - t)
+		var is_: float = pace._known[8][1]; var want: float = G.strength(G.peer_powers[8], [], 0); if absf(is_ / maxf(want, 0.01) - 1.0) > 0.01: off.append([snappedf(is_ / want, 0.001), l.map(row)])
+	check("what it takes a build for is what the editor says, for 40 of them %s" % str(off.slice(0, 2)), off.is_empty()); print("    the longest step %.2f ms" % (worst / 1000.0))
+	# somebody works on their build
+	var kit := fresh(lv, "support heal", 1); var was: String = var_to_str(kit.powers); var pace = K.Pace.new(); var who := human(7, mid); run(pace, kit, who, lv, 1.0); var f: float = kit.force; var heal: float = K.arm(kit)[1].boost.dm
+	wears(7, [mid[0], none[0]]); var r := run(pace, kit, who, lv, 15.0); wears(7, mid); run(pace, kit, who, lv, 5.0); check("a hand that is empty for 15 s changes nothing", is_equal_approx(r[0], f) and is_equal_approx(kit.force, f))
+	wears(7, none); r = run(pace, kit, who, lv, 40.0); check("weaker for good: after 40 s %.2f of it is left, and never a jump" % (kit.force / f), kit.force < f * 0.9 and kit.force > f * 0.75 and r[3] > 0.999); run(pace, kit, who, lv, 90.0); check("  and in the end as little as anybody gets", is_equal_approx(kit.force, K.LEAST * line * K.WORK.support))
+	wears(7, wild); r = run(pace, kit, who, lv, 6.0); check("stronger: it is there within seconds, without a jump", is_equal_approx(kit.force, K.MOST * line * K.WORK.support) and r[2] < 1.01)
+	check("nothing but the strength of its guns has changed", var_to_str(kit.powers) == was and is_equal_approx(K.arm(kit)[1].boost.dm, heal))
+	# another human, one nobody knows yet, another host, a save
+	r = run(pace, kit, human(9, mid), lv, 60.0); check("it goes over to another human smoothly", absf(kit.force / (K.FOLLOW * does(mid) * K.WORK.support) - 1.0) < 0.005 and r[3] > 0.999)
+	f = kit.force; var odd := human(55, []); G.peer_powers.erase(55); r = run(pace, kit, odd, lv, 30.0); run(pace, kit, null, lv, 1.0); check("with one whose build has not come yet it stays as it is", r[0] == f and r[1] == f and kit.force == f)
+	var d := {"pid": -101, "name": "Bot", "color": 1, "look": [], "role": "support", "luck": 1, "level": lv, "kit": kit, "hp": 10.0, "down": false, "orders": {}, "leader": 9, "at": Vector3.ZERO}; var there: Dictionary = bytes_to_var(var_to_bytes(load("res://actors/mates.gd").sane(d))); var next: Dictionary = there.kit
+	check("a save and another host know how strong it was", next.force == f and next.does == kit.does); r = run(K.Pace.new(), next, human(9, mid), lv, 10.0); check("  and go on from there", is_equal_approx(next.force, f) and r[2] < 1.01 and r[3] > 0.99)
+	# harder and harder worlds
+	var bad := []
+	for q in [[1, 0, 10], [1, 0, 21], [9, 0, 100], [0, 8, -1], [0, 120, -1], [0, 600, -1]]:
+		Floors.plus = q[0]; Floors.put([q[1], [], ""]) if q[1] > 0 else Floors.clear(); var l2: int = q[2] if q[2] >= 0 else int(Floors.level()); var far := fresh(l2, "damage", 3); run(K.Pace.new(), far, human(7, weak), l2, 1.0); var low: float = held(far).dmg / K.line(l2)
+		var hard := one.call(["nail"]) as Power; hard.pot.mana = 100000; hard.pot.regen = 100000; far.erase("force"); G.peer_powers[7] = [{"pot": hard.pot, "slots": hard.slots, "grow": {}}]; run(K.Pace.new(), far, human(7, wild), l2, 1.0); if absf(low - K.LEAST) > 0.01 or not is_finite(far.force) or far.force < K.LEAST * K.line(l2) * 0.999: bad.append([q, low, far.force])
+	Floors.clear(); Floors.plus = 0; check("the same in NG+ and in the endless waves %s" % str(bad), bad.is_empty())
+	Floors.put([8, ["dry"], ""]); var dry := fresh(2, "damage", 3); var p2 = K.Pace.new(); p2._look(human(7, mid), 1.0, 1000000); var x: float = p2._known[7][1]; Floors.clear(); check("no free refills are as hard for both, so they do not count twice (x%.2f)" % (x / does(mid)), absf(x / does(mid) - 1.0) < 0.01)
+	# what leaves its hands. At the very first level a puddle of oil does its least, which is four a second more than it should
+	off = []
+	for l2 in [0, 2, 6, 10]: for role in K.ROLES: for sd in 6:
+		var k2 := fresh(l2, role, sd); k2["force"] = k2.does * K.LEAST / K.MOST; var v: float = held(k2).dmg / k2.force; if absf(v - 1.0) > (0.04 if l2 > 0 else 0.3): off.append([l2, role, k2.theme, snappedf(v, 0.01)])
+	check("at its weakest its hands do what it says as well %s" % str(off), off.is_empty())
+	K.fixed = 0.6; var still := fresh(lv, "guard", 2); run(K.Pace.new(), still, human(7, weak), lv, 0.1); K.fixed = 0.0; check("the lab can hold it at a share of its own", is_equal_approx(still.force, 0.6 * line * K.WORK.guard)); G.peer_powers.clear()
+	for w in people: w.free()
 	parts += 1
 
 func sweep(n: int) -> void:
