@@ -9,9 +9,12 @@ extends RefCounted
 ## for a way around: A* over squares that are asked about on the fly, a slice per frame, against the very shapes the body bumps into. So
 ## whatever stands on the map, was put there later or has been blown up needs no list of its own, and there is nothing to bake.
 
-const R := 0.33                # slimmer than the body, which sinks into a wall it leans on by a hair. Then every way would seem blocked, even the one back
+const R := 0.42                # how much room it wants around it: a little more than the body needs, or it gets wedged between rocks
+const THIN := 0.33             # less for the first step, though: the body sinks into a wall it leans on by a hair, and then every way would seem blocked, even the one back
 const CELL := 1.5
 const FINE := 0.75             # for the second try, when gaps are too narrow for the first
+const COST_HOP := 5.0          # metres it would rather walk than jump once, or twice
+const COST_LEAP := 9.0
 const HOP := 2.5               # up to here one jump is enough, whether or not the key is held
 const LEAP := 5.0              # and up to here two are
 const DROP := 45.0             # falling costs nothing in this game, so any drop is a way down
@@ -34,6 +37,7 @@ static var _of: World          # the shapes below belong to this world
 static var _jobs := -1
 static var _space: PhysicsDirectSpaceState3D
 static var _body: PhysicsShapeQueryParameters3D      # somebody walking, from their shins to their hair
+static var _wide: CapsuleShape3D; static var _slim: CapsuleShape3D
 static var _room := {}         # size of a square -> everything that could be in the way on it
 static var _ray: PhysicsRayQueryParameters3D
 static var _rock: Array[RID] = []      # the ground. Its height is known without asking, and a slope is no wall
@@ -44,8 +48,8 @@ static func _look(w: World) -> void:
 	if _of == w and _jobs == w.realms.jobs.size(): return
 	_of = w; _jobs = w.realms.jobs.size(); _rock = []
 	for n in w.get_children() + w.realms.get_children(): if n is StaticBody3D and n.has_meta("ground"): _rock.append(n.get_rid())
-	var c := CapsuleShape3D.new(); c.radius = R; c.height = 1.36
-	_body = PhysicsShapeQueryParameters3D.new(); _body.shape = c; _body.collision_mask = 1 | 8; _body.exclude = _rock
+	_wide = CapsuleShape3D.new(); _wide.radius = R; _wide.height = 1.36; _slim = CapsuleShape3D.new(); _slim.radius = THIN; _slim.height = 1.36
+	_body = PhysicsShapeQueryParameters3D.new(); _body.shape = _wide; _body.collision_mask = 1 | 8; _body.exclude = _rock
 	for s: float in [CELL, FINE]:
 		var b := BoxShape3D.new(); b.size = Vector3(s + 2.0 * R + 0.08, 3.2, s + 2.0 * R + 0.08)
 		var q := PhysicsShapeQueryParameters3D.new(); q.shape = b; q.collision_mask = 1 | 8; q.exclude = _rock; _room[s] = q
@@ -59,6 +63,12 @@ static func _clear(a: Vector3, way: Vector3) -> bool:
 static func _fits(a: Vector3) -> bool:
 	_body.transform.origin = a + Vector3(0.0, 1.03, 0.0); _body.motion = Vector3.ZERO
 	return _space.intersect_shape(_body, 1).is_empty()
+
+static func _firm(x: float, y: float, z: float) -> bool:
+	## Room for both feet, and not only the crest of a rock.
+	var n := 0
+	for o: Vector2 in [Vector2(0.32, 0), Vector2(-0.32, 0), Vector2(0, 0.32), Vector2(0, -0.32)]: if not _under(x + o.x, y + 0.5, z + o.y, 1.0).is_empty(): n += 1
+	return n >= 3
 
 static func _under(x: float, y: float, z: float, down: float) -> Dictionary:
 	_ray.from = Vector3(x, y, z); _ray.to = Vector3(x, y - down, z); return _space.intersect_ray(_ray)
@@ -124,7 +134,7 @@ func _open_edge(dy: float, flat: float, f: int) -> float:
 	if f & WET: _k = SWIM; return flat * 1.5
 	if dy > GRADE * flat:
 		if dy > LEAP or f & STEEP: return -1.0
-		_k = HOPS if dy < HOP else LEAPS; return flat + (3.0 if dy < HOP else 6.0)
+		_k = HOPS if dy < HOP else LEAPS; return flat + (COST_HOP if dy < HOP else COST_LEAP)
 	if dy < -GRADE * flat - 0.2: _k = DOWN; return flat + 1.0 - dy * 0.15
 	if f & STEEP and dy > -0.7 * flat: return -1.0      # along a wall of earth it would only slide down
 	_k = WALK; return flat + maxf(dy, 0.0) * 0.6
@@ -137,6 +147,8 @@ func _edge(a: Vector3, x: float, z: float) -> float:
 	if absf(own - a.y) < 0.6 and h > NONE and _sort[n] & BARE and _bare(a.x, a.z): _y = h; cost = _open_edge(h - a.y, flat, (WET if h <= FLOAT + 0.01 else (STEEP if _steep(_r, x, z, h) else 0)))
 	else: cost = _climb(a, x, z, h, own, flat)
 	return cost if cost < 0.0 else cost + (_toll[n] * flat if _y < h + 1.0 else 0.0)
+
+func _leave(me: Vector3, x: float, z: float) -> float: _body.shape = _slim; var c := _edge(me, x, z); _body.shape = _wide; return c      # from where the body is now
 
 func _climb(a: Vector3, x: float, z: float, h: float, own: float, flat: float) -> float:
 	## The same with something in the way, or on top of something: a kerb, a roof, a fence.
@@ -155,20 +167,20 @@ func _climb(a: Vector3, x: float, z: float, h: float, own: float, flat: float) -
 			if _clear(a, b - a): _k = WALK if y1 > FLOAT + 0.01 else SWIM; return flat * (1.0 if _k == WALK else 1.5) + maxf(dy, 0.0) * 0.6
 		elif dy < 0.0:
 			if _clear(a, Vector3(x - a.x, 0.0, z - a.z)) and _clear(Vector3(x, a.y, z), Vector3(0.0, dy, 0.0)): _k = DOWN; return flat + 1.0 - dy * 0.15
-		elif _clear(a, Vector3(0.0, dy, 0.0)) and _clear(Vector3(a.x, y1, a.z), Vector3(x - a.x, 0.0, z - a.z)): _k = HOPS; return flat + 2.0 + dy
+		elif _clear(a, Vector3(0.0, dy, 0.0)) and _clear(Vector3(a.x, y1, a.z), Vector3(x - a.x, 0.0, z - a.z)) and _firm(x, y1, z): _k = HOPS; return flat + COST_HOP - 1.0 + dy
 	# onto it
 	var top := Vector3(x, y1, z); var found := dy > EYES and dy <= LEAP and stand
 	if not found:
 		var t := _under(x, a.y + LEAP, z, LEAP - EYES); if t and t.normal.y > 0.62: top.y = t.position.y; found = true
 	if found:
 		var up := top.y - a.y
-		if _clear(a, Vector3(0.0, up + 0.1, 0.0)) and _clear(Vector3(a.x, top.y + 0.1, a.z), Vector3(x - a.x, 0.0, z - a.z)):
-			_y = top.y; _k = HOPS if up < HOP else LEAPS; return flat + (3.0 if up < HOP else 6.0) + up * 0.5
+		if _clear(a, Vector3(0.0, up + 0.1, 0.0)) and _clear(Vector3(a.x, top.y + 0.1, a.z), Vector3(x - a.x, 0.0, z - a.z)) and _firm(x, top.y, z):
+			_y = top.y; _k = HOPS if up < HOP else LEAPS; return flat + (COST_HOP if up < HOP else COST_LEAP) + up * 0.5
 	# over it
 	if dy > 0.6 or not stand: return -1.0
 	const HIGH := 2.2
 	if _clear(a, Vector3(0.0, HIGH, 0.0)) and _clear(a + Vector3(0.0, HIGH, 0.0), Vector3(x - a.x, 0.0, z - a.z)) and _clear(Vector3(x, a.y + HIGH, z), Vector3(0.0, dy - HIGH, 0.0)):
-		_y = y1; _k = OVER; return flat + 4.0
+		_y = y1; _k = OVER; return flat + COST_HOP
 	return -1.0
 
 func _straight(a: Vector3, b: Vector3, most := 45.0) -> bool:
@@ -176,7 +188,8 @@ func _straight(a: Vector3, b: Vector3, most := 45.0) -> bool:
 	var way := Vector2(b.x - a.x, b.z - a.z); var d := way.length(); if d > most: return false
 	var n := maxi(ceili(d / _size), 1); var p := a
 	for i in n:
-		var t := float(i + 1) / n; var c := _edge(p, a.x + way.x * t, a.z + way.y * t)
+		var t := float(i + 1) / n; if i == 0: _body.shape = _slim
+		var c := _edge(p, a.x + way.x * t, a.z + way.y * t); _body.shape = _wide
 		if c < 0.0 or _k >= HOPS or c > d / n + 3.0: return false
 		p = Vector3(a.x + way.x * t, _y, a.z + way.y * t)
 	return absf(p.y - b.y) < 1.7
@@ -188,7 +201,7 @@ var _col := {}                 # square -> the first one that was found there
 var _bins: Array = []          # what is still to be looked at, by what the way through it would cost
 var _low := 0; var _base := 0.0
 var _goal := Vector3.ZERO; var _best := 0; var _best_d := 0.0
-var _busy := false; var _seen := 0; var _start := Vector3.ZERO; var _wait := false      # where the search began, and whether to stay there until it is through
+var _busy := false; var _seen := 0; var _start := Vector3.ZERO; var _begun := 0.0; var _draft := false; var _wait := false      # where and when the search began, whether _way is only the best it had after a while, and whether to stay there until it is through
 var _tries := 0
 const SIDE: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]
 const PULL := 1.12             # a little greedy: it finds a good way much sooner than the best one
@@ -198,6 +211,7 @@ func _guess(p: Vector3) -> float:
 	return (maxf(x, z) + 0.414 * minf(x, z) + maxf(absf(p.y - _goal.y) - 1.0, 0.0) * 0.5) * PULL
 
 func _search(from: Vector3, to: Vector3) -> void:
+	_begun = _t; _draft = false
 	_pos = PackedVector3Array([from]); _from = PackedInt32Array([-1]); _cost = PackedFloat32Array([0.0]); _how = PackedByteArray([WALK]); _shut = PackedByteArray([0])
 	_goal = to; _at.clear(); _col.clear(); _bins = []; _forget(); _start = from; _low = 0; _base = _guess(from); _best = 0; _best_d = _base; _seen = 0
 	_put(0, 0.0); _busy = true; plans += 1
@@ -227,7 +241,7 @@ func _work(slice: int) -> void:
 			if on and _sort[m] & BARE:
 				_y = _high[m]; var l := _size if s.x == 0 or s.y == 0 else _size * 1.4142; w = _open_edge(_y - p.y, l, _sort[m])
 				if w > 0.0: w += _toll[m] * l
-			else: w = _edge(p, x * _size, z * _size)
+			else: _body.shape = _wide if i > 0 else _slim; w = _edge(p, x * _size, z * _size); _body.shape = _wide
 			if w < 0.0: continue
 			var q := Vector3(x * _size, _y, z * _size); var key := c * 64 + roundi(_y * 0.4); var n := o
 			if o < 0 or absf(_pos[o].y - _y) > 0.5: n = _at.get(key, -1)
@@ -239,6 +253,14 @@ func _work(slice: int) -> void:
 			var e := _guess(q); if e < _best_d: _best_d = e; _best = n
 			_put(n, g + w + e)
 		if Time.get_ticks_usec() > end: return
+
+func _sketch() -> void:
+	## It takes a while: off towards the best place so far, as long as it is on foot and it could come back.
+	var way := PackedVector3Array(); var i := _best; while i > 0: way.append(_pos[i]); i = _from[i]
+	way.reverse(); var kind := PackedByteArray(); i = _best; while i > 0: kind.append(_how[i]); i = _from[i]
+	kind.reverse(); var n := 0; while n < way.size() and kind[n] == WALK and (n == 0 or way[n - 1].y - way[n].y < 1.4) and not _burns(way[n]): n += 1
+	if n < 4: return
+	_way = way.slice(0, n); _kind = kind.slice(0, n); _i = 0; _draft = true; _whole = true; _rest = INF
 
 var _way: PackedVector3Array; var _kind: PackedByteArray      # the way it found, and how to get to each point of it
 var _i := 0                    # where on it we are going
@@ -256,8 +278,10 @@ func _done(i: int, whole: bool) -> void:
 		var near := 0; var best := INF; for n in mini(way.size(), 40): var d := way[n].distance_to(_last); if d < best: best = d; near = n
 		k = -1
 		for n: int in [near + 3, near + 1, near, near - 1, near - 3, 0]: if n >= 0 and n < way.size() and way[n].distance_to(_last) < 20.0 and _straight(_last, way[n]): k = n; break
+		if k < 0 and _draft and _i < _way.size():      # back the way it came
+			k = 0; for n in _i: way.insert(0, _way[n]); kind.insert(0, WALK)
 		if k < 0: _wait = true; _plan_t = 0.0; _ask = 0.0; return      # nowhere. Once more, and this time it stays put
-	_wait = false; _whole = whole; _end = _goal; _way = way; _kind = kind; _i = k; _rest = INF
+	_draft = false; _wait = false; _whole = whole; _end = _goal; _way = way; _kind = kind; _i = k; _rest = INF
 
 # ------------------------------------------------------------------ the feet
 var _t := 0.0
@@ -305,7 +329,8 @@ func _walk(m: CharacterBody3D, me: Vector3, go: Vector3, near: float, run: bool,
 		else:
 			var off := _end.distance_to(goal) if _end != Vector3.INF else INF
 			if not _busy and on and _plan_t <= 0.0 and (_way.is_empty() or off > 2.0 + d * 0.12 or _i >= _way.size()): _plan_t = 0.3; _size = CELL if _tries < 2 else FINE; _search(me, goal)
-	if _busy: _work(HURRY if _way.size() <= _i or _wait else SLICE)
+	if _busy: _work(HURRY if _way.size() <= _i or _wait or _draft else SLICE)
+	if _busy and not _draft and _way.size() <= _i and _t - _begun > 0.35 and me.distance_to(_start) < 1.5: _sketch()
 	var aim := goal; var kind := WALK; var last := d
 	if not _free_way:
 		if _way.size() > _i: aim = _follow(me, on); kind = _kind[_i]; last = me.distance_to(aim) + _way[-1].distance_to(aim)
@@ -347,7 +372,7 @@ func _grope(me: Vector3, to: Vector3) -> Vector3:
 	var d := Vector3(to.x, 0.0, to.z).normalized(); _side_t = 0.12; _side = Vector3.ZERO
 	for a: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6]:
 		var q := d.rotated(Vector3.UP, a); var p := me + q * 2.0
-		if p.distance_to(_start) < 6.0 and _edge(me, p.x, p.z) >= 0.0 and _k == WALK and _toll[_square(roundi(p.x / _size), roundi(p.z / _size))] == 0.0: _side = q; break
+		if p.distance_to(_start) < 6.0 and _leave(me, p.x, p.z) >= 0.0 and _k == WALK and _toll[_square(roundi(p.x / _size), roundi(p.z / _size))] == 0.0: _side = q; break
 	return _side
 
 func _drive(m: CharacterBody3D, me: Vector3, aim: Vector3, kind: int, on: bool, out: Dictionary, dt: float) -> void:
@@ -417,7 +442,7 @@ func _stand(m: CharacterBody3D, me: Vector3, out: Dictionary, _dt: float) -> voi
 			for r: float in [1.5, 3.0, 4.5, 7.0]:
 				for k in 8:
 					var q := Vector3.RIGHT.rotated(Vector3.UP, k * TAU / 8.0); var p := me + q * r; p.y = _earth(_r, p.x, p.z)
-					if p.y > NONE and not _burns(p) and _edge(me, me.x + q.x * 1.5, me.z + q.z * 1.5) >= 0.0: _side = q; break
+					if p.y > NONE and not _burns(p) and _leave(me, me.x + q.x * 1.5, me.z + q.z * 1.5) >= 0.0: _side = q; break
 				if _side != Vector3.ZERO: break
 		out.wish = _side; why = "out of the fire"; return
 	_manners(m, me, out)
@@ -442,7 +467,7 @@ func _manners(m: CharacterBody3D, me: Vector3, out: Dictionary) -> void:
 		# where there is no room on this side, on the other one, and in a narrow passage past them
 		_side_t = 0.2; _side = Vector3.ZERO
 		for u: Vector3 in [q, -q, q.rotated(Vector3.UP, PI * 0.5), q.rotated(Vector3.UP, -PI * 0.5)]:
-			var n := u.normalized(); if _edge(me, me.x + n.x * 1.3, me.z + n.z * 1.3) >= 0.0 and _k == WALK and not _burns(me + n * 1.3): _side = u; break
+			var n := u.normalized(); if _leave(me, me.x + n.x * 1.3, me.z + n.z * 1.3) >= 0.0 and _k == WALK and not _burns(me + n * 1.3): _side = u; break
 	out.wish = _side if _side.length() > 0.35 or _side == Vector3.ZERO else _side.normalized() * 0.35
 
 static func _aside(o: Vector3, d: Vector3, far: float, wide: float) -> Vector3:
