@@ -121,7 +121,7 @@ static func _have(u: MenuUi, r: Rect2, k: float, m: Node3D) -> void:
 	if Game.KEYS.has("comm"): y += Kit.wrap(u, Vector2(x, y), Loc.f("Hold {0} to tell it what to do.", [Game.key_name("comm")]), w, 16, Color(Kit.SUN, k), "bold") + 12.0
 	u.big("matepow", Rect2(x, y, w, 48), Loc.t("See its powers"), func(): Game.ui.open_build(true); Game.ui.build.friend = m.pid, Kit.ICE); y += 62.0
 	if Net.is_host: u.big("matebye", Rect2(x, y, w, 48), Loc.t("Send it home"), func(): Mates.I.dismiss(m); Game.ui.close_all(), Kit.RED); y += 62.0
-	Kit.wrap(u, Vector2(x, y + 10), Loc.t("You can call it again at any time, also with another job.") if Net.is_host else Loc.f("Everybody can tell it what to do. Only {0} can send it home, because it is their room.", [Game.name_of(Net.host_id)]), w, 14, Color(Kit.DIM, k))
+	Kit.wrap(u, Vector2(x, y + 10), Loc.t("You can always call it back, also for another job.") if Net.is_host else Loc.f("Everybody can tell it what to do. Only {0} can send it home, because it is their room.", [Game.name_of(Net.host_id)]), w, 14, Color(Kit.DIM, k))
 
 # ------------------------------------------------------------------ once
 const LONELY := 240.0          # seconds alone before it says that you need not be
