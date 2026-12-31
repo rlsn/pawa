@@ -76,7 +76,7 @@ static func ramp(lv: float) -> float:
 ## How long things last against such a build, in seconds, when so much of it lands. The elites are in EnemyDB.TIER.
 const LANDS := 0.9
 const COMMON := 6.0              # an ordinary monster, on average. Which kind it is makes the rest, see EnemyDB.part
-const FIRST_MONSTER_HP := 0.65   # only the region marked level 1 on the map
+const FIRST_MONSTER_HP := 0.325  # only the region marked level 1 on the map
 const BOSS := 200.0
 static func lasts(secs: float) -> float: return NEW * LANDS * secs      # as health at the first level, before ramp()
 static func monster_hp(b: int) -> float: return lasts(COMMON) * (FIRST_MONSTER_HP if not endless() and lv(b) == 0 else 1.0)
