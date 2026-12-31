@@ -73,7 +73,7 @@ var wx := {}                   # the weather where it stands, see Weather.K
 var hurt_by := 0               # the monster that hit it last
 var cause := ["", ""]          # what took its health last: how, and whose doing it was, as in Player
 var was_floor := true; var fall_v := 0.0; var lost_t := 0.0; var down_t := 0.0; var send_t := 0.0; var leech_left := 0.0
-var holding := [false, false]
+var holding := [false, false]; var again := [0.0, 0.0]      # the triggers, and how long each hand still has to wait for what it left behind
 var smooth := Smooth.new(); var seen_at := Vector3.ZERO
 var _pas := {}
 # as somebody else tells it
@@ -114,6 +114,7 @@ func recompute() -> void:
 		p.regen_mult = (1.0 + stat("regen")) * (0.5 if Floors.on("dry") else 1.0); p.boost = {"dm": dmg_mult(i), "crit": stat("crit"), "melee": stat("melee"), "gold": 0, "opinion": 0, "interest": 0}
 	max_hp = maxf((float(kit.get("max_hp", 100.0)) + stat("hp")) * (0.5 if has("allin") else 1.0) * Asc.body(), 1.0)
 func _wear(k: String, v: float) -> void: _pas[k] = 1.0 - (1.0 - _pas.get(k, 0.0)) * (1.0 - v) if k in ["armor", "eres", "guard"] else _pas.get(k, 0.0) + v
+func use(i: int) -> Dictionary: var l: Array = kit.get("powers", []); return l[i].get("use", {}) if i < l.size() else {}      # what a hand is for, see MateKit.use
 func dmg_mult(i := -1) -> float:
 	## i: which hand. One that heals grows by another measure than one that shoots, see MateKit.
 	var hand: Dictionary = kit.powers[i] if i >= 0 and i < kit.get("powers", []).size() else {}; return float(hand.get("dm", 1.0 + stat("dmg"))) * (2.0 if has("allin") else 1.0) * (1.25 if _chasing() else 1.0) * (1.0 + (stat("theme") if is_instance_valid(Game.boss) and Game.boss.position.distance_to(global_position) < 140.0 else 0.0))
@@ -242,7 +243,9 @@ func _powers(dt: float) -> void:
 		var more := (Gags.HURRY if hurry_t > 0.0 else 0.0) + (1.0 if has("deadline") and hp < max_hp * 0.35 else 0.0)
 		if more > 0.0: p.wait_cast = maxf(p.wait_cast - dt * more, 0.0); p.wait_rech = maxf(p.wait_rech - dt * more, 0.0)
 	var fire: Array = plan.get("fire", [false, false]); holding = [false, false]; if down or leave_t > 0.0: return
-	for i in mini(powers.size(), 2): holding[i] = fire[i]; if fire[i] and powers[i].ready(): _fire(i, powers[i])
+	for i in mini(powers.size(), 2):
+		again[i] = maxf(again[i] - dt, 0.0); holding[i] = fire[i]
+		if fire[i] and again[i] <= 0.0 and powers[i].ready(): _fire(i, powers[i])
 
 func _fire(i: int, pw: Power) -> void:
 	var near := 0; for e in Enemies.I.units: if e.global_position.distance_squared_to(global_position) < 324.0: near += 1
@@ -251,6 +254,7 @@ func _fire(i: int, pw: Power) -> void:
 	var before := pw.mana; var tree := pw.cast(); if pw.waiting: return
 	fire_t = 0.0; if tree.is_empty(): return
 	if pw.combo_used: combo = 0
+	again[i] = float(use(i).get("again", 0.0))      # what it leaves is still there: circles that heal would add up
 	var af: Dictionary = pw.pot.affix; if not af.is_empty() and randf() > pow(0.85, Mods.bonus(af, "save")): pw.mana = maxf(pw.mana, before)
 	var toll := Player._bloody(tree); if toll > 0: hp = maxf(hp - 3.0 * toll, 1.0)
 	var sly: float = Gags.VEIL_K if veil_t > 0.0 else 1.0; veil_t = 0.0
