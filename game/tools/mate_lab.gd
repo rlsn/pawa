@@ -62,6 +62,7 @@ func _ready() -> void:
 # ------------------------------------------------------------------ one fight
 func play(q: Dictionary) -> void:
 	job = q; k = SKILL[q.get("skill", "normal")].merged(q.get("over", {}), true); var sd := int(q.get("seed", 1)); var h := hash([q.do, q.get("lv", 0), q.get("boss", ""), q.get("r", 0), q.get("w", 0), q.get("goal", ""), sd])      # the same fight for everybody who tries it
+	while Engine.get_physics_frames() % 240 != 0: await get_tree().physics_frame      # some things are only looked at every few steps, counted from when the engine began
 	_reset(); dice = h; step_n = 0; seed(h); Enemies.I.rng.seed = h; Waves.I.rng.seed = h + 1; Weather.I.rng.seed = h + 3; rng.seed = h + 2; Enemies.I.next_id = 1
 	var lv := float(q.get("lv", 0)); if q.do == "wave": lv = Floors.level(int(q.w))
 	_arm(lv, sd); var real := Time.get_ticks_msec()
