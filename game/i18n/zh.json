@@ -2830,6 +2830,8 @@
 "Press a button": "请按手柄键",
 "Stick sensitivity": "摇杆灵敏度",
 "Aim assist": "辅助瞄准",
+"Controller aim": "手柄瞄准",
+"Auto-aim": "自动瞄准",
 "Vibration": "手柄震动",
 "Back to the usual buttons": "恢复默认按键",
 "{0} opens this menu. Names and room codes need a keyboard.": "{0} 打开此菜单。输入名字和房间码需要键盘。",

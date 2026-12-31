@@ -2830,6 +2830,8 @@
 "Press a button": "ボタンを押す",
 "Stick sensitivity": "スティック感度",
 "Aim assist": "エイムアシスト",
+"Controller aim": "パッドの照準",
+"Auto-aim": "自動照準",
 "Vibration": "振動",
 "Back to the usual buttons": "初期設定に戻す",
 "{0} opens this menu. Names and room codes need a keyboard.": "{0} でこのメニュー。名前とルームコードの入力にはキーボードが必要です。",

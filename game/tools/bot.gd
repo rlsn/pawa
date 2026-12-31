@@ -542,6 +542,39 @@ func _reach_build(what: String) -> void:
 		for d in WAYS: b.mouse = at; b._nav(d); var k := str(b._at(b.mouse)); if not seen_.has(k): seen_[k] = true; line.append(b.mouse)
 	b.mouse = from; b.scroll = 0.0; var lost := all.filter(func(a): return not seen_.has(str(b._at(a[0].get_center())))).map(func(a): return a.slice(1)); check("%s: all %d things can be reached %s" % [what, all.size(), lost if lost else ""], lost.is_empty() and all.size() > 10)
 
+func s_padaim() -> void:
+	## Neither stick moves. Both attacks would miss by several metres if they followed the crosshair.
+	Enemies.I.paused = true; P.god = true; P.bot = {}; Game.ui.close_all(); Pad.I.away = false
+	go(60, 330); P.yaw = 0.0; P.pitch = 0.0; await wait(0.6)
+	var trigger := func(hand: int, on: bool):
+		var ev := InputEventJoypadMotion.new(); ev.axis = (JOY_AXIS_TRIGGER_LEFT + hand) as JoyAxis
+		ev.axis_value = 1.0 if on else 0.0; Input.parse_input_event(ev)
+	var a := _mob(Vector3(5, 0, -12)); var b := _mob(Vector3(-6, 0, -12)); await _hold(0.15)
+	var view := Vector2(P.yaw, P.pitch)
+	check("automatic controller aim by default", Pad.aim_mode() == Pad.Aim.AUTO)
+	for i in 2:
+		equip(i, [["spark"], ["divineblade"]][i], {"spread": 0.0}); trigger.call(i, true); await _hold(0.1)
+		check("hand %d picks the enemy closer to the crosshair" % i, Pad.I.target == a)
+		trigger.call(i, false); await _hold(0.45)
+		check("hand %d hits without moving the camera" % i, _lost(a) > 0 and _lost(b) == 0 and Vector2(P.yaw, P.pitch).is_equal_approx(view))
+	var block := StaticBody3D.new(); var shape := CollisionShape3D.new(); shape.shape = BoxShape3D.new(); shape.shape.size = Vector3(2, 5, 1)
+	block.add_child(shape); add_child(block); block.global_position = P.center().lerp(a.center(), 0.5); await _hold(0.1)
+	equip(0, ["laser"], {"spread": 0.0}); trigger.call(0, true); await _hold(0.1)
+	check("a wall rules out the better target", Pad.I.target == b and _lost(a) == 0 and _lost(b) > 0)
+	block.queue_free(); await _hold(0.8)
+	check("holding the trigger can switch targets", Pad.I.target == a and _lost(a) > 0)
+	trigger.call(0, false); await _hold(0.2)
+	for mode in [Pad.Aim.ASSIST, Pad.Aim.OFF]:
+		Game.settings.pad_auto = false; Game.settings.assist = mode == Pad.Aim.ASSIST
+		equip(0, ["laser"], {"spread": 0.0}); trigger.call(0, true); await _hold(0.15); trigger.call(0, false); await _hold(0.2)
+		check("no automatic shots in mode %d" % mode, P.fire_t < 0.5 and _lost(a) == 0 and _lost(b) == 0)
+	Game.settings.pad_auto = true; Game.settings.assist = true; Pad.I._leave()
+	check("switching to mouse leaves the crosshair alone", not Pad.live() and P.attack_point(P.center()) == P.aim_point())
+	Enemies.I.clear(); _mob(Vector3(0, 0, 6)); _mob(Vector3(0, 0, -90)); _mob(Vector3(20, 0, -3)); await _hold(0.1)
+	trigger.call(0, true); await _hold(0.1)
+	check("no lock behind, far away or off screen", not is_instance_valid(Pad.I.target) and P.attack_point(P.center(), 0) == P.aim_point())
+	trigger.call(0, false)
+
 func s_pad() -> void:
 	## A controller, from walking to rearranging a power. The events are made up, everything behind them is real.
 	Enemies.I.paused = true; P.god = true; P.bot = {}; var u: Ui = Game.ui; var pad := u.pad; u.close_all(); await wait(0.3); pad.away = false; Game.settings.pad = {}; Game.settings.assist = true
@@ -600,6 +633,9 @@ func s_pad() -> void:
 	check("RB goes through all of them (%d of %d)" % [been.size(), u.map.hots.size()], been.size() == u.map.hots.size()); u.close_all(); await wait(0.1)
 	await hit.call(Pad.MENU); await wait(0.6); check("Menu pauses, on Resume", u.menu.visible and u.menu.mode == "pause" and u.menu.hover == "resume"); _reach(u.menu, "the pause menu"); u.menu.hover = "settings"; u.menu.kb = true; await wait(0.1); await hit.call(Pad.A); await wait(0.2); check("A opens the settings, and goes there", u.menu.side == "settings" and u.menu.hover == "page0"); for i in 4: _reach(u.menu, "settings %d" % u.menu.page); await hit.call(Pad.RB); await wait(0.1)
 	u.menu.page = 1; await hit.call(Pad.RB); check("RB turns to the controls", u.menu.page == 2); await wait(0.4); await snap()
+	for mode in [Pad.Aim.ASSIST, Pad.Aim.OFF, Pad.Aim.AUTO]:
+		u.menu.hover = "assist%d" % mode; u.menu.kb = true; await wait(0.1); await hit.call(Pad.A)
+		check("controller aim option %d" % mode, Pad.aim_mode() == mode)
 	u.menu.hover = "key_use"; u.menu.kb = true; await wait(0.1); await hit.call(Pad.A); check("a button waits for its new place", u.menu.listen == "use"); await hit.call(Pad.RB); check("it has it, and the two are swapped", u.menu.listen == "" and Pad.button("use") == Pad.RB and Pad.button("jump") == Pad.X); await snap()
 	u.menu.hover = "padsens"; u.menu.kb = true; await wait(0.1); var sens: float = Game.settings.padsens; await hit.call(Pad.RIGHT); check("the D-pad moves a slider", Game.settings.padsens > sens); u.menu.hover = "keysreset"; await wait(0.1); await hit.call(Pad.A); check("back to the usual buttons", Game.settings.pad.is_empty() and Pad.button("use") == Pad.X); Game.settings.padsens = 1.0
 	await hit.call(Pad.B); await wait(0.1); check("B leaves the settings first", u.menu.visible and u.menu.side == "" and u.menu.hover == "settings"); await hit.call(Pad.B); check("  then the menu", not Game.ui_open)
