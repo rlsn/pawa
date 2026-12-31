@@ -2,18 +2,11 @@
 
 ## 0.20.0
 
-**More to build with, sooner**
-- Monsters drop modules more often in the first three regions, when your slots are still empty, and less often in the later ones. By the last boss you have found about as many as before.
-- Every boss gives you a module now, and you choose which: one of three that its region is known for, and at least one of them is not common. It used to be up to luck whether a boss left any. The choice waits with your perks until you want it, and everybody who fought has their own.
-
 **Waves and arcades that want something else**
 - Hold the circle: stand in it until it is full. Monsters keep coming until then, but only the first ones carry anything.
 - Catch the runner: one elite does not fight, it only runs. Bring it down in time, the others do not count.
 - Protect the machine: they want to break it, and whoever you shoot comes for you instead.
 - Two of the four waves before every boss in Endless mode are like that, and more than half of the arcades. They pay half as many coins again and a drink. If the runner gets away or the machine breaks, you only lose the prize.
-
-**Dodging closely pays**
-- Every shot of a pattern that only just misses you gives both hands 3% of their mana back.
 
 ## 0.19.0
 

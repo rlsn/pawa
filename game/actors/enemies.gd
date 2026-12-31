@@ -229,7 +229,7 @@ func _roll(e: Enemy, id: int, wx: Dictionary) -> Dictionary:
 		else:
 			var sig: String = BossDB.B[e.type].sig
 			var won: bool = not book.sigs.has(sig) and rng.randf() < Loot.sig_chance
-			got = Loot.boss(rng, e.type, Floors.pay(Geo.arena(e.type).b), won)
+			got = Loot.boss(rng, e.type, Floors.pay(Geo.arena(e.type).b), won, Geo.arena(e.type).b)
 			if won: book.sigs[sig] = true; got.sig = sig
 		got.gold = Loot.whole(rng, got.gold * wx.get("gold", 1.0))
 	else:

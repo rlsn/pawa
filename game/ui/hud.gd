@@ -656,7 +656,7 @@ func _prompt(S: Vector2, p: Player) -> void:
 func _tickets(S: Vector2) -> void:
 	## Choices are waiting on the build page. It says so quietly, because they can wait for the whole run.
 	var n := Game.choices(); if n <= 0: return
-	var t := Game.choice_text() + (" ×%d" % n if n > 1 else ""); var kn := Game.key_name("build"); var kw := maxf(Kit.width(kn, 15, "num") + 16.0, 28.0); var w := minf(Kit.width(t, 17, "bold"), 240.0) + kw + 68.0
+	var t := Loc.t("Choose a perk") + (" ×%d" % n if n > 1 else ""); var kn := Game.key_name("build"); var kw := maxf(Kit.width(kn, 15, "num") + 16.0, 28.0); var w := minf(Kit.width(t, 17, "bold"), 240.0) + kw + 68.0
 	var r := Rect2(S.x - 40.0 - w, S.y - 218.0, w, 44); Kit.box(self, r, Kit.PLATE, Color(Kit.SUN, 0.5), 2, 12); Kit.key(self, r.position + Vector2(12, 23), kn, 1.0, 15)
 	draw_texture_rect(Icons.tex("perk"), Rect2(r.position + Vector2(kw + 20.0, 11), Vector2(22, 22)), false); Kit.text(self, r.position + Vector2(kw + 50.0, 28), t, 17, Kit.SUN, "bold", 0, 240.0)
 

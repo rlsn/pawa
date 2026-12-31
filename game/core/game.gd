@@ -95,7 +95,6 @@ var combo := 0                 # hits since the last Combo Meter went off, up to
 var ideas := 0                 # mergers you may still make yourself, see build_in
 var top := 0                   # the highest wave you have been in here
 var owed := 0                  # perks you have earned but not chosen yet
-var picks: Array = []         # and modules: the three that each boss you fought lets you pick from. Rolled when it falls, so loading a game does not roll again
 var luck := 0                  # what you are offered after a boss, see tickets. Everybody has their own in every world
 var rerolls := 0               # how often you paid for other tickets in this world. Each time costs more, see reroll
 var passed: Array = []         # the tickets you paid to be rid of, until you have chosen
@@ -200,7 +199,7 @@ func _ready() -> void:
 
 func reset_profile() -> void:
 	dry = 999.0
-	gold = 0; inv = {}; pots = []; perks = []; owed = 0; picks = []; luck = randi(); rerolls = 0; passed = []; hearts = 0.0; gifts = 0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; made_up = {}; skipped = 0; grown = {"opinion": 0, "interest": 0}; combo = 0; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; Awards.tally = {}; _regrow(); top = 0; rec_from = -1; moved = ""; run = {}; lying = {}; Floors.clear(); fog.clear()
+	gold = 0; inv = {}; pots = []; perks = []; owed = 0; luck = randi(); rerolls = 0; passed = []; hearts = 0.0; gifts = 0; pockets = 0; stations = {}; bosses_down = {}; my_bosses = {}; made_up = {}; skipped = 0; grown = {"opinion": 0, "interest": 0}; combo = 0; sigs = {}; seen_mods = {}; won = false; tut = {}; found = {}; asc = 0; own = {}; ideas = 0; diary = []; Awards.tally = {}; _regrow(); top = 0; rec_from = -1; moved = ""; run = {}; lying = {}; Floors.clear(); fog.clear()
 	drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}
 	stats = {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "dmg": 0.0}
 	var r := RandomNumberGenerator.new(); r.seed = randi(); powers = Power.starters(r)
@@ -338,7 +337,7 @@ func new_world() -> void:
 	bosses_down = {}; Combat.I.clear(); drops.clear(); poi.reset(); Enemies.I.reset(); World.I.reset_props()
 
 func _pack() -> String:
-	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold + (drops.loose() if drops else 0) + (poi.loose() if poi else 0), "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "picks": picks, "luck": luck, "rerolls": rerolls, "passed": passed, "hearts": hearts, "gifts": gifts, "pockets": pockets,
+	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold + (drops.loose() if drops else 0) + (poi.loose() if poi else 0), "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "luck": luck, "rerolls": rerolls, "passed": passed, "hearts": hearts, "gifts": gifts, "pockets": pockets,
 		"stations": stations, "bosses": my_bosses, "made_up": made_up, "skipped": skipped, "dry": dry, "sigs": sigs, "seen": seen_mods, "stats": stats, "won": won, "asc": asc, "tut": tut, "own": own, "grown": grown, "ideas": ideas, "diary": diary, "tally": Awards.tally, "wave": Floors.state(), "top": top, "rec_from": rec_from, "run": Board.kept(), "lying": _lies(), "found": found, "fog": null if fog.old else fog.pack(), "settings": settings})
 
 func _lies() -> Dictionary:
@@ -361,7 +360,7 @@ func _unpack(t: String) -> void:
 	var d = JSON.parse_string(t)
 	if not d is Dictionary or not d.has("powers"): return
 	for k in settings: settings[k] = d.get("settings", {}).get(k, settings[k])
-	color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); gold = int(d.get("gold", 0)); perks = d.get("perks", []); owed = int(d.get("owed", 0)); picks = _fix_picks(d.get("picks")); luck = int(d.get("luck", randi())); rerolls = maxi(int(d.get("rerolls", 0)), 0); passed = d.passed if d.get("passed") is Array else []; asc = clampi(int(d.get("asc", 0)), 0, Asc.TOP); hearts = float(d.get("hearts", 0)); pockets = maxi(int(d.get("pockets", 0)), 0); won = d.get("won", false) and d.get("bosses", {}).has("algorithm")
+	color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); gold = int(d.get("gold", 0)); perks = d.get("perks", []); owed = int(d.get("owed", 0)); luck = int(d.get("luck", randi())); rerolls = maxi(int(d.get("rerolls", 0)), 0); passed = d.passed if d.get("passed") is Array else []; asc = clampi(int(d.get("asc", 0)), 0, Asc.TOP); hearts = float(d.get("hearts", 0)); pockets = maxi(int(d.get("pockets", 0)), 0); won = d.get("won", false) and d.get("bosses", {}).has("algorithm")
 	var gone := perks.filter(func(k): return not PERKS.has(k)); perks = perks.filter(func(k): return PERKS.has(k)); owed += gone.size()      # a perk that no longer exists is a new choice
 	own = {}; for k in d.get("own", {}): if not Mods.get_mod(k).is_empty(): own[k] = Array(d.own[k]).filter(func(q): return Mods.can_merge(k, q))
 	for k in grown: grown[k] = clampi(int(d.get("grown", {}).get(k, 0)) if d.get("grown", {}) is Dictionary else 0, 0, 100000)
@@ -445,7 +444,7 @@ var lesson := {}               # the example from the guide being tried, see Gui
 
 func enter_practice() -> void:
 	poi.refund_all(); drops.bank(); save(); _keep = {"save": _pack(), "fresh": fresh.duplicate()}; practice = true; refill(); immortal = true; lab_fly = false; lesson = {}; _hits = []; dps_now = 0.0; dps_best = 0.0; lab_reset()
-	Mods.get_mod("spark"); inv = {}; pots = []; perks = []; owed = 0; picks = []; fresh = {}; bosses_down = {}; gold = 0; asc = 0; Floors.clear(); Floors.plus = 0
+	Mods.get_mod("spark"); inv = {}; pots = []; perks = []; owed = 0; fresh = {}; bosses_down = {}; gold = 0; asc = 0; Floors.clear(); Floors.plus = 0
 	for id in Mods.order: if not Mods.db[id].get("hidden", false): inv[id] = 1
 	for k in drinks: drinks[k] = 9
 
@@ -796,7 +795,7 @@ func fall(w: int, r) -> void:
 	## Everybody was down: the run is over for all of us, and the save with it. w: the wave, 0 on the map.
 	if not playing or practice or world == "": return
 	hear_run(r); if Waves.I.on(): Waves.I.s.ph = "over"
-	jot("over", [w]); owed = 0; picks = []; var card := Board.card(); var gone := world; Awards.hand_in()
+	jot("over", [w]); owed = 0; var card := Board.card(); var gone := world; Awards.hand_in()
 	if Floors.endless(): Board.I.fallen(w, card); Net.send_all("card", [card])
 	ui.show_fallen(w)
 	world = ""; worlds.erase(gone); save_me(); ended = true; backs.clear()      # from here on nothing is written any more
@@ -1075,9 +1074,6 @@ func _boss_dead(b: Boss, loot: Vector3) -> void:
 	banner.emit(Loc.f("{0} defeated", [b.title()]), _count_down() if Geo.arena(b.type).b < Geo.MAIN else Loc.t("She left a flower between the pages") if b.type == Geo.DAIS.boss else Loc.t("Hardly anybody knows it was there"), Color("ffd23f"))
 	if not mine and b.credit.has(Net.my_id): later(3.0, func(): toast(Loc.t("You already have the perk of this boss"), Color("ffd23f")))
 	Sfx.play("victory", 0.0); if Net.online: event(Loc.f("{0} defeated", [Loc.t(Geo.BOSS_NAME[b.type])]), Color("ffd23f"))
-	if b.credit.has(Net.my_id) and b.type != Geo.DAIS.boss:      # she pays five of them herself
-		var prng := RandomNumberGenerator.new(); prng.randomize(); picks.append(Loot.choice(prng, Floors.pay(Geo.arena(b.type).b), Geo.arena(b.type).b))
-		later(2.0, func(): toast(Loc.t("You can choose a module"), Color("8dffb0"), picks[-1][0] if not picks.is_empty() else "", Loc.f("One of three that this region is known for. {0} opens them.", [key_name("perk")])); Sfx.play("pickup_rare", -3.0))
 	var fell := Loc.t(Geo.BOSS_NAME[b.type]); var b_last := b.type == Geo.DAIS.boss; later(9.0, func(): if tier() < Geo.ARENAS.size() and not Floors.endless() and not b_last: toast(Loc.f("The camp near {0} got tougher and richer. It is on your map.", [fell]), Color("ff9f5a")))      # the boss itself is gone by then
 	if b_last and not Floors.endless(): later(8.0, func(): if lift_open(): toast(Loc.t("Her book is a lift now"), Color("ffce8a"), "door", Loc.t("It goes to the next world, ten levels higher, and you keep everything. It waits on the terrace.")))
 	boss = null; boss_changed.emit()
@@ -1096,15 +1092,11 @@ func _count_down() -> String:
 var deals: Array = []         # the choices that THE ALGORITHM pays in the endless waves, by how many were waiting
 
 func perks_left() -> Array: var l := PERKS.keys().filter(func(k): return not k in perks and Team.offered(k)); l.shuffle(); return l
-func choices() -> int: return 0 if practice else owed + picks.size()      # how many are waiting on the build page
-func choice_text() -> String: return Loc.t("Choose a perk") if picks.is_empty() else Loc.t("Choose a module") if owed == 0 else Loc.t("Choose one")
-static func _fix_picks(l) -> Array:
-	return l.filter(func(q): return q is Array and not q.is_empty() and q.all(func(id): return id is String and not Mods.get_mod(id).is_empty())) if l is Array else []
+func choices() -> int: return 0 if practice else owed      # how many are waiting on the build page
 func deal(l: Array) -> Array:
 	## The tickets of your next choice. Nobody sees them before you ask: l are the ones you put away, which stay the same as long as they fit.
 	if l.is_empty(): dealt_at = 0
 	elif not stale(l): return l
-	if not picks.is_empty(): l = picks[0].map(func(id): return "mod:" + id); _asked = [l, Time.get_ticks_msec()]; return l      # modules first: a perk can wait for the build they make
 	l = tickets(); dealt_at = _nth(); _asked = [l, Time.get_ticks_msec()]
 	if l.is_empty(): owed = 0
 	return l
@@ -1113,8 +1105,7 @@ var dealt_at := 0              # how many choices were waiting when these ticket
 func _nth() -> int: return dealt_at if dealt_at in range(1, owed + 1) else owed
 func stale(l: Array) -> bool:
 	## Is there something in it that you have by now, or that fits nowhere any more?
-	if l[0].begins_with("mod:"): return picks.is_empty() or l != picks[0].map(func(id): return "mod:" + id)
-	return owed <= 0 or l.any(func(k):
+	return l.any(func(k):
 		var a: PackedStringArray = k.split(":")
 		if a[0] == "merge": return not Mods.can_merge(a[1], a[2])
 		return k in perks or a[0] == "core" and a[2] == "always" and a[3] in Mods.gifts(powers[int(a[1])].pot))
@@ -1142,7 +1133,7 @@ func reroll(shown: Array) -> Array:
 	## Other tickets instead of the ones on the screen. 50 coins the first time and 50 more each time after that, for the whole run: a new boss does not make it cheap again.
 	## Returns the new ones, or nothing if you cannot pay or there are no others.
 	var cost := reroll_cost(); var was := passed
-	if owed <= 0 or practice or shown.is_empty() or shown[0].begins_with("mod:") or not spend(cost): return []
+	if owed <= 0 or practice or not spend(cost): return []
 	rerolls += 1; passed = shown.duplicate(); var l := tickets()
 	if l.is_empty() or l.all(func(k): return k in shown):
 		rerolls -= 1; passed = was; gold += cost; changed.emit(); toast(Loc.t("There is nothing else to offer you"), Color("ff7a7a")); Sfx.play("deny", -6.0); return []
@@ -1150,21 +1141,12 @@ func reroll(shown: Array) -> Array:
 
 func choose_perk(k: String) -> void:
 	jot("choice", [k, _asked[0], (Time.get_ticks_msec() - int(_asked[1])) / 1000])
-	if k.begins_with("mod:"): _pick(k.substr(4)); return
 	var at := _nth(); deals = deals.filter(func(d): return d != at).map(func(d): return d - int(d > at)); owed = maxi(owed - 1, 0); dealt_at = 0; passed = []
 	if k.begins_with("merge:"): _merged(k.get_slice(":", 1), k.get_slice(":", 2)); return
 	if k.begins_with("core:"): _charged(int(k.get_slice(":", 1)), k.get_slice(":", 2) + (":" + k.get_slice(":", 3) if k.count(":") > 2 else "")); return
 	if k == "idea": ideas += 1; tut.erase("idea"); toast(Loc.t("Your Own Idea"), Color("ffd23f"), "omg", Loc.f("Open your powers, go to a module in the bag and press {0}.", [Pad.cap("clear")]) if Pad.live() else Loc.t("Open your powers, point at a module in the bag and press J.")); Sfx.play("pickup_rare", 0.0); save(); return
 	add_perk(k)
 	if k == "mystery": for q in perks_left().filter(func(x): return x != "second").slice(0, 2): add_perk(q)
-	save()
-
-func _pick(id: String) -> void:
-	## Into the bag, or at your feet when that is full: what a boss pays is never lost.
-	if picks.is_empty() or not id in picks[0]: return
-	picks.pop_front(); Sfx.play("pickup_rare", 0.0)
-	if bag_fits(): add_mod(id)
-	else: spawn_drop(player.center() + player.aim_flat() * 1.8, 0, ["m:" + id], loot_id(), true, true); bag_full()
 	save()
 
 func toggle_perk(k: String) -> void:      # practice room

@@ -2860,9 +2860,6 @@
 "Everybody in the room comes along and keeps everything.": "房间里的所有人一起去，所有东西都会保留。",
 "LIFT": "电梯",
 "Her book is a lift now": "她的书现在是一部电梯",
-"You can choose a module": "你可以选择一张模块",
-"One of three that this region is known for. {0} opens them.": "三张里选一张，都是这个区域的特色模块。按 {0} 打开。",
-"Choose a module": "选择一张模块",
 "Hold the circle": "守住这个圈",
 "Stand in it until it is full. They keep coming until then, but only the first ones carry anything.": "站在圈里，直到它充满。在那之前怪物会一直来，但只有最先来的那些会掉东西。",
 "Catch the runner": "抓住逃跑的精英",
@@ -2877,7 +2874,5 @@
 "The runner got away": "逃跑的精英跑掉了",
 "No prize for this wave.": "这一波没有奖励。",
 "The machine is broken": "机器被拆了",
-"No prize for this wave. The rest of them still has to go.": "这一波没有奖励，剩下的怪物还是要打完。",
-"That was close": "好险",
-"Every shot of a pattern that only brushes past you gives you some mana back.": "弹幕里每一发擦身而过的子弹，都会还给你一点法力。"
+"No prize for this wave. The rest of them still has to go.": "这一波没有奖励，剩下的怪物还是要打完。"
 }

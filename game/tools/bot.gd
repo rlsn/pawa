@@ -3186,7 +3186,6 @@ func s_fold() -> void:
 	Game.ui.open_build(); await wait(0.5); check("no button without a choice", button.call().is_empty() and not Game.ui.unfold()); Game.ui.close_all()
 	P.god = true; var at := P.global_position; for id in ["hermit", "oldgrowth"]: Enemies.I.spawn("boss:" + id, at + Vector3(0, 0, -30), 0.0).take(1e9, 0, Vector3.ZERO, Net.my_id); await wait(0.3)
 	await wait(4.5); check("two bosses, two choices, and nothing opens by itself", Game.owed == 2 and not o.visible and not Game.ui_open); await snap(); P.god = false
-	Game.picks = []      # the modules of a boss come before them, see s_bosspick
 	Game.ui.open_build(); await wait(0.6); check("both on one button", button.call().size() == 1 and Game.choices() == 2); await snap()
 	click.call(); await wait(0.9); check("which opens the tickets of one", o.visible and not b.visible and o.choices.size() >= 3); await snap(); var l: Array = o.choices.duplicate()
 	tap.call(KEY_ESCAPE); await wait(0.5); check("Esc puts them back, on the build page", not o.visible and b.visible and Game.ui_open and o.waiting() == l and Game.owed == 2)
@@ -3390,7 +3389,7 @@ func s_goals() -> void:
 	check("in a real game every kind comes up %s" % kinds, kinds.size() == 3); W._fight(11); check("the first of five waves is a plain one", not W.s.has("goal")); Goals.always = "-"; var bad := W.s.duplicate(); bad["goal"] = {"k": "nonsense"}; check("nonsense is refused", not W._sound([bad, Floors.state(), 0]))
 
 func s_arcgoals() -> void:
-	## The same at an arcade, and what a boss pays: three modules to choose from. And mana for a near miss.
+	## The same at an arcade.
 	P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; World.I.tod = 0.45; var poi := Game.poi; var l: Array = poi.nodes.keys().filter(func(k): return poi.nodes[k].d.t == "arcade" and Geo.where(poi.nodes[k].d.p) == 0)
 	for q in [["hold", 0], ["hunt", 1], ["guard", 2], ["guard", 3]]:
 		var id: int = l[q[1] % l.size()]; var d: Dictionary = poi.nodes[id].d; P.global_position = d.p + Vector3(3, 0.6, 3); await wait(0.4); Goals.next = q[0]; Net.to_host("arcade", [id]); await wait(0.5); await snap(); check("%s: it says so" % q[0], poi.arcs.has(id) and poi.arcs[id].goal.k == q[0])
@@ -3407,30 +3406,12 @@ func s_arcgoals() -> void:
 		else: check("  won: a prize, and it rests", poi.opened.has(id) and Enemies.I.units.filter(func(e): return not e.is_dummy()).is_empty())
 		for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I.despawn(e)
 
-func s_bosspick() -> void:
-	P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; World.I.tod = 0.45; go(0, 330); Game.inv = {"spark": 1}; Game.pots = []; var b: Boss = Enemies.I.spawn("boss:hermit", P.global_position + Vector3(0, 0, -14), 1.0); await wait(0.6); b.take(1e12, 0, Vector3.ZERO, 1); await wait(0.6)
-	check("a boss pays a module of your choice", Game.picks.size() == 1 and Game.picks[0].size() == 3 and Game.choices() == Game.owed + 1); var three: Array = Game.picks[0].duplicate(); var home: Array = Loot.FAVOURITES[Geo.arena("hermit").b]; check("three different ones that its region is fond of %s" % [three], three.all(func(k): return k in home and three.count(k) == 1) and Mods.get_mod(three[0]).rar > 0)
-	await wait(4.0); await snap(); Game._unpack(Game._pack()); check("saved, and the same after loading", Game.picks == [three]); Game.ui.open_build(); await wait(0.6); await snap(); Game.ui.close_all(); await wait(0.2)
-	check("the key opens it", Game.ui.unfold()); await wait(1.4); await snap(); var o: OverUi = Game.ui.over; check("modules first, and no reroll", o.choices == three.map(func(k): return "mod:" + k) and not o.hots.any(func(h): return str(h).contains("reroll")) and Game.reroll(o.choices).is_empty())
-	o._fold(); await wait(0.3); check("put away and opened again: the same three", Game.ui.unfold() and o.choices == three.map(func(k): return "mod:" + k)); await wait(0.7); var had: int = Game.inv.get(three[1], 0); o._choose(1); await wait(0.9); check("taken into the bag", Game.inv.get(three[1], 0) == had + 1 and Game.picks.is_empty())
-	if Game.owed > 0: check("then the perk, as always", Game.ui.unfold() and o.choices.size() >= 3 and not o.choices[0].begins_with("mod:")); await wait(0.6); o._fold(); await wait(0.3)
-	Game.picks = [["duck", "potato", "dodge"]]; Game.owed = 1; check("tickets you have seen stay on top", Game.deal(["ads"]) == ["ads"] or "ads" in Game.perks); Game.owed = 0
-	Game.inv = {"spark": Game.bag_size()}; Game.ui.unfold(); await wait(0.7); o._choose(0); await wait(1.0); check("with a full bag it lies at your feet", Game.inv.get("duck", 0) == 0 and Game.drops.items.any(func(d): return d.it is String and d.it == "m:duck")); Game.ui.close_all()
-	check("an old save without them loads", Game._fix_picks(null) == [] and Game._fix_picks([["nonsense"], ["duck"]]) == [["duck"]])
-	# a near miss
-	Game.tut.erase("graze"); P.god = true; equip(0, ["spark"]); var w: Power = Game.powers[0]; w.mana = 10.0; w.wait_cast = 9.0; var B := Barrage.here(); B.wipe(); var e := Enemies.I.spawn("thug", P.global_position + Vector3(0, 0, -30), 0.0, -1, [""]); e.def = e.def.merged({"ai": "none"}, true); await wait(0.2); var was := B.grazed; var m0 := w.mana; P.shaken = 0.0
-	var miss := 0.0; for side in [0.45, 0.55, 0.65, 0.75, 0.85]:
-		var c := P.center() + Vector3(side, 0, -8); B.add({"f": "list", "at": c, "p": PackedVector3Array([c]), "q": PackedVector3Array([Vector3.BACK]), "s": 9.0, "size": 0.6, "life": 3.0, "dmg": 1.0}, e); await wait(1.6)
-	check("shots that only just miss are counted (%d)" % (B.grazed - was), B.grazed > was); check("and give mana back", w.mana > m0); check("which it says once", Game.tut.has("graze")); w.mana = w.pot.mana; Game.powers[1].mana = Game.powers[1].pot.mana; check("a full hand gets nothing", not Barrage.thank())
-
 func s_goalhost() -> void:
-	## Pairs with s_goaljoin: a friend comes while a circle is being held, fills it, sees the machine suffer, picks a module of their own, and goes on alone.
+	## Pairs with s_goaljoin: a friend comes while a circle is being held, fills it, sees the machine suffer, and goes on alone.
 	var m := get_parent(); DirAccess.remove_absolute(code_file()); m.ui.menu.lobby.level = 10; m.start("host", ""); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; await _wave(12); var g := await _goal(12, "hold"); P.global_position = Waves.I.s.c + Vector3(Waves.I.s.r - 4.0, 2.0, 0); g.have = 5.0; var W := Waves.I
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("somebody comes", await _until(func(): return not Game.puppets.is_empty(), 40.0))
-	check("they fill the circle, also for us", await _until(func(): return W.s.ph == "break", 50.0)); W.s.t = 99.0; await wait(2.0); g = await _goal(14, "guard"); check("a machine", g.k == "guard"); await wait(1.0); W.s.goal.have = W.s.goal.need * 0.4; await wait(8.0); W._fight(15); check("a boss", await _until(func(): return Game.boss != null)); await wait(1.0)
-	for p in Game.players(): Game.boss.credit[p.pid] = 1.0
-	Game.picks = []; Enemies.I.kill(Game.boss, 1); check("three for us", await _until(func(): return Game.picks.size() == 1)); await wait(2.0); W.s.t = 99.0; await _goal(17, "hunt"); check("a runner", await _until(func(): return int(W.s.goal.eid) > 0)); await wait(3.0)
+	check("they fill the circle, also for us", await _until(func(): return W.s.ph == "break", 50.0)); W.s.t = 99.0; await wait(2.0); g = await _goal(14, "guard"); check("a machine", g.k == "guard"); await wait(1.0); W.s.goal.have = W.s.goal.need * 0.4; await wait(8.0); W.s.t = 99.0; await _goal(17, "hunt"); check("a runner", await _until(func(): return int(W.s.goal.eid) > 0)); await wait(3.0)
 	var n := FileAccess.open(code_file(), FileAccess.WRITE); n.store_string("over"); n.close(); await wait(0.5); m.to_title(); await wait(0.5)
 
 func s_goaljoin() -> void:
@@ -3439,18 +3420,16 @@ func s_goaljoin() -> void:
 	P = Game.player; P.god = true; P.bot = {"x": false}; var W := Waves.I; check("a circle that has begun to fill", await _until(func(): return W.on() and W.s.has("goal") and W.s.goal.k == "hold" and W.s.goal.have >= 5.0))
 	P.global_position = W.s.goal.p + Vector3.UP * 0.5; await wait(4.0); check("we fill it (%.1f s)" % W.s.goal.have, W.s.goal.have > 8.0 and Goals.I.shown.has("wave")); check("the wave is won", await _until(func(): return W.s.ph == "break", 40.0))
 	check("a machine to protect", await _until(func(): return W.s.ph == "fight" and W.s.has("goal") and W.s.goal.k == "guard", 12.0) and await _until(func(): return Goals.I.relics().size() == 1, 3.0)); check("we see what it has taken (%d%%)" % (100.0 * W.s.goal.have / W.s.goal.need), await _until(func(): return W.s.goal.have < W.s.goal.need * 0.5, 4.0))
-	check("a boss", await _until(func(): return Game.boss != null, 15.0)); Game.picks = []; check("three of our own", await _until(func(): return Game.picks.size() == 1, 15.0)); print("    ", Game.picks)
 	check("a runner", await _until(func(): return W.s.has("goal") and W.s.goal.k == "hunt" and Goals.runner(W.s.goal) != null, 20.0)); check("the host leaves, and it is ours", await _until(func(): return Net.is_host, 25.0)); await wait(1.5)
 	var r := Goals.runner(W.s.goal); check("the same one still runs (%.0f s)" % W.s.goal.have, r != null and r.runs.is_finite() and W.s.goal.have > 2.0 and W.s.ph == "fight"); r.take(1e12, 0, Vector3.ZERO, 1); check("and can be caught", await _until(func(): return W.s.ph == "break", 4.0))
 
 func s_goallook() -> void:
-	## Pictures: the circle, the runner, the machine, and the three modules of a boss.
+	## Pictures: the circle, the runner, the machine.
 	P.god = true; P.bot = {"x": false}; World.I.tod = 0.45; await _wave(12); var W := Waves.I; var g := {}
 	for k in ["hold", "guard", "hunt"]:
 		g = await _goal(12 + 5 * Goals.KINDS.find(k), k); Weather.I.change(W.s.b, "clear", 900.0); await _until(func(): return W.alive() > 3, 14.0); await wait(2.0); P.global_position = g.p + Vector3(0.0, 0.6, 5.0 if k == "hold" else 9.0); g = W.s.goal; g.have = g.need * (0.72 if k == "guard" else 0.4)
 		var to: Vector3 = Goals.runner(g).center() if k == "hunt" else g.p + Vector3.UP * 1.5; if k == "hunt": P.global_position = to + (P.global_position - to).normalized() * 12.0; P.global_position.y = World.I.height(P.global_position.x, P.global_position.z, P.global_position.y) + 0.5
 		face(to); await wait(0.5); face(Goals.runner(g).center() if k == "hunt" else to); await wait(0.1); await snap(); await wait(5.0); await snap()
-	W.forget(); Game.asc = 0; Floors.clear(); Enemies.I.clear(); go(0, 330); Game.picks = [["coffee", "grapple", "p_fins"]]; Game.owed = 1; await wait(0.6); Game.ui.open_build(); await wait(0.6); await snap(); Game.ui.close_all(); Game.ui.unfold(); await wait(1.6); await snap()
 
 func s_guardtune() -> void:
 	## For tuning, not pass or fail: how much of the machine is left when somebody shoots one monster after the other, as long as each should last at its level. --r=<wave>

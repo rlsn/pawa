@@ -10,12 +10,11 @@ const KIND := {"attack": ["Attack perk", Kit.HOT], "defence": ["Defence perk", C
 	"core": ["Potential", Kit.VIO], "merge": ["Merger", Color("ff8a3d")]}
 static func kind_of(k: String) -> String:
 	return "merge" if k == "idea" or k.begins_with("merge:") else ("core" if k.begins_with("core:") else Game.perk_kind(k))
-static func tint(k: String) -> Color: return Mods.RARITY_COLOR[Mods.get_mod(k.substr(4)).rar] if k.begins_with("mod:") else KIND[kind_of(k)][1]
-static func label(k: String) -> String: return Loc.t(Mods.RARITY_NAME[Mods.get_mod(k.substr(4)).rar]) if k.begins_with("mod:") else Loc.t(KIND[kind_of(k)][0])
+static func tint(k: String) -> Color: return KIND[kind_of(k)][1]
+static func label(k: String) -> String: return Loc.t(KIND[kind_of(k)][0])
 
 static func icon(k: String) -> String:
 	if k.begins_with("merge:"): return k.get_slice(":", 1)
-	if k.begins_with("mod:"): return k.substr(4)
 	if k.begins_with("core:"): return Icons.pot(Game.powers[int(k.get_slice(":", 1))].pot)
 	if k == "idea": return "omg"
 	return _perk_icon(k)
@@ -30,7 +29,6 @@ static func lesson(what: String) -> String:
 	return Loc.t("More mana, more regeneration, shorter waits.")
 static func card(k: String) -> Array:
 	## [name, what it does] of a ticket.
-	if k.begins_with("mod:"): var m := Mods.get_mod(k.substr(4)); return [Loc.t(m.name), Loc.t(m.desc)]
 	if k.begins_with("merge:"):
 		var a := Mods.get_mod(k.get_slice(":", 1)); var b := Mods.get_mod(k.get_slice(":", 2))
 		if Mods.is_shot(b): return [Loc.f("{0} + {1}", [Loc.t(a.name), Loc.t(b.name)]), Loc.f("Every {0} carries a {1} from now on. It comes out where the first one hits, with the same modifiers and {3}% of its damage. It needs no slot and costs {2} mana.", [Loc.t(a.name), Loc.t(b.name), str(int(b.mana * Mods.OWN_MANA)), str(roundi(Mods.CARGO * 100))]) + "\n" + Loc.t(b.desc)]
@@ -113,7 +111,7 @@ func _calm() -> String:
 func _perks(S: Vector2) -> void:
 	if Game.player.down and chosen == "": _fold(); return      # whoever is down has to see what is going on
 	var cy := S.y * 0.5
-	Kit.text(self, Vector2(S.x * 0.5, cy - 268), Loc.t("Choose a perk") if choices.all(func(q): return Game.PERKS.has(q)) else (Loc.t("Choose a module") if choices[0].begins_with("mod:") else Loc.t("Choose one")), 60, Kit.SUN, "head", 1, S.x - 80, 10)
+	Kit.text(self, Vector2(S.x * 0.5, cy - 268), Loc.t("Choose a perk") if choices.all(func(q): return Game.PERKS.has(q)) else Loc.t("Choose one"), 60, Kit.SUN, "head", 1, S.x - 80, 10)
 	Kit.text(self, Vector2(S.x * 0.5, cy - 228), _calm(), 19, Color.WHITE, "bold", 1, S.x - 80, 5)
 	if chosen == "" and _under() + 52.0 < S.y - 10.0: Kit.keys(self, Vector2(S.x * 0.5, _under() + 52.0), [["←", "→", Loc.t("Pick")], ["click", Loc.t("Take it")]] if Pad.live() else [range(choices.size()).map(func(i): return str(i + 1)) + [Loc.t("Pick")], ["Enter", Loc.t("Confirm")], ["click", Loc.t("Take it")]], rise(0.5), 1)
 	if chosen != "": out += dt; if out > 0.55: done.call(); return
@@ -139,8 +137,7 @@ func _perks(S: Vector2) -> void:
 		if hover == "p%d" % i and chosen == "": draw_rect(r.grow(5), Kit.SUN, false, 5.0)
 		if a > 0.9 and not Pad.live(): Kit.key(self, r.position + Vector2(14, 28), str(i + 1))
 		draw_set_transform(Vector2.ZERO)
-	if not choices[0].begins_with("mod:"): _reroll_button(S)      # a boss made this choice for you, and it is free
-	_fold_button(S)
+	_reroll_button(S); _fold_button(S)
 
 static func _which() -> String: return "   ".join(([Loc.f("NG+{0}", [Floors.plus])] if Floors.plus > 0 else []) + ([Loc.f("Ascension {0}", [Game.asc])] if Game.asc > 0 else []))      # what kind of run it was
 func _victory(S: Vector2) -> void:

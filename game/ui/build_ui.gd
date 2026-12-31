@@ -600,7 +600,7 @@ func _choices(off: float) -> void:
 	for k in range(mini(n, 3) - 1, 0, -1): Kit.box(self, Rect2(r.position + Vector2(k * 4.0, k * 3.0), r.size), Kit.SUN.darkened(0.2 + 0.2 * k), Kit.INK, 2, 12)      # the ones underneath
 	Kit.box(self, r, Kit.q(Kit.SUN.lerp(Color.WHITE, h * 0.4)), Kit.INK, 2, 12); areas.append([r, "choose", 0]); var kw := Kit.key(self, r.position + Vector2(12, 24), Game.key_name("perk"))
 	var ct := "×%d" % n; var cw := Kit.width(ct, 21, "num") if n > 1 else 0.0; if n > 1: Kit.text(self, Vector2(r.end.x - 14, r.position.y + 31), ct, 21, Kit.INK, "num", 2)
-	Kit.text(self, r.position + Vector2(kw + 24.0, 30), Game.choice_text(), 19, Kit.INK, "head", 0, r.size.x - kw - cw - 46.0)
+	Kit.text(self, r.position + Vector2(kw + 24.0, 30), Loc.t("Choose a perk"), 19, Kit.INK, "head", 0, r.size.x - kw - cw - 46.0)
 
 ## Potential attributes: label, key, how to write one, how to write a difference, and which way is better.
 const POT_ROWS := [["Shuffle", "shuffle", "", "", -1], ["Per cast", "casts", "%d", "%+d", 1], ["Slots", "cap", "%d", "%+d", 1], ["Cast delay", "delay", "%.2f s", "%+.2f", -1], ["Recharge", "rech", "%.2f s", "%+.2f", -1], ["Mana", "mana", "%d", "%+d", 1], ["Regen", "regen", "%d/s", "%+d", 1], ["Spread", "spread", "%+.1f°", "%+.1f", -1], ["Shot speed", "speed", "×%.2f", "%+.2f", 1]]

@@ -8,15 +8,9 @@ const OWN_WEIGHT := [1.0, 0.55, 0.22, 0.07, 0.02, 0.0]     # picking among what 
 const OWN_KEEP := [1.0, 0.9, 0.4, 0.12, 0.04, 0.0]        # and whether the strong ones survive the fall
 
 const SHARE := 0.2             # of what monsters dropped before 0.10.10: coins, modules and potentials. The coins of bosses and camps go by it too
-const SPOILS := 0.2            # how often a boss leaves a potential, before rise(). Its module is certain, see choice()
+const SPOILS := 0.2            # how often a boss leaves each of its two modules and its potential, before rise()
 const COIN := 0.34 * SHARE     # coins of a monster for each point of what it is worth
 const LEAST := 1               # minimum before sharing and rounding
-## How often monsters drop a module, by the level of the place: often as long as slots are empty, seldom once the bag is full of spares. Together with the
-## module that every boss pays, a run finds as many as before 0.20.0. tools/test_loot.gd adds them up.
-const FRONT := [1.75, 1.6, 1.4, 1.0, 0.65, 0.45, 0.35, 0.3, 0.3, 0.3, 0.3]
-static func front(level: float) -> float:
-	if Floors.endless() or Floors.plus > 0: return 1.0      # everybody has a build there
-	var l := clampf(level, 0.0, FRONT.size() - 1.0); return lerpf(FRONT[int(l)], FRONT[mini(int(l) + 1, FRONT.size() - 1)], l - int(l))
 
 ## Everything that is handed out goes by these: monsters, bosses, waves, camps, the arcade, the shops and the gacha. Chances in percent of an uncommon, a rare, an epic and a legendary one, the rest is common, and a potential that would be is uncommon instead. Then what every
 ## level of the place adds to each, and every level of ascension. tools/test_loot.gd counts them.
@@ -90,7 +84,6 @@ static func crowd(n: int) -> float: return 1.0 + 0.4 * (n - 1)
 static func share(n: int) -> float: return crowd(n) / n
 
 static func chance(def: Dictionary, elite: int, dry: float, s := 1.0) -> float:
-	## s: the share of one player in a party, times front(). It stretches a dry streak by as much as it lowers the chance.
 	if elite >= 0: return EnemyDB.TIER[EnemyDB.rank(elite)].mod * s
 	var drought := dry * SHARE * s
 	if drought >= 60.0: return 1.0
@@ -100,7 +93,7 @@ static func enemy(rng: RandomNumberGenerator, def: Dictionary, level: float, eli
 	## The coins are not whole yet, because the weather and the place still change them. See whole. An elite mostly pays coins, more with every tier.
 	var out := {"items": [], "gold": 0.0, "module": false, "dry": dry}; var lv := maxf(Floors.far(level), 0.0); var up: Dictionary = EnemyDB.TIER[EnemyDB.rank(elite)]
 	out.gold = maxf(def.get("gold", 8) * COIN * (1.0 + 0.18 * lv) * up.gold * rng.randf_range(0.75, 1.25), LEAST)
-	if rng.randf() < chance(def, elite, out.dry, s * front(level)):
+	if rng.randf() < chance(def, elite, out.dry, s):
 		out.module = true; out.dry = 0.0
 		var n := 1 + (1 if rng.randf() < (0.25 if elite >= 0 else 0.12) else 0) + (1 if rng.randf() < (0.06 if elite >= 0 else 0.02) else 0)
 		var own := []
@@ -125,21 +118,12 @@ static func gacha_cost(level: int) -> int: return 50 + 12 * level
 
 static var sig_chance := 0.05      # how often a boss lets go of its signature
 static func bounty(level: int) -> int: return roundi((70 + 30 * level) * SHARE * (1.0 + 0.02 * Asc.now()))
-static func boss(rng: RandomNumberGenerator, type: String, level: int, sig := true) -> Dictionary:
-	## With or without its signature, which each fighter can win once per world, and now and then a potential. The module comes on top: everybody
-	## who fought picks one of three, see choice() and Game.picks.
+static func boss(rng: RandomNumberGenerator, type: String, level: int, sig := true, b := -1) -> Dictionary:
+	## With or without its signature, which each fighter can win once per world. Two modules
+	## and a potential each have their own chance, so now and then there are only coins.
 	var up := SPOILS * rise(level); var out := {"gold": bounty(level), "items": ["m:" + BossDB.B[type].sig] if sig else []}
+	for i in 2: if rng.randf() < up: out.items.append(module(rng, "goods", level + 4.0, 0.0, -1, 0, b))
 	if rng.randf() < up: out.items.append(core(rng, level + 4.0))
-	return out
-const CHOICE := 3
-static func choice(rng: RandomNumberGenerator, level: float, b: int) -> Array:
-	## Three different modules that the region of a boss is fond of. The first one is never common, so there is always something to be glad about.
-	var out := []; if Mods.db.is_empty(): Mods._build()
-	for i in CHOICE:
-		var r := grade(rng, "goods", level + 4.0, 0.0, int(i == 0)); var l := []
-		for q in range(r, -1, -1) + range(r + 1, 5):      # not every region has something of every rarity
-			l = FAVOURITES[b].filter(func(id): return Mods.db[id].rar == q and not id in out); if not l.is_empty(): break
-		out.append(l[rng.randi() % l.size()])
 	return out
 
 static func lady(rng: RandomNumberGenerator, level: int) -> Dictionary:
