@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.3
+
+**Mellow Springs camps**
+- Regular monsters and elites in level 1 are back to 65% of their original health, as in 0.20.1. Camp enemies now use their camp's region for this adjustment, even if they spawn across a border.
+
 ## 0.20.2
 
 **An easier first level**
