@@ -10,6 +10,14 @@ const LOST_T := 0.8            # its legs have to say for so long that there is 
 const BACK_UP := 60.0          # seconds after which it gets up by itself when everybody has walked away. It is no reason to turn round
 const FLAGS := {"ground": 1, "down": 2, "firing": 4, "swim": 8, "gliding": 16, "helping": 32}
 
+## What works in its hands. MateKit only builds with these, and test_mate checks that.
+## Perks: the ones that are numbers, and those that this file knows. The rest lives in PerkFx, which belongs to the player's own screen.
+const PERKS := ["cardio", "legday", "vits", "fiber", "thick", "vamp", "insure", "dash", "crit", "ads", "rubber", "bogo", "buffet", "filing", "commis", "deadline", "allin", "space", "block", "soles", "shots", "spf", "umbrella", "chaser", "aid", "lead"]
+## Modules that would do nothing for it or go wrong: they need a purse, a run, a grudge or a blade of its own (BladeSkills), or carry it off without asking its legs.
+## They never reach the player instead, see Combat.doer.
+const NOT_FOR := ["gold", "interest", "tips", "vending", "opinion", "super", "overpaid", "grudge", "passon", "encore", "fineprint", "decoy", "bottle", "desk", "dance", "blink", "tele", "grapple", "p_gold", "p_rock", "p_glow",
+	"reclaim", "broomswing", "decline", "cosign", "annual", "roundtrip", "critsip", "strike3", "shrine"]
+
 # who it is
 var pid := 0                   # below zero, see Mates.PID: it is nobody in the room, so loot, credit and messages pass it by
 var pname := ""
@@ -49,6 +57,9 @@ var aim := Vector3.ZERO        # where it wants to look
 var bot := {}                  # tests: what to do instead of asking the mind, see MateMind.think
 var god := false               # tests
 
+static var prof := 0           # microseconds spent on them so far, for tests
+static var prof_mind := 0      # and how many of those thinking
+
 # the body, as in Player
 var jumps := 0; var coyote := 0.0; var jbuf := 0.0; var lifts := 0; var launched := false; var held := false; var hop := 0.0; var under := 0.0; var pad_t := 0.0
 var dash_t := 0.0; var dash_dir := Vector3.ZERO; var dodge_t := 0.0
@@ -63,7 +74,7 @@ var wx := {}                   # the weather where it stands, see Weather.K
 var hurt_by := 0               # the monster that hit it last
 var cause := ["", ""]          # what took its health last: how, and whose doing it was, as in Player
 var was_floor := true; var fall_v := 0.0; var lost_t := 0.0; var down_t := 0.0; var send_t := 0.0; var leech_left := 0.0
-var holding := [false, false]
+var holding := [false, false]; var again := [0.0, 0.0]      # the triggers, and how long each hand still has to wait for what it left behind
 var smooth := Smooth.new(); var seen_at := Vector3.ZERO
 var _pas := {}
 # as somebody else tells it
@@ -88,7 +99,7 @@ func say(key: String, args := []) -> void: MateTalk.say(self, key, args)
 func wear(k: Dictionary, whole := true) -> void:
 	## A build from MateKit: the powers it holds, its perks and its numbers.
 	kit = k; perks = k.get("perks", []).duplicate(); powers = []
-	for q in k.get("powers", []): powers.append(Power.new(q.pot, q.slots))
+	for q in k.get("powers", []): var p := Power.new(q.pot, q.slots); p.grow = q.get("grow", {}); p.reset(); powers.append(p)
 	recompute(); if whole: hp = max_hp
 	hp = minf(hp, max_hp)
 
@@ -99,23 +110,27 @@ func recompute() -> void:
 	for p in powers: var d := p.passives(); for k in d: _wear(k, d[k])
 	for k in perks: if Game.PERKS.has(k): for q in Game.PERKS[k][2]: _wear(q, Game.PERKS[k][2][q])
 	if powers.size() == 2: powers[0].other = powers[1].slots; powers[1].other = powers[0].slots; powers[0].other_pot = powers[1].pot; powers[1].other_pot = powers[0].pot
-	for p in powers:
-		if p.tidy != has("filing"): p.tidy = has("filing"); p.reset()
-		p.regen_mult = (1.0 + stat("regen")) * (0.5 if Floors.on("dry") else 1.0); p.boost = {"dm": dmg_mult(), "crit": stat("crit"), "melee": stat("melee"), "gold": 0, "opinion": 0, "interest": 0}
+	for i in powers.size():
+		var p := powers[i]; if p.tidy != has("filing"): p.tidy = has("filing"); p.reset()
+		p.regen_mult = (1.0 + stat("regen")) * (0.5 if Floors.on("dry") else 1.0); p.boost = {"dm": dmg_mult(i), "crit": stat("crit"), "melee": stat("melee"), "gold": 0, "opinion": 0, "interest": 0}
 	max_hp = maxf((float(kit.get("max_hp", 100.0)) + stat("hp")) * (0.5 if has("allin") else 1.0) * Asc.body(), 1.0)
 func _wear(k: String, v: float) -> void: _pas[k] = 1.0 - (1.0 - _pas.get(k, 0.0)) * (1.0 - v) if k in ["armor", "eres", "guard"] else _pas.get(k, 0.0) + v
-func dmg_mult() -> float: return (1.0 + stat("dmg")) * (2.0 if has("allin") else 1.0) * (1.25 if _chasing() else 1.0)
+func use(i: int) -> Dictionary: var l: Array = kit.get("powers", []); return l[i].get("use", {}) if i < l.size() else {}      # what a hand is for, see MateKit.use
+func dmg_mult(i := -1) -> float:
+	## i: which hand. One that heals grows by another measure than one that shoots, see MateKit.
+	var hand: Dictionary = kit.powers[i] if i >= 0 and i < kit.get("powers", []).size() else {}; return float(hand.get("dm", 1.0 + stat("dmg"))) * (2.0 if has("allin") else 1.0) * (1.25 if _chasing() else 1.0) * (1.0 + (stat("theme") if is_instance_valid(Game.boss) and Game.boss.position.distance_to(global_position) < 140.0 else 0.0))
 
 # ------------------------------------------------------------------ every step
 func _physics_process(dt: float) -> void:
 	if remote or not Game.playing: return
-	_clocks(dt); wx = Weather.I.at(global_position)
+	var t0 := Time.get_ticks_usec(); _clocks(dt); wx = Weather.I.at(global_position)
 	plan = _decide(dt); var to: Vector3 = plan.get("look", Vector3.INF); if to.is_finite(): aim = to
-	_status(dt); _turn(dt); _move(dt); _powers(dt); _help(dt); _net(dt)
+	_status(dt); _turn(dt); _move(dt); _powers(dt); _help(dt); _net(dt); prof += Time.get_ticks_usec() - t0
 
 func _decide(dt: float) -> Dictionary:
 	if down: return {}
-	return bot if not bot.is_empty() else mind.think(self, dt)
+	if not bot.is_empty(): return bot
+	var t0 := Time.get_ticks_usec(); var out := mind.think(self, dt); prof_mind += Time.get_ticks_usec() - t0; return out
 
 func _clocks(dt: float) -> void:
 	dodge_t = maxf(dodge_t - dt, 0.0); iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); shaken = maxf(shaken - dt, 0.0); hurt_t += dt; fire_t += dt; brace_t = maxf(brace_t - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0)
@@ -136,7 +151,7 @@ func _move(dt: float) -> void:
 	var to: Vector3 = plan.get("dash", Vector3.ZERO); if to == Vector3.ZERO and step.get("dash", false): to = wish
 	if to != Vector3.ZERO: dash(to)
 	lost_t = lost_t + dt if step.get("lost", false) else 0.0; if lost_t > LOST_T: catch_up(); return
-	var gale := Weather.I.wind(global_position)
+	var gale := Weather.I.wind(global_position) if wx.has("wind") else Vector3.ZERO
 	sprinting = (plan.get("run", false) or step.get("run", false)) and flat.length() > 0.5 and not swim and fire_t > 0.35 and not down
 	flow = move_toward(flow, 1.0 if sprinting and fire_t > 1.2 and hurt_t > 2.0 else 0.0, dt * (0.4 if sprinting and fire_t > 1.2 else 3.0))
 	var sp := ((Player.SWIM if swim else Player.WALK) if not sprinting else lerpf(Player.SPRINT, Player.FLOW, smoothstep(0.35, 1.0, flow))) * (1.0 + stat("speed")) * (1.0 - (0.0 if has("frost") else chill) * 0.45)
@@ -173,7 +188,7 @@ func _move(dt: float) -> void:
 		dash_t -= dt; velocity = dash_dir * 33.0; if not dive: velocity.y = maxf(velocity.y, 0.5)
 		if dash_t <= 0.0: velocity = dash_dir * maxf(sp, 14.0)
 	move_and_slide(); _bounds(); Waves.I.hold(self)
-	if pad_t <= 0.0 and not down: for q in Game.poi.pads: if Vector2(q.p.x - global_position.x, q.p.z - global_position.z).length() < 1.6 and absf(global_position.y - q.p.y) < 1.2: pad_t = 0.8; launch(q.v); Sfx.at("pad", q.p, -6.0)
+	if pad_t <= 0.0 and not down and Engine.get_physics_frames() % 4 == 0: for q in Game.poi.pads: if Vector2(q.p.x - global_position.x, q.p.z - global_position.z).length() < 1.6 and absf(global_position.y - q.p.y) < 1.2: pad_t = 0.8; launch(q.v); Sfx.at("pad", q.p, -6.0)
 
 func _wade(wish: Vector3) -> void:
 	## Deep enough to float, or to dive. Under water it goes in every direction, as it is told.
@@ -230,7 +245,9 @@ func _powers(dt: float) -> void:
 		var more := (Gags.HURRY if hurry_t > 0.0 else 0.0) + (1.0 if has("deadline") and hp < max_hp * 0.35 else 0.0)
 		if more > 0.0: p.wait_cast = maxf(p.wait_cast - dt * more, 0.0); p.wait_rech = maxf(p.wait_rech - dt * more, 0.0)
 	var fire: Array = plan.get("fire", [false, false]); holding = [false, false]; if down or leave_t > 0.0: return
-	for i in mini(powers.size(), 2): holding[i] = fire[i]; if fire[i] and powers[i].ready(): _fire(i, powers[i])
+	for i in mini(powers.size(), 2):
+		again[i] = maxf(again[i] - dt, 0.0); holding[i] = fire[i]
+		if fire[i] and again[i] <= 0.0 and powers[i].ready(): _fire(i, powers[i])
 
 func _fire(i: int, pw: Power) -> void:
 	var near := 0; for e in Enemies.I.units: if e.global_position.distance_squared_to(global_position) < 324.0: near += 1
@@ -239,12 +256,13 @@ func _fire(i: int, pw: Power) -> void:
 	var before := pw.mana; var tree := pw.cast(); if pw.waiting: return
 	fire_t = 0.0; if tree.is_empty(): return
 	if pw.combo_used: combo = 0
+	again[i] = float(use(i).get("again", 0.0))      # what it leaves is still there: circles that heal would add up
 	var af: Dictionary = pw.pot.affix; if not af.is_empty() and randf() > pow(0.85, Mods.bonus(af, "save")): pw.mana = maxf(pw.mana, before)
 	var toll := Player._bloody(tree); if toll > 0: hp = maxf(hp - 3.0 * toll, 1.0)
 	var sly: float = Gags.VEIL_K if veil_t > 0.0 else 1.0; veil_t = 0.0
 	var side := aim_flat().cross(Vector3.UP) * (0.42 if i == 1 else -0.42); var mz := center() + Vector3.UP * 0.42 + side + look_dir() * 0.55
 	var dir := (aim_point() - mz).normalized(); if dir.dot(look_dir()) < 0.3: dir = look_dir()
-	var pr := [i, tree, mz, dir, randi(), dmg_mult() * sly, (1.0 + 0.3 * Mods.bonus(af, "speed")) * pw.pot.get("speed", 1.0), 1.0 + 0.25 * Mods.bonus(af, "size"), pw.pot.spread + wx.get("spread", 0.0), stat("crit") + 0.12 * Mods.bonus(af, "crit")]
+	var pr := [i, tree, mz, dir, randi(), dmg_mult(i) * sly, (1.0 + 0.3 * Mods.bonus(af, "speed")) * pw.pot.get("speed", 1.0), 1.0 + 0.25 * Mods.bonus(af, "size"), pw.pot.spread + wx.get("spread", 0.0), stat("crit") + 0.12 * Mods.bonus(af, "crit")]
 	send(pr, af); casts += 1; if has("bogo") and casts % 3 == 0: var two := pr.duplicate(); two[3] = dir.rotated(Vector3.UP, deg_to_rad(4.0)); two[4] = randi(); send(two, af)
 	_recoil(tree, dir)
 

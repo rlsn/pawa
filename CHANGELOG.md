@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.21.0
+
+**An AI teammate**
+- Playing alone, or hosting a room, you can call an AI teammate from the pause menu. It follows you, fights with powers of its own, dodges, and gets you up when you are down. You can get it up as well.
+- Pick what it is good at: damage, holding monsters back, or looking after you. Its build grows as the world gets harder.
+- It takes nothing from you. Loot, coins and choices are the same as without it, and it never opens a shop, starts a boss or rides the metro by itself. Monsters have a little more health while it is around.
+- When everybody is down but the AI teammate still stands, it has 45 seconds to get to somebody before the run is over.
+- It is in your save, takes the lift to the next world with you and goes along through the endless waves. In a room everybody sees the same one, and it stays when the host leaves.
+- A run in which one has helped does not count for the Pawaboard. You can send it home at any time.
+
+**Commands**
+- Hold C for a wheel of commands: follow me, attack this, go there, hold here, help me, fall back, your own call, ready for a boss. A short press repeats the last one. An AI teammate does it and answers, and friends read what you want and see where.
+- Sprinting on and off is on X now, because C is for commands. If you have changed your keys yourself, they stay as they are.
+
 ## 0.20.0
 
 **Waves and arcades that want something else**

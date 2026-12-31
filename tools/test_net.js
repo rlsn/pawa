@@ -108,9 +108,9 @@ const scenes = {
     const no = await B.do('mate', true); check('a guest cannot call one', no === 'Only the host can call an AI teammate', no); await A.do('mate', true);
     await mates('both have the same one, and the host runs it', (a, b) => one(a, b) && !a[0].remote && b[0].remote && b[0].seen && b[0].here === 0 && same(a[0].guns, b[0].guns));
     await A.do('mate_bot', o[0] - 6, o[1] - 6); await mates('the guest sees it walk', (a, b) => near(a[0].at, [o[0] - 6, o[1] - 6], 2) && near(a[0].at, b[0].at, 1.5));
-    await A.do('spawn', 1); await sleep(600); const t0 = await B.do('mate_target'); check('a monster is made for two humans and a part of a third', t0[1] === 2 && t0[2] > 0, t0);
+    await A.do('spawn', 1); await sleep(600); const t0 = await B.do('mate_target'), t1 = await A.do('mate_target'); check('a monster is made for two humans and a part of a third', t0[1] === 2 && t0[2] > 0, t0);
     await A.do('mate_bot', o[0] - 6, o[1] - 6, false, true); await until(async () => (await B.do('mate_target'))[0] < 1, 8000); const [ta, tb] = await Promise.all([A.do('mate_target'), B.do('mate_target')]);
-    check('it hurts the monster for both, and nobody is paid for that', ta[0] < 1 && tb[0] < 1 && ta[3] === 0 && tb[3] === t0[3], [ta, tb]); await mates('the guest hears its shots', (a, b) => b[0].casts > 0);
+    check('it hurts the monster for both, and nobody is paid for that', ta[0] < 1 && tb[0] < 1 && ta[3] === t1[3] && tb[3] === t0[3], [t1, ta, t0, tb]); await mates('the guest hears its shots', (a, b) => b[0].casts > 0);
     await A.do('mate_bot', o[0], o[1]); await B.do('mate_order', 'hold'); await mates('the guest can give it an order', (a, b) => a[0].k === 'hold' && b[0].k === 'hold' && a[0].by === 2 && b[0].by === 2 && a[0].leader === 2);
     await A.do('wipe'); await A.do('mate_fall'); await mates('both see it go down', (a, b) => a[0].down && b[0].down && b[0].hp === 0); await B.do('mate_help', 2.6); await mates('the guest gets it up', (a, b) => !a[0].down && !b[0].down && a[0].hp > 0 && Math.abs(a[0].hp - b[0].hp) < 3);
     await B.do('drop_dead'); const s = await B.do('see'); await A.do('mate_bot', s.at[0], s.at[1], true); check('it gets the guest up', await until(() => B.do('up'), 9000)); await A.do('mate_free'); await B.do('undie');

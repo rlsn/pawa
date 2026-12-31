@@ -964,7 +964,7 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 			e.last = {"by": _by, "c": c, "m": m, "t": Fx.I.now}; Gags.seen(e, m, _aff)
 		return
 	if e.dead: return
-	var aff := _aff; var one: Enemy = e.own if e is Boss.Part else e; var on: bool = m.has("n_on") or not aff.is_empty() or not one.notes.is_empty()
+	var ai := c.has("mate"); var aff := _aff; var one: Enemy = e.own if e is Boss.Part else e; var on: bool = m.has("n_on") or not aff.is_empty() or not one.notes.is_empty()
 	if weapon != null and not one.sealed():
 		var work: BladeSkills = Game.player.blade
 		if not repeat and weapon.m.has("drag") and not e.boss: kb = BladeSkills.pull(weapon, e)
@@ -981,7 +981,7 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	if bio == null: bio = World.I.biome(e.global_position.x, e.global_position.z, e.global_position.y); _sky[e] = bio
 	var sky: Dictionary = Weather.K[Weather.I.kind[bio]]      # a shot can change it, so this is not kept
 	if sky.has("el") or sky.has("all"): dmg *= Weather.I.boost(el, e.global_position)
-	if e.st & Mods.FIRE and (Game.has("spf") if ours(c) else Game.has_perk(c.mate, "spf")): dmg *= 1.25
+	if e.st & Mods.FIRE and (Game.has("spf") if not ai else Game.has_perk(c.mate, "spf")): dmg *= 1.25
 	dmg *= Mods.hot(af, el)
 	crit = maxf(crit, 0.0); if e is Enemy and e.asleep and not aff.has("asleep"): crit += 1.0
 	for z in zones: if z.kind == "domain" and z.c.team == 0 and z.pos.distance_to(e.center()) < z.r + e.rad: crit += 1.0; break
@@ -998,8 +998,8 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	dmg = dmg * pow(e.tough, c.world) if c.has("world") else dmg
 	if e.open_until > Fx.I.now and not fl & Mods.F_OPEN: dmg *= 1.0 + e.open_by      # Letter Opener
 	if fl & Mods.F_REAP and e.boss: dmg *= 1.0 + 1.5 * (1.0 - e.hpf)
-	if not Floors.rules.is_empty(): dmg *= e.ruled(at, c, _by if ours(c) else "")
-	if ours(c): dmg *= Team.bonus(e, el, at)
+	if not Floors.rules.is_empty(): dmg *= e.ruled(at, c, _by if not ai else "")
+	if not ai: dmg *= Team.bonus(e, el, at)
 	var plate: float = e.armor_at(at) if not m.has("plot") and one.bare_until < Fx.I.now else 1.0; dmg *= plate
 	if aff.has("doom") and not e.boss and not e.is_dummy(): dmg = maxf(dmg, e.hp * 1.5 + 5.0); Fx.sparks(at, Color("3dff6a"), 18, 12.0); Fx.shell(e.center(), e.rad * 2.5, Color("3dff6a"), 0.3)
 	if aff.has("owed"): Gags.I.owe(e, dmg, aff.owed); dmg = 0.0; e.flash = 1.0
@@ -1011,12 +1011,12 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 # criticals, vulnerability and armour to that share a second time.
 func _resolve(e: Enemy, one: Enemy, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, iscrit := false, fl := 0, steal := 0.0, m := {}, weapon: Proj = null, repeat := false, plate := 1.0, woe := {}, on := false, aff := {}) -> void:
 	if dmg < 0.5 and el == 0 and kb == Vector3.ZERO and woe.is_empty() and (weapon == null or dmg <= 0.0): return
-	var other := 0; if e.boss and _by != "" and ours(c): other = 4 if _by != e.used else 8; e.used = _by      # another module than the last one, or the same, see Boss.struck
-	bill(c, [e.eid, dmg, el, kb, int(iscrit) | (2 if fl & Mods.F_FREEZE else 0) | (32 if fl & Mods.F_HEX else 0) | other | (16 if _by != "" and Mods.get_mod(_by).get("melee", false) else 0)] + ([woe] if not woe.is_empty() else []))
-	if c.has("mate"):      # it has no crosshair to tell, and nothing of it is the player's
-		_mates(e, one, dmg, kb, at, c, steal, m); if on and not e.sealed(): Gags.I.after_mate(one, dmg, m, aff, c)
+	var ai := c.has("mate"); var other := 0; if e.boss and _by != "" and not ai: other = 4 if _by != e.used else 8; e.used = _by      # another module than the last one, or the same, see Boss.struck
+	var h := [e.eid, dmg, el, kb, int(iscrit) | (2 if fl & Mods.F_FREEZE else 0) | (32 if fl & Mods.F_HEX else 0) | other | (16 if _by != "" and Mods.get_mod(_by).get("melee", false) else 0)] + ([woe] if not woe.is_empty() else [])
+	if ai:      # it has no crosshair to tell, and nothing of it is the player's
+		bill(c, h); _mates(e, one, dmg, kb, at, c, steal, m); if on and not e.sealed(): Gags.I.after_mate(one, dmg, m, aff, c)
 		return
-	Gags.I.fought = Fx.I.now; one.last = {"by": _by, "c": c, "m": m, "t": Fx.I.now}; if on and not e.sealed(): Gags.I.after(one, dmg, m, aff, c)
+	hits.append(h); Gags.I.fought = Fx.I.now; one.last = {"by": _by, "c": c, "m": m, "t": Fx.I.now}; if on and not e.sealed(): Gags.I.after(one, dmg, m, aff, c)
 	if not e.sealed(): Sigs.I.tally(e, dmg, fl)
 	var col: Color = Color("ffd23f") if iscrit else (Mods.ELEM_COLOR[el] if Mods.ELEM_COLOR.has(el) and el != 0 else Color.WHITE)
 	if e.sealed():
@@ -1389,6 +1389,7 @@ static func stat_of(who: Node3D, k: String) -> float: return who.stat(k) if who 
 static func powers_of(who: Node3D) -> Array: return who.powers if who is Mate else Game.powers
 static func judged() -> Array:
 	## Whose wounds this machine decides about: its player, and on the host the AI teammates.
+	if Mates.here.is_empty(): return [Game.player] if Game.player else []
 	return ([Game.player] if Game.player else []) + Mates.here
 func bill(c: Dictionary, h: Array) -> void:
 	## A hit for the host, on the account of whoever it belongs to.

@@ -118,7 +118,7 @@ var stats := {"kills": 0, "deaths": 0, "time": 0.0, "bosses": 0, "best": 0.0, "d
 var won := false
 var asc := 0                   # this world's ascension level, see Asc
 var tut := {}                  # first-steps checklist, by id
-var settings := {"sens": 1.0, "vol": 0.6, "music": 1.0, "sfx": 1.0, "quality": 2, "video": {}, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "explain": false, "full": true, "fps": false, "board": true, "daily": true, "map": [], "keys": {}, "pad": {}, "padsens": 1.0, "assist": true, "rumble": 1.0, "server": ""}
+var settings := {"sens": 1.0, "vol": 0.6, "music": 1.0, "sfx": 1.0, "quality": 2, "video": {}, "fov": 78.0, "name": "", "invert": false, "shake": 1.0, "lang": "", "uisize": 1, "numbers": true, "explain": false, "full": true, "fps": false, "board": true, "daily": true, "mate_talk": true, "mate_known": false, "map": [], "keys": {}, "pad": {}, "padsens": 1.0, "assist": true, "rumble": 1.0, "server": ""}
 
 var diary: Array = []          # what you chose and what became of it: [seconds played, wave, what, ...]. Only for looking back at a run (tools/diary.py). It stays in the save
 const DIARY := 1500             # pages of it
@@ -652,7 +652,7 @@ func players() -> Array:
 	a.append_array(puppets.values())
 	return a
 
-func crew() -> Array: return players() if Mates.I == null or Mates.I.list.is_empty() else players() + Mates.I.list      # everybody on your side in a fight, with the AI teammates. Loot, waves and the end of a run only ask the players
+func crew() -> Array: return players() if Mates.all.is_empty() else players() + Mates.all      # everybody on your side in a fight, with the AI teammates. Loot, waves and the end of a run only ask the players
 
 func peer_node(id: int) -> Node3D: return player if id == Net.my_id else (puppets.get(id) if id > Mates.PID else Mates.I.by_id(id))
 func name_of(id: int) -> String: return pname if id == Net.my_id else Net.peers.get(id, {"name": "Someone"}).name if id > Mates.PID else Mates.name_of(id)

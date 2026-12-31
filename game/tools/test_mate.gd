@@ -6,16 +6,17 @@ var M: Mate
 func is_so(n: String, ok: bool, saw = null) -> void: check(n if ok or saw == null else "%s   %s" % [n, saw], ok)
 
 func mate(role := "auto") -> Mate:
-	Mates.I.clear(); Mates.I.rest = 0.0; Mates.I.call_in(role); M = Mates.I.list[0]; return M
+	Mates.I.clear(); Mates.I.rest = 0.0; Mates.I.call_in(role); Mates.I.hurry(); M = Mates.I.list[0]; return M
 
 func s_mate_basics() -> void:
 	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4); calm()
-	is_so("it can be called", Mates.I.can_call() == ""); mate(); await wait(0.5)
-	is_so("it stands beside you", M.global_position.distance_to(P.global_position) < 6.0 and M.is_on_floor(), M.global_position - P.global_position)
+	is_so("it can be called", Mates.I.can_call() == ""); Mates.I.call_in(); is_so("it is on its way, and nobody else is", Mates.I.can_call() != "" and not Mates.I.coming.is_empty() and Mates.I.list.is_empty()); for i in 40: if Mates.I.list.is_empty(): await wait(0.1)
+	M = Mates.I.list[0]; _armed(["spark"]); await wait(0.5)
+	is_so("it stands beside you", M.global_position.distance_to(P.global_position) < 9.0 and M.is_on_floor(), M.global_position - P.global_position)
 	is_so("and there is only one of them", Mates.I.can_call() != "" and Game.players().size() == 1 and Game.crew().size() == 2)
 	P.global_position += Vector3(12, 0.3, 0); await wait(3.0)
 	is_so("it follows you", M.global_position.distance_to(P.global_position) < 7.0, M.global_position.distance_to(P.global_position))
-	var e := still("thug", o + Vector3(0, 0, -14)); var had: float = Game.stats.dmg; await wait(3.0)
+	var e := still("thug", o + Vector3(0, 0, -14)); var had: float = Game.stats.dmg; Mates.I.order(M, "attack", e.center(), e.eid); await wait(4.0)
 	is_so("it shoots a monster, and the damage is not yours", e.hp < e.maxhp and Game.stats.dmg == had and Combat.I.hits.is_empty() and Game.combo == 0, [e.hp, e.maxhp])
 	Mates.I.dismiss(M); await wait(0.2); is_so("it leaves, and out of a fight it does not come right back", Mates.I.list.is_empty() and Mates.here.is_empty() and Mates.I.can_call() != ""); Mates.I.rest = 0.0; is_so("but later it does", Mates.I.can_call() == "")
 # ------------------------------------------------------------------ the body
@@ -139,7 +140,8 @@ func s_mate_run() -> void:
 	is_so("and it is back when you load it, once, as it was", Mates.I.list.size() == 1 and Mates.I.list[0].pname == name and Mates.I.list[0].kit.powers.map(func(q): return [q.slots, q.pot.name, q.pot.mana]) == kit.powers.map(func(q): return [q.slots, q.pot.name, q.pot.mana]) and Mates.I.list[0].leader == P and Game.run.get("mate", false), Mates.I.list.map(func(q): return [q.pname, q.kit.powers.size()])); M = Mates.I.list[0]
 	# the lift
 	Game.bosses_down[Geo.DAIS.boss] = true; Game.take_lift(); while get_parent()._busy or not Game.playing: await wait(0.2)
-	await wait(1.0); P = Game.player; P.bot = {"x": 1}; Enemies.I.paused = true; M = Mates.I.list[0] if not Mates.I.list.is_empty() else null; is_so("it takes the lift with you, and its build is made for up there", Floors.plus == 1 and M != null and M.global_position.distance_to(P.global_position) < 8.0 and M.level >= Floors.STRIDE, [Floors.plus, Mates.I.list.size(), M.level if M else -1])
+	await wait(1.0); for i in 40: if not Mates.I.list.is_empty() and Mates.I.list[0].level < Floors.STRIDE: await wait(0.25)
+	P = Game.player; P.bot = {"x": 1}; Enemies.I.paused = true; M = Mates.I.list[0] if not Mates.I.list.is_empty() else null; is_so("it takes the lift with you, and its build is made for up there", Floors.plus == 1 and M != null and M.global_position.distance_to(P.global_position) < 8.0 and M.level >= Floors.STRIDE, [Floors.plus, Mates.I.list.size(), M.level if M else -1])
 	# both down
 	P.god = false; P.iframe = 0.0; M.iframe = 0.0; M.fall(); P.max_hp = 100.0; P.hurt(1e9, 0, Vector3.ZERO, null, true); await ticks(3); is_so("when both are down it is over", P.down and Game.all_down()); await wait(3.6); is_so("and so is the run", Game.ended and Game.world == ""); await get_tree().create_timer(0.2, true).timeout
 
@@ -155,3 +157,82 @@ func s_mate_waves() -> void:
 	Waves.I.s.left = 0; for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I._remove(e)
 	Waves.I._won(); await wait(0.2); is_so("the end of a wave gets it up", not M.down); M.bot = {"go": Waves.I.s.c + Vector3(500, 0, 0), "run": true}; M.legs = Straight.new(); await wait(5.0); is_so("the ring holds it as well", Vector2(M.global_position.x - Waves.I.s.c.x, M.global_position.z - Waves.I.s.c.z).length() < Waves.I.s.r + 0.5); M.bot = {}
 	M.hp = 1.0; Waves.I._rest(Floors.wave); await ticks(3); is_so("in town it is as good as new", M.hp == M.max_hp, [M.hp, M.max_hp])
+
+func s_mate_cost() -> void:
+	## What it costs every step, with a crowd around it: 0.5 ms is what a browser can spare.
+	Enemies.I.paused = true; Weather.I.set_all("clear"); var o := open_ground(); go(o.x, o.z); P.god = true; mate(); M.god = true; await wait(1.0)
+	for i in 14: Enemies.I.spawn(["thug", "rat", "drone", "goose"][i % 4], o + Vector3(cos(i * 0.45), 0, sin(i * 0.45)) * 18.0 + Vector3(0, 1, 0), 3.0)
+	for part in ["in a fight", "running after you across the map", "through a town"]:
+		if part != "in a fight": for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I._remove(e)
+		if part == "through a town": var t: Dictionary = Geo.TOWNS[3]; go(t.p.x + t.r, t.p.y); M.catch_up(); await wait(1.0)
+		if part != "in a fight": keys(["fwd", "dash"]); P.run = true
+		Mate.prof = 0; Mate.prof_mind = 0; var n := Engine.get_physics_frames(); var worst := []; var was := 0; var far := 0.0
+		for i in 900:
+			await ticks(1); worst.append(Mate.prof - was); was = Mate.prof; far = maxf(far, M.global_position.distance_to(P.global_position))
+			if part != "in a fight": P.run = true; P.run_t = 0.5; P.yaw += 0.004 if i % 300 < 200 else -0.01; if P.is_on_wall(): P.yaw += 0.05; P.jbuf = 0.14
+		keys([]); worst.sort(); var ms := Mate.prof / 1000.0 / (Engine.get_physics_frames() - n); is_so("%s it takes %.3f ms a step (%.3f of that thinking), %.1f in the worst of a hundred, %.1f at worst (%.0f m behind at most)" % [part, ms, Mate.prof_mind / 1000.0 / (Engine.get_physics_frames() - n), worst[-9] / 1000.0, worst[-1] / 1000.0, far], ms < 0.5)
+
+# ------------------------------------------------------------------ with what the others made
+func s_mate_kits() -> void:
+	## The builds of MateKit in this body: nothing that does not work here, and what the kit says is what leaves its hands.
+	Enemies.I.paused = true; Weather.I.set_all("clear"); var o := open_ground(); go(o.x, o.z); await wait(0.4); calm(); mate(); var bad := []; var n := 0
+	for lv in [0, 2, 5, 9, 12, 24]: for role in ["damage", "guard", "support"]: for sd in 4:
+		var k := MateKit.make(lv, role, sd * 77 + 5); n += 1; M.wear(k); var back: Dictionary = Mates.sane(Mates.I.state()[0]); if back.is_empty() or back.kit.perks != k.perks or [0, 1].any(func(i): var a: Dictionary = k.powers[i]; var b: Dictionary = back.kit.powers[i]; return a.slots != b.slots or a.grow != b.grow or a.dm != b.dm or a.use != b.use or a.pot.keys().any(func(q): return q != "v" and a.pot[q] != b.pot.get(q))): bad.append([lv, role, sd, "does not travel", back.get("kit", {}).get("powers"), k.powers])
+		for q in k.perks: if not q in Mate.PERKS: bad.append([lv, role, sd, q])
+		for i in 2:
+			for id in k.powers[i].slots: if id in Mate.NOT_FOR: bad.append([lv, role, sd, id])
+			if M.powers[i].grow != k.powers[i].grow or not is_equal_approx(M.dmg_mult(i), k.powers[i].dm * (2.0 if "allin" in k.perks else 1.0)): bad.append([lv, role, sd, "hand %d" % i, M.dmg_mult(i), k.powers[i].dm])
+	is_so("%d builds work in its hands and travel unharmed" % n, bad.is_empty(), bad.slice(0, 3))
+	# whoever stands in what a supporter puts down, on the map and far beyond it
+	for lv in [3, 12, 24]:
+		var k := {}; var hand := -1; for sd in 30: k = MateKit.make(lv, "support heal", sd); hand = [0, 1].filter(func(i): return k.powers[i].use.for == "friend").front() if k.powers.any(func(q): return q.use.for == "friend") else -1; if hand >= 0: break
+		if hand < 0: is_so("a supporter of level %d can heal" % lv, false, k.powers.map(func(q): return q.use)); continue
+		put(o + Vector3(3, 0.3, 0)); P.global_position = o + Vector3(3, 0.3, -1.5); P.max_hp = 100.0 * Floors.vigor(lv); P.hp = 1.0; M.wear(k); var t := 0.0; var fire := [hand == 0, hand == 1]; M.bot = {"go": Vector3.INF, "look": P.global_position, "fire": fire}
+		while t < 12.0 and P.hp < P.max_hp * 0.95: await ticks(1); t += 1.0 / 60.0; P.velocity = Vector3.ZERO
+		M.bot = {"go": Vector3.INF}; var part := (P.hp - 1.0) / P.max_hp / t; is_so("level %d: standing in it heals %.1f%% of your health a second" % [lv, part * 100.0], part > 0.005 and part < 0.09, [P.hp, P.max_hp, t]); Combat.I.clear(); await wait(0.3)
+
+func s_mate_live() -> void:
+	## Everything at once: its own mind, legs, build, words and the wheel of commands. Nobody steers it here.
+	Enemies.I.paused = true; Weather.I.set_all("clear"); var o := open_ground(); go(o.x, o.z); await wait(0.4); calm(); P.god = true; mate("damage"); var heard := []; Net.on("matesay", func(_f, a): var m := Mates.I.by_id(a[0]); if m: heard.append(a[1]); MateTalk.show(m, a[1], a[2]))
+	var told := func(k: String) -> bool: return heard.any(func(q): return q == k or q.begins_with(k + "_"))
+	var until := func(f: Callable, secs: float) -> bool:
+		var t := 0.0
+		while t < secs and not f.call(): await wait(0.1); t += 0.1
+		return f.call()
+	var tough := func(at: Vector3) -> Enemy: var e := Enemies.I.spawn("thug", at, 1.0, -1, ["spark"]); e.maxhp *= 40.0; e.hp = e.maxhp; return e
+	await wait(2.5)
+	# it fights on its own account
+	var e: Enemy = tough.call(o + Vector3(0, 0.3, -13)); is_so("it finds the monster", await until.call(func(): return e.hp < e.maxhp, 8.0)); var a := e.hp; await wait(10.0); var dps := (a - e.hp) / 10.0; is_so("and does %d damage a second, %d%% of what its build promises" % [dps, roundi(dps / MateKit.target(M.level, M.role) * 100.0)], dps > MateKit.target(M.level, M.role) * 0.4); is_so("none of it is yours", Game.combo == 0 and not e.credit.has(Net.my_id), e.credit)
+	# commands
+	var f: Enemy = tough.call(o + Vector3(12, 0.3, 4)); await wait(0.5); heard.clear(); f.hp = f.maxhp; Comm.send("attack", f.global_position, f.eid); is_so("told to attack the other one, it says so", await until.call(func(): return told.call("ack_attack"), 1.5), heard)
+	is_so("and does", await until.call(func(): return f.hp < f.maxhp * 0.998, 15.0), [f.hp / f.maxhp, M.orders]); f.take(1e12, 0, Vector3.ZERO, Net.my_id); is_so("when it falls it reports that, and is back to following", await until.call(func(): return told.call("done_attack") and M.orders.k == "follow", 6.0), [heard, M.orders.k])
+	if is_instance_valid(e): Enemies.I.despawn(e)
+	await wait(1.0); heard.clear(); var post := M.global_position; Comm.send("hold", P.global_position); post = P.global_position; await wait(2.5); go(o.x + 26.0, o.z); await wait(5.0); is_so("told to hold, it stays when you go", told.call("ack_hold") and M.global_position.distance_to(post) < 9.0, [heard, M.global_position.distance_to(post)])
+	heard.clear(); Comm.send("follow"); is_so("told to follow, it comes", await until.call(func(): return M.global_position.distance_to(P.global_position) < 8.0, 14.0) and told.call("ack_follow"), [heard, M.global_position.distance_to(P.global_position)])
+	await wait(1.0); heard.clear(); Comm.send("goto", o + Vector3(8, 0, 8)); is_so("sent somewhere, it goes there and says when it has arrived", await until.call(func(): return told.call("done_goto"), 16.0), [heard, M.global_position - o])
+	Comm.send("follow"); await wait(3.0)
+	# you are down, with somebody shooting
+	go(o.x, o.z); await wait(3.0); e = Enemies.I.spawn("thug", o + Vector3(0, 0.3, -16), 0.0, -1, ["spark"]); P.god = false; P.max_hp = 100.0; P.hp = 100.0; P.iframe = 0.0; P.hurt(1e9, 0, Vector3.ZERO, null, true); await ticks(2); heard.clear(); is_so("you are down", P.down); Comm.send("rescue", P.global_position)
+	is_so("it gets to you and gets you up, monster or not", await until.call(func(): return not P.down, 30.0), [heard, M.down, M.plan.get("why", ""), M.global_position.distance_to(P.global_position)]); P.god = true
+	# a boss, for a while: nothing may break, and it has to do something
+	calm(); P.god = true; Mates.I.order(M, "free"); M.hp = M.max_hp; var b := Enemies.I.spawn("boss:hoa", o + Vector3(0, 0, -24), 0) as Boss; b.intro = 0.0; var from := b.maxhp * b.hpf; var downs := 0; var was := false
+	for i in 400:
+		await wait(0.1); if M.down and not was: downs += 1
+		was = M.down; if not is_instance_valid(b) or b.dead: break
+	is_so("40 s against a boss: it did %d%% of its health and went down %d times" % [roundi((from - (b.hp if is_instance_valid(b) else 0.0)) / from * 100.0), downs], not is_instance_valid(b) or b.hp < from); calm()
+
+func s_mate_trip() -> void:
+	## Three minutes behind somebody who runs all over the map, through towns, water and places nobody is meant to be. It has to be there in the end.
+	Enemies.I.paused = false; P.god = true; mate(); M.god = true; var lost := 0; var ups := 0; var at := M.global_position; await wait(1.0)
+	for t in Geo.TOWNS.slice(1, 7):
+		var q := World.I.stand(t) + Vector3(t.r + 25.0, 0, 0); q.y = World.I.height(q.x, q.z) + 0.5; P.global_position = q; P.velocity = Vector3.ZERO; World.I.stream_props(q); await wait(2.0)
+		if M.global_position.distance_to(P.global_position) > 25.0: lost += 1
+		keys(["fwd", "dash"]); P.yaw = PI * 0.5
+		for i in 1200:
+			await ticks(1); P.run = true; P.run_t = 0.5; if P.is_on_wall(): P.yaw += 0.06; P.jbuf = 0.14
+			if M.global_position.distance_to(at) > 5.0: ups += 1
+			at = M.global_position
+		keys([]); var gap := M.global_position.distance_to(P.global_position); var secs := 0.0
+		while secs < 15.0 and M.global_position.distance_to(P.global_position) > 12.0: await wait(0.25); secs += 0.25
+		print("    %s: %.0f m behind when you stop, there %.1f s later (%s)" % [t.n, gap, secs, M.plan.get("why", "")]); if secs > 8.0: lost += 1
+	is_so("it kept up through six towns (turned up beside you %d times)" % ups, lost == 0, lost)
