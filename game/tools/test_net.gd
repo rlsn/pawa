@@ -204,3 +204,27 @@ func do_back() -> bool:
 		if Net.online: break
 		await wait(0.1)
 	await wait(0.6); return Net.online
+
+# ------------------------------------------------------------------ an AI teammate
+class Straight extends MateLegs:
+	func step(m: Mate, go: Vector3, near: float, run: bool, _dt: float) -> Dictionary: var o := (go - m.global_position) * Vector3(1, 0, 1); return {"wish": o.normalized() if o.length() > near else Vector3.ZERO, "jump": false, "dash": false, "run": run, "lost": false}
+func do_mates() -> Array:
+	return Mates.I.list.map(func(m): return {"pid": m.pid, "name": m.pname, "remote": m.remote, "down": m.down, "hp": snappedf(m.hp, 1.0), "max": snappedf(m.max_hp, 1.0), "at": [snappedf(m.global_position.x, 0.1), snappedf(m.global_position.z, 0.1)], "k": m.orders.k, "by": m.orders.by, "leader": m.leader.pid if is_instance_valid(m.leader) else 0, "casts": m.casts, "guns": m.powers.map(func(p): return p.slots), "seen": m.visible, "here": Mates.here.size(), "busy": m.rig.helping})
+func do_mate(on: bool) -> String:
+	if on: Game.boss = null; Mates.I.rest = 0.0; Mates.I.call_in(); return Mates.I.list[0].pname if not Mates.I.list.is_empty() else Mates.I.can_call()
+	Mates.I.dismiss(Mates.I.list[0]); return ""
+func do_mate_bot(x: float, z: float, help := false, fire := false) -> bool:
+	## Steers it by hand, on whichever machine runs it.
+	var m: Mate = Mates.I.list[0]; m.legs = Straight.new(); var to := Vector3(x, 0, z); var e: Enemy = null; for q in Enemies.I.units: if not q.is_dummy(): e = q
+	m.bot = {"go": to, "near": 0.8, "run": true, "help": help, "look": e.center() if e else to, "fire": [fire and e != null, false]}; return true
+func do_mate_free() -> bool:
+	for m in Mates.I.list: m.bot = {}
+	return true
+func do_mate_fall() -> bool: Mates.I.list[0].iframe = 0.0; Mates.I.list[0].fall(); return true
+func do_mate_order(k: String) -> bool: Mates.I.order(Mates.I.list[0], k, P.global_position); return true
+func do_mate_target() -> Array: var e: Enemy = Enemies.I.units.filter(func(q): return not q.is_dummy())[-1]; return [e.hpf, e.party, snappedf(e.aid, 0.01), Game.stats.dmg, Game.stats.kills]
+func do_mate_help(t: float) -> Array:
+	## Holds the key beside it. Returns whether it got up here.
+	var m: Mate = Mates.I.list[0]; P.global_position = m.global_position + Vector3(1.2, 0.2, 0); P.velocity = Vector3.ZERO; await wait(0.3); P.bot = {Game.KEYS["use"][0]: true}; await wait(t); P.bot = {"x": 1}; return [m.down, m.rig.rise > 0.0 or not m.down]
+func do_up() -> bool: return not P.down
+func do_undie() -> bool: P.god = true; P.hp = P.max_hp; return true

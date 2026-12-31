@@ -314,6 +314,7 @@ func _down(S: Vector2, p: Player) -> void:
 	if Floors.endless() or not free:
 		var say := ""
 		if Floors.endless() and free: say = Loc.t("The wave starts over in a moment.") if last else Loc.t("You get up when the others finish the wave. If they fall too, it starts over.")
+		elif not last and Mates.last_hope() != "": say = Loc.f("{0} has {1} s to get you up, or the run is over.", [Mates.last_hope(), ceili(Mates.HOPE - Mates.I.alone)])
 		elif not last: say = Loc.t("You get up when the others finish the wave. If they fall too, the run is over.") if Floors.endless() else Loc.t("If the others fall too, the run is over.")
 		if say != "": Kit.text(self, c + Vector2(0, 62), say, 18, Kit.SUN, "bold", 1, S.x - 80, 6)
 		return
