@@ -105,7 +105,7 @@ static func step(p: Combat.Proj, dt: float) -> void:
 			p.pos = c.src.center() + p.dirv * 0.9 if p.held else p.pos + p.vel * dt
 			Fx.p(p.pos + Fx.rv() * 0.6, -p.dirv * 5.0, p.col, 0.25, 0.3, 0.02, 0.0, 2.0)
 			var h := C._ray(p.ppos, p.pos + p.dirv * 0.6, 8)
-			if h and c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg)
+			if h and c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg, Combat.by_whom(c))
 			BladeSkills.trail(p)
 			_sweep_alpacas(p, p.dirv, p.r, 360.0)
 			C._touch(p, p.ppos, p.pos)
@@ -177,7 +177,7 @@ static func _hit(p: Combat.Proj, dir: Vector3, cone: float, first_time: bool) ->
 		var d := dir.rotated(Vector3.UP, a); var h := C._ray(from, from + d * r, 1 | 8)
 		if h.is_empty(): continue
 		if wall.is_empty(): wall = h
-		if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg)
+		if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg, Combat.by_whom(c))
 	if on and p.held and c.team == 0 and Combat.ours(c): _arm(p, 0.7); Feel.I.swung(p, I.flip); hold(c.src)
 	elif on: Sfx.at("thwack", from, -5.0, randf_range(0.9, 1.1))
 	if p.fl & Mods.F_GUST and p.depth % Combat.STAGE < 6: _gust(p, dir)

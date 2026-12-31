@@ -97,7 +97,9 @@ func _ready() -> void:
 		elif a[0] > 0.0: hurt(a[0], 0, a[1], by)
 		else:      # a pull or a push and nothing else
 			velocity += a[1]; ail("pull"); for i in 3: Fx.p(center() - a[1].normalized() * randf_range(1.0, 3.0) + Fx.rv() * 0.8, a[1].normalized() * 14.0, Color(1, 1, 1, 0.6), 0.25, 0.1, 0.03, 0.0, 6.0))
-	Net.on("revive", func(f, _a): if down: _get_up(1.0 if Game.has_perk(f, "aid") else 0.3); Game.toast(Loc.f("{0} picked you up", [Game.name_of(f)]), Color("8dffb0")))
+	Net.on("revive", func(f, a):
+		if not a.is_empty() and a[0] is int and a[0] <= Mates.PID and f == Net.host_id: f = a[0]      # an AI teammate did it
+		if down: _get_up(1.0 if Game.has_perk(f, "aid") else 0.3); Game.toast(Loc.f("{0} picked you up", [Game.name_of(f)]), Color("8dffb0")))
 
 func restyle() -> void:
 	## New clothes, same pose.
@@ -122,7 +124,7 @@ func emote(id: int) -> bool:
 	emote_at = Fx.I.now; emote_face = yaw
 	if Emote.dances(id):
 		emote_face = yaw + PI; var best := 12.0
-		for p in Game.puppets.values(): var to: Vector3 = p.global_position - global_position; if to.length() < best: best = to.length(); emote_face = atan2(-to.x, -to.z)
+		for p in Game.crew(): if p != self: var to: Vector3 = p.global_position - global_position; if to.length() < best: best = to.length(); emote_face = atan2(-to.x, -to.z)
 	Net.cast_all("emote", [id, randi() % 12]); Game.did("emote"); return true
 
 func _emoting(dt: float) -> void:
@@ -556,7 +558,7 @@ func _die() -> void:
 		Game.toast(Loc.t("Life Insurance paid out"), Color("ffd23f"), "perk"); Fx.shell(center(), 5.0, Color("ffd23f"), 0.6); return
 	if not Game.practice: Game.count_fall(global_position)
 	hp = 0.0; down = true; fell_in = Geo.where(global_position); Game.stats.deaths += 1; Game.jot("death", [hurt_by, Game.boss.type if is_instance_valid(Game.boss) else ""]); burn = 0.0; tox = 0.0
-	Feats.fell(self); dead_t = 14.0 if not Game.puppets.is_empty() else 4.0; dead_max = dead_t
+	Feats.fell(self); dead_t = 14.0 if Game.crew().size() > 1 else 4.0; dead_max = dead_t
 	var lost := int(Game.gold * 0.3) if not Floors.endless() and (Game.unlimited() or not Game.all_down()) else 0      # losing the wave or the run is enough
 	Game.gold -= lost
 	if lost > 0: Game.drops.spill(center(), lost); Game.toast(Loc.f("You dropped {0} coins", [Kit.num(lost)]), Color("ffd23f"), "", Loc.t("They come back by themselves within 90 seconds, or at once if you walk over them"))
@@ -568,7 +570,7 @@ func lie(at: Array) -> void:
 	## You were down when you left, so you are down when you come back, in the same place. With nobody there the run is over, as if they had left you.
 	var p := Vector3(at[0], at[1], at[2]); fell_in = Geo.where(p); if fell_in > 0: Realms.I.ensure(fell_in)
 	p.y = maxf(p.y, World.I.height(p.x, p.z, p.y) + 0.05); global_position = p; velocity = Vector3.ZERO
-	hp = 0.0; down = true; dead_t = 14.0 if not Net.peers.is_empty() else 4.0; dead_max = dead_t
+	hp = 0.0; down = true; dead_t = 14.0 if not Net.peers.is_empty() or not Mates.I.list.is_empty() else 4.0; dead_max = dead_t
 
 func _get_up(f: float) -> void:
 	down = false; Game.run.erase("over"); hp = max_hp * f; iframe = 2.5; velocity = Vector3.ZERO

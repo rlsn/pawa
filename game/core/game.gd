@@ -269,7 +269,7 @@ func erase_world(id: String) -> void:
 func _state(saving := false) -> Dictionary:
 	## What everybody shares. Every clock is different, so times are ages. A save also has whatever lies around.
 	var d := {"room": [Net.world, asc], "wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "daily": Daily.now, "over": world == "", "tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "opened": {}, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync() if saving else {}}
-	d.shelters = Enemies.I.shelter_sync()
+	d.shelters = Enemies.I.shelter_sync(); if not Mates.I.list.is_empty() and (Net.is_host or not saving): d.mates = Mates.I.state()      # whose guest you were, their teammate stays with them
 	for id in poi.opened: d.opened[id] = World.I.gt - poi.opened[id]
 	if saving: d.map = _stamp(); d.items = drops.items.map(func(o): return [o.p, o.it, o.id, o.has("mine") or o.has("own")])
 	return d
@@ -775,7 +775,7 @@ var _heard := true             # we know the world we are in, because it is ours
 func unlimited() -> bool: return practice or run.get("lives", false)
 var lab_fly := false           # -fly in the practice room, where there is no run to spoil
 func flies() -> bool: return lab_fly if practice else run.get("fly", false)
-func all_down() -> bool: return player != null and players().all(func(p): return p.down or borrowed() and p.pid == _host)
+func all_down() -> bool: return player != null and players().all(func(p): return p.down or borrowed() and p.pid == _host) and not Mates.hope()
 
 func last_stand(dt: float) -> void:
 	if practice or world == "": return
@@ -1027,6 +1027,7 @@ func on_dot(a: Array) -> void:
 	Fx.number(e.center() + Vector3.UP * e.half, a[1], Mods.ELEM_COLOR[1] if int(a[2]) & 1 else (Mods.ELEM_COLOR[8] if int(a[2]) & 8 else Color("ff8a94"))); if practice: dots.append([0.0, a[1]])
 
 func on_kill(e: Enemy, by: int, loot := Vector3.INF) -> void:
+	if by <= Mates.PID: var m := Mates.I.by_id(by); if m and not m.remote: m.killed(e)
 	if by == Net.my_id:
 		if Floors.on("dry"): for p in powers: p.mana = minf(p.mana + p.pot.mana * 0.25, p.pot.mana)
 		stats.kills += 1; Feel.I.killed(e); if stats.kills >= 3 and _picked: did("kill")
@@ -1058,7 +1059,7 @@ func modules_owned() -> int:
 
 static func _fight(b: Boss) -> Dictionary:
 	## Our own part in it, for tuning bosses: damage per second and seconds, both from our first hit on, and for how many its health was.
-	if b.my_part.is_empty() or b.my_part[0] < 1.0: return {}
+	if b.my_part.is_empty() or b.my_part[0] < 1.0 or Game.run.get("mate", false): return {}      # with an AI teammate it says nothing about our build
 	return {"dps": int(clampf(b.my_part[0] / maxf(b.my_part[1], 1.0), 1.0, 1e15)), "s": ceili(b.my_part[1]), "p": b.party}
 
 func _boss_dead(b: Boss, loot: Vector3) -> void:
@@ -1227,7 +1228,7 @@ func enter_room() -> void:
 	for id in Net.peers: _add_puppet(id)
 	_renumber(); _ran_world = Net.is_host; if room_run == "": room_run = Net.world      # we came with a run of our own
 	Enemies.I.report_loot()
-	if not Net.is_host: _old_world()
+	if not Net.is_host: _old_world(); Mates.I.clear()      # what we carried on with while the line was dead. The host says who there is
 	Net.send_all("build", my_build()); Net.send_all("score", _my_score()); send_look(0); Net.tell(bosses_down.keys())
 
 func _my_score() -> Array: return [int(stats.kills), int(stats.deaths), gold, float(stats.dmg), int(grown.opinion), int(grown.interest), late]
@@ -1275,6 +1276,8 @@ func _on_world(_f: int, a: Array) -> void:
 	poi.refresh(); Enemies.I.apply_camps(d.camps)
 	Enemies.I.apply_shelters(d.get("shelters", []))
 	if _f == 0: poi.apply_shops(d.shops)
+	if _f == 0: Mates.I.restore(d.get("mates", []))
+	elif not Net.is_host: Mates.I.hear(d.get("mates", []))
 	if not d.has("ids"): Weather.I.apply(d.wx); changed.emit(); boss_changed.emit(); return      # from a save
 	_on_found(0, [d.get("found", [])]); if not found.is_empty(): Net.send_all("found", [found.keys()])
 	fog.merge(d.get("fog")); Net.send_all("fog", [fog.pages()])
