@@ -98,7 +98,7 @@ func say(key: String, args := []) -> void: MateTalk.say(self, key, args)
 func wear(k: Dictionary, whole := true) -> void:
 	## A build from MateKit: the powers it holds, its perks and its numbers.
 	kit = k; perks = k.get("perks", []).duplicate(); powers = []
-	for q in k.get("powers", []): powers.append(Power.new(q.pot, q.slots))
+	for q in k.get("powers", []): var p := Power.new(q.pot, q.slots); p.grow = q.get("grow", {}); p.reset(); powers.append(p)
 	recompute(); if whole: hp = max_hp
 	hp = minf(hp, max_hp)
 
@@ -109,12 +109,14 @@ func recompute() -> void:
 	for p in powers: var d := p.passives(); for k in d: _wear(k, d[k])
 	for k in perks: if Game.PERKS.has(k): for q in Game.PERKS[k][2]: _wear(q, Game.PERKS[k][2][q])
 	if powers.size() == 2: powers[0].other = powers[1].slots; powers[1].other = powers[0].slots; powers[0].other_pot = powers[1].pot; powers[1].other_pot = powers[0].pot
-	for p in powers:
-		if p.tidy != has("filing"): p.tidy = has("filing"); p.reset()
-		p.regen_mult = (1.0 + stat("regen")) * (0.5 if Floors.on("dry") else 1.0); p.boost = {"dm": dmg_mult(), "crit": stat("crit"), "melee": stat("melee"), "gold": 0, "opinion": 0, "interest": 0}
+	for i in powers.size():
+		var p := powers[i]; if p.tidy != has("filing"): p.tidy = has("filing"); p.reset()
+		p.regen_mult = (1.0 + stat("regen")) * (0.5 if Floors.on("dry") else 1.0); p.boost = {"dm": dmg_mult(i), "crit": stat("crit"), "melee": stat("melee"), "gold": 0, "opinion": 0, "interest": 0}
 	max_hp = maxf((float(kit.get("max_hp", 100.0)) + stat("hp")) * (0.5 if has("allin") else 1.0) * Asc.body(), 1.0)
 func _wear(k: String, v: float) -> void: _pas[k] = 1.0 - (1.0 - _pas.get(k, 0.0)) * (1.0 - v) if k in ["armor", "eres", "guard"] else _pas.get(k, 0.0) + v
-func dmg_mult() -> float: return (1.0 + stat("dmg")) * (2.0 if has("allin") else 1.0) * (1.25 if _chasing() else 1.0) * (1.0 + (stat("theme") if is_instance_valid(Game.boss) and Game.boss.position.distance_to(global_position) < 140.0 else 0.0))
+func dmg_mult(i := -1) -> float:
+	## i: which hand. One that heals grows by another measure than one that shoots, see MateKit.
+	var hand: Dictionary = kit.powers[i] if i >= 0 and i < kit.get("powers", []).size() else {}; return float(hand.get("dm", 1.0 + stat("dmg"))) * (2.0 if has("allin") else 1.0) * (1.25 if _chasing() else 1.0) * (1.0 + (stat("theme") if is_instance_valid(Game.boss) and Game.boss.position.distance_to(global_position) < 140.0 else 0.0))
 
 # ------------------------------------------------------------------ every step
 func _physics_process(dt: float) -> void:
@@ -254,7 +256,7 @@ func _fire(i: int, pw: Power) -> void:
 	var sly: float = Gags.VEIL_K if veil_t > 0.0 else 1.0; veil_t = 0.0
 	var side := aim_flat().cross(Vector3.UP) * (0.42 if i == 1 else -0.42); var mz := center() + Vector3.UP * 0.42 + side + look_dir() * 0.55
 	var dir := (aim_point() - mz).normalized(); if dir.dot(look_dir()) < 0.3: dir = look_dir()
-	var pr := [i, tree, mz, dir, randi(), dmg_mult() * sly, (1.0 + 0.3 * Mods.bonus(af, "speed")) * pw.pot.get("speed", 1.0), 1.0 + 0.25 * Mods.bonus(af, "size"), pw.pot.spread + wx.get("spread", 0.0), stat("crit") + 0.12 * Mods.bonus(af, "crit")]
+	var pr := [i, tree, mz, dir, randi(), dmg_mult(i) * sly, (1.0 + 0.3 * Mods.bonus(af, "speed")) * pw.pot.get("speed", 1.0), 1.0 + 0.25 * Mods.bonus(af, "size"), pw.pot.spread + wx.get("spread", 0.0), stat("crit") + 0.12 * Mods.bonus(af, "crit")]
 	send(pr, af); casts += 1; if has("bogo") and casts % 3 == 0: var two := pr.duplicate(); two[3] = dir.rotated(Vector3.UP, deg_to_rad(4.0)); two[4] = randi(); send(two, af)
 	_recoil(tree, dir)
 

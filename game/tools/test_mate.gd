@@ -6,11 +6,12 @@ var M: Mate
 func is_so(n: String, ok: bool, saw = null) -> void: check(n if ok or saw == null else "%s   %s" % [n, saw], ok)
 
 func mate(role := "auto") -> Mate:
-	Mates.I.clear(); Mates.I.rest = 0.0; Mates.I.call_in(role); M = Mates.I.list[0]; return M
+	Mates.I.clear(); Mates.I.rest = 0.0; Mates.I.call_in(role); Mates.I.hurry(); M = Mates.I.list[0]; return M
 
 func s_mate_basics() -> void:
 	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4); calm()
-	is_so("it can be called", Mates.I.can_call() == ""); mate(); await wait(0.5)
+	is_so("it can be called", Mates.I.can_call() == ""); Mates.I.call_in(); is_so("it is on its way, and nobody else is", Mates.I.can_call() != "" and not Mates.I.coming.is_empty() and Mates.I.list.is_empty()); for i in 40: if Mates.I.list.is_empty(): await wait(0.1)
+	M = Mates.I.list[0]; _armed(["spark"]); await wait(0.5)
 	is_so("it stands beside you", M.global_position.distance_to(P.global_position) < 6.0 and M.is_on_floor(), M.global_position - P.global_position)
 	is_so("and there is only one of them", Mates.I.can_call() != "" and Game.players().size() == 1 and Game.crew().size() == 2)
 	P.global_position += Vector3(12, 0.3, 0); await wait(3.0)
@@ -139,7 +140,8 @@ func s_mate_run() -> void:
 	is_so("and it is back when you load it, once, as it was", Mates.I.list.size() == 1 and Mates.I.list[0].pname == name and Mates.I.list[0].kit.powers.map(func(q): return [q.slots, q.pot.name, q.pot.mana]) == kit.powers.map(func(q): return [q.slots, q.pot.name, q.pot.mana]) and Mates.I.list[0].leader == P and Game.run.get("mate", false), Mates.I.list.map(func(q): return [q.pname, q.kit.powers.size()])); M = Mates.I.list[0]
 	# the lift
 	Game.bosses_down[Geo.DAIS.boss] = true; Game.take_lift(); while get_parent()._busy or not Game.playing: await wait(0.2)
-	await wait(1.0); P = Game.player; P.bot = {"x": 1}; Enemies.I.paused = true; M = Mates.I.list[0] if not Mates.I.list.is_empty() else null; is_so("it takes the lift with you, and its build is made for up there", Floors.plus == 1 and M != null and M.global_position.distance_to(P.global_position) < 8.0 and M.level >= Floors.STRIDE, [Floors.plus, Mates.I.list.size(), M.level if M else -1])
+	await wait(1.0); for i in 40: if not Mates.I.list.is_empty() and Mates.I.list[0].level < Floors.STRIDE: await wait(0.25)
+	P = Game.player; P.bot = {"x": 1}; Enemies.I.paused = true; M = Mates.I.list[0] if not Mates.I.list.is_empty() else null; is_so("it takes the lift with you, and its build is made for up there", Floors.plus == 1 and M != null and M.global_position.distance_to(P.global_position) < 8.0 and M.level >= Floors.STRIDE, [Floors.plus, Mates.I.list.size(), M.level if M else -1])
 	# both down
 	P.god = false; P.iframe = 0.0; M.iframe = 0.0; M.fall(); P.max_hp = 100.0; P.hurt(1e9, 0, Vector3.ZERO, null, true); await ticks(3); is_so("when both are down it is over", P.down and Game.all_down()); await wait(3.6); is_so("and so is the run", Game.ended and Game.world == ""); await get_tree().create_timer(0.2, true).timeout
 
