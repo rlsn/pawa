@@ -3,7 +3,7 @@ extends RefCounted
 ## The legs of the AI teammate: from where it wants to be to what it does with its feet this very frame.
 ##
 ## The body reads the answer of step() like keys. "wish" is what WASD would say and "run" the sprint key; "jump" and "dash" are one press of
-## theirs, true for a single frame. "lost" stays true until the body has been put somewhere else, see beside().
+## theirs, true for a single frame. "lost" is true as long as there is no way: the body waits a moment and puts itself somewhere else, see beside().
 ##
 ## Open ground is most of the world, so the first question is always whether it can simply walk there. Only when it cannot does it look
 ## for a way around: A* over squares that are asked about on the fly, a slice per frame, against the very shapes the body bumps into. So
@@ -13,18 +13,19 @@ const R := 0.42                # how much room it wants around it: a little more
 const THIN := 0.33             # less for the first step, though: the body sinks into a wall it leans on by a hair, and then every way would seem blocked, even the one back
 const CELL := 1.5
 const FINE := 0.75             # for the second try, when gaps are too narrow for the first
+const WIDE := 3.0              # and when it is a long way round, along a cliff or a river
 const COST_HOP := 5.0          # metres it would rather walk than jump once, or twice
 const COST_LEAP := 9.0
-const HOP := 2.5               # up to here one jump is enough, whether or not the key is held
-const LEAP := 5.0              # and up to here two are
+const HOP := 3.3               # up to here one jump is enough: the body never lets go of the key, and gets 4.0 m high
+const LEAP := 6.8              # and up to here two are, which get it to 7.9 m
 const DROP := 45.0             # falling costs nothing in this game, so any drop is a way down
 const GRADE := 1.2             # the steepest climb on foot: a bit less than the 52 degrees the body can do
 const STEP := 0.35             # anything lower is no obstacle: a small hop at most, see _press()
 const FLOAT := -1.12           # where somebody swimming has their feet
 const SLICE := 200             # microseconds of searching per frame while there is something to do meanwhile
-const HURRY := 420             # and while it stands there waiting for the answer
-const MOST := 5000             # squares looked at before it makes do with the best one so far,
-const STALE := 2200            # and how many without getting any closer
+const HURRY := 700             # and while it stands there waiting for the answer
+const MOST := 7000             # squares looked at before it makes do with the best one so far,
+const STALE := 2500            # and how many without getting any closer
 const FAR := 85.0              # further behind than this nobody catches up on foot
 enum { WALK, SWIM, DOWN, HOPS, LEAPS, OVER }
 
@@ -51,7 +52,7 @@ static func _look(w: World) -> void:
 	for n in w.get_children() + w.realms.get_children(): if n is StaticBody3D and n.has_meta("ground"): _rock.append(n.get_rid())
 	_wide = CapsuleShape3D.new(); _wide.radius = R; _wide.height = 1.36; _slim = CapsuleShape3D.new(); _slim.radius = THIN; _slim.height = 1.36
 	_body = PhysicsShapeQueryParameters3D.new(); _body.shape = _wide; _body.collision_mask = 1 | 8; _body.exclude = _rock
-	for s: float in [CELL, FINE]:
+	for s: float in [CELL, FINE, WIDE]:
 		var b := BoxShape3D.new(); b.size = Vector3(s + 2.0 * R + 0.08, 3.2, s + 2.0 * R + 0.08)
 		var q := PhysicsShapeQueryParameters3D.new(); q.shape = b; q.collision_mask = 1 | 8; q.exclude = _rock; _room[s] = q
 	_ray = PhysicsRayQueryParameters3D.new(); _ray.collision_mask = 1 | 8
@@ -93,8 +94,8 @@ static func _earth(r: int, x: float, z: float) -> float:
 static func _steep(r: int, x: float, z: float, h: float) -> bool:
 	## Too steep to stand on: the body slides down.
 	if h <= FLOAT + 0.01: return false
-	var a := _earth(r, x + 0.7, z) - _earth(r, x - 0.7, z); var b := _earth(r, x, z + 0.7) - _earth(r, x, z - 0.7)
-	return a * a + b * b > 3.0      # 1.24 over 1.4 m
+	var a := _earth(r, x + 0.8, z) - h; var b := _earth(r, x, z + 0.8) - h
+	return a * a + b * b > 0.98      # 1.24 to 1
 
 static func _hot(r: int, x: float, z: float, h: float) -> bool:
 	if r == 0: return h < Geo.LAVA_Y and _of.lava(x, z, h)
@@ -189,7 +190,7 @@ func _climb(a: Vector3, x: float, z: float, h: float, own: float, flat: float) -
 func _straight(a: Vector3, b: Vector3, most := 45.0) -> bool:
 	## Can it walk there without a thought? A small drop is fine, a jump is not.
 	var way := Vector2(b.x - a.x, b.z - a.z); var d := way.length(); if d > most: return false
-	var n := maxi(ceili(d / _size), 1); var p := a
+	var n := maxi(ceili(d / minf(_size, CELL)), 1); var p := a
 	for i in n:
 		var t := float(i + 1) / n; if i == 0: _body.shape = _slim
 		var c := _edge(p, a.x + way.x * t, a.z + way.y * t); _body.shape = _wide
@@ -204,17 +205,21 @@ var _col := {}                 # square -> the first one that was found there
 var _bins: Array = []          # what is still to be looked at, by what the way through it would cost
 var _low := 0; var _base := 0.0
 var _goal := Vector3.ZERO; var _best := 0; var _best_d := 0.0
+var _spare := []               # how far the first search got: [way, kind, how much is missing]
 var _busy := false; var _seen := 0; var _fresh := 0; var _start := Vector3.ZERO; var _begun := 0.0; var _draft := false; var _wait := false      # where and when the search began, whether _way is only the best it had after a while, and whether to stay there until it is through
 var _tries := 0
-const SIDE: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]
+const STEP_X: Array[int] = [1, -1, 0, 0, 1, -1, 1, -1, 0]      # the squares around one, the slanting ones last. And itself, for where it all begins
+const STEP_Z: Array[int] = [0, 0, 1, -1, 1, 1, -1, -1, 0]
+const STEPS: Array[int] = [8192, -8192, 1, -1, 8193, -8191, 8191, -8193, 0]
 const PULL := 1.12             # a little greedy: it finds a good way much sooner than the best one
 
 func _guess(p: Vector3) -> float:
 	var x := absf(p.x - _goal.x); var z := absf(p.z - _goal.z)
 	return (maxf(x, z) + 0.414 * minf(x, z) + maxf(absf(p.y - _goal.y) - 1.0, 0.0) * 0.5) * PULL
 
-func _search(from: Vector3, to: Vector3) -> void:
-	_begun = _t; _draft = false
+func _search(from: Vector3, to: Vector3, again := false) -> void:
+	## again: the same question with squares of another size.
+	if not again: _begun = _t; _draft = false; _spare = []
 	_pos = PackedVector3Array([from]); _from = PackedInt32Array([-1]); _cost = PackedFloat32Array([0.0]); _how = PackedByteArray([WALK]); _shut = PackedByteArray([0])
 	_goal = to; _at.clear(); _col.clear(); _bins = []; _forget(); _start = from; _low = 0; _base = _guess(from); _best = 0; _best_d = _base; _seen = 0; _fresh = 0
 	_put(0, 0.0); _busy = true; plans += 1
@@ -236,25 +241,38 @@ func _work(slice: int) -> void:
 		var p := _pos[i]; var g := _cost[i]
 		if absf(p.x - _goal.x) <= _size and absf(p.z - _goal.z) <= _size and absf(p.y - _goal.y) < 1.8: _done(i, true); return
 		var cx := roundi(p.x / _size); var cz := roundi(p.z / _size)
-		var on := i > 0; if on: var m := _square(cx, cz); on = _sort[m] & BARE != 0 and absf(_high[m] - p.y) < 0.6
-		for s: Vector2i in (SIDE if i > 0 else [Vector2i.ZERO] + SIDE):
-			var x := cx + s.x; var z := cz + s.y; var c := x * 8192 + z; var o: int = _col.get(c, -1)
-			if o >= 0 and _shut[o] and absf(_pos[o].y - p.y) < 2.6: continue
-			var w := -1.0; var m := _square(x, z)
-			if on and _sort[m] & BARE:
-				_y = _high[m]; var l := _size if s.x == 0 or s.y == 0 else _size * 1.4142; w = _open_edge(_y - p.y, l, _sort[m])
-				if w > 0.0: w += _toll[m] * l
+		var own := -1 if i == 0 else _square(cx, cz); var bare := own >= 0 and _sort[own] & BARE != 0 and absf(_high[own] - p.y) < 0.6; var c0 := cx * 8192 + cz; var py := p.y
+		for s in 9 if i == 0 else 8:
+			var c := c0 + STEPS[s]; var o: int = _col.get(c, -1)
+			if o >= 0 and _shut[o] and absf(_pos[o].y - py) < 2.6: continue
+			var x := cx + STEP_X[s]; var z := cz + STEP_Z[s]; var m: int = _open.get(c, -1); if m < 0: m = _square(x, z)
+			var w := -1.0; var f := _sort[m]
+			if bare and f & BARE:
+				_y = _high[m]; var l := _size if s < 4 else _size * 1.4142; var dy := _y - py
+				if f == BARE and absf(dy) < 0.5 * l and _size < 2.0: _k = WALK; w = l + (dy * 0.6 if dy > 0.0 else 0.0) + _toll[m] * l      # nearly all of them
+				elif _size > 2.0 and f & WET == 0 and dy > -2.0:
+					# there may be a step halfway
+					var half := _earth(_r, (p.x + x * _size) * 0.5, (p.z + z * _size) * 0.5); var rise := maxf(half - py, _y - half)
+					w = _open_edge(rise if rise > GRADE * 0.5 * l else dy, l * (0.5 if rise > GRADE * 0.5 * l else 1.0), f)
+					if w > 0.0: w += _toll[m] * l
+				else:
+					w = _open_edge(dy, l, f)
+					if w > 0.0: w += _toll[m] * l
+			elif f & VOID and bare: continue
 			else: _body.shape = _wide if i > 0 else _slim; w = _edge(p, x * _size, z * _size); _body.shape = _wide
 			if w < 0.0: continue
-			var q := Vector3(x * _size, _y, z * _size); var key := c * 64 + roundi(_y * 0.4); var n := o
-			if o < 0 or absf(_pos[o].y - _y) > 0.5: n = _at.get(key, -1)
+			var cost := g + w; var n := o
+			if o < 0 or absf(_pos[o].y - _y) > 0.5: n = _at.get(c * 64 + roundi(_y * 0.4), -1)
+			if n >= 0 and (_shut[n] or _cost[n] <= cost): continue
+			var q := Vector3(x * _size, _y, z * _size)
 			if n < 0:
-				n = _pos.size(); _at[key] = n; if o < 0: _col[c] = n
-				_pos.append(q); _from.append(i); _cost.append(g + w); _how.append(_k); _shut.append(0)
-			elif _shut[n] or _cost[n] <= g + w: continue
-			else: _pos[n] = q; _from[n] = i; _cost[n] = g + w; _how[n] = _k
-			var e := _guess(q); if e < _best_d - 0.3: _best_d = e; _best = n; _fresh = _seen
-			_put(n, g + w + e)
+				n = _pos.size(); _at[c * 64 + roundi(_y * 0.4)] = n; if o < 0: _col[c] = n
+				_pos.append(q); _from.append(i); _cost.append(cost); _how.append(_k); _shut.append(0)
+			else: _pos[n] = q; _from[n] = i; _cost[n] = cost; _how[n] = _k
+			var ex := absf(q.x - _goal.x); var ez := absf(q.z - _goal.z); var up := absf(_y - _goal.y) - 1.0      # _guess(), without the call
+			var e := ((ex + 0.414 * ez if ex > ez else ez + 0.414 * ex) + (up * 0.5 if up > 0.0 else 0.0)) * PULL
+			if e < _best_d - 0.3: _best_d = e; _best = n; _fresh = _seen
+			_put(n, cost + e)
 		if Time.get_ticks_usec() > end: return
 
 func _sketch() -> void:
@@ -270,11 +288,16 @@ var _i := 0                    # where on it we are going
 var _whole := false            # it leads all the way
 var _end := Vector3.INF        # what it was meant to lead to
 func _done(i: int, whole: bool) -> void:
-	if not whole and _size == CELL and _low >= _bins.size() and _seen < 900: _size = FINE; _search(_start, _goal); return      # walled in, as it seems: once more with a finer comb
+	if not whole and _size == CELL and _low >= _bins.size() and _seen < 900: _size = FINE; _search(_start, _goal, true); return      # walled in, as it seems: once more with a finer comb
 	_busy = false; var way := PackedVector3Array(); var kind := PackedByteArray()
 	if whole: way.append(Vector3(_goal.x, _pos[i].y, _goal.z)); kind.append(WALK)
 	while i > 0: way.append(_pos[i]); kind.append(_how[i]); i = _from[i]
 	way.reverse(); kind.reverse()
+	if not whole and _size == CELL: var d := _best_d; _size = WIDE; _search(_start, _goal, true); _spare = [way, kind, d]; return
+	if not whole and _spare and _best_d > _spare[2] - 6.0: way = _spare[0]; kind = _spare[1]
+	# never into lava, whoever may be standing there: it waits on the shore
+	if not _lava(_start): for n in way.size(): if _lava(way[n]): way.resize(n); kind.resize(n); whole = false; break
+	_spare = []; if _size != CELL: _size = CELL; _forget()
 	# it has walked on meanwhile: where does it get onto this way from here?
 	var k := 0
 	if _last.distance_to(_start) > 0.9:
@@ -284,7 +307,7 @@ func _done(i: int, whole: bool) -> void:
 		if k < 0 and _draft and _i < _way.size():      # back the way it came
 			k = 0; for n in _i: way.insert(0, _way[n]); kind.insert(0, WALK)
 		if k < 0: _wait = true; _plan_t = 0.0; _ask = 0.0; return      # nowhere. Once more, and this time it stays put
-	_draft = false; _wait = false; _shots = 0; _whole = whole; _end = _goal; _way = way; _kind = kind; _i = k; _rest = INF
+	_draft = false; _wait = false; _shots = 0; _vain = 0.0; _whole = whole; _end = _goal; _way = way; _kind = kind; _i = k; _rest = INF
 
 # ------------------------------------------------------------------ the feet
 var _t := 0.0
@@ -292,26 +315,27 @@ var _ask := 0.0                # until it asks again whether it can go straight
 var _free_way := false
 var _last := Vector3.INF       # where the body was in the last frame
 var _pressed := false; var _press_t := 0.0; var _jumps := 0; var _air := 0.0
-var _slow := 0.0; var _rest := INF; var _snag := 0      # how long it has not come any closer to the next point, how far that is, and how often in a row
+var _slow := 0.0; var _mark := Vector3.INF      # how long it has been in one spot, and where
+var _vain := 0.0; var _rest := INF; var _snag := 0      # how long it has not come any closer to the next point, how far that is, and how often it had to free itself
 var _slip := 0.0; var _slip_to := Vector3.ZERO; var _off := Vector3.ZERO; var _shots := 0      # where it left the ground, and how often it has tried this jump
 var _near_d := INF; var _near_t := 0.0      # the closest it has been to the goal, and for how long it has not got closer
-var _apart := 0.0; var _left := 0.0
+var _apart := 0.0; var _left := 0.0; var _scald := 0.0; var _chase := 0.0
 var _goal_was := Vector3.INF; var _there := false
 var _dash_cd := 0.0; var _plan_t := 0.0
 var _side := Vector3.ZERO; var _side_t := 0.0
 
 func reset() -> void:
 	## Somebody has put the body somewhere else.
-	lost = false; _busy = false; _way = PackedVector3Array(); _end = Vector3.INF; _i = 0; _ask = 0.0; _free_way = false; _snag = 0; _slow = 0.0; _rest = INF; _slip = 0.0; _wait = false; _near_d = INF; _near_t = 0.0; _apart = 0.0; _left = 0.0; _there = false; _tries = 0; _size = CELL; _ban.clear(); _forget()
+	lost = false; _busy = false; _way = PackedVector3Array(); _end = Vector3.INF; _i = 0; _ask = 0.0; _free_way = false; _snag = 0; _slow = 0.0; _vain = 0.0; _mark = Vector3.INF; _rest = INF; _slip = 0.0; _wait = false; _near_d = INF; _near_t = 0.0; _apart = 0.0; _left = 0.0; _scald = 0.0; _chase = 0.0; _there = false; _tries = 0; _size = CELL; _ban.clear(); _forget()
 
-func step(m: CharacterBody3D, go: Vector3, near: float, run: bool, dt: float) -> Dictionary:
+func step(m: Mate, go: Vector3, near: float, run: bool, dt: float) -> Dictionary:
 	var w := World.I; var me := m.global_position; _t += dt; _look(w)
 	if _last != Vector3.INF and me.distance_to(_last) > 6.0: reset()
 	_last = me; _r = Geo.where(me); _open_t += dt; if _open_t > 1.5 and not _busy: _forget()
 	_dash_cd -= dt; _side_t -= dt; _ask -= dt; _plan_t -= dt
 	var on := m.is_on_floor() or bool(m.get("swim")); _air = 0.0 if on else _air + dt; if on and _press_t <= 0.0: _jumps = 0
 	var out := {"wish": Vector3.ZERO, "jump": false, "dash": false, "run": false, "lost": false}
-	if fmod(_t, 0.25) < dt: _feel_heat(me)
+	if _t <= dt or fmod(_t, 0.25) < dt: _feel_heat(me)
 	if go == Vector3.INF: why = "stay"; _there = true; _stand(m, me, out, dt); _hold(m, out, dt); return out
 	if _r == 3 or Geo.where(go) == 3: _swim(m, me, go, near, run, out, dt)
 	else: _walk(m, me, go, near, run, on, out, dt)
@@ -360,12 +384,12 @@ func _follow(me: Vector3, on: bool) -> Vector3:
 	while _i < _way.size() - 1:
 		var p := _way[_i]; var flat := Vector2(p.x - me.x, p.z - me.z).length(); var tight := _kind[_i + 1] >= HOPS or _kind[_i] >= HOPS
 		if flat > (0.45 if tight else 0.8) or absf(p.y - me.y) > 1.3 or tight and not on: break
-		_i += 1; _slow = 0.0; _shots = 0
+		_i += 1; _rest = INF; _vain = 0.0; _shots = 0
 	if on and _ask > 0.0 and fmod(_t, 0.133) < 0.017 and _kind[_i] < HOPS:
 		var k := _i
 		while k < _way.size() - 1 and k < _i + 8 and _kind[k + 1] < HOPS: k += 1
 		while k > _i:
-			if _straight(me, _way[k], 16.0): _i = k; break
+			if _straight(me, _way[k], 16.0): _i = k; _rest = INF; _vain = 0.0; break
 			k = _i + (k - _i) / 2
 	return _way[_i]
 
@@ -383,11 +407,17 @@ func _drive(m: CharacterBody3D, me: Vector3, aim: Vector3, kind: int, on: bool, 
 	if _slip > 0.0: _slip -= dt; out.wish = _slip_to; return
 	var v := Vector3(m.velocity.x, 0.0, m.velocity.z); var rise := aim.y - me.y; var tall := kind == LEAPS or kind == HOPS and aim.y - _off.y > 1.6
 	var to := Vector3(aim.x - me.x, 0.0, aim.z - me.z); var d := to.length(); var ahead := to / d if d > 0.05 else Vector3.ZERO
-	# not getting anywhere
-	var rest := d + maxf(rise, 0.0) + 2.0 * (_way.size() - _i)
-	if rest < _rest - 0.4: _rest = rest; _slow = 0.0
+	# Not getting anywhere? How far the goal is says nothing about that: whoever it follows runs as fast as it does, and in a fight it is somewhere
+	# else every few moments. So what counts is whether the body moves at all, and on a way, whether it comes closer to the next point, which stands still.
+	if Vector2(me.x - _mark.x, me.z - _mark.z).length() > 0.6: _mark = me; _slow = 0.0
 	elif aim != me: _slow += dt
-	if _slow > (1.7 if kind >= HOPS or not on else 0.5): _rest = INF; _unstick(me, ahead, aim); return
+	if _way.size() > _i and not _free_way:
+		var rest := d + maxf(rise, 0.0)
+		if rest < _rest - 0.4: _rest = rest; _vain = 0.0
+		else: _vain += dt
+	else: _vain = 0.0
+	var most := 2.2 if kind >= HOPS or not on else 0.5
+	if _slow > most or _vain > maxf(most, 1.0): _rest = INF; _vain = 0.0; _unstick(me, ahead, aim); return
 	if on: out.wish = ahead
 	# up first and across afterwards: that is what _climb() has looked at. Pressed against the rock it would slide off to the side
 	elif tall and _jumps > 0 and rise > -0.05: out.wish = _brake(Vector3(_off.x - me.x, 0.0, _off.z - me.z), v)
@@ -445,11 +475,16 @@ func _swim(m: CharacterBody3D, me: Vector3, go: Vector3, near: float, run: bool,
 
 # ------------------------------------------------------------------ standing about
 func _feel_heat(me: Vector3) -> void:
-	_heat = []
+	var was := _heat.size(); _heat = []
 	if Combat.I: for z in Combat.I.zones: if z.c.get("team", 0) == 1 and z.kind in ["fire", "tox", "ice", "wet", "oil"] and z.pos.distance_to(me) < 60.0: _heat.append(Vector4(z.pos.x, z.pos.y, z.pos.z, z.r + 0.7))
+	if _heat.size() <= was: return
+	# something new burns: is it on the way?
+	if not _busy: _forget()
+	_ask = 0.0; for i in range(_i, mini(_i + 30, _way.size())): if _burns(_way[i]): _end = Vector3.INF; _plan_t = 0.0; break
 
+func _lava(p: Vector3) -> bool: var h := _earth(_r, p.x, p.z); return p.y < h + 1.0 and _hot(_r, p.x, p.z, h)
 func _burns(p: Vector3) -> bool:
-	if _hot(_r, p.x, p.z, _earth(_r, p.x, p.z)) and p.y < _earth(_r, p.x, p.z) + 1.0: return true
+	if _lava(p): return true
 	for q: Vector4 in _heat: if absf(q.y - p.y) < 2.4 and Vector2(q.x - p.x, q.z - p.z).length() < q.w: return true
 	return false
 
@@ -515,18 +550,23 @@ func _give_up(m: CharacterBody3D, me: Vector3, go: Vector3, near: float, out: Di
 	# at the end of a way that does not lead there: once more with a finer comb, then it is no use
 	if not _there and not _busy and not _whole and not _free_way and not _way.is_empty() and _i >= _way.size() - 1 and me.distance_to(_way[-1]) < 1.2:
 		_way = PackedVector3Array(); _end = Vector3.INF; _tries += 1; _plan_t = 0.4; _ask = 0.0
+	if _r != 3 and _lava(Vector3(go.x, minf(go.y, _earth(_r, go.x, go.z)), go.z)): _tries = 0; _near_t = 0.0      # nobody goes there
 	var close := is_instance_valid(l) and flat < 7.0 and absf(gap.y) < 3.0      # beside them already: moving it there would change nothing
+	_chase = _chase + dt if is_instance_valid(l) and flat > near + 9.0 and go.distance_to(pal) < 12.0 else maxf(_chase - dt * 3.0, 0.0)
 	var no := ""
+	_scald = _scald + dt if m.is_on_floor() and _lava(me) else maxf(_scald - dt * 0.5, 0.0)
 	if _apart > 1.2: no = "another place"
-	elif _left > 2.5: no = "left behind"
-	elif close: no = ""
+	elif _scald > 2.0: no = "standing in lava"      # and dead before it has found a way out
+	elif _left > 2.5 or _chase > 20.0: no = "left behind"
+	elif close and _scald < 2.0: no = ""
 	elif _tries >= 2: no = "no way there"
 	elif _snag >= 9: no = "stuck"
 	elif _near_t > 14.0 + d * 0.25: no = "getting nowhere"
-	if no != "": lost = true; why = "lost: " + no
-	elif lost and (close or _there): lost = false
-	out.lost = lost
+	# it was put there a moment ago and they have not moved: once more would not bring it any closer
+	if no in ["no way there", "getting nowhere"] and is_instance_valid(l) and flat < 30.0 and pal.distance_to(_put_by.get(l.get_instance_id(), Vector3.INF)) < 4.0: no = ""; why = "as close as it gets"
+	lost = no != ""; out.lost = lost; if lost: why = "lost: " + no
 
+static var _put_by := {}       # leader -> where they were when something was put beside them
 static func beside(leader: Node3D, rng: RandomNumberGenerator) -> Vector3:
 	## A safe place to turn up at: on firm ground they could walk to, clear of walls and monsters, and if possible where they are not looking.
 	var w := World.I; _look(w); var at := leader.global_position; var r := Geo.where(at); var yaw: float = leader.get("yaw") if leader.get("yaw") != null else (leader.get("ty") if leader.get("ty") != null else 0.0)
@@ -534,8 +574,9 @@ static func beside(leader: Node3D, rng: RandomNumberGenerator) -> Vector3:
 	var wet := bool(leader.get("swim")) or at.y < -0.4; var deep := r == 3; var back := Vector3(sin(yaw), 0.0, cos(yaw))
 	if not deep: var u := _under(at.x, at.y + 0.6, at.z, 80.0); if u: at.y = u.position.y      # they may be flying
 	var best := Vector3.INF; var score := -INF
-	for k in 44:
-		var d := rng.randf_range(7.0, 10.5) if k < 16 else (rng.randf_range(3.5, 8.0) if k < 32 else rng.randf_range(1.8, 4.0))
+	for k in 110:
+		if k in [44, 66] and best != Vector3.INF: break
+		var d := rng.randf_range(5.8, 7.6) if k < 16 else (rng.randf_range(3.5, 8.0) if k < 32 else (rng.randf_range(1.8, 4.0) if k < 44 else (rng.randf_range(4.0, 24.0) if k < 66 else rng.randf_range(20.0, 70.0))))      # far away only when they stand in lava, or on a post
 		var a := rng.randf_range(-0.6, 0.6) if k < 12 else rng.randf_range(-PI, PI) * (0.7 if k < 32 else 1.0)
 		var f := back.rotated(Vector3.UP, a); var p := at + f * d
 		if deep:
@@ -544,10 +585,10 @@ static func beside(leader: Node3D, rng: RandomNumberGenerator) -> Vector3:
 			if Geo.where(p) != r: continue
 			var h := _earth(r, p.x, p.z); if h <= NONE: continue
 			var u := _under(p.x, at.y + 2.6, p.z, 7.0); if u: h = maxf(h, u.position.y) if h < at.y + 2.6 else h; if u.normal.y < 0.7: continue
-			if absf(h - at.y) > 3.0 or not wet and h < -0.55 or _hot(r, p.x, p.z, _earth(r, p.x, p.z)) or h < _earth(r, p.x, p.z) + 0.3 and _steep(r, p.x, p.z, h): continue
+			if absf(h - at.y) > (3.0 if k < 44 else (9.0 if k < 66 else 25.0)) or not wet and h < -0.55 or _hot(r, p.x, p.z, _earth(r, p.x, p.z)) or h < _earth(r, p.x, p.z) + 0.3 and _steep(r, p.x, p.z, h): continue
 			p.y = h + 0.05
 		if not _fits(p): continue
-		var eye := at + Vector3.UP * 1.3; _ray.from = eye; _ray.to = p + Vector3.UP * 1.3; if not _space.intersect_ray(_ray).is_empty(): continue
+		var eye := at + Vector3.UP * 1.3; _ray.from = eye; _ray.to = p + Vector3.UP * 1.3; if k < 44 and not _space.intersect_ray(_ray).is_empty(): continue
 		var s := 0.0
 		if Enemies.I: for e in Enemies.I.list: var q: float = e.global_position.distance_to(p) - e.rad; if q < 6.0: s -= 3.0 if q < 2.5 else 1.0
 		if Combat.I: for z in Combat.I.zones: if z.c.get("team", 0) == 1 and z.pos.distance_to(p) < z.r + 1.0: s -= 3.0
@@ -557,6 +598,8 @@ static func beside(leader: Node3D, rng: RandomNumberGenerator) -> Vector3:
 		s -= absf(p.y - at.y) * 0.2
 		if s > score: score = s; best = p
 		if s > -0.7: break
+	if _put_by.size() > 20: _put_by.clear()
+	_put_by[leader.get_instance_id()] = leader.global_position
 	return best if best != Vector3.INF else at + Vector3.UP * 0.05      # right where they are is safe as well, and nobody bumps into anybody
 
 static func _sees(o: Node3D, p: Vector3) -> bool:

@@ -1,6 +1,6 @@
 extends Node
-## Does the AI teammate get where it wants to go? Bodies with the physics of Player and the legs of MateLegs walk the real maps, all props standing.
-##   ./gd.sh --headless --audio-driver Dummy --fixed-fps 60 -- --play=test_legs [--scene=rules,walk,follow] [--maps=0,11,12,13] [--n=240] [--show=8]
+## Does the AI teammate get where it wants to go? Real ones, but without a mind, walk the real maps, all props standing.
+##   ./gd.sh --headless --audio-driver Dummy --fixed-fps 60 -- --play=test_legs [--scene=rules,walk,follow] [--maps=0,11,12,13] [--n=240] [--seed=7] [--show=8]
 ## rules: single situations, one after the other. walk: from anywhere to anywhere, 20 to 110 m apart. follow: behind somebody who runs about, in every region.
 ## Prints how many arrive on foot, how long they take, how often one stands still for 3 s, how often it has to be moved, and what a frame costs.
 var fails := 0
@@ -11,55 +11,36 @@ func arg(k: String, d: String) -> String:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--%s=" % k): return a.get_slice("=", 1)
 	return d
 
-class Body extends CharacterBody3D:
-	## As much of Player as concerns its feet.
-	var legs := MateLegs.new(); var leader: Node3D; var pid := 0; var down := false; var yaw = null
-	var swim := false; var dive := false; var dashes := 2.0; var dash_t := 0.0; var dash_dir := Vector3.ZERO; var flow := 0.0; var jumps := 0; var jbuf := 0.0; var coyote := 0.0; var hop := 0.0; var under := 0.0
-	var go := Vector3.INF; var near := 2.0; var run := true
-	var usec := 0; var out := {}
-	func _init() -> void:
-		collision_layer = 0; collision_mask = 1 | 8; floor_max_angle = deg_to_rad(52); floor_snap_length = 0.5; safe_margin = 0.02
-		var cs := CollisionShape3D.new(); var c := CapsuleShape3D.new(); c.radius = 0.38; c.height = 1.75; cs.shape = c; cs.position.y = 0.875; add_child(cs)
-	func put(p: Vector3) -> void: global_position = p; velocity = Vector3.ZERO; swim = false; dive = false; reset_physics_interpolation(); legs.reset()
-	func tick(dt: float) -> void:
-		var t := Time.get_ticks_usec(); out = legs.step(self, go, near, run, dt); usec = Time.get_ticks_usec() - t
-		move(out.wish, out.jump, out.dash, out.run, dt)
-	func move(wish: Vector3, jump: bool, dash: bool, fast: bool, dt: float) -> void:
-		dashes = minf(dashes + dt * Player.DASH_BACK, 2.0); under -= dt
-		var g0 := global_position; var bowl := g0.y < 2.0 and Geo.deep(g0.x, g0.z)
-		if bowl and swim and wish.y < -0.3: under = 0.4
-		dive = bowl and (g0.y < (-1.7 if dive else -2.6) or under > 0.0 and g0.y < -0.5); swim = dive or g0.y < (-0.55 if swim else -0.8) and World.I.swims(g0.x, g0.z, g0.y, 1.15)
-		var flat := Vector3(wish.x, 0, wish.z)
-		if dash and dash_t <= 0.0 and dashes >= 1.0: dashes -= 1.0; dash_t = 0.17; dash_dir = (wish if dive else flat).normalized()
-		if jump: jbuf = 0.14
-		var sprint := fast and not swim and flat.length() > 0.25; flow = move_toward(flow, 1.0 if sprint else 0.0, dt * (0.4 if sprint else 3.0))
-		var sp := (Player.SWIM if swim else Player.WALK) if not sprint else lerpf(Player.SPRINT, Player.FLOW, smoothstep(0.35, 1.0, flow))
-		var h := Vector3(velocity.x, 0, velocity.z); var on := is_on_floor()
-		if on: coyote = 0.12; jumps = 1; h = h.move_toward(flat * sp, (95.0 if flat.length() > 0.1 else 75.0) * dt * (1.0 if h.length() < sp + 6.0 else 0.35))
-		else: coyote -= dt; h = h.move_toward(flat * maxf(sp, minf(h.length(), 34.0)), 42.0 * dt) if flat.length() > 0.1 else h.move_toward(Vector3.ZERO, 7.0 * dt)
-		velocity.x = h.x; velocity.z = h.z; jbuf -= dt
-		if dive:
-			var v := velocity; var s := 0.95 * sp; v = v.move_toward(wish * maxf(s, minf(v.length(), 40.0)), 34.0 * dt) if wish.length() > 0.1 else v.move_toward(Vector3(0, -0.5, 0), 9.0 * dt)
-			if v.length() > s: v *= exp(-dt * 0.9)
-			velocity = v; jumps = 1
-		elif swim:
-			hop -= dt; if hop <= 0.0: velocity.y = lerpf(velocity.y, (-1.12 - global_position.y) * 5.0, 1.0 - exp(-dt * 5.0))
-			velocity.x *= exp(-dt * 0.8); velocity.z *= exp(-dt * 0.8); if jbuf > 0.0: velocity.y = Player.JUMP; jbuf = 0.0; jumps = 1; hop = 0.3
-		else:
-			velocity.y = maxf(velocity.y - Player.GRAV * (0.72 if velocity.y > 0.0 and jbuf > -0.4 else 1.0) * dt, -58.0)
-			if jbuf > 0.0:
-				if coyote > 0.0: velocity.y = Player.JUMP; jbuf = 0.0; coyote = 0.0
-				elif jumps > 0: jumps -= 1; velocity.y = Player.JUMP * 0.98; jbuf = 0.0; if flat.length() > 0.1: var k := maxf(h.length(), sp); velocity.x = flat.x * k; velocity.z = flat.z * k
-		if dash_t > 0.0: dash_t -= dt; velocity = dash_dir * 33.0; if not dive: velocity.y = maxf(velocity.y, 0.5); if dash_t <= 0.0: velocity = dash_dir * maxf(sp, 14.0)
-		move_and_slide()
-		var p := global_position; var low := World.I.height(p.x, p.z, p.y); if p.y < low - 3.0: global_position.y = low + 0.5; velocity.y = 0.0
+class Timed extends MateLegs:
+	var usec := 0; var told := {}      # told: what to do instead of thinking
+	static var searching := 0
+	func _work(slice: int) -> void: var t := Time.get_ticks_usec(); super(slice); searching += Time.get_ticks_usec() - t
+	func step(m: CharacterBody3D, to: Vector3, near: float, run: bool, dt: float) -> Dictionary:
+		if not told.is_empty(): return told
+		var t := Time.get_ticks_usec(); var out := super(m, to, near, run, dt); usec = Time.get_ticks_usec() - t; return out
+
+class Body extends Mate:
+	## The real body, told where to go. It says when it wants to be carried over, but nobody does it.
+	var go := Vector3.INF; var near := 2.0; var run := true; var carried := 0
+	var usec: int:
+		get: return legs.usec
+	var out: Dictionary:
+		get: return step
+	func _physics_process(_dt: float) -> void: pass
+	func _process(_dt: float) -> void: pass
+	func _ready() -> void: super(); collision_layer = 0; legs = Timed.new()
+	func put(p: Vector3) -> void: global_position = p; velocity = Vector3.ZERO; swim = false; dive = false; dash_t = 0.0; lost_t = 0.0; legs = Timed.new()
+	func catch_up() -> void: carried += 1
+	func tick(dt: float) -> void: plan = {"go": go, "near": near, "run": run}; _clocks(dt); wx = Weather.I.at(global_position); _move(dt)
+	func move(wish: Vector3, jump: bool, to: bool, fast: bool, dt: float) -> void:
+		legs.told = {"wish": wish, "jump": jump, "dash": to, "run": fast, "lost": false}; plan = {"go": Vector3.ZERO}; _clocks(dt); wx = Weather.I.at(global_position); _move(dt); legs.told = {}
 
 func _ready() -> void:
-	rng.seed = 7; Game.world = ""; var scenes := arg("scene", "rules,walk,follow").split(",")
+	rng.seed = int(arg("seed", "7")); Game.world = ""; var scenes := arg("scene", "rules,walk,follow").split(",")
 	for a in arg("maps", "0").split(","):
 		await _map(int(a)); print("map ", Geo.map, "  (asked for ", a, ")")
 		for s in scenes: await call("s_" + s)
-	print(fails, " failures"); get_tree().quit(fails)
+	print(fails, " failures"); print("BOT DONE scene=%s fails=%d" % [arg("scene", ""), fails]); get_tree().quit(fails)      # what tools/play.js looks for
 
 func _map(sd: int) -> void:
 	if sd > 0: await get_parent()._ground(Worlds.on_map(sd, OS.get_entropy(4)), false)
@@ -115,7 +96,7 @@ func s_walk() -> void:
 			searches += b.legs.plans; squares += b.legs.looked; b.queue_free(); live.remove_at(i)
 	var all := {"n": 0, "ok": 0, "x": [], "stuck": 0, "hot": 0.0}
 	for k in stats: var s: Dictionary = stats[k]; print("  %-24s %4d of %4d  x%.2f  stuck %d  lava %.1f s" % [k, s.ok, s.n, mean(s.x), s.stuck, s.hot]); all.n += s.n; all.ok += s.ok; all.x += s.x; all.stuck += s.stuck; all.hot += s.hot
-	all.x.sort(); print("  ALL  %d of %d on foot (%.1f%%)  time x%.2f (median %.2f, worst %.1f)  stuck for 3 s: %d  lava %.1f s  searches %.1f a trip, %.0f squares each" % [all.ok, all.n, 100.0 * all.ok / all.n, mean(all.x), all.x[all.x.size() / 2] if all.x else 0.0, all.x[-1] if all.x else 0.0, all.stuck, all.hot, float(searches) / all.n, float(squares) / maxi(searches, 1)]); _cost(costs)
+	all.x.sort(); print("  ALL  %d of %d on foot (%.1f%%)  time x%.2f (median %.2f, worst %.1f)  stuck for 3 s: %d  lava %.1f s  searches %.1f a trip, %.0f squares each, %.0f squares a millisecond" % [all.ok, all.n, 100.0 * all.ok / all.n, mean(all.x), all.x[all.x.size() / 2] if all.x else 0.0, all.x[-1] if all.x else 0.0, all.stuck, all.hot, float(searches) / all.n, float(squares) / maxi(searches, 1), squares * 1000.0 / maxi(Timed.searching, 1)]); Timed.searching = 0; _cost(costs)
 	for q in bad.slice(0, int(arg("show", "12"))): print("    lost: ", q)
 	for q in burnt.slice(0, 6): print("    burnt: ", q)
 	check("98%% get there on foot (%.1f%%)" % (100.0 * all.ok / all.n), all.ok >= all.n * 0.98)
@@ -140,24 +121,27 @@ func s_follow() -> void:
 			if (l.legs._there or l.legs.lost) and j.wait <= 0.0: var q := around(l.global_position, 25.0, 90.0); l.go = q if q != Vector3.INF else anywhere(); l.run = rng.randf() < 0.8; j.wait = rng.randf_range(0.0, 3.0) if l.legs._there else 0.0; l.legs.reset()
 			if j.wait <= 0.0:
 				l.tick(1.0 / 60.0); if rng.randf() < 0.004: l.jbuf = 0.14
-				if rng.randf() < 0.002 and l.dashes >= 1.0 and l.is_on_floor() and l.legs._free_way: l.dash_t = 0.17; l.dashes -= 1.0; l.dash_dir = l.out.wish.normalized() if l.out.wish.length() > 0.1 else Vector3.RIGHT
+				if rng.randf() < 0.002 and l.dashes >= 1.0 and l.is_on_floor() and l.legs._free_way: l.dash(l.velocity)
 			else: l.move(Vector3.ZERO, false, false, false, 1.0 / 60.0)
 			if l.velocity.length() > 1.0: l.yaw = atan2(-l.velocity.x, -l.velocity.z)
 			var d := m.global_position.distance_to(l.global_position); m.go = l.global_position; m.run = d > 8.0 or l.velocity.length() > 9.0; m.tick(1.0 / 60.0); costs.append(m.usec); d = m.global_position.distance_to(l.global_position)
-			if not stats.has(j.b): stats[j.b] = {"n": 0, "near": 0, "mid": 0, "lost": 0, "stuck": 0, "hot": 0, "d": 0.0, "v": 0.0}
+			if not stats.has(j.b): stats[j.b] = {"n": 0, "near": 0, "mid": 0, "lost": 0, "stuck": 0, "hot": 0, "d": 0.0, "v": 0.0, "air": 0, "hops": 0}
 			var s: Dictionary = stats[j.b]; s.n += 1; s.d += d; s.v += Vector2(l.velocity.x, l.velocity.z).length(); if d < 12.0: s.near += 1
 			if d < 30.0: s.mid += 1
+			s.air += int(not m.is_on_floor() and not m.swim)
+			s.hops += int(m.out.get("jump", false))
 			if W.lava(m.global_position.x, m.global_position.z, m.global_position.y) and m.is_on_floor(): s.hot += 1
 			if m.global_position.distance_to(j.mark) > 1.0 or m.legs._there: j.mark = m.global_position; j.mt = 0.0
 			else: j.mt += 1.0 / 60.0; if j.mt > 3.0: j.mt = 0.0; s.stuck += 1
 			j.lost = j.lost + 1.0 / 60.0 if m.legs.lost else 0.0
 			if j.lost > 0.8:
 				s.lost += 1; bad.append([j.b, "from", m.global_position.snappedf(0.1), "to", l.global_position.snappedf(0.1), m.legs.why]); var q := MateLegs.beside(l, rng); drops.append(_drop(l, q)); m.put(q); j.lost = 0.0
-	var all := {"n": 0, "near": 0, "mid": 0, "lost": 0, "stuck": 0, "hot": 0, "d": 0.0, "v": 0.0}
+	var all := {"n": 0, "near": 0, "mid": 0, "lost": 0, "stuck": 0, "hot": 0, "d": 0.0, "v": 0.0, "air": 0, "hops": 0}
 	for k in stats: var s: Dictionary = stats[k]; print("  %-24s within 12 m %3d%%  30 m %3d%%  on average %4.1f m  behind somebody at %4.1f m/s  carried over %d  stuck %d  lava %.1f s" % [k, 100 * s.near / s.n, 100 * s.mid / s.n, s.d / s.n, s.v / s.n, s.lost, s.stuck, s.hot / 60.0]); for q in all: all[q] += s[q]
 	print("  ALL  %.0f minutes  within 12 m %.1f%%  30 m %.1f%%  on average %.1f m  carried over %.2f times a minute  stuck for 3 s: %d  lava %.1f s" % [all.n / 3600.0, 100.0 * all.near / all.n, 100.0 * all.mid / all.n, all.d / all.n, all.lost * 3600.0 / all.n, all.stuck, all.hot / 60.0]); _cost(costs)
 	for q in bad.slice(0, int(arg("show", "12"))): print("    carried: ", q)
 	if drops: print("  where it was put: safe %d of %d, out of sight %d, on average %.1f m away" % [drops.filter(func(q): return q[0]).size(), drops.size(), drops.filter(func(q): return q[1]).size(), mean(drops.map(func(q): return q[2]))])
+	print("  in the air %.1f%% of the time, %.1f jumps a minute" % [100.0 * all.air / all.n, all.hops * 3600.0 / all.n]); check("it keeps its feet on the ground", all.air < all.n * 0.12)
 	check("whoever leads really runs (%.1f m/s)" % (all.v / all.n), all.v / all.n > 7.0)
 	check("it is there most of the time", all.mid > all.n * 0.95); check("every place it was put at is safe", drops.all(func(q): return q[0]))
 	for j in pairs: j.l.queue_free(); j.m.queue_free()
@@ -239,11 +223,45 @@ func s_rules() -> void:
 		for i in 130:
 			await get_tree().physics_frame; L.move(Vector3(0, 0, -1), false, false, false, 1.0 / 60.0); L.yaw = 0.0; M.go = L.global_position; M.tick(1.0 / 60.0); var v := M.global_position - L.global_position; least = minf(least, Vector2(v.x, v.z).length()); if v.length() < 1.0: through += 1.0 / 60.0
 		check("somebody comes running%s: it makes way (never closer than %.1f m, %.2f s in each other)" % [" down a narrow passage" if narrow else "", least, through], least > 0.7 if not narrow else through < 0.35); tidy()
+	# a fight: another place to be every few moments, all over the grass
+	await start.call(at.call(o)); L.put(at.call(o + E)); M.near = 0.6; var air := 0; var way := 0.0; var spot := o
+	for i in 900:
+		if i % 18 == 0: spot = at.call(o + Vector3(rng.randf_range(-6, 6), 0, rng.randf_range(-6, 6)))
+		await get_tree().physics_frame; var p0 := M.global_position; M.go = spot; M.tick(1.0 / 60.0); air += int(not M.is_on_floor()); way += p0.distance_to(M.global_position)
+	check("dodging about, it stays on its feet (%.1f%% in the air, %.1f m/s)" % [air / 9.0, way / 15.0], air < 45 and way > 60.0); tidy()
+	# somebody who never stands still, with a wall in between
+	for q in [["up and down behind a long wall", 0], ["round and round a big block", 1], ["in a yard with one gate", 2]]:
+		match q[1]:
+			0: box(o + Vector3(0, 3, 0), Vector3(34, 9, 1))
+			1: box(o + Vector3(0, 3, 0), Vector3(16, 9, 16))
+			2:
+				for b in [[Vector3(0, 3, 10), Vector3(21, 9, 1)], [Vector3(10, 3, 0), Vector3(1, 9, 21)], [Vector3(-10, 3, 0), Vector3(1, 9, 21)], [Vector3(-6.5, 3, -10), Vector3(8, 9, 1)], [Vector3(6.5, 3, -10), Vector3(8, 9, 1)]]: box(o + b[0], b[1])
+		var lap := func(u: float) -> Vector3: return at.call(o + ([Vector3(sin(u * 0.9) * 13.0, 0, -4), Vector3(cos(u) * 13.0, 0, sin(u) * 13.0), Vector3(cos(u * 1.6) * 6.0, 0, sin(u * 1.6) * 6.0)][q[1]]))
+		L.put(lap.call(0.0)); await start.call(at.call(o + [Vector3(0, 0, 5), Vector3(-12, 0, 0), Vector3(0, 0, 15)][q[1]])); M.near = 3.5; var near := 0; var first := INF; var still := 0.0; var worst := 0.0; var mark := M.global_position; air = 0; var sent := false
+		for i in 1800:
+			await get_tree().physics_frame; var was := L.global_position; L.global_position = lap.call(i / 60.0); L.velocity = (L.global_position - was) * 60.0; M.go = L.global_position; M.tick(1.0 / 60.0); air += int(not M.is_on_floor()); sent = sent or M.legs.lost
+			if M.global_position.distance_to(L.global_position) < 9.0 and MateLegs._clear(M.global_position, L.global_position - M.global_position): near += 1; first = minf(first, i / 60.0)
+			if M.global_position.distance_to(mark) > 1.0 or M.legs._there: mark = M.global_position; still = 0.0
+			else: still += 1.0 / 60.0; worst = maxf(worst, still)
+		check("%s: with them after %.1f s and %d%% of the time, never stuck for more than %.1f s, %.0f%% in the air%s" % [q[0], first, near / 18, worst, air / 18.0, ", asked to be carried" if sent else ""], (first < 12.0 or sent) and worst < 3.0 and air < 180); L.velocity = Vector3.ZERO; tidy()
+	# held fast while the goal jumps about: it has to notice
+	for b in [[Vector3(1.2, 3, 0), Vector3(0.6, 9, 3.2)], [Vector3(-0.2, 3, 1.4), Vector3(3.4, 9, 0.6)], [Vector3(-0.2, 3, -1.4), Vector3(3.4, 9, 0.6)]]: box(o + b[0], b[1])
+	await start.call(at.call(o)); M.near = 0.8; var out_at := INF
+	for i in 900:
+		await get_tree().physics_frame; M.go = at.call(o + Vector3(7, 0, sin(i * 0.35) * 2.0)); M.tick(1.0 / 60.0); if M.global_position.distance_to(M.go) < 3.0: out_at = i / 60.0; break
+	check("in a corner, with a goal that never keeps still: it finds its way out (%.1f s)" % out_at, out_at < 8.0); tidy()
 	# fire on the ground
 	await start.call(at.call(o)); M.near = 6.0; L.put(at.call(o + Vector3(3, 0, 0))); Combat.I.add_zone("fire", at.call(o), 3.5, 20.0, 5.0, 0, {"team": 1, "auth": false, "src": null, "dm": 1.0, "by": ["", ""]}); t = await go(L.global_position, 3.0, func() -> bool: return M.global_position.distance_to(o) > 3.6); check("it does not stand in the fire (%.1f s)" % t, t < 2.0)
 	await start.call(at.call(o - E)); M.near = 2.0; L.put(at.call(o + E)); var hot := 0; M.go = L.global_position
 	for i in 400: await get_tree().physics_frame; M.tick(1.0 / 60.0); hot += int(M.global_position.distance_to(o) < 3.5); if M.legs._there: break
 	check("and walks around it (%.2f s in the flames)" % (hot / 60.0), M.legs._there and hot < 12); Combat.I.clear(); tidy()
+	# somebody who does not mind lava
+	var pool := Vector3.INF; while pool == Vector3.INF:
+		var q := Vector3(rng.randf_range(-1100, 1100), 0, rng.randf_range(-1100, 1100)); q.y = W.ground(q.x, q.z); if W.lava(q.x, q.z, q.y) and MateLegs._fits(q): pool = q
+	L.put(pool); var dry := 0; for i in 50: var q := MateLegs.beside(L, rng); dry += int(not W.lava(q.x, q.z, q.y))
+	check("somebody stands in lava: it turns up beside it (%d of 50)" % dry, dry == 50); await start.call(MateLegs.beside(L, rng)); M.near = 3.0; hot = 0; M.go = pool
+	for i in 600: await get_tree().physics_frame; M.tick(1.0 / 60.0); hot += int(M.is_on_floor() and W.lava(M.global_position.x, M.global_position.z, M.global_position.y))
+	check("  and waits on the shore (%.1f s in it, %s)" % [hot / 60.0, M.legs.why], hot < 30 and not M.legs.lost); tidy()
 	_places(); L.queue_free(); M.queue_free()
 
 func _places() -> void:
