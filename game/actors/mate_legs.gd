@@ -106,7 +106,7 @@ var _r := 0                    # which of the places it is in, see Geo.REALMS
 var _size := CELL
 var _y := 0.0                  # what _edge() has found: how high the other side is, and how to get there
 var _k := WALK
-var _open := {}                # square -> its number in the two lists below
+var _open := {}                # square -> its number in the three lists below
 var _high: PackedFloat32Array; var _sort: PackedByteArray; var _toll: PackedFloat32Array      # how high it is, what it is like, and what a metre on it costs extra
 enum { BARE = 1, STEEP = 2, WET = 4, VOID = 8 }
 var _open_t := 0.0
@@ -319,7 +319,7 @@ var _slow := 0.0; var _mark := Vector3.INF      # how long it has been in one sp
 var _vain := 0.0; var _rest := INF; var _snag := 0      # how long it has not come any closer to the next point, how far that is, and how often it had to free itself
 var _slip := 0.0; var _slip_to := Vector3.ZERO; var _off := Vector3.ZERO; var _shots := 0      # where it left the ground, and how often it has tried this jump
 var _near_d := INF; var _near_t := 0.0      # the closest it has been to the goal, and for how long it has not got closer
-var _apart := 0.0; var _left := 0.0; var _scald := 0.0; var _chase := 0.0
+var _apart := 0.0; var _left := 0.0; var _scald := 0.0; var _chase := 0.0; var _trek := Vector3.INF; var _trek_t := 0.0
 var _goal_was := Vector3.INF; var _there := false
 var _dash_cd := 0.0; var _plan_t := 0.0
 var _side := Vector3.ZERO; var _side_t := 0.0
@@ -333,21 +333,21 @@ func step(m: Mate, go: Vector3, near: float, run: bool, dt: float) -> Dictionary
 	if _last != Vector3.INF and me.distance_to(_last) > 6.0: reset()
 	_last = me; _r = Geo.where(me); _open_t += dt; if _open_t > 1.5 and not _busy: _forget()
 	_dash_cd -= dt; _side_t -= dt; _ask -= dt; _plan_t -= dt
-	var on := m.is_on_floor() or bool(m.get("swim")); _air = 0.0 if on else _air + dt; if on and _press_t <= 0.0: _jumps = 0
+	var on := m.is_on_floor() or m.swim; _air = 0.0 if on else _air + dt; if on and _press_t <= 0.0: _jumps = 0
 	var out := {"wish": Vector3.ZERO, "jump": false, "dash": false, "run": false, "lost": false}
 	if _t <= dt or fmod(_t, 0.25) < dt: _feel_heat(me)
-	if go == Vector3.INF: why = "stay"; _there = true; _stand(m, me, out, dt); _hold(m, out, dt); return out
-	if _r == 3 or Geo.where(go) == 3: _swim(m, me, go, near, run, out, dt)
+	if go == Vector3.INF: why = "stay"; _there = true; _stand(m, me, out); _hold(out, dt); return out
+	if _r == 3 or Geo.where(go) == 3: _swim(me, go, near, run, out)
 	else: _walk(m, me, go, near, run, on, out, dt)
 	_give_up(m, me, go, near, out, dt)
-	_hold(m, out, dt)
+	_hold(out, dt)
 	return out
 
-func _walk(m: CharacterBody3D, me: Vector3, go: Vector3, near: float, run: bool, on: bool, out: Dictionary, dt: float) -> void:
+func _walk(m: Mate, me: Vector3, go: Vector3, near: float, run: bool, on: bool, out: Dictionary, dt: float) -> void:
 	var goal := _seat(go); var to := goal - me; var d := Vector2(to.x, to.z).length()
 	if _goal_was == Vector3.INF or goal.distance_to(_goal_was) > 3.0: _goal_was = goal; _near_d = INF; _near_t = 0.0; _tries = 0
 	# a little slack, or it would shuffle after every step of whoever it follows
-	if d <= near + (0.8 if _there else 0.0) and absf(to.y) < 2.6: _there = true; _tries = 0; _snag = 0; _slow = 0.0; _near_t = 0.0; _busy = false; why = "there"; _stand(m, me, out, dt); return
+	if d <= near + (0.8 if _there else 0.0) and absf(to.y) < 2.6: _there = true; _tries = 0; _snag = 0; _slow = 0.0; _near_t = 0.0; _busy = false; why = "there"; _stand(m, me, out); return
 	_there = false
 	if _ask <= 0.0 and (on or _air > 0.6):
 		_ask = 0.2 + minf(d, 40.0) * 0.004
@@ -369,7 +369,7 @@ func _walk(m: CharacterBody3D, me: Vector3, go: Vector3, near: float, run: bool,
 	out.run = (run or d > near + 12.0) and kind < HOPS and last > 3.0 and _slip <= 0.0
 	_manners(m, me, out)
 	# out of reach of the others and with a free way ahead: catch up. One dash always stays for dodging
-	if d > near + 16.0 and _free_way and on and _dash_cd <= 0.0 and float(m.get("dashes") if m.get("dashes") != null else 0.0) >= 2.0: out.dash = true; _dash_cd = 1.2
+	if d > near + 7.0 and _free_way and on and _dash_cd <= 0.0 and m.dashes >= 2.0: out.dash = true; _dash_cd = 1.2
 
 func _seat(go: Vector3) -> Vector3:
 	## The spot on the ground that was meant: whoever it follows may be in the air, and a place beside them inside a wall.
@@ -403,7 +403,7 @@ func _grope(me: Vector3, to: Vector3) -> Vector3:
 		if p.distance_to(_start) < 6.0 and _leave(me, p.x, p.z) >= 0.0 and _k == WALK and _toll[_square(roundi(p.x / _size), roundi(p.z / _size))] == 0.0: _side = q; break
 	return _side
 
-func _drive(m: CharacterBody3D, me: Vector3, aim: Vector3, kind: int, on: bool, out: Dictionary, dt: float) -> void:
+func _drive(m: Mate, me: Vector3, aim: Vector3, kind: int, on: bool, out: Dictionary, dt: float) -> void:
 	if _slip > 0.0: _slip -= dt; out.wish = _slip_to; return
 	var v := Vector3(m.velocity.x, 0.0, m.velocity.z); var rise := aim.y - me.y; var tall := kind == LEAPS or kind == HOPS and aim.y - _off.y > 1.6
 	var to := Vector3(aim.x - me.x, 0.0, aim.z - me.z); var d := to.length(); var ahead := to / d if d > 0.05 else Vector3.ZERO
@@ -455,11 +455,11 @@ func _press(t: float) -> void:
 	if _press_t > 0.0: return
 	_press_t = t; _pressed = true; _jumps += 1
 
-func _hold(_m: CharacterBody3D, out: Dictionary, dt: float) -> void:
+func _hold(out: Dictionary, dt: float) -> void:
 	out.jump = _pressed; _pressed = false; _press_t -= dt
 
 # ------------------------------------------------------------------ under water
-func _swim(m: CharacterBody3D, me: Vector3, go: Vector3, near: float, run: bool, out: Dictionary, _dt: float) -> void:
+func _swim(me: Vector3, go: Vector3, near: float, run: bool, out: Dictionary) -> void:
 	## Down there every direction is open, so it goes where the goal is and bends around what is in between. "wish" has a y here: down at the
 	## surface asks the body to dive, up lets it come back.
 	var to := go - me; var d := to.length(); why = "dive"; if _goal_was.distance_to(go) > 3.0: _goal_was = go; _near_d = INF; _near_t = 0.0
@@ -488,7 +488,7 @@ func _burns(p: Vector3) -> bool:
 	for q: Vector4 in _heat: if absf(q.y - p.y) < 2.4 and Vector2(q.x - p.x, q.z - p.z).length() < q.w: return true
 	return false
 
-func _stand(m: CharacterBody3D, me: Vector3, out: Dictionary, _dt: float) -> void:
+func _stand(m: Mate, me: Vector3, out: Dictionary) -> void:
 	## Nowhere to go, but not in the fire, and not in anybody's way.
 	if (not _heat.is_empty() or _r in [0, 2]) and _burns(me): _flee(me, out); return
 	_manners(m, me, out)
@@ -505,7 +505,7 @@ func _flee(me: Vector3, out: Dictionary) -> void:
 	out.wish = _side; why = "out of the fire"
 
 const SHY := 1.7               # closer than this feels like being pushed
-func _manners(m: CharacterBody3D, me: Vector3, out: Dictionary) -> void:
+func _manners(m: Mate, me: Vector3, out: Dictionary) -> void:
 	## Out of the way of people, and out of the line they aim along. Nobody is ever pushed: it is always the mate that gives way.
 	var push := Vector3.ZERO; var face := Vector3.ZERO
 	for p: Node3D in _people(m):
@@ -533,14 +533,14 @@ static func _aside(o: Vector3, d: Vector3, far: float, wide: float) -> Vector3:
 	var off := o - d * along; var l := off.length(); if l >= wide: return Vector3.ZERO
 	return (off / l if l > 0.03 else d.cross(Vector3.UP)) * (1.0 - l / wide)
 
-static func _people(m: Node3D) -> Array:
+static func _people(m: Mate) -> Array:
 	if Game.playing: return Game.players()
-	var l = m.get("leader"); return [l] if is_instance_valid(l) else []
+	var l = m.leader; return [l] if is_instance_valid(l) else []
 
 # ------------------------------------------------------------------ when it is no use
-func _give_up(m: CharacterBody3D, me: Vector3, go: Vector3, near: float, out: Dictionary, dt: float) -> void:
+func _give_up(m: Mate, me: Vector3, go: Vector3, near: float, out: Dictionary, dt: float) -> void:
 	## Another place, too far behind, or no way there: the body has to be put beside its leader.
-	var l = m.get("leader"); var pal: Vector3 = l.global_position if is_instance_valid(l) else go
+	var l = m.leader; var pal: Vector3 = l.global_position if is_instance_valid(l) else go
 	var gap := pal - me; var flat := Vector2(gap.x, gap.z).length()
 	_apart = _apart + dt if Geo.where(pal) != _r and not (_r + Geo.where(pal) == 3 and absf(gap.y) < 25.0) else 0.0
 	_left = _left + dt * (3.0 if flat > FAR * 1.6 else 1.0) if flat > FAR and is_instance_valid(l) else 0.0
@@ -552,7 +552,10 @@ func _give_up(m: CharacterBody3D, me: Vector3, go: Vector3, near: float, out: Di
 		_way = PackedVector3Array(); _end = Vector3.INF; _tries += 1; _plan_t = 0.4; _ask = 0.0
 	if _r != 3 and _lava(Vector3(go.x, minf(go.y, _earth(_r, go.x, go.z)), go.z)): _tries = 0; _near_t = 0.0      # nobody goes there
 	var close := is_instance_valid(l) and flat < 7.0 and absf(gap.y) < 3.0      # beside them already: moving it there would change nothing
-	_chase = _chase + dt if is_instance_valid(l) and flat > near + 9.0 and go.distance_to(pal) < 12.0 else maxf(_chase - dt * 3.0, 0.0)
+	# going to and fro without ever getting to them. Somebody who sprints ahead stays as far ahead, and that is no reason: then it covers ground as well
+	_trek_t += dt; if _trek_t > 4.0: _trek_t = 0.0; _chase = 0.0 if Vector2(me.x - _trek.x, me.z - _trek.z).length() > 24.0 else _chase; _trek = me
+	if not is_instance_valid(l) or flat <= near + 9.0 or go.distance_to(pal) > 12.0: _chase = maxf(_chase - dt * 3.0, 0.0)
+	elif not _free_way: _chase += dt
 	var no := ""
 	_scald = _scald + dt if m.is_on_floor() and _lava(me) else maxf(_scald - dt * 0.5, 0.0)
 	if _apart > 1.2: no = "another place"
