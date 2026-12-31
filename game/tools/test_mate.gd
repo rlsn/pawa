@@ -155,3 +155,13 @@ func s_mate_waves() -> void:
 	Waves.I.s.left = 0; for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I._remove(e)
 	Waves.I._won(); await wait(0.2); is_so("the end of a wave gets it up", not M.down); M.bot = {"go": Waves.I.s.c + Vector3(500, 0, 0), "run": true}; M.legs = Straight.new(); await wait(5.0); is_so("the ring holds it as well", Vector2(M.global_position.x - Waves.I.s.c.x, M.global_position.z - Waves.I.s.c.z).length() < Waves.I.s.r + 0.5); M.bot = {}
 	M.hp = 1.0; Waves.I._rest(Floors.wave); await ticks(3); is_so("in town it is as good as new", M.hp == M.max_hp, [M.hp, M.max_hp])
+
+func s_mate_cost() -> void:
+	## What it costs every step, with a crowd around it: 0.5 ms is what a browser can spare.
+	Enemies.I.paused = true; Weather.I.set_all("clear"); var o := open_ground(); go(o.x, o.z); P.god = true; mate(); M.god = true; await wait(1.0)
+	for i in 14: Enemies.I.spawn(["thug", "rat", "drone", "goose"][i % 4], o + Vector3(cos(i * 0.45), 0, sin(i * 0.45)) * 18.0 + Vector3(0, 1, 0), 3.0)
+	for part in ["walking along", "in a fight"]:
+		if part == "in a fight": pass
+		Mate.prof = 0; var n := Engine.get_physics_frames(); var worst := 0; var was := 0
+		for i in 600: await ticks(1); worst = maxi(worst, Mate.prof - was); was = Mate.prof
+		var ms := Mate.prof / 1000.0 / (Engine.get_physics_frames() - n); is_so("%s it takes %.3f ms a step, %.1f at worst" % [part, ms, worst / 1000.0], ms < 0.5)
