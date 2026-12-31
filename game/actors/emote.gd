@@ -27,7 +27,7 @@ static func dancing(who: Node3D) -> bool: return dances(who.rig.act) and not who
 static func partner(who: Node3D, r := NEAR) -> Node3D:
 	## The nearest other one who is dancing.
 	var best: Node3D = null
-	for p in Game.players(): if p != who and dancing(p): var d: float = p.global_position.distance_to(who.global_position); if d < r: r = d; best = p
+	for p in Game.crew(): if p != who and dancing(p): var d: float = p.global_position.distance_to(who.global_position); if d < r: r = d; best = p
 	return best
 
 static func on_msg(from: int, a: Array) -> void:

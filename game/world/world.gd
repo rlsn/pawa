@@ -845,22 +845,22 @@ func bulky(body: Object, shape: int) -> bool:
 	var inf: Dictionary = PropLib.INFO[l[shape][0]]
 	return inf.r >= 0.55 and inf.h >= 1.4
 
-func hit_prop(body: Object, shape: int, dmg: float) -> void:
-	## Local player damaged a prop. Breaking it is announced to everyone.
+func hit_prop(body: Object, shape: int, dmg: float, by := Net.my_id) -> void:
+	## Somebody who is played on this machine damaged a prop. Breaking it is announced to everyone.
 	var k: Vector2i = body.get_meta("props")
 	if not prop_body.has(k) or shape >= prop_body[k].list.size(): return
 	var e: Array = prop_body[k].list[shape]
-	_dent(k, e[0], e[1], dmg)
+	_dent(k, e[0], e[1], dmg, by)
 
-func _dent(k: Vector2i, t: String, i: int, dmg: float) -> void:
+func _dent(k: Vector2i, t: String, i: int, dmg: float, by := Net.my_id) -> void:
 	if _thinned(k,t,i): return
 	var key := _pk(k, t, i)
 	if dead_props.has(key): return
 	var hp: float = prop_hp.get(key, PropLib.INFO[t].hp) - dmg
 	prop_hp[key] = hp
-	if hp <= 0.0: Net.cast_all("prop", [k.x, k.y, t, i, Net.my_id])
+	if hp <= 0.0: Net.cast_all("prop", [k.x, k.y, t, i, by])
 
-func blast_props(p: Vector3, r: float, dmg: float) -> void:
+func blast_props(p: Vector3, r: float, dmg: float, by := Net.my_id) -> void:
 	for k in prop_body:
 		var o: Vector2 = prop_body[k].mid; if absf(o.x - p.x) > 66 + r or absf(o.y - p.z) > 66 + r: continue
 		for t in data.props[k]:
@@ -868,7 +868,7 @@ func blast_props(p: Vector3, r: float, dmg: float) -> void:
 			var src: PackedFloat32Array = data.props[k][t]
 			for i in range(0, src.size(), 6):
 				var dx := src[i] - p.x; var dz := src[i + 2] - p.z
-				if dx * dx + dz * dz < r * r and absf(src[i + 1] - p.y) < r + 4.0: _dent(k, t, i / 6, dmg)
+				if dx * dx + dz * dz < r * r and absf(src[i + 1] - p.y) < r + 4.0: _dent(k, t, i / 6, dmg, by)
 
 func break_prop(cx: int, cz: int, t: String, i: int, by: int) -> void:
 	var k := Vector2i(cx, cz)

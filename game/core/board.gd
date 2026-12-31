@@ -25,7 +25,7 @@ static func begin(wave: int) -> Dictionary: return {"tok": "", "from": wave, "t"
 static func sane(r) -> bool: return r is Dictionary and r.get("tok") is String and r.tok.length() < 80 and r.get("from") is int and r.get("t") is float and is_finite(r.t) and ["ok", "cheat", "lives", "fly"].all(func(k): return r.get(k) is bool)
 static func shared() -> Dictionary:
 	## What everybody in the room has in common.
-	var r := Game.run; return {"tok": str(r.get("tok", "")), "from": int(r.get("from", 1)), "t": float(r.get("t", 0.0)), "ok": r.get("ok", true) == true, "cheat": r.get("cheat", false) == true, "lives": r.get("lives", false) == true, "fly": r.get("fly", false) == true}
+	var r := Game.run; return {"tok": str(r.get("tok", "")), "from": int(r.get("from", 1)), "t": float(r.get("t", 0.0)), "ok": r.get("ok", true) == true, "cheat": r.get("cheat", false) == true, "lives": r.get("lives", false) == true, "fly": r.get("fly", false) == true}.merged({"mate": true} if r.get("mate", false) else {})
 static func kept() -> Dictionary:
 	## And what a save has on top: whether it was in the middle of a wave, and how you were doing.
 	if Game.run.is_empty(): return {}
@@ -45,14 +45,14 @@ static func card() -> Dictionary:
 func ask() -> void:
 	## A ticket for this run, as early as the server answers.
 	var r := Game.run
-	if asking or not loud or not r.get("ok", false) or r.get("tok", "") != "" or Floors.wave > LATEST or not Net.online and not Game.settings.board: return
+	if asking or not loud or not r.get("ok", false) or r.get("mate", false) or r.get("tok", "") != "" or Floors.wave > LATEST or not Net.online and not Game.settings.board: return
 	asking = true; _call("/run", {"wave": Floors.wave}, func(d):
 		asking = false; if not d.get("run") is String or not is_same(r, Game.run) or r.tok != "": return
 		r.tok = d.run; Game.save(); if Net.is_host and Waves.I.on(): Waves.I._tell())
 
 func fallen(w: int, c: Dictionary) -> void:
 	last = {"wave": w, "run": shared(), "cards": {Net.my_id: c}}; rank = 0; var tok: String = last.run.tok
-	state = "cheat" if last.run.cheat else "old" if not last.run.ok else ("off" if not Game.settings.board else ("none" if tok == "" else "sending"))
+	state = "cheat" if last.run.cheat else "mate" if last.run.get("mate", false) else "old" if not last.run.ok else ("off" if not Game.settings.board else ("none" if tok == "" else "sending"))
 	if tok != "": mine.runs.push_front(id_of(tok)); mine.runs = mine.runs.slice(0, 60)
 	if state != "sending": return
 	_note(); busy[tok] = true; await get_tree().create_timer(1.5 if Net.is_host else 3.0, true, false, true).timeout; busy.erase(tok); _send(tok)      # by then the others have shown their builds

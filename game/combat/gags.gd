@@ -66,10 +66,10 @@ func clear() -> void:
 static func plus(c: Dictionary, m: Dictionary) -> float:
 	## Added damage that depends on who shoots. Only they know, and only they deal it.
 	if c.team == 1 or not c.auth or Game.player == null: return 0.0
-	var v := 0.0; var pl := Game.player
+	var v := 0.0; var pl: Node3D = Game.player if Combat.ours(c) else Combat.doer(c); if pl == null: return 0.0
 	if m.has("fed") and pl.hp >= pl.max_hp * FULL: v += m.fed
-	if m.has("brain"): v += Bets.brains(m, Game.powers[clampi(c.get("i", 0), 0, 1)].pot.mana)
-	if m.has("interest"): v += m.interest * Bets.INTEREST * Game.grown.get("interest", 0)
+	if m.has("brain"): v += Bets.brains(m, Combat.powers_of(pl)[clampi(c.get("i", 0), 0, 1)].pot.mana)
+	if m.has("interest") and Combat.ours(c): v += m.interest * Bets.INTEREST * Game.grown.get("interest", 0)
 	return v
 
 func dress(p: Combat.Proj, n: int) -> void:
@@ -77,9 +77,9 @@ func dress(p: Combat.Proj, n: int) -> void:
 	var c := p.c; var m := p.m; var k := 1.0; var d := p.d; var deaf: Array = Mods.deaf(d)[0]
 	if m.has("wait") and not "wait" in deaf: k += 0.8 * m.wait; p.hold = maxf(p.hold, 1.0)
 	if m.has("rush") and is_instance_valid(c.get("src")) and "velocity" in c.src: k *= 1.0 + m.rush * minf(Vector3(c.src.velocity).length(), 40.0)
-	if m.has("pals") and c.team == 0 and is_instance_valid(c.get("src")): k *= 1.0 + m.pals * Game.players().filter(func(q): return q != c.src and not q.down and q.global_position.distance_to(c.src.global_position) < 25.0).size()
+	if m.has("pals") and c.team == 0 and is_instance_valid(c.get("src")): k *= 1.0 + m.pals * Game.crew().filter(func(q): return q != c.src and not q.down and q.global_position.distance_to(c.src.global_position) < 25.0).size()
 	if m.has("super") and mine(c): k *= 1.0 + m.super * mini(Game.player.super_n, 15)
-	if d.has("learns") and c.auth: p.dmg += Game.grown.get("opinion", 0) * c.dm * m.get("dmul", 1.0)
+	if d.has("learns") and Combat.ours(c): p.dmg += Game.grown.get("opinion", 0) * c.dm * m.get("dmul", 1.0)
 	if d.has("catch"): k *= 1.0 + d.catch * _count(who(c), "catch")
 	if d.has("ramp"): k *= 1.0 + d.ramp * _count(who(c), "ramp"); _stack(who(c), "ramp", 10, 0.75)
 	if d.has("queue") and p.depth < Combat.STAGE: p.hold = maxf(p.hold, d.queue * (n % int(d.n)))
@@ -90,8 +90,9 @@ func dress(p: Combat.Proj, n: int) -> void:
 		p.aff = d.aff; var dm: float = c.dm * m.get("dmul", 1.0) * k
 		if dm != 1.0 and (d.aff.has("drop") or d.aff.has("pop") or d.aff.has("bleed")): p.aff = d.aff.duplicate(); for q in ["drop", "pop", "bleed"]: if p.aff.has(q): p.aff[q] *= dm
 		if d.aff.has("scald"): p.aff = {"scald": p.dmg}
-	if d.has("washes") and mine(c): var pl := Game.player; pl.burn = 0.0; pl.tox = 0.0; pl.chill = 0.0; pl.cold = 0.0
-	if d.has("hover") and mine(c) and p.depth < Combat.STAGE and not Game.player.is_on_floor(): Game.player.velocity.y = maxf(Game.player.velocity.y, d.hover)
+	var me := Combat.doer(c)
+	if d.has("washes") and me: var pl := me; pl.burn = 0.0; pl.tox = 0.0; pl.chill = 0.0; pl.cold = 0.0
+	if d.has("hover") and me and p.depth < Combat.STAGE and not me.is_on_floor(): me.velocity.y = maxf(me.velocity.y, d.hover)
 	if d.has("bait") and Net.is_host and c.team == 0: var b := Bait.new(); b.p = p; add_child(b); b.global_position = p.pos; baits.append(b)
 
 func _count(id: int, what: String) -> int: var q: Array = stacks.get(str(id) + what, [0, -9.0]); return q[0] if q[1] > now() else 0
@@ -144,13 +145,13 @@ func begin(p: Combat.Proj, dir: Vector3, k: int) -> void:
 		"portal": _doors(p, dir, first)
 		"veil":
 			veiled[who(c)] = now() + p.life; Fx.smoke(p.pos, Color("9ab0ff"), 12, 1.4, 2.0); Sfx.at("magic", p.pos, -4.0, 1.5)
-			if mine(c): Game.player.veil_t = p.life
+			if Combat.doer(c): Combat.doer(c).veil_t = p.life
 		"cheer":
-			Fx.shell(p.pos, 14.0, p.col, 0.6, true); Sfx.at("roar", p.pos, -8.0, 1.4); var pl := Game.player
-			if pl and c.team == 0 and (mine(c) or pl.center().distance_to(p.pos) < 40.0): pl.hurry_t = p.life; Fx.word(pl.center() + Vector3.UP * 1.4, Loc.t("Faster!"), p.col, true)
+			Fx.shell(p.pos, 14.0, p.col, 0.6, true); Sfx.at("roar", p.pos, -8.0, 1.4)
+			for pl in Combat.judged(): if c.team == 0 and (pl == Combat.doer(c) or pl.center().distance_to(p.pos) < 40.0): pl.hurry_t = p.life; Fx.word(pl.center() + Vector3.UP * 1.4, Loc.t("Faster!"), p.col, true)
 		"leave":
 			gilded[who(c)] = now() + p.life; Fx.shell(p.pos, 2.0, p.col, 0.4); Sfx.at("coin", p.pos, -4.0, 0.7)
-			if mine(c): var pl := Game.player; pl.leave_t = p.life; pl.iframe = maxf(pl.iframe, p.life); pl.burn = 0.0; pl.tox = 0.0; pl.chill = 0.0; pl.cold = 0.0
+			if Combat.doer(c): var pl := Combat.doer(c); pl.leave_t = p.life; pl.iframe = maxf(pl.iframe, p.life); pl.burn = 0.0; pl.tox = 0.0; pl.chill = 0.0; pl.cold = 0.0
 		"bottle":
 			Fx.shell(p.pos, 1.8, p.col, 0.35); Sfx.at("magic", p.pos, -6.0, 0.8)
 			if mine(c) and Game.player.bottle_t <= 0.0: Game.player.bottle_t = p.life; Game.player.bottled = 0.0; Game.player.bottle_m = _plain(p.m)
@@ -171,14 +172,15 @@ func _set_up(p: Combat.Proj, dir: Vector3, flat: Vector3) -> void:
 	p.pos = _stand(p.pos + flat * minf(2.0, Vector2(o.x, o.z).length() * 0.5), 1.0); if to.distance_to(p.pos) > 0.3: p.dirv = (to - p.pos).normalized()
 static func face(src: Node3D, from: Vector3) -> Vector3:
 	## Where somebody looks right now.
-	if src is Player: return (src.aim_point() - from).normalized()
+	if src is Player or src is Mate and not src.remote: return (src.aim_point() - from).normalized()
+	if src is Mate: return src.look_dir()
 	if src is Puppet: return Vector3(-sin(src.ty) * cos(src.pitch), sin(src.pitch), -cos(src.ty) * cos(src.pitch))
 	return Vector3.FORWARD
 
 # ------------------------------------------------------------------ over at once
 func _cone(p: Combat.Proj) -> void:
 	## Everybody in front of you, now. The one that hits many times goes on doing it for as long as it lives.
-	var C := Combat.I; var c := p.c; var d := p.d; if p.held or p.depth < Combat.STAGE and is_instance_valid(c.get("src")) and "rig" in c.src: p.held = true; p.pos = c.src.center() + Vector3.UP * 0.3; if mine(c) and p.age > 0.0: p.dirv = face(c.src, p.pos)
+	var C := Combat.I; var c := p.c; var d := p.d; if p.held or p.depth < Combat.STAGE and is_instance_valid(c.get("src")) and "rig" in c.src: p.held = true; p.pos = c.src.center() + Vector3.UP * 0.3; if Combat.doer(c) and p.age > 0.0: p.dirv = face(c.src, p.pos)
 	var far: float = d.far * p.size; var dir := p.dirv; var l := []; var n := 0
 	for i in 12: var v := dir.rotated(Vector3.UP, deg_to_rad(randf_range(-0.5, 0.5) * d.wide)).normalized() + Fx.rv() * 0.08; Fx.p(p.pos + v * 0.6, v * far * randf_range(1.5, 2.6), p.col.lerp([Color.WHITE, Color("5cf2ff"), Color("ffe05c"), Color("8dff4a")][i % 4], 0.8) if d.get("hits", 1) > 1 else p.col, 0.4, 0.22, 0.1, 0.0, 1.5, 0.4, 0.0, 1.0 if d.get("hits", 1) > 1 else 0.0)
 	if c.team == 0:
@@ -345,7 +347,7 @@ func _child(p: Combat.Proj, g: Dictionary, at: Vector3, dir: Vector3, k: float) 
 func _help(p: Combat.Proj, dt: float, src: Node3D) -> void:
 	var C := Combat.I; var d := p.d
 	if src and (d.has("beside") or d.has("behind")):
-		var f: Vector3 = -src.rig.global_basis.z if "rig" in src and src.rig else Vector3.FORWARD; if src is Player: f = src.aim_flat()
+		var f: Vector3 = -src.rig.global_basis.z if "rig" in src and src.rig else Vector3.FORWARD; if src is Player or src is Mate: f = src.aim_flat()
 		var to: Vector3 = _stand(src.global_position + p.side * 1.9 + Vector3.UP, 0.45) if d.has("beside") else src.center() - f * 0.9 + f.cross(Vector3.UP) * (1.6 if sin(p.phase) > 0.0 else -1.6) + Vector3.UP * 1.3
 		p.vel = (to - p.pos) * 6.0; p.pos = p.pos.lerp(to, 1.0 - exp(-dt * 7.0)) if p.pos.distance_to(to) < 25.0 else to; p.dirv = f
 	p.tick -= dt; if p.tick > 0.0 or p.c.team == 1: return
@@ -401,11 +403,11 @@ const BREATH := 1.6
 func _charge(p: Combat.Proj, _dt: float, src: Node3D) -> void:
 	## Breathing in for as long as the button is held. Whoever cast it says when it is over, see _on_go.
 	if src: p.pos = src.center() + Vector3.UP * 0.35 + p.dirv * 0.9; p.dirv = face(src, p.pos)
-	var held := p.held and mine(p.c); var i: int = clampi(p.c.get("i", 0), 0, 1); var u := clampf(p.age / BREATH, 0.0, 1.0); for _k in 2: var o := Fx.rv() * (1.0 + 2.5 * u); Fx.p(p.pos + o, -o * 3.5, p.col, 0.28, 0.16 + 0.2 * u, 0.02)
-	var goes_on: bool = Game.player.holding[i] and p.age < BREATH if held else p.age < (BREATH + 0.5 if p.held else 0.35)
+	var me := Combat.doer(p.c) if p.held else null; var held := me != null; var i: int = clampi(p.c.get("i", 0), 0, 1); var u := clampf(p.age / BREATH, 0.0, 1.0); for _k in 2: var o := Fx.rv() * (1.0 + 2.5 * u); Fx.p(p.pos + o, -o * 3.5, p.col, 0.28, 0.16 + 0.2 * u, 0.02)
+	var goes_on: bool = me.holding[i] and p.age < BREATH if held else p.age < (BREATH + 0.5 if p.held else 0.35)
 	if goes_on: return
 	if not p.held: u = 1.0      # out of a trigger there is nobody to hold it
-	if held: Net.send_all("gag", [p.dirv, u])
+	if held: Net.send_all("gag", [p.dirv, u] + ([me.pid] if me is Mate else []))
 	let_go(p, p.dirv, u)
 func let_go(p: Combat.Proj, dir: Vector3, u: float) -> void:
 	if p.dead: return
@@ -421,14 +423,15 @@ func _crowd(p: Combat.Proj, _dt: float, src: Node3D) -> bool:
 	if p.vel != Vector3.ZERO: return false      # it is on its way, like any other shot
 	if src: p.pos = src.center() + Vector3.UP * (3.0 + p.size)
 	p.ppos = p.pos; if randf() < 0.6: var o := Fx.rv() * 4.0; Fx.p(p.pos + o, -o * 2.0, p.col, 0.45, 0.25, 0.03)
-	var m := mine(p.c); if p.age < p.d.l - 0.05 or not m and p.held and p.age < p.d.l + 0.6: p.life = p.age + 1.0; return true
-	var u := face(src, p.pos) if src and p.held else p.dirv; if m: Net.send_all("gag", [u, -1.0])
+	var me := Combat.doer(p.c); var m := me != null; if p.age < p.d.l - 0.05 or not m and p.held and p.age < p.d.l + 0.6: p.life = p.age + 1.0; return true
+	var u := face(src, p.pos) if src and p.held else p.dirv; if m: Net.send_all("gag", [u, -1.0] + ([me.pid] if me is Mate else []))
 	throw(p, u); return true
 func throw(p: Combat.Proj, u: Vector3) -> void: p.vel = u * p.d.s * p.m.get("smul", 1.0); p.dirv = u; p.life = p.age + 4.0; p.org = p.pos; p.look = Vector3.ZERO; Sfx.at("wind", p.pos, 2.0, 0.6)
 
 func _ready() -> void: Net.on("gag", _on_go)
 func _on_go(from: int, a: Array) -> void:
 	## Somebody else lets go of what they were holding.
+	if a.size() == 3 and from == Net.host_id and a[2] is int and a[2] <= Mates.PID: from = a.pop_back()      # an AI teammate does
 	if a.size() != 2 or not a[0] is Vector3 or not a[1] is float or not a[0].is_finite(): return
 	var u: Vector3 = a[0].normalized(); if u.length() < 0.5: return
 	for p in Combat.I.projs:
@@ -447,14 +450,14 @@ func gone(p: Combat.Proj, on: Node3D) -> bool:
 			Fx.debris(p.pos, Color("8a7a66"), 6, 6.0); Sfx.at("thud", p.pos, -4.0); if p.trig == Mods.TRIG_HIT: C._trigger(p, p.pos + Vector3.UP * 0.3, p.dirv, false)
 			return true
 		"grapple":
-			if mine(c) and (on != null or p.age < p.life):
-				var pl := Game.player; var o := p.pos - pl.center(); pl.velocity = o.normalized() * clampf(o.length() * 2.1, 14.0, 38.0) + Vector3.UP * (5.0 if on == null else 3.0); pl.launched = true; pl.coyote = 0.0; Sfx.play("dash", -6.0)
+			if Combat.doer(c) and (on != null or p.age < p.life):
+				var pl := Combat.doer(c); var o: Vector3 = p.pos - pl.center(); pl.velocity = o.normalized() * clampf(o.length() * 2.1, 14.0, 38.0) + Vector3.UP * (5.0 if on == null else 3.0); pl.launched = true; pl.coyote = 0.0; Sfx.play("dash", -6.0)
 	if p.d.has("returns") and on != null and not p.back and src and p.trig != Mods.TRIG_DEATH: go_home(p); return true
 	if p.d.has("catch") and on == null and not p.back and src and p.age < p.life and p.split == 0:      # off a wall or the ground
 		if p.xr > 0.0: C._blow(p, p.pos)
 		C.element_at(p.pos, maxf(p.xr, 0.8), p.el, p); if p.trig == Mods.TRIG_HIT: C._trigger(p, p.pos, p.vel.normalized(), false)
 		Fx.sparks(p.pos, p.col, 5, 6.0, 0.25); Sfx.at("bounce", p.pos, -10.0); p.vel *= -0.4; turn_back(p); return true
-	if p.m.has("trophy") and not p.did and on == null and mine(c) and not c.has("prize"): c["prize"] = true; var w: Power = Game.powers[clampi(c.get("i", 0), 0, 1)]; w.mana = minf(w.mana + maxf(p.d.mana, 0.0), w.pot.mana); Fx.word(p.pos, Loc.t("Well tried"), Color("6fb4ff"))
+	if p.m.has("trophy") and not p.did and on == null and Combat.doer(c) and not c.has("prize"): c["prize"] = true; var w: Power = Combat.powers_of(Combat.doer(c))[clampi(c.get("i", 0), 0, 1)]; w.mana = minf(w.mana + maxf(p.d.mana, 0.0), w.pot.mana); Fx.word(p.pos, Loc.t("Well tried"), Color("6fb4ff"))
 	return false
 static func turn_back(p: Combat.Proj) -> void:
 	p.back = true; p.hit.clear(); if p.d.has("catch"): p.life = p.age + 3.0; p.fl |= Mods.F_PHASE      # nothing keeps a Dodgeball from its way home
@@ -471,7 +474,7 @@ func drag(p: Combat.Proj, dt: float) -> void:
 	## Magnetised: whoever it passes comes along for a while.
 	p.pull -= dt; if p.pull > 0.0 or not p.c.auth or p.c.team == 1: return
 	p.pull = 0.12; var u := Combat._head(p)
-	for e in _near(p.pos, 3.2, 0): if not e.boss: Combat.I.hits.append([e.eid, 0.0, 0, ((p.pos + u * 2.0 - e.center()).normalized() + u) * 4.5 * minf(p.m.drag, 3.0), 0])
+	for e in _near(p.pos, 3.2, 0): if not e.boss: Combat.I.bill(p.c, [e.eid, 0.0, 0, ((p.pos + u * 2.0 - e.center()).normalized() + u) * 4.5 * minf(p.m.drag, 3.0), 0])
 
 # ------------------------------------------------------------------ a hit
 static func seen(e: Node3D, m: Dictionary, aff: Dictionary) -> void:
@@ -480,16 +483,17 @@ static func seen(e: Node3D, m: Dictionary, aff: Dictionary) -> void:
 	if m.has("glitter"): e.glitters = true
 	if aff.has("hat") and not e.boss: e.hat_until = now() + aff.hat
 
-func odds(e: Node3D, m: Dictionary, aff: Dictionary) -> float:
+func odds(e: Node3D, m: Dictionary, aff: Dictionary, c := {}) -> float:
 	## How much harder it hits because of who is hit, and when. Asked before the damage is dealt.
 	var k := 1.0; var id: int = e.eid
 	if m.has("first") and e.hpf > 0.999: k *= 1.0 + m.first
 	if m.has("last") and e.hpf < 0.34: k *= 1.0 + m.last
-	if m.has("hurt") and Game.player and Game.player.hp < Game.player.max_hp * 0.5: k *= 1.0 + m.hurt
+	var ai := c.has("mate"); var me: Node3D = Combat.doer(c) if ai else Game.player
+	if m.has("hurt") and me and me.hp < me.max_hp * 0.5: k *= 1.0 + m.hurt
 	if m.has("lucky"): var n := int(m.lucky + randf()); if n > 0: k *= 1.0 + 2.0 * n; Fx.sparks(e.center(), Color("ffd23f"), 10, 9.0)
-	if m.has("otp"): k *= 1.0 + minf(m.otp * fight, 1.2 * m.otp / 0.04)
-	if m.has("grudge"): k *= 1.0 + m.grudge * (minf(rage[1], 10.0) if rage[0] == id and now() - rage[2] < 5.0 else 0.0)
-	if aff.has("prick"): var q: Array = e.notes.get("prick", [0, -9.0]); var had: int = q[0] if q[1] > now() else 0; k *= 1.0 + aff.prick * had; e.notes["prick"] = [mini(had + 1, 10), now() + 6.0]
+	if m.has("otp") and not ai: k *= 1.0 + minf(m.otp * fight, 1.2 * m.otp / 0.04)
+	if m.has("grudge") and not ai: k *= 1.0 + m.grudge * (minf(rage[1], 10.0) if rage[0] == id and now() - rage[2] < 5.0 else 0.0)
+	if aff.has("prick"): var mark := "prick" if not ai else "prick%d" % c.mate; var q: Array = e.notes.get(mark, [0, -9.0]); var had: int = q[0] if q[1] > now() else 0; k *= 1.0 + aff.prick * had; e.notes[mark] = [mini(had + 1, 10), now() + 6.0]
 	return k
 var rage := [-1, 0, -9.0]      # whom you are angry with, how many hits it has been, and since when
 
@@ -522,24 +526,34 @@ func after(e: Node3D, dmg: float, m: Dictionary, aff: Dictionary, c: Dictionary)
 		else: Fx.word(e.center() + Vector3.UP * (e.half + 0.5), "%d / %d" % [n, aff.mark], Color("ffc04a"))
 	if aff.has("mend"): pass
 
+func after_mate(e: Node3D, dmg: float, m: Dictionary, aff: Dictionary, c: Dictionary) -> void:
+	## The same for an AI teammate. What needs a purse, a run or a grudge of its own is not in here, see MateKit.
+	if m.has("linger"): owe(e, dmg * m.linger, 0.25, 16, c)
+	if aff.has("scald"): owe(e, aff.scald, 0.25, 8, c)
+	if m.has("echo"): owe(e, dmg * m.echo, 0.25, 1, c)
+	if m.has("spill") and not e.boss and not e.is_dummy() and dmg - e.hp > 1.0: todo.append(_spill.bind(e, dmg - e.hp, 5, c))
+	if aff.has("mark"):
+		var k := "mark%d" % c.mate; var n: int = e.notes.get(k, 0) + 1; e.notes[k] = n; if n >= int(aff.mark): e.notes.erase(k); todo.append(_pop.bind(e.center(), aff.pop, c))
+
 func _pop(at: Vector3, dmg: float, c: Dictionary) -> void: Combat.I.explode(at, 4.4, dmg, 0, c, 9.0, Color("ffc04a")); Sfx.at("coin", at, -2.0, 0.8)
-func _spill(e: Node3D, over: float, left: int) -> void:
+func _spill(e: Node3D, over: float, left: int, c := {}) -> void:
 	var from: Vector3 = e.center() if is_instance_valid(e) else Vector3.INF; if not from.is_finite() or left <= 0: return
 	var t := Combat.I.nearest(from, 14.0, 0, {e.eid: true}); if t == null: return
-	Fx.bolt(from, t.center(), Color("fff0c0"), 0.25); pay(t, over); if not t.boss and over - t.hp > 1.0: todo.append(_spill.bind(t, over - t.hp, left - 1))
+	Fx.bolt(from, t.center(), Color("fff0c0"), 0.25); pay(t, over, c); if not t.boss and over - t.hp > 1.0: todo.append(_spill.bind(t, over - t.hp, left - 1, c))
 
 const TICK := 0.25
-func owe(e: Node3D, dmg: float, delay: float, parts := 1) -> void:
+func owe(e: Node3D, dmg: float, delay: float, parts := 1, c := {}) -> void:
 	## Damage that comes later. All that is due to one monster at one moment lands as one hit.
 	if dmg <= 0.0: return
-	var q: Dictionary = dues.get_or_add(e.eid, {"e": e, "b": {}}); var t := int(now() / TICK) + maxi(roundi(delay / TICK), 1)
+	var q: Dictionary = dues.get_or_add(e.eid if not c.has("mate") else Vector2i(e.eid, c.mate), {"e": e, "b": {}, "c": {} if not c.has("mate") else {"mate": c.mate}}); var t := int(now() / TICK) + maxi(roundi(delay / TICK), 1)
 	for i in parts: q.b[t + i] = q.b.get(t + i, 0.0) + dmg / parts
-func pay(e: Node3D, dmg: float) -> void:
+func pay(e: Node3D, dmg: float, c := {}) -> void:
 	if dmg <= 0.0 or not is_instance_valid(e) or e.dead: return
+	if c.has("mate"): Combat.I.bill(c, [e.eid, dmg, 0, Vector3.ZERO, 0]); e.shown = 4.0; return
 	Combat.I.hits.append([e.eid, dmg, 0, Vector3.ZERO, 0]); e.shown = 4.0; if dmg >= 0.5: Game.on_hit(false, dmg, e); Fx.number(e.center() + Vector3.UP * minf(e.half, 2.0) + Fx.rv() * 0.4, dmg, Color("ffb98a"))
 func mend(p: Combat.Proj, at: Vector3) -> void:
 	## Group Health Plan: whoever of you is near, on their own screen.
-	var pl := Game.player; if pl and p.c.team == 0 and not pl.down and (mine(p.c) or pl.center().distance_to(at) < 14.0): pl.heal(p.d.mend * p.m.get("dmul", 1.0), true)
+	for pl in Combat.judged(): if p.c.team == 0 and not pl.down and (pl == Combat.doer(p.c) or pl.center().distance_to(at) < 14.0): pl.heal(p.d.mend * p.m.get("dmul", 1.0), true)
 
 func fell(e: Enemy, by: int) -> void:
 	## A monster is gone, on every screen. by: whose hit it was.
@@ -579,7 +593,7 @@ func _physics_process(dt: float) -> void:
 	var tick := int(now() / TICK)
 	for id in dues.keys():
 		var q: Dictionary = dues[id]; if not is_instance_valid(q.e) or q.e.dead: dues.erase(id); continue
-		for t in q.b.keys(): if t <= tick: pay(q.e, q.b[t]); q.b.erase(t)
+		for t in q.b.keys(): if t <= tick: pay(q.e, q.b[t], q.c); q.b.erase(t)
 		if q.b.is_empty(): dues.erase(id)
 	for id in sick.keys():
 		if not sick.has(id): continue
@@ -601,7 +615,7 @@ func _physics_process(dt: float) -> void:
 var _faded := {}
 func _ghosts() -> void:
 	## Whoever is hidden is only half there, and whoever is on leave is gold.
-	for q in Game.players():
+	for q in Game.crew():
 		if not "rig" in q or q.rig == null: continue
 		var h := hidden(q.pid); var g: bool = gilded.get(q.pid, -9.0) > now(); var k := 0.55 if h else 0.0
 		if _faded.get(q.pid, 0.0) != k: _faded[q.pid] = k; q.rig.mat.set_shader_parameter("dissolve", k)

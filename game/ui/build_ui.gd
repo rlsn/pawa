@@ -926,7 +926,7 @@ func undo() -> void:
 const NAV := ["friend", "look", "slot", "gift", "potslot", "inv", "pot", "more", "filter", "lens", "scrap", "undo", "close", "ground", "drink", "answer", "core", "perk", "mine", "choose", "target", "sweep", "pack", "immortal", "why", "whytab", "whypage"]
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	if not visible or not e.pressed or Game.act_of(e) != "": return
+	if not visible or not e.pressed or not Game.act_of(e) in ["", "run", "comm"]: return      # these two can wait: X clears a card in here, and sprints out there
 	var d: Vector2 = {KEY_LEFT: Vector2.LEFT, KEY_RIGHT: Vector2.RIGHT, KEY_UP: Vector2.UP, KEY_DOWN: Vector2.DOWN}.get(e.physical_keycode, Vector2.ZERO)
 	if seek.has_focus():      # down goes from the field into the bag, everything else is typing
 		if d != Vector2.DOWN: return
