@@ -701,7 +701,7 @@ func _crew() -> void:
 		if d < arena_r + 60.0: n += 1
 		if d < arena_r + 8.0 and not p.down: credit.get_or_add(p.pid, 0.0)
 	n = maxi(n, 1); fewer = fewer + 1 if n < party else 0
-	var a := Mates.weigh(arena, arena_r + 60.0); if a < aid and n >= party: fewer += 1
+	var a := Mates.weigh(arena, arena_r + 60.0, true); if a < aid and n >= party: fewer += 1
 	if n > party or a > aid or fewer >= 5: fewer = 0; Net.cast_all("escale", [eid, n] if a == 0.0 else [eid, n, a])
 
 func state() -> Dictionary: return {"phase": phase, "wave": wave, "arena": arena, "sig": since_sig, "shell": shell_t, "credit": credit, "shares": shares, "seal": seal_state()}

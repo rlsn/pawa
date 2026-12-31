@@ -111,7 +111,7 @@ func spawn(type: String, p: Vector3, level: float, elite := -1, deck := [], camp
 	while by_id.has(next_id): next_id += 1
 	var party := 0             # health follows who is here to fight it, not who is in the room
 	for q in Game.players(): if q.global_position.distance_to(p) < 130.0: party += 1
-	var aid := Mates.weigh(p, 130.0)
+	var aid := Mates.weigh(p, 130.0, type.begins_with("boss:"))
 	Net.cast_all("espawn", [next_id, type, p, level, elite, deck, 1.0, camp, maxi(party, 1)] + ([aid] if aid > 0.0 else []))
 	return by_id[next_id]
 

@@ -130,6 +130,8 @@ func s_mate_run() -> void:
 	# monsters
 	Mates.weight = 0.5; var e := Enemies.I.spawn("thug", o + Vector3(0, 0, -30), 2.0); var both := e.maxhp; Mates.weight = 0.0; var f := Enemies.I.spawn("thug", o + Vector3(0, 0, -30), 2.0); is_so("a monster is tougher by its weight, and pays for one human", is_equal_approx(both / f.maxhp, 1.2) and e.party == 1 and e.aid == 0.5 and f.aid == 0.0, [both / f.maxhp, e.party, e.aid]); Mates.weight = 0.5
 	var ids := Enemies.I.participants(e); is_so("and only humans get loot", ids == [Net.my_id], ids); var had: int = Game.stats.kills; e.take(1e12, 0, Vector3.ZERO, M.pid); await ticks(2); is_so("its kills are not yours", not is_instance_valid(e) and Game.stats.kills == had and M.kills == 1, [Game.stats.kills, had, M.kills]); calm(); Game.drops.clear()
+	calm(); var b := Enemies.I.spawn("boss:hoa", o + Vector3(0, 0, -30), 2.0) as Boss; var alone := b.maxhp / (1.0 + b.aid); is_so("a boss has a weight of its own", is_equal_approx(b.aid, Mates.boss_weight) and b.party == 1, [b.aid, b.party])
+	b.arena = o; b._crew(); is_so("and keeps it in the fight", is_equal_approx(b.aid, Mates.boss_weight) and is_equal_approx(b.maxhp, alone * (1.0 + Mates.boss_weight)), [b.aid, b.maxhp / alone]); calm(); Game.boss = null; await wait(0.2)
 	# you help it
 	M.iframe = 0.0; M.fall(); is_so("it goes down", M.down and M.hp == 0.0 and not Game.all_down()); P.global_position = M.global_position + Vector3(1.2, 0, 0); P.bot = {Game.KEYS["use"][0]: true}; await wait(0.6); is_so("you dance for it", Rescue.helper(M) == P, Rescue.helper(M)); await wait(1.6); is_so("and it is back on its feet", not M.down and M.hp > 0.0 and M.hp < M.max_hp, [M.down, M.hp]); P.bot = {"x": 1}
 	# it helps you
