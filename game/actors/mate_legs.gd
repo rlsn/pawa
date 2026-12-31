@@ -23,7 +23,8 @@ const STEP := 0.35             # anything lower is no obstacle: a small hop at m
 const FLOAT := -1.12           # where somebody swimming has their feet
 const SLICE := 200             # microseconds of searching per frame while there is something to do meanwhile
 const HURRY := 420             # and while it stands there waiting for the answer
-const MOST := 5000             # squares looked at before it makes do with the best one so far
+const MOST := 5000             # squares looked at before it makes do with the best one so far,
+const STALE := 2200            # and how many without getting any closer
 const FAR := 85.0              # further behind than this nobody catches up on foot
 enum { WALK, SWIM, DOWN, HOPS, LEAPS, OVER }
 
@@ -203,7 +204,7 @@ var _col := {}                 # square -> the first one that was found there
 var _bins: Array = []          # what is still to be looked at, by what the way through it would cost
 var _low := 0; var _base := 0.0
 var _goal := Vector3.ZERO; var _best := 0; var _best_d := 0.0
-var _busy := false; var _seen := 0; var _start := Vector3.ZERO; var _begun := 0.0; var _draft := false; var _wait := false      # where and when the search began, whether _way is only the best it had after a while, and whether to stay there until it is through
+var _busy := false; var _seen := 0; var _fresh := 0; var _start := Vector3.ZERO; var _begun := 0.0; var _draft := false; var _wait := false      # where and when the search began, whether _way is only the best it had after a while, and whether to stay there until it is through
 var _tries := 0
 const SIDE: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1)]
 const PULL := 1.12             # a little greedy: it finds a good way much sooner than the best one
@@ -215,7 +216,7 @@ func _guess(p: Vector3) -> float:
 func _search(from: Vector3, to: Vector3) -> void:
 	_begun = _t; _draft = false
 	_pos = PackedVector3Array([from]); _from = PackedInt32Array([-1]); _cost = PackedFloat32Array([0.0]); _how = PackedByteArray([WALK]); _shut = PackedByteArray([0])
-	_goal = to; _at.clear(); _col.clear(); _bins = []; _forget(); _start = from; _low = 0; _base = _guess(from); _best = 0; _best_d = _base; _seen = 0
+	_goal = to; _at.clear(); _col.clear(); _bins = []; _forget(); _start = from; _low = 0; _base = _guess(from); _best = 0; _best_d = _base; _seen = 0; _fresh = 0
 	_put(0, 0.0); _busy = true; plans += 1
 
 func _put(i: int, f: float) -> void:
@@ -228,7 +229,7 @@ func _work(slice: int) -> void:
 	var end := Time.get_ticks_usec() + slice
 	while true:
 		while _low < _bins.size() and _bins[_low].is_empty(): _low += 1
-		if _low >= _bins.size() or _seen >= MOST: _done(_best, false); return
+		if _low >= _bins.size() or _seen >= MOST or _seen - _fresh > STALE: _done(_best, false); return
 		var bin: PackedInt32Array = _bins[_low]; var i := bin[-1]; bin.resize(bin.size() - 1); _bins[_low] = bin
 		if _shut[i]: continue
 		_shut[i] = 1; _seen += 1; looked += 1
@@ -252,7 +253,7 @@ func _work(slice: int) -> void:
 				_pos.append(q); _from.append(i); _cost.append(g + w); _how.append(_k); _shut.append(0)
 			elif _shut[n] or _cost[n] <= g + w: continue
 			else: _pos[n] = q; _from[n] = i; _cost[n] = g + w; _how[n] = _k
-			var e := _guess(q); if e < _best_d: _best_d = e; _best = n
+			var e := _guess(q); if e < _best_d - 0.3: _best_d = e; _best = n; _fresh = _seen
 			_put(n, g + w + e)
 		if Time.get_ticks_usec() > end: return
 
@@ -330,7 +331,7 @@ func _walk(m: CharacterBody3D, me: Vector3, go: Vector3, near: float, run: bool,
 		if _free_way: _busy = false; _way = PackedVector3Array(); _end = Vector3.INF; _tries = 0
 		else:
 			var off := _end.distance_to(goal) if _end != Vector3.INF else INF
-			if not _busy and on and _plan_t <= 0.0 and (_way.is_empty() or off > 2.0 + d * 0.12 or _i >= _way.size()): _plan_t = 0.3; _size = CELL if _tries < 2 else FINE; _search(me, goal)
+			if not _busy and on and _plan_t <= 0.0 and (_way.is_empty() or off > 2.0 + d * 0.12 or _i >= _way.size()): _plan_t = 0.3; _size = CELL if _tries < 1 else FINE; _search(me, goal)
 	if _busy: _work(HURRY if _way.size() <= _i or _wait or _draft else SLICE)
 	if _busy and not _draft and _way.size() <= _i and _t - _begun > 0.35 and me.distance_to(_start) < 1.5: _sketch()
 	var aim := goal; var kind := WALK; var last := d
@@ -519,7 +520,7 @@ func _give_up(m: CharacterBody3D, me: Vector3, go: Vector3, near: float, out: Di
 	if _apart > 1.2: no = "another place"
 	elif _left > 2.5: no = "left behind"
 	elif close: no = ""
-	elif _tries >= 4: no = "no way there"
+	elif _tries >= 2: no = "no way there"
 	elif _snag >= 9: no = "stuck"
 	elif _near_t > 14.0 + d * 0.25: no = "getting nowhere"
 	if no != "": lost = true; why = "lost: " + no
@@ -543,7 +544,7 @@ static func beside(leader: Node3D, rng: RandomNumberGenerator) -> Vector3:
 			if Geo.where(p) != r: continue
 			var h := _earth(r, p.x, p.z); if h <= NONE: continue
 			var u := _under(p.x, at.y + 2.6, p.z, 7.0); if u: h = maxf(h, u.position.y) if h < at.y + 2.6 else h; if u.normal.y < 0.7: continue
-			if absf(h - at.y) > 3.0 or not wet and h <= FLOAT + 0.05 or _hot(r, p.x, p.z, _earth(r, p.x, p.z)) or h < _earth(r, p.x, p.z) + 0.3 and _steep(r, p.x, p.z, h): continue
+			if absf(h - at.y) > 3.0 or not wet and h < -0.55 or _hot(r, p.x, p.z, _earth(r, p.x, p.z)) or h < _earth(r, p.x, p.z) + 0.3 and _steep(r, p.x, p.z, h): continue
 			p.y = h + 0.05
 		if not _fits(p): continue
 		var eye := at + Vector3.UP * 1.3; _ray.from = eye; _ray.to = p + Vector3.UP * 1.3; if not _space.intersect_ray(_ray).is_empty(): continue
