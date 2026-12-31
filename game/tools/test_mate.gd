@@ -120,3 +120,38 @@ func s_mate_hurt() -> void:
 	is_so("a monster picks the nearest of you, which is it, and hits", e.target == M and (lost.call() > 0.0 or M.down), [e.target, lost.call()])
 	calm(); fresh.call(); var b := Enemies.I.spawn("boss:hoa", o + Vector3(3, 0, -20), 0) as Boss; b.intro = 0.0; b.act_cd = 999.0; b.trick_t = 999.0; put(o + Vector3(3, 0.3, 0)); await wait(0.6); is_so("so does a boss", b.target == M, b.target)
 	fresh.call(); b.mode = "charge"; b.on_act("mode", ["charge"]); b.ram_t = 0.3; b.rammed = {}; var was := M.global_position + Vector3(0, 0, -6); b.position = M.global_position + Vector3(0, 0, 3); b._contact(0.016, was); is_so("and its charge runs it over, once", lost.call() > 0.0 and b.rammed.has(M.pid) and P.hp == 5000.0, [lost.call(), b.rammed]); calm()
+
+# ------------------------------------------------------------------ what it does to a run
+func s_mate_run() -> void:
+	Enemies.I.paused = true; Weather.I.set_all("clear"); var o := open_ground(); go(o.x, o.z); await wait(0.4); calm(); Game.run = Board.begin(0); Game.stats.time = 200.0
+	is_so("nothing is noted before there is one", not Game.run.has("mate") and not Board.shared().has("mate") and not Game._state(true).has("mates"))
+	mate(); is_so("a run with one does not count for the Pawaboard", Board.shared().get("mate", false)); bare(); _alone(o); await wait(0.3)
+	# monsters
+	Mates.weight = 0.5; var e := Enemies.I.spawn("thug", o + Vector3(0, 0, -30), 2.0); var both := e.maxhp; Mates.weight = 0.0; var f := Enemies.I.spawn("thug", o + Vector3(0, 0, -30), 2.0); is_so("a monster is tougher by its weight, and pays for one human", is_equal_approx(both / f.maxhp, 1.2) and e.party == 1 and e.aid == 0.5 and f.aid == 0.0, [both / f.maxhp, e.party, e.aid]); Mates.weight = 0.5
+	var ids := Enemies.I.participants(e); is_so("and only humans get loot", ids == [Net.my_id], ids); var had: int = Game.stats.kills; e.take(1e12, 0, Vector3.ZERO, M.pid); await ticks(2); is_so("its kills are not yours", not is_instance_valid(e) and Game.stats.kills == had and M.kills == 1, [Game.stats.kills, had, M.kills]); calm(); Game.drops.clear()
+	# you help it
+	M.iframe = 0.0; M.fall(); is_so("it goes down", M.down and M.hp == 0.0 and not Game.all_down()); P.global_position = M.global_position + Vector3(1.2, 0, 0); P.bot = {Game.KEYS["use"][0]: true}; await wait(0.6); is_so("you dance for it", Rescue.helper(M) == P, Rescue.helper(M)); await wait(1.6); is_so("and it is back on its feet", not M.down and M.hp > 0.0 and M.hp < M.max_hp, [M.down, M.hp]); P.bot = {"x": 1}
+	# it helps you
+	P.max_hp = 100.0; P.hp = 100.0; P.iframe = 0.0; P.god = false; P.hurt(1e9, 0, Vector3.ZERO, null, true); await ticks(2); is_so("you are down, and the run goes on because it stands", P.down and not Game.all_down() and Mates.hope() and not Game.run.get("over", false)); await wait(4.0); is_so("even after a while", Game.world != "" and not Game.ended)
+	M.bot = {"go": P.global_position, "near": 1.0, "run": true, "help": true, "look": P.center()}; M.legs = MateLegs.new(); await wait(4.0); is_so("it gets you up", not P.down and P.hp > 0.0, [P.down, M.help_t, M.global_position.distance_to(P.global_position)]); M.bot = {"go": Vector3.INF}
+	# a save
+	Mates.I.order(M, "hold", o); var name := M.pname; var kit := M.kit.duplicate(true); Game.save(); var d: Dictionary = Marshalls.base64_to_variant(Game.worlds.all[Game.world].w); is_so("the save knows it", d.get("mates", []).size() == 1); var id := Game.world; var m := get_parent(); m.to_title(); is_so("it is gone at the title", Mates.I.list.is_empty() and Mates.here.is_empty()); Game.open_world(id); await m.start("solo", ""); P = Game.player; P.bot = {"x": 1}; Enemies.I.paused = true; await wait(0.5)
+	is_so("and it is back when you load it, once, as it was", Mates.I.list.size() == 1 and Mates.I.list[0].pname == name and Mates.I.list[0].kit.powers.map(func(q): return [q.slots, q.pot.name, q.pot.mana]) == kit.powers.map(func(q): return [q.slots, q.pot.name, q.pot.mana]) and Mates.I.list[0].leader == P and Game.run.get("mate", false), Mates.I.list.map(func(q): return [q.pname, q.kit.powers.size()])); M = Mates.I.list[0]
+	# the lift
+	Game.bosses_down[Geo.DAIS.boss] = true; Game.take_lift(); while get_parent()._busy or not Game.playing: await wait(0.2)
+	await wait(1.0); P = Game.player; P.bot = {"x": 1}; Enemies.I.paused = true; M = Mates.I.list[0] if not Mates.I.list.is_empty() else null; is_so("it takes the lift with you, and its build is made for up there", Floors.plus == 1 and M != null and M.global_position.distance_to(P.global_position) < 8.0 and M.level >= Floors.STRIDE, [Floors.plus, Mates.I.list.size(), M.level if M else -1])
+	# both down
+	P.god = false; P.iframe = 0.0; M.iframe = 0.0; M.fall(); P.max_hp = 100.0; P.hurt(1e9, 0, Vector3.ZERO, null, true); await ticks(3); is_so("when both are down it is over", P.down and Game.all_down()); await wait(3.6); is_so("and so is the run", Game.ended and Game.world == ""); await get_tree().create_timer(0.2, true).timeout
+
+func s_mate_hope() -> void:
+	## It has its time, but not forever: a run must end when nobody gets to you.
+	Enemies.I.paused = true; Weather.I.set_all("clear"); var o := open_ground(); go(o.x, o.z); await wait(0.4); calm(); Game.run = Board.begin(0); mate(); bare(); _alone(o); await wait(0.3); P.max_hp = 100.0; P.hp = 100.0; P.iframe = 0.0; P.hurt(1e9, 0, Vector3.ZERO, null, true)
+	await wait(1.0); is_so("the clock runs", Mates.I.alone > 0.5 and Mates.last_hope() == M.pname); Mates.I.alone = Mates.HOPE - 0.5; await wait(1.0); is_so("and when it is out nobody is coming", Game.all_down()); await wait(3.4); is_so("so the run is over", Game.ended)
+
+func s_mate_waves() -> void:
+	## In the endless waves it goes where everybody goes, and is as good as new in town.
+	var m := get_parent(); m.to_title(); Game.new_game(Asc.TOP, Worlds.new_id()); await m.start("solo", ""); P = Game.player; P.bot = {"x": 1}; P.god = true; await wait(0.5); is_so("in town", Waves.I.resting()); mate(); await wait(0.3); M.god = true
+	Waves.I.ready(); await wait(0.5); is_so("only humans have to be ready", Waves.I.fighting(), Waves.I.s.ph); is_so("it lands beside you", M.global_position.distance_to(P.global_position) < 8.0, M.global_position.distance_to(P.global_position)); M.god = false; M.iframe = 0.0; M.fall(); await ticks(2)
+	Waves.I.s.left = 0; for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I._remove(e)
+	Waves.I._won(); await wait(0.2); is_so("the end of a wave gets it up", not M.down); M.bot = {"go": Waves.I.s.c + Vector3(500, 0, 0), "run": true}; M.legs = Straight.new(); await wait(5.0); is_so("the ring holds it as well", Vector2(M.global_position.x - Waves.I.s.c.x, M.global_position.z - Waves.I.s.c.z).length() < Waves.I.s.r + 0.5); M.bot = {}
+	M.hp = 1.0; Waves.I._rest(Floors.wave); await ticks(3); is_so("in town it is as good as new", M.hp == M.max_hp, [M.hp, M.max_hp])

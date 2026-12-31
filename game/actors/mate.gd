@@ -263,7 +263,7 @@ func _ctx(pr: Array, auth: bool, af := {}) -> Dictionary: var c := Player.ctx(pr
 func _show_cast(pr: Array) -> void:
 	if pr[0] < 2: rig.arm["l" if pr[0] == 0 else "r"] = 1.0      # 2: not from a hand
 	Melee.wield(rig, pr[0], pr[1]); Sfx.at(Player._snd(Mods.at(pr[1][1][0][0])), pr[2], -10.0)
-func heard_cast(pr: Array) -> void: Combat.I.cast(_ctx(pr, false), pr[1], pr[2], pr[3]); _show_cast(pr)
+func heard_cast(pr: Array) -> void: casts += 1; Combat.I.cast(_ctx(pr, false), pr[1], pr[2], pr[3]); _show_cast(pr)
 
 func killed(_e: Enemy) -> void:
 	## One of its shots has finished a monster.

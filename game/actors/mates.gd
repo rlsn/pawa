@@ -65,7 +65,7 @@ func can_call() -> String:
 	if not Game.playing or Game.player == null or Game.ended: return "Not right now"
 	if Game.practice: return "Not in the practice room"
 	if not Net.is_host: return "Only the host can call an AI teammate"
-	if Game.player.down: return "Not while you are down"
+	if Game.player.down: return "Not right now"
 	if list.size() >= MOST: return "Your AI teammate is already here"
 	if is_instance_valid(Game.boss): return "Not in the middle of a boss fight"      # its health would change under your hands
 	if Game.players().size() + list.size() >= FULL: return "The room is full"
@@ -78,6 +78,11 @@ static func weigh(p: Vector3, r: float) -> float:
 static func hope() -> bool:
 	## Every human is down, but somebody is on the way to get them up.
 	return I != null and I.alone < HOPE and I.list.any(func(m): return not m.down)
+static func last_hope() -> String:
+	## Its name, while everything hangs on it.
+	if I == null or I.alone <= 0.0: return ""
+	for m in I.list: if not m.down: return m.pname
+	return ""
 
 func call_in(role := "auto") -> void:
 	if can_call() != "": return
