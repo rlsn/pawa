@@ -3,7 +3,8 @@
 //       sets: base (everything), quick (a little of everything), hidden (the bosses that nobody has to beat), or a file with a JSON list of fights. What the file already has is not played again.
 //   node tools/mate_lab.js one '{"do":"boss","boss":"hoa","lv":0,"skill":"normal","seed":3}'      one fight by itself. With "trace":1 it tells what hits them (add --log=1)
 //   node tools/mate_lab.js again <file> '<part of its key>' [--trace=1]      a fight out of a file once more, with all that was played before it in the same game: only that comes out the same to the last digit
-//   node tools/mate_lab.js sum <file> [<file to compare with>] [--by=do,lv,skill]                 a table, and how much the second one differs, fight by fight
+//   node tools/mate_lab.js sum <file> [<file to compare with>] [--by=do,lv,skill]                 a table, or how much the first one differs from the same fights in the second one
+//   node tools/mate_lab.js nags <file>                                                              what the mate does that gets on somebody's nerves, how often, and in which fights to look for it
 //   node tools/mate_lab.js builds <output of tools/balance.gd --show=1>                           makes game/tools/mate_lab_builds.txt, tries each of them for 35 seconds on a boss, and keeps those that work in practice
 // --game=<folder> plays a copy of the game instead of this one. GODOT is the engine. Never more than two of them at once, at low priority: somebody may be using this computer.
 const { spawn } = require('child_process'), path = require('path'), fs = require('fs'), os = require('os');
@@ -25,7 +26,7 @@ function fights(set, n) {
   for (const w of set === 'quick' ? [16] : [1, 6, 11, 16, 21, 26, 31, 41]) add({ do: 'wave', w });
   return l;
 }
-const key = q => ['do', 'lv', 'r', 'boss', 'w', 'goal', 'skill', 'seed', 'mate', 'part', 'weigh', 'force'].filter(k => q[k] !== undefined).map(k => k + q[k]).join(' ') + (q.over ? ' ' + JSON.stringify(q.over) : '');
+const key = q => ['do', 'lv', 'r', 'boss', 'w', 'goal', 'skill', 'seed', 'mate', 'part', 'weigh', 'weighboss', 'order', 'force'].filter(k => q[k] !== undefined).map(k => k + q[k]).join(' ') + (q.over ? ' ' + JSON.stringify(q.over) : '');
 const read = f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(JSON.parse) : [];
 
 /** Plays these fights in one game. Calls back with each result, resolves with the log. */
@@ -78,6 +79,25 @@ function table(l, by) {
   for (const [k, v] of rows) console.log(['| ' + k, ...Object.entries(HEAD).map(([h, [d]]) => v[h].toFixed(d))].join(' | ') + ' |');
 }
 
+const alone = q => key({ ...q, mate: undefined, part: undefined, weigh: undefined, weighboss: undefined, order: undefined });
+/** The same fights with and without a mate. Everything is a difference within pairs, and the range is where it lies nineteen times out of twenty (a thousand draws of the pairs). */
+function against(l, base, by) {
+  const was = new Map(base.map(q => [key(q), q])), pairs = l.map(q => [q, was.get(alone(q))]).filter(p => p[1]); let sd = 1; const rnd = () => (sd = sd * 48271 % 2147483647) / 2147483647;
+  const range95 = (ps, f) => { const all = Array.from({ length: 1000 }, () => f(ps.map(() => ps[Math.floor(rnd() * ps.length)]))).sort((x, y) => x - y); return [f(ps), all[25], all[974]]; };
+  const time = ps => Math.exp(mean(ps.map(([q, p]) => Math.log(Math.max(q.t, 1) / Math.max(p.t, 1))))), falls = ps => ps.reduce((n, p) => n + p[0].falls, 0) / Math.max(ps.reduce((n, p) => n + p[1].falls, 0), 0.5), sum = (ps, f, i = 0) => ps.reduce((n, p) => n + (f(p[i]) || 0), 0);
+  const cols = { '场': ps => ps.length, '时间比': ps => span(range95(ps, time)), '倒下比': ps => span(range95(ps, falls)), '玩家占比': ps => (sum(ps, q => q.share * q.dealt) / sum(ps, q => q.dealt)).toFixed(2), '一次没倒': ps => mean(ps.map(p => +(p[1].win && !p[1].falls))).toFixed(2) + ' → ' + mean(ps.map(p => +(p[0].win && !p[0].falls))).toFixed(2), '团灭/场': ps => (sum(ps, q => q.wipes, 1) / ps.length).toFixed(2) + ' → ' + (sum(ps, q => q.wipes) / ps.length).toFixed(2),
+    '被救/倒下': ps => `${sum(ps, q => q.saved)}/${sum(ps, q => q.falls)}`, '队友倒下/场': ps => (sum(ps, q => q.mfalls) / ps.length).toFixed(2), '金币比': ps => (sum(ps, q => q.gold) / Math.max(sum(ps, q => q.gold, 1), 1)).toFixed(2) };
+  const span = r => `${r[0].toFixed(2)} (${r[1].toFixed(2)}–${r[2].toFixed(2)})`; console.log('| ' + by.join(' ') + ' | ' + Object.keys(cols).join(' | ') + ' |\n|' + '---|'.repeat(Object.keys(cols).length + 1));
+  const g = new Map(); for (const p of pairs) { const k = by.map(b => p[0][b] ?? '').join(' ').replace(/\s+/g, ' ').trim(); if (!g.has(k)) g.set(k, []); g.get(k).push(p); }
+  for (const [k, ps] of g) console.log('| ' + k + ' | ' + Object.values(cols).map(f => f(ps)).join(' | ') + ' |');
+}
+/** What a teammate does that gets on somebody's nerves: how often in an hour of fighting, or how much of the time, and where to see the worst case. */
+const NAGS = { mcarried: ['被传送（跟丢）', '次'], mstuck: ['走不动', '秒'], mred: ['站在危险区', '秒'], nohelp: ['该救不救', '秒'], mblock: ['挡在准星前', '秒'], mflips: ['改主意', '次'], mfalls: ['倒下', '次'] };
+function nags(l) {
+  l = l.filter(q => q.mate); const h = l.reduce((n, q) => n + q.t, 0) / 3600; console.log(`${l.length} 场，${h.toFixed(1)} 小时，队友平均每步 ${mean(l.map(q => q.mms)).toFixed(3)} ms\n\n| 行为 | 每小时 | 最严重的一场 |\n|---|---|---|`);
+  for (const [k, [n, u]] of Object.entries(NAGS)) { const w = l.reduce((a, q) => (q[k] || 0) > (a[k] || 0) ? q : a, l[0]); console.log(`| ${n} | ${(l.reduce((a, q) => a + (q[k] || 0), 0) / h).toFixed(1)} ${u} | ${w[k]} ${u}：\`${key(w)}\` |`); }
+}
+
 const ON = { 0: 'hoa', 2: 'oldgrowth', 4: 'headhunter', 6: 'innerpeace', 8: 'burnrate', 10: 'algorithm' };      // a boss for the builds of each level, one that can be hit
 /** The forecast of a build counts every shot as a hit. What comes out of it in a real fight, as a share of that, is kept as "real": the lab makes all of them equally strong by it. */
 async function builds(file) {
@@ -98,7 +118,8 @@ async function main() {
     const { log } = await play(l.slice(0, i + 1), q => { if (key(q) === key(was)) console.log(JSON.stringify(q)); }); console.log(JSON.stringify(was)); if (opt('trace')) console.log(log.split(/\r?\n/).filter(x => /^(HIT|AT|MATE) /.test(x)).join('\n')); return;
   }
   if (what === 'builds') return builds(a);
-  if (what === 'sum') { const l = read(a); table(l, by); if (b) { const was = new Map(read(b).map(q => [key({ ...q, mate: undefined, part: undefined, weigh: undefined }), q])), pairs = l.map(q => was.get(key({ ...q, mate: undefined, part: undefined, weigh: undefined }))).filter(Boolean); console.log('\n' + b + ', the same fights:'); table(pairs, by); } return; }
+  if (what === 'nags') return nags(read(a));
+  if (what === 'sum') { const l = read(a); if (b) return against(l, read(b), by); return table(l, by); }
   console.log(fs.readFileSync(__filename, 'utf8').split('\n').filter(x => x.startsWith('//')).join('\n'));
 }
 module.exports = { play, fights, key, read, tell, group, mean, mid };
