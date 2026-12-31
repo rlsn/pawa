@@ -111,7 +111,8 @@ func spawn(type: String, p: Vector3, level: float, elite := -1, deck := [], camp
 	while by_id.has(next_id): next_id += 1
 	var party := 0             # health follows who is here to fight it, not who is in the room
 	for q in Game.players(): if q.global_position.distance_to(p) < 130.0: party += 1
-	if spawn_biome < 0: spawn_biome = World.I.biome(p.x, p.z, p.y)
+	# A camp scatters its crew up to 8 m on either axis, sometimes across a region border.
+	if spawn_biome < 0: spawn_biome = camps[camp].b if camp >= 0 else World.I.biome(p.x, p.z, p.y)
 	Net.cast_all("espawn", [next_id, type, p, level, elite, deck, 1.0, camp, maxi(party, 1), spawn_biome])
 	return by_id[next_id]
 
