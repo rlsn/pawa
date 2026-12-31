@@ -74,7 +74,7 @@ func strong() -> void:
 	print("strength")
 	var off := []; var dry := []; var bonus := []; var odd := []; var hp := []
 	for lv in 11: for role in K.ROLES: for sd in 8:
-		var kit := fresh(lv, role, sd); var s := held(kit); var k: float = s.dmg / K.target(lv, role); bonus.append(1.0 + kit.stats.dmg); if bonus[-1] < 0.45 or bonus[-1] > 2.0: odd.append([lv, role, kit.theme, snappedf(bonus[-1], 0.01)])
+		var kit := fresh(lv, role, sd); var s := held(kit); var k: float = s.dmg / K.target(lv, role); bonus.append(1.0 + kit.stats.dmg); if bonus[-1] < 0.75 * K.SHARE or bonus[-1] > 3.33 * K.SHARE: odd.append([lv, role, kit.theme, snappedf(bonus[-1], 0.01)])
 		if absf(k - 1.0) > (0.03 if lv > 0 else 0.06): off.append([lv, role, kit.theme, snappedf(k, 0.01)])
 		if s.keep < 0.85: dry.append([lv, role, kit.theme, snappedf(s.keep, 0.01)])
 		if kit.max_hp < 100.0 * Floors.vigor(lv) - 1.0: hp.append([lv, role])

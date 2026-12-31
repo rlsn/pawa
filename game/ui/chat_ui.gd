@@ -76,7 +76,7 @@ func _process(_dt: float) -> void:
 	else: lift = 0.0
 
 func _draw() -> void:
-	var S := size; var x := 36.0; var y0 := S.y - 186.0; var y := y0; var top := minf(170.0 + Game.puppets.size() * 73.0, y0 - 170.0); var now := Time.get_ticks_msec() / 1000.0
+	var S := size; var x := 36.0; var y0 := S.y - 186.0; var y := y0; var top := minf(170.0 + Game.puppets.size() * 73.0 + MateUi.room(), y0 - 170.0); var now := Time.get_ticks_msec() / 1000.0
 	if Game.typing:
 		Kit.plate(self, Rect2(x, y - 44, W, 44), Game.HERO_COLORS[Game.color]); line.position = Vector2(x + 22, y - 42); line.size = Vector2(W - 100, 40); Kit.key(self, Vector2(x + W - 66, y - 22), "Enter")
 		y -= 54.0

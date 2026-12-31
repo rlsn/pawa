@@ -30,6 +30,7 @@ def used(lang):
 
 def cut(src, chars, name, out, weight, flavor=None):
     f = TTFont(os.path.join(SRC, src))
+    f["cmap"].tables = [t for t in f["cmap"].tables if t.format != 14]      # other shapes of the same character, which newer releases have for hundreds of them. Nothing here asks for one
     o = subset.Options(); o.layout_features = ["kern", "ccmp", "locl"]; o.name_IDs = [0, 1, 2, 3, 4, 5, 6, 13, 14]; o.notdef_outline = True; o.hinting = False; o.drop_tables += ["vhea", "vmtx", "VORG", "BASE", "VVAR", "STAT"]
     s = subset.Subsetter(o); s.populate(unicodes=chars); s.subset(f)
     if "fvar" in f: f = instancer.instantiateVariableFont(f, {"wght": weight})
