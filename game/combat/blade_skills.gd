@@ -267,7 +267,7 @@ func _cut(pl: Player, q: Dictionary) -> void:
 	var r: float = q.r
 	var spear: bool = p.d.id == "divineblade"
 	if spear:
-		if not q.echo: dir = at.direction_to(pl.aim_point())
+		if not q.echo: dir = at.direction_to(pl.attack_point(at))
 		r = Melee.thrust_length(at, dir, r)
 		if q.echo or q.left % 2 == 0: Melee.I.blade(at, dir, r, p, 0.07)
 	elif q.echo or q.dt >= 0.03 or p.d.get("beat", 1.0) > 0.05 and q.left % 3 == 0:

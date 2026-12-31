@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.1
+
+**Controller auto-aim**
+- Both triggers now aim at a visible enemy near the crosshair. A gold marker shows the target. Use the right stick to change targets without interrupting an attack.
+- Auto-aim is on by default. Under Settings → Controls → Controller aim, you can keep the lighter stick assist or turn both off. If you had aim assist disabled, it stays off. Mouse aiming stays manual.
+
 ## 0.20.0
 
 **An easier start**

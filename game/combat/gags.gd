@@ -171,7 +171,7 @@ func _set_up(p: Combat.Proj, dir: Vector3, flat: Vector3) -> void:
 	p.pos = _stand(p.pos + flat * minf(2.0, Vector2(o.x, o.z).length() * 0.5), 1.0); if to.distance_to(p.pos) > 0.3: p.dirv = (to - p.pos).normalized()
 static func face(src: Node3D, from: Vector3) -> Vector3:
 	## Where somebody looks right now.
-	if src is Player: return (src.aim_point() - from).normalized()
+	if src is Player: return (src.attack_point(from) - from).normalized()
 	if src is Puppet: return Vector3(-sin(src.ty) * cos(src.pitch), sin(src.pitch), -cos(src.ty) * cos(src.pitch))
 	return Vector3.FORWARD
 
