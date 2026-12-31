@@ -124,9 +124,17 @@ func _square(cx: int, cz: int) -> int:
 		if h <= FLOAT + 0.01: f |= WET
 		elif _steep(_r, x, z, h): f |= STEEP
 		if _hot(_r, x, z, h): t = 60.0
+		elif f & WET == 0: t = _brink(x, z, h)
 		for v: Vector4 in _heat: if absf(v.y - h) < 2.4 and (v.x - x) * (v.x - x) + (v.z - z) * (v.z - z) < v.w * v.w: t += 6.0
 	if not _ban.is_empty(): t += 10.0 * _ban.get(Vector2i(roundi(x / CELL), roundi(z / CELL)), 0)
 	_high.append(h); _sort.append(f); _toll.append(t); return n
+
+func _brink(x: float, z: float, h: float) -> float:
+	## Right beside a cliff it would rather not run, least of all with lava below.
+	var a := _earth(_r, x + 0.8, z) - h; var b := _earth(_r, x, z + 0.8) - h; if a * a + b * b < 0.02: return 0.0
+	var low := minf(minf(_earth(_r, x + 1.7, z), _earth(_r, x - 1.7, z)), minf(_earth(_r, x, z + 1.7), _earth(_r, x, z - 1.7)))
+	if low > h - 2.6 or low <= NONE: return 0.0
+	return 3.0 if _r == 2 or _of.biome(x, z) == Geo.B.LAVA else 0.7
 
 func _forget() -> void: _open.clear(); _open_t = 0.0; _high = PackedFloat32Array(); _sort = PackedByteArray(); _toll = PackedFloat32Array()
 func _bare(x: float, z: float) -> bool: return _sort[_square(roundi(x / _size), roundi(z / _size))] & BARE != 0
@@ -307,6 +315,7 @@ func _done(i: int, whole: bool) -> void:
 		if k < 0 and _draft and _i < _way.size():      # back the way it came
 			k = 0; for n in _i: way.insert(0, _way[n]); kind.insert(0, WALK)
 		if k < 0: _wait = true; _plan_t = 0.0; _ask = 0.0; return      # nowhere. Once more, and this time it stays put
+	if way.is_empty(): _tries += 1; _plan_t = 0.4      # not one step from here
 	_draft = false; _wait = false; _shots = 0; _vain = 0.0; _whole = whole; _end = _goal; _way = way; _kind = kind; _i = k; _rest = INF
 
 # ------------------------------------------------------------------ the feet
@@ -400,7 +409,7 @@ func _grope(me: Vector3, to: Vector3) -> Vector3:
 	var d := Vector3(to.x, 0.0, to.z).normalized(); _side_t = 0.12; _side = Vector3.ZERO
 	for a: float in [0.0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6]:
 		var q := d.rotated(Vector3.UP, a); var p := me + q * 2.0
-		if p.distance_to(_start) < 6.0 and _leave(me, p.x, p.z) >= 0.0 and _k == WALK and _toll[_square(roundi(p.x / _size), roundi(p.z / _size))] == 0.0: _side = q; break
+		if p.distance_to(_start) < 6.0 and _leave(me, p.x, p.z) >= 0.0 and _k == WALK and _toll[_square(roundi(p.x / _size), roundi(p.z / _size))] < 6.0: _side = q; break
 	return _side
 
 func _drive(m: Mate, me: Vector3, aim: Vector3, kind: int, on: bool, out: Dictionary, dt: float) -> void:
@@ -425,6 +434,10 @@ func _drive(m: Mate, me: Vector3, aim: Vector3, kind: int, on: bool, out: Dictio
 	else: out.wish = ahead
 	if on:
 		_off = me
+		if kind <= DOWN and rise > 2.0 + d * 1.3 and _way.size() > _i and not _free_way and _slip <= 0.0: _way = PackedVector3Array(); _end = Vector3.INF; _plan_t = 0.0; _ask = 0.0; out.wish = Vector3.ZERO; return      # it has fallen off: from here there is another way
+		# round a corner on a ledge, not over it
+		if kind == WALK and rise > -1.5 and v.length() > 6.0:
+			var h := _earth(_r, me.x + v.x * 0.3, me.z + v.z * 0.3); if h < me.y - 2.6 and h < aim.y - 2.0 and me.y < _earth(_r, me.x, me.z) + 0.6: out.wish *= 0.5
 		if kind >= HOPS and (rise > STEP or kind == OVER):
 			# only from where the jump was worked out for. Next to it there may be a rock overhead, or nothing to land on
 			var src := _way[_i - 1] if _i > 0 else _start; var back := Vector3(src.x - me.x, 0.0, src.z - me.z); var b := back.length()

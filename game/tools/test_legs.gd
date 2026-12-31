@@ -39,7 +39,7 @@ func _ready() -> void:
 	rng.seed = int(arg("seed", "7")); Game.world = ""; var scenes := arg("scene", "rules,walk,follow").split(",")
 	for a in arg("maps", "0").split(","):
 		await _map(int(a)); print("map ", Geo.map, "  (asked for ", a, ")")
-		for s in scenes: await call("s_" + s)
+		for s in scenes: rng.seed = hash([arg("seed", "7"), Geo.map, s]); await call("s_" + s)      # the same trips every time, so that two versions can be compared
 	print(fails, " failures"); print("BOT DONE scene=%s fails=%d" % [arg("scene", ""), fails]); get_tree().quit(fails)      # what tools/play.js looks for
 
 func _map(sd: int) -> void:
@@ -85,7 +85,7 @@ func s_walk() -> void:
 			var j: Dictionary = live[i]; var b: Body = j.b; b.tick(1.0 / 60.0); j.t += 1.0 / 60.0; costs.append(b.usec); var p := b.global_position
 			if arg("trace", "") != "" and fmod(j.t, float(arg("trace", "0.25"))) < 1.0 / 60.0: print("    %.2f  %s  v %s  %s  wish %s %s" % [j.t, p.snappedf(0.1), b.velocity.snappedf(0.1), b.legs.why, b.out.wish.snappedf(0.01), "JUMP" if b.out.jump else ""]); if arg("touch", "") != "": for c in b.get_slide_collision_count(): var h := b.get_slide_collision(c); print("          on ", h.get_collider(), " ", h.get_collider().get_parent().name if h.get_collider().get_parent() else "", " ", h.get_collider().get_meta_list(), " shape ", h.get_collider_shape_index(), " n ", h.get_normal().snappedf(0.01), " at ", (h.get_position() - p).snappedf(0.01), " depth ", snappedf(h.get_depth(), 0.001))
 			if p.distance_to(j.mark) > 1.0: j.mark = p; j.mt = 0.0
-			else: j.mt += 1.0 / 60.0; if j.mt > 3.0: j.mt = 0.0; j.stuck += 1
+			else: j.mt += 1.0 / 60.0; if j.mt > 3.0: j.mt = 0.0; j.stuck += 1; if arg("stuck", "") != "": print("    still: ", p.snappedf(0.1), " to ", b.go.snappedf(0.1), "  ", b.legs.why, "  busy ", b.legs._busy, " seen ", b.legs._seen, " size ", b.legs._size, " from %.1f,%.1f,%.1f,%.1f" % [j.a.x, j.a.z, b.go.x, b.go.z])
 			if W.lava(p.x, p.z, p.y) and b.is_on_floor(): j.hot += 1.0 / 60.0
 			var there: bool = b.legs._there; if not there and not b.legs.lost and j.t < 25.0 + j.d * 0.6: continue
 			var name: String = Geo.BIOME_NAME[W.biome(j.a.x, j.a.z)]; if not stats.has(name): stats[name] = {"n": 0, "ok": 0, "x": [], "stuck": 0, "hot": 0.0}
@@ -249,8 +249,8 @@ func s_rules() -> void:
 	for gap in [3.0, 13.0, 30.0]:
 		var from := Vector3(-560, 254.6, 0); L.put(from); await start.call(from - Vector3(gap, 0, 0)); M.near = 4.0; var asked := 0; var far := 0.0; air = 0
 		for i in 4320:
-			await get_tree().physics_frame; L.global_position.x += 16.0 / 60.0; L.velocity = Vector3(16, 0, 0); M.go = L.global_position; M.tick(1.0 / 60.0); asked += int(M.legs.lost); far = maxf(far, L.global_position.distance_to(M.global_position)); air += int(not M.is_on_floor())
-		check("72 s of sprinting, %.0f m behind at the start: %.0f m behind at the end, %.0f m at most, asked to be carried in %d frames" % [gap, L.global_position.distance_to(M.global_position), far, asked], asked == 0 and M.global_position.y > 250.0 and air < 100)
+			await get_tree().physics_frame; L.global_position.x += 16.0 / 60.0; L.velocity = Vector3(16, 0, 0); M.go = L.global_position; M.tick(1.0 / 60.0); asked += int(M.legs.lost); far = maxf(far, L.global_position.distance_to(M.global_position)); air += int(M.out.jump)
+		check("72 s of sprinting, %.0f m behind at the start: %.0f m behind at the end, %.0f m at most, %d jumps, asked to be carried in %d frames" % [gap, L.global_position.distance_to(M.global_position), far, air, asked], asked == 0 and M.global_position.y > 250.0 and air < 4)
 	tidy()
 	# held fast while the goal jumps about: it has to notice
 	for b in [[Vector3(1.2, 3, 0), Vector3(0.6, 9, 3.2)], [Vector3(-0.2, 3, 1.4), Vector3(3.4, 9, 0.6)], [Vector3(-0.2, 3, -1.4), Vector3(3.4, 9, 0.6)]]: box(o + b[0], b[1])
