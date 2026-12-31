@@ -103,7 +103,7 @@ func quiet(id: int) -> bool: return camps.any(func(c): return c.id == id and c.u
 func apply_camps(l: Array) -> void: for a in l: camps[a[0]].until = Time.get_ticks_msec() + int(a[1]) * 1000; camps[a[0]].live = false; camps[a[0]].left = 0; camps[a[0]].fell = 0
 
 # ------------------------------------------------------------------ spawning
-func spawn(type: String, p: Vector3, level: float, elite := -1, deck := [], camp := -1) -> Enemy:
+func spawn(type: String, p: Vector3, level: float, elite := -1, deck := [], camp := -1, spawn_biome := -1) -> Enemy:
 	## Host only.
 	if deck.is_empty(): deck = BossDB.bring(rng, type.substr(5)) if type.begins_with("boss:") else EnemyDB.build_deck(rng, type, level, elite)
 	if Geo.deep(p.x, p.z) and (p.y < 1.0 or type == "fake"): p.y = minf(p.y, Geo.DIVE_Y - 1.5)      # whoever lives in the sea starts in it
@@ -111,7 +111,8 @@ func spawn(type: String, p: Vector3, level: float, elite := -1, deck := [], camp
 	while by_id.has(next_id): next_id += 1
 	var party := 0             # health follows who is here to fight it, not who is in the room
 	for q in Game.players(): if q.global_position.distance_to(p) < 130.0: party += 1
-	Net.cast_all("espawn", [next_id, type, p, level, elite, deck, 1.0, camp, maxi(party, 1)])
+	if spawn_biome < 0: spawn_biome = World.I.biome(p.x, p.z, p.y)
+	Net.cast_all("espawn", [next_id, type, p, level, elite, deck, 1.0, camp, maxi(party, 1), spawn_biome])
 	return by_id[next_id]
 
 func _on_spawn(_from: int, a: Array) -> void:
@@ -126,7 +127,9 @@ func _on_spawn(_from: int, a: Array) -> void:
 		e.setup(a[0], a[1].substr(5), a[2], a[3], -1, a[5])
 		Game.boss_started(e)
 	else:
-		e = Enemy.new(); add_child(e); e.setup(a[0], a[1], a[2], a[3], a[4], a[5])
+		e = Enemy.new(); add_child(e)
+		if a.size() > 9: e.spawn_biome = a[9]
+		e.setup(a[0], a[1], a[2], a[3], a[4], a[5])
 	by_id[a[0]] = e; units.append(e); list.append(e); Combat.I.strangers()
 	e.hpf = a[6]; e.hp = e.maxhp * a[6]
 	e.camp = a[7]
@@ -141,7 +144,7 @@ func keep_only(ids: Array) -> void:      # the host's full list: whatever is not
 		_remove(e)
 
 func sync_to(id: int) -> void: for e in units: _send(id, e)
-func _send(id: int, e: Enemy) -> void: Net.send_to(id, "espawn", [e.eid, ("boss:" if e.boss else "") + e.type, e.position, e.level, e.code(), e.deck, e.hpf, e.camp, e.party])
+func _send(id: int, e: Enemy) -> void: Net.send_to(id, "espawn", [e.eid, ("boss:" if e.boss else "") + e.type, e.position, e.level, e.code(), e.deck, e.hpf, e.camp, e.party, e.spawn_biome])
 
 # what a new host needs beyond the monsters themselves
 func state() -> Dictionary:
@@ -250,7 +253,7 @@ func kill(e: Enemy, by: int) -> void:
 	if wx.has("restore") and not e.boss and not e.restored and e.def.ai != "bomb" and randf() < wx.restore: _restore(e)
 	if e.def.get("split", false) and e.own_rig().k > 0.7 and e.level >= 0 and units.size() < 90:
 		for i in 2:
-			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6 - (e.level if Floors.endless() or Floors.plus > 0 else 0.0), -1, ["spit"]); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false; s.provoked = e.provoked; s.home = e.home; s.bare = e.bare
+			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6 - (e.level if Floors.endless() or Floors.plus > 0 else 0.0), -1, ["spit"], -1, e.spawn_biome); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false; s.provoked = e.provoked; s.home = e.home; s.bare = e.bare
 	if "parting" in e.tricks: Tricks.part(e)
 	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, Combat.I._under(e.position) + Vector3.UP * 0.1 if Geo.where(e.position) == 0 else Combat.I._floor(e.position) if e.flying else e.position + Vector3.UP * 0.1, b[0], 0.75, float(b[1]), b[2]])
 	for id in Net.peers.keys() + [Net.my_id]:
@@ -262,10 +265,10 @@ func kill(e: Enemy, by: int) -> void:
 
 func _restore(e: Enemy) -> void:
 	## Automatic Backup: it comes back once, as it was a moment ago.
-	var q := e.position; var t := e.type; var lv := e.level; var el := e.code(); var dk := e.deck; var w := epoch; var mad := e.provoked; var from := e.home; var bare := e.bare
+	var q := e.position; var t := e.type; var lv := e.level; var el := e.code(); var dk := e.deck; var w := epoch; var mad := e.provoked; var from := e.home; var bare := e.bare; var b := e.spawn_biome
 	get_tree().create_timer(1.6).timeout.connect(func():
 		if not Net.is_host or not Game.playing or epoch != w or units.size() > 70: return
-		var o := spawn(t, q, lv, el, dk); o.restored = true; o.bare = bare; o.hp *= 0.6; o.provoked = mad; o.home = from; Net.cast_all("eblink", [o.eid, q]); Net.cast_all("espeak", [o.eid, "RESTORED"]))
+		var o := spawn(t, q, lv, el, dk, -1, b); o.restored = true; o.bare = bare; o.hp *= 0.6; o.provoked = mad; o.home = from; Net.cast_all("eblink", [o.eid, q]); Net.cast_all("espeak", [o.eid, "RESTORED"]))
 
 func _on_die(_from: int, a: Array) -> void:
 	if a.size() > 7 and a[7] != null: Game.dry = a[7]

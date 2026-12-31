@@ -2,6 +2,9 @@
 
 ## 0.20.0
 
+**An easier start**
+- Regular monsters and elites in the level 1 region now have 35% less health. Bosses, later levels, New Game Plus and Endless mode keep their previous health.
+
 **Waves and arcades that want something else**
 - Hold the circle: stand in it until it is full. Monsters keep coming until then, but only the first ones carry anything.
 - Catch the runner: one elite does not fight, it only runs. Bring it down in time, the others do not count.

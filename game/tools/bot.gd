@@ -1754,6 +1754,17 @@ func s_liftmap() -> void:
 	Game.take_lift(); check("on we go", await _until(func(): return Game.world != was and Game.playing and not m._busy, 90.0)); P = Game.player; P.god = true; await wait(0.8); check("another random map (%d, then %d)" % [sd, Geo.map], Geo.map > 0 and Geo.map != sd and Worlds.map_of(Game.world) == Geo.map); _levels(1)
 	check("with what we had, and nothing of the old map", Game.gold == 4321 and not Game.found.has("1") and Game.tier() == 0 and Worlds.follows(Game.world, was) and not Game.worlds.all.has(was) and P.is_on_floor()); await snap()
 
+func s_firsthp() -> void:
+	## Same monster and combat level on both sides of the region boundary, even after the arcade bonus.
+	var E := Enemies.I; E.paused = true
+	var here := Vector3(0, 10, 470); var there := Vector3(59, 5, 838)
+	for el in [-1, EnemyDB.coded(0, 2)]:
+		var lv := E.level_at(here) + (0.5 if el >= 0 else 0.0)
+		var a := E.spawn("thug", here, lv, el); var b := E.spawn("thug", there, lv, el)
+		check("level 1, rank %d: %.1f HP instead of %.1f, same damage" % [a.rank, a.hp, b.hp], is_equal_approx(a.maxhp, 0.65 * b.maxhp) and a.hp == a.maxhp and a.dm == b.dm and a.tough == b.tough)
+		a.rescale(3); b.rescale(3); check("the same ratio with three players", is_equal_approx(a.hp, 0.65 * b.hp))
+	var dummy := E.spawn("dummy", here, 0.0, -1, [""]); check("practice dummies keep full health", dummy.hp == EnemyDB.E.dummy.hp)
+
 func s_learning() -> void:
 	## What builds learn in the endless waves: mergers, stronger potentials, your own idea. And saves from when there were floors.
 	P.god = true; Enemies.I.paused = true; Game.powers[0].set_slots(["dmg", "spark", "fire", "", ""]); check("levels stay what they are on the map", Floors.lv(Geo.B.PLAINS) == 0)

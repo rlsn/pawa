@@ -105,10 +105,13 @@ func _init() -> void:
 	check("the hidden three are at level 13 and the last one at 15", Geo.HIDDEN.all(func(h): return Geo.boss_level(h.boss) == 12) and Geo.boss_level("claude") == 14)
 	var runs := [[3, 632], [4, 1414], [4, 1732], [5, 2449], [6, 1414], [6, 4472], [7, 2646], [7, 10000], [8, 4183], [8, 15000], [9, 20000], [9, 22361], [11, 24495]]; var miss := 0.0; for q in runs: miss += pow(log(F.build(q[0] - 1.0) / q[1]), 2.0)
 	miss = exp(sqrt(miss / runs.size())); check("the line of what builds do goes through what people measured (x%.2f off, usually)" % miss, miss < 1.7)
+	var start: int = Geo.LEVEL.find(0); var full: float = F.lasts(F.COMMON)
+	check("only level 1 monsters have 65% health", Geo.LEVEL.size() > 1 and range(Geo.LEVEL.size()).all(func(b): return is_equal_approx(F.monster_hp(b), full * (0.65 if b == start else 1.0))))
+	F.wave = 1; check("the first endless wave keeps full health even in the starting region", F.monster_hp(start) == full); F.clear()
 	for l in Geo.MAIN + 1:      # everybody who lives there, as often as they turn up
 		var b: int = Geo.LEVEL.find(l); var rng2 := RandomNumberGenerator.new(); rng2.seed = l; var sum := 0.0; var lv: float = (l if l < 11 else 12) * 0.97 + 0.2; if l == 11: b = Geo.B.CLOUD
-		for i in 3000: sum += F.lasts(F.COMMON) * F.ramp(F.place(lv)) * _part(EnemyDB.pick(rng2, b), b)
-		var t: float = sum / 3000.0 / (F.build(F.place(lv)) * F.LANDS); check("level %d: a monster lasts %.1f s on average, elites %s" % [l + 1 if l < 11 else 13, t, [1, 2, 3].map(func(r): return snappedf(t * EnemyDB.TIER[r].hp, 0.1))], absf(t - 6.0) < 0.35)
+		for i in 3000: sum += F.monster_hp(b) * F.ramp(F.place(lv)) * _part(EnemyDB.pick(rng2, b), b)
+		var t: float = sum / 3000.0 / (F.build(F.place(lv)) * F.LANDS); check("level %d: a monster lasts %.1f s on average, elites %s" % [l + 1 if l < 11 else 13, t, [1, 2, 3].map(func(r): return snappedf(t * EnemyDB.TIER[r].hp, 0.1))], absf(t - (3.9 if l == 0 else 6.0)) < 0.35)
 	var shots := {}; for l in [0, 5, 10]: shots[l] = [B.HURT, 14.0, 22.0, 24.0, 30.0].map(func(d): return ceili((1.0 + (F.BODY + F.FOUND) * l) / (d / 100.0 * F.blow(l)) - 0.001))
 	check("a boss kills in two to eight hits, on every level alike %s" % str(shots), shots.values().all(func(q): return q == shots[0] and q.min() >= 2 and q.max() <= 8))
 	var least := 9e9; var worst := 0.0
@@ -120,6 +123,7 @@ func _init() -> void:
 	# ---- the worlds after the lift
 	for k in [1, 2, 5]:
 		F.plus = k; var l0: float = 10.0 * k; check("NG+%d: from level %d, THE ALGORITHM at %d, then %d and %d" % [k, l0 + 1, l0 + 11, l0 + 13, l0 + 15], range(11).all(func(l): return F.lv(Geo.ARENAS[l].b) == l0 + l) and Geo.boss_level("algorithm") == l0 + 10 and Geo.HIDDEN.all(func(h): return Geo.boss_level(h.boss) == l0 + 12) and Geo.boss_level("claude") == l0 + 14)
+		check("  the starting region keeps full health in NG+%d" % k, F.monster_hp(start) == full)
 		print("    bosses: ", (Geo.ARENAS + [Geo.HIDDEN[0], Geo.DAIS]).map(func(a): return String.num_scientific(B.health(a.boss))), "  loot like level ", range(11).map(func(l): return F.pay(Geo.LEVEL.find(l))), "  strength ", range(11).map(func(l): return F.strength(l0 + l)))
 		var all: Array = (Geo.ARENAS + Geo.HIDDEN + [Geo.DAIS]).map(secs); check("  200 seconds for a build that has kept up", all.all(func(q): return absf(q - 200.0) < 0.1))
 		var line := range(11).map(func(l): return B.health(Geo.ARENAS[l].boss)); check("  a quarter more health with every level", range(1, 11).all(func(l): return absf(line[l] / line[l - 1] - 1.25) < 0.001) and (k > 1 or is_equal_approx(line[0], hs[10])))
