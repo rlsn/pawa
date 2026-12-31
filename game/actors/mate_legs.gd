@@ -26,6 +26,7 @@ const SLICE := 200             # microseconds of searching per frame while there
 const HURRY := 700             # and while it stands there waiting for the answer
 const MOST := 7000             # squares looked at before it makes do with the best one so far,
 const STALE := 2500            # and how many without getting any closer
+const PATIENCE := 7.0          # seconds it may stand or pace about without knowing the way. A slow computer searches slowly, and nobody should have to watch that
 const FAR := 85.0              # further behind than this nobody catches up on foot
 enum { WALK, SWIM, DOWN, HOPS, LEAPS, OVER }
 
@@ -243,7 +244,7 @@ func _work(slice: int) -> void:
 	var end := Time.get_ticks_usec() + slice
 	while true:
 		while _low < _bins.size() and _bins[_low].is_empty(): _low += 1
-		if _low >= _bins.size() or _seen >= MOST or _seen - _fresh > (STALE if _tries < 1 else MOST): _done(_best, false); return
+		if _low >= _bins.size() or _seen >= MOST or _seen - _fresh > (MOST if _tries > 0 and _size == WIDE else STALE): _done(_best, false); return
 		var bin: PackedInt32Array = _bins[_low]; var i := bin[-1]; bin.resize(bin.size() - 1); _bins[_low] = bin
 		if _shut[i]: continue
 		_shut[i] = 1; _seen += 1; looked += 1
@@ -332,14 +333,14 @@ var _slow := 0.0; var _mark := Vector3.INF      # how long it has been in one sp
 var _vain := 0.0; var _rest := INF; var _snag := 0      # how long it has not come any closer to the next point, how far that is, and how often it had to free itself
 var _slip := 0.0; var _slip_to := Vector3.ZERO; var _off := Vector3.ZERO; var _shots := 0      # where it left the ground, and how often it has tried this jump
 var _near_d := INF; var _near_t := 0.0      # the closest it has been to the goal, and for how long it has not got closer
-var _apart := 0.0; var _left := 0.0; var _scald := 0.0; var _chase := 0.0; var _trek := Vector3.INF; var _trek_t := 0.0
+var _idle := 0.0; var _apart := 0.0; var _left := 0.0; var _scald := 0.0; var _chase := 0.0; var _trek := Vector3.INF; var _trek_t := 0.0
 var _goal_was := Vector3.INF; var _there := false
 var _dash_cd := 0.0; var _plan_t := 0.0
 var _side := Vector3.ZERO; var _side_t := 0.0
 
 func reset() -> void:
 	## Somebody has put the body somewhere else.
-	lost = false; _busy = false; _way = PackedVector3Array(); _end = Vector3.INF; _i = 0; _ask = 0.0; _free_way = false; _snag = 0; _slow = 0.0; _vain = 0.0; _mark = Vector3.INF; _rest = INF; _slip = 0.0; _wait = false; _near_d = INF; _near_t = 0.0; _apart = 0.0; _left = 0.0; _scald = 0.0; _chase = 0.0; _there = false; _tries = 0; _size = CELL; _ban.clear(); _forget()
+	lost = false; _busy = false; _way = PackedVector3Array(); _end = Vector3.INF; _i = 0; _ask = 0.0; _free_way = false; _snag = 0; _slow = 0.0; _vain = 0.0; _mark = Vector3.INF; _rest = INF; _slip = 0.0; _wait = false; _near_d = INF; _near_t = 0.0; _idle = 0.0; _apart = 0.0; _left = 0.0; _scald = 0.0; _chase = 0.0; _there = false; _tries = 0; _size = CELL; _ban.clear(); _forget()
 
 func step(m: Mate, go: Vector3, near: float, run: bool, dt: float) -> Dictionary:
 	var w := World.I; var me := m.global_position; _t += dt; _look(w)
@@ -360,8 +361,9 @@ func _walk(m: Mate, me: Vector3, go: Vector3, near: float, run: bool, on: bool, 
 	var goal := _seat(go); var to := goal - me; var d := Vector2(to.x, to.z).length()
 	if _goal_was == Vector3.INF or goal.distance_to(_goal_was) > 3.0: _goal_was = goal; _near_d = INF; _near_t = 0.0; _tries = 0
 	# a little slack, or it would shuffle after every step of whoever it follows
-	if d <= near + (0.8 if _there else 0.0) and absf(to.y) < 2.6: _there = true; _tries = 0; _snag = 0; _slow = 0.0; _near_t = 0.0; _busy = false; why = "there"; _stand(m, me, out); return
+	if d <= near + (0.8 if _there else 0.0) and absf(to.y) < 2.6: _there = true; _tries = 0; _idle = 0.0; _snag = 0; _slow = 0.0; _near_t = 0.0; _busy = false; why = "there"; _stand(m, me, out); return
 	_there = false
+	if d < 12.0 and on and _lava(goal) and not _burns(me): _busy = false; _way = PackedVector3Array(); _end = Vector3.INF; _idle = 0.0; _slow = 0.0; why = "waits on the shore"; _stand(m, me, out); return
 	if _ask <= 0.0 and (on or _air > 0.6):
 		_ask = 0.2 + minf(d, 40.0) * 0.004
 		_free_way = _straight(me, goal)
@@ -377,6 +379,7 @@ func _walk(m: Mate, me: Vector3, go: Vector3, near: float, run: bool, on: bool, 
 		elif _wait or not on: aim = me
 		else: aim = me + _grope(me, to) * 3.0
 	if on and (aim == me and _burns(me) or _lava(me) and _lava(goal)): _flee(me, out); return      # not here
+	_idle = _idle + dt if on and not _free_way and _way.size() <= _i else maxf(_idle - dt * 0.5, 0.0)
 	why = "straight" if _free_way else ("path %d/%d %s" % [_i, _way.size(), "" if _whole else "(as far as it goes)"] if _way.size() > _i else "groping")
 	_drive(m, me, aim, kind, on, out, dt)
 	out.run = (run or d > near + 12.0) and kind < HOPS and last > 3.0 and _slip <= 0.0
@@ -587,7 +590,7 @@ func _give_up(m: Mate, me: Vector3, go: Vector3, near: float, out: Dictionary, d
 	elif _scald > 2.0: no = "standing in lava"      # and dead before it has found a way out
 	elif _left > 2.5 or _chase > 20.0: no = "left behind"
 	elif close and _scald < 2.0: no = ""
-	elif _tries >= 2: no = "no way there"
+	elif _tries >= 2 or _idle > PATIENCE: no = "no way there"
 	elif _snag >= 9: no = "stuck"
 	elif _near_t > 14.0 + d * 0.25: no = "getting nowhere"
 	# it was put there a moment ago and they have not moved: once more would not bring it any closer

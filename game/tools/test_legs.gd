@@ -30,7 +30,7 @@ class Body extends Mate:
 	func _process(_dt: float) -> void: pass
 	func _ready() -> void: super(); collision_layer = 0; legs = Timed.new()
 	func put(p: Vector3) -> void: global_position = p; velocity = Vector3.ZERO; swim = false; dive = false; dash_t = 0.0; lost_t = 0.0; legs = Timed.new()
-	func catch_up() -> void: carried += 1
+	func catch_up() -> void: carried += 1; lost_t = 0.0
 	func tick(dt: float) -> void: plan = {"go": go, "near": near, "run": run}; _clocks(dt); wx = Weather.I.at(global_position); _move(dt)
 	func move(wish: Vector3, jump: bool, to: bool, fast: bool, dt: float) -> void:
 		legs.told = {"wish": wish, "jump": jump, "dash": to, "run": fast, "lost": false}; plan = {"go": Vector3.ZERO}; _clocks(dt); wx = Weather.I.at(global_position); _move(dt); legs.told = {}
@@ -162,7 +162,7 @@ func go(to: Vector3, secs: float, until := Callable()) -> float:
 	## How long it takes, or INF.
 	M.go = to
 	for i in int(secs * 60.0):
-		await get_tree().physics_frame; M.tick(1.0 / 60.0); if arg("trace", "") != "" and i % 15 == 0: print("      ", M.global_position.snappedf(0.1), " ", M.legs.why, " ", M.out.wish.snappedf(0.01))
+		await get_tree().physics_frame; M.tick(1.0 / 60.0); if arg("trace", "") != "" and i % 15 == 0: print("      ", M.global_position.snappedf(0.1), " ", M.legs.why, " ", M.out.wish.snappedf(0.01), " tries %d idle %.1f busy %s size %.1f seen %d" % [M.legs._tries, M.legs._idle, M.legs._busy, M.legs._size, M.legs._seen])
 		if until.call() if until.is_valid() else M.legs._there: return i / 60.0
 	return INF
 func meadow() -> Vector3:
@@ -254,9 +254,11 @@ func s_rules() -> void:
 	tidy()
 	# held fast while the goal jumps about: it has to notice
 	for b in [[Vector3(1.2, 3, 0), Vector3(0.6, 9, 3.2)], [Vector3(-0.2, 3, 1.4), Vector3(3.4, 9, 0.6)], [Vector3(-0.2, 3, -1.4), Vector3(3.4, 9, 0.6)]]: box(o + b[0], b[1])
-	await start.call(at.call(o)); M.near = 0.8; var out_at := INF
+	L.put(at.call(o + Vector3(7, 0, 0))); await start.call(at.call(o)); M.near = 0.8; var out_at := INF
 	for i in 900:
-		await get_tree().physics_frame; M.go = at.call(o + Vector3(7, 0, sin(i * 0.35) * 2.0)); M.tick(1.0 / 60.0); if M.global_position.distance_to(M.go) < 3.0: out_at = i / 60.0; break
+		await get_tree().physics_frame; M.go = at.call(o + Vector3(7, 0, sin(i * 0.35) * 2.0)); M.tick(1.0 / 60.0)
+		if arg("trace", "") != "" and i % 20 == 0: print("      corner ", (M.global_position - o).snappedf(0.1), " ", M.legs.why, " ", M.out.wish.snappedf(0.01), " tries ", M.legs._tries, " snag ", M.legs._snag)
+		if M.global_position.distance_to(M.go) < 3.0: out_at = i / 60.0; break
 	check("in a corner, with a goal that never keeps still: it finds its way out (%.1f s)" % out_at, out_at < 8.0); tidy()
 	# fire on the ground
 	await start.call(at.call(o)); M.near = 6.0; L.put(at.call(o + Vector3(3, 0, 0))); Combat.I.add_zone("fire", at.call(o), 3.5, 20.0, 5.0, 0, {"team": 1, "auth": false, "src": null, "dm": 1.0, "by": ["", ""]}); t = await go(L.global_position, 3.0, func() -> bool: return M.global_position.distance_to(o) > 3.6); check("it does not stand in the fire (%.1f s)" % t, t < 2.0)
