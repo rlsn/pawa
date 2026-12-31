@@ -547,11 +547,13 @@ static func profile(d: Dictionary, m: Dictionary, pot: Dictionary, up := 1.0) ->
 func _read(pw: Power) -> Dictionary:
 	var up := pw.upcoming(); var l: Array = up[1]; if l.is_empty(): l = range(pw.slots.size()).filter(func(i): return pw.slots[i] != "" and not pw.spent(i))
 	var m := {}; for g in Mods.gifts(pw.pot): Mods.merge(m, Mods.get_mod(g).get("m", {}))
+	var best := {}; var bw := -1.0; var bm := {}      # several leave at once: aim for the one that does the most
 	for i in l:
 		var c := pw.card(i)
-		if Mods.is_shot(c): var p := profile(c, m, pw.pot, Daily.grav(Weather.I.at(_me).get("grav", 1.0))); p["need"] = minf(float(up[0]) if up[0] > 0.0 else c.mana + 2.0, pw.pot.mana); return p
-		if c.get("m", {}) is Dictionary and not c.get("m", {}).is_empty(): Mods.merge(m, c.m)
-	return {}
+		if Mods.is_shot(c): var w: float = float(c.get("d", 0.0)) + float(c.get("xd", 0.0)) * 0.7 + (0.0 if c.get("kind", "") in NEVER + AIDS else 1.0); if w > bw: bw = w; best = c; bm = m.duplicate()
+		elif c.get("m", {}) is Dictionary and not c.get("m", {}).is_empty(): Mods.merge(m, c.m)
+	if best.is_empty(): return {}
+	var p := profile(best, bm, pw.pot, Daily.grav(Weather.I.at(_me).get("grav", 1.0))); p["need"] = minf(float(up[0]) if up[0] > 0.0 else best.mana + 2.0, pw.pot.mana); return p
 
 var _uses: Array[Dictionary] = [{}, {}]; var _use_key := [0, 0]; var _cast_at := [-99.0, -99.0]; var _pool := [0.0, 0.0]
 func _purpose(m: Mate, i: int) -> Dictionary:

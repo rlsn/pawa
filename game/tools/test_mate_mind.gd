@@ -301,3 +301,21 @@ func _gifts(o: Vector3) -> void:
 	while t < 9.0: await ticks(1); t += 1.0 / 60.0; casts += int(B.powers[0].mana < was - 5.0); other += int(B.powers[1].mana < w2 - 1.0); was = B.powers[0].mana; w2 = B.powers[1].mana; for e in l: e.last_hit[1] = World.I.gt
 	check("it freezes them now and then, not for good (%d times in 9 s)" % casts, casts >= 1 and casts <= 3); check("  and shoots with the other hand meanwhile (%d)" % other, other > 5)
 	fresh(o); arm(0, ["spark"], {"spread": 0.0, "delay": 0.2, "rech": 0.2}); arm(1, []); var b := Enemies.I.spawn("boss:hoa", o + Vector3(0, 0, -20), 0.0); b.intro = 0.0; await secs(0.6); order("boss", b.position, b.eid); await secs(0.8); var on: bool = B.mind.tgt == b and B.orders.k == "boss"; b.take(b.hp * 3.0 + 1e6, 0, Vector3.ZERO, 1); check("boss: everything at the one that is here, and it says so when it is over", on and await until(func(): return B.heard("done_boss"), 6.0)); fresh(o)
+
+func s_mindguns() -> void:
+	## Every build of MateKit against one monster that walks to and fro: what it does in 20 s, next to what the same powers do on paper.
+	var o := await _setup()
+	for lv in [0, 5]:
+		for role in ["damage", "guard", "support"]:
+			for sd in 8 if role == "damage" else 3:
+				var l := []; var kit := MateKit.make(lv, role, sd * 3 + 5)
+				for at in [12.0, 22.0]:
+					fresh(o); B.wear(kit); B.powers = MateKit.arm(kit); B.hp = B.max_hp; B.forgiving = true; var e := foe("thug", o + Vector3(0, 0, -at), true, 1e7); e.provoked = true; order("attack", Vector3.INF, e.eid); await secs(0.7); var hp := e.hp; var side := 1.0; var t := 0.0
+					var seen_ := {}; var hit := 0; var all := 0
+					while t < 20.0:
+						t += 1.0 / 60.0; e.last_hit[1] = World.I.gt; if fmod(t, 2.4) < 1.0 / 60.0: side = -side
+						e.vel = Vector3(side * 4.0, 0, 0); e.position += e.vel / 60.0; e.position.y = World.I.height(e.position.x, e.position.z, e.position.y); await ticks(1)
+						for p in Combat.I.projs: if p.c.team == 0 and p.depth == 0: seen_[p] = true
+						for p in seen_.keys(): if p.dead: all += 1; hit += int(p.did); seen_.erase(p)
+					l.append("from %2.0f m %5.1f a second, %3d%% of %3d hit" % [at, (hp - e.hp) / 20.0, 100.0 * hit / maxi(all, 1), all])
+				print("  level %d %-8s %-13s %s   on paper %.0f   %s %s" % [lv, role, kit.get("theme", ""), "   ".join(l), B.powers.reduce(func(n, p): return n + p.sustained().dmg, 0.0), kit.powers.map(func(p): return "/".join(p.slots.filter(func(x): return x != ""))), B.powers.map(func(p): return "sp %.0f r %.0f/%.0f" % [rad_to_deg(p.pot.get("spread", 0.0)) if false else p.pot.get("spread", 0.0), p.pot.regen, p.pot.mana])])
