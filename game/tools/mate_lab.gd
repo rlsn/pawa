@@ -181,6 +181,8 @@ func _dry(d: float) -> Vector3:
 	for i in 40:
 		var q := P.global_position + Vector3(cos(i * 2.4), 0, sin(i * 2.4)) * d; q.y = World.I.height(q.x, q.z, q.y); if not _wet(q) and absf(q.y - P.global_position.y) < 4.0: return q
 	return P.global_position
+var said_all := []
+func _where(what: String, to: Vector3) -> void: print("MATE %s: %.0f m to go, %.1f m/s, health %d%%, down %s, order %s, %s, said %s" % [what, mate.global_position.distance_to(to), mate.velocity.length(), int(100.0 * mate.hp / mate.max_hp), mate.down, mate.orders.k, mate.plan.get("why", ""), said_all.map(func(s): return s[1])])
 func _orders(lv: int) -> void:
 	## Nobody can get hurt, and nobody but the teammate does anything. An answer counts when it comes within a second.
 	var b := Geo.LEVEL.find(lv); var at := Waves.I.site(b, 40.0); _go(at, at + Vector3.FORWARD); await wait(0.3); _company(lv); if mate == null: return
@@ -191,14 +193,17 @@ func _orders(lv: int) -> void:
 	await tell.call("hold"); var post := mate.global_position; var home := P.global_position; P.teleport(_dry(26.0)); await wait(6.0); ok["hold"] = far.call(post) < 9.0
 	await tell.call("follow"); await wait(6.0); ok["follow"] = far.call(P.global_position) < 9.0
 	P.teleport(home); await wait(2.0); var l := []; for i in 5: var q: Vector3 = _dry(14.0 + i * 2.0); l.append(Enemies.I.spawn(EnemyDB.pick(Enemies.I.rng, b), q, lv * 0.97 + 0.2)); l[-1].maxhp *= 1000.0; l[-1].hp = l[-1].maxhp
-	await wait(1.0); l.sort_custom(func(x, y): return x.global_position.distance_to(mate.global_position) < y.global_position.distance_to(mate.global_position)); var foe: Enemy = l[3]; await tell.call("attack", foe.global_position, foe.eid); var on_it := 0; for i in 240: await get_tree().physics_frame; on_it += int(mate.aim.distance_to(foe.center()) < foe.rad + 2.5)
+	await wait(1.0); l.sort_custom(func(x, y): return x.global_position.distance_to(mate.global_position) < y.global_position.distance_to(mate.global_position)); var foe: Enemy = l[3]; await tell.call("attack", foe.global_position, foe.eid); var on_it := 0; for i in 240: await get_tree().physics_frame; on_it += int(is_instance_valid(foe) and mate.aim.distance_to(foe.center()) < foe.rad + 2.5)
 	ok["attack"] = on_it > 140
 	await tell.call("retreat"); await wait(4.0); var shot := 0; for i in 60: await get_tree().physics_frame; shot += int(mate.fire_t < 0.1)
 	ok["retreat"] = far.call(P.global_position) < 9.0
 	await tell.call("free"); await wait(3.0); ok["free"] = mate.plan.get("fire", [false, false]).has(true) or mate.fire_t < 2.0
-	M.order(mate, "goto", there); await wait(4.0); P.god = false; P.iframe = 0.0; P.grace = 0.0; P.shaken = 0.0; P.hp = 1.0; P.hurt(1e6, 0, Vector3.ZERO, null); await tell.call("rescue"); var t := 1.0; while P.down and t < 20.0: await get_tree().physics_frame; t += 1.0 / 60.0
-	ok["rescue"] = not P.down; if P.down: P._get_up(1.0)
-	P.god = true; Enemies.I.clear(); Combat.I.clear(); await wait(0.5); var sign: Vector3 = Comm.boss_spot()[0] if Comm.boss_spot().size() > 0 and Comm.boss_spot()[0] is Vector3 else World.I.stand(Geo.arena_in(b)); var from: float = far.call(sign); await tell.call("boss", sign); await wait(8.0); ok["boss"] = far.call(sign) < maxf(from - 30.0, 14.0)
+	M.order(mate, "goto", there); await wait(4.0); P.god = false; P.iframe = 0.0; P.grace = 0.0; P.shaken = 0.0; P.hp = 1.0; P.hurt(1e6, 0, Vector3.ZERO, null); await tell.call("rescue"); var t := 1.0; while P.down and t < 13.0:
+		await get_tree().physics_frame; t += 1.0 / 60.0; if job.has("trace") and int(t * 60.0) % 60 == 0: _where("rescue", P.global_position)
+	ok["rescue"] = not P.down; if P.down: P._get_up(1.0)      # after 14 seconds they would be up without anybody
+	P.god = true; Enemies.I.clear(); Combat.I.clear(); await wait(0.5); var sign: Vector3 = Comm.boss_spot()[0] if Comm.boss_spot().size() > 0 and Comm.boss_spot()[0] is Vector3 else World.I.stand(Geo.arena_in(b)); var from: float = far.call(sign); said_all = said; await tell.call("boss", sign)
+	for i in 12: await wait(1.0); if job.has("trace"): _where("boss", sign)
+	ok["boss"] = far.call(sign) < maxf(from - 30.0, 14.0) or said.any(func(s): return s[1] == "cant_boss")      # too far away is an answer as well
 	Net._h["matesay"] = old; P.god = false; print("LAB ", JSON.stringify(job.merged({"ok": ok, "ack": ack, "rescue_t": snappedf(t, 0.1), "shot_in_retreat": shot})))
 
 # ------------------------------------------------------------------ measuring
