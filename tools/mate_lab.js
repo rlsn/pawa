@@ -53,10 +53,10 @@ async function run(set) {
   const only = opt('only'); if (only) list = list.filter(q => only.split(',').some(o => key(q).includes(o)));
   const had = new Set(read(out).map(key)); list = list.filter(q => !had.has(key(q))); const all = list.length, t0 = Date.now(); let done = 0, games = read(out + '.games').length; const bad = {};
   console.log(`${all} fights, ${had.size} there already -> ${out}`);
-  const jobs = Math.min(+opt('jobs', 2), 2);
+  const jobs = Math.min(+opt('jobs', 2), 2), batch = Math.min(24, Math.ceil(all / jobs));      // what is in one batch changes the fights a little, so a set is always cut the same way
   const one = async () => {
     while (list.length) {
-      const some = list.splice(0, 24), left = new Set(some.map(key));      // a new game now and then: nothing piles up, and a crash costs little
+      const some = list.splice(0, batch), left = new Set(some.map(key));      // a new game now and then: nothing piles up, and a crash costs little
       const game = games++; fs.appendFileSync(out + '.games', JSON.stringify({ game, list: some }) + '\n');
       const { log, code } = await play(some, q => { q.game = game; fs.appendFileSync(out, JSON.stringify(q) + '\n'); left.delete(key(q)); if (++done % 20 === 0) console.log(`${done}/${all}  ${((Date.now() - t0) / 60e3).toFixed(1)} min`); });
       for (const e of errors(log)) bad[e.trim()] = (bad[e.trim()] || 0) + 1;
@@ -116,7 +116,7 @@ function mateTable(l, old) {
 /** What a teammate does that gets on somebody's nerves: how often in an hour of fighting, or how much of the time, and where to see the worst case. */
 const NAGS = { mcarried: ['被传送（跟丢）', '次'], mstuck: ['走不动', '秒'], mred: ['站在危险区', '秒'], nohelp: ['该救不救', '秒'], mblock: ['挡在准星前', '秒'], mturns: ['来回抖动', '次'], mfalls: ['倒下', '次'] };
 function nags(l) {
-  l = l.filter(q => q.mate); const h = l.reduce((n, q) => n + q.t, 0) / 3600; console.log(`${l.length} 场，${h.toFixed(1)} 小时，队友平均每步 ${mean(l.map(q => q.mms)).toFixed(3)} ms\n\n| 行为 | 每小时 | 最严重的一场 |\n|---|---|---|`);
+  l = l.filter(q => q.mate); if (!l.length) return console.log('no fights with a mate in there'); const h = l.reduce((n, q) => n + q.t, 0) / 3600; console.log(`${l.length} 场，${h.toFixed(1)} 小时，队友平均每步 ${mean(l.map(q => q.mms)).toFixed(3)} ms\n\n| 行为 | 每小时 | 最严重的一场 |\n|---|---|---|`);
   for (const [k, [n, u]] of Object.entries(NAGS)) { const w = l.reduce((a, q) => (q[k] || 0) > (a[k] || 0) ? q : a, l[0]); console.log(`| ${n} | ${(l.reduce((a, q) => a + (q[k] || 0), 0) / h).toFixed(1)} ${u} | ${w[k]} ${u}：\`${key(w)}\` |`); }
 }
 
