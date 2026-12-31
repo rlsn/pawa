@@ -8,8 +8,7 @@ extends "res://tools/bot.gd"
 
 class Body extends Mate:
 	## The real one, and it takes notes.
-	var log_ := []; var said := []; var idle := false; var us := 0; var n := 0; var worst_us := 0; var took := 0.0; var hits := 0; var dashed := 0; var hopped := 0; var forgiving := false; var whys := {}; var run_over := 0.0
-	static var bare := [not (load("res://combat/barrage.gd") as GDScript).source_code.contains("Mates."), not (load("res://actors/boss.gd") as GDScript).source_code.contains("Mates.")]      # what the body does not feel yet, see _feel
+	var log_ := []; var said := []; var idle := false; var us := 0; var n := 0; var worst_us := 0; var took := 0.0; var hits := 0; var dashed := 0; var hopped := 0; var forgiving := false; var whys := {}
 	func heard(k: String) -> bool: return said.any(func(q): return q[0] == k)
 	func say(k: String, a := []) -> void: said.append([k, a])
 	func _decide(dt: float) -> Dictionary:
@@ -19,15 +18,6 @@ class Body extends Mate:
 			var b: Array = mind._cands.reduce(func(x, y): return y if y[3] < x[3] else x) if not mind._cands.is_empty() else [0, 0, 0, 0, 0]; var near := INF; if Barrage.I: var h := Barrage.I.touch(center(), Barrage.I.now); near = h[0] if not h.is_empty() else INF
 			log_.append("%5.2f at %6.2f %6.2f v %5.1f %5.1f go %6.2f %6.2f ph %d esc %s best %4.1f %4.1f D %.1f c %.2f stay %.2f n %d gap %.2f %s" % [mind._t, global_position.x - 306, global_position.z - 368, velocity.x, velocity.z, out.go.x - 306, out.go.z - 368, mind._phase, "y" if not mind._esc.is_empty() else "-", b[0], b[1], b[2], b[3], mind._cands[0][3] if not mind._cands.is_empty() else 0.0, mind._sh.size() / 8, near, out.why]); if log_.size() > 45: log_.pop_front()
 		dashed += int(out.dash != Vector3.ZERO and dashes >= 1.0); hopped += int(out.jump); return out
-	func _physics_process(dt: float) -> void: super(dt); _feel(dt)
-	func _feel(dt: float) -> void:
-		if bare[0] and Barrage.I and not Barrage.I.live.is_empty() and can_be_hit() and not Barrage.I._safe(center()):
-			var hit := Barrage.I.touch(center(), Barrage.I.now); if not hit.is_empty() and hit[0] <= 0.0: hurt(hit[1].dmg * hit[1].dm, hit[1].el, Vector3.ZERO, null)
-		run_over = maxf(run_over - dt, 0.0); var b := Enemies.I.boss
-		if bare[1] and b and run_over <= 0.0 and b.intro <= 0.0:
-			if b.type == "gridlock":
-				for q in b.parts_e: if (center() - q.global_position - Vector3.UP).length() < 2.7: run_over = 0.8; hurt(14.0 * b.dm, 0, Vector3.UP * 8.0, b); return
-			elif b.type != "terms" and b.mode == "charge" and absf(global_position.y - b.position.y) < b.half + 2.5 and Vector2(global_position.x - b.position.x, global_position.z - b.position.z).length() < b.ram_w(): run_over = 1.5; hurt(30.0 * b.dm, 0, Vector3.UP * 13.0, b)
 	static var tally := {}; static var traced := 0
 	func diag(_by: String, _d: float) -> void:
 		## What had it thought when it was hit?
@@ -38,20 +28,10 @@ class Body extends Mate:
 		if not h.is_empty() and h[0] <= 0.0: var v: Barrage.Volley = h[1]; k = "shot " + ("curve " if v.w != 0.0 else "") + ("speeds " if v.a != 0.0 else "") + ("row" if v.row.is_finite() and v.row != Vector3.ZERO else ("list" if not v.row.is_finite() else ("ring" if v.flat else "ball"))) + (" young" if Barrage.I.now - v.t0 < 0.5 else "")
 		var best := INF; for c in q._cands: best = minf(best, c[3])
 		k += " | best " + ("low" if best < 0.12 else ("mid" if best < 0.4 else "high")) + (" full" if q._sh.size() >= 8 * 48 else "") + (" dodging" if not q._esc.is_empty() else " " + q.why.left(12)) + (" air" if not is_on_floor() else ""); tally[k] = tally.get(k, 0) + 1
-	static var plain := not (load("res://actors/mate.gd") as GDScript).source_code.contains("volley +=")
 	func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "", from := []) -> void:
-		var was := hp; var fresh_ := grace <= 0.0
-		if plain and not dot:      # as Player.hurt: of what lands in the same moment only the hardest counts in full
-			if down or iframe > 0.0 or shaken > 0.0 and grace <= 0.0 or grace > 0.0 and more >= 4: return
-			dmg = minf(dmg, max_hp * Player.MOST)
-			if grace > 0.0: more += 1; var d := maxf(dmg - worst, 0.0) + 0.2 * minf(dmg, worst); worst = maxf(worst, dmg); dmg = d
-			else: grace = 0.12; worst = dmg; more = 0; volley = 0.0; velocity += kb
-			shaken = maxf(shaken, grace + 0.8 * worst / max_hp); dmg = clampf(max_hp * Player.MOST - volley, 0.0, dmg); volley += dmg; hp -= dmg
-		else: super(dmg, el, kb, src, dot, by, from)
-		if was - hp > 0.0 and "--diag" in OS.get_cmdline_user_args() and not dot and fresh_: diag(by, dmg)
-		if was - hp > 0.0: took += (was - hp) / max_hp; hits += int(not dot and fresh_)
-		if forgiving: hp = max_hp; down = false
-		elif hp <= 0.0 and not down: fall()
+		var was := hp; var first := not dot and grace <= 0.0; super(dmg, el, kb, src, dot, by, from); if was - hp <= 0.0: return
+		if first and "--diag" in OS.get_cmdline_user_args(): diag(by, dmg)
+		took += (was - hp) / max_hp; hits += int(first); if forgiving: hp = max_hp; down = false
 
 var L: Player                  # whom it goes with: you
 var F: Puppet                  # and a friend, who is far away until somebody has to be down
@@ -77,7 +57,7 @@ func fresh(at: Vector3, gap := Vector3(3, 0, 2)) -> void:
 	for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I._remove(e)
 	if Game.boss: Game.boss = null
 	Combat.I.clear(); Combat.I.hits.clear(); if Barrage.I: Barrage.I.wipe()
-	Game.poi.arcs.clear(); B.down = false; B.max_hp = 100.0; B.hp = 100.0; B.dashes = 2.0; B.iframe = 0.0; B.grace = 0.0; B.shaken = 0.0; B.burn = 0.0; B.tox = 0.0; B.chill = 0.0; B.velocity = Vector3.ZERO; B.idle = false; B.forgiving = false; B.dash_t = 0.0; B.help_t = 0.0; B.run_over = 0.0
+	Game.poi.arcs.clear(); B.down = false; B.max_hp = 100.0; B.hp = 100.0; B.dashes = 2.0; B.iframe = 0.0; B.grace = 0.0; B.shaken = 0.0; B.burn = 0.0; B.tox = 0.0; B.chill = 0.0; B.velocity = Vector3.ZERO; B.idle = false; B.forgiving = false; B.dash_t = 0.0; B.help_t = 0.0
 	B.orders = {"k": "follow", "at": Vector3.INF, "eid": 0, "by": 0}; B.said = []; B.plan = {}; B.mind = MateMind.new(7); B.legs = MateLegs.new(); B.took = 0.0; B.hits = 0; B.us = 0; B.n = 0; B.worst_us = 0; B.dashed = 0; B.hopped = 0; B.whys = {}; World.I.stream_props(at); World.I.cam_pos = at; B.global_position = ground(at) + Vector3.UP * 0.05; put(ground(at + gap)); friend(at + Vector3(900, 0, 0))
 	for p in B.powers: p.mana = p.pot.mana; p.reset(); p.wait_cast = 0.0; p.wait_rech = 0.0
 	seed(11); Enemies.I.rng.seed = 11
