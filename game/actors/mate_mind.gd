@@ -13,7 +13,7 @@ extends RefCounted
 var skill := {
 	"react": 0.24,      # seconds from seeing somebody new to the first shot
 	"see": 0.17,        # and from a mark on the ground, or a shot in the air, to thinking about it
-	"err": 1.25,        # degrees the hand is off, most of the time. More just after it has turned to somebody else
+	"err": 1.35,        # degrees the hand is off, most of the time. More just after it has turned to somebody else, and when they run past
 	"lead": 0.13,       # how far off its guess is of where somebody is going, as a share
 	"turn": 10.0,       # radians a second it can turn
 	"care": 1.0,        # how much it minds being hit, against getting where it wants to be
@@ -63,10 +63,10 @@ func think(m: Mate, dt: float) -> Dictionary:
 	if _was.is_finite() and _was.distance_to(_me) > 9.0: _moved()
 	_was = _me; _out = {"go": Vector3.INF, "near": 0.6, "run": false, "look": _me + _dir * 20.0, "fire": [false, false], "dash": Vector3.ZERO, "jump": false, "help": false, "why": "down"}
 	if m.down: _hear(m); pal = null; tgt = null; _esc = []; why = "down"; return _out
+	_forget()
 	_look_t -= dt; if _look_t <= 0.0: _look_t = 0.19; _notice(m)
 	_hear(m)
 	_pick_t -= dt; if _pick_t <= 0.0: _pick_t = 0.21; _choose(m)
-	elif tgt != null and not _alive(tgt): _pick_t = 0.0
 	_place_t -= dt; if _place_t <= 0.0: _place_t = 0.33; _place(m)
 	_intent(m, dt)
 	_dodge(m, dt)
@@ -74,6 +74,17 @@ func think(m: Mate, dt: float) -> Dictionary:
 	_out.why = why
 	return _out
 var _out := {}
+
+func _forget() -> void:
+	## Whoever has died or left since the last frame.
+	if tgt != null and not _alive(tgt) or not is_instance_valid(tgt): tgt = null; _pick_t = minf(_pick_t, 0.04)
+	if not is_instance_valid(_boss) or _boss.dead: _boss = null
+	if not is_instance_valid(lead): lead = null
+	if not is_instance_valid(pal): pal = null
+	var i := _foes.size() - 1
+	while i >= 0:
+		if not _alive(_foes[i]): _foes.remove_at(i)
+		i -= 1
 
 func _moved() -> void:
 	## Somebody put it somewhere else: what it knew about its surroundings is worth nothing.
@@ -118,6 +129,7 @@ func _tether() -> Array:
 		"guard": return [_goal.p, 12.0]
 		"hunt": var e := Goals.runner(_goal); if _alive(e): return [e.position, 16.0]
 	return [lead.global_position, r] if lead else [_me, 12.0]
+func _posted() -> bool: return _ord.get("k", "") in ["hold", "goto", "boss"] and _eid == 0      # it has a place to be, and only fights who comes close to it
 func _covered(p: Vector3, r: float) -> bool: return _humans.any(func(q): return not q.down and _flat(q.global_position, p) < r)      # somebody stands there already
 
 # ------------------------------------------------------------------ whom to fight
@@ -125,7 +137,7 @@ var _roused := {}              # camp -> when one of us people last hit somebody
 var _tied: Array = []
 func _choose(m: Mate) -> void:
 	_foes.clear(); var top := []; var tie := _tether(); var k: String = _ord.get("k", ""); var L: Vector3 = lead.global_position if lead else _me; var Lc := L + Vector3.UP * 0.95
-	var aim := facing(lead) if lead else Vector3.ZERO; var hot := lead != null and shooting(lead); var reach: float = tie[1] + maxf(_far, 8.0); var sheltered := lead != null and Enemies.I.sheltered(L); var hurt: bool = lead != null and not lead.down and lead.hp < lead.max_hp * 0.4
+	var aim := facing(lead) if lead else Vector3.ZERO; var hot := lead != null and shooting(lead); var reach: float = tie[1] + (maxf(_far, 8.0) if not _posted() else clampf(_far, 6.0, 12.0)); var sheltered := lead != null and Enemies.I.sheltered(L); var hurt: bool = lead != null and not lead.down and lead.hp < lead.max_hp * 0.4
 	var runner := Goals.runner(_goal) if _goal.get("k", "") == "hunt" else null; _tied = _boss.ties if _boss and _boss.seal == "staff" else []
 	for e: Enemy in Enemies.I.units:
 		if e.dead: continue
@@ -136,7 +148,7 @@ func _choose(m: Mate) -> void:
 		var t = e.target if is_instance_valid(e.target) else null
 		if t != null and not e.is_dummy() and (d < 45.0 or L.distance_to(p) < 45.0): _foes.append(e)
 		if not ours and not _fair(e, t, ago, sheltered): continue
-		if not ours and tie[0].distance_to(p) > reach + e.rad: continue
+		if not ours and tie[0].distance_to(p) > reach + e.rad and not (t != null and e.winding and d < _far): continue
 		var s := 0.0
 		if ours: s += 50.0
 		if e == runner: s += 6.0
@@ -616,7 +628,7 @@ func _aim(m: Mate, dt: float) -> void:
 	if off > 0.0005:
 		var ax := _dir.cross(want); if ax.length() < 0.001: ax = Vector3.UP
 		_dir = _dir.rotated(ax.normalized(), minf(off * (1.0 - exp(-dt * (17.0 if tgt else 7.0))), fast * dt)).normalized()
-	var fresh := 1.0 + 1.9 * exp(-(_t - _seen) / 0.6); var sg: float = deg_to_rad(skill.err) * (fresh if tgt else 0.4); var f := exp(-dt * 2.6); var g := sqrt(1.0 - f * f) * sg
+	var fresh := 1.0 + 1.9 * exp(-(_t - _seen) / 0.6); var sg: float = deg_to_rad(skill.err) * (fresh + _tv.length() / dist * 1.1 if tgt else 0.4); var f := exp(-dt * 2.6); var g := sqrt(1.0 - f * f) * sg
 	_ex = _ex * f + rng.randfn() * g; _ey = _ey * f + rng.randfn() * g * 0.7
 	var side := _dir.cross(Vector3.UP); side = side.normalized() if side.length() > 0.05 else Vector3.RIGHT
 	_out.look = eye + _dir.rotated(Vector3.UP, _ex).rotated(side, _ey) * dist; _out.fire = fire
@@ -698,12 +710,31 @@ func _dodge(m: Mate, dt: float) -> void:
 		if _flat(q, _me) > 0.3: _out.go = q
 		why = "dodge, " + why if not why.begins_with("dodge") else why; return
 	_on_course()
+	if _out.go.is_finite() or _deep: _step = Vector3.INF
+	elif _hot(): _sway(dt)
+
+var _step := Vector3.INF; var _step_t := 0.0; var _step_side := 1.0
+func _hot() -> bool:
+	## Somebody is after it who does not need to come close.
+	if tgt == null or _out.help or why.begins_with("hold still"): return false
+	for e in _foes: if e.target == _m and (e.boss or float(e.def.rng[1]) > 6.0) and _flat(e.position, _me) < 34.0: return true
+	return false
+func _sway(dt: float) -> void:
+	## Whoever stands still is hit by everything that is aimed well. So it goes a few steps to one side and then, at no fixed time, to the other.
+	_step_t -= dt
+	if _step_t <= 0.0 or not _step.is_finite() or _flat(_step, _me) < 0.5:
+		_step_t = rng.randf_range(0.7, 1.5); _step = Vector3.INF; var o := tgt.position - _me; o.y = 0.0; if o.length() < 1.0: return
+		var c := _spot if _spot.is_finite() and _flat(_spot, _me) < 6.0 else _me; var u := o.normalized().cross(Vector3.UP); var off := (_me - c).dot(u); _step_side = -signf(off) if absf(off) > 1.2 else (-_step_side if rng.randf() < 0.75 else _step_side)
+		for s in [_step_side, -_step_side]:
+			var p := _bounds(c + u * s * rng.randf_range(1.6, 3.2) + o.normalized() * rng.randf_range(-0.7, 0.7)); p.y = _level(p.x, p.z, _me.y)
+			if stands(p) and absf(p.y - _me.y) < 1.5 and _ground(p.x, p.z) < 0.5: _step = p; _step_side = s; break
+	if _step.is_finite(): _out.go = _step; _out.near = 0.3; _out.run = false
 
 func _on_course() -> void:
 	## Nothing in the way.
 	if not _want.is_finite(): return
 	var d := _flat(_want, _me) if absf(_want.y - _me.y) < 2.5 else _want.distance_to(_me)
-	if _settled and d < _near + 1.3: return      # it has arrived, and does not fuss about centimetres
+	if _settled and d < _near + (1.3 if not _step.is_finite() else 3.4): return      # it has arrived, and does not fuss about centimetres
 	_settled = d < _near; if not _settled: _out.go = _want; _out.near = _near; _out.run = _run
 
 func _busy() -> bool: return not (_mk.is_empty() and _bm.is_empty() and _sh.is_empty() and _pl.is_empty())

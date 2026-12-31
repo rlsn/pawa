@@ -8,12 +8,12 @@ extends "res://tools/bot.gd"
 
 class Body extends Mate:
 	## The real one, and it takes notes.
-	var log_ := []; var said := []; var idle := false; var us := 0; var n := 0; var worst_us := 0; var took := 0.0; var hits := 0; var dashed := 0; var hopped := 0; var forgiving := false; var whys := {}
+	var log_ := []; var said := []; var idle := false; var us := 0; var n := 0; var worst_us := 0; var took := 0.0; var hits := 0; var dashed := 0; var hopped := 0; var forgiving := false; var whys := {}; var pains := {}; var does := {}
 	func heard(k: String) -> bool: return said.any(func(q): return q[0] == k)
 	func say(k: String, a := []) -> void: said.append([k, a])
 	func _decide(dt: float) -> Dictionary:
 		if down or idle: return {}
-		var t := Time.get_ticks_usec(); var out := mind.think(self, dt); t = Time.get_ticks_usec() - t; us += t; n += 1; worst_us = maxi(worst_us, t); whys[out.why.get_slice(" ", 0)] = true
+		var t := Time.get_ticks_usec(); var out := mind.think(self, dt); t = Time.get_ticks_usec() - t; us += t; n += 1; worst_us = maxi(worst_us, t); whys[out.why.get_slice(" ", 0)] = true; var w: String = out.why.trim_prefix("dodge, ").trim_prefix("dash, ").get_slice(" ", 0); does[w] = does.get(w, 0) + 1
 		if "--trace" in OS.get_cmdline_user_args():
 			var b: Array = mind._cands.reduce(func(x, y): return y if y[3] < x[3] else x) if not mind._cands.is_empty() else [0, 0, 0, 0, 0]; var near := INF; if Barrage.I: var h := Barrage.I.touch(center(), Barrage.I.now); near = h[0] if not h.is_empty() else INF
 			log_.append("%5.2f at %6.2f %6.2f v %5.1f %5.1f go %6.2f %6.2f ph %d esc %s best %4.1f %4.1f D %.1f c %.2f stay %.2f n %d gap %.2f %s" % [mind._t, global_position.x - 306, global_position.z - 368, velocity.x, velocity.z, out.go.x - 306, out.go.z - 368, mind._phase, "y" if not mind._esc.is_empty() else "-", b[0], b[1], b[2], b[3], mind._cands[0][3] if not mind._cands.is_empty() else 0.0, mind._sh.size() / 8, near, out.why]); if log_.size() > 45: log_.pop_front()
@@ -24,14 +24,14 @@ class Body extends Mate:
 		if idle: return
 		if not log_.is_empty() and traced < 4: traced += 1; print("--- hit"); for l in log_: print(l)
 		log_.clear()
-		var h := Barrage.I.touch(center(), Barrage.I.now) if Barrage.I else []; var k := "other"; var q := mind
+		var h := Barrage.I.touch(center(), Barrage.I.now) if Barrage.I else []; var k := "other " + (_by if _by != "" else "?"); var q := mind; var pb := INF; for p in Combat.I.projs: if p.c.team == 1 and p.pos.distance_to(center()) < pb: pb = p.pos.distance_to(center()); if pb < 2.5: k = "proj %s v%d age %.1f" % [p.d.id, snappedf(p.vel.length(), 5), snappedf(p.age, 0.2)]
 		if not h.is_empty() and h[0] <= 0.0: var v: Barrage.Volley = h[1]; k = "shot " + ("curve " if v.w != 0.0 else "") + ("speeds " if v.a != 0.0 else "") + ("row" if v.row.is_finite() and v.row != Vector3.ZERO else ("list" if not v.row.is_finite() else ("ring" if v.flat else "ball"))) + (" young" if Barrage.I.now - v.t0 < 0.5 else "")
 		var best := INF; for c in q._cands: best = minf(best, c[3])
 		k += " | best " + ("low" if best < 0.12 else ("mid" if best < 0.4 else "high")) + (" full" if q._sh.size() >= 8 * 48 else "") + (" dodging" if not q._esc.is_empty() else " " + q.why.left(12)) + (" air" if not is_on_floor() else ""); tally[k] = tally.get(k, 0) + 1
 	func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "", from := []) -> void:
 		var was := hp; var first := not dot and grace <= 0.0; super(dmg, el, kb, src, dot, by, from); if was - hp <= 0.0: return
 		if first and "--diag" in OS.get_cmdline_user_args(): diag(by, dmg)
-		took += (was - hp) / max_hp; hits += int(first); if forgiving: hp = max_hp; down = false
+		by = ("%s %s%s %.0fm" % [src.type if src is Enemy else "?", by, " (dot)" if dot else "", snappedf(global_position.distance_to(src.position), 5.0) if src is Enemy else -1.0]) if not src is Dictionary else by; pains[by] = pains.get(by, 0.0) + (was - hp) / max_hp; took += (was - hp) / max_hp; hits += int(first); if forgiving: hp = max_hp; down = false
 
 var L: Player                  # whom it goes with: you
 var F: Puppet                  # and a friend, who is far away until somebody has to be down
@@ -58,7 +58,7 @@ func fresh(at: Vector3, gap := Vector3(3, 0, 2)) -> void:
 	if Game.boss: Game.boss = null
 	Combat.I.clear(); Combat.I.hits.clear(); if Barrage.I: Barrage.I.wipe()
 	Game.poi.arcs.clear(); B.down = false; B.max_hp = 100.0; B.hp = 100.0; B.dashes = 2.0; B.iframe = 0.0; B.grace = 0.0; B.shaken = 0.0; B.burn = 0.0; B.tox = 0.0; B.chill = 0.0; B.velocity = Vector3.ZERO; B.idle = false; B.forgiving = false; B.dash_t = 0.0; B.help_t = 0.0
-	B.orders = {"k": "follow", "at": Vector3.INF, "eid": 0, "by": 0}; B.said = []; B.plan = {}; B.mind = MateMind.new(7); B.legs = MateLegs.new(); B.took = 0.0; B.hits = 0; B.us = 0; B.n = 0; B.worst_us = 0; B.dashed = 0; B.hopped = 0; B.whys = {}; World.I.stream_props(at); World.I.cam_pos = at; B.global_position = ground(at) + Vector3.UP * 0.05; put(ground(at + gap)); friend(at + Vector3(900, 0, 0))
+	B.orders = {"k": "follow", "at": Vector3.INF, "eid": 0, "by": 0}; B.said = []; B.plan = {}; B.mind = MateMind.new(7); B.legs = MateLegs.new(); B.took = 0.0; B.hits = 0; B.us = 0; B.n = 0; B.worst_us = 0; B.dashed = 0; B.hopped = 0; B.whys = {}; B.pains = {}; B.does = {}; World.I.stream_props(at); World.I.cam_pos = at; B.global_position = ground(at) + Vector3.UP * 0.05; put(ground(at + gap)); friend(at + Vector3(900, 0, 0))
 	for p in B.powers: p.mana = p.pot.mana; p.reset(); p.wait_cast = 0.0; p.wait_rech = 0.0
 	seed(11); Enemies.I.rng.seed = 11
 func foe(t: String, at: Vector3, still_ := false, hp := 1e5) -> Enemy:
@@ -162,16 +162,17 @@ func _marks(o: Vector3) -> void:
 # ------------------------------------------------------------------ orders
 func _orders(o: Vector3) -> void:
 	print(" orders"); fresh(o); var p := func() -> Vector3: return B.global_position
-	order("goto", ground(o + Vector3(18, 0, -10))); await secs(0.35); check("it says that it has heard you", B.heard("ack_goto")); var there := await until(func(): return B.heard("done_goto"), 6.0); check("goto: it goes there and says so", there and p.call().distance_to(ground(o + Vector3(18, 0, -10))) < 3.0)
+	order("goto", ground(o + Vector3(18, 0, -10))); await secs(0.35); check("it says that it has heard you", B.heard("ack_goto")); var there := await until(func(): return B.heard("done_goto"), 6.0); await secs(0.6); check("goto: it goes there and says so (%.1f m off)" % p.call().distance_to(ground(o + Vector3(18, 0, -10))), there and p.call().distance_to(ground(o + Vector3(18, 0, -10))) < 3.0)
 	check("  and holds that place from then on", B.orders.get("k") == "hold"); put(ground(o + Vector3(-12, 0, 6))); await secs(3.0); check("  also when you walk off", p.call().distance_to(o + Vector3(18, 0, -10)) < 6.0)
 	var wet := Vector3.INF; for i in 3000: var a := i * 2.4; var q := o + Vector3(cos(a), 0, sin(a)) * i * 0.05; if World.I.blocked(q.x, q.z) and range(22).all(func(j): var c := q + Vector3(cos(j * 2.4), 0, sin(j * 2.4)) * 5.0 * sqrt(j / 21.0); return not MateMind.stands(ground(c))): wet = ground(q); break
 	fresh(o); order("goto", o + Vector3(400, 0, 0)); await secs(0.4); check("goto: too far, and it says why", B.said.any(func(q): return q[0] == "cant_goto" and q[1] == [MateMind.WHY.far]) and free_again())
 	if wet.is_finite(): fresh(o); order("goto", wet); await secs(0.4); check("goto: into a rock, and it says why", B.said.any(func(q): return q[0] == "cant_goto" and q[1] == [MateMind.WHY.spot]))
 	var pen := []; fresh(o); for k in 4: var w := StaticBody3D.new(); var cs := CollisionShape3D.new(); var box := BoxShape3D.new(); box.size = Vector3(5, 8, 0.4); cs.shape = box; w.add_child(cs); add_child(w); var u := Vector3(0, 0, 1).rotated(Vector3.UP, k * PI * 0.5); w.global_position = o + u * 2.4 + Vector3.UP * 3.0; w.rotation.y = k * PI * 0.5; pen.append(w)
 	order("goto", ground(o + Vector3(15, 0, 0))); check("goto: no way through, and it says why", await until(func(): return B.said.any(func(q): return q[0] == "cant_goto" and q[1] == [MateMind.WHY.way]), 12.0)); for w in pen: w.queue_free()
-	await ticks(2); fresh(o); order("hold"); put(ground(o + Vector3(24, 0, 0))); var e := foe("thug", o + Vector3(0, 0, -44), true); e.last_hit[1] = World.I.gt; e.target = L; await secs(4.0); check("hold: it stays (%.1f m off)" % p.call().distance_to(o), p.call().distance_to(o) < 5.5); check("  and lets those far away be", B.mind.tgt == null)
+	await ticks(2); fresh(o); order("hold", o); put(ground(o + Vector3(24, 0, 0))); var e := foe("thug", o + Vector3(0, 0, -44), true); e.last_hit[1] = World.I.gt; e.target = L; 
+	await secs(4.0); check("hold: it stays (%.1f m off)" % p.call().distance_to(o), p.call().distance_to(o) < 5.5); check("  and lets those far away be", B.mind.tgt == null)
 	var near := foe("thug", o + Vector3(0, 0, -11), true); near.target = B; near.last_hit[1] = World.I.gt; await secs(1.2); check("  but not those who come close", B.mind.tgt == near and p.call().distance_to(o) < 5.5)
-	fresh(o); order("hold"); await secs(0.4); put(ground(o + Vector3(130, 0, 0))); await secs(0.5); check("hold: over when you are long gone", B.heard("cant_hold") and free_again())
+	fresh(o); order("hold", o); await secs(0.4); put(ground(o + Vector3(130, 0, 0))); await secs(0.5); check("hold: over when you are long gone", B.heard("cant_hold") and free_again())
 	fresh(o); var a1 := foe("thug", o + Vector3(-9, 0, -10), true); a1.last_hit[1] = World.I.gt; a1.target = B; var a2 := foe("rat", o + Vector3(12, 0, -14), true, 60.0); order("attack", Vector3.INF, a2.eid); await secs(1.0); check("attack: that one and nobody else, even if it did nothing", B.mind.tgt == a2 and B.heard("ack_attack"))
 	check("  until it is down, and it says so", await until(func(): return B.heard("done_attack"), 9.0)); check("  and then it comes along again", free_again())
 	fresh(o); a2 = foe("rat", o + Vector3(12, 0, -14), true); order("attack", a2.center() + Vector3(2, 0, 0)); await secs(1.0); check("attack: whoever is next to where you point", B.mind.tgt == a2); Enemies.I.despawn(a2); fresh(o); order("attack", o + Vector3(20, 0, 0)); await secs(0.5); check("attack: nobody there, and it says so", B.said.any(func(q): return q[0] == "cant_attack" and q[1] == [MateMind.WHY.none]))
@@ -264,14 +265,16 @@ func s_mindaim() -> void:
 		print("  %-14s %s" % ["+".join(w), "   ".join(l)])
 
 func s_mindfights() -> void:
-	## Packs of what lives in each region, at the strength it has there, against a build that belongs there.
-	var o := await _setup(); var us := 0; var n := 0; var worst := 0; var all := 0.0; var falls := 0; var beats := 0; var woke := 0
-	for lv in [0.4, 2.0, 5.0, 8.0]:
-		for t in [["thug", "thug", "gnome"], ["wolf", "wolf", "wolf"], ["raider", "scorp"], ["wasp", "wasp", "treant"], ["roomba", "roomba", "thug", "drone"], ["zombie", "zombie", "zombie", "skel"], ["monk", "koi"], ["imp", "imp", "rock"]]:
-			fresh(o); B.powers = [Power.new(Mods.pot_base(6, 2), ["dmg", "spark", "spark"]), Power.new(Mods.pot_base(6, 2), ["fire"])]; var k := Floors.vigor(Floors.place(lv)); B.max_hp = 100.0 * k; B.hp = B.max_hp; put(L.global_position); var l := []
-			for i in t.size(): var e := Enemies.I.spawn(t[i], ground(o + Vector3(i * 4 - 6, 0, -24)), lv); e.maxhp = 190.0 * (0.4 + Mods.get_mod("dmg").m.dmg * 0.02); e.hp = e.maxhp; e.last_hit[1] = World.I.gt; e.provoked = true; e.camp = 1; l.append(e.eid)
-			var quiet := foe("thug", o + Vector3(26, 0, 16), true); quiet.camp = 2; quiet.target = null; var s := 0.0
-			while s < 40.0 and not B.down and l.any(func(i): return Enemies.I.by_id.has(i)): await ticks(30); s += 0.5
-			var won := not B.down; falls += int(not won); beats += 1; all += B.took; us += B.us; n += B.n; worst = maxi(worst, B.worst_us); woke += int(is_instance_valid(quiet) and quiet.hpf < 0.9999)
-			print("  level %.1f %-34s %s in %4.1f s, lost %3d%% of its health, %d dashes" % [lv, "+".join(t), "won " if won else "FELL", s, B.took * 100, B.dashed])
+	## Packs of what lives in each region, as strong as they are there, against a teammate with the build it would have. All alone, which it hardly ever is.
+	var o := await _setup(); var us := 0; var n := 0; var worst := 0; var all := 0.0; var falls := 0; var beats := 0; var woke := 0; var role := _arg("role", "damage")
+	for lv in [0, 2, 5, 8]:
+		for t in [["thug", "thug", "gnome"], ["wolf", "wolf", "wolf"], ["raider", "scorp"], ["wasp", "wasp", "treant"], ["roomba", "roomba", "thug", "drone"], ["zombie", "zombie", "zombie", "skel"], ["monk", "koi"], ["imp", "imp", "rock"], ["thug!", "gnome"]]:
+			fresh(o); var kit := MateKit.make(lv, role, 5 + beats); B.wear(kit); B.powers = MateKit.arm(kit); B.hp = B.max_hp; var l := []; var level: float = lv * 0.85 + 0.2; var i := 0; put(L.global_position)
+			for q in t: var e := Enemies.I.spawn(q.trim_suffix("!"), ground(o + Vector3(i * 4 - 6, 0, -24)), level, EnemyDB.elite(Enemies.I.rng, 1) if q.ends_with("!") else -1); i += 1; e.last_hit[1] = World.I.gt; e.provoked = true; e.camp = 1; l.append(e.eid)
+			var quiet := foe("thug", o + Vector3(0, 0, -46), true); quiet.camp = 2; var id := quiet.eid; var s := 0.0
+			while s < 90.0 and not B.down and l.any(func(k): return Enemies.I.by_id.has(k)): await ticks(30); s += 0.5
+			var won := not B.down; falls += int(not won); beats += 1; all += B.took; us += B.us; n += B.n; worst = maxi(worst, B.worst_us); woke += int(not Enemies.I.by_id.has(id) or Enemies.I.by_id[id].hpf < 0.9999)
+			print("  level %d %-34s %s in %4.1f s, lost %3d%% of its health, %d dashes, %s" % [lv, "+".join(t), "won " if won else "FELL", s, B.took * 100, B.dashed, kit.get("theme", "")])
+			if "--diag" in OS.get_cmdline_user_args(): var by := B.pains.keys(); by.sort_custom(func(a, b): return B.pains[a] > B.pains[b]); print("      ", ", ".join(by.slice(0, 6).map(func(k): return "%s %d%%" % [k, B.pains[k] * 100])), " | ", ", ".join(B.does.keys().map(func(k): return "%s %.0f" % [k, B.does[k] / 60.0])), " | hands ", kit.powers.map(func(p): return "/".join(p.slots.filter(func(x): return x != ""))), " left ", l.filter(func(k): return Enemies.I.by_id.has(k)).map(func(k): return "%s %d%%" % [Enemies.I.by_id[k].type, Enemies.I.by_id[k].hpf * 100]))
 	print("  %d fights, %d lost, %d%% of its health each, camps woken by mistake: %d" % [beats, falls, 100 * all / beats, woke]); print("  thinking: %.0f us a frame, %d at most" % [us / maxf(n, 1.0), worst])
+	if "--diag" in OS.get_cmdline_user_args(): var ks := Body.tally.keys(); ks.sort_custom(func(a, b): return Body.tally[a] > Body.tally[b]); for k in ks.slice(0, 25): print("  %3d  %s" % [Body.tally[k], k])
