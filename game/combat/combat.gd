@@ -436,7 +436,7 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 				_beam(p, from, to + dir * (0.8 if inside else 0.0)); from = to
 				continue
 			_beam(p, from, to + dir * (0.8 if inside else 0.0)); break
-		if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg)
+		if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg, by_whom(c))
 		_beam(p, from, to)
 		if bounces > 0 and left > 1.0:
 			bounces -= 1; _bounced(p); dir = dir.bounce(h.normal); from = to + dir * 0.05
@@ -720,7 +720,7 @@ func _step(p: Proj, dt: float) -> void:
 		var h := _within(start, _head(p), passed, ZenAlpaca.LAYER) if muzzle else _ray(start, np, mask, passed)
 		if muzzle and h.is_empty(): h = _ray(start, np, mask, passed)
 		while h:
-			if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, maxf(p.dmg, p.xd))
+			if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, maxf(p.dmg, p.xd), by_whom(c))
 			# Resolve any monsters in front of this wall or animal first.
 			if _touch(p, start, h.position): return
 			if h.collider is ZenAlpaca:
@@ -985,7 +985,7 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	dmg *= Mods.hot(af, el)
 	crit = maxf(crit, 0.0); if e is Enemy and e.asleep and not aff.has("asleep"): crit += 1.0
 	for z in zones: if z.kind == "domain" and z.c.team == 0 and z.pos.distance_to(e.center()) < z.r + e.rad: crit += 1.0; break
-	if on: Gags.seen(one, m, aff); dmg *= Gags.I.odds(one, m, aff)
+	if on: Gags.seen(one, m, aff); dmg *= Gags.I.odds(one, m, aff, c)
 	if fl & SURE: for sure in [fl & Mods.F_CRITWET and e.st & Mods.WET, fl & Mods.F_CRITBURN and e.st & Mods.FIRE, fl & Mods.F_CRITOIL and e.st & Mods.OIL, fl & Mods.F_CRITTOX and e.st & Mods.TOX, fl & Mods.F_CRITICE and (e.frozen or e.st & Mods.ICE), fl & Mods.F_OPEN and e.hpf > 0.999]: if sure: crit += 1.0
 	if weapon != null and is_same(c.blade.get("sure"), one): crit = maxf(crit, 1.0)
 	var crits := int(crit) + int(randf() < crit - int(crit)); var iscrit := crits > 0      # a chance of 170% is one for sure and another seven times out of ten
@@ -1013,7 +1013,9 @@ func _resolve(e: Enemy, one: Enemy, dmg: float, el: int, kb: Vector3, at: Vector
 	if dmg < 0.5 and el == 0 and kb == Vector3.ZERO and woe.is_empty() and (weapon == null or dmg <= 0.0): return
 	var other := 0; if e.boss and _by != "" and ours(c): other = 4 if _by != e.used else 8; e.used = _by      # another module than the last one, or the same, see Boss.struck
 	bill(c, [e.eid, dmg, el, kb, int(iscrit) | (2 if fl & Mods.F_FREEZE else 0) | (32 if fl & Mods.F_HEX else 0) | other | (16 if _by != "" and Mods.get_mod(_by).get("melee", false) else 0)] + ([woe] if not woe.is_empty() else []))
-	if c.has("mate"): _mates(e, one, dmg, kb, at, c, steal, m); return      # it has no crosshair to tell, and nothing of it is the player's
+	if c.has("mate"):      # it has no crosshair to tell, and nothing of it is the player's
+		_mates(e, one, dmg, kb, at, c, steal, m); if on and not e.sealed(): Gags.I.after_mate(one, dmg, m, aff, c)
+		return
 	Gags.I.fought = Fx.I.now; one.last = {"by": _by, "c": c, "m": m, "t": Fx.I.now}; if on and not e.sealed(): Gags.I.after(one, dmg, m, aff, c)
 	if not e.sealed(): Sigs.I.tally(e, dmg, fl)
 	var col: Color = Color("ffd23f") if iscrit else (Mods.ELEM_COLOR[el] if Mods.ELEM_COLOR.has(el) and el != 0 else Color.WHITE)
@@ -1039,7 +1041,7 @@ func _mates(e: Enemy, one: Enemy, dmg: float, kb: Vector3, at: Vector3, c: Dicti
 	one.last = {"by": _by, "c": c, "m": m, "t": Fx.I.now}
 	if dmg >= 0.5 and not e.sealed(): Feel.I.struck(e, dmg, kb, at, c.merged({"auth": false}, true), false, _by)
 	else: e.flash = 1.0
-	var who := doer(c); if who and dmg >= 0.5: who.sip(dmg * (steal + who.stat("steal") + Weather.I.at(who.global_position).get("bite", 0.0)))
+	var who := doer(c); if who and dmg >= 0.5: who.combo = mini(who.combo + 1, 10); who.sip(dmg * (steal + who.stat("steal") + Weather.I.at(who.global_position).get("bite", 0.0)))
 
 func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 	if p.dead: return
@@ -1148,7 +1150,7 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 				if d < r: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, e.center(), c, crit, fl, steal, m, weapon)
 				elif weapon != null and m.has("broomswing") and d < r + 1.5:
 					raw_damage(e, dmg * 0.6, el, Vector3.ZERO, e.center(), c, crit)
-			World.I.blast_props(pos, r * 0.85, dmg)
+			World.I.blast_props(pos, r * 0.85, dmg, by_whom(c))
 		# It throws you, whoever of you set it off. Everybody works this out for themselves, so it happens where you see yourself.
 		if kb > 5.0: for pl in judged():
 			var po: Vector3 = pl.center() - pos; if pl.down or po.length() >= r: continue
@@ -1162,10 +1164,10 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 		if Net.is_host and r > 3.0: World.I.blast_props(pos, r * 0.6, dmg)
 
 func prop_boom(pos: Vector3, r: float, dmg: float, by: int) -> void:
-	var c := {"team": 0, "auth": by == Net.my_id, "src": null, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new(), "world": 1.0}
+	var ai := by <= Mates.PID; var c := {"team": 0, "auth": by == Net.my_id or ai and Net.is_host, "src": null, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new(), "world": 1.0}; if ai: c["mate"] = by
 	explode(pos, r, dmg, Mods.FIRE, c, 11.0)
 	add_zone("fire", _floor(pos), r * 0.55, 5.0, 8.0, by, c)
-	for pl in judged(): if (pl != Game.player or by != Net.my_id) and pl.center().distance_to(pos) < r: pl.hurt(14.0, 1, Vector3.ZERO, null, false, "prop")
+	for pl in judged(): if by != pl.pid and pl.center().distance_to(pos) < r: pl.hurt(14.0, 1, Vector3.ZERO, null, false, "prop")
 
 # ------------------------------------------------------------------ elemental zones
 const LEFT := 0.75             # see world()
@@ -1382,6 +1384,7 @@ static func doer(c: Dictionary) -> Node3D:
 	if not c.auth or c.team != 0 or c.has("ghost"): return null
 	return Game.player if not c.has("mate") else Mates.I.by_id(c.mate)
 static func ours(c: Dictionary) -> bool: return c.auth and not c.has("mate")      # the player's own, with everything that is only for them: numbers, the camera, perks
+static func by_whom(c: Dictionary) -> int: return c.get("mate", Net.my_id)
 static func stat_of(who: Node3D, k: String) -> float: return who.stat(k) if who is Mate else Game.stat(k)
 static func powers_of(who: Node3D) -> Array: return who.powers if who is Mate else Game.powers
 static func judged() -> Array:
