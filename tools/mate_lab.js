@@ -5,6 +5,7 @@
 //   node tools/mate_lab.js again <file> '<part of its key>' [--trace=1]      a fight out of a file once more, with all that was played before it in the same game: only that comes out the same to the last digit
 //   node tools/mate_lab.js sum <file> [<file to compare with>] [--by=do,lv,skill]                 a table, or how much the first one differs from the same fights in the second one
 //   node tools/mate_lab.js mates <file> [<older file>]                                             what a mate changes, next to the same fights alone in that file, and how that was in the older one
+//   node tools/mate_lab.js safe <file> [--by=do,skill,mate]                                       whether a mate keeps people alive: health lost, falls, defeats, time on the ground
 //   node tools/mate_lab.js net                                                                     how much more a room has to hear because of a mate
 //   node tools/mate_lab.js nags <file>                                                              what the mate does that gets on somebody's nerves, how often, and in which fights to look for it
 //   node tools/mate_lab.js builds <output of tools/balance.gd --show=1>                           makes game/tools/mate_lab_builds.txt, tries each of them for 35 seconds on a boss, and keeps those that work in practice
@@ -114,6 +115,17 @@ function mateTable(l, old) {
   const cols = [['场', v => String(v.n)], ['用时比', v => f(v.time)], ['玩家占比', v => f(v.share)], ['倒下/打完一次 单人→有队友', v => arrow(v.falls)], ['团灭/打完一次', v => arrow(v.wipes)], ['被救/倒下', v => v.saved.join('/')], ['队友倒下/打完一次', v => v.mfalls.toFixed(1)], ['队友被扶起', v => String(v.saves)], ['站危险区 秒/分', v => v.red.toFixed(1)]];
   console.log('| 场景 | 玩家 | 队友 | 输出比例 | 权重 | ' + cols.map(c => c[0]).join(' | ') + ' |\n|' + '---|'.repeat(cols.length + 5)); for (const [k, v] of now) console.log('| ' + k + ' | ' + cols.map(([, t]) => t(v) + before(k, t)).join(' | ') + ' |');
 }
+/** Is somebody safer with a mate? Falls alone do not say: whoever is picked up can fall again. So next to them how much health goes in a minute on their feet, how often everybody is
+    down, which ends a real run, and how long they lie there. By fights, with the range in which it lies nineteen times out of twenty. Alone nobody lies about here: they begin again. */
+function safe(l, by) {
+  const base = new Map(l.filter(q => !q.mate).map(q => [key(q), q])), g = new Map(); let sd = 11; const rnd = () => (sd = sd * 48271 % 2147483647) / 2147483647;
+  for (const q of l) { const p = q.mate && base.get(alone(q)); if (!p) continue; const k = by.map(b => b === 'mate' ? q.mate + (q.less ? ' -' + q.less : '') : q[b] ?? '').join(' ').replace(/\s+/g, ' ').trim(); if (!g.has(k)) g.set(k, []); g.get(k).push([q, p]); }
+  const ratio = (ps, f, w) => { const r = x => x.reduce((n, p) => n + f(p[0]), 0) / x.reduce((n, p) => n + w(p[0]), 0) / Math.max(x.reduce((n, p) => n + f(p[1]), 0) / x.reduce((n, p) => n + w(p[1]), 0), 1e-9), all = Array.from({ length: 2000 }, () => r(ps.map(() => ps[Math.floor(rnd() * ps.length)]))).sort((a, b) => a - b); return `${r(ps).toFixed(2)} (${all[50].toFixed(2)}–${all[1949].toFixed(2)})`; };
+  const per = (ps, f, w, i) => (ps.reduce((n, p) => n + f(p[i]), 0) / ps.reduce((n, p) => n + w(p[i]), 0)).toFixed(2), feet = q => onFeet(q) / 60;
+  console.log('有队友 ÷ 单人，小于 1 是更安全，括号里是 95% 区间\n| ' + by.join(' ') + ' | 场 | 掉血/站立分钟 | 倒下/站立分钟 | 团灭/打完一次 | 团灭 单人→有队友 | 躺地 秒/次 | 躺地占全场 | 被救/倒下 | 没团灭过就打赢 单人→有队友 |\n|' + '---|'.repeat(9));
+  for (const [k, ps] of g) { const sum = f => ps.reduce((n, p) => n + (f(p[0]) || 0), 0), clean = i => ps.filter(p => p[i].win && !p[i].wipes && !p[i].missed).length;
+    console.log(['| ' + k, ps.length, ratio(ps, q => q.took, feet), ratio(ps, q => q.falls, feet), ratio(ps, q => q.wipes, done), per(ps, q => q.wipes, done, 1) + ' → ' + per(ps, q => q.wipes, done, 0), (sum(q => q.lying) / Math.max(sum(q => q.falls), 1)).toFixed(1), (100 * sum(q => q.lying) / sum(q => q.t)).toFixed(0) + '%', sum(q => q.saved) + '/' + sum(q => q.falls), clean(1) + ' → ' + clean(0)].join(' | ') + ' |'); }
+}
 /** What a teammate does that gets on somebody's nerves: how often in an hour of fighting, or how much of the time, and where to see the worst case. */
 const NAGS = { mcarried: ['被传送（跟丢）', '次'], mstuck: ['走不动', '秒'], mred: ['站在危险区', '秒'], nohelp: ['该救不救', '秒'], mblock: ['挡在准星前', '秒'], mturns: ['来回抖动', '次'], mfalls: ['倒下', '次'] };
 function nags(l) {
@@ -153,6 +165,7 @@ async function main() {
   if (what === 'net') return net();
   if (what === 'builds') return builds(a);
   if (what === 'mates') return mateTable(read(a), b && read(b));
+  if (what === 'safe') return safe(read(a), opt('by', 'do,skill,mate').split(','));
   if (what === 'nags') return nags(read(a));
   if (what === 'sum') { const l = read(a); if (b) return against(l, read(b), by); return table(l, by); }
   console.log(fs.readFileSync(__filename, 'utf8').split('\n').filter(x => x.startsWith('//')).join('\n'));
