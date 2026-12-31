@@ -10,6 +10,8 @@ const LOST_T := 0.8            # its legs have to say for so long that there is 
 const BACK_UP := 60.0          # seconds after which it gets up by itself when everybody has walked away. It is no reason to turn round
 const FLAGS := {"ground": 1, "down": 2, "firing": 4, "swim": 8, "gliding": 16, "helping": 32}
 
+const STEADY := true           # nothing throws it about while it gets somebody up. It takes the damage all the same. A mark on the ground would throw it five metres, and it would begin again
+
 ## What works in its hands. MateKit only builds with these, and test_mate checks that.
 ## Perks: the ones that are numbers, and those that this file knows. The rest lives in PerkFx, which belongs to the player's own screen.
 const PERKS := ["cardio", "legday", "vits", "fiber", "thick", "vamp", "insure", "dash", "crit", "ads", "rubber", "bogo", "buffet", "filing", "commis", "deadline", "allin", "space", "block", "soles", "shots", "spf", "umbrella", "chaser", "aid", "lead"]
@@ -302,7 +304,7 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "", from :=
 	if not dot and has("space"): dmg *= 1.3
 	dmg *= Weather.I.boost(el, global_position, has("umbrella")); if not dot: dmg = minf(dmg, max_hp * Player.MOST)
 	dmg *= (1.0 - stat("eres") if el & 15 else 1.0) * (1.0 - stat("armor")) * (1.0 - Player.BRACE if brace_t > 0.0 else 1.0) * (1.0 - stat("guard") if guard_t > 0.0 else 1.0)
-	if dmg <= 0.0: velocity += kb; return
+	if dmg <= 0.0: shove(kb); return
 	if not dot:      # a volley is one hit, see Player.hurt
 		if grace > 0.0:
 			if more >= 4: return
@@ -314,7 +316,7 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "", from :=
 	hp -= dmg
 	if dot: hurt_t = minf(hurt_t, 3.0)
 	else:
-		velocity += kb; hurt_t = 0.0; flow = 0.0; hurt_by = foe.eid if foe else 0; rig.fx(1.0, Color(0, 0, 0, 0)); Sfx.at("hurt", center(), -12.0)
+		shove(kb); hurt_t = 0.0; flow = 0.0; hurt_by = foe.eid if foe else 0; rig.fx(1.0, Color(0, 0, 0, 0)); Sfx.at("hurt", center(), -12.0)
 		if el & Mods.FIRE and wet_t <= 0.0 and not has("hotshoe"): burn = 2.5 / wx.get("burn", 1.0)
 		if el & Mods.TOX: tox = 4.0
 		if el & Mods.ICE: chill = minf(chill + 0.45, 1.0)
@@ -323,6 +325,9 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "", from :=
 	if hp > 0.0: return
 	if stat("insure") > 0.0 and insure_t <= 0.0: insure_t = 180.0; hp = max_hp * 0.5; iframe = 2.0; Fx.shell(center(), 5.0, Color("ffd23f"), 0.6); return
 	fall()
+
+func steady() -> bool: return STEADY and help_t > 0.0
+func shove(v: Vector3) -> void: if not steady(): velocity += v
 
 func _immune(el: int, dmg: float, dot: bool) -> bool:
 	if el & Mods.ZAP and has("soles"):
@@ -358,7 +363,7 @@ func bump(a: Array) -> void:
 	## A monster that runs somebody over tells them, see Player._ready.
 	var by = Enemies.I.by_id.get(a[2]) if a.size() > 2 else Enemies.I.boss; if not can_be_hit(): return
 	if a[0] > 0.0: hurt(a[0], 0, a[1], by)
-	else: velocity += a[1]
+	else: shove(a[1])
 
 func heal(v: float, show := false, _share := true) -> void:
 	if down: return
