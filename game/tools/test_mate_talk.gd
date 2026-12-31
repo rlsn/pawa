@@ -1,6 +1,6 @@
 extends "res://tools/test_mate.gd"
 ## What an AI teammate says, when it keeps quiet, and the pages and cards that belong to it.
-##   node tools/play.js --play=test_mate_talk mate_manners mate_lines mate_talk mate_page
+##   node tools/play.js --play=test_mate_talk mate_manners mate_lines mate_talk mate_page mate_sayhost+mate_sayjoin
 var told: Array = []           # what came over the wire: [key, line or -1]
 
 func quiet() -> MateTalk:
@@ -69,3 +69,17 @@ func s_mate_page() -> void:
 	Net.is_host = true; Net.host_id = 1; Net.peers.clear(); u.close_all(false); mate(); u.open_pause(true); await wait(0.1); m._press(m._hit("mate")); await wait(0.1); m._press(m._hit("matebye")); await wait(0.3); is_so("home in two steps as well", Mates.I.list.is_empty() and not m.visible)
 	Game.settings.mate_known = false; Game.stats.time = 10.0; Game.stats.deaths = 0; u.hud.toasts.clear(); P.fire_t = 99.0; P.hurt_t = 99.0; await wait(0.3); is_so("nobody is told about it in the first minutes", not Game.settings.mate_known); Game.stats.time = 300.0; P.fire_t = 99.0; P.hurt_t = 99.0; await wait(0.3); is_so("later on, once", Game.settings.mate_known and u.hud.toasts.any(func(q): return q.s == "All alone out here?"))
 	Game.stats.time = 0.0
+
+func s_mate_sayhost() -> void:
+	## Pairs with s_mate_sayjoin through a running server: the host has one, the guest reads it in Chinese and gives it an order.
+	var m := get_parent(); DirAccess.remove_absolute(code_file()); m.start("host", ""); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); await wait(0.3); mate("guard"); M.bot = {"go": Vector3.INF}; _signal(Net.room)
+	check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 60.0)); await _awaits("in", 60.0); quiet(); M.say("ack_follow"); _signal("said")
+	check("the friend gives an order", await _until(func(): return M.orders.k == "hold", 30.0)); is_so("and the card here says whose it was", MateUi.boss_of(M) == Loc.f("{0} said so", [Game.puppets.values()[0].pname]), MateUi.boss_of(M)); M.fall(); await _awaits("out", 60.0)
+
+func s_mate_sayjoin() -> void:
+	await _until(func(): return FileAccess.file_exists(code_file()) and FileAccess.get_file_as_string(code_file()).length() >= 4, 90.0); var u: Ui = get_parent().ui; u.set_lang("zh"); u.menu.lobby.link = ["", ""]; get_parent().start("join", FileAccess.get_file_as_string(code_file()))
+	await _until(func(): return Game.playing and Net.online and not Mates.I.list.is_empty(), 60.0); P = Game.player; P.god = true; P.bot = {"x": false}; go(3, 332); check("the guest sees it", Mates.I.list.size() == 1); if Mates.I.list.is_empty(): _signal("out"); return
+	M = Mates.I.list[0]; await wait(1.0); check("with its battery on", M.rig.parts.has("pack")); _signal("in"); await _awaits("said"); var t := MateTalk.of(M)
+	check("and reads what it says, in Chinese", await _until(func(): return t.text in MateTalk.LINES.ack_follow.map(func(s): return Loc.dict[s]), 8.0)); is_so("the pause menu says whose it is", MateUi.stop() == Loc.f("{0} is with you", [M.pname]), MateUi.stop())
+	Mates.I.order(M, "hold", M.global_position); check("the order comes back on its card", await _until(func(): return M.orders.k == "hold" and MateUi.boss_of(M) == Loc.t("you said so"), 10.0)); check("the guest hears it fall", await _until(func(): return M.down and t.text in MateTalk.LINES.down.map(func(s): return Loc.dict[s]), 10.0)); _signal("out"); await wait(1.0)
