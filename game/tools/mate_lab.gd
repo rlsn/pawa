@@ -128,6 +128,7 @@ func _company(lv: float) -> void:
 	if not job.has("mate"): return
 	if weights.is_empty(): weights = [Mates.weight, Mates.boss_weight]
 	Mates.weight = float(job.get("weigh", weights[0])); Mates.boss_weight = float(job.get("weighboss", weights[1])); var M := Mates.I; M.rng.seed = dice + 5; M.rest = 0.0; M.coming = {}
+	Mate.cola = int(k.get("cola", 1)) != 0      # over: {"cola": 0} for one that has nothing to drink
 	if M.can_call() != "": print("LAB NOBODY COMES: ", M.can_call()); return
 	M.call_in(job.mate); M.hurry(); mate = M.list[0]; if job.has("less"): _without(job.less)
 	mate.mind.rng.seed = dice + 7; mate.legs = Legs.new(); mate.pace = Pace.new(); for p in mate.powers: p.rng.seed = dice + 6
