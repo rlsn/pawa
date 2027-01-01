@@ -1135,6 +1135,65 @@ func s_gags5() -> void:
 	var orb: Array = Combat.I.projs.filter(func(p): return p.d.kind == "crowdfund"); P.pitch = -0.2; var full: float = orb[0].xd if orb else 0.0; check("G3 everybody chips in (%.0f)" % full, absf(full - 700.0) < 1.0); await snap(); await wait(4.6); check("G3 and then it is thrown (%.0f)" % out.get(e.eid, 0.0), out.get(e.eid, 0.0) > 300.0); _unspy()
 	get_parent().to_title(); await wait(0.3)
 
+func s_line() -> void:
+	## Drawing the Line is as solid as the landscape: for your own shots, and under your feet.
+	var o := await _gag_room(); var e: Enemy; var out := {}; var top: float = Gags.TALL
+	var up := func(at: Vector3) -> float: var w: Dictionary = Gags.I.walls[-1]; return at.y - Gags.I._base(w, at)
+	for q in [["a shot", ["spark"], false], ["a ray", ["laser"], false], ["one with Noclip", ["phase", "spark"], true]]:
+		await _clean(o); e = _foe_at(o, 0, -12, "dummy"); await wait(0.1); var to := (e.center() - P.center()).normalized(); out.clear(); _spy(out); mine(q[1], P.center(), to); await wait(0.7); var free: float = out.get(e.eid, 0.0)
+		mine(["wall"], P.center(), Vector3.FORWARD); await wait(0.4); out.clear(); mine(q[1], P.center(), to); await wait(0.7); var got: float = out.get(e.eid, 0.0); _unspy()
+		check("%s %s the wall (%.0f, without it %.0f)" % [q[0], "goes through" if q[2] else "stops at", got, free], free > 1.0 and (got > 1.0) == q[2])
+	await _clean(o); mine(["wall"], P.center(), Vector3.FORWARD); await wait(0.4); var n := 0
+	for i in 41: var x := (i - 20) * 0.2; for y in [0.4, 1.5, 2.8]: var g: float = Gags.I._base(Gags.I.walls[0], P.position + Vector3(x, 0, -4)); var a := Vector3(P.position.x + x, g + y, P.position.z); n += int(Combat.I._ray(a, a + Vector3(0, 0, -8), 1).is_empty())
+	check("no gaps between the rocks (%d)" % n, n == 0)
+	check("nobody walks through it", P.test_move(P.global_transform.translated(Vector3.UP * 0.3), Vector3(0, 0, -8)))
+	P.bot = {"x": 1}; go(o.x, o.z - 2.4, 0.1); await wait(0.2); var high := 0.0; var t := 0.0
+	while t < 1.2: P.bot = {Game.KEYS.jump[0]: true, Game.KEYS["fwd" if P.velocity.z > -2.5 else "back"][0]: true}; P.jbuf = 0.1 if t < 0.05 else 0.0; await get_tree().physics_frame; t += get_physics_process_delta_time(); high = maxf(high, up.call(P.position)); if t > 0.5 and P.is_on_floor(): break
+	P.bot = {"x": 1}; check("one jump is enough to get up there (%.2f m)" % up.call(P.position), P.is_on_floor() and absf(up.call(P.position) - top) < 0.15)
+	for x in [0.0, 0.9]:      # right under your feet, and with one foot on it
+		await _clean(o); await wait(0.3); mine(["wall"], P.center() + Vector3(0, 0, 4.0 + x), Vector3.FORWARD); var low := 9.0; await wait(0.3); for _i in 20: low = minf(low, up.call(P.position)); await wait(0.05)
+		check("it lifts you up when it rises %.1f m away, and you stand on it (%.2f m)" % [x, low], absf(low - top) < 0.15 and P.is_on_floor()); await snap()
+	e = _foe_at(o, 0, -12, "dummy"); await wait(0.1); out.clear(); _spy(out); mine(["spark"], P.center(), (e.center() - P.center()).normalized()); await wait(0.6); check("and shoot from up there (%.0f)" % out.get(e.eid, 0.0), out.get(e.eid, 0.0) > 1.0); _unspy()
+	mine(["mine"], P.center(), Vector3.DOWN); await wait(0.1); var m: Array = Combat.I.projs.filter(func(p): return p.d.kind == "mine"); var was: float = m[0].pos.y if m else 0.0
+	await _until(func(): return Gags.I.walls.is_empty(), 8.0); await wait(0.6); check("then it is gone and you are back on the ground (%.2f m)" % (P.position.y - World.I.height(P.position.x, P.position.z, P.position.y)), P.is_on_floor() and P.position.y - World.I.height(P.position.x, P.position.z, P.position.y) < 0.3)
+	check("and what you put on it came down too", m.size() == 1 and absf(was - m[0].pos.y - top) < 0.01)
+	await _clean(o); await wait(0.3); var lid := StaticBody3D.new(); var c := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(20, 0.4, 20); c.shape = b; lid.add_child(c); add_child(lid); lid.global_position = P.position + Vector3.UP * 3.0; await wait(0.1)
+	mine(["wall"], P.center() + Vector3(0, 0, 4.2), Vector3.FORWARD); await wait(0.5); check("under a low ceiling it puts you beside it (%.2f m)" % up.call(P.position), up.call(P.position) < 0.3 and not Gags.I._over(Gags.I.walls[0], P.position, 0.2)); lid.queue_free()
+	get_parent().to_title(); await wait(0.3)
+
+func s_plays() -> void:
+	## An arcade lasts for three games, won or lost, and a save and a friend know how many are left.
+	P.god = true; P.bot = {"x": 1}; Enemies.I.paused = true; var poi := Game.poi; var ar := {}; for id in poi.nodes: if poi.nodes[id].d.t == "arcade": ar = poi.nodes[id].d; break
+	var id: int = ar.id; go(ar.p.x + 2, ar.p.z, 0.5); await wait(0.4); check("three plays to begin with: %s" % poi.near.get("text", "none"), poi.left(id) == 3 and poi.near.get("id", -1) == id and "3" in poi.near.text)
+	for k in 3:
+		poi.opened.erase(id); await wait(0.2); poi.use(); await wait(0.2); check("game %d is on" % (k + 1), poi.arcs.has(id) and poi.left(id) == 2 - k)
+		if k == 0: poi.halt(); check("one that is broken off does not count", poi.left(id) == 3); await wait(0.2); poi.use(); await wait(0.2)
+		poi._settle(id, k == 1); await wait(0.3); check("  %s: %d left" % ["won" if k == 1 else "lost", 2 - k], poi.left(id) == 2 - k and poi.opened.has(id) == (k == 1))
+	poi.opened.erase(id); await wait(0.2); check("then it is over: %s" % poi.near.get("text", "none"), poi.near.get("shut", -1) == id and poi.resting(id)); poi.use(); Net.to_host("arcade", [id]); await wait(0.3); check("and nobody can start it", not poi.arcs.has(id) and poi.left(id) == 0)
+	check("its sign says so", poi.signs.any(func(s): return s[0].get_parent() == poi.nodes[id].node and s[0].text == Loc.t("GAME OVER")))
+	var d: Dictionary = bytes_to_var(var_to_bytes(Game._state(true))); var full: Dictionary = bytes_to_var(var_to_bytes(Game._pulse(true))); poi.apply_plays(null); check("another machine, another world", poi.left(id) == 3)
+	Game._on_world(0, [d]); check("a save remembers it", poi.left(id) == 0); poi.apply_plays(null); Game._apply_state(full); check("and so does whoever takes over", poi.left(id) == 0)
+	d.erase("plays"); Game._on_world(0, [d]); check("an older save has all of them", poi.left(id) == 3); poi.plays[id] = 3; poi.reset(); check("a new world as well", poi.left(id) == 3)
+	get_parent().to_title(); await wait(0.3)
+
+func s_linewaves() -> void:
+	## Drawing the Line against what comes in hundreds: in the air already, fired later, hers, and what happens when it is gone.
+	var o := await _gag_room(); var B := Barrage.here(); await wait(0.1)
+	var by := func(boss: bool) -> Enemy: return _foe_at(o, 0, -30, "dummy") if boss else null      # the last one fires by herself
+	var row := func(s: float, more := {}) -> Dictionary: return {"f": "wall", "at": P.center() + Vector3(0, -0.4, -22), "u": Vector3.BACK, "n": 5, "step": 0.5, "s": s, "life": 8.0, "dmg": 5.0}.merged(more, true)
+	var hurt := func(t: float) -> bool: P.god = false; P.hp = P.max_hp; P.iframe = 0.0; var hp: float = P.hp; await wait(t); var was: bool = P.hp < hp; P.god = true; return was
+	for q in [["a boss", true, {}], ["the last boss", false, {}], ["one that speeds up", true, {"a": 4.0}], ["one that turns", false, {"w": 0.02}]]:
+		await _clean(o); B.wipe(); B.add(row.call(12.0, q[2]), by.call(q[1])); check("%s: it hurts without the wall" % q[0], await hurt.call(2.6))
+		for air in [true, false]:
+			await _clean(o); B.wipe(); if air: B.add(row.call(12.0, q[2]), by.call(q[1]))
+			await wait(0.3); mine(["wall"], P.center(), Vector3.FORWARD); await wait(0.1); if not air: B.add(row.call(12.0, q[2]), by.call(q[1]))
+			check("  %s, it stops at the wall" % ["already in the air" if air else "fired later"], not await hurt.call(2.6))
+	await _clean(o); B.wipe(); mine(["wall"], P.center(), Vector3.FORWARD); await wait(0.1); B.add(row.call(12.0), by.call(true)); var cut: bool = B.live[0].ends[2] < 2.0; Gags.I.walls[0].t = 0.7; check("what gets there after it is gone goes on", cut and await hurt.call(2.6))
+	await _clean(o); B.wipe(); B.add(row.call(12.0, {"at": P.center() + Vector3(0, 3.6, -22)}), by.call(true)); mine(["wall"], P.center(), Vector3.FORWARD); await wait(0.4); check("what flies over it goes on", B.live.size() == 1 and B.live[0].ends[2] > 7.9 or B.live[0].ends[2] == B.live[0].free[2])
+	await _clean(o); B.wipe(); mine(["wall"], P.center(), Vector3.FORWARD); await wait(0.1); for i in 30: B.add({"f": "ring", "at": P.center() + Vector3(0, 0, -25), "u": Vector3.FORWARD, "n": 100, "s": 6.0, "w": 0.5, "life": 8.0})
+	var t0 := Time.get_ticks_usec(); for v in B.live: B._fence(v); print("  %d turning shots looked at in %.1f ms, %d of them stop at it" % [B.count(), (Time.get_ticks_usec() - t0) / 1000.0, B.live.reduce(func(n, v): return n + range(v.dirs.size()).filter(func(i): return v.ends[i] < v.free[i]).size(), 0)]); B.wipe()
+	get_parent().to_title(); await wait(0.3)
+
 func s_gags7() -> void:
 	var o := await _gag_room(); var e: Enemy; var out := {}
 	await _clean(o); mine(["sidedoor"], P.center(), Vector3.FORWARD); await wait(0.2); check("G3 two doors", Gags.I.doors.size() == 1); await snap(); var w: Dictionary = Gags.I.doors.values()[0]; e = _foe_at(o, w.b.x - o.x + 6.0, w.b.z - o.z, "dummy"); await wait(0.1); out.clear(); _spy(out); mine(["spark"], P.center(), (w.a - P.center()).normalized()); await wait(1.0); check("G3 in here, out there, and harder (%.0f)" % out.get(e.eid, 0.0), out.get(e.eid, 0.0) > 14.0); _unspy()
