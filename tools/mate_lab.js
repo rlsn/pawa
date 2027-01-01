@@ -1,6 +1,6 @@
 // Is the game more fun with a mate? Plays real fights without a window, with somebody who plays like a person, and sums them up. See game/tools/mate_lab.gd.
 //   node tools/mate_lab.js run <set> [--out=shots/lab/<set>.jsonl] [--jobs=2] [--seeds=6] [--skills=new,normal,good] [--only=boss] [--with=key:value,...]
-//       sets: base (everything), quick (a little of everything), hidden (the bosses that nobody has to beat), afk (somebody who does nothing, and lets the mate do it), bosses (three bosses, twice each, alone and with every role: always the same fights, about ten minutes), mate (six bosses and groups of monsters, alone and with every role, with and without its cola, about an hour), or a file with a JSON list of fights. What the file already has is not played again.
+//       sets: base (everything), quick (a little of everything), hidden (the bosses that nobody has to beat), afk (somebody who does nothing, and lets the mate do it), bosses (three bosses, twice each, alone and with every role: always the same fights, about ten minutes), mate (six bosses and groups of monsters, alone and with every role, with and without its cola, about an hour), cast (all eleven bosses twice, alone and with every role, an hour and a half), or a file with a JSON list of fights. What the file already has is not played again.
 //   node tools/mate_lab.js one '{"do":"boss","boss":"hoa","lv":0,"skill":"normal","seed":3}'      one fight by itself. With "trace":1 it tells what hits them (add --log=1)
 //   node tools/mate_lab.js again <file> '<part of its key>' [--trace=1]      a fight out of a file once more, with all that was played before it in the same game: only that comes out the same to the last digit
 //   node tools/mate_lab.js sum <file> [<file to compare with>] [--by=do,lv,skill]                 a table, or how much the first one differs from the same fights in the second one
@@ -21,6 +21,7 @@ const range = n => Array.from({ length: n }, (_, i) => i);
 function fights(set, n) {
   const l = [], add = (o, k = n) => range(k).forEach(i => l.push({ ...o, seed: i + 1 })), few = Math.max(Math.ceil(n / 2), 1);
   if (set === 'bosses') { for (const seed of [1, 2]) for (const [boss, lv] of [['hermit', 1], ['gridlock', 4], ['burnrate', 8]]) for (const m of [{}, { mate: 'damage' }, { mate: 'guard' }, { mate: 'support' }]) l.push({ do: 'boss', boss, lv, seed, most: 300, ...m }); return l; }
+  if (set === 'cast') { BOSSES.forEach((boss, lv) => { for (const seed of [1, 2]) { l.push({ do: 'boss', boss, lv, seed, most: 300 }); for (const mate of ['support', 'guard', 'damage']) for (const cola of mate === 'damage' ? [1] : [1, 0]) l.push({ do: 'boss', boss, lv, seed, most: 300, mate, over: { cola } }); } }); return l; }
   if (set === 'mate') {
     const all = o => { l.push(o); for (const mate of ['support', 'guard', 'damage']) for (const cola of [1, 0]) l.push({ ...o, mate, over: { cola } }); };
     for (const seed of [1, 2]) for (const [boss, lv] of [['hermit', 1], ['headhunter', 3], ['gridlock', 4], ['innerpeace', 5], ['burnrate', 8], ['algorithm', 10]]) all({ do: 'boss', boss, lv, seed, most: 300 });
@@ -57,7 +58,7 @@ function play(list, each, more = [], heard = () => {}) {
 async function run(set) {
   const out = path.resolve(opt('out', path.join(root, 'shots', 'lab', path.basename(set, '.json') + '.jsonl'))), n = +opt('seeds', set === 'quick' ? 2 : 6), more = Object.fromEntries((opt('with', '') || '').split(',').filter(Boolean).map(x => { const [k, v] = x.split(':'); return [k, isNaN(v) ? v : +v]; }));
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  let list = fs.existsSync(set) ? JSON.parse(fs.readFileSync(set, 'utf8')) : opt('skills', ['bosses', 'mate'].includes(set) ? 'normal' : set === 'afk' ? 'afk' : SKILLS.join()).split(',').flatMap(skill => fights(set, n).map(q => ({ ...q, skill, ...more })));
+  let list = fs.existsSync(set) ? JSON.parse(fs.readFileSync(set, 'utf8')) : opt('skills', ['bosses', 'mate', 'cast'].includes(set) ? 'normal' : set === 'afk' ? 'afk' : SKILLS.join()).split(',').flatMap(skill => fights(set, n).map(q => ({ ...q, skill, ...more })));
   const only = opt('only'); if (only) list = list.filter(q => only.split(',').some(o => key(q).includes(o)));
   const had = new Set(read(out).map(key)); list = list.filter(q => !had.has(key(q))); const all = list.length, t0 = Date.now(); let done = 0, games = read(out + '.games').length; const bad = {};
   console.log(`${all} fights, ${had.size} there already -> ${out}`);

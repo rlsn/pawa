@@ -82,6 +82,7 @@ func _reset() -> void:
 	on = false; m = {}; Floors.clear(); Waves.I.forget(); Goals.next = ""; Game.asc = 0; Game.bosses_down = {}; Game.my_bosses = {}; Game.boss = null; Game.owed = 0; Game.perks = []; Game.own = {}; Game.won = false
 	Game.inv = {}; Game.pots = []; Game.sigs = {}; Game.dry = 0.0; Game.run = Board.begin(0); Game.run.merge({"lives": true, "ok": false, "cheat": true}, true); Game.lying = {}; P.god = false
 	Enemies.I.clear(); Enemies.I.reset(); Combat.I.clear(); Game.drops.clear(); if Barrage.I: Barrage.I.wipe()
+	Story.recall({}); Story.begin(); hushed = 0.0      # nobody has told them anything yet, or a boss would talk longer in one fight than in another
 	Game.ui.close_all(); Weather.I.set_all("clear"); Enemies.I.paused = true; Game.drinks = {"cola": 2, "brew": 1, "rage": 0, "soup": 0}; for b in Game.buff: Game.buff[b] = 0.0
 	if P.down: P._get_up(1.0)
 	mate = null; Mates.I.clear(); Mates.I.rest = 0.0; Mates.I.alone = 0.0; hero = Person.new()
@@ -139,7 +140,7 @@ func _company(lv: float) -> void:
 
 func _begin(mid: Vector3, room: float) -> void:
 	hero.mid = mid; hero.room = room; _whole()
-	m = {"t": 0.0, "win": false, "falls": 0, "wipes": 0, "first": -1.0, "took": 0.0, "hits": 0, "dealt": {}, "gold": 0, "mods": 0, "pots": 0, "drank": 0, "dist": 0.0, "fire": 0.0, "seen": {}, "by": {}, "low": 1.0, "back": 0.0, "stuck": 0.0, "err": 0.0, "errn": 0, "blind": 0.0, "walks": 0, "kills": int(Game.stats.kills), "n": 0, "phys": 0.0, "lost": 0.0, "lying": 0.0}
+	m = {"t": 0.0, "win": false, "falls": 0, "wipes": 0, "first": -1.0, "took": 0.0, "hits": 0, "dealt": {}, "gold": 0, "mods": 0, "pots": 0, "drank": 0, "dist": 0.0, "fire": 0.0, "seen": {}, "by": {}, "low": 1.0, "back": 0.0, "stuck": 0.0, "err": 0.0, "errn": 0, "blind": 0.0, "walks": 0, "kills": int(Game.stats.kills), "n": 0, "phys": 0.0, "lost": 0.0, "lying": 0.0, "talk": 0.0, "still": 0.0, "dry": 0.0, "dry_at": 0.0, "was_hp": INF}
 	health = {}; if mate: m.merge({"mfalls": 0, "mtook": 0.0, "saved": 0, "saves": 0, "helpt": 0.0, "mfar": 0.0, "mstuck": 0.0, "mcarried": 0, "mred": 0.0, "mblock": 0.0, "mflips": 0, "mturns": 0, "mfire": 0.0, "mcost": float(Mate.prof), "mup": 0.0, "nohelp": 0.0, "whys": {}}); mate_hp = mate.hp
 	Game.gold = PURSE; spilt = Game.drops.loose(); down_t = 0.0; was_down = false; dealt_was = {}; Enemies.I.dealt.clear(); on = true
 
@@ -239,12 +240,24 @@ func _orders(lv: int) -> void:
 var turn_was := Vector3.ZERO; var turn_t := 9.0; var mate: Mate = null; var mate_at := Vector3.ZERO; var mate_down := false; var mate_why := ""
 var dice := 0; var step_n := 0
 var hp_was := 0.0; var was_down := false; var down_t := 0.0; var dealt_was := {}; var hurt_was := 99.0
+const SKIP := 1.5               # seconds after which they have read enough, and press the key for it
+var hushed := 0.0
+func talking() -> bool: var b = Game.boss; return job.do == "boss" and is_instance_valid(b) and (b is Persona or b is Lady) and b.safe()
+func _still(dt: float, talks: bool) -> void:
+	## The longest time in which a boss lost nothing while somebody stood there to fight it: whether a fight comes to a stop.
+	var b = Game.boss; if job.do != "boss" or not is_instance_valid(b): return
+	if talks or P.down or b.hp < m.was_hp - 0.01: m.still = 0.0
+	else: m.still += dt; if m.still > m.dry: m.dry = m.still; m.dry_at = m.t
+	m.was_hp = b.hp
 func _physics_process(dt: float) -> void:
 	# sparks and footsteps throw the same dice as the monsters, and how many of them there are depends on what was before. So every step begins with fresh ones
 	step_n += 1; seed(hash([dice, step_n])); if P == null or not on: return
 	Game.ui.soft = false; Game.ui.want_lock = false      # without a window the mouse is in the corner, and would turn the view all the time
 	for e in Enemies.I.units: if not e.has_meta("lab"): e.set_meta("lab", true); e.power.rng.seed = e.eid * 31 + int(job.get("seed", 1))      # every power has dice of its own, thrown by nobody
-	_mighty(); m.t += dt; m.phys += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
+	_mighty(); var talks := talking(); hushed = hushed + dt if talks else 0.0; if talks: m.talk += dt
+	else: m.t += dt      # somebody of the cast says something or becomes somebody else, and nothing can hurt them: that is no fight
+	if hushed > SKIP and Game.boss is Persona: hushed = 0.0; Game.boss.hurry()
+	_still(dt, talks); m.phys += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)
 	for by in Enemies.I.dealt: var v: float = Enemies.I.dealt[by]; var w: float = dealt_was.get(by, 0.0); m.dealt[by] = m.dealt.get(by, 0.0) + (v - w if v >= w else v)
 	for by in dealt_was: if not Enemies.I.dealt.has(by): dealt_was.erase(by)
 	for by in Enemies.I.dealt: dealt_was[by] = Enemies.I.dealt[by]
@@ -269,7 +282,8 @@ func _physics_process(dt: float) -> void:
 	was_down = P.down; hp_was = P.hp
 	if P.down:
 		P.dead_t = 99.0      # lives are unlimited in here so that a defeat does not end it all, and then the game would carry them off to town after 14 seconds. In a real run they lie there until the mate comes
-		down_t += dt; m.lying += dt; P.bot = {"x": 1}; if Game.all_down(): lost_t += dt
+		down_t += dt; if not talks: m.lying += dt
+		P.bot = {"x": 1}; if Game.all_down(): lost_t += dt
 		if lost_t > UP_AFTER:
 			lost_t = 0.0; m.wipes += 1; m.up_at = -99.0; P._get_up(1.0); _whole(); if mate: mate.get_up(1.0); mate.hp = mate.max_hp; mate_down = false; Mates.I.alone = 0.0
 			Game._lost = 0.0; was_down = false
@@ -330,7 +344,7 @@ func _sum() -> Dictionary:
 	var more := {}; var T := maxf(m.t, 0.1); if mate: more = {"role": mate.role, "mhp": roundi(mate.max_hp), "mperks": mate.perks, "mslots": mate.powers.map(func(p): return " ".join(p.slots.filter(func(s): return s != ""))), "force_line": snappedf(float(mate.kit.get("force", 0.0)) / MateKit.line(Mates.level()), 0.001), "theme": mate.kit.get("theme", ""), "mfalls": m.mfalls, "mtook": snappedf(m.mtook, 0.01), "saved": m.saved, "again": m.get("again", 0), "saves": m.saves, "helpt": snappedf(m.helpt, 0.1), "nohelp": snappedf(m.nohelp, 0.1), "mfar": snappedf(m.mfar / T, 0.1), "mstuck": snappedf(m.mstuck, 0.1), "mcarried": m.mcarried, "mred": snappedf(m.mred, 0.1), "mblock": snappedf(m.mblock, 0.1), "mflips": m.mflips, "mturns": m.mturns, "mfire": snappedf(m.mfire / T, 0.01), "mms": snappedf((Mate.prof - m.mcost) / 1000.0 / (T * 60.0), 0.001), "whys": m.whys}
 	return {"win": m.win, "t": snappedf(m.t, 0.1), "falls": m.falls, "wipes": m.wipes, "first": snappedf(m.first, 0.1), "took": snappedf(m.took, 0.001), "back": snappedf(m.back, 0.001), "hits": m.hits, "low": snappedf(m.low, 0.01),
 		"dealt": roundf(all), "share": snappedf(mine / maxf(all, 1.0), 0.001), "lands": snappedf(mine / maxf(forecast * m.t, 1.0), 0.001), "gold": m.gold, "mods": m.mods, "pots": m.pots, "drank": m.drank, "n": m.n, "kills": int(Game.stats.kills) - (m.kills if job.do != "boss" else 0),
-		"dist": snappedf(m.dist / maxf(m.t * 60.0, 1.0), 0.1), "fire": snappedf(m.fire / maxf(m.t, 0.1), 0.01), "stuck": snappedf(m.stuck, 0.1), "lying": snappedf(m.lying, 0.1), "walks": m.walks, "err": snappedf(m.err / maxf(m.errn, 1.0), 0.01), "blind": snappedf(m.blind / maxf(m.t, 0.1), 0.01), "phys": snappedf(m.phys / maxf(m.t * 60.0, 1.0) * 1000.0, 0.01), "real": m.real, "by": by}.merged({"left": m.left} if m.has("left") else {}).merged({"missed": true} if m.has("missed") else {}).merged({"fled": true} if m.has("fled") else {}).merged({"goal_left": m.goal_left} if m.has("goal_left") else {}).merged(more)
+		"dist": snappedf(m.dist / maxf(m.t * 60.0, 1.0), 0.1), "fire": snappedf(m.fire / maxf(m.t, 0.1), 0.01), "stuck": snappedf(m.stuck, 0.1), "lying": snappedf(m.lying, 0.1), "talk": snappedf(m.talk, 0.1), "dry": snappedf(m.dry, 0.1), "dry_at": snappedf(m.dry_at, 0.1), "walks": m.walks, "err": snappedf(m.err / maxf(m.errn, 1.0), 0.01), "blind": snappedf(m.blind / maxf(m.t, 0.1), 0.01), "phys": snappedf(m.phys / maxf(m.t * 60.0, 1.0) * 1000.0, 0.01), "real": m.real, "by": by}.merged({"left": m.left} if m.has("left") else {}).merged({"missed": true} if m.has("missed") else {}).merged({"fled": true} if m.has("fled") else {}).merged({"goal_left": m.goal_left} if m.has("goal_left") else {}).merged(more)
 
 # ------------------------------------------------------------------ the person
 var hero := Person.new()
@@ -351,7 +365,7 @@ class Person:
 		_drink(L, dt); var keys := {"x": 1}
 		if go != Vector3.ZERO: keys[Game.KEYS["fwd"][0]] = go.z < -0.38; keys[Game.KEYS["back"][0]] = go.z > 0.38; keys[Game.KEYS["right"][0]] = go.x > 0.38; keys[Game.KEYS["left"][0]] = go.x < -0.38
 		keys[Game.KEYS["dash"][0]] = fast; if P.swim: keys[KEY_SPACE] = true
-		if foe != null and sees and foe.center().distance_to(P.center()) < (7.0 + foe.rad if L.near else 48.0) and _miss(P) < 0.16 + foe.rad / maxf(foe.center().distance_to(P.center()), 1.0): keys["fire0"] = true; keys["fire1"] = true; L.m.fire += dt
+		if foe != null and sees and not L.talking() and foe.center().distance_to(P.center()) < (7.0 + foe.rad if L.near else 48.0) and _miss(P) < 0.16 + foe.rad / maxf(foe.center().distance_to(P.center()), 1.0): keys["fire0"] = true; keys["fire1"] = true; L.m.fire += dt
 		lost = 0.0 if foe == null or sees else lost + dt
 		# they look for a way round. Finding one is not what is tested here: after ten seconds they have found it
 		far_t = 0.0 if foe == null or sees and foe.global_position.distance_to(P.global_position) < 32.0 else far_t + dt
