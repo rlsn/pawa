@@ -45,7 +45,7 @@ static func _table(t: String, b: Dictionary) -> void:
 	## What a boss is and does, for the tables of Boss. A guest is no world boss: it has no place of its own, no perk, and does not count.
 	if b.has("file"): CAST[t] = b.file
 	if b.get("guest", false):
-		Geo.GUEST[t] = {"boss": t, "p": Vector2.ZERO, "y": 0.0, "b": 0, "r": b.get("r", 44.0)}
+		Geo.GUEST[t] = {"boss": t, "p": Vector2.ZERO, "y": 0.0, "b": 0, "r": b.get("r", 44.0), "up": up(t)}
 		for q in [[Boss.INFO, {"r": 1.6, "h": 2.4, "sp": 15.0}], [Boss.INK, [Barrage.PEARL, 0, 2]], [Boss.AMMO, ["card", 0]], [Boss.COUNTER, {}], [Boss.SHARED, []], [Boss.CREW, [[], [], []]]]: q[0][t] = q[1]
 	if b.has("human"): Boss.ACTS[t] = Boss.ACTS[t].slice(0, 2) + [b.human]      # who steps out of it is its third phase
 	for q in [["acts", Boss.ACTS], ["ink", Boss.INK], ["ammo", Boss.AMMO], ["info", Boss.INFO], ["counter", Boss.COUNTER], ["crew", Boss.CREW], ["tune", Boss.TUNE], ["anger", Boss.ANGER]]: if b.has(q[0]): q[1][t] = b[q[0]]

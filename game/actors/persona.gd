@@ -20,7 +20,7 @@ var bow_t := -1.0; var bow_len := 5.0      # nor while they say goodbye
 var leap: Array = []           # host: [from, to, how far along, seconds, how high]
 var turn_t := 0.0
 var last_word := false; var met := false
-const LET_GO := 18.0           # metres outside of their circle. Once everybody is further away than that they let it be
+const LET_GO := 80.0           # metres outside of their circle. Once everybody is further away than that they let it be
 const PATIENT := 2.5           # seconds
 
 # ------------------------------------------------------------------ what each of them says for themselves
@@ -52,7 +52,8 @@ func _fit(q: Vector3, edge := 3.0) -> Vector3:
 func armor_at(p: Vector3) -> float: return 0.0 if safe() else super(p)
 func bark(k: String) -> void: if k in SAID: Story.bark(who, k)
 const SAID := ["turn", "talk"]      # between two halves. And what you must not interrupt, see cast/odette.gd
-func _alive() -> Array: return super() if not guest() else super().filter(func(p): return p.global_position.distance_to(arena) < arena_r + LET_GO)
+func _reach() -> float: return LET_GO if guest() else super()
+func leash(p: Node3D) -> float: return arena_r + LET_GO - p.global_position.distance_to(arena) if guest() and not safe() else INF      # metres until they let go of this one
 func _patience() -> float: return PATIENT if guest() else super()
 
 func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> void:

@@ -389,7 +389,7 @@ func visuals(dt: float) -> void:
 	var mv := position - last_pos; last_pos = position; Feel.straighten(self)
 	spd = lerpf(spd, mv.length() / maxf(dt, 0.001), 1.0 - exp(-dt * 8.0))
 	rig.rotation.y = yaw
-	if Net.is_host and type != "gridlock" and not shown_only: rig.position = smooth.at(position) - position
+	if not shown_only: rig.position = smooth.at(position) - position if Net.is_host and type != "gridlock" else Vector3.ZERO      # every frame anew: what is left over from a hit would grow with the next one
 	rig.atk = move_toward(rig.atk, 0.0, dt * 1.8)
 	shell_t = maxf(shell_t - dt, 0.0)
 	var a := Color(rig.glow, 0.25 if phase == 1 else 0.6)
@@ -472,7 +472,6 @@ func _pose(dt: float, mv: Vector3) -> void:
 			for k in 10:
 				var an := t * 0.5 * (1 if k % 2 else -1) + k * TAU / 10; var rr := 5.2 + (k % 3) * 1.1 + rig.atk * 2.0
 				var n: Node3D = nodes["scr%d" % k]; n.position = Vector3(cos(an) * rr, half + sin(t * 1.1 + k) * 2.4, sin(an) * rr); n.rotation = Vector3(0, -an - PI / 2, 0)
-	if not shown_only and not type in SNAKES: Feel.bend(self, dt)
 
 func _snake() -> void:
 	# every client rebuilds the convoy from the head's path, so only the head is replicated
@@ -652,7 +651,8 @@ func _cast(slots: Array, from: Vector3, dir: Vector3, nth := 0, soft := 1.0) -> 
 	if not tree.is_empty(): Net.cast_all("ecast", [eid, tree, from, dir.normalized(), randi()] + ([soft, true] if soft != 1.0 else []))
 
 func _gnd(p: Vector3) -> Vector3: return Vector3(p.x, World.I.height(p.x, p.z, p.y) + (0.15 if type == "algorithm" else 0.0), p.z)
-func _alive() -> Array: return Sigs.I.prey().filter(func(p): return not p.down and not p is Gags.Bait and not p is Goals.Relic and p.global_position.distance_to(arena) < arena_r + 60.0)
+func _reach() -> float: return 60.0      # metres outside of its circle where you are still in the fight
+func _alive() -> Array: return Sigs.I.prey().filter(func(p): return not p.down and not p is Gags.Bait and not p is Goals.Relic and p.global_position.distance_to(arena) < arena_r + _reach())
 
 func host_tick(dt: float) -> void:
 	for n in ["burn", "tox", "wet", "oil", "frz"]: set(n, maxf(get(n) - dt, 0.0))
@@ -706,7 +706,7 @@ func _crew() -> void:
 	var n := 0
 	for p in Game.players():
 		var d: float = p.global_position.distance_to(arena)
-		if d < arena_r + 60.0: n += 1
+		if d < arena_r + _reach(): n += 1
 		if d < arena_r + 8.0 and not p.down: credit.get_or_add(p.pid, 0.0)
 	n = maxi(n, 1); fewer = fewer + 1 if n < party else 0
 	if n > party or fewer >= 5: fewer = 0; Net.cast_all("escale", [eid, n])

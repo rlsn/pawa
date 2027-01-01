@@ -112,7 +112,7 @@ Point at a power in the editor, and the frames around its modules show exactly w
 
 ## Loot and bosses
 
-A monster pays at least one coin alone. In a party, hurt it in the last ten seconds or be on your feet within 40 metres when it falls to earn a roll. Coins and drop rates follow the monster's health per player: 70% each for two, 60% for three, 55% for four. Fractions of a coin are rounded up or down by chance. Modules are rare: each player's chance climbs with each dry kill and resets when a module drops for them. Strong modules rarely survive the fall (`game/core/loot.gd`).
+A monster pays at least one coin alone. In a party, hurt it in the last ten seconds or be on your feet within 40 metres when it falls to earn a roll. Everybody else in the room gets half the coins of it, and of a camp that is cleared, wherever they are (`Enemies.AFAR`). Coins and drop rates follow the monster's health per player: 70% each for two, 60% for three, 55% for four. Fractions of a coin are rounded up or down by chance. Modules are rare: each player's chance climbs with each dry kill and resets when a module drops for them. Strong modules rarely survive the fall (`game/core/loot.gd`).
 
 **Loot is personal.** Your drops fly to you and only you can see and pick them up. Your shop shelves are yours to buy from and restock. The shop in the first town is open from the start, and every boss that falls opens the shop of the next level (`Pois.shut`). Drink machines are always on. To give something away, drop it from your bag: anyone can pick it up. The chest opener and friends within 40 metres get a full roll each, as do participants in camp, arcade and wave rewards. Coins and perks are each player's own.
 
