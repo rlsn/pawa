@@ -51,8 +51,8 @@ static var ARENAS := [               # by level; the last one opens when the oth
 	{"boss": "bluescreen", "p": Vector2(921, 335), "b": 10, "r": 60.0, "h": 20.0},
 	{"boss": "algorithm", "p": CITY, "b": 6, "r": 60.0, "h": 12.0},
 ]
-const BOSS_NAME := {"hoa": "THE HOMEOWNERS", "hermit": "HERMIT CRUISE", "oldgrowth": "OLD GROWTH", "headhunter": "THE HEADHUNTER", "gridlock": "THE GRIDLOCK", "innerpeace": "INNER PEACE", "meltdown": "MELTDOWN", "abszero": "ABSOLUTE ZERO", "burnrate": "BURN RATE", "bluescreen": "BLUE SCREEN", "algorithm": "THE ALGORITHM", "terms": "TERMS OF SERVICE", "legacy": "LEGACY SYSTEM", "deepfake": "DEEPFAKE", "claude": "LADY CLAUDE"}
-const BOSS_SUB := {"hoa": "Your lawn has been noted", "hermit": "The cruise nobody left", "oldgrowth": "It remembers the paper mill", "headhunter": "It has an exciting opportunity for you", "gridlock": "Rush hour, forever", "innerpeace": "You will relax. That is not a suggestion", "meltdown": "Reactor 4 has feelings now", "abszero": "The office thermostat, ascended", "burnrate": "Eleven weeks of runway left", "bluescreen": "Do not turn off your reality", "algorithm": "It has studied your build", "terms": "By fighting you agree to lose", "legacy": "Nobody dares to turn it off", "deepfake": "It looks just like somebody you know", "claude": "The young lady will see you now"}
+const BOSS_NAME := {"hoa": "THE HOMEOWNERS", "hermit": "HERMIT CRUISE", "oldgrowth": "OLD GROWTH", "headhunter": "THE HEADHUNTER", "gridlock": "THE GRIDLOCK", "innerpeace": "INNER PEACE", "meltdown": "MELTDOWN", "abszero": "ABSOLUTE ZERO", "burnrate": "BURN RATE", "bluescreen": "BLUE SCREEN", "algorithm": "THE ALGORITHM", "terms": "THE FINE PRINT", "legacy": "THE NIGHT SHIFT", "deepfake": "DEEPFAKE", "claude": "LADY CLAUDE"}
+const BOSS_SUB := {"hoa": "Your lawn has been noted", "hermit": "The cruise nobody left", "oldgrowth": "He cut them all down. They came back", "headhunter": "She has an exciting opportunity for you", "gridlock": "Rush hour, forever", "innerpeace": "You will relax. That is not a suggestion", "meltdown": "Reactor 4 has feelings now", "abszero": "Somebody touched the thermostat", "burnrate": "Eleven weeks of runway left", "bluescreen": "Do not turn off your reality", "algorithm": "It has studied your build", "terms": "Nobody has ever read her to the end", "legacy": "The answer is still no", "deepfake": "It looks just like somebody you know", "claude": "The young lady will see you now"}
 const LAVA_Y := 6.2             # in The Crunch, anything lower than this is on fire
 
 static var map := 0             # which map this is about. 0: the one everybody knows
@@ -90,7 +90,8 @@ static func turn(p: Vector2, q := turns) -> Vector2: return [p, Vector2(p.y, -p.
 static func beach_at_sea() -> bool: return LEVEL[B.ISLAND] % 2 == 1      # beside the lake there is no room for the hole, so no new map has the beach there
 static func arena_in(b: int) -> Dictionary: return ARENAS.filter(func(a): return a.b == b)[0]
 static func town(b: int) -> Dictionary: return TOWNS.filter(func(t): return t.b == b)[0]
-static func arena(id: String) -> Dictionary: return DAIS if id == DAIS.boss else (ARENAS + HIDDEN).filter(func(a): return a.boss == id)[0]
+static var GUEST := {}          # bosses without a place of their own: they are fought wherever they are met, see Story.wake
+static func arena(id: String) -> Dictionary: return DAIS if id == DAIS.boss else GUEST[id] if GUEST.has(id) else (ARENAS + HIDDEN).filter(func(a): return a.boss == id)[0]
 
 # The hidden places. Each is a square of 512 m that belongs to the same world: The Cloud hangs over the lake, The Backlog lies under
 # The Crunch, and The Deep End is a hole in the sea off the beach of Costa Nada. c is the middle, y is what its own heights are counted from,

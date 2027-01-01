@@ -2,10 +2,10 @@ class_name MuseumUi
 extends Scr
 ## The museum: every monster, module and potential on a pedestal, with the same numbers the game plays by.
 ## Nothing here is written down twice. Stats, builds and odds come straight from the tables that run the fights.
-const TABS := [["mon", "Monsters"], ["mod", "Modules"], ["pot", "Potentials"], ["perk", "Perks"], ["wx", "Weather"], ["use", "Consumables"], ["craft", "Crafting"]]
+const TABS := [["mon", "Monsters"], ["mod", "Modules"], ["pot", "Potentials"], ["perk", "Perks"], ["wx", "Weather"], ["use", "Consumables"], ["craft", "Crafting"], ["tale", "The Margins"]]
 
 var tab := "mon"
-var pick := {"mon": "thug", "mod": "spark", "pot": "0:1", "perk": "ads", "wx": "storm", "use": "cola", "craft": "row"}
+var pick := {"mon": "thug", "mod": "spark", "pot": "0:1", "perk": "ads", "wx": "storm", "use": "cola", "craft": "row", "tale": ""}
 var filter := -1                # module type
 var seek := Seek.new()
 var elite := -1
@@ -77,7 +77,7 @@ func _build(t: String, id: String, el := -1) -> Node3D:
 	var n := Node3D.new()
 	match t:
 		"mon":
-			if BossDB.B.has(id): var b := Boss.new(); b.name = "boss"; n.add_child(b); b.exhibit(id)
+			if BossDB.B.has(id): var b := Boss.make(id); b.name = "boss"; n.add_child(b); b.exhibit(id)
 			else:
 				var r: Array = EnemyDB.E[id].rig; var g := Rig.new().build(r[0], Color(r[1]), Color(r[2]), Color(r[3]), Color(r[4]) if el < 0 else EnemyDB.ELITE[el].c, (1.0 + (0.28 if el >= 0 else 0.0)) * EnemyDB.E[id].get("k", 1.0)); g.name = "rig"; n.add_child(g)
 				if el >= 0: g.fx(0.0, Color(EnemyDB.ELITE[el].c, 0.9))
@@ -155,8 +155,9 @@ static func _measure(n: Node3D) -> Dictionary:
 func _show() -> void:
 	picked_t = 0.0; walk = 0.0; spin = 0.0
 	if model: model.queue_free(); model = null
-	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED if tab == "craft" else SubViewport.UPDATE_ALWAYS
-	if tab == "craft": return      # nothing on the pedestal, the examples need the room
+	vp.render_target_update_mode = SubViewport.UPDATE_DISABLED if tab in ["craft", "tale"] else SubViewport.UPDATE_ALWAYS
+	if tab == "tale": pick.tale = Margins.begin(pick.tale)
+	if tab in ["craft", "tale"]: return      # nothing on the pedestal, the examples and the pages need the room
 	model = _build(tab, pick[tab], elite); hall.add_child(model); _settle(model)
 	var b := _measure(model); var fly: bool = tab == "mon" and not BossDB.B.has(pick.mon) and EnemyDB.E[pick.mon].ai == "fly"
 	var foot: float = maxf(b.r * (0.72 if fly else 0.86), (b.hi - b.lo) * 0.32) if tab == "mon" else 1.15; base.scale = Vector3.ONE * foot
@@ -213,7 +214,9 @@ func _draw() -> void:
 	var L := clampf(S.x * 0.34, 384.0, 540.0); var R := clampf(S.x * 0.31, 384.0, 480.0); var T := 104.0; var B := S.y - 26.0
 	var left := Rect2(32 - (1.0 - e) * 60.0, T, L, B - T); var right := Rect2(S.x - 32 - R + (1.0 - e) * 60.0, T, R, B - T); var mid := Rect2(left.end.x + 22, T, S.x - 64 - L - R - 44, B - T)
 	_header(S)
-	if tab == "craft": _craft(left, Rect2(mid.position.x, T, S.x - 32 - mid.position.x + (1.0 - e) * 60.0, B - T)); reveal = false; _tips(S); return
+	var wide := Rect2(mid.position.x, T, S.x - 32 - mid.position.x + (1.0 - e) * 60.0, B - T)
+	if tab == "craft": _craft(left, wide); reveal = false; _tips(S); return
+	if tab == "tale": Margins.draw(self, left, wide); reveal = false; return
 	_wall(mid)
 	Kit.box(self, left, Color(Kit.PANEL, 0.96), Color(0, 0, 0, 0), 0, 14); Kit.box(self, right, Color(Kit.PANEL, 0.96), Color(0, 0, 0, 0), 0, 14)
 	match tab:
@@ -568,6 +571,7 @@ func _input(e: InputEvent) -> void:
 func _unhandled_key_input(e: InputEvent) -> void:
 	if visible and tab == "mod" and not seek.on and e.pressed and not e.echo and e.physical_keycode == KEY_SLASH: seek.toggle(); get_viewport().set_input_as_handled(); return
 	if visible and e.pressed and not e.echo and e.physical_keycode in [KEY_ESCAPE, KEY_TAB]: get_viewport().set_input_as_handled(); ui_close(); return
+	if visible and tab == "tale" and e.pressed and e.physical_keycode in [KEY_PAGEDOWN, KEY_PAGEUP]: scroll = clampf(scroll + (300.0 if e.physical_keycode == KEY_PAGEDOWN else -300.0), 0.0, smax); get_viewport().set_input_as_handled(); return
 	super(e)
 	if visible and kb and e.pressed: reveal_hover()
 

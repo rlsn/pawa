@@ -164,7 +164,7 @@ func _where(n: String) -> String:
 	return ""
 
 # ---- the pieces of the bosses. On the web each is fetched when you come near the one who wrote it: a few megabytes that most visitors never need
-static func files(b: String) -> Array: return ["mus_lady", "mus_lady2", "mus_lady3"] if b == Geo.DAIS.boss else ["mus_boss_" + b, "fight_boss_" + b]
+static func files(b: String) -> Array: return ["mus_lady", "mus_lady2", "mus_lady3"] if b == Geo.DAIS.boss else ["mus_boss_" + Boss.tune(b), "fight_boss_" + Boss.tune(b)]
 func have(b: String) -> bool:
 	if files(b).all(func(n): return _where(n) != ""): return not OS.has_feature("web") or files(b).map(func(n): return _at_hand(_piece(n))).all(func(x): return x)
 	if OS.has_feature("web"): for n in files(b): if _where(n) == "": _ask_for(n)

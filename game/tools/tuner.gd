@@ -1,7 +1,7 @@
 extends RefCounted
 ## Puts together the best powers a bag allows, the way a player does: swap a core, put something in, move things around, keep what is
 ## better. Judged by a 12 second fight that starts with a full pool of mana, by the same forecast the editor shows.
-## Used by tools/balance.gd and tools/test_balance.gd.
+## Used by tools/balance.gd.
 var rng := RandomNumberGenerator.new()
 var mult := 1.0                # from perks
 var purse := 0                 # what is left of the coins, for Pay to Win

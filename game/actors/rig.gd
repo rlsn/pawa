@@ -6,6 +6,10 @@ extends Node3D
 var parts := {}
 var plan := "biped"
 var look: Array = []         # players only: what they wear, see Look
+var loose: Array = []        # people of the story only: what swings, floats and flaps on them, see Guise
+var lids := {}               # and when they blink
+var gown := false            # and take small steps, because their skirt ends at the floor
+var who := ""                # somebody of the story: their mouth moves when it is their line
 var mat: ShaderMaterial
 var t := 0.0
 var k := 1.0                 # scale
@@ -485,7 +489,7 @@ func animate(dt: float, speed: float, grounded := true, vy := 0.0, aim := 0.0, s
 			parts.body.rotation = Vector3(-0.10 * g - 0.26 * run * run + land * 0.3, s * 0.10 * g, -side * 0.12)
 			parts.head.rotation = Vector3(aim * 0.55 + 0.10 * g + 0.2 * run * run, -s * 0.08 * g, side * 0.06)
 			if grounded:
-				var amp := 0.35 * g + 0.65 * run
+				var amp := (0.35 * g + 0.65 * run) * (0.17 if gown else 1.0)
 				for q in [["l", 1.0], ["r", -1.0]]:
 					var ph: float = s * q[1]; var cc: float = c * q[1]
 					rot("leg" + q[0], Vector3(ph * amp * 1.05 + land * 0.7, 0, 0)); rot("shin" + q[0], Vector3(-maxf(cc, 0.0) * amp * 1.7 - 0.08 * g - land * 1.3, 0, 0))
@@ -516,6 +520,8 @@ func animate(dt: float, speed: float, grounded := true, vy := 0.0, aim := 0.0, s
 			if rise > 0.0: rise = move_toward(rise, 0.0, dt * (1.15 + speed * 0.4)); _rise(1.0 - rise)
 			perch = move_toward(perch, 1.0 if seated else 0.0, dt * 5.0); if perch > 0.0: _sit(smoothstep(0.0, 1.0, perch))
 			if not look.is_empty(): _flutter(dt, run if not seated else 0.0, grounded or seated, vy)
+			if gown and not grounded and not seated: for n in ["legl", "legr", "shinl", "shinr"]: rot(n, parts[n].rotation * 0.25)
+			if not lids.is_empty(): _hang(minf(dt, 0.05), run if not seated else 0.0, grounded or seated, vy)
 			float_k = move_toward(float_k, 1.0 if swim else 0.0, dt * 5.0)
 			if float_k > 0.0: _afloat(dt, speed, aim, side)
 			else: crawl = 0.0
@@ -700,6 +706,29 @@ func _flutter(dt: float, run: float, grounded: bool, vy: float) -> void:
 	if parts.has("rotor"): parts.rotor.rotation.y += dt * (3.0 + 9.0 * wind + (0.0 if grounded else 26.0))
 	if parts.has("flame"): parts.flame.scale = Vector3(1.0, 1.0 + 0.16 * sin(t * 17.0) + 0.1 * sin(t * 29.0), 1.0); rot("flame", Vector3(0.5 * wind, 0, 0.08 * sin(t * 6.0)))
 	if parts.has("balloon"): rot("balloon", Vector3(0.12 + 0.75 * wind + sin(t * 1.3) * 0.05 - parts.body.rotation.x, 0, sin(t * 1.7) * 0.07))
+
+var yaw_was := 0.0; var twist := 0.0
+func _hang(dt: float, run: float, grounded: bool, vy: float) -> void:
+	## What the people of the story have on them: each piece is a little pendulum, a balloon or a wing. And they blink.
+	if dt <= 0.0: return
+	wind = lerpf(wind, run if grounded else clampf(run + 0.35 - vy * 0.035, 0.0, 1.25), 1.0 - exp(-dt * 7.0))
+	var yaw := global_rotation.y if is_inside_tree() else rotation.y; twist = lerpf(twist, clampf(angle_difference(yaw_was, yaw) / dt, -8.0, 8.0), 1.0 - exp(-dt * 9.0)); yaw_was = yaw
+	var lean: float = parts.body.rotation.x
+	for q in loose:
+		var n: Node3D = q.n
+		match q.k:
+			"hang":
+				var to := Vector2(-wind * q.lift - lean + sin(t * (1.5 + 6.0 * wind) + q.ph) * q.free * (1.0 + 1.5 * wind), -twist * 0.07 * q.side + cos(t * (1.1 + 4.0 * wind) + q.ph * 1.3) * q.free * 0.7)
+				if q.front: to.x = maxf(to.x * 0.35, -0.02) + wind * 0.1
+				else: to.x = minf(to.x, 0.04)
+				q.v += ((to - q.a) * 95.0 * q.soft - q.v * 11.0) * dt; q.a += q.v * dt; q.a.x = maxf(q.a.x, -0.03) if q.front else minf(q.a.x, 0.08)
+				n.basis = Basis.from_euler(Vector3(q.a.x, 0, q.a.y)) * q.rest
+			"knee": n.basis = Basis(Vector3.RIGHT, maxf((parts[q.leg].rotation.x - lean) * q.much, 0.0)) * q.rest
+			"float": n.position = q.home + Vector3.UP * sin(t * q.hz + q.ph) * q.bob; if q.spin != 0.0: n.basis = Basis(Vector3.UP, t * q.spin) * q.rest
+			"beat": n.basis = q.rest * Basis((q.axis as Vector3).normalized(), sin(t * q.hz * (1.0 + wind * q.run) + q.ph) * q.by * (1.0 + wind * q.run))
+	lids.next -= dt; if lids.next <= 0.0: lids.shut = 0.15; lids.one = lids.winks and randf() < 0.4; lids.next = randf_range(1.8, 5.5); if lids.one: lids.shut = 0.45
+	lids.shut -= dt; for s in ["eyel", "eyer"]: if parts.has(s): parts[s].scale.y = 0.14 if lids.shut > 0.0 and (s == "eyer" or not lids.one) else lids.open
+	if parts.has("mouth"): parts.mouth.scale.y = lerpf(parts.mouth.scale.y, 1.0 + (1.6 * absf(sin(t * 11.0)) if who != "" and Game.ui != null and Game.ui.talk.says(who) else 0.0), 1.0 - exp(-dt * 22.0))
 
 var under := false             # below the surface, with room above and below
 var tilt := 0.0

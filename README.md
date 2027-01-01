@@ -6,6 +6,7 @@ An open-world co-op action shooter: everybody woke up with powers, and yours are
 
 - **Build your own powers** from shots, modifiers, multicasts, triggers and logic. The order you put them in is the program.
 - **Eleven regions**, each with its own monsters, music, weather and boss, on one map you can cross on foot, by dash or by metro.
+- **Bosses who are somebody.** Each has a name, a wish that went wrong and a lot to say about you, in a line or two at a time. A run tells a part of the story, and the next one goes on.
 - **Rooms for up to six players.** Browse open rooms, search, or lock yours with a password.
 - **Three saved worlds**, each to be continued alone or with friends.
 - **Ascension 0 to 9** for when the world gets too friendly: pick how hard a run is before it starts, and it stays that way.
@@ -119,6 +120,14 @@ There is **one life**, at every difficulty. Whoever goes down stays down until a
 
 Each of the eleven bosses owns a **signature module** that never appears anywhere else. Everyone who deals damage gets a 5% chance of its signature, up to one successful roll per player per world, plus coins and separate chances at two modules and a potential. A boss can be beaten once in a world, and those who fight it get 25 max HP and one perk each, out of three. Other choices cost 50 coins, and 50 more each time you ask in a run (`Game.reroll`). If somebody survives, you can try again. In the endless waves bosses come back. Every boss has eight attacks, three to begin with and five others once it is angry. No two bosses share one (`Boss.ACTS`), and the deeper one lives, the denser they are and the sooner the next one comes. A boss also has three powers: one built around its signature, two more rolled fresh every run (`game/actors/boss_db.gd`). The one it is casting is shown under its health bar. Its health follows from how long the fight should last: about two minutes for one fair build of that level, five for the hidden three (`Boss.health`), and as much again for every player more.
 
+## The cast
+
+Everybody got exactly what they wished for, and that is what went wrong with the world. Behind the bosses are the people who wished. A boss is either what the wish made of them first, and they step out of it at 55% health, or they themselves from the first second (`game/actors/persona.gd`). They do not fall: they say something and leave, and some come back later in the run. A few are met on the road or in a town and only fight whoever takes them up on it. Those duels are shorter, count for nothing on the map and pay in loot.
+
+The story is told in scenes of one to three lines, in the middle of the game. In each place where somebody may speak, one scene is played a run: one that most people in the room have not heard yet and that makes sense after what they have (`game/core/story.gd`). What you have heard is kept next to your look and not in a world, and can be read again in The Margins, a stop of the museum. Once somebody's story has come home, some runs show them as they are then. In a room everybody hears the same, and a scene is skipped when everybody on their feet wants it.
+
+Each of them has a file in `game/core/tales/` with who they are, what they say and when, and one in `game/actors/cast/` with how they fight. To add somebody, write both and add the name to `Story.TALES`. The playtest bot plays them: `CAST=hoa node tools/play.js --play=bot cast` from the first word to the last, `castdance` to measure how hard their attacks are to dodge, `story` for all the stories over many runs.
+
 ## The world
 
 Eleven regions, each one level harder than the last, with a town, camps, a shop and a boss. Every town has training dummies, which are there while somebody is (`Extras.stands`), and a football, a bell and a bench for those who wait (`game/world/toys.gd`). They are laid out so that everything up to any given level hangs together on foot: nobody has to cross level 5 to get from 1 to 2. `tools/test_world.gd` walks the map to check this. A new world gets a random map unless you choose the classic one: the nine regions between the first town and the city trade places and levels, on new land (`game/world/world_gen.gd`). Shops, chests and monsters scale with the level (`game/world/geo.gd`).
@@ -188,6 +197,7 @@ The 30 best runs of Ascension 10, for everybody to see: open it from the title. 
 | `game/core/floors.gd`, `game/world/waves.gd` | The endless waves: how they grow, and how they are played |
 | `game/core/board.gd`, `game/ui/board_ui.gd` | The Pawaboard: sending runs, and its page |
 | `game/combat/` | Projectiles, elements, explosions, effects |
+| `game/core/story.gd`, `game/core/tales/`, `game/actors/cast/` | The cast: what they say and how they fight |
 | `game/actors/` | Player, outfits (`look.gd`), rigs, bestiary (`enemy_db.gd`), what monsters build (`forge.gd`) and learn (`tricks.gd`), bosses |
 | `game/world/` | Terrain, streaming, sky, weather, shops and chests |
 | `game/tools/` | World baker, sound and music synthesiser, playtest bot |
@@ -214,7 +224,7 @@ A new language is one more JSON file plus its entry in `game/core/loc.gd`.
 
 ```
 ./gd.sh --headless -s tools/test_cast.gd     # casting rules + thousands of random builds
-./gd.sh --headless -s tools/test_balance.gd # mana, stacking, modules and bosses stay near what they were tuned to
+./gd.sh --headless -s tools/test_numbers.gd # mana comes back, levels and health follow the rules of the map, bosses know whom to call
 ./gd.sh --headless -s tools/test_floors.gd   # difficulty over 20,000 waves, their rules, mergers
 ./gd.sh --headless -s tools/test_forge.gd    # what monsters build out of the budget of their level
 ./gd.sh --headless -s tools/test_loot.gd     # 120 hours of drops, boss builds and signatures
