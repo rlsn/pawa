@@ -134,6 +134,7 @@ func _emoting(dt: float) -> void:
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and Game.ui.looking() and not Game.ui_open: turn(e.relative)
+	if down and not Game.ui_open and not Game.typing and e is InputEventKey and e.pressed and not e.echo and Game.act_of(e) == "use": Story.skip(); return      # enough gloating
 	if not has_control(): return
 	if e is InputEventKey and e.pressed and not e.echo:
 		var a := Game.act_of(e)

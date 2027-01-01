@@ -148,6 +148,9 @@ func _lit() -> void:
 	## Waits for them behind the loading screen, but not forever. Without this Firefox stood still for seconds at the first steps and the first shot.
 	if not OS.has_feature("web"): return
 	var was := _busy; var end := Time.get_ticks_msec() + 60000; var all := 0
+	while Guise.ahead():      # the people are made meanwhile
+		if not ui.loading.visible: ui.wait_for(true)
+		_busy = true; ui.loading.note = Loc.t("Hanging the sun"); await get_tree().process_frame
 	while Time.get_ticks_msec() < end:
 		var n := int(JavaScriptBridge.eval("window.pawaWarm?.first||0", true)); all = maxi(all, n)
 		if n == 0: break
@@ -199,7 +202,7 @@ func _begin() -> void:
 		var c0 := Vector3.ZERO; var n := 0
 		for q in World.I.data.poi: if q.t == "dummy": c0 += q.p; n += 1
 		c0 /= maxi(n, 1); var away := (p.spawn_point - c0) * Vector3(1, 0, 1); var at := c0 + away.normalized() * 9.0; at.y = World.I.height(at.x, at.z, at.y) + 0.3; p.global_position = at; p.yaw = atan2(at.x - c0.x, at.z - c0.z)
-	ui.enter_play()
+	ui.enter_play(); ui.talk.prepare()
 	Game.save(); Game.count_play()
 
 func to_title() -> void:

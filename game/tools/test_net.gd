@@ -127,7 +127,10 @@ func do_cave(k: float) -> Array:
 	## Into The Backlog: 0 is beside its boss, 1 at the way in. Returns your coins.
 	var a: Dictionary = Geo.hidden(2); Realms.I.ensure(2); P.global_position = World.I.stand(a) + Vector3(5, 1.5, 0) if k == 0.0 else Realms.entry(2); P.velocity = Vector3.ZERO; await wait(1.0); return [Game.gold + Game.drops.loose(), snappedf(P.global_position.distance_to(Vector3(a.p.x, P.global_position.y, a.p.y)), 1.0)]
 func do_cave_boss() -> bool: var a: Dictionary = Geo.hidden(2); var b := Enemies.I.spawn("boss:" + a.boss, World.I.stand(a), 0) as Boss; b.intro = 0.0; b.act_cd = 999.0; await wait(1.0); return true
-func do_beat() -> bool: var b := Enemies.I.boss; b.shell_t = 0.0; b.take(1e12, 0, Vector3.ZERO, Net.my_id); await wait(0.1); return Enemies.I.boss == null
+func do_beat() -> bool:
+	var b := Enemies.I.boss; b.shell_t = 0.0; if b is Persona: await _see_off()
+	else: b.take(1e12, 0, Vector3.ZERO, Net.my_id)
+	await wait(0.1); return Enemies.I.boss == null
 func do_rich() -> bool:
 	## A build that is far enough for mergers and potentials to be offered, the same for whoever does this.
 	var row := ["fire", "nail", "dmg", "home", "crit", "nade", "spark", "big", "dmg2"]; Game.powers = [Power.new(Mods.pot_base(4, 3), row.duplicate()), Power.new(Mods.pot_base(4, 3), row.duplicate())]; Game.perks = []; Game.my_bosses = {}; Game.bosses_down = {}; Game.owed = 0; Game.recompute(); return true

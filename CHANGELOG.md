@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.21.0
+## 0.22.0
 
 **An AI teammate**
 - Playing alone, or hosting a room, you can call an AI teammate from the pause menu. It follows you, fights with powers of its own, dodges, and gets you up when you are down. You can get it up as well.
@@ -18,6 +18,23 @@
 **Fixes**
 - A monster that runs after a Rubber Duck no longer stops in its tracks because it cannot tell where the duck looks.
 - Monsters could be knocked into a cliff, mostly along Route 99, where no shot reached them and a fight could not be finished. Now they stop at the rock, and one that ends up inside all the same comes out beside it.
+
+## 0.21.0
+
+**Somebody is behind it**
+- The world is the way it is because everybody got exactly what they wished for. Now you meet the people who wished. Every boss is somebody, or has somebody behind it: with a name, a problem, a way of fighting, and opinions about your hat.
+- Some step out once what they wished for has fallen to pieces, others are themselves from the first second. BLUE SCREEN has prepared a speech.
+- They talk while you play, a line or two at a time. The game never stops for it, and you can skip it.
+- Every run tells another part. People remember you, that you came back, and whom you beat. What they told you is kept in The Margins, in the museum, and belongs to you and not to a world.
+- Whoever you beat may turn up again somewhere else: in a town, on the road, or with a new job title and a grudge. Two of them would like to fight you together.
+- Everybody has a story that can come home, and there is a last page.
+- They are built like you, but what they wear cannot be bought: a crown that is a picket fence, a dragon's tail, wings of small print, a screen that prints complaints. Hair, ribbons and tails move with them, they blink, and they look at you when they talk.
+- LADY CLAUDE comes out of her book as a girl in a long gown, and fights you like that. At midnight she is the lady you know.
+
+**Bosses fight differently**
+- Every boss has at least six attacks to begin with and six more in the second half. What they do has a name, and most of it has a trick to it: read the sign, find the door, look at her when she says so.
+- Most of them bring nobody along any more in the second half. That one is between the two of you.
+- The boss in the snow, the one in the forest, the headhunter, the reactor, the blue screen, and the two in the clouds and at the bottom of the pit are completely new. The one under water still begins as it did.
 
 ## 0.20.6
 

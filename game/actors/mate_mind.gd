@@ -186,7 +186,7 @@ func _choose(m: Mate) -> void:
 		if e.def.has("ward"): s += 1.2
 		if e.def.ai == "bomb" and t != null and d > 5.0: s += 0.9
 		if e.elite >= 0: s += 0.4
-		if e.boss: s += 0.6 + (-4.0 if e.sealed() and _boss.seal in ["staff", "visit"] or e.shell_t > 0.5 else 0.0)
+		if e.boss: s += 0.6 + (-4.0 if e.sealed() and _boss.seal in ["staff", "visit"] or e.shell_t > 0.5 or _talks(e) else 0.0)
 		if e.eid in _tied: s += 5.0
 		if e.asleep and ago > 2.0: s -= 3.0      # let it sleep
 		if e.hexed: s -= 0.8
@@ -668,7 +668,7 @@ func _aim(m: Mate, dt: float) -> void:
 			if (at - _tp).length() > 2.5: _tv = Vector3.ZERO; _seen = _t - skill.react * 0.5      # it is suddenly somewhere else
 			else: _tv = _tv.lerp(v, 1.0 - exp(-dt / 0.16))
 		_tp = at; _open_t -= dt; if _open_t <= 0.0: _open_t = 0.17; _open = _sees(tgt)
-		var hold: bool = _out.help or _quiet and (_flat(_me, at) > 7.5 or lead != null and _me.distance_to(lead.global_position) > 6.0) or tgt.boss and (tgt.shell_t > 0.0 or tgt.intro > 0.0) or _turned_back(tgt); if _half: _ways = [[], []]; _ways_for = tgt
+		var hold: bool = _out.help or _quiet and (_flat(_me, at) > 7.5 or lead != null and _me.distance_to(lead.global_position) > 6.0) or tgt.boss and (tgt.shell_t > 0.0 or tgt.intro > 0.0 or _talks(tgt)) or _turned_back(tgt); if _half: _ways = [[], []]; _ways_for = tgt
 		var ways := _ways; dist = maxf(eye.distance_to(at), 1.0); var tv := _tv * _guess; tv.y *= 0.6 if not tgt.flying else 1.0
 		for i in mini(m.powers.size(), 2) if _half else 0:
 			var h: Dictionary = _hands[i]; if h.is_empty(): continue
@@ -727,6 +727,7 @@ func _worth(m: Mate, i: int, way: Array) -> float:
 	if _boss and tgt == _boss and _boss.seal == "turns" and i == _main: s -= 0.6
 	if h.g > 8.0 and tgt.flying: s -= 0.35
 	return s
+static func _talks(e: Enemy) -> bool: return (e is Persona or e is Lady) and e.safe()      # somebody of the cast says something, and nothing can hurt them meanwhile
 func _turned_back(e: Enemy) -> bool:
 	## A shell around it that sends everything back to whoever fired.
 	if not Combat.I._mirrors: return false

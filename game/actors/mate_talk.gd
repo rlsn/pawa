@@ -112,6 +112,8 @@ var manners := Manners.new()
 var text := ""; var left := 0.0; var age := 0.0      # what stands over its head on this screen
 var aside := false             # or under its card, because there is something else to read up there, see MateUi.heard
 var fight_t := 99.0            # since there was a fight
+var light := false             # what it says can wait, see tells
+var hush_t := 0.0              # since somebody of the story spoke, see Story
 var _t := 0.0; var _due := 0.0
 
 static func of(who: Node3D) -> MateTalk:
@@ -122,12 +124,14 @@ static func of(who: Node3D) -> MateTalk:
 static func say(who: Node3D, key: String, args := []) -> bool:
 	## Returns whether it did.
 	if not Net.is_host or not is_instance_valid(who): return false
-	key = Manners.SAME.get(key, key); var me := of(who); var file := "ack_cover" if key == "ack_rescue" and not Game.players().any(func(p): return p.down) else key; var ls := lines(file, args.size())
+	key = Manners.SAME.get(key, key); var me := of(who); if me.hush_t > 0.0 and not tells(key): return false
+	var file := "ack_cover" if key == "ack_rescue" and not Game.players().any(func(p): return p.down) else key; var ls := lines(file, args.size())
 	var act: int = MOVES.get(file, -1) if not who.down else -1; var talks: bool = not ls[1].is_empty() and me.manners.may(key, me._t, me.fight_t < 5.0)
 	if not talks and not is_answer(key): return false      # an answer goes out in any case: the ring shows it as well, see Comm.answer
 	var i := -1; if talks: i = me.manners.pick(ls[0], ls[1]); me.manners.said(key, me._t, long(LINES[ls[0]][i]))
 	if act >= 0: me._own = -1
 	Net.cast_all("matesay", [who.pid, key, [ls[0], i, act] + args]); return talks
+static func tells(key: String) -> bool: return Manners.value(key) >= 3 or is_answer(key)      # worth saying while somebody of the story is talking: an answer, a call for help, or that it is down
 static func is_answer(key: String) -> bool: return key.get_slice("_", 0) in ["ack", "done", "cant"]
 static func _move(who: Node3D, act: int) -> void: Net.cast_all("matesay", [who.pid, "", ["", -1, act]])      # without a word. -1 ends whatever it was doing
 
@@ -136,11 +140,11 @@ static func show(who: Node3D, key: String, a: Array) -> void:
 	if a.size() < 3 or a.size() > 8 or not a[0] is String or not a[1] is int or not a[2] is int: return
 	Comm.answer(who, key, a.slice(3)); var me := of(who); if a[2] >= 0 and a[2] < Emote.LIST.size() and not who.down: who.rig.act = a[2]; who.rig.act_t = 0.0
 	elif key == "": who.rig.act = -1
-	var l: Array = LINES.get(a[0], []); if a[1] < 0 or a[1] >= l.size() or not Game.settings.mate_talk: return
+	var l: Array = LINES.get(a[0], []); if a[1] < 0 or a[1] >= l.size() or not Game.settings.mate_talk or Game.ui.talk.busy() and not tells(key): return
 	var t := Loc.f(l[a[1]], a.slice(3).map(_word)); var pip := 1.55 + 0.12 * (posmod(who.pid, 5))
 	var at: Vector3 = who.center(); for i in 2: Game.later(i * 0.09, func(): Sfx.at("slot", at, -17.0, pip * (1.0 if i == 0 else randf_range(1.1, 1.35))))
 	if key.begins_with("bye"): Fx.word(who.center() + Vector3.UP * 1.4, t, TINT.lightened(0.3), true, 2.4); return      # it is gone in a moment, and its bubble with it
-	me.text = t; me.left = long(t); me.age = 0.0; me.aside = false; Game.ui.want_names(t)
+	me.text = t; me.left = long(t); me.age = 0.0; me.aside = false; me.light = not tells(key); Game.ui.want_names(t)
 
 static func _word(a) -> String:
 	## A player's name stays as it is. Everything else is English and gets translated on this side: a boss, a reason, or {"eid"} for a monster.
@@ -160,7 +164,8 @@ var _soon: Array = []          # [when, what]: it takes a moment before it says 
 var _acts := {}                # what everybody was doing for fun when we last looked
 
 func _process(dt: float) -> void:
-	_t += dt; age += dt; left = maxf(left - dt, 0.0); fight_t += dt
+	_t += dt; age += dt; left = maxf(left - dt, 0.0); fight_t += dt; hush_t = maxf(hush_t - dt, 0.0)
+	if Game.ui.talk.busy(): hush_t = 1.5; if light: left = minf(left, 0.25)      # it stops in the middle of its small talk
 	for q in _soon.filter(func(l): return l[0] <= _t): _soon.erase(q); q[1].call()
 	_due -= dt; if _due > 0.0: return
 	var d := 0.25 - _due; _due = 0.25; _charge()

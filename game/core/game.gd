@@ -173,6 +173,7 @@ func _ready() -> void:
 	Net.on("build", _on_build); Net.on("score", _on_score)
 	Net.on("prop", func(_f, a): World.I.break_prop(a[0], a[1], a[2], a[3], a[4]))
 	Net.on("mark", _on_mark); Net.on("emote", func(f, a): if playing: Emote.on_msg(f, a)); Net.on("feat", func(f, a): if playing: Feats.heard(f, a))
+	Net.on("talk", Story.heard); Net.on("tale", Story.hear_tale); Net.on("ask", Story.on_ask); Net.on("tell", Story.on_tell); Net.on("skip", func(f, _a): if playing: Story.vote(f))
 	Net.on("world", _hear_world); Net.on("wsync", func(_f, a): if not Net.is_host: _apply_state(a[0]))
 	Net.on("ps", func(f, a): if puppets.has(f): puppets[f]._ps(a[0]))
 	Net.on("pcast", func(f, a): if puppets.has(f): puppets[f]._cast(a))
@@ -206,7 +207,7 @@ func reset_profile() -> void:
 	finds = {}; _picked = false; _dummy = 0; kit = []; for p in powers: kit.append_array(p.slots)
 	for p in powers: for s in p.slots: if s != "": seen_mods[s] = true
 
-func save_me() -> void: if not practice: Worlds.write(me_file, {"v": 2, "color": color, "look": look, "settings": settings, "wave": record, "board": Board.mine, "feats": Feats.n})      # what is you, whatever world you are in
+func save_me() -> void: if not practice: Worlds.write(me_file, {"v": 2, "color": color, "look": look, "settings": settings, "wave": record, "board": Board.mine, "feats": Feats.n, "story": Story.pack()})      # what is you, whatever world you are in
 func find(id: String) -> void:
 	## You have seen it, so your friends can find it on their maps as well.
 	found[id] = 1; if Net.online and not practice: Net.send_all("found", [[id]])
@@ -268,7 +269,7 @@ func erase_world(id: String) -> void:
 
 func _state(saving := false) -> Dictionary:
 	## What everybody shares. Every clock is different, so times are ages. A save also has whatever lies around.
-	var d := {"room": [Net.world, asc], "wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "daily": Daily.now, "over": world == "", "tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "opened": {}, "plays": poi.plays.duplicate(), "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync() if saving else {}}
+	var d := {"room": [Net.world, asc], "wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "daily": Daily.now, "story": Story.page, "over": world == "", "tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "opened": {}, "plays": poi.plays.duplicate(), "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync() if saving else {}}
 	d.shelters = Enemies.I.shelter_sync(); if not Mates.I.list.is_empty() and (Net.is_host or not saving): d.mates = Mates.I.state()      # whose guest you were, their teammate stays with them
 	for id in poi.opened: d.opened[id] = World.I.gt - poi.opened[id]
 	if saving: d.map = _stamp(); d.items = drops.items.map(func(o): return [o.p, o.it, o.id, o.has("mine") or o.has("own")])
@@ -334,7 +335,7 @@ func _swap(t: String) -> void:
 	var s := settings.duplicate(); var c := color; var l := look; _unpack(t); settings = s; color = c; look = l
 
 func new_world() -> void:
-	bosses_down = {}; Combat.I.clear(); drops.clear(); poi.reset(); Enemies.I.reset(); World.I.reset_props()
+	Story.begin(); bosses_down = {}; Combat.I.clear(); drops.clear(); poi.reset(); Enemies.I.reset(); World.I.reset_props()
 
 func _pack() -> String:
 	return JSON.stringify({"v": 1, "color": color, "look": look, "gold": gold + (drops.loose() if drops else 0) + (poi.loose() if poi else 0), "inv": inv, "pots": pots, "powers": powers.map(func(p): return p.to_save()), "drinks": drinks, "perks": perks, "owed": owed, "luck": luck, "rerolls": rerolls, "passed": passed, "hearts": hearts, "gifts": gifts, "pockets": pockets,
@@ -343,7 +344,7 @@ func _pack() -> String:
 func _lies() -> Dictionary:
 	if player == null: return lying
 	if not player.down: return {}
-	var p := player.global_position; return {"at": [p.x, p.y, p.z], "seq": int(Waves.I.s.get("seq", lying.get("seq", 0)))}      # until the host has told us about its wave, it is still the one we fell in
+	var p := player.global_position; return {"at": [p.x, p.y, p.z], "seq": int(Waves.I.s.get("seq", lying.get("seq", 0)))}.merged({"mate": true} if Mates.I.list.any(func(m): return not m.down) else {})      # until the host has told us about its wave, it is still the one we fell in
 
 func load_save() -> void:
 	var m := Worlds.read(me_file); worlds.open(worlds.dir); Board.remember(m.get("board"))
@@ -354,7 +355,7 @@ func load_save() -> void:
 
 func _person(d: Dictionary) -> void:      # what is you, in every world
 	if d.get("settings") is Dictionary: for k in settings: settings[k] = d.settings.get(k, settings[k])
-	_fit_keys(); Feats.recall(d.get("feats")); color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); record = int(d.get("wave", 0)) if d.get("wave", 0) is float else 0; if d.get("floor", 1) is float and d.get("floor", 1) > 1: record = maxi(record, Floors.wave_at(Floors.FIRST + Floors.STEP * (d.floor - 2)))      # from when there were floors
+	_fit_keys(); Feats.recall(d.get("feats")); Story.recall(d.get("story")); color = clampi(int(d.get("color", 0)), 0, HERO_COLORS.size() - 1); look = Look.fix(d.get("look", [])); record = int(d.get("wave", 0)) if d.get("wave", 0) is float else 0; if d.get("floor", 1) is float and d.get("floor", 1) > 1: record = maxi(record, Floors.wave_at(Floors.FIRST + Floors.STEP * (d.floor - 2)))      # from when there were floors
 
 func _unpack(t: String) -> void:
 	var d = JSON.parse_string(t)
@@ -434,8 +435,8 @@ func end_session() -> void:
 
 func later(t: float, f: Callable) -> void:
 	## Runs f after t seconds of play, unless the run it belongs to is over by then.
-	var s := session
-	get_tree().create_timer(t, false).timeout.connect(func(): if s == session and playing: f.call())
+	var s := session; var who := f.get_object_id()
+	get_tree().create_timer(t, false).timeout.connect(func(): if s == session and playing and (who == 0 or is_instance_id_valid(who)) and f.is_valid(): f.call())      # not for somebody who is gone
 
 # ------------------------------------------------------------------ practice room
 ## Every module and potential for free, targets on demand, and nothing you do is kept.
@@ -656,7 +657,7 @@ func crew() -> Array: return players() if Mates.all.is_empty() else players() + 
 
 func peer_node(id: int) -> Node3D: return player if id == Net.my_id else (puppets.get(id) if id > Mates.PID else Mates.I.by_id(id))
 func name_of(id: int) -> String: return pname if id == Net.my_id else Net.peers.get(id, {"name": "Someone"}).name if id > Mates.PID else Mates.name_of(id)
-func build_of(id: int) -> Array: return powers.map(func(p): return p.slots.filter(func(s): return s != "" and not Mods.spent(s)).map(Mods.base)) if id == Net.my_id else peer_builds.get(id, [])
+func build_of(id: int) -> Array: return powers.map(func(p): return p.slots.filter(func(s): return s != "" and not Mods.spent(s)).map(Mods.base)) if id == Net.my_id else peer_builds.get(id, []) if id > Mates.PID else Mates.build_of(id)
 func my_build() -> Array:
 	return [build_of(Net.my_id), perks, powers.map(func(p): return {"pot": p.pot, "slots": p.slots, "grow": _worn(p.slots)})]
 func _worn(l: Array) -> Dictionary:
@@ -792,7 +793,7 @@ func last_stand(dt: float) -> void:
 	if not all_down(): _lost = 0.0; _hope = player.down; return
 	if adrift or _hope and Net.retrying(): return      # we have lost touch, which says nothing about our friends
 	if not unlimited() and not borrowed() and not run.get("over", false): run["over"] = true; save()      # written down at once, so closing the game is no way out
-	_lost += dt; if _lost < LOST or not Net.is_host: return
+	_lost += dt; if _lost < maxf(LOST, Story.lament()) or not Net.is_host: return
 	_lost = 0.0
 	if not unlimited(): _fell()
 	elif Waves.I.on(): Waves.I.again()      # on the map everybody gets up by themselves, see Player._status
@@ -807,7 +808,7 @@ func fall(w: int, r) -> void:
 	## Everybody was down: the run is over for all of us, and the save with it. w: the wave, 0 on the map.
 	if not playing or practice or world == "": return
 	hear_run(r); if Waves.I.on(): Waves.I.s.ph = "over"
-	jot("over", [w]); owed = 0; var card := Board.card(); var gone := world; Awards.hand_in()
+	Story.lost(); jot("over", [w]); owed = 0; var card := Board.card(); var gone := world; Awards.hand_in()
 	if Floors.endless(): Board.I.fallen(w, card); Net.send_all("card", [card])
 	ui.show_fallen(w)
 	world = ""; worlds.erase(gone); save_me(); ended = true; backs.clear()      # from here on nothing is written any more
@@ -1048,7 +1049,7 @@ func on_kill(e: Enemy, by: int, loot := Vector3.INF) -> void:
 # ------------------------------------------------------------------ bosses
 func boss_started(b: Boss) -> void:
 	boss = b
-	if b.type != Geo.DAIS.boss: banner.emit(b.title(), Loc.t(Geo.BOSS_SUB[b.type]) if b.mate == "" else Loc.t("They signed something together. It fights like both."), b.rig.glow)      # one of them introduces herself
+	if b.type != Geo.DAIS.boss and not (b is Persona and b.human()): banner.emit(b.title(), Loc.t(Geo.BOSS_SUB[b.type]) if b.mate == "" else Loc.t("They signed something together. It fights like both."), b.rig.glow)      # whoever is somebody introduces herself
 	did("boss")
 	boss_changed.emit()
 
@@ -1073,8 +1074,10 @@ static func _fight(b: Boss) -> Dictionary:
 	return {"dps": int(clampf(b.my_part[0] / maxf(b.my_part[1], 1.0), 1.0, 1e15)), "s": ceili(b.my_part[1]), "p": b.party}
 
 func _boss_dead(b: Boss, loot: Vector3) -> void:
-	Photo.I.due(b)
+	Photo.I.due(b); if Net.is_host: Story.fell(b)
 	if practice: banner.emit(Loc.f("{0} defeated", [b.title()]), "", Color("ffd23f")); boss = null; boss_changed.emit(); return
+	if Geo.GUEST.has(b.type):      # no world boss: only what they leave behind
+		Enemies.I.after_boss(b, loot); banner.emit(Loc.f("{0} defeated", [b.title()]), "", Color("ffd23f")); Sfx.play("victory", -3.0); boss = null; boss_changed.emit(); save(); return
 	var mine: bool = not my_bosses.has(b.type) and not made_up.has(b.type) and b.credit.has(Net.my_id)
 	if mine: my_bosses[b.type] = true; jot("boss", [b.type, int(b.bt), int(stats.deaths)])
 	if mine and not Floors.endless(): count("boss", {"b": b.type, "l": Geo.boss_level(b.type), "t": int(stats.time / 60.0), "mods": modules_owned()}.merged(_fight(b)))      # how long it took and what they had by then
@@ -1174,7 +1177,7 @@ func _peer_in(id: int) -> void:
 	if not playing: return
 	_add_puppet(id)
 	event(Loc.f("{0} joined", [name_of(id)]), Color("8dffb0"))
-	Net.send_to(id, "build", my_build()); Net.send_to(id, "score", _my_score()); send_look(id)
+	Net.send_to(id, "build", my_build()); Net.send_to(id, "score", _my_score()); send_look(id); Story.tell(id)
 	if Net.is_host: _send_world(id, true)
 
 func _send_world(id: int, fresh: bool) -> void:
@@ -1240,7 +1243,7 @@ func enter_room() -> void:
 	_renumber(); _ran_world = Net.is_host; if room_run == "": room_run = Net.world      # we came with a run of our own
 	Enemies.I.report_loot()
 	if not Net.is_host: _old_world(); Mates.I.clear()      # what we carried on with while the line was dead. The host says who there is
-	Net.send_all("build", my_build()); Net.send_all("score", _my_score()); send_look(0); Net.tell(bosses_down.keys())
+	Net.send_all("build", my_build()); Net.send_all("score", _my_score()); send_look(0); Story.tell(0); Net.tell(bosses_down.keys())
 
 func _my_score() -> Array: return [int(stats.kills), int(stats.deaths), gold, float(stats.dmg), int(grown.opinion), int(grown.interest), late]
 
@@ -1280,7 +1283,7 @@ func _on_world(_f: int, a: Array) -> void:
 				return
 			hear_run(d.get("run"))
 		Daily.hear(d.get("daily"))
-	World.I.tod = d.tod
+	Story.open(d.get("story")); World.I.tod = d.tod
 	bosses_down = d.bosses; Floors.climb(tier())
 	World.I.apply_prop_sync(d.props)
 	poi.opened = {}; for id in d.opened: poi.opened[id] = World.I.gt - maxf(float(d.opened[id]), 0.0)
@@ -1347,7 +1350,7 @@ func _process(dt: float) -> void:
 	if OS.has_feature("web"): _tabs(dt)
 	if not playing or player == null: return
 	if ended: _return(dt)
-	stats.time += dt; _beat -= dt; fog.step(dt); last_stand(dt)
+	stats.time += dt; _beat -= dt; fog.step(dt); last_stand(dt); Story.step(dt)
 	if _begun: _say_play()
 	if _beat <= 0.0: _beat = 60.0; count("beat", {"m": "practice" if practice else ("coop" if Net.online else "solo")})
 	if practice: _measure(dt); player.god = immortal

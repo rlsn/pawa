@@ -48,6 +48,7 @@ func _peer_in(id: int) -> void:
 	Net.send_to(id, "mates", [state()])
 
 static func name_of(id: int) -> String: var m := I.by_id(id) if I else null; return m.pname if m else "Someone"
+static func build_of(id: int) -> Array: var m := I.by_id(id) if I else null; return m.powers.map(func(p): return p.slots.filter(func(s): return s != "").map(Mods.base)) if m else []
 static func has_perk(id: int, k: String) -> bool: var m := I.by_id(id) if I else null; return m != null and m.has(k)
 static func post(id: int, op: String, a: Array) -> void:
 	## A message to somebody who has no game of their own. Only what is done to them matters, see Net.send_to.

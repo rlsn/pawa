@@ -146,7 +146,7 @@ func _decide(dt: float) -> Dictionary:
 	var t0 := Time.get_ticks_usec(); var out := mind.think(self, dt); prof_mind += Time.get_ticks_usec() - t0; return out
 
 func _clocks(dt: float) -> void:
-	dodge_t = maxf(dodge_t - dt, 0.0); iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); shaken = maxf(shaken - dt, 0.0); hurt_t += dt; fire_t += dt; brace_t = maxf(brace_t - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0)
+	dodge_t = maxf(dodge_t - dt, 0.0); iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); shaken = maxf(shaken - dt, 0.0); hurt_t += dt; fire_t += dt; firing = fire_t < 0.35; brace_t = maxf(brace_t - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0)
 	veil_t = maxf(veil_t - dt, 0.0); hurry_t = maxf(hurry_t - dt, 0.0); leave_t = maxf(leave_t - dt, 0.0); if leave_t > 0.0: iframe = maxf(iframe, 0.1)
 	block_t = maxf(block_t - dt, 0.0); pad_t = maxf(pad_t - dt, 0.0); under = maxf(under - dt, 0.0); insure_t = maxf(insure_t - dt, 0.0)
 	dashes = minf(dashes + dt * Player.DASH_BACK * Asc.legs() * (1.0 + stat("dash")), 2.0 + stat("dashes"))

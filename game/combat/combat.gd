@@ -1344,6 +1344,11 @@ func ring(pos: Vector3, maxr: float, speed: float, dmg: float, el: int, c: Dicti
 	rings.append({"n": n, "pos": pos, "r": 1.0, "max": maxr, "sp": speed, "dmg": dmg, "el": el, "c": c, "hit": {}})
 	Sfx.at("ring", pos, 0.0)
 
+func forget(e: Node3D) -> void:
+	## What somebody has announced and not done yet does not happen any more: they are talking.
+	for t in teles: if t.get("c", {}).get("src") == e: t.fx = "none"; t.dur = 0.001
+	for g in rings: if g.c.get("src") == e: g.hit = true; g.max = 0.0
+	for z in zones: if z.c.get("src") == e and z.c.get("team", 0) == 1: z.ttl = 0.0
 func _step_rings(dt: float) -> void:
 	var i := 0
 	while i < rings.size():

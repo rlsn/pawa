@@ -228,7 +228,7 @@ static func crater_stop(a: Dictionary, free := Callable()) -> Vector2:
 	if free.is_valid(): for p in at: if free.call(p): return p
 	return at[0]
 
-func _edges() -> Array:
+static func _edges() -> Array:
 	## From where to where the roads run.
 	var T := Geo.TOWNS
 	var A := Geo.ARENAS

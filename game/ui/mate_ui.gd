@@ -82,7 +82,7 @@ static func heard(m: Node3D, cam: Camera3D, S: Vector2) -> bool:
 static func above(m: Node3D, name_at: Vector2) -> Vector2: return name_at - Vector2(0, 46 if m.down else 22)      # the tip of its bubble
 static func tag(m: Node3D, name_at: Vector2) -> Rect2:      # its name with the face
 	var w := Kit.width(m.pname, 17, "bold") + 46.0; return Rect2(name_at - Vector2(w * 0.5, 18), Vector2(w, 24))
-static func drowned(r: Rect2) -> bool: return Game.ui.hud.dial.get("down", []).any(func(q): return q.intersects(r))      # by the words in the middle while you are down
+static func drowned(r: Rect2) -> bool: return Game.ui.hud.dial.get("down", []).any(func(q): return q.intersects(r)) or Game.ui.talk.busy() and Game.ui.talk.box().intersects(r)      # by the words in the middle while you are down
 
 const FS := 17; const WIDE := 250.0      # of what it says
 static func _size(l: PackedStringArray) -> Vector2:

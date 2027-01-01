@@ -42,7 +42,7 @@ func stops() -> Array:
 		l.append(["new", "Adventure", Loc.f("Open world · {0} bosses · choose how hard it is", [Geo.ARENAS.size()]), func(): _side("new")])
 		l.append_array([
 			["join", "Multiplayer", Loc.t("Find a room, open your own, or type a code") if Net.custom() == "" else Loc.f("On the server {0}", [Net.custom()]), func(): _multi()],
-			["museum", "Museum", Loc.t("Every monster, module and potential, up close"), func(): ui.open_museum()],
+			["museum", "Museum", Loc.t("Every monster and module up close, and what people have told you"), func(): ui.open_museum()],
 			["board", "Pawaboard", Loc.t("The best endless runs, and what they carried"), func(): ui.open_board()],
 			["settings", "Settings", Loc.t("Keys, mouse, sound, graphics, language"), func(): _side("settings")]])
 		if not Photo.I.all.is_empty(): l.insert(l.size() - 1, ["album", "Team photos", Loc.t("Everybody together, after every boss"), func(): ui.open_album()])

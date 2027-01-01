@@ -3,7 +3,7 @@ extends CanvasLayer
 ## Screen flow: loading, title, HUD, editor, map, pause, perks, victory. Owns mouse capture and language.
 
 var hud: Hud; var build: BuildUi; var map: MapUi; var menu: MenuUi; var over: OverUi; var loading: LoadUi; var museum: MuseumUi; var chat: ChatUi; var looks: LookUi; var ride: RideUi; var board: BoardUi; var wheel: EmoteUi; var comm: CommUi
-var album: AlbumUi
+var album: AlbumUi; var talk: TalkUi
 var allow_pointer_capture := true  # scripted previews opt out before entering play
 var want_lock := false; var lock_t := 0.0
 var on_start: Callable            # (mode, code)
@@ -26,7 +26,7 @@ func _ready() -> void:
 	if Game.settings.lang == "": Game.settings.lang = Loc.detect()
 	Loc.set_lang(Game.settings.lang); _tell_page()
 	hud = Hud.new(); add_child(hud); add_child(Photo.new()); album = AlbumUi.new(); wheel = EmoteUi.new(); add_child(wheel); comm = CommUi.new(); add_child(comm); chat = ChatUi.new(); add_child(chat); build = BuildUi.new(); add_child(build); map = MapUi.new(); add_child(map)
-	menu = MenuUi.new(); menu.ui = self; add_child(menu); over = OverUi.new(); over.done = _done; add_child(over); museum = MuseumUi.new(); add_child(museum); looks = LookUi.new(); add_child(looks); ride = RideUi.new(); add_child(ride); add_child(Board.new()); board = BoardUi.new(); add_child(board); add_child(album); loading = LoadUi.new(); add_child(loading)
+	menu = MenuUi.new(); menu.ui = self; add_child(menu); over = OverUi.new(); over.done = _done; add_child(over); museum = MuseumUi.new(); add_child(museum); looks = LookUi.new(); add_child(looks); ride = RideUi.new(); add_child(ride); add_child(Board.new()); board = BoardUi.new(); add_child(board); add_child(album); talk = TalkUi.new(); add_child(talk); loading = LoadUi.new(); add_child(loading)
 	if OS.has_feature("web") and bool(JavaScriptBridge.eval("!!window.pawaBoot", true)): loading.visible = false      # the page shows its own bar until loaded()
 	pointer = Control.new(); pointer.mouse_filter = Control.MOUSE_FILTER_IGNORE; pointer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); pointer.draw.connect(_draw_pointer); add_child(pointer)
 	pad = Pad.new(); add_child(pad)      # the last one, so that it hears of everything first

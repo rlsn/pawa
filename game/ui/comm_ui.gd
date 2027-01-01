@@ -52,10 +52,11 @@ static func says(q: Dictionary) -> String:
 		"cant": return Loc.f("{0} can't: {1}", [q.who, Loc.t(q.why)]) if q.why != "" else Loc.f("{0} can't do that", [q.who])
 	return Loc.t(Comm.row(q.k)[1])
 
+func plate_y() -> float: var y := size.y * 0.78; return y if not Game.ui.talk.busy() else minf(y, Game.ui.talk.box().position.y - 78.0)      # above what somebody of the story says
 func _plate(q: Dictionary) -> void:
 	## Below the crosshair: the command, and in what way it has been answered. Shape and words say it, not only the colour.
 	var a := smoothstep(0.0, 0.08, q.t) * smoothstep(SHOWN, SHOWN - 0.4, q.t) if q.st != "sent" else smoothstep(SHOWN, SHOWN - 0.4, q.t); var s := says(q); var col := _tone(q.st, Comm.row(q.k)[2])
-	var w := minf(Kit.width(s, 17, "bold"), 330.0) + 92.0; var r := Rect2(size.x * 0.5 - w * 0.5, size.y * 0.78, w, 40.0); Kit.box(self, r, Kit.q(Color(Kit.INK, 0.86 * a)), Kit.q(Color(col, a)), 2, 12)
+	var w := minf(Kit.width(s, 17, "bold"), 330.0) + 92.0; var r := Rect2(size.x * 0.5 - w * 0.5, plate_y(), w, 40.0); Kit.box(self, r, Kit.q(Color(Kit.INK, 0.86 * a)), Kit.q(Color(col, a)), 2, 12)
 	draw_texture_rect(Icons.tex("c_" + q.k), Rect2(r.position + Vector2(12, 7), Vector2(26, 26)), false, Color(Comm.row(q.k)[2], a)); Kit.text(self, r.position + Vector2(48, 26), s, 17, Color(1, 1, 1, a), "bold", 0, 330.0)
 	badge(self, r.position + Vector2(w - 22, 20), q.st, col, a)
 

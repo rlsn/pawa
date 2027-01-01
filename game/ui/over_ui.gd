@@ -55,6 +55,10 @@ func _fold() -> void:
 var dealt := 0.0               # the age at which these tickets came
 func victory() -> void: kind = "victory"; _prizes(); show_up()
 func lift() -> void: kind = "lift"; show_up()
+const LastPage := preload("res://ui/last_page.gd")
+var leaves: Array = []         # the last pages of the book, two and two, see LastPage
+var spread := 0; var turned_at := 0.0
+func book(l: Array) -> void: kind = "book"; gala = false; leaves = l; spread = 0; turned_at = 0.0; show_up()
 func fallen(w: int) -> void: kind = "fallen"; fell_at = w; fell_by = Game.player.last_words() if Game.player and Game.player.down else ""; fell_map = Worlds.map_of(Game.world) != 0; _prizes(); show_up()
 var fell_at := 0               # the wave, 0 on the map
 var fell_by := ""              # what brought you down, in words
@@ -84,6 +88,11 @@ func _fold_button(S: Vector2) -> void:
 	Kit.box(self, r, Color(1, 1, 1, (0.12 + 0.16 * h) * a), Color(1, 1, 1, (0.35 + 0.65 * h) * a), 2, 12); Kit.key(self, Vector2(r.position.x + 13, y + 1), kn, a, 15); Kit.text(self, Vector2(r.position.x + kw + 21, y + 7), t, 19, Color(1, 1, 1, a), "bold")
 
 func _unhandled_key_input(e: InputEvent) -> void:
+	if visible and kind == "book" and e.pressed and not e.echo:
+		if e.physical_keycode in [KEY_ESCAPE, KEY_TAB]: get_viewport().set_input_as_handled(); done.call(); return
+		if e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_F] and spread < leaves.size() / 2 - 1:
+			get_viewport().set_input_as_handled(); if age - turned_at > 0.6: LastPage.turn(self)
+			return
 	if visible and gala and e.pressed and e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
 		if not e.echo and age > 1.2: _go_on()
 		get_viewport().set_input_as_handled(); return
@@ -101,6 +110,7 @@ func _draw() -> void:
 	if gala and kind in ["fallen", "victory"]: _gala(S)
 	elif kind == "perks": _perks(S)
 	elif kind == "lift": _lift(S)
+	elif kind == "book": LastPage.draw(self, S)
 	elif kind == "fallen": _fallen(S)
 	else: _victory(S)
 
