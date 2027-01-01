@@ -225,6 +225,7 @@ func do_wear(row: Array) -> float:
 func do_mate(on: bool) -> String:
 	if on: Game.boss = null; Mates.I.rest = 0.0; Mates.I.call_in(); Mates.I.hurry(); return Mates.I.list[0].pname if not Mates.I.list.is_empty() else Mates.I.can_call()
 	Mates.I.dismiss(Mates.I.list[0]); return ""
+func do_mate_here() -> bool: Mates.I.list[0].put(P.global_position + Vector3(-1.5, 0.2, -1.5)); return true      # where it lands is by chance, and by hand it walks straight into a tree
 func do_mate_bot(x: float, z: float, help := false, fire := false) -> bool:
 	## Steers it by hand, on whichever machine runs it.
 	var m: Mate = Mates.I.list[0]; m.legs = Straight.new(); var to := Vector3(x, 0, z); var e: Enemy = null; for q in Enemies.I.units: if not q.is_dummy(): e = q

@@ -107,7 +107,7 @@ const scenes = {
     const near = (p, q, d) => Math.hypot(p[0] - q[0], p[1] - q[1]) < d, one = (a, b) => a.length === 1 && b.length === 1 && a[0].pid === b[0].pid && a[0].name === b[0].name && a[0].remote !== b[0].remote;
     const no = await B.do('mate', true); check('a guest cannot call one', no === 'Only the host can call an AI teammate', no); await A.do('mate', true);
     await mates('both have the same one, and the host runs it', (a, b) => one(a, b) && !a[0].remote && b[0].remote && b[0].seen && b[0].here === 0 && same(a[0].guns, b[0].guns));
-    await A.do('mate_bot', o[0] - 6, o[1] - 6); await mates('the guest sees it walk', (a, b) => near(a[0].at, [o[0] - 6, o[1] - 6], 2) && near(a[0].at, b[0].at, 1.5));
+    await A.do('mate_here'); await A.do('mate_bot', o[0] - 6, o[1] - 6); await mates('the guest sees it walk', (a, b) => near(a[0].at, [o[0] - 6, o[1] - 6], 2) && near(a[0].at, b[0].at, 1.5));
     await A.do('spawn', 1); await sleep(600); const t0 = await B.do('mate_target'), t1 = await A.do('mate_target'); check('a monster is made for two humans and a part of a third', t0[1] === 2 && t0[2] > 0, t0);
     await A.do('mate_bot', o[0] - 6, o[1] - 6, false, true); await until(async () => (await B.do('mate_target'))[0] < 1, 8000); const [ta, tb] = await Promise.all([A.do('mate_target'), B.do('mate_target')]);
     check('it hurts the monster for both, and nobody is paid for that', ta[0] < 1 && tb[0] < 1 && ta[3] === t1[3] && tb[3] === t0[3], [t1, ta, t0, tb]); await mates('the guest hears its shots', (a, b) => b[0].casts > 0);
