@@ -1013,6 +1013,7 @@ func _resolve(e: Enemy, one: Enemy, dmg: float, el: int, kb: Vector3, at: Vector
 	var other := 0; if e.boss and _by != "": other = 4 if _by != e.used else 8; e.used = _by      # another module than the last one, or the same, see Boss.struck
 	hits.append([e.eid, dmg, el, kb, int(iscrit) | (2 if fl & Mods.F_FREEZE else 0) | (32 if fl & Mods.F_HEX else 0) | other | (16 if _by != "" and Mods.get_mod(_by).get("melee", false) else 0)] + ([woe] if not woe.is_empty() else [])); Gags.I.fought = Fx.I.now; one.last = {"by": _by, "c": c, "m": m, "t": Fx.I.now}; if on and not e.sealed(): Gags.I.after(one, dmg, m, aff, c)
 	if not e.sealed(): Sigs.I.tally(e, dmg, fl)
+	if Net.lab.active and c.has("lab_trace") and not e.sealed() and not e.is_dummy(): Net.lab.strike(c.lab_trace, dmg)
 	var col: Color = Color("ffd23f") if iscrit else (Mods.ELEM_COLOR[el] if Mods.ELEM_COLOR.has(el) and el != 0 else Color.WHITE)
 	if e.sealed():
 		e.flash = 1.0; if Fx.I.now - _clank > 1.2: _clank = Fx.I.now; Fx.word(at + Vector3.UP * 0.5, Loc.t("SEALED"), Color("ffd86a"))

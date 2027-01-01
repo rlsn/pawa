@@ -148,6 +148,7 @@ func _collect(o: Dictionary, by: int) -> void:
 	if by != Net.my_id:
 		if o.has("gift"): Awards.note("give")
 		return
+	if Net.lab.active: Net.lab.pickup(o.it,o.id)
 	Game.give(o.it)
 
 func _fall(o: Dictionary, dt: float, h: float) -> void:

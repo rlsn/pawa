@@ -978,11 +978,13 @@ func _grown(k: int, why := "") -> void:
 	var was: float = player.max_hp; recompute(); if not player.down: player.hp += player.max_hp - was
 	toast(Loc.f("+{0} max HP", [roundi(k * 25.0)]), HEARTS.heart2[2], "heart2", why)
 
-func spend(n: int) -> bool:
+func spend(n: int, purpose := 0) -> bool:
 	if gold < n:
+		if Net.lab.active: Net.lab.event(8,[n,gold,0,purpose])
 		toast(Loc.f("Not enough coins. That costs {0}", [Kit.num(n)]), Color("ff7a7a")); Sfx.play("deny", -6.0)
 		return false
 	gold -= n; Awards.note("spent", n); changed.emit()
+	if Net.lab.active: Net.lab.event(8,[n,gold,1,purpose])
 	return true
 
 func pack_pot(p: Dictionary) -> Dictionary: return {"pot": p}
@@ -1038,6 +1040,7 @@ func spawn_drop(pos: Vector3, g: int, items: Array, base: int, thrown := false, 
 func throw_item(it, away := false) -> void:
 	## With away it was dropped on purpose, and you do not pick it up again before you have been out of its reach.
 	var p := player.center() + player.aim_flat() * 1.8; var id := loot_id()
+	if away and Net.lab.active: Net.lab.give(it,id)
 	Net.cast_all("drop", [p, 0, [it], id, true])
 	if away and drops.shared.has(id): drops.shared[id]["left"] = true; drops.shared[id]["gift"] = true
 
@@ -1082,6 +1085,7 @@ func boss_started(b: Boss) -> void:
 	boss_changed.emit()
 
 func boss_fled(b: Boss) -> void:
+	if Net.lab.active: Net.lab.boss(b,false)
 	event(Loc.f("{0} got bored and left", [b.title()]), Color("c9d1e0")); boss = null; boss_changed.emit()
 
 func sig_left(type: String) -> bool:
@@ -1102,6 +1106,7 @@ static func _fight(b: Boss) -> Dictionary:
 	return {"dps": int(clampf(b.my_part[0] / maxf(b.my_part[1], 1.0), 1.0, 1e15)), "s": ceili(b.my_part[1]), "p": b.party}
 
 func _boss_dead(b: Boss, loot: Vector3) -> void:
+	if Net.lab.active: Net.lab.boss(b,true)
 	Photo.I.due(b); if Net.is_host: Story.fell(b)
 	if practice: banner.emit(Loc.f("{0} defeated", [b.title()]), "", Color("ffd23f")); boss = null; boss_changed.emit(); return
 	if Geo.GUEST.has(b.type):      # no world boss: only what they leave behind

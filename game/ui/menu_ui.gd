@@ -184,7 +184,7 @@ func _settings(S: Vector2) -> void:
 		rowy[0] += maxf(g, top + 44.0); Kit.wrap(self, Vector2(lx, rowy[0] + 18), Loc.t("Chosen with --server when the game was started. The one in the settings comes back without it.") if Net.told != "" else Loc.t("Yours or a friend's, such as 192.168.1.20. Everybody in a room needs the same one."), w - 72, 14, Color(Kit.DIM, k))
 	if not web: return
 	lab.call("Play counts"); seg.call("cnt", [Loc.t("On"), Loc.t("Off")], 0 if counted else 1, func(i): Count.turn(i == 0); counted = Count.on())
-	Kit.text(self, Vector2(lx, rowy[0] + 18), Loc.t("Anonymous totals: games, minutes, loading time, bosses, deaths. No names, no chat, no id."), 14, Color(Kit.DIM, k), "body", 0, w - 72)
+	Kit.text(self, Vector2(lx, rowy[0] + 18), Loc.t("Playtest rooms also record builds, combat, purchases and marks by seat. No names or chat."), 14, Color(Kit.DIM, k), "body", 0, w - 72)
 
 func _video(lab: Callable, seg: Callable, sld: Callable, pc: Callable) -> void:
 	## What you see, and what it costs: the graphics settings one by one, for whoever wants something between Low and High.
