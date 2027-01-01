@@ -217,12 +217,16 @@ func _fair(e: Enemy, t, ago: float, sheltered: bool) -> bool:
 	if e.camp >= 0: return e.winding and d < float(e.def.rng[1]) + 4.0 or d < minf(float(e.def.rng[1]) + 2.0, 13.0)      # it began
 	return d < 30.0 or e.winding
 
+var _piece: Node3D = null
 func _part(e: Enemy) -> Vector3:
-	## What to aim at. Of something long the nearest piece that is not under the ground.
+	## What to aim at. Of something long the nearest piece that is not under the ground, and then that one for as long as it will do: with every
+	## other piece it would have to begin again.
 	if not e.boss or not e.type in Boss.SNAKES: return e.center()
-	var best := e.center(); var bd := INF
-	for q in e.parts_e: var p: Vector3 = q.global_position; var d := p.distance_squared_to(_me) + (0.0 if p.y > World.I.height(p.x, p.z, p.y) - 0.3 else 1e6); if d < bd: bd = d; best = p + Vector3.UP * 0.6
-	return best
+	var best := e.center(); var bd := INF; var new: Node3D = null
+	for q in e.parts_e:
+		var p: Vector3 = q.global_position; var d := p.distance_to(_me) + (0.0 if p.y > World.I.height(p.x, p.z, p.y) - 0.3 else 1e3) - (9.0 if is_instance_valid(_piece) and q == _piece else 0.0)
+		if d < bd: bd = d; best = p + Vector3.UP * 0.6; new = q
+	_piece = new; return best
 func _sees(e: Enemy) -> bool: return Combat.I._ray(_me + Vector3.UP * 1.45, _part(e), 1).is_empty()
 
 # ------------------------------------------------------------------ where to stand
