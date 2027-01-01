@@ -51,6 +51,9 @@ jobs:
       - name: Play together
         if: ${{ !cancelled() }}
         run: node tools/play.js --shard=$SHARD --play=bot --time=120 rhost+rjoin dailyhost+dailyjoin bosshost+bossjoin ladyhost+ladyjoin shophost+shopjoin roomhost+roomjoin wxhost+wxjoin worldhost+worldjoin deephost+deepjoin lifthost+liftjoin wavehost+wavejoin goalhost+goaljoin boardhost+boardjoin backhost+backjoin naphost+napjoin fallhost+falljoin gaghost+gagjoin awardhost+awardjoin teamhost+teamjoin emotehost+emotejoin
+      - name: Knock monsters into rocks
+        if: ${{ !cancelled() && matrix.part == 1 }}
+        run: node tools/play.js --play=test_rocks knock
       - name: Compare what two players see
         if: ${{ !cancelled() && matrix.part == 4 }}
         run: timeout 600 node tools/test_net.js "$GODOT"

@@ -579,7 +579,7 @@ func _blink(dt: float, dist: float) -> void:
 	blink_t = def.blink * randf_range(0.7, 1.3)
 	for i in 8:
 		var a := randf() * TAU; var q: Vector3 = target.global_position + Vector3(cos(a), 0, sin(a)) * randf_range(maxf(def.rng[0], 5.0), def.rng[1] * 0.8); q.y = World.I.height(q.x, q.z, q.y)
-		if World.I.sea(q.x, q.z, target.global_position.y, 0.5) or World.I.blocked(q.x, q.z, q.y) or Enemies.I.in_town(q) or Enemies.I.sheltered(q) or absf(q.y - target.global_position.y) > 12.0 or Geo.where(q) != Geo.where(position): continue
+		if World.I.sea(q.x, q.z, target.global_position.y, 0.5) or World.I.blocked(q.x, q.z, q.y) or World.I.solid(q.x, q.z, q.y) or Enemies.I.in_town(q) or Enemies.I.sheltered(q) or absf(q.y - target.global_position.y) > 12.0 or Geo.where(q) != Geo.where(position): continue
 		if flying: q.y = World.I.float_y(q.x, q.z, q.y) + def.alt
 		Net.cast_all("eblink", [eid, q]); return
 
@@ -687,6 +687,7 @@ func _physics(want: Vector3, dt: float) -> void:
 		position.y = maxf(position.y, World.I.float_y(position.x, position.z, position.y) + 1.4)
 		if World.I.blocked(position.x, position.z, position.y) and position.y < World.I.height(position.x, position.z, position.y) + 12.0: position.y += 9.0 * dt
 		return
+	if grounded and not boss: _dig_out(dt)
 	if grounded:
 		var h := Vector3(vel.x, 0, vel.z).lerp(Vector3(want.x, 0, want.z), 1.0 - exp(-dt * 9.0)); vel = Vector3(h.x, 0, h.z)
 	else: vel.y -= 26.0 * dt * Daily.grav(Weather.I.at(position).get("grav", 1.0))
@@ -718,8 +719,22 @@ func _physics(want: Vector3, dt: float) -> void:
 		position = Vector3(np.x, position.y + vel.y * dt, np.z)
 		if position.y <= gy: position.y = gy; grounded = true; vel.y = 0
 
+const BURIED := 0.5            # seconds
+var buried := 0.0
+func _dig_out(dt: float) -> void:
+	## Whatever put it into a rock, a pull or a fall or where it began: nobody can hit it in there, and some cannot walk. So it comes out at the nearest place.
+	buried = buried + dt if World.I.solid(position.x, position.z, position.y) else 0.0
+	if buried < BURIED: return
+	buried = 0.0; var wet := World.I.sea(position.x, position.z, position.y)
+	for r in range(1, 25):
+		for i in 8 + 2 * r:
+			var a := (i + 0.5 * (r % 2)) * TAU / (8 + 2 * r); var q := (position + Vector3(cos(a), 0, sin(a)) * r).floor() + Vector3(0.5, 0, 0.5); q.y = World.I.height(q.x, q.z, q.y)
+			if World.I.solid(q.x, q.z, q.y) or World.I.blocked(q.x, q.z, q.y) or World.I.sea(q.x, q.z, q.y) and not wet or _off_limits(q) or absf(q.y - position.y) > 4.0 + r or Geo.where(q) != Geo.where(position): continue
+			if Waves.I.on() and Waves._flat(q).distance_to(Waves._flat(Waves.I.s.c)) > Waves.I.s.r - 1.5: continue
+			position = q; vel = Vector3.ZERO; kbv = Vector3.ZERO; return
+
 func _bad(p: Vector3) -> bool:
-	return World.I.blocked(p.x, p.z, p.y) or World.I.sea(p.x, p.z, p.y) and not World.I.sea(position.x, position.z, position.y) or _off_limits(p) or not boss and not Gags.I.walls.is_empty() and Gags.I.walled(position, p)
+	return World.I.blocked(p.x, p.z, p.y) or not flying and World.I.solid(p.x, p.z, p.y) or World.I.sea(p.x, p.z, p.y) and not World.I.sea(position.x, position.z, position.y) or _off_limits(p) or not boss and not Gags.I.walls.is_empty() and Gags.I.walled(position, p)
 
 func rig_wind(t: float) -> void:
 	winding = true

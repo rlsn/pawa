@@ -222,6 +222,7 @@ A new language is one more JSON file plus its entry in `game/core/loc.gd`.
 ./gd.sh --headless -s tools/test_loot.gd     # 120 hours of drops, boss builds and signatures
 ./gd.sh --headless -s tools/test_world.gd    # the map: levels, borders, every town and boss reachable
 node tools/play.js rules explain modules      # the running game, scene by scene; any engine error or leak fails it (set GODOT to the engine)
+node tools/play.js --play=test_rocks knock   # monsters knocked into real rocks can still be hit. --play=test_rocks survey looks at every metre of the map
 node tools/play.js --play=bot museum looks   # the same for the playtest bot's scenes; what needs a picture or a mouse is listed as skipped
 node tools/test_net.js                       # two real clients in one room (set GODOT to the engine)
 python tools/i18n_check.py                   # translations

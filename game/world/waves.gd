@@ -187,7 +187,7 @@ func _fetch(dt: float, k: int) -> void:
 
 # ------------------------------------------------------------------ places
 static func _flat(p: Vector3) -> Vector2: return Vector2(p.x, p.z)
-static func _free(q: Vector3) -> bool: return not World.I.blocked(q.x, q.z, q.y) and not World.I.sea(q.x, q.z, q.y, 0.3)
+static func _free(q: Vector3) -> bool: return not World.I.blocked(q.x, q.z, q.y) and not World.I.solid(q.x, q.z, q.y) and not World.I.sea(q.x, q.z, q.y, 0.3)
 func edge() -> Vector3:
 	## Somewhere out there, not on top of anybody.
 	var best: Vector3 = s.c; var bd := -1.0

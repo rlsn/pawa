@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.5
+
+**Monsters stay out of the rocks**
+- Monsters could be knocked into a cliff, mostly along Route 99, where no shot reached them and a fight could not be finished. Now they stop at the rock, and one that ends up inside all the same comes out beside it.
+
 ## 0.20.4
 
 **Mellow Springs**

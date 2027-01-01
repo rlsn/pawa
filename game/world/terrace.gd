@@ -137,7 +137,7 @@ func _ground(on_: bool) -> void:
 			var q := (c + j) * GroundGrid.N + c + i
 			if on_: was.get_or_add(q, W.H[q]); W.H[q] = Y
 			elif was.has(q): W.H[q] = was[q]
-	W.high.update(GroundGrid.height_image(W.H))
+	W.high.update(GroundGrid.height_image(W.H)); W.forget_rocks()
 
 func _process(dt: float) -> void:
 	now += dt; if not Game.playing: known = 0.0; if up > 0.0: sink()
