@@ -374,25 +374,33 @@ static func use(p: Power) -> Dictionary:
 # ------------------------------------------------------------------ what a team is missing
 const HOLDS := ["chill", "stuns", "sleeps", "roots", "hushes", "scares", "slow", "shield", "lifts", "pull", "hex"]
 const WEARS := {"burn": Mods.FIRE, "chill": Mods.ICE, "poison": Mods.TOX, "wet": Mods.WET, "oil": Mods.OIL}      # what a forecast says of elements
+const CLOSE := 0.5               # less of their damage than this reaches far: they stand in the middle of it
+const FEW := 1.5                 # so many times what one monster takes is all that five of them take: they cannot hold off a crowd
+const STURDY := 3                # so many perks that keep you alive are as good as healing
 static func auto(crew: Array = []) -> String:
 	## A role and what the build should bring, the most urgent first: "damage pack -water". crew: [[powers], [perks]] for everybody who plays. Left out, it is whoever is here.
+	## Whoever is not sure gets a supporter: by the lab (tools/mate_lab.js) half as many teams fall to a boss with one, and ordinary fights stay fights. A guard takes the
+	## sting out of those, so it is for people who get swamped. One who only shoots helps the least, so it is for people who look after themselves and cannot reach far or hit many.
 	if crew.is_empty(): crew = _here()
-	var dmg := 0.0; var far := 0.0; var pack := 0.0; var heals := false; var holds := false; var els := 0
+	var dmg := 0.0; var far := 0.0; var pack := 0.0; var heals := false; var safe := true; var holds := false; var els := 0
 	for q in crew:
-		heals = heals or "vamp" in q[1] or "potluck" in q[1]
+		var own: bool = "vamp" in q[1] or q[1].filter(func(k): return k in Game.PERK_KINDS.defence).size() >= STURDY; heals = heals or "potluck" in q[1]
 		for p in q[0]:
 			var s: Dictionary = p.sustained(); dmg += s.dmg; pack += s.pack; if use(p).far >= 14.0: far += s.dmg
-			heals = heals or s.heal > 0.0 or s.tags.has("steal"); holds = holds or HOLDS.any(func(k): return s.tags.has(k))
+			heals = heals or s.heal > 0.0; own = own or s.tags.has("steal") or s.tags.has("shield"); holds = holds or HOLDS.any(func(k): return s.tags.has(k))
 			for k in WEARS: if s.tags.has(k): els |= WEARS[k]
 			for w in p.slots + Mods.gifts(p.pot): if w != "": var m: Dictionary = p.word_of(w); if (int(m.get("e", 0)) | int(m.get("m", {}).get("el", 0)) | int(m.get("own", {}).get("el", 0))) & Mods.ZAP: els |= Mods.ZAP
-	if dmg <= 0.0: return "damage"
-	var need := [[1.0 - far / dmg, "damage far"], [0.9 * clampf((2.0 - pack / dmg) / 0.9, 0.0, 1.0), "damage pack"], [0.0 if heals else 0.7, "support heal"], [0.0 if holds else 0.6, "guard ctrl"]]
-	if els & Mods.ZAP and not els & Mods.WET: need.append([0.8, "support wet"])
-	elif els & Mods.WET and not els & Mods.ZAP: need.append([0.8, "damage zap"])
-	elif els & Mods.FIRE and not els & Mods.OIL: need.append([0.65, "support oil"])
-	var best: Array = need[0]; for q in need: if q[0] > best[0]: best = q
-	var out: String = best[1] if best[0] > 0.3 else "damage"
-	for q in need: if q[0] > 0.3 and not is_same(q, best): out += " " + q[1].get_slice(" ", 1)      # and if one idea can do two things, so much the better
+		safe = safe and own      # one who is not is enough
+	if dmg <= 0.0: return "support heal"
+	var near := far / dmg < CLOSE; var few := pack / dmg < FEW; var out := "support"; var ask := []
+	if (near or few) and (heals or safe):
+		out = "damage"; ask = ["far", "pack"] if near else ["pack", "far"]; if els & Mods.WET and not els & Mods.ZAP: ask.append("zap")
+	elif (near or few) and not holds: out = "guard"; ask = ["ctrl", "pack"] if few else ["ctrl", "far"]
+	else:
+		if els & Mods.ZAP and not els & Mods.WET: ask.append("wet")
+		elif els & Mods.FIRE and not els & (Mods.OIL | Mods.WET): ask.append("oil")
+		ask.append("heal"); if not holds: ask.append("ctrl")
+	for w in ask: out += " " + w      # the first counts the most, and if one idea can do two things, so much the better
 	if els & Mods.FIRE and not els & (Mods.WET | Mods.ICE): out += " -water -ice"
 	elif els & (Mods.WET | Mods.ICE) and not els & Mods.FIRE: out += " -fire"
 	return out

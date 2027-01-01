@@ -72,7 +72,21 @@ static func card(c: CanvasItem, m: Node3D, r: Rect2, on: bool) -> void:
 
 static func heard(m: Node3D, cam: Camera3D, S: Vector2) -> bool:
 	## Whether the bubble over its head can be read from here. If not, its words are under its card.
-	var w: Vector3 = m.global_position + Vector3.UP * 2.4; return Hud.near_me(m.global_position) and w.distance_to(cam.global_position) < 45.0 and not cam.is_position_behind(w) and Rect2(120, 60, S.x - 240, S.y - 120).has_point(cam.unproject_position(w))
+	var t := MateTalk.of(m); if t.aside: return false
+	var w: Vector3 = m.global_position + Vector3.UP * 2.4; if not Hud.near_me(m.global_position) or w.distance_to(cam.global_position) > 45.0 or cam.is_position_behind(w): return false
+	var p := cam.unproject_position(w); if not Rect2(120, 60, S.x - 240, S.y - 120).has_point(p): return false
+	if t.left > 0.0 and (drowned(tag(m, p)) or drowned(Rect2(above(m, p) + _over(_size(_even(t.text, WIDE, FS))), _size(_even(t.text, WIDE, FS))).grow(6.0))): t.aside = true      # and there this line stays, or it would jump to and fro
+	return not t.aside
+static func above(m: Node3D, name_at: Vector2) -> Vector2: return name_at - Vector2(0, 46 if m.down else 22)      # the tip of its bubble
+static func tag(m: Node3D, name_at: Vector2) -> Rect2:      # its name with the face
+	var w := Kit.width(m.pname, 17, "bold") + 46.0; return Rect2(name_at - Vector2(w * 0.5, 18), Vector2(w, 24))
+static func drowned(r: Rect2) -> bool: return Game.ui.hud.dial.get("down", []).any(func(q): return q.intersects(r))      # by the words in the middle while you are down
+
+const FS := 17; const WIDE := 250.0      # of what it says
+static func _size(l: PackedStringArray) -> Vector2:
+	var w := 0.0; for s in l: w = maxf(w, Kit.width(s, FS, "bold"))
+	return Vector2(w + 26.0, l.size() * Kit.leading(FS) + 10.0)
+static func _over(b: Vector2) -> Vector2: return Vector2(-b.x * 0.5, -b.y - 9.0)
 
 static func _even(t: String, w: float, fs: int) -> PackedStringArray:
 	## In lines of about the same length. One word on a line of its own looks lost.
@@ -80,14 +94,14 @@ static func _even(t: String, w: float, fs: int) -> PackedStringArray:
 	var k := Kit.width(t, fs, "bold") / n
 	while k < w: k += 14.0; var q := Kit.lines(t, minf(k, w), fs, "bold"); if q.size() == n: return q
 	return l
-static func bubble(c: CanvasItem, m: Node3D, p: Vector2, under := false) -> void:
-	## What it says, with the tip of the bubble at p: over its head, or under its card. Beside the card it would be in the way of the compass and a boss.
-	var t := MateTalk.of(m); if t.left <= 0.0 or t.text == "": return
-	var a := smoothstep(0.0, 0.1, t.age) * smoothstep(0.0, 0.25, t.left); var fs := 17; var l := _even(t.text, 250.0, fs); var w := 0.0; for s in l: w = maxf(w, Kit.width(s, fs, "bold"))
-	var lead := Kit.leading(fs); var b := Vector2(w + 26.0, l.size() * lead + 10.0); var o := p + (Vector2(-34.0, 9.0) if under else Vector2(-b.x * 0.5, -b.y - 9.0)); var paper := Color(1, 1, 1, 0.96 * a); var ink := Color(Kit.INK, a)
+static func bubble(c: CanvasItem, m: Node3D, p: Vector2, under := false) -> Rect2:
+	## What it says, with the tip of the bubble at p: over its head, or under its card. Returns where that is. Beside the card it would be in the way of the compass and a boss.
+	var t := MateTalk.of(m); if t.left <= 0.0 or t.text == "": return Rect2()
+	var a := smoothstep(0.0, 0.1, t.age) * smoothstep(0.0, 0.25, t.left); var l := _even(t.text, WIDE, FS); var lead := Kit.leading(FS); var b := _size(l); var o := p + (Vector2(-34.0, 9.0) if under else _over(b)); var paper := Color(1, 1, 1, 0.96 * a); var ink := Color(Kit.INK, a)
 	var tip := PackedVector2Array([p, p + Vector2(8, 11), p + Vector2(-8, 11)] if under else [p, p + Vector2(-8, -11), p + Vector2(8, -11)])
 	Kit.box(c, Rect2(o, b).grow(2.5), Kit.q(Color(Kit.INK, 0.9 * a)), Color(0, 0, 0, 0), 0, 13); c.draw_colored_polygon(tip, paper); Kit.box(c, Rect2(o, b), Kit.q(paper), Color(0, 0, 0, 0), 0, 11)
-	for i in l.size(): Kit.text(c, o + Vector2(b.x * 0.5, 5.0 + lead * 0.74 + i * lead), l[i], fs, ink, "bold", 1)
+	for i in l.size(): Kit.text(c, o + Vector2(b.x * 0.5, 5.0 + lead * 0.74 + i * lead), l[i], FS, ink, "bold", 1)
+	return Rect2(o, b)
 
 # ------------------------------------------------------------------ the page in the pause menu
 static func draw(u: MenuUi, r: Rect2, k: float) -> void:

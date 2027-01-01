@@ -57,8 +57,27 @@ func s_mate_talk() -> void:
 	quiet(); M.rig.act = -1; await wait(1.2); Emote.on_msg(P.pid, [2, 0]); await wait(1.4); is_so("you dance, it dances the same", M.rig.act == 2, M.rig.act); Emote.on_msg(P.pid, [-1, 0]); await wait(0.6); is_so("until you stop", M.rig.act == -1, M.rig.act)
 	Emote.on_msg(P.pid, [6, 0]); await wait(1.4); is_so("you wave, it waves back, even when it has just said something", M.rig.act == 6, told)
 	quiet(); told.clear(); var e: Enemy = Enemies.I.spawn("thug", P.global_position + Vector3(0, 0.3, -12), 1.0, 1); await wait(0.6); is_so("it points out an elite by its name", told.any(func(q): return q[0] == "elite") and t.text.contains(e.title()), t.text); Enemies.I.clear()
+	await _crowded()
 	MateTalk.show(M, "ack_hold", ["nonsense", 99, 99]); MateTalk.show(M, "ack_hold", [1, 2]); is_so("nonsense from the network does nothing", true)
 	quiet(); told.clear(); Mates.I.dismiss(M); is_so("it says goodbye, and the words stay behind", told[0][0] == "bye" and Fx.I.numbers.any(func(n): return n.s in MateTalk.LINES.bye), told); await wait(1.0)
+
+func _crowded() -> void:
+	## Nothing it says or does is written across something else.
+	var t := quiet(); var h: Hud = Game.ui.hud; var S := h.size; var cam := P.cam; P.god = true; var put := func(ahead: float, side: float) -> void: M.global_position = P.global_position + P.aim_flat() * ahead + P.aim_flat().cross(Vector3.UP) * side + Vector3.UP * 0.1; M.velocity = Vector3.ZERO
+	var tell := func(k: String) -> void: MateTalk.show(M, k, [k, 0, -1, Game.pname]); t.left = 30.0
+	put.call(2.0, 0.0); tell.call("low"); await wait(0.3); is_so("on your feet you read it over its head", not t.aside and MateUi.heard(M, cam, S))
+	P.down = true; P.dead_t = 14.0; await wait(0.3); var hit := []; var off := 0
+	var lines: Array = h.dial.down.duplicate(); M.set_physics_process(false)
+	for i in 24 + lines.size():
+		put.call(0.5 + i % 4 * 2.5, (i / 4 - 2.5) * 1.6); if i >= 24: M.global_position = cam.project_position(lines[i - 24].get_center(), 9.0) - Vector3.UP * 2.4      # its name right on one of them
+		tell.call("low"); await wait(0.15)
+		var at := cam.unproject_position(M.global_position + Vector3.UP * 2.4); if t.aside: off += 1; if not h.dial.get("note", Rect2()).has_area(): hit.append([i, "lost"])
+		if t.aside: continue
+		if MateUi.drowned(MateUi.tag(M, at)): hit.append([i, "nowhere"]); continue      # not asking heard() here: that would set right what the screen got wrong
+		var l := MateUi._even(t.text, MateUi.WIDE, MateUi.FS); var b := MateUi._size(l); var p := MateUi.above(M, cam.unproject_position(M.global_position + Vector3.UP * 2.4)) + MateUi._over(b); if h.dial.down.any(func(r): return r.intersects(Rect2(p, b))): hit.append([i, p])
+	is_so("you are down: wherever it stands, it never talks across the big words, and no line gets lost (%d of %d under its card)" % [off, 24 + lines.size()], hit.is_empty() and off > 0 and h.dial.down.size() > 2, [hit, off, h.dial.get("down")])
+	var c: Rect2 = h.cards[M.pid]; is_so("a monster behind its card keeps its name to itself, and so does one behind its words or the big ones", h.covered(Rect2(c.end - Vector2(30, 30), Vector2(90, 20))) and (not t.aside or h.covered(Rect2(c.position.x + 20, c.end.y + 20, 90, 20))) and h.covered(h.dial.down[0]) and not h.covered(Rect2(S.x * 0.5, S.y * 0.7, 90, 20)))
+	M.set_physics_process(true); P.down = false; await wait(0.3); put.call(3.0, 1.0); tell.call("low"); await wait(0.2); is_so("up again, so is its bubble", not t.aside and not h.dial.has("down")); t.left = 0.0
 
 func s_mate_page() -> void:
 	## Two steps from the pause menu, and nothing on the screen for whoever does without.
