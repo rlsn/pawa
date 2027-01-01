@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.1
+
+**Arcades never rest**
+- You can play a machine again as soon as its wave is over, won or lost, as often as you like. It no longer shuts for nine minutes after a win, and machines that were shut in a saved world work again.
+- When an arcade asks you to hold the circle, that circle is twice as wide: 14 m from the machine instead of 7. All of it counts, also where the ground rises or falls.
+
 ## 0.22.0
 
 **The old bosses are back**

@@ -374,7 +374,7 @@ func s_session() -> void:
 	poi.mine[chest.id] = World.I.gt - poi.RESPAWN - 1.0; check("until it is full again", await _until(func(): return not poi.is_open(chest.id), 7.0))
 	# the arcade, lost and won
 	var ar := {}; for id in poi.nodes: if poi.nodes[id].d.t == "arcade": ar = poi.nodes[id].d; break
-	go(ar.p.x + 2, ar.p.z, 0.5); await wait(0.2); poi._on_arcade(1, [ar.id]); await wait(0.6); check("the arcade says so before anybody comes", poi.lit.has(ar.id) and poi.lit[ar.id].b.visible and poi.arcs[ar.id].ids.is_empty()); await _until(func(): return poi.arcs[ar.id].left == 0, 20.0); var came: int = poi.arcs[ar.id].ids.size(); var mob: Array = poi.arcs[ar.id].ids.filter(func(i): return Enemies.I.by_id.has(i)).map(func(i): return Enemies.I.by_id[i]); check("arcade wave runs (%d)" % came, came >= 7 and poi.opened.has(ar.id)); check("with its elites", mob.filter(func(m): return m.elite >= 0 and m.rank == poi.arcs[ar.id].tier).size() == Pois.HEADS[poi.arcs[ar.id].tier])
+	go(ar.p.x + 2, ar.p.z, 0.5); await wait(0.2); poi._on_arcade(1, [ar.id]); await wait(0.6); check("the arcade says so before anybody comes", poi.lit.has(ar.id) and poi.lit[ar.id].b.visible and poi.arcs[ar.id].ids.is_empty()); await _until(func(): return poi.arcs[ar.id].left == 0, 20.0); var came: int = poi.arcs[ar.id].ids.size(); var mob: Array = poi.arcs[ar.id].ids.filter(func(i): return Enemies.I.by_id.has(i)).map(func(i): return Enemies.I.by_id[i]); check("arcade wave runs (%d)" % came, came >= 7 and poi.is_open(ar.id)); check("with its elites", mob.filter(func(m): return m.elite >= 0 and m.rank == poi.arcs[ar.id].tier).size() == Pois.HEADS[poi.arcs[ar.id].tier])
 	for i in poi.arcs[ar.id].ids.duplicate(): if Enemies.I.by_id.has(i): Enemies.I.despawn(Enemies.I.by_id[i])
 	await wait(0.8); check("a wave that wandered off pays nothing and can be tried again", not poi.arcs.has(ar.id) and not poi.opened.has(ar.id)); check("and its light is out", poi.lit.is_empty())
 	# a camp
@@ -1195,16 +1195,15 @@ func s_line() -> void:
 	get_parent().to_title(); await wait(0.3)
 
 func s_plays() -> void:
-	## An arcade never wears out, won or lost. It only rests after a win.
+	## An arcade never wears out and never rests, won or lost.
 	P.god = true; P.bot = {"x": 1}; Enemies.I.paused = true; var poi := Game.poi; var ar := {}; for id in poi.nodes: if poi.nodes[id].d.t == "arcade": ar = poi.nodes[id].d; break
 	var id: int = ar.id; go(ar.p.x + 2, ar.p.z, 0.5); await wait(0.4)
 	for k in 6:
 		check("before game %d it asks you to play: %s" % [k + 1, poi.near.get("text", "none")], poi.near.get("id", -1) == id and poi.near.text == Loc.t("Play for free: survive the wave, win the prize"))
-		poi.use(); await wait(0.2); check("  it is on", poi.arcs.has(id)); var won := k % 2 == 1
-		poi._settle(id, won); await wait(0.3); check("  %s" % ("won: it rests" if won else "lost: try again at once"), not poi.arcs.has(id) and poi.opened.has(id) == won)
-		if won: Net.to_host("arcade", [id]); await wait(0.2); check("  and nobody can start it meanwhile", not poi.arcs.has(id)); poi.opened[id] = World.I.gt - poi.RESPAWN - 1.0; check("  then it works again", await _until(func(): return not poi.opened.has(id), 8.0)); await wait(0.2)
+		poi.use(); await wait(0.2); check("  it is on", poi.arcs.has(id)); var w: Dictionary = poi.arcs[id]; Net.to_host("arcade", [id]); await wait(0.2); check("  and nobody can start it a second time meanwhile", is_same(poi.arcs.get(id), w) and poi.near.get("id", -1) != id); var won := k % 2 == 1
+		poi._settle(id, won); await wait(0.3); check("  %s: play again at once" % ("won" if won else "lost"), not poi.arcs.has(id) and not poi.is_open(id))
 	check("its sign still says so", poi.signs.any(func(s): return s[0].get_parent() == poi.nodes[id].node and s[0].text == Loc.t("FREE PLAY")))
-	var d: Dictionary = bytes_to_var(var_to_bytes(Game._state(true))); d.plays = {id: 3}; Game._on_world(0, [d]); await wait(0.3); poi.use(); await wait(0.2); check("a machine that was worn out in an older save works", poi.arcs.has(id))
+	var d: Dictionary = bytes_to_var(var_to_bytes(Game._state(true))); d.plays = {id: 3}; d.opened[id] = 5.0; Game._on_world(0, [d]); await wait(0.3); poi.use(); await wait(0.2); check("a machine that was worn out or resting in an older save works", poi.arcs.has(id))
 	get_parent().to_title(); await wait(0.3)
 
 func s_linewaves() -> void:

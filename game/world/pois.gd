@@ -4,7 +4,7 @@ extends Node3D
 
 const CHEST := [["Lunchbox", Color("c98a4b")], ["Office Safe", Color("6f8fb8")]]
 const RESPAWN := 540.0
-var opened := {}               # poi id -> world time it was opened, for everybody: arcades, and the free lootboxes of beaten camps
+var opened := {}               # poi id -> world time it was opened, for everybody: the free lootboxes of beaten camps
 var mine := {}                 # lootboxes you had something from -> world time. They stay open for you, also when you leave and come back, see Game._state
 var nodes := {}                # poi id -> {node, mat, d}
 var near: Dictionary = {}      # interaction currently in reach
@@ -186,7 +186,6 @@ func loose() -> int:
 func halt() -> void:
 	## Play stops here: money under way comes back, a running arcade wave is off.
 	refund_all(); near = {}; hold = 0.0
-	for id in arcs: opened.erase(id)
 	arcs.clear(); relight()
 
 func _stock_seed(sd: int) -> int:      # everybody has shelves of their own
@@ -207,7 +206,7 @@ func apply_open(d: Dictionary) -> void:
 	refresh()
 
 static func kind(d: Dictionary) -> int: return mini(d.k, CHEST.size() - 1)      # maps still say where the briefcases were. There are safes now
-func is_open(id: int) -> bool: return opened.has(id) or mine.has(id)
+func is_open(id: int) -> bool: return opened.has(id) or mine.has(id) or arcs.has(id)
 func mine_sync() -> Dictionary:
 	var d := {}
 	for id in mine: d[id] = World.I.gt - mine[id]
@@ -412,7 +411,7 @@ func _prompt(id: int, d: Dictionary) -> String:
 	match d.t:
 		"chest": return "" if is_open(id) or Game._wait else (Loc.f("Open {0}", [Loc.t(CHEST[kind(d)][0])]) if _cost(d) > 0 else Loc.f("Open {0}: free, the camp is yours", [Loc.t(CHEST[kind(d)][0])]))      # until the host has spoken, we do not know which ones are ours
 		"gacha": return Loc.t("Pull the gacha")
-		"arcade": return "" if opened.has(id) or arcs.has(id) else Loc.t("Play for free: survive the wave, win the prize")
+		"arcade": return "" if arcs.has(id) else Loc.t("Play for free: survive the wave, win the prize")
 		"station": return Loc.t("Ride the metro")
 		"beacon":
 			if d.boss == Geo.DAIS.boss and not Game.boss: return Loc.t("Take the lift to the next world") if Game.lift_open() else Loc.t("Open the book")
@@ -497,12 +496,13 @@ func _on_opened(_f: int, a: Array) -> void:
 	else: _pop(id)
 
 func _on_arcade(_from: int, a: Array) -> void:
-	if not Net.is_host or not nodes.has(a[0]) or opened.has(a[0]): return
+	## As often as you like: the machine is only taken while its wave is on.
+	if not Net.is_host or not nodes.has(a[0]) or arcs.has(a[0]): return
 	var d: Dictionary = nodes[a[0]].d
-	Net.cast_all("opened", [a[0], 0, [], 0, true]); var n := _near(d.p); var lv := Enemies.I.level_at(d.p) + 0.5; var tier := arcade_tier(lv, randf()); var at := PackedVector3Array(); at.resize(6 + n)
+	var n := _near(d.p); var lv := Enemies.I.level_at(d.p) + 0.5; var tier := arcade_tier(lv, randf()); var at := PackedVector3Array(); at.resize(6 + n)
 	for i in at.size(): var q := Enemies.I._spot(d.p, 7.0, 16.0); at[i] = q if q != Vector3.INF else d.p + Vector3(randf_range(-6, 6), 0.2, randf_range(-6, 6))
 	arcs[a[0]] = {"left": 6 + n, "t": ALARM, "ids": [], "lv": lv, "fail": false, "tier": tier, "at": at}
-	var k := Goals.pick(Enemies.I.rng) if Goals.due(Enemies.I.rng.randf() < ASKS) else ""; if k != "": arcs[a[0]]["goal"] = Goals.make(k, d.p, 6 + n, lv)
+	var k := Goals.pick(Enemies.I.rng) if Goals.due(Enemies.I.rng.randf() < ASKS) else ""; if k != "": arcs[a[0]]["goal"] = Goals.make(k, d.p, 6 + n, lv, Goals.HOLD_ARC)
 	Net.cast_all("arcon", [a[0], tier, at, k])
 
 # ------------------------------------------------------------------ the arcade is on
@@ -583,7 +583,6 @@ func _settle(id: int, won: bool) -> void:
 	var w: Dictionary = arcs[id]; var d: Dictionary = nodes[id].d; var g: Dictionary = w.get("goal", {}); arcs.erase(id); Net.cast_all("arcoff", [id, won])
 	for i in w.ids: if Enemies.I.by_id.has(i) and (won or i == g.get("eid", 0)): Enemies.I.despawn(Enemies.I.by_id[i])
 	if not won:
-		Net.cast_all("opened", [id, 0, [], 0, false])
 		Net.cast_all("toastx", ["ARCADE: they broke the machine. Try again." if g.get("k", "") == "guard" and g.have <= 0.0 else "ARCADE: the wave got away. Try again."])
 		return
 	var rolls := {}
