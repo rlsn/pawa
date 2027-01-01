@@ -4,19 +4,21 @@ extends Tale
 ## time, on the road, in the middle of an argument, see _meet() and actors/cast/sisters.gd.
 
 const WHO := {
-	"mira": {"n": "Mira", "guise": "mira", "title": "MIRA, REPLY ALL", "sub": "You're on the list. Everybody is on the list", "c": Color("ff7ac0"), "pitch": 1.2, "hint": "The hostess. Her party never ends, on the back of HERMIT CRUISE."},
-	"noor": {"n": "Noor", "guise": "noor", "title": "NOOR, UNSUBSCRIBE", "sub": "Please do not disturb. It took years", "c": Color("a9c4ff"), "pitch": 0.92, "hint": "She is sitting very still inside INNER PEACE."},
+	"mira": {"n": "Mira", "guise": "mira", "title": "MIRA, REPLY ALL", "sub": "You're on the list. Everybody is on the list", "c": Color("ff7ac0"), "pitch": 1.2, "hint": "The hostess. Her party never ends. Once HERMIT CRUISE has stopped, it goes on right there."},
+	"noor": {"n": "Noor", "guise": "noor", "title": "NOOR, UNSUBSCRIBE", "sub": "Please do not disturb. It took years", "c": Color("a9c4ff"), "pitch": 0.92, "hint": "She sits very still, where INNER PEACE has fallen."},
 	"sisters": {"n": "Mira and Noor", "guise": "mira", "title": "MIRA AND NOOR", "sub": "One talks. The other one looks away", "c": Color("ffc4e6"), "pitch": 1.05},
 }
 const END := "s_voice"
 const BOSS := {
-	"hermit": {"file": "mira", "human": ["mira_photo", "mira_conga", "mira_streamers", "mira_confetti", "mira_replyall", "mira_candles"]},
-	"innerpeace": {"file": "noor", "human": ["noor_still", "noor_notyet", "noor_line", "noor_steps", "noor_space", "noor_unread"], "shared": ["breathing", "mandala", "koans"]},
+	"mira": {"file": "mira", "guest": true, "tune": "hermit", "ink": [Barrage.PIXEL, 6, 1], "counter": {"air": "broadside", "far": "mira_confetti"}, "anger": "MIRA turns the music up",
+		"acts": [["mira_photo", "mira_conga", "mira_streamers", "mira_confetti", "mira_replyall", "mira_candles"], ["mira_pinata", "mira_limbo", "mira_ball", "mira_balloons", "mira_bottle", "mira_toast"]]},
+	"noor": {"file": "noor", "guest": true, "tune": "innerpeace", "ink": [Barrage.DART, 9, 7], "counter": {"air": "gravity", "far": "noor_line"}, "anger": "NOOR opens her eyes",
+		"acts": [["noor_still", "noor_notyet", "noor_line", "noor_steps", "noor_space", "noor_unread"], ["noor_ripple", "noor_mirror", "noor_thread", "noor_blink", "noor_fold", "noor_pause"]]},
 	"sisters": {"file": "sisters", "guest": true, "tune": "hermit", "counter": {"air": "gravity"}, "ink": [Barrage.PIXEL, 6, 1], "info": {"r": 1.6, "h": 2.4, "sp": 15.0},
-		"acts": [["duo_flood", "duo_cut", "duo_between", "duo_statues", "duo_rope", "duo_inbox"], ["solo_mira_fine", "solo_mira_stay", "solo_mira_loud", "solo_noor_enough", "solo_noor_back", "solo_noor_new"]]},
+		"acts": [["duo_flood", "duo_cut", "duo_between", "duo_statues", "duo_rope", "duo_inbox"], ["solo_mira_fine", "solo_mira_stay", "solo_mira_loud", "solo_mira_look", "solo_mira_calls", "solo_mira_spin", "solo_noor_enough", "solo_noor_back", "solo_noor_new", "solo_noor_slow", "solo_noor_door", "solo_noor_wall"]]},
 }
-const PLACE := {"mira.door": "When she comes down the gangway", "mira.bow": "When she is beaten", "mira.talk": "Outside, for once",
-	"noor.door": "When she gets up", "noor.bow": "When she is beaten", "noor.talk": "Somewhere quiet",
+const PLACE := {"mira.door": "In the arena, before the fight", "mira.bow": "When she is beaten", "mira.talk": "Outside, for once",
+	"noor.door": "In the arena, before the fight", "noor.bow": "When she is beaten", "noor.talk": "Somewhere quiet",
 	"mira.dare": "Between the two of them", "sisters.bow": "When both are beaten"}
 
 const SCENES := {
@@ -95,6 +97,7 @@ const BARKS := {
 	"mira": {
 		"grave": ["I heard you died! I sent flowers! Did you get the flowers?", "You're alive! That's going in the group chat!"],
 		"door": ["Hi! Hi!! Shoes off, hands up!", "You broke my ship! It's fine! More room to dance!", "I'm not tired! Who said tired? You're tired!"],
+		"turn": ["I LOVE this song! Everybody, again!", "You're still here! You're STILL here! Louder!"],
 		"many": ["You brought people! PEOPLE! I love people!"],
 		"plain": ["Is that what you came in? Take a hat! Take two!"], "hat": ["You wore the hat! You READ the invitation!"], "balloon": ["That's one of my balloons! You kept it!"], "clown": ["The clown! We ordered a clown! In April!"], "candle": ["You ARE the cake! Nobody tells me anything!"],
 		"dino": ["Is it a costume party? It is now!"], "shades": ["Sunglasses! Indoors! Goldie, is that you?"],
@@ -105,6 +108,7 @@ const BARKS := {
 	"noor": {
 		"grave": ["You died. I enjoyed the quiet. Briefly.", "Alive. Fine. Don't make noise about it."],
 		"door": ["Who opened the statue?", "I was asleep. I was SO asleep.", "Fine. Two minutes. No talking."],
+		"turn": ["Fine. I'm awake now.", "That was the relaxing part."],
 		"many": ["So many of you. Why."],
 		"plain": ["Plain clothes. Thank you."], "mask": ["Mask off. I'm reading that."], "beard": ["Your beard mumbles."], "guitar": ["Is that thing loud? Don't answer."], "goose": ["Is the goose honking? ...Good."], "sign": ["I read your back. No, thanks."],
 		"fell_hermit": ["Was Mira still up? Of course.", "You smell of confetti. Mira's?"], "fell_abszero": ["Bianca lost? She'll say she didn't."], "fell_meltdown": ["Petra measured my silence. It passed."], "fell_gridlock": ["The horns stopped. I saw it."],
@@ -151,16 +155,15 @@ func clear() -> void: end_t = 0.0; since = 0.0; fallen = -1
 func heard(k: String) -> void:
 	if k != END: return
 	end_t = Story.secs(k) + 3.0; Game.later(Story.secs(k) + 1.4, func(): if Game.playing: Game.toast(Loc.t("Mira, for once, says nothing"), WHO.mira.c, "", Loc.t("Noor can hear that, too.")))
+func busy(_who: String) -> bool: return int(Story.x("sis_d")) > 0      # they have found each other
 func fell(b: Boss) -> void:
-	if b.type == "hermit": Story.stay(b, "mira")
-	elif b.type == "innerpeace": Story.stay(b, "noor")
 	if b.type != "sisters": return
 	Story.put("sis_d", 2); var at := b.arena; Game.later(5.0, func(): if Story.on() and Net.is_host: _beside(Story.by(at, 3.0, 9.0), ""))
 
 func tick() -> void:
 	var v = Story.here.get("mira"); if is_instance_valid(v) and v.duel != "" and v.visible: Fx.beam(v.global_position + Vector3.UP * 3.0, v.global_position + Vector3.UP * 26.0, WHO.mira.c, 0.4, 0.7)      # so that you find them
 	if not Net.is_host or is_instance_valid(Game.boss): return
-	var m := Game.bosses_down.has("hermit"); var n := Game.bosses_down.has("innerpeace"); var d := int(Story.x("sis_d")); since += 0.5
+	var m := Story.beaten("mira"); var n := Story.beaten("noor"); var d := int(Story.x("sis_d")); since += 0.5
 	if fallen != int(m) + int(n): fallen = int(m) + int(n); since = 0.0
 	if m and n:
 		if d == 0 and since > PEACE and Story.calm(): _meet()

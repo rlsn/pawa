@@ -22,7 +22,7 @@ var still_t := 0.0             # he stands for so long
 var doug_t := 4.0              # until he can run to Doug again
 
 func _init() -> void:
-	who = "ash"; split = 1.0
+	who = "ash"
 	cards = {"round": "They Follow Me", "timber": "Timber!", "fetch": "It Comes Back", "pile": "Winter Supplies", "shake": "Ticklish", "split": "Hold Still, Please", "top": "Can't Stop", "logs": "Downhill", "like": "Now They Like You", "stumps": "Stump to Stump", "lee": "Behind Her", "reach": "It's a Long Axe", "branch": "That Branch Won't Hold", "all": "Everybody at Once"}
 
 func _dress() -> void:

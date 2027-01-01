@@ -1,0 +1,13 @@
+// MARGOT: "Dinner Is at Six". She has set two plates every evening for years, and she has never once been late. C minor, for a harpsichord with very good manners and a piano that has lost its own.
+// The clock strikes six at the beginning, and again when it is quiet. The second tune is what she does not say at the meetings
+'use strict';
+const { duel, TUNE } = require('../duel.js');
+const SIX = "c'2c'2 c'2c'2|c'2c'2 z4";
+duel('margot', { bpm: 174, key: 'Cm', floor: { bass: ['bass', 'pizz'], fig: 'r...5...r...5.u.', lo: 31, pad: 'strings', plo: 52, pv: 0.45 } }, {
+  drum: 'drive', lead: ['violin', { p: 'harpsi', up: 3 }], also: ['oboe'], sing: ['trumpet', 'violin'], big: ['trumpet', 'violin', { p: 'harpsi', up: 3 }], top: ['strings'],
+  bed(s, k) { s.arp({ p: 'harpsi', up: 1 }, k ? '0213243120132431' : '0.2.1.3.2.1.3.2.', { lo: 60, v: 0.5 }); if (k) s.arp({ p: 'grand', up: 1 }, '0240240420424024', { lo: 48, v: 0.45 }); s.stab('stacc', '..x...x...x...x.', { lo: 55, n: 3, v: 0.55 }); },
+  intro: { n: 'six o\'clock', ch: 'Cm Cm Ab G7 Cm Fm Db G7', play(s) { s.mel('tubular', SIX, { oct: -1, v: 0.9 }); s.arp({ p: 'harpsi', up: 1 }, '0213243120132431', { lo: 60, v: 0.5, from: 2 }); s.mel('violin', "e4 c4|=B4 d4|e3f g2c'2|a3g f2a2|f3g a2_d'2|=b2d'2 g'4", { at: 2, v: 0.9 }); s.drums({ k: 'x...x...x...x...', x: 'x.x.x.x.x.x.x.x.' }, { from: 4, to: 7 }); s.drums({ s: 'x..xx.x.xxxxXXXX' }, { from: 7 }); s.rise(8, 8, 0.25); } },
+  a: { n: 'two plates', then: 'nobody is late', ch: 'Cm Bb Ab G7 Cm Fm Db G7 Ab Bb Gm Cm Fm G7 Cm Cm', t: TUNE.margot + "|c'3b a2e2|d'3c' b2f2|b3a g2d2|e2g2 c'4|a2c'2 f'2c'2|=b2d'2 g'2d'2|c'd'c'=b c'2g2|c'2c'.c'. c'2z2" },
+  b: { n: 'the porch light', then: 'it stays on', ch: 'Ab Bb Gm Cm Ab Bb Eb G7 Ab Bb Gm Cm Fm G7 Cm Cm', t: "c'4 e'2c'2|d'6 b2|b4 d'2b2|g6 c'2|a4 c'2e'2|f'4 d'2b2|g'6 e'2|d'4 =b4|c'4 e'2c'2|d'4 f'2d'2|g'4 d'2b2|e'6 d'2|c'4 a2f2|g2=b2 d'2f'2|e'4 d'4|c'6 z2" },
+  rest: { n: 'the other plate', ch: 'Cm Cm Ab Ab Fm Fm G7 G7', play(s, a) { s.mel('tubular', SIX, { oct: -1, v: 0.85 }); s.mel({ p: 'grand', up: 4 }, "z8|z8|e'3d' c'2a2|c'6 z2|a2c'2 f'2c'2|a6 z2|=b2d'2 g'2f'2|d'6 z2", { v: 0.9 }); s.arp('grand', '0.2.4.2.3.2.4.2.', { lo: 48, v: 0.5 }); s.drums({ t: 'x...x...x...x...' }); s.drums({ k: 'x...x...x...x...' }, { from: 4 }); a.low('growl', 'r---------------', { lo: 36, v: 0.8 }); a.drums({ door: 'X...............' }); a.mel({ p: 'cello' }, "z8|z8|C8|C8|F8|F8|G8|=B8", { v: 0.8 }); } },
+  climb: { n: 'any other business', ch: 'Ab Ab Bb Bb Fm Fm G7 G7', t: "a2c'2 e'2c'2|a2c'2 e'4|b2d'2 f'2d'2|b2d'2 f'4|c'2f'2 a'2f'2|c'2f'2 a'4|=b2d'2 g'2d'2|g'.g'.g'.z =b.b.b.z" } });

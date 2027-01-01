@@ -702,7 +702,7 @@ func s_charges() -> void:
 	Game.drops.clear(); Game.remove_mod("nuke#2"); Game.throw_item("m:nuke#2"); await wait(0.2); check("S5 on the ground it is still the same one", Game.drops.items.size() == 1 and Game.drops.items[0].it == "m:nuke#2"); await wait(1.8); for q in Game.drops.items: q.p = P.global_position
 	check("S5 and in the bag of whoever picks it up", await _until(func(): return Game.inv.get("nuke#2", 0) == 1, 4.0)); check("S5 it is no new kind of module", Game.seen_mods.has("nuke") and not Game.seen_mods.has("nuke#2"))
 	# a boss fills everything up
-	said.clear(); var boss: Enemy = Enemies.I.spawn("boss:hoa", World.I.stand(Geo.arena("hoa")), 0.0); await wait(0.2); await _see_off(); await wait(0.2)
+	said.clear(); Enemies.I.spawn("boss:hoa", o + Vector3(0, 0, -30), 0.0); await wait(0.2); await _see_off(); await wait(0.2)
 	check("S6 a boss that falls brings all of them back", Game.powers[0].slots[0] == "heal" and Game.inv.get("nuke", 0) == 2 and not Game.inv.has("nuke#2")); await wait(1.8); check("S6 and you are told", Loc.t("Your modules have all their charges again") in said)
 	# All You Can Eat
 	equip(0, ["heal#0", "crunch#1", "spark"], fast); Game.inv = {"nuke#2": 1, "nuke": 1}; check("S7 without the perk they run out", Game.powers[0].spends and not Game.endless()); Game.add_perk("buffet")

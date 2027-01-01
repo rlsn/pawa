@@ -1,7 +1,8 @@
 extends Persona
-## BURN RATE is a dragon called Runway, and somebody sits on him: GOLDIE, THE FOUNDER, who throws coins, shares and slides from up there. At half time she
-## jumps off, he shrinks to a size that fits next to her, and from then on both of them are busy. She runs about, he stamps, breathes and flies where she
-## points. He is only a picture, like the house in margot.gd: what hurts are the marks and the volleys that go with him. Her story is in core/tales/goldie.gd.
+## BURN RATE is a dragon called Runway, and somebody sits on him: GOLDIE, THE FOUNDER, who throws coins, shares and slides from up there. Once he has had
+## enough he is small enough to fit next to her, and then there is GOLDIE herself, for whoever wants to hear the rest of the pitch: she runs about, he stamps,
+## breathes and flies where she points. He is only a picture then, like the house in margot.gd: what hurts are the marks and the volleys that go with him.
+## Both of them are in this file, see human(). Her story is in core/tales/goldie.gd.
 
 const CUB := 0.55              # so much smaller he is then
 const FIRE := {"look": Barrage.FLAME, "c": 0, "c2": 3}
@@ -16,8 +17,8 @@ var hug: Array = []; var hug_node: MeshInstance3D      # the golden circle: [mid
 var stay := 0.0                # host: she stands still for so long
 
 func _init() -> void:
-	who = "goldie"; fast = 14.0; near_r = [8.0, 14.0]
-	cards = {"flames": "Burning Through It", "spend": "Quarterly Spending", "deck": "The Pitch Deck", "takeoff": "Cleared for Takeoff", "elevator": "Elevator Pitch", "dividend": "Dividend Day", "huddle": "Bring It In!", "crash": "Market Crash", "hockey": "Hockey Stick Growth", "vest": "Vesting Schedule", "must": "Everything Must Go", "buyback": "Share Buyback", "thing": "One More Thing"}
+	who = "goldie"; brings = "burnrate"; fast = 14.0; near_r = [8.0, 14.0]
+	cards = {"flames": "Burning Through It", "spend": "Quarterly Spending", "deck": "The Pitch Deck", "takeoff": "Cleared for Takeoff", "elevator": "Elevator Pitch", "dividend": "Dividend Day", "huddle": "Bring It In!", "crash": "Market Crash", "hockey": "Hockey Stick Growth", "vest": "Vesting Schedule", "must": "Everything Must Go", "buyback": "Share Buyback", "thing": "One More Thing", "split": "Stock Split", "ladder": "Career Ladder", "bull": "Bull Market", "coin": "Heads or Tails", "pyramid": "Not a Pyramid", "parachute": "Golden Parachute"}
 func _v(d: Dictionary) -> void: super({"look": Barrage.PEARL, "c": 1, "c2": 2}.merged(d, true) if out else d)
 
 static func horn() -> Mk:
@@ -32,13 +33,14 @@ func _model() -> void:
 	super(); var B: Node3D = nodes.body
 	for s in [-1.0, 1.0]:      # far too small for him. He does not know that
 		var m := Mk.new(); m.at(Vector3(s * 0.9, 0.5, 0), Vector3(0, 0, s * 0.5)); m.box(Vector3.ZERO, Vector3(2.0, 0.2, 0.3), Color("2b2426")); m.at(Vector3(s * 1.0, 0.1, 0.5), Vector3(0.2, 0, s * 0.5)); m.box(Vector3.ZERO, Vector3(1.9, 0.08, 1.0), Color("ff8a3d"), 0.7); m.at(); _n("wing" + ("l" if s < 0 else "r"), m, Vector3(s * 2.1, 1.2, 1.5), B)
+	if human(): return      # she stands next to him
 	rider = Guise.of(who); rider.scale = Vector3.ONE * 2.1; rider.position = Vector3(0, 2.9, 0.15); rider.seated = true; rider.perch = 1.0; B.add_child(rider); for q in rider.loose: if q.part == "tail": q.rest = Basis(Vector3.UP, -0.8) * q.rest      # round her, not into his chart
 	var n := MeshInstance3D.new(); n.mesh = horn().mesh(); n.material_override = rider.mat; n.position = Vector3(0, -0.34, 0); n.rotation.x = -PI * 0.5; rider.parts.forer.add_child(n)
 func _dress() -> void: _held(horn(), -PI * 0.5).scale = Vector3.ONE * 0.75
-func exhibit(t: String) -> void: super(t); rider.animate(0.02, 0.0)
+func exhibit(t: String) -> void: super(t); if rider: rider.animate(0.02, 0.0)
 
 func _come() -> void:
-	pet = position; pet_yaw = yaw; rider.visible = false; job.clear(); Sfx.at("roar_burnrate", position, 2.0, 1.25); for i in 16: Fx.p(position + Vector3.UP * 8.0, Vector3(randf_range(-7, 7), randf_range(4, 12), randf_range(-7, 7)), GOLD, 1.4, 0.3, 0.2, 20.0, 0.4, 0.0, 0.0, 1.0, 9.0)
+	pet = _gnd(position + Basis(Vector3.UP, yaw) * Vector3(-4.6, 0, 2.2)); pet_yaw = yaw; job.clear(); Sfx.at("roar_burnrate", position, 2.0, 1.25); for i in 16: Fx.p(position + Vector3.UP * 8.0, Vector3(randf_range(-7, 7), randf_range(4, 12), randf_range(-7, 7)), GOLD, 1.4, 0.3, 0.2, 20.0, 0.4, 0.0, 0.0, 1.0, 9.0)
 func _go() -> void: job.clear(); _let_loose()
 func raise_foot() -> void: if bow_t >= 0.0: job = {"k": "stamp", "t": 0.0, "T": 0.7, "q": pet, "high": 3.0}; Sfx.at("roar_burnrate", pet, -2.0, 1.5)      # he votes, too
 func _exit_tree() -> void: super(); _let_loose()
@@ -104,6 +106,47 @@ func _a_goldie_buyback() -> float:   # shares go out, and she wants them back, w
 	_named("buyback"); _beat(1.0, 5.0, func(i):
 		_act("shares"); _pause(22, 21.0, 1.1, i * 0.21, func(l): _let_go(l, func(_x, _k): return Vector3.UP, 0.01, {"life": 0.5}.merged(SHARE, true)); sched(0.45, func(): var h := center() - Vector3.UP * 1.2; _let_go(l, func(x, _k): var o: Vector3 = h - x; o.y = 0.0; return o, 10.0 * _pace(), {"life": 2.6}.merged(SHARE, true))), SHARE), 0.3)
 	_then(2.6, func(): var q := _place(0, 0.0, 0.0); _act("job", [{"k": "stamp", "T": 1.1, "q": q, "high": 12.0}]); _tele(q, 5.5, 1.1, 24.0, 1)); return 7.4
+func _a_goldie_split() -> float:     # one becomes two becomes four. Each of them is worth half as much, and there are four times as many
+	_named("split"); _beat(1.25, 5.0, func(i):
+		_act("shares"); var c := _mouth(); var n := 4 + _many(6); var l := []; for k in n: l.append([c, _dir(i * 0.35 + k * TAU / n)])
+		_parts(l, 0, 9.0 * _pace()), 0.3)
+	_beat(1.9, 5.4, func(i): _bomb(_place(i, 2.0, 5.0), 3.8, 1.1, 8, 18.0), 0.9); return SPELL + 0.8
+func _parts(l: Array, gen: int, v: float) -> void:
+	var t := 0.75; _let_go(l.map(func(q): return q[0]), func(_x, k): return l[k][1], v, {"life": t if gen < 2 else 3.4, "size": [0.9, 0.7, 0.5][gen]}); if gen > 1: return
+	var next := []; for q in l: for s in [0.3, -0.3]: next.append([q[0] + q[1] * v * t, (q[1] as Vector3).rotated(Vector3.UP, s)])
+	sched(t - 0.03, func(): _parts(next, gen + 1, v))
+func _a_goldie_ladder() -> float:    # up, one rung after the other, and every rung is open on the other side
+	_named("ladder"); var gap := lerpf(3.3, 2.9, rush); var step := lerpf(0.36, 0.28, rush)
+	for w in 2: _then(0.1 + gap * w, func():
+		var c: Vector3 = target.global_position; var u := _flat(position) * (1.0 - 2.0 * w); var s := u.cross(Vector3.UP); for i in 8: sched(step * i, func(): var q := c + u * (i * 4.6 - 8.0) - s * (1.0 if i % 2 else -1.0) * 1.2; _line(_gnd(q), s * (1.0 if i % 2 else -1.0), 24.0, 2.2, 1.0, 20.0))
+		sched(step * 8.0 + 0.4, func(): _tele(_place(0, 0.0, 0.0), 4.4, 1.0, 22.0)))
+	_beat(0.8, gap * 2.0, func(i): _volley(5 + i % 2, 0.8, 9.5, SHARE), 0.9); return gap * 2.0 + 0.9
+func _a_goldie_bull() -> float:      # he only knows one direction, and she has told him that it is this one
+	_named("bull"); var gap := lerpf(1.7, 1.45, rush)
+	for w in 4: _then(0.2 + gap * w, func():
+		var c: Vector3 = target.global_position; var from := _gnd(pet if w == 0 and pet.distance_to(c) < 26.0 else c + _way() * 17.0); var d: Vector3 = c + target.velocity * 0.3 - from; d.y = 0.0; d = d.normalized() if d.length() > 0.5 else _way(); var to := _gnd(from + d * 34.0); _line(from, d, 34.0, 3.3, 1.1, 24.0, 1); _act("job", [{"k": "path", "T": 1.6, "l": [from, to]}])
+		for k in 5: sched(1.15 + 0.07 * k, func(): var o := d.cross(Vector3.UP); for s in [-1.0, 1.0]: _v({"f": "ring", "at": _hip(from + d * (k + 0.5) * 6.8), "u": o * s, "n": maxi(_many(4), 2), "arc": 0.8, "s": 7.0 * _pace(), "r0": 1.5, "life": 3.8}.merged(FIRE, true))))
+	_beat(0.9, gap * 4.0, func(i): _volley(3 + i % 2, 0.6, 10.0), 1.0); return gap * 4.0 + 1.0
+func _a_goldie_coin() -> float:      # one half of the floor, or the other. And sometimes it lands on its edge
+	_named("coin"); var gap := lerpf(1.9, 1.65, rush); var edge := randi_range(2, 3)
+	for w in 4: _then(0.2 + gap * w, func():
+		var c: Vector3 = target.global_position; var u := _flat(position); var s := u.cross(Vector3.UP) * _side(); var on_edge := w == edge; _act("word", [c + Vector3.UP * 4.5, "Edge!" if on_edge else "Heads!" if randf() < 0.5 else "Tails!", 1.1]); Sfx.at("coin", c, 0.0, 0.7)
+		for k in 4: for q in ([1.0, -1.0] if on_edge else [1.0]): _line(_gnd(c + s * q * ((4.6 if on_edge else 1.2) + 4.6 * k) - u * 21.0), u, 42.0, 2.5, 1.15, 22.0)
+		sched(1.15, func(): _v({"f": "ring", "at": _hip(c + s * 6.0), "u": -s, "n": _many(24), "s": 8.0 * _pace(), "r0": 1.0, "life": 4.5})))
+	_beat(0.8, gap * 4.0, func(i): _wheel(13, 7.5, i * 0.35), 0.9); return gap * 4.0 + 0.8
+func _a_goldie_pyramid() -> float:   # it is a triangle. With you at the bottom of it
+	_named("pyramid"); var gap := lerpf(1.35, 1.1, rush)
+	for w in 5: _then(0.2 + gap * w, func():
+		var c: Vector3 = target.global_position + target.velocity * 0.3; var u := _flat(position).rotated(Vector3.UP, [0.0, 2.1, -2.1, 1.0, -1.0][w]); var s := u.cross(Vector3.UP); var rows := 4 + int(3.0 * heat); var l := []; for r in rows: for k in r + 1: l.append(_hip(c - u * (17.0 + r * 1.7) + s * (k - r * 0.5) * 2.0))
+		_linger(l, 0.65); sched(0.63, func(): _let_go(l, func(_x, _k): return u, 13.0 * _pace(), {"life": 3.2})))
+	_beat(1.5, gap * 5.0, func(i): _bomb(_place(i, 2.0, 5.0), 3.4, 1.05, 7, 17.0), 0.8); return gap * 5.0 + 1.1
+func _a_goldie_parachute() -> float: # she leaves the company, slowly, and everything she still had in her pockets falls out
+	_named("parachute"); var t := 3.0
+	for w in 2: _then(0.1 + (t + 0.75) * w, func():
+		var q := _place(0, 0.0, 0.0); _leap(q, t, 15.0); _tele(q, 7.5, t, 26.0); _act("job", [{"k": "orbit", "T": t, "q": q, "r": 14.0, "a": randf() * TAU, "w": 1.6 * _side()}])
+		_beat(0.4, t - 0.7, func(_i): var c := center(); _let_go(range(_many(16)).map(func(_k): return c), func(_x, _k): var e: Vector3 = target.global_position + _way() * sqrt(randf()) * 11.0 - c; return e, 13.0 * _pace(), {"life": 1.9}), 0.3)
+		sched(t, func(): _act("land", [q]); _ring(q, 26.0, 14.0, 13.0); _v({"f": "ring", "at": _hip(q), "u": _dir(w), "n": _many(28), "s": 8.0 * _pace(), "r0": 2.0, "life": 4.5})))
+	return (t + 0.75) * 2.0 + 0.3
 func _last() -> float:               # and another one, and another one
 	_named("thing"); var s := _a_goldie_buyback(); _act("card", ["thing"]); var gap := lerpf(1.9, 1.5, rush)
 	for i in 3: _then(0.8 + gap * i, func(): var q := _place(i, 3.0, 7.0); _act("job", [{"k": "stamp", "T": 1.05, "q": q, "high": 13.0}]); _tele(q, 6.0, 1.05, 24.0, 1); sched(1.05, func(): _ring(q, 28.0, 13.5, 15.0)))
@@ -124,15 +167,11 @@ func on_act(k: String, a: Array) -> void:
 
 # ------------------------------------------------------------------ what everybody sees
 func _pose(dt: float, mv: Vector3) -> void:
-	if out: rider.visible = false      # whoever joins late has not seen her jump
 	super(dt, mv); wing += dt * (26.0 if not job.is_empty() or not leap.is_empty() else 5.0); var f := sin(wing) * (0.8 if not job.is_empty() else 0.3); nodes.wingl.rotation.z = f; nodes.wingr.rotation.z = -f
-	if not rider.visible: return
+	if rider == null: return
 	if rig.atk > 0.95 and not shown_only: rider.arm.r = 1.0
 	rider.animate(dt, 0.0); rider.rot("armr", Vector3(lerpf(1.45, 1.8, rider.arm.r), 0, 0.12)); rider.rot("forer", Vector3(0.15, 0, 0)); if rider.arm.l < 0.1: rider.rot("arml", Vector3(2.6 + sin(bt * 5.0) * 0.3, 0, -0.3))      # waving at everybody
 func _aside(_dt: float) -> void:
-	if out_t < 0.9:
-		doll.visible = true; var u := out_t / 0.9; doll.position.y = 8.0 * (1.0 - u) + sin(u * PI) * 5.0; doll.rotation.x = -u * TAU      # head over heels
-	else: doll.position.y = 0.0; doll.rotation.x = 0.0
 	if hug.is_empty():
 		if stay <= 0.0 and doll.arm.r < 0.05: doll.rot("armr", Vector3(0.6 + 0.15 * sin(bt * 4.0), 0, 0.2)); doll.rot("forer", Vector3(0.6, 0, 0))
 	else:
@@ -141,8 +180,8 @@ func _shell(dt: float) -> void:
 	## RUNWAY. When nobody needs him he waddles along beside her.
 	if not hug.is_empty(): hug[1] -= dt; if hug_node: hug_node.material_override.set_shader_parameter("prog", clampf(1.0 - hug[1] / 5.4, 0.0, 1.0)); if fmod(bt, 0.3) < dt: Fx.shell(hug[0] + Vector3.UP * 0.3, HUG, Color(GOLD, 0.5), 0.5, true); if hug[1] <= -0.5: _let_loose()
 	if pet == Vector3.ZERO: pet = position; pet_yaw = yaw      # nor where he was
-	var k := lerpf(1.0, CUB, smoothstep(0.6, 1.6, out_t)); var was := pet; var up := 0.0; var fire := false
-	if job.is_empty() or out_t < 1.7:
+	var k := CUB; var was := pet; var up := 0.0; var fire := false
+	if job.is_empty():
 		var o := position + Basis(Vector3.UP, yaw) * Vector3(-4.6, 0, 2.2) - pet; o.y = 0.0; pet += o * (1.0 - exp(-dt * 2.6)); pet.y = World.I.height(pet.x, pet.z, pet.y); if o.length() > 0.8: pet_yaw = lerp_angle(pet_yaw, atan2(-o.x, -o.z), 1.0 - exp(-dt * 6.0))
 		else: pet_yaw = lerp_angle(pet_yaw, yaw, 1.0 - exp(-dt * 3.0))
 	else:

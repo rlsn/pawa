@@ -17,7 +17,7 @@ var hits := 0; var shook := 0.0; var tumbles := 0; var was_down := false
 var idle_s := 0.0; var far_s := 0.0; var near_s := 0.0; var high_s := 0.0; var seen_s := 0.0
 
 func _init() -> void:
-	who = "petra"; split = 1.0; fast = 21.0; near_r = [5.0, 12.0]
+	who = "petra"; fast = 21.0; near_r = [5.0, 12.0]
 	cards = {"petra_tape": "Measuring Up", "petra_ten": "The Ten Metre Rule", "petra_find": "Findings One to Seven", "petra_stamp": "Passed or Pending", "petra_spot": "Spot Check", "petra_roach": "They Are Harmless",
 		"petra_fence": "Cordoned Off", "petra_drill": "Evacuation Drill", "petra_walk": "The Shortest Route", "petra_except": "Exception Granted", "petra_siren": "Testing the Alarm", "petra_press": "Pressure Test",
 		"petra_permit": "No Permit for That", "petra_height": "Working at Height", "petra_last": "Overall Impression", "petra_eight": "The Eight Metre Rule"}

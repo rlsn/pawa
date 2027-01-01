@@ -3,12 +3,13 @@ extends Tale
 ## home, and forgot to say when. Neither of them ever says it all.
 
 const WHO := {
-	"margot": {"n": "Margot", "guise": "margot", "title": "MARGOT, THE CHAIRWOMAN", "sub": "The porch light stays on", "c": Color("5fae7a"), "pitch": 0.84, "hint": "She lives in Mellow Springs, inside THE HOMEOWNERS."},
+	"margot": {"n": "Margot", "guise": "margot", "title": "MARGOT, THE CHAIRWOMAN", "sub": "The porch light stays on", "c": Color("5fae7a"), "pitch": 0.84, "hint": "She lives in Mellow Springs. She has something to say to whoever knocks down THE HOMEOWNERS."},
 	"thea": {"n": "Thea", "guise": "thea", "c": Color("5aa9ff"), "pitch": 1.08, "hint": "A voice on the car radio. She is somewhere in THE GRIDLOCK."},
 }
 const END := "c_home"
-const BOSS := {"hoa": {"file": "margot", "human": ["order", "porch", "watch", "moving", "post", "margot_lawn"]}}
-const PLACE := {"margot.door": "When she steps outside", "margot.bow": "When she is beaten", "margot.talk": "In front of the house", "thea.talk": "On the radio, somewhere on the way", "thea.jam": "In the middle of THE GRIDLOCK"}
+const BOSS := {"margot": {"file": "margot", "guest": true, "tune": "hoa", "ink": [Barrage.PAGE, 6, 1], "counter": {"air": "leaves", "far": "post", "built": "inspect"}, "anger": "MARGOT opens the second folder",
+	"acts": [["order", "porch", "watch", "moving", "post", "margot_lawn"], ["margot_stamp", "margot_tidy", "margot_croquet", "margot_vote", "margot_chain", "margot_dinner"]]}}
+const PLACE := {"margot.door": "In the arena, before the fight", "margot.bow": "When she is beaten", "margot.talk": "In front of the house", "thea.talk": "On the radio, somewhere on the way", "thea.jam": "In the middle of THE GRIDLOCK"}
 
 const SCENES := {
 	# ---- she steps out of the house
@@ -66,6 +67,7 @@ const BARKS := {
 	"margot": {
 		"grave": ["You died last time. I checked. Are you eating properly?", "They said you were dead. I said: that one? Never."],
 		"door": ["That was load-bearing!", "Very well. Outside. Both of us.", "I will see to this one myself."],
+		"turn": ["Very well. Any other business.", "I had hoped we would not need the second folder."],
 		"many": ["You brought friends. Did nobody think to call ahead?"],
 		"plain": ["You woke up in that, didn't you?"], "cone": ["Is that a traffic cone? Off the road, or out of a shop?"], "goose": ["That goose is not registered."], "bin": ["Bins go out on Thursday."], "nest": ["There is a bird living on you."],
 		"dino": ["No pets. No dinosaurs. Page four."], "sign": ["Somebody has put a sign on your back. Hold still."], "duck": ["The pool is closed."], "clown": ["Your nose has come up. Put something cold on it."],
@@ -78,12 +80,12 @@ const WEAR := {"margot": [[Look.HAT, 9, "cone"], [Look.HAT, 15, "goose"], [Look.
 var street: Street
 var lax := false               # for a test that has to find everything
 func can(k: String) -> bool: return lax or k != "b_found" or not Story.page.get("after", {}).has(id)      # that is the day she comes home, and no other
-func due() -> bool: return Story.on() and Story.home(id) and Game.bosses_down.has("hoa")
+func due() -> bool: return Story.on() and Story.home(id) and Game.bosses_down.has("hoa") and Story.beaten("margot")      # first she has something to say to you
+func busy(who: String) -> bool: return who == "margot" and due()
 func heard(k: String) -> void:
 	if k == END: Game.later(Story.secs(k) + 2.6, func(): Game.toast(Loc.t("There is a car in a driveway in Mellow Springs"), WHO.margot.c, "door", Loc.t("Somebody left the light on for it.") if Game.bosses_down.has("hoa") else Loc.t("THE HOMEOWNERS are still in the way.")))
 func fell(b: Boss) -> void:
 	if b.type == "gridlock" and not Story.home(id): Story.stay(b, "thea")      # somebody has left the radio on
-	elif b.type == "hoa" and not due(): Story.stay(b, "margot")
 func tick() -> void:
 	if due() and not is_instance_valid(street): street = Street.new(); World.I.get_parent().add_child(street)
 	elif not due(): clear()

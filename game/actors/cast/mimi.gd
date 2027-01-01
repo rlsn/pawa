@@ -1,27 +1,23 @@
 extends Persona
-## DEEPFAKE, and the light on its hook. The first half is the fish. Then the lamp lets go, looks at it, and swims off on her own: MIMI, SOMEBODY YOU KNOW.
-## She goes wherever she likes in the water, and for one attack each she is somebody else, a little gentler than they are and always a little wrong. When she
-## has run out of people there is only her, and the tune she hums. The fish comes along, because nobody has told it not to. Whoever she is, the lamp over her
-## head is real: it is always on her. Her story is in core/tales/mimi.gd.
+## DEEPFAKE is a fish, and the light on its hook is somebody. Once the fish has had enough the lamp lets go and waits down there, on her own: MIMI, SOMEBODY
+## YOU KNOW. She goes wherever she likes in the water, and for one attack each she is somebody else, a little gentler than they are and always a little
+## wrong. In the second half she has run out of people, and there is only her and the tune she hums. The fish comes along, because nobody has told it not
+## to. Whoever she is, the lamp over her head is real: it is always on her. What the fish does is in this file as well, see human(). Her story is in core/tales/mimi.gd.
 
 const FACES := ["you", "margot", "bianca", "valentina", "ada", "roxy", "odette"]
 const SONG := [0, 4, 7, 4, 9, 6, 0, 5]                                    # the sixth is wrong. It always is
 const HIGHS := [-4.6, -2.4, 2.4, -2.4, 4.6, 0.0, -4.6, 2.4]        # and each note flies as high or as low as it sounds: over you and under you, all but the wrong one
-const SPENT := 0.18            # health at which she has nobody left to be
 var faces := {}                # who she can be -> what that looks like
 var orb: Array = []            # host: [middle, how wide, where on it, which way round, seconds, how far along, how much it leans]
 var twin := Vector3.INF        # host: she does what you do, on the other side of this place
 var swim_to := Vector3.INF
 var pet := Vector3.ZERO; var pet_yaw := 0.0; var pet_go: Array = []      # the fish: where it is, and [from, to, how long it lines up, seconds] when it is sent
 var was_at := Vector3.ZERO; var drift := Vector3.ZERO
-var spent := false; var note_i := 0
 
-func _init() -> void: who = "mimi"; fast = 17.0; near_r = [11.0, 17.0]; cards = {"sonar": "Can You Hear Me?", "school": "School Trip", "chomp": "Come Closer", "ink": "Lights Out", "gulp": "One Big Breath", "lamps": "Familiar Faces",
-	"mimi_margot": "Order! Or... Cake!", "mimi_bianca": "Twenty-Six Degrees", "mimi_valentina": "Second Biggest Fan", "mimi_ada": "Yes.", "mimi_you": "You, Mostly", "mimi_fetch": "Fetch!", "mimi_hum": "Hm Hm Hmmm", "mimi_nobody": "Who Was I Just Now?", "song": "The Rest of the Tune"}
+func _init() -> void: who = "mimi"; brings = "deepfake"; fast = 17.0; near_r = [11.0, 17.0]; cards = {"sonar": "Can You Hear Me?", "school": "School Trip", "chomp": "Come Closer", "ink": "Lights Out", "gulp": "One Big Breath", "lamps": "Familiar Faces",
+	"mimi_margot": "Order! Or... Cake!", "mimi_bianca": "Twenty-Six Degrees", "mimi_valentina": "Second Biggest Fan", "mimi_ada": "Yes.", "mimi_you": "You, Mostly", "mimi_fetch": "Fetch!", "mimi_hum": "Hm Hm Hmmm", "mimi_nobody": "Who Was I Just Now?", "song": "The Rest of the Tune", "mimi_lantern": "Follow the Light", "mimi_shoal": "Small Fry", "mimi_whirl": "Down the Drain", "mimi_hook": "Something Is Biting"}
 
 func _v(d: Dictionary) -> void: super({"el": 0}.merged(d, true) if out else d)
-func acts() -> Array: var l := super(); return l if not out else l.slice(0, 6) if hpf > SPENT else l.slice(4)
-func _counter() -> String: var a := super(); return "mimi_fetch" if a == "chomp" and out else a
 
 func _dress() -> void:
 	faces = {"mimi": doll}; doll.set_meta("lamp", [doll.parts.lamp, Vector3(0, -0.105, 0)]); for i in FACES.size(): _later(0.5 + 0.35 * i, func(): _learn(FACES[i]))      # one at a time: nobody notices a face
@@ -34,7 +30,7 @@ func _lamp(r: Rig) -> void:
 	m.at(p); m.cyl(Vector3(0, 0.1, 0), 0.08, 0.03, 0.07, Color("57329a"), 7); m.ball(Vector3(0, -0.06, 0), Vector3.ONE * 0.16, GL, 9, 7); m.at(p - Vector3(0, 0.06, 0), Vector3(0.35, 0, 0.2)); m.torus(Vector3.ZERO, 0.18, 0.022, Color("ef86cf"), 12, 4); m.at(); var n := MeshInstance3D.new(); n.mesh = m.mesh(); r.mat.set_shader_parameter("glow_col", Color("ff55e0")); n.material_override = r.mat; r.parts.head.add_child(n); r.set_meta("lamp", [n, p])
 
 func _come() -> void:
-	pet = center(); pet_yaw = yaw; was_at = position; _wear("you"); _later(2.0, func(): _wear("mimi")); Sfx.at("call_deepfake", position, 0.0)
+	pet = center(); pet_yaw = yaw; was_at = position; _wear("you"); _later(1.6, func(): _wear("mimi")); Sfx.at("call_deepfake", position, 0.0)
 	for i in 30: Fx.p(center() + Fx.rv() * 2.5, Vector3(0, randf_range(2, 5), 0) + Fx.rv(), Color(0.8, 0.97, 1.0, 0.8), 1.8, 0.3, 0.1)
 func _go() -> void: orb.clear(); twin = Vector3.INF; pet_go.clear(); _wear("mimi")
 func _stop() -> void: super(); orb.clear(); twin = Vector3.INF
@@ -42,9 +38,9 @@ func _stop() -> void: super(); orb.clear(); twin = Vector3.INF
 # ------------------------------------------------------------------ how she swims
 func _farewell() -> void: var q := position; super(); position = q
 func host_tick(dt: float) -> void:
-	var q := position; if out and not spent and hpf < SPENT: spent = true; todo.clear()
+	var q := position
 	super(dt); if not safe(): return
-	position = q; var o: Vector3 = (pet if out_t < 2.2 else target.global_position if is_instance_valid(target) else arena) - position; if Vector2(o.x, o.z).length() > 0.5: yaw = lerp_angle(yaw, atan2(-o.x, -o.z), 1.0 - exp(-dt * 6.0))
+	position = q; var o: Vector3 = (target.global_position if is_instance_valid(target) else arena) - position; if Vector2(o.x, o.z).length() > 0.5: yaw = lerp_angle(yaw, atan2(-o.x, -o.z), 1.0 - exp(-dt * 6.0))
 func _within(q: Vector3) -> Vector3: var f := Vector2(q.x - arena.x, q.z - arena.z).limit_length(arena_r - 4.0); q.x = arena.x + f.x; q.z = arena.z + f.y; q.y = clampf(q.y, World.I.height(q.x, q.z, q.y) + 1.0, -14.0); return q
 func _move(dt: float) -> void:
 	if not out and mode == "charge":      # it bites once, and not as often as there are pictures
@@ -138,6 +134,24 @@ func _a_mimi_nobody() -> float:      # one after the other, faster and faster, a
 	_named("mimi_nobody"); var l := faces.keys().filter(func(k): return k != "mimi"); l.shuffle(); if l.is_empty(): l = ["mimi"]
 	for i in 9: _then(0.4 + 0.62 * i, func(): _face(l[i % l.size()], "as_nobody" if i == 2 else "-"); turn_t = 0.0; _as(l[i % l.size()], i); if i % 2: _bubbles(30, {"look": i % 6, "c": 5, "c2": 6}, 7.0, true))
 	_then(6.2, func(): _face("mimi", "-"); _ball(90, 8.0)); return 7.0
+func _a_mimi_lantern() -> float:     # she swims once around you with the lamp, and everything in the dark swims after it. Look where the light is not
+	_named("mimi_lantern"); _face("mimi", "-"); for w in 2: _then(0.2 + 3.3 * w, func():
+		var c: Vector3 = target.center(); var secs := 2.6; orb = [c, 12.0, randf() * TAU, _side(), secs, 0.0, 0.25]; _beat(0.3, secs - 0.2, func(i): var q := center(); var l := range(3).map(func(k): return q + Fx.rv() * 0.8 + Vector3.UP * (k - 1) * 2.2); _let_go(l, func(x, _k): return (c - x) * Vector3(1, 0.35, 1), (7.0 + 1.2 * (i % 3)) * _pace(), {"look": Barrage.STAR, "c": 6, "c2": 14}), 0.1))
+	_beat(1.5, 6.0, func(_i): _bubbles(24, {}, 7.0, true), 0.9); _beat(1.5, 6.0, func(i): _ball(40, 7.5 + i % 2), 1.4); return 7.0
+func _a_mimi_shoal() -> float:       # very many very small ones, from one side, from below, from the other side. They do not stop for anybody
+	_named("mimi_shoal"); _face("mimi", "-"); var ways := [_way(), Vector3.UP, _way(), Vector3.DOWN, _way()]
+	for w in 5: _then(0.3 + 1.25 * w, func():
+		var u: Vector3 = ways[w]; var c: Vector3 = target.center() + (target.velocity as Vector3).limit_length(10.0) * 0.4; var a := u.cross(Vector3.RIGHT if absf(u.y) > 0.5 else Vector3.UP).normalized(); var b := a.cross(u); var l := []; for k in _many(64): var r := sqrt(randf()) * 9.0; var g := randf() * TAU; l.append(c - u * randf_range(13.0, 20.0) + a * cos(g) * r + b * sin(g) * r)
+		_act("rise", [c - u * 14.0]); _linger(l, 0.9, {"look": Barrage.DART, "size": 0.42}); _then(0.85, func(): _let_go(l, func(_x, _k): return u, 13.0 * _pace(), {"look": Barrage.DART, "size": 0.42, "life": 3.2})))
+	_beat(1.0, 6.2, func(i): _fan(7 + 2 * (i % 2), 1.0, 10.0, {}, 0.35 * (i % 3 - 1)), 0.9); return 7.2
+func _a_mimi_whirl() -> float:       # somebody has pulled the plug. Go round with it, or it goes round with you
+	_named("mimi_whirl"); _face("mimi", "-"); var c := _within(target.center() + _way() * 7.0); var way := _side(); var a := randf() * TAU; var arms := 4
+	_beat(0.22, SPELL, func(i): _let_go(range(arms * 3).map(func(k): return c + Vector3.UP * ((k / arms) - 1) * 3.4), func(_x, k): return _dir(a + way * i * 0.195 + (k % arms) * TAU / arms + (k / arms) * 0.3), 9.5 * _pace(), {"life": 3.2}), 0.5)
+	_beat(1.5, SPELL, func(_i): _tele(_around(0, 0.0, 0.0), 4.6, 1.05, 16.0), 1.0); _beat(1.5, SPELL, func(i): _fan(6 + i % 2, 1.0, 10.5, {}, 0.3 * (i % 3 - 1)), 0.9); return SPELL + 0.8
+func _a_mimi_hook() -> float:        # lines come down from a boat that nobody has ever seen. What has bitten goes up again
+	_named("mimi_hook"); _face("mimi", "-"); _beat(0.55, 5.6, func(i):
+		var q := _around(i, 2.5, 8.0); _act("spot", [q]); _line(q + Vector3.UP * 17.0, Vector3.DOWN, 34.0, 1.9, 1.0, 15.0, 0, true); _then(1.0, func(): _let_go(range(_many(10)).map(func(k): return q + _dir(k * TAU / _many(10)) * 1.2 - Vector3.UP * 5.0), func(x, _k): return Vector3.UP + (x - q) * Vector3(0.45, 0, 0.45), 8.0 * _pace(), {"life": 2.8, "look": Barrage.MOON})), 0.3)
+	_beat(1.1, 6.0, func(i): _fan(8 + 2 * (i % 2), 1.1, 10.5, {}, 0.35 * (i % 3 - 1)), 0.8); _beat(1.7, 5.6, func(_i): _ball(44, 7.5), 1.2); return 6.9
 func _as(k: String, i: int) -> void:
 	match k:
 		"margot": _ball(70, 8.5, {"look": Barrage.HOUSE, "c": 1, "c2": 3})
@@ -190,7 +204,7 @@ func _aside(dt: float) -> void:
 func _shell(dt: float) -> void:
 	## It comes along behind her, a little lower and a little late. When she points, it goes.
 	if pet == Vector3.ZERO: pet = center(); pet_yaw = yaw
-	lure.visible = out_t < 0.9; var was := pet; var k := lerpf(1.0, 0.42, smoothstep(1.2, 2.8, out_t)); var o := Vector3.ZERO; var fast_turn := 5.0
+	lure.visible = false; var was := pet; var k := 0.42; var o := Vector3.ZERO; var fast_turn := 5.0
 	if not pet_go.is_empty():
 		pet_go[3] += dt; var u: float = pet_go[3] / pet_go[2]; o = pet_go[1] - pet_go[0]; fast_turn = 14.0; rig.atk = maxf(rig.atk, 0.0); k = lerpf(0.42, 0.8, smoothstep(0.0, 0.7, u))
 		if u < 1.0: pet = pet.lerp((pet_go[0] as Vector3) - o.normalized() * 3.0 * smoothstep(0.3, 0.9, u), 1.0 - exp(-dt * 10.0))

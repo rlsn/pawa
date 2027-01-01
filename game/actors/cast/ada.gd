@@ -9,7 +9,7 @@ var bits: Array = []           # what stands around: [node, what it is, seconds,
 var wide := 0.0                # both arms up
 static var SHAPES := {}
 
-func _init() -> void: who = "ada"; split = 1.0; fast = 8.0; near_r = [8.0, 14.0]; cards = {"ada_no": "No.", "ada_fold": "Do Not Fold", "ada_reels": "Forty Years of Tape", "ada_hour": "Five Past Four", "ada_temp": "TEMPORARY", "ada_stack": "That Stack Was Fine",
+func _init() -> void: who = "ada"; fast = 8.0; near_r = [8.0, 14.0]; cards = {"ada_no": "No.", "ada_fold": "Do Not Fold", "ada_reels": "Forty Years of Tape", "ada_hour": "Five Past Four", "ada_temp": "TEMPORARY", "ada_stack": "That Stack Was Fine",
 	"ada_lull": "Lullaby for One", "ada_undo": "That Never Happened", "ada_punch": "Punch In", "ada_coffee": "Black, No Sugar", "ada_fine": "No. No. No. Fine.", "ada_mail": "Unanswered Mail", "more": "One More Hour"}
 
 func _dress() -> void:

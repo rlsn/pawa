@@ -33,7 +33,7 @@ var raised := 0.0              # the scythe is up: a low sweep is about to come
 var laid := 0.0                # when she puts it down for good, if this is that day
 
 func _init() -> void:
-	who = "odette"; split = 1.0; near_r = [8.0, 14.0]
+	who = "odette"; near_r = [8.0, 14.0]
 	cards = {"odette_bar": "The Bar Is Low", "odette_ask": "The Interview", "odette_file": "We'll Keep You on File", "odette_seats": "Open Positions", "odette_heads": "Heads Will Roll", "odette_hand": "A Firm Handshake",
 		"odette_noose": "Tight Deadline", "odette_behind": "Background Check", "odette_hush": "Please Don't Interrupt", "odette_exit": "Exit Interview", "odette_count": "Reduction in Headcount", "odette_shift": "Rotating Shift", "odette_review": "Annual Review"}
 

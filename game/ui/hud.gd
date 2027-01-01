@@ -468,7 +468,7 @@ func _station_sign(S: Vector2) -> void:
 	var w := maxf(maxf(Kit.width(t, 42, "head"), Kit.width(s, 17, "bold")) + 110.0, 380.0); var r := Rect2(S.x * 0.5 - w * 0.5, 92.0 - (1.0 - smoothstep(0.0, 0.35, biome_t)) * 40.0, w, 118)
 	Kit.box(self, Rect2(r.position + Vector2(0, 5), r.size), Kit.q(Color(Kit.INK, 0.6 * a)), Color(0, 0, 0, 0), 0, 10); Kit.box(self, r, Kit.q(Color(1, 1, 1, a)), Color(0, 0, 0, 0), 0, 10)
 	Kit.text(self, Vector2(S.x * 0.5, r.position.y + 48), t, 42, Color(Kit.INK, a), "head", 1)
-	draw_rect(Rect2(r.position + Vector2(0, 62), Vector2(w, 14)), Color(col, a)); var lt := Loc.f("Level {0}", [Floors.lv(biome) + 1]); var lw := Kit.width(lt, 17, "bold") + 30.0; Kit.box(self, Rect2(S.x * 0.5 - lw * 0.5, r.position.y + 55, lw, 28), Kit.q(Color(Kit.INK, a)), Color(0, 0, 0, 0), 0, 14); Kit.text(self, Vector2(S.x * 0.5, r.position.y + 75), lt, 17, Color(1, 1, 1, a), "bold", 1)
+	draw_rect(Rect2(r.position + Vector2(0, 62), Vector2(w, 14)), Color(col, a)); var lt := Loc.f("Level {0}", [Floors.wild(biome) + 1]); var lw := Kit.width(lt, 17, "bold") + 30.0; Kit.box(self, Rect2(S.x * 0.5 - lw * 0.5, r.position.y + 55, lw, 28), Kit.q(Color(Kit.INK, a)), Color(0, 0, 0, 0), 0, 14); Kit.text(self, Vector2(S.x * 0.5, r.position.y + 75), lt, 17, Color(1, 1, 1, a), "bold", 1)
 	Kit.text(self, Vector2(S.x * 0.5, r.position.y + 106), s, 17, Color(Kit.INK, 0.78 * a), "bold", 1)
 
 func _practice() -> void:
@@ -654,6 +654,7 @@ func _boss_build() -> Array:
 	## The build a boss is casting, or only its own module while it casts none.
 	var b := Game.boss; if b == null or b.deck.size() < 3: return []
 	if b.casting >= 0 and b.casting < 3: return b.deck[b.casting]
+	if Geo.GUEST.has(b.type): return []      # theirs is won elsewhere
 	for d in b.deck.slice(0, 3): for id in d: if Mods.get_mod(id).get("sig", false): return [id]
 	return [b.deck[0][0]]
 
