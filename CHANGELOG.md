@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.6
+
+**You can get away from a camp**
+- Monsters of a camp give up once you are more than 75 m away from it, and walk back. Hit one from further away and it still comes for you, for about five seconds after the last hit.
+- On their way home they leave you alone unless you hit them or come close to the camp again.
+- A camp whose remaining monsters got lost is no longer empty when you return.
+
 ## 0.20.5
 
 **Drawing the Line is a real wall**
