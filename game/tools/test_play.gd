@@ -944,6 +944,33 @@ func s_towns() -> void:
 	calm(); await _toys(); P.god = false
 	await _boss_rest()
 
+func s_camps() -> void:
+	## Whoever gets away from a camp has got away, and those who lived there go back.
+	var E := Enemies.I; E.paused = true; calm(); P.god = true; var ci := -1; var u := Vector3.ZERO
+	for i in E.camps.size():      # one with level ground on one side
+		var q: Vector3 = E.camps[i].p; if ci >= 0 or Geo.where(q + Vector3.UP) != 0: continue
+		for k in 16:
+			var v := Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 16.0); var h := q.y; var ok := true
+			for m in range(0, 102, 2): var w := q + v * m; var g := World.I.height(w.x, w.z, h); ok = ok and absf(g - h) < 1.6 and not World.I.blocked(w.x, w.z, g) and not World.I.sea(w.x, w.z, g, 0.3) and not E.in_town(w); h = g
+			if ok: ci = i; u = v; break
+	check("there is a camp to run from", ci >= 0); if ci < 0: return
+	var c: Dictionary = E.camps[ci]; c.live = true; c.left = 2
+	var put := func(m: float) -> void: var q: Vector3 = c.p + u * m; go(q.x, q.z)
+	var gang := func(f: Callable) -> bool: return E.units.filter(func(e): return e.camp == ci).all(f)
+	put.call(30.0); for t in ["thug", "wasp"]: var e := E.spawn(t, c.p + Vector3.UP * (5.0 if t == "wasp" else 0.0), 0.0, -1, ["spark"], ci); e.maxhp = 1e6; e.hp = 1e6
+	await ticks(60); check("they come for whoever is near", gang.call(func(e): return e.target == P))
+	for m in [45.0, 60.0, 72.0]: put.call(m); await ticks(90)
+	check("and after you, as long as you are close to the camp", gang.call(func(e): return e.target == P and e.position.distance_to(c.p) > 14.0))
+	put.call(80.0); await ticks(60); check("but not any further", gang.call(func(e): return e.target == null and e.homeward))
+	put.call(65.0); await ticks(60); check("and they do not dither at the edge", gang.call(func(e): return e.target == null))
+	put.call(90.0); var one: Enemy = E.units.filter(func(e): return e.camp == ci)[0]; one.take(1.0, 0, Vector3.ZERO, Net.my_id); await ticks(60); check("shoot one from out there and it comes", one.target == P and one.provoked)
+	await ticks(360); check("for a while", one.target == null and one.homeward and not one.provoked)
+	await ticks(900); check("then they are all back home (%s)" % [E.units.map(func(e): return snappedf(e.position.distance_to(e.home), 0.1))], gang.call(func(e): return e.position.distance_to(e.home) < 8.0 and not e.homeward))
+	put.call(30.0); await ticks(60); check("where they fight as before", gang.call(func(e): return e.target == P))
+	calm(); var free := E.spawn("thug", c.p, 0.0); put.call(40.0); await ticks(40); free.position = c.p + u * 60.0; put.call(85.0); await ticks(60); check("those of no camp have nothing to go back to", free.target == P)
+	calm(); c.left = 2; E._director(); check("a camp whose monsters got lost is not stuck", not c.live)
+	c.left = 0; P.god = false
+
 func _boss_rest() -> void:
 	calm()
 	var E := Enemies.I

@@ -134,6 +134,7 @@ func _on_spawn(_from: int, a: Array) -> void:
 	by_id[a[0]] = e; units.append(e); list.append(e); Combat.I.strangers()
 	e.hpf = a[6]; e.hp = e.maxhp * a[6]
 	e.camp = a[7]
+	if e.camp >= 0: e.post = camps[e.camp].p; if e.home.distance_to(e.post) > 14.0: e.home = e.post + Vector3.UP * (5.0 if e.flying else 0.0)      # somebody who joined during a chase
 	if e.camp == WANDERER and not roamed.any(func(q): return q[0].distance_to(e.position) < 12.0): roamed.append([e.position, Time.get_ticks_msec() + WANDER_REST * 1000])
 	next_id = maxi(next_id, a[0])
 
@@ -254,7 +255,7 @@ func kill(e: Enemy, by: int) -> void:
 	if wx.has("restore") and not e.boss and not e.restored and e.def.ai != "bomb" and randf() < wx.restore: _restore(e)
 	if e.def.get("split", false) and e.own_rig().k > 0.7 and e.level >= 0 and units.size() < 90:
 		for i in 2:
-			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6 - (e.level if Floors.endless() or Floors.plus > 0 else 0.0), -1, ["spit"], -1, e.spawn_biome); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false; s.provoked = e.provoked; s.home = e.home; s.bare = e.bare
+			var s := spawn(e.type, e.position + Vector3(randf_range(-1, 1), 0.5, randf_range(-1, 1)), -1.6 - (e.level if Floors.endless() or Floors.plus > 0 else 0.0), -1, ["spit"], -1, e.spawn_biome); s.vel = Vector3(randf_range(-6, 6), 8, randf_range(-6, 6)); s.grounded = false; s.provoked = e.provoked; s.home = e.home; s.post = e.post; s.bare = e.bare
 	if "parting" in e.tricks: Tricks.part(e)
 	if e.def.has("burst"): var b: Array = e.def.burst; Net.cast_all("tele", [e.eid, Combat.I._under(e.position) + Vector3.UP * 0.1 if Geo.where(e.position) == 0 else Combat.I._floor(e.position) if e.flying else e.position + Vector3.UP * 0.1, b[0], 0.75, float(b[1]), b[2]])
 	for id in Net.peers.keys() + [Net.my_id]:
@@ -266,10 +267,10 @@ func kill(e: Enemy, by: int) -> void:
 
 func _restore(e: Enemy) -> void:
 	## Automatic Backup: it comes back once, as it was a moment ago.
-	var q := e.position; var t := e.type; var lv := e.level; var el := e.code(); var dk := e.deck; var w := epoch; var mad := e.provoked; var from := e.home; var bare := e.bare; var b := e.spawn_biome
+	var q := e.position; var t := e.type; var lv := e.level; var el := e.code(); var dk := e.deck; var w := epoch; var mad := e.provoked; var from := e.home; var post := e.post; var bare := e.bare; var b := e.spawn_biome
 	get_tree().create_timer(1.6).timeout.connect(func():
 		if not Net.is_host or not Game.playing or epoch != w or units.size() > 70: return
-		var o := spawn(t, q, lv, el, dk, -1, b); o.restored = true; o.bare = bare; o.hp *= 0.6; o.provoked = mad; o.home = from; Net.cast_all("eblink", [o.eid, q]); Net.cast_all("espeak", [o.eid, "RESTORED"]))
+		var o := spawn(t, q, lv, el, dk, -1, b); o.restored = true; o.bare = bare; o.hp *= 0.6; o.provoked = mad; o.home = from; o.post = post; Net.cast_all("eblink", [o.eid, q]); Net.cast_all("espeak", [o.eid, "RESTORED"]))
 
 func _on_die(_from: int, a: Array) -> void:
 	if a.size() > 7 and a[7] != null: Game.dry = a[7]
@@ -341,7 +342,7 @@ func _physics_process(dt: float) -> void:
 	var _t0 := Time.get_ticks_usec()
 	for e: Enemy in units.duplicate():
 		if e.dead: continue
-		if e.target == null and not e.boss:       # nobody to fight: think at 15 Hz
+		if e.target == null and not e.homeward and not e.boss:       # nobody to fight: think at 15 Hz
 			if (frame + e.eid) % 4 == 0: e.host_tick(dt * 4.0)
 		else: e.host_tick(dt)
 	prof += Time.get_ticks_usec() - _t0
@@ -504,4 +505,4 @@ func _director() -> void:
 				var head: bool = i < top[0] - c.fell; var t := EnemyDB.pick(rng, c.b, head)
 				if EnemyDB.E[t].ai == "fly": q.y += 5.0
 				spawn(t, q, lv, EnemyDB.elite(rng, top[1]) if head else -1, [], ci)
-		elif d > 200.0: c.live = false
+		elif d > 200.0 or c.live and not units.any(func(e): return e.camp == ci): c.live = false      # also when those who were left have gone: they will be back
