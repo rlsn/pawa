@@ -389,7 +389,7 @@ func visuals(dt: float) -> void:
 	var mv := position - last_pos; last_pos = position; Feel.straighten(self)
 	spd = lerpf(spd, mv.length() / maxf(dt, 0.001), 1.0 - exp(-dt * 8.0))
 	rig.rotation.y = yaw
-	if Net.is_host and type != "gridlock" and not shown_only: rig.position = smooth.at(position) - position
+	if not shown_only: rig.position = smooth.at(position) - position if Net.is_host and type != "gridlock" else Vector3.ZERO      # every frame anew: what is left over from a hit would grow with the next one
 	rig.atk = move_toward(rig.atk, 0.0, dt * 1.8)
 	shell_t = maxf(shell_t - dt, 0.0)
 	var a := Color(rig.glow, 0.25 if phase == 1 else 0.6)
@@ -472,7 +472,6 @@ func _pose(dt: float, mv: Vector3) -> void:
 			for k in 10:
 				var an := t * 0.5 * (1 if k % 2 else -1) + k * TAU / 10; var rr := 5.2 + (k % 3) * 1.1 + rig.atk * 2.0
 				var n: Node3D = nodes["scr%d" % k]; n.position = Vector3(cos(an) * rr, half + sin(t * 1.1 + k) * 2.4, sin(an) * rr); n.rotation = Vector3(0, -an - PI / 2, 0)
-	if not shown_only and not type in SNAKES: Feel.bend(self, dt)
 
 func _snake() -> void:
 	# every client rebuilds the convoy from the head's path, so only the head is replicated

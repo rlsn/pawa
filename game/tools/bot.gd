@@ -75,7 +75,7 @@ func _ready() -> void:
 		check("a dance is danced", l.rig.act == 9); check("trying is not wearing", Game.look[Look.BACK] == 0); l._pick(Feats.row("rich")); check("a click puts it on", Game.look[Look.BACK] == 11); check("a click on a locked one does not", (func(): l._pick(Feats.row("mix")); return Game.look[Look.HAT] == 15).call())
 		for i in 40: l._surprise(); if range(5).any(func(q): return Feats.locked(q, Game.look[q])): check("a surprise only takes what is yours", false)
 		l.hover = ""; await wait(0.2); check("and then it is you again", l.trying < 0 and l.rig.look == Game.look); u.close_look(); Feats.n = {}; finish(); return
-	if scene in ["maps", "newgame", "awardhost", "awardjoin", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin", "ladyhost", "ladyjoin", "endhost", "endjoin", "worldhost", "worldjoin", "deephost", "deepjoin", "lifthost", "liftjoin", "wavehost", "wavejoin", "endless", "onelife", "boardhost", "boardjoin", "naphost", "napjoin", "permadeath", "fallhost", "falljoin", "backhost", "backjoin"]: await call("s_" + scene); finish(); return
+	if scene in ["maps", "newgame", "awardhost", "awardjoin", "rhost", "rjoin", "lobby", "roomhost", "roomjoin", "ascend", "wxhost", "wxjoin", "shophost", "shopjoin", "bosshost", "bossjoin", "modelhost", "modeljoin", "farhost", "farjoin", "ladyhost", "ladyjoin", "endhost", "endjoin", "worldhost", "worldjoin", "deephost", "deepjoin", "lifthost", "liftjoin", "wavehost", "wavejoin", "endless", "onelife", "boardhost", "boardjoin", "naphost", "napjoin", "permadeath", "fallhost", "falljoin", "backhost", "backjoin"]: await call("s_" + scene); finish(); return
 	if scene == "roofs":
 		var m := get_parent(); m.ui.menu.visible = false; m.set_process(false); m.hero.rotation.y = 0.5
 		# where could the hero stand? A flat roof, room for the camera behind, a skyline ahead (-z, a little to the left)
@@ -492,7 +492,7 @@ func s_flee() -> void:
 	var w0 := "odette"; var at := Vector3(Story.page.near[w0][0], Story.page.near[w0][1], Story.page.near[w0][2]); go(at.x, at.z + 3.0); await _until(func(): return Story.here.has(w0), 4.0); var v: Node3D = Story.here[w0]; var near := func() -> void: if is_instance_valid(v): P.global_position = v.global_position + Vector3(0, 0.3, 1.8); face(v.global_position + Vector3.UP * 1.4)
 	near.call(); await wait(0.3); near.call(); check("first you talk", await _until(func(): near.call(); return str(Game.poi.near.get("text", "")).begins_with("Talk"), 3.0)); Game.poi.use(); await wait(0.3); check("  and she answers", Game.ui.talk.busy()); await snap(); Game.ui.talk.hush()
 	check("then you may ask for a fight", await _until(func(): near.call(); return str(Game.poi.near.get("text", "")).begins_with("Challenge"), 3.0)); Game.poi.use(); check("  which begins", await _until(func(): return Game.boss is Persona and Game.boss.who == w0, 6.0)); if Game.boss == null: return
-	var b := Game.boss as Persona; var lv := Floors.lv(Geo.arena(w0).b); check("  a level above her region (%.0f and %d)" % [b.level, lv], int(b.level) == lv + 1); await wait(2.5); check("  without a speech", not Game.ui.talk.busy()); await snap()
+	var b := Game.boss as Persona; var lv := Floors.lv(Geo.arena(w0).b); check("  a level above her region (%.0f and %d)" % [b.level, lv], int(b.level) == lv + 1); check("  with the health and the blows of that level (%d)" % b.maxhp, absf(b.maxhp / (Boss.health("", lv + 1.0) * b._share() * Asc.hp(true)) - 1.0) < 0.001 and is_equal_approx(b.dm, Floors.blow(lv + 1.0) * Asc.dmg())); await wait(2.5); check("  without a speech", not Game.ui.talk.busy()); await snap()
 	await _until(func(): return not b.safe(), 4.0); b.take(b.maxhp * 0.3, 0, Vector3.ZERO, P.pid); check("she is hurt", b.hpf < 0.8 or b.hp < b.maxhp * 0.8); var home := b.arena; go(home.x + b.arena_r + Persona.LET_GO + 14.0, home.z); check("you run, and she lets you", await _until(func(): return Game.boss == null, 8.0))
 	check("she is back at her place", await _until(func(): return Story.page.near.has(w0) and str(Story.page.near[w0][3]) == w0, 4.0)); check("  and not beaten", not Story.beaten(w0) and Game.owed == 0)
 	go(at.x, at.z + 3.0); await _until(func(): return Story.here.has(w0) and is_instance_valid(Story.here[w0]), 4.0); await wait(0.5); await _until(func(): if is_instance_valid(Story.here.get(w0)): P.global_position = Story.here[w0].global_position + Vector3(0, 0.3, 1.8); return str(Game.poi.near.get("text", "")).begins_with("Challenge"), 3.0); Game.poi.use(); await _until(func(): return Game.boss is Persona, 6.0); check("and the next fight begins with all her health", Game.boss != null and Game.boss.hp >= Game.boss.maxhp * 0.99)
@@ -2988,6 +2988,51 @@ func s_bossjoin() -> void:
 	P = Game.player; P.god = true; P.bot = {"x": false}; var sig: String = BossDB.B.hermit.sig; check("what happened before is made up for: its perk, to choose", await _until(func(): return Game.made_up.has("hermit")) and Game.owed == 1)
 	check("the host's signature is nowhere to be seen", _lying("hermit").is_empty() and Game.inv.get(sig, 0) == 0 and Game.sig_left("hermit")); go(0, 330)
 	check("the next boss pays a perk", await _until(func(): return Game.owed == 2, 45.0)); await wait(0.3); check("and the one made up for nothing more when it falls again", Game.owed == 2 and Game.bosses_down.has("oldgrowth")); check("sees only their own signature, none for just standing near the hermit", _lying("oldgrowth").size() == 1 and _lying("hermit").is_empty()); check("and both are on the photo", await _until(func(): return not Photo.I.all.is_empty() and Photo.I.all[-1].who.size() == 2)); get_parent().to_title(); await wait(0.5)
+
+func s_modelhost() -> void:
+	## Pairs with s_modeljoin: a friend who was far away when a boss was called comes and shoots at it, and at whoever steps out of it.
+	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; Game.owed = 0; Enemies.I.paused = true; go(0, 330); _signal(Net.room); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 25.0)); await _awaits("far")
+	var b: Persona = Enemies.I.spawn("boss:hoa", P.global_position + Vector3(0, 0, -30), 0.0); _signal("called"); await _awaits("seen"); await _hear_out(b); await _step_out(b); _signal("out"); await _awaits("bye")
+
+func s_modeljoin() -> void:
+	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; Game.owed = 0; go(0, -330); await wait(0.5); _signal("far"); await _awaits("called")
+	check("called while we were far away", await _until(func(): return is_instance_valid(Game.boss), 10.0) and Game.boss.position.distance_to(P.global_position) > 300.0); await wait(3.0); var b: Persona = Game.boss; go(b.position.x, b.position.z + 20.0); await wait(0.5)
+	var off: float = await _pelt(b); check("the boss is drawn where it is (%.2f m off)" % off, off < 1.0); check("and can be seen", b.rig.is_visible_in_tree() and b.root.is_visible_in_tree() and b.root.global_basis.get_scale().y > 0.5); _signal("seen")
+	await _awaits("out"); check("she is out", await _until(func(): return b.out and b.out_t > 2.0, 10.0)); off = await _pelt(b); check("and so is she (%.2f m off)" % off, off < 1.0 and b.doll.is_visible_in_tree()); _signal("bye"); get_parent().to_title(); await wait(0.5)
+
+func _paid() -> Dictionary:
+	## Counts what is paid out to us from now on.
+	var d := {"gold": 0, "items": 0, "camp": 0, "n": 0}; var die: Callable = Net._h["edie"]; var haul: Callable = Net._h["haul"]
+	Net.on("edie", func(f, a): d.gold += a[2]; d.items += a[3].size(); d.n += 1; die.call(f, a)); Net.on("haul", func(f, a): d.camp += a[1]; d.items += a[2].size(); haul.call(f, a)); return d
+
+func s_farhost() -> void:
+	## Pairs with s_farjoin: a friend at the other end of the map gets half the coins of what we beat, and nothing else.
+	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; Game.owed = 0; Enemies.I.paused = true; go(0, 330); _signal(Net.room); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 25.0)); await _awaits("far"); await wait(0.5)
+	check("who is far away", Game.puppets.values()[0].tp.distance_to(P.global_position) > 250.0); var d := _paid(); var dry: float = Enemies.I.books[Game.puppets.keys()[0]].dry
+	for i in 80: Enemies.I.spawn("thug", P.global_position + Vector3(6, 0, 0), 8.0).take(1e9, 0, Vector3.ZERO, P.pid); await get_tree().process_frame
+	var c: Dictionary = Enemies.I.camps[0]; for i in 40: Enemies.I._camp_prize(c, [P.pid])
+	check("their luck with modules waits for them", Enemies.I.books[Game.puppets.keys()[0]].dry == dry); var few := Enemies.I.spawn("thug", P.global_position + Vector3(90, 0, 0), 8.0); var was: int = d.gold; few.take(1e9, 0, Vector3.ZERO, 0); check("what nobody has beaten pays nobody", d.gold == was)
+	await wait(0.5); _signal("%d %d" % [d.gold, d.camp]); await _awaits("bye")
+
+func s_farjoin() -> void:
+	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": false}; Game.owed = 0; Game.perks = []; go(0, 30); await wait(1.5); var d := _paid(); var had := Game.gold; _signal("far")
+	check("the host is done", await _until(func(): return " " in FileAccess.get_file_as_string(code_file()), 40.0)); await wait(0.5); var h := FileAccess.get_file_as_string(code_file()).split(" ")
+	check("half the coins of monsters (%d of %s)" % [d.gold, h[0]], d.n >= 80 and absf(d.gold / float(h[0]) - 0.5) < 0.25); check("and of camps (%d of %s)" % [d.camp, h[1]], absf(d.camp / float(h[1]) - 0.5) < 0.25)
+	check("and nothing else", d.items == 0); check("at once, in our purse", Game.gold - had >= d.gold + d.camp); _signal("bye"); get_parent().to_title(); await wait(0.5)
+
+func _pelt(b: Boss) -> float:
+	## Eight hits a second for four seconds. How far its picture gets away from where it is.
+	var far := 0.0; var t := 0.0; var next := 0.0
+	while t < 4.0 and is_instance_valid(b):
+		if t >= next: next += 0.12; Feel.push(b, (b.position - P.global_position).normalized(), 0.4)
+		await get_tree().process_frame; t += get_process_delta_time(); far = maxf(far, b.rig.position.length())
+	return far
 
 func s_lifthost() -> void:
 	## Pairs with s_liftjoin: a finished world in company, and then the lift takes both to the next one. The friend leaves, and misses the one after that.

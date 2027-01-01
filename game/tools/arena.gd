@@ -35,7 +35,7 @@ static func name_of(b: String) -> String:
 
 func levels(b: String) -> Array:
 	## Where this boss can turn up, counted from 0. The first region, the city and the hidden places never move, see Geo.shuffle.
-	if guest(b): return range(Geo.MAIN)
+	if guest(b): return range(Story.up(b), Geo.MAIN)
 	var at: int = Geo.arena(b).b; var l: int = usual(b)
 	if at >= Geo.MAIN or b == Geo.DAIS.boss or l == 0 or l == Geo.MAIN - 1: return [l]
 	return range(1, Geo.MAIN - 1).filter(func(q): return at != Geo.B.ISLAND or q % 2 == 1)      # and the beach is always at sea, see Geo.beach_at_sea
@@ -105,7 +105,7 @@ func fight() -> void:
 	for i in 3: await get_tree().process_frame      # the terrace has to notice that the last world is gone
 	for w in Game.worlds.all.keys(): Game.worlds.erase(w)
 	due = -1.0; Geo.LEVEL = home.duplicate()
-	if guest(id): var ar: Dictionary = Geo.ARENAS.filter(func(a): return home[a.b] == level)[0]; Geo.GUEST[id].merge({"p": ar.p, "b": ar.b, "y": 0.0}, true)
+	if guest(id): var ar: Dictionary = Geo.ARENAS.filter(func(a): return home[a.b] == level - Story.up(id))[0]; Geo.GUEST[id].merge({"p": ar.p, "b": ar.b, "y": 0.0}, true)
 	var at: int = Geo.arena(id).b; var other := Geo.LEVEL.find(level)      # on a random map two regions trade places. Here only their levels do
 	if not guest(id) and level in range(Geo.MAIN) and level != home[at]: Geo.LEVEL[other] = home[at]; Geo.LEVEL[at] = level
 	Game.world = ""; Game.new_game(0); Game.run.merge({"cheat": true, "lives": true, "ok": false}, true)      # it counts for nothing, and going down does not end it

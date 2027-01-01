@@ -126,7 +126,7 @@ static func realm_at(x: float, z: float, y: float) -> int:
 static func where(p: Vector3) -> int: return realm_at(p.x, p.z, p.y)
 static func together(a: Vector3, b: Vector3) -> bool: return where(a) == where(b)      # on the same map
 static func hidden(r: int) -> Dictionary: return HIDDEN[r - 1]
-static func boss_level(id: String) -> int: var a := arena(id); return a.get("lv", LEVEL[a.b]) + Floors.base()
+static func boss_level(id: String) -> int: var a := arena(id); return a.get("lv", LEVEL[a.b]) + a.get("up", 0) + Floors.base()
 
 static func weights(x: float, z: float) -> Array:
 	## How much of each biome is here, fading over about 60 m at the borders. Adds up to 1.
