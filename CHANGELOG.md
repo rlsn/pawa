@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.1
+
+**Arcades never wear out**
+- You can play every machine as often as you like again. After a win the machine still rests, until nine minutes after that game began. After a loss you can try again at once. Machines that had gone dark in a saved world work again.
+
 ## 0.21.0
 
 **Somebody is behind it**
