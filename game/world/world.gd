@@ -244,19 +244,23 @@ func solid(x: float, z: float, y := 0.0) -> bool:
 var _column: PhysicsShapeQueryParameters3D; var _square: PhysicsShapeQueryParameters3D; var _soil: StaticBody3D
 func _rocky(r: int, x: float, z: float, y: float) -> bool:
 	if r == 0:      # most squares have nothing on them from the ground to the sky, and that is one question
-		if _column == null: var b := BoxShape3D.new(); b.size = Vector3(1.3, 94.0, 1.3); _column = PhysicsShapeQueryParameters3D.new(); _column.shape = b; _column.collision_mask = 1; _column.exclude = [_soil.get_rid()]
-		var space := get_world_3d().direct_space_state; _column.transform.origin = Vector3(x, height(x, z, y) + 43.0, z)
+		if _column == null: var b := BoxShape3D.new(); b.size = Vector3(1.3, 94.0, 1.3); _column = PhysicsShapeQueryParameters3D.new(); _column.shape = b; _column.collision_mask = 1
+		_column.exclude = _passing(); var space := get_world_3d().direct_space_state; _column.transform.origin = Vector3(x, height(x, z, y) + 43.0, z)
 		if space.intersect_shape(_column, 1).is_empty():      # in the middle of the tallest rocks that sometimes finds nothing, a ray does
 			if space.intersect_ray(PhysicsRayQueryParameters3D.create(_column.transform.origin + Vector3.UP * 47.0, _column.transform.origin + Vector3.DOWN * 42.5, 1, _column.exclude)).is_empty(): return false
 	# The surface of something anywhere in the square, and a hand's width around it: whoever stands right at the edge has to have its middle outside.
-	if _square == null: _square = PhysicsShapeQueryParameters3D.new(); _square.shape = BoxShape3D.new(); _square.collision_mask = 1; _square.exclude = [_soil.get_rid()]
+	if _square == null: _square = PhysicsShapeQueryParameters3D.new(); _square.shape = BoxShape3D.new(); _square.collision_mask = 1
+	_square.exclude = _passing()
 	var g := [height(x, z, y), height(x - 0.6, z - 0.6, y), height(x + 0.6, z - 0.6, y), height(x - 0.6, z + 0.6, y), height(x + 0.6, z + 0.6, y)]; var lo: float = g.min() + ROCK_Y[0] - 0.1; var hi: float = g.max() + ROCK_Y[1] + 0.1
 	_square.shape.size = Vector3(1.2, hi - lo, 1.2); _square.transform.origin = Vector3(x, (lo + hi) * 0.5, z)
 	for h in get_world_3d().direct_space_state.intersect_shape(_square, 4): if not h.collider.has_meta("ground"): return true
 	return _in_rock(x, z, y) or _in_rock(x + 0.23, z - 0.31, y) or _in_rock(x - 0.37, z + 0.19, y)      # no surface there: all of it is outside, or all of it is inside. One look can slip through where two faces meet, three do not
+func _passing() -> Array[RID]:      # what does not count: the soil, and Drawing the Line, which is gone in a moment while the answer stays
+	var l: Array[RID] = [_soil.get_rid()]; if Gags.I and not Gags.I.walls.is_empty(): l.append_array(Gags.I.bodies())
+	return l
 func _in_rock(x: float, z: float, y: float) -> bool:
 	## The shapes only have an outer side, and they lie in and on one another. So count: from above, every top on the way down here is one more to be in, and every underside on the way up is one that is only overhead.
-	var q := PhysicsRayQueryParameters3D.new(); q.collision_mask = 1; var space := get_world_3d().direct_space_state; var g := height(x, z, y)
+	var q := PhysicsRayQueryParameters3D.new(); q.collision_mask = 1; q.exclude = _passing(); var space := get_world_3d().direct_space_state; var g := height(x, z, y)
 	for h: float in ROCK_Y:
 		var c := Vector3(x, g + h, z); var top := c + Vector3.UP * 90.0; var n := 0
 		for down: bool in [true, false]:
