@@ -19,6 +19,10 @@
 **LADY CLAUDE is herself again**
 - She comes out of her book as the lady you know, from the first second. She still has just as much to say.
 
+**Metro stations have a sign of their own**
+- On the map and the radar a station is now a square sign with an M: blue if you can ride there, grey if you have not visited it yet. Round markers in a player colour are your friends.
+- Gacha machines are no longer marked on the map and the radar. They still stand where they stood.
+
 ## 0.21.1
 
 **Arcades never wear out**

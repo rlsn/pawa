@@ -161,6 +161,10 @@ static func stop(c: CanvasItem, p: Vector2, r: float, col: Color, fill := 0.0) -
 	## A station marker. fill 0 = open ring, 1 = solid.
 	disc(c, p, r + 3.0, Color(INK, col.a)); disc(c, p, r, Color(1, 1, 1, col.a)); disc(c, p, r * lerpf(0.52, 0.72, fill), Color(INK.lerp(col, fill), col.a))
 
+static func metro(c: CanvasItem, p: Vector2, r: float, open: bool) -> void:
+	## A metro station where friends are shown too: a square sign, because everybody who walks is round.
+	r += 4.0; c.draw_texture_rect(Icons.tex("metro" if open else "metro0"), Rect2(p - Vector2.ONE * r, Vector2.ONE * r * 2.0), false)
+
 static func track(c: CanvasItem, pts: PackedVector2Array, col: Color, w := 8.0) -> void:
 	if pts.size() < 2: return
 	c.draw_polyline(pts, col, w, true)

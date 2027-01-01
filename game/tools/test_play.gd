@@ -414,7 +414,7 @@ func s_places() -> void:
 	var gap := 1e9; for a in Enemies.I.camps: for b in Enemies.I.camps: if a.id < b.id and Geo.where(a.p) + Geo.where(b.p) == 0: gap = minf(gap, a.p.distance_to(b.p))
 	check("W2 camps keep their distance (%.0f m)" % gap, gap > 80.0); check("W2 the snow has %d camps" % Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size(), Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size() >= 5)
 	# finding your way
-	var hide := {}; for id in poi.nodes: if poi.nodes[id].d.t == "gacha" and not Game.found.has(str(id)): hide = poi.nodes[id].d; break
+	var hide := {}; for id in poi.nodes: if poi.nodes[id].d.t == "arcade" and not Game.found.has(str(id)): hide = poi.nodes[id].d; break
 	go(hide.p.x + 2.5, hide.p.z, 0.5); await wait(0.6); check("W7 a machine seen up close is on the map from then on", Game.found.has(str(hide.id)))
 	Game.bosses_down = {}; check("W1 the finale is never suggested while it is locked", not Game.next_boss().is_empty() and Game.next_boss().boss != "algorithm" and Game.boss_locked("algorithm"))
 	var order := []; for a in Geo.ARENAS: go(Geo.ARENAS[-1 - order.size()].p.x, Geo.ARENAS[-1 - order.size()].p.y); order.append(Geo.LEVEL[Game.next_boss().b]); Game.bosses_down[Game.next_boss().boss] = true
