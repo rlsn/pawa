@@ -2720,7 +2720,7 @@ func s_maps() -> void:
 	var g: Vector3 = Geo.REALMS[2].gate; go(g.x, g.z + 30.0); P.yaw = 0.0; P.pitch = 0.05; await wait(1.2); check("the old mine stands in The Crunch", range(8).all(func(k): return World.I.biome(g.x + cos(k * TAU / 8) * 20.0, g.z + sin(k * TAU / 8) * 20.0) == Geo.B.LAVA) and P.is_on_floor()); await snap(); P.global_position = g + Vector3(0, 3, 0); P.velocity = Vector3.ZERO
 	var fell := await _until(func(): return P.is_on_floor() and Geo.where(P.global_position) == 2, 9.0); check("  you fall in and land in the cave (%s, pit at %s)" % [P.global_position.snapped(Vector3.ONE), g.snapped(Vector3.ONE)], fell); var l := Realms.lift(); P.global_position = Vector3(l.x, P.global_position.y + 0.3, l.y); check("  and come back up", await _until(func(): return P.is_on_floor() and Geo.where(P.global_position) == 0 and Geo.pit(P.global_position.x, P.global_position.z) > Geo.PIT and P.global_position.y > World.I.ground(P.global_position.x, P.global_position.z) - 2.0, 12.0)); P.global_position = Realms.entry(1) + Vector3.UP; P.velocity = Vector3.ZERO; await wait(1.0); await _until(func(): return P.is_on_floor(), 4.0); check("  the first island is up there (%s)" % P.global_position, P.is_on_floor()); P.global_position = Realms.entry(3); await wait(0.6); check("  and the sea is where it should be", P.dive); go(0, 330)
 	var pad = Game.poi.pads.filter(func(q): return Vector2(q.p.x, q.p.z).distance_to(Vector2(Geo.town(Geo.B.SNOW).p)) < 700.0 and q.v > 45.0); print("  strong pads near the mountain: ", pad.size())
-	Game.gold = 4242; Game.stats.time = 200.0; Game.poi.opened[Game.poi.nodes.keys()[3]] = World.I.gt; Enemies.I.apply_camps([[2, 900]]); m.to_title(); await wait(0.5); check("the title stands on the same roof", m.hero.position.y > 20.0); await snap()
+	Game.gold = 4242; Game.stats.time = 200.0; Game.poi.opened[Game.poi.nodes.keys().filter(func(k): return Game.poi.nodes[k].d.t == "chest")[0]] = World.I.gt; Enemies.I.apply_camps([[2, 900]]); m.to_title(); await wait(0.5); check("the title stands on the same roof", m.hero.position.y > 20.0); await snap()
 	u.menu._side("saves"); await wait(0.4); await snap(); Game.new_game(0); m.start("solo", ""); check("a classic world after it", await _begun() and Geo.map == 0 and Game._stamp() == old and Game.poi.nodes.size() == n0 and Geo.ARENAS[1].boss == "hermit"); await wait(0.5); await snap()
 	m.to_title(); await wait(0.4); Game.open_world(id); m.start("solo", ""); check("the save goes on where it was", await _begun() and Geo.map == sd and Game._stamp() == mark and Game.gold >= 4242); check("  with its camps and chests", Enemies.I.camp_sync().size() == 1 and Game.poi.opened.size() == 1)
 	m.to_title(); await wait(0.4)
@@ -3656,7 +3656,7 @@ func s_arcgoals() -> void:
 				else: for i in poi.arcs[id].ids: if Enemies.I.by_id.has(i): Enemies.I.kill(Enemies.I.by_id[i], 1)
 		check("  over", await _until(func(): return not poi.arcs.has(id), 4.0)); await wait(0.4)
 		if q[1] == 3: check("  lost: it can be played again", not poi.opened.has(id))
-		else: check("  won: a prize, and it rests", poi.opened.has(id) and Enemies.I.units.filter(func(e): return not e.is_dummy()).is_empty())
+		else: check("  won: a prize, and it can be played again", not poi.is_open(id) and Enemies.I.units.filter(func(e): return not e.is_dummy()).is_empty())
 		for e in Enemies.I.units.duplicate(): if not e.is_dummy(): Enemies.I.despawn(e)
 
 func s_goalhost() -> void:

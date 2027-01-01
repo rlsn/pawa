@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.1
+
+**Arcades never rest**
+- You can play a machine again as soon as its wave is over, won or lost, as often as you like. It no longer shuts for nine minutes after a win, and machines that were shut in a saved world work again.
+
 ## 0.22.0
 
 **The old bosses are back**

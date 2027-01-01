@@ -1273,7 +1273,7 @@ func _on_world(_f: int, a: Array) -> void:
 	Story.open(d.get("story")); World.I.tod = d.tod
 	bosses_down = d.bosses; Floors.climb(tier())
 	World.I.apply_prop_sync(d.props)
-	poi.opened = {}; for id in d.opened: poi.opened[id] = World.I.gt - maxf(float(d.opened[id]), 0.0)
+	poi.opened = {}; for id in d.opened: if poi.nodes.has(id) and poi.nodes[id].d.t == "chest": poi.opened[id] = World.I.gt - maxf(float(d.opened[id]), 0.0)      # arcades used to rest after a win, and older saves still say so
 	poi.refresh(); Enemies.I.apply_camps(d.camps)
 	Enemies.I.apply_shelters(d.get("shelters", []))
 	if _f == 0: poi.apply_shops(d.shops)
