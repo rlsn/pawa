@@ -1067,7 +1067,7 @@ func _ring(m: Mate, ready: bool) -> void:
 		var d := Vector2(o.x, o.z).length(); if d > g.max + 1.0: continue
 		var t: float = (d - 0.7 - g.r) / g.sp; if t < -0.12: continue
 		if t < 0.24 and t > 0.06 and floor_ and _hop_t <= 0.0 and not m.swim: _out.jump = true; _hop_t = 0.55; why = "jump over the ring"
-		elif t < 0.07 and o.y < 0.9 and floor_ and _hop_t <= 0.0 and ready: _out.dash = -Vector3(o.x, 0.0, o.z).normalized() if d > 1.0 else _dir; _dash_cd = 0.3; why = "dash through the ring"
+		elif t < 0.07 and o.y < 0.9 and ready and _out.dash == Vector3.ZERO: _out.dash = -Vector3(o.x, 0.0, o.z).normalized() if d > 1.0 else _dir; _dash_cd = 0.3; why = "dash through the ring"      # too late to jump, or only just down from the one before
 
 func _ground(x: float, z: float) -> float:
 	## What is wrong with a place.
