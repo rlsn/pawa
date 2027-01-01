@@ -18,7 +18,7 @@ var stare := 0.0; var ending := false; var dark := 0; var plain := false      # 
 func _init() -> void:
 	who = "valentina"; near_r = [9.0, 15.0]
 	cards = {"valentina_spot": "In the Spotlight", "valentina_next": "You'd Do This Next", "valentina_encore": "Encore!", "valentina_duet": "Duet", "valentina_mail": "Fan Mail", "valentina_eyes": "Eyes on Me", "valentina_last": "One Last Song"}
-func _v(d: Dictionary) -> void: super({"c": 6, "c2": 2}.merged(d, true) if phase == 2 else d)
+func _v(d: Dictionary) -> void: super({"c": 6, "c2": 2}.merged(d, true) if out else d)
 func _model() -> void: super(); if Story.home("valentina"): big = 2.0; if doll: doll.scale = Vector3.ONE * big      # without the lights she is not that tall
 
 func _dress() -> void:
@@ -41,7 +41,7 @@ func _confetti(q: Vector3, n: int) -> void:
 	for i in n: Fx.p(q + Fx.rv() * 3.0 + Vector3.UP * 3.0, Fx.rv() * 8.0 + Vector3.UP * 9.0, [PINK, GOLD, Color("5cf2ff"), Color.WHITE][i % 4], 2.6, 0.2, 0.16, 6.0, 1.4, 0.0, 0.0, 2.0, 6.0)
 
 # ------------------------------------------------------------------ the eye. It was the last thing in everybody's way before she came out of it, so each of its six asks for two things at once
-func _wheel(n: int, s: float, a: float, o := {}) -> void: super(n, s, a, {"life": 4.7}.merged(o, true) if phase == 1 else o)      # as far as anybody stands from it, and no further: there is enough in the air already
+func _wheel(n: int, s: float, a: float, o := {}) -> void: super(n, s, a, {"life": 4.7}.merged(o, true) if not out else o)      # as far as anybody stands from it, and no further: there is enough in the air already
 func _hops(l: Array) -> void: for t in l: _then(t, func(): _act("roar"); _ring(_gnd(position), 60.0, 20.0, 9.0))
 func _a_feed() -> float: _hops([2.9]); return super()      # go along with the gap, and hop
 func _a_ads() -> float: _hops([2.3, 4.7]); _beat(1.2, 5.0, func(i): var q := _place(i, 3.0, 7.0); _tele(q, 3.4, 1.2, 11.0, 4); if i % 2: _volley(5, 0.7, 12.0), 0.8); return super()      # chosen for you
@@ -108,7 +108,7 @@ func _a_valentina_eyes() -> float:       # look at her when she says so. That is
 		glance.clear(); _act("eyes", [t]); var u := _flat(position).cross(Vector3.UP) * (1.0 if w % 2 else -1.0); _sheet(u, 19, 1.95, 9.0, _doors(19), {"size": 0.6}); if heat > 0.4: _then(0.8, func(): _sheet(-u, 19, 1.95, 9.0, _doors(19), {"size": 0.6, "c": 5}))
 		_then(0.5, func(): for p in _alive(): _foretell(p, 1.35))      # and she would not stand still if she were you
 		_then(t, func(): _act("check"); _then(0.4, func():
-			var al := _alive(); var not_you := al.filter(func(p): return not glance.get(p.pid, true)); _act("say", ["unseen" if not not_you.is_empty() else "seen"])
+			var al := _alive(); var not_you := al.filter(func(p): return not glance.get(p.pid, true))
 			for p in not_you: _tele(_gnd(p.global_position), 3.6, 1.1, 26.0); _let_go(range(3).map(func(_i): return center()), func(x, i): return _aim(p, x).rotated(Vector3.UP, (i - 1) * 0.14), 12.0, {"size": 0.9})
 			if not_you.is_empty(): _wheel(22, 8.0, w * 0.4)
 			if w == 1: _ring(_gnd(position), 46.0, 18.0, 14.0))))
@@ -126,14 +126,13 @@ func on_act(k: String, a: Array) -> void:
 		"foretell": _twin(a[0], a[1], a[2], a[3]); Sfx.at("ping", a[2], -8.0, 1.3)
 		"beat": cheer = 1.0; doll.arm.l = 1.0; Fx.shell(position + Vector3.UP * 0.6, 7.0, PINK, 0.4, true); Sfx.at("thud", position, 2.0, 1.3)
 		"encore": cheer = 1.0; _confetti(position, 30); Fx.word(center() + Vector3.UP * 3.4, Loc.t("Encore!"), GOLD, true, 1.6); Sfx.at("chime", position, 4.0, 0.9); Sfx.at("birds", position, 4.0, 1.4)
-		"duet": var o: Vector3 = position - a[1]; o.y = 0.0; _twin(a[0], a[1], a[1] + o.normalized() * 0.1, a[2]); Fx.shell(a[1] + Vector3.UP, 5.0, Color("5cf2ff"), 0.6, true); if a[0] == Net.my_id: bark("sync")
+		"duet": var o: Vector3 = position - a[1]; o.y = 0.0; _twin(a[0], a[1], a[1] + o.normalized() * 0.1, a[2]); Fx.shell(a[1] + Vector3.UP, 5.0, Color("5cf2ff"), 0.6, true)
 		"post": Sfx.at("lady_page", a[0], 0.0, 1.2)
 		"eyes": stare = a[0]; Fx.shell(center(), 12.0, GOLD, a[0]); Sfx.at("wind", position, 2.0, 1.3); Fx.word(center() + Vector3.UP * 3.4, Loc.t("Look at me!"), GOLD, true, a[0])
 		"check":
 			cheer = 1.0; var p := Game.player; var sees := p.look_dir().dot((center() - p.center()).normalized()) > 0.6; Fx.light(center(), Color.WHITE, 7.0, 30.0, 0.3); Sfx.at("slot", position, 4.0, 1.6)
 			if close_by() and not p.down: Fx.word(p.center() + Vector3.UP * 1.6, Loc.t("Seen") if sees else Loc.t("Looked away"), Color("8dffb0") if sees else Color("ff7a7a"), true, 1.3)
 			Story.ask("valentina", "eyes", [sees or p.down])
-		"say": bark(a[0])
 		_: super(k, a)
 func _unlit() -> void:
 	shine.clear(); if Game.ui: Game.ui.talk.lamp = []

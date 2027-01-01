@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.22.0
+## 0.23.0
 
 **An AI teammate**
 - Playing alone, or hosting a room, you can call an AI teammate from the pause menu. It follows you, fights with powers of its own, dodges, and gets you up when you are down. You can get it up as well.
@@ -18,6 +18,55 @@
 **Fixes**
 - A monster that runs after a Rubber Duck no longer stops in its tracks because it cannot tell where the duck looks.
 - Monsters could be knocked into a cliff, mostly along Route 99, where no shot reached them and a fight could not be finished. Now they stop at the rock, and one that ends up inside all the same comes out beside it.
+
+## 0.22.1
+
+**Arcades never rest**
+- You can play a machine again as soon as its wave is over, won or lost, as often as you like. It no longer shuts for nine minutes after a win, and machines that were shut in a saved world work again.
+- When an arcade asks you to hold the circle, that circle is twice as wide: 14 m from the machine instead of 7. All of it counts, also where the ground rises or falls.
+
+**Running away takes longer**
+- The people who live in the world or travel follow a fight twice as far: they let it be once everybody is about 124 m from where it began, not 62 m.
+- Under their health bar you now see when you get close to that, and how many metres are left.
+
+**Coins from friends far away**
+- When a friend beats a monster or clears a camp without you, you now get half the coins, wherever you are. Modules, drinks and whatever a boss leaves behind are still only for those who were there.
+
+**As strong as their sign says**
+- Ash, Odette, Petra, Bianca, Roxy, Vera and Ada now fight at the level written next to their name, one above their region. Until now only what they pay was of that level: they have 61% more health and hit 7% to 24% harder.
+
+**Bosses are where you see them**
+- In a room, the picture of a boss no longer slides away from it while it is being hit. Friends of the host saw only its shots and its health bar, and often nobody at all when MARGOT or somebody else stepped out.
+
+## 0.22.0
+
+**The old bosses are back**
+- OLD GROWTH, THE HEADHUNTER, MELTDOWN, ABSOLUTE ZERO, BLUE SCREEN, TERMS OF SERVICE and THE LEGACY SYSTEM stand in their arenas again, with the attacks you know and new ones on top: six in every phase.
+- Every phase has a health bar of its own. Empty one and the next begins, full. One big hit no longer skips a phase, and the marks under the bar show how many are left.
+- Where a boss has somebody behind it, they step out as its last phase, after everything the boss itself can do.
+- MIRA and NOOR together have a health bar each.
+
+**The people of this world live in it**
+- Ash, Odette, Petra, Bianca, Roxy, Vera and Ada are out in their own regions. Fighting them is up to you: talk to them first, and take them up on it. They are one level above the region they live in, and pay in coins and loot, not in perks.
+- Once you have explored the place where somebody is, the map shows a small face there.
+- Lucia, Nico, Goldie and the others who travel still turn up in more than one place.
+- Too strong for you? Run. They stop, go home and are well again, and you can come back later.
+- They speak when you speak to them, and when a fight turns. No more remarks out of nowhere.
+- They are built as simply as you are now, with plain eyes, and each still has something nobody else wears.
+
+**LADY CLAUDE is herself again**
+- She comes out of her book as the lady you know, from the first second. She still has just as much to say.
+
+**Metro stations have a sign of their own**
+- On the map and the radar a station is now a square sign with an M: blue if you can ride there, grey if you have not visited it yet. Round markers in a player colour are your friends.
+- Gacha machines are no longer marked on the map and the radar. They still stand where they stood.
+
+**Lootboxes and the gacha are worth their price**
+- A gacha pull starts at 30 coins in the level 1 region instead of 50, and gets only a little dearer with every level: 60 at level 10, where it was 158. What comes out is worth about what you pay, at the prices of the shops. Near home that is mostly common modules, and the better ones come with the level.
+- A lootbox you pay for holds about 15% more than it costs, at every level. Lunchboxes cost more near home than before (50 instead of 25 at level 1), because they held far more than they cost. Further out safes are cheaper: 125 at level 10 instead of 208.
+- The Briefcase of Importance is gone. An Office Safe stands wherever there was one.
+- Lootboxes you pay for are your own: everybody in a room pays for themselves, and only whoever pays gets something. One that is free because its camp is beaten still pays everybody who is near.
+- A lootbox you had something from stays open for you, also when you leave the room and come back. It is full again after nine minutes of play, as before.
 
 ## 0.21.1
 

@@ -228,12 +228,15 @@ func participants(e: Enemy) -> Array:
 	ids.sort()
 	return ids
 
-func _roll(e: Enemy, id: int, wx: Dictionary) -> Dictionary:
+const AFAR := 0.5             # of the coins, for everybody in the room who had no part in it. Nothing else, and nothing of a boss
+func _others(ids: Array) -> Array: return [] if ids.is_empty() else Game.players().map(func(p): return p.pid).filter(func(id): return not id in ids and (id == Net.my_id or books.has(id)))
+
+func _roll(e: Enemy, id: int, wx: Dictionary, near := true) -> Dictionary:
 	var book: Dictionary = {"dry": Game.dry, "sigs": Game.sigs} if id == Net.my_id else books[id]
 	var got: Dictionary
 	if e.boss:
 		if e.type == Geo.DAIS.boss: got = Loot.lady(rng, Floors.pay(Geo.DAIS.b))
-		elif Geo.GUEST.has(e.type): got = (e as Persona).spoils(rng, Floors.pay(Geo.arena(e.type).b), Geo.arena(e.type).b)
+		elif Geo.GUEST.has(e.type): got = (e as Persona).spoils(rng, Floors.pay(Geo.arena(e.type).b) + Story.up(e.type), Geo.arena(e.type).b)
 		else:
 			var sig: String = BossDB.B[e.type].sig
 			var won: bool = not book.sigs.has(sig) and rng.randf() < Loot.sig_chance
@@ -243,10 +246,10 @@ func _roll(e: Enemy, id: int, wx: Dictionary) -> Dictionary:
 	else:
 		var s := Loot.share(e.party)
 		got = Loot.enemy(rng, e.def, e.level, e.code(), e.deck, book.dry, s, World.I.biome(e.position.x, e.position.z, e.position.y))
-		book.dry = got.dry
+		if near: book.dry = got.dry
 		var pay: float = got.gold * wx.get("gold", 1.0) * EnemyDB.heft("gold", e.type, e.level, e.home) * (2.0 if e.restored else 1.0)
 		pay *= Floors.gold() * (1.5 if e.elite >= 0 and Floors.on("elite") else 1.0)
-		got.gold = Loot.whole(rng, maxf(pay, Loot.LEAST) * s)
+		got.gold = Loot.whole(rng, maxf(pay, Loot.LEAST) * s * (1.0 if near else AFAR)); if not near: return {"gold": got.gold}
 	return got
 
 func kill(e: Enemy, by: int) -> void:
@@ -255,6 +258,7 @@ func kill(e: Enemy, by: int) -> void:
 	var wx := Weather.I.at(e.global_position); var rolls := {}; var ids := participants(e)
 	if not Game.practice and not e.bare:
 		for id in ids: if id == Net.my_id or books.has(id): rolls[id] = _roll(e, id, wx)
+		if not e.boss: for id in _others(ids): rolls[id] = _roll(e, id, wx, false)
 	if wx.has("restore") and not e.boss and not e.restored and e.def.ai != "bomb" and randf() < wx.restore: _restore(e)
 	if e.def.get("split", false) and e.own_rig().k > 0.7 and e.level >= 0 and units.size() < 90:
 		for i in 2:
@@ -440,6 +444,7 @@ static func crew(t: int, sd: int) -> Array:
 func _camp_prize(c: Dictionary, ids: Array) -> void:
 	var rolls := {}; var hot := hot_camps(); var tier := tier_of(c, hot)
 	for id in ids: rolls[id] = Loot.camp(rng, level_at(c.p), hot.has(c.id), Game.tier(), tier, World.I.biome(c.p.x, c.p.z, c.p.y))
+	for id in _others(ids): rolls[id] = {"gold": Loot.whole(rng, Loot.camp(rng, level_at(c.p), hot.has(c.id), Game.tier(), tier).gold * AFAR), "items": []}
 	Game.prizes(c.p + Vector3.UP * 2.0, rolls)
 
 func _ceiling() -> void:

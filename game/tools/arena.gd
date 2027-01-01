@@ -4,7 +4,7 @@ extends Node
 ## Without --boss you choose from a list. In the game F1 brings the list back and F2 starts the same fight over. When you go down you wake up in front of it again.
 ## You have 10,000 HP, 999 of every drink and a machine gun that would empty the health bar of this very boss in --secs seconds if every shot hit.
 ## --fair=1, or "As in a run" in the list: the HP of somebody who belongs at that level, and a gun as strong as a good build there.
-## Whoever has no sign of their own (Lucia, Nico, Goldie before she had money) stands at the arena of a region with that level, and begins at once.
+## Whoever has no sign of their own (everybody who lives in the world or travels) stands at the arena of a region with that level, and begins at once.
 ## What people tell you here is kept apart from what you have heard in your own worlds, and every fight brings something new.
 ## Regions that trade places on random maps can be fought at every level they can get there. It has worlds of its own and never touches yours.
 ##   node tools/play.js --play=arena --jobs=6 hoa,hermit,claude oldgrowth,headhunter gridlock,innerpeace meltdown,abszero burnrate,bluescreen algorithm,terms,legacy,deepfake
@@ -28,18 +28,21 @@ static var _names := {}
 static func name_of(b: String) -> String:
 	## Who it is, and under it what they were before, if that is not the same.
 	if not _names.has(b):
-		var old: String = Loc.t(Geo.BOSS_NAME.get(b, "")); var x := Boss.make(b); var who: String = Loc.t(x.me().title) if x is Persona else old; x.root.free(); x.free()
+		var old: String = Loc.t(Geo.BOSS_NAME.get(b, "")); var x := Boss.make(b); var who: String = Loc.t(x.me().title) if x is Persona else old; x.root.free(); if x is Lady: x.bud.free()
+		x.free()
 		_names[b] = who + ("" if old == who or old == "" else "\n" + old)
 	return _names[b]
 
 func levels(b: String) -> Array:
 	## Where this boss can turn up, counted from 0. The first region, the city and the hidden places never move, see Geo.shuffle.
-	if guest(b): return range(Geo.MAIN)
+	if guest(b): return range(Story.up(b), Geo.MAIN)
 	var at: int = Geo.arena(b).b; var l: int = usual(b)
 	if at >= Geo.MAIN or b == Geo.DAIS.boss or l == 0 or l == Geo.MAIN - 1: return [l]
 	return range(1, Geo.MAIN - 1).filter(func(q): return at != Geo.B.ISLAND or q % 2 == 1)      # and the beach is always at sea, see Geo.beach_at_sea
 
-func usual(b: String) -> int: return {"goldie_early": 0, "nico": 4, "lucia": 2}.get(b, 0) if guest(b) else home[Geo.arena(b).b] if Geo.arena(b).b < Geo.MAIN and b != Geo.DAIS.boss else Geo.boss_level(b)
+func usual(b: String) -> int:
+	if Story.SEAT.has(b): var r: int = Geo.arena(Story.SEAT[b]).b; return mini((home[r] if r < Geo.MAIN else Geo.boss_level(Story.SEAT[b])) + 1, Geo.MAIN - 1)      # one above the region they live in, as far as this list goes
+	return {"goldie_early": 0, "nico": 4, "lucia": 2}.get(b, 0) if guest(b) else home[Geo.arena(b).b] if Geo.arena(b).b < Geo.MAIN and b != Geo.DAIS.boss else Geo.boss_level(b)
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS; secs = maxf(float(arg("secs", "30")), 1.0); fair = arg("fair") == "1"
@@ -102,7 +105,7 @@ func fight() -> void:
 	for i in 3: await get_tree().process_frame      # the terrace has to notice that the last world is gone
 	for w in Game.worlds.all.keys(): Game.worlds.erase(w)
 	due = -1.0; Geo.LEVEL = home.duplicate()
-	if guest(id): var ar: Dictionary = Geo.ARENAS.filter(func(a): return home[a.b] == level)[0]; Geo.GUEST[id].merge({"p": ar.p, "b": ar.b, "y": 0.0}, true)
+	if guest(id): var ar: Dictionary = Geo.ARENAS.filter(func(a): return home[a.b] == level - Story.up(id))[0]; Geo.GUEST[id].merge({"p": ar.p, "b": ar.b, "y": 0.0}, true)
 	var at: int = Geo.arena(id).b; var other := Geo.LEVEL.find(level)      # on a random map two regions trade places. Here only their levels do
 	if not guest(id) and level in range(Geo.MAIN) and level != home[at]: Geo.LEVEL[other] = home[at]; Geo.LEVEL[at] = level
 	Game.world = ""; Game.new_game(0); Game.run.merge({"cheat": true, "lives": true, "ok": false}, true)      # it counts for nothing, and going down does not end it
@@ -161,6 +164,7 @@ func _check(who: PackedStringArray) -> void:
 			_say("%s: with the health of that level (%d)" % [n, x.maxhp], absf(x.maxhp - health() * ((x as Persona)._share() if x is Persona else 1.0)) < 1.0 and Geo.boss_level(b) == l)
 			_stand(); Engine.time_scale = 4.0; Engine.physics_ticks_per_second = 240; var t0 := -1.0; var loud := -200.0; var bus := AudioServer.get_bus_index("Music")
 			while is_instance_valid(x) and x.phase == 1 and x.bt < 120.0:
+				if P.global_position.distance_to(sign) > 55.0: _stand()      # thrown out. A person would walk back
 				if x is Persona and x.safe(): x.hurry()
 				var d := (x.center() - P.cam.global_position).normalized(); P.yaw = atan2(-d.x, -d.z); P.pitch = asin(clampf(d.y, -1.0, 1.0)); P.hp = P.max_hp; P.bot = {"fire0": true}; if t0 < 0.0 and x.hp < x.maxhp: t0 = x.bt
 				loud = maxf(loud, AudioServer.get_bus_peak_volume_left_db(bus, 0)); await get_tree().process_frame

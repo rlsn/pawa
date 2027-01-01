@@ -65,7 +65,7 @@ func _process(dt: float) -> void:
 	sign_t += dt; hit_t += dt; crit_t += dt; crit_a += dt; kill_t += dt; touch_t += dt; biome_t += dt; step_t += dt; gold_pop = maxf(gold_pop - dt * 4.0, 0.0)
 	var p := Game.player; _ready_yet(dt)
 	hp_lag = lerpf(hp_lag, p.hp / p.max_hp, dt * 4.0)
-	if Game.boss: boss_lag = lerpf(boss_lag, Game.boss.hpf, dt * 3.0)
+	if Game.boss: boss_lag = lerpf(boss_lag, Game.boss.bar(), dt * 3.0)
 	else: boss_lag = 1.0
 	if Game.gold > gold_last: gold_pop = 1.0
 	gold_last = Game.gold; gold_show = move_toward(gold_show, Game.gold, maxf(absf(Game.gold - gold_show) * dt * 6.0, dt * 20.0))
@@ -386,10 +386,10 @@ func _look_around(mp: Vector3, hid: int, reach: float, Z: float, out: bool) -> v
 		var d: Dictionary = N[id].d; var t: String = d.t; if not t in ["beacon", "exit", "station"] and Vector2(d.p.x - mp.x, d.p.z - mp.z).length_squared() > far or Geo.where(d.p) != hid: continue      # it may be right above you or below, on another map
 		match t:
 			"exit": add.call(d.p, Color("4dffd2"), 4.5, true, "ring")
-			"station": if out and (Game.stations.has(d.n) or Game.fog.knows(d.p)): add.call(d.p, Kit.ICE, 4.6, d == ride, "ring", "open" if Game.stations.has(d.n) else "")
+			"station": if out and (Game.stations.has(d.n) or Game.fog.knows(d.p)): add.call(d.p, Kit.ICE, 4.6, d == ride, "metro", "open" if Game.stations.has(d.n) else "")
 			"beacon": if out: add.call(d.p, Color.WHITE, 0.45 if Game.bosses_down.has(d.boss) else 0.62, d.boss == nxt, "skull", d.boss)
-			"chest", "gacha", "arcade":
-				if Game.poi.opened.has(id): continue
+			"chest", "arcade":
+				if Game.poi.is_open(id): continue
 				if out and not Game.found.has(str(id)) and d.p.distance_to(mp) > NEARBY or not out and (t == "arcade" or not Waves.inside(d.p)): continue
 				if out and t == "chest" and Game.poi.camp_of(id) >= 0 and not Enemies.I.quiet(Game.poi.camp_of(id)): continue      # part of a camp
 				add.call(d.p, Color.WHITE, 0.8, false, t)
@@ -417,7 +417,8 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 		match shape:      # everything has its own outline, so it reads without colour too
 			"dot": Kit.disc(self, c + d, sz + 1.6, Color(Kit.INK, 0.9)); Kit.disc(self, c + d, sz, col)
 			"gem": Kit.gem(self, c + d, sz + 3.0, Kit.INK); Kit.gem(self, c + d, sz, col)
-			"ring": Kit.stop(self, c + d, sz, col, 1.0 if k != "" else 0.0)
+			"ring": Kit.stop(self, c + d, sz, col)
+			"metro": Kit.metro(self, c + d, sz, k != "")
 			"mate": Kit.stop(self, c + d, sz, col, 1.0); Kit.level(self, c + d + Vector2(11, 0), w.y - mp.y)
 			"skull": Kit.boss(self, c + d, k, sz)
 			"big": Kit.disc(self, c + d, 10, Kit.INK); Kit.disc(self, c + d, 8, Color("ff3048")); Kit.skull(self, c + d, 0.7)
@@ -615,20 +616,39 @@ func _last_few(cam: Camera3D, S: Vector2) -> void:
 		else: Kit.tri(self, q[0], 11.0, PI * 0.5, Kit.INK); Kit.tri(self, q[0], 7.5, PI * 0.5, Kit.HOT)
 
 func _boss_bar(S: Vector2) -> void:
-	var b := Game.boss; var w := clampf(S.x - 620.0, minf(420.0, S.x - 60.0), 760.0); var o := Vector2(S.x * 0.5 - w * 0.5, 64); var her := b is Lady; var col: Color = [Color("ff9a3c"), Color("b04aff"), Color("ff3a24")][b.phase - 1] if her else Color("ff2f55") if b.phase == 1 else Color("ff7a1f")
+	var b := Game.boss; var w := clampf(S.x - 620.0, minf(420.0, S.x - 60.0), 760.0); var o := Vector2(S.x * 0.5 - w * 0.5, 64); var her := b is Lady; var col: Color = [Color("ff9a3c"), Color("b04aff"), Color("ff3a24")][b.phase - 1] if her else [Color("ff2f55"), Color("ff7a1f"), Color("d83cff")][clampi(b.phase - 1, 0, 2)]; var full := b.bar()
 	Kit.text(self, Vector2(S.x * 0.5, o.y - 14), b.title(), 32, Mods.RARITY_COLOR[4], "head", 1, w, 9)
-	Kit.bar(self, Rect2(o, Vector2(w, 20)), boss_lag, Color(1, 1, 1, 0.65), 8.0); Kit.slab(self, Rect2(o, Vector2(w * b.hpf, 20)), col, 8.0); Kit.slab(self, Rect2(o + Vector2(5, 0), Vector2(w * b.hpf, 6)), Color(1, 1, 1, 0.25), 2.0)
-	if her: for q in [1, 2]: Kit.stop(self, o + Vector2(w * q / 3.0, 10), 9.0, col, 1.0 if b.phase > 3 - q else 0.0)
-	else: Kit.stop(self, o + Vector2(w * 0.55 + 4, 10), 8.0, col, 0.0 if b.phase == 1 else 1.0)
+	if b.has_method("pair"): _two_bars(b.pair(), o, w)
+	else:      # the bar you see is the phase you are in. Behind it are as many as there are diamonds
+		Kit.bar(self, Rect2(o, Vector2(w, 20)), boss_lag, Color(1, 1, 1, 0.65), 8.0); Kit.slab(self, Rect2(o, Vector2(w * full, 20)), col, 8.0); Kit.slab(self, Rect2(o + Vector2(5, 0), Vector2(w * full, 6)), Color(1, 1, 1, 0.25), 2.0)
+		var left := b.bars().size() - b.phase; for q in b.bars().size() - 1: Kit.stop(self, o + Vector2(w - 6.0 - q * 20.0, -9), 8.0, col, 1.0 if q < left else 0.0)
 	_states(b, Vector2(o.x + w + 16 + states(b).size() * 12.5, o.y + 22), 22.0)
 	if b.shell_t > 0.0: var sh := Loc.t("Shell: shots are turned away, damage down to 12%"); var sw := Kit.width(sh, 15, "bold") + 24.0; Kit.box(self, Rect2(S.x * 0.5 - sw * 0.5, o.y - 1, sw, 23), Kit.INK, Color("ffe27a"), 2, 7); Kit.text(self, Vector2(S.x * 0.5, o.y + 16), sh, 15, Color("ffe27a"), "bold", 1)
-	var all := Floors.seals(b.type); for i in range(b.broken + int(b.sealed()), all.size()): draw_rect(Rect2(o.x + w * Floors.seal_at(i, all.size()) - 2, o.y - 3, 4, 26), Color("ffd86a"))      # where the next ones close
+	var all := Floors.seals(b.type); for i in range(b.broken + int(b.sealed()), all.size()): var at := Floors.seal_at(i, all.size()); if at > b.line() and at <= b.bars()[b.phase - 1]: draw_rect(Rect2(o.x + w * b.bar(at) - 2, o.y - 3, 4, 26), Color("ffd86a"))      # where the next ones close
 	if b.sealed() or b.open_t > 0.0: _seal(S, b, o, w)
+	_leash(S, b, o)
 	# what it is casting, so you can read what is coming. In between, the module that is only won here
 	var d := _boss_build(); if d.is_empty(): return
 	var on: bool = b.casting >= 0; var pw := 18.0 + 27.0 * deck_n; var x := S.x * 0.5 - pw * 0.5; var y := o.y + 32.0
 	Kit.box(self, Rect2(x, y, pw, 36), Color(Kit.INK, 0.8), Kit.q(Color(Kit.SUN, 0.75 + 0.25 * sin(b.bt * 12.0))) if on else Color(Mods.RARITY_COLOR[5], 0.9), 3 if on else 2, 10)
 	for i in mini(d.size(), roundi(deck_n)): var r := Rect2(x + 10 + i * 27, y + 6, 24, 24); var md := Mods.get_mod(d[i]); Kit.box(self, r, Mods.TYPE_COLOR[md.type].darkened(0.6), Mods.RARITY_COLOR[5] if md.get("sig", false) else Color(0, 0, 0, 0), 2, 6); draw_texture_rect(Icons.tex(d[i]), r.grow(-2), false)
+
+const LEASH := 40.0            # metres before they let go of you, from where you are told
+func _leash(S: Vector2, b: Boss, o: Vector2) -> void:
+	## Whoever lives in the world goes home when everybody has run away. So you know when that is.
+	if not b is Persona or Game.player.down: return
+	var d: float = b.leash(Game.player); if d > LEASH: return
+	var t := Loc.f("{0} m until they lose interest", [ceili(d)]); var c := Kit.SUN
+	if d <= 0.0: t = Loc.t("Too far! They only fight your friends now") if Game.players().any(func(p): return p != Game.player and not p.down and b.leash(p) > 0.0) else Loc.t("Too far! They are losing interest"); c = Kit.RED
+	var w := minf(Kit.width(t, 18, "bold") + 32.0, S.x - 20.0); var r := Rect2(S.x * 0.5 - w * 0.5, o.y + 32, w, 32); Kit.box(self, r, Color(Kit.INK, 0.88), Kit.q(Color(c, 0.65 + 0.35 * sin(b.bt * (12.0 if d <= 0.0 else 5.0)))), 2, 9)
+	Kit.text(self, Vector2(S.x * 0.5, o.y + 54), t, 18, c, "bold", 1, w - 16)
+
+func _two_bars(l: Array, o: Vector2, w: float) -> void:
+	## Two people, and each of them has one: [name, how much is left, colour].
+	var each := w * 0.5 - 8.0
+	for i in 2:
+		var r := Rect2(o + Vector2(i * (each + 16.0), 0), Vector2(each, 20)); var k: float = l[i][1]; var c: Color = l[i][2]; Kit.bar(self, r, k, c, 8.0); if k > 0.0: Kit.slab(self, Rect2(r.position + Vector2(5, 0), Vector2(each * k, 6)), Color(1, 1, 1, 0.25), 2.0)
+		Kit.text(self, Vector2(r.get_center().x, r.position.y + 16), l[i][0], 15, Color.WHITE if k > 0.0 else Color(1, 1, 1, 0.5), "bold", 1, each - 20.0, 5)
 
 func _seal(S: Vector2, b: Boss, o: Vector2, w: float) -> void:
 	## What a seal wants, and how far you are.

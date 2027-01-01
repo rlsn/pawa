@@ -44,7 +44,7 @@ func _init() -> void:
 		print("per hour: %d kills, %.1f modules (common %.1f, uncommon %.1f, rare %.1f, epic %.1f, legendary %.2f), %.1f potentials, %d coins, longest dry streak %d, first 10 min %.1f" % [kills / HOURS, mods / float(HOURS), rar[0] / float(HOURS), rar[1] / float(HOURS), rar[2] / float(HOURS), rar[3] / float(HOURS), rar[4] / float(HOURS), pots / float(HOURS), int(gold / HOURS), longest, early / float(HOURS)])
 		check("every kill pays coins (least %.1f)" % mingold, mingold >= 1.0); check("modules are an event (one per %.1f kills)" % (kills / float(mods)), kills / float(mods) > 48.0 and kills / float(mods) < 80.0)
 		check("strong modules stay rare (%.1f%% epic or better)" % (hi * 100), hi < 0.06); check("no endless dry streak", longest < 620); check("signatures never drop from ordinary monsters", rar[5] == 0)
-	odds(L, rng); card(L, rng); regions(L, rng); cores(L, rng); least(L, rng); economy(L, rng); waves(L, rng)
+	odds(L, rng); card(L, rng); regions(L, rng); cores(L, rng); least(L, rng); prices(L, rng); economy(L, rng); waves(L, rng)
 	var db = load("res://actors/boss_db.gd"); var ok := true; var three := true; var uniq := {}; var spread := {}
 	for b in db.B:
 		uniq[db.B[b].sig] = true; spread[b] = {}
@@ -58,9 +58,9 @@ func _init() -> void:
 	check("a boss rolls for two modules and a potential (%.2f and %.2f a fight, %d coins, nothing in %d%%)" % [m / float(FIGHTS), c / float(FIGHTS), coins / FIGHTS, bare * 100 / FIGHTS], absf(m / float(FIGHTS) - 2.0 * L.SPOILS * L.rise(2)) < 0.04 and absf(c / float(FIGHTS) - L.SPOILS * L.rise(2)) < 0.03 and most == 3 and bare > 0 and absf(coins / float(FIGHTS) - 130.0 * L.SHARE) < 1.0); check("no hearts, and no signature unless it is due", not odd)
 	var full := 0.0; for i in 6000: full += L.whole(rng, 0.3) / 6000.0
 	check("parts of a coin add up (%.2f)" % full, absf(full - 0.3) < 0.03)
-	var hearts := [0, 0, 0]; var cores := [0, 0, 0]
-	for k in 3: for i in 4000: var its: Array = L.chest(rng, k, 2.0); hearts[k] += its.filter(func(q): return q is String and q.begins_with("heart")).size(); cores[k] += its.filter(func(q): return q is Dictionary).size()
-	print("chests, share with a heart %s, with a potential %s" % [hearts.map(func(v): return "%d%%" % roundi(v / 40.0)), cores.map(func(v): return "%d%%" % roundi(v / 40.0))]); check("better chests hold more hearts", hearts[0] > 0 and hearts[1] > hearts[0] and hearts[2] > hearts[1])
+	var hearts := [0, 0]; var cores := [0, 0]
+	for k in 2: for i in 4000: var its: Array = L.chest(rng, k, 2.0); hearts[k] += its.filter(func(q): return q is String and q.begins_with("heart")).size(); cores[k] += its.filter(func(q): return q is Dictionary).size()
+	print("chests, share with a heart %s, with a potential %s" % [hearts.map(func(v): return "%d%%" % roundi(v / 40.0)), cores.map(func(v): return "%d%%" % roundi(v / 40.0))]); check("better chests hold more hearts", hearts[0] > 0 and hearts[1] > hearts[0])
 	check("every boss can drop its signature, at 5%", ok and is_equal_approx(L.sig_chance, 0.05)); check("fourteen different signatures", uniq.size() == 14); check("three valid builds, one with the signature", three)
 	check("builds vary between runs (fewest distinct in 300: %d)" % spread.values().map(func(x): return x.size()).min(), spread.values().all(func(x): return x.size() > 200))
 	print("loot tests: %d failures" % fails); quit(1 if fails else 0)
@@ -68,7 +68,7 @@ func _init() -> void:
 func odds(L, rng: RandomNumberGenerator) -> void:
 	## Rare things are rare everywhere, and a little less so further out and higher up.
 	var G = root.get_node("Game"); var was: int = G.asc; var up := true; var tidy := true; var o: Array = L.odds("gacha", 0.0); G.asc = 0
-	check("the gacha starts at 5%% epic and 0.8%% legendary (%.1f and %.1f)" % [L.odds("gacha", 0.0)[3], L.odds("gacha", 0.0)[4]], is_equal_approx(L.odds("gacha", 0.0)[3], 5.0) and is_equal_approx(L.odds("gacha", 0.0)[4], 0.8))
+	check("the gacha starts at 30 coins, 0.8%% epic and 0.12%% legendary (%d, %.1f and %.2f)" % [L.gacha_cost(0), L.odds("gacha", 0.0)[3], L.odds("gacha", 0.0)[4]], L.gacha_cost(0) == 30 and is_equal_approx(L.odds("gacha", 0.0)[3], 0.8) and is_equal_approx(L.odds("gacha", 0.0)[4], 0.12))
 	for k in L.ODDS:
 		for a in 10: for l in 11:
 			G.asc = a; o = L.odds(k, l); var sum: float = o.reduce(func(x, y): return x + y, 0.0); tidy = tidy and is_equal_approx(sum, 100.0) and o.min() >= 0.0
@@ -77,7 +77,7 @@ func odds(L, rng: RandomNumberGenerator) -> void:
 		o = L.odds(k, 400.0); tidy = tidy and is_equal_approx(o.reduce(func(x, y): return x + y, 0.0), 100.0) and o.min() >= 0.0
 	check("chances add up, also deep in the waves", tidy); check("each level and each ascension adds a little", up); G.asc = 0
 	var n := [0, 0, 0, 0, 0]; const N := 40000; for i in N: n[Mods.get_mod(L.gacha(rng, 0.0, 0.0).items[0].substr(2)).rar] += 1
-	check("and that is what comes out (%.1f%% epic, %.2f%% legendary)" % [100.0 * n[3] / N, 100.0 * n[4] / N], absf(100.0 * n[3] / N - 5.0) < 0.6 and absf(100.0 * n[4] / N - 0.8) < 0.25)
+	check("and that is what comes out (%.1f%% epic, %.2f%% legendary)" % [100.0 * n[3] / N, 100.0 * n[4] / N], absf(100.0 * n[3] / N - 0.8) < 0.3 and absf(100.0 * n[4] / N - 0.12) < 0.1)
 	var seen := {}; var none := 0; var fits := true; for i in 200: var s: Array = L.shelf(rng, 9, 0.0); fits = fits and Mods.get_mod(s[1].substr(2)).type == Mods.T.PROJ and Mods.get_mod(s[2].substr(2)).type == Mods.T.MOD and Mods.get_mod(s[3].substr(2)).type == Mods.T.MULTI and Mods.get_mod(s[0].substr(2)).rar >= 2 and s.size() == 10; var pots: int = s.filter(func(q): return q is Dictionary).size(); var hs: int = s.filter(func(q): return G.HEARTS.has(q)).size(); seen[pots] = true; none += int(hs == 0); fits = fits and pots >= 1 and pots <= 3 and hs <= 1
 	check("a shelf has ten things: a shot, a modifier, a multicast, something rare far out, one to three potentials and at most one heart (none on %d of 200)" % none, fits and seen.size() == 3 and none > 20 and none < 90)
 	var hp: Array = G.HEARTS.keys().map(func(k): return G.HEART_HP[k]); var asc := hp.duplicate(); asc.sort(); check("rarer hearts give more HP, and say how much", hp == asc and G.HEARTS.keys().all(func(k): return G.HEARTS[k][1].begins_with("+%d " % G.HEART_HP[k])))
@@ -119,7 +119,7 @@ func cores(L, rng: RandomNumberGenerator) -> void:
 	var o: Array = L.odds("core", 0.0); check("no potential is common (%s)" % " ".join(n.map(func(x): return "%.1f%%" % (100.0 * x / N))), n[0] == 0 and [2, 3, 4].all(func(r): return absf(100.0 * n[r] / N - o[r]) < 1.0))
 	var low := 0; var all := 0
 	for i in 3000:
-		for l in [{"items": L.chest(rng, i % 3, 0.0)}, L.boss(rng, "hoa", 0, false), L.arcade(rng, 0.0), {"items": L.shelf(rng, 0, 0.0)}]: for q in l.items: if q is Dictionary: all += 1; low += int(q.pot.rar < 1 or Mods.starter_of(q.pot) >= 0)
+		for l in [{"items": L.chest(rng, i % 2, 0.0)}, L.boss(rng, "hoa", 0, false), L.arcade(rng, 0.0), {"items": L.shelf(rng, 0, 0.0)}]: for q in l.items: if q is Dictionary: all += 1; low += int(q.pot.rar < 1 or Mods.starter_of(q.pot) >= 0)
 	check("not from chests, bosses, the arcade or a shop either (%d of %d)" % [low, all], low == 0 and all > 1000)
 
 func least(L, rng: RandomNumberGenerator) -> void:
@@ -127,6 +127,23 @@ func least(L, rng: RandomNumberGenerator) -> void:
 	var ok := true
 	for t in EnemyDB.E.keys().filter(func(t): return t != "dummy"): for lv in 11: for el in [-1, 0]: ok = ok and L.enemy(rng, EnemyDB.E[t], lv, el, [], 0.0).gold >= 1
 	check("every monster pays at least a coin", ok and L.LEAST == 1)
+
+func prices(L, rng: RandomNumberGenerator) -> void:
+	## What is paid for unseen is worth its price at the prices of the shops: a pull about that, a lootbox a little more. Everywhere, at every ascension, and in the worlds after this one.
+	var G = root.get_node("Game"); var F = load("res://core/floors.gd"); var was: int = G.asc; const N := 6000
+	var worth := func(items: Array) -> float:
+		var v := 0.0
+		for it in items: v += G.pot_price(it.pot) if it is Dictionary else (G.price(it.substr(2)) if it.begins_with("m:") else (L.HEART * G.HEART_HP[it] / 25.0 if G.HEARTS.has(it) else L.DRINK * F.more(F.n)))
+		return v
+	var pull := [9.0, 0.0]; var box := [9.0, 0.0]; var dear := 0
+	for q in [[0, 0, 1], [0, 3, 1], [0, 6, 1], [0, 9, 1], [0, 12, 1], [0, 40, 1], [5, 4, 1], [9, 0, 1], [9, 12, 1], [0, 8, 4]]:
+		G.asc = q[0]; F.n = q[2]; var g := 0.0; for i in N: g += worth.call(L.gacha(rng, q[1], 0.0).items) / N
+		var line := "gacha %d for %d" % [g, L.gacha_cost(q[1])]; var r: float = g / L.gacha_cost(q[1]); pull = [minf(pull[0], r), maxf(pull[1], r)]
+		for k in 2:
+			var c := 0.0; for i in N: c += (worth.call(L.chest(rng, k, q[1])) + (L.CHEST_COINS - 1) * 0.5) / N
+			line += ", %s %d for %d" % [["lunchbox", "safe"][k], c, L.chest_cost(k, q[1])]; r = c / L.chest_cost(k, q[1]); box = [minf(box[0], r), maxf(box[1], r)]; if q[0] == 0 and q[2] == 1: dear = maxi(dear, L.chest_cost(k, q[1]))
+		print("  level %d, ascension %d%s: %s" % [q[1] + 1, q[0], "" if q[2] == 1 else ", waves %d" % q[2], line])
+	F.n = 1; G.asc = was; check("a pull is worth about what it costs (%.2f to %.2f)" % pull, pull[0] > 0.95 and pull[1] < 1.22); check("a lootbox is worth a little more than it costs (%.2f to %.2f)" % box, box[0] > 1.08 and box[1] < 1.3); check("none costs 160 (%d at most)" % dear, dear < 160)
 
 func economy(L, rng: RandomNumberGenerator) -> void:
 	## What each source of income is worth, all at the same world progress. "Scrap" is what the machine in the workshop pays for the goods.
@@ -142,10 +159,10 @@ func economy(L, rng: RandomNumberGenerator) -> void:
 		coins *= 11.0 / N; goods *= 11.0 / N
 		var g := 0.0; var top := 0; for i in N: var w: Dictionary = L.gacha(rng, tier, 0.0); single = single and w.gold == 0 and w.items.size() == 1 and w.items[0].begins_with("m:"); g += (w.gold + scrap.call(w.items)) / N; top += 1 if w.items.any(func(x): return x is String and x.begins_with("m:") and Mods.get_mod(x.substr(2)).rar == 4) else 0
 		var c := []
-		for k in 3:
+		for k in 2:
 			var v := 0.0
 			for i in 1000: v += scrap.call(L.chest(rng, k, lv)) / 1000.0
-			c.append("%d for %d" % [v, int([25, 70, 160][k] * (1.0 + 0.35 * tier))])
+			c.append("%d for %d" % [v, L.chest_cost(k, tier)])
 		var cost: int = L.gacha_cost(tier)
 		print("    %d bosses: kills %d + %d a minute | gacha %d for %d, legendary %.1f%% | chests %s" % [tier, coins, goods, g, cost, 100.0 * top / N, " / ".join(c)])
 		profit = maxf(profit, g - cost); pays = pays and coins + goods > cost * 0.5 * L.SHARE

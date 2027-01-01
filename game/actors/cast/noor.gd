@@ -11,8 +11,8 @@ var spots: Array = []          # host: what hangs in the air and waits for her
 var idol := Vector3.ZERO; var idol_yaw := 0.0
 
 func _init() -> void: who = "noor"; near_r = [8.0, 13.0]; cards = {"noor_still": "Hold It", "noor_notyet": "Not Yet", "noor_line": "One Line at a Time", "noor_steps": "I Can Feel You Walking", "noor_space": "Personal Space", "noor_unread": "Voicemail", "noor_last": "Nothing Further"}
-func _v(d: Dictionary) -> void: super({"look": Barrage.DART, "c": 9, "c2": 7}.merged(d, true) if phase == 2 else d)
-func _counter() -> String: var a := super(); return "noor_line" if a == "inhale" and phase == 2 else a
+func _v(d: Dictionary) -> void: super({"look": Barrage.DART, "c": 9, "c2": 7}.merged(d, true) if out else d)
+func _counter() -> String: var a := super(); return "noor_line" if a == "inhale" and out else a
 
 static func staff() -> Mk:
 	## Her temple bell on a stick. She took the clapper out. Her sister wears it.
@@ -47,7 +47,7 @@ func _a_noor_still() -> float:      # they fly out, they stop, and nothing happe
 		sched(1.0 + go, func(): if is_instance_valid(target): _act("snap"); _let_go(l, func(x, k): return (_aim(target, x) + (target.velocity * 0.05 if k % 2 else Vector3.ZERO)).rotated(Vector3.UP, 0.2 * (k % 4 - 1.5)) * Vector3(1, 0, 1), 11.5 * _pace())))
 	_beat(0.6, 6.0, func(i): _wheel(17, 7.0, i * 0.33), 0.9); return T + 3.0
 func _a_noor_notyet() -> float:     # the big one under you comes last. Wait for it, wait for it, and out
-	_named("noor_notyet"); _act("say", ["wait"]); var gap := lerpf(3.3, 2.9, rush)
+	_named("noor_notyet"); var gap := lerpf(3.3, 2.9, rush)
 	for w in 2: _then(0.3 + gap * w, func():
 		var q := _place(0, 0.0, 0.0); var a := randf() * TAU; _tele(q, 5.6, 2.5, 26.0); for k in 7: _tele(_gnd(q + _dir(a + k * TAU / 7.0) * 9.6), 4.6, 1.25, 20.0)
 		for k in 9: _tele(_gnd(q + _dir(a + k * TAU / 9.0) * 17.0), 4.6, 1.9, 20.0)
@@ -63,7 +63,7 @@ func _a_noor_line() -> float:       # one at a time, each exactly where you were
 		spots.clear())
 	_beat(0.55, T, func(i): _wheel(17, 7.0, -i * 0.3), 1.0); return T + 1.6
 func _a_noor_steps() -> float:      # she cannot hear you, but the floor tells her everything. Where you have walked, you do not walk again
-	_named("noor_steps"); _act("say", ["steps"]); _beat(0.26, SPELL - 0.8, func(_i): for p in _alive(): var v := Vector3(p.velocity.x, 0, p.velocity.z); if v.length() > 2.5: _tele(_gnd(p.global_position), 2.3, 1.1, 16.0))
+	_named("noor_steps"); _beat(0.26, SPELL - 0.8, func(_i): for p in _alive(): var v := Vector3(p.velocity.x, 0, p.velocity.z); if v.length() > 2.5: _tele(_gnd(p.global_position), 2.3, 1.1, 16.0))
 	_beat(1.0, SPELL, func(i): _volley(8 + i % 2, 0.9, 11.0), 0.5); _beat(0.5, SPELL, func(i): _wheel(24, 7.5, i * 0.23), 0.8); return SPELL + 0.4
 func _a_noor_space() -> float:      # too close. Too far. Too close
 	_named("noor_space"); _sit(7.0, 9.5); var gap := lerpf(1.95, 1.65, rush)
@@ -80,7 +80,7 @@ func _a_noor_unread() -> float:     # they pile up, and nobody plays them. Mind 
 		var l := []; var al := _alive().map(func(p): return p.global_position + p.velocity * 0.3); for k in _many(40): var q := _gnd(target.global_position + _way() * sqrt(randf()) * 18.0); if al.all(func(p): return Vector2(p.x - q.x, p.z - q.z).length() > 4.0): l.append(q + Vector3.UP * 1.1)
 		_hover(l, maxf(T - (bt - spots_t), 0.2), {"c": 6, "c2": 9}); spots.append_array(l), 0.4)
 	spots_t = bt; _beat(1.1, T, func(i): _volley(8 + i % 2, 1.0, 11.0), 0.9)
-	sched(T, func(): _act("snap"); _act("say", ["unread"]); _let_go(spots, func(_x, _k): return u, 6.0 * _pace(), {"life": 5.0, "look": 0, "c": 6, "c2": 9}); spots.clear()); return T + 2.0
+	sched(T, func(): _act("snap"); _let_go(spots, func(_x, _k): return u, 6.0 * _pace(), {"life": 5.0, "look": 0, "c": 6, "c2": 9}); spots.clear()); return T + 2.0
 var spots_t := 0.0
 func _last() -> float:         # rings that wait around you, each with a door. She closes them one by one
 	_named("noor_last"); _sit(8.0, 8.0); spots.clear(); var c: Vector3 = target.global_position; c.y = _gnd(c).y + 1.1; var way := _side(); var N := 6
@@ -90,7 +90,6 @@ func _last() -> float:         # rings that wait around you, each with a door. S
 
 func on_act(k: String, a: Array) -> void:
 	match k:
-		"say": bark(a[0])
 		"glide": Fx.beam(a[0] + Vector3.UP * 2.0, a[1] + Vector3.UP * 2.0, Color("dff2ff"), 0.5, 0.35); Fx.shell(a[1] + Vector3.UP * 0.3, 3.0, me().c, 0.5, true)
 		"snap": Fx.shell(center(), 5.0, Color("dff2ff"), 0.4, true); Sfx.at("lady_bell", position, -4.0, 1.7); doll.arm.r = 1.0
 		"space": Fx.word(center() + Vector3.UP * 3.6, Loc.t("Too far.") if a[0] else Loc.t("Too close."), Color("dff2ff"), true); Sfx.at("chime", position, 0.0, 0.7 if a[0] else 0.9)

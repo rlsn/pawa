@@ -99,11 +99,11 @@ func _hidden(r: int) -> void:
 		match d.t:
 			"exit": Kit.stop(self, q, 9.0, Color("4dffd2"), 1.0); Kit.text(self, q + Vector2(0, 26), Loc.t("Way out"), 15, Color.WHITE, "bold", 1, 0.0, 5)
 			"beacon": Kit.boss(self, q, d.boss, 1.1)
-			"gacha": if Game.fog.knows(d.p): glyph(self, q, "gacha", 1.0)
-			"chest": if not Game.poi.opened.has(id) and (Game.found.has(str(id)) or Vector2(d.p.x - Game.player.global_position.x, d.p.z - Game.player.global_position.z).length() < Hud.NEARBY): glyph(self, q, "chest", 1.0)
+			"chest": if not Game.poi.is_open(id) and (Game.found.has(str(id)) or Vector2(d.p.x - Game.player.global_position.x, d.p.z - Game.player.global_position.z).length() < Hud.NEARBY): glyph(self, q, "chest", 1.0)
 	var hot_c := Enemies.I.hot_camps()
 	for c in Enemies.I.camps: if (hot_c.has(c.id) or Game.found.has(str(c.id))) and Geo.where(c.p + Vector3.UP) == r: var q: Vector2 = w2.call(c.p); if _seen(q): glyph(self, q, "camp", 1.0)
 	for q in Hud.pals(): if Geo.where(q.global_position) == r: _mate(w2.call(q.global_position), q)
+	_folk(w2, r)
 	for f in Game.marks: if Geo.where(Game.marks[f].p) == r: _ping(w2.call(Game.marks[f].p))
 	_me(w2.call(Game.player.global_position))
 	var x: float = side.x; var y: float = side.y; var bw: float = side.w; Kit.text(self, Vector2(x, y), Loc.t(Geo.BIOME_NAME[b]), 46, Color.WHITE, "head", 0, bw); y += 32
@@ -121,6 +121,17 @@ func _mate(v: Vector2, q: Node3D) -> void:
 	if not _seen(v): return
 	var a := 1.0 if q.age < 3.0 else 0.4; draw_circle(v, 9, Color(Kit.INK, a), true, -1, true); draw_circle(v, 6.5, Color(Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()], a), true, -1, true)
 	Kit.text(self, v + Vector2(0, -14), q.pname + ("" if a == 1.0 else "  " + Loc.f("{0} s ago", [int(q.age)])), 14, Color(1, 1, 1, maxf(a, 0.7)), "bold", 1, 0.0, 5)
+
+func _folk(w2: Callable, r: int, tip := {}) -> Dictionary:
+	## Whoever lives or waits here (Story.visit), once you have seen the place: a face in their colour.
+	var near: Dictionary = Story.page.get("near", {}) if Story.on() else {}
+	for w in near:
+		var s: Array = near[w]; var p := Vector3(s[0], s[1], s[2]); if Geo.where(p + Vector3.UP) != r or not Game.fog.knows(p): continue
+		var v: Vector2 = w2.call(p); if not _seen(v): continue
+		var h := hot("f" + w, Rect2(v - Vector2(12, 12), Vector2(24, 24))); var k := 1.0 + 0.3 * h; draw_circle(v, 11.0 * k, Kit.INK, true, -1, true); draw_circle(v, 8.5 * k, Story.WHO[w].c, true, -1, true)
+		for d in [-1, 1]: draw_circle(v + Vector2(d * 3.2, -1.0) * k, 1.7 * k, Kit.INK, true, -1, true)
+		if hover == "f" + w: tip = {"p": v, "t": Loc.t("Radio" if w == "thea" else Story.WHO[w].n), "s": Loc.t("Here to talk") if str(s[3]) == "" else Loc.f("Level {0}", [Floors.lv(World.I.biome(p.x, p.z, p.y)) + Story.up(str(s[3])) + 1]) + "\n" + Loc.t("Fights whoever asks for it")}
+	return tip
 
 func _ping(v: Vector2) -> void:
 	if _seen(v): draw_arc(v, 10.0 + 8.0 * fmod(age, 1.0), 0, TAU, 24, Color(Kit.SUN, 1.0 - fmod(age, 1.0)), 4.0, true); Kit.diamond(self, v, 9.0, Kit.INK); Kit.diamond(self, v, 6.0, Kit.SUN)
@@ -154,14 +165,14 @@ func _world() -> void:
 	_clouds(0)
 	if not nxt.is_empty() and not travel:      # a suggestion, not an order
 		var p0: Vector2 = w2.call(here); var p1: Vector2 = w2.call(Vector3(nxt.p.x, 0, nxt.p.y)); for l in _cut(PackedVector2Array([p0, p1])): draw_dashed_line(l[0], l[-1], Color(Kit.INK, 0.8), 6.0, 13.0); draw_dashed_line(l[0], l[-1], Color.WHITE, 2.6, 13.0)
-	if not travel: tip = _places(w2, here, tip, near)
+	if not travel: tip = _places(w2, here, tip, near); tip = _folk(w2, 0, tip)
 	for id in Game.poi.nodes:
 		var d: Dictionary = Game.poi.nodes[id].d; var q: Vector2 = w2.call(d.p); if Geo.where(d.p) > 0 or not _seen(q): continue
 		if d.t == "station":
 			var pal := Game.ride_with(id) if not Game.stations.has(d.n) else ""; var known: bool = Game.stations.has(d.n) or pal != ""; if not known and not fog.known(0, d.p.x, d.p.z): continue
 			var h := hot("t%d" % id, Rect2(q - Vector2(14, 14), Vector2(28, 28)), _ride.bind(d) if known and travel else Callable()); var pulse := (0.5 + 0.5 * sin(age * 5.0)) * 4.0 if known and travel else 0.0
 			if pulse > 0.0: draw_circle(q, 13 + pulse, Color(Kit.ICE, 0.35), true, -1, true)
-			Kit.stop(self, q, (8.5 if known and travel else 6.0) + h * 4, Kit.ICE if known else Color("8b87a0"), 1.0 if known else 0.0)
+			Kit.metro(self, q, (8.5 if known and travel else 6.0) + h * 4, known)
 			if hover == "t%d" % id: tip = {"p": q, "t": Pois.place(d.n), "s": Loc.f("{0} is there: ride to them", [pal]) if pal != "" and travel else (Loc.t("Click to ride") if travel else Loc.t("Ride from any metro station")) if known else Loc.t("Visit this station once to unlock it")}
 		elif d.t == "beacon" and (d.boss == nxt.get("boss", "") or Game.bosses_down.has(d.boss) or fog.known(0, d.p.x, d.p.z)):      # the next one is where you are asked to go
 			var first: bool = d.boss == nxt.get("boss", "") and not travel; var k := 1.1 if first else 0.62 if Game.bosses_down.has(d.boss) else 0.85; var h := maxf(hot("b" + d.boss, Rect2(q - Vector2(16, 16), Vector2(32, 32))), 1.0 if hover == "r" + d.boss else 0.0)
@@ -235,7 +246,7 @@ func _arena() -> void:
 	for l in _cut(pts): draw_polyline(l, Kit.INK, 8.0, true); draw_polyline(l, col, 4.0, true)
 	var put := func(p: Vector3, k: String) -> void:
 		var q: Vector2 = w2.call(p); if _seen(q, -6.0): any[k] = true; glyph(self, q, k, 1.7)
-	for id in Game.poi.nodes: var d: Dictionary = Game.poi.nodes[id].d; if d.t in ["chest", "gacha"] and Geo.where(d.p) == 0 and not Game.poi.opened.has(id) and Waves.inside(d.p): put.call(d.p, d.t)
+	for id in Game.poi.nodes: var d: Dictionary = Game.poi.nodes[id].d; if d.t == "chest" and Geo.where(d.p) == 0 and not Game.poi.is_open(id) and Waves.inside(d.p): put.call(d.p, d.t)
 	for id in Game.poi.stock: if Waves.inside(Game.poi.stock[id].d.p): put.call(Game.poi.stock[id].d.p, "shop")
 	for d in Game.drops.items: var q: Vector2 = w2.call(d.p); if _seen(q, -6.0): Kit.gem(self, q, 7.0, Kit.INK); Kit.gem(self, q, 4.5, Kit.RARITY(d.it.substr(2)) if d.it is String and d.it.begins_with("m:") else Kit.SUN)
 	for e in Enemies.I.units:
@@ -265,13 +276,12 @@ func _arena() -> void:
 	tip = _perks(x, y + 8, bw, tip); _knobs(); _foot(size); _tip(tip)
 
 # ------------------------------------------------------------------ what you have found
-const KINDS := {"shop": ["Shop", Color("ff8ac0")], "chest": ["Chest", Color("ffe07a")], "camp": ["Monster camp", Color("ff9f5a")], "gacha": ["Gacha", Color("ff8ac0")], "arcade": ["Arcade", Color("5cf2ff")]}
+const KINDS := {"shop": ["Shop", Color("ff8ac0")], "chest": ["Chest", Color("ffe07a")], "camp": ["Monster camp", Color("ff9f5a")], "arcade": ["Arcade", Color("5cf2ff")]}
 static func glyph(on: CanvasItem, q: Vector2, t: String, k: float, a := 1.0) -> void:
 	## The same small pictures on the radar and on the map.
 	var c: Color = Color(KINDS[t][1], a); var i := Color(Kit.INK, a)
 	match t:
 		"shop": on.draw_rect(Rect2(q - Vector2(7, 7) * k, Vector2(14, 14) * k), i); on.draw_rect(Rect2(q - Vector2(5, 5) * k, Vector2(10, 10) * k), c); on.draw_rect(Rect2(q - Vector2(5, 0.5) * k, Vector2(10, 5.5) * k), Color(1, 1, 1, a)); on.draw_rect(Rect2(q - Vector2(1.5, -1.5) * k, Vector2(3, 3.5) * k), i)
-		"gacha": on.draw_circle(q, 6.5 * k, i, true, -1, true); on.draw_circle(q, 4.6 * k, c, true, -1, true); on.draw_rect(Rect2(q - Vector2(4.6, 0.8) * k, Vector2(9.2, 1.6) * k), i)
 		"arcade": on.draw_rect(Rect2(q - Vector2(5, 7) * k, Vector2(10, 14) * k), i); on.draw_rect(Rect2(q - Vector2(3, 5) * k, Vector2(6, 5) * k), c)
 		"camp": Kit.tri(on, q, 9.0 * k, -PI * 0.5, i); Kit.tri(on, q, 5.6 * k, -PI * 0.5, c)
 		"chest": on.draw_rect(Rect2(q - Vector2(5.5, 4) * k, Vector2(11, 8) * k), i); on.draw_rect(Rect2(q - Vector2(3.7, 2.2) * k, Vector2(7.4, 4.4) * k), c)
@@ -302,7 +312,7 @@ func _places(w2: Callable, here: Vector3, tip: Dictionary, near: float) -> Dicti
 	for id in Game.poi.stock: if Game.fog.knows(Game.poi.stock[id].d.p): seen.append(["s%d" % id, Game.poi.stock[id].d.p, "shop", "", 0.45 if Game.poi.shut(id) else 1.0, Loc.t(Game.poi.stock[id].d.n)])
 	for id in Game.poi.nodes:
 		var d: Dictionary = Game.poi.nodes[id].d
-		if KINDS.has(d.t) and Geo.where(d.p + Vector3.UP) == 0 and Game.found.has(str(id)) and not (d.t == "chest" and Game.poi.opened.has(id)): seen.append(["f" + str(id), d.p, d.t, "", 0.45 if Game.poi.opened.has(id) else 1.0, Loc.t(KINDS[d.t][0])])
+		if KINDS.has(d.t) and Geo.where(d.p + Vector3.UP) == 0 and Game.found.has(str(id)) and not (d.t == "chest" and Game.poi.is_open(id)): seen.append(["f" + str(id), d.p, d.t, "", 0.45 if Game.poi.is_open(id) else 1.0, Loc.t(KINDS[d.t][0])])
 	var groups := []; var cells := {}
 	for e in seen:
 		_any[e[2]] = true; var a := maxf(near, 1.0 if e[3] != "" or pinned(e[2]) or hover == "k:" + e[2] else 0.0); if a < 0.02: continue

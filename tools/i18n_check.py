@@ -66,7 +66,7 @@ add("Targets", "tab"); add("Leave the practice room", "menu")
 for x in sum(map(list, re.findall(r'": \[' + STR + ", " + STR, re.search(r"const TEXT := \{(.*?)\]\}", read("world/goals.gd"), re.S)[1])), []): add(x, "goal")
 pois = read("world/pois.gd")
 for x in re.findall(STR, re.search(r"var ads := \[(.*?)\]\n", pois)[1]): add(x, "billboard")
-for x in re.findall(r'\["([^"]+)", \d+, Color', pois): add(x, "chest")
+for x in re.findall(r'\["([^"]+)", Color', re.search(r"const CHEST := (.*)", pois)[1]): add(x, "chest")
 for x in re.findall(r'": ' + STR, re.search(r"var ANGER := \{(.*?)\}", read("actors/boss.gd"))[1]): add(x, "boss")
 for f in sorted(os.listdir(os.path.join(ROOT, "core/tales"))):      # what the cast says, see Tale
     if not f.endswith(".gd"): continue

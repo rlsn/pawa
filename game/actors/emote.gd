@@ -9,9 +9,9 @@ const SAY := {
 	4: ["Come and get me!", "Is that all you've got?", "My grandma hits harder!", "Over here, slowpoke!"],
 	5: ["Ha ha ha!", "I can't breathe!"], 6: ["Hey!", "Over here!"], 7: ["I'm not worthy!", "Teach me!"]}
 const ANSWER := {
-	"hoa": "That is a fine. Two fines.", "hermit": "Not now, I'm on holiday.", "oldgrowth": "That's fair. Sorry anyway.", "headhunter": "We'll keep your head on file.", "gridlock": "HONK.",
-	"innerpeace": "I forgive you. Hold still.", "meltdown": "I am CALM.", "abszero": "Three point one. Weak finish.", "burnrate": "Your jokes are out of budget.", "bluescreen": "Humor.dll was not found.", "algorithm": "You may also like: losing.",
-	"terms": "Noted, as feedback.", "legacy": "No.", "deepfake": "You said that. I have the video.", "claude": "What a lovely insult. May I improve it?"}
+	"hoa": "That is a fine. Two fines.", "hermit": "Not now, I'm on holiday.", "oldgrowth": "I have mushrooms older than you.", "headhunter": "We'll keep your head on file.", "gridlock": "HONK.",
+	"innerpeace": "I forgive you. Hold still.", "meltdown": "I am CALM.", "abszero": "Chill.", "burnrate": "Your jokes are out of budget.", "bluescreen": "Humor.dll was not found.", "algorithm": "You may also like: losing.",
+	"terms": "By taunting me you agree to everything.", "legacy": "That joke is older than I am.", "deepfake": "You said that. I have the video.", "claude": "What a lovely insult. May I improve it?"}
 const DARE_R := 22.0           # how far a taunt is heard
 const DARE_T := 6.0            # how long they hold it against you
 const DARE_CD := 10.0

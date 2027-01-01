@@ -1,17 +1,14 @@
 extends Persona
-## BLUE SCREEN stands there and begins a speech. It never gets to the end of it: ROXY, IT SUPPORT comes out of the sky and fixes it. Then it is your turn.
-## She is all over the place: she hits the floor and is somewhere else, and whatever she hits works again, for a moment, and at you. Her story, and what
-## BLUE SCREEN would have liked to say, is in core/tales/roxy.gd.
+## ROXY, IT SUPPORT. She is all over the place: she hits the floor and is somewhere else, and whatever she hits works again, for a moment, and at you.
+## Now and then BLUE SCREEN turns up in the middle of it, and she fixes that, too. Her story is in core/tales/roxy.gd.
 
-const FALL := 0.34             # seconds from the sky to its head
 const BLUE := Color("1f5cff")
 const PINK := Color("ff6fb8")
 
 static var SHAPES := {}        # what broken machines and pieces of BLUE SCREEN look like. Made once, one a frame while it talks, so that nothing stops when she lands
 
-var old: Boss                  # what stands there first, and once more later on
+var old: Boss                  # BLUE SCREEN, for a moment
 var old_t := 0.0               # and at most for so long
-var landed := false; var talk_from := -1.0; var ends_at := 2.0; var hurried := false
 var bits: Array = []           # of BLUE SCREEN: [piece, speed, turning, age]
 var gear: Array = []           # broken machines: [picture, kind, age, seconds it works for, how flat it is right now, place]
 var hammer: MeshInstance3D; var spare: MeshInstance3D      # in her hand, and in the air
@@ -25,12 +22,8 @@ func _init() -> void:
 	who = "roxy"; split = 1.0; fast = 19.0; near_r = [6.0, 12.0]
 	cards = {"whack": "Percussive Maintenance", "gear": "Known Issues", "cable": "Cable Management", "number": "Take a Number", "throw": "Have You Tried Throwing It", "onoff": "Off and On Again", "update": "Update 1 of 99", "escalate": "Escalation", "plug": "Pull the Plug", "undo": "Undo, Undo, Undo", "cans": "Can Number Ten", "saved": "Have You Saved Your Work?", "reset": "Factory Reset"}
 
-# ------------------------------------------------------------------ the entrance
-func title() -> String: return super() if landed or shown_only else Daily.title(Loc.t(Geo.BOSS_NAME.bluescreen))      # nobody is told yet
-func safe() -> bool: return not landed or super()
-func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> void:
-	super(id, t, p, lv, el, dk); intro = 0.45; Game.ui.talk.sign(title(), Loc.t(Geo.BOSS_SUB.bluescreen), Color("4d7dff"))      # at the side: the big banner would hide it
-func _model() -> void: super(); if not shown_only: _raise(Vector3.ZERO)
+# ------------------------------------------------------------------ what she brings
+func _model() -> void: super(); if not shown_only: _raise(Vector3.ZERO); old.visible = false
 func _raise(q: Vector3) -> void:
 	## The same one every time: it takes too long to build a second one in the middle of a fight.
 	if not is_instance_valid(old): old = Boss.new(); add_child(old); old.exhibit("bluescreen"); old.set_process(false)
@@ -62,42 +55,14 @@ static func chip(i: int) -> Mesh:
 	return _keep(k, m)
 static func _keep(k: String, m: Mk) -> Mesh: SHAPES[k] = m.mesh(); return SHAPES[k]
 
-func _appear() -> void:
-	## BLUE SCREEN gets as far as somebody has written down for it. A different speech every time, in the order in which it grows suspicious.
-	met = true; act_cd = 0.6; trick_t = maxf(trick_t, 6.0); var l: Array = Story.tale("roxy").COCKY; var k: int = Story.n.get(who, 0); var i := k if k < l.size() else randi() % l.size()
-	var t: float = 0.36 + 0.034 * l[i][0].length(); var after := t + 0.65 + Story.time_of(Loc.t(Story.tale("roxy").FIXED)); var id := Story.cue(who + ".door", after + 0.4); _act("speech", [i, t]); _act("out", [after + (Story.secs(id) + 0.6 if id != "" else 0.0), false])
-func _speak(dt: float) -> void:
-	## Everybody: until she lands.
-	if warm < 3: shape(warm)
-	elif warm < 15: chip(warm - 3)
-	warm += 1
-	if talk_from < 0.0:
-		if bt > 3.0: landed = true; _drop_old(); doll.visible = true; return      # joined in the middle of it: the joke is over
-	else: talk_from += dt
-	var left := ends_at - talk_from if talk_from >= 0.0 else 9.0; var o := Game.player.global_position - position; old.rotation.y = atan2(-o.x, -o.z); old.scale = Vector3.ONE * smoothstep(0.0, 0.4, bt) * (1.0 + 0.02 * sin(bt * 21.0)); old.visuals(dt); if talk_from >= 0.0 and fmod(bt, 0.31) < dt: old.rig.atk = 0.4
-	doll.visible = left < FALL; doll.position.y = clampf(left / FALL, 0.0, 1.0) * 46.0 + 5.0; doll.rot("armr", Vector3(3.0, 0, 0)); doll.rot("arml", Vector3(2.7, 0, 0)); if left < FALL and left + dt >= FALL: Sfx.at("swing", position, 6.0, 0.6)
-	if left <= 0.0: _smash(position)
 func _drop_old() -> void: if is_instance_valid(old): old.visible = false
-func _smash(q: Vector3, first := true) -> void:
-	## Out of the sky, with everything she has.
-	_drop_old(); swing = 1.0; doll.visible = true; doll.position = Vector3.ZERO; var c := q + Vector3.UP * 4.4; var T: TalkUi = Game.ui.talk
+func _smash(q: Vector3) -> void:
+	## With everything she has.
+	_drop_old(); swing = 1.0; doll.visible = true; doll.position = Vector3.ZERO; var c := q + Vector3.UP * 4.4;
 	Fx.shell(c, 16.0, Color("bfe0ff"), 0.4); Fx.shell(q + Vector3.UP * 0.4, 22.0, PINK, 0.7, true); Fx.I.add_shake(1.3); Fx.light(c, Color.WHITE, 7.0, 40.0, 0.35); Fx.debris(c, BLUE, 34, 18.0); Fx.debris(c, Color("20254a"), 20, 14.0); Fx.sparks(c, Color.WHITE, 26, 26.0, 0.7)
 	for w in [["clang", 6.0, 0.7], ["break", 5.0, 0.8], ["boom_big", 3.0, 1.2]]: Sfx.at(w[0], q, w[1], w[2])
 	for i in 18:
 		var n := MeshInstance3D.new(); n.mesh = chip(i); n.material_override = rig.mat; n.top_level = true; add_child(n); n.position = q + Basis(Vector3.UP, yaw) * Vector3(((i % 3) - 1) * 2.7, 3.0 + (i / 3 % 2) * 2.8, 0) + Fx.rv(); bits.append([n, Vector3(randf_range(-13, 13), randf_range(5, 19), randf_range(-13, 13)), Fx.rv() * 9.0, 0.0, 1.0 if i < 6 else randf_range(0.5, 1.1)])
-	if not first: return
-	landed = true; if not T.line.is_empty() and T.line[0] == "bluescreen" or T.lines.any(func(l): return l[0] == "bluescreen"): T.hush()
-	Game.boss_changed.emit(); _later(0.25, func(): T.sign(title(), sub(), me().c)); _later(0.65, func():
-		if hurried or T.busy(): return
-		var s: String = Story.tale("roxy").FIXED; T.scene([["roxy", s]], false); if not Story.said(who + ".door"): _later(Story.time_of(Loc.t(s)) + 0.6, _greet))      # where nobody tells a story there is still a word for you
-
-class Sad extends RefCounted:
-	## The portrait of BLUE SCREEN.
-	var tex: ImageTexture
-	func _init() -> void:
-		var i := Image.create(48, 48, false, Image.FORMAT_RGBA8); i.fill(Color("1f5cff")); for q in [[12, 14, 5, 5], [12, 28, 5, 5], [30, 10, 4, 5], [27, 14, 4, 6], [25, 19, 4, 10], [27, 28, 4, 6], [30, 33, 4, 5], [8, 42, 22, 2]]: i.fill_rect(Rect2i(q[0], q[1], q[2], q[3]), Color.WHITE)
-		tex = ImageTexture.create_from_image(i)
-	func get_texture() -> Texture2D: return tex
 
 # ------------------------------------------------------------------ what she does
 func _spot_near(r0: float, r1: float) -> Vector3: var f: Vector3 = target.global_position + _way() * randf_range(r0, r1) - arena; f.y = 0.0; return _gnd(arena + f.limit_length(arena_r - 6.0))
@@ -197,19 +162,8 @@ func take_over() -> void: super(); on_wall = false
 
 func on_act(k: String, a: Array) -> void:
 	match k:
-		"speech":
-			if landed: return
-			var l: Array = Story.tale("roxy").COCKY; talk_from = 0.0; ends_at = a[1]; if not Game.ui.talk.faces.has("bluescreen"): Game.ui.talk.faces["bluescreen"] = Sad.new()
-			var q: Array = l[clampi(a[0], 0, l.size() - 1)]; var wait: float = a[1] - 0.36 - Loc.t(q[1]).length() * float(q[0].length()) / q[1].length() * (0.034 if Loc.lang == "en" else 0.07)      # shorter in some languages. Then it begins later, for it is never allowed to finish
-			var go := func(): if not landed: Game.ui.talk.scene([["bluescreen", q[1]]], false)
-			if wait > 0.05: _later(wait, go)
-			else: go.call()
-		"out":
-			if alone: wave = WAVES.size()
-			out = true; out_t = 0.0; rest_t = a[0]; Story.recount(); Story.note(who); _hush()
-		"hurry": hurried = true; if not landed: _smash(position)
 		"bow": _clear_up()
-		"mode": if a[0] == "": _unplug(); if landed: _drop_old()      # whoever stops here does not come back to it
+		"mode": if a[0] == "": _unplug(); _drop_old()      # whoever stops here does not come back to it
 		"zip":
 			var c := position; swing = 1.0; twirl = 1.0; _crack(_gnd(c)); position = a[0]; net_pos = position; last_pos = position; Fx.shell(center(), 4.0, PINK, 0.35); Fx.beam(c + Vector3.UP * 2.0, center(), Color(PINK, 0.6), 0.5, 0.22); Sfx.at("blink", position, -1.0, 1.25)
 		"hit": swing = 1.0; _crack(a[0]); Fx.shell(a[0], 6.0 if a[1] else 3.0, Color("bfe0ff"), 0.35, true); Fx.I.add_shake(0.4 if a[1] else 0.12); Sfx.at("clang", a[0], 1.0 if a[1] else -5.0, 0.8); if a[1]: Sfx.at("boom", a[0], -4.0)
@@ -235,14 +189,14 @@ func on_act(k: String, a: Array) -> void:
 		"dizzy": dizzy = a[0]; Sfx.at("fizzle", position, 2.0, 0.8)
 		"again":
 			_raise(a[0]); old_t = a[1] + 0.8; var o: Vector3 = Game.player.global_position - a[0]; old.rotation.y = atan2(-o.x, -o.z); Sfx.at("call_bluescreen", a[0], 2.0); if not Game.ui.talk.busy(): Fx.word(a[0] + Vector3.UP * 11.0, Loc.t("As I was saying...") if a[2] == 0 else Loc.t("Would you PLEASE let me fin"), Color("bfe0ff"), true, 2.2)
-		"smash": _smash(a[0], false)
-	if not k in ["speech", "out", "zip", "hit", "gear", "mend", "num", "say", "throw", "switch", "plug", "pulled", "undo", "dizzy", "again", "smash"]: super(k, a)
+		"smash": _smash(a[0])
+	if not k in ["zip", "hit", "gear", "mend", "num", "say", "throw", "switch", "plug", "pulled", "undo", "dizzy", "again", "smash"]: super(k, a)
 func _crack(q: Vector3) -> void: Fx.debris(q, BLUE, 6, 8.0); Fx.debris(q, Color("ff3d9a"), 4, 7.0); Fx.shell(q + Vector3.UP * 0.2, 3.4, PINK, 0.3, true); Sfx.at("thwack", q, -3.0, 1.2)
 func _sweep_gear() -> void:
 	for g in gear: if is_instance_valid(g[0]): Fx.smoke(g[5] + Vector3.UP, Color(0.6, 0.6, 0.65), 4, 1.2); g[0].queue_free()
 	gear.clear()
 func _unplug() -> void: plug.clear(); if is_instance_valid(spot_plug): spot_plug.queue_free(); spot_plug = null
-func _clear_up() -> void: _unplug(); _sweep_gear(); if landed: _drop_old()
+func _clear_up() -> void: _unplug(); _sweep_gear(); _drop_old()
 func _exit_tree() -> void: super(); _unplug()
 
 # ------------------------------------------------------------------ what everybody sees
@@ -250,7 +204,7 @@ func _aside(dt: float) -> void:
 	for b in bits: b[3] += dt; b[1].y -= 26.0 * dt; b[0].position += b[1] * dt; b[0].rotation += b[2] * dt; var y := World.I.height(b[0].position.x, b[0].position.z, position.y) + 0.4; if b[0].position.y < y and b[1].y < 0.0: b[0].position.y = y; b[1] = b[1] * Vector3(0.6, -0.42, 0.6); b[2] *= 0.6
 	for b in bits: b[0].scale = Vector3.ONE * b[4] * maxf(1.0 - smoothstep(1.7, 2.6, b[3]), 0.01); if b[3] > 2.6: b[0].queue_free()
 	bits = bits.filter(func(b): return b[3] <= 2.6)
-	if not landed: _speak(dt); return
+	if warm < 15: (shape(warm) if warm < 3 else chip(warm - 3)); warm += 1      # one a frame
 	if is_instance_valid(old) and old.visible: old.scale = old.scale.lerp(Vector3.ONE, 1.0 - exp(-dt * 7.0)); old.visuals(dt); old.rig.atk = 0.7; old_t -= dt; if old_t < 0.0: _drop_old()
 	if not plug.is_empty(): plug[1] -= dt; if spot_plug: spot_plug.material_override.set_shader_parameter("prog", fmod(bt, 1.0)); if fmod(bt, 0.4) < dt: Fx.beam(plug[0], plug[0] + Vector3.UP * 9.0, Color("ffd23f"), 0.4, 0.4); if plug[1] <= 0.0: _unplug()
 	for g in gear:

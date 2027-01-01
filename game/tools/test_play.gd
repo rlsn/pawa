@@ -364,13 +364,17 @@ func s_session() -> void:
 	# down alone
 	Game.run["lives"] = true; Enemies.I.spawn("boss:oldgrowth", o + Vector3(0, 0, -30), 0); await ticks(3); Game.boss.intro = 0.0; Game.boss.arena = o; P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null, true); check("S2 you go down", P.down)
 	check("S2 the boss says what there is to say and goes home, and you are back", await _until(func(): return not P.down and Game.boss == null, 14.0))
-	# a chest somebody else opened first
+	# a lootbox you pay for is yours alone, once, whatever becomes of the world around it
 	var poi := Game.poi; P.god = true; var chest := {}
-	for id in poi.nodes: if poi.nodes[id].d.t == "chest" and poi.camp_of(id) < 0 and not poi.opened.has(id): chest = poi.nodes[id].d; break
-	Game.gold = 500; var pay: int = poi._cost(chest); poi.pend["c%d" % chest.id] = [pay, 5.0]; Game.gold -= pay; Net.cast_all("opened", [chest.id, 99, [], 0, true, Game.loot_id()]); poi._on_open(Net.my_id, [chest.id, 0.0]); check("a chest lost to a friend costs nothing", Game.gold == 500 and poi.pend.is_empty())
+	for id in poi.nodes: if poi.nodes[id].d.t == "chest" and poi.camp_of(id) < 0 and not poi.is_open(id): chest = poi.nodes[id].d; break
+	Game.gold = 500; var pay: int = poi._cost(chest); poi._on_open(99, [chest.id]); check("nobody opens it for free", not poi.is_open(chest.id))
+	var heap := Game.drops.items.size(); for k in 2: poi.near = {"id": chest.id, "d": chest}; poi.use()
+	check("a lootbox costs %d once, and is shut for nobody else" % pay, Game.gold >= 500 - pay and Game.gold < 500 - pay + Loot.CHEST_COINS and pay > Loot.CHEST_COINS and Game.drops.items.size() > heap and poi.mine.has(chest.id) and not poi.opened.has(chest.id))
+	var kept := Game._state(true); check("friends do not hear of it, the save does", not kept.opened.has(chest.id) and kept.boxes.has(chest.id) and not Game._state().has("boxes")); poi.reset(); check("another world", not poi.is_open(chest.id)); poi.apply_mine(kept.boxes); poi.apply_open({}); check("back again: it is still empty", poi.is_open(chest.id) and poi._prompt(chest.id, chest) == "")
+	poi.mine[chest.id] = World.I.gt - poi.RESPAWN - 1.0; check("until it is full again", await _until(func(): return not poi.is_open(chest.id), 7.0))
 	# the arcade, lost and won
 	var ar := {}; for id in poi.nodes: if poi.nodes[id].d.t == "arcade": ar = poi.nodes[id].d; break
-	go(ar.p.x + 2, ar.p.z, 0.5); await wait(0.2); poi._on_arcade(1, [ar.id]); await wait(0.6); check("the arcade says so before anybody comes", poi.lit.has(ar.id) and poi.lit[ar.id].b.visible and poi.arcs[ar.id].ids.is_empty()); await _until(func(): return poi.arcs[ar.id].left == 0, 20.0); var came: int = poi.arcs[ar.id].ids.size(); var mob: Array = poi.arcs[ar.id].ids.filter(func(i): return Enemies.I.by_id.has(i)).map(func(i): return Enemies.I.by_id[i]); check("arcade wave runs (%d)" % came, came >= 7 and poi.opened.has(ar.id)); check("with its elites", mob.filter(func(m): return m.elite >= 0 and m.rank == poi.arcs[ar.id].tier).size() == Pois.HEADS[poi.arcs[ar.id].tier])
+	go(ar.p.x + 2, ar.p.z, 0.5); await wait(0.2); poi._on_arcade(1, [ar.id]); await wait(0.6); check("the arcade says so before anybody comes", poi.lit.has(ar.id) and poi.lit[ar.id].b.visible and poi.arcs[ar.id].ids.is_empty()); await _until(func(): return poi.arcs[ar.id].left == 0, 20.0); var came: int = poi.arcs[ar.id].ids.size(); var mob: Array = poi.arcs[ar.id].ids.filter(func(i): return Enemies.I.by_id.has(i)).map(func(i): return Enemies.I.by_id[i]); check("arcade wave runs (%d)" % came, came >= 7 and poi.is_open(ar.id)); check("with its elites", mob.filter(func(m): return m.elite >= 0 and m.rank == poi.arcs[ar.id].tier).size() == Pois.HEADS[poi.arcs[ar.id].tier])
 	for i in poi.arcs[ar.id].ids.duplicate(): if Enemies.I.by_id.has(i): Enemies.I.despawn(Enemies.I.by_id[i])
 	await wait(0.8); check("a wave that wandered off pays nothing and can be tried again", not poi.arcs.has(ar.id) and not poi.opened.has(ar.id)); check("and its light is out", poi.lit.is_empty())
 	# a camp
@@ -380,6 +384,8 @@ func s_session() -> void:
 	go(camp.p.x + 30, camp.p.z, 1.0); var full: int = poi._cost(box); Enemies.I._director(); check("a camp wakes up (%d) and its chest still has a price (%d)" % [camp.left, full], camp.left >= 4 and full > 0)
 	for k in 2: for u in Enemies.I.units.filter(func(u): return u.camp == Enemies.I.camps.find(camp)): u.take(1e6, 0, Vector3.ZERO, 1)
 	await wait(0.3); check("W4 beating the camp makes its chest free", poi._cost(box) == 0)
+	go(box.p.x + 1.5, box.p.z, 0.5); var pile := Game.drops.items.size(); var purse := Game.gold; poi.mine[box.id] = World.I.gt; poi._on_open(99, [box.id]); check("W4 whoever had paid for it gets nothing twice", poi.opened.has(box.id) and Game.drops.items.size() == pile)
+	poi.opened.erase(box.id); poi.mine.erase(box.id); poi.near = {"id": box.id, "d": box}; poi.use(); await wait(0.1); check("W4 everybody else does, for nothing", poi.opened.has(box.id) and poi.mine.has(box.id) and Game.drops.items.size() > pile and Game.gold >= purse)
 	# keys
 	Game.rebind("jump", KEY_F); check("U4 taking a used key swaps the two", Game.key("jump") == KEY_F and Game.key("use") == KEY_SPACE); var e := InputEventKey.new(); e.physical_keycode = KEY_F; check("U4 the new key does the new thing", Game.act_of(e) == "jump")
 	Game.pockets = 3; Game.save(); Game.settings.keys = {}; Game.pockets = 0; Game.load_save(); check("K6 the bag is as large as before after a restart", Game.bag_size() == 48); Game.pockets = 0; check("U4 keys survive a restart", Game.key("jump") == KEY_F); Game.settings.keys = {}; _fresh(); Game.save()
@@ -414,7 +420,7 @@ func s_places() -> void:
 	var gap := 1e9; for a in Enemies.I.camps: for b in Enemies.I.camps: if a.id < b.id and Geo.where(a.p) + Geo.where(b.p) == 0: gap = minf(gap, a.p.distance_to(b.p))
 	check("W2 camps keep their distance (%.0f m)" % gap, gap > 80.0); check("W2 the snow has %d camps" % Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size(), Enemies.I.camps.filter(func(c): return c.b == Geo.B.SNOW).size() >= 5)
 	# finding your way
-	var hide := {}; for id in poi.nodes: if poi.nodes[id].d.t == "gacha" and not Game.found.has(str(id)): hide = poi.nodes[id].d; break
+	var hide := {}; for id in poi.nodes: if poi.nodes[id].d.t == "arcade" and not Game.found.has(str(id)): hide = poi.nodes[id].d; break
 	go(hide.p.x + 2.5, hide.p.z, 0.5); await wait(0.6); check("W7 a machine seen up close is on the map from then on", Game.found.has(str(hide.id)))
 	Game.bosses_down = {}; check("W1 the finale is never suggested while it is locked", not Game.next_boss().is_empty() and Game.next_boss().boss != "algorithm" and Game.boss_locked("algorithm"))
 	var order := []; for a in Geo.ARENAS: go(Geo.ARENAS[-1 - order.size()].p.x, Geo.ARENAS[-1 - order.size()].p.y); order.append(Geo.LEVEL[Game.next_boss().b]); Game.bosses_down[Game.next_boss().boss] = true
@@ -1072,8 +1078,8 @@ func s_manners() -> void:
 	check("  and come back", absf(level.call("Alert")) < 0.01 and level.call("Sfx") > -4.1)
 	said.clear(); var bu: BuildUi = Game.ui.build; Game.inv = {"dmg": 2}; Game.touch(); var g := Game.gold; bu.drag = {"id": "dmg", "from": []}; bu.press = Vector2.ZERO; bu.mouse = Vector2(bu.size.x - 60.0, 400); bu._up([Rect2(), "scrap", 0]); check("#4 scrapping says what it paid", Game.gold > g and heard.call("Scrapped Protein Shake")); check("#4 and can be undone", bu.can_undo()); bu.undo(); check("#4 all of it", Game.gold == g and Game.inv.dmg == 2)
 	said.clear(); P.stuck_cd = 0.0; P.unstuck(); var at := P.global_position; P.unstuck(); check("#5 not ready yet is said, not swallowed", P.global_position == at and heard.call("Unstuck again in 5 s"))
-	said.clear(); Game.drinks.soup = 0; Game.drink("soup"); check("#9 an empty slot says so", heard.call("No Stone Soup left")); Game.poi.pend["x"] = [50, -1.0]; g = Game.gold; for i in 2: await get_tree().process_frame      # paid back once a picture, and a slow one holds several ticks
-	check("#11 no answer is not too late", Game.gold == g + 50 and heard.call("No answer from the host"))
+	said.clear(); Game.drinks.soup = 0; Game.drink("soup"); check("#9 an empty slot says so", heard.call("No Stone Soup left"))
+	g = Game.gold; Game.poi.pend["x"] = 50; Game.poi.refund_all(); Game.poi.refund_all(); check("#11 a pull that is not out yet is paid back, once", Game.gold == g + 50 and Game.poi.pend.is_empty())
 	Game.drops.clear(); for i in 220: Game.drops.coins.append({"p": o + Vector3(200, 0, 0), "v": Vector3.ZERO, "n": 1, "t": 0.0})
 	g = Game.gold; Game.drops.add(o + Vector3(200, 0, 0), 7, [], -1); check("#13 no coin is lost or made up", Game.gold == g + 7); Game.drops.spill(o + Vector3(200, 0, 0), 7); check("#13 nor of those you lose", Game.gold == g + 14); Game.drops.clear()
 	g = Game.gold; Game.drops.add(P.global_position + Vector3(40, 1, 0), 30, [], -1); check("coins are yours as they drop", Game.gold == g + 30 and Game.drops.loose() == 0 and Game.drops.coins.size() == 7); await wait(1.2)
@@ -1189,16 +1195,15 @@ func s_line() -> void:
 	get_parent().to_title(); await wait(0.3)
 
 func s_plays() -> void:
-	## An arcade never wears out, won or lost. It only rests after a win.
+	## An arcade never wears out and never rests, won or lost.
 	P.god = true; P.bot = {"x": 1}; Enemies.I.paused = true; var poi := Game.poi; var ar := {}; for id in poi.nodes: if poi.nodes[id].d.t == "arcade": ar = poi.nodes[id].d; break
 	var id: int = ar.id; go(ar.p.x + 2, ar.p.z, 0.5); await wait(0.4)
 	for k in 6:
 		check("before game %d it asks you to play: %s" % [k + 1, poi.near.get("text", "none")], poi.near.get("id", -1) == id and poi.near.text == Loc.t("Play for free: survive the wave, win the prize"))
-		poi.use(); await wait(0.2); check("  it is on", poi.arcs.has(id)); var won := k % 2 == 1
-		poi._settle(id, won); await wait(0.3); check("  %s" % ("won: it rests" if won else "lost: try again at once"), not poi.arcs.has(id) and poi.opened.has(id) == won)
-		if won: Net.to_host("arcade", [id]); await wait(0.2); check("  and nobody can start it meanwhile", not poi.arcs.has(id)); poi.opened[id] = World.I.gt - poi.RESPAWN - 1.0; check("  then it works again", await _until(func(): return not poi.opened.has(id), 8.0)); await wait(0.2)
+		poi.use(); await wait(0.2); check("  it is on", poi.arcs.has(id)); var w: Dictionary = poi.arcs[id]; Net.to_host("arcade", [id]); await wait(0.2); check("  and nobody can start it a second time meanwhile", is_same(poi.arcs.get(id), w) and poi.near.get("id", -1) != id); var won := k % 2 == 1
+		poi._settle(id, won); await wait(0.3); check("  %s: play again at once" % ("won" if won else "lost"), not poi.arcs.has(id) and not poi.is_open(id))
 	check("its sign still says so", poi.signs.any(func(s): return s[0].get_parent() == poi.nodes[id].node and s[0].text == Loc.t("FREE PLAY")))
-	var d: Dictionary = bytes_to_var(var_to_bytes(Game._state(true))); d.plays = {id: 3}; Game._on_world(0, [d]); await wait(0.3); poi.use(); await wait(0.2); check("a machine that was worn out in an older save works", poi.arcs.has(id))
+	var d: Dictionary = bytes_to_var(var_to_bytes(Game._state(true))); d.plays = {id: 3}; d.opened[id] = 5.0; Game._on_world(0, [d]); await wait(0.3); poi.use(); await wait(0.2); check("a machine that was worn out or resting in an older save works", poi.arcs.has(id))
 	get_parent().to_title(); await wait(0.3)
 
 func s_linewaves() -> void:

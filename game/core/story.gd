@@ -4,8 +4,9 @@ class_name Story
 ## look), so it takes several runs to put a story together, and people remember you. The Margins (ui/margins.gd, in the museum) keeps the pieces.
 ##
 ## Everybody has a file in core/tales, see Tale. A scene:
-##   at    where it is played, "<who>.<place>". A boss that is somebody plays "<who>.door" when they step out, "<who>.bow" when they are beaten and
-##         "<who>.lost" when you are (Persona). "<who>.talk" is for whoever stands around (visit). Everything else is cued by the tale itself.
+##   at    where it is played, "<who>.<place>". Nobody speaks out of nowhere. Whoever steps out of a boss plays "<who>.door" between the two halves of the
+##         fight, and everything else is for somebody who walks up and talks to them (chat): "door" and "dare" before they are beaten, "bow" afterwards, and
+##         "talk" at any time. LADY CLAUDE is the exception: she writes in the margin and talks through her audience, whether you ask her or not.
 ##   say   [who, line] one after the other. Short.
 ##   need  what you have to have heard before
 ##   mood  "away" until their story has come home, "home" from then on, "any" for both
@@ -44,8 +45,9 @@ static func _table(t: String, b: Dictionary) -> void:
 	## What a boss is and does, for the tables of Boss. A guest is no world boss: it has no place of its own, no perk, and does not count.
 	if b.has("file"): CAST[t] = b.file
 	if b.get("guest", false):
-		Geo.GUEST[t] = {"boss": t, "p": Vector2.ZERO, "y": 0.0, "b": 0, "r": b.get("r", 44.0)}
+		Geo.GUEST[t] = {"boss": t, "p": Vector2.ZERO, "y": 0.0, "b": 0, "r": b.get("r", 44.0), "up": up(t)}
 		for q in [[Boss.INFO, {"r": 1.6, "h": 2.4, "sp": 15.0}], [Boss.INK, [Barrage.PEARL, 0, 2]], [Boss.AMMO, ["card", 0]], [Boss.COUNTER, {}], [Boss.SHARED, []], [Boss.CREW, [[], [], []]]]: q[0][t] = q[1]
+	if b.has("human"): Boss.ACTS[t] = Boss.ACTS[t].slice(0, 2) + [b.human]      # who steps out of it is its third phase
 	for q in [["acts", Boss.ACTS], ["ink", Boss.INK], ["ammo", Boss.AMMO], ["info", Boss.INFO], ["counter", Boss.COUNTER], ["crew", Boss.CREW], ["tune", Boss.TUNE], ["anger", Boss.ANGER]]: if b.has(q[0]): q[1][t] = b[q[0]]
 	var lent: Array = b.get("shared", []).filter(func(a): return _base("_a_" + a)); if not lent.is_empty(): Boss.SHARED[t] = lent      # a partner can only borrow what every boss knows how to do
 static func tale(f: String) -> Tale:
@@ -111,11 +113,12 @@ static func _room() -> Array:
 	## What everybody in the room has heard.
 	var l := [got]; if Net.online: for id in Net.peers: l.append(theirs.get(id, {}))
 	return l
-static func pick(at: String, all := _room()) -> String:
-	## The scene for this place, or "" when there is none. It has to make sense to half of the room at least.
+static func pick(at: String, all := _room()) -> String: return _best(AT.get(at, []), all)      # the scene for this place, or "" when there is none
+static func _best(l: Array, all: Array) -> String:
+	## It has to make sense to half of the room at least.
 	var best := []; var most := -1.0; var themes: Array = page.get("said", {}).values().map(func(k): return [ARC[k], SCENES[k].get("echo", "")])
 	var push := 5.0 if randf() < 0.7 else 0.0      # mostly what leads to the end of their story, but not always, or it would be the same way every time
-	for k in AT.get(at, []):
+	for k in l:
 		var s: Dictionary = SCENES[k]; if mood_of(k) != "any" and (mood_of(k) == "home") != home(ARC[k]): continue
 		var able := all.filter(func(h): return s.get("need", []).all(func(q): return h.has(q))).size(); if able * 2 < all.size() or not tale(ARC[k]).can(k): continue
 		var fresh := all.filter(func(h): return not h.has(k) and s.get("need", []).all(func(q): return h.has(q))).size()      # to whom it is new, and makes sense
@@ -173,7 +176,10 @@ static func ask(f: String, op: String, a := []) -> void: Net.to_host("ask", [f, 
 static func tell_all(f: String, op: String, a := []) -> void: if Net.is_host: Net.cast_all("tell", [f, op, a])      # -> Tale.tell on every screen
 static func on_ask(from: int, a: Array) -> void:
 	if not Net.is_host or not _sound(a) or not Game.playing: return
-	if a[0] == "": _dare(a[1], from); return
+	if a[0] == "":
+		if a[1] != "end": _dare(a[1], from, a[2][0] if a[2].size() == 1 else null)
+		elif a[2].size() == 1 and a[2][0] is String and ENDS.values().has(a[2][0]) and not said(SCENES[a[2][0]].at): Net.cast_all("talk", [a[2][0], 0.0])
+		return
 	var t := tale(a[0]); if t: t.ask(from, a[1], a[2])
 static func on_tell(_from: int, a: Array) -> void:
 	if not _sound(a) or not Game.playing: return
@@ -192,7 +198,7 @@ static func _base(m: String) -> bool:
 	if _known.is_empty(): for q in (Boss as Script).get_script_method_list(): _known[q.name] = true
 	return _known.has(m)
 static func visit(who: String, at: Vector3, boss := "") -> void:
-	## Host: somebody waits at this place and can be talked to. With a boss type they want to fight: talking to them plays "<who>.dare", and then it begins.
+	## Host: somebody waits at this place and can be talked to. With a boss type they can be challenged as well.
 	at = _free(who, at); Net.cast_all("tell", ["", "near", [who, [at.x, at.y, at.z, boss]]])
 static func _free(who: String, at: Vector3) -> Vector3:
 	## Nobody stands inside somebody else: a step or two aside if the place is taken.
@@ -209,22 +215,73 @@ static func leave(who: String) -> void: if Net.is_host and page.get("near", {}).
 static func _people() -> void:
 	var l: Dictionary = page.get("near", {}) if on() else {}
 	for w in here.keys():
-		if l.has(w) and is_instance_valid(here[w]) and here[w].spot == l[w]: continue      # or they have gone somewhere else
+		if l.has(w) and is_instance_valid(here[w]) and here[w].spot == l[w] and Game.player.global_position.distance_to(here[w].global_position) < 320.0: continue      # or they have gone somewhere else
 		if is_instance_valid(here[w]): here[w].go()
 		here.erase(w)
-	for w in l: if not here.has(w): var v := Visitor.new(); v.who = w; v.spot = l[w]; v.duel = str(l[w][3]); v.position = Vector3(l[w][0], l[w][1], l[w][2]); World.I.get_parent().add_child(v); here[w] = v
+	var me := Game.player.global_position
+	for w in l: if not here.has(w) and me.distance_to(Vector3(l[w][0], l[w][1], l[w][2])) < 280.0: var v := Visitor.new(); v.who = w; v.spot = l[w]; v.duel = str(l[w][3]); v.position = Vector3(l[w][0], l[w][1], l[w][2]); World.I.get_parent().add_child(v); here[w] = v
 static func chat(who: String) -> void:
-	## Between you and them: nobody else in the room has to listen.
-	var at := who + ".talk"; var k := "chat_" + who
-	if not page.has(k): var id := pick(at, [got]); if id != "": page[k] = true; play(id); return
-	bark(who, "busy")
-static func _dare(who: String, from := 0) -> void:
+	## Between you and them: nobody else in the room has to listen. Nobody in this story speaks unless somebody talks to them (or between two halves of a fight).
+	var had: Array = page.get_or_add("chat_" + who, []); var id := topic(who, had); page["met_" + who] = true
+	if id == "": _small(who); return
+	had.append(id); if ENDS.get(ARC[id], "") == id: ask("", "end", [id])      # that is for everybody
+	else: play(id)
+static func topic(who: String, had: Array) -> String:
+	## What they tell you next, or "" when that was enough for a run. What builds on something they have only just told you has to wait for the next one.
+	var t := tale_of(who); var won: bool = beaten(who); var just := had.duplicate(); for w in WHO: just.append_array(page.get("chat_" + w, []))      # two sisters are one story
+	var l: Array = AT.get(who + ".talk", []).duplicate(); for at in (["bow"] if won else ["door", "dare"]): l.append_array(AT.get(t.place(who, at), []))
+	if who in ["mira", "noor"] and here.has(who) and here[who].duel == "sisters": l = AT.get("mira.dare", []).duplicate()
+	elif who in ["mira", "noor"] and int(x("beat_sisters")): l.append_array(AT.get("sisters.bow", []))
+	var id := _best(l.filter(func(q): return not q in had and not SCENES[q].get("need", []).any(func(k): return k in just) and (had.size() < CHATS or not got.has(q))), [got]) if had.size() < CHATS * 2 else ""
+	return "" if id == "" or had.size() >= CHATS and got.has(id) else id
+const CHATS := 3               # so many things somebody has to tell a run, and as many again if they are new to you
+static func beaten(who: String) -> bool:
+	## Have you been through a fight with them in this run?
+	if int(x("beat_" + who)) > 0: return true
+	return CAST.keys().any(func(b): return CAST[b] == who and Game.bosses_down.has(b))
+static func _small(who: String) -> void:
+	## Nothing new. So they remark on something, each thing once a run.
+	var all: Dictionary = BARKS.get(who, {}); var had: Array = page.get_or_add("small_" + who, []); var l := [remark(who)]
+	for b in Game.bosses_down: l.append("fell_" + b)
+	for w in SEAT: if int(x("beat_" + w)) > 0: l.append("fell_" + SEAT[w])
+	if n.get(who + "_lost", 0) > 0: l.append("grave")
+	var next := Game.next_boss(); if next.has("boss"): l.append("tip_" + next.boss)
+	l = l.filter(func(q): return q != "" and all.has(q) and not q in had); var k: String = l.pick_random() if not l.is_empty() and randf() < 0.6 else "busy"; had.append(k); bark(who, k)
+
+## Whoever lives in the region of a boss: they walk about there, a level above it, and fight if you ask them to. No perk, and nobody has to.
+const SEAT := {"ash": "oldgrowth", "odette": "headhunter", "petra": "meltdown", "bianca": "abszero", "roxy": "bluescreen", "vera": "terms", "ada": "legacy"}
+const AWAY := 62.0             # so far from the circle of that boss, at least
+static func up(t: String) -> int: return int(SEAT.has(t))      # levels above the place they are met
+static func _settle() -> void:
+	## Host: everybody is where they belong. Whoever you ran away from, or who has beaten you, is back at their place and waits.
+	if is_instance_valid(Game.boss) or _dared != "": return
+	var near: Dictionary = page.get("near", {}); var d = x("duel")
+	if d is Array and d.size() == 5:
+		put("duel", 0); if not SEAT.has(d[0]) and not near.has(d[0]): visit(d[0], Vector3(d[1], d[2], d[3]), str(d[4])); if str(d[4]) == "sisters": visit("noor", Vector3(d[1] + 2.4, d[2], d[3] + 0.6)); return
+	for w in SEAT:
+		if near.has(w) or not WHO.has(w): continue
+		var h = x("seat_" + w); var q := Vector3(h[0], h[1], h[2]) if h is Array else _seat(Geo.arena(SEAT[w]))
+		if not h is Array: put("seat_" + w, [q.x, q.y, q.z])
+		visit(w, q, "" if beaten(w) else w); return      # one at a time
+static func _seat(a: Dictionary) -> Vector3:
+	## Somewhere in the same region, on ground that is flat enough to fight on, and away from its boss.
+	var mid := World.I.stand(a); var best := mid; var most := -1.0
+	for i in 60:
+		var g := randf() * TAU; var r: float = a.r + AWAY + 110.0 * randf(); var v := Vector3(mid.x + cos(g) * r, mid.y, mid.z + sin(g) * r); v.y = World.I.height(v.x, v.z, mid.y)
+		if Geo.where(v + Vector3.UP) != Geo.where(mid + Vector3.UP) or World.I.biome(v.x, v.z, v.y) != a.b or World.I.sea(v.x, v.z, v.y) or World.I.blocked(v.x, v.z, v.y) or Enemies.I.in_town(v): continue
+		var ok := 0; for d in [6.0, 14.0, 24.0]: for k in 8: var x0: float = v.x + cos(k * TAU / 8.0) * d; var z0: float = v.z + sin(k * TAU / 8.0) * d; ok += int(absf(World.I.height(x0, z0, v.y) - v.y) < d * 0.35 + 0.5 and not World.I.blocked(x0, z0, v.y) and not World.I.sea(x0, z0, v.y))
+		var worth := ok - r * 0.02; if worth > most: most = worth; best = v
+		if ok >= 23: break
+	return best
+static func _dare(who: String, from := 0, at = null) -> void:
 	var q = page.get("near", {}).get(who); if not q is Array or str(q[3]) == "" or is_instance_valid(Game.boss) or _dared == who: return
-	var by_whom := Game.peer_node(from) if from != 0 else null; if from != 0 and (not is_instance_valid(by_whom) or by_whom.down or by_whom.global_position.distance_to(Vector3(q[0], q[1], q[2])) > 12.0): return
-	_dared = who; var id := cue(tale_of(who).place(who, "dare")); var turn := page
-	Game.later(maxf(secs(id), 0.6) if id != "" else 0.6, func():
+	var p := Vector3(q[0], q[1], q[2]); var by_whom := Game.peer_node(from) if from != 0 else null; if from != 0 and (not is_instance_valid(by_whom) or by_whom.down or by_whom.global_position.distance_to(p) > 26.0): return
+	if at is Vector3 and at.is_finite() and at.distance_to(p) < 16.0: p = at      # they walk about
+	_dared = who; var turn := page; put("duel", [who, q[0], q[1], q[2], q[3]])
+	Game.later(0.5, func():
 		_dared = ""; if page != turn or not on() or is_instance_valid(Game.boss): return
-		leave(who); var p := Vector3(q[0], q[1], q[2]); Enemies.I.spawn("boss:" + str(q[3]), p, float(Floors.lv(World.I.biome(p.x, p.z, p.y)))))
+		leave(who); if str(q[3]) == "sisters": leave("noor")
+		Enemies.I.spawn("boss:" + str(q[3]), p, float(Floors.lv(World.I.biome(p.x, p.z, p.y)) + up(str(q[3])))))
 
 # ------------------------------------------------------------------ enough
 static func skippable() -> bool:
@@ -246,16 +303,20 @@ static func step(dt: float) -> void:
 	quiet += dt; for t in tales: t.step(dt)
 	_tick -= dt; if _tick > 0.0: return
 	_tick = 0.5; _people(); if not on() or Game.ended: return
-	if Net.is_host and Game.player.down and is_instance_valid(Game.boss) and Game.boss is Persona and Game.all_down(): cue(Game.boss.who + ".lost", 0.6)
+	if Net.is_host: _settle()
 	for t in tales: t.tick()
 static func lament() -> float:
-	## Seconds it takes whoever has beaten you to say so. The run is not over before that.
-	var b := Game.boss; if _cut or not is_instance_valid(b) or not (b is Persona or b is Lady): return 0.0
-	var at: String = (b.who if b is Persona else "claude") + ".lost"; return minf(2.0 + secs(page.said[at]), 11.5) if said(at) else 0.0
+	## Seconds LADY CLAUDE takes to say that she has beaten you. The run is not over before that.
+	return minf(2.0 + secs(page.said["claude.lost"]), 11.5) if not _cut and is_instance_valid(Game.boss) and Game.boss is Lady and said("claude.lost") else 0.0
 static func fell(b: Boss) -> void:
 	## Host: somebody has beaten it.
 	if not on(): return
+	if Geo.GUEST.has(b.type):
+		put("duel", 0); put("beat_" + b.type, int(x("beat_" + b.type)) + 1)
+		if SEAT.has(b.type): put("seat_" + b.type, [b.arena.x, b.arena.y, b.arena.z])      # and there they stay
+		elif b is Persona and b.type != "sisters": stay(b, b.who)
 	for t in tales: t.fell(b)
+static func stay(b: Boss, who: String) -> void: var at := b.arena; var run := page; Game.later(3.0, func(): if page == run and on(): visit(who, by(at, 5.0, 11.0)))      # whoever is beaten can be talked to afterwards
 static func lost() -> void:
 	## The run is over.
 	note("lost"); var b: Boss = Game.boss if is_instance_valid(Game.boss) else null; if b is Persona: note(b.who + "_lost")
@@ -266,14 +327,15 @@ static func offer(p: Player, d: float, near: Dictionary) -> Dictionary:
 	for w in here:
 		if not is_instance_valid(here[w]): continue
 		var q: float = here[w].global_position.distance_to(p.global_position)
-		if q < minf(d, 3.6) and not is_instance_valid(Game.boss): d = q; near = {"talk": w, "text": Loc.f("Challenge {0}" if here[w].duel != "" else "Talk to {0}", [Loc.t(WHO[w].n)])}
+		if q < minf(d, 3.6) and not is_instance_valid(Game.boss): d = q; near = {"talk": w, "text": Loc.t("Answer the radio") if w == "thea" else Loc.f("Challenge {0}" if here[w].duel != "" and page.has("met_" + w) else "Talk to {0}", [Loc.t(here[w].title())])}
 	for t in tales: near = t.offer(p, d, near)
 	return near
 static func use(near: Dictionary) -> bool:
 	for t in tales: if t.use(near): return true
 	if not near.has("talk") or not here.has(near.talk): return false
-	if here[near.talk].duel != "": Net.to_host("ask", ["", near.talk, []])
-	else: tale_of(near.talk).talk(near.talk)
+	var ready: bool = here[near.talk].duel != "" and page.has("met_" + near.talk)
+	if not ready: tale_of(near.talk).talk(near.talk)
+	elif not Game.ui.talk.busy(): Net.to_host("ask", ["", near.talk, [here[near.talk].global_position]])
 	return true
 static func tale_of(who: String) -> Tale:
 	## The one whose file they are in.

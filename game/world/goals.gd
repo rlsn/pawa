@@ -2,7 +2,7 @@ class_name Goals
 extends Node3D
 ## What some waves and some arcades want instead of everybody dead: a circle that has to be held, a runner that has to be caught in time, a machine
 ## that has to outlast them. The host counts, everybody else counts along and is corrected twice a second. One lives in Waves.s or in Pois.arcs under
-## "goal", so whoever becomes the host goes on with it: {k: which, p: where, have, need, eid: the runner, lost}.
+## "goal", so whoever becomes the host goes on with it: {k: which, p: where, r: how wide, have, need, eid: the runner, lost}.
 ##   hold    have: seconds somebody stood in it. The monsters that carry something are as many as ever, and those who come after them carry nothing.
 ##   hunt    have: seconds gone. The others do not count.
 ##   guard   have: what is left of the machine. All of them have to go, as always.
@@ -16,7 +16,8 @@ static func _asked() -> String:
 static func due(by_itself: bool) -> bool: return next != "" or always in KINDS or by_itself and always == ""
 const KINDS := ["hold", "hunt", "guard"]
 const HOLD := 25.0             # seconds
-const HOLD_R := 7.0
+const HOLD_R := 7.0            # in the waves
+const HOLD_ARC := 14.0         # around an arcade, where there is a machine in the middle
 const HUNT := 75.0             # seconds. A runner is an elite, which takes a build of its level 11 to 25 s of hitting
 const TOUGH := 22             # attacks that the machine takes, for every monster that comes. When there are more than ten it also has to stand longer
 const BANG := 12.0             # as many attacks is one who blows up worth, for it is gone after that
@@ -46,9 +47,9 @@ static func pick(rng: RandomNumberGenerator, last := "") -> String:
 	if next != "": var k := next; next = ""; return k
 	if always != "": return always
 	var l := KINDS.filter(func(k): return k != last); return l[rng.randi() % l.size()]
-static func make(k: String, p: Vector3, monsters: int, level: float) -> Dictionary:
+static func make(k: String, p: Vector3, monsters: int, level: float, r := HOLD_R) -> Dictionary:
 	var need := {"hold": HOLD, "hunt": HUNT, "guard": roundf(TOUGH * monsters * maxf(monsters / 10.0, 1.0) * (1.0 + LATE * Floors.elites(level)))}[k] as float
-	return {"k": k, "p": p, "have": need if k == "guard" else 0.0, "need": need, "eid": 0, "lost": false}
+	return {"k": k, "p": p, "r": r, "have": need if k == "guard" else 0.0, "need": need, "eid": 0, "lost": false}
 
 static func of(key) -> Dictionary:
 	## The one of the wave ("wave") or of an arcade (its id), as long as it is on.
@@ -63,7 +64,8 @@ func live() -> Dictionary:
 	return d
 static func sound(g) -> bool: return g is Dictionary and g.get("k") in KINDS and g.get("p") is Vector3 and g.has_all(["have", "need", "eid"])
 
-static func within(g: Dictionary, p: Vector3) -> bool: return Vector2(p.x - g.p.x, p.z - g.p.z).length() < HOLD_R and absf(p.y - g.p.y) < 6.0
+static func wide(g: Dictionary) -> float: return g.get("r", HOLD_R)
+static func within(g: Dictionary, p: Vector3) -> bool: return Vector2(p.x - g.p.x, p.z - g.p.z).length() < wide(g) and (absf(p.y - g.p.y) < 6.0 or Geo.where(g.p) == 0 and Geo.where(p) == 0 and absf(p.y - World.I.height(p.x, p.z, p.y)) < 6.0)      # on a slope the far side lies a good deal higher or lower
 static func runner(g: Dictionary) -> Enemy: return Enemies.I.by_id.get(int(g.eid)) if g.k == "hunt" and int(g.eid) > 0 else null
 
 static func fit(g: Dictionary, rng: RandomNumberGenerator, t: String, q: Vector3, b: int) -> String:
@@ -123,9 +125,9 @@ func _show(key, g: Dictionary, q: Dictionary, dt: float) -> void:
 	q.t = maxf(q.t - dt, 0.0)
 	match g.k:
 		"hold":
-			if not is_instance_valid(q.node): q.node = Combat.I._tele_node(g.p, HOLD_R, COL.hold); Fx.beam(g.p, g.p + Vector3.UP * 16.0, COL.hold, 0.6, 0.6)
+			if not is_instance_valid(q.node): q.node = Combat.I._tele_node(g.p, wide(g), COL.hold); Fx.beam(g.p, g.p + Vector3.UP * 16.0, COL.hold, 0.6, 0.6)
 			var full: float = g.have / g.need; q.node.material_override.set_shader_parameter("prog", full)
-			if int(full * 5.0) > int(q.had / g.need * 5.0): Fx.shell(g.p + Vector3.UP * 0.2, HOLD_R, COL.hold, 0.5, true); Sfx.at("ring", g.p, -9.0, 1.0 + full * 0.4)
+			if int(full * 5.0) > int(q.had / g.need * 5.0): Fx.shell(g.p + Vector3.UP * 0.2, wide(g), COL.hold, 0.5, true); Sfx.at("ring", g.p, -9.0, 1.0 + full * 0.4)
 		"guard":
 			if not is_instance_valid(q.node):
 				var r := Relic.new(); r.key = key; add_child(r); r.global_position = g.p; q.node = r; if key is String: _machine(r); var o := g.p - Game.player.global_position as Vector3; r.rotation.y = atan2(o.x, o.z)      # its good side to you

@@ -39,7 +39,8 @@ static func order(m: Node3D) -> String:
 static func boss_of(m: Node3D) -> String:
 	## Who told it so, or "" when nobody did.
 	var by: int = m.orders.get("by", 0); if by == 0: return ""
-	return Loc.t("you said so") if by == Net.my_id else Loc.f("{0} said so", [Game.name_of(by)])
+	if by == Net.my_id: return Loc.t("you said so")
+	var n := Comm.name_of(by, m.orders.get("who", "")); return Loc.f("{0} said so", [n]) if n != "" else ""      # they may have left since
 
 static func doing(m: Node3D) -> String:
 	if m.down:

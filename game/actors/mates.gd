@@ -128,7 +128,7 @@ func order(m: Mate, k: String, at := Vector3.INF, eid := 0, by := 0) -> void:
 	if m == null or not k in ORDERS: return
 	if not Net.is_host: Net.to_host("mateask", ["order", m.pid, k, at, eid]); return
 	if by == 0: by = Net.my_id
-	m.orders = {"k": k, "at": at, "eid": eid, "by": by}; var who := Game.peer_node(by); if who: m.leader = who
+	m.orders = {"k": k, "at": at, "eid": eid, "by": by, "who": Comm.name_of(by)}; var who := Game.peer_node(by); if who: m.leader = who
 	tell()
 
 func _on_ask(f: int, a: Array) -> void:
@@ -172,6 +172,7 @@ static func sane(d) -> Dictionary:
 	for q in ["force", "does", "real"]: if k.has(q) and not (k[q] is float and is_finite(k[q]) and k[q] > 0.0): k.erase(q)
 	k.stats = st; k.max_hp = clampf(float(k.max_hp), 1.0, 1e12) if k.get("max_hp") is float or k.get("max_hp") is int else 100.0; d.kit = k
 	if not d.orders is Dictionary or not d.orders.get("k") in ORDERS or not d.orders.get("at") is Vector3 or not d.orders.get("eid") is int or not d.orders.get("by") is int: d.orders = {"k": "follow", "at": Vector3.INF, "eid": 0, "by": 0}
+	d.orders = d.orders.duplicate(); d.orders["who"] = d.orders.who.left(24) if d.orders.get("who") is String else ""
 	d["cans"] = Mate.fair_cans(d.get("cans")); return d
 
 func restore(l) -> void:
@@ -188,7 +189,7 @@ func land(whole: bool) -> void:
 	## Everybody goes to the place of the next wave, and in town all are as good as new, see Waves._arrive.
 	for m in here:
 		m.put(MateLegs.beside(Game.player, rng)); m.get_up(0.5); m.iframe = 2.5; if whole: m.hp = m.max_hp; m.burn = 0.0; m.tox = 0.0; for p in m.powers: p.mana = p.pot.mana
-		if not m.orders.k in ["follow", "free"]: m.orders = {"k": "follow", "at": Vector3.INF, "eid": 0, "by": m.orders.by}
+		if not m.orders.k in ["follow", "free"]: m.orders = {"k": "follow", "at": Vector3.INF, "eid": 0, "by": m.orders.by, "who": m.orders.get("who", "")}
 	if not here.is_empty(): tell()
 
 func _keep_up() -> void:

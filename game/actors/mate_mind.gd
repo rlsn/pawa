@@ -142,7 +142,7 @@ func _tether() -> Array:
 	if _eid != 0 and lead: return [lead.global_position, r]
 	if _boss and _boss.seal == "visit" and _boss.spot.is_finite() and not _covered(_boss.spot, Boss.SPOT_R): return [_boss.spot, Boss.SPOT_R - 1.5]
 	match _goal.get("k", ""):
-		"hold": return [_goal.p, Goals.HOLD_R - 2.0]
+		"hold": return [_goal.p, Goals.wide(_goal) - 2.0]
 		"guard": return [_goal.p, 12.0]
 		"hunt": var e := Goals.runner(_goal); if _alive(e): return [e.position, 16.0]
 	return [lead.global_position, r] if lead else [_me, 12.0]
@@ -498,7 +498,7 @@ func _follow_up(m: Mate, dt: float) -> void:
 	match _ord.k:
 		"goto":
 			var d := _me.distance_to(_at)
-			if _flat(_me, _at) < 2.2 and absf(_me.y - _at.y) < 3.0: m.say("done_goto"); _now(m, {"k": "hold", "at": _at, "eid": 0, "by": _ord.get("by", 0)}); _ord = m.orders; _ord_t = _t; _best_d = INF; _slow = 0.0; return      # and there it stays
+			if _flat(_me, _at) < 2.2 and absf(_me.y - _at.y) < 3.0: m.say("done_goto"); _now(m, {"k": "hold", "at": _at, "eid": 0, "by": _ord.get("by", 0), "who": _ord.get("who", "")}); _ord = m.orders; _ord_t = _t; _best_d = INF; _slow = 0.0; return      # and there it stays
 			if d < _best_d - 0.6: _best_d = d; _slow = 0.0
 			else: _slow += dt
 			if _slow > 5.0 or d > _best_d + 14.0: _cant(m, "way")

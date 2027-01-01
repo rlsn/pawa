@@ -80,7 +80,7 @@ static func mark(h: Hud, cam: Camera3D, S: Vector2, f: int, m: Dictionary) -> vo
 	var c: Vector2 = e[0] - Vector2(0, 40.0 if foe and not e[1] else 0.0); var up := Vector2(0, -5.0 * absf(sin(m.t * 4.0))) if m.st == "" else Vector2.ZERO
 	Kit.disc(h, c + up, 20.0, Color(Comm.color_of(f), a)); Kit.disc(h, c + up, 17.0, Color(Kit.INK, a)); h.draw_texture_rect(Icons.tex("c_" + m.o), Rect2(c + up - Vector2(12, 12), Vector2(24, 24)), false, Color(col, a)); h._pointer([c, e[1], e[2] * 1.25], col, a)
 	if m.st != "": badge(h, c + up + Vector2(16, -14), m.st, _tone(m.st, col), a)
-	Kit.text(h, c + Vector2(0, 38 if e[1] else -28), (Loc.t("You") if f == Net.my_id else Game.name_of(f)) + "  " + Loc.f("{0} m", [int(m.p.distance_to(Game.player.global_position))]), 15, Color(1, 1, 1, a), "bold", 1, 0.0, 6)
+	Kit.text(h, c + Vector2(0, 38 if e[1] else -28), ((Loc.t("You") if f == Net.my_id else Comm.name_of(f, m.get("who", ""))) + "  " + Loc.f("{0} m", [int(m.p.distance_to(Game.player.global_position))])).strip_edges(), 15, Color(1, 1, 1, a), "bold", 1, 0.0, 6)
 
 static func _circle(h: Hud, cam: Camera3D, at: Vector3, col: Color, st: String) -> void:
 	var r := 1.7 if st != "" else 1.7 + 0.25 * sin(Fx.I.now * 5.0); var l := PackedVector2Array()

@@ -16,9 +16,9 @@ var candle_n: Array = []       # and their flames, on every screen: [node, the c
 
 func _init() -> void: who = "mira"; cards = {"mira_photo": "Group Photo", "mira_conga": "Conga Line", "mira_streamers": "Streamers", "mira_confetti": "Confetti Cannons", "mira_replyall": "Reply All", "mira_candles": "Blow Out the Candles", "mira_song": "One More Song"}
 func _v(d: Dictionary) -> void:
-	if phase == 2: hue += 1; var k: Array = INKS[hue % INKS.size()]; d = {"look": Barrage.PIXEL, "c": k[0], "c2": k[1]}.merged(d, true)
+	if out: hue += 1; var k: Array = INKS[hue % INKS.size()]; d = {"look": Barrage.PIXEL, "c": k[0], "c2": k[1]}.merged(d, true)
 	super(d)
-func _counter() -> String: var a := super(); return "mira_confetti" if a == "scuttle" and phase == 2 else a      # the party comes to whoever stays outside
+func _counter() -> String: var a := super(); return "mira_confetti" if a == "scuttle" and out else a      # the party comes to whoever stays outside
 
 static func horn() -> Mk:
 	## A party popper as long as an arm.
@@ -40,7 +40,7 @@ func _snuff() -> void:
 
 # ------------------------------------------------------------------ what she does
 func _a_mira_photo() -> float:      # everybody has to be in the picture, and each time it is a smaller one. It is never taken where you stand
-	_named("mira_photo"); _act("say", ["photo"]); var q := _place(1, 6.8, 8.0); var gap := lerpf(2.3, 2.0, rush); _leap(_gnd(q + _way() * 2.5), 0.6, 4.0)
+	_named("mira_photo"); var q := _place(1, 6.8, 8.0); var gap := lerpf(2.3, 2.0, rush); _leap(_gnd(q + _way() * 2.5), 0.6, 4.0)
 	for i in CLOSE.size(): _then(0.4 + gap * i, func():
 		var r: float = CLOSE[i]; var t := gap * 0.82; _act("frame", [q, r, t]); goal = Vector3(q.x, 0, q.z); turn_t = gap
 		for k in 9: _tele(_gnd(q + _dir(k * TAU / 9.0 + i * 0.35) * (r + 4.7)), 4.5, t, 20.0)      # whoever is not in it has been cropped
@@ -48,7 +48,7 @@ func _a_mira_photo() -> float:      # everybody has to be in the picture, and ea
 		sched(t, func(): _act("flash", [q, r]); _v({"f": "ring", "at": q + Vector3.UP * 1.1, "u": _dir(i * 0.5), "n": _many(44), "s": 10.0, "r0": r + 1.4, "life": 4.0})))
 	return 0.6 + gap * 3.0
 func _a_mira_conga() -> float:      # she leads, the guests follow, and they step where she stepped. Do not let the line close around you
-	_named("mira_conga"); var mid := [target.global_position]; var a0 := atan2(position.x - target.global_position.x, position.z - target.global_position.z); var way := _side(); var T := 6.4; _act("conga", [T + 0.8]); _act("say", ["conga"])
+	_named("mira_conga"); var mid := [target.global_position]; var a0 := atan2(position.x - target.global_position.x, position.z - target.global_position.z); var way := _side(); var T := 6.4; _act("conga", [T + 0.8])
 	for i in int(T / 0.2): _then(0.2 * i, func(): mid[0] = mid[0].lerp(target.global_position, 0.07); var q: Vector3 = mid[0] + _dir(a0 + way * i * 0.24) * lerpf(13.0, 5.0, minf(i * 0.25 / T, 1.0)); goal = _fit(q); goal.y = 0.0; turn_t = 1.0)
 	_beat(0.23, T, func(i): _tele(_gnd(position), 2.3 + 2.9 * smoothstep(0.4, 0.9, i * 0.23 / T), 1.05, 14.0), 0.4)      # they step harder and harder, and in the end nobody is left standing in the middle
 	_beat(1.25, T, func(i): _act("kick"); _v({"f": "ring", "at": _gnd(position) + Vector3.UP * 1.1, "u": _dir(i * 0.3), "n": _many(26), "s": 8.5 * _pace(), "r0": 1.4, "life": 5.0}), 1.0); return T + 0.4
@@ -67,15 +67,15 @@ func _a_mira_confetti() -> float:       # two of them, loaded to the brim. It sl
 		for q in l: var d: Vector3 = c - q; d.y = 0.0; _line(q, d, 25.0, 1.8, 1.0, 18.0); sched(1.0, func(): _act("pop", [q]); _v({"f": "ring", "at": q + Vector3.UP * 1.1, "u": d, "n": _many(10), "arc": 0.8, "h": 1 + int(heat > 0.5), "s": 23.0, "a": -8.0, "r0": 1.2, "life": 2.8})))
 	_beat(0.4, SPELL, func(i): _shower(8, 17.0, 6.5, Vector3(0.4 * sin(i * 0.9), -1.0, 0.4 * cos(i * 0.7)))); return gap * 4.0 + 0.9
 func _a_mira_replyall() -> float:       # one short question, and then everybody answers, to everybody. Every other answer is not even for you
-	_named("mira_replyall"); _act("say", ["reply"]); _volley(7, 1.0, 16.0, {"a": -10.0, "life": 3.1})
+	_named("mira_replyall"); _volley(7, 1.0, 16.0, {"a": -10.0, "life": 3.1})
 	for k in 4: _then(1.0 + 1.3 * k, func():
 		var c: Vector3 = target.global_position; var m := 3 + k + int(1.5 * heat); var a0 := randf() * TAU; var l := range(m).map(func(i): return _gnd(c + _dir(a0 + i * TAU / m) * 20.0) + Vector3.UP * 1.1); _act("re", [k + 1, l])
 		for i in m: sched(0.5 + 0.09 * i, func(): if is_instance_valid(target): var d: Vector3 = target.global_position - l[i]; d.y = 0.0; _v({"f": "ring", "at": l[i], "u": d, "n": 2 + _many(3) - i % 2, "arc": 0.7, "s": 9.0 * _pace(), "r0": 0.4, "life": 4.6})))
 	return SPELL + 0.6
 func _a_mira_candles() -> float:        # it is somebody's birthday, it always is. Walk up to them before they burn down
-	_named("mira_candles"); _act("say", ["candles"]); var T := 5.4; var m := 3 + mini(_alive().size() - 1, 3); var a0 := randf() * TAU; var c: Vector3 = target.global_position; candles = range(m).map(func(i): return [_gnd(c + _dir(a0 + i * TAU / m) * 8.5), true]); _act("candles", [candles.map(func(q): return q[0]), T])
+	_named("mira_candles"); var T := 5.4; var m := 3 + mini(_alive().size() - 1, 3); var a0 := randf() * TAU; var c: Vector3 = target.global_position; candles = range(m).map(func(i): return [_gnd(c + _dir(a0 + i * TAU / m) * 8.5), true]); _act("candles", [candles.map(func(q): return q[0]), T])
 	for k in int(T / 0.1): sched(0.1 * k, func():
-		for i in candles.size(): if candles[i][1] and _alive().any(func(p): return Vector2(p.global_position.x - candles[i][0].x, p.global_position.z - candles[i][0].z).length() < 2.7): candles[i][1] = false; _act("puff", [i]); if candles.all(func(q): return not q[1]): _act("hush"); _act("say", ["wish"]))
+		for i in candles.size(): if candles[i][1] and _alive().any(func(p): return Vector2(p.global_position.x - candles[i][0].x, p.global_position.z - candles[i][0].z).length() < 2.7): candles[i][1] = false; _act("puff", [i]); if candles.all(func(q): return not q[1]): _act("hush"))
 	_beat(0.8, T - 0.6, func(i): _wheel(20, 7.5, i * 0.31)); _beat(1.3, T - 0.6, func(i): _volley(5 + i % 2, 0.7, 11.0), 1.2)
 	sched(T, func():
 		for q in candles: if q[1]: _act("bang", [q[0]]); _ring(q[0], 24.0, 15.0, 13.0); _v({"f": "ring", "at": q[0] + Vector3.UP * 1.1, "u": _dir(q[0].x), "n": _many(18), "s": 8.0, "r0": 1.0, "life": 4.0})
@@ -88,7 +88,6 @@ func _last() -> float:         # nobody leaves before the last song, and it is a
 
 func on_act(k: String, a: Array) -> void:
 	match k:
-		"say": bark(a[0])
 		"pop": _pop(a[0] + Vector3.UP * 1.5, 26, 12.0); Sfx.at("burst", a[0], 0.0, 1.1); Fx.I.add_shake(0.2); doll.arm.r = 1.0
 		"kick": Sfx.at("thwack", position, -4.0, 1.3); for g in guests: if is_instance_valid(g): g.atk = 1.0; Fx.shell(g.global_position + Vector3.UP, 1.6, me().c, 0.3, true)
 		"conga": guests_t = a[0]; steps_m = [position]; for i in 5: _later(0.05 * i, func(): var g := Rig.new().build("tourist", [Color("3fb8a8"), Color("ff8a3d"), Color("8a6ae0"), Color("ffc93d"), Color("ff6fc8")][i], Color("e8dcc0"), Color("e8a890"), Color("ff5ce1"), 1.25); g.top_level = true; add_child(g); g.global_position = position; guests.append(g))      # one a frame

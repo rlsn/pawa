@@ -123,7 +123,7 @@ static func _heed(f: int, k: String, at: Vector3, eid: int) -> void:
 static func _show(f: int, k: String, at: Vector3, eid: int) -> void:
 	var mine := f == Net.my_id; var who := Game.peer_node(f); var col := color_of(f); var e: Enemy = Enemies.I.by_id.get(eid)
 	if k in ["attack", "goto", "hold", "rescue", "boss"] and at != Vector3.INF:
-		Game.marks[f] = {"p": at + Vector3.UP * 1.2, "k": "help" if k == "rescue" else k, "b": "", "t": LIFE, "o": k, "eid": eid if e else 0, "at": at, "st": ""}; if mine: Awards.note("mark")
+		Game.marks[f] = {"p": at + Vector3.UP * 1.2, "k": "help" if k == "rescue" else k, "b": "", "t": LIFE, "o": k, "eid": eid if e else 0, "at": at, "st": "", "who": name_of(f)}; if mine: Awards.note("mark")
 		Fx.shell(at + Vector3.UP * 0.15, 2.5, row(k)[2], 0.5, true)
 	elif Game.marks.get(f, {}).has("o"): Game.marks.erase(f)      # it is not about that place any more
 	Sfx.play("ui", -4.0, 1.4) if mine or k != "rescue" else Sfx.play("ping", -5.0)
@@ -132,6 +132,7 @@ static func _show(f: int, k: String, at: Vector3, eid: int) -> void:
 	read[f] = [k, eid, t]; if who and not (mine and not mates().is_empty()): Fx.word(who.center() + Vector3.UP * 1.5, Loc.t(row(k)[1]), col.lightened(0.3), false, 1.8)
 	if not mine: Game.toast(words(f, k, at, e), Color("ff7a7a") if k == "rescue" else row(k)[2], "c_" + k)
 
+static func name_of(f: int, then := "") -> String: return Game.name_of(f) if f == Net.my_id or Net.peers.has(f) else then      # then: what they were called, when they are gone
 static func color_of(f: int) -> Color: return Game.HERO_COLORS[posmod(Game.color if f == Net.my_id else Net.peers.get(f, {}).get("color", 0), Game.HERO_COLORS.size())]
 
 static func words(f: int, k: String, at: Vector3, e: Enemy) -> String:
