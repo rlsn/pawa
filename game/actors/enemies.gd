@@ -231,7 +231,7 @@ func _roll(e: Enemy, id: int, wx: Dictionary) -> Dictionary:
 	var got: Dictionary
 	if e.boss:
 		if e.type == Geo.DAIS.boss: got = Loot.lady(rng, Floors.pay(Geo.DAIS.b))
-		elif Geo.GUEST.has(e.type): got = (e as Persona).spoils(rng, Floors.pay(Geo.arena(e.type).b), Geo.arena(e.type).b)
+		elif Geo.GUEST.has(e.type): got = (e as Persona).spoils(rng, Floors.pay(Geo.arena(e.type).b) + Story.up(e.type), Geo.arena(e.type).b)
 		else:
 			var sig: String = BossDB.B[e.type].sig
 			var won: bool = not book.sigs.has(sig) and rng.randf() < Loot.sig_chance

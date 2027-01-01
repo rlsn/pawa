@@ -6,7 +6,8 @@ const root = path.join(__dirname, '..'), godot = process.argv[2] || process.env.
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 let fails = 0; const check = (name, ok, more = '') => { console.log((ok ? '  ok   ' : '  FAIL ') + name + (ok ? '' : '  ' + JSON.stringify(more))); if (!ok) fails++; };
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const until = async (f, ms = 12000) => { const t = Date.now(); let v; while (Date.now() - t < ms) { v = await f(); if (v) return v; await sleep(250); } return v; };
+const SLOW = Number(process.env.SLOW || 1);      // a computer that takes a minute to make a world: SLOW=3
+const until = async (f, ms = 12000) => { ms *= SLOW; const t = Date.now(); let v; while (Date.now() - t < ms) { v = await f(); if (v) return v; await sleep(250); } return v; };
 
 const socks = new Set(); server.on('connection', s => { socks.add(s); s.on('close', () => socks.delete(s)); });
 class Player {
@@ -20,10 +21,10 @@ class Player {
     this.p = spawn(godot, ['--headless', '--audio-driver', 'Dummy', '--max-fps', '60', '--path', path.join(root, 'game'), '--', '--play=test_net', '--scene=net', '--lang=en', '--ws=' + ws, '--ctl=http://127.0.0.1:' + this.ctl.address().port + '/'],
       { windowsHide: true, env: { ...process.env, APPDATA: home, LOCALAPPDATA: home, HOME: home, XDG_DATA_HOME: home, XDG_CONFIG_HOME: home, XDG_CACHE_HOME: home } });
     for (const s of [this.p.stdout, this.p.stderr]) s.on('data', d => this.log += d);
-    this.home = home; await Promise.race([this.up, sleep(60000).then(() => { throw Error(this.name + ' did not start\n' + this.log); })]);
+    this.home = home; await Promise.race([this.up, sleep(60000 * SLOW).then(() => { throw Error(this.name + ' did not start\n' + this.log); })]);
   }
   do(...m) {
-    return new Promise((res, rej) => { const t = setTimeout(() => rej(Error(this.name + ' never finished ' + m[0] + '\n' + this.log.slice(-3000))), 45000); this.done = v => { clearTimeout(t); res(v); }; const w = this.waiting; this.waiting = null; w.end(JSON.stringify(m)); });
+    return new Promise((res, rej) => { const t = setTimeout(() => rej(Error(this.name + ' never finished ' + m[0] + '\n' + this.log.slice(-3000))), 45000 * SLOW); this.done = v => { clearTimeout(t); res(v); }; const w = this.waiting; this.waiting = null; w.end(JSON.stringify(m)); });
   }
   async stop() { this.waiting?.end('["end"]'); await Promise.race([new Promise(r => this.p.once('close', r)), sleep(8000)]); if (process.platform === 'win32' && this.p.exitCode === null) spawn('taskkill', ['/T', '/F', '/PID', String(this.p.pid)], { windowsHide: true }); else this.p.kill(); this.ctl.close(); try { fs.rmSync(this.home, { recursive: true, force: true }); } catch {} }
 }

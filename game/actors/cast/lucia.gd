@@ -11,7 +11,7 @@ var relaxed := false              # it is all said, and this is only for fun
 var pile: MeshInstance3D       # what she carries in the other hand
 
 func _init() -> void:
-	who = "lucia"; split = 1.0; flees = true; var t: Tale = Story.tale("lucia"); if t: n = t.rank(); relaxed = t.after()
+	who = "lucia"; split = 1.0; var t: Tale = Story.tale("lucia"); if t: n = t.rank(); relaxed = t.after()
 	cards = {"coffee": "Everybody's Coffee", "notes": "Taking Notes", "papers": "Those Were in Order", "filing": "Alphabetical Order", "staple": "Copy, Copy, Copy", "sorry": "Sorry, Sorry, Sorry", "meeting": "Five Minutes, Everybody", "delegate": "Delegation", "chart": "This Box Is You", "deadline": "The Deadline Has Moved", "personal": "Nothing Personal", "two": "My Two O'Clock", "five": "Five O'Clock"}
 func acts() -> Array:
 	## Six at least. As long as a half holds fewer, she uses whatever she has learned so far.
@@ -20,8 +20,7 @@ func acts() -> Array:
 	return l if l.size() >= 6 else (ACTS[type][0] + ACTS[type][1]).filter(knows)
 func _share() -> float: return 0.32 + 0.04 * n
 func _v(d: Dictionary) -> void: super({"c2": 6 if relaxed else [1, 13, 3, 9][n - 1]}.merged(d, true))
-func bark(k: String) -> void: var s := k + ("h" if relaxed else str(n)); Story.bark(who, s if Story.BARKS.lucia.has(s) else k)
-func _say(k: String) -> void: _act("say", [k])
+func bark(k: String) -> void: if k in SAID: var s := k + ("h" if relaxed else str(n)); Story.bark(who, s if Story.BARKS.lucia.has(s) else k)
 func spoils(rng: RandomNumberGenerator, lv: int, b: int) -> Dictionary:
 	## Whatever she was carrying.
 	var out := {"gold": Loot.bounty(lv), "items": [Loot.module(rng, "goods", lv + 2.0 + n, 0.0, -1, 0, b)]}
@@ -55,13 +54,13 @@ func _go() -> void:      # she drops all of it
 
 # ------------------------------------------------------------------ the intern
 func _a_lucia_coffee() -> float:      # she runs past you with a full tray, and it does not stay full
-	_named("coffee"); _say("coffee")
+	_named("coffee")
 	for w in 3: _then(0.2 + 2.05 * w, func():
 		var d := _flat(position).rotated(Vector3.UP, 0.32 * (1.0 if w % 2 else -1.0)); var s := d.cross(Vector3.UP); _run(d, 0.85, 26.0, 0.9)
 		for i in 5: sched(0.95 + 0.17 * i, func(): var q := _gnd(position + s * (3.2 if i % 2 else -3.2)); _act("thing", ["cup", q, 1.0]); _bomb(q, 2.7, 1.0, 9, 16.0)))
 	_beat(1.0, 5.4, func(i): _volley(4 + i % 2, 0.7, 9.0), 1.2); return 6.4
 func _a_lucia_notes() -> float:      # she writes down where you go, and then reads it out. Do not cross your own steps
-	_named("notes"); _say("notes"); var l := {}; var steps := []
+	_named("notes"); var l := {}; var steps := []
 	for i in 10: _then(0.35 + 0.3 * i, func():
 		for p in _alive():
 			var q := _gnd(p.global_position); if l.has(p.pid) and l[p.pid].distance_to(q) < 1.9: continue
@@ -69,7 +68,7 @@ func _a_lucia_notes() -> float:      # she writes down where you go, and then re
 	for i in 20: _then(3.7 + 0.13 * i, func(): if i < steps.size(): _tele(steps[i], 3.0, 0.95, 18.0))
 	_beat(0.62, 3.0, func(i): _wheel(17, 7.0, i * 0.29), 3.6); _beat(1.1, 5.6, func(i): _volley(3 + i % 2, 0.6, 9.5), 0.8); return 6.7
 func _a_lucia_papers() -> float:      # everything flies apart, hangs there, and she calls it back. Then it comes from behind you
-	_named("papers"); _say("papers")
+	_named("papers")
 	_beat(1.75, 5.0, func(w):
 		_act("oops"); for r in 2: _pause(16 + 8 * r, 17.0 + 9.0 * r, 0.9, w * 0.3 + r * 0.16, func(l):
 			_let_go(l, func(x, _k): return x - position, 0.02, {"life": 0.75}); _then(0.72, func():
@@ -77,7 +76,7 @@ func _a_lucia_papers() -> float:      # everything flies apart, hangs there, and
 				for h in 2: _let_go(range(h, l.size(), 2).map(func(k): return l[k]), func(x, _k): return home_to - x, v, {"life": maxf((far - 6.5 * h) / v, 0.5), "size": 0.6}))), 0.3)      # every other one falls on the way, or there would be no room left between them
 	_beat(0.95, 5.6, func(i): _volley(4 + i % 2, 0.8, 10.0), 0.9); return 6.5
 func _a_lucia_filing() -> float:      # one drawer after the other, from A to F. Step into the one that has just been shut
-	_named("filing"); _say("filing"); var gap := 0.46 * _slack(); var t := 0.3
+	_named("filing"); var gap := 0.46 * _slack(); var t := 0.3
 	for w in 2:
 		var u := _way(); var order := range(6); if w == 1: order.reverse()
 		_then(t, func():
@@ -86,7 +85,7 @@ func _a_lucia_filing() -> float:      # one drawer after the other, from A to F.
 		t += 1.35 + gap * 6.0
 	_beat(0.75, t - 0.8, func(i): _wheel(13, 7.5, i * 0.31), 0.9); return t + 0.2
 func _a_lucia_staple() -> float:      # three at a time, always from somewhere else. Change your mind at every click
-	_named("staple"); _say("staple"); _beat(0.92, 5.6, func(i):
+	_named("staple"); _beat(0.92, 5.6, func(i):
 		_leap(_place(1, 8.0, 13.0), 0.42, 2.2); for j in 3: _then(0.5 + 0.12 * j, func(): _act("click"); _volley(3, 0.26, 16.0, {"u": _flat(position).rotated(Vector3.UP, 0.31 * j * (1.0 if i % 2 else -1.0)), "look": Barrage.DART, "c": 11, "c2": 2}))
 		if i % 2: _then(0.6, func(): _wheel(14, 7.0, i * 0.4)), 0.2)
 	return 6.3
@@ -98,14 +97,14 @@ func _a_lucia_sorry() -> float:       # she comes up to you and bows, and the fl
 
 # ------------------------------------------------------------------ the team lead
 func _a_lucia_meeting() -> float:     # everything but her table is hit. Come and sit down, and leave when it is over
-	_named("meeting"); _say("meeting")
+	_named("meeting")
 	for w in 2: _then(0.1 + 3.2 * w, func():
 		var q := _fit(_place(1, 5.0, 8.0)); _leap(q, 0.35, 2.0); turn_t = 3.0; _act("table", [q, 1.75])
 		for r in [12.6, 20.4]: var m := int(TAU * r / 7.6); for k in m: _tele(_gnd(q + _dir((k + 0.5 * int(r > 15.0)) * TAU / m) * r), 4.6, 1.75, 24.0)
 		sched(1.8, func(): _act("thanks", [q]); _tele(q, TABLE - 0.6, 1.0, 22.0); _v({"wait": 1.0, "f": "ring", "at": q + Vector3.UP * 1.1, "u": _dir(w * 0.2), "n": _many(26), "s": 8.0 * _pace(), "r0": 1.0, "life": 5.0})))
 	_beat(0.9, 5.4, func(i): _wheel(9, 6.5, i * 0.45, {"r0": TABLE + 0.6}), 0.9); return 6.4
 func _a_lucia_delegate() -> float:    # a pile for you, a pile for you and a pile for you, and each of them has something to say
-	_named("delegate"); _say("delegate"); var a0 := randf() * TAU; var from := _gnd(target.global_position)
+	_named("delegate"); var a0 := randf() * TAU; var from := _gnd(target.global_position)
 	for i in 4 + int(heat > 0.6): _then(0.2 + 0.35 * i, func():
 		var q := _gnd(from + _dir(a0 + i * 2.4) * (10.0 + i % 2 * 3.0)); _tele(q, 2.2, 1.0, 16.0); sched(0.75, func(): _act("thing", ["pile", q, 4.8]))
 		for j in 3: _then(1.3 + 1.3 * j + 0.1 * i, func(): var o := q + Vector3.UP * 1.1; var m := maxi(_many(5), 2); _v({"f": "ring", "at": o, "u": (_aim(target, o) * Vector3(1, 0, 1) + Vector3(0.01, 0, 0)).rotated(Vector3.UP, (j - 1) * 1.4 / (m - 1)), "n": m, "arc": 0.93, "s": 9.0 * _pace(), "r0": 0.6, "life": 5.0})))
@@ -113,7 +112,7 @@ func _a_lucia_delegate() -> float:    # a pile for you, a pile for you and a pil
 
 # ------------------------------------------------------------------ the director
 func _a_lucia_chart() -> float:       # it is drawn from the top down, and at the bottom there is you
-	_named("chart"); _say("chart")
+	_named("chart")
 	for w in 2: _then(0.2 + 3.1 * w, func():
 		var c: Vector3 = target.global_position; var u := _way(); var s := u.cross(Vector3.UP); var o := c - u * 19.0; var rows := [[0.0], [-8.0, 8.0], [-13.0, -4.6, 4.6, 13.0]]
 		for r in 3: for k in rows[r].size():
@@ -122,7 +121,7 @@ func _a_lucia_chart() -> float:       # it is drawn from the top down, and at th
 		_then(1.45, func(): var q := _gnd(target.global_position); _act("box", [q]); _tele(q, 4.4, 1.0, 26.0)))
 	_beat(0.7, 5.8, func(i): _wheel(15, 7.5, -i * 0.27), 0.8); return 6.5
 func _a_lucia_deadline() -> float:    # it comes across the whole floor. Go through it, and it is moved forward
-	_named("deadline"); _say("deadline"); var step := lerpf(0.42, 0.33, rush); var t := 0.2
+	_named("deadline"); var step := lerpf(0.42, 0.33, rush); var t := 0.2
 	for w in 3:
 		_then(t, func():
 			var u := _flat(position) * (1.0 if w % 2 else -1.0); var s := u.cross(Vector3.UP); var c: Vector3 = target.global_position; if w == 0: _act("bell")
@@ -138,7 +137,7 @@ func _a_lucia_personal() -> float:    # she says nothing at all. A straight line
 		for j in 3: _then(1.45 + 0.2 * j, func(): _line(_gnd(position), _flat(position).rotated(Vector3.UP, (j - 1) * 0.34), 40.0, 1.1, 0.95, 16.0)))
 	_beat(0.95, 5.6, func(i): _wheel(14, 8.0, i * 0.4), 1.0); return 6.4
 func _a_lucia_two() -> float:         # the big hand goes round. Go with it, and mind the small one
-	_named("two"); _say("two"); var c: Vector3 = target.global_position; var a0 := randf() * TAU; var side := _side(); var gap := 0.42 * _slack(); var m := maxi(int(5.6 / gap), 8)
+	_named("two"); var c: Vector3 = target.global_position; var a0 := randf() * TAU; var side := _side(); var gap := 0.42 * _slack(); var m := maxi(int(5.6 / gap), 8)
 	_act("clock", [_gnd(c), gap * m + 1.0])
 	for i in m: _then(0.35 + gap * i, func():
 		var a := a0 + side * i * TAU / 12.0; _line(_gnd(c + _dir(a) * 3.4), _dir(a), 22.0, 1.9, 0.95, 18.0); if i % 2 == 0: _line(_gnd(c - _dir(a0 + side * i * TAU / 30.0) * 4.5), -_dir(a0 + side * i * TAU / 30.0), 13.0, 1.5, 0.95, 14.0)
@@ -153,13 +152,12 @@ func _last() -> float:                # everything she has written today hangs i
 	for g in 4: _then(five + 0.3 * g, func(): _let_go(range(g, held.size(), 4).map(func(k): return held[k]), func(x, k): return _aim(target, x).rotated(Vector3.UP, 0.25 * (k % 3 - 1)), 8.5 * _pace()))
 	_beat(0.9, 5.6, func(i): _volley(3 + i % 2, 0.6, 10.0), 1.4); return 6.6
 func _a_lucia_down() -> float:        # for whoever stays up there: a paper plane each, with a note on it
-	_say("air"); for k in 2 + phase: sched(0.7 * k, func(): for p in _high(): _flak(p, 4.4, 1.0); _spear(center(), p, 1.3, 1.1))
+	for k in 2 + phase: sched(0.7 * k, func(): for p in _high(): _flak(p, 4.4, 1.0); _spear(center(), p, 1.3, 1.1))
 	return 3.4
 
 # ------------------------------------------------------------------ what everybody sees
 func on_act(k: String, a: Array) -> void:
 	match k:
-		"say": bark(a[0])
 		"oops": doll.arm.l = 1.0; doll.arm.r = 1.0; Sfx.at("lady_page", position, 3.0, 0.9); Fx.shell(center(), 6.0, me().c, 0.4)
 		"click": doll.arm.r = 1.0; Sfx.at("slot", position, 0.0, 1.5)
 		"bell": Sfx.at("bell", position, 2.0, 1.2); Fx.shell(center(), 16.0, me().c, 0.7, true)

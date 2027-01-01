@@ -24,11 +24,12 @@ var asked_t := 0.0; var quiet_t := 0.0; var fun := 6.0; var closing := -1.0; var
 
 class Guest extends Node3D:
 	## Somebody of the cast on their own feet.
-	var who := ""; var rig: Rig; var goal: Vector3; var leaves := false; var waved := false; var speed := 11.0; var dance_t := 0.0; var held: MeshInstance3D; var body: Node3D
+	var who := ""; var rig: Rig; var goal: Vector3; var leaves := false; var waved := false; var speed := 11.0; var dance_t := 0.0; var held: MeshInstance3D; var body: Node3D; var lady := {}; var t := 0.0
 	func _ready() -> void:
 		var w: Dictionary = Story.WHO[who]
-		rig = Guise.of(who); body = rig; add_child(rig)      # LADY CLAUDE too: for once no taller than you, and with her hair up
-		var l := Label3D.new(); l.font = Kit.font("bold"); l.text = Loc.t(w.n); l.font_size = 60; l.outline_size = 16; l.pixel_size = 0.006; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.position.y = rig.get_meta("high", 2.4); l.modulate = (w.c as Color).lightened(0.3); l.visibility_range_end = 40.0; add_child(l)
+		if who == "claude": body = Node3D.new(); add_child(body); lady = Lady.doll(body); body.scale = Vector3.ONE * 1.35      # no player model, and for once hardly taller than you
+		else: rig = Guise.of(who); body = rig; add_child(rig)
+		var l := Label3D.new(); l.font = Kit.font("bold"); l.text = Loc.t(w.n); l.font_size = 60; l.outline_size = 16; l.pixel_size = 0.006; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.position.y = 2.75 if rig == null else rig.get_meta("high", 2.4); l.modulate = (w.c as Color).lightened(0.3); l.visibility_range_end = 40.0; add_child(l)
 	func here() -> bool: return Vector2(position.x - goal.x, position.z - goal.z).length() < 0.4
 	func hold(m: Mk) -> void: held = MeshInstance3D.new(); held.mesh = m.mesh(); held.material_override = MuseumUi.mat_of(Kit.SUN); held.position = Vector3(0, 1.18, -0.52); body.add_child(held)
 	func _process(dt: float) -> void:
@@ -39,6 +40,7 @@ class Guest extends Node3D:
 		if far > 0.6: body.rotation.y = lerp_angle(body.rotation.y, atan2(-to.x, -to.z), dt * 10.0)
 		elif d < 16.0: body.rotation.y = lerp_angle(body.rotation.y, atan2(-o.x, -o.z), dt * 4.0)
 		if leaves and far < 1.0: Fx.shell(global_position + Vector3.UP, 4.0, Story.WHO[who].c, 0.4, true); queue_free(); return
+		if rig == null: t += dt; body.position.y = 0.06 + 0.05 * sin(t * 1.5); lady.head.rotation = Vector3(0.04 * sin(t * 0.9), 0.12 * sin(t * 0.5), 0.03 * sin(t * 0.7)); lady.hair.rotation = lady.head.rotation * 0.5; return
 		if far < 0.6 and d < 12.0 and not waved: waved = true; rig.act = 6; rig.act_t = 0.0; dance_t = 2.4
 		dance_t -= dt; if dance_t <= 0.0: rig.act = -1
 		if far > 0.6: rig.act = -1

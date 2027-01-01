@@ -104,6 +104,7 @@ func _hidden(r: int) -> void:
 	var hot_c := Enemies.I.hot_camps()
 	for c in Enemies.I.camps: if (hot_c.has(c.id) or Game.found.has(str(c.id))) and Geo.where(c.p + Vector3.UP) == r: var q: Vector2 = w2.call(c.p); if _seen(q): glyph(self, q, "camp", 1.0)
 	for q in Game.puppets.values(): if Geo.where(q.global_position) == r: _mate(w2.call(q.global_position), q)
+	_folk(w2, r)
 	for f in Game.marks: if Geo.where(Game.marks[f].p) == r: _ping(w2.call(Game.marks[f].p))
 	_me(w2.call(Game.player.global_position))
 	var x: float = side.x; var y: float = side.y; var bw: float = side.w; Kit.text(self, Vector2(x, y), Loc.t(Geo.BIOME_NAME[b]), 46, Color.WHITE, "head", 0, bw); y += 32
@@ -121,6 +122,17 @@ func _mate(v: Vector2, q: Puppet) -> void:
 	if not _seen(v): return
 	var a := 1.0 if q.age < 3.0 else 0.4; draw_circle(v, 9, Color(Kit.INK, a), true, -1, true); draw_circle(v, 6.5, Color(Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()], a), true, -1, true)
 	Kit.text(self, v + Vector2(0, -14), q.pname + ("" if a == 1.0 else "  " + Loc.f("{0} s ago", [int(q.age)])), 14, Color(1, 1, 1, maxf(a, 0.7)), "bold", 1, 0.0, 5)
+
+func _folk(w2: Callable, r: int, tip := {}) -> Dictionary:
+	## Whoever lives or waits here (Story.visit), once you have seen the place: a face in their colour.
+	var near: Dictionary = Story.page.get("near", {}) if Story.on() else {}
+	for w in near:
+		var s: Array = near[w]; var p := Vector3(s[0], s[1], s[2]); if Geo.where(p + Vector3.UP) != r or not Game.fog.knows(p): continue
+		var v: Vector2 = w2.call(p); if not _seen(v): continue
+		var h := hot("f" + w, Rect2(v - Vector2(12, 12), Vector2(24, 24))); var k := 1.0 + 0.3 * h; draw_circle(v, 11.0 * k, Kit.INK, true, -1, true); draw_circle(v, 8.5 * k, Story.WHO[w].c, true, -1, true)
+		for d in [-1, 1]: draw_circle(v + Vector2(d * 3.2, -1.0) * k, 1.7 * k, Kit.INK, true, -1, true)
+		if hover == "f" + w: tip = {"p": v, "t": Loc.t("Radio" if w == "thea" else Story.WHO[w].n), "s": Loc.t("Here to talk") if str(s[3]) == "" else Loc.f("Level {0}", [Floors.lv(World.I.biome(p.x, p.z, p.y)) + Story.up(str(s[3])) + 1]) + "\n" + Loc.t("Fights whoever asks for it")}
+	return tip
 
 func _ping(v: Vector2) -> void:
 	if _seen(v): draw_arc(v, 10.0 + 8.0 * fmod(age, 1.0), 0, TAU, 24, Color(Kit.SUN, 1.0 - fmod(age, 1.0)), 4.0, true); Kit.diamond(self, v, 9.0, Kit.INK); Kit.diamond(self, v, 6.0, Kit.SUN)
@@ -154,7 +166,7 @@ func _world() -> void:
 	_clouds(0)
 	if not nxt.is_empty() and not travel:      # a suggestion, not an order
 		var p0: Vector2 = w2.call(here); var p1: Vector2 = w2.call(Vector3(nxt.p.x, 0, nxt.p.y)); for l in _cut(PackedVector2Array([p0, p1])): draw_dashed_line(l[0], l[-1], Color(Kit.INK, 0.8), 6.0, 13.0); draw_dashed_line(l[0], l[-1], Color.WHITE, 2.6, 13.0)
-	if not travel: tip = _places(w2, here, tip, near)
+	if not travel: tip = _places(w2, here, tip, near); tip = _folk(w2, 0, tip)
 	for id in Game.poi.nodes:
 		var d: Dictionary = Game.poi.nodes[id].d; var q: Vector2 = w2.call(d.p); if Geo.where(d.p) > 0 or not _seen(q): continue
 		if d.t == "station":

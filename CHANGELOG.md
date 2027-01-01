@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.22.0
+
+**The old bosses are back**
+- OLD GROWTH, THE HEADHUNTER, MELTDOWN, ABSOLUTE ZERO, BLUE SCREEN, TERMS OF SERVICE and THE LEGACY SYSTEM stand in their arenas again, with the attacks you know and new ones on top: six in every phase.
+- Every phase has a health bar of its own. Empty one and the next begins, full. One big hit no longer skips a phase, and the marks under the bar show how many are left.
+- Where a boss has somebody behind it, they step out as its last phase, after everything the boss itself can do.
+- MIRA and NOOR together have a health bar each.
+
+**The people of this world live in it**
+- Ash, Odette, Petra, Bianca, Roxy, Vera and Ada are out in their own regions. Fighting them is up to you: talk to them first, and take them up on it. They are one level above the region they live in, and pay in coins and loot, not in perks.
+- Once you have explored the place where somebody is, the map shows a small face there.
+- Lucia, Nico, Goldie and the others who travel still turn up in more than one place.
+- Too strong for you? Run. They stop, go home and are well again, and you can come back later.
+- They speak when you speak to them, and when a fight turns. No more remarks out of nowhere.
+- They are built as simply as you are now, with plain eyes, and each still has something nobody else wears.
+
+**LADY CLAUDE is herself again**
+- She comes out of her book as the lady you know, from the first second. She still has just as much to say.
+
 ## 0.21.1
 
 **Arcades never wear out**

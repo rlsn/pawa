@@ -9,7 +9,6 @@ var fresh := false             # it is new to you
 var title := ""; var title_t := 99.0      # the name of an attack
 var name_of: Array = []; var name_t := 99.0      # who has just come in: name, what they stand for, colour
 var faces := {}                # who -> the stage their portrait was taken on
-var mask := {}                 # who -> another portrait, as long as they look like that (LADY CLAUDE after midnight)
 var todo := []                 # whose is still to be taken
 var more := true               # somebody is still to be made, see Guise.ahead
 var lamp := []                 # [middle, radius] of the light that is safe to stand in, see the porch light of cast/margot.gd
@@ -27,19 +26,19 @@ func prepare() -> void:
 	## Takes the portraits once, while a world is being entered, so that nothing has to be made ready in the middle of a fight.
 	if not faces.is_empty() or not todo.is_empty() or DisplayServer.get_name() == "headless": return
 	Story.wake(); for w in Story.WHO: if Guise.has(w): todo.append(w)      # one a frame
-	todo.append("lady")
+	todo.append("claude")
 func portrait(w: String) -> void:
 	## Once more for whoever has changed since.
 	if faces.has(w): faces[w].queue_free()
-	if w == "lady": _her(); return
+	if w == "claude": _her(); return
 	var v := MuseumUi.room(self, Vector2i(192, 192)); var r := Guise.of(w); v.get_node("hall").add_child(r); r.scale = Vector3.ONE; r.animate(0.02, 0.0); r.rotation.y = PI - 0.35
 	v.get_node("cam").look_at_from_position(Vector3(0, 1.74, 2.35), Vector3(0, 1.66, 0)); v.render_target_update_mode = SubViewport.UPDATE_ONCE; faces[w] = v; _strike(r)
 
 func _strike(n: Node) -> void: var i := n.get_instance_id(); get_tree().create_timer(3.0).timeout.connect(func(): if is_instance_id_valid(i): instance_from_id(i).queue_free())      # the picture stays, and by then somebody may have taken another
 func _her() -> void:
-	## LADY CLAUDE after midnight is no player model.
+	## LADY CLAUDE is no player model.
 	var v := MuseumUi.room(self, Vector2i(192, 192)); var g := Node3D.new(); v.get_node("hall").add_child(g); var o := Lady.doll(g); o.book.visible = false; o.head.rotation = Vector3(-0.05, 0.12, 0.06); g.rotation.y = PI - 0.35
-	v.get_node("cam").look_at_from_position(Vector3(0, 1.30, 2.05), Vector3(0, 1.22, 0)); v.render_target_update_mode = SubViewport.UPDATE_ONCE; faces["lady"] = v; _strike(g)
+	v.get_node("cam").look_at_from_position(Vector3(0, 1.30, 2.05), Vector3(0, 1.22, 0)); v.render_target_update_mode = SubViewport.UPDATE_ONCE; faces["claude"] = v; _strike(g)
 
 func _process(dt: float) -> void:
 	visible = Game.playing
@@ -79,7 +78,7 @@ func _draw() -> void:
 	var speaks := t < s.length() * (0.034 if Loc.lang == "en" else 0.07)
 	if who == "hand": _quill(face, a)
 	elif who == "thea" and not Story.home("street"): _radio(face, a, speaks)
-	elif faces.has(mask.get(who, who)): var bob := absf(sin(t * 13.0)) * 3.0 if speaks else 0.0; draw_texture_rect(faces[mask.get(who, who)].get_texture(), Rect2(face.position - Vector2(0, bob), face.size), false, Color(1, 1, 1, a))
+	elif faces.has(who): var bob := absf(sin(t * 13.0)) * 3.0 if speaks else 0.0; draw_texture_rect(faces[who].get_texture(), Rect2(face.position - Vector2(0, bob), face.size), false, Color(1, 1, 1, a))
 	var x := face.end.x + 18.0; Kit.text(self, Vector2(x, r.position.y + 28), Loc.t(q.n), 16, Color(col.lightened(0.25), a), "bold", 0, r.end.x - x - 90.0)
 	if fresh and line[0] != "": var nw := Loc.t("New"); var ww := Kit.width(nw, 13, "bold") + 16.0; Kit.box(self, Rect2(r.end.x - ww - 12, r.position.y + 11, ww, 21), Kit.q(Color(Kit.SUN, a)), Color(0, 0, 0, 0), 0, 6); Kit.text(self, Vector2(r.end.x - 12 - ww * 0.5, r.position.y + 26), nw, 13, Color(Kit.INK, a), "bold", 1)
 	var room := r.end.x - x - 18.0; var fs := 22 if Kit.lines(s, room, 22, "bold").size() <= 2 else 18; var shown := int(t / (0.034 if Loc.lang == "en" else 0.07)); var y := r.position.y + 57.0

@@ -104,7 +104,7 @@ func _judge(dt: float) -> void:
 	if not _broken(p): owed = maxf(owed - dt * 2.5, 0.0); told_off = false; return
 	owed += dt / GRACE[rule]; if owed > 0.4 and not told_off: told_off = true; Fx.word(p.center() + Vector3.UP * 1.3, _advice(), WAX, false, 0.9)
 	if owed < 1.0: return
-	owed = -1.5; told_off = false; p.hurt(FEE * dm, 0, Vector3.UP * 7.0, self); Fx.shell(p.center(), 3.5, WAX, 0.4, true); Sfx.play("deny", -6.0); if not barked.has("broke"): barked["broke"] = 1; bark("broke")
+	owed = -1.5; told_off = false; p.hurt(FEE * dm, 0, Vector3.UP * 7.0, self); Fx.shell(p.center(), 3.5, WAX, 0.4, true); Sfx.play("deny", -6.0)
 
 # ------------------------------------------------------------------ the terms
 func _a_vera_ground() -> float:    # pages do not count as ground. She never said that they would stay
@@ -187,7 +187,7 @@ func on_act(k: String, a: Array) -> void:
 			rule = a[0]; rule_name = Loc.t(cards.get(a[1], a[1])); rule_t = -a[2]; rule_end = a[3]; owed = 0.0; told_off = false; Sfx.at("lady_page", position, 0.0)
 			if rule == "close": if is_instance_valid(fence): fence.queue_free()
 			if rule == "close": fence = Combat.I._tele_node(_gnd(position), CLOSE, GOLD)
-		"v_bound": bound_t = a[0]; open_t = maxf(open_t, a[0]); Fx.shell(center(), 9.0, WAX, 0.6, true); Sfx.at("smack", center(), 0.0, 0.8); bark("bound")
+		"v_bound": bound_t = a[0]; open_t = maxf(open_t, a[0]); Fx.shell(center(), 9.0, WAX, 0.6, true); Sfx.at("smack", center(), 0.0, 0.8)
 		"v_pages":
 			for q in ground: if is_instance_valid(q[0]): q[0].queue_free()
 			ground.clear(); for q in a[0]: var n := thing("page", BLUE); get_parent().add_child(n); n.global_position = q[0] + Vector3.UP * 0.18; n.rotation.y = q[0].x * 1.7; n.scale = Vector3.ONE * 0.01; ground.append([n, q[0], q[1]]); Fx.shell(q[0], PAGE_R, BLUE, 0.5, true)
@@ -197,7 +197,7 @@ func on_act(k: String, a: Array) -> void:
 			for s in [-9.0, 9.0]: _word(a[0] + a[1].cross(Vector3.UP) * s + Vector3.UP * 1.2, "X", BLUE, a[2], 1.0)
 		"v_stars": for q in a[0]: _word(q + Vector3.UP * 1.0, "*", WAX, a[1], 1.3)
 		"v_star": _word(a[0] + Vector3.UP * 1.0, "*", GOLD, a[1], 1.1); Sfx.at("chime", a[0], -4.0, 1.6)
-		"v_except": Combat.I._tele_visual(a[0], 4.6, a[1], GOLD); _word(a[0] + Vector3.UP * 2.8, "*" + Loc.t("except here"), GOLD, a[1], 0.9); Sfx.at("lady_bell", a[0], 0.0); bark("star")
+		"v_except": Combat.I._tele_visual(a[0], 4.6, a[1], GOLD); _word(a[0] + Vector3.UP * 2.8, "*" + Loc.t("except here"), GOLD, a[1], 0.9); Sfx.at("lady_bell", a[0], 0.0)
 		"phase": _clear(); _free(); super(k, a)
 		"mode": _clear(); _free(); super(k, a)
 		_: super(k, a)

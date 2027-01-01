@@ -27,7 +27,7 @@ var lead := 0                  # who stands where the boss stands
 var bench := -1; var bench_at := Vector3.ZERO      # who has had enough, and where she sits
 var part := [0.5, 0.5]         # what is left of each, as a share of all of it
 var still_t := 1.0; var slide: Array = []      # host, Noor: until she is somewhere else, and on the way there: [from, to, how far, seconds]
-var tell_t := 0.0; var bench_t := 6.0; var twin_was := Vector3.ZERO
+var tell_t := 0.0; var twin_was := Vector3.ZERO
 var names: Array = []          # [Mira's, Noor's]
 var rope_t := 0.0; var safe_n: Array = []      # the rope between them. Noor's circles: [node, seconds left]
 var pile := 0
@@ -70,7 +70,7 @@ func _sat(i: int, at: Vector3) -> void:
 	## Everybody: she sits down over there, and the other is the boss now.
 	if bench >= 0: return
 	if i == lead: _swap()
-	bench = i; bench_at = at; phase = 2; part[i] = 0.0; bench_t = 5.0; twin.body.collision_layer = 0; Enemies.I.list.erase(twin); Combat.I.strangers()
+	bench = i; bench_at = at; phase = 2; part[i] = 0.0; twin.body.collision_layer = 0; Enemies.I.list.erase(twin); Combat.I.strangers()
 func _swap() -> void:
 	Feel.straighten(self); Feel.straighten(twin); lead = 1 - lead; var p := position; var y := yaw; var r := doll
 	position = twin.global_position; yaw = twin.yaw; twin.global_position = p; twin.yaw = y; for e in [self, twin]: e.net_pos = e.global_position; e.last_pos = e.net_pos; e.net_yaw = e.yaw; e.size0 = Vector3.ZERO; e.off = Vector3.ZERO; e.smooth = Smooth.new()
@@ -111,7 +111,7 @@ func _round(i: int, n: int, s: float, a: float, o := {}) -> void: _by(i, {"f": "
 
 # ------------------------------------------------------------------ what they do together
 func _a_duo_flood() -> float:       # Mira fills the whole place. Noor keeps two small ones free of it
-	_named("duo_flood"); _act("two", ["flood"]); var gap := 2.35; var a0 := randf() * TAU; var m := 2 + mini(_alive().size() - 1, 2)
+	_named("duo_flood"); var gap := 2.35; var a0 := randf() * TAU; var m := 2 + mini(_alive().size() - 1, 2)
 	for w in 3: _then(0.2 + gap * w, func():
 		var c: Vector3 = target.global_position; var l := range(m).map(func(k): return _gnd(c + _dir(a0 + w * 1.9 + k * TAU / m) * randf_range(6.2, 8.2))); _act("quiet", [l, 4.6, 3.9])
 		for k in 8: sched(1.1 + 0.2 * k, func():
@@ -120,14 +120,14 @@ func _a_duo_flood() -> float:       # Mira fills the whole place. Noor keeps two
 			_let_go(p, func(_x, _k): return Vector3.DOWN, 12.0, INKS[0].merged({"life": 1.3}))))
 	_beat(1.2, gap * 3.0, func(i): _round(1, 9, 7.5, i * 0.5), 1.4); return gap * 3.0 + 1.0
 func _a_duo_cut() -> float:         # Mira talks like a wall. Noor cuts one line through it: get out of its way, and then get into it
-	_named("duo_cut"); _act("two", ["cut"]); var gap := lerpf(2.6, 2.2, rush)
+	_named("duo_cut"); var gap := lerpf(2.6, 2.2, rush)
 	for w in 3: _then(0.2 + gap * w, func():
 		var c: Vector3 = target.global_position; var u := _flat(_mira()).rotated(Vector3.UP, randf_range(-0.6, 0.6)); var s := u.cross(Vector3.UP); var o := _side() * randf_range(2.5, 6.0); var wide := 2.5 if heat > 0.4 else 3.4
 		_to_n(c + s * o - u * 17.0, 0.35, 1.6); _line(_gnd(c + s * o - u * 27.0), u, 54.0, wide * 0.9, 1.0, 24.0); var shut := range(23).filter(func(i): return absf((i - 11) * 1.8 - o) < wide)
 		for r in 2: sched(0.4 + 0.35 * r, func(): _sheet(u, 23, 1.8, 11.0, shut, INKS[0].merged({"to": c}))))
 	_beat(1.25, gap * 3.0, func(i): _round(0, 14, 7.5, i * 0.4), 0.9); return gap * 3.0 + 0.9
 func _a_duo_between() -> float:     # they have it out, right through you
-	_named("duo_between"); _act("two", ["row"]); var gap := lerpf(2.5, 2.15, rush)
+	_named("duo_between"); var gap := lerpf(2.5, 2.15, rush)
 	for w in 3: _then(0.1 + gap * w, func():
 		var c: Vector3 = target.global_position; var d := _way(); var a := _here(c + d * 11.5); var b := _here(c - d * 11.5); _to_m(a, 0.5, 3.0, gap); _to_n(b, 0.4, gap); var e := (b - a).normalized(); var s := e.cross(Vector3.UP); var far := a.distance_to(b); _line(a, e, far, 3.2, 1.0, 0.0)
 		for k in 5: sched(1.0 + 0.2 * k, func(): for i in 2: var from := _hip([a, b][i]); var l := range(2 + k % 2).map(func(j): return from + s * (j * 2.0 - 1.0 - k % 2)); _let_go(l, func(_x, _k): return e * (1.0 - 2.0 * i), 15.0, INKS[i].merged({"life": far / 15.0, "size": 0.7})))
@@ -144,17 +144,17 @@ func _a_duo_statues() -> float:     # Mira's music, and Noor's idea of it. When 
 		sched(stop + 1.6, func(): _act("snap"); for i in 2: _round(i, 24, 9.0, w * 0.6 + i * 0.13)))
 	return gap * 2.0 + 0.9
 func _a_duo_rope() -> float:        # the oldest game they have. It needs three
-	_named("duo_rope"); _act("two", ["rope"]); var c: Vector3 = target.global_position; var u := _flat(position); var s := u.cross(Vector3.UP); var T := lerpf(2.2, 1.7, rush); _to_m(c - u * 15.0 + s * 12.0, 0.6); _to_n(c - u * 15.0 - s * 12.0, 0.6, 9.0)
+	_named("duo_rope"); var c: Vector3 = target.global_position; var u := _flat(position); var s := u.cross(Vector3.UP); var T := lerpf(2.2, 1.7, rush); _to_m(c - u * 15.0 + s * 12.0, 0.6); _to_n(c - u * 15.0 - s * 12.0, 0.6, 9.0)
 	for i in 4: _then(0.9 + (T + 0.25) * i, func():
 		var d := u * (1.0 if i % 2 == 0 else -1.0); var from := c - d * 15.0; var to := c + d * 15.0; _to_m(to + s * 12.0, T, 0.5); _to_n(to - s * 12.0, T, 1.0); _act("rope", [T])
 		_by(1 if i % 2 else 0, {"f": "wall", "at": Vector3(c.x, _gnd(c).y + 0.42, c.z) - d * 15.0, "u": d, "n": 25, "step": 0.95, "s": 30.0 / T, "life": T, "look": Barrage.PEARL, "size": 0.5, "dmg": 11.0}))
 	return 1.2 + (T + 0.25) * 4.0
 func _a_duo_inbox() -> float:       # Mira sends, Noor does not open. Be somewhere else when it is full
-	_named("duo_inbox"); _act("two", ["inbox"]); pile = 0; var T := 4.6; var c: Vector3 = target.global_position; var side := _flat(position).cross(Vector3.UP) * _side(); var from0 := bt; _to_n(c + side * 10.0, 0.4, 7.0); _to_m(c - side * 10.0, 0.5)
+	_named("duo_inbox"); pile = 0; var T := 4.6; var c: Vector3 = target.global_position; var side := _flat(position).cross(Vector3.UP) * _side(); var from0 := bt; _to_n(c + side * 10.0, 0.4, 7.0); _to_m(c - side * 10.0, 0.5)
 	for k in 9: _then(0.6 + 0.38 * k, func():
 		var a := _mira(); var b := _noor(); var d := b - a; d.y = 0.0; var t := maxf(d.length() / 14.0, 0.1); var s := d.normalized().cross(Vector3.UP); _let_go(range(5 - k % 2).map(func(j): return _hip(a) + s * (j - 2.0 + 0.5 * (k % 2)) * 1.3), func(_x, _k): return d, 14.0, INKS[0].merged({"look": Barrage.PAGE, "life": t}, true))
 		sched(t, func(): pile += 1; var left := T - (bt - from0); if left > 0.1: _by(0, {"f": "ring", "at": _hip(b), "u": _dir(pile * 0.7), "n": 5 + pile, "s": 0.02, "r0": 1.8 + 0.5 * pile, "life": left, "look": Barrage.PAGE})))
-	_then(T - 1.2, func(): _act("two", ["full"]); _tele(_gnd(_noor()), 8.0, 1.2, 24.0))
+	_then(T - 1.2, func(): _tele(_gnd(_noor()), 8.0, 1.2, 24.0))
 	_then(T, func():
 		var b := _noor(); _act("snap"); _ring(_gnd(b), 46.0, 17.0, 15.0); var a := randf() * TAU
 		for j in 4: _by(j % 2, {"f": "ring", "at": _hip(b), "u": _dir(a + j * 0.45), "arc": TAU * 0.78, "n": _many(26 + 4 * j), "s": (6.0 + 1.3 * j) * _pace(), "r0": 2.0 + j, "life": 5.0}))
@@ -162,24 +162,24 @@ func _a_duo_inbox() -> float:       # Mira sends, Noor does not open. Be somewhe
 
 # ------------------------------------------------------------------ what is left of it
 func _a_solo_mira_fine() -> float:      # she is not, and she cannot keep still
-	_named("solo_mira_fine"); _act("two", ["fine"]); var gap := lerpf(1.25, 1.08, rush)
+	_named("solo_mira_fine"); var gap := lerpf(1.25, 1.08, rush)
 	for i in 6: _then(0.2 + gap * i, func(): var q := _here(_place(i, 3.0, 7.0)); _leap(q, 0.95, 6.0); _tele(q, 4.0, 0.95, 20.0); sched(0.95, func(): _act("pop", [q]); _by(0, {"f": "ring", "at": _hip(q), "u": _dir(i * 0.8), "n": _many(24), "s": 8.0 * _pace(), "r0": 1.2, "life": 5.0})))
 	_beat(0.7, gap * 6.0, func(_i): _shower(9, 16.0, 7.0, Vector3.DOWN, INKS[0]), 0.8); return gap * 6.0 + 0.8
 func _a_solo_mira_stay() -> float:      # there is one door, and it does not stay where it is. They close all the way, so go and look for it
 	_named("solo_mira_stay"); var way := _side(); var a := randf() * TAU; var v := 7.5 * _pace(); _beat(0.95, SPELL, func(i): _ring_in(30, 7.5, a + way * i * 0.4, INKS[0].merged({"life": 24.0 / v + 0.12}))); _beat(1.5, SPELL, func(i): _volley(5 + i % 2, 0.8, 11.0, INKS[0]), 1.0); return SPELL + 0.6
 func _a_solo_mira_loud() -> float:      # so that she can hear it over there. Jump
-	_named("solo_mira_loud"); _act("two", ["loud"]); var t := 0.5
+	_named("solo_mira_loud"); var t := 0.5
 	for i in 4: _then(t, func(): turn_t = 0.6; goal = Vector3(position.x, 0, position.z); _act("boom"); _ring(_gnd(position), 50.0, 17.0, 15.0); _round(0, 10 + 2 * i, 7.0, i * 0.3, {"star": 5.0, "amp": 0.3})); t += lerpf(1.85, 1.65, rush) - 0.12 * i
 	return t + 0.8
 func _a_solo_noor_enough() -> float:        # all the lines she did not say
-	_named("solo_noor_enough"); _act("two", ["enough"]); var gap := lerpf(1.7, 1.4, rush)
+	_named("solo_noor_enough"); var gap := lerpf(1.7, 1.4, rush)
 	for w in 4: _then(0.2 + gap * w, func():
 		var c: Vector3 = target.global_position + Vector3(target.velocity.x, 0, target.velocity.z).limit_length(12.0) * 0.5; var a := randf() * TAU
 		for k in 3: sched(0.12 * k, func(): var d := _dir(a + k * PI / 3.0); _line(_gnd(c - d * 21.0 + d.cross(Vector3.UP) * (k - 1) * 2.8), d, 42.0, 1.4, 1.0, 20.0))
 		sched(1.3, func(): _act("snap"); _by(1, {"f": "ring", "at": _hip(c), "u": _dir(a), "n": _many(18), "s": 8.0 * _pace(), "r0": 1.0, "life": 4.5})))
 	return gap * 4.0 + 1.0
 func _a_solo_noor_back() -> float:      # everything that is still lying around goes back to whoever threw it
-	_named("solo_noor_back"); _act("two", ["back"]); var home_at := bench_at if bench == 0 else arena + _way() * 18.0
+	_named("solo_noor_back"); var home_at := bench_at if bench == 0 else arena + _way() * 18.0
 	_beat(0.75, SPELL - 0.8, func(_i):
 		var al := _alive(); var l := []; for k in _many(34): var q := _gnd(target.global_position + _way() * sqrt(randf()) * 21.0); if al.all(func(p): return Vector2(p.global_position.x - q.x, p.global_position.z - q.z).length() > 3.6): l.append(q + Vector3.UP * 1.1)
 		_let_go(l, func(_x, _k): return Vector3.UP, 0.02, INKS[0].merged({"life": 0.95})); sched(0.95, func(): _let_go(l, func(x, _k): return (home_at - x) * Vector3(1, 0, 1) + Vector3(0.01, 0, 0), 10.0 * _pace(), INKS[0].merged({"life": 2.6}))), 0.3)
@@ -188,7 +188,7 @@ func _a_solo_noor_new() -> float:       # she writes one herself, line after lin
 	_named("solo_noor_new"); var c: Vector3 = target.global_position; var way := _side(); var u := _flat(position).cross(Vector3.UP) * way; var w := 2 if heat > 0.4 else 3
 	_beat(0.72, SPELL, func(i): var g := 9 + roundi(4.4 * sin(way * i * 0.6 + 1.0)); _sheet(u, 21, 1.8, 9.5, range(g, g + w), INKS[1].merged({"to": c, "look": Barrage.PAGE}, true))); _beat(1.4, SPELL, func(i): _round(1, 12, 7.0, i * 0.4), 1.2); return SPELL + 1.6
 func _last() -> float:         # whoever is left has it
-	_named("duo_last"); _act("two", ["last"]); var way := _side(); var i0 := lead; _beat(1.05, 6.6, func(i): _ring_in(26, 8.0, way * i * 0.75, INKS[1 - i0])); _beat(0.2, 6.6, func(i): _round(i0, 6, 9.5, -way * i * 0.16))
+	_named("duo_last"); var way := _side(); var i0 := lead; _beat(1.05, 6.6, func(i): _ring_in(26, 8.0, way * i * 0.75, INKS[1 - i0])); _beat(0.2, 6.6, func(i): _round(i0, 6, 9.5, -way * i * 0.16))
 	for i in 4: _then(1.2 + 1.5 * i, func(): var d := _dir(i * 1.2); for k in 2: _line(_gnd(target.global_position - d.rotated(Vector3.UP, k * PI * 0.5) * 21.0), d.rotated(Vector3.UP, k * PI * 0.5), 42.0, 1.4, 1.0, 20.0))
 	return 7.4
 
@@ -202,8 +202,7 @@ func on_act(k: String, a: Array) -> void:
 		"sat":
 			part[1 - a[0]] = a[2]; _sat(a[0], a[1]); Fx.shell(twin.global_position + Vector3.UP * 2.0, 14.0, Story.WHO[WHO[a[0]]].c, 0.8, true); Sfx.play("lady_wipe", -8.0); _tidy(); Game.later(0.4, func(): if is_instance_valid(self): Game.ui.talk.hush(); _both("sat_" + WHO[a[0]]))
 			Game.later(3.2, func(): if is_instance_valid(self) and is_inside_tree(): Game.ui.talk.sign(Loc.t(Story.WHO[WHO[lead]].n), Loc.t(["She is fine. She says so", "She has stopped being patient"][lead]), Story.WHO[WHO[lead]].c))
-		"two": _both(a[0])
-		"wave": wave = WAVES.size()
+		"wave": wave = WAVES
 		"glide": Fx.beam(a[0] + Vector3.UP * 2.0, a[1] + Vector3.UP * 2.0, Color("dff2ff"), 0.5, 0.35); Fx.shell(a[1] + Vector3.UP * 0.3, 3.0, Story.WHO.noor.c, 0.5, true)
 		"snap": Fx.shell(_noor() + Vector3.UP * 2.4, 5.0, Color("dff2ff"), 0.4, true); Sfx.at("lady_bell", _noor(), -4.0, 1.7); _rig(1).arm.r = 1.0
 		"pop": _pop(a[0] + Vector3.UP * 1.5, 22, 11.0); Sfx.at("burst", a[0], 0.0, 1.1); Fx.I.add_shake(0.25)
@@ -217,7 +216,6 @@ func on_act(k: String, a: Array) -> void:
 			if not a[0]: Fx.shell(_noor() + Vector3.UP * 2.0, 45.0, Color("dff2ff"), 0.7); _rig(1).arm.r = 1.0
 		"caught": Fx.beam(a[0] + Vector3.UP * 12.0, a[0], Color("dff2ff"), 0.9, 0.3); Fx.shell(a[0], 3.0, Color("ff5070"), 0.3, true); Sfx.at("thwack", a[0], 0.0)
 		"rope": rope_t = a[0]; Sfx.at("swing", position, 0.0, 0.7)
-		"bow": super(k, a); bench_t = 99.0
 		_: super(k, a)
 func _tidy() -> void:
 	rope_t = 0.0; for q in safe_n: if is_instance_valid(q[0]): q[0].queue_free()
@@ -234,9 +232,11 @@ func _both(k: String) -> bool:
 	var l: Array = TALE.TWO.get(k, []); if l.is_empty() or Game.ui.talk.busy(): return false
 	Game.ui.talk.scene(l.pick_random(), false); Story.quiet = 0.0; return true
 func bark(k: String) -> void:
+	if not k in SAID: return
 	if bench < 0 and _both(k): return
 	Story.bark(WHO[lead] if bench >= 0 else WHO[randi() % 2], k)
-func _more() -> String: return "half" if bench < 0 and hpf < 0.75 else ""
+func bars() -> Array: return [1.0]
+func pair() -> Array: return range(2).map(func(i): return [Loc.t(Story.WHO[WHO[i]].n), clampf(part[i] * 2.0, 0.0, 1.0), Story.WHO[WHO[i]].c])      # a bar for each of them, see Hud
 
 # ------------------------------------------------------------------ what everybody sees
 func _rig(i: int) -> Rig: return doll if i == lead else twin.rig
@@ -259,4 +259,3 @@ func _aside(dt: float) -> void:
 	rope_t -= dt; if rope_t > 0.0: Fx.beam(_gnd(_mira()) + Vector3.UP * 0.5, _gnd(_noor()) + Vector3.UP * 0.5, Color("ff6fc8", 0.7), 0.16, 0.05)
 	for q in safe_n: q[1] -= dt; if q[1] <= 0.0 and is_instance_valid(q[0]): q[0].queue_free()
 	safe_n = safe_n.filter(func(q): return q[1] > 0.0)
-	if down and not safe(): bench_t -= dt; if bench_t <= 0.0 and not Game.ui.talk.busy(): bench_t = randf_range(8.0, 12.0); Story.bark(WHO[bench], "bench")

@@ -144,7 +144,7 @@ func _a_ash_split() -> float:      # a log on a stump, and both halves fly past 
 	_named("split"); var gap := lerpf(1.35, 1.08, rush); var n := 5; var knot := randi_range(1, 3)
 	for i in n: _then(0.2 + gap * i, func():
 		var o := -_flat(position); var q := _fit(_gnd(target.global_position + o.rotated(Vector3.UP, randf_range(-0.9, 0.9)) * 9.0)); _leap(q, 0.3, 2.0); still_t = gap; var u := _flat(q)
-		if i == knot: _act("say", ["knot"]); _line(q, u, 27.0, 1.5, 1.0, 24.0); _then(1.0, func(): _act("chop", [q])); return
+		if i == knot: _line(q, u, 27.0, 1.5, 1.0, 24.0); _then(1.0, func(): _act("chop", [q])); return
 		for s in [-1.0, 1.0]: _line(q, u.rotated(Vector3.UP, s * 0.36), 25.0, 1.7, 0.95, 20.0)
 		_then(0.95, func(): _act("halves", [q, u]); for s in [-1.0, 1.0]: _v({"f": "ring", "at": _low(q), "u": u.rotated(Vector3.UP, s * 0.95), "arc": 1.25, "n": _many(11), "s": 12.0 * _pace(), "r0": 1.0, "life": 3.6, "look": Barrage.DART, "c": 12, "c2": 2})))
 	_beat(1.1, gap * n - 1.0, func(i): _wheel(16, 6.5, i * 0.5, {"arc": TAU * 0.8}), 1.5); return gap * n + 0.8
@@ -207,8 +207,7 @@ func on_act(k: String, a: Array) -> void:
 		"phase", "mode":      # nobody fetches the axe any more, so it is back in his hand
 			toss.clear(); kid_t = 0.0; if k == "phase": route_s = 0.0; still_t = 0.0
 			super(k, a)
-		"card": super(k, a); bark("s_" + a[0])
-		"say": bark(a[0])
+		"card": super(k, a)
 		"prop": _plant(a)
 		"chop": cut = 1.0; Fx.debris(a[0] + Vector3.UP * 1.5, CUT, 12, 9.0); Sfx.at("thwack", a[0], 2.0, 0.7); Fx.I.add_shake(0.12)
 		"halves":
@@ -216,14 +215,14 @@ func on_act(k: String, a: Array) -> void:
 			for s in [-1.0, 1.0]: _plant(["half", "roll", a[0] + Vector3.UP * 1.0, (a[1] as Vector3).rotated(Vector3.UP, s * 0.36), 0.0, 0.9, 1.3, 26.0])
 		"land": Fx.debris(a[0], BARK, 10, 8.0); Fx.shell(a[0], 4.5, me().c, 0.35, true); Sfx.at("thud", a[0], 1.0, 0.8); Fx.I.add_shake(0.2)
 		"sweep": cut = 1.0; Fx.shell(a[0] + Vector3.UP, 17.0 if a[1] else 7.6, Color("f2f6ff"), 0.4, true); Sfx.at("swing", a[0], 4.0, 0.5); Sfx.at("boom", a[0], -4.0); Fx.I.add_shake(0.3); for i in 24: var d := _dir(i * TAU / 24.0); Fx.p(a[0] + d * (7.0 if a[1] else 1.0) + Vector3.UP, d.cross(Vector3.UP) * 14.0 + d * 8.0, Color("f2f6ff"), 0.4, 0.3, 0.05, 0.0, 1.0, 1.0, 1.0)
-		"throw": toss = [a[0] + Vector3.UP * 3.0, a[1], 0.0, 1.0, 0.16]; doll.arm.r = 1.0; Sfx.at("wind", position, 0.0, 0.8); _later(1.0, func(): Sfx.at("swing", position, 4.0, 0.6)); _later(1.6, func(): if randf() < 0.5: bark("open"))
+		"throw": toss = [a[0] + Vector3.UP * 3.0, a[1], 0.0, 1.0, 0.16]; doll.arm.r = 1.0; Sfx.at("wind", position, 0.0, 0.8); _later(1.0, func(): Sfx.at("swing", position, 4.0, 0.6))
 		"grab": toss.clear(); cut = 0.5; Fx.debris(a[0], BARK, 14, 10.0); Fx.shell(a[0], 5.0, me().c, 0.35, true); Sfx.at("clang", a[0], 0.0, 0.8); Fx.I.add_shake(0.25)
 		"kids": kid_to = a[0]; kid_t = a[1]; Sfx.at("call_oldgrowth", position, -6.0, 1.7)
 		"shake":
 			shook[a[0]] = bt; Sfx.at("break", a[1], -4.0, 1.5); for i in 16: Fx.p(a[1] + Vector3.UP * 2.0 + Fx.rv(), Fx.rv() * 6.0, [Color("8ae04a"), Color("ffc24a"), Color("3fe0c0"), Color("ff7a2e")][a[0]], 1.0, 0.3, 0.1, 4.0, 1.0, 0.0, 0.0, 1.0, 6.0)
 		"spin": spin_t = a[0]; Sfx.at("wind", position, 3.0, 1.3)
-		"dizzy": spin_t = 0.0; dizzy_t = a[0]; Sfx.at("thud", position, 0.0, 0.7); bark("dizzy")
-		"doug": Sfx.at("signal" if randf() < 0.5 else "chime", pot_at, 0.0, 1.4); Game.ui.talk.hush(); bark("doug")
+		"dizzy": spin_t = 0.0; dizzy_t = a[0]; Sfx.at("thud", position, 0.0, 0.7)
+		"doug": Sfx.at("signal" if randf() < 0.5 else "chime", pot_at, 0.0, 1.4)
 		"gust":
 			for i in 3: Combat.I._tele_visual(_gnd(a[0] + a[1] * (3.2 + 3.4 * i)), 2.3, 2.5, Color("ffd23f"))      # gold is where it is safe
 			Sfx.at("wind", a[0], 4.0, 0.7); for i in 26: Fx.p(a[0] - a[1] * 14.0 + Vector3(randf_range(-9, 9), randf_range(0.5, 5.0), randf_range(-9, 9)), a[1] * randf_range(14.0, 22.0), Color("ffc24a") if i % 2 else Color("8ae04a"), 1.4, 0.24, 0.12, 0.0, 0.0, 0.0, 0.0, 1.0, 5.0)

@@ -99,7 +99,7 @@ func _a_petra_spot() -> float:     # right behind you, wherever you go. Do not s
 	_named("petra_spot"); _beat(0.31, SPELL - 0.8, func(i): var q := _gnd(target.global_position + Vector3(target.velocity.x, 0, target.velocity.z).limit_length(9.0) * 0.12); _tele(q, 2.9, 0.95, 16.0, 8); _act("p_spot", [q, i % 5 == 4]), 0.2)
 	_beat(1.05, SPELL, func(i): _volley(6 + i % 2, 1.3, 9.0), 0.8); _beat(1.2, SPELL, func(i): _wheel(20, 7.0, i * 0.4), 1.1); return SPELL + 0.4
 func _a_petra_roach() -> float:    # out of three holes, low and in curves. She is very sorry about it
-	_named("petra_roach"); _act("p_say", ["roach"]); var a := randf() * TAU; var c: Vector3 = target.global_position; var holes := range(3).map(func(k): return _gnd(c + _dir(a + k * TAU / 3.0) * 14.0)); _act("p_holes", [holes, SPELL])
+	_named("petra_roach"); var a := randf() * TAU; var c: Vector3 = target.global_position; var holes := range(3).map(func(k): return _gnd(c + _dir(a + k * TAU / 3.0) * 14.0)); _act("p_holes", [holes, SPELL])
 	_beat(0.27, SPELL - 0.4, func(i): var q: Vector3 = holes[i % 3]; var u: Vector3 = target.global_position - q; u.y = 0.0; _v({"f": "ring", "at": q + Vector3.UP * 0.55, "u": u.normalized() + Vector3(0.01, 0, 0), "arc": 1.7, "n": _many(9), "s": 6.5 * _pace(), "w": 0.55 if (i / 3) % 2 else -0.55, "r0": 0.6, "life": 4.6, "look": Barrage.DART, "c": 12, "c2": 0, "size": 0.72}), 1.0)
 	return SPELL + 0.6
 
@@ -112,7 +112,7 @@ func _a_petra_fence() -> float:    # once around you with the tape, very fast. B
 		sched(T + 0.75, func(): _v({"f": "ring", "at": c + Vector3.UP * 1.1, "u": _dir(a), "n": _many(26), "s": 8.0 * _pace(), "r0": 2.0, "life": 4.0})))
 	_beat(0.6, T * 2.0 + 1.6, func(i): _wheel(14, 7.0, i * 0.5), 1.0); return 1.6 + 2.0 * (T + 1.0)
 func _a_petra_drill() -> float:    # to the assembly point, quickly and quietly. It is never where it was
-	_named("petra_drill"); _act("p_say", ["drill"]); var t := 2.2 * lerpf(1.25, 1.0, rush); var from := [_gnd(target.global_position)]; var o := position - target.global_position; var a := [atan2(o.x, o.z) + 0.5 * _side()]; for w in 3: _then(0.2 + (t + 0.15) * w, func():
+	_named("petra_drill"); var t := 2.2 * lerpf(1.25, 1.0, rush); var from := [_gnd(target.global_position)]; var o := position - target.global_position; var a := [atan2(o.x, o.z) + 0.5 * _side()]; for w in 3: _then(0.2 + (t + 0.15) * w, func():
 		if w == 0 or from[0].distance_to(target.global_position) > 9.0: from[0] = _gnd(target.global_position)
 		var q := _in(from[0] + _dir(a[0]) * 12.5, 7.0); if q.distance_to(from[0]) < 9.0: a[0] += PI * 0.75; q = _in(from[0] + _dir(a[0]) * 12.5, 7.0)
 		_act("p_drill", [from[0], q, t]); _all_but(q, 4.6, t, 17.0); from[0] = q; a[0] += randf_range(0.8, 1.6) * _side())
@@ -126,7 +126,7 @@ func _a_petra_walk() -> float:     # her way through is drawn on the ground, wit
 			sched(1.3 + gap * k, func(): var s := d.normalized().cross(Vector3.UP); var m := _many(4); _let_go(range(m).map(func(j): return p[k] + d * ((j + 0.5) / m) + Vector3.UP * 1.1), func(_x, j): return s * (1.0 if j % 2 else -1.0), 5.0, {"life": 2.6})))
 	_beat(0.75, waves * 3.9, func(i): _wheel(14, 7.0, i * 0.31), 1.0); return 1.6 + gap * n + (waves - 1) * 3.9
 func _a_petra_except() -> float:   # for once it is out there that glows, and not where she is. So come here
-	_named("petra_except"); _act("p_say", ["except"]); var t := 1.7 * lerpf(1.2, 1.0, rush); var a := randf() * TAU; for w in 3: _then(0.2 + (t + 0.35) * w, func():
+	_named("petra_except"); var t := 1.7 * lerpf(1.2, 1.0, rush); var a := randf() * TAU; for w in 3: _then(0.2 + (t + 0.35) * w, func():
 		var q := _in(target.global_position + _dir(a + w * 2.1) * 9.0, 8.0); _leap(q, 0.45, 3.0); _wait_here(t + 0.2); _act("p_near", [q, 6.2, t]); _all_but(q, 6.2, t, 24.0))
 	_beat(0.7, (t + 0.35) * 3.0, func(i): _wheel(12, 5.5, i * 0.33), 1.0); return 0.6 + (t + 0.35) * 3.0
 func _a_petra_siren() -> float:    # two arms that go round. Close to her you hardly have to hurry
@@ -139,7 +139,7 @@ func _a_petra_press() -> float:    # three valves, one after the other. What com
 
 # ------------------------------------------------------------------ answers, and the end
 func _a_petra_permit() -> float:   # whatever somebody has put up around her
-	_named("petra_permit"); _act("p_say", ["permit"]); var q := _gnd(position); _wait_here(1.8); _tele(q, 24.0, 1.6, 0.0); _tele(q, 8.0, 1.6, 24.0, 8); sched(1.6, func(): _act("purge", [q, 24.0])); return 2.6
+	_named("petra_permit"); var q := _gnd(position); _wait_here(1.8); _tele(q, 24.0, 1.6, 0.0); _tele(q, 8.0, 1.6, 24.0, 8); sched(1.6, func(): _act("purge", [q, 24.0])); return 2.6
 func _a_petra_height() -> float:   # nobody up there wears a harness
 	_named("petra_height"); for w in 3: sched(0.5 + 0.85 * w, func():
 		for p in _high(): _flak(p, 4.6, 1.1, 8); if w > 0: _reel(p, 9.0))
@@ -177,7 +177,6 @@ func on_act(k: String, a: Array) -> void:
 		"p_near": Combat.I._tele_visual(a[0], a[1], a[2], LIME); _word(a[0], "0 m", LIME, a[2], 1.1, 5.0)
 		"p_valve": Fx.shell(a[0], 5.0, LIME, 0.4, true); Fx.debris(a[0], Color("8a9a5a"), 10, 9.0); Fx.I.add_shake(0.25); Sfx.at("boom", a[0], 0.0, 1.2)
 		"p_star": for i in a[1] + 1: var m := thing("star", TAPE); m.scale = Vector3.ONE * 1.7; _put(m, a[0] + Vector3((i - a[1] * 0.5) * 1.9, 3.0, 0), a[2])
-		"p_say": bark(a[0])
 		"phase", "mode": _tidy(); still_t = 0.0; super(k, a)
 		_: super(k, a)
 func _mine(q: Vector3, r: float) -> bool: return Game.player and Game.player.global_position.distance_to(q) < r
@@ -208,13 +207,6 @@ func _report(dt: float) -> void:
 	shook = p.shaken; if p.down and not was_down: tumbles += 1
 	was_down = p.down; if p.down: return
 	var d := p.global_position.distance_to(position); far_s += dt if d > 26.0 else 0.0; near_s = near_s + dt if d < 4.0 else 0.0; idle_s = idle_s + dt if p.velocity.length() < 1.0 else 0.0; high_s += dt if _up(p) > 4.0 else 0.0
-func _more() -> String:
-	if near_s > 1.2 and not barked.has("noted_near"): return "noted_near"
-	if hits > 0 and not barked.has("noted_hit"): return "noted_hit"
-	if idle_s > 3.0 and not barked.has("noted_still"): return "noted_still"
-	if far_s > 12.0 and not barked.has("noted_far"): return "noted_far"
-	if hits > 9 and not barked.has("noted_many"): return "noted_many"
-	return "noted_clean" if hits == 0 and seen_s > 35.0 else ""
 func stars() -> int: return clampi(5 - (hits + 3) / 5 - tumbles, 1, 5)
 func finding() -> String:
 	if tumbles > 0: return Loc.t("Lay down on the job. Twice, if you count getting up.")

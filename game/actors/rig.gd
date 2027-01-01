@@ -723,12 +723,10 @@ func _hang(dt: float, run: float, grounded: bool, vy: float) -> void:
 				else: to.x = minf(to.x, 0.04)
 				q.v += ((to - q.a) * 95.0 * q.soft - q.v * 11.0) * dt; q.a += q.v * dt; q.a.x = maxf(q.a.x, -0.03) if q.front else minf(q.a.x, 0.08)
 				n.basis = Basis.from_euler(Vector3(q.a.x, 0, q.a.y)) * q.rest
-			"knee": n.basis = Basis(Vector3.RIGHT, maxf((parts[q.leg].rotation.x - lean) * q.much, 0.0)) * q.rest
 			"float": n.position = q.home + Vector3.UP * sin(t * q.hz + q.ph) * q.bob; if q.spin != 0.0: n.basis = Basis(Vector3.UP, t * q.spin) * q.rest
 			"beat": n.basis = q.rest * Basis((q.axis as Vector3).normalized(), sin(t * q.hz * (1.0 + wind * q.run) + q.ph) * q.by * (1.0 + wind * q.run))
 	lids.next -= dt; if lids.next <= 0.0: lids.shut = 0.15; lids.one = lids.winks and randf() < 0.4; lids.next = randf_range(1.8, 5.5); if lids.one: lids.shut = 0.45
 	lids.shut -= dt; for s in ["eyel", "eyer"]: if parts.has(s): parts[s].scale.y = 0.14 if lids.shut > 0.0 and (s == "eyer" or not lids.one) else lids.open
-	if parts.has("mouth"): parts.mouth.scale.y = lerpf(parts.mouth.scale.y, 1.0 + (1.6 * absf(sin(t * 11.0)) if who != "" and Game.ui != null and Game.ui.talk.says(who) else 0.0), 1.0 - exp(-dt * 22.0))
 
 var under := false             # below the surface, with room above and below
 var tilt := 0.0

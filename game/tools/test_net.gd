@@ -55,7 +55,7 @@ func do_see() -> Dictionary:
 
 func do_boss(t: String) -> bool:
 	for a in Geo.ARENAS: if a.boss == t: go(a.p.x, a.p.y + 14)
-	var b := Enemies.I.spawn("boss:" + t, P.global_position + Vector3(0, 0, -14), 0) as Boss; b.intro = 0.0; b.act_cd = 999.0; return true
+	var b := Enemies.I.spawn("boss:" + t, P.global_position + Vector3(0, 0, -14), 0) as Boss; await _greeted(b); return true
 func do_tag() -> bool:
 	Net.to_host("ehit", [[[Enemies.I.boss.eid, 1.0, 0, Vector3.ZERO]]]); await wait(0.3); return true
 func do_near_boss() -> bool: P.global_position = Enemies.I.boss.arena + Vector3(4, 3, 6); await wait(1.3); return await do_tag()
@@ -109,10 +109,13 @@ func do_fall(side: float) -> bool:
 func do_cave(k: float) -> Array:
 	## Into The Backlog: 0 is beside its boss, 1 at the way in. Returns your coins.
 	var a: Dictionary = Geo.hidden(2); Realms.I.ensure(2); P.global_position = World.I.stand(a) + Vector3(5, 1.5, 0) if k == 0.0 else Realms.entry(2); P.velocity = Vector3.ZERO; await wait(1.0); return [Game.gold + Game.drops.loose(), snappedf(P.global_position.distance_to(Vector3(a.p.x, P.global_position.y, a.p.y)), 1.0)]
-func do_cave_boss() -> bool: var a: Dictionary = Geo.hidden(2); var b := Enemies.I.spawn("boss:" + a.boss, World.I.stand(a), 0) as Boss; b.intro = 0.0; b.act_cd = 999.0; await wait(1.0); return true
+func do_cave_boss() -> bool:
+	var a: Dictionary = Geo.hidden(2); var b := Enemies.I.spawn("boss:" + a.boss, World.I.stand(a), 0) as Boss; await _greeted(b); await wait(0.6); return true
+func _greeted(b: Boss) -> void:
+	## Whoever introduces themself cannot be hurt until they are done, and then they stand still for us.
+	b.intro = 0.0; b.act_cd = 999.0; if b is Persona and b.human(): await _until(func(): return b.met); await _until(func(): b.hurry(); return not b.safe()); b.act_cd = 999.0
 func do_beat() -> bool:
-	var b := Enemies.I.boss; b.shell_t = 0.0; if b is Persona: await _see_off()
-	else: b.take(1e12, 0, Vector3.ZERO, Net.my_id)
+	var b := Enemies.I.boss; b.shell_t = 0.0; await _see_off()
 	await wait(0.1); return Enemies.I.boss == null
 func do_rich() -> bool:
 	## A build that is far enough for mergers and potentials to be offered, the same for whoever does this.
