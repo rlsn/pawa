@@ -99,7 +99,6 @@ func _hidden(r: int) -> void:
 		match d.t:
 			"exit": Kit.stop(self, q, 9.0, Color("4dffd2"), 1.0); Kit.text(self, q + Vector2(0, 26), Loc.t("Way out"), 15, Color.WHITE, "bold", 1, 0.0, 5)
 			"beacon": Kit.boss(self, q, d.boss, 1.1)
-			"gacha": if Game.fog.knows(d.p): glyph(self, q, "gacha", 1.0)
 			"chest": if not Game.poi.opened.has(id) and (Game.found.has(str(id)) or Vector2(d.p.x - Game.player.global_position.x, d.p.z - Game.player.global_position.z).length() < Hud.NEARBY): glyph(self, q, "chest", 1.0)
 	var hot_c := Enemies.I.hot_camps()
 	for c in Enemies.I.camps: if (hot_c.has(c.id) or Game.found.has(str(c.id))) and Geo.where(c.p + Vector3.UP) == r: var q: Vector2 = w2.call(c.p); if _seen(q): glyph(self, q, "camp", 1.0)
@@ -173,7 +172,7 @@ func _world() -> void:
 			var pal := Game.ride_with(id) if not Game.stations.has(d.n) else ""; var known: bool = Game.stations.has(d.n) or pal != ""; if not known and not fog.known(0, d.p.x, d.p.z): continue
 			var h := hot("t%d" % id, Rect2(q - Vector2(14, 14), Vector2(28, 28)), _ride.bind(d) if known and travel else Callable()); var pulse := (0.5 + 0.5 * sin(age * 5.0)) * 4.0 if known and travel else 0.0
 			if pulse > 0.0: draw_circle(q, 13 + pulse, Color(Kit.ICE, 0.35), true, -1, true)
-			Kit.stop(self, q, (8.5 if known and travel else 6.0) + h * 4, Kit.ICE if known else Color("8b87a0"), 1.0 if known else 0.0)
+			Kit.metro(self, q, (8.5 if known and travel else 6.0) + h * 4, known)
 			if hover == "t%d" % id: tip = {"p": q, "t": Pois.place(d.n), "s": Loc.f("{0} is there: ride to them", [pal]) if pal != "" and travel else (Loc.t("Click to ride") if travel else Loc.t("Ride from any metro station")) if known else Loc.t("Visit this station once to unlock it")}
 		elif d.t == "beacon" and (d.boss == nxt.get("boss", "") or Game.bosses_down.has(d.boss) or fog.known(0, d.p.x, d.p.z)):      # the next one is where you are asked to go
 			var first: bool = d.boss == nxt.get("boss", "") and not travel; var k := 1.1 if first else 0.62 if Game.bosses_down.has(d.boss) else 0.85; var h := maxf(hot("b" + d.boss, Rect2(q - Vector2(16, 16), Vector2(32, 32))), 1.0 if hover == "r" + d.boss else 0.0)
@@ -247,7 +246,7 @@ func _arena() -> void:
 	for l in _cut(pts): draw_polyline(l, Kit.INK, 8.0, true); draw_polyline(l, col, 4.0, true)
 	var put := func(p: Vector3, k: String) -> void:
 		var q: Vector2 = w2.call(p); if _seen(q, -6.0): any[k] = true; glyph(self, q, k, 1.7)
-	for id in Game.poi.nodes: var d: Dictionary = Game.poi.nodes[id].d; if d.t in ["chest", "gacha"] and Geo.where(d.p) == 0 and not Game.poi.opened.has(id) and Waves.inside(d.p): put.call(d.p, d.t)
+	for id in Game.poi.nodes: var d: Dictionary = Game.poi.nodes[id].d; if d.t == "chest" and Geo.where(d.p) == 0 and not Game.poi.opened.has(id) and Waves.inside(d.p): put.call(d.p, d.t)
 	for id in Game.poi.stock: if Waves.inside(Game.poi.stock[id].d.p): put.call(Game.poi.stock[id].d.p, "shop")
 	for d in Game.drops.items: var q: Vector2 = w2.call(d.p); if _seen(q, -6.0): Kit.gem(self, q, 7.0, Kit.INK); Kit.gem(self, q, 4.5, Kit.RARITY(d.it.substr(2)) if d.it is String and d.it.begins_with("m:") else Kit.SUN)
 	for e in Enemies.I.units:
@@ -277,13 +276,12 @@ func _arena() -> void:
 	tip = _perks(x, y + 8, bw, tip); _knobs(); _foot(size); _tip(tip)
 
 # ------------------------------------------------------------------ what you have found
-const KINDS := {"shop": ["Shop", Color("ff8ac0")], "chest": ["Chest", Color("ffe07a")], "camp": ["Monster camp", Color("ff9f5a")], "gacha": ["Gacha", Color("ff8ac0")], "arcade": ["Arcade", Color("5cf2ff")]}
+const KINDS := {"shop": ["Shop", Color("ff8ac0")], "chest": ["Chest", Color("ffe07a")], "camp": ["Monster camp", Color("ff9f5a")], "arcade": ["Arcade", Color("5cf2ff")]}
 static func glyph(on: CanvasItem, q: Vector2, t: String, k: float, a := 1.0) -> void:
 	## The same small pictures on the radar and on the map.
 	var c: Color = Color(KINDS[t][1], a); var i := Color(Kit.INK, a)
 	match t:
 		"shop": on.draw_rect(Rect2(q - Vector2(7, 7) * k, Vector2(14, 14) * k), i); on.draw_rect(Rect2(q - Vector2(5, 5) * k, Vector2(10, 10) * k), c); on.draw_rect(Rect2(q - Vector2(5, 0.5) * k, Vector2(10, 5.5) * k), Color(1, 1, 1, a)); on.draw_rect(Rect2(q - Vector2(1.5, -1.5) * k, Vector2(3, 3.5) * k), i)
-		"gacha": on.draw_circle(q, 6.5 * k, i, true, -1, true); on.draw_circle(q, 4.6 * k, c, true, -1, true); on.draw_rect(Rect2(q - Vector2(4.6, 0.8) * k, Vector2(9.2, 1.6) * k), i)
 		"arcade": on.draw_rect(Rect2(q - Vector2(5, 7) * k, Vector2(10, 14) * k), i); on.draw_rect(Rect2(q - Vector2(3, 5) * k, Vector2(6, 5) * k), c)
 		"camp": Kit.tri(on, q, 9.0 * k, -PI * 0.5, i); Kit.tri(on, q, 5.6 * k, -PI * 0.5, c)
 		"chest": on.draw_rect(Rect2(q - Vector2(5.5, 4) * k, Vector2(11, 8) * k), i); on.draw_rect(Rect2(q - Vector2(3.7, 2.2) * k, Vector2(7.4, 4.4) * k), c)

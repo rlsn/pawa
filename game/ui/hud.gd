@@ -382,9 +382,9 @@ func _look_around(mp: Vector3, hid: int, reach: float, Z: float, out: bool) -> v
 		var d: Dictionary = N[id].d; var t: String = d.t; if not t in ["beacon", "exit", "station"] and Vector2(d.p.x - mp.x, d.p.z - mp.z).length_squared() > far or Geo.where(d.p) != hid: continue      # it may be right above you or below, on another map
 		match t:
 			"exit": add.call(d.p, Color("4dffd2"), 4.5, true, "ring")
-			"station": if out and (Game.stations.has(d.n) or Game.fog.knows(d.p)): add.call(d.p, Kit.ICE, 4.6, d == ride, "ring", "open" if Game.stations.has(d.n) else "")
+			"station": if out and (Game.stations.has(d.n) or Game.fog.knows(d.p)): add.call(d.p, Kit.ICE, 4.6, d == ride, "metro", "open" if Game.stations.has(d.n) else "")
 			"beacon": if out: add.call(d.p, Color.WHITE, 0.45 if Game.bosses_down.has(d.boss) else 0.62, d.boss == nxt, "skull", d.boss)
-			"chest", "gacha", "arcade":
+			"chest", "arcade":
 				if Game.poi.opened.has(id): continue
 				if out and not Game.found.has(str(id)) and d.p.distance_to(mp) > NEARBY or not out and (t == "arcade" or not Waves.inside(d.p)): continue
 				if out and t == "chest" and Game.poi.camp_of(id) >= 0 and not Enemies.I.quiet(Game.poi.camp_of(id)): continue      # part of a camp
@@ -413,7 +413,8 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 		match shape:      # everything has its own outline, so it reads without colour too
 			"dot": Kit.disc(self, c + d, sz + 1.6, Color(Kit.INK, 0.9)); Kit.disc(self, c + d, sz, col)
 			"gem": Kit.gem(self, c + d, sz + 3.0, Kit.INK); Kit.gem(self, c + d, sz, col)
-			"ring": Kit.stop(self, c + d, sz, col, 1.0 if k != "" else 0.0)
+			"ring": Kit.stop(self, c + d, sz, col)
+			"metro": Kit.metro(self, c + d, sz, k != "")
 			"mate": Kit.stop(self, c + d, sz, col, 1.0); Kit.level(self, c + d + Vector2(11, 0), w.y - mp.y)
 			"skull": Kit.boss(self, c + d, k, sz)
 			"big": Kit.disc(self, c + d, 10, Kit.INK); Kit.disc(self, c + d, 8, Color("ff3048")); Kit.skull(self, c + d, 0.7)
