@@ -82,6 +82,7 @@ func think(m: Mate, dt: float) -> Dictionary:
 	_hear(m)
 	_pick_t -= dt; if _pick_t <= 0.0: _pick_t = 0.21; _choose(m)
 	_place_t -= dt; if _place_t <= 0.0: _place_t = 0.33; _place(m)
+	_manners(m)
 	_intent(m, dt)
 	_dodge(m, dt)
 	_aim(m, dt)
@@ -288,9 +289,10 @@ func _go(p: Vector3, near: float, run: bool, what: String) -> void:
 func _travels() -> bool: return (_away or _behind) and _boss == null and _goal.is_empty() and not Waves.I.on() and _ord.get("k", "") in ["", "follow", "free"] and _eid == 0
 func _intent(m: Mate, dt: float) -> void:
 	var k: String = _ord.get("k", ""); var home: Vector3 = lead.global_position if lead else _me; var gap := _me.distance_to(home); _quiet = false; var on := tgt.type if tgt else ""
-	if pal != null and (_brave or m.help_t > 0.0): _rescue(m); return
+	if pal != null and (_brave or m.help_t > 0.0) and _chore != "carry it away": _rescue(m); return
 	if m.rig and Emote.dances(m.rig.act) and tgt == null and pal == null and _foes.is_empty() and _heard_t < 0.0 and gap < 9.0 and (_ord.is_empty() or _t - _ord_t > m.rig.act_t and k in ["follow", "hold", "free"]): _go(Vector3.INF, 0.6, false, "dance"); return      # the first step would end it
 	if _low and pal == null and k != "goto" and not _foes.is_empty() and not (gap > 14.0 and _travels()): if _flee(home): return
+	if _errand.is_finite(): _go(_errand, 1.0, true, _chore); return
 	if _medic(m, k): return
 	if _travels() and gap > 5.0: _quiet = gap > 14.0; _go(_beside(), 1.4, true, "keep up"); return      # it shoots on the way, unless it has fallen behind: nobody sprints and shoots
 	if not k in ["retreat", "goto"] and _kite(): return
@@ -668,7 +670,7 @@ func _aim(m: Mate, dt: float) -> void:
 			if (at - _tp).length() > 2.5: _tv = Vector3.ZERO; _seen = _t - skill.react * 0.5      # it is suddenly somewhere else
 			else: _tv = _tv.lerp(v, 1.0 - exp(-dt / 0.16))
 		_tp = at; _open_t -= dt; if _open_t <= 0.0: _open_t = 0.17; _open = _sees(tgt)
-		var hold: bool = _out.help or _quiet and (_flat(_me, at) > 7.5 or lead != null and _me.distance_to(lead.global_position) > 6.0) or tgt.boss and (tgt.shell_t > 0.0 or tgt.intro > 0.0 or _talks(tgt)) or _turned_back(tgt); if _half: _ways = [[], []]; _ways_for = tgt
+		var hold: bool = _out.help or _mute or _quiet and (_flat(_me, at) > 7.5 or lead != null and _me.distance_to(lead.global_position) > 6.0) or tgt.boss and (tgt.shell_t > 0.0 or tgt.intro > 0.0 or _talks(tgt)) or _turned_back(tgt); if _half: _ways = [[], []]; _ways_for = tgt
 		var ways := _ways; dist = maxf(eye.distance_to(at), 1.0); var tv := _tv * _guess; tv.y *= 0.6 if not tgt.flying else 1.0
 		for i in mini(m.powers.size(), 2) if _half else 0:
 			var h: Dictionary = _hands[i]; if h.is_empty(): continue
@@ -690,7 +692,7 @@ func _aim(m: Mate, dt: float) -> void:
 			var tol: float = atan((tgt.rad * 0.8 + 0.35 + (_hands[i].xr * 0.4 if _hands[i].use == "fly" else 0.0)) / dist) + _hands[i].tol + (0.1 if _hands[i].home > 4.0 else 0.0); if _hands[i].use in ["arm", "here", "set"]: tol = 0.6
 			fire[i] = _dir.angle_to(ways[i][0]) < tol
 	else: _tp = Vector3.INF; _ways_for = null
-	_aids(m, fire)
+	_aids(m, fire); if _mute: fire = [false, false]
 	if want == Vector3.ZERO:
 		fast *= 0.42; if pal != null and _out.help: want = (pal.global_position + Vector3.UP * 0.4 - eye).normalized()
 		elif lead: want = _gaze(dt, eye)
@@ -766,9 +768,46 @@ var _phase := 0; var _pause := 0.0; var _cands: Array = []; var _done := 0; var 
 var _swift := false; var _rim := 0.0; var _worst := 0.0; var _heat := 0.0; var _flung := INF; var _stay := false; var _toll := 0.0      # _stay: it gets somebody up and can take what comes. _toll: what is left of it afterwards, as a share of its health
 var _lim := INF                # whatever costs more than this is no way out, so it need not be known how much more
 
+var _mute := false; var _still := false; var _told := ""; var _told_t := 0.0; var _music := false; var _stop_t := -9.0; var _errand := Vector3.INF; var _chore := ""; var _keep := false; var _bomb_at := Vector3.INF
+func _manners(m: Mate) -> void:
+	## A few attacks are no matter of getting out of the way: they ask for something. What they ask is there to be seen, over somebody's head, on the
+	## floor or as a word on the screen.
+	_mute = false; _still = false; _keep = false; _chore = ""; _errand = Vector3.INF; _bomb_at = Vector3.INF; if not _boss is Persona or m.down: _told = ""; return
+	var b := _boss
+	match b.last_act:
+		"bia_argue":      # it grows for as long as somebody shoots, and then it comes down. So not a word
+			var o: Dictionary = b.over; _mute = o.has(m.pid) and not o[m.pid][2].is_finite()
+		"bia_conga":      # not at the guests. Only while one of them is in the way
+			for w: float in [0.0, 0.25, 0.5]:      # a hand stays on the trigger for a moment longer, so it looks ahead
+				for f in b.near_us:
+					var o: Vector3 = f[0] + f[1] * f[2] * maxf(b.bt + w - f[3], 0.0) - _me; o.y = 0.0; var far := o.length(); if far > 27.0: continue
+					var a := atan2(o.x, o.z); for turned: float in [atan2(_dir.x, _dir.z), m.rig.rotation.y + PI]: if far < 3.0 or absf(wrapf(a - turned, -PI, PI)) < atan(1.5 / far) + 0.08: _mute = true
+		"bia_jury":
+			if b.asked != _told: _told = b.asked; _told_t = _t
+			var q := _t - _told_t; if _told == "freeze": _still = q > 0.45 and q < 1.7
+			elif _told == "jump" and q > 0.55 and q < 1.5 and m.is_on_floor() and _hop_t <= 0.0: _out.jump = true; _hop_t = 0.5
+			elif _told == "glide" and q > 0.3 and q < 1.7: _chore = "glide"; var o := _me - b.position; o.y = 0.0; _errand = _bounds(_me + o.normalized().cross(Vector3.UP) * 9.0 * (1.0 if fmod(_told_t, 2.0) < 1.0 else -1.0))
+		"duo_statues":      # when the music stops
+			var on: bool = b._rig(0).act == 2; if _music and not on: _stop_t = _t
+			_music = on; _still = not on and _t - _stop_t > 0.45 and _t - _stop_t < 1.55
+		"nico_hold":
+			if b.ticking.size() > 1 and b.ticking[0] == m.pid:      # as far away from everybody as it can get
+				var o := Vector3.ZERO; for p in _humans + _others: var d: Vector3 = _me - p.global_position; d.y = 0.0; if d.length() < 24.0: o += d.normalized() * (24.0 - d.length())
+				if o.length() > 0.5: _chore = "carry it away"; _errand = _bounds(_me + o.normalized() * 10.0)
+			elif b.ticking.size() > 1: var p: Node3D = Game.peer_node(b.ticking[0]); if p: _bomb_at = p.global_position
+		"nico_sign": if b.pad.size() > 1: _do(b.pad[0], "sign for it", 3.2); _keep = _errand.is_finite() and b.pad[1] < 1.1
+		"roxy_plug": if b.plug.size() > 1: _do(b.plug[0], "pull the plug", 0.0)
+		"bia_door": if b.gate_at.is_finite(): _do(b.gate_at, "close the door", 0.0)
+		"mira_candles":
+			var bd := INF; for q in b.candles: if q[1] and not _humans.any(func(p): return _flat(p.global_position, q[0]) < 5.0) and _flat(q[0], _me) < bd: bd = _flat(q[0], _me); _do(q[0], "blow out the candle", 0.0)
+func _do(p: Vector3, what: String, taken: float) -> void:
+	## Something that anybody can do, and that ends it for everybody. Not when it is hurt, was told to do something else, or a human is there already.
+	if _low or not _ord.get("k", "") in ["", "follow", "free"] or taken > 0.0 and _humans.any(func(q): return not q.down and _flat(q.global_position, p) < taken): return
+	_errand = p; _chore = what
+
 func _hush() -> bool:
 	## The Gridlock's red light: whoever moves pays. It gives a second to stop.
-	return _boss != null and _boss.type == "gridlock" and _boss.last_act == "redlight" and _boss.winding
+	return _boss != null and _boss.type == "gridlock" and _boss.last_act == "redlight" and _boss.winding or _still
 func _any() -> bool:
 	var C := Combat.I; return C.foes > 0 or not C.teles.is_empty() or not C.zones.is_empty() or Barrage.I != null and not Barrage.I.live.is_empty() or _boss != null or not _foes.is_empty()
 
@@ -801,7 +840,7 @@ func _dodge(m: Mate, dt: float) -> void:
 		why = "dodge, " + why if not why.begins_with("dodge") else why; return
 	_on_course()
 	if _out.go.is_finite() or _deep: _step = Vector3.INF
-	elif _hot(): _sway(dt)
+	elif _hot() and not _still: _sway(dt)
 
 var _step := Vector3.INF; var _step_t := 0.0; var _step_side := 1.0; var _turn_t := 0.0
 var _hot_t := 0.0; var _was_hot := false
@@ -862,6 +901,7 @@ func _brace(m: Mate) -> void:
 			if al > 0.0 and al < _bm[i + 4] and absf(px * _bm[i + 3] - pz * _bm[i + 2]) < _bm[i + 5] - 0.25: all += _bm[i + 8]
 		i += 9
 	if all < (0.14 if m.dashes >= 2.0 else 0.4): return
+	if _keep and m.hp / m.max_hp - all * 0.25 > 0.35: return
 	if m.help_t > 0.0 and _mine(m) > Team.aid_t(m) - m.help_t and m.hp / m.max_hp - all * 0.25 / (1.5 if _low else 1.0) > SPARE: return      # half a dance is worth nothing, so it takes what does not fell it
 	if m.help_t > 0.0 and Team.aid_t(m) - m.help_t < 0.25 and all * 0.25 * m.max_hp < m.hp * 0.7: return      # they are nearly up, that is worth it
 	_blink(m, u + DASH_T)
@@ -926,13 +966,14 @@ func _sense(m: Mate, lag: float) -> void:
 	while not _ghosts.is_empty() and _t - _ghosts[0][2] > _ghosts[0][3] / 38.0: _ghosts.pop_front()
 	for g in _ghosts: var ago: float = _t + lag - g[2]; _bm.append_array([g[0].x, g[0].z, g[1].x, g[1].y, 60.0, 1.25, maxf(g[3] / 75.0 - ago, 0.0), maxf(g[3] / 38.0 - ago, 0.05), 1.1])
 	if Barrage.I and not Barrage.I.live.is_empty(): _volleys(Barrage.I, c, see)
-	_bodies(c)
+	_bodies(c); if _bomb_at.is_finite(): _pl.append_array([_bomb_at.x, _bomb_at.z, 8.0, 0.6])
 	if _mk.is_empty() and _bm.is_empty() and _sh.is_empty() and _pl.is_empty(): return
 	# where one could go
 	_cands.clear(); _done = 0; _lim = INF; _cands.append([0.0, 0.0, 0.0, INF, INF])
 	var to := _want - _from if _want.is_finite() else Vector3.ZERO; var wl := Vector2(to.x, to.z).length(); var a0 := atan2(to.x, to.z) if wl > 0.5 else rng.randf() * TAU
 	if wl > 0.5: _cands.append([to.x / wl, to.z / wl, minf(wl, 7.0), INF, INF])
 	for i in DIRS: var a := a0 + i * TAU / DIRS; for f in FAR: _cands.append([sin(a), cos(a), f, INF, INF])
+	if _mk.size() > 5 * 6: for i in DIRS: var a := a0 + (i + 0.5) * TAU / DIRS; for f: float in [5.0, 10.0]: _cands.append([sin(a), cos(a), f, INF, INF])      # the whole floor is marked, and somewhere there is the one place that is not
 
 func _incoming(C: Combat, c: Vector3, see: float) -> void:
 	for p in C.projs:
@@ -944,15 +985,15 @@ func _incoming(C: Combat, c: Vector3, see: float) -> void:
 			continue
 		var r := p.r + 0.42 + 0.12 + (minf(p.xr, 2.4) * 0.4 if p.xr > 0.0 else 0.0); _shot(o, p.vel, p.g * 14.4, r, minf(p.life - p.age - _lag, H), _cost(maxf(p.dmg, p.xd)))
 
-func _shot(o: Vector3, v: Vector3, g: float, r: float, life: float, cost: float) -> void:
-	## One shot, from where it is next to our middle. Only if it can get to where we could be.
-	var sp := Vector2(v.x, v.z).length(); var far := Vector2(o.x, o.z).length(); var ta := 0.0; var tb := life
+func _shot(o: Vector3, v: Vector3, g: float, r: float, life: float, cost: float, since := 0.0) -> void:
+	## One shot, from where it is next to our middle. Only if it can get to where we could be. since: this way of flying begins only then.
+	var sp := Vector2(v.x, v.z).length(); var far := Vector2(o.x, o.z).length(); var ta := since; var tb := life
 	if absf(v.y) > 0.6 or g > 0.5:      # when is it at our height?
 		var hi := TALL + r + 0.2
 		if g > 0.5:
 			var q := v.y * v.y + 2.0 * g * (o.y + hi); if q < 0.0: return
 			tb = minf((v.y + sqrt(q)) / g, life); if o.y > hi: ta = (v.y + sqrt(maxf(v.y * v.y + 2.0 * g * (o.y - hi), 0.0))) / g
-		else: var a := (-hi - o.y) / v.y; var b := (hi - o.y) / v.y; ta = maxf(minf(a, b), 0.0); tb = minf(maxf(a, b), life)
+		else: var a := (-hi - o.y) / v.y; var b := (hi - o.y) / v.y; ta = maxf(minf(a, b), since); tb = minf(maxf(a, b), life)
 		if ta >= tb: return
 	elif absf(o.y) > TALL + r: return
 	if sp > 0.1:
@@ -980,7 +1021,10 @@ func _volleys(B: Barrage, c: Vector3, see: float) -> void:
 				if (u.x * o.x + u.z * o.z) * signf(r1) < -2.0 and flat > 3.0: continue
 			var a: Vector3 = v.spot(i, age); var q := a - c; if q.x > 17.0 or q.x < -17.0 or q.z > 17.0 or q.z < -17.0: continue
 			var b: Vector3 = v.spot(i, age + dt); var left := minf(life, H); if ends: left = minf(left, v.ends[i] - age)
-			_shot(q, (b - a) / dt * speed, 0.0, reach, left / maxf(speed, 0.2), cost)
+			var pace := maxf(speed, 0.2)
+			if (v.a != 0.0 or turns) and left > dt + 0.15:      # it does not go on as it began, so the second half is another line
+				var w: Vector3 = (v.spot(i, age + left) - b) / (left - dt) * speed; _shot(b - c - w * (dt / pace), w, 0.0, reach, left / pace, cost, dt / pace); left = dt
+			_shot(q, (b - a) / dt * speed, 0.0, reach, left / pace, cost)
 	return
 
 func _bodies(c: Vector3) -> void:
@@ -1114,6 +1158,7 @@ func _decide(m: Mate, ready: bool) -> void:
 		var end: Vector2 = here + Vector2(q[0], q[1]) * q[2]; var s: float = q[3] * care + clampf((end.distance_to(to) - wl) / 7.0, -1.0, 1.0) * (0.22 + 0.9 * nerve + (0.6 if back else 0.0) if moving else 0.12) + rng.randf() * 0.02
 		if q[2] == 0.0: s -= 0.02
 		if near_: s += maxf(24.0 - (Vector2(end.x - _boss.position.x, end.y - _boss.position.z).length() - _boss.rad), 0.0) / 24.0 * 0.8      # from further away everything is easier to get out of
+		if _keep and Vector2(end.x - _errand.x, end.y - _errand.z).length() > 2.7: s += 1.2
 		if held > 0.0 and Vector2(end.x - pal.global_position.x, end.y - pal.global_position.z).length() > 2.9: s += held
 		elif _last_way != Vector2.ZERO: s -= (0.05 if _esc.is_empty() else 0.14) * _last_way.dot(Vector2(q[0], q[1]))      # not to and fro
 		if s < bs: bs = s; best = q

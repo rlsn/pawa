@@ -2,7 +2,8 @@ extends "res://tools/bot.gd"
 ## The mind of an AI teammate (actors/mate_mind.gd) in the running world. It sits in a real Mate here, so the game itself says what
 ## hits, what misses and who gets up again. The one it goes with is the player, whom the scene moves about.
 ##   ./gd.sh --headless --audio-driver Dummy --fixed-fps 60 -- --play=test_mate_mind --scene=mind
-##   --scene=mindacts [--boss=hoa,terms]    every attack of every boss, against somebody who just stands there: how much of it still lands
+##   --scene=mindrules                     attacks that ask for something: to hold its fire, to stand still, to carry something away
+##   --scene=mindacts [--boss=hoa,terms] [--act=mow] [--rounds=6]    every attack of every boss, against somebody who just stands there: how much of it still lands
 ##   --scene=mindaim                        how many of its shots hit
 ##   --scene=mindfights                     whole fights with ordinary monsters, what they cost and how long a frame takes
 
@@ -230,29 +231,86 @@ func _arg(k: String, d := "") -> String:
 
 func s_mindacts() -> void:
 	## Every attack of every boss for itself, at the strength it has on the map. Once with somebody who just stands there, and then with the mind in charge.
-	await _setup(); var only := _arg("boss").split(",", false); var sum := [0.0, 0.0, 0, 0, 0]; var rows := []; var us := 0; var n := 0; var worst := 0
+	var home := await _setup(); Story.wake(); var only := _arg("boss").split(",", false); var some := _arg("act").split(",", false); var rounds := int(_arg("rounds", "1")); var sum := [0.0, 0.0, 0, 0, 0]; var rows := []; var us := 0; var n := 0; var worst := 0
 	for t in Boss.ACTS:
 		if not only.is_empty() and not t in only: continue
 		var a := Geo.arena(t); var r := {"terms": 1, "legacy": 2, "deepfake": 3}.get(t, 0) as int; if r > 0: Realms.I.ensure(r)
-		var c := World.I.stand(a); var of := [0.0, 0.0]; var line := []
+		var c := World.I.stand(a) if not Geo.GUEST.has(t) else home; var of := [0.0, 0.0]; var line := []
 		if t == "deepfake": c.y = maxf(c.y + 8.0, -40.0)
 		for ph in 2: for act in Boss.ACTS[t][ph]:
-			if _arg("act") != "" and act != _arg("act"): continue
+			if not some.is_empty() and not act in some: continue
 			var got := []
 			for way in 2:
-				var res := await _act(t, a, c, ph + 1, act, way == 1); got.append(res); of[way] += res.took; sum[way] += res.took; sum[2 + way] += res.hits
+				var res := {"took": 0.0, "hits": 0}; for k in rounds: seed(11 + k * 7); _seed = k; var one := await _act(t, a, c, ph + 1, act, way == 1); res.took += one.took / rounds; res.hits += one.hits
+				got.append(res); of[way] += res.took; sum[way] += res.took; sum[2 + way] += res.hits
 				if way == 1: us += B.us; n += B.n; worst = maxi(worst, B.worst_us)
 			line.append("%s %d>%d%%" % [act, roundi(got[0].took * 100), roundi(got[1].took * 100)]); rows.append([t + " " + act, got[0].took, got[1].took, got[1].hits]); sum[4] += 1
 		print("  %-11s still %4d%%  mind %4d%%  avoids %3d%%   %s" % [t, roundi(of[0] * 100), roundi(of[1] * 100), roundi(100.0 * (1.0 - of[1] / maxf(of[0], 0.01))), "  ".join(line)])
-	rows.sort_custom(func(p, q): return p[2] > q[2]); print("  worst: ", rows.slice(0, 12).map(func(q): return "%s %d>%d%% (%d)" % [q[0], q[1] * 100, q[2] * 100, q[3]]))
+	rows.sort_custom(func(p, q): return p[2] > q[2]); print("  worst: ", rows.slice(0, 30).map(func(q): return "%s %d>%d%% (%d)" % [q[0], q[1] * 100, q[2] * 100, q[3]]))
 	print("  all %d attacks: still %d%% of its health (%d hits), mind %d%% (%d hits), avoids %d%%, clean %d" % [sum[4], sum[0] * 100 / sum[4], sum[2], sum[1] * 100 / sum[4], sum[3], 100 * (1.0 - sum[1] / sum[0]), rows.filter(func(q): return q[2] < 0.005).size()])
+	var idle_ := rows.filter(func(q): return q[1] < 0.005); var real := rows.filter(func(q): return q[1] >= 0.005); print("  %d never hit who stands still: %s" % [idle_.size(), ", ".join(idle_.map(func(q): return q[0].get_slice(" ", 1) + (" (but it was hit %d%%)" % (q[2] * 100) if q[2] > 0.005 else "")))]); print("  of the other %d it gets through %d unhurt" % [real.size(), real.filter(func(q): return q[2] < 0.005).size()])
 	print("  thinking: %.0f us a frame, %d at most" % [us / maxf(n, 1.0), worst]); var ks := Body.tally.keys(); ks.sort_custom(func(a, b): return Body.tally[a] > Body.tally[b]); for k in ks: print("   %4d %s" % [Body.tally[k], k])
 
-func _act(t: String, a: Dictionary, c: Vector3, ph: int, act: String, mind: bool) -> Dictionary:
+var _seed := 0
+func _stage(t: String, c: Vector3, ph: int, act: String, mind: bool) -> Boss:
+	## A boss in its arena with nothing else to do.
 	var deep := t == "deepfake"; fresh(c + Vector3(0, 0, 18), Vector3(4, 0, 6)); if deep: B.global_position = c + Vector3(0, 0, 18); put(c + Vector3(4, 0, 24))
 	var b := Enemies.I.spawn("boss:" + t, c + (Vector3(0, 0, -20) if t in Boss.SNAKES else Vector3.ZERO), float(Geo.boss_level(t))); var k := Floors.vigor(float(Geo.boss_level(t)))
-	b.maxhp = 1e30; b.hp = 1e30; b.intro = 0.0; b.phase = ph; b.wave = 3; b.act_cd = 1e9; b.trick_t = 1e9; b.eye = B; b.eyed = 1e9; b.answered = 1e9; B.max_hp = 100.0 * k; B.hp = B.max_hp; B.forgiving = true; B.idle = not mind; await secs(0.6)
-	B.took = 0.0; B.hits = 0; b.last_act = act; var len_: float = b.call("_a_" + act); await secs(len_ + 1.6); return {"took": B.took, "hits": B.hits}
+	b.maxhp = 1e30; b.hp = 1e30; b.intro = 0.0; b.phase = ph; b.wave = 9; b.act_cd = 1e9; b.trick_t = 1e9; b.eye = B; b.eyed = 1e9; b.answered = 1e9; b.target = B
+	if b is Persona:
+		b.met = true; b.last_word = true
+		if ph == 2 and not b.human(): b.out = true; b._outside()
+	B.max_hp = 100.0 * k; B.hp = B.max_hp; B.forgiving = true; B.idle = not mind; await secs(0.6)
+	if b is Persona: b.rest_t = 0.0; b.leap.clear()
+	b.queue.clear(); b.winding = false; b.hop = 0.0; b.goal = Vector3.ZERO; b.target = B; seed(11 + _seed * 7); Enemies.I.rng.seed = 11 + _seed; B.mind.rng.seed = 7 + _seed; B.took = 0.0; B.hits = 0; b.last_act = act; return b
+func _act(t: String, _a: Dictionary, c: Vector3, ph: int, act: String, mind: bool) -> Dictionary:
+	var b := await _stage(t, c, ph, act, mind); var len_: float = b.call("_a_" + act); await secs(len_ + 1.6); return {"took": B.took, "hits": B.hits}
+
+func s_mindrules() -> void:
+	## Attacks that ask for something, and whether it does that. Three times each.
+	await _setup(); Story.wake(); var place := func(t: String) -> Vector3: return World.I.stand(Geo.arena(t)) if not Geo.GUEST.has(t) else open_ground()
+	var times := func(t: String, ph: int, act: String, f: Callable) -> Array:
+		var out := []
+		for k in 3: seed(20 + k); var b := await _stage(t, place.call(t), ph, act, true); seed(30 + k); var n := {"t": 0.0}; var len_: float = b.call("_a_" + act); while n.t < len_ + 0.5: f.call(b, n); await ticks(1); n.t += 1.0 / 60.0
+		return out
+	var hang := [0, 0]; var see := func(b, _n) -> void:
+		if b.over.has(B.pid) and not b.over[B.pid][2].is_finite(): hang[0] += 1; hang[1] += int(B.firing)
+	await times.call("abszero", 1, "bia_argue", see); check("argue: it stops shooting while something hangs over its head (%d of %d frames)" % [hang[1], hang[0]], hang[0] > 30 and hang[1] < hang[0] * 0.7)
+	var cross := [0]; see = func(b, n) -> void:
+		if b.cross_t > n.get("was", 0.0) + 0.1: n.was = b.cross_t; cross[0] += 1
+	await times.call("abszero", 2, "bia_conga", see); check("conga: it does not shoot at the guests (%d times in 3)" % cross[0], cross[0] <= 1)
+	var good := [0, 0]; see = func(b, n) -> void:
+		if b.asked == "" and n.get("k", "") != "": good[1] += 1; good[0] += int(n.did >= {"jump": 1, "glide": 5, "freeze": 6}[n.k])
+		n.k = b.asked; n.did = b.did.get(B.pid, 0)
+	await times.call("abszero", 1, "bia_jury", see); check("jury: it does as it is told (%d of %d)" % good, good[1] >= 8 and good[0] >= good[1] - 2)
+	var caught := [0, 0]; see = func(b, n) -> void:
+		var on: bool = b._rig(0).act == 2
+		if n.get("on", false) and not on: n.off = n.t; caught[1] += 1
+		n.on = on
+		if n.has("off") and n.t - n.off > 0.92 and n.t - n.off < 1.46 and Vector2(B.velocity.x, B.velocity.z).length() > 3.5: caught[0] += 1; n.erase("off")
+	await times.call("sisters", 1, "duo_statues", see); check("statues: it stands still when the music stops (caught %d of %d times)" % caught, caught[1] >= 5 and caught[0] <= 1)
+	var gap := [99.0, 0]; see = func(b, n) -> void:
+		var on: bool = b.ticking.size() > 1 and b.ticking[0] == B.pid
+		if n.get("on", false) and not on: gap[0] = minf(gap[0], B.global_position.distance_to(L.global_position)); gap[1] += 1
+		n.on = on
+	await times.call("nico", 1, "nico_hold", see); check("hold this: it carries it away from you (%.0f m, %d times)" % gap, gap[1] >= 3 and gap[0] > 9.0)
+	var done := [0, 0]; see = func(b, n) -> void:
+		var on: bool = b.pad.size() > 1
+		if on: n.q = b.pad[0]
+		elif n.get("on", false): done[1] += 1; done[0] += int(B.global_position.distance_to(n.q) < 3.9)
+		n.on = on
+	await times.call("nico", 1, "nico_sign", see); print("  sign here: %d of %d signed" % done)
+	done = [0, 3]; see = func(b, n) -> void:
+		if b.pulled >= 0.5 and not n.has("x"): n.x = true; done[0] += 1
+	await times.call("bluescreen", 2, "roxy_plug", see); print("  the plug: pulled %d of %d" % done)
+	done = [0, 3]; see = func(b, n) -> void:
+		if b.gate_at.is_finite(): n.on = true; n.d = B.global_position.distance_to(b.gate_at)
+		elif n.get("on", false): n.on = false; done[0] += int(n.d < 5.5)
+	await times.call("abszero", 1, "bia_door", see); print("  the door: closed %d of %d" % done)
+	done = [0, 0]; see = func(b, n) -> void:
+		if not b.candles.is_empty(): n.l = b.candles.filter(func(q): return q[1]).size(); n.all = b.candles.size()
+		elif n.has("l"): done[0] += n.all - n.l; done[1] += n.all; n.erase("l")
+	await times.call("hermit", 2, "mira_candles", see); print("  candles: %d of %d blown out" % done)
 
 func s_mindaim() -> void:
 	var o := await _setup()
