@@ -3648,7 +3648,12 @@ func s_arcgoals() -> void:
 		var id: int = l[q[1] % l.size()]; var d: Dictionary = poi.nodes[id].d; P.global_position = d.p + Vector3(3, 0.6, 3); await wait(0.4); Goals.next = q[0]; Net.to_host("arcade", [id]); await wait(0.5); await snap(); check("%s: it says so" % q[0], poi.arcs.has(id) and poi.arcs[id].goal.k == q[0])
 		await _until(func(): return poi.arcs[id].left == 0, 14.0); await wait(1.0); face(d.p + Vector3.UP * 2.0); await wait(0.2); await snap(); var g: Dictionary = poi.arcs[id].goal; Game.drops.items.clear()
 		match q[0]:
-			"hold": check("  it fills around the machine", g.have > 0.5); g.have = g.need
+			"hold":
+				check("  it fills around the machine", g.have > 0.5)
+				var at := func(a: int, r: float) -> Vector3: var o: Vector3 = d.p + Vector3(r, 0, 0).rotated(Vector3.UP, a * TAU / 24); o.y = World.I.height(o.x, o.z) + 0.3; return o
+				check("  twice as far out as in a wave, all the way round", Goals.wide(g) == Goals.HOLD_R * 2.0 and range(24).all(func(a): return Goals.within(g, at.call(a, Goals.HOLD_ARC - 1.0))))
+				check("  and not beyond", not range(24).any(func(a): return Goals.within(g, at.call(a, Goals.HOLD_ARC + 1.0))))
+				g.have = g.need
 			"hunt": check("  somebody runs", Goals.runner(g) != null and Goals.runner(g).runs.is_finite()); Enemies.I.kill(Goals.runner(g), 1)
 			"guard":
 				check("  they attack it", await _until(func(): return g.have < g.need, 25.0))
