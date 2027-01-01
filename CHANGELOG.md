@@ -8,6 +8,7 @@
 - It takes nothing from you. Loot, coins and choices are the same as without it, and it never opens a shop, starts a boss or rides the metro by itself. Monsters have a little more health while it is around.
 - It carries two colas of its own and drinks one when it is badly hurt. Every 75 seconds it gets another. Yours it never touches.
 - When everybody is down but the AI teammate still stands, it has 45 seconds to get to somebody before the run is over.
+- It does not keep a boss busy for you. Once every human has run away, the boss goes home, even if the AI teammate is still there.
 - It is in your save, takes the lift to the next world with you and goes along through the endless waves. In a room everybody sees the same one, and it stays when the host leaves.
 - A run in which one has helped does not count for the Pawaboard. You can send it home at any time.
 
@@ -18,6 +19,10 @@
 **Fixes**
 - A monster that runs after a Rubber Duck no longer stops in its tracks because it cannot tell where the duck looks.
 - Monsters could be knocked into a cliff, mostly along Route 99, where no shot reached them and a fight could not be finished. Now they stop at the rock, and one that ends up inside all the same comes out beside it.
+
+**Multiplayer test rooms**
+- Choose Test mode next to Endless when opening a room. Everyone can press E in the open world to browse all modules by category, including hidden ones. Press / to search by name, effect or ID. Left-click for the left hand, right-click for the right, and press Z to undo.
+- Try unlimited copies, charges and lives. Mana and cooldowns still apply. The damage meter counts direct hits only. Test rooms use no save slots and leave your story progress and leaderboard records untouched.
 
 ## 0.22.2
 

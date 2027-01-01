@@ -59,7 +59,7 @@ jobs:
         run: |
           bad=0
           node tools/play.js --shard=$SHARD --play=test_mate --time=450 mate_basics mate_body mate_shots mate_hurt mate_run mate_cola mate_line mate_rocks mate_camp mate_hope mate_waves mate_kits mate_force || bad=1
-          node tools/play.js --shard=$SHARD --play=test_mate_talk --time=300 mate_manners mate_lines mate_talk mate_page || bad=1
+          node tools/play.js --shard=$SHARD --play=test_mate_talk --time=300 mate_manners mate_lines mate_talk mate_page mate_sayhost+mate_sayjoin mate_testhost+mate_testjoin || bad=1
           node tools/play.js --shard=$SHARD --play=test_mate_story --time=600 mate_cast0 mate_cast1 mate_cast2 mate_cast3 mate_cast4 mate_cast5 mate_polite mate_lost mate_seat mate_halves mate_midnight mate_ending || bad=1
           exit $bad
       - name: Knock monsters into rocks

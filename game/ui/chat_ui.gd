@@ -37,6 +37,7 @@ func command(t: String) -> bool:
 		"ping" when not Net.online: note(Loc.t("You are playing alone, so there is no ping"))
 		"ping": Net.ponged.connect(func(): note(Loc.f("Ping: {0} ms to the room server", [Net.ping_ms])), CONNECT_ONE_SHOT); Net.ping()
 		"immortal" when Game.practice: note(Loc.t("No run ends in the practice room"))
+		"immortal" when Game.test_mode: note(Loc.t("Unlimited lives"))
 		"coin" when Game.practice: note(Loc.t("You need no coins in the practice room"))
 		"immortal", "fly", "coin" when not Game.practice and (not Net.is_host or Game.borrowed()): note(Loc.f("{0} chooses, because it is their room.", [Game.name_of(Game._host if Net.is_host else Net.host_id)]))
 		"immortal": Game.toggle_lives()

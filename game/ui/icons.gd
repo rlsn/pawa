@@ -112,6 +112,12 @@ const ART := {
 	"yesterday": "c ff6a1f 22 22 7;c ffd23f 22 22 3.500;c ff6a1f 9 21 4;s ff9a3d M17 15 9 4M23 12 19 3M6 15 3 9;s ffffff M22 19v3l2 2", "overflow": "f 1f5cff M3 4h15v11H3z;f 3dd8f5 M9 11h15v11H9z;f ffffff M14 18h15v11H14z;s 1f5cff M18 22h.1M18 25h.1M25 21q-3 3 0 5",
 	"sixteen": "f f4f7ff M4 6h24v12H4z;s 4d9dff M8 10v5M12 10h4M12 10v5h4v-2h-4M21 10h.1;s 8fe8ff M8 22l-3 6M16 22v7M24 22l3 6;o 4d9dff 23 11 1.5", "rushhour": "f ff4d4d M3 11l3-5h7l3 5v5H3z;f ffd23f M16 21l3-5h7l3 5v6H16z;c 1b1b22 6 17 2.500;c 1b1b22 13 17 2.500;c 1b1b22 19 27 2.500;c 1b1b22 26 27 2.500;s 5cf2ff M19 8h9M2 24h9",
 	"halflife": "o c8ff4a 16 16 13;o c8ff4a 16 16 8.500;c ffd23f 16 16 4.500;s c8ff4a M16 1v4M16 27v4M1 16h4M27 16h4", "dnd": "f ffe27a M16 2l12 5v9q0 10-12 14Q4 26 4 16V7z;s c0392b M10 16h12;s 2a2440 M9 8l3 2", "crosspromo": "f ff3d9a M3 12h7l10-7v22l-10-7H3z;s 5cf2ff M24 11q4 5 0 10;s ffd23f M6 21l2 7h4",
+	# sub-munitions and monster shots in the test panel
+	"impfire": "f ff6b3a M17 2Q27 12 26 20A10 10 0 0 1 6 20Q6 14 11 9L13 15Q18 10 17 2Z;f ffd23f M16 14Q22 20 21 24A5 5 0 0 1 11 23Z;c fff3c2 16 24 2.5;c ff9b45 6 6 2",
+	"sword": "f ffd23f M7 18L22 3L30 2L29 10L14 25Z;f fff3b4 M7 18L22 3L30 2L10 21Z;s b47642 M4 28L11 21;s f8903e M5 15L17 27;c ffd23f 4 28 2.5;c ffffff 11 21 2",
+	"prong": "s 62c4ac M4 28L20 12;f 9be8c8 M9 12L30 2L20 23L17 15Z;f ffffff M9 12L30 2L17 15Z;s e7fff4 M6 21L11 26",
+	"release": "f ff7051 M16 1L20 10L30 6L25 16L31 24L21 23L16 31L11 23L1 24L7 16L2 6L12 10Z;f ffd23f M16 8L19 14L25 15L20 19L21 25L16 22L11 25L12 19L7 15L13 14Z;c ffffff 16 17 3.5",
+	"gust": "f 77eac0 M2 29Q18 9 30 3Q26 20 2 29Z;f f0fff4 M2 29Q22 19 30 3Q26 20 2 29Z;s b8f6e2 M3 19L15 8M4 11L8 7M18 28L25 24",
 	"ember": "f ff8ae8 M16 4q8 9 7 15a7 7 0 0 1-14 0q0-5 4-8 1 3 2 4 2-5 1-11z;c ffffff 16 21 3", "tire": "c 2b2b33 16 16 13;c 8a93a5 16 16 7;c 2b2b33 16 16 3;s 5b6a80 M16 3v3M16 26v3M3 16h3M26 16h3",
 	"icicle": "f 9ff0ff M9 3h14l-5 14-2 12-2-12z;f ffffff M12 3h4l-1 14z", "spit": "f a6ff4d M7 8q9-6 16 3 6 9-3 15-9 4-14-4-4-8 1-14z;c ffffff 13 13 2.500;c 5fae1a 20 20 2.500", "claw": "s ffd0d0 M7 5q8 9 4 23M15 4q8 10 4 25M23 5q7 9 4 21",
 	"lifeboat": "f ff9040 M3 14h26l-4 10H7z;f f7f9ff M9 8h14v6H9z;s ffffff M5 18h22", "ad": "f ff4fd8 M3 6h26v20H3z;f ffffff M6 11h20v12H6z;s ff4fd8 M22 7l4 3M26 7l-4 3;f 2a2440 M9 14h8v2H9zM9 18h13v2H9z",

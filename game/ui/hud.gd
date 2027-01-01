@@ -235,7 +235,7 @@ func _power(i: int, o: Vector2, pw: Power) -> void:
 	for n in ids.size():
 		var s: int = ids[n]; var x := o.x + 52 + (n % per) * (sz + 3); var r := Rect2(x, o.y + 8 + ((30 - sz) * 0.5 if per == ids.size() else floorf(n / float(per)) * (sz + 2)), sz, sz); var md := Mods.get_mod(pw.slots[s]); var nx: bool = s in up[1]; var st: Dictionary = told.get(s, {}); var idle: bool = not st.is_empty() and st.st == Why.NOT and not nx      # framed: what the next cast draws. Faded: what does nothing where it is
 		Kit.box(self, r, Mods.TYPE_COLOR[md.type].darkened(0.62), Color.WHITE if nx else Color(0, 0, 0, 0), 2, 7); draw_texture_rect(Icons.tex(pw.slots[s]), r.grow(-minf(3.0, sz * 0.12)), false, Color(1, 1, 1, (1.0 if pw.wait_rech <= 0.0 else 0.45) * (0.3 if idle else 1.0)))
-		Kit.charges(self, r, pw.slots[s], 1.0, Game.endless())
+		Kit.charges(self, r, pw.slots[s], 1.0, Game.test_mode or Game.endless())
 		if WhyUi.copied(st): WhyUi.badge(self, r.position + Vector2(sz - 2, 2), 0.6)      # it never gets a turn, and is played all the same
 	if ids.is_empty(): Kit.text(self, o + Vector2(54, 32), Loc.f("Empty. Press {0} to fit modules", [Game.key_name("build")]), 16, Color.WHITE, "bold", 0, w - 70)
 	# the mark on the mana bar is what the next cast costs: below it, the bar is red
@@ -500,6 +500,14 @@ static func drink_rect(S: Vector2, i: int) -> Rect2: return Rect2(44 + i * 62, S
 func _steps() -> float:
 	## First steps, one at a time. Returns where the party list may start.
 	if Game.practice: return 212.0
+	if Game.test_mode:
+		Kit.plate(self, Rect2(36, 34, 298, 66), Kit.ICE)
+		Kit.text(self, Vector2(56, 58), Loc.t("Test mode"), 17, Kit.ICE, "head", 0, 152)
+		var kw := Kit.key(self, Vector2(56, 80), Game.key_name("build"), 1.0, 14)
+		Kit.text(self, Vector2(65 + kw, 85), Loc.t("Test panel"), 15, Color.WHITE, "bold", 0, 145 - kw)
+		Kit.text(self, Vector2(316, 63), Kit.num(Game.dps_now), 24, Kit.SUN, "num", 2, 104)
+		Kit.text(self, Vector2(316, 85), Loc.t("Direct DPS"), 14, Kit.DIM, "bold", 2, 112)
+		return 116.0
 	if step >= STEPS.size() or Floors.endless(): return 40.0
 	var q: Array = STEPS[step]; var a := smoothstep(0.0, 0.3, step_t); var fin := step_done > 0.0; var s := Loc.t(q[1]); var kw := 0.0
 	var kn: Array = q[2].map(func(k): return k if k in ["LMB", "RMB"] else Game.key_name(k))
