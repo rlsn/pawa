@@ -110,6 +110,7 @@ jobs:
           sh tools/test_next_version.sh
           node tools/test_patch_engine.js
           node tools/test_tunes.js
+          node tools/test_mouse.js
           python3 tools/i18n_check.py
           node server/test.js
       - name: Game tests
