@@ -236,6 +236,7 @@ node tools/play.js --play=bot museum looks   # the same for the playtest bot's s
 node tools/test_net.js                       # two real clients in one room (set GODOT to the engine)
 python tools/i18n_check.py                   # translations
 node tools/test_tunes.js                     # the page's own music decoder
+node tools/test_mouse.js                     # moves of the mouse that no hand made
 node server/test.js                          # rooms, list, passwords, relay, host hand-off
 ./shots.sh econ life victory algorithm       # scripted playtests; contact sheets land in shots/
 ```
@@ -249,6 +250,8 @@ To try a boss: `./gd.sh -- --play=arena` lists all of them, at every level that 
 The engine compiles about 150 shaders before the title, one after another, which took most of a first visit. So `build.sh` ends with `tools/shaders.js`: it plays the finished build in three windowless Chromes or Edges (set `CHROME` if it is not found) and writes the shaders down in `shaders.json`, with the graphics setting they belong to. The page compiles those of the title side by side while the game downloads, those of a game a few at a time while the title is there, and hands them to the engine, see `warm()` in `game/web/shell.html`. What the tour does not come across (`_tour()` in `game/main.gd`) makes the browser stand still when it first turns up in a game, so new effects belong in there. In the browser console, `pawaWarm` says how many were used and how many the engine had to compile on its own. With every material the engine also makes shaders that it never draws with here, two in five of all. They are marked (128 in `shaders.json`) and not compiled: the engine gets a stand-in, which turns into the real one the moment it is used after all. `pawaWarm.woken` counts those and should stay at 0. To test that turning, set 128 on every program in a build's `shaders.json`: everything must look the same. A build without the list still works, only slower. Firefox compiles one after another, so there the page does it while the game downloads, while nobody touches anything at the title and behind the loading screen, which stays until everything marked as needed early (64 in `shaders.json`) is ready.
 
 The engine would also stand still for every piece of music it decodes, so in the browser a worker does it (`web-extra/tunes.js`, `_at_hand()` in `game/core/sfx.gd`).
+
+While the page holds the mouse, a browser now and then reports a leap that no hand made, and the view or the menu cursor would jump. `web-extra/mouse.js` looks at every move before the engine does and leaves those out. `pawaMouse.lost` in the browser's console says how many there were.
 
 Building the world takes a browser about fifteen seconds of plain computing, and two things keep most of that away from the title. `tools/bake_classic.gd` runs before every export and writes what is slow to find but short to say, such as the course of the trails, to `data/classic.bin`; only an exported game reads it, see `World.once()`. And the regions out of sight of the title roof are added while the menu is up, a few milliseconds per frame, see `World.finish()`. Whoever starts a game before that waits for the rest behind the loading screen, and a new builder that runs there should `await world.breathe()` between two pieces of its work.
 

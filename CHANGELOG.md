@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.21.1
+
+**The mouse stays where you put it**
+- In the browser, your view and the cursor in the menus no longer leap when the browser reports a move you never made. Quick flicks count as before.
+
 ## 0.21.0
 
 **Somebody is behind it**
