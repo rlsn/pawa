@@ -328,6 +328,8 @@ static func offer(p: Player, d: float, near: Dictionary) -> Dictionary:
 		if not is_instance_valid(here[w]): continue
 		var q: float = here[w].global_position.distance_to(p.global_position)
 		if q < minf(d, 3.6) and not is_instance_valid(Game.boss): d = q; near = {"talk": w, "text": Loc.t("Answer the radio") if w == "thea" else Loc.f("Challenge {0}" if here[w].duel != "" and page.has("met_" + w) else "Talk to {0}", [Loc.t(here[w].title())])}
+		else: continue
+		if here[w].duel != "" and page.has("met_" + w): var at: Vector3 = here[w].home; near["sub"] = Boss.advice(here[w].duel, float(Floors.lv(World.I.biome(at.x, at.z, at.y)) + up(here[w].duel)))
 	for t in tales: near = t.offer(p, d, near)
 	return near
 static func use(near: Dictionary) -> bool:

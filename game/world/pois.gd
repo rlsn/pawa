@@ -17,6 +17,7 @@ var clock := 0.0
 var spawnp := Vector3(0, 10, 470)
 var music_box := {}
 var arcs := {}                 # arcade id -> running wave {left, t, ids, lv, fail}; shared so a new host can finish it
+var wins := {}                 # arcade id -> how often it was beaten in this world, see harder
 var _camp_of := {}
 var toys := Toys.new()           # the ball, the bell and the benches
 
@@ -192,8 +193,14 @@ func _stock_seed(sd: int) -> int:      # everybody has shelves of their own
 	return hash([sd, Game.luck, Net.my_id]) if Net.online else sd
 
 func reset() -> void:
-	halt(); opened.clear(); mine.clear(); refresh(); toys.reset()
+	halt(); opened.clear(); mine.clear(); wins.clear(); refresh(); toys.reset()
 	for id in stock: _shelve(id, _stock_seed(randi()), FIRST, 0)
+
+const WINS := 2                # of these make the monsters of an arcade one level stronger, or people would play the same one for hours
+func harder(id: int) -> int: return int(wins.get(id, 0)) / WINS
+func apply_wins(d) -> void:
+	wins = {}
+	if d is Dictionary: for id in d: if nodes.has(id) and nodes[id].d.t == "arcade" and d[id] is int: wins[id] = maxi(d[id], 0)
 
 func open_left() -> Dictionary:
 	var d := {}
@@ -376,6 +383,7 @@ func _process(dt: float) -> void:
 			bd = dist; near = {"id": id, "d": d, "text": pr}
 			if d.t == "chest" and _cost(d) > 0: near["cost"] = _cost(d); near["sub"] = Loc.t("You pay for yourself only, and what is in it is only for you.") if Net.online else ""
 			elif d.t == "gacha": near["cost"] = _gacha_cost(d.p)
+			elif d.t == "beacon" and _opens(d.boss): near["sub"] = Boss.advice(d.boss)
 	if fmod(clock, 1.0) < dt:
 		_card()
 		for q in Enemies.I.camps: if q.p.distance_to(c) < 45.0 and not Game.found.has(str(q.id)): Game.find(str(q.id))
@@ -406,12 +414,13 @@ func _process(dt: float) -> void:
 	if Net.is_host and fmod(clock, 5.0) < dt:
 		for id in opened.keys(): if World.I.gt - opened[id] > RESPAWN: Net.cast_all("opened", [id, 0, [], 0, false])
 
+func _opens(b: String) -> bool: return not Game.boss and not Game.boss_locked(b) and not Game.bosses_down.has(b) and not (b == Geo.DAIS.boss and Game.lift_open())      # can it be challenged right now?
 func _prompt(id: int, d: Dictionary) -> String:
 	if Floors.endless() and d.t in ["station", "beacon", "arcade"]: return ""      # you go where the wave goes
 	match d.t:
 		"chest": return "" if is_open(id) or Game._wait else (Loc.f("Open {0}", [Loc.t(CHEST[kind(d)][0])]) if _cost(d) > 0 else Loc.f("Open {0}: free, the camp is yours", [Loc.t(CHEST[kind(d)][0])]))      # until the host has spoken, we do not know which ones are ours
 		"gacha": return Loc.t("Pull the gacha")
-		"arcade": return "" if arcs.has(id) else Loc.t("Play for free: survive the wave, win the prize")
+		"arcade": return "" if arcs.has(id) else Loc.t("Play for free: survive the wave, win the prize") + "   " + Loc.f("Level {0}", [Floors.lv(World.I.biome(d.p.x, d.p.z, d.p.y)) + harder(id) + 1])
 		"station": return Loc.t("Ride the metro")
 		"beacon":
 			if d.boss == Geo.DAIS.boss and not Game.boss: return Loc.t("Take the lift to the next world") if Game.lift_open() else Loc.t("Open the book")
@@ -496,10 +505,10 @@ func _on_opened(_f: int, a: Array) -> void:
 	else: _pop(id)
 
 func _on_arcade(_from: int, a: Array) -> void:
-	## As often as you like: the machine is only taken while its wave is on.
+	## As often as you like: the machine is only taken while its wave is on. But it gets harder the more often it is beaten.
 	if not Net.is_host or not nodes.has(a[0]) or arcs.has(a[0]): return
 	var d: Dictionary = nodes[a[0]].d
-	var n := _near(d.p); var lv := Enemies.I.level_at(d.p) + 0.5; var tier := arcade_tier(lv, randf()); var at := PackedVector3Array(); at.resize(6 + n)
+	var n := _near(d.p); var lv := Enemies.I.level_at(d.p) + 0.5 + harder(a[0]); var tier := arcade_tier(lv, randf()); var at := PackedVector3Array(); at.resize(6 + n)
 	for i in at.size(): var q := Enemies.I._spot(d.p, 7.0, 16.0); at[i] = q if q != Vector3.INF else d.p + Vector3(randf_range(-6, 6), 0.2, randf_range(-6, 6))
 	arcs[a[0]] = {"left": 6 + n, "t": ALARM, "ids": [], "lv": lv, "fail": false, "tier": tier, "at": at}
 	var k := Goals.pick(Enemies.I.rng) if Goals.due(Enemies.I.rng.randf() < ASKS) else ""; if k != "": arcs[a[0]]["goal"] = Goals.make(k, d.p, 6 + n, lv, Goals.HOLD_ARC)
@@ -527,6 +536,7 @@ func _on_arcon(_from: int, a: Array) -> void:
 
 func _on_arcoff(_from: int, a: Array) -> void:
 	if lit.has(a[0]) and a[1]: var p: Vector3 = nodes[a[0]].d.p + Vector3.UP * 2.4; Fx.shell(p, 7.0, Kit.SUN, 0.6); Fx.sparks(p, Kit.SUN, 40, 14.0, 0.9, 0.2, Vector3.UP); Sfx.at("chest", p, 0.0)
+	if a[1]: wins[a[0]] = int(wins.get(a[0], 0)) + 1      # everybody counts, so that any of them can be the host later
 	arcs.erase(a[0]); _dark(a[0])
 func _light(id: int, tier: int, t := 0.0) -> void:
 	_dark(id); var d: Dictionary = nodes[id].d; var c: Color = GLOW[tier]; var up := 160.0 if Geo.where(d.p) < 2 else 24.0

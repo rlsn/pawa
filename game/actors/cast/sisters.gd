@@ -36,7 +36,6 @@ func _init() -> void:
 	who = "sisters"; split = 1.0; near_r = [8.0, 14.0]
 	cards = {"duo_flood": "Room for Two", "duo_cut": "Talking Over You", "duo_between": "Stay Out of It", "duo_statues": "Musical Statues", "duo_rope": "Skipping Rope", "duo_inbox": "4,112 Unread",
 		"solo_mira_fine": "I'm Fine!", "solo_mira_stay": "Nobody Leaves", "solo_mira_loud": "Louder", "solo_noor_enough": "Enough", "solo_noor_back": "Too Quiet", "solo_noor_new": "Message 4,113", "duo_last": "The Last Word"}
-func _share() -> float: return 0.7
 func acts() -> Array: return ACTS[type][0].duplicate() if bench < 0 else ACTS[type][1].filter(func(a): return a.begins_with("solo_" + WHO[lead]))
 func _wave(_k: int, _done := 0.0) -> void: pass      # nobody comes. This is between the two of them
 

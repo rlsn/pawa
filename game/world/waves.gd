@@ -279,6 +279,9 @@ func _cleared() -> void:
 	var p := Game.player; if p.down: p._get_up(0.5)
 	if s.boss == "": Game.ui.hud.wave_out()
 
+static func brings() -> String:
+	## The boss at the end of the five waves you are about to begin, and what to bring against it.
+	var w := Floors.first(Floors.wave) + Floors.BLOCK - 1; var b := Floors.boss_of(w); return Loc.f("Wave {0} brings {1}", [w, Loc.t(Geo.BOSS_NAME[b])]) + "\n" + Boss.advice(b, Floors.level(w))
 func ready() -> void:
 	## Done shopping, or not after all.
 	if resting(): Sfx.play("ui", -2.0); Net.to_host("ready", [not s.ready.has(Net.my_id)])

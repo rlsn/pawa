@@ -9,7 +9,7 @@ var bubble: Array = []         # [middle, seconds, age]
 var shouted := false; var coin_t := 0.0; var left := 6      # host: coins still to be lost on the way
 
 func _init() -> void: who = "goldie_early"; split = 1.0; fast = 15.0; near_r = [7.0, 12.0]; cards = {"cards": "Business Cards", "slide": "Slide 1 of 60", "change": "Keep the Change", "shake": "Shake on It", "seed": "Seed Round", "bubble": "It's Not a Bubble", "offer": "Final Offer"}
-func _share() -> float: return 0.14
+const STURDY := 0.14
 func acts() -> Array: return ACTS[type][0] + ACTS[type][1]      # it is a short meeting, so she shows everything she has from the start
 func spoils(rng: RandomNumberGenerator, lv: int, b: int) -> Dictionary: var d := super(rng, lv, b); d.gold = roundi(d.gold * 0.25); return d
 func _dress() -> void:

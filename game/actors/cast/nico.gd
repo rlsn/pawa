@@ -15,7 +15,7 @@ var ticking := []                 # [who has to hold it, seconds left, the parce
 func _init() -> void:
 	who = "nico"; split = 1.0; fast = 23.0; near_r = [9.0, 15.0]
 	cards = {"drive": "Drive-By Delivery", "behind": "Behind You", "sign": "Sign Here", "fragile": "This Side Up", "rounds": "The Scenic Route", "shortcut": "Short Cut", "early": "Arrived Yesterday", "map": "Six Stops", "door": "Ding Dong", "hold": "Hold This", "big": "Oversize", "wrap": "Gift Wrap", "over": "Overtime"}
-func _share() -> float: return 0.42
+const STURDY := 0.42
 func spoils(rng: RandomNumberGenerator, lv: int, b: int) -> Dictionary: return {"gold": Loot.bounty(lv), "items": [Loot.module(rng, "goods", lv + 4.0, 0.0, -1, 0, b), Loot.heart(rng, lv) if rng.randf() < 0.4 else Loot.drink(rng)]}      # the big parcel
 func _dress() -> void: var m := Mk.new(); m.at(Vector3(0, -0.1, -0.2), Vector3(-PI * 0.5, 0, 0)); load(COAT).parcel(m, Vector3.ZERO, Vector3(0.44, 0.44, 0.36)); _held(m, 0.0)
 func _go() -> void: _pad([]); _hold([]); if is_instance_valid(crate): crate.queue_free()

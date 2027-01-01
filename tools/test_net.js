@@ -113,9 +113,12 @@ const scenes = {
     let a = await A.do('see'); check('N4 the wave goes on under the new host', a.arcs.length === 1 && a.ids.length > 2, a);
     await A.do('grab', it); a = await until(async () => { const v = await A.do('see'); return !v.ground.includes(it) && v; }, 5000); check('N3 what lay on the ground can still be taken', !!a, a);
     await until(async () => { await A.do('wipe'); return (await A.do('see')).arcs.length === 0; }, 12000); a = await A.do('see'); check('N4 and can be won', a.arcs.length === 0, a.arcs);
+    await A.do('win', id);      // while B is away
   },
   async by_hand() {
     await B.do('rejoin'); await B.do('back'); await agree('N1 back in through the pause menu', (a, b) => b.online && b.room === code && !b.host && ids(a, b), 8000); check('N1 and is told so', B.said.some(t => t.includes('Back in room ' + code)), B.said);
+    const s = await agree('N4 and knows how often an arcade was beaten meanwhile', (a, b) => a.wins.length === 1 && same(a.wins, b.wins)), [id, n] = s.a.wins[0] || [];
+    await A.do('poi', 'arcade', 0); await A.do('win', id); await agree('N4 and counts along', (a, b) => a.wins.length === 1 && a.wins[0][1] === n + 1 && same(a.wins, b.wins));
   },
   async spoils() {
     // One of them waits at the way in, far from the fight, while the other beats the boss of the cave.
