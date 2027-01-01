@@ -651,7 +651,8 @@ func _cast(slots: Array, from: Vector3, dir: Vector3, nth := 0, soft := 1.0) -> 
 	if not tree.is_empty(): Net.cast_all("ecast", [eid, tree, from, dir.normalized(), randi()] + ([soft, true] if soft != 1.0 else []))
 
 func _gnd(p: Vector3) -> Vector3: return Vector3(p.x, World.I.height(p.x, p.z, p.y) + (0.15 if type == "algorithm" else 0.0), p.z)
-func _alive() -> Array: return Sigs.I.prey().filter(func(p): return not p.down and not p is Gags.Bait and not p is Goals.Relic and p.global_position.distance_to(arena) < arena_r + 60.0)
+func _reach() -> float: return 60.0      # metres outside of its circle where you are still in the fight
+func _alive() -> Array: return Sigs.I.prey().filter(func(p): return not p.down and not p is Gags.Bait and not p is Goals.Relic and p.global_position.distance_to(arena) < arena_r + _reach())
 
 func host_tick(dt: float) -> void:
 	for n in ["burn", "tox", "wet", "oil", "frz"]: set(n, maxf(get(n) - dt, 0.0))
@@ -705,7 +706,7 @@ func _crew() -> void:
 	var n := 0
 	for p in Game.players():
 		var d: float = p.global_position.distance_to(arena)
-		if d < arena_r + 60.0: n += 1
+		if d < arena_r + _reach(): n += 1
 		if d < arena_r + 8.0 and not p.down: credit.get_or_add(p.pid, 0.0)
 	n = maxi(n, 1); fewer = fewer + 1 if n < party else 0
 	if n > party or fewer >= 5: fewer = 0; Net.cast_all("escale", [eid, n])

@@ -6,6 +6,10 @@
 - You can play a machine again as soon as its wave is over, won or lost, as often as you like. It no longer shuts for nine minutes after a win, and machines that were shut in a saved world work again.
 - When an arcade asks you to hold the circle, that circle is twice as wide: 14 m from the machine instead of 7. All of it counts, also where the ground rises or falls.
 
+**Running away takes longer**
+- The people who live in the world or travel follow a fight twice as far: they let it be once everybody is about 124 m from where it began, not 62 m.
+- Under their health bar you now see when you get close to that, and how many metres are left.
+
 **Coins from friends far away**
 - When a friend beats a monster or clears a camp without you, you now get half the coins, wherever you are. Modules, drinks and whatever a boss leaves behind are still only for those who were there.
 
