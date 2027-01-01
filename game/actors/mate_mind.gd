@@ -1003,7 +1003,7 @@ func _shot(o: Vector3, v: Vector3, g: float, r: float, life: float, cost: float,
 	if sp > 0.1:
 		var t := clampf(-(o.x * v.x + o.z * v.z) / (sp * sp), ta, tb); var qx := o.x + v.x * t; var qz := o.z + v.z * t; if qx * qx + qz * qz > pow(r + 0.6 + _quick * minf(t + 0.12, 1.1), 2.0): return
 	elif far > r + _quick * tb: return
-	if _sh.size() < 8 * 48: _sh.append_array([_from.x + o.x, _from.z + o.z, v.x, v.z, ta, tb, r, cost])
+	if _sh.size() < 8 * 80: _sh.append_array([_from.x + o.x, _from.z + o.z, v.x, v.z, ta, tb, r, cost])
 
 func _volleys(B: Barrage, c: Vector3, see: float) -> void:
 	var now := B.now; var budget := 900; var speed := B.rate
