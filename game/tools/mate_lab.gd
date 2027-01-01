@@ -263,13 +263,13 @@ func _physics_process(dt: float) -> void:
 		m.hits += 1; if job.has("trace"): print("HIT %.1f s, %d%% left, %s, fear %.1f, going %s%s, %.1f dashes | %s" % [m.t, int(100.0 * P.hp / P.max_hp), " ".join(P.cause), hero.fear, hero.go.snapped(Vector3.ONE * 0.1), " fast" if hero.fast else "", P.dashes, "; ".join(around)])
 	if job.has("trace"): around = _around()
 	hurt_was = P.hurt_t; m.low = minf(m.low, P.hp / P.max_hp); _loot()
-	if P.down and not was_down: m.falls += 1; m.took += hp_was / P.max_hp; down_t = 0.0; if m.first < 0.0: m.first = m.t
-	if was_down and not P.down: m.saved = m.get("saved", 0) + 1      # and not by the lab, which sees to was_down itself
+	if P.down and not was_down: m.falls += 1; m.took += hp_was / P.max_hp; down_t = 0.0; m.again = m.get("again", 0) + int(m.t - m.get("up_at", -99.0) <= 10.0); if m.first < 0.0: m.first = m.t
+	if was_down and not P.down: m.saved = m.get("saved", 0) + 1; m.up_at = m.t      # and not by the lab, which sees to was_down itself
 	was_down = P.down; hp_was = P.hp
 	if P.down:
 		down_t += dt; m.lying += dt; P.bot = {"x": 1}; if Game.all_down(): lost_t += dt
 		if lost_t > UP_AFTER:
-			lost_t = 0.0; m.wipes += 1; P._get_up(1.0); _whole(); if mate: mate.get_up(1.0); mate.hp = mate.max_hp; mate_down = false; Mates.I.alone = 0.0
+			lost_t = 0.0; m.wipes += 1; m.up_at = -99.0; P._get_up(1.0); _whole(); if mate: mate.get_up(1.0); mate.hp = mate.max_hp; mate_down = false; Mates.I.alone = 0.0
 			Game._lost = 0.0; was_down = false
 		return
 	lost_t = 0.0; hero.step(self, dt); _mighty(); if job.has("trace") and int(m.t * 60.0) % 600 == 0: print("AT %.0f s, %d%% health, %.0f m from the middle, foe %s %.0f m away, %s, left: %s" % [m.t, int(100.0 * P.hp / P.max_hp), P.global_position.distance_to(hero.mid), hero.foe.type if is_instance_valid(hero.foe) and hero.foe is Enemy else "-", hero.foe.global_position.distance_to(P.global_position) if is_instance_valid(hero.foe) else 0.0, "in sight" if hero.sees else "hidden", Enemies.I.units.map(func(e): return "%s %d%% %s" % [e.type, int(e.hpf * 100), e.position.round()])])
@@ -325,7 +325,7 @@ func _loot() -> void:
 
 func _sum() -> Dictionary:
 	var mine: float = m.dealt.get(Net.my_id, 0.0); var all: float = mine + m.lost; var by := {}; for w in m.by: by[w.strip_edges()] = snappedf(m.by[w], 0.01)
-	var more := {}; var T := maxf(m.t, 0.1); if mate: more = {"role": mate.role, "mhp": roundi(mate.max_hp), "mperks": mate.perks, "mslots": mate.powers.map(func(p): return " ".join(p.slots.filter(func(s): return s != ""))), "force_line": snappedf(float(mate.kit.get("force", 0.0)) / MateKit.line(Mates.level()), 0.001), "theme": mate.kit.get("theme", ""), "mfalls": m.mfalls, "mtook": snappedf(m.mtook, 0.01), "saved": m.saved, "saves": m.saves, "helpt": snappedf(m.helpt, 0.1), "nohelp": snappedf(m.nohelp, 0.1), "mfar": snappedf(m.mfar / T, 0.1), "mstuck": snappedf(m.mstuck, 0.1), "mcarried": m.mcarried, "mred": snappedf(m.mred, 0.1), "mblock": snappedf(m.mblock, 0.1), "mflips": m.mflips, "mturns": m.mturns, "mfire": snappedf(m.mfire / T, 0.01), "mms": snappedf((Mate.prof - m.mcost) / 1000.0 / (T * 60.0), 0.001), "whys": m.whys}
+	var more := {}; var T := maxf(m.t, 0.1); if mate: more = {"role": mate.role, "mhp": roundi(mate.max_hp), "mperks": mate.perks, "mslots": mate.powers.map(func(p): return " ".join(p.slots.filter(func(s): return s != ""))), "force_line": snappedf(float(mate.kit.get("force", 0.0)) / MateKit.line(Mates.level()), 0.001), "theme": mate.kit.get("theme", ""), "mfalls": m.mfalls, "mtook": snappedf(m.mtook, 0.01), "saved": m.saved, "again": m.get("again", 0), "saves": m.saves, "helpt": snappedf(m.helpt, 0.1), "nohelp": snappedf(m.nohelp, 0.1), "mfar": snappedf(m.mfar / T, 0.1), "mstuck": snappedf(m.mstuck, 0.1), "mcarried": m.mcarried, "mred": snappedf(m.mred, 0.1), "mblock": snappedf(m.mblock, 0.1), "mflips": m.mflips, "mturns": m.mturns, "mfire": snappedf(m.mfire / T, 0.01), "mms": snappedf((Mate.prof - m.mcost) / 1000.0 / (T * 60.0), 0.001), "whys": m.whys}
 	return {"win": m.win, "t": snappedf(m.t, 0.1), "falls": m.falls, "wipes": m.wipes, "first": snappedf(m.first, 0.1), "took": snappedf(m.took, 0.001), "back": snappedf(m.back, 0.001), "hits": m.hits, "low": snappedf(m.low, 0.01),
 		"dealt": roundf(all), "share": snappedf(mine / maxf(all, 1.0), 0.001), "lands": snappedf(mine / maxf(forecast * m.t, 1.0), 0.001), "gold": m.gold, "mods": m.mods, "pots": m.pots, "drank": m.drank, "n": m.n, "kills": int(Game.stats.kills) - (m.kills if job.do != "boss" else 0),
 		"dist": snappedf(m.dist / maxf(m.t * 60.0, 1.0), 0.1), "fire": snappedf(m.fire / maxf(m.t, 0.1), 0.01), "stuck": snappedf(m.stuck, 0.1), "lying": snappedf(m.lying, 0.1), "walks": m.walks, "err": snappedf(m.err / maxf(m.errn, 1.0), 0.01), "blind": snappedf(m.blind / maxf(m.t, 0.1), 0.01), "phys": snappedf(m.phys / maxf(m.t * 60.0, 1.0) * 1000.0, 0.01), "real": m.real, "by": by}.merged({"left": m.left} if m.has("left") else {}).merged({"missed": true} if m.has("missed") else {}).merged({"fled": true} if m.has("fled") else {}).merged({"goal_left": m.goal_left} if m.has("goal_left") else {}).merged(more)
