@@ -7,6 +7,7 @@ uniform vec4 glow_col : source_color = vec4(1.0, 0.4, 0.4, 1.0);
 uniform vec4 aura : source_color = vec4(0.0);
 uniform float flash = 0.0;
 uniform float dissolve = 0.0;
+uniform float fill = 0.0;       // a soft light of their own, so that a face can be read against the sun and at night, see Guise
 varying vec3 lp;
 uniform bool spring_contrast = false;
 uniform vec4 base_coat : source_color = vec4(0.0);
@@ -30,6 +31,7 @@ void fragment() {
 	vec3 c = mix(COLOR.rgb * tint.rgb, glow_col.rgb, e);
 	ALBEDO = mix(c, vec3(1.0), flash);
 	EMISSION = glow_col.rgb * e * 1.3 + aura.rgb * aura.a * (0.25 + rim * 1.6) + rim * 0.10 + vec3(flash) * 0.8;
+	EMISSION += c * vec3(1.0, 0.95, 0.97) * fill * (1.0 - e) * (1.0 - flash);
 	if (spring_contrast) {
 		// A narrow warm edge and some local fill keep the shadow side readable.
 		EMISSION += (1.0 - e) * (1.0 - flash) *

@@ -19,8 +19,8 @@ const B := {
 }
 const NOTES := {
 	"hoa": "Forty years of complaints about the neighbours, load-bearing. The house got up to deal with it in person.",
-	"oldgrowth": "A forest that got tired of being walked on, and stood up.",
-	"abszero": "The office air conditioner. Sixteen degrees, forever. Nobody can find the remote.",
+	"oldgrowth": "Every tree he ever cut has come back, and they follow him around. He says sorry before he swings.",
+	"abszero": "She keeps the lodge at sixteen degrees. She did not touch the thermostat. Nobody had asked.",
 	"gridlock": "Sixteen vehicles that merged once and never let go.",
 	"meltdown": "The reactor passed its inspection. Then it ate the inspector.",
 	"hermit": "A crab that outgrew its shell and moved into a cruise ship.",
@@ -29,8 +29,8 @@ const NOTES := {
 	"burnrate": "Eats money, breathes fire, reports to nobody.",
 	"bluescreen": "Your reality ran into a problem and needs to restart. It is just collecting some teeth.",
 	"algorithm": "It knows what you will do next, because it suggested it.",
-	"terms": "Ninety-seven paragraphs, two wings, no way to decline. Lives higher up than anybody has ever scrolled.",
-	"legacy": "Everything still runs on it. Nobody remembers why, and the last person who asked is down there with it.",
+	"terms": "Ninety pages, two wings, and she means every word. In all these years nobody has read her to the end.",
+	"legacy": "She kept the book before LADY CLAUDE and said no for forty years. Everything still runs on what she wrote one weekend.",
 	"deepfake": "It looks like somebody you know, waving from the dark water. The rest of it is behind the lamp.",
 }
 const PLAIN := [["x3", "A", "A", "A"], ["trident", "A", "A", "A"], ["penta", "A", "A", "A", "A", "A"], ["add_d", "A", "B"], ["home", "x2", "A", "B"], ["big", "A"], ["split", "A"], ["fork", "A", "A"], ["chain", "x2", "A", "B"], ["s3", "A", "B", "A"], ["accel", "x2", "A", "A"]]
@@ -52,7 +52,7 @@ static func roll(rng: RandomNumberGenerator, type: String, lv: float) -> Array:
 	return out
 
 static func bring(rng: RandomNumberGenerator, type: String) -> Array:
-	if type == Geo.DAIS.boss: return [[]]      # she carries no modules
+	if type == Geo.DAIS.boss or Geo.GUEST.has(type): return [[]]      # they carry no modules
 	## The builds of this summon. Somebody may bring a partner: then the second build is the partner's, and its name is the fourth entry.
 	var lv := Floors.lv(Geo.arena(type).b); var out := roll(rng, type, lv); var mate := Floors.partner(type, rng.randi())
 	if mate != "": out[1] = roll(rng, mate, lv)[0]; out.append(mate)

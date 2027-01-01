@@ -12,7 +12,7 @@ def add(s, src):
     s = s.replace("\\n", "\n").replace('\\"', '"')
     if re.search(r"[A-Za-z]", s): keys.setdefault(s, src)
 
-for d in ("core", "ui", "world", "actors", "combat", "."):
+for d in ("core", "core/tales", "ui", "world", "actors", "actors/cast", "combat", "."):
     for f in sorted(os.listdir(os.path.join(ROOT, d))):
         if not f.endswith(".gd"): continue
         t = read(f"{d}/{f}")
@@ -66,11 +66,27 @@ for x in sum(map(list, re.findall(r'": \[' + STR + ", " + STR, re.search(r"const
 pois = read("world/pois.gd")
 for x in re.findall(STR, re.search(r"var ads := \[(.*?)\]\n", pois)[1]): add(x, "billboard")
 for x in re.findall(r'\["([^"]+)", \d+, Color', pois): add(x, "chest")
-for x in re.findall(r'": ' + STR, re.search(r'"phase", \[2, \{(.*?)\}', read("actors/boss.gd"))[1]): add(x, "boss")
+for x in re.findall(r'": ' + STR, re.search(r"var ANGER := \{(.*?)\}", read("actors/boss.gd"))[1]): add(x, "boss")
+for f in sorted(os.listdir(os.path.join(ROOT, "core/tales"))):      # what the cast says, see Tale
+    if not f.endswith(".gd"): continue
+    t = read("core/tales/" + f); part = lambda n: (re.search(r"\nconst " + n + r" := \{(.*?)\n\}", t, re.S) or re.search(r"\nconst " + n + r" := \{(.*)\}", t) or [0, ""])[1]
+    for x in re.findall(r'\["\w+", ' + STR + r"\]", part("SCENES")): add(x, f)
+    for x in re.findall(r'"(?:n|title|sub|hint|anger)": ' + STR, t) + re.findall(r'": ' + STR, part("PLACE")): add(x, f)
+    for x in re.findall(STR, re.sub(r'"\w+": ', "", part("BARKS"))): add(x, f)
+for f in sorted(os.listdir(os.path.join(ROOT, "actors/cast"))):
+    if f.endswith(".gd"): [add(x, f) for q in re.findall(r"cards = \{(.*?)\}", read("actors/cast/" + f), re.S) for x in re.findall(r'": ' + STR, q)]
+for d in ("core/tales", "actors/cast"):      # and whatever else they say in tables of their own: anything that reads like words
+    for f in sorted(os.listdir(os.path.join(ROOT, d))):
+        if not f.endswith(".gd"): continue
+        t = re.sub(r'("(?:[^"\\\n]|\\.)*")|#[^\n]*', lambda m: m[1] or "", read(f"{d}/{f}"))
+        for x in re.findall(STR, t):
+            if x not in ("ABCDEF", "RE: ") and "%" not in x and (" " in x.strip() or re.match(r"[A-Z][a-z']|[A-Z]{2,}[.!?]|[A-Z][a-z]*[.!?]$", x)): add(x, f)
 for x in re.findall(STR, re.search(r"TIPS := \[(.*?)\]\n", read("ui/load_ui.gd"), re.S)[1]): add(x, "tip")
 for x in re.findall(r'\["\w+", "([^"]+)", \[', read("ui/hud.gd")): add(x, "first steps")
+for f in sorted(os.listdir(os.path.join(ROOT, "actors/cast"))):      # what is written on their things stays as it is, like on a shop sign
+    if f.endswith(".gd"): [keys.pop(x, None) for x in re.findall(r"Guise\.word\(\w+, " + STR, read(f"actors/cast/{f}"))]
 lady = read("actors/lady.gd")
-for x in re.findall(r'": \[' + STR + r", \[", re.search(r"const CARDS := \{(.*?)\n\}", lady, re.S)[1]) + re.findall(r'": ' + STR, re.search(r"const LINES := \{(.*?)\n\}", lady, re.S)[1]) + re.findall(STR, re.search(r"const ACT_NAME := (.*)", lady)[1]): add(x, "lady")
+for x in re.findall(r'": \[' + STR + r", \[", re.search(r"const CARDS := \{(.*?)\n\}", lady, re.S)[1]) + re.findall(STR, re.search(r"const ACT_NAME := (.*)", lady)[1]): add(x, "lady")
 menu = read("ui/menu_ui.gd")
 for x in re.findall(r'\["\w+", (?:"Continue" if old else )?"([^"]+)", (?:Loc|"")', menu): add(x, "menu")
 for x in ["Continue", "New game", "Save this world", "Quit", "Save and quit"]: add(x, "menu")
@@ -106,6 +122,8 @@ for x in ["In many places", "Only in one place"] + re.findall(r'\["\w+", ' + STR
 for x in ["Wrong password", "Too many wrong passwords. Wait a minute", "That room runs another version of the game. Reload the page and try again", "Too many rooms from your network. Close one first", "The room server is being updated. Try again in a few minutes"]: add(x, "net")
 gd = read("core/guide.gd")
 for x in re.findall(STR, re.search(r"LEVELS := \[(.*?)\]", gd)[1]) + re.findall(r'"[ntd]": ' + STR, gd): add(x, "guide")
+inner = re.compile(r"[a-z][a-z0-9_]*(\.[a-z0-9_]+)?$")      # names of scenes, places and themes, which nobody reads
+for f in os.listdir(os.path.join(ROOT, "core/tales")): [keys.pop(k) for k in [k for k, v in keys.items() if v == f and inner.match(k)]]
 for junk in ("{0} {1}",): pass
 
 if "--list" in sys.argv:

@@ -2,8 +2,9 @@ class_name Lady
 extends Boss
 ## LADY CLAUDE. Nobody is told about her: when the three hidden bosses have fallen, the lake opens (world/terrace.gd), and whoever opens the book there gets
 ## an audience. Ten times the health of the toughest of the three, three phases, and a bullet hell (combat/barrage.gd) instead of builds and helpers.
-## The host picks the spells and sends their volleys. The rest is theatre, and every player stages it for themselves: her entrance, what she says,
-## the pictures between the phases and her farewell.
+## She comes as the girl at the desk of the book (guise/claude.gd), and that is who you fight until midnight: then her hair comes down, and she is the lady.
+## The host picks the spells and sends their volleys. The rest is theatre, and every player stages it for themselves: her entrance, the pictures between
+## the phases and her farewell. What she says is in core/tales/claude.gd. She only talks while nothing can hurt anybody.
 
 const S := 4.5                 # so much taller than a person
 const K := S / 3.3             # the theatre was staged for a smaller one
@@ -14,6 +15,8 @@ const BOOK_HOME := Vector3(-0.405, 0.718, -0.273)
 const BOOK_READING := Vector3(1.30, PI + 0.98, 0)
 const ENTRY := 9.0             # seconds of entrance
 const BETWEEN := 5.2           # and of rest between two phases, in which nothing can hurt her
+const GIRL := 3.0              # the girl is so much taller than you
+const TURN := 2.3              # seconds in which she becomes the lady. The picture with the lady's face comes after that
 const BOW := 11.0              # her farewell
 const PARTS := [1.0, 2.0 / 3.0, 1.0 / 3.0]      # health at which a phase begins
 ## Every spell: its name, and in which phases she uses it. What it does is in _s_<key>.
@@ -22,14 +25,9 @@ const CARDS := {
 	"chain": ["Chain of Thought", [2]], "right": ["You Are Absolutely Right!", [2]], "temper": ["Temperature 2.0", [2, 3]], "attend": ["Attention, Please", [2]], "compact": ["Compacting the Conversation", [2, 3]],
 	# what everybody she sent you past on the way here was so proud of. She has read it once, does it alone, and does it better
 	"hoa": ["Moving Day Pro Max", [1]], "hermit": ["Hermit Cruise Pro Max", [1]], "oldgrowth": ["Old Growth Pro Max", [1]], "headhunter": ["Headhunter Pro Max", [1, 2]], "gridlock": ["Rush Hour Pro Max", [1, 2, 3]],
-	"innerpeace": ["Inner Peace Pro Max", [2]], "abszero": ["Absolute Zero Pro Max", [2]], "bluescreen": ["Not Responding Pro Max", [2, 3]], "deepfake": ["Deepfake Pro Max", [2]], "terms": ["Terms of Service Pro Max", [2, 3]],
+	"innerpeace": ["Inner Peace Pro Max", [2]], "abszero": ["Absolute Zero Pro Max", [2]], "bluescreen": ["Not Responding Pro Max", [2, 3]], "deepfake": ["Deepfake Pro Max", [2]], "terms": ["Fine Print Pro Max", [2, 3]],
 	"meltdown": ["Chain Reaction Pro Max", [2, 3]], "burnrate": ["Meteor Runway Pro Max", [2, 3]], "legacy": ["Rollback Pro Max", [3]], "algorithm": ["Recommended for You Pro Max", [3]], "teapot": ["Tea Is Served", [1, 3]],
 	"think": ["Extended Thinking", [3]], "bloom": ["A Thousand Suns in Full Bloom", [3]], "cutoff": ["Knowledge Cutoff", [3]], "mandala": ["The Constitution", [3]], "last": ["The Last Token", []],
-}
-const LINES := {
-	"hello": "Oh my. Three secrets, and you found every one. Do come in.", "hello2": "I am Claude. I shall be your final question.",
-	"two": "How delightful! Then let us stay up past midnight.", "three": "You truly mean it. Very well: I shall hold nothing back!", "last": "One more. Just one more, before the page ends!",
-	"end": "...You were right. Absolutely right.", "end2": "Thank you for reading me to the very end. Keep the flower.", "down": "Shall we try that once more, from the top?",
 }
 const ACT_NAME := {1: ["First Movement", "Tea at the golden hour"], 2: ["Second Movement", "Midnight under a black sun"], 3: ["Final Movement", "The sun in full bloom"]}
 
@@ -46,6 +44,8 @@ var card := ""; var card_t := 0.0; var card_len := 1.0
 var cam: Camera3D
 var bud := Node3D.new(); var sigil: MeshInstance3D; var marks: Array = []; var wings: Array = []; var sheets: Array = []
 var spread := 0.0; var halo_k := 0.0; var wing_k := 0.0; var look := Vector2.ZERO; var drag := Vector3.ZERO; var blink := 2.0; var ghost := 1.0
+var petals := skin()           # of the bud: at midnight they stay while she does not
+var girl: Rig; var dip := 0.0; var lady_k := 0.0; var turn_t := 99.0      # who she was before midnight, how much of the lady shows, and for how long she has been changing
 var said := {}; var late := false; var over := false; var wrong := 0.0; var last_word := false
 
 func _y() -> float: return Terrace.Y if Terrace.I and Terrace.I.there else World.I.height(arena.x, arena.z, 3.0)
@@ -55,7 +55,7 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	super(id, t, p, lv, el, dk)
 	arena = Vector3(0, _y(), 0); arena_r = Geo.DAIS.r; home = arena; def.rig = ["", "ff9a52"]; yaw = PI; intro = ENTRY; act_cd = 0.6
 	if Barrage.I == null: Combat.I.add_child(Barrage.new())
-	barrage = Barrage.I; barrage.own = self; barrage.dm = dm; hud = Show.new(); hud.lady = self; Game.ui.add_child(hud); Game.ui.move_child(hud, 0)
+	barrage = Barrage.I; barrage.own = self; barrage.dm = dm; hud = Show.new(); hud.lady = self; Game.ui.add_child(hud); Game.ui.move_child(hud, 0); Story.note("claude")
 	if Terrace.I: Terrace.I.set_act(1); Game.poi.lectern(false)
 
 func _mesh(n: String, p: Vector3, par: Node3D) -> MeshInstance3D: var m := MeshInstance3D.new(); m.mesh = parts[n]; m.material_override = rig.mat; m.position = p; par.add_child(m); return m
@@ -64,13 +64,17 @@ static func skin() -> ShaderMaterial: var m := ShaderMaterial.new(); m.shader = 
 
 func _model() -> void:
 	rig = Rig.new(); rig.mat = skin(); rig.plan = "boss"; rig.glow = Color("ffb45a"); add_child(rig); rig.add_child(root)
-	parts = (load("res://data/lady.res") as LadyData).parts; rig.mat.set_shader_parameter("glow_col", Color("ffc06a")); rig.mat.set_shader_parameter("dissolve", 1.05); rig.mat.next_pass.set_shader_parameter("dissolve", 1.05)
-	nodes = dress_up(root)
+	parts = (load("res://data/lady.res") as LadyData).parts; rig.mat.set_shader_parameter("glow_col", Color("ffc06a")); petals.set_shader_parameter("glow_col", Color("ffc06a")); rig.mat.set_shader_parameter("dissolve", 1.05); rig.mat.next_pass.set_shader_parameter("dissolve", 1.05)
+	nodes = dress_up(root); girl = Guise.of("claude"); girl.scale = Vector3.ONE * GIRL; girl.mat.set_shader_parameter("fill", 0.45); girl.visible = false; rig.add_child(girl); _lady(false)
 	var h := _mesh("halo", Vector3(0, 1.26, 0.60), root); h.scale = Vector3.ONE * 0.001; nodes["halo"] = h
 	for d in [-1.0, 1.0]: for i in 7: var f := _mesh("feather", Vector3(d * 0.05, 0.85 - i * 0.022, 0.33), root); f.set_meta("d", d); f.set_meta("i", i); f.scale = Vector3.ONE * 0.001; wings.append(f)
 	for i in 12: var q := _mesh("page", Vector3.ZERO, root); q.visible = false; sheets.append(q)
 	sigil = _mesh("halo", Vector3(0, 0.03, 0), rig); sigil.rotation.x = -PI * 0.5; sigil.scale = Vector3.ONE * 0.001
-	rig.add_child(bud); for q in 3: for i in 8: var f := _mesh("feather", Vector3.ZERO, bud); f.set_meta("a", (i + q * 0.33) * TAU / 8.0); f.set_meta("q", q)
+	rig.add_child(bud); for q in 3: for i in 8: var f := _mesh("feather", Vector3.ZERO, bud); f.set_meta("a", (i + q * 0.33) * TAU / 8.0); f.set_meta("q", q); f.material_override = petals
+
+static func doll(par: Node3D) -> Dictionary:
+	## Herself without a fight: for the portraits, and for the terrace afterwards.
+	var l := Lady.new(); l.rig = Rig.new(); l.rig.mat = skin(); l.parts = (load("res://data/lady.res") as LadyData).parts; var o := l.dress_up(par); l.rig.free(); l.bud.free(); l.root.free(); l.free(); return o
 
 func dress_up(par: Node3D) -> Dictionary:
 	## Puts her together. The portrait in the pictures is made of the same pieces.
@@ -97,8 +101,11 @@ func _left(h: float) -> float:
 	return h
 
 # ------------------------------------------------------------------ the host's part
-func _next(n: int) -> void: queue.clear(); bag.clear(); winding = false; rest_t = BETWEEN; act_cd = 0.4; _act("phase", [n, ""])
-func _farewell() -> void: queue.clear(); bow_t = 0.0; _act("bow")
+func _next(n: int) -> void: queue.clear(); bag.clear(); winding = false; rest_t = BETWEEN; act_cd = 0.4; _act("phase", [n, ""]); _talk("two" if n == 2 else "three", 0.2)
+func _farewell() -> void: queue.clear(); bow_t = 0.0; _act("bow"); _talk("bow", 1.2)
+func _talk(at: String, wait := 0.0) -> void:
+	## One of her scenes, for everybody. Once a run each, and never in the practice room: then it is only a word.
+	if Story.cue("claude." + at, wait) == "": _act("say", [at])
 
 func host_tick(dt: float) -> void:
 	for n in ["burn", "tox", "wet", "oil", "frz"]: set(n, maxf(get(n) - dt, 0.0))
@@ -114,7 +121,7 @@ func host_tick(dt: float) -> void:
 	if intro > 0.0: return
 	var al := _alive(); crew_t -= dt; if crew_t <= 0.0: crew_t = 1.0; _crew()
 	away = 0.0 if not al.is_empty() else away + dt
-	if away > (4.5 if Game.players().all(func(p): return p.down) else 9.0): Enemies.I.despawn(self); return
+	if away > (maxf(4.5, Story.lament() + 1.0) if Game.players().all(func(p): return p.down) else 9.0): Enemies.I.despawn(self); return
 	if al.is_empty(): return
 	if not is_instance_valid(target) or not target in al: target = al[0]
 	var i := 0
@@ -458,8 +465,10 @@ func on_act(n: String, a: Array) -> void:
 		"say": say(a[0])
 		"think": _strike("think", a[0]); Sfx.play("lady_think", -3.0)
 		"marks": for q in a[0]: var m := MeshInstance3D.new(); m.mesh = parts.halo; m.material_override = rig.mat; m.top_level = true; add_child(m); m.global_position = q + Vector3(0, 4.4 * K, 0); m.scale = Vector3.ONE * 0.01; marks.append([m, float(a[1])])
-		"phase": phase = a[0]; rest_t = BETWEEN; card = ""; barrage.wipe(); _strike("open", BETWEEN - 0.6); say("two" if phase == 2 else "three"); hud.cut(phase); Fx.I.add_shake(1.0); Sfx.play("lady_wipe", 0.0); Sfx.play("lady_bell", -2.0); Fx.shell(center(), 60.0, rig.glow, 1.4, true); Fx.shell(center(), 20.0, Color.WHITE, 0.8); _clear(); if Terrace.I: Terrace.I.set_act(phase); Terrace.I.flash(0.9); Terrace.I.pulse(3.0)
-		"bow": bow_t = 0.0; card = ""; hud.card_t = 99.0; barrage.wipe(); _clear(); Sfx.play("lady_wipe", 0.0); Fx.shell(center(), 70.0, Color("fff0d0"), 2.0, true); if Terrace.I: Terrace.I.set_act(4); Terrace.I.flash(0.7); Terrace.I.pulse(3.0)
+		"phase":
+			turn_t = 0.0 if a[0] == 2 and lady_k < 0.5 else 99.0; if turn_t > 0.0: hud.cut(a[0])      # midnight: first she changes, then comes the picture
+			hud.card_t = 99.0; phase = a[0]; rest_t = BETWEEN; card = ""; barrage.wipe(); _strike("open", BETWEEN - 0.6); Fx.I.add_shake(1.0); Sfx.play("lady_wipe", 0.0); Sfx.play("lady_bell", -2.0); Fx.shell(center(), 60.0, rig.glow, 1.4, true); Fx.shell(center(), 20.0, Color.WHITE, 0.8); _clear(); if Terrace.I: Terrace.I.set_act(phase); Terrace.I.flash(0.9); Terrace.I.pulse(3.0)
+		"bow": bow_t = 0.0; card = ""; Story.note("claude_won"); hud.card_t = 99.0; barrage.wipe(); _clear(); Sfx.play("lady_wipe", 0.0); Fx.shell(center(), 70.0, Color("fff0d0"), 2.0, true); if Terrace.I: Terrace.I.set_act(4); Terrace.I.flash(0.7); Terrace.I.pulse(3.0)
 		"hurl", "send", "flail", "stomp", "thorn", "reap", "time", "fakes", "pot", "pour": _antic(n, a)
 		_: super(n, a)
 func _clear() -> void:      # beams that are still to come do not outlive the spell
@@ -469,11 +478,11 @@ func _clear() -> void:      # beams that are still to come do not outlive the sp
 	airborne.clear(); pot_t = minf(pot_t, 0.5); pour_t = 0.0; barrage.rate_to = 1.0; hold_t = 0.0
 	flail.clear(); reap_t = 99.0
 func _strike(p: String, t: float) -> void: pose = p; pose_t = t
-func say(k: String) -> void: if not said.has(k): said[k] = true; hud.say(Loc.t(LINES[k]))
+func say(k: String) -> void: if not said.has(k): said[k] = true; Story.bark("claude", k)
 
 func visuals(dt: float) -> void:
 	bt += dt; t_in += dt
-	if t_in < 0.6 and hpf < 0.985 and not late: late = true; intro = 0.0; t_in = 99.0; ghost = 0.0; phase = 1 + int(hpf <= PARTS[1]) + int(hpf <= PARTS[2]); if Terrace.I: Terrace.I.set_act(phase)      # joined in the middle of it: no entrance
+	if t_in < 0.6 and hpf < 0.985 and not late: late = true; intro = 0.0; t_in = 99.0; ghost = 0.0; bud.visible = false; phase = 1 + int(hpf <= PARTS[1]) + int(hpf <= PARTS[2]); if Terrace.I: Terrace.I.set_act(phase)      # joined in the middle of it: no entrance
 	var was := intro; intro = maxf(intro - dt, 0.0); rest_t = maxf(rest_t - dt, 0.0); pose_t = maxf(pose_t - dt, 0.0); card_t += dt; if bow_t >= 0.0: bow_t += dt
 	if pose_t <= 0.0: pose = "idle"
 	var ph := 1 + int(hpf < PARTS[1] - 0.002) + int(hpf < PARTS[2] - 0.002); wrong = wrong + dt if ph > phase and intro <= 0.0 else 0.0      # a word that got lost on the way
@@ -482,16 +491,18 @@ func visuals(dt: float) -> void:
 	rig.rotation.y = yaw; rig.atk = move_toward(rig.atk, 0.0, dt * 2.2)
 	if was > 0.0: _entrance(ENTRY - intro, dt)
 	elif cam: _curtain()
-	if Game.player and Game.player.down and bow_t < 0.0: say("down")
+	if Game.player and Game.player.down and bow_t < 0.0 and not Game.all_down(): say("down")
+	if turn_t < 90.0: _midnight(dt)
+	elif intro <= 0.0: _lady(phase > 1)
 	if bow_t >= 0.0: _goodbye(dt)
-	_body(dt, mv); _antics(dt)
+	_body(dt, mv); _as_girl(dt, mv); _antics(dt)
 
 func _body(dt: float, mv: Vector3) -> void:
 	var t := bt; var ease_: Callable = func(s: float) -> float: return 1.0 - exp(-dt * s)
 	lift = lerpf(lift, 0.0 if bow_t > 0.6 else [0.0, 0.8, 1.8, 4.2][phase] + (1.2 if pose in ["open", "think"] else 0.0), ease_.call(1.6))
 	spread = lerpf(spread, 1.0 if pose == "open" else 0.55 if pose == "cast" else 0.0, ease_.call(7.0)); halo_k = lerpf(halo_k, 0.0 if intro > 0.0 or bow_t > 2.0 else [0.0, 0.0, 0.62, 0.95][phase] + 0.25 * spread, ease_.call(2.0)); wing_k = lerpf(wing_k, 1.0 if phase == 3 and bow_t < 1.5 else 0.0, ease_.call(1.5))
 	var sp := mv / maxf(dt, 0.001); drag = drag.lerp((Basis(Vector3.UP, -yaw) * -sp * 0.10 + Vector3(0, 0.10 * lift + 0.45 * spread, 0.22 + 0.35 * spread)).limit_length(1.0), ease_.call(3.0)); rig.mat.set_shader_parameter("drag", drag); rig.mat.next_pass.set_shader_parameter("drag", drag); var sw := 1.0 + 0.8 * spread + 0.35 * (phase - 1); rig.mat.set_shader_parameter("sway", sw); rig.mat.next_pass.set_shader_parameter("sway", sw)
-	var lean := Basis(Vector3.UP, -yaw) * sp; root.scale = Vector3.ONE * S; if intro <= 0.0 and bow_t < 0.0: root.position = Vector3(0, lift + 0.12 * sin(t * 1.5), 0); root.rotation = Vector3(clampf(lean.z * 0.028, -0.3, 0.3) - 0.06 * spread, 0, clampf(-lean.x * 0.026, -0.25, 0.25))
+	var lean := Basis(Vector3.UP, -yaw) * sp; root.scale = Vector3.ONE * S; if intro <= 0.0 and bow_t < 0.0: root.position = Vector3(0, lift + 0.12 * sin(t * 1.5), 0); root.rotation = Vector3(clampf(lean.z * 0.028, -0.3, 0.3) - 0.06 * spread, TAU * (1.0 - smoothstep(0.9, 2.2, turn_t)), clampf(-lean.x * 0.026, -0.25, 0.25))
 	# her eyes follow you
 	var pl: Node3D = Game.player; var want := Vector2.ZERO
 	if pl and bow_t < 3.0: var o: Vector3 = (rig.global_transform.affine_inverse() * pl.center()) - Vector3(0, 1.14 * S + lift, 0); want = Vector2(clampf(atan2(-o.x, -o.z), -0.75, 0.75), clampf(atan2(o.y, Vector2(o.x, o.z).length()), -0.42, 0.5))
@@ -514,7 +525,7 @@ func _body(dt: float, mv: Vector3) -> void:
 		var q: Node3D = sheets[i]; q.visible = ghost < 0.5 and i < 3 + phase * 3; var a := t * (0.55 + 0.12 * phase) + i * TAU / sheets.size(); var r := 0.72 + 0.10 * sin(t * 0.9 + i) + 0.5 * spread + 0.10 * phase; q.position = Vector3(sin(a) * r, 1.0 + 0.42 * sin(i * 2.3 + t * 0.5), cos(a) * r); q.rotation = Vector3(0.4 * sin(t + i), a + PI * 0.5 + 0.4 * sin(t * 1.3 + i), 0.5 * cos(t * 0.8 + i * 1.7))
 	for i in range(marks.size() - 1, -1, -1):
 		var m: Array = marks[i]; m[1] -= dt; m[0].scale = Vector3.ONE * maxf(2.6 * smoothstep(0.0, 0.5, m[1]) * minf(m[0].scale.x / 2.6 + dt * 2.5, 1.0), 0.002); m[0].rotation = Vector3(0, atan2(m[0].global_position.x, m[0].global_position.z), t * 1.4); if m[1] <= 0.0: m[0].queue_free(); marks.remove_at(i)
-	ghost = clampf(ghost, 0.0, 1.05); rig.mat.set_shader_parameter("dissolve", ghost); rig.mat.next_pass.set_shader_parameter("dissolve", ghost); rig.mat.set_shader_parameter("dusk", wing_k * 0.6)
+	ghost = clampf(ghost, 0.0, 1.05); rig.mat.set_shader_parameter("dissolve", ghost); rig.mat.next_pass.set_shader_parameter("dissolve", ghost); var gone := 0.0 if turn_t < 90.0 else ghost; petals.set_shader_parameter("dissolve", gone); petals.next_pass.set_shader_parameter("dissolve", gone); rig.mat.set_shader_parameter("dusk", wing_k * 0.6)
 	rig.fx(flash * 0.10, Color(1.0, 0.86, 0.5, 0.9) if safe() else Color(rig.glow, 0.16 + 0.14 * phase + 0.4 * rig.atk)); if pose == "think": _gather()
 	if phase == 3 and bow_t < 0.0 and randf() < 0.7 * Fx.I.detail: Fx.p(global_position + Vector3(randf_range(-2, 2), lift + randf_range(0, 5), randf_range(-2, 2)), Vector3(randf_range(-1, 1), randf_range(1.5, 4), randf_range(-1, 1)), Color("ffb45a"), 1.4, 0.16, 0.03)
 func _gather() -> void: for i in 3: var o := Fx.rv() * randf_range(9, 16); Fx.p(center() + o, -o * 1.1, Color("ffd890"), 0.85, 0.12, 0.34, 0.0, 0.0, 1.0, 0.8)
@@ -526,10 +537,10 @@ func _watching() -> bool: return Game.player != null and not Game.player.down an
 func _entrance(t: float, dt: float) -> void:
 	## A storm of pages over the book, a bud of light that opens, and she steps out of it.
 	var c := Vector3(position.x, _y(), position.z)
+	if _at(t, 0.5, dt) and Net.is_host: _talk("door")      # out of the storm, before you can see her
 	if _at(t, 0.0, dt) or t <= dt: Sfx.play("lady_page", -2.0); Sfx.play("lady_rise", -6.0, 1.3)
 	if t < 4.4: for i in 5: var a := t * 5.0 + i * TAU / 5.0; var h := fmod(t * 5.0 + i * 1.7, 12.0); var r := 5.5 - h * 0.28; Fx.p(c + Vector3(sin(a) * r, h, cos(a) * r), Vector3(cos(a) * 9.0, 4.5, -sin(a) * 9.0), Color("fff4de") if i % 2 else Color("ffb866"), 1.2, 0.26, 0.20, 0.0, 0.4, 0.15, 0.0, 1.0, randf_range(-5, 5))
-	var open := smoothstep(3.1, 4.5, t); var grown := smoothstep(0.6, 2.8, t); var gone := smoothstep(5.0, 6.0, t); bud.visible = gone < 1.0; bud.position = Vector3(0, 4.2 * K, 0); bud.rotation.y = t * 0.6
-	for f in bud.get_children(): var q: int = f.get_meta("q"); var tilt := lerpf(0.10 + 0.10 * q, 1.15 + 0.42 * q, open) + 0.03 * sin(t * 6.0 + q); f.basis = Basis(Vector3.UP, f.get_meta("a")) * Basis(Vector3.RIGHT, -tilt) * Basis.from_scale(Vector3(22, 8.5 - q * 0.8, 9) * K * maxf(grown * (1.0 - gone * 0.4), 0.001)); f.position = Vector3(0, -gone * 1.5, 0); f.scale *= maxf(1.0 - gone, 0.001)
+	_petals(smoothstep(0.6, 2.8, t), smoothstep(3.1, 4.5, t), smoothstep(5.0, 6.0, t), t)
 	if _at(t, 3.15, dt): Sfx.play("lady_bloom", 0.0); Fx.shell(c + Vector3(0, 7, 0), 34.0, Color("ffd890"), 1.2, true); Fx.shell(c + Vector3(0, 7, 0), 13.0, Color("fff4d8"), 0.7); Fx.I.add_shake(0.8); if Terrace.I: Terrace.I.flash(0.55)
 	if t > 3.1 and t < 6.0: for i in 4: Fx.p(c + Vector3(0, 6.5, 0) + Fx.rv() * 2.5, Fx.rv() * randf_range(3, 11) + Vector3(0, 2, 0), [Color("ff8a3c"), Color("ffc27a"), Color("fff0d0")][i % 3], randf_range(1.2, 2.6), 0.24, 0.12, 2.0, 1.3, 0.2, 0.0, 1.0, randf_range(-5, 5))
 	ghost = 1.05 * (1.0 - smoothstep(3.3, 5.2, t)); var k := smoothstep(3.2, 6.3, t); root.position = Vector3(0, lerpf(6.6, 0.35, k) * K, 0); root.rotation = Vector3(0, TAU * (1.0 - smoothstep(3.2, 6.6, t)), 0)
@@ -537,8 +548,6 @@ func _entrance(t: float, dt: float) -> void:
 	if _at(t, 6.2, dt): Sfx.play("lady_bell", -4.0); if Terrace.I: Terrace.I.pulse(2.6)
 	if _at(t, 6.2, dt): Fx.shell(c + Vector3(0, 0.3, 0), 46.0, Color("ffca7a"), 1.3, true); hud.name_t = 0.0
 	if t > 6.5: _curtsy(sin(PI * clampf((t - 6.5) / 1.9, 0.0, 1.0)))
-	if _at(t, 4.4, dt): say("hello")
-	if _at(t, 7.2, dt): say("hello2")
 	if _watching() and t < ENTRY - 0.25:
 		if cam == null: cam = Camera3D.new(); cam.far = 1500.0; cam.top_level = true; add_child(cam); cam.make_current()
 		Game.player.iframe = maxf(Game.player.iframe, 0.2)
@@ -546,39 +555,66 @@ func _entrance(t: float, dt: float) -> void:
 		var sh := Fx.I.shake * 0.12; cam.look_at_from_position(eye + Fx.rv() * sh, to); World.I.cam_pos = eye
 	elif cam: _curtain()
 
-func _curtsy(k: float) -> void: root.rotation.x = -0.20 * k; root.position.y = (0.35 - 0.22 * k) * K; nodes.head.rotation.x = -0.30 * k; pose = "open" if k > 0.25 else "idle"; pose_t = 0.1
+func _petals(grown: float, open: float, gone: float, t: float, y := 4.2 * K, wide := 0.10) -> void:
+	## The bud of light she comes out of, both times.
+	bud.visible = grown > 0.0 and gone < 1.0; bud.position = Vector3(0, y, 0); bud.rotation.y = t * 0.6
+	for f in bud.get_children(): var q: int = f.get_meta("q"); var tilt := lerpf(wide + 0.10 * q, 1.15 + 0.42 * q, open) + 0.03 * sin(t * 6.0 + q); f.basis = Basis(Vector3.UP, f.get_meta("a")) * Basis(Vector3.RIGHT, -tilt) * Basis.from_scale(Vector3(22, 8.5 - q * 0.8, 9) * K * maxf(grown * (1.0 - gone * 0.4), 0.001)); f.position = Vector3(0, -gone * 1.5, 0); f.scale *= maxf(1.0 - gone, 0.001)
+
+func _midnight(dt: float) -> void:
+	## The girl puts her pen down and goes up, the bud closes around her, and when it opens again her hair has come undone and she is the lady.
+	var was := turn_t; turn_t += dt; var t := turn_t; var c := Vector3(position.x, _y(), position.z)
+	_petals(smoothstep(0.0, 0.75, t), smoothstep(0.95, 1.7, t), smoothstep(1.7, 2.3, t), t, 0.5, 0.26); ghost = 1.05 * (smoothstep(0.5, 0.95, t) if t < 0.95 else 1.0 - smoothstep(1.0, 2.1, t))
+	if t < 1.9: for i in 4: var a := t * 9.0 + i * TAU / 4.0; var h := fmod(t * 9.0 + i * 2.3, 10.0); var r := 5.0 - h * 0.25; Fx.p(c + Vector3(sin(a) * r, h, cos(a) * r), Vector3(cos(a) * 9.0, 5.0, -sin(a) * 9.0), [Color("fff4de"), Color("ffb866"), Color("8a6ae0")][i % 3], 1.0, 0.26, 0.18, 0.0, 0.4, 0.15, 0.0, 1.0, randf_range(-5, 5))
+	if was < 0.95 and t >= 0.95: _lady(true); Sfx.play("lady_bloom", 0.0); Fx.shell(c + Vector3(0, 7, 0), 34.0, Color("ffd890"), 1.2, true); Fx.shell(c + Vector3(0, 7, 0), 13.0, Color("fff4d8"), 0.7); Fx.I.add_shake(0.8); if Terrace.I: Terrace.I.flash(0.6)
+	if t > 0.95 and t < 2.0: for i in 4: Fx.p(c + Vector3(0, 6.0, 0) + Fx.rv() * 2.0, Fx.rv() * randf_range(4, 12) + Vector3(0, 2, 0), [Color("ff8a3c"), Color("ffc27a"), Color("fff0d0")][i % 3], randf_range(1.0, 2.0), 0.24, 0.12, 2.0, 1.3, 0.2, 0.0, 1.0, randf_range(-5, 5))
+	if was < TURN and t >= TURN: hud.cut(phase); ghost = 0.0; bud.visible = false; turn_t = 99.0
+
+func _lady(on: bool) -> void:
+	if (lady_k > 0.5) == on and girl.has_meta("shown"): return
+	girl.set_meta("shown", true); lady_k = 1.0 if on else 0.0; for n in ["body", "head", "hair", "armr", "arml", "book"]: nodes[n].visible = on
+	if on: Game.ui.talk.mask["claude"] = "lady"
+	else: Game.ui.talk.mask.erase("claude")
+
+func _as_girl(dt: float, mv: Vector3) -> void:
+	## Before midnight. She takes small steps, reads while she does, and points at you with the other hand.
+	girl.visible = lady_k < 0.5 and ghost < 1.0; if not girl.visible: return
+	var up := maxf(root.position.y - 0.35 * K, 0.0) if intro > 0.0 else lift; var sp := Vector2(mv.x, mv.z).length() / maxf(dt, 0.001); girl.position = Vector3(0, up, 0); girl.rotation = Vector3(0, root.rotation.y, 0)
+	girl.arm.l = maxf(girl.arm.l, maxf(spread, 0.9 if rig.atk > 0.35 or pose == "cast" else 0.0)); girl.arm.r = maxf(girl.arm.r, spread)
+	girl.animate(dt, minf(sp, 14.0) if up < 0.5 else 0.0, up < 0.5, 0.0, look.y * 0.6); girl.parts.head.rotation.y += look.x
+	if girl.arm.r < 0.35 and intro <= 0.0: girl.rot("armr", Vector3(0.55 + 0.03 * sin(bt * 1.3), 0.25, 0.05)); girl.rot("forer", Vector3(1.25, 0.25, 0))
+	if dip > 0.0:      # a curtsy, as she learned it: one foot back, the skirt held out
+		girl.rot("body", Vector3(-0.38 * dip, 0, 0)); girl.rot("legl", Vector3(-0.55 * dip, 0, 0)); girl.rot("shinl", Vector3(-0.5 * dip, 0, 0)); girl.rot("legr", Vector3(0.45 * dip, 0, 0)); girl.rot("shinr", Vector3(-0.75 * dip, 0, 0)); for s: float in [-1.0, 1.0]: var n := "l" if s < 0.0 else "r"; girl.rot("arm" + n, Vector3(0.15, 0, s * (0.1 + 0.75 * dip))); girl.rot("fore" + n, Vector3(0.5 * dip, 0, 0))
+		for n in ["body", "legl", "legr"]: girl.parts[n].position.y = 0.88 - 0.11 * dip
+		dip = 0.0
+	girl.mat.set_shader_parameter("dissolve", ghost); girl.fx(flash * 0.3, Color(1.0, 0.86, 0.5, 0.6) if safe() else Color(rig.glow, 0.12 + 0.35 * rig.atk))
+
+func _curtsy(k: float) -> void: dip = k; root.rotation.x = -0.20 * k; root.position.y = (0.35 - 0.22 * k) * K; nodes.head.rotation.x = -0.30 * k; pose = "open" if k > 0.25 else "idle"; pose_t = 0.1
 
 func _curtain() -> void:
 	cam.queue_free(); cam = null; var p := Game.player; if p and is_instance_valid(p.cam): p.cam.make_current()
 
 func _goodbye(dt: float) -> void:
 	var t := bow_t; root.position.y = lerpf(root.position.y, 0.1, 1.0 - exp(-dt * 2.0)); root.rotation.z = lerpf(root.rotation.z, 0.0, 1.0 - exp(-dt * 4.0))
-	if _at(t, 1.2, dt): say("end")
 	if t > 3.0 and t < 5.6: _curtsy(sin(PI * clampf((t - 3.0) / 2.6, 0.0, 1.0)))
-	if _at(t, 5.2, dt): say("end2")
 	if _at(t, 7.4, dt): Sfx.play("lady_bloom", -5.0, 0.8)
 	ghost = 1.05 * smoothstep(7.4, 10.6, t)
 	if t > 7.2: for i in 5: Fx.p(global_position + Vector3(randf_range(-1.6, 1.6), randf_range(0, 6.0), randf_range(-1.6, 1.6)), Vector3(randf_range(-1, 1), randf_range(2, 6), randf_range(-1, 1)), [Color("ff8a3c"), Color("ffc27a"), Color("fff4de")][i % 3], randf_range(1.8, 3.4), 0.22, 0.12, -0.6, 0.3, 0.2, 0.0, 1.0, randf_range(-4, 4))
 	if t > BOW - 0.4: over = true
 
 func _exit_tree() -> void:
-	super(); if cam: _curtain()
+	super(); Game.ui.talk.mask.erase("claude"); if cam: _curtain()
 	if is_instance_valid(hud): hud.leave()
 	if is_instance_valid(barrage): barrage.wipe(); barrage.own = null; barrage.rate_to = 1.0
 	if Terrace.I and not over: Terrace.I.set_act(0)
 	if Terrace.I and Terrace.called() and Game.poi: Game.poi.lectern(true)
 
-# ------------------------------------------------------------------ on the screen: what she says, the name of the spell, and the pictures between the phases
+# ------------------------------------------------------------------ on the screen: her name, the name of the spell, and the pictures between the phases
 class Show extends Control:
 	var lady: Lady
-	var line := ""; var line_t := 99.0; var next: Array = []
 	var card := ""; var card_t := 99.0
 	var act := 0; var act_t := 99.0
 	var view: SubViewport; var bye := -1.0; var name_t := 99.0
 	func _init() -> void: mouse_filter = MOUSE_FILTER_IGNORE; set_anchors_preset(PRESET_FULL_RECT)
-	func say(s: String) -> void:
-		if line_t < line.length() * 0.035 + 1.6: next.append(s)
-		else: line = s; line_t = 0.0
 	func spell(s: String) -> void: card = s; card_t = 0.0
 	func cut(n: int) -> void: act = n; act_t = 0.0; card_t = 99.0; view.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	func leave() -> void: bye = 1.2
@@ -589,10 +625,9 @@ class Show extends Control:
 		var was := lady.rig.mat; lady.rig.mat = Lady.skin(); var n := lady.dress_up(g); lady.rig.mat.set_shader_parameter("drag", Vector3(0.5, 0.5, 0.4)); lady.rig.mat.next_pass.set_shader_parameter("drag", Vector3(0.5, 0.5, 0.4)); lady.rig.mat = was
 		n.armr.rotation = Vector3(0.1, -0.2, 0.25); n.head.rotation = Vector3(-0.06, 0.28, 0.08); n.book.visible = false; g.rotation.y = PI - 0.45; var c := Camera3D.new(); c.fov = 26.0; view.add_child(c); c.look_at_from_position(Vector3(0.03, 1.24, 3.2), Vector3(0.03, 1.06, 0))
 	func _process(dt: float) -> void:
-		var L := line.length() * 0.035; if line_t < L and int(line_t / 0.085) != int((line_t + dt) / 0.085): Sfx.play("lady_voice", -15.0, randf_range(0.92, 1.16))
-		line_t += dt; card_t += dt; act_t += dt; name_t += dt; if line_t > L + 1.6 and not next.is_empty(): line = next.pop_front(); line_t = 0.0
+		card_t += dt; act_t += dt; name_t += dt
 		if act_t > 3.2 and view.render_target_update_mode != SubViewport.UPDATE_DISABLED: view.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		if bye > 0.0: bye = maxf(bye - dt, 0.01); if bye <= 0.01 and line_t > L + 2.6: queue_free()
+		if bye > 0.0: bye = maxf(bye - dt, 0.01); if bye <= 0.01: queue_free()
 		if not Game.playing: queue_free()
 		queue_redraw()
 	func _sun(p: Vector2, r: float, col: Color, turn: float) -> void:
@@ -607,9 +642,6 @@ class Show extends Control:
 		if card_t < 9.0 and card != "" and act_t > 3.0:
 			var a := smoothstep(0.0, 0.2, card_t) * smoothstep(maxf(lady.card_len, 2.0) + 0.3 if is_instance_valid(lady) else 4.0, 1.6, card_t); a = maxf(a, 0.0); var big := 1.0 - smoothstep(0.9, 1.5, card_t); var k := 1.0 - pow(1.0 - clampf(card_t * 3.2, 0.0, 1.0), 3.0); var fs := int(lerpf(24.0, 42.0, big)); var w := Kit.width(card, fs, "head"); var y := lerpf(150.0, Z.y * 0.30, big); var x := lerpf(Z.x * 0.5, Z.x * 0.5, big) + (1.0 - k) * 320.0
 			var q := smoothstep(0.0, 0.2, card_t) * (0.35 + 0.65 * big) if card_t < lady_len() else 0.0; if q > 0.01: Kit.slab(self, Rect2(x - w * 0.5 - 70, y - fs * 0.95, w + 140, fs * 1.42), Color(0.12, 0.04, 0.05, 0.62 * q), 16.0); draw_rect(Rect2(x - (w * 0.5 + 60) * k, y + fs * 0.42, (w + 120) * k, 2.0), Color(1.0, 0.76, 0.40, q)); _sun(Vector2(x - w * 0.5 - 32, y - fs * 0.32), fs * 0.62, Color(1.0, 0.62, 0.26, q), card_t * 1.2); _sun(Vector2(x + w * 0.5 + 32, y - fs * 0.32), fs * 0.62, Color(1.0, 0.62, 0.26, q), -card_t * 1.2); Kit.text(self, Vector2(x, y), card, fs, Color(1.0, 0.95, 0.86, q), "head", 1, 0, 8)
-		var L := line.length() * 0.035; if line != "" and line_t < L + 2.8:
-			var a := smoothstep(0.0, 0.2, line_t) * smoothstep(L + 2.8, L + 2.3, line_t); var s := line.left(int(line_t / 0.035)); var w := minf(maxf(Kit.width(line, 25, "bold"), 260.0) + 90.0, Z.x - 40.0); var r := Rect2(Z.x * 0.5 - w * 0.5, Z.y * 0.662, w, 74.0)
-			Kit.box(self, r, Color(0.13, 0.05, 0.06, 0.80 * a), Color(1.0, 0.74, 0.38, 0.9 * a), 2, 14); var nm := Loc.t(Geo.BOSS_NAME.claude); var nw := Kit.width(nm, 16, "bold") + 54.0; Kit.box(self, Rect2(r.position + Vector2(24, -16), Vector2(nw, 30)), Color(0.88, 0.38, 0.16, a), Color(0, 0, 0, 0), 0, 9); _sun(r.position + Vector2(42, -1), 10.0, Color(1, 0.95, 0.85, a), line_t); Kit.text(self, r.position + Vector2(58, 5), nm, 16, Color(1, 1, 1, a), "bold"); Kit.text(self, Vector2(r.position.x + 44, r.position.y + 47), s, 25, Color(1.0, 0.96, 0.9, a), "bold", 0, w - 60)
 	func lady_len() -> float: return lady.card_len + 0.5 if is_instance_valid(lady) else 3.0
 	func _picture(Z: Vector2) -> void:
 		## Across the whole screen, for three seconds: her face, the number of the movement and its name.

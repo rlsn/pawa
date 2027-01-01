@@ -61,7 +61,7 @@ static func rise(level: float) -> float: return 1.0 + 0.03 * clampf(level, 0.0, 
 
 ## Joining friends on the map who have beaten bosses already: about four fifths of the modules one finds on the way (half a dozen to begin
 ## with and five a region), a potential for every second boss or so, the coins, and a perk for each of those bosses, which nobody can win any
-## more in that world. At the level of the region they are in now. tools/test_balance.gd checks that it is enough to be of use there.
+## more in that world. At the level of the region they are in now. How much that is worth: tools/balance.gd.
 const CATCH_UP := {"mods": [6, 5], "cores": 0.6, "gold": [150, 120], "cut": 0.8}      # cut: a fifth less, so whoever comes late stays below those who were there
 static func catch_up(rng: RandomNumberGenerator, bosses: int, level: int, room: int, first := true) -> Dictionary:
 	## {items, gold, perks}. room: what the bag has space for. first: they have nothing from this world yet, so the half dozen and the first coins as well.

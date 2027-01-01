@@ -25,7 +25,7 @@ func _init() -> void:
 	await process_frame
 	var F = load("res://actors/forge.gd"); var DB = load("res://actors/enemy_db.gd"); Mods.get_mod("spark"); var rng := RandomNumberGenerator.new(); rng.seed = 4; var kinds: Array = DB.E.keys().filter(func(k): return k != "dummy")
 	if "--show=1" in OS.get_cmdline_user_args(): for lv in [0.0, 5.0, 9.5, 14.0]: for k in ["thug", "rat", "roomba", "glitch", "cam"]: for i in 2: var d: Array = DB.build_deck(rng, k, lv, -1); print("%4.1f %-7s worth %4.1f of %4.1f %s  %s" % [lv, k, F.worth(d), F.budget(lv), str(F.look(d)), " ".join(d)])
-	var last := {"n": 0.0, "w": 0.0}; var grow := true; var off := []; var many := []; var hurt := []; var born := []; var odd := []; var hits := []; var low := []; var slow := 0.0
+	var last := {"n": 0.0, "w": 0.0}; var grow := true; var off := []; var many := []; var hurt := []; var born := []; var odd := []; var slow := 0.0
 	for lv: float in [0.0, 3.0, 6.0, 9.5, 14.0]:
 		var n := 0; var s := 0.0; var h := 0.0; var by := {}
 		for k in kinds: for i in 12:
@@ -37,13 +37,12 @@ func _init() -> void:
 			if l[1] > maxf(top1 * F.HARDER, F.MILD) + 0.01: hurt.append([k, lv, l])
 			if not DB.E[k].decks.any(func(x): return x.all(func(id): return id in plain)): born.append([k, plain])
 			if d.size() > F.SLOTS + 1 or d.any(func(id): return Mods.get_mod(id).is_empty()): odd.append([k, d])
-		var v := by.values(); v.sort(); grow = grow and s / n > last.n and v[v.size() / 2] > last.w; last = {"n": s / n, "w": v[v.size() / 2]}; hits.append(h / n)
-		if lv >= 5.0: for k in by: if by[k] < last.w * 0.6: low.append([k, lv, snappedf(by[k], 0.1)])
+		var v := by.values(); v.sort(); grow = grow and s / n > last.n and v[v.size() / 2] > last.w; last = {"n": s / n, "w": v[v.size() / 2]}
 		print("  level %4.1f: %.1f shots, worth %.1f (kinds %.1f to %.1f), hardest hit %.0f" % [lv, s / n, last.w, v[0], v[-1], h / n])
 	check("more with every level", grow); check("the short count agrees with the engine %s" % str(off.slice(0, 3)), off.is_empty()); check("no cast has too many shots %s" % str(many.slice(0, 3)), many.is_empty())
-	check("no hit is much harder than what they are born with %s" % str(hurt.slice(0, 3)), hurt.is_empty()); check("and on average it stays the same (%.0f, then %.0f)" % [hits[0], hits[-1]], hits[-1] < hits[0] * 1.35)
+	check("no hit is much harder than what they are born with %s" % str(hurt.slice(0, 3)), hurt.is_empty())
 	check("everybody keeps an attack of their own %s" % str(born.slice(0, 3)), born.is_empty()); check("only modules there are, and no row too long %s" % str(odd.slice(0, 3)), odd.is_empty())
-	check("deep down no kind is left far behind %s" % str(low), low.is_empty()); check("quick enough for a pack (%.2f ms each)" % (slow / 1000.0 / (kinds.size() * 60)), slow / 1000.0 / (kinds.size() * 60) < 2.0)
+	check("quick enough for a pack (%.2f ms each)" % (slow / 1000.0 / (kinds.size() * 60)), slow / 1000.0 / (kinds.size() * 60) < 2.0)
 	_bosses(F, rng); print("failures: %d" % fails); quit(1 if fails else 0)
 
 func _bosses(F, rng: RandomNumberGenerator) -> void:

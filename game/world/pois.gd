@@ -407,7 +407,7 @@ func _process(dt: float) -> void:
 			if e.p.distance_to(c) < minf(bd, 2.2): bd = e.p.distance_to(c); near = {"buy": e, "text": Loc.f("Buy {0}", [it_name(e.it)]), "cost": e.price, "it": e.it}      # no shop: nobody can take it away from you, so the host is not asked
 		if n == 0 and s.rp.distance_to(c) < minf(bd, 2.4): bd = s.rp.distance_to(c); near = {"restock": id, "text": Loc.t("Restock the shelves"), "cost": _restock_cost(id), "sub": Loc.t("Only your shelves will change.") if Net.online else ""}
 		for e in s.cans: e.s.scale = Vector3.ONE * lerpf(e.s.scale.x, 1.3 if is_same(near.get("buy"), e) else 1.0, minf(dt * 14.0, 1.0))      # the one you would get
-	near = toys.offer(pl, bd, near)
+	near = Story.offer(pl, bd, toys.offer(pl, bd, near))
 	var pal := Rescue.target(pl)      # the nearest one, the same that everybody sees you dance for
 	if pal and pal.global_position.distance_to(c) < Team.aid_r(pl): near = {"rev": pal.pid, "text": Loc.f("Hold to pick up {0}", [pal.pname])}
 	if near.has("rev") and not Game.typing and pl._key("use") and not pl.down:
@@ -427,7 +427,7 @@ func _prompt(id: int, d: Dictionary) -> String:
 		"station": return Loc.t("Ride the metro")
 		"beacon":
 			if d.boss == Geo.DAIS.boss and not Game.boss: return Loc.t("Take the lift to the next world") if Game.lift_open() else Loc.t("Open the book")
-			if Game.boss: return Loc.f("{0} is being fought right now. One at a time.", [Loc.t(Geo.BOSS_NAME[Game.boss.type])])
+			if Game.boss: return Loc.f("{0} is being fought right now. One at a time.", [Game.boss.title()])
 			if Game.boss_locked(d.boss): return Loc.f("THE ALGORITHM ignores you. Defeat other bosses first: {0} of {1}", [Game.tier(), Game.to_wake()])
 			if Game.bosses_down.has(d.boss): return Loc.f("{0} is defeated and will not come back", [Loc.t(Geo.BOSS_NAME[d.boss])])
 			return Loc.f("Challenge {0}", [Loc.t(Geo.BOSS_NAME[d.boss])])
@@ -438,7 +438,8 @@ func _cost(d: Dictionary) -> int: return 0 if Enemies.I.quiet(camp_of(d.id)) els
 func _gacha_cost(p: Vector3) -> int: return Asc.cost(Loot.gacha_cost(lvl(p)))
 
 func use() -> void:
-	if toys.use(near): return
+	if near.has("rev"): return      # that is held, see _process
+	if Story.skip() or toys.use(near) or Story.use(near): return
 	if near.is_empty(): Waves.I.ready(); return
 	if near.has("shut"): Sfx.play("deny", -4.0); return
 	if near.has("buy"):

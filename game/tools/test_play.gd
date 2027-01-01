@@ -148,8 +148,8 @@ func _boss_ram() -> void:
 	calm(); for a in Geo.ARENAS: if a.boss == "oldgrowth": go(a.p.x, a.p.y, 0.3)
 	var at := P.global_position; var spot := func(dx: float, dz: float) -> Vector3: return Vector3(at.x + dx, World.I.height(at.x + dx, at.z + dz) + 0.1, at.z + dz)
 	for w in [["in the lane", 0.0, true], ["one step outside the lane", 0.0, false]]:
-		calm(); var b := Enemies.I.spawn("boss:oldgrowth", spot.call(0.0, -22.0), 0) as Boss; b.arena = at; b.intro = 0.0; b.act_cd = 99.0; P.global_position = spot.call(0.0, 0.0); await ticks(2); b.act_cd = 99.0; b.queue.clear(); P.hp = 5000.0
-		var hurts := 0; var h := P.hp; b._a_charge()
+		calm(); var b := Enemies.I.spawn("boss:oldgrowth", spot.call(0.0, -22.0), 0) as Boss; b.arena = at; b.intro = 0.0; b.act_cd = 99.0; P.global_position = spot.call(0.0, 0.0); await ticks(2); await _hear_out(b); P.global_position = spot.call(0.0, 0.0); b.position = spot.call(0.0, -22.0); b.act_cd = 99.0; b.queue.clear(); b.target = P; P.hp = 5000.0; b.trick_t = 99.0
+		var hurts := 0; var h := P.hp; b._run(Vector3(0, 0, 1), 1.6, 52.0)
 		if not w[2]: await ticks(3); P.global_position = spot.call(b.ram_w() + 1.0, 0.0)
 		var hold := P.global_position
 		for i in 170:
@@ -362,8 +362,8 @@ func s_session() -> void:
 	var o := open_ground(); go(o.x, o.z); await ticks(4); P.hp = 40.0; P.max_hp = 100.0; var a := P.global_position; P.unstuck(); var moved := a.distance_to(P.global_position); check("S2 unstuck is a few steps (%.1f m) and no heal" % moved, moved < 14.0 and moved > 0.5 and P.hp <= 41.0)
 	a = P.global_position; P.unstuck(); check("S2 and not something to run on", a == P.global_position)
 	# down alone
-	Game.run["lives"] = true; Enemies.I.spawn("boss:oldgrowth", o + Vector3(0, 0, -30), 0); await ticks(3); Game.boss.intro = 0.0; Game.boss.arena = o; P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null, true); check("S2 you go down", P.down); await wait(4.4)
-	check("S2 you are back within four seconds, the boss has gone home", not P.down and Game.boss == null)
+	Game.run["lives"] = true; Enemies.I.spawn("boss:oldgrowth", o + Vector3(0, 0, -30), 0); await ticks(3); Game.boss.intro = 0.0; Game.boss.arena = o; P.god = false; P.hurt(1e6, 0, Vector3.ZERO, null, true); check("S2 you go down", P.down)
+	check("S2 the boss says what there is to say and goes home, and you are back", await _until(func(): return not P.down and Game.boss == null, 14.0))
 	# a chest somebody else opened first
 	var poi := Game.poi; P.god = true; var chest := {}
 	for id in poi.nodes: if poi.nodes[id].d.t == "chest" and poi.camp_of(id) < 0 and not poi.opened.has(id): chest = poi.nodes[id].d; break
@@ -696,7 +696,7 @@ func s_charges() -> void:
 	Game.drops.clear(); Game.remove_mod("nuke#2"); Game.throw_item("m:nuke#2"); await wait(0.2); check("S5 on the ground it is still the same one", Game.drops.items.size() == 1 and Game.drops.items[0].it == "m:nuke#2"); await wait(1.8); for q in Game.drops.items: q.p = P.global_position
 	check("S5 and in the bag of whoever picks it up", await _until(func(): return Game.inv.get("nuke#2", 0) == 1, 4.0)); check("S5 it is no new kind of module", Game.seen_mods.has("nuke") and not Game.seen_mods.has("nuke#2"))
 	# a boss fills everything up
-	said.clear(); var boss: Enemy = Enemies.I.spawn("boss:hoa", World.I.stand(Geo.arena("hoa")), 0.0); await wait(0.2); boss.take(1e9, 0, Vector3.ZERO, Net.my_id); await wait(0.2)
+	said.clear(); var boss: Enemy = Enemies.I.spawn("boss:hoa", World.I.stand(Geo.arena("hoa")), 0.0); await wait(0.2); await _see_off(); await wait(0.2)
 	check("S6 a boss that falls brings all of them back", Game.powers[0].slots[0] == "heal" and Game.inv.get("nuke", 0) == 2 and not Game.inv.has("nuke#2")); await wait(1.8); check("S6 and you are told", Loc.t("Your modules have all their charges again") in said)
 	# All You Can Eat
 	equip(0, ["heal#0", "crunch#1", "spark"], fast); Game.inv = {"nuke#2": 1, "nuke": 1}; check("S7 without the perk they run out", Game.powers[0].spends and not Game.endless()); Game.add_perk("buffet")
@@ -786,7 +786,7 @@ func _side_by_side(o: Vector3) -> void:
 
 func _ground(o: Vector3) -> void:
 	## Fire on the ground reaches a boss that hovers, and passes under small things that fly. Oil sticks to bosses as well.
-	calm(); await ticks(2); Enemies.I.spawn("boss:abszero", o + Vector3(0, 0, -20), 0.0); var b: Boss = Enemies.I.boss; b.intro = 0.0; b.act_cd = 99.0; b.arena = o; var bird := still("drone", o + Vector3(14, 4, -20)); await ticks(3)
+	calm(); await ticks(2); Enemies.I.spawn("boss:abszero", o + Vector3(0, 0, -20), 0.0); var b: Boss = Enemies.I.boss; b.intro = 0.0; b.act_cd = 99.0; b.arena = o; var bird := still("drone", o + Vector3(14, 4, -20)); await ticks(3); await _hear_out(b); b.act_cd = 99.0; b.trick_t = 99.0
 	var had := [b.hp, bird.hp]; for e in [b, bird]: Combat.I.add_zone("fire", Vector3(e.global_position.x, o.y, e.global_position.z), 4.0, 4.0, 20.0, 0, {"auth": true, "team": 0, "src": Game.player})
 	await ticks(70); check("ground fire burns a boss in the air (%.0f) and no bird (%.0f)" % [had[0] - b.hp, had[1] - bird.hp], b.flying and bird.flying and b.hp < had[0] and bird.hp == had[1])
 	b.oil = 2.0; await ticks(2); check("oil on a boss counts as oil", b.st & Mods.OIL != 0); calm(); await ticks(2)
@@ -1042,12 +1042,12 @@ func s_manners() -> void:
 	Game.run["lives"] = true; Game.gold = 1000; P._die(); check("#1 what you drop comes back by itself, and you are told", Game.gold == 700 and heard.call("They come back by themselves")); P.global_position = o + Vector3(300, 0, 0); P.dead_t = 99.0
 	for q in Game.drops.coins: q.t = 91.0
 	await ticks(3); check("#1 and it does (%d)" % Game.gold, Game.gold == 1000); P._get_up(1.0); go(o.x, o.z)
-	said.clear(); Enemies.I.spawn("boss:hermit", o + Vector3(0, 0, -30), 0.0); var b: Boss = Enemies.I.boss; Game.my_bosses = {"hermit": true}; Game.bosses_down = {"hermit": true}; b.take(1e9, 0, Vector3.ZERO, Net.my_id); await wait(3.4); check("#7 no second perk, and why", Game.owed == 0 and heard.call("already have the perk")); await wait(6.4); check("#2 the camp near it is announced", heard.call("got tougher and richer"))
-	Game.my_bosses = {}; Game.bosses_down = {}; Game.hearts = 1.0; Game.gifts = 0; Game.recompute(); P.hp = 60.0; var dear := Pois.heart_price(); var fell := func(id: String): Enemies.I.spawn("boss:" + id, o + Vector3(0, 0, -30), 0.0).take(1e9, 0, Vector3.ZERO, Net.my_id)
-	fell.call("hermit"); check("a boss gives 25 max HP, there and then (%d of %d)" % [P.hp, P.max_hp], P.max_hp == 150.0 and P.hp == 85.0 and Game.gifts == 1 and Game.owed == 1); check("which makes no heart in the shops dearer", Pois.heart_price() == dear)
-	fell.call("hermit"); check("but only once", P.max_hp == 150.0); fell.call("oldgrowth"); check("and the next one again", P.max_hp == 175.0); var kept_hp: Dictionary = JSON.parse_string(Game._pack()); Game._unpack(JSON.stringify(kept_hp)); check("a save keeps it", Game.hearts == 3.0 and Game.gifts == 2)
+	said.clear(); Enemies.I.spawn("boss:hermit", o + Vector3(0, 0, -30), 0.0); var b: Boss = Enemies.I.boss; Game.my_bosses = {"hermit": true}; Game.bosses_down = {"hermit": true}; await _see_off(); await wait(3.4); check("#7 no second perk, and why", Game.owed == 0 and heard.call("already have the perk")); await wait(6.4); check("#2 the camp near it is announced", heard.call("got tougher and richer"))
+	Game.my_bosses = {}; Game.bosses_down = {}; Game.hearts = 1.0; Game.gifts = 0; Game.recompute(); P.hp = 60.0; var dear := Pois.heart_price(); var fell := func(id: String): var one: Boss = Enemies.I.spawn("boss:" + id, o + Vector3(0, 0, -30), 0.0); one.intro = 0.0; await _see_off(); if is_instance_valid(one) and not one.dead: one.take(1e9, 0, Vector3.ZERO, Net.my_id)
+	await fell.call("hermit"); check("a boss gives 25 max HP, there and then (%d of %d)" % [P.hp, P.max_hp], P.max_hp == 150.0 and P.hp == 85.0 and Game.gifts == 1 and Game.owed == 1); check("which makes no heart in the shops dearer", Pois.heart_price() == dear)
+	await fell.call("hermit"); check("but only once", P.max_hp == 150.0); await fell.call("oldgrowth"); check("and the next one again", P.max_hp == 175.0); var kept_hp: Dictionary = JSON.parse_string(Game._pack()); Game._unpack(JSON.stringify(kept_hp)); check("a save keeps it", Game.hearts == 3.0 and Game.gifts == 2)
 	kept_hp.erase("gifts"); kept_hp.hearts = 1.0; Game._unpack(JSON.stringify(kept_hp)); check("a save from before gets it for the bosses that are down", Game.hearts == 3.0 and Game.gifts == 2); check("whoever comes late is made even, once", Game._even(5) == 3 and Game._even(5) == 0 and Game.hearts == 6.0)
-	var had: Array = Game.perks; var was: int = Game.owed; Game.perks = ["second"]; fell.call("gridlock"); check("one choice for every boss, with Second Opinion as well", Game.owed == was + 1); Game.perks = had
+	var had: Array = Game.perks; var was: int = Game.owed; Game.perks = ["second"]; await fell.call("gridlock"); check("one choice for every boss, with Second Opinion as well", Game.owed == was + 1); Game.perks = had
 	Game.hearts = 0.0; Game.gifts = 0; Game.owed = 0; Game.recompute(); P.hp = P.max_hp
 	# whose tickets are whose: another player at the same point is offered others, mergers and potentials as well, and a reload changes nothing
 	var full := ["fire", "nail", "dmg", "home", "crit", "nade", "spark", "big", "dmg2"]; var kept: Array = [Game.powers, Game.inv, Game.perks, Game.world]; Game.world = "same"; Game.owed = 1; Game.perks = ["cardio", "vits"]

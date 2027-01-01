@@ -136,8 +136,8 @@ static func pose(r: Rig, q: Dictionary) -> void:
 func _beaten(hall: Node3D, type: String, n: int) -> void:
 	## The boss behind them, small enough to fit in and out cold. Only the lady keeps her dignity.
 	var her := type == Geo.DAIS.boss; var tilt := Node3D.new(); hall.add_child(tilt); var tall := minf(distance(n) * 0.5, 4.0); var x := 1.25 if n < 3 else 0.0
-	if her: var l := Lady.new(); l.rig = Rig.new(); l.rig.mat = Lady.skin(); l.parts = (load("res://data/lady.res") as LadyData).parts; l.dress_up(tilt); l.rig.free(); l.free()
-	else: var b := Boss.new(); tilt.add_child(b); b.exhibit(type); b.visuals(0.016)
+	if her: Lady.doll(tilt)
+	else: var b := Boss.make(type); tilt.add_child(b); b.exhibit(type); b.visuals(0.016)
 	var m := MuseumUi._measure(tilt); var k := minf(tall / maxf(m.hi - m.lo, 0.1), tall * 0.95 / maxf(m.r, 0.1)); var z: float = -1.2 - m.r * k * 0.8
 	tilt.scale = Vector3.ONE * k; tilt.rotation = Vector3(0, PI - 0.25, 0.0 if her else 0.16); tilt.position = Vector3(x, -m.lo * k, z); _shade(hall, Vector3(x, 0.0, z), Vector2(m.r * k * 2.2, m.r * k * 1.6), 0.45)
 	if her: return
