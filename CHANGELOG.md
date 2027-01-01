@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.23.1
+
+**Co-op playtests**
+- On participating servers, Play counts also records anonymous combat, builds, purchases and feedback by room seat. You can turn this off in Settings. The playtest log excludes player names, chat and saved games.
+- In recorded rooms, F6 marks a highlight, F7 a setback, F8 a finished build, F9 teamwork, F10 a change you wanted to make and F4 a new combo.
+
 ## 0.23.0
 
 **Multiplayer test rooms**
