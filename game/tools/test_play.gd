@@ -1189,18 +1189,16 @@ func s_line() -> void:
 	get_parent().to_title(); await wait(0.3)
 
 func s_plays() -> void:
-	## An arcade lasts for three games, won or lost, and a save and a friend know how many are left.
+	## An arcade never wears out, won or lost. It only rests after a win.
 	P.god = true; P.bot = {"x": 1}; Enemies.I.paused = true; var poi := Game.poi; var ar := {}; for id in poi.nodes: if poi.nodes[id].d.t == "arcade": ar = poi.nodes[id].d; break
-	var id: int = ar.id; go(ar.p.x + 2, ar.p.z, 0.5); await wait(0.4); check("three plays to begin with: %s" % poi.near.get("text", "none"), poi.left(id) == 3 and poi.near.get("id", -1) == id and "3" in poi.near.text)
-	for k in 3:
-		poi.opened.erase(id); await wait(0.2); poi.use(); await wait(0.2); check("game %d is on" % (k + 1), poi.arcs.has(id) and poi.left(id) == 2 - k)
-		if k == 0: poi.halt(); check("one that is broken off does not count", poi.left(id) == 3); await wait(0.2); poi.use(); await wait(0.2)
-		poi._settle(id, k == 1); await wait(0.3); check("  %s: %d left" % ["won" if k == 1 else "lost", 2 - k], poi.left(id) == 2 - k and poi.opened.has(id) == (k == 1))
-	poi.opened.erase(id); await wait(0.2); check("then it is over: %s" % poi.near.get("text", "none"), poi.near.get("shut", -1) == id and poi.resting(id)); poi.use(); Net.to_host("arcade", [id]); await wait(0.3); check("and nobody can start it", not poi.arcs.has(id) and poi.left(id) == 0)
-	check("its sign says so", poi.signs.any(func(s): return s[0].get_parent() == poi.nodes[id].node and s[0].text == Loc.t("GAME OVER")))
-	var d: Dictionary = bytes_to_var(var_to_bytes(Game._state(true))); var full: Dictionary = bytes_to_var(var_to_bytes(Game._pulse(true))); poi.apply_plays(null); check("another machine, another world", poi.left(id) == 3)
-	Game._on_world(0, [d]); check("a save remembers it", poi.left(id) == 0); poi.apply_plays(null); Game._apply_state(full); check("and so does whoever takes over", poi.left(id) == 0)
-	d.erase("plays"); Game._on_world(0, [d]); check("an older save has all of them", poi.left(id) == 3); poi.plays[id] = 3; poi.reset(); check("a new world as well", poi.left(id) == 3)
+	var id: int = ar.id; go(ar.p.x + 2, ar.p.z, 0.5); await wait(0.4)
+	for k in 6:
+		check("before game %d it asks you to play: %s" % [k + 1, poi.near.get("text", "none")], poi.near.get("id", -1) == id and poi.near.text == Loc.t("Play for free: survive the wave, win the prize"))
+		poi.use(); await wait(0.2); check("  it is on", poi.arcs.has(id)); var won := k % 2 == 1
+		poi._settle(id, won); await wait(0.3); check("  %s" % ("won: it rests" if won else "lost: try again at once"), not poi.arcs.has(id) and poi.opened.has(id) == won)
+		if won: Net.to_host("arcade", [id]); await wait(0.2); check("  and nobody can start it meanwhile", not poi.arcs.has(id)); poi.opened[id] = World.I.gt - poi.RESPAWN - 1.0; check("  then it works again", await _until(func(): return not poi.opened.has(id), 8.0)); await wait(0.2)
+	check("its sign still says so", poi.signs.any(func(s): return s[0].get_parent() == poi.nodes[id].node and s[0].text == Loc.t("FREE PLAY")))
+	var d: Dictionary = bytes_to_var(var_to_bytes(Game._state(true))); d.plays = {id: 3}; Game._on_world(0, [d]); await wait(0.3); poi.use(); await wait(0.2); check("a machine that was worn out in an older save works", poi.arcs.has(id))
 	get_parent().to_title(); await wait(0.3)
 
 func s_linewaves() -> void:

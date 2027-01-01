@@ -159,7 +159,7 @@ static func wave(rng: RandomNumberGenerator, level: float, players: int, goal :=
 
 const GOAL := 1.5              # coins of a wave or an arcade that had a goal of its own, and a drink on top
 static func arcade(rng: RandomNumberGenerator, level: float, tier := 1, b := -1, goal := false) -> Dictionary:
-	## The prize for its wave. The machine works again after a while, three times in a world (Pois.PLAYS).
+	## The prize for its wave. The machine works again after a while (Pois.RESPAWN), as often as you like, so this must not be worth waiting for.
 	var out := {"gold": int(20 * [1.0, 1.0, 1.5, 2.2][tier] * rise(level) * Floors.more(Floors.n)), "items": [module(rng, "goods", level, 0.0, -1, 0, b)]}
 	if rng.randf() < 0.05: out.items.append(core(rng, level))
 	if goal: out.gold = int(out.gold * GOAL); out.items.append(drink(rng))

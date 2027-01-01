@@ -269,7 +269,7 @@ func erase_world(id: String) -> void:
 
 func _state(saving := false) -> Dictionary:
 	## What everybody shares. Every clock is different, so times are ages. A save also has whatever lies around.
-	var d := {"room": [Net.world, asc], "wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "daily": Daily.now, "story": Story.page, "over": world == "", "tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "opened": {}, "plays": poi.plays.duplicate(), "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync() if saving else {}}
+	var d := {"room": [Net.world, asc], "wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "daily": Daily.now, "story": Story.page, "over": world == "", "tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "opened": {}, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync() if saving else {}}
 	d.shelters = Enemies.I.shelter_sync(); if not Mates.I.list.is_empty() and (Net.is_host or not saving): d.mates = Mates.I.state()      # whose guest you were, their teammate stays with them
 	for id in poi.opened: d.opened[id] = World.I.gt - poi.opened[id]
 	if saving: d.map = _stamp(); d.items = drops.items.map(func(o): return [o.p, o.it, o.id, o.has("mine") or o.has("own")])
@@ -319,7 +319,7 @@ func _restore(personal_only := false) -> void:
 	Waves.I.paid = int(d.get("paid", 0))
 	if d.get("map") != _stamp(): for k in ["props", "camps"]: d[k] = []
 	if d.get("map") != _stamp(): found = {}      # those numbers mean other places now
-	if d.get("map") != _stamp(): for k in ["opened", "shops", "plays"]: d[k] = {}
+	if d.get("map") != _stamp(): for k in ["opened", "shops"]: d[k] = {}
 	if not _sane([d]): return
 	if personal_only:
 		poi.apply_shops(d.shops)
@@ -1226,14 +1226,13 @@ func _add_puppet(id: int) -> void:
 func _pulse(full: bool) -> Dictionary:
 	## What a guest needs to agree with the host, and to carry on if the host leaves. Times are sent as what is left, because every clock starts at a different moment.
 	var d := {"tod": World.I.tod, "en": Enemies.I.state(), "arc": poi.arcs, "wave": Waves.I.pulse()}
-	if full: d["open"] = poi.open_left(); d["plays"] = poi.plays.duplicate(); d["wx"] = Weather.I.sync()
+	if full: d["open"] = poi.open_left(); d["wx"] = Weather.I.sync()
 	return d
 
 func _apply_state(d: Dictionary) -> void:
 	if absf(World.I.tod - d.tod) > 0.004: World.I.tod = d.tod
 	Enemies.I.apply_state(d.en); poi.arcs = d.arc; poi.relight(); Waves.I.hear(d.get("wave", []))
 	if d.has("open"): poi.apply_open(d.open); Weather.I.apply(d.wx)
-	if d.has("plays"): poi.apply_plays(d.plays)
 
 func enter_room() -> void:
 	## Called once connected while in the world.
@@ -1287,7 +1286,7 @@ func _on_world(_f: int, a: Array) -> void:
 	bosses_down = d.bosses; Floors.climb(tier())
 	World.I.apply_prop_sync(d.props)
 	poi.opened = {}; for id in d.opened: poi.opened[id] = World.I.gt - maxf(float(d.opened[id]), 0.0)
-	poi.apply_plays(d.get("plays")); Enemies.I.apply_camps(d.camps)
+	poi.refresh(); Enemies.I.apply_camps(d.camps)
 	Enemies.I.apply_shelters(d.get("shelters", []))
 	if _f == 0: poi.apply_shops(d.shops)
 	if _f == 0: Mates.I.restore(d.get("mates", []))
