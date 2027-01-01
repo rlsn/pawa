@@ -61,6 +61,13 @@ var shown_only := false        # standing in the museum
 static func health(id: String, lv := -1.0) -> float:
 	## For one player. The level decides, not the name, so on a random map a boss has as much as whoever lives at that level: Floors.BOSS seconds of a good build there.
 	return roundf(Floors.lasts(Floors.BOSS) * ramp(lv if lv >= 0.0 else float(Geo.boss_level(id))))
+const FIGHT := [300.0, 200.0]   # seconds a fight takes whoever brings the least and the most of what is recommended
+static func wants(t: String, lv := -1.0) -> Array:
+	## Damage a second to bring, from and to. For each player: everybody who comes along brings the boss as much health again, see crowd().
+	var hp := health(t, lv) * Persona.share(t) * Asc.hp(true); return FIGHT.map(func(s): return hp / s)
+static func advice(t: String, lv := -1.0) -> String:
+	var l := wants(t, lv).map(func(v): var p := pow(10.0, floorf(log(v) / log(10.0)) - 1.0); return Kit.num(roundf(roundf(v / p) * p)))      # two digits are as much as anybody can aim for
+	return Loc.f("Recommended DPS per player: {0} to {1}", l) if Net.online and Net.peers.size() > 0 else Loc.f("Recommended DPS: {0} to {1}", l)
 static func make(t: String) -> Boss:
 	Story.wake(); var f: String = Story.CAST.get(t, ""); return Lady.new() if t == Geo.DAIS.boss else load("res://actors/cast/%s.gd" % f).new() if f != "" else Boss.new()
 static var TUNE := {}          # boss -> whose music and voice it borrows

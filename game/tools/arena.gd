@@ -161,7 +161,7 @@ func _check(who: PackedStringArray) -> void:
 			if not guest(b): P.teleport(sign + Vector3(0, 0.4, 3)); P.velocity = Vector3.ZERO; await _wait(0.4); Game.poi.use()
 			await _wait(1.2 if guest(b) else 0.3); var x := Game.boss
 			_say("%s: it comes" % n, x != null and x.type == b); if x == null: continue
-			_say("%s: with the health of that level (%d)" % [n, x.maxhp], absf(x.maxhp - health() * ((x as Persona)._share() if x is Persona else 1.0)) < 1.0 and Geo.boss_level(b) == l)
+			_say("%s: with the health of that level (%d)" % [n, x.maxhp], absf(x.maxhp - health() * Persona.share(b)) < 1.0 and Geo.boss_level(b) == l)
 			_stand(); Engine.time_scale = 4.0; Engine.physics_ticks_per_second = 240; var t0 := -1.0; var loud := -200.0; var bus := AudioServer.get_bus_index("Music")
 			while is_instance_valid(x) and x.phase == 1 and x.bt < 120.0:
 				if P.global_position.distance_to(sign) > 55.0: _stand()      # thrown out. A person would walk back
