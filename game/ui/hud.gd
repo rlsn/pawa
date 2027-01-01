@@ -673,7 +673,7 @@ func _banner(S: Vector2) -> void:
 
 func _prompt(S: Vector2, p: Player) -> void:
 	var nr: Dictionary = Game.poi.near
-	if nr.is_empty() and Waves.I.resting(): nr = {"text": Loc.t("Wait, I am not ready yet") if Waves.I.s.ready.has(Net.my_id) else Loc.f("I am ready for wave {0}", [Floors.wave])}
+	if nr.is_empty() and Waves.I.resting(): nr = {"text": Loc.t("Wait, I am not ready yet") if Waves.I.s.ready.has(Net.my_id) else Loc.f("I am ready for wave {0}", [Floors.wave]), "sub": Waves.brings()}
 	if nr.is_empty() or p.down: near_t = 0.0; near_key = ""; return
 	if nr.text != near_key: near_key = nr.text; near_t = 0.0
 	near_t += since; var a := smoothstep(0.0, 0.1, near_t)

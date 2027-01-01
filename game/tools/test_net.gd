@@ -66,7 +66,7 @@ func do_see() -> Dictionary:
 	return {"me": Net.my_id, "pid": P.pid, "host": Net.is_host, "online": Net.online, "room": Net.room, "retry": Net.retrying(), "peers": Net.peers.size(), "pups": Game.puppets.size(), "ids": ids, "tod": World.I.tod, "rain": Weather.I.kind[0], "dry": Game.dry,
 		"mine": Game.drops.items.filter(func(o): return o.has("mine")).map(func(o): return o.id), "given": Awards.tally.get("give", 0), "shop": Game.poi.stock.values()[0].seed,
 		"boss": {} if b == null else {"id": b.eid, "phase": b.phase, "arena": [snappedf(b.arena.x, 0.1), snappedf(b.arena.z, 0.1)], "hp": snappedf(b.hpf, 0.001), "party": b.party, "credit": b.credit.keys(), "saved": b.saved.get("credit", {}).keys()},
-		"arcs": Game.poi.arcs.keys().map(func(k): return [k, Game.poi.arcs[k].left, Game.poi.arcs[k].ids.size()]), "open": left, "boxes": Game.poi.mine.keys().map(func(k): return str(k)), "camps": Enemies.I.camps.filter(func(c): return c.live).map(func(c): return [c.id, c.left]),
+		"arcs": Game.poi.arcs.keys().map(func(k): return [k, Game.poi.arcs[k].left, Game.poi.arcs[k].ids.size()]), "wins": Game.poi.wins.keys().map(func(k): return [k, Game.poi.wins[k]]), "open": left, "boxes": Game.poi.mine.keys().map(func(k): return str(k)), "camps": Enemies.I.camps.filter(func(c): return c.live).map(func(c): return [c.id, c.left]),
 		"gold": Game.gold, "owing": Game.poi.pend.size(), "ground": Game.drops.shared.keys(), "inv": Game.inv.get("spark", 0), "said": said, "bosses": Game.bosses_down.keys(), "hp": Game.player.max_hp, "gifts": Game.gifts,
 		"owed": Game.owed, "made": Game.made_up.keys(), "pots": Game.pots.size(), "bag": Game.bag_used(), "at": [snappedf(P.global_position.x, 0.1), snappedf(P.global_position.z, 0.1)]}
 
@@ -98,6 +98,7 @@ func do_use(id: int, times: int) -> bool:
 	Game.gold = 1000
 	for i in times: Game.poi.near = {"id": id, "d": Game.poi.nodes[id].d}; Game.poi.use()
 	return true
+func do_win(id: int) -> bool: await do_use(id, 1); await _until(func(): return Game.poi.arcs.has(id)); Game.poi._settle(id, true); await wait(0.3); return true
 func do_throw(gift := false) -> int:
 	var had := Game.drops.shared.keys(); Game.throw_item("m:spark", gift); await wait(0.2)
 	for k in Game.drops.shared: if not had.has(k): return k

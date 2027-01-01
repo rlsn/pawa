@@ -18,7 +18,7 @@ func acts() -> Array:
 	var knows := func(k): return SINCE.get(k, 1) <= (4 if relaxed else n)
 	var l: Array = super().filter(knows)
 	return l if l.size() >= 6 else (ACTS[type][0] + ACTS[type][1]).filter(knows)
-func _share() -> float: return 0.32 + 0.04 * n
+const STURDY := 0.32; const STURDIER := 0.04      # and so much more every time she has been promoted
 func _v(d: Dictionary) -> void: super({"c2": 6 if relaxed else [1, 13, 3, 9][n - 1]}.merged(d, true))
 func bark(k: String) -> void: if k in SAID: var s := k + ("h" if relaxed else str(n)); Story.bark(who, s if Story.BARKS.lucia.has(s) else k)
 func spoils(rng: RandomNumberGenerator, lv: int, b: int) -> Dictionary:

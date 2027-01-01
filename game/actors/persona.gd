@@ -30,7 +30,12 @@ func _go() -> void: pass                             # everybody: they are beate
 func _aside(_dt: float) -> void: pass                # everybody: every frame once they are out, after the doll has moved
 func _shell(_dt: float) -> void: _fade_shell()       # everybody: what is left of what they were
 func _last() -> float: return 0.0                    # host: one last thing below LAST. Seconds, or 0 for nothing
-func _share() -> float: return 0.7 if human() else 1.2      # of a world boss's health. Three halves are a little more than two
+static func share(t: String) -> float:
+	## Of a world boss's health. Three halves are a little more than two. Known before they are there, because it says what to bring, see Boss.wants. STURDY in their file is another one.
+	Story.wake(); if not Story.CAST.has(t): return 1.0
+	var c: Dictionary = (load("res://actors/cast/%s.gd" % Story.CAST[t]) as GDScript).get_script_constant_map(); var s: float = c.get("STURDY", 0.7 if Geo.GUEST.has(t) else 1.2)
+	if c.has("STURDIER"): s += c.STURDIER * Story.tale(t).rank()
+	return s
 func bars() -> Array: return [1.0, 0.5] if human() else [1.0, 1.0 - (1.0 - split) * 0.5, split]
 func spoils(rng: RandomNumberGenerator, lv: int, b: int) -> Dictionary: return Loot.boss(rng, "", lv, false, b)      # guests only
 
@@ -58,7 +63,7 @@ func _patience() -> float: return PATIENT if guest() else super()
 
 func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> void:
 	if Geo.GUEST.has(t): Geo.GUEST[t].p = Vector2(p.x, p.z); Geo.GUEST[t].y = p.y; Geo.GUEST[t].b = World.I.biome(p.x, p.z, p.y)
-	super(id, t, p, lv, el, dk); maxhp *= _share(); hp = maxhp
+	super(id, t, p, lv, el, dk); maxhp *= share(t); hp = maxhp
 	if human(): out = true; if alone: wave = WAVES
 
 func exhibit(t: String) -> void: super(t); if doll: doll.visible = human(); doll.scale = Vector3.ONE * big

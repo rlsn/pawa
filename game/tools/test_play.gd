@@ -1195,15 +1195,23 @@ func s_line() -> void:
 	get_parent().to_title(); await wait(0.3)
 
 func s_plays() -> void:
-	## An arcade never wears out and never rests, won or lost.
+	## An arcade never wears out and never rests, won or lost. But two wins make its monsters one level stronger.
 	P.god = true; P.bot = {"x": 1}; Enemies.I.paused = true; var poi := Game.poi; var ar := {}; for id in poi.nodes: if poi.nodes[id].d.t == "arcade": ar = poi.nodes[id].d; break
-	var id: int = ar.id; go(ar.p.x + 2, ar.p.z, 0.5); await wait(0.4)
-	for k in 6:
-		check("before game %d it asks you to play: %s" % [k + 1, poi.near.get("text", "none")], poi.near.get("id", -1) == id and poi.near.text == Loc.t("Play for free: survive the wave, win the prize"))
-		poi.use(); await wait(0.2); check("  it is on", poi.arcs.has(id)); var w: Dictionary = poi.arcs[id]; Net.to_host("arcade", [id]); await wait(0.2); check("  and nobody can start it a second time meanwhile", is_same(poi.arcs.get(id), w) and poi.near.get("id", -1) != id); var won := k % 2 == 1
+	var id: int = ar.id; go(ar.p.x + 2, ar.p.z, 0.5); await wait(0.4); var first := Floors.lv(World.I.biome(ar.p.x, ar.p.z, ar.p.y)) + 1
+	var asks := func(more: int) -> String: return Loc.t("Play for free: survive the wave, win the prize") + "   " + Loc.f("Level {0}", [first + more])
+	for k in 6:      # every second one is won, so the fifth comes after two wins
+		var more := int(k >= 4)
+		check("before game %d it asks you to play: %s" % [k + 1, poi.near.get("text", "none")], poi.near.get("id", -1) == id and poi.near.text == asks.call(more))
+		poi.use(); await wait(0.2); check("  it is on", poi.arcs.has(id)); var w: Dictionary = poi.arcs[id]; check("  its monsters are %d levels above the others around" % more, is_equal_approx(w.lv, Enemies.I.level_at(ar.p) + 0.5 + more)); Net.to_host("arcade", [id]); await wait(0.2); check("  and nobody can start it a second time meanwhile", is_same(poi.arcs.get(id), w) and poi.near.get("id", -1) != id); var won := k % 2 == 1
 		poi._settle(id, won); await wait(0.3); check("  %s: play again at once" % ("won" if won else "lost"), not poi.arcs.has(id) and not poi.is_open(id))
 	check("its sign still says so", poi.signs.any(func(s): return s[0].get_parent() == poi.nodes[id].node and s[0].text == Loc.t("FREE PLAY")))
 	var d: Dictionary = bytes_to_var(var_to_bytes(Game._state(true))); d.plays = {id: 3}; d.opened[id] = 5.0; Game._on_world(0, [d]); await wait(0.3); poi.use(); await wait(0.2); check("a machine that was worn out or resting in an older save works", poi.arcs.has(id))
+	await _until(func(): return poi.arcs[id].left == 0, 20.0); var came: Array = poi.arcs[id].ids.filter(func(i): return Enemies.I.by_id.has(i)).map(func(i): return Enemies.I.by_id[i].level); check("what comes out of it has that level %s" % [came.slice(0, 2)], came.size() > 3 and came.all(func(l): return is_equal_approx(l, Enemies.I.level_at(ar.p) + 1.5))); poi._settle(id, true); await wait(0.2)
+	check("four wins are two levels, and only at this machine", poi.wins == {id: 4} and poi.harder(id) == 2)
+	d = bytes_to_var(var_to_bytes(Game._state(true))); poi.wins = {}; Game._on_world(0, [d]); check("a save keeps that", poi.wins == {id: 4})
+	d = bytes_to_var(var_to_bytes(Game._pulse(true))); poi.wins = {}; Game._apply_state(d); check("a friend hears of it", poi.wins == {id: 4})
+	d = bytes_to_var(var_to_bytes(Game._state(true))); d.erase("wins"); Game._on_world(0, [d]); check("an older save knows of no wins", poi.wins.is_empty())
+	poi.apply_wins({id: -3, -1: 5, "x": 2, poi.stock.keys()[0]: 7}); check("nonsense makes nothing harder", poi.wins == {id: 0}); poi.wins[id] = 4; poi.reset(); check("and in another world it starts over", poi.harder(id) == 0)
 	get_parent().to_title(); await wait(0.3)
 
 func s_linewaves() -> void:

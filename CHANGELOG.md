@@ -19,6 +19,14 @@
 - A monster that runs after a Rubber Duck no longer stops in its tracks because it cannot tell where the duck looks.
 - Monsters could be knocked into a cliff, mostly along Route 99, where no shot reached them and a fight could not be finished. Now they stop at the rock, and one that ends up inside all the same comes out beside it.
 
+## 0.22.2
+
+**Arcades fight back**
+- Every second time you beat the same arcade, its monsters are one level stronger from then on, for everybody in the world. The machine tells you the level before you play. Other arcades are not affected, losing does not count, and a new world starts over.
+
+**Know what to bring**
+- Where you start a boss, you now see the damage per second we recommend for it: enough to beat it in 200 to 300 seconds. That goes for the bosses in their arenas, for everybody you can challenge, and in Endless mode for the boss that the next five waves lead to. In a room it is what each of you should bring.
+
 ## 0.22.1
 
 **Arcades never rest**
