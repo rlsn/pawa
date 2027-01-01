@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.23.0
+
+**Multiplayer test rooms**
+- Choose Test mode next to Endless when opening a room. Everyone can press E in the open world to browse all modules by category, including hidden ones. Press / to search by name, effect or ID. Left-click for the left hand, right-click for the right, and press Z to undo.
+- Try unlimited copies, charges and lives. Mana and cooldowns still apply. The damage meter counts direct hits only. Test rooms use no save slots and leave your story progress and leaderboard records untouched.
+
 ## 0.22.2
 
 **Arcades fight back**

@@ -207,7 +207,11 @@ func reset_profile() -> void:
 	finds = {}; _picked = false; _dummy = 0; kit = []; for p in powers: kit.append_array(p.slots)
 	for p in powers: for s in p.slots: if s != "": seen_mods[s] = true
 
-func save_me() -> void: if not practice: Worlds.write(me_file, {"v": 2, "color": color, "look": look, "settings": settings, "wave": record, "board": Board.mine, "feats": Feats.n, "story": Story.pack()})      # what is you, whatever world you are in
+func save_me() -> void:
+	if practice: return
+	# Settings can still change in a test room, but its story belongs to that session.
+	var story: Dictionary = _keep.story if test_mode else Story.pack()
+	Worlds.write(me_file, {"v": 2, "color": color, "look": look, "settings": settings, "wave": record, "board": Board.mine, "feats": Feats.n, "story": story})
 func find(id: String) -> void:
 	## You have seen it, so your friends can find it on their maps as well.
 	found[id] = 1; if Net.online and not practice: Net.send_all("found", [[id]])
@@ -441,7 +445,7 @@ var test_mode := false
 func free_build() -> bool: return practice or test_mode
 
 func _enter_test(id: String) -> void:
-	_keep = {"world": world, "save": _pack(), "fresh": fresh}
+	_keep = {"world": world, "save": _pack(), "fresh": fresh, "story": Story.pack().duplicate(true)}
 	test_mode = true
 	swap = ""
 	new_game(0, id)
@@ -457,6 +461,8 @@ func leave_test() -> void:
 	if not test_mode: return
 	test_mode = false
 	world = _keep.world
+	Story.recall(_keep.story)
+	Feats.now.clear(); Feats.sips.clear(); Feats.taunt_at = -99.0
 	_swap(_keep.save)
 	fresh = _keep.fresh
 	_keep = {}

@@ -43,6 +43,9 @@ func _run() -> bool:
 	check("a solo adventure never inherits test mode", not lobby.test_mode and lobby.level == 0)
 	menu.free()
 	g.fresh = {"fire": true}
+	var story = load("res://core/story.gd")
+	story.n["torn"] = 1
+	var original_story: Dictionary = story.pack().duplicate(true)
 	g.swap = "saved000"
 	net.test_mode = true
 	net.online = true
@@ -72,12 +75,17 @@ func _run() -> bool:
 	p.set_slots(["nuke"])
 	check("both hands have free charges", not p.spends and not g.powers[1].spends and not p.cast().is_empty() and p.slots[0] == "nuke")
 	net.leave()
+	story.n.erase("torn")
+	story.note("lost")
+	story.got["test_scene"] = 1
 	g.stats.time = worlds.WORTH + 1
 	g.save()
+	check("autosave uses the original story", g._keep.story == original_story)
 	g.keep_instead("saved001")
 	check("disconnect and autosave leave all worlds intact", g.test_mode and not g.unsaved() and g.swap == "" and g.worlds.all == saved)
 	g.playing = false
 	g.leave_test()
+	check("story progress is restored after leaving", story.pack() == original_story)
 	check("the previous profile returns", not g.free_build() and g.world == before and g.gold == saved[before].p.gold and g.inv == {"fire": 2} and g.fresh.has("fire"))
 	check("an ordinary room reopens its save", g.enter_room_world("saved000") and g.gold == 100)
 	g.recompute()
