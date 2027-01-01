@@ -2893,7 +2893,8 @@ func _see_off(by := 0) -> void:
 	## One blow never does more than end a phase, and some have something to say in between.
 	while Game.boss and not Game.boss is Lady:
 		var b: Boss = Game.boss; if b is Persona: b.hurry()
-		if not (b is Persona and b.safe()): b.take(1e9, 0, Vector3.ZERO, by if by else P.pid)
+		# High Endless waves have more than a billion HP. Each hit still stops at the next phase.
+		if not (b is Persona and b.safe()): b.take(maxf(1e9, b.maxhp), 0, Vector3.ZERO, by if by else P.pid)
 		await wait(0.1)
 func _lying(id: String) -> Array: return Game.drops.items.filter(func(o): return str(o.it) == "m:" + str(BossDB.B[id].sig))
 
