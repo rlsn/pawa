@@ -15,7 +15,6 @@ var hold := 0.0
 var clock := 0.0
 var spawnp := Vector3(0, 10, 470)
 var music_box := {}
-var plays := {}                # arcade id -> how often it was played in this world, won or lost
 var arcs := {}                 # arcade id -> running wave {left, t, ids, lv, fail}; shared so a new host can finish it
 var _camp_of := {}
 var toys := Toys.new()           # the ball, the bell and the benches
@@ -177,17 +176,6 @@ const NOTE := ["gacha", "arcade", "chest"]
 func refresh() -> void:
 	for id in nodes:
 		if nodes[id].d.t == "chest": _show_open(id, opened.has(id))
-		elif nodes[id].d.t == "arcade": _worn(id)
-
-const PLAYS := 3               # an arcade lasts this long in one world
-func left(id: int) -> int: return maxi(PLAYS - int(plays.get(id, 0)), 0)
-func resting(id: int) -> bool: return opened.has(id) or nodes.has(id) and nodes[id].d.t == "arcade" and left(id) == 0      # nothing to be had there, for now or for good
-func apply_plays(d) -> void: plays = d.duplicate() if d is Dictionary else {}; refresh()
-func _worn(id: int) -> void:
-	## Its screen goes dark and the sign says so, once nobody plays there any more.
-	var off: bool = left(id) == 0 and not arcs.has(id); var n: Node3D = nodes[id].node
-	if not lit.has(id): n.material_override.set_shader_parameter("glow_col", Color("2a2f3d") if off else Color("5cf2ff"))
-	for s in signs: if s[0].get_parent() == n: s[1] = "GAME OVER" if off else "FREE PLAY"; s[0].text = Loc.t("GAME OVER") if off else Loc.t("FREE PLAY"); s[0].modulate = Color("8a93a5") if off else Color("5cf2ff")
 
 func loose() -> int:
 	var n := 0
@@ -197,14 +185,14 @@ func loose() -> int:
 func halt() -> void:
 	## Play stops here: money under way comes back, a running arcade wave is off.
 	refund_all(); near = {}; hold = 0.0
-	for id in arcs: opened.erase(id); plays[id] = maxi(plays.get(id, 1) - 1, 0)      # that one does not count
+	for id in arcs: opened.erase(id)
 	arcs.clear(); relight()
 
 func _stock_seed(sd: int) -> int:      # everybody has shelves of their own
 	return hash([sd, Game.luck, Net.my_id]) if Net.online else sd
 
 func reset() -> void:
-	halt(); opened.clear(); plays.clear(); refresh(); toys.reset()
+	halt(); opened.clear(); refresh(); toys.reset()
 	for id in stock: _shelve(id, _stock_seed(randi()), FIRST, 0)
 
 func open_left() -> Dictionary:
@@ -386,7 +374,6 @@ func _process(dt: float) -> void:
 		var pr := _prompt(id, d)
 		if pr != "":
 			bd = dist; near = {"id": id, "d": d, "text": pr}
-			if d.t == "arcade" and left(id) == 0: near["shut"] = id
 			if d.t == "chest" and _cost(d) > 0: near["cost"] = _cost(d)
 			elif d.t == "gacha": near["cost"] = _gacha_cost(d.p)
 	if fmod(clock, 1.0) < dt:
@@ -423,7 +410,7 @@ func _prompt(id: int, d: Dictionary) -> String:
 	match d.t:
 		"chest": return "" if opened.has(id) or pend.has("c%d" % id) else (Loc.f("Open {0}", [Loc.t(CHEST[d.k][0])]) if _cost(d) > 0 else Loc.f("Open {0}: free, the camp is yours", [Loc.t(CHEST[d.k][0])]))
 		"gacha": return Loc.t("Pull the gacha")
-		"arcade": return "" if arcs.has(id) else (Loc.t("Game over: this machine is worn out") if left(id) == 0 else ("" if opened.has(id) else Loc.f("Play for free: survive the wave, win the prize. Plays left: {0}", [left(id)])))
+		"arcade": return "" if opened.has(id) or arcs.has(id) else Loc.t("Play for free: survive the wave, win the prize")
 		"station": return Loc.t("Ride the metro")
 		"beacon":
 			if d.boss == Geo.DAIS.boss and not Game.boss: return Loc.t("Take the lift to the next world") if Game.lift_open() else Loc.t("Open the book")
@@ -502,7 +489,7 @@ func _on_opened(_f: int, a: Array) -> void:
 	Fx.shell(d.p + Vector3.UP, 3.0, Color("ffe07a"), 0.35); Fx.sparks(d.p + Vector3.UP, Color("ffe07a"), 20, 10.0, 0.6, 0.15, Vector3.UP); Sfx.at("chest", d.p, 0.0)
 
 func _on_arcade(_from: int, a: Array) -> void:
-	if not Net.is_host or not nodes.has(a[0]) or resting(a[0]): return
+	if not Net.is_host or not nodes.has(a[0]) or opened.has(a[0]): return
 	var d: Dictionary = nodes[a[0]].d
 	Net.cast_all("opened", [a[0], 0, [], 0, true]); var n := _near(d.p); var lv := Enemies.I.level_at(d.p) + 0.5; var tier := arcade_tier(lv, randf()); var at := PackedVector3Array(); at.resize(6 + n)
 	for i in at.size(): var q := Enemies.I._spot(d.p, 7.0, 16.0); at[i] = q if q != Vector3.INF else d.p + Vector3(randf_range(-6, 6), 0.2, randf_range(-6, 6))
@@ -523,7 +510,6 @@ var lit := {}                  # arcade id -> its pillar of light
 func _on_arcon(_from: int, a: Array) -> void:
 	## The machine wakes up. Everybody around has to notice that, also whoever did not press the button.
 	if not nodes.has(a[0]): return
-	plays[a[0]] = int(plays.get(a[0], 0)) + 1      # everybody counts, so that any of them can be the host later
 	var d: Dictionary = nodes[a[0]].d; var c: Color = GLOW[a[1]]; var top: Vector3 = d.p + Vector3.UP * 2.4; _light(a[0], a[1], ALARM)
 	Fx.shell(top, 9.0, c, 0.6); Fx.shell(d.p + Vector3.UP * 0.3, 18.0, c, 1.0, true); Fx.sparks(top, c, 40, 16.0, 0.9, 0.2, Vector3.UP); Fx.light(top, c, 9.0, 26.0, 1.2); Sfx.at("signal", top, 1.0, 1.12); Sfx.at("chest", top, -2.0, 0.8)
 	for q in a[2]: Combat.I._tele_visual(Combat.I._floor(q) + Vector3.UP * 0.1, 1.7, ALARM, c)
@@ -541,7 +527,7 @@ func _light(id: int, tier: int, t := 0.0) -> void:
 	lit[id] = {"b": b, "m": bm, "c": c, "t": t, "was": t, "up": up, "beat": ceili(t)}; nodes[id].node.material_override.set_shader_parameter("glow_col", c)
 func _dark(id: int) -> void:
 	if not lit.has(id): return
-	lit[id].b.queue_free(); lit.erase(id); if nodes.has(id): _worn(id)
+	lit[id].b.queue_free(); lit.erase(id); if nodes.has(id): nodes[id].node.material_override.set_shader_parameter("glow_col", Color("5cf2ff"))
 func relight() -> void:
 	## As the host says: also for somebody who came later, or who did not hear how it ended.
 	for id in lit.keys(): if not arcs.has(id): _dark(id)
@@ -590,8 +576,7 @@ func _settle(id: int, won: bool) -> void:
 	for i in w.ids: if Enemies.I.by_id.has(i) and (won or i == g.get("eid", 0)): Enemies.I.despawn(Enemies.I.by_id[i])
 	if not won:
 		Net.cast_all("opened", [id, 0, [], 0, false])
-		if g.get("k", "") == "guard" and g.have <= 0.0: Net.cast_all("toastx", ["ARCADE: they broke the machine. Try again." if left(id) > 0 else "ARCADE: they broke the machine. That was its last game."])
-		else: Net.cast_all("toastx", ["ARCADE: the wave got away. Try again." if left(id) > 0 else "ARCADE: the wave got away. That was its last game."])
+		Net.cast_all("toastx", ["ARCADE: they broke the machine. Try again." if g.get("k", "") == "guard" and g.have <= 0.0 else "ARCADE: the wave got away. Try again."])
 		return
 	var rolls := {}
 	for pid in Game.nearby(d.p): rolls[pid] = Loot.arcade(Enemies.I.rng, w.lv, w.tier, World.I.biome(d.p.x, d.p.z, d.p.y), not g.is_empty())
