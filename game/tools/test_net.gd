@@ -209,7 +209,7 @@ func do_back() -> bool:
 class Straight extends MateLegs:
 	func step(m: Mate, go: Vector3, near: float, run: bool, _dt: float) -> Dictionary: var o := (go - m.global_position) * Vector3(1, 0, 1); return {"wish": o.normalized() if o.length() > near else Vector3.ZERO, "jump": false, "dash": false, "run": run, "lost": false}
 func do_mates() -> Array:
-	return Mates.I.list.map(func(m): return {"pid": m.pid, "name": m.pname, "remote": m.remote, "down": m.down, "hp": snappedf(m.hp, 1.0), "max": snappedf(m.max_hp, 1.0), "at": [snappedf(m.global_position.x, 0.1), snappedf(m.global_position.z, 0.1)], "k": m.orders.k, "by": m.orders.by, "leader": m.leader.pid if is_instance_valid(m.leader) else 0, "casts": m.casts, "guns": m.powers.map(func(p): return p.slots), "seen": m.visible, "here": Mates.here.size(), "busy": m.rig.helping, "force": m.kit.get("force", 0.0), "shown": _card(m), "work": MateKit.WORK[m.kit.role]})
+	return Mates.I.list.map(func(m): return {"pid": m.pid, "name": m.pname, "remote": m.remote, "down": m.down, "hp": snappedf(m.hp, 1.0), "max": snappedf(m.max_hp, 1.0), "at": [snappedf(m.global_position.x, 0.1), snappedf(m.global_position.z, 0.1)], "k": m.orders.k, "by": m.orders.by, "leader": m.leader.pid if is_instance_valid(m.leader) else 0, "casts": m.casts, "guns": m.powers.map(func(p): return p.slots), "seen": m.visible, "here": Mates.here.size(), "busy": m.rig.helping, "cans": snappedf(m.cans, 0.01), "force": m.kit.get("force", 0.0), "shown": _card(m), "work": MateKit.WORK[m.kit.role]})
 func _card(m: Mate) -> float:
 	var n := 0.0
 	for i in m.powers.size(): var p := m.powers[i]; n += MateKit.shown(m, i, p.sustained(), p.boost.dm).dmg
@@ -229,6 +229,7 @@ func do_mate_free() -> bool:
 	for m in Mates.I.list: m.bot = {}
 	return true
 func do_mate_fall() -> bool: Mates.I.list[0].iframe = 0.0; Mates.I.list[0].fall(); return true
+func do_mate_thirst() -> float: var m: Mate = Mates.I.list[0]; m.cans = 2.0; m.sip_t = 0.0; m.help_t = 0.0; m.hp = m.max_hp * 0.3; await wait(0.3); return m.hp / m.max_hp
 func do_mate_order(k: String) -> bool: Mates.I.order(Mates.I.list[0], k, P.global_position); return true
 func do_mate_target() -> Array: var e: Enemy = Enemies.I.units.filter(func(q): return not q.is_dummy())[-1]; return [e.hpf, e.party, snappedf(e.aid, 0.01), Game.stats.dmg, Game.stats.kills]
 func do_mate_help(t: float) -> Array:

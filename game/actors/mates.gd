@@ -37,6 +37,7 @@ func _ready() -> void:
 	Net.on("matedown", func(_f, a): var m := by_id(a[0]); if m: m.down = true; Fx.boom(m.center(), 3.0, 0, Game.HERO_COLORS[m.color]); Sfx.at("down", m.center(), -4.0))
 	Net.on("mateup", func(f, a): var m := by_id(a[0]); if Net.is_host and m: m.get_up(1.0 if Game.has_perk(f, "aid") else 0.3); tell())
 	Net.on("mateforce", func(_f, a): var m := by_id(a[0]) if a.size() == 2 and a[0] is int else null; if m and m.remote and a[1] is float and is_finite(a[1]) and a[1] > 0.0: m.kit["force"] = a[1])
+	Net.on("matesip", func(_f, a): var m := by_id(a[0]) if a.size() == 2 and a[0] is int else null; if m: m.sipped(a[1]))
 	Net.on("matesay", func(_f, a): var m := by_id(a[0]); if m: MateTalk.show(m, a[1], a[2]))
 	Net.on("mateask", _on_ask)
 	Net.host_changed.connect(_host_changed); Net.peer_in.connect(_peer_in)
@@ -108,7 +109,7 @@ func hurry() -> void:
 
 func _land_one(c: Dictionary) -> void:
 	var id := PID; while by_id(id) != null: id -= 1
-	var d := {"pid": id, "name": MateTalk.NAMES[list.size() % MateTalk.NAMES.size()], "color": MateTalk.COLOR, "look": MateTalk.LOOK, "role": c.role, "luck": c.luck, "level": c.level}
+	var d := {"pid": id, "name": MateTalk.NAMES[list.size() % MateTalk.NAMES.size()], "color": MateTalk.COLOR, "look": MateTalk.LOOK, "role": c.role, "luck": c.luck, "level": c.level, "cans": Mate.fair_cans(Game.run.get("cans"))}      # what the last one had left, or sending it away would fill them up
 	d.kit = MateKit.make(c.level, c.role, c.luck); d.role = d.kit.get("role", c.role); var m := _make(d); m.global_position = c.at if c.at.distance_to(Game.player.global_position) < 12.0 else MateLegs.beside(Game.player, rng); m.leader = Game.player; m.yaw = Game.player.yaw; m.face = m.yaw; Game.run["mate"] = true      # from here on it is no run for the Pawaboard
 	Fx.shell(m.center(), 2.4, Color("4dffd2"), 0.5); Sfx.at("blink", m.center(), -4.0); if Net.online: Net.cast_all("lives", [Board.shared()])
 	tell(); m.say("hello"); Game.save()
@@ -117,6 +118,7 @@ func dismiss(m: Mate, word := "bye") -> void:
 	if m == null: return
 	if not Net.is_host: Net.to_host("mateask", ["dismiss", m.pid]); return
 	if m.down or m.hurt_t < 8.0 or m.fire_t < 3.0: rest = REST
+	Game.run["cans"] = m.cans; if Net.online: Net.cast_all("lives", [Board.shared()])
 	m.say(word); _drop(m); tell(); Game.save()
 	for e in Enemies.I.units: if e.aid > 0.0 and not e.boss: Net.cast_all("escale", [e.eid, e.party])      # nobody has to fight for one who is gone
 
@@ -138,7 +140,7 @@ static func level() -> int: return maxi(int(Floors.level()) if Floors.endless() 
 
 # ------------------------------------------------------------------ who there is
 func _make(d: Dictionary) -> Mate:
-	var m := Mate.new(); m.pid = d.pid; m.called = d.name; m.pname = Loc.t(d.name); m.color = d.color; m.look = d.look; m.role = d.role; m.luck = d.luck; m.level = d.level; m.remote = not Net.is_host; m.visible = Net.is_host
+	var m := Mate.new(); m.pid = d.pid; m.called = d.name; m.pname = Loc.t(d.name); m.color = d.color; m.look = d.look; m.role = d.role; m.luck = d.luck; m.level = d.level; m.remote = not Net.is_host; m.visible = Net.is_host; m.cans = d.cans
 	add_child(m); m.wear(d.kit); list.append(m); _sort_out(); return m
 func _drop(m: Mate) -> void: list.erase(m); Fx.shell(m.center(), 2.4, Color("4dffd2"), 0.4); m.queue_free(); _sort_out()
 func clear() -> void:
@@ -149,7 +151,7 @@ func _sort_out() -> void:
 
 func state() -> Array:
 	## All there is to know about them, for whoever comes in, and for whoever may have to go on with them.
-	return list.map(func(m): return {"pid": m.pid, "name": m.called, "color": m.color, "look": m.look, "role": m.role, "luck": m.luck, "level": m.level, "kit": m.kit, "hp": m.hp, "down": m.down, "orders": m.orders, "leader": m.leader.pid if is_instance_valid(m.leader) else 0, "at": m.global_position})
+	return list.map(func(m): return {"pid": m.pid, "name": m.called, "color": m.color, "look": m.look, "role": m.role, "luck": m.luck, "level": m.level, "kit": m.kit, "hp": m.hp, "cans": m.cans, "down": m.down, "orders": m.orders, "leader": m.leader.pid if is_instance_valid(m.leader) else 0, "at": m.global_position})
 func tell() -> void: changed.emit(); if Net.is_host and Net.online: Net.send_all("mates", [state()])
 static func _fair(q) -> Dictionary:
 	## One hand of a build from somewhere else, see MateKit.make.
@@ -169,7 +171,7 @@ static func sane(d) -> Dictionary:
 	for q in ["force", "does", "real"]: if k.has(q) and not (k[q] is float and is_finite(k[q]) and k[q] > 0.0): k.erase(q)
 	k.stats = st; k.max_hp = clampf(float(k.max_hp), 1.0, 1e12) if k.get("max_hp") is float or k.get("max_hp") is int else 100.0; d.kit = k
 	if not d.orders is Dictionary or not d.orders.get("k") in ORDERS or not d.orders.get("at") is Vector3 or not d.orders.get("eid") is int or not d.orders.get("by") is int: d.orders = {"k": "follow", "at": Vector3.INF, "eid": 0, "by": 0}
-	return d
+	d["cans"] = Mate.fair_cans(d.get("cans")); return d
 
 func restore(l) -> void:
 	## They were with us when we left this world, or took the lift with us.
@@ -202,7 +204,7 @@ func hear(all) -> void:
 	for m in list.duplicate(): if not l.any(func(d): return d.pid == m.pid): _drop(m)
 	for d in l:
 		var m := by_id(d.pid); if m == null: m = _make(d); m.position = d.at; m.tp = d.at; m.got = true; m.visible = true
-		m.role = d.role; m.orders = d.orders; m.leader = Game.peer_node(d.leader); m.hp = d.hp; m.down = d.down
+		m.role = d.role; m.orders = d.orders; m.leader = Game.peer_node(d.leader); m.hp = d.hp; m.cans = d.cans; m.down = d.down
 		if m.level != d.level: m.level = d.level; m.wear(d.kit, false)
 		elif d.kit.has("force"): m.kit["force"] = d.kit.force
 	changed.emit()
@@ -216,7 +218,9 @@ func _host_changed() -> void:
 
 func _physics_process(dt: float) -> void:
 	rest = maxf(rest - dt, 0.0); if not coming.is_empty(): _bring(dt)
+	if list.is_empty() and Game.playing and Game.run.has("cans"): Game.run.cans = Mate.more_cans(Mate.fair_cans(Game.run.cans), dt)
 	if list.is_empty() or not Game.playing: alone = 0.0; return
+	for m in list: m.restock(dt)
 	alone = alone + dt if Game.players().all(func(p): return p.down) else 0.0
 	_keep_up()
 	for m in here: if not is_instance_valid(m.leader): m.leader = nearest(m)
