@@ -619,7 +619,7 @@ static func beside(leader: Node3D, rng: RandomNumberGenerator) -> Vector3:
 			var u := _under(p.x, at.y + 2.6, p.z, 7.0); if u: h = maxf(h, u.position.y) if h < at.y + 2.6 else h; if u.normal.y < 0.7: continue
 			if absf(h - at.y) > (3.0 if k < 44 else (9.0 if k < 66 else 25.0)) or not wet and h < -0.55 or _hot(r, p.x, p.z, _earth(r, p.x, p.z), SHORE) or h < _earth(r, p.x, p.z) + 0.3 and _steep(r, p.x, p.z, h): continue
 			p.y = h + 0.05
-		if not _fits(p): continue
+		if not _fits(p) or not deep and p.y < _earth(r, p.x, p.z) + 0.3 and w.solid(p.x, p.z, p.y): continue      # big rocks are hollow, and nothing touches you in there
 		var eye := at + Vector3.UP * 1.3; _ray.from = eye; _ray.to = p + Vector3.UP * 1.3; if k < 44 and not _space.intersect_ray(_ray).is_empty(): continue
 		var s := 0.0
 		if Enemies.I: for e in Enemies.I.list: var q: float = e.global_position.distance_to(p) - e.rad; if q < 6.0: s -= 3.0 if q < 2.5 else 1.0

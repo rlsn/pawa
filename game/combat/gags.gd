@@ -262,9 +262,10 @@ func meets(w: Dictionary, a: Vector3, b: Vector3) -> float:
 	var q0 := a + d * t0; var q1 := a + d * t1; var h0 := q0.y - _base(w, q0) - TALL; var h1 := q1.y - _base(w, q1) - TALL
 	if h0 > 0.0 and h1 > 0.0 or h0 < -TALL - 1.0 and h1 < -TALL - 1.0: return 2.0
 	return t0 if h0 <= 0.0 else lerpf(t0, t1, h0 / (h0 - h1))      # from above, through its top
-func _lift(w: Dictionary) -> void:
-	## Whoever it rises under goes up with it. Every game does this for its own player.
-	var pl := Game.player; if pl == null or not _over(w, pl.global_position, 0.38): return
+func _lift(w: Dictionary) -> void: for pl in Combat.judged(): _raise(w, pl)
+func _raise(w: Dictionary, pl: Node3D) -> void:
+	## Whoever it rises under goes up with it. Every game does this for its own player, and the host for the AI teammates.
+	if not _over(w, pl.global_position, 0.38): return
 	var q := pl.global_position; var top: float = _base(w, q) + TALL + w.body.position.y; if q.y >= top or q.y < top - TALL - 1.5: return
 	var o: Vector3 = q - w.at; var z: float = o.dot(w.v)
 	if not Combat.I._ray(pl.center(), Vector3(q.x, _base(w, q) + TALL + 1.9, q.z), 1 | 8, bodies()).is_empty():      # no room up there: to the side

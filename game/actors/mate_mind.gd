@@ -206,6 +206,7 @@ func _choose(m: Mate) -> void:
 func _fair(e: Enemy, t, ago: float, sheltered: bool) -> bool:
 	## Whom one may shoot at without asking. Nobody who has been left alone so far, nobody in a town, and no camp that people have not begun with.
 	if e.is_dummy(): return ago < 3.0
+	if e.homeward or lead and e._lets_go(lead): return ago < 1.0      # it goes home, or is about to. Every shot would keep it coming, and nobody would ever get away from a camp
 	if ago < 8.0 or e.boss: return true
 	if Floors.endless() or e.def.ai != "none" and Game.poi and Game.poi.called(e.eid): return true
 	if sheltered or Enemies.I.in_town(e.position) or lead and Enemies.I.in_town(lead.global_position): return false

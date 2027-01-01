@@ -127,7 +127,9 @@ const scenes = {
     cut(A); const alone = await until(async () => { const v = await A.do('mates'); return v.length === 1 && !v[0].remote && v; }, 8000); check('whose line is cut goes on with one of their own', !!alone, alone);
     await A.do('back'); await mates('and back in the room there is only the one', (a, b) => one(a, b) && a[0].remote, 12000); A.port = [...socks].map(s => s.remotePort).find(q => q !== B.port && q);
     await B.do('leave'); await until(async () => (await A.do('see')).host, 6000); let a = await A.do('mates'); check('the host leaves: it stays with us', a.length === 1 && !a[0].remote && a[0].here === 1 && a[0].leader === (await A.do('see')).me, a);
+    await A.do('wipe'); const tough = await A.do('mate_fresh');
     await newest(B, async () => { await B.do('rejoin'); return B.do('back'); }); await mates('who comes in later sees it as well', (a, b) => one(a, b) && b[0].remote && b[0].seen, 9000);
+    let met; await until(async () => { met = await B.do('mate_target').catch(() => null); return met && same(met.slice(5), tough.slice(5)); }, 6000); check('and every monster has the health it had before they came', met && tough[2] > 0 && met[2] === tough[2] && same(met.slice(5), tough.slice(5)), [tough, met]);
     await A.do('mate', false); await mates('and when it is sent away it is gone for both', (a, b) => !a.length && !b.length);
   },
   async cut_guest() {

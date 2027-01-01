@@ -46,7 +46,7 @@ func s_mate_talk() -> void:
 	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4); calm(); mate(); M.bot = {"go": Vector3.INF}; Game.settings.mate_talk = true
 	var hear := Net._h["matesay"] as Callable; Net.on("matesay", func(f, a): told.append([a[1], a[2][1]]); hear.call(f, a))
 	var t := MateTalk.of(M); is_so("it says hello", t.text in MateTalk.LINES.hello and t.left > 0.0, t.text); await wait(0.5); is_so("and wears its battery", M.rig.parts.has("pack") and M.rig.parts.bar3.visible)
-	M.hp = M.max_hp * 0.4; await wait(0.4); is_so("which runs down with its health", M.rig.parts.bar1.visible and not M.rig.parts.bar2.visible); M.hp = M.max_hp
+	M.cans = 0.0; M.hp = M.max_hp * 0.4; await wait(0.4); is_so("which runs down with its health", M.rig.parts.bar1.visible and not M.rig.parts.bar2.visible); M.hp = M.max_hp
 	var twin := Look.hero(M.color, M.look); add_child(twin); var pale := func(r: Rig) -> int: return Array(r.parts.head.mesh.surface_get_arrays(0)[Mesh.ARRAY_COLOR]).filter(func(c): return c.a > 0.5 and c.v > 0.75 and c.s < 0.25).size()
 	is_so("nothing on it is white enough to glare, and a human in the same suit keeps their own colours", pale.call(M.rig) == 0 and pale.call(twin) > 0 and not twin.parts.has("pack"), [pale.call(M.rig), pale.call(twin)]); twin.queue_free()
 	quiet(); told.clear(); M.say("ack_hold"); is_so("an order is answered at once, with a wave", t.left > 0.0 and M.rig.act == 6 and told == [["ack_hold", told[0][1]]] and told[0][1] >= 0, told); M.say("ack_hold"); is_so("pressed twice: only a nod", told.size() == 2 and told[1][1] == -1, told)

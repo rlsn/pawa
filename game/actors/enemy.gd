@@ -62,6 +62,7 @@ var credit := {}               # peer id -> damage, for kill credit
 var shares := {}               # of a boss: peer id -> [what it really lost to them, seconds since their first hit]
 var last_hit := {}             # peer id -> game time of the last hit that cost health
 var home := Vector3.ZERO
+var mate_hit := -99.0           # the same for an AI teammate. It earns nobody anything, see _lets_go()
 var post := Vector3.INF         # the middle of the camp it belongs to, see _lets_go()
 var homeward := false          # gave up and is on its way back there
 var sep := Vector3.ZERO
@@ -414,6 +415,7 @@ func _drain(d: float, by: int, el: int) -> void:
 func _count(was: float, by: int) -> void:
 	## What it really lost, for the numbers of whoever did it: not what a blow had left over, nor what a seal kept out.
 	if by > 0 and hp < was: last_hit[by] = World.I.gt
+	elif by <= Mates.PID and hp < was: mate_hit = World.I.gt
 	if by > 0 and not is_dummy() and not Game.practice: Enemies.I.dealt[by] = Enemies.I.dealt.get(by, 0.0) + maxf(was - maxf(hp, 0.0), 0.0)
 	if boss and by > 0 and hp < was: shares.get_or_add(by, [0.0, 0.0])[0] += was - maxf(hp, 0.0)
 func _clock(dt: float) -> void: for by in shares: shares[by][1] += dt
@@ -632,7 +634,7 @@ const LEASH := 75.0           # metres from its camp: whoever gets further away 
 const NEAR_CAMP := 45.0       # and has to come this close again before those who turned round care, so that nobody dithers at the edge
 const GRUDGE := 5.0           # seconds a hit keeps it going all the same, or camps could be shot empty from out there
 func _lets_go(p: Node3D) -> bool:
-	if not post.is_finite() or World.I.gt - last_hit.get(p.pid, -99.0) < GRUDGE: return false
+	if not post.is_finite() or World.I.gt - (last_hit.get(p.pid, -99.0) if not p is Mate else mate_hit) < GRUDGE: return false
 	return p.global_position.distance_to(post) > (NEAR_CAMP if homeward else LEASH)
 
 func tame() -> bool:

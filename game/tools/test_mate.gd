@@ -172,6 +172,57 @@ func s_mate_cola() -> void:
 	Game.bosses_down[Geo.DAIS.boss] = true; Game.take_lift(); while m._busy or not Game.playing: await wait(0.2)
 	M = Mates.I.list[0]; is_so("nor in the next world", Floors.plus == 1 and few.call(), [Floors.plus, M.cans]); Game.run = Board.begin(0); mate(); is_so("a new run begins with two", M.cans == 2.0, M.cans); Game.asc = asc
 
+func s_mate_line() -> void:
+	## Drawing the Line, yours, is as solid for it as for you, and in nobody's way for long.
+	Enemies.I.paused = true; Weather.I.set_all("clear"); var o := open_ground(); go(o.x, o.z); await wait(0.4); calm(); mate(); bare(); _alone(o); M.god = true; P.global_position = o + Vector3(-8, 0.3, 6); await wait(0.4); var G := Gags.I
+	mine(["wall"], M.center() + Vector3(0, 0, 4.0), Vector3.FORWARD); await wait(0.5); is_so("it rises under its feet and takes it up", G.walls.size() == 1 and absf(M.global_position.y - G._base(G.walls[0], M.global_position) - Gags.TALL) < 0.2 and P.global_position.y - o.y < 1.0, [G.walls.size(), M.global_position.y - o.y, P.global_position.y - o.y])
+	G.walls[0].t = 0.5; await wait(1.5); is_so("and down again", G.walls.is_empty() and M.is_on_floor() and M.global_position.y - o.y < 1.0, M.global_position.y - o.y)
+	P.global_position = o + Vector3(0, 0.3, 0); put(o + Vector3(0, 0.3, -9)); mine(["wall"], P.center(), Vector3.FORWARD); G.walls[0].t = 30.0; G.walls[0].life = 31.0; await wait(0.5); M.legs = MateLegs.new(); M.bot = {"go": P.global_position, "near": 2.0, "run": true}; var t := 0.0
+	while t < 8.0 and M.global_position.distance_to(P.global_position) > 2.6: await wait(0.1); t += 0.1
+	is_so("it finds its way around one that stands between you (%.1f s)" % t, t < 8.0 and G.walls.size() == 1 and absf(M.global_position.y - P.global_position.y) < 1.0, [t, M.global_position - P.global_position])
+	var q: Vector3 = G.walls[0].at; World.I.forget_rocks(); var then := World.I.solid(q.x, q.z, q.y); G.walls[0].t = 0.1; await wait(0.5); is_so("and where it stood nobody takes the ground for a rock", not then and not World.I.solid(q.x, q.z, q.y) and G.walls.is_empty(), [then, G.walls.size()])
+
+func _in_rock(c: Vector3) -> bool:
+	## Counts from the sky, for the shapes only have an outer side: every top is one more to be in, every underside above is one that is only overhead.
+	var q := PhysicsRayQueryParameters3D.new(); q.collision_mask = 1; var top := c + Vector3.UP * 90.0; var n := 0
+	for down: bool in [true, false]:
+		q.from = top if down else c; q.to = c if down else top
+		for i in 24:
+			var d := get_viewport().world_3d.direct_space_state.intersect_ray(q); if d.is_empty(): break
+			q.from = d.position + (Vector3.DOWN if down else Vector3.UP) * 0.002; if not d.collider.has_meta("ground"): n += 1 if down else -1
+	return n > 0
+func s_mate_rocks() -> void:
+	## Nobody turns up inside a rock: at the foot of a cliff along Route 99, where there is little else to choose from.
+	Enemies.I.paused = true; P.god = true; var rng := RandomNumberGenerator.new(); rng.seed = 5; var bad := []; var n := 0
+	for k in 12:
+		var x := -739.4 + k % 4 * 0.5; var z := -9.4 + k / 4 * 0.5; var y := World.I.height(x, z); if World.I.solid(x, z, y): continue
+		P.global_position = Vector3(x, y + 0.2, z); P.velocity = Vector3.ZERO; await ticks(1)
+		for i in 60: var q := MateLegs.beside(P, rng); n += 1; if q.distance_to(P.global_position) > 1.0 and _in_rock(q + Vector3.UP * 0.9): bad.append(q)
+	is_so("%d landings below a cliff, none of them inside it" % n, n > 200 and bad.is_empty(), [n, bad.size()])
+
+func s_mate_camp() -> void:
+	## Those who gave up and go home are left alone, and it is no way to shoot a camp empty from far away.
+	var E := Enemies.I; E.paused = true; Weather.I.set_all("clear"); calm(); P.god = true; var ci := -1; var u := Vector3.ZERO
+	for i in E.camps.size():      # as in s_camps
+		var q: Vector3 = E.camps[i].p; if ci >= 0 or Geo.where(q + Vector3.UP) != 0: continue
+		for k in 16:
+			var v := Vector3.FORWARD.rotated(Vector3.UP, k * TAU / 16.0); var h := q.y; var ok := true
+			for m in range(0, 112, 2): var w := q + v * m; var gr := World.I.height(w.x, w.z, h); ok = ok and absf(gr - h) < 1.6 and not World.I.blocked(w.x, w.z, gr) and not World.I.sea(w.x, w.z, gr, 0.3) and not E.in_town(w); h = gr
+			if ok: ci = i; u = v; break
+	if ci < 0: is_so("there is a camp", false); return
+	var c: Dictionary = E.camps[ci]; c.live = true; c.left = 2; var at := func(m: float) -> Vector3: var q: Vector3 = c.p + u * m; q.y = World.I.height(q.x, q.z, c.p.y) + 0.3; return q
+	var gang := func(f: Callable) -> bool: return E.units.filter(func(e): return e.camp == ci).all(f)
+	go(at.call(30.0).x, at.call(30.0).z); await wait(0.3); mate("damage"); M.god = true; for t in ["thug", "wasp"]: var e := E.spawn(t, c.p + Vector3.UP * (5.0 if t == "wasp" else 0.0), 0.0, -1, ["spark"], ci); e.maxhp = 1e6; e.hp = 1e6
+	await wait(1.0); for e in E.units: if e.camp == ci: e.take(1.0, 0, Vector3.ZERO, Net.my_id)
+	var had := M.casts; await wait(4.0); is_so("it fights a camp with you", M.casts > had, M.casts - had)
+	for m in [50.0, 70.0, 90.0, 108.0]: P.global_position = at.call(m); P.velocity = Vector3.ZERO; await wait(2.0)
+	var s := 0.0
+	while s < 25.0 and not gang.call(func(e): return e.target == null): await wait(0.5); s += 0.5
+	is_so("you get away, it comes along, and they give up (%.1f s)" % s, s < 25.0 and M.global_position.distance_to(P.global_position) < 30.0, [s, M.global_position.distance_to(P.global_position), M.global_position.distance_to(c.p)]); had = M.casts; await wait(6.0)
+	is_so("nor does it bring them back", M.casts == had and gang.call(func(e): return e.target == null), [M.casts - had, E.units.map(func(e): return e.target)])
+	M.bot = {"go": Vector3.INF}; put(at.call(85.0)); P.global_position = at.call(108.0); var one: Enemy = E.units.filter(func(e): return e.camp == ci)[0]; one.take(1.0, 0, Vector3.ZERO, M.pid); await wait(1.0); is_so("if it hits one from out there, that one comes for it", one.target == M, one.target)
+	await wait(6.0); is_so("for a while", one.target == null, one.target); calm(); c.left = 0; P.god = false
+
 func s_mate_hope() -> void:
 	## It has its time, but not forever: a run must end when nobody gets to you.
 	Enemies.I.paused = true; Weather.I.set_all("clear"); var o := open_ground(); go(o.x, o.z); await wait(0.4); calm(); Game.run = Board.begin(0); mate(); bare(); _alone(o); await wait(0.3); P.max_hp = 100.0; P.hp = 100.0; P.iframe = 0.0; P.hurt(1e9, 0, Vector3.ZERO, null, true)

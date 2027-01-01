@@ -229,9 +229,10 @@ func do_mate_free() -> bool:
 	for m in Mates.I.list: m.bot = {}
 	return true
 func do_mate_fall() -> bool: Mates.I.list[0].iframe = 0.0; Mates.I.list[0].fall(); return true
+func do_mate_fresh() -> Array: var e := Enemies.I.spawn("thug", P.global_position + Vector3(3, 0, -14), 0.0); e.stun = 99.0; return do_mate_target()
 func do_mate_thirst() -> float: var m: Mate = Mates.I.list[0]; m.cans = 2.0; m.sip_t = 0.0; m.help_t = 0.0; m.hp = m.max_hp * 0.3; await wait(0.3); return m.hp / m.max_hp
 func do_mate_order(k: String) -> bool: Mates.I.order(Mates.I.list[0], k, P.global_position); return true
-func do_mate_target() -> Array: var e: Enemy = Enemies.I.units.filter(func(q): return not q.is_dummy())[-1]; return [e.hpf, e.party, snappedf(e.aid, 0.01), Game.stats.dmg, Game.stats.kills]
+func do_mate_target() -> Array: var e: Enemy = Enemies.I.units.filter(func(q): return not q.is_dummy())[-1]; return [e.hpf, e.party, snappedf(e.aid, 0.01), Game.stats.dmg, Game.stats.kills, roundi(e.maxhp), e.spawn_biome]
 func do_mate_help(t: float) -> Array:
 	## Holds the key beside it. Returns whether it got up here.
 	var m: Mate = Mates.I.list[0]; P.global_position = m.global_position + Vector3(1.2, 0.2, 0); P.velocity = Vector3.ZERO; await wait(0.3); P.bot = {Game.KEYS["use"][0]: true}; await wait(t); P.bot = {"x": 1}; return [m.down, m.rig.rise > 0.0 or not m.down]
