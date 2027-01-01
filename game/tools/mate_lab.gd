@@ -267,6 +267,7 @@ func _physics_process(dt: float) -> void:
 	if was_down and not P.down: m.saved = m.get("saved", 0) + 1; m.up_at = m.t      # and not by the lab, which sees to was_down itself
 	was_down = P.down; hp_was = P.hp
 	if P.down:
+		P.dead_t = 99.0      # lives are unlimited in here so that a defeat does not end it all, and then the game would carry them off to town after 14 seconds. In a real run they lie there until the mate comes
 		down_t += dt; m.lying += dt; P.bot = {"x": 1}; if Game.all_down(): lost_t += dt
 		if lost_t > UP_AFTER:
 			lost_t = 0.0; m.wipes += 1; m.up_at = -99.0; P._get_up(1.0); _whole(); if mate: mate.get_up(1.0); mate.hp = mate.max_hp; mate_down = false; Mates.I.alone = 0.0
