@@ -12,6 +12,14 @@ const FLAGS := {"ground": 1, "down": 2, "firing": 4, "swim": 8, "gliding": 16, "
 
 const STEADY := true           # nothing throws it about while it gets somebody up. It takes the damage all the same. A mark on the ground would throw it five metres, and it would begin again
 
+# It has drinks of its own, and nothing else to heal itself with. They do what yours do, see Game.drink.
+static var cola := true        # the lab turns it off to compare
+const CANS := 2                # so many it can carry
+const CAN_T := 75.0            # seconds until it has another one
+const THIRST := 0.45           # with less of its health than this it drinks
+const SWIG := 0.5              # what one gives back, as a share of its health
+const SIP_T := 8.0             # seconds between two of them
+
 ## What works in its hands. MateKit only builds with these, and test_mate checks that.
 ## Perks: the ones that are numbers, and those that this file knows. The rest lives in PerkFx, which belongs to the player's own screen.
 const PERKS := ["cardio", "legday", "vits", "fiber", "thick", "vamp", "insure", "dash", "crit", "ads", "rubber", "bogo", "buffet", "filing", "commis", "deadline", "allin", "space", "block", "soles", "shots", "spf", "umbrella", "chaser", "aid", "lead"]
@@ -47,6 +55,8 @@ var dashes := 2.0
 var swim := false
 var dive := false
 var help_t := 0.0              # how long it has been getting somebody up, see Rescue
+var cans := float(CANS)        # what it has left to drink. The part after the point is how far along the next one is
+var sip_t := 0.0
 var gliding := false
 var rig: Rig
 
@@ -128,7 +138,7 @@ func _physics_process(dt: float) -> void:
 	if remote or not Game.playing: return
 	var t0 := Time.get_ticks_usec(); _clocks(dt); wx = Weather.I.at(global_position)
 	plan = _decide(dt); var to: Vector3 = plan.get("look", Vector3.INF); if to.is_finite(): aim = to
-	_status(dt); _turn(dt); _move(dt); _powers(dt); _help(dt); _net(dt); prof += Time.get_ticks_usec() - t0
+	_status(dt); _turn(dt); _move(dt); _powers(dt); _help(dt); _drink(); _net(dt); prof += Time.get_ticks_usec() - t0
 
 func _decide(dt: float) -> Dictionary:
 	if down: return {}
@@ -369,6 +379,14 @@ func heal(v: float, show := false, _share := true) -> void:
 	if down: return
 	var was := hp; hp = minf(hp + v * Asc.heal(), max_hp); if show and hp - was >= 1.0: Fx.number(center() + Vector3.UP, hp - was, Color("7dff9a"), false, Kit.plus(roundf(hp - was)))
 func sip(v: float) -> void: v = minf(v, minf(leech_left, max_hp - hp)); if v > 0.0 and not down: leech_left -= v; heal(v)
+
+func _drink() -> void:
+	if not cola or down or help_t > 0.0 or sip_t > 0.0 or cans < 1.0 or hp >= max_hp * THIRST: return
+	cans -= 1.0; heal(max_hp * SWIG, true); Net.cast_all("matesip", [pid, cans])
+func sipped(left) -> void: cans = fair_cans(left); sip_t = SIP_T; Sfx.at("drink", center(), -4.0); Fx.shell(center(), 2.4, Game.DRINKS.cola[2], 0.4)      # everybody sees it
+func restock(dt: float) -> void: sip_t = maxf(sip_t - dt, 0.0); cans = more_cans(cans, dt)
+static func more_cans(n: float, dt: float) -> float: return minf(n + dt / CAN_T, CANS)
+static func fair_cans(n) -> float: return clampf(n, 0.0, CANS) if n is float and is_finite(n) else float(CANS)
 
 # ------------------------------------------------------------------ down and up again
 func fall() -> void: hp = 0.0; down = true; down_t = 0.0; burn = 0.0; tox = 0.0; help_t = 0.0; veil_t = 0.0; leave_t = 0.0; Net.cast_all("matedown", [pid]); say("down")

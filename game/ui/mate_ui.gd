@@ -69,7 +69,8 @@ static func card(c: CanvasItem, m: Node3D, r: Rect2, on: bool) -> void:
 		var l := Kit.lines(doing(m), w, 15, "bold"); for i in mini(l.size(), 2): Kit.text(c, Vector2(x, y + 54 + i * 20), l[i], 15, Rescue.C if up > 0.0 else Color.WHITE, "bold", 0, w)
 		return
 	var by := boss_of(m); var bw := Kit.text(c, Vector2(r.end.x - 14, y + 74), by, 13, Kit.DIM, "body", 2, w * 0.5) if by != "" else 0.0
-	Kit.text(c, Vector2(x, y + 54), order(m), 15, col.lightened(0.35), "bold", 0, w); Kit.text(c, Vector2(x, y + 74), doing(m), 14, Color(1, 1, 1, 0.8), "body", 0, w - bw - (10.0 if bw > 0.0 else 0.0))
+	var can := 0.0; if Mate.cola: var n := int(m.cans); var at := Vector2(r.end.x - 14, y + 54); var tw := Kit.text(c, at, str(n), 15, Color(1, 1, 1, 0.9 if n > 0 else 0.45), "num", 2); can = tw + 26.0; c.draw_texture_rect(Icons.tex("cola"), Rect2(at + Vector2(-tw - 21, -15), Vector2(19, 19)), false, Color(1, 1, 1, 1.0 if n > 0 else 0.35))
+	Kit.text(c, Vector2(x, y + 54), order(m), 15, col.lightened(0.35), "bold", 0, w - can); Kit.text(c, Vector2(x, y + 74), doing(m), 14, Color(1, 1, 1, 0.8), "body", 0, w - bw - (10.0 if bw > 0.0 else 0.0))
 
 static func heard(m: Node3D, cam: Camera3D, S: Vector2) -> bool:
 	## Whether the bubble over its head can be read from here. If not, its words are under its card.
@@ -113,7 +114,7 @@ static func draw(u: MenuUi, r: Rect2, k: float) -> void:
 static func _call(u: MenuUi, r: Rect2, k: float) -> void:
 	## Four kinds of the same robot. One click and it is there.
 	var x := r.position.x + 36.0; var w := r.size.x - 72.0; var no := why_not(); var y := r.position.y + 82.0
-	y += Kit.wrap(u, Vector2(x, y), no if no != "" else Loc.t("It fights beside you, listens to you and gets you up. It never takes your loot."), w, 17, Color(Kit.SUN if no != "" else Color.WHITE, k), "bold"); y += 4.0
+	y += Kit.wrap(u, Vector2(x, y), no if no != "" else Loc.t("It fights beside you, listens to you and gets you up. It brings its own cola and never takes your loot."), w, 17, Color(Kit.SUN if no != "" else Color.WHITE, k), "bold"); y += 4.0
 	var note := Loc.t("Monsters get a little tougher with it. A run it helped in does not go on the Pawaboard."); var nh := Kit.wrap_h(note, w, 14); var foot := r.end.y - 22.0 - nh; var g := 10.0; var h := minf((foot - y - 14.0 - g * 3.0) / 4.0, 92.0); var a := k * (1.0 if no == "" else 0.4)
 	for i in ROLES.size():
 		var id: String = ROLES.keys()[i]; var q: Array = ROLES[id]; var b := Rect2(x, y + i * (h + g), w, h); var lit := u.hot("role_" + id, b, _pick.bind(id)) if no == "" else 0.0; var c: Color = q[3]

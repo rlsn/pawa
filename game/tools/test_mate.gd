@@ -23,7 +23,7 @@ func s_mate_basics() -> void:
 func _alone(at: Vector3) -> void:
 	## Both of them side by side, steered by hand. Straight legs, for whatever MateLegs makes of it is not the question here.
 	M.bot = {"go": Vector3.INF}; put(at + Vector3(3, 0.3, 0)); P.global_position = at + Vector3(0, 0.3, 0); P.velocity = Vector3.ZERO; M.iframe = 0.0; P.yaw = 0.0; M.yaw = 0.0
-func bare() -> void: M.kit.stats = {}; M.kit.max_hp = 100.0; M.perks = []; M.powers = []; M.recompute(); M.hp = M.max_hp
+func bare() -> void: M.kit.stats = {}; M.kit.max_hp = 100.0; M.perks = []; M.powers = []; M.recompute(); M.hp = M.max_hp; M.cans = 0.0      # and nothing to drink
 class Straight extends MateLegs:
 	func step(m: Mate, go: Vector3, _near: float, run: bool, _dt: float) -> Dictionary: var o := go - m.global_position; return {"wish": Vector3(o.x, o.y if m.dive else 0.0, o.z).normalized(), "jump": false, "dash": false, "run": run, "lost": false}
 func put(p: Vector3) -> void: M.put(p); M.legs = Straight.new()
@@ -150,6 +150,27 @@ func s_mate_run() -> void:
 	P = Game.player; P.bot = {"x": 1}; Enemies.I.paused = true; M = Mates.I.list[0] if not Mates.I.list.is_empty() else null; is_so("it takes the lift with you, and its build is made for up there", Floors.plus == 1 and M != null and M.global_position.distance_to(P.global_position) < 8.0 and M.level >= Floors.STRIDE, [Floors.plus, Mates.I.list.size(), M.level if M else -1])
 	# both down
 	P.god = false; P.iframe = 0.0; M.iframe = 0.0; M.fall(); P.max_hp = 100.0; P.hurt(1e9, 0, Vector3.ZERO, null, true); await ticks(3); is_so("when both are down it is over", P.down and Game.all_down()); await wait(3.6); is_so("and so is the run", Game.ended and Game.world == ""); await get_tree().create_timer(0.2, true).timeout
+
+func s_mate_cola() -> void:
+	## It has something to drink, but never more than its share.
+	Enemies.I.paused = true; Weather.I.set_all("clear"); var o := open_ground(); go(o.x, o.z); await wait(0.4); calm(); Game.run = Board.begin(0); var asc := Game.asc; Game.asc = 0; mate(); bare(); _alone(o); await wait(0.3); var yours := Game.drinks.duplicate(); var gold := Game.gold
+	var low := func(f: float) -> void: M.hp = M.max_hp * f; M.down = false
+	M.cans = 2.0; low.call(0.5); await wait(0.3); is_so("half of its health is no reason to drink", M.hp == 50.0 and M.cans == 2.0, [M.hp, M.cans])
+	low.call(0.4); await wait(0.3); is_so("badly hurt it drinks one of its own, not of yours", is_equal_approx(M.hp, 90.0) and int(M.cans) == 1 and Game.drinks == yours and Game.gold == gold, [M.hp, M.cans, Game.drinks])
+	low.call(0.4); await wait(0.5); is_so("not two at once", M.hp == 40.0 and int(M.cans) == 1, [M.hp, M.cans]); M.sip_t = 0.1; await wait(0.4); is_so("but the next one a little later", is_equal_approx(M.hp, 90.0) and int(M.cans) == 0, [M.hp, M.cans])
+	M.sip_t = 0.0; low.call(0.4); await wait(0.4); is_so("and then there is none", M.hp == 40.0, M.hp); M.cans = 0.0; M.restock(Mate.CAN_T * 0.98); is_so("the next one takes its time", int(M.cans) == 0, M.cans); M.restock(Mate.CAN_T * 9.0); is_so("and it never has more than two", M.cans == 2.0, M.cans)
+	M.sip_t = 0.0; Mate.cola = false; low.call(0.4); await wait(0.3); is_so("the lab can take them away", M.hp == 40.0 and M.cans == 2.0, M.hp); Mate.cola = true; M.sip_t = 9.0; await wait(0.1); Game.asc = 3; M.sip_t = 0.0; low.call(0.4); await wait(0.3); is_so("from Ascension 3 on it helps less, like yours", is_equal_approx(M.hp, 40.0 + 50.0 * Asc.heal()) and Asc.heal() < 1.0, M.hp); Game.asc = 0
+	M.cans = 2.0; M.sip_t = 9.0; M.fall(); M.sip_t = 0.0; await wait(0.3); is_so("not while it is down", M.down and M.hp == 0.0 and M.cans == 2.0, [M.hp, M.cans]); M.get_up(1.0); M.iframe = 0.0
+	P.max_hp = 100.0; P.iframe = 0.0; P.god = false; P.hurt(1e9, 0, Vector3.ZERO, null, true); M.sip_t = 9.0; put(P.global_position + Vector3(1.5, 0.2, 0)); M.bot = {"go": Vector3.INF, "help": true}; await wait(0.4); low.call(0.4); M.sip_t = 0.0; await wait(0.4); is_so("nor while it gets you up", M.help_t > 0.0 and M.hp == 40.0, [M.help_t, M.hp])
+	await wait(1.5); is_so("only after that", not P.down and is_equal_approx(M.hp, 90.0), [P.down, M.hp]); P.god = true
+	# nothing fills them up but time
+	var few := func() -> bool: return M.cans < 0.5 and M.cans > 0.2
+	M.cans = 0.25; Mates.I.dismiss(M); await wait(0.1); Mates.I.rest = 0.0; Mates.I.call_in(); Mates.I.hurry(); M = Mates.I.list[0]; is_so("sent home and called back it has no more than before", few.call(), M.cans)
+	var id := Game.world; var m := get_parent(); var again := func() -> void: Game.save(); m.to_title(); Game.open_world(id); await m.start("solo", ""); P = Game.player; P.bot = {"x": 1}; P.god = true; Enemies.I.paused = true; await wait(0.3)
+	await again.call(); M = Mates.I.list[0]; is_so("nor after loading", few.call(), M.cans)
+	Mates.I.dismiss(M); await wait(0.1); await again.call(); is_so("sent home before you saved: nobody is here", Mates.I.list.is_empty()); Mates.I.rest = 0.0; Mates.I.call_in(); Mates.I.hurry(); M = Mates.I.list[0]; is_so("and the next one has no more either", few.call(), M.cans)
+	Game.bosses_down[Geo.DAIS.boss] = true; Game.take_lift(); while m._busy or not Game.playing: await wait(0.2)
+	M = Mates.I.list[0]; is_so("nor in the next world", Floors.plus == 1 and few.call(), [Floors.plus, M.cans]); Game.run = Board.begin(0); mate(); is_so("a new run begins with two", M.cans == 2.0, M.cans); Game.asc = asc
 
 func s_mate_hope() -> void:
 	## It has its time, but not forever: a run must end when nobody gets to you.
