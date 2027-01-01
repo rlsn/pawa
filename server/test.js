@@ -7,7 +7,7 @@ const BOARD = path.join(require('os').tmpdir(), `pawa-board-${process.pid}.json`
 fs.writeFileSync(STATS, '{"days":{"2026-01-02":{"open":7}}}');
 const { server, days, saveStats, address, near, ticket, enter, board } = require('./server.js'); const net = require('net'); const assert = require('assert');
 const wait = ms => new Promise(r => setTimeout(r, ms));
-server.listen(0, async () => {
+server.listen(0, 'localhost', async () => {
   const url = `ws://localhost:${server.address().port}/ws`;
   const mk = (room, name) => new Promise(res => { const w = new WebSocket(url); w.binaryType = 'arraybuffer'; w.log = []; w.bin = []; w.onmessage = e => { if (typeof e.data === 'string') { const m = JSON.parse(e.data); w.log.push(m); if (m.t === 'welcome') { w.id = m.id; w.room = m.room; res(w); } if (m.t === 'error') res(w); } else w.bin.push(new Uint8Array(e.data)); }; w.onopen = () => w.send(JSON.stringify({ t: 'join', room, name, color: 3 })); });
   const a = await mk('', 'Ann<script>'), b = await mk(a.room, 'Bo'), c = await mk(a.room.toLowerCase(), 'Cy');
@@ -37,7 +37,26 @@ server.listen(0, async () => {
   const h1 = await go({ name: 'Ann', new: { name: 'Friday <b>night', pass: '', asc: 3, world: '0123456789abcdef' } }), h2 = await go({ name: 'Bo', new: { name: 'Secret', pass: 'pw 1', asc: 99, world: '<b>' } }); assert.equal(h1.m.world, '0123456789abcdef'); assert.match(h2.m.world, /^[a-z0-9]{16}$/, 'a bad world id is replaced'); assert.equal(h1.m.name, 'Friday bnight'); assert.equal(h1.m.asc, 3); assert.equal(h2.m.asc, 10); assert.equal(h2.m.locked, true);
   h1.send(JSON.stringify({ t: 'info', bosses: ['hoa', 'hermit', 'hoa', '<x>', 5] })); h2.send(JSON.stringify({ t: 'info', bosses: 'x' })); await wait(60);
   const { r: lr, l } = await get({ origin: 'https://x.test' }); assert.equal(lr.headers.get('access-control-allow-origin'), 'https://x.test'); assert.equal(l.length, 2);
-  assert.deepEqual(l[0], { code: h1.m.room, name: 'Friday bnight', host: 'Ann', players: 1, max: 6, locked: false, asc: 3, rnd: false, plus: 0, bosses: ['hoa', 'hermit'], wave: 0, v: '1.0', min: 0 }); assert.ok(l[1].locked && !JSON.stringify(l).includes('pw 1'), 'passwords are never listed');
+  assert.deepEqual(l[0], { code: h1.m.room, name: 'Friday bnight', host: 'Ann', players: 1, max: 6, locked: false, asc: 3, test: false, rnd: false, plus: 0, bosses: ['hoa', 'hermit'], wave: 0, v: '1.0', min: 0 }); assert.ok(l[1].locked && !JSON.stringify(l).includes('pw 1'), 'passwords are never listed');
+  // Test rooms are temporary open worlds. Everyone must know this, including a replacement host.
+  {
+    const opts = { name: 'Lab', test: true, asc: 10, world: 'x0000002a00112233', pass: 'test' };
+    const host = await go({ new: opts, testRooms: true }), room = host.m.room;
+    assert.deepEqual([host.m.test, host.m.asc, host.m.world], [true, 0, opts.world]);
+    assert.match((await go({ room, pass: opts.pass })).m.msg, /another version/, 'old clients cannot save a test world');
+    assert.equal((await go({ room, testRooms: true })).m.t, 'locked');
+    const friend = await go({ room, name: 'Tester', testRooms: true, pass: opts.pass });
+    assert.deepEqual([friend.m.test, friend.m.asc, friend.m.world], [true, 0, opts.world]);
+    host.close(); await wait(80);
+    friend.send(JSON.stringify({ t: 'info', test: false, asc: 10, wave: 5, bosses: ['hoa'] })); await wait(40);
+    const listed = (await get()).l.find(r => r.code === room);
+    assert.deepEqual([listed.host, listed.test, listed.asc, listed.rnd, listed.wave, listed.bosses], ['Tester', true, 0, true, 0, ['hoa']]);
+    assert.equal((await go({ room, testRooms: true, back: true, pass: opts.pass, new: { test: false } })).m.t, 'error');
+    friend.close(); await wait(80);
+    const back = await go({ room, back: true, new: opts, testRooms: true, pass: opts.pass });
+    assert.deepEqual([back.m.room, back.m.test, back.m.asc, back.m.world], [room, true, 0, opts.world]);
+    back.close(); await wait(80);
+  }
   assert.equal((await go({ room: h2.m.room })).m.t, 'locked'); assert.equal((await go({ room: h2.m.room, pass: 'nope' })).m.msg, 'Wrong password'); const in2 = await go({ room: h2.m.room, pass: 'pw 1' }); assert.equal(in2.m.t, 'welcome'); assert.equal(in2.m.world, h2.m.world, 'friends learn which world it is'); assert.equal(in2.m.asc, 10);
   in2.send(JSON.stringify({ t: 'info', bosses: ['hoa'], wave: 9 })); await wait(40); assert.deepEqual([(await get()).l[1].bosses, (await get()).l[1].wave], [[], 0], 'only the host says what is down');
   h1.send(JSON.stringify({ t: 'info', bosses: [], asc: 10, wave: 26 })); h2.send(JSON.stringify({ t: 'info', bosses: [], asc: 2, wave: 'x' })); await wait(40); const up = (await get()).l; assert.deepEqual([up[0].asc, up[0].wave, up[0].bosses], [10, 26, []], 'the lift takes a room to Ascension 10'); assert.deepEqual([up[1].asc, up[1].wave], [10, 0], 'and nothing takes it anywhere else');
