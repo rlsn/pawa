@@ -11,9 +11,9 @@ var thrown: Array = []         # the house on its way down: [place, seconds, how
 var lamp: Array = []           # the light: [place, seconds left, seconds it has been there]
 var lamp_node: MeshInstance3D
 
-func _init() -> void: who = "margot"; cards = {"order": "Order! Order!", "porch": "The Porch Light", "watch": "Neighbourhood Watch", "moving": "Moving Day", "post": "Return to Sender", "fines": "Itemised Fine", "aob": "Any Other Business"}
-func _v(d: Dictionary) -> void: super({"look": Barrage.PAGE, "c": 6, "c2": 1}.merged(d, true) if phase == 2 else d)
-func _counter() -> String: var a := super(); return "post" if a == "mow" and phase == 2 else a      # whoever stays far away has her on top of them
+func _init() -> void: who = "margot"; cards = {"order": "Order! Order!", "porch": "The Porch Light", "watch": "Neighbourhood Watch", "moving": "Moving Day", "post": "Return to Sender", "margot_lawn": "Off the Lawn!", "aob": "Any Other Business"}
+func _v(d: Dictionary) -> void: super({"look": Barrage.PAGE, "c": 6, "c2": 1}.merged(d, true) if out else d)
+func _counter() -> String: var a := super(); return "post" if a == "mow" and out else a      # whoever stays far away has her on top of them
 
 func _dress() -> void:
 	var m := Mk.new(); m.cyl(Vector3.ZERO, 0.035, 0.035, 1.5, Color("8a5f3c"), 6); m.at(Vector3(0, 0.78, 0)); m.box(Vector3.ZERO, Vector3(0.34, 0.3, 0.72), Color("d8342e")); m.box(Vector3(0, 0.17, 0), Vector3(0.28, 0.1, 0.7), Color("b82a28")); m.box(Vector3(0, 0, -0.37), Vector3(0.26, 0.22, 0.03), Color("fffdf2")); m.box(Vector3(0.2, 0.16, 0.1), Vector3(0.03, 0.3, 0.05), Color("ffc93d")); m.box(Vector3(0.2, 0.3, 0.02), Vector3(0.03, 0.1, 0.2), Color("ffc93d")); gavel = _held(m)
@@ -55,7 +55,11 @@ func _a_post() -> float:        # through you, and what she leaves behind goes o
 		var d := _flat(position); var s := d.cross(Vector3.UP); _run(d, 0.8, 26.0, 1.0)
 		_beat(0.17, 0.8, func(_i): for q in [-1.0, 1.0]: _v({"f": "ring", "at": _gnd(position) + Vector3.UP * 1.1, "u": s * q, "n": _many(4), "arc": 0.8, "s": 0.8, "a": 7.0, "r0": 1.0, "life": 3.2}), 1.05))
 	return 6.6
-func _a_fines() -> float: _named("fines"); return super()
+func _a_margot_lawn() -> float:      # a fence goes up on all four sides and comes in. There is a gate in each of them, and she is waiting behind it
+	_named("margot_lawn"); var u := _way(); _beat(1.9, SPELL - 1.2, func(i):
+		var c: Vector3 = target.global_position; for k in 4: _sheet(u.rotated(Vector3.UP, k * PI * 0.5 + i * 0.4), 15, 1.5, 7.0, _doors(15), {"to": c, "look": Barrage.HOUSE, "c": 2, "c2": 3, "size": 0.5})
+		_then(0.9, func(): _slam(_place(i, 2.0, 5.0), false, 0.95)))
+	_beat(1.3, SPELL, func(i): _volley(3 + i % 2, 0.6, 9.0), 1.0); return SPELL + 0.4
 func _last() -> float:         # everything that was still on the list
 	_named("aob"); var gap := lerpf(1.7, 1.25, rush); _a_meeting()
 	for i in 4: _then(0.8 + gap * i, func(): _slam(_place(i, 2.0, 5.0), i == 3, 0.95))

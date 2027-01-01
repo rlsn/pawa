@@ -7,7 +7,7 @@ extends Persona
 const FACES := ["you", "margot", "bianca", "valentina", "ada", "roxy", "odette"]
 const SONG := [0, 4, 7, 4, 9, 6, 0, 5]                                    # the sixth is wrong. It always is
 const HIGHS := [-4.6, -2.4, 2.4, -2.4, 4.6, 0.0, -4.6, 2.4]        # and each note flies as high or as low as it sounds: over you and under you, all but the wrong one
-const SPENT := 0.32            # health at which she has nobody left to be
+const SPENT := 0.18            # health at which she has nobody left to be
 var faces := {}                # who she can be -> what that looks like
 var orb: Array = []            # host: [middle, how wide, where on it, which way round, seconds, how far along, how much it leans]
 var twin := Vector3.INF        # host: she does what you do, on the other side of this place
@@ -19,9 +19,9 @@ var spent := false; var note_i := 0
 func _init() -> void: who = "mimi"; fast = 17.0; near_r = [11.0, 17.0]; cards = {"sonar": "Can You Hear Me?", "school": "School Trip", "chomp": "Come Closer", "ink": "Lights Out", "gulp": "One Big Breath", "lamps": "Familiar Faces",
 	"mimi_margot": "Order! Or... Cake!", "mimi_bianca": "Twenty-Six Degrees", "mimi_valentina": "Second Biggest Fan", "mimi_ada": "Yes.", "mimi_you": "You, Mostly", "mimi_fetch": "Fetch!", "mimi_hum": "Hm Hm Hmmm", "mimi_nobody": "Who Was I Just Now?", "song": "The Rest of the Tune"}
 
-func _v(d: Dictionary) -> void: super({"el": 0}.merged(d, true) if phase == 2 else d)
-func acts() -> Array: var l := super(); return l if phase == 1 else l.slice(0, 6) if hpf > SPENT else l.slice(4)
-func _counter() -> String: var a := super(); return "mimi_fetch" if a == "chomp" and phase == 2 else a
+func _v(d: Dictionary) -> void: super({"el": 0}.merged(d, true) if out else d)
+func acts() -> Array: var l := super(); return l if not out else l.slice(0, 6) if hpf > SPENT else l.slice(4)
+func _counter() -> String: var a := super(); return "mimi_fetch" if a == "chomp" and out else a
 
 func _dress() -> void:
 	faces = {"mimi": doll}; doll.set_meta("lamp", [doll.parts.lamp, Vector3(0, -0.105, 0)]); for i in FACES.size(): _later(0.5 + 0.35 * i, func(): _learn(FACES[i]))      # one at a time: nobody notices a face
@@ -42,7 +42,7 @@ func _stop() -> void: super(); orb.clear(); twin = Vector3.INF
 # ------------------------------------------------------------------ how she swims
 func _farewell() -> void: var q := position; super(); position = q
 func host_tick(dt: float) -> void:
-	var q := position; if phase == 2 and out and not spent and hpf < SPENT: spent = true; todo.clear()
+	var q := position; if out and not spent and hpf < SPENT: spent = true; todo.clear()
 	super(dt); if not safe(): return
 	position = q; var o: Vector3 = (pet if out_t < 2.2 else target.global_position if is_instance_valid(target) else arena) - position; if Vector2(o.x, o.z).length() > 0.5: yaw = lerp_angle(yaw, atan2(-o.x, -o.z), 1.0 - exp(-dt * 6.0))
 func _within(q: Vector3) -> Vector3: var f := Vector2(q.x - arena.x, q.z - arena.z).limit_length(arena_r - 4.0); q.x = arena.x + f.x; q.z = arena.z + f.y; q.y = clampf(q.y, World.I.height(q.x, q.z, q.y) + 1.0, -14.0); return q
@@ -82,8 +82,8 @@ func _around(i: int, r0: float, r1: float) -> Vector3: return _within(target.cen
 func _fan(n: int, arc: float, s: float, o := {}, tilt := 0.0) -> void:
 	## Side by side, at you. Down here that can be any side.
 	var c := center(); var u := _aim(target, c); var ax := u.cross(u.cross(Vector3.UP)).normalized().rotated(u, tilt); var m := maxi(_many(n), 2); _let_go(range(m).map(func(_k): return c + u * 1.5), func(_x, k): return u.rotated(ax, ((k + 0.5) / m - 0.5) * arc), s * _pace(), o)
-func _ball(n: int, s: float, o := {}) -> void: super(roundi(n * (0.47 if phase == 1 else 0.7)), s, {"life": 3.4}.merged(o, true))      # far enough down here, where nobody sees further
-func _let_go(l: Array, way: Callable, s: float, o := {}) -> void: super(l, way, s, {"life": 3.2 if phase == 1 else 3.6}.merged(o, true))
+func _ball(n: int, s: float, o := {}) -> void: super(roundi(n * (0.47 if not out else 0.7)), s, {"life": 3.4}.merged(o, true))      # far enough down here, where nobody sees further
+func _let_go(l: Array, way: Callable, s: float, o := {}) -> void: super(l, way, s, {"life": 3.2 if not out else 3.6}.merged(o, true))
 func _bubbles(n: float, o := {}, s := 7.0, sure := false) -> void:
 	## They come up all around you and hang there for a moment. Then each goes its own way, or a current takes all of them along.
 	var tide := sure or randf() < 0.65; var u := _way(); if tide: n *= 1.5; s += 1.5
@@ -166,7 +166,7 @@ func _wear(k: String) -> void:
 func on_act(k: String, a: Array) -> void:
 	match k:
 		"face":
-			_wear(a[0]); if a[1] != "-": bark(a[1])
+			_wear(a[0])
 			if a[0] == "you" and a[1] == "as_you": _later(2.4, func(): if doll == faces.get("you"): Fx.word(center() + Vector3.UP * 3.4, Loc.t(Emote.SAY[Story.tale("mimi").quote].pick_random()), Game.HERO_COLORS[posmod(Game.color, Game.HERO_COLORS.size())].lightened(0.3), true, 2.4); doll.arm.r = 1.0)
 		"knock": doll.arm.r = 1.0; Fx.word(a[0], Loc.t(["One!", "Three!", "Two!"][a[1]]), Color("ffd98a"), true, 1.0); Sfx.at("thwack", center(), 0.0, 0.8 if a[1] == 1 else 1.1)
 		"rise": for i in 8: Fx.p(a[0] + _way() * randf_range(4.0, 12.0) - Vector3.UP, Vector3(0, 3.0, 0), Color(0.8, 0.97, 1.0, 0.7), 0.9, 0.24, 0.08)

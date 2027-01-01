@@ -20,7 +20,7 @@ func _init() -> void:
 	print("bosses")
 	var E := EnemyDB.E; var bad := []
 	for id in B.INFO.keys().filter(func(q): return q != Geo.DAIS.boss and not Geo.GUEST.has(q)):      # she calls nobody, and a duel is a duel
-		if not B.CREW.has(id) or B.CREW[id].size() != B.WAVES.size(): bad.append(id); continue
+		if not B.CREW.has(id) or B.CREW[id].size() != B.WAVES: bad.append(id); continue
 		if not B.COUNTER.has(id): bad.append(id + " counter")
 		var sets := {}
 		for w in B.CREW[id]: sets[str(w)] = true; for x in w: if not E.has(x.trim_suffix("!")): bad.append([id, x])

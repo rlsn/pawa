@@ -1,14 +1,14 @@
 class_name Guise
 extends RefCounted
-## How the people of the story look. They have the player's body, the same pieces on the same joints, so they walk, dance, sit and swim like anybody else. But
-## nothing they wear is for sale: hair, clothes and whatever hangs from them are made for one of them each, in actors/guise/<who>.gd. What players wear is Look.
+## How the people of the story look. They have the player's body, the same pieces on the same joints, so they walk, dance, sit and swim like anybody else. And they
+## are as plain as a player: blocks, two lights for eyes, hair in three or four pieces, under a thousand triangles. What makes them somebody is their colours and
+## two or three big things nobody can buy, made for one of them each in actors/guise/<who>.gd. What players wear is Look.
 ##
 ## A file there "extends Guise" and fills wear(). On each joint there is a Mk in m ("body", "head", "arml", "forel", "legl", "shinl" and the same with r) to be
 ## drawn into, with the origin at the joint. Forward is -z, left is -x. What moves by itself is added with hang(), float_() and beat().
 ##   body  (0, 0.88, 0), from -0.1 at the hips to 0.62 at the neck, 0.56 wide and 0.34 deep      head  0.64 over it, a box of 0.40 from 0.01 to 0.43
 ##   arm   (+-0.365, 0.54, 0) on the body, hangs to -0.34      fore  from there, the hand is at -0.32      leg  (+-0.135, 0.88, 0), to -0.41      shin  from there, the sole is at -0.47
 
-const AMBER := [Color("4a2416"), Color("7a3d18"), Color("a95c1a"), Color("c97b22"), Color("e0a040")]      # from the lid down
 const FILL := 0.24             # how much of their own colour they have in the shade
 const INK := Color("2b2f42")
 const WHITE := Color("fffaf2")
@@ -21,12 +21,13 @@ static var made := {}          # "lucia:3" -> everything it takes to build her a
 static var fresh := false      # tools/wardrobe.gd: read the files again each time
 
 var form := ""                 # what is after the colon: the same person on another day
-var glow := Color("ffe45c")    # eyes, and all that is drawn with G()
+var eye := INK                 # a plain colour: lights get lost on a pale face
+var glow := Color("ffe45c")    # all that is drawn with G()
 var skin := Color("ffe0c8")
 var m := {}                    # joint -> Mk
 var extra: Array = []          # [name, Mk, where, on what, turned how]
 var loose: Array = []          # what moves by itself, see Rig._hang
-var open := 1.0                # how far their eyes are
+var open := 1.0                # how far their eyes are open
 var winks := false
 var gown := false             # down to the floor: they take small steps
 var high := 2.45               # where their name floats
@@ -91,11 +92,6 @@ func beat(name: String, mk: Mk, at: Vector3, on := "body", o := {}) -> void:
 	## Turns to and fro around an axis: wings, ears, a wagging tail. by: how far, hz: how fast, run: how much more of it on the run.
 	add(name, mk, at, on, o.get("turn", Vector3.ZERO)); loose.append({"k": "beat", "axis": Vector3(0, 0, 1), "by": 0.2, "hz": 2.0, "run": 0.5, "ph": 0.0}.merged(o, true).merged({"part": name}, true))
 
-func knee(name: String, mk: Mk, at: Vector3, s: String, o := {}) -> void:
-	## Lies over a thigh and goes up with it: the front of a skirt, a pocket flap. s: "l" or "r", which leg. at: where it is sewn on, on the body at the waist.
-	## Drawn downwards from there. much: how far it follows, 1 is all the way. Under a skirt everybody wears dark tights or shorts.
-	add(name, mk, at, "body", o.get("turn", Vector3.ZERO)); loose.append({"k": "knee", "leg": "leg" + s, "much": 0.5}.merged(o, true).merged({"part": name}, true))
-
 # ------------------------------------------------------------------ the body everybody has
 static func G() -> Color: return Color(1, 1, 1, 0)
 func torso(top: Color, hips: Color, taper := 0.86, wide := 0.56) -> void:
@@ -110,82 +106,32 @@ func legs(thigh: Color, shin: Color, shoe: Color, sole: Color) -> void:
 func leg(s: String, thigh: Color, shin: Color, shoe: Color, sole: Color) -> void:
 	m["leg" + s].box(Vector3(0, -0.2, 0), Vector3(0.2, 0.42, 0.22), thigh); var f: Mk = m["shin" + s]
 	f.box(Vector3(0, -0.18, 0), Vector3(0.17, 0.36, 0.19), shin); f.box(Vector3(0, -0.40, -0.05), Vector3(0.2, 0.13, 0.34), shoe); f.box(Vector3(0, -0.455, -0.05), Vector3(0.21, 0.04, 0.36), sole)
-func skirt(y: float, high: float, top: float, hem: float, a: Color, b := Color(0, 0, 0, 0), seg := 16, deep := 0.72) -> void:
-	## From the waist at y down, with pleats in a and b. top and hem are how wide it is there, deep how much flatter from front to back. Closed underneath.
-	## The front is two pieces of its own ("skirtl", "skirtr"), which go up with the knees.
-	if b.a == 0.0: b = a
-	var fl := Mk.new(); var fr := Mk.new(); knee("skirtl", fl, Vector3(0, y, 0), "l"); knee("skirtr", fr, Vector3(0, y, 0), "r")
-	for i in seg:
-		var mid := (i + 0.5) * TAU / seg
-		if -sin(mid) > 0.45:
-			var f := fl if cos(mid) < 0.0 else fr; var p := Vector3(cos(i * TAU / seg), 0, sin(i * TAU / seg) * deep); var q := Vector3(cos((i + 1) * TAU / seg), 0, sin((i + 1) * TAU / seg) * deep); var d := Vector3(0, -high, 0); var col := a if i % 2 else b
-			four(f, p * top, q * top, d + q * hem, d + p * hem, col, p + q); four(f, p * (top - 0.012), q * (top - 0.012), d + q * (hem - 0.012), d + p * (hem - 0.012), a.darkened(0.35), -(p + q)); continue
-		var u := Vector3(cos(i * TAU / seg), 0, sin(i * TAU / seg) * deep); var w := Vector3(cos((i + 1) * TAU / seg), 0, sin((i + 1) * TAU / seg) * deep); var c := a if i % 2 else b; var t := Vector3(0, y, 0); var h := Vector3(0, y - high, 0)
-		four(m.body, t + u * top, t + w * top, h + w * hem, h + u * hem, c, u + w); three(m.body, h, h + u * hem, h + w * hem, a.darkened(0.35), Vector3.DOWN); three(m.body, t, t + u * top, t + w * top, a, Vector3.UP)
+func skirt(y: float, high: float, top: float, hem: float, c: Color, trim := Color(0, 0, 0, 0)) -> void:
+	## From the waist at y down. top and hem are how wide it is there.
+	m.body.cyl(Vector3(0, y - high * 0.5, 0), hem, top, high, c, 10); if trim.a > 0.0: m.body.cyl(Vector3(0, y - high, 0), hem + 0.02, hem, 0.06, trim, 10)
+func tails(c: Color, low := 0.34, wide := 0.66) -> void: m.body.box(Vector3(0, 0.06 - low * 0.5, 0), Vector3(wide, low, 0.47), c, 0.84)      # the lower half of a coat
+func buttons(c: Color, n := 3, x := 0.06, y := 0.5, step := 0.15) -> void: for i in n: for s in ([-1.0, 1.0] if x > 0.0 else [0.0]): m.body.box(Vector3(s * x, y - i * step, -0.19), Vector3(0.05, 0.05, 0.03), c)
 
 # ------------------------------------------------------------------ the head
 func skull(c := Color(0, 0, 0, 0)) -> void: m.head.at(); m.head.box(Vector3(0, 0.22, 0), Vector3(0.40, 0.42, 0.40), c if c.a > 0.0 else skin, 0.94)
-func eyes(lash := INK, o := {}) -> void:
-	## Big ones, with their light in them like a player's, lashes and two sparks. tall, wide: their size. tilt: outer corners up (cat, +) or down (sweet, -). iris: what is
-	## around the light, a dark shade of it if not said. only: "l" or "r" when hair hides the other. dull: no sparks.
-	var tall: float = o.get("tall", 0.145); var wide: float = o.get("wide", 0.1); var tilt: float = o.get("tilt", 0.0); var iris: Color = o.get("iris", glow.darkened(0.62))
+func eyes(o := {}) -> void:
+	## Two plain blocks, like a player's, in the colour of `eye`. tall, wide, y: their size and where. tilt: outer corners up (+) or down (-). only: "l" or "r" when hair hides the other.
 	for s in ["l", "r"]:
 		if o.get("only", s) != s: continue
-		var x := -1.0 if s == "l" else 1.0; var e := Mk.new(); e.box(Vector3.ZERO, Vector3(wide, tall, 0.02), iris); e.box(Vector3(0, -tall * 0.17, -0.004), Vector3(wide * 0.72, tall * 0.52, 0.02), G())
-		if not o.get("dull", false): e.box(Vector3(0.018, tall * 0.2, -0.012), Vector3(0.034, 0.04, 0.01), Color.WHITE); e.box(Vector3(-0.02, -tall * 0.28, -0.014), Vector3(0.018, 0.018, 0.008), Color.WHITE)
-		e.at(Vector3(x * 0.006, tall * 0.5 + 0.004, -0.004), Vector3(0, 0, x * tilt)); e.box(Vector3.ZERO, Vector3(wide + 0.026, 0.024, 0.026), lash); e.box(Vector3(x * (wide * 0.5 + 0.012), 0.014, 0), Vector3(0.022, 0.032, 0.02), lash)
-		add("eye" + s, e, Vector3(x * 0.1, o.get("y", 0.215), -0.204), "head")
-static func pane(k: Mk, p: Vector3, wide: float, tall: float, cols: Array, up := 0.25, down := 0.5, rows := 7) -> void:
-	## Something flat and round in her face, seen from the front, with the colours from the top down. up, down: how round it is at each end.
-	var half := func(v: float) -> float: return wide * 0.5 * (1.0 - (up if v > 0.0 else down) * pow(absf(v), 2.6))
-	for i in rows:
-		var a := 1.0 - 2.0 * i / rows; var b := 1.0 - 2.0 * (i + 1) / rows; var ya := Vector3(0, a * tall * 0.5, 0); var yb := Vector3(0, b * tall * 0.5, 0); var ha: float = half.call(a); var hb: float = half.call(b)
-		four(k, p + ya - Vector3(ha, 0, 0), p + ya + Vector3(ha, 0, 0), p + yb + Vector3(hb, 0, 0), p + yb - Vector3(hb, 0, 0), cols[i * cols.size() / rows], Vector3.FORWARD)
-func gaze(o := {}) -> void:
-	## Eyes one could fall into: drawn, not built, with soft lashes. For those who look at you for a while. light: from the lid down. up: a lid that lies flat on them. warm: a last grain of amber in the left one. laugh: the cheeks push.
-	var w: float = o.get("wide", 0.122); var t: float = o.get("tall", 0.172); var tilt: float = o.get("tilt", 0.0); var l: Array = o.get("light", AMBER); var up: float = o.get("up", 0.3); var lash: Color = o.get("lash", Color("3c1d1a")); var thick: float = o.get("thick", 0.03); var spark: float = o.get("spark", 1.0); var pupil: float = o.get("pupil", 1.0)
-	for s in ["l", "r"]:
-		var x := -1.0 if s == "l" else 1.0; var e := Mk.new(); var iris := w * 0.88
-		pane(e, Vector3(0, 0, 0.001), w + 0.012, t * 0.95, [Color("cdb9c4"), Color("f4e6e2")], up, 0.55); pane(e, Vector3(0, 0, -0.003), iris, t, [l[0].darkened(0.35)], up, 0.5); pane(e, Vector3(0, -0.002, -0.006), iris - 0.018, t - 0.018, l, up, 0.52, 10)
-		pane(e, Vector3(0, t * 0.05, -0.009), iris * 0.36 * pupil, t * 0.4 * pupil, [l[0].darkened(0.6)], 0.4, 0.5, 5); pane(e, Vector3(0, -t * 0.335, -0.009), iris * 0.5, t * 0.1, [G()], 0.1, 0.7, 3)
-		if o.get("warm", false) and s == "l": pane(e, Vector3(0.018, -t * 0.2, -0.011), 0.022, 0.026, [Color("e0922c")], 0.6, 0.6, 3)
-		if spark > 0.0: pane(e, Vector3(0.024, t * 0.22, -0.012), 0.04 * spark, 0.05 * spark, [Color.WHITE], 0.4, 0.4, 5); if spark > 0.8: pane(e, Vector3(-0.024, -t * 0.2, -0.012), 0.022, 0.024, [Color.WHITE], 0.5, 0.5, 3); pane(e, Vector3(0.03, -t * 0.06, -0.012), 0.012, 0.012, [Color.WHITE], 0.5, 0.5, 3)
-		# lashes: a soft bow over it, a long one at the outer corner, a short one before it, and a thin line below
-		var y := t * 0.5 + 0.002; var h := w * 0.5; var up2 := tilt * w
-		lock(e, [Vector3(-x * (h + 0.002), y - 0.008 - up2 * 0.5, -0.006), Vector3(-x * h * 0.5, y + 0.002 - up2 * 0.25, -0.01), Vector3(x * h * 0.45, y + 0.004 + up2 * 0.25, -0.01), Vector3(x * (h + 0.008), y - 0.016 + up2 * 0.5, -0.008), Vector3(x * (h + 0.032), y + 0.0 + up2 * 1.1, 0.0)], [thick * 0.35, thick * 0.9, thick * 1.1, thick, 0.0], 0.018, lash, Vector3(0, 0, -1))
-		lock(e, [Vector3(x * h * 0.7, y + 0.002 + up2 * 0.3, -0.006), Vector3(x * (h + 0.014), y + 0.026 + up2 * 0.9, -0.002)], [thick * 0.6, 0.0], 0.014, lash, Vector3(0, 0, -1))
-		if o.get("laugh", false): lock(e, [Vector3(-x * h * 0.15, -t * 0.5 - 0.006, -0.013), Vector3(x * h * 0.4, -t * 0.5 - 0.002, -0.015), Vector3(x * (h + 0.006), -t * 0.5 + 0.012, -0.013)], [0.01, 0.024, 0.024], 0.012, skin.lerp(PINK, 0.25), Vector3(0, 0, -1)); lock(e, [Vector3(-x * h * 0.1, -t * 0.5 + 0.007, -0.018), Vector3(x * h * 0.6, -t * 0.5 + 0.014, -0.018), Vector3(x * (h + 0.008), -t * 0.5 + 0.034, -0.016)], [0.0, 0.01, 0.0], 0.008, lash, Vector3(0, 0, -1))
-		else: lock(e, [Vector3(x * h * 0.05, -t * 0.5 - 0.002, -0.008), Vector3(x * h * 0.75, -t * 0.5 + 0.014 + up2 * 0.2, -0.008), Vector3(x * (h + 0.006), -t * 0.5 + 0.045 + up2 * 0.4, -0.006)], [0.0, 0.009, 0.0], 0.008, lash, Vector3(0, 0, -1))
-		add("eye" + s, e, Vector3(x * 0.1, o.get("y", 0.215), -0.204), "head")
-func brows(c: Color, tilt := 0.0, y := 0.335, one := 0.0) -> void:
-	## tilt: + worried, - cross. one: so much higher is the left one.
-	for s in [-1.0, 1.0]: m.head.at(Vector3(s * 0.1, y + (one if s < 0.0 else 0.0), -0.2), Vector3(0, 0, -s * tilt)); m.head.box(Vector3.ZERO, Vector3(0.095, 0.02, 0.02), c)
+		var x := -1.0 if s == "l" else 1.0; var e := Mk.new(); e.box(Vector3.ZERO, Vector3(o.get("wide", 0.085), o.get("tall", 0.115), 0.02), eye); add("eye" + s, e, Vector3(x * 0.1, o.get("y", 0.21), -0.205), "head", Vector3(0, 0, x * o.get("tilt", 0.0)))
+func brows(c: Color, tilt := 0.0, y := 0.31) -> void:
+	## tilt: + worried, - cross.
+	for s in [-1.0, 1.0]: m.head.at(Vector3(s * 0.1, y, -0.205), Vector3(0, 0, -s * tilt)); m.head.box(Vector3.ZERO, Vector3(0.11, 0.03, 0.02), c)
 	m.head.at()
-func blush(c := PINK) -> void: for s in [-1.0, 1.0]: m.head.box(Vector3(s * 0.145, 0.118, -0.2), Vector3(0.065, 0.03, 0.01), skin.lerp(c, 0.65))
-func mouth(k := "smile", c := Color("8a3a44")) -> void:
-	## smile, grin (with a fang), smirk, flat, oh, cat, pout. It moves when they speak.
-	var q := Mk.new()
-	match k:
-		"smile": for s in [-1.0, 1.0]: q.at(Vector3(s * 0.022, 0, 0), Vector3(0, 0, s * 0.35)); q.box(Vector3.ZERO, Vector3(0.05, 0.016, 0.012), c)
-		"grin": q.box(Vector3.ZERO, Vector3(0.13, 0.05, 0.01), c, 1.25); q.box(Vector3(0, 0.014, -0.004), Vector3(0.13, 0.016, 0.01), Color.WHITE, 1.05); q.at(Vector3(0.04, -0.002, -0.004), Vector3(PI, 0, 0)); q.cyl(Vector3.ZERO, 0.013, 0.0, 0.032, Color.WHITE, 4)
-		"smirk": q.at(Vector3(-0.018, 0, 0), Vector3(0, 0, 0.06)); q.box(Vector3.ZERO, Vector3(0.05, 0.015, 0.012), c); q.at(Vector3(0.022, 0.009, 0), Vector3(0, 0, 0.5)); q.box(Vector3.ZERO, Vector3(0.042, 0.015, 0.012), c)
-		"flat": q.box(Vector3.ZERO, Vector3(0.07, 0.015, 0.012), c)
-		"oh": q.box(Vector3.ZERO, Vector3(0.045, 0.045, 0.012), c, 0.8)
-		"cat": for s in [-1.0, 1.0]: for w in [0.0, 1.0]: q.at(Vector3(s * (0.014 + 0.026 * w), 0, 0), Vector3(0, 0, s * (0.6 if w else -0.6))); q.box(Vector3.ZERO, Vector3(0.034, 0.014, 0.012), c)
-		"pout": for s in [-1.0, 1.0]: q.at(Vector3(s * 0.018, 0, 0), Vector3(0, 0, -s * 0.4)); q.box(Vector3.ZERO, Vector3(0.04, 0.016, 0.012), c)
-	add("mouth", q, Vector3(0, 0.078, -0.203), "head")
+func hair(c: Color, o := {}) -> void:
+	## In blocks. high: how far it stands over the head. low: how far down it goes behind, side: and beside the face. fringe: [where (x), how wide] for each piece.
+	var h: Mk = m.head; var hh: float = o.get("high", 0.13); var low: float = o.get("low", 0.12); var deep: float = o.get("deep", 0.11); h.at(); h.box(Vector3(0, 0.33 + hh * 0.5, 0.03), Vector3(0.47, hh, 0.475), c, 0.93); h.box(Vector3(0, (0.42 + low) * 0.5, 0.135 + deep * 0.5), Vector3(0.45, 0.42 - low, deep), c)
+	if o.has("side"): for s in [-1.0, 1.0]: h.box(Vector3(s * 0.215, (0.42 + float(o.side)) * 0.5, 0.05), Vector3(0.07, 0.42 - float(o.side), 0.34), c)
+	for q in o.get("fringe", [[0.0, 0.42]]): h.box(Vector3(q[0], 0.375, -0.2), Vector3(q[1], 0.09, 0.05), c.darkened(0.12))
+func spike(k: Mk, p: Vector3, turn: Vector3, r: float, l: float, c: Color) -> void: k.at(p, turn); k.cyl(Vector3(0, l * 0.5, 0), r, 0.0, l, c, 4); k.at()
+func glasses(c: Color) -> void: for s in [-1.0, 1.0]: m.head.at(Vector3(s * 0.1, 0.21, -0.225), Vector3(PI * 0.5, 0, 0)); m.head.torus(Vector3.ZERO, 0.085, 0.014, c, 10, 4); m.head.at(); m.head.box(Vector3(s * 0.2, 0.22, -0.1), Vector3(0.015, 0.025, 0.25), c)
 
-# ------------------------------------------------------------------ hair, and all that bends
-func cap(c: Color, high := 0.19) -> void:
-	## The top of the head of hair, rounded, down to just over the eyebrows at the sides and behind.
-	m.head.box(Vector3(0, 0.36 + high * 0.28, 0.02), Vector3(0.455, high * 0.56, 0.45), c, 0.97); m.head.box(Vector3(0, 0.36 + high * 0.78, 0.02), Vector3(0.441, high * 0.44, 0.436), c, 0.76)
-func nape(c: Color, low := 0.1, deep := 0.09) -> void: m.head.box(Vector3(0, (0.44 + low) * 0.5, 0.165 + deep * 0.5), Vector3(0.44, 0.44 - low, deep), c, 1.02)
-func sides(c: Color, low := 0.14, front := -0.06, thick := 0.05) -> void:
-	## Beside the face, from the cap down, and from `front` to the back. Without them the head is bare there.
-	for s in [-1.0, 1.0]: m.head.box(Vector3(s * (0.195 + thick * 0.5), (0.45 + low) * 0.5, (front + 0.235) * 0.5), Vector3(thick, 0.45 - low, 0.235 - front), c)
-func fringe(c: Color, l: Array, y := 0.445, tip := Color(0, 0, 0, 0)) -> void:
-	## Locks over the forehead: [where it starts (x), where its tip is (x, y), how wide]. The eyes are from 0.15 to 0.28.
-	for q in l: lock(m.head, [Vector3(q[0], y + 0.03, -0.17), Vector3(lerpf(q[0], q[1], 0.45), y - 0.025, -0.232), Vector3(q[1], q[2], -0.222)], [q[3], q[3] * 0.92, 0.012], 0.045, c, Vector3(0, 0.15, -1), tip)
+# ------------------------------------------------------------------ all that bends
 static func lock(k: Mk, way: Array, wide: Array, thick: float, c: Color, out := Vector3(0, 0, 1), tip := Color(0, 0, 0, 0)) -> void:
 	## A strand of hair, a ribbon, a scarf: along the points of way, as wide as wide says at each of them (0 at the end for a tip). out: where its flat side looks.
 	## tip: the colour it fades to. Uses where k is at (Mk.at).

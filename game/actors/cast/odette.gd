@@ -92,12 +92,8 @@ func _ask(think: float) -> float:
 		for p in _there(): early[p.pid] = _in(p, l[right], ROOM_R)
 		_act("answer", [right]); for k in 3: if k != right: _tele(l[k], ROOM_R, 1.2, 24.0); _v({"wait": 1.2, "f": "ring", "at": l[k] + Vector3.UP, "u": _dir(k), "n": _many(20), "s": 8.0 * _pace(), "r0": 1.0, "life": 2.6, "look": Barrage.PAGE, "c": 2, "c2": 4}))
 	_then(think + 1.3, func():
-		var best := "shy"
 		for p in _there():
-			var ok := _in(p, l[right], ROOM_R); var some := range(3).any(func(k): return _in(p, l[k], ROOM_R)); _act("grade", [p.pid, ("A" if early.get(p.pid, false) else "B") if ok else "D" if some else "F"])
-			if ok: best = "right"
-			elif some and best != "right": best = "wrong"
-		_act("say", [best]))
+			var ok := _in(p, l[right], ROOM_R); var some := range(3).any(func(k): return _in(p, l[k], ROOM_R)); _act("grade", [p.pid, ("A" if early.get(p.pid, false) else "B") if ok else "D" if some else "F"]))
 	_beat(1.3, think, func(i): _volley(3 + i % 2, 0.9, 9.0), 1.6); return think + 2.0
 func _in(p: Node3D, q: Vector3, r: float) -> bool: return Vector2(p.global_position.x - q.x, p.global_position.z - q.z).length() < r
 func _a_odette_file() -> float:      # everything you did is written down, page after page, and then read out again all at once
@@ -129,7 +125,6 @@ func _a_odette_hand() -> float:      # come here. Whoever stays away gets the ot
 		_then(0.6, func(): _hold(reach + 0.9); _act("hand", [position, reach]); _beat(0.5, reach - 0.4, func(i): _volley(3 + i % 2, 0.9, 9.0), 0.3))
 		_then(0.6 + reach, func():
 			_act("swing"); for p in _there(): _act("grade", [p.pid, "A" if _in(p, position, 5.0) else "C"])
-			if _there().any(func(p): return _in(p, position, 5.0)): _act("say", ["shake"])
 			for j in 3: _v({"wait": 0.2 * j, "f": "ring", "at": _mouth(), "u": _dir(j * 0.06), "n": _many(42), "s": 10.0 * _pace(), "r0": 5.2, "life": 4.5})
 			_tele(_gnd(position), 5.0, 1.0, 22.0)))
 	return (reach + 1.75) * 2.0 + 0.5
@@ -154,7 +149,7 @@ func _a_odette_hush() -> float:      # she is talking. You may dodge, but you ma
 		rude.clear(); _act("talk", [says]); var from := position
 		for k in 19: _then(0.75 + 0.1 * k, func(): for p in _there(): if not rude.has(p.pid) and _shoots(p): _cut_in(p))
 		_beat(0.62, 1.9, func(i): _row(_dir(from.x + i * 1.9), 7.5, _doors(19), {"look": Barrage.PAGE, "c": 2, "c2": 4}), 0.4)
-		_then(says, func(): _sweep(34.0); if rude.is_empty(): _act("grade", [0, "A"]); if w == 1: _act("heard")))
+		_then(says, func(): _sweep(34.0); if rude.is_empty(): _act("grade", [0, "A"])))
 	return 6.8
 func _cut_in(p: Node3D) -> void: rude[p.pid] = 1; _act("cut", [p.pid]); _tele(_gnd(p.global_position), 4.0, 0.95, 26.0); _let_go(range(5).map(func(_i): return center()), func(x, i): return _aim(p, x).rotated(Vector3.UP, (i - 2) * 0.12), 15.0, {"size": 0.8})
 func _a_odette_exit() -> float:      # she shows you the door. Take it
@@ -201,7 +196,6 @@ func on_act(k: String, a: Array) -> void:
 			if a[0] == 0 and not close_by(): return
 			var good: bool = a[1] in ["A", "B"]; _over(a[0] if a[0] != 0 else Net.my_id, a[1], Color("8dffb0") if good else Color("ff7a7a"))
 			if a[0] in [0, Net.my_id]: Sfx.play("chime" if good else "deny", -10.0)
-		"say": bark(a[0])
 		"page": _paper(a[0], a[1])
 		"shut": Sfx.at("heavy", position, 0.0, 1.3); Fx.word(center() + Vector3.UP * 3.2, Loc.t("Filed"), GOLD, true, 1.6)
 		"seats": Sfx.at("slot", a[0][0], 0.0, 0.8); for q in a[0]: Combat.I._tele_visual(q, CHAIR_R, a[1], GOLD); _sign(q, Loc.t("Open"), 0.9)
@@ -216,8 +210,7 @@ func on_act(k: String, a: Array) -> void:
 		"talk":
 			offer_t = 0.0; Sfx.at("bell", position, -2.0, 1.3); if not close_by(): return
 			Game.toast(Loc.t("She is talking. Do not shoot"), INK_C); Game.ui.talk.hush(); bark("talk")
-		"cut": _over(a[0], Loc.t("Rude"), Color("ff7a7a")); if close_by(): Game.ui.talk.hush(); bark("cut")
-		"heard": _later(2.6, func(): if close_by() and not safe(): bark("heard"))
+		"cut": _over(a[0], Loc.t("Rude"), Color("ff7a7a")); if close_by(): Game.ui.talk.hush()
 		"count": for i in 3: _later(a[0] - 0.75 * (3 - i), func(): Fx.word(center() + Vector3.UP * 3.2, str(3 - i), Color("ff7a7a"), true, 0.7); Sfx.at("ping", position, 0.0, 0.8 + 0.2 * i))
 		_: super(k, a)
 func _over(id: int, s: String, c: Color) -> void: var p := Game.peer_node(id); if p: Fx.word(p.center() + Vector3.UP * 1.6, s, c, true, 1.6)

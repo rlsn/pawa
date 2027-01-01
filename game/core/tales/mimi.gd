@@ -8,8 +8,8 @@ const WHO := {
 	"notnico": {"n": "Nico?", "guise": "nico:fake", "c": Color("ff8a3d"), "pitch": 1.14, "hint": "Nico, but not quite. He had time for you."},
 }
 const END := "ib_quote"
-const BOSS := {"deepfake": {"file": "mimi", "acts": [["sonar", "school", "chomp", "ink", "gulp", "lamps"], ["mimi_margot", "mimi_bianca", "mimi_valentina", "mimi_ada", "mimi_you", "mimi_fetch", "mimi_hum", "mimi_nobody"]], "counter": {"far": "chomp"}}}
-const PLACE := {"mimi.door": "When she lets go of the hook", "mimi.bow": "When she is beaten", "mimi.lost": "When she beats you", "mimi.talk": "When she has come ashore", "notmargot.talk": "Somewhere on the way", "notnico.talk": "Somewhere on the way"}
+const BOSS := {"deepfake": {"file": "mimi", "human": ["mimi_margot", "mimi_bianca", "mimi_valentina", "mimi_ada", "mimi_you", "mimi_fetch", "mimi_hum", "mimi_nobody"], "counter": {"far": "chomp"}}}
+const PLACE := {"mimi.door": "When she lets go of the hook", "mimi.bow": "When she is beaten", "mimi.talk": "When she has come ashore", "notmargot.talk": "Somewhere on the way", "notnico.talk": "Somewhere on the way"}
 
 const SCENES := {
 	# ---- the lamp has come off
@@ -32,10 +32,6 @@ const SCENES := {
 	"ib_quote": {"at": "mimi.bow", "first": true, "need": ["ib_noor", "i_like"], "say": [["mimi", "You're humming. That's mine. That's MY wrong note!"], ["mimi", "Nobody ever copied ME before."], ["mimi", "...Again? Please?"]]},
 	"ib_soup": {"at": "mimi.bow", "mood": "home", "say": [["mimi", "I said something yesterday that nobody had said before."], ["mimi", "I said: I don't like olives. And I DON'T! I checked!"]]},
 	"ib_see": {"at": "mimi.bow", "mood": "home", "need": ["c_nearly"], "say": [["mimi", "Same time tomorrow? That's a Thea. I asked first."], ["mimi", "She says I can keep it."]]},
-	# ---- you have lost to her
-	"il_get": {"at": "mimi.lost", "mood": "any", "say": [["mimi", "Get up? I can't play you lying down."], ["mimi", "I'd only be a pair of shoes."]]},
-	"il_cold": {"at": "mimi.lost", "mood": "any", "say": [["mimi", "\"You'll catch a cold.\" That's what you say, isn't it?"], ["mimi", "It's supposed to help. Is it helping?"]]},
-	"il_now": {"at": "mimi.lost", "mood": "any", "say": [["mimi", "Don't go. I'd nearly got your voice right."]]},
 	# ---- she has come out of the water
 	"it_quiet": {"at": "mimi.talk", "echo": "face", "say": [["mimi", "I'm not being anybody right now."], ["mimi", "It's very quiet in here."]]},
 	"it_say": {"at": "mimi.talk", "echo": "lines", "say": [["mimi", "Say something. Anything. I won't use it."], ["mimi", "...I might use it."]]},
@@ -53,20 +49,12 @@ const SCENES := {
 
 const BARKS := {
 	"mimi": {
-		"house": ["Hey! It's me! Over here!", "Come closer. You know me. Everybody does.", "Don't look at what's behind me. It's nothing."],
-		"again": ["You came back! For which one of me?", "It's you! I was you last week. People loved it.", "Hey! It's me again! And you're you again!"],
 		"grave": ["I was you for a day, while you were dead. You were great.", "You died! I did a speech. As you. Everybody cried."],
 		"door": ["Look at me! I've got legs!", "Bye, hook. Hi, you."],
-		"last": ["That's everybody. I'm out of people.", "Okay. Okay. Then it's just me."],
-		"bow": ["Was I good? Who was I?", "And... scene! That's what they say, isn't it?"],
-		"air": ["You swim like somebody I know. Don't tell me. Got it.", "Look for the lamp. That one's always me."],
-		"pale": ["You look pale. I can do pale!", "Are you all right? That one was me asking."],
-		"down": ["That's not how your part goes! Get up!", "Somebody do something! I only do people doing something!"],
 		"many": ["So many of you! I'm going to need more faces."],
 		"duck": ["Does the duck talk? I could do the duck."], "mask": ["You're hiding yours. Smart. People borrow them."], "party": ["Party hat! Did Mira send you? Did she mention any of me?"], "turtle": ["I was a turtle for a week. Best week."],
 		"plain": ["I've got that outfit too. I've got everybody's."],
-		"h_house": ["Psst! It's me! Mimi! I'm the one with the light on!"], "h_again": ["You came back! For me? For ME me?"], "h_door": ["Bye, hook. Hi, you. I'm Mimi! I just like saying it."],
-		"h_last": ["That's everybody. Now it's me. Listen!"], "h_bow": ["Was I good? The last part was all me!"], "h_as_me": ["Hm hm hm, hmmm, HM. That's my wrong note, that is.", "This one's mine! You can hum along!"],
+		"h_door": ["Bye, hook. Hi, you. I'm Mimi! I just like saying it."],
 		"busy": ["\"I'll call you back!\" That's what people say.", "Hm hm hm, hmmm... Oh! Hi. Sorry."],
 		"fell_hoa": ["You beat Margot? Mine's nicer. Mine gives you a biscuit."],
 		"fell_hermit": ["You saw Mira! Did she ask about me? Any of me?"],
@@ -75,14 +63,6 @@ const BARKS := {
 		"fell_bluescreen": ["Roxy hit me once, to see if I'd work better. I did!"],
 		"fell_legacy": ["I went to see Ada, as Ada. She just said no. To me!"],
 		# whose line it is, and what is wrong with it
-		"as_margot": ["\"Order! Raise your LAWN before you speak!\"", "\"Item one: me! There is no you!\""],
-		"as_bianca": ["\"It was me. I touched it. With both hands.\"", "\"Open the door! You're letting it in!\""],
-		"as_valentina": ["\"Hi! I'm your second biggest fan!\"", "\"I love you all! Who are you?\""],
-		"as_ada": ["\"Yes.\" ...That's it, right? It's only one word.", "\"Yes. Yes. Yes. Fine.\""],
-		"as_you": ["This one's you! I even do the thing with the shoulder.", "Guess who! Wrong. It's you!"],
-		"as_nobody": ["\"Next tick...\" \"Finding fou...\" Who was that last one?", "I had one more. I had one more, I swear."],
-		"as_fish": ["Fetch! No, not me. THEM!", "He isn't empty. He's just hungry in a sad way."],
-		"as_me": ["Hm hm hm, hmmm, HM. ...Sorry.", "This one isn't anybody's."],
 	},
 	"notmargot": {"busy": ["I must go. My hedge is calling. By telephone."]},
 	"notnico": {"busy": ["Can't stop. I mean, I can. I shouldn't, though."]},

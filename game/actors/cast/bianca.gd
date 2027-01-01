@@ -136,7 +136,7 @@ func _a_bia_argue() -> float:      # as long as you shoot they hang over your he
 			if st.gone or not is_instance_valid(p) or p.down: return
 			st.t += 0.1; if fires(p): st.n += 1
 			if fires(p) and k < 13: return
-			st.gone = true; var q := _gnd(p.global_position); var r: float = 3.2 + 0.13 * st.n; _act("fall", [pid, q, 0.95]); _tele(q, r, 0.95, 21.0, 2); if st.n > 8: _act("say", ["last_word"])
+			st.gone = true; var q := _gnd(p.global_position); var r: float = 3.2 + 0.13 * st.n; _act("fall", [pid, q, 0.95]); _tele(q, r, 0.95, 21.0, 2)
 			sched(0.95, func(): _act("crack", [q]); _v({"f": "ring", "at": _low(q), "u": _dir(q.x), "n": _many(12 + st.n), "s": 8.0 * _pace(), "r0": 1.0, "life": 4.5, "look": Barrage.DART}))))
 	_beat(0.85, gap * 3.0, func(i): _wheel(21, 7.5, i * 0.45, {"arc": TAU * 0.86}), 0.8); _beat(1.8, gap * 3.0 - 1.0, func(i): _volley(5 + i % 2, 0.5, 12.0, {"look": Barrage.DART}), 1.5); return gap * 3.0 + 1.0
 func _a_bia_mug() -> float:      # it skips over the ice like a stone, and wherever it touches, it stays hot for a while
@@ -166,7 +166,7 @@ func _hands_off() -> void:
 		var d := facing(p)
 		for f in near_us:
 			var o: Vector3 = f[0] + f[1] * f[2] * maxf(bt - f[3], 0.0) - p.global_position; o.y = 0.0; var far := o.dot(d); if far < 2.0 or far > 24.0 or (o - d * far).length() > 0.9: continue
-			cross_t = bt + 1.7; _act("say", ["hit_them"]); var q := _gnd(p.global_position); _act("fall", [p.pid, q, 0.95]); _tele(q, 3.6, 0.95, 20.0, 2); return
+			cross_t = bt + 1.7; var q := _gnd(p.global_position); _act("fall", [p.pid, q, 0.95]); _tele(q, 3.6, 0.95, 20.0, 2); return
 func _a_bia_jury() -> float:      # three small orders. Whoever does as they are told gets a good mark, the others get the icicle
 	_named("jury"); var o := position - target.global_position; o.y = 0.0; var c := _gnd(target.global_position + (o.normalized() if o.length() > 1.0 else _way()) * 13.0); _act("folk", ["jury", [c], _flat(c), 0.0, 0.3, 7.6]); var l := ["jump", "glide", "freeze"]; l.shuffle(); var gap := lerpf(2.45, 2.15, rush)
 	for w in 3: var k: String = l[w]; var t := 0.35 + gap * w; _then(t, func(): _act("order", [k]); asked = k; did = {}; if k != "freeze": _wheel(24, 9.0, w * 0.9))
@@ -223,15 +223,14 @@ func on_act(k: String, a: Array) -> void:
 			gate_at = Vector3.INF; gate_t = minf(gate_t, 0.3); _dark()
 			if k == "phase": route_s = 0.0; still_t = 0.0; twirl_t = minf(twirl_t, 0.3); for q in over.keys(): _unhang(q)
 			super(k, a)
-		"card": super(k, a); bark("s_" + a[0])
-		"say": Game.ui.talk.hush(); bark(a[0])
+		"card": super(k, a)
 		"crack": Fx.debris(a[0], Color("d6f4ff"), 7, 8.0); Fx.shell(a[0], 2.4, ICE, 0.3, true); Sfx.at("ice", a[0], -5.0, randf_range(0.9, 1.3))
 		"stomp": Fx.debris(a[0], Color("d6f4ff"), 14, 11.0); Fx.shell(a[0], 6.0, ICE, 0.4, true); Fx.I.add_shake(0.35); Sfx.at("ice", a[0], 3.0, 0.7); Sfx.at("thud", a[0], 0.0)
 		"twirl": twirl_t = a[0]; Sfx.at("wind", position, 0.0, 1.5)
 		"door": _hang_door(a[0], a[1], a[2])
 		"shut":
 			shut_t = 0.01; gate_t = minf(gate_t, 1.1); if is_instance_valid(gate): Sfx.at("boom", gate.global_position, 4.0, 1.4); Sfx.at("doors", gate.global_position, 4.0); Fx.shell(gate.global_position + Vector3.UP * 2.0, 6.0, Color("ffd98a") if a[0] else ICE, 0.5, true)
-			Fx.I.add_shake(0.4); if a[0]: Game.ui.talk.hush(); bark("shut")
+			Fx.I.add_shake(0.4)
 		"hang":
 			_unhang(a[0]); if Game.peer_node(a[0]) == null: return
 			over[a[0]] = [_thing("icicle"), 0.0, Vector3.INF, 0.0]; if a[0] == Net.my_id: Sfx.play("ice", -10.0, 1.6)

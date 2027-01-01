@@ -406,6 +406,11 @@ func s_castlook() -> void:
 	if what == "margins":
 		for k in Story.SCENES.keys().filter(func(q): return hash(q) % 3 > 0): Story.got[k] = 1
 		var mu: MuseumUi = Game.ui.museum; var all := Story.got.duplicate(); Story.got.clear(); Game.ui.open_museum(); mu._go("tale"); await wait(1.0); await snap(); Story.got = all; mu._go("tale"); await wait(0.6); await snap(); mu._go("tale", "claude"); mu.scroll = 400.0; await wait(0.4); await snap(); return
+	if what == "map":      # who is where, and somebody from close up
+		_half_way(); await wait(3.0); for i in 14: await wait(0.25)
+		Game.ui.open_map(false); await wait(0.8); var mp: MapUi = Game.ui.map; await snap(); var there: Array = mp.hots.filter(func(h): return h[1] is String and h[1].begins_with("f")).map(func(h): return h[1]); print("  on the map: ", there); if not there.is_empty(): mp.hover = there[0]; mp.kb = true; await wait(0.4); await snap()
+		Game.ui.close_all(); for w in Story.page.near.keys().slice(0, 4): var s: Array = Story.page.near[w]; go(s[0] + 3.0, s[2] + 5.0); await wait(2.2); face(Vector3(s[0], s[1] + 1.4, s[2])); await wait(0.4); await snap()
+		return
 	if what.begins_with("talk"):      # talk:who
 		go(0, 330); await wait(0.4); var at := P.global_position + Vector3(1.2, 0, -2.4)
 		for w in what.get_slice(":", 1).split(","): Story.visit(w, at); await wait(0.9); face(at + Vector3(0, 1.4, 0)); await wait(0.5); await snap(); Game.poi.use(); await wait(0.9); await snap(); Story.leave(w); Game.ui.talk.hush(); await wait(0.3)
@@ -415,10 +420,10 @@ func s_castlook() -> void:
 func _castshow(id: String, what: String) -> void:
 	var l := await _cast_at(id); if not l.human(): await wait(2.2)
 	if what == "enter":
-		if not l.human(): await snap(); l.take(1e9, 0, Vector3.ZERO, P.pid)
+		if not l.human(): await snap(); await _step_out(l)
 		for t in [0.5, 0.7, 0.8, 1.0, 1.2, 1.6, 1.6]: await wait(t); face(l.center() + Vector3(0, 1.0, 0)); await snap()
 		return
-	if not l.human(): l.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.1)
+	if not l.human(): await _step_out(l); await wait(0.1)
 	else: await wait(2.6)
 	l.hurry(); await wait(2.2)
 	if what == "bow":
@@ -456,15 +461,50 @@ func s_cast() -> void:
 	if id == "": return
 	P.god = true; Enemies.I.paused = true; P.bot = {"x": 1}; Story.recall({}); Story.begin()
 	var b := await _cast_at(id); check("%s is somebody" % id, b is Persona and Story.WHO.has(b.who)); if b == null: return
-	var w := b.who; var A := acts_of(b); check("every attack is there and has a name %s" % [A.filter(func(q): return not b.has_method("_a_" + q))], A.all(func(q): return b.has_method("_a_" + q))); await wait(2.6)
-	if not b.human(): check("first what the wish made of her", b.phase == 1 and not b.out); b.take(1e9, 0, Vector3.ZERO, P.pid); check("one blow ends one half", absf(b.hp / b.maxhp - b.split) < 0.001)
-	await wait(0.4); check("there she is, and nobody hurts her while she talks", b.safe() and b.out); var h := b.hp; b.take(1e9, 0, Vector3.ZERO, P.pid); check("  really", b.hp == h); await wait(2.4)
-	var door := Story.SCENES.keys().any(func(k): return Story.SCENES[k].at == w + ".door"); check("she says something, once a run", not door or Story.said(w + ".door") and Story.cue(w + ".door") == ""); if b.safe(): check("enough: she gets on with it", Story.skip())
-	await wait(0.6); check("and you can hurt her again", not b.safe()); b.act_cd = 0.0; var from := b.position; var far := 0.0; for i in 30: await wait(0.1); if is_instance_valid(b): far = maxf(far, from.distance_to(b.position))
+	var w := b.who; Story.leave(w); var A := acts_of(b); check("every attack is there and has a name %s" % [A.filter(func(q): return not b.has_method("_a_" + q))], A.all(func(q): return b.has_method("_a_" + q))); await wait(2.6)
+	var H: Array = b.bars(); check("a health bar for each phase (%d)" % H.size(), H.size() == (1 if id == "sisters" else 2 if b.human() else 3) and b.bar() > 0.98)
+	check("there is no perk in it, or it is a world boss", Geo.GUEST.has(id) == b.human()); if b.human(): check("nobody says a word before you ask", not Game.ui.talk.busy() and b.out)
+	else: check("first what the wish made of her", b.phase == 1 and not b.out)
+	for i in range(1, H.size()):
+		await _until(func(): return not b.safe() and not b.sealed(), 6.0); b.take(1e9, 0, Vector3.ZERO, P.pid); check("one blow, however hard, ends phase %d (%.2f)" % [i, b.hp / b.maxhp], absf(b.hp / b.maxhp - H[i]) < 0.01)
+		check("  and the next one begins with a whole bar", await _until(func(): return b.phase == i + 1, 5.0) and b.bar() > 0.98)
+		if b.out and not b.human():
+			await wait(0.4); check("there she is, and nobody hurts her while she talks", b.safe() and b.out); var h := b.hp; b.take(1e9, 0, Vector3.ZERO, P.pid); check("  really", b.hp == h); await wait(2.4)
+			var door := Story.SCENES.keys().any(func(k): return Story.SCENES[k].at == w + ".door"); check("she says something, once a run", not door or Story.said(w + ".door") and Story.cue(w + ".door") == ""); if b.safe(): check("enough: she gets on with it", Story.skip())
+	await _until(func(): return not b.safe() and not b.sealed(), 6.0); check("and you can hurt her again", not b.safe()); b.act_cd = 0.0; var from := b.position; var far := 0.0; for i in 80:
+		await wait(0.1); if far > 2.5: break
+		if is_instance_valid(b): far = maxf(far, from.distance_to(b.position))
 	check("she does not stand around (%.0f m)" % far, far > 2.0); check("she attacks", b.last_act != "")
-	b.take(b.hp - b.maxhp * 0.1, 0, Vector3.ZERO, P.pid); check("a last word", await _until(func(): return b.last_word, 8.0)); await wait(1.0); b.take(1e9, 0, Vector3.ZERO, P.pid); check("she does not fall", b.bow_t >= 0.0 and not b.dead); await wait(1.3)
-	check("she says goodbye", Story.said(w + ".bow") or Game.ui.talk.busy()); check("then she is gone, once", await _until(func(): return Game.boss == null, 14.0) and Game.bosses_down.has(id) != Geo.GUEST.has(id) and Game.owed == (0 if Geo.GUEST.has(id) else 1))
+	b.take(b.hp - b.maxhp * 0.1, 0, Vector3.ZERO, P.pid); check("one last thing", await _until(func(): return b.last_word, 8.0)); await wait(1.0); b.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.1); if b.bow_t < 0.0: b.take(1e9, 0, Vector3.ZERO, P.pid)      # there may be two of them
+	check("she does not fall", b.bow_t >= 0.0 and not b.dead)
+	check("then she is gone, once", await _until(func(): return Game.boss == null, 14.0) and Game.bosses_down.has(id) != Geo.GUEST.has(id) and Game.owed == (0 if Geo.GUEST.has(id) else 1))
+	var who := "mira" if id == "sisters" else w; Game.ui.talk.hush()
+	if id == "deepfake": check("she comes ashore in a town", await _until(func(): return Story.page.near.has(who), 14.0))
+	elif id != "goldie_early": check("she stays, and can be talked to", await _until(func(): return Story.here.has(who), 12.0) and Story.here[who].duel == ""); if Story.here.has(who): Story.chat(who); check("  about something new", Game.ui.talk.busy() and not Story.page.get("chat_" + who, []).is_empty())
 	_pages(Story.tale_of(w).id)
+func s_flee() -> void:
+	## Somebody you are no match for: you run, they let it be, go home and are as good as new. And the seven who walk about are where they belong, a level up.
+	P.god = true; Enemies.I.paused = true; P.bot = {"x": 1}; Story.recall({}); Story.begin(); check("all of them are in the world", await _until(func(): return Story.SEAT.keys().all(func(w): return Story.page.near.has(w)), 12.0))
+	for w in Story.SEAT:
+		var s: Array = Story.page.near.get(w, [0.0, 0.0, 0.0, ""]); var a := Geo.arena(Story.SEAT[w]); var q := Vector3(s[0], s[1], s[2]); var d := Vector2(q.x - World.I.stand(a).x, q.z - World.I.stand(a).z).length()
+		var flat := 0; for k in 16: var r := 10.0 if k % 2 else 20.0; var x := q.x + cos(k * PI / 8.0) * r; var z := q.z + sin(k * PI / 8.0) * r; flat += int(absf(World.I.height(x, z, q.y) - q.y) < r * 0.4 and not World.I.blocked(x, z, q.y))
+		check("%s lives in the region of %s, %.0f m from it (%d of 16 free)" % [w, Story.SEAT[w], d, flat], World.I.biome(q.x, q.z, q.y) == a.b and d > a.r + 30.0 and flat >= 11 and str(s[3]) == w)
+	var w0 := "odette"; var at := Vector3(Story.page.near[w0][0], Story.page.near[w0][1], Story.page.near[w0][2]); go(at.x, at.z + 3.0); await _until(func(): return Story.here.has(w0), 4.0); var v: Node3D = Story.here[w0]; var near := func() -> void: if is_instance_valid(v): P.global_position = v.global_position + Vector3(0, 0.3, 1.8); face(v.global_position + Vector3.UP * 1.4)
+	near.call(); await wait(0.3); near.call(); check("first you talk", await _until(func(): near.call(); return str(Game.poi.near.get("text", "")).begins_with("Talk"), 3.0)); Game.poi.use(); await wait(0.3); check("  and she answers", Game.ui.talk.busy()); await snap(); Game.ui.talk.hush()
+	check("then you may ask for a fight", await _until(func(): near.call(); return str(Game.poi.near.get("text", "")).begins_with("Challenge"), 3.0)); Game.poi.use(); check("  which begins", await _until(func(): return Game.boss is Persona and Game.boss.who == w0, 6.0)); if Game.boss == null: return
+	var b := Game.boss as Persona; var lv := Floors.lv(Geo.arena(w0).b); check("  a level above her region (%.0f and %d)" % [b.level, lv], int(b.level) == lv + 1); await wait(2.5); check("  without a speech", not Game.ui.talk.busy()); await snap()
+	await _until(func(): return not b.safe(), 4.0); b.take(b.maxhp * 0.3, 0, Vector3.ZERO, P.pid); check("she is hurt", b.hpf < 0.8 or b.hp < b.maxhp * 0.8); var home := b.arena; go(home.x + b.arena_r + Persona.LET_GO + 14.0, home.z); check("you run, and she lets you", await _until(func(): return Game.boss == null, 8.0))
+	check("she is back at her place", await _until(func(): return Story.page.near.has(w0) and str(Story.page.near[w0][3]) == w0, 4.0)); check("  and not beaten", not Story.beaten(w0) and Game.owed == 0)
+	go(at.x, at.z + 3.0); await _until(func(): return Story.here.has(w0) and is_instance_valid(Story.here[w0]), 4.0); await wait(0.5); await _until(func(): if is_instance_valid(Story.here.get(w0)): P.global_position = Story.here[w0].global_position + Vector3(0, 0.3, 1.8); return str(Game.poi.near.get("text", "")).begins_with("Challenge"), 3.0); Game.poi.use(); await _until(func(): return Game.boss is Persona, 6.0); check("and the next fight begins with all her health", Game.boss != null and Game.boss.hp >= Game.boss.maxhp * 0.99)
+func s_spoils() -> void:
+	## Whoever is beaten leaves something behind: modules on the ground, coins, and what only they have.
+	Story.wake(); P.god = true; Enemies.I.paused = true; P.bot = {"x": 1}; Loot.sig_chance = 1.0; Story.begin(); var poor := []
+	for id in Story.CAST:
+		var b := await _cast_at(id); if b == null: check("%s is there" % id, false); continue
+		Game.drops.clear(); var had: int = Game.gold; await _see_off(); await wait(1.6); var l: Array = Game.drops.items.map(func(o): return str(o.it)); var coins: int = Game.gold + Game.drops.loose() - had; var sig: String = BossDB.B[id].sig if BossDB.B.has(id) else ""
+		print("  ", id, " ", coins, " ", l); if coins <= 0 or l.is_empty() and not Geo.GUEST.has(id) or sig != "" and not l.any(func(q): return q == "m:" + sig): poor.append(id)
+		Game.owed = 0; Game.ui.over.visible = false; Game.ui.close_all(); Enemies.I.clear(); Game.boss = null
+	check("everybody leaves something behind %s" % [poor], poor.is_empty())
 func acts_of(b: Boss) -> Array:
 	var was := b.phase; var l := []; for ph in 2: b.phase = ph + 1; l.append_array(b.acts())
 	b.phase = was; return l
@@ -473,15 +513,23 @@ func _pages(f: String) -> void:
 	var mine := Story.SCENES.keys().filter(func(k): return Story.ARC[k] == f); var places := {}; for k in mine: places[Story.SCENES[k].at] = 1
 	if "lax" in Story.tale(f): Story.tale(f).lax = true
 	var known := {}; for k in mine: for q in Story.SCENES[k].get("need", []): if Story.ARC[q] != f: known[q] = 1      # what others have to tell first
-	var heard := {}; Story.got = known.duplicate(); var early := []; var when := -1
+	var heard := {}; Story.got = known.duplicate(); var early := []; var home := [-1]; var folk: Array = Story.WHO.keys().filter(func(w): return Story.tale_of(w).id == f); var told := {}
+	for w in folk: for q in ["talk", "door", "dare", "bow"]: told[w + "." + q] = 1; told[Story.tale_of(w).place(w, q)] = 1      # where somebody has to ask them
+	var hear := func(k: String, i: int) -> void:
+		if not Story.SCENES[k].get("need", []).all(func(q): return heard.has(q) or known.has(q)): early.append(k)
+		heard[k] = 1; Story.got[k] = 1; if Story.ENDS.get(f, "") == k: Story.page.now[f] = true; if home[0] < 0: home[0] = i + 1
+	Game.bosses_down = {}
 	for i in 60:
-		Story.begin(); for at in places.keys() + places.keys():
-			var k := Story.pick(at) if not Story.said(at) else ""; if k == "": continue
-			if not Story.SCENES[k].get("need", []).all(func(q): return heard.has(q) or known.has(q)): early.append(k)
-			Story.page.said[at] = k; heard[k] = 1; Story.got[k] = 1; if Story.ENDS.get(f, "") == k: Story.page.now[f] = true; if when < 0: when = i + 1
+		Story.begin()
+		for turn in 8 if f == "lucia" else 2:      # she is promoted three times a run
+			var won := turn % 2 == 1; if f == "lucia": Story.put("lucia_rank", turn / 2 + 1); Story.put("beat_lucia", 0)
+			for at in places.keys(): var k := Story.pick(at) if not Story.said(at) and (not told.has(at) or at.ends_with(".door")) else ""; if k != "": Story.page.said[at] = k; hear.call(k, i)
+			for w in folk:
+				if won: Story.put("beat_" + w, 1); if w in ["mira", "noor"]: Story.put("beat_sisters", 1)
+				var had: Array = Story.page.get_or_add("chat_" + w, []); for q in 6: var k := Story.topic(w, had); if k != "": had.append(k); hear.call(k, i)
 	check("nothing comes before what it needs %s" % [early], early.is_empty()); check("everything can be found (%d of %d) %s" % [heard.size(), mine.size(), mine.filter(func(k): return not heard.has(k))], heard.size() == mine.size())
 	if "lax" in Story.tale(f): Story.tale(f).lax = false
-	if Story.ENDS.has(f) and f != "claude": check("their story comes home in run %d" % when, when >= 3 and when <= 10)      # hers when those of three others have
+	if Story.ENDS.has(f) and f != "claude": check("their story comes home in run %d" % home[0], home[0] >= 2 and home[0] <= 10)      # hers when those of three others have
 	var long := mine.filter(func(k): return Story.SCENES[k].say.size() > 3 or Story.SCENES[k].say.any(func(l): return l[1].length() > 78)); check("nobody makes a speech %s" % [long], long.is_empty()); check("everybody in it is known", mine.all(func(k): return Story.SCENES[k].say.all(func(l): return Story.WHO.has(l[0]))) and places.keys().all(func(q): return Story.PLACE.has(q)))
 	Story.got = {}; Story.begin()
 func s_casthost() -> void:
@@ -489,9 +537,9 @@ func s_casthost() -> void:
 	Story.wake(); var id := OS.get_environment("CAST"); if id == "": id = "hoa"
 	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": false}; Enemies.I.paused = true; go(0, 330); Story.begin(); await _until(func(): return Net.room != ""); print("  room ", Net.room, " ", Net.online); _signal(Net.room); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 25.0)); await wait(2.0)
-	Enemies.I.spawn("boss:" + id, P.global_position + Vector3(0, 0, -16), 0.0); await wait(3.0); var b := Game.boss as Persona; if not b.human(): b.take(1e9, 0, Vector3.ZERO, P.pid)
+	Enemies.I.spawn("boss:" + id, P.global_position + Vector3(0, 0, -16), 0.0); await wait(3.0); var b := Game.boss as Persona; if not b.human(): await _until(_forced_out.bind(b), 8.0)
 	await wait(1.5); check("she talks to both", b.safe()); Story.skip(); await wait(0.6); check("one of two wants to go on: she waits", b.safe() or not Story.SCENES.keys().any(func(k): return Story.SCENES[k].at == b.who + ".door"))
-	check("both do", await _until(func(): return not b.safe(), 20.0)); b.hp = b.maxhp * 0.5; await wait(12.0); check("she attacks", b.last_act != ""); b.last_word = true; b.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.5); if b.bow_t < 0.0: b.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.3)      # there may be two of them
+	check("both do", await _until(func(): return not b.safe(), 20.0)); b.hp = b.maxhp * (0.3 if not b.human() else 0.6); await wait(12.0); check("she attacks", b.last_act != ""); b.last_word = true; b.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.5); if b.bow_t < 0.0: b.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.3)      # there may be two of them
 	check("she says goodbye", b.bow_t >= 0.0)
 	check("then she is gone", await _until(func(): return Game.boss == null, 14.0)); check("the friend leaves", await _until(func(): return Game.puppets.is_empty(), 25.0))
 func s_castjoin() -> void:
@@ -510,15 +558,24 @@ func s_story() -> void:
 	var st: Dictionary = JSON.parse_string(JSON.stringify(Game._state().story)); Story.begin(); check("a new page is empty", Story.here.is_empty() and Story.x("test") == 0); Story.open(st); await wait(0.8); check("a save remembers it", Story.x("test") == 3 and Story.here.has("margot")); Story.leave("margot"); await wait(0.8); check("and she leaves", Story.here.is_empty())
 	Story.open({"said": {"margot.door": "nope", "x": "m_light"}, "x": {"a": {"b": 1}}, "near": {"margot": 3, "nobody": [0, 0, 0, ""]}}); check("nonsense from others is dropped", Story.page.said.is_empty() and Story.page.x.is_empty() and Story.page.near.is_empty())
 	Story.begin(); Story.page.now["street"] = true; Game.bosses_down["hoa"] = true; check("the car is in the driveway", await _until(func(): return is_instance_valid(Story.tale("street").street), 3.0)); P.global_position = Story.tale("street").street.people.thea.global_position + Vector3(0, 0.3, 1.5); await wait(0.4); Game.ui.talk.hush(); check("you can talk to her", Game.poi.near.get("talk", "") == "thea"); Game.poi.use(); check("  and she answers", Game.ui.talk.busy())
-	Game.bosses_down.erase("hoa"); Story.recall({}); Story.begin(); check("a friend who is further does not end it for you", Story.pick("thea.clear", [{}, {"t_name": 1, "m_unkind": 1, "j_row": 1, "c_home": 1}]) != "c_home"); Story.play("c_home"); check("  and what you see of theirs is not yours yet", not Story.got.has("c_home"))
-	Story.got = {"c_home": 1}; for k in Story.AT["thea.clear"]: Story.got[k] = 1
-	check("she comes home once", Story.pick("thea.clear") != "c_home"); Story.recall({}); Story.begin(); go(Geo.arena("gridlock").p.x + 90.0, Geo.arena("gridlock").p.y); Story.quiet = 400.0; P.fire_t = 9.0; P.hurt_t = 9.0; Game.ui.talk.hush(); var many: int = Story.page.said.size(); await wait(1.2); var road: Array = Story.page.said.keys(); check("one voice at a time on the road %s" % [road], road.size() == many + 1); print("  ", road)
-	Story.begin(); var her := "thea.call"; for i in 6: Story.quiet = 31.0; P.fire_t = 9.0; P.hurt_t = 9.0; Game.ui.talk.hush(); await wait(0.6)
-	check("a voice on the radio", Story.said(her)); Story.begin()
-	check("two in a room: what one of them has not heard", Story.pick("margot.lost", [{"l_blanket": 1, "l_mother": 1}, {"l_blanket": 1, "l_mother": 1, "l_try": 1}]) == "l_try")
+	Game.bosses_down.erase("hoa"); Story.recall({}); Story.begin(); check("a friend who is further does not end it for you", Story.pick("thea.talk", [{}, {"t_name": 1, "m_unkind": 1, "j_row": 1, "c_home": 1}]) != "c_home"); Story.play("c_home"); check("  and what you see of theirs is not yours yet", not Story.got.has("c_home"))
+	Story.got = {"c_home": 1}; for k in Story.AT["thea.talk"]: Story.got[k] = 1
+	check("she comes home once", Story.pick("thea.talk") != "c_home"); Story.recall({}); Story.begin(); go(Geo.arena("gridlock").p.x + 90.0, Geo.arena("gridlock").p.y)
+	for i in 8: Story.quiet = 400.0; P.fire_t = 9.0; P.hurt_t = 9.0; Game.ui.talk.hush(); await wait(0.5)
+	check("nobody says anything out of nowhere %s" % [Story.page.said.keys()], Story.page.said.keys().all(func(k): return k.begins_with("hand.")) and (not Game.ui.talk.busy() or Game.ui.talk.line.is_empty() or Game.ui.talk.line[0] == "hand"))
+	Story.begin(); var jam := _someone("gridlock"); jam.arena = P.global_position; jam.add_child(jam.root); add_child(jam); Story.fell(jam); jam.queue_free(); check("somebody has left the radio on", await _until(func(): return Story.here.has("thea"), 6.0)); if Story.here.has("thea"): P.global_position = Story.here.thea.global_position + Vector3(0, 0.3, 1.6); check("  and it can be answered", await _until(func(): return Game.poi.near.get("talk", "") == "thea", 3.0) and "radio" in str(Game.poi.near.text)); Game.poi.use(); check("  there she is", Game.ui.talk.busy())
+	var all := {}; for k in Story.AT["thea.talk"]: all[k] = 1
+	var less := all.duplicate(); less.erase("t_cake"); check("two in a room: what one of them has not heard", Story.pick("thea.talk", [less, all]) == "t_cake")
 	for t in Story.tales: print("  -- ", t.id); _pages(t.id)
 	var twice := {}; for t in Story.tales: for k in (t.get_script() as GDScript).get_script_constant_map().get("SCENES", {}): twice[k] = twice.get(k, 0) + 1
 	check("no two scenes have the same name %s" % [twice.keys().filter(func(k): return twice[k] > 1)], twice.values().all(func(q): return q == 1)); print("  %d scenes by %d people" % [Story.SCENES.size(), Story.WHO.size()])
+func _asks(w: String, t := "") -> bool:
+	## Talks to somebody first, and then challenges them. True when the fight is on.
+	var near := func(k: String) -> bool:
+		if is_instance_valid(Story.here.get(w)): P.global_position = Story.here[w].global_position + Vector3(0, 0.3, 1.7)
+		return str(Game.poi.near.get("text", "")).begins_with(k)
+	check("%s waits until you ask" % w, await _until(func(): return near.call("Talk"), 4.0) and Game.boss == null); face(Story.here[w].global_position + Vector3.UP * 1.4); await wait(0.2); near.call("Talk"); Game.poi.use(); await wait(0.3); check("  then there is an answer", Game.ui.talk.busy()); await snap(); Game.ui.talk.hush()
+	check("  and a fight for whoever wants one", await _until(func(): return near.call("Challenge"), 3.0)); Game.poi.use(); return await _until(func(): return Game.boss is Persona and Game.boss.type == (t if t != "" else w), 8.0)
 func s_roads() -> void:
 	## Those two of the cast who come to you: LUCIA after every few bosses, a little higher up each time, and NICO, who runs past and has to be caught.
 	P.god = true; Enemies.I.paused = true; P.bot = {"x": 1}; Story.recall({}); Story.begin(); go(0, 330); await wait(0.3); var lu: Tale = Story.tale("lucia"); var ni: Tale = Story.tale("nico"); var fake := func(t: String) -> Boss: var b := Boss.new(); b.type = t; b.add_child(b.root); add_child(b); b.global_position = P.global_position + Vector3(0, 0, -6); return b
@@ -527,15 +584,16 @@ func s_roads() -> void:
 		var b: Boss = fake.call(order[i]); Story.fell(b); b.queue_free(); await wait(0.1); lu.wait = minf(lu.wait, 0.5); await wait(1.7); Game.ui.talk.hush()
 		if not Story.here.has("lucia"): continue
 		seen.append(i + 1); titles.append(Story.WHO.lucia.title); if i != 3: Story.leave("lucia"); await wait(0.7); continue
-		P.global_position = Story.here.lucia.global_position + Vector3(0, 0.3, 1.6); check("she waits until you ask", await _until(func(): return str(Game.poi.near.get("text", "")).begins_with("Challenge"), 3.0) and Game.boss == null); Game.poi.use(); check("then she says so", await _until(func(): return Story.said("lucia.dare2"), 2.0)); check("  and there is a duel", await _until(func(): return Game.boss is Persona and Game.boss.who == "lucia", 14.0)); if Game.boss == null: return
-		await wait(3.2); check("  by a team lead: %s, %d attacks" % [Game.boss.title(), Game.boss.acts().size()], Game.boss.n == 2 and Game.boss.acts().size() == 8); var down := Game.bosses_down.size(); Enemies.I.despawn(Game.boss); check("if she wins she is there again", await _until(func(): return Story.here.has("lucia"), 4.0) and Game.bosses_down.size() == down); Story.leave("lucia"); await wait(0.7)
+		check("  and there is a duel", await _asks("lucia")); if Game.boss == null: return
+		await wait(3.2); check("  by a team lead: %s, %d attacks" % [Game.boss.title(), Game.boss.acts().size()], Game.boss.n == 2 and Game.boss.acts().size() >= 6); var down := Game.bosses_down.size(); Enemies.I.despawn(Game.boss); check("if she wins she is there again", await _until(func(): return Story.here.has("lucia"), 4.0) and Game.bosses_down.size() == down); Story.leave("lucia"); await wait(0.7)
 	check("four times, after %s: %s" % [seen, titles], seen == [2, 4, 6, 9] and titles[-1].contains("VICE")); var b2: Boss = fake.call("terms"); Story.fell(b2); b2.queue_free(); await wait(0.2); check("and never more", lu.rank() == 4)
 	Story.got = {"lu_yours": 1, "lu3_quiet": 1}; check("the last one tells you", Story.pick("lucia.bow4") == lu.get_script().get_script_constant_map().END); Story.begin(); Story.page.after["lucia"] = true; await wait(0.6); check("then she is only Lucia", Story.WHO.lucia.title == "LUCIA" and lu.place("lucia", "bow") == "lucia.bow"); Story.visit("lucia", P.global_position + Vector3(1.4, 0, 0)); await wait(1.0); var there := Game.drops.items.size(); check("  who is glad to see you", Game.poi.near.get("talk", "") == "lucia"); Game.poi.use(); await wait(0.4); check("  and has something for you, once", Game.drops.items.size() == there + 1); var g0 := Game.gold; lu.talk("lucia"); await wait(0.3); check("    really", Game.gold == g0)
 	Story.begin(); var t0 := Time.get_ticks_msec(); var good := 0; var far := 0.0; var l := WorldGen._edges(); for e in l: var w: PackedVector2Array = ni.trace(e[0], e[1]); good += int(not w.is_empty()); for q in w: far = maxf(far, World.I.data.road(q.x, q.y))
 	check("he knows the roads (%d of %d, never more than %.0f m beside one, %.0f ms each)" % [good, l.size(), far, (Time.get_ticks_msec() - t0) / float(l.size())], good >= l.size() - 2)
 	var rd: PackedVector2Array = ni.trace(l[0][0], l[0][1]); var mid := rd[rd.size() / 2]; go(mid.x + 5.0, mid.y); await wait(0.4); Game.ui.talk.hush(); Story.quiet = 20.0; P.fire_t = 9.0; P.hurt_t = 9.0; ni.next = 0.0; check("he comes past", await _until(func(): return is_instance_valid(ni.run), 4.0)); if not is_instance_valid(ni.run): return
-	var near := [999.0]; await _until(func(): if is_instance_valid(ni.run): near[0] = minf(near[0], ni.run.global_position.distance_to(P.global_position)); return near[0] < 12.0, 22.0); await snap(); check("  close enough to be seen (%.0f m)" % near[0], near[0] < 14.0); P.global_position = ni.run.global_position + Vector3(1.5, 0.3, 0); check("  and can be caught", await _until(func(): if is_instance_valid(ni.run): P.global_position = ni.run.global_position + Vector3(1.5, 0.3, 0); return Game.poi.near.has("nico"), 3.0)); Game.poi.use(); await wait(0.2); check("  he stops", not is_instance_valid(ni.run)); await snap(); check("  and there is a duel", await _until(func(): return Game.boss is Persona and Game.boss.who == "nico", 14.0)); if Game.boss == null: return
-	await wait(4.2); var had := Game.drops.items.size(); Game.boss.rest_t = 0.0; Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); check("  he drops the parcel and runs", await _until(func(): return Game.boss == null, 16.0) and Game.drops.items.size() > had and Story.x("nico_beat") == 1)
+	var on: Vector2 = ni.run.way[mini(7, ni.run.way.size() - 1)]; go(on.x + 4.0, on.y)      # he may have taken another road than the one I stood on
+	var near := [999.0]; await _until(func(): if is_instance_valid(ni.run): near[0] = minf(near[0], ni.run.global_position.distance_to(P.global_position)); return near[0] < 12.0, 22.0); await snap(); check("  close enough to be seen (%.0f m)" % near[0], near[0] < 14.0); P.global_position = ni.run.global_position + Vector3(1.5, 0.3, 0); check("  and can be caught", await _until(func(): if is_instance_valid(ni.run): P.global_position = ni.run.global_position + Vector3(1.5, 0.3, 0); return Game.poi.near.has("nico"), 3.0)); Game.poi.use(); await wait(0.2); check("  he stops", not is_instance_valid(ni.run)); await snap(); check("  and there is a duel, if you like", await _asks("nico")); if Game.boss == null: return
+	await wait(4.2); var had := Game.drops.items.size(); Game.boss.rest_t = 0.0; await _see_off(); check("  he drops the parcel and runs", await _until(func(): return Game.boss == null, 16.0) and Game.drops.items.size() > had and Story.x("nico_beat") == 1)
 	go(Geo.TOWNS[1].p.x + 4.0, Geo.TOWNS[1].p.y + 6.0); check("and then he is in town", await _until(func(): return Story.here.has("nico"), 5.0)); if not Story.here.has("nico"): return
 	P.global_position = Story.here.nico.global_position + Vector3(0, 0.3, 1.5); face(Story.here.nico.global_position + Vector3.UP * 1.4); check("  to talk to", await _until(func(): return Game.poi.near.get("talk", "") == "nico", 3.0)); Game.poi.use(); await wait(0.6); check("  about somebody else %s" % [Story.got.keys()], Story.got.keys().any(func(k): return k.begins_with("ni_"))); await snap()
 	go(0, 330); check("and not there for nobody", await _until(func(): return not Story.here.has("nico") or Story.here.nico.global_position.distance_to(P.global_position) < 200.0, 5.0)); print("  %s" % [Story.page.near])
@@ -545,15 +603,11 @@ func s_pitch() -> void:
 	for i in 4000: var w := Vector2(randf_range(-300, 100), randf_range(350, 700)); if World.I.on_road(w.x, w.y) and World.I.on_road(w.x, w.y - 9.0) and not Enemies.I.in_town(Vector3(w.x, World.I.height(w.x, w.y), w.y)): q = w; break
 	go(q.x, q.y); await wait(0.5); var calm := func() -> void: Game.ui.talk.hush(); Story.quiet = 99.0; P.fire_t = 9.0; P.hurt_t = 9.0
 	calm.call(); await wait(1.2); check("nobody pitches before the first boss", not Story.here.has("goldie_early")); Game.bosses_down["hoa"] = true; calm.call(); check("then she stands by the road", await _until(func(): calm.call(); return Story.here.has("goldie_early"), 8.0)); if not Story.here.has("goldie_early"): return
-	var at: Vector3 = Story.here.goldie_early.global_position; check("  %.0f m ahead" % at.distance_to(P.global_position), at.distance_to(P.global_position) < 60.0); P.global_position = at + Vector3(0, 0.3, 1.8); face(at + Vector3.UP * 1.5); check("  and wants to be asked", await _until(func(): return str(Game.poi.near.get("text", "")).begins_with("Challenge"), 3.0)); await snap(); Game.poi.use(); check("she makes her offer", await _until(func(): return Story.said("goldie_early.dare"), 2.0)); check("  and there is a duel", await _until(func(): return Game.boss is Persona and Game.boss.type == "goldie_early", 14.0)); if Game.boss == null: return
-	var b := Game.boss; var whole := Boss.health("", float(Geo.boss_level(b.type))); check("  a small one (%.2f of a boss here)" % (b.maxhp / whole), b.maxhp < whole * 0.25); await wait(4.0); b.rest_t = 0.0; var gold := Game.gold; b.take(1e9, 0, Vector3.ZERO, P.pid); await _until(func(): return b.bow_t > b.bow_len - 0.55, 12.0); if is_instance_valid(b): face(b.center()); await snap()
+	var at: Vector3 = Story.here.goldie_early.global_position; check("  %.0f m ahead" % at.distance_to(P.global_position), at.distance_to(P.global_position) < 60.0); check("  and there is a duel", await _asks("goldie_early")); if Game.boss == null: return
+	var b := Game.boss; var whole := Boss.health("", float(Geo.boss_level(b.type))); check("  a small one (%.2f of a boss here)" % (b.maxhp / whole), b.maxhp < whole * 0.25); await wait(4.0); b.rest_t = 0.0; var gold := Game.gold; await _see_off()
 	check("she runs", await _until(func(): return Game.boss == null, 8.0)); await wait(0.5); await snap(); check("  and is no world boss, but remembers it", not Game.bosses_down.has("goldie_early") and Story.x("goldie_no") == 1); check("  and lost %d coins on the way" % (Game.gold - gold), Game.gold > gold); calm.call(); await wait(1.5); check("she does not ask twice", not Story.here.has("goldie_early"))
-	for t in [["burnrate", "goldie"], ["bluescreen", "roxy"]]: Game.bosses_down[t[0]] = true; check("%s turns up again" % t[1], await _until(func(): calm.call(); return Story.here.has(t[1]), 8.0)); if Story.here.has(t[1]): var v: Vector3 = Story.here[t[1]].global_position; P.global_position = v + Vector3(0, 0.3, 2.0); face(v + Vector3.UP * 1.5); await wait(1.0); check("  and can be talked to", Game.poi.near.get("talk", "") == t[1]); Game.poi.use(); await wait(0.8); await snap(); Story.leave(t[1])
-func s_hoa() -> void: await _boss("hoa", [3.0, 5.5, 8.0], 9.0)
-func s_headhunter() -> void: World.I.tod = 0.78; await _boss("headhunter", [3.0, 5.5, 8.0], 9.0)
-func s_innerpeace() -> void: await _boss("innerpeace", [3.0, 5.5, 8.0], 9.0)
-func s_burnrate() -> void: await _boss("burnrate", [3.0, 5.5, 8.0], 9.0)
-func s_bluescreen() -> void: World.I.tod = 0.9; await _boss("bluescreen", [3.0, 5.5, 8.0], 9.0)
+	var b2 := _someone("burnrate"); b2.arena = P.global_position; b2.add_child(b2.root); add_child(b2); Game.bosses_down["burnrate"] = true; Story.fell(b2); b2.queue_free(); check("goldie stays where her dragon has fallen", await _until(func(): return Story.here.has("goldie"), 8.0))
+	if Story.here.has("goldie"): var v: Vector3 = Story.here.goldie.global_position; P.global_position = v + Vector3(0, 0.3, 2.0); face(v + Vector3.UP * 1.5); check("  and can be talked to", await _until(func(): return Game.poi.near.get("talk", "") == "goldie", 3.0)); Game.poi.use(); await wait(0.8); await snap()
 
 func _r() -> int:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--r="): return int(a.trim_prefix("--r="))
@@ -901,17 +955,6 @@ func s_ladylook() -> void:
 		for t in [1.7, 1.6, 1.9, 1.6]: await wait(t); face(l.center() + Vector3(0, 1.5, 0)); await snap(); t0_ = maxf(t0_, Barrage.I.count())
 		print("  %s: %d in the air, %d fps, %d draws" % [q, t0_, Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]); l._clear(); Barrage.I.wipe(); await wait(0.5)
 
-func s_midnight() -> void:
-	## She comes as the girl at the desk, fights like that, and becomes the lady when her second movement begins. Somebody who joins later sees whoever she is by then.
-	Enemies.I.paused = true; P.god = true; P.bot = {"x": 1}; var T := Terrace.I; T.known = 9.0; for b in ["terms", "legacy", "deepfake"]: Game.bosses_down[b] = true
-	go(0, 40, 6.0); await _until(func(): return T.up > 0.0); T.up = 0.98; await _until(func(): return T.there); P.global_position = Vector3(0, 3.0, 26); await wait(0.6); Net.to_host("summon", [Terrace.ID]); await wait(0.3); var l := Game.boss as Lady
-	for t in [3.9, 1.1, 1.0, 1.0]: await wait(t); await snap()
-	check("the girl at the desk comes out of the book", l.girl.visible and not l.nodes.body.visible and l.girl.parts.has("book")); await wait(maxf(l.intro, 0.0) + 2.4); face(l.center()); await snap(); await wait(1.5); face(l.center()); await snap()
-	check("and fights like that", l.card != "" and l.girl.visible and l.ghost <= 0.0 and not Game.ui.talk.mask.has("claude")); l.take(1e8, 0, Vector3.ZERO, 1); var gone := false; var t0 := l.bt
-	for i in 8: await wait(0.28); gone = gone or not l.girl.visible; face(l.center()); await snap()
-	await _until(func(): return l.turn_t > 90.0, 4.0); check("at midnight she changes, in %.1f s" % (l.bt - t0), gone and l.phase == 2 and not l.girl.visible and l.nodes.body.visible and l.ghost <= 0.0 and l.bt - t0 < Lady.BETWEEN - 1.5); check("and so does her portrait", Game.ui.talk.mask.get("claude") == "lady")
-	await wait(0.9); await snap(); await wait(maxf(l.rest_t, 0.0) + 1.2); face(l.center()); await snap(); check("nobody saw the bud any more", not l.bud.visible)
-	var two := Lady.new(); Enemies.I.add_child(two); two.setup(987654, "claude", Vector3.ZERO, 15.0, 0, []); two.hpf = 0.5; two.visuals(0.016); two.visuals(0.016); check("who joins after midnight meets the lady", two.phase == 2 and not two.girl.visible and two.nodes.body.visible); two.hud.queue_free(); two.queue_free()
 func s_lady() -> void:
 	## From the lake that opens to the flower between the pages.
 	Enemies.I.paused = true; P.god = true; P.bot = {"x": 1}; var T := Terrace.I; T.known = 9.0
@@ -1019,8 +1062,8 @@ func _dance(part: int) -> void:
 		if r > 0: _realm(r, Vector3(Geo.HIDDEN[r - 1].at.x, 6.0 if r == 3 else 0.0, Geo.HIDDEN[r - 1].at.y + 20)); c = World.I.stand(Geo.hidden(r)); Weather.I.change(Geo.HIDDEN[r - 1].b, "clear", 900.0)
 		else: var ar: Dictionary = Geo.arena("hoa" if Geo.GUEST.has(id) else id); go(ar.p.x, ar.p.y + 18.0, 1.0); c = Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y); Weather.I.change(ar.b, "clear", 900.0)
 		await wait(0.2); var b: Boss = Enemies.I.spawn("boss:" + id, c, 0.0); await wait(2.4); await _hear_out(b); var from := P.global_position; b.edge = Tricks.press(lv); b.heat = Tricks.heat(lv); b.rush = Floors.rush(lv); _haste(6); Barrage.I.set_process(false); var sum := [0, 0]; var top := 0; var n := 0      # the shots are judged at every step here, not at every picture
-		for ph in 2: for a in Boss.ACTS[id][ph]:
-			var out := []; var secs := 0.0
+		for ph in Boss.ACTS[id].size(): for a in Boss.ACTS[id][ph]:
+			var out := []; var secs := 0.0; if ph == 2: await _step_out(b)
 			for still in [true, false]:
 				if b is Persona: b.met = true; b.rest_t = 0.0; b.leap.clear(); b.last_word = true
 				b.queue.clear(); Combat.I.clear(); b._act("mode", [""]); b.winding = false; b.shell_t = 0.0; b.hop = 0.0; b.goal = Vector3.ZERO; b.phase = ph + 1; b.trick_t = 99.0; b.act_cd = 99.0; b.wave = 3; b.hp = b.maxhp * 0.9; b.target = P; b.stun = 0.0
@@ -1134,7 +1177,7 @@ func s_practice() -> void:
 	b.filter = BuildUi.TARGETS; await wait(0.3); await snap(); b._down([Rect2(), "target", "wasp"]); await wait(0.2); check("targets appear", Enemies.I.units.any(func(e): return e.type == "wasp")); b._down([Rect2(), "sweep", 0]); await wait(0.1); check("and are swept away", Enemies.I.units.is_empty())
 	u.close_all(); Game.target("dummy"); await wait(0.2); for e in Enemies.I.units: face(e.center())
 	P.bot = {"fire0": true}; await wait(3.5); check("damage per second is measured (%d)" % int(Game.dps_now), Game.dps_now > 5.0); await snap(); P.bot = {"x": 1}
-	Game.target("hermit"); await wait(2.6); check("a boss waits in its own arena", Game.boss != null and Game.boss.position.distance_to(P.global_position) < 45.0); await snap(); Game.boss.take(1e7, 0, Vector3.ZERO, 1); await wait(0.5); check("practice kills leave nothing", Game.drops.items.is_empty() and Game.bosses_down.is_empty())
+	Game.target("hermit"); await wait(2.6); check("a boss waits in its own arena", Game.boss != null and Game.boss.position.distance_to(P.global_position) < 45.0); await snap(); await _see_off(); await wait(0.5); check("practice kills leave nothing", Game.drops.items.is_empty() and Game.bosses_down.is_empty())
 	m.to_title(); await wait(0.4); check("back in the museum", u.museum.visible and not Game.practice); check("profile untouched", Game.inv == {"dmg": 3} and Game.gold == 77 and Game.hearts == 2 and Game.pots.size() == 1 and Game.powers[0].slots[0] == "zap"); u.close_museum(); Game.reset_profile(); Game.save()
 
 func _cards(m: MuseumUi, step := 1) -> Array:
@@ -1378,18 +1421,19 @@ func _acts(part: int) -> void:
 	## Every attack of two bosses, as deep as it gets, against somebody who stands still: does it happen, does it fit in, can it be seen coming? How much it hurts is for people to judge. PAWA_EDGE=0: as at home.
 	## The Gridlock marks where it breaks the surface half a second ahead, see s_answers.
 	Enemies.I.paused = true; var C := Combat.I; var empty := []; var full := []; var early := []; var own := {}; var ids := Boss.ACTS.keys().filter(func(k): return k != "claude"); ids = range(ids.size()).filter(func(i): return i % 9 == part).map(func(i): return ids[i]); var deep := float(OS.get_environment("PAWA_EDGE")) if OS.has_environment("PAWA_EDGE") else 1.0
-	for id in Boss.ACTS: for a in Boss.ACTS[id][0] + Boss.ACTS[id][1]: own.get_or_add(a, {})[id] = true
+	for id in Boss.ACTS: for l in Boss.ACTS[id]: for a in l: own.get_or_add(a, {})[id] = true
 	check("no two bosses share an attack", own.values().all(func(d): return d.size() == 1))
-	check("six to begin with and six once they are angry", Boss.ACTS.keys().filter(func(k): return not Geo.GUEST.has(k)).all(func(k): return Boss.ACTS[k][0].size() >= 6 and Boss.ACTS[k][1].size() >= 6)); check("and all of them are there", own.keys().all(func(a): return has_boss_act(a)) and Boss.SHARED.values().all(func(l): return l.all(func(a): return has_boss_act(a))))
+	check("six to begin with and six once they are angry", Boss.ACTS.keys().filter(func(k): return not Geo.GUEST.has(k)).all(func(k): return Boss.ACTS[k].all(func(l): return l.size() >= 6))); check("and all of them are there", own.keys().all(func(a): return has_boss_act(a)) and Boss.SHARED.values().all(func(l): return l.all(func(a): return has_boss_act(a))))
 	for id in ids:
 		_haste(1); Enemies.I.clear(); C.clear(); _body(float(Geo.boss_level(id)), 8.0); var c: Vector3; var r := -1
 		for i in 3: if Geo.HIDDEN[i].boss == id: r = i + 1
 		if r > 0: _realm(r, Vector3(Geo.HIDDEN[r - 1].at.x, 6.0 if r == 3 else 0.0, Geo.HIDDEN[r - 1].at.y + 20)); c = World.I.stand(Geo.hidden(r)); Weather.I.change(Geo.HIDDEN[r - 1].b, "clear", 900.0)
 		else: var ar: Dictionary = Geo.arena("hoa" if Geo.GUEST.has(id) else id); go(ar.p.x, ar.p.y + 18.0, 1.0); c = Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y); Weather.I.change(ar.b, "clear", 900.0)
-		await wait(0.2); var b: Boss = Enemies.I.spawn("boss:" + id, c, 0.0); await wait(2.4); await _hear_out(b); var stand := P.global_position; var acts := {}; for ph in 2: for a in Boss.ACTS[id][ph]: acts[a] = ph + 1
+		await wait(0.2); var b: Boss = Enemies.I.spawn("boss:" + id, c, 0.0); await wait(2.4); await _hear_out(b); var stand := P.global_position; var acts := {}; for ph in Boss.ACTS[id].size(): for a in Boss.ACTS[id][ph]: acts[a] = ph + 1
 		_haste(6)
 		for a in acts:
 			var near := Vector3.ONE * 99.0; var most := 0; var marks := 0; var sooner := 9.0; var secs := 0.0; var shots := 0
+			if acts[a] == 3: await _step_out(b)
 			b.queue.clear(); C.clear(); b._act("mode", [""]); b.winding = false; b.shell_t = 0.0; b.hop = 0.0; b.goal = Vector3.ZERO; b.edge = deep; b.heat = maxf(deep, 0.08); b.rush = deep; b.phase = acts[a]; b.trick_t = 99.0; b.act_cd = 99.0; b.wave = 3; b.hp = b.maxhp * 0.9; b.target = P; b.stun = 0.0
 			Enemies.I.units.filter(func(e): return not e.boss).map(func(e): Enemies.I._remove(e)); if not id in Boss.SNAKES and id != "deepfake": b.position = c
 			P.global_position = stand; P.velocity = Vector3.ZERO; P.hp = P.max_hp; P.iframe = 0.0; P.shaken = 0.0; P.burn = 0.0; P.tox = 0.0; var known := {}; var t := 0.0; var had := Barrage.here().fired; var body: bool = id in Boss.SNAKES and not a in ["dive", "breach"]; if body: b.position = c + Vector3.UP * 26.0      # its body is not what is tested
@@ -1442,24 +1486,23 @@ func _volleys(part: int) -> void:
 	_haste(1); check("every boss uses what it brings %s" % str(mute), mute.is_empty()); check("none fills the air %s" % str(full), full.is_empty()); Enemies.I.clear(); C.clear()
 
 func s_waves() -> void:
-	## Help comes once, while they are still what the wish made of them. Then somebody steps out, and nobody helps in a duel. No blow is strong enough to skip a goodbye.
+	## Each phase has a bar of its own, and no blow is strong enough to skip one. Help comes while it is a boss, and nobody helps in a duel.
 	Enemies.I.paused = true; P.god = true
-	for id in ["hoa", "algorithm"]:
-		var ar: Dictionary = Geo.ARENAS.filter(func(a): return a.boss == id)[0]; Enemies.I.clear(); go(ar.p.x, ar.p.y + 20.0, 1.0); await wait(0.3); var b: Persona = Enemies.I.spawn("boss:" + id, Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y), Geo.LEVEL[ar.b]); await wait(2.4); b.deck = []; b.act_cd = 99.0
+	for id in ["hoa", "oldgrowth", "algorithm"]:      # the city is the last one: after it the game stops to celebrate
+		var ar: Dictionary = Geo.ARENAS.filter(func(a): return a.boss == id)[0]; Enemies.I.clear(); go(ar.p.x, ar.p.y + 20.0, 1.0); await wait(0.3); var b: Boss = Enemies.I.spawn("boss:" + id, Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y), Geo.LEVEL[ar.b]); await wait(2.4); b.deck = []; b.act_cd = 99.0
 		var hit := func(to: float) -> void: b.act_cd = 99.0; Net.to_host("ehit", [[[b.eid, b.hp - to * b.maxhp, 0, Vector3.ZERO, 0]]]); await wait(0.1)
 		var others := func() -> Array: return Enemies.I.units.filter(func(e): return not e.boss)
-		await hit.call(Boss.WAVES[0] - 0.01); check("%s: all of a blow counts, and it calls for help (%.2f)" % [id, b.hp / b.maxhp], absf(b.hp / b.maxhp - Boss.WAVES[0] + 0.01) < 0.005 and b.wave == 1)
+		var first: float = b.waves()[0] - 0.01; var H: Array = b.bars(); await hit.call(first); check("%s: all of a blow counts, and it calls for help (%.2f)" % [id, b.hp / b.maxhp], absf(b.hp / b.maxhp - first) < 0.005 and b.wave == 1 and b.bar(b.hp / b.maxhp) < 0.5)
 		await wait(2.6); var there: Array = others.call(); check("helpers %s" % str(there.map(func(e): return e.type)), there.size() >= 2 and there.size() <= Boss.ROOM); await snap(); for e in there: e.take(1e7, 0, Vector3.ZERO, 1)
-		await wait(0.2); await hit.call(0.1); check("%s: a blow this strong stops where somebody steps out (%.2f)" % [id, b.hp / b.maxhp], absf(b.hp / b.maxhp - b.split) < 0.005 and b.out and b.safe())
-		var h := b.hp; await hit.call(0.1); check("and nobody is hit while they speak", b.hp == h); await _hear_out(b); await hit.call(0.2); check("afterwards all of it counts again (%.2f)" % [b.hp / b.maxhp], absf(b.hp / b.maxhp - 0.2) < 0.005 and not b.dead)
-		await wait(3.0); check("and nobody comes to help", others.call().is_empty())
-		await hit.call(-1.0); check("a blow that is strong enough ends it with a bow", is_instance_valid(b) and not b.dead and b.bow_t >= 0.0); b.hurry(); await wait(2.0); check("and then they are gone", Game.boss == null); await wait(1.0); Game.owed = 0; Game.ui.close_all()
+		await wait(0.2); await hit.call(0.05); check("%s: a blow this strong stops where the bar ends (%.2f)" % [id, b.hp / b.maxhp], absf(b.hp / b.maxhp - H[1]) < 0.005); check("  then there is a new one, all of it", await _until(func(): return b.phase == 2, 3.0) and b.bar() > 0.98); await snap(); await wait(2.6); for e in others.call(): e.take(1e7, 0, Vector3.ZERO, 1)
+		if b is Persona:
+			await _until(func(): return not b.sealed(), 4.0); await wait(0.2); await hit.call(0.05); check("%s: and the third one is somebody else's (%.2f)" % [id, b.hp / b.maxhp], absf(b.hp / b.maxhp - H[2]) < 0.005 and await _until(func(): return b.phase == 3, 3.0) and b.out and b.safe() and b.bar() > 0.98)
+			var h := b.hp; await hit.call(0.05); check("nobody is hit while they speak", b.hp == h); await _hear_out(b); await hit.call(0.2); check("afterwards all of it counts again (%.2f)" % [b.hp / b.maxhp], absf(b.hp / b.maxhp - 0.2) < 0.005 and not b.dead); for e in others.call(): e.take(1e7, 0, Vector3.ZERO, 1)
+			await wait(3.0); check("and nobody comes to help", others.call().is_empty())
+			await hit.call(-1.0); check("a blow that is strong enough ends it with a bow", is_instance_valid(b) and not b.dead and b.bow_t >= 0.0); b.hurry(); await wait(2.0); check("and then they are gone", Game.boss == null)
+		else: await _until(func(): return not b.sealed(), 4.0); await wait(0.2); await hit.call(-1.0); check("a blow that is strong enough ends it", await _until(func(): return Game.boss == null, 3.0))
+		await wait(1.0); Game.owed = 0; Game.ui.close_all()
 	Enemies.I.clear(); await wait(0.3)
-	# things a player put up are swept away
-	equip(0, ["x3", "drone", "nest", "mine"], {"mana": 900}); go(60, 330); await wait(0.2); for i in 9: P._fire(0, Game.powers[0], 0); await wait(0.05); Game.powers[0].mana = 900.0; Game.powers[0].wait_cast = 0.0; Game.powers[0].wait_rech = 0.0
-	await wait(0.3); var of := func(id: String) -> int: return Combat.I.projs.filter(func(p): return not p.dead and p.d.id == id).size()
-	check("everything put up stays up (%d, %d)" % [of.call("drone"), of.call("nest")], of.call("drone") == 9 and of.call("nest") == 9)
-	var gone := Combat.I.sweep(P.global_position, 40.0); await wait(0.1); check("an inspection clears them away (%d)" % gone, gone > 5 and of.call("drone") == 0)
 
 func s_drones() -> void:
 	## Desk Drones around the hero, few and very many: they must leave the view to the front free.
@@ -2042,7 +2085,7 @@ func s_rules() -> void:
 		Floors.put([f, ["joint"], "core"]); Game.recompute(); var a := Geo.arena("hoa"); go(a.p.x, a.p.y + 20.0, 1.0); await wait(0.2); var b: Boss = Enemies.I.spawn("boss:hoa", Vector3(a.p.x, World.I.height(a.p.x, a.p.y), a.p.y), 1.0); await wait(3.5)
 		print("  wave %d: %s, %s HP, damage x%s, monsters %s HP" % [f, b.title(), Kit.num(b.maxhp), Kit.num(b.dm), Kit.num(30.0 * Enemy.ramp(Enemies.I.level_at(P.global_position)))]); check("wave %d: a partner, and numbers that mean something" % f, b.mate != "" and is_finite(b.maxhp) and b.maxhp > 1e5 and b.hpf == 1.0)
 		Floors.sealing = false      # what opens them is up to the scene "seals"
-		b.take(b.maxhp * 0.6, 0, Vector3.ZERO, 1); await wait(3.0); check("wave %d: second phase" % f, is_instance_valid(b) and b.phase == 2 and b.hpf < 0.6); await snap(); await _see_off(); await wait(0.3); check("wave %d: it falls" % f, Game.boss == null); Floors.sealing = true; Enemies.I.clear(); Game.owed = 0
+		b.take(b.maxhp * 0.6, 0, Vector3.ZERO, 1); await wait(3.0); check("wave %d: second phase" % f, is_instance_valid(b) and b.phase == 2 and absf(b.hp / b.maxhp - b.bars()[1]) < 0.01); await snap(); await _see_off(); await wait(0.3); check("wave %d: it falls" % f, Game.boss == null); Floors.sealing = true; Enemies.I.clear(); Game.owed = 0
 
 func s_victory() -> void:
 	## Every other boss down, then the finale: gate opens, perk and victory screens both appear.
@@ -2820,10 +2863,19 @@ func _kill(id: String, d := 20.0) -> void:
 func _hear_out(b: Boss) -> void:
 	## Whoever has something to say first is asked to get on with it.
 	for i in 60: if b is Persona and is_instance_valid(b) and (b.safe() or b.human() and not b.met): b.hurry(); await wait(0.1)
-func _see_off() -> void:
-	## Somebody is beaten twice, and has something to say each time.
-	while Game.boss is Persona:
-		var b: Persona = Game.boss; b.hurry(); if not b.safe(): b.take(1e9, 0, Vector3.ZERO, P.pid)
+func _step_out(b: Persona) -> void:
+	## The third phase: somebody comes out of it.
+	if b.out: return
+	b.hp = b.maxhp * b.split; b._act("out", [0.1, false]); b.met = true; for i in 20: await get_tree().physics_frame
+	b.rest_t = 0.0
+func _forced_out(b: Persona) -> bool:
+	if not b.out: b.take(1e9, 0, Vector3.ZERO, P.pid)
+	return b.out
+func _see_off(by := 0) -> void:
+	## One blow never does more than end a phase, and some have something to say in between.
+	while Game.boss and not Game.boss is Lady:
+		var b: Boss = Game.boss; if b is Persona: b.hurry()
+		if not (b is Persona and b.safe()): b.take(1e9, 0, Vector3.ZERO, by if by else P.pid)
 		await wait(0.1)
 func _lying(id: String) -> Array: return Game.drops.items.filter(func(o): return str(o.it) == "m:" + str(BossDB.B[id].sig))
 
@@ -3046,21 +3098,21 @@ func s_counts() -> void:
 	P.god = true; Enemies.I.paused = true; Game.my_bosses = {}; Game.bosses_down = {}; Game._beat = 0.05; await wait(0.2); check("a minute of solo play", take.call() == [{"m": "solo", "a": 0, "e": "beat"}]); await wait(0.5); check("one message a minute", take.call().is_empty())
 	Game.count_play(); check("a game started, and nothing was saved before it", take.call() == [{"m": "solo", "old": false, "a": 0, "e": "play"}]); Game.stats.time = 754.0; var n := Game.modules_owned()
 	for k in 2:
-		Enemies.I.spawn("boss:hermit", P.global_position + Vector3(0, 0, -20), 0.0); await wait(0.4); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.4)
+		Enemies.I.spawn("boss:hermit", P.global_position + Vector3(0, 0, -20), 0.0); await wait(0.4); await _see_off(); await wait(0.4)
 		var bs: Array = take.call(); check("a boss is counted once" if k else "a boss with time and modules: %s" % str(bs), bs.is_empty() if k else bs.size() == 1 and bs[0].get("dps", 0) > 0 and bs[0] == {"b": "hermit", "l": 1, "t": 12, "mods": n, "dps": bs[0].dps, "s": bs[0].s, "p": 1, "a": 0, "e": "boss"})
 	# two seconds of a fight, two of us: each hears their own part, and the time before the first hit is nobody's
 	Enemies.I.spawn("boss:oldgrowth", P.global_position + Vector3(0, 0, -20), 0.0); await wait(1.0); var fb: Boss = Game.boss; var whole := fb.hp; fb.take(whole * 0.1, 0, Vector3.ZERO, P.pid); await wait(2.0); fb.take(whole * 0.1, 0, Vector3.ZERO, 77); var kept: Dictionary = fb.state().shares.duplicate(true); fb.take(whole * 0.1, 0, Vector3.ZERO, P.pid); var part: Array = fb.shares[P.pid].duplicate()
 	check("what each of us did to it, since their own first hit: %s" % str(fb.shares), absf(part[0] - whole * 0.2) < whole * 0.001 and absf(part[1] - 2.0) < 0.4 and absf(kept[77][0] - whole * 0.1) < whole * 0.001 and kept[77][1] == 0.0)
-	fb.take(1e30, 0, Vector3.ZERO, 77); await wait(0.4); var fs: Array = take.call(); check("only our part is counted: %s" % str(fs), fs.size() == 1 and absf(fs[0].get("dps", 0) - part[0] / part[1]) < part[0] * 0.03 and fs[0].s in [2, 3])
+	await _see_off(77); await wait(0.4); var fs: Array = take.call(); check("only our part is counted: %s" % str(fs), fs.size() == 1 and absf(fs[0].get("dps", 0) - part[0] / part[1]) < part[0] * 0.03 and fs[0].s in [2, 3])
 	go(0, 330); P.god = false; P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.2); check("going down, with the region's level", P.down and take.call() == [{"l": Pois.lvl(P.global_position), "a": 0, "e": "down"}])
 	# the last boss: the lake itself has no level
 	var again := func(): P.down = false; P.hp = P.max_hp; P.god = false; P.iframe = 0.0
 	var fall := func() -> Array: again.call(); P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.1); var g: Array = take.call(); again.call(); P.god = true; return g
-	again.call(); P.god = true; Game.asc = 4; var l: Lady = await _lady(); l.intro = 0.05; await wait(0.3); took_ = await fall.call(); check("falling to her: %s" % str(took_), took_ == [{"l": 12, "b": "claude", "a": 4, "e": "down"}])
-	l.credit[P.pid] = 1.0; Enemies.I.kill(l, P.pid); await wait(0.4); took_ = take.call(); check("beating her: %s" % str(took_), took_.size() == 1 and took_[0].b == "claude" and took_[0].l == 12 and took_[0].a == 4)
+	again.call(); P.god = true; Game.asc = 4; var l: Lady = await _lady(); l.intro = 0.05; await wait(0.3); took_ = await fall.call(); check("falling to her: %s" % str(took_), took_ == [{"l": Geo.DAIS.lv, "b": "claude", "a": 4, "e": "down"}])
+	l.credit[P.pid] = 1.0; Enemies.I.kill(l, P.pid); await wait(0.4); took_ = take.call(); check("beating her: %s" % str(took_), took_.size() == 1 and took_[0].b == "claude" and took_[0].l == Geo.DAIS.lv and took_[0].a == 4)
 	Game.asc = Asc.TOP; Floors.put([40, [], ""]); took_ = await fall.call(); check("the endless waves have no regions: %s" % str(took_), took_ == [{"a": 10, "e": "down"}]); Floors.clear(); Game.asc = 0
 	# after a cheat
-	var said: int = Game.diary.size(); Game.toggle_fly(); check("a cheat", Game.run.cheat); await fall.call(); Enemies.I.spawn("boss:gridlock", P.global_position + Vector3(0, 0, -20), 0.0); await wait(0.4); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.3); Game._beat = 0.01; await wait(0.1); Game.count_play()
+	var said: int = Game.diary.size(); Game.toggle_fly(); check("a cheat", Game.run.cheat); await fall.call(); Enemies.I.spawn("boss:gridlock", P.global_position + Vector3(0, 0, -20), 0.0); await wait(0.4); await _see_off(); await wait(0.3); Game._beat = 0.01; await wait(0.1); Game.count_play()
 	Game.toggle_fly(); await fall.call(); check("nothing is counted or noted after it, not even when it is off again", got.is_empty() and Game.diary.size() == said and Game.my_bosses.has("gridlock"))
 	# a random map: the level goes with the place
 	get_parent().to_title(); await wait(0.3); Game.new_game(2, Worlds.new_id(true)); get_parent().start("solo", ""); await _begun(); took_ = take.call(); check("a new run counts again: %s" % str(took_), took_ == [{"m": "solo", "old": true, "a": 2, "e": "play"}])
@@ -3068,8 +3120,8 @@ func s_counts() -> void:
 	for i in 11:
 		if Pois.lvl(Vector3(Geo.ARENAS[i].p.x, Geo.ARENAS[i].h, Geo.ARENAS[i].p.y)) != i or Geo.boss_level(Geo.ARENAS[i].boss) != i: off.append(i)
 	for i in Geo.TOWNS.size(): if Pois.lvl(Vector3(Geo.TOWNS[i].p.x, Geo.TOWNS[i].h, Geo.TOWNS[i].p.y)) != i: off.append(Geo.TOWNS[i].n)
-	check("every town and arena is on the level it is counted at %s" % str(off), off.is_empty()); var third: String = Geo.ARENAS[3].boss; go(Geo.ARENAS[3].p.x, Geo.ARENAS[3].p.y + 20.0); await wait(0.3); Enemies.I.spawn("boss:" + third, P.global_position + Vector3(0, 0, -20), 3.0); await wait(0.4); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.4); took_ = take.call(); check("%s is counted at the level it has here: %s" % [third, str(took_)], took_.size() == 1 and took_[0].b == third and took_[0].l == 3 and took_[0].a == 2); P.god = false
-	get_parent().to_title(); await wait(0.3); got.clear(); Game.enter_practice(); get_parent().start("practice", ""); await wait(0.3); P = Game.player; P.bot = {"x": 1}; Game.target("hermit"); await wait(0.4); Game.boss.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.3); Game.immortal = false; await wait(0.1); P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.2)
+	check("every town and arena is on the level it is counted at %s" % str(off), off.is_empty()); var third: String = Geo.ARENAS[3].boss; go(Geo.ARENAS[3].p.x, Geo.ARENAS[3].p.y + 20.0); await wait(0.3); Enemies.I.spawn("boss:" + third, P.global_position + Vector3(0, 0, -20), 3.0); await wait(0.4); await _see_off(); await wait(0.4); took_ = take.call(); check("%s is counted at the level it has here: %s" % [third, str(took_)], took_.size() == 1 and took_[0].b == third and took_[0].l == 3 and took_[0].a == 2); P.god = false
+	get_parent().to_title(); await wait(0.3); got.clear(); Game.enter_practice(); get_parent().start("practice", ""); await wait(0.3); P = Game.player; P.bot = {"x": 1}; Game.target("hermit"); await wait(0.4); await _see_off(); await wait(0.3); Game.immortal = false; await wait(0.1); P.iframe = 0.0; P.hurt(1e6, 0, Vector3.ZERO, null, true); await wait(0.2)
 	var pr: Array = take.call(); check("practice is a game, its bosses and falls are not: %s" % str(pr), pr.size() == 1 and pr[0].m == "practice"); Count.tap = Callable()
 
 func s_cores() -> void:

@@ -18,7 +18,7 @@ var stay := 0.0                # host: she stands still for so long
 func _init() -> void:
 	who = "goldie"; fast = 14.0; near_r = [8.0, 14.0]
 	cards = {"flames": "Burning Through It", "spend": "Quarterly Spending", "deck": "The Pitch Deck", "takeoff": "Cleared for Takeoff", "elevator": "Elevator Pitch", "dividend": "Dividend Day", "huddle": "Bring It In!", "crash": "Market Crash", "hockey": "Hockey Stick Growth", "vest": "Vesting Schedule", "must": "Everything Must Go", "buyback": "Share Buyback", "thing": "One More Thing"}
-func _v(d: Dictionary) -> void: super({"look": Barrage.PEARL, "c": 1, "c2": 2}.merged(d, true) if phase == 2 else d)
+func _v(d: Dictionary) -> void: super({"look": Barrage.PEARL, "c": 1, "c2": 2}.merged(d, true) if out else d)
 
 static func horn() -> Mk:
 	## A megaphone made of gold, or painted like it. It has been to nine hundred meetings, and somebody has had a bite of it.
@@ -44,7 +44,7 @@ func raise_foot() -> void: if bow_t >= 0.0: job = {"k": "stamp", "t": 0.0, "T": 
 func _exit_tree() -> void: super(); _let_loose()
 func _let_loose() -> void: hug.clear(); if is_instance_valid(hug_node): hug_node.queue_free(); hug_node = null
 func _stop() -> void: super(); stay = 0.0
-func _greet() -> void: bark("noted" if Story.x("goldie_no", 0) and randf() < 0.7 else "grave" if Story.n.get(who + "_lost", 0) > 0 and randf() < 0.5 else "door")
+func _greet() -> void: Story.bark(who, "noted" if Story.x("goldie_no", 0) and randf() < 0.7 else "grave" if Story.n.get(who + "_lost", 0) > 0 and randf() < 0.5 else "door")
 
 func _move(dt: float) -> void:
 	if not out and not leap.is_empty():      # he can jump as well, with her on top

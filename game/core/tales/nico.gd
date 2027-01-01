@@ -5,17 +5,11 @@ extends Tale
 
 const WHO := {"nico": {"n": "Nico", "guise": "nico", "title": "NICO, SAME-DAY", "sub": "Early again", "c": Color("3fe0c0"), "pitch": 0.8, "hint": "He races along the roads. Run after him, he likes that."}}
 const END := "nico_deliver"
-const PLACE := {"nico.pass": "In passing", "nico.dare": "When you have caught him", "nico.bow": "On his way out", "nico.lost": "When he beats you", "nico.talk": "In town, between two parcels"}
+const PLACE := {"nico.dare": "When you have caught him", "nico.bow": "On his way out", "nico.talk": "In town, between two parcels"}
 const BOSS := {"nico": {"file": "nico", "guest": true, "tune": "gridlock", "r": 46.0, "ink": [Barrage.PIXEL, 13, 2], "info": {"r": 1.6, "h": 2.4, "sp": 21.0}, "counter": {"air": "nico_airmail", "far": "nico_behind"}, "anger": "",
 	"acts": [["nico_drive", "nico_behind", "nico_sign", "nico_fragile", "nico_door", "nico_hold"], ["nico_rounds", "nico_shortcut", "nico_early", "nico_map", "nico_big", "nico_wrap"]]}}
 
 const SCENES := {
-	# ---- shouted, on the run
-	"ni_p_left": {"at": "nico.pass", "say": [["nico", "On your left! In about a minute! I'm early!"]]},
-	"ni_p_party": {"at": "nico.pass", "say": [["nico", "Great party back there! It starts tomorrow!"]]},
-	"ni_p_drop": {"at": "nico.pass", "say": [["nico", "You dropped something! Not yet! But you will!"]]},
-	"ni_p_catch": {"at": "nico.pass", "say": [["nico", "Catch me and the parcel's yours! I won't run fast! I will!"]]},
-	"ni_p_home": {"at": "nico.pass", "mood": "home", "say": [["nico", "Can't stop! ...Actually, I can. I just like this bit!"]]},
 	# ---- you have caught him
 	"ni_two": {"at": "nico.dare", "echo": "early", "say": [["nico", "Two minutes. I'm early for the next one."], ["nico", "You win, you keep the parcel. I win, you carry it."]]},
 	"ni_ran": {"at": "nico.dare", "first": true, "echo": "alone", "say": [["nico", "Huh. People wait for me. Nobody ever ran."], ["nico", "Okay. You've got my attention until ten past."]]},
@@ -31,10 +25,6 @@ const SCENES := {
 	"ni_lace": {"at": "nico.bow", "echo": "alone", "say": [["nico", "My lace was open. That's the official version."], ["nico", "See you tomorrow? I'll be here yesterday."]]},
 	"ni_h_dinner": {"at": "nico.bow", "mood": "home", "say": [["nico", "Good one. I have to go, I've got dinner at Margot's. At six."], ["nico", "I'm going to walk around the block until it IS six."]]},
 	"ni_h_warm": {"at": "nico.bow", "mood": "home", "say": [["nico", "Yours is still in my jacket. It got warm lately."], ["nico", "I think it knows you're close."]]},
-	# ---- you are on the floor
-	"ni_l_up": {"at": "nico.lost", "mood": "any", "say": [["nico", "Hey. Up. You're on my schedule and I don't do blanks."], ["nico", "...Come on. I waited for you. I never wait."]]},
-	"ni_l_before": {"at": "nico.lost", "mood": "any", "say": [["nico", "I get everywhere before it happens."], ["nico", "I'd really have liked to be early for this one."]]},
-	"ni_l_seat": {"at": "nico.lost", "mood": "any", "say": [["nico", "See you on the next page. I'll be there first."], ["nico", "I'll keep you a seat. I'm good at empty seats."]]},
 	# ---- in town. He has been everywhere, and just before you
 	"ni_g_margot": {"at": "nico.talk", "mood": "any", "echo": "margot", "say": [["nico", "Margot said dinner at six. I was there at five."], ["nico", "Two plates on the table. She asked me to sit on the other side."]]},
 	"ni_g_mira": {"at": "nico.talk", "mood": "any", "echo": "sisters", "say": [["nico", "Balloons for Mira again. She hugged me for nine minutes."], ["nico", "One place at that party has a name card. She won't let anybody sit there."]]},
@@ -68,23 +58,15 @@ const SCENES := {
 
 const BARKS := {
 	"nico": {
-		"pass": ["Early! Coming through! Early!", "Can't stop! Love the shoes!", "You're going the right way! Mostly!", "Tell Margot six! SIX!", "If anybody asks, I was here at noon!", "Careful round here! Or later! One of the two!"],
-		"again": ["You again. I made time."],
 		# ---- once he knows whose parcel it is, see Story.bark
-		"h_pass": ["On time! Coming through! On time!", "Can't stop! I could! I won't!", "Is this what NOW looks like? Nice!", "I stopped for a sandwich! Me!"], "h_again": ["There you are. And I didn't have to wait."], "h_door": ["Take your time. I've got some now.", "Two minutes? Make it five."],
-		"h_bow": ["Good one. I'll stay a second. ...That was it."], "h_busy": ["I've got an empty hour. Want half?", "Go on ahead. I'm watching a cloud. It's late."],
-		"door": ["Okay. Clock's running. It's always running.", "Try to keep up. I'll go slow. I won't."], "grave": ["You looked bad last time. I'd already called for help. An hour before."],
+		"h_busy": ["I've got an empty hour. Want half?", "Go on ahead. I'm watching a cloud. It's late."],
+		"grave": ["You looked bad last time. I'd already called for help. An hour before."],
 		"turn": ["You're good. I'm going to have to be on time.", "Okay, jacket off. ...No, jacket on. Cooler."],
-		"last": ["Two minutes are up. This is overtime.", "Last delivery of the day. All of it."],
-		"bow": ["Gotta go. Keep the box.", "You won. Tell everybody. I'll tell them first."],
-		"air": ["Air mail? That's extra.", "Come down. I don't do roofs."], "pale": ["You're slowing down. I notice that kind of thing.", "Hey. Breathe. Then dodge."],
-		"down": ["Somebody get them up. I'm early, so there's time."], "many": ["A group order. Nice."], "dance": ["Okay. That's good. That's actually good."], "taunt": ["You'd have to catch me to say that."], "laugh": ["What? Is it the hat?"],
-		"wave": ["Yeah, hi. Behind you."], "bow_to": ["Don't. I'll blush and drop something."], "plain": ["Nothing on the label, huh? Fresh off the line."],
+		"many": ["A group order. Nice."],
+		"plain": ["Nothing on the label, huh? Fresh off the line."],
 		"cap": ["Nice cap. Finger on the front. There you go."], "jet": ["A jetpack. That's cheating. Where did you get it?"], "shell": ["A shell. Bold choice, for running."], "guitar": ["I've heard your encore. It's going to be great."], "cone": ["I jumped over that cone this morning."],
 		"fell_hoa": ["You fought Margot? And she let you leave without a scarf?"], "fell_hermit": ["Mira says you left her party early. I'm so proud."], "fell_oldgrowth": ["Ash sends his regards. And a stick. I lost the stick."], "fell_headhunter": ["Odette asked me where you live. I said \"ahead\"."], "fell_burnrate": ["Goldie says you owe her. Everybody owes everybody. Relax."], "fell_bluescreen": ["Roxy's got a note about you. She read it to me. Twice."],
-		"behind": ["Behind you.", "Other side.", "Nope. Here."], "sign": ["Sign here, please. No, HERE."], "signed": ["Thank you. Have a nice day.", "See? Easy."], "unsigned": ["Nobody home? I'll just leave it."], "fragile": ["This side up! ...Whoops."], "early": ["It got here before I threw it. Don't think about it."], "short": ["Short cut. Trust me."],
-		"bell": ["Ding dong. I'll let myself in.", "Which door? The one that rings."], "hold": ["Hold this for me? Great. Bye.", "Don't put it down here. Anywhere but here."], "big": ["Oversize. Two people should carry this. I kick it.", "It fits through any door. Once."], "wrap": ["It's a gift! It's you!", "I always leave one side open. I'm not a monster."],
-		"won": ["Catch me next time. I'll be back around."], "busy": ["That's all I've got. Ask me in the next town.", "Gotta run. ...In a minute. I'm early."],
+		"busy": ["That's all I've got. Ask me in the next town.", "Gotta run. ...In a minute. I'm early."],
 	},
 }
 const WEAR := {"nico": [[Look.HAT, 2, "cap"], [Look.HAT, 9, "cone"], [Look.BACK, 5, "jet"], [Look.BACK, 7, "shell"], [Look.BACK, 4, "guitar"]]}
@@ -116,7 +98,7 @@ class Runner extends Node3D:
 		rig.animate(dt, 0.0 if rest else FAST); if rest: rig.arm.l = 0.8
 		step_t -= dt; if step_t <= 0.0 and not rest: step_t = 0.06; Fx.p(position + Vector3(randf_range(-0.3, 0.3), 0.15, randf_range(-0.3, 0.3)), Vector3.UP * 0.6, Color("3fe0c0"), 0.9, 0.34, 0.05)
 		if d < 110.0 and fmod(t, 1.6) < dt: Fx.shell(position + Vector3.UP * 0.2, 2.6, Color("3fe0c0", 0.7), 0.9, true)
-		if d < 26.0 and not said: said = true; Sfx.at("swing", position, 2.0, 0.8); Story.bark("nico", "pass")
+		if d < 26.0 and not said: said = true; Sfx.at("swing", position, 2.0, 0.8)
 
 var run: Runner
 var next := 210.0              # host: seconds until he comes past
@@ -184,16 +166,16 @@ func tick() -> void:
 	if not Net.is_host: return
 	var b := Game.boss; if is_instance_valid(b): fight = b.type == "nico"; return
 	if not Story.on() or Game.player.down: return
-	if fight: fight = false; next = 150.0; Story.bark("nico", "won")      # he has won, and he does not wait
+	if fight: fight = false; next = 150.0
 	var at = Story.page.get("near", {}).get("nico"); var l := Game.players().filter(func(p): return Geo.where(p.global_position) == 0)
 	if at is Array:
-		var q := Vector3(at[0], at[1], at[2]); if str(at[3]) == "" and not l.any(func(p): return p.global_position.distance_to(q) < 170.0): Story.leave("nico")
+		var q := Vector3(at[0], at[1], at[2]); if not l.any(func(p): return p.global_position.distance_to(q) < 170.0): Story.leave("nico")
 	elif beaten() and not is_instance_valid(run): for p in l: for t in Geo.TOWNS: if t.p.distance_to(Vector2(p.global_position.x, p.global_position.z)) < t.r + 45.0:
 		var q := town_spot(t); if q.is_finite(): Story.visit("nico", q); return
 	next -= 0.5; if next > 0.0: _survey()
 	if next > 0.0 or at is Array or l.is_empty() or is_instance_valid(run) or not Story.calm(12.0): return
 	next = 20.0; var who: Node3D = l.pick_random(); var w := route(Vector2(who.global_position.x, who.global_position.z)); if w.is_empty(): return
-	next = randf_range(230.0, 380.0) if beaten() else randf_range(140.0, 220.0); Story.tell_all(id, "run", [w]); Game.later(4.5, func(): if is_instance_valid(run): Story.cue("nico.pass"))
+	next = randf_range(230.0, 380.0) if beaten() else randf_range(140.0, 220.0); Story.tell_all(id, "run", [w])
 func fell(b: Boss) -> void: if b.type == "nico": fight = false; Story.put("nico_beat", int(Story.x("nico_beat")) + 1); next = 420.0
 func heard(k: String) -> void: if k == END: Game.later(Story.secs(k) + 2.6, func(): Game.toast(Loc.t("There is a parcel with your name on it"), WHO.nico.c, "door", Loc.t("Nico will bring it. At the very end, and not a minute early.")))
 func clear() -> void: _off(); fight = false; next = 210.0
@@ -209,7 +191,7 @@ func use(near: Dictionary) -> bool:
 	Story.ask(id, "catch"); return true
 func ask(from: int, op: String, _a: Array) -> void:
 	var p := Game.peer_node(from); if op != "catch" or p == null or not is_instance_valid(run) or is_instance_valid(Game.boss) or run.global_position.distance_to(p.global_position) > 16.0: return
-	var q := run.global_position; Story.tell_all(id, "stop"); var duel := int(Story.x("nico_beat")) == 0; Story.visit("nico", q, "nico" if duel else ""); if duel: Story._dare("nico")
+	var q := run.global_position; Story.tell_all(id, "stop"); Story.visit("nico", q, "nico" if int(Story.x("nico_beat")) == 0 else "")
 func tell(op: String, a: Array) -> void:
 	_off(); if op != "run" or a.is_empty() or not a[0] is PackedVector2Array or a[0].size() < 2 or a[0].size() > 200: return
 	run = Runner.new(); run.way = a[0]; World.I.get_parent().add_child(run)
