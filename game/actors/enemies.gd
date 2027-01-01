@@ -410,7 +410,7 @@ func _spot(around: Vector3, r0: float, r1: float) -> Vector3:
 		var a := rng.randf() * TAU; var d := rng.randf_range(r0, r1)
 		var x := around.x + cos(a) * d; var z := around.z + sin(a) * d
 		var h := World.I.height(x, z, around.y)
-		if World.I.sea(x, z, around.y, -0.4) or World.I.blocked(x, z, around.y) or in_town(Vector3(x, h, z)): continue
+		if World.I.sea(x, z, around.y, -0.4) or World.I.blocked(x, z, around.y) or World.I.solid(x, z, around.y) or in_town(Vector3(x, h, z)): continue
 		if absf(h - around.y) > 45.0: continue
 		return Vector3(x, h, z)
 	return Vector3.INF
@@ -486,7 +486,7 @@ func _director() -> void:
 				var n := clampi(EnemyDB.group(rng, t), 1, maxi(cap - cnt, 2))
 				for i in n:
 					var q := s + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4)); q.y = World.I.height(q.x, q.z, q.y)
-					if World.I.blocked(q.x, q.z, s.y) or World.I.sea(q.x, q.z, s.y, -0.2) or in_town(q) or sheltered(q): continue
+					if World.I.blocked(q.x, q.z, s.y) or World.I.solid(q.x, q.z, s.y) or World.I.sea(q.x, q.z, s.y, -0.2) or in_town(q) or sheltered(q): continue
 					if EnemyDB.E[t].ai == "fly": q.y += 8.0
 					if Geo.where(s) == 3: q.y = minf(q.y, Geo.DIVE_Y - 1.5)
 					spawn(t, q, lv, EnemyDB.some_elite(rng, lv) if lv > 0.5 and rng.randf() < Floors.elites(lv) * wx.get("elite", 1.0) * Asc.elites() else -1, [], WANDERER)
