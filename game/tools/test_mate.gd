@@ -11,7 +11,7 @@ func mate(role := "auto") -> Mate:
 func s_mate_basics() -> void:
 	Enemies.I.paused = true; var o := open_ground(); go(o.x, o.z); await wait(0.4); calm()
 	is_so("it can be called", Mates.I.can_call() == ""); Mates.I.call_in(); is_so("it is on its way, and nobody else is", Mates.I.can_call() != "" and not Mates.I.coming.is_empty() and Mates.I.list.is_empty()); for i in 40: if Mates.I.list.is_empty(): await wait(0.1)
-	M = Mates.I.list[0]; _armed(["spark"]); await wait(0.5)
+	M = Mates.I.list[0]; _armed(["spark"]); await wait(0.5); for i in 30: if not M.is_on_floor(): await wait(0.1)      # it comes down from above
 	is_so("it stands beside you", M.global_position.distance_to(P.global_position) < 9.0 and M.is_on_floor(), M.global_position - P.global_position)
 	is_so("and there is only one of them", Mates.I.can_call() != "" and Game.players().size() == 1 and Game.crew().size() == 2)
 	P.global_position += Vector3(12, 0.3, 0); await wait(3.0)
