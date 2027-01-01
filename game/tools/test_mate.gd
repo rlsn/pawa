@@ -119,6 +119,10 @@ func s_mate_hurt() -> void:
 	# monsters go for it
 	fresh.call(); Enemies.I._remove(e); P.global_position = o + Vector3(-40, 0.3, 0); P.global_position.y = World.I.height(P.global_position.x, P.global_position.z) + 0.3; e = Enemies.I.spawn("thug", o + Vector3(3, 0.2, -12), 1.0, -1, ["claw"]); for i in 20: await wait(0.5); if lost.call() > 0.0 or M.down: break
 	is_so("a monster picks the nearest of you, which is it, and hits", e.target == M and (lost.call() > 0.0 or M.down), [e.target, lost.call()])
+	# Team Lead makes monsters go for a human who has it, and never for one of these
+	calm(); fresh.call(); e = still("thug", o + Vector3(0, 0, -12), ["spark"]); var near := func(mine: float, its: float) -> Node3D: P.global_position = e.global_position + Vector3(0, 0, mine); M.global_position = e.global_position + Vector3(0, 0, its); e.target = null; e._retarget(); return e.target
+	var had: Array = Game.perks.duplicate(); var armor := M.stat("armor"); M.perks = ["lead"]; M.recompute(); is_so("with Team Lead it does not draw monsters away from you", near.call(8.0, 11.0) == P and near.call(11.0, 8.0) == M and is_equal_approx(M.stat("armor") - armor, 0.25), [near.call(8.0, 11.0), near.call(11.0, 8.0), M.stat("armor") - armor])
+	Game.perks = ["lead"]; var you = near.call(11.0, 8.0); Game.perks = had; is_so("but you still draw them away from it", you == P, you); M.perks = []; M.recompute(); put(o + Vector3(3, 0.3, 0)); P.global_position = o + Vector3(-9, 0.3, 0)
 	calm(); fresh.call(); var b := Enemies.I.spawn("boss:hoa", o + Vector3(3, 0, -20), 0) as Boss; b.intro = 0.0; b.act_cd = 999.0; b.trick_t = 999.0; put(o + Vector3(3, 0.3, 0)); await wait(0.6); is_so("so does a boss", b.target == M, b.target)
 	fresh.call(); b.mode = "charge"; b.on_act("mode", ["charge"]); b.ram_t = 0.3; b.rammed = {}; var was := M.global_position + Vector3(0, 0, -6); b.position = M.global_position + Vector3(0, 0, 3); b._contact(0.016, was); is_so("and its charge runs it over, once", lost.call() > 0.0 and b.rammed.has(M.pid) and P.hp == 5000.0, [lost.call(), b.rammed]); calm()
 

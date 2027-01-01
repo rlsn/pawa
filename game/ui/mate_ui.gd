@@ -7,11 +7,12 @@ const CARD_H := 88.0           # of a name card. The one of a human is 66 high
 const ROLES := {
 	"auto": ["Up to you", "Fills in what you are missing. When in doubt, take this one.", "a_shuffle", Kit.SUN],
 	"damage": ["Bruiser", "Shoots first and never asks. The most damage.", "dealt", Kit.HOT],
-	"guard": ["Bodyguard", "Takes a beating, so that you don't have to.", "k_block", Kit.ICE],
+	"guard": ["Bodyguard", "Hard to break. Holds monsters back and stays close to you.", "k_block", Kit.ICE],
 	"support": ["Medic", "Good at healing, slowing and picking you up. Less damage.", "heart1", Kit.MINT]}
 ## What it has been told. {0} is whoever or whatever that is about.
 const ORDERS := {"follow": "Following {0}", "hold": "Guarding this spot", "attack": "Hunting {0}", "goto": "Going there", "rescue": "On rescue duty", "retreat": "Falling back", "free": "Doing its own thing", "boss": "Waiting by the boss"}
 
+static func perk(k: String) -> String: return Loc.t("Takes 25% less damage.") if k == "lead" else Loc.t(Game.PERKS[k][1])      # what it does for one of these. Monsters do not go for it because of Team Lead
 static func list() -> Array: return Mates.I.list.filter(func(m): return is_instance_valid(m) and not m.is_queued_for_deletion()) if Mates.I else []
 static func by_id(id: int) -> Node3D:
 	for m in list(): if m.pid == id: return m

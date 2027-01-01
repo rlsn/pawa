@@ -189,7 +189,7 @@ func _friends(dock: float) -> void:
 	if ps.is_empty(): Kit.text(self, r.position + Vector2(24, 60), Loc.t("Nothing to see yet."), 14, Kit.DIM, "bold")
 	if pk.is_empty(): return
 	Kit.text(self, Vector2(r.position.x + 24, y + 14), Loc.t("Perks"), 15, Kit.SUN, "head"); y += 24
-	for k in pk.size(): var t := Rect2(r.position.x + 24 + (k % (per + 1)) * 40.0, y + int(k / float(per + 1)) * 40.0, 34, 34); areas.append([t, "look", 0]); var o := _hot(t) and drag.is_empty(); Kit.box(self, t, Color("241a52"), Color(OverUi.tint(pk[k]), 1.0 if o else 0.6), 2, 9); draw_texture_rect(Icons.tex(OverUi.icon(pk[k])), t.grow(-6), false); if o: tip = {"perk": pk[k], "by": r}
+	for k in pk.size(): var t := Rect2(r.position.x + 24 + (k % (per + 1)) * 40.0, y + int(k / float(per + 1)) * 40.0, 34, 34); areas.append([t, "look", 0]); var o := _hot(t) and drag.is_empty(); Kit.box(self, t, Color("241a52"), Color(OverUi.tint(pk[k]), 1.0 if o else 0.6), 2, 9); draw_texture_rect(Icons.tex(OverUi.icon(pk[k])), t.grow(-6), false); if o: tip = {"perk": pk[k], "by": r, "mate": bot != null}
 
 var _packs := {}; var _sums := []      # what an AI teammate carries, worked out again only when that changes
 func _packed(m: Mate) -> Array:
@@ -726,7 +726,7 @@ func _tooltip(S: Vector2, dock: float) -> void:
 	if tip.has("attr"): var ww := Kit.width(tip.attr, 15, "bold") + 24.0; var wr := Rect2(clampf(tip.r.get_center().x - ww * 0.5, 6.0, S.x - ww - 6.0), tip.r.position.y - 32.0, ww, 28); Kit.box(self, wr, Color.WHITE, Color(0, 0, 0, 0), 0, 8); Kit.text(self, wr.get_center() + Vector2(0, 5), tip.attr, 15, Kit.INK, "bold", 1); return
 	if tip.has("mon"): var t: String = MuseumUi._mon_name(tip.mon); var tw := Kit.width(t, 16, "bold") + 26; var q := Vector2(clampf(mouse.x - tw * 0.5, dock + 6, S.x - tw - 6), mouse.y - 50); Kit.box(self, Rect2(q, Vector2(tw, 32)), Color.WHITE, Color(0, 0, 0, 0), 0, 8); Kit.text(self, q + Vector2(tw * 0.5, 22), t, 16, Kit.INK, "bold", 1); return
 	if tip.has("perk"):
-		var pk: Array = Game.PERKS[tip.perk]; var pw := 340.0; var pd := Loc.t(pk[1]); var ph := 100.0 + Kit.wrap_h(pd, pw - 44, 17); var po := _tip_at(pw, ph, dock) if tip.has("by") or tip.has("mine") else Vector2(dock - pw - 24 if dock - pw - 24 > 0 else dock, clampf(mouse.y - ph * 0.5, 12, S.y - ph - 12)); _tip_box(po, pw, ph, OverUi.icon(tip.perk), Loc.t(pk[0]), OverUi.tint(tip.perk), [[OverUi.label(tip.perk), OverUi.tint(tip.perk)]] + ([[Loc.t("Click to take it off") if Game.has(tip.perk) else Loc.t("Click to try it"), Color.WHITE]] if Game.practice else []), pd); return
+		var pk: Array = Game.PERKS[tip.perk]; var pw := 340.0; var pd := Loc.t(pk[1]) if not tip.get("mate", false) else MateUi.perk(tip.perk); var ph := 100.0 + Kit.wrap_h(pd, pw - 44, 17); var po := _tip_at(pw, ph, dock) if tip.has("by") or tip.has("mine") else Vector2(dock - pw - 24 if dock - pw - 24 > 0 else dock, clampf(mouse.y - ph * 0.5, 12, S.y - ph - 12)); _tip_box(po, pw, ph, OverUi.icon(tip.perk), Loc.t(pk[0]), OverUi.tint(tip.perk), [[OverUi.label(tip.perk), OverUi.tint(tip.perk)]] + ([[Loc.t("Click to take it off") if Game.has(tip.perk) else Loc.t("Click to try it"), Color.WHITE]] if Game.practice else []), pd); return
 	if tip.has("pot"): _pot_tip(S, dock, tip.pot); return
 	if tip.has("perks") or tip.has("gifts"): _rest_tip(dock); return
 	if tip.has("wx"): _wx_tip(dock); return
