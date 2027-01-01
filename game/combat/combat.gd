@@ -698,7 +698,7 @@ func _step(p: Proj, dt: float) -> void:
 			var l := []; for q in [[1, "fire"], [8, "tox"], [32, "oil"]]: if p.tr & q[0]: l.append(q[1])      # several take turns
 			if fmod(p.age, 0.14) < 0.035: add_zone(l[int(p.age / 0.14) % l.size()], _floor(p.pos), 1.5 * p.size, 3.0, 6.0 * c.dm * Mods.n(p.m, "n_trail"), 0, world(c, LEFT), p.m.get("steal", 0.0))
 	if enemy_shot:
-		if not Gags.I.walls.is_empty() and Gags.I.walled(p.pos, np): Fx.sparks(p.pos, Color("c0a890"), 5, 6.0); Sfx.at("bounce", p.pos, -16.0, 0.7); p.dead = true; return
+		if not Gags.I.walls.is_empty() and Gags.I.walled(p.pos, np, Gags.TALL): Fx.sparks(p.pos, Color("c0a890"), 5, 6.0); Sfx.at("bounce", p.pos, -16.0, 0.7); p.dead = true; return
 	elif not Gags.I.doors.is_empty() and not p.warped and not p.back and Gags.I.through(p, p.pos, np): return
 	if not _shields: pass
 	elif enemy_shot:

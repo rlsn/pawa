@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.20.5
+
+**Drawing the Line is a real wall**
+- It stops the bullet patterns of bosses and elites, the last boss included, even those already in the air when it rises.
+- It stops your own shots too, not only theirs. Shots that pass through walls, such as with Noclip, still get through.
+- You can stand on it. If it rises under your feet, it lifts you up.
+- It follows the slope of the ground.
+
+**Arcades wear out**
+- Every machine can be played three times in a world, won or lost. It tells you how many plays are left, and its screen goes dark after the last one.
+
 ## 0.20.4
 
 **Mellow Springs**
