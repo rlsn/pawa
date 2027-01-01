@@ -15,7 +15,7 @@ const LEAST := 1               # minimum before sharing and rounding
 ## Everything that is handed out goes by these: monsters, bosses, waves, camps, the arcade, the shops and the gacha. Chances in percent of an uncommon, a rare, an epic and a legendary one, the rest is common, and a potential that would be is uncommon instead. Then what every
 ## level of the place adds to each, and every level of ascension. tools/test_loot.gd counts them.
 const ODDS := {
-	"gacha": [[27.0, 9.0, 5.0, 0.8], [1.0, 0.6, 0.2, 0.05], [0.5, 0.3, 0.12, 0.03]],
+	"gacha": [[4.0, 1.0, 0.8, 0.12], [2.6, 1.1, 0.52, 0.13], [0.5, 0.3, 0.12, 0.03]],      # cheap and mostly common near home, see gacha_cost
 	"goods": [[20.0, 3.5, 0.6, 0.06], [2.0, 1.0, 0.3, 0.05], [0.5, 0.4, 0.15, 0.025]],      # modules
 	"core": [[34.0, 12.0, 2.5, 0.3], [1.2, 1.0, 0.35, 0.07], [0.4, 0.4, 0.15, 0.03]],       # potentials and hearts
 }
@@ -114,7 +114,11 @@ static func _module(rng: RandomNumberGenerator, own: Array, level: float, b := -
 
 static func gacha(rng: RandomNumberGenerator, level: float, luck: float, b := -1) -> Dictionary: return {"gold": 0, "items": [module(rng, "gacha", level, luck, -1, 0, b)]}      # one capsule, one module
 
-static func gacha_cost(level: int) -> int: return 50 + 12 * level
+static func gacha_cost(level: int) -> int: return tag(mean("gacha", level, Mods.RARITY_PRICE) * Floors.more(Floors.n))      # what the module in it costs in a shop, on average
+
+## What is paid for unseen costs what comes out of it on average, at the prices of the shops. So no price runs away from what it buys, however far out.
+static func tag(v: float) -> int: return maxi(int(v / 5.0), 1) * 5
+static func mean(k: String, level: float, prices: Array) -> float: var o := odds(k, level); return range(5).reduce(func(s, r): return s + o[r] * prices[r] / 100.0, 0.0)
 
 static var sig_chance := 0.05      # how often a boss lets go of its signature
 static func bounty(level: int) -> int: return roundi((70 + 30 * level) * SHARE * (1.0 + 0.02 * Asc.now()))
@@ -177,10 +181,24 @@ const SHELF := 10
 const SHELF_CORES := 3
 
 static func chest(rng: RandomNumberGenerator, kind: int, level: float, luck := 0.0) -> Array:
-	## Lunchbox, safe, briefcase. They stand in camps and are free once the camp is beaten, so this is most of what clearing one pays.
+	## Lunchbox and safe. Those in camps are free once the camp is beaten, so this is most of what clearing one pays. What is in them sets the price of the others, see chest_worth.
 	var its := []; var up := rise(level); var l := level + 2.0 * kind
-	for i in maxi(kind, 1) + int(kind > 0 and rng.randf() < 0.35 * up): its.append(module(rng, "goods", l, luck))
-	if rng.randf() < [0.07, 0.2, 0.5][kind] * up: its.append(core(rng, l, luck))
-	if rng.randf() < [0.03, 0.08, 0.22][kind] * up: its.append(heart(rng, l, luck))
-	if rng.randf() < 0.3: its.append(drink(rng))
+	for i in maxi(kind, 1) + int(kind > 0 and rng.randf() < CHEST_MORE * up): its.append(module(rng, "goods", l, luck))
+	if rng.randf() < CHEST_CORE[kind] * up: its.append(core(rng, l, luck))
+	if rng.randf() < CHEST_HEART[kind] * up: its.append(heart(rng, l, luck))
+	if rng.randf() < CHEST_DRINK: its.append(drink(rng))
 	return its
+const HEART := 120.0           # what 25 HP cost in a shop at first, and a drink. Modules and potentials: Mods.RARITY_PRICE and POT_PRICE
+const DRINK := 22.0
+const CHEST_MORE := 0.35       # a second module in the safe
+const CHEST_CORE := [0.07, 0.2]
+const CHEST_HEART := [0.03, 0.08]
+const CHEST_DRINK := 0.3
+const CHEST_COINS := 8         # up to one less than this
+const CHEST_GAIN := 1.15       # a box you pay for holds this much more than it costs, on average
+static func chest_worth(kind: int, level: float) -> float:
+	## What chest() gives on average, at the prices of the shops: without a Loyalty Card, and hearts as if they were the first.
+	var up := rise(level); var l := level + 2.0 * kind; var p: Array = Mods.POT_PRICE.duplicate(); p[0] = p[1]      # no potential is common, see core
+	var goods: float = mean("goods", l, Mods.RARITY_PRICE) * (maxi(kind, 1) + (CHEST_MORE * up if kind > 0 else 0.0)) + mean("core", l, p) * CHEST_CORE[kind] * up + DRINK * CHEST_DRINK
+	return goods * Floors.more(Floors.n) + mean("core", l, Game.HEART_HP.values().map(func(hp): return HEART * hp / 25.0)) * CHEST_HEART[kind] * up + (CHEST_COINS - 1) * 0.5
+static func chest_cost(kind: int, level: float) -> int: return tag(chest_worth(kind, level) / CHEST_GAIN)

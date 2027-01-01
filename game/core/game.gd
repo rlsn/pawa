@@ -272,7 +272,7 @@ func _state(saving := false) -> Dictionary:
 	var d := {"room": [Net.world, asc], "wave": Floors.state(), "site": Waves.I.s, "paid": Waves.I.paid, "run": Board.shared(), "daily": Daily.now, "story": Story.page, "over": world == "", "tod": World.I.tod, "bosses": bosses_down, "props": World.I.prop_sync(), "opened": {}, "wx": Weather.I.sync(), "camps": Enemies.I.camp_sync(), "shops": poi.shop_sync() if saving else {}}
 	d.shelters = Enemies.I.shelter_sync()
 	for id in poi.opened: d.opened[id] = World.I.gt - poi.opened[id]
-	if saving: d.map = _stamp(); d.items = drops.items.map(func(o): return [o.p, o.it, o.id, o.has("mine") or o.has("own")])
+	if saving: d.map = _stamp(); d.boxes = poi.mine_sync(); d.items = drops.items.map(func(o): return [o.p, o.it, o.id, o.has("mine") or o.has("own")])
 	return d
 
 var _map := 0      # 0: not worked out yet for the map that is loaded
@@ -319,8 +319,9 @@ func _restore(personal_only := false) -> void:
 	Waves.I.paid = int(d.get("paid", 0))
 	if d.get("map") != _stamp(): for k in ["props", "camps"]: d[k] = []
 	if d.get("map") != _stamp(): found = {}      # those numbers mean other places now
-	if d.get("map") != _stamp(): for k in ["opened", "shops"]: d[k] = {}
+	if d.get("map") != _stamp(): for k in ["opened", "shops", "boxes"]: d[k] = {}
 	if not _sane([d]): return
+	poi.apply_mine(d.get("boxes"))
 	if personal_only:
 		poi.apply_shops(d.shops)
 	else:
@@ -745,7 +746,7 @@ func bag_full() -> void:
 	_full_t = Time.get_ticks_msec(); toast(Loc.t("Your bag is full"), Color("ff7a7a"), "", Loc.t("Scrap something, put it on the ground, or buy more places with the + in your bag.")); Sfx.play("deny", -6.0)
 
 func price(id: String) -> int: return int(Mods.RARITY_PRICE[Mods.get_mod(id).rar] * Floors.more(Floors.n))
-func pot_price(p: Dictionary) -> int: return int([40, 80, 160, 300, 550][p.rar] * Floors.more(Floors.n))
+func pot_price(p: Dictionary) -> int: return int(Mods.POT_PRICE[p.rar] * Floors.more(Floors.n))
 
 # ------------------------------------------------------------------ making modules your own
 func _regrow() -> void:

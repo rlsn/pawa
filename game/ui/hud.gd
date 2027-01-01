@@ -385,7 +385,7 @@ func _look_around(mp: Vector3, hid: int, reach: float, Z: float, out: bool) -> v
 			"station": if out and (Game.stations.has(d.n) or Game.fog.knows(d.p)): add.call(d.p, Kit.ICE, 4.6, d == ride, "metro", "open" if Game.stations.has(d.n) else "")
 			"beacon": if out: add.call(d.p, Color.WHITE, 0.45 if Game.bosses_down.has(d.boss) else 0.62, d.boss == nxt, "skull", d.boss)
 			"chest", "arcade":
-				if Game.poi.opened.has(id): continue
+				if Game.poi.is_open(id): continue
 				if out and not Game.found.has(str(id)) and d.p.distance_to(mp) > NEARBY or not out and (t == "arcade" or not Waves.inside(d.p)): continue
 				if out and t == "chest" and Game.poi.camp_of(id) >= 0 and not Enemies.I.quiet(Game.poi.camp_of(id)): continue      # part of a camp
 				add.call(d.p, Color.WHITE, 0.8, false, t)

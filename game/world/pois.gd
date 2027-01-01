@@ -2,14 +2,15 @@ class_name Pois
 extends Node3D
 ## Everything you press F on: chests, gacha machines, shops, drink machines, arcades, stations, beacons.
 
-const CHEST := [["Lunchbox", 25, Color("c98a4b")], ["Office Safe", 70, Color("6f8fb8")], ["Briefcase of Importance", 160, Color("ffc93d")]]
+const CHEST := [["Lunchbox", Color("c98a4b")], ["Office Safe", Color("6f8fb8")]]
 const RESPAWN := 540.0
-var opened := {}               # poi id -> world time it was opened
+var opened := {}               # poi id -> world time it was opened, for everybody: arcades, and the free lootboxes of beaten camps
+var mine := {}                 # lootboxes you had something from -> world time. They stay open for you, also when you leave and come back, see Game._state
 var nodes := {}                # poi id -> {node, mat, d}
 var near: Dictionary = {}      # interaction currently in reach
 var pads: Array = []
 var stock := {}                # shop id -> {list, rp, d, seed, luck, sold}: one stock for the whole room, kept by the host
-var pend := {}                 # chests you paid for and the host has not confirmed yet: key -> [price, seconds left]
+var pend := {}                 # pulls that are paid and not out yet: key -> price
 var anims: Array = []
 var hold := 0.0
 var clock := 0.0
@@ -24,7 +25,7 @@ func _ready() -> void:
 	for c in Enemies.I.camps: if c.id >= Extras.CAMPS: _fire(c)
 	_relabel(); Game.lang_changed.connect(_relabel); add_child(toys)
 	Net.on("open", _on_open); Net.on("opened", _on_opened); Net.on("arcade", _on_arcade); Net.on("arcon", _on_arcon); Net.on("arcoff", _on_arcoff); Net.on("summon", _on_summon)
-	Net.on("stock", func(_f, a): if stock.has(a[0]): _restock(a[0], a[1], a[2])); Net.on("nodeal", func(_f, a): refund(a[0]))
+	Net.on("stock", func(_f, a): if stock.has(a[0]): _restock(a[0], a[1], a[2]))
 
 func _mesh(m: Mk, p: Vector3, yaw := 0.0, far := 220.0, glow := Color.WHITE) -> MeshInstance3D:
 	var n := MeshInstance3D.new(); n.mesh = m.mesh(); n.position = p; n.rotation.y = yaw; n.visibility_range_end = far
@@ -59,7 +60,7 @@ func _make(p: Dictionary) -> void:
 	var yaw := fmod(id * 2.399, TAU)
 	match p.t:
 		"chest":
-			var c: Color = CHEST[p.k][2]; var s := [0.9, 1.05, 1.0][p.k] as float
+			var k := kind(p); var c: Color = CHEST[k][1]; var s := [0.9, 1.05][k] as float
 			m.box(Vector3(0, 0.32, 0), Vector3(1.3, 0.64, 0.85) * s, c); m.box(Vector3(0, 0.7, 0), Vector3(1.36, 0.18, 0.9) * s, c.lightened(0.2)); m.box(Vector3(0, 0.55, -0.46 * s), Vector3(0.24, 0.24, 0.06), GL); m.box(Vector3(0, 0.98, 0), Vector3(0.5, 0.08, 0.12), Color("3a3f50"))
 			for q in [-0.14, 0.14]: m.box(Vector3(q * 1.6, 0.9, 0), Vector3(0.08, 0.2, 0.12), Color("3a3f50"))
 			var n := _mesh(m, pos, yaw, 200.0, Color("ffe07a"))
@@ -175,11 +176,11 @@ func _beacons() -> void:
 const NOTE := ["gacha", "arcade", "chest"]
 func refresh() -> void:
 	for id in nodes:
-		if nodes[id].d.t == "chest": _show_open(id, opened.has(id))
+		if nodes[id].d.t == "chest": _show_open(id, is_open(id))
 
 func loose() -> int:
 	var n := 0
-	for k in pend: n += pend[k][0]
+	for k in pend: n += pend[k]
 	return n
 
 func halt() -> void:
@@ -192,7 +193,7 @@ func _stock_seed(sd: int) -> int:      # everybody has shelves of their own
 	return hash([sd, Game.luck, Net.my_id]) if Net.online else sd
 
 func reset() -> void:
-	halt(); opened.clear(); refresh(); toys.reset()
+	halt(); opened.clear(); mine.clear(); refresh(); toys.reset()
 	for id in stock: _shelve(id, _stock_seed(randi()), FIRST, 0)
 
 func open_left() -> Dictionary:
@@ -203,6 +204,17 @@ func open_left() -> Dictionary:
 func apply_open(d: Dictionary) -> void:
 	opened = {}
 	for id in d: opened[id] = World.I.gt - (RESPAWN - d[id])
+	refresh()
+
+static func kind(d: Dictionary) -> int: return mini(d.k, CHEST.size() - 1)      # maps still say where the briefcases were. There are safes now
+func is_open(id: int) -> bool: return opened.has(id) or mine.has(id)
+func mine_sync() -> Dictionary:
+	var d := {}
+	for id in mine: d[id] = World.I.gt - mine[id]
+	return d
+func apply_mine(d) -> void:
+	mine = {}
+	if d is Dictionary: for id in d: if nodes.has(id): mine[id] = World.I.gt - maxf(float(d[id]), 0.0)
 	refresh()
 
 func guards(camp: int) -> bool: return nodes.keys().any(func(k): return nodes[k].d.t == "chest" and camp_of(k) == camp)      # is there a chest in this camp?
@@ -306,17 +318,8 @@ func shop_sync() -> Dictionary:
 func apply_shops(d: Dictionary) -> void:
 	for id in d: if stock.has(id): _shelve(id, d[id][0], d[id][1], d[id][2])
 
-# Things only one player can have are paid first and handed over when the host says yes. Whoever was too late gets the coins back.
-func _pay(key: String, n: int) -> bool:
-	if pend.has(key) or not Game.spend(n): return false
-	pend[key] = [n, 5.0]; return true
-
-func refund(key: String, quiet := false, late := false) -> void:
-	if not pend.has(key): return
-	Game.gold += pend[key][0]; pend.erase(key); Game.changed.emit()
-	if not quiet: Game.toast(Loc.t("No answer from the host. You got your coins back, so try again.") if late else Loc.t("Too late, that is gone. You got your coins back."), Color("ff8a9a")); Sfx.play("deny", -6.0)
-
-func refund_all() -> void: for k in pend.keys(): refund(k, true)
+func refund_all() -> void:
+	if not pend.is_empty(): Game.gold += loose(); pend.clear(); Game.changed.emit()
 
 func _buy(id: int, k: int) -> void:
 	var s: Dictionary = stock[id]; var e: Dictionary = s.list[k]
@@ -335,8 +338,8 @@ func _restock(id: int, sd: int, luck: float) -> void:
 	for e in stock[id].list: Fx.shell(e.p + Vector3.UP * 1.6, 1.2, Color("39d98a"), 0.3)
 
 func _restock_cost(id: int) -> int: return Asc.cost(40 + 10 * Floors.pay(stock[id].d.b))
-static func heart_price(it := "heart2") -> int: return Asc.cost(int((120.0 + 60.0 * maxf(Game.hearts - Game.gifts, 0.0)) * Game.HEART_HP[it] / 25.0))      # by the HP it gives, and every heart you own makes the next one dearer, except for those of the bosses
-static func drink_price() -> int: return Asc.cost(int(22 * Floors.more(Floors.n)))      # grows with the waves like everything else, or healing would soon be free there
+static func heart_price(it := "heart2") -> int: return Asc.cost(int((Loot.HEART + 60.0 * maxf(Game.hearts - Game.gifts, 0.0)) * Game.HEART_HP[it] / 25.0))      # by the HP it gives, and every heart you own makes the next one dearer, except for those of the bosses
+static func drink_price() -> int: return Asc.cost(int(Loot.DRINK * Floors.more(Floors.n)))      # grows with the waves like everything else, or healing would soon be free there
 static func info(it: String) -> Array: return Game.HEARTS[it] if Game.HEARTS.has(it) else Game.DRINKS[it]
 
 func it_name(it) -> String:
@@ -359,8 +362,6 @@ func _process(dt: float) -> void:
 		p.cd -= dt
 		if p.cd <= 0.0 and not pl.down and Vector2(p.p.x - c.x, p.p.z - c.z).length() < 1.6 and absf(c.y - p.p.y) < 1.2:
 			p.cd = 0.8; pl.launch(p.v); Sfx.play("pad", -2.0); Fx.shell(p.p + Vector3.UP, 4.0, Color("4dffd2"), 0.4, true); Fx.sparks(p.p + Vector3.UP * 0.5, Color("4dffd2"), 18, 14.0, 0.5, 0.15, Vector3.UP * 2)
-	for k in pend.keys():
-		pend[k][1] -= dt; if pend[k][1] <= 0.0: refund(k, false, true)
 	near = {}; var bd := 3.6; _scan -= dt
 	if _scan <= 0.0 or _scan_n != nodes.size() or c.distance_to(_scan_at) > 15.0:      # what is further away than this cannot matter before the next look around
 		_scan = 1.0; _scan_n = nodes.size(); _scan_at = c; _close = nodes.keys().filter(func(id): return nodes[id].d.p.distance_to(c) < 50.0)
@@ -374,7 +375,7 @@ func _process(dt: float) -> void:
 		var pr := _prompt(id, d)
 		if pr != "":
 			bd = dist; near = {"id": id, "d": d, "text": pr}
-			if d.t == "chest" and _cost(d) > 0: near["cost"] = _cost(d)
+			if d.t == "chest" and _cost(d) > 0: near["cost"] = _cost(d); near["sub"] = Loc.t("You pay for yourself only, and what is in it is only for you.") if Net.online else ""
 			elif d.t == "gacha": near["cost"] = _gacha_cost(d.p)
 	if fmod(clock, 1.0) < dt:
 		_card()
@@ -402,13 +403,14 @@ func _process(dt: float) -> void:
 		if hold > Team.aid_t(pl): hold = 0.0; Net.send_to(near.rev, "revive", []); pal.raise(); Awards.note("aid"); near = {}
 	else: hold = 0.0
 	pl.help_t = hold
+	if fmod(clock, 5.0) < dt: for id in mine.keys(): if World.I.gt - mine[id] > RESPAWN: mine.erase(id); _show_open(id, is_open(id))
 	if Net.is_host and fmod(clock, 5.0) < dt:
 		for id in opened.keys(): if World.I.gt - opened[id] > RESPAWN: Net.cast_all("opened", [id, 0, [], 0, false])
 
 func _prompt(id: int, d: Dictionary) -> String:
 	if Floors.endless() and d.t in ["station", "beacon", "arcade"]: return ""      # you go where the wave goes
 	match d.t:
-		"chest": return "" if opened.has(id) or pend.has("c%d" % id) else (Loc.f("Open {0}", [Loc.t(CHEST[d.k][0])]) if _cost(d) > 0 else Loc.f("Open {0}: free, the camp is yours", [Loc.t(CHEST[d.k][0])]))
+		"chest": return "" if is_open(id) or Game._wait else (Loc.f("Open {0}", [Loc.t(CHEST[kind(d)][0])]) if _cost(d) > 0 else Loc.f("Open {0}: free, the camp is yours", [Loc.t(CHEST[kind(d)][0])]))      # until the host has spoken, we do not know which ones are ours
 		"gacha": return Loc.t("Pull the gacha")
 		"arcade": return "" if opened.has(id) or arcs.has(id) else Loc.t("Play for free: survive the wave, win the prize")
 		"station": return Loc.t("Ride the metro")
@@ -421,7 +423,7 @@ func _prompt(id: int, d: Dictionary) -> String:
 	return ""
 
 static func lvl(p: Vector3) -> int: return Floors.pay(World.I.biome(p.x, p.z, p.y))
-func _cost(d: Dictionary) -> int: return 0 if Enemies.I.quiet(camp_of(d.id)) else Asc.cost(int(CHEST[d.k][1] * (1.0 + 0.22 * lvl(d.p))))      # beat its guards and the chest is free
+func _cost(d: Dictionary) -> int: return 0 if Enemies.I.quiet(camp_of(d.id)) else Asc.cost(Loot.chest_cost(kind(d), lvl(d.p)))      # beat its guards and the chest is free
 func _gacha_cost(p: Vector3) -> int: return Asc.cost(Loot.gacha_cost(lvl(p)))
 
 func use() -> void:
@@ -441,7 +443,10 @@ func use() -> void:
 	if not near.has("id"): return
 	var id: int = near.id; var d: Dictionary = near.d
 	match d.t:
-		"chest": if _pay("c%d" % id, _cost(d)): Net.to_host("open", [id, Game.stat("luck")])
+		"chest":
+			if is_open(id) or Game._wait: return
+			if _cost(d) == 0: Net.to_host("open", [id])      # everybody near it gets something
+			elif Game.spend(_cost(d)): _unpack(id, lvl(d.p)); Game.save()      # at once: whoever quits now has neither the coins back nor a box that is shut
 		"gacha": if Game.spend(_gacha_cost(d.p)): _gacha(d); Game.did("loot")
 		"arcade": Net.to_host("arcade", [id])
 		"station": Game.ui.open_map(true)
@@ -453,7 +458,7 @@ func use() -> void:
 func _gacha(d: Dictionary) -> void:
 	var r := RandomNumberGenerator.new(); r.randomize(); var pos: Vector3 = d.p + Vector3.UP * 1.6
 	Awards.note("gacha"); Sfx.play("gacha", 0.0); Fx.sparks(pos, Color("ff8ac0"), 20, 9.0)
-	var key := "g%d" % r.randi(); pend[key] = [_gacha_cost(d.p), 5.0]
+	var key := "g%d" % r.randi(); pend[key] = _gacha_cost(d.p)
 	Game.later(0.9, func(): pend.erase(key); _gacha_pay(Loot.gacha(r, lvl(d.p), Game.stat("luck"), World.I.biome(d.p.x, d.p.z, d.p.y)), pos))
 
 func _gacha_pay(w: Dictionary, pos: Vector3) -> void:
@@ -466,27 +471,30 @@ func _gacha_pay(w: Dictionary, pos: Vector3) -> void:
 
 func _on_open(from: int, a: Array) -> void:
 	if not Net.is_host: return
-	if opened.has(a[0]) or not nodes.has(a[0]): Net.send_to(from, "nodeal", ["c%d" % a[0]]); return
-	var d: Dictionary = nodes[a[0]].d; var r := Enemies.I.rng; var luck := float(a[1]) if a.size() > 1 else 0.0      # the opener's luck, not the host's. A page opened before an update does not send it
-	var rolls := {}
-	for id in Game.nearby(d.p, from):
-		var card := luck if id == from else float(Game.has_perk(id, "luck"))
-		rolls[id] = {"items": Loot.chest(r, d.k, Enemies.I.level_at(d.p), card), "gold": r.randi() % 8}
-	Net.cast_all("opened", [a[0], from, [], 0, true])
-	Game.prizes(d.p + Vector3.UP, rolls)
+	if opened.has(a[0]) or not nodes.has(a[0]) or nodes[a[0]].d.t != "chest" or _cost(nodes[a[0]].d) > 0: return
+	Net.cast_all("opened", [a[0], from, Game.nearby(nodes[a[0]].d.p, from), 0, true])
+
+func _unpack(id: int, level: float) -> void:
+	## Your own share of a lootbox, whether you paid for it or a camp did. Once for each of them, until it is full again.
+	var d: Dictionary = nodes[id].d; var r := RandomNumberGenerator.new(); r.randomize(); mine[id] = World.I.gt
+	Game.spawn_drop(d.p + Vector3.UP, r.randi() % Loot.CHEST_COINS, Loot.chest(r, kind(d), level, Game.stat("luck")), Game.loot_id(), false, true, true)
+	_pop(id); Game.did("loot")
+
+func _pop(id: int) -> void:
+	var p: Vector3 = nodes[id].d.p; _show_open(id, true)
+	Fx.shell(p + Vector3.UP, 3.0, Color("ffe07a"), 0.35); Fx.sparks(p + Vector3.UP, Color("ffe07a"), 20, 10.0, 0.6, 0.15, Vector3.UP); Sfx.at("chest", p, 0.0)
 
 func _on_opened(_f: int, a: Array) -> void:
 	var id: int = a[0]
 	if not a[4]:
 		opened.erase(id)
-		if nodes[id].d.t == "chest": _show_open(id, false)
+		if nodes[id].d.t == "chest": _show_open(id, is_open(id))
 		return
 	opened[id] = World.I.gt
 	var d: Dictionary = nodes[id].d
 	if d.t != "chest": return
-	if a[1] == Net.my_id: pend.erase("c%d" % id); Game.did("loot")
-	_show_open(id, true)
-	Fx.shell(d.p + Vector3.UP, 3.0, Color("ffe07a"), 0.35); Fx.sparks(d.p + Vector3.UP, Color("ffe07a"), 20, 10.0, 0.6, 0.15, Vector3.UP); Sfx.at("chest", d.p, 0.0)
+	if Net.my_id in a[2] and not mine.has(id): _unpack(id, Enemies.I.level_at(d.p))      # not twice, if you paid for it before the camp fell
+	else: _pop(id)
 
 func _on_arcade(_from: int, a: Array) -> void:
 	if not Net.is_host or not nodes.has(a[0]) or opened.has(a[0]): return

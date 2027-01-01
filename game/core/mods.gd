@@ -8,6 +8,7 @@ const TYPE_COLOR := [Color("ff5a5f"), Color("2fd6c3"), Color("4d9dff"), Color("3
 const RARITY_NAME := ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "SIGNATURE"]
 const RARITY_COLOR := [Color("c9d1e0"), Color("4ade80"), Color("38bdf8"), Color("c084fc"), Color("fbbf24"), Color("ff4fa0")]
 const RARITY_PRICE := [30, 60, 120, 240, 450, 600]
+const POT_PRICE := [40, 80, 160, 300, 550]      # of a potential
 
 # element bits
 const FIRE := 1

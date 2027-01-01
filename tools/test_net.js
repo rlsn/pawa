@@ -54,8 +54,8 @@ const scenes = {
   async chests() {
     const id = await A.do('poi', 'chest', 0); await B.do('poi', 'chest', 0); await sleep(400);
     await Promise.all([A.do('use', id, 1), B.do('use', id, 3)]);
-    const s = await agree('N3 two people pay for one chest, one of them gets it back', (a, b) => a.owing + b.owing === 0 && [a.gold, b.gold].filter(g => g >= 1000).length === 1 && [a.gold, b.gold].filter(g => g < 1000).length === 1);
-    check('N3 both see it open', String(id) in s.a.open && String(id) in s.b.open && Math.abs(s.a.open[id] - s.b.open[id]) < 3, [s.a.open, s.b.open]);
+    const s = await agree('N3 two people pay for one chest, each once', (a, b) => a.gold < 1000 && Math.abs(a.gold - b.gold) < 8 && a.owing + b.owing === 0);
+    check('N3 it is open for each of them, and for nobody else', s.a.boxes.includes(String(id)) && s.b.boxes.includes(String(id)) && !(String(id) in s.a.open) && !(String(id) in s.b.open), [s.a.boxes, s.b.boxes, s.a.open, s.b.open]);
     check('a full private pile each', s.a.mine.length && s.b.mine.length && !s.a.mine.some(k => s.b.mine.includes(k)) && !s.a.ground.length && !s.b.ground.length, [s.a.mine, s.b.mine]);
     const item = s.a.mine[0];
     check('even with its id a guest cannot claim a private item', !(await B.do('claim', item)));

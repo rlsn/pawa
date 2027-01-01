@@ -3054,7 +3054,8 @@ func s_shophost() -> void:
 	await _at_shop(id, 0); poi.use(); check("the host buys the first thing", _sold(id) == [0] and Game.gold < 5000 and poi.pend.is_empty())
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty()))
 	var old := _goods(id); var far := _goods(other); var g := Game.gold; await _at_shop(id, Loot.SHELF); print("  prompt: ", poi.near.get("text"), " / ", poi.near.get("sub")); await snap(); poi.use(); check("the host restocks", _goods(id) != old and _sold(id).is_empty() and Game.gold == g - 50 + 10 * (1 - Geo.LEVEL[poi.stock[id].d.b])); old = _goods(id); g = Game.gold; var inv := str(Game.inv)
-	check("the friend leaves", await _until(func(): return Game.puppets.is_empty(), 40.0)); check("whatever they bought, restocked or had a Loyalty Card for, it is all as it was here", _goods(id) == old and _sold(id).is_empty() and _goods(other) == far and Game.gold == g and str(Game.inv) == inv)
+	check("the friend leaves", await _until(func(): return Game.puppets.is_empty(), 40.0)); check("and comes back", await _until(func(): return not Game.puppets.is_empty(), 40.0)); check("the lootbox they had is not open here", poi.opened.is_empty() and poi.mine.is_empty())
+	check("and leaves again", await _until(func(): return Game.puppets.is_empty(), 40.0)); check("whatever they bought, restocked or had a Loyalty Card for, it is all as it was here", _goods(id) == old and _sold(id).is_empty() and _goods(other) == far and Game.gold == g and str(Game.inv) == inv)
 
 func s_shopjoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
@@ -3063,9 +3064,11 @@ func s_shopjoin() -> void:
 	await wait(1.0); check("what the host bought is still here", _sold(id).is_empty())
 	await _at_shop(id, 1); var it: String = poi.stock[id].list[1].it.substr(2); var n: int = Game.inv.get(it, 0); var pr: int = poi.stock[id].list[1].price; poi.use(); poi.use(); check("buys once, even when pressed twice", _sold(id) == [1] and Game.inv.get(it, 0) == n + 1 and Game.gold == 5000 - pr); await snap()
 	await wait(0.6); var old := _goods(id); await _at_shop(id, Loot.SHELF); poi.use(); check("restocks", _goods(id) != old and _sold(id).is_empty() and poi.pend.is_empty())
-	var g := Game.gold; poi._pay("lost", 40); check("no answer at all: coins come back", Game.gold == g - 40 and await _until(func(): return Game.gold == g, 7.0))
-	var c: int = poi.nodes.keys().filter(func(q): return poi.nodes[q].d.t == "chest")[0]; poi._pay("c%d" % c, 25); Net.to_host("open", [c]); check("a lootbox opens", await _until(func(): return poi.opened.has(c) and poi.pend.is_empty()) and Game.gold == g - 25)
-	poi._pay("c%d" % c, 25); Net.to_host("open", [c]); check("an open one gives the coins back", await _until(func(): return poi.pend.is_empty()) and Game.gold == g - 25)
+	var c: int = poi.nodes.keys().filter(func(q): return poi.nodes[q].d.t == "chest" and poi.camp_of(q) < 0)[0]; var box: Dictionary = poi.nodes[c].d; var g := Game.gold; var cost: int = poi._cost(box)
+	for k in 2: poi.near = {"id": c, "d": box}; poi.use()
+	check("a lootbox opens, once, and only for whoever pays", Game.gold >= g - cost and Game.gold < g - cost + Loot.CHEST_COINS and cost > Loot.CHEST_COINS and poi.mine.has(c) and not poi.opened.has(c))
+	P.global_position = box.p + Vector3(40, 30, 0); var code := FileAccess.get_file_as_string(code_file()); get_parent().to_title(); await wait(0.5); get_parent().start("join", code); while not Game.playing or Game._wait: await wait(0.05)
+	P = Game.player; P.god = true; P.bot = {"x": false}; poi = Game.poi; g = Game.gold; poi.near = {"id": c, "d": poi.nodes[c].d}; poi.use(); await wait(0.5); check("whoever leaves and comes back finds it open", poi.is_open(c) and not poi.opened.has(c) and poi._prompt(c, poi.nodes[c].d) == "" and Game.gold == g)
 	var other: int = poi.stock.keys().filter(func(q): return q != id)[0]; var far := _goods(other); old = _goods(id); Game.perks.append("luck"); Game.touch(); check("a Loyalty Card changes the first goods, but not those they paid for", await _until(func(): return _goods(other) != far) and poi.stock[other].luck == 1.0 and _goods(id) == old); print("  first goods ", hash(_goods(other)))
 	get_parent().to_title(); await wait(0.5)
 

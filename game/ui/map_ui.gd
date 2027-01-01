@@ -99,7 +99,7 @@ func _hidden(r: int) -> void:
 		match d.t:
 			"exit": Kit.stop(self, q, 9.0, Color("4dffd2"), 1.0); Kit.text(self, q + Vector2(0, 26), Loc.t("Way out"), 15, Color.WHITE, "bold", 1, 0.0, 5)
 			"beacon": Kit.boss(self, q, d.boss, 1.1)
-			"chest": if not Game.poi.opened.has(id) and (Game.found.has(str(id)) or Vector2(d.p.x - Game.player.global_position.x, d.p.z - Game.player.global_position.z).length() < Hud.NEARBY): glyph(self, q, "chest", 1.0)
+			"chest": if not Game.poi.is_open(id) and (Game.found.has(str(id)) or Vector2(d.p.x - Game.player.global_position.x, d.p.z - Game.player.global_position.z).length() < Hud.NEARBY): glyph(self, q, "chest", 1.0)
 	var hot_c := Enemies.I.hot_camps()
 	for c in Enemies.I.camps: if (hot_c.has(c.id) or Game.found.has(str(c.id))) and Geo.where(c.p + Vector3.UP) == r: var q: Vector2 = w2.call(c.p); if _seen(q): glyph(self, q, "camp", 1.0)
 	for q in Game.puppets.values(): if Geo.where(q.global_position) == r: _mate(w2.call(q.global_position), q)
@@ -246,7 +246,7 @@ func _arena() -> void:
 	for l in _cut(pts): draw_polyline(l, Kit.INK, 8.0, true); draw_polyline(l, col, 4.0, true)
 	var put := func(p: Vector3, k: String) -> void:
 		var q: Vector2 = w2.call(p); if _seen(q, -6.0): any[k] = true; glyph(self, q, k, 1.7)
-	for id in Game.poi.nodes: var d: Dictionary = Game.poi.nodes[id].d; if d.t == "chest" and Geo.where(d.p) == 0 and not Game.poi.opened.has(id) and Waves.inside(d.p): put.call(d.p, d.t)
+	for id in Game.poi.nodes: var d: Dictionary = Game.poi.nodes[id].d; if d.t == "chest" and Geo.where(d.p) == 0 and not Game.poi.is_open(id) and Waves.inside(d.p): put.call(d.p, d.t)
 	for id in Game.poi.stock: if Waves.inside(Game.poi.stock[id].d.p): put.call(Game.poi.stock[id].d.p, "shop")
 	for d in Game.drops.items: var q: Vector2 = w2.call(d.p); if _seen(q, -6.0): Kit.gem(self, q, 7.0, Kit.INK); Kit.gem(self, q, 4.5, Kit.RARITY(d.it.substr(2)) if d.it is String and d.it.begins_with("m:") else Kit.SUN)
 	for e in Enemies.I.units:
@@ -312,7 +312,7 @@ func _places(w2: Callable, here: Vector3, tip: Dictionary, near: float) -> Dicti
 	for id in Game.poi.stock: if Game.fog.knows(Game.poi.stock[id].d.p): seen.append(["s%d" % id, Game.poi.stock[id].d.p, "shop", "", 0.45 if Game.poi.shut(id) else 1.0, Loc.t(Game.poi.stock[id].d.n)])
 	for id in Game.poi.nodes:
 		var d: Dictionary = Game.poi.nodes[id].d
-		if KINDS.has(d.t) and Geo.where(d.p + Vector3.UP) == 0 and Game.found.has(str(id)) and not (d.t == "chest" and Game.poi.opened.has(id)): seen.append(["f" + str(id), d.p, d.t, "", 0.45 if Game.poi.opened.has(id) else 1.0, Loc.t(KINDS[d.t][0])])
+		if KINDS.has(d.t) and Geo.where(d.p + Vector3.UP) == 0 and Game.found.has(str(id)) and not (d.t == "chest" and Game.poi.is_open(id)): seen.append(["f" + str(id), d.p, d.t, "", 0.45 if Game.poi.is_open(id) else 1.0, Loc.t(KINDS[d.t][0])])
 	var groups := []; var cells := {}
 	for e in seen:
 		_any[e[2]] = true; var a := maxf(near, 1.0 if e[3] != "" or pinned(e[2]) or hover == "k:" + e[2] else 0.0); if a < 0.02: continue
