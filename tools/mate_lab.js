@@ -1,10 +1,11 @@
 // Is the game more fun with a mate? Plays real fights without a window, with somebody who plays like a person, and sums them up. See game/tools/mate_lab.gd.
 //   node tools/mate_lab.js run <set> [--out=shots/lab/<set>.jsonl] [--jobs=2] [--seeds=6] [--skills=new,normal,good] [--only=boss] [--with=key:value,...]
-//       sets: base (everything), quick (a little of everything), hidden (the bosses that nobody has to beat), afk (somebody who does nothing, and lets the mate do it), bosses (three bosses, twice each, alone and with every role: always the same fights, about ten minutes), or a file with a JSON list of fights. What the file already has is not played again.
+//       sets: base (everything), quick (a little of everything), hidden (the bosses that nobody has to beat), afk (somebody who does nothing, and lets the mate do it), bosses (three bosses, twice each, alone and with every role: always the same fights, about ten minutes), mate (six bosses and groups of monsters, alone and with every role, with and without its cola, about an hour), or a file with a JSON list of fights. What the file already has is not played again.
 //   node tools/mate_lab.js one '{"do":"boss","boss":"hoa","lv":0,"skill":"normal","seed":3}'      one fight by itself. With "trace":1 it tells what hits them (add --log=1)
 //   node tools/mate_lab.js again <file> '<part of its key>' [--trace=1]      a fight out of a file once more, with all that was played before it in the same game: only that comes out the same to the last digit
 //   node tools/mate_lab.js sum <file> [<file to compare with>] [--by=do,lv,skill]                 a table, or how much the first one differs from the same fights in the second one
 //   node tools/mate_lab.js mates <file> [<older file>]                                             what a mate changes, next to the same fights alone in that file, and how that was in the older one
+//   node tools/mate_lab.js safe <file> [--by=do,skill,mate]                                       whether a mate keeps people alive: health lost, falls, defeats, time on the ground
 //   node tools/mate_lab.js net                                                                     how much more a room has to hear because of a mate
 //   node tools/mate_lab.js nags <file>                                                              what the mate does that gets on somebody's nerves, how often, and in which fights to look for it
 //   node tools/mate_lab.js builds <output of tools/balance.gd --show=1>                           makes game/tools/mate_lab_builds.txt, tries each of them for 35 seconds on a boss, and keeps those that work in practice
@@ -19,8 +20,14 @@ const range = n => Array.from({ length: n }, (_, i) => i);
 /** What is played: a list of fights for one skill, each as often as it needs. n: seeds. */
 function fights(set, n) {
   const l = [], add = (o, k = n) => range(k).forEach(i => l.push({ ...o, seed: i + 1 })), few = Math.max(Math.ceil(n / 2), 1);
-  if (set === 'bosses') { for (const seed of [1, 2]) for (const [boss, lv] of [['hermit', 1], ['gridlock', 4], ['burnrate', 8]]) for (const m of [{}, { mate: 'damage' }, { mate: 'guard' }, { mate: 'support' }]) l.push({ do: 'boss', boss, lv, seed, most: 300, ...(m.mate ? { ...m, part: 0.35, weigh: 0.5, weighboss: 0.15 } : {}) }); return l; }
-  if (set === 'afk') { for (const o of [{ do: 'pack', lv: 1 }, { do: 'pack', lv: 4 }, { do: 'pack', lv: 8 }, { do: 'camp', r: 2, lv: 4 }, { do: 'wave', w: 7 }, { do: 'wave', w: 17 }]) for (const mate of ['damage', 'guard', 'support']) add({ ...o, mate, part: 0.35 }, few); for (const mate of ['damage', 'guard', 'support']) for (const [boss, lv] of [['hermit', 1], ['gridlock', 4]]) add({ do: 'boss', boss, lv, most: 420, mate, part: 0.35, weighboss: 0.15 }, 1); return l; }
+  if (set === 'bosses') { for (const seed of [1, 2]) for (const [boss, lv] of [['hermit', 1], ['gridlock', 4], ['burnrate', 8]]) for (const m of [{}, { mate: 'damage' }, { mate: 'guard' }, { mate: 'support' }]) l.push({ do: 'boss', boss, lv, seed, most: 300, ...m }); return l; }
+  if (set === 'mate') {
+    const all = o => { l.push(o); for (const mate of ['support', 'guard', 'damage']) for (const cola of [1, 0]) l.push({ ...o, mate, over: { cola } }); };
+    for (const seed of [1, 2]) for (const [boss, lv] of [['hermit', 1], ['headhunter', 3], ['gridlock', 4], ['innerpeace', 5], ['burnrate', 8], ['algorithm', 10]]) all({ do: 'boss', boss, lv, seed, most: 300 });
+    for (const seed of [1, 2, 3, 4, 5]) for (const lv of [1, 3, 6, 8]) all({ do: 'pack', lv, seed });
+    return l;
+  }
+  if (set === 'afk') { for (const o of [{ do: 'pack', lv: 1 }, { do: 'pack', lv: 4 }, { do: 'pack', lv: 8 }, { do: 'camp', r: 2, lv: 4 }, { do: 'wave', w: 7 }, { do: 'wave', w: 17 }]) for (const mate of ['damage', 'guard', 'support']) add({ ...o, mate }, few); for (const mate of ['damage', 'guard', 'support']) for (const [boss, lv] of [['hermit', 1], ['gridlock', 4]]) add({ do: 'boss', boss, lv, most: 420, mate }, 1); return l; }
   if (set === 'hidden') { for (const [boss, lv] of [['terms', 12], ['legacy', 12], ['deepfake', 12], ['claude', 14]]) add({ do: 'boss', boss, lv }); return l; }
   for (const lv of set === 'quick' ? [2, 8] : [0, 2, 4, 6, 8, 10]) add({ do: 'pack', lv });
   for (const [r, lv] of set === 'quick' ? [[2, 6]] : [[1, 2], [1, 6], [2, 5], [2, 8], [3, 7], [3, 10]]) add({ do: 'elite', r, lv });
@@ -30,7 +37,7 @@ function fights(set, n) {
   for (const w of set === 'quick' ? [16] : [1, 6, 11, 16, 21, 26, 31, 41]) add({ do: 'wave', w });
   return l;
 }
-const key = q => ['do', 'lv', 'r', 'boss', 'w', 'goal', 'skill', 'seed', 'mate', 'part', 'weigh', 'weighboss', 'order', 'force'].filter(k => q[k] !== undefined).map(k => k + q[k]).join(' ') + (q.over ? ' ' + JSON.stringify(q.over) : '');
+const key = q => ['do', 'lv', 'r', 'boss', 'w', 'goal', 'skill', 'seed', 'mate', 'part', 'weigh', 'weighboss', 'order', 'less', 'force'].filter(k => q[k] !== undefined).map(k => k + q[k]).join(' ') + (q.over ? ' ' + JSON.stringify(q.over) : '');
 const read = f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(JSON.parse) : [];
 
 /** Plays these fights in one game. Calls back with each result, resolves with the log. */
@@ -50,7 +57,7 @@ function play(list, each, more = [], heard = () => {}) {
 async function run(set) {
   const out = path.resolve(opt('out', path.join(root, 'shots', 'lab', path.basename(set, '.json') + '.jsonl'))), n = +opt('seeds', set === 'quick' ? 2 : 6), more = Object.fromEntries((opt('with', '') || '').split(',').filter(Boolean).map(x => { const [k, v] = x.split(':'); return [k, isNaN(v) ? v : +v]; }));
   fs.mkdirSync(path.dirname(out), { recursive: true });
-  let list = fs.existsSync(set) ? JSON.parse(fs.readFileSync(set, 'utf8')) : opt('skills', set === 'bosses' ? 'normal' : set === 'afk' ? 'afk' : SKILLS.join()).split(',').flatMap(skill => fights(set, n).map(q => ({ ...q, skill, ...more })));
+  let list = fs.existsSync(set) ? JSON.parse(fs.readFileSync(set, 'utf8')) : opt('skills', ['bosses', 'mate'].includes(set) ? 'normal' : set === 'afk' ? 'afk' : SKILLS.join()).split(',').flatMap(skill => fights(set, n).map(q => ({ ...q, skill, ...more })));
   const only = opt('only'); if (only) list = list.filter(q => only.split(',').some(o => key(q).includes(o)));
   const had = new Set(read(out).map(key)); list = list.filter(q => !had.has(key(q))); const all = list.length, t0 = Date.now(); let done = 0, games = read(out + '.games').length; const bad = {};
   console.log(`${all} fights, ${had.size} there already -> ${out}`);
@@ -85,7 +92,8 @@ function table(l, by) {
   for (const [k, v] of rows) console.log(['| ' + k, ...Object.entries(HEAD).map(([h, [d]]) => v[h].toFixed(d))].join(' | ') + ' |');
 }
 
-const alone = q => key({ ...q, mate: undefined, part: undefined, weigh: undefined, weighboss: undefined, order: undefined });
+const own = o => { const { cola, ...rest } = o || {}; return Object.keys(rest).length ? rest : undefined; };      // what is about the person and not about the mate
+const alone = q => key({ ...q, mate: undefined, part: undefined, weigh: undefined, weighboss: undefined, order: undefined, less: undefined, over: own(q.over) });
 /** The same fights with and without a mate. Everything is a difference within pairs, and the range is where it lies nineteen times out of twenty (a thousand draws of the pairs). */
 function against(l, base, by) {
   const was = new Map(base.map(q => [key(q), q])), pairs = l.map(q => [q, was.get(alone(q))]).filter(p => p[1]); let sd = 1; const rnd = () => (sd = sd * 48271 % 2147483647) / 2147483647;
@@ -102,7 +110,7 @@ function against(l, base, by) {
 const onFeet = q => q.t - (q.lying ?? (q.helpt || 0) + 1.5 * q.wipes), done = q => q.do === 'boss' ? Math.max(1 - (q.left || 0), 0.02) : q.win ? 1 : Math.min(Math.max(q.kills / (q.n || (q.do === 'elite' ? 3 : 5)), 0.1), 0.95);
 function mates(l) {
   const base = new Map(l.filter(q => !q.mate).map(q => [key(q), q])), g = new Map(), rows = [];
-  for (const q of l) { const p = q.mate && base.get(alone(q)); if (!p) continue; const k = [q.do, q.skill + (q.force ? ' x' + q.force : ''), q.mate, q.part ?? '', (q.do === 'boss' ? q.weighboss : q.weigh) ?? q.weigh ?? ''].join(' | '); if (!g.has(k)) g.set(k, []); g.get(k).push([q, p]); }
+  for (const q of l) { const p = q.mate && base.get(alone(q)); if (!p) continue; const k = [q.do, q.skill + (q.force ? ' x' + q.force : ''), q.mate + (q.less ? ' -' + q.less : ''), q.part ?? '', (q.do === 'boss' ? q.weighboss : q.weigh) ?? q.weigh ?? ''].join(' | '); if (!g.has(k)) g.set(k, []); g.get(k).push([q, p]); }
   for (const [k, ps] of [...g].sort(([a], [b]) => a < b ? -1 : 1)) {
     const sum = (f, i = 0) => ps.reduce((n, p) => n + (f(p[i]) || 0), 0), per = (f, i) => sum(f, i) / sum(done, i), all = sum(q => q.dealt);
     rows.push([k, { n: ps.length, time: Math.exp(mean(ps.map(([q, p]) => Math.log(onFeet(q) / done(q) / (onFeet(p) / done(p)))))), share: sum(q => q.share * q.dealt) / all, falls: [per(q => q.falls, 1), per(q => q.falls, 0)], wipes: [per(q => q.wipes, 1), per(q => q.wipes, 0)], saved: [sum(q => q.saved), sum(q => q.falls)], mfalls: per(q => q.mfalls, 0), saves: sum(q => q.saves), red: sum(q => q.mred) / sum(q => q.t) * 60 }]);
@@ -113,6 +121,17 @@ function mateTable(l, old) {
   const now = mates(l), was = old && mates(old), f = v => v.toFixed(2), arrow = v => v[0].toFixed(1) + ' → ' + v[1].toFixed(1), before = (k, t) => was?.has(k) ? ` (旧 ${t(was.get(k))})` : '';
   const cols = [['场', v => String(v.n)], ['用时比', v => f(v.time)], ['玩家占比', v => f(v.share)], ['倒下/打完一次 单人→有队友', v => arrow(v.falls)], ['团灭/打完一次', v => arrow(v.wipes)], ['被救/倒下', v => v.saved.join('/')], ['队友倒下/打完一次', v => v.mfalls.toFixed(1)], ['队友被扶起', v => String(v.saves)], ['站危险区 秒/分', v => v.red.toFixed(1)]];
   console.log('| 场景 | 玩家 | 队友 | 输出比例 | 权重 | ' + cols.map(c => c[0]).join(' | ') + ' |\n|' + '---|'.repeat(cols.length + 5)); for (const [k, v] of now) console.log('| ' + k + ' | ' + cols.map(([, t]) => t(v) + before(k, t)).join(' | ') + ' |');
+}
+/** Is somebody safer with a mate? Falls alone do not say: whoever is picked up can fall again. So next to them how much health goes in a minute on their feet, how often everybody is
+    down, which ends a real run, and how long they lie there. By fights, with the range in which it lies nineteen times out of twenty. Alone nobody lies about here: they begin again. */
+function safe(l, by) {
+  const base = new Map(l.filter(q => !q.mate).map(q => [key(q), q])), g = new Map(); let sd = 11; const rnd = () => (sd = sd * 48271 % 2147483647) / 2147483647;
+  for (const q of l) { const p = q.mate && base.get(alone(q)); if (!p) continue; const k = by.map(b => b === 'mate' ? q.mate + (q.less ? ' -' + q.less : '') : b === 'cola' ? (q.over?.cola === 0 ? 'no cola' : 'cola') : q[b] ?? '').join(' ').replace(/\s+/g, ' ').trim(); if (!g.has(k)) g.set(k, []); g.get(k).push([q, p]); }
+  const ratio = (ps, f, w) => { const r = x => x.reduce((n, p) => n + f(p[0]), 0) / x.reduce((n, p) => n + w(p[0]), 0) / Math.max(x.reduce((n, p) => n + f(p[1]), 0) / x.reduce((n, p) => n + w(p[1]), 0), 1e-9), all = Array.from({ length: 2000 }, () => r(ps.map(() => ps[Math.floor(rnd() * ps.length)]))).sort((a, b) => a - b); return `${r(ps).toFixed(2)} (${all[50].toFixed(2)}–${all[1949].toFixed(2)})`; };
+  const per = (ps, f, w, i) => (ps.reduce((n, p) => n + f(p[i]), 0) / ps.reduce((n, p) => n + w(p[i]), 0)).toFixed(2), feet = q => onFeet(q) / 60;
+  console.log('有队友 ÷ 单人，小于 1 是更安全，括号里是 95% 区间\n| ' + by.join(' ') + ' | 场 | 掉血/站立分钟 | 倒下/站立分钟 | 团灭/打完一次 | 团灭 单人→有队友 | 躺地 秒/次 | 躺地占全场 | 被救/倒下 | 没团灭过就打赢 单人→有队友 |\n|' + '---|'.repeat(9));
+  for (const [k, ps] of g) { const sum = f => ps.reduce((n, p) => n + (f(p[0]) || 0), 0), clean = i => ps.filter(p => p[i].win && !p[i].wipes && !p[i].missed).length;
+    console.log(['| ' + k, ps.length, ratio(ps, q => q.took, feet), ratio(ps, q => q.falls, feet), ratio(ps, q => q.wipes, done), per(ps, q => q.wipes, done, 1) + ' → ' + per(ps, q => q.wipes, done, 0), (sum(q => q.lying) / Math.max(sum(q => q.falls), 1)).toFixed(1), (100 * sum(q => q.lying) / sum(q => q.t)).toFixed(0) + '%', sum(q => q.saved) + '/' + sum(q => q.falls), clean(1) + ' → ' + clean(0)].join(' | ') + ' |'); }
 }
 /** What a teammate does that gets on somebody's nerves: how often in an hour of fighting, or how much of the time, and where to see the worst case. */
 const NAGS = { mcarried: ['被传送（跟丢）', '次'], mstuck: ['走不动', '秒'], mred: ['站在危险区', '秒'], nohelp: ['该救不救', '秒'], mblock: ['挡在准星前', '秒'], mturns: ['来回抖动', '次'], mfalls: ['倒下', '次'] };
@@ -153,6 +172,7 @@ async function main() {
   if (what === 'net') return net();
   if (what === 'builds') return builds(a);
   if (what === 'mates') return mateTable(read(a), b && read(b));
+  if (what === 'safe') return safe(read(a), opt('by', 'do,skill,mate').split(','));
   if (what === 'nags') return nags(read(a));
   if (what === 'sum') { const l = read(a); if (b) return against(l, read(b), by); return table(l, by); }
   console.log(fs.readFileSync(__filename, 'utf8').split('\n').filter(x => x.startsWith('//')).join('\n'));

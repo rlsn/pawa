@@ -9,6 +9,7 @@ extends Node
 ##          wave    the endless wave "w". "goal": hold, hunt or guard
 ##          orders  no fight: every order once, and whether the teammate answers and does it
 ##   trace  1: also a line for everything that hits them, and what it was
+##   less   body, lead or ctrl: a teammate without its extra health, without drawing monsters to itself, or without what holds them
 ##   over   {"sway": 0.0}: other numbers than those of the skill
 ##          net     what a room hears of a fight, with and without: tools/mate_lab.js net runs it, for somebody has to be there to listen
 ##   mate   auto, damage, guard or support: with an AI teammate. "part": what it does, as a share of Floors.build
@@ -62,6 +63,7 @@ func _ready() -> void:
 # ------------------------------------------------------------------ one fight
 func play(q: Dictionary) -> void:
 	job = q; k = SKILL[q.get("skill", "normal")].merged(q.get("over", {}), true); var sd := int(q.get("seed", 1)); var h := hash([q.do, q.get("lv", 0), q.get("boss", ""), q.get("r", 0), q.get("w", 0), q.get("goal", ""), sd])      # the same fight for everybody who tries it
+	while Engine.get_physics_frames() % 240 != 0: await get_tree().physics_frame      # some things are only looked at every few steps, counted from when the engine began
 	_reset(); dice = h; step_n = 0; seed(h); Enemies.I.rng.seed = h; Waves.I.rng.seed = h + 1; Weather.I.rng.seed = h + 3; rng.seed = h + 2; Enemies.I.next_id = 1
 	var lv := float(q.get("lv", 0)); if q.do == "wave": lv = Floors.level(int(q.w))
 	_arm(lv, sd); var real := Time.get_ticks_msec()
@@ -109,13 +111,27 @@ func _go(at: Vector3, to: Vector3) -> void:
 	at.y = World.I.height(at.x, at.z, at.y) + 0.4; P.global_position = at; P.velocity = Vector3.ZERO; var d := to - at; P.yaw = atan2(-d.x, -d.z); P.pitch = -0.08; World.I.cam_pos = at; for i in 9: World.I.stream_props(at)
 
 var weights := []             # those of the game, for fights that do not ask for others
+const PLAIN := {"webs": "nail", "cease": "nail", "downsized": "nail", "restrain": "potato", "stasis": "", "cryo": "potato", "well": "potato", "bubble": "potato", "frost": "nail", "critice": "crit", "m_ice": ""}      # what holds monsters, and what comes closest to it without
+func _without(what: String) -> void:
+	## Takes one thing away from it that keeps people alive, to see how much that is worth. What it does to monsters stays as much as it was.
+	var k: Dictionary = mate.kit.duplicate(true); var sum := func() -> float: return MateKit.arm(k).reduce(func(n, p): return n + p.sustained().dmg, 0.0)
+	match what:
+		"body": k.max_hp = roundf(k.max_hp / MateKit.BODY[MateKit._base(k.role)])
+		"lead": k.perks = k.perks.filter(func(q): return q != "lead")
+		"ctrl":
+			var was: float = sum.call()
+			for q in k.powers: q.slots = q.slots.map(func(s): return PLAIN.get(s, s)); q.use = MateKit.use(Power.new(q.pot, q.slots))
+			var now: float = sum.call(); for q in k.powers: if MateKit.hits(q): q.dm *= was / maxf(now, 0.01)
+	mate.wear(k)
 func _company(lv: float) -> void:
 	## Calls the teammate, before anybody it would make stronger is there.
 	if not job.has("mate"): return
 	if weights.is_empty(): weights = [Mates.weight, Mates.boss_weight]
 	Mates.weight = float(job.get("weigh", weights[0])); Mates.boss_weight = float(job.get("weighboss", weights[1])); var M := Mates.I; M.rng.seed = dice + 5; M.rest = 0.0; M.coming = {}
+	Mate.cola = int(k.get("cola", 1)) != 0      # over: {"cola": 0} for one that has nothing to drink
 	if M.can_call() != "": print("LAB NOBODY COMES: ", M.can_call()); return
-	M.call_in(job.mate); M.hurry(); mate = M.list[0]; mate.mind.rng.seed = dice + 7; mate.legs = Legs.new(); mate.pace = Pace.new(); for p in mate.powers: p.rng.seed = dice + 6
+	M.call_in(job.mate); M.hurry(); mate = M.list[0]; if job.has("less"): _without(job.less)
+	mate.mind.rng.seed = dice + 7; mate.legs = Legs.new(); mate.pace = Pace.new(); for p in mate.powers: p.rng.seed = dice + 6
 	MateKit.fixed = float(job.get("part", 0.0)); _mighty()      # how strong it is goes by what they carry. Working that out takes a few steps, more of them on a busy computer, so here it is done before the fight
 	for i in 40: mate.pace.step(mate.kit, P, Mates.level(), 1.0)
 	mate.recompute(); mate.hp = mate.max_hp; mate_at = mate.global_position; mate_down = false; mate_why = ""; mate_kills = 0
@@ -248,13 +264,14 @@ func _physics_process(dt: float) -> void:
 		m.hits += 1; if job.has("trace"): print("HIT %.1f s, %d%% left, %s, fear %.1f, going %s%s, %.1f dashes | %s" % [m.t, int(100.0 * P.hp / P.max_hp), " ".join(P.cause), hero.fear, hero.go.snapped(Vector3.ONE * 0.1), " fast" if hero.fast else "", P.dashes, "; ".join(around)])
 	if job.has("trace"): around = _around()
 	hurt_was = P.hurt_t; m.low = minf(m.low, P.hp / P.max_hp); _loot()
-	if P.down and not was_down: m.falls += 1; m.took += hp_was / P.max_hp; down_t = 0.0; if m.first < 0.0: m.first = m.t
-	if was_down and not P.down: m.saved = m.get("saved", 0) + 1      # and not by the lab, which sees to was_down itself
+	if P.down and not was_down: m.falls += 1; m.took += hp_was / P.max_hp; down_t = 0.0; m.again = m.get("again", 0) + int(m.t - m.get("up_at", -99.0) <= 10.0); if m.first < 0.0: m.first = m.t
+	if was_down and not P.down: m.saved = m.get("saved", 0) + 1; m.up_at = m.t      # and not by the lab, which sees to was_down itself
 	was_down = P.down; hp_was = P.hp
 	if P.down:
+		P.dead_t = 99.0      # lives are unlimited in here so that a defeat does not end it all, and then the game would carry them off to town after 14 seconds. In a real run they lie there until the mate comes
 		down_t += dt; m.lying += dt; P.bot = {"x": 1}; if Game.all_down(): lost_t += dt
 		if lost_t > UP_AFTER:
-			lost_t = 0.0; m.wipes += 1; P._get_up(1.0); _whole(); if mate: mate.get_up(1.0); mate.hp = mate.max_hp; mate_down = false; Mates.I.alone = 0.0
+			lost_t = 0.0; m.wipes += 1; m.up_at = -99.0; P._get_up(1.0); _whole(); if mate: mate.get_up(1.0); mate.hp = mate.max_hp; mate_down = false; Mates.I.alone = 0.0
 			Game._lost = 0.0; was_down = false
 		return
 	lost_t = 0.0; hero.step(self, dt); _mighty(); if job.has("trace") and int(m.t * 60.0) % 600 == 0: print("AT %.0f s, %d%% health, %.0f m from the middle, foe %s %.0f m away, %s, left: %s" % [m.t, int(100.0 * P.hp / P.max_hp), P.global_position.distance_to(hero.mid), hero.foe.type if is_instance_valid(hero.foe) and hero.foe is Enemy else "-", hero.foe.global_position.distance_to(P.global_position) if is_instance_valid(hero.foe) else 0.0, "in sight" if hero.sees else "hidden", Enemies.I.units.map(func(e): return "%s %d%% %s" % [e.type, int(e.hpf * 100), e.position.round()])])
@@ -310,7 +327,7 @@ func _loot() -> void:
 
 func _sum() -> Dictionary:
 	var mine: float = m.dealt.get(Net.my_id, 0.0); var all: float = mine + m.lost; var by := {}; for w in m.by: by[w.strip_edges()] = snappedf(m.by[w], 0.01)
-	var more := {}; var T := maxf(m.t, 0.1); if mate: more = {"role": mate.role, "force_line": snappedf(float(mate.kit.get("force", 0.0)) / MateKit.line(Mates.level()), 0.001), "theme": mate.kit.get("theme", ""), "mfalls": m.mfalls, "mtook": snappedf(m.mtook, 0.01), "saved": m.saved, "saves": m.saves, "helpt": snappedf(m.helpt, 0.1), "nohelp": snappedf(m.nohelp, 0.1), "mfar": snappedf(m.mfar / T, 0.1), "mstuck": snappedf(m.mstuck, 0.1), "mcarried": m.mcarried, "mred": snappedf(m.mred, 0.1), "mblock": snappedf(m.mblock, 0.1), "mflips": m.mflips, "mturns": m.mturns, "mfire": snappedf(m.mfire / T, 0.01), "mms": snappedf((Mate.prof - m.mcost) / 1000.0 / (T * 60.0), 0.001), "whys": m.whys}
+	var more := {}; var T := maxf(m.t, 0.1); if mate: more = {"role": mate.role, "mhp": roundi(mate.max_hp), "mperks": mate.perks, "mslots": mate.powers.map(func(p): return " ".join(p.slots.filter(func(s): return s != ""))), "force_line": snappedf(float(mate.kit.get("force", 0.0)) / MateKit.line(Mates.level()), 0.001), "theme": mate.kit.get("theme", ""), "mfalls": m.mfalls, "mtook": snappedf(m.mtook, 0.01), "saved": m.saved, "again": m.get("again", 0), "saves": m.saves, "helpt": snappedf(m.helpt, 0.1), "nohelp": snappedf(m.nohelp, 0.1), "mfar": snappedf(m.mfar / T, 0.1), "mstuck": snappedf(m.mstuck, 0.1), "mcarried": m.mcarried, "mred": snappedf(m.mred, 0.1), "mblock": snappedf(m.mblock, 0.1), "mflips": m.mflips, "mturns": m.mturns, "mfire": snappedf(m.mfire / T, 0.01), "mms": snappedf((Mate.prof - m.mcost) / 1000.0 / (T * 60.0), 0.001), "whys": m.whys}
 	return {"win": m.win, "t": snappedf(m.t, 0.1), "falls": m.falls, "wipes": m.wipes, "first": snappedf(m.first, 0.1), "took": snappedf(m.took, 0.001), "back": snappedf(m.back, 0.001), "hits": m.hits, "low": snappedf(m.low, 0.01),
 		"dealt": roundf(all), "share": snappedf(mine / maxf(all, 1.0), 0.001), "lands": snappedf(mine / maxf(forecast * m.t, 1.0), 0.001), "gold": m.gold, "mods": m.mods, "pots": m.pots, "drank": m.drank, "n": m.n, "kills": int(Game.stats.kills) - (m.kills if job.do != "boss" else 0),
 		"dist": snappedf(m.dist / maxf(m.t * 60.0, 1.0), 0.1), "fire": snappedf(m.fire / maxf(m.t, 0.1), 0.01), "stuck": snappedf(m.stuck, 0.1), "lying": snappedf(m.lying, 0.1), "walks": m.walks, "err": snappedf(m.err / maxf(m.errn, 1.0), 0.01), "blind": snappedf(m.blind / maxf(m.t, 0.1), 0.01), "phys": snappedf(m.phys / maxf(m.t * 60.0, 1.0) * 1000.0, 0.01), "real": m.real, "by": by}.merged({"left": m.left} if m.has("left") else {}).merged({"missed": true} if m.has("missed") else {}).merged({"fled": true} if m.has("fled") else {}).merged({"goal_left": m.goal_left} if m.has("goal_left") else {}).merged(more)
