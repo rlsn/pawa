@@ -110,6 +110,7 @@ static func long(t: String) -> float:
 var m: Node3D                  # the Mate it belongs to
 var manners := Manners.new()
 var text := ""; var left := 0.0; var age := 0.0      # what stands over its head on this screen
+var aside := false             # or under its card, because there is something else to read up there, see MateUi.heard
 var fight_t := 99.0            # since there was a fight
 var _t := 0.0; var _due := 0.0
 
@@ -139,7 +140,7 @@ static func show(who: Node3D, key: String, a: Array) -> void:
 	var t := Loc.f(l[a[1]], a.slice(3).map(_word)); var pip := 1.55 + 0.12 * (posmod(who.pid, 5))
 	var at: Vector3 = who.center(); for i in 2: Game.later(i * 0.09, func(): Sfx.at("slot", at, -17.0, pip * (1.0 if i == 0 else randf_range(1.1, 1.35))))
 	if key.begins_with("bye"): Fx.word(who.center() + Vector3.UP * 1.4, t, TINT.lightened(0.3), true, 2.4); return      # it is gone in a moment, and its bubble with it
-	me.text = t; me.left = long(t); me.age = 0.0; Game.ui.want_names(t)
+	me.text = t; me.left = long(t); me.age = 0.0; me.aside = false; Game.ui.want_names(t)
 
 static func _word(a) -> String:
 	## A player's name stays as it is. Everything else is English and gets translated on this side: a boss, a reason, or {"eid"} for a monster.
