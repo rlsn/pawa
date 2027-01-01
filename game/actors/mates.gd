@@ -18,6 +18,8 @@ const REST := 30.0             # seconds before another one comes, when the last
 static var weight := 0.5       # what one adds to the health of monsters, next to 1 for a human, see Enemy.crowd. The lab says how much
 static var boss_weight := 0.15      # and to the health of a boss. A human doubles it, and one of these does far less to a boss than a human
 
+const LEAD := 1.0              # how much closer one with Team Lead seems to monsters, see Enemy.LEAD. At 1 not at all: they go for whoever is nearest
+
 static var all: Array[Mate] = []      # the same as list, for those who ask thousands of times
 var list: Array[Mate] = []
 var alone := 0.0               # how long all humans have been down

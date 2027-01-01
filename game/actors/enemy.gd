@@ -613,7 +613,7 @@ func _retarget() -> void:
 			d *= 0.3
 		if not boss and Enemies.I.sheltered(p.global_position): continue
 		if tame() and Enemies.I.in_town(p.global_position): continue
-		if Game.has_perk(p.pid, "lead"): d *= LEAD
+		if Game.has_perk(p.pid, "lead"): d *= LEAD if not p is Mate else Mates.LEAD
 		if p.pid == brat: d *= 0.05
 		if d < best: best = d; b = p
 	target = b; if b == null: provoked = false

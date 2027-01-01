@@ -98,8 +98,21 @@ func worlds() -> void:
 func missing() -> void:
 	print("what a team is missing")
 	var pot := Mods.pot_base(6, 2); var one := func(a: Array, b: Array, perks := []) -> String: return K.auto([[[Power.new(pot, a), Power.new(pot, b)], perks]])
-	for q in [[["bat", "pan"], ["jab"], "damage far"], [["nail", "nail"], ["pulse"], "damage pack"], [["laser", "laser"], ["frost", "slash"], "support heal"], [["zap"], ["m_zap", "laser"], "support wet"], [["water", "slash"], ["laser", "plan"], "damage zap"], [["laser", "plan"], ["laser"], "guard ctrl"]]:
-		var r: String = one.call(q[0], q[1]); var kit := fresh(4, r, 1); check("%s and %s: %s, so %s" % [q[0], q[1], r, kit.theme], r.begins_with(q[2]) and q[2].get_slice(" ", 1) in K.THEMES[kit.role][kit.theme].good)
+	var tough := ["vits", "thick", "block"]
+	for q in [      # left hand, right hand, perks, who comes
+		[["laser", "laser"], ["frost", "slash"], [], "support heal"], [["zap"], ["m_zap", "laser"], [], "support wet"], [["fire", "fire"], ["laser"], [], "support oil"], [["laser", "plan"], ["laser"], [], "support heal"], [["laser"], ["fire"], tough, "support oil"],      # nothing is badly missing
+		[["nail", "nail"], ["pulse"], [], "guard ctrl"], [["bat", "pan"], ["jab"], [], "guard ctrl"], [["nail", "nail"], ["pulse"], ["vits", "thick"], "guard ctrl"],                     # no way to stop a crowd, and nothing to take it with
+		[["nail", "nail"], ["webs"], [], "support heal"], [["bat", "pan"], ["jab", "webs"], [], "support heal"],                                                                                        # they can stop one
+		[["nail", "nail"], ["pulse"], tough, "damage pack"], [["bat", "pan"], ["jab"], ["vamp"], "damage far"], [["steal", "nail"], ["nail"], [], "damage pack"], [["bat", "pan"], ["jab"], ["potluck"], "damage far"]]:      # they look after themselves
+		var r: String = one.call(q[0], q[1], q[2]); var kit := fresh(4, r, 1); check("%s and %s %s: %s, so %s" % [q[0], q[1], q[2], r, kit.theme], r.begins_with(q[3]) and q[3].get_slice(" ", 1) in K.THEMES[kit.role][kit.theme].good)
+	var shy := [[Power.new(pot, ["nail", "nail"]), Power.new(pot, ["pulse"])], []]; var hardy := [shy[0], tough]; check("one of two who cannot look after themselves is enough", K.auto([shy, hardy]).begins_with("guard") and K.auto([hardy, hardy]).begins_with("damage"))
+	# what real runs put together, see mate_lab.gd. With the perks people have by then, and once more with some that heal
+	var bank := FileAccess.get_file_as_string("res://tools/mate_lab_builds.txt").split("\n", false); var G = root.get_node("Game"); var all := ["vits", "crit", "thick", "dash", "cardio", "legday", "bogo", "commis"]
+	for more in [[], ["vamp"]]:
+		var n := {"damage": 0, "guard": 0, "support": 0}; for i in 50:
+			var q: Dictionary = JSON.parse_string(bank[int(i * bank.size() / 50.0)]); var ps: Array = q.ps.map(func(x): var w: Dictionary = G.fair_power({"pot": x[0], "slots": x[1]}); return Power.new(w.pot, w.slots)); n[K.auto([[ps, all.slice(0, int(q.lv)) + more]]).get_slice(" ", 0)] += 1
+		print("    50 builds of real runs%s: %s" % [", with Night Shift" if more else "", n]); check("  most of them get a supporter", n.support >= 30)
+		check("  some who are swamped a guard, and nobody one who only shoots" if more.is_empty() else "  and those who heal themselves and lack something one who shoots", n.guard in range(1, 15) and n.damage == 0 if more.is_empty() else n.damage > 0 and n.guard == 0)
 	var lame := []; for lv in [0, 1, 4]: for sd in 12:      # whoever is called in for something does it from the first level on
 		for q in [["support heal", "heal"], ["damage zap", "zap"], ["guard ctrl", "ctrl"], ["support wet", "wet"], ["damage pack", "pack"]]:
 			var kit := fresh(lv, q[0], sd); var got: Array = K.arm(kit).map(func(p): return p.sustained()); var ids: Array = row(kit.powers[0]) + row(kit.powers[1]); var ok := false
@@ -114,7 +127,7 @@ func missing() -> void:
 	var hot := Mods.pot_base(6, 2); hot.always = "m_fire"; check("a team counts as burning when its potential does it", "-water" in K.auto([[[Power.new(hot, ["nail"]), Power.new(pot, ["laser"])], []]]))
 	Floors.put([8, [], ""]); var free := fresh(2, "damage", 2); Floors.put([8, ["dry"], ""]); var dry := fresh(2, "damage", 2); Floors.clear(); check("rules that are hard for everybody do not make it any stronger", free.stats.dmg == dry.stats.dmg)
 	var wet := 0; for sd in 40: wet += int(K.THEMES.damage[fresh(4, "damage pack -water -ice", sd).theme].el & (Mods.WET | Mods.ICE) != 0)
-	check("nobody puts out a friend's fire", wet == 0); check("an empty team gets somebody who shoots", K.auto([[[Power.new(pot, []), Power.new(pot, [])], []]]) == "damage"); check("whoever is asked for something odd still comes", fresh(1, "chef", 1).role == "damage")
+	check("nobody puts out a friend's fire", wet == 0); check("an empty team gets a supporter", K.auto([[[Power.new(pot, []), Power.new(pot, [])], []]]).begins_with("support")); check("whoever is asked for something odd still comes", fresh(1, "chef", 1).role == "damage")
 	parts += 1
 
 class Who extends Node3D:

@@ -415,7 +415,7 @@ func risk(p: Vector3) -> float:
 var _hold_t := 0.0
 func _rescue(m: Mate) -> void:
 	var p := pal.global_position; var r := Team.aid_r(m); var d := _me.distance_to(p)
-	if m.help_t <= 0.0 and d < 7.0 and d > r - 0.4 and _busy() and _toll < ENTER and _t - _hold_t < 3.0: _go(p, 5.0, false, "wait for a chance"); return      # not into this one. The next moment is better
+	if m.help_t <= 0.0 and d < 7.0 and d > r - 0.4 and _busy() and _toll < ENTER and _t - _hold_t < (3.0 if _toll > 0.0 else 7.0): _go(p, 5.0, false, "wait for a chance"); return      # not into this one. The next moment is better
 	elif d >= 7.0 or _toll >= ENTER: _hold_t = _t
 	_go(p, 0.9, d > 6.0, "pick up " + str(pal.pname))      # right beside them: a blow pushes it away, and not out of reach
 	if d < r - 0.25: _out.help = true; why = "help " + str(pal.pname)
@@ -761,7 +761,7 @@ func _gaze(dt: float, eye: Vector3) -> Vector3:
 ##   _pl   places not to be in: x, z, radius, cost
 var _mk := PackedFloat32Array(); var _bm := PackedFloat32Array(); var _sh := PackedFloat32Array(); var _pl := PackedFloat32Array()
 var _phase := 0; var _pause := 0.0; var _cands: Array = []; var _done := 0; var _esc: Array = []; var _esc_t := 0.0; var _peril := 0.0; var _soon := INF; var _from := Vector3.ZERO; var _v0 := Vector3.ZERO; var _grip := 95.0; var _lag := 0.05; var _quick := WALK; var _last_way := Vector2.ZERO; var _hop_t := 0.0; var _dash_cd := 0.0
-var _swift := false; var _rim := 0.0; var _worst := 0.0; var _flung := INF; var _stay := false; var _toll := 0.0      # _stay: it gets somebody up and can take what comes. _toll: what is left of it afterwards, as a share of its health
+var _swift := false; var _rim := 0.0; var _worst := 0.0; var _heat := 0.0; var _flung := INF; var _stay := false; var _toll := 0.0      # _stay: it gets somebody up and can take what comes. _toll: what is left of it afterwards, as a share of its health
 var _lim := INF                # whatever costs more than this is no way out, so it need not be known how much more
 
 func _hush() -> bool:
@@ -783,6 +783,7 @@ func _dodge(m: Mate, dt: float) -> void:
 			_pause -= dt
 			if _pause <= 0.0:
 				if _any(): _sense(m, dt * 3.0)
+				else: _mk.clear(); _bm.clear(); _sh.clear(); _pl.clear()      # or it would go on waiting for a fire that is out
 				if _any() and _busy(): _phase = 1
 				else: _peril = 0.0; _esc = []; _pause = 0.07
 		1:
@@ -1038,7 +1039,7 @@ func _weigh(q: Array) -> void:
 
 func _pay(sx: float, sz: float, t0: float, dx: float, dz: float, far: float, sp: float) -> float:
 	## What it would cost to start at s at the time t0, go that way so far, and stay there. Until t0 nothing can touch us.
-	var all := 0.0; _soon = INF; _worst = 0.0; _flung = INF; var t1 := t0 + far / sp; var ex := sx + dx * far; var ez := sz + dz * far; var i := 0; var n := _mk.size()
+	var all := 0.0; _soon = INF; _worst = 0.0; _heat = 0.0; _flung = INF; var t1 := t0 + far / sp; var ex := sx + dx * far; var ez := sz + dz * far; var i := 0; var n := _mk.size()
 	while i < n:
 		var t := _mk[i + 3]
 		if t >= t0:
@@ -1077,7 +1078,7 @@ func _pay(sx: float, sz: float, t0: float, dx: float, dz: float, far: float, sp:
 		i += 8
 	i = 0; n = _pl.size()
 	while i < n:
-		var ox := ex - _pl[i]; var oz := ez - _pl[i + 1]; var r := _pl[i + 2]; var d := sqrt(ox * ox + oz * oz); if d < r: all += _pl[i + 3] * (1.3 - 0.5 * d / r)
+		var ox := ex - _pl[i]; var oz := ez - _pl[i + 1]; var r := _pl[i + 2]; var d := sqrt(ox * ox + oz * oz); if d < r: all += _pl[i + 3] * (1.3 - 0.5 * d / r); _heat += _pl[i + 3]
 		elif far > 1.0: ox = sx + dx * far * 0.5 - _pl[i]; oz = sz + dz * far * 0.5 - _pl[i + 1]; if ox * ox + oz * oz < r * r * 0.7: all += _pl[i + 3] * 0.35
 		i += 4
 	return all
@@ -1089,7 +1090,7 @@ func _plan() -> Array:
 
 func _left(m: Mate, p: Vector3, all := -1.0, worst := 0.0) -> float:
 	## How much of its health it would still have after a second at a place. What lands together is one blow, so not everything counts in full.
-	if all < 0.0: _lim = INF; all = _pay(p.x, p.z, 0.0, 0.0, 0.0, 0.0, _quick); worst = _worst
+	if all < 0.0: _lim = INF; all = _pay(p.x, p.z, 0.0, 0.0, 0.0, 0.0, _quick); worst = _worst + _heat      # what burns goes on burning
 	return m.hp / maxf(m.max_hp, 1.0) - (worst + 0.35 * maxf(all - worst, 0.0)) * 0.25 / (1.5 if _low else 1.0)
 func _mine(m: Mate) -> float:
 	## When the first mark that it stands in goes off.

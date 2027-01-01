@@ -194,6 +194,9 @@ func _helps(o: Vector3) -> void:
 	check("  and comes as soon as it can", await until(func(): return not F.down, 6.0))
 	fresh(o); friend(ground(o + Vector3(14, 0, 0)), true); order("rescue", F.position); await secs(0.4); check("rescue: heard", B.heard("ack_rescue")); check("  done, and it says so", await until(func(): return B.heard("done_rescue"), 7.0) and not F.down)
 	fresh(o); friend(ground(o + Vector3(1.5, 0, 0)), true); await until(func(): return B.help_t > 0.3, 3.0); var src := foe("thug", o + Vector3(0, 0, -24), true); Combat.I.telegraph(B.global_position, 5.0, 1.0, 30.0, 0, Combat.I.hostile_ctx(src, 1.0)); await secs(1.2); var h := B.hits; check("it gets out of a mark even then, for that would throw it out of reach, and comes back", h == 0 and await until(func(): return not F.down, 6.0))
+	fresh(o); B.hp = 40.0; var bed := ground(o + Vector3(9, 0, 0)); friend(bed, true); Combat.I.add_zone("fire", bed, 5.0, 3.0, 40.0, 0, Combat.I.hostile_ctx(null, 1.0)); var least := 99.0; var t0 := 0.0
+	while t0 < 9.0 and F.down: await ticks(1); t0 += 1.0 / 60.0; least = minf(least, B.hp)
+	check("it waits until the fire around them is out (%.1f s, %.0f health left)" % [t0, least], not F.down and least > 30.0)
 	for hp in [90.0, 14.0]:
 		fresh(o); friend(ground(o + Vector3(1.5, 0, 0)), true); await until(func(): return B.help_t > 0.2, 3.0); B.hp = hp; src = foe("thug", o + Vector3(0, 0, -18), true); src.dm = 1.0; _spit(src); var broke := false; var t := 0.0
 		while t < 6.0 and F.down: await ticks(1); t += 1.0 / 60.0; broke = broke or B.help_t <= 0.0 and F.down
