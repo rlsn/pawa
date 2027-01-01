@@ -23,6 +23,13 @@
 - On the map and the radar a station is now a square sign with an M: blue if you can ride there, grey if you have not visited it yet. Round markers in a player colour are your friends.
 - Gacha machines are no longer marked on the map and the radar. They still stand where they stood.
 
+**Lootboxes and the gacha are worth their price**
+- A gacha pull starts at 30 coins in the level 1 region instead of 50, and gets only a little dearer with every level: 60 at level 10, where it was 158. What comes out is worth about what you pay, at the prices of the shops. Near home that is mostly common modules, and the better ones come with the level.
+- A lootbox you pay for holds about 15% more than it costs, at every level. Lunchboxes cost more near home than before (50 instead of 25 at level 1), because they held far more than they cost. Further out safes are cheaper: 125 at level 10 instead of 208.
+- The Briefcase of Importance is gone. An Office Safe stands wherever there was one.
+- Lootboxes you pay for are your own: everybody in a room pays for themselves, and only whoever pays gets something. One that is free because its camp is beaten still pays everybody who is near.
+- A lootbox you had something from stays open for you, also when you leave the room and come back. It is full again after nine minutes of play, as before.
+
 ## 0.21.1
 
 **Arcades never wear out**
