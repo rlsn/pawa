@@ -45,6 +45,8 @@ var lean := -1                 # the way the left stick is pushed, as a button o
 const NOT_YET := -2
 var buzz := Vector2.ZERO       # the last vibration: the small motor and the big one
 var buzz_at := -9.0; var buzz_end := -9.0
+var target: Enemy              # the last attack's target, never a camera lock
+var target_until := 0.0
 
 func _ready() -> void:
 	I = self; process_mode = PROCESS_MODE_ALWAYS
@@ -104,7 +106,7 @@ func _leave() -> void:
 func _drop() -> void:
 	## Lets go of everything.
 	for b in held.keys(): _up(b)
-	move = Vector2.ZERO; nav = -1
+	move = Vector2.ZERO; nav = -1; target = null
 
 func _input(e: InputEvent) -> void:
 	if e.device == OURS and not e is InputEventJoypadButton and not e is InputEventJoypadMotion: return
@@ -319,6 +321,7 @@ func _stick(x: JoyAxis, y: JoyAxis) -> Vector2:
 func _process(dt: float) -> void:
 	jog = maxf(jog - dt * 40.0, 0.0); move = Vector2.ZERO; var ui: Ui = Game.ui
 	if not on or away: return
+	if is_instance_valid(target) and (Game.ui_open or not Game.playing or _now() >= target_until or target.dead): target = null
 	if Input.mouse_mode == Input.MOUSE_MODE_VISIBLE and ui.lock_t <= 0.0 and not (ui.want_lock and ui.tries > 0): Input.mouse_mode = Input.MOUSE_MODE_HIDDEN      # not while the mouse is being asked for, that would call it off
 	var l := _stick(JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y); var r := _stick(JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y)
 	if OS.has_feature("web") and not Game.playing: told -= dt; if told <= 0.0 and (l != Vector2.ZERO or r != Vector2.ZERO or not held.is_empty()): told = 0.5; JavaScriptBridge.eval("window.pawaTouch&&pawaTouch()", true)      # it prepares shaders while nobody does anything
@@ -332,7 +335,7 @@ func _process(dt: float) -> void:
 		ui.wheel.pull = (l if aims and l.length() > r.length() else r) * EmoteUi.PULL * 2.5
 	elif l == Vector2.ZERO: aims = false      # not before, or it would walk right out of the dance
 	if aims: move = Vector2.ZERO
-	if not ui.wheel.on and ui.looking(): _look(Game.player, r, move, dt)
+	if not ui.wheel.on and not ui.writing(): _look(Game.player, r, move, dt)      # a stick needs no pointer capture
 
 func _steer(p: Control, l: Vector2, r: Vector2, dt: float) -> void:
 	var ui: Ui = Game.ui; var m := ui.map
@@ -371,3 +374,30 @@ func _near(p: Player) -> Array:
 		var k := 1.0 - clampf((f.angle_to(to) - atan(e.hr / d)) / CLOSE, 0.0, 1.0); if k > bk: bk = k; best = e; bv = to
 	if best == null or not Combat.I._ray(o + f * p.cam_dist, best.center(), 1).is_empty(): return []
 	return [Vector2(wrapf(atan2(-bv.x, -bv.z) - p.yaw, -PI, PI), atan2(bv.y, Vector2(bv.x, bv.z).length()) - p.pitch), bk]
+
+# ------------------------------------------------------------------ controller attacks
+enum Aim { AUTO, ASSIST, OFF }
+static func aim_mode() -> int:
+	return Aim.OFF if not Game.settings.assist else (Aim.AUTO if Game.settings.pad_auto else Aim.ASSIST)
+
+const AUTO_RANGE := 80.0
+const AUTO_CONE := 0.848        # cosine of 32 degrees from the crosshair
+func attack_target(p: Player, from: Vector3) -> Enemy:
+	## Prefer the crosshair, with a small bias towards nearby enemies and the last target in a burst.
+	## Check both views: a third-person camera can see around a corner that blocks the muzzle.
+	var camera := p.cam.global_position; var forward := -p.sight.z
+	var best: Enemy; var score := -1.0
+	for e: Enemy in Enemies.I.units:
+		if not is_instance_valid(e) or e.dead or e.hp <= 0.0 or e.sealed() or not e.is_visible_in_tree(): continue
+		if (e.is_dummy() and not Game.practice) or (e.def.has("ambush") and not e.woken): continue
+		var at := e.center(); var dist := from.distance_to(at)
+		if dist > AUTO_RANGE or from.direction_to(at).dot(forward) < 0.3: continue
+		var alignment := camera.direction_to(at).dot(forward)
+		if alignment < AUTO_CONE or not p.cam.is_position_in_frustum(at): continue
+		var value := alignment - 0.035 * dist / AUTO_RANGE + (0.005 if e == target else 0.0)
+		if value <= score: continue
+		if Realms.walled(from, at) or Gags.I.walled(from, at): continue
+		if not Combat.I._ray(from, at, 1 | 8).is_empty() or not Combat.I._ray(camera, at, 1 | 8).is_empty(): continue
+		best = e; score = value
+	target = best; target_until = _now() + 0.4
+	return target

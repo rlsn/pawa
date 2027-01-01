@@ -17,6 +17,45 @@
 - Most of them bring nobody along any more in the second half. That one is between the two of you.
 - The boss in the snow, the one in the forest, the headhunter, the reactor, the blue screen, and the two in the clouds and at the bottom of the pit are completely new. The one under water still begins as it did.
 
+## 0.20.6
+
+**You can get away from a camp**
+- Monsters of a camp give up once you are more than 75 m away from it, and walk back. Hit one from further away and it still comes for you, for about five seconds after the last hit.
+- On their way home they leave you alone unless you hit them or come close to the camp again.
+- A camp whose remaining monsters got lost is no longer empty when you return.
+
+## 0.20.5
+
+**Drawing the Line is a real wall**
+- It stops the bullet patterns of bosses and elites, the last boss included, even those already in the air when it rises.
+- It stops your own shots too, not only theirs. Shots that pass through walls, such as with Noclip, still get through.
+- You can stand on it. If it rises under your feet, it lifts you up.
+- It follows the slope of the ground.
+
+**Arcades wear out**
+- Every machine can be played three times in a world, won or lost. It tells you how many plays are left, and its screen goes dark after the last one.
+
+## 0.20.4
+
+**Mellow Springs**
+- Regular monsters and elites in level 1 now have half as much health as in 0.20.3. Bosses, later regions, New Game Plus and Endless mode keep their previous health.
+
+## 0.20.3
+
+**Mellow Springs camps**
+- Regular monsters and elites in level 1 are back to 65% of their original health, as in 0.20.1. Camp enemies now use their camp's region for this adjustment, even if they spawn across a border.
+
+## 0.20.2
+
+**An easier first level**
+- Regular monsters and elites in the level 1 region have 35% less health than in 0.20.1. Bosses and enemies in later regions, New Game Plus and Endless mode keep their previous health.
+
+## 0.20.1
+
+**Controller auto-aim**
+- Both triggers now aim at a visible enemy near the crosshair. A gold marker shows the target. Use the right stick to change targets without interrupting an attack.
+- Auto-aim is on by default. Under Settings → Controls → Controller aim, you can keep the lighter stick assist or turn both off. If you had aim assist disabled, it stays off. Mouse aiming stays manual.
+
 ## 0.20.0
 
 **An easier start**

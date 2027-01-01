@@ -36,7 +36,8 @@ func _init() -> void:
 	var F := Floors; F.clear()
 	check("the hidden three are at level 13 and the last one at 15", Geo.HIDDEN.all(func(h): return Geo.boss_level(h.boss) == 12) and Geo.boss_level("claude") == 14)
 	var start: int = Geo.LEVEL.find(0); var full: float = F.lasts(F.COMMON)
-	check("only level 1 monsters have 65% health", Geo.LEVEL.size() > 1 and range(Geo.LEVEL.size()).all(func(b): return is_equal_approx(F.monster_hp(b), full * (0.65 if b == start else 1.0))))
+	var first_hp := 0.65 * 0.5      # half of the 0.20.3 multiplier
+	check("only Mellow Springs monsters have half their 0.20.3 health", start == Geo.B.PLAINS and range(Geo.LEVEL.size()).all(func(b): return is_equal_approx(F.monster_hp(b), full * (first_hp if b == start else 1.0))))
 	F.wave = 1; check("the first endless wave keeps full health even in the starting region", F.monster_hp(start) == full); F.clear()
 	# ---- the worlds after the lift
 	for k in [1, 2, 5]:

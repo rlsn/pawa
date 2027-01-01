@@ -308,6 +308,13 @@ func teleport(p: Vector3, quiet := false) -> void:
 	global_position = p; velocity *= 0.4; iframe = maxf(iframe, 0.2)
 
 # ------------------------------------------------------------------ casting
+func attack_point(from: Vector3, hand := -1) -> Vector3:
+	## Only hand attacks and their sustained effects use the controller target. Pings use the crosshair.
+	if Pad.live() and Pad.aim_mode() == Pad.Aim.AUTO and bot.is_empty() and not down and not Game.ui_open and (hand < 0 or Pad.I.fires(hand)):
+		var enemy := Pad.I.attack_target(self, from)
+		if enemy: return enemy.center()
+	return aim_point()
+
 func aim_point() -> Vector3:
 	var o := cam.global_position; var d := -sight.z
 	var skip := maxf((center() - o).dot(d), 0.0)
@@ -365,7 +372,7 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	var ticket := blade.prepare(self, tree, i, pw.wait_all)
 	var side := aim_flat().cross(Vector3.UP) * (0.42 if i == 1 else -0.42)
 	var mz := center() + Vector3.UP * 0.42 + side + look_dir() * 0.55
-	var ap := aim_point()
+	var ap := attack_point(mz, i)
 	if not ticket.is_empty(): ticket.aim = ap
 	var dir := (ap - mz).normalized()
 	if dir.dot(look_dir()) < 0.3: dir = look_dir()
