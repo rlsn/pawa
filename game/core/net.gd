@@ -50,7 +50,14 @@ const HOST_OPS := ["espawn", "esnap", "edie", "egone", "escale", "wind", "ecast"
 var held := false              # somebody is still building the world: what the others say waits in line
 var _hold_t := 0.0
 
+var lab = preload("res://core/telemetry.gd").new()
+
 func _ready() -> void: process_mode = Node.PROCESS_MODE_ALWAYS
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if lab.active and event is InputEventKey and event.pressed and not event.echo and not event.is_command_or_control_pressed() and not event.alt_pressed:
+		var idx := [KEY_F6,KEY_F7,KEY_F8,KEY_F9,KEY_F10,KEY_F4].find(event.keycode)
+		if idx >= 0: lab.mark(idx)
 
 func on(op: String, cb: Callable) -> void: _h[op] = cb
 
@@ -162,6 +169,7 @@ func ping() -> void:      # answers with ponged
 	if ws and online: _ping_t = 2.0; ws.send_text(JSON.stringify({"t": "ping", "c": Time.get_ticks_msec()}))
 
 func leave() -> void:
+	lab.stop(true)
 	if ws: ws.close()
 	ws = null
 	held = false; online = false; connecting = false; is_host = true; my_id = 1; host_id = 1; room = ""; title = ""; world = ""; asc = 0; test_mode = false; quiet = 0.0; _hello = {}
@@ -208,6 +216,7 @@ func _process(dt: float) -> void:
 			_ping_t = 2.0
 			ws.send_text(JSON.stringify({"t": "ping", "c": Time.get_ticks_msec()}))
 		if ws and online and slept: woke.emit()
+		if ws and online and not held and lab.enabled: lab.step()
 	elif st == WebSocketPeer.STATE_CLOSED:
 		_drop("Connection lost" if online else "Could not reach the server"); return
 	if ws and quiet > (SILENCE if online else 10.0): _drop("Connection lost" if online else "Could not reach the server")
@@ -225,6 +234,7 @@ func _ctl(s: String) -> void:
 			if world == "": world = _mine if _mine != "" else "room" + room.to_lower()      # an older server
 			online = true; connecting = false; last = _join.duplicate(); last.merge({"room": room, "title": title, "asc": asc, "world": world, "test": test_mode})
 			for p in m.peers: peers[int(p.id)] = {"name": str(p.name), "color": int(p.color)}
+			lab.connect_room(m.get("lab",0)==1)
 			joined.emit(); tries = -1; by_hand = false
 		"in":
 			peers[int(m.id)] = {"name": str(m.name), "color": int(m.color)}

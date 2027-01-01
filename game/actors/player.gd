@@ -99,7 +99,10 @@ func _ready() -> void:
 			velocity += a[1]; ail("pull"); for i in 3: Fx.p(center() - a[1].normalized() * randf_range(1.0, 3.0) + Fx.rv() * 0.8, a[1].normalized() * 14.0, Color(1, 1, 1, 0.6), 0.25, 0.1, 0.03, 0.0, 6.0))
 	Net.on("revive", func(f, a):
 		if not a.is_empty() and a[0] is int and a[0] <= Mates.PID and f == Net.host_id: f = a[0]      # an AI teammate did it
-		if down: _get_up(1.0 if Game.has_perk(f, "aid") else 0.3); Game.toast(Loc.f("{0} picked you up", [Game.name_of(f)]), Color("8dffb0")))
+		if down:
+			if Net.lab.active and f > Mates.PID: Net.lab.event(5,[f])      # it has no seat in the room, and the server throws away everything that comes with a number like that
+			_get_up(1.0 if Game.has_perk(f, "aid") else 0.3)
+			Game.toast(Loc.f("{0} picked you up", [Game.name_of(f)]), Color("8dffb0")))
 
 func restyle() -> void:
 	## New clothes, same pose.
@@ -353,7 +356,10 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	pw.cond.low = hp < max_hp * 0.5; pw.cond.air = not is_on_floor(); pw.cond.mob = near >= 3; pw.cond.swarm = Combat.I.projs.reduce(func(n, p): return n + int(p.c.team == 0 and p.c.auth), 0) >= 12
 	pw.cond.calm = fire_t > 2.0; pw.cond.boss = is_instance_valid(Game.boss) and Game.boss.position.distance_to(global_position) < 80.0; pw.cond.combo = Game.combo >= 10
 	var before := pw.mana
-	var tree := pw.cast(); Game.used_charges(pw); if Game.practice: Game.lab_cast(i, pw)
+	if Net.lab.active: Net.lab._gear()
+	var tree := pw.cast()
+	var evidence: Array = Net.lab.cast(i,pw,not tree.is_empty() and not pw.waiting) if Net.lab.active else []
+	Game.used_charges(pw); if Game.practice: Game.lab_cast(i, pw)
 	if pw.waiting:      # it goes on by itself as soon as it can be paid. Only a long wait is worth a word
 		if pw.lack > 0.4: if trouble[i].k != "mana" or trouble[i].t > 0.7: Sfx.play("fizzle", -14.0); Awards.note("fizzle")
 		if pw.lack > 0.4: trouble[i] = {"k": "mana", "t": 0.0}
@@ -377,7 +383,7 @@ func _fire(i: int, pw: Power, near: int) -> void:
 	var pr := [i, tree, mz, dir, randi(), Game.dmg_mult() * sly, (1.0 + 0.3 * Mods.bonus(af, "speed")) * pw.pot.get("speed", 1.0), 1.0 + 0.25 * Mods.bonus(af, "size"), pw.pot.spread + Weather.K[Weather.I.here].get("spread", 0.0), Game.stat("crit") + 0.12 * Mods.bonus(af, "crit")]
 	rig.arm["l" if i == 0 else "r"] = 1.0; Melee.wield(rig, i, tree)
 	if _asks(tree, "super"): super_n += 1; if super_n == 15: Fx.shell(center(), 3.5, Color("ffd23f"), 0.5); Fx.word(center() + Vector3.UP * 1.6, Loc.t("Final form"), Color("ffd23f"), true); Sfx.play("pickup_rare", -4.0)
-	send(pr, af, false, ticket); fx.shot(tree, pr, af); _recoil(tree, dir); bloom = maxf(bloom, _open(Mods.widest(tree, pr[8]), Mods.recoil(tree)))
+	send(pr, af, false, ticket, evidence); fx.shot(tree, pr, af); _recoil(tree, dir); bloom = maxf(bloom, _open(Mods.widest(tree, pr[8]), Mods.recoil(tree)))
 	var el = tree[1][0][0]
 	var d := Mods.at(el)
 	var heavy: float = clampf((d.d + d.xd) / 60.0, 0.1, 1.2)
@@ -403,10 +409,11 @@ func _recoil(tree: Array, dir: Vector3) -> void:
 static func _bloody(shot: Array) -> int:      # how often this cast asks for blood. A trigger's load is part of it
 	return int(shot[0].get("blood", 0)) + shot[1].reduce(func(n, p): return n + (_bloody(p[3]) if p[3] != null else 0), 0)
 
-func send(pr: Array, af: Dictionary, perk := false, ticket := {}) -> void:
+func send(pr: Array, af: Dictionary, perk := false, ticket := {}, evidence := []) -> void:
 	## Fire here and on every other screen.
 	pr = pr.slice(0, 10); var add := Game.shot_add(); if not add.is_empty(): pr.append(add)
 	var c := ctx(pr, true, self, af)
+	if not evidence.is_empty(): c.lab_trace = evidence
 	if not ticket.is_empty(): c.blade = ticket
 	Combat.I.cast(Combat.world(c) if perk else c, pr[1], pr[2], pr[3]); Net.send_all("pcast", pr)
 
@@ -463,6 +470,7 @@ func hurt(dmg: float, el: int, kb: Vector3, src, dot := false, by := "", from :=
 	if from.is_empty(): cause = ["hit", src.title()] if by == "" and is_instance_valid(src) and src is Enemy else [by, ""]
 	else: cause = [by if by != "" and from[0] == "hit" else from[0], from[1]]
 	hp -= dmg
+	if Net.lab.active and dmg > 0: Net.lab.received(src if not dot and cause[0] == "hit" else null)
 	if not dot and is_instance_valid(src) and src is Enemy: blade.wound(self, dmg)
 	if not dot:
 		Awards.note("hit"); if by == "bolt": Awards.note("bolt")
@@ -567,6 +575,7 @@ func _die() -> void:
 		Game.toast(Loc.t("Life Insurance paid out"), Color("ffd23f"), "perk"); Fx.shell(center(), 5.0, Color("ffd23f"), 0.6); return
 	if not Game.practice: Game.count_fall(global_position)
 	hp = 0.0; down = true; fell_in = Geo.where(global_position); Game.stats.deaths += 1; Game.jot("death", [hurt_by, Game.boss.type if is_instance_valid(Game.boss) else ""]); burn = 0.0; tox = 0.0
+	if Net.lab.active: Net.lab.down()
 	Feats.fell(self); dead_t = 14.0 if Game.crew().size() > 1 else 4.0; dead_max = dead_t
 	var lost := int(Game.gold * 0.3) if not Floors.endless() and (Game.unlimited() or not Game.all_down()) else 0      # losing the wave or the run is enough
 	Game.gold -= lost

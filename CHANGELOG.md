@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.23.0
+## 0.24.0
 
 **An AI teammate**
 - Playing alone, or hosting a room, you can call an AI teammate from the pause menu. It follows you, fights with powers of its own, dodges, and gets you up when you are down. You can get it up as well.
@@ -19,6 +19,14 @@
 **Fixes**
 - A monster that runs after a Rubber Duck no longer stops in its tracks because it cannot tell where the duck looks.
 - Monsters could be knocked into a cliff, mostly along Route 99, where no shot reached them and a fight could not be finished. Now they stop at the rock, and one that ends up inside all the same comes out beside it.
+
+## 0.23.1
+
+**Co-op playtests**
+- On participating servers, Play counts also records anonymous combat, builds, purchases and feedback by room seat. You can turn this off in Settings. The playtest log excludes player names, chat and saved games.
+- In recorded rooms, F6 marks a highlight, F7 a setback, F8 a finished build, F9 teamwork, F10 a change you wanted to make and F4 a new combo.
+
+## 0.23.0
 
 **Multiplayer test rooms**
 - Choose Test mode next to Endless when opening a room. Everyone can press E in the open world to browse all modules by category, including hidden ones. Press / to search by name, effect or ID. Left-click for the left hand, right-click for the right, and press Z to undo.
