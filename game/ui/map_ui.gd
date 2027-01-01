@@ -302,7 +302,7 @@ func _places(w2: Callable, here: Vector3, tip: Dictionary, near: float) -> Dicti
 	for id in Game.poi.stock: if Game.fog.knows(Game.poi.stock[id].d.p): seen.append(["s%d" % id, Game.poi.stock[id].d.p, "shop", "", 0.45 if Game.poi.shut(id) else 1.0, Loc.t(Game.poi.stock[id].d.n)])
 	for id in Game.poi.nodes:
 		var d: Dictionary = Game.poi.nodes[id].d
-		if KINDS.has(d.t) and Geo.where(d.p + Vector3.UP) == 0 and Game.found.has(str(id)) and not (d.t == "chest" and Game.poi.opened.has(id)): seen.append(["f" + str(id), d.p, d.t, "", 0.45 if Game.poi.opened.has(id) else 1.0, Loc.t(KINDS[d.t][0])])
+		if KINDS.has(d.t) and Geo.where(d.p + Vector3.UP) == 0 and Game.found.has(str(id)) and not (d.t == "chest" and Game.poi.opened.has(id)): seen.append(["f" + str(id), d.p, d.t, "", 0.45 if Game.poi.resting(id) else 1.0, Loc.t(KINDS[d.t][0])])
 	var groups := []; var cells := {}
 	for e in seen:
 		_any[e[2]] = true; var a := maxf(near, 1.0 if e[3] != "" or pinned(e[2]) or hover == "k:" + e[2] else 0.0); if a < 0.02: continue

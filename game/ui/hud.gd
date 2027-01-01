@@ -269,6 +269,11 @@ func _ready_yet(dt: float) -> void:
 
 func _cross(S: Vector2, p: Player) -> void:
 	var c := S * 0.5; var pop := (4.0 + 9.0 * hit_w) * exp(-hit_t * 13.0) * cos(hit_t * 26.0)      # thrown apart by a hit, and back past where it was
+	if Pad.live() and Pad.aim_mode() == Pad.Aim.AUTO and is_instance_valid(Pad.I.target) and not Pad.I.target.dead:
+		var at := Pad.I.target.center()
+		if p.cam.is_position_in_frustum(at):
+			var q := p.cam.unproject_position(at)
+			for d in DIAG: _blade(q, d, 7.0, 13.0, 2.6, Kit.SUN, 0.8, 1.5)
 	for i in 2: _wait_arc(c, i)
 	if touch_t < 0.25 and hit_t > 0.16: draw_arc(c, 17.0, 0, TAU, 28, Color(touch_c, 1.0 - touch_t / 0.25), 2.6, true)      # soaked, oiled or pushed, not hurt
 	var g := maxf(12.0 + p.bloom + clampf(Vector2(p.velocity.x, p.velocity.z).length() * 0.18, 0, 5) + pop, 9.0); var gold := Color.WHITE.lerp(Kit.SUN, clampf(1.0 - crit_t / 0.3, 0.0, 1.0))
@@ -384,7 +389,7 @@ func _look_around(mp: Vector3, hid: int, reach: float, Z: float, out: bool) -> v
 			"station": if out and (Game.stations.has(d.n) or Game.fog.knows(d.p)): add.call(d.p, Kit.ICE, 4.6, d == ride, "ring", "open" if Game.stations.has(d.n) else "")
 			"beacon": if out: add.call(d.p, Color.WHITE, 0.45 if Game.bosses_down.has(d.boss) else 0.62, d.boss == nxt, "skull", d.boss)
 			"chest", "gacha", "arcade":
-				if Game.poi.opened.has(id): continue
+				if Game.poi.resting(id): continue
 				if out and not Game.found.has(str(id)) and d.p.distance_to(mp) > NEARBY or not out and (t == "arcade" or not Waves.inside(d.p)): continue
 				if out and t == "chest" and Game.poi.camp_of(id) >= 0 and not Enemies.I.quiet(Game.poi.camp_of(id)): continue      # part of a camp
 				add.call(d.p, Color.WHITE, 0.8, false, t)

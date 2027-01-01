@@ -22,6 +22,7 @@ class Volley:
 	var own: Node3D; var dm := 1.0; var who := ""; var el := 0; var hers := false      # who fired it, how hard they hit, what to call them if you die of it
 	var slot := 0                  # where its pictures begin
 	var ends := PackedFloat32Array()      # how long each of them flies: walls stop them, and so can you. Empty: all as long as the volley
+	var free := PackedFloat32Array()      # and how long without Drawing the Line, which comes and goes
 	func far(t: float) -> float: return r0 + s * t + 0.5 * a * t * t
 	func spot(i: int, t: float) -> Vector3:
 		var d := dirs[i] if w == 0.0 else dirs[i].rotated(Vector3.UP, w * (1.0 - exp(-0.9 * t)))
@@ -96,6 +97,7 @@ func add(d: Dictionary, by: Enemy = null) -> void:
 	if v.row != Vector3.ZERO and v.row.is_finite():
 		v.b0 = 1e9; v.b1 = -1e9; for q in v.base: var x := q.dot(v.row); v.b0 = minf(v.b0, x); v.b1 = maxf(v.b1, x)
 	if not v.hers: _walls(v)
+	if not Gags.I.walls.is_empty(): _fence(v, false)
 	live.append(v); fired += v.dirs.size(); v.slot = head; visible = true; gone = maxf(gone, v.t0 + v.life)
 	var c: int = d.get("c", 0); var c2: int = d.get("c2", c); var look: int = d.get("look", 0); v.size *= [1.0, 1.15, 1.2, 1.1, 1.0, 1.15, 1.15, 0.95, 1.1, 1.2, 1.3, 1.25, 1.25][look]; var hit := v.size * float(HIT[look]); d["hit"] = hit
 	var soft := Vector4(v.s, v.a, v.r0, 0.0); var nm := v.dirs.size()
@@ -106,18 +108,45 @@ func add(d: Dictionary, by: Enemy = null) -> void:
 
 func _walls(v: Volley) -> void:
 	## Where does each of them hit something? Looked up once, when it is fired: along the straight ones in one go, along the others in a few steps.
-	var k := 1 if v.w == 0.0 and v.a == 0.0 else 4; v.ends.resize(v.dirs.size()); v.ends.fill(v.life)
+	var k := 1 if v.w == 0.0 and v.a == 0.0 else 4; v.ends.resize(v.dirs.size()); v.ends.fill(v.life); var out := Gags.I.bodies()
 	for i in v.dirs.size():
 		var a := v.spot(i, 0.0)
 		for s in k:
-			var t := v.life * (s + 1) / k; var b := v.spot(i, t); var h := Combat.I._ray(a, b, 1)
+			var t := v.life * (s + 1) / k; var b := v.spot(i, t); var h := Combat.I._ray(a, b, 1, out)
 			if not h.is_empty(): v.ends[i] = maxf(v.life * (s + a.distance_to(h.position) / maxf(a.distance_to(b), 0.01)) / k, 0.05); break
 			a = b
+
+## Drawing the Line stops all of them, hers as well. Where they meet it is worked out when one of both is new, and again when it is gone, a few hundred
+## shots per frame, because a full sky at once would be felt.
+const FENCED := 700
+const STEPS := 12              # how many straight pieces stand for the way of one that turns or changes its speed
+var todo: Array[Volley] = []
+func fence() -> void: todo = live.duplicate()
+func _fence(v: Volley, drawn := true) -> void:
+	if v.free.is_empty():
+		if Gags.I.walls.is_empty(): return
+		if v.ends.is_empty(): v.ends.resize(v.dirs.size()); v.ends.fill(v.life)
+		v.free = v.ends.duplicate()
+	var age := maxf(now - v.t0, 0.0); var k := 1 if v.w == 0.0 and v.a == 0.0 else STEPS
+	for i in v.dirs.size():
+		if v.ends[i] <= age: continue      # over already
+		var end := v.free[i]
+		if not Gags.I.walls.is_empty():
+			var a := v.spot(i, age); var t := age
+			for s in k:
+				var t2 := lerpf(age, v.free[i], float(s + 1) / k); var b := v.spot(i, t2); var hit := 2.0
+				for w in Gags.I.walls: hit = minf(hit, Gags.I.meets(w, a, b))
+				if hit <= 1.0: end = lerpf(t, t2, hit); break
+				a = b; t = t2
+		if is_equal_approx(end, v.ends[i]): continue
+		v.ends[i] = end
+		if drawn: var q := (v.slot + i) % CAP; var x := multimesh.get_instance_transform(q); x.basis.y.y = end; multimesh.set_instance_transform(q, x)
 
 func _stop(v: Volley, i: int) -> void:
 	## This one is over, a fifth of a second from now for the eye and at once for everybody else.
 	if v.ends.is_empty(): v.ends.resize(v.dirs.size()); v.ends.fill(v.life)
-	var t := maxf(now - v.t0, 0.0); v.ends[i] = minf(v.ends[i], t); var s := (v.slot + i) % CAP; var x := multimesh.get_instance_transform(s); x.basis.y.y = minf(x.basis.y.y, t + 0.2) if now >= v.t0 else 0.0; multimesh.set_instance_transform(s, x); until[s] = minf(until[s], now + 0.2)
+	var t := maxf(now - v.t0, 0.0); v.ends[i] = minf(v.ends[i], t); if not v.free.is_empty(): v.free[i] = v.ends[i]
+	var s := (v.slot + i) % CAP; var x := multimesh.get_instance_transform(s); x.basis.y.y = minf(x.basis.y.y, t + 0.2) if now >= v.t0 else 0.0; multimesh.set_instance_transform(s, x); until[s] = minf(until[s], now + 0.2)
 func leave(e: Node3D) -> void:
 	## Whoever falls takes everything they fired along.
 	for v in live.duplicate(): if v.own == e and not v.hers: for i in v.dirs.size(): _stop(v, i)
@@ -137,6 +166,7 @@ func count() -> int: return live.reduce(func(n, v): return n + v.dirs.size(), 0)
 
 func _process(dt: float) -> void:
 	rate = move_toward(rate, rate_to, dt * 5.0); now += dt * rate; mat.set_shader_parameter("now", now); graze_t = maxf(graze_t - dt, 0.0)
+	var n := FENCED; while n > 0 and not todo.is_empty(): var v: Volley = todo.pop_back(); n -= v.dirs.size(); if v in live: _fence(v)
 	var i := 0
 	while i < live.size():
 		if now > live[i].t0 + live[i].life: live[i] = live[-1]; live.pop_back()

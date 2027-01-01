@@ -28,7 +28,7 @@ var veiled := {}               # who -> until when monsters cannot see them
 var gilded := {}               # who is on Paid Leave
 var stacks := {}               # who -> [how many Dodgeballs caught, until when], and the same for an Angry Stare
 var baits: Array = []          # Rubber Ducks, for monsters to run after
-var walls: Array = []          # {a, b, t, n}
+var walls: Array = []          # {a, b, t, n, body, at, u, v, step, h}, see _wall
 var doors := {}                # who -> {a, b, t, n}
 var courses := {}              # who -> the last three elements
 var desk := -9.0               # you stand near a Standing Desk until then
@@ -172,8 +172,8 @@ func _set_up(p: Combat.Proj, dir: Vector3, flat: Vector3) -> void:
 	p.pos = _stand(p.pos + flat * minf(2.0, Vector2(o.x, o.z).length() * 0.5), 1.0); if to.distance_to(p.pos) > 0.3: p.dirv = (to - p.pos).normalized()
 static func face(src: Node3D, from: Vector3) -> Vector3:
 	## Where somebody looks right now.
-	if src is Player or src is Mate and not src.remote: return (src.aim_point() - from).normalized()
-	if src is Mate: return src.look_dir()
+	if src is Player: return (src.attack_point(from) - from).normalized()
+	if src is Mate: return (src.aim_point() - from).normalized() if not src.remote else src.look_dir()
 	if src is Puppet: return Vector3(-sin(src.ty) * cos(src.pitch), sin(src.pitch), -cos(src.ty) * cos(src.pitch))
 	return Vector3.FORWARD
 
@@ -225,21 +225,67 @@ func _course(p: Combat.Proj, dir: Vector3) -> void:
 	Combat.I._trigger(p, p.pos, dir)
 
 func _wall(p: Combat.Proj, flat: Vector3, first: bool) -> void:
-	var at := Combat.I._floor(p.pos + (flat * 4.0 if first else Vector3.ZERO)); var side := flat.cross(Vector3.UP).normalized() * 4.5 * p.size; if walls.size() > 7: walls[0].n.queue_free(); walls.pop_front()
-	var n := Node3D.new(); add_child(n); var w := {"a": at - side, "b": at + side, "t": p.life, "life": p.life, "n": n}; walls.append(w); seq += 1
+	## As solid as the landscape: it stops shots and players from either side, and they can stand on it.
+	if walls.size() > 7: _unwall(0)
+	var at := _soil(p.pos + (flat * 4.0 if first else Vector3.ZERO)); var side := flat.cross(Vector3.UP).normalized() * 4.5 * p.size
+	var n := Node3D.new(); var body := StaticBody3D.new(); body.collision_layer = 1; body.collision_mask = 0; body.position.y = -SUNK; n.add_child(body)
+	var w := {"a": at - side, "b": at + side, "t": p.life, "life": p.life, "n": n, "body": body, "at": at, "u": side.normalized(), "v": flat, "step": side.length() / 3.2, "h": []}
 	for i in 7:
-		var q := Combat.I._floor(at + side * (i - 3) / 3.2 + Vector3.UP); var b := MeshInstance3D.new(); b.mesh = _rock(i); b.position = q - at + Vector3.DOWN * 3.2; b.rotation.y = i * 1.7; n.add_child(b); Fx.debris(q, Color("8a7560"), 5, 7.0)
-	n.position = at; Sfx.at("boom", at, -3.0, 0.7)
+		var q := _soil(at + side * (i - 3) / 3.2 + Vector3.UP); q.y = clampf(q.y, at.y - 3.0, at.y + 3.0); w.h.append(q.y - at.y)
+		var b := MeshInstance3D.new(); b.mesh = _rock(i); b.set_meta("y", q.y - at.y); b.position = q - at + Vector3.DOWN * SUNK; b.rotation.y = i * 1.7; n.add_child(b); Fx.debris(q, Color("8a7560"), 5, 7.0)
+	for i in 6:      # from rock to rock, so that there are no gaps to shoot through and the top is one path
+		var l := PackedVector3Array(); for k in 2: for z in [-DEEP, DEEP]: for y in [-0.6, TALL]: l.append(w.u * ((i + k - 3) * w.step + (-0.6 if i + k == 0 else (0.6 if i + k == 6 else 0.0))) + w.v * z + Vector3.UP * (w.h[i + k] + y))
+		var x := ConvexPolygonShape3D.new(); x.points = l; var cs := CollisionShape3D.new(); cs.shape = x; body.add_child(cs)
+	walls.append(w); seq += 1; n.position = at; add_child(n); if Barrage.I: Barrage.I.fence()
+	Sfx.at("boom", at, -3.0, 0.7)
 	for e in Enemies.I.list: if not e.dead and p.c.team == 0: var cp := Geometry3D.get_closest_point_to_segment(e.global_position, w.a, w.b); if cp.distance_to(e.global_position) < e.rad + 1.6: Combat.I._strike(p, e, ((e.global_position - cp).normalized() + Vector3.UP * 0.5).normalized(), e.center())
+const TALL := 3.3              # how high a wall is, half as deep as DEEP says, and how far below its place it starts
+const DEEP := 0.65
+const SUNK := 3.4
+func _soil(q: Vector3) -> Vector3:      # the floor below, not the top of another wall
+	var h := Combat.I._ray(q + Vector3.UP * 0.5, q + Vector3.DOWN * 40.0, 1, bodies()); return h.position if h else Vector3(q.x, World.I.height(q.x, q.z, q.y), q.z)
+func bodies() -> Array[RID]:
+	var l: Array[RID] = []; for w in walls: l.append(w.body.get_rid())
+	return l
+func _base(w: Dictionary, q: Vector3) -> float:      # how high the ground below a wall is there
+	var k := clampf((q - w.at).dot(w.u) / w.step + 3.0, 0.0, 6.0); var i := mini(int(k), 5); return w.at.y + lerpf(w.h[i], w.h[i + 1], k - i)
+func _over(w: Dictionary, q: Vector3, more := 0.0) -> bool: var o: Vector3 = q - w.at; return absf(o.dot(w.v)) < DEEP + more and absf(o.dot(w.u)) < w.step * 3.0 + 0.6 + more
+func meets(w: Dictionary, a: Vector3, b: Vector3) -> float:
+	## How far along the way from a to b it meets this wall, from 0 to 1, or 2 when it does not. For bullets that nothing else looks at, see Barrage.
+	var o: Vector3 = a - w.at; var d := b - a; var t0 := 0.0; var t1 := 1.0
+	for q in [[w.v, DEEP], [w.u, w.step * 3.0 + 0.6]]:
+		var x: float = o.dot(q[0]); var y: float = d.dot(q[0])
+		if absf(y) < 1e-5:
+			if absf(x) > q[1]: return 2.0
+			continue
+		var p0: float = (-q[1] - x) / y; var p1: float = (q[1] - x) / y; t0 = maxf(t0, minf(p0, p1)); t1 = minf(t1, maxf(p0, p1)); if t0 > t1: return 2.0
+	var q0 := a + d * t0; var q1 := a + d * t1; var h0 := q0.y - _base(w, q0) - TALL; var h1 := q1.y - _base(w, q1) - TALL
+	if h0 > 0.0 and h1 > 0.0 or h0 < -TALL - 1.0 and h1 < -TALL - 1.0: return 2.0
+	return t0 if h0 <= 0.0 else lerpf(t0, t1, h0 / (h0 - h1))      # from above, through its top
+func _lift(w: Dictionary) -> void:
+	## Whoever it rises under goes up with it. Every game does this for its own player.
+	var pl := Game.player; if pl == null or not _over(w, pl.global_position, 0.38): return
+	var q := pl.global_position; var top: float = _base(w, q) + TALL + w.body.position.y; if q.y >= top or q.y < top - TALL - 1.5: return
+	var o: Vector3 = q - w.at; var z: float = o.dot(w.v)
+	if not Combat.I._ray(pl.center(), Vector3(q.x, _base(w, q) + TALL + 1.9, q.z), 1 | 8, bodies()).is_empty():      # no room up there: to the side
+		pl.global_position = q + w.v * ((1.0 if z >= 0.0 else -1.0) * (DEEP + 0.42) - z); return
+	var far: float = w.step * 3.0 + 0.3; var x: float = o.dot(w.u); q += w.v * (clampf(z, 0.15 - DEEP, DEEP - 0.15) - z) + w.u * (clampf(x, -far, far) - x)      # not on the very edge
+	q.y = top + 0.01; pl.global_position = q; pl.velocity.y = maxf(pl.velocity.y, 0.0)
+func _unwall(i: int) -> void:
+	## What was put down on top of it comes down with it.
+	var w: Dictionary = walls[i]; var on := func(q: Vector3) -> bool: return _over(w, q) and q.y > _base(w, q) + TALL - 0.5 and q.y < _base(w, q) + TALL + 0.5
+	for p in Combat.I.projs: if p.d.kind in ["nest", "mine", "sentry"] and on.call(p.pos): p.pos.y -= TALL
+	for z in Combat.I.zones: if on.call(z.pos): z.pos.y -= TALL; if is_instance_valid(z.node): z.node.position.y -= TALL
+	w.n.queue_free(); walls.remove_at(i); if Barrage.I: Barrage.I.fence()
 static var _rocks: Array = []
 static func _rock(i: int) -> Mesh:
 	if _rocks.is_empty():
 		for k in 3: var m := Mk.new(); m.at(Vector3(0, 1.6, 0), Vector3(0.06 * k, k, 0.08 - 0.07 * k)); m.box(Vector3.ZERO, Vector3(1.5, 3.4 + 0.5 * k, 1.1), Color("8f7d68").darkened(0.08 * k), 0.55); m.at(Vector3(0.5, 0.6, 0.35), Vector3(0.2, k, 0.3)); m.box(Vector3.ZERO, Vector3(0.7, 1.5, 0.7), Color("a59279"), 0.5); _rocks.append(m.mesh())
 	return _rocks[i % 3]
-func walled(a: Vector3, b: Vector3) -> bool:
+func walled(a: Vector3, b: Vector3, tall := 5.0) -> bool:
 	## Does this step lead through a wall? Asked by monsters that walk, and by their shots.
 	for w in walls:
-		if w.t <= 0.0 or absf(a.y - w.a.y) > 5.0: continue
+		if w.t <= 0.0 or absf(a.y - w.a.y) > tall: continue
 		var p0 := Vector2(w.a.x, w.a.z); var p1 := Vector2(w.b.x, w.b.z); var q := Vector2(b.x, b.z); var cp := Geometry2D.get_closest_point_to_segment(q, p0, p1)
 		if cp.distance_to(q) < 0.9 and cp.distance_to(q) < Geometry2D.get_closest_point_to_segment(Vector2(a.x, a.z), p0, p1).distance_to(Vector2(a.x, a.z)) or Geometry2D.segment_intersects_segment(Vector2(a.x, a.z), q, p0, p1) != null: return true
 	return false
@@ -601,8 +647,9 @@ func _physics_process(dt: float) -> void:
 		if randf() < dt * 12.0: Fx.p(s.e.center() + Fx.rv() * s.e.rad, Vector3(0, 1.5, 0), Color("a8ff5a"), 0.5, 0.2, 0.02)
 		if s.t <= 0.0: sick.erase(id); _burst_out(s, s.e.center())
 	for i in range(walls.size() - 1, -1, -1):
-		var w: Dictionary = walls[i]; w.t -= dt; var u := smoothstep(0.0, 0.18, w.life - w.t) * smoothstep(0.0, 0.4, w.t); for b in w.n.get_children(): b.position.y = lerpf(-3.4, -0.2, u) + b.get_meta("y", 0.0)
-		if w.t <= 0.0: w.n.queue_free(); walls.remove_at(i)
+		var w: Dictionary = walls[i]; w.t -= dt; var u := smoothstep(0.0, 0.18, w.life - w.t) * smoothstep(0.0, 0.4, w.t); for b in w.n.get_children(): if b != w.body: b.position.y = lerpf(-SUNK, -0.2, u) + b.get_meta("y", 0.0)
+		w.body.position.y = lerpf(-SUNK, 0.0, u); if w.life - w.t - dt < 0.18: _lift(w)
+		if w.t <= 0.0: _unwall(i)
 	for id in doors.keys():
 		var w: Dictionary = doors[id]; w.t -= dt; for n in w.n: n.rotate_object_local(Vector3.BACK, dt * 2.0); n.scale = Vector3.ONE * clampf(w.t * 3.0, 0.05, 1.0); if randf() < 0.3: Fx.p(n.position + Fx.rv(), Vector3.ZERO, n.material_override.albedo_color, 0.4, 0.14, 0.02)
 		if w.t <= 0.0: for n in w.n: n.queue_free(); doors.erase(id)

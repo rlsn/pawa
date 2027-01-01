@@ -220,8 +220,12 @@ func _keys(r: Rect2, k: float) -> void:
 	if pad:
 		for q in [["padsens", Loc.t("Stick sensitivity"), 0.3, 2.5, "%.2f" % Game.settings.padsens], ["rumble", Loc.t("Vibration"), 0.0, 1.0, "%d%%" % roundi(Game.settings.rumble * 100.0)]]:
 			var mid := y + g * 0.5; Kit.text(self, Vector2(lx, mid + 6), q[1], 16, Color(1, 1, 1, k), "bold", 0, w * 0.62 - 50); slider(q[0], Rect2(cx, mid - 4, cw - 56, 8), inverse_lerp(q[2], q[3], Game.settings[q[0]]), _set_slider.bind(q[0], q[2], q[3])); Kit.text(self, Vector2(cx + cw, mid + 6), q[4], 15, Kit.SUN, "num", 2); y += g
-		Kit.text(self, Vector2(lx, y + g * 0.5 + 6), Loc.t("Aim assist"), 16, Color(1, 1, 1, k), "bold", 0, w * 0.62 - 50)
-		for i in 2: pill("assist%d" % i, Rect2(cx + i * (cw * 0.5 + 4), y + 2, cw * 0.5 - 4, g - 5), Loc.t("On") if i == 0 else Loc.t("Off"), Game.settings.assist == (i == 0), func(): dirty = 0.5; Game.settings.assist = i == 0)
+		Kit.text(self, Vector2(lx, y + g * 0.5 + 6), Loc.t("Controller aim"), 16, Color(1, 1, 1, k), "bold", 0, w * 0.42 - 50)
+		var modes := [Loc.t("Auto-aim"), Loc.t("Aim assist"), Loc.t("Off")]
+		var step := (w * 0.58 - 30.0) / modes.size()
+		for i in modes.size():
+			pill("assist%d" % i, Rect2(r.position.x + w * 0.42 + i * step, y + 2, step - 6, g - 5), modes[i], Pad.aim_mode() == i, func():
+				dirty = 0.5; Game.settings.assist = i != Pad.Aim.OFF; Game.settings.pad_auto = i == Pad.Aim.AUTO)
 	else: Kit.text(self, Vector2(lx, y + g * 0.5 + 6), Loc.t("Fire your two powers"), 16, Color(1, 1, 1, k), "bold", 0, w * 0.62 - 50); Kit.text(self, Vector2(cx + cw * 0.5, y + g * 0.5 + 6), Loc.t("Left and right mouse button"), 14, Color(Kit.DIM, k), "bold", 1, cw)
 	var both := mode == "pause" and not Game.practice; var bw := (w - 80.0) * 0.5
 	pill("keysreset", Rect2(r.end.x - 36 - bw, by, bw, 32), Loc.t("Back to the usual buttons") if pad else Loc.t("Back to the usual keys"), false, _usual)

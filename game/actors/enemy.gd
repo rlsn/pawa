@@ -6,6 +6,7 @@ var eid := 0
 var type := ""
 var def: Dictionary
 var level := 0.0
+var spawn_biome := -1          # keep the same health across region borders, including for late joiners
 var elite := -1                # what is wrong with it, see EnemyDB.ELITE
 var rank := 0                  # and how much: the tier of an elite, 1 to 3. 0 for everybody else
 var deck: Array = []
@@ -61,6 +62,8 @@ var credit := {}               # peer id -> damage, for kill credit
 var shares := {}               # of a boss: peer id -> [what it really lost to them, seconds since their first hit]
 var last_hit := {}             # peer id -> game time of the last hit that cost health
 var home := Vector3.ZERO
+var post := Vector3.INF         # the middle of the camp it belongs to, see _lets_go()
+var homeward := false          # gave up and is on its way back there
 var sep := Vector3.ZERO
 var lead_skill := 0.7            # 1 = perfect prediction, rolled per attack so dodging stays possible
 var shot_speed := 30.0
@@ -117,7 +120,10 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	var sc: float = up.size * (0.7 if bit else 1.0)
 	rad = def.r * sc; half = maxf(def.h, 0.05) * sc; flying = def.ai == "fly"
 	party = Enemies.I.party_in; aid = Enemies.I.aid_in
-	tough = ramp(Floors.place(lv) if t != "dummy" else lv); maxhp = (Floors.lasts(Floors.COMMON) * EnemyDB.part(t, lv, p) if t != "dummy" else float(def.hp)) * tough * up.hp * crowd(party + aid) * Asc.hp(false) * Floors.hp() * (0.3 if bit else 1.0); hp = maxhp
+	if spawn_biome < 0: spawn_biome = World.I.biome(p.x, p.z, p.y)
+	tough = ramp(Floors.place(lv) if t != "dummy" else lv)
+	var base_hp := Floors.monster_hp(spawn_biome) * EnemyDB.part(t, lv, p) if t != "dummy" else float(def.hp)
+	maxhp = base_hp * tough * up.hp * crowd(party + aid) * Asc.hp(false) * Floors.hp() * (0.3 if bit else 1.0); hp = maxhp
 	dm = Floors.bite(lv) * up.dmg * Asc.dmg() * Floors.dmg() * (0.6 if bit else 1.0)
 	rush = Tricks.rush(lv)
 	if not bit and t != "dummy":
@@ -218,7 +224,7 @@ func visuals(dt: float) -> void:
 		dt = lazy; lazy = 0.0
 	_spring_palette()
 	rig.rotation.y = yaw
-	if Net.is_host and target != null: rig.position = smooth.at(position) - position
+	if Net.is_host and (target != null or homeward): rig.position = smooth.at(position) - position
 	if frozen: fx_key = -1; rig.fx(maxf(flash, 0.0), Color(0.5, 0.9, 1.0, 0.8), Color(0.6, 0.85, 1.1)); Feel.bend(self, dt); return
 	Daily.wear(rig); rig.animate(dt if held <= 0.0 else 0.0, spd, grounded or flying, vel.y, 0.0, 0.0)
 	if winding: rig.atk = maxf(rig.atk, 0.55)
@@ -472,7 +478,9 @@ func think(dt: float) -> void:
 		if randf() < 0.22: strafe = -strafe
 	if not is_instance_valid(target) or target.down:
 		_drop_target()
-		_physics((home - position).limit_length(1.0) * def.sp * 0.3 if position.distance_to(home) > 6.0 else Vector3.ZERO, dt); return
+		var back := home - position; homeward = homeward and back.length() > 6.0
+		if homeward: yaw = lerp_angle(yaw, atan2(-back.x, -back.z), 1.0 - exp(-dt * 7.0))
+		_physics(back.limit_length(1.0) * def.sp * (0.8 if homeward else 0.3) if back.length() > 6.0 else Vector3.ZERO, dt); return
 	var to: Vector3 = target.center() - center()
 	var flat := Vector3(to.x, 0, to.z); var dist := flat.length()
 	var dir := flat / maxf(dist, 0.01)
@@ -612,11 +620,20 @@ func _retarget() -> void:
 			if boss or World.I.gt - last_hit.values().reduce(func(a, b): return maxf(a, b), -99.0) < Goals.SULK: continue
 			d *= 0.3
 		if not boss and Enemies.I.sheltered(p.global_position): continue
+		if p.pid != brat and _lets_go(p): continue
 		if tame() and Enemies.I.in_town(p.global_position): continue
 		if Game.has_perk(p.pid, "lead"): d *= LEAD if not p is Mate else Mates.LEAD
 		if p.pid == brat: d *= 0.05
 		if d < best: best = d; b = p
 	target = b; if b == null: provoked = false
+	homeward = b == null and post.is_finite() and (homeward or position.distance_to(home) > 12.0)
+
+const LEASH := 75.0           # metres from its camp: whoever gets further away than that has got away
+const NEAR_CAMP := 45.0       # and has to come this close again before those who turned round care, so that nobody dithers at the edge
+const GRUDGE := 5.0           # seconds a hit keeps it going all the same, or camps could be shot empty from out there
+func _lets_go(p: Node3D) -> bool:
+	if not post.is_finite() or World.I.gt - last_hit.get(p.pid, -99.0) < GRUDGE: return false
+	return p.global_position.distance_to(post) > (NEAR_CAMP if homeward else LEASH)
 
 func tame() -> bool:
 	## Stays out of towns, and leaves whoever is in one alone. Not when somebody hit it first, or asked for the fight.
