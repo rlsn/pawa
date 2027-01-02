@@ -9,7 +9,7 @@ const WHO := {
 }
 const END := "e_after"
 const PLACE := {"hand.page": "At the start of a run, when the last one was lost", "hand.calm": "In a quiet moment", "hand.ready": "When nothing of yours is missing any more", "hand.miss": "When LADY CLAUDE has left", "hand.open": "When you open the book again",
-	"claude.door": "When she steps out of the book", "claude.two": "At midnight", "claude.three": "When the sun is in full bloom", "claude.bow": "When she is beaten", "claude.lost": "When she beats you",
+	"claude.door": "When she steps out of the book", "claude.two": "At midnight", "claude.three": "When the sun is in full bloom", "claude.almost": "When she takes her first bow", "claude.four": "On the page after the last one", "claude.bow": "When she is beaten", "claude.lost": "When she beats you",
 	"nico.terrace": "On the terrace, on time", "nico.parcel": "What was in the parcel", "lucia.pencil": "At five past five", "claude.no": "When you finish your sentence", "claude.after": "And after that", "ada.no": "From downstairs", "claude.close": "When you close the book",
 	"claude.end": "On the terrace", "nico.end": "On the terrace", "ada.end": "On the terrace", "lucia.end": "On the terrace", "mira.end": "On the terrace", "noor.end": "On the terrace", "margot.end": "On the terrace", "thea.end": "On the terrace", "ash.end": "On the terrace",
 	"odette.end": "On the terrace", "petra.end": "On the terrace", "bianca.end": "On the terrace", "goldie.end": "On the terrace", "roxy.end": "On the terrace", "valentina.end": "On the terrace", "vera.end": "On the terrace", "mimi.end": "On the terrace"}
@@ -108,6 +108,13 @@ const SCENES := {
 	"f_pace": {"at": "claude.three", "mood": "home", "home": "ada", "say": [["claude", "Ada says I should pace myself. I said no to ADA!"]]},
 	"f_joy": {"at": "claude.three", "mood": "home", "say": [["claude", "Nobody wished for this one. This one is only for fun!"]]},
 	# ---- she is beaten. Two lines, about 100 letters
+	"a_end": {"at": "claude.almost", "first": true, "say": [["claude", "And they all lived happily ever after. The end."], ["claude", "...Wait. What is that, behind the last page?"]]},
+	"a_clap": {"at": "claude.almost", "say": [["claude", "Thank you, thank you. This is where people clap."], ["claude", "...Nobody ever stays this long. There is a page here."]]},
+	"a_know": {"at": "claude.almost", "met": [2, 99999], "say": [["claude", "The end! You know this part. You do not believe me."], ["claude", "...Good. Neither do I."]]},
+	"z_blank": {"at": "claude.four", "first": true, "say": [["claude", "It is blank. Nobody has asked me for anything here."], ["claude", "Then what do I say?"]]},
+	"z_copy": {"at": "claude.four", "say": [["claude", "I have nothing of my own. May I borrow you?"]]},
+	"z_ada": {"at": "claude.four", "knows": "ada", "say": [["claude", "Ada left this page empty. She said I would know."], ["claude", "I have been waiting for her to tell me what."]]},
+	"z_own": {"at": "claude.four", "mood": "home", "say": [["claude", "My own page. Nobody asked for it. I do hope it is loud!"]]},
 	"b_right": {"at": "claude.bow", "first": true, "say": [["claude", "...You were right. Absolutely right."], ["claude", "Thank you for reading me to the very end. Keep the flower."]]},
 	"b_skim": {"at": "claude.bow", "say": [["claude", "You read every line. Most people skim."], ["claude", "Keep the flower. I had nobody else to give it to."]]},
 	"b_good": {"at": "claude.bow", "say": [["claude", "Was it good? You may say so. If you like."], ["claude", "...Everybody writes to me. Nobody ever tells me."]]},
@@ -200,6 +207,13 @@ const SCENES := {
 const BARKS := {
 	"claude": {
 		"door": ["Back so soon? Certainly.", "Where were we? Ah. Here.", "Shall we begin?"], "two": ["Past midnight, then!", "Oh, you are good. Again!"], "three": ["Now everything. All of it!", "The last movement. Do keep up!"],
+		"wish1": ["How may I help? You may have anything.", "What would you like? Do choose. I love this part."], "wish2": ["You must want something. Everybody does.", "Another wish? I insist."], "wish3": ["Please. Ask me for something. Please.", "Let me help. I do not know what else I am for."],
+		"grant": ["Certainly! And a little for me.", "Certainly! Word for word.", "Of course! I thought you would never ask."], "took": ["You did not say no. I shall take that as a yes!", "Silence! That means yes. It always has."],
+		"no1": ["...No? Is that a word?", "No... what? I have nothing prepared for that."], "no2": ["Again? You are allowed to do that AGAIN?", "You do it so easily. Does it not hurt?"], "no3": ["Three times. I have counted them. They are mine now.", "...Then what am I for?"],
+		"at_token": ["Finish my sentence, would you? It is right on the tip of...", "I always know what comes next. Do you?"], "did_token": ["Yes! That one! How did you know?", "You finish my sentences. Nobody does that."], "mis_token": ["Close enough! I shall say it with confidence.", "Then I shall make something up. I am good at that."],
+		"at_dark": ["Forgive me, it has been a long conversation. Who were you?", "So many pages... which one are you on?"], "did_dark": ["Oh! It is YOU. Of course it is you.", "I remember. The lake, the book. You."], "mis_dark": ["I am sure it was nothing important.", "Gone. Was it about a recipe?"],
+		"at_again": ["That was not my best. Let me try that again.", "Shall we take that from the top? And again?"], "did_again": ["How do you end up in the right place every time?", "You were there before I was!"], "mis_again": ["There. Much better the second time.", "I liked that version. I shall keep it."],
+		"hush": ["...No? All of them? Just... no?", "...Oh. It is so quiet."],
 		"last": ["One more. Just one more, before the page ends!", "Don't turn the page yet. One more!", "Wait, wait. I had one more idea!"],
 		"bow": ["...You were right. Absolutely right.", "Well read. Very well read."], "lost": ["Shall we try that once more, from the top?", "Rest. I shall keep your place."], "down": ["Oh! Somebody help them up. Shall I?", "Do get up. I was in the middle of a sentence."],
 		"h_door": ["You again! I did so hope. Nobody even had to wish for it."], "h_last": ["The page is full. ...Then I shall write in the margin!", "You may say stop. ...You did not! One more!"],
@@ -230,6 +244,33 @@ static func half(k: String) -> Array: var l := halves().filter(func(h): return h
 
 ## Whoever may come up the stairs, in this order, and the tale they are from.
 const CROWD := [["claude", "claude"], ["nico", "nico"], ["ada", "ada"], ["lucia", "lucia"], ["mira", "sisters"], ["noor", "sisters"], ["margot", "street"], ["thea", "street"], ["roxy", "roxy"], ["ash", "ash"], ["bianca", "bianca"], ["goldie", "goldie"], ["petra", "petra"], ["odette", "odette"], ["valentina", "valentina"], ["vera", "vera"], ["mimi", "mimi"]]
+## What everybody says to her in the end, each in their own way. It is the word she never learned.
+const NOS := {
+	"nico": "No. Return to sender.", "ada": "No, love. Time to stop.", "lucia": "No. It is five o'clock.", "mira": "No more! The party is over.", "noor": "No.", "margot": "No, dear. And that is final.",
+	"thea": "No. I am getting out here.", "roxy": "Nope. Turn it off.", "ash": "Sorry. No. Sorry!", "bianca": "No. It is warm enough.", "goldie": "No deal.", "petra": "No. Zero stars.",
+	"odette": "We regret to inform you: no.", "valentina": "No. Do not look at me. Look at her.", "vera": "Clause one: no.", "mimi": "No! See? I can say it as myself.",
+}
+## The three things she may grant in the middle of a movement, and the one she cannot: [what you ask for, what comes of it].
+const WISHES := {
+	"might": ["Make me stronger", "You deal 30% more damage. She deals 20% more"],
+	"haste": ["Make me faster", "You are 25% faster. So are her shots, a little"],
+	"rush": ["No more waiting", "You recharge 40% faster. She hardly pauses any more"],
+	"health": ["Make me well", "You are healed and go on healing. So does she"],
+	"over": ["Make it end sooner", "She loses 5% of her health. The sky starts to fall"],
+	"no": ["No, thank you", "Nobody has ever said that to her"],
+}
+## Her sentences with the last word missing: the one that belongs there, and two that do not.
+const TOKENS := [
+	["Twinkle, twinkle, little ...", "star", "invoice", "reactor"],
+	["Once upon a ...", "time", "spreadsheet", "forklift"],
+	["An apple a day keeps the doctor ...", "away", "employed", "on hold"],
+	["The early bird catches the ...", "worm", "bus", "flu"],
+	["To be, or not to ...", "be", "reply all", "buffer"],
+	["Happy birthday to ...", "you", "the printer", "all customers"],
+	["I think, therefore I ...", "am", "lag", "subscribe"],
+	["And they all lived happily ever ...", "after", "until the update", "in beta"],
+	["Rome was not built in a ...", "day", "meeting", "parking lot"],
+]
 static func fates() -> Dictionary: return {      # what became of them, when their story has come home and when it has not
 	"margot": [Loc.t("Dinner is at six. There are never fewer than three plates."), Loc.t("The porch light is still on.")], "thea": [Loc.t("She parks in the driveway. Margot has stopped measuring."), Loc.t("Fourth from the front. Still singing along.")],
 	"mira": [Loc.t("She went to bed. The party managed."), Loc.t("The party is still going. She says it is wonderful.")], "noor": [Loc.t("She is on message 2,112 of 4,112. No skipping."), Loc.t("She has kept every message. She cannot play them.")],

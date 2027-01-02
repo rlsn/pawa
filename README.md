@@ -141,7 +141,7 @@ Each of them has a file in `game/core/tales/` with who they are, what they say a
 - **The clock**: `Ploy.stop` holds the health of a boss at twelve marks for whoever is ahead of a fight of `Ploy.LEAST` seconds, and starts one of the two. `pace0` to `pace7` of the playtest bot measure it with endless damage, or with `PACE=1` for an ordinary build.
 - **Ailments** (`curse.gd`, carried by `jinx.gd`): what takes something else than health. `Curse.K` lists them, `Jinx.OF` says who uses which.
 
-LADY CLAUDE has none of this.
+**LADY CLAUDE** has her own (`opus.gd`, in place of `Ploy`): four movements with a wish and a centrepiece in each of the first three (`Opus.GATES` says at what health and not before which second), a bow that is not the end, and a last page that ends with everybody the players have met. What may be wished for, her unfinished sentences and what everybody says to her are in `core/tales/claude.gd`. `opus0` to `opus3` of the playtest bot play each part, `pacelady` measures the whole fight with endless damage, `ladydance` how often each spell hits, and `LOOK=dark,turn` with `opuslook` takes pictures.
 
 ## The world
 

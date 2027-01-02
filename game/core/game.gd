@@ -580,7 +580,7 @@ static func _crew(l: Array, ks: Array, more: Dictionary) -> Array:
 	if ps.size() == 2: ps[0].other = ps[1].slots; ps[1].other = ps[0].slots; ps[0].other_pot = ps[1].pot; ps[1].other_pot = ps[0].pot
 	for p in ps: p.tidy = "filing" in ks; p.regen_mult = (1.0 + s.get("regen", 0.0)) * (0.5 if Floors.on("dry") else 1.0); p.boost = {"dm": (1.0 + s.get("dmg", 0.0)) * (2.0 if "allin" in ks else 1.0) * more.get("late", 1.0), "crit": s.get("crit", 0.0), "melee": s.get("melee", 0.0), "gold": more.get("gold", 0), "opinion": more.get("opinion", 0), "interest": more.get("interest", 0)}; p.reset()
 	return ps
-func dmg_mult() -> float: return (1.0 + stat("dmg")) * (Curse.CROSS_K if player and player.curse.cross > 0.0 else 1.0) * (1.6 if buff.rage > 0.0 else 1.0) * (1.5 if buff.five > 0.0 else 1.0) * (2.0 if has("allin") else 1.0) * (1.25 if chasing() else 1.0) * (Gags.DESK_K if Gags.I and Gags.I.desk > Fx.I.now else 1.0) * (1.0 + (stat("theme") if is_instance_valid(boss) and player and boss.position.distance_to(player.position) < 140.0 else 0.0))
+func dmg_mult() -> float: return (1.0 + stat("dmg")) * (1.3 if Opus.has("might") else 1.0) * (Curse.CROSS_K if player and player.curse.cross > 0.0 else 1.0) * (1.6 if buff.rage > 0.0 else 1.0) * (1.5 if buff.five > 0.0 else 1.0) * (2.0 if has("allin") else 1.0) * (1.25 if chasing() else 1.0) * (Gags.DESK_K if Gags.I and Gags.I.desk > Fx.I.now else 1.0) * (1.0 + (stat("theme") if is_instance_valid(boss) and player and boss.position.distance_to(player.position) < 140.0 else 0.0))
 func learn(k: String, n: int) -> void:
 	## A module gets better for the rest of the run.
 	if practice: return

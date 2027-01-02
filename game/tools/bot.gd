@@ -1003,13 +1003,13 @@ func s_ladylook() -> void:
 	if what == "entry": return
 	l.intro = 0.01; await wait(0.2); var t0_ := 0.0
 	if what == "acts":
-		for ph in [2, 3]: l._next(ph); for t in [0.5, 0.9, 1.4, 3.4]: await wait(t); face(l.center()); await snap()
+		for ph in [2, 3, 4]: l._turn(ph); for t in [0.5, 0.9, 1.4, 3.4]: await wait(t); face(l.center()); await snap()
 		l._farewell(); for t in [0.6, 1.6, 2.2, 1.4, 2.6, 1.4, 5.0]:
 			await wait(t); if is_instance_valid(l): face(l.center())
 			await snap()
 		return
 	for q in what.split(","):
-		var ph := int(q.get_slice(":", 0)); if l.phase != ph: l._next(ph); await wait(l.BETWEEN + 0.3)
+		var ph := int(q.get_slice(":", 0)); if l.phase != ph: l._turn(ph); await wait(l.BETWEEN + 0.3)
 		l.queue.clear(); l.bag.clear(); l.act_cd = l._spell(q.get_slice(":", 1)); P.set_physics_process(false); P.global_position = Vector3(0, Terrace.Y + 0.1, 24); t0_ = 0.0
 		for t in [1.7, 1.6, 1.9, 1.6]: await wait(t); face(l.center() + Vector3(0, 1.5, 0)); await snap(); t0_ = maxf(t0_, Barrage.I.count())
 		print("  %s: %d in the air, %d fps, %d draws" % [q, t0_, Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]); l._clear(); Barrage.I.wipe(); await wait(0.5)
@@ -1027,8 +1027,9 @@ func s_lady() -> void:
 	P.global_position = Vector3(0, 3.0, Terrace.R - 9.0); await wait(0.1)
 	for i in 30: P.velocity = Vector3(0, 9, 34); await get_tree().physics_frame
 	check("nobody is thrown into the lake (%.1f)" % P.global_position.z, P.global_position.z < Terrace.R - 3.0 and P.global_position.y > Terrace.Y - 0.5); P.global_position = Vector3(0, 3.0, 30)
-	l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.2); check("the first phase ends at two thirds", l.phase == 2 and absf(l.hpf - 2.0 / 3.0) < 0.01 and l.rest_t > 0.0); l.take(1e8, 0, Vector3.ZERO, 1); check("she cannot be hurt between two phases", l.phase == 2); await wait(Lady.BETWEEN + 0.6)
-	check("then she goes on", l.card != "" and l.phase == 2); l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.2); check("the second at one third", l.phase == 3 and absf(l.hpf - 1.0 / 3.0) < 0.01); await wait(Lady.BETWEEN + 0.3); l.hp = l.maxhp * 0.05; await wait(0.3); check("she has one last spell", l.last_word)
+	l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.2); check("the first movement ends where the second begins", l.phase == 2 and absf(l.hpf - Lady.PARTS[1]) < 0.01 and l.rest_t > 0.0); l.take(1e8, 0, Vector3.ZERO, 1); check("she cannot be hurt between two phases", l.phase == 2); await wait(Lady.BETWEEN + 0.6)
+	check("then she goes on", l.card != "" and l.phase == 2); l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.2); check("and the second where the third does", l.phase == 3 and absf(l.hpf - Lady.PARTS[2]) < 0.01); await wait(Lady.BETWEEN + 0.3)
+	l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.5); check("she takes a bow, and the morning comes", l.phase == 3 and l.mock_t >= 0.0 and T.act_to == 4 and Barrage.I.count() == 0 and l.bow_t < 0.0); await _until(func(): return l.phase == 4, 12.0); check("but there is one more page", l.phase == 4 and T.act_to == 5 and l.mock_t < 0.0); await wait(Lady.BETWEEN + 0.3); l.hp = l.maxhp * 0.05; await wait(0.3); check("she has one last spell", l.last_word)
 	await wait(1.5); check("the sky is full of it (%d)" % Barrage.I.count(), Barrage.I.count() > 300); l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.4); check("she takes a bow, and every shot is gone", l.bow_t >= 0.0 and Barrage.I.count() == 0 and not Game.bosses_down.has("claude"))
 	await _until(func(): return Game.boss == null); await wait(0.5); check("and is gone", Game.bosses_down.has("claude") and Game.drops.items.size() > 5); Net.to_host("summon", [Terrace.ID]); await wait(0.3); check("once in a world", Game.boss == null and T.there); check("her book is a lift now", Game.lift_open() and Game.poi.nodes.has(Terrace.ID) and Game.poi._prompt(Terrace.ID, Game.poi.nodes[Terrace.ID].d).contains("lift")); await wait(1.0)
 
@@ -1045,7 +1046,7 @@ func s_ladyhost() -> void:
 	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": 1}; Enemies.I.paused = true; var l: Lady = await _lady(); check("she is here", l != null); l.intro = 0.02; await wait(0.3); l.take(1e9, 0, Vector3.ZERO, 1); await wait(0.3)
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 40.0)); await wait(9.0)
-	check("second phase", l.phase == 2); l.take(1e9, 0, Vector3.ZERO, 1); await wait(9.0); check("third phase", l.phase == 3); l.take(1e9, 0, Vector3.ZERO, 1); check("beaten", await _until(func(): return Game.bosses_down.has("claude"), 20.0)); check("the friend leaves", await _until(func(): return Game.puppets.is_empty(), 20.0))
+	check("second phase", l.phase == 2); l.take(1e9, 0, Vector3.ZERO, 1); await wait(9.0); check("third phase", l.phase == 3); l.take(1e9, 0, Vector3.ZERO, 1); check("and the page after that", await _until(func(): return l.phase == 4, 12.0)); await wait(6.5); l.take(1e9, 0, Vector3.ZERO, 1); check("beaten", await _until(func(): return Game.bosses_down.has("claude"), 20.0)); check("the friend leaves", await _until(func(): return Game.puppets.is_empty(), 20.0))
 
 func s_ladyjoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
@@ -1055,7 +1056,7 @@ func s_ladyjoin() -> void:
 	check("and so is she", await _until(func(): return Game.boss is Lady, 10.0)); var l := Game.boss as Lady; await wait(1.0); check("in the phase she is in, without another entrance (%d)" % l.phase, l.phase == 2 and l.intro <= 0.0 and l.cam == null); check("her sky as well", Terrace.I.act_to == 2)
 	check("her shots are here (%d)" % Barrage.I.fired, await _until(func(): return Barrage.I.count() > 60, 10.0))
 	Net.to_host("ehit", [[[l.eid, 1.0, 0, Vector3.ZERO]]])
-	check("the next phase comes at the same time", await _until(func(): return l.phase == 3, 20.0) and Terrace.I.act_to == 3); check("and her farewell", await _until(func(): return l.bow_t >= 0.0, 25.0))
+	check("the next phase comes at the same time", await _until(func(): return l.phase == 3, 20.0) and Terrace.I.act_to == 3); check("the page after that as well", await _until(func(): return l.phase == 4, 30.0) and Terrace.I.act_to == 5); check("and her farewell", await _until(func(): return l.bow_t >= 0.0, 25.0))
 	check("beaten for everybody", await _until(func(): return Game.bosses_down.has("claude"), 20.0)); await wait(0.5); var pl := got.filter(func(q): return q[0].e == "play"); check("counted as one game, once the host had told us about it", pl.size() == 1 and pl[0][0].m == "join" and not pl[0][1]); check("and she counts for us too", got.any(func(q): return q[0].e == "boss" and q[0].b == "claude" and q[0].l == 14)); Count.tap = Callable()
 
 func _dodge(secs: float, still: bool, mid := Vector3.ZERO, room := 100.0) -> Array:
@@ -1084,14 +1085,136 @@ func _dodge(secs: float, still: bool, mid := Vector3.ZERO, room := 100.0) -> Arr
 		keys[KEY_SPACE] = leap; P.bot = keys
 	return [hits, most]
 
+const TALE_C := preload("res://core/tales/claude.gd")
+func _opus(part: int, beat := 0) -> Lady:
+	## In the middle of that movement, with the clock as far as she needs it for what comes next.
+	Ploy.pace = true; Enemies.I.paused = true; P.god = true; P.bot = {"x": 1}; var l: Lady = await _lady(); l.intro = 0.02; await wait(0.3); if part > 1: l._turn(part); l.rest_t = 0.05; await wait(0.3)
+	l.hp = l.maxhp * (Lady.PARTS[part - 1] - 0.001); l.opus().beat = beat; l.opus().part_t = 70.0; return l
+func _put(at: Vector3) -> void: P.global_position = Vector3(at.x, Terrace.Y + 0.1, at.z); P.velocity = Vector3.ZERO
+func _over(l: Lady) -> void:
+	await _until(func(): return not l.ploy.on, 25.0); l.open_t = 0.0; l.opus().gap = 0.0
+
+func s_opuslook() -> void:
+	## For the eye. LOOK=wish,token,dark,again,mock,words,turn,twin,sides,choir
+	for k in OS.get_environment("LOOK").split(","):
+		var part: int = {"wish": 1, "token": 1, "dark": 2, "sides": 2, "again": 3, "mock": 3}.get(k, 4); var l: Lady = Game.boss if is_instance_valid(Game.boss) else await _opus(part); var o := l.opus(); if l.phase != part: l._turn(part); l.rest_t = 0.05; await wait(3.5)
+		o.gap = 99.0; P.set_physics_process(false); _put(Vector3(0, 0, 24)); l.queue.clear(); l.bag.clear(); l.act_cd = 99.0; l._clear(); Barrage.I.wipe()
+		match k:
+			"wish": o.wish()
+			"token", "dark", "again": o.piece(k)
+			"mock": l._next(4)
+			"choir": o.gap = 0.0; o.beat = 0; l.hp = l.maxhp * 0.12; o._come()
+			_: l.act_cd = l._spell(k)
+		for t in {"again": [1.5, 1.2, 1.6, 1.2, 1.0], "mock": [1.5, 1.7, 2.4, 1.0, 1.2, 4.5], "choir": [2.4, 1.3, 4.5, 8.0, 5.5, 3.0], "token": [1.0, 1.2, 2.0], "dark": [1.2, 3.0], "wish": [1.0, 2.0]}.get(k, [1.4, 1.5, 1.6, 1.6]): await wait(t); face(l.center() + Vector3(0, 1.5, 0)); await snap()
+		print("  -- %s: %d in the air, %d fps" % [k, Barrage.I.count(), Engine.get_frames_per_second()]); if o.on: o.finish(-1)
+		await wait(0.3)
+func s_opus0() -> void:
+	## How she may help: take it, say nothing, or say no.
+	var l: Lady = await _opus(1); var o := l.opus(); o.part_t = 5.0; l.take(1e9, 0, Vector3.ZERO, 1); await wait(0.2); check("too early: she finishes her thought first (%s)" % o.kind, o.on and o.kind == "hold" and l.phase == 1 and l.hpf > 0.9); l.take(1e9, 0, Vector3.ZERO, 1); check("and nothing gets through", l.hpf > 0.9)
+	o.left = 0.05; o.part_t = 70.0; await _until(func(): return o.kind == "wish", 6.0); check("then she asks how she may help", o.on and o.offers.size() == 4 and o.offers[3] == "no" and not o.offers.slice(0, 3).any(func(k): return k == "no")); await wait(0.6); check("nobody shoots while you choose (%d)" % Barrage.I.count(), Barrage.I.count() == 0)
+	o.offers[1] = "might"; var d0 := Game.dmg_mult(); _put(o.spots[1]); check("whoever stands in a circle has chosen", await _until(func(): return Opus.has("might"), 5.0) and not o.on); check("you get it (x%.2f)" % (Game.dmg_mult() / d0), absf(Game.dmg_mult() / d0 - 1.3) < 0.02); check("and she gets her share", absf(l.barrage.dm / l.dm - 1.0) < 0.01)
+	o.beat = 0; o.gap = 0.0; o.due = true; await _until(func(): return o.kind == "wish", 4.0); check("what you have is not offered again", not "might" in o.offers); _put(l.arena + Vector3(40, 0, 40)); o.left = 0.3; var n := Opus.boon.size(); await wait(0.6); check("who says nothing has said yes", Opus.boon.size() == n + 1); var face_ := Node3D.new(); add_child(face_); Lady.doll(face_); face_.queue_free(); check("a portrait of her takes nothing away", Opus.boon.size() == n + 1)
+	o.beat = 0; o.gap = 0.0; o.due = true; await _until(func(): return o.kind == "wish", 4.0); _put(o.spots[3]); check("no, thank you", await _until(func(): return o.nos == 1, 5.0) and Opus.boon.size() == n + 1); check("leaves her wide open (%.1f s)" % l.open_t, l.open_t > 5.0 and l.armor_at(Vector3.ZERO) == 2.0 and not l.sealed()); var h := l.hp; l.take(l.maxhp * 0.01, 0, Vector3.ZERO, 1); check("and she can be hurt", l.hp < h)
+	l.hp = l.maxhp * 0.9; await wait(1.0); var q := Barrage.I.fired; await wait(1.0); check("she does nothing meanwhile", Barrage.I.fired == q)
+	Enemies.I.despawn(l); await wait(0.5); check("everything granted is gone with her", Opus.boon.is_empty() and Terrace.I.gloom == 0.0)
+
+func s_opus1() -> void:
+	## The centrepieces of the first two movements.
+	var l: Lady = await _opus(1, 1); var o := l.opus(); l.take(1e9, 0, Vector3.ZERO, 1); check("she looks for a word", await _until(func(): return o.kind == "token" and not o.words.is_empty(), 5.0)); var h := l.hp
+	var w: Work = o.works.filter(func(x): return o.words[x.no] == 2)[0]; w.take(1e12, 0, Vector3.ZERO, 1); await wait(0.1); check("the wrong one only makes it worse", o.have == 0.0 and w.dead if is_instance_valid(w) else o.have == 0.0)
+	for i in 3: check("word %d" % (i + 1), await _until(func(): return not o.words.is_empty() or not o.on, 4.0)); var r: Work = o.works.filter(func(x): return is_instance_valid(x) and not x.dead and o.words[x.no] == 1)[0]; r.take(1e12, 0, Vector3.ZERO, 1); await wait(0.05)
+	await wait(0.3); check("three words, and she is wide open", not o.on and l.open_t > 4.0); await _over(l)
+	l._turn(2); l.rest_t = 0.05; await wait(0.3); o.beat = 1; o.part_t = 70.0; l.take(1e9, 0, Vector3.ZERO, 1); check("she forgets who you are", await _until(func(): return o.kind == "dark", 5.0)); await wait(1.2); check("it is dark (%.2f)" % o.gloom, o.gloom > 0.9 and World.I.env.fog_depth_end < 30.0)
+	P.god = false; P.hp = P.max_hp; Game.hearts = 8; _put(o.mid + Vector3(0, 0, 32)); o.out_t = 0.0; await wait(1.5); var hp := P.hp; await wait(1.9); check("the dark hurts after a while (%d)" % (hp - P.hp), P.hp < hp or P.down); P.god = true; P.hp = P.max_hp
+	for x in o.works.duplicate(): var no: int = x.no; _put(x.global_position); check("a memory is lit", await _until(func(): return not o.on or o.by_no(no).spent, 3.0)); check("and it is safe there", not o.on or o.lit_at(P.global_position))
+	await wait(0.4); check("she remembers", not o.on and l.open_t > 4.0); await wait(1.5); check("and the light comes back", o.gloom < 0.05)
+
+func s_opus2() -> void:
+	## Once more, please. And then the one thing she cannot do again.
+	var l: Lady = await _opus(3, 1); var o := l.opus(); l.take(1e9, 0, Vector3.ZERO, 1); check("she wants to try that again", await _until(func(): return o.kind == "again", 5.0)); P.god = false; Game.hearts = 8
+	for i in 3:
+		if not await _until(func(): return o.ring.is_finite() and o.n == 1, 6.0): break
+		var good := i != 1; _put(o.ring if good else o.ring + Vector3(16, 0, 0)); var at := P.global_position; P.god = true; await _until(func(): return not o.ghosts.is_empty(), 4.0); await wait(0.5); _put(o.mid + Vector3(-20, 0, 20)); await _until(func(): return o.n == 4, 4.0); await get_tree().physics_frame; check("back to where the bell found you (%.1f m)" % Opus.flat(P.global_position, at), Opus.flat(P.global_position, at) < 2.5); P.god = false; P.hp = P.max_hp; P.iframe = 0.0; Barrage.I.wipe(); await _until(func(): return o.n != 4 or not o.on, 3.0); await wait(0.1); check("the circle holds" if good else "outside it does not (%d of %d)" % [P.hp, P.max_hp], (P.hp >= P.max_hp * 0.95) == good); P.god = true
+	await wait(0.3); check("two of three are enough", not o.on and l.open_t > 4.0); await _over(l)
+	o.part_t = 90.0; l.take(1e9, 0, Vector3.ZERO, 1); await wait(0.6); l.take(1e9, 0, Vector3.ZERO, 1); await _until(func(): return l.mock_t >= 0.0, 4.0); check("she takes a bow (%d)" % l.phase, l.mock_t >= 0.0 and l.phase == 3 and Terrace.I.act_to == 4); await wait(2.0); var h := l.hp; l.take(1e9, 0, Vector3.ZERO, 1); check("nothing can hurt her meanwhile", l.hp == h and l.bow_t < 0.0)
+	check("there is one more page", await _until(func(): return l.phase == 4, 9.0) and Terrace.I.act_to == 5); await wait(Lady.BETWEEN + 1.5); check("and she writes on it", l.card in ["words", "twin", "turn", "think", "bloom", "mandala", "compact", "burnrate"] and Barrage.I.count() > 30)
+
+func s_opus3() -> void:
+	## The end: everybody says it, the music stops, and somebody has to walk up to her.
+	var l: Lady = await _opus(4); var o := l.opus(); l.take(1e9, 0, Vector3.ZERO, 1); await wait(0.2); check("everybody you have met is on the way (%d)" % o.choir.size(), o.choir.size() >= 6 and l.last_word and o.singing); var n := o.choir.size(); var h := l.hp
+	l.take(1e9, 0, Vector3.ZERO, 1); check("she does not fall before all of them have said it", l.hp > 0.0 and l.bow_t < 0.0); await _until(func(): return o.swell == 2, 9.0); check("one by one (%d left)" % o.choir.size(), o.choir.size() == n - 2 and l.hp < h and o.props.size() == 2)
+	check("then everything stands still", await _until(func(): return o.still, 40.0)); await wait(0.6); var c := Barrage.I.count(); check("the storm hangs in the air (%d)" % c, c > 100); await wait(1.5); check("and stays there", absi(Barrage.I.count() - c) < 20 and Barrage.I.rate < 0.05)
+	_put(l.position + Vector3(0, 0, 40)); await wait(0.1); l.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.1); check("from far away nothing happens any more", l.bow_t < 0.0); _put(l.position + Vector3(0, 0, 6)); await wait(0.1); l.take(1.0, 0, Vector3.ZERO, P.pid); await wait(0.2); check("but from close by, one word is enough", l.bow_t >= 0.0 and Barrage.I.count() == 0)
+	check("and she is beaten", await _until(func(): return Game.bosses_down.has("claude"), 15.0))
+
+func s_opushost() -> void:
+	## Pairs with s_opusjoin: the second one comes while it is dark, and then has a part in everything.
+	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
+	P = Game.player; var l: Lady = await _opus(2); var o := l.opus(); o._grow("might"); o.gap = 99.0; o.piece("dark"); o.left = 400.0; o.secs = 400.0
+	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 60.0)); _put(o.mid + Vector3(0, 0, 4)); o.left = 400.0
+	check("the friend lights all four", await _until(func(): return not o.on, 40.0) and l.open_t > 3.0); await wait(2.0)
+	o.wish(); _put(o.spots[3]); o.left = 30.0; check("both say no", await _until(func(): return o.nos == 1, 25.0)); await wait(1.5)
+	o.piece("token"); o.left = 90.0; o.secs = 90.0; check("the friend finds the words", await _until(func(): return not o.on, 60.0) and l.open_t > 3.0); await wait(1.5); l._turn(3); await wait(1.5); l.rest_t = 0.1; await wait(0.5); o.gap = 99.0
+	_put(o.mid); o.piece("again"); await _until(func(): return o.ring.is_finite(), 5.0); _put(o.ring); await _until(func(): return o.n == 4, 9.0); await wait(0.1); check("back in the circle", Opus.flat(P.global_position, o.ring) < 3.0); await _until(func(): return not o.on, 20.0)
+	l._next(4); check("one more page", await _until(func(): return l.phase == 4, 12.0)); await wait(Lady.BETWEEN + 0.5); o.gap = 0.0; l.hp = l.maxhp * 0.12; o._come(); check("everything stands still", await _until(func(): return o.still, 50.0)); _put(l.position + Vector3(0, 0, 50))
+	check("and the friend goes to her", await _until(func(): return l.bow_t >= 0.0, 30.0)); check("beaten", await _until(func(): return Game.bosses_down.has("claude"), 20.0)); await wait(3.0)
+
+func s_opusjoin() -> void:
+	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": 1}; await _until(func(): return Terrace.I.there, 14.0); _put(Vector3(6, 0, 26)); check("she is here", await _until(func(): return Game.boss is Lady, 10.0)); var l := Game.boss as Lady; var o := l.opus()
+	check("it is dark for a friend as well", await _until(func(): return o.on and o.kind == "dark" and o.works.size() == 4, 6.0)); check("and what was granted before counts", Opus.has("might")); await wait(1.5); check("gloom %.2f" % o.gloom, o.gloom > 0.9)
+	for i in 4:
+		var w := o.by_no(i); if w: _put(w.global_position); await _until(func(): return not o.on or o.by_no(i) == null or o.by_no(i).spent, 6.0)
+	check("all of them are lit", await _until(func(): return not o.on, 5.0) and l.open_t > 2.0)
+	check("how may she help", await _until(func(): return o.kind == "wish" and o.spots.size() == 0 and o.props.size() == 12, 15.0)); _put(o.props[9].position); check("no", await _until(func(): return not o.on and l.open_t > 3.0, 25.0))
+	for i in 3:
+		if not await _until(func(): return o.kind == "token" and o.ask >= 0 and o.works.any(func(x): return is_instance_valid(x) and not x.dead), 20.0): break
+		await wait(0.4); var right: String = Loc.t(TALE_C.TOKENS[o.ask][1]); for w in o.works.duplicate():
+			if is_instance_valid(w) and w.kind == "word" and w.rig.find_children("*", "Label3D", true, false).any(func(x): return x.text == right): Net.to_host("ehit", [[[w.eid, 1e12, 0, Vector3.ZERO]]])
+		await wait(1.0)
+	check("the words were right", await _until(func(): return not o.on and l.open_t > 0.0, 12.0))
+	await _until(func(): return o.kind == "again" and not o.ghosts.is_empty(), 25.0); var at := P.global_position; check("a ghost of me stands there", o.ghosts.has(P.pid) and o.ghosts.size() == 2); await wait(0.5); _put(o.mid + Vector3(22, 0, 22)); await wait(2.0); check("and I am back (%.1f m)" % Opus.flat(at, P.global_position), Opus.flat(at, P.global_position) < 3.0)
+	check("one more page for me too", await _until(func(): return l.phase == 4, 40.0)); check("everybody says it", await _until(func(): return o.swell >= 3, 40.0)); check("it stands still", await _until(func(): return o.still, 50.0)); await wait(1.0); _put(l.position + Vector3(0, 0, 6)); await wait(0.6); Net.to_host("ehit", [[[l.eid, 1.0, 0, Vector3.ZERO]]])
+	check("and I had the last word", await _until(func(): return l.bow_t >= 0.0, 10.0)); check("beaten for everybody", await _until(func(): return Game.bosses_down.has("claude"), 20.0))
+
+func s_opusleft() -> void:
+	## Whoever was the host has left, at the worst moments. Somebody else goes on from what everybody knows.
+	var l: Lady = await _opus(2, 1); var o := l.opus(); o.piece("dark"); await wait(0.8); l.saved = l.state(); l.take_over(); await wait(0.3); check("the light is back, and she goes on", not o.on and o.beat == 1 and l.phase == 2); await _until(func(): return Barrage.I.count() > 50, 8.0); check("with her next spell", l.card != "")
+	l._turn(3); l.rest_t = 0.05; await wait(0.3); l.hp = l.maxhp * Lady.PARTS[3]; l.hpf = Lady.PARTS[3]; l._next(4); await wait(2.0); l.saved = l.state(); l.take_over(); check("there is still one more page", await _until(func(): return l.phase == 4, 12.0) and Terrace.I.act_to == 5); await wait(Lady.BETWEEN + 0.5)
+	o.gap = 0.0; l.hp = l.maxhp * 0.11; o._come(); await _until(func(): return o.swell == 2, 12.0); l.saved = l.state(); l.take_over(); check("the others still come", await _until(func(): return o.still, 40.0)); l.saved = l.state(); l.take_over(); await wait(1.0); check("and it stays quiet", o.still and l.bow_t < 0.0 and Barrage.I.rate < 0.05); _put(l.position + Vector3(0, 0, 6)); l.take(1.0, 0, Vector3.ZERO, P.pid); await wait(0.2); check("until somebody is there", l.bow_t >= 0.0)
+
+func s_opusdance() -> void:
+	## For tuning, by hand: how often do the centrepieces and the last stand hit somebody who stands still, and somebody who walks and answers nothing?
+	var l: Lady = await _opus(1); var o := l.opus(); P.god = false; Game.hearts = 8
+	for k in ["token", "dark", "again", "choir"]:
+		var part: int = {"token": 1, "dark": 2, "again": 3, "choir": 4}[k]; if l.phase != part: l._turn(part); l.rest_t = 0.05; await wait(0.3)
+		var r := []; for still in [true, false]:
+			if o.on: o.finish(-1)
+			l.queue.clear(); l._clear(); Barrage.I.wipe(); await wait(0.3); P.global_position = Vector3(0, Terrace.Y + 0.1, 24); P.bot = {"x": 1}; P.hp = P.max_hp; o.gap = 99.0; l.act_cd = 99.0
+			if k == "choir": l.hp = l.maxhp * 0.11; o.gap = 0.0; o._come()
+			else: o.piece(k)
+			r.append(await _dodge(17.0, still))
+		print("  %-8s standing %2d hits, walking %2d in 17 s, %4d in the air" % [k, r[0][0], r[1][0], maxi(r[0][1], r[1][1])])
+
+func s_pacelady() -> void:
+	## How long it takes somebody with no end of damage. What can be answered is answered, and the last steps are taken.
+	Enemies.I.paused = true; P.god = true; P.bot = {"x": 1}; var l: Lady = await _lady(); l.intro = 0.02; await wait(0.1); var o := l.opus(); var t0 := l.bt; var when := {}; Engine.time_scale = float(OS.get_environment("FAST")) if OS.get_environment("FAST") != "" else 4.0
+	while is_instance_valid(l) and l.bow_t < 0.0 and l.bt - t0 < 900.0:
+		await get_tree().physics_frame; var tag := "%d%s" % [l.phase, ":still" if o.still else ":choir" if o.singing else ":" + o.kind if o.on else ":mock" if l.mock_t >= 0.0 else ""]; if not when.has(tag): when[tag] = l.bt - t0; print("  -- %6.1f s  %s  %d%%" % [l.bt - t0, tag, l.hpf * 100.0])
+		if o.still: _put(l.position + Vector3(0, 0, 5))
+		l.take(l.maxhp * 0.02, 0, Vector3.ZERO, P.pid)
+	Engine.time_scale = 1.0; var all := l.bt - t0; print("  -- over after %.0f s" % all); check("nobody is through with her sooner than that (%.0f s)" % all, all > 300.0 and all < 480.0)
+
 func s_ladydance() -> void:
 	## For tuning, by hand, nothing passes or fails: how often does each of her spells hit? LADY=0/4: the first of four parts. Somebody standing still against somebody who walks, without jumping or dashing.
 	Enemies.I.paused = true; var l: Lady = await _lady(); l.intro = 0.02; await wait(0.2); var part := OS.get_environment("LADY"); var n := 0; var sum := [0, 0]; Game.hearts = 8; P.hp = P.max_hp; var way := int(part.get_slice("/", 1)) if "/" in part else 1
-	for ph in [1, 2, 3]:
+	for ph in [1, 2, 3, 4]:
 		for k in Lady.CARDS:
-			if not ph in Lady.CARDS[k][1] and not (k == "last" and ph == 3): continue
+			if not ph in Lady.CARDS[k][1] and not (k == "last" and ph == 4): continue
+			if OS.get_environment("ONLY") != "" and not k in OS.get_environment("ONLY").split(","): continue
 			n += 1; if way > 1 and n % way != int(part.get_slice("/", 0)): continue
-			if l.phase != ph: l._next(ph); l.rest_t = 0.02; await wait(0.1)
+			if l.phase != ph: l._turn(ph); l.rest_t = 0.02; await wait(0.1)
 			var r := []
 			for still in [true, false]: l.queue.clear(); l._clear(); Barrage.I.wipe(); await wait(0.3); P.global_position = Vector3(0, Terrace.Y + 0.1, 24); P.bot = {"x": 1}; P.shaken = 0.0; l.act_cd = l._spell(k) + 5.0; r.append(await _dodge(l.act_cd - 5.0, still))
 			sum[0] += r[0][0]; sum[1] += r[1][0]; print("  %d %-12s standing %2d hits, walking %2d, %4d in the air" % [ph, k, r[0][0], r[1][0], maxi(r[0][1], r[1][1])])
@@ -1494,7 +1617,7 @@ func _ploys(part: int) -> void:
 			while b.ploy.on and t < long + 2.0:
 				await get_tree().physics_frame; t += 1.0 / 60.0; b.act_cd = 99.0; P.down = false; P.hp = P.max_hp; P.velocity = Vector3.ZERO
 				if does: _ploy_do(b, t)
-				else: P.global_position = stand; if id == "gridlock": b.ploy.works.map(func(w): w.put(b.arena + Vector3(0, -40, 0)))      # nobody gets lucky
+				else: P.global_position = stand + (b.arena - stand) * Vector3(0, 0, -1.1) * float(id == "oldgrowth"); if id == "gridlock": b.ploy.works.map(func(w): w.put(b.arena + Vector3(0, -40, 0)))      # nobody gets lucky
 			var tag := "%s %d" % [id, ph]; await get_tree().physics_frame
 			if does: check("%s: answered after %.1f s, and it is wide open" % [tag, t], b.open_t > 0.0 and b.armor_at(Vector3.ZERO) > 1.9 and t < long); check("  it reels for a moment", b.reel_t > 0.0)
 			else: check("%s: nobody does anything for %.1f s, and it has recovered (%.1f%%)" % [tag, t, (b.hp - h0) / b.maxhp * 100.0], b.open_t <= 0.0 and b.hp > h0 + b.maxhp * 0.015 and b.hpf <= b.bars()[ph - 1] + 0.01)
@@ -4036,7 +4159,7 @@ func s_ending() -> void:
 	check("only as long as nobody can be hurt (%.1f s)" % Story.secs(Story.page.said["claude.door"]), Story.secs(Story.page.said["claude.door"]) + 0.85 < Lady.ENTRY + 0.4)
 	var slow := Story.SCENES.keys().filter(func(k): return Story.SCENES[k].get("at", "") == "claude.door" and Story.secs(k) + 0.85 >= Lady.ENTRY + 0.4 or Story.SCENES[k].get("at", "") == "claude.two" and Story.secs(k) >= Lady.BETWEEN); check("whatever she has to say %s" % str(slow), slow.is_empty()); l.intro = 0.01; await wait(0.3)
 	l.take(1e9, 0, Vector3.ZERO, P.pid); await wait(1.2); if eye: await wait(1.6); await snap()
-	check("at midnight, too", Story.said("claude.two")); await wait(Lady.BETWEEN + 0.4); check("and is quiet when it goes on", not Game.ui.talk.busy()); l.take(1e9, 0, Vector3.ZERO, P.pid); await wait(Lady.BETWEEN + 0.6); l.take(1e9, 0, Vector3.ZERO, P.pid); await wait(2.0)
+	check("at midnight, too", Story.said("claude.two")); await wait(Lady.BETWEEN + 0.4); check("and is quiet when it goes on", not Game.ui.talk.busy()); l.take(1e9, 0, Vector3.ZERO, P.pid); await wait(Lady.BETWEEN + 0.6); l.take(1e9, 0, Vector3.ZERO, P.pid); await _until(func(): return l.phase == 4, 12.0); check("at her first bow, and on the page after that", Story.said("claude.almost") and Story.said("claude.four")); await wait(Lady.BETWEEN + 0.6); l.take(1e9, 0, Vector3.ZERO, P.pid); await wait(2.0)
 	check("and when she is beaten", Story.said("claude.bow") and Story.n.get("claude_won", 0) == 1); await _until(func(): return Game.boss == null, 14.0); await wait(1.0)
 	if not need.is_empty():
 		check("without the pieces it is over, as always", not T.ready() and Game.lift_open()); await wait(13.5); check("  and somebody writes what is missing (%s)" % Story.page.said.get("hand.miss", ""), Story.said("hand.miss") and Story.x("end") == 0)

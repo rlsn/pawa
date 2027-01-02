@@ -601,13 +601,14 @@ func _last_few(cam: Camera3D, S: Vector2) -> void:
 		else: Kit.tri(self, q[0], 11.0, PI * 0.5, Kit.INK); Kit.tri(self, q[0], 7.5, PI * 0.5, Kit.HOT)
 
 func _boss_bar(S: Vector2) -> void:
-	var b := Game.boss; var w := clampf(S.x - 620.0, minf(420.0, S.x - 60.0), 760.0); var o := Vector2(S.x * 0.5 - w * 0.5, 64); var her := b is Lady; var col: Color = [Color("ff9a3c"), Color("b04aff"), Color("ff3a24")][b.phase - 1] if her else [Color("ff2f55"), Color("ff7a1f"), Color("d83cff")][clampi(b.phase - 1, 0, 2)]; var full := b.bar()
+	var b := Game.boss; var w := clampf(S.x - 620.0, minf(420.0, S.x - 60.0), 760.0); var o := Vector2(S.x * 0.5 - w * 0.5, 64); var her := b is Lady; var col: Color = [Color("ff9a3c"), Color("b04aff"), Color("ff3a24"), Color("7fb8d8")][b.phase - 1] if her else [Color("ff2f55"), Color("ff7a1f"), Color("d83cff")][clampi(b.phase - 1, 0, 2)]; var full := b.bar()
 	Kit.text(self, Vector2(S.x * 0.5, o.y - 14), b.title(), 32, Mods.RARITY_COLOR[4], "head", 1, w, 9)
 	if b.has_method("pair"): _two_bars(b.pair(), o, w)
 	else:      # the bar you see is the phase you are in. Behind it are as many as there are diamonds
 		Kit.bar(self, Rect2(o, Vector2(w, 20)), boss_lag, Color(1, 1, 1, 0.65), 8.0); Kit.slab(self, Rect2(o, Vector2(w * full, 20)), col, 8.0); Kit.slab(self, Rect2(o + Vector2(5, 0), Vector2(w * full, 6)), Color(1, 1, 1, 0.25), 2.0)
 		var left := b.bars().size() - b.phase; for q in b.bars().size() - 1: Kit.stop(self, o + Vector2(w - 6.0 - q * 20.0, -9), 8.0, col, 1.0 if q < left else 0.0)
 	_states(b, Vector2(o.x + w + 16 + states(b).size() * 12.5, o.y + 22), 22.0)
+	if her: var at_x := o.x - 34.0; for k in Opus.boon: draw_texture_rect(Icons.tex(Opus.ICON[k]), Rect2(at_x, o.y - 2, 24, 24), false); at_x -= 29.0      # what has been granted
 	if b.shell_t > 0.0: var sh := Loc.t("Shell: shots are turned away, damage down to 12%"); var sw := Kit.width(sh, 15, "bold") + 24.0; Kit.box(self, Rect2(S.x * 0.5 - sw * 0.5, o.y - 1, sw, 23), Kit.INK, Color("ffe27a"), 2, 7); Kit.text(self, Vector2(S.x * 0.5, o.y + 16), sh, 15, Color("ffe27a"), "bold", 1)
 	if b.ploy.on and b.seal == "": Kit.slab(self, Rect2(o, Vector2(w * full, 20)), Color("3a6f8f"), 8.0); Kit.text(self, Vector2(S.x * 0.5, o.y + 16), Loc.t("Nothing can hurt it right now"), 15, Color("bff0ff"), "bold", 1, w - 20, 5)
 	var all := Floors.seals(b.type); for i in range(b.broken + int(b.seal != ""), all.size()): var at := Floors.seal_at(i, all.size()); if at > b.line() and at <= b.bars()[b.phase - 1]: draw_rect(Rect2(o.x + w * b.bar(at) - 2, o.y - 3, 4, 26), Color("ffd86a"))      # where the next ones close
@@ -645,7 +646,10 @@ func _curses(S: Vector2, p: Player) -> void:
 		draw_rect(Rect2(r.position.x + 8, r.end.y - 5, (w - 16) * clampf(p.curse.on[k] / p.curse.full[k], 0.0, 1.0), 2.5), q[3]); y += 36.0
 func _ploy(S: Vector2, b: Boss, o: Vector2, w: float) -> void:
 	## Its set piece: what it is called, what to do about it, how far you are and how long you have.
-	var p := b.ploy; if not p.on or b.seal != "": return
+	var p := b.ploy
+	if p is Opus and p.still:      # nothing to count any more
+		var s := Loc.t(p.me()[1]); var sw := Kit.width(s, 24, "head") + 60.0; Kit.slab(self, Rect2(S.x * 0.5 - sw * 0.5, S.y * 0.70, sw, 44), Color(Kit.INK, 0.7), 14.0); Kit.text(self, Vector2(S.x * 0.5, S.y * 0.70 + 31), s, 24, Color(1.0, 0.95, 0.86, 0.7 + 0.3 * sin(b.bt * 2.0)), "head", 1, S.x - 20.0, 6); return
+	if not p.on or b.seal != "": return
 	var c := Color("7fe3ff"); var me: Array = p.me(); var t := Loc.t(me[1]); var tw := clampf(maxf(Kit.width(t, 17, "bold") + 32.0, 380.0), 0.0, S.x - 20.0); var r := Rect2(S.x * 0.5 - tw * 0.5, o.y + 74, tw, 62); Kit.box(self, r, Color(Kit.INK, 0.88), Color(c, 0.9), 2, 9)
 	draw_texture_rect(Icons.tex(me[2]), Rect2(r.position + Vector2(10, 7), Vector2(20, 20)), false); Kit.text(self, r.position + Vector2(36, 23), Loc.t(me[0]), 17, c, "bold", 0, tw - 110.0); Kit.text(self, r.position + Vector2(tw - 92.0, 23), Loc.f("{0} s", [ceili(maxf(p.left, 0.0))]), 16, Kit.RED if p.left < 6.0 else Color.WHITE, "bold", 2, 80.0)
 	Kit.text(self, Vector2(S.x * 0.5, r.position.y + 44), t, 17, Color.WHITE, "bold", 1, tw - 20.0)

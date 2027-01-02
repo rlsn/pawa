@@ -1,10 +1,12 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, fog_disabled, shadows_disabled, blend_mix;
 #include "toon.gdshaderinc"
-// The sky over her lake. act: 1 the golden hour, 2 midnight with a black sun, 3 the sun in full bloom, 4 the morning after. Anything between fades.
+// The sky over her lake. act: 1 the golden hour, 2 midnight with a black sun, 3 the sun in full bloom, 4 the morning after, 5 an empty page. Anything between fades.
 uniform float k = 0.0;
 uniform float act = 1.0;
 uniform float now = 0.0;
+uniform float gloom = 0.0;
+uniform float still = 0.0;
 uniform float surge = 0.0;      // a moment of too much light
 varying vec3 dir;
 void vertex() { dir = VERTEX; }
@@ -13,7 +15,7 @@ float line(float d, float w) { float f = fwidth(d) + 1e-5; return 1.0 - smoothst
 vec3 grad(float y, vec3 a, vec3 b, vec3 c) { return y < 0.32 ? mix(a, b, smoothstep(0.0, 0.32, y)) : mix(b, c, smoothstep(0.32, 0.95, y)); }
 void fragment() {
 	vec3 d = normalize(dir); float y = max(d.y, 0.0);
-	float w1 = clamp(2.0 - act, 0.0, 1.0), w2 = clamp(1.0 - abs(act - 2.0), 0.0, 1.0), w3 = clamp(1.0 - abs(act - 3.0), 0.0, 1.0), w4 = clamp(act - 3.0, 0.0, 1.0);
+	float w1 = clamp(2.0 - act, 0.0, 1.0), w2 = clamp(1.0 - abs(act - 2.0), 0.0, 1.0), w3 = clamp(1.0 - abs(act - 3.0), 0.0, 1.0), w4 = clamp(1.0 - abs(act - 4.0), 0.0, 1.0), w5 = clamp(act - 4.0, 0.0, 1.0);
 	vec3 c = grad(y, vec3(1.0, 0.62, 0.34), vec3(0.95, 0.52, 0.55), vec3(0.36, 0.36, 0.66)) * w1 + grad(y, vec3(0.42, 0.16, 0.34), vec3(0.11, 0.07, 0.25), vec3(0.02, 0.02, 0.09)) * w2
 		+ grad(y, vec3(1.0, 0.70, 0.30), vec3(0.88, 0.26, 0.14), vec3(0.30, 0.04, 0.12)) * w3 + grad(y, vec3(1.0, 0.90, 0.78), vec3(0.74, 0.86, 0.98), vec3(0.36, 0.62, 0.92)) * w4;
 	// long painted clouds, lit from below
@@ -38,5 +40,13 @@ void fragment() {
 		vec3 pc = mix(vec3(1.0, 0.40, 0.12), vec3(1.0, 0.86, 0.50), clamp(1.0 - r / max(rr, 0.01) * 0.9 + 0.12 * fi, 0.0, 1.0)); c = mix(c, pc, ahead * (1.0 - smoothstep(rr - 0.004, rr, r)) * 0.86 * w3); c = mix(c, vec3(1.0, 0.95, 0.75), ahead * line(r - rr, 0.002) * w3);
 	}
 	c = mix(c, vec3(1.0, 0.97, 0.88), ahead * (1.0 - smoothstep(0.085, 0.09, r)) * w3);
+	if (w5 > 0.001) {      // paper: ruled lines, a margin, and ink that runs down from where nothing has been written yet
+		vec2 pp = vec2(atan(d.x, -d.z), d.y); vec3 pg = mix(vec3(0.66, 0.60, 0.60), vec3(0.50, 0.47, 0.56), smoothstep(0.0, 0.9, y)); pg *= 0.94 + 0.10 * fbm(pp * vec2(5.0, 9.0));
+		pg = mix(pg, vec3(0.30, 0.38, 0.62), 0.55 * line(fract(pp.y * 9.0) - 0.5, 0.012) * smoothstep(0.02, 0.08, d.y) * smoothstep(0.98, 0.80, d.y)); pg = mix(pg, vec3(0.75, 0.22, 0.20), 0.6 * line(abs(pp.x) - 0.95, 0.004) * smoothstep(0.85, 0.6, d.y));
+		float col = floor(pp.x * 9.0), len = 0.25 + 0.55 * hash21(vec2(col, 3.0)), drip = smoothstep(0.30, 0.22, abs(fract(pp.x * 9.0) - 0.5) * 2.0 / (0.12 + 0.5 * hash21(vec2(col, 7.0)))) * step(1.0 - len * (0.55 + 0.25 * sin(now * 0.12 + col)), d.y) * step(0.45, hash21(vec2(col, 1.0)));
+		float blot = smoothstep(0.615, 0.632, fbm(d.xz * 3.2 + vec2(now * 0.01, 2.0)) + 0.30 * smoothstep(0.55, 1.0, y)); pg = mix(pg, vec3(0.09, 0.07, 0.17), clamp(max(drip, blot), 0.0, 1.0) * 0.92);
+		float ring = line(r - 0.16 - 0.006 * sin(a * 5.0 + now * 0.4), 0.006 + 0.004 * sin(a * 3.0)) + 0.6 * line(r - 0.19 - 0.008 * sin(a * 4.0 - now * 0.3), 0.002); pg = mix(pg, vec3(0.09, 0.07, 0.17), ahead * min(ring, 1.0)); c = mix(c, pg, w5);
+	}
+	c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(0.92, 0.94, 1.04), still * 0.85); c = mix(c, vec3(0.012, 0.010, 0.035) + c * 0.02, gloom);
 	ALBEDO = c + vec3(1.0, 0.85, 0.6) * surge; ALPHA = k;
 }

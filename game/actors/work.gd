@@ -6,9 +6,9 @@ extends Enemy
 
 const SIZE := {      # how wide and how high from the middle
 	"toolbox": [1.3, 1.1], "booth": [1.5, 2.2], "valve": [1.1, 1.4], "ball": [1.3, 1.3], "stone": [1.3, 1.9], "calm": [1.3, 2.3], "worry": [1.3, 2.3], "cart": [1.2, 1.1], "heater": [1.0, 1.7],
-	"sad": [1.9, 1.7], "glad": [1.9, 1.7], "pad": [3.0, 0.3], "wax": [1.5, 1.2], "drive": [1.5, 2.0], "disk": [0.8, 0.8], "clam": [1.7, 1.2],
+	"sad": [1.9, 1.7], "glad": [1.9, 1.7], "pad": [3.0, 0.3], "wax": [1.5, 1.2], "drive": [1.5, 2.0], "disk": [0.8, 0.8], "clam": [1.7, 1.2], "word": [2.3, 1.5], "memory": [1.1, 1.8],
 }
-const DEAF := ["booth", "valve", "stone", "heater", "pad", "drive", "disk"]      # shots go through these: they are there to be used
+const DEAF := ["booth", "valve", "stone", "heater", "pad", "drive", "disk", "memory"]      # shots go through these: they are there to be used
 const PADS := [Color("ff4d5e"), Color("ffc93d"), Color("3fd98a"), Color("4aa8ff")]
 
 var own: Boss
@@ -34,8 +34,8 @@ func make(b: Boss, id: int, i: int, k: String, at: Vector3, part: float) -> void
 	rig = Rig.new(); rig.plan = "boss"; rig.mat = ShaderMaterial.new(); rig.mat.shader = load("res://shaders/actor.gdshader"); add_child(rig); _shape_up(); rig.mat.set_shader_parameter("glow_col", rig.glow)
 	put(at); rig.scale = Vector3.ONE * 0.02
 	if not k in DEAF: _hitbox(rad, half); able(true)
-	if k in ["valve", "heater", "drive", "pad"]: rim = Combat.I._tele_node(at, {"valve": Ploy.NEAR, "heater": Ploy.WARM, "drive": Ploy.NEAR, "pad": rad}[k], rig.glow)
-	if rim: rim.material_override.set_shader_parameter("prog", 1.0 if k != "valve" else 0.0)
+	if k in ["valve", "heater", "drive", "pad", "memory"]: rim = Combat.I._tele_node(at, {"valve": Ploy.NEAR, "heater": Ploy.WARM, "drive": Ploy.NEAR, "pad": rad, "memory": Opus.TOUCH}[k], rig.glow)
+	if rim: rim.material_override.set_shader_parameter("prog", 1.0 if not k in ["valve", "memory"] else 0.0)
 
 func put(at: Vector3) -> void: global_position = at; net_pos = at; last_pos = at
 func able(yes: bool) -> void:
@@ -83,7 +83,8 @@ func _process(dt: float) -> void:
 		"heater": if not spent and randf() < 0.3: Fx.p(center() + Fx.rv() * 0.6, Vector3(0, 2.4, 0), Color("ff9a3d"), 0.8, 0.35, 0.05, -1.0)
 		"clam": if lid: lid.rotation.x = lerp_angle(lid.rotation.x, -1.1 if gaping else 0.0, 1.0 - exp(-dt * 12.0)); rig.position.y = sin(age * 1.3 + no) * 0.3
 		"disk": rig.rotation.y = age * 2.0; rig.position.y = 0.3 + sin(age * 2.4) * 0.2
-		"sad", "glad": var c := World.I.cam_pos - global_position; rig.rotation.y = lerp_angle(rig.rotation.y, atan2(-c.x, -c.z), 1.0 - exp(-dt * 8.0)); rig.position.y = 0.3 + sin(age * 1.7 + no) * 0.15
+		"memory": rig.position.y = 0.25 + sin(age * 1.6 + no) * 0.15; rig.rotation.y = age * 0.5; if spent and randf() < 0.4: Fx.p(center() + Fx.rv() * 0.5, Vector3(0, 2.0, 0), Color("ffe2a0"), 1.0, 0.22, 0.04, -0.6)
+		"sad", "glad", "word": var c := World.I.cam_pos - global_position; rig.rotation.y = lerp_angle(rig.rotation.y, atan2(-c.x, -c.z), 1.0 - exp(-dt * 8.0)); rig.position.y = 0.3 + sin(age * 1.7 + no) * 0.15
 		"cart": var c := own.global_position - global_position; rig.rotation.y = atan2(-c.x, -c.z); rig.rotation.z = sin(age * 9.0) * 0.06
 		"wax": rig.rotation.y = age * 0.8
 	var a := Color(rig.glow, 0.35 + 0.2 * sin(age * 4.0)); if down or spent: a = Color(0.2, 0.2, 0.25, 0.5)
@@ -96,6 +97,9 @@ func fall(loud := true) -> void:
 	else: Fx.shell(center(), rad * 1.6, rig.glow, 0.3)
 	dead = true; able(false); queue_free()
 
+func say(s: String) -> void:
+	## What is written on it.
+	var l := Label3D.new(); l.font = Kit.font("bold"); l.text = s; l.font_size = 110; l.outline_size = 0; l.pixel_size = minf(0.0075, 3.9 / maxf(l.font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, 110).x, 1.0)); l.modulate = Color("3a1c2c"); l.position = Vector3(0, half, -0.26); l.rotation.y = PI; rig.add_child(l)
 func _part(m: Mk, at := Vector3.ZERO) -> MeshInstance3D:
 	var n := MeshInstance3D.new(); n.mesh = m.mesh(); n.material_override = rig.mat; n.position = at; rig.add_child(n); return n
 func _shape_up() -> void:
@@ -127,6 +131,12 @@ func _shape_up() -> void:
 			var ok := kind == "glad"; rig.glow = Color("e8f4ff"); m.box(Vector3(0, half, 0), Vector3(3.8, 2.9, 0.3), Color("141834")); m.box(Vector3(0, half - 0.15, -0.17), Vector3(3.5, 2.3, 0.06), Color("1f5cff")); m.box(Vector3(0, half + 1.2, -0.17), Vector3(3.5, 0.3, 0.06), Color("dfe6f2")); m.box(Vector3(1.5, half + 1.2, -0.22), Vector3(0.3, 0.2, 0.05), Color("d8342e"))
 			for s in [-1, 1]: m.box(Vector3(s * 0.55, half + 0.4, -0.23), Vector3(0.28, 0.42, 0.06), G)
 			for k in 5: m.box(Vector3((k - 2) * 0.36, half - 0.6 + (absi(k - 2) * 0.17 if ok else -absi(k - 2) * 0.17), -0.23), Vector3(0.38, 0.2, 0.06), G)
+		"word":      # a page of hers, as large as a door
+			rig.glow = Color("ffb45a"); m.box(Vector3(0, half, 0), Vector3(4.6, 2.9, 0.18), Color("fff4de")); m.box(Vector3(0, half, 0.03), Vector3(4.9, 3.2, 0.14), Color("d9a24a")); for s in [-1, 1]: m.ball(Vector3(s * 2.4, half + 1.55, 0), Vector3.ONE * 0.26, G, 7, 5); m.box(Vector3(0, half + s * 1.15, -0.1), Vector3(3.9, 0.07, 0.06), Color("e8c48a"))
+		"memory":      # a lantern with something in it that you have done together
+			rig.glow = Color("7a8cff"); m.cyl(Vector3(0, 0.3, 0), 0.9, 0.7, 0.3, dark, 8); m.cyl(Vector3(0, 2.9, 0), 0.75, 0.2, 0.6, dark, 8); m.ball(Vector3(0, 1.6, 0), Vector3(0.62, 0.8, 0.62), G, 10, 8); m.torus(Vector3(0, 3.35, 0), 0.24, 0.06, steel, 10, 4)
+			for q in 4: m.at(Vector3.ZERO, Vector3(0, q * PI * 0.5 + 0.4, 0)); m.box(Vector3(0.78, 1.6, 0), Vector3(0.12, 2.3, 0.12), Color("d9a24a"))
+			m.at()
 		"pad": rig.glow = PADS[no % 4]; m.cyl(Vector3(0, 0.1, 0), 2.7, 2.5, 0.2, rig.glow.darkened(0.45), 20); m.torus(Vector3(0, 0.22, 0), 2.1, 0.1, G, 22, 4)
 		"wax": rig.glow = Color("ff4d5e"); m.at(Vector3(0, half, 0)); m.cyl(Vector3.ZERO, 1.5, 1.5, 0.5, Color("c8283c"), 13); m.cyl(Vector3(0, 0.3, 0), 1.0, 1.0, 0.2, G, 11); m.box(Vector3(0, 0.1, 1.9), Vector3(0.7, 0.1, 1.8), Color("e84a5a"))
 		"drive":

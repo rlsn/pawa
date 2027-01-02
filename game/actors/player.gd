@@ -203,7 +203,7 @@ func _physics_process(dt: float) -> void:
 	flow = move_toward(flow, 1.0 if sprinting and fire_t > 1.2 and hurt_t > 2.0 else 0.0, dt * (0.4 if sprinting and fire_t > 1.2 else 3.0))
 	var sp := ((SWIM if swim else WALK) if not sprinting else lerpf(SPRINT, FLOW, smoothstep(0.35, 1.0, flow))) * (1.0 + Game.stat("speed")) * (1.0 - (0.0 if Game.has("frost") else chill) * 0.45)
 	if firing: sp = minf(sp, FIRING * (1.0 + Game.stat("speed")))
-	sp *= (1.0 + wx.get("speed", 0.0)) * (1.15 if Game.chasing() else 1.0) * (1.0 + 0.2 * wish.dot(gale))
+	sp *= (1.0 + wx.get("speed", 0.0)) * (1.15 if Game.chasing() else 1.0) * (1.25 if Opus.has("haste") else 1.0) * (1.0 + 0.2 * wish.dot(gale))
 	if curse.has("hex"): sp *= 1.25
 	if down: sp = ROLL
 	# deep enough to float; a little slack so bobbing never flickers between swimming and falling
@@ -347,9 +347,9 @@ func _moods(dt: float) -> void:
 
 func _powers(dt: float) -> void:
 	var hurry := 2 if Game.has("deadline") and hp < max_hp * 0.35 else 1
-	var wx: Dictionary = Weather.K[Weather.I.here]
+	var wx: Dictionary = Weather.K[Weather.I.here]; if Opus.has("health"): heal(max_hp * 0.01 * dt, false, false)
 	for p in Game.powers:
-		p.tick(dt * wx.get("rate", 1.0) * (0.5 if curse.has("lag") else 1.0))
+		p.tick(dt * wx.get("rate", 1.0) * (1.4 if Opus.has("rush") else 1.0) * (0.5 if curse.has("lag") else 1.0))
 		if wx.has("mana"): p.mana = minf(p.mana + p.pot.regen * p.regen_mult * wx.mana * dt, p.pot.mana)
 		if hurry_t > 0.0: p.wait_cast = maxf(p.wait_cast - dt * Gags.HURRY, 0.0); p.wait_rech = maxf(p.wait_rech - dt * Gags.HURRY, 0.0)
 		if hurry > 1: p.wait_cast = maxf(p.wait_cast - dt, 0.0); p.wait_rech = maxf(p.wait_rech - dt, 0.0)
