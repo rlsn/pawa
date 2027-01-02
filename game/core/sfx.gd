@@ -20,11 +20,11 @@ var takes := {}; var took := {}      # a sound you hear all the time was recorde
 var mus: Array[AudioStreamPlayer] = []      # two decks of [tune, fight layer], then the tune for a boss whose own has not arrived yet
 var foe: Array[AudioStreamPlayer] = []; var foe_id := ""; var foe_gain := 0.0; var rage := 0.0      # every boss wrote a piece of its own: what always plays, and what comes on top when it is angry
 var near_t := 0.0; var asked := {}
-const LEAD := 6 * 4 * 60.0 / 174.0      # seconds before the first bar of LADY CLAUDE's piece, see tools/themes.js. That bar comes when her entrance ends
-var hers: Array[AudioStreamPlayer] = []; var her := [0.0, 0.0, 0.0]; var her_on := false      # LADY CLAUDE has a piece of her own, in three layers: one more with every movement
+const LEAD := 6 * 4 * 60.0 / 174.0      # six bars, as long as LADY CLAUDE's piece takes to get to its theme. That comes when her entrance ends
+var hers: AudioStreamPlayer; var her := 0.0; var her_on := false      # LADY CLAUDE has a piece of her own, and all of it plays from the start
 var deck := 0; var tune: Array[int] = [-1, -1]; var gain := [0.0, 0.0]; var boss_gain := 0.0; var plain := 0.0; var stay := 0.0
-const TUNES := ["plains", "forest", "snow", "desert", "toxic", "island", "city", "grave", "zen", "lava", "void", "cloud", "cave", "deep", "title"]      # by biome, and the last one is for whoever has not started yet
-const TITLE := 14
+const TUNES := ["plains", "forest", "snow", "desert", "toxic", "island", "city", "grave", "zen", "lava", "void", "cloud", "cave", "deep", "title", "terrace"]      # by biome, then the one for whoever has not started yet, and the one that has all of them in it
+const TITLE := 14; const TERRACE := 15      # these two have no fight layer
 var airs := {}; var duck := 0.0
 var heat := 0.0; var clock := 0.0; var swell := 1.0
 var started := false
@@ -43,7 +43,7 @@ func _ready() -> void:
 	for i in 8: alarm.append(_voice(_placed("Alert")))
 	for i in 5: var p := AudioStreamPlayer.new(); p.volume_db = -80.0; p.bus = "Music"; add_child(p); mus.append(p)
 	_stream(mus[4], "mus_boss")
-	for i in 3: var p := AudioStreamPlayer.new(); p.volume_db = -80.0; p.bus = "Music"; add_child(p); hers.append(p)
+	hers = AudioStreamPlayer.new(); hers.volume_db = -80.0; hers.bus = "Music"; add_child(hers)
 	for i in 2: var p := AudioStreamPlayer.new(); p.volume_db = -80.0; p.bus = "Music"; add_child(p); foe.append(p)
 	for m in AIRS: airs[m] = [_loop("amb_" + m, "Air"), 0.0]
 	apply_volume()
@@ -156,7 +156,7 @@ func _at_hand(s: AudioStreamWAV) -> bool:
 
 func _let_go(near: Array) -> void:
 	## Decoded, a minute of music is up to 15 MB. So whatever nobody plays or is about to play goes again.
-	var used: Array = (mus + hers + foe).map(func(p): return p.stream) + airs.values().map(func(a): return a[0].stream) + near.reduce(func(l, b): return l + files(b), []).filter(func(n): return _where(n) != "").map(_piece)
+	var used: Array = (mus + foe + [hers]).map(func(p): return p.stream) + airs.values().map(func(a): return a[0].stream) + near.reduce(func(l, b): return l + files(b), []).filter(func(n): return _where(n) != "").map(_piece)
 	for id in _sent.keys(): if not _sent[id] in used: _sent.erase(id); if _tunes: _tunes.drop(id)
 
 func _where(n: String) -> String:
@@ -164,7 +164,7 @@ func _where(n: String) -> String:
 	return ""
 
 # ---- the pieces of the bosses. On the web each is fetched when you come near the one who wrote it: a few megabytes that most visitors never need
-static func files(b: String) -> Array: return ["mus_lady", "mus_lady2", "mus_lady3"] if b == Geo.DAIS.boss else ["mus_boss_" + b, "fight_boss_" + b]      # everybody has one of their own, guests too. Only their calls are borrowed, and in the same key
+static func files(b: String) -> Array: return ["mus_terrace"] if b == "terrace" else ["mus_lady"] if b == Geo.DAIS.boss else ["mus_boss_" + b, "fight_boss_" + b]      # everybody has one of their own, guests too. Only their calls are borrowed, and in the same key
 func have(b: String) -> bool:
 	if files(b).all(func(n): return _where(n) != ""): return not OS.has_feature("web") or files(b).map(func(n): return _at_hand(_piece(n))).all(func(x): return x)
 	if OS.has_feature("web"): for n in files(b): if _where(n) == "": _ask_for(n)
@@ -188,8 +188,11 @@ func _ahead(dt: float) -> void:
 	var who: Dictionary = Story.page.get("near", {}); var best := 160.0; var duel := ""      # and whoever you might be about to challenge
 	for w in who: var d := Vector3(who[w][0], who[w][1], who[w][2]).distance_to(c); if str(who[w][3]) != "" and d < best: best = d; duel = str(who[w][3])
 	if duel != "": near.append(duel)
+	if _above(c) and Terrace.called() and Vector2(c.x, c.z).length() < 260.0: near.append("terrace")      # four minutes long, so it is asked for on the way there
 	for b in near: have(b)
 	_let_go(near)
+
+static func _above(c: Vector3) -> bool: return Geo.where(c) == Geo.where(Vector3(0, Terrace.Y, 0))      # and not in something far below the lake
 
 func _foe(b: Boss, v: float, dt: float) -> bool:
 	## True while a boss has its own piece on.
@@ -205,7 +208,7 @@ func _foe(b: Boss, v: float, dt: float) -> bool:
 
 func _spin(d: int, b: int) -> bool:
 	## Put a biome's record on deck d, tune and fight layer starting together.
-	var l := [mus[d * 2]] if b == TITLE else [mus[d * 2], mus[d * 2 + 1]]; mus[d * 2 + 1].stop()      # nobody shoots at the title
+	var l := [mus[d * 2]] if b >= TITLE else [mus[d * 2], mus[d * 2 + 1]]; mus[d * 2 + 1].stop()      # nobody shoots at the title, and what happens on the terrace has music of its own
 	for i in l.size(): if not _stream(l[i], ["mus_", "fight_"][i] + TUNES[b]): return false
 	if l.map(func(p): return _at_hand(p.stream)).has(false): return false
 	tune[d] = b; _together(l); return true
@@ -230,7 +233,8 @@ func _process(dt: float) -> void:
 	if not started: return
 	var b := TITLE; var fight := 0.0; var boss := false
 	if Game.playing and World.I:
-		b = World.I.biome(World.I.cam_pos.x, World.I.cam_pos.z, World.I.cam_pos.y); boss = Game.boss != null; var hot := false
+		b = World.I.biome(World.I.cam_pos.x, World.I.cam_pos.z, World.I.cam_pos.y); boss = Game.boss != null; if Terrace.near(World.I.cam_pos) and _above(World.I.cam_pos) and (tune[deck] == TERRACE or have("terrace")): b = TERRACE      # until it is here, the land around goes on
+		var hot := false
 		for e in Enemies.I.units:
 			if not e.is_dummy() and is_instance_valid(e.target) and e.global_position.distance_to(World.I.cam_pos) < 45.0: hot = true; break
 		heat = move_toward(heat, 1.0 if hot else 0.0, dt * (0.7 if hot else 0.12)); fight = heat
@@ -239,7 +243,7 @@ func _process(dt: float) -> void:
 	if (stay > 1.6 or tune[deck] < 0) and gain[1 - deck] <= 0.0: stay = 1.4; if _spin(1 - deck, b): stay = 0.0; deck = 1 - deck
 	if not mus[4].playing and _at_hand(mus[4].stream): mus[4].play()
 	boss_gain = move_toward(boss_gain, 1.0 if boss else 0.0, dt * 0.8)
-	clock += dt; var rest: float = lerpf(CALM[int(clock / PART) % CALM.size()] if Game.playing else 1.0, 1.0, fight)
+	clock += dt; var rest: float = lerpf(CALM[int(clock / PART) % CALM.size()] if Game.playing and tune[deck] != TERRACE else 1.0, 1.0, fight)
 	swell = move_toward(swell, rest, dt * (0.8 if fight > 0.1 else 0.15))
 	var v: float = Game.settings.music * 0.55
 	for d in 2:
@@ -253,16 +257,15 @@ func _process(dt: float) -> void:
 	_airs(dt)
 
 func _hers(l: Lady, v: float, dt: float) -> void:
-	if l and not her_on and l.intro <= LEAD and have(l.type):
-		her_on = true; her = [0.0, 0.0, 0.0]; for i in 3: _stream(hers[i], files(l.type)[i])
-		_together(hers, LEAD - l.intro)
+	if l and not her_on and l.intro <= LEAD and have(l.type): her_on = true; her = 0.0; _stream(hers, files(l.type)[0]); hers.play(LEAD - l.intro)
 	if not her_on: return
-	var still: bool = l == null or l.bow_t >= 0.0; var hush: float = 0.25 if l and l.rest_t > 1.2 else 1.0
-	var o: Opus = l.opus() if l else null      # before the last page it is quiet, then everybody brings a part of it back, and then it stops
-	for i in 3:
-		var want: float = 0.0 if l == null or l.mock_t > 0.0 or o.still or o.singing and o.swell < [1, 3, 5][i] or still and i > 0 else ([0.95, 0.85, 0.85][i] * hush if l.phase > i or i == 1 and l.phase == 1 and l.intro <= 0.0 else 0.0) * (0.5 if i == 1 and l.phase == 1 else 1.0)
-		her[i] = move_toward(her[i], want, dt * (0.35 if still else 0.9)); hers[i].volume_db = linear_to_db(maxf(her[i] * v * 1.15, 0.0001))
-	if l == null and her[0] + her[1] + her[2] <= 0.0: her_on = false; for p in hers: p.stop()
+	var gone: bool = l == null or l.bow_t >= 0.0; var o: Opus = l.opus() if l else null; var want := 0.95
+	if l == null or l.mock_t > 0.0 or o.still: want = 0.0
+	elif o.singing: want *= clampf(o.swell / 5.0, 0.0, 1.0)      # before the last page it is quiet, then everybody brings a part of it back, and then it stops
+	elif gone: want = 0.4
+	elif l.rest_t > 1.2: want *= 0.25
+	her = move_toward(her, want, dt * (0.35 if gone else 0.9)); hers.volume_db = linear_to_db(maxf(her * v * 1.15, 0.0001))
+	if l == null and her <= 0.0: her_on = false; hers.stop()
 
 func _bus(b: String, db: float) -> void: AudioServer.set_bus_volume_db(AudioServer.get_bus_index(b), db)
 

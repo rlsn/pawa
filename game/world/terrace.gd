@@ -30,6 +30,8 @@ static func called() -> bool:
 	return Game.playing and not Game.practice and not Floors.endless() and KEYS.all(func(b): return Game.bosses_down.has(b))
 static func on(p: Vector3) -> bool: return I != null and I.there and Vector2(p.x, p.z).length() < R + 12.0
 
+static func near(p: Vector3) -> bool: return I != null and I.up > 0.0 and Vector2(p.x, p.z).length() < R + 70.0      # close enough for its light and its music, from the moment it starts to rise
+
 func _init() -> void: I = self
 func _exit_tree() -> void: if I == self: I = null
 
@@ -158,7 +160,7 @@ func _process(dt: float) -> void:
 		var f := smoothstep(0.0, 1.0, float_t)
 		for i in pillars.size(): var a: float = pillars[i].get_meta("a") + f * (now - _from) * 0.05; pillars[i].position = Vector3(sin(a) * (R - 6.4 + 12.0 * f), Y + f * (9.0 + 5.0 * sin(i * 2.1) + 1.4 * sin(now * 0.8 + i)), cos(a) * (R - 6.4 + 12.0 * f)); pillars[i].basis = Basis.from_euler(Vector3(0.22 * f * sin(now * 0.4 + i), a, 0.22 * f * cos(now * 0.33 + i * 1.7))).scaled(Vector3.ONE * 1.35)
 	_fence()
-	if there and Game.player and Vector2(World.I.cam_pos.x, World.I.cam_pos.z).length() < R + 70.0: _air(dt)
+	if there and Game.player and near(World.I.cam_pos): _air(dt)
 
 var inside := false; var after := 0.0
 func _fence() -> void:

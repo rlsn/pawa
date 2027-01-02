@@ -1033,6 +1033,31 @@ func s_lady() -> void:
 	await wait(1.5); check("the sky is full of it (%d)" % Barrage.I.count(), Barrage.I.count() > 300); l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.4); check("she takes a bow, and every shot is gone", l.bow_t >= 0.0 and Barrage.I.count() == 0 and not Game.bosses_down.has("claude"))
 	await _until(func(): return Game.boss == null); await wait(0.5); check("and is gone", Game.bosses_down.has("claude") and Game.drops.items.size() > 5); Net.to_host("summon", [Terrace.ID]); await wait(0.3); check("once in a world", Game.boss == null and T.there); check("her book is a lift now", Game.lift_open() and Game.poi.nodes.has(Terrace.ID) and Game.poi._prompt(Terrace.ID, Game.poi.nodes[Terrace.ID].d).contains("lift")); await wait(1.0)
 
+func s_terrace() -> void:
+	## What the terrace sounds like: a piece of its own from the moment it starts to rise, nothing of it while she fights, and it again when she is gone.
+	P.god = true; P.bot = {"x": 1}; Enemies.I.paused = true; Sfx.start_music(); var cap := AudioEffectCapture.new(); cap.buffer_length = 6.0; AudioServer.add_bus_effect(0, cap); Game.settings.vol = 0.6; Game.settings.music = 1.0; Sfx.apply_volume()
+	var t0: Vector2 = Geo.town(0).p; var on := func(n: int) -> bool: return Sfx.tune[Sfx.deck] == n and Sfx.gain[Sfx.deck] > 0.95
+	go(0, 40, 6.0); await wait(3.0); check("while the lake is closed it is the land around that plays (%d)" % Sfx.tune[Sfx.deck], Sfx.tune[Sfx.deck] < Sfx.TITLE)
+	Game.bosses_down.terms = true; Game.bosses_down.legacy = true; await wait(3.0); check("and two of the three do not change that", Terrace.I.up <= 0.0 and Sfx.tune[Sfx.deck] < Sfx.TITLE)
+	Terrace.I.known = 9.0; go(0, 180, 6.0); Game.bosses_down.deepfake = true; await _until(func(): return Sfx.tune[Sfx.deck] == Sfx.TERRACE, 8.0); check("it begins while the terrace is still rising (%.2f)" % Terrace.I.up, Sfx.tune[Sfx.deck] == Sfx.TERRACE and Terrace.I.up > 0.0 and not Terrace.I.there)
+	go(0, 420); await _until(func(): return Sfx.tune[Sfx.deck] < Sfx.TITLE, 9.0); check("but not for somebody far away", Sfx.tune[Sfx.deck] < Sfx.TITLE)
+	await _until(func(): return Terrace.I.there, 12.0); P.global_position = Vector3(0, 3.0, 60); await _until(func(): return on.call(Sfx.TERRACE), 9.0); check("on the terrace it has a piece of its own", on.call(Sfx.TERRACE) and Sfx.mus[Sfx.deck * 2].playing and not Sfx.mus[Sfx.deck * 2 + 1].playing)
+	var s: AudioStreamWAV = Sfx.mus[Sfx.deck * 2].stream; check("four minutes of it, in stereo, round and round", s.get_length() > 250.0 and s.stereo and s.loop_mode == AudioStreamWAV.LOOP_FORWARD and s.loop_begin == 0 and absi(s.loop_end - roundi(s.get_length() * s.mix_rate)) < 2)
+	Sfx.clock = Sfx.PART * 6.0; await _until(func(): return Sfx.swell > 0.97, 8.0); cap.clear_buffer(); await wait(2.0); var f := cap.get_buffer(cap.get_frames_available()); var e := 0.0; var pk := 0.0
+	for q in f: e += q.x * q.x; pk = maxf(pk, absf(q.x))
+	e = sqrt(e / maxi(f.size(), 1)); check("which you can hear, and it never rests (rms %.3f, peak %.2f, swell %.2f)" % [e, pk, Sfx.swell], e > 0.008 and pk < 0.95 and Sfx.swell > 0.97)
+	check("but not in something far below the lake", Sfx._above(Vector3(0, 3, 0)) and range(1, Geo.HIDDEN.size() + 1).all(func(r): var h := Geo.hidden(r); return not Sfx._above(Vector3(h.p.x, h.get("y", -400.0), h.p.y))))
+	var l: Lady = await _lady(); await _until(func(): return Sfx.gain[Sfx.deck] <= 0.0 and Sfx.her_on, 20.0); check("when she comes, it leaves, and hers begins", l != null and Sfx.gain[Sfx.deck] <= 0.0 and Sfx.her_on)
+	var m: AudioStreamWAV = Sfx.hers.stream; var back := float(m.loop_begin) / m.mix_rate; check("one recording with everything in it, and it goes back to its 29th bar (%.2f s of %.1f)" % [back, m.get_length()], m.stereo and m.get_length() > 200.0 and absf(back - 28 * 4 * 60.0 / 174.0) < 0.001 and m.loop_mode == AudioStreamWAV.LOOP_FORWARD and absi(m.loop_end - roundi(m.get_length() * m.mix_rate)) < 2)
+	AudioServer.lock(); var due: float = Sfx.hers.get_playback_position() + l.intro; AudioServer.unlock(); check("its theme comes when her entrance ends (%.2f s off)" % (due - Sfx.LEAD), absf(due - Sfx.LEAD) < 0.15)
+	await _until(func(): return l.intro <= 0.0 and Sfx.her > 0.94, 12.0); cap.clear_buffer(); await wait(2.0); f = cap.get_buffer(cap.get_frames_available()); e = 0.0; pk = 0.0
+	for q in f: e += q.x * q.x; pk = maxf(pk, absf(q.x))
+	e = sqrt(e / maxi(f.size(), 1)); check("and all of it from the first phase on (rms %.3f, peak %.2f)" % [e, pk], l.phase == 1 and Sfx.her > 0.94 and e > 0.02 and pk < 1.0)
+	Sfx.hers.seek(m.get_length() - 1.0); await wait(2.0); var at_: float = Sfx.hers.get_playback_position(); check("round and round (%.1f s)" % at_, Sfx.hers.playing and at_ > back and at_ < back + 3.0)
+	P.god = true; l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.2); var was := Sfx.hers.get_playback_position(); await wait(Lady.BETWEEN + 1.6); at_ = Sfx.hers.get_playback_position(); check("the next phase does not start it again (%.1f s, then %.1f)" % [was, at_], l.phase == 2 and at_ > was + 5.0 and Sfx.her > 0.9)
+	go(0, 420); await _until(func(): return Game.boss == null, 14.0); await _until(func(): return Sfx.tune[Sfx.deck] < Sfx.TITLE and Sfx.gain[Sfx.deck] > 0.95, 9.0); check("away from there it is the land again", Sfx.tune[Sfx.deck] < Sfx.TITLE and Game.boss == null)
+	P.global_position = Vector3(0, 3.0, 60); await _until(func(): return on.call(Sfx.TERRACE), 9.0); check("and whoever returns hears it again", on.call(Sfx.TERRACE)); go(t0.x, t0.y, 1.0)
+
 func s_ladyagain() -> void:
 	## When everybody leaves her, the book opens again. And a new world knows nothing of her.
 	Enemies.I.paused = true; P.bot = {"x": 1}; var l: Lady = await _lady(); l.intro = 0.05; await wait(3.0); go(0, 420); await _until(func(): return Game.boss == null, 14.0)

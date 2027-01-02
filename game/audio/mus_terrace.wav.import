@@ -2,13 +2,13 @@
 
 importer="wav"
 type="AudioStreamWAV"
-uid="uid://cwqnufogs4xeo"
-path="res://.godot/imported/mus_lady2.wav-c545d5ff6651651c18856b29764419cb.sample"
+uid="uid://wtfh71okkaav"
+path="res://.godot/imported/mus_terrace.wav-2f87910643fb019613d7af2636700e0a.sample"
 
 [deps]
 
-source_file="res://audio/mus_lady2.wav"
-dest_files=["res://.godot/imported/mus_lady2.wav-c545d5ff6651651c18856b29764419cb.sample"]
+source_file="res://audio/mus_terrace.wav"
+dest_files=["res://.godot/imported/mus_terrace.wav-2f87910643fb019613d7af2636700e0a.sample"]
 
 [params]
 

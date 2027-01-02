@@ -1,4 +1,4 @@
-// Writes the music: one for the title, one tune per biome (the first region's is in plains.js), a plain one for any boss, and by way of themes.js the piece each boss wrote itself. Usage: node game/tools/make_music.js [names...]
+// Writes the music: one for the title, one tune per biome (the first region's is in plains.js), a plain one for any boss, and by way of themes.js the piece each boss wrote itself. The ones for the terrace and for LADY CLAUDE are recordings. Usage: node game/tools/make_music.js [names...]
 // Every biome gets two loops in step with each other: mus_<biome>, which always plays, and fight_<biome> (combat.js),
 // which is laid over it when somebody starts shooting. Same tempo, same chords, same length.
 const { fs, path, OUT, SR, TAU, rnd, nz, osc, lp, env, wav } = require('./synth.js'), { soften } = require('./dsp.js');
@@ -141,8 +141,18 @@ const SONGS = {
     for (let i = 0; i < 16; i++) { const c = C[Math.floor(i / 2) % 4], t = k.bar(i); for (let s = 0; s < 4; s++) { k.kick(t + s, 1); if (s % 2) k.snare(t + s, 0.7); } for (const q of [0.75, 2.75, 3.5]) k.kick(t + q, 0.7); for (let s = 0; s < 16; s++) { k.hat(t + s / 4, s % 2 ? 0.09 : 0.17); k.bass(t + s / 4, c[0] + (s % 4 === 2 ? 12 : 0) + (s === 15 ? 1 : 0), 0.34, 0.21); } for (const n of c.slice(1)) for (const q of [0, 1.5, 3]) k.pluck(t + q, n + 12, 0.10, 0.2, 'saw', 4200); for (const n of c.slice(1, 4)) k.pad(t, n, 0.05, 4); if (i >= 4) for (let s = 0; s < 8; s++) if ((s + i) % 3 !== 1) k.pluck(t + s / 2, L[(i * 8 + s) % 16], 0.17, 0.2, 'sq', 5200); }
     k.save('mus_boss', FIGHT); },
 };
+/** Two pieces were made in a music program and not by a script, so they are kept as they were recorded, in the format the engine keeps sounds in anyway
+ * (qoaformat.org). The Long Way Here is for the terrace: the title, what has become of it, a few bars from every region, and somebody who is already
+ * waiting. The other is what she plays when you fight her, all of it at once from her entrance on. back: the sample it goes back to, if not the first */
+function recorded(name, back = 0) {      // one step louder, which the engine's import takes off again: then packing it once more loses nothing
+  const [rate, ch] = require('../../web-extra/tunes.js').decode(fs.readFileSync(path.join(__dirname, 'recordings', name + '.qoa'))), n = ch.length, L = ch[0].length, size = L * n * 2, d = Buffer.alloc(44 + size + (back ? 68 : 0));
+  d.write('RIFF', 0); d.writeUInt32LE(d.length - 8, 4); d.write('WAVEfmt ', 8); d.writeUInt32LE(16, 16); d.writeUInt16LE(1, 20); d.writeUInt16LE(n, 22); d.writeUInt32LE(rate, 24); d.writeUInt32LE(rate * n * 2, 28); d.writeUInt16LE(n * 2, 32); d.writeUInt16LE(16, 34); d.write('data', 36); d.writeUInt32LE(size, 40);
+  if (back) { const p = 44 + size; d.write('smpl', p); [[4, 60], [16, Math.round(1e9 / rate)], [20, 60], [36, 1], [52, back], [56, L - 1]].forEach(([o, v]) => d.writeUInt32LE(v, p + o)); }
+  ch.forEach((c, k) => c.forEach((x, i) => { const v = Math.round(x * 32768); d.writeInt16LE(Math.max(-32768, Math.min(32767, v + Math.sign(v))), 44 + (i * n + k) * 2); })); fs.writeFileSync(path.join(OUT, name + '.wav'), d);
+}
 const { THEMES } = require('./themes.js'), want = process.argv.slice(2), theirs = want.filter(n => THEMES[n]), here = want.filter(n => SONGS[n] && n !== 'boss' && n !== 'title'), beside = (file, names) => require('child_process').spawn(process.execPath, [path.join(__dirname, file), ...names], { stdio: 'inherit' }).on('exit', c => { if (c) process.exitCode = 1; });      // on the other cores
 if (!want.length || theirs.length) beside('themes.js', theirs);
 if (!want.length || here.length) beside('combat.js', here); if (!want.length || want.includes('plains')) beside('plains.js', []);
+if (!want.length || want.includes('terrace')) recorded('mus_terrace'); if (!want.length || want.includes('claude')) recorded('mus_lady', 1235862);      // hers goes back to the 29th bar
 for (const n of want.length ? want.filter(n => SONGS[n]) : Object.keys(SONGS)) SONGS[n]();
 for (const f of fs.readdirSync(OUT)) if (/^mus_(?!boss_|lady).*wav$/.test(f)) console.log(f.padEnd(20), (fs.statSync(path.join(OUT, f)).size / 2 / SR).toFixed(1) + ' s');
