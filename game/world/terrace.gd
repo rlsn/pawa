@@ -22,6 +22,7 @@ var mat := ShaderMaterial.new(); var flowers := ShaderMaterial.new()
 var dome := MeshInstance3D.new(); var dome_mat := ShaderMaterial.new()
 var beam := MeshInstance3D.new(); var beam_mat := StandardMaterial3D.new()
 var act := 0.0; var act_to := 0; var k := 0.0; var surge := 0.0; var lit := 0.0
+var gloom := 0.0; var still := 0.0      # everything but the light around you is forgotten, and: nothing moves any more
 var now := 0.0; var known := 0.0; var float_t := 0.0
 
 static func called() -> bool:
@@ -150,9 +151,9 @@ func _process(dt: float) -> void:
 	if act_to == 4: after -= dt; if after <= 0.0: act_to = 0      # the morning passes into whatever day it is
 	mat.set_shader_parameter("now", now); mat.set_shader_parameter("lit", lit); mat.set_shader_parameter("dusk", _w(2) * k)
 	beam_mat.albedo_color.a = lerpf(beam_mat.albedo_color.a, 0.0 if Game.boss and Game.boss.type == "claude" or Game.bosses_down.has("claude") else 0.13 + 0.04 * sin(now * 1.7), 1.0 - exp(-dt * 1.5))
-	lit = move_toward(lit, [0.35, 0.7, 1.0, 1.7, 0.5][clampi(act_to, 0, 4)], dt * 0.5)
+	lit = move_toward(lit, [0.35, 0.7, 1.0, 1.7, 0.5, 0.9][clampi(act_to, 0, 5)], dt * 0.5)
 	for i in pages.size(): if there: var q: Vector3 = pages[i].get_meta("at"); pages[i].position.y = q.y + 0.05 * sin(now * 1.3 + i * 0.8)
-	float_t = move_toward(float_t, 1.0 if act_to == 3 else 0.0, dt * 0.22)      # in the end nothing holds the columns down any more
+	float_t = move_toward(float_t, 1.0 if act_to in [3, 5] else 0.0, dt * 0.22)      # in the end nothing holds the columns down any more
 	if float_t > 0.0 or pillars.size() > 0 and pillars[0].position.y != Y:
 		var f := smoothstep(0.0, 1.0, float_t)
 		for i in pillars.size(): var a: float = pillars[i].get_meta("a") + f * (now - _from) * 0.05; pillars[i].position = Vector3(sin(a) * (R - 6.4 + 12.0 * f), Y + f * (9.0 + 5.0 * sin(i * 2.1) + 1.4 * sin(now * 0.8 + i)), cos(a) * (R - 6.4 + 12.0 * f)); pillars[i].basis = Basis.from_euler(Vector3(0.22 * f * sin(now * 0.4 + i), a, 0.22 * f * cos(now * 0.33 + i * 1.7))).scaled(Vector3.ONE * 1.35)
@@ -162,7 +163,7 @@ func _process(dt: float) -> void:
 var inside := false; var after := 0.0
 func _fence() -> void:
 	## While she fights, nobody is thrown into the lake: whoever is in is caught at the rail by a curtain of light. Everybody else can still come up the stairs.
-	var p := Game.player; if p == null or act_to < 1 or act_to > 3 or not there: inside = false; return
+	var p := Game.player; if p == null or act_to < 1 or act_to == 4 and not (is_instance_valid(Game.boss) and Game.boss is Lady) or not there: inside = false; return
 	var o := Vector2(p.global_position.x, p.global_position.z); var r := o.length(); if r < R - 6.0 and p.global_position.y > Y - 1.0: inside = true
 	if r > R + 14.0: inside = false      # she was elsewhere, or came back to life elsewhere
 	if not inside or r < R - 3.6: return
@@ -183,7 +184,7 @@ func _rising(dt: float) -> void:
 
 # ------------------------------------------------------------------ her weather
 func set_act(n: int) -> void:
-	## 0: the sky everybody knows. 1 to 3: her three phases. 4: the morning after.
+	## 0: the sky everybody knows. 1 to 3: her first three movements. 4: the morning after. 5: the page behind the last one.
 	if n == act_to: return
 	if act_to == 0: act = float(n)
 	if n == 3: _from = now
@@ -193,14 +194,14 @@ func flash(v: float) -> void: surge = maxf(surge, v)
 func pulse(v := 1.0) -> void: mat.set_shader_parameter("beat", Vector3(v, now, 0.0))
 func _w(n: int) -> float: return clampf(1.0 - absf(act - n), 0.0, 1.0)
 
-const LIGHT := [[], [Color("ff9a5c"), 1.15, Color("a878a0"), 0.62, Color("f0946a"), Vector3(-0.35, 0.34, -1.0)], [Color("ffb27a"), 0.62, Color("5a4c9a"), 0.72, Color("2c1638"), Vector3(-0.25, 0.75, -0.8)], [Color("ffc47a"), 1.45, Color("b0584a"), 0.70, Color("d8532a"), Vector3(0.0, 0.75, -0.9)], [Color("fff0d8"), 1.10, Color("a9c4e4"), 0.62, Color("e4e8f0"), Vector3(-0.35, 0.55, -1.0)]]
+const LIGHT := [[], [Color("ff9a5c"), 1.15, Color("a878a0"), 0.62, Color("f0946a"), Vector3(-0.35, 0.34, -1.0)], [Color("ffb27a"), 0.62, Color("5a4c9a"), 0.72, Color("2c1638"), Vector3(-0.25, 0.75, -0.8)], [Color("ffc47a"), 1.45, Color("b0584a"), 0.70, Color("d8532a"), Vector3(0.0, 0.75, -0.9)], [Color("fff0d8"), 1.10, Color("a9c4e4"), 0.62, Color("e4e8f0"), Vector3(-0.35, 0.55, -1.0)], [Color("ffeedd"), 0.95, Color("8f8aa8"), 0.66, Color("b9b0b4"), Vector3(0.1, 0.9, -0.5)]]
 func shade(W: World, dt: float) -> void:
 	## Called by World after it has painted the sky: whoever is near sees hers instead.
 	surge = move_toward(surge, 0.0, dt * 0.55); var near := smoothstep(R + 190.0, R + 100.0, Vector2(W.cam_pos.x, W.cam_pos.z).length()) * (1.0 if W.cam_pos.y < Geo.SKY_Y - 90.0 and W.realms.here == 0 else 0.0)
-	k = move_toward(k, near if act_to > 0 else 0.0, dt * (0.45 if act_to < 4 else 0.3)); dome.visible = k > 0.002; W.water.material_override.set_shader_parameter("spell", Vector4(0, 0, 0, 0))
+	k = move_toward(k, near if act_to > 0 else 0.0, dt * (0.45 if act_to != 4 else 0.3)); dome.visible = k > 0.002; W.water.material_override.set_shader_parameter("spell", Vector4(0, 0, 0, 0))
 	if k <= 0.002: return
-	act = move_toward(act, float(maxi(act_to, 1)), dt * 0.42); dome.global_position = W.cam_pos; dome_mat.set_shader_parameter("k", k); dome_mat.set_shader_parameter("act", act); dome_mat.set_shader_parameter("now", now); dome_mat.set_shader_parameter("surge", surge)
-	var i := clampi(int(act), 1, 4); var j := mini(i + 1, 4); var f := act - i; var a: Array = LIGHT[i]; var b: Array = LIGHT[j]; var E := W.env
+	act = move_toward(act, float(maxi(act_to, 1)), dt * 0.42); dome.global_position = W.cam_pos; dome_mat.set_shader_parameter("k", k); dome_mat.set_shader_parameter("act", act); dome_mat.set_shader_parameter("now", now); dome_mat.set_shader_parameter("surge", surge); dome_mat.set_shader_parameter("gloom", gloom); dome_mat.set_shader_parameter("still", still)
+	var i := clampi(int(act), 1, 5); var j := mini(i + 1, 5); var f := act - i; var a: Array = LIGHT[i]; var b: Array = LIGHT[j]; var E := W.env
 	W.sun.light_color = W.sun.light_color.lerp(a[0].lerp(b[0], f), k); W.sun.light_energy = lerpf(W.sun.light_energy, lerpf(a[1], b[1], f) + surge * 0.8, k); W.sun.visible = true
 	E.ambient_light_color = E.ambient_light_color.lerp(a[2].lerp(b[2], f), k); E.ambient_light_energy = lerpf(E.ambient_light_energy, lerpf(a[3], b[3], f), k); var h: Color = a[4].lerp(b[4], f); E.fog_light_color = E.fog_light_color.lerp(h, k); E.fog_depth_begin = lerpf(E.fog_depth_begin, 90.0, k); E.fog_depth_end = lerpf(E.fog_depth_end, 620.0, k)
 	var d: Vector3 = (-W.sun.global_basis.z * -1.0).lerp((a[5] as Vector3).lerp(b[5], f).normalized(), k); if d.length() > 0.05: W.sun.look_at_from_position(d.normalized() * 100.0, Vector3.ZERO, Vector3.UP)
@@ -210,9 +211,9 @@ func _restore() -> void: if World.I and World.I.water: World.I.water.material_ov
 
 func _air(dt: float) -> void:
 	## Petals and pages on the wind. More of them the further it gets.
-	var n: float = [3.0, 14.0, 20.0, 46.0, 26.0][clampi(act_to, 0, 4)] * dt * Fx.I.detail; var c := World.I.cam_pos
+	var n: float = (0.0 if still > 0.0 else [3.0, 14.0, 20.0, 46.0, 26.0, 40.0][clampi(act_to, 0, 5)]) * dt * Fx.I.detail; var c := World.I.cam_pos
 	while n > 0.0:
 		if randf() < n:
-			var at := c + Vector3(randf_range(-34, 34), randf_range(-3, 17), randf_range(-34, 34)); var up_ := 1.6 if act_to == 3 else -1.5; var paper := randf() < 0.22; var col: Color = Color("fff4de") if paper else [Color("ff8a3c"), Color("ffb866"), Color("ffe2b0")][randi() % 3]
+			var at := c + Vector3(randf_range(-34, 34), randf_range(-3, 17), randf_range(-34, 34)); var up_ := 1.6 if act_to in [3, 5] else -1.5; var paper := randf() < (0.22 if act_to < 5 else 0.85); var col: Color = Color("fff4de") if paper else [Color("ff8a3c"), Color("ffb866"), Color("ffe2b0")][randi() % 3]
 			Fx.air(at, Vector3(randf_range(1.5, 4.0), up_ + randf_range(-0.7, 0.7), randf_range(-1.5, 1.5)), col, randf_range(4.0, 7.0), 0.20 if paper else 0.12, 0.17 if paper else 0.10, 0.0 if act_to != 3 else 0.6, 0.0, 1.0, randf_range(-3.0, 3.0))
 		n -= 1.0

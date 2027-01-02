@@ -40,7 +40,6 @@ func me() -> Dictionary: return Story.WHO[who]
 func guest() -> bool: return Geo.GUEST.has(type)
 func title() -> String: return Daily.title(Loc.t(me().title)) + ("" if mate == "" else " × " + Daily.title(Loc.t(Geo.BOSS_NAME[mate]))) if human() and not shown_only else super()
 func sub() -> String: return Loc.t(me().sub) if mate == "" else Loc.t("They signed something together. It fights like both.")
-func close_by() -> bool: return Game.player != null and Game.player.global_position.distance_to(arena) < arena_r + 60.0      # what they do to a screen is not for a friend on the other side of the map
 func _fit(q: Vector3, edge := 3.0) -> Vector3:
 	## Never out of their circle, wherever you run to. Guests fight where they are met, so for them not into the sea or a house either.
 	var up := q.y - _gnd(q).y; var f := Vector2(q.x - arena.x, q.z - arena.z).limit_length(arena_r - edge); var c := _gnd(Vector3(arena.x + f.x, q.y, arena.z + f.y))
@@ -94,7 +93,7 @@ func hurry() -> void: if safe(): _act("hurry")
 func host_tick(dt: float) -> void:
 	if human() and not met and intro <= 0.0: _appear()
 	if not safe():
-		if out and not last_word and hpf < LAST and leap.is_empty() and not mode in ["brace", "charge"]:
+		if out and not last_word and hpf < LAST and not ploy.on and leap.is_empty() and not mode in ["brace", "charge"]:
 			last_word = true; _act("lastword"); if is_instance_valid(target): _stop(); act_cd = 1e9; var s := _last(); act_cd = s + _rest() if s > 0.0 else 0.6
 		super(dt); return
 	for n in ["burn", "tox", "wet", "oil", "frz", "bleed_t"]: set(n, 0.0)

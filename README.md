@@ -134,6 +134,15 @@ The story is told in scenes of one to three lines. In each place where somebody 
 
 Each of them has a file in `game/core/tales/` with who they are, what they say and when, and one in `game/actors/cast/` with how they fight. To add somebody, write both and add the name to `Story.TALES`. The playtest bot plays them: `CAST=margot node tools/play.js --play=bot cast` from the first word to the last, `castdance` to measure how hard their attacks are to dodge, `story` for all the stories over many runs.
 
+## What a boss does besides shooting
+
+- **Set pieces** (`game/actors/ploy.gd`): each of the 14 world and hidden bosses has one. While it lasts the boss is invincible, and it ends early when somebody does what it asks for. Then the boss is open for 6 seconds and takes double damage. What stands around for it is a `Work` (`work.gd`): owned by the boss, hit like a monster, never counted as one.
+- **Spell cards** (`spellcard.gd`): one long pattern of 10 to 20 seconds, invincible all along.
+- **The clock**: `Ploy.stop` holds the health of a boss at twelve marks for whoever is ahead of a fight of `Ploy.LEAST` seconds, and starts one of the two. `pace0` to `pace7` of the playtest bot measure it with endless damage, or with `PACE=1` for an ordinary build.
+- **Ailments** (`curse.gd`, carried by `jinx.gd`): what takes something else than health. `Curse.K` lists them, `Jinx.OF` says who uses which.
+
+**LADY CLAUDE** has her own (`opus.gd`, in place of `Ploy`): four movements with a wish and a centrepiece in each of the first three (`Opus.GATES` says at what health and not before which second), a bow that is not the end, and a last page that ends with everybody the players have met. What may be wished for, her unfinished sentences and what everybody says to her are in `core/tales/claude.gd`. `opus0` to `opus3` of the playtest bot play each part, `pacelady` measures the whole fight with endless damage, `ladydance` how often each spell hits, and `LOOK=dark,turn` with `opuslook` takes pictures.
+
 ## The world
 
 Eleven regions, each one level harder than the last, with a town, camps, a shop and a boss. Every town has training dummies, which are there while somebody is (`Extras.stands`), and a football, a bell and a bench for those who wait (`game/world/toys.gd`). They are laid out so that everything up to any given level hangs together on foot: nobody has to cross level 5 to get from 1 to 2. `tools/test_world.gd` walks the map to check this. A new world gets a random map unless you choose the classic one: the nine regions between the first town and the city trade places and levels, on new land (`game/world/world_gen.gd`). Shops, chests and monsters scale with the level (`game/world/geo.gd`).

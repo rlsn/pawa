@@ -258,8 +258,9 @@ func _hers(l: Lady, v: float, dt: float) -> void:
 		_together(hers, LEAD - l.intro)
 	if not her_on: return
 	var still: bool = l == null or l.bow_t >= 0.0; var hush: float = 0.25 if l and l.rest_t > 1.2 else 1.0
+	var o: Opus = l.opus() if l else null      # before the last page it is quiet, then everybody brings a part of it back, and then it stops
 	for i in 3:
-		var want: float = 0.0 if l == null or still and i > 0 else ([0.95, 0.85, 0.85][i] * hush if l.phase > i or i == 1 and l.phase == 1 and l.intro <= 0.0 else 0.0) * (0.5 if i == 1 and l.phase == 1 else 1.0)
+		var want: float = 0.0 if l == null or l.mock_t > 0.0 or o.still or o.singing and o.swell < [1, 3, 5][i] or still and i > 0 else ([0.95, 0.85, 0.85][i] * hush if l.phase > i or i == 1 and l.phase == 1 and l.intro <= 0.0 else 0.0) * (0.5 if i == 1 and l.phase == 1 else 1.0)
 		her[i] = move_toward(her[i], want, dt * (0.35 if still else 0.9)); hers[i].volume_db = linear_to_db(maxf(her[i] * v * 1.15, 0.0001))
 	if l == null and her[0] + her[1] + her[2] <= 0.0: her_on = false; for p in hers: p.stop()
 

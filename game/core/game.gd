@@ -40,14 +40,17 @@ const PERKS := {
 	"chem": ["Team Chemistry", "When your element meets a different one that a teammate put on a monster, it bursts: half of your damage again, to it and everything near it.", {}], "potluck": ["Potluck", "Whatever heals you also heals every teammate within 25 m, half as much. That goes for drinks, too.", {}],
 	"budget": ["Shared Budget", "Whenever you or a teammate kills a monster, everybody near you gets 15% of their mana back.", {}], "five": ["High Five", "Dash through a teammate, and you both deal 50% more damage for 6 seconds. Ready again 10 seconds later.", {}],
 	"aid": ["First Aid", "You pick teammates up three times as fast and from twice as far, and they get up with all of their HP.", {}], "lead": ["Team Lead", "Monsters go for you rather than your teammates. You take 25% less damage.", {"armor": 0.25}],
+	# against what bosses put on you, see Curse
+	"sick": ["Sick Note", "Whatever a boss puts on you wears off twice as fast: roots, hexes, silence and all the others.", {}], "spam": ["Spam Filter", "The first ailment a boss puts on you does nothing. Ready again 20 seconds later.", {}],
+	"grudge": ["Hard Feelings", "When an ailment from a boss ends, you deal 40% more damage for 6 seconds.", {}], "comp": ["Hazard Pay", "Every ailment from a boss heals 8% of your max HP and gives you a dash back.", {}],
 	"second": ["Second Opinion", "From now on, you choose one out of five instead of one out of three.", {}], "mystery": ["Mystery Box", "Gives you two random perks.", {}],
 }
 const META_PERKS := ["second", "mystery"]      # only about choosing perks, so they mean nothing in the practice room
 const TEAM_PERKS := ["project", "cooler", "chem", "potluck", "budget", "five", "aid", "lead"]      # and neither do these, with nobody else there
 ## What a perk is for. Every kind has one colour, wherever perks are shown: see OverUi.tint. Whatever is not in here belongs to the team.
 const PERK_KINDS := {
-	"attack": ["crit", "allin", "deadline", "ads", "rubber", "bogo", "intern", "sever", "letter", "frost", "rod", "chaser"],
-	"defence": ["vits", "thick", "vamp", "insure", "block", "space", "copay", "soles", "shots", "spf", "umbrella"],
+	"attack": ["crit", "allin", "deadline", "ads", "rubber", "bogo", "intern", "sever", "letter", "frost", "rod", "chaser", "grudge"],
+	"defence": ["vits", "thick", "vamp", "insure", "block", "space", "copay", "soles", "shots", "spf", "umbrella", "sick", "spam", "comp"],
 	"move": ["cardio", "legday", "dash", "skip", "rush", "refund", "landing", "chute", "static", "hotshoe"],
 	"supply": ["fiber", "commis", "filing", "buffet", "luck", "style", "second", "mystery"],
 }
@@ -178,6 +181,7 @@ func _ready() -> void:
 	Net.on("talk", Story.heard); Net.on("tale", Story.hear_tale); Net.on("ask", Story.on_ask); Net.on("tell", Story.on_tell); Net.on("skip", func(f, _a): if playing: Story.vote(f))
 	Net.on("world", _hear_world); Net.on("wsync", func(_f, a): if not Net.is_host: _apply_state(a[0]))
 	Net.on("ps", func(f, a): if puppets.has(f): puppets[f]._ps(a[0]))
+	Net.on("pcurse", func(f, a): if puppets.has(f) and a.size() > 1 and a[0] is String: puppets[f].curse.heard(a[0], float(a[1])))
 	Net.on("pcast", func(f, a): if puppets.has(f): puppets[f]._cast(a))
 	Net.on("pdown", func(f, _a): if puppets.has(f): event(Loc.f("{0} is down! Hold {1} to help", [name_of(f), key_name("use")]), Color("ff7a7a")); Fx.boom(puppets[f].center(), 3.0, 0, Color("ff7a7a")))
 	Net.on("prize", Awards.hear); Net.on("found", _on_found); Net.on("fog", func(_f, a): if playing and not practice and not a.is_empty(): fog.merge(a[0]))
@@ -576,7 +580,7 @@ static func _crew(l: Array, ks: Array, more: Dictionary) -> Array:
 	if ps.size() == 2: ps[0].other = ps[1].slots; ps[1].other = ps[0].slots; ps[0].other_pot = ps[1].pot; ps[1].other_pot = ps[0].pot
 	for p in ps: p.tidy = "filing" in ks; p.regen_mult = (1.0 + s.get("regen", 0.0)) * (0.5 if Floors.on("dry") else 1.0); p.boost = {"dm": (1.0 + s.get("dmg", 0.0)) * (2.0 if "allin" in ks else 1.0) * more.get("late", 1.0), "crit": s.get("crit", 0.0), "melee": s.get("melee", 0.0), "gold": more.get("gold", 0), "opinion": more.get("opinion", 0), "interest": more.get("interest", 0)}; p.reset()
 	return ps
-func dmg_mult() -> float: return (1.0 + stat("dmg")) * (1.6 if buff.rage > 0.0 else 1.0) * (1.5 if buff.five > 0.0 else 1.0) * (2.0 if has("allin") else 1.0) * (1.25 if chasing() else 1.0) * (Gags.DESK_K if Gags.I and Gags.I.desk > Fx.I.now else 1.0) * (1.0 + (stat("theme") if is_instance_valid(boss) and player and boss.position.distance_to(player.position) < 140.0 else 0.0))
+func dmg_mult() -> float: return (1.0 + stat("dmg")) * (1.3 if Opus.has("might") else 1.0) * (Curse.CROSS_K if player and player.curse.cross > 0.0 else 1.0) * (1.6 if buff.rage > 0.0 else 1.0) * (1.5 if buff.five > 0.0 else 1.0) * (2.0 if has("allin") else 1.0) * (1.25 if chasing() else 1.0) * (Gags.DESK_K if Gags.I and Gags.I.desk > Fx.I.now else 1.0) * (1.0 + (stat("theme") if is_instance_valid(boss) and player and boss.position.distance_to(player.position) < 140.0 else 0.0))
 func learn(k: String, n: int) -> void:
 	## A module gets better for the rest of the run.
 	if practice: return
@@ -1047,9 +1051,9 @@ func drink(k: String) -> void:
 	if player == null: return
 	if player.down: toast(Loc.t("Not while you are down")); Sfx.play("deny", -8.0); return
 	if drinks.get(k, 0) <= 0: toast(Loc.f("No {0} left", [Loc.t(DRINKS[k][0])]), DRINKS[k][2], k); Sfx.play("deny", -8.0); return
-	if k == "cola" and player.hp >= player.max_hp: toast(Loc.t("Already at full HP")); return
+	if k == "cola" and player.hp >= player.max_hp and not player.curse.has("wilt"): toast(Loc.t("Already at full HP")); return
 	if not practice: drinks[k] -= 1; Awards.note("drink")
-	Sfx.play("drink", -2.0)
+	Sfx.play("drink", -2.0); player.curse.lift("wilt")
 	match k:
 		"cola": player.heal(player.max_hp * 0.5, true)
 		"brew": buff.brew = BUFF_T.brew; for p in powers: p.mana = p.pot.mana; p.wait_rech = 0.0

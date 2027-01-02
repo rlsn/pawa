@@ -68,6 +68,8 @@ var step_acc := 0.0
 var send_t := 0.0
 var alt_wanted := false
 var god := false               # tests
+var curse := Curse.new(self)   # what a boss has put on you
+var last_hand := 0
 var fx: PerkFx
 # what the big batch of modules does to you, see Gags
 var veil_t := 0.0              # monsters do not see you, and the next cast hits three times as hard
@@ -159,10 +161,11 @@ func _dodged() -> void: if dodge_t > 0.0 and Fx.I.now - _dodge_at > 0.35: _dodge
 var _dodge_at := -9.0
 func _dash() -> void:
 	if dash_t > 0.0 or down: return
+	if curse.has("heavy"): Sfx.play("deny", -14.0); return
 	if dashes < 1.0:
 		if no_dash > 0.4: Sfx.play("deny", -14.0)
 		no_dash = 0.0; return
-	dashes -= 1.0; dodge_t = 0.26; Awards.note("dash")
+	curse.lift("root"); dashes -= 1.0; dodge_t = 0.26; Awards.note("dash")
 	var d := _dive_wish().normalized() if dive else _wish()
 	dash_dir = d.normalized() if d.length() > 0.1 else (look_dir() if dive else -aim_flat())
 	fx.dash_start()
@@ -181,13 +184,15 @@ func _wish() -> Vector3:
 func _steer() -> Vector2:
 	## Where you want to go, right and forward. Only a stick knows anything between standing and walking.
 	var k := Vector2((1.0 if _key("right") else 0.0) - (1.0 if _key("left") else 0.0), (1.0 if _key("fwd") else 0.0) - (1.0 if _key("back") else 0.0)).normalized()
-	return k if k != Vector2.ZERO or not bot.is_empty() or not Pad.live() or not can_move() else Vector2(Pad.I.move.x, -Pad.I.move.y)
+	if curse.still(): return Vector2.ZERO
+	k = k if k != Vector2.ZERO or not bot.is_empty() or not Pad.live() or not can_move() else Vector2(Pad.I.move.x, -Pad.I.move.y); return -k if curse.has("dizzy") else k
 
 func _physics_process(dt: float) -> void:
 	if not Game.playing: return
 	no_dash += dt; dodge_t = maxf(dodge_t - dt, 0.0); iframe = maxf(iframe - dt, 0.0); grace = maxf(grace - dt, 0.0); shaken = maxf(shaken - dt, 0.0); guard_t = maxf(guard_t - dt, 0.0); brace_t = maxf(brace_t - dt, 0.0); stamp_t = maxf(stamp_t - dt, 0.0); stuck_cd = maxf(stuck_cd - dt, 0.0); tap += dt; hurt_t += dt; fire_t += dt; insure_cd = maxf(insure_cd - dt, 0.0)
 	dashes = minf(dashes + dt * DASH_BACK * Asc.legs() * (1.0 + Game.stat("dash")), 2.0 + Game.stat("dashes"))
-	_moods(dt); _status(dt); var wx: Dictionary = Weather.K[Weather.I.here]; var gale := Weather.I.wind(global_position)
+	_moods(dt); _status(dt); curse.step(dt); if curse.still() or curse.has("heavy") or curse.has("cling"): jbuf = 0.0
+	var wx: Dictionary = Weather.K[Weather.I.here]; var gale := Weather.I.wind(global_position)
 	var wish := _wish() if not down or can_roll() else Vector3.ZERO
 	var firing := fire_t < 0.35
 	var fwd := wish.dot(aim_flat()) > 0.25
@@ -198,7 +203,8 @@ func _physics_process(dt: float) -> void:
 	flow = move_toward(flow, 1.0 if sprinting and fire_t > 1.2 and hurt_t > 2.0 else 0.0, dt * (0.4 if sprinting and fire_t > 1.2 else 3.0))
 	var sp := ((SWIM if swim else WALK) if not sprinting else lerpf(SPRINT, FLOW, smoothstep(0.35, 1.0, flow))) * (1.0 + Game.stat("speed")) * (1.0 - (0.0 if Game.has("frost") else chill) * 0.45)
 	if firing: sp = minf(sp, FIRING * (1.0 + Game.stat("speed")))
-	sp *= (1.0 + wx.get("speed", 0.0)) * (1.15 if Game.chasing() else 1.0) * (1.0 + 0.2 * wish.dot(gale))
+	sp *= (1.0 + wx.get("speed", 0.0)) * (1.15 if Game.chasing() else 1.0) * (1.25 if Opus.has("haste") else 1.0) * (1.0 + 0.2 * wish.dot(gale))
+	if curse.has("hex"): sp *= 1.25
 	if down: sp = ROLL
 	# deep enough to float; a little slack so bobbing never flickers between swimming and falling
 	var wet_in := swim; var g0 := global_position; var bowl := g0.y < 2.0 and Geo.deep(g0.x, g0.z); under = maxf(under - dt, 0.0)
@@ -221,6 +227,7 @@ func _physics_process(dt: float) -> void:
 		if wish.length() > 0.1: h = h.move_toward(wish * maxf(sp, minf(h.length(), 34.0)), 42.0 * dt)
 		else: h = h.move_toward(Vector3.ZERO, 7.0 * dt)
 		h += gale * 13.0 * dt
+	if curse.still(): h = Vector3.ZERO
 	was_floor = on; fall_v = velocity.y
 	velocity.x = h.x; velocity.z = h.z
 	jbuf -= dt; gliding = false
@@ -300,7 +307,7 @@ func updraft() -> void:
 func lunge(d: Vector3, t: float) -> void:
 	## A dash that comes with an attack. It costs no charge, and nothing can touch you at the start of it.
 	var f := Vector3(d.x, 0.0, d.z)
-	if down or f.length() < 0.05: return
+	if down or f.length() < 0.05 or curse.still() or curse.has("heavy"): return
 	dash_dir = f.normalized(); dash_t = maxf(dash_t, t); iframe = maxf(iframe, 0.2)
 	if d.y > 0.25: velocity.y = maxf(velocity.y, d.y * 16.0)
 	Sfx.play("dash", -8.0)
@@ -312,7 +319,7 @@ func teleport(p: Vector3, quiet := false) -> void:
 		while n > 0 and not ok.call(p): p += step; n -= 1
 		if not ok.call(p): p = from
 	p.y = maxf(p.y, World.I.height(p.x, p.z, p.y) + 0.05)
-	if not quiet: Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -5.0)
+	curse.lift("root"); if not quiet: Fx.shell(center(), 1.8, Color("4dffd2"), 0.3); Sfx.play("blink", -5.0)
 	global_position = p; velocity *= 0.4; iframe = maxf(iframe, 0.2)
 
 # ------------------------------------------------------------------ casting
@@ -340,9 +347,9 @@ func _moods(dt: float) -> void:
 
 func _powers(dt: float) -> void:
 	var hurry := 2 if Game.has("deadline") and hp < max_hp * 0.35 else 1
-	var wx: Dictionary = Weather.K[Weather.I.here]
+	var wx: Dictionary = Weather.K[Weather.I.here]; if Opus.has("health"): heal(max_hp * 0.01 * dt, false, false)
 	for p in Game.powers:
-		p.tick(dt * wx.get("rate", 1.0))
+		p.tick(dt * wx.get("rate", 1.0) * (1.4 if Opus.has("rush") else 1.0) * (0.5 if curse.has("lag") else 1.0))
 		if wx.has("mana"): p.mana = minf(p.mana + p.pot.regen * p.regen_mult * wx.mana * dt, p.pot.mana)
 		if hurry_t > 0.0: p.wait_cast = maxf(p.wait_cast - dt * Gags.HURRY, 0.0); p.wait_rech = maxf(p.wait_rech - dt * Gags.HURRY, 0.0)
 		if hurry > 1: p.wait_cast = maxf(p.wait_cast - dt, 0.0); p.wait_rech = maxf(p.wait_rech - dt, 0.0)
@@ -353,6 +360,10 @@ func _powers(dt: float) -> void:
 	for i in 2:
 		var held: bool = bot.get("fire%d" % i, false) if not bot.is_empty() else (Game.ui.looking() and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT if i == 0 else MOUSE_BUTTON_RIGHT) or Pad.I.fires(i))
 		var pw: Power = Game.powers[i]; holding[i] = held
+		var no := curse.stops(i); if no != "":
+			blade.pressed[i] = false; if held and not previous[i]: trouble[i] = {"k": no, "t": 0.0}; Sfx.play("fizzle", -14.0)
+			elif held: trouble[i].t += dt
+			continue
 		blade.pressed[i] = held and not previous[i]
 		if blade.pressed[i] and blade.back(self, i): continue
 		if held and pw.ready(): _fire(i, pw, near)
@@ -371,7 +382,7 @@ func _fire(i: int, pw: Power, near: int) -> void:
 		if pw.lack > 0.4: if trouble[i].k != "mana" or trouble[i].t > 0.7: Sfx.play("fizzle", -14.0); Awards.note("fizzle")
 		if pw.lack > 0.4: trouble[i] = {"k": "mana", "t": 0.0}
 		return
-	fire_t = 0.0
+	fire_t = 0.0; last_hand = i
 	if tree.is_empty():
 		var k := "mana" if pw._starved else ("spent" if pw.slots.any(Mods.spent) and not pw.slots.any(func(s): return s != "" and not Mods.spent(s) and Mods.is_shot(Mods.get_mod(s))) else ("cond" if pw.said_no() else "none"))
 		if pw.has_cards() or pw._starved or k == "spent": if trouble[i].k != k or trouble[i].t > 0.7: Sfx.play("fizzle", -14.0)
@@ -519,7 +530,7 @@ func sip(v: float, more := false) -> void:
 	if _sipped >= 1.0 and Fx.I.now - _sip_at > 0.6: _sip_at = Fx.I.now; Fx.number(center() + Vector3.UP, _sipped, Color("7dff9a"), false, Kit.plus(roundf(_sipped))); _sipped = 0.0
 func _leech(v: float) -> void: var k := minf(v, leech_left); leech_left -= k; leech_more = maxf(leech_more - (v - k), 0.0)
 func heal(v: float, show: bool, share := true) -> void:
-	if down: return
+	if down or curse.has("wilt"): return
 	if share: fx.meal(v)
 	var was := hp
 	hp = minf(hp + v * Asc.heal(), max_hp)
@@ -541,7 +552,7 @@ func _status(dt: float) -> void:
 	if burn > 0.0: burn -= dt; hurt(4.5 * dt, 1, Vector3.ZERO, null, true, "burn", burn_by)
 	if tox > 0.0: tox -= dt; hurt(2.6 * dt, 8, Vector3.ZERO, null, true, "poison", tox_by)
 	var r: float = Game.stat("hps") + max_hp * Weather.K[Weather.I.here].get("heal", 0.0)
-	if r > 0.0 and hp > 0: hp = minf(hp + r * dt * Asc.heal(), max_hp); fx.meal(r * dt)
+	if r > 0.0 and hp > 0 and not curse.has("wilt"): hp = minf(hp + r * dt * Asc.heal(), max_hp); fx.meal(r * dt)
 
 var roof_t := 0.0; var roofed := false; var cold := 0.0
 func _exposed(dt: float) -> void:
@@ -582,7 +593,7 @@ func _die() -> void:
 		insure_cd = 180.0; hp = max_hp * 0.5; iframe = 2.0; Awards.note("insure")
 		Game.toast(Loc.t("Life Insurance paid out"), Color("ffd23f"), "perk"); Fx.shell(center(), 5.0, Color("ffd23f"), 0.6); return
 	if not Game.practice: Game.count_fall(global_position)
-	hp = 0.0; down = true; fell_in = Geo.where(global_position); Game.stats.deaths += 1; Game.jot("death", [hurt_by, Game.boss.type if is_instance_valid(Game.boss) else ""]); burn = 0.0; tox = 0.0
+	curse.clear(); hp = 0.0; down = true; fell_in = Geo.where(global_position); Game.stats.deaths += 1; Game.jot("death", [hurt_by, Game.boss.type if is_instance_valid(Game.boss) else ""]); burn = 0.0; tox = 0.0
 	if Net.lab.active: Net.lab.down()
 	Feats.fell(self); dead_t = 14.0 if not Game.puppets.is_empty() else 4.0; dead_max = dead_t
 	var lost := int(Game.gold * 0.3) if not Floors.endless() and (Game.unlimited() or not Game.all_down()) else 0      # losing the wave or the run is enough
@@ -704,7 +715,7 @@ func _process(dt: float) -> void:
 		rig.swim = swim; rig.under = dive; rig.tilt = atan2(velocity.y, maxf(sp, 1.0)) if dive else 0.0; if dive: sp = velocity.length()
 		rig.busy = fire_t < 1.0; _emoting(dt)
 		rig.animate(dt, sp, is_on_floor() or swim, velocity.y, pitch if fire_t < 1.0 else 0.0, side)
-	rig.visible = cam.current and cam_dist > 1.0 and not (iframe > 0.35 and rig.rise <= 0.0 and fmod(Fx.I.now, 0.14) < 0.06)
+	rig.visible = cam.current and cam_dist > 1.0 and not (iframe > 0.35 and rig.rise <= 0.0 and fmod(Fx.I.now, 0.14) < 0.06); curse.show(dt, sp, is_on_floor() or swim, velocity.y)
 	var au := Color(0, 0, 0, 0)
 	if burn > 0: au = Color(1, 0.45, 0.1, 0.8)
 	elif tox > 0: au = Color(0.5, 0.95, 0.2, 0.6)

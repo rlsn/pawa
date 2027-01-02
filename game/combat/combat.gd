@@ -1067,7 +1067,7 @@ func _resolve(e: Enemy, one: Enemy, dmg: float, el: int, kb: Vector3, at: Vector
 	if Net.lab.active and c.has("lab_trace") and not e.sealed() and not e.is_dummy(): Net.lab.strike(c.lab_trace, dmg)
 	var col: Color = Color("ffd23f") if iscrit else (Mods.ELEM_COLOR[el] if Mods.ELEM_COLOR.has(el) and el != 0 else Color.WHITE)
 	if e.sealed():
-		e.flash = 1.0; if Fx.I.now - _clank > 1.2: _clank = Fx.I.now; Fx.word(at + Vector3.UP * 0.5, Loc.t("SEALED"), Color("ffd86a"))
+		e.flash = 1.0; if Fx.I.now - _clank > 1.2: _clank = Fx.I.now; Fx.word(at + Vector3.UP * 0.5, e.guard_word(), Color("ffd86a"))
 	elif dmg >= 0.5:
 		Fx.damage(e.eid, at, dmg, col if plate > 0.6 or iscrit else Color("93a0b8"), iscrit, Feel.weight(e, dmg, false, false))
 		if plate <= 0.6 and Fx.I.now - _clank > 1.2: _clank = Fx.I.now; Fx.word(at + Vector3.UP * 0.5, Loc.t("Armour"), Color("93a0b8"))

@@ -10,7 +10,7 @@ var blind := DisplayServer.get_name() == "headless"      # no pictures and no mo
 
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--scene="): scene = a.trim_prefix("--scene=")
-	seed(3); Enemies.I.rng.seed = 3
+	seed(3); Enemies.I.rng.seed = 3; Ploy.pace = scene.begins_with("pace")      # the other scenes do not have 200 seconds for a boss
 	Game.me_file = "user://test_%s_me.json" % scene; Game.world = ""; Game.worlds.open("user://test_%s/" % scene); for id in Game.worlds.all.keys(): Game.worlds.erase(id)      # never the worlds of whoever sits here
 	Game.reset_profile(); if scene != "starters": Game.powers = [Power.classic(false), Power.classic(true)]      # the scenes count on these
 	if scene != "maps": get_parent().ui.menu.lobby.fresh_map = false      # and on places of the classic map
@@ -1003,13 +1003,13 @@ func s_ladylook() -> void:
 	if what == "entry": return
 	l.intro = 0.01; await wait(0.2); var t0_ := 0.0
 	if what == "acts":
-		for ph in [2, 3]: l._next(ph); for t in [0.5, 0.9, 1.4, 3.4]: await wait(t); face(l.center()); await snap()
+		for ph in [2, 3, 4]: l._turn(ph); for t in [0.5, 0.9, 1.4, 3.4]: await wait(t); face(l.center()); await snap()
 		l._farewell(); for t in [0.6, 1.6, 2.2, 1.4, 2.6, 1.4, 5.0]:
 			await wait(t); if is_instance_valid(l): face(l.center())
 			await snap()
 		return
 	for q in what.split(","):
-		var ph := int(q.get_slice(":", 0)); if l.phase != ph: l._next(ph); await wait(l.BETWEEN + 0.3)
+		var ph := int(q.get_slice(":", 0)); if l.phase != ph: l._turn(ph); await wait(l.BETWEEN + 0.3)
 		l.queue.clear(); l.bag.clear(); l.act_cd = l._spell(q.get_slice(":", 1)); P.set_physics_process(false); P.global_position = Vector3(0, Terrace.Y + 0.1, 24); t0_ = 0.0
 		for t in [1.7, 1.6, 1.9, 1.6]: await wait(t); face(l.center() + Vector3(0, 1.5, 0)); await snap(); t0_ = maxf(t0_, Barrage.I.count())
 		print("  %s: %d in the air, %d fps, %d draws" % [q, t0_, Engine.get_frames_per_second(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)]); l._clear(); Barrage.I.wipe(); await wait(0.5)
@@ -1027,8 +1027,9 @@ func s_lady() -> void:
 	P.global_position = Vector3(0, 3.0, Terrace.R - 9.0); await wait(0.1)
 	for i in 30: P.velocity = Vector3(0, 9, 34); await get_tree().physics_frame
 	check("nobody is thrown into the lake (%.1f)" % P.global_position.z, P.global_position.z < Terrace.R - 3.0 and P.global_position.y > Terrace.Y - 0.5); P.global_position = Vector3(0, 3.0, 30)
-	l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.2); check("the first phase ends at two thirds", l.phase == 2 and absf(l.hpf - 2.0 / 3.0) < 0.01 and l.rest_t > 0.0); l.take(1e8, 0, Vector3.ZERO, 1); check("she cannot be hurt between two phases", l.phase == 2); await wait(Lady.BETWEEN + 0.6)
-	check("then she goes on", l.card != "" and l.phase == 2); l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.2); check("the second at one third", l.phase == 3 and absf(l.hpf - 1.0 / 3.0) < 0.01); await wait(Lady.BETWEEN + 0.3); l.hp = l.maxhp * 0.05; await wait(0.3); check("she has one last spell", l.last_word)
+	l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.2); check("the first movement ends where the second begins", l.phase == 2 and absf(l.hpf - Lady.PARTS[1]) < 0.01 and l.rest_t > 0.0); l.take(1e8, 0, Vector3.ZERO, 1); check("she cannot be hurt between two phases", l.phase == 2); await wait(Lady.BETWEEN + 0.6)
+	check("then she goes on", l.card != "" and l.phase == 2); l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.2); check("and the second where the third does", l.phase == 3 and absf(l.hpf - Lady.PARTS[2]) < 0.01); await wait(Lady.BETWEEN + 0.3)
+	l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.5); check("she takes a bow, and the morning comes", l.phase == 3 and l.mock_t >= 0.0 and T.act_to == 4 and Barrage.I.count() == 0 and l.bow_t < 0.0); await _until(func(): return l.phase == 4, 12.0); check("but there is one more page", l.phase == 4 and T.act_to == 5 and l.mock_t < 0.0); await wait(Lady.BETWEEN + 0.3); l.hp = l.maxhp * 0.05; await wait(0.3); check("she has one last spell", l.last_word)
 	await wait(1.5); check("the sky is full of it (%d)" % Barrage.I.count(), Barrage.I.count() > 300); l.take(1e8, 0, Vector3.ZERO, 1); await wait(0.4); check("she takes a bow, and every shot is gone", l.bow_t >= 0.0 and Barrage.I.count() == 0 and not Game.bosses_down.has("claude"))
 	await _until(func(): return Game.boss == null); await wait(0.5); check("and is gone", Game.bosses_down.has("claude") and Game.drops.items.size() > 5); Net.to_host("summon", [Terrace.ID]); await wait(0.3); check("once in a world", Game.boss == null and T.there); check("her book is a lift now", Game.lift_open() and Game.poi.nodes.has(Terrace.ID) and Game.poi._prompt(Terrace.ID, Game.poi.nodes[Terrace.ID].d).contains("lift")); await wait(1.0)
 
@@ -1045,7 +1046,7 @@ func s_ladyhost() -> void:
 	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
 	P = Game.player; P.god = true; P.bot = {"x": 1}; Enemies.I.paused = true; var l: Lady = await _lady(); check("she is here", l != null); l.intro = 0.02; await wait(0.3); l.take(1e9, 0, Vector3.ZERO, 1); await wait(0.3)
 	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 40.0)); await wait(9.0)
-	check("second phase", l.phase == 2); l.take(1e9, 0, Vector3.ZERO, 1); await wait(9.0); check("third phase", l.phase == 3); l.take(1e9, 0, Vector3.ZERO, 1); check("beaten", await _until(func(): return Game.bosses_down.has("claude"), 20.0)); check("the friend leaves", await _until(func(): return Game.puppets.is_empty(), 20.0))
+	check("second phase", l.phase == 2); l.take(1e9, 0, Vector3.ZERO, 1); await wait(9.0); check("third phase", l.phase == 3); l.take(1e9, 0, Vector3.ZERO, 1); check("and the page after that", await _until(func(): return l.phase == 4, 12.0)); await wait(6.5); l.take(1e9, 0, Vector3.ZERO, 1); check("beaten", await _until(func(): return Game.bosses_down.has("claude"), 20.0)); check("the friend leaves", await _until(func(): return Game.puppets.is_empty(), 20.0))
 
 func s_ladyjoin() -> void:
 	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
@@ -1055,7 +1056,7 @@ func s_ladyjoin() -> void:
 	check("and so is she", await _until(func(): return Game.boss is Lady, 10.0)); var l := Game.boss as Lady; await wait(1.0); check("in the phase she is in, without another entrance (%d)" % l.phase, l.phase == 2 and l.intro <= 0.0 and l.cam == null); check("her sky as well", Terrace.I.act_to == 2)
 	check("her shots are here (%d)" % Barrage.I.fired, await _until(func(): return Barrage.I.count() > 60, 10.0))
 	Net.to_host("ehit", [[[l.eid, 1.0, 0, Vector3.ZERO]]])
-	check("the next phase comes at the same time", await _until(func(): return l.phase == 3, 20.0) and Terrace.I.act_to == 3); check("and her farewell", await _until(func(): return l.bow_t >= 0.0, 25.0))
+	check("the next phase comes at the same time", await _until(func(): return l.phase == 3, 20.0) and Terrace.I.act_to == 3); check("the page after that as well", await _until(func(): return l.phase == 4, 30.0) and Terrace.I.act_to == 5); check("and her farewell", await _until(func(): return l.bow_t >= 0.0, 25.0))
 	check("beaten for everybody", await _until(func(): return Game.bosses_down.has("claude"), 20.0)); await wait(0.5); var pl := got.filter(func(q): return q[0].e == "play"); check("counted as one game, once the host had told us about it", pl.size() == 1 and pl[0][0].m == "join" and not pl[0][1]); check("and she counts for us too", got.any(func(q): return q[0].e == "boss" and q[0].b == "claude" and q[0].l == 14)); Count.tap = Callable()
 
 func _dodge(secs: float, still: bool, mid := Vector3.ZERO, room := 100.0) -> Array:
@@ -1084,14 +1085,136 @@ func _dodge(secs: float, still: bool, mid := Vector3.ZERO, room := 100.0) -> Arr
 		keys[KEY_SPACE] = leap; P.bot = keys
 	return [hits, most]
 
+const TALE_C := preload("res://core/tales/claude.gd")
+func _opus(part: int, beat := 0) -> Lady:
+	## In the middle of that movement, with the clock as far as she needs it for what comes next.
+	Ploy.pace = true; Enemies.I.paused = true; P.god = true; P.bot = {"x": 1}; var l: Lady = await _lady(); l.intro = 0.02; await wait(0.3); if part > 1: l._turn(part); l.rest_t = 0.05; await wait(0.3)
+	l.hp = l.maxhp * (Lady.PARTS[part - 1] - 0.001); l.opus().beat = beat; l.opus().part_t = 70.0; return l
+func _put(at: Vector3) -> void: P.global_position = Vector3(at.x, Terrace.Y + 0.1, at.z); P.velocity = Vector3.ZERO
+func _over(l: Lady) -> void:
+	await _until(func(): return not l.ploy.on, 25.0); l.open_t = 0.0; l.opus().gap = 0.0
+
+func s_opuslook() -> void:
+	## For the eye. LOOK=wish,token,dark,again,mock,words,turn,twin,sides,choir
+	for k in OS.get_environment("LOOK").split(","):
+		var part: int = {"wish": 1, "token": 1, "dark": 2, "sides": 2, "again": 3, "mock": 3}.get(k, 4); var l: Lady = Game.boss if is_instance_valid(Game.boss) else await _opus(part); var o := l.opus(); if l.phase != part: l._turn(part); l.rest_t = 0.05; await wait(3.5)
+		o.gap = 99.0; P.set_physics_process(false); _put(Vector3(0, 0, 24)); l.queue.clear(); l.bag.clear(); l.act_cd = 99.0; l._clear(); Barrage.I.wipe()
+		match k:
+			"wish": o.wish()
+			"token", "dark", "again": o.piece(k)
+			"mock": l._next(4)
+			"choir": o.gap = 0.0; o.beat = 0; l.hp = l.maxhp * 0.12; o._come()
+			_: l.act_cd = l._spell(k)
+		for t in {"again": [1.5, 1.2, 1.6, 1.2, 1.0], "mock": [1.5, 1.7, 2.4, 1.0, 1.2, 4.5], "choir": [2.4, 1.3, 4.5, 8.0, 5.5, 3.0], "token": [1.0, 1.2, 2.0], "dark": [1.2, 3.0], "wish": [1.0, 2.0]}.get(k, [1.4, 1.5, 1.6, 1.6]): await wait(t); face(l.center() + Vector3(0, 1.5, 0)); await snap()
+		print("  -- %s: %d in the air, %d fps" % [k, Barrage.I.count(), Engine.get_frames_per_second()]); if o.on: o.finish(-1)
+		await wait(0.3)
+func s_opus0() -> void:
+	## How she may help: take it, say nothing, or say no.
+	var l: Lady = await _opus(1); var o := l.opus(); o.part_t = 5.0; l.take(1e9, 0, Vector3.ZERO, 1); await wait(0.2); check("too early: she finishes her thought first (%s)" % o.kind, o.on and o.kind == "hold" and l.phase == 1 and l.hpf > 0.9); l.take(1e9, 0, Vector3.ZERO, 1); check("and nothing gets through", l.hpf > 0.9)
+	o.left = 0.05; o.part_t = 70.0; await _until(func(): return o.kind == "wish", 6.0); check("then she asks how she may help", o.on and o.offers.size() == 4 and o.offers[3] == "no" and not o.offers.slice(0, 3).any(func(k): return k == "no")); await wait(0.6); check("nobody shoots while you choose (%d)" % Barrage.I.count(), Barrage.I.count() == 0)
+	o.offers[1] = "might"; var d0 := Game.dmg_mult(); _put(o.spots[1]); check("whoever stands in a circle has chosen", await _until(func(): return Opus.has("might"), 5.0) and not o.on); check("you get it (x%.2f)" % (Game.dmg_mult() / d0), absf(Game.dmg_mult() / d0 - 1.3) < 0.02); check("and she gets her share", absf(l.barrage.dm / l.dm - 1.0) < 0.01)
+	o.beat = 0; o.gap = 0.0; o.due = true; await _until(func(): return o.kind == "wish", 4.0); check("what you have is not offered again", not "might" in o.offers); _put(l.arena + Vector3(40, 0, 40)); o.left = 0.3; var n := Opus.boon.size(); await wait(0.6); check("who says nothing has said yes", Opus.boon.size() == n + 1); var face_ := Node3D.new(); add_child(face_); Lady.doll(face_); face_.queue_free(); check("a portrait of her takes nothing away", Opus.boon.size() == n + 1)
+	o.beat = 0; o.gap = 0.0; o.due = true; await _until(func(): return o.kind == "wish", 4.0); _put(o.spots[3]); check("no, thank you", await _until(func(): return o.nos == 1, 5.0) and Opus.boon.size() == n + 1); check("leaves her wide open (%.1f s)" % l.open_t, l.open_t > 5.0 and l.armor_at(Vector3.ZERO) == 2.0 and not l.sealed()); var h := l.hp; l.take(l.maxhp * 0.01, 0, Vector3.ZERO, 1); check("and she can be hurt", l.hp < h)
+	l.hp = l.maxhp * 0.9; await wait(1.0); var q := Barrage.I.fired; await wait(1.0); check("she does nothing meanwhile", Barrage.I.fired == q)
+	Enemies.I.despawn(l); await wait(0.5); check("everything granted is gone with her", Opus.boon.is_empty() and Terrace.I.gloom == 0.0)
+
+func s_opus1() -> void:
+	## The centrepieces of the first two movements.
+	var l: Lady = await _opus(1, 1); var o := l.opus(); l.take(1e9, 0, Vector3.ZERO, 1); check("she looks for a word", await _until(func(): return o.kind == "token" and not o.words.is_empty(), 5.0)); var h := l.hp
+	var w: Work = o.works.filter(func(x): return o.words[x.no] == 2)[0]; w.take(1e12, 0, Vector3.ZERO, 1); await wait(0.1); check("the wrong one only makes it worse", o.have == 0.0 and w.dead if is_instance_valid(w) else o.have == 0.0)
+	for i in 3: check("word %d" % (i + 1), await _until(func(): return not o.words.is_empty() or not o.on, 4.0)); var r: Work = o.works.filter(func(x): return is_instance_valid(x) and not x.dead and o.words[x.no] == 1)[0]; r.take(1e12, 0, Vector3.ZERO, 1); await wait(0.05)
+	await wait(0.3); check("three words, and she is wide open", not o.on and l.open_t > 4.0); await _over(l)
+	l._turn(2); l.rest_t = 0.05; await wait(0.3); o.beat = 1; o.part_t = 70.0; l.take(1e9, 0, Vector3.ZERO, 1); check("she forgets who you are", await _until(func(): return o.kind == "dark", 5.0)); await wait(1.2); check("it is dark (%.2f)" % o.gloom, o.gloom > 0.9 and World.I.env.fog_depth_end < 30.0)
+	P.god = false; P.hp = P.max_hp; Game.hearts = 8; _put(o.mid + Vector3(0, 0, 32)); o.out_t = 0.0; await wait(1.5); var hp := P.hp; await wait(1.9); check("the dark hurts after a while (%d)" % (hp - P.hp), P.hp < hp or P.down); P.god = true; P.hp = P.max_hp
+	for x in o.works.duplicate(): var no: int = x.no; _put(x.global_position); check("a memory is lit", await _until(func(): return not o.on or o.by_no(no).spent, 3.0)); check("and it is safe there", not o.on or o.lit_at(P.global_position))
+	await wait(0.4); check("she remembers", not o.on and l.open_t > 4.0); await wait(1.5); check("and the light comes back", o.gloom < 0.05)
+
+func s_opus2() -> void:
+	## Once more, please. And then the one thing she cannot do again.
+	var l: Lady = await _opus(3, 1); var o := l.opus(); l.take(1e9, 0, Vector3.ZERO, 1); check("she wants to try that again", await _until(func(): return o.kind == "again", 5.0)); P.god = false; Game.hearts = 8
+	for i in 3:
+		if not await _until(func(): return o.ring.is_finite() and o.n == 1, 6.0): break
+		var good := i != 1; _put(o.ring if good else o.ring + Vector3(16, 0, 0)); var at := P.global_position; P.god = true; await _until(func(): return not o.ghosts.is_empty(), 4.0); await wait(0.5); _put(o.mid + Vector3(-20, 0, 20)); await _until(func(): return o.n == 4, 4.0); await get_tree().physics_frame; check("back to where the bell found you (%.1f m)" % Opus.flat(P.global_position, at), Opus.flat(P.global_position, at) < 2.5); P.god = false; P.hp = P.max_hp; P.iframe = 0.0; Barrage.I.wipe(); await _until(func(): return o.n != 4 or not o.on, 3.0); await wait(0.1); check("the circle holds" if good else "outside it does not (%d of %d)" % [P.hp, P.max_hp], (P.hp >= P.max_hp * 0.95) == good); P.god = true
+	await wait(0.3); check("two of three are enough", not o.on and l.open_t > 4.0); await _over(l)
+	o.part_t = 90.0; l.take(1e9, 0, Vector3.ZERO, 1); await wait(0.6); l.take(1e9, 0, Vector3.ZERO, 1); await _until(func(): return l.mock_t >= 0.0, 4.0); check("she takes a bow (%d)" % l.phase, l.mock_t >= 0.0 and l.phase == 3 and Terrace.I.act_to == 4); await wait(2.0); var h := l.hp; l.take(1e9, 0, Vector3.ZERO, 1); check("nothing can hurt her meanwhile", l.hp == h and l.bow_t < 0.0)
+	check("there is one more page", await _until(func(): return l.phase == 4, 9.0) and Terrace.I.act_to == 5); await wait(Lady.BETWEEN + 1.5); check("and she writes on it", l.card in ["words", "twin", "turn", "think", "bloom", "mandala", "compact", "burnrate"] and Barrage.I.count() > 30)
+
+func s_opus3() -> void:
+	## The end: everybody says it, the music stops, and somebody has to walk up to her.
+	var l: Lady = await _opus(4); var o := l.opus(); l.take(1e9, 0, Vector3.ZERO, 1); await wait(0.2); check("everybody you have met is on the way (%d)" % o.choir.size(), o.choir.size() >= 6 and l.last_word and o.singing); var n := o.choir.size(); var h := l.hp
+	l.take(1e9, 0, Vector3.ZERO, 1); check("she does not fall before all of them have said it", l.hp > 0.0 and l.bow_t < 0.0); await _until(func(): return o.swell == 2, 9.0); check("one by one (%d left)" % o.choir.size(), o.choir.size() == n - 2 and l.hp < h and o.props.size() == 2)
+	check("then everything stands still", await _until(func(): return o.still, 40.0)); await wait(0.6); var c := Barrage.I.count(); check("the storm hangs in the air (%d)" % c, c > 100); await wait(1.5); check("and stays there", absi(Barrage.I.count() - c) < 20 and Barrage.I.rate < 0.05)
+	_put(l.position + Vector3(0, 0, 40)); await wait(0.1); l.take(1e9, 0, Vector3.ZERO, P.pid); await wait(0.1); check("from far away nothing happens any more", l.bow_t < 0.0); _put(l.position + Vector3(0, 0, 6)); await wait(0.1); l.take(1.0, 0, Vector3.ZERO, P.pid); await wait(0.2); check("but from close by, one word is enough", l.bow_t >= 0.0 and Barrage.I.count() == 0)
+	check("and she is beaten", await _until(func(): return Game.bosses_down.has("claude"), 15.0))
+
+func s_opushost() -> void:
+	## Pairs with s_opusjoin: the second one comes while it is dark, and then has a part in everything.
+	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
+	P = Game.player; var l: Lady = await _opus(2); var o := l.opus(); o._grow("might"); o.gap = 99.0; o.piece("dark"); o.left = 400.0; o.secs = 400.0
+	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 60.0)); _put(o.mid + Vector3(0, 0, 4)); o.left = 400.0
+	check("the friend lights all four", await _until(func(): return not o.on, 40.0) and l.open_t > 3.0); await wait(2.0)
+	o.wish(); _put(o.spots[3]); o.left = 30.0; check("both say no", await _until(func(): return o.nos == 1, 25.0)); await wait(1.5)
+	o.piece("token"); o.left = 90.0; o.secs = 90.0; check("the friend finds the words", await _until(func(): return not o.on, 60.0) and l.open_t > 3.0); await wait(1.5); l._turn(3); await wait(1.5); l.rest_t = 0.1; await wait(0.5); o.gap = 99.0
+	_put(o.mid); o.piece("again"); await _until(func(): return o.ring.is_finite(), 5.0); _put(o.ring); await _until(func(): return o.n == 4, 9.0); await wait(0.1); check("back in the circle", Opus.flat(P.global_position, o.ring) < 3.0); await _until(func(): return not o.on, 20.0)
+	l._next(4); check("one more page", await _until(func(): return l.phase == 4, 12.0)); await wait(Lady.BETWEEN + 0.5); o.gap = 0.0; l.hp = l.maxhp * 0.12; o._come(); check("everything stands still", await _until(func(): return o.still, 50.0)); _put(l.position + Vector3(0, 0, 50))
+	check("and the friend goes to her", await _until(func(): return l.bow_t >= 0.0, 30.0)); check("beaten", await _until(func(): return Game.bosses_down.has("claude"), 20.0)); await wait(3.0)
+
+func s_opusjoin() -> void:
+	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": 1}; await _until(func(): return Terrace.I.there, 14.0); _put(Vector3(6, 0, 26)); check("she is here", await _until(func(): return Game.boss is Lady, 10.0)); var l := Game.boss as Lady; var o := l.opus()
+	check("it is dark for a friend as well", await _until(func(): return o.on and o.kind == "dark" and o.works.size() == 4, 6.0)); check("and what was granted before counts", Opus.has("might")); await wait(1.5); check("gloom %.2f" % o.gloom, o.gloom > 0.9)
+	for i in 4:
+		var w := o.by_no(i); if w: _put(w.global_position); await _until(func(): return not o.on or o.by_no(i) == null or o.by_no(i).spent, 6.0)
+	check("all of them are lit", await _until(func(): return not o.on, 5.0) and l.open_t > 2.0)
+	check("how may she help", await _until(func(): return o.kind == "wish" and o.spots.size() == 0 and o.props.size() == 12, 15.0)); _put(o.props[9].position); check("no", await _until(func(): return not o.on and l.open_t > 3.0, 25.0))
+	for i in 3:
+		if not await _until(func(): return o.kind == "token" and o.ask >= 0 and o.works.any(func(x): return is_instance_valid(x) and not x.dead), 20.0): break
+		await wait(0.4); var right: String = Loc.t(TALE_C.TOKENS[o.ask][1]); for w in o.works.duplicate():
+			if is_instance_valid(w) and w.kind == "word" and w.rig.find_children("*", "Label3D", true, false).any(func(x): return x.text == right): Net.to_host("ehit", [[[w.eid, 1e12, 0, Vector3.ZERO]]])
+		await wait(1.0)
+	check("the words were right", await _until(func(): return not o.on and l.open_t > 0.0, 12.0))
+	await _until(func(): return o.kind == "again" and not o.ghosts.is_empty(), 25.0); var at := P.global_position; check("a ghost of me stands there", o.ghosts.has(P.pid) and o.ghosts.size() == 2); await wait(0.5); _put(o.mid + Vector3(22, 0, 22)); await wait(2.0); check("and I am back (%.1f m)" % Opus.flat(at, P.global_position), Opus.flat(at, P.global_position) < 3.0)
+	check("one more page for me too", await _until(func(): return l.phase == 4, 40.0)); check("everybody says it", await _until(func(): return o.swell >= 3, 40.0)); check("it stands still", await _until(func(): return o.still, 50.0)); await wait(1.0); _put(l.position + Vector3(0, 0, 6)); await wait(0.6); Net.to_host("ehit", [[[l.eid, 1.0, 0, Vector3.ZERO]]])
+	check("and I had the last word", await _until(func(): return l.bow_t >= 0.0, 10.0)); check("beaten for everybody", await _until(func(): return Game.bosses_down.has("claude"), 20.0))
+
+func s_opusleft() -> void:
+	## Whoever was the host has left, at the worst moments. Somebody else goes on from what everybody knows.
+	var l: Lady = await _opus(2, 1); var o := l.opus(); o.piece("dark"); await wait(0.8); l.saved = l.state(); l.take_over(); await wait(0.3); check("the light is back, and she goes on", not o.on and o.beat == 1 and l.phase == 2); await _until(func(): return Barrage.I.count() > 50, 8.0); check("with her next spell", l.card != "")
+	l._turn(3); l.rest_t = 0.05; await wait(0.3); l.hp = l.maxhp * Lady.PARTS[3]; l.hpf = Lady.PARTS[3]; l._next(4); await wait(2.0); l.saved = l.state(); l.take_over(); check("there is still one more page", await _until(func(): return l.phase == 4, 12.0) and Terrace.I.act_to == 5); await wait(Lady.BETWEEN + 0.5)
+	o.gap = 0.0; l.hp = l.maxhp * 0.11; o._come(); await _until(func(): return o.swell == 2, 12.0); l.saved = l.state(); l.take_over(); check("the others still come", await _until(func(): return o.still, 40.0)); l.saved = l.state(); l.take_over(); await wait(1.0); check("and it stays quiet", o.still and l.bow_t < 0.0 and Barrage.I.rate < 0.05); _put(l.position + Vector3(0, 0, 6)); l.take(1.0, 0, Vector3.ZERO, P.pid); await wait(0.2); check("until somebody is there", l.bow_t >= 0.0)
+
+func s_opusdance() -> void:
+	## For tuning, by hand: how often do the centrepieces and the last stand hit somebody who stands still, and somebody who walks and answers nothing?
+	var l: Lady = await _opus(1); var o := l.opus(); P.god = false; Game.hearts = 8
+	for k in ["token", "dark", "again", "choir"]:
+		var part: int = {"token": 1, "dark": 2, "again": 3, "choir": 4}[k]; if l.phase != part: l._turn(part); l.rest_t = 0.05; await wait(0.3)
+		var r := []; for still in [true, false]:
+			if o.on: o.finish(-1)
+			l.queue.clear(); l._clear(); Barrage.I.wipe(); await wait(0.3); P.global_position = Vector3(0, Terrace.Y + 0.1, 24); P.bot = {"x": 1}; P.hp = P.max_hp; o.gap = 99.0; l.act_cd = 99.0
+			if k == "choir": l.hp = l.maxhp * 0.11; o.gap = 0.0; o._come()
+			else: o.piece(k)
+			r.append(await _dodge(17.0, still))
+		print("  %-8s standing %2d hits, walking %2d in 17 s, %4d in the air" % [k, r[0][0], r[1][0], maxi(r[0][1], r[1][1])])
+
+func s_pacelady() -> void:
+	## How long it takes somebody with no end of damage. What can be answered is answered, and the last steps are taken.
+	Enemies.I.paused = true; P.god = true; P.bot = {"x": 1}; var l: Lady = await _lady(); l.intro = 0.02; await wait(0.1); var o := l.opus(); var t0 := l.bt; var when := {}; Engine.time_scale = float(OS.get_environment("FAST")) if OS.get_environment("FAST") != "" else 4.0
+	while is_instance_valid(l) and l.bow_t < 0.0 and l.bt - t0 < 900.0:
+		await get_tree().physics_frame; var tag := "%d%s" % [l.phase, ":still" if o.still else ":choir" if o.singing else ":" + o.kind if o.on else ":mock" if l.mock_t >= 0.0 else ""]; if not when.has(tag): when[tag] = l.bt - t0; print("  -- %6.1f s  %s  %d%%" % [l.bt - t0, tag, l.hpf * 100.0])
+		if o.still: _put(l.position + Vector3(0, 0, 5))
+		l.take(l.maxhp * 0.02, 0, Vector3.ZERO, P.pid)
+	Engine.time_scale = 1.0; var all := l.bt - t0; print("  -- over after %.0f s" % all); check("nobody is through with her sooner than that (%.0f s)" % all, all > 300.0 and all < 480.0)
+
 func s_ladydance() -> void:
 	## For tuning, by hand, nothing passes or fails: how often does each of her spells hit? LADY=0/4: the first of four parts. Somebody standing still against somebody who walks, without jumping or dashing.
 	Enemies.I.paused = true; var l: Lady = await _lady(); l.intro = 0.02; await wait(0.2); var part := OS.get_environment("LADY"); var n := 0; var sum := [0, 0]; Game.hearts = 8; P.hp = P.max_hp; var way := int(part.get_slice("/", 1)) if "/" in part else 1
-	for ph in [1, 2, 3]:
+	for ph in [1, 2, 3, 4]:
 		for k in Lady.CARDS:
-			if not ph in Lady.CARDS[k][1] and not (k == "last" and ph == 3): continue
+			if not ph in Lady.CARDS[k][1] and not (k == "last" and ph == 4): continue
+			if OS.get_environment("ONLY") != "" and not k in OS.get_environment("ONLY").split(","): continue
 			n += 1; if way > 1 and n % way != int(part.get_slice("/", 0)): continue
-			if l.phase != ph: l._next(ph); l.rest_t = 0.02; await wait(0.1)
+			if l.phase != ph: l._turn(ph); l.rest_t = 0.02; await wait(0.1)
 			var r := []
 			for still in [true, false]: l.queue.clear(); l._clear(); Barrage.I.wipe(); await wait(0.3); P.global_position = Vector3(0, Terrace.Y + 0.1, 24); P.bot = {"x": 1}; P.shaken = 0.0; l.act_cd = l._spell(k) + 5.0; r.append(await _dodge(l.act_cd - 5.0, still))
 			sum[0] += r[0][0]; sum[1] += r[1][0]; print("  %d %-12s standing %2d hits, walking %2d, %4d in the air" % [ph, k, r[0][0], r[1][0], maxi(r[0][1], r[1][1])])
@@ -1477,6 +1600,167 @@ func s_acts5() -> void: await _acts(5)
 func s_acts6() -> void: await _acts(6)
 func s_acts7() -> void: await _acts(7)
 func s_acts8() -> void: await _acts(8)
+func s_ploys0() -> void: await _ploys(0)
+func s_ploys1() -> void: await _ploys(1)
+func s_ploys2() -> void: await _ploys(2)
+func s_ploys3() -> void: await _ploys(3)
+func _ploys(part: int) -> void:
+	## The set pieces of the bosses, see Ploy: whoever does what they ask for gets the opening, in both phases, and whoever does nothing does not. PLOY=hoa: only this one.
+	Enemies.I.paused = true; P.god = true; P.max_hp = 1e6; P.hp = 1e6; seed(part + 3); var ids: Array = Ploy.K.keys(); ids = range(ids.size()).filter(func(i): return i % 4 == part).map(func(i): return ids[i]); if OS.has_environment("PLOY"): ids = OS.get_environment("PLOY").split(",")
+	Engine.max_physics_steps_per_frame = 32
+	if part == 0: check("every world boss has one", Boss.ACTS.keys().all(func(k): return Ploy.K.has(k) or Geo.GUEST.has(k) or k == "claude"))
+	for id in ids:
+		_haste(1); var b: Boss = await _ploy_at(id); _haste(6)
+		for ph in [1, 2]: for does in ([true, false] if ph == 1 else [true]):
+			b.phase = ph; b.hp = b.maxhp * (0.8 if ph == 1 else 0.3); b.queue.clear(); b.open_t = 0.0; b.reel_t = 0.0; b.act_cd = 99.0; b.trick_t = 99.0; b.wave = 3; b.shell_t = 0.0; b.hop = 0.0; b.goal = Vector3.ZERO; b._act("mode", [""]); if not id in Boss.SNAKES: b.position = b.arena
+			P.global_position = b._gnd(b.arena + Vector3(0, 0, 13)) + Vector3.UP * 0.3; P.velocity = Vector3.ZERO; await get_tree().physics_frame; var h0 := b.hp; var list := Enemies.I.list.size(); b.ploy.begin(); var t := 0.0; var long: float = b.ploy.secs; var stand := P.global_position
+			while b.ploy.on and t < long + 2.0:
+				await get_tree().physics_frame; t += 1.0 / 60.0; b.act_cd = 99.0; P.down = false; P.hp = P.max_hp; P.velocity = Vector3.ZERO
+				if does: _ploy_do(b, t)
+				else: P.global_position = stand + (b.arena - stand) * Vector3(0, 0, -1.1) * float(id == "oldgrowth"); if id == "gridlock": b.ploy.works.map(func(w): w.put(b.arena + Vector3(0, -40, 0)))      # nobody gets lucky
+			var tag := "%s %d" % [id, ph]; await get_tree().physics_frame
+			if does: check("%s: answered after %.1f s, and it is wide open" % [tag, t], b.open_t > 0.0 and b.armor_at(Vector3.ZERO) > 1.9 and t < long); check("  it reels for a moment", b.reel_t > 0.0)
+			else: check("%s: nobody does anything for %.1f s, and it has recovered (%.1f%%)" % [tag, t, (b.hp - h0) / b.maxhp * 100.0], b.open_t <= 0.0 and b.hp > h0 + b.maxhp * 0.015 and b.hpf <= b.bars()[ph - 1] + 0.01)
+			check("  nothing is left behind", b.ploy.works.is_empty() and b.ploy.suns.is_empty() and Enemies.I.list.size() == list and Enemies.I.by_id.keys().all(func(k): return k < 70000))
+		b.ploy.begin(); await get_tree().physics_frame; Enemies.I.despawn(b); await get_tree().physics_frame; await get_tree().physics_frame; check("  gone in the middle of it: nothing stays", Enemies.I.list.all(func(e): return is_instance_valid(e) and not e is Work) and Enemies.I.by_id.keys().all(func(k): return k < 70000)); Combat.I.clear()
+	_haste(1); Enemies.I.clear(); Combat.I.clear()
+func _ploy_at(id: String) -> Boss:
+	Enemies.I.clear(); Combat.I.clear(); var r := Geo.HIDDEN.map(func(h): return h.boss).find(id) + 1; var c: Vector3
+	if r > 0: _realm(r, Vector3(Geo.HIDDEN[r - 1].at.x, 6.0 if r == 3 else 0.0, Geo.HIDDEN[r - 1].at.y + 20)); c = World.I.stand(Geo.hidden(r)); Weather.I.change(Geo.HIDDEN[r - 1].b, "clear", 900.0)
+	else: var ar: Dictionary = Geo.arena(id); go(ar.p.x, ar.p.y + 18.0, 1.0); c = Vector3(ar.p.x, World.I.height(ar.p.x, ar.p.y), ar.p.y); Weather.I.change(ar.b, "clear", 900.0)
+	await wait(0.2); var b: Boss = Enemies.I.spawn("boss:" + id, c, 0.0); await wait(2.4); await _hear_out(b); return b
+func _ploy_hit(w: Work, part := 1.0) -> void: if is_instance_valid(w) and Enemies.I.by_id.get(w.eid) == w: Enemies.I._on_hit(P.pid, [[[w.eid, w.maxhp * part * w.armor_at(w.center()), 0, Vector3.ZERO, 0]]])
+func _ploy_do(b: Boss, t: float) -> void:
+	## Somebody who knows what to do, and gets everywhere at once.
+	var p := b.ploy; var l := p.works.filter(func(w): return is_instance_valid(w) and not w.dead and not w.spent and not w.down)
+	match b.type:
+		"hoa", "terms", "deepfake", "innerpeace", "burnrate": if t > 1.0: for w in l: _ploy_hit(w, 0.02)
+		"bluescreen": if t > 1.0: for w in l: if w.kind == "glad": _ploy_hit(w, 0.05)
+		"hermit": for w in l: if not w.back and w.went > w.fly[2] * 0.5: _ploy_hit(w, 0.01)
+		"oldgrowth": if not p.suns.is_empty(): P.global_position = p.suns[0][0] + Vector3.UP * 0.2
+		"headhunter", "gridlock": if not l.is_empty(): var u: Vector3 = l[0].global_position - b.global_position; u.y = 0.0; P.global_position = b._gnd(l[0].global_position + u.normalized() * 3.5) + Vector3.UP * 0.2
+		"meltdown", "abszero": if not l.is_empty(): P.global_position = l[0].global_position + Vector3(1.0, 0.2, 0)
+		"legacy":
+			var mine := l.filter(func(w): return w.by_pid == P.pid); var free := l.filter(func(w): return w.kind == "disk" and w.by_pid == 0); var drive := l.filter(func(w): return w.kind == "drive")
+			if not mine.is_empty(): P.global_position = drive[0].global_position + Vector3(1.5, 0.2, 0)
+			elif not free.is_empty(): P.global_position = free[0].global_position + Vector3(0.5, 0.2, 0)
+		"algorithm": P.global_position = p.by_no(p.order[int(p.have)]).global_position + Vector3.UP * 0.3 if p.run == "go" and p.have < p.order.size() and int(t * 4.0) % 2 == 0 else b._gnd(b.arena)
+func s_pace0() -> void: await _pace(0)
+func s_pace1() -> void: await _pace(1)
+func s_pace2() -> void: await _pace(2)
+func s_pace3() -> void: await _pace(3)
+func s_pace4() -> void: await _pace(4)
+func s_pace5() -> void: await _pace(5)
+func s_pace6() -> void: await _pace(6)
+func s_pace7() -> void: await _pace(7)
+func _pace(part: int) -> void:
+	## How long does a fight take? PACE=99: somebody who does 99 times the damage such a boss is made for. PLOY=hoa,lucia: against whom. Nobody gets below Ploy.LEAST.
+	Story.wake(); Story.begin(); P.god = true; P.max_hp = 1e6; P.hp = 1e6; seed(part + 9); var ids: Array = Boss.ACTS.keys().filter(func(k): return k != "claude"); ids = range(ids.size()).filter(func(i): return i % 8 == part).map(func(i): return ids[i]); if OS.has_environment("PLOY"): ids = OS.get_environment("PLOY").split(",")
+	var k := float(OS.get_environment("PACE")) if OS.has_environment("PACE") else 1e9
+	for id in ids:
+		_haste(1); Enemies.I.paused = false; Game.practice = false; var b: Boss = await _ploy_at(id); Engine.time_scale = 16.0; Engine.physics_ticks_per_second = 640; Engine.max_physics_steps_per_frame = 64; Net.on("espray", func(_f, _a): pass); var dps: float = b.maxhp / 180.0 * k; var t := 0.0; var safe := 0.0; var cards := 0; var ploys := 0; var was := false; var on_t := 0.0; var long := 0.0
+		while is_instance_valid(b) and not b.dead and t < 420.0 and not (b is Persona and b.bow_t >= 0.0):
+			await get_tree().physics_frame; var dt := get_physics_process_delta_time(); t += dt; P.down = false; P.hp = P.max_hp; P.velocity = Vector3.ZERO; P.global_position = b._gnd(b.arena + Vector3(sin(t * 0.3), 0, cos(t * 0.3)) * 14.0) + Vector3.UP * 0.3
+			for e in Enemies.I.units.duplicate(): if not e.boss: Enemies.I._remove(e)
+			if b.ploy.on: safe += dt; on_t += dt; long = maxf(long, on_t)
+			else: on_t = 0.0
+			if b.ploy.on and not was: cards += int(b.ploy.card); ploys += int(not b.ploy.card)
+			if get_tree().paused: get_tree().paused = false      # a choice has come up: the last one is down
+			if on_t > 25.0: check("  it ends (%s, %.1f s left, alive %d, away %.1f, intro %.1f, player %.0v boss %.0v arena %.0v)" % [b.ploy.card, b.ploy.left, b._alive().size(), b.away, b.intro, P.global_position, b.position, b.arena], false); break
+			was = b.ploy.on; b.struck(dps * dt, 0); b.take(dps * dt * b.armor_at(b.center()), 0, Vector3.ZERO, P.pid)
+		print("PACE %-12s x%-5s %.0f s, %.0f of them safe in %d spell cards and %d set pieces, the longest %.0f s" % [id, str(k), t, safe, cards, ploys, long]); check("%s: no fight is over sooner than %d s (%.0f)" % [id, int(Ploy.LEAST), t], t >= Ploy.LEAST - 1.0 and t < 419.0); check("  and never safe for more than 20 s", long <= 20.3)
+		Enemies.I.clear(); Combat.I.clear(); Game.boss = null; Game.boss_changed.emit()
+	_haste(1)
+
+func s_ployhost() -> void:
+	## Pairs with s_ployjoin: a friend comes while a boss is in the middle of it, and answers it. The host only watches.
+	DirAccess.remove_absolute(code_file()); get_parent().start("host", ""); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; Enemies.I.paused = true; var b: Boss = await _ploy_at("hoa"); b.act_cd = 999.0; b.trick_t = 999.0; b.hp = b.maxhp * 0.9; b.hpf = 0.9; b.ploy.begin(); b.ploy.left = 90.0; await get_tree().physics_frame; var three := b.ploy.works.size(); Enemies.I._on_hit(P.pid, [[[b.ploy.works[0].eid, b.ploy.works[0].maxhp * 0.5, 0, Vector3.ZERO, 0]]])
+	var f := FileAccess.open(code_file(), FileAccess.WRITE); f.store_string(Net.room); f.close(); check("a friend comes", await _until(func(): return not Game.puppets.is_empty(), 40.0)); var pid: int = Game.puppets.keys()[0]
+	check("they break every toolbox", await _until(func(): return b.ploy.have >= three or not b.ploy.on, 30.0)); check("and it is wide open", await _until(func(): return not b.ploy.on and b.open_t > 0.0, 3.0))
+	await _until(func(): return b.open_t <= 0.0, 9.0); var h := b.hp; b.ploy.cast(10.0); check("a spell card runs its ten seconds", await _until(func(): return not b.ploy.on, 13.0)); check("  and nobody has hurt it", is_equal_approx(b.hp, h)); Enemies.I.despawn(b); await wait(1.0)
+	b = await _ploy_at("meltdown"); b.act_cd = 999.0; b.trick_t = 999.0; go(b.arena.x + 30.0, b.arena.z + 40.0); b.ploy.begin(); b.ploy.left = 60.0; check("the friend alone closes every valve", await _until(func(): return not b.ploy.on and b.open_t > 0.0, 50.0)); await wait(1.0); check("the friend leaves", await _until(func(): return not Game.puppets.has(pid), 20.0))
+func s_ployjoin() -> void:
+	await wait(1.0); while not FileAccess.file_exists(code_file()): await wait(0.1)
+	await wait(0.3); get_parent().start("join", FileAccess.get_file_as_string(code_file())); while not Game.playing: await wait(0.1)
+	P = Game.player; P.god = true; P.bot = {"x": 1}; var ar: Dictionary = Geo.arena("hoa"); go(ar.p.x, ar.p.y + 18.0); check("the boss is there", await _until(func(): return Game.boss != null, 10.0)); var b: Boss = Game.boss
+	check("in the middle of it, for whoever comes late too", await _until(func(): return b.ploy.on and not b.ploy.card, 5.0)); check("  with its toolboxes (%d)" % b.ploy.works.size(), b.ploy.works.size() >= 3); check("  the first is half broken", b.ploy.works[0].hpf < 0.6); check("  and nothing can hurt it", b.sealed()); await wait(0.5)
+	for w in b.ploy.works.duplicate(): if is_instance_valid(w): Net.to_host("ehit", [[[w.eid, w.maxhp * 3.0, 0, Vector3.ZERO, 0]]]); await wait(0.7)
+	check("they are gone here as well", await _until(func(): return b.ploy.works.is_empty() and not b.ploy.on, 5.0)); check("  and it is wide open", b.open_t > 0.0 and b.open_k == Ploy.OPEN)
+	check("then the spell card", await _until(func(): return b.ploy.on and b.ploy.card, 15.0)); check("  which shoots here too", await _until(func(): return Barrage.here().count() > 20, 5.0)); for i in 5: Net.to_host("ehit", [[[b.eid, 500.0, 0, Vector3.ZERO, 0]]]); await wait(0.3)
+	await _until(func(): return not b.ploy.on, 12.0); ar = Geo.arena("meltdown"); go(ar.p.x + 8.0, ar.p.y + 18.0); check("the next boss", await _until(func(): return Game.boss != null and Game.boss.type == "meltdown" and Game.boss.ploy.on, 30.0)); b = Game.boss; var t := 0.0
+	while b.ploy.on and t < 45.0:
+		var l := b.ploy.works.filter(func(w): return is_instance_valid(w) and not w.dead and not w.spent); if not l.is_empty(): P.global_position = l[0].global_position + Vector3(1.0, 0.3, 0); P.velocity = Vector3.ZERO
+		await get_tree().physics_frame; t += get_physics_process_delta_time()
+	check("the valves are closed here too", not b.ploy.on and b.open_t > 0.0); await wait(1.0); Net.leave() if Net.has_method("leave") else get_parent().quit()
+
+func s_curses() -> void:
+	## Everything a boss can put on you that takes no health: does it do what it says, does it end, and is there a way out of it? And the perks against it.
+	Enemies.I.paused = true; Story.wake(); P.bot = {"x": 1}; var c := P.curse; go(0, 330); await wait(0.5); equip(0, ["spark"]); equip(1, ["spark"]); var fresh := func(): c.clear(); c.rest.clear(); c.calm = 0.0; c.sly = 0.0; P.iframe = 0.0; P.dashes = 2.0; P.dash_t = 0.0; P.velocity = Vector3.ZERO; P.bot = {"x": 1}; P.hp = P.max_hp
+	var moved := func(keys: Dictionary, s := 0.5) -> Vector3: var a := P.global_position; P.bot = keys.merged({"x": 1}); await wait(s); P.bot = {"x": 1}; return P.global_position - a
+	check("every one has a picture", Curse.K.values().all(func(q): return Icons.ART.has(q[2]))); fresh.call(); P.yaw = 0.0; var d: Vector3 = await moved.call({Game.KEYS.fwd[0]: true}); check("on your own feet: %.1f m" % -d.z, d.z < -1.5)
+	c.take("root"); d = await moved.call({Game.KEYS.fwd[0]: true}); check("root: feet stick (%.2f m)" % d.length(), d.length() < 0.15 and c.has("root")); P._dash(); check("  a dash tears loose", not c.has("root")); await wait(0.3)
+	check("  and not straight away again", not c.can("root") and not c.can("hex") and c.can("lag")); fresh.call(); c.take("dizzy"); d = await moved.call({Game.KEYS.fwd[0]: true}); check("dizzy: forward is back (%.1f m)" % d.z, d.z > 1.5)
+	fresh.call(); await wait(0.4); c.take("cling"); P.jbuf = 0.12; await get_tree().physics_frame; await get_tree().physics_frame; check("grounded: no jump", P.velocity.y < 1.0); P._dash(); check("  but a dash", P.dash_t > 0.0); await wait(0.4)
+	fresh.call(); c.take("heavy"); P._dash(); check("heavy: no dash", P.dash_t <= 0.0 and P.dashes >= 2.0); fresh.call(); await wait(0.3); P.jbuf = 0.12; await get_tree().physics_frame; await get_tree().physics_frame; check("  without it you do jump", P.velocity.y > 1.0); await wait(1.0)
+	fresh.call(); P.last_hand = 1; c.take("mute"); P.fire_t = 9.0; P.bot = {"fire1": true}; await wait(0.5); check("silence: the one you used last says nothing", P.fire_t > 9.0 and P.trouble[1].k == "mute"); P.bot = {"fire0": true}; await wait(0.5); check("  the other one still works", P.fire_t < 1.0)
+	fresh.call(); c.take("hex"); await wait(0.2); check("hex: an animal", is_instance_valid(c.beast) and c.beast.visible and not P.rig.visible); await snap(); P.fire_t = 9.0; P.bot = {"fire0": true}; await wait(0.3); check("  has no powers", P.fire_t > 9.0); await _until(func(): return not c.has("hex"), 4.0); await wait(0.2); check("  and is you again", c.beast == null and P.rig.visible)
+	fresh.call(); c.take("wilt"); P.hp = 50.0; P.heal(20.0, false); check("no healing", is_equal_approx(P.hp, 50.0)); Game.drinks.cola = 2; Game.drink("cola"); check("  a drink ends it, and works", not c.has("wilt") and P.hp > 90.0)
+	fresh.call(); var p: Power = Game.powers[0]; p.wait_rech = 2.0; c.take("lag"); await wait(1.0); check("slow recharge: half as fast (%.2f left)" % p.wait_rech, absf(p.wait_rech - 1.5) < 0.12)
+	fresh.call(); var far := World.I.env.fog_depth_end; c.take("blind"); await wait(1.2); if not blind: check("short sight: %.0f m instead of %.0f" % [World.I.env.fog_depth_end, far], World.I.env.fog_depth_end < 20.0); await snap(); await _until(func(): return not c.has("blind"), 6.0); await wait(1.0); if not blind: check("  and back", World.I.env.fog_depth_end > far * 0.8)
+	fresh.call(); P.iframe = 0.5; check("a dash goes through it", not c.take("root")); fresh.call(); c.take("root"); c.take("wilt"); P._die(); check("whoever is down has nothing left", c.on.is_empty()); P._get_up(1.0)
+	var keep := Game.perks; fresh.call(); Game.perks = ["sick"]; Game.touch(); c.take("lag"); check("Sick Note: half as long", is_equal_approx(c.full.lag, 3.5)); fresh.call(); Game.perks = ["spam"]; Game.touch(); check("Spam Filter: the first does nothing", c.take("root") and c.on.is_empty()); c.rest.clear(); c.take("root"); check("  the second does", c.has("root"))
+	fresh.call(); Game.perks = ["grudge"]; Game.touch(); var k := Game.dmg_mult(); c.take("root"); check("Hard Feelings: not yet", is_equal_approx(Game.dmg_mult(), k)); c.lift("root"); check("  now", is_equal_approx(Game.dmg_mult(), k * Curse.CROSS_K)); fresh.call(); Game.perks = ["comp"]; Game.touch(); P.hp = 50.0; P.dashes = 0.5; c.take("lag"); check("Hazard Pay: %.0f HP and a dash" % P.hp, P.hp > 55.0 and P.dashes >= 1.5); Game.perks = keep; Game.touch(); fresh.call()
+func s_jinxes0() -> void: await _jinxes(0)
+func s_jinxes1() -> void: await _jinxes(1)
+func s_jinxes2() -> void: await _jinxes(2)
+func _jinxes(part: int) -> void:
+	## What every boss sends out that does not hurt: does it get hold of somebody who does nothing, can it be shot down, and is it all gone afterwards?
+	Story.wake(); Story.begin(); Enemies.I.paused = true; P.max_hp = 1e6; P.hp = 1e6; var all: Array = Boss.ACTS.keys().filter(func(k): return k != "claude"); check("everybody has some", all.all(func(k): return Jinx.OF.has(k) and Jinx.OF[k].all(func(q): return Curse.K.has(q[0])))); var c := P.curse; var ids: Array = Jinx.OF.keys(); ids = range(ids.size()).filter(func(i): return i % 3 == part).map(func(i): return ids[i]); if OS.has_environment("PLOY"): ids = OS.get_environment("PLOY").split(",")
+	for id in ids:
+		if not all.has(id): check("%s is somebody" % id, false); continue
+		_haste(3); var b: Boss = await _ploy_at(id); var say := []
+		for q in Jinx.OF[id]:
+			b.queue.clear(); b.act_cd = 99.0; b.trick_t = 99.0; b.heat = 1.0; c.clear(); c.rest.clear(); c.calm = 0.0; P.iframe = 0.0; var from := b._gnd(b.arena + Vector3(0, 0, 12)) + Vector3.UP * 0.3; P.global_position = from; P.velocity = Vector3.ZERO; b.target = P; Jinx.cast(b, q[0], q[1]); var n := Jinx.live.size(); var t := 0.0; await wait(0.6); await snap()
+			while t < 6.5 and not c.has(q[0]):
+				await get_tree().physics_frame; t += get_physics_process_delta_time(); b.act_cd = 99.0; b.trick_t = 99.0; P.velocity = Vector3.ZERO; if q[1] != "ring": P.global_position = from
+				else: var near := Jinx.live.filter(func(j): return j.vel != Vector3.ZERO); if not near.is_empty() and t > 0.5: P.global_position = near[0].global_position - Vector3.UP * 0.95
+			say.append("%s %s x%d %.1f s" % [q[0], q[1], n, t]); check("%s: %s gets you (%s, %d)" % [id, q[0], q[1], n], c.has(q[0])); Jinx.wipe(b); check("  all gone", Jinx.live.is_empty())
+		if part == 0 and id == ids[0]: c.clear(); c.rest = {"mute": 99.0}; Jinx.cast(b, "mute", "orb"); await wait(0.9); var n := Jinx.live.size(); var j: Jinx = Jinx.live[0]; var z := j.global_position; Combat.I.shoot(Player.ctx([0, [], z, Vector3.UP, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true, P), Tricks.bullet(["pulse", 0], 1.0, 5.0, 3.0), z, Vector3.UP, 0); await wait(0.15); check("one can be shot down (%d of %d left)" % [Jinx.live.size(), n], Jinx.live.size() < n)
+		print("JINX %-12s %s" % [id, ", ".join(say)]); Jinx.cast(b, "lag", "pool"); Enemies.I.clear(); await get_tree().process_frame; await get_tree().process_frame; check("  nothing outlives it", Jinx.live.is_empty()); Combat.I.clear(); Game.boss = null; Game.boss_changed.emit()
+	_haste(1)
+
+func s_carddance0() -> void: await _carddance(0)
+func s_carddance1() -> void: await _carddance(1)
+func s_carddance2() -> void: await _carddance(2)
+func s_carddance3() -> void: await _carddance(3)
+func _carddance(part: int) -> void:
+	## The same as _dance for the spell cards: hits in ten seconds, standing and walking, as deep as it gets. She is at ten seconds of ladydance. DANCE_LEVEL as there.
+	Story.wake(); Enemies.I.paused = true; P.max_hp = 1e6; P.hp = 1e6; seed(part + 5); var lv := float(OS.get_environment("DANCE_LEVEL")) if OS.has_environment("DANCE_LEVEL") else 10.0; var ids: Array = Spellcard.NAME.keys(); ids = range(ids.size()).filter(func(i): return i % 4 == part).map(func(i): return ids[i]); if OS.has_environment("PLOY"): ids = OS.get_environment("PLOY").split(",")
+	for id in ids:
+		_haste(1); var b: Boss = await _ploy_at(id); var from := P.global_position; var mid := b.arena; b.edge = Tricks.press(lv); b.heat = Tricks.heat(lv); b.rush = Floors.rush(lv); _haste(6); Engine.max_physics_steps_per_frame = 32; Barrage.here().set_process(false); var out := []; b.phase = 2; b.wave = 3
+		for go_ in 4:      # three places to stand in, one may be behind a rock, and then walking
+			var still: bool = go_ < 3; b.queue.clear(); Combat.I.clear(); Barrage.I.wipe(); b.trick_t = 99.0; b.act_cd = 99.0; b.target = P; if not id in Boss.SNAKES: b.position = mid
+			P.global_position = b._gnd(mid + (from - mid).rotated(Vector3.UP, go_ * TAU / 3.0)) + Vector3.UP * 0.3 if go_ in [1, 2] else from; P.velocity = Vector3.ZERO; P.shaken = 0.0; P.iframe = 0.0; P.bot = {"x": 1}; await get_tree().physics_frame; b.ploy.cast(14.0); b.act_cd = 99.0; out.append(await _dodge(14.0, still, mid, Geo.arena(id).r * 0.8)); b.ploy.finish(-1)
+		print("CARD %-12s level %2d: in ten seconds standing %.1f hits %s, walking %.1f, %4d in the air at most" % [id, int(lv) + 1, (out[0][0] + out[1][0] + out[2][0]) / 4.2, out.slice(0, 3).map(func(o): return o[0]), out[3][0] / 1.4, maxi(out[0][1], out[3][1])]); check("%s is loud enough" % id, maxi(out[0][1], out[3][1]) > 60)
+	_haste(1); Barrage.I.set_process(true); Enemies.I.clear(); Combat.I.clear()
+func s_ploylook() -> void:
+	## For the eye. PLOY=hoa,hermit: the set piece of each, what it sends out that does not hurt, and its spell card.
+	P.god = true; Story.wake(); Enemies.I.paused = true; World.I.tod = 0.42; P.bot = {"x": 1}
+	for id in OS.get_environment("PLOY").split(","):
+		var b: Boss = await _ploy_at(id); b.wave = 3; b.heat = 1.0; var at := b._gnd(b.arena + Vector3(0, 0, 21)) + Vector3.UP * 0.3
+		for what in ([0, 1] if Ploy.K.has(id) else [1]) + [2, 3]:
+			b.queue.clear(); Combat.I.clear(); Barrage.here().wipe(); P.curse.clear(); P.curse.rest.clear(); P.curse.calm = 0.0; P.global_position = at; b.target = P; var t := 0.0
+			match what:
+				0: b.ploy.begin()
+				1, 2: var q: Array = Jinx.OF[id][what - 1]; Jinx.cast(b, q[0], q[1])
+				3: b.ploy.cast(12.0)
+			while t < [3.4, 1.3, 1.3, 7.0][what]: await get_tree().process_frame; t += get_process_delta_time(); b.act_cd = 99.0; b.trick_t = 99.0; P.hp = P.max_hp; face(b.center().lerp(b.arena + Vector3.UP * 3.0, 0.5))
+			if what in [1, 2]: P.curse.take(Jinx.OF[id][what - 1][0]); await wait(0.35)
+			await snap(); if b.ploy.on: b.ploy.finish(-1)
+			Jinx.wipe(b)
+		Enemies.I.clear(); Game.boss = null; Game.boss_changed.emit(); Combat.I.clear(); Barrage.here().wipe()
+
 func _acts(part: int) -> void:
 	## Every attack of two bosses, as deep as it gets, against somebody who stands still: does it happen, does it fit in, can it be seen coming? How much it hurts is for people to judge. PAWA_EDGE=0: as at home.
 	## The Gridlock marks where it breaks the surface half a second ahead, see s_answers.
@@ -3875,7 +4159,7 @@ func s_ending() -> void:
 	check("only as long as nobody can be hurt (%.1f s)" % Story.secs(Story.page.said["claude.door"]), Story.secs(Story.page.said["claude.door"]) + 0.85 < Lady.ENTRY + 0.4)
 	var slow := Story.SCENES.keys().filter(func(k): return Story.SCENES[k].get("at", "") == "claude.door" and Story.secs(k) + 0.85 >= Lady.ENTRY + 0.4 or Story.SCENES[k].get("at", "") == "claude.two" and Story.secs(k) >= Lady.BETWEEN); check("whatever she has to say %s" % str(slow), slow.is_empty()); l.intro = 0.01; await wait(0.3)
 	l.take(1e9, 0, Vector3.ZERO, P.pid); await wait(1.2); if eye: await wait(1.6); await snap()
-	check("at midnight, too", Story.said("claude.two")); await wait(Lady.BETWEEN + 0.4); check("and is quiet when it goes on", not Game.ui.talk.busy()); l.take(1e9, 0, Vector3.ZERO, P.pid); await wait(Lady.BETWEEN + 0.6); l.take(1e9, 0, Vector3.ZERO, P.pid); await wait(2.0)
+	check("at midnight, too", Story.said("claude.two")); await wait(Lady.BETWEEN + 0.4); check("and is quiet when it goes on", not Game.ui.talk.busy()); l.take(1e9, 0, Vector3.ZERO, P.pid); await wait(Lady.BETWEEN + 0.6); l.take(1e9, 0, Vector3.ZERO, P.pid); await _until(func(): return l.phase == 4, 12.0); check("at her first bow, and on the page after that", Story.said("claude.almost") and Story.said("claude.four")); await wait(Lady.BETWEEN + 0.6); l.take(1e9, 0, Vector3.ZERO, P.pid); await wait(2.0)
 	check("and when she is beaten", Story.said("claude.bow") and Story.n.get("claude_won", 0) == 1); await _until(func(): return Game.boss == null, 14.0); await wait(1.0)
 	if not need.is_empty():
 		check("without the pieces it is over, as always", not T.ready() and Game.lift_open()); await wait(13.5); check("  and somebody writes what is missing (%s)" % Story.page.said.get("hand.miss", ""), Story.said("hand.miss") and Story.x("end") == 0)

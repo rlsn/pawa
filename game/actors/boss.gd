@@ -415,12 +415,13 @@ func visuals(dt: float) -> void:
 	shell_t = maxf(shell_t - dt, 0.0)
 	var a := Color(rig.glow, 0.25 if phase == 1 else 0.6)
 	if winding or mode == "charge": a = Color(1, 0.2, 0.25, 0.9)
-	elif sealed(): a = Color(1.0, 0.82, 0.3, 1.0)
+	elif seal != "": a = Color(1.0, 0.82, 0.3, 1.0)
+	elif ploy.on: a = Color(0.5, 0.89, 1.0, 1.0)
 	elif open_t > 0.0: a = Color(1.0, 1.0, 1.0, 0.5 + 0.4 * sin(bt * 20.0))
 	elif st & 1: a = Color(1.0, 0.45, 0.1, 0.8)
 	if not shown_only:
 		if hoa_hit == null: _contact(dt, position - mv)
-		_show_seal(dt)
+		_show_seal(dt); ploy.show(dt)
 	rig.fx(flash * 0.16, a, Color(0.6, 0.85, 1.1) if frozen else Color.WHITE)
 	root.scale = Vector3.ONE * maxf(1.0 - pow(intro / 2.2, 2.0), 0.02)
 	_pose(dt, mv)
@@ -560,7 +561,7 @@ func reflects(p, at: Vector3) -> bool:
 	return false
 
 func armor_at(_p: Vector3) -> float:
-	return (0.12 if shell_t > 0.0 else 1.0) * (OPENED if open_t > 0.0 else 1.0)
+	return (0.12 if shell_t > 0.0 else 1.0) * (open_k if open_t > 0.0 else 1.0)
 
 # ------------------------------------------------------------------ seals, see Floors.SEALS
 const OPENED := 1.5            # how much more it takes for a moment after a seal broke
@@ -571,17 +572,23 @@ const SPOT_T := 3.0            # seconds in it until it moves
 var broken := 0                # seals behind you
 var seal := ""                 # the one that is closed right now
 var seal_have := 0.0; var seal_goal := 1.0
-var open_t := 0.0
+var open_t := 0.0; var open_k := OPENED
+var jinx_t := 14.0              # seconds until it sends out something that does not hurt, see Jinx
+var ploy := Ploy.new(self)     # what it does now and then that asks for more than damage
+var reel_t := 0.0              # host: too dazed to move, after somebody has dealt with that
 var ties: Array = []           # who holds it
 var spot := Vector3.INF; var spot_node: MeshInstance3D
 # host only
 var seal_t := 0.0; var hush := 0.0; var sign_t := 0.0; var told := 0.0; var told_t := 0.0
 
-func sealed() -> bool: return seal != ""
+func sealed() -> bool: return seal != "" or ploy.on
+func guard_word() -> String: return Loc.t("SEALED") if seal != "" else Loc.t("INVINCIBLE")
+func close_by() -> bool: return Game.player != null and Game.player.global_position.distance_to(arena) < arena_r + 60.0      # what is done to a screen is not for a friend on the other side of the map
 func _left(h: float) -> float:
 	## Damage stops where a seal closes. What a blow has left over does not go through it.
 	if sealed(): return hp
 	if not shown_only and line() > 0.0: h = maxf(h, minf(line() * maxhp, hp))
+	h = ploy.stop(h)
 	var all := Floors.seals(type); if broken >= all.size() or shown_only or Game.practice: return h
 	var line := Floors.seal_at(broken, all.size()) * maxhp; if h > line: return h
 	_close(all[broken]); return minf(hp, line)
@@ -619,7 +626,7 @@ func _drain(d: float, by: int, el: int) -> void:
 	super(d, by, el)
 
 func _tend(dt: float) -> void:
-	hush += dt; if not sealed(): return
+	hush += dt; if seal == "": return
 	seal_t += dt; var was := seal_have
 	match seal:
 		"staff": seal_have = ties.filter(func(i): return not Enemies.I.by_id.has(i)).size()
@@ -648,11 +655,11 @@ func _put_spot(q: Vector3) -> void:
 	if is_instance_valid(spot_node): spot_node.queue_free()
 	spot_node = null; spot = q
 	if q.is_finite(): spot_node = Combat.I._tele_node(q, SPOT_R, Color("ffd23f"))
-func _exit_tree() -> void: _put_spot(Vector3.INF)
+func _exit_tree() -> void: _put_spot(Vector3.INF); ploy._close(-1)
 
 func _show_seal(dt: float) -> void:
 	open_t = maxf(open_t - dt, 0.0)
-	if not sealed(): return
+	if seal == "": return
 	if spot_node: spot_node.material_override.set_shader_parameter("prog", fmod(seal_have, SPOT_T) / SPOT_T)
 	if fmod(bt, 0.5) >= dt: return
 	Fx.shell(center(), rad * 1.7, Color("ffd86a"), 0.5)
@@ -663,6 +670,8 @@ func on_act(n: String, args: Array) -> void:
 	if n == "hoa_move":
 		if type == "hoa" and hoa_visual: hoa_visual.begin(args[0], args[1], args[2], args[3])
 		return
+	if n == "jinx": Jinx.come(self, args); return
+	if ploy.heard(n, args): return
 	if type == "hoa" and hoa_visual: hoa_visual.cue(n, args)
 	rig.atk = 1.0
 	match n:
@@ -672,7 +681,7 @@ func on_act(n: String, args: Array) -> void:
 		"have": seal_have = args[0]
 		"tie": ties.append(args[0])
 		"spot": _put_spot(args[0]); Sfx.at("ring", args[0], -4.0)
-		"open": broken = args[0]; seal = ""; ties = []; _put_spot(Vector3.INF); open_t = OPEN_T; Fx.shell(center(), rad * 5.0, Color("ffd86a"), 0.5); Fx.debris(center(), Color("ffd86a"), 30, 12.0); Fx.I.add_shake(0.5); Sfx.at("boom_big", position, 0.0); Feel.opened(self)
+		"open": broken = args[0]; seal = ""; ties = []; _put_spot(Vector3.INF); open_t = OPEN_T; open_k = OPENED; Fx.shell(center(), rad * 5.0, Color("ffd86a"), 0.5); Fx.debris(center(), Color("ffd86a"), 30, 12.0); Fx.I.add_shake(0.5); Sfx.at("boom_big", position, 0.0); Feel.opened(self)
 		"mode":
 			# The host moves before visuals. Sample the last segment with the
 			# folded arms once, then let the brake animation unfold them.
@@ -743,15 +752,18 @@ func host_tick(dt: float) -> void:
 	_watch(al, dt); _tend(dt)
 	if wave < WAVES and wave != 1 and phase < 3 and hpf < waves()[wave]: var k := wave; _act("wave", [k + 1]); _wave(k)
 	if phase == 1 and hpf <= line() + 0.0005:
+		if ploy.on: ploy.finish(-1)
 		_act("phase", [2, ANGER.get(type, "")])
 		queue.clear(); todo.clear(); winding = false; if mode in ["brace", "tape"]: _act("mode", [""])
 		act_cd = 2.6; trick_t = maxf(trick_t, 5.0)
 		if wave < WAVES: _act("wave", [2]); _wave(1)      # nobody helps in a duel
-	_move(dt * (0.4 if frozen else 1.0) * drag)
-	act_cd -= dt * drag * (0.5 if frozen else 1.0) * (1.25 if Asc.on(7) else 1.0)
-	trick_t -= dt * (0.4 if frozen else 1.0)
+	_move(dt * (0.4 if frozen else 1.0) * drag); ploy.tick(dt)
+	act_cd -= dt * drag * (0.5 if frozen else 1.0) * (1.25 if Asc.on(7) else 1.0) * ploy.rate()
+	trick_t -= dt * (0.4 if frozen else 1.0) * ploy.rate()
 	if trick_t <= 0.0 and not winding and shell_t <= 0.0 and not mode in ["tape", "charge", "brace"]: trick_t = Tricks.wait(self); _cast_build()
-	if act_cd <= 0.0:
+	Jinx.tick(self, dt)
+	if act_cd <= 0.0 and ploy.ready(): queue.clear(); ploy.begin(ploy.choose()); act_cd = 1.5; trick_t = maxf(trick_t, 4.0)      # instead of an attack
+	elif act_cd <= 0.0:
 		if al.size() > 1 and brat == null and randf() < 0.4: eye = al[randi() % al.size()]; eyed = 5.0; target = eye      # nobody in a team is safe because somebody else stands closer
 		var a := _counter() if hop <= 0.0 and shell_t <= 0.0 else ""
 		if a == "" and mate != "" and randf() < 0.35: a = SHARED[mate][randi() % SHARED[mate].size()]
@@ -775,13 +787,13 @@ func _crew() -> void:
 	if n > party or fewer >= 5: fewer = 0; Net.cast_all("escale", [eid, n])
 
 func state() -> Dictionary:
-	var d := {"phase": phase, "wave": wave, "arena": arena, "sig": since_sig, "shell": shell_t, "credit": credit, "shares": shares, "seal": seal_state()}
+	var d := {"phase": phase, "wave": wave, "arena": arena, "sig": since_sig, "shell": shell_t, "credit": credit, "shares": shares, "seal": seal_state(), "ploy": ploy.state()}
 	if hoa_visual: d.hoa = hoa_visual.snapshot(mode if type == "hoa" else "", intro)
 	return d
 
 func take_over() -> void:
 	## The old host left mid-fight: start the next attack from a clean slate instead of a stuck one.
-	queue.clear(); winding = false; hop = 0.0; goal = Vector3.ZERO; cross = 0.0; act_cd = 2.0; away = 0.0; home = arena
+	queue.clear(); winding = false; hop = 0.0; goal = Vector3.ZERO; cross = 0.0; act_cd = 2.0; away = 0.0; home = arena; if ploy.on: ploy.finish(-1)      # only the old one knew how far it was
 	since_sig = saved.get("sig", 0); credit = saved.get("credit", {}).duplicate(); shares = saved.get("shares", {}).duplicate(true)
 	if type != "gridlock": position = Vector3(position.x, World.I.height(position.x, position.z, position.y), position.z)
 	_act("mode", [""])
@@ -802,7 +814,10 @@ func _foresee(sp: float) -> void:
 func _move(dt: float) -> void:
 	var to := target.global_position - position; to.y = 0; var d := to.length(); var dir := to / maxf(d, 0.01)
 	var travel := minf(dt, mode_t) if hoa_hit != null and mode == "charge" else dt
-	mode_t = maxf(mode_t - dt, 0.0)
+	mode_t = maxf(mode_t - dt, 0.0); reel_t = maxf(reel_t - dt, 0.0)
+	if reel_t > 0.0 and not type in SNAKES: return
+	if reel_t > 0.0: dt *= 0.15
+	if ploy.drives(dt): return
 	if type == "terms":      # loops and dives above the island
 		if goal == Vector3.ZERO or position.distance_to(goal) < 7.0:
 			var c: Vector3 = target.global_position if randf() < 0.6 else arena; var a := randf() * TAU; goal = c + Vector3(cos(a), 0, sin(a)) * randf_range(4, 32); goal.y = arena.y + randf_range(1.5, 15.0)
@@ -844,6 +859,8 @@ func _move(dt: float) -> void:
 	yaw = lerp_angle(yaw, atan2(-dir.x, -dir.z), dt * (2.2 if type != "algorithm" else 3.5))
 	if shell_t > 0.0: return
 	var keep := {"hoa": 10.0, "oldgrowth": 11.0, "abszero": 17.0, "hermit": 10.0, "algorithm": 20.0, "headhunter": 9.0, "innerpeace": 16.0, "burnrate": 9.0, "bluescreen": 19.0, "legacy": 13.0}[type] as float
+	if ploy.on and type == "abszero": keep = 2.5; dt *= 1.25      # it comes after you, and that is how it is led
+	if ploy.gaze > 0.0: return
 	var w := dir * signf(d - keep) * (1.0 if absf(d - keep) > 2.5 else 0.0)
 	if type in ["abszero", "algorithm", "headhunter", "bluescreen"]: w = (w + dir.cross(Vector3.UP) * sin(bt * 0.35) * 0.9).limit_length(1.0)
 	if type == "hermit": w = (w * 0.5 + dir.cross(Vector3.UP) * signf(sin(bt * 0.4))).limit_length(1.0)
@@ -927,6 +944,7 @@ func _let_go(l: Array, way: Callable, s: float, o := {}) -> void:
 	if l.is_empty(): return
 	var p := PackedVector3Array(); var q := PackedVector3Array(); for k in l.size(): p.append(l[k]); q.append(way.call(l[k], k))
 	_v({"f": "list", "at": l[0], "p": p, "q": q, "s": s, "r0": 0.0, "life": minf(58.0 / s, 6.5)}.merged(o, true))
+func _linger_at(l: Array, secs: float, o := {}) -> void: _let_go(l, func(_x, _k): return Vector3.UP, 0.02, {"life": secs}.merged(o, true))      # stays where it is
 func _heart(l: Array) -> Vector3: return l.reduce(func(a, b): return a + b, Vector3.ZERO) / l.size()      # the middle of these places
 
 func _cast_build() -> void:

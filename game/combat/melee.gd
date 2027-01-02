@@ -218,6 +218,7 @@ static func _parry(p: Combat.Proj) -> void:
 	for q in Combat.I.projs:
 		if q.dead or q.c.team != 1 or not _within(q.pos, q.r, p.pos, p.dirv, r, p.d.cone + 30.0): continue
 		Combat.I._bounce_back(q, z); q.dmg *= p.c.dm; q.xd *= p.c.dm; n += 1
+	Jinx.bat(p.pos, p.dirv, r, p.d.cone + 30.0)
 	if Barrage.I:      # and of those that come in hundreds, a handful
 		var l := Barrage.I.bat(p.pos, p.dirv, r, p.d.cone + 30.0); n += l.size()
 		for q in l.slice(0, 6): if is_instance_valid(q[1]) and Combat.I.projs.size() < Combat.PCAP: Combat.I.shoot(p.c, Tricks.bullet(["pulse", 0], 40.0, 70.0, 12.0), q[0], (q[1].center() - q[0]).normalized(), p.depth + 1)

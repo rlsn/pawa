@@ -57,7 +57,8 @@ func _exit_tree() -> void:
 func _left(h: float) -> float: return _lose(lead, hp - h) if not shown_only else h
 func _lose(i: int, d: float) -> float:
 	## The host: one of them was hit.
-	if safe() or i == bench or d <= 0.0: return hp
+	if safe() or i == bench or d <= 0.0 or ploy.on: return hp
+	d = hp - ploy.stop(hp - d); if d <= 0.0: return hp
 	var o := 1 - i; var f := d / maxhp; var over := f - float(part[i]); part[i] = maxf(part[i] - f, 0.0); hp = (part[0] + part[1]) * maxhp
 	if part[i] > 0.0: return hp
 	if part[o] <= 0.001: hp = maxhp * 0.0005; _farewell(); return hp

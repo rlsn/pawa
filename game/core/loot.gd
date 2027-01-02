@@ -9,6 +9,7 @@ const OWN_KEEP := [1.0, 0.9, 0.4, 0.12, 0.04, 0.0]        # and whether the stro
 
 const SHARE := 0.2             # of what monsters dropped before 0.10.10: coins, modules and potentials. The coins of bosses and camps go by it too
 const SPOILS := 0.2            # how often a boss leaves each of its two modules and its potential, before rise()
+const DARE := 1.3              # what those pay whom nobody has to fight: coins, and the same for what else they leave
 const COIN := 0.34 * SHARE     # coins of a monster for each point of what it is worth
 const LEAST := 1               # minimum before sharing and rounding
 
