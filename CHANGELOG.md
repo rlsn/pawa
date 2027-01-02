@@ -2,6 +2,10 @@
 
 ## 0.25.0
 
+**Shots leave monsters where they are**
+- A shot no longer pushes back the monster it hits, so whoever fights up close can reach it while you or your friends shoot. Blasts still throw monsters, and so do Rejection, Dead Weight and everything that says it pushes: Fire Hydrant, Leaf Blower, Haunted Broom and Baseball Bat.
+- Hits of less than half a point of damage, such as confetti on armour, still count.
+
 **Test rooms are gone**
 - Rooms have no Test mode any more. To try every module without limits, use the practice room in the museum.
 

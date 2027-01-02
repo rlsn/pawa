@@ -97,7 +97,7 @@ static func step(p: Combat.Proj, dt: float) -> void:
 			if p.d.has("beat"):      # so many of them that they come in handfuls
 				if p.held and Gags.mine(c): p.dirv = Gags.face(c.src, p.pos)
 				var due := mini(int(p.age / p.d.beat) + 1, int(p.d.hits)); if p.tick <= 0.0 or p.age >= p.life: p.tick += 0.05; while p.burst < due: p.burst += 1; _hit(p, p.dirv, p.d.cone, not p.back)
-				if p.age >= p.life: var was := p.dmg; var kb := p.kb; p.dmg = p.d.last * p.dmg / p.d.d; p.kb = 16.0; _hit(p, p.dirv, p.d.cone, false); p.dmg = was; p.kb = kb
+				if p.age >= p.life: var was := p.dmg; var kb := p.kb; var shove := p.shove; p.dmg = p.d.last * p.dmg / p.d.d; p.kb = 16.0; p.shove = 16.0; _hit(p, p.dirv, p.d.cone, false); p.dmg = was; p.kb = kb; p.shove = shove
 			elif p.tick <= 0.0: p.tick += 0.155; _hit(p, p.dirv, 360.0, not p.back)
 			if p.age >= p.life:
 				p.dead = true
