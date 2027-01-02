@@ -24,7 +24,7 @@ An open-world co-op action shooter: everybody woke up with powers, and yours are
 node server/server.js      # http://localhost:8090  (game and co-op rooms, no npm install)
 ```
 
-The music is composed by scripts rather than kept in the repository. `build.sh` runs it when needed; to work in the Godot editor, run `node game/tools/make_music.js` once first.
+The music is composed by scripts rather than kept in the repository, all but two pieces (`game/tools/recordings`). `build.sh` runs it when needed; to work in the Godot editor, run `node game/tools/make_music.js` once first.
 
 `gd.sh` runs `$GODOT`, else the path written in an untracked `.godot-path` file, else `godot` from your PATH. Every [release](../../releases) also has the finished browser build and the Windows build as zips. The Windows build uses the rooms and the Pawaboard of pawa.dev, or [your own server](#your-own-server-for-the-windows-version). It is not signed, so Windows warns about it the first time.
 

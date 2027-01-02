@@ -53,7 +53,7 @@ jobs:
           path: |
             game/audio/mus_*.wav
             game/audio/fight_*.wav
-          key: music-${{ hashFiles('game/tools/make_music.js', 'game/tools/synth.js', 'game/tools/themes.js', 'game/tools/band.js', 'game/tools/dsp.js', 'game/tools/combat.js', 'game/tools/plains.js', 'game/tools/score.js', 'game/tools/duel.js', 'game/tools/scores/*.js') }}
+          key: music-${{ hashFiles('game/tools/make_music.js', 'game/tools/synth.js', 'game/tools/themes.js', 'game/tools/band.js', 'game/tools/dsp.js', 'game/tools/combat.js', 'game/tools/plains.js', 'game/tools/score.js', 'game/tools/duel.js', 'game/tools/scores/*.js', 'game/tools/recordings/*', 'web-extra/tunes.js') }}
       - name: Import
         run: |
           [ "${{ steps.music.outputs.cache-hit }}" = true ] || node game/tools/make_music.js
@@ -100,7 +100,7 @@ jobs:
           path: |
             game/audio/mus_*.wav
             game/audio/fight_*.wav
-          key: music-${{ hashFiles('game/tools/make_music.js', 'game/tools/synth.js', 'game/tools/themes.js', 'game/tools/band.js', 'game/tools/dsp.js', 'game/tools/combat.js', 'game/tools/plains.js', 'game/tools/score.js', 'game/tools/duel.js', 'game/tools/scores/*.js') }}
+          key: music-${{ hashFiles('game/tools/make_music.js', 'game/tools/synth.js', 'game/tools/themes.js', 'game/tools/band.js', 'game/tools/dsp.js', 'game/tools/combat.js', 'game/tools/plains.js', 'game/tools/score.js', 'game/tools/duel.js', 'game/tools/scores/*.js', 'game/tools/recordings/*', 'web-extra/tunes.js') }}
       - name: Import
         run: |
           [ "${{ steps.music.outputs.cache-hit }}" = true ] || node game/tools/make_music.js

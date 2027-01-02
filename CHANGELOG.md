@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.1
+
+**Music for the last stage**
+- The terrace where LADY CLAUDE waits has a piece of its own, "The Long Way Here". It begins when the terrace rises from the lake, and is played nowhere else. It opens as the title theme, remembers a few bars from each of the 14 regions, and lets her own theme in little by little.
+- When she appears it makes way for the music of her fight, and it is back when she is gone.
+- LADY CLAUDE has a new recording of her piece: longer, with new variations on her theme, a duel of two pianos and a crystal marimba. All of it plays from the first second instead of growing with every phase.
+
 ## 0.26.0
 
 **Every world boss asks something of you**
