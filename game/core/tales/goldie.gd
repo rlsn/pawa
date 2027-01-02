@@ -4,15 +4,17 @@ extends Tale
 
 
 const WHO := {
-	"goldie": {"n": "Goldie", "guise": "goldie", "title": "GOLDIE, THE FOUNDER", "sub": "It isn't burning, it's growing", "c": Color("ffb52e"), "pitch": 1.16, "hint": "She is pitching somebody on a road, or in The Crunch, on top of BURN RATE."},
+	"goldie": {"n": "Goldie", "guise": "goldie", "title": "GOLDIE, THE FOUNDER", "sub": "It isn't burning, it's growing", "c": Color("ffb52e"), "pitch": 1.16, "hint": "She is pitching somebody on a road, or in The Crunch, once BURN RATE has gone out."},
 	"goldie_early": {"n": "Goldie", "guise": "goldie:early", "title": "GOLDIE, WITH A PITCH", "sub": "This will only take forty seconds", "c": Color("ffb52e"), "pitch": 1.16},
 }
 const END := "gb_closed"
 const BOSS := {
-	"burnrate": {"file": "goldie", "human": ["goldie_huddle", "goldie_crash", "goldie_hockey", "goldie_vest", "goldie_must", "goldie_buyback"]},
-	"goldie_early": {"file": "goldie_early", "guest": true, "tune": "burnrate", "acts": [["gearly_cards", "gearly_slide", "gearly_change"], ["gearly_shake", "gearly_seed", "gearly_bubble"]], "ink": [Barrage.PEARL, 1, 2], "info": {"r": 1.6, "h": 2.4, "sp": 15.0}, "counter": {"air": "gearly_cards", "far": "gearly_shake"}, "anger": "GOLDIE has another slide"},
+	"burnrate": {"file": "goldie"},
+	"goldie": {"file": "goldie", "guest": true, "tune": "burnrate", "ink": [Barrage.PEARL, 1, 2], "counter": {"air": "eruption", "far": "goldie_crash"}, "anger": "GOLDIE goes public",
+		"acts": [["goldie_huddle", "goldie_crash", "goldie_hockey", "goldie_vest", "goldie_must", "goldie_buyback"], ["goldie_split", "goldie_ladder", "goldie_bull", "goldie_coin", "goldie_pyramid", "goldie_parachute"]]},
+	"goldie_early": {"file": "goldie_early", "guest": true, "tune": "burnrate", "acts": [["gearly_cards", "gearly_slide", "gearly_change", "gearly_shake", "gearly_seed", "gearly_bubble"], ["gearly_funnel", "gearly_swot", "gearly_demo", "gearly_clock", "gearly_round", "gearly_exit"]], "ink": [Barrage.PEARL, 1, 2], "info": {"r": 1.6, "h": 2.4, "sp": 15.0}, "counter": {"air": "gearly_cards", "far": "gearly_shake"}, "anger": "GOLDIE has another slide"},
 }
-const PLACE := {"goldie.door": "When she jumps off the dragon", "goldie.bow": "When she is beaten", "goldie.talk": "After the fight, somewhere with nine square metres", "goldie_early.dare": "By the road, with a pitch", "goldie_early.bow": "When she runs away from you"}
+const PLACE := {"goldie.door": "In the arena, before the fight", "goldie.bow": "When she is beaten", "goldie.talk": "After the fight, somewhere with nine square metres", "goldie_early.dare": "By the road, with a pitch", "goldie_early.bow": "When she runs away from you"}
 
 const SCENES := {
 	# ---- she stands by the road
@@ -66,6 +68,7 @@ const BARKS := {
 		"grave": ["You died last time! Once is plenty! That one does NOT have to grow!", "I told them you'd be back! Three of them! Two were chairs!"],
 		"door": ["The meeting has moved! Ground floor! Starts in one second!", "Okay, plan B! There are twenty-six of these!"],
 		"noted": ["You said no on the road! He heard about it. Twice.", "From the road! You owe me forty seconds!"],
+		"turn": ["We're going public! Right now! Who has a bell?", "Good quarter! Great quarter! Next quarter!"],
 		"many": ["A whole board! Four chairs, quick!", "You brought friends! That's five percent each!"],
 		"plain": ["No logo? I can fix that. Six percent."], "crown": ["Is that crown real? How many sheep is that? Twelve? Fifteen?"], "shades": ["Nice sunglasses! That's two of us! That's a brand!"], "suit": ["A suit! Are you a bank? Blink two times for bank!"], "piggy": ["We have the same piggy! Mine's got four coins in it!"], "dino": ["Don't move. He thinks you're a cousin. One of thirty."], "propeller": ["That hat is going places! At four hundred turns a minute!"],
 		"busy": ["Can't talk, he found a fence. One fence so far.", "Two seconds! He's chewing something and I had five keys!"],
@@ -107,7 +110,6 @@ func tick() -> void:
 		if q.is_finite(): Story.put("goldie_met", int(Story.x("goldie_met")) + 1); Story.visit("goldie_early", q, "goldie_early")
 func fell(b: Boss) -> void:
 	if b.type == "goldie_early": Story.put("goldie_no", 1)
-	elif b.type == "burnrate": Story.stay(b, "goldie")
 func heard(k: String) -> void:
 	if k == END and is_instance_valid(Game.boss) and Game.boss.has_method("raise_foot"): var b := Game.boss; Game.later(1.0 + Story.time_of(Loc.t(SCENES[k].say[0][1])) + 1.9, func(): if is_instance_valid(b): b.raise_foot())
 func _with_him() -> void:

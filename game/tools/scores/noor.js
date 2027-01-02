@@ -1,0 +1,14 @@
+// NOOR: "Do Not Disturb". She cannot hear it, so she has written down where it is silent. G minor, for a music box, a koto and low strings. The tune is only ever there in the second half of a bar, and in
+// the first something is missing. What it is, MIRA knows (mira.js). The second tune is the one she remembers from before
+'use strict';
+const { duel, TUNE } = require('../duel.js');
+duel('noor', { bpm: 164, key: 'Gm', floor: { bass: ['sub', 'low'], fig: 'r.....r...r.....', lo: 31, pad: 'pad', plo: 55, pv: 0.7 } }, {
+  drum: 'break', lead: [{ p: 'box', up: 4 }, { p: 'koto', up: 2 }], also: [{ p: 'glass', oct: 1 }], sing: ['violin', { p: 'celesta', up: 2 }], big: ['violin', { p: 'box', up: 5 }, { p: 'koto', up: 3 }], top: ['strings', 'flute'], cry: ['solo'],
+  bed(s, k) { s.arp({ p: 'koto', up: -1 }, k ? '0231024310231342' : '0.3.1.2.........', { lo: 55, v: 0.5 }); if (k) s.arp({ p: 'grand', up: 1 }, '0124210401242104', { lo: 50, v: 0.5 }); s.stab('pizz', k ? 'x..x..x...x..x..' : '........x..x..x.', { lo: 55, n: 3, v: 0.6 }); },
+  mad(a, k) { a.low('reese', k ? 'r...r.r.r...r.r.' : 'r-------r---r---', { lo: 31, v: 0.85 }); a.stab('gtr', k ? 'X..xX..xX..xX..x' : 'X~~~....X~~~....', { lo: 38, n: 1, len: k ? 0.2 : 'on', v: 0.75 }); a.drums({ T: k ? 'X..x..x.X..x..x.' : 'X...............', in: k ? '' : 'x...............................' }); },
+  // it was quiet
+  intro: { n: 'airplane mode', ch: 'Gm Gm Eb Eb Cm Cm D7 D7', play(s) { s.mel([{ p: 'box', up: 4 }], "z4 d'2b2|z8|z4 b2g2|z8|z4 g2e'2|z4 e'2c'2|z4 a2^f2|z2a2 d'2^f'2", { v: 0.9 }); s.drums({ out: 'x...............................' }, { to: 4 }); s.arp({ p: 'koto', up: -1 }, '0231024310231342', { lo: 55, v: 0.5, from: 4 }); s.drums({ k: 'x.........x.....', h: 'x.x.x.x.x.x.x.x.' }, { from: 4, to: 7 }); s.drums({ s: '........x.x.xxXX' }, { from: 7 }); s.rise(8, 6, 0.22); } },
+  a: { n: 'half of it', then: 'still only half', ch: 'Eb F Dm Gm Cm F Bb D7 Eb F Dm Gm Cm D7 Gm Gm', t: TUNE.noor },
+  b: { n: 'how it used to sound', then: 'she remembers all of it', ch: 'Cm7 F7 Bb Eb Am7b5 D7 Gm G7 Cm7 F7 Bb Eb Am7b5 D7 Gm Gm', t: TUNE.quiet },
+  rest: { n: 'four thousand messages', ch: 'Gm Gm Eb Eb Cm Cm D7 D7', play(s, a) { s.mel(['shaku', { p: 'flute', oct: 0, up: -8 }], "d'6 b2|g8|e'4 d'2b2|g8|c'4 d'2e'2|c'6 g2|a4 ^f2a2|d'8", { v: 0.9, legato: true }); s.arp({ p: 'box', up: -2 }, '4...2...3...1...', { lo: 67, v: 0.6 }); s.drums({ out: 'x...............................', T: 'x...............' }); s.drums({ k: 'x.........x.....', h: '..x...x...x...x.' }, { from: 4 }); a.mel('robot', "z8|G2G.G. G2z2|z8|G2G.G. G2z2|z8|C2C.C. C2z2|z8|D2D.D. D2D2", { v: 0.8 }); a.low('reese', 'r---------------', { lo: 31, v: 0.8 }); } },
+  climb: { n: 'no', ch: 'Eb Eb F F Gm Gm D7 D7', t: "z4 b2e'2|z4 b2g'2|z4 c'2f'2|z4 c'2a'2|z2d'2 g'2d'2|z2d'2 b'2g'2|^f'2d'2 a2d'2|^f'.f'.f'.z a'.a'.a'.z" } });

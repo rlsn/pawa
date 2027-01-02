@@ -504,15 +504,16 @@ func _pet(_dt: float) -> void:
 	var a := Fx.I.now * 1.7; rock.visible = on and rock_t <= 0.0 and rig.visible; rock.position = rig.position + Vector3(cos(a) * 1.25, 1.35 + sin(Fx.I.now * 2.6) * 0.12, sin(a) * 1.25); rock.rotation.y = -a
 
 const LEECH := 0.1              # damage can heal you by this part of your max HP every second, no matter how much you deal
-var leech_left := 0.0
+var leech_left := 0.0; var leech_more := 0.0      # and as much again for Vampire Hours on a swing
 var _sipped := 0.0; var _sip_at := -9.0
-func sip(v: float) -> void:
+func sip(v: float, more := false) -> void:
 	## Healing that comes in with the damage: many drops, one number.
-	var full := minf(v, leech_left); v = minf(full, max_hp - hp)
-	if Game.has("potluck") and full > 0.0: fx.meal(full); leech_left -= full - v      # there is still somebody to feed when you have had enough
+	var full := minf(v, leech_left + (leech_more if more else 0.0)); v = minf(full, max_hp - hp)
+	if Game.has("potluck") and full > 0.0: fx.meal(full); _leech(full - v)      # there is still somebody to feed when you have had enough
 	if v <= 0.0: return
-	leech_left -= v; var was := hp; heal(v, false, false); _sipped += hp - was
+	_leech(v); var was := hp; heal(v, false, false); _sipped += hp - was
 	if _sipped >= 1.0 and Fx.I.now - _sip_at > 0.6: _sip_at = Fx.I.now; Fx.number(center() + Vector3.UP, _sipped, Color("7dff9a"), false, Kit.plus(roundf(_sipped))); _sipped = 0.0
+func _leech(v: float) -> void: var k := minf(v, leech_left); leech_left -= k; leech_more = maxf(leech_more - (v - k), 0.0)
 func heal(v: float, show: bool, share := true) -> void:
 	if down: return
 	if share: fx.meal(v)
@@ -528,7 +529,7 @@ func _status(dt: float) -> void:
 		dead_t -= dt
 		if dead_t <= 0.0: respawn()
 		return
-	leech_left = minf(leech_left + max_hp * LEECH * dt, max_hp * LEECH)
+	leech_left = minf(leech_left + max_hp * LEECH * dt, max_hp * LEECH); leech_more = minf(leech_more + max_hp * LEECH * dt, max_hp * LEECH)
 	for k in ails: ails[k] += dt
 	wet_t = maxf(wet_t - dt, 0.0); chill = maxf(chill - dt * 0.35, 0.0)
 	_exposed(dt)

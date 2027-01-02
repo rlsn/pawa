@@ -219,7 +219,7 @@ static func pick(rng: RandomNumberGenerator, biome: int, chief := false) -> Stri
 	return c[-1] if not c.is_empty() else "thug"
 
 ## Elites come in three tiers. The first has two powers and each of the others one more (Tricks.learn), and they do more of it, sooner (Tricks.pause).
-## Everything else that tells them apart is here, with a first row for those who are no elites. hp: they last 11, 16 and 25 seconds where the others last 6, see Floors.COMMON. gold: coins, mod: how likely a module is, core: a potential.
+## Everything else that tells them apart is here, with a first row for those who are no elites. hp: they last 5.5, 8 and 12.5 seconds where the others last 3, see Floors.COMMON. gold: coins, mod: how likely a module is, core: a potential.
 const TIER := [
 	{"hp": 1.0, "dmg": 1.0, "size": 1.0, "rest": 1.0, "gold": 1.0, "mod": 0.0, "core": 0.0},
 	{"hp": 11.0 / 6.0, "dmg": 1.25, "size": 1.28, "rest": 1.0, "gold": 4.0, "mod": 0.07, "core": 0.022},

@@ -17,6 +17,9 @@ static var gift := ""             # and what they pay, see GIFTS
 static var plus := 0              # how many worlds were finished before this one: 1 in NG+1. It is in the name of the world, see Worlds.plus_of, and Game.world sets it
 static var extra := 0             # bosses beaten before the first of these waves, by those who came with the lift
 
+static var lead := 0              # the level everybody has come to on this map: one above the highest boss that is down, counted from 0 and without base(), see Game.rise
+
+const BEHIND := 3                 # and no region is further behind that than this
 const STRIDE := 10                # levels that every place is higher in the next world
 const FIRST := 11                 # the level from where on things are stronger than anything on the map
 const STEP := 5                   # and how many levels make them one step stronger
@@ -57,8 +60,12 @@ static func lap(w: int) -> int: return (w - 1) / (BLOCK * Geo.ARENAS.size())
 
 static func base() -> int: return plus * STRIDE if wave <= 0 else 0      # the level of the first region, counted from 0
 static func lv(b: int) -> int: return Geo.LEVEL[b] + base() if wave <= 0 else int(level())      # the level of a region, counted from 0. In the endless waves every place is as hard as the wave
+static func front() -> int: return lead + base() if wave <= 0 else int(level())      # the level of whoever can be challenged: as far as you have come, wherever they are
+static func raised(b: int) -> int: return maxi(Geo.LEVEL[b], lead - BEHIND)      # so that nobody stays where it is easy. Bosses, shops and prices keep the level of their region
+static func wild(b: int) -> int: return raised(b) + base() if wave <= 0 else int(level())      # the level of a region as its monsters are, counted from 0
+static func worth(l: int) -> int: return l if plus == 0 or wave > 0 else int(far(l))      # a level, for prices and loot
 static func pay(b: int) -> int: return (Geo.LEVEL[b] if plus == 0 else int(far(Geo.LEVEL[b] + base()))) if wave <= 0 else int(far_of(wave))      # the same for prices and loot, see far
-static func at(b: int) -> float: return Geo.LEVEL[b] * 0.85 + base() if wave <= 0 else level()      # of its monsters
+static func at(b: int, own := false) -> float: return (Geo.LEVEL[b] if own else raised(b)) * 0.85 + base() if wave <= 0 else level()      # of its monsters. own: as if nobody had come any further
 
 static func build(lv: float) -> float:
 	## The damage a second that things of this level are made for, on the map. Counted from 0.
@@ -75,11 +82,11 @@ static func ramp(lv: float) -> float:
 
 ## How long things last against such a build, in seconds, when so much of it lands. The elites are in EnemyDB.TIER.
 const LANDS := 0.9
-const COMMON := 6.0              # an ordinary monster, on average. Which kind it is makes the rest, see EnemyDB.part
+const COMMON := 3.0              # an ordinary monster, on average. Which kind it is makes the rest, see EnemyDB.part
 const FIRST_MONSTER_HP := 0.325  # only the region marked level 1 on the map
 const BOSS := 200.0
 static func lasts(secs: float) -> float: return NEW * LANDS * secs      # as health at the first level, before ramp()
-static func monster_hp(b: int) -> float: return lasts(COMMON) * (FIRST_MONSTER_HP if not endless() and lv(b) == 0 else 1.0)
+static func monster_hp(b: int) -> float: return lasts(COMMON) * (FIRST_MONSTER_HP if not endless() and wild(b) == 0 else 1.0)
 
 ## How hard things hit. Somebody at a level has HEALTH more max HP for every boss before it: BODY from each of them (Game._boss_dead) and FOUND from hearts out of
 ## shops and chests. Damage is the same straight line, so a hit takes the same part of whoever belongs there, on every level, and more of somebody who walked past the bosses.
@@ -165,7 +172,7 @@ static func fits(d) -> bool: return d is Array and (d.size() == 3 or d.size() ==
 static func put(d: Array) -> void: wave = maxi(int(d[0]), 0); n = strength(level()) if wave > 0 else 1; rules = d[1].filter(func(k): return RULES.has(k)); gift = d[2] if GIFTS.has(d[2]) else ""; extra = int(d[3]) if d.size() > 3 else extra      # from another version: what it does not know is left out
 static func climb(tier: int) -> void: if wave <= 0: n = strength(base() + tier) if plus > 0 else 1      # in NG+ it goes on with every boss. tier: how many are down
 static func force_of(l: float) -> int: return strength(l) if wave <= 0 and plus > 0 else n      # of what lives at that level
-static func clear() -> void: wave = 0; n = 1; rules = []; gift = ""; extra = 0
+static func clear() -> void: wave = 0; lead = 0; n = 1; rules = []; gift = ""; extra = 0
 
 # ------------------------------------------------------------------ monsters
 static func dress(def: Dictionary) -> Dictionary:

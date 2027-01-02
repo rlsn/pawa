@@ -623,7 +623,7 @@ function groupLogs(h,rows) {
     if(!seats.has(seat)){
       if(seats.size>=6){warnings++;continue}
       seats.set(seat,{seat,join,age:0,seq:0,batches:0,events:0,missing:0,lost:0,warnings:0,
-        observed:0,end:false,catalogMatch:['dev',catalog.version,'0.23.1','0.23.2'].includes(h.version),host:false})
+        observed:0,end:false,catalogMatch:['dev',catalog.version,'0.23.1','0.23.2','0.24.0'].includes(h.version),host:false})
     }
     const g=seats.get(seat)
     if(seq<=g.seq || age<g.age || g.end || join!==g.join){g.warnings++;continue}

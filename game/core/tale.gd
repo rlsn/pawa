@@ -24,4 +24,5 @@ func ask(_from: int, _op: String, _a: Array) -> void: pass              # host: 
 func tell(_op: String, _a: Array) -> void: pass                         # everybody: the host says something, see Story.tell_all
 func place(who: String, k: String) -> String: return who + "." + k      # where they say it ("dare", "bow"). Whoever changes during a run may have more places than one
 func talk(who: String) -> void: Story.chat(who)                         # F on somebody who stands around (Story.visit)
+func busy(_who: String) -> bool: return false                            # are they somewhere else, although it is time for them to wait in their arena (Story.BEHIND)?
 func clear() -> void: pass                                              # a new page: whatever stood around is gone

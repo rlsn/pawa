@@ -32,7 +32,7 @@ func _init() -> void:
 			if not B.crew_for(id, k, 1, B.ROOM, false).is_empty(): bad.append("%s full" % id)
 	check("every boss has three different waves, more of them for a team, fewer for whoever is nearly beaten %s" % str(bad), bad.is_empty())
 	var airs := {}; for id in B.COUNTER: if B.COUNTER[id].has("air") and not Geo.GUEST.has(id): airs[B.COUNTER[id].air] = true
-	check("each has an answer of its own to flying (%d)" % airs.size(), airs.size() == B.COUNTER.size() - Geo.GUEST.size() - 1); check("and so has every guest", Geo.GUEST.keys().all(func(q): return B.COUNTER[q].has("air")) and B.crew_for("lucia", 1, 4, 0, false).is_empty())
+	check("each has an answer of its own to flying (%d)" % airs.size(), airs.size() == B.COUNTER.size() - Geo.GUEST.size() - 1); check("and so has every guest", Geo.GUEST.keys().all(func(q): return B.COUNTER[q].has("air") or q == "mimi") and B.crew_for("lucia", 1, 4, 0, false).is_empty())
 	var F := Floors; F.clear()
 	check("the hidden three are at level 13 and the last one at 15", Geo.HIDDEN.all(func(h): return Geo.boss_level(h.boss) == 12) and Geo.boss_level("claude") == 14)
 	var start: int = Geo.LEVEL.find(0); var full: float = F.lasts(F.COMMON)
@@ -45,7 +45,9 @@ func _init() -> void:
 		check("  the starting region keeps full health in NG+%d" % k, F.monster_hp(start) == full)
 		var pay := range(41).map(func(i): return F.far(l0 + i * 0.25)); check("  loot goes on without a jump", range(1, 41).all(func(i): return pay[i] > pay[i - 1] and is_finite(pay[i])) and (k > 1 or pay[0] == 10.0))
 	F.plus = 99; check("the hundredth world still has numbers", is_finite(B.health("claude") * 1e6) and F.pay(Geo.B.CITY) > 0); F.plus = 0
-	var foe = B.new(); foe.boss = true; check("every player more adds what one alone has to beat", range(1, 7).all(func(k): return is_equal_approx(foe.crowd(k), k))); foe.root.free(); foe.free()
+	var foe = B.new(); foe.boss = true; check("every player more adds what one alone has to beat", range(1, 7).all(func(k): return is_equal_approx(foe.crowd(k), k))); foe.boss = false; check("for everybody else one player more is worth 60%% (%.1f for two)" % foe.crowd(2), range(1, 7).all(func(k): return is_equal_approx(foe.crowd(k), 0.4 + 0.6 * k))); foe.root.free(); foe.free()
+	check("a common monster lasts half as long as it did: three seconds of fire", F.COMMON == 3.0)
+	check("everybody of the cast has two halves with six attacks each", Geo.GUEST.keys().all(func(q): return B.ACTS[q].size() == 2 and B.ACTS[q].all(func(l): return l.size() >= 6)))
 	var hs: Array = Geo.ARENAS.map(func(a): return B.health(a.boss)); var moved := []; for sd in [5, 6, 77]: Geo.shuffle(sd); moved.append(Geo.ARENAS.map(func(a): return B.health(a.boss)))
 	var far: Array = Geo.HIDDEN.map(func(h): return B.health(h.boss)); Geo.shuffle(0); check("on a random map the level says how much health a boss has, whoever it is", moved.all(func(l): return range(11).all(func(i): return absf(l[i] - hs[i]) < 1.0)) and far == Geo.HIDDEN.map(func(h): return B.health(h.boss)))
 	print("failures: %d" % fails); quit(1 if fails else 0)

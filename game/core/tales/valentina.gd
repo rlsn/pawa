@@ -3,10 +3,12 @@ extends Tale
 ## first run. She writes to you: something charming, a tip that is true, a favour, and later, more and more, reasons not to come. When you come after all
 ## it is over, and she knows it. What she really minds is how all those odd people out there look at you.
 
-const WHO := {"valentina": {"n": "Valentina", "guise": "valentina", "title": "VALENTINA, THE MOST RECOMMENDED", "sub": "Everybody has seen her", "c": Color("ff5fb0"), "pitch": 1.16, "hint": "She writes to you. She is on every screen in Pawa City."}}
+const WHO := {"valentina": {"n": "Valentina", "guise": "valentina", "title": "VALENTINA, THE MOST RECOMMENDED", "sub": "Everybody has seen her", "c": Color("ff5fb0"), "pitch": 1.16, "hint": "She writes to you. She is on every screen in Pawa City, and behind THE ALGORITHM."}}
 const END := "va_end"
-const BOSS := {"algorithm": {"file": "valentina", "human": ["valentina_spot", "valentina_next", "valentina_encore", "valentina_duet", "valentina_mail", "valentina_eyes"]}}
-const PLACE := {"valentina.door": "When she steps out of the eye", "valentina.bow": "When the show is over", "valentina.talk": "On the empty stage"}
+const BOSS := {"algorithm": {"file": "valentina"},
+	"valentina": {"file": "valentina", "guest": true, "tune": "algorithm", "ink": [Barrage.HEART, 6, 2], "counter": {"air": "nofly", "far": "valentina_next"}, "anger": "VALENTINA sings the other side of the record",
+		"acts": [["valentina_spot", "valentina_next", "valentina_encore", "valentina_duet", "valentina_mail", "valentina_eyes"], ["valentina_steps", "valentina_lasers", "valentina_requests", "valentina_roses", "valentina_curtain", "valentina_autograph"]]}}
+const PLACE := {"valentina.door": "In the arena, before the fight", "valentina.bow": "When the show is over", "valentina.talk": "On the empty stage"}
 
 const SCENES := {
 	# ---- she writes to you. The first ones
@@ -56,6 +58,7 @@ const SCENES := {
 const BARKS := {"valentina": {
 	"grave": ["You lost last time. I watched it with the sound off.", "Welcome back! We don't mention last time. I cut it out."],
 	"door": ["Lights! Lights! ...Hi.", "Okay. Be normal, Valentina. HELLO!"],
+	"turn": ["That was the single. This is the album!", "You're still watching! Okay. Okay! Side B!"],
 	"many": ["You brought people! To my show! For... you. Right."],
 	"plain": ["You wore what you woke up in. Brave! Never change."],
 	"hair": ["That's my hair. You did my HAIR."], "crown": ["Two stars on one stage? Fine. Mine's just at the cleaner's."], "aerial": ["Are you getting me on that thing? How's my sound?"], "shades": ["Take those off! I can't see who's looking."], "guitar": ["You brought a guitar! We're a duo now. Don't argue."], "dress": ["Same dress! One of us has to change. Please don't."], "duck": ["A duck. I had a whole speech, and now there's a duck."],
@@ -75,10 +78,6 @@ var shown := false             # as she is once the lights are out: in portraits
 func step(_dt: float) -> void:
 	var k := Story.home(id); if k == shown: return
 	shown = k; Story.WHO["valentina"] = WHO.valentina.merged({"guise": "valentina:home"}, true) if k else WHO.valentina; if Game.ui and Game.ui.talk.faces.has("valentina"): Game.ui.talk.portrait("valentina")
-func fell(b: Boss) -> void:
-	## She stays behind on the empty stage. Once her story has come home she stays exactly where she was.
-	if b.type != "algorithm" or not Story.on(): return
-	var stays := Story.home(id); var at := b.position if stays else Story.by(b.position, 5.0, 11.0); var run := Story.page; Game.later(0.2 if stays else 4.0, func(): if Story.page == run: Story.visit("valentina", at))
 func ask(from: int, op: String, a: Array) -> void:
 	## Everybody tells the host whether they were looking at her.
 	if op == "eyes" and a.size() == 1 and a[0] is bool and is_instance_valid(Game.boss) and Game.boss.has_method("looked"): Game.boss.looked(from, a[0])
