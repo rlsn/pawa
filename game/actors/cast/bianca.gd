@@ -239,8 +239,8 @@ func on_act(k: String, a: Array) -> void:
 			over[a[0]][2] = a[1]; over[a[0]][3] = a[2]; over[a[0]][1] = 0.0
 		"mug": mug.visible = false; _later(0.9, func(): mug.visible = true); doll.arm.l = 1.0; Sfx.at("swing", position, 0.0, 1.2); var n := MeshInstance3D.new(); n.mesh = mug.mesh; n.material_override = stuff; n.top_level = true; add_child(n); n.scale = Vector3.ONE * 5.0; n.global_position = a[0]; sent.append([n, [a[0]] + a[1], [0.0] + a[2], 0.0])
 		"dial":
-			froze = true; cold_t = a[1] + a[2]; Barrage.here().rate_to = a[0]; Sfx.play("lady_wipe", -6.0, 0.6); Fx.shell(center(), 40.0, ICE, 0.9); if Game.player: Game.player.chill = maxf(Game.player.chill, 1.0)
-			_later(a[1], func(): if froze: Barrage.here().rate_to = 1.4; Sfx.play("lady_wipe", -5.0, 1.6); Fx.shell(center(), 40.0, Color("ffc89a"), 0.6); if Game.player: Game.player.chill = 0.0)
+			froze = true; cold_t = a[1] + a[2]; Barrage.here().rate_to = a[0]; Sfx.play("lady_wipe", -6.0, 0.6); Fx.shell(center(), 40.0, ICE, 0.9); for p in Combat.judged(): p.chill = maxf(p.chill, 1.0)
+			_later(a[1], func(): if froze: Barrage.here().rate_to = 1.4; Sfx.play("lady_wipe", -5.0, 1.6); Fx.shell(center(), 40.0, Color("ffc89a"), 0.6); for p in Combat.judged(): p.chill = 0.0)
 		"folk": _party(a)
 		"creep": for f in folk: if f.how == "creep" and f.i < a[0].size(): f.at = a[0][f.i]
 		"gone": for f in folk: if f.how == "creep" and f.i == a[0]: f.stay = minf(f.stay, f.t + 0.9); Sfx.at("chime", f.at, 0.0, 1.5)

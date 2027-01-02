@@ -225,6 +225,54 @@ func blocked(x: float, z: float, y := 0.0) -> bool:
 	if i < 0 or j < 0 or i >= BLK or j >= BLK: return true
 	return blk[j * BLK + i] != 0
 
+# blocked() knows the buildings and roughly where the big rocks are, on squares of 2 m that are drawn before the rocks have their final shape. What sticks out of
+# those squares, above all the ledges at the foot of the cliffs along Route 99, looked free to monsters: they ended up inside, where no shot gets in. So for
+# them it is the very shapes that stop a shot that count. Every square metre is looked at once, when the first monster gets there.
+# It is kept apart from blk, which also decides where camps and plants are, and those have to be the same for everybody in the room.
+const ROCK_Y := [0.5, 1.1]      # above the ground: the middle of a small monster, and of a big one
+var _rocks: Array[PackedByteArray] = [PackedByteArray(), PackedByteArray(), PackedByteArray(), PackedByteArray()]      # by place, see Geo.REALMS. Two bits for a square metre: whether it has been looked at, and whether it is solid
+func solid(x: float, z: float, y := 0.0) -> bool:
+	## Is this in the middle of something?
+	var r := Geo.realm_at(x, z, y); var n := 2560; var i := int(x + Geo.HALF); var j := int(z + Geo.HALF)
+	if r > 0: var c: Vector2 = Geo.REALMS[r].c; n = 512; i = int(x - c.x + Geo.RHALF); j = int(z - c.y + Geo.RHALF)
+	if i < 0 or j < 0 or i >= n or j >= n or not whole: return false
+	var k := j * n + i; var seen := _rocks[r]; var at := (k & 3) * 2
+	if seen.is_empty(): seen.resize(n * n / 4); _rocks[r] = seen
+	var b := seen[k >> 2] >> at
+	if b & 1 == 0: b = 3 if _rocky(r, floorf(x) + 0.5, floorf(z) + 0.5, y) else 1; _rocks[r][k >> 2] |= b << at
+	return b & 2 != 0
+var _column: PhysicsShapeQueryParameters3D; var _square: PhysicsShapeQueryParameters3D; var _soil: StaticBody3D
+func _rocky(r: int, x: float, z: float, y: float) -> bool:
+	if r == 0:      # most squares have nothing on them from the ground to the sky, and that is one question
+		if _column == null: var b := BoxShape3D.new(); b.size = Vector3(1.3, 94.0, 1.3); _column = PhysicsShapeQueryParameters3D.new(); _column.shape = b; _column.collision_mask = 1
+		_column.exclude = _passing(); var space := get_world_3d().direct_space_state; _column.transform.origin = Vector3(x, height(x, z, y) + 43.0, z)
+		if space.intersect_shape(_column, 1).is_empty():      # in the middle of the tallest rocks that sometimes finds nothing, a ray does
+			if space.intersect_ray(PhysicsRayQueryParameters3D.create(_column.transform.origin + Vector3.UP * 47.0, _column.transform.origin + Vector3.DOWN * 42.5, 1, _column.exclude)).is_empty(): return false
+	# The surface of something anywhere in the square, and a hand's width around it: whoever stands right at the edge has to have its middle outside.
+	if _square == null: _square = PhysicsShapeQueryParameters3D.new(); _square.shape = BoxShape3D.new(); _square.collision_mask = 1
+	_square.exclude = _passing()
+	var g := [height(x, z, y), height(x - 0.6, z - 0.6, y), height(x + 0.6, z - 0.6, y), height(x - 0.6, z + 0.6, y), height(x + 0.6, z + 0.6, y)]; var lo: float = g.min() + ROCK_Y[0] - 0.1; var hi: float = g.max() + ROCK_Y[1] + 0.1
+	_square.shape.size = Vector3(1.2, hi - lo, 1.2); _square.transform.origin = Vector3(x, (lo + hi) * 0.5, z)
+	for h in get_world_3d().direct_space_state.intersect_shape(_square, 4): if not h.collider.has_meta("ground"): return true
+	return _in_rock(x, z, y) or _in_rock(x + 0.23, z - 0.31, y) or _in_rock(x - 0.37, z + 0.19, y)      # no surface there: all of it is outside, or all of it is inside. One look can slip through where two faces meet, three do not
+func _passing() -> Array[RID]:      # what does not count: the soil, and Drawing the Line, which is gone in a moment while the answer stays
+	var l: Array[RID] = [_soil.get_rid()]; if Gags.I and not Gags.I.walls.is_empty(): l.append_array(Gags.I.bodies())
+	return l
+func _in_rock(x: float, z: float, y: float) -> bool:
+	## The shapes only have an outer side, and they lie in and on one another. So count: from above, every top on the way down here is one more to be in, and every underside on the way up is one that is only overhead.
+	var q := PhysicsRayQueryParameters3D.new(); q.collision_mask = 1; q.exclude = _passing(); var space := get_world_3d().direct_space_state; var g := height(x, z, y)
+	for h: float in ROCK_Y:
+		var c := Vector3(x, g + h, z); var top := c + Vector3.UP * 90.0; var n := 0
+		for down: bool in [true, false]:
+			q.from = top if down else c; q.to = c if down else top
+			for i in 24:
+				var d := space.intersect_ray(q); if d.is_empty(): break
+				q.from = d.position + (Vector3.DOWN if down else Vector3.UP) * 0.002; if not d.collider.has_meta("ground"): n += 1 if down else -1
+			if down and n == 0: break
+		if n > 0: return true
+	return false
+func forget_rocks() -> void: for r in 4: _rocks[r] = PackedByteArray()      # something big has come or gone
+
 func on_road(x: float, z: float) -> bool:
 	var i := int((x + Geo.HALF) * 0.5); var j := int((z + Geo.HALF) * 0.5)
 	return i >= 0 and j >= 0 and i < BLK and j < BLK and data.map.get_pixel(i, j).a < 0.25      # alpha is the distance to a road over 24 m
@@ -314,7 +362,7 @@ func _terrain() -> void:
 	var hs := GroundGrid.collider(H)
 	var body := StaticBody3D.new(); body.collision_layer = 1; body.collision_mask = 0
 	var cs := CollisionShape3D.new(); cs.shape = hs; cs.scale = Vector3.ONE * GroundGrid.STEP
-	body.add_child(cs); body.set_meta("ground", true)
+	body.add_child(cs); body.set_meta("ground", true); _soil = body
 	add_child(body)
 
 func _unit(shape: String) -> Mesh:
@@ -845,22 +893,22 @@ func bulky(body: Object, shape: int) -> bool:
 	var inf: Dictionary = PropLib.INFO[l[shape][0]]
 	return inf.r >= 0.55 and inf.h >= 1.4
 
-func hit_prop(body: Object, shape: int, dmg: float) -> void:
-	## Local player damaged a prop. Breaking it is announced to everyone.
+func hit_prop(body: Object, shape: int, dmg: float, by := Net.my_id) -> void:
+	## Somebody who is played on this machine damaged a prop. Breaking it is announced to everyone.
 	var k: Vector2i = body.get_meta("props")
 	if not prop_body.has(k) or shape >= prop_body[k].list.size(): return
 	var e: Array = prop_body[k].list[shape]
-	_dent(k, e[0], e[1], dmg)
+	_dent(k, e[0], e[1], dmg, by)
 
-func _dent(k: Vector2i, t: String, i: int, dmg: float) -> void:
+func _dent(k: Vector2i, t: String, i: int, dmg: float, by := Net.my_id) -> void:
 	if _thinned(k,t,i): return
 	var key := _pk(k, t, i)
 	if dead_props.has(key): return
 	var hp: float = prop_hp.get(key, PropLib.INFO[t].hp) - dmg
 	prop_hp[key] = hp
-	if hp <= 0.0: Net.cast_all("prop", [k.x, k.y, t, i, Net.my_id])
+	if hp <= 0.0: Net.cast_all("prop", [k.x, k.y, t, i, by])
 
-func blast_props(p: Vector3, r: float, dmg: float) -> void:
+func blast_props(p: Vector3, r: float, dmg: float, by := Net.my_id) -> void:
 	for k in prop_body:
 		var o: Vector2 = prop_body[k].mid; if absf(o.x - p.x) > 66 + r or absf(o.y - p.z) > 66 + r: continue
 		for t in data.props[k]:
@@ -868,7 +916,7 @@ func blast_props(p: Vector3, r: float, dmg: float) -> void:
 			var src: PackedFloat32Array = data.props[k][t]
 			for i in range(0, src.size(), 6):
 				var dx := src[i] - p.x; var dz := src[i + 2] - p.z
-				if dx * dx + dz * dz < r * r and absf(src[i + 1] - p.y) < r + 4.0: _dent(k, t, i / 6, dmg)
+				if dx * dx + dz * dz < r * r and absf(src[i + 1] - p.y) < r + 4.0: _dent(k, t, i / 6, dmg, by)
 
 func break_prop(cx: int, cz: int, t: String, i: int, by: int) -> void:
 	var k := Vector2i(cx, cz)

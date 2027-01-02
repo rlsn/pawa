@@ -74,9 +74,9 @@ The records answer no web address. Admins fetch them over SSH and look at them o
 
 ## Controls
 
-WASD, Space (double jump), Shift (dash, hold to sprint; keep sprinting to build speed), left/right click (two powers), E build, F interact, 1-4 drinks, M map, P save the team photo, B dance or taunt (hold for the wheel), Tab menu, Enter chat and commands.
+WASD, Space (double jump), Shift (dash, hold to sprint; keep sprinting to build speed), left/right click (two powers), E build, F interact, 1-4 drinks, M map, P save the team photo, X sprint on or off, B dance or taunt (hold for the wheel), G signal, C commands for your team and the AI teammate (hold for the wheel, a short press repeats the last one), Tab menu, Enter chat and commands.
 
-With a controller: left stick to walk, right stick to look, LT and RT (two powers), LB dash (hold to sprint), RB or A jump, X interact, Y build (it begins at a perk that waits to be chosen), D-pad drinks, R3 signal, B dance wheel (hold, and point with either stick), L3 sprint on or off, View map or save the photo, Menu menu. Menus have no cursor then: what you are at has a frame around it, the left stick and the D-pad go on to the next thing, A presses it, B goes back, the right stick scrolls and LB and RB turn the tabs. In the power editor, hold A to carry a module, X puts it into the other hand, LT and A scrap it, L3 takes the last change back. Only the map has a cursor, a circle: the left stick moves it, it stays inside the map, and once you have zoomed in with the right stick, pushing it against the edge moves the map. The D-pad and LB and RB still go from one thing to the next there, also to those beside the map. It vibrates when you hit and are hit, in browsers that support it and in the Windows version. PlayStation and Nintendo controllers show their own symbols. There is no typing with a controller, so names, room codes and chat need a keyboard. `game/ui/pad.gd` is where all of this happens.
+With a controller: left stick to walk, right stick to look, LT and RT (two powers), LB dash (hold to sprint), RB or A jump, X interact, Y build (it begins at a perk that waits to be chosen), D-pad drinks, R3 signal (hold for the wheel of commands), B dance wheel (hold, and point with either stick), L3 sprint on or off, View map or save the photo, Menu menu. Menus have no cursor then: what you are at has a frame around it, the left stick and the D-pad go on to the next thing, A presses it, B goes back, the right stick scrolls and LB and RB turn the tabs. In the power editor, hold A to carry a module, X puts it into the other hand, LT and A scrap it, L3 takes the last change back. Only the map has a cursor, a circle: the left stick moves it, it stays inside the map, and once you have zoomed in with the right stick, pushing it against the edge moves the map. The D-pad and LB and RB still go from one thing to the next there, also to those beside the map. It vibrates when you hit and are hit, in browsers that support it and in the Windows version. PlayStation and Nintendo controllers show their own symbols. There is no typing with a controller, so names, room codes and chat need a keyboard. `game/ui/pad.gd` is where all of this happens.
 
 Controller attacks aim automatically by default. Face an enemy and press either trigger. A gold marker shows the target, and the right stick lets you pick another one. In **Settings → Controls → Controller aim**, choose **Auto-aim**, **Aim assist** for gentle stick correction, or **Off**. Switching to the mouse restores manual aim.
 
@@ -183,6 +183,10 @@ Ascension 10 is a game of its own, and the only one that gets harder while you p
 - The run then goes on the Pawaboard, see below.
 - Friends and strangers can join at any wave. Who is new gets modules, coins, hearts and choices for the waves they missed. The room list shows the wave.
 
+### The AI teammate
+
+Whoever plays alone or hosts a room can call one from the pause menu (`game/actors/mates.gd`). The host plays it: `mate_legs.gd` finds the way, `mate_mind.gd` decides what to do about the fight and your commands, `mate_kit.gd` builds its powers, `mate_talk.gd` has its words. To the rest of the game it is one more of the crew with a negative id: `Game.crew()` has it, `Game.players()` does not, so loot, choices and the end of a run never wait for it.
+
 ### The Pawaboard
 
 The 30 best runs of Ascension 10, for everybody to see: open it from the title. The furthest wave wins, then the shorter time. A click on a run shows who was there, and the powers, modules and perks each of them had at the end. Runs that came by the lift, when it still led here, count too and say so.
@@ -205,6 +209,7 @@ The 30 best runs of Ascension 10, for everybody to see: open it from the title. 
 | `game/combat/` | Projectiles, elements, explosions, effects |
 | `game/core/story.gd`, `game/core/tales/`, `game/actors/cast/` | The cast: what they say and how they fight |
 | `game/actors/` | Player, outfits (`look.gd`), rigs, bestiary (`enemy_db.gd`), what monsters build (`forge.gd`) and learn (`tricks.gd`), bosses |
+| `game/actors/mate*.gd`, `game/core/comm.gd` | The AI teammate, and the commands it and your friends get |
 | `game/world/` | Terrain, streaming, sky, weather, shops and chests |
 | `game/tools/` | World baker, sound and music synthesiser, playtest bot |
 | `game/ui/` | Interface, drawn in code. `kit.gd` has the shared look, `lobby.gd` the room list. |
@@ -236,7 +241,9 @@ A new language is one more JSON file plus its entry in `game/core/loc.gd`.
 ./gd.sh --headless -s tools/test_loot.gd     # 120 hours of drops, boss builds and signatures
 ./gd.sh --headless -s tools/test_world.gd    # the map: levels, borders, every town and boss reachable
 node tools/play.js rules explain modules      # the running game, scene by scene; any engine error or leak fails it (set GODOT to the engine)
+node tools/play.js --play=test_rocks knock   # monsters knocked into real rocks can still be hit. --play=test_rocks survey looks at every metre of the map
 node tools/play.js --play=bot museum looks   # the same for the playtest bot's scenes; what needs a picture or a mouse is listed as skipped
+node tools/play.js --play=test_mate mate_basics   # the AI teammate; test_mate_mind, test_mate_talk, test_mate_story and test_legs have more of it
 node tools/test_net.js                       # two real clients in one room (set GODOT to the engine)
 python tools/i18n_check.py                   # translations
 node tools/test_tunes.js                     # the page's own music decoder

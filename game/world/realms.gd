@@ -227,6 +227,14 @@ func light_at(p: Vector3) -> Color:
 func dark(p: Vector3) -> bool: return Geo.where(p) > 1 and light_at(p).get_luminance() < 0.22 and Weather.I.at(p).get("lit", 0.0) == 0.0
 static func spot(r: int, p: Vector3) -> Vector3:
 	var u := _turn(r, p.x, p.z); var x: float = Geo.REALMS[r].c.x + u.x; var z: float = Geo.REALMS[r].c.y + u.y; return Vector3(x, World.I.height(x, z, [0.0, 1e4, Geo.CAVE_Y - 5.0, Geo.DIVE_Y - 1.0][r]) + p.y, z)
+static func reach(from: Vector3, p: Vector3) -> Vector3:
+	## Where a teleport from one place to another ends: through a ceiling it only goes as far as it can.
+	var ok := func(q: Vector3) -> bool: return inside(q) and not (walled(from, q) and q.y < World.I.ground(q.x, q.z))      # out of the pit's mouth and over the hill is fine
+	if not ok.call(p):
+		var step := (from - p).limit_length(0.4); var n := mini(int(from.distance_to(p) / 0.4), 40)
+		while n > 0 and not ok.call(p): p += step; n -= 1
+		if not ok.call(p): p = from
+	p.y = maxf(p.y, World.I.height(p.x, p.z, p.y) + 0.05); return p
 static func entry(r: int) -> Vector3: return spot(r, Geo.REALMS[r].in)
 
 # ------------------------------------------------------------------ building it, a chunk at a time while nobody is looking
@@ -343,12 +351,13 @@ const HINT := ["", "Nothing holds you up between the islands. Step off the edge 
 
 func _physics_process(dt: float) -> void:
 	if not Game.playing or Game.player == null: return
-	if not jobs.is_empty(): for q in Game.players(): _hurry(q.global_position)      # the host fights for everybody
+	if not jobs.is_empty(): for q in Game.crew(): _hurry(q.global_position)      # the host fights for everybody
 	var P := Game.player; var p := P.global_position; var r := Geo.where(p)
 	if r != last:
 		last = r; var n: int = Geo.REALMS[r].b if r > 0 else 0
 		if r > 0 and not Game.practice and not Game.tut.has("realm%d" % r): Game.did("realm%d" % r); Game.save(); Game.toast(Loc.t("You found a place that is on no map"), Geo.BIOME_COLOR[n], "map", Loc.t(HINT[r]))
 	_whirl(dt, P); _lift(dt, P)
+	for m in Mates.here: _whirl(dt, m); _lift(dt, m)
 
 func _hurry(p: Vector3) -> void:
 	## Whoever is on the way there must find ground to stand on.
@@ -356,22 +365,22 @@ func _hurry(p: Vector3) -> void:
 	if Geo.pit(p.x, p.z) < 60.0 or Geo.where(p) == 2: ensure(2)
 	if Geo.deep(p.x, p.z): ensure(3)
 
-func _whirl(dt: float, P: Player) -> void:
+func _whirl(dt: float, P: Node3D) -> void:
 	var g: Vector3 = Geo.REALMS[3].gate - P.global_position; var y := -g.y; g.y = 0.0; var d := g.length(); if not P.swim or d > WHIRL or y < -16.0 or P.down: return
-	var i := g.normalized(); var k := 1.0 - d / WHIRL; var v := P.velocity.y
+	var i := g.normalized(); var k := 1.0 - d / WHIRL; var v: float = P.velocity.y
 	if y > -2.5:
 		P.velocity += (i * 1.5 + i.cross(Vector3.UP) * 0.8) * (k + 0.35) * 16.0 * dt                      # at the edge you can still swim away
 		if d < 18.0: P.velocity = P.velocity.lerp(i * 9.0 + i.cross(Vector3.UP) * d * 0.9, 1.0 - exp(-dt * 7.0 * k)); P.velocity.y = v      # further in it has you, and the circles get smaller
 	if d < 7.0:
-		if y > -1.5: Sfx.play("splash", -6.0, 0.7)
+		if y > -1.5 and P is Player: Sfx.play("splash", -6.0, 0.7)
 		P.under = 0.6; P.velocity.y = lerpf(v, -15.0, 1.0 - exp(-dt * 6.0))
 
-func _lift(dt: float, P: Player) -> void:
+func _lift(dt: float, P: Node3D) -> void:
 	var p := P.global_position; var o := Vector2(p.x, p.z) - lift(); if o.length() > LIFT_R + 0.3 or P.down: return
 	var rim: float = Geo.REALMS[2].gate.y + 4.0; if p.y > rim + 6.0 or P.velocity.y < -24.0 and p.y > lift_foot() + 14.0: return      # whoever jumps in at the top falls past
-	if p.y < rim: P.velocity.y = lerpf(P.velocity.y, 36.0, 1.0 - exp(-dt * 4.0)); var hold := 1.0 - exp(-dt * 7.0); P.velocity.x = lerpf(P.velocity.x, -o.x * 4.0, hold); P.velocity.z = lerpf(P.velocity.z, -o.y * 4.0, hold); P.launched = true; P.jumps = 1 + int(Game.stat("jumps"))
+	if p.y < rim: P.velocity.y = lerpf(P.velocity.y, 36.0, 1.0 - exp(-dt * 4.0)); var hold := 1.0 - exp(-dt * 7.0); P.velocity.x = lerpf(P.velocity.x, -o.x * 4.0, hold); P.velocity.z = lerpf(P.velocity.z, -o.y * 4.0, hold); P.launched = true; P.jumps = 1 + int(Combat.stat_of(P, "jumps"))
 	elif P.velocity.y > 0.0: P.velocity = Vector3(P.velocity.x, 11.0, 11.0)      # over the edge
-	if fmod(Fx.I.now, 0.5) < dt: Sfx.play("pad", -16.0, 0.6)
+	if P is Player and fmod(Fx.I.now, 0.5) < dt: Sfx.play("pad", -16.0, 0.6)
 
 # ------------------------------------------------------------------ light
 func shade(W: World, dt: float, top_c: Color, hor_c: Color) -> void:

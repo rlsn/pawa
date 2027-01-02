@@ -22,7 +22,7 @@ func _ready() -> void:
 	rng.randomize(); settle()
 	Net.on("ledger", _ledger)
 	Net.on("eask", func(f, a): if Net.is_host: for i in a[0]: if by_id.has(i): _send(f, by_id[i]))
-	Net.on("escale", func(_f, a): var e = by_id.get(a[0]); if e: e.rescale(a[1]))
+	Net.on("escale", func(_f, a): var e = by_id.get(a[0]); if e: e.rescale(a[1], a[2] if a.size() > 2 else 0.0))
 	Net.on("espawn", _on_spawn); Net.on("esnap", _on_snap); Net.on("ehit", _on_hit); Net.on("edie", _on_die); Net.on("egone", _on_gone)
 	Net.on("wind", func(_f, a): var e = by_id.get(a[0]); if e: e.rig_wind(a[1]))
 	Net.on("ecast", _on_cast)
@@ -111,18 +111,19 @@ func spawn(type: String, p: Vector3, level: float, elite := -1, deck := [], camp
 	while by_id.has(next_id): next_id += 1
 	var party := 0             # health follows who is here to fight it, not who is in the room
 	for q in Game.players(): if q.global_position.distance_to(p) < 130.0: party += 1
+	var aid := Mates.weigh(p, 130.0, type.begins_with("boss:"))
 	# A camp scatters its crew up to 8 m on either axis, sometimes across a region border.
 	if spawn_biome < 0: spawn_biome = camps[camp].b if camp >= 0 else World.I.biome(p.x, p.z, p.y)
-	Net.cast_all("espawn", [next_id, type, p, level, elite, deck, 1.0, camp, maxi(party, 1), spawn_biome])
+	Net.cast_all("espawn", [next_id, type, p, level, elite, deck, 1.0, camp, maxi(party, 1), spawn_biome] + ([aid] if aid > 0.0 else []))
 	return by_id[next_id]
 
 func _on_spawn(_from: int, a: Array) -> void:
 	var e: Enemy = by_id.get(a[0])
 	if e and ("boss:" if e.boss else "") + e.type == a[1]:      # known already: this is a correction
-		if not Net.is_host: e.hpf = a[6]; e.rescale(a[8]); e.miss = 0
+		if not Net.is_host: e.hpf = a[6]; e.rescale(a[8], a[10] if a.size() > 10 else 0.0); e.miss = 0
 		return
 	if e: _remove(e)
-	party_in = a[8]
+	party_in = a[8]; aid_in = a[10] if a.size() > 10 else 0.0
 	if a[1].begins_with("boss:"):
 		e = Boss.make(a[1].substr(5)); add_child(e); boss = e
 		e.setup(a[0], a[1].substr(5), a[2], a[3], -1, a[5])
@@ -138,6 +139,7 @@ func _on_spawn(_from: int, a: Array) -> void:
 	if e.camp == WANDERER and not roamed.any(func(q): return q[0].distance_to(e.position) < 12.0): roamed.append([e.position, Time.get_ticks_msec() + WANDER_REST * 1000])
 	next_id = maxi(next_id, a[0])
 
+var aid_in := 0.0
 var party_in := 1               # party size for the monster being set up
 
 func keep_only(ids: Array) -> void:      # the host's full list: whatever is not on it died or left while we were not listening
@@ -146,7 +148,7 @@ func keep_only(ids: Array) -> void:      # the host's full list: whatever is not
 		_remove(e)
 
 func sync_to(id: int) -> void: for e in units: _send(id, e)
-func _send(id: int, e: Enemy) -> void: Net.send_to(id, "espawn", [e.eid, ("boss:" if e.boss else "") + e.type, e.position, e.level, e.code(), e.deck, e.hpf, e.camp, e.party, e.spawn_biome])
+func _send(id: int, e: Enemy) -> void: Net.send_to(id, "espawn", [e.eid, ("boss:" if e.boss else "") + e.type, e.position, e.level, e.code(), e.deck, e.hpf, e.camp, e.party, e.spawn_biome] + ([e.aid] if e.aid > 0.0 else []))
 
 # what a new host needs beyond the monsters themselves
 func state() -> Dictionary:
@@ -413,7 +415,7 @@ func _spot(around: Vector3, r0: float, r1: float) -> Vector3:
 		var a := rng.randf() * TAU; var d := rng.randf_range(r0, r1)
 		var x := around.x + cos(a) * d; var z := around.z + sin(a) * d
 		var h := World.I.height(x, z, around.y)
-		if World.I.sea(x, z, around.y, -0.4) or World.I.blocked(x, z, around.y) or in_town(Vector3(x, h, z)): continue
+		if World.I.sea(x, z, around.y, -0.4) or World.I.blocked(x, z, around.y) or World.I.solid(x, z, around.y) or in_town(Vector3(x, h, z)): continue
 		if absf(h - around.y) > 45.0: continue
 		return Vector3(x, h, z)
 	return Vector3.INF
@@ -447,7 +449,7 @@ func _camp_prize(c: Dictionary, ids: Array) -> void:
 
 func _ceiling() -> void:
 	## Loose Ceiling: a tile comes down where you will be, but only while somebody is after you.
-	for p in Game.players():
+	for p in Game.crew():
 		if p.down or sheltered(p.global_position): continue
 		var e = null; var bd := 45.0
 		for u in units: if u.target != null and not u.is_dummy(): var d: float = u.global_position.distance_to(p.global_position); if d < bd: bd = d; e = u
@@ -490,7 +492,7 @@ func _director() -> void:
 				var n := clampi(EnemyDB.group(rng, t), 1, maxi(cap - cnt, 2))
 				for i in n:
 					var q := s + Vector3(rng.randf_range(-4, 4), 0, rng.randf_range(-4, 4)); q.y = World.I.height(q.x, q.z, q.y)
-					if World.I.blocked(q.x, q.z, s.y) or World.I.sea(q.x, q.z, s.y, -0.2) or in_town(q) or sheltered(q): continue
+					if World.I.blocked(q.x, q.z, s.y) or World.I.solid(q.x, q.z, s.y) or World.I.sea(q.x, q.z, s.y, -0.2) or in_town(q) or sheltered(q): continue
 					if EnemyDB.E[t].ai == "fly": q.y += 8.0
 					if Geo.where(s) == 3: q.y = minf(q.y, Geo.DIVE_Y - 1.5)
 					spawn(t, q, lv, EnemyDB.some_elite(rng, lv) if lv > 0.5 and rng.randf() < Floors.elites(lv) * wx.get("elite", 1.0) * Asc.elites() else -1, [], WANDERER)

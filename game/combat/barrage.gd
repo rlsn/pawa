@@ -172,8 +172,10 @@ func _process(dt: float) -> void:
 		if now > live[i].t0 + live[i].life: live[i] = live[-1]; live.pop_back()
 		else: i += 1
 	if live.is_empty() and now > gone: visible = false
+	if live.is_empty() or not Game.playing: return
+	for m in Mates.here: if m.can_be_hit() and not _safe(m.center()): judge(m)
 	var pl: Player = Game.player
-	if pl == null or pl.down or not Game.playing or live.is_empty(): return
+	if pl == null or pl.down: return
 	if not pl.can_be_hit() or _safe(pl.center()): return
 	judge(pl)
 
@@ -182,11 +184,11 @@ func _safe(c: Vector3) -> bool: return Combat.I.zones.any(func(z): return z.kind
 const BODY := 0.18             # you are this thin here, or nobody would ever get through
 const TALL := 0.62             # half as high as what can be hit of you
 static func gap(o: Vector3) -> float: o.y = maxf(absf(o.y) - TALL, 0.0); return o.length()
-func judge(pl: Player) -> void:
-	var c := pl.center(); var hit := touch(c, now)
+func judge(pl: Node3D) -> void:
+	var c: Vector3 = pl.center(); var hit := touch(c, now)
 	if hit.is_empty(): return
 	if hit[0] > 0.0:
-		if graze_t <= 0.0: graze_t = 0.09; grazed += 1; Fx.sparks(c.lerp(hit[2], 0.6), Color("ffd890"), 2, 5.0); Sfx.play("graze", -17.0, randf_range(0.95, 1.12))
+		if graze_t <= 0.0 and pl is Player: graze_t = 0.09; grazed += 1; Fx.sparks(c.lerp(hit[2], 0.6), Color("ffd890"), 2, 5.0); Sfx.play("graze", -17.0, randf_range(0.95, 1.12))
 		return
 	var o: Vector3 = c - hit[2]; o.y = 0.0; var v: Volley = hit[1]; pl.hurt(v.dmg * v.dm, v.el, o.normalized() * 3.0, v.own if is_instance_valid(v.own) else null, false, "", ["hit", v.who])
 

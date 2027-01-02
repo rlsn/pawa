@@ -49,7 +49,7 @@ var intro := 2.2
 var casting := -1              # which of the three builds is being used
 var cast_t := 0.0
 var since_sig := 0
-var rammed := false; var ram_t := 0.0      # the charge can hit you once
+var rammed := {}; var ram_t := 0.0      # whom the charge has hit: each only once
 var bump_cd := 0.0
 var brushed := {}              # TERMS: player id -> when its body last hit them
 var cross := 0.0               # gridlock: seconds until the announced breach is over
@@ -82,9 +82,9 @@ func setup(id: int, t: String, p: Vector3, lv: float, _el: int, _dk: Array) -> v
 	var inf: Dictionary = INFO[t]
 	def = {"n": Geo.BOSS_NAME.get(t, t), "ai": "boss", "sp": inf.sp, "rng": [0, 99], "gold": 0, "rig": ["", "8a8f9c"], "split": false}
 	rad = inf.r; half = inf.h; flying = t in ["abszero", "algorithm", "gridlock", "headhunter", "innerpeace", "bluescreen", "terms", "legacy", "deepfake"]
-	party = Enemies.I.party_in; hr = rad
+	party = Enemies.I.party_in; aid = Enemies.I.aid_in; hr = rad
 	var bl := float(Geo.boss_level(t)) if not Floors.endless() else Floors.level(); tough = ramp(bl); mate = deck[3] if deck.size() > 3 and deck[3] is String and INFO.has(deck[3]) else ""
-	maxhp = health(t, bl) * crowd(party) * Asc.hp(true); hp = maxhp
+	maxhp = health(t, bl) * crowd(party + aid) * Asc.hp(true); hp = maxhp
 	dm = Floors.blow(bl) * Asc.dmg(); might = Floors.vigor(bl)
 	edge = Tricks.press(bl); heat = Tricks.heat(bl); rush = Floors.rush(bl); ammo = AMMO[t]; trick_t = 7.0
 	arena = p; home = p; position = p; net_pos = p; last_pos = p
@@ -531,22 +531,26 @@ func _snake() -> void:
 func _contact(dt: float, was: Vector3) -> void:
 	## Being run over is judged by the one who is run over, like every other hit.
 	bump_cd = maxf(bump_cd - dt, 0.0)
-	var pl: Node3D = Game.player
-	if pl == null or pl.down: return
+	var l := Combat.judged().filter(func(p): return not p.down); var ram := ram_t > 0.0; if l.is_empty(): return
+	if type != "gridlock" and ram and mode != "charge": ram_t -= dt
+	for pl in l: _run_over(pl, was, ram)
+
+func _run_over(pl: Node3D, was: Vector3, ram: bool) -> void:
 	if type == "gridlock":
-		if bump_cd > 0.0 or intro > 0.0: return
+		if intro > 0.0 or (bump_cd > 0.0 if pl is Player else Fx.I.now - brushed.get(pl.pid, -9.0) < 0.8): return
 		for q in parts_e:
 			var o: Vector3 = pl.center() - q.global_position
-			if (o - Vector3.UP).length() < 2.7: bump_cd = 0.8; pl.hurt(14.0 * dm, 0, o.normalized() * 14.0 + Vector3.UP * 8.0, self); return
+			if (o - Vector3.UP).length() < 2.7:
+				if pl is Player: bump_cd = 0.8
+				brushed[pl.pid] = Fx.I.now; pl.hurt(14.0 * dm, 0, o.normalized() * 14.0 + Vector3.UP * 8.0, self); return
 	elif hoa_hit != null:
-		if not rammed and (mode == "charge" or _hoa_last_sweep) and hoa_hit.ram(was, position, yaw, ram_w(), pl.global_position):
-			rammed = true
+		if not rammed.has(pl.pid) and (mode == "charge" or _hoa_last_sweep) and hoa_hit.ram(was, position, yaw, ram_w(), pl.global_position, pl.pid):
+			rammed[pl.pid] = true
 			pl.hurt(30.0 * dm, 0, Vector3(-sin(yaw), 0, -cos(yaw)) * 18.0 + Vector3.UP * 13.0, self)
-	elif ram_t > 0.0:
-		if mode != "charge": ram_t -= dt
+	elif ram:
 		var a := Vector2(was.x, was.z); var b := Vector2(position.x, position.z); var p := Vector2(pl.global_position.x, pl.global_position.z)
-		if rammed or absf(pl.global_position.y - position.y) > half + 2.5 or Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) > ram_w(): return
-		rammed = true
+		if rammed.has(pl.pid) or absf(pl.global_position.y - position.y) > half + 2.5 or Geometry2D.get_closest_point_to_segment(p, a, b).distance_to(p) > ram_w(): return
+		rammed[pl.pid] = true
 		pl.hurt(30.0 * dm, 0, Vector3(-sin(yaw), 0, -cos(yaw)) * 18.0 + Vector3.UP * 13.0, self)
 
 func center() -> Vector3:
@@ -638,8 +642,8 @@ func reseal(l: Array) -> void:      # joined in the middle of it
 		if type == "hoa":
 			# Periodic world snapshots must not rearm a charge that already hit.
 			if mode != h.mode and hoa_hit != null:
-				if h.mode == "charge": rammed = false
-				hoa_hit.reset_run(Game.player.global_position if Game.player else Vector3.INF)
+				if h.mode == "charge": rammed = {}
+				hoa_hit.reset_run(Combat.judged())
 			mode = h.mode
 		hoa_visual.restore(h)
 	if l.size() < 6: return
@@ -678,9 +682,9 @@ func on_act(n: String, args: Array) -> void:
 			# folded arms once, then let the brake animation unfold them.
 			_hoa_last_sweep = hoa_hit != null and mode == "charge" and args[0] == "" and position != last_pos
 			mode = args[0]
-			if mode == "charge": rammed = false; ram_t = 0.25
+			if mode == "charge": rammed = {}; ram_t = 0.25
 			if hoa_hit != null:
-				if not _hoa_last_sweep: hoa_hit.reset_run(Game.player.global_position if Game.player else Vector3.INF)
+				if not _hoa_last_sweep: hoa_hit.reset_run(Combat.judged())
 				ram_t = 0.0
 		"burst": Fx.debris(args[0], Color("7a5a40"), 16, 11.0); Fx.shell(args[0], 4.5, rig.glow, 0.35, true); Fx.smoke(args[0], Color(0.5, 0.46, 0.42), 6, 1.6); Sfx.at("boom", args[0], -4.0)
 		"phase":
@@ -726,7 +730,7 @@ func host_tick(dt: float) -> void:
 	var al := _alive()
 	crew_t -= dt
 	if crew_t <= 0.0: crew_t = 1.0; _crew()
-	away = 0.0 if not al.is_empty() or Floors.endless() else away + dt      # there the wave is lost, not the boss gone
+	away = 0.0 if _wanted(al) or Floors.endless() else away + dt      # there the wave is lost, not the boss gone
 	if away > ((2.5 if Game.unlimited() else maxf(Game.LOST, Story.lament()) + 1.0) if Game.players().all(func(p): return p.down) else _patience()): Enemies.I.despawn(self); return      # a wipe ends it at once, so the rematch can start
 	var i := 0
 	while i < queue.size():
@@ -763,6 +767,9 @@ func host_tick(dt: float) -> void:
 		if type == "hoa": _act("hoa_move", [a, span, _slack(), target.pid])
 		act_cd = span + _rest()
 
+func _wanted(al: Array) -> bool:
+	## Is this still somebody's fight? An AI teammate alone does not keep it going once everybody else has run, but it does while one of them lies there.
+	return not al.is_empty() and (not al.all(func(p): return p is Mate) or Game.players().any(func(p): return p.global_position.distance_to(arena) < arena_r + _reach()))
 func _patience() -> float: return 7.0      # seconds without anybody near before it gives up
 func _crew() -> void:
 	## Health follows the crowd. Only positive damage earns a roll, not standing in the arena.
@@ -772,7 +779,8 @@ func _crew() -> void:
 		if d < arena_r + _reach(): n += 1
 		if d < arena_r + 8.0 and not p.down: credit.get_or_add(p.pid, 0.0)
 	n = maxi(n, 1); fewer = fewer + 1 if n < party else 0
-	if n > party or fewer >= 5: fewer = 0; Net.cast_all("escale", [eid, n])
+	var a := Mates.weigh(arena, arena_r + _reach(), true); if a < aid and n >= party: fewer += 1
+	if n > party or a > aid or fewer >= 5: fewer = 0; Net.cast_all("escale", [eid, n] if a == 0.0 else [eid, n, a])
 
 func state() -> Dictionary:
 	var d := {"phase": phase, "wave": wave, "arena": arena, "sig": since_sig, "shell": shell_t, "credit": credit, "shares": shares, "seal": seal_state()}

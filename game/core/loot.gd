@@ -80,7 +80,7 @@ static func drink(rng: RandomNumberGenerator) -> String: return ["cola", "cola",
 
 static func worth(def: Dictionary) -> float: return clampf(def.get("gold", 8) / 10.0, 0.5, 1.8)
 
-static func crowd(n: int) -> float: return 1.0 + 0.4 * (n - 1)
+static func crowd(n: float) -> float: return 1.0 + 0.4 * (n - 1)
 static func share(n: int) -> float: return crowd(n) / n
 
 static func chance(def: Dictionary, elite: int, dry: float, s := 1.0) -> float:

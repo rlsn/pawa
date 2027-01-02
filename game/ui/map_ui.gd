@@ -102,7 +102,7 @@ func _hidden(r: int) -> void:
 			"chest": if not Game.poi.is_open(id) and (Game.found.has(str(id)) or Vector2(d.p.x - Game.player.global_position.x, d.p.z - Game.player.global_position.z).length() < Hud.NEARBY): glyph(self, q, "chest", 1.0)
 	var hot_c := Enemies.I.hot_camps()
 	for c in Enemies.I.camps: if (hot_c.has(c.id) or Game.found.has(str(c.id))) and Geo.where(c.p + Vector3.UP) == r: var q: Vector2 = w2.call(c.p); if _seen(q): glyph(self, q, "camp", 1.0)
-	for q in Game.puppets.values(): if Geo.where(q.global_position) == r: _mate(w2.call(q.global_position), q)
+	for q in Hud.pals(): if Geo.where(q.global_position) == r: _mate(w2.call(q.global_position), q)
 	_folk(w2, r)
 	for f in Game.marks: if Geo.where(Game.marks[f].p) == r: _ping(w2.call(Game.marks[f].p))
 	_me(w2.call(Game.player.global_position))
@@ -116,7 +116,7 @@ func _hidden(r: int) -> void:
 func _fond(b: int) -> String:
 	return Loc.f("Often found here: {0}", [Loc.t(", ").join(Loot.FAVOURITES[b].slice(0, 6).map(func(id): return Loc.t(Mods.db[id].name)))])
 
-func _mate(v: Vector2, q: Puppet) -> void:
+func _mate(v: Vector2, q: Node3D) -> void:
 	## A friend, faded once they have not been heard of for a while.
 	if not _seen(v): return
 	var a := 1.0 if q.age < 3.0 else 0.4; draw_circle(v, 9, Color(Kit.INK, a), true, -1, true); draw_circle(v, 6.5, Color(Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()], a), true, -1, true)
@@ -188,7 +188,7 @@ func _world() -> void:
 		if sky > 0.02: var wc := Vector2(x + 32 + tw + 15, q.y); draw_circle(wc, 11, Color(Kit.INK, sky), true, -1, true); draw_texture_rect(Icons.tex("w_" + wk), Rect2(wc - Vector2(8, 8), Vector2(16, 16)), false, Color(1, 1, 1, sky))      # elsewhere it is a line in the box
 		if hot("bio%d" % i, box) > 0.0 and hover == "bio%d" % i: tip = {"p": q + Vector2(0, -8), "t": t, "s": Loc.f("Level {0}", [Floors.wild(i) + 1]) + "   " + Loc.t(Geo.BIOME_SUB[i]) + "\n" + Loc.f("{0}, then {1}", [Loc.t(wd.n), Loc.t(Weather.K[Weather.I.next[i]].n)]) + "\n" + Loc.t(wd.d) + "\n" + _fond(i)}
 	for f in Game.marks: if Geo.where(Game.marks[f].p) == 0: _ping(w2.call(Game.marks[f].p))
-	for q in Game.puppets.values(): if Geo.where(q.global_position) == 0: _mate(w2.call(q.global_position), q)
+	for q in Hud.pals(): if Geo.where(q.global_position) == 0: _mate(w2.call(q.global_position), q)
 	_me(w2.call(here)); if not travel: tip = _chips(_any, true, tip)
 	# side board
 	var x: float = b.x; var y: float = b.y; var bw: float = b.w; Kit.text(self, Vector2(x, y), Loc.t("Metro") if travel else Loc.t("World map") + ("" if Floors.plus == 0 else "   " + Loc.f("NG+{0}", [Floors.plus])), 46, Color.WHITE, "head", 0, bw); y += 34
@@ -255,7 +255,7 @@ func _arena() -> void:
 		elif e.elite >= 0: Kit.gem(self, q, 10.0, Kit.INK); Kit.gem(self, q, 7.0, Mods.RARITY_COLOR[e.rank])
 		else: Kit.disc(self, q, 7.0, Kit.INK); Kit.disc(self, q, 5.0, Kit.RED)
 	for k in Game.marks: _ping(w2.call(Game.marks[k].p))
-	for q in Game.puppets.values(): _mate(w2.call(q.global_position), q)
+	for q in Hud.pals(): _mate(w2.call(q.global_position), q)
 	_me(w2.call(Game.player.global_position)); _chips(any, false, {})
 	var x: float = b.x; var y: float = b.y; var bw: float = b.w; Kit.text(self, Vector2(x, y), Loc.f("Wave {0}", [Floors.wave]), 46, Color.WHITE, "head", 0, bw); y += 34
 	Kit.text(self, Vector2(x, y), Loc.t(Geo.BIOME_NAME[W.b]) + "   " + Loc.f("Your record: wave {0}", [Game.record]), 17, Kit.DIM, "bold", 0, bw); y += 46

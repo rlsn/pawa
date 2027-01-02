@@ -12,7 +12,8 @@ const A := JOY_BUTTON_A; const B := JOY_BUTTON_B; const X := JOY_BUTTON_X; const
 const L3 := JOY_BUTTON_LEFT_STICK; const R3 := JOY_BUTTON_RIGHT_STICK; const VIEW := JOY_BUTTON_BACK; const MENU := JOY_BUTTON_START
 const UP := JOY_BUTTON_DPAD_UP; const DOWN := JOY_BUTTON_DPAD_DOWN; const LEFT := JOY_BUTTON_DPAD_LEFT; const RIGHT := JOY_BUTTON_DPAD_RIGHT
 ## Action -> button. What a fight needs is on the triggers and the bumpers, so that no thumb has to leave its stick. Players can change them in the settings. The menu button always opens the menu. There are two for jumping, and
-## none for a perk, which waits on the page with your powers. The button of the map saves a photo as long as there is one to save.
+## none for a perk, which waits on the page with your powers. The button of the map saves a photo as long as there is one to save. The one that signals
+## opens the wheel of commands when it is held, as long as there is anybody to hear them.
 const DEF := {"fire0": LT, "fire1": RT, "dash": LB, "jump": RB, "jump2": A, "emote": B, "ping": R3, "use": X, "build": Y, "run": L3, "map": VIEW, "d0": UP, "d1": RIGHT, "d2": DOWN, "d3": LEFT}
 const NAV := {UP: KEY_UP, DOWN: KEY_DOWN, LEFT: KEY_LEFT, RIGHT: KEY_RIGHT}
 ## What is printed on the buttons, by where they are.
@@ -40,7 +41,7 @@ var lit := Vector2.ZERO        # where the thing is that is lit up
 var tip := Vector2.ZERO        # the cursor on the map
 var moved := false             # since this page was opened
 var woke := false              # this press was the first one, see _press
-var aims := false              # the left stick points at a dance and does not walk
+var aims := false              # the left stick points at something on a wheel and does not walk
 var lean := -1                 # the way the left stick is pushed, as a button of the D-pad. Until it has been let go of on a new page it counts for nothing: NOT_YET
 const NOT_YET := -2
 var buzz := Vector2.ZERO       # the last vibration: the small motor and the big one
@@ -75,7 +76,7 @@ static func live() -> bool: return I != null and I.on
 static func label(b: int) -> String: return ARROWS.get(b, NAMES[I.kind if I else "xbox"].get(b, "?"))
 static func name_of(act: String) -> String:
 	if act in Player.STEER: return "LS"
-	return label(A if act == "perk" else button("map" if act == "photo" else act))      # on the page with your powers it is pressed like everything else
+	return label(A if act == "perk" else button({"photo": "map", "comm": "ping"}.get(act, act)))      # on the page with your powers it is pressed like everything else
 static func steer() -> Array: return ["LS"] if live() else ["fwd", "left", "back", "right"].map(func(k): return Game.key_name(k))
 static func cap(k: String) -> String:
 	## The name of a key that always does the same in the menus, on what is being used.
@@ -149,6 +150,7 @@ func _down(b: int) -> void:
 		if a == "jump2": a = "jump"
 		elif a == "map" and Photo.I.showing() and Photo.I.said < 0.0: a = "photo"
 		if a in ["", "fire0", "fire1"]: return
+		if a == "ping" and ui.comm.can_open(): var c := Game.key("comm"); ui.comm.open(c); ui.comm.by_pad = true; _key(c, true); held[b] = _key.bind(c, false); return
 		var k := Game.key(a); _key(k, true); held[b] = _key.bind(k, false)
 func _up(b: int) -> void:
 	if not held.has(b): return
@@ -330,12 +332,12 @@ func _process(dt: float) -> void:
 	if p != null: _light(p); _steer(p, l, r, dt); return
 	page = null; side = ""; nav = -1; if not Game.playing or Game.ui_open or Game.player == null: return
 	move = l
-	if ui.wheel.on:      # either stick points at a dance, as one thumb is busy holding the button. Whoever is walking goes on until the left one has been let go of once
+	if RingUi.up:      # either stick points at a dance or a command, as one thumb is busy holding the button. Whoever is walking goes on until the left one has been let go of once
 		if l == Vector2.ZERO: aims = true
-		ui.wheel.pull = (l if aims and l.length() > r.length() else r) * EmoteUi.PULL * 2.5
+		RingUi.up.pull = (l if aims and l.length() > r.length() else r) * RingUi.PULL * 2.5
 	elif l == Vector2.ZERO: aims = false      # not before, or it would walk right out of the dance
 	if aims: move = Vector2.ZERO
-	if not ui.wheel.on and not ui.writing(): _look(Game.player, r, move, dt)      # a stick needs no pointer capture
+	if RingUi.up == null and not ui.writing(): _look(Game.player, r, move, dt)      # a stick needs no pointer capture
 
 func _steer(p: Control, l: Vector2, r: Vector2, dt: float) -> void:
 	var ui: Ui = Game.ui; var m := ui.map

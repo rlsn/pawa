@@ -187,7 +187,7 @@ func _fetch(dt: float, k: int) -> void:
 
 # ------------------------------------------------------------------ places
 static func _flat(p: Vector3) -> Vector2: return Vector2(p.x, p.z)
-static func _free(q: Vector3) -> bool: return not World.I.blocked(q.x, q.z, q.y) and not World.I.sea(q.x, q.z, q.y, 0.3)
+static func _free(q: Vector3) -> bool: return not World.I.blocked(q.x, q.z, q.y) and not World.I.solid(q.x, q.z, q.y) and not World.I.sea(q.x, q.z, q.y, 0.3)
 func edge() -> Vector3:
 	## Somewhere out there, not on top of anybody.
 	var best: Vector3 = s.c; var bd := -1.0
@@ -264,7 +264,7 @@ func _arrive(from: int) -> void:
 	if s.boss != "": Game.bosses_down.erase(s.boss); Game.my_bosses.erase(s.boss)      # the next lap pays again
 	var l := Game.players(); l.sort_custom(func(a, b): return a.pid < b.pid); var at := spot(l.find(p), l.size())
 	p.land(at, s.ph == "rest", from == 0 and s.ph == "fight" and int(Game.lying.get("seq", -1)) == int(s.seq)); var to: Vector3 = (_shop() if s.ph == "rest" else s.c) - at; if Vector2(to.x, to.z).length() > (1.0 if s.ph == "rest" else 7.0): p.yaw = atan2(-to.x, -to.z)
-	p.pitch = -0.08; Game.drops.gather(s.c if s.ph == "fight" and s.boss == "" else spot(0, 1)); for _i in 9: World.I.stream_props(at)
+	Mates.I.land(s.ph == "rest"); p.pitch = -0.08; Game.drops.gather(s.c if s.ph == "fight" and s.boss == "" else spot(0, 1)); for _i in 9: World.I.stream_props(at)
 	Game.recompute(); Game.changed.emit()
 	var news: bool = from > 0 and Floors.first(from) < Floors.first(Floors.wave)      # five new waves, with rules of their own
 	if news and Floors.pays("core") and Floors.wave > paid: Game.gifted()
@@ -277,6 +277,7 @@ func _arrive(from: int) -> void:
 
 func _cleared() -> void:
 	var p := Game.player; if p.down: p._get_up(0.5)
+	for m in Mates.here: m.get_up(0.5)
 	if s.boss == "": Game.ui.hud.wave_out()
 
 static func brings() -> String:
@@ -292,7 +293,7 @@ func _set_ready(id: int, on: bool) -> void:
 func pulse() -> Array: return [int(s.get("left", 0)), float(s.get("t", 0.0))]
 func hear(a: Array) -> void: if not s.is_empty() and a.size() == 2: s.left = int(a[0]); s.t = float(a[1])
 
-func hold(p: Player) -> void:
+func hold(p: Node3D) -> void:
 	## The ring is a wall for whoever is in it.
 	if not on(): return
 	var o := Vector2(p.global_position.x - s.c.x, p.global_position.z - s.c.z); var far: float = s.r - 0.8

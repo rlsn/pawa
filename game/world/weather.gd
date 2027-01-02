@@ -180,7 +180,7 @@ const FALL_COL := {"bolt": Color("b7a0ff"), "spore": Color("a6e04a"), "bomb": Co
 
 func _calm(p: Vector3) -> bool: return Enemies.I.in_town(p) and not Game.practice      # nothing falls on towns, except the one you practise in
 func _make(dt: float) -> void:
-	var all := Game.players().filter(func(p): return not p.down)
+	var all := Game.players().filter(func(p): return not p.down)      # it does not get worse because an AI teammate is there
 	for i in all.size():
 		var p: Node3D = all[i]; var pos: Vector3 = p.global_position; var k := at(pos)
 		if not k.has("ev") or _calm(pos) or all.slice(0, i).any(func(q): return q.global_position.distance_to(pos) < 30.0): continue      # friends share their bad weather
@@ -268,6 +268,10 @@ func _land(f: Dictionary) -> void:
 		if f.ev == "bolt": p.fx.shocked(); if not p.down: Feats.add("bolt")
 		if not Game.has("umbrella"): if p.can_be_hit(): p.hurt(17.0 * (1.0 + lv * 0.18) * Asc.weather(), el, (o.normalized() + Vector3.UP * 0.6) * 9.0, null, false, f.ev)
 		else: Fx.shell(p.center() + Vector3.UP * 0.6, 1.6, Color("6ab8ff"), 0.3); Sfx.play("bounce", -8.0); Fx.word(p.center() + Vector3.UP * 1.3, Loc.t("Blocked. Now get off the fire") if f.ev == "bomb" else Loc.t("Blocked"), Color("6ab8ff"), true)
+	if f.by == 0: for m in Mates.here:
+		o = m.center() - q; if o.length() >= r + 0.4: continue
+		if f.ev == "bolt": m._immune(Mods.ZAP, 1.0, false)
+		if not m.has("umbrella") and m.can_be_hit(): m.hurt(17.0 * (1.0 + lv * 0.18) * Asc.weather(), el, (o.normalized() + Vector3.UP * 0.6) * 9.0, null, false, f.ev)
 	for e in Enemies.I.units.duplicate():
 		if e.dead or e.center().distance_to(q) > r + e.rad: continue
 		var dmg: float = 34.0 * e.tough * (2.0 if f.by != 0 else 1.0) * boost(el, e.position)
@@ -289,6 +293,7 @@ func _devils(dt: float) -> void:
 		if k < 0.5: continue
 		var o := p.global_position - q
 		if devil_cd <= 0.0 and not p.down and Vector2(o.x, o.z).length() < 3.2 and o.y < 9.0: devil_cd = 1.3; p.launch(25.0); Sfx.play("pad", -6.0, 0.7); Fx.I.add_shake(0.2)
+		for m in Mates.here: if m.pad_t <= 0.0 and not m.down and Vector2(m.global_position.x - q.x, m.global_position.z - q.z).length() < 3.2 and absf(m.global_position.y - q.y - 4.5) < 4.5: m.pad_t = 1.3; m.launch(25.0)
 		if Net.is_host: for e in Enemies.I.units: if not e.boss and not e.flying and e.grounded and Vector2(e.position.x - q.x, e.position.z - q.z).length() < 3.0 and e.def.sp > 0.0: e.vel.y = 15.0; e.grounded = false; e.stun = maxf(e.stun, 0.6)
 
 # ------------------------------------------------------------------ what it looks like

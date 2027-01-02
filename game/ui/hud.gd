@@ -8,7 +8,7 @@ const TOLD := ["toasts", "ban", "hp_lag", "boss_lag", "biome", "biome_t", "gold_
 var still: Hud; var of: Hud            # the still one, and on the still one whose it is
 var pane: SubViewport; var sheet: TextureRect; var due := 0.0; var since := 0.0; var _like := []
 var over: Control                      # on top of the still half: what turns with the view
-var dial := {}                         # you on the radar, {me, cone}, and how wide the compass is, {way}
+var dial := {}                         # you on the radar, {me, cone}, how wide the compass is, {way}, where it says that you are down, {down}, and what stands under a card, {note}
 var shop: ShopUi
 
 var toasts: Array = []
@@ -73,7 +73,7 @@ func _process(dt: float) -> void:
 	var b := World.I.biome(p.global_position.x, p.global_position.z, p.global_position.y)
 	if b != biome and not Terrace.on(Game.player.global_position): biome = b; biome_t = 0.0
 	var bn: int = Game.tier(); fell_t = 0.0 if fell >= 0 and bn > fell else fell_t + dt; fell = bn
-	deck_n = lerpf(deck_n, _boss_build().size(), 1.0 - exp(-dt * 14.0))
+	deck_n = lerpf(deck_n, _boss_build().size(), 1.0 - exp(-dt * 14.0)); MateUi.hint()
 	if step < STEPS.size():
 		var id: String = STEPS[step][0]
 		if id == "dummy" and Game.tut.has("kill"): Game.did("dummy")
@@ -307,22 +307,26 @@ func _wait_arc(c: Vector2, i: int) -> void:
 	if ready_t[i] < 0.26: var u: float = ready_t[i] / 0.26; var k := 1.0 - pow(1.0 - u, 3.0); draw_arc(c, R + 11.0 * k, mid - H * (1.0 - 0.3 * k), mid + H * (1.0 - 0.3 * k), 20, Color(WAIT_C[i].lerp(Color.WHITE, 1.0 - u), 1.0 - u * u), 6.5 * (1.0 - u) + 1.0, true)
 
 func _down(S: Vector2, p: Player) -> void:
-	draw_rect(Rect2(Vector2.ZERO, S), Color(Kit.INK, 0.35)); var c := Vector2(S.x * 0.5, S.y * 0.29)      # above the show you are putting on
-	Kit.text(self, c + Vector2(0, -16), Loc.t("Down"), 96, Kit.HOT, "head", 1, S.x - 80, 14)
-	var why := p.last_words(); if why != "": Kit.text(self, c + Vector2(0, 26), why, 28, Color.WHITE, "head", 1, S.x - 80, 7); c.y += 38.0
+	draw_rect(Rect2(Vector2.ZERO, S), Color(Kit.INK, 0.35)); dial.down = []; var c := Vector2(S.x * 0.5, S.y * 0.29)      # above the show you are putting on
+	_loud(c + Vector2(0, -16), Loc.t("Down"), 96, Kit.HOT, "head", 1, S.x - 80, 14)
+	var why := p.last_words(); if why != "": _loud(c + Vector2(0, 26), why, 28, Color.WHITE, "head", 1, S.x - 80, 7); c.y += 38.0
 	var pal := Rescue.helper(p)      # the ring turns green and fills while somebody helps
 	if pal:
-		Kit.text(self, c + Vector2(0, 28), Loc.f("{0} is helping you up", [pal.pname]), 20, Rescue.C, "bold", 1, S.x - 80, 6)
-		draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, PI * 1.5, 40, Color(1, 1, 1, 0.25), 5.0, true); draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, -PI * 0.5 + TAU * clampf(p.rig.helped, 0.01, 1.0), 40, Rescue.C, 7.0, true); return
+		_loud(c + Vector2(0, 28), Loc.f("{0} is helping you up", [pal.pname]), 20, Rescue.C, "bold", 1, S.x - 80, 6)
+		draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, PI * 1.5, 40, Color(1, 1, 1, 0.25), 5.0, true); draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, -PI * 0.5 + TAU * clampf(p.rig.helped, 0.01, 1.0), 40, Rescue.C, 7.0, true); dial.down.append(Rect2(c + Vector2(-34, 52), Vector2(68, 68))); return
 	var free := Game.unlimited(); var last := Game.all_down()
-	Kit.text(self, c + Vector2(0, 28), Loc.f("Roll somewhere safe, so a teammate can pick you up. {0} calls for help.", [Game.key_name("ping")]) if not last else (Loc.t("Your coins and modules are safe") if free or Game.borrowed() else Loc.t("That was your one life.")), 20, Color.WHITE, "bold", 1, S.x - 80, 6)
+	_loud(c + Vector2(0, 28), Loc.f("Roll somewhere safe, so a teammate can pick you up. {0} calls for help.", [Game.key_name("ping")]) if not last else (Loc.t("Your coins and modules are safe") if free or Game.borrowed() else Loc.t("That was your one life.")), 20, Color.WHITE, "bold", 1, S.x - 80, 6)
 	if Floors.endless() or not free:
 		var say := ""
 		if Floors.endless() and free: say = Loc.t("The wave starts over in a moment.") if last else Loc.t("You get up when the others finish the wave. If they fall too, it starts over.")
+		elif not last and Mates.last_hope() != "": say = Loc.f("{0} has {1} s to get you up, or the run is over.", [Mates.last_hope(), ceili(Mates.HOPE - Mates.I.alone)])
 		elif not last: say = Loc.t("You get up when the others finish the wave. If they fall too, the run is over.") if Floors.endless() else Loc.t("If the others fall too, the run is over.")
-		if say != "": Kit.text(self, c + Vector2(0, 62), say, 18, Kit.SUN, "bold", 1, S.x - 80, 6)
+		if say != "": _loud(c + Vector2(0, 62), say, 18, Kit.SUN, "bold", 1, S.x - 80, 6)
 		return
-	draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, -PI * 0.5 + TAU * clampf(p.dead_t / p.dead_max, 0, 1), 32, Kit.SUN, 5.0, true); Kit.text(self, c + Vector2(0, 95), "%d" % ceili(p.dead_t), 26, Color.WHITE, "num", 1, 0.0, 6)
+	draw_arc(c + Vector2(0, 86), 28, -PI * 0.5, -PI * 0.5 + TAU * clampf(p.dead_t / p.dead_max, 0, 1), 32, Kit.SUN, 5.0, true); Kit.text(self, c + Vector2(0, 95), "%d" % ceili(p.dead_t), 26, Color.WHITE, "num", 1, 0.0, 6); dial.down.append(Rect2(c + Vector2(-34, 52), Vector2(68, 68)))
+func _loud(p: Vector2, s: String, fs: int, col: Color, kind: String, align: int, room: float, line: int) -> void:
+	## A line of it, and where it is, so that nothing in the world gets written across it. See MateUi.heard.
+	var w := Kit.text(self, p, s, fs, col, kind, align, room, line); dial.down.append(Rect2(p.x - w * 0.5, p.y - fs * 0.9, w, fs * 1.15))
 
 # ------------------------------------------------------------------ the world
 func _corner(S: Vector2) -> void:
@@ -425,7 +429,7 @@ func _radar(c: Vector2, r: float, p: Player) -> void:
 	for e in Enemies.I.units: if (e.boss or absf(e.position.x - o.x) < reach) and not e.is_dummy() and Geo.where(e.global_position) == hid: dot.call(e.global_position, Kit.RED if e.elite < 0 else Mods.RARITY_COLOR[e.rank], (2.8 if e.elite < 0 else 4.6) * big, e.boss, "big" if e.boss else ("dot" if e.elite < 0 else "gem"), "")
 	if hid == 0: for q in _wanted(): dot.call(q, Color("ffd86a"), 5.0, true, "gem", "")
 	for k in Game.marks: if Geo.together(Game.marks[k].p, mp): dot.call(Game.marks[k].p, Kit.SUN, 6.0, true, "gem", "")
-	for q in Game.puppets.values(): if Geo.where(q.global_position) == hid: dot.call(q.global_position, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()] if not q.down else Kit.HOT, 5.0, true, "mate", "")
+	for q in pals(): if Geo.where(q.global_position) == hid: dot.call(q.global_position, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()] if not q.down else Kit.HOT, 5.0, true, "mate", "")
 	Kit.disc(self, c + Vector2(0, -r - 2), 9.0, Kit.INK); Kit.text(self, c + Vector2(0, -r + 2.5), Loc.t("N"), 12, Color.WHITE, "num", 1)
 
 func _over() -> void:
@@ -458,7 +462,7 @@ func _compass(S: Vector2, p: Player, w: float) -> void:
 		Kit.disc(over, Vector2(v.x, c.y), 11.5, Color(Kit.RED, v.y)); Kit.skull(over, Vector2(v.x, c.y), 0.95, Color(1, 1, 1, v.y))
 		if ad < bd: bd = ad; best = {"x": v.x, "s": Loc.t(Geo.BOSS_NAME[a.boss]), "d": int(d.length()), "a": v.y}
 	if not best.is_empty() and bd < w * 0.52 and biome_t > 4.0: Kit.text(over, Vector2(best.x, c.y + 38), best.s + "  " + Loc.f("{0} m", [best.d]), 16, Color(1, 1, 1, best.a), "bold", 1, 0.0, 5)
-	for q in Game.puppets.values():
+	for q in pals():
 		if Geo.where(q.global_position) != hid: continue
 		var d := Vector2(q.global_position.x, q.global_position.z) - pos; var v: Vector2 = at.call(atan2(d.x, -d.y)); if v.y > 0.0: Kit.tri(over, Vector2(v.x, c.y - 20), 9.0, PI * 0.5, Color(Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()], v.y))
 
@@ -541,6 +545,10 @@ func _party(y: float) -> float:
 		if full: score(self, Vector2(58, y + 42), [s[0], s[1], s[3], s[2]])
 		else: for k in 3: var x: float = 58.0 + [0, 68, 116][k]; draw_texture_rect(Icons.tex(["kills", "deaths", "coin"][k]), Rect2(x, y + 41, 17, 17), false); Kit.text(self, Vector2(x + 21, y + 56), Kit.num(s[k]) if s.size() > k else "0", 15, Kit.SUN if k == 2 else Color.WHITE, "num", 0, [45, 25, 59][k])
 		y += 73
+	for q in MateUi.list():
+		cards[q.pid] = Rect2(36, y, w, MateUi.CARD_H); MateUi.card(self, q, cards[q.pid], full and Game.ui.build.friend == q.pid)
+		if not full and not MateUi.heard(q, Game.player.cam, size): dial.note = MateUi.bubble(self, q, Vector2(70, y + MateUi.CARD_H + 3.0), true)
+		y += MateUi.CARD_H + 7.0
 	return y
 
 # ------------------------------------------------------------------ the endless waves
@@ -714,8 +722,9 @@ func _pointer(e: Array, col: Color, a: float) -> void:
 	if e[1]: Kit.tri(self, e[0] + e[2] * 25.0, 9.0, e[2].angle(), Color(Kit.INK, a)); Kit.tri(self, e[0] + e[2] * 25.0, 5.5, e[2].angle(), Color(col, a))
 
 static func near_me(p: Vector3) -> bool: var me := Game.player.global_position; return Geo.together(p, me) or p.distance_to(me) < 40.0      # the surface of the sea is no wall
-static func tagged() -> Array: return Game.puppets.values().filter(func(q): return q.got and near_me(q.global_position))      # friends whose name floats over their head
-static func whereabouts(q: Puppet) -> String:
+static func pals() -> Array: return Game.puppets.values() + MateUi.list()      # everybody on your side but you
+static func tagged() -> Array: return pals().filter(func(q): return (q.got or q is Mate and not q.remote) and near_me(q.global_position))      # friends whose name floats over their head
+static func whereabouts(q: Node3D) -> String:
 	if q.down: return Loc.t("Down")
 	var p := q.global_position; return Loc.f("{0} m", [int(p.distance_to(Game.player.global_position))]) if near_me(p) else Loc.t("On the surface") if Geo.where(p) == 0 else Loc.t(Geo.BIOME_NAME[Geo.REALMS[Geo.where(p)].b])
 
@@ -741,6 +750,10 @@ func _physics_process(dt: float) -> void:
 		var ray := PhysicsRayQueryParameters3D.create(cam.global_position,head,1 | 8)
 		if space.intersect_ray(ray).is_empty(): in_sight[e.get_instance_id()] = true
 
+func covered(r: Rect2) -> bool:
+	## Whether that is behind the cards on the left, what an AI teammate says below its own, or the big words while you are down. One can see through all of them, and two names on top of each other are none.
+	return MateUi.room() > 0.0 and (MateUi.drowned(r) or cards.values().any(func(q): return q.intersects(r)) or dial.get("note", Rect2()).intersects(r))
+
 func _world_marks(cam: Camera3D, S: Vector2) -> void:
 	for q in _wanted():
 		var e := _pin(cam, S, q + Vector3.UP * 2.0); Kit.gem(self, e[0], 11.0, Kit.INK); Kit.gem(self, e[0], 8.0, Color("ffd86a")); _pointer(e, Color("ffd86a"), 1.0)
@@ -759,6 +772,7 @@ func _world_marks(cam: Camera3D, S: Vector2) -> void:
 		if d > 75.0 or cam.is_position_behind(w): continue
 		var q := cam.unproject_position(w); var bw := clampf(900.0 / d, 38, 84) * (1.35 if e.elite >= 0 else 1.0)
 		if q.x < -80.0 or q.y < -80.0 or q.x > S.x + 80.0 or q.y > S.y + 80.0: continue
+		if covered(Rect2(q.x - bw * 0.5, q.y - 30.0, bw, 38.0)): continue
 		if mark and not hero.has_point(q) and not hero.has_point(q-Vector2(0,16)):
 			var a := 1.0 - smoothstep(53.0,75.0,d)
 			var r := lerpf(11.0,6.8,smoothstep(10.0,55.0,d))
@@ -772,6 +786,7 @@ func _world_marks(cam: Camera3D, S: Vector2) -> void:
 			var r := Rect2(q - Vector2(bw * 0.5, 0), Vector2(bw, 7)); Kit.lean(self, r.grow(3), Color(Kit.INK, 0.8), 2.0); Kit.lean(self, r, Color(0, 0, 0, 0.55), 2.0)      # Kit.bar, for a crowd
 			if e.hpf > 0.001: r.size.x *= clampf(e.hpf, 0.0, 1.0); Kit.lean(self, r, Color("ff4058") if e.elite < 0 else EnemyDB.ELITE[e.elite].c, 2.0)
 		if e.shown > 0.0 and d < 45.0: _states(e, q - Vector2(0, 5 if e.elite < 0 or d >= 48.0 else 28), 19.0)
+		if (kevin or e.elite >= 0) and d < 48.0 and MateUi.room() > 0.0: var tw := Kit.width(e.title(), 16, "bold") + 12.0; if covered(Rect2(q.x - tw * 0.5, q.y - 46.0, tw, 46.0)): continue
 		if kevin and d < 26.0: Kit.text(self, q - Vector2(0, 9), e.title(), 15, Color.WHITE, "bold", 1, 0.0, 6)
 		if e.elite >= 0 and d < 48.0: Kit.text(self, q - Vector2(0, 9), e.title(), 16, Mods.RARITY_COLOR[e.rank], "bold", 1, 0.0, 6)
 		if e.elite >= 0 and d < 30.0 and not e.power.grow.is_empty():      # what is built into its shots
@@ -779,6 +794,7 @@ func _world_marks(cam: Camera3D, S: Vector2) -> void:
 	_last_few(cam, S); _goals(cam, S)
 	for f in Game.marks:
 		if not near_me(Game.marks[f].p): continue
+		if Game.marks[f].has("o"): CommUi.mark(self, cam, S, f, Game.marks[f]); continue
 		var m: Dictionary = Game.marks[f]; var e := _pin(cam, S, m.p); var a := smoothstep(0.0, 2.0, m.t); var col := Kit.HOT if m.k == "help" else Kit.SUN; var up := Vector2(0, -7.0 * absf(sin(m.t * 4.0)))
 		Kit.diamond(self, e[0] + up, 15.0, Color(Kit.INK, a)); Kit.diamond(self, e[0] + up, 10.5, Color(col, a)); _pointer(e, col, a)
 		Kit.text(self, e[0] + Vector2(0, 32), (Loc.t("You") if f == Net.my_id else Game.name_of(f)) + "  " + Loc.f("{0} m", [int(m.p.distance_to(Game.player.global_position))]), 15, Color(1, 1, 1, a), "bold", 1, 0.0, 6)
@@ -786,8 +802,12 @@ func _world_marks(cam: Camera3D, S: Vector2) -> void:
 		var w: Vector3 = q.global_position + Vector3.UP * 2.4; var e := _pin(cam, S, w)
 		if q.down and e[1]: Kit.stop(self, e[0], 13.0, Kit.HOT, 1.0); _pointer(e, Kit.HOT, 1.0); Kit.text(self, e[0] + Vector2(0, 32), q.pname + "  " + Loc.t("Down"), 16, Color.WHITE, "bold", 1, 0.0, 6)
 		if cam.is_position_behind(w): continue
-		var s := cam.unproject_position(w); Kit.text(self, s, q.pname, 17, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()].lightened(0.2), "bold", 1, 0.0, 6)
+		var s := cam.unproject_position(w); var over_it: bool = q is Mate and MateUi.heard(q, cam, S)      # asked here in any case: when the cards are drawn, nobody knows yet where the big words will be
+		if q is Mate and MateUi.drowned(MateUi.tag(q, s)): continue      # they say who it is
+		Kit.text(self, s, q.pname, 17, Game.HERO_COLORS[q.color % Game.HERO_COLORS.size()].lightened(0.2), "bold", 1, 0.0, 6)
+		if q is Mate: MateUi.face(self, s - Vector2(Kit.width(q.pname, 17, "bold") * 0.5 + 14.0, 6), 17.0, MateUi.tint(q))
 		if q.down: Kit.text(self, s - Vector2(0, 24), Loc.t("Down"), 20, Kit.HOT, "head", 1, 0.0, 7)
+		if over_it: MateUi.bubble(self, q, MateUi.above(q, s))
 	for n in Fx.I.numbers:
 		if cam.is_position_behind(n.p) or not (Game.settings.numbers or n.word): continue      # words explain what happened, they are not numbers
 		var t: float = n.t / n.life; var q := cam.unproject_position(n.p) + Vector2(n.dx * t, -46.0 * (1.0 - pow(1.0 - t, 3.0)) + 18.0 * t * t); var pop := 1.0 + 0.7 * pow(1.0 - minf(t * 5.0, 1.0), 2.0)

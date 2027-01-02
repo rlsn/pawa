@@ -38,6 +38,23 @@ func do_go(x: float, z: float) -> bool: go(x, z); await wait(0.5); return true
 func do_scout(x: float, z: float) -> bool: Game.fog.reveal(0, x, z, 60.0); return true
 func do_map(x: float, z: float) -> bool: return Game.fog.known(0, x, z)
 func do_leave() -> bool: Net.leave(); return true
+func do_call() -> bool: Mates.I.clear(); Mates.I.call_in(); Mates.I.hurry(); return Mates.I.list.size() == 1
+func do_dismiss_all() -> bool:
+	for m in Mates.I.list.duplicate(): Mates.I.dismiss(m)
+	return true
+func do_comm(k: String, i := -1) -> bool: return Comm.send(k, P.global_position if i < 0 else Enemies.I.by_id[i].global_position, maxi(i, 0))
+func do_deaf(on: bool) -> bool:      # a game from before there were commands
+	if on: Net._h.erase("comm")
+	else: Comm.listen()
+	return true
+func do_reply(key: String) -> bool:
+	for m in Mates.I.list: Comm.answer(m, key)
+	return true
+func do_heard() -> Dictionary:
+	## What there is of commands here: the marks, the last one, and what the AI teammate goes by.
+	var out := {"marks": {}, "now": [Comm.now.get("k", ""), Comm.now.get("by", 0), Comm.now.get("st", "")], "mate": Mates.I.list.map(func(m): return [m.orders.get("k", ""), m.orders.get("by", 0), m.orders.get("eid", 0)]), "said": notes, "plate": Game.ui.comm.visible}; notes = []
+	for f in Game.marks: out.marks[str(f)] = [Game.marks[f].get("o", ""), Game.marks[f].get("eid", 0), snappedf(Game.marks[f].get("at", Vector3.ZERO).x, 0.1), Game.marks[f].get("st", "")]
+	return out
 func do_sleep(t: float) -> bool: OS.delay_msec(int(t * 1000)); return true      # what a hidden browser tab does
 
 func do_see() -> Dictionary:
@@ -194,3 +211,38 @@ func do_back() -> bool:
 		if Net.online: break
 		await wait(0.1)
 	await wait(0.6); return Net.online
+
+# ------------------------------------------------------------------ an AI teammate
+class Straight extends MateLegs:
+	func step(m: Mate, go: Vector3, near: float, run: bool, _dt: float) -> Dictionary: var o := (go - m.global_position) * Vector3(1, 0, 1); return {"wish": o.normalized() if o.length() > near else Vector3.ZERO, "jump": false, "dash": false, "run": run, "lost": false}
+func do_mates() -> Array:
+	return Mates.I.list.map(func(m): return {"pid": m.pid, "name": m.pname, "remote": m.remote, "down": m.down, "hp": snappedf(m.hp, 1.0), "max": snappedf(m.max_hp, 1.0), "at": [snappedf(m.global_position.x, 0.1), snappedf(m.global_position.z, 0.1)], "k": m.orders.k, "by": m.orders.by, "leader": m.leader.pid if is_instance_valid(m.leader) else 0, "casts": m.casts, "guns": m.powers.map(func(p): return p.slots), "seen": m.visible, "here": Mates.here.size(), "busy": m.rig.helping, "cans": snappedf(m.cans, 0.01), "force": m.kit.get("force", 0.0), "shown": _card(m), "work": MateKit.WORK[m.kit.role]})
+func _card(m: Mate) -> float:
+	var n := 0.0
+	for i in m.powers.size(): var p := m.powers[i]; n += MateKit.shown(m, i, p.sustained(), p.boost.dm).dmg
+	return snappedf(n, 0.1)
+func do_wear(row: Array) -> float:
+	## Both hands of whoever plays here: what they do a second.
+	for i in 2: Game.powers[i] = Power.new(Mods.pot_base(6, 2).merged({"cap": 12}, true), row)
+	Game.touch(); return Game.powers.reduce(func(n, p): return n + p.sustained().dmg, 0.0)
+func do_mate(on: bool) -> String:
+	if on: Game.boss = null; Mates.I.rest = 0.0; Mates.I.call_in(); Mates.I.hurry(); return Mates.I.list[0].pname if not Mates.I.list.is_empty() else Mates.I.can_call()
+	Mates.I.dismiss(Mates.I.list[0]); return ""
+func do_mate_here() -> bool: Mates.I.list[0].put(P.global_position + Vector3(-1.5, 0.2, -1.5)); return true      # where it lands is by chance, and by hand it walks straight into a tree
+func do_mate_bot(x: float, z: float, help := false, fire := false) -> bool:
+	## Steers it by hand, on whichever machine runs it.
+	var m: Mate = Mates.I.list[0]; m.legs = Straight.new(); var to := Vector3(x, 0, z); var e: Enemy = null; for q in Enemies.I.units: if not q.is_dummy(): e = q
+	m.bot = {"go": to, "near": 0.8, "run": true, "help": help, "look": e.center() if e else to, "fire": [fire and e != null, false]}; return true
+func do_mate_free() -> bool:
+	for m in Mates.I.list: m.bot = {}
+	return true
+func do_mate_fall() -> bool: Mates.I.list[0].iframe = 0.0; Mates.I.list[0].fall(); return true
+func do_mate_fresh() -> Array: var e := Enemies.I.spawn("thug", P.global_position + Vector3(3, 0, -14), 0.0); e.stun = 99.0; return do_mate_target()
+func do_mate_thirst() -> float: var m: Mate = Mates.I.list[0]; m.cans = 2.0; m.sip_t = 0.0; m.help_t = 0.0; m.hp = m.max_hp * 0.3; await wait(0.3); return m.hp / m.max_hp
+func do_mate_order(k: String) -> bool: Mates.I.order(Mates.I.list[0], k, P.global_position); return true
+func do_mate_target() -> Array: var e: Enemy = Enemies.I.units.filter(func(q): return not q.is_dummy())[-1]; return [e.hpf, e.party, snappedf(e.aid, 0.01), Game.stats.dmg, Game.stats.kills, roundi(e.maxhp), e.spawn_biome]
+func do_mate_help(t: float) -> Array:
+	## Holds the key beside it. Returns whether it got up here.
+	var m: Mate = Mates.I.list[0]; P.global_position = m.global_position + Vector3(1.2, 0.2, 0); P.velocity = Vector3.ZERO; await wait(0.3); P.bot = {Game.KEYS["use"][0]: true}; await wait(t); P.bot = {"x": 1}; return [m.down, m.rig.rise > 0.0 or not m.down]
+func do_up() -> bool: return not P.down
+func do_undie() -> bool: P.god = true; P.hp = P.max_hp; return true

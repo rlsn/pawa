@@ -415,7 +415,7 @@ func _swing(dt: float) -> void:
 			var r := (5.0 + i * 3.75) * out; var m: MeshInstance3D = chain[i]; m.global_position = hub + d * r - side * 0.0016 * r * r + Vector3(0, -0.9 + 0.35 * absf(sin(t * 9.0 + i * 1.3)) + (6.0 - 6.0 * out), 0); m.rotation = Vector3(0, a + 0.004 * r, 0.10 * sin(t * 11.0 + i))
 			if randf() < 0.35: Fx.p(m.global_position, side * -6.0 + Vector3(0, 3, 0), [Color("ffb060"), Color("ffe0a0")][i % 2], 0.5, 0.35, 0.05, 8.0)
 		Fx.beam(center(), hub + d * 5.0 * out, Color("ffd890"), 0.3, 0.05); if int(t * 2.2) != int((t - dt) * 2.2): Sfx.at("swing", hub + d * 12.0, 2.0, 0.45); Sfx.play("pass", -9.0, randf_range(0.85, 1.15))
-		if pl and t > 1.1 and pl.can_be_hit() and Geometry3D.get_closest_point_to_segment(pl.center(), hub, hub + d * 58.0).distance_to(pl.center()) < 2.0: pl.hurt(38.0 * dm, 0, side * 20.0 + Vector3.UP * 13.0, self, false, "", ["hit", title()])
+		if t > 1.1: for q in Combat.judged(): if q.can_be_hit() and Geometry3D.get_closest_point_to_segment(q.center(), hub, hub + d * 58.0).distance_to(q.center()) < 2.0: q.hurt(38.0 * dm, 0, side * 20.0 + Vector3.UP * 13.0, self, false, "", ["hit", title()])
 		if t > secs: flail.clear()
 	elif not chain.is_empty():
 		for m in chain: Fx.sparks(m.global_position, Color("ffc070"), 3, 12.0); m.queue_free()

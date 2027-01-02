@@ -14,7 +14,7 @@ func _ready() -> void:
 	await ui.progress(0.05, "Unrolling the terrain")
 	var w := World.new(); w.later = true; add_child(w)
 	await w.setup(ui.progress)
-	add_child(Fx.new()); add_child(Combat.new()); add_child(Enemies.new()); add_child(Weather.new()); add_child(Waves.new()); add_child(Goals.new())
+	add_child(Fx.new()); add_child(Combat.new()); add_child(Enemies.new()); add_child(Weather.new()); add_child(Waves.new()); add_child(Goals.new()); add_child(Mates.new())
 	Game.drops = Drops.new(); add_child(Game.drops)
 	await ui.progress(0.92, "Bribing the shopkeepers", 16.0)      # and the first picture, by far the longest wait
 	Game.poi = Pois.new(); add_child(Game.poi)
@@ -224,13 +224,13 @@ func renew(id: String, level: int, ask := false) -> void:
 	## Or the lift, also without a room: the next world, where everybody keeps what they carry, see Game.follow. Until we are there the save is the old one.
 	## If it is on another map, everybody builds that first, and what the others say meanwhile waits. ask: the host has told us already, but we could not use it yet.
 	var known := [Game.peer_builds, Game.peer_perks, Game.peer_powers, Game.peer_score].map(func(d): return d.duplicate())
-	var on := Worlds.follows(id, Game.world); var alone := not Net.online
+	var on := Worlds.follows(id, Game.world); var alone := not Net.online; var ai := Mates.I.state() if on and Net.is_host else []      # an AI teammate takes the lift with you, but a new run begins without one
 	Game.poi.halt(); Game.drops.bank(); Game.save(); ui.over.visible = false; _end()
 	if Worlds.map_of(id) != Geo.map:
 		Net.held = true; tcam.make_current(); id = await _ground(id, false, true); Net.held = false
 		if not Net.online and not alone: Net.leave(); Net.forget(); ui.show_title(); ui.say(Loc.t("Connection lost"), true); return
-	if alone: Game.follow(id); _begin(); Game.say_plus(); return
-	Net.move_on(id, level); Game.enter_room_world(id); _begin(); Game.enter_room()
+	if alone: Game.follow(id); _begin(); Mates.I.restore(ai); Game.say_plus(); return
+	Net.move_on(id, level); Game.enter_room_world(id); _begin(); Game.enter_room(); Mates.I.restore(ai)
 	Game.peer_builds = known[0]; Game.peer_perks = known[1]; Game.peer_powers = known[2]; Game.peer_score = known[3]      # nobody says it again just because we begin anew
 	if Net.is_host: for q in Net.peers: Game._send_world(q, true)
 	elif ask: Net.to_host("resync", [])

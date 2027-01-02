@@ -25,8 +25,8 @@ var sk: Skeleton3D
 var body: AnimatableBody3D
 var panels: Array[HitPanel] = []
 var cutters: Array[HitPanel] = []
-var last_player := Vector3.INF
-var first_charge_frame := true
+var last_at := {}              # pid -> where they were a step ago. One screen can judge more than one of the crew
+var swept := {}                # pid -> this run has been checked against them before
 var extent := 6.0
 
 func _init(s: Skeleton3D, b: AnimatableBody3D) -> void:
@@ -100,19 +100,20 @@ func sync() -> void:
 		p.inverse = pose.affine_inverse()
 		extent = maxf(extent, Vector2(pose.origin.x, pose.origin.z).length() + 0.5 * p.bounds.size.length() * pose.basis.x.length())
 
-func reset_run(player: Vector3) -> void:
-	last_player = player
-	first_charge_frame = true
+func reset_run(crew: Array) -> void:
+	last_at.clear()
+	swept.clear()
+	for p in crew: last_at[p.pid] = p.global_position
 
 ## During a charge the lane is fixed in the telegraphed direction. Sweep the
 ## front and both cutters against the player's relative motion, once per run.
-func ram(was: Vector3, now: Vector3, yaw: float, width: float, feet: Vector3) -> bool:
+func ram(was: Vector3, now: Vector3, yaw: float, width: float, feet: Vector3, pid: int) -> bool:
 	var inv := Basis(Vector3.UP, -yaw)
-	var a := inv * ((last_player if last_player.is_finite() else feet) - was)
+	var a: Vector3 = inv * (last_at.get(pid, feet) - was)
 	var b := inv * (feet - now)
-	last_player = feet
-	var first := first_charge_frame
-	first_charge_frame = false
+	last_at[pid] = feet
+	var first := not swept.has(pid)
+	swept[pid] = true
 	var front := AABB(Vector3(-3.22, -1.6, -3.10), Vector3(6.44, 9.6, 3.10))
 	if front.intersects_segment(a, b) != null: return true
 	for part in cutters:

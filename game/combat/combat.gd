@@ -244,7 +244,7 @@ func _here(m: Dictionary, bolt: int, at: Vector3) -> Dictionary:
 var _called := {}                # module -> [when, how many], so that quick powers do not fill the screen with it
 func _count_out(c: Dictionary, same: Dictionary, at: Vector3, dir: Vector3, full := {}) -> void:
 	## "x3" at the muzzle when several of a kind leave at once.
-	if not c.auth or not c.src is Player: return
+	if not c.auth or c.has("mate") or not c.src is Player: return
 	var row := 0
 	for id in same:
 		var d := Mods.at(id); var k: int = same[id] / int(d.n); var was: Array = _called.get(id, [-9.0, 0])
@@ -279,7 +279,7 @@ func _drone_size(p: Proj, at: Vector3) -> float:
 
 static func _plus(c: Dictionary, m: Dictionary) -> float:
 	## Added damage. With Pay to Win it depends on what the one who shoots has in the purse: for anybody else's shots that is not ours to know, and they count the hits.
-	return m.get("dmg", 0.0) + (Mods.pays(m, Mods.PURSE / 2 if c.team == 1 else Game.purse() if c.auth else 0) if m.has("pay") else 0.0) + (Gags.plus(c, m) if m.has("n_on") else 0.0)
+	return m.get("dmg", 0.0) + (Mods.pays(m, Mods.PURSE / 2 if c.team == 1 else Game.purse() if ours(c) else 0) if m.has("pay") else 0.0) + (Gags.plus(c, m) if m.has("n_on") else 0.0)
 
 func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vector3, dir: Vector3, depth: int, start := Vector3.ZERO, k := 0, of := 1) -> void:
 	var p := Proj.new(); p.start = start
@@ -321,7 +321,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	if wx.has("wind") and d.type != Mods.T.STATIC and d.kind != "meteor": p.wind = Weather.I.wind(origin) * 11.0
 	match d.kind:
 		"wxask":
-			if c.auth and c.team == 0 and not c.has("ghost"):
+			if doer(c):
 				var b := World.I.biome(origin.x, origin.z, origin.y); if Weather.I.kind[b] == "storm": Fx.word(origin + Vector3.UP * 2.0, Loc.t("Already storming. It goes on for longer") if Weather.I.left[b] < Weather.CALLED else Loc.t("Already storming"), d.c)
 				Net.to_host("wxask", [b, "storm"])
 			var at := _under(origin); Fx.beam(at, at + Vector3.UP * 90.0, d.c, 1.4, 0.7); Fx.shell(at, 5.0, d.c, 0.6, true); Sfx.at("thunder", at, -6.0, 0.7); _trigger(p, origin, dir)      # it strikes the ground, wherever you are
@@ -365,9 +365,9 @@ func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 				if teles.size() < 240: telegraph(_floor(p.pos + Vector3(cos(a) * o, 1.0, sin(a) * o)), p.xr, 0.1 + k * 0.11 if c.team == 0 else 0.6 + k * 0.11, p.xd, p.el, c, "react", null, p)
 			_trigger(p, p.pos, dir)
 		"lift":
-			var pl: Player = Game.player; var v := pl.velocity if pl else Vector3.ZERO; burst(p, p.pos, p.xr, p.xd, p.kb, Mods.get_mod("lift").c); if p.fl & Mods.F_REACT: _echoes(p, p.pos)
-			if pl and c.team == 0: pl.velocity = v      # not by the blast on top of it, or a few of them would be a way to fly. Friends beside you go up as well
-			if c.team == 0 and depth == 0 and pl and not c.has("ghost") and (c.auth or not pl.down and pl.center().distance_to(p.pos) < p.xr * Weather.I.at(p.pos).get("blast", 1.0)): pl.updraft()
+			var pls := judged(); var had := pls.map(func(q): return q.velocity); burst(p, p.pos, p.xr, p.xd, p.kb, Mods.get_mod("lift").c); if p.fl & Mods.F_REACT: _echoes(p, p.pos)
+			if c.team == 0: for i in pls.size(): pls[i].velocity = had[i]      # not by the blast on top of it, or a few of them would be a way to fly. Friends beside you go up as well
+			if c.team == 0 and depth == 0 and not c.has("ghost"): for pl in pls: if pl == doer(c) or not pl.down and pl.center().distance_to(p.pos) < p.xr * Weather.I.at(p.pos).get("blast", 1.0): pl.updraft()
 			_trigger(p, p.pos, dir)
 		"heal": add_zone("heal", _floor(p.pos), p.r, p.life, p.dmg, 0, c); _trigger(p, p.pos, dir)
 		"shield":
@@ -380,7 +380,7 @@ func _instant(p: Proj, dir: Vector3, depth: int) -> void:
 			var h := _ray(p.pos, p.pos + dir * p.life, 1 | 8)
 			var to: Vector3 = h.position - dir * 0.8 if h else p.pos + dir * p.life
 			Fx.beam(p.pos, to, p.col, 0.8, 0.3); Fx.shell(to, 2.0, p.col, 0.3)
-			if c.auth and c.team == 0 and Game.player and not c.has("ghost"): Game.player.teleport(to)
+			if doer(c): doer(c).teleport(to)
 			_trigger(p, to, dir)
 		"orbital", "meteor":
 			var h := _ray(p.pos, p.pos + dir * 90.0, PLAYER_RAY if c.team == 0 else (1 | 8))
@@ -411,10 +411,10 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 		var to: Vector3 = h.position if h else from + dir * left
 		var wall: Zone = null; if c.team == 1:      # a bubble stops these too
 			for z in zones: if z.kind == "shield" and z.c.team == 0: var q := _enters(from, to, z); if q.is_finite() and from.distance_to(q) <= from.distance_to(to): wall = z; to = q; h = {}
-		if c.team == 1 and Game.player and not ended:
-			var pc: Vector3 = Game.player.center()
+		if c.team == 1 and not ended: for t in judged():
+			var pc: Vector3 = t.center()
 			var cp := Geometry3D.get_closest_point_to_segment(pc, from, to)
-			if cp.distance_to(pc) < 0.85: Game.player.hurt(p.dmg, p.el, dir * p.kb, c.src, false, "", c.by)
+			if cp.distance_to(pc) < 0.85: t.hurt(p.dmg, p.el, dir * p.kb, c.src, false, "", c.by)
 		if wall:
 			last = to; _beam(p, from, to); _stopped(to, wall)
 			if wall.mirror and is_instance_valid(c.src): Fx.beam(to, c.src.center(), Color("ffe27a"), 0.34, 0.16); if c.src is Enemy: raw_damage(c.src, minf(p.dmg / maxf(c.dm, 0.1) * 1.6, 160.0 / c.get("copy", 1)), p.el, (c.src.center() - to).normalized() * p.shove, c.src.center(), world(wall.c))      # like _bounce_back()
@@ -437,7 +437,7 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 				_beam(p, from, to + dir * (0.8 if inside else 0.0)); from = to
 				continue
 			_beam(p, from, to + dir * (0.8 if inside else 0.0)); break
-		if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg)
+		if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, p.dmg, by_whom(c))
 		_beam(p, from, to)
 		if bounces > 0 and left > 1.0:
 			bounces -= 1; _bounced(p); dir = dir.bounce(h.normal); from = to + dir * 0.05
@@ -504,6 +504,7 @@ func _physics_process(dt: float) -> void:
 	_step_zones(dt); _step_teles(dt); _step_rings(dt)
 	if not hits.is_empty():
 		Net.to_host("ehit", [hits]); hits = []
+	if not Mates.here.is_empty(): Mates.I.flush()
 	_stepping = false; _undrawn += 1
 	prof += Time.get_ticks_usec() - _t0; prof_n += 1
 
@@ -577,7 +578,7 @@ func _step(p: Proj, dt: float) -> void:
 		p.retgt -= dt
 		if p.retgt <= 0.0 or not is_instance_valid(p.tgt): p.retgt = 0.2; p.tgt = nearest(p.pos, 34.0, c.team, p.hit)
 		if is_instance_valid(p.tgt):
-			if p.tgt == Game.player and p.tgt.iframe > 0.0 and p.tgt.center().distance_to(p.pos) < 4.5: _shake_off(p); p.tgt = null
+			if (p.tgt == Game.player or p.tgt is Mate) and p.tgt.iframe > 0.0 and p.tgt.center().distance_to(p.pos) < 4.5: _shake_off(p); p.tgt = null
 		if is_instance_valid(p.tgt):
 			var want: Vector3 = (p.tgt.center() - p.pos).normalized()
 			var bend: float = p.home
@@ -723,7 +724,7 @@ func _step(p: Proj, dt: float) -> void:
 		var h := _within(start, _head(p), passed, ZenAlpaca.LAYER) if muzzle else _ray(start, np, mask, passed)
 		if muzzle and h.is_empty(): h = _ray(start, np, mask, passed)
 		while h:
-			if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, maxf(p.dmg, p.xd))
+			if c.auth and h.collider.has_meta("props"): World.I.hit_prop(h.collider, h.shape, maxf(p.dmg, p.xd), by_whom(c))
 			# Resolve any monsters in front of this wall or animal first.
 			if _touch(p, start, h.position): return
 			if h.collider is ZenAlpaca:
@@ -798,17 +799,17 @@ func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 	var c := p.c
 	if c.team == 1:
 		var pl: Node3D = Game.player
-		for t in Game.players():
+		for t in Game.crew():
 			var q: Vector3 = t.center()
 			if absf(q.x - b.x) > 6.0 or absf(q.z - b.z) > 6.0 or p.hit.has(t.get_instance_id()): continue
 			var cp := Geometry3D.get_closest_point_to_segment(q, a, b)
 			var o := cp - q; o.y *= 0.62
 			if o.length() < p.r + 0.42:
-				if t == pl:
-					if not pl.can_be_hit():
-						if not pl.down: p.hit[t.get_instance_id()] = true; _shake_off(p)
+				if t == pl or t is Mate and not t.remote:
+					if not t.can_be_hit():
+						if not t.down: p.hit[t.get_instance_id()] = true; _shake_off(p)
 						continue
-					pl.hurt(p.dmg, p.el, p.vel.normalized() * p.kb, c.src, false, "", c.by)
+					t.hurt(p.dmg, p.el, p.vel.normalized() * p.kb, c.src, false, "", c.by)
 				p.hit[t.get_instance_id()] = true
 				p.pos = cp
 				if p.pierce > 0: p.pierce -= 1; return false
@@ -973,7 +974,7 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 			e.last = {"by": _by, "c": c, "m": m, "t": Fx.I.now}; Gags.seen(e, m, _aff)
 		return
 	if e.dead: return
-	var aff := _aff; var one: Enemy = e.own if e is Boss.Part else e; var on: bool = m.has("n_on") or not aff.is_empty() or not one.notes.is_empty()
+	var ai := c.has("mate"); var aff := _aff; var one: Enemy = e.own if e is Boss.Part else e; var on: bool = m.has("n_on") or not aff.is_empty() or not one.notes.is_empty()
 	if weapon != null and not one.sealed():
 		var work: BladeSkills = Game.player.blade
 		if not repeat and weapon.m.has("drag") and not e.boss: kb = BladeSkills.pull(weapon, e)
@@ -990,11 +991,11 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	if bio == null: bio = World.I.biome(e.global_position.x, e.global_position.z, e.global_position.y); _sky[e] = bio
 	var sky: Dictionary = Weather.K[Weather.I.kind[bio]]      # a shot can change it, so this is not kept
 	if sky.has("el") or sky.has("all"): dmg *= Weather.I.boost(el, e.global_position)
-	if e.st & Mods.FIRE and Game.has("spf"): dmg *= 1.25
+	if e.st & Mods.FIRE and (Game.has("spf") if not ai else Game.has_perk(c.mate, "spf")): dmg *= 1.25
 	dmg *= Mods.hot(af, el)
 	crit = maxf(crit, 0.0); if e is Enemy and e.asleep and not aff.has("asleep"): crit += 1.0
 	for z in zones: if z.kind == "domain" and z.c.team == 0 and z.pos.distance_to(e.center()) < z.r + e.rad: crit += 1.0; break
-	if on: Gags.seen(one, m, aff); dmg *= Gags.I.odds(one, m, aff)
+	if on: Gags.seen(one, m, aff); dmg *= Gags.I.odds(one, m, aff, c)
 	if fl & SURE: for sure in [fl & Mods.F_CRITWET and e.st & Mods.WET, fl & Mods.F_CRITBURN and e.st & Mods.FIRE, fl & Mods.F_CRITOIL and e.st & Mods.OIL, fl & Mods.F_CRITTOX and e.st & Mods.TOX, fl & Mods.F_CRITICE and (e.frozen or e.st & Mods.ICE), fl & Mods.F_OPEN and e.hpf > 0.999]: if sure: crit += 1.0
 	if weapon != null and is_same(c.blade.get("sure"), one): crit = maxf(crit, 1.0)
 	var crits := int(crit) + int(randf() < crit - int(crit)); var iscrit := crits > 0      # a chance of 170% is one for sure and another seven times out of ten
@@ -1007,8 +1008,8 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 	dmg = dmg * pow(e.tough, c.world) if c.has("world") else dmg
 	if e.open_until > Fx.I.now and not fl & Mods.F_OPEN: dmg *= 1.0 + e.open_by      # Letter Opener
 	if fl & Mods.F_REAP and e.boss: dmg *= 1.0 + 1.5 * (1.0 - e.hpf)
-	if not Floors.rules.is_empty(): dmg *= e.ruled(at, c, _by)
-	dmg *= Team.bonus(e, el, at)
+	if not Floors.rules.is_empty(): dmg *= e.ruled(at, c, _by if not ai else "")
+	if not ai: dmg *= Team.bonus(e, el, at)
 	var plate: float = e.armor_at(at) if not m.has("plot") and one.bare_until < Fx.I.now else 1.0; dmg *= plate
 	if aff.has("doom") and not e.boss and not e.is_dummy(): dmg = maxf(dmg, e.hp * 1.5 + 5.0); Fx.sparks(at, Color("3dff6a"), 18, 12.0); Fx.shell(e.center(), e.rad * 2.5, Color("3dff6a"), 0.3)
 	if aff.has("owed"): Gags.I.owe(e, dmg, aff.owed); dmg = 0.0; e.flash = 1.0
@@ -1020,8 +1021,12 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 # criticals, vulnerability and armour to that share a second time.
 func _resolve(e: Enemy, one: Enemy, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, iscrit := false, fl := 0, steal := 0.0, m := {}, weapon: Proj = null, repeat := false, plate := 1.0, woe := {}, on := false, aff := {}) -> void:
 	if dmg <= 0.0 and el == 0 and kb == Vector3.ZERO and woe.is_empty(): return      # however small, a hit is a hit
-	var other := 0; if e.boss and _by != "": other = 4 if _by != e.used else 8; e.used = _by      # another module than the last one, or the same, see Boss.struck
-	hits.append([e.eid, dmg, el, kb, int(iscrit) | (2 if fl & Mods.F_FREEZE else 0) | (32 if fl & Mods.F_HEX else 0) | other | (16 if _by != "" and Mods.get_mod(_by).get("melee", false) else 0)] + ([woe] if not woe.is_empty() else [])); Gags.I.fought = Fx.I.now; one.last = {"by": _by, "c": c, "m": m, "t": Fx.I.now}; if on and not e.sealed(): Gags.I.after(one, dmg, m, aff, c)
+	var ai := c.has("mate"); var other := 0; if e.boss and _by != "" and not ai: other = 4 if _by != e.used else 8; e.used = _by      # another module than the last one, or the same, see Boss.struck
+	var h := [e.eid, dmg, el, kb, int(iscrit) | (2 if fl & Mods.F_FREEZE else 0) | (32 if fl & Mods.F_HEX else 0) | other | (16 if _by != "" and Mods.get_mod(_by).get("melee", false) else 0)] + ([woe] if not woe.is_empty() else [])
+	if ai:      # it has no crosshair to tell, and nothing of it is the player's
+		bill(c, h); _mates(e, one, dmg, kb, at, c, steal, m); if on and not e.sealed(): Gags.I.after_mate(one, dmg, m, aff, c)
+		return
+	hits.append(h); Gags.I.fought = Fx.I.now; one.last = {"by": _by, "c": c, "m": m, "t": Fx.I.now}; if on and not e.sealed(): Gags.I.after(one, dmg, m, aff, c)
 	if not e.sealed(): Sigs.I.tally(e, dmg, fl)
 	if Net.lab.active and c.has("lab_trace") and not e.sealed() and not e.is_dummy(): Net.lab.strike(c.lab_trace, dmg)
 	var col: Color = Color("ffd23f") if iscrit else (Mods.ELEM_COLOR[el] if Mods.ELEM_COLOR.has(el) and el != 0 else Color.WHITE)
@@ -1042,6 +1047,13 @@ func _resolve(e: Enemy, one: Enemy, dmg: float, el: int, kb: Vector3, at: Vector
 		_by = saved; _aff = aff
 	if Game.has("chem") and dmg >= 0.5 and not e.sealed() and Team.reacts(e, el): Game.player.fx.react(e, dmg)
 
+func _mates(e: Enemy, one: Enemy, dmg: float, kb: Vector3, at: Vector3, c: Dictionary, steal: float, m: Dictionary) -> void:
+	## An AI teammate has hit: it looks like a friend's hit, and what it steals is its own.
+	one.last = {"by": _by, "c": c, "m": m, "t": Fx.I.now}
+	if dmg >= 0.5 and not e.sealed(): Feel.I.struck(e, dmg, kb, at, c.merged({"auth": false}, true), false, _by)
+	else: e.flash = 1.0
+	var who := doer(c); if who and dmg >= 0.5: who.combo = mini(who.combo + 1, 10); who.sip(dmg * (steal + who.stat("steal") + Weather.I.at(who.global_position).get("bite", 0.0)))
+
 func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 	if p.dead: return
 	if (p.gag or p.d.has("returns") or p.d.has("catch") or p.m.has("trophy")) and Gags.I.gone(p, on): return
@@ -1054,7 +1066,7 @@ func _finish(p: Proj, n: Vector3, on: Node3D) -> void:
 			add_zone(k, _floor(p.pos), p.xr * 1.35, 6.0, maxf(p.dmg * 0.55, 3.0), 0, c, p.m.get("steal", 0.0))
 			Sfx.at("splash", p.pos, -6.0)
 		"tele":
-			if c.auth and c.team == 0 and Game.player and not c.has("ghost"): Game.player.teleport(p.pos + n * 0.6)
+			if doer(c): doer(c).teleport(p.pos + n * 0.6)
 			Fx.shell(p.pos, 2.4, p.col, 0.35)
 		"flare": Realms.I.flare(p.pos + n * 0.8, p.col.lerp(Color.WHITE, 0.35), 14.0); add_zone("fire", _floor(p.pos), 1.8, 7.0, maxf(p.dmg * 0.5, 3.0), 0, c)
 		"fworks":
@@ -1153,26 +1165,24 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 				if d < r: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, contact, c, crit, fl, steal, m, weapon)
 				elif weapon != null and m.has("broomswing") and d < r + 1.5:
 					raw_damage(e, dmg * 0.6, el, Vector3.ZERO, contact, c, crit)
-			World.I.blast_props(pos, r * 0.85, dmg)
+			World.I.blast_props(pos, r * 0.85, dmg, by_whom(c))
 		# It throws you, whoever of you set it off. Everybody works this out for themselves, so it happens where you see yourself.
-		var pl: Player = Game.player
-		var po: Vector3 = pl.center() - pos if pl else Vector3.INF
-		if pl and po.length() < r and kb > 5.0 and not pl.down:
+		if kb > 5.0: for pl in judged():
+			var po: Vector3 = pl.center() - pos; if pl.down or po.length() >= r or pl is Mate and pl.steady(): continue
 			var push := (po.normalized() + Vector3.UP * 0.7) * kb * 0.95      # a volley throws no harder than recoil does, or than its strongest blast
 			pl.velocity = (pl.velocity + push).limit_length(maxf(maxf(pl.velocity.length(), push.length()), Player.RECOIL_TOP))
 	else:
-		var pl: Node3D = Game.player
-		if pl and pl.can_be_hit():
+		for pl in judged():
+			if not pl.can_be_hit(): continue
 			var po: Vector3 = pl.center() - pos      # as wide as the circle that was drawn for it
 			if po.length() < r: pl.hurt(dmg * lerpf(1.0, 0.5, po.length() / r), el, (po.normalized() + Vector3.UP * 0.5) * kb, c.src, false, "", c.by)
 		if Net.is_host and r > 3.0: World.I.blast_props(pos, r * 0.6, dmg)
 
 func prop_boom(pos: Vector3, r: float, dmg: float, by: int) -> void:
-	var c := {"team": 0, "auth": by == Net.my_id, "src": null, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new(), "world": 1.0}
+	var ai := by <= Mates.PID; var c := {"team": 0, "auth": by == Net.my_id or ai and Net.is_host, "src": null, "dm": 1.0, "crit": 0.0, "sp": 1.0, "spread": 0.0, "rng": RandomNumberGenerator.new(), "world": 1.0}; if ai: c["mate"] = by
 	explode(pos, r, dmg, Mods.FIRE, c, 11.0)
 	add_zone("fire", _floor(pos), r * 0.55, 5.0, 8.0, by, c)
-	var pl: Node3D = Game.player
-	if pl and by != Net.my_id and pl.center().distance_to(pos) < r: pl.hurt(14.0, 1, Vector3.ZERO, null, false, "prop")
+	for pl in judged(): if by != pl.pid and pl.center().distance_to(pos) < r: pl.hurt(14.0, 1, Vector3.ZERO, null, false, "prop")
 
 # ------------------------------------------------------------------ elemental zones
 const LEFT := 0.75             # see world()
@@ -1255,10 +1265,9 @@ func _zone_tick(z: Zone) -> void:
 			if e.dead or e.flying and not e.boss: continue      # bosses are too big to hover out of a fire
 			var o: Vector3 = e.global_position - z.pos
 			if absf(o.y) < (9.0 if e.boss and e.flying else 3.0) and Vector2(o.x, o.z).length() < z.r + e.rad * 0.5: raw_damage(e, z.dmg * 0.4, el, Vector3.ZERO, e.center(), z.c, 0.0, 0, z.steal)
-	var pl: Node3D = Game.player
-	if pl == null: return
-	var o: Vector3 = pl.global_position - z.pos
-	if absf(o.y) < 2.2 and Vector2(o.x, o.z).length() < z.r:
+	for pl in judged():
+		var o: Vector3 = pl.global_position - z.pos
+		if absf(o.y) >= 2.2 or Vector2(o.x, o.z).length() >= z.r: continue
 		if z.kind == "heal" and z.c.team == 0: pl.heal(z.dmg * 0.4, true)
 		elif z.c.team == 1 and el != 0: pl.hurt(z.dmg * 0.4, el, Vector3.ZERO, null, true, "ground", z.c.by)
 		elif z.kind == "wet": pl.wet_t = 3.0
@@ -1330,10 +1339,9 @@ func _step_teles(dt: float) -> void:
 					if not t.free: q.y = maxf(World.I.height(q.x, q.z, q.y), t.pos.y - 3.0)
 					Fx.debris(q, Color("7a5a40") if t.el == 0 else Mods.ELEM_COLOR[t.el], 5, 9.0); Fx.shell(q, t.w * 1.4, Mods.ELEM_COLOR.get(t.el, Color.WHITE), 0.35)
 				Sfx.at("boom", t.pos + t.dir * t.len * 0.4, 0.0)
-				var pl: Node3D = Game.player
-				if t.free:
-					if pl and t.dmg > 0.0 and pl.can_be_hit() and Geometry3D.get_closest_point_to_segment(pl.center(), t.pos, t.pos + t.dir * t.len).distance_to(pl.center()) < t.w + 0.6: pl.hurt(t.dmg, t.el, t.dir * 12.0, t.c.src, false, "", t.c.by)
-				elif pl and pl.can_be_hit():
+				for pl in judged(): if t.free:
+					if t.dmg > 0.0 and pl.can_be_hit() and Geometry3D.get_closest_point_to_segment(pl.center(), t.pos, t.pos + t.dir * t.len).distance_to(pl.center()) < t.w + 0.6: pl.hurt(t.dmg, t.el, t.dir * 12.0, t.c.src, false, "", t.c.by)
+				elif pl.can_be_hit():
 					var o: Vector3 = pl.global_position - t.pos; o.y = 0
 					var al := o.dot(t.dir)
 					var up: float = pl.global_position.y - maxf(World.I.height(pl.global_position.x, pl.global_position.z, pl.global_position.y), t.pos.y - 3.0)      # over the lane where you are, not where it began
@@ -1348,13 +1356,13 @@ func ring(pos: Vector3, maxr: float, speed: float, dmg: float, el: int, c: Dicti
 	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.albedo_color = Mods.ELEM_COLOR.get(el, Color("ff6070")) * 1.3; n.material_override = m
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n); n.position = pos + Vector3.UP * 0.5
-	rings.append({"n": n, "pos": pos, "r": 1.0, "max": maxr, "sp": speed, "dmg": dmg, "el": el, "c": c, "hit": false})
+	rings.append({"n": n, "pos": pos, "r": 1.0, "max": maxr, "sp": speed, "dmg": dmg, "el": el, "c": c, "hit": {}})
 	Sfx.at("ring", pos, 0.0)
 
 func forget(e: Node3D) -> void:
 	## What somebody has announced and not done yet does not happen any more: they are talking.
 	for t in teles: if t.get("c", {}).get("src") == e: t.fx = "none"; t.dur = 0.001
-	for g in rings: if g.c.get("src") == e: g.hit = true; g.max = 0.0
+	for g in rings: if g.c.get("src") == e: g.max = 0.0
 	for z in zones: if z.c.get("src") == e and z.c.get("team", 0) == 1: z.ttl = 0.0
 func _step_rings(dt: float) -> void:
 	var i := 0
@@ -1364,16 +1372,15 @@ func _step_rings(dt: float) -> void:
 		g.r += g.sp * dt
 		if g.r > g.max: g.n.queue_free(); rings.remove_at(i); continue
 		g.n.scale = Vector3(g.r, 14.0, g.r)
-		var pl: Node3D = Game.player
-		if pl and not g.hit:
+		for pl in judged(): if not g.hit.has(pl.pid):
 			var o: Vector3 = pl.global_position - g.pos; var d := Vector2(o.x, o.z).length()
 			if d > r0 - 0.7 and d < g.r + 0.5 and o.y < 1.0 and o.y > -4.0 and pl.can_be_hit():
-				g.hit = true; pl.hurt(g.dmg, g.el, Vector3(o.x, 0, o.z).normalized() * 9.0 + Vector3.UP * 7.0, g.c.src, false, "", g.c.by)
+				g.hit[pl.pid] = true; pl.hurt(g.dmg, g.el, Vector3(o.x, 0, o.z).normalized() * 9.0 + Vector3.UP * 7.0, g.c.src, false, "", g.c.by)
 		i += 1
 
 # ------------------------------------------------------------------ targeting
 func targets(team: int) -> Array:
-	return Enemies.I.list if team == 0 else ([Game.player] if Game.player and Game.player.can_be_hit() else [])
+	return Enemies.I.list if team == 0 else judged().filter(func(t): return t.can_be_hit())
 
 func nearest(p: Vector3, r: float, team: int, skip: Dictionary) -> Node3D:
 	var best: Node3D = null; var bd := r
@@ -1384,11 +1391,31 @@ func nearest(p: Vector3, r: float, team: int, skip: Dictionary) -> Node3D:
 			if who[i].hoa_hit and d - _thick[i] < bd: d = who[i].hoa_hit.nearest(p).distance_to(p)
 			if d < bd and not who[i].dead and not skip.has(who[i].eid): bd = d; best = who[i]
 	else:
-		for t in Game.players():
+		for t in Game.crew():
 			if t.down: continue
 			var d: float = t.center().distance_to(p)
 			if d < bd: bd = d; best = t
 	return best
+
+# ------------------------------------------------------------------ AI teammates
+# Their shots carry "mate" in the context, whoever may be gone by the time they land. The host deals their damage, so on its machine two of
+# them could be confused: these say who it really was.
+static func doer(c: Dictionary) -> Node3D:
+	## Whoever on this machine has cast this in person: the player or an AI teammate that runs here. Nobody for a friend's shot, a monster's or a copy's.
+	if not c.auth or c.team != 0 or c.has("ghost"): return null
+	return Game.player if not c.has("mate") else Mates.I.by_id(c.mate)
+static func ours(c: Dictionary) -> bool: return c.auth and not c.has("mate")      # the player's own, with everything that is only for them: numbers, the camera, perks
+static func by_whom(c: Dictionary) -> int: return c.get("mate", Net.my_id)
+static func stat_of(who: Node3D, k: String) -> float: return who.stat(k) if who is Mate else Game.stat(k)
+static func powers_of(who: Node3D) -> Array: return who.powers if who is Mate else Game.powers
+static func judged() -> Array:
+	## Whose wounds this machine decides about: its player, and on the host the AI teammates.
+	if Mates.here.is_empty(): return [Game.player] if Game.player else []
+	return ([Game.player] if Game.player else []) + Mates.here
+func bill(c: Dictionary, h: Array) -> void:
+	## A hit for the host, on the account of whoever it belongs to.
+	if not c.has("mate"): hits.append(h)
+	elif Net.is_host: Mates.I.hits.get_or_add(c.mate, []).append(h)
 
 func hostile_ctx(src: Node3D, dm: float, sp := 0.6, seed := 0, how := "hit") -> Dictionary:
 	## how: what to tell whoever dies of it, see Player.last_words().
