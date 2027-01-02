@@ -522,7 +522,10 @@ var _sky := {}                 # monster -> the biome it stands in
 func _look_up() -> void:
 	if _stepping and _seen: return
 	_seen = true; _who = Enemies.I.list; var n := _who.size(); _mid.resize(n); _wide.resize(n); _thick.resize(n); _all = range(n)
-	for i in n: var e: Enemy = _who[i]; _mid[i] = e.center(); _wide[i] = e.rad; _thick[i] = e.hr
+	for i in n:
+		var e: Enemy = _who[i]
+		_mid[i] = e.center(); _wide[i] = e.rad
+		_thick[i] = e.hoa_hit.extent if e.hoa_hit else e.hr
 var _cells := {}               # patch -> who is around it, as places in Enemies.list, in order
 var _sorted := false
 var _nobody: Array = []
@@ -820,13 +823,19 @@ func _touch(p: Proj, a: Vector3, b: Vector3) -> bool:
 	_look_up(); var mid := _mid; var thick := _thick; var who := _who
 	for i: int in around(a, r + L):
 		var q := mid[i]; var ox := q.x - a.x
-		if ox > 9.0 or ox < -9.0: continue
+		if absf(ox) > maxf(9.0, thick[i] + r + L): continue
 		var reach := thick[i] + r; var oz := q.z - a.z
 		if ox * ox + oz * oz > (reach + L) * (reach + L): continue
 		var e: Enemy = who[i]
 		if p.hit.has(e.eid) or e.dead: continue
 		var cp := a
-		if e.hs > 0.0:             # same capsule the crosshair and hitscan rays see
+		if e.hoa_hit:
+			# The large model needs no extra aim margin. Use the projectile's
+			# swept radius against the same panels as the sight, including at rest.
+			cp = e.hoa_hit.cast(a, b, p.r)
+			if not cp.is_finite(): continue
+			q = cp
+		elif e.hs > 0.0:             # same capsule the crosshair and hitscan rays see
 			if L < 0.001: q.y = clampf(a.y, q.y - e.hs, q.y + e.hs)
 			else: var two := Geometry3D.get_closest_points_between_segments(a, b, q - Vector3.UP * e.hs, q + Vector3.UP * e.hs); cp = two[0]; q = two[1]
 		elif L >= 0.001: cp = Geometry3D.get_closest_point_to_segment(q, a, b)
@@ -947,13 +956,13 @@ var _clank := -9.0
 var _by := ""                  # the module whose shot is landing right now
 var _aff := {}                 # and what it leaves on whoever it hits, see Gags
 const SURE := Mods.F_CRITWET | Mods.F_CRITBURN | Mods.F_CRITOIL | Mods.F_CRITTOX | Mods.F_CRITICE | Mods.F_OPEN
-func blade_cut(p: Proj, e: Enemy, dmg: float) -> void:
+func blade_cut(p: Proj, e: Enemy, dmg: float, at: Vector3) -> void:
 	# A rapid cut carries no projectiles, payload or extra on-hit spells.
 	var was := _by
 	_by = p.d.id
 	var flags := p.fl & (SURE | Mods.F_CRITX | Mods.F_NEAR)
 	var m := {"n_critx": Mods.n(p.m, "n_critx"), "n_near": Mods.n(p.m, "n_near")}
-	raw_damage(e, dmg, 0, Vector3.ZERO, e.center(), p.c, p.crit, flags, p.m.get("steal", 0.0), m, p, true)
+	raw_damage(e, dmg, 0, Vector3.ZERO, at, p.c, p.crit, flags, p.m.get("steal", 0.0), m, p, true)
 	_by = was
 
 func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, crit := 0.0, fl := 0, steal := 0.0, m := {}, weapon: Proj = null, repeat := false) -> void:
@@ -1148,9 +1157,13 @@ func explode(pos: Vector3, r: float, dmg: float, el: int, c: Dictionary, kb := 8
 				var o := mid[i] - pos; var d := maxf(o.length() - wide[i], 0.0)
 				var e: Enemy = who[i]
 				if e.dead: continue
-				if d < r: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, e.center(), c, crit, fl, steal, m, weapon)
+				var contact := mid[i]
+				if e.hoa_hit:
+					contact = e.hoa_hit.nearest(pos)
+					d = contact.distance_to(pos)
+				if d < r: raw_damage(e, dmg * lerpf(1.0, 0.45, d / r), el, (o.normalized() + Vector3.UP * 0.4) * kb, contact, c, crit, fl, steal, m, weapon)
 				elif weapon != null and m.has("broomswing") and d < r + 1.5:
-					raw_damage(e, dmg * 0.6, el, Vector3.ZERO, e.center(), c, crit)
+					raw_damage(e, dmg * 0.6, el, Vector3.ZERO, contact, c, crit)
 			World.I.blast_props(pos, r * 0.85, dmg, by_whom(c))
 		# It throws you, whoever of you set it off. Everybody works this out for themselves, so it happens where you see yourself.
 		if kb > 5.0: for pl in judged():
@@ -1374,6 +1387,7 @@ func nearest(p: Vector3, r: float, team: int, skip: Dictionary) -> Node3D:
 		_look_up(); var mid := _mid; var wide := _wide; var who := _who
 		for i in mid.size():
 			var d := mid[i].distance_to(p) - wide[i]
+			if who[i].hoa_hit and d - _thick[i] < bd: d = who[i].hoa_hit.nearest(p).distance_to(p)
 			if d < bd and not who[i].dead and not skip.has(who[i].eid): bd = d; best = who[i]
 	else:
 		for t in Game.crew():

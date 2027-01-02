@@ -34,6 +34,9 @@ var shown := 0.0               # seconds the health bar stays visible
 var rig: Rig
 var smooth := Smooth.new()
 var body: AnimatableBody3D
+const HoaCollision = preload("res://actors/hoa_collision.gd")
+var hoa_skeleton: Skeleton3D
+var hoa_hit: HoaCollision
 var power: Power
 var aura := Color(0, 0, 0, 0)
 var dm := 0.5
@@ -159,6 +162,10 @@ func _hitbox(r: float, hh: float) -> void:
 	hr = r if hh > r else maxf(r, hh); hs = maxf(hh + 0.15 - r, 0.0) if hh > r else 0.0
 	body = AnimatableBody3D.new(); body.sync_to_physics = false
 	body.collision_layer = 4; body.collision_mask = 0; body.set_meta("enemy", self)
+	if hoa_skeleton:
+		add_child(body)
+		hoa_hit = HoaCollision.new(hoa_skeleton, body)
+		return
 	var cs := CollisionShape3D.new()
 	if hh > r: var c := CapsuleShape3D.new(); c.radius = r; c.height = hh * 2.0 + 0.3; cs.shape = c
 	else: var s := SphereShape3D.new(); s.radius = maxf(r, hh); cs.shape = s
@@ -559,7 +566,7 @@ func _looks(p: Node3D) -> bool:
 	var a: float = p.yaw if "yaw" in p else p.rig.rotation.y
 	var o: Vector3 = center() - p.center(); return o.length() < 60.0 and Vector3(o.x, 0, o.z).normalized().dot(Vector3(-sin(a), 0, -cos(a))) > 0.62
 
-func ram_w() -> float: return rad + 1.0      # what the red lane shows is what hits
+func ram_w() -> float: return HoaCollision.MOW_HALF_WIDTH if hoa_hit else rad + 1.0      # what the red lane shows is what hits
 
 func _charge(dt: float, to: Vector3, dist: float) -> bool:
 	## Lines up in a red lane, then runs down it. True while it is busy with that.

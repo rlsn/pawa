@@ -200,7 +200,10 @@ func _move(dt: float) -> void:
 	if dash_t > 0.0:
 		dash_t -= dt; velocity = dash_dir * 33.0; if not dive: velocity.y = maxf(velocity.y, 0.5)
 		if dash_t <= 0.0: velocity = dash_dir * maxf(sp, 14.0)
-	move_and_slide(); _bounds(); Waves.I.hold(self)
+	move_and_slide(); var foe := Game.boss
+	if is_instance_valid(foe) and foe.hoa_hit and dash_t <= 0.0 and not down and foe.mode != "charge" and foe.intro <= 0.0 and global_position.distance_squared_to(foe.global_position) < 144.0:      # not through its legs, see Player
+		var push := foe.hoa_hit.separate(global_position, dt); if push.length_squared() > 0.000001: move_and_collide(push)
+	_bounds(); Waves.I.hold(self)
 	if pad_t <= 0.0 and not down and Engine.get_physics_frames() % 4 == 0: for q in Game.poi.pads: if Vector2(q.p.x - global_position.x, q.p.z - global_position.z).length() < 1.6 and absf(global_position.y - q.p.y) < 1.2: pad_t = 0.8; launch(q.v); Sfx.at("pad", q.p, -6.0)
 
 func _wade(wish: Vector3) -> void:
