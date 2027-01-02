@@ -13,7 +13,7 @@ class Proj:
 	var age := 0.0; var life := 1.0
 	var dmg := 0.0; var xr := 0.0; var xd := 0.0; var r := 0.25; var g := 0.0
 	var bounce := 0; var pierce := 0; var el := 0; var fl := 0; var tr := 0
-	var home := 0.0; var kb := 2.0; var crit := 0.05; var chain := 0; var split := 0; var size := 1.0
+	var home := 0.0; var kb := 2.0; var shove := 0.0; var crit := 0.05; var chain := 0; var split := 0; var size := 1.0
 	var trig := 0; var tt := 0.0; var sub = null
 	var hit := {}; var wind := Vector3.ZERO; var dead := false; var tick := 0.0; var trail := 0.0; var tgt: Node3D; var retgt := 0.0
 	var side: Vector3; var phase := 0.0; var back := false; var spin := 0.0; var col: Color; var org: Vector3; var dirv: Vector3; var depth := 0; var burst := 0; var held := false; var did := false; var bred := false; var blown := false
@@ -300,6 +300,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	if d.has("stag"): _stag += 1; p.vel *= 1.0 + d.stag * (_stag % int(d.n))
 	p.bounce = d.b + int(m.get("bounce", 0)); p.pierce = d.p + int(m.get("pierce", 0))
 	p.home = d.home + m.get("home", 0.0); p.kb = (0.0 if d.get("melee", false) and c.team == 0 and not d.get("flings", false) else d.k) + m.get("kb", 0.0)      # whoever fights up close wants them to stay there
+	p.shove = p.kb if Mods.shoves(d) else m.get("kb", 0.0)      # and so do their friends: kb is for blasts, shove for who is hit by the shot itself
 	p.crit = d.cr + m.get("crit", 0.0) + c.crit; p.chain = d.chain + int(m.get("chain", 0)); p.split = int(m.get("split", 0))
 	p.trig = e[1]; p.tt = e[2]; p.sub = e[3]; p.hop = d.get("hop", 0) + int(m.get("hop", 0)) if d.type == Mods.T.PROJ else 0
 	if p.trig == Mods.TRIG_DRIP: p.tt = 0.1
@@ -416,7 +417,7 @@ func _hitscan(p: Proj, dir: Vector3) -> void:
 			if cp.distance_to(pc) < 0.85: Game.player.hurt(p.dmg, p.el, dir * p.kb, c.src, false, "", c.by)
 		if wall:
 			last = to; _beam(p, from, to); _stopped(to, wall)
-			if wall.mirror and is_instance_valid(c.src): Fx.beam(to, c.src.center(), Color("ffe27a"), 0.34, 0.16); if c.src is Enemy: raw_damage(c.src, minf(p.dmg / maxf(c.dm, 0.1) * 1.6, 160.0 / c.get("copy", 1)), p.el, (c.src.center() - to).normalized() * p.kb, c.src.center(), world(wall.c))      # like _bounce_back()
+			if wall.mirror and is_instance_valid(c.src): Fx.beam(to, c.src.center(), Color("ffe27a"), 0.34, 0.16); if c.src is Enemy: raw_damage(c.src, minf(p.dmg / maxf(c.dm, 0.1) * 1.6, 160.0 / c.get("copy", 1)), p.el, (c.src.center() - to).normalized() * p.shove, c.src.center(), world(wall.c))      # like _bounce_back()
 			return
 		if h.is_empty():
 			last = to; _beam(p, from, to); ended = true; break
@@ -903,7 +904,7 @@ func _strike(p: Proj, e: Node3D, dir: Vector3, at: Vector3, mult := 1.0, fx := t
 			from = t.center(); _linked += 1
 			if _linked <= LINKS: _damage(p, t, p.dmg * 0.6, Vector3.ZERO, from)
 			else: _late.append([t, _grown(p, p.dmg * 0.6), p.el, p.c, p.crit, p.fl, p.m.get("steal", 0.0), p.d.id, p.m]); _landed(p)      # as the shot is now: it flies on, and may change hands
-	_damage(p, e, p.dmg * mult, dir * p.kb, at, p.hand)
+	_damage(p, e, p.dmg * mult, dir * p.shove, at, p.hand)
 
 func _credit(p: Proj) -> void:
 	## Taking Credit: a part of what the strongest of your other shots around here would do.
@@ -1018,7 +1019,7 @@ func raw_damage(e: Node3D, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dic
 # Countersign and the return cut are shares of final damage. Do not apply
 # criticals, vulnerability and armour to that share a second time.
 func _resolve(e: Enemy, one: Enemy, dmg: float, el: int, kb: Vector3, at: Vector3, c: Dictionary, iscrit := false, fl := 0, steal := 0.0, m := {}, weapon: Proj = null, repeat := false, plate := 1.0, woe := {}, on := false, aff := {}) -> void:
-	if dmg < 0.5 and el == 0 and kb == Vector3.ZERO and woe.is_empty() and (weapon == null or dmg <= 0.0): return
+	if dmg <= 0.0 and el == 0 and kb == Vector3.ZERO and woe.is_empty(): return      # however small, a hit is a hit
 	var other := 0; if e.boss and _by != "": other = 4 if _by != e.used else 8; e.used = _by      # another module than the last one, or the same, see Boss.struck
 	hits.append([e.eid, dmg, el, kb, int(iscrit) | (2 if fl & Mods.F_FREEZE else 0) | (32 if fl & Mods.F_HEX else 0) | other | (16 if _by != "" and Mods.get_mod(_by).get("melee", false) else 0)] + ([woe] if not woe.is_empty() else [])); Gags.I.fought = Fx.I.now; one.last = {"by": _by, "c": c, "m": m, "t": Fx.I.now}; if on and not e.sealed(): Gags.I.after(one, dmg, m, aff, c)
 	if not e.sealed(): Sigs.I.tally(e, dmg, fl)
