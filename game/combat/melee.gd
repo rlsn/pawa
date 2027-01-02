@@ -38,6 +38,7 @@ static func pierced(e: Enemy, at: Vector3, dir: Vector3, r: float, size: float) 
 	if r < 0.01: return false
 	var mid := e.center()
 	var tip := at + dir * r
+	if e.hoa_hit: return e.hoa_hit.cast(at, tip, 0.19 * size).is_finite()
 	var radius := maxf(e.hr, e.rad) + 0.19 * size
 	if e.hs > 0.0:
 		var half := Vector3.UP * e.hs
@@ -67,14 +68,16 @@ static func begin(p: Combat.Proj, dir: Vector3, depth: int) -> void:
 static func _turn(p: Combat.Proj) -> void:
 	## Finds whoever you swing at within its reach, and turns the swing to them. Your feet stay where they are.
 	if not p.held or p.c.team != 0: return
-	var r := reach(p); var best := 1e9; var on: Enemy; var f := Vector3(p.dirv.x, 0.0, p.dirv.z).normalized()
+	var r := reach(p); var best := 1e9; var aim := Vector3.INF; var f := Vector3(p.dirv.x, 0.0, p.dirv.z).normalized()
 	for e: Enemy in Enemies.I.list:
-		if e.dead or absf(e.center().y - p.pos.y) * 0.6 - e.rad > r: continue
-		var o := e.center() - p.pos; o.y *= 0.6; var g := o.length() - e.rad; if g > r: continue
+		if e.dead: continue
+		var point := e.hoa_hit.nearest(p.pos, p.dirv, r, 2.0 * AIM) if e.hoa_hit else e.center()
+		if not point.is_finite() or point.is_equal_approx(p.pos): continue
+		var o := point - p.pos; o.y *= 0.6; var g := o.length() - (0.0 if e.hoa_hit else e.rad); if g > r: continue
 		var a := rad_to_deg(f.angle_to(Vector3(o.x, 0.0, o.z))) if g > 0.7 else 0.0; if a > AIM: continue
 		var s := g + a * 0.06
-		if s < best and Combat.I._ray(p.pos, e.center(), 1).is_empty(): best = s; on = e
-	if on != null: p.dirv = (on.center() - p.pos).normalized()
+		if s < best and Combat.I._ray(p.pos, point, 1).is_empty(): best = s; aim = point
+	if aim.is_finite(): p.dirv = (aim - p.pos).normalized()
 
 static func _arm(p: Combat.Proj, u: float) -> void:
 	## Where the swing of the hand is: 1 drawn back, 0 through.
@@ -132,6 +135,13 @@ static func _within(q: Vector3, rad: float, from: Vector3, dir: Vector3, r: floa
 	if cone >= 360.0 or L < rad + 0.7: return true
 	return o.angle_to(Vector3(dir.x, dir.y * 0.6, dir.z)) < deg_to_rad(cone * 0.5) + asin(clampf(rad / L, 0.0, 1.0))
 
+static func contact(e: Enemy, at: Vector3, dir: Vector3, r: float, cone: float, spear := false, size := 1.0) -> Vector3:
+	if e.hoa_hit:
+		if spear: return e.hoa_hit.cast(at, at + dir * r, 0.19 * size) if r >= 0.01 else Vector3.INF
+		return e.hoa_hit.nearest(at, dir, r, cone)
+	if spear: return e.center() if pierced(e, at, dir, r, size) else Vector3.INF
+	return e.center() if _within(e.center(), e.rad, at, dir, r, cone) else Vector3.INF
+
 static func _sweep_alpacas(p: Combat.Proj, dir: Vector3, r: float, cone: float) -> void:
 	## The whole arc pushes grazers, without making them targets for combos or follow-up attacks.
 	if p.c.team != 0 or not p.c.auth or not World.I.pasture.active: return
@@ -152,6 +162,7 @@ static func _hit(p: Combat.Proj, dir: Vector3, cone: float, first_time: bool) ->
 	## Everybody in the arc, nearest first. A trigger goes off at each of them, or else at the wall.
 	var C := Combat.I; var c := p.c; var r := reach(p); var from := p.pos; var on: Node3D = null; p.age = maxf(p.age, 0.0)
 	var blade_id: bool = p.d.id == "divineblade"
+	var points := {}
 	if blade_id:
 		r = thrust_length(from, dir, r)
 		I.blade(from, dir, r, p, 0.24)
@@ -164,13 +175,17 @@ static func _hit(p: Combat.Proj, dir: Vector3, cone: float, first_time: bool) ->
 		_sweep_alpacas(p, dir, r, cone)
 		var l := Enemies.I.list.filter(func(e):
 			if e.dead: return false
-			if blade_id: return pierced(e, from, dir, r, p.size) and C._ray(from, e.center(), 1 | 8).is_empty()
-			return _within(e.center(), e.rad, from, dir, r, cone) and (p.fl & Mods.F_PHASE != 0 or C._ray(from, e.center(), 1).is_empty()))
-		l.sort_custom(func(a, b): return a.center().distance_squared_to(from) < b.center().distance_squared_to(from))
+			var q := contact(e, from, dir, r, cone, blade_id, p.size)
+			if not q.is_finite(): return false
+			if (blade_id or not p.fl & Mods.F_PHASE) and not C._ray(from, q, 1 | 8 if blade_id else 1).is_empty(): return false
+			points[e] = q
+			return true)
+		l.sort_custom(func(a, b): return points[a].distance_squared_to(from) < points[b].distance_squared_to(from))
 		for e in l:
-			var o: Vector3 = (e.center() - from).normalized(); var push := (o + Vector3(dir.x, 0.0, dir.z) * 0.5 + Vector3.UP * 0.25).normalized(); p.hit[e.eid] = true
-			C._strike(p, e, push, e.center() - o * e.rad * 0.8)
-			if on != null and first_time and p.trig == Mods.TRIG_HIT and p.sets < Power.SETS - 1: C._trigger(p, e.center(), o, false)      # the first one gets it from _finish() below
+			var q: Vector3 = points[e]
+			var o: Vector3 = (q - from).normalized(); var push := (o + Vector3(dir.x, 0.0, dir.z) * 0.5 + Vector3.UP * 0.25).normalized(); p.hit[e.eid] = true
+			C._strike(p, e, push, q if e.hoa_hit else q - o * e.rad * 0.8)
+			if on != null and first_time and p.trig == Mods.TRIG_HIT and p.sets < Power.SETS - 1: C._trigger(p, q, o, false)      # the first one gets it from _finish() below
 			if on == null: on = e; p.fl &= ~Mods.F_COPY      # one copy per swing, or a crowd would never stop copying
 		BladeSkills.rim(p, from, dir, r, cone)
 	var wall := {}
@@ -187,7 +202,7 @@ static func _hit(p: Combat.Proj, dir: Vector3, cone: float, first_time: bool) ->
 	if on == null and wall.is_empty():      # nothing but air
 		if kind in [Mods.TRIG_TIMER, Mods.TRIG_DEATH, Mods.TRIG_DRIP] and p.d.kind == "swing": C._trigger(p, from + dir * r, dir)
 		return
-	p.back = true; p.dirv = dir; var was := p.pos; var v := p.vel; p.vel = Vector3.ZERO; p.pos = on.center() if on else wall.position + wall.normal * 0.1
+	p.back = true; p.dirv = dir; var was := p.pos; var v := p.vel; p.vel = Vector3.ZERO; p.pos = points.get(on, on.center()) if on else wall.position + wall.normal * 0.1
 	C._finish(p, -dir if on else wall.normal, on)
 	p.dead = false; p.pos = was; p.vel = v; p.dirv = dir; p.xr = 0.0; p.split = 0
 

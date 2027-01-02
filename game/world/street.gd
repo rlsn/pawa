@@ -7,8 +7,17 @@ var lit := 0.0
 func _ready() -> void:
 	var a := Geo.arena("hoa"); var at := Vector3(a.p.x, 0.0, a.p.y) + Vector3(0, 0, -17.0); at.y = World.I.height(at.x, at.z); position = at
 	var b := Boss.new(); b.name = "house"; add_child(b); b.exhibit("hoa"); b.set_process(false); b.visuals(0.016); b.rotation.y = PI      # its door looks at the middle of the lawn
-	for n in ["arml", "armr", "leg0", "leg1", "leg2", "leg3", "sh0", "sh1", "sh2", "sh3", "sh4"]: b.nodes[n].visible = false
-	b.root.scale = Vector3.ONE; b.nodes.body.position = Vector3(0, 2.3, 0); b.nodes.body.rotation = Vector3.ZERO; _solid(Vector3.ZERO, Vector3(6.4, 7.0, 5.4))
+	b.root.scale = Vector3.ONE
+	if b.hoa_visual:
+		b.hoa_visual.park()
+		# The parked façade has the same footprint as the moving shell.
+		_solid(Vector3.ZERO, Vector3(5.96, 4.0, 5.96))
+		_solid(Vector3(0, 4.0, 0), Vector3(5.96, 0.7, 3.0))
+		_solid(Vector3(0, 4.7, 0), Vector3(5.96, 0.6, 1.4))
+		_solid(Vector3(-3.22, 0.28, -0.44), Vector3(0.55, 1.96, 2.95))
+	else:
+		for n in ["arml", "armr", "leg0", "leg1", "leg2", "leg3", "sh0", "sh1", "sh2", "sh3", "sh4"]: b.nodes[n].visible = false
+		b.nodes.body.position = Vector3(0, 2.3, 0); b.nodes.body.rotation = Vector3.ZERO; _solid(Vector3.ZERO, Vector3(6.4, 7.0, 5.4))
 	var m := Mk.new(); m.box(Vector3(6.2, 0.03, 4.0), Vector3(3.6, 0.06, 12.0), Color("b9b4aa")); m.at(Vector3(6.2, 0.05, 3.6)); Boss.car(m, 0); m.at()      # Boss.car leaves the pen at a wheel
 	for i in 9: for s in [-1.0, 1.0]: m.box(Vector3(s * (9.6 + 0.0), 0.5, -2.0 + i * 1.2), Vector3(0.12, 1.0, 0.5), Color("fffdf2"), 0.7)
 	m.cyl(Vector3(-2.6, 1.5, 3.4), 0.06, 0.08, 3.0, Color("3a4152"), 6); m.box(Vector3(-2.6, 3.1, 3.4), Vector3(0.5, 0.6, 0.5), Color(1, 1, 1, 0))

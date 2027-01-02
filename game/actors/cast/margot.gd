@@ -65,13 +65,46 @@ func _last() -> float:         # everything that was still on the list
 	for i in 4: _then(0.8 + gap * i, func(): _slam(_place(i, 2.0, 5.0), i == 3, 0.95))
 	return maxf(SPELL, 1.5 + gap * 4.0)
 
+func _outside() -> void:
+	super()
+	if hoa_visual: hoa_visual.cue("out", [])
+
 func on_act(k: String, a: Array) -> void:
+	if hoa_visual and k in ["drop", "lamp", "window", "bow"]: hoa_visual.cue(k, a)
 	match k:
 		"slam": swing = 1.0; Fx.debris(a[0], Color("8a7a5a"), 14 if a[1] else 7, 9.0); Fx.shell(a[0], 6.0 if a[1] else 4.0, Color("ffd98a"), 0.35, true); Fx.I.add_shake(0.45 if a[1] else 0.2); Sfx.at("thwack", a[0], 3.0, 0.7 if a[1] else 1.0); Sfx.at("boom" if a[1] else "thud", a[0], -2.0)
 		"drop": thrown = [a[0], a[1], 0.0]; doll.arm.l = 1.0; Sfx.at("swing", position, 0.0, 0.5)
 		"window": Fx.light(a[0] + Vector3.UP * 3.0, Color("ffd98a"), 5.0, 9.0, 1.0); Fx.beam(a[0], a[0] + Vector3.UP * 5.0, Color("ffd98a"), 0.9, 1.0); Sfx.at("slot", a[0], -6.0, 1.3)
-		"lamp": _dark(); lamp = [a[0], a[1], 0.0]; lamp_node = Combat.I._tele_node(a[0], LAMP_R, Color("ffd23f")); Game.ui.talk.lamp = [a[0], LAMP_R]; Sfx.at("chime", a[0], 0.0, 0.8)
+		"lamp": _carry([a[0], a[1], 0.0]); Sfx.at("chime", a[0], 0.0, 0.8)
 		_: super(k, a)
+func _carry(data: Array) -> void:
+	_dark()
+	lamp = data
+	lamp_node = Combat.I._tele_node(lamp[0], LAMP_R, Color("ffd23f"))
+	Game.ui.talk.lamp = [lamp[0], LAMP_R]
+
+func state() -> Dictionary:
+	var d := super()
+	if out and hoa_visual:
+		d.pet = [pet, pet_yaw, out_t, thrown.duplicate(), lamp.duplicate(), bow_t, bow_len, rest_t]
+	return d
+
+func reseal(l: Array) -> void:
+	super(l)
+	if not hoa_visual or not saved.has("pet") or not saved.has("hoa"): return
+	var p: Array = saved.pet
+	if not out: _outside()
+	pet = p[0]; pet_yaw = p[1]; out_t = p[2]; thrown = p[3].duplicate()
+	bow_t = p[5]; bow_len = p[6]
+	if p.size() > 7: rest_t = p[7]
+	hoa_visual.restore(saved.hoa)
+	if p[4].is_empty():
+		if not lamp.is_empty(): _dark()
+	elif not lamp.is_empty() and lamp[0] == p[4][0]:
+		lamp = p[4].duplicate()
+	else:
+		_carry(p[4].duplicate())
+
 func _dark() -> void:
 	lamp.clear(); if Game.ui: Game.ui.talk.lamp = []
 	if is_instance_valid(lamp_node): lamp_node.queue_free()
@@ -92,6 +125,7 @@ func _shell(dt: float) -> void:
 		if u < 0.4: var v := u / 0.4; pet = was.lerp(q + Vector3.UP * 34.0, v * v); k = lerpf(DOG, 1.0, v)
 		elif u < 1.0: var v := (u - 0.4) / 0.6; pet = q + Vector3.UP * 34.0 * (1.0 - v * v); k = 1.0
 		else:
+			if hoa_visual and thrown[2] - dt < thrown[1]: hoa_visual.cue("landing", [])
 			if thrown[2] - dt < thrown[1]: Fx.smoke(q, Color(0.6, 0.55, 0.48), 12, 3.0); Fx.debris(q, Color("a8483e"), 18, 11.0); Fx.I.add_shake(0.6); Sfx.at("boom_big", q, 0.0, 1.1)
 			pet = q; k = lerpf(1.0, DOG, smoothstep(0.35, 0.65, thrown[2] - thrown[1])); if thrown[2] > thrown[1] + 0.65: thrown.clear()
 	elif not lamp.is_empty(): pet = pet.lerp(lamp[0], 1.0 - exp(-dt * 7.0)); k = 0.42
@@ -101,7 +135,12 @@ func _shell(dt: float) -> void:
 		else: pet_yaw = lerp_angle(pet_yaw, yaw, 1.0 - exp(-dt * 3.0))
 	if not lamp.is_empty():
 		lamp[1] -= dt; lamp[2] += dt; if lamp_node: lamp_node.material_override.set_shader_parameter("prog", clampf(lamp[2] / 1.5, 0.0, 1.0))
-		if fmod(bt, 0.25) < dt: Fx.light(lamp[0] + Vector3.UP * 3.5, Color("ffd98a"), 5.0, 15.0, 0.4)
+		if not hoa_visual and fmod(bt, 0.25) < dt: Fx.light(lamp[0] + Vector3.UP * 3.5, Color("ffd98a"), 5.0, 15.0, 0.4)
 		if lamp[1] <= 0.0: _dark()
 	root.top_level = true; root.global_transform = Transform3D(Basis(Vector3.UP, pet_yaw).scaled(Vector3.ONE * k), pet)
+	if hoa_visual:
+		var step := pet - was if thrown.is_empty() and lamp.is_empty() else Vector3.ZERO
+		hoa_visual.pose(dt, step / k, pet_yaw, 0.0, "", 3, 0.0, false)
+		if not lamp.is_empty() and fmod(bt, 0.25) < dt: Fx.light(hoa_visual.at("FX_lamp"), Color("ffd98a"), 5.0, 15.0, 0.4)
+		return
 	for q in 4: nodes["leg%d" % q].rotation.x = sin(trot + (0.0 if q in [0, 3] else PI)) * 0.6 * clampf(Vector2(pet.x - was.x, pet.z - was.z).length() / maxf(dt, 0.001) * 0.3, 0.0, 1.0)
