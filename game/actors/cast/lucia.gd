@@ -1,8 +1,7 @@
 extends Persona
-## LUCIA, once somebody has said yes. She fights with what is on her desk: coffee, notes, a stapler. With every promotion there is more on it, she gets a
-## little better at it and a little less sorry, and she still runs away when she has lost. What she is not saying is in core/tales/lucia.gd.
+## LUCIA, once somebody has said yes. She fights with what is on her desk: coffee, notes, a stapler. With every promotion it looks a
+## little more expensive, she is a little less sorry, and she still runs away when she has lost. What she is not saying is in core/tales/lucia.gd.
 
-const SINCE := {"lucia_meeting": 2, "lucia_delegate": 2, "lucia_chart": 3, "lucia_deadline": 3, "lucia_personal": 4, "lucia_two": 4}      # what she learns with each promotion
 const TABLE := 7.4             # who sits at it is safe
 static var shapes := {}        # what stands around, built once
 
@@ -11,14 +10,8 @@ var relaxed := false              # it is all said, and this is only for fun
 var pile: MeshInstance3D       # what she carries in the other hand
 
 func _init() -> void:
-	who = "lucia"; split = 1.0; var t: Tale = Story.tale("lucia"); if t: n = t.rank(); relaxed = t.after()
+	who = "lucia"; var t: Tale = Story.tale("lucia"); if t: n = t.rank(); relaxed = t.after()
 	cards = {"coffee": "Everybody's Coffee", "notes": "Taking Notes", "papers": "Those Were in Order", "filing": "Alphabetical Order", "staple": "Copy, Copy, Copy", "sorry": "Sorry, Sorry, Sorry", "meeting": "Five Minutes, Everybody", "delegate": "Delegation", "chart": "This Box Is You", "deadline": "The Deadline Has Moved", "personal": "Nothing Personal", "two": "My Two O'Clock", "five": "Five O'Clock"}
-func acts() -> Array:
-	## Six at least. As long as a half holds fewer, she uses whatever she has learned so far.
-	var knows := func(k): return SINCE.get(k, 1) <= (4 if relaxed else n)
-	var l: Array = super().filter(knows)
-	return l if l.size() >= 6 else (ACTS[type][0] + ACTS[type][1]).filter(knows)
-const STURDY := 0.32; const STURDIER := 0.04      # and so much more every time she has been promoted
 func _v(d: Dictionary) -> void: super({"c2": 6 if relaxed else [1, 13, 3, 9][n - 1]}.merged(d, true))
 func bark(k: String) -> void: if k in SAID: var s := k + ("h" if relaxed else str(n)); Story.bark(who, s if Story.BARKS.lucia.has(s) else k)
 func spoils(rng: RandomNumberGenerator, lv: int, b: int) -> Dictionary:

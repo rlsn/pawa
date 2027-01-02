@@ -109,7 +109,7 @@ func fell(e: Enemy) -> bool:
 const FALL := 1.15             # seconds a boss takes to go
 func toppled(e: Boss) -> void:
 	## A boss does not just vanish. It stands there, bursting, and everybody who is near sees it go in slow motion.
-	if e is Lady or e is Persona or e.rig == null or World.I.cam_pos.distance_to(e.global_position) > 130.0: return      # they do not fall
+	if e is Lady or e is Persona and e.human() or e.rig == null or World.I.cam_pos.distance_to(e.global_position) > 130.0: return      # they do not fall
 	straighten(e); var r := e.rig; var g := r.global_transform; e.remove_child(r); add_child(r); r.global_transform = g; r.fx(1.0, Color(r.glow, 1.0))
 	bodies.append({"rig": r, "at": e.center(), "rel": g.origin - e.center(), "t": 0.0, "life": FALL, "hold": 0.0, "next": 0.0, "boss": true, "c": r.glow, "rad": e.rad}); slow(130, 700, 0.05); Fx.I.shake = maxf(Fx.I.shake, 0.7)
 

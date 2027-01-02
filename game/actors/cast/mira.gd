@@ -1,6 +1,6 @@
 extends Persona
-## HERMIT CRUISE, and whose party it is. The first half is the crab with the ship on its back. Then MIRA, REPLY ALL, comes down the gangway and hosts you to
-## death: everything she does is something people do at parties. The crab stays on as the DJ. Her story, and her sister's, is in core/tales/sisters.gd.
+## MIRA, REPLY ALL. Her party was on the back of HERMIT CRUISE. The ship is gone, the crab is the DJ now, and whoever turns up at what is left of it is
+## hosted to death: everything she does is something people do at parties. Her story, and her sister's, is in core/tales/sisters.gd.
 
 const CRAB := 0.26             # so much smaller is it then
 const INKS := [[6, 1], [5, 6], [1, 13], [14, 5], [8, 6]]      # confetti comes in every colour, but each handful in two
@@ -14,11 +14,8 @@ var props_m: Array = []        # what stands around for a while: [node, seconds 
 var candles: Array = []        # [place, still lit]
 var candle_n: Array = []       # and their flames, on every screen: [node, the circle around it]
 
-func _init() -> void: who = "mira"; cards = {"mira_photo": "Group Photo", "mira_conga": "Conga Line", "mira_streamers": "Streamers", "mira_confetti": "Confetti Cannons", "mira_replyall": "Reply All", "mira_candles": "Blow Out the Candles", "mira_song": "One More Song"}
-func _v(d: Dictionary) -> void:
-	if out: hue += 1; var k: Array = INKS[hue % INKS.size()]; d = {"look": Barrage.PIXEL, "c": k[0], "c2": k[1]}.merged(d, true)
-	super(d)
-func _counter() -> String: var a := super(); return "mira_confetti" if a == "scuttle" and out else a      # the party comes to whoever stays outside
+func _init() -> void: who = "mira"; brings = "hermit"; cards = {"mira_pinata": "Piñata", "mira_limbo": "Limbo", "mira_ball": "Mirror Ball", "mira_balloons": "Balloons", "mira_bottle": "Spin the Bottle", "mira_toast": "A Toast!", "mira_photo": "Group Photo", "mira_conga": "Conga Line", "mira_streamers": "Streamers", "mira_confetti": "Confetti Cannons", "mira_replyall": "Reply All", "mira_candles": "Blow Out the Candles", "mira_song": "One More Song"}
+func _v(d: Dictionary) -> void: hue += 1; var k: Array = INKS[hue % INKS.size()]; super({"look": Barrage.PIXEL, "c": k[0], "c2": k[1]}.merged(d, true))
 
 static func horn() -> Mk:
 	## A party popper as long as an arm.
@@ -27,7 +24,7 @@ static func horn() -> Mk:
 	Guise.bow(m, Vector3(0, 0.31, -0.1), 0.26, Color("ffc526"), Vector3.ZERO, Color("f0509e")); return m.at()
 func _dress() -> void: popper = _held(horn())
 func _come() -> void:
-	dj = position; dj_yaw = yaw; Sfx.at("call_hermit", position, 2.0); _pop(position + Vector3.UP * 5.0, 40, 13.0); _later(1.0, func(): _pop(position + Vector3.UP * 5.0, 40, 13.0))
+	dj = _gnd(position + Basis(Vector3.UP, yaw) * Vector3(3.6, 0, 1.4)); dj_yaw = yaw; Sfx.at("call_hermit", position, 2.0); _pop(position + Vector3.UP * 5.0, 40, 13.0); _later(1.0, func(): _pop(position + Vector3.UP * 5.0, 40, 13.0))
 func _go() -> void: _tidy(); _pop(center() + Vector3.UP * 2.0, 24, 9.0)
 func _exit_tree() -> void: super(); _tidy()
 func _tidy() -> void:
@@ -81,6 +78,42 @@ func _a_mira_candles() -> float:        # it is somebody's birthday, it always i
 		for q in candles: if q[1]: _act("bang", [q[0]]); _ring(q[0], 24.0, 15.0, 13.0); _v({"f": "ring", "at": q[0] + Vector3.UP * 1.1, "u": _dir(q[0].x), "n": _many(18), "s": 8.0, "r0": 1.0, "life": 4.0})
 		candles.clear(); _act("candles", [[], 0.0]))
 	return T + 1.4
+func _a_mira_pinata() -> float:     # it is full, it is heavy, and everybody else has had a go already
+	_named("mira_pinata"); var gap := lerpf(2.05, 1.75, rush)
+	for w in 4: _then(0.2 + gap * w, func():
+		var two := w == 3; for k in (2 if two else 1): var q := _place(k, 5.0, 8.0); _act("hangs", [q, 1.15]); _tele(q, 5.4, 1.15, 24.0); sched(1.15, func():
+			_act("bang", [q]); for r in 3: _v({"wait": 0.16 * r, "f": "ring", "at": _hip(q), "u": _dir(r * 0.21 + w), "n": _many(20), "star": 5.0, "amp": 0.35, "s": (9.5 - 1.6 * r) * _pace(), "r0": 1.0, "life": 4.5})
+			if two: _ring(q, 24.0, 14.0, 13.0)))
+	_beat(0.9, gap * 4.0, func(i): _volley(4 + i % 2, 0.7, 10.0), 1.0); return gap * 4.0 + 0.7
+func _a_mira_limbo() -> float:      # low ones you jump over. High ones you do not
+	_named("mira_limbo"); var u := _flat(position); var gap := lerpf(1.2, 0.95, rush); var rows := [0, 1, 0, 0, 1, 1, 0]; if randf() < 0.5: rows = [1, 0, 0, 1, 0, 1, 0]
+	for i in rows.size(): _then(0.3 + gap * i, func():
+		var d := -u if i % 4 == 3 else u; _act("bar", [rows[i], center()]); if rows[i] == 0: _knee(d, 27, 1.25, 12.0, {"look": Barrage.PIXEL})
+		else: var v := 12.0 * _pace(); var to := _gnd(target.global_position); var q := to - d * 27.0; _v({"f": "wall", "at": Vector3(q.x, to.y + 2.75, q.z), "u": d, "n": 27, "step": 1.25, "h": 2, "up": 1.3, "s": v, "life": 54.0 / v, "size": 0.7, "look": Barrage.STAR}))
+	_beat(1.6, gap * rows.size(), func(i): _bomb(_place(1, 5.0, 9.0), 3.0, 1.1, 8, 16.0), 1.4); return gap * rows.size() + 2.2
+func _a_mira_ball() -> float:       # it turns, and then it turns the other way. Walk along with the light
+	_named("mira_ball"); var q := _place(1, 7.0, 9.0); var way := _side(); var arms := 5 if heat > 0.3 else 4; var a := [randf() * TAU]; _act("ball", [q, SPELL + 0.4])
+	_beat(0.13, SPELL, func(i): a[0] += way * 0.075 * (1.0 if i * 0.13 * _slack() < SPELL * 0.5 else -1.0); _v({"f": "ring", "at": _hip(q), "u": _dir(a[0]), "n": arms, "s": 9.5 * _pace(), "r0": 1.6, "life": 5.0, "look": Barrage.STAR, "size": 0.62}), 0.8)
+	_beat(1.15, SPELL, func(i): _volley(3 + i % 2, 0.6, 10.5), 1.0); _beat(1.9, SPELL, func(_i): _tele(_place(0, 0.0, 0.0), 3.4, 1.05, 18.0), 1.6); return SPELL + 1.0
+func _a_mira_balloons() -> float:   # they hang about, and then somebody has a needle. From the outside to the inside
+	_named("mira_balloons"); var gap := lerpf(2.5, 2.2, rush)
+	for w in 3: _then(0.1 + gap * w, func():
+		var c: Vector3 = target.global_position; var a := randf() * TAU; var n := 5 + _many(6)
+		for k in n: var r := 15.0 - 9.5 * k / n; var q := _hip(c + _dir(a + k * 2.4) * r); var t := 1.1 + 1.1 * k / n; _v({"f": "list", "at": q, "p": PackedVector3Array([q]), "q": PackedVector3Array([Vector3.UP]), "s": 0.25, "r0": 0.0, "life": t, "size": 1.5, "look": Barrage.PEARL}); sched(t, func(): _act("pop", [q - Vector3.UP * 1.5]); _v({"f": "ring", "at": q, "u": _dir(k * 0.7), "n": _many(12), "s": 7.5 * _pace(), "r0": 0.5, "life": 3.6})))
+	_beat(1.2, gap * 3.0, func(i): _volley(6 + i % 2, 1.0, 9.5), 1.2); return gap * 3.0 + 1.0
+func _a_mira_bottle() -> float:     # whoever it points at. It always points at you, and at whoever stands behind it
+	_named("mira_bottle"); var gap := lerpf(1.5, 1.25, rush); var q := _place(1, 4.0, 6.0); var side := _side()
+	for w in 5: _then(0.3 + gap * w, func():
+		var d: Vector3 = target.global_position + target.velocity * 0.3 - q; d.y = 0.0; d = d.normalized() if d.length() > 0.5 else _way(); _act("spin", [q]); for k in 2: _line(q, d * (1.0 - 2.0 * k), 34.0, 2.9, 1.05, 22.0)
+		_line(q, d.rotated(Vector3.UP, side * (0.5 + 0.18 * (w % 3))), 34.0, 1.6, 1.05, 18.0)
+		sched(1.05, func(): for k in range(1, 7): _v({"f": "ring", "at": _hip(q + d * k * 5.0), "u": d.cross(Vector3.UP), "n": 2, "s": 6.5 * _pace(), "r0": 0.6, "life": 4.0})))
+	_beat(0.75, gap * 5.0, func(i): _wheel(15, 7.5, i * 0.33), 1.0); return gap * 5.0 + 0.9
+func _a_mira_toast() -> float:      # two glasses, one from each side, and they meet exactly where you are. Mind the splash
+	_named("mira_toast"); var gap := lerpf(2.2, 1.9, rush)
+	for w in 3: _then(0.2 + gap * w, func():
+		var c: Vector3 = target.global_position; var u := _way(); var doors := _doors(19); for k in 2: _sheet(u * (1.0 - 2.0 * k), 19, 1.9, 13.0, doors if k == 0 else doors.map(func(g): return 18 - g), {"to": c, "life": 27.0 / (13.0 * _pace())})
+		var t := 27.0 / (13.0 * _pace()); _tele(_gnd(c), 4.2, t, 24.0); sched(t, func(): _act("word", [c + Vector3.UP * 3.0, "Cheers!"]); _act("pop", [_gnd(c)]); _ring(_gnd(c), 26.0, 14.0, 14.0); for s in [1.0, -1.0]: _v({"f": "ring", "at": _hip(c), "u": u.cross(Vector3.UP) * s, "n": _many(13), "arc": 2.0, "s": 8.5 * _pace(), "r0": 1.0, "life": 4.5})))
+	_beat(0.9, gap * 3.0, func(i): _wheel(12, 7.0, i * 0.4), 1.2); return gap * 3.0 + 1.6
 func _last() -> float:         # nobody leaves before the last song, and it is a long one
 	_named("mira_song"); candles.clear(); _act("candles", [[], 0.0]); var way := _side(); _beat(1.0, 7.0, func(i): _ring_in(28, 8.0, way * i * 0.7)); _beat(0.17, 7.0, func(i): _wheel(3, 10.0, -way * i * 0.17, {"h": 2, "all": heat > 0.4}))
 	for i in 3: _then(1.4 + 2.0 * i, func(): var q := _place(0, 0.0, 1.0); _leap(q, 1.0); _tele(q, 5.0, 1.0, 24.0); sched(1.0, func(): _act("pop", [q])))
@@ -91,6 +124,10 @@ func on_act(k: String, a: Array) -> void:
 		"pop": _pop(a[0] + Vector3.UP * 1.5, 26, 12.0); Sfx.at("burst", a[0], 0.0, 1.1); Fx.I.add_shake(0.2); doll.arm.r = 1.0
 		"kick": Sfx.at("thwack", position, -4.0, 1.3); for g in guests: if is_instance_valid(g): g.atk = 1.0; Fx.shell(g.global_position + Vector3.UP, 1.6, me().c, 0.3, true)
 		"conga": guests_t = a[0]; steps_m = [position]; for i in 5: _later(0.05 * i, func(): var g := Rig.new().build("tourist", [Color("3fb8a8"), Color("ff8a3d"), Color("8a6ae0"), Color("ffc93d"), Color("ff6fc8")][i], Color("e8dcc0"), Color("e8a890"), Color("ff5ce1"), 1.25); g.top_level = true; add_child(g); g.global_position = position; guests.append(g))      # one a frame
+		"hangs": var n := _prop("pinata", a[0] + Vector3.UP * 5.0); n.rotation.y = a[0].x; _stay(n, a[1]); Fx.beam(a[0] + Vector3.UP * 7.0, a[0] + Vector3.UP * 26.0, Color("fffdf2"), 0.12, a[1]); Sfx.at("swing", a[0], -4.0, 0.7)
+		"bar": Fx.word(a[1] + Vector3.UP * 3.0, Loc.t("Down!") if a[0] else Loc.t("Jump!"), Color("ffe45c") if a[0] else Color("7df0ff"), true, 0.9); Sfx.at("chime", a[1], -4.0, 0.8 if a[0] else 1.3)
+		"ball": _stay(_prop("ball", a[0] + Vector3.UP * 4.5), a[1]); Fx.beam(a[0] + Vector3.UP * 5.0, a[0] + Vector3.UP * 26.0, Color("c9d1e0"), 0.1, a[1]); Sfx.at("chime", a[0], 0.0, 1.2)
+		"spin": Fx.shell(a[0] + Vector3.UP * 0.3, 3.0, Color("8dff7a"), 0.6, true); Sfx.at("swing", a[0], -2.0, 1.5)
 		"frame": _stay(Combat.I._tele_node(a[0], a[1], Color("ffd23f")), a[2]); Sfx.at("chime", a[0], -2.0, 1.0 + 0.12 * (9.0 - a[1])); for i in 4: var q: Vector3 = a[0] + _dir(i * PI * 0.5 + PI * 0.25) * a[1]; Fx.beam(q, q + Vector3.UP * 4.0, Color("fffdf2"), 0.4, a[2])
 		"flash": Fx.light(a[0] + Vector3.UP * 4.0, Color.WHITE, 9.0, 30.0, 0.35); Fx.shell(a[0], a[1], Color.WHITE, 0.3, true); Sfx.at("slot", a[0], 2.0, 0.7); Sfx.at("lady_wipe", a[0], -10.0, 1.6); doll.act = 6; doll.act_t = 0.0
 		"guns":
@@ -112,6 +149,8 @@ static func shape(k: String) -> ArrayMesh:
 	var m := Mk.new()
 	match k:
 		"gun": m.cyl(Vector3(0, 0.45, 0), 0.9, 0.7, 0.9, Color("8a6ae0"), 10); m.at(Vector3(0, 1.1, 0), Vector3(-1.05, 0, 0)); m.cyl(Vector3(0, 0.7, 0), 0.5, 0.75, 2.2, Color("ff6fc8"), 12); m.cyl(Vector3(0, 1.75, 0), 0.8, 0.8, 0.25, Color("ffc93d"), 12)
+		"pinata": m.box(Vector3(0, 0, 0), Vector3(1.3, 1.3, 2.4), Color("ff6fc8")); m.box(Vector3(0, 0.3, 0), Vector3(1.34, 0.3, 2.44), Color("ffc93d")); m.box(Vector3(0, -0.3, 0), Vector3(1.34, 0.3, 2.44), Color("2ec8e8")); m.box(Vector3(0, 1.1, -1.1), Vector3(0.8, 1.5, 0.8), Color("8dff7a")); m.box(Vector3(0, 1.5, -1.6), Vector3(0.7, 0.6, 0.9), Color("ff5a5f")); for x in [-0.45, 0.45]: for z in [-0.8, 0.8]: m.box(Vector3(x, -1.1, z), Vector3(0.35, 1.1, 0.35), Color("ffc93d"))
+		"ball": m.ball(Vector3.ZERO, Vector3.ONE * 1.5, Color("dfe6f2"), 12, 8); m.cyl(Vector3(0, 1.5, 0), 0.3, 0.3, 0.3, Color("8a6ae0"), 8); for i in 14: m.ball(Vector3(sin(i * 2.4) * 1.3, cos(i * 1.1) * 0.9, cos(i * 2.4) * 1.3), Vector3.ONE * 0.28, [Color("ff6fc8"), Color("ffc93d"), Color("2ec8e8")][i % 3], 6, 4)
 		"cake": m.cyl(Vector3(0, 0.35, 0), 1.5, 1.4, 0.7, Color("fff4f8"), 14); m.cyl(Vector3(0, 0.75, 0), 1.42, 1.42, 0.12, Color("ff9ad8"), 14); m.cyl(Vector3(0, 1.7, 0), 0.22, 0.2, 1.9, Color("2ec8e8"), 8); m.ball(Vector3(0, 2.95, 0), Vector3(0.2, 0.42, 0.2), Color("ffc93d"), 7, 5)
 	shapes[k] = m.mesh(); return shapes[k]
 func _prop(k: String, q: Vector3) -> MeshInstance3D: var n := MeshInstance3D.new(); n.mesh = shape(k); n.material_override = Props.paint(); n.top_level = true; add_child(n); n.global_position = q; return n
@@ -134,8 +173,8 @@ func _aside(dt: float) -> void:
 func _shell(dt: float) -> void:
 	## The crab has always wanted to be a DJ. It hops from claw to claw at her side, and never misses a beat.
 	var k := CRAB; var to := position + Basis(Vector3.UP, yaw) * Vector3(3.6, 0, 1.4); var was := dj
-	if out_t < 1.7: k = lerpf(1.0, CRAB, smoothstep(0.7, 1.5, out_t)); dj = position.lerp(to, smoothstep(0.8, 1.7, out_t))
-	else: var o := to - dj; o.y = 0.0; dj += o * (1.0 - exp(-dt * 3.0)); dj.y = World.I.height(dj.x, dj.z, dj.y)
+	if dj == Vector3.ZERO: dj = position
+	var o := to - dj; o.y = 0.0; dj += o * (1.0 - exp(-dt * 3.0)); dj.y = World.I.height(dj.x, dj.z, dj.y)
 	dj_yaw = lerp_angle(dj_yaw, yaw, 1.0 - exp(-dt * 3.0)); var s := sin(bt * 7.0); root.top_level = true; root.global_transform = Transform3D(Basis(Vector3.UP, dj_yaw) * Basis(Vector3.BACK, s * 0.12).scaled(Vector3.ONE * k), dj + Vector3.UP * absf(s) * 0.35)
 	var run := clampf(Vector2(dj.x - was.x, dj.z - was.z).length() / maxf(dt, 0.001) * 0.12, 0.25, 1.0); for q in 6: nodes["leg%d" % q].rotation = Vector3(0, sin(bt * 14.0 + q * 2.1) * 0.35 * run, maxf(s, 0.0) * 0.3 * (1 if q % 2 else -1))
 	nodes.clawl.rotation = Vector3(0.5 + 0.7 * maxf(s, 0.0), 0.35, 0); nodes.clawr.rotation = Vector3(0.5 + 0.7 * maxf(-s, 0.0), -0.35, 0)

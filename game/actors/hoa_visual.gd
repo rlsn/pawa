@@ -51,8 +51,10 @@ var _street := false
 var _vent := 0.0
 var _loop_key := "mow_loop"
 
-func bind(scene: PackedScene, mat: ShaderMaterial) -> bool:
+func bind(scene: PackedScene, mat: ShaderMaterial, companion := false) -> bool:
 	if not scene: return false
+	# A joining player may never receive Margot's entrance cue.
+	_pet = companion
 	var model := scene.instantiate()
 	add_child(model)
 	var sk := model.find_children("*", "Skeleton3D", true, false)

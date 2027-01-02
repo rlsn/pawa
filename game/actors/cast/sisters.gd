@@ -33,9 +33,9 @@ var rope_t := 0.0; var safe_n: Array = []      # the rope between them. Noor's c
 var pile := 0
 
 func _init() -> void:
-	who = "sisters"; split = 1.0; near_r = [8.0, 14.0]
+	who = "sisters"; near_r = [8.0, 14.0]
 	cards = {"duo_flood": "Room for Two", "duo_cut": "Talking Over You", "duo_between": "Stay Out of It", "duo_statues": "Musical Statues", "duo_rope": "Skipping Rope", "duo_inbox": "4,112 Unread",
-		"solo_mira_fine": "I'm Fine!", "solo_mira_stay": "Nobody Leaves", "solo_mira_loud": "Louder", "solo_noor_enough": "Enough", "solo_noor_back": "Too Quiet", "solo_noor_new": "Message 4,113", "duo_last": "The Last Word"}
+		"solo_mira_fine": "I'm Fine!", "solo_mira_stay": "Nobody Leaves", "solo_mira_loud": "Louder", "solo_noor_enough": "Enough", "solo_noor_back": "Too Quiet", "solo_noor_new": "Message 4,113", "duo_last": "The Last Word", "solo_mira_look": "Look at Me!", "solo_mira_calls": "Four Calls at Once", "solo_mira_spin": "Dance With Me", "solo_noor_slow": "Slower", "solo_noor_door": "Close the Door", "solo_noor_wall": "Do Not Disturb"}
 func acts() -> Array: return ACTS[type][0].duplicate() if bench < 0 else ACTS[type][1].filter(func(a): return a.begins_with("solo_" + WHO[lead]))
 func _wave(_k: int, _done := 0.0) -> void: pass      # nobody comes. This is between the two of them
 
@@ -186,6 +186,35 @@ func _a_solo_noor_back() -> float:      # everything that is still lying around 
 func _a_solo_noor_new() -> float:       # she writes one herself, line after line, from one side of the page to the other. Read along
 	_named("solo_noor_new"); var c: Vector3 = target.global_position; var way := _side(); var u := _flat(position).cross(Vector3.UP) * way; var w := 2 if heat > 0.4 else 3
 	_beat(0.72, SPELL, func(i): var g := 9 + roundi(4.4 * sin(way * i * 0.6 + 1.0)); _sheet(u, 21, 1.8, 9.5, range(g, g + w), INKS[1].merged({"to": c, "look": Barrage.PAGE}, true))); _beat(1.4, SPELL, func(i): _round(1, 12, 7.0, i * 0.4), 1.2); return SPELL + 1.6
+func _a_solo_mira_look() -> float:      # she turns round and round, and if nobody looks she turns the other way
+	_named("solo_mira_look"); var way := _side(); var a := [randf() * TAU]; var arms := 5
+	_beat(0.14, SPELL, func(i): a[0] += way * 0.085 * (1.0 if int(i * 0.14 * _slack() / 2.1) % 2 == 0 else -1.0); _by(0, {"f": "ring", "at": _hip(_mira()), "u": _dir(a[0]), "n": arms, "s": 9.0 * _pace(), "r0": 1.2, "life": 5.0}), 0.5)
+	_beat(1.1, SPELL, func(i): var q := _here(_place(i, 2.0, 5.0)); _tele(q, 3.8, 1.05, 19.0); sched(1.05, func(): _act("pop", [q])), 0.9); return SPELL + 1.0
+func _a_solo_mira_calls() -> float:     # all of them want her at the same time, and she puts all of them through to you
+	_named("solo_mira_calls"); var c: Vector3 = target.global_position; var a := randf() * TAU; var gap := 0.36 * _slack(); var n := int(5.4 / gap)
+	for i in n: _then(0.4 + gap * i, func(): var q := _hip(c + _dir(a + (i * 3 % 4) * PI * 0.5 + i * 0.05) * 16.0); var d: Vector3 = target.global_position - q; d.y = 0.0; _act("ring", [q]); _by(0, {"f": "ring", "at": q, "u": d, "n": maxi(_many(8), 3), "arc": 1.0, "s": 9.5 * _pace(), "r0": 0.5, "life": 4.0}))
+	_beat(1.6, 5.2, func(_i): _tele(_place(0, 0.0, 0.0), 4.2, 1.1, 20.0), 1.0); return 1.0 + gap * n
+func _a_solo_mira_spin() -> float:      # a star around you, one corner after the other. You have not been asked
+	_named("solo_mira_spin"); var gap := lerpf(0.78, 0.64, rush)
+	for w in 2: _then(0.1 + (gap * 5.0 + 0.7) * w, func():
+		var c: Vector3 = target.global_position; var a := randf() * TAU; var l := range(6).map(func(k): return _here(c + _dir(a + k * TAU * 0.4) * 11.0)); _leap(l[0], 0.45, 3.0)
+		for k in 5: var p: Vector3 = l[k]; var q: Vector3 = l[k + 1]; sched(0.1 + gap * k * 0.6, func(): _stroke(p, q, 2.2, 1.0, 20.0)); sched(1.0 + gap * k, func(): _leap(q, gap * 0.85, 2.5); _by(0, {"f": "ring", "at": _hip(p), "u": _dir(k * 0.7), "n": _many(15), "s": 7.5 * _pace(), "r0": 1.0, "life": 4.2}))
+		sched(0.6 + gap * 4.0, func(): _tele(_gnd(c), 4.6, 1.0, 22.0)))
+	return (gap * 5.0 + 0.7) * 2.0 + 1.2
+func _a_solo_noor_slow() -> float:      # they leave quickly and never quite arrive. It gets full in here
+	_named("solo_noor_slow"); _beat(0.7, 5.2, func(i): _by(1, {"f": "ring", "at": _hip(_noor()), "u": _dir(i * 0.23), "n": _many(26), "s": 19.0 - 2.5 * (i % 3), "a": -7.4 + 1.0 * (i % 3), "r0": 1.0, "life": 2.5}); sched(2.4, func(): _act("snap")), 0.3)
+	_beat(1.15, 5.8, func(i): var d := _dir(i * 1.3); _line(_gnd(target.global_position - d * 20.0), d, 40.0, 1.5, 1.05, 20.0), 0.9); _beat(1.3, 5.6, func(i): _volley(5 + i % 2, 0.7, 12.0, INKS[1]), 1.2); return SPELL + 0.8
+func _a_solo_noor_door() -> float:      # one side of the room after the other. She leaves it open a little, because somebody might still come
+	_named("solo_noor_door"); var u := _way(); var gap := lerpf(1.3, 1.08, rush)
+	for w in 5: _then(0.2 + gap * w, func(): var g := randi_range(6, 11); _sheet(u.rotated(Vector3.UP, PI * 0.5 * w), 19, 1.8, 11.0, [g, g + 1] + ([g + 2] if heat < 0.5 else []), INKS[1]))
+	_beat(1.45, gap * 5.0, func(i): _tele(_place(i, 2.0, 4.0), 3.6, 1.05, 19.0), 1.1); return gap * 5.0 + 2.0
+func _a_solo_noor_wall() -> float:      # a ring around her, a ring around that, and nobody gets in. Or out
+	_named("solo_noor_wall"); _to_n(target.global_position + _way() * 9.0, 0.4, 6.0); if lead == 1: slide = [position, _here(target.global_position + _way() * 9.0), 0.0, 0.4]; still_t = 6.0
+	for w in 3: _then(0.7 + 1.9 * w, func():
+		var c := _gnd(_noor()); var near: bool = w % 2 == 0; if near: _tele(c, 9.5, 1.2, 24.0)
+		for k in 12: _tele(_gnd(c + _dir(k * TAU / 12.0) * (20.0 if near else 14.5)), 4.6, 1.2, 22.0)
+		sched(1.2, func(): _act("snap"); _round(1, 28, 8.5, w * 0.4)))
+	_beat(0.62, 5.8, func(i): _round(1, 14, 7.0, i * 0.35), 1.0); return 6.9
 func _last() -> float:         # whoever is left has it
 	_named("duo_last"); var way := _side(); var i0 := lead; _beat(1.05, 6.6, func(i): _ring_in(26, 8.0, way * i * 0.75, INKS[1 - i0])); _beat(0.2, 6.6, func(i): _round(i0, 6, 9.5, -way * i * 0.16))
 	for i in 4: _then(1.2 + 1.5 * i, func(): var d := _dir(i * 1.2); for k in 2: _line(_gnd(target.global_position - d.rotated(Vector3.UP, k * PI * 0.5) * 21.0), d.rotated(Vector3.UP, k * PI * 0.5), 42.0, 1.4, 1.0, 20.0))
@@ -213,6 +242,7 @@ func on_act(k: String, a: Array) -> void:
 			if a[0]: Sfx.at("chime", _mira(), 0.0, 1.3)
 			elif close_by(): Sfx.play("lady_bell", -2.0, 0.6)
 			if not a[0]: Fx.shell(_noor() + Vector3.UP * 2.0, 45.0, Color("dff2ff"), 0.7); _rig(1).arm.r = 1.0
+		"ring": Fx.beam(a[0], a[0] + Vector3.UP * 2.6, Color("ff9ad8"), 0.4, 0.4); Sfx.at("chime", a[0], -8.0, 1.5)
 		"caught": Fx.beam(a[0] + Vector3.UP * 12.0, a[0], Color("dff2ff"), 0.9, 0.3); Fx.shell(a[0], 3.0, Color("ff5070"), 0.3, true); Sfx.at("thwack", a[0], 0.0)
 		"rope": rope_t = a[0]; Sfx.at("swing", position, 0.0, 0.7)
 		_: super(k, a)

@@ -299,7 +299,7 @@ func _spawn(c: Dictionary, m: Dictionary, d: Dictionary, e: Array, origin: Vecto
 	p.vel = dir * d.s * m.get("smul", 1.0) * c.sp
 	if d.has("stag"): _stag += 1; p.vel *= 1.0 + d.stag * (_stag % int(d.n))
 	p.bounce = d.b + int(m.get("bounce", 0)); p.pierce = d.p + int(m.get("pierce", 0))
-	p.home = d.home + m.get("home", 0.0); p.kb = d.k + m.get("kb", 0.0)
+	p.home = d.home + m.get("home", 0.0); p.kb = (0.0 if d.get("melee", false) and c.team == 0 and not d.get("flings", false) else d.k) + m.get("kb", 0.0)      # whoever fights up close wants them to stay there
 	p.crit = d.cr + m.get("crit", 0.0) + c.crit; p.chain = d.chain + int(m.get("chain", 0)); p.split = int(m.get("split", 0))
 	p.trig = e[1]; p.tt = e[2]; p.sub = e[3]; p.hop = d.get("hop", 0) + int(m.get("hop", 0)) if d.type == Mods.T.PROJ else 0
 	if p.trig == Mods.TRIG_DRIP: p.tt = 0.1
@@ -1034,7 +1034,7 @@ func _resolve(e: Enemy, one: Enemy, dmg: float, el: int, kb: Vector3, at: Vector
 	if e.boss: Fx.sparks(at, col, 4, 7.0)      # something this big does not flash all over, so show where it was hit
 	if dmg >= 0.5: Game.on_hit(iscrit, dmg, e)
 	else: Game.on_touch(el)
-	if steal > 0.0 and Game.player: Game.player.sip(dmg * steal)
+	if steal > 0.0 and Game.player: Game.player.sip(dmg * steal, m.has("night") and _by != "" and Mods.get_mod(_by).get("melee", false))
 	if weapon != null:
 		var saved := _by; _by = ""; _aff = {}
 		Game.player.blade.landed(Game.player, weapon, e, dmg, el, iscrit, repeat)

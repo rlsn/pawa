@@ -79,6 +79,7 @@ const RECOIL := {"spark": 0.6, "pulse": 1.5, "nail": 0.8, "buck": 5.0, "card": 0
 	"cat": 0.5, "acid": 1.2, "oil": 0.8, "water": 2.5, "molotov": 1.2, "slash": 1.5, "hubcap": 1.0, "bowl": 7.0, "plasma": 2.0, "hole": 4.0, "nado": 3.0, "fworks": 2.5, "meteor": 2.0, "sedan": 14.0, "orbital": 1.0,
 	"nuke": 20.0, "gossip": 1.2, "stapler": 0.3, "marker": 0.2, "drone": 1.0, "saw0": 0.2, "tele": 0.8, "rushhour": 14.0, "interview": 2.5, "yesterday": 5.0, "flare": 1.0, "missile": 3.0, "tnt": 2.0, "cannon": 9.0, "hex": 1.0,
 	"cease": 0.8, "levit": 0.8, "ooo": 0.6, "mum": 3, "potion": 1.6, "forkspear": 1.6, "filler": 0.8, "imp": 0.8, "frogs": 0.8, "webs": 0.6, "palm": 1.2, "stare": 0.1, "rubber": 0.8, "clip": 0.8, "coffee": 1.5, "potato": 2, "dodge": 1.5, "traffic": 1.5, "duck": 1.2, "confetti": 4, "shuriken": 0.6, "blower": 4, "toaster": 1.5, "pigeon": 0.6, "restrain": 2, "broom": 1.5, "hook": 2, "bleed": 1.5, "invoice": 1, "plan": 1.2, "shield": 1.5, "grapple": 0.5, "downsized": 1.2, "vending": 1, "micro": 1, "disco": 0.5, "stag": 1.5, "snowball": 2, "wish": 0.5, "crew": 0.5, "inhale": 6, "army": 1, "swords": 0.5, "recall": 3, "takeover": 1, "opinion": 0.5, "piano": 1, "train": 1, "final": 6, "dragon": 2, "crowdfund": 10, "moon": 1, "course": 2}
+## Swings do not push anybody away, or the next one would miss. flings: that is what this one is for.
 const MEL := {"melee": true, "kind": "swing", "v": "none", "s": 0.0, "l": 0.2, "p": 99, "r": 1.0}      # what all swings share
 const HAND_MODS := ["reclaim", "broomswing", "decline", "cosign", "annual", "roundtrip", "critsip", "strike3", "shrine"]
 const HAND_KINDS := ["swing", "whirl", "lunge", "slam"]
@@ -360,7 +361,7 @@ static func _build() -> void:
 	_add("gossip", "Office Gossip", P, 1, 16, "It gets around: jumps from monster to monster, up to six times.", {"d": 18.0, "s": 56.0, "l": 1.4, "r": 0.35, "v": "orb", "c": Color("ff9ed8"), "cd": 0.1, "hop": 6})
 	# close combat: no recoil, no flight. Melee does the work
 	_add("jab", "Knuckle Sandwich", P, 0, 2, "A quick jab. Hardly any delay before the next one.", _x(MEL, {"d": 20.0, "reach": 4.2, "cone": 55.0, "cd": -0.07, "k": 1.5, "c": Color("ff5a5f"), "cr": 0.1}))
-	_add("bat", "Baseball Bat", P, 0, 5, "A wide swing that sends whatever it hits flying.", _x(MEL, {"d": 36.0, "reach": 5.2, "cone": 130.0, "cd": 0.12, "k": 13.0, "c": Color("ffa62e")}))
+	_add("bat", "Baseball Bat", P, 0, 5, "A wide swing that sends whatever it hits flying.", _x(MEL, {"d": 36.0, "reach": 5.2, "cone": 130.0, "cd": 0.12, "k": 13.0, "flings": true, "c": Color("ffa62e")}))
 	_add("pan", "Frying Pan", P, 1, 10, "A solid swing that bats enemy shots back at whoever fired them.", _x(MEL, {"d": 46.0, "reach": 4.8, "cone": 100.0, "cd": 0.14, "k": 8.0, "parry": true, "c": Color("7d8cff")}))
 	_add("chair", "Office Chair", P, 1, 18, "Spins you around with it. Hits everybody near you four times.", _x(MEL, {"d": 16.0, "reach": 5.0, "cone": 360.0, "cd": 0.25, "k": 4.0, "kind": "whirl", "hits": 4, "c": Color("2fc8f0")}))
 	_add("lunge", "Closing Argument", P, 1, 14, "Rush nine metres forward and hit everybody on the way.", _x(MEL, {"d": 56.0, "reach": 1.6, "cone": 0.0, "p": 999, "rt": 0.2, "k": 9.0, "kind": "lunge", "c": Color("ffb84d")}))
@@ -589,7 +590,7 @@ static func _build() -> void:
 	_add("rush", "Rush Order", M, 1, 6, "+3% damage for every m/s you are moving at when you cast.", {"m": {"rush": 0.03, "n_on": 1}})
 	_add("pals", "Friendship Is Damage", M, 1, 8, "+10% damage, and +20% for every teammate within 25 m.", {"m": {"pals": 0.2, "dmul": 1.1, "n_on": 1}})
 	_add("wildcard", "Wild Card", M, 1, 6, "+4 damage, and one common modifier drawn by chance with every cast.", {"m": {"dmg": 4.0}, "wild": true})
-	_add("vamp", "Vampire Hours", M, 1, 12, "+15% damage. Heals you for 3% of the damage dealt, and for 9% at night. Up to 10% of your max HP a second.", {"m": {"steal": 0.03, "dmul": 1.15, "night": 2.0, "n_on": 1}})
+	_add("vamp", "Vampire Hours", M, 1, 12, "+15% damage. Heals you for 3% of the damage dealt, and for 9% at night. Up to 10% of your max HP a second, or 20% with melee hits.", {"m": {"steal": 0.03, "dmul": 1.15, "night": 2.0, "n_on": 1}})
 	_add("overpaid", "Overtime Pay", M, 2, 12, "+4% damage for every second a fight goes on, up to +120%. Five quiet seconds end it.", {"m": {"otp": 0.04, "n_on": 1}})
 	_add("encore", "Encore", M, 2, 20, "A kill plays the whole cast again, from where the monster fell, at the next one. Copies do not ask for another.", {"m": {"encore": 1, "dmg": 6.0, "n_on": 1}})
 	_add("super", "This Isn't My Final Form", M, 3, 22, "+10% damage with every cast of it, up to +150%, until something hits you. You will notice when it is ready.", {"m": {"super": 0.1, "n_on": 1}})

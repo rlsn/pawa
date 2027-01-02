@@ -19,7 +19,7 @@ var marks: Array = []          # what she has put up: [node, seconds left]
 var bound_t := 0.0             # the clause holds for her too
 
 func _init() -> void:
-	who = "vera"; split = 1.0; fast = 19.0; near_r = [8.0, 17.0]
+	who = "vera"; fast = 19.0; near_r = [8.0, 17.0]
 	cards = {"vera_ground": "Clause four: nobody touches the ground", "vera_still": "Clause nine: whoever stands still agrees", "vera_print": "Page Forty, With the Typo", "vera_sign": "Sign Here, Here and Here", "vera_notes": "Footnotes", "vera_serve": "Served in Person",
 		"vera_face": "Clause six: the parties face each other", "vera_star": "Everything Is Fine*", "vera_margin": "In the Margins", "vera_renew": "Renews Automatically", "vera_close": "Clause twelve: the parties stay close", "vera_attach": "Attachments A to Z",
 		"vera_strike": "Struck Out", "vera_last": "The Last Clause"}

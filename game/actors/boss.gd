@@ -67,7 +67,7 @@ static func health(id: String, lv := -1.0) -> float:
 const FIGHT := [300.0, 200.0]   # seconds a fight takes whoever brings the least and the most of what is recommended
 static func wants(t: String, lv := -1.0) -> Array:
 	## Damage a second to bring, from and to. For each player: everybody who comes along brings the boss as much health again, see crowd().
-	var hp := health(t, lv) * Persona.share(t) * Asc.hp(true); return FIGHT.map(func(s): return hp / s)
+	var hp := health(t, lv) * Asc.hp(true); return FIGHT.map(func(s): return hp / s)
 static func advice(t: String, lv := -1.0) -> String:
 	var l := wants(t, lv).map(func(v): var p := pow(10.0, floorf(log(v) / log(10.0)) - 1.0); return Kit.num(roundf(roundf(v / p) * p)))      # two digits are as much as anybody can aim for
 	return Loc.f("Recommended DPS per player: {0} to {1}", l) if Net.online and Net.peers.size() > 0 else Loc.f("Recommended DPS: {0} to {1}", l)
@@ -242,10 +242,10 @@ func _mk_hoa() -> void:
 	if OS.get_environment("PAWA_OLD_HOA") != "1" and ResourceLoader.exists(HoaVisual.MODEL):
 		var model := HoaVisual.new()
 		root.add_child(model)
-		if model.bind(load(HoaVisual.MODEL), rig.mat):
+		if model.bind(load(HoaVisual.MODEL), rig.mat, type == "margot"):
 			hoa_visual = model
 			nodes.body = model
-			if not shown_only: hoa_skeleton = model.skeleton
+			if type == "hoa" and not shown_only: hoa_skeleton = model.skeleton
 			return
 		model.free()
 		push_warning("Could not bind the mechanical house. Using the procedural HOA.")
@@ -471,15 +471,13 @@ func _pose(dt: float, mv: Vector3) -> void:
 			nodes.clawl.rotation = Vector3(sin(t * 1.4) * 0.1 + rig.atk * 1.0, 0.35, 0); nodes.clawr.rotation = Vector3(cos(t * 1.4) * 0.1 + rig.atk * 1.0, -0.35, 0)
 		"hoa":
 			if hoa_visual:
-				# In the last phase Margot moves the house separately in _shell.
-				if phase < 3:
-					var focus: Node3D = target if Net.is_host else Game.peer_node(hoa_visual.focus_pid)
-					var aim := 0.0
-					if is_instance_valid(focus) and not shown_only:
-						var lead := focus.global_position - global_position
-						if "velocity" in focus: lead += focus.velocity * 0.22
-						aim = clampf(wrapf(atan2(-lead.x, -lead.z) - yaw, -PI, PI), -1.3, 1.3)
-					hoa_visual.pose(dt, mv, yaw, aim, "charge" if _hoa_last_sweep else mode, phase, rig.atk, shown_only)
+				var focus: Node3D = target if Net.is_host else Game.peer_node(hoa_visual.focus_pid)
+				var aim := 0.0
+				if is_instance_valid(focus) and not shown_only:
+					var lead := focus.global_position - global_position
+					if "velocity" in focus: lead += focus.velocity * 0.22
+					aim = clampf(wrapf(atan2(-lead.x, -lead.z) - yaw, -PI, PI), -1.3, 1.3)
+				hoa_visual.pose(dt, mv, yaw, aim, "charge" if _hoa_last_sweep else mode, phase, rig.atk, shown_only)
 				return
 			rig.spin += dt * (2.0 + spd * 0.75); var s := sin(rig.spin); B.position.y = 5.0 + absf(cos(rig.spin)) * 0.3 * g + sin(t * 1.6) * 0.06 - rig.atk * 0.7; B.rotation = Vector3(-0.05 * g - rig.atk * 0.12, 0, s * 0.07 * g)
 			for q in 4: nodes["leg%d" % q].rotation.x = (s if q in [0, 3] else -s) * 0.6 * g
@@ -594,7 +592,7 @@ func _close(k: String) -> void:
 	elif k == "visit": _move_spot()
 
 func _hold_on(n: int) -> void:
-	var l: Array = (CREW[type][0] + CREW[type][1]).map(func(q): return q.trim_suffix("!")); var lv := Enemies.I.level_at(arena); var turn := randf() * TAU; var no := broken
+	var l: Array = (CREW[type][0] + CREW[type][1]).map(func(q): return q.trim_suffix("!")); var lv := Enemies.I.level_at(arena, true); var turn := randf() * TAU; var no := broken
 	for i in n:
 		var t: String = l[(i + broken) % l.size()]; var a := turn + i * TAU / n; var q := _gnd(arena + Vector3(cos(a), 0, sin(a)) * 21.0); _tele(q, 2.4, 0.9, 0.0)
 		if type == "deepfake": q.y += randf_range(3.0, 9.0)
@@ -637,13 +635,13 @@ func reseal(l: Array) -> void:      # joined in the middle of it
 	if hoa_visual and saved.has("hoa"):
 		var h: Dictionary = saved.hoa
 		intro = h.intro
-		if phase < 3:
+		if type == "hoa":
 			# Periodic world snapshots must not rearm a charge that already hit.
 			if mode != h.mode and hoa_hit != null:
 				if h.mode == "charge": rammed = false
 				hoa_hit.reset_run(Game.player.global_position if Game.player else Vector3.INF)
 			mode = h.mode
-			hoa_visual.restore(h)
+		hoa_visual.restore(h)
 	if l.size() < 6: return
 	broken = l[0]; seal = l[1]; seal_have = l[2]; seal_goal = l[3]; ties = l[4].duplicate(); _put_spot(l[5])
 func _put_spot(q: Vector3) -> void:
@@ -663,9 +661,9 @@ func _show_seal(dt: float) -> void:
 
 func on_act(n: String, args: Array) -> void:
 	if n == "hoa_move":
-		if hoa_visual: hoa_visual.begin(args[0], args[1], args[2], args[3])
+		if type == "hoa" and hoa_visual: hoa_visual.begin(args[0], args[1], args[2], args[3])
 		return
-	if hoa_visual and phase < 3: hoa_visual.cue(n, args)
+	if type == "hoa" and hoa_visual: hoa_visual.cue(n, args)
 	rig.atk = 1.0
 	match n:
 		"build": casting = args[0]; cast_t = args[1]; Fx.shell(center(), rad * 3.4, Mods.RARITY_COLOR[5] if casting == 0 else rig.glow, 0.7); Sfx.at("wind", position, 0.0)
@@ -762,7 +760,7 @@ func host_tick(dt: float) -> void:
 			a = todo.pop_front()
 		last_act = a
 		var span: float = call("_a_" + a)
-		if type == "hoa" and phase < 3: _act("hoa_move", [a, span, _slack(), target.pid])
+		if type == "hoa": _act("hoa_move", [a, span, _slack(), target.pid])
 		act_cd = span + _rest()
 
 func _patience() -> float: return 7.0      # seconds without anybody near before it gives up
@@ -778,7 +776,7 @@ func _crew() -> void:
 
 func state() -> Dictionary:
 	var d := {"phase": phase, "wave": wave, "arena": arena, "sig": since_sig, "shell": shell_t, "credit": credit, "shares": shares, "seal": seal_state()}
-	if hoa_visual: d.hoa = hoa_visual.snapshot(mode, intro)
+	if hoa_visual: d.hoa = hoa_visual.snapshot(mode if type == "hoa" else "", intro)
 	return d
 
 func take_over() -> void:
@@ -997,7 +995,7 @@ static func crew_for(t: String, k: int, players: int, there: int, hurt: bool) ->
 	return l.slice(0, maxi(ROOM + players - 1 - there, 0))
 
 func _wave(k: int, done := 0.0) -> void:
-	var lv := Enemies.I.level_at(arena); var al := _alive(); var there := Enemies.I.units.filter(func(e): return not e.boss and e.position.distance_to(arena) < arena_r + 20.0).size()
+	var lv := Enemies.I.level_at(arena, true); var al := _alive(); var there := Enemies.I.units.filter(func(e): return not e.boss and e.position.distance_to(arena) < arena_r + 20.0).size()
 	var hurt: bool = al.is_empty() or al.reduce(func(n, p): return n + (p.hp / maxf(p.max_hp, 1.0) if "max_hp" in p else 1.0), 0.0) / al.size() < 0.35
 	var who := crew_for(mate if mate != "" and k == 1 and type != "deepfake" else type, k, maxi(party, 1), there, hurt); var turn := randf() * TAU
 	for i in who.size():
@@ -1726,7 +1724,7 @@ func _a_chomp() -> float:
 	_beat(0.75, SPELL, func(_i): _ball(46, 8.0)); return SPELL
 func _a_fakes() -> float:       # which one of them do you know?
 	Net.cast_all("toastx", ["Is that you?"]); var there := Enemies.I.units.filter(func(e): return e.type == "fake").size()
-	for k in mini(2, 4 - there): _then(0.3 * k, func(): Enemies.I.spawn("fake", target.global_position + _way() * 12.0 + Vector3.UP * randf_range(0, 5), Enemies.I.level_at(arena) - 1.0))
+	for k in mini(2, 4 - there): _then(0.3 * k, func(): Enemies.I.spawn("fake", target.global_position + _way() * 12.0 + Vector3.UP * randf_range(0, 5), Enemies.I.level_at(arena, true) - 1.0))
 	var a0 := randf() * TAU; var c: Vector3 = target.center(); _beat(0.36, SPELL, func(i): var o := c + _dir(a0 + i * TAU / 3.0) * 22.0; _let_go(range(_many(9)).map(func(_k): return o), func(x, k): return _aim(target, x).rotated(Vector3.UP, (k - _many(9) * 0.5) * 0.16), 10.5)); _beat(1.2, SPELL, func(_i): _ball(70, 8.0)); return SPELL
 func _a_ink() -> float:
 	_act("ink", [6.0]); _beat(0.55, SPELL - 0.8, func(_i): for p in _alive(): for k in 2: _tele(p.center() + p.velocity * 0.45 + (Fx.rv() * randf_range(5, 12) if k else Vector3.ZERO), 5.0, 1.0, 8.0, 8)); _beat(0.7, SPELL, func(_i): _ball(56, 8.0)); return SPELL
@@ -1815,7 +1813,7 @@ func _a_feed() -> float:        # it never ends. The gap wanders, so go along wi
 func _a_recommend() -> float:   # and something to watch in the meantime
 	if Enemies.I.units.size() < 7:
 		Net.cast_all("toastx", ["Because you watched: ELITE MONSTERS"]); var ks := EnemyDB.E.keys().filter(func(k): return k != "dummy" and EnemyDB.E[k].ai != "bomb")
-		sched(0.5, func(): Enemies.I.spawn(ks[randi() % ks.size()], _gnd(arena + Vector3(randf_range(-20, 20), 0, randf_range(-20, 20))), Enemies.I.level_at(arena) - 0.5, randi() % 4))
+		sched(0.5, func(): Enemies.I.spawn(ks[randi() % ks.size()], _gnd(arena + Vector3(randf_range(-20, 20), 0, randf_range(-20, 20))), Enemies.I.level_at(arena, true) - 0.5, randi() % 4))
 	_beat(0.75, SPELL, func(i): _wheel(40, 8.5, i * 0.31, {"star": 4.0, "amp": 0.32})); return SPELL
 func _a_trending() -> float:    # faster and faster, and then from the top again
 	var way := _side(); _beat(0.15, SPELL, func(i): _wheel(8, 7.0 + (i % 7), way * i * 0.13, {"all": heat > 0.6})); _beat(1.1, SPELL, func(i): _wheel(24, 7.0, i * 0.3, {"look": 0, "c": 5})); return SPELL

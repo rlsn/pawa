@@ -3,13 +3,15 @@ extends Tale
 ## was the light on the hook of a fish that nobody could tell from a friend. What is hers and nobody else's: she hums, and always gets the same note wrong.
 
 const WHO := {
-	"mimi": {"n": "Mimi", "guise": "mimi", "title": "MIMI, SOMEBODY YOU KNOW", "sub": "Tell her who you want", "c": Color("ff6af0"), "pitch": 1.2, "hint": "She is on the hook of something large in The Deep End."},
+	"mimi": {"n": "Mimi", "guise": "mimi", "title": "MIMI, SOMEBODY YOU KNOW", "sub": "Tell her who you want", "c": Color("ff6af0"), "pitch": 1.2, "hint": "Something large in The Deep End has her on a hook. Once it is beaten, she lets go."},
 	"notmargot": {"n": "Margot?", "guise": "margot:fake", "c": Color("5fae7a"), "pitch": 1.1, "hint": "Margot, but not quite. She was in the wrong place, and very friendly."},
 	"notnico": {"n": "Nico?", "guise": "nico:fake", "c": Color("ff8a3d"), "pitch": 1.14, "hint": "Nico, but not quite. He had time for you."},
 }
 const END := "ib_quote"
-const BOSS := {"deepfake": {"file": "mimi", "human": ["mimi_margot", "mimi_bianca", "mimi_valentina", "mimi_ada", "mimi_you", "mimi_fetch", "mimi_hum", "mimi_nobody"], "counter": {"far": "chomp"}}}
-const PLACE := {"mimi.door": "When she lets go of the hook", "mimi.bow": "When she is beaten", "mimi.talk": "When she has come ashore", "notmargot.talk": "Somewhere on the way", "notnico.talk": "Somewhere on the way"}
+const BOSS := {"deepfake": {"file": "mimi"},
+	"mimi": {"file": "mimi", "guest": true, "tune": "deepfake", "ink": [Barrage.PEARL, 14, 13], "counter": {"far": "mimi_fetch"}, "anger": "MIMI runs out of faces",
+		"acts": [["mimi_margot", "mimi_bianca", "mimi_valentina", "mimi_ada", "mimi_you", "mimi_fetch"], ["mimi_hum", "mimi_nobody", "mimi_lantern", "mimi_shoal", "mimi_whirl", "mimi_hook"]]}}
+const PLACE := {"mimi.door": "In the arena, before the fight", "mimi.bow": "When she is beaten", "mimi.talk": "When she has come ashore", "notmargot.talk": "Somewhere on the way", "notnico.talk": "Somewhere on the way"}
 
 const SCENES := {
 	# ---- the lamp has come off
@@ -51,6 +53,7 @@ const BARKS := {
 	"mimi": {
 		"grave": ["I was you for a day, while you were dead. You were great.", "You died! I did a speech. As you. Everybody cried."],
 		"door": ["Look at me! I've got legs!", "Bye, hook. Hi, you."],
+		"turn": ["I'm out of people. This one is just me.", "You knew all of them! Okay. Something nobody has seen."],
 		"many": ["So many of you! I'm going to need more faces."],
 		"duck": ["Does the duck talk? I could do the duck."], "mask": ["You're hiding yours. Smart. People borrow them."], "party": ["Party hat! Did Mira send you? Did she mention any of me?"], "turtle": ["I was a turtle for a week. Best week."],
 		"plain": ["I've got that outfit too. I've got everybody's."],
@@ -74,14 +77,15 @@ var quote := Emote.TAUNT       # the last thing you said with your hands and fee
 func step(_dt: float) -> void: if Game.player and Emote.SAY.has(Game.player.rig.act): quote = Game.player.rig.act
 func fell(b: Boss) -> void:
 	## Now and then somebody stands where a boss has fallen who has no business there.
-	if b.type == "deepfake": Game.later(8.0, func(): if Story.on(): _ashore()); return
+	if b.type == "mimi": Game.later(8.0, func(): if Story.on(): _ashore()); return
 	if Geo.GUEST.has(b.type) or b.type in ["hoa", "legacy", "terms"] or not Game.bosses_down.size() in [3, 5, 6, 8] or Story.x("mimi_as") is String: return
 	var k: String = MASKS.pick_random(); var q := b.arena; Story.put("mimi_as", k); Game.later(12.0, func(): if Story.on() and not is_instance_valid(Game.boss): Story.visit(k, Story.by(q, 16.0, 26.0)))
+func busy(_who: String) -> bool: return Story.beaten("mimi")      # then she goes ashore
 func tick() -> void:
 	if not Net.is_host: return
-	var here: bool = Story.page.near.has("mimi"); var busy := is_instance_valid(Game.boss) and Game.boss.type == "deepfake"
-	if here and busy: Story.leave("mimi")
-	elif Story.home(id) and not here and not busy and Game.stats.time > 20.0: _ashore()
+	var here: bool = Story.page.near.has("mimi"); var hers := is_instance_valid(Game.boss) and Game.boss.type in ["deepfake", "mimi"]
+	if here and hers: Story.leave("mimi")
+	elif Story.home(id) and not here and not hers and (Story.beaten("mimi") or not Game.bosses_down.has("deepfake")) and Game.stats.time > 20.0: _ashore()
 func talk(who: String) -> void:
 	## Whoever is only pretending has to go as soon as they have said their bit.
 	Story.chat(who); if who in MASKS: Story.ask(id, "off", [who])

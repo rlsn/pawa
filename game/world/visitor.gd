@@ -5,15 +5,16 @@ const WIDE := 8.0              # so far from their place, at most
 const LEG := 10.0              # seconds from one stop to the next
 const PACE := 2.7              # metres a second
 var who := ""; var duel := ""      # the boss they are when you take them up on it
+var l: Label3D; var told := 0
 var spot: Array = []      # where they were put, as it is written on the page
 var rig: Rig; var waved := false; var still := false      # still: they have sat down, or have something to do here
 var home := Vector3.ZERO; var from := Vector3.ZERO; var to := Vector3.ZERO; var leg := -1
 
 func _ready() -> void:
 	var w: Dictionary = Story.WHO[who]; position.y = World.I.height(position.x, position.z, position.y); home = position; from = home; to = home; rig = Guise.of(who) if who != "thea" else _radio(); add_child(rig); rig.rotation.y = randf() * TAU
-	var l := Label3D.new(); l.font = Kit.font("bold"); l.text = Loc.t(title()); l.font_size = 60; l.outline_size = 16; l.pixel_size = 0.006; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.position.y = rig.get_meta("high", 2.4); l.modulate = (w.c as Color).lightened(0.3); l.visibility_range_end = 60.0; add_child(l)
-	if duel != "": l.text += "  " + Loc.f("Level {0}", [Floors.lv(World.I.biome(home.x, home.z, home.y)) + Story.up(duel) + 1])
+	l = Label3D.new(); l.font = Kit.font("bold"); _sign(); l.font_size = 60; l.outline_size = 16; l.pixel_size = 0.006; l.billboard = BaseMaterial3D.BILLBOARD_ENABLED; l.position.y = rig.get_meta("high", 2.4); l.modulate = (w.c as Color).lightened(0.3); l.visibility_range_end = 60.0; add_child(l)
 	Fx.shell(global_position + Vector3.UP, 5.0, w.c, 0.6, true)
+func _sign() -> void: told = Floors.front(); l.text = Loc.t(title()) + ("  " + Loc.f("Level {0}", [told + 1]) if duel != "" else "")      # they keep up with you
 func title() -> String: return "Radio" if who == "thea" else Story.WHO.sisters.n if duel == "sisters" else Story.WHO[who].n
 func _radio() -> Rig:
 	## Nobody sees Thea until she is home. Somebody has lost the radio of a car, and it is still on.
@@ -31,6 +32,7 @@ func _stop(k: int) -> Vector3:
 func _process(dt: float) -> void:
 	var p := Game.player; if p == null: return
 	var o := p.global_position - global_position; visible = o.length() < 260.0; if o.length() > 110.0: return
+	if told != Floors.front(): _sign()
 	if rig.parts.is_empty(): return      # a radio
 	var near := o.length() < 11.0; var k := int(World.I.gt / LEG); var was := position
 	if k != leg: leg = k; from = position; to = _stop(k)

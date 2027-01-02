@@ -51,9 +51,10 @@ static func roll(rng: RandomNumberGenerator, type: String, lv: float) -> Array:
 		out.append(Forge.grow(rng, l[at], plain.slice(0, 5).map(fill), left - worth(l[at], d.sig), shots(lv), ways, d.sig))
 	return out
 
-static func bring(rng: RandomNumberGenerator, type: String) -> Array:
-	if type == Geo.DAIS.boss or Geo.GUEST.has(type): return [[]]      # they carry no modules
+static func bring(rng: RandomNumberGenerator, type: String, at := 0.0) -> Array:      # at: the level of a guest, who has no place to go by
+	if type == Geo.DAIS.boss: return [[]]      # she carries no modules
 	## The builds of this summon. Somebody may bring a partner: then the second build is the partner's, and its name is the fourth entry.
+	if Geo.GUEST.has(type): return roll(rng, Boss.tune(type), at)      # whoever is somebody has the powers of the boss they belong to
 	var lv := Floors.lv(Geo.arena(type).b); var out := roll(rng, type, lv); var mate := Floors.partner(type, rng.randi())
 	if mate != "": out[1] = roll(rng, mate, lv)[0]; out.append(mate)
 	return out

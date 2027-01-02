@@ -145,7 +145,8 @@ func setup(id: int, t: String, p: Vector3, lv: float, el: int, dk: Array) -> voi
 	ai_t = randf() * 0.4; idle_t = randf_range(0.4, 1.2)
 	Fx.shell(center(), rad * 2.4, Color("ff4060") if el < 0 else EnemyDB.ELITE[el].c, 0.35)
 
-func crowd(n: int) -> float: return float(n) if boss else Loot.crowd(n)      # every player more brings a boss as much again as one alone
+const MORE := 0.6              # of its health, for every player after the first. What it pays goes by Loot.crowd
+func crowd(n: int) -> float: return float(n) if boss else 1.0 + MORE * (n - 1)      # every player more brings a boss as much again as one alone
 
 func rescale(n: int) -> void:
 	## Players joined or left the fight: same share of health left, different total.
@@ -156,12 +157,6 @@ func _who() -> Node3D:
 	var l := Game.players(); l.sort_custom(func(a, b): return a.pid < b.pid); return l[eid % l.size()] if not l.is_empty() else null
 
 func _hitbox(r: float, hh: float) -> void:
-	if hoa_hit != null:
-		# Margot has stepped out. The previous body is queued for deletion,
-		# so remove it from ray queries immediately as well.
-		body.collision_layer = 0
-		hoa_hit = null
-		hoa_skeleton = null
 	hr = r if hh > r else maxf(r, hh); hs = maxf(hh + 0.15 - r, 0.0) if hh > r else 0.0
 	body = AnimatableBody3D.new(); body.sync_to_physics = false
 	body.collision_layer = 4; body.collision_mask = 0; body.set_meta("enemy", self)
