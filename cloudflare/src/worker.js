@@ -63,7 +63,7 @@ export class Room extends DurableObject {
       if (!j || typeof j !== 'object') return;
       if (j.t === 'ping') return this.json(ws, { t: 'pong', c: Number.isFinite(j.c) ? j.c : 0 });
       if (j.t === 'info') {      // the host took the lift, so the room goes on at Ascension 10, or began a new run in another world. Everybody carries what the room is like
-        const l = this.peers(); if (me.id && this.hostId(l) === me.id) for (const p of l) { const a = p.ws.deserializeAttachment(); if (!a.info) continue; const asc = !a.info.test && j.asc === 10 ? 10 : a.info.asc, world = WORLD.test(str(j.world)) ? j.world : a.info.world; if (asc !== a.info.asc || world !== a.info.world) p.ws.serializeAttachment({ ...a, info: { ...a.info, asc, world } }); }
+        const l = this.peers(); if (me.id && this.hostId(l) === me.id) for (const p of l) { const a = p.ws.deserializeAttachment(); if (!a.info) continue; const asc = j.asc === 10 ? 10 : a.info.asc, world = WORLD.test(str(j.world)) ? j.world : a.info.world; if (asc !== a.info.asc || world !== a.info.world) p.ws.serializeAttachment({ ...a, info: { ...a.info, asc, world } }); }
         return;
       }
       if (j.t !== 'join' || me.id) return;
@@ -71,9 +71,7 @@ export class Room extends DurableObject {
       const all = this.peers(), no = msg => { this.json(ws, { t: 'error', msg }); };
       if (!all.length && !me.fresh && !back) return no('Room does not exist. Check the code, or host a new one');
       // Rooms here know nothing of each other, so there is no list of them. Name, password and level work the same.
-      const test = j.new?.test === true, kept = all.find(p => p.info)?.info;
-      const info = kept || { name: clean(j.new?.name, 24) || clean(j.name, 14) || 'Room', pass: cut(str(j.new?.pass), 32), test, asc: test ? 0 : Math.min(Math.max(Number.isInteger(j.new?.asc) ? j.new.asc : 0, 0), 10), world: WORLD.test(str(j.new?.world)) ? j.new.world : crypto.randomUUID().replace(/-/g, '').slice(0, 16) };
-      if ((info.test && !test && j.testRooms !== true) || (back && !!info.test !== test)) return no('That room runs another version of the game. Reload the page and try again');
+      const kept = all.find(p => p.info)?.info, info = kept || { name: clean(j.new?.name, 24) || clean(j.name, 14) || 'Room', pass: cut(str(j.new?.pass), 32), asc: Math.min(Math.max(Number.isInteger(j.new?.asc) ? j.new.asc : 0, 0), 10), world: WORLD.test(str(j.new?.world)) ? j.new.world : crypto.randomUUID().replace(/-/g, '').slice(0, 16) };
       if (kept?.pass && cut(str(j.pass), 32) !== kept.pass) return str(j.pass) ? no('Wrong password') : this.json(ws, { t: 'locked', room: me.code });
       if (key) for (const p of all) if (p.key === key) { this.bye(p.ws); try { p.ws.close(1000); } catch { } }       // their old line is dead, we just had not noticed
       const ps = this.peers();
@@ -81,7 +79,7 @@ export class Room extends DurableObject {
       let id = 1; while (ps.some(p => p.id === id)) id++;
       const a = { id, info, key, code: me.code, name: clean(j.name, 14) || 'Player', color: Number.isInteger(j.color) ? Math.abs(j.color) % 12 : 0, host: !ps.length }; ws.serializeAttachment(a); this.last.set(id, now);
       if (!ps.length) { this.host = id; this.since = now; }
-      this.json(ws, { t: 'welcome', id, host: this.hostId(ps.length ? ps : [a]), room: me.code, name: info.name, asc: info.asc, test: !!info.test, world: info.world, locked: !!info.pass, peers: ps.map(p => ({ id: p.id, name: p.name, color: p.color })) });
+      this.json(ws, { t: 'welcome', id, host: this.hostId(ps.length ? ps : [a]), room: me.code, name: info.name, asc: info.asc, world: info.world, locked: !!info.pass, peers: ps.map(p => ({ id: p.id, name: p.name, color: p.color })) });
       for (const p of ps) this.json(p.ws, { t: 'in', id, name: a.name, color: a.color });
       return;
     }

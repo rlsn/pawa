@@ -235,7 +235,7 @@ func spot(i: int, k: int) -> Vector3:
 	return at + Vector3.UP * 0.4
 
 # ------------------------------------------------------------------ everybody follows
-func _sound(a: Array) -> bool: return Game.playing and not Game.free_build() and a.size() > 2 and a[0] is Dictionary and a[0].has_all(["ph", "c", "r", "seq", "b", "boss"]) and Floors.fits(a[1]) and (not a[0].has("goal") or Goals.sound(a[0].goal))
+func _sound(a: Array) -> bool: return Game.playing and not Game.practice and a.size() > 2 and a[0] is Dictionary and a[0].has_all(["ph", "c", "r", "seq", "b", "boss"]) and Floors.fits(a[1]) and (not a[0].has("goal") or Goals.sound(a[0].goal))
 func _on_wave(a: Array) -> void:
 	if not _sound(a): return
 	if a[0].ph == "over":      # it ended before we came, or while our line was dead

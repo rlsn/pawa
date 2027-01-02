@@ -25,6 +25,9 @@
 - Everybody who is not a boss has half the health, at every level. What they pay stays the same.
 - Every player more in a room adds 60% to their health instead of 40%.
 
+**Test rooms are gone**
+- Rooms have no Test mode any more. To try every module without limits, use the practice room in the museum.
+
 **Melee**
 - Swings no longer push monsters away from you. The Baseball Bat and the last blow of the Firm Handshake still do, and so does every module that says so.
 - Vampire Hours heals up to 20% of your max HP a second with melee hits. With everything else it stays at 10%.

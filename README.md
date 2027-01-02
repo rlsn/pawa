@@ -86,8 +86,6 @@ Commands are typed like chat and only you see the answer: `-fps` shows or hides 
 
 **Multiplayer** on the title screen lists the rooms that are open right now, with their name, host, ascension level, bosses beaten (or the wave they are in) and players. Search by room or host, filter by ascension level, hide locked rooms, or type a room's code. "Open a room" makes your own, for everybody or behind a password.
 
-For a temporary open world, choose **Test mode** next to **Endless** when opening a new room. Everyone can press **E** to browse all modules by category, including hidden ones. Press **/** to search by name, effect or ID. Left-click to equip the left hand, right-click for the right hand, and press **Z** to undo. Each player has unlimited copies, charges and lives. Mana and cooldowns still apply. The HUD shows your direct damage per second, excluding damage over time. Test rooms use no save slots and grant no permanent progress or leaderboard entries. Update both the room server and game clients to use this mode.
-
 Every room is in that list, locked ones too, so **anybody can see the name of your room and your player name**. The password itself is never shown, and the invite link you copy from the pause menu already contains it. The room server offers the same list as JSON at `/rooms`.
 
 Name cards show each friend's health, kills, deaths and coins. Click one while the build page is open to see their powers, and hover over a module to read what it does.
@@ -233,7 +231,6 @@ A new language is one more JSON file plus its entry in `game/core/loc.gd`.
 ```
 ./gd.sh --headless -s tools/test_cast.gd     # casting rules + thousands of random builds
 ./gd.sh --headless -s tools/test_numbers.gd # mana comes back, levels and health follow the rules of the map, bosses know whom to call
-./gd.sh --headless -s tools/test_room_mode.gd # test room inventory and save isolation
 ./gd.sh --headless -s tools/test_floors.gd   # difficulty over 20,000 waves, their rules, mergers
 ./gd.sh --headless -s tools/test_forge.gd    # what monsters build out of the budget of their level
 ./gd.sh --headless -s tools/test_loot.gd     # 120 hours of drops, boss builds and signatures
