@@ -173,12 +173,21 @@ async function warm() {
   g.compileShader = s => { src.get(s) === undefined ? gl.compileShader(s) : put.add(s); };
   g.getShaderParameter = (s, q) => put.has(s) && q === g.COMPILE_STATUS || gl.getShaderParameter(s, q);
   g.attachShader = (p, s) => { parts.set(p, [...parts.get(p) || [], s]); gl.attachShader(p, s); };
+  // Skinning writes deformed vertices back to buffers. The output names and layout belong to
+  // the program before linking, so a cached program with the same shader sources cannot replace it.
+  const feedback = new WeakSet(), varyings = g.transformFeedbackVaryings.bind(g);
+  g.transformFeedbackVaryings = (p, names, mode) => { feedback.add(p); varyings(p, names, mode); };
+  const link = (p, l) => {
+    for (const s of l) if (put.delete(s)) gl.compileShader(s);
+    gl.linkProgram(p); num.own++;
+  };
   g.linkProgram = p => {
-    const l = parts.get(p) || [], i = l.map(s => src.get(s)), k = [i, [...i].reverse()].map(String).find(k => ready.has(k) || todo.has(k)), o = ready.get(k); ready.delete(k); todo.delete(k); busy.delete(k); begun.add(String(i)).add(String([...i].reverse()));
+    const l = parts.get(p) || [];
+    if (feedback.has(p)) return link(p, l);      // also keep it out of the reuse pool on deletion
+    const i = l.map(s => src.get(s)), k = [i, [...i].reverse()].map(String).find(k => ready.has(k) || todo.has(k)), o = ready.get(k); ready.delete(k); todo.delete(k); busy.delete(k); begun.add(String(i)).add(String([...i].reverse()));
     if (o && gl.getProgramParameter(o, g.LINK_STATUS)) { real.set(p, [o, k]); num.used++; return; }
     const idle = o ? undefined : [i, [...i].reverse()].map(String).find(k => spare.has(k)); if (idle) { real.set(p, [null, idle, { places: [], blocks: [], bound: new Map(), sets: [], met: false }]); num.spare++; return; }
-    for (const s of l) if (put.delete(s)) gl.compileShader(s);
-    gl.linkProgram(p); num.own++; if (!i.includes(undefined)) real.set(p, [p, String(i)]);
+    link(p, l); if (!i.includes(undefined)) real.set(p, [p, String(i)]);
   };
   for (const k of ['getProgramInfoLog', 'getActiveUniform', 'getActiveUniformBlockName', 'getActiveUniformBlockParameter', 'getActiveUniforms', 'getUniformIndices', 'getUniform', 'getActiveAttrib', 'getAttribLocation', 'getFragDataLocation', 'getTransformFeedbackVarying', 'validateProgram']) { const f = g[k].bind(g); g[k] = (p, ...a) => f(whole(p), ...a); }
   // Stand-ins: real has [nothing yet, which one, its set-up]. The engine knows places by numbers, which its JavaScript part keeps with the program. tools/patch_engine.js checks that it still does.

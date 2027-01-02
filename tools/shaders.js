@@ -18,7 +18,14 @@ function listen() {
   C.getContext = function (t, a) { if (this.id === 'canvas' && t === 'webgl2') rec.attrs ??= { ...a }; return get.call(this, t, a); };
   on('createShader', (r, t) => kind.set(r, t)); on('shaderSource', (_, s, t) => src.set(s, t));
   on('attachShader', (_, p, s) => parts.set(p, [...parts.get(p) || [], s]));
-  on('linkProgram', (_, p) => { const l = parts.get(p) || [], of = t => src.get(l.find(s => kind.get(s) === t)); nr.set(p, rec.progs.push([of(P.VERTEX_SHADER), of(P.FRAGMENT_SHADER), 1 << pawaStage | pawaFirst]) - 1); });
+  // The source-only list cannot describe transform feedback bindings. Godot links these itself.
+  const feedback = new WeakSet();
+  on('transformFeedbackVaryings', (_, p) => feedback.add(p));
+  on('linkProgram', (_, p) => {
+    if (feedback.has(p)) return;
+    const l = parts.get(p) || [], of = t => src.get(l.find(s => kind.get(s) === t));
+    nr.set(p, rec.progs.push([of(P.VERTEX_SHADER), of(P.FRAGMENT_SHADER), 1 << pawaStage | pawaFirst]) - 1);
+  });
   on('useProgram', (_, p) => { const q = rec.progs[nr.get(p)]; if (q) { q[2] |= 1 << pawaStage | pawaFirst; q[3] = (q[3] || 0) + 1; } });      // once to set it up, after that to draw with it
 }
 
