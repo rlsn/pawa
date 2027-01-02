@@ -229,12 +229,20 @@ func _lines(w2: Callable) -> void:
 
 func _perks(x: float, y: float, bw: float, tip: Dictionary) -> Dictionary:
 	Kit.text(self, Vector2(x, y + 8), Loc.t("Perks"), 22, Color.WHITE, "head"); y += 22
-	if Game.perks.is_empty(): Kit.text(self, Vector2(x, y + 14), Loc.t("Each boss grants one, the first time you beat it.") if not Floors.endless() else Loc.t("Every boss grants one."), 16, Kit.DIM, "body", 0, bw)
-	var pz := 50.0; while pz > 26.0 and y + ceilf(Game.perks.size() / floorf((bw + 8) / (pz + 8))) * (pz + 8) > size.y - 66.0: pz -= 2.0
-	var per := int((bw + 8) / (pz + 8))
-	for i in Game.perks.size():
-		var k: String = Game.perks[i]; var r := Rect2(x + (i % per) * (pz + 8), y + int(i / per) * (pz + 8), pz, pz); hot("pk" + k, r); Kit.box(self, r, OverUi.tint(k), Color(0, 0, 0, 0), 0, 10); draw_circle(r.get_center(), pz * 0.42, Kit.INK, true, -1, true); draw_texture_rect(Icons.tex(OverUi.icon(k)), r.grow(-pz * 0.22), false)
-		if hover == "pk" + k: tip = {"p": r.position + Vector2(pz * 0.5, -4), "t": Loc.t(Game.PERKS[k][0]), "s": Loc.t(Game.PERKS[k][1])}
+	var l := Game.shelf(Game.perks, Game.picks)
+	if l.is_empty(): Kit.text(self, Vector2(x, y + 14), Loc.t("Each boss grants one, the first time you beat it.") if not Floors.endless() else Loc.t("Every boss grants one."), 16, Kit.DIM, "body", 0, bw)
+	var pz := 50.0; while pz > 26.0 and y + ceilf(l.size() / floorf((bw + 8) / (pz + 8))) * (pz + 8) > size.y - 66.0: pz -= 2.0
+	var per := int((bw + 8) / (pz + 8)); var room := maxi(per * int((size.y - 58.0 - y) / (pz + 8)), per); var n := l.size() if l.size() <= room else room - 1
+	for i in mini(l.size(), room):
+		var it = l[i]; var r := Rect2(x + (i % per) * (pz + 8), y + int(i / per) * (pz + 8), pz, pz); var id: String = "pk" + (it if it is String and i < n else "#%d" % i); hot(id, r); var at := r.position + Vector2(pz * 0.5, -4)
+		if i == n:
+			Kit.box(self, r, Color("241a52"), Kit.SUN, 2, 10); Kit.text(self, r.get_center() + Vector2(0, 5), "+%d" % (l.size() - n), 15, Kit.SUN, "num", 1, pz - 4.0)
+			if hover == id: tip = {"p": at, "t": "+%d" % (l.size() - n), "s": ", ".join(l.slice(n).map(func(q): return OverUi.card(q)[0] if q is String else OverUi.told(q)[0]))}
+		elif it is String:
+			Kit.box(self, r, OverUi.tint(it), Color(0, 0, 0, 0), 0, 10); draw_circle(r.get_center(), pz * 0.42, Kit.INK, true, -1, true); draw_texture_rect(Icons.tex(OverUi.icon(it)), r.grow(-pz * 0.22), false)
+			if hover == id: tip = {"p": at, "t": Loc.t(Game.PERKS[it][0]), "s": Loc.t(Game.PERKS[it][1])}
+		else:
+			OverUi.face(self, r, it); if hover == id: var c := OverUi.told(it); tip = {"p": at, "t": c[0], "s": c[1]}
 	return tip
 
 # ------------------------------------------------------------------ the endless waves

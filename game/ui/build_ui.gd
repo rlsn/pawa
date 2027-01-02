@@ -91,7 +91,7 @@ func _outside() -> bool:
 func _swapping() -> bool: return drag.has("card") and absf(slide[drag.card]) > card_h * 0.4
 
 func _draw() -> void:
-	plan = _plan(); if _carrying(): drag["far"] = true
+	plan = _plan(); if _carrying() and mouse.distance_to(press) > 5.0: drag["far"] = true      # held in place by the arrow keys or a controller it is still a click
 	areas.clear(); peek = drag.pot if drag.has("pot") and _carrying() else (tip.pot if tip.has("bag") else {}); tip = {}
 	var S := size; var e := 1.0 - pow(1.0 - clampf(open_t * 6.0, 0, 1), 3.0); var D := Rect2(S.x - dock_w(), 0, dock_w(), S.y); var x := D.position.x + 14.0; var w := D.size.x - 28.0
 	draw_set_transform(Vector2((1.0 - e) * D.size.x, 0))
@@ -171,7 +171,7 @@ func _friends(dock: float) -> void:
 	if friend == 0: return
 	var c: Rect2 = cards[friend]; var col: Color = Game.HERO_COLORS[(bot if bot else Game.puppets[friend]).color % Game.HERO_COLORS.size()]; var x := c.end.x + 10.0; var w := clampf(dock - x - 14.0, 300.0, 430.0); var per := maxi(int((w - 34.0) / 45.0), 5); var ps: Array = _packed(bot) if bot else Game.peer_powers.get(friend, []); var pk: Array = (bot.perks if bot else Game.peer_perks.get(friend, [])).filter(func(k): return Game.PERKS.has(k))
 	var h := 48.0; for p in ps: h += 84.0 + ceili(maxi(p.slots.size() + gift_tiles(p.pot).size(), 1) / float(per)) * 45.0
-	if not pk.is_empty(): h += 34.0 + ceili(pk.size() / float(per + 1)) * 40.0
+	var al := Game.shelf(pk, Game.peer_picks.get(friend, []) if not bot else []); var rows := clampi(ceili(al.size() / float(per + 1)), 0, maxi(int((size.y - 54.0 - h) / 40.0), 1)); if rows > 0: h += 34.0 + rows * 40.0
 	var r := Rect2(x, clampf(c.position.y, 10.0, maxf(size.y - h - 10.0, 10.0)), w, h); Kit.plate(self, r, col, Color(Kit.PANEL, 0.95), 12); areas.append([r, "friendbox", 0]); Kit.text(self, r.position + Vector2(24, 32), Loc.f("{0}'s powers", [bot.pname if bot else Game.name_of(friend)]), 20, Color.WHITE, "head", 0, w - 40); var y := r.position.y + 46.0
 	for i in ps.size():
 		if not ps[i].has("rech"):
@@ -187,9 +187,8 @@ func _friends(dock: float) -> void:
 		for k in sl.size(): var t: Rect2 = cell.call(k + f); var o: bool = sl[k] != "" and _hot(t) and drag.is_empty(); Kit.tile(self, t, sl[k], 1.0 if o else 0.0, 1.0, pk.has("buffet")); Kit.grown(self, t, ps[i].get("grow", {}).get(Mods.base(sl[k]), "")); if o: tip = {"id": sl[k], "by": r, "endless": pk.has("buffet"), "word": ps[i].get("grow", {}).get(Mods.base(sl[k]), sl[k])}
 		y += ceili(maxi(sl.size() + f, 1) / float(per)) * 45.0 + 14.0
 	if ps.is_empty(): Kit.text(self, r.position + Vector2(24, 60), Loc.t("Nothing to see yet."), 14, Kit.DIM, "bold")
-	if pk.is_empty(): return
-	Kit.text(self, Vector2(r.position.x + 24, y + 14), Loc.t("Perks"), 15, Kit.SUN, "head"); y += 24
-	for k in pk.size(): var t := Rect2(r.position.x + 24 + (k % (per + 1)) * 40.0, y + int(k / float(per + 1)) * 40.0, 34, 34); areas.append([t, "look", 0]); var o := _hot(t) and drag.is_empty(); Kit.box(self, t, Color("241a52"), Color(OverUi.tint(pk[k]), 1.0 if o else 0.6), 2, 9); draw_texture_rect(Icons.tex(OverUi.icon(pk[k])), t.grow(-6), false); if o: tip = {"perk": pk[k], "by": r, "mate": bot != null}
+	if al.is_empty(): return
+	Kit.text(self, Vector2(r.position.x + 24, y + 14), Loc.t("Perks"), 15, Kit.SUN, "head"); _cards(al, Vector2(r.position.x + 24, y + 24), per + 1, rows, 40.0, 34.0, "look", r, bot != null)
 
 var _packs := {}; var _sums := []      # what an AI teammate carries, worked out again only when that changes
 func _packed(m: Mate) -> Array:
@@ -554,11 +553,12 @@ func _shelf(r: Rect2) -> void:
 	if can:
 		var uq := Rect2(r.end.x - 12 - 128, r.end.y - 40, 128, 30); var uh := _hv("undo", _hot(uq)); Kit.box(self, uq, Color(1, 1, 1, 0.06 + 0.16 * uh), Kit.q(Color(1, 1, 1, 0.3 + 0.6 * uh)), 2, 8); areas.append([uq, "undo", 0])
 		var uk := Kit.key(self, uq.position + Vector2(8, 15), Pad.cap("Z"), 1.0, 13); Kit.text(self, Vector2(uq.position.x + uk + 16, uq.position.y + 20), Loc.t("Undo"), 14, Color.WHITE, "bold", 0, 128 - uk - 24)
-	var car := _carrying() and not drag.has("drink"); var ex := _extra()
+	var car := _carrying(); var ex := _extra()
 	var sq := Rect2(r.position.x + 12, r.end.y - 40, r.size.x - 24 - (136 if can else 0), 30); var sh := _hv("scrap", _hot(sq)); Kit.box(self, sq, Kit.q(Color(Kit.RED, 0.12 + 0.35 * sh + (0.12 if car else 0.0))), Kit.q(Color(Kit.RED, 0.4 + 0.6 * sh)), 2, 8); areas.append([sq, "scrap", 0])
 	var v := 0
-	if car: v = int(Game.pot_price(drag.pot) * 0.3) if drag.has("pot") else _worth(_group() if drag.has("cast") else [drag.id])
-	Kit.text(self, sq.get_center() + Vector2(0, 5), Loc.f("Drop here to scrap for {0} coins", [Kit.num(v)]) if car else (Loc.f("Drag here to scrap, or click for {0} extra copies: {1} coins", [ex[0], Kit.num(ex[1])]) if ex[0] > 0 else Loc.t("Drag here to scrap for coins")), 14, Color.WHITE, "bold", 1, sq.size.x - 24)
+	if drag.has("drink"): v = drink_worth()
+	elif car: v = int(Game.pot_price(drag.pot) * 0.3) if drag.has("pot") else _worth(_group() if drag.has("cast") else [drag.id])
+	Kit.text(self, sq.get_center() + Vector2(0, 5), (Loc.f("Drop here to sell for {0} coins", [Kit.num(v)]) if drag.has("drink") else Loc.f("Drop here to scrap for {0} coins", [Kit.num(v)])) if car else (Loc.f("Drag here to scrap, or click for {0} extra copies: {1} coins", [ex[0], Kit.num(ex[1])]) if ex[0] > 0 else Loc.t("Drag here to scrap for coins")), 14, Color.WHITE, "bold", 1, sq.size.x - 24)
 
 func _pocket(q: Rect2, a: float, live: bool) -> void:
 	## The last place of the bag: more of them for coins. It stands out once you need it and can pay.
@@ -570,10 +570,10 @@ func _pocket(q: Rect2, a: float, live: bool) -> void:
 
 const PERK_ROW := 7
 const PERK_ROWS := 4
-func _mine() -> Array: return [] if Game.practice else Game.perks.filter(func(k): return Game.PERKS.has(k))      # the practice room has them all on a shelf
+func _mine() -> Array: return [] if Game.practice else Game.shelf(Game.perks.filter(func(k): return Game.PERKS.has(k)), Game.picks)      # the practice room has them all on a shelf
 const SCORE_H := 50.0          # the part of your card over the perks
 func me_box() -> Rect2:
-	## Your own card, upper left, under a boss's health: how you are doing and every perk you have. The practice room keeps no score.
+	## Your own card, upper left, under a boss's health: how you are doing and everything you chose after a boss. The practice room keeps no score.
 	if not visible or Game.practice: return Rect2()
 	var rows := mini(ceili(_mine().size() / float(PERK_ROW)), PERK_ROWS); return Rect2(36, 40.0 if Game.boss == null else 130.0, Hud.CARD, SCORE_H + (rows * 34.0 + 11.0 if rows > 0 else 0.0))
 func own_end() -> float:
@@ -582,20 +582,24 @@ func own_end() -> float:
 	r = me_box(); return r.end.y + 8.0 if r.size.y > 0.0 else 0.0
 
 func _me(off: float) -> void:
-	## How you are doing in this run, the same numbers your friends' cards have, and below them your perks in the order you got them.
+	## How you are doing in this run, the same numbers your friends' cards have, and below them what you chose after bosses, in that order.
 	var r := me_box(); if r.size.y <= 0.0: return
 	r.position.x += off; Kit.plate(self, r, Game.HERO_COLORS[Game.color % Game.HERO_COLORS.size()]); areas.append([r, "me", 0])
 	Kit.text(self, r.position + Vector2(24, 21), Game.name_of(Net.my_id), 16, Color.WHITE, "bold", 0, r.size.x - 40); Hud.score(self, r.position + Vector2(22, 27), Game._my_score().slice(0, 2) + [Game.stats.dmg])
 	if _hot(Rect2(r.position, Vector2(r.size.x, SCORE_H))) and drag.is_empty(): tip = {"attr": Loc.t("Kills, deaths and damage dealt in this run"), "r": Rect2(r.position + Vector2(0, r.size.y + 34), r.size)}
-	var l := _mine(); var room := PERK_ROW * PERK_ROWS; var n := l.size() if l.size() <= room else room - 1
-	if not l.is_empty(): draw_line(r.position + Vector2(20, SCORE_H + 1), Vector2(r.end.x - 14, r.position.y + SCORE_H + 1), Color(1, 1, 1, 0.14), 2.0)
+	var l := _mine(); if l.is_empty(): return
+	draw_line(r.position + Vector2(20, SCORE_H + 1), Vector2(r.end.x - 14, r.position.y + SCORE_H + 1), Color(1, 1, 1, 0.14), 2.0)
+	_cards(l, r.position + Vector2(20, SCORE_H + 8.0), PERK_ROW, PERK_ROWS, 34.0, 29.0, "mine", r)
+func _cards(l: Array, o: Vector2, per: int, rows: int, step: float, sz: float, area: String, by: Rect2, mate := false) -> void:
+	## Perks and picks, see Game.shelf. What there is no room for lies behind the last place. area: what it is for the mouse and the arrow keys.
+	var room := per * rows; var n := l.size() if l.size() <= room else room - 1
 	for i in mini(l.size(), room):
-		var q := Rect2(r.position + Vector2(20 + (i % PERK_ROW) * 34.0, SCORE_H + 8.0 + int(i / float(PERK_ROW)) * 34.0), Vector2(29, 29)); var on := _hot(q) and drag.is_empty()
+		var q := Rect2(o + Vector2((i % per) * step, int(i / float(per)) * step), Vector2(sz, sz)); var on := _hot(q) and drag.is_empty(); var perk: bool = l[i] is String
 		if i == n:
-			Kit.box(self, q, Color("241a52"), Color(Kit.SUN, 1.0 if on else 0.5), 2, 7); Kit.text(self, q.get_center() + Vector2(0, 5), "+%d" % (l.size() - n), 12, Kit.SUN, "num", 1); areas.append([q, "mine", ""]); if on: tip = {"perks": l.slice(n), "by": r}
+			Kit.box(self, q, Color("241a52"), Color(Kit.SUN, 1.0 if on else 0.5), 2, 7); Kit.text(self, q.get_center() + Vector2(0, 5), "+%d" % (l.size() - n), 12, Kit.SUN, "num", 1, sz - 4.0); areas.append([q, area, ""]); if on: tip = {"perks": l.slice(n), "by": by, "mate": mate}
 			continue
-		var hv := _hv("own" + str(l[i]), on); Kit.box(self, q.grow(hv * 2), Color("241a52"), Color(OverUi.tint(l[i]), 0.65 + 0.35 * hv), 2, 7); draw_texture_rect(Icons.tex(OverUi.icon(l[i])), q.grow(-4), false); areas.append([q, "mine", l[i]])
-		if on: tip = {"perk": l[i], "by": r}
+		OverUi.face(self, q, l[i], _hv(area + str(i), on)); areas.append([q, area, l[i] if perk else "pick%d" % i])
+		if on: tip = {"perk" if perk else "pick": l[i], "by": by, "mate": mate}
 func choose_box() -> Rect2:
 	## Under your own card, as long as there is something to choose.
 	return Rect2(36, me_box().end.y + 7.0, Hud.CARD, 46) if visible and Game.choices() > 0 else Rect2()
@@ -719,7 +723,7 @@ func _drink_tip() -> void:
 	_tip_box(o, w, h, tip.drink, Loc.t(it[0]), it[2], [[Loc.t("Consumable"), it[2]]], d); var y := o.y + h - 42 - kh
 	Kit.text(self, Vector2(o.x + 22, y), Loc.t("Key"), 16, Kit.DIM); Kit.text(self, Vector2(o.x + w - 22, y), Game.key_name("d%d" % Game.DRINK_KEYS.find(tip.drink)), 16, Color.WHITE, "bold", 2)
 	Kit.text(self, Vector2(o.x + 22, y + 25), Loc.t("You have"), 16, Kit.DIM); Kit.text(self, Vector2(o.x + w - 22, y + 25), str(Game.drinks[tip.drink]), 16, Color.WHITE, "bold", 2)
-	if kh > 0.0: _foot(o, w, h, [["click", Loc.t("Drag it out to drop one")]])
+	if kh > 0.0: _foot(o, w, h, [["click", Loc.t("Drag it out to drop one")], [Pad.cap("Alt"), Loc.f("Sell +{0}", [Kit.num(drink_worth())])]])
 
 func _tooltip(S: Vector2, dock: float) -> void:
 	if tip.has("drink"): _drink_tip(); return
@@ -727,6 +731,10 @@ func _tooltip(S: Vector2, dock: float) -> void:
 	if tip.has("mon"): var t: String = MuseumUi._mon_name(tip.mon); var tw := Kit.width(t, 16, "bold") + 26; var q := Vector2(clampf(mouse.x - tw * 0.5, dock + 6, S.x - tw - 6), mouse.y - 50); Kit.box(self, Rect2(q, Vector2(tw, 32)), Color.WHITE, Color(0, 0, 0, 0), 0, 8); Kit.text(self, q + Vector2(tw * 0.5, 22), t, 16, Kit.INK, "bold", 1); return
 	if tip.has("perk"):
 		var pk: Array = Game.PERKS[tip.perk]; var pw := 340.0; var pd := Loc.t(pk[1]) if not tip.get("mate", false) else MateUi.perk(tip.perk); var ph := 100.0 + Kit.wrap_h(pd, pw - 44, 17); var po := _tip_at(pw, ph, dock) if tip.has("by") or tip.has("mine") else Vector2(dock - pw - 24 if dock - pw - 24 > 0 else dock, clampf(mouse.y - ph * 0.5, 12, S.y - ph - 12)); _tip_box(po, pw, ph, OverUi.icon(tip.perk), Loc.t(pk[0]), OverUi.tint(tip.perk), [[OverUi.label(tip.perk), OverUi.tint(tip.perk)]] + ([[Loc.t("Click to take it off") if Game.has(tip.perk) else Loc.t("Click to try it"), Color.WHITE]] if Game.practice and not tip.has("by") and not tip.get("mate", false) else []), pd); return
+	if tip.has("pick"):
+		var c := OverUi.told(tip.pick); var ch := 100.0 + Kit.wrap_h(c[1], 296.0, 17); var co := _tip_at(340.0, ch, dock); var ic := OverUi.pics(tip.pick); _tip_box(co, 340.0, ch, ic[0], c[0], OverUi.tint(tip.pick.k), OverUi.marks(tip.pick), c[1])
+		if ic[1] != "": draw_circle(co + Vector2(55, 53), 14.0, Kit.INK, true, -1, true); draw_texture_rect(Icons.tex(ic[1]), Rect2(co + Vector2(43, 41), Vector2(24, 24)), false)
+		return
 	if tip.has("pot"): _pot_tip(S, dock, tip.pot); return
 	if tip.has("perks") or tip.has("gifts"): _rest_tip(dock); return
 	if tip.has("wx"): _wx_tip(dock); return
@@ -782,9 +790,17 @@ func _strip(o: Vector2, l: Array, w: float, head: String) -> void:
 		if l[i][1] > 1: Kit.text(self, q + Vector2(27, 26), "×%d" % l[i][1], 13, Kit.SUN, "bold")
 
 func _rest_tip(dock: float) -> void:
-	## The perks there was no room for, or the modules a potential always casts.
-	var l: Array = tip.perks.map(func(k): return [OverUi.icon(k), Loc.t(Game.PERKS[k][0])]) if tip.has("perks") else tip.gifts.map(func(q): return [q[0], _bonus([Mods.get_mod(q[0]).name, q[1]])]); var w := 300.0; var h := 24.0 + l.size() * 32.0; var o := _tip_at(w, h, dock); Kit.box(self, Rect2(o, Vector2(w, h)), Color("1b1633"), Kit.q(Kit.SUN), 2, 14)
-	for i in l.size(): draw_texture_rect(Icons.tex(l[i][0]), Rect2(o + Vector2(16, 15 + i * 32), Vector2(24, 24)), false); Kit.text(self, o + Vector2(52, 33 + i * 32), l[i][1], 16, Color.WHITE, "bold", 0, w - 66)
+	## The perks and picks there was no room for, or the modules a potential always casts.
+	var l: Array = tip.perks if tip.has("perks") else tip.gifts; var rows := maxi(int((size.y - 44.0) / 32.0), 1); var wide := maxf(size.x - tip.by.end.x - 20.0, 200.0) if tip.has("perks") else 300.0
+	var cols := clampi(ceili(l.size() / float(rows)), 1, maxi(int(wide / 220.0), 1)); var w := minf(300.0 * cols, wide); var cw := w / cols; var over := maxi(l.size() - rows * cols + 1, 0) if l.size() > rows * cols else 0
+	var h := 24.0 + mini(ceili(l.size() / float(cols)), rows) * 32.0; var o := _tip_at(w, h, dock); rows = int((h - 24.0) / 32.0); Kit.box(self, Rect2(o, Vector2(w, h)), Color("1b1633"), Kit.q(Kit.SUN), 2, 14)
+	for i in l.size() - over:
+		var at := o + Vector2(int(i / float(rows)) * cw, (i % rows) * 32.0); var it = l[i]
+		if not tip.has("perks"): draw_texture_rect(Icons.tex(it[0]), Rect2(at + Vector2(16, 15), Vector2(24, 24)), false); Kit.text(self, at + Vector2(52, 33), _bonus([Mods.get_mod(it[0]).name, it[1]]), 16, Color.WHITE, "bold", 0, cw - 66); continue
+		var c := OverUi.card(it) if it is String else OverUi.told(it); if it is String and tip.get("mate", false): c[1] = MateUi.perk(it)
+		var dead: bool = it is Dictionary and OverUi.off(it); var ls: PackedStringArray = c[1].split("\n"); OverUi.face(self, Rect2(at + Vector2(14, 13), Vector2(28, 28)), it)
+		Kit.text(self, at + Vector2(52, 26), c[0], 15, Kit.DIM if dead else Color.WHITE, "bold", 0, cw - 62); Kit.text(self, at + Vector2(52, 40), OverUi.marks(it)[-1][0] if dead else ls[1] if it is Dictionary and it.k.begins_with("core:") else ls[-1], 12, Kit.RED.lightened(0.3) if dead else Kit.DIM, "body", 0, cw - 62)
+	if over > 0: Kit.text(self, o + Vector2(w - cw + 52, h - 24), "+%d" % over, 16, Kit.SUN, "num")
 
 func _wx_tip(dock: float) -> void:
 	## What the weather does, for how long, and which perks help. The ones you have are lit.
@@ -900,9 +916,9 @@ func _coach(dock: float, S: Vector2) -> void:
 		Kit.wrap(self, Vector2(x, y + 108), Loc.t("That is what one cast plays. A modifier always draws one more, Double draws two, and a shot ends the cast."), 350, 15, Kit.DIM, "bold"); btn.call(Rect2(r.end.x - 106, r.end.y - 38, 92, 28), Loc.t("Got it"), "ok")
 
 # ------------------------------------------------------------------ undo
-func _snap() -> Dictionary: return {"room": Game.practice, "inv": Game.inv.duplicate(), "gold": Game.gold, "p": Game.powers.duplicate(), "s": Game.powers.map(func(p): return p.slots.duplicate()), "c": Game.powers.map(func(p): return p.pot), "pots": Game.pots.duplicate()}
+func _snap() -> Dictionary: return {"room": Game.practice, "inv": Game.inv.duplicate(), "gold": Game.gold, "drinks": Game.drinks.duplicate(), "p": Game.powers.duplicate(), "s": Game.powers.map(func(p): return p.slots.duplicate()), "c": Game.powers.map(func(p): return p.pot), "pots": Game.pots.duplicate()}
 
-func _same(a: Dictionary, b: Dictionary) -> bool: return a.inv == b.inv and a.gold == b.gold and is_same(a.p[0], b.p[0]) and a.s == b.s and is_same(a.c[0], b.c[0]) and is_same(a.c[1], b.c[1]) and a.pots.size() == b.pots.size()
+func _same(a: Dictionary, b: Dictionary) -> bool: return a.inv == b.inv and a.gold == b.gold and a.drinks == b.drinks and is_same(a.p[0], b.p[0]) and a.s == b.s and is_same(a.c[0], b.c[0]) and is_same(a.c[1], b.c[1]) and a.pots.size() == b.pots.size()
 
 func _keep(b: Dictionary) -> void:
 	var a := _snap(); if _same(a, b): return
@@ -924,6 +940,7 @@ func undo() -> void:
 	var u: Array = undos.pop_back(); var b: Dictionary = u[0]; var a: Dictionary = u[1]; Game.gold -= a.gold - b.gold
 	var ids := {}; ids.merge(a.inv); ids.merge(b.inv)
 	for id in ids: Game.inv[id] = Game.inv.get(id, 0) - a.inv.get(id, 0) + b.inv.get(id, 0); if Game.inv[id] <= 0: Game.inv.erase(id)
+	for k in Game.drinks: Game.drinks[k] += b.drinks[k] - a.drinks[k]
 	var later := Game.pots.filter(func(p): return not a.pots.any(is_same.bind(p))); Game.pots.assign(b.pots + later)
 	for i in 2: var p: Power = b.p[i]; Game.powers[i] = p; p.pot = b.c[i]; p.set_slots(b.s[i]); p.mana = minf(p.mana, p.pot.mana)
 	Sfx.play("slot", -5.0, 0.75); Game.touch()
@@ -964,7 +981,7 @@ func _put_in(at: Array) -> void:
 func _nav(d: Vector2) -> void:
 	kb = true; var cur := _at(mouse); var from: Vector2 = cur[0].get_center() if not cur.is_empty() and cur[1] in NAV else mouse; var best := {}
 	for a in areas:
-		if not a[1] in NAV or (a[1] == "drink" and (d.y != 0.0 or not drag.is_empty())) or (drag.has("drink") and a[1] != "ground"): continue      # a drink can only go to the ground, and nothing goes onto one
+		if not a[1] in NAV or (a[1] == "drink" and (d.y != 0.0 or not drag.is_empty())) or (drag.has("drink") and a[1] != "ground" and (a[1] != "scrap" or not drag.has("far"))): continue      # a drink can only go to the ground and from there to the bin, and nothing goes onto one
 		var v: Vector2 = a[0].get_center() - from; var along := v.dot(d); if along < 6.0: continue
 		var s := along + absf(v.dot(d.orthogonal())) * 2.5; var shelf: bool = a[1] in ["inv", "pot"]
 		if s < best.get(shelf, [1e9])[0]: best[shelf] = [s, a[0].get_center()]
@@ -1005,7 +1022,7 @@ func _gui_input(e: InputEvent) -> void:
 		elif e.button_index == MOUSE_BUTTON_RIGHT:
 			if not e.pressed and drag.has("card"): _up([])
 			turning = e.pressed and _at(mouse).is_empty()
-			if e.pressed and not turning: _down(_at(mouse)); if drag.has("id") or drag.has("pot"): var b := _snap(); _click(1); _keep(b)
+			if e.pressed and not turning: _down(_at(mouse)); if drag.has("id") or drag.has("pot") or (drag.has("drink") and alt): var b := _snap(); _click(1); _keep(b)
 			if drag.has("cast") or drag.has("drink"): drag = {}
 		accept_event()
 
@@ -1064,12 +1081,14 @@ func _up(a: Array) -> void:
 	if drag.has("card"):
 		if _swapping(): swap()
 		drag = {}; _keep(b); return
-	if (drag.has("cast") or drag.has("drink")) and not _carrying(): drag = {}; return
-	if not drag.has("cast") and not drag.has("drink") and mouse.distance_to(press) < 6.0 and not (alt and drag.has("far")): _click(focus if kb else 0); _keep(b); return
+	if (drag.has("cast") or (drag.has("drink") and not alt)) and not _carrying(): drag = {}; return
+	if not drag.has("cast") and (not drag.has("drink") or alt) and mouse.distance_to(press) < 6.0 and not (alt and drag.has("far")): _click(focus if kb else 0); _keep(b); return
 	var to := _plan()
 	if _outside():
-		if _let_fall(): undos.clear(); b = _snap()
-	elif drag.has("drink"): pass      # back where it was
+		if _let_fall(): undos.clear()
+		b = _snap()      # what lies out there is nothing to undo, or there would be two of it
+	elif drag.has("drink"):
+		if k == "scrap": _sell_drink()      # anywhere else it goes back where it was
 	elif not to.is_empty(): _settle(to)
 	elif drag.has("pot"):
 		if k != "why" and _card(a) >= 0: equip_pot(_card(a), drag.k)
@@ -1164,6 +1183,11 @@ func _lift() -> Array:
 	## The same, and takes them out.
 	var ids := _group(); var p: Power = Game.powers[drag.cast[0]]; for k in range(drag.cast[1], drag.cast[2] + 1): p.slots[k] = ""
 	p.reset(); return ids
+static func drink_worth() -> int: return int(Pois.drink_base() * 0.3)      # of one of them, by the same rule as modules
+func _sell_drink() -> void:
+	var k: String = drag.drink; if Game.practice or Game.drinks[k] <= 0: return      # it may have been drunk in the meantime
+	var n := drink_worth(); Game.drinks[k] -= 1; Game.gold += n
+	Game.toast(Loc.f("Sold {0} for {1} coins", [Loc.t(Game.DRINKS[k][0]), Kit.num(n)]), Kit.SUN, "coin"); Sfx.play("coin")
 static func _worth(ids: Array) -> int: return ids.reduce(func(n, id): return n + int(Game.price(id) * 0.3), 0)
 
 func _scrapped(what: String, n: int, ids := []) -> void:
@@ -1191,13 +1215,15 @@ func _value(a: Array) -> int:
 	match a[1]:
 		"inv": return int(Game.price(a[2]) * 0.3)
 		"pot": return int(Game.pot_price(Game.pots[a[2]]) * 0.3)
+		"drink": return drink_worth() if Game.drinks[a[2]] > 0 else -1
 		"slot": var id: String = Game.powers[a[2][0]].slots[a[2][1]]; return int(Game.price(id) * 0.3) if id != "" else -1
 	return -1
 
 func _click(i: int) -> void:
-	## A click without dragging. From the bag it goes to power i, the one this button fires. In a power the left button takes it out and the right one hands it to the other power. With Alt it is scrapped.
+	## A click without dragging. From the bag it goes to power i, the one this button fires. In a power the left button takes it out and the right one hands it to the other power. With Alt it is scrapped, or sold if it is a drink.
 	if alt and not Game.practice:
-		if drag.has("pot"): Game.pots.remove_at(drag.k); _scrapped(Loc.pot(drag.pot.name), int(Game.pot_price(drag.pot) * 0.3))
+		if drag.has("drink"): _sell_drink()
+		elif drag.has("pot"): Game.pots.remove_at(drag.k); _scrapped(Loc.pot(drag.pot.name), int(Game.pot_price(drag.pot) * 0.3))
 		elif _take(): _scrapped(Loc.t(Mods.get_mod(drag.id).name), int(Game.price(drag.id) * 0.3), [drag.id])
 	elif drag.has("pot"):
 		var out: int = _fit(i, drag.pot)[1].size()

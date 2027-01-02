@@ -223,7 +223,7 @@ func renew(id: String, level: int, ask := false) -> void:
 	## A new run in the same room: the same people, and everybody starts from nothing. The host's world follows, as for somebody who joins.
 	## Or the lift, also without a room: the next world, where everybody keeps what they carry, see Game.follow. Until we are there the save is the old one.
 	## If it is on another map, everybody builds that first, and what the others say meanwhile waits. ask: the host has told us already, but we could not use it yet.
-	var known := [Game.peer_builds, Game.peer_perks, Game.peer_powers, Game.peer_score].map(func(d): return d.duplicate())
+	var known := [Game.peer_builds, Game.peer_perks, Game.peer_powers, Game.peer_score, Game.peer_picks].map(func(d): return d.duplicate())
 	var on := Worlds.follows(id, Game.world); var alone := not Net.online; var ai := Mates.I.state() if on and Net.is_host else []      # an AI teammate takes the lift with you, but a new run begins without one
 	Game.poi.halt(); Game.drops.bank(); Game.save(); ui.over.visible = false; _end()
 	if Worlds.map_of(id) != Geo.map:
@@ -231,7 +231,7 @@ func renew(id: String, level: int, ask := false) -> void:
 		if not Net.online and not alone: Net.leave(); Net.forget(); ui.show_title(); ui.say(Loc.t("Connection lost"), true); return
 	if alone: Game.follow(id); _begin(); Mates.I.restore(ai); Game.say_plus(); return
 	Net.move_on(id, level); Game.enter_room_world(id); _begin(); Game.enter_room(); Mates.I.restore(ai)
-	Game.peer_builds = known[0]; Game.peer_perks = known[1]; Game.peer_powers = known[2]; Game.peer_score = known[3]      # nobody says it again just because we begin anew
+	Game.peer_builds = known[0]; Game.peer_perks = known[1]; Game.peer_powers = known[2]; Game.peer_score = known[3]; Game.peer_picks = known[4]      # nobody says it again just because we begin anew
 	if Net.is_host: for q in Net.peers: Game._send_world(q, true)
 	elif ask: Net.to_host("resync", [])
 	if on: Game.say_plus(); return

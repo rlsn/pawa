@@ -345,7 +345,8 @@ func _restock(id: int, sd: int, luck: float) -> void:
 
 func _restock_cost(id: int) -> int: return Asc.cost(40 + 10 * Floors.pay(stock[id].d.b))
 static func heart_price(it := "heart2") -> int: return Asc.cost(int((Loot.HEART + 60.0 * maxf(Game.hearts - Game.gifts, 0.0)) * Game.HEART_HP[it] / 25.0))      # by the HP it gives, and every heart you own makes the next one dearer, except for those of the bosses
-static func drink_price() -> int: return Asc.cost(int(Loot.DRINK * Floors.more(Floors.n)))      # grows with the waves like everything else, or healing would soon be free there
+static func drink_base() -> int: return int(Loot.DRINK * Floors.more(Floors.n))      # what selling one goes by. Like that of modules it leaves out Inflation, which only makes buying dearer
+static func drink_price() -> int: return Asc.cost(drink_base())      # grows with the waves like everything else, or healing would soon be free there
 static func info(it: String) -> Array: return Game.HEARTS[it] if Game.HEARTS.has(it) else Game.DRINKS[it]
 
 func it_name(it) -> String:

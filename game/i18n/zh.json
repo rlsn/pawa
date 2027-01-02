@@ -411,6 +411,7 @@
 "Always casts {0}": "总是附带「{0}」",
 "Nothing to cast yet. Drop a shot in here.": "还没有可施放的东西。拖一个弹药模块进来吧。",
 "Drop here to scrap for {0} coins": "拖到这里分解，获得 {0} 枚金币",
+"Drop here to sell for {0} coins": "拖到这里卖掉，获得 {0} 枚金币",
 "{0} within {1} m": "{1} 米内 {0}",
 "Potential": "核心",
 "No empty slots": "没有空槽位",
@@ -1678,6 +1679,7 @@
 "No open ground nearby. You are back at {0}": "附近没有空地，已送回{0}",
 "First steps again": "重看新手提示",
 "Scrapped {0} for {1} coins": "分解{0}，得到 {1} 金币",
+"Sold {0} for {1} coins": "卖掉{0}，得到 {1} 金币",
 "{0} s ago": "{0} 秒前",
 "How casting works": "规则图解",
 "Costs {0} mana and never fires": "要 {0} 法力，一次也放不出",
@@ -1786,6 +1788,7 @@
 "On the left": "左手",
 "On the right": "右手",
 "Scrap +{0}": "分解 +{0}",
+"Sell +{0}": "卖掉 +{0}",
 "Not enough slots": "槽位不够",
 "{0} modules": "{0} 个模块",
 "No shot stands to its right, so it is left out.": "右边没有弹药，所以不参与施放。",
@@ -5495,5 +5498,10 @@
 "{0}: on it": "{0}：收到",
 "{0}: done": "{0}：完成了",
 "{0} can't: {1}": "{0} 做不到：{1}",
-"{0} can't do that": "{0} 做不到"
+"{0} can't do that": "{0} 做不到",
+"An older version saved this game. It did not note which potential this was.": "这是旧版本的存档，当时没有记下强化的是哪个核心。",
+"That potential is in the bag now. This only works while it is in use.": "这个核心现在在背包里，装回手上才会生效。",
+"That potential is not carried any more, so this does nothing now.": "这个核心已经不在身上了，所以这项强化现在不起作用。",
+"In the bag": "在背包里",
+"Not carried": "已不在身上"
 }
