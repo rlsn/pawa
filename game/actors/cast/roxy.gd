@@ -19,7 +19,7 @@ var spot_plug: MeshInstance3D; var plug: Array = []      # the plug: [where, sec
 var zip_t := 3.0; var been: Array = []; var been_t := 0.0; var pulled := 0.0; var on_wall := false      # host
 
 func _init() -> void:
-	who = "roxy"; split = 1.0; fast = 19.0; near_r = [6.0, 12.0]
+	who = "roxy"; fast = 19.0; near_r = [6.0, 12.0]
 	cards = {"whack": "Percussive Maintenance", "gear": "Known Issues", "cable": "Cable Management", "number": "Take a Number", "throw": "Have You Tried Throwing It", "onoff": "Off and On Again", "update": "Update 1 of 99", "escalate": "Escalation", "plug": "Pull the Plug", "undo": "Undo, Undo, Undo", "cans": "Can Number Ten", "saved": "Have You Saved Your Work?", "reset": "Factory Reset"}
 
 # ------------------------------------------------------------------ what she brings

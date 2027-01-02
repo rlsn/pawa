@@ -420,7 +420,7 @@ func _prompt(id: int, d: Dictionary) -> String:
 	match d.t:
 		"chest": return "" if is_open(id) or Game._wait else (Loc.f("Open {0}", [Loc.t(CHEST[kind(d)][0])]) if _cost(d) > 0 else Loc.f("Open {0}: free, the camp is yours", [Loc.t(CHEST[kind(d)][0])]))      # until the host has spoken, we do not know which ones are ours
 		"gacha": return Loc.t("Pull the gacha")
-		"arcade": return "" if arcs.has(id) else Loc.t("Play for free: survive the wave, win the prize") + "   " + Loc.f("Level {0}", [Floors.lv(World.I.biome(d.p.x, d.p.z, d.p.y)) + harder(id) + 1])
+		"arcade": return "" if arcs.has(id) else Loc.t("Play for free: survive the wave, win the prize") + "   " + Loc.f("Level {0}", [Floors.wild(World.I.biome(d.p.x, d.p.z, d.p.y)) + harder(id) + 1])
 		"station": return Loc.t("Ride the metro")
 		"beacon":
 			if d.boss == Geo.DAIS.boss and not Game.boss: return Loc.t("Take the lift to the next world") if Game.lift_open() else Loc.t("Open the book")

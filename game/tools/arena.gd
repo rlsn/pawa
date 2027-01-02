@@ -28,20 +28,20 @@ static var _names := {}
 static func name_of(b: String) -> String:
 	## Who it is, and under it what they were before, if that is not the same.
 	if not _names.has(b):
-		var old: String = Loc.t(Geo.BOSS_NAME.get(b, "")); var x := Boss.make(b); var who: String = Loc.t(x.me().title) if x is Persona else old; x.root.free(); if x is Lady: x.bud.free()
+		var old: String = Loc.t(Geo.BOSS_NAME.get(b, "")); var x := Boss.make(b); var who: String = Loc.t(x.me().title) if x is Persona and x.human() else old; x.root.free(); if x is Lady: x.bud.free()
 		x.free()
 		_names[b] = who + ("" if old == who or old == "" else "\n" + old)
 	return _names[b]
 
 func levels(b: String) -> Array:
 	## Where this boss can turn up, counted from 0. The first region, the city and the hidden places never move, see Geo.shuffle.
-	if guest(b): return range(Story.up(b), Geo.MAIN)
+	if guest(b): return range(Geo.MAIN)
 	var at: int = Geo.arena(b).b; var l: int = usual(b)
 	if at >= Geo.MAIN or b == Geo.DAIS.boss or l == 0 or l == Geo.MAIN - 1: return [l]
 	return range(1, Geo.MAIN - 1).filter(func(q): return at != Geo.B.ISLAND or q % 2 == 1)      # and the beach is always at sea, see Geo.beach_at_sea
 
 func usual(b: String) -> int:
-	if Story.SEAT.has(b): var r: int = Geo.arena(Story.SEAT[b]).b; return mini((home[r] if r < Geo.MAIN else Geo.boss_level(Story.SEAT[b])) + 1, Geo.MAIN - 1)      # one above the region they live in, as far as this list goes
+	var by: String = Story.SEAT.get(b, Story.BEHIND.get(b, "")); if by != "": var r: int = Geo.arena(by).b; return mini((home[r] if r < Geo.MAIN else Geo.boss_level(by)) + int(Story.BEHIND.has(b)), Geo.MAIN - 1)      # where most people will meet them: they follow whoever asks
 	return {"goldie_early": 0, "nico": 4, "lucia": 2}.get(b, 0) if guest(b) else home[Geo.arena(b).b] if Geo.arena(b).b < Geo.MAIN and b != Geo.DAIS.boss else Geo.boss_level(b)
 
 func _ready() -> void:
@@ -105,7 +105,7 @@ func fight() -> void:
 	for i in 3: await get_tree().process_frame      # the terrace has to notice that the last world is gone
 	for w in Game.worlds.all.keys(): Game.worlds.erase(w)
 	due = -1.0; Geo.LEVEL = home.duplicate()
-	if guest(id): var ar: Dictionary = Geo.ARENAS.filter(func(a): return home[a.b] == level - Story.up(id))[0]; Geo.GUEST[id].merge({"p": ar.p, "b": ar.b, "y": 0.0}, true)
+	if guest(id): var ar: Dictionary = Geo.ARENAS.filter(func(a): return home[a.b] == level)[0]; Geo.GUEST[id].merge({"p": ar.p, "b": ar.b, "y": 0.0, "lv": level}, true)
 	var at: int = Geo.arena(id).b; var other := Geo.LEVEL.find(level)      # on a random map two regions trade places. Here only their levels do
 	if not guest(id) and level in range(Geo.MAIN) and level != home[at]: Geo.LEVEL[other] = home[at]; Geo.LEVEL[at] = level
 	Game.world = ""; Game.new_game(0); Game.run.merge({"cheat": true, "lives": true, "ok": false}, true)      # it counts for nothing, and going down does not end it
@@ -161,7 +161,7 @@ func _check(who: PackedStringArray) -> void:
 			if not guest(b): P.teleport(sign + Vector3(0, 0.4, 3)); P.velocity = Vector3.ZERO; await _wait(0.4); Game.poi.use()
 			await _wait(1.2 if guest(b) else 0.3); var x := Game.boss
 			_say("%s: it comes" % n, x != null and x.type == b); if x == null: continue
-			_say("%s: with the health of that level (%d)" % [n, x.maxhp], absf(x.maxhp - health() * Persona.share(b)) < 1.0 and Geo.boss_level(b) == l)
+			_say("%s: with the health of that level (%d)" % [n, x.maxhp], absf(x.maxhp - health()) < 1.0 and Geo.boss_level(b) == l)
 			_stand(); Engine.time_scale = 4.0; Engine.physics_ticks_per_second = 240; var t0 := -1.0; var loud := -200.0; var bus := AudioServer.get_bus_index("Music")
 			while is_instance_valid(x) and x.phase == 1 and x.bt < 120.0:
 				if P.global_position.distance_to(sign) > 55.0: _stand()      # thrown out. A person would walk back

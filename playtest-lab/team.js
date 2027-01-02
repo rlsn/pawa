@@ -1,4 +1,18 @@
-// Loaded by the authenticated /lab/ application only. No credentials in URLs or browser storage.
+// A shared link carries its invitation in the fragment only. Consume it before
+// any routing, export or navigation and keep it out of persistent storage.
+const viewToken=/^[A-Za-z0-9_-]{43}$/
+function viewLink(consume=false){
+ const [page,query]=location.hash.split('?')
+ const params=new URLSearchParams(query),values=params.getAll('view')
+ // Older combination-graph links use the same field for their display mode.
+ if(!values.some(v=>v!=='graph'))return null
+ if(consume){
+   params.delete('view')
+   if(values.includes('graph'))params.set('view','graph')
+   history.replaceState(null,'',page+(params.size?'?'+params:''))
+ }
+ return values.find(v=>viewToken.test(v))||''
+}
 const $=(root,selector)=>root.querySelector(selector)
 const labels={markers:'体验标记',surveys:'局后问卷',experiments:'实验记录',checked:'异常核对',checkedRaw:'逐条核对',changes:'数值改动'}
 const scopeName={live:'普通联机房',test:'联机测试房',sim:'模拟数据'}
@@ -71,26 +85,27 @@ export function createTeam(ui,actions){
    for(const [k,v] of Object.entries(args))if(v!=null&&v!=='')url.searchParams.set(k,v)
    return url.href
  }
- let session,locked=false,doc,writing=false
+ let session,locked=false,doc,writing=false,invitation='',generation=0
  const username=()=>session?.user?.username
+ const viewer=()=>session?.user?.role==='viewer'
  async function api(path,options={}){
    let res,data
    const {body,method=body?'POST':'GET',query,signal}=options
    try{
-     res=await fetch(apiUrl(path,query),{method,cache:'no-store',credentials:'same-origin',signal,
-       headers:{Accept:'application/json',...(body?{'Content-Type':'application/json',...(session?.csrf?{'X-CSRF-Token':session.csrf}:{})}:{})},
+     res=await fetch(apiUrl(path,query),{method,cache:'no-store',credentials:'same-origin',signal,redirect:'error',
+       headers:{Accept:'application/json',...(body?{'Content-Type':'application/json',...(session?.csrf&&path!=='view'?{'X-CSRF-Token':session.csrf}:{})}:{})},
        body:body?JSON.stringify(body):undefined})
      data=await res.json()
    }catch(err){if(err.name==='AbortError')throw err;throw Error('连接失败，请检查服务器后重试。')}
    if(!res.ok){
-    if(res.status===401&&username())lock()
+    if(res.status===401&&username()&&path!=='view')lock()
     throw Object.assign(Error(data?.error||'请求失败，请重试。'),{status:res.status,latest:data?.latest})
    }
    return data
  }
  function lock(){
    if(locked)return
-   locked=true;session=doc=null
+   locked=true;session=doc=null;invitation=''
    document.querySelector('#dialog')?.close()
    stage.replaceChildren()
    // Never leave another account's dashboard or draft in a visible tab.
@@ -99,6 +114,11 @@ export function createTeam(ui,actions){
  }
  if(bus)bus.onmessage=e=>{
    if(e.data==='logout'||e.data==='account'&&username())lock()
+   if(e.data==='sharing'){
+     invitation=''
+     if(viewer())lock()
+     else document.querySelectorAll('[data-copy-team]').forEach(b=>b.remove())
+   }
    if(doc&&e.data?.source===doc.source&&e.data.version>doc.version)toast('其他成员更新了协作记录，可点击同步查看。')
  }
  function showLogin(error=''){
@@ -126,9 +146,24 @@ export function createTeam(ui,actions){
   })
  }
  async function start(){
-   try{session=await api('session')}
-   catch(e){showLogin(e.message);return false}
+   const token=viewLink(true),id=++generation
+   const current=session?.user
+   try{
+     if(token==='')throw Error('团队查看链接不完整，请重新打开原链接。')
+     const next=token?await api('view',{body:{token}}):await api('session')
+     if(id!==generation||locked)return false
+     if(current&&(next.user?.username!==current.username||next.user?.role!==current.role)){lock();return false}
+     session=next
+     if(token&&username())invitation=token
+   }catch(e){
+     if(id!==generation)return false
+     const message=token&&[400,401,403,404].includes(e.status)?'团队查看链接已失效，请向管理员索取新链接。':e.message
+     if(current)toast(message)
+     else showLogin(message)
+     return false
+   }
    if(!username()){showLogin();return false}
+   if(current)return true
    const verify=async()=>{
     if(document.hidden||locked)return
     try{
@@ -165,7 +200,7 @@ export function createTeam(ui,actions){
  }
  const changeLog=(key)=>labels[key]||'更新'
  function logout(){
-   const d=modal('退出团队后台',`<form class="team-form"><p>${esc(username())} 退出后，此浏览器将重新要求登录。未保存的表单将丢失。</p>${notice}<button type="submit" class="btn primary">确认退出</button></form>`)
+   const d=modal('退出团队后台',`<form class="team-form"><p>${viewer()?'退出后需重新打开团队查看链接。':esc(username())+' 退出后，此浏览器将重新要求登录。'}未保存的表单将丢失。</p>${notice}<button type="submit" class="btn primary">确认退出</button></form>`)
    handle($(d,'form'),async()=>{await api('logout',{body:{}});bus?.postMessage('logout');lock()})
  }
  function account(c){
@@ -178,6 +213,7 @@ export function createTeam(ui,actions){
      })
    }
    return card('当前账号',`<div class="between"><div class="row"><b>${esc(username())}</b>${badge(admin?'管理员':'开发者','blue')}</div><div class="row">${c.btn('修改我的密码',changePassword,'small')}${c.btn('退出登录',logout,'small')}</div></div>`)+
+    (admin?card('团队查看链接','<div data-sharing class="team-stack">正在读取分享状态…</div>'):'')+
     (admin?card('开发者账号','<div data-users class="muted">正在读取成员…</div>',c.btn('添加开发者',()=>editUser('create'),'small primary')):'')+
     card('日报与自动备份','<div data-status class="muted">正在获取备份状态…</div>')+
     card('协作记录 · '+scopeName[c.sourceKey],`<div class="stack"><p class="tiny muted">团队共享本数据集的体验标记、问卷、实验、参数调整和异常核对。对比栏保留在当前浏览器。</p><div data-history>正在读取协作记录…</div></div>`)
@@ -197,6 +233,49 @@ export function createTeam(ui,actions){
    const op=(i,key,title)=>`<button type="button" class="btn small" data-key="${key}" data-i="${i}">${title}</button>`
    host.innerHTML=table(['账号','权限','状态','最近更新 · 北京时间','操作'],users.map((u,i)=>[esc(u.username),u.role==='admin'?'管理员':'开发者',badge(u.disabled?'已停用':'正常',u.disabled?'red':'green'),dateTime(u.updatedAt),u.username===username()?'当前账号':'<div class="row">'+op(i,'reset','重置密码')+op(i,u.disabled?'enable':'disable',u.disabled?'启用':'停用')+'</div>']))
    host.querySelectorAll('[data-key]').forEach(b=>b.onclick=()=>editUser(b.dataset.key,users[+b.dataset.i].username))
+ }
+ async function copyTeam(hash='#overview?dataset=live'){
+   if(!invitation)return toast('请向管理员索取最新查看链接。')
+   const [page,query]=hash.split('?')
+   const params=new URLSearchParams(query)
+   if(params.get('view')==='graph')params.set('pairView','graph')
+   params.set('view',invitation)
+   const url=location.origin+'/lab/'+page+'?'+params
+   try{await navigator.clipboard.writeText(url);toast('已复制团队查看链接，请勿外传。')}
+   catch{
+     const d=modal('复制团队查看链接','<p>持有链接的人可查看全部匿名对局，请勿外传。</p><input aria-label="团队查看链接" readonly style="width:100%">')
+     const field=$(d,'input')
+     field.value=url;field.select()
+     d.addEventListener('close',()=>{field.value=''},{once:true})
+   }
+ }
+ function renderSharing(host,{enabled,createdAt,token}){
+   if(!enabled)invitation=''
+   if(token&&viewToken.test(token))invitation=token
+   host.innerHTML=`<div class="between"><div class="row">${badge(enabled?'已启用':'未启用',enabled?'green':'')}
+     <span class="muted tiny">${enabled?'生成于 '+dateTime(createdAt)+'（北京时间）':''}</span></div>
+     <div class="row">
+      ${enabled&&invitation?'<button class="btn small primary" data-copy-team>复制团队查看链接</button>':''}
+      <button class="btn small" data-share="rotate">${enabled?'更换链接':'生成查看链接'}</button>
+      ${enabled?'<button class="btn small ghost" data-share="revoke">撤销链接</button>':''}
+     </div></div>
+     <p>持有链接的人无需登录即可查看全部匿名对局、历史和日报。仅限团队内部使用，请勿外传。</p>
+     <p class="muted tiny">${enabled&&invitation?'请现在复制并妥善保存，刷新页面后无法再次取回。':enabled?'如未保存原链接，请更换链接。':''}更换或撤销后，旧链接和已打开的查看会话均会失效。</p>`
+   const copy=$(host,'[data-copy-team]')
+   if(copy)copy.onclick=()=>copyTeam()
+   host.querySelectorAll('[data-share]').forEach(button=>button.onclick=()=>{
+     const action=button.dataset.share,title=button.textContent
+     const d=modal(title,`<form class="team-form"><p>${enabled?'原链接和已打开的查看会话将失效。':''}${action==='rotate'?'新链接可查看全部匿名对局，请生成后立即复制。':'成员仍可通过个人账号登录。'}</p>${notice}<button class="btn primary" type="submit">确认${title}</button></form>`)
+     handle($(d,'form'),async()=>{
+       const result=await api('sharing',{body:{action}})
+       bus?.postMessage('sharing')
+       invitation=''
+       d.close()
+       const target=$(stage,'[data-sharing]')
+       if(target)renderSharing(target,result)
+       toast(result.enabled?'链接已生成，请立即复制。':'团队查看链接已撤销。')
+     })
+   })
  }
  function changes(c){
    const notes=c.shared.docs.changes,experiments=c.shared.docs.experiments
@@ -292,7 +371,7 @@ export function createTeam(ui,actions){
     </form><div data-results class="team-stack"></div></div>`)
    const report=card('试玩日报',`<div class="team-stack"><form class="team-filter" data-daily><label>北京时间<input type="date" name="date" value="${ymd(-1)}" required max="${ymd()}"></label><button type="submit" class="btn primary">查看日报</button>${notice}</form>
     <div data-report-list class="row tiny muted"></div><div data-report class="team-stack">正在读取昨日记录…</div></div>`)
-   return report+summary+connect
+   return report+summary+(viewer()?'':connect)
  }
  function bindReports(root,c,signal){
    if(!c.isLive)return
@@ -309,7 +388,7 @@ export function createTeam(ui,actions){
     target.textContent='正在统计各页的记录…'
     try{
      const data=await api('summary',{query:{source,...fields},signal})
-     const t=data.totals,shared=data.collaboration
+     const t=data.totals,shared=!viewer()&&data.collaboration
      target.innerHTML=ui.stats([['对局',num(t.runs),'席位 '+num(t.players)+' 人局'],['战斗施放',num(t.casts),'受阻 '+num(t.blocked)+' 次'],['首领胜率',pct(t.wins,t.bosses),num(t.bosses)+' 次结算'],['抽取次数',num(t.draws),'传说 '+num(t.gold)+' 件']])+
       (data.answer?'<p class="inset">'+esc(data.answer)+'</p>':'')+
       '<p class="muted tiny">人秒覆盖 '+pct(t.observedSeconds,t.expectedSeconds)+' · 记录中 '+num(t.active)+' 场 · 缺失或不完整 '+num(t.partial)+' 场 · 漏批 '+num(t.missing)+' · 客户端丢弃 '+num(t.lost)+' 条</p>'+
@@ -351,7 +430,9 @@ export function createTeam(ui,actions){
  function bind(root,c,page){
   const ctl=new AbortController(),signal=ctl.signal
   if(page==='reports')bindReports(root,c,signal)
-  if(page==='members'){
+  if(page==='members'&&!viewer()){
+   const sharing=$(root,'[data-sharing]')
+   if(sharing)api('sharing',{signal}).then(data=>renderSharing(sharing,data)).catch(e=>sharing.textContent=e.message)
    const users=$(root,'[data-users]'),activity=$(root,'[data-history]'),status=$(root,'[data-status]')
    api('status',{signal}).then(({lastBackup:b,schedule})=>{
     status.textContent='每日 '+schedule+' · '+(b?'上次备份 '+dateTime(b.createdAt)+' · '+num(b.files)+' 份文件 · '+num(b.bytes/1024)+' KB':'暂无已完成的备份')
@@ -363,7 +444,7 @@ export function createTeam(ui,actions){
   }
   return ()=>ctl.abort()
  }
- function bar(source,status,range){
+ function bar(source,status,range,page){
   const content=source==='sim'?'模拟样本':status.error?'数据读取失败':`${num(status.page||1)} / ${num(status.pages||1)} 页 · 共 ${num(status.total||0)} 场`
   const rangeText=[range.from&&range.from+' 起',range.to&&range.to+' 止',range.version&&'版本 '+range.version,range.id||range.q].filter(Boolean).join(' · ')
   return `<div class="between team-bar"><div class="row">
@@ -371,28 +452,31 @@ export function createTeam(ui,actions){
      <span>${content} ${esc(rangeText)}</span>
      ${source!=='sim'&&(rangeText||range.page>1)?'<button class="btn small ghost" id="team-reset">最新场次</button>':''}
     </div>
-    <div class="row"><span class="muted">${doc?'协作版本 '+num(doc.version):'协作记录不可用'}</span>
+    <div class="row"><span class="muted">${viewer()?'团队只读 · 标记、问卷与实验仅存本机':doc?'协作版本 '+num(doc.version):'协作记录不可用'}</span>
      <button id="team-sync" class="btn small">${icon('refresh',14)} 同步</button>
-     <button id="team-member" class="btn small">${icon('user',14)} ${esc(username())}</button>
+     ${invitation&&!['members','changes'].includes(page)?'<button id="team-copy" data-copy-team class="btn small">复制团队查看链接</button>':''}
+     ${viewer()?'':'<button id="team-member" class="btn small">'+icon('user',14)+' '+esc(username())+'</button>'}
      <button id="team-out" class="btn small ghost">退出</button></div></div>`
  }
  return {
-   start,bind,bar,logout,shared,appendArchive,archiveParams,
+   start,bind,bar,logout,shared,appendArchive,archiveParams,copyTeam,
+   get hasLink(){return viewLink()!==null},
+   get viewer(){return viewer()},
    get active(){return !!username()&&!locked},
    get document(){return doc},
    get busy(){return writing},
    async fetchSource(source,range){
-     const jobs=[api('team',{query:{source}}),source==='sim'?{}:api('runs',{query:{source,...range}})]
+     const jobs=[viewer()?null:api('team',{query:{source}}),source==='sim'?{}:api('runs',{query:{source,...range}})]
      const [sharedData,records]=await Promise.allSettled(jobs)
      return {sharedData:sharedData.status==='fulfilled'?sharedData.value:null,
        records:records.status==='fulfilled'?records.value:{runs:[],error:true,errorText:records.reason.message}}
    },
    activate(sharedData){doc=sharedData},
-   pages:[
+   get pages(){return [
     ['archive','全部历史','calendar','按日期、版本和场次编号查询联机记录。',archive],
     ['changes','数值改动','edit','按版本记录参数调整，关联复测实验与实际对局。',changes],
     ['reports','日报与 AI','FileText','查看按北京时间汇总的日报，或让 AI 读取已授权的联机数据。',reports],
     ['members','账号与协作','Users','管理登录和团队成员，查看协作记录。',account]
-   ]
+   ].filter(([key])=>!viewer()||['archive','reports'].includes(key))}
  }
 }

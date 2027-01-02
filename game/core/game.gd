@@ -633,6 +633,11 @@ func shot_add() -> Dictionary:
 	return a
 func tier() -> int: return main_count(bosses_down)
 static func main_count(d: Dictionary) -> int: return Geo.ARENAS.reduce(func(n, a): return n + int(d.has(a.boss)), 0)      # the hidden ones do not count
+var _risen := 0
+func rise() -> void:
+	## How far everybody in this world has come: one level above the highest boss that is down. LADY CLAUDE is the end of it.
+	var l := 0; for k in bosses_down: if k != Geo.DAIS.boss and not Geo.GUEST.has(k): l = maxi(l, Geo.boss_level(k) - Floors.base() + 1)
+	Floors.lead = l
 func to_wake() -> int: return Geo.ARENAS.size() - 1      # how many have to fall before the last one wakes up
 func finale_locked() -> bool: return tier() < to_wake() and not bosses_down.has("algorithm")
 func boss_locked(k: String) -> bool: return k == "algorithm" and finale_locked() and not Floors.endless()
@@ -1128,8 +1133,9 @@ func _boss_dead(b: Boss, loot: Vector3) -> void:
 	if mine: my_bosses[b.type] = true; jot("boss", [b.type, int(b.bt), int(stats.deaths)])
 	if mine and not Floors.endless(): count("boss", {"b": b.type, "l": Geo.boss_level(b.type), "t": int(stats.time / 60.0), "mods": modules_owned()}.merged(_fight(b)))      # how long it took and what they had by then
 	if mine or b.credit.has(Net.my_id): Feats.beat_boss(player)
-	var was := tier(); bosses_down[b.type] = true; Floors.climb(tier()); stats.bosses += 1; Net.tell(bosses_down.keys())
+	var was := tier(); var low := Floors.lead; bosses_down[b.type] = true; Floors.climb(tier()); rise(); stats.bosses += 1; Net.tell(bosses_down.keys())
 	if tier() > was and not Floors.endless(): poi.opening(tier())
+	if Floors.lead > maxi(low, Floors.BEHIND) and not Floors.endless(): var at := Floors.lead - Floors.BEHIND + Floors.base() + 1; later(12.0, func(): toast(Loc.f("No region is below level {0} any more", [at]), Color("ff9f5a"), "", Loc.t("The monsters far behind you have caught up.")))
 	if not Floors.endless(): Enemies.I.after_boss(b, loot)
 	if refill(): touch(); later(1.5, func(): toast(Loc.t("Your modules have all their charges again"), Color("8dffb0"), "refresh"))
 	if mine and (Floors.endless() or gifts < maxi(bosses_down.size(), my_bosses.size())): _grow(1)      # not again for one you were made even for
@@ -1329,7 +1335,7 @@ func _on_world(_f: int, a: Array) -> void:
 			hear_run(d.get("run"))
 		Daily.hear(d.get("daily"))
 	Story.open(d.get("story")); World.I.tod = d.tod
-	bosses_down = d.bosses; Floors.climb(tier())
+	bosses_down = d.bosses; Floors.climb(tier()); rise()
 	World.I.apply_prop_sync(d.props)
 	poi.opened = {}; for id in d.opened: if poi.nodes.has(id) and poi.nodes[id].d.t == "chest": poi.opened[id] = World.I.gt - maxf(float(d.opened[id]), 0.0)      # arcades used to rest after a win, and older saves still say so
 	poi.refresh(); poi.apply_wins(d.get("wins")); Enemies.I.apply_camps(d.camps)
@@ -1370,7 +1376,7 @@ func count_fall(at: Vector3) -> void:
 	## The level is that of the region, whatever map it is on, and next to a boss it is the boss's: the lake has none of its own. In the endless waves places have no level.
 	var d := {}
 	if not Floors.endless():
-		d.l = Floors.lv(World.I.biome(at.x, at.z, at.y))
+		d.l = Floors.wild(World.I.biome(at.x, at.z, at.y))
 		if is_instance_valid(boss) and Geo.together(at, boss.arena) and Vector2(at.x - boss.arena.x, at.z - boss.arena.z).length() < boss.arena_r + 30.0: d.l = Geo.boss_level(boss.type); d.b = boss.type
 	count("down", d)
 
@@ -1395,6 +1401,7 @@ func _process(dt: float) -> void:
 	if OS.has_feature("web"): _tabs(dt)
 	if not playing or player == null: return
 	if ended: _return(dt)
+	var h := bosses_down.keys().hash(); if h != _risen: _risen = h; rise()      # a save, another world, or somebody else's
 	stats.time += dt; _beat -= dt; fog.step(dt); last_stand(dt); Story.step(dt)
 	if _begun: _say_play()
 	if _beat <= 0.0: _beat = 60.0; count("beat", {"m": "practice" if practice else ("coop" if Net.online else "solo")})

@@ -105,7 +105,7 @@ func apply_camps(l: Array) -> void: for a in l: camps[a[0]].until = Time.get_tic
 # ------------------------------------------------------------------ spawning
 func spawn(type: String, p: Vector3, level: float, elite := -1, deck := [], camp := -1, spawn_biome := -1) -> Enemy:
 	## Host only.
-	if deck.is_empty(): deck = BossDB.bring(rng, type.substr(5)) if type.begins_with("boss:") else EnemyDB.build_deck(rng, type, level, elite)
+	if deck.is_empty(): deck = BossDB.bring(rng, type.substr(5), level) if type.begins_with("boss:") else EnemyDB.build_deck(rng, type, level, elite)
 	if Geo.deep(p.x, p.z) and (p.y < 1.0 or type == "fake"): p.y = minf(p.y, Geo.DIVE_Y - 1.5)      # whoever lives in the sea starts in it
 	next_id = next_id % 60000 + 1
 	while by_id.has(next_id): next_id += 1
@@ -236,7 +236,7 @@ func _roll(e: Enemy, id: int, wx: Dictionary, near := true) -> Dictionary:
 	var got: Dictionary
 	if e.boss:
 		if e.type == Geo.DAIS.boss: got = Loot.lady(rng, Floors.pay(Geo.DAIS.b))
-		elif Geo.GUEST.has(e.type): got = (e as Persona).spoils(rng, Floors.pay(Geo.arena(e.type).b) + Story.up(e.type), Geo.arena(e.type).b)
+		elif Geo.GUEST.has(e.type): got = (e as Persona).spoils(rng, Floors.worth(Geo.boss_level(e.type)), Geo.arena(e.type).b)
 		else:
 			var sig: String = BossDB.B[e.type].sig
 			var won: bool = not book.sigs.has(sig) and rng.randf() < Loot.sig_chance
@@ -399,11 +399,11 @@ func _on_snap(_from: int, a: Array) -> void:
 var ask_t := 0
 
 # ------------------------------------------------------------------ director
-func level_at(p: Vector3) -> float:
-	## 0 at home to about 10 in the city. Where you are counts, what you have beaten hardly does.
+func level_at(p: Vector3, own := false) -> float:
+	## 0 at home to about 10 in the city. Where you are counts, what you have beaten hardly does, until the region is too far behind, see Floors.raised. own: without that, for who helps a boss.
 	if Floors.endless(): return Floors.level()
 	var b := World.I.biome(p.x, p.z, p.y)
-	return Floors.at(b) + Game.tier() * 0.12 + (clampf(Vector2(p.x, p.z).distance_to(Geo.TOWNS[0].p) / 300.0, 0.0, 1.0) * 0.4 if b == Geo.B.PLAINS else 0.2)
+	return Floors.at(b, own) + Game.tier() * 0.12 + (clampf(Vector2(p.x, p.z).distance_to(Geo.TOWNS[0].p) / 300.0, 0.0, 1.0) * 0.4 if b == Geo.B.PLAINS and (own or Floors.raised(b) == Geo.LEVEL[b]) else 0.2)
 
 func in_town(p: Vector3) -> bool:
 	if Geo.where(p) > 0: return false
@@ -436,7 +436,7 @@ func hot_camps() -> Dictionary:
 func tier_of(c: Dictionary, hot := hot_camps()) -> int:
 	## How hard a camp is, 1 to 4. It is always the same for everybody, until a boss falls near it: then it is the hardest there is.
 	if hot.has(c.id): return 4
-	return mini(Floors.pack(Floors.at(World.I.biome(c.p.x, c.p.z, c.p.y)), posmod(hash([c.id, Geo.map, "camp"]), 1000) / 1000.0) + int(Asc.on(5)) + int(Floors.on("elite")), 4)
+	return mini(Floors.pack(Floors.at(World.I.biome(c.p.x, c.p.z, c.p.y), true), posmod(hash([c.id, Geo.map, "camp"]), 1000) / 1000.0) + int(Asc.on(5)) + int(Floors.on("elite")), 4)
 static func crew(t: int, sd: int) -> Array:
 	## [how many elites, of which tier] among the monsters of a camp: none, two or three of the first, one or two of the second, one of the third.
 	return [[0, 0], [0, 0], [2 + posmod(sd, 2), 1], [1 + posmod(sd, 2), 2], [1, 3]][t]

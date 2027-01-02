@@ -259,7 +259,6 @@ func _stage(t: String, c: Vector3, ph: int, act: String, mind: bool) -> Boss:
 	b.maxhp = 1e30; b.hp = 1e30; b.intro = 0.0; b.phase = ph; b.wave = 9; b.act_cd = 1e9; b.trick_t = 1e9; b.eye = B; b.eyed = 1e9; b.answered = 1e9; b.target = B
 	if b is Persona:
 		b.met = true; b.last_word = true
-		if not b.human() and act in Boss.ACTS[t][-1]: b.phase = 3; b.out = true; b._outside()
 	B.max_hp = 100.0 * k; B.hp = B.max_hp; B.forgiving = true; B.idle = not mind; await secs(0.6)
 	if b is Persona: b.rest_t = 0.0; b.leap.clear()
 	b.queue.clear(); b.winding = false; b.hop = 0.0; b.goal = Vector3.ZERO; b.target = B; seed(11 + _seed * 7); Enemies.I.rng.seed = 11 + _seed; B.mind.rng.seed = 7 + _seed; B.took = 0.0; B.hits = 0; b.last_act = act; return b
@@ -369,9 +368,8 @@ func _gifts(o: Vector3) -> void:
 	casts = 0; var other := 0; was = B.powers[0].mana; var w2: float = B.powers[1].mana; t = 0.0
 	while t < 9.0: await ticks(1); t += 1.0 / 60.0; casts += int(B.powers[0].mana < was - 5.0); other += int(B.powers[1].mana < w2 - 1.0); was = B.powers[0].mana; w2 = B.powers[1].mana; for e in l: e.last_hit[1] = World.I.gt
 	check("it freezes them now and then, not for good (%d times in 9 s)" % casts, casts >= 1 and casts <= 3); check("  and shoots with the other hand meanwhile (%d)" % other, other > 5)
-	fresh(o); arm(0, ["spark"], {"spread": 0.0, "delay": 0.2, "rech": 0.2}); arm(1, []); var b := Enemies.I.spawn("boss:hoa", o + Vector3(0, 0, -20), 0.0); b.intro = 0.0; await secs(0.6); B.level = 99; order("boss", b.position, b.eid); await secs(0.8); var on: bool = B.mind.tgt == b and B.orders.k == "boss"; b.take(b.hp * 3.0 + 1e6, 0, Vector3.ZERO, 1); await secs(1.0); check("boss: everything at the one that is here", on and B.mind.tgt == b and b.phase == 2); b.take(b.hp * 3.0 + 1e6, 0, Vector3.ZERO, 1); await secs(0.5); check("  and it is not over while she only steps out of what she wished for", b.out and B.orders.k == "boss" and not B.heard("done_boss"))
-	for i in 20: if is_instance_valid(b) and not b.dead and b.bow_t < 0.0: b.rest_t = 0.0; await secs(0.1); b.take(b.hp * 3.0 + 1e6, 0, Vector3.ZERO, 1)
-	check("  it says so when it is", await until(func(): return B.heard("done_boss"), 14.0)); fresh(o)
+	fresh(o); arm(0, ["spark"], {"spread": 0.0, "delay": 0.2, "rech": 0.2}); arm(1, []); var b := Enemies.I.spawn("boss:hoa", o + Vector3(0, 0, -20), 0.0); b.intro = 0.0; await secs(0.6); B.level = 99; order("boss", b.position, b.eid); await secs(0.8); var on: bool = B.mind.tgt == b and B.orders.k == "boss"; b.take(b.hp * 3.0 + 1e6, 0, Vector3.ZERO, 1); await secs(1.0); check("boss: everything at the one that is here", on and B.mind.tgt == b and b.phase == 2); check("  and it is not over with half of it", B.orders.k == "boss" and not B.heard("done_boss"))
+	b.take(b.hp * 3.0 + 1e6, 0, Vector3.ZERO, 1); check("  it says so when it is", await until(func(): return B.heard("done_boss"), 14.0)); fresh(o)
 
 func s_mindguns() -> void:
 	## Every build of MateKit against one monster that walks to and fro: what it does in 20 s, next to what the same powers do on paper.

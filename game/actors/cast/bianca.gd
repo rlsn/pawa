@@ -22,7 +22,7 @@ var still_t := 0.0; var way_a := 0.0
 var gate_at := Vector3.INF; var asked := ""; var did := {}; var near_us: Array = []; var cross_t := 0.0
 
 func _init() -> void:
-	who = "bianca"; split = 1.0; fast = 17.0
+	who = "bianca"; fast = 17.0
 	cards = {"thin": "Thin Ice", "twirl": "Pirouette", "eight": "Figure Eight", "door": "Close the Door", "argue": "Go On, Argue", "mug": "Careful, Hot", "dial": "It Wasn't Me", "conga": "Conga Line", "jury": "Compulsory Figures", "blanket": "Room for One More", "axel": "Single, Double, Triple", "statues": "When Nobody Looks", "draught": "Cold Air Sinks", "still": "Stay Like That"}
 
 func _dress() -> void:
