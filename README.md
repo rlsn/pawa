@@ -68,9 +68,9 @@ There are no names, chat, addresses, cookies or ids in them. The Pawaboard is th
 
 The code is `game/core/count.gd`, the first script in `game/web/shell.html`, and `count()` in `server/server.js`. If you host the game yourself, totals stay in memory unless you set `PAWA_STATS=/some/where/stats.json`. `rooms/setup.sh` keeps them in `/var/lib/pawa/stats.json`.
 
-On pawa.dev, Play counts also enables private co-op playtest records. The room shows a notice when recording begins. Each record has a time, game version and anonymous seats for that room. It includes equipment, combat events, purchases, progression and optional feedback markers. It excludes names, chat, IP addresses, passwords, saved games and persistent player identifiers. Test rooms are analysed separately. Turn off Play counts to stop recording. Offline and practice games do not send these records. Native clients require explicit playtest opt-in.
+On pawa.dev, Play counts also enables private co-op playtest records. The room shows a notice when recording begins. Each record has a time, game version and anonymous seats for that room. It includes equipment, combat events, purchases, progression and optional feedback markers. It excludes names, chat, IP addresses, passwords, saved games and persistent player identifiers. Turn off Play counts to stop recording. Offline and practice games do not send these records. Native clients require explicit playtest opt-in.
 
-See [the team dashboard guide](playtest-lab/TEAM.md) for account access, backups, the read-only AI tools and how to rebuild the single-file relay after editing the dashboard.
+The records answer no web address. Admins fetch them over SSH and look at them on their own computer with `node playtest-lab/serve.cjs`, see [the dashboard guide](playtest-lab/TEAM.md). `PAWA_LAB_OFF=1` turns recording off. If you host rooms yourself, nothing is recorded unless you set `PAWA_LAB_DIR`.
 
 ## Controls
 

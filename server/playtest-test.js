@@ -2,8 +2,8 @@
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const fs=require('node:fs/promises'),os=require('node:os'),path=require('node:path')
-const {validBatch,recorder}=require('./playtest.cjs')
-const {loadRuns}=require('../playtest-lab/live.cjs')
+const {validBatch,recorder}=require('./server.js')
+const {createAnalytics}=require('../playtest-lab/analytics.cjs')
 const {catalog}=require('../playtest-lab/registry.cjs')
 const packet=(seq,age,events,rev=1,end=false)=>({seq,age,rev,events,size:catalog.cards.length,lost:0,end})
 const snap=(age,dmg)=>[1,age,97,75,80,0,1,dmg,0,0,0,0,0,0]
@@ -20,10 +20,9 @@ test('Anonymous recordings, duplicate suppression, final frames, rejoining, cons
  const sink=recorder(folder,path.resolve('build/web'))
  t.after(async()=>{
    await sink.finish()
-   for(const file of await fs.readdir(folder))await fs.unlink(path.join(folder,file))
-   await fs.rmdir(folder)
+   await fs.rm(folder,{recursive:true,force:true})
  })
- const room={v:catalog.version,born:900,test:false,asc:1,world:'do-not-collect',host:1}
+ const room={v:catalog.version,born:900,asc:1,world:'do-not-collect',host:1}
  const a={id:1,name:'private-name'},b={id:2}
  sink.record(room,a,{...packet(1,0,begin),note:'do-not-collect'},1000)
  sink.record(room,a,packet(1,1,[[9,1,1]]),1001)
@@ -38,12 +37,11 @@ test('Anonymous recordings, duplicate suppression, final frames, rejoining, cons
  room.world='new-world'
  sink.record(room,b,packet(4,0,begin,2),16000)
  await sink.finish()
- const {runs,warnings}=await loadRuns(folder,'live')
+ const {runs,warnings}=await createAnalytics({folder,home:folder}).runs({})
  assert.equal(runs.length,4)
  assert.equal(warnings,0)
  assert.equal(runs[3].players[0].notes.length,1)
  assert.equal(runs[2].players[1].damage,4)
  assert.equal(runs[2].players[1].minutes.at(-1).left[0],'电火花')
- assert.equal((await loadRuns(folder,'test')).runs.length,0)
  for(const f of await fs.readdir(folder))assert.doesNotMatch(await fs.readFile(path.join(folder,f),'utf8'),/private-name|do-not-collect|new-world/)
 })

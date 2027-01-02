@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.25.0
+
+**Test rooms are gone**
+- Rooms have no Test mode any more. To try every module without limits, use the practice room in the museum.
+
+**Playtest records**
+- The web page where the team looked at playtest records is gone. Only admins can read them, on their own computer. The settings now say what is recorded in co-op.
+
 ## 0.24.0
 
 **Nobody has to fight the people of this world**
@@ -24,9 +32,6 @@
 **Monsters fall faster, and count your friends more**
 - Everybody who is not a boss has half the health, at every level. What they pay stays the same.
 - Every player more in a room adds 60% to their health instead of 40%.
-
-**Test rooms are gone**
-- Rooms have no Test mode any more. To try every module without limits, use the practice room in the museum.
 
 **Melee**
 - Swings no longer push monsters away from you. The Baseball Bat and the last blow of the Firm Handshake still do, and so does every module that says so.

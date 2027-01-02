@@ -1,5 +1,5 @@
 'use strict'
-// Private service library. Authentication is enforced at the HTTP boundary.
+// Reads the records for the dashboard and for ai.cjs.
 // Query identifiers never form a path. Only regular files from the index are read.
 const fs = require('node:fs/promises')
 const {constants} = require('node:fs')
@@ -36,7 +36,7 @@ function date(value){
 function filters(p={}){
   const source=p.source??'live', version=bounded(p.version,40)
   const from=date(p.date||p.from),to=date(p.date||p.to)
-  if(!['live','test'].includes(source))invalid('数据源无效')
+  if(source!=='live')invalid('数据源无效')
   if(to&&from>to)invalid('起始日不能晚于结束日')
   if(version&&!release.test(version))invalid('版本格式无效')
   return {source,version,from,to,question:bounded(p.question,500),q:bounded(p.q,64),
@@ -60,7 +60,7 @@ async function header(file,name){
     await f.read(prefix,0,prefix.length,0)
     const h=JSON.parse(prefix.toString().split('\n')[0])
     if(!h||h.format!==3||!Number.isSafeInteger(h.id)||h.id+'.ndjson'!==name||
-       !Number.isSafeInteger(h.start)||h.start<0||h.start>8e15||typeof h.test!=='boolean'||
+       !Number.isSafeInteger(h.start)||h.start<0||h.start>8e15||
        typeof h.version!=='string'||!release.test(h.version)||!Number.isSafeInteger(h.asc)||h.asc<0)
        throw Error('bad header')
     return {file,id:h.id,date:stamp(h.start),version:h.version,test:h.test,size}
@@ -73,7 +73,7 @@ async function index(folder,p){
     if(p.id&&name!==p.id+'.ndjson')continue
     let h
     try{h=await header(path.join(folder,name),name)}catch{warnings++;continue}
-    if(h.test!==(p.source==='test'))continue
+    if(h.test)continue      // from the test rooms of 0.23, where everything was free
     versions.add(h.version)
     if((p.version&&p.version!==h.version)||(p.from&&h.date<p.from)||(p.to&&h.date>p.to))continue
     if(p.q&&![String(h.id),h.version,h.date].some(v=>v.includes(p.q)))continue
@@ -205,7 +205,7 @@ function aggregate(r,p,modules,examples,topic){
 }
 
 const limitations=[
- '按北京时间开局日期归组。普通房与测试房独立，重开采集或更换席位可能形成新记录段。',
+ '按北京时间开局日期归组。重开采集或更换席位可能形成新记录段。',
  '席位只在当场有效。未填问卷或未标记成型不视为未成型。',
  '每个模块按各持有者分别统计，装配和施放身份由快照推定。一次施放可包含多个模块，各模块跳过次数不可相加。',
  '伤害取已采样的游戏有效扣血。逐链命中、个人净增伤及配合贡献无法从碰撞估计反推。',
@@ -266,7 +266,7 @@ async function summarize(folder,p,team){
   const surveys=Object.values(docs.surveys||{}).filter(inScope)
   const changes=(docs.changes||[]).filter(ch=>(!p.from||ch.date>=p.from)&&(!p.to||ch.date<=p.to)&&(!p.version||ch.version===p.version))
   // Keep custom text, author identifiers and credentials out of AI evidence.
-  const collaboration=team===null?undefined:{surveys:surveys.length,formed:surveys.filter(x=>x.status==='已成型').length,
+  const collaboration={surveys:surveys.length,formed:surveys.filter(x=>x.status==='已成型').length,
     unformed:surveys.filter(x=>x.status==='未成型').length,
     markers:(docs.markers||[]).filter(inScope).length,changes:changes.length}
   const {page,limit,...scope}=p
@@ -277,11 +277,11 @@ async function summarize(folder,p,team){
 }
 function markdown(date,source,s){
   const t=s.totals
-  return ['# PAWA '+date+' · '+(source==='live'?'普通联机':'测试房')+'日报',s.answer,
+  return ['# PAWA '+date+' · 联机日报',s.answer,
     '开局日期按北京时间计算。进行中 '+t.active+' 段，确认结束 '+t.ended+' 段，读取警告 '+s.warnings+' 项。',
     '## 分析指标',...s.issues.map(x=>'- '+x.title+'　'+x.count+(x.denominator==null?'':' / '+x.denominator)+' '+x.unit+'。'+x.detail),
     '## 版本与协作',...s.versions.map(v=>'- '+v.version+'　'+v.runs+' 段，'+v.players+' 人局，击破首领 '+v.wins+' / '+v.bosses+' 次。'),
-    ...(s.collaboration?['问卷 '+s.collaboration.surveys+' 份，补写标记 '+s.collaboration.markers+' 条，版本调整 '+s.collaboration.changes+' 条。']:[]),
+    '问卷 '+s.collaboration.surveys+' 份，补写标记 '+s.collaboration.markers+' 条，版本调整 '+s.collaboration.changes+' 条。',
     '## 持有较多的模块',...s.modules.slice(0,10).map(x=>'- '+x.name+'　持有 '+x.held+'，装入 '+x.equipped+'，可归属施放 '+x.cast+'。'),
     '## 回看线索',...s.evidence.slice(0,10).map(e=>'- '+e.id+' · '+(e.pid==null?'全队':'席位 '+(e.pid+1))+' · '+e.t+'′　'+e.text),
     '## 统计口径',...s.limitations.map(x=>'- '+x)].join('\n\n')
@@ -294,7 +294,7 @@ async function atomic(file,data){
   }finally{await fs.unlink(temp).catch(()=>{})}
 }
 const hash=buf=>createHash('sha256').update(buf).digest('hex')
-const allowed=/^(?:records\/\d{1,16}\.ndjson|team-(?:sim|test|live)\.json|history-(?:sim|test|live)\.ndjson)$/
+const allowed=/^(?:records\/\d{1,16}\.ndjson|team-(?:sim|live)\.json|history-(?:sim|live)\.ndjson)$/
 async function backup({home,folder,readTeam,backupFolder}){
   const objects=path.join(backupFolder,'objects')
   await mkdir(objects)
@@ -315,10 +315,10 @@ async function backup({home,folder,readTeam,backupFolder}){
     const file=path.join(folder,name)
     files.push({file,name:'records/'+name,size:(await fs.stat(file)).size})
   }
-  // readTeam() on the workspace service is synchronous, so all three sources
+  // readTeam() on the workspace service is synchronous, so both sources
   // are serialized together. Histories and game logs use complete lines only.
   const team=await readTeam()
-  for(const source of ['live','test','sim']){
+  for(const source of ['live','sim']){
     if(!team?.[source])continue
     const name='history-'+source+'.ndjson',file=path.join(home,name)
     const stat=await fs.lstat(file).catch(e=>{if(e.code!=='ENOENT')throw e})
@@ -380,11 +380,10 @@ function createAnalytics({folder,home,readTeam=()=>({}),backupFolder=path.join(h
     tail=result.catch(()=>{}).finally(()=>{pending--})
     return result
   }
-  async function daily(params={},includeTeam=true){
+  async function daily(params={}){
     const {source,from:day}=filters({source:params.source,date:params.date||stamp(now()-DAY)})
-    const summary=await summarize(folder,filters({source,date:day}),includeTeam?await readTeam():null)
+    const summary=await summarize(folder,filters({source,date:day}),await readTeam())
     const report={source,date:day,summary,generatedAt:summary.generatedAt,markdown:markdown(day,source,summary)}
-    if(!includeTeam)return report
     await mkdir(reports)
     await atomic(path.join(reports,day+'-'+source+'.json'),JSON.stringify(report))
     return report
@@ -393,7 +392,7 @@ function createAnalytics({folder,home,readTeam=()=>({}),backupFolder=path.join(h
     await mkdir(reports)
     const items=[]
     for(const name of (await fs.readdir(reports)).sort().reverse()){
-      const match=/^(\d{4}-\d{2}-\d{2})-(live|test)\.json$/.exec(name)
+      const match=/^(\d{4}-\d{2}-\d{2})-(live)\.json$/.exec(name)
       if(!match)continue
       const stat=await fs.lstat(path.join(reports,name))
       if(stat.isFile())items.push({source:match[2],date:match[1],generatedAt:stat.mtime.toISOString()})
@@ -413,7 +412,6 @@ function createAnalytics({folder,home,readTeam=()=>({}),backupFolder=path.join(h
           if(previous?.day===today)return
           const snapshot=await backup(options)
           await daily({date:yesterday,source:'live'})
-          await daily({date:yesterday,source:'test'})
           await atomic(done,JSON.stringify({day:today,snapshot}))
         })
         job=today
@@ -428,8 +426,8 @@ function createAnalytics({folder,home,readTeam=()=>({}),backupFolder=path.join(h
   }
   return {
     runs:p=>queue(()=>readPage(folder,filters(p))),
-    summary:(p,includeTeam=true)=>queue(async()=>summarize(folder,filters(p),includeTeam?await readTeam():null)),
-    daily:(p,includeTeam)=>queue(()=>daily(p,includeTeam)),listReports:()=>queue(listReports),
+    summary:p=>queue(async()=>summarize(folder,filters(p),await readTeam())),
+    daily:p=>queue(()=>daily(p)),listReports:()=>queue(listReports),
     backup:()=>queue(()=>backup(options)),schedule
   }
 }

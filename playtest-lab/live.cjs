@@ -1,11 +1,9 @@
 'use strict'
 // Read the private, numeric relay log. Never expose a path, socket ID, or a raw
 // client field through the report. Times are relative to the first room clock.
-const fs = require('node:fs/promises')
-const path = require('node:path')
-const { validBatch } = require('../server/playtest.cjs')
+const { validBatch } = require('../server/server.js')
 const { catalog } = require('./registry.cjs')
-const MAX_FILE = 33 * 1024 * 1024, DAY = 86400000
+const DAY = 86400000
 const grades = ['普通','优秀','稀有','史诗','传说']
 const purposes = ['未知','扭蛋','商店','饮料','刷新','开箱']
 const cards = catalog.cards.map(([key,name,type,grade,cost,uses]) => ({
@@ -17,9 +15,11 @@ const seconds = ms => Math.round(ms/100)/10
 const at = ms => Math.ceil(ms/60000)
 const ratio = (a,b) => b>0 && a!=null ? Math.round(100*a/b) : null
 const parse = line => { try {return JSON.parse(line)} catch {return null} }
-const header = h => h && h.format===3 && typeof h.test==='boolean' && valid(h.id) &&
+const header = h => h && h.format===3 && valid(h.id) &&
   valid(h.start) && h.start<8e15 && valid(h.asc) && typeof h.version==='string' &&
   /^(?:dev|\d{1,8}(?:\.\d{1,8}){0,3})$/.test(h.version)
+// Recording began with 0.23.1. Names are read from the module list of this checkout, and a record that counted another number of modules is not matched to it.
+const known = v => v==='dev' || v===catalog.version || v.localeCompare('0.23.1','en',{numeric:true})>=0
 const metrics = ['damage','kills','casts','hits','fight','engaged','blocked']
 function point(t) {
   return {t,observed:false,seconds:0,dps:null,paper:null,mana:null,hp:null,coins:null,zone:'未记录',battleZone:'未记录',
@@ -57,7 +57,7 @@ function groupLogs(h,rows) {
     if(!seats.has(seat)){
       if(seats.size>=6){warnings++;continue}
       seats.set(seat,{seat,join,age:0,seq:0,batches:0,events:0,missing:0,lost:0,warnings:0,
-        observed:0,end:false,catalogMatch:['dev',catalog.version,'0.23.1','0.23.2','0.24.0'].includes(h.version),host:false})
+        observed:0,end:false,catalogMatch:known(h.version),host:false})
     }
     const g=seats.get(seat)
     if(seq<=g.seq || age<g.age || g.end || join!==g.join){g.warnings++;continue}
@@ -362,40 +362,4 @@ function fold(h,rows,now=Date.now()){
     casts:ok,loot:ok,feedback:ok,waves:false}
   return r
 }
-async function loadRuns(folder,source) {
-  const result={runs:[],total:0,warnings:0}
-  if(!['test','live'].includes(source))throw TypeError('Unknown playtest source')
-  let entries
-  try {entries=await fs.readdir(folder,{withFileTypes:true})}
-  catch(e){if(e.code!=='ENOENT')result.warnings++;return result}
-  const files=entries.filter(f=>f.isFile()&&/^\d{1,16}\.ndjson$/.test(f.name))
-    .sort((a,b)=>parseInt(b.name,10)-parseInt(a.name,10))
-  let bytes=0
-  const prefix=Buffer.alloc(1024)
-  for(const f of files) {
-    let handle
-    try{
-      handle=await fs.open(path.join(folder,f.name),'r')
-      const stat=await handle.stat()
-      if(!stat.isFile()||stat.size>MAX_FILE){result.warnings++;continue}
-      const {bytesRead}=await handle.read(prefix,0,prefix.length,0)
-      const first=prefix.toString('utf8',0,bytesRead).split('\n',1)[0]
-      const h=parse(first)
-      if(!header(h)||h.id+'.ndjson'!==f.name){result.warnings++;continue}
-      if(h.test!==(source==='test'))continue
-      result.total++
-      if(result.runs.length>=32)continue
-      if(bytes+stat.size>128*1024*1024){result.warnings++;continue}
-      bytes+=stat.size
-      const buf=Buffer.alloc(stat.size)
-      const read=await handle.read(buf,0,buf.length,0)
-      const r=fold(buf.toString('utf8',0,read.bytesRead))
-      if(!r){result.warnings++;continue}
-      result.warnings+=r.capture.warnings
-      result.runs.push(r)
-    }catch{result.warnings++}
-    finally{if(handle)await handle.close().catch(()=>{})}
-  }
-  return result
-}
-module.exports={loadRuns,fold}
+module.exports={fold}

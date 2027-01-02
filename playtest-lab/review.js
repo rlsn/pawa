@@ -137,7 +137,7 @@ function report(c,r,keys){
    '装入 '+equipped.length+' 个修饰器，'+slow.length+' 个观测到命中，'+(eligible.length-slow.length)+' 个有后续分钟但未命中，'+(equipped.length-eligible.length)+' 个观察不足。'+(gap.length?'首次有效命中的中位等待为 '+median(gap)+' 分钟。':''),
    '湿电联动 '+r.team.filter(e=>e.type==='湿电').length+' 次，完成救援 '+r.team.filter(e=>e.type==='救援').length+' 次。全队累计倒地 '+downs(r)+' 次。'
  ])]
- const title=runName(r)+(r.live?' · ':'')+'试玩报告 · '+(r.live?c.sourceKey==='test'?'联机测试房':'普通联机房':'模拟')
+ const title=runName(r)+(r.live?' · ':'')+'试玩报告 · '+(r.live?'联机记录':'模拟')
  const task=x.task
  const md=['# '+title,r.date+' · 版本 '+r.version+' · 飞升 '+r.difficulty+' · '+duration(r),'## 本场观察',...evidence,'## 团队成员',...rosters.map(([p,b,t,d,f])=>p+' · '+b+' · 成型 '+t+' · 伤害占比 '+d+' · 倒地 '+f),'## 关键时刻',...keys.map(([t,,, ,a,b])=>t+'′ '+a+' · '+b),'## 试玩标记 · '+c.noteFilter,...markList.map(n=>n.t+'′ '+c.people[n.pid]+' · '+n.source+' · '+n.type+' · '+n.text),'## 下次复测',task,'本场仅作为观察线索，详情受标记筛选影响。'].join('\n\n')
  const d=c.modal(title,`<div class="stack">
@@ -181,7 +181,7 @@ export function replay(c){
  const r=runs.find(v=>v.id===s.rid)||runs[0]
  const p=r.players[s.pid]||r.players[0],t=Number.isInteger(s.t)&&s.t>=0&&s.t<=r.minutes?s.t:Math.min(r.minutes,60),f=p.minutes[t],k=['dps','paper','mana','hp','coins'].includes(s.kind)?s.kind:'dps'
  const at=minute=>c.set({rid:r.id,pid:p.id,t:Math.max(0,Math.min(r.minutes,minute)),listPage:0})
- const notes=p.notes.filter(n=>n.source===(c.shared?'团队':'本机'))
+ const notes=p.notes.filter(n=>n.source==='本机')
  const full=events(r,p),filtered=full.filter(e=>!s.filter||e.group===s.filter)
  const near=filtered.filter(e=>e.t===t)
  const next=filtered.find(e=>e.t>t)?.t,prev=filtered.filter(e=>e.t<t).at(-1)?.t
@@ -199,7 +199,7 @@ export function replay(c){
  const exact=card(t+'′ · 发生了什么',near.length?rows(near):`<div class="muted">此刻没有匹配事件，附近的记录</div>${rows(filtered.slice().sort((a,b)=>Math.abs(a.t-t)-Math.abs(b.t-t)).slice(0,3))}`)
  const page=Math.max(0,Math.min(s.listPage||0,Math.ceil(filtered.length/8)-1))
  const list=card(p.name+'的事件记录 · '+filtered.length,rows(filtered.slice(page*8,page*8+8))+`<div class="row" style="margin-top:10px">${Array.from({length:Math.ceil(filtered.length/8)},(_,i)=>btn(i+1,()=>c.set({listPage:i}),'small '+(page===i?'primary':''))).join('')}</div>`,c.tabs('filter',['','掉落','装配','战斗','施法','经济','配合','标记'].map(x=>[x,x||'全部']),''))
- const own=notes.length?card(c.shared?'团队标记':'我的标记',notes.map(n=>`<div class="evt"><button class="evtmain" ${c.on(()=>at(n.t))}>${n.t}′ ${badge(esc(n.type),'purple')} ${esc(n.text)} ${esc(n.author||"")}</button>${btn('删除',()=>c.removeMark(n.key),'small ghost')}</div>`).join('')):''
+ const own=notes.length?card('我的标记',notes.map(n=>`<div class="evt"><button class="evtmain" ${c.on(()=>at(n.t))}>${n.t}′ ${badge(esc(n.type),'purple')} ${esc(n.text)} ${esc(n.author||"")}</button>${btn('删除',()=>c.removeMark(n.key),'small ghost')}</div>`).join('')):''
  c.exportData([['场次','版本','玩家','分钟','类别','事件','详情'],...filtered.map(e=>[r.id,r.version,p.name,e.t,e.group,e.title,e.desc])])
  const used=p.chains.filter(x=>x.t===t)
  const ledger=p.ledger.filter(x=>x.t===t)
@@ -604,5 +604,5 @@ export function anomalies(c){
  }).join('')
  const paging=`<div class="row">${pos>0?btn('上一页',()=>c.set({offset:pos-1}),'small'):''}${filtered.length?pos+1+' / '+Math.ceil(filtered.length/8):'—'}${filtered.length>(pos+1)*8?btn('下一页',()=>c.set({offset:pos+1}),'small'):''}</div>`
  c.exportData([['场次','版本','玩家','分钟','规则','优先级','标题','证据','已核对','实物','观察指标','持续分钟','手别','跳过机会','涉及首领','事件链','阈值'],...filtered.map(v=>[v.r.id,v.r.version,v.p.name,v.t,v.rule[1],tag(v),v.title,v.body,done.has(v.id)?'是':'否',v.uid.startsWith('S')?v.uid:'',v.rule[5],v.duration,v.item?.hand,v.lost,v.overlap,v.detail,options.map(([k,label])=>label+g[k]).join(' / ')])])
- return intro+card(filtered.length+' 条线索 · '+new Set(filtered.map(v=>v.r.id)).size+' 场',rows?rows+'<div class="between"><span class="muted tiny">'+(c.shared?'核对状态同步至团队':'核对状态仅保存在本机')+'</span>'+paging+'</div>':'<div class="empty">当前筛选范围内未发现线索</div>',paging)
+ return intro+card(filtered.length+' 条线索 · '+new Set(filtered.map(v=>v.r.id)).size+' 场',rows?rows+'<div class="between"><span class="muted tiny">'+'核对状态仅保存在本机'+'</span>'+paging+'</div>':'<div class="empty">当前筛选范围内未发现线索</div>',paging)
 }
