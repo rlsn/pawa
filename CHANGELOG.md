@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.25.2
+## 0.26.0
 
 **Drinks can be sold**
 - Sell drinks in the power editor the way you scrap modules: drag one onto the bin, or hold Alt and click it (LT and A on a controller). Each time sells one.
