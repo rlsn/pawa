@@ -75,7 +75,7 @@ const MUL_KEYS := ["dmul", "smul", "size", "lmul", "xmul"]
 const OR_KEYS := ["el", "tr", "fl"]
 
 ## How hard one cast of each projectile pushes you back, in m/s. Statics have none.
-const RECOIL := {"spark": 0.6, "pulse": 1.5, "nail": 0.8, "buck": 5.0, "card": 0.3, "ball": 0.6, "fire": 2.5, "frost": 0.8, "zap": 1.5, "laser": 0.3, "rocket": 6.0, "nade": 2.0, "saw": 1.5, "sign": 4.0, "bees": 0.5,
+const RECOIL := {"spark": 0.6, "getwell": 0.3, "pulse": 1.5, "nail": 0.8, "buck": 5.0, "card": 0.3, "ball": 0.6, "fire": 2.5, "frost": 0.8, "zap": 1.5, "laser": 0.3, "rocket": 6.0, "nade": 2.0, "saw": 1.5, "sign": 4.0, "bees": 0.5,
 	"cat": 0.5, "acid": 1.2, "oil": 0.8, "water": 2.5, "molotov": 1.2, "slash": 1.5, "hubcap": 1.0, "bowl": 7.0, "plasma": 2.0, "hole": 4.0, "nado": 3.0, "fworks": 2.5, "meteor": 2.0, "sedan": 14.0, "orbital": 1.0,
 	"nuke": 20.0, "gossip": 1.2, "stapler": 0.3, "marker": 0.2, "drone": 1.0, "saw0": 0.2, "tele": 0.8, "rushhour": 14.0, "interview": 2.5, "yesterday": 5.0, "flare": 1.0, "missile": 3.0, "tnt": 2.0, "cannon": 9.0, "hex": 1.0,
 	"cease": 0.8, "levit": 0.8, "ooo": 0.6, "mum": 3, "potion": 1.6, "forkspear": 1.6, "filler": 0.8, "imp": 0.8, "frogs": 0.8, "webs": 0.6, "palm": 1.2, "stare": 0.1, "rubber": 0.8, "clip": 0.8, "coffee": 1.5, "potato": 2, "dodge": 1.5, "traffic": 1.5, "duck": 1.2, "confetti": 4, "shuriken": 0.6, "blower": 4, "toaster": 1.5, "pigeon": 0.6, "restrain": 2, "broom": 1.5, "hook": 2, "bleed": 1.5, "invoice": 1, "plan": 1.2, "shield": 1.5, "grapple": 0.5, "downsized": 1.2, "vending": 1, "micro": 1, "disco": 0.5, "stag": 1.5, "snowball": 2, "wish": 0.5, "crew": 0.5, "inhale": 6, "army": 1, "swords": 0.5, "recall": 3, "takeover": 1, "opinion": 0.5, "piano": 1, "train": 1, "final": 6, "dragon": 2, "crowdfund": 10, "moon": 1, "course": 2}
@@ -200,7 +200,7 @@ const SOLO := ["totem", "veil", "portal", "cheer", "leave"]                     
 const KINDS := FLIES + HERE + SOLO
 const OWN := ["fed", "brain", "interest", "rush", "pals", "super", "shout"]                                               # modifiers that only change how hard the shot leaves
 const HIT := ["grudge", "first", "last", "hurt", "lucky", "linger", "echo", "daze", "floaty", "strip", "tips", "glitter", "infect", "spill", "encore", "night", "otp", "plot"]      # asked at every hit
-const FLY := ["miles", "hot", "shark", "drag", "wait", "mini", "trophy", "late", "waltz", "abreast", "halo"]             # and only of use to what flies
+const FLY := ["miles", "hot", "shark", "drag", "wait", "mini", "trophy", "late", "waltz", "abreast", "halo", "cling"]             # and only of use to what flies
 const GAGS := ["aff", "washes", "hover", "ramp", "catch", "queue", "learns", "bait"]      # fields that Gags has to look at
 const NOBODY := ["dmg", "dmul", "crit", "smul", "size", "home", "grav", "bounce", "pierce", "chain", "split", "expl", "xdmg", "steal", "kb", "tr", "el", "spread", "hop", "credit"]      # means nothing to what hits nobody
 const FLYING := F_PHASE | F_ACCEL | F_BOOMER | F_SPIRAL | F_ORBIT | F_SINE | F_AUTOAIM | F_DECEL | F_SPEED
@@ -323,6 +323,7 @@ static func _build() -> void:
 	_add("pulse_t", "Pulse Shot + Trigger", P, 2, 19, "Pulse Shot that casts the next group at everything it hits, or where it runs out. That group adds no cast delay.", _x(pulse, {"tk": 1, "tn": 1}))
 	_add("nail", "Nine Mil", P, 0, 4, "Just a bullet. Fast, cheap, slightly embarrassing next to a wizard.", {"d": 9.0, "s": 120.0, "l": 0.8, "g": 0.1, "c": Color("fff3c4"), "sp": 2.0, "cr": 0.1})
 	_add("buck", "Buckshot", P, 0, 14, "Six pellets. Persuasive up close.", {"d": 7.0, "s": 78.0, "l": 0.4, "n": 6, "share": 0.6, "sp": 9.0, "cd": 0.22, "c": Color("ffc46b"), "k": 4.0})
+	_add("getwell", "Get Well Soon", P, 0, 3, "Heals a friend it hits for 1 HP. Whatever multiplies damage multiplies that, too. Stings monsters a little.", {"d": 4.0, "s": 60.0, "l": 1.6, "r": 0.3, "pat": 1.0, "v": "card", "c": Color("7dffb0"), "cd": 0.02})
 	_add("card", "Business Card", P, 0, 3, "Networking, weaponised. Reduces cast delay.", {"d": 7.5, "s": 84.0, "l": 0.7, "v": "card", "c": Color("f4f7ff"), "cd": -0.05, "p": 1})
 	_add("ball", "Superball", P, 0, 6, "Bounces up to eight times and gets angrier each time.", {"d": 11.0, "s": 34.0, "l": 4.0, "g": 0.7, "b": 8, "v": "ball", "c": Color("66ffb3"), "kind": "ball"})
 	_add("fire", "Fireball", P, 1, 24, "Classic. Explodes and sets things alight.", {"d": 18.0, "s": 40.0, "l": 2.0, "r": 0.4, "g": 0.15, "e": FIRE, "x": 3.6, "xd": 24.0, "v": "orb", "c": Color("ff7a2f"), "cd": 0.18})
@@ -338,7 +339,7 @@ static func _build() -> void:
 	_add("hex", "Spirit Animal", P, 1, 20, "A hex. Turns the monster it hits into an animal of its own size for 3 s, and animals do not attack. Bosses are too full of themselves.", {"d": 10.0, "s": 46.0, "l": 1.6, "r": 0.45, "home": 2.0, "v": "orb", "c": Color("ff8af0"), "fl": F_HEX, "uses": 10, "cd": 0.2})
 	_add("saw", "Buzzsaw", P, 1, 20, "Chews through a crowd and ricochets back for seconds.", {"d": 22.0, "s": 34.0, "l": 2.4, "r": 0.6, "p": 14, "b": 3, "v": "disc", "c": Color("d7deea"), "cd": 0.12, "cr": 0.12})
 	_add("sign", "Street Sign Javelin", P, 1, 22, "STOP. Slow to throw, very final.", {"d": 58.0, "s": 72.0, "l": 2.0, "r": 0.4, "g": 0.35, "v": "sign", "c": Color("ff4242"), "cd": 0.35, "k": 14.0, "cr": 0.15, "p": 1})
-	_add("bees", "Angry Bees", P, 1, 18, "Five bees with one grievance.", {"d": 6.0, "s": 24.0, "l": 3.5, "n": 5, "share": 0.7, "sp": 26.0, "home": 9.0, "e": TOX, "v": "bee", "c": Color("ffcf33"), "cd": 0.1})
+	_add("bees", "Angry Bees", P, 1, 18, "Four bees with one grievance.", {"d": 5.0, "s": 24.0, "l": 2.8, "n": 4, "share": 0.5, "sp": 26.0, "home": 9.0, "e": TOX, "v": "bee", "c": Color("ffcf33"), "cd": 0.1})
 	_add("cat", "Ghost Cat", P, 2, 24, "Pads through walls. Finds someone to dislike.", {"d": 40.0, "s": 17.0, "l": 5.0, "r": 0.5, "home": 6.0, "fl": F_PHASE, "v": "cat", "c": Color("c9b6ff"), "cd": 0.15, "p": 2})
 	_add("acid", "Acid Flask", P, 1, 24, "Shatters into a corrosive pool.", {"d": 14.0, "s": 30.0, "l": 3.0, "g": 0.9, "e": TOX, "x": 2.5, "xd": 10.0, "v": "ball", "c": Color("8dff4a"), "kind": "pool", "cd": 0.2})
 	_add("oil", "Olive Oil", P, 0, 12, "A slippery pool. Extra virgin, extra flammable.", {"d": 4.0, "s": 30.0, "l": 3.0, "g": 0.9, "e": OIL, "x": 2.5, "xd": 2.0, "v": "ball", "c": Color("a3913b"), "kind": "pool", "cd": 0.1})
@@ -398,7 +399,7 @@ static func _build() -> void:
 	_add("pigeon", "Pigeon", P, 0, 12, "Takes the scenic route. Always arrives.", {"d": 30.0, "s": 26.0, "l": 7.0, "r": 0.45, "home": 2.0, "fl": F_SPIRAL, "sure": true, "v": "pigeon", "cd": 0.12, "c": Color("b8c0d0")})
 	_add("restrain", "Restraining Order", P, 1, 20, "Chains down everybody around the place it hits, for 3 s. Bosses appeal.", {"d": 22.0, "s": 50.0, "l": 1.8, "r": 0.4, "x": 4.6, "xd": 26.0, "aff": {"rooted": 3.0}, "v": "orb", "cd": 0.15, "c": Color("7de0a0")})
 	_add("broom", "Haunted Broom", P, 1, 24, "Drifts ahead and sweeps in circles. Knocks everything over.", {"d": 15.0, "s": 8.0, "l": 4.0, "r": 0.5, "p": 99, "kind": "aura", "beat": 0.3, "far": 3.2, "share": 0.4, "k": 9.0, "flings": true, "v": "broom", "cd": 0.2, "c": Color("e0b070")})
-	_add("hook", "Talent Acquisition", P, 1, 15, "A hook on a chain. Brings the first monster it hits right to you. Bosses are happy where they are.", {"d": 46.0, "s": 70.0, "l": 0.7, "r": 0.5, "kind": "hook", "aff": {"yank": 1.0}, "k": 0.0, "v": "hook", "cd": 0.2, "c": Color("b0c0d0")})
+	_add("hook", "Talent Acquisition", P, 1, 15, "A hook on a chain. Brings the first monster it hits right to you, or, out of a trigger, to where that went off. Bosses are happy where they are.", {"d": 46.0, "s": 70.0, "l": 0.7, "r": 0.5, "kind": "hook", "aff": {"yank": 1.0}, "k": 0.0, "v": "hook", "cd": 0.2, "c": Color("b0c0d0")})
 	_add("bleed", "Stay in Your Lane", P, 1, 14, "The wound opens with every step: a monster it hits is hurt for each metre it walks, for 6 s.", {"d": 36.0, "s": 66.0, "l": 1.2, "aff": {"bleed": 4.0}, "v": "shard", "cd": 0.12, "c": Color("ff4a5a")})
 	_add("invoice", "Overdue Invoice", P, 1, 12, "First reminder. Second reminder. The third one goes off in a blast.", {"d": 22.0, "s": 62.0, "l": 1.4, "r": 0.3, "aff": {"mark": 3.0, "pop": 80.0}, "v": "card", "cd": 0.08, "c": Color("ffc04a")})
 	_add("plan", "Group Health Plan", P, 1, 18, "A bolt that jumps between monsters, up to five times. Every hit heals you and the friends beside you a little.", {"d": 17.0, "s": 54.0, "l": 1.4, "r": 0.35, "hop": 5, "mend": 1.5, "v": "orb", "cd": 0.12, "c": Color("8dffb0")})
@@ -502,6 +503,7 @@ static func _build() -> void:
 	_add("mach", "Speeding Ticket", M, 2, 16, "Direct hits do +1% damage for every m/s of speed. Blasts do not.", {"m": {"fl": F_SPEED, "n_mach": 1}})
 	_add("lag", "Lag", M, 1, 6, "35% speed, double lifetime, +50% damage.", {"m": {"smul": 0.35, "lmul": 2.0, "dmul": 1.5}})
 	_add("home", "Homing Instinct", M, 1, 10, "Projectiles curve toward enemies.", {"m": {"home": 7.0}})
+	_add("friendreq", "Friend Request", M, 1, 6, "Projectiles curve toward the nearest friend and stay around them. Without one they fly as usual.", {"m": {"cling": 8.0}})
 	_add("aim", "Aim Assist", M, 2, 12, "Snaps to the nearest enemy once, mid-flight, and curves toward it a little.", {"m": {"fl": F_AUTOAIM, "home": 2.0}})
 	_add("bounce", "Rubber Coating", M, 0, 2, "+4 bounces.", {"m": {"bounce": 4, "lmul": 1.3}})
 	_add("pierce", "Needlepoint", M, 1, 10, "Pierces 3 more enemies.", {"m": {"pierce": 3}})

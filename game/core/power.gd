@@ -942,6 +942,7 @@ static func estimate(shot: Array, b := {}, af := {}, bred := false, copies := [1
 			if d.has("grows"): var g: float = 1.0 + d.grows; var sum: float = (pow(g, hops + 1.0) - 1.0) / d.grows; all = maxf(all, hit * sum)
 			if d.has("returns"): one += hit; all += hit * met
 			if d.has("mend"): out.heal += d.mend * m.get("dmul", 1.0) * met
+			if d.has("pat"): out.heal += d.pat * m.get("dmul", 1.0) * (p[4] * p[5] if p.size() > 5 else 1.0)      # one friend, hit every time
 			if d.has("aff"):
 				if d.aff.has("scald"): one += hit; all += hit * met
 				if d.aff.has("drop"): var fall: float = d.aff.drop * mul; one += fall; all += fall * (met if xr <= 0.0 else _within(xr))
@@ -1055,6 +1056,8 @@ static func _tag(t: Dictionary, m: Dictionary, d: Dictionary, el: int, fl: int, 
 	if not here and not ray and not fist and (d.home > 0.0 or m.get("home", 0.0) > 0.0 or fl & Mods.F_AUTOAIM): t["home"] = true
 	if m.get("kb", 0.0) > 0.0 or d.k >= 8.0 and (Mods.shoves(d) or not d.get("melee", false) and d.x + m.get("expl", 0.0) > 0.0): t["push"] = true
 	if m.get("steal", 0.0) > 0.0: t["steal"] = true
+	if d.has("pat"): t["pats"] = true
+	if m.has("cling") and not "cling" in Mods.deaf(d)[0]: t["cling"] = true
 	if d.kind in ["blink", "tele", "lift", "lunge"]: t["move"] = true
 	if d.kind == "flare": t["light"] = true
 	if d.get("hop", 0) + int(m.get("hop", 0)) > 0 and not "hop" in Mods.deaf(d)[0]: t["jumps"] = true

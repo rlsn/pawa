@@ -151,7 +151,7 @@ func _settings(S: Vector2) -> void:
 	var k := 1.0 - pow(1.0 - clampf(side_t * 5.0, 0, 1), 3.0); var st: Dictionary = Game.settings
 	var r := _side_rect(S, k); var w := r.size.x; var hh := r.size.y
 	Kit.plate(self, r, Kit.SUN, Color(Kit.PANEL, k))
-	var web := OS.has_feature("web"); var more := web or _serves(); var rows := 11 if page == 1 else 8 if more else 7; var foot := 34.0 if more or page == 1 else 0.0; var g := minf((hh - 88.0 - foot) / rows, 52.0); var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
+	var web := OS.has_feature("web"); var more := web or _serves(); var rows := 11 if page == 1 else 9 if more else 8; var foot := 34.0 if more or page == 1 else 0.0; var g := minf((hh - 88.0 - foot) / rows, 52.0); var y := r.position.y + 78.0; var lx := r.position.x + 36; var cx := r.position.x + w * 0.42; var cw := w * 0.58 - 36
 	var tabs := PAGES.map(func(t): return Loc.t(t)); var wide := tabs.map(func(t): return Kit.width(t, 15, "bold")); var all: float = wide.reduce(func(a, b): return a + b, 8.0 * (tabs.size() - 1))
 	var full := all + 16.0 * tabs.size(); var tx := cx if full <= cw else maxf(r.end.x - 36 - full, lx + minf(Kit.width(Loc.t("Settings"), 32, "head"), w * 0.42 - 50) + 14.0)      # a narrow window lets them come closer to the title
 	if r.end.x - 36 - tx < all + 6.0 * tabs.size(): tx = maxf(r.end.x - 36 - full, lx)      # or even take its place
@@ -179,6 +179,7 @@ func _settings(S: Vector2) -> void:
 	lab.call("Mouse sensitivity"); sld.call("sens", 0.2, 3.0, func(x): return "%.2f" % x)
 	lab.call("Vertical look"); seg.call("inv", [Loc.t("Normal"), Loc.t("Inverted")], int(st.invert), func(i): dirty = 0.5; st.invert = i == 1)
 	lab.call("Damage numbers"); seg.call("dn", [Loc.t("On"), Loc.t("Off")], 0 if st.numbers else 1, func(i): dirty = 0.5; st.numbers = i == 0)
+	lab.call("Visibility of friends' shots"); sld.call("pals", 0.0, 1.0, pc)
 	lab.call("Your runs on the Pawaboard"); seg.call("brd", [Loc.t("On"), Loc.t("Off")], 0 if st.board else 1, func(i): dirty = 0.5; st.board = i == 0)
 	lab.call("Silly rule of the day"); seg.call("day", [Loc.t("On"), Loc.t("Off")], 0 if st.daily else 1, func(i): dirty = 0.5; Daily.turn(i == 0))
 	if _serves():

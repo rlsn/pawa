@@ -59,7 +59,7 @@ func clear() -> void:
 	for w in walls: w.n.queue_free()
 	for w in doors.values(): for n in w.n: n.queue_free()
 	for b in baits: b.queue_free()
-	for d in [veiled, gilded, stacks, doors, courses, dues, sick]: d.clear()
+	for d in [veiled, gilded, stacks, doors, courses, dues, sick, patted]: d.clear()
 	walls.clear(); baits.clear(); todo.clear(); fight = 0.0; fought = -99.0; desk = -9.0; _ghosts()
 
 # ------------------------------------------------------------------ a shot leaves
@@ -90,6 +90,7 @@ func dress(p: Combat.Proj, n: int) -> void:
 		p.aff = d.aff; var dm: float = c.dm * m.get("dmul", 1.0) * k
 		if dm != 1.0 and (d.aff.has("drop") or d.aff.has("pop") or d.aff.has("bleed")): p.aff = d.aff.duplicate(); for q in ["drop", "pop", "bleed"]: if p.aff.has(q): p.aff[q] *= dm
 		if d.aff.has("scald"): p.aff = {"scald": p.dmg}
+		if d.aff.has("yank") and p.reel.is_finite(): p.aff = p.aff.duplicate(); p.aff["to"] = p.reel
 	if d.has("washes") and mine(c): var pl := Game.player; pl.burn = 0.0; pl.tox = 0.0; pl.chill = 0.0; pl.cold = 0.0
 	if d.has("hover") and mine(c) and p.depth < Combat.STAGE and not Game.player.is_on_floor(): Game.player.velocity.y = maxf(Game.player.velocity.y, d.hover)
 	if d.has("bait") and Net.is_host and c.team == 0: var b := Bait.new(); b.p = p; add_child(b); b.global_position = p.pos; baits.append(b)
@@ -368,7 +369,7 @@ func step(p: Combat.Proj, dt: float) -> bool:
 		"recall":
 			if p.stuck: p.vel = Vector3.ZERO; if fmod(p.age, 0.6) < dt: Fx.light(p.pos + Vector3.UP * 0.4, p.col, 0.7, 3.0, 0.2)
 			return p.stuck
-		"hook", "grapple": if src: Fx.beam(src.center() + Vector3.UP * 0.3, p.pos, Color(p.col, 0.8), 0.07, 0.05); return false
+		"hook", "grapple": if src: Fx.beam(p.reel if d.kind == "hook" and p.reel.is_finite() else src.center() + Vector3.UP * 0.3, p.pos, Color(p.col, 0.8), 0.07, 0.05); return false
 		"runner":
 			if not is_instance_valid(p.tgt) and d.home > 0.0: p.tgt = C.nearest(p.pos, 34.0, c.team, p.hit)
 			var sp := Vector2(p.vel.x, p.vel.z).length(); var f := Vector3(p.vel.x, 0.0, p.vel.z).normalized(); if sp < 0.1: f = p.dirv; f.y = 0.0; f = f.normalized() if f.length() > 0.1 else Vector3.FORWARD
@@ -560,6 +561,7 @@ func woes(e: Node3D, m: Dictionary, aff: Dictionary) -> Dictionary:
 	## What goes to the host along with the damage, see Enemy.afflict.
 	var out := {}
 	for k in aff: if Enemy.WOES.has(k): out[k] = aff[k]
+	if aff.has("to"): out["to"] = aff.to
 	if m.has("daze") and randf() < m.daze: out["stun"] = maxf(out.get("stun", 0.0), 0.7)
 	if m.has("floaty"): out["aloft"] = maxf(out.get("aloft", 0.0), m.floaty)
 	return out if not e.boss or out.has("bleed") else {}
@@ -600,6 +602,15 @@ func owe(e: Node3D, dmg: float, delay: float, parts := 1) -> void:
 func pay(e: Node3D, dmg: float) -> void:
 	if dmg <= 0.0 or not is_instance_valid(e) or e.dead: return
 	Combat.I.hits.append([e.eid, dmg, 0, Vector3.ZERO, 0]); e.shown = 4.0; if dmg >= 0.5: Game.on_hit(false, dmg, e); Fx.number(e.center() + Vector3.UP * minf(e.half, 2.0) + Fx.rv() * 0.4, dmg, Color("ffb98a"))
+var patted := {}               # who -> [HP that is not shown yet, when some was shown]
+func pat(p: Combat.Proj, q: Node3D) -> void:
+	## A friend's shot that heals has reached q. Many small ones add up to one number, for whoever gets it and whoever sent it.
+	var v: float = p.d.pat * p.m.get("dmul", 1.0); var pl := Game.player; Fx.sparks(q.center(), p.col, 4, 4.0, 0.35, 0.12, Vector3.UP); Sfx.at("chime", q.center(), -16.0, 1.5)
+	if q == pl: pl.heal(v, false)
+	elif not mine(p.c): return
+	var l: Array = patted.get_or_add(q.get_instance_id(), [0.0, -9.0]); l[0] += v * Asc.heal()
+	if l[0] >= 1.0 and now() - l[1] > 0.3: Fx.number(q.center() + Vector3.UP, l[0], Color("7dff9a"), false, Kit.plus(roundf(l[0]))); l[0] = 0.0; l[1] = now()
+
 func mend(p: Combat.Proj, at: Vector3) -> void:
 	## Group Health Plan: whoever of you is near, on their own screen.
 	var pl := Game.player; if pl and p.c.team == 0 and not pl.down and (mine(p.c) or pl.center().distance_to(at) < 14.0): pl.heal(p.d.mend * p.m.get("dmul", 1.0), true)
