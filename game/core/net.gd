@@ -22,7 +22,6 @@ var room := ""
 var title := ""                    # what the room is called
 var world := ""                    # which world is played there, see Game.world
 var asc := 0                       # its ascension level, fixed when it was made
-var test_mode := false             # set by the room server, independently of ascension
 var pass_word := ""                # what we got in with, for the invite link. Never saved
 var peers := {}                    # id -> {name, color}
 var ping_ms := 0
@@ -132,13 +131,12 @@ static func newer(v: String) -> bool:
 static func version() -> String: return str(ProjectSettings.get_setting("application/config/version", "dev"))
 
 func join(url: String, code: String, pname: String, color: int, opts := {}, back := false) -> void:
-	## opts: {"pass": password} to join, {"new": {"name", "pass", "asc", "world", "test"}} to make a room.
+	## opts: {"pass": password} to join, {"new": {"name", "pass", "asc", "world"}} to make a room.
 	leave()
 	if not back: forget()
 	pass_word = opts.new.get("pass", "") if opts.has("new") else opts.get("pass", "")
 	_join = {"url": url, "name": pname, "color": color, "pass": pass_word}
-	if opts.has("new"): _join["test"] = opts.new.get("test", false)
-	_hello = {"t": "join", "room": code, "name": pname, "color": color, "v": 1, "ver": version(), "key": _key, "back": back, "testRooms": true}; _hello.merge(opts)
+	_hello = {"t": "join", "room": code, "name": pname, "color": color, "v": 1, "ver": version(), "key": _key, "back": back}; _hello.merge(opts)
 	_mine = opts.new.world if opts.has("new") else ""; ws = WebSocketPeer.new()
 	ws.inbound_buffer_size = 1 << 20
 	ws.outbound_buffer_size = 1 << 20
@@ -154,7 +152,7 @@ func rejoin() -> void:
 	tries = RETRY.size() - 1; by_hand = true; _retry()
 func _retry() -> void:
 	## With what the room was like: when everybody lost the line at once, the first one back opens it again.
-	join(last.url, last.room, last.name, last.color, {"pass": last.pass, "new": {"name": last.title, "pass": last.pass, "asc": last.asc, "world": last.world, "test": last.test}}, true)
+	join(last.url, last.room, last.name, last.color, {"pass": last.pass, "new": {"name": last.title, "pass": last.pass, "asc": last.asc, "world": last.world}}, true)
 func forget() -> void: last = {}; tries = -1; by_hand = false
 
 func tell(bosses: Array) -> void:
@@ -172,7 +170,7 @@ func leave() -> void:
 	lab.stop(true)
 	if ws: ws.close()
 	ws = null
-	held = false; online = false; connecting = false; is_host = true; my_id = 1; host_id = 1; room = ""; title = ""; world = ""; asc = 0; test_mode = false; quiet = 0.0; _hello = {}
+	held = false; online = false; connecting = false; is_host = true; my_id = 1; host_id = 1; room = ""; title = ""; world = ""; asc = 0; quiet = 0.0; _hello = {}
 	peers.clear()
 
 func _drop(reason: String, refused := false) -> void:
@@ -227,12 +225,9 @@ func _ctl(s: String) -> void:
 	match m.get("t", ""):
 		"welcome":
 			if not m.has("asc"): _drop("The room server is being updated. Try again in a few minutes"); return      # it would lose the password and the ascension level
-			test_mode = m.get("test", false) == true
-			# Older servers ignore the new option. Never continue a test session as a saved world.
-			if _join.has("test") and _join.test != test_mode: _drop("This room server does not support test mode.", true); return
 			my_id = int(m.id); host_id = int(m.host); is_host = my_id == host_id; room = str(m.room); title = str(m.get("name", "")); asc = clampi(int(m.get("asc", 0)), 0, 10); world = str(m.get("world", ""))
 			if world == "": world = _mine if _mine != "" else "room" + room.to_lower()      # an older server
-			online = true; connecting = false; last = _join.duplicate(); last.merge({"room": room, "title": title, "asc": asc, "world": world, "test": test_mode})
+			online = true; connecting = false; last = _join.duplicate(); last.merge({"room": room, "title": title, "asc": asc, "world": world})
 			for p in m.peers: peers[int(p.id)] = {"name": str(p.name), "color": int(p.color)}
 			lab.connect_room(m.get("lab",0)==1)
 			joined.emit(); tries = -1; by_hand = false

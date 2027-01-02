@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.25.0
+
+**Test rooms are gone**
+- Rooms have no Test mode any more. To try every module without limits, use the practice room in the museum.
+
+**Playtest records**
+- The web page where the team looked at playtest records is gone. Only admins can read them, on their own computer. The settings now say what is recorded in co-op.
+
 ## 0.24.0
 
 **Nobody has to fight the people of this world**

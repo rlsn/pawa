@@ -90,7 +90,7 @@ func step() -> void:
 		if not _permitted:
 			if active: stop(false)
 			return
-	if not Game.playing or Game.practice or not is_instance_valid(Game.player) or Game.powers.size() < 2 or (Game.run.get("cheat", false) and not Game.test_mode):
+	if not Game.playing or Game.practice or not is_instance_valid(Game.player) or Game.powers.size() < 2 or Game.run.get("cheat", false):
 		if active: stop(true)
 		return
 	if active and _run != Game.world:

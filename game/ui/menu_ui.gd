@@ -49,7 +49,6 @@ func stops() -> Array:
 		if not OS.has_feature("web"): l.append(["exit", "Quit", Loc.t("Close the game"), func(): _settle(); get_tree().quit()])      # a browser has a tab to close
 		return l
 	var a := [["resume", "Resume", "", func(): ui.close_all()], ["build", "Powers", Loc.t("Rearrange your modules") if Net.online else Loc.t("Rearrange your modules with time stopped"), func(): ui.open_build(true)], ["map", "World map", "", func(): ui.open_map(false)]]
-	if Game.test_mode: a[1] = ["build", "Test panel", Loc.t("All modules unlocked"), func(): ui.open_build()]
 	if Net.online: a.append(["invite", "Copy invite link", Loc.f("Room {0}", [Net.room]) + "   " + Net.title, func(): ui.copy_invite()] if Net.custom() == "" else ["invite", "Copy room code", Loc.f("Room {0}", [Net.room]) + "   " + Net.title, func(): ui.copy_invite()])
 	elif not Net.last.is_empty() and not Game.practice: a.append(["rejoin", "Rejoin your friends", Loc.f("Trying to get back into room {0}", [Net.last.room]) if Net.connecting else Loc.f("Room {0}", [Net.last.room]), func(): Net.rejoin()])
 	if not Game.practice: a.append(["look", "Your look", Loc.t("Clothes, hair, hats and colours"), func(): ui.open_look()])
@@ -58,7 +57,6 @@ func stops() -> Array:
 	a.append(["unstuck", "Unstuck", Loc.t("A few steps to open ground") if Game.player == null or Game.player.stuck_cd <= 0.0 else Loc.f("Unstuck again in {0} s", [ceili(Game.player.stuck_cd)]), _unstuck])
 	if Game.practice: a.append(["wx", "Change the weather", Loc.f("Now: {0}", [Loc.t(Weather.K[Weather.I.here].n)]), func(): var l := Weather.K.keys(); Weather.I.set_all(l[(l.find(Weather.I.here) + 1) % l.size()])])
 	if Game.practice: a.append(["quit", "Leave the practice room", Loc.t("Back to the museum. Nothing here is saved"), func(): ui.on_quit.call()]); return a
-	if Game.test_mode: a.append(["quit", "Leave test mode", Loc.t("This room uses no save slot. Progress is not saved."), func(): ui.on_quit.call()]); return a
 	if Game.unsaved(): a.append(["keep", "Save this world", Loc.t("All 3 saves are in use. Choose one to replace"), func(): _side("keep")])
 	a.append(["quit", "Quit" if Game.unsaved() else "Save and quit", (Loc.t("Not saved. Your things wait for a day, if the room stays open") if Game.unsaved() else Loc.t("Continue later, alone or with friends")) if Net.online else Loc.t("Back to the title screen"), func(): ui.on_quit.call()])
 	return a
@@ -184,7 +182,7 @@ func _settings(S: Vector2) -> void:
 		rowy[0] += maxf(g, top + 44.0); Kit.wrap(self, Vector2(lx, rowy[0] + 18), Loc.t("Chosen with --server when the game was started. The one in the settings comes back without it.") if Net.told != "" else Loc.t("Yours or a friend's, such as 192.168.1.20. Everybody in a room needs the same one."), w - 72, 14, Color(Kit.DIM, k))
 	if not web: return
 	lab.call("Play counts"); seg.call("cnt", [Loc.t("On"), Loc.t("Off")], 0 if counted else 1, func(i): Count.turn(i == 0); counted = Count.on())
-	Kit.text(self, Vector2(lx, rowy[0] + 18), Loc.t("Playtest rooms also record builds, combat, purchases and marks by seat. No names or chat."), 14, Color(Kit.DIM, k), "body", 0, w - 72)
+	Kit.text(self, Vector2(lx, rowy[0] + 18), Loc.t("Anonymous totals, and in co-op also builds, fights, purchases and marks. No names, no chat."), 14, Color(Kit.DIM, k), "body", 0, w - 72)
 
 func _video(lab: Callable, seg: Callable, sld: Callable, pc: Callable) -> void:
 	## What you see, and what it costs: the graphics settings one by one, for whoever wants something between Low and High.
@@ -226,7 +224,7 @@ func _keys(r: Rect2, k: float) -> void:
 			pill("assist%d" % i, Rect2(r.position.x + w * 0.42 + i * step, y + 2, step - 6, g - 5), modes[i], Pad.aim_mode() == i, func():
 				dirty = 0.5; Game.settings.assist = i != Pad.Aim.OFF; Game.settings.pad_auto = i == Pad.Aim.AUTO)
 	else: Kit.text(self, Vector2(lx, y + g * 0.5 + 6), Loc.t("Fire your two powers"), 16, Color(1, 1, 1, k), "bold", 0, w * 0.62 - 50); Kit.text(self, Vector2(cx + cw * 0.5, y + g * 0.5 + 6), Loc.t("Left and right mouse button"), 14, Color(Kit.DIM, k), "bold", 1, cw)
-	var both := mode == "pause" and not Game.free_build(); var bw := (w - 80.0) * 0.5
+	var both := mode == "pause" and not Game.practice; var bw := (w - 80.0) * 0.5
 	pill("keysreset", Rect2(r.end.x - 36 - bw, by, bw, 32), Loc.t("Back to the usual buttons") if pad else Loc.t("Back to the usual keys"), false, _usual)
 	if both: pill("again", Rect2(lx, by, bw, 32), Loc.t("First steps again"), false, func(): Game.ui.hud.begin(); ui.close_all())
 	if low: return

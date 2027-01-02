@@ -1,12 +1,9 @@
 'use strict'
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { mkdtemp, writeFile, unlink, rmdir } = require('node:fs/promises')
-const path = require('node:path')
-const os = require('node:os')
-const { fold,loadRuns } = require('./live.cjs')
+const { fold } = require('./live.cjs')
 const { catalog } = require('./registry.cjs')
-const h={id:1000,start:1000,test:true,version:catalog.version,asc:0,format:3}
+const h={id:1000,start:1000,version:catalog.version,asc:0,format:3}
 const sample=(ms,coins=100,damage=0,casts=0)=>[1,ms,90,100,80,coins,0,damage,0,casts,0,casts,casts,0]
 const initial=[2,0,100,80,[[0,-1]],[[10,-1]]]
 const batch=(seat,age,seq,events,flags={})=>({seat,host:seat===17,join:0,received:age,age,seq,lost:0,
@@ -97,13 +94,14 @@ test('Catalogs need a matching layout and release, with dev builds allowed',()=>
   const rows=[start(17),batch(17,1000,2,[
     [3,100,0,0,[0],1,12,2],[6,250,0,1,8,0,1],sample(1000)
   ])]
-  const old=fold({...h,version:'99.99.99'},rows)
+  const old=fold({...h,version:'0.20.0'},rows)
   assert.equal(old.capture.catalogMatch,false)
   assert.equal(old.players[0].minutes[0].zone,'未知区域')
   assert.equal(old.players[0].loot[0].name,'未知模块 #0')
   assert.equal(old.players[0].attempts[0].names[0],'未知模块 #0')
   assert.equal(old.bosses[0].name,'未知首领')
   assert.equal(old.capabilities.loot,false)
+  for(const version of ['0.23.1','0.24.0','1.2'])assert.equal(fold({...h,version},rows).capture.catalogMatch,true,version)
   const dev=fold({...h,version:'dev'},rows)
   assert.equal(dev.capture.catalogMatch,true)
   assert.equal(dev.players[0].loot[0].name,catalog.cards[0][1])
@@ -139,30 +137,7 @@ test('Spending categories, waiting polls, cast blockers and causes of death',()=
   assert.deepEqual(p.blockers.map(x=>[x.status,x.count]),[[1,20],[2,2],[3,1]])
   assert.deepEqual(p.blockers[1],{t:1,ms:2100,hand:'左手',status:2,needed:110,mana:80,names:[catalog.cards[0][1]],count:2})
   assert.deepEqual(p.deaths.map(d=>d.enemy),[catalog.enemies[1][1],catalog.bosses[0][1],'未知'])
-  const other=fold({...h,version:'99.99.99'},rows).players[0]
+  const other=fold({...h,version:'0.20.0'},rows).players[0]
   assert.equal(other.blockers[1].names[0],'未知模块 #0')
   assert.deepEqual(other.deaths.map(d=>d.enemy),['未知','未知','未知'])
-})
-test('Numeric files only, bounded results, separated sources and malformed record warnings',async t=>{
-  const folder=await mkdtemp(path.join(os.tmpdir(),'pawa-live-'))
-  const files=[]
-  t.after(async()=>{for(const file of files)await unlink(file);await rmdir(folder)})
-  async function add(name,body){
-    const file=path.join(folder,name)
-    await writeFile(file,body)
-    files.push(file)
-  }
-  for(let i=101;i<=134;i++)await add(i+'.ndjson',render({...h,id:i,test:i!==101},start(17)))
-  await add('x.ndjson',render(h,start(17)))
-  await add('500.ndjson','bad header')
-  await add('501.ndjson',render(h,start(17)))
-  const a=await loadRuns(folder,'test'),b=await loadRuns(folder,'live')
-  assert.equal(a.runs.length,32)
-  assert.equal(a.total,33)
-  assert.equal(a.warnings,2)
-  assert.equal(a.runs[0].id,134)
-  assert.equal(a.runs.at(-1).id,103)
-  assert.deepEqual(b.runs.map(r=>r.id),[101])
-  assert.equal(b.total,1)
-  await assert.rejects(loadRuns(folder,'invalid'))
 })
