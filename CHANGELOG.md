@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.25.2
+
+**Drinks can be sold**
+- Sell drinks in the power editor the way you scrap modules: drag one onto the bin, or hold Alt and click it (LT and A on a controller). Each time sells one.
+- A drink brings 30% of its price, like a module. The card of a drink says how much, and Undo takes a sale back.
+- On a controller, LT and A also scrap modules when you do not let go of A at once.
+
 ## 0.25.0
 
 **Shots leave monsters where they are**
