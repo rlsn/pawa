@@ -332,10 +332,12 @@ func _restore(personal_only := false) -> void:
 		poi.apply_shops(d.shops)
 	else:
 		_on_world(0, [d]); bosses_down.merge(my_bosses)      # it may come from a friend's older copy
+	drops.quiet = true
 	for o in d.items:
 		var mine: bool = o.size() > 3 and o[3]
 		if personal_only and not mine: continue
 		if o[0].x < 1900.0 and not (o[1] is String and o[1].begins_with("m:") and Mods.get_mod(o[1].substr(2)).is_empty()): drops.add(o[0], 0, [o[1]], o[2], false, mine)
+	drops.quiet = false
 
 func _swap(t: String) -> void:
 	## Another profile, same person: settings and colour stay.

@@ -9,6 +9,7 @@ var fails := 0; var skips := 0
 var blind := DisplayServer.get_name() == "headless"      # no pictures and no mouse: only the logic is tested
 
 func _ready() -> void:
+	if OS.get_environment("FILM") != "": RenderingServer.render_loop_enabled = false      # see _film
 	for a in OS.get_cmdline_user_args(): if a.begins_with("--scene="): scene = a.trim_prefix("--scene=")
 	seed(3); Enemies.I.rng.seed = 3; Ploy.pace = scene.begins_with("pace")      # the other scenes do not have 200 seconds for a boss
 	Game.me_file = "user://test_%s_me.json" % scene; Game.world = ""; Game.worlds.open("user://test_%s/" % scene); for id in Game.worlds.all.keys(): Game.worlds.erase(id)      # never the worlds of whoever sits here
@@ -4156,6 +4157,71 @@ func s_goaljoin() -> void:
 	check("a machine to protect", await _until(func(): return W.s.ph == "fight" and W.s.has("goal") and W.s.goal.k == "guard", 12.0) and await _until(func(): return Goals.I.relics().size() == 1, 3.0)); check("we see what it has taken (%d%%)" % (100.0 * W.s.goal.have / W.s.goal.need), await _until(func(): return W.s.goal.have < W.s.goal.need * 0.5, 4.0))
 	check("a runner", await _until(func(): return W.s.has("goal") and W.s.goal.k == "hunt" and Goals.runner(W.s.goal) != null, 20.0)); check("the host leaves, and it is ours", await _until(func(): return Net.is_host, 25.0)); await wait(1.5)
 	var r := Goals.runner(W.s.goal); check("the same one still runs (%.0f s)" % W.s.goal.have, r != null and r.runs.is_finite() and W.s.goal.have > 2.0 and W.s.ph == "fight"); r.take(1e12, 0, Vector3.ZERO, 1); check("and can be caught", await _until(func(): return W.s.ph == "break", 4.0))
+
+func s_unbox() -> void:
+	## Opening a lootbox and pulling the gacha are for show: what is in it is rolled and saved at once, comes out when it bursts, and never gets lost on the way.
+	P.god = true; Enemies.I.paused = true; P.bot = {"x": false}; var poi := Game.poi; var D := Game.drops; var of := func(t: String, free: bool) -> Dictionary:
+		for id in poi.nodes: var d: Dictionary = poi.nodes[id].d; if d.t == t and Geo.where(d.p) == 0 and (not free or poi.camp_of(id) < 0): return d
+		return {}
+	var d: Dictionary = of.call("chest", true); P.global_position = d.p + Vector3(1.6, 0.6, 0); Game.gold = 5000; var lid: Node3D = poi.nodes[d.id].lid; await wait(0.3); D.clear()
+	poi.near = {"id": d.id, "d": d}; poi.use(); var gold := Game.gold; var had := D.items.size(); var bag := Game.bag_used()
+	check("what you paid for is in the save at once (%d)" % had, had > 0 and Game._state(true).items.size() == had); check("and not to be seen yet", D.items.all(func(o): return not o.node.visible) and poi.show.busy(d.id) and poi._prompt(d.id, d) != "")
+	await wait(0.2); check("nobody picks it up through the lid", D.items.size() == had and Game.bag_used() == bag); poi.near = {"id": d.id, "d": d}; poi.use(); check("the key does not pay twice", Game.gold == gold)
+	await wait(0.1); check("it opens at once then", not poi.show.busy(d.id) and poi._prompt(d.id, d) == ""); await wait(2.5); check("everything came out (%d left)" % D.items.size(), D.items.all(func(o): return o.node.visible and not o.has("late"))); check("the lid stays open and the show is over", poi.show.all.is_empty() and is_equal_approx(lid.rotation.x, Unboxing.OPEN))
+	await wait(1.5); check("  and is yours (%d)" % (Game.bag_used() - bag), D.items.is_empty() and D.coins.is_empty())
+	# without hurrying, the best one comes last
+	D.clear(); poi.mine.clear(); poi.refresh(); check("shut again", lid.rotation.x == 0.0); var base := Game.loot_id(); var ids := [Mods.by_rarity[4][0], Mods.by_rarity[0][0], Mods.by_rarity[2][0]]; P.global_position += Vector3(14, 0, 0); poi.mine[d.id] = World.I.gt
+	D.boxed = true; Game.spawn_drop(d.p + Vector3.UP * 0.5, 5, ids.map(func(q): return "m:" + q), base, false, true, true); D.boxed = false; poi.show.chest(d.id, [base, base + 1, base + 2]); var out := []; var t := 0.0; var burst := 0.0
+	while out.size() < 3 and t < 9.0:
+		await get_tree().physics_frame; t += 1.0 / 60.0
+		if burst == 0.0 and not poi.show.busy(d.id): burst = t
+		for o in D.items: if o.node.visible and not o.id in out: out.append(o.id)
+	check("a legendary one takes its time (%.1f s), but not too long" % burst, burst > 2.0 and burst < 3.5); check("the best one comes last %s" % str(out.map(func(i): return i - base)), out == [base + 1, base + 2, base])
+	await wait(2.0); check("far away it lies there %s" % str(D.items.map(func(o): return [o.p - d.p, o.v, o.has("hit")])), D.items.size() == 3 and D.items.all(func(o): return o.has("hit") and o.v.length() < 0.1)); D.clear()
+	# the gacha
+	d = of.call("gacha", false); P.global_position = d.p + Vector3(0, 0.6, 2.4); Game.gold = 5000; await wait(0.3); bag = Game.bag_used(); var cost: int = poi._gacha_cost(d.p)
+	poi.near = {"id": d.id, "d": d}; poi.use(); check("one capsule for one price, and it is saved", Game.gold == 5000 - cost and D.items.size() == 1 and Game._state(true).items.size() == 1); check("it bursts by itself", await _until(func(): return not poi.show.busy(d.id), 5.0) and D.items.size() == 1 and D.items[0].node.visible)
+	check("and is yours", await _until(func(): return Game.bag_used() == bag + 1, 4.0) and D.items.is_empty()); await wait(1.0); check("nothing is left of it", poi.show.all.is_empty() and poi.show.get_child_count() == 0)
+	poi.near = {"id": d.id, "d": d}; poi.use(); await wait(0.9); poi.halt(); check("whoever leaves in the middle still has it", poi.show.all.is_empty() and D.items.size() == 1 and D.items[0].node.visible and not D.items[0].has("held")); await wait(0.1); check("  and nothing stays behind", poi.show.get_child_count() == 0); D.clear()
+	# monsters
+	P.global_position += Vector3(0, 0, 20); Game.spawn_drop(P.global_position + Vector3(0, 1, -9), 0, ids.map(func(q): return "m:" + q), Game.loot_id(), false, true); check("what falls together jumps out one by one", D.items.filter(func(o): return o.node.visible).size() == 1); await wait(0.5); check("  soon", D.items.all(func(o): return o.node.visible)); D.clear()
+
+var _reel := 0
+func _film(every: int) -> void:
+	## Draws and keeps only every so many pictures, because without a graphics card each of them takes long.
+	if every <= 0 or blind: return
+	get_tree().process_frame.connect(func(): _reel += 1; RenderingServer.render_loop_enabled = _reel % every == 0)
+	RenderingServer.frame_post_draw.connect(func(): if RenderingServer.render_loop_enabled: get_viewport().get_texture().get_image().save_jpg("%s/f%05d.jpg" % [OS.get_environment("SHOTS"), _reel / every], 0.9))
+
+func s_lootlook() -> void:
+	## For looking at: one thing of every rarity falls, then a safe and a lunchbox, then the gacha. LOOT=drops, chest or gacha shows only that one. FILM=4 SHOTS=<folder> with --fixed-fps 60 keeps every fourth picture.
+	_film(int(OS.get_environment("FILM"))); var only := OS.get_environment("LOOT"); P.god = true; Enemies.I.paused = true; P.bot = {"x": false}; World.I.tod = 0.44; var poi := Game.poi; var ids := []; for r in 5: ids.append("m:" + str(Mods.by_rarity[r][2]))
+	Game.ui.visible = OS.get_environment("HUD") != ""; var cam := Camera3D.new(); add_child(cam); cam.fov = 58.0; cam.far = 3000.0; P.set_physics_process(false)
+	var put := func(at: Vector3, f: Vector3, far: float, up: float) -> void:
+		## The camera in front of it, and you beside it.
+		var s := Vector3(-f.z, 0, f.x); P.global_position = at + f * (far * 0.45) + s * 2.1; P.global_position.y = World.I.height(P.global_position.x, P.global_position.z, at.y + 1.0); P.yaw = atan2(f.x - s.x * 0.6, f.z - s.z * 0.6) ; World.I.cam_pos = P.global_position; World.I.stream_props(at)
+		var eye := at + f * far - s * 0.5; eye.y = maxf(World.I.height(eye.x, eye.z, at.y + 1.0), at.y) + 1.9; cam.look_at_from_position(eye, at + Vector3.UP * up); cam.current = true
+	var clear := func(d: Dictionary, f: Vector3) -> bool:
+		return Geo.where(d.p) == 0 and range(1, 6).all(func(k): var q: Vector3 = d.p + f * k; return absf(World.I.height(q.x, q.z, d.p.y + 0.5) - d.p.y) < 0.8)
+	if only in ["", "drops"]:
+		var at: Vector3 = Extras.toys(World.I.data)[0].ball + Vector3(0, 0, 8.0); var f := Vector3(0, 0, 1); put.call(at, f, 8.5, 1.4); P.global_position += Vector3(-7, 0, 6); await wait(0.6)
+		for r in 5: Game.drops.add(at + Vector3((r - 2) * 2.1, 0.6, 0), 0, [ids[r]], Game.loot_id(), false, true); Game.drops.items[-1].v = Vector3(0, 8.5, 0); await wait(0.55)
+		await wait(1.6); Game.drops.clear()
+	if only in ["", "chest"]:
+		for k in [1, 0]:
+			for id in poi.nodes:
+				var d: Dictionary = poi.nodes[id].d; if d.t != "chest" or poi.kind(d) != k: continue
+				var f: Vector3 = -poi.nodes[id].node.global_basis.z; if not clear.call(d, f): continue
+				print("  chest ", id, " ", d.p); put.call(d.p, f, 5.2, 1.3); await wait(0.5)
+				var its: Array = [[ids[1], ids[3]], [ids[4], ids[2], "cola"]][k]; var base := Game.loot_id(); poi.mine[id] = World.I.gt; Game.drops.boxed = true; Game.spawn_drop(d.p + Vector3.UP * 0.5, 7, its, base, false, true, true); Game.drops.boxed = false; poi.show.chest(id, range(its.size()).map(func(i): return base + i))
+				await _until(func(): return not poi.show.busy(id), 9.0); await wait(2.6); break
+	if only in ["", "gacha"]:
+		for id in poi.nodes:
+			var d: Dictionary = poi.nodes[id].d; if d.t != "gacha": continue
+			var f: Vector3 = -poi.nodes[id].node.global_basis.z; if not clear.call(d, f): continue
+			print("  gacha ", id, " ", d.p); put.call(d.p, f, 5.6, 1.5); await wait(0.4)
+			for r in [1, 4]: var base := Game.loot_id(); Game.drops.boxed = true; Game.spawn_drop(d.p + Vector3.UP * 0.5, 0, [ids[r]], base, false, true, true); Game.drops.boxed = false; poi.show.capsule(id, base); await _until(func(): return not poi.show.busy(id), 9.0); await wait(Unboxing.HOVER[r] + 0.5)
+			break
 
 func s_goallook() -> void:
 	## Pictures: the circle, the runner, the machine.
