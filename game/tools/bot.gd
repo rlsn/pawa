@@ -589,12 +589,13 @@ func _asks(w: String, t := "") -> bool:
 	face(Story.here[w].global_position + Vector3.UP * 1.4); await wait(0.2); near.call("Talk"); Game.poi.use(); await wait(0.3); check("  then there is an answer", Game.ui.talk.busy()); await snap(); Game.ui.talk.hush()
 	check("  and a fight for whoever wants one", await _until(func(): return near.call("Challenge"), 3.0)); Game.poi.use(); return await _until(func(): return Game.boss is Persona and Game.boss.type == (t if t != "" else w), 8.0)
 func s_swing() -> void:
-	## Swings leave whoever they hit where they are, except for those that say they send you flying. And what Vampire Hours gives back, up close and from afar.
+	## Swings and shots leave whoever they hit where they are, except for blasts and those that say they send you flying. And what Vampire Hours gives back, up close and from afar.
 	await _perk_stage(); var far := {}
-	for q in [["jab"], ["pan"], ["axe"], ["bat"], ["kb", "jab"], ["buck"]]:
+	for q in [["jab"], ["pan"], ["axe"], ["bat"], ["kb", "jab"], ["spark"], ["buck"], ["cannon"], ["sign"], ["kb", "spark"], ["heavy", "nail"], ["water"], ["blower"], ["broom"], ["rocket"], ["boom"], ["shake40"]]:
 		own([]); equip(0, q, {"spread": 0.0}); await wait(0.2); var e := mob("thug", Vector3(0, 0, -2.6), 1e6); e.def = e.def.merged({"sp": 0.0}, true); e.idle_t = 99.0; await wait(0.3); var z := e.position; face(e.center()); await get_tree().physics_frame
-		Game.powers[0].wait_cast = 0.0; Game.powers[0].wait_rech = 0.0; var h := e.hp; P._fire(0, Game.powers[0], 0); await wait(0.7); var k: String = "+".join(q); far[k] = e.position.distance_to(z); check("%s hits, %.2f m" % [k, far[k]], e.hp < h)
-	check("a swing pushes nobody", far.jab < 0.1 and far.pan < 0.1 and far.axe < 0.1); check("but the bat does, and a module that says so, and a shot", far.bat > 1.0 and far["kb+jab"] > 0.3 and far.buck > 0.3)
+		Game.powers[0].wait_cast = 0.0; Game.powers[0].wait_rech = 0.0; var h := e.hp; P._fire(0, Game.powers[0], 0); await wait(0.7 if q != ["shake40"] else 1.7); var k: String = "+".join(q); far[k] = e.position.distance_to(z); check("%s hits, %.2f m" % [k, far[k]], e.hp < h)
+	check("a swing pushes nobody", far.jab < 0.1 and far.pan < 0.1 and far.axe < 0.1); check("but the bat does, and a module that says so, and the last handshake", far.bat > 1.0 and far["kb+jab"] > 0.3 and far.shake40 > 0.3)
+	check("neither does a shot, however heavy", ["spark", "buck", "cannon", "sign"].all(func(k): return far[k] < 0.1)); check("unless a modifier or its text says so", ["kb+spark", "heavy+nail", "water", "blower", "broom"].all(func(k): return far[k] > 0.3)); check("and a blast throws them", far.rocket > 0.3 and far.boom > 0.3)
 	var heals := func(id: String) -> float:
 		own([]); var e := mob("thug", Vector3(0, 0, -3), 1e9); P.god = false; P.max_hp = 1000.0; P.hp = 1.0; P.leech_left = 100.0; P.leech_more = 100.0; Combat.I._by = id
 		Combat.I.raw_damage(e, 1e6, 0, Vector3.ZERO, e.center(), Player.ctx([0, [], P.center(), Vector3.UP, 1, 1.0, 1.0, 1.0, 0.0, -9.0], true, P), 0.0, 0, 0.03, {"night": 2.0, "steal": 0.03}); Combat.I._by = ""; var got := P.hp - 1.0; P.god = true; Enemies.I.clear(); return got

@@ -67,6 +67,8 @@ func s_mate_shots() -> void:
 	Enemies.I.paused = true; Weather.I.set_all("clear"); var o := open_ground(); go(o.x, o.z); await wait(0.4); calm(); mate(); bare(); _alone(o); Game.run["mate"] = true
 	var e := still("thug", o + Vector3(3, 0, -7)); await wait(0.3)
 	var from: float = Game.stats.dmg; Game.perks = ["spf", "vamp", "crit", "allin", "chem"]; Game.recompute(); Game.combo = 0; P.max_hp = 5000.0; P.hp = 3000.0; var at := P.global_position
+	var ctx := M._ctx([0, [], Vector3.ZERO, Vector3.ZERO, 1, 1.0, 1.0, 1.0, 0.0, 0.0], true); Mates.I.hits.clear(); Combat.I.raw_damage(e, 0.1, 0, Vector3.ZERO, e.center(), ctx)
+	is_so("even a tiny hit without a weapon is credited to it", Mates.I.hits.get(M.pid, []).size() == 1 and Combat.I.hits.is_empty()); Mates.I.hits.clear()
 	await _cast1(["spark"], e.center()); is_so("it hits", e.hp < e.maxhp, e.maxhp - e.hp); var plain := e.maxhp - e.hp
 	is_so("your perks do nothing for it", plain < 30.0, plain); is_so("and it does nothing for you", P.hp == 3000.0 and Game.combo == 0 and Game.stats.dmg == from and e.credit.keys() == [M.pid], [P.hp, Game.combo, Game.stats.dmg, e.credit])
 	for k in ["swing", "lunge", "slam", "whirl"]:

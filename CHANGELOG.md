@@ -20,6 +20,10 @@
 - A monster that runs after a Rubber Duck no longer stops in its tracks because it cannot tell where the duck looks.
 - Monsters could be knocked into a cliff, mostly along Route 99, where no shot reached them and a fight could not be finished. Now they stop at the rock, and one that ends up inside all the same comes out beside it.
 
+**Shots leave monsters where they are**
+- A shot no longer pushes back the monster it hits, so whoever fights up close can reach it while you or your friends shoot. Blasts still throw monsters, and so do Rejection, Dead Weight and everything that says it pushes: Fire Hydrant, Leaf Blower, Haunted Broom and Baseball Bat.
+- Hits of less than half a point of damage, such as confetti on armour, still count.
+
 **Test rooms are gone**
 - Rooms have no Test mode any more. To try every module without limits, use the practice room in the museum.
 
