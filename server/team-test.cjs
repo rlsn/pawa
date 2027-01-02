@@ -13,7 +13,7 @@ test('release payload supports login, a real room socket, paged history, daily j
  await new Promise(ok=>listener.close(ok))
  const origin='http://127.0.0.1:'+port
  await fs.copyFile(path.join(__dirname,'server.js'),path.join(temp,'server.js'))
- await fs.writeFile(path.join(temp,'version'),'v0.23.1')
+ await fs.writeFile(path.join(temp,'version'),'v0.23.2')
  const state=path.join(temp,'private'),home=path.join(state,'lab')
  await fs.mkdir(state)
  const env={...process.env,NODE_ENV:'production',STATE_DIRECTORY:'private',PAWA_ORIGINS:'https://pawa.dev',PAWA_LAB_ORIGIN:origin,PAWA_LAB_DIR:'',PAWA_LAB_HOME:'',PAWA_LAB_OFF:'',PAWA_LAB_URL:origin+'/lab/',PAWA_LAB_SESSION_DIR:temp,BIND:'127.0.0.1'}
@@ -31,7 +31,7 @@ test('release payload supports login, a real room socket, paged history, daily j
    if(i===99)assert.fail('Not ready '+err)
    await delay(60)
  }
- assert.equal((await fetch(origin+'/health').then(r=>r.json())).version,'0.23.1')
+ assert.equal((await fetch(origin+'/health').then(r=>r.json())).version,'0.23.2')
  for(const url of ['runs','ai','summary','daily','reports','status','team?source=live','users'])assert.equal((await fetch(api+url)).status,401,url)
  for(const name of ['','team.js','app.js','catalog.js'])assert.equal((await fetch(origin+'/lab/'+name)).status,200)
  const code=(await fs.readFile(path.join(home,'bootstrap.txt'),'utf8')).trim()
@@ -46,7 +46,7 @@ test('release payload supports login, a real room socket, paged history, daily j
  }
  const ws=new WebSocket('ws://127.0.0.1:'+port+'/ws')
  const joined=await new Promise((ok,bad)=>{
-   ws.onopen=()=>ws.send(JSON.stringify({t:'join',name:'name-not-retained',ver:'0.23.1',new:{test:true}}))
+   ws.onopen=()=>ws.send(JSON.stringify({t:'join',name:'name-not-retained',ver:'0.23.2',new:{test:true}}))
    ws.onmessage=e=>ok(JSON.parse(e.data))
    ws.onerror=bad
  })
@@ -72,6 +72,24 @@ test('release payload supports login, a real room socket, paged history, daily j
  const saved=await fetch(api+'team',{method:'PUT',headers:{Cookie:cookie,Origin:origin,'X-CSRF-Token':csrf,'Content-Type':'application/json'},
    body:JSON.stringify({source:'live',version:0,docs})})
  assert.equal(saved.status,200)
+ const post=async (uri,body,headers={})=>fetch(api+uri,{method:'POST',headers:{...headers,Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(body)})
+ const owner={Cookie:cookie,'X-CSRF-Token':csrf}
+ const share=await (await post('sharing',{action:'rotate'},owner)).json()
+ const viewer=await post('view',{token:share.token})
+ assert.equal(viewer.status,200)
+ const readLink=uri=>fetch(api+uri,{headers:{Cookie:viewer.headers.get('set-cookie').split(';')[0]}})
+ for(const uri of ['team?source=live','history?source=live','status','users','sharing'])assert.equal((await readLink(uri)).status,403)
+ const future='2099-12-30'
+ for(const uri of ['runs?source=test','summary?source=test','reports','daily?source=live&date='+future,'ai?source=live']){
+   const response=await readLink(uri)
+   assert.equal(response.status,200,uri)
+   const raw=await response.text()
+   assert(!raw.includes('Linked experiment')&&!raw.includes('labtester')&&!raw.includes(share.token)&&!raw.includes('"collaboration"'))
+   if(uri.startsWith('runs'))assert.equal(JSON.parse(raw).runs[0].capture.catalogMatch,true)
+ }
+ assert(!(await get('reports')).reports.some(x=>x.date===future))
+ await post('sharing',{action:'revoke'},owner)
+ assert.equal((await readLink('runs?source=live')).status,401)
  for(const version of ['0.23.1','0.23.0']){
    const linked=JSON.parse(cli(['changes','--version',version]))
    assert.deepEqual(linked.changes.map(x=>x.id),['c'])

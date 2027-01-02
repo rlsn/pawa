@@ -266,7 +266,7 @@ async function summarize(folder,p,team){
   const surveys=Object.values(docs.surveys||{}).filter(inScope)
   const changes=(docs.changes||[]).filter(ch=>(!p.from||ch.date>=p.from)&&(!p.to||ch.date<=p.to)&&(!p.version||ch.version===p.version))
   // Keep custom text, author identifiers and credentials out of AI evidence.
-  const collaboration={surveys:surveys.length,formed:surveys.filter(x=>x.status==='已成型').length,
+  const collaboration=team===null?undefined:{surveys:surveys.length,formed:surveys.filter(x=>x.status==='已成型').length,
     unformed:surveys.filter(x=>x.status==='未成型').length,
     markers:(docs.markers||[]).filter(inScope).length,changes:changes.length}
   const {page,limit,...scope}=p
@@ -281,7 +281,7 @@ function markdown(date,source,s){
     '开局日期按北京时间计算。进行中 '+t.active+' 段，确认结束 '+t.ended+' 段，读取警告 '+s.warnings+' 项。',
     '## 分析指标',...s.issues.map(x=>'- '+x.title+'　'+x.count+(x.denominator==null?'':' / '+x.denominator)+' '+x.unit+'。'+x.detail),
     '## 版本与协作',...s.versions.map(v=>'- '+v.version+'　'+v.runs+' 段，'+v.players+' 人局，击破首领 '+v.wins+' / '+v.bosses+' 次。'),
-    '问卷 '+s.collaboration.surveys+' 份，补写标记 '+s.collaboration.markers+' 条，版本调整 '+s.collaboration.changes+' 条。',
+    ...(s.collaboration?['问卷 '+s.collaboration.surveys+' 份，补写标记 '+s.collaboration.markers+' 条，版本调整 '+s.collaboration.changes+' 条。']:[]),
     '## 持有较多的模块',...s.modules.slice(0,10).map(x=>'- '+x.name+'　持有 '+x.held+'，装入 '+x.equipped+'，可归属施放 '+x.cast+'。'),
     '## 回看线索',...s.evidence.slice(0,10).map(e=>'- '+e.id+' · '+(e.pid==null?'全队':'席位 '+(e.pid+1))+' · '+e.t+'′　'+e.text),
     '## 统计口径',...s.limitations.map(x=>'- '+x)].join('\n\n')
@@ -380,10 +380,11 @@ function createAnalytics({folder,home,readTeam=()=>({}),backupFolder=path.join(h
     tail=result.catch(()=>{}).finally(()=>{pending--})
     return result
   }
-  async function daily(params={}){
+  async function daily(params={},includeTeam=true){
     const {source,from:day}=filters({source:params.source,date:params.date||stamp(now()-DAY)})
-    const summary=await summarize(folder,filters({source,date:day}),await readTeam())
+    const summary=await summarize(folder,filters({source,date:day}),includeTeam?await readTeam():null)
     const report={source,date:day,summary,generatedAt:summary.generatedAt,markdown:markdown(day,source,summary)}
+    if(!includeTeam)return report
     await mkdir(reports)
     await atomic(path.join(reports,day+'-'+source+'.json'),JSON.stringify(report))
     return report
@@ -427,8 +428,8 @@ function createAnalytics({folder,home,readTeam=()=>({}),backupFolder=path.join(h
   }
   return {
     runs:p=>queue(()=>readPage(folder,filters(p))),
-    summary:p=>queue(async()=>summarize(folder,filters(p),await readTeam())),
-    daily:p=>queue(()=>daily(p)),listReports:()=>queue(listReports),
+    summary:(p,includeTeam=true)=>queue(async()=>summarize(folder,filters(p),includeTeam?await readTeam():null)),
+    daily:(p,includeTeam)=>queue(()=>daily(p,includeTeam)),listReports:()=>queue(listReports),
     backup:()=>queue(()=>backup(options)),schedule
   }
 }

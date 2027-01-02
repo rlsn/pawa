@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.2
+
+**Playtest dashboard**
+- Team members can open a shared link to review anonymous co-op runs without signing in. Administrators can replace or turn off the link. Shared notes and account management still require a team login.
+
 ## 0.23.1
 
 **Co-op playtests**
