@@ -118,6 +118,43 @@ func _rerolls(full: Array) -> void:
 	var few := Game.tickets(); var got := Game.reroll(few); check("nobody pays for the same tickets %s %s" % [few, got], got.any(func(q): return not q in few) if not got.is_empty() else Game.gold == 5000 and Game.rerolls == 3)
 	Game.owed = 0; Game.perks = ["cardio", "vits"]; Game.gold = purse; Game.rerolls = 0; Game.passed = []; Game.luck = 1011; check("a new world begins at 50 again", Game.reroll_cost() == 50); Game.owed = 1
 
+func s_picks() -> void:
+	## Every choice after a boss leaves a card between the perks, also the ones that are none. They only show what was chosen and count for nothing.
+	Enemies.I.paused = true; P.god = true; P.bot = {"x": 1}; go(0, 330); equip(0, ["dmg", "spark", "fire"]); equip(1, ["nade"], {"name": "Patient Talent"}); Game.perks = []; Game.own = {}; Game._regrow()
+	var names := func() -> Array: return Game.shelf(Game.perks, Game.picks).map(func(it): return it if it is String else it.get("m", it.k))
+	for k in ["cardio", "core:1", "merge:spark:home", "idea", "core:0:slot", "vits"]: Game.owed = 1; Game.choose_perk(k)
+	var all := ["cardio", "core:1:mana", "merge:spark:home", "idea", "core:0:slot", "vits"]; check("a card for every choice, in order %s" % [names.call()], names.call() == all); check("but only perks are perks", Game.perks == ["cardio", "vits"] and not Game.has("idea"))
+	var said := OverUi.told(Game.picks[0]); Mods.charge(Game.powers[1].pot); check("a potential's card keeps what it said then: %s" % [said], OverUi.told(Game.picks[0]) == said and "+1" in said[0])
+	Game.add_mod("chain", 1, true); check("your own idea becomes what you built in", Game.build_in("spark", "chain") and names.call()[3] == "merge:spark:chain" and Game.picks.size() == 4 and Game.own.spark == ["home", "chain"] and OverUi.pics(Game.picks[2]) == ["spark", "chain"]); all[3] = "merge:spark:chain"
+	# where the potential is now
+	var at := func() -> int: return Game.whereabouts(Game.picks[0])
+	var pot: Dictionary = Game.powers[1].pot; var seen := [at.call()]; Game.powers[1].set_pot(Mods.starter_potential(Mods.TEMPER)); Game.pots = [pot]; seen.append(at.call()); var bag := OverUi.told(Game.picks[0]); Game.pots = []; seen.append(at.call()); var gone := OverUi.told(Game.picks[0]); Game.powers[0].set_pot(pot); seen.append(at.call())
+	check("its card knows where that potential is %s" % [seen], seen == [1, 2, 3, 0] and bag[1].begins_with(said[1]) and gone[1].begins_with(said[1]) and bag != gone and bag != said); Game.powers[1].set_pot(pot); equip(0, ["dmg", "spark", "fire"])
+	# saves
+	var was := Game.picks.duplicate(true); var t := Game._pack(); Game._unpack(t); check("they are saved", Game.picks == was and names.call() == all and at.call() == 1 and Game.perks.size() == 2)
+	Game.choose_perk("idea"); var old: Dictionary = JSON.parse_string(Game._pack()); old.erase("picks"); for p in old.powers: p.pot.erase("tag")
+	Game._unpack(JSON.stringify(old)); check("an older save gets them back %s" % [names.call()], names.call() == all + ["idea"] and Game.perks.size() == 2 and Game.ideas == 1); check("  without guessing which potential it was", at.call() == -1 and not Game.picks[0].has("n") and not "+" in OverUi.told(Game.picks[0])[0])
+	old.diary = []; Game._unpack(JSON.stringify(old)); var few: Array = names.call(); check("  and without a diary only what is certain %s" % [few], few == ["merge:spark:home", "merge:spark:chain", "idea", "cardio", "vits"])
+	old = JSON.parse_string(t); old.perks.push_front("promo"); for r in old.picks: r.at += 1
+	Game._unpack(JSON.stringify(old)); check("a perk that is no more leaves the order alone", names.call() == all); old.picks = [5, {"k": "merge:spark:nope", "at": 0}, {"k": "core:7:slot"}, {"k": "core:0:always:nope"}, {"k": "idea", "m": 3}, {"k": []}]; Game._unpack(JSON.stringify(old)); check("nonsense in a save is dropped", Game.picks.is_empty()); Game._unpack(t)
+	# others
+	Game.pots = [Game.powers[1].pot]; Game.powers[1].set_pot(Mods.starter_potential(Mods.TEMPER)); var wire: Array = bytes_to_var(var_to_bytes(Game.my_build())); Game._on_build(99, wire); var theirs: Array = Game.peer_picks[99]; check("a friend sees them, and that the potential is in the bag", theirs.map(func(r): return r.get("m", r.k)) == ["core:1:mana", "merge:spark:home", "merge:spark:chain", "core:0:slot"] and Game.whereabouts(theirs[0]) == 2 and OverUi.told(theirs[0]) == OverUi.told(Game.picks[0]) and theirs[0].tag == 0)
+	Game._on_build(99, [wire[0], wire[1], wire[2], [7, null, {"k": "core:0:slot", "at": INF, "n": 5, "v": [NAN]}, {"k": "merge:spark"}, {"k": "core:0:mana", "n": "x", "v": [NAN, "a", -5, 1e300], "st": 99}]]); theirs = Game.peer_picks[99]; for r in theirs: OverUi.told(r)
+	check("nonsense from strangers is made safe %s" % [theirs], theirs.size() == 2 and theirs[0].at == 0 and theirs[1].v[0] == 0); Game._on_build(99, wire.slice(0, 3)); check("an older version says nothing about them", Game.peer_picks[99] == [] and Game.peer_perks[99].size() == 2)
+	# on the screen
+	var q := Puppet.new(); q.pid = 99; q.pname = "Pal"; q.color = 3; get_parent().add_child(q); Game.puppets[99] = q; q.position = P.position + Vector3(3, 0, 3); q.tp = q.position; Game._on_build(99, wire); Game.owed = 0; Game.ui.open_build(); await wait(0.8); var b: BuildUi = Game.ui.build
+	var on := func(kind: String, n: int) -> void: var l := b.areas.filter(func(a): return a[1] == kind); b.mouse = l[n][0].get_center(); Game.ui.at = b.mouse; b.still = 0.0; await wait(0.4)
+	for i in 6: await on.call("mine", i); check("card %d explains itself" % i, b.tip.get("perk", b.tip.get("pick", {}).get("m", b.tip.get("pick", {}).get("k", ""))) == all[i]); await snap()
+	Game.pots = []; await on.call("mine", 1); await snap(); b.friend = 99; await wait(0.3); var looks := b.areas.filter(func(a): return a[1] == "look" and a[2] is String and a[2] != ""); check("a friend's card has them as well", looks.size() == 6); b.mouse = looks[1][0].get_center(); Game.ui.at = b.mouse; b.still = 0.0; await wait(0.4); check("  and they explain themselves", b.tip.get("pick", {}).get("k", "") == "core:1:mana"); await snap()
+	var lots := range(70).map(func(i): return Game.picks[i % 4].merged({"at": 2})); Game.picks = lots; Game._on_build(99, Game.my_build())
+	for big in [1, 2]:
+		Game.settings.uisize = big; get_parent().ui.rescale(); b.friend = 99; await wait(0.4); var box: Rect2 = b.areas.filter(func(a): return a[1] == "friendbox")[0][0]; check("many of them stay on a friend's card (size %d)" % big, b.areas.filter(func(a): return a[1] == "look").all(func(a): return box.encloses(a[0])) and Rect2(Vector2.ZERO, b.size).encloses(box)); await snap()
+		b.friend = 0; await on.call("mine", 27); check("  and on yours, the rest behind the last place", b.areas.filter(func(a): return a[1] == "mine").size() == 28 and b.areas.filter(func(a): return a[1] == "mine").all(func(a): return b.me_box().encloses(a[0])) and b.tip.get("perks", []).size() == 72 - 27); await snap()
+	Game.ui.close_all(); Game.ui.open_map(false); await wait(0.5); var m: MapUi = Game.ui.map; var tiles := m.hots.filter(func(h): return h[1].begins_with("pk")); check("the map page has them too, all on the page (%d)" % tiles.size(), tiles.size() > 7 and tiles.all(func(h): return Rect2(Vector2.ZERO, m.size).encloses(h[0]))); await snap(); Game.ui.close_all(); Game.settings.uisize = 1; get_parent().ui.rescale(); Game.puppets.erase(99); q.queue_free()
+	# the next world, the practice room, and a new game
+	Game._unpack(t); Game.save(); var n := Game.picks.duplicate(true); Game.enter_practice(); var inside := Game.picks.size(); Game.leave_practice(); check("the practice room has none, and gives them back", inside == 0 and Game.picks == n)
+	check("the next world keeps them", Game.follow(Worlds.after(Game.world)) and Game.picks == n); Game.new_game(1); check("a new game begins without", Game.picks.is_empty())
+
 func _blows(_o: Vector3) -> void:
 	var lose := func(list: Array) -> float:
 		calm()
