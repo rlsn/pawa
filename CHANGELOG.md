@@ -2,6 +2,12 @@
 
 ## 0.26.0
 
+**Choose your crosshair**
+- Settings have a new page with ten crosshairs: Needles, Red dot, Ring, Cross, Viewfinder, Arrowhead, Three claws, Scope, Paw and Cursor. Point at one to see it over a meadow, over snow and at night. Your choice stays with you in every world.
+- Needles are the new default. They are smaller than the old crosshair, and their darker edge shows on snow and in bright light.
+- All but the Red dot open with the spread and the recoil of what you cast, less far than before.
+- The marks for hits, criticals and kills are about half as large, and the recharge arcs sit closer, so you can still see who you aim at.
+
 **Drinks can be sold**
 - Sell drinks in the power editor the way you scrap modules: drag one onto the bin, or hold Alt and click it (LT and A on a controller). Each time sells one.
 - A drink brings 30% of its price, like a module. The card of a drink says how much, and Undo takes a sale back.

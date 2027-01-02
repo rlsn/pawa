@@ -899,7 +899,7 @@ func s_pad() -> void:
 	for n in Game.poi.nodes.values(): if n.d.t == "station": Game.stations[n.d.n] = true
 	u.open_map(true); await wait(0.4); check("at a station it begins with a station", u.map.hover.begins_with("t") and mp.area.has_point(pad.tip) and pad.tip == pad.lit); _reach(u.map, "the metro"); await snap(); var been := {}; for i in u.map.hots.size(): been[u.map.hover] = true; u.pad._page(u.map, 1)
 	check("RB goes through all of them (%d of %d)" % [been.size(), u.map.hots.size()], been.size() == u.map.hots.size()); u.close_all(); await wait(0.1)
-	await hit.call(Pad.MENU); await wait(0.6); check("Menu pauses, on Resume", u.menu.visible and u.menu.mode == "pause" and u.menu.hover == "resume"); _reach(u.menu, "the pause menu"); u.menu.hover = "settings"; u.menu.kb = true; await wait(0.1); await hit.call(Pad.A); await wait(0.2); check("A opens the settings, and goes there", u.menu.side == "settings" and u.menu.hover == "page0"); for i in 4: _reach(u.menu, "settings %d" % u.menu.page); await hit.call(Pad.RB); await wait(0.1)
+	await hit.call(Pad.MENU); await wait(0.6); check("Menu pauses, on Resume", u.menu.visible and u.menu.mode == "pause" and u.menu.hover == "resume"); _reach(u.menu, "the pause menu"); u.menu.hover = "settings"; u.menu.kb = true; await wait(0.1); await hit.call(Pad.A); await wait(0.2); check("A opens the settings, and goes there", u.menu.side == "settings" and u.menu.hover == "page0"); for i in MenuUi.PAGES.size(): _reach(u.menu, "settings %d" % u.menu.page); await hit.call(Pad.RB); await wait(0.1)
 	u.menu.page = 1; await hit.call(Pad.RB); check("RB turns to the controls", u.menu.page == 2); await wait(0.4); await snap()
 	for mode in [Pad.Aim.ASSIST, Pad.Aim.OFF, Pad.Aim.AUTO]:
 		u.menu.hover = "assist%d" % mode; u.menu.kb = true; await wait(0.1); await hit.call(Pad.A)
@@ -3772,6 +3772,12 @@ func s_cross() -> void:
 	equip(0, ["crit2", "crit2", "crit2", "spark"], {"spread": 0.0, "delay": 0.05, "rech": 0.05, "always": "", "affix": {}}); P.bot = {"fire0": true}; await wait(0.8); await snap(); P.bot = {"x": false}; await wait(0.3); Game.hitmark.emit(true); await wait(0.08); var gone := 0; var again := 0; was = h.crit_a; t = 0.0
 	while t < 1.2: Game.hitmark.emit(true); await get_tree().process_frame; t += get_process_delta_time(); gone += int(h.crit_a >= Hud.CRIT); again += int(h.crit_a < Hud.SLAM * 0.5 and was > Hud.SLAM); was = h.crit_a
 	check("the mark of a hail of criticals stays up (%d gone, %d from the start)" % [gone, again], gone == 0 and again == 0 and h.crit_n > 3); await snap()
+	# the ones to choose from
+	var u: Ui = Game.ui; var m: MenuUi = u.menu; var st: Dictionary = Game.settings; P.bot = {"x": false}; u.open_pause(); m._side("settings"); await wait(0.3); m._press(m._hit("page4")); await wait(0.4); m.hover = "page4"; m.kb = true; _reach(m, "the crosshairs"); await snap()
+	for q in Reticle.ALL: m._press(m._hit("cross_" + q[0])); check("%s can be chosen" % q[1], st.cross == q[0])
+	Game.save_me(); st.cross = "needles"; Game._person(Worlds.read(Game.me_file)); check("and is still there the next time you play", st.cross == Reticle.ALL[-1][0]); u.close_all()
+	for q in Reticle.ALL.map(func(r): return r[0]) + ["gone", 3.0, null]: st.cross = q; h.queue_redraw(); await wait(0.1); await snap()
+	check("nobody is left without one", Reticle.row("gone") == Reticle.ALL[0] and Reticle.row(3.0) == Reticle.ALL[0]); st.cross = "needles"
 
 func _goal(w: int, k: String) -> Dictionary:
 	## The wave w, asking for k. Returns what it asks for.
